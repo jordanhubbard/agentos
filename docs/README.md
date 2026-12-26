@@ -56,7 +56,7 @@ else.
 | [`../README.md`](../README.md) | Current. Overview, booted PD set, quick start, proof table. |
 | [`../CLAUDE.md`](../CLAUDE.md) | Current, binding. Project constitution: TCB, language and UI policy, I/O policy, tests, tracker. |
 | [`../AGENTS.md`](../AGENTS.md) | Current, binding. Short-form rules and workflow for contributors and agents. |
-| [`../PLAN.md`](../PLAN.md) | Current. Active implementation sequencing with MAC task ids. |
+| [`../PLAN.md`](../PLAN.md) | Current. Active implementation sequencing. |
 | [`../CHANGELOG.md`](../CHANGELOG.md) | Current. Release notes; Unreleased section lists known limitations. |
 | [`../DESIGN.md`](../DESIGN.md) | Vision document from March 2026 (agent identity, capabilities, vibe-coding, agent services). Its status table predates the trust-baseline audit; see the banner at its top. |
 | [`../platform/README.md`](../platform/README.md) | Platform I/O tree map. Its table still marks `net_virt` and `blk_virt` as "not in the live image"; both are booted PDs now (`TCB.md`). |

@@ -1,0 +1,508 @@
+{
+  "boots": [
+    {
+      "control": false,
+      "groups": [
+        {
+          "edge_ms_or_more": 0,
+          "long": 2,
+          "long_idle_seen": 2,
+          "long_off_cpu": 2,
+          "long_requester_and_off_cpu": 2,
+          "long_runqueue": 0,
+          "long_wait_by_role": [
+            2,
+            0,
+            0
+          ],
+          "max_runqueue_ns": 76635,
+          "mode": "plain",
+          "p99": {
+            "cpu_ns": 345806,
+            "generation": 72,
+            "guest_ns": 42404672,
+            "involuntary": 0,
+            "longest_wait": [
+              1,
+              62313,
+              41417574
+            ],
+            "return_ns": 42406090,
+            "runqueue_ns": 0,
+            "voluntary": 6,
+            "wall_ns": 42407077
+          }
+        },
+        {
+          "edge_ms_or_more": 3,
+          "long": 1,
+          "long_idle_seen": 1,
+          "long_off_cpu": 1,
+          "long_requester_and_off_cpu": 1,
+          "long_runqueue": 0,
+          "long_wait_by_role": [
+            1,
+            0,
+            0
+          ],
+          "max_runqueue_ns": 2601131,
+          "mode": "traced",
+          "p99": {
+            "cpu_ns": 325900,
+            "generation": 59,
+            "guest_ns": 3561952,
+            "involuntary": 5,
+            "longest_wait": [
+              1,
+              224218,
+              3514274
+            ],
+            "return_ns": 3555777,
+            "runqueue_ns": 2601131,
+            "voluntary": 1,
+            "wall_ns": 3563171
+          }
+        },
+        {
+          "edge_ms_or_more": 0,
+          "long": 92,
+          "long_idle_seen": 92,
+          "long_off_cpu": 92,
+          "long_requester_and_off_cpu": 77,
+          "long_runqueue": 0,
+          "long_wait_by_role": [
+            77,
+            19,
+            0
+          ],
+          "max_runqueue_ns": 6640381,
+          "mode": "batch_plain",
+          "p99": {
+            "cpu_ns": 13809555,
+            "generation": 77,
+            "guest_ns": 254500224,
+            "involuntary": 35,
+            "longest_wait": [
+              2,
+              104991147,
+              153110226
+            ],
+            "return_ns": 254479689,
+            "runqueue_ns": 6640381,
+            "voluntary": 128,
+            "wall_ns": 254503390
+          }
+        },
+        {
+          "edge_ms_or_more": 0,
+          "long": 94,
+          "long_idle_seen": 94,
+          "long_off_cpu": 94,
+          "long_requester_and_off_cpu": 93,
+          "long_runqueue": 0,
+          "long_wait_by_role": [
+            93,
+            5,
+            0
+          ],
+          "max_runqueue_ns": 2624988,
+          "mode": "batch_traced",
+          "p99": {
+            "cpu_ns": 26035459,
+            "generation": 11,
+            "guest_ns": 250746960,
+            "involuntary": 68,
+            "longest_wait": [
+              1,
+              106739,
+              46202725
+            ],
+            "return_ns": 249399082,
+            "runqueue_ns": 2262192,
+            "voluntary": 134,
+            "wall_ns": 250749087
+          }
+        }
+      ],
+      "second_off_cpu_ns": 0
+    },
+    {
+      "control": false,
+      "groups": [
+        {
+          "edge_ms_or_more": 0,
+          "long": 1,
+          "long_idle_seen": 1,
+          "long_off_cpu": 1,
+          "long_requester_and_off_cpu": 1,
+          "long_runqueue": 0,
+          "long_wait_by_role": [
+            1,
+            0,
+            0
+          ],
+          "max_runqueue_ns": 111667,
+          "mode": "plain",
+          "p99": {
+            "cpu_ns": 1399203,
+            "generation": 97,
+            "guest_ns": 2279024,
+            "involuntary": 0,
+            "longest_wait": [
+              1,
+              1154595,
+              1847682
+            ],
+            "return_ns": 2280041,
+            "runqueue_ns": 0,
+            "voluntary": 14,
+            "wall_ns": 2281754
+          }
+        },
+        {
+          "edge_ms_or_more": 0,
+          "long": 6,
+          "long_idle_seen": 6,
+          "long_off_cpu": 6,
+          "long_requester_and_off_cpu": 6,
+          "long_runqueue": 0,
+          "long_wait_by_role": [
+            6,
+            0,
+            0
+          ],
+          "max_runqueue_ns": 88042,
+          "mode": "traced",
+          "p99": {
+            "cpu_ns": 9756256,
+            "generation": 59,
+            "guest_ns": 46544768,
+            "involuntary": 0,
+            "longest_wait": [
+              1,
+              6526,
+              46439957
+            ],
+            "return_ns": 46541569,
+            "runqueue_ns": 0,
+            "voluntary": 4,
+            "wall_ns": 46545437
+          }
+        },
+        {
+          "edge_ms_or_more": 0,
+          "long": 93,
+          "long_idle_seen": 93,
+          "long_off_cpu": 93,
+          "long_requester_and_off_cpu": 68,
+          "long_runqueue": 0,
+          "long_wait_by_role": [
+            68,
+            29,
+            0
+          ],
+          "max_runqueue_ns": 2541165,
+          "mode": "batch_plain",
+          "p99": {
+            "cpu_ns": 18819240,
+            "generation": 76,
+            "guest_ns": 153204496,
+            "involuntary": 53,
+            "longest_wait": [
+              1,
+              55461011,
+              102501550
+            ],
+            "return_ns": 153196141,
+            "runqueue_ns": 2541165,
+            "voluntary": 78,
+            "wall_ns": 153205780
+          }
+        },
+        {
+          "edge_ms_or_more": 0,
+          "long": 93,
+          "long_idle_seen": 93,
+          "long_off_cpu": 93,
+          "long_requester_and_off_cpu": 93,
+          "long_runqueue": 0,
+          "long_wait_by_role": [
+            93,
+            6,
+            0
+          ],
+          "max_runqueue_ns": 1563524,
+          "mode": "batch_traced",
+          "p99": {
+            "cpu_ns": 10520031,
+            "generation": 44,
+            "guest_ns": 150004672,
+            "involuntary": 105,
+            "longest_wait": [
+              1,
+              592505,
+              46501043
+            ],
+            "return_ns": 149472821,
+            "runqueue_ns": 575391,
+            "voluntary": 112,
+            "wall_ns": 150006017
+          }
+        }
+      ],
+      "second_off_cpu_ns": 0
+    },
+    {
+      "control": false,
+      "groups": [
+        {
+          "edge_ms_or_more": 0,
+          "long": 2,
+          "long_idle_seen": 2,
+          "long_off_cpu": 2,
+          "long_requester_and_off_cpu": 2,
+          "long_runqueue": 0,
+          "long_wait_by_role": [
+            2,
+            0,
+            0
+          ],
+          "max_runqueue_ns": 582076,
+          "mode": "plain",
+          "p99": {
+            "cpu_ns": 8909907,
+            "generation": 46,
+            "guest_ns": 44281328,
+            "involuntary": 0,
+            "longest_wait": [
+              1,
+              6112,
+              44199519
+            ],
+            "return_ns": 44280742,
+            "runqueue_ns": 0,
+            "voluntary": 4,
+            "wall_ns": 44281889
+          }
+        },
+        {
+          "edge_ms_or_more": 0,
+          "long": 7,
+          "long_idle_seen": 7,
+          "long_off_cpu": 7,
+          "long_requester_and_off_cpu": 7,
+          "long_runqueue": 0,
+          "long_wait_by_role": [
+            7,
+            0,
+            0
+          ],
+          "max_runqueue_ns": 792827,
+          "mode": "traced",
+          "p99": {
+            "cpu_ns": 867629,
+            "generation": 70,
+            "guest_ns": 47915872,
+            "involuntary": 1,
+            "longest_wait": [
+              1,
+              33058,
+              47386616
+            ],
+            "return_ns": 47905184,
+            "runqueue_ns": 19117,
+            "voluntary": 3,
+            "wall_ns": 47919026
+          }
+        },
+        {
+          "edge_ms_or_more": 0,
+          "long": 90,
+          "long_idle_seen": 90,
+          "long_off_cpu": 90,
+          "long_requester_and_off_cpu": 68,
+          "long_runqueue": 0,
+          "long_wait_by_role": [
+            68,
+            26,
+            0
+          ],
+          "max_runqueue_ns": 1926016,
+          "mode": "batch_plain",
+          "p99": {
+            "cpu_ns": 18506004,
+            "generation": 33,
+            "guest_ns": 297163232,
+            "involuntary": 56,
+            "longest_wait": [
+              2,
+              138145,
+              45441935
+            ],
+            "return_ns": 297158927,
+            "runqueue_ns": 1559688,
+            "voluntary": 202,
+            "wall_ns": 297164275
+          }
+        },
+        {
+          "edge_ms_or_more": 1,
+          "long": 93,
+          "long_idle_seen": 93,
+          "long_off_cpu": 93,
+          "long_requester_and_off_cpu": 93,
+          "long_runqueue": 0,
+          "long_wait_by_role": [
+            93,
+            5,
+            0
+          ],
+          "max_runqueue_ns": 3573559,
+          "mode": "batch_traced",
+          "p99": {
+            "cpu_ns": 15131561,
+            "generation": 8,
+            "guest_ns": 249781168,
+            "involuntary": 22,
+            "longest_wait": [
+              1,
+              201285477,
+              245731972
+            ],
+            "return_ns": 249391600,
+            "runqueue_ns": 1809645,
+            "voluntary": 197,
+            "wall_ns": 249783526
+          }
+        }
+      ],
+      "second_off_cpu_ns": 18527
+    },
+    {
+      "control": true,
+      "groups": [
+        {
+          "edge_ms_or_more": 1,
+          "long": 6,
+          "long_idle_seen": 6,
+          "long_off_cpu": 6,
+          "long_requester_and_off_cpu": 6,
+          "long_runqueue": 0,
+          "long_wait_by_role": [
+            6,
+            0,
+            0
+          ],
+          "max_runqueue_ns": 98817,
+          "mode": "plain",
+          "p99": {
+            "cpu_ns": 9948761,
+            "generation": 54,
+            "guest_ns": 46961824,
+            "involuntary": 0,
+            "longest_wait": [
+              1,
+              6706,
+              46865703
+            ],
+            "return_ns": 46961561,
+            "runqueue_ns": 0,
+            "voluntary": 4,
+            "wall_ns": 46962551
+          }
+        },
+        {
+          "edge_ms_or_more": 0,
+          "long": 4,
+          "long_idle_seen": 4,
+          "long_off_cpu": 4,
+          "long_requester_and_off_cpu": 4,
+          "long_runqueue": 0,
+          "long_wait_by_role": [
+            4,
+            0,
+            0
+          ],
+          "max_runqueue_ns": 464739,
+          "mode": "traced",
+          "p99": {
+            "cpu_ns": 12183395,
+            "generation": 1,
+            "guest_ns": 47867504,
+            "involuntary": 0,
+            "longest_wait": [
+              1,
+              246430,
+              47614021
+            ],
+            "return_ns": 155381,
+            "runqueue_ns": 0,
+            "voluntary": 16,
+            "wall_ns": 47893396
+          }
+        },
+        {
+          "edge_ms_or_more": 0,
+          "long": 96,
+          "long_idle_seen": 96,
+          "long_off_cpu": 96,
+          "long_requester_and_off_cpu": 78,
+          "long_runqueue": 0,
+          "long_wait_by_role": [
+            78,
+            19,
+            0
+          ],
+          "max_runqueue_ns": 1674203,
+          "mode": "batch_plain",
+          "p99": {
+            "cpu_ns": 12952515,
+            "generation": 27,
+            "guest_ns": 200306096,
+            "involuntary": 69,
+            "longest_wait": [
+              1,
+              100813438,
+              142567577
+            ],
+            "return_ns": 200303376,
+            "runqueue_ns": 1154174,
+            "voluntary": 235,
+            "wall_ns": 200307889
+          }
+        },
+        {
+          "edge_ms_or_more": 0,
+          "long": 96,
+          "long_idle_seen": 96,
+          "long_off_cpu": 96,
+          "long_requester_and_off_cpu": 95,
+          "long_runqueue": 0,
+          "long_wait_by_role": [
+            95,
+            3,
+            0
+          ],
+          "max_runqueue_ns": 2493193,
+          "mode": "batch_traced",
+          "p99": {
+            "cpu_ns": 14689484,
+            "generation": 48,
+            "guest_ns": 201094720,
+            "involuntary": 5,
+            "longest_wait": [
+              1,
+              592538,
+              46944100
+            ],
+            "return_ns": 198127161,
+            "runqueue_ns": 103718,
+            "voluntary": 159,
+            "wall_ns": 201096301
+          }
+        }
+      ],
+      "second_off_cpu_ns": 600619958
+    }
+  ]
+}

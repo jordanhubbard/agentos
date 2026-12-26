@@ -23,7 +23,7 @@
   "observed_rough_edges": [
     "Autoconnect before target readiness returned failed to fill whole buffer; Connect succeeded after root boot completion.",
     "Replacing RAM 512 by typing 1024 produced 128024 due to per-keystroke clamping. The first Start returned create_guest err 8 and inventory remained empty. No causal attribution to RAM versus readiness is established.",
-    "Native number spinner set RAM to 1024 before successful creation; RAM edit bug is tracked as task_c0e001b8901a4a2fad3ffd2fd15722e7."
+    "Native number spinner set RAM to 1024 before successful creation; RAM edit bug was observed."
   ],
   "limitations": [
     "Input markers are echoed at the guest login prompt; interactive authenticated shell login is not claimed by this GUI run.",

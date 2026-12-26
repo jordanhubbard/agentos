@@ -14,7 +14,7 @@
  *   MSG_SERIAL_CLOSE     data[0..3]=slot     → rep: data[0..3]=ok
  *   MSG_SERIAL_WRITE     data[0..3]=slot data[4..7]=len; TX data in shmem → data[0..3]=written
  *   MSG_SERIAL_READ      data[0..3]=slot data[4..7]=max → data[0..3]=count; RX data in shmem
- *   MSG_SERIAL_STATUS    data[0..3]=slot → data[0..3]=baud data[4..7]=rx data[8..11]=tx data[12..15]=errs
+ *   MSG_SERIAL_STATUS    data[0..3]=slot → ok, shared baud, rx, tx, errors
  *   MSG_SERIAL_CONFIGURE data[0..3]=slot data[4..7]=baud data[8..11]=flags → data[0..3]=ok
  *
  * Entry point:
@@ -50,18 +50,7 @@
 #include <string.h>
 
 typedef unsigned long      seL4_CPtr;
-typedef unsigned long long sel4_badge_t;
-
-typedef struct {
-    uint32_t opcode;
-    uint32_t length;
-    uint8_t  data[48];
-} sel4_msg_t;
-
-#define SEL4_ERR_OK          0u
-#define SEL4_ERR_INVALID_OP  1u
-#define SEL4_ERR_BAD_ARG     4u
-#define SEL4_ERR_NO_MEM      5u
+#include "sel4_msg_types.h"
 
 typedef uint32_t (*sel4_handler_fn)(sel4_badge_t badge,
                                      const sel4_msg_t *req,
@@ -137,41 +126,7 @@ static inline void seL4_DebugPutChar(char c) { (void)c; }
 
 /* ── Contract opcodes ────────────────────────────────────────────────────── */
 
-#ifndef MSG_SERIAL_OPEN
-#define MSG_SERIAL_OPEN       0x2001u
-#define MSG_SERIAL_CLOSE      0x2002u
-#define MSG_SERIAL_WRITE      0x2003u
-#define MSG_SERIAL_READ       0x2004u
-#define MSG_SERIAL_STATUS     0x2005u
-#define MSG_SERIAL_CONFIGURE  0x2006u
-#endif
-
-#ifndef SERIAL_OK
-#define SERIAL_OK             0u
-#define SERIAL_ERR_NO_SLOTS   1u
-#define SERIAL_ERR_BAD_SLOT   3u
-#define SERIAL_ERR_BAD_BAUD   4u
-#endif
-
-#ifndef SERIAL_MAX_CLIENTS
-#define SERIAL_MAX_CLIENTS    8u
-#endif
-
-#ifndef SERIAL_MAX_WRITE_BYTES
-#define SERIAL_MAX_WRITE_BYTES 256u
-#endif
-
-/* Per-slot transfer-page layout; mirrors contracts/serial_contract.h. */
-#ifndef SERIAL_SHMEM_SLOT_STRIDE
-#define SERIAL_SHMEM_SLOT_STRIDE 512u
-#define SERIAL_SHMEM_SLOT_OFFSET(slot) ((uint32_t)(slot) * SERIAL_SHMEM_SLOT_STRIDE)
-#endif
-
-#ifndef SERIAL_ERR_OVERRUN
-#define SERIAL_ERR_OVERRUN (1u << 0)
-#define SERIAL_ERR_FRAMING (1u << 1)
-#define SERIAL_ERR_PARITY  (1u << 2)
-#endif
+#include "contracts/serial_contract.h"
 
 /* Nameserver opcode */
 #ifndef OP_NS_REGISTER
@@ -195,7 +150,6 @@ static inline void seL4_DebugPutChar(char c) { (void)c; }
 #define UART_CR     0x030u
 #define UART_IMSC   0x038u
 #define UART_MIS    0x040u
-#define UART_ICR    0x044u
 
 #define UART_FR_TXFF  (1u << 5)
 #define UART_FR_RXFE  (1u << 4)
@@ -214,7 +168,9 @@ static inline void seL4_DebugPutChar(char c) { (void)c; }
 
 /* ── Per-slot RX ring buffer ─────────────────────────────────────────────── */
 
-#define RX_BUF_SIZE  512u
+#define RX_BUF_SIZE  (SERIAL_RX_CAPACITY + 1u)
+#define PL011_RX_BUDGET 64u
+_Static_assert(SERIAL_RX_CAPACITY <= SERIAL_SHMEM_SLOT_STRIDE, "RX prefix fits slot");
 
 typedef struct {
     uint8_t  data[RX_BUF_SIZE];
@@ -226,8 +182,9 @@ typedef struct {
 
 typedef struct {
     bool      open;
+    sel4_badge_t owner;
+    bool      receive, configure;
     uint32_t  port_id;
-    uint32_t  baud;
     uint32_t  flags;
     uint32_t  rx_count;
     uint32_t  tx_count;
@@ -248,19 +205,41 @@ uintptr_t uart_mmio_vaddr;
 uintptr_t uart_mmio_vaddr = 0x10001000UL;
 #endif
 
-/*
- * serial_shmem_vaddr — shared memory for TX/RX data transfer.
- * In production the root task maps the transfer frame at this fixed client VA;
- * in tests the harness supplies a static buffer.
- */
 #ifdef AGENTOS_TEST_HOST
 uintptr_t serial_shmem_vaddr;
+static serial_transfer_policy_t test_policy;
+#define SERIAL_POLICY test_policy
 #else
-uintptr_t serial_shmem_vaddr = 0x10005000UL;
+static const uintptr_t serial_shmem_vaddr = SERIAL_TRANSFER_SERVER_VA;
+#define SERIAL_POLICY (*(const volatile serial_transfer_policy_t *)SERIAL_TRANSFER_CONFIG_VA)
 #endif
+
+/* A request supplies no frame index. Reject malformed and unassigned
+ * endpoint badges before an OPEN can allocate a slot. Other operations
+ * require that same owner. Badge zero selects the root diagnostic page. */
+static bool transfer_index(sel4_badge_t badge, uint32_t *page)
+{
+    if (!badge) {
+        *page = 0;
+        return true;
+    }
+    uint32_t index = (uint32_t)(badge >> 32) & 0xffffu;
+    if (index >= SERIAL_TRANSFER_CLIENTS || badge != SERIAL_TRANSFER_BADGE(index) ||
+        !(SERIAL_POLICY.clients & (UINT64_C(1) << index))) return false;
+    *page = index + 1u;
+    return true;
+}
+
+static uint8_t *transfer_page(sel4_badge_t badge)
+{
+    uint32_t page;
+    if (!serial_shmem_vaddr || !transfer_index(badge, &page)) return NULL;
+    return (uint8_t *)(serial_shmem_vaddr + (uintptr_t)page * SERIAL_TRANSFER_PAGE);
+}
 
 static serial_client_t clients[SERIAL_MAX_CLIENTS];
 static bool            hw_ready = false;
+static uint32_t        line_baud = 115200;
 
 /* Server instance */
 static sel4_server_t g_srv;
@@ -273,6 +252,46 @@ static inline uint32_t data_rd32(const uint8_t *d, int off)
          | ((uint32_t)d[off+1] <<  8)
          | ((uint32_t)d[off+2] << 16)
          | ((uint32_t)d[off+3] << 24);
+}
+
+/* Serialize only declared fields. A stale byte in the local reply must
+ * never cross into another client's IPC buffer, even on an error. */
+static inline uint32_t serial_encode_reply(const sel4_msg_t *rep, volatile uint64_t mr[8])
+{
+    _Static_assert(sizeof(struct serial_reply_status) == 20 &&
+                   sizeof(struct serial_reply_open) == 8 &&
+                   sizeof(struct serial_reply_read) == 8 &&
+                   sizeof(struct serial_reply_write) == 8 &&
+                   sizeof(struct serial_reply_close) == 4 &&
+                   sizeof(struct serial_reply_configure) == 4, "PL011 reply layout");
+    uint32_t label = rep->opcode, length = rep->length;
+    uint64_t first = 0, counts = 0, flags = 0;
+    switch (length) {
+    case 20:
+        counts = data_rd32(rep->data, 8) | ((uint64_t)data_rd32(rep->data, 12) << 32);
+        flags = data_rd32(rep->data, 16);
+        /* fall through */
+    case 8:
+        first = (uint64_t)data_rd32(rep->data, 4) << 32;
+        /* fall through */
+    case 4:
+        first |= data_rd32(rep->data, 0);
+        break;
+    case 0:
+        break;
+    default:
+        label = SEL4_ERR_INTERNAL;
+        length = 0;
+    }
+    mr[0] = label;
+    mr[1] = length;
+    mr[2] = first;
+    mr[3] = counts;
+    mr[4] = flags;
+    mr[5] = 0;
+    mr[6] = 0;
+    mr[7] = 0;
+    return label;
 }
 
 static inline void data_wr32(uint8_t *d, int off, uint32_t v)
@@ -312,7 +331,30 @@ static inline void     pl011_wr(uint32_t off, uint32_t v) { *uart_reg(off) = v; 
  * Formula: IBRD = floor(UARTCLK / (16 * baud))
  *          FBRD = round((UARTCLK / (16 * baud) - IBRD) * 64)
  */
-static void pl011_set_baud(uint32_t baud)
+/* Bound work conditional on each MMIO access returning. This is a
+ * per-operation count of blocked samples, not a wall clock guarantee. */
+#define PL011_WAIT_LIMIT 65536u
+#ifdef AGENTOS_LOG_RING_TEST
+static bool force_full;
+static uint8_t corrupt_receipt;
+#endif
+static inline uint32_t pl011_flags(void)
+{
+#ifdef AGENTOS_LOG_RING_TEST
+    if (force_full) return UART_FR_TXFF;
+#endif
+    return pl011_rd(UART_FR);
+}
+
+static bool pl011_wait_clear(uint32_t mask, uint32_t *remaining)
+{
+    while (pl011_flags() & mask) {
+        if (--*remaining == 0) return false;
+    }
+    return true;
+}
+
+static bool pl011_set_baud(uint32_t baud, bool initial)
 {
     uint32_t ibrd, fbrd;
 
@@ -320,78 +362,76 @@ static void pl011_set_baud(uint32_t baud)
     case 9600:   ibrd = 156; fbrd = 16; break;
     case 38400:  ibrd = 39;  fbrd = 4;  break;
     case 57600:  ibrd = 26;  fbrd = 3;  break;
-    default:
+    default: return false;
     case 115200: ibrd = 13;  fbrd = 1;  break;
     }
 
     /* Must be done while UART is disabled */
     uint32_t cr = pl011_rd(UART_CR);
     pl011_wr(UART_CR, 0);
-    while (pl011_rd(UART_FR) & UART_FR_BUSY) {}
+    uint32_t remaining = PL011_WAIT_LIMIT;
+    if (!pl011_wait_clear(UART_FR_BUSY, &remaining)) {
+        pl011_wr(UART_CR, cr);
+        return false;
+    }
 
     pl011_wr(UART_IBRD,  ibrd);
     pl011_wr(UART_FBRD,  fbrd);
     pl011_wr(UART_LCR_H, UART_LCR_WLEN8 | UART_LCR_FEN);
-    pl011_wr(UART_CR, cr | UART_CR_UARTEN | UART_CR_TXE | UART_CR_RXE);
+    if (initial) pl011_wr(UART_IMSC, 1u << 4);
+    pl011_wr(UART_CR, (initial ? 0u : cr) | UART_CR_UARTEN | UART_CR_TXE | UART_CR_RXE);
+    line_baud = baud;
+    return true;
 }
 
-static void pl011_init(void)
+static bool pl011_init(void)
 {
-    pl011_wr(UART_CR, 0);
-    while (pl011_rd(UART_FR) & UART_FR_BUSY) {}
-
-    pl011_wr(UART_IBRD,  13);
-    pl011_wr(UART_FBRD,  1);
-    pl011_wr(UART_LCR_H, UART_LCR_WLEN8 | UART_LCR_FEN);
-    pl011_wr(UART_IMSC,  (1u << 4));  /* RXIM: interrupt on RX */
-    pl011_wr(UART_CR,    UART_CR_UARTEN | UART_CR_TXE | UART_CR_RXE);
+    return pl011_set_baud(115200, true);
 }
 
-static void pl011_putc(char c)
+static bool pl011_putc(char c, uint32_t *remaining)
 {
 #if defined(AGENTOS_TEST_HOST) && defined(SERIAL_PD_TEST_PUTC)
+    (void)remaining;
     extern void SERIAL_PD_TEST_PUTC(char c);
     SERIAL_PD_TEST_PUTC(c);
 #else
-    while (pl011_rd(UART_FR) & UART_FR_TXFF) {}
+    if (!pl011_wait_clear(UART_FR_TXFF, remaining)) return false;
     pl011_wr(UART_DR, (uint32_t)(uint8_t)c);
 #endif
+    return true;
 }
 
-static void pl011_puts(const char *s)
+static bool pl011_puts(const char *s, uint32_t *remaining)
 {
-    for (; *s; s++) pl011_putc(*s);
+    for (; *s; s++) if (!pl011_putc(*s, remaining)) return false;
+    return true;
 }
 
-static void pl011_put_banner(uint32_t port_id)
+static bool pl011_put_banner(uint32_t port_id, uint32_t *remaining)
 {
-    if (port_id == 0) return;
+    if (port_id == 0) return true;
 
-    char buf[11] = "[port00] ";
-    uint32_t n = port_id;
-    if (n > 9) {
-        buf[5] = (char)('0' + (n / 10) % 10);
-        buf[6] = (char)('0' + (n % 10));
-        buf[7] = ']';
-        buf[8] = ' ';
-        buf[9] = '\0';
-        pl011_puts(buf + 4);  /* "[NN] " */
-    } else {
-        buf[5] = (char)('0' + n);
-        pl011_puts(buf);
-    }
+    /* Ten decimal digits suffice for every uint32_t. Keep one polling
+     * budget across the entire prefix and payload. */
+    char suffix[13] = {[10] = ']', [11] = ' '};
+    unsigned start = 10;
+    do {
+        suffix[--start] = (char)('0' + port_id % 10);
+        port_id /= 10;
+    } while (port_id);
+    return pl011_puts("[port", remaining) && pl011_puts(suffix + start, remaining);
 }
 
 /* ── RX ring helpers ─────────────────────────────────────────────────────── */
 
-static void rx_push(rx_ring_t *r, uint8_t c)
+static bool rx_push(rx_ring_t *r, uint8_t c)
 {
     uint32_t next = (r->head + 1) % RX_BUF_SIZE;
-    if (next != r->tail) {
-        r->data[r->head] = c;
-        r->head = next;
-    }
-    /* Drop byte on full ring — caller must read promptly */
+    if (next == r->tail) return false;
+    r->data[r->head] = c;
+    r->head = next;
+    return true;
 }
 
 static uint32_t rx_drain(rx_ring_t *r, uint8_t *dst, uint32_t max)
@@ -406,11 +446,25 @@ static uint32_t rx_drain(rx_ring_t *r, uint8_t *dst, uint32_t max)
 
 /* ── Hardware RX poll ────────────────────────────────────────────────────── */
 
+static void deliver_rx(uint8_t c, uint32_t err)
+{
+    for (uint32_t i = 0; i < SERIAL_MAX_CLIENTS; i++) {
+        if (!clients[i].open || !clients[i].receive || clients[i].port_id != 0) continue;
+        if (!rx_push(&clients[i].rx, c)) clients[i].err_flags |= SERIAL_ERR_RX_DROPPED;
+        clients[i].rx_count++;
+        clients[i].err_flags |= err;
+    }
+}
+
 static void poll_hw_rx(void)
 {
     if (!hw_ready) return;
 
-    while (!(pl011_rd(UART_FR) & UART_FR_RXFE)) {
+    /* Only RX is enabled. FIFO reads deassert its level when drained.
+     * Clearing ICR here could mask queued data or a concurrent arrival
+     * before the IRQ handler is rearmed. Bound both READ and IRQ work. */
+    for (uint32_t i = 0; i < PL011_RX_BUDGET; ++i) {
+        if (pl011_rd(UART_FR) & UART_FR_RXFE) break;
         uint32_t dr  = pl011_rd(UART_DR);
         uint8_t  c   = (uint8_t)(dr & 0xFF);
         uint32_t err = 0;
@@ -419,16 +473,8 @@ static void poll_hw_rx(void)
         if (dr & UART_DR_FE) err |= SERIAL_ERR_FRAMING;
         if (dr & UART_DR_PE) err |= SERIAL_ERR_PARITY;
 
-        /* Deliver to every open slot on port_id 0 (default physical port) */
-        for (uint32_t i = 0; i < SERIAL_MAX_CLIENTS; i++) {
-            if (!clients[i].open || clients[i].port_id != 0) continue;
-            rx_push(&clients[i].rx, c);
-            clients[i].rx_count++;
-            if (err) clients[i].err_flags |= err;
-        }
+        deliver_rx(c, err);
     }
-
-    pl011_wr(UART_ICR, 0x7FFu);  /* clear all interrupt flags */
 }
 
 /* ── IPC handlers ────────────────────────────────────────────────────────── */
@@ -447,33 +493,47 @@ static void poll_hw_rx(void)
 static uint32_t handle_open(sel4_badge_t badge, const sel4_msg_t *req,
                               sel4_msg_t *rep, void *ctx)
 {
-    (void)badge; (void)ctx;
+    (void)ctx;
+    uint32_t page;
+    if (!transfer_index(badge, &page)) return SEL4_ERR_BAD_ARG;
+    uint64_t bit = page ? UINT64_C(1) << (page - 1u) : 0;
 
     uint32_t port_id = data_rd32(req->data, 0);
 
+    /* Account from the live table so close and reuse cannot leave stale
+     * charges. Reserve capacity, not fixed indices: existing callers
+     * still get the first free slot. Root may need two diagnostic logs. */
+    const sel4_badge_t collector = SERIAL_POLICY.collector_badge;
+    uint32_t owned = 0, free_slots = 0, root_open = 0, slot = SERIAL_MAX_CLIENTS;
+    bool collector_open = false;
     for (uint32_t i = 0; i < SERIAL_MAX_CLIENTS; i++) {
-        if (clients[i].open) continue;
-
-        clients[i].open      = true;
-        clients[i].port_id   = port_id;
-        clients[i].baud      = 115200;
-        clients[i].flags     = 0;
-        clients[i].rx_count  = 0;
-        clients[i].tx_count  = 0;
-        clients[i].err_flags = 0;
-        clients[i].rx.head   = 0;
-        clients[i].rx.tail   = 0;
-
-        data_wr32(rep->data, 0, SERIAL_OK);
-        data_wr32(rep->data, 4, i);          /* slot_id */
-        rep->length = 8;
-        return SEL4_ERR_OK;
+        if (!clients[i].open) {
+            if (!free_slots) slot = i;
+            ++free_slots;
+            continue;
+        }
+        if (clients[i].owner == badge) ++owned;
+        if (!clients[i].owner) ++root_open;
+        if (collector && clients[i].owner == collector) collector_open = true;
+    }
+    uint32_t reserved = badge ? SERIAL_SLOTS_PER_OWNER - root_open : 0;
+    if (collector && badge != collector && !collector_open) ++reserved;
+    if (owned >= SERIAL_SLOTS_PER_OWNER || free_slots <= reserved) {
+        data_wr32(rep->data, 0, owned >= SERIAL_SLOTS_PER_OWNER ?
+                  SERIAL_ERR_QUOTA : SERIAL_ERR_NO_SLOTS);
+        rep->length = sizeof(struct serial_reply_open);
+        return SEL4_ERR_NO_MEM;
     }
 
-    data_wr32(rep->data, 0, SERIAL_ERR_NO_SLOTS);
-    data_wr32(rep->data, 4, 0u);
-    rep->length = 8;
-    return SEL4_ERR_NO_MEM;
+    clients[slot] = (serial_client_t){
+        .open = true, .owner = badge, .port_id = port_id,
+        .receive = (SERIAL_POLICY.receive & bit) != 0,
+        .configure = (SERIAL_POLICY.configure & bit) != 0,
+    };
+    data_wr32(rep->data, 0, SERIAL_OK);
+    data_wr32(rep->data, 4, slot);
+    rep->length = sizeof(struct serial_reply_open);
+    return SEL4_ERR_OK;
 }
 
 /*
@@ -515,37 +575,49 @@ static uint32_t handle_close(sel4_badge_t badge, const sel4_msg_t *req,
  *   data[0..3] = SERIAL_OK or error code
  *   data[4..7] = bytes written
  */
-static uint32_t handle_write(sel4_badge_t badge, const sel4_msg_t *req,
-                               sel4_msg_t *rep, void *ctx)
+/* Called only by serial_write after validating the badge and slot. */
+static uint32_t handle_write(sel4_badge_t badge, uint32_t slot, uint32_t len,
+                             sel4_msg_t *rep)
 {
-    (void)badge; (void)ctx;
+    const uint32_t limit = badge && badge == SERIAL_POLICY.collector_badge
+        ? SERIAL_COLLECTOR_WRITE_BYTES : SERIAL_MAX_WRITE_BYTES;
+    if (len > limit) len = limit;
 
-    uint32_t slot = data_rd32(req->data, 0);
-    uint32_t len  = data_rd32(req->data, 4);
-
-    if (slot >= SERIAL_MAX_CLIENTS || !clients[slot].open) {
-        data_wr32(rep->data, 0, SERIAL_ERR_BAD_SLOT);
-        data_wr32(rep->data, 4, 0u);
-        rep->length = 8;
-        return SEL4_ERR_BAD_ARG;
+    uint32_t remaining = PL011_WAIT_LIMIT, written = 0;
+    const uint8_t *page = transfer_page(badge);
+    bool ok = hw_ready && page &&
+              pl011_put_banner(clients[slot].port_id, &remaining);
+    if (ok) {
+        const uint8_t *data = page +
+                              SERIAL_SHMEM_SLOT_OFFSET(slot);
+        while (written < len) {
+#ifdef AGENTOS_LOG_RING_TEST
+            /* Only the isolated log test image recognizes this payload. */
+            force_full = written == 2 && len == 3 &&
+                data[0] == 'T' && data[1] == 'X' && data[2] == '!';
+#endif
+            if (!pl011_putc((char)data[written], &remaining)) {
+                ok = false;
+                break;
+            }
+            written++;
+        }
+#ifdef AGENTOS_LOG_RING_TEST
+        force_full = false;
+        /* Test image only. Damage the receipt after genuine UART output. */
+        if (ok && badge == SERIAL_POLICY.collector_badge && len == 4 &&
+            data[0] == 'A' && data[1] == 'C' && data[2] == 'K' &&
+            data[3] >= '1' && data[3] <= '5')
+            corrupt_receipt = data[3] - '0';
+#endif
     }
 
-    if (len > SERIAL_MAX_WRITE_BYTES) len = SERIAL_MAX_WRITE_BYTES;
-
-    const uint8_t *data = (const uint8_t *)serial_shmem_vaddr +
-                          SERIAL_SHMEM_SLOT_OFFSET(slot);
-
-    if (hw_ready && serial_shmem_vaddr) {
-        pl011_put_banner(clients[slot].port_id);
-        for (uint32_t i = 0; i < len; i++)
-            pl011_putc((char)data[i]);
-    }
-
-    clients[slot].tx_count += len;
-    data_wr32(rep->data, 0, SERIAL_OK);
-    data_wr32(rep->data, 4, len);
+    clients[slot].tx_count += written;
+    if (!ok) clients[slot].err_flags |= SERIAL_ERR_TX_STALLED;
+    data_wr32(rep->data, 0, ok ? SERIAL_OK : SERIAL_ERR_UNAVAILABLE);
+    data_wr32(rep->data, 4, written);
     rep->length = 8;
-    return SEL4_ERR_OK;
+    return ok ? SEL4_ERR_OK : SEL4_ERR_BUSY;
 }
 
 /*
@@ -573,13 +645,18 @@ static uint32_t handle_read(sel4_badge_t badge, const sel4_msg_t *req,
         rep->length = 8;
         return SEL4_ERR_BAD_ARG;
     }
+    if (!clients[slot].receive) {
+        data_wr32(rep->data, 0, SERIAL_ERR_DENIED);
+        rep->length = 4;
+        return SEL4_ERR_FORBIDDEN;
+    }
 
     poll_hw_rx();
 
     if (max > RX_BUF_SIZE) max = RX_BUF_SIZE;
     if (max > SERIAL_SHMEM_SLOT_STRIDE) max = SERIAL_SHMEM_SLOT_STRIDE;
 
-    uint8_t *shmem = (uint8_t *)serial_shmem_vaddr;
+    uint8_t *shmem = transfer_page(badge);
     uint32_t n     = 0;
     if (shmem) {
         n = rx_drain(&clients[slot].rx, shmem + SERIAL_SHMEM_SLOT_OFFSET(slot),
@@ -605,21 +682,10 @@ static uint32_t handle_read(sel4_badge_t badge, const sel4_msg_t *req,
  *   data[12..15] = tx_count
  *   data[16..19] = err_flags
  */
-static uint32_t handle_status(sel4_badge_t badge, const sel4_msg_t *req,
-                                sel4_msg_t *rep, void *ctx)
+static uint32_t handle_status(uint32_t slot, sel4_msg_t *rep)
 {
-    (void)badge; (void)ctx;
-
-    uint32_t slot = data_rd32(req->data, 0);
-
-    if (slot >= SERIAL_MAX_CLIENTS || !clients[slot].open) {
-        data_wr32(rep->data, 0, SERIAL_ERR_BAD_SLOT);
-        rep->length = 4;
-        return SEL4_ERR_BAD_ARG;
-    }
-
     data_wr32(rep->data,  0, SERIAL_OK);
-    data_wr32(rep->data,  4, clients[slot].baud);
+    data_wr32(rep->data,  4, line_baud);
     data_wr32(rep->data,  8, clients[slot].rx_count);
     data_wr32(rep->data, 12, clients[slot].tx_count);
     data_wr32(rep->data, 16, clients[slot].err_flags);
@@ -658,14 +724,25 @@ static uint32_t handle_configure(sel4_badge_t badge, const sel4_msg_t *req,
         rep->length = 4;
         return SEL4_ERR_BAD_ARG;
     }
-
-    clients[slot].baud  = baud;
-    clients[slot].flags = flags;
+    if (!clients[slot].configure) {
+        data_wr32(rep->data, 0, SERIAL_ERR_DENIED);
+        rep->length = 4;
+        return SEL4_ERR_FORBIDDEN;
+    }
 
     /* Reprogram hardware only for the "master" port (port_id == 0).
      * Virtual ports share the physical baud rate. */
-    if (clients[slot].port_id == 0 && hw_ready)
-        pl011_set_baud(baud);
+    if (clients[slot].port_id != 0 && baud != line_baud) {
+        data_wr32(rep->data, 0, SERIAL_ERR_BAD_BAUD);
+        rep->length = 4;
+        return SEL4_ERR_BAD_ARG;
+    }
+    if (clients[slot].port_id == 0 && (!hw_ready || !pl011_set_baud(baud, false))) {
+        data_wr32(rep->data, 0, SERIAL_ERR_UNAVAILABLE);
+        rep->length = 4;
+        return SEL4_ERR_BUSY;
+    }
+    clients[slot].flags = flags;
 
     data_wr32(rep->data, 0, SERIAL_OK);
     rep->length = 4;
@@ -708,6 +785,62 @@ static void register_with_nameserver(seL4_CPtr ns_ep)
     /* Ignore return — if nameserver is offline, continue */
 }
 
+/* Compare the wire values before any narrowing by the generic IPC codec. */
+static uint32_t serial_header(uint64_t label, uint64_t opcode, uint64_t bytes)
+{
+    if (label != opcode || opcode > UINT32_MAX || bytes > UINT32_MAX)
+        return SEL4_ERR_BAD_ARG;
+    switch (opcode) {
+    case MSG_SERIAL_OPEN:
+    case MSG_SERIAL_CLOSE:
+    case MSG_SERIAL_STATUS:    return bytes == 4 ? SEL4_ERR_OK : SEL4_ERR_BAD_ARG;
+    case MSG_SERIAL_READ:
+    case MSG_SERIAL_WRITE:     return bytes == 8 ? SEL4_ERR_OK : SEL4_ERR_BAD_ARG;
+    case MSG_SERIAL_CONFIGURE: return bytes == 12 ? SEL4_ERR_OK : SEL4_ERR_BAD_ARG;
+    default: return SEL4_ERR_INVALID_OP;
+    }
+}
+
+static inline bool serial_slot_owned(sel4_badge_t badge, uint32_t slot)
+{
+    return slot < SERIAL_MAX_CLIENTS && clients[slot].open && clients[slot].owner == badge;
+}
+
+static uint32_t serial_bad_slot(sel4_msg_t *rep)
+{
+    data_wr32(rep->data, 0, SERIAL_ERR_BAD_SLOT);
+    rep->length = 4u;
+    return SEL4_ERR_BAD_ARG;
+}
+
+static inline uint32_t serial_status(sel4_badge_t badge, uint32_t slot, sel4_msg_t *rep)
+{
+    if (!serial_slot_owned(badge, slot)) return serial_bad_slot(rep);
+    return handle_status(slot, rep);
+}
+
+/* WRITE fits in MR2. Its high word is an untrusted byte count. */
+static inline uint32_t serial_write(sel4_badge_t badge, uint64_t payload, sel4_msg_t *rep)
+{
+    uint32_t slot = (uint32_t)payload;
+    if (!serial_slot_owned(badge, slot)) return serial_bad_slot(rep);
+    return handle_write(badge, slot, (uint32_t)(payload >> 32), rep);
+}
+
+/* Call only after serial_header. The slot is an index, not authority. */
+static uint32_t serial_dispatch(sel4_badge_t badge, const sel4_msg_t *req,
+                                sel4_msg_t *rep)
+{
+    if (req->opcode != MSG_SERIAL_OPEN) {
+        uint32_t slot = data_rd32(req->data, 0);
+        if (req->opcode == MSG_SERIAL_STATUS) return serial_status(badge, slot, rep);
+        if (req->opcode == MSG_SERIAL_WRITE)
+            return serial_write(badge, slot | ((uint64_t)data_rd32(req->data, 4) << 32), rep);
+        if (!serial_slot_owned(badge, slot)) return serial_bad_slot(rep);
+    }
+    return sel4_server_dispatch(&g_srv, badge, req, rep);
+}
+
 /* ── Test-host entry points ──────────────────────────────────────────────── */
 
 #ifdef AGENTOS_TEST_HOST
@@ -720,11 +853,12 @@ static void register_with_nameserver(seL4_CPtr ns_ep)
 void serial_pd_test_init(void)
 {
     hw_ready = false;
+    line_baud = 115200;
+    test_policy = (serial_transfer_policy_t){0};
 
     for (uint32_t i = 0; i < SERIAL_MAX_CLIENTS; i++) {
         clients[i].open      = false;
         clients[i].port_id   = 0;
-        clients[i].baud      = 115200;
         clients[i].flags     = 0;
         clients[i].rx_count  = 0;
         clients[i].tx_count  = 0;
@@ -736,9 +870,7 @@ void serial_pd_test_init(void)
     sel4_server_init(&g_srv, 0 /* ep unused in tests */);
     sel4_server_register(&g_srv, MSG_SERIAL_OPEN,      handle_open,      (void *)0);
     sel4_server_register(&g_srv, MSG_SERIAL_CLOSE,     handle_close,     (void *)0);
-    sel4_server_register(&g_srv, MSG_SERIAL_WRITE,     handle_write,     (void *)0);
     sel4_server_register(&g_srv, MSG_SERIAL_READ,      handle_read,      (void *)0);
-    sel4_server_register(&g_srv, MSG_SERIAL_STATUS,    handle_status,    (void *)0);
     sel4_server_register(&g_srv, MSG_SERIAL_CONFIGURE, handle_configure, (void *)0);
 }
 
@@ -750,7 +882,10 @@ uint32_t serial_pd_dispatch_one(sel4_badge_t badge,
                                  const sel4_msg_t *req,
                                  sel4_msg_t *rep)
 {
-    return sel4_server_dispatch(&g_srv, badge, req, rep);
+    *rep = (sel4_msg_t){0};
+    rep->opcode = serial_header(req->opcode, req->opcode, req->length);
+    if (rep->opcode == SEL4_ERR_OK) rep->opcode = serial_dispatch(badge, req, rep);
+    return rep->opcode;
 }
 
 #else /* !AGENTOS_TEST_HOST — production build */
@@ -767,7 +902,8 @@ uint32_t serial_pd_dispatch_one(sel4_badge_t badge,
  */
 static void serial_pd_run(void)
 {
-    sel4_msg_t req = {0};
+    _Static_assert(sizeof(seL4_Word) == 8 && _SEL4_MR_COUNT == 8,
+                   "PL011 request register layout");
     sel4_msg_t rep = {0};
     bool reply_pending = false;
 
@@ -776,9 +912,19 @@ static void serial_pd_run(void)
         seL4_MessageInfo_t info;
 
         if (reply_pending) {
-            _sel4_msg_to_mrs(&rep);
+            uint32_t label = serial_encode_reply(&rep, seL4_GetIPCBuffer()->msg);
             seL4_MessageInfo_t reply_info = seL4_MessageInfo_new(
-                (seL4_Word)rep.opcode, 0, 0, (seL4_Word)_SEL4_MR_COUNT);
+                label, 0, 0, (seL4_Word)_SEL4_MR_COUNT);
+#ifdef AGENTOS_LOG_RING_TEST
+            switch (corrupt_receipt) {
+            case 1: seL4_SetMR(1, seL4_GetMR(1) | (UINT64_C(1) << 32)); break;
+            case 2: seL4_SetMR(0, UINT64_C(1) << 32); break;
+            case 3: seL4_SetMR(7, 1); break;
+            case 4: reply_info = seL4_MessageInfo_new(SEL4_ERR_BAD_ARG, 0, 0, 8); break;
+            case 5: reply_info = seL4_MessageInfo_new(SEL4_ERR_OK, 0, 0, 3); break;
+            }
+            corrupt_receipt = 0;
+#endif
 #ifdef CONFIG_KERNEL_MCS
             info = seL4_ReplyRecv(g_srv.ep, reply_info, &badge,
                                   AGENTOS_IPC_REPLY_CAP);
@@ -793,18 +939,46 @@ static void serial_pd_run(void)
 #endif
         }
 
-        if ((badge & SERIAL_UART_IRQ_BADGE) != 0u &&
-            seL4_MessageInfo_get_length(info) == 0u) {
+        /* A bound signal can leave the previous IPC length in info.
+         * This notification has exactly one source and a reserved badge. */
+        if (badge == SERIAL_UART_IRQ_BADGE) {
             poll_hw_rx();
             seL4_IRQHandler_Ack(SERIAL_UART_IRQ_CAP);
             reply_pending = false;
             continue;
         }
 
-        _sel4_mrs_to_msg(&req);
-        rep.opcode = 0u;
-        rep.length = 0u;
-        (void)sel4_server_dispatch(&g_srv, (sel4_badge_t)badge, &req, &rep);
+        /* Replies always include the unused register tail. */
+        rep = (sel4_msg_t){0};
+        if (seL4_MessageInfo_get_length(info) != _SEL4_MR_COUNT ||
+            seL4_MessageInfo_get_extraCaps(info) != 0u) {
+            rep.opcode = SEL4_ERR_BAD_ARG;
+        } else {
+            seL4_Word op = seL4_GetMR(0), bytes = seL4_GetMR(1);
+            rep.opcode = serial_header(seL4_MessageInfo_get_label(info), op, bytes);
+            if (rep.opcode == SEL4_ERR_OK) {
+                /* STATUS needs just the authorized slot. Avoid building a
+                 * generic request, retaining the same badge and encoder. */
+                if (op == MSG_SERIAL_STATUS) {
+                    rep.opcode = serial_status(badge, (uint32_t)seL4_GetMR(2), &rep);
+                    reply_pending = true;
+                    continue;
+                }
+                if (op == MSG_SERIAL_WRITE) {
+                    rep.opcode = serial_write(badge, seL4_GetMR(2), &rep);
+                    reply_pending = true;
+                    continue;
+                }
+                /* No accepted operation uses more than three little-endian
+                 * u32 fields. Leave ignored bytes out of the request. */
+                sel4_msg_t req = {.opcode = (uint32_t)op, .length = (uint32_t)bytes};
+                seL4_Word first = seL4_GetMR(2);
+                data_wr32(req.data, 0, (uint32_t)first);
+                if (bytes >= 8) data_wr32(req.data, 4, (uint32_t)(first >> 32));
+                if (bytes == 12) data_wr32(req.data, 8, (uint32_t)seL4_GetMR(3));
+                rep.opcode = serial_dispatch((sel4_badge_t)badge, &req, &rep);
+            }
+        }
         reply_pending = true;
     }
 }
@@ -826,7 +1000,6 @@ void serial_pd_main(seL4_CPtr my_ep, seL4_CPtr ns_ep)
     for (uint32_t i = 0; i < SERIAL_MAX_CLIENTS; i++) {
         clients[i].open      = false;
         clients[i].port_id   = 0;
-        clients[i].baud      = 115200;
         clients[i].flags     = 0;
         clients[i].rx_count  = 0;
         clients[i].tx_count  = 0;
@@ -836,14 +1009,13 @@ void serial_pd_main(seL4_CPtr my_ep, seL4_CPtr ns_ep)
     }
 
     /* Initialise PL011 UART hardware if MMIO is mapped */
-    if (uart_mmio_vaddr) {
-        pl011_init();
+    if (uart_mmio_vaddr && pl011_init()) {
         hw_ready = true;
         seL4_IRQHandler_Ack(SERIAL_UART_IRQ_CAP);
-        pl011_puts("[serial_pd] PL011 UART ready — 115200 8N1\n");
+        uint32_t remaining = PL011_WAIT_LIMIT;
+        pl011_puts("[serial_pd] PL011 UART ready — 115200 8N1\n", &remaining);
     } else {
-        dbg_puts("[serial_pd] WARNING: uart_mmio_vaddr not mapped "
-                 "(x86 or misconfigured manifest)\n");
+        dbg_puts("[serial_pd] WARNING: UART unavailable\n");
     }
 
     /* Self-register with nameserver so other PDs can discover "serial" */
@@ -854,9 +1026,7 @@ void serial_pd_main(seL4_CPtr my_ep, seL4_CPtr ns_ep)
     sel4_server_init(&g_srv, my_ep);
     sel4_server_register(&g_srv, MSG_SERIAL_OPEN,      handle_open,      (void *)0);
     sel4_server_register(&g_srv, MSG_SERIAL_CLOSE,     handle_close,     (void *)0);
-    sel4_server_register(&g_srv, MSG_SERIAL_WRITE,     handle_write,     (void *)0);
     sel4_server_register(&g_srv, MSG_SERIAL_READ,      handle_read,      (void *)0);
-    sel4_server_register(&g_srv, MSG_SERIAL_STATUS,    handle_status,    (void *)0);
     sel4_server_register(&g_srv, MSG_SERIAL_CONFIGURE, handle_configure, (void *)0);
 
     /* Enter the combined endpoint/IRQ dispatch loop — never returns. */

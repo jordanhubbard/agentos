@@ -3,6 +3,7 @@
 #include <string.h>
 
 #include "../../services/net-service/net_pd.c"
+#include "virtio_blk.h"
 
 static uint8_t net_shmem[NETPD_SHMEM_TOTAL];
 
@@ -26,6 +27,69 @@ static uint32_t open_client(uint32_t iface_id)
     return data_rd32(rep.data, 4);
 }
 
+static int receive_frame(uint32_t handle, uint32_t len, uint32_t *off)
+{
+    sel4_msg_t req = {0}, rep = {0};
+    req.opcode = MSG_NET_RECV;
+    req.length = 8u;
+    data_wr32(req.data, 0, handle);
+    data_wr32(req.data, 4, NET_MAX_FRAME_BYTES);
+    if (net_pd_dispatch_one(0u, &req, &rep) != SEL4_ERR_OK ||
+        rep.length != 12u || data_rd32(rep.data, 4) != len)
+        return 0;
+    *off = data_rd32(rep.data, 8);
+    return *off <= NETPD_SHMEM_TOTAL - len;
+}
+
+/* An RX IRQ may run between the reply and net_virt's first load. */
+static int borrowed_frame(void)
+{
+    net_pd_test_init();
+    uint32_t h = open_client(0u), a, b;
+    if (h >= NET_MAX_CLIENTS) return 0;
+    uint8_t one[65] = {0}, two[66] = {0};
+    memcpy(one, clients[h].mac, 6);
+    memcpy(two, clients[h].mac, 6);
+    one[60] = 1;
+    two[60] = 2;
+    if (!net_host_deliver(one, sizeof(one)) ||
+        !receive_frame(h, sizeof(one), &a) ||
+        !net_host_deliver(two, sizeof(two)) ||
+        memcmp(net_shmem + a, one, sizeof(one)) ||
+        !receive_frame(h, sizeof(two), &b) ||
+        memcmp(net_shmem + b, two, sizeof(two)) ||
+        !receive_frame(h, 0, &b))
+        return 0;
+    volatile netpd_ring_t *ring = slot_ring(clients[h].shmem_slot);
+    return !ring->rx_head && !ring->rx_tail && !ring->rx_drops;
+}
+
+static int borrowed_under_pressure(void)
+{
+    net_pd_test_init();
+    uint32_t h = open_client(0u), off = 0;
+    if (h >= NET_MAX_CLIENTS) return 0;
+    uint8_t packet[NET_MAX_FRAME_BYTES] = {0};
+    memcpy(packet, clients[h].mac, 6);
+    volatile netpd_ring_t *ring = slot_ring(clients[h].shmem_slot);
+    const unsigned capacity = NETPD_SLOT_DATA_SIZE / (sizeof(packet) + 2u);
+    for (unsigned i = 0; i < capacity; ++i) {
+        packet[60] = (uint8_t)i;
+        if (!net_host_deliver(packet, sizeof(packet)) ||
+            !receive_frame(h, sizeof(packet), &off) ||
+            memcmp(net_shmem + off, packet, sizeof(packet)))
+            return 0;
+    }
+    packet[60] = 0xff;
+    if (!net_host_deliver(packet, sizeof(packet)) ||
+        ring->rx_drops != 1 || clients[h].rx_errors != 1 ||
+        net_shmem[off + 60] != capacity - 1 || !receive_frame(h, 0, &off))
+        return 0;
+    return net_host_deliver(packet, sizeof(packet)) &&
+           receive_frame(h, sizeof(packet), &off) &&
+           !memcmp(net_shmem + off, packet, sizeof(packet));
+}
+
 int main(void)
 {
     int failed = 0;
@@ -33,6 +97,8 @@ int main(void)
 
     memset(net_shmem, 0, sizeof(net_shmem));
     net_pd_shmem_vaddr = (uintptr_t)net_shmem;
+    failed += check(borrowed_frame(), "RAW reply survives RX before the consumer copies it");
+    failed += check(borrowed_under_pressure(), "full RX preserves borrowed bytes and recycles after release");
     net_pd_test_init();
 
     uint32_t blocked = open_client(0u);
@@ -221,6 +287,27 @@ int main(void)
     failed += check(lifecycle_ok,
                     "raw close/reopen retires pending RX without leaking slots or changing peers");
 
-    printf("1..13\n");
+    /* A synchronous RAW poll can race an IRQ. A register array records
+     * writes. It does not model an interrupt controller or physical DMA. */
+    static _Alignas(16) uint8_t dma[AGENTOS_NET_HOST_DMA_SIZE];
+    static uint32_t registers[128];
+    net_pd_dma_vaddr = (uintptr_t)dma;
+    net_host_transport = (aos_virtio_host_t){.registers=(volatile uint8_t *)registers};
+    volatile net_host_used_t *used = net_host_used(AGENTOS_NET_HOST_RX_USED_OFF);
+    used->ring[0].id = 0;
+    used->ring[0].len = AGENTOS_NET_HOST_HEADER_SIZE + sizeof(frame);
+    used->idx = 1;
+    registers[VIRTIO_MMIO_INTERRUPT_STATUS/4] = 1;
+    failed += check(net_host_poll_rx() == 1 && net_host_rx_used == 1 &&
+                    registers[VIRTIO_MMIO_INTERRUPT_ACK/4] == 0,
+                    "RAW polling consumes a frame without acknowledging the IRQ");
+
+    used->ring[1].id = 1;
+    used->ring[1].len = AGENTOS_NET_HOST_HEADER_SIZE + sizeof(frame);
+    used->idx = 2;
+    failed += check(net_host_irq_rx() == 1 && net_host_rx_used == 2 &&
+                    registers[VIRTIO_MMIO_INTERRUPT_ACK/4] == 1,
+                    "IRQ servicing acknowledges the observed cause and drains RX");
+    printf("1..17\n");
     return failed == 0 ? 0 : 1;
 }

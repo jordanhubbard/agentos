@@ -166,7 +166,7 @@ _Static_assert(AOS_LOG_NOTIFY_CAP < AOS_CHILD_SPAWN_SELF_CNODE_SLOT,
 #define ROOT_PROBE_MESSAGE AOS_FB_PROBE_MESSAGE
 #elif defined(AGENTOS_LOG_ISOLATION_PROBE)
 #define ROOT_FAULT_PROBE 1
-#define ROOT_PROBE_NATIVE 3
+#define ROOT_PROBE_NATIVE (AGENTOS_LOG_ISOLATION_PROBE == 4 ? 6 : 3)
 #define ROOT_PROBE_CLIENT 0u
 #define ROOT_PROBE_BADGE AOS_LOG_PROBE_BADGE
 #define ROOT_PROBE_ADDRESS AOS_LOG_PROBE_ADDRESS
@@ -203,7 +203,14 @@ _Static_assert(AOS_LOG_NOTIFY_CAP < AOS_CHILD_SPAWN_SELF_CNODE_SLOT,
 #define ROOT_PROBE_BADGE AOS_NATIVE_NET_PROBE_BADGE
 #define ROOT_PROBE_ADDRESS AOS_NATIVE_NET_PROBE_ADDRESS
 #define ROOT_PROBE_WRITE AOS_NATIVE_NET_PROBE_WRITE
+#ifdef AGENTOS_TILE_NET
+#define TILE_MODE_TEXT_(x) #x
+#define TILE_MODE_TEXT(x) TILE_MODE_TEXT_(x)
+#define ROOT_PROBE_MESSAGE "[rt] compute parent fault verified mode=" \
+    TILE_MODE_TEXT(AGENTOS_NATIVE_NET_ISOLATION_PROBE) " ok\n"
+#else
 #define ROOT_PROBE_MESSAGE AOS_NATIVE_NET_PROBE_MESSAGE
+#endif
 #elif defined(AOS_VMM_ISOLATION_PROBE)
 #define ROOT_FAULT_PROBE 1
 #define ROOT_PROBE_NATIVE 0
@@ -241,7 +248,8 @@ _Static_assert(AOS_LOG_NOTIFY_CAP < AOS_CHILD_SPAWN_SELF_CNODE_SLOT,
 /* T6 Task 3 target proof, Probe 2: the child domain child_spawn_parent
  * created at run time reads AOS_CHILD_SPAWN_WITHHELD_VA -- a page its
  * parent deliberately never mapped and never endowed -- and must fault. A
- * plain read, so WRITE=0. The marker is emitted by the ROOT TASK -- not by
+ * plain read, so WRITE=0. The late writer instead stores to the withdrawn
+ * gift mapping and must fault with WRITE=1. The marker is emitted by the ROOT TASK -- not by
  * the child, which never returns control after this fault and has no
  * serial capability with which to say anything in any case, and not by the
  * parent, whose own report would be worth nothing.
@@ -288,9 +296,15 @@ _Static_assert(AOS_LOG_NOTIFY_CAP < AOS_CHILD_SPAWN_SELF_CNODE_SLOT,
 #define ROOT_PROBE_NATIVE 6
 #define ROOT_PROBE_CLIENT 0u
 #define ROOT_PROBE_BADGE AOS_CHILD_SPAWN_PROBE_BADGE
+#ifdef AGENTOS_CHILD_LATE_WRITE
+#define ROOT_PROBE_ADDRESS AOS_CHILD_SPAWN_LATE_VA
+#define ROOT_PROBE_WRITE 1u
+#define ROOT_PROBE_MESSAGE AOS_CHILD_SPAWN_LATE_FAULT
+#else
 #define ROOT_PROBE_ADDRESS AOS_CHILD_SPAWN_WITHHELD_VA
 #define ROOT_PROBE_WRITE 0u
 #define ROOT_PROBE_MESSAGE AOS_CHILD_SPAWN_MARKER_ROOT_FAULT_VERIFIED
+#endif
 #endif
 #if defined(ROOT_FAULT_PROBE) || defined(__aarch64__)
 #include "serial_log.h"
@@ -384,6 +398,13 @@ static seL4_Word g_cap_base;  /* set to bi->empty.start in root_task_main */
  */
 #define PD_DEFAULT_SC_BUDGET_US   10000u
 #define PD_DEFAULT_SC_PERIOD_US   1000000u
+/* Bound the replenishment interval for synchronous PL011 calls while
+ * keeping the service's 1% share. Explicit lab profiles override this. */
+#define PL011_SC_BUDGET_US 5000u
+#define PL011_SC_PERIOD_US 500000u
+_Static_assert(2u * PL011_SC_BUDGET_US == PD_DEFAULT_SC_BUDGET_US &&
+               2u * PL011_SC_PERIOD_US == PD_DEFAULT_SC_PERIOD_US,
+               "PL011 scheduling share changed");
 /* Frame transfers repeatedly wake/preempt a service. A one-second period
  * and minimum refill storage turn those short exchanges into long sleeps.
  * Keep a finite 10% CPU ceiling with a short replenishment period. */
@@ -403,8 +424,17 @@ _Static_assert(CC_SC_BUDGET_US * 10u == CC_SC_PERIOD_US,
  * E2E path when both configured guests run together. Keep the pair small enough
  * that two guests can make forward progress concurrently.
  */
+#ifdef AGENTOS_RECEIVER_SHORT_VCPU
+#if !defined(CONFIG_KERNEL_MCS) || !defined(__aarch64__) || AGENTOS_RECEIVER_GROUPS != 7
+#error Short vCPU periods require the seven-service ARM MCS receiver
+#endif
+#define VMM_SC_BUDGET_US          2500u
+#define VMM_SC_PERIOD_US          10000u
+#else
 #define VMM_SC_BUDGET_US          25000u
 #define VMM_SC_PERIOD_US          100000u
+#endif
+_Static_assert(VMM_SC_BUDGET_US * 4u == VMM_SC_PERIOD_US, "VMM CPU share changed");
 #define X86_NET_SC_BUDGET_US      100u
 #define X86_NET_SC_PERIOD_US      1000u
 _Static_assert(X86_NET_SC_BUDGET_US * 10u == X86_NET_SC_PERIOD_US,
@@ -1067,6 +1097,9 @@ static seL4_Word manifest_size(void)
  * already printed a `[rt]` diagnostic naming the reason; the caller MUST
  * NOT spawn any PD in that case, for every trust anchor tier.
  */
+#ifdef AGENTOS_PC99_MARKER
+static bool pc99_signature_verified;
+#endif
 #if !AGENTOS_HAS_PD_BUNDLE
 /*
  * Bundle-less architectures have no manifest and no compiled-in keys, so
@@ -1122,6 +1155,9 @@ static int boot_verify_manifest(void)
     }
 
     if (sig_ok) {
+#ifdef AGENTOS_PC99_MARKER
+        pc99_signature_verified = true;
+#endif
         dbg_puts("[rt] boot manifest OK: signature verified\n");
     } else if (aos_anchor_gates_boot(&g_trust_anchor_state)) {
         dbg_puts("[rt] boot manifest SIGNATURE INVALID: refusing to start any PD\n");
@@ -1455,6 +1491,9 @@ static seL4_CPtr g_blk_shared_frame_cap = seL4_CapNull;
 #if defined(__x86_64__) && defined(AGENTOS_X86_FIRMWARE_RESET)
 #ifdef AGENTOS_X86_SECONDARY_BLOCK
 #define X86_HOST_BLOCK_COUNT 2u
+static seL4_CPtr g_x86_blk_ready;
+_Static_assert(AOS_BLK_READY_SLOT > PD_CNODE_SLOT_ENTROPY_PD_EP &&
+               AOS_BLK_READY_SLOT < PD_IRQHANDLER_SLOT_BASE, "block readiness slot");
 #else
 #define X86_HOST_BLOCK_COUNT 1u
 #endif
@@ -1556,7 +1595,7 @@ static aos_x86_runner_owner_t g_x86_runner_owners[] = {
 static seL4_CPtr g_log_frames[AOS_LOG_CLIENTS];
 static aos_log_config_t g_log_config;
 
-static seL4_Error log_map_copy(seL4_CPtr vspace, seL4_CPtr frame,
+static seL4_Error map_frame_copy(seL4_CPtr vspace, seL4_CPtr frame,
                               seL4_Word va, int writable)
 {
     seL4_CPtr copy = ut_alloc_slot();
@@ -1575,7 +1614,7 @@ static seL4_Error provision_log_config(const pd_desc_t *pd, uint32_t index,
         g_log_config.clients[index].enabled ? AOS_LOG_CLIENT : AOS_LOG_DISABLED;
     seL4_Error err;
     if (role == AOS_LOG_CLIENT) {
-        err = log_map_copy(vspace, g_log_frames[index], AOS_LOG_CLIENT_VA, 1);
+        err = map_frame_copy(vspace, g_log_frames[index], AOS_LOG_CLIENT_VA, 1);
         if (err) return err;
         err = seL4_CNode_Mint(cnode, AOS_LOG_NOTIFY_CAP, pd->cnode_size_bits,
             seL4_CapInitThreadCNode, g_pd_notifications[drain_index], 64u,
@@ -1584,7 +1623,7 @@ static seL4_Error provision_log_config(const pd_desc_t *pd, uint32_t index,
     } else if (role == AOS_LOG_SERVER) {
         for (uint32_t i = 0; i < g_log_config.count; i++) {
             if (!g_log_frames[i]) continue;
-            err = log_map_copy(vspace, g_log_frames[i],
+            err = map_frame_copy(vspace, g_log_frames[i],
                 AOS_LOG_SERVER_VA + i * AOS_LOG_PAGE, 1);
             if (err) return err;
         }
@@ -1600,7 +1639,7 @@ static seL4_Error provision_log_config(const pd_desc_t *pd, uint32_t index,
     config->slot = index;
     AGENTOS_MEMORY_FENCE();
     seL4_ARCH_Page_Unmap(frame);
-    return log_map_copy(vspace, frame, AOS_LOG_CONFIG_VA, 0);
+    return map_frame_copy(vspace, frame, AOS_LOG_CONFIG_VA, 0);
 }
 #endif
 
@@ -1817,25 +1856,33 @@ static void dbg_hex(seL4_Word v)
 #if defined(__aarch64__)
 /* The UART has already moved to serial_pd when guest mappings are created.
  * Failure diagnostics must use that driver, just like root fault probes. */
-static void report_guest_gic_failure(const char *message)
+static serial_log_t *root_diagnostic_log(void)
 {
-    serial_log_t log = {0};
+    static serial_log_t log;
+    if (log.ep != seL4_CapNull) return &log;
     seL4_CPtr frame = ut_alloc_slot();
     if (frame == seL4_CapNull || g_serial_shmem_frame_cap == seL4_CapNull ||
         seL4_CNode_Copy(seL4_CapInitThreadCNode, frame, 64u,
             seL4_CapInitThreadCNode, g_serial_shmem_frame_cap,
             64u, seL4_AllRights) != seL4_NoError ||
         pd_vspace_map_device_frame(seL4_CapInitThreadVSpace, frame,
-            AGENTOS_SERIAL_SHMEM_VA) != seL4_NoError) return;
+            AGENTOS_SERIAL_SHMEM_VA) != seL4_NoError) return NULL;
     log.ep = ep_alloc_for_service(SVC_ID_SERIAL);
+    return log.ep != seL4_CapNull ? &log : NULL;
+}
+
+static void report_guest_gic_failure(const char *message)
+{
+    serial_log_t *log = root_diagnostic_log();
+    if (!log) return;
 #if AGENTOS_GUEST_GIC_FAILURE_PROBE == 1
-    serial_log_puts(&log, "[rt] GIC failure probe: missing frame\n");
+    serial_log_puts(log, "[rt] GIC failure probe: missing frame\n");
 #elif AGENTOS_GUEST_GIC_FAILURE_PROBE == 2
-    serial_log_puts(&log, "[rt] GIC failure probe: page mapping\n");
+    serial_log_puts(log, "[rt] GIC failure probe: page mapping\n");
 #elif AGENTOS_GUEST_GIC_FAILURE_PROBE == 3
-    serial_log_puts(&log, "[rt] GIC failure probe: capability copy\n");
+    serial_log_puts(log, "[rt] GIC failure probe: capability copy\n");
 #endif
-    serial_log_puts(&log, message);
+    serial_log_puts(log, message);
 }
 #endif
 
@@ -1850,6 +1897,73 @@ static int pd_is_guest_vmm(const pd_desc_t *pd)
     return pd->self_svc_id == SVC_ID_GUEST_VMM_PRIMARY ||
            pd->self_svc_id == SVC_ID_GUEST_VMM_SECONDARY;
 }
+
+static int serial_client(const pd_desc_t *pd)
+{
+    return name_eq(pd->name, "log_drain") || pd_is_guest_vmm(pd) ||
+           name_eq(pd->name, "cc_pd") || name_eq(pd->name, "native_rust_client") ||
+           name_eq(pd->name, "cap_lend_lender") || name_eq(pd->name, "cap_lend_borrower") ||
+           name_eq(pd->name, "child_spawn_parent") || name_eq(pd->name, "framebuffer_client0") ||
+           name_eq(pd->name, "framebuffer_client1") || name_eq(pd->name, "display_ramfb") ||
+           name_eq(pd->name, "framebuffer_queue") || name_eq(pd->name, "test_runner");
+}
+
+#ifdef __aarch64__
+_Static_assert(SYSTEM_MAX_PDS == SERIAL_TRANSFER_CLIENTS && SVC_ID_SERIAL == 2u,
+               "PL011 badge and mask contract");
+static seL4_CPtr serial_frames[SYSTEM_MAX_PDS];
+
+/* Prepare the complete set before starting any caller, irrespective of
+ * descriptor order. The original unbadged page is reserved for root. */
+static int allocate_serial_clients(const system_desc_t *sys)
+{
+    if (!g_serial_shmem_frame_cap || sys->pd_count > SYSTEM_MAX_PDS) return 0;
+    for (uint32_t i = 0; i < sys->pd_count; ++i) {
+        if (!serial_client(&sys->pds[i])) continue;
+        if (ut_alloc_cap(seL4_ARM_SmallPageObject, 0u, &serial_frames[i])) return 0;
+    }
+    return 1;
+}
+
+static seL4_Error map_serial_driver(seL4_CPtr vspace, const system_desc_t *sys)
+{
+    seL4_Error err = map_frame_copy(vspace, g_serial_shmem_frame_cap,
+                                    SERIAL_TRANSFER_SERVER_VA, 1);
+    if (err) return err;
+    serial_transfer_policy_t policy = {0};
+    for (uint32_t i = 0; i < sys->pd_count; ++i) {
+        if (!serial_frames[i]) continue;
+        err = map_frame_copy(vspace, serial_frames[i],
+            SERIAL_TRANSFER_SERVER_VA + (i + 1u) * SERIAL_TRANSFER_PAGE, 1);
+        if (err) return err;
+        uint64_t bit = UINT64_C(1) << i;
+        policy.clients |= bit;
+        if (sys->pds[i].self_svc_id == SVC_ID_LOG_DRAIN) {
+            if (policy.collector_badge) return seL4_InvalidArgument;
+            policy.collector_badge = SERIAL_TRANSFER_BADGE(i);
+        }
+#ifdef AGENTOS_SERIAL_RX_TEST
+        if (name_eq(sys->pds[i].name, "child_spawn_parent")) policy.receive |= bit;
+#endif
+#ifdef AGENTOS_SEL4_TEST_IMAGE
+        if (name_eq(sys->pds[i].name, "test_runner")) {
+            policy.receive |= bit;
+            policy.configure |= bit;
+        }
+#endif
+    }
+    seL4_CPtr frame;
+    err = ut_alloc_cap(seL4_ARM_SmallPageObject, 0u, &frame);
+    if (err) return err;
+    err = pd_vspace_map_device_frame(seL4_CapInitThreadVSpace, frame, RT_VQ_SCRATCH_VA);
+    if (err) return err;
+    *(serial_transfer_policy_t *)RT_VQ_SCRATCH_VA = policy;
+    AGENTOS_MEMORY_FENCE();
+    err = seL4_ARM_Page_Unmap(frame);
+    if (err) return err;
+    return map_frame_copy(vspace, frame, SERIAL_TRANSFER_CONFIG_VA, 0);
+}
+#endif
 
 static int pd_is_serial_frontend(const pd_desc_t *pd)
 {
@@ -1866,6 +1980,11 @@ static int pd_is_secondary_guest_vmm(const pd_desc_t *pd)
 }
 
 #if defined(__aarch64__)
+#ifdef AGENTOS_GUEST_EXPORT_TEST
+#include "contracts/guest_export.h"
+static seL4_CPtr export_frame;
+static seL4_CPtr export_dist_frame;
+#endif
 static seL4_Error reserve_guest_ram_frames(const system_desc_t *sys)
 {
     const size_t large_page = (size_t)1u << seL4_ARCH_LargePageBits;
@@ -1914,6 +2033,17 @@ static seL4_Error reserve_guest_ram_frames(const system_desc_t *sys)
             g_guest_ram_reservation_count++;
         }
     }
+#ifdef AGENTOS_GUEST_EXPORT_TEST
+    seL4_Error err = ut_alloc_cap(seL4_ARM_SmallPageObject, 0, &export_frame);
+    if (err) return err;
+    err = ut_alloc_cap(seL4_ARM_SmallPageObject, 0, &export_dist_frame);
+    if (err) return err;
+    seL4_ARM_Page_GetAddress_t control = seL4_ARM_Page_GetAddress(export_frame);
+    if (control.error) return control.error;
+    dbg_puts("[rt] export page=");
+    dbg_hex(control.paddr);
+    dbg_puts("\n");
+#endif
     return seL4_NoError;
 }
 
@@ -1965,6 +2095,34 @@ static seL4_Error map_guest_ram_reservation(
     if (err != seL4_NoError) return err;
 
     const seL4_CPtr sources[] = {vmm_cnode, vmm_vspace, guest_vspace};
+#ifdef AGENTOS_GUEST_EXPORT_TEST
+    /* Before handing off the pools, publish the boot allocation to a
+     * VMM-private page. No guest mapping and no new cap in the VMM. */
+    if (g_guest_ram_reservation_count != 1 || reservation->frame_count != EXPORT_FRAMES)
+        return seL4_InvalidArgument;
+    err = pd_vspace_map_device_frame(seL4_CapInitThreadVSpace, export_frame,
+                                     RT_BLK_SCRATCH_VA + 4096);
+    if (err != seL4_NoError) return err;
+    guest_export_t *out = (void *)(RT_BLK_SCRATCH_VA + 4096);
+    out->magic = EXPORT_MAGIC;
+    out->version = EXPORT_VERSION;
+    seL4_ARM_Page_GetAddress_t dist = seL4_ARM_Page_GetAddress(export_dist_frame);
+    if (dist.error) return dist.error;
+    out->dist_phys = dist.paddr;
+    out->frames = reservation->frame_count;
+    out->gpa = gpa_base;
+    for (unsigned i = 0; i < out->frames; i++) {
+        seL4_ARM_Page_GetAddress_t a = seL4_ARM_Page_GetAddress(g_guest_large_frames[i]);
+        if (a.error) return a.error;
+        out->phys[i] = a.paddr;
+    }
+    err = seL4_ARM_Page_Unmap(export_frame);
+    if (err != seL4_NoError) return err;
+    err = pd_vspace_map_device_frame(vmm_vspace, export_frame, EXPORT_VA);
+    if (err != seL4_NoError) return err;
+    err = pd_vspace_map_device_frame(vmm_vspace, export_dist_frame, EXPORT_DIST_VA);
+    if (err != seL4_NoError) return err;
+#endif
     const seL4_Word slots[] = {AOS_GUEST_RAM_SELF_CNODE,
         AOS_GUEST_RAM_VMM_VSPACE, AOS_GUEST_RAM_GUEST_VSPACE};
     for (uint32_t i = 0u; i < 3u; i++) {
@@ -2227,7 +2385,7 @@ static seL4_Error setup_vmm_guest_vcpu(const pd_desc_t *pd,
                    seL4_PageBits <= AOS_GUEST_EXECUTION_POOL_BITS - 2u,
                    "guest execution objects must fit their private pool");
 #ifdef CONFIG_KERNEL_MCS
-    _Static_assert(seL4_MinSchedContextBits <= AOS_GUEST_EXECUTION_POOL_BITS - 2u,
+    _Static_assert(AOS_GUEST_SC_BITS <= AOS_GUEST_EXECUTION_POOL_BITS - 2u,
                    "guest scheduling context must fit its private pool");
 #endif
     if (pd->cnode_size_bits != AOS_GUEST_RAM_CNODE_BITS)
@@ -2308,7 +2466,7 @@ static seL4_Error setup_vmm_guest_vcpu(const pd_desc_t *pd,
     }
 
     err = seL4_Untyped_Retype(execution_pool, seL4_SchedContextObject,
-        seL4_MinSchedContextBits, seL4_CapInitThreadCNode, 0u, 0u,
+        AOS_GUEST_SC_BITS, seL4_CapInitThreadCNode, 0u, 0u,
         guest_sc_slot, 1u);
     if (err != seL4_NoError) {
         dbg_puts("[rt] VMM guest SC alloc err=");
@@ -2320,9 +2478,9 @@ static seL4_Error setup_vmm_guest_vcpu(const pd_desc_t *pd,
     err = seL4_SchedControl_ConfigureFlags(
               schedcontrol_for_node(bi, sched_node_for_pd(pd)),
               (seL4_SchedContext)guest_sc_slot,
-              VMM_SC_BUDGET_US,
-              VMM_SC_PERIOD_US,
-              0u,
+              AOS_GUEST_CLIENT_BUDGET_US(pd_is_secondary_guest_vmm(pd) ? 1u : 0u),
+              AOS_GUEST_CLIENT_PERIOD_US(pd_is_secondary_guest_vmm(pd) ? 1u : 0u),
+              AOS_GUEST_EXTRA_REFILLS,
               0u,
               0u);
     if (err != seL4_NoError) {
@@ -2800,8 +2958,72 @@ static seL4_Error setup_x86_vtx_proof(const pd_desc_t *pd, uint32_t pd_index,
 }
 #endif
 
+#ifdef AGENTOS_PC99_MARKER
+#include "pc99_marker.h"
+#ifdef AGENTOS_PC99_IPC
+#include "contracts/pc99_ipc.h"
+#define AOS_PC99_MARKER_COUNT PC99_DOMAIN_COUNT
+#ifdef AGENTOS_PC99_SURVIVE
+#include "pc99_survivor.h"
+#ifdef AGENTOS_PC99_RECYCLE
+#include "pc99_recycle.h"
+#define PC99_BAR_WIDTH 4u
+#else
+#define PC99_BAR_WIDTH 8u
+#endif
+#define PC99_REPORT_REPLY 1
+#elif defined(AGENTOS_PC99_REVOKE)
+#define PC99_BAR_WIDTH 16u
+#define PC99_REPORT_REPLY 1
+#else
+#define PC99_BAR_WIDTH 32u
+#define PC99_REPORT_REPLY 0
+#endif
+#else
+#define AOS_PC99_MARKER_COUNT 5u
+#define PC99_BAR_WIDTH 64u
+#endif
+
+static bool pc99_mark(const seL4_BootInfo *bi)
+{
+    pc99_fb_t fb = {0};
+    if (!pc99_scanout((const uint8_t *)bi + seL4_BootInfoFrameSize, bi->extraLen,
+                      SEL4_BOOTINFO_HEADER_X86_FRAMEBUFFER, &fb)) return false;
+
+    for (uint32_t offset = 0; offset < 16 * fb.pitch; offset += 4096) {
+        seL4_CPtr cap;
+        if (ut_alloc_device_cap_typed(fb.addr + offset, seL4_ARM_SmallPageObject,
+                                      12, &cap) != seL4_NoError) return false;
+        seL4_ARCH_Page_GetAddress_t pa = seL4_ARCH_Page_GetAddress(cap);
+        if (pa.error != seL4_NoError || pa.paddr != fb.addr + offset) return false;
+        if (pd_vspace_map_uncached_device_frame(seL4_CapInitThreadVSpace, cap,
+                                                RT_VQ_SCRATCH_VA) != seL4_NoError) return false;
+        volatile uint32_t *pixels = (volatile uint32_t *)RT_VQ_SCRATCH_VA;
+        for (uint32_t i = 0; i < 1024 && offset + 4 * i < 16 * fb.pitch; ++i) {
+            uint32_t x = ((offset + 4 * i) % fb.pitch) / 4;
+            if (x < 512) pixels[i] = (x / PC99_BAR_WIDTH) % 2 ? 0xffffff : 0x00ff00;
+        }
+        if (seL4_ARCH_Page_Unmap(cap) != seL4_NoError) return false;
+    }
+    return true;
+}
+#endif
+
 void root_task_main(const seL4_BootInfo *bi)
 {
+#ifdef AGENTOS_PC99_MARKER
+    unsigned started = 0;
+#ifdef AGENTOS_PC99_IPC
+    seL4_CPtr report = seL4_CapNull, reporter = seL4_CapNull;
+    seL4_CPtr client_cnode = seL4_CapNull;
+#ifdef AGENTOS_PC99_SURVIVE
+    pc99_survivor_t survivor = {0};
+#ifdef AGENTOS_PC99_RECYCLE
+    pc99_cycle_t cycle = {0};
+#endif
+#endif
+#endif
+#endif
     /*
      * seL4 sets bi->ipcBuffer = ui_v_reg_end (the raw end of the ELF's virtual
      * address region) WITHOUT rounding down to a page boundary first — the same
@@ -3174,6 +3396,13 @@ void root_task_main(const seL4_BootInfo *bi)
     seL4_CPtr g_child_spawn_install_ep   = seL4_CapNull;
     seL4_CPtr g_child_spawn_install_reply = seL4_CapNull;
     seL4_CPtr g_child_spawn_install_recv = seL4_CapNull;
+#ifdef AGENTOS_CHILD_SHORT
+    unsigned short_serial_count = 0u, short_parent_count = 0u;
+#elif defined(AGENTOS_TRACE_BATCH)
+    unsigned bound_parent = 0, bound_serial = 0, bound_collector = 0;
+#else
+    unsigned normal_serial_count = 0u, normal_parent_count = 0u;
+#endif
 #endif
 
     const system_desc_t *sys = SYSTEM_DESC;
@@ -3355,7 +3584,11 @@ void root_task_main(const seL4_BootInfo *bi)
         if (pd->self_svc_id == SVC_ID_SERIAL_VIRT) serial_virt_index = i;
         if (pd->self_svc_id == SVC_ID_BLK_VIRT) blk_virt_index = i;
         if (pd->self_svc_id == SVC_ID_NET_VIRT) net_virt_index = i;
+#ifdef AGENTOS_NATIVE_RUST_TEST
         if (pd->self_svc_id == SVC_ID_NATIVE_RUST_PROBE) native_net_index = i;
+#elif defined(AGENTOS_TILE_NET)
+        if (name_eq(pd->name, "child_spawn_parent")) native_net_index = i;
+#endif
         if (pd->self_svc_id == SVC_ID_LOG_DRAIN) log_drain_index = i;
 #ifdef AGENTOS_GUEST_INPUT
         if (pd->self_svc_id == SVC_ID_INPUT_VIRT) input_service=i;
@@ -3379,7 +3612,7 @@ void root_task_main(const seL4_BootInfo *bi)
             pd->self_svc_id == SVC_ID_OPERATOR_SESSION ||
             pd->self_svc_id == SVC_ID_LOG_DRAIN ||
             pd->self_svc_id == SVC_ID_NET_VIRT ||
-            pd->self_svc_id == SVC_ID_NATIVE_RUST_PROBE ||
+            i == native_net_index ||
             pd->self_svc_id == SVC_ID_BLK_VIRT ||
             pd->self_svc_id == SVC_ID_SERIAL_VIRT) {
             seL4_Error err = ut_alloc(seL4_NotificationObject,
@@ -3476,6 +3709,10 @@ void root_task_main(const seL4_BootInfo *bi)
     }
 
 #ifdef AGENTOS_LOG_RINGS
+    if (!allocate_serial_clients(sys)) {
+        dbg_puts("[rt] serial client allocation failed; refusing startup\n");
+        return;
+    }
     if (log_drain_index == SYSTEM_MAX_PDS || sys->pd_count > AOS_LOG_CLIENTS) {
         dbg_puts("[rt] missing log drain or excessive clients; refusing boot\n");
         return;
@@ -3497,7 +3734,7 @@ void root_task_main(const seL4_BootInfo *bi)
         }
         aos_log_ring_t *ring = (void *)RT_VQ_SCRATCH_VA;
         ring->magic = AOS_LOG_MAGIC;
-        ring->pd_id = i;
+        ring->lost_writes = 0;
         AGENTOS_MEMORY_FENCE();
         seL4_ARCH_Page_Unmap(g_log_frames[i]);
     }
@@ -3546,8 +3783,75 @@ void root_task_main(const seL4_BootInfo *bi)
     dbg_hex((seL4_Word)sys->pd_count);
     dbg_puts(" PDs\n");
 
+#ifdef AGENTOS_RECEIVER_GROUPS
+    const char *bindings[SYSTEM_MAX_PDS];
+#ifdef AGENTOS_RECEIVER_NET20
+    bool net_binding[SYSTEM_MAX_PDS];
+#ifdef AGENTOS_RECEIVER_GUEST10
+    enum { net_budget = 600, net_period = 20000 };
+    _Static_assert(net_budget * 100u == 3u * net_period, "network share changed");
+#else
+    enum { net_budget = 200, net_period = 20000 };
+    _Static_assert(net_budget * 100u == net_period, "network share changed");
+#endif
+#endif
+#if defined(AGENTOS_SOURCE_BLOCK_TEST) && AGENTOS_SOURCE_BLOCK_TEST == 250
+    enum { service_budget = 2500, service_period = 250000 };
+#elif defined(AGENTOS_RECEIVER_IO10)
+    enum { service_budget = 100, service_period = 10000 };
+#else
+    enum { service_budget = 1000, service_period = 100000 };
+#endif
+    _Static_assert(service_budget * 100u == service_period, "I/O share changed");
+    unsigned bound = 0;
+#endif
+#ifdef AGENTOS_PC99_RECYCLE
+    /* Re-enter only the signed client descriptor on subsequent launches. */
+    for (; cycle.generation < PC99_GENERATIONS; ++cycle.generation) {
+    if (cycle.generation) {
+        --started;
+        report = seL4_CapNull;
+    }
+    for (uint32_t i = cycle.generation ? PC99_CLIENT_INDEX : 0;
+         i < (cycle.generation ? PC99_CLIENT_INDEX + 1 : sys->pd_count); i++) {
+        if (i == PC99_CLIENT_INDEX && !pc99_begin(&cycle)) return;
+        if (i == PC99_SURVIVOR_INDEX && (!report || started != i)) return;
+#else
     for (uint32_t i = 0u; i < sys->pd_count; i++) {
+#endif
         const pd_desc_t *pd = &sys->pds[i];
+#ifdef AGENTOS_RECEIVER_GROUPS
+        /* The UART belongs to serial_pd by now. Flush complete lines via
+         * its existing IPC protocol before the receiver can report ready. */
+        if (pd_is_guest_vmm(pd) && bound) {
+            serial_log_t *log = root_diagnostic_log();
+            if (!log) return;
+            for (unsigned j = 0; j < bound; j++) {
+#if defined(AGENTOS_SOURCE_BLOCK_TEST) && AGENTOS_SOURCE_BLOCK_TEST == 250
+                const char *prefix = "[rt] source 2500/250000 ";
+#elif defined(AGENTOS_SOURCE_BLOCK_TEST)
+                const char *prefix = "[rt] source 1000/100000 ";
+#elif defined(AGENTOS_RECEIVER_IO10)
+                const char *prefix = "[rt] receiver 100/10000 ";
+#elif defined(AGENTOS_RECEIVER_NET20)
+#ifdef AGENTOS_RECEIVER_GUEST10
+                const char *prefix = net_binding[j] ? "[rt] receiver 600/20000 " :
+#else
+                const char *prefix = net_binding[j] ? "[rt] receiver 200/20000 " :
+#endif
+                                                     "[rt] receiver 1000/100000 ";
+#else
+                const char *prefix = "[rt] receiver 1000/100000 ";
+#endif
+                for (const char *s = prefix; *s; s++)
+                    serial_log_putc(log, *s);
+                for (const char *s = bindings[j]; *s; s++)
+                    serial_log_putc(log, *s);
+                serial_log_putc(log, '\n');
+            }
+            bound = 0;
+        }
+#endif
 
         /* ── 4a: Create VSpace ──────────────────────────────────────────── */
         /*
@@ -3787,7 +4091,54 @@ void root_task_main(const seL4_BootInfo *bi)
                                         pd->self_svc_id==SVC_ID_X86_AP_RUNNER ||
                                         pd->self_svc_id==SVC_ID_X86_SECONDARY_RUNNER ||
                                         pd->self_svc_id==SVC_ID_X86_SECONDARY_AP_RUNNER;
+#ifdef AGENTOS_TRACE_BATCH
+            /* Separate 4% scheduling profile for the trace batch experiment. */
+            const bool pressure_service = name_eq(pd->name, "child_spawn_parent") ||
+                pd->self_svc_id == SVC_ID_SERIAL || pd->self_svc_id == SVC_ID_LOG_DRAIN;
+#endif
+#ifdef AGENTOS_RECEIVER_GROUPS
+            /* Private QEMU receiver and v7 source block trials only. */
+            _Static_assert(PD_DEFAULT_SC_BUDGET_US == 10000u &&
+                           PD_DEFAULT_SC_PERIOD_US == 1000000u &&
+                           seL4_MinSchedContextBits == 7u, "receiver baseline changed");
+            unsigned group = 0u;
+            switch (pd->self_svc_id) {
+            case SVC_ID_NET_PD: case SVC_ID_NET_VIRT: group = 1u; break;
+            case SVC_ID_SERIAL: case SVC_ID_SERIAL_VIRT: group = 2u; break;
+            case SVC_ID_VIRTIO_BLK: case SVC_ID_BLK_VIRT:
+            case SVC_ID_BLOCK_SERVICE: group = 4u; break;
+            case SVC_ID_LOG_DRAIN: group = 8u; break;
+            default: break;
+            }
+            const bool short_period = (group & AGENTOS_RECEIVER_GROUPS) != 0u;
+#ifdef AGENTOS_RECEIVER_NET20
+            const seL4_Word selected_budget = group == 1u ? net_budget : service_budget;
+            const seL4_Word selected_period = group == 1u ? net_period : service_period;
+#else
+            const seL4_Word selected_budget = service_budget;
+            const seL4_Word selected_period = service_period;
+#endif
+#endif
+#ifdef AGENTOS_RECEIVER_SHORT_VMM
+            /* Shorten only the primary monitor's refill interval. Guest
+             * execution retains its own longer, independent reservation. */
+            _Static_assert(AGENTOS_RECEIVER_GROUPS == 7 && VMM_SC_BUDGET_US == 25000u &&
+                           VMM_SC_PERIOD_US == 100000u, "invalid receiver VMM profile");
+            const bool short_monitor = pd_is_guest_vmm(pd) && !pd_is_secondary_guest_vmm(pd);
+#endif
             const bool frequent_refills=frame_service || cc_service || execution_runner
+#ifdef AGENTOS_RECEIVER_GROUPS
+                || short_period
+#endif
+#if defined(AGENTOS_RECEIVER_SHORT_VCPU) && defined(AGENTOS_RECEIVER_REFILLS)
+                || (pd_is_guest_vmm(pd) && !pd_is_secondary_guest_vmm(pd))
+#endif
+#ifdef AGENTOS_RECEIVER_SHORT_VMM
+                || short_monitor
+#endif
+#ifdef AGENTOS_TRACE_BATCH
+                || pressure_service
+#endif
 #if defined(__x86_64__) && defined(AGENTOS_X86_FIRMWARE_RESET)
                 || pd_is_guest_vmm(pd)
 #endif
@@ -3807,9 +4158,57 @@ void root_task_main(const seL4_BootInfo *bi)
 
             seL4_Word sc_budget = PD_DEFAULT_SC_BUDGET_US;
             seL4_Word sc_period = PD_DEFAULT_SC_PERIOD_US;
+#if defined(__aarch64__) && !defined(AGENTOS_RECEIVER_GROUPS)
+            if (pd->self_svc_id == SVC_ID_SERIAL) {
+                sc_budget = PL011_SC_BUDGET_US;
+                sc_period = PL011_SC_PERIOD_US;
+            }
+#endif
+#ifdef AGENTOS_CHILD_SHORT
+            /* Pressure image only. Keep both shares, SC sizes and refill slots. */
+            _Static_assert(2u * AOS_CHILD_SHORT_BUDGET_US == PD_DEFAULT_SC_BUDGET_US &&
+                           2u * AOS_CHILD_SHORT_PERIOD_US == PD_DEFAULT_SC_PERIOD_US,
+                           "short serial profile must halve budget and period");
+            if (name_eq(pd->name, "child_spawn_parent") || pd->self_svc_id == SVC_ID_SERIAL) {
+                sc_budget = AOS_CHILD_SHORT_BUDGET_US;
+                sc_period = AOS_CHILD_SHORT_PERIOD_US;
+            }
+#elif defined(AGENTOS_CHILD_SPAWN_TEST) && !defined(AGENTOS_TRACE_BATCH)
+            _Static_assert(4u * AOS_CHILD_PARENT_BUDGET_US == PD_DEFAULT_SC_BUDGET_US &&
+                           4u * AOS_CHILD_PARENT_PERIOD_US == PD_DEFAULT_SC_PERIOD_US,
+                           "ordinary parent must preserve its CPU share");
+            if (name_eq(pd->name, "child_spawn_parent")) {
+                sc_budget = AOS_CHILD_PARENT_BUDGET_US;
+                sc_period = AOS_CHILD_PARENT_PERIOD_US;
+            }
+#endif
+#ifdef AGENTOS_PC99_SURVIVE
+            if (i == PC99_CLIENT_INDEX) {
+                sc_budget = PC99_BUDGET_US;
+                sc_period = PC99_PERIOD_US;
+            }
+#endif
+#ifdef AGENTOS_RECEIVER_GROUPS
+            if (short_period) {
+                sc_budget = selected_budget;
+                sc_period = selected_period;
+            }
+#endif
+#ifdef AGENTOS_TRACE_BATCH
+            if (pressure_service) {
+                sc_budget = AOS_CHILD_SERVICE_BUDGET_US;
+                sc_period = AOS_CHILD_SERVICE_PERIOD_US;
+            }
+#endif
             if (pd_is_guest_vmm(pd) || execution_runner) {
                 sc_budget = VMM_SC_BUDGET_US;
                 sc_period = VMM_SC_PERIOD_US;
+#ifdef AGENTOS_RECEIVER_SHORT_VMM
+                if (short_monitor) {
+                    sc_budget = AOS_PRIMARY_MONITOR_BUDGET_US;
+                    sc_period /= 10u;
+                }
+#endif
             } else if (frame_service) {
                 sc_budget = FRAMEBUFFER_SC_BUDGET_US;
                 sc_period = FRAMEBUFFER_SC_PERIOD_US;
@@ -3829,20 +4228,29 @@ void root_task_main(const seL4_BootInfo *bi)
             }
 #endif
 
+            const seL4_Word extra_refills = frequent_refills ? seL4_MaxExtraRefills(sc_bits) : 0u;
+            const seL4_Word sc_flags = 0u;
             sc_err = seL4_SchedControl_ConfigureFlags(
                          schedcontrol_for_node(bi, sched_node_for_pd(pd)),
                          (seL4_SchedContext)PD_SLOT_SC(i),
                          sc_budget,
                          sc_period,
-                         frequent_refills ? seL4_MaxExtraRefills(sc_bits) : 0u,
+                         extra_refills,
                          0u,           /* badge */
-                         0u);          /* flags */
+                         sc_flags);
             if (sc_err != seL4_NoError) {
                 dbg_puts("[rt] pd sc configure fail err=");
                 dbg_hex((seL4_Word)sc_err);
                 dbg_puts("\n");
                 continue;
             }
+#ifdef AGENTOS_CHILD_SHORT
+            if (sc_budget == AOS_CHILD_SHORT_BUDGET_US &&
+                sc_period == AOS_CHILD_SHORT_PERIOD_US && !frequent_refills) {
+                if (pd->self_svc_id == SVC_ID_SERIAL) ++short_serial_count;
+                if (name_eq(pd->name, "child_spawn_parent")) ++short_parent_count;
+            }
+#endif
 
             /*
              * seL4_TCB_SetSchedParams (MCS) — binds the SC, sets priority,
@@ -3853,12 +4261,25 @@ void root_task_main(const seL4_BootInfo *bi)
              * MRs  = [mcp, priority]
              */
             seL4_CPtr pd_fault_ep = g_fault_ep;
+#ifdef AGENTOS_PC99_REVOKE
+            /* This derivative lives only in root and the client's TCB. */
+            if (i == PC99_CLIENT_INDEX) {
+                pd_fault_ep = ut_alloc_slot();
+                if (!pd_fault_ep || seL4_CNode_Mint(seL4_CapInitThreadCNode, pd_fault_ep,
+                        64u, seL4_CapInitThreadCNode, g_fault_ep, 64u, seL4_AllRights,
+                        PC99_FAULT_BADGE) != seL4_NoError) return;
+#ifdef AGENTOS_PC99_RECYCLE
+                cycle.fault = pd_fault_ep;
+#endif
+            }
+#endif
 #ifdef ROOT_FAULT_PROBE
             if ((ROOT_PROBE_NATIVE == 4 && pd->self_svc_id == SVC_ID_FRAMEBUFFER_TEST0 + ROOT_PROBE_CLIENT) ||
                 (ROOT_PROBE_NATIVE == 3 && pd->self_svc_id == SVC_ID_OPERATOR_SESSION) ||
                 (ROOT_PROBE_NATIVE == 2 && pd->self_svc_id == SVC_ID_CC_PD) ||
-                (ROOT_PROBE_NATIVE == 1 && pd->self_svc_id == SVC_ID_NATIVE_RUST_PROBE) ||
+                (ROOT_PROBE_NATIVE == 1 && i == native_net_index) ||
                 (ROOT_PROBE_NATIVE == 5 && pd->self_svc_id == SVC_ID_CAP_LEND_BORROWER) ||
+                (ROOT_PROBE_NATIVE == 6 && pd->self_svc_id == SVC_ID_LOG_DRAIN) ||
                 (ROOT_PROBE_NATIVE == 0 && pd_is_guest_vmm(pd) &&
                  (uint32_t)pd_is_secondary_guest_vmm(pd) == ROOT_PROBE_CLIENT)) {
                 pd_fault_ep = ut_alloc_slot();
@@ -3884,6 +4305,49 @@ void root_task_main(const seL4_BootInfo *bi)
                 dbg_puts("\n");
                 continue;
             }
+#ifdef AGENTOS_TRACE_BATCH
+            /* Check the arguments used for the successful configuration.
+             * The object size alone only bounds the number of refills. */
+            if (frequent_refills && sc_bits == seL4_MinSchedContextBits + 3u &&
+                extra_refills == 56u && sc_flags == 0u &&
+                sc_budget == 2000u && sc_period == 50000u) {
+                if (pd->priority == 150u && name_eq(pd->name, "child_spawn_parent")) ++bound_parent;
+                else if (pd->priority == 225u && pd->self_svc_id == SVC_ID_SERIAL) ++bound_serial;
+                else if (pd->priority == 235u && pd->self_svc_id == SVC_ID_LOG_DRAIN) ++bound_collector;
+            }
+#elif defined(AGENTOS_CHILD_SPAWN_TEST) && !defined(AGENTOS_CHILD_SHORT)
+            if (!frequent_refills && pd->priority == 225u && pd->self_svc_id == SVC_ID_SERIAL &&
+                sc_budget == 5000u && sc_period == 500000u) ++normal_serial_count;
+            if (!frequent_refills && pd->priority == 150u && name_eq(pd->name, "child_spawn_parent") &&
+                sc_budget == 2500u && sc_period == 250000u) ++normal_parent_count;
+#endif
+#ifdef AGENTOS_RECEIVER_GROUPS
+#ifdef AGENTOS_RECEIVER_SHORT_VMM
+            if (short_monitor) {
+                serial_log_t *log = root_diagnostic_log();
+                if (!log || sc_budget != AOS_PRIMARY_MONITOR_BUDGET_US || sc_period != 10000u || !frequent_refills) return;
+#ifdef AGENTOS_RECEIVER_GUEST40
+                _Static_assert(AOS_PRIMARY_MONITOR_BUDGET_US == 1000u &&
+#ifdef AGENTOS_RECEIVER_GUEST10
+                               AOS_GUEST_CLIENT_BUDGET_US(0) * 2u + net_budget * 2u == 8400u &&
+#else
+                               AOS_GUEST_CLIENT_BUDGET_US(0) * 5u == AOS_GUEST_CLIENT_PERIOD_US(0) * 2u &&
+#endif
+                               AOS_GUEST_CLIENT_PERIOD_US(1) == 100000u &&
+                               AOS_GUEST_CLIENT_BUDGET_US(1) == 25000u, "pair CPU contract changed");
+                serial_log_puts(log, "[rt] receiver primary VMM only 1000/10000\n");
+#else
+                serial_log_puts(log, "[rt] receiver primary VMM only 2500/10000\n");
+#endif
+            }
+#endif
+            if (short_period && sc_budget == selected_budget && sc_period == selected_period) {
+#ifdef AGENTOS_RECEIVER_NET20
+                net_binding[bound] = group == 1u;
+#endif
+                bindings[bound++] = pd->name;
+            }
+#endif
             dbg_puts("[rt] pd SetSchedParams ok\n");
         }
 #endif /* CONFIG_KERNEL_MCS */
@@ -4088,7 +4552,12 @@ void root_task_main(const seL4_BootInfo *bi)
 
         if (net_virt_index != SYSTEM_MAX_PDS) {
             seL4_Error signal_err = seL4_NoError;
-            if (pd_is_guest_vmm(pd)) {
+            if (pd->self_svc_id == SVC_ID_NET_PD) {
+                signal_err = seL4_CNode_Mint(pd_cnode,
+                    PD_CNODE_SLOT_NET_VIRT_NOTIFY, pd->cnode_size_bits,
+                    seL4_CapInitThreadCNode, g_pd_notifications[net_virt_index],
+                    64u, seL4_CapRights_new(0, 0, 0, 1), NET_VIRT_DRIVER_WAKE_BADGE);
+            } else if (pd_is_guest_vmm(pd)) {
                 signal_err = seL4_CNode_Mint(pd_cnode,
                     PD_CNODE_SLOT_NET_VIRT_NOTIFY, pd->cnode_size_bits,
                     seL4_CapInitThreadCNode, g_pd_notifications[net_virt_index],
@@ -4157,7 +4626,7 @@ void root_task_main(const seL4_BootInfo *bi)
                  ep_spec->service_id == SVC_ID_BLK_VIRT ||
                  ep_spec->service_id == SVC_ID_SERIAL_VIRT)) {
                 badge = virt_client_badge(pd_is_secondary_guest_vmm(pd) ? 1u : 0u);
-            } else if (pd->self_svc_id == SVC_ID_NATIVE_RUST_PROBE &&
+            } else if (i == native_net_index &&
                        ep_spec->service_id == SVC_ID_NET_VIRT) {
                 badge = VIRT_NET_BADGE_NATIVE;
             } else if (pd->self_svc_id == SVC_ID_CC_PD &&
@@ -4170,7 +4639,20 @@ void root_task_main(const seL4_BootInfo *bi)
                        ep_spec->service_id == SVC_ID_SERIAL_VIRT) {
                 badge = SERIAL_VIRT_OPERATOR_BADGE;
             }
-            seL4_Error ep_mint_err = ep_mint_badge(service_ep, badge,
+            seL4_Error ep_mint_err;
+#ifdef AGENTOS_PC99_IPC
+            if (i >= PC99_CLIENT_INDEX && i < PC99_DOMAIN_COUNT) {
+                if (ep_spec->service_id != SVC_ID_ENTROPY_PD) return;
+#ifdef AGENTOS_PC99_RECYCLE
+                if (i == PC99_CLIENT_INDEX) badge = PC99_GENERATION_BADGE(cycle.generation);
+#endif
+                ep_mint_err = seL4_CNode_Mint(pd_cnode, ep_spec->cnode_slot,
+                    pd->cnode_size_bits, seL4_CapInitThreadCNode, service_ep,
+                    64u, seL4_CapRights_new(1, 0, 0, 1), badge);
+                if (ep_mint_err != seL4_NoError) return;
+            } else
+#endif
+            ep_mint_err = ep_mint_badge(service_ep, badge,
                            pd_cnode, ep_spec->cnode_slot,
                            pd->cnode_size_bits);
             if (ep_mint_err == seL4_NoError) {
@@ -4580,22 +5062,22 @@ void root_task_main(const seL4_BootInfo *bi)
             }
         }
 
+#ifdef __aarch64__
+        seL4_Error serial_err = seL4_NoError;
+        if (pd->self_svc_id == SVC_ID_SERIAL) {
+            serial_err = map_serial_driver(vspace, sys);
+        } else if (serial_frames[i]) {
+            serial_err = map_frame_copy(vspace, serial_frames[i], SERIAL_SHMEM_VA, 1);
+        }
+        if (serial_err != seL4_NoError) {
+            dbg_puts("[rt] serial page mapping failed; refusing startup\n");
+            return;
+        }
+#else
         /* Map the contract transfer page, never the UART frame, into serial
          * clients that emit boot diagnostics or console proof markers. */
         if (g_serial_shmem_frame_cap != seL4_CapNull &&
-            (name_eq(pd->name, "serial_pd") ||
-             name_eq(pd->name, "log_drain") ||
-             pd_is_guest_vmm(pd) ||
-             name_eq(pd->name, "cc_pd") ||
-             name_eq(pd->name, "native_rust_client") ||
-             name_eq(pd->name, "cap_lend_lender") ||
-             name_eq(pd->name, "cap_lend_borrower") ||
-             name_eq(pd->name, "child_spawn_parent") ||
-             name_eq(pd->name, "framebuffer_client0") ||
-             name_eq(pd->name, "framebuffer_client1") ||
-             name_eq(pd->name, "display_ramfb") ||
-             name_eq(pd->name, "framebuffer_queue") ||
-             name_eq(pd->name, "test_runner"))) {
+            (name_eq(pd->name, "serial_pd") || serial_client(pd))) {
             seL4_Word serial_copy = ut_alloc_slot();
             seL4_Error serial_err = seL4_NotEnoughMemory;
             if (serial_copy != seL4_CapNull) {
@@ -4612,6 +5094,7 @@ void root_task_main(const seL4_BootInfo *bi)
             dbg_hex((seL4_Word)serial_err);
             dbg_puts("\n");
         }
+#endif
 
         /* Queue ownership is architecture-independent. Only serial_virt
          * sees every client page; no client receives another client's page. */
@@ -4812,6 +5295,14 @@ void root_task_main(const seL4_BootInfo *bi)
                     }
                 }
             }
+#ifdef AGENTOS_X86_SECONDARY_BLOCK
+            if (err == seL4_NoError)
+                err = ut_alloc_cap(seL4_NotificationObject, seL4_NotificationBits, &g_x86_blk_ready);
+            if (err == seL4_NoError)
+                err = seL4_CNode_Mint(pd_cnode, AOS_BLK_READY_SLOT, pd->cnode_size_bits,
+                    seL4_CapInitThreadCNode, g_x86_blk_ready, 64u,
+                    seL4_CapRights_new(0, 0, 0, 1), AOS_BLK_READY_BADGE);
+#endif
             bool enabled = err == seL4_NoError;
             for (unsigned media = 0; media < X86_HOST_BLOCK_COUNT && enabled; media++)
                 enabled = aos_x86_host_pci_enable(media ?
@@ -4829,14 +5320,14 @@ void root_task_main(const seL4_BootInfo *bi)
         if (g_net_shared_frame_caps[0] != seL4_CapNull &&
             (name_eq(pd->name, "net_pd") ||
              name_eq(pd->name, "net_virt") ||
-             pd->self_svc_id == SVC_ID_NATIVE_RUST_PROBE ||
+             i == native_net_index ||
              pd_is_guest_vmm(pd))) {
             seL4_Error net_err = seL4_NoError;
             for (uint32_t f = 0u; f < AOS_NET_SHMEM_FRAMES && net_err == seL4_NoError; ++f) {
                 if (pd_is_guest_vmm(pd) &&
                     f != (pd_is_secondary_guest_vmm(pd) ? 1u : 0u)) continue;
                 if (name_eq(pd->name, "net_pd") && f != AOS_NET_DRIVER_FRAME) continue;
-                if (pd->self_svc_id == SVC_ID_NATIVE_RUST_PROBE && f != AOS_NET_NATIVE_CLIENT) continue;
+                if (i == native_net_index && f != AOS_NET_NATIVE_CLIENT) continue;
                 seL4_Word net_shared_copy = ut_alloc_slot();
                 net_err = seL4_NotEnoughMemory;
                 if (net_shared_copy != seL4_CapNull) {
@@ -5253,6 +5744,37 @@ void root_task_main(const seL4_BootInfo *bi)
          * endpoint slot so PDs can register on first call.
          */
         seL4_Word self_ep_slot = 0u;
+#ifdef AGENTOS_PC99_IPC
+        if (i == PC99_CLIENT_INDEX) {
+#ifdef AGENTOS_PC99_RECYCLE
+            seL4_Word report_badge = PC99_GENERATION_BADGE(cycle.generation);
+            if (ut_alloc_cap(seL4_EndpointObject, 0, &report) ||
+                pd_vspace_map_device_frame(vspace, cycle.page, PC99_DIRTY_ADDRESS)) return;
+            ut_client_end();
+            if (!pc99_page_check(&cycle, false)) return;
+#else
+            seL4_Word report_badge = PC99_REPORT_BADGE;
+            report = ep_alloc();
+#endif
+            reporter = tr.tcb_cap;
+            client_cnode = pd_cnode;
+            if (!report || seL4_CNode_Mint(pd_cnode, PC99_REPORT_SLOT,
+                    pd->cnode_size_bits, seL4_CapInitThreadCNode, report, 64u,
+                    seL4_CapRights_new(PC99_REPORT_REPLY, 0, 0, 1), report_badge) != seL4_NoError)
+                return;
+            cap_acct_record(seL4_CapNull, report, seL4_EndpointObject, i, pd->name);
+        }
+#ifdef AGENTOS_PC99_SURVIVE
+        if (i == PC99_SURVIVOR_INDEX) {
+            survivor.tcb = tr.tcb_cap;
+            survivor.cnode = pd_cnode;
+            survivor.depth = pd->cnode_size_bits;
+            if (!pc99_prepare(&survivor, vspace)) return;
+            cap_acct_record(seL4_CapNull, survivor.endpoint, seL4_EndpointObject, i, pd->name);
+            cap_acct_record(seL4_CapNull, survivor.frame, seL4_ARM_SmallPageObject, i, pd->name);
+        }
+#endif
+#endif
         seL4_CPtr self_ep = seL4_CapNull;
         if (pd->self_svc_id != 0u) {
             self_ep = ep_alloc_for_service((uint16_t)pd->self_svc_id);
@@ -5282,6 +5804,41 @@ void root_task_main(const seL4_BootInfo *bi)
                 dbg_puts("\n");
                 return;
             }
+#ifdef AGENTOS_RECEIVER_REFILLS
+            _Static_assert(AOS_GUEST_SC_BITS == 10u &&
+                           VMM_GUEST_PRIORITY == 150u,
+                           "invalid guest refill profile");
+            if (!pd_is_secondary_guest_vmm(pd)) {
+                serial_log_t *log = root_diagnostic_log();
+                if (!log || AOS_GUEST_EXTRA_REFILLS != 56u) return;
+#ifdef AGENTOS_RECEIVER_SHORT_VCPU
+                _Static_assert(VMM_SC_BUDGET_US == 2500u && VMM_SC_PERIOD_US == 10000u,
+                               "invalid fast refill profile");
+                serial_log_puts(log, "[rt] receiver guest extra refills 56 2500/10000\n");
+#else
+                _Static_assert(VMM_SC_BUDGET_US == 25000u && VMM_SC_PERIOD_US == 100000u,
+                               "invalid long refill profile");
+#ifdef AGENTOS_RECEIVER_GUEST40
+#ifdef AGENTOS_RECEIVER_GUEST10
+                _Static_assert(AOS_GUEST_CLIENT_PERIOD_US(0) == 10000u, "invalid primary period");
+                serial_log_puts(log, "[rt] receiver guest extra refills 56 3600/10000\n");
+#else
+                _Static_assert(AOS_GUEST_CLIENT_PERIOD_US(0) == 100000u, "invalid primary period");
+                serial_log_puts(log, "[rt] receiver guest extra refills 56 40000/100000\n");
+#endif
+#else
+                serial_log_puts(log, "[rt] receiver guest extra refills 56 25000/100000\n");
+#endif
+#endif
+            }
+#endif
+#ifdef AGENTOS_RECEIVER_SHORT_VCPU
+            if (!pd_is_secondary_guest_vmm(pd)) {
+                serial_log_t *log = root_diagnostic_log();
+                if (!log) return;
+                serial_log_puts(log, "[rt] receiver primary VMM and guest 2500/10000\n");
+            }
+#endif
             /* Guest IPC mapping is the final root paging operation. Moving
              * these sole management caps now preserves the private allocator
              * until all page tables have been created. */
@@ -5442,6 +5999,9 @@ void root_task_main(const seL4_BootInfo *bi)
                 dbg_puts("\n");
             } else {
                 dbg_puts("[rt] pd started ok\n");
+#ifdef AGENTOS_PC99_MARKER
+                ++started;
+#endif
 #if defined(__x86_64__) && defined(AGENTOS_X86_FIRMWARE_RESET)
                 if (reg_err == seL4_NoError &&
                     (pd->self_svc_id == SVC_ID_X86_RUNNER ||
@@ -5596,6 +6156,108 @@ void root_task_main(const seL4_BootInfo *bi)
     dbg_puts("TAP_DONE:0\n");
 #endif
 
+#ifdef AGENTOS_PC99_IPC
+    if (!pc99_signature_verified || !report || started != PC99_DOMAIN_COUNT ||
+        started != sys->pd_count) return;
+#ifdef AGENTOS_PC99_SURVIVE
+#ifdef AGENTOS_PC99_RECYCLE
+    if (!cycle.generation && !pc99_ready(&survivor)) {
+#else
+    if (!pc99_ready(&survivor)) {
+#endif
+        dbg_puts("[rt] PC99 service report rejected: sentinel\n");
+        return;
+    }
+#ifdef AGENTOS_PC99_RECYCLE
+    dbg_puts("[rt] PC99 generation=");
+    dbg_hex(cycle.generation);
+    dbg_puts("\n");
+#else
+    dbg_puts("[rt] PC99 survivor page ready\n");
+#endif
+#endif
+    dbg_puts("[rt] awaiting PC99 service report\n");
+    seL4_Word sender = 0;
+#ifdef AGENTOS_PC99_REVOKE
+#ifdef AGENTOS_PC99_RECYCLE
+    seL4_CPtr ack = cycle.ack;
+    const seL4_Word expected = PC99_GENERATION_BADGE(cycle.generation);
+#else
+    const seL4_Word expected = PC99_REPORT_BADGE;
+    seL4_CPtr ack;
+    if (ut_alloc_cap(seL4_ReplyObject, 0u, &ack) != seL4_NoError) return;
+#endif
+    unsigned depth = sys->pds[PC99_CLIENT_INDEX].cnode_size_bits;
+    seL4_MessageInfo_t result = seL4_Recv(report, &sender, ack);
+    if (sender != expected || seL4_MessageInfo_get_label(result) != PC99_REPORT_LABEL ||
+        seL4_MessageInfo_get_length(result) != 1 || seL4_MessageInfo_get_extraCaps(result) ||
+        seL4_GetMR(0) != PC99_ROUNDS ||
+        seL4_CNode_Delete(client_cnode, PD_CNODE_SLOT_ENTROPY_PD_EP, depth) != seL4_NoError) {
+        dbg_puts("[rt] PC99 service report rejected\n");
+        return;
+    }
+    seL4_Send(ack, seL4_MessageInfo_new(0, 0, 0, 0));
+    result = seL4_Wait(report, &sender);
+    if (sender != expected || seL4_MessageInfo_get_label(result) != PC99_RETRY_LABEL ||
+        seL4_MessageInfo_get_length(result) != 1 || seL4_MessageInfo_get_extraCaps(result) ||
+        seL4_GetMR(0) != 1) {
+        dbg_puts("[rt] PC99 service report rejected: retry\n");
+        return;
+    }
+    dbg_puts("[rt] PC99 deleted slot retry reported InvalidCapability\n");
+#ifdef AGENTOS_PC99_RECYCLE
+    dbg_puts("[rt] PC99 retry badge=");
+    dbg_hex(sender);
+    dbg_puts("\n");
+#elif defined(AGENTOS_PC99_SURVIVE)
+    if (!pc99_progress(&survivor)) {
+        dbg_puts("[rt] PC99 service report rejected: pressure\n");
+        return;
+    }
+#endif
+    result = seL4_Wait(g_fault_ep, &sender);
+    /* x86 page fault bits P=0, W=1, U=1, RSVD=0, I/D=0. */
+    if (sender != PC99_FAULT_BADGE || seL4_MessageInfo_get_label(result) != seL4_Fault_VMFault ||
+        seL4_MessageInfo_get_length(result) != seL4_VMFault_Length ||
+        seL4_MessageInfo_get_extraCaps(result) ||
+        seL4_GetMR(seL4_VMFault_Addr) != PC99_FAULT_ADDRESS ||
+        seL4_GetMR(seL4_VMFault_PrefetchFault) || (seL4_GetMR(seL4_VMFault_FSR) & 31u) != 6u ||
+        seL4_TCB_Suspend(reporter) != seL4_NoError ||
+        seL4_CNode_Delete(client_cnode, PC99_REPORT_SLOT, depth) != seL4_NoError) {
+        dbg_puts("[rt] PC99 service report rejected: fault\n");
+        return;
+    }
+    dbg_puts("[rt] PC99 unmapped user write denied\n");
+#ifdef AGENTOS_PC99_RECYCLE
+    if (!pc99_recycle(&cycle, &survivor, report, sys->pds[PC99_SURVIVOR_INDEX].priority)) {
+        dbg_puts("[rt] PC99 service report rejected: recycle\n");
+        return;
+    }
+    } /* signed PC99 generations */
+#elif defined(AGENTOS_PC99_SURVIVE)
+    if (!pc99_challenge(&survivor)) {
+        dbg_puts("[rt] PC99 service report rejected: survivor\n");
+        return;
+    }
+    dbg_puts("[rt] PC99 survivor calls=32 page intact suspended slots removed unmapped\n");
+#endif
+#else
+    seL4_MessageInfo_t result = seL4_Wait(report, &sender);
+    seL4_Word rounds = seL4_GetMR(0);
+    unsigned depth = sys->pds[PC99_CLIENT_INDEX].cnode_size_bits;
+    if (seL4_TCB_Suspend(reporter) != seL4_NoError ||
+        seL4_CNode_Delete(client_cnode, PD_CNODE_SLOT_ENTROPY_PD_EP, depth) != seL4_NoError ||
+        seL4_CNode_Delete(client_cnode, PC99_REPORT_SLOT, depth) != seL4_NoError ||
+        sender != PC99_REPORT_BADGE ||
+        seL4_MessageInfo_get_label(result) != PC99_REPORT_LABEL ||
+        seL4_MessageInfo_get_length(result) != 1 || seL4_MessageInfo_get_extraCaps(result) ||
+        rounds != PC99_ROUNDS) {
+        dbg_puts("[rt] PC99 service report rejected\n");
+        return;
+    }
+#endif
+    dbg_puts("[rt] PC99 IPC unavailable=32 version=32 range=64 client suspended endpoints removed\n");
+#endif
     dbg_puts("[rt] boot complete — yielding to PDs\n");
 
 #if defined(__x86_64__) && defined(AGENTOS_X86_VTX)
@@ -5605,6 +6267,13 @@ void root_task_main(const seL4_BootInfo *bi)
      * Validate the complete small protocol before emitting the
      * qualification marker, then resume normal root fault handling.
      */
+#if defined(AGENTOS_X86_FIRMWARE_RESET) && defined(AGENTOS_X86_SECONDARY_BLOCK)
+    if (!g_x86_blk_ready) return;
+    seL4_Word ready_badge = 0;
+    seL4_Wait(g_x86_blk_ready, &ready_badge);
+    if (ready_badge != AOS_BLK_READY_BADGE) return;
+    dbg_puts("[rt] two PCI media initialized by block driver\n");
+#endif
     if (g_x86_vtx_proof_endpoint == seL4_CapNull) {
         dbg_puts("[rt] x86 VMX EPT proof FAILED: endpoint unavailable\n");
         return;
@@ -5745,6 +6414,13 @@ void root_task_main(const seL4_BootInfo *bi)
             dbg_puts("[rt] x86 VMX EPT HLT exit verified\n");
 #endif
 #endif
+#if defined(AGENTOS_X86_FIRMWARE_RESET) && !defined(AGENTOS_X86_USERSPACE_PROOF)
+        } else if (badge == 0u && seL4_MessageInfo_get_label(tag) == AOS_X86_VTX_PROOF_LABEL &&
+                   seL4_MessageInfo_get_length(tag) == AOS_X86_FIRMWARE_REPORT_WORDS &&
+                   status == AOS_X86_VTX_PCI_S5 && reason == 30u &&
+                   (instruction_len & ~(seL4_Word)3u) == 0x2000u) {
+            dbg_puts("[rt] x86 PCI guest entered ACPI S5\n");
+#endif
         } else {
             dbg_puts("[rt] x86 VMX EPT proof FAILED status=");
             dbg_hex(status);
@@ -5800,9 +6476,8 @@ void root_task_main(const seL4_BootInfo *bi)
      * afterwards with seL4_SchedContext_Bind, which does not touch the
      * fault handler.
      *
-     * Single-shot on purpose. The demo performs two spawns and only the
-     * second one -- the one whose child actually runs -- asks for a
-     * handler; the deliberately doomed first spawn passes seL4_CapNull.
+     * Single-shot on purpose. Only the terminal fault probe asks for a
+     * handler. The reclamation cycles and failed mint pass seL4_CapNull.
      * If the parent never gets that far, root simply stays blocked here
      * and no probe marker is printed, which is the correct outcome: the
      * parent's own FAIL marker is what the test then reports.
@@ -5814,14 +6489,16 @@ void root_task_main(const seL4_BootInfo *bi)
      * not remove the parent from the trust path for WHICH THREAD: root
      * cannot tell one of the parent's threads from another, so a PD in
      * this position could present a thread of its own and have it take a
-     * genuine read fault at AOS_CHILD_SPAWN_WITHHELD_VA. The marker
+     * genuine fault at the configured address in the required direction. The marker
      * therefore means "a thread this PD created really faulted, as
      * reported by the kernel, at exactly that address in exactly that
      * direction" -- not "the message was composed by the kernel" (which
      * was all it meant before) and not "the faulting thread was the
      * child" (which root has no way to check).
      */
-    if (g_child_spawn_install_ep != seL4_CapNull &&
+    /* The native network probe faults the already badged parent itself.
+     * It never asks root to install a handler on a child. */
+    if (ROOT_PROBE_NATIVE != 1 && g_child_spawn_install_ep != seL4_CapNull &&
         g_child_spawn_install_reply != seL4_CapNull &&
         g_child_spawn_install_recv != seL4_CapNull &&
         g_child_spawn_fault_ep != seL4_CapNull) {
@@ -5849,6 +6526,22 @@ void root_task_main(const seL4_BootInfo *bi)
         (void)seL4_CNode_Delete(seL4_CapInitThreadCNode,
                                 g_child_spawn_install_recv, 64u);
         seL4_SetCapReceivePath(seL4_CapInitThreadCNode, seL4_CapNull, 0u);
+#ifdef AGENTOS_CHILD_SHORT
+        /* Direct UART access ends before the parent is configured. Report
+         * through the existing service after the last timed generation. */
+        if (short_serial_count == 1u)
+            serial_log_puts(&probe_log, "[rt] short serial SC configured\n");
+        if (short_parent_count == 1u)
+            serial_log_puts(&probe_log, "[rt] short parent SC configured\n");
+#elif defined(AGENTOS_TRACE_BATCH)
+        if (bound_parent == 1 && bound_serial == 1 && bound_collector == 1) {
+            serial_log_puts(&probe_log, AOS_CHILD_REFILL_BOUND);
+            serial_log_puts(&probe_log, AOS_CHILD_SCHEDULE_BOUND);
+        }
+#else
+        if (normal_serial_count == 1u && normal_parent_count == 1u)
+            serial_log_puts(&probe_log, AOS_CHILD_NORMAL_BOUND);
+#endif
         serial_log_puts(&probe_log, install_status == 0u ?
             AOS_CHILD_SPAWN_MARKER_ROOT_FAULT_EP_INSTALLED :
             "[rt] child-spawn: fault-handler install REFUSED\n");
@@ -5862,6 +6555,12 @@ void root_task_main(const seL4_BootInfo *bi)
 #endif
 
     if (g_fault_ep != seL4_CapNull) {
+#ifdef AGENTOS_PC99_MARKER
+        if (pc99_signature_verified && started == AOS_PC99_MARKER_COUNT && sys->pd_count == started && pc99_mark(bi))
+            dbg_puts("[rt] display marker written\n");
+        else
+            dbg_puts("[rt] display marker unavailable\n");
+#endif
         dbg_puts("[rt] parking on fault_ep\n");
         for (;;) {
             seL4_Word badge = 0u;

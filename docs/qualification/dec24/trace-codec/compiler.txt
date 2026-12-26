@@ -1,0 +1,8 @@
+
+String dump of section '.comment':
+[     1] clang version 23.0.0git (https://github.com/llvm/llvm-project.git f6e4e71fcdbff98cb060f87695c75f00b43bf918)
+0000000000005a58 00000000000000d4 t sel4_call
+
+String dump of section '.comment':
+[     1] Ubuntu clang version 21.1.8 (6ubuntu1)
+000000000000546c 00000000000003c8 t sel4_call

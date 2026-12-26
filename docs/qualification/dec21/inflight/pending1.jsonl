@@ -1,0 +1,21 @@
+{"event":{"claim_revision":13,"issued_revision":12,"replay_denied":true,"supervised_create":"68be10f85b86c68a2de7a0c06c0e4c28"},"us":26136431}
+{"event":{"reaped_and_revoked":"arm-1"},"us":51355166}
+{"event":{"bytes":67108864,"records":1,"requests":1,"sha256":"6d9d51646eb950ce8d9683b1c66eb747a09007eb41b5a9ced85626ac5aa742ce","verified_disk":"68be10f85b86c68a2de7a0c06c0e4c28"},"us":51559867}
+{"event":{"baseline":16,"client":1905231,"followers_stopped":[1784510,1784525],"handled":16,"leader":0,"outstanding_release":"68be10f85b86c68a2de7a0c06c0e4c28","pending":1,"sample_us":16161,"started":17,"term":2},"us":51674752}
+{"event":{"exit":"signal: 9 (SIGKILL)","reaped":[1825625,1784500,1784510,1784525,1905231,1804931],"supervisor":1779780},"us":61228855}
+{"event":{"before":[[3970324510621154409,3825959196511099407],[3970324510621154409,1918952678728995044],[3970324510621154409,17022615425292771872]],"children":[1784500,1784510,1784525,1804931,1825625,1905231],"cut":"pending-release","fenced":1779780,"job":"68be10f85b86c68a2de7a0c06c0e4c28"},"us":61234657}
+{"event":{"prior_term":2,"reopened":[[3970324510621154409,3825959196511099407],[3970324510621154409,1918952678728995044],[3970324510621154409,17022615425292771872]],"term":3},"us":63634495}
+{"event":{"claimed":13,"issued":12,"publication_candidate":"68be10f85b86c68a2de7a0c06c0e4c28","release_revision":15},"us":64414107}
+{"event":{"job":"68be10f85b86c68a2de7a0c06c0e4c28","keys":[["owner","read"],["nodes/pc99/state","readwrite"],["nodes/armvirt/state","readwrite"],["nodes/armvirt/gateway/permit","readwrite"],["nodes/armvirt/model","read"],["nodes/armvirt/slot","read"],["nodes/issued/68be10f85b86c68a2de7a0c06c0e4c28","read"],["nodes/consumed/68be10f85b86c68a2de7a0c06c0e4c28","read"],["nodes/cancelled/68be10f85b86c68a2de7a0c06c0e4c28","read"],["nodes/quarantine/68be10f85b86c68a2de7a0c06c0e4c28","readwrite"],["nodes/released/68be10f85b86c68a2de7a0c06c0e4c28","read"],["nodes/disk/68be10f85b86c68a2de7a0c06c0e4c28","read"]],"recovery_grant":"job-retire"},"us":64804790}
+{"event":{"actor":"job-retire","from":"68be10f85b86c68a2de7a0c06c0e4c28","instance":"node-test","launch_to_reap_us":30909,"result":"SUCCESS","to":"quarantine","transaction":"txn-16","wait":"pidfd"},"us":64952367}
+{"event":{"actor":"job-retire","from":"68be10f85b86c68a2de7a0c06c0e4c28","instance":"node-test","launch_to_reap_us":36521,"result":"FAILURE","to":"repeat-retirement","transaction":"txn-17","wait":"pidfd"},"us":64999897}
+{"event":{"job":"68be10f85b86c68a2de7a0c06c0e4c28","recovery_revoked":"job-retire"},"us":65093829}
+{"event":{"actor":"controller","from":"68be10f85b86c68a2de7a0c06c0e4c28","instance":"node-test","launch_to_reap_us":21562,"result":"SUCCESS","to":"confirm-retirement","transaction":"txn-18","wait":"pidfd"},"us":65121506}
+{"event":{"bytes":67108864,"records":1,"requests":1,"sha256":"6d9d51646eb950ce8d9683b1c66eb747a09007eb41b5a9ced85626ac5aa742ce","verified_disk":"68be10f85b86c68a2de7a0c06c0e4c28"},"us":70606972}
+{"event":{"actor":"controller","from":"68be10f85b86c68a2de7a0c06c0e4c28","instance":"node-test","launch_to_reap_us":23261,"result":"SUCCESS","to":"confirm-publication","transaction":"txn-19","wait":"pidfd"},"us":70657771}
+{"event":{"actor":"controller","from":"68be10f85b86c68a2de7a0c06c0e4c28","instance":"node-test","launch_to_reap_us":32717,"result":"FAILURE","to":"deny-republication","transaction":"txn-20","wait":"pidfd"},"us":70698331}
+{"event":{"already_committed":true,"digest":"6d9d51646eb950ce8d9683b1c66eb747a09007eb41b5a9ced85626ac5aa742ce","publication_reconciled":"68be10f85b86c68a2de7a0c06c0e4c28","revision":15},"us":70703017}
+{"event":{"claim_revision":27,"issued_revision":26,"replay_denied":true,"supervised_create":"70ab31113e303bcab585ed2c5cc9571f"},"us":89034574}
+{"event":{"reaped_and_revoked":"arm-2"},"us":122642527}
+{"event":{"bytes":67108864,"records":3,"requests":1,"sha256":"ad0c8ba87807fc0756ad086685fb0a1768ea9bdda02e3ddf6e83bcf4a773bf28","verified_disk":"70ab31113e303bcab585ed2c5cc9571f"},"us":122924563}
+{"event":{"reaped_and_revoked":"pc-2"},"us":123457946}

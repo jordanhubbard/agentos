@@ -30,7 +30,7 @@ SDK_CANDIDATE_VERSION := 2.3.1-agentos-e60776ac-cr2
 # workflow reports the divergence and prints the digest to publish, rather
 # than asserting an equality that is knowingly false or silently dropping the
 # check.
-SDK_CANDIDATE_ARCHIVE_SHA256 := fb4290f10c2e59a0baa4d85d477726c3713dec5c497e0d232968bcb6675d566b
+SDK_CANDIDATE_ARCHIVE_SHA256 := 91d8ef2c199671a182322536d0b2822c4b362a67b33c4b621d49f9aca787478c
 SDK_CANDIDATE_PACKAGE_DIR ?= $(SDK_CANDIDATE_REPO)/_build/sdk-candidate-package
 
 # The boards this SDK is qualified for, in ONE place.  This list was repeated
@@ -143,39 +143,12 @@ sdk-candidate-package: sdk-vendor-check sdk-candidate-check
 sdk-candidate-check:
 	@test "$$(cat "$(SEL4_SDK)/VERSION")" = "$(SDK_CANDIDATE_VERSION)" || \
 		{ echo 'ERROR: candidate SDK VERSION does not match the qualified pin'; exit 1; }
-	@# --ignore-missing, paired with the coverage check below.  cr2-kernels.sha256
-	@# is the manifest for the FULL board set; an SDK artifact published before a
-	@# board was added simply does not contain that board's files, and without
-	@# this flag sha256sum fails on them and blocks every build on every
-	@# architecture.  The flag alone would be a hole -- it would also pass an SDK
-	@# missing everything -- which is why the loop below separately requires each
-	@# board that IS present to be listed here, and requires at least one.
-	@# Together: listed and present must match; present and unlisted is refused;
-	@# listed and absent is the only thing skipped.
-	@cd "$(SEL4_SDK)" && sha256sum -c --ignore-missing \
-		"$(SDK_CANDIDATE_REPO)/tools/sdk/cr2-kernels.sha256"
-	@# `sha256sum -c` only checks the lines it is given.  A board built into
-	@# the SDK but absent from cr2-kernels.sha256 would therefore sail through
-	@# the line above with its kernel completely unhashed -- the exact silent
-	@# gap this pipeline exists to close.  So: every board that is PRESENT in
-	@# the SDK under test must have a recorded kernel hash, and when one does
-	@# not, print the computed hashes so recording them is a paste, not a guess.
-	@#
-	@# The presence guard is load-bearing and is not a loophole.  This target
-	@# is a prerequisite of every ordinary `make build` (Makefile's sdk-check),
-	@# so it runs against the PUBLISHED SDK artifact as well as against a
-	@# freshly built candidate.  A board newly added to SDK_CANDIDATE_BOARDS
-	@# does not exist in an artifact published before it was added, and failing
-	@# there would block all builds on all architectures for a kernel that is
-	@# not in the tree being checked.  What must never pass is a kernel that IS
-	@# there and is unhashed, and that is exactly what this rejects.  The
-	@# sdk-candidate build produces the board, so the check fires for real.
+	@cd "$(SEL4_SDK)" && sha256sum -c "$(SDK_CANDIDATE_REPO)/tools/sdk/cr2-kernels.sha256"
 	@set -eu; hashes="$(SDK_CANDIDATE_REPO)/tools/sdk/cr2-kernels.sha256"; \
-	missing=0; present=0; \
+	missing=0; \
 	for board in $(SDK_CANDIDATE_BOARDS); do \
 		rel="board/$$board/release/elf/sel4.elf"; \
-		test -s "$(SEL4_SDK)/$$rel" || continue; \
-		present=$$((present + 1)); \
+		test -s "$(SEL4_SDK)/$$rel" || { echo "ERROR: missing $$rel"; exit 1; }; \
 		if ! grep -q "  $$rel\$$" "$$hashes"; then \
 			missing=1; \
 			echo "ERROR: $$rel is present in this SDK but has no recorded hash"; \
@@ -185,12 +158,8 @@ sdk-candidate-check:
 		fi; \
 	done; \
 	test "$$missing" = 0 || \
-		{ echo 'Record the lines above, then re-run; do not drop the board instead.'; exit 1; }; \
-	test "$$present" -ge 1 || \
-		{ echo 'ERROR: this SDK contains no kernel for any board in SDK_CANDIDATE_BOARDS,'; \
-		  echo '       so --ignore-missing above verified nothing at all.'; exit 1; }
+		{ echo 'Record the lines above, then re-run; do not drop the board instead.'; exit 1; }
 	@for board in $(SDK_CANDIDATE_BOARDS); do \
-		test -d "$(SEL4_SDK)/board/$$board" || continue; \
 		for header in sel4/sel4.h kernel/gen_config.h; do \
 			test -s "$(SEL4_SDK)/board/$$board/release/include/$$header" || \
 				{ echo "ERROR: candidate SDK missing $$board/$$header"; exit 1; }; \

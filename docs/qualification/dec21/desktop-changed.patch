@@ -1,0 +1,6 @@
+--- a/xtask/src/qualification/media/desktop.rs
++++ b/xtask/src/qualification/media/desktop.rs
+@@ -56,2 +56,3 @@
+     qmp.quit(child)?;
++    File::options().write(true).open(dir.join("sata"))?.write_all(&[0])?;
+     ensure!(

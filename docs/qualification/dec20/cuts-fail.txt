@@ -1,0 +1,6 @@
+--- a/platform/guest-vmm/guest_vmm.c
++++ b/platform/guest-vmm/guest_vmm.c
+@@ -1405,2 +1405,3 @@
+     in->receiver_cval = cval.value;
++    return false;
+     __atomic_store_n(&in->valid, IMPORT_REBASED, __ATOMIC_RELEASE);

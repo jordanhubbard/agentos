@@ -52,6 +52,5 @@
     "No general IDT reinjection, double-fault or NMI qualification",
     "No target proof of simultaneous GP plus LAPIC delivery; priority and IRR retention host-tested",
     "Unsupported non-MSR exits remain fail-closed"
-  ],
-  "mac_task": "task_7e41df20f09846c0a4f5b0fb40e615f6"
+  ]
 }

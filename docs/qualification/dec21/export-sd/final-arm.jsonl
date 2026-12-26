@@ -1,0 +1,19 @@
+{"event":{"boot":"native","elapsed_ms":2466,"shutdown":"QMP quit"},"us":19373608}
+{"event":{"boot":"diagnostic","elapsed_ms":161,"shutdown":"QMP quit"},"us":53869127}
+{"event":{"boot":"fat","elapsed_ms":262,"shutdown":"QMP quit"},"us":54269389}
+{"event":{"boot":"missing","elapsed_ms":163,"shutdown":"QMP quit"},"us":54438454}
+{"event":{"boot":"changed","elapsed_ms":160,"shutdown":"QMP quit"},"us":54647809}
+{"event":{"boot":"extended","elapsed_ms":162,"shutdown":"QMP quit"},"us":54852723}
+{"event":{"pi_unchanged":"2a5e416d970c4b4194e4caca75618b63d9c3daaa5d8d9bbf016aa4c929e67499","virt_firmware":"c6388652c48ed2303be1f90bd54d5487d5a4b2a4bd9fddea5a5d11bdae484a51","virt_payload":"0e2813646ef2f8e54f02de7c6e8ee623c301fe66f205eebb2d24920f6962764e"},"us":54908964}
+{"event":{"base_sha256":"2a5e416d970c4b4194e4caca75618b63d9c3daaa5d8d9bbf016aa4c929e67499","dtb_sha256":"0743349b874cf8e7b6ea9c46a752a0eea73335321d29e5dc3b420240aea18ea5","executed":false,"loader_sha256":"6baa3020cf91235cd2f1e9262a623f2d593c4a6a3ddcb9cf832a966d0aeaeab3","machine":"raspi4b","sd_refusal":"board","sd_sha256":"0f21c350f36e25f67beac1673c6e0b88dbc8517b5b7ac1976890221d69cdff97","shutdown":"QMP quit"},"us":57927629}
+{"event":{"base_sha256":"2a5e416d970c4b4194e4caca75618b63d9c3daaa5d8d9bbf016aa4c929e67499","dtb_sha256":"0743349b874cf8e7b6ea9c46a752a0eea73335321d29e5dc3b420240aea18ea5","executed":false,"loader_sha256":"6baa3020cf91235cd2f1e9262a623f2d593c4a6a3ddcb9cf832a966d0aeaeab3","machine":"raspi4b","sd_refusal":"missing","sd_sha256":"8eb9cbf4fe435fd016772ff2e4d13de4acb09e94bb6074fda4be0b15618ed074","shutdown":"QMP quit"},"us":60310725}
+{"event":{"base_sha256":"2a5e416d970c4b4194e4caca75618b63d9c3daaa5d8d9bbf016aa4c929e67499","dtb_sha256":"0743349b874cf8e7b6ea9c46a752a0eea73335321d29e5dc3b420240aea18ea5","executed":false,"loader_sha256":"6baa3020cf91235cd2f1e9262a623f2d593c4a6a3ddcb9cf832a966d0aeaeab3","machine":"raspi4b","sd_refusal":"changed","sd_sha256":"978963a10051aee75b0931060c04acab9294c488e8d9d86bbcb41973ba24d57d","shutdown":"QMP quit"},"us":63417076}
+{"event":{"base_sha256":"2a5e416d970c4b4194e4caca75618b63d9c3daaa5d8d9bbf016aa4c929e67499","dtb_sha256":"0743349b874cf8e7b6ea9c46a752a0eea73335321d29e5dc3b420240aea18ea5","executed":false,"loader_sha256":"6baa3020cf91235cd2f1e9262a623f2d593c4a6a3ddcb9cf832a966d0aeaeab3","machine":"raspi4b","sd_refusal":"extended","sd_sha256":"d9317cddbb26bc00da7631f8ba9cb500a085a780e0bfd85961ce5c4409ff5471","shutdown":"QMP quit"},"us":66470660}
+{"event":{"boot":"pressure","elapsed_ms":165,"shutdown":"QMP quit"},"us":66758542}
+{"event":{"boot":"audit-starvation","elapsed_ms":2174,"shutdown":"QMP quit"},"us":68991323}
+{"event":{"boot":"audit-denied","elapsed_ms":167,"shutdown":"QMP quit"},"us":69186374}
+{"event":{"boot":"starvation","elapsed_ms":2170,"shutdown":"QMP quit"},"us":71384337}
+{"event":{"boot":"overfresh","elapsed_ms":161,"shutdown":"QMP quit"},"us":71571597}
+{"event":{"boot":"overread","elapsed_ms":161,"shutdown":"QMP quit"},"us":71769526}
+{"event":{"boot":"overwrite","elapsed_ms":168,"shutdown":"QMP quit"},"us":71966882}
+{"event":{"boot":"cost","elapsed_ms":8618,"shutdown":"QMP quit"},"us":81188005}

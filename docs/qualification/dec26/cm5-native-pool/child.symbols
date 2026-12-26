@@ -1,0 +1,10 @@
+0000000000401000 B __pd_bundle_end
+0000000000401000 B __pd_bundle_start
+0000000000401000 B __pd_manifest_end
+0000000000401000 B __pd_manifest_start
+00000000004001f0 D __sel4_ipc_buffer
+0000000000401000 B _end
+0000000000400400 b _pd_ipc_buf_storage
+0000000000400000 T _start
+000000000040001c T pd_main
+00000000004001d4 T pool_transform

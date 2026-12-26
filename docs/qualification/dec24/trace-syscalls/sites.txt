@@ -1,0 +1,56 @@
+a9248cc642afa357d2ef8dfdd73d4fec31afec513581685ce219141824eeaaa1  /home/jkh/.cache/agentos/qualification.N9BumjQD/sdk-v080/board/qemu_virt_aarch64/release/elf/sel4.elf
+000000ffc0027398 B ksCurThread
+000000ffc001a5d0 T schedContext_bindTCB
+000000ffc0018390 T switchToThread
+000000ffc001a320 T tcbReleaseEnqueue
+000000ffc0018b20 T tcbReleaseRemove
+000000ffc0010a00 <c_handle_fastpath_call>:
+ffc0010a0c: f00000b6   	adrp	x22, 0xffc0027000 <armKSHWASIDTable+0x468>
+ffc0010a10: 910402d6   	add	x22, x22, #0x100
+ffc0010a1c: f9414ec7   	ldr	x7, [x22, #0x298]
+ffc0010a20: a90363f7   	stp	x23, x24, [sp, #0x30]
+ffc0010b30: f941cce0   	ldr	x0, [x7, #0x398]
+ffc0010b34: f941ce61   	ldr	x1, [x19, #0x398]
+ffc0010c54: f9408e60   	ldr	x0, [x19, #0x118]
+ffc0010c5c: f9014ed3   	str	x19, [x22, #0x298]
+ffc0010cc8: d69f03e0   	eret
+000000ffc0010d40 <c_handle_fastpath_reply_recv>:
+ffc0010d4c: f00000b5   	adrp	x21, 0xffc0027000 <armKSHWASIDTable+0x468>
+ffc0010d50: 910402b5   	add	x21, x21, #0x100
+ffc0010d5c: f9414ea6   	ldr	x6, [x21, #0x298]
+ffc0010d60: f9001bf7   	str	x23, [sp, #0x30]
+ffc0010f24: f941ce61   	ldr	x1, [x19, #0x398]
+ffc0011034: f9408e60   	ldr	x0, [x19, #0x118]
+ffc001103c: f9014eb3   	str	x19, [x21, #0x298]
+ffc00110a8: d69f03e0   	eret
+ffc0011100: f941ccc0   	ldr	x0, [x6, #0x398]
+ffc0011108: f941cd21   	ldr	x1, [x9, #0x398]
+ffc0011114: f941cd01   	ldr	x1, [x8, #0x398]
+ffc0011168: f941cc22   	ldr	x2, [x1, #0x398]
+000000ffc00111a0 <c_handle_syscall>:
+ffc00111a4: d00000a1   	adrp	x1, 0xffc0027000 <armKSHWASIDTable+0x468>
+ffc00111b0: f941cc21   	ldr	x1, [x1, #0x398]
+000000ffc00111c8 <lockTLBEntry>:
+000000ffc00111cc <idle_thread>:
+000000ffc00111e0 <lookupPTSlot>:
+000000ffc0011270 <isHighestPrio>:
+000000ffc00112c0 <emptySlot>:
+000000ffc0011350 <setMRs_lookup_failure>:
+000000ffc0011420 <findVSpaceForASID>:
+000000ffc0011464 <scheduleTCB.part.0>:
+000000ffc00114a4 <invalidateASIDEntry>:
+000000ffc00114e4 <restore_user_context>:
+ffc00114e4: d00000a0   	adrp	x0, 0xffc0027000 <armKSHWASIDTable+0x468>
+ffc00114e8: f941cc00   	ldr	x0, [x0, #0x398]
+ffc00114ec: f9408c01   	ldr	x1, [x0, #0x118]
+ffc0011554: d69f03e0   	eret
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+Copyright (c) 2003-2025 Fabrice Bellard and the QEMU Project developers
+clang version 23.0.0git (https://github.com/llvm/llvm-project.git f6e4e71fcdbff98cb060f87695c75f00b43bf918)
+Target: x86_64-unknown-linux-gnu
+Thread model: posix
+InstalledDir: /usr/local/bin
+rustc 1.98.0 (88d9e12ae 2026-08-18)
+3e72225020bd2fd120cff60c33346c06235f991ad26fd3b64d497c6f00e05bb9  /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/Cargo.lock
+3e72225020bd2fd120cff60c33346c06235f991ad26fd3b64d497c6f00e05bb9  /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/pages503/policy/measure/Cargo.lock
+3e72225020bd2fd120cff60c33346c06235f991ad26fd3b64d497c6f00e05bb9  /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/bound492/tree/Cargo.lock

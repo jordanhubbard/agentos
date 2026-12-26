@@ -1,0 +1,33 @@
+test "$(cat /sys/block/vda/size)" = 131072 && ifconfig eth0 10.0.2.15 up && pr
+intf 'devices-%s end\n' ready || echo failed end;
+devices-ready end
+# wget -q -O /tmp/body http://10.0.2.100/proof && printf 'fetch-%s end\n' "$(cat
+ /tmp/body)" || echo failed end;
+fetch-aos-18f42ba0b1c587ef-1 end
+# dd if=/tmp/body of=/dev/vda bs=512 seek=16392 2>/dev/null && sync && echo 3 >/
+proc/sys/vm/drop_caches && printf 'sync-%s end\n' done || echo failed end;
+[   18.513675] sh (137): drop_caches: 3
+sync-done end
+v=$(dd if=/dev/v# v=$(dd if=/dev/vda bs=512 skip=16392 count=1 2>/dev/null | head -n 1); printf
+'disk-%s end\n' "$v"
+disk-aos-18f42ba0b1c587ef-1 end
+# if wget -O /tmp/stale http://10.0.2.100/proof; then echo failed end; else prin
+tf 'network-%s end\n' refused; fi
+Connecting to 10.0.2.100 (10.0.2.100:80)
+wget: server returned error: HTTP/1.0 403 Forbidden
+network-refused end
+# echo 3 >/proc/sys/vm/drop_caches; if dd if=/dev/vda of=/tmp/stale bs=512 skip=
+16400 count=1; then echo failed end; else printf 'disk-%s end\n' refused; fi
+[   78.215088] sh (137): drop_caches: 3
+[   79.262617] I/O error, dev vda, sector 16400 op 0x0:(READ) flags 0x80700 phys_seg 1 prio class 0
+[   80.225037] I/O error, dev vda, sector 16400 op 0x0:(READ) flags 0x0 phys_seg 1 prio class 0
+[   80.303897] Buffer I/O error on dev vda, logical block 2050, async page read
+dd: /dev/vda: Input/output error
+disk-refused end
+# if dd if=/dev/zero of=/dev/vda bs=4096 seek=2050 count=1 conv=fsync; then echo
+ failed end; else printf 'write-%s end\n' refused; fi
+[   81.262219] I/O error, dev vda, sector 16400 op 0x1:(WRITE) flags 0x800 phys_seg 1 prio class 0
+[   81.266509] Buffer I/O error on dev vda, logical block 2050, lost async page write
+dd: /dev/vda: Input/output error
+write-refused end
+#

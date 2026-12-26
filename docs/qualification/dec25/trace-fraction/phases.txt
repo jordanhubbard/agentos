@@ -1,0 +1,6 @@
+1250-3 batch p99 difference 1,927,762 ticks vs requester period
+1,953,125 ticks. In three additional 1250 diagnostic boots, capture
+existing timestamps of all 100 traced batches. Require ordered, exact
+reconstruction. Count misses relative to each boot's plain p99 * 1.1
+at entry to Signal, at return and on observation of collector progress.
+No new timer reads. Extra stores/output may perturb timing. No qualification.

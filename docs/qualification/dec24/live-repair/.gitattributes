@@ -1,0 +1,3 @@
+*.console binary
+target.serial binary
+source.serial binary

@@ -1,0 +1,5 @@
+25274a5a5956696ef4c2c51c5dda00876b0249f534cdcec3aa1159816a3dfd3f  mk/qualification.mk
+df02008ec7d0e23197c3eb962b28c337ab8b4abc7d99d69f8a23f1d475d41e7c  xtask/src/main.rs
+0e545c53254308087c7f7c310c8c918480e1f0f63aa6c43405cd93763cec1ffb  xtask/src/qualification/mod.rs
+cadd4a388bd4ec6de9dcdf6565604c09434dba696146c361238915fcd553c8ba  xtask/src/qualification/quorum/membership/cold.rs
+9a8a4464755cb403d4b773b49ea247ad683b39da54e2974b74b9c85db29bb1c8  xtask/src/qualification/quorum/membership/cold/service.rs

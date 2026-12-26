@@ -1,0 +1,3 @@
+{"stage":"cpu","generated":false,"words":24,"verified":true}
+{"stage":"compute","generated":false,"words":24,"verified":false}
+{"backend":"software","ranks":6,"cpu_workers":24,"status":1}

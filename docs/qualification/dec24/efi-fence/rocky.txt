@@ -1,0 +1,28 @@
+[xtask:test] QEMU pid=1319840
+[xtask:test] rocky-x86-64-efi-session SSH terminal: PASS
+[xtask:test] rocky-x86-64-efi-session SSH identity: PASS
+[xtask:test] rocky-x86-64-efi-session SSH files-processes: PASS
+[xtask:test] rocky-x86-64-efi-session SSH network: PASS
+[xtask:test] rocky-x86-64-efi-session SSH packages: PASS
+[xtask:test] rocky-x86-64-efi-session SSH upgrade: PASS
+[xtask:test] rocky-x86-64-efi-session SSH persist: PASS
+[rt] x86 PCI guest entered ACPI S5
+PASS [board=x86_64_generic_vtx]: found marker "Public-key SSH verified with pinned Ed25519 host key; x86_64 and sync succeeded; profile functional SSH session passed; guest poweroff observed"
+[xtask:test] QEMU pid=2221159
+[xtask:test] rocky-x86-64-efi-restart SSH terminal: PASS
+[xtask:test] rocky-x86-64-efi-restart SSH identity: PASS
+[xtask:test] rocky-x86-64-efi-restart SSH files-processes: PASS
+[xtask:test] rocky-x86-64-efi-restart SSH network: PASS
+[xtask:test] rocky-x86-64-efi-restart SSH packages: PASS
+[xtask:test] rocky-x86-64-efi-restart SSH persist: PASS
+[rt] x86 PCI guest entered ACPI S5
+PASS [board=x86_64_generic_vtx]: found marker "Public-key SSH verified with pinned Ed25519 host key; x86_64 and sync succeeded; profile functional SSH session passed; guest poweroff observed"
+fenced peer=2171963 offset=1048576 count=512
+fenced peer=2171963 offset=1048576 count=512
+stale access refused
+stale access refused
+retained write flush read reconnect denied
+5da1c4149d6a77426a01a7ec7bceb1fb4207730262d72d30a9474a5a642ef055  efi-session.log
+ca0e379a1ff702c3bd387d06eafa90901e1ffd790980ecf2b5244cc2877f454e  efi-restart.log
+0bb6580b129efb2ed6fcad5754e31c32a8a707cf4a7401df9924449ec430be69  session.log
+2abfe1b824eefaa29b328369767101c08d44dcd19f06c9eb94e181c52d7b65fa  restart.log

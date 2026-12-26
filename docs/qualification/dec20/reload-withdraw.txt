@@ -1,0 +1,8 @@
+--- a/xtask/src/qualification/handoff/checkpoint/import.rs
++++ b/xtask/src/qualification/handoff/checkpoint/import.rs
+@@ -884,4 +884,5 @@
+             );
+             let fresh = private_dir().tempdir_in(dir)?;
++            let absent = private_dir().tempdir_in(dir)?; for f in ["cpu.bin","devices.bin","interrupts.bin","ram.bin","fp.bin","source.raw","target.raw"] { fs::rename(dir.join(f), absent.path().join(f))?; ensure!(!dir.join(f).try_exists()?,"loose component survived"); } run.event(json!({"phase":"fp-loose-withdrawn","files":7}))?;
+             let manifest = stage_checkpoint(package.path(), &pin, fresh.path())?;
+             ensure!(

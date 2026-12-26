@@ -1,0 +1,12 @@
+{"trial":"arm-fence-ho6GRU","case":"partial","source":2272913,"exit":"exit status: 0","replacement":2276017,"publications":4428,"elapsed_us":1668121}
+{"trial":"arm-fence-ho6GRU","case":"start","source":2302487,"exit":"exit status: 0","replacement":2305291,"publications":4410,"elapsed_us":1476942}
+{"trial":"arm-fence-ho6GRU","case":"stop","source":2328149,"exit":"exit status: 0","replacement":2331248,"publications":4227,"elapsed_us":1487947}
+{"trial":"arm-fence-ho6GRU","case":"crash","source":2348354,"exit":"signal: 9 (SIGKILL)","replacement":2353377,"publications":4613,"elapsed_us":2302548}
+{"trial":"arm-fence-bvbaGC","case":"partial","source":2278006,"exit":"exit status: 0","replacement":2280708,"publications":4602,"elapsed_us":1383800}
+{"trial":"arm-fence-bvbaGC","case":"start","source":2308076,"exit":"exit status: 0","replacement":2312942,"publications":4439,"elapsed_us":2525415}
+{"trial":"arm-fence-bvbaGC","case":"stop","source":2332693,"exit":"exit status: 0","replacement":2335785,"publications":5028,"elapsed_us":1535729}
+{"trial":"arm-fence-bvbaGC","case":"crash","source":2352775,"exit":"signal: 9 (SIGKILL)","replacement":2356598,"publications":4570,"elapsed_us":1777774}
+{"trial":"arm-fence-i6XpTr","case":"partial","source":2283959,"exit":"exit status: 0","replacement":2287578,"publications":5074,"elapsed_us":1839169}
+{"trial":"arm-fence-i6XpTr","case":"start","source":2313198,"exit":"exit status: 0","replacement":2318165,"publications":4326,"elapsed_us":1931189}
+{"trial":"arm-fence-i6XpTr","case":"stop","source":2340041,"exit":"exit status: 0","replacement":2344198,"publications":4323,"elapsed_us":2585039}
+{"trial":"arm-fence-i6XpTr","case":"crash","source":2361361,"exit":"signal: 9 (SIGKILL)","replacement":2364813,"publications":4672,"elapsed_us":1816269}

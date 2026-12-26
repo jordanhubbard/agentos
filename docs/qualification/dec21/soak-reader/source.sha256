@@ -1,0 +1,5 @@
+92ba9c0c1546cd2bc0409f2f943423212e7ab754e91254c2da6a8c2797e7f722  mk/qualification.mk
+0728a4cfd422199c28b8dd36a3ce08fa1b5d48ecff0984263d799254b3b7730c  xtask/src/main.rs
+237f10c0c79af22b924a1df5a8b6bdf40211a6b20de33aefa1f38010e9257ce4  xtask/src/qualification/mod.rs
+c33403c2513675ea7881cebc143ec952fde87f3a8241d00f760f665d8c848eab  xtask/src/qualification/handoff.rs
+1d38f0e1908c347dc98a6d2331a01be0077f4dfa7640cae4014b14b2cb5cc802  xtask/src/qualification/soak.rs

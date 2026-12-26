@@ -1,0 +1,9 @@
+--- a/kernel/agentos-root-task/src/main.c
++++ b/kernel/agentos-root-task/src/main.c
+@@ -5508,5 +5508,5 @@
+         if (i == PC99_CLIENT_INDEX) {
+ #ifdef AGENTOS_PC99_RECYCLE
+-            seL4_Word report_badge = PC99_GENERATION_BADGE(cycle.generation);
++            seL4_Word report_badge = PC99_GENERATION_BADGE(0);
+             if (ut_alloc_cap(seL4_EndpointObject, 0, &report) ||
+                 pd_vspace_map_device_frame(vspace, cycle.page, PC99_DIRTY_ADDRESS)) return;

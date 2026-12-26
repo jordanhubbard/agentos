@@ -1,0 +1,31 @@
+agentOS private diagnostic media for the HP Ryzen desktop and Raspberry Pi 5B
+
+These are boot diagnostics. Neither image installs a cluster or runs a
+guest OS. No automated disk writer is included. Keep this lab bundle
+private. Third-party firmware, U-Boot, GRUB, seL4 and agentOS each retain
+their own licensing terms. The material here is not a public release.
+
+Use a Linux x86-64 checkout of agentOS with the dependencies described in
+docs/qualification/runbook.md. After verifying the archive against the
+separate trusted checksum, extract into an empty private directory. From
+the checkout, set lab to that directory's absolute path and run
+
+  export TMPDIR=/var/tmp AOS_PC99_IPC=survive AOS_PC99_DISPLAY=1080p
+  export BOOT_KIT="$lab/boot-kit" AOS_SD_DTB="$lab/raspi4b.dtb"
+  export BOOT_KIT_SHA256=c41ac2f44a0500533b8e76807a5730c9281905233ad661a18f2070279188c5b6
+  BOOT_KIT_EXPORT=sd timeout -k 15 650 make qualification-rehearse
+
+Only use raw-disks after the command exits successfully and the guardian
+reports passed, scratch_removed and zero children_remaining. Verify
+SHA256SUMS there. Allow 24 GB plus temporary space. The raw sizes are
+8,000,000,000 bytes for pc99.raw and 16,000,000,000 bytes for pi5b.raw.
+
+raspi4b.dtb is for a negative emulator test only. Never place it on the
+Pi card. The Pi image contains its own BCM2712 device tree. QEMU tests
+the loader's payload checks and refusal to run on the wrong board.
+The HP candidate is a generic UEFI PC99 diagnostic with a display marker.
+The emulated AMD CPU differs from the actual Ryzen 3 5425U.
+
+Do not write these images to physical disks. Actual removable-media
+geometry, device identity, recovery plan and authorization must be
+settled separately. Keep the HP internal disks untouched.

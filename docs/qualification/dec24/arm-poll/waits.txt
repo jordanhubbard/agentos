@@ -1,0 +1,6 @@
+arm_gt_update_irq gt_update_irq: timer 1 irqstate 0
+arm_gt_recalc gt recalc: timer 1 next tick 0xffffffffffffffff
+arm_gt_update_irq gt_update_irq: timer 1 irqstate 1
+1798105762.135314 ppoll([{fd=4, events=POLLIN}, {fd=8, events=POLLIN}, {fd=9, events=POLLIN}], 3, {tv_sec=599, tv_nsec=232998970}, NULL, 8) = ? ERESTARTNOHAND (To be restarted if no handler) <18.189180>
+1798105824.527670 io_uring_setup(128, {flags=IORING_SETUP_NO_SQARRAY, sq_thread_cpu=0, sq_thread_idle=0}) = -1 ENOSYS (Function not implemented) (INJECTED) <0.000005>
+1798105824.929584 ppoll([{fd=4, events=POLLIN}, {fd=8, events=POLLIN}, {fd=9, events=POLLIN}], 3, {tv_sec=599, tv_nsec=639949019}, NULL, 8) = ? ERESTARTNOHAND (To be restarted if no handler) <10.582576>

@@ -1,0 +1,9 @@
+Follow #467. Reproduce on loopback with a disposable administrator key.
+After removing authorized_keys verify denied SSH, stop QEMU, remove
+stale sockets and retry the same management image. The launcher must
+refuse reuse across processes, even after an uncertain first launch.
+Reject missing enrollment, changed role, keys or boot material before
+QEMU. A new image must support a replacement key. Exercise all four
+existing installation and runtime roles, using only temporary regular
+files. Trusted local operator and filesystem, no rollback protection
+against restoring the whole directory. Keep enrolled images private.

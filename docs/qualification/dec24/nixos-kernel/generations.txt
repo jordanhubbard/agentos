@@ -1,0 +1,22 @@
+session
+Linux version 6.18.68
+[xtask:test] nixos-x86-64-efi-session SSH network: PASS
+[xtask:test] nixos-x86-64-efi-session SSH packages: PASS
+[xtask:test] nixos-x86-64-efi-session SSH persist: PASS
+missing-generation-refused
+verified-generation 6.18.68 /nix/store/s8nqsd4bfda9abfzrlab9q6wrsa1aslk-nixos-system-aos-nixos-26.05.16147.048a61b1bf7f
+PASS [board=x86_64_generic_vtx]: found marker "Public-key SSH verified with pinned Ed25519 host key; x86_64 and sync succeeded; profile functional SSH session passed; guest poweroff observed"
+restart
+Linux version 7.3.9
+[xtask:test] nixos-x86-64-efi-restart SSH network: PASS
+[xtask:test] nixos-x86-64-efi-restart SSH packages: PASS
+[xtask:test] nixos-x86-64-efi-restart SSH persist: PASS
+verified-generation 7.3.9 /nix/store/9ilkla1fcbnx69x0xbfl2l8xpncfd8s4-nixos-system-aos-nixos-26.05.16147.048a61b1bf7f
+PASS [board=x86_64_generic_vtx]: found marker "Public-key SSH verified with pinned Ed25519 host key; x86_64 and sync succeeded; profile functional SSH session passed; guest poweroff observed"
+rollback
+Linux version 6.18.68
+[xtask:test] nixos-x86-64-efi-restart SSH network: PASS
+[xtask:test] nixos-x86-64-efi-restart SSH packages: PASS
+[xtask:test] nixos-x86-64-efi-restart SSH persist: PASS
+verified-generation 6.18.68 /nix/store/s8nqsd4bfda9abfzrlab9q6wrsa1aslk-nixos-system-aos-nixos-26.05.16147.048a61b1bf7f
+PASS [board=x86_64_generic_vtx]: found marker "Public-key SSH verified with pinned Ed25519 host key; x86_64 and sync succeeded; profile functional SSH session passed; guest poweroff observed"

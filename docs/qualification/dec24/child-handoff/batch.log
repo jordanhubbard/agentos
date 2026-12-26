@@ -1,0 +1,11 @@
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.10s
+     Running `_build/cargo/debug/xtask guest-profile --resolve-alias ubuntu`
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.10s
+     Running `_build/cargo/debug/xtask guest-profile --profile ubuntu-e2e.toml --print-control-type`
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.11s
+     Running `_build/cargo/debug/xtask guest-profile --profile ubuntu-e2e.toml --placement default --print-ram-size`
+cargo xtask qemu-test --board qemu_virt_aarch64 --guest-os none --assert-child-spawn --child-late-write --timeout-secs 300
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.11s
+     Running `_build/cargo/debug/xtask qemu-test --board qemu_virt_aarch64 --guest-os none --assert-child-spawn --child-late-write --timeout-secs 300`
+Error: late write requires a fresh standalone child-spawn image
+make: *** [Makefile:1915: test-child-late-write] Error 1

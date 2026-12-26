@@ -1,0 +1,3 @@
+f6fc548cc2d6d89345c0622e1316872ab77fcb857835a32ce08037855e6e864b  xtask/src/qualification/provision.rs
+bc283d08e1b8531c7e83af4b25a20b17a707de144f6707a96eb903894121f4dc  xtask/src/qualification/provision/efi.rs
+428174180faabb3f69893ad247eaab6feab70b82dad0f588af2515a90bdd12b0  xtask/src/qualification/provision/kit.rs

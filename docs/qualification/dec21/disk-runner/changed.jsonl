@@ -1,0 +1,24 @@
+{"event":{"host":"Linux 7.0.0-48-generic x86_64","portable_runner_sha256":"1a3ef7b2e0a1dfb91f27a70233f5746ae7084b3c2072fb301dbfb26aa30723f4"},"us":13182}
+{"event":{"verified_arm_archive":"NBWfvm"},"us":205642}
+{"event":{"armvirt":"a4857451f9a2f4a4fe61c6d95b5db5611b18eb924df77694da0c38346bdb642a","managed":true,"pc99":"03704bb5fb38f25da1fc89b69dde0ed09d52220896b03f57f18f90e8473f01d6","stage":"prepared","uboot":"9339af421424e45372277b0e5c62ab44dd814a13f0a0c1e63fd6185382150df2"},"us":7004368}
+{"event":{"host":"Linux 7.0.0-48-generic x86_64","portable_runner_sha256":"1a3ef7b2e0a1dfb91f27a70233f5746ae7084b3c2072fb301dbfb26aa30723f4"},"us":16350}
+{"event":{"denied":"wrong-ip","generation":"Startup","retired_peer_denied":false,"spki_sha256":"3fc001927c960336db979449f4652625434bbeb6688f64544aee11e5a0016c02","transport":"api","url":"https://127.0.0.1:45353","voter":0},"us":3515228}
+{"event":{"denied":"wrong-ip","generation":"Startup","retired_peer_denied":false,"spki_sha256":"7d8491da057a2545c522392276b19b175d3605ca638ccb668040face2473f36e","transport":"api","url":"https://127.0.0.2:38441","voter":1},"us":3533351}
+{"event":{"denied":"wrong-ip","generation":"Startup","retired_peer_denied":false,"spki_sha256":"7d4cf792c522965e8caeeca72d3fa4b1d17ffc538d3f61ff609b68963b064ba8","transport":"api","url":"https://127.0.0.3:43589","voter":2},"us":3548001}
+{"event":{"denied":"controller","generation":"Startup","retired_peer_denied":false,"spki_sha256":"1c19576576ab42274d45f89fee83157550612c5eb2a9ccd16028805ab35fc4d2","transport":"peer","url":"https://127.0.0.1:33509","voter":0},"us":3578915}
+{"event":{"denied":"controller","generation":"Startup","retired_peer_denied":false,"spki_sha256":"3834bc533664658559b622eee046ced6e833eec13559c90fff2d744701984d58","transport":"peer","url":"https://127.0.0.1:41193","voter":1},"us":3604811}
+{"event":{"denied":"controller","generation":"Startup","retired_peer_denied":false,"spki_sha256":"64be7ec61089d90dd8f832fb30fd653b1e5bd85bc76b2e33d70302c1f2008d27","transport":"peer","url":"https://127.0.0.1:34327","voter":2},"us":3631753}
+{"event":{"boot":"gw-pc-1","identity":"3bc1f1a2d28ba4d0395835b88fd035de46f7bd324a5d941313c84a457837064d","instance":"3bc1f1a2d28ba4d0395835b88fd035de46f7bd324a5d941313c84a457837064d-1-662bf0caf488d001a10cd928e847dfe6","node":"pc99","pid":1238119},"us":19780022}
+{"event":{"boot":"gw-arm-1","identity":"33c27e8b8232e78a4bbe27a3478293abd03b5f6c07f8affc70b449de8f45e5d2","instance":"33c27e8b8232e78a4bbe27a3478293abd03b5f6c07f8affc70b449de8f45e5d2-1-3e48d9465df02d47561c02bfd9d366a3","node":"armvirt","pid":1261361},"us":25431466}
+{"event":{"replay_denied":true,"supervised_create":"b622d92726aef0e36ec87524e33ee558"},"us":26161396}
+{"event":{"exit":"signal: 9 (SIGKILL)","reaped":[1221627,1221639,1221694,1238119,1261176,1274634,1261361],"supervisor":1218119},"us":62941050}
+{"event":{"distinct_keys":30,"renewed_clients":10,"renewed_listeners":6},"us":64613760}
+{"event":{"prior_term":2,"reopened":[[17595732572385405074,8637527787883075682],[17595732572385405074,17338290423974847942],[17595732572385405074,18294325805972600569]],"term":3},"us":65384988}
+{"event":{"denied":"wrong-ip","generation":"Rotated","retired_peer_denied":false,"spki_sha256":"49ce48b12d32d06188df9a1dd0dc7f8108bf12c1e86248c345d89809478f554a","transport":"api","url":"https://127.0.0.1:45353","voter":0},"us":65402620}
+{"event":{"denied":"wrong-ip","generation":"Rotated","retired_peer_denied":false,"spki_sha256":"a4e83f89c286a2143be8e7493954b39bf330ba77fbc6e3dc8184c3baa11e9bd8","transport":"api","url":"https://127.0.0.2:38441","voter":1},"us":65413799}
+{"event":{"denied":"wrong-ip","generation":"Rotated","retired_peer_denied":false,"spki_sha256":"971aa9c1c871d8efb1022558c92a00b50672c7e784f43a9fb88b9573121014d9","transport":"api","url":"https://127.0.0.3:43589","voter":2},"us":65426797}
+{"event":{"denied":"controller","generation":"Rotated","retired_peer_denied":true,"spki_sha256":"1d030e82c48b19acce64c3792c0f0bdff5134859913b2870723143ddbee5fa09","transport":"peer","url":"https://127.0.0.1:33509","voter":0},"us":65459778}
+{"event":{"denied":"controller","generation":"Rotated","retired_peer_denied":true,"spki_sha256":"7eee502a03c953e7a84e6333b4164e27f533f2cb0be70d14e2fc3503fdf7dee2","transport":"peer","url":"https://127.0.0.1:41193","voter":1},"us":65485504}
+{"event":{"denied":"controller","generation":"Rotated","retired_peer_denied":true,"spki_sha256":"f5778d8c20fcad35809dfd2d27b20329ccc89bd1cd1b4c92102e3c420deea064","transport":"peer","url":"https://127.0.0.1:34327","voter":2},"us":65515386}
+{"event":{"job":"b622d92726aef0e36ec87524e33ee558","recovery_revoked":"job-retire"},"us":66961002}
+{"event":{"actor":"controller","from":"b622d92726aef0e36ec87524e33ee558","instance":"node-test","launch_to_reap_us":25439,"result":"SUCCESS","to":"unchanged","transaction":"txn-15","wait":"pidfd"},"us":66995828}

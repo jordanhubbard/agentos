@@ -158,6 +158,10 @@ int main(int argc, char **argv)
         AOS_GUEST_CPU_FEATURE_FP | AOS_GUEST_CPU_FEATURE_SIMD;
     CHECK("versioned bounded CPU features accepted",
           aos_guest_profile_validate(&p) == AOS_GUEST_PROFILE_OK);
+    p.cpu_features.required |= AOS_GUEST_CPU_FEATURE_X86_V2;
+    CHECK("x86 model rejected on ARM",
+          aos_guest_profile_validate(&p) == AOS_GUEST_PROFILE_ERR_CPU);
+    p.cpu_features.required &= ~AOS_GUEST_CPU_FEATURE_X86_V2;
     p.cpu_features.prohibited = AOS_GUEST_CPU_FEATURE_FP;
     CHECK("conflicting CPU feature policy rejected",
           aos_guest_profile_validate(&p) == AOS_GUEST_PROFILE_ERR_CPU);

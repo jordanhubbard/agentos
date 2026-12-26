@@ -1,0 +1,11 @@
+   Compiling xtask v0.8.0 (/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/held/xtask)
+error: no rules expected `;`
+    --> xtask/src/cmd_test.rs:1412:6
+     |
+1412 |     );
+     |      ^ no rules expected this token in macro call
+     |
+     = note: while trying to match sequence start
+
+error: could not compile `xtask` (lib) due to 1 previous error
+Makefile:76: *** unknown guest profile alias GUEST_OS=ubuntu; use GUEST_PROFILE=<profile.toml>.  Stop.

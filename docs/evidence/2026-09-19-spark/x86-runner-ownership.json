@@ -4,7 +4,6 @@
   "revision": "ecc389d",
   "source_tree_clean": true,
   "status": "runner_revision_native_pass_later_device_and_media_changes_pending_native",
-  "task": "task_4090f05598f74a9cafbb571a6271b6e5",
   "sdk": "2.3.1-agentos-e60776ac-cr2",
   "tests": [
     "make test-x86-runner-ownership-host",

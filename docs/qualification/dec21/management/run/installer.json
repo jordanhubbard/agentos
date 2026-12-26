@@ -1,0 +1,10 @@
+{
+  "elapsed_ms": 33574,
+  "identity": "^@ok\r\ninstaller\r\nuid=0(root) gid=0(root) groups=0(root)\r\nb90696ed-c1f3-48a0-94da-a057a25af5d4\r\nConnection to 127.0.0.1 closed.\r\r\n",
+  "marker": "AOS pc99 readback passed - persistence unverified",
+  "port": 36961,
+  "revoked": true,
+  "role": "installer",
+  "wrong_host_denied": true,
+  "wrong_key_denied": true
+}

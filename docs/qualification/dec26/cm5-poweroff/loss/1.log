@@ -1,0 +1,8 @@
+CM5_CLOCK rtc=1 issued=1798297073
+CM5_ARCH aarch64
+CM5_BOOT 1 c5a57c02-3715-4320-9e64-a132ea93accc
+CM5_LINK eth0 10.90.2.2
+cut slot 1 map 5 offset 1366 after 2732 of 5464 bytes
+CM5_POWER_OFF partial
+CM5_EXIT 0
+[    2.431372] reboot: Power down

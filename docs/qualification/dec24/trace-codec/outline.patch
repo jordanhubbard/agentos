@@ -1,0 +1,25 @@
+--- a/kernel/agentos-root-task/include/sel4_ipc.h
++++ b/kernel/agentos-root-task/include/sel4_ipc.h
+@@ -127,7 +127,11 @@
+  * Badge of the reply endpoint is not observable to the client (seL4 zeroes
+  * it for Call); callers that need badge must use sel4_recv instead.
+  */
++#ifdef AOS_LAB_WORD_CODEC
++static __attribute__((noinline)) void sel4_call(seL4_CPtr ep,
++#else
+ static inline void sel4_call(seL4_CPtr ep,
++#endif
+                               const sel4_msg_t *req,
+                               sel4_msg_t *rep)
+ {
+--- a/tests/child-spawn/parent_pd.c
++++ b/tests/child-spawn/parent_pd.c
+@@ -1116,7 +1116,7 @@
+ #endif
+     serial_log_puts(&log_channel, AOS_CHILD_MARKER_PEER);
+     serial_log_puts(&log_channel, AOS_CHILD_MARKER_RECLAIMED);
+-    serial_log_puts(&log_channel, "[child-spawn-parent] lab word codec\n");
++    serial_log_puts(&log_channel, "[child-spawn-parent] lab outlined word codec\n");
+ #if !defined(AGENTOS_TRACE_BATCH) || defined(AGENTOS_SERIAL_RX_TEST)
+     /* Exercise raw 64-bit headers outside the measured pressure window.
+      * Use a separate slot so an accepted malformed CLOSE cannot silence

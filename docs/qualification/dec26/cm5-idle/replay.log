@@ -1,0 +1,10 @@
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.21s
+     Running `_build/cargo/debug/xtask guest-profile --resolve-alias ubuntu`
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.07s
+     Running `_build/cargo/debug/xtask guest-profile --profile ubuntu-e2e.toml --print-control-type`
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.10s
+     Running `_build/cargo/debug/xtask guest-profile --profile ubuntu-e2e.toml --placement default --print-ram-size`
+{"case":"normal","verified":true}
+{"case":"loss","verified":true}
+{"case":"unacked","verified":true}
+{"altered_credit_rejected":true,"missing_execution_rejected":true}

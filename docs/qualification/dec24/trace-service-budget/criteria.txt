@@ -1,0 +1,14 @@
+#492 97f8be7a. Locate long waits in direct requests using the same
+counter as the guest, with matched Call and serial ReplyRecv acceptance.
+Require distinct bound contexts, checked charge branches, chronological
+intervals within each direct duration, 200 windows per boot, original
+pressure and full protocol. Run three original and three zero-extra
+requester recordings to locate the residual waits. Keep deadline misses.
+Use 25 ms only for diagnosis. No qualification from instrumented runs.
+
+After normal boots 1 and 2, address residual intervals outside syscall
+checks. Add three original schedule observer boots without guest changes.
+Require matching reply transfer sender and receiver, exact 6-part tick
+sums matching all 200 serial rows and consistent chronological order.
+Check the parent ELF and probe only the pinned timing registers. Retain
+the initial six recordings separately.

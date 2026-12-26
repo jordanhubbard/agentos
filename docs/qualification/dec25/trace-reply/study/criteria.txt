@@ -1,0 +1,8 @@
+Start at 0db6885e. On an isolated Arm QEMU image put 0xa5 at byte
+47 of a 20 byte STATUS payload immediately before encoding. Baseline
+must reject noncanonical response. Revised driver must emit all eight
+MRs, with matching label, full declared bytes and zero padding on all
+valid lengths, internal error and no data on unsupported lengths.
+Test all tail bits, invalid lengths, real pressure and RX, gate, host,
+30 clean launches unchanged costs and offline replay. No latency claim
+from negative or sanitized host tests.

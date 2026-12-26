@@ -1,0 +1,13 @@
+{"event":{"bytes_written":536870912,"direct":true,"elapsed_us":376681,"frozen":false,"pages_written":131072,"phase":"ram-pass","round":1,"sha256":"33d095f06f0acf84e3c06f088f9a329441ffa6e2bc8abc45a7d24559033e52fc","source_bytes":536870912,"spans":256},"us":102239376}
+{"event":{"bytes_written":958464,"direct":true,"elapsed_us":636697,"frozen":false,"pages_written":234,"phase":"ram-pass","round":2,"sha256":"e496adb773148094b56dd652bbd207c5e4f38361c2eb3cf889c6eef056a46597","source_bytes":536870912,"spans":256},"us":103330779}
+{"event":{"disk":"ed17a50e2543d666bf773c7c218689d8bff2c2d49f9cfd2735d881f1966d8f98","phase":"storage-revoked","retained_denied":["write","flush","read","reconnect"],"source_pid":2183723,"writes":11},"us":103770903}
+{"event":{"disk":"ed17a50e2543d666bf773c7c218689d8bff2c2d49f9cfd2735d881f1966d8f98","phase":"qemu-write-denied","pid":2183723,"stage":"source-revoked"},"us":103846549}
+{"event":{"bytes_written":159744,"direct":true,"elapsed_us":632178,"frozen":true,"pages_written":39,"phase":"ram-pass","round":3,"sha256":"47eac1c99ed995b8b810858e93edf299c024b2dba64a7fde5d4e9d4f5f198bf3","source_bytes":536870912,"spans":256},"us":104489733}
+{"event":{"board_stream":false,"phase":"source-reaped"},"us":104604152}
+{"event":{"cut":"d211a50fc8b608e5553fd0cc4012fcd558b850866f761b64a2db59c12f384b02","phase":"storage-ack"},"us":104847699}
+{"event":{"cut":"d211a50fc8b608e5553fd0cc4012fcd558b850866f761b64a2db59c12f384b02","phase":"staged"},"us":104853091}
+{"event":{"cut":"d211a50fc8b608e5553fd0cc4012fcd558b850866f761b64a2db59c12f384b02","phase":"fence-read","ram_us":253818,"sha256":"47eac1c99ed995b8b810858e93edf299c024b2dba64a7fde5d4e9d4f5f198bf3","stage_us":244097,"total_us":253908},"us":104867566}
+{"event":{"disk_sha256":"ed17a50e2543d666bf773c7c218689d8bff2c2d49f9cfd2735d881f1966d8f98","phase":"standby-populated"},"us":104995879}
+{"event":{"phase":"late-fence-damage"},"us":105001397}
+{"event":{"phase":"direct-ram-verified","ram_file":false,"sha256":"47eac1c99ed995b8b810858e93edf299c024b2dba64a7fde5d4e9d4f5f198bf3"},"us":105006135}
+{"event":{"accepted":true,"phase":"fp-verified"},"us":105723576}

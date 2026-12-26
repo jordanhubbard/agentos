@@ -2,7 +2,6 @@
   "qualification": "Common root serial queue provisioning and ARM isolation regression",
   "runtime_revision": "3e492d1a1b080ab908619c1a9a8b75fcd1dfe25f",
   "host": "sparky aarch64 Linux",
-  "task": "task_ede60b058fc745d296bad77044a57420",
   "tests": [
     {
       "command": "make gate SEL4_SDK_VERSION=2.3.0",

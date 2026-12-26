@@ -3,6 +3,33 @@
 #include <string.h>
 #include "platform/x86_cpu.h"
 
+static void extended_cpu(void)
+{
+    aos_x86_cpuid_t base=aos_x86_cpu_id(1,0,0);
+    aos_x86_cpuid_t ext=aos_x86_cpu_id(0x80000001u,0,0);
+    assert(!aos_x86_cpu_v2_supported(base,ext));
+    aos_x86_cpu_v2_leaf(1,&base);
+    assert(!aos_x86_cpu_v2_supported(base,ext));
+    aos_x86_cpu_v2_leaf(0x80000001u,&ext);
+    assert(aos_x86_cpu_v2_supported(base,ext));
+    assert(base.ecx==0x80982201u && base.ebx==0x10800u && ext.ecx==1u);
+    assert(base.edx==(AOS_X86_BASIC_EDX|(1u<<19)));
+    const unsigned bits[]={0,9,13,19,20,23};
+    for (unsigned i=0;i<sizeof(bits)/sizeof(bits[0]);i++) {
+        aos_x86_cpuid_t missing=base;
+        missing.ecx &= ~(1u<<bits[i]);
+        assert(!aos_x86_cpu_v2_supported(missing,ext));
+    }
+    aos_x86_cpuid_t saved=base;
+    aos_x86_cpu_v2_leaf(7,&base);
+    assert(!memcmp(&saved,&base,sizeof(base)));
+    base.edx &= ~(1u<<19);
+    assert(!aos_x86_cpu_v2_supported(base,ext));
+    base=saved;
+    base.ebx=4u<<8;
+    assert(!aos_x86_cpu_v2_supported(base,ext));
+}
+
 static void topology(void)
 {
     const aos_x86_cpuid_t sentinel={0x1234,0x5678,0xabcd,0xef01};
@@ -52,6 +79,7 @@ static void topology(void)
 int main(void)
 {
     topology();
+    extended_cpu();
     uint64_t next=0xdead;
     assert(aos_x86_cpu_efer(0xd00,0xd01,true,&next) && next==0xd01);
     assert(aos_x86_cpu_efer(0xd01,0x900,true,&next) && next==0xd00);

@@ -1,0 +1,35 @@
+  401f9c: 381f23a9     	sturb	w9, [x29, #-0xe]
+  401fa0: d5033fdf     	isb
+  401fa4: d53be029     	mrs	x9, CNTPCT_EL0
+  401fa8: d5033fdf     	isb
+  401fac: 51000669     	sub	w9, w19, #0x1
+  401fb0: f9000fe9     	str	x9, [sp, #0x18]
+  401fb4: 8b090d69     	add	x9, x11, x9, lsl #3
+  401fb8: f90013e9     	str	x9, [sp, #0x20]
+  401fbc: d5033fdf     	isb
+  401fc0: d53be02b     	mrs	x11, CNTPCT_EL0
+  401fc4: d5033fdf     	isb
+  401fc8: 0b130108     	add	w8, w8, w19
+  401fcc: aa1f03f4     	mov	x20, xzr
+  401fd0: aa0b03e9     	mov	x9, x11
+  401fd4: d5032c1f     	hint	#0x60
+  401fd8: aa0b03fc     	mov	x28, x11
+  401fdc: 12000115     	and	w21, w8, #0x1
+--
+  40222c: 910012e8     	add	x8, x23, #0x4
+  402230: 91000694     	add	x20, x20, #0x1
+  402234: 88dffd08     	ldar	w8, [x8]
+  402238: b94002e9     	ldr	w9, [x23]
+  40223c: 6b09011f     	cmp	w8, w9
+  402240: 54fffde1     	b.ne	0x4021fc <run_generation+0x160c>
+  402244: aa1f03fb     	mov	x27, xzr
+  402248: 14000002     	b	0x402250 <run_generation+0x1660>
+  40224c: aa0903fb     	mov	x27, x9
+  402250: d5033fdf     	isb
+  402254: d53be028     	mrs	x8, CNTPCT_EL0
+  402258: d5033fdf     	isb
+  40225c: cb1c0119     	sub	x25, x8, x28
+  402260: aa0803e9     	mov	x9, x8
+  402264: d5032c3f     	hint	#0x61
+  402268: 340001b5     	cbz	w21, 0x40229c <run_generation+0x16ac>
+  40226c: b0000049     	adrp	x9, 0x40b000 <g_report+0x70>

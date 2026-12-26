@@ -1,0 +1,20 @@
+{
+  "cleanup": {
+    "children_remaining": 0,
+    "owner_lost": false,
+    "reaped": [],
+    "scratch_removed": true,
+    "worker_status": "exit status: 0"
+  },
+  "elapsed_ms": 67252,
+  "error": null,
+  "evidence": {
+    "cold_replacements": 7,
+    "image": "981323a19b10e8f4d637299729651d3fcf945cfb6711970c2212b44705122436",
+    "operator_deaths": 2,
+    "physical_hosts": 0
+  },
+  "passed": true,
+  "schema": 1,
+  "suite": "arm-fence"
+}

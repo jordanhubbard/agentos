@@ -60,6 +60,14 @@ void ut_advance_slot_cursor(seL4_Word n_slots);
  */
 seL4_Word ut_alloc_slot(void);
 
+#ifdef AGENTOS_PC99_RECYCLE
+/* Single-threaded boot only. The reserved slot range never returns to
+ * the global allocator. Caller revokes the pool before re-entering. */
+int ut_client_begin(seL4_CPtr pool);
+void ut_client_end(void);
+int ut_client_slots_empty(seL4_CPtr probe);
+#endif
+
 /*
  * ut_alloc — retype untyped memory into a kernel object at an explicit slot.
  *

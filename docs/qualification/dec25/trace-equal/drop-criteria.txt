@@ -1,0 +1,1 @@
+Drop the 64th control-batch row after all control calls. Require make test-trace-equal exit 2 with control timing order and no diagnostic result.

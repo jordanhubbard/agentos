@@ -1,0 +1,111 @@
+{"event":{"archive_checksums_verified":true,"manifest_sha256":"ca6d753093d7ab9140d860bb247e343d145e6706e83cedabc41924281b22419c","pinned":true,"receipt_sha256":"bd1509ffdd313b32c88d8d28868a4b0a199ed71251baf5693ba838ab29f82d4d"},"us":254116}
+{"event":{"elapsed_ms":16,"passed":"headers"},"us":275062}
+{"event":{"elapsed_ms":11,"passed":"installer-format"},"us":13228559}
+{"event":{"elapsed_ms":11,"passed":"installer-path"},"us":13244561}
+{"event":{"elapsed_ms":77,"passed":"install-x86_64"},"us":13326239}
+{"event":{"elapsed_ms":36,"passed":"data-x86_64"},"us":13367758}
+{"event":{"elapsed_ms":21,"passed":"link-x86_64"},"us":13393929}
+{"event":{"elapsed_ms":16,"passed":"copy-x86_64"},"us":13415451}
+{"event":{"loader":"BOOTX64.EFI","sha256":"3d421e94d8f336fb55e4cd82f02ca5559e52883956e4c728c14c4ca6f937e30c"},"us":13424259}
+{"event":{"elapsed_ms":109,"passed":"install-aarch64"},"us":13539529}
+{"event":{"elapsed_ms":25,"passed":"data-aarch64"},"us":13570482}
+{"event":{"elapsed_ms":36,"passed":"link-aarch64"},"us":13613641}
+{"event":{"elapsed_ms":15,"passed":"copy-aarch64"},"us":13634580}
+{"event":{"loader":"BOOTAA64.EFI","sha256":"da81c9091fd6a9a544c098ed703b6ec35cede0925e66bcde8e32f714c5a74168"},"us":13644114}
+{"event":{"case":"absent","drive":"boot","stats":{"rd_bytes":8820224,"wr_bytes":0,"rd_operations":140,"wr_operations":0,"flush_operations":0,"failed_rd_operations":0,"failed_wr_operations":0,"failed_flush_operations":0}},"us":15133353}
+{"event":{"case":"absent","drive":"t0","stats":{"rd_bytes":8704,"wr_bytes":0,"rd_operations":7,"wr_operations":0,"flush_operations":0,"failed_rd_operations":0,"failed_wr_operations":0,"failed_flush_operations":0}},"us":15138817}
+{"event":{"case":"absent","elapsed_ms":1488,"shutdown":true},"us":15148668}
+{"event":{"case":"absent","firmware":"OVMF","observed":"AOS no enrollment"},"us":15154206}
+{"event":{"elapsed_ms":11,"passed":"unchanged-absent-0"},"us":15170118}
+{"event":{"case":"stale","drive":"boot","stats":{"rd_bytes":8820224,"wr_bytes":0,"rd_operations":140,"wr_operations":0,"flush_operations":0,"failed_rd_operations":0,"failed_wr_operations":0,"failed_flush_operations":0}},"us":16658634}
+{"event":{"case":"stale","drive":"t0","stats":{"rd_bytes":8704,"wr_bytes":0,"rd_operations":7,"wr_operations":0,"flush_operations":0,"failed_rd_operations":0,"failed_wr_operations":0,"failed_flush_operations":0}},"us":16663407}
+{"event":{"case":"stale","elapsed_ms":1483,"shutdown":true},"us":16669049}
+{"event":{"case":"stale","firmware":"OVMF","observed":"AOS no enrollment"},"us":16673784}
+{"event":{"elapsed_ms":20,"passed":"unchanged-stale-0"},"us":16700424}
+{"event":{"case":"size","drive":"boot","stats":{"rd_bytes":8820224,"wr_bytes":0,"rd_operations":140,"wr_operations":0,"flush_operations":0,"failed_rd_operations":0,"failed_wr_operations":0,"failed_flush_operations":0}},"us":18402295}
+{"event":{"case":"size","drive":"t0","stats":{"rd_bytes":8704,"wr_bytes":0,"rd_operations":7,"wr_operations":0,"flush_operations":0,"failed_rd_operations":0,"failed_wr_operations":0,"failed_flush_operations":0}},"us":18411788}
+{"event":{"case":"size","elapsed_ms":1706,"shutdown":true},"us":18421639}
+{"event":{"case":"size","firmware":"OVMF","observed":"AOS geometry refused"},"us":18431686}
+{"event":{"elapsed_ms":16,"passed":"unchanged-size-0"},"us":18458310}
+{"event":{"case":"readonly","drive":"boot","stats":{"rd_bytes":8820224,"wr_bytes":0,"rd_operations":140,"wr_operations":0,"flush_operations":0,"failed_rd_operations":0,"failed_wr_operations":0,"failed_flush_operations":0}},"us":19960398}
+{"event":{"case":"readonly","drive":"t0","stats":{"rd_bytes":8704,"wr_bytes":0,"rd_operations":7,"wr_operations":0,"flush_operations":0,"failed_rd_operations":0,"failed_wr_operations":0,"failed_flush_operations":0}},"us":19965230}
+{"event":{"case":"readonly","elapsed_ms":1487,"shutdown":true},"us":19970767}
+{"event":{"case":"readonly","firmware":"OVMF","observed":"AOS read-only target"},"us":19975434}
+{"event":{"elapsed_ms":10,"passed":"unchanged-readonly-0"},"us":19991076}
+{"event":{"case":"ambiguous","drive":"boot","stats":{"rd_bytes":8918528,"wr_bytes":0,"rd_operations":142,"wr_operations":0,"flush_operations":0,"failed_rd_operations":0,"failed_wr_operations":0,"failed_flush_operations":0}},"us":25830828}
+{"event":{"case":"ambiguous","drive":"t0","stats":{"rd_bytes":8704,"wr_bytes":0,"rd_operations":7,"wr_operations":0,"flush_operations":0,"failed_rd_operations":0,"failed_wr_operations":0,"failed_flush_operations":0}},"us":25837897}
+{"event":{"case":"ambiguous","drive":"t1","stats":{"rd_bytes":8704,"wr_bytes":0,"rd_operations":7,"wr_operations":0,"flush_operations":0,"failed_rd_operations":0,"failed_wr_operations":0,"failed_flush_operations":0}},"us":25843857}
+{"event":{"case":"ambiguous","elapsed_ms":5839,"shutdown":true},"us":25850774}
+{"event":{"case":"ambiguous","firmware":"AAVMF","observed":"AOS ambiguous target"},"us":25856795}
+{"event":{"elapsed_ms":12,"passed":"unchanged-ambiguous-0"},"us":25876413}
+{"event":{"elapsed_ms":11,"passed":"unchanged-ambiguous-1"},"us":25895455}
+{"event":{"case":"occupied","drive":"boot","stats":{"rd_bytes":8820224,"wr_bytes":0,"rd_operations":140,"wr_operations":0,"flush_operations":0,"failed_rd_operations":0,"failed_wr_operations":0,"failed_flush_operations":0}},"us":27086315}
+{"event":{"case":"occupied","drive":"t0","stats":{"rd_bytes":10494464,"wr_bytes":0,"rd_operations":17,"wr_operations":0,"flush_operations":0,"failed_rd_operations":0,"failed_wr_operations":0,"failed_flush_operations":0}},"us":27096691}
+{"event":{"case":"occupied","elapsed_ms":1198,"shutdown":true},"us":27115000}
+{"event":{"case":"occupied","firmware":"OVMF","observed":"AOS nonempty target"},"us":27132198}
+{"event":{"elapsed_ms":20,"passed":"unchanged-occupied-0"},"us":27171917}
+{"event":{"case":"cut-gap","drive":"boot","stats":{"rd_bytes":8820224,"wr_bytes":0,"rd_operations":140,"wr_operations":0,"flush_operations":0,"failed_rd_operations":0,"failed_wr_operations":0,"failed_flush_operations":0}},"us":33324538}
+{"event":{"case":"cut-gap","drive":"t0","stats":{"rd_bytes":8005169664,"wr_bytes":5160960,"rd_operations":8898,"wr_operations":1260,"flush_operations":1,"failed_rd_operations":1,"failed_wr_operations":0,"failed_flush_operations":0}},"us":33330090}
+{"event":{"case":"cut-gap","elapsed_ms":6119,"shutdown":true},"us":33334629}
+{"event":{"case":"cut-gap","firmware":"OVMF","observed":"AOS body verification failed"},"us":33340030}
+{"event":{"elapsed_ms":11,"passed":"cut-gap-copy"},"us":33355737}
+{"event":{"case":"retry-cut-gap","drive":"boot","stats":{"rd_bytes":8820224,"wr_bytes":0,"rd_operations":140,"wr_operations":0,"flush_operations":0,"failed_rd_operations":0,"failed_wr_operations":0,"failed_flush_operations":0}},"us":34531124}
+{"event":{"case":"retry-cut-gap","drive":"t0","stats":{"rd_bytes":1057280,"wr_bytes":0,"rd_operations":8,"wr_operations":0,"flush_operations":0,"failed_rd_operations":0,"failed_wr_operations":0,"failed_flush_operations":0}},"us":34535752}
+{"event":{"case":"retry-cut-gap","elapsed_ms":1180,"shutdown":true},"us":34541142}
+{"event":{"case":"retry-cut-gap","firmware":"OVMF","observed":"AOS nonempty target"},"us":34545692}
+{"event":{"elapsed_ms":15,"passed":"unchanged-cut-gap-0"},"us":34566279}
+{"event":{"case":"cut-read","drive":"boot","stats":{"rd_bytes":8820224,"wr_bytes":0,"rd_operations":140,"wr_operations":0,"flush_operations":0,"failed_rd_operations":0,"failed_wr_operations":0,"failed_flush_operations":0}},"us":44686169}
+{"event":{"case":"cut-read","drive":"t0","stats":{"rd_bytes":16005165568,"wr_bytes":5160960,"rd_operations":16528,"wr_operations":1260,"flush_operations":1,"failed_rd_operations":1,"failed_wr_operations":0,"failed_flush_operations":0}},"us":44691130}
+{"event":{"case":"cut-read","elapsed_ms":10114,"shutdown":true},"us":44696623}
+{"event":{"case":"cut-read","firmware":"OVMF","observed":"AOS enrollment changed"},"us":44701358}
+{"event":{"elapsed_ms":15,"passed":"cut-read-copy"},"us":44724394}
+{"event":{"case":"retry-cut-read","drive":"boot","stats":{"rd_bytes":8820224,"wr_bytes":0,"rd_operations":140,"wr_operations":0,"flush_operations":0,"failed_rd_operations":0,"failed_wr_operations":0,"failed_flush_operations":0}},"us":45803268}
+{"event":{"case":"retry-cut-read","drive":"t0","stats":{"rd_bytes":1057280,"wr_bytes":0,"rd_operations":8,"wr_operations":0,"flush_operations":0,"failed_rd_operations":0,"failed_wr_operations":0,"failed_flush_operations":0}},"us":45809562}
+{"event":{"case":"retry-cut-read","elapsed_ms":1081,"shutdown":true},"us":45815123}
+{"event":{"case":"retry-cut-read","firmware":"OVMF","observed":"AOS nonempty target"},"us":45819852}
+{"event":{"elapsed_ms":15,"passed":"unchanged-cut-read-0"},"us":45841045}
+{"event":{"case":"cut","drive":"boot","stats":{"rd_bytes":8820224,"wr_bytes":0,"rd_operations":140,"wr_operations":0,"flush_operations":0,"failed_rd_operations":0,"failed_wr_operations":0,"failed_flush_operations":0}},"us":56461524}
+{"event":{"case":"cut","drive":"t0","stats":{"rd_bytes":16005169664,"wr_bytes":5160960,"rd_operations":16529,"wr_operations":1260,"flush_operations":1,"failed_rd_operations":0,"failed_wr_operations":1,"failed_flush_operations":0}},"us":56468167}
+{"event":{"case":"cut","elapsed_ms":10616,"shutdown":true},"us":56473625}
+{"event":{"case":"cut","firmware":"OVMF","observed":"AOS header failed"},"us":56478255}
+{"event":{"elapsed_ms":10,"passed":"cut-copy"},"us":56493943}
+{"event":{"case":"retry-cut","drive":"boot","stats":{"rd_bytes":8820224,"wr_bytes":0,"rd_operations":140,"wr_operations":0,"flush_operations":0,"failed_rd_operations":0,"failed_wr_operations":0,"failed_flush_operations":0}},"us":57834678}
+{"event":{"case":"retry-cut","drive":"t0","stats":{"rd_bytes":1057280,"wr_bytes":0,"rd_operations":8,"wr_operations":0,"flush_operations":0,"failed_rd_operations":0,"failed_wr_operations":0,"failed_flush_operations":0}},"us":57839217}
+{"event":{"case":"retry-cut","elapsed_ms":1345,"shutdown":true},"us":57844671}
+{"event":{"case":"retry-cut","firmware":"OVMF","observed":"AOS nonempty target"},"us":57849265}
+{"event":{"elapsed_ms":15,"passed":"unchanged-cut-0"},"us":57870448}
+{"event":{"case":"write-pc99","drive":"boot","stats":{"rd_bytes":8820224,"wr_bytes":0,"rd_operations":140,"wr_operations":0,"flush_operations":0,"failed_rd_operations":0,"failed_wr_operations":0,"failed_flush_operations":0}},"us":77220648}
+{"event":{"case":"write-pc99","drive":"sata","stats":{"rd_bytes":8704,"wr_bytes":0,"rd_operations":7,"wr_operations":0,"flush_operations":0,"failed_rd_operations":0,"failed_wr_operations":0,"failed_flush_operations":0}},"us":77228028}
+{"event":{"case":"write-pc99","drive":"nvme","stats":{"rd_bytes":8192,"wr_bytes":0,"rd_operations":6,"wr_operations":0,"flush_operations":0,"failed_rd_operations":0,"failed_wr_operations":0,"failed_flush_operations":0}},"us":77234340}
+{"event":{"case":"write-pc99","drive":"t0","stats":{"rd_bytes":16005173760,"wr_bytes":5165056,"rd_operations":245412,"wr_operations":1261,"flush_operations":0,"failed_rd_operations":0,"failed_wr_operations":0,"failed_flush_operations":0}},"us":77241574}
+{"event":{"body_checked":true,"case":"write-pc99","target_bytes":8000000000},"us":77247908}
+{"event":{"case":"write-pc99","elapsed_ms":19361,"shutdown":true},"us":77255151}
+{"event":{"bytes":67108864,"case":"write-pc99","unchanged":"sata"},"us":77426635}
+{"event":{"bytes":67108864,"case":"write-pc99","unchanged":"nvme"},"us":77651856}
+{"event":{"case":"write-pc99","firmware":"OVMF","observed":"AOS pc99 committed"},"us":77658489}
+{"event":{"elapsed_ms":19,"passed":"check-gpt"},"us":81396202}
+{"event":{"elapsed_ms":13,"passed":"pc99-fsck"},"us":81485205}
+{"event":{"full_hd":true,"marker":true,"ppm_sha256":"1e8ee83b822e0614bfcb889c2c0f9d80fc866d74f123391d29d02739582a8bda","scanout":"desktop-port"},"us":89488471}
+{"event":{"boot":"desktop-port","cpu":"EPYC-Milan-v2","elapsed_ms":8008,"rejected_pd":null,"shutdown":"QMP quit","uart":false},"us":89500669}
+{"event":{"first_marker_ms":5485,"mode":"desktop-usb"},"us":95040343}
+{"event":{"full_hd":true,"marker":true,"ppm_sha256":"c0f6e7b7dc3e69a5124cf565da6784e532ded7086c4c00ccbbc6d7a2f1967f98","scanout":"desktop-usb"},"us":99058341}
+{"event":{"desktop_drive":"sata","stats":{"rd_bytes":9728,"wr_bytes":0,"rd_operations":13,"wr_operations":0,"flush_operations":0,"failed_rd_operations":0,"failed_wr_operations":0,"failed_flush_operations":0}},"us":99076129}
+{"event":{"desktop_drive":"nvme","stats":{"rd_bytes":9216,"wr_bytes":0,"rd_operations":12,"wr_operations":0,"flush_operations":0,"failed_rd_operations":0,"failed_wr_operations":0,"failed_flush_operations":0}},"us":99203319}
+{"event":{"checked_bytes_per_drive":67108864,"cpus":8,"desktop_usb":true,"memory":{"base-memory":8589934592,"plugged-memory":0},"unchanged":["sata","nvme"]},"us":99337514}
+{"event":{"boot":"desktop-usb","cpu":"EPYC-Milan-v2","debugcon":false,"elapsed_ms":9838,"shutdown":"QMP quit","uart":false},"us":99343721}
+{"event":{"case":"write-pi5b-usb","drive":"boot","stats":{"rd_bytes":8820224,"wr_bytes":0,"rd_operations":140,"wr_operations":0,"flush_operations":0,"failed_rd_operations":0,"failed_wr_operations":0,"failed_flush_operations":0}},"us":133741259}
+{"event":{"case":"write-pi5b-usb","drive":"sata","stats":{"rd_bytes":8704,"wr_bytes":0,"rd_operations":7,"wr_operations":0,"flush_operations":0,"failed_rd_operations":0,"failed_wr_operations":0,"failed_flush_operations":0}},"us":133745896}
+{"event":{"case":"write-pi5b-usb","drive":"nvme","stats":{"rd_bytes":8192,"wr_bytes":0,"rd_operations":6,"wr_operations":0,"flush_operations":0,"failed_rd_operations":0,"failed_wr_operations":0,"failed_flush_operations":0}},"us":133751377}
+{"event":{"case":"write-pi5b-usb","drive":"t0","stats":{"rd_bytes":32003469824,"wr_bytes":3461120,"rd_operations":489136,"wr_operations":845,"flush_operations":0,"failed_rd_operations":0,"failed_wr_operations":0,"failed_flush_operations":0}},"us":133755912}
+{"event":{"body_checked":true,"case":"write-pi5b-usb","target_bytes":16000000000},"us":133761481}
+{"event":{"case":"write-pi5b-usb","elapsed_ms":34399,"shutdown":true},"us":133767561}
+{"event":{"bytes":67108864,"case":"write-pi5b-usb","unchanged":"sata"},"us":133915280}
+{"event":{"bytes":67108864,"case":"write-pi5b-usb","unchanged":"nvme"},"us":134050657}
+{"event":{"case":"write-pi5b-usb","firmware":"OVMF","observed":"AOS pi5b committed"},"us":134055310}
+{"event":{"case":"write-pi5b","drive":"boot","stats":{"rd_bytes":8918528,"wr_bytes":0,"rd_operations":142,"wr_operations":0,"flush_operations":0,"failed_rd_operations":0,"failed_wr_operations":0,"failed_flush_operations":0}},"us":164620001}
+{"event":{"case":"write-pi5b","drive":"t0","stats":{"rd_bytes":32003469824,"wr_bytes":3461120,"rd_operations":31372,"wr_operations":845,"flush_operations":2,"failed_rd_operations":0,"failed_wr_operations":0,"failed_flush_operations":0}},"us":164624535}
+{"event":{"body_checked":true,"case":"write-pi5b","target_bytes":16000000000},"us":164630061}
+{"event":{"case":"write-pi5b","elapsed_ms":23174,"shutdown":true},"us":164634615}
+{"event":{"case":"write-pi5b","firmware":"AAVMF","observed":"AOS pi5b committed"},"us":164644548}
+{"event":{"elapsed_ms":11,"passed":"pi5b-fsck"},"us":172138981}
+{"event":{"pi_firmware_read":2813332,"pi_payload_executed":false,"pi_payload_sha256":"ed8a291452745afb74b81e8e530f9428e521a5512549925c359dfc97cc234184","shutdown":"QMP quit"},"us":172359917}

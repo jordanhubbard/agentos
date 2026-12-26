@@ -1,0 +1,4 @@
+{"suite":"boot-kit","passed":false,"elapsed_ms":106317,"error":"wrong PC99 diagnostic or disk digest","cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 1"}}
+{"suite":"boot-kit","passed":false,"elapsed_ms":119110,"error":"wrong PC99 diagnostic or disk digest","cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 1"}}
+{"suite":"rehearse","passed":false,"elapsed_ms":37,"error":"unexpected pi5b receipt","cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 1"}}
+{"elapsed_ms":41,"error":"missing or repeated RPI 5 Model B (","evidence":null,"passed":false,"schema":1,"suite":"pi5-capture"}

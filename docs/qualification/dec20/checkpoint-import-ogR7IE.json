@@ -1,0 +1,59 @@
+{
+  "elapsed_ms": 35555,
+  "error": null,
+  "evidence": {
+    "activated": false,
+    "board_stream": false,
+    "boot_block_instance_verified": true,
+    "clock": {
+      "cntvoff": 18446744072687885311,
+      "cval": 1296502990,
+      "frequency_mismatch_rejected": true,
+      "receiver_counter": 268444913
+    },
+    "disk_sha256": "0c1e4e329f6294dfea05d9345f191fdc6cd0878858d322d9468a5eb38ddc0e8d",
+    "export": {
+      "counter_hz": 62500000,
+      "cpu_sha256": "ff4ea29d4669e2e4131e3fb3121dec9f9c488a1603c9cce19b979a66641c0476",
+      "devices_sha256": "96321687ad9ba526318aeb7128926e9e2084d54cd9c56d047e7b8a9b68c0e598",
+      "extents": 2,
+      "format": "arm64-le-v4",
+      "gpa": 1073741824,
+      "interrupts_sha256": "12769c90e5805cc17b0600fb164457f988fe2b00b7072f63ee2b11c631626020",
+      "occupied_lrs": 0,
+      "queued": 0,
+      "ram_bytes": 536870912,
+      "ram_sha256": "bb9518dee8e5dd6e28594e0e0d2e57f691c0d84c64b9ddada2dd786a1f463ad4",
+      "restorable": false,
+      "user_words": 36,
+      "vcpu_words": 24,
+      "virtual_ticks": 1290111218
+    },
+    "incompatible_distributor_rejected": true,
+    "instance": "18f30ecfc63e49cd",
+    "occupied_lr_rejected": true,
+    "overlap_rejected": true,
+    "readback": {
+      "counter_hz": 62500000,
+      "cpu_sha256": "ff4ea29d4669e2e4131e3fb3121dec9f9c488a1603c9cce19b979a66641c0476",
+      "devices_sha256": "96321687ad9ba526318aeb7128926e9e2084d54cd9c56d047e7b8a9b68c0e598",
+      "extents": 2,
+      "format": "arm64-le-v4",
+      "gpa": 1073741824,
+      "interrupts_sha256": "12769c90e5805cc17b0600fb164457f988fe2b00b7072f63ee2b11c631626020",
+      "occupied_lrs": 0,
+      "queued": 0,
+      "ram_bytes": 536870912,
+      "ram_sha256": "bb9518dee8e5dd6e28594e0e0d2e57f691c0d84c64b9ddada2dd786a1f463ad4",
+      "restorable": false,
+      "user_words": 36,
+      "vcpu_words": 24,
+      "virtual_ticks": 1290111218
+    },
+    "scope": "fresh stopped seL4 receiver",
+    "wrong_volume_rejected": true
+  },
+  "passed": true,
+  "schema": 1,
+  "suite": "checkpoint-import"
+}

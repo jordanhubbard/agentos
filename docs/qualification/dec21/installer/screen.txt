@@ -1,0 +1,10 @@
+inventory-arm.log USB bytes=67108864 block=512 boot read-only
+inventory-arm.log USB bytes=101187072 block=512
+inventory-arm.log AOS inventory complete
+inventory-arm.log Record sizes only. This system will power off in 20 seconds.
+inventory-pc.log USB bytes=67108864 block=512 boot read-only
+inventory-pc.log USB bytes=101187072 block=512
+inventory-pc.log SATA bytes=67108864 block=512
+inventory-pc.log NVMe bytes=67108864 block=512
+inventory-pc.log AOS inventory complete
+inventory-pc.log Record sizes only. This system will power off in 20 seconds.

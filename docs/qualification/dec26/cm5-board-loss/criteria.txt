@@ -1,0 +1,8 @@
+#516 — seL4 board lost mid-response
+Require six admitted workers, four full maps, and the coordinator holding a
+partial map 5 reply for slot 2 at offset 2732, with 23 other tiles complete.
+Capture the live guest's identity and interrupted reply through CC. Kill only
+that disposable board process, require signal exit 137 and no guest stop.
+Require exactly one retry for that range on a surviving worker, no slot 2
+completions on maps 5 and 6, and the same six verified stencil results.
+Repeat ordinary and direct peer loss cases to check for regressions.

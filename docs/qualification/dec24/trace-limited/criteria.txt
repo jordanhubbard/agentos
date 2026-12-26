@@ -1,0 +1,7 @@
+#492 Lower extra refill limits on both RPC endpoints, holding collector,
+CPU shares, flags, priorities, SC sizes and workload fixed.
+Three fresh QEMU Arm paired boots per setting. Require exact lab receipt,
+100 generations, original authority, pressure, order and one-second drain
+checks, median rate loss <5% and p99 increase <10% separately for direct,
+batch and combined on every boot before considering 30-boot confirmation.
+No release acceptance of altered profiles.

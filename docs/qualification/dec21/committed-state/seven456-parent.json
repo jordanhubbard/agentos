@@ -1,0 +1,1 @@
+{"passed":true,"error":null,"suite":"recovery-integrity","elapsed_ms":128067,"evidence":{"complete_matrix":false,"trials":[{"acknowledged":23,"application_us":5924559,"case":"direct","child":"checkpoint-supervisor-sBdOLy","cut":"20e899fc845b2182fe4899767d2b05f42560e703ddee3f1056b5fdb4a03f0190","pid":999128,"resample_us":177597}]}}

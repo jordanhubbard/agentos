@@ -1,0 +1,13 @@
+Sat Dec 26 13:28:53 UTC 2026
+Linux 7.0.0-48-generic x86_64
+gcc (Ubuntu 15.2.0-16ubuntu1) 15.2.0
+OpenSSL 3.5.5 27 Jan 2026 (Library: OpenSSL 3.5.5 27 Jan 2026)
+SPIRV-Tools v2026.1 unknown hash, 2026-02-06T09:16:33+00:00
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+31cc90c13219cd8cac0e7274817ebc776cad7e7a4ee791ca72909c420c9728e4  tools/cm5-pool/network.c
+a060799293a854de4d8f5b6f8ece2558877267bbe98d805116c35466c1a88c32  tools/cm5-pool/revocation.h
+72ace48682e59624c35b765f93f9d83ad5b3618b314937a7bba742bb163d1ee1  tools/cm5-pool/checkpoint.c
+8224bd118b6091bf3156ed2116f64ffe9920d78c16c744e38b0c89e79fa0478d  tools/cm5-pool/checkpoint.h
+ca7bace4d9ececeae9721af7e84ebdf5d5b663b3fc3990df4c8585fb164e30b0  tools/cm5-pool/test_network.c
+380cd2e544421fe383df23689485e67c9c38f57d36327d4dcccd62e275f500bf  tools/cm5-pool/test_revocation.h
+bea4cd3c84801872244706be7ad3c2d9aaf02a5ff727c1befd9a4108c22c6407  mk/qualification.mk

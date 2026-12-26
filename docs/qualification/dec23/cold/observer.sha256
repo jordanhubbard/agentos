@@ -1,0 +1,5 @@
+6a82c9f3060bd1984d5fe9cd9e1b9b161e6ca70bef76c6a32056c023475a8dbc  xtask/src/qualification/cleanup.rs
+e4736544c53fe83dd2755b438b9a61e2085dadcbe0e434c31df9be668b374060  xtask/src/qualification/cleanup/exercise.rs
+0bb29ae560a9e739a06f501f2dd6551c80dfd038a78ee5ce8c05a91065597603  xtask/src/qualification/quorum/membership/cold.rs
+4f8ddaee64c5f3e188fca40c2713facbeba720725b7ae73a78a9b7e7b9a2269b  xtask/src/qualification/quorum/membership/cold/loss.rs
+7829f3c48064ee1f621f56b92f2c2ff8a5c862794d35558774503734240407ed  xtask/src/qualification/quorum/membership/cold/loss/observer.rs

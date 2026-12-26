@@ -1,0 +1,32 @@
+session
+3 packets transmitted, 3 received, 0% packet loss, time 2016ms
+/      /dev/vda1 ext4   rw,relatime,seclabel
+[root@localhost ~]# /root/old.rpm: digests signatures OK
+/root/new.rpm: digests signatures OK
+which-2.21-29.el9.x86_64
+which-2.21-30.el9_6.x86_64
+/usr/bin/uname
+AOS-ID ed4ceb90-adb1-4dc6-977d-f7594b00b4f0 8addbf72bac9428c9448f0a1d3111b06 da0f8ae4-e8d7-4473-896e-5f16d1d0ef04
+[xtask:test] rocky-x86-64-session SSH terminal: PASS
+[xtask:test] rocky-x86-64-session SSH identity: PASS
+[xtask:test] rocky-x86-64-session SSH files-processes: PASS
+[xtask:test] rocky-x86-64-session SSH network: PASS
+[xtask:test] rocky-x86-64-session SSH packages: PASS
+[xtask:test] rocky-x86-64-session SSH upgrade: PASS
+[xtask:test] rocky-x86-64-session SSH persist: PASS
+[rt] x86 PCI guest entered ACPI S5
+PASS [board=x86_64_generic_vtx]: found marker "Public-key SSH verified with pinned Ed25519 host key; x86_64 and sync succeeded; profile functional SSH session passed; guest poweroff observed"
+restart
+3 packets transmitted, 3 received, 0% packet loss, time 2052ms
+/      /dev/vda1 ext4   rw,relatime,seclabel
+which-2.21-30.el9_6.x86_64
+/usr/bin/uname
+AOS-ID f1cc80cd-8903-421d-8301-767222d888e0 8addbf72bac9428c9448f0a1d3111b06 da0f8ae4-e8d7-4473-896e-5f16d1d0ef04
+[xtask:test] rocky-x86-64-restart SSH terminal: PASS
+[xtask:test] rocky-x86-64-restart SSH identity: PASS
+[xtask:test] rocky-x86-64-restart SSH files-processes: PASS
+[xtask:test] rocky-x86-64-restart SSH network: PASS
+[xtask:test] rocky-x86-64-restart SSH packages: PASS
+[xtask:test] rocky-x86-64-restart SSH persist: PASS
+[rt] x86 PCI guest entered ACPI S5
+PASS [board=x86_64_generic_vtx]: found marker "Public-key SSH verified with pinned Ed25519 host key; x86_64 and sync succeeded; profile functional SSH session passed; guest poweroff observed"

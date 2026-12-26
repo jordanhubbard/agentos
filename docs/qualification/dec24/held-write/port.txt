@@ -1,0 +1,4 @@
+PASS [board=qemu_virt_aarch64]: found marker "agentOS boot complete"
+PASS [board=x86_64_generic]: found marker "x86_64: signed PD manifest verified, 5 of 5 PDs started, [rt] boot complete, 0 fault report(s)"
+Error: host TCP port 12224 is already in use; pass --ssh-port 0 to disable SSH forwarding or choose another port
+    Address already in use (os error 98)

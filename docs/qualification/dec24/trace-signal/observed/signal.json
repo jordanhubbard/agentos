@@ -1,0 +1,242 @@
+[
+  {
+    "exact_dispatch": 96,
+    "long": [],
+    "long_before": [
+      0,
+      0
+    ],
+    "long_signal": 0,
+    "median_gap_ns": [
+      9973,
+      38469,
+      96517,
+      19771,
+      17008
+    ],
+    "other_dispatch": 4,
+    "peak_notification": {
+      "after_ns": 1007930,
+      "before_ns": 67571,
+      "before_ticks": 4175,
+      "generation": 82,
+      "notify_ticks": 62969,
+      "post_dispatch": [
+        [
+          3,
+          80859
+        ],
+        [
+          2,
+          126515
+        ],
+        [
+          3,
+          1022518
+        ],
+        [
+          1,
+          1055163
+        ]
+      ],
+      "sequence": 164,
+      "traced": true,
+      "wait_after_ns": [
+        0,
+        0,
+        0
+      ],
+      "wait_before_ns": [
+        0,
+        0,
+        0
+      ]
+    },
+    "signals_with_collector": 100
+  },
+  {
+    "exact_dispatch": 96,
+    "long": [
+      {
+        "after_ns": 203597,
+        "before_ns": 496655563,
+        "before_ticks": 31040941,
+        "generation": 20,
+        "notify_ticks": 12717,
+        "post_dispatch": [
+          [
+            3,
+            496667702
+          ],
+          [
+            2,
+            496711361
+          ],
+          [
+            3,
+            496827189
+          ],
+          [
+            1,
+            496847731
+          ]
+        ],
+        "sequence": 40,
+        "traced": true,
+        "wait_after_ns": [
+          0,
+          0,
+          0
+        ],
+        "wait_before_ns": [
+          496163283,
+          0,
+          0
+        ]
+      },
+      {
+        "after_ns": 189569,
+        "before_ns": 497060978,
+        "before_ticks": 31066264,
+        "generation": 68,
+        "notify_ticks": 11839,
+        "post_dispatch": [
+          [
+            3,
+            497074047
+          ],
+          [
+            2,
+            497116064
+          ],
+          [
+            3,
+            497214925
+          ],
+          [
+            1,
+            497234615
+          ]
+        ],
+        "sequence": 136,
+        "traced": true,
+        "wait_after_ns": [
+          0,
+          0,
+          0
+        ],
+        "wait_before_ns": [
+          496887321,
+          0,
+          0
+        ]
+      }
+    ],
+    "long_before": [
+      0,
+      2
+    ],
+    "long_signal": 0,
+    "median_gap_ns": [
+      10987,
+      40302,
+      96620,
+      19832,
+      16863
+    ],
+    "other_dispatch": 4,
+    "peak_notification": {
+      "after_ns": 1465171,
+      "before_ns": 286488,
+      "before_ticks": 17719,
+      "generation": 98,
+      "notify_ticks": 91447,
+      "post_dispatch": [
+        [
+          3,
+          336202
+        ],
+        [
+          2,
+          593384
+        ],
+        [
+          3,
+          1279120
+        ],
+        [
+          1,
+          1516891
+        ]
+      ],
+      "sequence": 196,
+      "traced": true,
+      "wait_after_ns": [
+        0,
+        0,
+        0
+      ],
+      "wait_before_ns": [
+        0,
+        0,
+        0
+      ]
+    },
+    "signals_with_collector": 100
+  },
+  {
+    "exact_dispatch": 100,
+    "long": [],
+    "long_before": [
+      0,
+      0
+    ],
+    "long_signal": 0,
+    "median_gap_ns": [
+      11206,
+      40937,
+      99476,
+      20356,
+      17526
+    ],
+    "other_dispatch": 0,
+    "peak_notification": {
+      "after_ns": 312910,
+      "before_ns": 86334,
+      "before_ticks": 5367,
+      "generation": 88,
+      "notify_ticks": 19561,
+      "post_dispatch": [
+        [
+          3,
+          98259
+        ],
+        [
+          2,
+          156648
+        ],
+        [
+          3,
+          332426
+        ],
+        [
+          1,
+          372173
+        ]
+      ],
+      "sequence": 176,
+      "traced": true,
+      "wait_after_ns": [
+        0,
+        0,
+        0
+      ],
+      "wait_before_ns": [
+        0,
+        0,
+        0
+      ]
+    },
+    "signals_with_collector": 100
+  }
+]

@@ -57,7 +57,7 @@ guest_os: ubuntu
 linux_vmm: true
 
 # QEMU board mappings (internal — maps target_arch to Microkit board names)
-# Override with BOARD= on the command line for non-QEMU targets (e.g. rpi4b_4gb)
+# Override with BOARD= on the command line for non-QEMU targets (see boards/)
 boards:
   riscv64: qemu_virt_riscv64
   aarch64: qemu_virt_aarch64

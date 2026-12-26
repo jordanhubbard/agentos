@@ -1,0 +1,23 @@
+{"event":{"bytes":8192,"gateway":383083,"instance":"18f36eb042f5df54","phase":"gateway-held"},"us":60119846}
+{"event":{"extra_sc_bytes":7168,"receiver_period":"seven-vmm","short_monitor_only":true,"short_services":["blk_virt","block_pd","net_pd","net_virt","serial_pd","serial_virt","virtio_blk"],"short_vcpu":false},"us":87543201}
+{"event":{"actual_us":39697,"delay_us":39621,"mode":"race-publish","phase":"unannounced-loss"},"us":109882636}
+{"event":{"disk":"fc2df7e70b883c277000490be7aab514809c1644b6443608953184a2037acf16","old_connection_denied":true,"phase":"provider-retired","write_denied":true},"us":110259619}
+{"event":{"elapsed_ms":445,"loss_at_us":109882620,"owner_revision":10,"phase":"storage-custody","reaped":[472936,472955],"slot_revision":7},"us":110327886}
+{"event":{"cut":"c987b3c1a679cece3db3060e4313de94b88e3ce5ee79186f41f2766c3c56b7f4","pages":[131072,235,25],"phase":"supervised-precopy","ram_sha256":"bb20cbe5381b06efc31b0365758ac4fb43fa962eb5d78123b12c457ba63c1e30","seal_us":1037205},"us":110361310}
+{"event":{"bytes":536870912,"children":[472995,472992],"cut":"c987b3c1a679cece3db3060e4313de94b88e3ce5ee79186f41f2766c3c56b7f4","elapsed_us":468497,"frames":256,"phase":"sealed-frames-loaded","pin":"729471544c86d6e42780b0732e358e91ba130e56473c3cf215a867f33b52d3d5","ram_sha256":"bb20cbe5381b06efc31b0365758ac4fb43fa962eb5d78123b12c457ba63c1e30"},"us":111976756}
+{"event":{"disk":"fc2df7e70b883c277000490be7aab514809c1644b6443608953184a2037acf16","mode":"dual-reply","phase":"custodian-reaped","pid":530144,"seal":"729471544c86d6e42780b0732e358e91ba130e56473c3cf215a867f33b52d3d5"},"us":112046406}
+{"event":{"owner":"18f36eb042f5df54-target-2","phase":"custody-decision","retirement_seen":true,"retry":true},"us":112194749}
+{"event":{"gateway":383083,"held_us":52144165,"phase":"gateway-retained"},"us":112263994}
+{"event":{"children":[472995,472992],"cut":"c987b3c1a679cece3db3060e4313de94b88e3ce5ee79186f41f2766c3c56b7f4","elapsed_us":2476903,"phase":"preboot-reused","slot_revision":7},"us":112359530}
+{"event":{"admission":[10,7],"cut":"c987b3c1a679cece3db3060e4313de94b88e3ce5ee79186f41f2766c3c56b7f4","elapsed_ms":2487,"manifest_sha256":"729471544c86d6e42780b0732e358e91ba130e56473c3cf215a867f33b52d3d5","phase":"replacement-ready"},"us":112370539}
+{"event":{"disk_us":105278,"parallel":true,"phase":"fp-stage","pid":472995,"pipelined":true,"ram_us":245827,"ready_us":67173,"recovery_readback":true,"total_us":245952},"us":112693632}
+{"event":{"load_us":25155,"negative_us":353872,"phase":"fp-submit","pid":472995},"us":113103786}
+{"event":{"expected":"bb20cbe5381b06efc31b0365758ac4fb43fa962eb5d78123b12c457ba63c1e30","frames":256,"mode":"file","phase":"receiver-scan","qmp_us":null,"scan_us":296271,"sha256":"bb20cbe5381b06efc31b0365758ac4fb43fa962eb5d78123b12c457ba63c1e30"},"us":113460527}
+{"event":{"elapsed_ms":3666,"parallel_verify":true,"phase":"verified-before-activation","verify_us":38492},"us":113548979}
+{"event":{"disk":"fc2df7e70b883c277000490be7aab514809c1644b6443608953184a2037acf16","phase":"destination-readback","point":"early","probe_write_denied":true,"provider":472992},"us":113749549}
+{"event":{"activated":false,"cut":"c987b3c1a679cece3db3060e4313de94b88e3ce5ee79186f41f2766c3c56b7f4","epoch":3,"phase":"commit"},"us":114625765}
+{"event":{"disk_sha256":"fc2df7e70b883c277000490be7aab514809c1644b6443608953184a2037acf16","phase":"committed-disk-verified","pid":472995},"us":114803298}
+{"event":{"cut":"c987b3c1a679cece3db3060e4313de94b88e3ce5ee79186f41f2766c3c56b7f4","distributor_bytes":4096,"elapsed_us":18232,"phase":"committed-state-verified","pid":472995,"words":505},"us":114889153}
+{"event":{"byte":536870911,"phase":"committed-ram-damaged"},"us":114915195}
+{"event":{"disk":"fc2df7e70b883c277000490be7aab514809c1644b6443608953184a2037acf16","phase":"destination-readback","point":"committed","probe_write_denied":true,"provider":472992},"us":115291611}
+{"event":{"cut":"c987b3c1a679cece3db3060e4313de94b88e3ce5ee79186f41f2766c3c56b7f4","elapsed_us":246953,"error":"committed receiver RAM changed","nic_idle":true,"paused":true,"phase":"committed-ram-rejected","pid":472995},"us":115324386}

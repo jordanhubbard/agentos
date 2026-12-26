@@ -1,0 +1,179 @@
+
+agentOS loader
+image magic: 0x4147454e544f5300
+image ok, loading kernel...
+kernel loaded: pstart=0x0000000060000000 pend=0x0000000060242000 entry=0x000000ffc0000000
+loading root_task...
+root_task loaded: pstart=0x0000000068000000 pend=0x0000000068352000 entry=0x0000000068000000
+setting up page tables...
+enabling MMU...
+MMU enabled, jumping to seL4...
+[rt] UART mapped, direct PL011 output active
+[rt] serial transfer frame cap err=0x0000000000000000
+[rt] GIC vCPU frame cap err=0x0000000000000000 cap=0x0000000000000639
+[rt] virtio-mmio frame cap err=0x0000000000000000 cap=0x000000000000063a
+[rt] host blk virtio-mmio frame cap err=0x0000000000000000 cap=0x000000000000063b
+[rt] host blk magic=0x0000000074726976 version=0x0000000000000002 device=0x0000000000000000
+[rt] host net virtio-mmio frame cap err=0x0000000000000000 cap=0x000000000000063f
+[rt] entropy queue frame allocation err=0x0000000000000000
+[rt] host secondary block page cap err=0x0000000000000000 cap=0x0000000000000642
+[rt] devUT pa=0x0000000000000000 sz=0x0000000008000000
+[rt] devUT pa=0x0000000008001000 sz=0x0000000000001000
+[rt] devUT pa=0x0000000008002000 sz=0x0000000000002000
+[rt] devUT pa=0x0000000008004000 sz=0x0000000000004000
+[rt] devUT pa=0x0000000008008000 sz=0x0000000000008000
+[rt] devUT pa=0x0000000008011000 sz=0x0000000000001000
+[rt] devUT pa=0x0000000008012000 sz=0x0000000000002000
+[rt] devUT pa=0x0000000008014000 sz=0x0000000000004000
+[rt] devUT pa=0x0000000008018000 sz=0x0000000000008000
+[rt] devUT pa=0x0000000008020000 sz=0x0000000000010000
+[rt] devUT pa=0x0000000008031000 sz=0x0000000000001000
+[rt] devUT pa=0x0000000008032000 sz=0x0000000000002000
+[rt] devUT pa=0x0000000008034000 sz=0x0000000000004000
+[rt] devUT pa=0x0000000008038000 sz=0x0000000000008000
+[rt] devUT pa=0x0000000008040000 sz=0x0000000000040000
+[rt] devUT pa=0x0000000008080000 sz=0x0000000000080000
+[rt] devUT pa=0x0000000008100000 sz=0x0000000000100000
+[rt] devUT pa=0x0000000008200000 sz=0x0000000000200000
+[rt] devUT pa=0x0000000008400000 sz=0x0000000000400000
+[rt] devUT pa=0x0000000008800000 sz=0x0000000000800000
+[rt] devUT pa=0x0000000009000000 sz=0x0000000001000000
+[rt] devUT pa=0x000000000a000000 sz=0x0000000002000000
+[rt] devUT pa=0x000000000c000000 sz=0x0000000004000000
+[rt] devUT pa=0x0000000010000000 sz=0x0000000010000000
+[rt] devUT pa=0x0000000020000000 sz=0x0000000020000000
+[rt] devUT pa=0x0000000040000000 sz=0x0000000020000000
+[rt] devUT pa=0x00000000c0000000 sz=0x0000000040000000
+[rt] devUT pa=0x0000000100000000 sz=0x0000000100000000
+[rt] devUT pa=0x0000000200000000 sz=0x0000000200000000
+[rt] devUT pa=0x0000000400000000 sz=0x0000000400000000
+[rt] devUT pa=0x0000000800000000 sz=0x0000000800000000
+[rt] devUT pa=0x0000001000000000 sz=0x0000001000000000
+[rt] devUT pa=0x0000002000000000 sz=0x0000002000000000
+[rt] devUT pa=0x0000004000000000 sz=0x0000004000000000
+[rt] devUT pa=0x0000008000000000 sz=0x0000008000000000
+[rt] fault_ep=0x0000000000000643 fe=0x0000000000000000
+[rt] early guest RAM large-page reservation err=0x0000000000000000
+[rt] ================================================================
+[rt] TRUST ANCHOR: vendor -- gates boot on a manifest/digest mismatch
+[rt] ================================================================
+[rt] boot manifest OK: signature verified
+[rt] WARNING: DEVELOPMENT-signed image (dev key, not for production use)
+[rt] starting 0x000000000000000f PDs
+[rt] pd[0x0000000000000000] nameserver: vspace...
+[rt] pd elf nameserver.elf found @0x0000000068051400 sz=0x000000000002e4d0 hdr=0x00010102464c457f e_entry=0x0000000000400000
+[rt] pd_cnode=0x00000000000003b5 vspace=0x0000000000000865 ipc_va=0x0000000010000000 ipc_cap=0x0000000000000879
+[rt] pd TCB ok tcb=0x00000000000003b6
+[rt] pd SetSchedParams ok
+[rt] pd SC bound, starting
+[rt] reply_slot=0x000000000000087e
+[rt] reply alloc err=0x0000000000000000
+[rt] reply copy err=0x0000000000000000
+[rt] pd entry=0x0000000000400000 sp=0x0000003ffffe0000
+[rt] pd started ok
+[rt] pd[0x0000000000000001] log_drain: vspace...
+[rt] pd elf log_drain.elf found @0x000000006807f8d0 sz=0x000000000002bdc0 hdr=0x00010102464c457f e_entry=0x0000000000400000
+[rt] pd_cnode=0x00000000000003bb vspace=0x000000000000087f ipc_va=0x0000000010000000 ipc_cap=0x0000000000000896
+[rt] pd TCB ok tcb=0x00000000000003bc
+[rt] pd SetSchedParams ok
+[rt] pd SC bound, starting
+[rt] serial transfer page map err=0x0000000000000000
+[rt] reply_slot=0x00000000000008a9
+[rt] reply alloc err=0x0000000000000000
+[rt] reply copy err=0x0000000000000000
+[rt] pd entry=0x0000000000400000 sp=0x0000003ffffe0000
+[rt] pd started ok
+[rt] pd[0x0000000000000002] serial_pd: vspace...
+[rt] pd elf serial_pd.elf found @0x00000000680ab690 sz=0x0000000000029ea0 hdr=0x00010102464c457f e_entry=0x0000000000400000
+[rt] pd_cnode=0x00000000000003c1 vspace=0x00000000000008aa ipc_va=0x0000000010000000 ipc_cap=0x00000000000008bd
+[rt] pd TCB ok tcb=0x00000000000003c2
+[rt] pd SetSchedParams ok
+[rt] pd SC bound, starting
+[serial_pd] PL011 UART ready — 115200 8N1
+[log_drain] starting — agentOS log drain
+TX
+[log_drain] unconfirmed serial messages=0x00000001
+[log_drain] partial TX receipt verified and output recovered
+
+[log_drain] unconfirmed serial messages=0x00000001
+[log_drain] ready — waiting for PD ring registrations
+[36m[nameserver][0m 
+[36m[nameserver][0m ╔══════════════════════════════════════╗
+[36m[nameserver][0m ║           agentOS v0.1.0             ║
+[36m[nameserver][0m ║  The OS for Agents, by Agents        ║
+[36m[nameserver][0m ╚══════════════════════════════════════╝
+[36m[nameserver][0m [boot] protection domain: nameserver starting
+[36m[nameserver][0m [nameserver] ready — service discovery active
+[36m[fault_handler][0m [fault_handler] Initialized. capacity=5000+ fault entries, 48B each
+[36m[fault_handler][0m [fault_handler] ring self-check: PASS va=0x0000000032000000 magic=0x00000000fa17dead capacity=0x00000000000013b0 span=0x000000000003ffff
+[36m[fault_handler][0m [fault_handler] Ready — priority 250, passive, monitoring all PD faults
+[36m[virtio_blk][0m 
+[36m[virtio_blk][0m ╔══════════════════════════════════════╗
+[36m[virtio_blk][0m ║           agentOS v0.1.0             ║
+[36m[virtio_blk][0m ║  The OS for Agents, by Agents        ║
+[36m[virtio_blk][0m ╚══════════════════════════════════════╝
+[36m[virtio_blk][0m [boot] protection domain: virtio_blk starting
+[36m[block_pd][0m 
+[36m[block_pd][0m ╔══════════════════════════════════════╗
+[36m[block_pd][0m ║           agentOS v0.1.0             ║
+[36m[block_pd][0m ║  The OS for Agents, by Agents        ║
+[36m[block_pd][0m ╚══════════════════════════════════════╝
+[36m[block_pd][0m [boot] protection domain: block_pd starting
+[36m[block_pd][0m [block_pd] Ready — passive prio 165, 8 handle slots, virtio transport on ch1
+[36m[blk_virt][0m 
+[36m[blk_virt][0m ╔══════════════════════════════════════╗
+[36m[blk_virt][0m ║           agentOS v0.1.0             ║
+[36m[blk_virt][0m ║  The OS for Agents, by Agents        ║
+[36m[blk_virt][0m ╚══════════════════════════════════════╝
+[36m[blk_virt][0m [boot] protection domain: blk_virt starting
+[36m[blk_virt][0m [blk_virt] READY: contract v5, persistent wakeups, capability-bound clients/media, no device caps
+[36m[net_pd][0m 
+[36m[net_pd][0m ╔══════════════════════════════════════╗
+[36m[net_pd][0m ║           agentOS v0.1.0             ║
+[36m[net_pd][0m ║  The OS for Agents, by Agents        ║
+[36m[net_pd][0m ╚══════════════════════════════════════╝
+[36m[net_pd][0m [boot] protection domain: net_pd starting
+[36m[net_pd][0m [net_pd] Initialising net_pd (raw seL4 IPC, no priority constraint)
+[36m[net_pd][0m [net_pd] HOST_READY: virtio-net bus.16 at 0x06200000 with private DMA
+[36m[net_pd][0m [net_pd] READY — max_clients=16 hw=1
+[36m[net_virt][0m 
+[36m[net_virt][0m ╔══════════════════════════════════════╗
+[36m[net_virt][0m ║           agentOS v0.1.0             ║
+[36m[net_virt][0m ║  The OS for Agents, by Agents        ║
+[36m[net_virt][0m ╚══════════════════════════════════════╝
+[36m[net_virt][0m [boot] protection domain: net_virt starting
+[36m[net_virt][0m [net_virt] READY: contract v6, isolated capability-bound clients, no device caps
+[36m[operator_session][0m producer reports incomplete writes=0x00000001
+[36m[operator_session][0m native log proof: first fragment + second
+[36m[operator_session][0m control probe: A?B?[2KC?D
+[36m[operator_session][0m xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+[36m[operator_session][0m xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx[cc_pd] STATUS after FEAT_OK write=0x000000000000000b
+xxxxxxxxxxxxxxxxxxxxxxxxxxx
+[36m[operator_session][0m xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+[36m[operator_session][0m xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+[36m[operator_session][0m xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+[36m[operator_session][0m xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+[36m[operator_session][0m xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+[36m[operator_session][0m xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+[36m[operator_session][0m xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+[36m[operator_session][0m xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+[36m[operator_session][0m xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+[36m[operator_session][0m xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+[36m[operator_session][0m xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+[36m[operator_session][0m xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+[36m[operator_session][0m xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+[36m[serial_virt][0m [serial_virt] READY: isolated serial queue service v4
+[36m[entropy_pd][0m 
+[rt] log isolation: expected client data fault verified
+[36m[entropy_pd][0m ╔══════════════════════════════════════╗
+[cc_pd] VirtIO serial ready
+[36m[entropy_pd][0m ║           agentOS v0.1.0             ║
+[36m[entropy_pd][0m ║  The OS for Agents, by Agents        ║
+[36m[entropy_pd][0m ╚══════════════════════════════════════╝
+[36m[entropy_pd][0m [boot] protection domain: entropy_pd starting
+[36m[entropy_pd][0m [entropy_pd] WARNING: no virtio-rng device frame provisioned; serving AOS_ENTROPY_ERR_UNAVAILABLE
+[36m[virtio_blk][0m [virtio_blk] Initializing virtio-blk driver...
+[36m[virtio_blk][0m [virtio_blk] WARNING: device absent, all ops return BLK_ERR_NODEV
+[36m[operator_session][0m clean record after loss
+[cc_pd] legacy log status and registration denied
+agentOS boot complete

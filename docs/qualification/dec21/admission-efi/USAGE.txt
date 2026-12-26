@@ -1,0 +1,20 @@
+Private QEMU firmware tools for the admission kit, build 3ekKwy.
+
+Do not boot the writer on a physical computer. It automatically writes
+an enrolled USB target without a prompt. It cannot determine whether a
+device is external or verify who enrolled it. Never attach a physical
+disk to these QEMU scenarios.
+
+The inventory folder contains the earlier diagnostic geometry tool.
+The install folder holds the compressed dual-architecture writer.
+The verify folder holds a separately built cold reader. Both are bound
+to the 8000000000-byte PC and 16000000000-byte Pi admission diagnostics
+in manifest 16d2f39f609ffb6289e8291f58bc52c82435f9369f1a5f526fdb6aae6522d27c.
+These tools do not install a working physical cluster.
+
+Check the external media.sha256 in docs/qualification/dec21/admission-efi.
+Follow the Make instructions in that directory using private disposable
+files. Keep inventory, installation and subsequent verification separate.
+Quarantine uncertain media. Physical tests require an independently
+verified device identity, exact operation, impact and recovery procedure
+and explicit authorization.

@@ -1,0 +1,65 @@
+diff --git a/kernel/agentos-root-task/Makefile b/kernel/agentos-root-task/Makefile
+index 9e6202edb0..f90f8e1235 100644
+--- a/kernel/agentos-root-task/Makefile
++++ b/kernel/agentos-root-task/Makefile
+@@ -1196,6 +1196,7 @@ ifdef CHILD_SPAWN_TEST
+     CFLAGS += -DAGENTOS_TRACE_BATCH=1
+     ifeq ($(CHILD_SPAWN_TEST),4)
+       CFLAGS += -DAGENTOS_TRACE_PAIRED=1
++      CFLAGS_ROOT_TASK += -DAGENTOS_TRACE_PAIRED=1
+     endif
+   else ifeq ($(CHILD_SPAWN_TEST),3)
+     CFLAGS_ROOT_TASK += -DAGENTOS_CHILD_SHORT=1
+diff --git a/kernel/agentos-root-task/src/main.c b/kernel/agentos-root-task/src/main.c
+index 3d87e054ee..f307a9bde3 100644
+--- a/kernel/agentos-root-task/src/main.c
++++ b/kernel/agentos-root-task/src/main.c
+@@ -3308,6 +3308,9 @@ void root_task_main(const seL4_BootInfo *bi)
+     seL4_CPtr g_child_spawn_install_ep   = seL4_CapNull;
+     seL4_CPtr g_child_spawn_install_reply = seL4_CapNull;
+     seL4_CPtr g_child_spawn_install_recv = seL4_CapNull;
++#ifdef AGENTOS_TRACE_PAIRED
++    unsigned paired_parent = 0u, paired_serial = 0u;
++#endif
+ #ifdef AGENTOS_CHILD_SHORT
+     unsigned short_serial_count = 0u, short_parent_count = 0u;
+ #endif
+@@ -4088,6 +4091,14 @@ void root_task_main(const seL4_BootInfo *bi)
+             if (pressure_service) {
+                 sc_budget = AOS_CHILD_SERVICE_BUDGET_US;
+                 sc_period = AOS_CHILD_SERVICE_PERIOD_US;
++#ifdef AGENTOS_TRACE_PAIRED
++                if (name_eq(pd->name, "child_spawn_parent") || pd->self_svc_id == SVC_ID_SERIAL) {
++                    _Static_assert(AOS_CHILD_SERVICE_BUDGET_US == 2000u &&
++                                   AOS_CHILD_SERVICE_PERIOD_US == 50000u, "unexpected baseline");
++                    sc_budget = 800u;
++                    sc_period = 20000u;
++                }
++#endif
+             }
+ #endif
+             if (pd_is_guest_vmm(pd) || execution_runner) {
+@@ -4132,6 +4143,12 @@ void root_task_main(const seL4_BootInfo *bi)
+                 dbg_puts("\n");
+                 continue;
+             }
++#ifdef AGENTOS_TRACE_PAIRED
++            if (sc_budget == 800u && sc_period == 20000u && frequent_refills) {
++                if (name_eq(pd->name, "child_spawn_parent")) ++paired_parent;
++                if (pd->self_svc_id == SVC_ID_SERIAL) ++paired_serial;
++            }
++#endif
+ #ifdef AGENTOS_CHILD_SHORT
+             if (sc_budget == AOS_CHILD_SHORT_BUDGET_US &&
+                 sc_period == AOS_CHILD_SHORT_PERIOD_US && !frequent_refills) {
+@@ -6404,6 +6421,10 @@ void root_task_main(const seL4_BootInfo *bi)
+             serial_log_puts(&probe_log, "[rt] short serial SC configured\n");
+         if (short_parent_count == 1u)
+             serial_log_puts(&probe_log, "[rt] short parent SC configured\n");
++#endif
++#ifdef AGENTOS_TRACE_PAIRED
++        if (paired_parent == 1u && paired_serial == 1u)
++            serial_log_puts(&probe_log, "[rt] paired parent and serial 800/20000 with refills\n");
+ #endif
+         serial_log_puts(&probe_log, install_status == 0u ?
+             AOS_CHILD_SPAWN_MARKER_ROOT_FAULT_EP_INSTALLED :

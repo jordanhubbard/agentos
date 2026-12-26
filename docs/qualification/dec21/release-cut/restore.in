@@ -1,0 +1,18 @@
+value("nodes/armvirt/slot") = "94edcf0b1cee80cba510b62b51719e1cfdf06e967841e2967755931591dbd4a1-1-bde8e7dc8fadc18bebdb367c2e8be49d-a877db313e4762ca4d74e188e9a86cf5"
+value("nodes/issued/a877db313e4762ca4d74e188e9a86cf5") = "94edcf0b1cee80cba510b62b51719e1cfdf06e967841e2967755931591dbd4a1-1-bde8e7dc8fadc18bebdb367c2e8be49d"
+version("nodes/released/a877db313e4762ca4d74e188e9a86cf5") = "0"
+version("nodes/disk/a877db313e4762ca4d74e188e9a86cf5") = "0"
+version("nodes/cancelled/a877db313e4762ca4d74e188e9a86cf5") = "0"
+value("nodes/pc99/state") = "595aa14fc6efdc703ada4232630127011b4ced278f29afe97d12b07f071b2f56-1-e596e8b8685930e5200cee94892708a4"
+value("nodes/armvirt/state") = "94edcf0b1cee80cba510b62b51719e1cfdf06e967841e2967755931591dbd4a1-1-bde8e7dc8fadc18bebdb367c2e8be49d"
+value("nodes/armvirt/gateway/permit") = "create-aarch64-buildroot-512-http-disk-v1-94edcf0b1cee80cba510b62b51719e1cfdf06e967841e2967755931591dbd4a1-1-bde8e7dc8fadc18bebdb367c2e8be49d-a877db313e4762ca4d74e188e9a86cf5"
+value("nodes/armvirt/model") = "aarch64-buildroot-512-http-disk-v1"
+version("nodes/quarantine/a877db313e4762ca4d74e188e9a86cf5") = "0"
+value("nodes/consumed/a877db313e4762ca4d74e188e9a86cf5") = "94edcf0b1cee80cba510b62b51719e1cfdf06e967841e2967755931591dbd4a1-1-bde8e7dc8fadc18bebdb367c2e8be49d-a877db313e4762ca4d74e188e9a86cf5"
+
+put nodes/armvirt/state retired-94edcf0b1cee80cba510b62b51719e1cfdf06e967841e2967755931591dbd4a1-1-bde8e7dc8fadc18bebdb367c2e8be49d
+put nodes/pc99/state retired-595aa14fc6efdc703ada4232630127011b4ced278f29afe97d12b07f071b2f56-1-e596e8b8685930e5200cee94892708a4
+del nodes/armvirt/gateway/permit
+put nodes/quarantine/a877db313e4762ca4d74e188e9a86cf5 94edcf0b1cee80cba510b62b51719e1cfdf06e967841e2967755931591dbd4a1-1-bde8e7dc8fadc18bebdb367c2e8be49d-a877db313e4762ca4d74e188e9a86cf5
+
+get owner

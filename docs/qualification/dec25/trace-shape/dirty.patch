@@ -1,0 +1,10 @@
+--- a/services/serial-mux/serial_pd.c
++++ b/services/serial-mux/serial_pd.c
+@@ -884,6 +884,7 @@
+                 for (unsigned i = 0; i < 4; ++i)
+                     seL4_SetMR(i, seL4_GetMR(i + 1));
+                 reply_info = seL4_MessageInfo_new(rep.opcode, 0, 0, 4);
++                seL4_SetMR(3, seL4_GetMR(3) | (UINT64_C(1) << 32));
+             }
+ #ifdef AGENTOS_LOG_RING_TEST
+             switch (corrupt_receipt) {

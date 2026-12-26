@@ -1,0 +1,8 @@
+#492 Compare stock with one exact eight-word check for the fixed idle
+requester, keeping denial and success, malformed reply rejection, full
+transport metadata, ordered decisions, pressure, SCs and one second
+deadline. Use stock exact exact stock stock exact. Require each boot to
+pass the original protocol. Require <5% rate loss and <10% p99 increase
+for direct, batch and combined measurements for each candidate before
+a new campaign. Check single-bit errors in all words and metadata,
+injected nonzero idle activity and the separate RX pressure workload.

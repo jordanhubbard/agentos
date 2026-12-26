@@ -1,0 +1,26 @@
+   Compiling openssl-sys v0.9.117
+   Compiling zstd-sys v2.1.0+zstd.1.5.7
+   Compiling openssl v0.10.81
+   Compiling native-tls v0.2.18
+   Compiling zstd-safe v7.3.0
+   Compiling zstd v0.13.3
+   Compiling tokio-native-tls v0.3.1
+   Compiling hyper-tls v0.5.0
+   Compiling reqwest v0.11.27
+   Compiling xtask v0.8.0 (/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/xtask)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 6.57s
+     Running `_build/cargo/debug/xtask guest-profile --resolve-alias ubuntu`
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.06s
+     Running `_build/cargo/debug/xtask guest-profile --profile ubuntu-e2e.toml --print-control-type`
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.06s
+     Running `_build/cargo/debug/xtask guest-profile --profile ubuntu-e2e.toml --placement default --print-ram-size`
+clang -std=c11 -Wall -Wextra -Werror -Wno-unused-function -iquote kernel/agentos-root-task/include tests/platform/test_serial_stall.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_serial_stall
+timeout 10 /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_serial_stall
+PASS: PL011 caller-private TX/RX, invalid badges and slot reuse
+PASS: PL011 input and baud authority, RX counters, errors and reuse
+PASS: bounded RX poll, per-slot overflow, retained prefix and reset
+PASS: PL011 aggregate quota, root and collector reservations, reuse
+PASS: PL011 busy rollback, owner denial, prefix accounting, stall and reuse
+clang -std=c11 -Wall -Wextra -Werror -I platform/include tests/platform/test_log_ring.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_log_ring
+/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_log_ring
+PASS: log producer exact bytes, wrap, full/partial drop, invalid cursors, bounded scan

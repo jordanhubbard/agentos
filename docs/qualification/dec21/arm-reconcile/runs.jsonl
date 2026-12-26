@@ -1,0 +1,16 @@
+{"trial":"arm-reconcile-YW9QF5","case":"discard","ready_us":535524,"branch":{"canceled_pending":false,"new_permit":true},"term":{"initial_term":2,"term":3,"voters_restored":3},"denied":6,"successor_starts":1}
+{"trial":"arm-reconcile-YW9QF5","case":"timeout","ready_us":859553,"branch":{"canceled_pending":true,"new_permit":true},"term":{"initial_term":2,"term":3,"voters_restored":3},"denied":6,"successor_starts":1}
+{"trial":"arm-reconcile-YW9QF5","case":"pending","ready_us":1311842,"branch":{"canceled_pending":true,"new_permit":true},"term":{"initial_term":2,"term":3,"voters_restored":3},"denied":6,"successor_starts":1}
+{"trial":"arm-reconcile-YW9QF5","case":"claimed","ready_us":805372,"branch":{"canceled_pending":false,"new_permit":false},"term":{"initial_term":2,"term":3,"voters_restored":3},"denied":6,"successor_starts":0}
+{"trial":"arm-reconcile-aMMbWx","case":"discard","ready_us":830456,"branch":{"canceled_pending":false,"new_permit":true},"term":{"initial_term":2,"term":3,"voters_restored":3},"denied":6,"successor_starts":1}
+{"trial":"arm-reconcile-aMMbWx","case":"timeout","ready_us":672738,"branch":{"canceled_pending":true,"new_permit":true},"term":{"initial_term":2,"term":3,"voters_restored":3},"denied":6,"successor_starts":1}
+{"trial":"arm-reconcile-aMMbWx","case":"pending","ready_us":990073,"branch":{"canceled_pending":true,"new_permit":true},"term":{"initial_term":2,"term":3,"voters_restored":3},"denied":6,"successor_starts":1}
+{"trial":"arm-reconcile-aMMbWx","case":"claimed","ready_us":846308,"branch":{"canceled_pending":false,"new_permit":false},"term":{"initial_term":2,"term":3,"voters_restored":3},"denied":6,"successor_starts":0}
+{"trial":"arm-reconcile-6xBOyN","case":"discard","ready_us":746771,"branch":{"canceled_pending":false,"new_permit":true},"term":{"initial_term":2,"term":3,"voters_restored":3},"denied":6,"successor_starts":1}
+{"trial":"arm-reconcile-6xBOyN","case":"timeout","ready_us":675480,"branch":{"canceled_pending":true,"new_permit":true},"term":{"initial_term":2,"term":3,"voters_restored":3},"denied":6,"successor_starts":1}
+{"trial":"arm-reconcile-6xBOyN","case":"pending","ready_us":824967,"branch":{"canceled_pending":true,"new_permit":true},"term":{"initial_term":2,"term":3,"voters_restored":3},"denied":6,"successor_starts":1}
+{"trial":"arm-reconcile-6xBOyN","case":"claimed","ready_us":1046378,"branch":{"canceled_pending":false,"new_permit":false},"term":{"initial_term":2,"term":3,"voters_restored":3},"denied":6,"successor_starts":0}
+{"trial":"arm-reconcile-DYRKwl","case":"discard","ready_us":1093317,"branch":{"canceled_pending":false,"new_permit":true},"term":{"initial_term":2,"term":3,"voters_restored":3},"denied":6,"successor_starts":1}
+{"trial":"arm-reconcile-DYRKwl","case":"timeout","ready_us":920615,"branch":{"canceled_pending":false,"new_permit":true},"term":{"initial_term":2,"term":3,"voters_restored":3},"denied":6,"successor_starts":1}
+{"trial":"arm-reconcile-DYRKwl","case":"pending","ready_us":719843,"branch":{"canceled_pending":true,"new_permit":true},"term":{"initial_term":2,"term":3,"voters_restored":3},"denied":6,"successor_starts":1}
+{"trial":"arm-reconcile-DYRKwl","case":"claimed","ready_us":853596,"branch":{"canceled_pending":false,"new_permit":false},"term":{"initial_term":2,"term":3,"voters_restored":3},"denied":6,"successor_starts":0}

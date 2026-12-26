@@ -1,0 +1,6 @@
+1797829972.794204 IP 10.0.2.15 > 10.0.2.2: ICMP echo request, id 14402, seq 1, length 64
+1797829972.794215 IP 10.0.2.2 > 10.0.2.15: ICMP echo reply, id 14402, seq 1, length 64
+1797829973.765332 IP 10.0.2.15 > 10.0.2.2: ICMP echo request, id 14402, seq 2, length 64
+1797829973.765346 IP 10.0.2.2 > 10.0.2.15: ICMP echo reply, id 14402, seq 2, length 64
+1797829974.787990 IP 10.0.2.15 > 10.0.2.2: ICMP echo request, id 14402, seq 3, length 64
+1797829974.788003 IP 10.0.2.2 > 10.0.2.15: ICMP echo reply, id 14402, seq 3, length 64

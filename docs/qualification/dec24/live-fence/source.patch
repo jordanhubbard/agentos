@@ -1,0 +1,50 @@
+--- a/xtask/src/qualification/handoff/checkpoint.rs
++++ b/xtask/src/qualification/handoff/checkpoint.rs
+@@ -388,6 +388,12 @@
+         );
+     }
+     let source_block = match std::env::var_os("AOS_FP_SOURCE_PERIOD").as_deref() {
++        Some(x) if x == "live-block" && guest_clock::live() && online_v7 && !custody
++            && storage.as_deref()==Some("transfer")
++            && std::env::var_os("AOS_REMOTE_LANES").is_some()
++            && std::env::var("AOS_FP_SOURCE_RAM").as_deref()==Ok("file")
++            && std::env::var("AOS_FP_BACKOFF").as_deref()==Ok("drain")
++            && std::env::var("AOS_RECEIVER_PERIOD").as_deref()==Ok("seven-net20") => true,
+         None => false,
+         Some(x) if x == "block" && online_v7 && !custody
+             && matches!(storage.as_deref(), Some("busy" | "busy-cancel"))
+@@ -558,7 +564,7 @@
+                 bound == import::receiver_services(period)?,
+                 "unexpected source bindings {bound:?}"
+             );
+-            run.event(json!({"source_period":period,"source_services":bound}))?;
++            run.event(json!({"source_period":if source_block && guest_clock::live() {"live-block"} else {period},"source_services":bound}))?;
+         }
+         ensure!(
+             fs::read_to_string(run.dir.join("source.serial"))?.contains("guest->serial_virt"),
+--- a/xtask/src/qualification/receiver_series.rs
++++ b/xtask/src/qualification/receiver_series.rs
+@@ -1286,7 +1286,7 @@
+                 .context("missing source period")?;
+             let expected = match period {
+                 "default" => json!([]),
+-                "block" => json!(["blk_virt", "block_pd", "virtio_blk"]),
++                "block" | "live-block" => json!(["blk_virt", "block_pd", "virtio_blk"]),
+                 _ => bail!("unknown source period"),
+             };
+             ensure!(
+@@ -1780,6 +1780,14 @@
+         row["live"] = live_report(dir, &entries, e, &row)?;
+     }
+     row["pressure"] = json!(pressure);
++    if source.as_deref() == Some("live-block") {
++        ensure!(
++            live && pressure
++                && row["context_retry"]["drain"] == true
++                && row["receiver_period"] == "seven-net20",
++            "wrong live block profile"
++        );
++    }
+     if source.as_deref() == Some("block") {
+         ensure!(
+             pressure && row["busy_retry"]["io"] == false,

@@ -1,0 +1,18 @@
+{"port":55137}
+joined 0 after map 0
+joined 5 after map 0
+joined 3 after map 0
+joined 1 after map 0
+joined 4 after map 0
+joined 2 after map 0
+{"resume":1,"restored":0,"pending":6}
+{"map":1,"tiles":6,"retries":0,"completed":[1,1,1,1,1,1]}
+{"stage":"cpu","generated":false,"words":24,"verified":true}
+{"resume":2,"restored":0,"pending":6}
+{"map":2,"tiles":6,"retries":0,"completed":[1,1,1,1,1,1]}
+{"stage":"compute","generated":false,"words":24,"verified":true}
+{"resume":3,"restored":0,"pending":6}
+{"map":3,"tiles":6,"retries":0,"completed":[1,1,1,1,1,1]}
+{"stage":"compute","generated":true,"words":24,"verified":true}
+{"resume":4,"restored":0,"pending":24}
+checkpoint rejected fp && fwrite(sum, 1, sizeof(sum), fp) == sizeof(sum) && fwrite(words, 4, h[LENGTH], fp) == h[LENGTH] && !fflush(fp) && !fsync(fd)

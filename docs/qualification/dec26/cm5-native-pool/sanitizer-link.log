@@ -1,0 +1,5 @@
+  = note: rust-lld: error: undefined symbol: __ubsan_handle_pointer_overflow_abort
+          rust-lld: error: undefined symbol: __ubsan_handle_type_mismatch_v1_abort
+          rust-lld: error: undefined symbol: __asan_report_load_n
+          rust-lld: error: undefined symbol: __asan_option_detect_stack_use_after_return
+          rust-lld: error: undefined symbol: __asan_stack_malloc_1

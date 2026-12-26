@@ -1,0 +1,6 @@
+21739309 control and direct field requester on one CPU set, three boots each
+in AB BA AB order. Preserve all eight request and response words, full-width
+validation, pressure and decision order, loss and restart, 100 wakes,
+one-second guest cutoff, 5% rate and 10% p99 strict limits for every scope.
+Reject malformed replies and require equivalent checked output. Retain
+all misses. Only consider promotion after passing all three pilots.

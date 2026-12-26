@@ -1,0 +1,96 @@
+{"event":{"denied":["put","owner","forged"],"principal":"controller"},"us":8520428}
+{"event":{"denied":["put","owner","forged"],"principal":"successor"},"us":8563921}
+{"event":{"denied":["put","intent/2","forged"],"principal":"controller"},"us":8586495}
+{"event":{"denied":["put","intent/1","forged"],"principal":"successor"},"us":8629545}
+{"event":{"denied":["put","intent/1","forged"],"principal":"arbiter"},"us":8683202}
+{"event":{"denied":["put","intent/2","forged"],"principal":"arbiter"},"us":8708884}
+{"event":{"denied":["put","storage","forged"],"principal":"arbiter"},"us":8731970}
+{"event":{"denied":["put","network","forged"],"principal":"arbiter"},"us":8763852}
+{"event":{"denied":["put","storage","forged"],"principal":"successor"},"us":8785572}
+{"event":{"denied":["put","network","forged"],"principal":"successor"},"us":8808757}
+{"event":{"denied":["put","network","forged"],"principal":"storage"},"us":8831007}
+{"event":{"denied":["put","storage","forged"],"principal":"network"},"us":8850478}
+{"event":{"denied":["put","storage","forged"],"principal":"beta"},"us":8874831}
+{"event":{"denied":["put","owner","forged"],"principal":"alpha"},"us":8895101}
+{"event":{"denied":["put","grant/storage/1","wrong"],"principal":"network"},"us":9172552}
+{"event":{"denied":["put","grant/network/1","wrong"],"principal":"storage"},"us":9194182}
+{"event":{"admin":33143,"initrd":"64cf2e75b337df1679aa1b71bca2edcf1e5cbf4d070fe8ae643c9bdd1af2d280","phase":"paused","pid":4040078,"role":"storage","voters":[46437,42877,39859]},"us":10231680}
+{"event":{"phase":"ready","role":"storage"},"us":16346804}
+{"event":{"phase":"staging-removed","role":"storage"},"us":16358800}
+{"event":{"disks":1,"phase":"devices","publisher":false,"role":"storage"},"us":16750375}
+{"event":{"admin":42491,"initrd":"468879ef9c9579ae4d420e9740ca0940dafa2d283205a0ac8eae4f2198212d33","phase":"paused","pid":4053638,"role":"network","voters":[46437,42877,39859]},"us":17770069}
+{"event":{"phase":"ready","role":"network"},"us":23885342}
+{"event":{"phase":"staging-removed","role":"network"},"us":23897806}
+{"event":{"disks":0,"phase":"devices","publisher":true,"role":"network"},"us":24248817}
+{"event":{"disk_locked":true,"phase":"independent-resources","port_reserved":39623},"us":24305070}
+{"event":{"admin":43241,"initrd":"f613bfc18030b0a4a2a92df2b99d222d50217b6d1425cf466daec0e4640db519","phase":"paused","pid":4068762,"role":"alpha","voters":[46437,42877,39859]},"us":25751517}
+{"event":{"phase":"ready","role":"alpha"},"us":31821725}
+{"event":{"phase":"staging-removed","role":"alpha"},"us":31832870}
+{"event":{"disks":0,"phase":"devices","publisher":false,"role":"alpha"},"us":32233012}
+{"event":{"admin":35787,"initrd":"89e274453620b361dda36c2205457682c36f115842fe75ac7dfc5363c2e358ba","phase":"paused","pid":4083082,"role":"beta","voters":[46437,42877,39859]},"us":33335501}
+{"event":{"phase":"ready","role":"beta"},"us":39401004}
+{"event":{"phase":"staging-removed","role":"beta"},"us":39409010}
+{"event":{"disks":0,"phase":"devices","publisher":false,"role":"beta"},"us":39632947}
+{"event":{"action":"foreign","response":"wrong certificate refused","role":"beta"},"us":39825354}
+{"event":{"action":"early","response":"inactive refused","role":"beta"},"us":40097806}
+{"event":{"active":0,"new_refused":1,"next":0,"old_refused":0,"phase":"initial","role":"storage","tls_rejected":1},"us":40215975}
+{"event":{"active":0,"new_refused":1,"next":0,"old_refused":0,"phase":"initial","role":"network","tls_rejected":1},"us":40336230}
+{"event":{"admin":35581,"initrd":"ac807141924b0bbf7674be9b15498c4c1aac59b5ca7fe5d4a63f24a8a2f91ea5","phase":"paused","pid":4098515,"role":"arbiter","voters":[46437,42877,39859]},"us":41180760}
+{"event":{"phase":"ready","role":"arbiter"},"us":47247052}
+{"event":{"admin":44579,"initrd":"4b0df64873001b4e6dce028af2b594cee1f1c95d18433494c0697aa9139a1d84","phase":"paused","pid":4110780,"role":"controller","voters":[46437,42877,39859]},"us":48025734}
+{"event":{"phase":"ready","role":"controller"},"us":54090541}
+{"event":{"applied":true,"role":"controller","transaction":"propose"},"us":54294031}
+{"event":{"applied":true,"role":"arbiter","transaction":"place"},"us":54502969}
+{"event":{"epoch":1,"phase":"loopback-only"},"us":54697746}
+{"event":{"epoch":1,"phase":"readback","role":"arbiter","voter":0},"us":54895792}
+{"event":{"epoch":1,"phase":"readback","role":"arbiter","voter":1},"us":55094254}
+{"event":{"epoch":1,"phase":"readback","role":"arbiter","voter":2},"us":55293731}
+{"event":{"action":"no-start","response":"refused","role":"storage"},"us":55485580}
+{"event":{"applied":false,"role":"alpha","service":39623,"token":"0000000000000000","transaction":"stale-1"},"us":55678299}
+{"event":{"applied":true,"role":"alpha","service":39623,"token":"18f42a778b09b572","transaction":"permit-1"},"us":55870045}
+{"event":{"applied":false,"role":"alpha","service":39623,"token":"18f42a778b09b572","transaction":"duplicate-1"},"us":56063326}
+{"event":{"action":"activate","response":"applied","role":"network"},"us":56256201}
+{"event":{"action":"duplicate","response":"refused","role":"network"},"us":56368120}
+{"event":{"action":"activate","response":"applied","role":"storage"},"us":56560128}
+{"event":{"action":"duplicate","response":"refused","role":"storage"},"us":56667133}
+{"event":{"epoch":1,"phase":"synced","seq":1},"us":56973756}
+{"event":{"phase":"management-partition","role":"alpha"},"us":66994570}
+{"event":{"phase":"power-loss","role":"controller"},"us":67040567}
+{"event":{"admin":34965,"initrd":"e430db10329869fc997f9c0ca2dccac2fe44668eac27b19bed21ec7586f63839","phase":"paused","pid":4148183,"role":"successor","voters":[46437,42877,39859]},"us":67990616}
+{"event":{"phase":"ready","role":"successor"},"us":74104875}
+{"event":{"applied":true,"role":"successor","transaction":"request"},"us":74299609}
+{"event":{"applied":false,"role":"arbiter","transaction":"premature"},"us":74494144}
+{"event":{"epoch":1,"phase":"synced","seq":60},"us":74499525}
+{"event":{"action":"withdraw","response":"applied","role":"network"},"us":74708705}
+{"event":{"action":"repeat-withdraw","response":"refused","role":"network"},"us":74904951}
+{"event":{"action":"rollback","response":"refused","role":"network"},"us":75179332}
+{"event":{"applied":false,"role":"arbiter","transaction":"partial"},"us":75372348}
+{"event":{"phase":"power-loss","role":"successor"},"us":75427606}
+{"event":{"after":3,"before":2,"index":1,"leader":10599327457834145459,"owner":"18f42a778b09b572-1","phase":"election","removed":550578394979183263},"us":76703218}
+{"event":{"action":"withdraw","response":"applied","role":"storage"},"us":76895463}
+{"event":{"action":"repeat-withdraw","response":"refused","role":"storage"},"us":77087542}
+{"event":{"action":"rollback","response":"refused","role":"storage"},"us":77285949}
+{"event":{"action":"no-grant","response":"refused","role":"storage"},"us":77481801}
+{"event":{"active":0,"new_refused":1,"next":69,"old_refused":2,"phase":"sealed","role":"storage","tls_rejected":1},"us":77674473}
+{"event":{"action":"no-grant","response":"refused","role":"network"},"us":77875929}
+{"event":{"active":0,"new_refused":1,"next":61,"old_refused":12,"phase":"sealed","role":"network","tls_rejected":1},"us":78068064}
+{"event":{"action":"before-decision","response":"inactive refused","role":"beta"},"us":78340648}
+{"event":{"phase":"prepared","response":"armed","role":"arbiter"},"us":78476664}
+{"event":{"phase":"prepared","response":"start pending","role":"beta"},"us":78607532}
+{"event":{"phase":"prepared","response":"grant pending","role":"storage"},"us":78738730}
+{"event":{"phase":"prepared","response":"grant pending","role":"network"},"us":78931129}
+{"event":{"first":60,"frozen":69,"launcher":4019682,"phase":"armed-loss"},"us":78941291}
+{"event":{"disk_locked":true,"phase":"after-death","port_reserved":39623},"us":79045714}
+{"event":{"clients":[4168440,4168462,4169009,4169030],"launcher":4019682,"phase":"launcher-reaped","services":[4021072,4021188,4040078,4053638,4068762,4083082,4098515],"signal":9},"us":79051139}
+{"event":{"phase":"adopted-reply","pid":4168440,"response":"armed\nownership committed","role":"arbiter"},"us":79080760}
+{"event":{"phase":"adopted-reply","pid":4168462,"response":"start pending\nstart permitted","role":"beta"},"us":79186599}
+{"event":{"phase":"adopted-reply","pid":4169009,"response":"grant pending\napplied","role":"storage"},"us":79292417}
+{"event":{"phase":"adopted-reply","pid":4169030,"response":"grant pending\napplied","role":"network"},"us":79297834}
+{"event":{"active":2,"new_refused":2,"next":69,"old_refused":8,"phase":"after-transfer","role":"storage","tls_rejected":1},"us":79489729}
+{"event":{"active":2,"new_refused":2,"next":70,"old_refused":17,"phase":"after-transfer","role":"network","tls_rejected":1},"us":79596801}
+{"event":{"epoch":2,"phase":"synced","seq":70},"us":79795868}
+{"event":{"epoch":2,"phase":"synced","seq":76},"us":81632615}
+{"event":{"active":2,"new_refused":2,"next":77,"old_refused":16,"phase":"continued","role":"storage","tls_rejected":1},"us":81827424}
+{"event":{"active":2,"new_refused":2,"next":78,"old_refused":25,"phase":"continued","role":"network","tls_rejected":1},"us":82024225}
+{"event":{"disk_locked":true,"phase":"post-transfer","port_reserved":39623},"us":82081580}
+{"event":{"destination":9,"phase":"verified","reaped":[4021072,4021188,4040078,4098515,4053638,4068762,4083082],"source":69,"volume":"6deaa33d49fc0c83e3a3e34b2614647042a6c34543305b49b6231899ec64a68d"},"us":82162821}

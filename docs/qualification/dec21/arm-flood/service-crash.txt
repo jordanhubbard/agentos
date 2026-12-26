@@ -1,0 +1,13 @@
+LDR|INFO|CPU0: CurrentEL=EL2
+LDR|INFO|CPU0: CurrentEL=EL2
+LDR|INFO|CPU0: jumping to kernel
+AOS node admission ready
+MON|INFO: PD 'b_service' is now passive!
+MON|INFO: PD 'a_service' is now passive!
+AOS node resumed=1
+AOS node service cross-write attempt
+AOS node service fault retired=1
+AOS node resumed=2
+AOS node cross-write fault retired=2
+AOS node frozen replies=4096 denied=4099
+AOS node PASS quarantine=1 successor=2 stable=4096

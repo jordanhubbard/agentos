@@ -1,0 +1,10 @@
+{"port":47589}
+joined 0 after map 0
+joined 1 after map 0
+joined 2 after map 0
+joined 3 after map 0
+joined 5 after map 0
+joined 4 after map 0
+{"checkpoint_job":"0f53a723340d7145507b4fad78079b3f063a068c958b62de9b28dd4abfab3530"}
+checkpoint rejected !memcmp(actual, stored, sizeof(actual))
+restore output untouched

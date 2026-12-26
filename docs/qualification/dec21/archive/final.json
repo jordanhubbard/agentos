@@ -1,0 +1,59 @@
+{
+  "cleanup": {
+    "children_remaining": 0,
+    "owner_lost": false,
+    "reaped": [],
+    "scratch_removed": true,
+    "worker_status": "exit status: 0"
+  },
+  "elapsed_ms": 53099,
+  "error": null,
+  "evidence": {
+    "admission_archive_sha256": "8532344041876528f5909541fe0daaa35695aef5fda80a99c888e787a43494e8",
+    "amd_usb_marker": true,
+    "cluster_installer": false,
+    "desktop_full_hd": true,
+    "manifest_sha256": "16d2f39f609ffb6289e8291f58bc52c82435f9369f1a5f526fdb6aae6522d27c",
+    "pc99": {
+      "bytes": 8000000000,
+      "disk_id": "878DBB60-C73A-414A-B90D-62F5EFF4092C",
+      "fat_sha256": "69927172cb5c4b40f976e51276b713c3f0ff33bc8a5dfd45458f12454b3cb90b",
+      "sha256": "3c62703491e451ea0ead1ef2dc7649593b985ff7595870ce07ea930571d00131",
+      "verified_disk": "pc99"
+    },
+    "pc99_serial": false,
+    "pc99_service_ipc": true,
+    "physical_boot_tested": false,
+    "physical_write": false,
+    "pi5b": {
+      "bytes": 16000000000,
+      "disk_id": "0x414f5335",
+      "fat_sha256": "0e8273fa7220bd9df040dbd71be41eb56601ad424132cbf09d1ce69941e016a9",
+      "sha256": "492a97559791ea31be34d00caaf527cb798153193de69c83c4028788858b9516",
+      "verified_disk": "pi5b"
+    },
+    "pi_payload_executed": false,
+    "pi_payload_sha256": "1cfe15c839bd0d8676557b88561f7eff410e7e6ad4b99bdf58c8205e07b4f0d5",
+    "raw_disks": "/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/kit461/_build/evidence/rehearse-M8C4VW/raw-disks",
+    "sd": {
+      "board_refused": true,
+      "dtb_sha256": "0743349b874cf8e7b6ea9c46a752a0eea73335321d29e5dc3b420240aea18ea5",
+      "emulated_bytes": 17179869184,
+      "loader_sha256": "fc417e0eb513759a7a0b3073adabb05e95dbdce6eb00b7ef27797384401a7e0e",
+      "machine": "raspi4b",
+      "payload_matched": true,
+      "payload_offset": 1840128,
+      "payload_sectors": 5518,
+      "pi_payload_executed": false,
+      "source_bytes": 16000000000,
+      "trace_read_bytes": 2840576,
+      "trace_sha256": "f58ac28c56d3acc6e979f0d426cee796db5b370c3e3f4060bfe905da66d5009f",
+      "write_operations": 0
+    },
+    "slot_and_write_denial": true,
+    "survivor": true
+  },
+  "passed": true,
+  "schema": 1,
+  "suite": "rehearse"
+}

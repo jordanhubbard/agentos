@@ -1,0 +1,14 @@
+{"event":{"count":417,"phase":"timer-start","pid":206,"sleep_us":250},"us":88428002}
+{"event":{"elf":"80efb7e324d6811214a49db23abd7a6fa12c0e17c433d4c1363406174ed8a34f","job_profile":null,"nice":null,"package_sha256":"8a97729972d9db0fecba618b7087e0db1173a723be70dbf7cc673d9450a5d1cb","phase":"fp-armed","pid":195,"start_ticks":5681},"us":88433529}
+{"event":{"attempt":1,"eligible":false,"mode":5,"occupied":1,"pc":18446679973796481376,"phase":"fp-cut","relocated_probe":false,"state":11,"timer_asserted":false},"us":89423534}
+{"event":{"accepted":false,"attempt":1,"irqs":[27],"phase":"source-irq","policy":"fixed","queued":0,"request_us":7,"span_us":13599,"suspended_us":13606,"withheld":false},"us":89428811}
+{"event":{"attempt":2,"eligible":false,"mode":5,"occupied":0,"pc":18446679973791853596,"phase":"fp-cut","relocated_probe":false,"state":11,"timer_asserted":false},"us":89615337}
+{"event":{"accepted":false,"attempt":2,"irqs":[],"phase":"source-irq","policy":"fixed","queued":0,"request_us":190329,"span_us":201552,"suspended_us":201559,"withheld":false},"us":89625434}
+{"event":{"attempt":3,"eligible":true,"mode":0,"occupied":0,"pc":4325632,"phase":"fp-cut","relocated_probe":true,"state":1,"timer_asserted":false},"us":90030511}
+{"event":{"accepted":true,"attempt":3,"irqs":[],"phase":"source-irq","policy":"fixed","queued":0,"request_us":520967,"span_us":626285,"suspended_us":626292,"withheld":false},"us":90035824}
+{"event":{"disk":"a6360290d44c5f7a2d1c95f14ee24e3033989108d4c080e6471174a274d341f7","phase":"storage-revoked","retained_denied":["write","flush","read","reconnect"],"source_pid":1762532,"writes":12},"us":90173266}
+{"event":{"elapsed_ms":4247,"phase":"application-receipt"},"us":115002984}
+{"event":{"after":1274,"before":1252,"phase":"timer-progress","pid":206},"us":118658923}
+{"event":{"phase":"timer-reaped","success":true},"us":124287309}
+{"event":{"damage":false,"expected":"e8bdb44edf2f094f4ae02925ad940991492058184c7840146253055daed4bbec","job_profile":null,"matched":true,"nice":null,"observed":"e8bdb44edf2f094f4ae02925ad940991492058184c7840146253055daed4bbec","phase":"fp-result"},"us":124758756}
+{"event":{"denied":["write","flush","read","reconnect"],"disk":"a20ac88b4401cc386a1db1559d7e7736f9a47eaa498c196d4aa76b0761fc0ec8","first":11,"phase":"destination-revoked","pid":1854366,"total":26,"writes":48},"us":140420400}

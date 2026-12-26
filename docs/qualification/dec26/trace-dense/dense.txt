@@ -1,0 +1,6 @@
+ed801c9e79b131e264b4e4623962f197bcddeabb99672f6ef32e284a79408c1c  /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/tag492/tag/_build/qemu_virt_aarch64/serial_pd.elf
+1e3fd57f23874b2c582f9cf19efedd39127b9d4f3bb9013cac455aedcb22dc63  /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/tag492/tag/_build/qemu_virt_aarch64/agentos.img
+   text	   data	    bss	    dec	    hex	filename
+  31382	     40	   7176	  38598	   96c6	/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/tag492/tag/_build/qemu_virt_aarch64/serial_pd.elf
+0000000000407c00 0000000000000100 b clients
+0000000000407d00 0000000000001040 b receive_queues

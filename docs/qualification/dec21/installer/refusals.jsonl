@@ -1,0 +1,8 @@
+{"case":"refuse-align","error":"expected 512-byte aligned disk size from 69206016 bytes to 128 GiB","elapsed_ms":30,"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 1"}}
+{"case":"refuse-altered","error":"source digest mismatch","elapsed_ms":75,"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 1"}}
+{"case":"refuse-headers","error":"wrong source length","elapsed_ms":47,"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 1"}}
+{"case":"refuse-inventory","error":"inventory takes no kit","elapsed_ms":34,"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 1"}}
+{"case":"refuse-missing-env","error":"disk export requires BOOT_KIT_SHA256","elapsed_ms":36,"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 1"}}
+{"case":"refuse-missing","error":"kit manifest pin mismatch","elapsed_ms":42,"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 1"}}
+{"case":"refuse-tiny","error":"expected 512-byte aligned disk size from 69206016 bytes to 128 GiB","elapsed_ms":36,"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 1"}}
+{"case":"refuse-unpinned","error":"kit manifest pin mismatch","elapsed_ms":34,"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 1"}}

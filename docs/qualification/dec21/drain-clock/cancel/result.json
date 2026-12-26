@@ -1,0 +1,36 @@
+{
+  "cleanup": {
+    "children_remaining": 0,
+    "owner_lost": false,
+    "reaped": [],
+    "scratch_removed": true,
+    "worker_status": "exit status: 0"
+  },
+  "elapsed_ms": 124358,
+  "error": null,
+  "evidence": {
+    "abi_mismatch": false,
+    "attempts": 12,
+    "disk_budget_exhausted": false,
+    "fp_cancelled": true,
+    "interrupted_frame": false,
+    "nonconvergent": false,
+    "pid": 136,
+    "ram_nonconvergent": false,
+    "ram_rejected": false,
+    "refresh_limit_exceeded": false,
+    "scope": "standby cancelled before final suspension",
+    "source_records": 17,
+    "source_survived": true,
+    "standby_ms": 7011,
+    "switch_connected": false,
+    "uptime": [
+      52.77,
+      76.22
+    ],
+    "writer": 148
+  },
+  "passed": true,
+  "schema": 1,
+  "suite": "checkpoint-fp-move"
+}

@@ -1,0 +1,6 @@
+a6a29a407b6801bc8b9e8b61a40afb1928ea6ab7cc1cbb3620d7783b6c1363ca  tests/child-spawn/parent_pd.c
+fb10c05593abf92acd0d8dd4e102c7a3fa5fd65a17fd1ea72f86060c5b2ff5aa  kernel/agentos-root-task/include/contracts/serial_contract.h
+f62ee5e8348ff3c1b9c61dcd590a7a8e2747e615c257b08343d21e2158d6c219  services/serial-mux/serial_pd.c
+57fbe5b9d714f565c830e260171bdead929cc64b37a822f5aae09171a8a7ec93  xtask/src/cmd_test.rs
+342d0bc58e8259db1c726836ca742b84c467d029d70bd3d9a29ab4eb9a1c1ae0  kernel/agentos-root-task/src/main.c
+6ffd906de5772374750352cd2da753688b0b3b39c40003f74d27767a0d2b25ae  platform/include/platform/log_ring.h

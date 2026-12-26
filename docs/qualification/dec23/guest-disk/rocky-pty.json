@@ -1,0 +1,22 @@
+{
+  "cleanup": {
+    "children_remaining": 0,
+    "owner_lost": false,
+    "reaped": [],
+    "scratch_removed": true,
+    "worker_status": "exit status: 0"
+  },
+  "elapsed_ms": 512663,
+  "error": null,
+  "evidence": {
+    "authenticated": true,
+    "console": "3b1cfb0bc7a73f6bda2f7fad7bf9e7f3bb20092a04cc646d223c24698e7c24ee",
+    "installer": "offline QEMU KVM",
+    "login_prompt": true,
+    "release": "Rocky Linux release 9.9 (Blue Onyx)",
+    "root": "agentOS Intel VMX"
+  },
+  "passed": true,
+  "schema": 1,
+  "suite": "rocky-session"
+}

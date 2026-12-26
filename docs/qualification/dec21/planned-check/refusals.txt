@@ -1,0 +1,9 @@
+snapshot inconsistent planned commit snapshot
+missing missing or late planned readback
+duplicate misplaced planned readback
+reverse invalid planned commit readback
+short invalid planned commit readback
+predecessor inconsistent planned commit snapshot
+legacy mixed receiver scan modes
+serial mixed receiver scan modes
+spare mixed receiver scan modes

@@ -1,0 +1,27 @@
+--- a/kernel/agentos-root-task/src/main.c
++++ b/kernel/agentos-root-task/src/main.c
+@@ -4137,5 +4137,9 @@
+ #endif
+                 ;
+-            const seL4_Word sc_bits=seL4_MinSchedContextBits+(frequent_refills ? 3u : 0u);
++            bool expanded = false;
++#ifdef AGENTOS_TRACE_BATCH
++            expanded = pd->self_svc_id == SVC_ID_SERIAL;
++#endif
++            const seL4_Word sc_bits=seL4_MinSchedContextBits+(expanded ? 5u : frequent_refills ? 3u : 0u);
+             seL4_Error sc_err = ut_alloc(seL4_SchedContextObject,
+                                           sc_bits,
+@@ -4296,5 +4300,5 @@
+ #ifdef AGENTOS_TRACE_BATCH
+             /* Count only successfully bound contexts in the pressure image. */
+-            if (frequent_refills && sc_bits == seL4_MinSchedContextBits + 3u &&
++            if (frequent_refills && seL4_MaxExtraRefills(sc_bits) == (expanded ? 248u : 56u) &&
+                 sc_budget == 2000u && sc_period == 50000u) {
+                 if (pd->priority == 150u && name_eq(pd->name, "child_spawn_parent")) ++bound_parent;
+@@ -6518,4 +6522,6 @@
+         if (bound_parent == 1 && bound_serial == 1 && bound_collector == 1)
+             serial_log_puts(&probe_log, AOS_CHILD_SCHEDULE_BOUND);
++        if (bound_parent == 1 && bound_serial == 1 && bound_collector == 1)
++            serial_log_puts(&probe_log, "[rt] lab serial 248 extra refills\n");
+ #else
+         if (normal_serial_count == 1u && normal_parent_count == 1u)

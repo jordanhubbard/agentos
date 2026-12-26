@@ -1,0 +1,4 @@
+PASS: 65025 adjacent line lengths, wrapped cursors and nonzero TX slot bounds
+PASS: adjacent lines, odd flush, ambiguous pair counted twice
+PASS: BUSY prefix at every byte, invalid lengths and recovery without replay
+PASS: log UART round-trip, badge ownership, slot reuse, framing, chunking, per-client lines, bounded corrupt rings, exhaustion

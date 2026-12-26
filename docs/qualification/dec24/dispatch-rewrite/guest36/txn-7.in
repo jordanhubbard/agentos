@@ -1,0 +1,10 @@
+value("owner") = "18f462bbeac01d4f-reserved-1"
+version("fence/18f462bbeac01d4f/source-1") = "0"
+version("audit/18f462bbeac01d4f/staged-1") = "0"
+
+put owner 18f462bbeac01d4f-staged-1
+put fence/18f462bbeac01d4f/source-1 nbd-v1-6de3011e8872772fb4c12dbf06f97fa80e9b8a5bd4ac38420c3fa099f5fa0159
+put audit/18f462bbeac01d4f/staged-1 reserved-1
+
+get owner
+

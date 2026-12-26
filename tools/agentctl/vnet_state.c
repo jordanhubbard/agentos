@@ -295,6 +295,36 @@ int vnet_record(unsigned n, char **w, vnet_object_t *o) {
     }
     return 0;
   }
+  if (!strcmp(w[0], "reservation") && n == 5) {
+    o->kind = VNET_RESERVATION;
+    return address(w[3], &o->a) || number(w[4], &o->b) ? -1 : 0;
+  }
+  if (!strcmp(w[0], "dns") && n == 5) {
+    o->kind = VNET_DNS;
+    if (strlen(w[3]) >= VNET_NAME_BYTES)
+      return -1;
+    memcpy((uint8_t *)o + 16, w[3], strlen(w[3]));
+    return address(w[4], &o->a);
+  }
+  if (!strcmp(w[0], "acl") && n == 5) {
+    o->kind = VNET_ACL;
+    if (!strcmp(w[3], "in"))
+      o->a = VNET_INGRESS;
+    else if (!strcmp(w[3], "out"))
+      o->a = VNET_EGRESS;
+    else
+      return -1;
+    o->b = !strcmp(w[4], "allow");
+    return o->b || !strcmp(w[4], "deny") ? 0 : -1;
+  }
+  if (!strcmp(w[0], "rule") && n == 8) {
+    o->kind = VNET_RULE;
+    if (cidr(w[3], &o->a, &o->b) || cidr(w[4], &o->c, &o->d) ||
+        number(w[5], &o->e) || number(w[6], &o->f))
+      return -1;
+    o->g = !strcmp(w[7], "allow");
+    return o->g || !strcmp(w[7], "deny") ? 0 : -1;
+  }
   if (!strcmp(w[0], "neighbor") && n == 5) {
     o->kind = VNET_NEIGHBOR;
     return address(w[3], &o->a) || number(w[4], &o->b) ? -1 : 0;

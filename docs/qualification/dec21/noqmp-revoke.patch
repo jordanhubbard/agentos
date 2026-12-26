@@ -1,0 +1,10 @@
+--- a/xtask/src/qualification/quorum/membership/gateway.rs
++++ b/xtask/src/qualification/quorum/membership/gateway.rs
+@@ -432,6 +432,7 @@
+             byte(&mut self.link)? == b'A',
+             "gateway did not acknowledge permit"
+         );
++        ensure!(output(store.ctl("root").args(["del", &format!("{base}/permit")]))? == "1", "permit removal failed");
+         for permitted in [true, false] {
+             store.transition(
+                 run,

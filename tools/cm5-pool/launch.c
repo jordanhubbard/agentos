@@ -1,0 +1,218 @@
+// SPDX-License-Identifier: BSD-2-Clause
+#define _GNU_SOURCE
+#include "pool.h"
+#include "worker.h"
+#include <errno.h>
+#include <fcntl.h>
+#include <poll.h>
+#include <signal.h>
+#include <sys/prctl.h>
+#include <stddef.h>
+#include <stdbool.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/mman.h>
+#include <sys/pidfd.h>
+#include <sys/socket.h>
+#include <sys/un.h>
+#include <sys/wait.h>
+#include <time.h>
+#include <unistd.h>
+extern char **environ;
+#define REQUIRE(expr)                                                          \
+  do {                                                                         \
+    if (!(expr)) {                                                             \
+      fprintf(stderr, "tile launch failed %s\n", #expr);                       \
+      _exit(2);                                                                \
+    }                                                                          \
+  } while (0)
+
+enum { EXEC_MS = 15000, REAP_MS = 2000 };
+
+// Both MPI and TLS run one supervisor per worker process. An abstract
+// bind is atomic, needs no writable lock directory, and has no listener.
+// Keep the name independent of job, executable version and credentials.
+static int claim = -1;
+static int claim_board(void) {
+  if (claim >= 0)
+    return 1;
+  static const char name[] = "\0agentos.cm5.compute";
+  struct sockaddr_un addr = {.sun_family = AF_UNIX};
+  memcpy(addr.sun_path, name, sizeof(name) - 1);
+#ifdef CM5_POOL_TEST
+  // Exercise the coordinator's independent boot-ID check with a second
+  // local admission domain. Only the fault-injection binary has this path.
+  const char *fault = getenv("CM5_SUPERVISOR_FAULT");
+  if (fault && !strcmp(fault, "peer-domain"))
+    addr.sun_path[1] = 'X';
+#endif
+  int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+  if (fd < 0)
+    return 0;
+  if (!bind(fd, (struct sockaddr *)&addr,
+            offsetof(struct sockaddr_un, sun_path) + sizeof(name) - 1))
+    claim = fcntl(fd, F_DUPFD_CLOEXEC, CLAIM_FD + 1);
+  close(fd);
+  return claim >= 0;
+}
+
+static int64_t monotonic_ms(void) {
+  struct timespec ts;
+  REQUIRE(!clock_gettime(CLOCK_MONOTONIC, &ts));
+  return (int64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+}
+
+static struct child launch(const uint32_t *h, uint32_t stage,
+                           const uint32_t *input, enum pool_mode mode,
+                           const uint32_t *shader, uint32_t shader_bytes,
+                           unsigned probe) {
+  int fd = memfd_create("cm5-tile", MFD_CLOEXEC);
+  REQUIRE(fd >= 0 && ftruncate(fd, sizeof(struct work_page)) == 0);
+  struct work_page *page =
+      mmap(NULL, sizeof(*page), PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+  REQUIRE(page != MAP_FAILED);
+  page->supervisor = getpid();
+  memcpy(page->header, h, sizeof(page->header));
+  page->stage = stage;
+  page->probe = probe;
+  page->mode = mode;
+  if (stage == CPU_THEN_COMPUTE) {
+    page->shader_bytes = shader_bytes;
+    memcpy(page->shader, shader, shader_bytes);
+  }
+  if (input)
+    memcpy(page->data, input, h[LENGTH] * sizeof(uint32_t));
+  const int hardware = mode == POOL_V3DV;
+  REQUIRE(!hardware || claim > CLAIM_FD);
+  const pid_t supervisor = getpid();
+  char *const args[] = {"cm5-tile", "--compute", NULL};
+  // Arm before the loader or OpenMP can stall. Skip library atfork hooks
+  // in the threaded supervisor. No allocation, logging or MPI before exec.
+  pid_t pid = _Fork();
+  REQUIRE(pid >= 0);
+  if (!pid) {
+    if (prctl(PR_SET_PDEATHSIG, (long)SIGKILL) || getppid() != supervisor ||
+        dup2(fd, WORK_FD) < 0 ||
+        // dup2(fd, fd) leaves MFD_CLOEXEC in place.
+        fcntl(WORK_FD, F_SETFD, 0) ||
+        (hardware && dup2(claim, CLAIM_FD) < 0) ||
+        close_range(hardware ? CLAIM_FD + 1 : WORK_FD + 1, ~0U, 0))
+      _exit(3);
+    execve("/proc/self/exe", args, environ);
+    _exit(3);
+  }
+  close(fd);
+  int pidfd = pidfd_open(pid, 0);
+  // Fail closed. The child checks its parent after setting PDEATHSIG.
+  // A failed lookup does not authorize signaling a numeric PID.
+  REQUIRE(pidfd >= 0);
+  return (struct child){.pid = pid,
+                        .pidfd = pidfd,
+                        .deadline_ms = monotonic_ms() + EXEC_MS,
+                        .page = page};
+}
+
+// One supervisor owns the wait status. A stopped process is not an exit.
+// Never renew the absolute deadline on EINTR or on rank zero's WNOHANG polls.
+static int exited(struct child child, int64_t until, int nonblocking) {
+  struct pollfd p = {.fd = child.pidfd, .events = POLLIN};
+  for (;;) {
+    int64_t left = until - monotonic_ms();
+    if (left <= 0)
+      return 0;
+    int n = poll(&p, 1, nonblocking ? 0 : (int)left);
+    if (n < 0 && errno == EINTR)
+      continue;
+    REQUIRE(n >= 0);
+    if (n) {
+      REQUIRE(p.revents & POLLIN);
+      return monotonic_ms() < until;
+    }
+    if (nonblocking)
+      return -1;
+  }
+}
+
+// Negative means still running. Only a timely clean exit authorizes
+// publication.
+int collect_tile(struct child child, int flags) {
+  REQUIRE(flags == 0 || flags == WNOHANG);
+#ifdef CM5_POOL_TEST
+  // Delay observation only. Leave the child, clock and pidfd untouched.
+  const char *worker = getenv("CM5_SUPERVISOR_FAULT");
+  const char *mpi = getenv("CM5_TILE_FAULT");
+  const uint32_t *h = child.page->header;
+  bool late = child.page->probe && worker && !strcmp(worker, "late-probe");
+  if (!child.page->probe && !h[ATTEMPT]) {
+    if (h[MAP] == 5)
+      late = (worker && !strcmp(worker, "late-tile") && h[OFFSET] == 8193) ||
+             (mpi && !strcmp(mpi, "late") && !h[OFFSET]);
+    if (h[MAP] == 2 && h[OFFSET] == 16384)
+      late = worker && !strcmp(worker, "late-field");
+  }
+  if (late && monotonic_ms() < child.deadline_ms) {
+    if (flags == WNOHANG)
+      return -1;
+    struct timespec when = {.tv_sec = child.deadline_ms / 1000,
+                            .tv_nsec = child.deadline_ms % 1000 * 1000000};
+    int rc;
+    do
+      rc = clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &when, NULL);
+    while (rc == EINTR);
+    REQUIRE(rc == 0);
+  }
+#endif
+  int ready = exited(child, child.deadline_ms, flags);
+  if (ready < 0)
+    return -1;
+  if (!ready) {
+    REQUIRE(pidfd_send_signal(child.pidfd, SIGKILL, NULL, 0) == 0 ||
+            errno == ESRCH);
+    REQUIRE(exited(child, monotonic_ms() + REAP_MS, 0) == 1);
+  }
+  int status;
+  pid_t result;
+  do
+    result = waitpid(child.pid, &status, WNOHANG);
+  while (result < 0 && errno == EINTR);
+  REQUIRE(result == child.pid);
+  close(child.pidfd);
+  if (!ready) {
+    fprintf(stderr, "reaped expired %s after %lld ms\n",
+            child.page->probe ? "probe" : "tile",
+            (long long)(monotonic_ms() - child.deadline_ms + EXEC_MS));
+    // A zombie can already have a final status when the kill is sent.
+    // Never publish that value or report a signal that did not occur.
+    if (WIFEXITED(status) && WEXITSTATUS(status) == 0) {
+      fprintf(stderr, "discarded late %s\n",
+              child.page->probe ? "probe" : "tile");
+      return TILE_LATE;
+    }
+    REQUIRE(WIFSIGNALED(status) && WTERMSIG(status) == SIGKILL);
+  }
+  return WIFEXITED(status) ? (WEXITSTATUS(status) != 0)
+                           : 128 + WTERMSIG(status);
+}
+
+struct child start_tile(const uint32_t *h, uint32_t stage,
+                        const uint32_t *input, enum pool_mode mode,
+                        const uint32_t *shader, uint32_t shader_bytes) {
+  return launch(h, stage, input, mode, shader, shader_bytes, 0);
+}
+
+// Exercise the same executable and device setup in a disposable child.
+// Only the application's dedicated probe may supply pre-admission vectors.
+int worker_ready(enum pool_mode mode, const uint32_t *shader,
+                 uint32_t shader_bytes) {
+  if (mode == POOL_V3DV && !claim_board()) {
+    fprintf(stderr, "hardware claim unavailable\n");
+    return 0;
+  }
+  uint32_t h[HEADER_WORDS] = {[LENGTH] = POOL_MAX_CHUNK};
+  struct child c = launch(h, shader_bytes ? CPU_THEN_COMPUTE : CPU_ONLY, NULL,
+                          mode, shader, shader_bytes, 1);
+  int status = collect_tile(c, 0);
+  REQUIRE(munmap(c.page, sizeof(*c.page)) == 0);
+  return status == 0;
+}

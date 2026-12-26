@@ -1,0 +1,24 @@
+test result: ok. 333 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 1.73s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test cmd_test::qualification::media::desktop::tests::identical_sata_write ... ok
+PASS: durable VNET journal crash boundaries, corruption, locking and retired identities
+make: Nothing to be done for 'policy-check'.
+check-mut-duplicate.log
+    unexpected transfer event fp-stage
+check-mut-mixed.log
+Error: mixed receiver scan modes
+check-mut-no-disk.log
+    invalid disk_us
+check-mut-no-overlap.log
+    invalid transfer event fp-stage
+check-mut-no-stage.log
+    unexpected transfer event fp-verified
+check-mut-pid.log
+    invalid transfer event fp-stage
+check-mut-read-overlap.log
+    invalid receiver scan receipt
+check-mut-read-total.log
+    invalid total_us

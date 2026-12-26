@@ -2,7 +2,6 @@
   "schema_version": 1,
   "date": "2026-09-19",
   "status": "diagnostic_only",
-  "task": "task_00ba79d8c6024e43a5cb3d7dffff9696",
   "runtime_revision": "b16bfe214f9dbc04fdde6265bd343bd058135563",
   "guest": "Retained failed Rcd2b2 guest, QEMU 3442670",
   "observations": [

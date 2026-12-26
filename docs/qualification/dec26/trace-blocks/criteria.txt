@@ -1,0 +1,18 @@
+#492 Compare eight-byte groups of explicit byte stores with the linked
+generic memcpy for contiguous constant records of 33 to 96 bytes.
+No change to ordinary direct append, wrap, partial retention, loss,
+one-second deadline, clock, pressure, scheduling, IPC or collector.
+Check exact page output at every cursor under GCC and Clang sanitizers.
+Run stock-1 blocks-1 blocks-2 stock-2 stock-3 blocks-3. Each launch
+requires all protocol evidence. Each median rate loss must be <5% and
+each p99 increase <10% on direct, batch and combined measurements.
+Only if all three blocks launches pass, run the 30-boot campaign.
+Otherwise leave production unchanged. Preserve failures.
+
+Code generation correction after first two blocks boots. The compiler
+outlined append and emitted the generic memcpy path. Finish and report
+the original series separately. Follow with three additional forced-inline
+boots, compared to the same stock controls, no interleaving claim for
+the follow-up. Require actual eight-byte group loop in linked requester.
+Apply the same protocol, cost and promotion criteria. Do not combine
+the two candidate populations.

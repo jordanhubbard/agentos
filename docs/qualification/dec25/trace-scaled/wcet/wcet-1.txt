@@ -1,0 +1,5 @@
+static inline CONST time_t getKernelWcetUs(void)
+{
+    return 10u;
+}
+#endif

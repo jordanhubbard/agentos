@@ -1,0 +1,45 @@
+<system>
+    <memory_region name="private" size="0x1000"/>
+    <memory_region name="sentinel" size="0x1000"/>
+    <memory_region name="progress" size="0x1000"/>
+    <memory_region name="fresh" size="0x1000"/>
+    <protection_domain name="observer" priority="104">
+        <program_image path="observer.elf"/>
+        <map mr="private" vaddr="0x4000000" perms="rw"/>
+        <map mr="sentinel" vaddr="0x4001000" perms="rw"/>
+        <map mr="progress" vaddr="0x4002000" perms="r"/>
+        <protection_domain name="reader" priority="103" id="1">
+            <program_image path="reader.elf"/>
+        </protection_domain>
+        <protection_domain name="writer" priority="102" id="2">
+            <program_image path="writer.elf"/>
+            <map mr="sentinel" vaddr="0x4001000" perms="r"/>
+        </protection_domain>
+        <protection_domain name="spinner" priority="101" id="3" budget="2000" period="10000">
+            <program_image path="spinner.elf"/>
+            <map mr="progress" vaddr="0x4002000" perms="rw"/>
+        </protection_domain>
+        <protection_domain name="worker" priority="99" id="4">
+            <program_image path="worker.elf"/>
+        </protection_domain>
+    </protection_domain>
+    <protection_domain name="successor" priority="98">
+        <program_image path="successor.elf"/>
+        <map mr="fresh" vaddr="0x4003000" perms="rw"/>
+    </protection_domain>
+    <channel>
+        <end pd="observer" id="0"/>
+        <end pd="worker" id="0" pp="true"/>
+    </channel>
+    <channel>
+        <end pd="observer" id="1"/>
+        <end pd="successor" id="0" pp="true"/>
+    </channel>
+    <protection_domain name="collector" priority="97" budget="1000" period="10000">
+        <program_image path="collector.elf"/>
+    </protection_domain>
+    <channel>
+        <end pd="observer" id="2"/>
+        <end pd="collector" id="0" pp="true"/>
+    </channel>
+</system>

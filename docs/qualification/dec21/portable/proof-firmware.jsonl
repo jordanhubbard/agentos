@@ -1,0 +1,13 @@
+{"event":{"host":"Linux 7.0.0-48-generic x86_64","portable_runner_sha256":"d0aec22971ba8f770010467652df0a41d859287e48993b70e048e6b68f2137f4"},"us":15131}
+{"event":{"verified_arm_archive":"NBWfvm"},"us":180823}
+{"event":{"armvirt":"a4857451f9a2f4a4fe61c6d95b5db5611b18eb924df77694da0c38346bdb642a","managed":true,"pc99":"7636a9ac11d7415c007fba2713ddc3fefcf97fba2778877fd2156051400f4d5a","stage":"prepared","uboot":"9339af421424e45372277b0e5c62ab44dd814a13f0a0c1e63fd6185382150df2"},"us":5895934}
+{"event":{"host":"Linux 7.0.0-48-generic x86_64","portable_runner_sha256":"d0aec22971ba8f770010467652df0a41d859287e48993b70e048e6b68f2137f4"},"us":13964}
+{"event":{"boot":"gw-pc-1","identity":"d05c6a83fe7f78b5c305b9c4041da3e0e6a8551b70a149311f50d5f304d7440e","instance":"d05c6a83fe7f78b5c305b9c4041da3e0e6a8551b70a149311f50d5f304d7440e-1-f8f974235b9933680ac526c88715d552","node":"pc99","pid":2710043},"us":18758990}
+{"event":{"boot":"gw-arm-1","identity":"bf3c8f36be2ac219418fd16a6992170050861b4ca2b004fadae4d479c2529300","instance":"bf3c8f36be2ac219418fd16a6992170050861b4ca2b004fadae4d479c2529300-1-d302762d56c3f2b0078801628e2c7400","node":"armvirt","pid":2730745},"us":23471446}
+{"event":{"exit":"signal: 9 (SIGKILL)","reaped":[2730424,2740374,2690324,2690334,2690345,2710043,2730745],"supervisor":2687810},"us":56601846}
+{"event":{"before":[[965608722164434244,13503266855349634277],[965608722164434244,6328756467004415501],[965608722164434244,6815174950739524276]],"children":[2690324,2690334,2690345,2730745,2740374,2710043,2730424],"cut":"written","fenced":2687810,"job":"538868f422b2de64e1bdea214c2d37f9"},"us":56607661}
+{"event":{"distinct_keys":30,"renewed_clients":10,"renewed_listeners":6},"us":57730855}
+{"event":{"prior_term":2,"reopened":[[965608722164434244,13503266855349634277],[965608722164434244,6328756467004415501],[965608722164434244,6815174950739524276]],"term":3},"us":58349754}
+{"event":{"actor":"controller","from":"538868f422b2de64e1bdea214c2d37f9","instance":"node-test","result":"SUCCESS","to":"confirm-quarantine","transaction":"txn-16"},"us":59410853}
+{"event":{"boot_damage":"armvirt.bin","offset":0},"us":59420704}
+{"event":{"actor":"controller","from":"538868f422b2de64e1bdea214c2d37f9","instance":"node-test","result":"SUCCESS","to":"held-after-boot-error","transaction":"txn-17"},"us":63156470}

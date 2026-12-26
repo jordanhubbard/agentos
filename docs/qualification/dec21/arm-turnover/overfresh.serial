@@ -1,0 +1,7 @@
+agentOS ARM observer ready
+agentOS ARM stopped reader=1 writer=2
+agentOS ARM worker entered
+agentOS ARM spinner stopped samples=3
+agentOS ARM retired epoch=1 replay=denied forge=denied
+agentOS ARM successor write FAILED
+agentOS ARM probe FAILED

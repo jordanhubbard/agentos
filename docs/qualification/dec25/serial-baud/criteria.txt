@@ -1,0 +1,1 @@
+6724905e. Reproduce stale baud under a PL011 CONFIGURE grant on QEMU and host. Test busy, unsupported rate, denied and virtual configuration, two owners, counter isolation, close and reuse. Require 18 target assertions on 3 boots and preserve prior trace authority, pressure and strict cost limits. No physical devices.

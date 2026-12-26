@@ -1,0 +1,1 @@
+Repeat the pinned MCS batch observer on three ordinary boots and three with both endpoints set to zero extra refills. Require all 12800 call rows per boot, matched sums, order, binding and retries. Group by 16 and check time concentrations. Keep instrumented measurements out of timing qualification.

@@ -1,0 +1,24 @@
+{
+  "passed": true,
+  "elapsed_ms": 67895,
+  "cleanup": {
+    "children_remaining": 0,
+    "owner_lost": false,
+    "reaped": [],
+    "scratch_removed": true,
+    "worker_status": "exit status: 0"
+  },
+  "evidence": {
+    "backend": "private unix NBD",
+    "input_verified": "767820816ccbfb4ce2f4e172f7eb69e054ae462164c6aec9de4b982fcb674c33",
+    "remote_fence": false,
+    "guest": {
+      "admission": "local NBD grant and directory lock",
+      "cold_boot": true,
+      "http_sha256": "c79394eddfd0acb028814d0578a2edd0730946cdffe026366c952289e18be615",
+      "read_generation": 2,
+      "records_sha256": "a9903caf53f15bcea11362505eb7fa2b8998c63a4cd37692db12bcbe41966fd1",
+      "running_writers": 0
+    }
+  }
+}

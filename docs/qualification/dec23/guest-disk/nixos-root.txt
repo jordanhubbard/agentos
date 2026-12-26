@@ -1,0 +1,21 @@
+{"elapsed_ms":908,"passed":"fetch"}
+{"elapsed_ms":4044,"passed":"expressions"}
+{"elapsed_ms":1228,"passed":"extract"}
+{"elapsed_ms":2348,"passed":"store"}
+{"elapsed_ms":38302,"passed":"build"}
+{"elapsed_ms":102,"passed":"issue"}
+{"elapsed_ms":81,"passed":"sign"}
+{"elapsed_ms":748,"passed":"install"}
+{"elapsed_ms":25,"passed":"kernel"}
+{"elapsed_ms":30,"passed":"initrd"}
+{"elapsed_ms":1948,"passed":"image"}
+{"elapsed_ms":347,"passed":"retain"}
+{"builder_exits":[710417,710495,796450,796478,796501,798136,798155,798166,798613],"children_remaining":0}
+{"elapsed_ms":143201,"passed":"boot"}
+[xtask:test] QEMU pid=817491
+PASS [board=x86_64_generic_vtx]: found marker "Linux login prompt through canonical virtio-console and serial_virt"
+[   22.866805] EXT4-fs (vda): mounted filesystem aca5fbbe-4f7b-4a6e-9457-7fdffe281e8c r/w with ordered data mode. Quota mode: none.
+[  OK  ] Reached target Switch Root.
+         Starting Switch Root...
+<<< Welcome to NixOS 26.05.16147.048a61b1bf7f (x86_64) - hvc0 >>>
+aos-nixos login:

@@ -39,6 +39,5 @@
     "Dedicated guest-loop, HLT wakeup and interrupt-window target assertions remain outstanding",
     "Illegal-vector expiry and interrupted event delivery fail explicitly; no general exception reinjection",
     "No claim of persistent variables, canonical x86 device I/O or runtime capability reclamation"
-  ],
-  "mac_task": "task_aeec2ea4e28b4f1aa68657a1fce11218"
+  ]
 }

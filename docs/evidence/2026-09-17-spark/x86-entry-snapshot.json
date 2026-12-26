@@ -1,7 +1,6 @@
 {
   "qualification": "Defined VM-entry return snapshots and Intel boot regression",
   "runtime_revision": "dbe40aa3a0db744e3f9f94220925f2fcd5f8b53e",
-  "task": "task_ede60b058fc745d296bad77044a57420",
   "tests": [
     {
       "command": "make test-x86-vmenter-host SEL4_SDK_VERSION=2.1.0",

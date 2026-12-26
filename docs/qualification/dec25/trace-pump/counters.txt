@@ -1,0 +1,12 @@
+plain-1.log pause=false split=false reads=29029 single=22962 bytes=41594 voluntary=4921 involuntary=1
+plain-2.log pause=false split=false reads=28568 single=22920 bytes=41614 voluntary=4861 involuntary=3
+plain-3.log pause=false split=false reads=29820 single=24546 bytes=41458 voluntary=4372 involuntary=4
+coal-1.log pause=true split=false reads=436 single=18 bytes=41491 voluntary=607 involuntary=1
+coal-2.log pause=true split=false reads=441 single=20 bytes=41475 voluntary=610 involuntary=0
+coal-3.log pause=true split=false reads=461 single=25 bytes=41535 voluntary=631 involuntary=2
+shared-1.log split=false reads=27241 single=19955 bytes=41512 voluntary=4451 involuntary=3
+shared-2.log split=false reads=25977 single=19471 bytes=41629 voluntary=4535 involuntary=1
+shared-3.log split=false reads=25085 single=15917 bytes=41545 voluntary=5939 involuntary=5
+split-1.log split=true reads=23620 single=17663 bytes=41595 voluntary=4941 involuntary=5
+split-2.log split=true reads=24335 single=17884 bytes=41488 voluntary=3688 involuntary=1
+split-3.log split=true reads=26273 single=20689 bytes=41509 voluntary=3790 involuntary=5

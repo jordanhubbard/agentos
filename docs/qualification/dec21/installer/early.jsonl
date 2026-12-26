@@ -1,0 +1,7 @@
+{"case":"first","error":"missing AOS geometry refused in size","elapsed_ms":11789,"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 1"}}
+{"case":"release","error":"wrong failed write count","elapsed_ms":29208,"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 1"}}
+{"case":"release","read":1,"write":0}
+{"case":"release2","error":"wrong failed write count","elapsed_ms":28186,"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 1"}}
+{"case":"release2","read":1,"write":0}
+{"case":"sized","error":"wrong failed write count","elapsed_ms":37667,"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 1"}}
+{"case":"sized","read":1,"write":0}

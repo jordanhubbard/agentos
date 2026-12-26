@@ -1,0 +1,10 @@
+test cmd_test::qualification::arm::sd::unambiguous_sd_device ... ok
+test cmd_test::qualification::arm::sd::sd_traffic_rejects_gaps_and_mutations ... ok
+test cmd_test::qualification::provision::kit::tests::require_pin_before_export ... ok
+test result: ok. 348 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 1.61s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+test cmd_test::qualification::media::desktop::tests::identical_sata_write ... ok
+make test-host policy-check qualification-desktop-write exit 0

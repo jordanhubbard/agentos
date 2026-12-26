@@ -1,0 +1,27 @@
+{
+  "elapsed_ms": 69952,
+  "error": null,
+  "evidence": {
+    "challenge_ms": 7952,
+    "instance": "18f30ed795e31975",
+    "recovery": {
+      "cut_disk": "0d7d5c372a06aa32e686a1d65697bb966022ad93e9ef69bd5042df95b38adf0b",
+      "durable_disk": "d237168fddee4422132d3ac2abec8aeeca3b36ff442863f0c0b2e3e44aaba1e8",
+      "epoch": 3,
+      "loss_to_service_ms": 24664,
+      "network": "fresh",
+      "recovered_disk": "3234eeb299567b9b58560c82c4230819953e801936af9ac721558b15b35ceeb0",
+      "running_writers": 0
+    },
+    "scope": "local cold boot after target loss",
+    "suspend_to_resume_ack_ms": 3662,
+    "transfer": {
+      "bytes": 216250897,
+      "stop_to_running_ms": 2333
+    },
+    "volatile_state_preserved": false
+  },
+  "passed": true,
+  "schema": 1,
+  "suite": "checkpoint-recovery"
+}

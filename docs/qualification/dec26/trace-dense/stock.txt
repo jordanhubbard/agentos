@@ -1,0 +1,5 @@
+7d54c49ea6b49ca0dd98b62598c1b5943f5c74469e4f2b9d750fec1b1ee44fab  /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/tag492/tag/_build/qemu_virt_aarch64/serial_pd.elf
+c8c4494bc3d9551f461ce7682cfaca6fa1a1f93f137fb56a6c9bb5651d816c7b  /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/tag492/tag/_build/qemu_virt_aarch64/agentos.img
+   text	   data	    bss	    dec	    hex	filename
+  31406	     40	   7176	  38622	   96de	/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/tag492/tag/_build/qemu_virt_aarch64/serial_pd.elf
+0000000000407c00 0000000000001180 b clients

@@ -1,0 +1,12 @@
+{"case":"prefix","passed":false,"complete_cycles":2,"error":null}
+{"case":"terminal","passed":false,"complete_cycles":2,"error":null}
+{"case":"profile","passed":false,"complete_cycles":2,"error":null}
+{"case":"status","passed":false,"complete_cycles":2,"error":null}
+{"case":"repeated","passed":false,"complete_cycles":2,"error":null}
+{"case":"image","passed":false,"complete_cycles":2,"error":null}
+{"case":"bytes","passed":false,"complete_cycles":2,"error":null}
+{"case":"timer","passed":false,"complete_cycles":2,"error":null}
+{"case":"payload","passed":false,"complete_cycles":2,"error":null}
+{"case":"request","passed":false,"complete_cycles":2,"error":null}
+{"case":"failed","passed":false,"complete_cycles":2,"error":null}
+{"case":"contradictory","passed":false,"complete_cycles":2,"error":null}

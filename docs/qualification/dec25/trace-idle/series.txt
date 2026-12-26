@@ -1,0 +1,1 @@
+Replay the full 30-boot ordinary paired cost gate on the strengthened probe even if pilots miss. Require all 30 boots, original deadlines, all six limits per boot, matched fresh image IDs, unmodified production driver and idle receipt in every complete run. Preserve errors, do not retry individual boots.

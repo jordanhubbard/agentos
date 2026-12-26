@@ -1,0 +1,19 @@
+{
+  "elapsed_ms": 41454,
+  "error": null,
+  "evidence": {
+    "disk_sha256": "023727a760ab1e0b80a319be181f36b26f73e4ebcd9bacdbc2f45d6c64c9d300",
+    "instance": "18f30e29908fcebf",
+    "recorded_owner": "target-2",
+    "recovered": false,
+    "running_writers": 0,
+    "scope": "post-commit QEMU loss before activation",
+    "transfer": {
+      "activated": false,
+      "bytes": 216254974
+    }
+  },
+  "passed": true,
+  "schema": 1,
+  "suite": "checkpoint-loss"
+}

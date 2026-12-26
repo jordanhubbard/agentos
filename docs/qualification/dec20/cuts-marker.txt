@@ -1,0 +1,7 @@
+--- a/platform/guest-vmm/guest_fp.h
++++ b/platform/guest-vmm/guest_fp.h
+@@ -18,3 +18,3 @@
+         "mrs x3,fpcr\nmrs x4,fpsr\nstp x3,x4,[x0]\n"
+-        "2: mov w5,#1\nstlr w5,[x2]\n"
++        "2: mov w5,#1\nnop\n"
+         "fp_stop: b fp_stop\n.popsection\n");

@@ -1,0 +1,4 @@
+d6f05201dd9a9179706b4fb984b824d414990c71f47ad8a26d665f4e8e34f647  tests/guest/arm_fp.S
+5ce16ba44066e0a06326a5f394f2bec06512d10bcdd5ec34deed8f8a189445df  xtask/src/qualification/handoff/checkpoint.rs
+c8984ca94402010b5d4dc18c74c873852cb201b1d969f9ac53b0abf1475ce587  xtask/src/qualification/handoff/checkpoint/fp.rs
+b7a3ee850f6bd057d999066b24d91cdf7e307ab70a3080f647761c8b16e7af1d  xtask/src/qualification/recovery_integrity.rs

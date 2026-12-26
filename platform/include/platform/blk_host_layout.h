@@ -8,6 +8,10 @@
 #ifndef AOS_PLATFORM_BLK_HOST_LAYOUT_H
 #define AOS_PLATFORM_BLK_HOST_LAYOUT_H
 
+/* Intel dual-media boot readiness only. Driver can signal, never wait. */
+#define AOS_BLK_READY_SLOT 48u
+#define AOS_BLK_READY_BADGE 1u
+
 #include <stdint.h>
 #include <stdbool.h>
 

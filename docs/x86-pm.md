@@ -35,5 +35,3 @@ isolation, widths/alignment, clock reversal, and atomic rejection of unsupported
 SCI, SMI and sleep requests. It does not establish guest ACPI table correctness
 or a completed UEFI boot. The Intel continuation is separately recorded in
 [the PM receipt](evidence/2026-09-17-spark/ovmf-pm.json).
-
-MAC: `task_7a994cf2265342a694917f99aa2986e5`.

@@ -1,0 +1,15 @@
+authority identical
+cutoffs identical
+delivery identical
+images identical
+ipc identical
+long-pairs identical
+savings identical
+summaries identical
+tails identical
+--- docs/qualification/dec25/trace-intervals/series/timings.json	2026-12-25 13:01:44.366225703 -0800
++++ /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/statusreply492/proof/_build/evidence/t
+@@ -7 +7 @@
+-  "replay": false,
++  "replay": true,
+timings identical after deleting .replay

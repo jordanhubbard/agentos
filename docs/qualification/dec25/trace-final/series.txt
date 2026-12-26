@@ -1,0 +1,1 @@
+Ordinary 30 boots on 8,10,12,14. Every protocol, 1 s, strict 5%/10% in all scopes. No retries. Shared host, concurrent gate.

@@ -1,0 +1,3498 @@
+[
+  {
+    "boot": 1,
+    "log_sha256": "78fab09ad2bcedcf702a7c991cfc10f50e4a2b9522fa770156373ea4e6a96f49",
+    "order": null
+  },
+  {
+    "boot": 2,
+    "log_sha256": "f5acfe3b467114bf7c5b409b7283f7c8ec0f2a2c018adc9a8b3edd6c8b04f876",
+    "order": {
+      "plain_first": {
+        "batch": {
+          "equal": 0,
+          "plain": {
+            "max": {
+              "generation": 64,
+              "ticks": 21895035
+            },
+            "middle": [
+              {
+                "generation": 86,
+                "ticks": 3228270
+              },
+              {
+                "generation": 36,
+                "ticks": 3328070
+              }
+            ],
+            "total_ticks": 328901672
+          },
+          "traced": {
+            "max": {
+              "generation": 32,
+              "ticks": 28212771
+            },
+            "middle": [
+              {
+                "generation": 82,
+                "ticks": 3200393
+              },
+              {
+                "generation": 30,
+                "ticks": 3203148
+              }
+            ],
+            "total_ticks": 360203840
+          },
+          "traced_faster": 17,
+          "traced_slower": 33
+        },
+        "combined": {
+          "equal": 0,
+          "plain": {
+            "max": {
+              "generation": 64,
+              "ticks": 21899474
+            },
+            "middle": [
+              {
+                "generation": 86,
+                "ticks": 3232917
+              },
+              {
+                "generation": 36,
+                "ticks": 3346950
+              }
+            ],
+            "total_ticks": 332960427
+          },
+          "traced": {
+            "max": {
+              "generation": 32,
+              "ticks": 28229982
+            },
+            "middle": [
+              {
+                "generation": 24,
+                "ticks": 3271612
+              },
+              {
+                "generation": 84,
+                "ticks": 3293336
+              }
+            ],
+            "total_ticks": 369640986
+          },
+          "traced_faster": 17,
+          "traced_slower": 33
+        },
+        "direct": {
+          "equal": 0,
+          "plain": {
+            "max": {
+              "generation": 96,
+              "ticks": 2997162
+            },
+            "middle": [
+              {
+                "generation": 10,
+                "ticks": 6411
+              },
+              {
+                "generation": 26,
+                "ticks": 6751
+              }
+            ],
+            "total_ticks": 4058755
+          },
+          "traced": {
+            "max": {
+              "generation": 36,
+              "ticks": 3009575
+            },
+            "middle": [
+              {
+                "generation": 54,
+                "ticks": 3361
+              },
+              {
+                "generation": 10,
+                "ticks": 3459
+              }
+            ],
+            "total_ticks": 9437146
+          },
+          "traced_faster": 41,
+          "traced_slower": 9
+        }
+      },
+      "traced_first": {
+        "batch": {
+          "equal": 0,
+          "plain": {
+            "max": {
+              "generation": 95,
+              "ticks": 21953171
+            },
+            "middle": [
+              {
+                "generation": 73,
+                "ticks": 3185036
+              },
+              {
+                "generation": 19,
+                "ticks": 3200101
+              }
+            ],
+            "total_ticks": 297812240
+          },
+          "traced": {
+            "max": {
+              "generation": 25,
+              "ticks": 28169722
+            },
+            "middle": [
+              {
+                "generation": 29,
+                "ticks": 3179723
+              },
+              {
+                "generation": 87,
+                "ticks": 3183192
+              }
+            ],
+            "total_ticks": 373073362
+          },
+          "traced_faster": 17,
+          "traced_slower": 33
+        },
+        "combined": {
+          "equal": 0,
+          "plain": {
+            "max": {
+              "generation": 95,
+              "ticks": 22135735
+            },
+            "middle": [
+              {
+                "generation": 73,
+                "ticks": 3200989
+              },
+              {
+                "generation": 9,
+                "ticks": 3205070
+              }
+            ],
+            "total_ticks": 301417987
+          },
+          "traced": {
+            "max": {
+              "generation": 25,
+              "ticks": 31300901
+            },
+            "middle": [
+              {
+                "generation": 87,
+                "ticks": 3187017
+              },
+              {
+                "generation": 45,
+                "ticks": 3195791
+              }
+            ],
+            "total_ticks": 382624409
+          },
+          "traced_faster": 16,
+          "traced_slower": 34
+        },
+        "direct": {
+          "equal": 0,
+          "plain": {
+            "max": {
+              "generation": 99,
+              "ticks": 2864638
+            },
+            "middle": [
+              {
+                "generation": 21,
+                "ticks": 3408
+              },
+              {
+                "generation": 45,
+                "ticks": 3604
+              }
+            ],
+            "total_ticks": 3605747
+          },
+          "traced": {
+            "max": {
+              "generation": 25,
+              "ticks": 3131179
+            },
+            "middle": [
+              {
+                "generation": 11,
+                "ticks": 5057
+              },
+              {
+                "generation": 19,
+                "ticks": 5310
+              }
+            ],
+            "total_ticks": 9551047
+          },
+          "traced_faster": 14,
+          "traced_slower": 36
+        }
+      }
+    }
+  },
+  {
+    "boot": 3,
+    "log_sha256": "4dfd0236b8004986a68b121401e3577e797727b26465a5601599f2ba8a9ecc47",
+    "order": {
+      "plain_first": {
+        "batch": {
+          "equal": 0,
+          "plain": {
+            "max": {
+              "generation": 4,
+              "ticks": 25418884
+            },
+            "middle": [
+              {
+                "generation": 68,
+                "ticks": 3118089
+              },
+              {
+                "generation": 38,
+                "ticks": 3118410
+              }
+            ],
+            "total_ticks": 285099139
+          },
+          "traced": {
+            "max": {
+              "generation": 60,
+              "ticks": 25290216
+            },
+            "middle": [
+              {
+                "generation": 72,
+                "ticks": 3172235
+              },
+              {
+                "generation": 38,
+                "ticks": 3173191
+              }
+            ],
+            "total_ticks": 298223750
+          },
+          "traced_faster": 17,
+          "traced_slower": 33
+        },
+        "combined": {
+          "equal": 0,
+          "plain": {
+            "max": {
+              "generation": 62,
+              "ticks": 28002956
+            },
+            "middle": [
+              {
+                "generation": 38,
+                "ticks": 3122694
+              },
+              {
+                "generation": 88,
+                "ticks": 3127936
+              }
+            ],
+            "total_ticks": 294401891
+          },
+          "traced": {
+            "max": {
+              "generation": 60,
+              "ticks": 25295184
+            },
+            "middle": [
+              {
+                "generation": 72,
+                "ticks": 3175654
+              },
+              {
+                "generation": 38,
+                "ticks": 3176327
+              }
+            ],
+            "total_ticks": 301367321
+          },
+          "traced_faster": 17,
+          "traced_slower": 33
+        },
+        "direct": {
+          "equal": 0,
+          "plain": {
+            "max": {
+              "generation": 62,
+              "ticks": 3079028
+            },
+            "middle": [
+              {
+                "generation": 14,
+                "ticks": 4577
+              },
+              {
+                "generation": 44,
+                "ticks": 4584
+              }
+            ],
+            "total_ticks": 9302752
+          },
+          "traced": {
+            "max": {
+              "generation": 4,
+              "ticks": 2651468
+            },
+            "middle": [
+              {
+                "generation": 52,
+                "ticks": 3257
+              },
+              {
+                "generation": 86,
+                "ticks": 3299
+              }
+            ],
+            "total_ticks": 3143571
+          },
+          "traced_faster": 45,
+          "traced_slower": 5
+        }
+      },
+      "traced_first": {
+        "batch": {
+          "equal": 0,
+          "plain": {
+            "max": {
+              "generation": 61,
+              "ticks": 21863708
+            },
+            "middle": [
+              {
+                "generation": 81,
+                "ticks": 3094000
+              },
+              {
+                "generation": 99,
+                "ticks": 3094708
+              }
+            ],
+            "total_ticks": 253869504
+          },
+          "traced": {
+            "max": {
+              "generation": 31,
+              "ticks": 37197593
+            },
+            "middle": [
+              {
+                "generation": 81,
+                "ticks": 3151808
+              },
+              {
+                "generation": 59,
+                "ticks": 3154219
+              }
+            ],
+            "total_ticks": 325867845
+          },
+          "traced_faster": 10,
+          "traced_slower": 40
+        },
+        "combined": {
+          "equal": 0,
+          "plain": {
+            "max": {
+              "generation": 61,
+              "ticks": 21875700
+            },
+            "middle": [
+              {
+                "generation": 81,
+                "ticks": 3096885
+              },
+              {
+                "generation": 99,
+                "ticks": 3098189
+              }
+            ],
+            "total_ticks": 257274017
+          },
+          "traced": {
+            "max": {
+              "generation": 31,
+              "ticks": 37206532
+            },
+            "middle": [
+              {
+                "generation": 59,
+                "ticks": 3158598
+              },
+              {
+                "generation": 41,
+                "ticks": 3161375
+              }
+            ],
+            "total_ticks": 326382125
+          },
+          "traced_faster": 12,
+          "traced_slower": 38
+        },
+        "direct": {
+          "equal": 0,
+          "plain": {
+            "max": {
+              "generation": 57,
+              "ticks": 2789812
+            },
+            "middle": [
+              {
+                "generation": 13,
+                "ticks": 3063
+              },
+              {
+                "generation": 43,
+                "ticks": 3073
+              }
+            ],
+            "total_ticks": 3404513
+          },
+          "traced": {
+            "max": {
+              "generation": 23,
+              "ticks": 117089
+            },
+            "middle": [
+              {
+                "generation": 77,
+                "ticks": 4798
+              },
+              {
+                "generation": 51,
+                "ticks": 4895
+              }
+            ],
+            "total_ticks": 514280
+          },
+          "traced_faster": 9,
+          "traced_slower": 41
+        }
+      }
+    }
+  },
+  {
+    "boot": 4,
+    "log_sha256": "8de4715d56e318e788011b1f4745b57cfdfe61263e83e5220e981f043076f814",
+    "order": {
+      "plain_first": {
+        "batch": {
+          "equal": 0,
+          "plain": {
+            "max": {
+              "generation": 10,
+              "ticks": 12528517
+            },
+            "middle": [
+              {
+                "generation": 74,
+                "ticks": 3099407
+              },
+              {
+                "generation": 22,
+                "ticks": 3100880
+              }
+            ],
+            "total_ticks": 150644202
+          },
+          "traced": {
+            "max": {
+              "generation": 12,
+              "ticks": 37351506
+            },
+            "middle": [
+              {
+                "generation": 72,
+                "ticks": 3144328
+              },
+              {
+                "generation": 90,
+                "ticks": 3146557
+              }
+            ],
+            "total_ticks": 237058713
+          },
+          "traced_faster": 8,
+          "traced_slower": 42
+        },
+        "combined": {
+          "equal": 0,
+          "plain": {
+            "max": {
+              "generation": 10,
+              "ticks": 12533120
+            },
+            "middle": [
+              {
+                "generation": 74,
+                "ticks": 3104636
+              },
+              {
+                "generation": 22,
+                "ticks": 3105753
+              }
+            ],
+            "total_ticks": 150943192
+          },
+          "traced": {
+            "max": {
+              "generation": 12,
+              "ticks": 37368161
+            },
+            "middle": [
+              {
+                "generation": 34,
+                "ticks": 3152186
+              },
+              {
+                "generation": 54,
+                "ticks": 3155116
+              }
+            ],
+            "total_ticks": 237443840
+          },
+          "traced_faster": 8,
+          "traced_slower": 42
+        },
+        "direct": {
+          "equal": 0,
+          "plain": {
+            "max": {
+              "generation": 78,
+              "ticks": 29403
+            },
+            "middle": [
+              {
+                "generation": 26,
+                "ticks": 4578
+              },
+              {
+                "generation": 98,
+                "ticks": 4590
+              }
+            ],
+            "total_ticks": 298990
+          },
+          "traced": {
+            "max": {
+              "generation": 50,
+              "ticks": 91405
+            },
+            "middle": [
+              {
+                "generation": 24,
+                "ticks": 3220
+              },
+              {
+                "generation": 38,
+                "ticks": 3222
+              }
+            ],
+            "total_ticks": 385127
+          },
+          "traced_faster": 42,
+          "traced_slower": 8
+        }
+      },
+      "traced_first": {
+        "batch": {
+          "equal": 0,
+          "plain": {
+            "max": {
+              "generation": 13,
+              "ticks": 21938126
+            },
+            "middle": [
+              {
+                "generation": 51,
+                "ticks": 3092493
+              },
+              {
+                "generation": 57,
+                "ticks": 3097094
+              }
+            ],
+            "total_ticks": 179548683
+          },
+          "traced": {
+            "max": {
+              "generation": 13,
+              "ticks": 21856897
+            },
+            "middle": [
+              {
+                "generation": 15,
+                "ticks": 3129431
+              },
+              {
+                "generation": 83,
+                "ticks": 3130553
+              }
+            ],
+            "total_ticks": 187645004
+          },
+          "traced_faster": 16,
+          "traced_slower": 34
+        },
+        "combined": {
+          "equal": 0,
+          "plain": {
+            "max": {
+              "generation": 13,
+              "ticks": 21957049
+            },
+            "middle": [
+              {
+                "generation": 57,
+                "ticks": 3100072
+              },
+              {
+                "generation": 81,
+                "ticks": 3104675
+              }
+            ],
+            "total_ticks": 185870199
+          },
+          "traced": {
+            "max": {
+              "generation": 13,
+              "ticks": 21884030
+            },
+            "middle": [
+              {
+                "generation": 85,
+                "ticks": 3135788
+              },
+              {
+                "generation": 43,
+                "ticks": 3135912
+              }
+            ],
+            "total_ticks": 189230452
+          },
+          "traced_faster": 16,
+          "traced_slower": 34
+        },
+        "direct": {
+          "equal": 0,
+          "plain": {
+            "max": {
+              "generation": 11,
+              "ticks": 3012199
+            },
+            "middle": [
+              {
+                "generation": 97,
+                "ticks": 2992
+              },
+              {
+                "generation": 25,
+                "ticks": 3011
+              }
+            ],
+            "total_ticks": 6321516
+          },
+          "traced": {
+            "max": {
+              "generation": 5,
+              "ticks": 1066826
+            },
+            "middle": [
+              {
+                "generation": 69,
+                "ticks": 4719
+              },
+              {
+                "generation": 25,
+                "ticks": 4748
+              }
+            ],
+            "total_ticks": 1585448
+          },
+          "traced_faster": 12,
+          "traced_slower": 38
+        }
+      }
+    }
+  },
+  {
+    "boot": 5,
+    "log_sha256": "92d5a44d4dca01b364dce0593367a05bb13e30fe99678fb4d9509fd0cff8b2ff",
+    "order": {
+      "plain_first": {
+        "batch": {
+          "equal": 0,
+          "plain": {
+            "max": {
+              "generation": 86,
+              "ticks": 9368847
+            },
+            "middle": [
+              {
+                "generation": 100,
+                "ticks": 3142762
+              },
+              {
+                "generation": 6,
+                "ticks": 3143580
+              }
+            ],
+            "total_ticks": 200779880
+          },
+          "traced": {
+            "max": {
+              "generation": 26,
+              "ticks": 9385398
+            },
+            "middle": [
+              {
+                "generation": 44,
+                "ticks": 3197785
+              },
+              {
+                "generation": 72,
+                "ticks": 3220700
+              }
+            ],
+            "total_ticks": 216380667
+          },
+          "traced_faster": 23,
+          "traced_slower": 27
+        },
+        "combined": {
+          "equal": 0,
+          "plain": {
+            "max": {
+              "generation": 86,
+              "ticks": 9373278
+            },
+            "middle": [
+              {
+                "generation": 100,
+                "ticks": 3146888
+              },
+              {
+                "generation": 6,
+                "ticks": 3148213
+              }
+            ],
+            "total_ticks": 204150313
+          },
+          "traced": {
+            "max": {
+              "generation": 26,
+              "ticks": 9388519
+            },
+            "middle": [
+              {
+                "generation": 72,
+                "ticks": 3237863
+              },
+              {
+                "generation": 24,
+                "ticks": 3294532
+              }
+            ],
+            "total_ticks": 219280070
+          },
+          "traced_faster": 22,
+          "traced_slower": 28
+        },
+        "direct": {
+          "equal": 0,
+          "plain": {
+            "max": {
+              "generation": 94,
+              "ticks": 2852006
+            },
+            "middle": [
+              {
+                "generation": 64,
+                "ticks": 4757
+              },
+              {
+                "generation": 48,
+                "ticks": 4760
+              }
+            ],
+            "total_ticks": 3370433
+          },
+          "traced": {
+            "max": {
+              "generation": 82,
+              "ticks": 2601796
+            },
+            "middle": [
+              {
+                "generation": 28,
+                "ticks": 3388
+              },
+              {
+                "generation": 80,
+                "ticks": 3420
+              }
+            ],
+            "total_ticks": 2899403
+          },
+          "traced_faster": 41,
+          "traced_slower": 9
+        }
+      },
+      "traced_first": {
+        "batch": {
+          "equal": 0,
+          "plain": {
+            "max": {
+              "generation": 79,
+              "ticks": 12501082
+            },
+            "middle": [
+              {
+                "generation": 25,
+                "ticks": 3131014
+              },
+              {
+                "generation": 85,
+                "ticks": 3132909
+              }
+            ],
+            "total_ticks": 201573356
+          },
+          "traced": {
+            "max": {
+              "generation": 79,
+              "ticks": 9435651
+            },
+            "middle": [
+              {
+                "generation": 33,
+                "ticks": 3159551
+              },
+              {
+                "generation": 67,
+                "ticks": 3160272
+              }
+            ],
+            "total_ticks": 192443566
+          },
+          "traced_faster": 19,
+          "traced_slower": 31
+        },
+        "combined": {
+          "equal": 0,
+          "plain": {
+            "max": {
+              "generation": 79,
+              "ticks": 12513831
+            },
+            "middle": [
+              {
+                "generation": 25,
+                "ticks": 3133949
+              },
+              {
+                "generation": 85,
+                "ticks": 3135867
+              }
+            ],
+            "total_ticks": 201951784
+          },
+          "traced": {
+            "max": {
+              "generation": 79,
+              "ticks": 9450940
+            },
+            "middle": [
+              {
+                "generation": 85,
+                "ticks": 3169445
+              },
+              {
+                "generation": 51,
+                "ticks": 3173644
+              }
+            ],
+            "total_ticks": 195614243
+          },
+          "traced_faster": 17,
+          "traced_slower": 33
+        },
+        "direct": {
+          "equal": 0,
+          "plain": {
+            "max": {
+              "generation": 17,
+              "ticks": 119824
+            },
+            "middle": [
+              {
+                "generation": 3,
+                "ticks": 2983
+              },
+              {
+                "generation": 97,
+                "ticks": 2990
+              }
+            ],
+            "total_ticks": 378428
+          },
+          "traced": {
+            "max": {
+              "generation": 77,
+              "ticks": 2615220
+            },
+            "middle": [
+              {
+                "generation": 27,
+                "ticks": 4618
+              },
+              {
+                "generation": 85,
+                "ticks": 4642
+              }
+            ],
+            "total_ticks": 3170677
+          },
+          "traced_faster": 4,
+          "traced_slower": 46
+        }
+      }
+    }
+  },
+  {
+    "boot": 6,
+    "log_sha256": "0d93cb12ead7c779b5b2dd4caf8834d242d874d11a813ee30a5a236da9c8eadb",
+    "order": {
+      "plain_first": {
+        "batch": {
+          "equal": 0,
+          "plain": {
+            "max": {
+              "generation": 78,
+              "ticks": 9575107
+            },
+            "middle": [
+              {
+                "generation": 50,
+                "ticks": 3128643
+              },
+              {
+                "generation": 88,
+                "ticks": 3132138
+              }
+            ],
+            "total_ticks": 176383097
+          },
+          "traced": {
+            "max": {
+              "generation": 22,
+              "ticks": 21790977
+            },
+            "middle": [
+              {
+                "generation": 86,
+                "ticks": 3165472
+              },
+              {
+                "generation": 16,
+                "ticks": 3167316
+              }
+            ],
+            "total_ticks": 195460304
+          },
+          "traced_faster": 14,
+          "traced_slower": 36
+        },
+        "combined": {
+          "equal": 0,
+          "plain": {
+            "max": {
+              "generation": 78,
+              "ticks": 9579311
+            },
+            "middle": [
+              {
+                "generation": 46,
+                "ticks": 3136338
+              },
+              {
+                "generation": 88,
+                "ticks": 3136427
+              }
+            ],
+            "total_ticks": 182266346
+          },
+          "traced": {
+            "max": {
+              "generation": 22,
+              "ticks": 21794120
+            },
+            "middle": [
+              {
+                "generation": 2,
+                "ticks": 3170683
+              },
+              {
+                "generation": 14,
+                "ticks": 3170900
+              }
+            ],
+            "total_ticks": 195920697
+          },
+          "traced_faster": 14,
+          "traced_slower": 36
+        },
+        "direct": {
+          "equal": 0,
+          "plain": {
+            "max": {
+              "generation": 38,
+              "ticks": 2850935
+            },
+            "middle": [
+              {
+                "generation": 64,
+                "ticks": 4489
+              },
+              {
+                "generation": 98,
+                "ticks": 4495
+              }
+            ],
+            "total_ticks": 5883249
+          },
+          "traced": {
+            "max": {
+              "generation": 4,
+              "ticks": 144653
+            },
+            "middle": [
+              {
+                "generation": 42,
+                "ticks": 3209
+              },
+              {
+                "generation": 20,
+                "ticks": 3218
+              }
+            ],
+            "total_ticks": 460393
+          },
+          "traced_faster": 39,
+          "traced_slower": 11
+        }
+      },
+      "traced_first": {
+        "batch": {
+          "equal": 0,
+          "plain": {
+            "max": {
+              "generation": 37,
+              "ticks": 12294327
+            },
+            "middle": [
+              {
+                "generation": 83,
+                "ticks": 3125703
+              },
+              {
+                "generation": 79,
+                "ticks": 3127601
+              }
+            ],
+            "total_ticks": 187651137
+          },
+          "traced": {
+            "max": {
+              "generation": 35,
+              "ticks": 9455699
+            },
+            "middle": [
+              {
+                "generation": 41,
+                "ticks": 3166954
+              },
+              {
+                "generation": 21,
+                "ticks": 3169761
+              }
+            ],
+            "total_ticks": 182905527
+          },
+          "traced_faster": 22,
+          "traced_slower": 28
+        },
+        "combined": {
+          "equal": 0,
+          "plain": {
+            "max": {
+              "generation": 37,
+              "ticks": 12297213
+            },
+            "middle": [
+              {
+                "generation": 79,
+                "ticks": 3130860
+              },
+              {
+                "generation": 45,
+                "ticks": 3132911
+              }
+            ],
+            "total_ticks": 190637091
+          },
+          "traced": {
+            "max": {
+              "generation": 35,
+              "ticks": 9460391
+            },
+            "middle": [
+              {
+                "generation": 9,
+                "ticks": 3175363
+              },
+              {
+                "generation": 67,
+                "ticks": 3176084
+              }
+            ],
+            "total_ticks": 189187014
+          },
+          "traced_faster": 21,
+          "traced_slower": 29
+        },
+        "direct": {
+          "equal": 0,
+          "plain": {
+            "max": {
+              "generation": 85,
+              "ticks": 2787464
+            },
+            "middle": [
+              {
+                "generation": 33,
+                "ticks": 2982
+              },
+              {
+                "generation": 35,
+                "ticks": 2986
+              }
+            ],
+            "total_ticks": 2985954
+          },
+          "traced": {
+            "max": {
+              "generation": 29,
+              "ticks": 2992475
+            },
+            "middle": [
+              {
+                "generation": 7,
+                "ticks": 4772
+              },
+              {
+                "generation": 65,
+                "ticks": 4796
+              }
+            ],
+            "total_ticks": 6281487
+          },
+          "traced_faster": 5,
+          "traced_slower": 45
+        }
+      }
+    }
+  },
+  {
+    "boot": 7,
+    "log_sha256": "8f79428ea450bb1b35f27579c682c6be9f4c918f4f67cf6ada6435e06e38513b",
+    "order": {
+      "plain_first": {
+        "batch": {
+          "equal": 0,
+          "plain": {
+            "max": {
+              "generation": 24,
+              "ticks": 9482650
+            },
+            "middle": [
+              {
+                "generation": 2,
+                "ticks": 3171100
+              },
+              {
+                "generation": 14,
+                "ticks": 3173946
+              }
+            ],
+            "total_ticks": 204731384
+          },
+          "traced": {
+            "max": {
+              "generation": 86,
+              "ticks": 10567890
+            },
+            "middle": [
+              {
+                "generation": 32,
+                "ticks": 4001859
+              },
+              {
+                "generation": 92,
+                "ticks": 4195644
+              }
+            ],
+            "total_ticks": 226419174
+          },
+          "traced_faster": 23,
+          "traced_slower": 27
+        },
+        "combined": {
+          "equal": 0,
+          "plain": {
+            "max": {
+              "generation": 24,
+              "ticks": 9486676
+            },
+            "middle": [
+              {
+                "generation": 14,
+                "ticks": 3190288
+              },
+              {
+                "generation": 32,
+                "ticks": 3205581
+              }
+            ],
+            "total_ticks": 208011899
+          },
+          "traced": {
+            "max": {
+              "generation": 86,
+              "ticks": 11463979
+            },
+            "middle": [
+              {
+                "generation": 92,
+                "ticks": 4198734
+              },
+              {
+                "generation": 74,
+                "ticks": 4342912
+              }
+            ],
+            "total_ticks": 232811946
+          },
+          "traced_faster": 24,
+          "traced_slower": 26
+        },
+        "direct": {
+          "equal": 0,
+          "plain": {
+            "max": {
+              "generation": 72,
+              "ticks": 1689445
+            },
+            "middle": [
+              {
+                "generation": 80,
+                "ticks": 4569
+              },
+              {
+                "generation": 100,
+                "ticks": 4579
+              }
+            ],
+            "total_ticks": 3280515
+          },
+          "traced": {
+            "max": {
+              "generation": 36,
+              "ticks": 1617933
+            },
+            "middle": [
+              {
+                "generation": 26,
+                "ticks": 3203
+              },
+              {
+                "generation": 18,
+                "ticks": 3214
+              }
+            ],
+            "total_ticks": 6392772
+          },
+          "traced_faster": 39,
+          "traced_slower": 11
+        }
+      },
+      "traced_first": {
+        "batch": {
+          "equal": 0,
+          "plain": {
+            "max": {
+              "generation": 91,
+              "ticks": 9530744
+            },
+            "middle": [
+              {
+                "generation": 53,
+                "ticks": 3193749
+              },
+              {
+                "generation": 77,
+                "ticks": 3193916
+              }
+            ],
+            "total_ticks": 193345348
+          },
+          "traced": {
+            "max": {
+              "generation": 35,
+              "ticks": 9114168
+            },
+            "middle": [
+              {
+                "generation": 93,
+                "ticks": 3164930
+              },
+              {
+                "generation": 55,
+                "ticks": 3166743
+              }
+            ],
+            "total_ticks": 194560287
+          },
+          "traced_faster": 23,
+          "traced_slower": 27
+        },
+        "combined": {
+          "equal": 0,
+          "plain": {
+            "max": {
+              "generation": 61,
+              "ticks": 9651637
+            },
+            "middle": [
+              {
+                "generation": 43,
+                "ticks": 3201663
+              },
+              {
+                "generation": 11,
+                "ticks": 3201674
+              }
+            ],
+            "total_ticks": 202459923
+          },
+          "traced": {
+            "max": {
+              "generation": 35,
+              "ticks": 9124984
+            },
+            "middle": [
+              {
+                "generation": 27,
+                "ticks": 3177706
+              },
+              {
+                "generation": 55,
+                "ticks": 3177970
+              }
+            ],
+            "total_ticks": 197689165
+          },
+          "traced_faster": 22,
+          "traced_slower": 28
+        },
+        "direct": {
+          "equal": 0,
+          "plain": {
+            "max": {
+              "generation": 31,
+              "ticks": 1879704
+            },
+            "middle": [
+              {
+                "generation": 17,
+                "ticks": 3282
+              },
+              {
+                "generation": 97,
+                "ticks": 3722
+              }
+            ],
+            "total_ticks": 9114575
+          },
+          "traced": {
+            "max": {
+              "generation": 5,
+              "ticks": 1543482
+            },
+            "middle": [
+              {
+                "generation": 11,
+                "ticks": 5144
+              },
+              {
+                "generation": 23,
+                "ticks": 5152
+              }
+            ],
+            "total_ticks": 3128878
+          },
+          "traced_faster": 18,
+          "traced_slower": 32
+        }
+      }
+    }
+  },
+  {
+    "boot": 8,
+    "log_sha256": "337df489021e47224c03146420bd37b9afae997cb98e672202667c86d541c65d",
+    "order": {
+      "plain_first": {
+        "batch": {
+          "equal": 0,
+          "plain": {
+            "max": {
+              "generation": 100,
+              "ticks": 25114716
+            },
+            "middle": [
+              {
+                "generation": 32,
+                "ticks": 3130375
+              },
+              {
+                "generation": 92,
+                "ticks": 3130988
+              }
+            ],
+            "total_ticks": 213805596
+          },
+          "traced": {
+            "max": {
+              "generation": 96,
+              "ticks": 18983644
+            },
+            "middle": [
+              {
+                "generation": 60,
+                "ticks": 3189418
+              },
+              {
+                "generation": 48,
+                "ticks": 3211382
+              }
+            ],
+            "total_ticks": 225110148
+          },
+          "traced_faster": 16,
+          "traced_slower": 34
+        },
+        "combined": {
+          "equal": 0,
+          "plain": {
+            "max": {
+              "generation": 100,
+              "ticks": 25124528
+            },
+            "middle": [
+              {
+                "generation": 32,
+                "ticks": 3134967
+              },
+              {
+                "generation": 92,
+                "ticks": 3135607
+              }
+            ],
+            "total_ticks": 214160227
+          },
+          "traced": {
+            "max": {
+              "generation": 96,
+              "ticks": 21768046
+            },
+            "middle": [
+              {
+                "generation": 88,
+                "ticks": 3229784
+              },
+              {
+                "generation": 98,
+                "ticks": 3256883
+              }
+            ],
+            "total_ticks": 228495183
+          },
+          "traced_faster": 16,
+          "traced_slower": 34
+        },
+        "direct": {
+          "equal": 0,
+          "plain": {
+            "max": {
+              "generation": 96,
+              "ticks": 62460
+            },
+            "middle": [
+              {
+                "generation": 32,
+                "ticks": 4592
+              },
+              {
+                "generation": 44,
+                "ticks": 4616
+              }
+            ],
+            "total_ticks": 354631
+          },
+          "traced": {
+            "max": {
+              "generation": 96,
+              "ticks": 2784402
+            },
+            "middle": [
+              {
+                "generation": 32,
+                "ticks": 3202
+              },
+              {
+                "generation": 86,
+                "ticks": 3210
+              }
+            ],
+            "total_ticks": 3385035
+          },
+          "traced_faster": 36,
+          "traced_slower": 14
+        }
+      },
+      "traced_first": {
+        "batch": {
+          "equal": 0,
+          "plain": {
+            "max": {
+              "generation": 95,
+              "ticks": 15316829
+            },
+            "middle": [
+              {
+                "generation": 39,
+                "ticks": 3145501
+              },
+              {
+                "generation": 97,
+                "ticks": 3157335
+              }
+            ],
+            "total_ticks": 211334142
+          },
+          "traced": {
+            "max": {
+              "generation": 99,
+              "ticks": 15980373
+            },
+            "middle": [
+              {
+                "generation": 59,
+                "ticks": 3177312
+              },
+              {
+                "generation": 47,
+                "ticks": 3181190
+              }
+            ],
+            "total_ticks": 209428884
+          },
+          "traced_faster": 22,
+          "traced_slower": 28
+        },
+        "combined": {
+          "equal": 0,
+          "plain": {
+            "max": {
+              "generation": 95,
+              "ticks": 15321538
+            },
+            "middle": [
+              {
+                "generation": 97,
+                "ticks": 3160320
+              },
+              {
+                "generation": 9,
+                "ticks": 3188449
+              }
+            ],
+            "total_ticks": 215368304
+          },
+          "traced": {
+            "max": {
+              "generation": 99,
+              "ticks": 15984710
+            },
+            "middle": [
+              {
+                "generation": 59,
+                "ticks": 3182135
+              },
+              {
+                "generation": 3,
+                "ticks": 3188675
+              }
+            ],
+            "total_ticks": 212507528
+          },
+          "traced_faster": 21,
+          "traced_slower": 29
+        },
+        "direct": {
+          "equal": 0,
+          "plain": {
+            "max": {
+              "generation": 35,
+              "ticks": 2904386
+            },
+            "middle": [
+              {
+                "generation": 45,
+                "ticks": 3007
+              },
+              {
+                "generation": 21,
+                "ticks": 3016
+              }
+            ],
+            "total_ticks": 4034162
+          },
+          "traced": {
+            "max": {
+              "generation": 27,
+              "ticks": 2671986
+            },
+            "middle": [
+              {
+                "generation": 59,
+                "ticks": 4823
+              },
+              {
+                "generation": 85,
+                "ticks": 4890
+              }
+            ],
+            "total_ticks": 3078644
+          },
+          "traced_faster": 10,
+          "traced_slower": 40
+        }
+      }
+    }
+  },
+  {
+    "boot": 9,
+    "log_sha256": "559294462bf32738937c30eee250815ef158d38241ed20b81fd4bea452ccaa45",
+    "order": {
+      "plain_first": {
+        "batch": {
+          "equal": 0,
+          "plain": {
+            "max": {
+              "generation": 36,
+              "ticks": 9178422
+            },
+            "middle": [
+              {
+                "generation": 40,
+                "ticks": 3143025
+              },
+              {
+                "generation": 70,
+                "ticks": 3146337
+              }
+            ],
+            "total_ticks": 185822481
+          },
+          "traced": {
+            "max": {
+              "generation": 12,
+              "ticks": 9350344
+            },
+            "middle": [
+              {
+                "generation": 22,
+                "ticks": 3160840
+              },
+              {
+                "generation": 90,
+                "ticks": 3162612
+              }
+            ],
+            "total_ticks": 176998790
+          },
+          "traced_faster": 19,
+          "traced_slower": 31
+        },
+        "combined": {
+          "equal": 0,
+          "plain": {
+            "max": {
+              "generation": 36,
+              "ticks": 9182767
+            },
+            "middle": [
+              {
+                "generation": 70,
+                "ticks": 3160224
+              },
+              {
+                "generation": 96,
+                "ticks": 3169215
+              }
+            ],
+            "total_ticks": 192009873
+          },
+          "traced": {
+            "max": {
+              "generation": 12,
+              "ticks": 9365027
+            },
+            "middle": [
+              {
+                "generation": 28,
+                "ticks": 3180879
+              },
+              {
+                "generation": 82,
+                "ticks": 3183737
+              }
+            ],
+            "total_ticks": 177359455
+          },
+          "traced_faster": 19,
+          "traced_slower": 31
+        },
+        "direct": {
+          "equal": 0,
+          "plain": {
+            "max": {
+              "generation": 62,
+              "ticks": 2912918
+            },
+            "middle": [
+              {
+                "generation": 98,
+                "ticks": 5023
+              },
+              {
+                "generation": 12,
+                "ticks": 5198
+              }
+            ],
+            "total_ticks": 6187392
+          },
+          "traced": {
+            "max": {
+              "generation": 10,
+              "ticks": 36067
+            },
+            "middle": [
+              {
+                "generation": 90,
+                "ticks": 3266
+              },
+              {
+                "generation": 42,
+                "ticks": 3298
+              }
+            ],
+            "total_ticks": 360665
+          },
+          "traced_faster": 37,
+          "traced_slower": 13
+        }
+      },
+      "traced_first": {
+        "batch": {
+          "equal": 0,
+          "plain": {
+            "max": {
+              "generation": 7,
+              "ticks": 6232738
+            },
+            "middle": [
+              {
+                "generation": 45,
+                "ticks": 3125724
+              },
+              {
+                "generation": 97,
+                "ticks": 3130276
+              }
+            ],
+            "total_ticks": 176881564
+          },
+          "traced": {
+            "max": {
+              "generation": 35,
+              "ticks": 12434638
+            },
+            "middle": [
+              {
+                "generation": 63,
+                "ticks": 3153716
+              },
+              {
+                "generation": 23,
+                "ticks": 3154354
+              }
+            ],
+            "total_ticks": 191403658
+          },
+          "traced_faster": 14,
+          "traced_slower": 36
+        },
+        "combined": {
+          "equal": 0,
+          "plain": {
+            "max": {
+              "generation": 7,
+              "ticks": 6236073
+            },
+            "middle": [
+              {
+                "generation": 97,
+                "ticks": 3133263
+              },
+              {
+                "generation": 27,
+                "ticks": 3137013
+              }
+            ],
+            "total_ticks": 179714579
+          },
+          "traced": {
+            "max": {
+              "generation": 35,
+              "ticks": 12438984
+            },
+            "middle": [
+              {
+                "generation": 63,
+                "ticks": 3164770
+              },
+              {
+                "generation": 99,
+                "ticks": 3165266
+              }
+            ],
+            "total_ticks": 197205225
+          },
+          "traced_faster": 13,
+          "traced_slower": 37
+        },
+        "direct": {
+          "equal": 0,
+          "plain": {
+            "max": {
+              "generation": 81,
+              "ticks": 2483630
+            },
+            "middle": [
+              {
+                "generation": 83,
+                "ticks": 3097
+              },
+              {
+                "generation": 27,
+                "ticks": 3113
+              }
+            ],
+            "total_ticks": 2833015
+          },
+          "traced": {
+            "max": {
+              "generation": 27,
+              "ticks": 2847123
+            },
+            "middle": [
+              {
+                "generation": 79,
+                "ticks": 4885
+              },
+              {
+                "generation": 85,
+                "ticks": 4974
+              }
+            ],
+            "total_ticks": 5801567
+          },
+          "traced_faster": 9,
+          "traced_slower": 41
+        }
+      }
+    }
+  },
+  {
+    "boot": 10,
+    "log_sha256": "3f889f2036722928b5fb45f107a8bc692700ceb206a610c127082eeaf69c2eae",
+    "order": {
+      "plain_first": {
+        "batch": {
+          "equal": 0,
+          "plain": {
+            "max": {
+              "generation": 32,
+              "ticks": 10842557
+            },
+            "middle": [
+              {
+                "generation": 88,
+                "ticks": 3185808
+              },
+              {
+                "generation": 34,
+                "ticks": 3186378
+              }
+            ],
+            "total_ticks": 198340428
+          },
+          "traced": {
+            "max": {
+              "generation": 36,
+              "ticks": 12595186
+            },
+            "middle": [
+              {
+                "generation": 86,
+                "ticks": 3303210
+              },
+              {
+                "generation": 84,
+                "ticks": 3385838
+              }
+            ],
+            "total_ticks": 216772182
+          },
+          "traced_faster": 17,
+          "traced_slower": 33
+        },
+        "combined": {
+          "equal": 0,
+          "plain": {
+            "max": {
+              "generation": 32,
+              "ticks": 10847218
+            },
+            "middle": [
+              {
+                "generation": 34,
+                "ticks": 3190717
+              },
+              {
+                "generation": 56,
+                "ticks": 3192648
+              }
+            ],
+            "total_ticks": 202488388
+          },
+          "traced": {
+            "max": {
+              "generation": 36,
+              "ticks": 12598235
+            },
+            "middle": [
+              {
+                "generation": 84,
+                "ticks": 3393819
+              },
+              {
+                "generation": 90,
+                "ticks": 3406249
+              }
+            ],
+            "total_ticks": 217447472
+          },
+          "traced_faster": 17,
+          "traced_slower": 33
+        },
+        "direct": {
+          "equal": 0,
+          "plain": {
+            "max": {
+              "generation": 76,
+              "ticks": 1922477
+            },
+            "middle": [
+              {
+                "generation": 90,
+                "ticks": 4691
+              },
+              {
+                "generation": 68,
+                "ticks": 4719
+              }
+            ],
+            "total_ticks": 4147960
+          },
+          "traced": {
+            "max": {
+              "generation": 14,
+              "ticks": 303456
+            },
+            "middle": [
+              {
+                "generation": 42,
+                "ticks": 3379
+              },
+              {
+                "generation": 40,
+                "ticks": 3383
+              }
+            ],
+            "total_ticks": 675290
+          },
+          "traced_faster": 36,
+          "traced_slower": 14
+        }
+      },
+      "traced_first": {
+        "batch": {
+          "equal": 0,
+          "plain": {
+            "max": {
+              "generation": 31,
+              "ticks": 6294323
+            },
+            "middle": [
+              {
+                "generation": 25,
+                "ticks": 3177493
+              },
+              {
+                "generation": 41,
+                "ticks": 3182153
+              }
+            ],
+            "total_ticks": 198625780
+          },
+          "traced": {
+            "max": {
+              "generation": 59,
+              "ticks": 8372070
+            },
+            "middle": [
+              {
+                "generation": 91,
+                "ticks": 3295355
+              },
+              {
+                "generation": 45,
+                "ticks": 3307105
+              }
+            ],
+            "total_ticks": 207305422
+          },
+          "traced_faster": 19,
+          "traced_slower": 31
+        },
+        "combined": {
+          "equal": 0,
+          "plain": {
+            "max": {
+              "generation": 77,
+              "ticks": 7987912
+            },
+            "middle": [
+              {
+                "generation": 41,
+                "ticks": 3185007
+              },
+              {
+                "generation": 53,
+                "ticks": 3193942
+              }
+            ],
+            "total_ticks": 202163748
+          },
+          "traced": {
+            "max": {
+              "generation": 59,
+              "ticks": 8376570
+            },
+            "middle": [
+              {
+                "generation": 91,
+                "ticks": 3303302
+              },
+              {
+                "generation": 45,
+                "ticks": 3311846
+              }
+            ],
+            "total_ticks": 208178788
+          },
+          "traced_faster": 19,
+          "traced_slower": 31
+        },
+        "direct": {
+          "equal": 0,
+          "plain": {
+            "max": {
+              "generation": 77,
+              "ticks": 1760849
+            },
+            "middle": [
+              {
+                "generation": 7,
+                "ticks": 3161
+              },
+              {
+                "generation": 31,
+                "ticks": 3192
+              }
+            ],
+            "total_ticks": 3537968
+          },
+          "traced": {
+            "max": {
+              "generation": 95,
+              "ticks": 442191
+            },
+            "middle": [
+              {
+                "generation": 45,
+                "ticks": 4741
+              },
+              {
+                "generation": 83,
+                "ticks": 4771
+              }
+            ],
+            "total_ticks": 873366
+          },
+          "traced_faster": 7,
+          "traced_slower": 43
+        }
+      }
+    }
+  },
+  {
+    "boot": 11,
+    "log_sha256": "70f0621955d1a63e94bdb10f59fb0556445e72448120335d977054d0f69c3b47",
+    "order": {
+      "plain_first": {
+        "batch": {
+          "equal": 0,
+          "plain": {
+            "max": {
+              "generation": 14,
+              "ticks": 11110394
+            },
+            "middle": [
+              {
+                "generation": 32,
+                "ticks": 3234454
+              },
+              {
+                "generation": 92,
+                "ticks": 3242191
+              }
+            ],
+            "total_ticks": 218902079
+          },
+          "traced": {
+            "max": {
+              "generation": 18,
+              "ticks": 9079998
+            },
+            "middle": [
+              {
+                "generation": 10,
+                "ticks": 3318740
+              },
+              {
+                "generation": 86,
+                "ticks": 3366242
+              }
+            ],
+            "total_ticks": 222041388
+          },
+          "traced_faster": 18,
+          "traced_slower": 32
+        },
+        "combined": {
+          "equal": 0,
+          "plain": {
+            "max": {
+              "generation": 14,
+              "ticks": 11117114
+            },
+            "middle": [
+              {
+                "generation": 56,
+                "ticks": 3284009
+              },
+              {
+                "generation": 70,
+                "ticks": 3314975
+              }
+            ],
+            "total_ticks": 221572387
+          },
+          "traced": {
+            "max": {
+              "generation": 18,
+              "ticks": 9095930
+            },
+            "middle": [
+              {
+                "generation": 88,
+                "ticks": 3434872
+              },
+              {
+                "generation": 90,
+                "ticks": 3444736
+              }
+            ],
+            "total_ticks": 229791870
+          },
+          "traced_faster": 16,
+          "traced_slower": 34
+        },
+        "direct": {
+          "equal": 0,
+          "plain": {
+            "max": {
+              "generation": 22,
+              "ticks": 1182946
+            },
+            "middle": [
+              {
+                "generation": 64,
+                "ticks": 4678
+              },
+              {
+                "generation": 20,
+                "ticks": 4823
+              }
+            ],
+            "total_ticks": 2670308
+          },
+          "traced": {
+            "max": {
+              "generation": 82,
+              "ticks": 2880428
+            },
+            "middle": [
+              {
+                "generation": 28,
+                "ticks": 3299
+              },
+              {
+                "generation": 80,
+                "ticks": 3313
+              }
+            ],
+            "total_ticks": 7750482
+          },
+          "traced_faster": 37,
+          "traced_slower": 13
+        }
+      },
+      "traced_first": {
+        "batch": {
+          "equal": 0,
+          "plain": {
+            "max": {
+              "generation": 15,
+              "ticks": 12417860
+            },
+            "middle": [
+              {
+                "generation": 93,
+                "ticks": 3226084
+              },
+              {
+                "generation": 39,
+                "ticks": 3237240
+              }
+            ],
+            "total_ticks": 217534047
+          },
+          "traced": {
+            "max": {
+              "generation": 51,
+              "ticks": 9309902
+            },
+            "middle": [
+              {
+                "generation": 39,
+                "ticks": 3182357
+              },
+              {
+                "generation": 1,
+                "ticks": 3187285
+              }
+            ],
+            "total_ticks": 205279229
+          },
+          "traced_faster": 26,
+          "traced_slower": 24
+        },
+        "combined": {
+          "equal": 0,
+          "plain": {
+            "max": {
+              "generation": 15,
+              "ticks": 12420745
+            },
+            "middle": [
+              {
+                "generation": 89,
+                "ticks": 3303845
+              },
+              {
+                "generation": 43,
+                "ticks": 3371120
+              }
+            ],
+            "total_ticks": 223263674
+          },
+          "traced": {
+            "max": {
+              "generation": 53,
+              "ticks": 9358184
+            },
+            "middle": [
+              {
+                "generation": 45,
+                "ticks": 3196413
+              },
+              {
+                "generation": 29,
+                "ticks": 3231494
+              }
+            ],
+            "total_ticks": 213203381
+          },
+          "traced_faster": 24,
+          "traced_slower": 26
+        },
+        "direct": {
+          "equal": 0,
+          "plain": {
+            "max": {
+              "generation": 83,
+              "ticks": 2728955
+            },
+            "middle": [
+              {
+                "generation": 87,
+                "ticks": 2971
+              },
+              {
+                "generation": 57,
+                "ticks": 2977
+              }
+            ],
+            "total_ticks": 5729627
+          },
+          "traced": {
+            "max": {
+              "generation": 53,
+              "ticks": 2992298
+            },
+            "middle": [
+              {
+                "generation": 65,
+                "ticks": 4671
+              },
+              {
+                "generation": 81,
+                "ticks": 4679
+              }
+            ],
+            "total_ticks": 7924152
+          },
+          "traced_faster": 8,
+          "traced_slower": 42
+        }
+      }
+    }
+  },
+  {
+    "boot": 12,
+    "log_sha256": "33b68d1cbf394d474b73004e75855cb894c47e6b23bc8bc4b08dd001b9a06585",
+    "order": {
+      "plain_first": {
+        "batch": {
+          "equal": 0,
+          "plain": {
+            "max": {
+              "generation": 92,
+              "ticks": 31264958
+            },
+            "middle": [
+              {
+                "generation": 24,
+                "ticks": 12553239
+              },
+              {
+                "generation": 66,
+                "ticks": 12569986
+              }
+            ],
+            "total_ticks": 632723296
+          },
+          "traced": {
+            "max": {
+              "generation": 80,
+              "ticks": 43755927
+            },
+            "middle": [
+              {
+                "generation": 94,
+                "ticks": 15646237
+              },
+              {
+                "generation": 50,
+                "ticks": 15658113
+              }
+            ],
+            "total_ticks": 791434693
+          },
+          "traced_faster": 22,
+          "traced_slower": 28
+        },
+        "combined": {
+          "equal": 0,
+          "plain": {
+            "max": {
+              "generation": 92,
+              "ticks": 31275518
+            },
+            "middle": [
+              {
+                "generation": 24,
+                "ticks": 12573773
+              },
+              {
+                "generation": 66,
+                "ticks": 12577972
+              }
+            ],
+            "total_ticks": 645261439
+          },
+          "traced": {
+            "max": {
+              "generation": 80,
+              "ticks": 43759599
+            },
+            "middle": [
+              {
+                "generation": 94,
+                "ticks": 15663178
+              },
+              {
+                "generation": 50,
+                "ticks": 15676099
+              }
+            ],
+            "total_ticks": 792691162
+          },
+          "traced_faster": 22,
+          "traced_slower": 28
+        },
+        "direct": {
+          "equal": 0,
+          "plain": {
+            "max": {
+              "generation": 74,
+              "ticks": 3040079
+            },
+            "middle": [
+              {
+                "generation": 16,
+                "ticks": 8431
+              },
+              {
+                "generation": 48,
+                "ticks": 9578
+              }
+            ],
+            "total_ticks": 12538143
+          },
+          "traced": {
+            "max": {
+              "generation": 84,
+              "ticks": 355728
+            },
+            "middle": [
+              {
+                "generation": 2,
+                "ticks": 6619
+              },
+              {
+                "generation": 76,
+                "ticks": 7391
+              }
+            ],
+            "total_ticks": 1256469
+          },
+          "traced_faster": 40,
+          "traced_slower": 10
+        }
+      },
+      "traced_first": {
+        "batch": {
+          "equal": 0,
+          "plain": {
+            "max": {
+              "generation": 79,
+              "ticks": 37486908
+            },
+            "middle": [
+              {
+                "generation": 83,
+                "ticks": 13004610
+              },
+              {
+                "generation": 61,
+                "ticks": 15197800
+              }
+            ],
+            "total_ticks": 747462651
+          },
+          "traced": {
+            "max": {
+              "generation": 93,
+              "ticks": 31478710
+            },
+            "middle": [
+              {
+                "generation": 61,
+                "ticks": 9846133
+              },
+              {
+                "generation": 29,
+                "ticks": 12428574
+              }
+            ],
+            "total_ticks": 607736013
+          },
+          "traced_faster": 28,
+          "traced_slower": 22
+        },
+        "combined": {
+          "equal": 0,
+          "plain": {
+            "max": {
+              "generation": 79,
+              "ticks": 37536841
+            },
+            "middle": [
+              {
+                "generation": 83,
+                "ticks": 13007204
+              },
+              {
+                "generation": 77,
+                "ticks": 15353666
+              }
+            ],
+            "total_ticks": 756530469
+          },
+          "traced": {
+            "max": {
+              "generation": 93,
+              "ticks": 31498445
+            },
+            "middle": [
+              {
+                "generation": 61,
+                "ticks": 9868122
+              },
+              {
+                "generation": 29,
+                "ticks": 12435562
+              }
+            ],
+            "total_ticks": 620658136
+          },
+          "traced_faster": 28,
+          "traced_slower": 22
+        },
+        "direct": {
+          "equal": 0,
+          "plain": {
+            "max": {
+              "generation": 43,
+              "ticks": 2869711
+            },
+            "middle": [
+              {
+                "generation": 47,
+                "ticks": 7247
+              },
+              {
+                "generation": 15,
+                "ticks": 9833
+              }
+            ],
+            "total_ticks": 9067818
+          },
+          "traced": {
+            "max": {
+              "generation": 97,
+              "ticks": 3032884
+            },
+            "middle": [
+              {
+                "generation": 27,
+                "ticks": 9325
+              },
+              {
+                "generation": 87,
+                "ticks": 12873
+              }
+            ],
+            "total_ticks": 12922123
+          },
+          "traced_faster": 8,
+          "traced_slower": 42
+        }
+      }
+    }
+  },
+  {
+    "boot": 13,
+    "log_sha256": "892df035bac498f4c9f94bba05248b20668dca15e5f6112ce854c7ee22c43ee9",
+    "order": null
+  },
+  {
+    "boot": 14,
+    "log_sha256": "d6209d145d2c9913c574502f63041a07a061493f5cd0b30164cdb36e3ada5ecf",
+    "order": null
+  },
+  {
+    "boot": 15,
+    "log_sha256": "a5cfe7da33a573e168cda48695602811fa7d32971687c0563f0bea6b216e62f7",
+    "order": null
+  },
+  {
+    "boot": 16,
+    "log_sha256": "b44a3386ae5a8b4e5ca0053dea93f6b76dea620220fe82295e7c9854f9c2a77e",
+    "order": {
+      "plain_first": {
+        "batch": {
+          "equal": 0,
+          "plain": {
+            "max": {
+              "generation": 54,
+              "ticks": 37366578
+            },
+            "middle": [
+              {
+                "generation": 92,
+                "ticks": 12531288
+              },
+              {
+                "generation": 26,
+                "ticks": 12535603
+              }
+            ],
+            "total_ticks": 656294820
+          },
+          "traced": {
+            "max": {
+              "generation": 50,
+              "ticks": 28243523
+            },
+            "middle": [
+              {
+                "generation": 18,
+                "ticks": 15563915
+              },
+              {
+                "generation": 88,
+                "ticks": 15631698
+              }
+            ],
+            "total_ticks": 668650622
+          },
+          "traced_faster": 23,
+          "traced_slower": 27
+        },
+        "combined": {
+          "equal": 0,
+          "plain": {
+            "max": {
+              "generation": 54,
+              "ticks": 37466681
+            },
+            "middle": [
+              {
+                "generation": 26,
+                "ticks": 12540069
+              },
+              {
+                "generation": 92,
+                "ticks": 12550888
+              }
+            ],
+            "total_ticks": 657257757
+          },
+          "traced": {
+            "max": {
+              "generation": 50,
+              "ticks": 31160559
+            },
+            "middle": [
+              {
+                "generation": 18,
+                "ticks": 15594184
+              },
+              {
+                "generation": 88,
+                "ticks": 15634939
+              }
+            ],
+            "total_ticks": 675321416
+          },
+          "traced_faster": 22,
+          "traced_slower": 28
+        },
+        "direct": {
+          "equal": 0,
+          "plain": {
+            "max": {
+              "generation": 4,
+              "ticks": 145379
+            },
+            "middle": [
+              {
+                "generation": 96,
+                "ticks": 11872
+              },
+              {
+                "generation": 28,
+                "ticks": 13764
+              }
+            ],
+            "total_ticks": 962937
+          },
+          "traced": {
+            "max": {
+              "generation": 44,
+              "ticks": 3118542
+            },
+            "middle": [
+              {
+                "generation": 30,
+                "ticks": 10237
+              },
+              {
+                "generation": 66,
+                "ticks": 11140
+              }
+            ],
+            "total_ticks": 6670794
+          },
+          "traced_faster": 39,
+          "traced_slower": 11
+        }
+      },
+      "traced_first": {
+        "batch": {
+          "equal": 0,
+          "plain": {
+            "max": {
+              "generation": 97,
+              "ticks": 40445027
+            },
+            "middle": [
+              {
+                "generation": 49,
+                "ticks": 12485693
+              },
+              {
+                "generation": 67,
+                "ticks": 12508839
+              }
+            ],
+            "total_ticks": 618282854
+          },
+          "traced": {
+            "max": {
+              "generation": 35,
+              "ticks": 56359545
+            },
+            "middle": [
+              {
+                "generation": 65,
+                "ticks": 12588822
+              },
+              {
+                "generation": 21,
+                "ticks": 12593327
+              }
+            ],
+            "total_ticks": 660426466
+          },
+          "traced_faster": 24,
+          "traced_slower": 26
+        },
+        "combined": {
+          "equal": 0,
+          "plain": {
+            "max": {
+              "generation": 97,
+              "ticks": 43196666
+            },
+            "middle": [
+              {
+                "generation": 49,
+                "ticks": 12492146
+              },
+              {
+                "generation": 27,
+                "ticks": 12533716
+              }
+            ],
+            "total_ticks": 624755943
+          },
+          "traced": {
+            "max": {
+              "generation": 35,
+              "ticks": 56368971
+            },
+            "middle": [
+              {
+                "generation": 65,
+                "ticks": 12608951
+              },
+              {
+                "generation": 21,
+                "ticks": 12628252
+              }
+            ],
+            "total_ticks": 672779430
+          },
+          "traced_faster": 24,
+          "traced_slower": 26
+        },
+        "direct": {
+          "equal": 0,
+          "plain": {
+            "max": {
+              "generation": 11,
+              "ticks": 2912317
+            },
+            "middle": [
+              {
+                "generation": 57,
+                "ticks": 10062
+              },
+              {
+                "generation": 75,
+                "ticks": 12072
+              }
+            ],
+            "total_ticks": 6473089
+          },
+          "traced": {
+            "max": {
+              "generation": 77,
+              "ticks": 2917453
+            },
+            "middle": [
+              {
+                "generation": 35,
+                "ticks": 9426
+              },
+              {
+                "generation": 81,
+                "ticks": 12480
+              }
+            ],
+            "total_ticks": 12352964
+          },
+          "traced_faster": 12,
+          "traced_slower": 38
+        }
+      }
+    }
+  },
+  {
+    "boot": 17,
+    "log_sha256": "8600481cc5e3eec6535e1afa074b27364a5d256837a3faedb2885a582923995a",
+    "order": {
+      "plain_first": {
+        "batch": {
+          "equal": 0,
+          "plain": {
+            "max": {
+              "generation": 70,
+              "ticks": 28233081
+            },
+            "middle": [
+              {
+                "generation": 14,
+                "ticks": 9525835
+              },
+              {
+                "generation": 32,
+                "ticks": 12212760
+              }
+            ],
+            "total_ticks": 596311725
+          },
+          "traced": {
+            "max": {
+              "generation": 88,
+              "ticks": 34419992
+            },
+            "middle": [
+              {
+                "generation": 58,
+                "ticks": 12525697
+              },
+              {
+                "generation": 68,
+                "ticks": 12579595
+              }
+            ],
+            "total_ticks": 705727319
+          },
+          "traced_faster": 21,
+          "traced_slower": 29
+        },
+        "combined": {
+          "equal": 0,
+          "plain": {
+            "max": {
+              "generation": 70,
+              "ticks": 28245138
+            },
+            "middle": [
+              {
+                "generation": 14,
+                "ticks": 9547575
+              },
+              {
+                "generation": 32,
+                "ticks": 12219958
+              }
+            ],
+            "total_ticks": 600248669
+          },
+          "traced": {
+            "max": {
+              "generation": 88,
+              "ticks": 34423465
+            },
+            "middle": [
+              {
+                "generation": 58,
+                "ticks": 12531305
+              },
+              {
+                "generation": 68,
+                "ticks": 12596353
+              }
+            ],
+            "total_ticks": 709587803
+          },
+          "traced_faster": 21,
+          "traced_slower": 29
+        },
+        "direct": {
+          "equal": 0,
+          "plain": {
+            "max": {
+              "generation": 78,
+              "ticks": 2989084
+            },
+            "middle": [
+              {
+                "generation": 42,
+                "ticks": 10067
+              },
+              {
+                "generation": 46,
+                "ticks": 10216
+              }
+            ],
+            "total_ticks": 3936944
+          },
+          "traced": {
+            "max": {
+              "generation": 82,
+              "ticks": 3015965
+            },
+            "middle": [
+              {
+                "generation": 44,
+                "ticks": 9014
+              },
+              {
+                "generation": 20,
+                "ticks": 9880
+              }
+            ],
+            "total_ticks": 3860484
+          },
+          "traced_faster": 41,
+          "traced_slower": 9
+        }
+      },
+      "traced_first": {
+        "batch": {
+          "equal": 0,
+          "plain": {
+            "max": {
+              "generation": 27,
+              "ticks": 34348736
+            },
+            "middle": [
+              {
+                "generation": 57,
+                "ticks": 12750047
+              },
+              {
+                "generation": 69,
+                "ticks": 15593825
+              }
+            ],
+            "total_ticks": 680265875
+          },
+          "traced": {
+            "max": {
+              "generation": 11,
+              "ticks": 30973686
+            },
+            "middle": [
+              {
+                "generation": 41,
+                "ticks": 12607038
+              },
+              {
+                "generation": 69,
+                "ticks": 15352187
+              }
+            ],
+            "total_ticks": 684714609
+          },
+          "traced_faster": 24,
+          "traced_slower": 26
+        },
+        "combined": {
+          "equal": 0,
+          "plain": {
+            "max": {
+              "generation": 27,
+              "ticks": 34366595
+            },
+            "middle": [
+              {
+                "generation": 57,
+                "ticks": 12767973
+              },
+              {
+                "generation": 69,
+                "ticks": 15598316
+              }
+            ],
+            "total_ticks": 684184352
+          },
+          "traced": {
+            "max": {
+              "generation": 11,
+              "ticks": 30978150
+            },
+            "middle": [
+              {
+                "generation": 41,
+                "ticks": 12611680
+              },
+              {
+                "generation": 69,
+                "ticks": 15357624
+              }
+            ],
+            "total_ticks": 694628818
+          },
+          "traced_faster": 24,
+          "traced_slower": 26
+        },
+        "direct": {
+          "equal": 0,
+          "plain": {
+            "max": {
+              "generation": 7,
+              "ticks": 2925674
+            },
+            "middle": [
+              {
+                "generation": 53,
+                "ticks": 15629
+              },
+              {
+                "generation": 5,
+                "ticks": 16175
+              }
+            ],
+            "total_ticks": 3918477
+          },
+          "traced": {
+            "max": {
+              "generation": 1,
+              "ticks": 3059409
+            },
+            "middle": [
+              {
+                "generation": 55,
+                "ticks": 18682
+              },
+              {
+                "generation": 53,
+                "ticks": 18779
+              }
+            ],
+            "total_ticks": 9914209
+          },
+          "traced_faster": 9,
+          "traced_slower": 41
+        }
+      }
+    }
+  },
+  {
+    "boot": 18,
+    "log_sha256": "361b4129ae2d91f3b74b05ab1db6b7eceb68a8affc2aa210be2d07b541d3a31f",
+    "order": null
+  },
+  {
+    "boot": 19,
+    "log_sha256": "b83cb4d13abd040b36099567ef41617da958e315d281639e99adf05d9241dfb2",
+    "order": null
+  },
+  {
+    "boot": 20,
+    "log_sha256": "7c1b098eaf9fa5c7246fbe92fe8e47aa588c79558841cda3d83abfc49773672b",
+    "order": null
+  },
+  {
+    "boot": 21,
+    "log_sha256": "7cc4f4ec74640c4417a7f3cc325420eb9b1c36b24eebf144cac337815baf36e8",
+    "order": null
+  },
+  {
+    "boot": 22,
+    "log_sha256": "224c3c432d5a68e92eb840687e21df42b64be57bc0a1400ff87c564504f473a7",
+    "order": null
+  },
+  {
+    "boot": 23,
+    "log_sha256": "c1f4415d6c8ecb081e60d53adc504b64e8f39b4a565b1e057545e8bd4bc00970",
+    "order": null
+  },
+  {
+    "boot": 24,
+    "log_sha256": "028450de035b9bf490dc1aea21f954bc30e4e407976217e011b940d81411b381",
+    "order": null
+  },
+  {
+    "boot": 25,
+    "log_sha256": "d6a53b2d7e6cf869c058f03ec772ef3bd36f42701eb58b2e47209f4da19972fe",
+    "order": null
+  },
+  {
+    "boot": 26,
+    "log_sha256": "7564bc8efeb4070b801348ddd265a2a60e2756fb35b79c7506ef95bd965e80ee",
+    "order": null
+  },
+  {
+    "boot": 27,
+    "log_sha256": "50f3404d5bde96adeccc3e318fd2153e7aafba6f912ce2adcab1988834968c0f",
+    "order": null
+  },
+  {
+    "boot": 28,
+    "log_sha256": "b99bb20a0fb299b981be5843074536c6fa7edf3bd979cdf568767205bdb9881d",
+    "order": {
+      "plain_first": {
+        "batch": {
+          "equal": 0,
+          "plain": {
+            "max": {
+              "generation": 60,
+              "ticks": 25088871
+            },
+            "middle": [
+              {
+                "generation": 62,
+                "ticks": 9454070
+              },
+              {
+                "generation": 30,
+                "ticks": 9474357
+              }
+            ],
+            "total_ticks": 540305557
+          },
+          "traced": {
+            "max": {
+              "generation": 62,
+              "ticks": 43553434
+            },
+            "middle": [
+              {
+                "generation": 70,
+                "ticks": 9407611
+              },
+              {
+                "generation": 4,
+                "ticks": 9459396
+              }
+            ],
+            "total_ticks": 657411146
+          },
+          "traced_faster": 25,
+          "traced_slower": 25
+        },
+        "combined": {
+          "equal": 0,
+          "plain": {
+            "max": {
+              "generation": 60,
+              "ticks": 25093323
+            },
+            "middle": [
+              {
+                "generation": 62,
+                "ticks": 9475105
+              },
+              {
+                "generation": 30,
+                "ticks": 9493257
+              }
+            ],
+            "total_ticks": 552833331
+          },
+          "traced": {
+            "max": {
+              "generation": 62,
+              "ticks": 43937589
+            },
+            "middle": [
+              {
+                "generation": 18,
+                "ticks": 9417376
+              },
+              {
+                "generation": 10,
+                "ticks": 9469784
+              }
+            ],
+            "total_ticks": 661731846
+          },
+          "traced_faster": 23,
+          "traced_slower": 27
+        },
+        "direct": {
+          "equal": 0,
+          "plain": {
+            "max": {
+              "generation": 36,
+              "ticks": 3053786
+            },
+            "middle": [
+              {
+                "generation": 86,
+                "ticks": 9372
+              },
+              {
+                "generation": 22,
+                "ticks": 11605
+              }
+            ],
+            "total_ticks": 12527774
+          },
+          "traced": {
+            "max": {
+              "generation": 48,
+              "ticks": 3008871
+            },
+            "middle": [
+              {
+                "generation": 44,
+                "ticks": 7040
+              },
+              {
+                "generation": 16,
+                "ticks": 8194
+              }
+            ],
+            "total_ticks": 4320700
+          },
+          "traced_faster": 43,
+          "traced_slower": 7
+        }
+      },
+      "traced_first": {
+        "batch": {
+          "equal": 0,
+          "plain": {
+            "max": {
+              "generation": 31,
+              "ticks": 37586530
+            },
+            "middle": [
+              {
+                "generation": 51,
+                "ticks": 9511568
+              },
+              {
+                "generation": 95,
+                "ticks": 12396114
+              }
+            ],
+            "total_ticks": 618188368
+          },
+          "traced": {
+            "max": {
+              "generation": 97,
+              "ticks": 34397578
+            },
+            "middle": [
+              {
+                "generation": 21,
+                "ticks": 9500645
+              },
+              {
+                "generation": 5,
+                "ticks": 9510450
+              }
+            ],
+            "total_ticks": 626358633
+          },
+          "traced_faster": 19,
+          "traced_slower": 31
+        },
+        "combined": {
+          "equal": 0,
+          "plain": {
+            "max": {
+              "generation": 31,
+              "ticks": 37700941
+            },
+            "middle": [
+              {
+                "generation": 51,
+                "ticks": 9601508
+              },
+              {
+                "generation": 95,
+                "ticks": 12402979
+              }
+            ],
+            "total_ticks": 627554288
+          },
+          "traced": {
+            "max": {
+              "generation": 97,
+              "ticks": 34423266
+            },
+            "middle": [
+              {
+                "generation": 21,
+                "ticks": 9525580
+              },
+              {
+                "generation": 69,
+                "ticks": 9655110
+              }
+            ],
+            "total_ticks": 644773018
+          },
+          "traced_faster": 20,
+          "traced_slower": 30
+        },
+        "direct": {
+          "equal": 0,
+          "plain": {
+            "max": {
+              "generation": 85,
+              "ticks": 2998686
+            },
+            "middle": [
+              {
+                "generation": 95,
+                "ticks": 6865
+              },
+              {
+                "generation": 15,
+                "ticks": 8313
+              }
+            ],
+            "total_ticks": 9365920
+          },
+          "traced": {
+            "max": {
+              "generation": 1,
+              "ticks": 3142686
+            },
+            "middle": [
+              {
+                "generation": 67,
+                "ticks": 8753
+              },
+              {
+                "generation": 69,
+                "ticks": 9230
+              }
+            ],
+            "total_ticks": 18414385
+          },
+          "traced_faster": 9,
+          "traced_slower": 41
+        }
+      }
+    }
+  },
+  {
+    "boot": 29,
+    "log_sha256": "8dd0a4fef90039841e1d859cb2100b8dfbf7cbb383f98888946af0d9cfa0a71a",
+    "order": null
+  },
+  {
+    "boot": 30,
+    "log_sha256": "c85340dcfb08c3db28d2888661916d77c51c5222ebcd926172a271a10f3d8078",
+    "order": null
+  }
+]

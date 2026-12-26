@@ -1,0 +1,1 @@
+PASS [board=qemu_virt_aarch64]: found marker "collector fault verified, 32 drops with retained ring, root boot observations returned by CC and agentctl; invalid requests rejected; repeat stable"

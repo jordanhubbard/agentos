@@ -1,0 +1,10 @@
+#492 after f028d308. Test larger matched requester and serial
+reservations (4000/100000 and 8000/200000 us) with collector 2000/50000.
+Keep 4% shares, original guest clocks, 56 extra refills, pressure,
+priorities, original status traffic, ordered loss and collector
+recovery, producer, timing points and 1 second drain deadline.
+Three paired QEMU boots each in crossover order. Require binding
+and image identity, median rate loss <5% and p99 increase <10% per
+scope on each boot. Also report absolute plain and traced timings.
+No retries or deadline exceptions. Reject on any miss, no adoption
+before fresh 30-boot qualification and gate. Lab only.

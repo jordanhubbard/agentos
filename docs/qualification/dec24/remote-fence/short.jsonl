@@ -1,0 +1,5 @@
+{"reply":{"active":0,"counters":[0,0,0,0],"epoch":1,"result":4,"retired":0,"seq":1},"request":"1 status"}
+{"reply":{"active":0,"counters":[0,0,0,0],"epoch":1,"result":5,"retired":0,"seq":2},"request":"2 start 1 2"}
+{"reply":{"active":1,"counters":[105,0,109,0],"epoch":1,"result":4,"retired":0,"seq":3},"request":"3 start 1 1"}
+{"reply":{"active":1,"counters":[1915,0,1918,0],"epoch":1,"result":4,"retired":0,"seq":4},"request":"4 status"}
+{"reply":{"active":1,"counters":[3701,0,3704,0],"epoch":1,"result":4,"retired":0,"seq":5},"request":"5 status"}

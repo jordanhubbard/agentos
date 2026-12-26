@@ -1,0 +1,2 @@
+[1798270078.385606] [madmax:2615017:0]          select.c:652  UCX  ERROR   no active messages transport to <no debug data>: self/memory - iface id and iface address differ (17912959474294876667 vs 9372494227297848175), tcp/lo - no route to 6.20.168.141:2955
+[1798270090.848910] [madmax:2645257:0]     ucp_context.c:1349 UCX  WARN  network device 'br0' is not available, please use one or more of: 'flannel.1'(tcp), 'gpd0'(tcp), 'lo'(tcp), 'tailscale0'(tcp)

@@ -1,0 +1,8 @@
+03ccb847. AArch64 QEMU TCG. Root binds serial context to existing IRQ
+notification. Compare default requester vs sporadic requester at maximum and
+two extra refills. Same 2000/50000 us, priorities and object sizes. Keep
+original authority, protocol, loss and recovery, 100 interleaved generations,
+one final signal, complete 8-word STATUS checks, original baselines and
+one second cutoff. Three pilots per group on CPUs 20-23. Require all
+six strict rate loss and p99 limits (<5% and <10%) every time before
+further promotion testing. Never admit private binding to ordinary gate.

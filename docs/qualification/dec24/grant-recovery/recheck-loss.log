@@ -1,0 +1,186 @@
+   Compiling proc-macro2 v1.0.107
+   Compiling quote v1.0.47
+   Compiling unicode-ident v1.0.24
+   Compiling libc v0.2.189
+   Compiling shlex v2.0.1
+   Compiling find-msvc-tools v0.1.12
+   Compiling pkg-config v0.3.34
+   Compiling stable_deref_trait v1.2.1
+   Compiling cfg-if v1.0.4
+   Compiling pin-project-lite v0.2.17
+   Compiling serde_core v1.0.229
+   Compiling vcpkg v0.2.15
+   Compiling version_check v0.9.5
+   Compiling once_cell v1.21.4
+   Compiling bytes v1.12.1
+   Compiling generic-array v0.14.7
+   Compiling rustversion v1.0.23
+   Compiling writeable v0.6.4
+   Compiling itoa v1.0.18
+   Compiling litemap v0.8.3
+   Compiling syn v3.0.5
+   Compiling syn v2.0.119
+   Compiling serde v1.0.229
+   Compiling futures-core v0.3.34
+   Compiling equivalent v1.0.2
+   Compiling hashbrown v0.17.1
+   Compiling jobserver v0.1.35
+   Compiling typenum v1.20.1
+   Compiling icu_properties_data v2.3.0
+   Compiling socket2 v0.6.5
+   Compiling mio v1.2.3
+   Compiling cc v1.4.6
+   Compiling bitflags v2.13.2
+   Compiling utf8_iter v1.0.4
+   Compiling icu_normalizer_data v2.3.0
+   Compiling indexmap v2.14.2
+   Compiling tokio v1.53.1
+   Compiling memchr v2.8.3
+   Compiling fnv v1.0.7
+   Compiling foreign-types-shared v0.1.1
+   Compiling openssl v0.10.81
+   Compiling foreign-types v0.3.2
+   Compiling http v0.2.12
+   Compiling tracing-core v0.1.36
+   Compiling smallvec v1.16.1
+   Compiling futures-sink v0.3.34
+   Compiling slab v0.4.12
+   Compiling native-tls v0.2.18
+   Compiling futures-io v0.3.34
+   Compiling futures-task v0.3.34
+   Compiling semver v1.0.28
+   Compiling httparse v1.10.1
+   Compiling futures-util v0.3.34
+   Compiling rustc_version v0.4.1
+   Compiling openssl-sys v0.9.117
+   Compiling zstd-sys v2.1.0+zstd.1.5.7
+   Compiling tracing v0.1.44
+   Compiling block-buffer v0.10.4
+   Compiling crypto-common v0.1.7
+   Compiling utf8parse v0.2.2
+   Compiling openssl-probe v0.2.1
+   Compiling log v0.4.34
+   Compiling percent-encoding v2.3.2
+   Compiling try-lock v0.2.5
+   Compiling form_urlencoded v1.2.2
+   Compiling want v0.3.1
+   Compiling anstyle-parse v1.0.0
+   Compiling digest v0.10.7
+   Compiling curve25519-dalek v4.1.3
+   Compiling http-body v0.4.6
+   Compiling encoding_rs v0.8.41
+   Compiling socket2 v0.5.10
+   Compiling futures-channel v0.3.34
+   Compiling crc32fast v1.5.2
+   Compiling zmij v1.0.23
+   Compiling httpdate v1.0.3
+   Compiling getrandom v0.4.3
+   Compiling synstructure v0.13.2
+   Compiling is_terminal_polyfill v1.70.2
+   Compiling cpufeatures v0.2.17
+   Compiling rustix v1.1.4
+   Compiling tower-service v0.3.3
+   Compiling portable-atomic v1.15.0
+   Compiling zstd-safe v7.3.0
+   Compiling colorchoice v1.0.5
+   Compiling anstyle v1.0.14
+   Compiling tokio-util v0.7.19
+   Compiling anstyle-query v1.1.5
+   Compiling anstream v1.0.0
+   Compiling signature v2.2.0
+   Compiling anyhow v1.0.104
+   Compiling adler2 v2.0.1
+   Compiling serde_json v1.0.151
+   Compiling winnow v0.7.15
+   Compiling base64 v0.21.7
+   Compiling strsim v0.11.1
+   Compiling h2 v0.3.27
+   Compiling multiversion_no_op v1.0.0
+   Compiling scopeguard v1.2.0
+   Compiling heck v0.5.0
+   Compiling linux-raw-sys v0.12.1
+   Compiling subtle v2.6.1
+   Compiling unicode-width v0.2.2
+   Compiling zeroize v1.9.0
+   Compiling simd-adler32 v0.3.10
+   Compiling ryu v1.0.23
+   Compiling core_detect v1.0.0
+   Compiling zerovec-derive v0.11.6
+   Compiling zerofrom-derive v0.1.7
+   Compiling yoke-derive v0.8.2
+   Compiling displaydoc v0.2.7
+   Compiling serde_derive v1.0.229
+   Compiling openssl-macros v0.1.1
+   Compiling multiversion-macros v0.9.0
+   Compiling curve25519-dalek-derive v0.1.1
+   Compiling simdutf8 v0.1.5
+   Compiling zerofrom v0.1.8
+   Compiling yoke v0.8.3
+   Compiling clap_lex v1.1.1
+   Compiling toml_write v0.1.2
+   Compiling zerovec v0.11.8
+   Compiling zerotrie v0.2.5
+   Compiling clap_builder v4.6.7
+   Compiling multiversion v0.9.0
+   Compiling tinystr v0.8.4
+   Compiling potential_utf v0.1.6
+   Compiling icu_locale_core v2.3.0
+   Compiling icu_collections v2.3.0
+   Compiling hyper v0.14.32
+   Compiling icu_provider v2.3.1
+   Compiling icu_normalizer v2.3.0
+   Compiling icu_properties v2.3.0
+   Compiling serde_spanned v0.6.9
+   Compiling tokio-native-tls v0.3.1
+   Compiling toml_datetime v0.6.11
+   Compiling serde_urlencoded v0.7.1
+   Compiling toml_edit v0.22.27
+   Compiling hyper-tls v0.5.0
+   Compiling idna_adapter v1.2.2
+   Compiling miniz_oxide v0.9.1
+   Compiling idna v1.1.0
+   Compiling clap_derive v4.6.7
+   Compiling url v2.5.8
+   Compiling console v0.15.11
+   Compiling rustls-pemfile v1.0.4
+   Compiling ed25519 v2.2.3
+   Compiling sha2 v0.10.9
+   Compiling fastrand v2.5.0
+   Compiling ipnet v2.12.2
+   Compiling number_prefix v0.4.0
+   Compiling mime v0.3.17
+   Compiling sync_wrapper v0.1.2
+   Compiling clap v4.6.7
+   Compiling reqwest v0.11.27
+   Compiling ed25519-dalek v2.2.0
+   Compiling toml v0.8.23
+   Compiling indicatif v0.17.11
+   Compiling flate2 v1.1.10
+   Compiling tempfile v3.27.0
+   Compiling zstd v0.13.3
+   Compiling xtask v0.8.0 (/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/recheck/xtask)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 25.41s
+     Running `_build/cargo/debug/xtask guest-profile --resolve-alias ubuntu`
+    Blocking waiting for file lock on package cache
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.12s
+     Running `_build/cargo/debug/xtask guest-profile --profile ubuntu-e2e.toml --print-control-type`
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.10s
+     Running `_build/cargo/debug/xtask guest-profile --profile ubuntu-e2e.toml --placement default --print-ram-size`
+cc -std=c11 -O2 -Wall -Wextra -Werror -shared -fPIC tests/platform/epoch_provider.c -lcrypto -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/recheck/_build/tmp/epoch-provider.so
+cc -std=c11 -O2 -Wall -Wextra -Werror -pthread tests/platform/epoch_probe.c -lnbd -lcrypto -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/recheck/_build/tmp/epoch-probe
+AOS_EPOCH_TOOLS="/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/recheck/_build/tmp" AOS_LIVE_MIGRATION=pages \
+AOS_FP_SOURCE_RAM=file AOS_RECEIVER_PERIOD="${AOS_LIVE_PERIOD:-seven-refill}" AOS_RECEIVER_IPC=1 \
+AOS_FP_VERIFY=parallel AOS_FP_STORAGE=transfer AOS_FP_PRECOPY=copy \
+AOS_FP_JOB=background-plain AOS_FP_WORKLOAD=clock AOS_FP_STAGE=stop-read \
+AOS_FP_BACKOFF="${AOS_LIVE_BACKOFF:-context}" AOS_FP_TARGET_SCAN="${AOS_FP_TARGET_SCAN:-planned-parallel}" \
+cargo xtask qualify checkpoint-fp-move
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.09s
+     Running `_build/cargo/debug/xtask qualify checkpoint-fp-move`
+Qualification evidence: /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/recheck/_build/evidence/checkpoint-fp-move-TKEjZ1
+[xtask:test] console rule 1 fired (1/1)
+[xtask:test] CC console matched prompt marker "# "
+[xtask:test] console prompt_ms=13583 remaining_ms=136416 probe_window_ms=60000
+[xtask:test] sending console probe (92 bytes)
+[xtask:test] console probe sent; waiting for marker "agentos-net-roundtrip"
+[xtask:test] console proof_ms=2945 total_ms=16528
+{"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 0"},"elapsed_ms":136209,"error":null,"evidence":{"activated":false,"bad_status_rejected":true,"board_stream":false,"boot_block_instance_verified":true,"carrier_mismatch_rejected":true,"clock":{"cntvoff":18446744069020244950,"cval":5280449120,"frequency_mismatch_rejected":true,"receiver_counter":590999303},"committed_owner":"target-2","context_attempts":1,"context_drain":false,"context_paced":false,"context_split":false,"cut":"434c16732b5f18646f4c270cdd44cb4ee3dfeb05bff98b0b0ac4a94d1524263a","disk_sha256":"ffff9d48f7a24d12b9b1699e386dc295bc8b04dfbebe8218aecc71d0d835113c","export":{"carrier":1,"counter_hz":62500000,"cpu_sha256":"24b24bb3b49f660deb5ef232fcea775898f36855901923dae4334b222ee7e72d","devices_sha256":"ad36b232342a82b121e234f97bd11db3df43c416e199601ea25e75c831b42e38","extents":2,"format":"arm64-le-v7-el0","fp_sha256":"838307c0302165e6b34c5cf9884fd9cb61e29c96e9786d8e863c6791fa600810","gpa":1073741824,"interrupts_sha256":"12769c90e5805cc17b0600fb164457f988fe2b00b7072f63ee2b11c631626020","mac":[2,0,0,0,0,1],"net_status_negotiated":1,"occupied_lrs":0,"queued":0,"ram_bytes":536870912,"ram_sha256":"88e62aba2cb4ac2776463600396d175b12c8ea6b630e5db02192d5388c9f559f","restorable":false,"user_words":36,"vcpu_words":24,"virtual_ticks":5280305969},"fence_read":true,"grant_revoked":true,"incompatible_distributor_rejected":true,"instance":"18f447be7c1e3eb5","live_fault":"loss","occupied_lr_rejected":true,"overlap_rejected":true,"readback":{"carrier":1,"counter_hz":62500000,"cpu_sha256":"24b24bb3b49f660deb5ef232fcea775898f36855901923dae4334b222ee7e72d","devices_sha256":"ad36b232342a82b121e234f97bd11db3df43c416e199601ea25e75c831b42e38","extents":2,"format":"arm64-le-v7-el0","fp_sha256":"838307c0302165e6b34c5cf9884fd9cb61e29c96e9786d8e863c6791fa600810","gpa":1073741824,"interrupts_sha256":"12769c90e5805cc17b0600fb164457f988fe2b00b7072f63ee2b11c631626020","mac":[2,0,0,0,0,1],"net_status_negotiated":1,"occupied_lrs":0,"queued":0,"ram_bytes":536870912,"ram_sha256":"88e62aba2cb4ac2776463600396d175b12c8ea6b630e5db02192d5388c9f559f","receiver_scan":{"expected":"88e62aba2cb4ac2776463600396d175b12c8ea6b630e5db02192d5388c9f559f","frames":256,"mode":"planned-parallel","phase":"receiver-scan","qmp_us":436274,"scan_us":253905,"sha256":"88e62aba2cb4ac2776463600396d175b12c8ea6b630e5db02192d5388c9f559f","total_us":436460},"restorable":false,"user_words":36,"vcpu_words":24,"virtual_ticks":5280305969},"ring_cuts":[{"chain_rejections":[],"invalid_avail_rejected":true,"posted":0,"queue":0,"size":128,"used":33,"used_mismatch_rejected":true},{"chain_rejections":["head","duplicate","cycle","direction","metadata","gpa"],"invalid_avail_rejected":true,"posted":100,"queue":1,"size":128,"used":28,"used_mismatch_rejected":true},{"chain_rejections":[],"invalid_avail_rejected":true,"posted":0,"queue":2,"size":128,"used":20,"used_mismatch_rejected":true},{"chain_rejections":["head","duplicate","cycle","direction","metadata","gpa"],"invalid_avail_rejected":true,"posted":128,"queue":3,"size":128,"used":94,"used_mismatch_rejected":true},{"chain_rejections":[],"invalid_avail_rejected":true,"posted":0,"queue":4,"size":128,"used":2765,"used_mismatch_rejected":true}],"running_writers":0,"scope":"granted receiver lost after dispatch intent","source_records":15,"standby_ms":9519,"stop_read":true,"switch_connected":false,"wrong_mac_rejected":true,"wrong_volume_rejected":true},"passed":true,"schema":1,"suite":"checkpoint-fp-move"}

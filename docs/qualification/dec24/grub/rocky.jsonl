@@ -1,0 +1,20 @@
+{"event":{"bytes":3239936,"cfg_sha256":"55a2315281dbf4355a17aa2d92e0a2cab1d798934c9039333507cda0da17f77f","loader":"2.12","packages":["d8110b97b6fb6da40449c74b9cb527f02965dffaae8344399a711617f5a69249","07ef0179d3cfa36adc9f75f7710984aa5693cb587b319b2c7f48fcda939be703","588adef32c4e4cb41f3cb82a0d0d24e5200e69071f4febeda91a84889217b2d1","9dbe44fb101e428c674b299011d1f20248222ce781e7f9bd2d0336a3b39520b1"],"slot_sha256":"f2caa563286d6430e88885e6d8c1588a7b4dee43e7eab76a0b9d2e7f91a117aa","tool":"/var/tmp/aos-m0mPda/.tmpvs2Tuw/2.12/usr/bin/grub-mkstandalone (GRUB) 2.12-1ubuntu7"},"us":177813113}
+{"event":{"bytes":3862528,"cfg_sha256":"269cc03078ffd7b3e5eddd94d5a92694f4fd50f129222b54b3f43de09603b15f","loader":"2.14","packages":["d8110b97b6fb6da40449c74b9cb527f02965dffaae8344399a711617f5a69249","07ef0179d3cfa36adc9f75f7710984aa5693cb587b319b2c7f48fcda939be703","588adef32c4e4cb41f3cb82a0d0d24e5200e69071f4febeda91a84889217b2d1","9dbe44fb101e428c674b299011d1f20248222ce781e7f9bd2d0336a3b39520b1"],"slot_sha256":"60b922a4d7274dcf8b153c641e71b140f795aceea4b25790071bad1fbfaca01b","tool":"/var/tmp/aos-m0mPda/.tmpvs2Tuw/2.14/usr/bin/grub-mkstandalone (GRUB) 2.14-2ubuntu2.1"},"us":177857567}
+{"event":{"console_sha256":"260acca4f4a68d2675813e24383e2eff628431691a0beac404376dc49e6869b9","qemu_pid":3806438,"stage":"root"},"us":302967456}
+{"event":{"efi_checked":"root","esp_sha256":"d27c7c24db1e89958a3c2249b894180e431a35b231b8630ee0b50666c7e1391c","mbr_sha256":"e806299fdea409a077e452db13006d5655f09dc7e45bea34b630af4dc8ca83c5"},"us":303120988}
+{"event":{"elapsed_ms":220875,"passed":"session"},"us":528526616}
+{"event":{"console_sha256":"338fc5fa5f622892cfc341a60801c69f3d0465d9d654cc933bedc76bbf3db7a2","pty_sha256":"f1079ec643689cbb463c3969377067527e5c0b06717cc2ac747bc2ebf9b07de9","qemu_pid":4070454,"stage":"session"},"us":528536812}
+{"event":{"efi_checked":"session","esp_sha256":"b4797744b23f448769d39dde35d2193e44252abfa90de641d22b15fac7b32585","mbr_sha256":"e806299fdea409a077e452db13006d5655f09dc7e45bea34b630af4dc8ca83c5"},"us":528697068}
+{"event":{"authenticated_loader":"2.12","boot":"session"},"us":528726629}
+{"event":{"damaged_loader_refused":true},"us":528746566}
+{"event":{"offset":8592017920,"readback":"60b922a4d7274dcf8b153c641e71b140f795aceea4b25790071bad1fbfaca01b","upgraded":true},"us":528778638}
+{"event":{"elapsed_ms":168595,"passed":"restart"},"us":697391187}
+{"event":{"console_sha256":"a0e95998e94c67e6b139b01dc177dfee807d5c7ccec7e6c84cc6cee7532748b8","pty_sha256":"388a953e8ab66360054591fb397c09c4ac410a8c33c88bd42bf22cf1c080b094","qemu_pid":334108,"stage":"restart"},"us":697399329}
+{"event":{"efi_checked":"restart","esp_sha256":"83d99476b13248649ee1576fda9396b50c4e6ac9c853709f5b438a6fb57b6967","mbr_sha256":"e806299fdea409a077e452db13006d5655f09dc7e45bea34b630af4dc8ca83c5"},"us":697554168}
+{"event":{"authenticated_loader":"2.14","boot":"restart"},"us":697583178}
+{"event":{"offset":8592017920,"readback":"f2caa563286d6430e88885e6d8c1588a7b4dee43e7eab76a0b9d2e7f91a117aa","upgraded":false},"us":697610705}
+{"event":{"elapsed_ms":169464,"passed":"rollback"},"us":867083360}
+{"event":{"console_sha256":"6137cec27cecce2be0b853874d829a870ee87677dd9ce6ee0c2a0655d61e373f","pty_sha256":"9e9af2fecab75f1c61bd316d7081e2cdeb7a5126e45e02f3d0afc7241d46950f","qemu_pid":691631,"stage":"rollback"},"us":867093219}
+{"event":{"efi_checked":"rollback","esp_sha256":"cd18bf0d535c387a8380de1b4f31cf2bd6dce315de22ce6fe8ae04ef939924bf","mbr_sha256":"e806299fdea409a077e452db13006d5655f09dc7e45bea34b630af4dc8ca83c5"},"us":867246243}
+{"event":{"authenticated_loader":"2.12","boot":"rollback"},"us":867264577}
+{"event":{"identity":[["f2735b02-4c27-4a1e-87df-694bc88e4aa9","80e83ccc618a49698620bd5a23f7e750","00d02c62-b02b-4d03-9777-15547210509b"],["8aeb84b0-dc95-4f82-8cef-ded605db865e","80e83ccc618a49698620bd5a23f7e750","00d02c62-b02b-4d03-9777-15547210509b"],["6d6bab45-c502-4b51-b343-adf2780964b1","80e83ccc618a49698620bd5a23f7e750","00d02c62-b02b-4d03-9777-15547210509b"]],"qemu_pids":[3806438,4070454,334108,691631],"shutdowns":3},"us":867273330}

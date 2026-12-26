@@ -1,0 +1,22 @@
+{
+  "elapsed_ms": 86751,
+  "error": null,
+  "evidence": {
+    "id": "18f31996155e730a",
+    "restore_probe_ms": 8284,
+    "scope": "etcd process loss, controller survived",
+    "shell": 136,
+    "time": [
+      22.07,
+      31.99,
+      44.32
+    ],
+    "transfer": {
+      "bytes": 216759213,
+      "stop_to_running_ms": 1899
+    }
+  },
+  "passed": true,
+  "schema": 1,
+  "suite": "cluster-restart"
+}

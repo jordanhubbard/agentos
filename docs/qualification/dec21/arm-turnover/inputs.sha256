@@ -1,0 +1,4 @@
+6b37248b45ece2ae49cdfcad8013e2bb309335884d626721b02c80aedb9c4f75  xtask/src/qualification/arm/sd.rs
+07edd260a80520d7a0654289b465561b61d24e429ddcff774658086c575e953b  xtask/src/qualification/provision.rs
+370c4825d46581b36594937ee87627cca6832b8c64469c1a08e81496cd015755  xtask/src/qualification/provision/efi.rs
+428174180faabb3f69893ad247eaab6feab70b82dad0f588af2515a90bdd12b0  xtask/src/qualification/provision/kit.rs

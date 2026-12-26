@@ -1,0 +1,11 @@
+--- a/platform/blk-virt/vmm_virtio_blk.c
++++ b/platform/blk-virt/vmm_virtio_blk.c
+@@ -190,7 +190,7 @@
+ #if defined(AGENTOS_GUEST_EXPORT_TEST) && defined(AGENTOS_GUEST_EL0_TEST)
+     /* Observe completions on the existing VMM event loop. Never leave
+      * admission disabled while the guest runs between capture attempts. */
+-    if (resp_n && (drain_generation & 1u) && aos_vmm_virtio_blk_idle()) {
++    if (false && resp_n && (drain_generation & 1u) && aos_vmm_virtio_blk_idle()) {
+         publish_drain(drain_generation + 1);
+     }
+ #endif

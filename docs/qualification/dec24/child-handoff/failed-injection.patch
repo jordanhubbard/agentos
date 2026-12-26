@@ -1,0 +1,11 @@
+--- a/tests/child-spawn/parent_pd.c
++++ b/tests/child-spawn/parent_pd.c
+@@ -849,7 +849,7 @@
+     /* A signal is no memory ownership barrier against a hostile writer.
+      * Withdraw the mapping using the cap used to create it. This child
+      * has no VSpace cap and cannot establish an alias. */
+-    if (seL4_ARM_Page_Unmap(AOS_CHILD_SPAWN_GIFT_COPY_SLOT) != seL4_NoError ||
++    if (seL4_NoError != seL4_NoError ||
+         seL4_CNode_Delete(result.cnode, AOS_CHILD_SPAWN_CHILD_FRAME_SLOT,
+                           AOS_CHILD_SPAWN_CHILD_CNODE_BITS) != seL4_NoError)
+         fail("[child-spawn-parent] FAIL response handoff\n");

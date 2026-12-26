@@ -1,0 +1,128 @@
+{
+  "compact": [
+    {
+      "long_wait": 0,
+      "pairs": 0,
+      "peer_return": 0,
+      "with_wait": 0
+    },
+    {
+      "long_wait": 0,
+      "pairs": 0,
+      "peer_return": 0,
+      "with_wait": 0
+    }
+  ],
+  "large-compact": [
+    {
+      "long_wait": 267,
+      "pairs": 5225,
+      "peer_return": 0,
+      "with_wait": 5225
+    },
+    {
+      "long_wait": 4,
+      "pairs": 52,
+      "peer_return": 0,
+      "with_wait": 52
+    }
+  ],
+  "legacy": [
+    {
+      "long_wait": 0,
+      "pairs": 0,
+      "peer_return": 0,
+      "with_wait": 0
+    },
+    {
+      "long_wait": 0,
+      "pairs": 0,
+      "peer_return": 0,
+      "with_wait": 0
+    }
+  ],
+  "passive": [
+    {
+      "long_wait": 0,
+      "pairs": 0,
+      "peer_return": 0,
+      "with_wait": 0
+    },
+    {
+      "long_wait": 0,
+      "pairs": 0,
+      "peer_return": 0,
+      "with_wait": 0
+    }
+  ],
+  "role-legacy": [
+    {
+      "long_wait": 271,
+      "pairs": 3277,
+      "peer_return": 0,
+      "with_wait": 3277
+    },
+    {
+      "long_wait": 10,
+      "pairs": 56,
+      "peer_return": 0,
+      "with_wait": 56
+    }
+  ],
+  "role-passive": [
+    {
+      "long_wait": 0,
+      "pairs": 0,
+      "peer_return": 0,
+      "with_wait": 0
+    },
+    {
+      "long_wait": 0,
+      "pairs": 0,
+      "peer_return": 0,
+      "with_wait": 0
+    }
+  ],
+  "same-compact": [
+    {
+      "long_wait": 224,
+      "pairs": 2650,
+      "peer_return": 0,
+      "with_wait": 2650
+    },
+    {
+      "long_wait": 3,
+      "pairs": 23,
+      "peer_return": 0,
+      "with_wait": 23
+    }
+  ],
+  "same-legacy": [
+    {
+      "long_wait": 237,
+      "pairs": 2988,
+      "peer_return": 0,
+      "with_wait": 2988
+    },
+    {
+      "long_wait": 15,
+      "pairs": 67,
+      "peer_return": 0,
+      "with_wait": 67
+    }
+  ],
+  "same-passive": [
+    {
+      "long_wait": 0,
+      "pairs": 0,
+      "peer_return": 0,
+      "with_wait": 0
+    },
+    {
+      "long_wait": 0,
+      "pairs": 0,
+      "peer_return": 0,
+      "with_wait": 0
+    }
+  ]
+}

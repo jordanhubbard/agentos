@@ -1,0 +1,8 @@
+PASS [board=qemu_virt_aarch64]: found marker "[rt] network isolation: expected VMM data fault verified"
+PASS [board=qemu_virt_aarch64]: found marker "[rt] network isolation: expected VMM data fault verified"
+PASS [board=qemu_virt_aarch64]: found marker "[rt] network isolation: expected VMM data fault verified"
+PASS [board=qemu_virt_aarch64]: found marker "[rt] network isolation: expected VMM data fault verified"
+PASS [board=qemu_virt_aarch64]: found marker "[rt] network isolation: expected VMM data fault verified"
+PASS [board=qemu_virt_aarch64]: found marker "[rt] network isolation: expected VMM data fault verified"
+PASS [board=qemu_virt_aarch64]: found marker "[rt] network isolation: expected VMM data fault verified"
+PASS [board=qemu_virt_aarch64]: found marker "[rt] network isolation: expected VMM data fault verified"

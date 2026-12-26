@@ -1,0 +1,9 @@
+[rt] two PCI media initialized by block driver
+PASS [board=x86_64_generic_vtx]: found marker "PCI disk challenge passed; two host PCI block devices initialized (secondary guest I/O not qualified)"
+dd: failed to open '/dev/aos-other': No such device or address
+disk-write:c462fc511b3b4f397e226137c16cab966d24b58efac5719ebf412cca74d2f699:end
+[rt] two PCI media initialized by block driver
+PASS [board=x86_64_generic_vtx]: found marker "PCI disk challenge passed; two host PCI block devices initialized (secondary guest I/O not qualified)"
+dd: failed to open '/dev/aos-other': No such device or address
+dd: error writing '/dev/vda': Operation not permitted
+disk-deny:c462fc511b3b4f397e226137c16cab966d24b58efac5719ebf412cca74d2f699:end

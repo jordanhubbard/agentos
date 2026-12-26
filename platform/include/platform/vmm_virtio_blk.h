@@ -43,6 +43,9 @@ void aos_vmm_virtio_blk_resp_ready(void);
 /* True only after a host-backed guest device reached DRIVER_OK and a guest
  * request completed; synchronous preboot reads do not count. */
 bool aos_vmm_virtio_blk_guest_io_completed(void);
+/* Single-threaded VMM with guest execution stopped. Check for outstanding
+ * work without retiring the backend or consuming a response. */
+bool aos_vmm_virtio_blk_idle(void);
 
 /* Nonblocking lifecycle drain after vCPUs stop. Stops admission immediately,
  * services available completions, and returns false while accepted work is

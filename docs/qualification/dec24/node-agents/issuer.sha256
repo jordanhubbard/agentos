@@ -1,0 +1,5 @@
+274ac3cb22f5942e749f636ee69a26439a2e09fdc178b91f4cc746c060020550  xtask/src/main.rs
+8fcafdf840c63665aa64ec3e18eba6e45effe9feceaed5438082629a2acfd563  xtask/src/qualification/mod.rs
+89f625b5f6de9e534c518d94252bb0b235a211a669d710e8cdf240b894f10505  xtask/src/qualification/quorum/membership/cold/node.rs
+4031823404bced9677158fb8e8b9d836ad6e2d308e4b930d727242c9e5611db7  xtask/src/qualification/quorum/membership/cold/node/lab/rotation.rs
+c8286447265e71a821c46fdd77727a4d0a09490ca8f0efb66369b9fd8af3ba90  xtask/src/qualification/quorum/membership/cold/node/issuer.rs

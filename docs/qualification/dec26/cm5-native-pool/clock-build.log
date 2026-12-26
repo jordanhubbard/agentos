@@ -1,0 +1,26 @@
+tools/cm5-pool/test_native_pool.c:215:16: error: called object ‘start’ is not a function or function pointer
+  215 |     board[i] = start(log, q, -1);
+      |                ^~~~~
+tools/cm5-pool/test_native_pool.c:168:13: note: declared here
+  168 |   long long start = monotonic_ms(), cut = 0;
+      |             ^~~~~
+tools/cm5-pool/test_native_pool.c:226:10: error: called object ‘start’ is not a function or function pointer
+  226 |   root = start("root.log", server, -1);
+      |          ^~~~~
+tools/cm5-pool/test_native_pool.c:168:13: note: declared here
+  168 |   long long start = monotonic_ms(), cut = 0;
+      |             ^~~~~
+tools/cm5-pool/test_native_pool.c:239:17: error: called object ‘start’ is not a function or function pointer
+  239 |     worker[i] = start(log, args, i);
+      |                 ^~~~~
+tools/cm5-pool/test_native_pool.c:168:13: note: declared here
+  168 |   long long start = monotonic_ms(), cut = 0;
+      |             ^~~~~
+tools/cm5-pool/test_native_pool.c: At top level:
+tools/cm5-pool/test_native_pool.c:44:14: error: ‘start’ defined but not used [-Werror=unused-function]
+   44 | static pid_t start(const char *log, char *const args[], int slot) {
+      |              ^~~~~
+cc1: all warnings being treated as errors
+make[1]: *** [mk/qualification.mk:968: test-cm5-native-pool] Error 1
+make[1]: Leaving directory '/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/enc492/lab'
+make: *** [mk/qualification.mk:963: qualification-cm5-native-pool] Error 2

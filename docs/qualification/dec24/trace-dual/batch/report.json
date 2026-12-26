@@ -1,0 +1,410 @@
+[
+  [
+    {
+      "after": [
+        1,
+        0,
+        0
+      ],
+      "before": [
+        75,
+        33,
+        0
+      ],
+      "center": [
+        {
+          "calls_ns": 80171788,
+          "generation": 24,
+          "longest_after_ns": [
+            0,
+            0,
+            0
+          ],
+          "longest_before_ns": [
+            18927129,
+            0,
+            0
+          ],
+          "remaining_ns": 822,
+          "sequence": 47,
+          "ticks": 5010765
+        },
+        {
+          "calls_ns": 80210283,
+          "generation": 8,
+          "longest_after_ns": [
+            0,
+            0,
+            0
+          ],
+          "longest_before_ns": [
+            17096376,
+            0,
+            0
+          ],
+          "remaining_ns": 4626,
+          "sequence": 15,
+          "ticks": 5013390
+        }
+      ],
+      "p99": {
+        "calls_ns": 241969980,
+        "generation": 9,
+        "longest_after_ns": [
+          0,
+          0,
+          0
+        ],
+        "longest_before_ns": [
+          18672412,
+          57602075,
+          0
+        ],
+        "remaining_ns": 820,
+        "sequence": 18,
+        "ticks": 15123125
+      },
+      "slow_tail": 1,
+      "traced": 0
+    },
+    {
+      "after": [
+        37,
+        31,
+        0
+      ],
+      "before": [
+        97,
+        17,
+        0
+      ],
+      "center": [
+        {
+          "calls_ns": 80445074,
+          "generation": 50,
+          "longest_after_ns": [
+            0,
+            0,
+            0
+          ],
+          "longest_before_ns": [
+            16034641,
+            0,
+            0
+          ],
+          "remaining_ns": 424178,
+          "sequence": 100,
+          "ticks": 5054259
+        },
+        {
+          "calls_ns": 61780330,
+          "generation": 17,
+          "longest_after_ns": [
+            18614004,
+            0,
+            0
+          ],
+          "longest_before_ns": [
+            19332742,
+            0,
+            0
+          ],
+          "remaining_ns": 19462278,
+          "sequence": 33,
+          "ticks": 5077641
+        }
+      ],
+      "p99": {
+        "calls_ns": 259244455,
+        "generation": 26,
+        "longest_after_ns": [
+          4895182,
+          0,
+          0
+        ],
+        "longest_before_ns": [
+          90349150,
+          0,
+          0
+        ],
+        "remaining_ns": 5733723,
+        "sequence": 52,
+        "ticks": 16561084
+      },
+      "slow_tail": 37,
+      "traced": 1
+    }
+  ],
+  [
+    {
+      "after": [
+        1,
+        0,
+        0
+      ],
+      "before": [
+        80,
+        29,
+        0
+      ],
+      "center": [
+        {
+          "calls_ns": 60532206,
+          "generation": 25,
+          "longest_after_ns": [
+            0,
+            0,
+            0
+          ],
+          "longest_before_ns": [
+            16527338,
+            1002923,
+            0
+          ],
+          "remaining_ns": 4968,
+          "sequence": 50,
+          "ticks": 3783488
+        },
+        {
+          "calls_ns": 60589032,
+          "generation": 61,
+          "longest_after_ns": [
+            0,
+            0,
+            0
+          ],
+          "longest_before_ns": [
+            18640046,
+            0,
+            0
+          ],
+          "remaining_ns": 1849,
+          "sequence": 122,
+          "ticks": 3786855
+        }
+      ],
+      "p99": {
+        "calls_ns": 179746058,
+        "generation": 18,
+        "longest_after_ns": [
+          0,
+          0,
+          0
+        ],
+        "longest_before_ns": [
+          11653484,
+          0,
+          0
+        ],
+        "remaining_ns": 764,
+        "sequence": 35,
+        "ticks": 11234146
+      },
+      "slow_tail": 1,
+      "traced": 0
+    },
+    {
+      "after": [
+        30,
+        18,
+        0
+      ],
+      "before": [
+        97,
+        12,
+        0
+      ],
+      "center": [
+        {
+          "calls_ns": 60639738,
+          "generation": 56,
+          "longest_after_ns": [
+            18581935,
+            0,
+            0
+          ],
+          "longest_before_ns": [
+            18639191,
+            0,
+            0
+          ],
+          "remaining_ns": 19219957,
+          "sequence": 112,
+          "ticks": 4991126
+        },
+        {
+          "calls_ns": 79620391,
+          "generation": 96,
+          "longest_after_ns": [
+            0,
+            0,
+            0
+          ],
+          "longest_before_ns": [
+            18168611,
+            0,
+            0
+          ],
+          "remaining_ns": 351451,
+          "sequence": 192,
+          "ticks": 4997935
+        }
+      ],
+      "p99": {
+        "calls_ns": 160202957,
+        "generation": 20,
+        "longest_after_ns": [
+          4820637,
+          4911238,
+          0
+        ],
+        "longest_before_ns": [
+          57894381,
+          0,
+          0
+        ],
+        "remaining_ns": 5436724,
+        "sequence": 40,
+        "ticks": 10352412
+      },
+      "slow_tail": 30,
+      "traced": 1
+    }
+  ],
+  [
+    {
+      "after": [
+        0,
+        0,
+        0
+      ],
+      "before": [
+        75,
+        35,
+        0
+      ],
+      "center": [
+        {
+          "calls_ns": 60719655,
+          "generation": 38,
+          "longest_after_ns": [
+            0,
+            0,
+            0
+          ],
+          "longest_before_ns": [
+            19132990,
+            0,
+            0
+          ],
+          "remaining_ns": 1205,
+          "sequence": 75,
+          "ticks": 3795009
+        },
+        {
+          "calls_ns": 61551928,
+          "generation": 7,
+          "longest_after_ns": [
+            0,
+            0,
+            0
+          ],
+          "longest_before_ns": [
+            17052918,
+            0,
+            0
+          ],
+          "remaining_ns": 1735,
+          "sequence": 14,
+          "ticks": 3847039
+        }
+      ],
+      "p99": {
+        "calls_ns": 221176204,
+        "generation": 5,
+        "longest_after_ns": [
+          0,
+          0,
+          0
+        ],
+        "longest_before_ns": [
+          79919156,
+          19320299,
+          0
+        ],
+        "remaining_ns": 5488,
+        "sequence": 10,
+        "ticks": 13823780
+      },
+      "slow_tail": 0,
+      "traced": 0
+    },
+    {
+      "after": [
+        39,
+        31,
+        0
+      ],
+      "before": [
+        100,
+        10,
+        0
+      ],
+      "center": [
+        {
+          "calls_ns": 60570282,
+          "generation": 86,
+          "longest_after_ns": [
+            18312040,
+            18680245,
+            0
+          ],
+          "longest_before_ns": [
+            18628914,
+            0,
+            0
+          ],
+          "remaining_ns": 19398326,
+          "sequence": 172,
+          "ticks": 4997964
+        },
+        {
+          "calls_ns": 60437493,
+          "generation": 54,
+          "longest_after_ns": [
+            18943552,
+            55996,
+            0
+          ],
+          "longest_before_ns": [
+            18570456,
+            0,
+            0
+          ],
+          "remaining_ns": 19612064,
+          "sequence": 108,
+          "ticks": 5003022
+        }
+      ],
+      "p99": {
+        "calls_ns": 161253216,
+        "generation": 88,
+        "longest_after_ns": [
+          14102293,
+          14023568,
+          0
+        ],
+        "longest_before_ns": [
+          14030590,
+          19372291,
+          0
+        ],
+        "remaining_ns": 20452220,
+        "sequence": 176,
+        "ticks": 11356431
+      },
+      "slow_tail": 39,
+      "traced": 1
+    }
+  ]
+]

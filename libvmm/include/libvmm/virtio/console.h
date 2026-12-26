@@ -104,6 +104,7 @@ struct virtio_console_device {
     bool tx_backpressure_reported;
     bool quiescing;
     bool quiesced;
+    uint64_t coalesced_irqs;
 };
 
 bool virtio_mmio_console_init(struct virtio_console_device *console,

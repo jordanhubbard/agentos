@@ -1,0 +1,19 @@
+{
+  "elapsed_ms": 77214,
+  "error": null,
+  "evidence": {
+    "activated": false,
+    "false_commit_denied": true,
+    "instance": "18f3208783f51eab",
+    "owner": "reserved-1",
+    "partial_ram_bytes": 33554432,
+    "private_disk_sha256": "797910fa5c5c0a33d55279082ca1b12f600ddfc723cf44120054450c521c54a4",
+    "running_writers": 0,
+    "source_reaped": true,
+    "source_records": 4,
+    "switch_connected": false
+  },
+  "passed": true,
+  "schema": 1,
+  "suite": "checkpoint-ram-loss"
+}

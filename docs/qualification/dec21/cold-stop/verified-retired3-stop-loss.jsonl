@@ -1,0 +1,17 @@
+{"event":{"denied":["get","owner"],"principal":"cold"},"us":90766862}
+{"event":{"denied":["del","activation/18f3627f0deb5111/target-2"],"principal":"cold"},"us":90996966}
+{"event":{"denied":["put","slots/3","replay"],"principal":"cold"},"us":91020154}
+{"event":{"actor":"cold","from":null,"instance":"18f3627f0deb5111","launch_to_reap_us":22547,"result":"FAILURE","to":"recovered-3","transaction":"txn-5","wait":"pidfd"},"us":91052711}
+{"event":{"actor":"cold","from":null,"instance":"18f3627f0deb5111","launch_to_reap_us":27185,"result":"SUCCESS","to":"recovered-3","transaction":"txn-6","wait":"pidfd"},"us":91084826}
+{"event":{"actor":"cold","from":null,"instance":"18f3627f0deb5111","launch_to_reap_us":24158,"result":"FAILURE","to":"recovered-3","transaction":"txn-7","wait":"pidfd"},"us":91113789}
+{"event":{"boot":"fb1791fb3e9652a6f4638cc077276202487d7c662afcebca9a2f3d1f448162c6","cold_admitted":13,"disk":"9b54f47edabf27fd1c5447c941251e1935f754dd0f94e285ae955f80dcc08979","previous_release":12,"records":4},"us":91166716}
+{"event":{"last_index":3,"payload_sha256":"a06cebcff73d662029afd5013550d91f9af92795b30f01384d396d3c92d5f5d6","phase":"cold-readback","range":"bs=512 skip=16384 count=4"},"us":112180732}
+{"event":{"digest":"cb49a2e56f60d312d2275af720925e000a4eb707d39a0a4fbd241f27275ddce4","elapsed_ms":33925,"phase":"cold-http"},"us":117722367}
+{"event":{"volume_published":{"disk_sha256":"e7f750dbb557ef45999abfbe9f5049565d2efd74e20389484a7c6d8889c8fae0","generation":1,"instance":"18f3627f0deb5111","manifest_sha256":"cde56a07498c470276d02f975883240ec47cae25bb582e2c05053cca68dfbb97","parent":null,"records":4}},"us":118075084}
+{"event":{"actor":"cold","from":"recovered-3","instance":"18f3627f0deb5111","launch_to_reap_us":24958,"result":"FAILURE","to":null,"transaction":"txn-8","wait":"pidfd"},"us":118114713}
+{"event":{"denied":["put","audit/18f3627f0deb5111/cold-start","replace"],"principal":"cold"},"us":118173865}
+{"event":{"cold_stop_worker":2249252,"killed":true,"mode":"stop-loss","reply_discarded":true,"sent":true},"us":118235252}
+{"event":{"denied":["put","owner","replay"],"principal":"cold"},"us":118273862}
+{"event":{"admission":13,"cold_stop_minority_refused":true,"reason":"Error: etcdserver: request timed out"},"us":125298138}
+{"event":{"admission":13,"cold_stop_snapshot":14,"confirmed":true,"stop_revision":14},"us":125352264}
+{"event":{"cold_stop_committed":14,"pending_pin":"cde56a07498c470276d02f975883240ec47cae25bb582e2c05053cca68dfbb97","temporary_grant_revoked":true},"us":125417120}

@@ -1,0 +1,8 @@
+{
+  "elapsed_ms": 63520,
+  "error": "failed to connect to /tmp/.tmpbH85YZ/target.cc within 30s: CC ready greeting: timed out reading CC frame after 0 bytes",
+  "evidence": null,
+  "passed": false,
+  "schema": 1,
+  "suite": "checkpoint-idle"
+}

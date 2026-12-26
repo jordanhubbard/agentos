@@ -1,0 +1,8 @@
+   text	   data	    bss	    dec	    hex	filename
+  31148	     32	   7176	  38356	   95d4	serial_pd.elf
+  39576	    288	  11264	  51128	   c7b8	child_spawn_parent.elf
+0000000000400068 0000000000000ad0 T serial_pd_main
+0000000000405264 0000000000000334 t report_peer
+0c2f0e2af3204f7677daacc98ad2753ccebe161935ac096466a36b27a8f0b4ba  child_spawn_parent.elf
+2c53151102502b2de794c847865059590a563f1268a0bd07e8c3c2122f3ebfcd  serial_pd.elf
+0f86a6e1c6b41086af60aae2b774e0825975fc5fc44319b20bad425f3264ab1a  agentos.img

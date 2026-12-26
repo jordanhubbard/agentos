@@ -5,6 +5,9 @@ version = "0.8.0"
 edition = "2021"
 publish = false
 
+[features]
+ipc-only = []
+
 [lib]
 crate-type = ["staticlib"]
 test = false

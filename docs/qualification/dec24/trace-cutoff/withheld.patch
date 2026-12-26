@@ -1,0 +1,9 @@
+--- a/tests/child-spawn/parent_pd.c
++++ b/tests/child-spawn/parent_pd.c
+@@ -323,5 +323,5 @@
+                 fail("[child-spawn-parent] FAIL batch write\n");
+ #endif
+-            seL4_Signal(AOS_LOG_NOTIFY_CAP);
++            if (generation != 2) seL4_Signal(AOS_LOG_NOTIFY_CAP);
+ #ifdef AGENTOS_TRACE_PAIRED
+             resumed = ticks();

@@ -1,0 +1,9 @@
+CM5_CLOCK rtc=1 issued=1798297110
+CM5_ARCH aarch64
+CM5_BOOT 1 262a3535-e37a-4f73-9b7c-e7cfce0877c6
+CM5_LINK eth0 10.90.2.2
+compute rejected assign_cpus(masks, assignment, 0)
+pool stopped at worker_ready(identity.mode, shader, shader_bytes)
+CM5_ATTEMPT restricted-cpu
+CM5_EXIT 0
+[    5.018196] reboot: Power down

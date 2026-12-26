@@ -1,0 +1,17 @@
+{"event":{"mode":"transfer","phase":"source-storage"},"us":38418931}
+{"event":{"source_period":"default","source_services":[]},"us":62431106}
+{"event":{"extra_sc_bytes":6272,"receiver_period":"seven","short_services":["blk_virt","block_pd","net_pd","net_virt","serial_pd","serial_virt","virtio_blk"],"short_vcpu":false},"us":91348175}
+{"event":{"elf":"f283ea5797745208744903b40c73418820832d3d8ac1c2e1a877565ad959305f","nice":null,"package_sha256":"1828c4b666223ee33f1211b186ed1f58600ed29f775cc0ec5a3815bc4d20be91","phase":"fp-armed","pid":194,"start_ticks":5839},"us":107573112}
+{"event":{"bytes_written":536870912,"direct":true,"elapsed_us":376402,"frozen":false,"pages_written":131072,"phase":"ram-pass","round":1,"sha256":"027bbc6e730cde1b294be195bc3b793b75348403b705804912dd771400b053c7","source_bytes":536870912,"spans":256},"us":107962071}
+{"event":{"advancing_indices":2273,"budget":2048,"limited":true,"min_generation_delta":4475,"phase":"guest-page-pressure","round":2},"us":108829977}
+{"event":{"first_refused":2049,"pages_written":2048,"phase":"refresh-limit"},"us":108867100}
+{"event":{"after":11,"before":10,"phase":"ram-online-progress","seed_rejected":false},"us":108872665}
+{"event":{"phase":"replica-cancelled","reason":"incomplete binding","sealed":false},"us":108887678}
+{"event":{"attempts":0,"phase":"fp-source-resumed","relocated_witness":false},"us":108893830}
+{"event":{"actor":"controller","from":"reserved-1","instance":"18f34ac616013e84","result":"SUCCESS","to":"cancelled-1","transaction":"txn-7"},"us":108998342}
+{"event":{"actor":"controller","from":"reserved-1","instance":"18f34ac616013e84","result":"FAILURE","to":"target-2","transaction":"txn-8"},"us":109049623}
+{"event":{"damage":false,"expected":"7a44b7ef78383c766d8f755f93b268ce7683135fca5692124b091565d4dc4085","matched":true,"nice":null,"observed":"7a44b7ef78383c766d8f755f93b268ce7683135fca5692124b091565d4dc4085","phase":"fp-result"},"us":113928123}
+{"event":{"phase":"writer-stopped","prior":17,"total":19},"us":120929067}
+{"event":{"disk":"d2409eacc123b68c5ade7f6cea1f99f2965453df74bfb484e29495a7a172a518","phase":"storage-revoked","retained_denied":["write","flush","read","reconnect"],"source_pid":3629231,"writes":20},"us":121160657}
+{"event":{"after_source_exit":true,"phase":"cancelled-storage-revoked"},"us":121208302}
+{"event":{"actor":"controller","from":"cancelled-1","instance":"18f34ac616013e84","result":"SUCCESS","to":null,"transaction":"txn-9"},"us":121246876}

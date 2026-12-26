@@ -1,0 +1,33 @@
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.10s
+     Running `_build/cargo/debug/xtask guest-profile --resolve-alias ubuntu`
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.15s
+     Running `_build/cargo/debug/xtask guest-profile --profile ubuntu-e2e.toml --print-control-type`
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.10s
+     Running `_build/cargo/debug/xtask guest-profile --profile ubuntu-e2e.toml --placement default --print-ram-size`
+cc -std=c11 -O2 -Wall -Wextra -Werror -shared -fPIC tests/platform/epoch_provider.c -lcrypto -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/recheck/_build/tmp/epoch-provider.so
+cc -std=c11 -O2 -Wall -Wextra -Werror -pthread tests/platform/epoch_probe.c -lnbd -lcrypto -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/recheck/_build/tmp/epoch-probe
+AOS_EPOCH_TOOLS="/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/recheck/_build/tmp" AOS_LIVE_MIGRATION=pages \
+AOS_FP_SOURCE_RAM=file AOS_RECEIVER_PERIOD="${AOS_LIVE_PERIOD:-seven-refill}" AOS_RECEIVER_IPC=1 \
+AOS_FP_VERIFY=parallel AOS_FP_STORAGE=transfer AOS_FP_PRECOPY=copy \
+AOS_FP_JOB=background-plain AOS_FP_WORKLOAD=clock AOS_FP_STAGE=stop-read \
+AOS_FP_BACKOFF="${AOS_LIVE_BACKOFF:-context}" AOS_FP_TARGET_SCAN="${AOS_FP_TARGET_SCAN:-planned-parallel}" \
+cargo xtask qualify checkpoint-fp-move
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.06s
+     Running `_build/cargo/debug/xtask qualify checkpoint-fp-move`
+Qualification evidence: /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/recheck/_build/evidence/checkpoint-fp-move-61NBVe
+[xtask:test] console rule 1 fired (1/1)
+[xtask:test] CC console matched prompt marker "# "
+[xtask:test] console prompt_ms=13716 remaining_ms=136283 probe_window_ms=60000
+[xtask:test] sending console probe (92 bytes)
+[xtask:test] console probe sent; waiting for marker "agentos-net-roundtrip"
+[xtask:test] console proof_ms=2954 total_ms=16671
+[xtask:test] console rule 1 fired (1/1)
+[xtask:test] CC console matched prompt marker "# "
+[xtask:test] console prompt_ms=12669 remaining_ms=107330 probe_window_ms=60000
+[xtask:test] sending console probe (92 bytes)
+[xtask:test] console probe sent; waiting for marker "agentos-net-roundtrip"
+[xtask:test] console proof_ms=2954 total_ms=15623
+{"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 0"},"elapsed_ms":167307,"error":null,"evidence":{"activated":false,"bad_status_rejected":true,"board_stream":false,"boot_block_instance_verified":true,"carrier_mismatch_rejected":true,"clock":{"cntvoff":18446744068770294769,"cval":5483269130,"frequency_mismatch_rejected":true,"receiver_counter":545874840},"context_attempts":1,"context_drain":false,"context_paced":false,"context_split":false,"cut":"72e9b480e536967184bae86a42e940bac0b069cf68af592a46c17a6e5def0b0a","disk_sha256":"2502604953a770a0c2dc6a782b40111a3896b4b956742f4ea6f01a262f7eb0fe","export":{"carrier":1,"counter_hz":62500000,"cpu_sha256":"507bd7a51d5d75daa41b951b6ca2388955ecea4c74cd2159cfada0a02b98f34f","devices_sha256":"0a56f7d8048759ea4507d8fa1e833f316a096ff544cf6fa3b8b4a4df390e2b71","extents":2,"format":"arm64-le-v7-el0","fp_sha256":"bb9ff6e119a7b58f12363191fca373cc1f180564011f4338769a5918d29b1560","gpa":1073741824,"interrupts_sha256":"12769c90e5805cc17b0600fb164457f988fe2b00b7072f63ee2b11c631626020","mac":[2,0,0,0,0,1],"net_status_negotiated":1,"occupied_lrs":0,"queued":0,"ram_bytes":536870912,"ram_sha256":"0512cce9d18949ab802e08f9be1de77ff542097ce2cf6ab40fe5daf4216a2b7a","restorable":false,"user_words":36,"vcpu_words":24,"virtual_ticks":5485131687},"fence_read":true,"grant_revoked":true,"incompatible_distributor_rejected":true,"instance":"18f447ddddf3ae0c","live_fault":"grant-cold","occupied_lr_rejected":true,"overlap_rejected":true,"readback":{"carrier":1,"counter_hz":62500000,"cpu_sha256":"507bd7a51d5d75daa41b951b6ca2388955ecea4c74cd2159cfada0a02b98f34f","devices_sha256":"0a56f7d8048759ea4507d8fa1e833f316a096ff544cf6fa3b8b4a4df390e2b71","extents":2,"format":"arm64-le-v7-el0","fp_sha256":"bb9ff6e119a7b58f12363191fca373cc1f180564011f4338769a5918d29b1560","gpa":1073741824,"interrupts_sha256":"12769c90e5805cc17b0600fb164457f988fe2b00b7072f63ee2b11c631626020","mac":[2,0,0,0,0,1],"net_status_negotiated":1,"occupied_lrs":0,"queued":0,"ram_bytes":536870912,"ram_sha256":"0512cce9d18949ab802e08f9be1de77ff542097ce2cf6ab40fe5daf4216a2b7a","receiver_scan":{"expected":"0512cce9d18949ab802e08f9be1de77ff542097ce2cf6ab40fe5daf4216a2b7a","frames":256,"mode":"planned-parallel","phase":"receiver-scan","qmp_us":455437,"scan_us":250051,"sha256":"0512cce9d18949ab802e08f9be1de77ff542097ce2cf6ab40fe5daf4216a2b7a","total_us":455655},"restorable":false,"user_words":36,"vcpu_words":24,"virtual_ticks":5485131687},"recovery":{"cut_disk":"2502604953a770a0c2dc6a782b40111a3896b4b956742f4ea6f01a262f7eb0fe","durable_disk":"2502604953a770a0c2dc6a782b40111a3896b4b956742f4ea6f01a262f7eb0fe","epoch":3,"loss_to_service_ms":32151,"network":"fresh","recovered_disk":"47211f0aab1cfe6ee4d33cb53895c52f0edf328145d609a99c2f6fa28818b732","running_writers":0},"released":true,"ring_cuts":[{"chain_rejections":[],"invalid_avail_rejected":true,"posted":0,"queue":0,"size":128,"used":27,"used_mismatch_rejected":true},{"chain_rejections":["head","duplicate","cycle","direction","metadata","gpa"],"invalid_avail_rejected":true,"posted":102,"queue":1,"size":128,"used":26,"used_mismatch_rejected":true},{"chain_rejections":[],"invalid_avail_rejected":true,"posted":0,"queue":2,"size":128,"used":19,"used_mismatch_rejected":true},{"chain_rejections":["head","duplicate","cycle","direction","metadata","gpa"],"invalid_avail_rejected":true,"posted":128,"queue":3,"size":128,"used":84,"used_mismatch_rejected":true},{"chain_rejections":[],"invalid_avail_rejected":true,"posted":0,"queue":4,"size":128,"used":2781,"used_mismatch_rejected":true}],"scope":"cold boot after retiring paused receiver grant","standby_ms":8958,"stop_read":true,"switch_connected":false,"volatile_state_preserved_after_loss":false,"wrong_mac_rejected":true,"wrong_volume_rejected":true},"passed":true,"schema":1,"suite":"checkpoint-fp-move"}

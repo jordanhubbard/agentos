@@ -1,0 +1,29 @@
+{"event":{"image":"c0c2661621875f76eee21acf55c2d130f9f8072ebf3e12b01e55b25f94984a2f","instance":"18f3199270935751","qemu":"QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)\nCopyright (c) 2003-2025 Fabrice Bellard and the QEMU Project developers"},"us":5584038}
+{"event":{"from":null,"instance":"18f3199270935751","result":"SUCCESS","to":"source-1","transaction":"txn-1"},"us":11238402}
+{"event":{"from":null,"instance":"18f3199270935751","result":"FAILURE","to":"duplicate","transaction":"txn-2"},"us":11268308}
+{"event":{"denied":"member-client","endpoint":"https://127.0.0.1:39239","leader_reaped":2,"member_id":3486284043258223168,"slot_mib":2048,"slots":2,"term":2},"us":11305539}
+{"event":{"replacement_leader":6597115562124176757,"term":3},"us":12390903}
+{"event":{"from":"source-1","instance":"18f3199270935751","result":"SUCCESS","to":"running-1","transaction":"txn-3"},"us":12418318}
+{"event":{"from":"running-1","instance":"18f3199270935751","result":"SUCCESS","to":"admitted-1","transaction":"txn-4"},"us":19222778}
+{"event":{"from":"admitted-1","instance":"18f3199270935751","result":"SUCCESS","to":"reserved-1","transaction":"txn-5"},"us":39342315}
+{"event":{"from":"admitted-1","instance":"18f3199270935751","result":"FAILURE","to":"reserved-1","transaction":"txn-6"},"us":39367973}
+{"event":{"execute":true,"receiver_image":"acb52f34557b2806757545d184334a40a901f4e038d261c5d5fcee2531a01225"},"us":43369416}
+{"event":{"blank_sha256":"3b6a07d0d404fab4e23b6d34bc6696a6a312dd92821332385e5af7c01c421351","elapsed_ms":3974,"phase":"standby-paused","switch_connected":false},"us":47352859}
+{"event":{"writer_started":149},"us":55482718}
+{"event":{"board_stream":false,"phase":"source-reaped"},"us":56792031}
+{"event":{"from":"reserved-1","instance":"18f3199270935751","result":"SUCCESS","to":"staged-1","transaction":"txn-7"},"us":56824132}
+{"event":{"cut":"8e59c8aa6a19020d487026a984e459b0f4e5feed8dc90be496aed1f8e48b5522","phase":"staged"},"us":56849881}
+{"event":{"disk_sha256":"c944f15ee57512ab760f3427f0c424e55a67d733053283e113cf5b1660a92aef","phase":"standby-populated"},"us":56975383}
+{"event":{"elapsed_ms":3215,"phase":"verified-before-activation"},"us":58703887}
+{"event":{"controller":"wrong-staged","cut":"0e59c8aa6a19020d487026a984e459b0f4e5feed8dc90be496aed1f8e48b5522","decision":false,"instance":"18f3199270935751","pid":3312972,"signal":null},"us":58784434}
+{"event":{"controller":"before-commit","cut":"8e59c8aa6a19020d487026a984e459b0f4e5feed8dc90be496aed1f8e48b5522","decision":null,"instance":"18f3199270935751","pid":3313040,"signal":9},"us":58810039}
+{"event":{"from":"reserved-1","instance":"18f3199270935751","result":"FAILURE","to":"rollback-1","transaction":"txn-8"},"us":58835906}
+{"event":{"controller":"after-commit","cut":"8e59c8aa6a19020d487026a984e459b0f4e5feed8dc90be496aed1f8e48b5522","decision":null,"instance":"18f3199270935751","pid":3313310,"signal":9},"us":58909201}
+{"event":{"from":"target-2","instance":"18f3199270935751","result":"FAILURE","to":"reverse-3","transaction":"txn-9"},"us":58935063}
+{"event":{"commit_revision":7,"cooldown_remaining_s":329,"reverse_cas":false},"us":59006864}
+{"event":{"controller":"wrong-committed","cut":"0e59c8aa6a19020d487026a984e459b0f4e5feed8dc90be496aed1f8e48b5522","decision":false,"instance":"18f3199270935751","pid":3313695,"signal":null},"us":59060566}
+{"event":{"minority_decision":"Error: etcdserver: request timed out","reply_bytes":0},"us":66158463}
+{"event":{"controller":"lost-permit","cut":"8e59c8aa6a19020d487026a984e459b0f4e5feed8dc90be496aed1f8e48b5522","decision":null,"instance":"18f3199270935751","pid":3328445,"signal":9},"us":66209824}
+{"event":{"controller":"duplicate","cut":"8e59c8aa6a19020d487026a984e459b0f4e5feed8dc90be496aed1f8e48b5522","decision":false,"instance":"18f3199270935751","pid":3328603,"signal":null},"us":66251101}
+{"event":{"activated":false,"cut":"8e59c8aa6a19020d487026a984e459b0f4e5feed8dc90be496aed1f8e48b5522","epoch":2,"phase":"commit"},"us":66348896}
+{"event":{"from":"reserved-1","instance":"18f3199270935751","result":"FAILURE","to":"rollback-1","transaction":"txn-10"},"us":66407218}

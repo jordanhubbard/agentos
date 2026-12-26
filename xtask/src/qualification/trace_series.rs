@@ -1,0 +1,1936 @@
+//! Keep functional outcomes separate from the M3 overhead gate.
+use super::*;
+use sha2::{Digest, Sha256};
+use std::collections::BTreeSet;
+
+#[path = "trace_bounds.rs"]
+mod bounds;
+
+const BOOTS: usize = 30;
+
+fn verified_serial(log: &str) -> Result<&str> {
+    ensure!(
+        !ring_capture(log),
+        "diagnostic serial capture excluded from qualification"
+    );
+    super::super::trace_slices::check(log, false)?;
+    ensure!(
+        !log.contains("[xtask:test] timer slack"),
+        "host timer diagnostics cannot qualify trace costs"
+    );
+    ensure!(
+        !log.contains("[rt] lab priorities") && !log.contains("lab-yields"),
+        "priority diagnostics cannot qualify trace costs"
+    );
+    ensure!(
+        !log.contains("[xtask:test] diagnostic icount"),
+        "instruction-clock diagnostics cannot qualify wall-time costs"
+    );
+    ensure!(
+        !log.contains("[xtask:test] lab ")
+            && !log.contains("[xtask:test] paired TCG")
+            && !log.contains("[xtask:test] diagnostic TCG placement")
+            && !log.contains("[xtask:test] diagnostic status instructions"),
+        "launcher experiments cannot qualify trace costs"
+    );
+    framed_serial(log)
+}
+
+fn ring_capture(log: &str) -> bool {
+    log.contains("[xtask:test] diagnostic serial ring")
+        || log.contains("[xtask:test] serial ring reads")
+}
+
+fn framed_serial(log: &str) -> Result<&str> {
+    let serial = serial_payload(log)?;
+    super::super::check_pressure_order(serial)?;
+    Ok(serial)
+}
+
+fn serial_payload(log: &str) -> Result<&str> {
+    ensure!(
+        !log.contains("peer-expired") && !log.contains("peer-cutoff"),
+        "expired paired trace in passing log"
+    );
+    let header = "=== Serial output ===\n";
+    let footer = "\n=====================\n";
+    let (prefix, output) = log.split_once(header).context("missing serial output")?;
+    let (serial, verdict) = output.split_once(footer).context("missing serial footer")?;
+    ensure!(
+        (prefix.is_empty() || prefix.ends_with('\n'))
+            && !output.contains(header)
+            && !verdict.lines().any(|line| line == footer.trim()),
+        "ambiguous serial output"
+    );
+    let mut verdicts = verdict
+        .lines()
+        .filter(|l| l.starts_with("PASS [board=") || l.starts_with("FAIL [board="));
+    ensure!(
+        verdicts
+            .next()
+            .is_some_and(|l| l.starts_with("PASS [board=qemu_virt_aarch64]:")
+                && l.contains("100 ordered batches of 64"))
+            && verdicts.next().is_none(),
+        "missing or conflicting boot verdict"
+    );
+    Ok(serial)
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Profile {
+    Batch,
+    Paired,
+    Adjacent,
+    PackedReplay,
+}
+
+fn measurements(log: &str, profile: Profile) -> Result<(Value, TimingKey)> {
+    let serial = verified_serial(log)?;
+    super::super::trace_equal_work::check(serial, false)?;
+    ensure!(
+        !serial.lines().any(|line| {
+            line.starts_with("join-ticks ")
+                || line.starts_with("retype-ticks ")
+                || line.starts_with("direct-ipc-ticks ")
+                || line.starts_with("trace-intervals")
+                || line.starts_with("lab-calls ")
+                || line.trim_start().starts_with("cycle-ticks")
+        }),
+        "additional diagnostic workload excluded from qualification"
+    );
+    let lab = serial.lines().filter(|line| {
+        line.starts_with("[child-spawn-parent] lab ")
+            || line.starts_with("[rt] lab ")
+            || line.starts_with("[serial_pd] lab ")
+    });
+    if profile == Profile::PackedReplay {
+        ensure!(
+            lab.eq(["[child-spawn-parent] lab packed outcomes v1"]),
+            "missing or conflicting packed outcome receipt"
+        );
+    } else {
+        ensure!(
+            lab.count() == 0,
+            "experimental transport excluded from qualification"
+        );
+    }
+    segment_costs(serial, profile)
+}
+
+fn segment_costs(serial: &str, profile: Profile) -> Result<(Value, TimingKey)> {
+    let adjacent = profile == Profile::Adjacent;
+    let direct = if adjacent {
+        super::super::live_peer_costs(serial, true)?
+    } else {
+        super::super::peer_costs(serial)?
+    };
+    let batch = super::super::batch_costs(serial)?;
+    let row = if let Some(combined) =
+        super::super::profile_costs(serial, profile != Profile::Batch, adjacent)?
+    {
+        json!({"publication":direct,"batch":batch,"combined":combined})
+    } else {
+        json!({"direct":direct,"batch":batch})
+    };
+    let key = [
+        super::super::timing_rows(serial, "peer-ticks ")?,
+        super::super::timing_rows(serial, "batch-ticks ")?,
+    ];
+    Ok((row, key))
+}
+
+// A wrapper, PID, path or different whitespace can change a log digest
+// without changing any guest observations. Compare both full numeric
+// sequences in generation order. Keep the file digest for provenance.
+type TimingKey = [(Vec<u32>, Vec<u32>); 2];
+
+#[path = "trace_before.rs"]
+mod before;
+#[path = "trace_ceiling.rs"]
+mod ceiling;
+#[path = "trace_order.rs"]
+mod order;
+#[path = "trace_recurrence.rs"]
+mod recurrence;
+#[path = "trace_savings.rs"]
+mod savings;
+
+#[path = "trace_delivery.rs"]
+mod delivery;
+
+#[path = "trace_post.rs"]
+mod post;
+
+// With 100 samples at most one traced observation may reach 110% of
+// control p99. Keep every crossing, including ties, in generation order.
+// This diagnostic never changes the timings or the qualification verdict.
+fn tail_crossings(key: &TimingKey) -> Value {
+    let [(plain, traced), (control, batch)] = key;
+    let mut report = json!({});
+    for name in ["publication", "batch", "combined"] {
+        let ticks = |a: u32, b: u32| match name {
+            "publication" => a,
+            "batch" => b,
+            _ => a + b,
+        };
+        let mut base: Vec<_> = plain
+            .iter()
+            .zip(control)
+            .map(|(&a, &b)| ticks(a, b))
+            .collect();
+        let p99 = *base.select_nth_unstable(98).1;
+        let max_ticks = (u64::from(p99) * 11 - 1) / 10;
+        let mut crossings = Vec::new();
+        for (i, (&a, &b)) in traced.iter().zip(batch).enumerate() {
+            let elapsed = u64::from(ticks(a, b));
+            if elapsed > max_ticks {
+                crossings.push(json!({"generation": i+1, "traced_first": i%2 == 0,
+                    "excess_ticks":elapsed-max_ticks}));
+            }
+        }
+        report[name] = json!({"max_ticks":max_ticks,
+            "minimum_changes":crossings.len().saturating_sub(1), "crossings":crossings});
+    }
+    report
+}
+
+// Compare the same generation before sorting destroys the pairing.
+// The fixed 25 ms boundary is descriptive, never a cost gate.
+fn long_pairs(key: &TimingKey) -> Result<Value> {
+    const TICKS: u32 = 62_500_000 / 40;
+    let mut report = json!({"threshold_ticks": TICKS});
+    for ((plain, traced), scope) in key.iter().zip(["direct", "batch"]) {
+        ensure!(
+            plain.len() == 100 && traced.len() == 100,
+            "incomplete timing pairs"
+        );
+        let mut groups = [[0u32; 4]; 2];
+        for (i, (&a, &b)) in plain.iter().zip(traced).enumerate() {
+            let bin = usize::from(a >= TICKS) + 2 * usize::from(b >= TICKS);
+            // Generation one starts with tracing enabled in both scopes.
+            groups[i % 2][bin] += 1;
+        }
+        for ([neither, plain_only, traced_only, both], first) in
+            groups.into_iter().zip(["traced_first", "plain_first"])
+        {
+            report[scope][first] = json!({"neither":neither, "plain_only":plain_only,
+                "traced_only":traced_only, "both":both});
+        }
+    }
+    Ok(report)
+}
+
+// Failure diagnostics are untrusted. Only report the specific deadline
+// when the captured producer line and the launcher's verdict agree.
+fn failure_serial<'a>(log: &'a str, failure: &str) -> Option<&'a str> {
+    let (header, output) = log.split_once("=== Serial output ===\n")?;
+    let (serial, report) = output.split_once("\n=====================\n")?;
+    if (!header.is_empty() && !header.ends_with('\n'))
+        || output.contains("=== Serial output ===")
+        || report.contains("=====================")
+        || report.lines().any(|l| l.starts_with("PASS [board="))
+        || !report
+            .lines()
+            .filter(|l| l.starts_with("FAIL [board="))
+            .eq([format!("FAIL [board=qemu_virt_aarch64]: {failure}").as_str()])
+        || !serial
+            .lines()
+            .filter(|l| l.starts_with("[child-spawn-parent] FAIL"))
+            .eq([failure])
+    {
+        return None;
+    }
+    Some(serial)
+}
+
+fn batch_timeout(log: &str) -> Option<(u32, bool, u64)> {
+    const FAILURE: &str = "[child-spawn-parent] FAIL batch deadline";
+    const PREFIX: &str = "batch overrun generation/traced/ticks ";
+    let serial = failure_serial(log, FAILURE)?;
+    let prefix = collector_prefix(serial, FAILURE).ok()?;
+    if log.matches("batch overrun").count() != 1
+        || log.contains("peer-expired")
+        || log.contains("peer-cutoff")
+        || log.contains("peer overrun")
+    {
+        return None;
+    }
+    let row = serial
+        .lines()
+        .take_while(|line| *line != FAILURE)
+        .find_map(|line| line.strip_prefix(PREFIX))?;
+    let mut fields = row.split(' ');
+    let generation = fields.next()?.parse().ok()?;
+    let traced = match fields.next()? {
+        "0" => false,
+        "1" => true,
+        _ => return None,
+    };
+    let ticks = fields.next()?.parse().ok()?;
+    // The same failure message is used for zero-length intervals.
+    // Do not describe a clock failure as crossing the deadline.
+    (fields.next().is_none()
+        && row == format!("{generation} {} {ticks}", u8::from(traced))
+        && prefix.matches_generation(u64::from(generation))
+        && ticks >= 62_500_000)
+        .then_some((generation, traced, ticks))
+}
+
+#[cfg(test)]
+fn drain_timeout(log: &str) -> Option<(u32, String)> {
+    drain_failure(log).map(|(last, detail, _)| (last, detail))
+}
+
+// The first sampled boundary at or beyond the deadline localizes a
+// delay. It does not identify which thread ran during that interval.
+fn crossing(before: u64, wake: u64, resumed: u64) -> &'static str {
+    const HZ: u64 = 62_500_000;
+    if before >= HZ {
+        "before_batch"
+    } else if wake >= HZ {
+        "before_signal"
+    } else if resumed >= HZ {
+        "signal"
+    } else {
+        "after_signal"
+    }
+}
+
+const DRAIN_FAILURE: &str = "[child-spawn-parent] FAIL paired trace drain deadline";
+const DIRECT_FAILURE: &str = "[child-spawn-parent] FAIL peer deadline";
+
+struct CollectorPrefix {
+    before_failure: usize,
+    total: usize,
+}
+
+impl CollectorPrefix {
+    // The producer waits for the collector tail before advancing. Only
+    // records from the failing generation may still be in flight.
+    fn matches_generation(&self, generation: u64) -> bool {
+        (1..=100).contains(&generation)
+            && self.before_failure >= 2 * (generation as usize - 1)
+            && self.total <= 2 * generation as usize
+    }
+}
+
+fn collector_prefix(serial: &str, failure: &str) -> Result<CollectorPrefix> {
+    use super::super::{batch_record, collector_records, peer_record};
+    // Delivery may lag publication. Require an exact prefix of the normal
+    // peer/batch stream, including any records arriving after the failure.
+    let mut records = 0usize;
+    let mut before_failure = None;
+    for line in serial.lines() {
+        if line == failure {
+            before_failure = Some(records);
+        }
+        let Some((_, row)) = collector_records(line).next() else {
+            continue;
+        };
+        let generation = records / 2 + 1;
+        let expected = if records % 2 == 0 {
+            peer_record(generation)
+        } else {
+            batch_record(generation)
+        };
+        ensure!(
+            generation <= 100 && row == expected,
+            "invalid collector prefix at generation {generation}"
+        );
+        records += 1;
+    }
+    Ok(CollectorPrefix {
+        before_failure: before_failure.context("missing failure")?,
+        total: records,
+    })
+}
+
+// Paired publication never sends a notification during the direct call.
+// Classify only the first sampled boundary past the deadline. Neither
+// interval distinguishes execution from time waiting to be scheduled.
+fn direct_failure(log: &str) -> Option<Value> {
+    let serial = failure_serial(log, DIRECT_FAILURE)?;
+    let prefix = collector_prefix(serial, DIRECT_FAILURE).ok()?;
+    if log.matches("peer-phases").count() != 1
+        || log.matches("peer overrun").count() != 1
+        || ["peer-cutoff", "peer-expired", "batch overrun"]
+            .iter()
+            .any(|s| log.contains(s))
+    {
+        return None;
+    }
+    let mut lines = serial.lines().take_while(|s| *s != DIRECT_FAILURE);
+    let row = lines.find_map(|s| s.strip_prefix("peer-phases "))?;
+    let mut fields = row.split(' ');
+    let generation = fields.next()?.parse::<u32>().ok()?;
+    let mode = fields.next()?.parse::<u32>().ok()?;
+    let ipc = fields.next()?.parse::<u64>().ok()?;
+    let post = fields.next()?.parse::<u64>().ok()?;
+    let elapsed = ipc.checked_add(post)?;
+    if !prefix.matches_generation(u64::from(generation))
+        || mode > 1
+        || ipc == 0
+        || elapsed < 62_500_000
+        || row != format!("{generation} {mode} {ipc} {post} 0")
+        || !lines.any(|s| {
+            s == format!("peer overrun generation/traced/ticks {generation} {mode} {elapsed}")
+        })
+    {
+        return None;
+    }
+    // A peer record can already be visible (including from the preceding
+    // traced arm on odd generations), but this batch cannot have started.
+    let prior = 2 * (generation as usize - 1);
+    if prefix.total > prior + usize::from(mode == 1 || generation % 2 == 1) {
+        return None;
+    }
+    Some(json!({"generation":generation,"traced":mode==1,"ipc":ipc,
+        "validation_and_publish":post,"total":elapsed,
+        "first_expired":if ipc >= 62_500_000 {"ipc_return"} else {"direct_end"}}))
+}
+
+fn drain_failure(log: &str) -> Option<(u32, String, Option<Value>)> {
+    let serial = failure_serial(log, DRAIN_FAILURE)?;
+    let prefix = collector_prefix(serial, DRAIN_FAILURE).ok()?;
+    let last = prefix.before_failure.div_ceil(2) as u32;
+    // Historical failures did not include a breakdown. Never attribute
+    // timings from a wrapper or a second, contradictory failure.
+    if !log.contains("peer-expired") {
+        return (!log.contains("peer-cutoff")).then_some((last, String::new(), None));
+    }
+    if log.matches("peer-expired").count() != 1 {
+        return None;
+    }
+    let raw = serial
+        .lines()
+        .take_while(|l| *l != DRAIN_FAILURE)
+        .find_map(|l| l.strip_prefix("peer-expired "))?;
+    let [generation, direct, control, batch, total]: [u64; 5] = raw
+        .split(' ')
+        .map(str::parse)
+        .collect::<Result<Vec<_>, _>>()
+        .ok()?
+        .try_into()
+        .ok()?;
+    let hz = 62_500_000;
+    if !prefix.matches_generation(generation)
+        || !(1..hz).contains(&direct)
+        || !(1..hz).contains(&control)
+        || batch == 0
+        || total < hz
+    {
+        return None;
+    }
+    let before = total.checked_sub(batch)?;
+    let other = before.checked_sub(direct)?.checked_sub(control)?;
+    let mut detail = String::new();
+    let mut breakdown = None;
+    if log.contains("peer-cutoff") {
+        if log.matches("peer-cutoff").count() != 1 {
+            return None;
+        }
+        let prior = serial.split_once("peer-expired ")?.0;
+        let fields = prior.lines().last()?.strip_prefix("peer-cutoff ")?;
+        let [id, work, signal, yields, expired]: [u64; 5] = fields
+            .split(' ')
+            .map(str::parse)
+            .collect::<Result<Vec<_>, _>>()
+            .ok()?
+            .try_into()
+            .ok()?;
+        let wait = batch.checked_sub(work)?.checked_sub(signal)?;
+        let resumed = total - wait;
+        if id != generation
+            || (expired != 0 && !(hz.max(resumed)..=total).contains(&expired))
+            || (yields > 0 && resumed >= hz)
+        {
+            return None;
+        }
+        let wake = resumed - signal;
+        breakdown = Some(json!({
+            "generation":generation, "first_expired_boundary":crossing(before, wake, resumed),
+            "batch_start":before, "signal_start":wake, "signal_return":resumed,
+            "finished":total, "overrun":total-hz, "yields":yields
+        }));
+        detail = format!(", before_signal={work}, signal={signal}, after_signal={wait}, yields={yields}, expired_poll={expired}");
+    }
+    let kind = if generation % 2 == 1 {
+        "plain_direct"
+    } else {
+        "plain_batch"
+    };
+    Some((last, format!(", generation={generation}, direct={direct}, {kind}={control}, transition={other}, before_batch={before}, batch_with_drain={batch}, total_ticks={total}{detail}"), breakdown))
+}
+
+use super::super::trace_image;
+#[derive(Default, serde::Serialize)]
+struct Launch {
+    #[serde(skip)]
+    post: Option<Value>,
+    #[serde(skip)]
+    delivery: Option<Value>,
+    #[serde(skip)]
+    cutoff: Option<Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    direct_cutoff: Option<Value>,
+    #[serde(skip)]
+    summaries_match: Option<bool>,
+    #[serde(skip)]
+    ipc: Option<bounds::Bounds>,
+    #[serde(skip)]
+    long_pairs: Option<Value>,
+    #[serde(skip)]
+    order: Option<Value>,
+    #[serde(skip)]
+    tails: Option<recurrence::Tails>,
+    #[serde(skip)]
+    before: Option<Value>,
+    #[serde(skip)]
+    ceiling: Option<Value>,
+    #[serde(skip)]
+    crossings: Option<Value>,
+    #[serde(skip)]
+    savings: Option<Value>,
+    boot: usize,
+    priorities_verified: bool,
+    refills_verified: bool,
+    status_replies_verified: bool,
+    idle_slot_verified: bool,
+    log_sha256: Option<String>,
+    images: Option<trace_image::Identity>,
+}
+
+// Match the launcher's canonical output verbatim. Parsing the JSON back
+// would accept duplicate fields and can round floating-point measurements.
+fn summaries_match(log: &str, row: &Value) -> bool {
+    let Some((host, rest)) = log.split_once("=== Serial output ===\n") else {
+        return false;
+    };
+    let timing = |line: &&str| {
+        line.trim_start()
+            .strip_prefix("[xtask:test] ")
+            .is_some_and(|s| {
+                ["peer timing", "batch timing", "paired timing"]
+                    .iter()
+                    .any(|tag| s.starts_with(tag))
+            })
+    };
+    let mut records = host.lines().filter(timing);
+    let direct = if row.get("combined").is_some() {
+        "publication"
+    } else {
+        "direct"
+    };
+    for (tag, metric) in [("peer", direct), ("batch", "batch"), ("paired", "combined")] {
+        if let Some(value) = row.get(metric) {
+            let expected = format!("[xtask:test] {tag} timing {value}");
+            if records.next() != Some(expected.as_str()) {
+                return false;
+            }
+        }
+    }
+    records.next().is_none() && !rest.lines().any(|line| timing(&line))
+}
+
+#[cfg(test)]
+fn read_boot(
+    dir: &Path,
+    n: usize,
+    seen: &mut BTreeSet<TimingKey>,
+    profile: Profile,
+) -> Result<Value> {
+    read_capture(dir, n, seen, profile, &mut Launch::default())
+}
+
+fn read_capture(
+    dir: &Path,
+    n: usize,
+    seen: &mut BTreeSet<TimingKey>,
+    profile: Profile,
+    launch: &mut Launch,
+) -> Result<Value> {
+    let status = fs::read_to_string(dir.join(format!("{n}.rc")))?;
+    let path = dir.join(format!("{n}.log"));
+    let mut log = String::new();
+    use std::io::Read;
+    File::open(&path)?
+        .take(8 * 1024 * 1024 + 1)
+        .read_to_string(&mut log)?;
+    ensure!(log.len() <= 8 * 1024 * 1024, "oversize test log");
+    let hash = format!("{:x}", Sha256::digest(log.as_bytes()));
+    launch.log_sha256 = Some(hash.clone());
+    launch.images = trace_image::parse(&log);
+    ensure!(
+        !ring_capture(&log),
+        "diagnostic serial capture excluded, log_sha256={hash}"
+    );
+    if status.trim() != "0" {
+        if profile == Profile::Paired {
+            if let Some(detail) = direct_failure(&log) {
+                launch.direct_cutoff = Some(detail.clone());
+                bail!("serial direct deadline {detail}, log_sha256={hash}");
+            }
+        }
+        if let Some((generation, traced, ticks)) = batch_timeout(&log) {
+            bail!("serial batch deadline, generation={generation}, traced={traced}, ticks={ticks}, log_sha256={hash}");
+        }
+        if let Some((last, detail, cutoff)) = drain_failure(&log) {
+            launch.cutoff = cutoff;
+            bail!(
+                "paired trace drain deadline, peer lines before failure={last}{detail}, log_sha256={hash}"
+            );
+        }
+        for failure in [
+            DRAIN_FAILURE,
+            DIRECT_FAILURE,
+            "[child-spawn-parent] FAIL batch deadline",
+        ] {
+            if let Some(serial) = failure_serial(&log, failure) {
+                if let Err(err) = collector_prefix(serial, failure) {
+                    bail!("{err}, log_sha256={hash}");
+                }
+            }
+        }
+        bail!("test process failed, log_sha256={hash}");
+    }
+    let (mut row, key) = measurements(&log, profile)?;
+    launch.summaries_match = Some(summaries_match(&log, &row));
+    // Preserve measurements from historical logs but never qualify a
+    // series without the post-bind record inside every serial stream.
+    let serial = verified_serial(&log)?;
+    row["pressure_verified"] = super::super::check_fixed_pressure(
+        serial,
+        matches!(profile, Profile::Paired | Profile::Adjacent),
+    )
+    .is_ok()
+    .into();
+    row["authority_verified"] = super::super::check_child_authority(serial, false)
+        .is_ok()
+        .into();
+    row["schedule_verified"] = super::super::trace_schedule(serial).is_ok().into();
+    launch.priorities_verified = super::super::live_trace_schedule(serial).is_ok();
+    launch.refills_verified = super::super::verify_trace_refills(serial).is_ok();
+    launch.status_replies_verified = super::super::verify_status_receipt(serial).is_ok();
+    launch.idle_slot_verified = super::super::verify_idle_slot(serial, true).is_ok();
+    let ipc = if matches!(profile, Profile::Paired | Profile::Adjacent) {
+        bounds::estimate(&row["publication"], &key[0].1)?
+    } else {
+        None
+    };
+    let pairs = (profile == Profile::Paired)
+        .then(|| long_pairs(&key))
+        .transpose()?;
+    let crossings = pairs.as_ref().map(|_| tail_crossings(&key));
+    let delivery = if profile == Profile::Paired {
+        Some(delivery::breakdown(serial, &key)?)
+    } else {
+        None
+    };
+    let savings = crossings
+        .as_ref()
+        .map(|limits| savings::report(&key, limits));
+    let (post, before, ceiling) =
+        if profile == Profile::Paired && row["publication"].get("direct_components").is_some() {
+            let (plain, ipc) = super::super::timing_rows(serial, "peer-ipc ")?;
+            (
+                Some(post::report(&key, &ipc)),
+                Some(before::report(&plain, &ipc)),
+                Some(ceiling::report(&key, &ipc)),
+            )
+        } else {
+            (None, None, None)
+        };
+    let order = pairs.as_ref().map(|_| order::report(&key));
+    let tails = pairs.as_ref().map(|_| recurrence::collect(&key));
+    ensure!(seen.insert(key), "duplicate guest timing series");
+    launch.tails = tails;
+    launch.post = post;
+    launch.delivery = delivery;
+    launch.crossings = crossings;
+    launch.savings = savings;
+    launch.long_pairs = pairs;
+    launch.order = order;
+    launch.before = before;
+    launch.ceiling = ceiling;
+    launch.ipc = ipc;
+    row["boot"] = n.into();
+    row["functional"] = true.into();
+    row["log_sha256"] = hash.into();
+    Ok(row)
+}
+
+pub(super) fn test(run: &Run) -> Result<Value> {
+    let profile = match std::env::var_os("AOS_TRACE_PAIRED") {
+        None => Profile::Batch,
+        Some(v) if v == "1" => Profile::Paired,
+        Some(v) if v == "adjacent" => Profile::Adjacent,
+        Some(v) if v == "packed-replay" => Profile::PackedReplay,
+        _ => bail!("unknown trace series profile"),
+    };
+    let paired = profile != Profile::Batch;
+    let target = match profile {
+        Profile::Paired => "test-trace-paired",
+        Profile::Batch => "test-trace-batch",
+        Profile::Adjacent => "test-trace-adjacent",
+        Profile::PackedReplay => "packed-outcomes-lab",
+    };
+    // Explicit replay is for offline measurement only. Do not label it a fresh run.
+    let replay = std::env::var_os("AOS_TRACE_REPLAY").map(PathBuf::from);
+    ensure!(
+        profile != Profile::PackedReplay || replay.is_some(),
+        "packed outcome analysis requires archived boots"
+    );
+    let dir = replay.as_deref().unwrap_or(&run.dir);
+    let mut seen = BTreeSet::new();
+    let mut samples = Vec::new();
+    let mut authority = Vec::new();
+    let mut launches = Vec::new();
+    for n in 1..=BOOTS {
+        if replay.is_none() {
+            let status = run.step(
+                &n.to_string(),
+                Command::new("make").args([target, "QEMU_TEST_TIMEOUT=240"]),
+                480,
+            );
+            fs::write(
+                dir.join(format!("{n}.rc")),
+                if status.is_ok() { "0\n" } else { "1\n" },
+            )?;
+        }
+        let mut receipt = Launch {
+            boot: n,
+            ..Default::default()
+        };
+        let mut row = read_capture(dir, n, &mut seen, profile, &mut receipt)
+            .unwrap_or_else(|e| json!({"boot":n,"functional":false,"error":format!("{e:#}")}));
+        launches.push(receipt);
+        // Keep archived timing reports byte-compatible. Bind the separate
+        // authority verdict to the same bounded read and log digest.
+        let verified = row
+            .as_object_mut()
+            .context("non-object boot result")?
+            .remove("authority_verified")
+            == Some(Value::Bool(true));
+        let pressure = row
+            .as_object_mut()
+            .context("non-object boot result")?
+            .remove("pressure_verified")
+            == Some(Value::Bool(true));
+        authority.push(json!({"boot":n, "log_sha256":row["log_sha256"], "verified":verified, "pressure":pressure}));
+        run.event(row.clone())?;
+        samples.push(row);
+    }
+    fs::write(
+        run.dir.join("authority.json"),
+        serde_json::to_vec_pretty(&authority)?,
+    )?;
+    let summaries: Vec<_> = launches
+        .iter()
+        .map(|l| json!({"boot":l.boot,"log_sha256":l.log_sha256,"matched":l.summaries_match}))
+        .collect();
+    fs::write(
+        run.dir.join("summaries.json"),
+        serde_json::to_vec_pretty(&summaries)?,
+    )?;
+    let require_ranks = matches!(profile, Profile::Paired | Profile::Adjacent);
+    if profile == Profile::Paired {
+        fs::write(
+            run.dir.join("recurrence.json"),
+            serde_json::to_vec_pretty(&recurrence::report(&launches))?,
+        )?;
+        fs::write(
+            run.dir.join("delivery.json"),
+            serde_json::to_vec_pretty(&delivery::report(&launches))?,
+        )?;
+        let cutoffs: Vec<_> = launches
+            .iter()
+            .filter_map(|l| {
+                l.cutoff.as_ref().map(|cutoff| {
+                    json!({
+                        "boot":l.boot, "log_sha256":l.log_sha256, "ticks":cutoff
+                    })
+                })
+            })
+            .collect();
+        fs::write(
+            run.dir.join("cutoffs.json"),
+            serde_json::to_vec_pretty(&json!({"hz":62500000, "failures_with_breakdown":cutoffs}))?,
+        )?;
+        let rows: Vec<_> = launches
+            .iter()
+            .map(|l| {
+                json!({
+                    "boot":l.boot, "log_sha256":l.log_sha256, "pairs":l.long_pairs
+                })
+            })
+            .collect();
+        fs::write(
+            run.dir.join("long-pairs.json"),
+            serde_json::to_vec_pretty(&rows)?,
+        )?;
+        let orders: Vec<_> = launches
+            .iter()
+            .map(|l| {
+                json!({
+                    "boot":l.boot, "log_sha256":l.log_sha256, "order":l.order
+                })
+            })
+            .collect();
+        fs::write(
+            run.dir.join("order.json"),
+            serde_json::to_vec_pretty(&orders)?,
+        )?;
+        let before: Vec<_> = launches
+            .iter()
+            .map(|l| json!({"boot":l.boot,"log_sha256":l.log_sha256,"ipc":l.before}))
+            .collect();
+        fs::write(
+            run.dir.join("before-publication.json"),
+            serde_json::to_vec_pretty(&before)?,
+        )?;
+        let ceilings: Vec<_> = launches
+            .iter()
+            .map(|l| json!({"boot":l.boot,"log_sha256":l.log_sha256,"ceiling":l.ceiling}))
+            .collect();
+        fs::write(
+            run.dir.join("ipc-ceiling.json"),
+            serde_json::to_vec_pretty(&ceilings)?,
+        )?;
+        let post: Vec<_> = launches
+            .iter()
+            .map(|l| json!({"boot":l.boot,"log_sha256":l.log_sha256,"post_return":l.post}))
+            .collect();
+        fs::write(
+            run.dir.join("post-return.json"),
+            serde_json::to_vec_pretty(&post)?,
+        )?;
+        let savings: Vec<_> = launches
+            .iter()
+            .map(|l| json!({"boot":l.boot, "log_sha256":l.log_sha256, "minimum_ticks":l.savings}))
+            .collect();
+        fs::write(
+            run.dir.join("savings.json"),
+            serde_json::to_vec_pretty(&savings)?,
+        )?;
+        let tails: Vec<_> = launches
+            .iter()
+            .map(|l| {
+                json!({
+                    "boot":l.boot, "log_sha256":l.log_sha256, "scopes":l.crossings
+                })
+            })
+            .collect();
+        fs::write(
+            run.dir.join("tails.json"),
+            serde_json::to_vec_pretty(&tails)?,
+        )?;
+    }
+    if require_ranks {
+        fs::write(
+            run.dir.join("ipc.json"),
+            serde_json::to_vec_pretty(&bounds::report(&launches))?,
+        )?;
+    }
+    let pass = |key: &str| {
+        samples
+            .iter()
+            .filter(|s| s[key]["within_cost_target"] == true)
+            .count()
+    };
+    let functional = samples.iter().filter(|s| s["functional"] == true).count();
+    let scheduled = samples
+        .iter()
+        .filter(|s| s["schedule_verified"] == true)
+        .count();
+    let mut summary = json!({"replay":replay.is_some(),"functional":functional,"boots":BOOTS,
+        "schedule_verified":scheduled,
+        "target":target,"batch_pass":pass("batch"),"samples":samples});
+    if profile == Profile::PackedReplay {
+        summary["experimental"] = true.into();
+    }
+    let primary = if paired { "publication" } else { "direct" };
+    summary[format!("{primary}_pass")] = pass(primary).into();
+    if paired {
+        summary["combined_pass"] = pass("combined").into();
+    }
+    let windows = samples
+        .iter()
+        .filter(|s| s["combined"]["window"]["within_cost_target"] == true)
+        .count();
+    if profile == Profile::Adjacent {
+        summary["window_pass"] = windows.into();
+    }
+    fs::write(
+        run.dir.join("timings.json"),
+        serde_json::to_vec_pretty(&summary)?,
+    )?;
+    let consistent = trace_image::homogeneous(
+        &launches
+            .iter()
+            .map(|l| l.images.clone())
+            .collect::<Vec<_>>(),
+        BOOTS,
+    );
+    fs::write(
+        run.dir.join("images.json"),
+        serde_json::to_vec_pretty(&json!({"consistent":consistent,"boots":launches}))?,
+    )?;
+    ensure!(
+        functional == BOOTS,
+        "incomplete functional series, see timings.json"
+    );
+    ensure!(
+        launches
+            .iter()
+            .all(|launch| launch.summaries_match == Some(true)),
+        "missing or inconsistent launcher timing summaries, see summaries.json"
+    );
+    ensure!(
+        scheduled == BOOTS,
+        "unverified pressure scheduling profile, see timings.json"
+    );
+    ensure!(
+        consistent,
+        "missing or inconsistent trace launch images, see images.json"
+    );
+    ensure!(
+        launches.iter().all(|launch| launch.priorities_verified),
+        "unverified trace priorities, see images.json"
+    );
+    ensure!(
+        launches.iter().all(|launch| launch.refills_verified),
+        "unverified pressure refills, see images.json"
+    );
+    ensure!(
+        launches.iter().all(|launch| launch.status_replies_verified),
+        "unverified serial status replies, see images.json"
+    );
+    if require_ranks {
+        ensure!(
+            launches.iter().all(|launch| launch.idle_slot_verified),
+            "unverified idle serial slot, see images.json"
+        );
+        bounds::require_complete(&launches)?;
+    }
+    ensure!(
+        pass(primary) == BOOTS
+            && pass("batch") == BOOTS
+            && (!paired || pass("combined") == BOOTS)
+            && (profile != Profile::Adjacent || windows == BOOTS),
+        "M3 cost exceeded, see timings.json"
+    );
+    ensure!(
+        authority
+            .iter()
+            .all(|row| row["verified"] == true && row["pressure"] == true),
+        "unverified child authority or pressure, see authority.json"
+    );
+    Ok(summary)
+}
+
+#[cfg(test)]
+#[path = "trace_calls.rs"]
+mod calls;
+#[cfg(test)]
+#[path = "trace_early.rs"]
+mod early;
+
+#[cfg(test)]
+#[path = "trace_register_fields.rs"]
+mod register_fields;
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn reject_narrowed_status_replies() -> Result<()> {
+        use super::super::super::{verify_status_receipt, STATUS_RECEIPT};
+        use std::io::Read;
+
+        let mut raw = String::new();
+        flate2::read::GzDecoder::new(
+            &include_bytes!("../../../docs/qualification/dec25/trace-status-reply/before.log.gz")[..],
+        )
+        .read_to_string(&mut raw)?;
+        // The old launcher passed all 100 pairs despite the driver's
+        // injected high length bit. Historical timings remain readable.
+        measurements(&raw, Profile::Paired)?;
+        let serial = verified_serial(&raw)?;
+        assert!(verify_status_receipt(serial).is_err());
+        let mark = "[child-spawn-parent] OK: 100 paired serial samples";
+        let marked = serial.replacen(mark, &format!("{STATUS_RECEIPT}\n{mark}"), 1);
+        verify_status_receipt(&marked)?;
+        for invalid in [
+            format!("{serial}\n{STATUS_RECEIPT}\n"),
+            format!("{marked}\n{STATUS_RECEIPT}\n"),
+            marked.replace(STATUS_RECEIPT, &format!("echo {STATUS_RECEIPT}")),
+            marked.replace("replies verified v1", "replies verified v2"),
+            marked.replace(mark, "missing"),
+        ] {
+            assert!(verify_status_receipt(&invalid).is_err());
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn reject_crossed_or_guest_supplied_launcher_timings() -> Result<()> {
+        use std::io::Read;
+        let mut raw = String::new();
+        flate2::read::GzDecoder::new(
+            &include_bytes!("../../../docs/qualification/dec24/trace-cutoff/bound/series/1.log.gz")
+                [..],
+        )
+        .read_to_string(&mut raw)?;
+        let raw = raw.as_str();
+        let (row, key) = measurements(raw, Profile::Paired)?;
+        assert!(summaries_match(raw, &row));
+        reported_metrics(raw, row.clone(), key.clone())?;
+        let peer = format!("[xtask:test] peer timing {}\n", row["publication"]);
+        let batch = format!("[xtask:test] batch timing {}\n", row["batch"]);
+        let missing = raw.replace(&peer, "");
+        for altered in [
+            missing.clone(),
+            raw.replace(&peer, &peer.repeat(2)),
+            raw.replacen(
+                "\"baseline_p99\":",
+                "\"baseline_p99\":0,\"baseline_p99\":",
+                1,
+            ),
+            raw.replace(&peer, "[xtask:test] peer timing {\n"),
+            raw.replace(
+                &peer,
+                &format!("[xtask:test] peer timing {}\n", row["batch"]),
+            ),
+            missing.replace(&batch, &format!("{batch}{peer}")),
+            missing.replace(
+                "=== Serial output ===\n",
+                &format!("=== Serial output ===\n{peer}"),
+            ),
+            format!("{raw}\n{peer}"),
+        ] {
+            assert!(!summaries_match(&altered, &row));
+            assert!(reported_metrics(&altered, row.clone(), key.clone()).is_err());
+        }
+        Ok(())
+    }
+
+    #[test]
+    // Diagnostic only. Aggregation can hide failures of individual boots.
+    fn quota_pressure_by_position() -> Result<()> {
+        use flate2::read::GzDecoder;
+        use std::io::Read;
+        let archive = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../docs/qualification/dec24/serial-quota/series");
+        let saved: Value = serde_json::from_slice(&fs::read(archive.join("offline.json"))?)?;
+        let temp = private_dir().tempdir()?;
+        let mut seen = BTreeSet::new();
+        let mut passed = 0;
+        // Phase, position (first, second), mode (plain, traced).
+        let mut cells: [[[Vec<u32>; 2]; 2]; 3] = Default::default();
+        for n in 1..=BOOTS {
+            let rc = format!("{n}.rc");
+            fs::copy(archive.join(&rc), temp.path().join(rc))?;
+            let mut raw = String::new();
+            GzDecoder::new(File::open(archive.join(format!("{n}.log.gz")))?)
+                .take(8 * 1024 * 1024 + 1)
+                .read_to_string(&mut raw)?;
+            fs::write(temp.path().join(format!("{n}.log")), &raw)?;
+            let mut row = read_boot(temp.path(), n, &mut seen, Profile::Paired)?;
+            for field in ["pressure_verified", "authority_verified"] {
+                assert_eq!(
+                    row.as_object_mut().unwrap().remove(field),
+                    Some(json!(true))
+                );
+            }
+            assert_eq!(row["schedule_verified"], true);
+            let normalized: Value = serde_json::from_slice(&serde_json::to_vec(&row)?)?;
+            assert_eq!(normalized, saved["samples"][n - 1], "boot {n}");
+            passed += usize::from(
+                ["publication", "batch", "combined"]
+                    .iter()
+                    .all(|k| row[k]["within_cost_target"] == true),
+            );
+            let (_, [(plain, traced), (batch, charged)]) = measurements(&raw, Profile::Paired)?;
+            for (mode, (direct, grouped)) in
+                [(plain, batch), (traced, charged)].into_iter().enumerate()
+            {
+                for (i, (a, b)) in direct.into_iter().zip(grouped).enumerate() {
+                    // Odd generations trace first in both segments.
+                    let pos = (i + 1 + mode) % 2;
+                    for (phase, ticks) in [a, b, a + b].into_iter().enumerate() {
+                        cells[phase][pos][mode].push(ticks);
+                    }
+                }
+            }
+        }
+        assert_eq!((seen.len(), passed), (30, 9));
+        let stats = cells.map(|phase| {
+            phase.map(|pos| {
+                pos.map(|mut v| {
+                    assert_eq!(v.len(), 1500);
+                    v.sort_unstable();
+                    // Twice the median, nearest-rank p99 and count at or above 25 ms.
+                    [
+                        v[749] + v[750],
+                        v[1484],
+                        v.iter().filter(|&&t| t >= 1_562_500).count() as u32,
+                    ]
+                })
+            })
+        });
+        let expected: Value = serde_json::from_str(include_str!(
+            "../../../docs/qualification/dec24/serial-reply/position.json"
+        ))?;
+        assert_eq!(json!(stats), expected);
+        Ok(())
+    }
+
+    #[test]
+    fn current_authority_must_be_in_the_serial_stream() -> Result<()> {
+        use super::super::super::{
+            CHILD_AUTHORITY, GIFT_WITHDRAWN, GIFT_WRITE_FAULT, WITHHELD_READ_FAULT,
+        };
+        let raw = include_str!("../../../docs/qualification/dec24/child-handoff/final/paired.log");
+        let d = private_dir().tempdir()?;
+        fs::write(d.path().join("1.rc"), "0\n")?;
+        let check = |text: &str| -> Result<bool> {
+            fs::write(d.path().join("1.log"), text)?;
+            let row = read_boot(d.path(), 1, &mut BTreeSet::new(), Profile::Paired)?;
+            Ok(row["authority_verified"] == true)
+        };
+        assert!(check(raw)?);
+        for marker in CHILD_AUTHORITY
+            .iter()
+            .copied()
+            .chain([GIFT_WITHDRAWN, WITHHELD_READ_FAULT])
+        {
+            let missing = raw.replacen(marker, "", 1);
+            assert!(!check(&format!("{marker}\n{missing}"))?);
+            assert!(!check(&raw.replacen(
+                marker,
+                &format!("{marker}\n{marker}"),
+                1
+            ))?);
+        }
+        for extra in [
+            GIFT_WRITE_FAULT,
+            "pd=child_spawn_child index=2 endpoint=1",
+            "[child-spawn-parent] FAIL pool teardown",
+        ] {
+            assert!(!check(&raw.replacen(
+                GIFT_WITHDRAWN,
+                &format!("{GIFT_WITHDRAWN}\n{extra}"),
+                1
+            ))?);
+        }
+        Ok(())
+    }
+    use super::*;
+    #[test]
+    fn instrumented_driver_is_excluded_even_with_valid_rows() -> Result<()> {
+        let raw = include_str!("../../../docs/qualification/dec24/trace-burst/1.txt");
+        measurements(raw, Profile::Paired)?;
+        for marked in [
+            format!("[xtask:test] lab preallocated Arm guest RAM\n{raw}"),
+            format!("{raw}\n[xtask:test] lab unknown launcher option\n"),
+            format!("[xtask:test] diagnostic icount shift=4\n{raw}"),
+            format!("{raw}\n[xtask:test] diagnostic icount shift=3\n"),
+        ] {
+            assert!(measurements(&marked, Profile::Paired).is_err());
+        }
+        for marker in [
+            "[serial_pd] lab split report writes",
+            "[serial_pd] lab 304 complete report writes",
+        ] {
+            let observed = raw.replacen("peer-ticks 1 ", &format!("{marker}\npeer-ticks 1 "), 1);
+            verified_serial(&observed)?;
+            assert!(measurements(&observed, Profile::Paired).is_err());
+        }
+        Ok(())
+    }
+    #[test]
+    fn reject_crossed_outcomes_and_contradictory_verdicts() -> Result<()> {
+        let raw = include_str!("../../../docs/qualification/dec24/trace-frame/1.log");
+        let serial = verified_serial(raw)?;
+        let exchange = |a: &str, b: &str| {
+            let x = serial.lines().find(|s| s.contains(a)).unwrap();
+            let y = serial.lines().find(|s| s.contains(b)).unwrap();
+            raw.replacen(x, "<tmp>", 1)
+                .replacen(y, x, 1)
+                .replacen("<tmp>", y, 1)
+        };
+        for altered in [
+            exchange(" peer 042 ", " batch 042 "),
+            exchange(" batch 042 ", " peer 043 "),
+        ] {
+            assert!(
+                verified_serial(&altered).is_err(),
+                "crossed outcomes accepted"
+            );
+        }
+        for verdict in [
+            "FAIL [board=qemu_virt_aarch64]: failed",
+            "PASS [board=other]: unrelated",
+        ] {
+            assert!(verified_serial(&format!("{raw}\n{verdict}\n")).is_err());
+        }
+        Ok(())
+    }
+    #[test]
+    fn full_frame_pilot_costs_match_serial_and_stay_out_of_gate() -> Result<()> {
+        let archive =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/dec24/trace-frame");
+        let mut seen = BTreeSet::new();
+        for n in 1..=3 {
+            assert_eq!(
+                fs::read_to_string(archive.join(format!("{n}.rc")))?.trim(),
+                "0"
+            );
+            let raw = fs::read_to_string(archive.join(format!("{n}.log")))?;
+            let serial = verified_serial(&raw)?;
+            super::super::super::trace_schedule(serial)?;
+            let marker = "[child-spawn-parent] lab full frame parity";
+            assert!(
+                serial
+                    .lines()
+                    .filter(|l| l.starts_with("[child-spawn-parent] lab ")
+                        || l.starts_with("[rt] lab "))
+                    .eq([marker])
+            );
+            let (_, key) = replay_diagnostic(&raw, serial)?;
+            assert!(seen.insert(key));
+        }
+        Ok(())
+    }
+
+    pub(super) fn replay_diagnostic(raw: &str, serial: &str) -> Result<(Value, TimingKey)> {
+        assert!(measurements(raw, Profile::Paired).is_err());
+        let (row, key) = segment_costs(serial, Profile::Paired)?;
+        reported_metrics(raw, row, key)
+    }
+
+    pub(super) fn reported_metrics(
+        raw: &str,
+        row: Value,
+        key: TimingKey,
+    ) -> Result<(Value, TimingKey)> {
+        ensure!(
+            summaries_match(raw, &row),
+            "pilot timing records disagree with guest measurements"
+        );
+        let normalized: Value = serde_json::from_slice(&serde_json::to_vec(&row)?)?;
+        Ok((normalized, key))
+    }
+
+    #[test]
+    fn refill_pilots_match_serial_and_stay_out_of_gate() -> Result<()> {
+        use flate2::read::GzDecoder;
+        use std::io::Read;
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../docs/qualification/dec24/trace-capacity");
+        let timings = fs::read_to_string(dir.join("data.jsonl"))?;
+        let mut saved = timings.lines();
+        let mut seen = BTreeSet::new();
+        let mut images = BTreeSet::new();
+        for role in ["parent", "serial", "both"] {
+            let mut image = None;
+            for n in 1..=3 {
+                let name = format!("{role}-{n}");
+                let rc = fs::read_to_string(dir.join(format!("{name}.rc")))?;
+                let mut raw = String::new();
+                GzDecoder::new(fs::File::open(dir.join(format!("{name}.log.gz")))?)
+                    .take(8 * 1024 * 1024 + 1)
+                    .read_to_string(&mut raw)?;
+                ensure!(raw.len() <= 8 * 1024 * 1024);
+                let digest = fs::read_to_string(dir.join(format!("{name}.sha256")))?;
+                let hash = digest
+                    .strip_suffix("  _build/qemu_virt_aarch64/agentos.img\n")
+                    .context("image path")?;
+                let receipt = trace_image::parse(&raw).context("image receipt")?.marker();
+                assert_eq!(receipt.split_whitespace().last(), Some(hash));
+                assert_eq!(image.get_or_insert_with(|| receipt.clone()), &receipt);
+                let failure = match name.as_str() {
+                    "both-3" => Some((
+                        92,
+                        "peer-cutoff 92 15680365 95230 0 62645008",
+                        "peer-expired 92 2841304 44027090 15780473 62649529",
+                    )),
+                    "serial-3" => Some((
+                        94,
+                        "peer-cutoff 94 40266224 24250 0 0",
+                        "peer-expired 94 5214 27691384 40290852 67987681",
+                    )),
+                    "both-2" => Some((
+                        86,
+                        "peer-cutoff 86 37766500 105667 0 62773611",
+                        "peer-expired 86 7807 24892761 37881828 62782861",
+                    )),
+                    _ => None,
+                };
+                if let Some((generation, cutoff, expired)) = failure {
+                    assert_eq!(rc, "2\n");
+                    assert!(measurements(&raw, Profile::Paired).is_err());
+                    let (last, detail) = drain_timeout(&raw).context("cutoff")?;
+                    assert_eq!(last, generation);
+                    assert!(detail.contains("plain_batch="));
+                    assert!(raw
+                        .lines()
+                        .filter(|l| l.starts_with("peer-cutoff ") || l.starts_with("peer-expired "))
+                        .eq([cutoff, expired]));
+                    continue;
+                }
+                assert_eq!(rc, "0\n");
+                let serial = verified_serial(&raw)?;
+                super::super::super::live_trace_schedule(serial)?;
+                let marker = format!("[rt] lab {role} 248 extra refills");
+                assert!(serial
+                    .lines()
+                    .filter(|s| s.starts_with("[rt] lab ")
+                        || s.starts_with("[child-spawn-parent] lab ")
+                        || s.starts_with("[serial_pd] lab "))
+                    .eq([marker.as_str()]));
+                let (mut row, key) = replay_diagnostic(&raw, serial)?;
+                assert!(seen.insert(key));
+                for metric in ["publication", "batch", "combined"] {
+                    row[metric]["run"] = json!(name);
+                    let archived: Value =
+                        serde_json::from_str(saved.next().context("timing row")?)?;
+                    assert_eq!(row[metric], archived);
+                }
+            }
+            assert!(images.insert(image.context("missing image")?));
+        }
+        assert!(saved.next().is_none());
+        Ok(())
+    }
+    #[test]
+    fn ordinary_pressure_archive_preserves_failures_and_order() -> Result<()> {
+        use flate2::read::GzDecoder;
+        use std::io::Read;
+        let archive =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/dec24/trace-rerun");
+        let expected: Value = serde_json::from_slice(&fs::read(archive.join("replay.json"))?)?;
+        let d = private_dir().tempdir()?;
+        let mut seen = BTreeSet::new();
+        let mut long = [[0usize; 2]; 2];
+        let mut passed = 0;
+        for n in 1..=BOOTS {
+            let name = format!("{n}.log");
+            let rc = format!("{n}.rc");
+            fs::copy(archive.join(&rc), d.path().join(rc))?;
+            let raw = if matches!(n, 8 | 11) {
+                fs::read_to_string(archive.join(&name))?
+            } else {
+                let mut text = String::new();
+                GzDecoder::new(File::open(archive.join(format!("{name}.gz")))?)
+                    .take(8 * 1024 * 1024 + 1)
+                    .read_to_string(&mut text)?;
+                text
+            };
+            fs::write(d.path().join(name), &raw)?;
+            let result = read_boot(d.path(), n, &mut seen, Profile::Paired);
+            let saved = &expected["samples"][n - 1];
+            if matches!(n, 8 | 11) {
+                assert_eq!(saved["functional"], false);
+                assert_eq!(saved["error"], format!("{:#}", result.unwrap_err()));
+                continue;
+            }
+            let mut row = result?;
+            for key in ["authority_verified", "pressure_verified"] {
+                assert_eq!(row.as_object_mut().unwrap().remove(key), Some(json!(false)));
+            }
+            let normalized: Value = serde_json::from_slice(&serde_json::to_vec(&row)?)?;
+            assert_eq!(&normalized, saved, "boot {n}");
+            assert_eq!(row["schedule_verified"], true);
+            passed += usize::from(
+                ["publication", "batch", "combined"]
+                    .iter()
+                    .all(|k| row[k]["within_cost_target"] == true),
+            );
+            let (plain, traced) =
+                super::super::super::timing_rows(verified_serial(&raw)?, "peer-ticks ")?;
+            for (mode, series) in [plain, traced].iter().enumerate() {
+                assert_eq!(series.len(), 100);
+                for (index, &ticks) in series.iter().enumerate() {
+                    let position = (index + 1 + mode) % 2;
+                    long[mode][position] += usize::from(ticks >= 1_562_500);
+                }
+            }
+        }
+        assert_eq!(seen.len(), 28);
+        assert_eq!(passed, 10);
+        assert_eq!(long, [[27, 31], [39, 34]]);
+        Ok(())
+    }
+    #[test]
+    fn paired_ipc_rows_belong_before_their_batches() -> Result<()> {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../docs/qualification/dec25/trace-thread/series");
+        let raw = calls::read_boot_log(&dir, "7", 0)?;
+        let parse = |log: &str| measurements(log, Profile::Paired);
+        let (report, _) = parse(&raw)?;
+        assert_eq!(report["publication"]["within_cost_target"], true);
+        let ipc = raw.lines().find(|s| s.starts_with("peer-ipc 1 ")).unwrap();
+        let batch = raw
+            .lines()
+            .find(|s| s.starts_with("batch-ticks 1 "))
+            .unwrap();
+        let without = raw.replacen(ipc, "", 1);
+        for bad in [
+            without.replacen(batch, &format!("{batch}\n{ipc}"), 1),
+            raw.replacen(batch, &format!("{batch}\n {batch}"), 1),
+            raw.replacen("peer-ipc 1 ", "peer-ipc +1 ", 1),
+            raw.replacen("peer-drain 1 ", "peer-drain 01 ", 1),
+        ] {
+            assert!(parse(&bad).is_err());
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn adjacent_windows_include_both_segments_and_match_consumption() -> Result<()> {
+        let raw = include_str!("../../../docs/qualification/dec24/trace-adjacent/adjacent/1.log");
+        let parse = |s: &str| measurements(s, Profile::Adjacent);
+        let (report, _) = parse(raw)?;
+        let window = &report["combined"]["window"];
+        assert_eq!(window["calls_per_sample"], 65);
+        assert_eq!(window["baseline_p99"], 6266900);
+        assert_eq!(window["traced_p99"], 9434762);
+        assert_eq!(window["traced_max"], report["combined"]["drain_max"]);
+        assert_eq!(window["within_cost_target"], false);
+        assert!(measurements(raw, Profile::Paired).is_err());
+        assert!(measurements(raw, Profile::Batch).is_err());
+        assert!(parse(include_str!(
+            "../../../docs/qualification/dec24/trace-asym/paired.log"
+        ))
+        .is_err());
+
+        let row = "window-ticks 1 3141808 9434762";
+        let drain = "peer-drain 1 9434762";
+        for bad in [
+            raw.replace(row, ""),
+            raw.replace(row, &format!("{row}\n{row}")),
+            raw.replace(row, "window-ticks 1 3141394 9434762"),
+            raw.replace(row, "window-ticks 1 62500000 9434762"),
+            raw.replace(row, "window-ticks 1 3141808 9434761"),
+            raw.replace("9434762", "9398882"),
+            raw.replace(&format!("{drain}\n{row}"), &format!("{row}\n{drain}")),
+            raw.replace("contiguous 65-call windows", "unknown profile"),
+        ] {
+            assert_ne!(raw, bad);
+            assert!(parse(&bad).is_err());
+        }
+        Ok(())
+    }
+    #[test]
+    fn require_post_bind_record_inside_serial() -> Result<()> {
+        let raw = include_str!("../../../docs/qualification/dec24/trace-short/base1.log");
+        let bound = "[rt] trace SC bound parent serial collector 2000/50000 us extra refills";
+        let installed = "[rt] child-spawn: root installed child fault handler";
+        let check = |log: &str| super::super::super::trace_schedule(verified_serial(log)?);
+        let good = raw.replacen(installed, &format!("{bound}\n{installed}"), 1);
+        let live = |log: &str| super::super::super::live_trace_schedule(verified_serial(log)?);
+        assert!(live(&good).is_err());
+        let current = good.replace(bound, super::super::super::TRACE_BOUND);
+        live(&current)?;
+        for bad in [
+            current.replace("150/225/235", "150/100/160"),
+            current.replace(installed, &format!("{bound}\n{installed}")),
+            current.replace(installed, &format!("lab-yields 1 0\n{installed}")),
+            current.replace(
+                installed,
+                &format!("[rt] lab priorities 150 155 235\n{installed}"),
+            ),
+        ] {
+            assert!(live(&bad).is_err());
+        }
+        check(&good)?;
+        for bad in [
+            format!("{raw}\n{bound}\n"),
+            good.replace(bound, &format!("{bound}\n{bound}")),
+            good.replace(bound, &format!("[rt] paired serial 800/20000\n{bound}")),
+            good.replace(bound, &bound.replace("2000/50000", "800/20000")),
+            raw.replacen(installed, &format!("{installed}\n{bound}"), 1),
+        ] {
+            assert!(check(&bad).is_err());
+        }
+        Ok(())
+    }
+    #[test]
+    fn full_ring_corruption_survives_old_success_verdict() -> Result<()> {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../docs/qualification/dec25/trace-halfword");
+        let original = calls::read_boot_log(&dir, "fault", 0)?;
+        let payload = serial_payload(&original)?;
+        let prefix = "[child_spawn_parent]\x1b[0m ";
+        let damaged = format!("{prefix}!{}", ".".repeat(254));
+        assert_eq!(payload.matches(&damaged).count(), 1);
+        let err = "expected collector full fragment at producer record 211";
+        assert_eq!(verified_serial(&original).unwrap_err().to_string(), err);
+        let detected = calls::read_boot_log(&dir, "detected", 2)?;
+        assert!(detected.contains(err) && detected.contains(&damaged));
+        let image = trace_image::parse(&original).context("missing fault image")?;
+        assert_eq!(trace_image::parse(&detected), Some(image));
+        Ok(())
+    }
+
+    #[test]
+    fn verdict_cannot_supply_missing_collector_evidence() {
+        let raw = include_str!("../../../docs/qualification/dec24/trace-burst/1.txt");
+        let loss = "[child_spawn_parent]\x1b[0m producer reports incomplete writes=0x00000020";
+        let recovery =
+            "[child_spawn_parent]\x1b[0m service progressed during stall and trace recovered";
+        let serial = verified_serial(raw).unwrap();
+        assert!(serial.contains(loss) && serial.contains(recovery) && !serial.contains("PASS ["));
+        let full = format!("[child_spawn_parent]\x1b[0m {}", ".".repeat(255));
+        let last = format!("{}\n", &full[..full.len() - 2]);
+        assert_eq!(serial.matches(&full).count(), 15);
+        assert_eq!(serial.matches(&last).count(), 1);
+        for bad in [
+            raw.replacen(&full, "", 1),
+            raw.replacen(&full, &full.replacen('.', "!", 1), 1),
+            raw.replacen(&full, &format!("{full}\n{full}"), 1),
+            raw.replacen(&last, "", 1),
+            raw.replacen(&last, &format!("{full}\n"), 1),
+            raw.replacen(loss, "swap", 1)
+                .replacen(&full, loss, 1)
+                .replacen("swap", &full, 1),
+            raw.replacen("pressure collector ready", "", 1),
+            raw.replacen(loss, "", 1),
+            raw.replacen(recovery, "", 1),
+            raw.replacen(loss, &loss.replace("parent", "child"), 1),
+            raw.replacen(loss, &loss.replace("0020", "001f"), 1),
+            raw.replacen(recovery, &format!("{recovery}\n{recovery}"), 1),
+            raw.replacen(loss, "swap", 1)
+                .replacen(recovery, loss, 1)
+                .replacen("swap", recovery, 1),
+            format!("{raw}\n=== Serial output ===\n"),
+            format!("{raw}\n=====================\n"),
+        ] {
+            assert!(verified_serial(&bad).is_err());
+        }
+    }
+
+    #[test]
+    fn paired_cursor_timeout_precedes_timing_and_matches_schedule() -> Result<()> {
+        let dir =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/dec24/trace-cursor");
+        let timeout =
+            "\x1b[36m[child_spawn_parent]\x1b[0m cursor expired under withheld notification";
+        let schedule = "[rt] paired parent and serial 800/20000 with refills";
+        let mut seen = BTreeSet::new();
+        for variant in ["original", "dual"] {
+            for n in 1..=3 {
+                let raw = fs::read_to_string(dir.join(variant).join(format!("{n}.log")))?;
+                // Only this archived experiment added a cursor fault after
+                // recovery. Validate it separately and exclude it from the
+                // ordinary FIFO transcript only after checking its position.
+                assert!(verified_serial(&raw).is_err());
+                let serial = serial_payload(&raw)?;
+                let lines: Vec<_> = serial.lines().collect();
+                let index = |s: &str| {
+                    lines
+                        .iter()
+                        .position(|l| l.ends_with(s))
+                        .context("missing marker")
+                };
+                assert_eq!(lines.iter().filter(|l| **l == timeout).count(), 1);
+                assert!(
+                    index("service progressed during stall and trace recovered")? < index(timeout)?
+                );
+                assert!(
+                    index(timeout)?
+                        < lines
+                            .iter()
+                            .position(|l| l.starts_with("peer-ticks "))
+                            .context("missing timings")?
+                );
+                assert_eq!(
+                    lines.iter().filter(|l| **l == schedule).count(),
+                    usize::from(variant == "dual")
+                );
+                let ordinary = raw.replacen(timeout, "", 1);
+                let (measured, key) = measurements(&ordinary, Profile::Paired)?;
+                assert!(seen.insert(key));
+                let decoded: Value = serde_json::from_slice(&serde_json::to_vec(&measured)?)?;
+                for (label, field) in [
+                    ("peer", "publication"),
+                    ("batch", "batch"),
+                    ("paired", "combined"),
+                ] {
+                    let prefix = format!("[xtask:test] {label} timing ");
+                    let stored = raw
+                        .lines()
+                        .find_map(|l| l.strip_prefix(&prefix))
+                        .context("missing timing")?;
+                    assert_eq!(decoded[field], serde_json::from_str::<Value>(stored)?);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn shared_signal_requires_order_complete_timing_and_end_to_end_deadline() {
+        let mut log = String::from("[child-spawn-parent] paired trace publication 100 signals\n");
+        for i in 1..=100 {
+            let delay = if i % 2 == 1 { 37 } else { 57 };
+            let mut block = [b'A'; 16];
+            block[(16 - i % 16) % 16] = b'D';
+            let codes = std::str::from_utf8(&block).unwrap().repeat(4);
+            log.push_str(&format!("[child_spawn_parent]\x1b[0m peer {i:03} status ok\n[child_spawn_parent]\x1b[0m batch {i:03} {codes}\npeer-ticks {i} 5 6\nbatch-ticks {i} 25 26\npeer-drain {i} {delay}\n"));
+        }
+        let parse = |s: &str| super::super::super::paired_costs(s, true);
+        let report = parse(&log).unwrap().unwrap();
+        assert_eq!(report["baseline_median"], 30.0);
+        assert_eq!(report["traced_max"], 32);
+        assert_eq!(report["drain_max"], 57);
+        assert_eq!(report["within_cost_target"], false);
+        assert!(super::super::super::paired_costs(&log, false).is_err());
+        for bad in [
+            log.replace("batch 032 D", "batch 032 A"),
+            log.replace("batch 016 ", "batch 017 "),
+            log.replace("peer 098 status ok", "peer 098 status no"),
+            log.replace(&"AAAAAAAAAAAAAAAD".repeat(4), "AD"),
+            format!("{log}[child_spawn_parent]\x1b[0m  batch 100 AD\n"),
+            format!("{log}[child_spawn_parent] peer 100 status ok\n"),
+            format!("{log}[child_spawn_parent]\x1b[0m peer\t100 status ok\n"),
+            log.replace("100 signals", "99 signals"),
+            log.replace("peer 003", "batch 003"),
+            log.replace("peer-drain 3 37\n", ""),
+            log.replace("peer-drain 3 37", "peer-drain 2 37"),
+            log.replace("peer-drain 3 37", "peer-drain 3 36"),
+            log.replace("peer-drain 4 57", "peer-drain 4 56"),
+            log.replace("peer-drain 3 37", "peer-drain 3 62500000"),
+            log.replace("batch-ticks 4 25", "batch-ticks 4 62499995"),
+        ] {
+            assert!(parse(&bad).is_err());
+        }
+    }
+    #[test]
+    fn changed_wrapper_cannot_reuse_guest_samples() {
+        let raw = include_str!("../../../docs/qualification/dec24/trace-burst/1.txt");
+        let copy = format!(
+            "another run\n{}",
+            raw.replace("batch-ticks ", "batch-ticks  ")
+        );
+        let d = private_dir().tempdir().unwrap();
+        let mut seen = BTreeSet::new();
+        for (i, log) in [(1, raw), (2, copy.as_str())] {
+            fs::write(d.path().join(format!("{i}.rc")), "0\n").unwrap();
+            fs::write(d.path().join(format!("{i}.log")), log).unwrap();
+        }
+        let first = read_boot(d.path(), 1, &mut seen, Profile::Paired).unwrap();
+        assert_eq!(first["functional"], true);
+        assert_eq!(first["schedule_verified"], false);
+        assert_eq!(first["publication"]["within_cost_target"], false);
+        assert_eq!(
+            read_boot(d.path(), 2, &mut seen, Profile::Paired)
+                .unwrap_err()
+                .to_string(),
+            "duplicate guest timing series"
+        );
+    }
+    #[test]
+    fn requester_burst_measurements_match_guest_ticks() {
+        let dir =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/dec24/trace-burst");
+        let mut seen = BTreeSet::new();
+        for n in 1..=3 {
+            let raw = fs::read_to_string(dir.join(format!("{n}.txt"))).unwrap();
+            let expected: Value =
+                serde_json::from_slice(&fs::read(dir.join(format!("{n}.json"))).unwrap()).unwrap();
+            assert_eq!(
+                expected["serial_sha256"],
+                format!("{:x}", Sha256::digest(raw.as_bytes()))
+            );
+            let (row, key) = measurements(&raw, Profile::Paired).unwrap();
+            // Compare both reports after the same JSON float decoding.
+            let row: Value = serde_json::from_slice(&serde_json::to_vec(&row).unwrap()).unwrap();
+            assert!(seen.insert(key));
+            for (field, saved) in [
+                ("publication", "peer"),
+                ("batch", "batch"),
+                ("combined", "paired"),
+            ] {
+                assert_eq!(row[field], expected[saved]);
+            }
+            assert_eq!(row["publication"]["within_cost_target"], false);
+        }
+    }
+    #[test]
+    fn packed_receipt_is_exclusive_to_the_lab() -> Result<()> {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../docs/qualification/dec24/trace-rerun/packed");
+        let mut seen = BTreeSet::new();
+        for i in 1..=3 {
+            let log = fs::read_to_string(dir.join(format!("{i}.log")))?;
+            assert!(measurements(&log, Profile::Paired).is_err());
+            let marker = "[child-spawn-parent] lab packed outcomes v1";
+            for other in ["", "[rt] lab serial IRQ budget bound"] {
+                assert!(measurements(&log.replace(marker, other), Profile::PackedReplay).is_err());
+            }
+            assert!(measurements(
+                &log.replace(marker, &format!("{marker}\n{marker}")),
+                Profile::PackedReplay
+            )
+            .is_err());
+            let row = read_boot(&dir, i, &mut seen, Profile::PackedReplay)?;
+            assert_eq!(row["schedule_verified"], true);
+            assert_eq!(row["publication"]["within_cost_target"], i > 1);
+            assert_eq!(row["combined"]["within_cost_target"], true);
+            assert_eq!(row["batch"]["within_cost_target"], true);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn stalled_collector_with_substituted_decision() -> Result<()> {
+        let archive =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/dec25/trace-skew");
+        let temp = private_dir().tempdir()?;
+        let mut seen = BTreeSet::new();
+        for (n, id) in [(1, "intact"), (2, "damaged")] {
+            let raw = calls::read_boot_log(&archive, id, 2)?;
+            let hash = format!("{:x}", Sha256::digest(raw.as_bytes()));
+            fs::write(temp.path().join(format!("{n}.log")), &raw)?;
+            fs::write(temp.path().join(format!("{n}.rc")), "2\n")?;
+            let mut launch = Launch::default();
+            let err = read_capture(temp.path(), n, &mut seen, Profile::Paired, &mut launch)
+                .unwrap_err()
+                .to_string();
+            assert_eq!(launch.log_sha256.as_ref(), Some(&hash));
+            assert!(launch.images.is_some());
+            if id == "intact" {
+                assert!(err.contains("peer lines before failure=1, generation=2"));
+                let cutoff = launch.cutoff.context("missing cutoff")?;
+                assert_eq!(cutoff["generation"], 2);
+                assert_eq!(cutoff["finished"], 62_505_056);
+            } else {
+                assert_eq!(
+                    err,
+                    format!("invalid collector prefix at generation 1, log_sha256={hash}")
+                );
+                assert!(launch.cutoff.is_none());
+            }
+        }
+        assert!(seen.is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn cutoff_includes_work_before_the_batch() -> Result<()> {
+        use std::io::Read;
+
+        let mut log = String::new();
+        flate2::read::GzDecoder::new(
+            &include_bytes!("../../../docs/qualification/dec25/trace-status-reply/series/2.log.gz")
+                [..],
+        )
+        .read_to_string(&mut log)?;
+        let (last, _, report) = drain_failure(&log).context("missing drain failure")?;
+        assert_eq!(last, 50);
+        let batch = log.lines().find(|l| l.contains(" batch 050 ")).unwrap();
+        let peer = log.lines().find(|l| l.contains(" peer 050 ")).unwrap();
+        // A stalled collector may have emitted just the peer, or neither
+        // record of the final pair. Every emitted decision still matters.
+        let partial = log.replace(&format!("{batch}\n"), "");
+        assert_eq!(drain_failure(&partial).unwrap().0, 50);
+        assert_eq!(drain_failure(&partial.replace(peer, "")).unwrap().0, 49);
+        let late = partial.replace(peer, "").replacen(
+            DRAIN_FAILURE,
+            &format!("{DRAIN_FAILURE}\n{peer}\n{batch}"),
+            1,
+        );
+        assert_eq!(drain_failure(&late).unwrap().0, 49);
+        assert!(drain_failure(&late.replace("batch 050 ", "batch 051 ")).is_none());
+        for bad in [
+            log.replace(batch, &batch.replacen('D', "A", 1)),
+            log.replace(batch, &format!("{batch}\n{batch}")),
+            log.replace(peer, ""),
+            log.replace("batch 049 ", "batch 050 "),
+            log.replace("batch 050 ", "batch\t050 "),
+            log.replace(
+                batch,
+                &format!("{batch}\n[child_spawn_parent]\x1b[0m peer 051 status ok"),
+            ),
+        ] {
+            assert!(drain_failure(&bad).is_none());
+        }
+        assert_eq!(
+            report.context("missing cutoff")?,
+            json!({
+                "generation":50, "first_expired_boundary":"before_signal",
+                "batch_start":25086921, "signal_start":65920874, "signal_return":66040032,
+                "finished":66073808, "overrun":3573808, "yields":0
+            })
+        );
+        // The signal cannot consume more than the batch. Check before
+        // subtracting untrusted counters, even for a maximal u64.
+        for invalid in ["40986888", "18446744073709551615"] {
+            assert!(drain_failure(
+                &log.replace("119158 0 66047409", &format!("{invalid} 0 66047409"))
+            )
+            .is_none());
+        }
+        let hz = 62_500_000;
+        assert_eq!(crossing(hz, hz, hz), "before_batch");
+        assert_eq!(crossing(hz - 1, hz, hz), "before_signal");
+        assert_eq!(crossing(1, hz - 1, hz), "signal");
+        assert_eq!(crossing(1, 2, hz - 1), "after_signal");
+        Ok(())
+    }
+
+    #[test]
+    fn withheld_wake_uses_original_pair_deadline() -> Result<()> {
+        use flate2::read::GzDecoder;
+        use std::io::Read;
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../docs/qualification/dec24/trace-cutoff/withheld.log.gz");
+        let mut log = String::new();
+        GzDecoder::new(File::open(path)?)
+            .take(8 * 1024 * 1024 + 1)
+            .read_to_string(&mut log)?;
+        let (_, detail) = drain_timeout(&log).context("missing withheld signal timeout")?;
+        let prior = log.lines().find(|l| l.contains("batch 001 ")).unwrap();
+        let missing = log.replace(prior, "");
+        assert!(drain_timeout(&missing).is_none());
+        let late = missing.replacen(DRAIN_FAILURE, &format!("{DRAIN_FAILURE}\n{prior}"), 1);
+        assert!(drain_timeout(&late).is_none());
+        let cutoff = drain_failure(&log).unwrap().2.unwrap();
+        assert_eq!(cutoff["first_expired_boundary"], "after_signal");
+        assert_eq!(cutoff["signal_start"], 6356186);
+        // The batch itself has used only 0.902 s at failure.
+        assert!(detail.contains("batch_with_drain=56346127, total_ticks=62574211"));
+        assert!(detail.ends_with("before_signal=128102, signal=47, after_signal=56217978, yields=174, expired_poll=62569160"));
+        let line = "peer-cutoff 2 128102 47 174 62569160";
+        for invalid in [
+            "peer-cutoff 1 128102 47 174 62569160",
+            "peer-cutoff 2 128102 47 174 62499999",
+            "peer-cutoff 2 128102 47 174 62574212",
+            "peer-cutoff 2 56346127 1 174 62569160",
+            "peer-cutoff 2 56346127 0 174 0",
+            "peer-cutoff 2 128102 47 174 62569160 1",
+            "peer-cutoff 2 128102 47 174 62569160\nextra",
+        ] {
+            assert!(drain_timeout(&log.replace(line, invalid)).is_none());
+        }
+        assert!(drain_timeout(&format!("{line}\n{log}")).is_none());
+        assert!(drain_timeout(&format!("{line}\n{}", log.replace(line, ""))).is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn expired_segments_match_injected_pause() -> Result<()> {
+        use flate2::read::GzDecoder;
+        use std::io::Read;
+        let archive = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../docs/qualification/dec24/trace-deadline");
+        let temp = private_dir().tempdir()?;
+        let mut seen = BTreeSet::new();
+        for (boot, name, expected) in [
+            (1, "gap", "generation=1, direct=18048, plain_direct=4525, transition=62681149, before_batch=62703722, batch_with_drain=6288314, total_ticks=68992036"),
+            (2, "batch", "generation=2, direct=19619, plain_batch=18871746, transition=355, before_batch=18891720, batch_with_drain=72176832, total_ticks=91068552"),
+        ] {
+            let mut log = String::new();
+            GzDecoder::new(File::open(archive.join(format!("{name}.log.gz")))?)
+                .take(8 * 1024 * 1024 + 1).read_to_string(&mut log)?;
+            let rc = fs::read_to_string(archive.join(format!("{name}.rc")))?;
+            assert_eq!(rc.trim(), "2");
+            fs::write(temp.path().join(format!("{boot}.rc")), rc)?;
+            fs::write(temp.path().join(format!("{boot}.log")), &log)?;
+            let err = read_boot(temp.path(), boot, &mut seen, Profile::Paired).unwrap_err();
+            assert!(err.to_string().contains(&format!("peer lines before failure={boot}, {expected}, log_sha256=")));
+            assert!(seen.is_empty());
+            let line = log.lines().find(|l| l.starts_with("peer-expired ")).unwrap();
+            for invalid in [
+                "peer-expired 0 1 1 62500000 62500002",
+                "peer-expired 101 1 1 62500000 62500002",
+                "peer-expired 2 1 1 5 7",
+                "peer-expired 2 1 1 62500000 62500001",
+                "peer-expired 2 1 1 18446744073709551615 62500000",
+                "peer-expired 2 1 1 62500000",
+                "peer-expired 2 1 1 62500000 62500002 3",
+            ] {
+                assert!(drain_timeout(&log.replace(line, invalid)).is_none());
+            }
+            assert!(drain_timeout(&format!("{line}\n{log}")).is_none());
+            assert!(drain_timeout(&format!("{line}\n{}", log.replace(line, ""))).is_none());
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn drain_deadline_requires_matching_evidence() -> Result<()> {
+        let path =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/dec24/trace-rerun");
+        let mut seen = BTreeSet::new();
+        for (n, peer) in [(8, 49), (11, 15)] {
+            let raw = fs::read_to_string(path.join(format!("{n}.log")))?;
+            let hash = format!("{:x}", Sha256::digest(raw.as_bytes()));
+            let err = read_boot(&path, n, &mut seen, Profile::Paired).unwrap_err();
+            assert_eq!(err.to_string(),format!("paired trace drain deadline, peer lines before failure={peer}, log_sha256={hash}"));
+            assert!(seen.is_empty());
+            assert_eq!(
+                drain_timeout(&raw.replacen("FAIL paired", "FAIL other", 1)),
+                None
+            );
+            assert_eq!(
+                drain_timeout(&raw.replace("FAIL [board=", "PASS [board=")),
+                None
+            );
+            assert_eq!(
+                drain_timeout(&raw.replace("peer 001 status", "peer 002 status")),
+                None
+            );
+            assert_eq!(drain_timeout(&format!("{raw}{raw}")), None);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn reject_missing_and_failed_samples() {
+        let d = private_dir().tempdir().unwrap();
+        let path = d.path();
+        let mut seen = BTreeSet::new();
+        assert!(read_boot(path, 1, &mut seen, Profile::Batch).is_err());
+        fs::write(path.join("1.rc"), "2\n").unwrap();
+        assert!(read_boot(path, 1, &mut seen, Profile::Batch).is_err());
+        assert!(measurements(
+            "=== Serial output ===\nPASS [board=qemu_virt_aarch64]: 100 ordered batches of 64",
+            Profile::Batch
+        )
+        .is_err());
+    }
+}
+
+#[cfg(test)]
+#[path = "trace_controls.rs"]
+mod trace_controls;
+
+#[cfg(test)]
+#[path = "trace_register.rs"]
+mod trace_register;
+
+#[cfg(test)]
+#[path = "trace_ipc_floor.rs"]
+mod trace_ipc_floor;
+
+#[cfg(test)]
+#[path = "trace_join.rs"]
+mod trace_join;
+
+#[cfg(test)]
+#[path = "trace_fanout.rs"]
+mod trace_fanout;
+
+#[cfg(test)]
+#[path = "trace_icount.rs"]
+mod trace_icount;
+
+#[cfg(test)]
+#[path = "trace_placement.rs"]
+mod trace_placement;
+
+#[cfg(test)]
+#[path = "trace_joint.rs"]
+mod joint;

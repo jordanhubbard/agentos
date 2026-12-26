@@ -1,0 +1,5 @@
+80a5225a0263827365a14c7c02bf91ace225e36587a8725847749fcd6e9b6df6  xtask/src/main.rs
+82074f136d97aabaf759557a9f5fa8fdb146d184017872afc6ad6ff06711bd94  xtask/src/qualification/mod.rs
+46d0ea20d01395ca17488a3c0daa9c6ef168f87c1dbd84d4cc204318f3423200  xtask/src/qualification/quorum/membership/cold.rs
+27fb1ded714d83998bc96c0534f98cd2c0391ed442ab119a59044d98684caca5  xtask/src/qualification/quorum/membership/cold/loss.rs
+dac7aea86b3f2fb32ba4d71c7489c4fea97365c2a25af9bd6c9950ff26e59f29  xtask/src/qualification/quorum/membership/enrollment.rs

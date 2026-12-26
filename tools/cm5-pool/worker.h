@@ -1,0 +1,47 @@
+// SPDX-License-Identifier: BSD-2-Clause
+#pragma once
+#include <stdint.h>
+
+// Private Linux worker ABI. Only integer headers and words go over MPI.
+enum pool_mode { POOL_SOFTWARE, POOL_V3DV };
+enum {
+  POOL_NODES = 6,
+  POOL_CORES = 4,
+  POOL_MAX_CHUNK = 65535,
+  POOL_TILES = 24,
+  WORK_FD = 3,
+  // Only hardware-profile children inherit the supervisor's board claim.
+  CLAIM_FD = 4
+};
+enum { MAP, OFFSET, LENGTH, ATTEMPT, HEADER_WORDS };
+// Completion word after the header. Only zero carries result words.
+// 1 is a rejected computation. 129..255 encode signals. A clean exit
+// first observed after expiry is distinct from death by signal.
+enum { TILE_LATE = 256 };
+static inline int tile_retryable(uint32_t status) {
+  return (status > 128 && status < 256) || status == TILE_LATE;
+}
+struct work_page {
+  uint32_t supervisor;
+  uint32_t header[HEADER_WORDS];
+  uint32_t stage, mode, shader_bytes, probe;
+  uint32_t shader[16384];
+  uint32_t data[POOL_MAX_CHUNK];
+};
+int compute_tile(void);
+// One trusted supervisor per job. Hardware readiness takes an exclusive
+// claim in this Linux network namespace until the last holder exits.
+int worker_ready(enum pool_mode mode, const uint32_t *shader,
+                 uint32_t shader_bytes);
+
+#include <sys/types.h>
+struct child {
+  pid_t pid;
+  int pidfd;
+  int64_t deadline_ms;
+  struct work_page *page;
+};
+struct child start_tile(const uint32_t *header, uint32_t stage,
+                        const uint32_t *input, enum pool_mode mode,
+                        const uint32_t *shader, uint32_t shader_bytes);
+int collect_tile(struct child child, int flags);

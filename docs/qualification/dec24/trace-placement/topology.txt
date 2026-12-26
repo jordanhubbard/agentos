@@ -1,0 +1,18 @@
+Thu Dec 24 23:39:03 UTC 2026
+Linux 7.0.0-48-generic x86_64 GNU/Linux
+model name	: Intel(R) Core(TM) i9-14900KF
+taskset from util-linux 2.41.3
+uclampset from util-linux 2.41.3
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+cpu8
+topology/thread_siblings_list 8-9
+cpufreq/scaling_driver intel_pstate
+cpufreq/scaling_governor powersave
+cpufreq/cpuinfo_max_freq 6000000
+cpufreq/energy_performance_preference balance_performance
+cpu28
+topology/thread_siblings_list 28
+cpufreq/scaling_driver intel_pstate
+cpufreq/scaling_governor powersave
+cpufreq/cpuinfo_max_freq 4400000
+cpufreq/energy_performance_preference balance_performance

@@ -1,0 +1,6 @@
+37127696b20b9ccb3d8999bf180e03ce43e59b9b
+286709131b2d15fed5b596f61eff1c4a9a7b9257
+rustc 1.98.0 (88d9e12ae 2026-08-18)
+cargo 1.98.0 (797e8a9bc 2026-08-05)
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+ext4

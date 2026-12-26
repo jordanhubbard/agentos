@@ -1,0 +1,35 @@
+CM5_CLOCK rtc=1798297133 issued=1798297131
+CM5_ARCH x86_64
+CM5_BOOT 6 32b68656-ad52-4659-9819-01a1084926e9
+CM5_LINK eth0 10.90.1.1
+CM5_LINK eth1 10.90.2.1
+CM5_LINK eth2 10.90.3.1
+CM5_LINK eth3 10.90.4.1
+CM5_LINK eth4 10.90.5.1
+CM5_LINK eth5 10.90.6.1
+{"port":5306}
+reject binary
+joined 2 after map 0
+joined 4 after map 0
+reject identity
+joined 0 after map 0
+joined 5 after map 0
+joined 3 after map 0
+joined 1 after map 0
+{"map":1,"tiles":24,"retries":0,"completed":[3,5,3,5,3,5]}
+{"step":1,"points":32771,"sum":4086378,"verified":true}
+{"map":2,"tiles":24,"retries":0,"completed":[3,5,3,5,3,5]}
+{"step":2,"points":32771,"sum":4076451,"verified":true}
+{"map":3,"tiles":24,"retries":0,"completed":[3,5,3,5,3,5]}
+{"step":3,"points":32771,"sum":4068403,"verified":true}
+{"map":4,"tiles":24,"retries":0,"completed":[3,5,3,5,3,5]}
+{"step":4,"points":32771,"sum":4058480,"verified":true}
+discarded 2752 partial bytes at 23 completed tiles
+lost 1 map 5 offset 1366
+{"map":5,"tiles":24,"retries":1,"completed":[4,0,4,6,4,6]}
+{"step":5,"points":32771,"sum":4045088,"verified":true}
+{"map":6,"tiles":24,"retries":0,"completed":[4,0,3,7,4,6]}
+{"step":6,"points":32771,"sum":4031247,"verified":true}
+{"backend":"software","maps":6,"status":0}
+CM5_EXIT 0
+[   37.622422] reboot: Power down

@@ -1,0 +1,16 @@
+{"event":{"bytes":8192,"gateway":931439,"instance":"18f36d17d541af7c","phase":"gateway-held"},"us":41567282}
+{"event":{"actual_us":4880,"delay_us":4719,"mode":"race-publish","phase":"unannounced-loss"},"us":71893855}
+{"event":{"disk":"a6b41b0b8bb116bd9461b115e02258a3d77cbfd4e9aab63ce8852d455b932858","old_connection_denied":true,"phase":"provider-retired","write_denied":true},"us":72165275}
+{"event":{"cut":"6f54ebef22c8ec929df267f36b1c2756742b2da1bee516273d52fc7b310323a8","pages":[131072,208,13],"phase":"supervised-precopy","ram_sha256":"be9120b788d0ed589816eeff63b90eabc77a708e4891f685c76d8e19b7d0d7ea","seal_us":731922},"us":72262058}
+{"event":{"bytes":536870912,"children":[987770,987500],"cut":"6f54ebef22c8ec929df267f36b1c2756742b2da1bee516273d52fc7b310323a8","elapsed_us":487446,"frames":256,"phase":"sealed-frames-loaded","pin":"27734c4157345acce0bcc66e7189dc170d473a4adc12cc2a071d2c3a495602fc","ram_sha256":"be9120b788d0ed589816eeff63b90eabc77a708e4891f685c76d8e19b7d0d7ea"},"us":73399681}
+{"event":{"disk":"a6b41b0b8bb116bd9461b115e02258a3d77cbfd4e9aab63ce8852d455b932858","mode":"dual-reply","phase":"custodian-reaped","pid":1041187,"seal":"27734c4157345acce0bcc66e7189dc170d473a4adc12cc2a071d2c3a495602fc"},"us":73470687}
+{"event":{"owner":"18f36d17d541af7c-target-2","phase":"custody-decision","retirement_seen":true,"retry":true},"us":73528810}
+{"event":{"gateway":931439,"held_us":31987911,"phase":"gateway-retained"},"us":73555174}
+{"event":{"disk_us":61572,"parallel":true,"phase":"fp-stage","pid":987770,"ram_us":248767,"ready_us":70371,"recovery_readback":true,"total_us":248986},"us":73961870}
+{"event":{"load_us":177854,"negative_us":202493,"phase":"fp-submit","pid":987770},"us":74358478}
+{"event":{"elapsed_ms":3021,"parallel_verify":true,"phase":"verified-before-activation","verify_us":30919},"us":74915106}
+{"event":{"disk":"a6b41b0b8bb116bd9461b115e02258a3d77cbfd4e9aab63ce8852d455b932858","phase":"destination-readback","point":"early","probe_write_denied":true,"provider":987500},"us":75012463}
+{"event":{"activated":false,"cut":"6f54ebef22c8ec929df267f36b1c2756742b2da1bee516273d52fc7b310323a8","epoch":3,"phase":"commit"},"us":75216121}
+{"event":{"disk_sha256":"a6b41b0b8bb116bd9461b115e02258a3d77cbfd4e9aab63ce8852d455b932858","phase":"committed-disk-verified","pid":987770},"us":75277194}
+{"event":{"disk":"a6b41b0b8bb116bd9461b115e02258a3d77cbfd4e9aab63ce8852d455b932858","phase":"destination-readback","point":"committed","probe_write_denied":true,"provider":987500},"us":75535103}
+{"event":{"cut":"6f54ebef22c8ec929df267f36b1c2756742b2da1bee516273d52fc7b310323a8","distributor_changed":false,"nic_idle":true,"paused":true,"phase":"committed-state-rejected","pid":987770,"timer_fault":true,"word":320},"us":75539838}

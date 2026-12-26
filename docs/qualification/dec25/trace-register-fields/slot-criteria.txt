@@ -1,0 +1,4 @@
+R1 missed direct throughput. The linked helper builds a zero vector, uses
+stack loads for the tail and decodes four bytes before the call.
+Test a typed slot, scalar clear and cold failure path on CPUs 24-27
+with the same pilot gates and full validation, no copy change.

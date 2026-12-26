@@ -1,0 +1,24 @@
+error: failed to select a version for the requirement `spin = "^0.9"`
+  version 0.9.8 is yanked
+location searched: crates.io index
+thread 'cmd_test::tests::intel_login_requires_prompt_and_retains_console_failures' (1568619) panicked at xtask/src/cmd_test.rs:11469:56:
+called `Result::unwrap()` on an `Err` value: Error { kind: InvalidInput, message: "path must be shorter than SUN_LEN" }
+thread 'cmd_test::tests::intel_console_logs_in_before_accepting_the_profile_shell' (1568617) panicked at xtask/src/cmd_test.rs:11520:72:
+called `Result::unwrap()` on an `Err` value: Error { kind: InvalidInput, message: "path must be shorter than SUN_LEN" }
+{"suite":"nixos-disk","passed":false,"elapsed_ms":90023,"error":"see write.log: process failed: exit status: 1"}
+FAIL [board=x86_64_generic_vtx]: timeout after 5s waiting for all markers; missing ["[virtio_blk] two PCI media initialized with independent queues"]
+{"suite":"rocky-disk","passed":false,"elapsed_ms":149037,"error":"see write.log: process failed: exit status: 1"}
+FAIL [board=x86_64_generic_vtx]: timeout after 5s waiting for all markers; missing ["[virtio_blk] two PCI media initialized with independent queues"]
+{"suite":"nixos-session","passed":false,"elapsed_ms":382748,"error":"see session.log: process failed: exit status: 1"}
+[xtask:test] nixos-x86-64-session SSH upgrade: PASS
+[xtask:test] nixos-x86-64-session SSH persist: PASS
+[rt] x86 VMX EPT proof FAILED status=0x0000000000000002 reason=0x000000000000001e rip=0xfffffffeffae244d len=0x00000000b0040001
+FAIL [board=x86_64_generic_vtx]: Intel VMM reported a target failure
+{"suite":"rocky-session","passed":false,"elapsed_ms":532623,"error":"see session.log: process failed: exit status: 1"}
+[xtask:test] rocky-x86-64-session SSH upgrade: PASS
+[xtask:test] rocky-x86-64-session SSH persist: PASS
+[rt] x86 VMX EPT proof FAILED status=0x0000000000000002 reason=0x000000000000001e rip=0xffffffffc0d05216 len=0x0000000000610048
+FAIL [board=x86_64_generic_vtx]: Intel VMM reported a target failure
+{"suite":"nixos-session","elapsed_ms":335790,"passed":false,"error":"see session.log: process failed: exit status: 1"}
+Connection to 127.0.0.1 closed by remote host.
+FAIL [board=x86_64_generic_vtx]: guest poweroff request failed

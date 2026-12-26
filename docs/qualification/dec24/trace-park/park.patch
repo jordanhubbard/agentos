@@ -1,0 +1,23 @@
+--- a/tests/child-spawn/child_pd.c
++++ b/tests/child-spawn/child_pd.c
+@@ -135,7 +135,9 @@
+ 
+     /* Step 3: the one way this domain can reach the outside world. */
+     seL4_Signal(ntfn_slot);
+-    if (generation != 0u) park();
++    if (generation != 0u) {
++        for (;;) seL4_Yield();
++    }
+ #ifdef AGENTOS_CHILD_LATE_WRITE
+     /* Test image only. Keep writing until the old mapping faults.
+      * Never overwrite the actual five response words. */
+--- a/tests/child-spawn/parent_pd.c
++++ b/tests/child-spawn/parent_pd.c
+@@ -1115,6 +1115,7 @@
+ #endif
+     serial_log_puts(&log_channel, AOS_CHILD_MARKER_PEER);
+     serial_log_puts(&log_channel, AOS_CHILD_MARKER_RECLAIMED);
++    serial_log_puts(&log_channel, "[child-spawn-parent] lab child yield\n");
+ #if !defined(AGENTOS_TRACE_BATCH) || defined(AGENTOS_SERIAL_RX_TEST)
+     /* Exercise raw 64-bit headers outside the measured pressure window.
+      * Use a separate slot so an accepted malformed CLOSE cannot silence

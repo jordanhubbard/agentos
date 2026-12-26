@@ -1,0 +1,14 @@
+diff --git a/xtask/src/cmd_test.rs b/xtask/src/cmd_test.rs
+index 1d711e1aa8..798e9263a8 100644
+--- a/xtask/src/cmd_test.rs
++++ b/xtask/src/cmd_test.rs
+@@ -4254,6 +4254,9 @@ pub(crate) fn spawn_qemu_with_guest(
+                 format!("file:{}", log_path.display())
+             };
+             let mut c = std::process::Command::new("qemu-system-aarch64");
++            let shift = std::env::var("AOS_TRACE_SHIFT")?;
++            anyhow::ensure!(matches!(shift.as_str(), "0"|"2"|"4"),"unqualified shift");
++            c.args(["-icount",&format!("shift={shift},sleep=off")]);
+             if display {
+                 c.arg("-device").arg("ramfb,id=display0");
+                 c.arg("-qmp").arg(format!(

@@ -1,0 +1,28 @@
+[xtask:test] QEMU pid=911733
+[xtask:test] nixos-x86-64-efi-session SSH terminal: PASS
+[xtask:test] nixos-x86-64-efi-session SSH identity: PASS
+[xtask:test] nixos-x86-64-efi-session SSH files-processes: PASS
+[xtask:test] nixos-x86-64-efi-session SSH network: PASS
+[xtask:test] nixos-x86-64-efi-session SSH packages: PASS
+[xtask:test] nixos-x86-64-efi-session SSH upgrade: PASS
+[xtask:test] nixos-x86-64-efi-session SSH persist: PASS
+[rt] x86 PCI guest entered ACPI S5
+PASS [board=x86_64_generic_vtx]: found marker "Public-key SSH verified with pinned Ed25519 host key; x86_64 and sync succeeded; profile functional SSH session passed; guest poweroff observed"
+[xtask:test] QEMU pid=1887768
+[xtask:test] nixos-x86-64-efi-restart SSH terminal: PASS
+[xtask:test] nixos-x86-64-efi-restart SSH identity: PASS
+[xtask:test] nixos-x86-64-efi-restart SSH files-processes: PASS
+[xtask:test] nixos-x86-64-efi-restart SSH network: PASS
+[xtask:test] nixos-x86-64-efi-restart SSH packages: PASS
+[xtask:test] nixos-x86-64-efi-restart SSH persist: PASS
+[rt] x86 PCI guest entered ACPI S5
+PASS [board=x86_64_generic_vtx]: found marker "Public-key SSH verified with pinned Ed25519 host key; x86_64 and sync succeeded; profile functional SSH session passed; guest poweroff observed"
+fenced peer=1836856 offset=1048576 count=512
+fenced peer=1836856 offset=1048576 count=512
+stale access refused
+stale access refused
+retained write flush read reconnect denied
+ca2decbc490a6ee74afc9b4be19d624243ecd786de677ef75d567fc8c051b31d  efi-session.log
+ee31be9ef5fbea74d6be7ea52323d9c66ade022b440eab228251a876565bebd6  efi-restart.log
+33d372148b33fd77194b34fd9f8fe1f8d84db9c58263b20133f69ded10da1efa  session.log
+f6f6cb7f3fcf1b408cc689bcb51ab6ece18947699ae30c66f6c430e74c0ab09d  restart.log

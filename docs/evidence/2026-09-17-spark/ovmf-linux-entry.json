@@ -53,6 +53,5 @@
     "gate_log_sha256": "7e0915521cfbcb229f4c7015e7bc8863b0296fdd6cde3dd646efb8ec45a794f5"
   },
   "host_checks": "make test-x86-cpu-host PASS: EFER transitions and rejection atomicity, syscall MSR admission, canonical entry addresses, FMASK reserved bits, CPUID and host admission",
-  "limitations": ["Linux userspace not reached", "No syscall instruction or cross-guest syscall-state isolation proof", "Guest clock and interrupt topology remain incomplete", "Generated ACPI, canonical guest devices, persistence and resource reclamation remain outstanding"],
-  "mac_task": "task_75911bb6a76445858108b916d8192b73"
+  "limitations": ["Linux userspace not reached", "No syscall instruction or cross-guest syscall-state isolation proof", "Guest clock and interrupt topology remain incomplete", "Generated ACPI, canonical guest devices, persistence and resource reclamation remain outstanding"]
 }

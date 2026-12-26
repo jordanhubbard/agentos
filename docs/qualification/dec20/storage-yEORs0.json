@@ -1,0 +1,16 @@
+{
+  "elapsed_ms": 26591,
+  "error": null,
+  "evidence": {
+    "id": "18f305ab3598a23c",
+    "scope": "local receipt ENOSPC",
+    "transfer": {
+      "owner": null,
+      "phase": "fence-storage-full",
+      "target_reaped": true
+    }
+  },
+  "passed": true,
+  "schema": 1,
+  "suite": "storage"
+}

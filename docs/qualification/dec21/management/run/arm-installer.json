@@ -1,0 +1,10 @@
+{
+  "elapsed_ms": 57934,
+  "identity": "^@ok\r\narm-installer\r\nuid=0(root) gid=0(root) groups=0(root)\r\ne6fdd113-8925-4e53-b5b2-d56f2248eb42\r\nConnection to 127.0.0.1 closed.\r\r\n",
+  "marker": "AOS pi5b readback passed - persistence unverified",
+  "port": 46361,
+  "revoked": true,
+  "role": "arm-installer",
+  "wrong_host_denied": true,
+  "wrong_key_denied": true
+}

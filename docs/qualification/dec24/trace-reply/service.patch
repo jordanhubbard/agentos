@@ -1,0 +1,78 @@
+--- a/services/serial-mux/serial_pd.c
++++ b/services/serial-mux/serial_pd.c
+@@ -871,26 +871,37 @@
+     sel4_msg_t rep = {0};
+     bool reply_pending = false;
+ 
++    _Static_assert(__BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__, "Arm register order");
+     for (;;) {
+         seL4_Word badge = 0u;
+         seL4_MessageInfo_t info;
++        seL4_Word op, bytes, first, second;
+ 
+         if (reply_pending) {
+-            _sel4_msg_to_mrs(&rep);
+-            seL4_MessageInfo_t reply_info = seL4_MessageInfo_new(
+-                (seL4_Word)rep.opcode, 0, 0, (seL4_Word)_SEL4_MR_COUNT);
++            op = rep.opcode;
++            bytes = rep.length;
++            __builtin_memcpy(&first, rep.data, 8);
++            __builtin_memcpy(&second, rep.data + 8, 8);
++            /* The kernel reads words 4..7 from the buffer. Overwrite even
++             * the unused tail after every receive, including a rejection. */
++            for (unsigned i = 4; i < _SEL4_MR_COUNT; ++i) {
++                seL4_Word word;
++                __builtin_memcpy(&word, rep.data + (i-2)*8, 8);
++                seL4_SetMR(i, word);
++            }
++            info = seL4_ReplyRecvWithMRs(g_srv.ep,
++                seL4_MessageInfo_new(op, 0, 0, _SEL4_MR_COUNT),
++                &badge, &op, &bytes, &first, &second
+ #ifdef CONFIG_KERNEL_MCS
+-            info = seL4_ReplyRecv(g_srv.ep, reply_info, &badge,
+-                                  AGENTOS_IPC_REPLY_CAP);
+-#else
+-            info = seL4_ReplyRecv(g_srv.ep, reply_info, &badge);
++                , AGENTOS_IPC_REPLY_CAP
+ #endif
++            );
+         } else {
++            info = seL4_RecvWithMRs(g_srv.ep, &badge,
+ #ifdef CONFIG_KERNEL_MCS
+-            info = seL4_Recv(g_srv.ep, &badge, AGENTOS_IPC_REPLY_CAP);
+-#else
+-            info = seL4_Recv(g_srv.ep, &badge);
++                AGENTOS_IPC_REPLY_CAP,
+ #endif
++                &op, &bytes, &first, &second);
+         }
+ 
+         /* A bound signal can leave the previous IPC length in info.
+@@ -908,16 +919,14 @@
+             seL4_MessageInfo_get_extraCaps(info) != 0u) {
+             rep.opcode = SEL4_ERR_BAD_ARG;
+         } else {
+-            seL4_Word op = seL4_GetMR(0), bytes = seL4_GetMR(1);
+             rep.opcode = serial_header(seL4_MessageInfo_get_label(info), op, bytes);
+             if (rep.opcode == SEL4_ERR_OK) {
+                 /* No accepted operation uses more than three little-endian
+                  * u32 fields. Leave ignored bytes out of the request. */
+                 sel4_msg_t req = {.opcode = (uint32_t)op, .length = (uint32_t)bytes};
+-                seL4_Word first = seL4_GetMR(2);
+                 data_wr32(req.data, 0, (uint32_t)first);
+                 if (bytes >= 8) data_wr32(req.data, 4, (uint32_t)(first >> 32));
+-                if (bytes == 12) data_wr32(req.data, 8, (uint32_t)seL4_GetMR(3));
++                if (bytes == 12) data_wr32(req.data, 8, (uint32_t)second);
+                 rep.opcode = serial_dispatch((sel4_badge_t)badge, &req, &rep);
+             }
+         }
+--- a/tests/child-spawn/parent_pd.c
++++ b/tests/child-spawn/parent_pd.c
+@@ -1115,6 +1115,7 @@
+ #endif
+     serial_log_puts(&log_channel, AOS_CHILD_MARKER_PEER);
+     serial_log_puts(&log_channel, AOS_CHILD_MARKER_RECLAIMED);
++    serial_log_puts(&log_channel, "[child-spawn-parent] lab full register reply\n");
+ #if !defined(AGENTOS_TRACE_BATCH) || defined(AGENTOS_SERIAL_RX_TEST)
+     /* Exercise raw 64-bit headers outside the measured pressure window.
+      * Use a separate slot so an accepted malformed CLOSE cannot silence

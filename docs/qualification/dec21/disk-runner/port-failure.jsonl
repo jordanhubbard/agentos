@@ -1,0 +1,10 @@
+{"event":{"host":"Linux 7.0.0-48-generic x86_64","portable_runner_sha256":"7a476db6acbe9f69c49d5c282cbcaad746bb26dda2ae83331bd6a53a60b82b2c"},"us":13700}
+{"event":{"host":"Linux 7.0.0-48-generic x86_64","portable_runner_sha256":"7a476db6acbe9f69c49d5c282cbcaad746bb26dda2ae83331bd6a53a60b82b2c"},"us":13309}
+{"event":{"denied":"wrong-ip","generation":"Startup","retired_peer_denied":false,"spki_sha256":"51ea20df1a9afb7936eca741276765d61ba3061cece9c126fee6b71b940241dc","transport":"api","url":"https://127.0.0.1:36901","voter":0},"us":3748025}
+{"event":{"denied":"wrong-ip","generation":"Startup","retired_peer_denied":false,"spki_sha256":"725120fd1781f6e9159a41acc757cb0ff794ccf04c657d3d6567b821cfed7e24","transport":"api","url":"https://127.0.0.2:36901","voter":1},"us":3756820}
+{"event":{"denied":"wrong-ip","generation":"Startup","retired_peer_denied":false,"spki_sha256":"e58be798874226832a457bfdc6d62d42692d5b1dfa38ea87a35987592627b7f9","transport":"api","url":"https://127.0.0.3:44249","voter":2},"us":3768547}
+{"event":{"denied":"controller","generation":"Startup","retired_peer_denied":false,"spki_sha256":"c7b800392761ab5840cbd34842ed00c8c70f742cbdd5632cce128336949eb1ca","transport":"peer","url":"https://127.0.0.1:46241","voter":0},"us":3792903}
+{"event":{"denied":"controller","generation":"Startup","retired_peer_denied":false,"spki_sha256":"aa6f600dc1b89a44fbcbe775ae531658b4fa14427e8117eab7161ee158f0d335","transport":"peer","url":"https://127.0.0.1:37621","voter":1},"us":3813683}
+{"event":{"denied":"controller","generation":"Startup","retired_peer_denied":false,"spki_sha256":"f0098409f6dc30bfa8d46eebd298d07e934d45fedfdfca1f5bbbef0f2061d463","transport":"peer","url":"https://127.0.0.1:38383","voter":2},"us":3831119}
+{"event":{"exit":"exit status: 1","reaped":[],"supervisor":675061},"us":30551809}
+{"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 1"},"elapsed_ms":30595,"error":"supervisor did not die at the selected cut","evidence":null,"passed":false,"schema":1,"suite":"cluster-guest-io"}

@@ -1,0 +1,154 @@
+[ab]
+11e007893ad5277caddb4bf485275fd2a786461c3b45e7caa519e18dc342bb79  platform/net-virt/vmm_virtio_net.c
+2389dd6fb7a3050632de6e656790d44d6db38e477ab14dd85849eb9dd2db903d  xtask/src/qualification/handoff/checkpoint/import.rs
+5f4cdd06a6d7015383a55b16aee0a2b00eff9c9925d4826383d22917b90371aa  libvmm/src/virtio/net.c
+8d4a65880eaa3736bf782a7fb74ec60c38081dd6603e5a7e27de11b65f6f393c  libvmm/include/libvmm/virtio/mmio.h
+b9a4edce17eaf4b6ed34061bb557b89b668c9c0f4231a3cab8ec62e5d93de72b  libvmm/include/libvmm/virtio/virtio.h
+c5f07e266931420cd4024cebe8d56b8e609f8f533e1268ae9857359d440b25d1  xtask/src/qualification/handoff/checkpoint/warm.rs
+e275697fa0253e620e08308f3d553d04d4e083606cf7e6d4ad6a9fbff9575af2  tests/platform/test_virtio_net_rx_accounting.c
+eca701da213ff125be508e572f8a72da9754c53787cb3cdfbeb92389fb673570  libvmm/src/arch/aarch64/virtio_mmio.c
+ee5d611b36097b83b15be6c7a616b8f0d11d7aae7df617368451546f9f801514  xtask/src/qualification/handoff/checkpoint/rx.rs
+base  kernel/agentos-root-task/Makefile
+base  kernel/agentos-root-task/include/contracts/net_virt_contract.h
+base  kernel/agentos-root-task/include/system_desc.h
+base  kernel/agentos-root-task/src/main.c
+base  kernel/agentos-root-task/src/system_desc_aarch64.c
+base  kernel/agentos-root-task/src/system_desc_riscv64.c
+base  kernel/agentos-root-task/src/system_desc_x86_64.c
+base  platform/net-virt/net_virt.c
+base  services/net-service/net_pd.c
+base  tests/platform/lint_source_invariants.c
+base  tests/platform/mmio-stubs/libvmm/arch/aarch64/vgic/vgic.h
+base  tests/platform/test_net_host_fanout.c
+base  tests/platform/test_virtio_input.c
+base  tests/platform/test_virtio_mmio.c
+base  tests/platform/test_x86_net.c
+[ce]
+11e007893ad5277caddb4bf485275fd2a786461c3b45e7caa519e18dc342bb79  platform/net-virt/vmm_virtio_net.c
+2389dd6fb7a3050632de6e656790d44d6db38e477ab14dd85849eb9dd2db903d  xtask/src/qualification/handoff/checkpoint/import.rs
+491be850e9c2e4f57285f3b54e8836e009bfb8e7d2eb2b82394e1db4f49de457  xtask/src/qualification/handoff/checkpoint/rx.rs
+5f4cdd06a6d7015383a55b16aee0a2b00eff9c9925d4826383d22917b90371aa  libvmm/src/virtio/net.c
+8d4a65880eaa3736bf782a7fb74ec60c38081dd6603e5a7e27de11b65f6f393c  libvmm/include/libvmm/virtio/mmio.h
+b9a4edce17eaf4b6ed34061bb557b89b668c9c0f4231a3cab8ec62e5d93de72b  libvmm/include/libvmm/virtio/virtio.h
+c5f07e266931420cd4024cebe8d56b8e609f8f533e1268ae9857359d440b25d1  xtask/src/qualification/handoff/checkpoint/warm.rs
+e275697fa0253e620e08308f3d553d04d4e083606cf7e6d4ad6a9fbff9575af2  tests/platform/test_virtio_net_rx_accounting.c
+eca701da213ff125be508e572f8a72da9754c53787cb3cdfbeb92389fb673570  libvmm/src/arch/aarch64/virtio_mmio.c
+base  kernel/agentos-root-task/Makefile
+base  kernel/agentos-root-task/include/contracts/net_virt_contract.h
+base  kernel/agentos-root-task/include/system_desc.h
+base  kernel/agentos-root-task/src/main.c
+base  kernel/agentos-root-task/src/system_desc_aarch64.c
+base  kernel/agentos-root-task/src/system_desc_riscv64.c
+base  kernel/agentos-root-task/src/system_desc_x86_64.c
+base  platform/net-virt/net_virt.c
+base  services/net-service/net_pd.c
+base  tests/platform/lint_source_invariants.c
+base  tests/platform/mmio-stubs/libvmm/arch/aarch64/vgic/vgic.h
+base  tests/platform/test_net_host_fanout.c
+base  tests/platform/test_virtio_input.c
+base  tests/platform/test_virtio_mmio.c
+base  tests/platform/test_x86_net.c
+[fh]
+2389dd6fb7a3050632de6e656790d44d6db38e477ab14dd85849eb9dd2db903d  xtask/src/qualification/handoff/checkpoint/import.rs
+491be850e9c2e4f57285f3b54e8836e009bfb8e7d2eb2b82394e1db4f49de457  xtask/src/qualification/handoff/checkpoint/rx.rs
+c5f07e266931420cd4024cebe8d56b8e609f8f533e1268ae9857359d440b25d1  xtask/src/qualification/handoff/checkpoint/warm.rs
+e275697fa0253e620e08308f3d553d04d4e083606cf7e6d4ad6a9fbff9575af2  tests/platform/test_virtio_net_rx_accounting.c
+base  kernel/agentos-root-task/Makefile
+base  kernel/agentos-root-task/include/contracts/net_virt_contract.h
+base  kernel/agentos-root-task/include/system_desc.h
+base  kernel/agentos-root-task/src/main.c
+base  kernel/agentos-root-task/src/system_desc_aarch64.c
+base  kernel/agentos-root-task/src/system_desc_riscv64.c
+base  kernel/agentos-root-task/src/system_desc_x86_64.c
+base  platform/net-virt/net_virt.c
+base  services/net-service/net_pd.c
+base  tests/platform/lint_source_invariants.c
+base  tests/platform/mmio-stubs/libvmm/arch/aarch64/vgic/vgic.h
+base  tests/platform/test_net_host_fanout.c
+base  tests/platform/test_virtio_input.c
+base  tests/platform/test_virtio_mmio.c
+base  tests/platform/test_x86_net.c
+[g]
+2389dd6fb7a3050632de6e656790d44d6db38e477ab14dd85849eb9dd2db903d  xtask/src/qualification/handoff/checkpoint/import.rs
+491be850e9c2e4f57285f3b54e8836e009bfb8e7d2eb2b82394e1db4f49de457  xtask/src/qualification/handoff/checkpoint/rx.rs
+c5f07e266931420cd4024cebe8d56b8e609f8f533e1268ae9857359d440b25d1  xtask/src/qualification/handoff/checkpoint/warm.rs
+base  kernel/agentos-root-task/Makefile
+base  kernel/agentos-root-task/include/contracts/net_virt_contract.h
+base  kernel/agentos-root-task/include/system_desc.h
+base  kernel/agentos-root-task/src/main.c
+base  kernel/agentos-root-task/src/system_desc_aarch64.c
+base  kernel/agentos-root-task/src/system_desc_riscv64.c
+base  kernel/agentos-root-task/src/system_desc_x86_64.c
+base  platform/net-virt/net_virt.c
+base  services/net-service/net_pd.c
+base  tests/platform/lint_source_invariants.c
+base  tests/platform/mmio-stubs/libvmm/arch/aarch64/vgic/vgic.h
+base  tests/platform/test_net_host_fanout.c
+base  tests/platform/test_virtio_input.c
+base  tests/platform/test_virtio_mmio.c
+base  tests/platform/test_x86_net.c
+[net]
+219b01b1fd9b583b9227cdbc1f5fbed839badde8daead1cd64493c546c7323a5  kernel/agentos-root-task/src/main.c
+2389dd6fb7a3050632de6e656790d44d6db38e477ab14dd85849eb9dd2db903d  xtask/src/qualification/handoff/checkpoint/import.rs
+491be850e9c2e4f57285f3b54e8836e009bfb8e7d2eb2b82394e1db4f49de457  xtask/src/qualification/handoff/checkpoint/rx.rs
+c5f07e266931420cd4024cebe8d56b8e609f8f533e1268ae9857359d440b25d1  xtask/src/qualification/handoff/checkpoint/warm.rs
+base  kernel/agentos-root-task/Makefile
+base  kernel/agentos-root-task/include/contracts/net_virt_contract.h
+base  kernel/agentos-root-task/include/system_desc.h
+base  kernel/agentos-root-task/src/system_desc_aarch64.c
+base  kernel/agentos-root-task/src/system_desc_riscv64.c
+base  kernel/agentos-root-task/src/system_desc_x86_64.c
+base  platform/net-virt/net_virt.c
+base  services/net-service/net_pd.c
+base  tests/platform/lint_source_invariants.c
+base  tests/platform/test_net_host_fanout.c
+base  tests/platform/test_x86_net.c
+[io]
+2389dd6fb7a3050632de6e656790d44d6db38e477ab14dd85849eb9dd2db903d  xtask/src/qualification/handoff/checkpoint/import.rs
+491be850e9c2e4f57285f3b54e8836e009bfb8e7d2eb2b82394e1db4f49de457  xtask/src/qualification/handoff/checkpoint/rx.rs
+6877d6064a6047acac3271b713be067c4ca3dd0e635e9f06121a7da06dca864b  kernel/agentos-root-task/src/main.c
+c5f07e266931420cd4024cebe8d56b8e609f8f533e1268ae9857359d440b25d1  xtask/src/qualification/handoff/checkpoint/warm.rs
+base  kernel/agentos-root-task/Makefile
+base  kernel/agentos-root-task/include/contracts/net_virt_contract.h
+base  kernel/agentos-root-task/include/system_desc.h
+base  kernel/agentos-root-task/src/system_desc_aarch64.c
+base  kernel/agentos-root-task/src/system_desc_riscv64.c
+base  kernel/agentos-root-task/src/system_desc_x86_64.c
+base  platform/net-virt/net_virt.c
+base  services/net-service/net_pd.c
+base  tests/platform/lint_source_invariants.c
+base  tests/platform/test_net_host_fanout.c
+base  tests/platform/test_x86_net.c
+[serial]
+2389dd6fb7a3050632de6e656790d44d6db38e477ab14dd85849eb9dd2db903d  xtask/src/qualification/handoff/checkpoint/import.rs
+491be850e9c2e4f57285f3b54e8836e009bfb8e7d2eb2b82394e1db4f49de457  xtask/src/qualification/handoff/checkpoint/rx.rs
+b20eaba3b9fbb07396059b45580f5b75b4ebac2838e68525802b3798fda1c242  kernel/agentos-root-task/src/main.c
+c5f07e266931420cd4024cebe8d56b8e609f8f533e1268ae9857359d440b25d1  xtask/src/qualification/handoff/checkpoint/warm.rs
+base  kernel/agentos-root-task/Makefile
+base  kernel/agentos-root-task/include/contracts/net_virt_contract.h
+base  kernel/agentos-root-task/include/system_desc.h
+base  kernel/agentos-root-task/src/system_desc_aarch64.c
+base  kernel/agentos-root-task/src/system_desc_riscv64.c
+base  kernel/agentos-root-task/src/system_desc_x86_64.c
+base  platform/net-virt/net_virt.c
+base  services/net-service/net_pd.c
+base  tests/platform/lint_source_invariants.c
+base  tests/platform/test_net_host_fanout.c
+base  tests/platform/test_x86_net.c
+[wake]
+7910e85cafee03db7593efe515372929c5ac215c197d7370a28d2e43a36d999b  services/net-service/net_pd.c
+c5f07e266931420cd4024cebe8d56b8e609f8f533e1268ae9857359d440b25d1  xtask/src/qualification/handoff/checkpoint/warm.rs
+base  tests/platform/test_net_host_fanout.c
+[verify]
+7910e85cafee03db7593efe515372929c5ac215c197d7370a28d2e43a36d999b  services/net-service/net_pd.c
+base  tests/platform/test_net_host_fanout.c
+[combo-a]
+9a285e81343f0b36a3b913ed26bf64084d97facb2d61a95e46fe571c1be20bba  kernel/agentos-root-task/src/main.c
+[combo-b]
+9a285e81343f0b36a3b913ed26bf64084d97facb2d61a95e46fe571c1be20bba  kernel/agentos-root-task/src/main.c
+[nic-a]
+52c86410798acb5691a2dca2a2548f74d0e6be26f431a0ced3d342198395eaeb  kernel/agentos-root-task/src/main.c
+[all-b]
+f25a1b6bd39ce2aaf9be7eba373927a4d0b4163cd5c4384ab2fadc3775360163  kernel/agentos-root-task/src/main.c
+[negative]
+1fd9002081219d58ff50b247ddd7ad3f52fa0e5c597d26380c2383551e6955ae  services/net-service/net_pd.c

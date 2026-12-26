@@ -39,6 +39,5 @@
     "Repeated HLT/EOI counters are not independent guest handler-payload or interrupt-window assertions",
     "PM1 SCI enables, SMI and sleep actions remain unsupported",
     "Guest ACPI tables, x86 Linux and canonical x86 I/O, persistence and reclamation remain outstanding"
-  ],
-  "mac_task": "task_7a994cf2265342a694917f99aa2986e5"
+  ]
 }

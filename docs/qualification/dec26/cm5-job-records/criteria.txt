@@ -1,0 +1,5 @@
+Enroll two jobs with the same executable, credentials, input and boot. Swap
+one valid tile and reject before copying any output. Reject a nonprivate or
+multiply linked tile, roster or revocation record. Recover all six original
+tiles on a clean restart. Check legacy and mixed policy refusal before listen.
+Keep revocation rollback checks, storage failures and normal TLS work passing.

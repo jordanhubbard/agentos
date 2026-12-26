@@ -1,8 +1,8 @@
 # agentOS Release Roadmap
 
 This roadmap records product direction, dependency order, and release
-acceptance. MAC is the execution authority: task state, ownership, and
-dependencies live in `mac task`. Releases are integration boundaries, not date
+acceptance. GitHub Issues and Projects record task state, ownership and
+dependencies. Releases are integration boundaries, not date
 promises, and close only when their runtime evidence matches their claims.
 
 The current release line is `v0.8.x`. New work lands on the default branch
@@ -29,31 +29,190 @@ of `uname -s`. It did not qualify PTY allocation, login-shell startup, ordinary
 filesystem/process operations, or package installation. Those historical
 receipts must not be presented as evidence of a fully usable guest session.
 
-| Order | MAC task | Required outcome |
-| --- | --- | --- |
-| 1 | `task_e49d2ed2bb3c49339cfb4f6657cf0a62` | Reproduce remote-exec versus interactive-login behavior; replace SSH-only acceptance with bounded sessions asserting identity, terminal, filesystem, process, network and package operations; retain transcripts and prove negative cases fail. |
-| 2 | `task_dfc0f3dc0b8e4275b36cfe4e74e92fcc` | Repair Ubuntu live runtime mounts and shell startup; pass the functional session proof through agentOS devices. |
-| 3 | `task_3086b8c0ea594264a8fea160d57fcef7` | Provide writable FreeBSD package state and installation destinations; prove install, execution and removal; explicitly distinguish ephemeral live storage from persistent installation. |
+| Order | Required outcome |
+| --- | --- |
+| 1 | Reproduce remote-exec versus interactive-login behavior; replace SSH-only acceptance with bounded sessions asserting identity, terminal, filesystem, process, network and package operations; retain transcripts and prove negative cases fail. |
+| 2 | Repair Ubuntu live runtime mounts and shell startup; pass the functional session proof through agentOS devices. |
+| 3 | Provide writable FreeBSD package state and installation destinations; prove install, execution and removal; explicitly distinguish ephemeral live storage from persistent installation. |
 
 These are prerequisites for guest usability claims on every supported profile,
 including Debian. A listening daemon, authentication, or a kernel-name command
 alone is insufficient. The generic OS/device gate remains required in addition
 to these guest-level checks.
 
-Follow-up `task_d14f86b7a6894fedaed4e3f1b06607a8` investigates intermittent
+Investigate intermittent
 initial FreeBSD ICMP loss observed during qualification. The session requires
 a successful three-probe ping and retains packet-loss output; its cause is
 not yet established.
 
-Integration prerequisite `task_8017b95c612b44108c6fa705ffc86f09` restores
+Integration requires restoring
 macOS host-gate tool lookup and linker flags after the v0.4 merge, so this
 machine can qualify the integrated guest fixes.
 
 The implementation and cold Ubuntu/FreeBSD validation are recorded in the
 [functional-session receipt](evidence/2026-09-25-guest-sessions/README.md).
-MAC closure was attempted, but the ledger rejects `open` to `completed` for
-these unclaimed, dispatch-held tasks. Their descriptions record the published
-implementation and evidence; dispatch remains paused.
+
+## Qualification status on the platform branch, December 25
+
+The [serial backend trials](qualification/dec25/trace-ringbuf/README.md)
+missed at least one cost on each of six QEMU boots. Direct deadline
+failures now distinguish expiry by IPC return from expiry after return.
+Trace cost (#492) remains open.
+
+The [management launcher](qualification/dec25/management-seal/README.md)
+uses sealed boot files. A revoked key recovered a root shell during a
+deliberate initrd substitution on the old version. The updated launcher
+kept the replacement enrollment in that KVM test (#514).
+
+The [cycle timing replay](qualification/dec25/trace-lifecycle/README.md)
+found two pressure cycles lasting at least one second despite meeting
+the traced drain deadline. The host now reports a per-generation lower
+bound separately from the #492 acceptance metrics.
+
+The [full-ring regression](qualification/dec25/trace-halfword/README.md)
+catches a damaged retained byte despite matching loss and recovery
+messages. None of three aligned-copy trials passed every cost in #492.
+
+The [staggered period trials](qualification/dec25/trace-skew/README.md)
+completed all nine ordinary boots. None met all six cost limits. The host
+reader now checks partial collector output before diagnosing a timeout.
+Trace performance (#492) still blocks qualification.
+
+The [identical-work diagnostic](qualification/dec25/trace-equal/README.md)
+found p99 differences above 10% between untraced calls on all three
+integrated boots. The ordinary reboot missed direct and combined costs.
+The tracing requirement remains open under #492.
+
+[Paired trace validation](qualification/dec25/trace-loop/README.md) checks
+every decision again when computing combined costs. A damaged QEMU
+record failed at generation 32. Loop specialization did not qualify.
+
+[Aligned IPC encoding](qualification/dec25/trace-aligned/README.md)
+passed IRQ pressure but missed batch costs in three Arm pilots.
+The host regression now checks both legal payload alignments.
+
+[Limiting both IPC endpoints](qualification/dec25/trace-coupled/README.md)
+left long waits in all six instrumented boots. Every candidate missed
+at least one cost check in separate ordinary trials. Serial trace cost
+remains open under #492.
+
+[Batch timing](qualification/dec25/trace-reservations/README.md)
+measures four groups of sixteen decisions in a separate diagnostic
+image. Four of twelve uninstrumented schedule trials met all costs.
+No replacement schedule qualified for #492.
+
+[IRQ pressure](qualification/dec25/trace-reuse/README.md) detected a frozen
+transmit counter and passed three unchanged-driver boots. Reusing the
+last reply failed direct throughput targets.
+
+[Full Arm serial timing](qualification/dec25/trace-intervals/README.md)
+identified six deadline failures before collector notification. Seven
+of 30 boots met all costs. Serial qualification remains open under #492.
+
+[Arm serial output](qualification/dec25/trace-write/README.md) rejected five
+malformed receipts and resumed delivery. Two of three ordinary boots met
+all tracing costs. The direct staging experiment missed on all three.
+The 30-boot cost qualification remains open under #492.
+
+[Arm delivery timing](qualification/dec25/trace-cadence/README.md)
+records the longest completed drain intervals and rejects truncated
+records. No scheduling variant met every cost on three boots.
+
+[Malformed STATUS under IRQ load](qualification/dec25/trace-irq-refills/README.md)
+passed on two identical clean Arm images. Five disposable driver faults
+were detected. The scheduling experiments leave #492 open.
+
+[Four Arm IPC variants](qualification/dec25/trace-register-fields/README.md)
+passed the serial protocol in twelve boots. Only two boots met every
+cost limit. No variant passed three times.
+
+The [early notification experiment](qualification/dec25/trace-early/README.md)
+observed early collection in three Arm boots. All three missed at least
+one latency limit. The ordinary publication policy remains unchanged.
+
+The [full-width serial reply campaign](qualification/dec25/trace-status-reply/README.md)
+rejected six malformed response variants. Of 30 ordinary boots, 29
+completed and five met all six cost limits. One crossed the deadline
+before signaling the collector. Trace cost remains open in #492.
+
+The [migration storage regression](qualification/dec25/storage-identity/README.md)
+rejected all 12 local gate and disk substitutions (#512). The controller
+still needs exclusive control of the export directory. Trace cost (#492)
+and physical acceptance (#468) remain open.
+
+The [Arm collector test](qualification/dec25/trace-fair/README.md)
+checks an already pending peer during a burst. The dispatch bound does
+not establish the timing limits in #492.
+
+[Arm PL011 diagnostics](qualification/dec24/serial-authority/README.md) now have per-caller staging pages. Only designated test callers get input or baud authority. [Slot limits](qualification/dec24/serial-quota/README.md) protect diagnostic capacity. Unauthenticated output and shared timing still constrain tenant use.
+
+[Paired pressure](qualification/dec24/trace-fanout/README.md) passed all 30 protocol and authority checks but only 11 complete cost checks. [After the PL011 changes](qualification/dec24/serial-authority/README.md#paired-cost-on-the-combined-source), 30/30 passed function and authority again and 10/30 met every cost limit.
+The [full-width header run](qualification/dec24/serial-header/README.md#standard-paired-cost) passed all 30 functional checks. Nine boots met every cost limit.
+After [RX and quota changes](qualification/dec24/serial-quota/README.md#standard-pressure-on-the-combined-driver), all 30 boots again passed function and authority with 9 complete cost passes.
+The [full-frame reply experiment](qualification/dec24/serial-reply/README.md) missed the individual rate target in all three boots. The original driver remains in use.
+The [short-copy campaign](qualification/dec24/trace-icount/README.md) had three deadline failures and seven complete cost passes. The candidate was rejected.
+With [deadline reporting](qualification/dec24/trace-deadline/README.md) the ordinary writer had three drain timeouts and 7/30 complete cost passes. Each timeout included an intervening plain batch.
+[Arm floating-point ownership](qualification/dec24/trace-gpr/README.md) tests removed both endpoints’ owner calls in a private image. Direct cost still exceeded limits in all three ordinary dual-flag pilots. No production policy change.
+[Refill capacity](qualification/dec24/trace-capacity/README.md) reached the standard limit on both endpoints. Larger contexts still showed long waits. Three of nine uninstrumented boots missed the deadline before signaling. None met all cost limits.
+[Per-call timings](qualification/dec24/trace-calls/README.md) put 82% of batch time in calls lasting at least 25 ms across two complete marked boots. Six separate sporadic scheduling pilots met the deadline but missed the cost gate.
+[Round-trip diagnostics](qualification/dec24/trace-roundtrip/README.md) measured 857 long calls across 38,400 requests. The middle service interval dominated 13. Fast kernel returns were observed with compact caller-funded IPC, but only one of three combined pilots met every cost limit.
+[Handler observations](qualification/dec24/trace-syscalls/README.md) found long release waits even without repeated Call entries. A 4 ms requester reservation missed the cost limits on all three pilot boots.
+[Release queue replay](qualification/dec24/trace-retry/README.md) matched a wait between every consecutive same-role handler entry. Two paired UART variants passed six functional boots and met all cost limits once.
+[Direct UART slot staging](qualification/dec24/trace-slot/README.md) passed ring, client isolation and collector fault probes. All three paired boots missed individual p99. The 65,025 line-pair regression remains in test-host.
+[Full-width register replies](qualification/dec24/trace-reply/README.md) met all costs twice in nine boots across three profiles. Ordinary serial tests now reject stale reply data after malformed frames and valid status calls.
+[Direct IPC bounds](qualification/dec24/trace-bounds/README.md) identify five of six direct p99 misses that would persist with zero post-return cost at fixed IPC. Series qualification now rejects missing paired phase ranks. Register IPC with a short append missed all three pilots.
+[Unequal serial periods](qualification/dec24/trace-periods/README.md) preserved the nominal 4% shares. Fifteen Arm boots passed protocol checks, three met every cost limit, and no profile qualified.
+[Launcher summary replay](qualification/dec24/trace-summaries/README.md) matched 57 complete boots across two archives and rejected a substituted report. Cost limits remain open.
+[Limited refill trials](qualification/dec24/trace-limited/README.md) passed all six paired boots but met every cost limit once. All three direct p99 misses were dominated by IPC.
+[Full-frame codec tests](qualification/dec24/trace-codec/README.md) cover 12,800 vectors and 12 experimental Arm pressure boots. Four met every cost. A 212-byte caller helper still saw a 45.89 ms IPC interval at p99.
+[Five millisecond reservations](qualification/dec24/trace-five-ms/README.md) retained 4% per endpoint and passed all six protocol boots. Every boot missed batch cost.
+[Two-core TCG comparison](qualification/dec24/trace-tcg/README.md) passed the protocol on six identical-image boots. Only one met every cost. All three direct p99 misses already exceeded the limit in IPC.
+[Static serial dispatch](qualification/dec24/trace-switch/README.md) reduced ELF size and passed three paired boots plus RX isolation. All three missed cost limits. Host tests now check cleared replies and client state across slot reuse for all five indexed operations.
+[Transmit polling](qualification/dec24/trace-txfe/README.md) passed nine functional boots. One of three met all paired costs. Full-FIFO regression checks now cover every accepted payload length and oversized requests.
+[Longer matched periods](qualification/dec24/trace-long-pair/README.md) missed cost limits on all six boots. Paired replay now reports the frequency of long waits on each side of the same generation.
+[Two-span append](qualification/dec24/trace-wrap/README.md) improved forced wrap and shortage timings on the host. All three Arm pilots missed at least one cost. Use `make qualification-log-boundaries` to measure those paths separately.
+[Child idle behavior](qualification/dec24/trace-park/README.md) affected overlap with serial work. Yield after signaling passed all cost limits on one of three boots. Two long direct waits in a separate diagnostic had no child park entry.
+[Balanced relabeling](qualification/dec24/trace-controls/README.md#balanced-relabeling-of-identical-work) produced at least one p99 miss in 46–56% of assignments on three identical untraced control boots. These fractions describe the recordings only.
+[Timer slack](qualification/dec24/trace-slack/README.md) was 1 ns at QEMU startup in six boots despite two different launcher values. Three met every cost limit. The paired gate excludes these diagnostic runs.
+[Requester budget at IPC entry](qualification/dec24/trace-budget/README.md) showed that limiting only requester refills reduced calls with retries from 105 to 7 per 600 measured. Long calls fell from nine to seven. Three uninstrumented pilots passed batch and combined costs but missed direct p99.
+[Matched reply transfers](qualification/dec24/trace-service-budget/README.md#matched-transfers-on-the-original-schedule) showed zero ReplyRecv retries in 600 direct calls. Nine of ten long calls spent at least 25 ms in Call retries and one stalled after returning to the requester.
+[Longer requester windows without extra refills](qualification/dec24/trace-refill-burst/README.md) retained the 4% share. All six boots passed functional checks and missed direct costs. Long waits occurred more often in the second batch than the first.
+[Empty-ring copies](qualification/dec24/trace-empty/README.md) met all cost limits in one of three boots per variant. The new concurrent host regression checks 16,384 records through the log drain and serial dispatcher after saturation.
+[Ring recovery](qualification/dec24/trace-recovery/README.md) now checks every retained line in the Arm QEMU serial capture, including its producer tag and position. A console write exposed a split tag and payload. Collector lines now fit one mux request. Performance remains open.
+[Collector campaign](qualification/dec25/trace-collector/README.md) passed 30/30 protocol checks and 8/30 complete cost checks. Eight of nine direct p99 misses persisted at the IPC lower bound. Both the live gate and offline replay failed on cost.
+[Separate host cores](qualification/dec25/trace-split/README.md) met every cost limit once in three attempts. One untraced batch exceeded one second. The launcher defaults remain unchanged.
+[Direct status encoding](qualification/dec25/trace-direct/README.md) cut observed allowed paths from 321 to 70 instructions and denials from 211 to 67. All three boots missed at least one cost limit. The generic dispatcher remains in use.
+[In-place batches](qualification/dec25/trace-reserve/README.md) passed three protocol runs. All missed cost limits. Two missed direct p99 before publication. Replay rejects three forms of damage at the modeled page split.
+[Batch budget measurements](qualification/dec25/trace-batch-budget/README.md) reconciled 76,800 transfers. Limiting requester refills reduced retries but left 424 of 600 batches with a long interval, compared with 425 originally.
+[Final reply to drain](qualification/dec25/trace-batch-end/README.md) identified serial release entries during notification before all 53 long tail waits. Limiting serial refills missed cost limits in all three uninstrumented boots.
+[Caller-funded serial replies](qualification/dec25/trace-donor/README.md) matched 38,400 status and 600 collector transfers. All three uninstrumented pilots met batch and combined limits but missed direct p99 inside IPC. The active service remains in use.
+[Pool reservation order](qualification/dec25/trace-front/README.md) moved the 60 allocations before child setup. First-call retries persisted and one of three pilots passed all costs. Keep the current order.
+
+The [paired cutoff campaign](qualification/dec24/trace-cutoff/README.md) verified the original pressure priorities on 27 complete boots. Seven met every cost. Three exceeded one second before the wake. [Priority trials](qualification/dec24/trace-priority/README.md) ruled out repeated drain yields as a necessary cause. #492 remains open.
+
+The [image-bound campaign](qualification/dec24/trace-images/README.md) matched both inputs on all 30 boots. Two missed the one-second deadline and only 11 passed every cost limit. [Caller-funded status](qualification/dec24/trace-funded/README.md) remains experimental.
+
+[Matched allocation pressure](qualification/dec24/trace-contiguous/README.md) gave 1/6 complete adjacent cost passes. [Host placement trials](qualification/dec24/trace-placement/README.md) gave 2/12 complete paired passes. Keep #492 open.
+
+[Child scheduling tests](qualification/dec24/trace-join/README.md) left the serial cost target open. See the [response ownership tests](qualification/dec24/child-handoff/README.md) for the separate isolation check.
+
+The current v0.8 release, later emulator work and 1.0 acceptance
+have separate evidence. Completing the mixed ARM endurance run cannot
+establish feature completeness.
+
+|Requirement|Demonstrated scope|Remaining acceptance|
+|---|---|---|
+|Guest execution and storage|[Installed NixOS 26.05 and Rocky 9.9](qualification/dec23/guest-disk/README.md#package-upgrades-with-acknowledged-shutdown) retained package upgrades across cold boots on nested Intel VMX. Separate tests checked read-only and unassigned disks. Both [disk-only EFI guests](qualification/dec24/efi-transfer/README.md) retained package upgrades across authenticated local cold transfer. A separate [Rocky 9.9 kernel upgrade and rollback](qualification/dec24/rocky-kernel/README.md) passed on the same disk with fixed GRUB. [Offline GRUB upgrades and rollback](qualification/dec24/grub/README.md) passed on both guests. [NixOS kernel generation upgrade and rollback](qualification/dec24/nixos-kernel/README.md) passed with a fixed loader.|[Local EFI fencing](qualification/dec24/efi-fence/README.md) denied retained NBD connections before copy and after receiver use on both distributions. Independent-host fencing, AMD guest execution and [Windows qualification](qualification/arm-checkpoint.md) remain separate.|
+|Cluster membership|[Installed QEMU admission](qualification/dec23/enrollment/README.md) uses an operator-managed local quorum. [Separate disk and network VMs](qualification/dec24/resource-fence/README.md) refused a live stale writer through transfer with the test supervisor stopped.|[Fresh launchers](qualification/dec23/cold/README.md) retain membership through voter restart. [A replacement fencing operator](qualification/dec23/cold/README.md#fencing-operator-restart) consumes a published proof after all voters restart. [Live operator loss](qualification/dec23/cold/README.md#operator-loss-with-live-boards) requires a surviving Linux subreaper. [Last witness loss](qualification/dec23/cold/README.md#last-witness-lost-before-publication) prevents release. An [independent local observer](qualification/dec23/cold/README.md#independent-live-observer) permits recovery when it holds all three process descriptors before the fault. [Monitoring client replacement](qualification/dec24/installed-service/README.md) preserves one live pair through voter restart. [Separate node workers](qualification/dec24/node-agents/README.md) survive peer loss on one Linux host. The [fifth VM](qualification/dec24/arbiter/README.md) arbitrated takeover after both controllers and an elected voter died. [The launcher SIGKILL trial](qualification/dec24/launcher-loss/README.md) tests a synthetic writer. [Two Buildroot boards](qualification/dec24/guest-fence/README.md) exercised cold takeover through worker VMs with the launcher paused or killed. The test host retains administrative authority. Physical fencing remains open.|
+|Live migration|[Six ARM measurements](qualification/dec21/live-migration/README.md) cover one v7 EL0 profile under simultaneous load. [Three protected transfers](qualification/dec24/live-repair/README.md#protected-transfers-without-injection) also passed without injected damage.|[Three repaired transfers](qualification/dec24/live-repair/README.md#synchronous-startup-results) met both deadlines on seven-net20 with synchronous unpacking. Earlier trials missed deadlines and one failed during guest initialization. [Receiver loss after grant](qualification/dec24/grant/README.md) blocked frozen restart on both sides of dispatch intent. [Separate network and storage services](qualification/dec24/live-fence/README.md) enforced access during individual Arm transfers and withheld guest dispatch at three interruption points. The [two shorter source periods](qualification/dec24/source-period/README.md) met timing limits in six trials but missed pending-write coverage. [Forced pending writes](qualification/dec24/held-write/README.md) exercised the retry and durable completion path but missed the application deadline in repeated trials. [Retained network connections](qualification/dec24/stream/README.md) refused premature and withdrawn authority. Grouped writes alone missed the application limit. The [36% receiver profile](qualification/dec24/guest-period/README.md) met timing and retry limits on three consecutive transfers with three additional interruption tests. The 40% control missed once. Two [local dispatch regressions](qualification/dec24/dispatch-rewrite/README.md#ordinary-transfers) completed but missed the callback deadline. [Three subsequent local transfers](qualification/dec24/callback511/README.md#full-p-core-affinity-mask) passed with live-100, guest36, reserved journal, held writes and receiver CPU sampling on CPUs 0-15 (#511). Other masks missed and six ordinary runs lacked retry coverage. Other guests, devices, CPU contracts and independent physical hosts remain unqualified.|
+|Cold recovery after committed ARM receiver loss|[Before grant](qualification/dec24/live-cold/README.md) and [after revoking an undispatched grant](qualification/dec24/grant-recovery/README.md), the surviving local controller restored durable sectors in a new guest. [Cancellation before first resume](qualification/dec24/intent-cancel/README.md) also recovered after intent under continuous supervisor control.|[Rewritten local grants](qualification/dec24/dispatch-rewrite/README.md) block dispatch and retirement. [Delegated writer decisions](qualification/dec24/delegated-grants/README.md) also check publication counts. An ambiguous resume or supervisor loss still blocks this path. No remote fence, RAM or connection continuity claim.|
+|Provisioning and administration|[AAVMF regression tests](qualification/dec24/arm-poll/README.md) compare host event loops without startup monitor requests. [SSH through a management VM](qualification/dec21/management/README.md) observed both writers and two distinct runtime diagnostics. [Single-use enrollment](qualification/dec25/management-replay/README.md) protects against reuse of a revoked image through the launcher.|Installed operating cluster, verified physical console paths and [physical acceptance](https://github.com/jordanhubbard/agentos/issues/468). The [HP inventory](qualification/followup.md) does not qualify the Intel VMX path on AMD.|
+|Serial trace cost|[Idle slot campaign](qualification/dec25/trace-idle/README.md) passed all costs on 6/30 with nine deadlines missed. [Ordinary requester timing](qualification/dec25/trace-ordinary/README.md) covers the child gate deadline. [Shared PL011 rate and pressure tests](qualification/dec25/serial-baud/README.md) cover STATUS after reconfiguration. [After collector framing](qualification/dec25/trace-collector/README.md) all 30 passed protocol checks and eight met every cost limit. [Framed requester campaign](qualification/dec24/trace-snapshot/README.md#ordinary-30-boot-campaign) passed 30/30 protocol checks and all cost limits in 9/30. [Earlier paired campaign](qualification/dec24/trace-rerun/README.md) passed protocol checks in 28 of 30 boots and every cost limit in 10. The packed trial passed all 30 protocol checks and every cost limit in 10. [Caller-funded compact requests](qualification/dec24/trace-donate/README.md) met limits twice in three boots. The separate PL011 input regression passed after correcting notification dispatch. [Selective wakeups](qualification/dec24/trace-badge/README.md) and [short record copies](qualification/dec24/trace-inline/README.md) preserved ordered output in six pilot boots. [Word copies with and without collector packets](qualification/dec24/trace-word/README.md) each met all cost limits once in three boots.|[Shorter collector scheduling](qualification/dec24/trace-drain/README.md) missed batch p99 on all three boots. [Shorter requester scheduling](qualification/dec24/trace-requester/README.md) missed it twice. [Quarter-length requester bursts](qualification/dec24/trace-burst/README.md) missed individual costs on every boot. The [in-place batch experiment](qualification/dec24/trace-span/README.md) missed twice. [Direct p99 reporting](qualification/dec24/trace-rank/README.md) located seven of nine latency misses within the IPC interval. Only nine of 30 boots met every cost limit. [Median diagnostics](qualification/dec24/trace-median/README.md) found shorter post-return times with an inline copy. Two of three copy-only pilots still missed direct p99. [Queue observations](qualification/dec24/trace-wait/README.md) found waits in both requester and serial service. Two sporadic requester boots missed latency. [Shortening both endpoint periods](qualification/dec24/trace-dual/README.md) missed batch rate in all six boots. [Deadline-limited cursor polling](qualification/dec24/trace-cursor/README.md) missed batch p99 in six further boots. [PL011 stall handling](qualification/dec24/trace-uart/README.md) passed partial write and recovery tests. The [shorter Arm serial reservation](qualification/dec24/trace-uart/README.md#ordinary-arm-service-reservation) passed the full gate after two deadline failures on the prior image. Near-second delays remain. [Short status requests](qualification/dec24/trace-register/README.md) still fell back at the active receiver check. [Contiguous 65-call trials](qualification/dec24/trace-adjacent/README.md) missed direct throughput in all three boots. [Serial scheduling and writer trials](qualification/dec24/trace-asym/README.md) missed cost limits. The paired and batch gates now require the root task to confirm all three scheduling bindings. [Register-only collector writes](qualification/dec24/trace-short/README.md) passed two of three paired cost pilots. [Direct notification captures](qualification/dec24/trace-signal/README.md) linked all six long waits to requester replenishment. Enlarging refill storage missed throughput limits in all three pilots. [Identical untraced calls](qualification/dec24/trace-controls/README.md) also exceeded latency limits. [Host scheduling diagnostics](qualification/dec24/trace-preempt/README.md) found long requester waits in all 19 direct calls lasting at least 25 ms. [Pressure report validation](qualification/dec24/trace-snapshot/README.md) now checks order across both kinds of record. [Direct and batch cost limits](https://github.com/jordanhubbard/agentos/issues/492) remain open after the repeated campaign.|
+|Endurance and release|[91 Arm boot and handoff pairs](qualification/dec24/soak/README.md) passed in 24 h 13 min on pinned 6ec8036387 for [#460](https://github.com/jordanhubbard/agentos/issues/460).|Repeat on the actual release candidate and qualify the hardware matrix. Serial cost [#492](https://github.com/jordanhubbard/agentos/issues/492) remains open.|
+
+Keep the official Omarchy, hardware attestation and planned RISC-V
+guest criteria below distinct from a green native boot or guest test.
+The historical release numbers alone grant no additional support.
 
 ## Release map
 
@@ -187,7 +346,7 @@ added after T3 shipped: it does not extend the design, it corrects an
 assumption T3 made — that a single compiled-in vendor key is the only trust
 anchor — which no board in hand can satisfy without blocking development.
 
-| Order | MAC task | Corrective action | Proof |
+| Order | Release status | Corrective action | Proof |
 | --- | --- | --- | --- |
 | T1 | shipped v0.6.0 | Bound the `cc_pd` control plane to a build-defined operator authority envelope. `handle_connect` currently records a caller-supplied `client_badge` (`cc_pd.c`) with no check, so socket possession is total authority. Because the operator is untrusted and a build-supplied credential is readable by them, the credential selects an envelope rather than authenticating a principal; operations outside it require vendor-signed authorization. Fix `reap_oldest_session`, which lets an unauthenticated peer evict an established session by exhausting the table | A target test in which an in-envelope operation succeeds, an out-of-envelope one is refused even with a valid credential, and a session-exhaustion attempt fails to evict a live session |
 | T2 | shipped v0.6.0 | Replace the `entropy_svc.c` stub with a real entropy PD. No nonce, key, or challenge can be generated on target today | A target test drawing from the service and asserting the driver's source, not a statistical randomness claim |
@@ -215,35 +374,30 @@ Design: [`trust-delegation-design`](superpowers/specs/2026-10-03-trust-delegatio
 ## Trust baseline — corrective actions from the 2026-09-10 audit
 
 These make existing claims truthful. Items 1 through 10 ship as release 0.3
-("Trust baseline and virtualizer tier"); items 11 and 12 follow. Each is a MAC
-task in project `agentos`; this list records ordering only.
+("Trust baseline and virtualizer tier"); items 11 and 12 follow. This list records ordering only.
 
-| Order | MAC task | Corrective action | Proof |
-| --- | --- | --- | --- |
-| 1 | `task_1421a495334a4d94a21c0ad0e33720dd` | CI hygiene: drop the vestigial Python setup from `validate-topology`; decide whether cargo-test jobs install `qemu-utils` | ci.yml has no `setup-python`; `cargo test --workspace` green |
-| 2 | `task_4896bf7d46fc4fc9ad372fa998e46384` | Move the two-hour Casper live proof to a scheduled workflow; keep the 30-minute initramfs proof per push | `ubuntu-live-nightly.yml` runs it; `ci.yml` does not |
-| 3 | `task_04ea7ea3cec743609d45a01a6f09c6c9` | `make gate` includes `test-guest-net`, `test-guest-blk`, `test-guest-console`; CI has one `os-claim-summary` job that needs boot + all guest proofs | `make gate` output names guest I/O; CI job graph |
-| 4 | `task_596d6578cd3d4b72a6a7cf33f124e314` | ubuntu-live overlay replaces casper-bottom `ORDER` so the agentOS console hook runs before the stalling stock scripts (depends on PR #117) | nightly `test-ubuntu-live` passes well inside 7200 s |
-| 5 | `task_f79b23354fce40b0a988bf845ee9f604` | PR #118 removed unused trees; PR #144 moved 57 PD implementation/support sources out of `kernel/agentos-root-task/src` and removed the obsolete passthrough examples. The compiled SMC adapter and active SDK/simulator workspace crates remain. | PR #144 records the full gate after relocation; final release qualification must still run on the release revision |
-| 6 | `task_56eae59d9aa94d2d9d047f03fc9d22ad` | Trim `agentos.toml` to TCB PDs plus what `demo-test` needs; rewrite `docs/TCB.md` to name `cc_pd` and describe the real I/O path (virtualizer library in `guest_vmm`, IPC to driver PDs) with the PD split marked as target | booted PD list matches TCB.md; `make gate` and `make demo-test` green |
-| 7 | `task_b5a2798062024bd2b34632b1cbc1b664` | Replace source-grep assertions in `tests/platform` with behavioral tests or delete them | no `grep`-style source assertions remain |
-| 8 | `task_4fccd3eabf844e8f8a244aaacea87a6a` | PR #117 review items: remove `guest_vmm\|DIAG` printfs, `read_only` follows `media.writable`, reconcile `fault.c` per-tick reads with its comment, FreeBSD boot evidence for the vgic change | PR #117 checks green plus FreeBSD console log |
-| 9 | `task_2895878a309f431da2d082d75c93e20d` | Build `net_virt` and `blk_virt` as real PDs owning the sDDF queue regions; remove per-frame IPC to `net_pd`/`block_pd` | `test-guest-net`/`blk` pass through the new PD boundary; TCB.md diagram and manifest agree |
-| 10 | `task_f95d118416a24fa484c2c43f0d955b56` | The default descriptor boots the TCB services and native operator client; CC emits `agentOS boot complete`. PR #144 retired `linux_vmm_test.system` and passthrough `ubuntu-overlay.dts`, and relocated non-root-task PD sources. | `make gate` and `make demo-test` must qualify the final release descriptor |
-| 11 | `task_c2558424db0541b18c486fc7960013fe` | `serial_virt` as a real PD following the `net_virt`/`blk_virt` pattern; `cc_pd` becomes its client for guest consoles | `test-guest-console` and `test-ubuntu-virtio` pass through the new PD boundary; TCB.md invariant 2 held for console |
-| 12 | `task_d41eae5495924820bc2defa15750d4e8` | PR #149 provisioned isolated generic log rings, read-only identity/configuration pages and persistent notification wakeups; configuration no longer overlaps `0x10005000`. | Recorded full gate, real UART output, three access-fault probes, native runtime/NIC proof and host byte-level tests; requalify at release |
+| Order | Corrective action | Proof |
+| --- | --- | --- |
+| 1 | CI hygiene: drop the vestigial Python setup from `validate-topology`; decide whether cargo-test jobs install `qemu-utils` | ci.yml has no `setup-python`; `cargo test --workspace` green |
+| 2 | Move the two-hour Casper live proof to a scheduled workflow; keep the 30-minute initramfs proof per push | `ubuntu-live-nightly.yml` runs it; `ci.yml` does not |
+| 3 | `make gate` includes `test-guest-net`, `test-guest-blk`, `test-guest-console`; CI has one `os-claim-summary` job that needs boot + all guest proofs | `make gate` output names guest I/O; CI job graph |
+| 4 | ubuntu-live overlay replaces casper-bottom `ORDER` so the agentOS console hook runs before the stalling stock scripts (depends on PR #117) | nightly `test-ubuntu-live` passes well inside 7200 s |
+| 5 | PR #118 removed unused trees; PR #144 moved 57 PD implementation/support sources out of `kernel/agentos-root-task/src` and removed the obsolete passthrough examples. The compiled SMC adapter and active SDK/simulator workspace crates remain. | PR #144 records the full gate after relocation; final release qualification must still run on the release revision |
+| 6 | Trim `agentos.toml` to TCB PDs plus what `demo-test` needs; rewrite `docs/TCB.md` to name `cc_pd` and describe the real I/O path (virtualizer library in `guest_vmm`, IPC to driver PDs) with the PD split marked as target | booted PD list matches TCB.md; `make gate` and `make demo-test` green |
+| 7 | Replace source-grep assertions in `tests/platform` with behavioral tests or delete them | no `grep`-style source assertions remain |
+| 8 | PR #117 review items: remove `guest_vmm\|DIAG` printfs, `read_only` follows `media.writable`, reconcile `fault.c` per-tick reads with its comment, FreeBSD boot evidence for the vgic change | PR #117 checks green plus FreeBSD console log |
+| 9 | Build `net_virt` and `blk_virt` as real PDs owning the sDDF queue regions; remove per-frame IPC to `net_pd`/`block_pd` | `test-guest-net`/`blk` pass through the new PD boundary; TCB.md diagram and manifest agree |
+| 10 | The default descriptor boots the TCB services and native operator client; CC emits `agentOS boot complete`. PR #144 retired `linux_vmm_test.system` and passthrough `ubuntu-overlay.dts`, and relocated non-root-task PD sources. | `make gate` and `make demo-test` must qualify the final release descriptor |
+| 11 | `serial_virt` as a real PD following the `net_virt`/`blk_virt` pattern; `cc_pd` becomes its client for guest consoles | `test-guest-console` and `test-ubuntu-virtio` pass through the new PD boundary; TCB.md invariant 2 held for console |
+| 12 | PR #149 provisioned isolated generic log rings, read-only identity/configuration pages and persistent notification wakeups; configuration no longer overlaps `0x10005000`. | Recorded full gate, real UART output, three access-fault probes, native runtime/NIC proof and host byte-level tests; requalify at release |
 
-Implementation and ledger completion are distinct. PR #144 merged as
+PR #144 merged as
 `3f08ed106e13d90ee49d9815f4e7ed87c94e2ac7`; PR #149 merged as
-`915afd6356cb01aca1bf78d75cc268c67c456cd9`. Their MAC entries remain open as
-of 2026-09-16 and require reconciliation through the authorized ledger
-workflow. The merged changes must not be implemented a second time merely
-because those task states are stale.
+`915afd6356cb01aca1bf78d75cc268c67c456cd9`.
 
 ## 0.2 — Network desktop proof and release discipline
 
-**Historical scope change:** MAC cancelled `task_c5135a55f029480a800796e2b4fe33df`
-with disposition `deferred` on 2026-09-09 because Ubuntu systemd stalled before
+**Historical scope change:** Desktop qualification was deferred on 2026-09-09 because Ubuntu systemd stalled before
 login under QEMU TCG. The published v0.2 release excludes desktop qualification;
 that work moves to the pinned Debian guest path. The release workflow and
 systems/security narrative tasks are completed. The desktop acceptance design
@@ -266,17 +420,17 @@ Acceptance evidence:
 - The guest package set, RAM requirement, writable-state requirement, ports,
   credentials policy, and cleanup path are documented.
 
-MAC work:
+### Work in scope
 
-- `task_73b8e18d4e71424fb8223d7e555b1831` — finish the dual-guest authenticated
+- finish the dual-guest authenticated
   SSH prerequisite.
-- `task_c0cd7e7648c348e3a72fd9d66dadc121` — sustain bidirectional virtio-net
+- sustain bidirectional virtio-net
   traffic beyond one host RX descriptor cycle and shared-ring window.
-- `task_745e6c09bb5f4415ba8707c3d39192d0` — verify a bounded raw RFB frame
+- verify a bounded raw RFB frame
   without adding a viewer.
-- `task_c5135a55f029480a800796e2b4fe33df` — prove the network desktop session.
-- `task_30b9bcb838654949b26fd30595c26c3e` — implement the release workflow.
-- `task_f74e7395155a44019774e20ece7390b2` — publish the original,
+- prove the network desktop session.
+- implement the release workflow.
+- publish the original,
   evidence-backed systems/security narrative after the proof and release gate
   are true.
 
@@ -287,8 +441,7 @@ guest I/O, an image that boots only the 13 PDs the root task spawns, `net_virt`
 and `blk_virt` as real protection domains (TCB invariant 2 held for net and
 block), the never-compiled code removed, and a TCB page that describes what
 boots. Remaining virtualizer work (`serial_virt`) is item 11. The former 0.3
-outcomes below moved to 0.4 when this release was scoped; their MAC tasks are
-titled `v0.4:`.
+outcomes below moved to 0.4 when this release was scoped.
 
 ## 0.4 — Reproducible Linux and guest graphics
 
@@ -333,13 +486,13 @@ Linux baseline acceptance evidence:
 - the same Debian release and provisioning contract extend to amd64 when the
   v0.4 x86 VMM is ready.
 
-MAC work:
+### Work in scope
 
-- `task_7f6653b7dcc840b9ab7fa092685c9d57` - collapse Linux and FreeBSD onto
+- collapse Linux and FreeBSD onto
   one flavor-driven VMM implementation.
-- `task_a1d4e9d734e246c4a3807d614c2a6dc7` - compile declarative guest source
+- compile declarative guest source
   profiles into a guest-neutral runtime manifest and host-side test recipes.
-- `task_26e8b1157ffe449483d2fe1c44f2a8be` - replace Ubuntu live media with the
+- replace Ubuntu live media with the
   pinned Debian integration guest after parity is proven.
 
 ### Guest graphics foundation
@@ -383,13 +536,13 @@ throughput, not an interactive display latency result. Physical device
 ownership, target peer input isolation, guest resource reclamation/recreation,
 and final release integration remain unproven.
 
-MAC work:
+### Work in scope
 
-- `task_9cc7b9d4fbd14601b6b0851de4d300b8` — target-test the canonical
+- target-test the canonical
   framebuffer.
-- `task_cefc0f77327d4245ab9feb132cd1eb57` — implement guest virtio-gpu and
+- implement guest virtio-gpu and
   virtio-input.
-- `task_93ddbd0f497e4209a162e0f5527fc7cf` — maintain an evidence ledger for
+- maintain an evidence ledger for
   official Omarchy architecture, artifacts, repositories, and requirements;
   the maintained snapshot is `docs/omarchy-compatibility.md`.
 
@@ -427,15 +580,15 @@ Acceptance evidence:
 - Negative tests prove invalid GPA and capability use cannot escape the guest
   domain.
 
-MAC work:
+### Work in scope
 
-- `task_ede60b058fc745d296bad77044a57420` — implement VMX guest execution.
-- `task_5870ef2f51974ffe95099c3032d0f077` — implement UEFI and ACPI guest
+- implement VMX guest execution.
+- implement UEFI and ACPI guest
   boot.
-- `task_3a5da27d553a475092d35a9fa1cb90e9` — port canonical guest devices.
-- `task_5a7af19b3d99497a8c13b1f7ac57b230` — add desktop-class resource
+- port canonical guest devices.
+- add desktop-class resource
   profiles.
-- `task_4090f05598f74a9cafbb571a6271b6e5` — provide persistent writable guest
+- provide persistent writable guest
   storage.
 
 ## 0.5 — Persistent x86 desktop platform
@@ -455,11 +608,11 @@ Acceptance evidence:
 - a non-empty frame captured through `framebuffer_pd`;
 - explicit artifact and package-set provenance records.
 
-MAC work:
+### Work in scope
 
-- `task_0d6640b7822d4203b4f099fc66ad5aa9` — boot persistent Arch Linux to
+- boot persistent Arch Linux to
   authenticated SSH.
-- `task_c683669084ad40078995b500d1934a59` — qualify x86 DRM, input, and a
+- qualify x86 DRM, input, and a
   Hyprland-class compositor.
 
 ## 0.6 — Official Omarchy qualification
@@ -484,19 +637,19 @@ Acceptance evidence:
   non-uniform compositor frame, compared with the pinned Ubuntu desktop proof;
 - exact guest release identity recorded in release evidence.
 
-MAC work:
+### Work in scope
 
-- `task_67e3fd4664c84a97a41531b1644339cd` — qualify an official reproducible
+- qualify an official reproducible
   Omarchy artifact.
-- `task_a2fa1b6bafa34b3293c27279a359e864` — install to encrypted persistent
+- install to encrypted persistent
   storage and reboot to SSH.
-- `task_656b748000c94294aaf2ddba22666a96` — prove the official Hyprland desktop.
-- `task_3c0aaeeeec54412f86dd69273755feef` — qualify update, rollback, and
+- prove the official Hyprland desktop.
+- qualify update, rollback, and
   recovery.
 
 ## 1.0 — Dual-architecture qualification
 
-`task_9b6e2ee0bc5249cab64a402b3cb1ae60` owns the stable release decision. The
+Maintainers own the stable release decision. The
 release must bind its version, source revision, contracts, gate results,
 artifact checksums, limitations, release notes, and presentation edition. A
 missing proof is a stated limitation or a release blocker; it is never inferred
@@ -683,7 +836,7 @@ its own merits; it should not be on the critical path for any agentOS release.
 - Review and update the authoritative `DESIGN.md` for every release, including
   patches, and reconcile overview and implementation guidance with it.
 - Human maintainers choose when a minor or major release is scheduled.
-- MAC tasks own execution. This file records ordering and product boundaries,
+- GitHub Issues and Projects track execution. This file records ordering and product boundaries,
   not live completion state.
 - Every release outcome names the command and retained artifact that prove it.
 - Current behavior, current limitation, near-term investment, and long-term

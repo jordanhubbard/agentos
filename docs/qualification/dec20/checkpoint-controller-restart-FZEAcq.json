@@ -1,0 +1,8 @@
+{
+  "elapsed_ms": 131347,
+  "error": "buildroot SSH provisioning command did not emit \"END-awake\"; tail:\ntest \"$(cat /tmp/w)\" = \"$token\" && sleep 1 && printf 'awake-%s %s %s END-%s\\n'\r\r\n $token $$ $(cut -d' ' -f1 /proc/uptime) awake\r\n[1]-  Done                       (wget -q -O /tmp/data http://10.0.2.100/18f3196c238d4b06 && touch /tmp/fetched)\r\n# ",
+  "evidence": null,
+  "passed": false,
+  "schema": 1,
+  "suite": "checkpoint-controller-restart"
+}

@@ -1,0 +1,35 @@
+U-Boot 2024.07 (Jul 08 2024 - 00:00:00 +0000)
+AOS native.img matched
+AOS loader.elf matched
+## Starting application at 0x44000000 ...
+agentOS loader
+MMU enabled, jumping to seL4...
+[rt] boot manifest OK: signature verified
+[rt] WARNING: DEVELOPMENT-signed image (dev key, not for production use)
+[log_drain] ready — waiting for PD ring registrations
+[fault_handler] [fault_handler] ring self-check: PASS va=0x0000000032000000 magic=0x00000000fa17dead capacity=0x00000000000013b0 span=0x000000000003ffff
+[virtio_blk] [virtio_blk] WARNING: device absent, all ops return BLK_ERR_NODEV
+[entropy_pd] [entropy_pd] WARNING: no virtio-rng device frame provisioned; serving AOS_ENTROPY_ERR_UNAVAILABLE
+[cc_pd] VirtIO serial ready
+agentOS boot complete
+loader-changed.serial
+AOS native.img matched
+AOS hash refused
+=>
+loader-extended.serial
+AOS native.img matched
+AOS size refused
+=>
+loader-missing.serial
+AOS native.img matched
+AOS load refused
+=>
+native-changed.serial
+AOS hash refused
+=>
+native-extended.serial
+AOS size refused
+=>
+native-missing.serial
+AOS load refused
+=>

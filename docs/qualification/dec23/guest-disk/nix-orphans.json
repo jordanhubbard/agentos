@@ -1,0 +1,31 @@
+{
+  "cleanup": {
+    "children_remaining": 0,
+    "owner_lost": false,
+    "reaped": [
+      225926,
+      225951,
+      279826,
+      280257,
+      280443,
+      281910,
+      282046,
+      282267,
+      282463
+    ],
+    "scratch_removed": true,
+    "worker_status": "exit status: 0"
+  },
+  "elapsed_ms": 192886,
+  "error": "owner lost, abnormal exit or orphaned child",
+  "evidence": {
+    "authenticated": false,
+    "closure_paths": 536,
+    "console": "d80ee8187a9c8740a1875830132a13396001c0127d7aaa83b5eb6a6fadc7ebc4",
+    "login_prompt": true,
+    "system": "/nix/store/cwyx0czc0alcsamz85h4cin2lirnb3ab-nixos-system-aos-nixos-26.05.16147.048a61b1bf7f"
+  },
+  "passed": false,
+  "schema": 1,
+  "suite": "nixos-root"
+}

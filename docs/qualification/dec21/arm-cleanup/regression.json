@@ -1,0 +1,96 @@
+{
+  "elapsed_ms": 94494,
+  "error": null,
+  "evidence": {
+    "sentinel_survived": true,
+    "trials": [
+      {
+        "case": "early",
+        "cleanup": {
+          "children_remaining": 0,
+          "owner_lost": true,
+          "reaped": [
+            869357
+          ],
+          "scratch_removed": true,
+          "worker_status": "signal: 9 (SIGKILL)"
+        },
+        "elapsed_ms": 60,
+        "pinned": [],
+        "run": "cluster-roles-OBuoNJ"
+      },
+      {
+        "case": "worker",
+        "cleanup": {
+          "children_remaining": 0,
+          "owner_lost": false,
+          "reaped": [
+            871027,
+            871035,
+            871045
+          ],
+          "scratch_removed": true,
+          "worker_status": "signal: 9 (SIGKILL)"
+        },
+        "elapsed_ms": 60,
+        "pinned": [
+          "etcd",
+          "etcd",
+          "etcd"
+        ],
+        "run": "cluster-roles-uvFSIP"
+      },
+      {
+        "case": "booted",
+        "cleanup": {
+          "children_remaining": 0,
+          "owner_lost": true,
+          "reaped": [
+            919336,
+            919353,
+            949312,
+            949549
+          ],
+          "scratch_removed": true,
+          "worker_status": "signal: 9 (SIGKILL)"
+        },
+        "elapsed_ms": 60,
+        "pinned": [
+          "etcd",
+          "etcd",
+          "qemu-system-x86",
+          "qemu-system-aar"
+        ],
+        "run": "cluster-lw1QPq"
+      },
+      {
+        "case": "guardian",
+        "cleanup": {
+          "children_remaining": 0,
+          "guardian_lost": true,
+          "guardian_status": "signal: 9 (SIGKILL)",
+          "owner_lost": false,
+          "reaped": [
+            991082,
+            996510,
+            996521,
+            1020007,
+            1020011
+          ],
+          "scratch_removed": true
+        },
+        "elapsed_ms": 62,
+        "pinned": [
+          "etcd",
+          "etcd",
+          "qemu-system-x86",
+          "qemu-system-aar"
+        ],
+        "run": "cluster-raRmic"
+      }
+    ]
+  },
+  "passed": true,
+  "schema": 1,
+  "suite": "cleanup"
+}

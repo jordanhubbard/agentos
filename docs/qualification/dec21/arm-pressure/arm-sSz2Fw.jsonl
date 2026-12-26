@@ -1,0 +1,18 @@
+{"event":{"boot":"native","elapsed_ms":1867,"shutdown":"QMP quit"},"us":6501826}
+{"event":{"boot":"diagnostic","elapsed_ms":165,"shutdown":"QMP quit"},"us":36839208}
+{"event":{"boot":"fat","elapsed_ms":261,"shutdown":"QMP quit"},"us":37238498}
+{"event":{"boot":"missing","elapsed_ms":161,"shutdown":"QMP quit"},"us":37405509}
+{"event":{"boot":"changed","elapsed_ms":161,"shutdown":"QMP quit"},"us":37607892}
+{"event":{"boot":"extended","elapsed_ms":161,"shutdown":"QMP quit"},"us":37811993}
+{"event":{"pressure_ms":155},"us":49662013}
+{"event":{"boot":"pressure","elapsed_ms":167,"shutdown":"QMP quit"},"us":49673303}
+{"event":{"profile":"audit-starvation","starved_ms":2002,"ticks":24},"us":51859550}
+{"event":{"boot":"audit-starvation","elapsed_ms":2169,"shutdown":"QMP quit"},"us":51870281}
+{"event":{"boot":"audit-denied","elapsed_ms":168,"shutdown":"QMP quit"},"us":52063506}
+{"event":{"profile":"starvation","starved_ms":2003,"ticks":125},"us":54256015}
+{"event":{"boot":"starvation","elapsed_ms":2169,"shutdown":"QMP quit"},"us":54265916}
+{"event":{"boot":"overfresh","elapsed_ms":167,"shutdown":"QMP quit"},"us":54460579}
+{"event":{"boot":"overread","elapsed_ms":61,"shutdown":"QMP quit"},"us":54563812}
+{"event":{"boot":"overwrite","elapsed_ms":161,"shutdown":"QMP quit"},"us":54751255}
+{"event":{"audit_cost":{"calls_per_batch":20000,"host_ns_off_on":[[330003586,342092411],[378731063,343989820],[358582783,353201141],[359516906,346376188],[337592836,394550296],[351306063,354214570],[410244106,356907275],[361676787,341791212],[355237651,366224785],[361356924,365455816],[352055195,356421444],[452607088,406441720]],"median_difference_ns_per_call":-61.828375}},"us":64175598}
+{"event":{"boot":"cost","elapsed_ms":8909,"shutdown":"QMP quit"},"us":64186489}

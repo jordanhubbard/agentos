@@ -1,0 +1,5 @@
+[xtask:test] CC console matched prompt marker "# "
+[xtask:test] sending console probe (164 bytes)
+[xtask:test] console probe sent; waiting for marker "agentos-live-net-proof"
+FAIL [board=qemu_virt_aarch64]: guest reached prompt, but console probe "printf 'agentos-live-%s\\n' proof && sudo -n ip link set eth0 up && { ping -6 -c1 -W1 ff02::1%eth0 >/dev/null 2>&1 || true; } && printf 'agentos-live-net-%s\\n' proof" did not emit "agentos-live-net-proof"; post-input tail:
+printf 'agentos-live-%s\n' proof && sudo -n ip link set eth0 up && { ping -6 -c1 -W1 ff02::1%eth0 >/dev/null 2>&1 || true; } && printf 'agento

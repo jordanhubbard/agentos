@@ -550,32 +550,47 @@ fn validate_branch_protection(protection: &serde_json::Value) -> Result<()> {
 }
 
 fn open_milestone_tasks(root: &Path, version: &str) -> Result<Vec<String>> {
-    let output = Command::new("mac")
+    let output = Command::new("gh")
         .args([
-            "task",
-            "list",
-            "--project",
-            "agentos",
-            "--json",
-            "--full-ids",
+            "api",
+            "--paginate",
+            "repos/jordanhubbard/agentos/issues?state=open&per_page=100",
         ])
         .current_dir(root)
         .output()
-        .context("MAC is required for release milestone triage")?;
-    anyhow::ensure!(output.status.success(), "MAC milestone query failed");
-    let tasks: serde_json::Value = serde_json::from_slice(&output.stdout)?;
+        .context("GitHub CLI is required for release milestone triage")?;
+    anyhow::ensure!(output.status.success(), "GitHub milestone query failed");
+    open_release_issues(&output.stdout, version)
+}
+
+fn open_release_issues(bytes: &[u8], version: &str) -> Result<Vec<String>> {
     let prefixes = milestone_prefixes(version)?;
     let mut open = Vec::new();
-    for task in tasks.as_array().into_iter().flatten() {
-        let state = task["state"].as_str().unwrap_or_default();
-        let title = task["title"].as_str().unwrap_or_default();
-        if prefixes.iter().any(|prefix| title.starts_with(prefix))
-            && !matches!(state, "completed" | "cancelled")
-        {
-            open.push(task["id"].as_str().unwrap_or(title).to_string());
+    let mut received = false;
+    // Some gh versions concatenate pages, others emit successive arrays.
+    for page in serde_json::Deserializer::from_slice(bytes).into_iter::<Vec<serde_json::Value>>() {
+        for issue in page? {
+            if issue.get("pull_request").is_some() {
+                continue;
+            }
+            let number = issue["number"].as_u64().context("missing issue number")?;
+            let title = issue["title"].as_str().context("missing issue title")?;
+            let milestone = match issue.get("milestone").context("missing milestone field")? {
+                serde_json::Value::Null => "",
+                m => m["title"].as_str().context("invalid milestone")?,
+            };
+            if prefixes.iter().any(|prefix| {
+                let tag = prefix.trim_end_matches(':');
+                title.starts_with(prefix) || milestone == tag || milestone == &tag[1..]
+            }) {
+                open.push(format!("#{number}"));
+            }
         }
+        received = true;
     }
+    anyhow::ensure!(received, "missing GitHub issue response");
     open.sort();
+    open.dedup();
     Ok(open)
 }
 
@@ -700,11 +715,24 @@ fn verify_remote_assets(root: &Path, tag: &str, receipt: &ReleaseReceipt) -> Res
     );
     let release: GitHubRelease =
         serde_json::from_slice(&output.stdout).context("invalid GitHub release asset metadata")?;
+    // Older gh versions already return raw bytes and reject the new option.
+    // Probe the installed binary once. Never retry a failed GET with looser checks.
+    let help = Command::new("gh")
+        .args(["api", "--help"])
+        .current_dir(root)
+        .output()
+        .context("failed to inspect gh api options")?;
+    anyhow::ensure!(help.status.success(), "gh api --help failed");
+    let raw = String::from_utf8_lossy(&help.stdout).contains("--allow-escape-sequences");
     let mut remote = release
         .assets
         .iter()
         .map(|asset| (asset.name.as_str(), asset))
         .collect::<BTreeMap<_, _>>();
+    anyhow::ensure!(
+        remote.len() == release.assets.len(),
+        "duplicate release asset"
+    );
 
     let receipt_path = receipt_path(root, &receipt.version);
     let (receipt_bytes, receipt_sha256) = file_digest(&receipt_path)?;
@@ -715,6 +743,7 @@ fn verify_remote_assets(root: &Path, tag: &str, receipt: &ReleaseReceipt) -> Res
             .context("GitHub release is missing receipt.json")?,
         receipt_bytes,
         &receipt_sha256,
+        raw,
     )?;
 
     for artifact in &receipt.artifacts {
@@ -733,6 +762,7 @@ fn verify_remote_assets(root: &Path, tag: &str, receipt: &ReleaseReceipt) -> Res
                 .with_context(|| format!("GitHub release is missing artifact {name}"))?,
             artifact.bytes,
             &artifact.sha256,
+            raw,
         )?;
     }
     anyhow::ensure!(
@@ -748,7 +778,15 @@ fn verify_remote_asset(
     asset: &GitHubAsset,
     expected_bytes: u64,
     expected_sha256: &str,
+    raw: bool,
 ) -> Result<()> {
+    let id = asset
+        .api_url
+        .strip_prefix("https://api.github.com/repos/jordanhubbard/agentos/releases/assets/");
+    anyhow::ensure!(
+        id.is_some_and(|s| !s.is_empty() && s.bytes().all(|c| c.is_ascii_digit())),
+        "unexpected GitHub release asset URL"
+    );
     anyhow::ensure!(
         asset.size == expected_bytes,
         "remote asset {} has {} bytes, expected {expected_bytes}",
@@ -758,14 +796,14 @@ fn verify_remote_asset(
     let temporary =
         crate::build_paths::tempdir().context("failed to create release verification directory")?;
     let path = temporary.path().join(&asset.name);
-    let output = fs::File::create(&path)?;
-    let status = Command::new("gh")
-        .args([
-            "api",
-            "-H",
-            "Accept: application/octet-stream",
-            &asset.api_url,
-        ])
+    let output = fs::File::create_new(&path)?;
+    let mut get = Command::new("gh");
+    get.arg("api");
+    if raw {
+        get.arg("--allow-escape-sequences");
+    }
+    let status = get
+        .args(["-H", "Accept: application/octet-stream", &asset.api_url])
         .current_dir(root)
         .stdout(Stdio::from(output))
         .status()
@@ -775,7 +813,16 @@ fn verify_remote_asset(
         "failed to download remote asset {}",
         asset.name
     );
-    let (bytes, sha256) = file_digest(&path)?;
+    check_captured_asset(&path, asset, expected_bytes, expected_sha256)
+}
+
+fn check_captured_asset(
+    path: &Path,
+    asset: &GitHubAsset,
+    expected_bytes: u64,
+    expected_sha256: &str,
+) -> Result<()> {
+    let (bytes, sha256) = file_digest(path)?;
     anyhow::ensure!(
         bytes == expected_bytes && sha256 == expected_sha256,
         "remote asset {} checksum does not match checked evidence",
@@ -895,6 +942,30 @@ pub fn bump_version(current: &str, kind: BumpKind) -> Result<String> {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn ansi_evidence_requires_original_bytes() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("session.log");
+        let raw = b"\x1b[31mfailed\x1b[0m\r\n";
+        let asset = GitHubAsset {
+            api_url: String::new(),
+            name: "session.log".into(),
+            size: raw.len() as u64,
+        };
+        let hash = format!("{:x}", Sha256::digest(raw));
+        let verify = || check_captured_asset(&file, &asset, asset.size, &hash);
+        fs::write(&file, raw).unwrap();
+        verify().unwrap();
+        for invalid in [
+            &raw[..raw.len() - 1],
+            b"failed\r\n",
+            b"\x1b[32mfailed\x1b[0m\r\n",
+        ] {
+            fs::write(&file, invalid).unwrap();
+            assert!(verify().is_err());
+        }
+    }
     use super::*;
 
     #[test]
@@ -926,6 +997,23 @@ mod tests {
         assert_eq!(bump_version("1.2.3", BumpKind::Patch).unwrap(), "1.2.4");
         assert_eq!(bump_version("1.2.3", BumpKind::Minor).unwrap(), "1.3.0");
         assert_eq!(bump_version("1.2.3", BumpKind::Major).unwrap(), "2.0.0");
+    }
+
+    #[test]
+    fn release_issues_cover_pages_and_exclude_pull_requests() {
+        let pages = br#"[{"number":1,"title":"v0.9: test","milestone":null},
+                         {"number":2,"title":"v0.9: merge","pull_request":{}}]
+                        [{"number":3,"title":"test","milestone":{"title":"0.9.0"}},
+                         {"number":4,"title":"test","milestone":{"title":"v0.9"}},
+                         {"number":5,"title":"v0.90: later","milestone":null}]"#;
+        assert_eq!(
+            open_release_issues(pages, "0.9.0").unwrap(),
+            ["#1", "#3", "#4"]
+        );
+        assert!(open_release_issues(b"[]", "0.9.0").unwrap().is_empty());
+        for invalid in ["", "{}", "[] [", "[{}]", "[{\"number\":1,\"title\":\"x\"}]"] {
+            assert!(open_release_issues(invalid.as_bytes(), "0.9.0").is_err());
+        }
     }
 
     #[test]

@@ -1,0 +1,1 @@
+libvmm/src/virtio/console.c:145:27: error: unused variable ‘dev’ [-Werror=unused-variable]

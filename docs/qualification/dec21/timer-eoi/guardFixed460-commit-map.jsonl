@@ -1,0 +1,12 @@
+{"event":{"count":374,"phase":"timer-start","pid":198,"sleep_us":250},"us":90362335}
+{"event":{"elf":"80efb7e324d6811214a49db23abd7a6fa12c0e17c433d4c1363406174ed8a34f","job_profile":null,"nice":null,"package_sha256":"7eb6e7e56f3f5b2bdfefaa3a864733340856f7a2551e65307dc282e99698f5e2","phase":"fp-armed","pid":187,"start_ticks":5845},"us":90369240}
+{"event":{"attempt":1,"eligible":false,"mode":5,"occupied":0,"pc":18446679973796481376,"phase":"fp-cut","relocated_probe":false,"state":11,"timer_asserted":false},"us":91898954}
+{"event":{"accepted":false,"attempt":1,"console_coalesced":161,"irqs":[],"phase":"source-irq","policy":"fixed","publication":11,"queued":0,"request_us":7,"span_us":12093,"suspended_us":12100,"timer_hint":1,"withheld":false},"us":91903495}
+{"event":{"attempt":1,"busy":false,"busy_only":false,"delay_ms":137,"drain":null,"earliest":2,"eligible":false,"phase":"fp-retry","request_us":7,"resume_us":32353,"running_us":43179,"short":false,"suspended_us":12100,"withheld":false},"us":91919647}
+{"event":{"attempt":2,"eligible":true,"mode":0,"occupied":0,"pc":4325632,"phase":"fp-cut","relocated_probe":true,"state":11,"timer_asserted":true},"us":92082569}
+{"event":{"accepted":false,"attempt":2,"console_coalesced":161,"irqs":[],"phase":"source-irq","policy":"fixed","publication":11,"queued":0,"request_us":184743,"span_us":195727,"suspended_us":195734,"timer_hint":3,"withheld":false},"us":92087398}
+{"event":{"attempt":2,"busy":false,"busy_only":false,"delay_ms":274,"drain":null,"earliest":2,"eligible":false,"phase":"fp-retry","request_us":184743,"resume_us":216415,"running_us":227306,"short":false,"suspended_us":195734,"withheld":false},"us":92103782}
+{"event":{"attempt":3,"eligible":true,"mode":0,"occupied":0,"pc":4325632,"phase":"fp-cut","relocated_probe":true,"state":1,"timer_asserted":false},"us":92494645}
+{"event":{"accepted":true,"attempt":3,"console_coalesced":161,"irqs":[],"phase":"source-irq","policy":"fixed","publication":1,"queued":0,"request_us":505968,"span_us":612520,"suspended_us":612527,"timer_hint":0,"withheld":false},"us":92500021}
+{"event":{"disk":"4228aa1c8642b4ef0a7e7e3ae626733400e6c75edebb3d8cd13f4f9aecf87c78","phase":"storage-revoked","retained_denied":["write","flush","read","reconnect"],"source_pid":1052080,"writes":11},"us":92621270}
+{"event":{"cut":"76f3aa8712b6271ab5dbfd32a3c114ef2f33b6dfc4b310c8ec5260fe08616657","elapsed_us":116,"error":"committed receiver frame map changed","nic_idle":true,"paused":true,"phase":"committed-ram-rejected","pid":1152373},"us":112274362}

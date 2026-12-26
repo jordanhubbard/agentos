@@ -1,0 +1,39 @@
+sd-board
+2825196 bytes read in 654 ms (4.1 MiB/s)
+AOS payload matched
+AOS board refused
+
+sd-missing
+Failed to load 'agentos.img'
+AOS FAT load refused
+
+sd-extended
+2825197 bytes read in 636 ms (4.2 MiB/s)
+AOS length refused
+
+sd-changed
+2825196 bytes read in 723 ms (3.7 MiB/s)
+sha256 for 10000000 ... 102b1beb ==> a26b4c17b80d6638dffd39fa5be1f657301b1cbcd7e1d568e6577cbf0db17994 != 1cfe15c839bd0d8676557b88561f7eff410e7e6ad4b99bdf58c8205e07b4f0d5 ** ERROR **
+AOS hash refused
+
+node
+AOS node admission ready
+AOS node resumed=1
+AOS node private IPC flood replies>=4096
+AOS node eviction complete
+AOS node resumed=2
+AOS node cross-write fault retired=2
+AOS node frozen replies=4151 denied=4155
+AOS node PASS capacity=1 progress>=3 retired=2 stable=4096
+
+node-fat
+2808812 bytes read in 2 ms (1.3 GiB/s)
+AOS payload matched
+AOS node admission ready
+AOS node resumed=1
+AOS node private IPC flood replies>=4096
+AOS node eviction complete
+AOS node resumed=2
+AOS node cross-write fault retired=2
+AOS node frozen replies=4119 denied=4123
+AOS node PASS capacity=1 progress>=3 retired=2 stable=4096

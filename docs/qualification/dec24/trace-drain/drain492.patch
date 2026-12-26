@@ -1,0 +1,31 @@
+diff --git a/kernel/agentos-root-task/Makefile b/kernel/agentos-root-task/Makefile
+index ccfeb36a27..8f6d985f5a 100644
+--- a/kernel/agentos-root-task/Makefile
++++ b/kernel/agentos-root-task/Makefile
+@@ -1191,6 +1191,7 @@ ifdef CHILD_SPAWN_TEST
+     CFLAGS += -DAGENTOS_TRACE_BATCH=1
+     ifeq ($(CHILD_SPAWN_TEST),4)
+       CFLAGS += -DAGENTOS_TRACE_PAIRED=1
++      CFLAGS_ROOT_TASK += -DAGENTOS_TRACE_PAIRED=1
+     endif
+   else ifeq ($(CHILD_SPAWN_TEST),3)
+     CFLAGS_ROOT_TASK += -DAGENTOS_CHILD_SHORT=1
+diff --git a/kernel/agentos-root-task/src/main.c b/kernel/agentos-root-task/src/main.c
+index 069e79bfca..5b0ef35217 100644
+--- a/kernel/agentos-root-task/src/main.c
++++ b/kernel/agentos-root-task/src/main.c
+@@ -4079,6 +4079,14 @@ void root_task_main(const seL4_BootInfo *bi)
+             if (pressure_service) {
+                 sc_budget = AOS_CHILD_SERVICE_BUDGET_US;
+                 sc_period = AOS_CHILD_SERVICE_PERIOD_US;
++#ifdef AGENTOS_TRACE_PAIRED
++                if (pd->self_svc_id == SVC_ID_LOG_DRAIN) {
++                    _Static_assert(AOS_CHILD_SERVICE_BUDGET_US == 2000u &&
++                                   AOS_CHILD_SERVICE_PERIOD_US == 50000u, "unexpected baseline");
++                    sc_budget /= 2u;
++                    sc_period /= 2u;
++                }
++#endif
+             }
+ #endif
+             if (pd_is_guest_vmm(pd) || execution_runner) {

@@ -1,0 +1,13 @@
+{"event":{"elapsed_ms":186,"passed":"controller"},"us":53209319}
+{"event":{"from":null,"instance":"18f31a5281cff85a","result":"SUCCESS","to":"source-1","transaction":"txn-1"},"us":58848811}
+{"event":{"from":null,"instance":"18f31a5281cff85a","result":"FAILURE","to":"duplicate","transaction":"txn-2"},"us":58874943}
+{"event":{"from":"source-1","instance":"18f31a5281cff85a","result":"SUCCESS","to":"running-1","transaction":"txn-3"},"us":60118166}
+{"event":{"from":"running-1","instance":"18f31a5281cff85a","result":"SUCCESS","to":"admitted-1","transaction":"txn-4"},"us":66531040}
+{"event":{"from":"admitted-1","instance":"18f31a5281cff85a","result":"SUCCESS","to":"reserved-1","transaction":"txn-5"},"us":87713720}
+{"event":{"from":"admitted-1","instance":"18f31a5281cff85a","result":"FAILURE","to":"reserved-1","transaction":"txn-6"},"us":87748915}
+{"event":{"execute":true,"receiver_image":"8dc104f17ad34ca734f658b1c3d5387140b0701dbefe7573013fa55919bb14a4"},"us":91509105}
+{"event":{"blank_sha256":"3b6a07d0d404fab4e23b6d34bc6696a6a312dd92821332385e5af7c01c421351","elapsed_ms":3899,"phase":"standby-paused","switch_connected":false},"us":95414634}
+{"event":{"writer_started":148},"us":103299893}
+{"event":{"from":"reserved-1","instance":"18f31a5281cff85a","result":"SUCCESS","to":"cancelled-1","transaction":"txn-7"},"us":103354085}
+{"event":{"from":"reserved-1","instance":"18f31a5281cff85a","result":"FAILURE","to":"target-2","transaction":"txn-8"},"us":103400155}
+{"event":{"from":"cancelled-1","instance":"18f31a5281cff85a","result":"SUCCESS","to":null,"transaction":"txn-9"},"us":110329292}

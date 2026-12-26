@@ -1,0 +1,10 @@
+{"event":{"boot":"gw-pc-1","identity":"6bf63d9e98dcf9398d1141d1e9268fe988676e826af6b8a319ee0407c9f36c4a","instance":"6bf63d9e98dcf9398d1141d1e9268fe988676e826af6b8a319ee0407c9f36c4a-1-004fac5d0f0456891a6e86948f78c792","node":"pc99","pid":3684588},"us":25244850}
+{"event":{"boot":"gw-arm-1","identity":"c6b3947e433fedcb6231ce8e15b46f400c13c77bf32f617747f768c894e7391b","instance":"c6b3947e433fedcb6231ce8e15b46f400c13c77bf32f617747f768c894e7391b-1-50feff7e320c3e504ee8633e929c49df","node":"armvirt","pid":3703691},"us":30642883}
+{"event":{"bytes":67108864,"records":1,"requests":1,"sha256":"1c6e748b99ea93a8c0d6320be32b789c15fd0b5633d81cd6a93bb0459b0f728f","verified_disk":"1eac5a4311c9ef79d880f7d08cfca30c"},"us":53186672}
+{"event":{"source_damage":"1eac5a4311c9ef79d880f7d08cfca30c"},"us":53238286}
+{"event":{"boot":"gw-pc-1","identity":"99c2c8783b6183bb71c2841641e9281ec7b15b3068ae9dcfc1897cd750c2dbcd","instance":"99c2c8783b6183bb71c2841641e9281ec7b15b3068ae9dcfc1897cd750c2dbcd-1-b2440a77d56faecfa4a32cc0d5fdc124","node":"pc99","pid":3675992},"us":24669925}
+{"event":{"boot":"gw-arm-1","identity":"ebb2258d5a9484276d5c9764ade020040098acab97e2852f88c26cfe5e9802a3","instance":"ebb2258d5a9484276d5c9764ade020040098acab97e2852f88c26cfe5e9802a3-1-621ed73e59fb62348af8fe304e2ccaf0","node":"armvirt","pid":3693768},"us":30565184}
+{"event":{"bytes":67108864,"records":1,"requests":1,"sha256":"88f4e6e7d22534d226ce385ffc865f5922b9dc12efd8b9688a874c66e6db29b2","verified_disk":"251ce33a1e9f5eaa535e7b1959abce04"},"us":52487949}
+{"event":{"boot":"gw-arm-2","identity":"ebb2258d5a9484276d5c9764ade020040098acab97e2852f88c26cfe5e9802a3","instance":"ebb2258d5a9484276d5c9764ade020040098acab97e2852f88c26cfe5e9802a3-2-fcdffb58406c6c7d1057cdaeb1984ae0","node":"armvirt","pid":3747665},"us":57004481}
+{"event":{"damaged":"d607628eee7667259eb6a8e05b4807e0","offset":67108863},"us":83520596}
+{"event":{"actor":"controller","from":"d607628eee7667259eb6a8e05b4807e0","instance":"node-test","result":"SUCCESS","to":"retained","transaction":"txn-30"},"us":83698687}

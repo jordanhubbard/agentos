@@ -1,0 +1,6 @@
+Reject the valid affine SPIR-V module in a Mandelbrot worker before its
+first TLS join. Check the complete maximum-size shader result. Reject
+one wrong last word. A separate shader that passes that vector but
+corrupts a later pixel must still fail at the coordinator. Retain normal
+field verification and CPU-only admission. Run the network, MPI, timeout,
+affinity, host and Arm Linux QEMU Vulkan scenarios. No hardware claim.

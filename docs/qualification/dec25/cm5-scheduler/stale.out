@@ -1,0 +1,8 @@
+{"map":1,"tiles":6,"retries":0,"completed":[1,1,1,1,1,1]}
+{"stage":"cpu","generated":false,"words":24,"verified":true}
+{"map":2,"tiles":6,"retries":0,"completed":[1,1,1,1,1,1]}
+{"stage":"compute","generated":false,"words":24,"verified":true}
+{"map":3,"tiles":6,"retries":0,"completed":[1,1,1,1,1,1]}
+{"stage":"compute","generated":true,"words":24,"verified":true}
+{"map":4,"tiles":24,"retries":0,"completed":[4,4,4,4,4,4]}
+{"stage":"cpu","generated":false,"words":196613,"verified":true}

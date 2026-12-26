@@ -1,0 +1,45 @@
+--- a/platform/include/platform/log_ring.h
++++ b/platform/include/platform/log_ring.h
+@@ -33,7 +33,7 @@
+ /* SPSC fast path for fixed-size records without embedded NULs. The caller
+  * supplies exactly len readable bytes, disjoint from the ring. Preserve
+  * the string writer's prefix retention, release order and loss counter. */
+-static inline uint32_t aos_log_ring_append(aos_log_ring_t *ring, const char *record, uint32_t len)
++static inline __attribute__((always_inline)) uint32_t aos_log_ring_append(aos_log_ring_t *ring, const char *record, uint32_t len)
+ {
+     if (!ring || !record || ring->magic != AOS_LOG_MAGIC) return 0;
+     uint32_t head = __atomic_load_n(&ring->head, __ATOMIC_RELAXED);
+@@ -45,7 +45,32 @@
+     uint32_t space = (tail > head ? tail : tail + AOS_LOG_DATA) - head - 1u;
+     uint32_t n = len < space ? len : space;
+     if (n == len && len <= AOS_LOG_DATA - head) {
+-        __builtin_memcpy(ring->data + head, record, len);
++        /* When clang can see a short constant length, inline exact
++         * power-of-two spans. No alignment or padding required. */
++#if defined(__clang__)
++        if (__builtin_constant_p(len) && len < 128) {
++            uint8_t *out = ring->data + head;
++            const char *in = record;
++#define AOS_COPY_SPAN(bytes) do {                     \
++    if (len & (bytes)) {                             \
++        __builtin_memcpy_inline(out, in, bytes);      \
++        out += (bytes);                              \
++        in += (bytes);                               \
++    }                                                \
++} while (0)
++            AOS_COPY_SPAN(64);
++            AOS_COPY_SPAN(32);
++            AOS_COPY_SPAN(16);
++            AOS_COPY_SPAN(8);
++            AOS_COPY_SPAN(4);
++            AOS_COPY_SPAN(2);
++            AOS_COPY_SPAN(1);
++#undef AOS_COPY_SPAN
++        } else
++#endif
++        {
++            __builtin_memcpy(ring->data + head, record, len);
++        }
+         head += len;
+         if (head == AOS_LOG_DATA) head = 0;
+     } else {

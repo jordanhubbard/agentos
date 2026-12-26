@@ -1,0 +1,11 @@
+--- a/xtask/src/qualification/quorum.rs
++++ b/xtask/src/qualification/quorum.rs
+@@ -691,7 +691,7 @@
+             "value(\"owner\") = \"{id}-staged-1\"\nvalue(\"fence/{id}/source-1\") = \"nbd-v1-{digest}\"\nversion(\"{key}\") = \"0\""
+         );
+         let mut value = digest.to_owned();
+-        if mode == "mismatch" {
++        if mode == "mismatch" || mode == "transfer" {
+             value.replace_range(..1, if digest.starts_with('0') { "1" } else { "0" });
+         }
+         let op = format!("put {key} {value}");

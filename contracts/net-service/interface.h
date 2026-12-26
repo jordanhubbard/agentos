@@ -245,6 +245,9 @@ typedef struct __attribute__((packed)) {
 typedef struct __attribute__((packed)) {
     uint32_t status;
     uint32_t len;
+    /* A nonempty reply borrows len bytes until the next RAW_RECV or
+     * RAW_CLOSE on this handle. The sole consumer must copy before then.
+     * Incoming frames and RAW_SEND cannot reuse this range. */
     uint32_t shmem_offset;
 } net_svc_raw_recv_reply_t;
 

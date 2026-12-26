@@ -1,0 +1,27 @@
+diff --git a/services/serial-mux/serial_pd.c b/services/serial-mux/serial_pd.c
+index 9e7ab69..6bf5eba 100644
+--- a/services/serial-mux/serial_pd.c
++++ b/services/serial-mux/serial_pd.c
+@@ -543,6 +543,22 @@ static uint32_t handle_write(sel4_badge_t badge, const sel4_msg_t *req,
+             }
+             written++;
+         }
++        /* Private paired image. Inspect existing serial write requests,
++         * including the four rank lines and three rows per generation. */
++        static unsigned rows, whole;
++        if (ok && len >= 6u &&
++            (!__builtin_memcmp(data, "peer-", 5) ||
++             !__builtin_memcmp(data, "batch-", 6))) {
++            unsigned nl = 0;
++            for (unsigned i = 0; i < len; i++) nl += data[i] == '\n';
++            whole += nl == 1 && data[len-1] == '\n';
++            if (++rows == 304u) {
++                const char *s = whole == rows ?
++                    "[serial_pd] lab 304 complete report writes\n" :
++                    "[serial_pd] lab split report writes\n";
++                for (; *s; s++) if (!pl011_putc(*s, &remaining)) break;
++            }
++        }
+ #ifdef AGENTOS_LOG_RING_TEST
+         force_full = false;
+ #endif

@@ -1,0 +1,64 @@
+{
+  "image": "69bfea3103720d14ae2cad04ec87932ebc9764c41cb6815be521f8022c27ebaf",
+  "loader": "ef269b4ed5015bd850f96848b4f955493e915ca908144ae4fdb4a87ff3fd7868",
+  "passed": false,
+  "runs": [
+    {
+      "elapsed_ms": 56444,
+      "error": "missing or duplicate scheduling evidence: [rt] short parent SC configured",
+      "passed": false,
+      "slot": 1,
+      "wave": 1
+    },
+    {
+      "elapsed_ms": 54051,
+      "error": "missing or duplicate scheduling evidence: [rt] short parent SC configured",
+      "passed": false,
+      "slot": 2,
+      "wave": 1
+    },
+    {
+      "elapsed_ms": 57445,
+      "error": "missing or duplicate scheduling evidence: [rt] short parent SC configured",
+      "passed": false,
+      "slot": 3,
+      "wave": 1
+    },
+    {
+      "elapsed_ms": 55248,
+      "error": "missing or duplicate scheduling evidence: [rt] short parent SC configured",
+      "passed": false,
+      "slot": 4,
+      "wave": 1
+    },
+    {
+      "elapsed_ms": 53856,
+      "error": "missing or duplicate scheduling evidence: [rt] short parent SC configured",
+      "passed": false,
+      "slot": 5,
+      "wave": 1
+    },
+    {
+      "elapsed_ms": 55053,
+      "error": "missing or duplicate scheduling evidence: [rt] short parent SC configured",
+      "passed": false,
+      "slot": 6,
+      "wave": 1
+    },
+    {
+      "elapsed_ms": 54250,
+      "error": "missing or duplicate scheduling evidence: [rt] short parent SC configured",
+      "passed": false,
+      "slot": 7,
+      "wave": 1
+    },
+    {
+      "elapsed_ms": 55852,
+      "error": "missing or duplicate scheduling evidence: [rt] short parent SC configured",
+      "passed": false,
+      "slot": 8,
+      "wave": 1
+    }
+  ],
+  "stable": true
+}

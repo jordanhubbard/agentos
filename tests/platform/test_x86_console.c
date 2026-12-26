@@ -9,6 +9,7 @@
 #include <libvmm/virtio/virtio.h>
 #include <libvmm/virtio/config.h>
 #include <libvmm/virtio/virtq.h>
+#include <libvmm/virtio/console.h>
 #undef vprintf
 
 const char vmm_pd_name[] = "x86-console-test";
@@ -40,6 +41,53 @@ static void queue(unsigned index, unsigned base)
     write_reg(REG_VIRTIO_MMIO_QUEUE_USED_LOW,base+0x3000);
     write_reg(REG_VIRTIO_MMIO_QUEUE_READY,1);
 }
+static bool occupied(int irq)
+{
+    assert(irq==53);
+    return true;
+}
+
+/* Reuse the host GPA translator to exercise both production pumps.
+ * An attempted injection on unregistered IRQ 53 would fail here. */
+static void occupied_console(void)
+{
+    struct virtio_console_device console={0};
+    serial_queue_t queues[2]={0};
+    serial_queue_handle_t handles[2];
+    char bytes[2][16]={0};
+    console.rxq=&handles[RX_QUEUE];
+    console.txq=&handles[TX_QUEUE];
+    console.virtio_device.virq=53;
+    console.virtio_device.transport_type=VIRTIO_TRANSPORT_MMIO;
+    console.virtio_device.transport.mmio.irq_inflight=occupied;
+    for (unsigned i=0; i<2; i++) {
+        serial_queue_init(&handles[i],&queues[i],16,bytes[i]);
+        struct virtq *q=&console.vqs[i].virtq;
+        console.vqs[i].ready=true;
+        q->num=8;
+        q->desc=(void *)(ram+0x20000+i*0x4000);
+        q->avail=(void *)(ram+0x21000+i*0x4000);
+        q->used=(void *)(ram+0x22000+i*0x4000);
+        q->desc[0]=(struct virtq_desc){.addr=0x30000+i,.len=1,
+            .flags=i==RX_QUEUE ? VIRTQ_DESC_F_WRITE : 0};
+        q->avail->idx=1;
+    }
+    ram[0x30001]='T';
+    assert(virtio_console_handle_pending_tx(&console));
+    char byte=0;
+    assert(serial_dequeue(console.txq,&byte)==0 && byte=='T');
+    assert(console.virtio_device.regs.InterruptStatus==1 && console.coalesced_irqs==1);
+    console.virtio_device.regs.InterruptStatus=2;
+    assert(serial_enqueue(console.rxq,'R')==0);
+    assert(virtio_console_handle_rx(&console));
+    assert(ram[0x30000]=='R' && console.virtio_device.regs.InterruptStatus==3);
+    assert(console.vqs[0].virtq.used->idx==1 && console.vqs[1].virtq.used->idx==1);
+    assert(virtio_console_handle_rx(&console) && virtio_console_handle_pending_tx(&console));
+    assert(console.coalesced_irqs==2);
+    memset(ram,0,RAM_BYTES);
+    puts("PASS: console RX and TX retain pending causes without duplicate injection");
+}
+
 int main(void)
 {
     ram=mmap(NULL,RAM_BYTES,PROT_READ|PROT_WRITE,MAP_PRIVATE|MAP_ANONYMOUS,-1,0);
@@ -49,6 +97,7 @@ int main(void)
     aos_x86_ioapic_t ioapic;
     assert(aos_x86_ioapic_init(&ioapic,1));
     assert(aos_x86_virtio_init(&ioapic,ram,RAM_BYTES));
+    occupied_console();
     assert(!aos_vmm_virtio_console_init_at(AOS_X86_VIRTIO_BASE+1,16));
     assert(!aos_vmm_virtio_console_init_at(AOS_X86_VIRTIO_BASE,17));
     assert(aos_vmm_virtio_console_init_at(AOS_X86_VIRTIO_BASE,16));

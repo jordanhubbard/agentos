@@ -1,0 +1,7 @@
+; /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/platform/include/platform/log_ring.h:48
+  40240c: 8b1902e8     	add	x8, x23, x25
+  402410: 910d63e1     	add	x1, sp, #0x358
+  402414: 52800262     	mov	w2, #0x13               // =19
+  402418: 91002100     	add	x0, x8, #0x8
+  40241c: 94001480     	bl	0x40761c <memcpy>
+; /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/platform/include/platform/log_ring.h:49

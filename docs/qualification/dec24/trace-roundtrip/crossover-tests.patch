@@ -1,0 +1,122 @@
+--- a/xtask/src/qualification/trace_calls.rs
++++ b/xtask/src/qualification/trace_calls.rs
+@@ -17,7 +17,33 @@
+     generation: usize,
+     slot: usize,
++    #[serde(skip_serializing_if = "Option::is_none")]
++    phases: Option<Phases>,
++}
++
++#[derive(Debug, Default, serde::Serialize)]
++struct Phases {
++    // Request through receipt, receipt through reply preparation, through return.
++    all: [u64; 3],
++    long: [u64; 3],
++    // Long calls by largest interval. Resolve ties in execution order.
++    dominant: [u32; 3],
++    peak_parts: [u32; 3],
+ }
+ 
+ fn replay(serial: &str, first: usize, plain: &[u32], traced: &[u32]) -> Result<[Stats; 2]> {
++    decode::<1>(serial, first, plain, traced)
++}
++
++fn decode<const N: usize>(
++    serial: &str,
++    first: usize,
++    plain: &[u32],
++    traced: &[u32],
++) -> Result<[Stats; 2]> {
++    let stride = match N {
++        1 => 16,
++        3 => 8,
++        _ => anyhow::bail!("unknown timestamp layout"),
++    };
+     ensure!(plain.len() == traced.len() && !plain.is_empty());
+     let mut rows = serial.lines().filter(|s| s.starts_with("lab-calls "));
+@@ -28,5 +54,5 @@
+             let s = &mut stats[mode];
+             let start = s.inside;
+-            for index in (0..64).step_by(16) {
++            for index in (0..64).step_by(stride) {
+                 let prefix = format!("lab-calls {generation} {mode} {index} ");
+                 let hex = rows
+@@ -34,8 +60,33 @@
+                     .and_then(|l| l.strip_prefix(&prefix))
+                     .context("missing or out of order call group")?;
+-                ensure!(hex.len() == 128 && hex.bytes().all(|b| b.is_ascii_hexdigit()));
+-                for i in 0..16 {
+-                    let ticks = u32::from_str_radix(&hex[i * 8..i * 8 + 8], 16)?;
++                ensure!(hex.len() == stride * N * 8 && hex.bytes().all(|b| b.is_ascii_hexdigit()));
++                for i in 0..stride {
++                    let mut parts = [0u32; 3];
++                    let mut ticks = 0u32;
++                    for (j, part) in parts.iter_mut().take(N).enumerate() {
++                        let start = (i * N + j) * 8;
++                        *part = u32::from_str_radix(&hex[start..start + 8], 16)?;
++                        ticks = ticks.checked_add(*part).context("call time overflow")?;
++                    }
+                     ensure!(ticks != 0);
++                    if N == 3 {
++                        let phases = s.phases.get_or_insert_with(Phases::default);
++                        let mut largest = 0;
++                        for (j, &t) in parts.iter().enumerate() {
++                            phases.all[j] += u64::from(t);
++                            if ticks >= LONG {
++                                phases.long[j] += u64::from(t);
++                                if t > parts[largest] {
++                                    largest = j;
++                                }
++                            }
++                        }
++                        if ticks >= LONG {
++                            phases.dominant[largest] += 1;
++                        }
++                        if ticks > s.peak {
++                            phases.peak_parts = parts;
++                        }
++                    }
+                     let slot = index + i;
+                     if ticks > s.peak {
+@@ -68,5 +119,8 @@
+ 
+ fn read(name: &str, status: u32) -> Result<String> {
+-    let dir = archive();
++    read_at(&archive(), name, status)
++}
++
++fn read_at(dir: &Path, name: &str, status: u32) -> Result<String> {
+     ensure!(fs::read_to_string(dir.join(format!("{name}.rc")))? == format!("{status}\n"));
+     let mut raw = String::new();
+@@ -165,2 +219,31 @@
+     Ok(())
+ }
++
++#[test]
++fn roundtrip_parts() -> Result<()> {
++    let dir = archive().join("../trace-roundtrip");
++    let mut results = Vec::new();
++    let mut seen = BTreeSet::new();
++    let mut images = Vec::new();
++    for boot in 1..=3 {
++        let name = format!("stamp-{boot}");
++        let raw = read_at(&dir, &name, 0)?;
++        images.push(trace_image::parse(&raw));
++        let serial = verified_serial(&raw)?;
++        super::super::super::live_trace_schedule(serial)?;
++        ensure!(serial
++            .lines()
++            .filter(|l| l.starts_with("[child-spawn-parent] lab ")
++                || l.starts_with("[rt] lab ")
++                || l.starts_with("[serial_pd] lab "))
++            .eq(["[child-spawn-parent] lab roundtrip counters"]));
++        let (_, key) = tests::replay_diagnostic(&raw, serial)?;
++        let (plain, traced) = &key[1];
++        let pair = decode::<3>(serial, 1, plain, traced)?;
++        println!("split-stats {}", serde_json::to_string(&pair)?);
++        results.push(pair);
++        ensure!(seen.insert(key));
++    }
++    ensure!(trace_image::homogeneous(&images, 3));
++    Ok(())
++}

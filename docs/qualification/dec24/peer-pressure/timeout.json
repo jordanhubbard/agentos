@@ -1,0 +1,64 @@
+{
+  "image": "7a64286f7c125f78d9e2414df93ae352f80287a72f071bfef725eac5f656bc16",
+  "loader": "be799f8f41454beef77ab533fae9bb8acf7c6f5d7c2a3038f61bfa2722a9c15f",
+  "passed": false,
+  "runs": [
+    {
+      "elapsed_ms": 1000,
+      "error": "timeout after 1s waiting for all markers; missing [\"[child-spawn-parent] OK: 100 paired serial samples below one second at 62500000 Hz\", \"[child-spawn-parent] short serial profile 5000/500000 us\", \"[child_spawn_parent]\\u{1b}[0m producer reports incomplete writes=0x00000020\", \"[child_spawn_parent]\\u{1b}[0m service progressed during stall and trace recovered\", \"[child-spawn-parent] OK: foreign slot and malformed status denied, 100 serial reply pairs under pressure\", \"[child-spawn-parent] OK: 100 pool exhaustion and revocation cycles, absent stale caps and clean pages\", \"[child-spawn-parent] OK: endowment failed, child never started, ledger empty\", \"[child-spawn-parent] OK: child used endowment, response and paddr verified\", \"[rt] child-spawn: root installed child fault handler\", \"[rt] child-spawn: expected withheld-page fault verified\", \"pd=child_spawn_child index=1 untyped=0 tcb=0 endpoint=0 notification=1 cnode=0 frame=1 vspace=0 irq_handler=0 sched_context=0 reply=0 other=0\", \"[child-spawn-parent] OK: ledger reports 1 child, 2 endowed capabilities\"]",
+      "passed": false,
+      "slot": 1,
+      "wave": 1
+    },
+    {
+      "elapsed_ms": 1000,
+      "error": "timeout after 1s waiting for all markers; missing [\"[child-spawn-parent] OK: 100 paired serial samples below one second at 62500000 Hz\", \"[child-spawn-parent] short serial profile 5000/500000 us\", \"[child_spawn_parent]\\u{1b}[0m producer reports incomplete writes=0x00000020\", \"[child_spawn_parent]\\u{1b}[0m service progressed during stall and trace recovered\", \"[child-spawn-parent] OK: foreign slot and malformed status denied, 100 serial reply pairs under pressure\", \"[child-spawn-parent] OK: 100 pool exhaustion and revocation cycles, absent stale caps and clean pages\", \"[child-spawn-parent] OK: endowment failed, child never started, ledger empty\", \"[child-spawn-parent] OK: child used endowment, response and paddr verified\", \"[rt] child-spawn: root installed child fault handler\", \"[rt] child-spawn: expected withheld-page fault verified\", \"pd=child_spawn_child index=1 untyped=0 tcb=0 endpoint=0 notification=1 cnode=0 frame=1 vspace=0 irq_handler=0 sched_context=0 reply=0 other=0\", \"[child-spawn-parent] OK: ledger reports 1 child, 2 endowed capabilities\"]",
+      "passed": false,
+      "slot": 2,
+      "wave": 1
+    },
+    {
+      "elapsed_ms": 1000,
+      "error": "timeout after 1s waiting for all markers; missing [\"[child-spawn-parent] OK: 100 paired serial samples below one second at 62500000 Hz\", \"[child-spawn-parent] short serial profile 5000/500000 us\", \"[child_spawn_parent]\\u{1b}[0m producer reports incomplete writes=0x00000020\", \"[child_spawn_parent]\\u{1b}[0m service progressed during stall and trace recovered\", \"[child-spawn-parent] OK: foreign slot and malformed status denied, 100 serial reply pairs under pressure\", \"[child-spawn-parent] OK: 100 pool exhaustion and revocation cycles, absent stale caps and clean pages\", \"[child-spawn-parent] OK: endowment failed, child never started, ledger empty\", \"[child-spawn-parent] OK: child used endowment, response and paddr verified\", \"[rt] child-spawn: root installed child fault handler\", \"[rt] child-spawn: expected withheld-page fault verified\", \"pd=child_spawn_child index=1 untyped=0 tcb=0 endpoint=0 notification=1 cnode=0 frame=1 vspace=0 irq_handler=0 sched_context=0 reply=0 other=0\", \"[child-spawn-parent] OK: ledger reports 1 child, 2 endowed capabilities\"]",
+      "passed": false,
+      "slot": 3,
+      "wave": 1
+    },
+    {
+      "elapsed_ms": 1000,
+      "error": "timeout after 1s waiting for all markers; missing [\"[child-spawn-parent] OK: 100 paired serial samples below one second at 62500000 Hz\", \"[child-spawn-parent] short serial profile 5000/500000 us\", \"[child_spawn_parent]\\u{1b}[0m producer reports incomplete writes=0x00000020\", \"[child_spawn_parent]\\u{1b}[0m service progressed during stall and trace recovered\", \"[child-spawn-parent] OK: foreign slot and malformed status denied, 100 serial reply pairs under pressure\", \"[child-spawn-parent] OK: 100 pool exhaustion and revocation cycles, absent stale caps and clean pages\", \"[child-spawn-parent] OK: endowment failed, child never started, ledger empty\", \"[child-spawn-parent] OK: child used endowment, response and paddr verified\", \"[rt] child-spawn: root installed child fault handler\", \"[rt] child-spawn: expected withheld-page fault verified\", \"pd=child_spawn_child index=1 untyped=0 tcb=0 endpoint=0 notification=1 cnode=0 frame=1 vspace=0 irq_handler=0 sched_context=0 reply=0 other=0\", \"[child-spawn-parent] OK: ledger reports 1 child, 2 endowed capabilities\"]",
+      "passed": false,
+      "slot": 4,
+      "wave": 1
+    },
+    {
+      "elapsed_ms": 1000,
+      "error": "timeout after 1s waiting for all markers; missing [\"[child-spawn-parent] OK: 100 paired serial samples below one second at 62500000 Hz\", \"[child-spawn-parent] short serial profile 5000/500000 us\", \"[child_spawn_parent]\\u{1b}[0m producer reports incomplete writes=0x00000020\", \"[child_spawn_parent]\\u{1b}[0m service progressed during stall and trace recovered\", \"[child-spawn-parent] OK: foreign slot and malformed status denied, 100 serial reply pairs under pressure\", \"[child-spawn-parent] OK: 100 pool exhaustion and revocation cycles, absent stale caps and clean pages\", \"[child-spawn-parent] OK: endowment failed, child never started, ledger empty\", \"[child-spawn-parent] OK: child used endowment, response and paddr verified\", \"[rt] child-spawn: root installed child fault handler\", \"[rt] child-spawn: expected withheld-page fault verified\", \"pd=child_spawn_child index=1 untyped=0 tcb=0 endpoint=0 notification=1 cnode=0 frame=1 vspace=0 irq_handler=0 sched_context=0 reply=0 other=0\", \"[child-spawn-parent] OK: ledger reports 1 child, 2 endowed capabilities\"]",
+      "passed": false,
+      "slot": 5,
+      "wave": 1
+    },
+    {
+      "elapsed_ms": 1000,
+      "error": "timeout after 1s waiting for all markers; missing [\"[child-spawn-parent] OK: 100 paired serial samples below one second at 62500000 Hz\", \"[child-spawn-parent] short serial profile 5000/500000 us\", \"[child_spawn_parent]\\u{1b}[0m producer reports incomplete writes=0x00000020\", \"[child_spawn_parent]\\u{1b}[0m service progressed during stall and trace recovered\", \"[child-spawn-parent] OK: foreign slot and malformed status denied, 100 serial reply pairs under pressure\", \"[child-spawn-parent] OK: 100 pool exhaustion and revocation cycles, absent stale caps and clean pages\", \"[child-spawn-parent] OK: endowment failed, child never started, ledger empty\", \"[child-spawn-parent] OK: child used endowment, response and paddr verified\", \"[rt] child-spawn: root installed child fault handler\", \"[rt] child-spawn: expected withheld-page fault verified\", \"pd=child_spawn_child index=1 untyped=0 tcb=0 endpoint=0 notification=1 cnode=0 frame=1 vspace=0 irq_handler=0 sched_context=0 reply=0 other=0\", \"[child-spawn-parent] OK: ledger reports 1 child, 2 endowed capabilities\"]",
+      "passed": false,
+      "slot": 6,
+      "wave": 1
+    },
+    {
+      "elapsed_ms": 1000,
+      "error": "timeout after 1s waiting for all markers; missing [\"[child-spawn-parent] OK: 100 paired serial samples below one second at 62500000 Hz\", \"[child-spawn-parent] short serial profile 5000/500000 us\", \"[child_spawn_parent]\\u{1b}[0m producer reports incomplete writes=0x00000020\", \"[child_spawn_parent]\\u{1b}[0m service progressed during stall and trace recovered\", \"[child-spawn-parent] OK: foreign slot and malformed status denied, 100 serial reply pairs under pressure\", \"[child-spawn-parent] OK: 100 pool exhaustion and revocation cycles, absent stale caps and clean pages\", \"[child-spawn-parent] OK: endowment failed, child never started, ledger empty\", \"[child-spawn-parent] OK: child used endowment, response and paddr verified\", \"[rt] child-spawn: root installed child fault handler\", \"[rt] child-spawn: expected withheld-page fault verified\", \"pd=child_spawn_child index=1 untyped=0 tcb=0 endpoint=0 notification=1 cnode=0 frame=1 vspace=0 irq_handler=0 sched_context=0 reply=0 other=0\", \"[child-spawn-parent] OK: ledger reports 1 child, 2 endowed capabilities\"]",
+      "passed": false,
+      "slot": 7,
+      "wave": 1
+    },
+    {
+      "elapsed_ms": 1000,
+      "error": "timeout after 1s waiting for all markers; missing [\"[child-spawn-parent] OK: 100 paired serial samples below one second at 62500000 Hz\", \"[child-spawn-parent] short serial profile 5000/500000 us\", \"[child_spawn_parent]\\u{1b}[0m producer reports incomplete writes=0x00000020\", \"[child_spawn_parent]\\u{1b}[0m service progressed during stall and trace recovered\", \"[child-spawn-parent] OK: foreign slot and malformed status denied, 100 serial reply pairs under pressure\", \"[child-spawn-parent] OK: 100 pool exhaustion and revocation cycles, absent stale caps and clean pages\", \"[child-spawn-parent] OK: endowment failed, child never started, ledger empty\", \"[child-spawn-parent] OK: child used endowment, response and paddr verified\", \"[rt] child-spawn: root installed child fault handler\", \"[rt] child-spawn: expected withheld-page fault verified\", \"pd=child_spawn_child index=1 untyped=0 tcb=0 endpoint=0 notification=1 cnode=0 frame=1 vspace=0 irq_handler=0 sched_context=0 reply=0 other=0\", \"[child-spawn-parent] OK: ledger reports 1 child, 2 endowed capabilities\"]",
+      "passed": false,
+      "slot": 8,
+      "wave": 1
+    }
+  ],
+  "stable": true
+}

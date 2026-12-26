@@ -1,0 +1,89 @@
+diff --git a/services/log-drain/log_drain.c b/services/log-drain/log_drain.c
+index 6dfbe32..494f27c 100644
+--- a/services/log-drain/log_drain.c
++++ b/services/log-drain/log_drain.c
+@@ -507,12 +507,18 @@ static uint32_t drain_ring(uint32_t slot, log_ring_state_t *rs)
+     uint32_t drained = 0;
+     if (head >= RING_BUF_SIZE || tail >= RING_BUF_SIZE) return 0;
+ 
+-    const char *name = pd_name_for(rs->pd_id);
+-
++    /* Single-threaded collector. Finish the private copy before
++     * writing lines to the UART. Keep producer space reserved until
++     * output returns. A dishonest producer can still race the copy. */
++    static char pending[RING_BUF_SIZE - 1u];
+     while (tail != head) {
+-        char c = buf[tail % RING_BUF_SIZE];
+-        tail = (tail + 1) % RING_BUF_SIZE;
+-        drained++;
++        pending[drained++] = buf[tail];
++        if (++tail == RING_BUF_SIZE) tail = 0;
++    }
++    const char *name = pd_name_for(rs->pd_id);
++    for (uint32_t pos = 0; pos < drained; pos++) {
++        char c = pending[pos];
++        pending[pos] = 0;
+ 
+         if (c != '\n') {
+             // Do not allow a client to erase the attribution with terminal
+diff --git a/tests/child-spawn/parent_pd.c b/tests/child-spawn/parent_pd.c
+index de2576e..7f16365 100644
+--- a/tests/child-spawn/parent_pd.c
++++ b/tests/child-spawn/parent_pd.c
+@@ -946,6 +946,7 @@ void pd_main(seL4_CPtr endpoint, seL4_CPtr nameserver)
+     }
+ #endif
+     for (unsigned i = 1; i <= AOS_CHILD_GENERATIONS; i++) run_generation(i);
++    serial_log_puts(&log_channel, "[child-spawn-parent] lab held collector snapshot\n");
+     report_peer("peer-phases ", 0, &slowest[0]);
+     report_peer("peer-phases ", 1, &slowest[1]);
+ #ifdef AGENTOS_TRACE_PAIRED
+diff --git a/tests/platform/test_log_serial.c b/tests/platform/test_log_serial.c
+index f0b2a62..acb54d4 100644
+--- a/tests/platform/test_log_serial.c
++++ b/tests/platform/test_log_serial.c
+@@ -12,6 +12,7 @@ static char output[4096];
+ static size_t output_len;
+ static unsigned write_calls;
+ static bool truncate_ack;
++static bool reuse;
+ 
+ void log_serial_capture(char c)
+ {
+@@ -30,6 +31,14 @@ void log_serial_call(seL4_CPtr ep, const sel4_msg_t *req, sel4_msg_t *rep)
+         assert(req->length == 8);
+         assert(data_rd32(req->data, 4) <= SERIAL_MAX_WRITE_BYTES);
+         write_calls++;
++        if (reuse) {
++            reuse = false;
++            ld_ring_header_t *h = (ld_ring_header_t *)rings;
++            assert(h->tail != h->head);
++            /* Simulate a hostile writer during output of the first
++             * record. The second must already be private. */
++            memset(rings + RING_HEADER_SIZE, '!', RING_BUF_SIZE);
++        }
+     }
+     rep->opcode = log_serial_driver_call(req->opcode, req->length, req->data,
+                                         &rep->length, rep->data);
+@@ -112,6 +121,21 @@ int main(void)
+     assert(output_len == sizeof(expected) - 1);
+     assert(memcmp(output, expected, output_len) == 0);
+     assert(hdr->tail == hdr->head);
++    setup();
++    hdr->head = hdr->tail = RING_BUF_SIZE - 2;
++    append_ring(0, "one\ntwo\n");
++    reuse = true;
++    assert(flush_ring(0, 13) == SEL4_ERR_OK);
++    assert(!reuse && hdr->head == hdr->tail);
++    append_ring(0, "new\n");
++    const char captured[] = "\033[36m[log_drain]\033[0m one\n"
++                            "\033[36m[log_drain]\033[0m two\n"
++                            "\033[36m[log_drain]\033[0m new\n";
++    assert(output_len == 2 * (sizeof(captured) - 1) / 3);
++    assert(flush_ring(0, 13) == SEL4_ERR_OK);
++    assert(hdr->head == hdr->tail && output_len == sizeof(captured) - 1);
++    assert(!memcmp(output, captured, output_len));
++
+ 
+     /* Partial lines stay with their owner, even when slots register out of order. */
+     setup();

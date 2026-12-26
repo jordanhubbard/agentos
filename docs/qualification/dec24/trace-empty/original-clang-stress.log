@@ -1,0 +1,3 @@
+PASS: 16384 ordered records through concurrent drain after full-ring loss
+PASS: 65025 adjacent line lengths, wrapped cursors and nonzero TX slot bounds
+PASS: log UART round-trip, badge ownership, slot reuse, framing, chunking, per-client lines, bounded corrupt rings, exhaustion

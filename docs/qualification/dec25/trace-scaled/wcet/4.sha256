@@ -1,0 +1,3 @@
+10617fb52fdefcbae8075bd8355f1c7356b6de3cfbc09a7d8ae04f60a00ea1b9  board/qemu_virt_aarch64/release/elf/sel4.elf
+3a1641059bd8f0046efb8628535d96d0b3f395745d8a8d5db101afac9ff45c3f  board/qemu_virt_aarch64/release/lib/microkit.ld
+647aa1f6188595a98e9fc0d830186d86fde1eaab62bbb805154cd6f1e5329851  board/qemu_virt_aarch64/release/include/kernel/gen_config.h

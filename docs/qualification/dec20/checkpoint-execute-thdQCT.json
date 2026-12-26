@@ -1,0 +1,8 @@
+{
+  "elapsed_ms": 84424,
+  "error": "buildroot SSH provisioning command did not emit \"END-awake\"; tail:\n",
+  "evidence": null,
+  "passed": false,
+  "schema": 1,
+  "suite": "checkpoint-execute"
+}

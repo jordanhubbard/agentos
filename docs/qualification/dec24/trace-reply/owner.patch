@@ -1,0 +1,54 @@
+--- a/services/serial-mux/serial_pd.c
++++ b/services/serial-mux/serial_pd.c
+@@ -661,14 +661,9 @@
+  *   data[12..15] = tx_count
+  *   data[16..19] = err_flags
+  */
+-static uint32_t handle_status(sel4_badge_t badge, const sel4_msg_t *req,
+-                                sel4_msg_t *rep, void *ctx)
++static uint32_t status_for_owner(sel4_badge_t badge, uint32_t slot, sel4_msg_t *rep)
+ {
+-    (void)badge; (void)ctx;
+-
+-    uint32_t slot = data_rd32(req->data, 0);
+-
+-    if (slot >= SERIAL_MAX_CLIENTS || !clients[slot].open) {
++    if (slot >= SERIAL_MAX_CLIENTS || !clients[slot].open || clients[slot].owner != badge) {
+         data_wr32(rep->data, 0, SERIAL_ERR_BAD_SLOT);
+         rep->length = 4;
+         return SEL4_ERR_BAD_ARG;
+@@ -682,6 +677,12 @@
+     rep->length = 20;
+     return SEL4_ERR_OK;
+ }
++static uint32_t handle_status(sel4_badge_t badge, const sel4_msg_t *req,
++                              sel4_msg_t *rep, void *ctx)
++{
++    (void)ctx;
++    return status_for_owner(badge, data_rd32(req->data, 0), rep);
++}
+ 
+ /*
+  * handle_configure — MSG_SERIAL_CONFIGURE
+@@ -920,7 +921,9 @@
+             rep.opcode = SEL4_ERR_BAD_ARG;
+         } else {
+             rep.opcode = serial_header(seL4_MessageInfo_get_label(info), op, bytes);
+-            if (rep.opcode == SEL4_ERR_OK) {
++            if (rep.opcode == SEL4_ERR_OK && op == MSG_SERIAL_STATUS) {
++                rep.opcode = status_for_owner((sel4_badge_t)badge, (uint32_t)first, &rep);
++            } else if (rep.opcode == SEL4_ERR_OK) {
+                 /* No accepted operation uses more than three little-endian
+                  * u32 fields. Leave ignored bytes out of the request. */
+                 sel4_msg_t req = {.opcode = (uint32_t)op, .length = (uint32_t)bytes};
+--- a/tests/child-spawn/parent_pd.c
++++ b/tests/child-spawn/parent_pd.c
+@@ -1165,7 +1165,7 @@
+ #endif
+     serial_log_puts(&log_channel, AOS_CHILD_MARKER_PEER);
+     serial_log_puts(&log_channel, AOS_CHILD_MARKER_RECLAIMED);
+-    serial_log_puts(&log_channel, "[child-spawn-parent] lab full register reply\n");
++    serial_log_puts(&log_channel, "[child-spawn-parent] lab owner status reply\n");
+ #if !defined(AGENTOS_TRACE_BATCH) || defined(AGENTOS_SERIAL_RX_TEST)
+     /* Exercise raw 64-bit headers outside the measured pressure window.
+      * Use a separate slot so an accepted malformed CLOSE cannot silence

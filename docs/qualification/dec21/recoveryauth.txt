@@ -1,0 +1,78 @@
+18d49f94ab241a69ce45f2b10cedbe500cecbe6f
+Linux 7.0.0-48-generic x86_64
+rustc 1.98.0 (88d9e12ae 2026-08-18)
+cargo 1.98.0 (797e8a9bc 2026-08-05)
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+nbdkit 1.46.2
+etcd Version: 3.5.16
+cargo test --offline -p xtask (final-unit.txt)
+test cmd_test::qualification::quorum::supervisor::linux::storage::admission::check_connecting_process_and_all_fields ... ok
+test cmd_test::qualification::quorum::supervisor::linux::storage::decisions::recovery_frames_are_bound_to_operation_and_receiver ... ok
+test cmd_test::qualification::quorum::supervisor::linux::storage::placement::require_placement_bindings ... ok
+test cmd_test::qualification::quorum::supervisor::linux::storage::scope::both_workers_have_only_read_grants ... ok
+test cmd_test::qualification::handoff::checkpoint::writes::recovered_journal_checks_unrelated_sectors ... ok
+test result: ok. 273 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.56s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+cargo test --offline -p xtask (final-unit2.txt)
+test cmd_test::qualification::quorum::supervisor::linux::storage::decisions::recovery_frames_are_bound_to_operation_and_receiver ... ok
+test cmd_test::qualification::quorum::supervisor::linux::storage::admission::check_connecting_process_and_all_fields ... ok
+test cmd_test::qualification::quorum::supervisor::linux::storage::placement::require_placement_bindings ... ok
+test cmd_test::qualification::quorum::supervisor::linux::storage::scope::both_workers_have_only_read_grants ... ok
+test cmd_test::qualification::handoff::checkpoint::writes::recovered_journal_checks_unrelated_sectors ... ok
+test result: ok. 273 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.36s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+cargo test --offline -p xtask (final-unit3.txt)
+test cmd_test::qualification::quorum::supervisor::linux::storage::admission::check_connecting_process_and_all_fields ... ok
+test cmd_test::qualification::quorum::supervisor::linux::storage::decisions::recovery_frames_are_bound_to_operation_and_receiver ... ok
+test cmd_test::qualification::quorum::supervisor::linux::storage::scope::both_workers_have_only_read_grants ... ok
+test cmd_test::qualification::quorum::supervisor::linux::storage::placement::require_placement_bindings ... ok
+test cmd_test::qualification::handoff::checkpoint::writes::recovered_journal_checks_unrelated_sectors ... ok
+test result: ok. 273 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.41s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+cargo test --offline -p xtask (final-unit4.txt)
+test cmd_test::qualification::quorum::supervisor::linux::storage::admission::check_connecting_process_and_all_fields ... ok
+test cmd_test::qualification::quorum::supervisor::linux::storage::decisions::recovery_frames_are_bound_to_operation_and_receiver ... ok
+test cmd_test::qualification::quorum::supervisor::linux::storage::placement::require_placement_bindings ... ok
+test cmd_test::qualification::quorum::supervisor::linux::storage::scope::both_workers_have_only_read_grants ... ok
+test cmd_test::qualification::handoff::checkpoint::writes::recovered_journal_checks_unrelated_sectors ... ok
+test result: ok. 273 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.31s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+cargo test --offline -p xtask (final-unit5.txt)
+test cmd_test::qualification::quorum::supervisor::linux::storage::admission::check_connecting_process_and_all_fields ... ok
+test cmd_test::qualification::quorum::supervisor::linux::storage::decisions::recovery_frames_are_bound_to_operation_and_receiver ... ok
+test cmd_test::qualification::quorum::supervisor::linux::storage::placement::require_placement_bindings ... ok
+test cmd_test::qualification::quorum::supervisor::linux::storage::scope::both_workers_have_only_read_grants ... ok
+test cmd_test::qualification::handoff::checkpoint::writes::recovered_journal_checks_unrelated_sectors ... ok
+test result: ok. 273 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.39s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+make test-host policy-check
+test result: ok. 102 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+test result: ok. 105 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+test result: ok. 273 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.35s
+  SKIP  no remoteos-sdl binary; set REMOTEOS_SDL_BIN
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+PASS: durable VNET journal crash boundaries, corruption, locking and retired identities
+before2 final worktree image 008b63d792130905c7018da1d98ef2aa45de199a4e0fe0c44896a3a6ea2d8275
+reply2 final worktree image d75149a853f8cd40f3f557635852d9e3746d15fa3d5ee9d10a6ace5b48d1838c
+retired2 final worktree image c87dfc759ea2637725f77a1551aff9e06ad1855d430a2772726e6a0ab648549c
+admitted final worktree image 93fb586cc4a8f8a761670ea9e61dec59b96ee075a30d870b7405e71c79a2e0a7
+grant-reply2 final worktree image ef3f34e074934fdf89e8484a18150cf552c2c63f3059a346439c064969bb622a
+writer final worktree image ee9aeea4535e7e3fa7d0697c3406a864fab0a5f889172d21aeeec82467365cef
+activation-reply2 final worktree image 008b63d792130905c7018da1d98ef2aa45de199a4e0fe0c44896a3a6ea2d8275
+intent2 final worktree image 2a24724fb2163bb967776f764c712dd14069174df1648699c1bc487ec9b58aa3
+write2 final worktree image 93fb586cc4a8f8a761670ea9e61dec59b96ee075a30d870b7405e71c79a2e0a7
+cancel final worktree image ef3f34e074934fdf89e8484a18150cf552c2c63f3059a346439c064969bb622a
+control2 final worktree image a851c490717edb759a81c9e833a1dcaee583a363396f5b047a146bb609edb28b

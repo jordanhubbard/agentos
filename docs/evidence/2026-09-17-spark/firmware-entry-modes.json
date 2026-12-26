@@ -1,7 +1,6 @@
 {
   "qualification": "VMM-selected x86 entry modes and SDK switching",
   "date": "2026-09-17",
-  "task": "task_a2511793db39457ca4789147058d8dca",
   "runtime_revision": "e672700aed74a275466077c610a34c1cc39bb11e",
   "default_sdk": "2.1.0 (unchanged)",
   "intel_firmware_modes": {

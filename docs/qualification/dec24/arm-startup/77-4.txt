@@ -1,0 +1,24 @@
+1798103551.303878967
+arm_gt_cval_write gt_cval_write: timer 1 value 0x398668b
+arm_gt_recalc gt recalc: timer 1 next tick 0x398668b
+arm_gt_update_irq gt_update_irq: timer 1 irqstate 0
+1798103553.311207789
+arm_gt_cval_write gt_cval_write: timer 1 value 0x398668b
+arm_gt_recalc gt recalc: timer 1 next tick 0x398668b
+arm_gt_update_irq gt_update_irq: timer 1 irqstate 0
+1798103555.319527479
+arm_gt_cval_write gt_cval_write: timer 1 value 0x398668b
+arm_gt_recalc gt recalc: timer 1 next tick 0x398668b
+arm_gt_update_irq gt_update_irq: timer 1 irqstate 0
+1798103557.326871580
+arm_gt_cval_write gt_cval_write: timer 1 value 0x398668b
+arm_gt_recalc gt recalc: timer 1 next tick 0x398668b
+arm_gt_update_irq gt_update_irq: timer 1 irqstate 0
+1798103559.334421844
+arm_gt_cval_write gt_cval_write: timer 1 value 0x42d9ca5b
+arm_gt_recalc gt recalc: timer 1 next tick 0x42d9ca5b
+arm_gt_update_irq gt_update_irq: timer 1 irqstate 0
+PC=000000007f621a04
+PC=000000007f621a04
+PC=000000007d89e748
+AOS scanning enrolled disk

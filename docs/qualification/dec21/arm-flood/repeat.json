@@ -1,0 +1,13 @@
+{
+  "elapsed_ms": 40839,
+  "error": null,
+  "evidence": {
+    "local_slots": 1,
+    "network_membership": false,
+    "pi_boot": false,
+    "qemu_workers": 2
+  },
+  "passed": true,
+  "schema": 1,
+  "suite": "arm-admission"
+}

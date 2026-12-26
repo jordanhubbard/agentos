@@ -1,0 +1,35 @@
+{
+  "elapsed_ms": 66306,
+  "error": null,
+  "evidence": {
+    "bundle": ".",
+    "cluster_installer": false,
+    "pc99": {
+      "archive": "agentos-pc99.raw.zst",
+      "archive_bytes": 1857438,
+      "archive_sha256": "47c98d06f4e03383b32233bbc26b4fc5d9e224d3b21598e19f7196b29ebaff3d",
+      "bytes": 8000000000,
+      "disk_id": "BCCD8E53-18AC-4026-8C25-7A90D4291347",
+      "fat_sha256": "4f846ff9caa413b0b295495409f84dd2a9dd00d538043c925b0696a819ebd16b",
+      "file": "agentos-pc99.raw",
+      "sha256": "e9e8186c679ca1b5ead0f8cefe83f6f1a3e49c4a635a3f3fdaa076c1f4a639ec",
+      "source_sha256": "158d894bc998270b44d9bf6ac636b934b2b7fdacc511fa4ab7ec6800e21737eb"
+    },
+    "physical_boot_tested": false,
+    "physical_write": false,
+    "pi5b": {
+      "archive": "agentos-pi5b.raw.zst",
+      "archive_bytes": 2409133,
+      "archive_sha256": "df9476c313e9772a3fa54fe0f711ce56fcd2def5d395b7f1d8c7b6877db69c7a",
+      "bytes": 16000000000,
+      "disk_id": "0x414f5335",
+      "fat_sha256": "6527e71a65b8caddabfe76459e06572f513d7dd59ab95212c770dd46b4eedecb",
+      "file": "agentos-pi5b.raw",
+      "sha256": "5d034c7fb02575d6a70e0e4cd7d0e2f1ca4f8bdc2a93526d7752d95dfcd46451",
+      "source_sha256": "de353c6d0e55c7369b0061b0cfbdf115922692f1526c12a3d7a21c52eaa6fa78"
+    }
+  },
+  "passed": true,
+  "schema": 1,
+  "suite": "provision"
+}

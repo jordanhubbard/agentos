@@ -1,0 +1,13 @@
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.09s
+     Running `_build/cargo/debug/xtask guest-profile --resolve-alias ubuntu`
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.10s
+     Running `_build/cargo/debug/xtask guest-profile --profile ubuntu-e2e.toml --print-control-type`
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.09s
+     Running `_build/cargo/debug/xtask guest-profile --profile ubuntu-e2e.toml --placement default --print-ram-size`
+AOS_TRACE_PAIRED=1 cargo xtask qualify trace-series
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.10s
+     Running `_build/cargo/debug/xtask qualify trace-series`
+Qualification evidence: /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/collector492/host/_build/evidence/trace-series-nDumAl
+{"elapsed_ms":669,"error":"missing or inconsistent trace launch images, see images.json","evidence":null,"passed":false,"schema":1,"suite":"trace-series"}
+Error: missing or inconsistent trace launch images, see images.json
+make: *** [mk/qualification.mk:99: qualification-trace-paired] Error 1

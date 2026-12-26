@@ -1,0 +1,12 @@
+{"trial":"untouched","complete_cycles":2,"terminal":false,"passed":false}
+{"trial":"cleanup.json","error":"cycle 1: expected value at line 1 column 1","passed":false}
+{"trial":"fence.json","error":"cycle 1: expected value at line 1 column 1","passed":false}
+{"trial":"before.console","error":"cycle 1: missing instance","passed":false}
+{"trial":"after.console","error":"cycle 1: missing instance","passed":false}
+{"trial":"request.http","error":"cycle 1: payload mismatch","passed":false}
+{"trial":"payload.console","error":"cycle 1: payload mismatch","passed":false}
+{"trial":"writes.console","error":"cycle 1: writer sequence","passed":false}
+{"trial":"move-repeat","error":"cycle 1: handoff or cleanup failed","passed":false}
+{"trial":"mixed-repeat","error":"missing or duplicate mixed proof in mixed-1","passed":false}
+{"trial":"gap","error":"expected mixed-1","passed":false}
+{"trial":"restored","complete_cycles":2,"terminal":false,"passed":false}

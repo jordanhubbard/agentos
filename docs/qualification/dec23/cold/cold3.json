@@ -1,0 +1,17 @@
+{
+  "cleanup": {
+    "children_remaining": 0,
+    "owner_lost": false,
+    "reaped": [
+      1625199
+    ],
+    "scratch_removed": true,
+    "worker_status": "exit status: 1"
+  },
+  "elapsed_ms": 205807,
+  "error": "see minority.stderr: deadline (150s)",
+  "evidence": null,
+  "passed": false,
+  "schema": 1,
+  "suite": "cluster-nodes"
+}

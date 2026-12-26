@@ -1,0 +1,12 @@
+be81d5e202b3b0cb4544d87ed827026bd22e158360a9ac43a410ade279828253  51000000.dtb
+62e9e0e947dabba54405347f2327ecfcfcd66352aca67d783741589a551f588e  55000000.dtb
+b1e6eef9fa439028f6f131e4741febf7ab43e7ca163af13add6547ea29924795  ramfs.dtb
+51000000.dtb
+0 51000000
+console=hvc0 quiet loglevel=3 rdinit=/init panic=-1
+55000000.dtb
+0 55000000
+console=hvc0 quiet loglevel=3 rdinit=/init panic=-1
+ramfs.dtb
+0 55000000
+console=hvc0 quiet loglevel=3 rdinit=/init rootfstype=ramfs panic=-1

@@ -19,7 +19,7 @@ DTC            := dtc
 
 # BOARD_DIR: seL4 SDK board package containing include/ and lib/.
 SEL4_SDK_VERSION ?= $(strip $(shell cat "$(AGENTOS_ROOT)/tools/sdk/default-version"))
-SEL4_SDK ?= $(HOME)/.cache/agentos/microkit-sdk-$(SEL4_SDK_VERSION)
+SEL4_SDK ?= $(HOME)/.cache/agentos/microkit-sdk-$(SEL4_SDK_VERSION)$(if $(filter 2.3.1-agentos-e60776ac-cr2,$(SEL4_SDK_VERSION)),-four-board)
 SEL4_PROFILE ?= release
 BOARD_DIR ?= $(SEL4_SDK)/board/$(AGENTOS_BOARD)/$(SEL4_PROFILE)
 
@@ -60,11 +60,53 @@ VMM_CFLAGS := \
     -MD -MP \
     -target aarch64-none-elf
 
+ifeq ($(GUEST_EXECUTE_TEST),1)
+ifneq ($(AGENTOS_BOARD)/$(VMM_SLOT)/$(GUEST_PLACEMENT),qemu_virt_aarch64/primary/default)
+$(error GUEST_EXECUTE_TEST requires the primary QEMU virt diagnostic)
+endif
+ifneq ($(GUEST_IMPORT_TEST),1)
+$(error GUEST_EXECUTE_TEST requires the isolated importer)
+endif
+VMM_CFLAGS += -DAGENTOS_GUEST_EXECUTE_TEST=1
+ifneq ($(filter seven-ring seven-path seven-net20 seven-net20-guest36,$(AOS_RECEIVER_PERIOD)),)
+VMM_CFLAGS += -DAGENTOS_RECEIVER_RING=1
+endif
+ifeq ($(AOS_RECEIVER_PERIOD),seven-refill)
+VMM_CFLAGS += -DAGENTOS_RECEIVER_REFILLS=1
+endif
+endif
+ifeq ($(GUEST_IMPORT_TEST),1)
+ifneq ($(GUEST_EXPORT_TEST),1)
+$(error GUEST_IMPORT_TEST requires GUEST_EXPORT_TEST=1)
+endif
+VMM_CFLAGS += -DAGENTOS_GUEST_IMPORT_TEST=1
+endif
+ifneq ($(filter 1 7,$(GUEST_FP_TEST)),)
+ifneq ($(AGENTOS_BOARD)/$(VMM_SLOT)/$(GUEST_PLACEMENT)/$(GUEST_EXPORT_TEST),qemu_virt_aarch64/primary/default/1)
+$(error GUEST_FP_TEST requires the single QEMU export diagnostic)
+endif
+VMM_CFLAGS += -DAGENTOS_GUEST_FP_TEST=1
+ifeq ($(GUEST_FP_TEST),7)
+VMM_CFLAGS += -DAGENTOS_GUEST_EL0_TEST=1
+endif
+endif
+ifeq ($(GUEST_EXPORT_TEST),1)
+VMM_CFLAGS += -DAGENTOS_GUEST_EXPORT_TEST=1
+endif
 ifdef GUEST_RAM_RECYCLE_TEST
 VMM_CFLAGS += -DAGENTOS_GUEST_RAM_RECYCLE_TEST=1
 endif
 ifdef GUEST_QUEUE_RECYCLE_TEST
 VMM_CFLAGS += -DAGENTOS_GUEST_QUEUE_RECYCLE_TEST=1
+endif
+ifeq ($(GUEST_FP_REUSE_TEST),1)
+ifneq ($(AGENTOS_BOARD)/$(VMM_SLOT)/$(GUEST_PLACEMENT)/$(GUEST_MANAGED_BOOT),qemu_virt_aarch64/primary/default/1)
+$(error GUEST_FP_REUSE_TEST requires managed QEMU boot)
+endif
+ifeq ($(GUEST_EXPORT_TEST),1)
+$(error FP reuse requires an independent managed build)
+endif
+VMM_CFLAGS += -DAGENTOS_GUEST_FP_REUSE_TEST=1 -DAGENTOS_GUEST_FP_TEST=1 -DAGENTOS_GUEST_EL0_TEST=1
 endif
 ifeq ($(GUEST_MANAGED_BOOT),1)
 VMM_CFLAGS += -DAGENTOS_GUEST_MANAGED_BOOT=1
@@ -172,7 +214,9 @@ LIBVMM_INPUTS := $(shell find $(LIBVMM_ABS)/src $(LIBVMM_ABS)/include \
 	$(KERNEL_SRC_DIR)/include/sel4_debug_putchar_compat.h \
 	-type f 2>/dev/null)
 
-$(BUILD_DIR)/libvmm.a $(BUILD_DIR)/libsddf_util_debug.a: $(BUILD_DIR)/vmm_wrapper.mk $(LIBVMM_INPUTS)
+# The wrapper builds both archives in the same directory. Independent
+# targets let parallel submakes unlink each other's archives during ranlib.
+$(BUILD_DIR)/libvmm.a $(BUILD_DIR)/libsddf_util_debug.a &: $(BUILD_DIR)/vmm_wrapper.mk $(LIBVMM_INPUTS)
 	@echo "[VMM] Building libvmm.a and libsddf_util_debug.a (from $(BUILD_DIR))..."
 	$(MAKE) -C $(BUILD_DIR) -f vmm_wrapper.mk vmm-libs
 	@echo "[VMM] Libraries built ✓"
@@ -229,7 +273,7 @@ VMM_VIRTIO_CONSOLE_OBJ := $(BUILD_DIR)/vmm_virtio_console.$(VMM_SLOT).o
 # Makefile also writes $(BUILD_DIR)/guest_vmm_primary.o for the default stub build, and
 # reusing that path can silently link a stale object compiled with incompatible
 # flags.
-$(GUEST_VMM_PRIMARY_OBJ): $(AGENTOS_ROOT)/platform/guest-vmm/guest_vmm.c $(VMM_CONFIG_STAMP) $(GUEST_PROFILE_BUILD_HEADER) \
+$(GUEST_VMM_PRIMARY_OBJ): $(AGENTOS_ROOT)/platform/guest-vmm/guest_vmm.c $(AGENTOS_ROOT)/platform/guest-vmm/guest_fp.h $(VMM_CONFIG_STAMP) $(GUEST_PROFILE_BUILD_HEADER) \
                       $(AGENTOS_ROOT)/platform/include/platform/guest_memory_layout.h \
                       $(AGENTOS_ROOT)/platform/include/platform/guest_boot.h \
                       $(AGENTOS_ROOT)/platform/include/platform/guest_profile.h \
@@ -392,7 +436,7 @@ $(BUILD_DIR)/guest_secondary_profile.o: $(PKG_PROFILE) $(GUEST_PROFILE_BIN)
 		-target aarch64-none-elf $(PKG_PROFILE) -o $@
 
 # ─── Compile the same profile-backed VMM source for the secondary instance ─
-$(BUILD_DIR)/guest_vmm_secondary.o: $(AGENTOS_ROOT)/platform/guest-vmm/guest_vmm.c $(VMM_CONFIG_STAMP) $(GUEST_PROFILE_BUILD_HEADER) \
+$(BUILD_DIR)/guest_vmm_secondary.o: $(AGENTOS_ROOT)/platform/guest-vmm/guest_vmm.c $(AGENTOS_ROOT)/platform/guest-vmm/guest_fp.h $(VMM_CONFIG_STAMP) $(GUEST_PROFILE_BUILD_HEADER) \
                            $(AGENTOS_ROOT)/platform/include/platform/guest_memory_layout.h \
                            $(AGENTOS_ROOT)/platform/include/platform/guest_boot.h \
                            $(AGENTOS_ROOT)/platform/include/platform/guest_profile.h \

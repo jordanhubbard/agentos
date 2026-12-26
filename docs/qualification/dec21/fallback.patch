@@ -1,0 +1,9 @@
+--- a/kernel/agentos-root-task/src/ut_alloc.c
++++ b/kernel/agentos-root-task/src/ut_alloc.c
+@@ -234,5 +234,5 @@
+     (void)dest_depth;   /* depth is encoded in the dest_cnode path; unused here */
+ #ifdef AGENTOS_PC99_RECYCLE
+-    if (client_pool)
++    if (client_pool && type != seL4_UntypedObject)
+         return seL4_Untyped_Retype(client_pool, type, size_bits, dest_cnode,
+                                    0u, 0u, dest_index, 1u);

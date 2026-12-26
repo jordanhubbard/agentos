@@ -1,0 +1,13 @@
+--- a/xtask/src/qualification/handoff/checkpoint.rs
++++ b/xtask/src/qualification/handoff/checkpoint.rs
+@@ -2435,6 +2435,10 @@
+         let result = precopy::sweep(run, dir, src, receiver, id, &extents, precopy::Pass::Final)?;
+         if let Some((_retained, mode)) = src.source_ram.take() {
+             if mode == "compare" || rebuild {
++                if allow_witness && rebuild {
++                    src.crash()?;
++                    run.event(json!({"phase":"reseed-source-lost","first_bytes":0}))?;
++                }
+                 let mut prefix = Vec::new();
+                 let mut failed_read = false;
+                 let mut dump = |node: &mut Node, val: u64, size: u64, path: &Path| -> Result<()> {

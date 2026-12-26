@@ -2,7 +2,6 @@
   "qualification": "Serial virtualizer diagnostics without UART service calls",
   "runtime_revision": "95abc1449bf31ccacb19e1a5a098a1947e348f3e",
   "host": "sparky aarch64 Linux",
-  "task": "task_ede60b058fc745d296bad77044a57420",
   "tests": [
     {
       "command": "make -C kernel/agentos-root-task BUILD_DIR=/tmp/agentos-serial-virt-x86-sdk21 AGENTOS_ARCH=x86_64 AGENTOS_BOARD=x86_64_generic_vtx SEL4_SDK_VERSION=2.1.0 /tmp/agentos-serial-virt-x86-sdk21/serial_virt.elf",

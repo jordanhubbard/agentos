@@ -1,0 +1,10 @@
+{"stage":"cpu","generated":false,"words":24,"verified":true}
+{"stage":"compute","generated":false,"words":24,"verified":true}
+{"stage":"compute","generated":true,"words":24,"verified":true}
+{"stage":"cpu","generated":false,"words":196613,"verified":true}
+{"stage":"compute","generated":false,"words":196613,"verified":true}
+{"stage":"compute","generated":true,"words":196613,"verified":true}
+{"stage":"cpu","generated":false,"words":393210,"verified":true}
+{"stage":"compute","generated":false,"words":393210,"verified":true}
+{"stage":"compute","generated":true,"words":393210,"verified":true}
+{"backend":"software","ranks":6,"cpu_workers":24,"status":0}

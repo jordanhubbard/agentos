@@ -1,0 +1,10 @@
+Separately repeat three rotations with the diagnostic markers and pinned
+release kernel. Measure final accepted requester head and used ticks on
+the same comparison as the prior first-attempt check. Split requester
+queues into before Call acceptance, after acceptance but before matched
+transfer, and after transfer. Require their sum to match total queue
+events. Verify exact 1250 tick admission threshold, both caller time
+intervals, acceptance slack on a single attempt, budget caps and distinct
+stable images by profile. Classify return delays of at least 25 ms by
+remaining head ticks. Do not treat head as total budget available or
+credit any instrumented timing toward ordinary qualification.

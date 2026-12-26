@@ -1,0 +1,21 @@
+{"event":{"decision":"issue-1","outcome":"rejected","token":"armvirt-981323a19b10e8f4d637299729651d3fcf945cfb6711970c2212b44705122436-worker-1-epoch-1"},"us":46471393}
+{"event":{"decision":"issue-2","outcome":"applied","token":"armvirt-981323a19b10e8f4d637299729651d3fcf945cfb6711970c2212b44705122436-worker-1-epoch-1"},"us":46546994}
+{"event":{"decision":"dispatch-3","outcome":"applied","token":"armvirt-981323a19b10e8f4d637299729651d3fcf945cfb6711970c2212b44705122436-worker-1-epoch-1"},"us":46633900}
+{"event":{"decision":"issue-4","outcome":"rejected","token":"armvirt-981323a19b10e8f4d637299729651d3fcf945cfb6711970c2212b44705122436-worker-1-epoch-1"},"us":46684846}
+{"event":{"decision":"issue-5","outcome":"rejected","token":"armvirt-981323a19b10e8f4d637299729651d3fcf945cfb6711970c2212b44705122436-worker-2-epoch-2"},"us":46755740}
+{"event":{"counters":[29,0,33,0],"elapsed_us":43470,"header":[1,2,4,1,1,0],"operator":"port-quorum-claimed","request":[1,2,1,1,1,0,0,2]},"us":46844423}
+{"event":{"counters":[4469,0,4473,0],"elapsed_us":33421,"header":[1,11,4,0,2,1],"operator":"port-quorum-claimed","request":[1,11,2,1,1,0,0,8]},"us":47261505}
+{"event":{"decision":"issue-7","outcome":"rejected","token":"armvirt-981323a19b10e8f4d637299729651d3fcf945cfb6711970c2212b44705122436-worker-2-epoch-2"},"us":47327492}
+{"event":{"decision":"issue-8","outcome":"applied","token":"armvirt-981323a19b10e8f4d637299729651d3fcf945cfb6711970c2212b44705122436-worker-2-epoch-2"},"us":47408898}
+{"event":{"decision":"dispatch-9","outcome":"discarded unread","token":"armvirt-981323a19b10e8f4d637299729651d3fcf945cfb6711970c2212b44705122436-worker-2-epoch-2"},"us":47439804}
+{"event":{"voters_running":0},"us":47462370}
+{"event":{"initial_term":2,"term":3,"voters_restored":3},"us":48267742}
+{"event":{"counters":[4469,0,4473,0],"elapsed_us":11988,"header":[1,12,4,0,2,1],"operator":"port-quorum-claimed","request":[1,12,3,0,0,0,0,14]},"us":48285176}
+{"event":{"decision":"cancel-10","outcome":"rejected","token":"armvirt-981323a19b10e8f4d637299729651d3fcf945cfb6711970c2212b44705122436-worker-2-epoch-2"},"us":48311210}
+{"event":{"decision":"dispatch-11","outcome":"rejected","token":"armvirt-981323a19b10e8f4d637299729651d3fcf945cfb6711970c2212b44705122436-worker-2-epoch-2"},"us":48342062}
+{"event":{"decision":"verify-12","outcome":"applied","token":"armvirt-981323a19b10e8f4d637299729651d3fcf945cfb6711970c2212b44705122436-worker-2-epoch-2"},"us":48367638}
+{"event":{"decision":"issue-13","outcome":"rejected","token":"armvirt-981323a19b10e8f4d637299729651d3fcf945cfb6711970c2212b44705122436-worker-2-epoch-2"},"us":48398719}
+{"event":{"decision":"dispatch-14","outcome":"rejected","token":"armvirt-981323a19b10e8f4d637299729651d3fcf945cfb6711970c2212b44705122436-worker-2-epoch-2"},"us":48424742}
+{"event":{"canceled_pending":false,"new_permit":false},"us":48429355}
+{"event":{"counters":[4469,0,4473,0],"elapsed_us":28479,"header":[1,13,4,0,2,1],"operator":"port-quorum-claimed","request":[1,13,3,0,0,0,0,15]},"us":48463187}
+{"event":{"boot":"port-quorum-claimed","elapsed_ms":2139,"shutdown":"QMP quit"},"us":48473077}

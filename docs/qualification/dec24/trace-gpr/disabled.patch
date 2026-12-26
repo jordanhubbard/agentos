@@ -1,0 +1,40 @@
+--- a/kernel/agentos-root-task/Makefile
++++ b/kernel/agentos-root-task/Makefile
+@@ -988,4 +988,10 @@
+ SERIAL_PD_OBJS     := $(BUILD_DIR)/serial_pd.o \
+                     $(call pd_objects,$(PD_SERIAL_PD_SRCS))
++ifeq ($(ARCH),aarch64)
++SERIAL_PD_OBJS := $(BUILD_DIR)/serial_pd.o $(BUILD_DIR)/serial_memory.o $(BUILD_DIR)/sel4_crt.o $(BUILD_DIR)/pd_entry.o
++$(BUILD_DIR)/serial_memory.o: $(REPO_ROOT)/libs/rust-pd/runtime/memory.c
++	@mkdir -p $(BUILD_DIR)
++	$(CC) -c $(CFLAGS) -mgeneral-regs-only $< -o $@
++endif
+ SWAPSLOT_OBJS      := $(call pd_objects,$(PD_SWAPSLOT_SRCS))
+ MEMPROFILER_OBJS   := $(call pd_objects,$(PD_MEMPROFILER_SRCS))
+@@ -1399,5 +1405,5 @@
+ endif
+ 	@mkdir -p $(BUILD_DIR)
+-	$(CC) -c $(CFLAGS) $< -o $@
++	$(CC) -c $(CFLAGS) $(if $(filter aarch64,$(ARCH)),-mgeneral-regs-only) $< -o $@
+ 
+ $(BUILD_DIR)/net_server.o: $(SERVICES_DIR)/net-server/net_server.c
+--- a/kernel/agentos-root-task/src/main.c
++++ b/kernel/agentos-root-task/src/main.c
+@@ -4295,4 +4295,10 @@
+             }
+ #ifdef AGENTOS_TRACE_BATCH
++            if (pd->self_svc_id == SVC_ID_SERIAL) {
++                seL4_TCB_SetFlags_t flags = seL4_TCB_SetFlags(tr.tcb_cap, 0, seL4_TCBFlag_fpuDisabled);
++                if (flags.error || flags.flags != seL4_TCBFlag_fpuDisabled) continue;
++                flags = seL4_TCB_SetFlags(tr.tcb_cap, 0, 0);
++                if (flags.error || flags.flags != seL4_TCBFlag_fpuDisabled) continue;
++            }
+             /* Count only successfully bound contexts in the pressure image. */
+             if (frequent_refills && sc_bits == seL4_MinSchedContextBits + 3u &&
+@@ -6517,4 +6523,6 @@
+ #elif defined(AGENTOS_TRACE_BATCH)
+         if (bound_parent == 1 && bound_serial == 1 && bound_collector == 1)
++            serial_log_puts(&probe_log, "[rt] lab serial FP disabled and verified\n");
++        if (bound_parent == 1 && bound_serial == 1 && bound_collector == 1)
+             serial_log_puts(&probe_log, AOS_CHILD_SCHEDULE_BOUND);
+ #else

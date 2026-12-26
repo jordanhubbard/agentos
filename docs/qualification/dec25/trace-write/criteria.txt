@@ -1,0 +1,9 @@
+3cb606e5. Challenge log_drain at actual Arm serial ReplyRecv after the
+driver transmitted each test payload. Independently corrupt response
+length high bit, result high bit, unused MR7, label or transport length.
+Require 5/5 counted as unconfirmed, one transmission each, a loss notice
+after each, successful recovery, unchanged partial transfer and invalid
+slot cases. On healthy boots preserve payload attribution and isolation.
+Keep Arm eight-word ABI, no authority or scheduling change. Test normal
+paired cost three times (5% rate and 10% p99 strict, 1 second deadline).
+Require declines and timeouts to remain visible irrespective of cost.

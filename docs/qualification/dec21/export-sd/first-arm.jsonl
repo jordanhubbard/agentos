@@ -1,0 +1,7 @@
+{"event":{"boot":"native","elapsed_ms":2770,"shutdown":"QMP quit"},"us":28162782}
+{"event":{"boot":"diagnostic","elapsed_ms":164,"shutdown":"QMP quit"},"us":62759373}
+{"event":{"boot":"fat","elapsed_ms":261,"shutdown":"QMP quit"},"us":63164179}
+{"event":{"boot":"missing","elapsed_ms":161,"shutdown":"QMP quit"},"us":63330558}
+{"event":{"boot":"changed","elapsed_ms":161,"shutdown":"QMP quit"},"us":63533861}
+{"event":{"boot":"extended","elapsed_ms":161,"shutdown":"QMP quit"},"us":63739797}
+{"event":{"pi_unchanged":"2a5e416d970c4b4194e4caca75618b63d9c3daaa5d8d9bbf016aa4c929e67499","virt_firmware":"c6388652c48ed2303be1f90bd54d5487d5a4b2a4bd9fddea5a5d11bdae484a51","virt_payload":"0e2813646ef2f8e54f02de7c6e8ee623c301fe66f205eebb2d24920f6962764e"},"us":63797270}

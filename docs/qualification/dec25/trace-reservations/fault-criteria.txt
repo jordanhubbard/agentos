@@ -1,0 +1,1 @@
+Require rejection of duplicate generation 40 on the traced side. Recover by rebuilding normal paired test. Confirm instrumented marker and rows are absent on ordinary images, including replay contamination check.

@@ -1,0 +1,10 @@
+   Compiling xtask v0.8.0 (/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/replay/xtask)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 6.00s
+     Running `_build/cargo/debug/xtask guest-profile --resolve-alias ubuntu`
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.10s
+     Running `_build/cargo/debug/xtask guest-profile --profile ubuntu-e2e.toml --print-control-type`
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.09s
+     Running `_build/cargo/debug/xtask guest-profile --profile ubuntu-e2e.toml --placement default --print-ram-size`
+Parallel bundle evidence: /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/replay/_build/evidence/parallel-bundle.Hw2BtfVs
+expected one writer in /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/replay/_build/evidence/parallel-bundle.Hw2BtfVs/clean.log
+make: *** [mk/qualification.mk:515: test-parallel-bundle] Error 1

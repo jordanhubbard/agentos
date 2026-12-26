@@ -1,0 +1,75 @@
+{
+  "run": "C",
+  "roles": [
+    {
+      "elapsed_ms": 56995,
+      "marker": "AOS pi5b readback passed - persistence unverified",
+      "revoked": true,
+      "role": "arm-installer",
+      "wrong_host_denied": true,
+      "wrong_key_denied": true
+    },
+    {
+      "elapsed_ms": 8089,
+      "marker": "AOS node management UART ready",
+      "revoked": true,
+      "role": "arm-runtime",
+      "wrong_host_denied": true,
+      "wrong_key_denied": true
+    },
+    {
+      "elapsed_ms": 32818,
+      "marker": "AOS pc99 readback passed - persistence unverified",
+      "revoked": true,
+      "role": "installer",
+      "wrong_host_denied": true,
+      "wrong_key_denied": true
+    },
+    {
+      "elapsed_ms": 13884,
+      "marker": "[rt] parking on fault_ep",
+      "revoked": true,
+      "role": "runtime",
+      "wrong_host_denied": true,
+      "wrong_key_denied": true
+    }
+  ],
+  "startup": [
+    {
+      "elapsed_ms": 2286,
+      "firmware": true,
+      "loading": false,
+      "qmp": false,
+      "serial_bytes": 150,
+      "state": null,
+      "timer_trace_bytes": 10602,
+      "writer": false
+    },
+    {
+      "elapsed_ms": 6876,
+      "firmware": true,
+      "loading": true,
+      "qmp": false,
+      "serial_bytes": 415,
+      "state": null,
+      "timer_trace_bytes": 37016,
+      "writer": true
+    },
+    {
+      "elapsed_ms": 37857,
+      "firmware": true,
+      "loading": true,
+      "qmp": false,
+      "serial_bytes": 433,
+      "state": null,
+      "timer_trace_bytes": 216700,
+      "writer": true
+    }
+  ],
+  "result": {
+    "passed": true,
+    "pc99_sha256": "3c62703491e451ea0ead1ef2dc7649593b985ff7595870ce07ea930571d00131",
+    "pi5b_sha256": "492a97559791ea31be34d00caaf527cb798153193de69c83c4028788858b9516",
+    "scratch_removed": true
+  }
+}

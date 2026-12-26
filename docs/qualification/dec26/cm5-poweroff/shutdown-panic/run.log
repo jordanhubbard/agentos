@@ -1,0 +1,36 @@
+make[1]: Entering directory '/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/tag492/tag'
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.06s
+     Running `_build/cargo/debug/xtask guest-profile --resolve-alias ubuntu`
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.06s
+     Running `_build/cargo/debug/xtask guest-profile --profile ubuntu-e2e.toml --print-control-type`
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.05s
+     Running `_build/cargo/debug/xtask guest-profile --profile ubuntu-e2e.toml --placement default --print-ram-size`
+/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/cm5lab/arm/cross/usr/bin/aarch64-linux-gnu-gcc-15 --sysroot=/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/cm5lab/arm/sysroot -B/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/cm5lab/arm/cross/usr/bin/aarch64-linux-gnu- -std=c11 -O2 -Wall -Wextra -Werror        -DCM5_SHUTDOWN_PANIC tools/cm5-pool/arm_init.c -o "/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/stop516/final/arm/shutdown-panic/init"
+/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/cm5lab/arm/cross/usr/bin/aarch64-linux-gnu-gcc-15 --sysroot=/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/cm5lab/arm/sysroot -B/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/cm5lab/arm/cross/usr/bin/aarch64-linux-gnu- -std=c11 -O2 -Wall -Wextra -Werror        -DCM5_SHUTDOWN_PANIC -fopenmp tools/cm5-pool/network.c tools/cm5-pool/checkpoint.c \
+	tools/cm5-pool/launch.c tools/cm5-pool/compute.c tools/cm5-pool/stencil.c -lssl -lcrypto -lvulkan -o "/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/stop516/final/arm/shutdown-panic/pool"
+/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/tag492/tag/_build/guest-images/ubuntu-26.04-aarch64-Image: OK
+-----
+-----
+Certificate request self-signature ok
+subject=CN=worker-0.cm5
+-----
+Certificate request self-signature ok
+subject=CN=worker-1.cm5
+-----
+Certificate request self-signature ok
+subject=CN=worker-2.cm5
+-----
+Certificate request self-signature ok
+subject=CN=worker-3.cm5
+-----
+Certificate request self-signature ok
+subject=CN=worker-4.cm5
+-----
+Certificate request self-signature ok
+subject=CN=worker-5.cm5
+-----
+Certificate request self-signature ok
+subject=CN=coordinator.cm5
+unclean Linux shutdown in slot 6
+make[1]: *** [mk/qualification.mk:972: test-cm5-arm] Error 1
+make[1]: Leaving directory '/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/tag492/tag'

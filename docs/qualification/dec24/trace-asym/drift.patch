@@ -1,0 +1,16 @@
+diff --git a/kernel/agentos-root-task/src/main.c b/kernel/agentos-root-task/src/main.c
+index abb97e6..93addb1 100644
+--- a/kernel/agentos-root-task/src/main.c
++++ b/kernel/agentos-root-task/src/main.c
+@@ -4105,6 +4105,11 @@ void root_task_main(const seL4_BootInfo *bi)
+             if (pressure_service) {
+                 sc_budget = AOS_CHILD_SERVICE_BUDGET_US;
+                 sc_period = AOS_CHILD_SERVICE_PERIOD_US;
++                /* Negative trial. Leave the post-bind contract untouched. */
++                if (pd->self_svc_id == SVC_ID_SERIAL) {
++                    sc_budget = 4000u;
++                    sc_period = 100000u;
++                }
+             }
+ #endif
+             if (pd_is_guest_vmm(pd) || execution_runner) {

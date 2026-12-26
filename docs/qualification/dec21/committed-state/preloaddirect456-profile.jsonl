@@ -1,0 +1,3 @@
+{"event":{"extra_sc_bytes":6272,"receiver_period":"seven","short_services":["blk_virt","block_pd","net_pd","net_virt","serial_pd","serial_virt","virtio_blk"],"short_vcpu":false},"us":82896951}
+{"event":{"children":[1593631,1593630],"cut":"2c60e1914e9231f5a5878db6e1089095bfd9ca85846cdcad080da82772408c39","elapsed_us":1110192,"phase":"preboot-reused","slot_revision":7},"us":104489557}
+{"event":{"disk_sha256":"934bb0a95bce349b297806b596ea0fecd06dc65b21f18ee8a2e8cefce6f274f0","phase":"standby-populated"},"us":104624942}

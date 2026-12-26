@@ -1,0 +1,10 @@
+{
+  "elapsed_ms": 9879,
+  "identity": "^@ok\r\nruntime\r\nuid=0(root) gid=0(root) groups=0(root)\r\n53fd6623-4b6b-4f7e-a8d7-193112c81576\r\nConnection to 127.0.0.1 closed.\r\r\n",
+  "marker": "[rt] parking on fault_ep",
+  "port": 46615,
+  "revoked": true,
+  "role": "runtime",
+  "wrong_host_denied": true,
+  "wrong_key_denied": true
+}

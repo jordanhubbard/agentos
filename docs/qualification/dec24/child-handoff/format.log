@@ -1,0 +1,259 @@
+   Compiling xtask v0.8.0 (/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/replay/xtask)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 6.21s
+     Running `_build/cargo/debug/xtask guest-profile --resolve-alias ubuntu`
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.07s
+     Running `_build/cargo/debug/xtask guest-profile --profile ubuntu-e2e.toml --print-control-type`
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.06s
+     Running `_build/cargo/debug/xtask guest-profile --profile ubuntu-e2e.toml --placement default --print-ram-size`
+cargo test -p agentos-sdk
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.03s
+     Running unittests src/lib.rs (_build/cargo/debug/deps/agentos_sdk-fe74381e62c52fa3)
+
+running 102 tests
+test capability::tests::cap_error_display ... ok
+test capability::tests::capability_builder_chain ... ok
+test capability::tests::capability_new_defaults ... ok
+test capability::tests::capability_restrict_equal_succeeds ... ok
+test capability::tests::capability_restrict_subset_succeeds ... ok
+test capability::tests::capability_has_right ... ok
+test capability::tests::capability_restrict_superset_fails ... ok
+test capability::tests::capability_set_add_and_len ... ok
+test capability::tests::capability_set_can ... ok
+test capability::tests::capability_set_empty_by_default ... ok
+test capability::tests::capability_set_find_absent_kind_returns_empty ... ok
+test capability::tests::capability_set_find_by_kind ... ok
+test capability::tests::delegation_chain_hash_distinct_for_distinct_cptrss ... ok
+test capability::tests::delegation_chain_hash_nonzero_for_nonzero_inputs ... ok
+test capability::tests::derive_for_child_child_cptr_differs_from_parent ... ok
+test capability::tests::derive_for_child_not_owned_returns_error ... ok
+test capability::tests::derive_for_child_not_delegatable_returns_error ... ok
+test capability::tests::derive_for_child_records_delegation_log ... ok
+test capability::tests::derive_for_child_rights_exceeded_returns_error ... ok
+test capability::tests::derive_for_child_success ... ok
+test capability::tests::rejected_batch_preserves_prior_audit_log ... ok
+test capability::tests::rights_add_and_remove ... ok
+test capability::tests::rights_all_has_everything ... ok
+test capability::tests::rights_has_returns_correct_bit ... ok
+test capability::tests::rights_bitor ... ok
+test capability::tests::rights_is_superset_of ... ok
+test capability::tests::rights_none_has_nothing ... ok
+test cuda::tests::empty_ptx_fails ... ok
+test cuda::tests::missing_version_directive_fails ... ok
+test cuda::tests::submit_stub_ok ... ok
+test cuda::tests::valid_ptx_passes_validation ... ok
+test event::tests::event_channel_fifo_ordering ... ok
+test event::tests::event_channel_poll_empty_returns_none ... ok
+test event::tests::event_channel_publish_and_poll ... ok
+test event::tests::event_channel_publish_returns_event_id ... ok
+test event::tests::event_correlate_sets_id ... ok
+test event::tests::event_durable_flag ... ok
+test event::tests::event_error_display ... ok
+test event::tests::event_kind_agent_exited_stores_exit_code ... ok
+test event::tests::event_id_display_prefix ... ok
+test event::tests::event_kind_inference_complete_stores_latency ... ok
+test event::tests::event_kind_memory_pressure_stores_level ... ok
+test event::tests::event_new_sets_fields ... ok
+test event::tests::fault_kind_vm_fault_stores_addr_and_write ... ok
+test event::tests::priority_ordering_hard_realtime_highest ... ok
+test identity::tests::agent_class_inference_has_model_size ... ok
+test identity::tests::agent_class_task_agent_has_deadline ... ok
+test identity::tests::agent_id_display_format ... ok
+test identity::tests::agent_id_new_stores_fields ... ok
+test identity::tests::agent_id_parse_missing_colon_fails ... ok
+test identity::tests::agent_id_parse_missing_at_fails ... ok
+test identity::tests::agent_id_parse_missing_slash_fails ... ok
+test identity::tests::agent_id_parse_non_hex_random_fails ... ok
+test identity::tests::agent_id_parse_non_numeric_epoch_fails ... ok
+test identity::tests::agent_id_parse_valid ... ok
+test identity::tests::agent_id_parse_round_trip ... ok
+test identity::tests::agent_identity_with_attestation ... ok
+test identity::tests::agent_identity_new_defaults ... ok
+test identity::tests::agent_identity_with_parent ... ok
+test identity::tests::agent_identity_with_tag ... ok
+test identity::tests::identity_error_display ... ok
+test memory::tests::context_window_fill_pct_half_full ... ok
+test memory::tests::context_window_fill_pct_full ... ok
+test memory::tests::context_window_fill_pct_zero_when_empty ... ok
+test memory::tests::context_window_is_near_full_false_when_below_80pct ... ok
+test memory::tests::context_window_is_near_full_true_when_above_80pct ... ok
+test memory::tests::context_window_starts_empty ... ok
+test memory::tests::memory_kind_shared_stores_token ... ok
+test memory::tests::memory_kind_variants_distinct ... ok
+test memory::tests::memory_pressure_boundary_values ... ok
+test memory::tests::memory_pressure_ordering ... ok
+test message::tests::message_fields_accessible ... ok
+test message::tests::message_kind_broadcast_eq ... ok
+test message::tests::message_kind_request_eq ... ok
+test message::tests::message_kind_response_stores_request_id ... ok
+test message::tests::message_kind_system_alert_eq ... ok
+test message::tests::message_response_links_request ... ok
+test message::tests::message_target_agent_stores_id ... ok
+test message::tests::message_target_broadcast_stores_topic ... ok
+test scheduler::tests::background_contract_lowest_priority ... ok
+test scheduler::tests::compute_contract_stores_priority ... ok
+test scheduler::tests::interactive_contract_class_and_priority ... ok
+test scheduler::tests::realtime_contract_stores_budget_and_period ... ok
+test scheduler::tests::realtime_utilization_within_bounds ... ok
+test scheduler::tests::scheduling_classes_are_distinct ... ok
+test vector::tests::cosine_similarity_dimension_mismatch_returns_zero ... ok
+test vector::tests::cosine_similarity_opposite_vectors_is_negative_one ... ok
+test vector::tests::cosine_similarity_identical_vectors_is_one ... ok
+test vector::tests::cosine_similarity_scaled_vectors_is_one ... ok
+test vector::tests::cosine_similarity_orthogonal_vectors_is_zero ... ok
+test vector::tests::cosine_similarity_zero_vector_returns_zero ... ok
+test vector::tests::embedding_new_sets_dims ... ok
+test vector::tests::partition_insert_dimension_mismatch_fails ... ok
+test vector::tests::partition_search_dimension_mismatch_fails ... ok
+test vector::tests::partition_insert_returns_sequential_ids ... ok
+test vector::tests::partition_search_min_score_filters_results ... ok
+test vector::tests::partition_search_results_sorted_by_score_descending ... ok
+test vector::tests::partition_starts_empty ... ok
+test vector::tests::partition_search_returns_correct_top_k ... ok
+test vector::tests::search_result_distance_is_one_minus_score ... ok
+test vector::tests::vector_error_display ... ok
+test vector::tests::vector_id_display ... ok
+
+test result: ok. 102 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests agentos_sdk
+
+running 1 test
+test userspace/sdk/src/cuda.rs - cuda (line 8) - compile ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+cargo test -p agentos-sdk --features async-context,sha2
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.05s
+     Running unittests src/lib.rs (_build/cargo/debug/deps/agentos_sdk-1e36fb6b7a416c70)
+
+running 105 tests
+test agent_context::tests::test_mock_mode_recall ... ok
+test agent_context::tests::test_mock_mode_list_tools ... ok
+test agent_context::tests::test_mock_mode_send ... ok
+test capability::tests::capability_builder_chain ... ok
+test capability::tests::cap_error_display ... ok
+test capability::tests::capability_has_right ... ok
+test capability::tests::capability_new_defaults ... ok
+test capability::tests::capability_restrict_equal_succeeds ... ok
+test capability::tests::capability_restrict_subset_succeeds ... ok
+test capability::tests::capability_restrict_superset_fails ... ok
+test capability::tests::capability_set_add_and_len ... ok
+test capability::tests::capability_set_can ... ok
+test capability::tests::capability_set_empty_by_default ... ok
+test capability::tests::capability_set_find_absent_kind_returns_empty ... ok
+test capability::tests::capability_set_find_by_kind ... ok
+test capability::tests::delegation_chain_hash_distinct_for_distinct_cptrss ... ok
+test capability::tests::delegation_chain_hash_nonzero_for_nonzero_inputs ... ok
+test capability::tests::derive_for_child_child_cptr_differs_from_parent ... ok
+test capability::tests::derive_for_child_not_delegatable_returns_error ... ok
+test capability::tests::derive_for_child_not_owned_returns_error ... ok
+test capability::tests::derive_for_child_records_delegation_log ... ok
+test capability::tests::derive_for_child_rights_exceeded_returns_error ... ok
+test capability::tests::derive_for_child_success ... ok
+test capability::tests::rejected_batch_preserves_prior_audit_log ... ok
+test capability::tests::rights_add_and_remove ... ok
+test capability::tests::rights_all_has_everything ... ok
+test capability::tests::rights_bitor ... ok
+test capability::tests::rights_has_returns_correct_bit ... ok
+test capability::tests::rights_is_superset_of ... ok
+test capability::tests::rights_none_has_nothing ... ok
+test cuda::tests::empty_ptx_fails ... ok
+test cuda::tests::missing_version_directive_fails ... ok
+test cuda::tests::submit_stub_ok ... ok
+test cuda::tests::valid_ptx_passes_validation ... ok
+test event::tests::event_channel_fifo_ordering ... ok
+test event::tests::event_channel_poll_empty_returns_none ... ok
+test event::tests::event_channel_publish_and_poll ... ok
+test event::tests::event_channel_publish_returns_event_id ... ok
+test event::tests::event_correlate_sets_id ... ok
+test event::tests::event_durable_flag ... ok
+test event::tests::event_error_display ... ok
+test event::tests::event_id_display_prefix ... ok
+test event::tests::event_kind_agent_exited_stores_exit_code ... ok
+test event::tests::event_kind_inference_complete_stores_latency ... ok
+test event::tests::event_kind_memory_pressure_stores_level ... ok
+test event::tests::event_new_sets_fields ... ok
+test event::tests::fault_kind_vm_fault_stores_addr_and_write ... ok
+test event::tests::priority_ordering_hard_realtime_highest ... ok
+test identity::tests::agent_class_inference_has_model_size ... ok
+test identity::tests::agent_class_task_agent_has_deadline ... ok
+test identity::tests::agent_id_display_format ... ok
+test identity::tests::agent_id_new_stores_fields ... ok
+test identity::tests::agent_id_parse_missing_at_fails ... ok
+test identity::tests::agent_id_parse_missing_colon_fails ... ok
+test identity::tests::agent_id_parse_missing_slash_fails ... ok
+test identity::tests::agent_id_parse_non_hex_random_fails ... ok
+test identity::tests::agent_id_parse_non_numeric_epoch_fails ... ok
+test identity::tests::agent_id_parse_round_trip ... ok
+test identity::tests::agent_id_parse_valid ... ok
+test identity::tests::agent_identity_new_defaults ... ok
+test identity::tests::agent_identity_with_attestation ... ok
+test identity::tests::agent_identity_with_parent ... ok
+test identity::tests::agent_identity_with_tag ... ok
+test identity::tests::identity_error_display ... ok
+test memory::tests::context_window_fill_pct_full ... ok
+test memory::tests::context_window_fill_pct_half_full ... ok
+test memory::tests::context_window_fill_pct_zero_when_empty ... ok
+test memory::tests::context_window_is_near_full_false_when_below_80pct ... ok
+test memory::tests::context_window_is_near_full_true_when_above_80pct ... ok
+test memory::tests::context_window_starts_empty ... ok
+test memory::tests::memory_kind_shared_stores_token ... ok
+test memory::tests::memory_kind_variants_distinct ... ok
+test memory::tests::memory_pressure_boundary_values ... ok
+test memory::tests::memory_pressure_ordering ... ok
+test message::tests::message_fields_accessible ... ok
+test message::tests::message_kind_broadcast_eq ... ok
+test message::tests::message_kind_request_eq ... ok
+test message::tests::message_kind_response_stores_request_id ... ok
+test message::tests::message_kind_system_alert_eq ... ok
+test message::tests::message_response_links_request ... ok
+test message::tests::message_target_agent_stores_id ... ok
+test message::tests::message_target_broadcast_stores_topic ... ok
+test scheduler::tests::background_contract_lowest_priority ... ok
+test scheduler::tests::compute_contract_stores_priority ... ok
+test scheduler::tests::interactive_contract_class_and_priority ... ok
+test scheduler::tests::realtime_contract_stores_budget_and_period ... ok
+test scheduler::tests::realtime_utilization_within_bounds ... ok
+test scheduler::tests::scheduling_classes_are_distinct ... ok
+test vector::tests::cosine_similarity_dimension_mismatch_returns_zero ... ok
+test vector::tests::cosine_similarity_identical_vectors_is_one ... ok
+test vector::tests::cosine_similarity_opposite_vectors_is_negative_one ... ok
+test vector::tests::cosine_similarity_orthogonal_vectors_is_zero ... ok
+test vector::tests::cosine_similarity_scaled_vectors_is_one ... ok
+test vector::tests::cosine_similarity_zero_vector_returns_zero ... ok
+test vector::tests::embedding_new_sets_dims ... ok
+test vector::tests::partition_insert_dimension_mismatch_fails ... ok
+test vector::tests::partition_insert_returns_sequential_ids ... ok
+test vector::tests::partition_search_dimension_mismatch_fails ... ok
+test vector::tests::partition_search_min_score_filters_results ... ok
+test vector::tests::partition_search_results_sorted_by_score_descending ... ok
+test vector::tests::partition_search_returns_correct_top_k ... ok
+test vector::tests::partition_starts_empty ... ok
+test vector::tests::search_result_distance_is_one_minus_score ... ok
+test vector::tests::vector_error_display ... ok
+test vector::tests::vector_id_display ... ok
+
+test result: ok. 105 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests agentos_sdk
+
+running 1 test
+test userspace/sdk/src/cuda.rs - cuda (line 8) - compile ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+Diff in /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/replay/xtask/src/cmd_test.rs:1405:
+ 
+ pub fn run(args: &TestArgs) -> anyhow::Result<()> {
+     anyhow::ensure!(
+-        !args.child_late_write || (args.assert_child_spawn && !args.peer_pressure
+-            && !args.no_build && !trace_batch_enabled()),
++        !args.child_late_write
++            || (args.assert_child_spawn
++                && !args.peer_pressure
++                && !args.no_build
++                && !trace_batch_enabled()),
+         "late write requires a fresh standalone child-spawn image"
+     );
+     anyhow::ensure!(
+make: *** [Makefile:370: policy-check] Error 1

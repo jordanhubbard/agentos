@@ -1,0 +1,16 @@
+# Offline installed root qualification. Inherit the pinned distribution
+# EFI kernel and initrd, and give the guest only the installed disk.
+schema = 2
+id = "rocky-x86-64-root"
+status = "runtime"
+extends = "rocky-amd64-media.toml"
+aliases = ["rocky-amd64-root"]
+
+[boot]
+command_line = "earlycon=uart8250,io,0x3f8 keep_bootcon console=hvc0 root=/dev/vda1 rootfstype=ext4 rw rd.driver.pre=virtio_pci,virtio_console,virtio_blk,virtio_net panic=0"
+
+[host.console]
+require = ["00:05.0: [1af4:1043]", "00:06.0: [1af4:1042]", "00:07.0: [1af4:1041]", "vda: vda1", "EXT4-fs (vda1): mounted filesystem", "Switch Root"]
+success = ["Rocky Linux 9.9", "login:"]
+reject = ["emergency mode", "emergency shell", "rescue shell", "Kernel panic", "dracut:/#", "Initramfs unpacking failed", "Dropping to a shell", "Starting installer", "for Rocky Linux Minimal 9.9 started.", "EXT4-fs error"]
+interaction = []

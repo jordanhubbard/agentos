@@ -1,0 +1,1 @@
+Repeat the full rotation with test-trace-slices. Require 100 ordered decompositions per completed boot and exact reconciliation of the three tail components to the post-decision total. No performance credit. Preserve failures.

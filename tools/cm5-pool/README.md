@@ -1,0 +1,717 @@
+# One ordered map across six CM5 workers
+
+[Issue 516](https://github.com/jordanhubbard/agentos/issues/516) ·
+[Public API](pool.h) · [Example](check.c) · [Scheduling and failure tests](../../docs/qualification/dec25/cm5-scheduler/)
+· [Independent worker tests](../../docs/qualification/dec25/cm5-network/)
+
+The application supplies a pure transform and a single entry point. Only
+the coordinator calls pool_main. The runtime distributes work and returns
+results in input order. No worker address, rank, Vulkan device or MPI call
+appears in application code.
+
+    pool_map(CPU_ONLY, input, output, count);
+    pool_map(CPU_THEN_COMPUTE, NULL, output, count);
+
+NULL input generates work locally from the global index with zero input
+value. The second form runs the CPU transform followed by a local compute
+dispatch before gathering. The intermediate array stays on the worker.
+The example shader reads and writes a storage buffer at set 0 binding 0,
+one unsigned 32-bit word per invocation, local size one. Input and output
+are disjoint. One call takes 24 to 393210 words. A pure callback must use
+only its arguments and immutable code or data available on every worker.
+
+The hosted MPI and TLS coordinators reject [overlapping virtual address
+ranges](../../docs/qualification/dec26/cm5-buffers/) before broadcasting
+a map or restoring any tile. Adjacent slices of one allocation are valid.
+The caller must still provide valid arrays and avoid distinct mappings of
+the same storage. Run `make test-cm5-buffer-ranges` for the length sweep
+and `make test-cm5-buffers` for the six-worker TLS restart scenarios.
+The MPI cases run in `make qualification-cm5-pool`.
+
+## Verifying work before publication
+
+Hosted applications must now define pool_verify alongside pool_transform.
+This is a source compatibility change. Rebuild the coordinator and workers
+and refresh local executable pins. Use a new checkpoint directory. The
+wire layout and pool_map call are unchanged.
+
+The coordinator passes the stage, original map input or NULL, global
+offset, borrowed candidate tile and tile length to pool_verify. Compare
+tile[j] to the expected result for offset + j. Return nonzero only if
+the entire range is acceptable. Keep this check deterministic, bounded
+and independent of worker identity. The scheduler calls it synchronously,
+potentially out of order, including on restart. Its cost is part of the
+coordinator workload. A verifier that accepts everything provides no
+protection against incorrect computation.
+
+The TLS coordinator checks matched replies before copying output, saving
+a checkpoint or crediting a worker. Restore checks the file digest and
+then the computation in private scratch space. MPI rank zero checks
+local and remote results before copying them. A mismatch aborts the job.
+Discard partial output. Prior verified tiles may remain on disk. The
+examples retain whole-map checks to catch assembly errors. See the
+[corruption experiments](../../docs/qualification/dec26/cm5-verify/).
+
+## Architectural boundary
+
+[ElixirSSI hosted tests and scheduling comparison](../../docs/qualification/dec26/cm5-elixirssi/)
+cover ordered output, peer loss, service recovery and CPU accounting.
+
+
+[ElixirSSI's scheduler](https://github.com/jordanhubbard/ElixirSSI/blob/49bf27f4d25fdaf5c148e79451c5ed0c6bafdb53/os/ssi/lib/ssi/sched.ex)
+maps a collection while hiding placement, reevaluating membership and
+limiting outstanding items per node. It can retry failed work. Its
+[Mandelbrot example](https://github.com/jordanhubbard/ElixirSSI/blob/49bf27f4d25fdaf5c148e79451c5ed0c6bafdb53/os/ssi/lib/ssi/demo/mandelbrot.ex)
+illustrates why irregular tiles benefit from dynamic scheduling.
+The C runtime places tiles on available workers within six logical slots.
+It does not embed BEAM, provide
+ElixirSSI filesystem or process services, or move running threads.
+
+## Scheduling and failures
+
+The [shared scheduler](queue.h) partitions each map into 6 to 24 contiguous
+tiles with at least four elements each. Every supervisor starts with
+one tile. The next available supervisor receives another until the
+queue empties. Only one tile can be outstanding per supervisor.
+The [MPI coordinator](pool.c) also runs tiles while polling remote completions.
+It checks the sending rank, map sequence, offset, length, attempt
+and received word count before accepting remote work. Completion order
+does not change array order.
+
+Each [compute process](compute.c) maps a fresh anonymous file containing
+the tile and executes the trusted callback with four OpenMP threads.
+A signaled process loses its output. The supervisor that ran it sits
+out the rest of the map. The coordinator requeues the same range once
+from original input. The application must preserve that input until
+return. No worker may rely on previous process state or external side
+effects. A rejected computation, stale receipt, exhausted retry or
+unavailable pool aborts the job. Discard partial results.
+
+The hosted Linux supervisor requires pidfd_open and pidfd_send_signal
+in the build environment and running kernel. Each disposable child gets
+a 15-second wall-clock budget measured with CLOCK_MONOTONIC after spawn
+and handle acquisition. This includes the admission probe. Existing
+20-second child alarms cannot terminate a stopped process until it runs.
+The Vulkan fence timeout remains ten seconds within the execution budget.
+
+The supervisor polls the handle for exit. On expiry it sends SIGKILL
+through that handle and waits up to two more seconds to observe exit.
+Retry requires a successful wait. A confirmed kill reports 137. A
+successful exit first observed after expiry reports 256 with no data.
+Both consume the same single retry allowance for pure work. An expired
+probe cannot admit a worker. Missing handles, unconfirmed exits and
+late errors still fail the supervisor closed. See the
+[stopped-child tests](../../docs/qualification/dec26/cm5-watch/) and
+[late completion tests](../../docs/qualification/dec26/cm5-late/).
+
+The completion word is unsigned. Only zero carries data. A computation
+rejection is fatal. Both transports accept 129 through 255 for signals
+and 256 for late success. Update coordinators before workers and refresh
+the executable pins together. Older TLS coordinators reject 256. Drain
+active jobs first and keep matched binaries with the old pins for rollback.
+
+The budget applies to observed completion. Scheduling delays can cause
+a completed child to miss it. Enforcement requires a running supervisor.
+It cannot bound a stuck spawn, MPI transport or an uninterruptible driver
+operation. The outer test timeout still covers the MPI job. The network
+coordinator has its own independent 30-second tile deadline.
+
+The MPI backend handles compute process failures while all supervisors
+are alive. Loss of an MPI rank or coordinator still requires job restart.
+The shared file and child process are trusted. Neither provides sandbox
+isolation. Pure transforms may run twice. A clean exit alone cannot
+detect a wrong answer, so the example checks each output independently.
+
+Six [CM5s](https://www.raspberrypi.com/products/compute-module-5/) offer
+24 Cortex-A76 cores and six local graphics engines. The intended interface
+offers one service. Each module owns its RAM and an independent device.
+The [Mesa V3DV path](https://docs.mesa3d.org/drivers/v3d.html) needs the
+Linux DRM stack. This is an optional Linux qualification tool, outside
+native agentOS. Trust all ranks, the operator-provided SPIR-V module,
+MPI transport and the network. MPI membership is not authentication.
+No tenant-supplied code, device passthrough or untrusted peers.
+No changes to seL4, guest images, capability distribution or device TCB.
+
+On Gigabit Ethernet each 1,000,000-byte transfer on one link takes at
+least 8 ms before overhead. Prefer large independent tiles, generate
+inputs locally where possible and return only needed results. The root
+link and slowest tile can limit throughput. Each tile recreates Vulkan
+objects. This is a correctness test. RAM size remains undecided. Choose
+from the largest per-node working set including replicated inputs, OS
+and driver memory, local scratch, output and coordinator headroom.
+
+## Local Linux validation
+
+Install GCC with OpenMP, MPICH and development headers, Vulkan loader and
+headers, Mesa software Vulkan and SPIRV-Tools. MPICH supplies the Hydra
+launcher. The Linux worker needs procfs, memfd, pidfds, close_range
+and glibc with _Fork. On the tested x86-64 Ubuntu host run
+
+    VK_DRIVER_FILES=/usr/share/vulkan/icd.d/lvp_icd.json make qualification-cm5-pool
+
+The loader manifest location varies by distribution. Use the local
+llvmpipe manifest. The software test accepts only Mesa llvmpipe on a CPU
+device. Inspect pass.jsonl and the per-scenario logs under
+_build/tmp/cm5-pool. The tests require six MPI ranks, four participating
+OpenMP threads per rank, ordered CPU results, two forms of CPU plus
+compute, an uneven partition, and minimum and maximum inputs. Jobs run
+under a timeout. Missing ranks, co-located hardware ranks and a corrupted
+output must fail. A separate check-inject executable delays or kills
+compute children and corrupts a completion header. A timeout is never
+a passing denial. Keep fault injection out of hardware measurements.
+
+## Independent workers over mutual TLS
+
+The [network backend](network.c) runs the same public API and trusted
+transform without MPI. Six supervisors connect to a coordinator that can
+share one of the machines. Each supervisor has its own process lifetime.
+No commands, paths or shader binaries arrive from the network. By default, peers
+need the same executable and shader bytes. A dedicated private CA signs
+one coordinator certificate and six unique worker certificates. Each
+process gets only its own key.pem, cert.pem and the public ca.pem. Use
+DNS subject alternative names coordinator.cm5 and worker-0.cm5 through
+worker-5.cm5. Use exactly one DNS SAN per non-CA leaf, with no other
+SANs. Use a different key per role. The tested profile uses Ed25519
+throughout. A key comparison must return unequal in OpenSSL. Unsupported
+comparisons, including some mixed key types, fail admission. Restrict key
+permissions to the owning service account.
+
+The first successful welcome fixes that slot's SHA-256 leaf fingerprint
+for this coordinator process. Even after disconnect, a different slot
+cannot reuse its key. A new certificate for the original key also fails
+rejoin. Renew or rotate credentials between jobs. The default profile
+checks expiration at work boundaries. To withdraw a certificate early
+use the signed list profile below or stop the job and replace its keys.
+See [membership and recovery tests](../../docs/qualification/dec26/cm5-members/)
+and run `make test-cm5-members` with the same driver settings as below.
+
+For the loopback tests install OpenSSL 3 headers, libraries and CLI in
+addition to the compiler and graphics dependencies above. Run
+
+    VK_DRIVER_FILES=/usr/share/vulkan/icd.d/lvp_icd.json make qualification-cm5-network
+
+The Make target generates disposable test certificates. For an isolated
+Linux hardware lab build with make build-cm5-network. From the build
+directory on the coordinator and then each worker use these templates.
+Set ADDRESS to the coordinator IPv4 address, PORT to a dedicated port,
+KEYDIR to that process's credential directory and SLOT to 0 through 5.
+Use only the ordinary pool-net binary and trusted inputs.
+
+    ./pool-net coordinator "$ADDRESS" "$PORT" "$KEYDIR" v3dv affine.spv
+    ./pool-net worker "$ADDRESS" "$PORT" "$KEYDIR" v3dv affine.spv "$SLOT"
+
+Start all six workers within 30 seconds. A worker that loses its
+connection exits. Restart it with the same slot and credential. Before
+each subsequent map the coordinator waits up to 1.5 seconds for missing
+slots. Five connected workers suffice after startup. The admission
+check requires TLS 1.3 and a matching certificate identity, profile and
+worker slot. A duplicate live slot is rejected. Replacement opens a
+fresh connection. The limit of one lost supervisor is an availability
+policy for pure maps, not a quorum or storage ownership mechanism.
+
+During admission the coordinator watches accepted TCP connections for
+shutdown and errors. A disconnected worker releases its slot before
+pending replacements are checked. Replacements must authenticate within
+the original window. The coordinator also checks for disconnects at each
+map boundary. A silent partition or a crash just after the check can
+still reach the tile timeout and retry path. See the
+[early worker loss tests](../../docs/qualification/dec26/cm5-idle/).
+
+The coordinator polls the listener and up to 12 incomplete connections
+together during each admission window. Each candidate has a private
+112-byte greeting and TLS state. Its three-second deadline starts at
+accept and ends earlier if the window closes. A partial greeting does
+not reserve a slot. The coordinator checks identity and availability
+again on a welcome write retry. The first completed admission owns the
+slot. Remaining pending connections close when all slots fill or time
+expires. A full pending table causes immediate refusal of newly accepted
+sockets. Keep the listener on an isolated network. Sustained connection
+pressure can still deny admission.
+
+Each window logs up to 12 individual rejection reasons. Where needed
+one summary reports rejected candidates, excess connections refused
+at capacity and incomplete connections closed at window end. See
+[stalled admission and replacement tests](../../docs/qualification/dec26/cm5-join/).
+
+The protocol uses little-endian 32-bit words. A tile carries a map
+sequence, offset, count, attempt, stage and input flag. The reply repeats
+the first four fields followed by status and, on success, the output.
+Each worker checks the header before reading a payload. One map on one
+connection permits up to 24 disjoint ranges in any order, with a fixed
+stage and input flag. Changing the attempt cannot authorize overlap.
+Map numbers may jump forward after a restore. Only six zero words
+terminate the stream cleanly. A violation closes that connection.
+The native gateway additionally limits input to six CPU stencil maps,
+96 words per request and 2303 points. These checks do not survive a
+reconnect or coordinate ownership across workers. Retries still need
+pure operations. See [request tests](../../docs/qualification/dec26/cm5-ranges/).
+
+Only a complete matched reply reaches the application array. A broken
+connection or 30-second tile timeout discards the partial buffer and
+permits one retry from the original input on another supervisor. Frames
+are bounded. Each coordinator request has a three-second send deadline
+inside its tile deadline. The coordinator polls sends and replies together
+so a worker that stops reading cannot hold up the other sockets. Keep
+input unchanged until return. Synchronous checkpoint I/O can still stall
+all connections. See the [send stall tests](../../docs/qualification/dec26/cm5-transmit/).
+
+The coordinator charges policy reads and verification to the original
+monotonic deadline. It checks before each write and on observing send
+completion. A complete result must still be timely after the application
+verifier and policy checks, before copying or checkpointing it. Missing
+this deadline loses the connection and consumes the same single retry
+as a partial response. The worker separately checks its local 30-second
+budget from payload reception through response, including a check before
+launching computation. The clocks and start points are independent.
+These checks cannot interrupt a blocked callback, undo a send or cancel
+a device submission. A checkpoint can finish after acceptance.
+Run `make test-cm5-deadlines` for the
+[stopped process tests](../../docs/qualification/dec26/cm5-deadlines/).
+
+Workers exit after
+120 seconds without a request. Optional local checkpoints support manual
+restart. A partition can leave the old computation running. Use only
+pure tasks, never writes to shared external resources.
+
+Keep clocks synchronized and provision certificates for the full job
+including recovery. At admission and work boundaries the Linux TLS
+process checks the dates of its own leaf and OpenSSL's verified peer
+chain. An invalid date during dispatch or result acceptance stops
+the coordinator. Discard partial output. A worker that discovers expiry
+before running a tile or sending its reply exits. Its lost connection
+uses the ordinary pure-task retry budget. Already submitted work can
+continue. If a credential is compromised, stop all participants,
+isolate the old keys and start a fresh job with a new CA and directory.
+See [expiry tests](../../docs/qualification/dec26/cm5-expiry/).
+
+The peer's executable digest and boot ID are self-reported. They catch
+configuration mistakes among trusted peers. Retain independent evidence
+of board identity and device access. Credential rotation requires a new
+job. The test CA, private keys and privileged management access must
+stay outside guest and tenant environments.
+
+### Withdrawing certificates from running jobs
+
+To enable signed revocation lists set `CM5_CRL` in the launch environment
+on **every** Linux participant before starting a new job. Use the local
+path to a single DER file on a trusted local filesystem. For example,
+
+    export CM5_CRL=/run/agentos/job42/current.der
+
+Use a dedicated CA that signs all seven leaves directly. Have the CA
+operator issue full lists including every outstanding revocation. Each
+must carry a positive, strictly increasing 64-bit CRL number, a current
+validity interval with nextUpdate, and no delta or issuing distribution
+point extension. Keep the file within 65,536 bytes. Protect the parent
+directory from workloads and keep the CA private key off compute hosts.
+The following example assumes a signed PEM list has already arrived
+through the management environment and the destination directory exists.
+Run on each participant with the correct KEYDIR and CM5_CRL.
+
+    (
+        set -eu
+        tmp=$(mktemp "${CM5_CRL}.XXXXXXXX")
+        trap 'rm -f -- "$tmp"' EXIT
+        openssl crl -in job42.crl.pem -outform DER -out "$tmp"
+        openssl crl -inform DER -in "$tmp" -CAfile "$KEYDIR/ca.pem" -verify -noout -crlnumber -nextupdate
+        chmod 0644 "$tmp"
+        mv -fT -- "$tmp" "$CM5_CRL"
+    )
+
+Set read permissions appropriate to the management group and service.
+The command assumes a private directory. Never truncate a live list in
+place. Refresh it before expiry. List distribution is external. A host
+that has not received an update may continue using an older valid list.
+Stop and isolate unreachable hosts before relying on cluster-wide withdrawal.
+Roll out supporting binaries before enabling this profile. Workers and
+coordinator use version 2 in their hello and welcome. Mixed profiles fail.
+The default version 1 remains available with CM5_CRL unset.
+
+Each process checks its own leaf at startup. Peers check both leaves at
+admission and at work boundaries including retries of blocked TLS writes,
+tile execution, result receipt and acceptance. Invalid policy can stop the
+job. A rejected worker can lose its tile to the existing retry path.
+Credential checks cannot undo already issued requests. A copied key
+remains usable until the corresponding certificate is denied or expires.
+Only a checkpointed coordinator preserves the highest accepted list
+number and digest across restarts. This includes an authenticated list
+that [revokes the coordinator itself](../../docs/qualification/dec26/cm5-local-revoke/).
+On startup it locks an existing matching job to record that denial
+before exiting. A busy lock, damaged directory or failed write can
+prevent persistence. Never rely on a failed startup to distribute policy.
+Restore the latest signed list on
+every participant before restart. Run `make test-cm5-revoke` for the
+[loopback tests](../../docs/qualification/dec26/cm5-revoke/).
+
+## Physical validation remains open
+
+On six dedicated Linux CM5s verify board identity, thermal stability,
+driver version and GPU access locally. Build the same revision on each
+using make build-cm5-pool and stage the executable at the same path.
+With a trusted isolated MPI fabric and one address per line in hosts,
+run from a directory containing the staged binaries and shader
+
+    timeout -k 5 120 mpiexec.hydra -f hosts -ppn 1 -n 6 ./check v3dv affine.spv
+
+The runtime requires one rank per MPI shared-memory domain in this mode
+and selects only Mesa V3DV integrated GPUs. That check alone cannot
+attest a physical board. Retain per-node evidence, CPU and GPU utilization,
+link traffic, wall time and equivalent one-board results. Failure aborts
+the job. Discard partial output. Before agentOS admission require
+authenticated membership, fenced job ownership, per-tenant reservations,
+DMA containment and authorized local GPU service access. The current
+two-slot capacity store must not be relabeled as a six-node scheduler.
+
+## Comparing CPU and Vulkan on one field
+
+The [Mandelbrot application](mandelbrot.c) uses the same pool interface
+for two evaluations of a 512 by 384 grid. In the CPU map, each worker
+derives coordinates from global indices. In the compute map, a nonzero
+input selects index forwarding and the [shader](mandelbrot.spvasm)
+evaluates the recurrence. Both return one iteration count per point.
+The coordinator checks both arrays against its own sequential evaluation.
+No image or display is required.
+
+The network qualification command above runs both evaluations and a
+negative control. To run this example with the manual commands, replace
+pool-net with pool-field and affine.spv with mandelbrot.spv on every
+participant. The execution profile still has to match on every peer.
+See the [software results](../../docs/qualification/dec25/cm5-field/).
+
+## Worker admission
+
+Run one trusted Linux network namespace per board for v3dv. Before
+probing, each MPI or TLS worker [claims that namespace](../../docs/qualification/dec26/cm5-claim/)
+with an abstract Unix stream socket named `@agentos.cm5.compute`
+(`@` denotes the leading zero byte). It never listens or carries data.
+CPU-only v3dv jobs use the same claim. Keep provisioning and worker
+versions consistent across coordinators. Decommission older workers
+before relying on exclusion. Software workers do not participate.
+
+The launcher arms [parent-death cleanup](../../docs/qualification/dec26/cm5-supervisor/)
+before executing a tile. Use ordinary executables without set-ID bits or
+file capabilities. If a child stalls before arming, its inherited claim
+can still prevent replacement until it exits.
+
+On `hardware claim unavailable`, check local worker and tile lifetimes
+and socket resource limits. A stopped worker still holds its claim.
+Only retry after the previous owner and all its children have exited.
+There is no stale file to remove. Run the host admission tests separately
+from active jobs. This cooperative rule cannot exclude untrusted local
+programs, other network namespaces, or software workers from the CPUs
+or GPU. A local process can prevent admission by binding first.
+
+Each network worker checks its local resources before connecting, including
+on rejoin. MPI ranks combine their readiness with MPI_MIN before rank zero
+enters the application. A disposable [child](launch.c) uses the same
+[compute path](compute.c) as a tile. Four OpenMP threads must participate.
+If a shader was supplied, the driver and device must match the requested
+profile, support the maximum tile, allocate and map the storage buffer,
+create the provisioned pipeline and run a full 65,535-word dispatch.
+After fence completion every word must match the expected result.
+Applications provisioning a shader must link `pool_shader_probe` from
+[pool.h](pool.h). For each lane, supply a legal post-CPU input and
+return its expected shader output, independent of coordinator state.
+The disposable child runs this callback before joining. It skips
+`pool_transform` and never receives job data. A dash in the shader
+position skips Vulkan for applications using CPU_ONLY exclusively.
+
+The [admission tests](../../docs/qualification/dec26/cm5-shader-admission/)
+include a shader that passes the vector and fails at a later pixel.
+Real tiles repeat resource checks and still need output verification.
+For v3dv, including CPU-only jobs, each OpenMP thread reads its own
+Linux CPU affinity. A [bounded search](../../docs/qualification/dec26/cm5-pinning/)
+assigns a distinct eligible logical CPU to each thread. All four threads
+bind and read back their masks before any transform. They restore their
+original masks before Vulkan initialization. Linux can still
+time-share cores, throttle a cgroup or change affinity later. No device
+or CPU time remains reserved after the probe. Software mode permits
+overcommit for emulator tests. A trusted peer can misrepresent its
+environment.
+
+On a Linux host with four available logical CPUs run
+`make test-cm5-affinity` and `make test-cm5-same-boot`.
+Use `make test-cm5-timeouts` with the Vulkan software driver to exercise
+worker expiry and replacement.
+For the [six-worker CPU admission experiment](../../docs/qualification/dec26/cm5-affinity/)
+use `make qualification-cm5-capacity` with the Arm toolchain below.
+It selects the hardware policy without a shader. It exercises no GPU.
+Run `make qualification-cm5-shutdown` with the same toolchain to check
+[post-job panic rejection](../../docs/qualification/dec26/cm5-poweroff/).
+The injected guest must fail. Only the outer rejection check should pass.
+See [admission tests](../../docs/qualification/dec25/cm5-admission/).
+
+## Recovering a network coordinator
+
+For a deterministic application, create a fresh private local directory
+for each job and keep its path with the launch parameters. For example,
+on the coordinator with an operator-owned local scratch directory use
+
+    job=$(mktemp -d "$SCRATCH/cm5.XXXXXXXX")
+    printf '%s\n' "$job"
+    CM5_CHECKPOINT="$job" ./pool-net coordinator "$ADDRESS" "$PORT" "$KEYDIR" software affine.spv
+
+Use the matching worker commands with software and affine.spv. Each
+worker still needs its own credentials. Checkpointing defaults to off.
+Start with an empty private directory. After all six initial joins the
+coordinator publishes `members.v2` (or `members.crl.v2` with CM5_CRL)
+before the first map. This 288-byte
+file contains a checksum, seven ordered leaf fingerprints and a fresh
+32-byte job ID. The coordinator logs checkpoint_job after joining workers.
+It retains that ID on restart. The [job tests](../../docs/qualification/dec26/cm5-job-records/)
+exercise cross-job swaps with identical programs and inputs. All records
+must be regular files owned by the coordinator user, private to that user
+and have one hard link. V1 directories require their original binary. Never
+remove it to change the membership of an existing job. A populated
+directory without this file is rejected, including legacy checkpoints.
+Finish older jobs using their original binaries, certificates and
+directories. Roll back using the matching prior set. Upgrades and key
+changes require fresh job directories. A failed first enrollment with
+no durable roster and no tiles can start over in the empty directory.
+
+The signed list profile also requires `crl.v2` on restart. A valid newer
+list advances this record. An older list or different bytes at the
+same number stop recovery before the listener opens. A leftover
+`crl.pending` indicates an interrupted update. Preserve the directory
+for diagnosis and start the pure workload in a fresh directory with
+current policy. Do not delete records to force a restart.
+
+On coordinator failure stop any surviving workers, restart the coordinator
+on the same Linux boot with the same job path and parameters, and start
+all six workers again. The application entry point runs again. Keep all
+external effects out of the replayed code. Expect repeated progress output.
+Use a fresh directory to restart from scratch. Preserve a rejected
+directory for diagnosis. Never share one across jobs or tenants.
+
+On a [checkpoint hit](../../docs/qualification/dec26/cm5-restore/) the
+coordinator checks all restored tiles in a private map buffer. Before
+copying any restored range it checks the coordinator certificate and all
+six admitted worker chains for expiry. With CM5_CRL it also checks all
+seven leaves against one signed list. A tile carries no worker identity,
+so even a disconnected member remains part of this decision. A failure
+stops recovery. Keep the checkpoint for investigation. Reserve four
+additional bytes per map word (at most 1,572,840 bytes) for staging.
+Policy changes after this decision cannot recall published results.
+
+The [checkpoint implementation](checkpoint.c) takes an exclusive advisory
+directory lock. Each complete reply gets a SHA-256 checksum covering the
+coordinator profile (boot ID, executable, shader and ordered roster), input,
+stage, map sequence, tile range and result. A temporary anonymous inode
+is synced, linked without replacement and the directory synced before
+retiring the tile. A missing tile runs again. Invalid tiles abort the job.
+The filesystem must support O_TMPFILE, hard links and directory fsync.
+The coordinator needs procfs. Use a trusted filesystem with space for
+four bytes per output word and 32 bytes per tile plus filesystem overhead
+across all maps. Retention and cleanup belong to the operator.
+
+The lock only coordinates cooperating processes using that directory.
+Local storage contains plaintext outputs. Checksums detect accidental
+damage and incompatible replay. A malicious writer could replace data
+and recompute checksums. The coordinator calls pool_verify before saving a
+reply and repeats that check during recovery. Synchronous disk writes
+can delay other connections and trigger deadlines. This scheme provides
+neither host failover nor protection against duplicate external effects.
+See the [fault tests](../../docs/qualification/dec25/cm5-recovery/).
+
+## Seven AArch64 Linux guests
+
+[Qualification and toolchain setup](../../docs/qualification/dec25/cm5-arm/)
+
+    make qualification-cm5-arm CM5_ARM_SYSROOT="$SYSROOT"
+
+Use an AArch64 Linux cross compiler and the pinned Ubuntu kernel.
+The target runs two sequential scenarios. Allow 3.5 GiB of guest RAM
+plus QEMU overhead and seven concurrent QEMU system processes. Set
+CM5_LAB to a private output directory for concurrent test runs.
+The harness creates disposable credentials and newc initramfs archives
+under a private /tmp directory, then removes them on exit. A forced
+SIGKILL of the harness can bypass cleanup. Treat leftover archives as
+secrets. Inspect arm/ordinary and arm/loss under CM5_LAB for serial
+logs 0.log through 6.log and result.json.
+
+The [test init](arm_init.c) runs only inside disposable Linux guests.
+It configures six separate IPv4 subnets using emulated NICs attached
+to point-to-point QEMU Unix sockets. The host provides a common test
+clock after certificate issuance. Each guest sees its own private key
+and the public test CA. The coordinator is guest six. Guest zero
+attempts to claim slot five before using its own identity.
+
+The [CPU application](stencil.c) supplies adjacent samples for a periodic
+heat equation, including across tile and array boundaries. It checks every
+point against a local calculation after each of six steps. In the loss
+build, after a partial reply from worker one, PID 1 powers down that VM.
+The coordinator must reissue just that tile and complete the remaining
+step with five workers. The ordinary binary has no fault hooks.
+These images use Linux process privileges and direct QEMU virtio NICs.
+They are disposable control-plane tests, outside the seL4 guest stack.
+
+## AArch64 Vulkan across guest kernels
+
+[Setup and results](../../docs/qualification/dec26/cm5-arm-vulkan/)
+
+    make qualification-cm5-arm-vulkan CM5_ARM_SYSROOT="$SYSROOT"
+
+This separate target uses the Ubuntu 26.04 Arm64 lavapipe driver, LLVM
+21, SPIRV-Tools and 1 GiB RAM per QEMU machine. Allow 7 GiB of guest RAM
+plus QEMU overhead and 2 GiB free in /tmp. It leaves the CPU-only suite
+independent of Mesa and LLVM. The two cases write serial logs, result.json
+and dispatch.log under arm/vulkan and arm/vulkan-loss in CM5_LAB.
+
+Guest zero first presents a mismatched compute profile and attempts a
+different slot. The coordinator requires six authenticated workers before
+starting the Mandelbrot application. Each worker checks for the software
+driver and verifies the shader probe before connecting. After the CPU map,
+the workers run the same field through Vulkan. In these test images each
+completed Vulkan dispatch emits its map, offset, length and attempt to
+the VM console after fence completion and readback. The receipt excludes
+input and output words. Preflight dispatches produce no tile receipts.
+
+In the loss build, guest one powers down during a deliberately corrupted
+partial result. The other five workers must finish all outstanding work
+including one replacement dispatch for that exact range. This tests
+Linux process and network recovery with an emulated CPU. The guest has
+no physical GPU or DMA assignment.
+
+## Mixing x86-64 and AArch64 workers
+
+By default the coordinator requires each worker to report the coordinator
+executable's SHA-256. For different architectures build the same pure
+application for each platform. The operator must verify that both builds
+implement the same transform, numeric behavior and little-endian wire
+contract. Supply the coordinator with a protected local file containing
+exactly six lowercase SHA-256 digests, one per line in slot order, each
+terminated by LF. For example, with trusted copies of both builds
+
+    sha256sum arm x86 arm x86 arm x86 | cut -d' ' -f1 >pins
+    CM5_WORKER_DIGESTS="$PWD/pins" ./x86 coordinator "$ADDRESS" "$PORT" "$KEYDIR" software -
+
+The example places AArch64 workers at 0, 2 and 4, and x86-64 workers
+at 1, 3 and 5. Use the dash only for CPU jobs. Vulkan participants
+must supply identical shader bytes and use the same backend mode. No
+code or file paths travel over the wire. The coordinator reads the pins
+before listening, checks the TLS certificate for the requested slot
+and requires its specific digest on every join, including replacements.
+The coordinator and all six digests enter the checkpoint checksum.
+Restart with a new checkpoint directory after updating the policy.
+
+The digest is self-reported. Neither a matching digest nor a TLS identity
+proves which instructions a compromised worker executed. The pin file
+does not authenticate dynamic libraries, drivers or the operating system.
+Protect it and the local binaries against modification. Verify results
+independently. Retain the same trust boundary as the homogeneous pool.
+
+    make qualification-cm5-mixed
+    make qualification-cm5-mixed-vulkan
+
+See [setup and results](../../docs/qualification/dec26/cm5-mixed/).
+These targets use an x86-64 coordinator and three workers of each ISA.
+The compute failure case explicitly checks that AArch64 worker zero
+recomputes a range previously dispatched on x86-64 worker one. This
+works for deterministic tasks that can restart from their inputs.
+It does not transfer CPU registers, process address spaces or VM state.
+
+## Native seL4 CPU test
+
+`make qualification-cm5-native QEMU_TEST_TIMEOUT=300` runs the same
+[stencil source](stencil.c) on Arm virt without Linux. In this test
+configuration the application calls `pool_map` six times on arrays of
+7,679 words. A new child executes each tile. The local backend supports
+this fixed CPU workload only. Its 96 successful tile invocations execute
+sequentially. See [authority and fault evidence](../../docs/qualification/dec26/cm5-native/).
+
+## Six native seL4 boards
+
+Run `make qualification-cm5-native-pool` on a Linux build host with
+QEMU AArch64, the Arm SDK, OpenSSL headers and CLI, and room for six
+2 GiB virtual machines. The host schedules one 2,303-word periodic
+stencil across six independent kernels. Each gateway forwards tile
+inputs over a private simulated UART and returns the native child's
+result over TLS. The gateway binary omits the CPU transform.
+The second scenario cuts one board during step five and checks the
+retry on another board. Results and transcripts are in
+`$(CM5_LAB)/native-pool/{normal,loss}`. The fixture assumes a trusted
+host and private links. See [protocol and evidence](../../docs/qualification/dec26/cm5-native-pool/).
+
+## Linux worker under the agentOS VMM
+
+[Reproduction and qualification evidence](../../docs/qualification/dec26/cm5-sel4/)
+
+Run `make qualification-cm5-sel4` with the mixed CPU suite parameters
+and the agentOS AArch64 build prerequisites. Slot 2 uses a single-vCPU
+Ubuntu guest behind the agentOS VMM. The other five workers and coordinator
+boot directly in QEMU. One private link joins the host NIC owned by net_pd
+to the coordinator. The Linux process sees the VMM's emulated virtio NIC.
+Each case reads the guest console with agentctl over a private CC socket.
+The suite covers a normal run, loss of x86 worker 1, and
+[abrupt loss of the agentOS board](../../docs/qualification/dec26/cm5-board-loss/).
+To run only the last case, use `make test-cm5-arm CM5_ARM_CASE=sel4-board-loss`
+with the same parameters. This test kills its own isolated QEMU board after
+an intentionally corrupted half-response reaches the coordinator. Only
+pure functions can be retried safely. Other workers can repeat computation
+that already finished on the lost board.
+
+Run `make -j5 qualification-cm5-sel4-vulkan` with the same mixed
+parameters plus the [software Vulkan dependencies](../../docs/qualification/dec26/cm5-sel4-vulkan/).
+The four cases use Mandelbrot tiles and check all 196,608 pixels on
+both paths. Each Vulkan case builds a host checker in its case directory.
+To replay the console checks there, run `./check-dispatch mixed 0` for
+an intact run. Use 1 for a cut reply from slot 1, 2 for board loss
+and `late` for a discarded completion on the still-running board.
+For the all-Arm direct Linux cases replace `mixed` with `arm`.
+
+The caller trusts the host, coordinator and test CA. The seL4 guest holds
+a disposable credential for one slot. Its Linux kernel can impersonate
+the process and misreport the executable digest. No native worker
+authority or physical DMA protection is established here.
+
+### Private Ethernet transport
+
+Run `make qualification-cm5-native-ethernet CM5_LAB="$(mktemp -d)"`
+with the same dependencies. Six private QEMU stream netdevs carry
+the stencil frames. The parent uses client 2 of net_virt and no UART
+input. The runner checks both the serial diagnostics and every packet
+recorded in `native-ethernet/{normal,loss}/link-*.pcap`. Only run this
+with synthetic inputs on an isolated host. The trusted gateways still
+terminate TLS and hold credentials. See the [test and packet replay
+instructions](../../docs/qualification/dec26/cm5-ethernet/).
+
+Run `make qualification-cm5-parent-faults CM5_LAB="$(mktemp -d)"`
+to repeat the workload on ten separate images. Each image checks a
+different forbidden parent access after completion. The [results and
+replay instructions](../../docs/qualification/dec26/cm5-parent-faults/)
+identify the five regions and both access directions.
+
+### Signed Ethernet test
+
+Use `make qualification-cm5-native-auth CM5_LAB="$(mktemp -d)"`
+with OpenSSL 3 and Rust's aarch64-unknown-none target. The Linux TLS
+processes share a fresh, empty, signed revocation list for the run.
+The list covers their TLS credentials. Board signing keys have a
+separate lifetime. The host provisions two fresh signing identities
+per board. The launcher
+retains public keys for offline verification. Both loss cases replay a
+valid tile from the normal run after key rotation. Keep all five case
+directories together. See the [signed protocol](../../docs/qualification/dec26/cm5-auth/)
+and [gateway failure experiment](../../docs/qualification/dec26/cm5-unacked/).
+
+The native parent checks up to 24 disjoint ranges in each map. The
+signed fixture challenges this check immediately after replaying the
+first tile, using a fresh sequence and an overlapping range. The next
+valid assignment must succeed with the same application sequence.
+Run `make test-cm5-link-ranges` for the interval oracle and
+`make qualification-cm5-parent-ranges-replay` for the
+[signed captures](../../docs/qualification/dec26/cm5-parent-ranges/).
+
+The [padding case](../../docs/qualification/dec26/cm5-padding/) uses
+the same four-denial budget. It substitutes a one-point tile with a
+nonzero unused input word for the invalid offset, and a malformed end
+command for the overlap. An authenticated refusal consumes a transport
+number. The next valid tile or end command must succeed at the unchanged
+application sequence. Run `make qualification-cm5-padding-replay` for
+the signed packet, serial, worker and coordinator checks.
+
+Run `make qualification-cm5-unacked-replay` to check the captured signed
+frames, board receipts, gateway reports and coordinator credits without
+booting QEMU. The harness also rejects a credit reassignment and a
+missing execution record in a temporary copy. A lost acknowledgment
+can cause a second execution. Only pure tasks are eligible.

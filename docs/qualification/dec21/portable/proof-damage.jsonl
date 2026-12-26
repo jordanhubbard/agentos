@@ -1,0 +1,14 @@
+{"event":{"host":"Linux 7.0.0-48-generic x86_64","portable_runner_sha256":"d0aec22971ba8f770010467652df0a41d859287e48993b70e048e6b68f2137f4"},"us":17033}
+{"event":{"verified_arm_archive":"NBWfvm"},"us":211257}
+{"event":{"armvirt":"a4857451f9a2f4a4fe61c6d95b5db5611b18eb924df77694da0c38346bdb642a","managed":true,"pc99":"7636a9ac11d7415c007fba2713ddc3fefcf97fba2778877fd2156051400f4d5a","stage":"prepared","uboot":"9339af421424e45372277b0e5c62ab44dd814a13f0a0c1e63fd6185382150df2"},"us":7416956}
+{"event":{"host":"Linux 7.0.0-48-generic x86_64","portable_runner_sha256":"d0aec22971ba8f770010467652df0a41d859287e48993b70e048e6b68f2137f4"},"us":15950}
+{"event":{"boot":"gw-pc-1","identity":"cfa38d06540f1d45f72f5f15760ae48d0ebf21b1dd9f0b0f7e779675c482e24b","instance":"cfa38d06540f1d45f72f5f15760ae48d0ebf21b1dd9f0b0f7e779675c482e24b-1-d771e76f081f2079f358d0f626c3f01a","node":"pc99","pid":2432048},"us":18757796}
+{"event":{"boot":"gw-arm-1","identity":"4a36256138ca618ea3f8f732a008d6d32be84d142dd4f73e4800d3f7f95691e0","instance":"4a36256138ca618ea3f8f732a008d6d32be84d142dd4f73e4800d3f7f95691e0-1-a6c40908e8ea93c75a01f71a9cea27a8","node":"armvirt","pid":2451197},"us":25325703}
+{"event":{"exit":"signal: 9 (SIGKILL)","reaped":[2414929,2414990,2415022,2432048,2450799,2464242,2451197],"supervisor":2411606},"us":60712891}
+{"event":{"before":[[4664653542615719955,4394479694458020558],[4664653542615719955,15232404612996523708],[4664653542615719955,18406845162328650942]],"children":[2414929,2414990,2415022,2451197,2464242,2432048,2450799],"cut":"written","fenced":2411606,"job":"de2d8d31ffcca6a6aa9f867e7f336147"},"us":60719018}
+{"event":{"distinct_keys":30,"renewed_clients":10,"renewed_listeners":6},"us":62027444}
+{"event":{"prior_term":2,"reopened":[[4664653542615719955,4394479694458020558],[4664653542615719955,15232404612996523708],[4664653542615719955,18406845162328650942]],"term":3},"us":62734667}
+{"event":{"actor":"controller","from":"de2d8d31ffcca6a6aa9f867e7f336147","instance":"node-test","result":"SUCCESS","to":"confirm-quarantine","transaction":"txn-16"},"us":63872412}
+{"event":{"armvirt":"a4857451f9a2f4a4fe61c6d95b5db5611b18eb924df77694da0c38346bdb642a","pc99":"7636a9ac11d7415c007fba2713ddc3fefcf97fba2778877fd2156051400f4d5a","stage":"after-fence","uboot":"9339af421424e45372277b0e5c62ab44dd814a13f0a0c1e63fd6185382150df2"},"us":67879755}
+{"event":{"damaged":"de2d8d31ffcca6a6aa9f867e7f336147","offset":67108863},"us":67890095}
+{"event":{"actor":"controller","from":"de2d8d31ffcca6a6aa9f867e7f336147","instance":"node-test","result":"SUCCESS","to":"held-after-verification-error","transaction":"txn-17"},"us":68091519}

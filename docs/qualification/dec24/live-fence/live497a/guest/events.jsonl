@@ -1,0 +1,27 @@
+{"event":{"mode":"transfer","phase":"source-storage"},"us":36908714}
+{"event":{"phase":"source-bootargs","value":"console=hvc0 panic=-1 initramfs_async=0"},"us":61508338}
+{"event":{"instance":"18f42cab3aca976c","phase":"live-prepare"},"us":63745874}
+{"event":{"blank_sha256":"3b6a07d0d404fab4e23b6d34bc6696a6a312dd92821332385e5af7c01c421351","driver_wake_before_link":true,"elapsed_ms":10322,"phase":"standby-paused","switch_connected":false},"us":94564185}
+{"event":{"instance":"18f42cab3aca976c","phase":"live-start"},"us":100494350}
+{"event":{"changed":1,"elapsed_us":115519,"epoch":1,"phase":"replica-update","pid":419126,"reply_lost":false,"sealed":false,"sent":1,"seq":1},"us":100625770}
+{"event":{"changed":3,"elapsed_us":108976,"epoch":1,"phase":"replica-update","pid":419126,"reply_lost":false,"sealed":false,"sent":3,"seq":2},"us":110776681}
+{"event":{"compatible":true,"phase":"fp-abi","receiver":7,"source":7},"us":111722025}
+{"event":{"clock":"pages","count":49,"phase":"timer-start","pid":196,"sleep_us":250},"us":121383678}
+{"event":{"elf":"5d8b19b26d52d514befa74b30350de77b090f7c2007e871873ebb1a3ee714394","job_profile":"background-plain","nice":10,"package_sha256":"6c72dfcf41ba2e8ca337c8301f06b51146e46d59b3954b0a6ba2470e512bd202","phase":"fp-armed","pid":189,"start_ticks":6993},"us":121389601}
+{"event":{"phase":"clock-start","stats":{"backwards":0,"first_ns":70019971760,"last_ns":70116941328,"max_gap_ns":75702432,"samples":256}},"us":123406598}
+{"event":{"layout_us":590,"online_abi":7,"phase":"ram-layout"},"us":123413536}
+{"event":{"bytes_written":536870912,"direct":true,"elapsed_us":345534,"frozen":false,"pages_written":131072,"phase":"ram-pass","round":1,"sha256":"163f312b671b65f68498741e713d349faab5c003d06ee926866b9fd8ce8ef8a5","source_bytes":536870912,"source_hash_buffers":2,"spans":256},"us":123764567}
+{"event":{"at_seed":7,"before_refresh":8,"dwell_us":1008973,"phase":"ram-between-passes"},"us":124779111}
+{"event":{"advancing_indices":4096,"budget":8192,"limited":false,"min_generation_delta":95,"phase":"guest-page-pressure","round":2},"us":125389024}
+{"event":{"bytes_written":17707008,"direct":true,"elapsed_us":609921,"frozen":false,"pages_written":4323,"phase":"ram-pass","round":2,"sha256":"5d9b9136aa2d01aaa99e4fbc74b87890f062c3b2f6b48d004d66e176af061672","source_bytes":536870912,"source_hash_buffers":2,"spans":256},"us":125394465}
+{"event":{"after":8,"before":7,"phase":"ram-online-progress","seed_rejected":false},"us":125400136}
+{"event":{"drain":false,"limit":12,"paced":false,"phase":"context-backoff","split":false},"us":125404650}
+{"event":{"attempt":1,"eligible":true,"mode":0,"occupied":0,"pc":4325876,"phase":"fp-cut","relocated_probe":false,"state":1,"timer_asserted":false},"us":125526177}
+{"event":{"accepted":true,"attempt":1,"console_coalesced":174,"irqs":[],"phase":"source-irq","policy":"fixed","publication":1,"queued":0,"request_us":6,"span_us":109430,"suspended_us":109436,"timer_hint":0,"withheld":false},"us":125530674}
+{"event":{"phase":"fp-bank","sha256":"f45fa00a68c48dbb3197758181b2374a62ef7376a7040920353fce9b14abd1fb","stage":"source-cut"},"us":125536141}
+{"event":{"disk":"dc4d84058e66a3c937f8a7ae2c5a1455e9221d2ad47eaa59fdecaf304cd4efb2","phase":"storage-revoked","retained_denied":["write","flush","read","reconnect"],"source_pid":290943,"writes":9},"us":125652722}
+{"event":{"phase":"remote-grant","wait_us":9347126},"us":135005630}
+{"event":{"disk":"dc4d84058e66a3c937f8a7ae2c5a1455e9221d2ad47eaa59fdecaf304cd4efb2","phase":"qemu-write-denied","pid":290943,"stage":"source-revoked"},"us":135080972}
+{"event":{"observed":"5d9b9136aa2d01aaa99e4fbc74b87890f062c3b2f6b48d004d66e176af061672","phase":"stop-read","ram_us":258431,"sha256":"5d9b9136aa2d01aaa99e4fbc74b87890f062c3b2f6b48d004d66e176af061672","stop_us":9545584,"total_us":9545620},"us":135086815}
+{"event":{"phase":"fp-bank","sha256":"f45fa00a68c48dbb3197758181b2374a62ef7376a7040920353fce9b14abd1fb","stage":"source"},"us":135091707}
+{"event":{"bytes_written":17530880,"direct":true,"elapsed_us":350677,"frozen":true,"pages_written":4280,"phase":"ram-pass","round":3,"sha256":"c5da6a7d2dac208ed4fd681719235ccf33fb80f36e94bc393ae2c3cc04fb3da7","source_bytes":536870912,"source_hash_buffers":2,"spans":256},"us":135448428}

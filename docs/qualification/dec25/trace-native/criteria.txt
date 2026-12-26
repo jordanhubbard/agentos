@@ -1,0 +1,8 @@
+#492 18d17f53. Test direct construction of the existing experimental
+three-word status reply and CallWithMRs with the same slot, owner,
+width and badge checks. Preserve legacy dispatch, quota, IRQ handling
+and scheduling. Require parity at nonzero TX, foreign denial, malformed
+and hidden close denial, zero error padding, pressure protocol and
+one second deadline in three boots. Check RX separately. Reject if
+any direct, batch or combined rate loss >=5% or p99 increase >=10%.
+Require fresh full campaign before any qualification.

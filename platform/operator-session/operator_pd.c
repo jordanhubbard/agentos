@@ -14,8 +14,24 @@ void pd_main(seL4_CPtr endpoint, seL4_CPtr nameserver)
     /* Legacy caller-controlled IDs must not affect the root-owned identity. */
     log_drain_write(UINT32_MAX, UINT32_MAX, "native log proof: first fragment");
     log_drain_write(UINT32_MAX, UINT32_MAX, " + second\n");
+    log_drain_write(0, 0, "control probe: A\rB\033[2KC\177D\n");
+    /* A single append larger than capacity must report loss even if the
+     * drain runs immediately on every notification. */
+    static char oversized[AOS_LOG_DATA + 1];
+    for (unsigned i = 0; i < AOS_LOG_DATA; i++) oversized[i] = 'x';
+    log_drain_write(0, 0, oversized);
+    /* The next record must start at its own tag even if the oversized
+     * write ended in the middle of a line. Only the test waits for room. */
+    aos_log_ring_t *ring = (void *)AOS_LOG_CLIENT_VA;
+    for (unsigned attempt = 0; attempt < 100000; ++attempt) {
+        if (__atomic_load_n(&ring->tail, __ATOMIC_ACQUIRE) == ring->head) {
+            log_drain_write(0, 0, "clean record after loss\n");
+            break;
+        }
+        seL4_Yield();
+    }
 #endif
-#ifdef AGENTOS_LOG_ISOLATION_PROBE
+#if defined(AGENTOS_LOG_ISOLATION_PROBE) && AGENTOS_LOG_ISOLATION_PROBE != 4
     volatile uint8_t *forbidden = (void *)(uintptr_t)AOS_LOG_PROBE_ADDRESS;
     if (AOS_LOG_PROBE_WRITE) *forbidden = 0x5a;
     else { volatile uint8_t value = *forbidden; (void)value; }

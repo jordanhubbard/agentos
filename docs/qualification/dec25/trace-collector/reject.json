@@ -1,0 +1,27 @@
+[
+  {
+    "boot": 1,
+    "functional": true,
+    "error": null
+  },
+  {
+    "boot": 2,
+    "functional": false,
+    "error": "duplicate guest timing series"
+  },
+  {
+    "boot": 3,
+    "functional": false,
+    "error": "bad peer timing row"
+  },
+  {
+    "boot": 4,
+    "functional": false,
+    "error": "additional diagnostic workload excluded from qualification"
+  },
+  {
+    "boot": 5,
+    "functional": false,
+    "error": "bad peer timing row"
+  }
+]

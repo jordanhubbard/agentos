@@ -1,0 +1,11 @@
+--- a/xtask/src/qualification/handoff/checkpoint/precopy.rs
++++ b/xtask/src/qualification/handoff/checkpoint/precopy.rs
+@@ -164,7 +164,7 @@
+         .map(|offset| (0x40000000 + offset, FRAME as u64))
+         .collect();
+     let (digest, count) =
+-        backing::capture(&standby.mem, &spans, output, id.as_bytes(), SIZE, false)?;
++        backing::capture(&standby.mem, &spans, output, id.as_bytes(), SIZE, true)?;
+     ensure!(
+         digest == seed.digest
+             && count == 256

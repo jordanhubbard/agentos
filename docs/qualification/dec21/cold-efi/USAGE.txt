@@ -1,0 +1,15 @@
+agentOS offline diagnostic verifier for private QEMU testing
+
+This image checks one dedicated USB disk against the PC99 8,000,000,000
+byte or Pi 5B 16,000,000,000 byte reference in desktop-kit-jDGMGk.
+It boots on the provisioning VM. It does not install anything.
+It reads disk contents, including all unused sectors on a match.
+Attach only test media with no concurrent writers. Keep it separate
+from automatic writer images. Use the independent checksum receipt
+in docs/qualification/dec21/cold-efi and the fresh UEFI disk check
+procedure in docs/qualification/runbook.md.
+
+Record the named match before firmware shutdown. Missing results,
+errors and mismatches require quarantine. Do not infer physical
+persistence, target bootability or cluster readiness. No physical
+use has been qualified.

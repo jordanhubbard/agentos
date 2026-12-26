@@ -1,0 +1,21 @@
+#516 Admission fairness for a six-worker Linux compute job.
+Reproduce serial TLS head-of-line blocking using silent loopback TCP
+connections before worker zero. Also hold a valid peer after a partial
+application hello. Require admission of all six legitimate slots before
+the existing timeouts, no welcome to incomplete peers, private bounded
+pending state, and all nine maps checked by the application. Verify
+capacity exhaustion fails closed and releases resources on expiry.
+Keep the existing TLS version, identity, executable and shader checks,
+three-second hello, 30-second startup and 1.5-second replacement limits.
+Repeat same-boot rejection, worker replacement, storage and network faults,
+Arm CPU and software Vulkan, host tests and signed gateway where available.
+Further challenges after the initial loopback pass. Queue a silent socket
+before the replacement for the worker lost in map five. Require the new
+worker before map six and EOF on the silent socket. Split a valid
+worker hello across TLS records and accept it once. Require transport
+closure for the incomplete authenticated sender, not just a local timeout.
+Add bounded diagnostics after the first replacement pass. Assert three
+incomplete connections closed at initial admission, one at map five,
+one capacity refusal under saturation and twelve timed-out admissions.
+Require a bounded number of per-connection lines under rejection pressure.
+Repeat the saturation wave in the same window for 24 expirations, two capacity refusals and exactly 12 detailed lines.

@@ -1,0 +1,1925 @@
+[
+  {
+    "run": "checkpoint-execute-quorum-iNKXy4",
+    "events": [
+      {
+        "event": {
+          "from": null,
+          "instance": "18f310866a666541",
+          "result": "SUCCESS",
+          "to": "source-1",
+          "transaction": "txn-1"
+        },
+        "us": 9767073
+      },
+      {
+        "event": {
+          "from": null,
+          "instance": "18f310866a666541",
+          "result": "FAILURE",
+          "to": "duplicate",
+          "transaction": "txn-2"
+        },
+        "us": 9796567
+      },
+      {
+        "event": {
+          "from": "source-1",
+          "instance": "18f310866a666541",
+          "result": "SUCCESS",
+          "to": "running-1",
+          "transaction": "txn-3"
+        },
+        "us": 11350385
+      },
+      {
+        "event": {
+          "from": "running-1",
+          "instance": "18f310866a666541",
+          "result": "SUCCESS",
+          "to": "admitted-1",
+          "transaction": "txn-4"
+        },
+        "us": 16469206
+      },
+      {
+        "event": {
+          "from": "admitted-1",
+          "instance": "18f310866a666541",
+          "result": "SUCCESS",
+          "to": "reserved-1",
+          "transaction": "txn-5"
+        },
+        "us": 37371744
+      },
+      {
+        "event": {
+          "from": "admitted-1",
+          "instance": "18f310866a666541",
+          "result": "FAILURE",
+          "to": "reserved-1",
+          "transaction": "txn-6"
+        },
+        "us": 37397994
+      },
+      {
+        "event": {
+          "execute": true,
+          "receiver_image": "498e1e87a74715b0d178386664bcbcd84ae36a31a0b06bc9d681fde09f15d5ec"
+        },
+        "us": 41556292
+      },
+      {
+        "event": {
+          "cut_attempt": 1,
+          "elapsed_ms": 97,
+          "occupied_lrs": 0,
+          "rehearsal": true
+        },
+        "us": 44463765
+      },
+      {
+        "event": {
+          "cut_attempt": 2,
+          "elapsed_ms": 267,
+          "occupied_lrs": 0,
+          "rehearsal": false
+        },
+        "us": 44634670
+      },
+      {
+        "event": {
+          "board_stream": false,
+          "phase": "source-reaped"
+        },
+        "us": 45651270
+      },
+      {
+        "event": {
+          "from": "reserved-1",
+          "instance": "18f310866a666541",
+          "result": "SUCCESS",
+          "to": "staged-1",
+          "transaction": "txn-7"
+        },
+        "us": 45682049
+      },
+      {
+        "event": {
+          "cut": "b286e80599af3b7344f481e0bbc7534ec09261b0323acdadbdb7bfd20ad3b87a",
+          "phase": "staged"
+        },
+        "us": 45708196
+      },
+      {
+        "event": {
+          "elapsed_ms": 6826,
+          "phase": "verified-before-activation"
+        },
+        "us": 51192958
+      },
+      {
+        "event": {
+          "from": "staged-1",
+          "instance": "18f310866a666541",
+          "result": "FAILURE",
+          "to": "target-2",
+          "transaction": "txn-8"
+        },
+        "us": 51268267
+      },
+      {
+        "event": {
+          "from": "staged-1",
+          "instance": "18f310866a666541",
+          "result": "SUCCESS",
+          "to": "target-2",
+          "transaction": "txn-9"
+        },
+        "us": 51314434
+      },
+      {
+        "event": {
+          "from": "staged-1",
+          "instance": "18f310866a666541",
+          "result": "FAILURE",
+          "to": "target-2",
+          "transaction": "txn-10"
+        },
+        "us": 51355379
+      },
+      {
+        "event": {
+          "from": "target-2",
+          "instance": "18f310866a666541",
+          "result": "FAILURE",
+          "to": "reverse-3",
+          "transaction": "txn-11"
+        },
+        "us": 51381089
+      },
+      {
+        "event": {
+          "commit_revision": 7,
+          "cooldown_remaining_s": 329,
+          "reverse_cas": false
+        },
+        "us": 51460756
+      },
+      {
+        "event": {
+          "activated": false,
+          "cut": "b286e80599af3b7344f481e0bbc7534ec09261b0323acdadbdb7bfd20ad3b87a",
+          "epoch": 2,
+          "phase": "commit"
+        },
+        "us": 51466393
+      },
+      {
+        "event": {
+          "elapsed_ms": 7195,
+          "phase": "dispatched"
+        },
+        "us": 51562527
+      },
+      {
+        "event": {
+          "elapsed_ms": 7218,
+          "phase": "target-cc"
+        },
+        "us": 51585271
+      },
+      {
+        "event": {
+          "elapsed_ms": 9035,
+          "phase": "awake",
+          "pid": 136,
+          "uptime": 25.47
+        },
+        "us": 53401941
+      },
+      {
+        "event": {
+          "from": "target-2",
+          "instance": "18f310866a666541",
+          "result": "SUCCESS",
+          "to": null,
+          "transaction": "txn-12"
+        },
+        "us": 57804243
+      }
+    ]
+  },
+  {
+    "run": "checkpoint-warm-2SpRX1",
+    "events": [
+      {
+        "event": {
+          "from": null,
+          "instance": "18f31094190b33d7",
+          "result": "SUCCESS",
+          "to": "source-1",
+          "transaction": "txn-1"
+        },
+        "us": 9377065
+      },
+      {
+        "event": {
+          "from": null,
+          "instance": "18f31094190b33d7",
+          "result": "FAILURE",
+          "to": "duplicate",
+          "transaction": "txn-2"
+        },
+        "us": 9408023
+      },
+      {
+        "event": {
+          "from": "source-1",
+          "instance": "18f31094190b33d7",
+          "result": "SUCCESS",
+          "to": "running-1",
+          "transaction": "txn-3"
+        },
+        "us": 10563487
+      },
+      {
+        "event": {
+          "from": "running-1",
+          "instance": "18f31094190b33d7",
+          "result": "SUCCESS",
+          "to": "admitted-1",
+          "transaction": "txn-4"
+        },
+        "us": 17371408
+      },
+      {
+        "event": {
+          "from": "admitted-1",
+          "instance": "18f31094190b33d7",
+          "result": "SUCCESS",
+          "to": "reserved-1",
+          "transaction": "txn-5"
+        },
+        "us": 39743828
+      },
+      {
+        "event": {
+          "from": "admitted-1",
+          "instance": "18f31094190b33d7",
+          "result": "FAILURE",
+          "to": "reserved-1",
+          "transaction": "txn-6"
+        },
+        "us": 39769440
+      },
+      {
+        "event": {
+          "execute": true,
+          "receiver_image": "56c9672c5aa7521edd786c157aaaff61656848299cc0b1f0668333a73ec2dfdd"
+        },
+        "us": 43525959
+      },
+      {
+        "event": {
+          "blank_sha256": "3b6a07d0d404fab4e23b6d34bc6696a6a312dd92821332385e5af7c01c421351",
+          "elapsed_ms": 3978,
+          "phase": "standby-paused",
+          "switch_connected": false
+        },
+        "us": 47509469
+      },
+      {
+        "event": {
+          "cut_attempt": 1,
+          "elapsed_ms": 65,
+          "occupied_lrs": 0,
+          "rehearsal": true
+        },
+        "us": 50635030
+      },
+      {
+        "event": {
+          "cut_attempt": 2,
+          "elapsed_ms": 225,
+          "occupied_lrs": 0,
+          "rehearsal": false
+        },
+        "us": 50794889
+      },
+      {
+        "event": {
+          "board_stream": false,
+          "phase": "source-reaped"
+        },
+        "us": 51831116
+      },
+      {
+        "event": {
+          "from": "reserved-1",
+          "instance": "18f31094190b33d7",
+          "result": "SUCCESS",
+          "to": "staged-1",
+          "transaction": "txn-7"
+        },
+        "us": 51867207
+      },
+      {
+        "event": {
+          "cut": "c2c78c87887ed5ef81aabe77232a20d1309f5d95318f5b13979b04c1763c4888",
+          "phase": "staged"
+        },
+        "us": 51893031
+      },
+      {
+        "event": {
+          "disk_sha256": "d0d2c3ef80629a6ed6ae0a40d1aab4c91eb6390fc879480618518b2c665acc15",
+          "phase": "standby-populated"
+        },
+        "us": 52007364
+      },
+      {
+        "event": {
+          "elapsed_ms": 2964,
+          "phase": "verified-before-activation"
+        },
+        "us": 53533546
+      },
+      {
+        "event": {
+          "from": "staged-1",
+          "instance": "18f31094190b33d7",
+          "result": "FAILURE",
+          "to": "target-2",
+          "transaction": "txn-8"
+        },
+        "us": 53607604
+      },
+      {
+        "event": {
+          "from": "staged-1",
+          "instance": "18f31094190b33d7",
+          "result": "SUCCESS",
+          "to": "target-2",
+          "transaction": "txn-9"
+        },
+        "us": 53660009
+      },
+      {
+        "event": {
+          "from": "staged-1",
+          "instance": "18f31094190b33d7",
+          "result": "FAILURE",
+          "to": "target-2",
+          "transaction": "txn-10"
+        },
+        "us": 53708172
+      },
+      {
+        "event": {
+          "from": "target-2",
+          "instance": "18f31094190b33d7",
+          "result": "FAILURE",
+          "to": "reverse-3",
+          "transaction": "txn-11"
+        },
+        "us": 53734040
+      },
+      {
+        "event": {
+          "commit_revision": 7,
+          "cooldown_remaining_s": 329,
+          "reverse_cas": false
+        },
+        "us": 53822894
+      },
+      {
+        "event": {
+          "activated": false,
+          "cut": "c2c78c87887ed5ef81aabe77232a20d1309f5d95318f5b13979b04c1763c4888",
+          "epoch": 2,
+          "phase": "commit"
+        },
+        "us": 53828667
+      },
+      {
+        "event": {
+          "elapsed_ms": 3263,
+          "phase": "standby-linked"
+        },
+        "us": 53833163
+      },
+      {
+        "event": {
+          "elapsed_ms": 3360,
+          "phase": "dispatched"
+        },
+        "us": 53930311
+      },
+      {
+        "event": {
+          "elapsed_ms": 3390,
+          "phase": "target-cc"
+        },
+        "us": 53960499
+      },
+      {
+        "event": {
+          "elapsed_ms": 6199,
+          "phase": "awake",
+          "pid": 136,
+          "uptime": 31.87
+        },
+        "us": 56768819
+      },
+      {
+        "event": {
+          "from": "target-2",
+          "instance": "18f31094190b33d7",
+          "result": "SUCCESS",
+          "to": null,
+          "transaction": "txn-12"
+        },
+        "us": 61725866
+      }
+    ]
+  },
+  {
+    "run": "checkpoint-warm-D4Fe7u",
+    "events": [
+      {
+        "event": {
+          "from": null,
+          "instance": "18f31072737a8d58",
+          "result": "SUCCESS",
+          "to": "source-1",
+          "transaction": "txn-1"
+        },
+        "us": 9498733
+      },
+      {
+        "event": {
+          "from": null,
+          "instance": "18f31072737a8d58",
+          "result": "FAILURE",
+          "to": "duplicate",
+          "transaction": "txn-2"
+        },
+        "us": 9599303
+      },
+      {
+        "event": {
+          "from": "source-1",
+          "instance": "18f31072737a8d58",
+          "result": "SUCCESS",
+          "to": "running-1",
+          "transaction": "txn-3"
+        },
+        "us": 11359171
+      },
+      {
+        "event": {
+          "from": "running-1",
+          "instance": "18f31072737a8d58",
+          "result": "SUCCESS",
+          "to": "admitted-1",
+          "transaction": "txn-4"
+        },
+        "us": 18359799
+      },
+      {
+        "event": {
+          "from": "admitted-1",
+          "instance": "18f31072737a8d58",
+          "result": "SUCCESS",
+          "to": "reserved-1",
+          "transaction": "txn-5"
+        },
+        "us": 42846665
+      },
+      {
+        "event": {
+          "from": "admitted-1",
+          "instance": "18f31072737a8d58",
+          "result": "FAILURE",
+          "to": "reserved-1",
+          "transaction": "txn-6"
+        },
+        "us": 42938150
+      },
+      {
+        "event": {
+          "execute": true,
+          "receiver_image": "d8aae2db4cb58ae7364ca7f8d2d11fa4e9a466a1016de38dcf6480632cf988c0"
+        },
+        "us": 46757146
+      },
+      {
+        "event": {
+          "blank_sha256": "3b6a07d0d404fab4e23b6d34bc6696a6a312dd92821332385e5af7c01c421351",
+          "elapsed_ms": 4028,
+          "phase": "standby-paused",
+          "switch_connected": false
+        },
+        "us": 50790252
+      },
+      {
+        "event": {
+          "cut_attempt": 1,
+          "elapsed_ms": 14,
+          "occupied_lrs": 0,
+          "rehearsal": true
+        },
+        "us": 54381697
+      },
+      {
+        "event": {
+          "cut_attempt": 2,
+          "elapsed_ms": 250,
+          "occupied_lrs": 0,
+          "rehearsal": false
+        },
+        "us": 54617894
+      },
+      {
+        "event": {
+          "board_stream": false,
+          "phase": "source-reaped"
+        },
+        "us": 55704405
+      },
+      {
+        "event": {
+          "from": "reserved-1",
+          "instance": "18f31072737a8d58",
+          "result": "SUCCESS",
+          "to": "staged-1",
+          "transaction": "txn-7"
+        },
+        "us": 55803711
+      },
+      {
+        "event": {
+          "cut": "a69e0dfb3d40d7096b67a072f3eb175d87bcf471ae6bef79b9e780b25b7d6b42",
+          "phase": "staged"
+        },
+        "us": 55895322
+      },
+      {
+        "event": {
+          "disk_sha256": "126222a233249dc4da4ceee625c9c08ccc5384c03bc491917d2771cb7efb61f6",
+          "phase": "standby-populated"
+        },
+        "us": 56023067
+      },
+      {
+        "event": {
+          "elapsed_ms": 3453,
+          "phase": "verified-before-activation"
+        },
+        "us": 57820868
+      },
+      {
+        "event": {
+          "from": "staged-1",
+          "instance": "18f31072737a8d58",
+          "result": "FAILURE",
+          "to": "target-2",
+          "transaction": "txn-8"
+        },
+        "us": 58031486
+      },
+      {
+        "event": {
+          "from": "staged-1",
+          "instance": "18f31072737a8d58",
+          "result": "SUCCESS",
+          "to": "target-2",
+          "transaction": "txn-9"
+        },
+        "us": 58211252
+      },
+      {
+        "event": {
+          "from": "staged-1",
+          "instance": "18f31072737a8d58",
+          "result": "FAILURE",
+          "to": "target-2",
+          "transaction": "txn-10"
+        },
+        "us": 58392691
+      },
+      {
+        "event": {
+          "from": "target-2",
+          "instance": "18f31072737a8d58",
+          "result": "FAILURE",
+          "to": "reverse-3",
+          "transaction": "txn-11"
+        },
+        "us": 58486119
+      },
+      {
+        "event": {
+          "commit_revision": 7,
+          "cooldown_remaining_s": 329,
+          "reverse_cas": false
+        },
+        "us": 58629573
+      },
+      {
+        "event": {
+          "activated": false,
+          "cut": "a69e0dfb3d40d7096b67a072f3eb175d87bcf471ae6bef79b9e780b25b7d6b42",
+          "epoch": 2,
+          "phase": "commit"
+        },
+        "us": 58635975
+      },
+      {
+        "event": {
+          "elapsed_ms": 4274,
+          "phase": "standby-linked"
+        },
+        "us": 58642000
+      },
+      {
+        "event": {
+          "elapsed_ms": 4357,
+          "phase": "dispatched"
+        },
+        "us": 58724534
+      },
+      {
+        "event": {
+          "elapsed_ms": 4423,
+          "phase": "target-cc"
+        },
+        "us": 58790637
+      },
+      {
+        "event": {
+          "elapsed_ms": 8225,
+          "phase": "awake",
+          "pid": 136,
+          "uptime": 33.87
+        },
+        "us": 62592367
+      },
+      {
+        "event": {
+          "from": "target-2",
+          "instance": "18f31072737a8d58",
+          "result": "SUCCESS",
+          "to": null,
+          "transaction": "txn-12"
+        },
+        "us": 70485806
+      }
+    ]
+  },
+  {
+    "run": "checkpoint-warm-abort-5W56lB",
+    "events": [
+      {
+        "event": {
+          "from": null,
+          "instance": "18f3108b35897ca9",
+          "result": "SUCCESS",
+          "to": "source-1",
+          "transaction": "txn-1"
+        },
+        "us": 9700732
+      },
+      {
+        "event": {
+          "from": null,
+          "instance": "18f3108b35897ca9",
+          "result": "FAILURE",
+          "to": "duplicate",
+          "transaction": "txn-2"
+        },
+        "us": 9732127
+      },
+      {
+        "event": {
+          "from": "source-1",
+          "instance": "18f3108b35897ca9",
+          "result": "SUCCESS",
+          "to": "running-1",
+          "transaction": "txn-3"
+        },
+        "us": 10965478
+      },
+      {
+        "event": {
+          "from": "running-1",
+          "instance": "18f3108b35897ca9",
+          "result": "SUCCESS",
+          "to": "admitted-1",
+          "transaction": "txn-4"
+        },
+        "us": 17693121
+      },
+      {
+        "event": {
+          "from": "admitted-1",
+          "instance": "18f3108b35897ca9",
+          "result": "SUCCESS",
+          "to": "reserved-1",
+          "transaction": "txn-5"
+        },
+        "us": 37602818
+      },
+      {
+        "event": {
+          "from": "admitted-1",
+          "instance": "18f3108b35897ca9",
+          "result": "FAILURE",
+          "to": "reserved-1",
+          "transaction": "txn-6"
+        },
+        "us": 37632684
+      },
+      {
+        "event": {
+          "execute": true,
+          "receiver_image": "d8aae2db4cb58ae7364ca7f8d2d11fa4e9a466a1016de38dcf6480632cf988c0"
+        },
+        "us": 41548639
+      },
+      {
+        "event": {
+          "blank_sha256": "3b6a07d0d404fab4e23b6d34bc6696a6a312dd92821332385e5af7c01c421351",
+          "elapsed_ms": 3930,
+          "phase": "standby-paused",
+          "switch_connected": false
+        },
+        "us": 45484915
+      },
+      {
+        "event": {
+          "from": "reserved-1",
+          "instance": "18f3108b35897ca9",
+          "result": "SUCCESS",
+          "to": "cancelled-1",
+          "transaction": "txn-7"
+        },
+        "us": 48606080
+      },
+      {
+        "event": {
+          "from": "reserved-1",
+          "instance": "18f3108b35897ca9",
+          "result": "FAILURE",
+          "to": "target-2",
+          "transaction": "txn-8"
+        },
+        "us": 48657401
+      },
+      {
+        "event": {
+          "from": "cancelled-1",
+          "instance": "18f3108b35897ca9",
+          "result": "SUCCESS",
+          "to": null,
+          "transaction": "txn-9"
+        },
+        "us": 50686181
+      }
+    ]
+  },
+  {
+    "run": "checkpoint-warm-abort-DcePuD",
+    "events": [
+      {
+        "event": {
+          "from": null,
+          "instance": "18f310b0cae05166",
+          "result": "SUCCESS",
+          "to": "source-1",
+          "transaction": "txn-1"
+        },
+        "us": 9527460
+      },
+      {
+        "event": {
+          "from": null,
+          "instance": "18f310b0cae05166",
+          "result": "FAILURE",
+          "to": "duplicate",
+          "transaction": "txn-2"
+        },
+        "us": 9556291
+      },
+      {
+        "event": {
+          "from": "source-1",
+          "instance": "18f310b0cae05166",
+          "result": "SUCCESS",
+          "to": "running-1",
+          "transaction": "txn-3"
+        },
+        "us": 10716269
+      },
+      {
+        "event": {
+          "from": "running-1",
+          "instance": "18f310b0cae05166",
+          "result": "SUCCESS",
+          "to": "admitted-1",
+          "transaction": "txn-4"
+        },
+        "us": 17213112
+      },
+      {
+        "event": {
+          "from": "admitted-1",
+          "instance": "18f310b0cae05166",
+          "result": "SUCCESS",
+          "to": "reserved-1",
+          "transaction": "txn-5"
+        },
+        "us": 38764026
+      },
+      {
+        "event": {
+          "from": "admitted-1",
+          "instance": "18f310b0cae05166",
+          "result": "FAILURE",
+          "to": "reserved-1",
+          "transaction": "txn-6"
+        },
+        "us": 38789861
+      },
+      {
+        "event": {
+          "execute": true,
+          "receiver_image": "56c9672c5aa7521edd786c157aaaff61656848299cc0b1f0668333a73ec2dfdd"
+        },
+        "us": 42464460
+      },
+      {
+        "event": {
+          "blank_sha256": "3b6a07d0d404fab4e23b6d34bc6696a6a312dd92821332385e5af7c01c421351",
+          "elapsed_ms": 3857,
+          "phase": "standby-paused",
+          "switch_connected": false
+        },
+        "us": 46327397
+      },
+      {
+        "event": {
+          "from": "reserved-1",
+          "instance": "18f310b0cae05166",
+          "result": "SUCCESS",
+          "to": "cancelled-1",
+          "transaction": "txn-7"
+        },
+        "us": 48936589
+      },
+      {
+        "event": {
+          "from": "reserved-1",
+          "instance": "18f310b0cae05166",
+          "result": "FAILURE",
+          "to": "target-2",
+          "transaction": "txn-8"
+        },
+        "us": 48987702
+      },
+      {
+        "event": {
+          "from": "cancelled-1",
+          "instance": "18f310b0cae05166",
+          "result": "SUCCESS",
+          "to": null,
+          "transaction": "txn-9"
+        },
+        "us": 50767489
+      }
+    ]
+  },
+  {
+    "run": "checkpoint-warm-abort-YGoW2h",
+    "events": [
+      {
+        "event": {
+          "from": null,
+          "instance": "18f310727e907b58",
+          "result": "SUCCESS",
+          "to": "source-1",
+          "transaction": "txn-1"
+        },
+        "us": 9887684
+      },
+      {
+        "event": {
+          "from": null,
+          "instance": "18f310727e907b58",
+          "result": "FAILURE",
+          "to": "duplicate",
+          "transaction": "txn-2"
+        },
+        "us": 9985078
+      },
+      {
+        "event": {
+          "from": "source-1",
+          "instance": "18f310727e907b58",
+          "result": "SUCCESS",
+          "to": "running-1",
+          "transaction": "txn-3"
+        },
+        "us": 11540495
+      },
+      {
+        "event": {
+          "from": "running-1",
+          "instance": "18f310727e907b58",
+          "result": "SUCCESS",
+          "to": "admitted-1",
+          "transaction": "txn-4"
+        },
+        "us": 18620306
+      },
+      {
+        "event": {
+          "from": "admitted-1",
+          "instance": "18f310727e907b58",
+          "result": "SUCCESS",
+          "to": "reserved-1",
+          "transaction": "txn-5"
+        },
+        "us": 43230780
+      },
+      {
+        "event": {
+          "from": "admitted-1",
+          "instance": "18f310727e907b58",
+          "result": "FAILURE",
+          "to": "reserved-1",
+          "transaction": "txn-6"
+        },
+        "us": 43322769
+      },
+      {
+        "event": {
+          "execute": true,
+          "receiver_image": "8c263514e9eecbd672c8f9940703598ceff9386208244b3e6867b9a1223bb018"
+        },
+        "us": 47137595
+      },
+      {
+        "event": {
+          "blank_sha256": "3b6a07d0d404fab4e23b6d34bc6696a6a312dd92821332385e5af7c01c421351",
+          "elapsed_ms": 4299,
+          "phase": "standby-paused",
+          "switch_connected": false
+        },
+        "us": 51442703
+      },
+      {
+        "event": {
+          "from": "reserved-1",
+          "instance": "18f310727e907b58",
+          "result": "SUCCESS",
+          "to": "cancelled-1",
+          "transaction": "txn-7"
+        },
+        "us": 55914298
+      },
+      {
+        "event": {
+          "from": "reserved-1",
+          "instance": "18f310727e907b58",
+          "result": "FAILURE",
+          "to": "target-2",
+          "transaction": "txn-8"
+        },
+        "us": 56090854
+      },
+      {
+        "event": {
+          "from": "cancelled-1",
+          "instance": "18f310727e907b58",
+          "result": "SUCCESS",
+          "to": null,
+          "transaction": "txn-9"
+        },
+        "us": 58588326
+      }
+    ]
+  },
+  {
+    "run": "checkpoint-warm-j1XAFN",
+    "events": [
+      {
+        "event": {
+          "from": null,
+          "instance": "18f310a3de75e893",
+          "result": "SUCCESS",
+          "to": "source-1",
+          "transaction": "txn-1"
+        },
+        "us": 9509155
+      },
+      {
+        "event": {
+          "from": null,
+          "instance": "18f310a3de75e893",
+          "result": "FAILURE",
+          "to": "duplicate",
+          "transaction": "txn-2"
+        },
+        "us": 9535853
+      },
+      {
+        "event": {
+          "from": "source-1",
+          "instance": "18f310a3de75e893",
+          "result": "SUCCESS",
+          "to": "running-1",
+          "transaction": "txn-3"
+        },
+        "us": 10692851
+      },
+      {
+        "event": {
+          "from": "running-1",
+          "instance": "18f310a3de75e893",
+          "result": "SUCCESS",
+          "to": "admitted-1",
+          "transaction": "txn-4"
+        },
+        "us": 17264245
+      },
+      {
+        "event": {
+          "from": "admitted-1",
+          "instance": "18f310a3de75e893",
+          "result": "SUCCESS",
+          "to": "reserved-1",
+          "transaction": "txn-5"
+        },
+        "us": 38774266
+      },
+      {
+        "event": {
+          "from": "admitted-1",
+          "instance": "18f310a3de75e893",
+          "result": "FAILURE",
+          "to": "reserved-1",
+          "transaction": "txn-6"
+        },
+        "us": 38800137
+      },
+      {
+        "event": {
+          "execute": true,
+          "receiver_image": "8c263514e9eecbd672c8f9940703598ceff9386208244b3e6867b9a1223bb018"
+        },
+        "us": 42799468
+      },
+      {
+        "event": {
+          "blank_sha256": "3b6a07d0d404fab4e23b6d34bc6696a6a312dd92821332385e5af7c01c421351",
+          "elapsed_ms": 4069,
+          "phase": "standby-paused",
+          "switch_connected": false
+        },
+        "us": 46877865
+      },
+      {
+        "event": {
+          "cut_attempt": 1,
+          "elapsed_ms": 91,
+          "occupied_lrs": 0,
+          "rehearsal": true
+        },
+        "us": 49759817
+      },
+      {
+        "event": {
+          "cut_attempt": 2,
+          "elapsed_ms": 259,
+          "occupied_lrs": 0,
+          "rehearsal": false
+        },
+        "us": 49928564
+      },
+      {
+        "event": {
+          "board_stream": false,
+          "phase": "source-reaped"
+        },
+        "us": 51220053
+      },
+      {
+        "event": {
+          "from": "reserved-1",
+          "instance": "18f310a3de75e893",
+          "result": "SUCCESS",
+          "to": "staged-1",
+          "transaction": "txn-7"
+        },
+        "us": 51256835
+      },
+      {
+        "event": {
+          "cut": "c581c197ec58833ac4ce2040ddbbc55a53a194ef305f6bd06c926e96ad52628e",
+          "phase": "staged"
+        },
+        "us": 51283229
+      },
+      {
+        "event": {
+          "disk_sha256": "088ed240f1f53f7894f46dc25fafeb7ce3e1f4e9af1497bc93f3b2ed3039515f",
+          "phase": "standby-populated"
+        },
+        "us": 51403749
+      },
+      {
+        "event": {
+          "elapsed_ms": 3347,
+          "phase": "verified-before-activation"
+        },
+        "us": 53016213
+      },
+      {
+        "event": {
+          "from": "staged-1",
+          "instance": "18f310a3de75e893",
+          "result": "FAILURE",
+          "to": "target-2",
+          "transaction": "txn-8"
+        },
+        "us": 53093770
+      },
+      {
+        "event": {
+          "from": "staged-1",
+          "instance": "18f310a3de75e893",
+          "result": "SUCCESS",
+          "to": "target-2",
+          "transaction": "txn-9"
+        },
+        "us": 53140026
+      },
+      {
+        "event": {
+          "from": "staged-1",
+          "instance": "18f310a3de75e893",
+          "result": "FAILURE",
+          "to": "target-2",
+          "transaction": "txn-10"
+        },
+        "us": 53185394
+      },
+      {
+        "event": {
+          "from": "target-2",
+          "instance": "18f310a3de75e893",
+          "result": "FAILURE",
+          "to": "reverse-3",
+          "transaction": "txn-11"
+        },
+        "us": 53211234
+      },
+      {
+        "event": {
+          "commit_revision": 7,
+          "cooldown_remaining_s": 329,
+          "reverse_cas": false
+        },
+        "us": 53288127
+      },
+      {
+        "event": {
+          "activated": false,
+          "cut": "c581c197ec58833ac4ce2040ddbbc55a53a194ef305f6bd06c926e96ad52628e",
+          "epoch": 2,
+          "phase": "commit"
+        },
+        "us": 53292908
+      },
+      {
+        "event": {
+          "elapsed_ms": 3629,
+          "phase": "standby-linked"
+        },
+        "us": 53298320
+      },
+      {
+        "event": {
+          "elapsed_ms": 3736,
+          "phase": "dispatched"
+        },
+        "us": 53404877
+      },
+      {
+        "event": {
+          "elapsed_ms": 3766,
+          "phase": "target-cc"
+        },
+        "us": 53434922
+      },
+      {
+        "event": {
+          "elapsed_ms": 6834,
+          "phase": "awake",
+          "pid": 135,
+          "uptime": 29.92
+        },
+        "us": 56503440
+      },
+      {
+        "event": {
+          "from": "target-2",
+          "instance": "18f310a3de75e893",
+          "result": "SUCCESS",
+          "to": null,
+          "transaction": "txn-12"
+        },
+        "us": 65362719
+      }
+    ]
+  },
+  {
+    "run": "checkpoint-warm-loss-Hacw7F",
+    "events": [
+      {
+        "event": {
+          "from": null,
+          "instance": "18f31086762a7156",
+          "result": "SUCCESS",
+          "to": "source-1",
+          "transaction": "txn-1"
+        },
+        "us": 9528424
+      },
+      {
+        "event": {
+          "from": null,
+          "instance": "18f31086762a7156",
+          "result": "FAILURE",
+          "to": "duplicate",
+          "transaction": "txn-2"
+        },
+        "us": 9554237
+      },
+      {
+        "event": {
+          "from": "source-1",
+          "instance": "18f31086762a7156",
+          "result": "SUCCESS",
+          "to": "running-1",
+          "transaction": "txn-3"
+        },
+        "us": 10712409
+      },
+      {
+        "event": {
+          "from": "running-1",
+          "instance": "18f31086762a7156",
+          "result": "SUCCESS",
+          "to": "admitted-1",
+          "transaction": "txn-4"
+        },
+        "us": 17126126
+      },
+      {
+        "event": {
+          "from": "admitted-1",
+          "instance": "18f31086762a7156",
+          "result": "SUCCESS",
+          "to": "reserved-1",
+          "transaction": "txn-5"
+        },
+        "us": 37123148
+      },
+      {
+        "event": {
+          "from": "admitted-1",
+          "instance": "18f31086762a7156",
+          "result": "FAILURE",
+          "to": "reserved-1",
+          "transaction": "txn-6"
+        },
+        "us": 37148923
+      },
+      {
+        "event": {
+          "execute": true,
+          "receiver_image": "56c9672c5aa7521edd786c157aaaff61656848299cc0b1f0668333a73ec2dfdd"
+        },
+        "us": 41227548
+      },
+      {
+        "event": {
+          "blank_sha256": "3b6a07d0d404fab4e23b6d34bc6696a6a312dd92821332385e5af7c01c421351",
+          "elapsed_ms": 3880,
+          "phase": "standby-paused",
+          "switch_connected": false
+        },
+        "us": 45113141
+      },
+      {
+        "event": {
+          "cut_attempt": 1,
+          "elapsed_ms": 56,
+          "occupied_lrs": 0,
+          "rehearsal": true
+        },
+        "us": 48209475
+      },
+      {
+        "event": {
+          "cut_attempt": 2,
+          "elapsed_ms": 298,
+          "occupied_lrs": 0,
+          "rehearsal": false
+        },
+        "us": 48451361
+      },
+      {
+        "event": {
+          "board_stream": false,
+          "phase": "source-reaped"
+        },
+        "us": 49419520
+      },
+      {
+        "event": {
+          "from": "reserved-1",
+          "instance": "18f31086762a7156",
+          "result": "SUCCESS",
+          "to": "staged-1",
+          "transaction": "txn-7"
+        },
+        "us": 49456372
+      },
+      {
+        "event": {
+          "cut": "d916cc40fcc805fc80525352856c5461719cbb328dfc2262d37af4acbdd6cd46",
+          "phase": "staged"
+        },
+        "us": 49482110
+      },
+      {
+        "event": {
+          "disk_sha256": "11fef80f7dd4b01e9bc0df81ed96f920cc8407de676fceddce89d286dc4acb3a",
+          "phase": "standby-populated"
+        },
+        "us": 49601014
+      },
+      {
+        "event": {
+          "elapsed_ms": 2962,
+          "phase": "verified-before-activation"
+        },
+        "us": 51115741
+      },
+      {
+        "event": {
+          "from": "staged-1",
+          "instance": "18f31086762a7156",
+          "result": "FAILURE",
+          "to": "target-2",
+          "transaction": "txn-8"
+        },
+        "us": 51195394
+      },
+      {
+        "event": {
+          "from": "staged-1",
+          "instance": "18f31086762a7156",
+          "result": "SUCCESS",
+          "to": "target-2",
+          "transaction": "txn-9"
+        },
+        "us": 51242295
+      },
+      {
+        "event": {
+          "from": "staged-1",
+          "instance": "18f31086762a7156",
+          "result": "FAILURE",
+          "to": "target-2",
+          "transaction": "txn-10"
+        },
+        "us": 51294379
+      },
+      {
+        "event": {
+          "from": "target-2",
+          "instance": "18f31086762a7156",
+          "result": "FAILURE",
+          "to": "reverse-3",
+          "transaction": "txn-11"
+        },
+        "us": 51319950
+      },
+      {
+        "event": {
+          "commit_revision": 7,
+          "cooldown_remaining_s": 329,
+          "reverse_cas": false
+        },
+        "us": 51399872
+      },
+      {
+        "event": {
+          "activated": false,
+          "cut": "d916cc40fcc805fc80525352856c5461719cbb328dfc2262d37af4acbdd6cd46",
+          "epoch": 2,
+          "phase": "commit"
+        },
+        "us": 51405580
+      },
+      {
+        "event": {
+          "from": "reserved-1",
+          "instance": "18f31086762a7156",
+          "result": "FAILURE",
+          "to": "rollback-1",
+          "transaction": "txn-12"
+        },
+        "us": 51459062
+      }
+    ]
+  },
+  {
+    "run": "checkpoint-warm-loss-lymX12",
+    "events": [
+      {
+        "event": {
+          "from": null,
+          "instance": "18f310a4810cb8b8",
+          "result": "SUCCESS",
+          "to": "source-1",
+          "transaction": "txn-1"
+        },
+        "us": 9887410
+      },
+      {
+        "event": {
+          "from": null,
+          "instance": "18f310a4810cb8b8",
+          "result": "FAILURE",
+          "to": "duplicate",
+          "transaction": "txn-2"
+        },
+        "us": 9908101
+      },
+      {
+        "event": {
+          "from": "source-1",
+          "instance": "18f310a4810cb8b8",
+          "result": "SUCCESS",
+          "to": "running-1",
+          "transaction": "txn-3"
+        },
+        "us": 10991549
+      },
+      {
+        "event": {
+          "from": "running-1",
+          "instance": "18f310a4810cb8b8",
+          "result": "SUCCESS",
+          "to": "admitted-1",
+          "transaction": "txn-4"
+        },
+        "us": 16114449
+      },
+      {
+        "event": {
+          "from": "admitted-1",
+          "instance": "18f310a4810cb8b8",
+          "result": "SUCCESS",
+          "to": "reserved-1",
+          "transaction": "txn-5"
+        },
+        "us": 37836761
+      },
+      {
+        "event": {
+          "from": "admitted-1",
+          "instance": "18f310a4810cb8b8",
+          "result": "FAILURE",
+          "to": "reserved-1",
+          "transaction": "txn-6"
+        },
+        "us": 37862392
+      },
+      {
+        "event": {
+          "execute": true,
+          "receiver_image": "56c9672c5aa7521edd786c157aaaff61656848299cc0b1f0668333a73ec2dfdd"
+        },
+        "us": 41791691
+      },
+      {
+        "event": {
+          "blank_sha256": "3b6a07d0d404fab4e23b6d34bc6696a6a312dd92821332385e5af7c01c421351",
+          "elapsed_ms": 4104,
+          "phase": "standby-paused",
+          "switch_connected": false
+        },
+        "us": 45907034
+      },
+      {
+        "event": {
+          "cut_attempt": 1,
+          "elapsed_ms": 89,
+          "occupied_lrs": 0,
+          "rehearsal": true
+        },
+        "us": 48805899
+      },
+      {
+        "event": {
+          "cut_attempt": 2,
+          "elapsed_ms": 258,
+          "occupied_lrs": 0,
+          "rehearsal": false
+        },
+        "us": 48974863
+      },
+      {
+        "event": {
+          "board_stream": false,
+          "phase": "source-reaped"
+        },
+        "us": 50041990
+      },
+      {
+        "event": {
+          "from": "reserved-1",
+          "instance": "18f310a4810cb8b8",
+          "result": "SUCCESS",
+          "to": "staged-1",
+          "transaction": "txn-7"
+        },
+        "us": 50072282
+      },
+      {
+        "event": {
+          "cut": "433ea8c1edb54965811bf16de692963d9f95b4ef7e4711a6d6c0b74d9f9b6f11",
+          "phase": "staged"
+        },
+        "us": 50103203
+      },
+      {
+        "event": {
+          "disk_sha256": "4f500e8b18d532c6705ddec3b3302b108d4903276884d710b7c87e9a7b990dc4",
+          "phase": "standby-populated"
+        },
+        "us": 50218562
+      },
+      {
+        "event": {
+          "elapsed_ms": 3072,
+          "phase": "verified-before-activation"
+        },
+        "us": 51789341
+      },
+      {
+        "event": {
+          "from": "staged-1",
+          "instance": "18f310a4810cb8b8",
+          "result": "FAILURE",
+          "to": "target-2",
+          "transaction": "txn-8"
+        },
+        "us": 51876110
+      },
+      {
+        "event": {
+          "from": "staged-1",
+          "instance": "18f310a4810cb8b8",
+          "result": "SUCCESS",
+          "to": "target-2",
+          "transaction": "txn-9"
+        },
+        "us": 51922567
+      },
+      {
+        "event": {
+          "from": "staged-1",
+          "instance": "18f310a4810cb8b8",
+          "result": "FAILURE",
+          "to": "target-2",
+          "transaction": "txn-10"
+        },
+        "us": 51964743
+      },
+      {
+        "event": {
+          "from": "target-2",
+          "instance": "18f310a4810cb8b8",
+          "result": "FAILURE",
+          "to": "reverse-3",
+          "transaction": "txn-11"
+        },
+        "us": 51995489
+      },
+      {
+        "event": {
+          "commit_revision": 7,
+          "cooldown_remaining_s": 329,
+          "reverse_cas": false
+        },
+        "us": 52074778
+      },
+      {
+        "event": {
+          "activated": false,
+          "cut": "433ea8c1edb54965811bf16de692963d9f95b4ef7e4711a6d6c0b74d9f9b6f11",
+          "epoch": 2,
+          "phase": "commit"
+        },
+        "us": 52079405
+      },
+      {
+        "event": {
+          "from": "reserved-1",
+          "instance": "18f310a4810cb8b8",
+          "result": "FAILURE",
+          "to": "rollback-1",
+          "transaction": "txn-12"
+        },
+        "us": 52127581
+      }
+    ]
+  },
+  {
+    "run": "checkpoint-warm-retry-bWPJE9",
+    "events": [
+      {
+        "event": {
+          "from": null,
+          "instance": "18f31092d43ed85d",
+          "result": "SUCCESS",
+          "to": "source-1",
+          "transaction": "txn-1"
+        },
+        "us": 9797449
+      },
+      {
+        "event": {
+          "from": null,
+          "instance": "18f31092d43ed85d",
+          "result": "FAILURE",
+          "to": "duplicate",
+          "transaction": "txn-2"
+        },
+        "us": 9828400
+      },
+      {
+        "event": {
+          "from": "source-1",
+          "instance": "18f31092d43ed85d",
+          "result": "SUCCESS",
+          "to": "running-1",
+          "transaction": "txn-3"
+        },
+        "us": 10998701
+      },
+      {
+        "event": {
+          "from": "running-1",
+          "instance": "18f31092d43ed85d",
+          "result": "SUCCESS",
+          "to": "admitted-1",
+          "transaction": "txn-4"
+        },
+        "us": 16119710
+      },
+      {
+        "event": {
+          "from": "admitted-1",
+          "instance": "18f31092d43ed85d",
+          "result": "SUCCESS",
+          "to": "reserved-1",
+          "transaction": "txn-5"
+        },
+        "us": 36967873
+      },
+      {
+        "event": {
+          "from": "admitted-1",
+          "instance": "18f31092d43ed85d",
+          "result": "FAILURE",
+          "to": "reserved-1",
+          "transaction": "txn-6"
+        },
+        "us": 36993597
+      },
+      {
+        "event": {
+          "execute": true,
+          "receiver_image": "8c263514e9eecbd672c8f9940703598ceff9386208244b3e6867b9a1223bb018"
+        },
+        "us": 40835464
+      },
+      {
+        "event": {
+          "blank_sha256": "3b6a07d0d404fab4e23b6d34bc6696a6a312dd92821332385e5af7c01c421351",
+          "elapsed_ms": 3751,
+          "phase": "standby-paused",
+          "switch_connected": false
+        },
+        "us": 44591818
+      },
+      {
+        "event": {
+          "cut_attempt": 1,
+          "elapsed_ms": 95,
+          "occupied_lrs": 0,
+          "rehearsal": true
+        },
+        "us": 48809184
+      },
+      {
+        "event": {
+          "cut_attempt": 2,
+          "elapsed_ms": 264,
+          "occupied_lrs": 0,
+          "rehearsal": false
+        },
+        "us": 48978517
+      },
+      {
+        "event": {
+          "board_stream": false,
+          "phase": "source-reaped"
+        },
+        "us": 50202432
+      },
+      {
+        "event": {
+          "from": "reserved-1",
+          "instance": "18f31092d43ed85d",
+          "result": "SUCCESS",
+          "to": "staged-1",
+          "transaction": "txn-7"
+        },
+        "us": 50233590
+      },
+      {
+        "event": {
+          "cut": "cc64dbd93e28d02816d903c62996468c03258df297f792d8ccd58ccfdf225bb8",
+          "phase": "staged"
+        },
+        "us": 50259180
+      },
+      {
+        "event": {
+          "disk_sha256": "72fc465aa0e05b55a714f65512c57f17d91ebabc6619a3c277a8d51e862f9d2f",
+          "phase": "standby-populated"
+        },
+        "us": 50337202
+      },
+      {
+        "event": {
+          "from": "reserved-1",
+          "instance": "18f31092d43ed85d",
+          "result": "FAILURE",
+          "to": "rollback-1",
+          "transaction": "txn-8"
+        },
+        "us": 50546399
+      },
+      {
+        "event": {
+          "elapsed_ms": 1858,
+          "phase": "staged-loss",
+          "running_writers": 0,
+          "switch_connected": false
+        },
+        "us": 50572007
+      },
+      {
+        "event": {
+          "blank_sha256": "3b6a07d0d404fab4e23b6d34bc6696a6a312dd92821332385e5af7c01c421351",
+          "elapsed_ms": 3889,
+          "phase": "standby-paused",
+          "switch_connected": false
+        },
+        "us": 54470489
+      },
+      {
+        "event": {
+          "disk_sha256": "72fc465aa0e05b55a714f65512c57f17d91ebabc6619a3c277a8d51e862f9d2f",
+          "phase": "standby-populated"
+        },
+        "us": 54604293
+      },
+      {
+        "event": {
+          "elapsed_ms": 7558,
+          "phase": "verified-before-activation"
+        },
+        "us": 56272723
+      },
+      {
+        "event": {
+          "from": "staged-1",
+          "instance": "18f31092d43ed85d",
+          "result": "FAILURE",
+          "to": "target-2",
+          "transaction": "txn-9"
+        },
+        "us": 56355467
+      },
+      {
+        "event": {
+          "from": "staged-1",
+          "instance": "18f31092d43ed85d",
+          "result": "SUCCESS",
+          "to": "target-2",
+          "transaction": "txn-10"
+        },
+        "us": 56403502
+      },
+      {
+        "event": {
+          "from": "staged-1",
+          "instance": "18f31092d43ed85d",
+          "result": "FAILURE",
+          "to": "target-2",
+          "transaction": "txn-11"
+        },
+        "us": 56449891
+      },
+      {
+        "event": {
+          "from": "target-2",
+          "instance": "18f31092d43ed85d",
+          "result": "FAILURE",
+          "to": "reverse-3",
+          "transaction": "txn-12"
+        },
+        "us": 56475869
+      },
+      {
+        "event": {
+          "commit_revision": 7,
+          "cooldown_remaining_s": 329,
+          "reverse_cas": false
+        },
+        "us": 56553380
+      },
+      {
+        "event": {
+          "activated": false,
+          "cut": "cc64dbd93e28d02816d903c62996468c03258df297f792d8ccd58ccfdf225bb8",
+          "epoch": 2,
+          "phase": "commit"
+        },
+        "us": 56558500
+      },
+      {
+        "event": {
+          "elapsed_ms": 7850,
+          "phase": "standby-linked"
+        },
+        "us": 56564145
+      },
+      {
+        "event": {
+          "elapsed_ms": 7947,
+          "phase": "dispatched"
+        },
+        "us": 56661311
+      },
+      {
+        "event": {
+          "elapsed_ms": 7976,
+          "phase": "target-cc"
+        },
+        "us": 56690740
+      },
+      {
+        "event": {
+          "elapsed_ms": 10756,
+          "phase": "awake",
+          "pid": 136,
+          "uptime": 31.04
+        },
+        "us": 59470619
+      },
+      {
+        "event": {
+          "from": "target-2",
+          "instance": "18f31092d43ed85d",
+          "result": "SUCCESS",
+          "to": null,
+          "transaction": "txn-13"
+        },
+        "us": 65465642
+      }
+    ]
+  }
+]

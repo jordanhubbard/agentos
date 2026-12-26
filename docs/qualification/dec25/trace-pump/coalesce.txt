@@ -1,0 +1,4 @@
+Compare shared mask worker at 1b68e689 with one 250 us sleep after each
+nonempty write in non-RX mode only. Alternate plain/coalesced, reverse,
+repeat. Require same images, full protocol and all costs in three boots
+to consider promotion. Measure reads and switches for each trial.

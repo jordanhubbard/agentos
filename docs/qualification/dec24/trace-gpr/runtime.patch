@@ -1,0 +1,20 @@
+--- a/kernel/agentos-root-task/Makefile
++++ b/kernel/agentos-root-task/Makefile
+@@ -988,4 +988,10 @@
+ SERIAL_PD_OBJS     := $(BUILD_DIR)/serial_pd.o \
+                     $(call pd_objects,$(PD_SERIAL_PD_SRCS))
++ifeq ($(ARCH),aarch64)
++SERIAL_PD_OBJS := $(subst $(BUILD_DIR)/m3_bare_metal.o,$(BUILD_DIR)/serial_runtime.o,$(SERIAL_PD_OBJS))
++$(BUILD_DIR)/serial_runtime.o: src/m3_bare_metal.c
++	@mkdir -p $(BUILD_DIR)
++	$(CC) -c $(CFLAGS) -mgeneral-regs-only $< -o $@
++endif
+ SWAPSLOT_OBJS      := $(call pd_objects,$(PD_SWAPSLOT_SRCS))
+ MEMPROFILER_OBJS   := $(call pd_objects,$(PD_MEMPROFILER_SRCS))
+@@ -1399,5 +1405,5 @@
+ endif
+ 	@mkdir -p $(BUILD_DIR)
+-	$(CC) -c $(CFLAGS) $< -o $@
++	$(CC) -c $(CFLAGS) $(if $(filter aarch64,$(ARCH)),-mgeneral-regs-only) $< -o $@
+ 
+ $(BUILD_DIR)/net_server.o: $(SERVICES_DIR)/net-server/net_server.c

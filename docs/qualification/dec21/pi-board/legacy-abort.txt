@@ -1,0 +1,16 @@
+U-Boot 2024.07 (Jul 08 2024 - 00:00:00 +0000)
+
+DRAM:  960 MiB
+RPI 4 Model B (0xb03115)
+Core:  174 devices, 15 uclasses, devicetree: board
+MMC:   mmc@7e300000: 0, mmc@7e340000: 1
+Loading Environment from nowhere... OK
+In:    serial,usbkbd
+Out:   serial,vidconsole
+Err:   serial,vidconsole
+Net:   No ethernet found.
+2813332 bytes read in 582 ms (4.6 MiB/s)
+AOS payload matched
+## Starting application at 0x10000000 ...
+"Synchronous Abort" handler, esr 0x96000004, far 0x107d001030
+U-Boot 2024.07 (Jul 08 2024 - 00:00:00 +0000)

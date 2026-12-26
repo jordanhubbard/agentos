@@ -75,6 +75,15 @@ static void queue(unsigned index, unsigned address)
 }
 int main(int argc, char **argv)
 {
+    for (unsigned bits = 0; bits < 16; ++bits) {
+        uint64_t badge = (bits & 3u) |
+            ((bits & 4u) ? NET_VIRT_NATIVE_WAKE_BADGE : 0) |
+            ((bits & 8u) ? NET_VIRT_DRIVER_WAKE_BADGE : 0);
+        assert(net_virt_is_wake(badge) == (bits != 0));
+        assert(!net_virt_is_wake(badge | UINT64_C(0xa0510001)));
+        assert(!net_virt_is_wake(badge | UINT64_C(0xa0511000)));
+        assert(!net_virt_is_wake(badge | NET_VIRT_VMM_WAKE_BADGE));
+    }
     assert(argc==1 || (argc==2 && !strcmp(argv[1],"host-fixture")));
     host_fixture=argc==2;
     /* A dedicated mapping follows the host page size, including 16 KiB on

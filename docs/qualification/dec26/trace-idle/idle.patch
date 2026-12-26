@@ -1,0 +1,10 @@
+--- a/services/log-drain/log_drain.c
++++ b/services/log-drain/log_drain.c
+@@ -673,6 +673,7 @@
+     for (uint32_t i = 0; i < ring_count; i++) {
+         log_ring_state_t *rs = &ring_states[i];
+         if (rs->active && begin_drain(rs->slot, rs, &cursors[i]) &&
++            cursors[i].head != cursors[i].tail &&
+             drain_turn(rs->slot, rs, &cursors[i]))
+             pending[count++] = i;
+     }

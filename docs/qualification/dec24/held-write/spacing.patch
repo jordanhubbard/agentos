@@ -1,0 +1,77 @@
+--- a/xtask/src/qualification/handoff/lanes.rs
++++ b/xtask/src/qualification/handoff/lanes.rs
+@@ -20,13 +20,21 @@
+     input: &mut UnixStream,
+     output: &mut UnixStream,
+     lane: &Mutex<UnixStream>,
++    spaced: bool,
+ ) -> Result<()> {
+     let mut frame = [0; 16384];
+     let mut approved = [0; 16384];
++    let mut delivered: Option<std::time::Instant> = None;
+     loop {
+         let n = size(input)?;
+         input.read_exact(&mut frame[..n])?;
+         let word = (n as u32).to_be_bytes();
++        if let Some(at) = delivered {
++            let wait = Duration::from_millis(20).saturating_sub(at.elapsed());
++            if !wait.is_zero() {
++                std::thread::sleep(wait);
++            }
++        }
+         {
+             let mut link = lane
+                 .lock()
+@@ -39,9 +47,18 @@
+         }
+         output.write_all(&word)?;
+         output.write_all(&approved[..n])?;
++        if spaced {
++            let now = std::time::Instant::now();
++            if let Some(previous) = delivered.replace(now) {
++                eprintln!(
++                    "target frame spacing us={}",
++                    now.duration_since(previous).as_micros()
++                );
++            }
++        }
+     }
+ }
+-fn relay(listener: UnixListener, switch: PathBuf, worker: PathBuf) -> Result<()> {
++fn relay(listener: UnixListener, switch: PathBuf, worker: PathBuf, spaced: bool) -> Result<()> {
+     let (mut board, _) = listener.accept()?;
+     let link = UnixStream::connect(worker)?;
+     link.set_read_timeout(Some(Duration::from_secs(6)))?;
+@@ -50,12 +67,12 @@
+     let mut hub = UnixStream::connect(switch)?;
+     let (mut other, mut client, channel) = (hub.try_clone()?, board.try_clone()?, lane.clone());
+     std::thread::spawn(move || {
+-        if let Err(e) = forward(&mut other, &mut client, &channel) {
++        if let Err(e) = forward(&mut other, &mut client, &channel, spaced) {
+             eprintln!("publication inbound: {e}");
+         }
+         let _ = client.shutdown(std::net::Shutdown::Both);
+     });
+-    let result = forward(&mut board, &mut hub, &lane);
++    let result = forward(&mut board, &mut hub, &lane, false);
+     let _ = hub.shutdown(std::net::Shutdown::Both);
+     result
+ }
+@@ -65,7 +82,7 @@
+         let switch = dir.join(format!("{node}-uplink"));
+         let channel = base.join(worker).join("guest-http");
+         std::thread::spawn(move || {
+-            if let Err(e) = relay(listener, switch, channel) {
++            if let Err(e) = relay(listener, switch, channel, node == "target") {
+                 eprintln!("publication {node}: {e:#}");
+             }
+         });
+@@ -102,7 +119,7 @@
+             server.write_all(&reply)?;
+             server.shutdown(std::net::Shutdown::Write)?;
+             let guard = Mutex::new(lane);
+-            assert!(forward(&mut from, &mut out, &guard).is_err());
++            assert!(forward(&mut from, &mut out, &guard, true).is_err());
+             drop(out);
+             let mut sent = Vec::new();
+             peer.read_to_end(&mut sent)?;

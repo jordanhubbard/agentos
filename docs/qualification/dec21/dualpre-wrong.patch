@@ -1,0 +1,11 @@
+--- a/xtask/src/qualification/handoff/checkpoint/import.rs
++++ b/xtask/src/qualification/handoff/checkpoint/import.rs
+@@ -669,7 +669,7 @@
+         }
+         check?;
+         run.event(
+-            json!({"phase":"direct-ram-verified","sha256":export["ram_sha256"],"ram_file":false}),
++            json!({"phase":"direct-ram-verified","sha256":"wrong","ram_file":false}),
+         )?;
+     } else {
+         let ram = component(&dir.join("ram.bin"), BLOCK * offsets.len() as u64)?;

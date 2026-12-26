@@ -1,0 +1,73 @@
+--- a/xtask/src/qualification/receiver_series/fence.rs
++++ b/xtask/src/qualification/receiver_series/fence.rs
+@@ -57,19 +57,6 @@
+     for manifest in &manifests[1..] {
+         ensure!(profile(manifest)? == first, "mixed resource inputs");
+     }
+-    // The transport-only and challenged labs use the same worker binary.
+-    // Keep them separate even when all management input hashes match.
+-    let mut previous = None;
+-    for dir in pairs.iter().step_by(2) {
+-        let challenged = events(dir)?
+-            .iter()
+-            .any(|e| e["phase"] == "beta-stream-confirmed");
+-        ensure!(
+-            previous.is_none_or(|v| v == challenged),
+-            "mixed stream challenges"
+-        );
+-        previous = Some(challenged);
+-    }
+     Ok(())
+ }
+ 
+@@ -441,50 +428,6 @@
+         Ok(())
+     }
+ 
+-    #[test]
+-    fn retained_frame_authority() -> Result<()> {
+-        let base = Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/dec24/stream");
+-        let dir = base.join("w1");
+-        let guest = dir.join("guest");
+-        let row = serde_json::from_slice(&fs::read(dir.join("transfer.json"))?)?;
+-        let result = serde_json::from_slice(&fs::read(dir.join("result.json"))?)?;
+-        let rows = events(&dir)?;
+-        let inside = events(&guest)?;
+-        check(&dir, &guest, &row)?;
+-        let other = base.join("t1");
+-        let mixed = [dir.clone(), guest, other.clone(), other.join("guest")];
+-        assert!(same_profile(&mixed)
+-            .unwrap_err()
+-            .to_string()
+-            .contains("mixed stream challenges"));
+-        for tag in ["alpha-stream-denied", "beta-stream-denied"] {
+-            let mut bad = inside.clone();
+-            bad.retain(|e| e["phase"] != tag);
+-            assert!(validate(&rows, &bad, &row, &result).is_err());
+-            let mut bad = inside.clone();
+-            let index = bad.iter().position(|e| e["phase"] == tag).unwrap();
+-            let grant = bad
+-                .iter()
+-                .position(|e| e["phase"] == "remote-grant")
+-                .unwrap();
+-            bad.swap(index, grant);
+-            assert!(validate(&rows, &bad, &row, &result).is_err());
+-        }
+-        let mut bad = rows.clone();
+-        bad.retain(|e| e["phase"] != "beta-stream-confirmed");
+-        assert!(validate(&bad, &inside, &row, &result).is_err());
+-        for count in [0, 2] {
+-            let mut bad = rows.clone();
+-            let io = bad
+-                .iter_mut()
+-                .find(|e| e["role"] == "network" && e["phase"] == "guest-counters")
+-                .unwrap();
+-            io["blocked"][1] = json!(count);
+-            assert!(validate(&bad, &inside, &row, &result).is_err());
+-        }
+-        Ok(())
+-    }
+-
+     #[test]
+     fn bind_resource_and_guest_receipts() -> Result<()> {
+         let base =

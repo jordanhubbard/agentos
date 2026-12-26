@@ -13,11 +13,10 @@
 # that line must stay byte-identical.
 #
 # Museum PDs (docs/TCB.md) are still built by the root-task Makefile IMAGES
-# list but are no longer bundled or booted (MAC
-# task_56eae59d9aa94d2d9d047f03fc9d22ad).  The non-TCB service PDs that used
+# list but are no longer bundled or booted. The non-TCB service PDs that used
 # to ride along (controller, event_bus, init_agent, agentfs, vfs_server,
-# net_server, framebuffer_pd, usb_pd) were dropped by MAC
-# task_f95d118416a24fa484c2c43f0d955b56; cc_pd now prints the
+# net_server, framebuffer_pd, usb_pd) were dropped.
+# cc_pd now prints the
 # "agentOS boot complete" harness marker.
 #
 # Priority values are recorded in the image header for documentation parity;
@@ -34,11 +33,11 @@ priority = 170
 
 [[pd]]
 name = "log_drain"
-priority = 160
+priority = 235
 
 [[pd]]
 name = "serial_pd"
-priority = 100
+priority = 225
 
 # ── Device-owning driver PDs (docs/TCB.md "TCB today") ───────────────────────
 

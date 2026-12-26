@@ -1,0 +1,8 @@
+{
+  "elapsed_ms": 7668,
+  "error": "Broken pipe (os error 32)",
+  "evidence": null,
+  "passed": false,
+  "schema": 1,
+  "suite": "pair"
+}

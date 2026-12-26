@@ -1,0 +1,18 @@
+{
+  "elapsed_ms": 18156,
+  "error": null,
+  "evidence": {
+    "board": "pi5b",
+    "bytes": 16000000000,
+    "capture_origin_verified": false,
+    "disk_id": "0x414f5335",
+    "fat_sha256": "6527e71a65b8caddabfe76459e06572f513d7dd59ab95212c770dd46b4eedecb",
+    "physical_boot_tested": false,
+    "physical_write": false,
+    "sha256": "5d034c7fb02575d6a70e0e4cd7d0e2f1ca4f8bdc2a93526d7752d95dfcd46451",
+    "zstd": true
+  },
+  "passed": true,
+  "schema": 1,
+  "suite": "readback"
+}

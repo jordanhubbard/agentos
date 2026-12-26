@@ -1,0 +1,11 @@
+--- a/services/log-drain/log_drain.c
++++ b/services/log-drain/log_drain.c
+@@ -598,7 +598,7 @@
+                 /* All lanes must be printable ASCII. A high bit in w,
+                  * underflow below space, or DEL plus one rejects the word. */
+                 if (!((w | (w - UINT64_C(0x2020202020202020)) |
+-                       (w + UINT64_C(0x0101010101010101))) &
++                       (w + UINT64_C(0))) &
+                       UINT64_C(0x8080808080808080))) {
+                     __builtin_memcpy(output + n, &w, 8);
+                     n += 8;

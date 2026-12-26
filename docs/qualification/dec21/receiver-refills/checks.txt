@@ -1,0 +1,12 @@
+test cmd_test::qualification::handoff::checkpoint::scheduling::tests::reject_ambiguous_cpu_and_corrupt_readings ... ok
+test cmd_test::qualification::handoff::checkpoint::scheduling::tests::use_outer_samples_and_reject_uncovered_or_regressing_counters ... ok
+test result: ok. 371 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 2.02s
+[policy-check] repository language and UI policy passed
+test result: ok. 371 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 1.65s
+PASS: durable VNET journal crash boundaries, corruption, locking and retired identities
+test cmd_test::qualification::media::desktop::tests::identical_sata_write ... ok
+tests/platform/test_guest_execution.c:35: seL4_Untyped_Retype: Assertion `bits == (type == seL4_SchedContextObject ? 10u : 0u)' failed.
+PASS: guest execution reconstruction, exact private authority, publication and recovery from every failure
+PASS: guest execution reconstruction, exact private authority, publication and recovery from every failure
+PASS: guest scheduling uses owner-specific caps and fixed policy, fails closed and cleans scratch copies
+PASS: guest scheduling uses owner-specific caps and fixed policy, fails closed and cleans scratch copies

@@ -1,0 +1,5 @@
+The sporadic requester met all six costs twice, missing the third time
+on direct rate alone. Test two separate ways to reduce that cost with
+the same binding, protocol, clocks, deadlines and strict limits. Test
+fixed copies and typed status slots separately for three boots each,
+on CPUs 24-27. Require all three boots before further promotion tests.

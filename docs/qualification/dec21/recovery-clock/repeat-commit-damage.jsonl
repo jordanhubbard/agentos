@@ -1,0 +1,7 @@
+{"event":{"clock":true,"count":356,"phase":"timer-start","pid":205,"sleep_us":250},"us":71143220,"origin":"worker/events.jsonl"}
+{"event":{"elf":"a2cb226c8558fd07209175562bf8632629a37b685f82710082a1c7179f18c2c5","job_profile":null,"nice":null,"package_sha256":"afe1e272350751cb7008b99b974fbd928adb934040bc6a11966387ba55897889","phase":"fp-armed","pid":194,"start_ticks":5966},"us":71147863,"origin":"worker/events.jsonl"}
+{"event":{"phase":"clock-start","stats":{"backwards":0,"first_ns":59751956832,"last_ns":59766500960,"max_gap_ns":4400336,"samples":256}},"us":72390760,"origin":"worker/events.jsonl"}
+{"event":{"attempt":1,"eligible":true,"mode":0,"occupied":0,"pc":4325908,"phase":"fp-cut","relocated_probe":false,"state":1,"timer_asserted":false},"us":73595364,"origin":"worker/events.jsonl"}
+{"event":{"accepted":true,"attempt":1,"console_coalesced":180,"irqs":[],"phase":"source-irq","policy":"eoi","publication":1,"queued":0,"request_us":15,"span_us":110308,"suspended_us":110323,"timer_hint":0,"withheld":false},"us":73600755,"origin":"worker/events.jsonl"}
+{"event":{"disk":"55f49e6a3713f93b9904624ac507e8ce0e3caf0e91c6d8c28405116ad39a4931","phase":"storage-revoked","retained_denied":["write","flush","read","reconnect"],"source_pid":2787403,"writes":13},"us":73716747,"origin":"worker/events.jsonl"}
+{"event":{"cut":"41ea05b75d836be3f4a2534f8926d4d5b9da02c84fe363524d865819830204bf","elapsed_us":246547,"error":"committed receiver RAM changed","nic_idle":true,"paused":true,"phase":"committed-ram-rejected","pid":2879773},"us":115597854,"origin":"events.jsonl"}

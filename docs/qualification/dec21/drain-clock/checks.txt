@@ -1,0 +1,19 @@
+stale Error: wrong drain generation
+short Error: invalid drain interval or completion
+complete Error: invalid drain interval or completion
+missing Error: missing drain sample
+extra Error: invalid drain interval or completion
+mixed
+Error: mixed workload series
+regression
+    wrong drain generation
+removed
+    missing drain sample
+future
+    incomplete context retry history
+test result: ok. 328 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 1.41s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 328 filtered out; finished in 0.54s
+PASS: durable VNET journal crash boundaries, corruption, locking and retired identities
+make: Nothing to be done for 'policy-check'.

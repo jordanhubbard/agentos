@@ -1,0 +1,5 @@
+Keep plain, post-return and batch observations fixed. Find largest
+positive uniform ceiling on traced direct IPC yielding strict costs,
+within observed maximum. Count affected calls. Check by independent
+exhaustive sort including exact cutoffs and paired combined limits.
+Replay trace-final. All existing reports and failing verdict must match.

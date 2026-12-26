@@ -1,0 +1,115 @@
+a9248cc642afa357d2ef8dfdd73d4fec31afec513581685ce219141824eeaaa1  /home/jkh/.cache/agentos/qualification.N9BumjQD/sdk-v080/board/qemu_virt_aarch64/release/elf/sel4.elf
+
+/home/jkh/.cache/agentos/qualification.N9BumjQD/sdk-v080/board/qemu_virt_aarch64/release/elf/sel4.elf:	file format elf64-littleaarch64
+
+Disassembly of section .text:
+
+000000ffc0018390 <switchToThread>:
+ffc0018390: a9be7bfd   	stp	x29, x30, [sp, #-0x20]!
+ffc0018394: 910003fd   	mov	x29, sp
+ffc0018398: f9000bf3   	str	x19, [sp, #0x10]
+ffc001839c: aa0003f3   	mov	x19, x0
+ffc00183a0: f9419c00   	ldr	x0, [x0, #0x338]
+ffc00183a4: 97ffed2f   	bl	0xffc0013860 <vcpu_switch>
+ffc00183a8: aa1303e0   	mov	x0, x19
+ffc00183ac: 97ffe6d2   	bl	0xffc0011ef4 <setVMRoot>
+ffc00183b0: f941ae60   	ldr	x0, [x19, #0x358]
+ffc00183b4: 37000300   	tbnz	w0, #0x0, 0xffc0018414 <switchToThread+0x84>
+ffc00183b8: f000006b   	adrp	x11, 0xffc0027000 <armKSHWASIDTable+0x468>
+ffc00183bc: 9104016b   	add	x11, x11, #0x100
+ffc00183c0: f9420960   	ldr	x0, [x11, #0x410]
+ffc00183c4: eb00027f   	cmp	x19, x0
+ffc00183c8: 54000120   	b.eq	0xffc00183ec <switchToThread+0x5c>
+ffc00183cc: aa1303e0   	mov	x0, x19
+ffc00183d0: 97fff290   	bl	0xffc0014e10 <switchLocalFpuOwner>
+ffc00183d4: aa1303e0   	mov	x0, x19
+ffc00183d8: 97ffffaf   	bl	0xffc0018294 <tcbSchedDequeue>
+ffc00183dc: f9014d73   	str	x19, [x11, #0x298]
+ffc00183e0: f9400bf3   	ldr	x19, [sp, #0x10]
+ffc00183e4: a8c27bfd   	ldp	x29, x30, [sp], #0x20
+ffc00183e8: d65f03c0   	ret
+ffc00183ec: d53c1140   	mrs	x0, CPTR_EL2
+ffc00183f0: 9275f800   	and	x0, x0, #0xfffffffffffffbff
+ffc00183f4: d51c1140   	msr	CPTR_EL2, x0
+ffc00183f8: d5033fdf   	isb
+ffc00183fc: aa1303e0   	mov	x0, x19
+ffc0018400: 97ffffa5   	bl	0xffc0018294 <tcbSchedDequeue>
+ffc0018404: f9014d73   	str	x19, [x11, #0x298]
+ffc0018408: f9400bf3   	ldr	x19, [sp, #0x10]
+ffc001840c: a8c27bfd   	ldp	x29, x30, [sp], #0x20
+ffc0018410: d65f03c0   	ret
+ffc0018414: d53c1140   	mrs	x0, CPTR_EL2
+ffc0018418: b2760000   	orr	x0, x0, #0x400
+ffc001841c: d51c1140   	msr	CPTR_EL2, x0
+ffc0018420: f000006b   	adrp	x11, 0xffc0027000 <armKSHWASIDTable+0x468>
+ffc0018424: 9104016b   	add	x11, x11, #0x100
+ffc0018428: aa1303e0   	mov	x0, x19
+ffc001842c: 97ffff9a   	bl	0xffc0018294 <tcbSchedDequeue>
+ffc0018430: f9014d73   	str	x19, [x11, #0x298]
+ffc0018434: f9400bf3   	ldr	x19, [sp, #0x10]
+ffc0018438: a8c27bfd   	ldp	x29, x30, [sp], #0x20
+ffc001843c: d65f03c0   	ret
+
+000000ffc0018440 <chooseThread>:
+ffc0018440: a9be7bfd   	stp	x29, x30, [sp, #-0x20]!
+ffc0018444: d0000062   	adrp	x2, 0xffc0026000 <ksReadyQueuesL1Bitmap>
+
+/home/jkh/.cache/agentos/qualification.N9BumjQD/sdk-v080/board/qemu_virt_aarch64/release/elf/sel4.elf:	file format elf64-littleaarch64
+
+Disassembly of section .text:
+
+000000ffc0014e10 <switchLocalFpuOwner>:
+ffc0014e10: d53c1141   	mrs	x1, CPTR_EL2
+ffc0014e14: 9275f821   	and	x1, x1, #0xfffffffffffffbff
+ffc0014e18: d51c1141   	msr	CPTR_EL2, x1
+ffc0014e1c: d5033fdf   	isb
+ffc0014e20: f0000081   	adrp	x1, 0xffc0027000 <armKSHWASIDTable+0x468>
+ffc0014e24: 91040021   	add	x1, x1, #0x100
+ffc0014e28: f9420822   	ldr	x2, [x1, #0x410]
+ffc0014e2c: b40002c2   	cbz	x2, 0xffc0014e84 <switchLocalFpuOwner+0x74>
+ffc0014e30: 9104c042   	add	x2, x2, #0x130
+ffc0014e34: ad000440   	stp	q0, q1, [x2]
+ffc0014e38: ad010c42   	stp	q2, q3, [x2, #0x20]
+ffc0014e3c: ad021444   	stp	q4, q5, [x2, #0x40]
+ffc0014e40: ad031c46   	stp	q6, q7, [x2, #0x60]
+ffc0014e44: ad042448   	stp	q8, q9, [x2, #0x80]
+ffc0014e48: ad052c4a   	stp	q10, q11, [x2, #0xa0]
+ffc0014e4c: ad06344c   	stp	q12, q13, [x2, #0xc0]
+ffc0014e50: ad073c4e   	stp	q14, q15, [x2, #0xe0]
+ffc0014e54: ad084450   	stp	q16, q17, [x2, #0x100]
+ffc0014e58: ad094c52   	stp	q18, q19, [x2, #0x120]
+ffc0014e5c: ad0a5454   	stp	q20, q21, [x2, #0x140]
+ffc0014e60: ad0b5c56   	stp	q22, q23, [x2, #0x160]
+ffc0014e64: ad0c6458   	stp	q24, q25, [x2, #0x180]
+ffc0014e68: ad0d6c5a   	stp	q26, q27, [x2, #0x1a0]
+ffc0014e6c: ad0e745c   	stp	q28, q29, [x2, #0x1c0]
+ffc0014e70: ad0f7c5e   	stp	q30, q31, [x2, #0x1e0]
+ffc0014e74: d53b4423   	mrs	x3, FPSR
+ffc0014e78: b9020043   	str	w3, [x2, #0x200]
+ffc0014e7c: d53b4403   	mrs	x3, FPCR
+ffc0014e80: b9020443   	str	w3, [x2, #0x204]
+ffc0014e84: b4000300   	cbz	x0, 0xffc0014ee4 <switchLocalFpuOwner+0xd4>
+ffc0014e88: 9104c002   	add	x2, x0, #0x130
+ffc0014e8c: ad400440   	ldp	q0, q1, [x2]
+ffc0014e90: ad410c42   	ldp	q2, q3, [x2, #0x20]
+ffc0014e94: ad421444   	ldp	q4, q5, [x2, #0x40]
+ffc0014e98: ad431c46   	ldp	q6, q7, [x2, #0x60]
+ffc0014e9c: ad442448   	ldp	q8, q9, [x2, #0x80]
+ffc0014ea0: ad452c4a   	ldp	q10, q11, [x2, #0xa0]
+ffc0014ea4: ad46344c   	ldp	q12, q13, [x2, #0xc0]
+ffc0014ea8: ad473c4e   	ldp	q14, q15, [x2, #0xe0]
+ffc0014eac: ad484450   	ldp	q16, q17, [x2, #0x100]
+ffc0014eb0: ad494c52   	ldp	q18, q19, [x2, #0x120]
+ffc0014eb4: ad4a5454   	ldp	q20, q21, [x2, #0x140]
+ffc0014eb8: ad4b5c56   	ldp	q22, q23, [x2, #0x160]
+ffc0014ebc: ad4c6458   	ldp	q24, q25, [x2, #0x180]
+ffc0014ec0: ad4d6c5a   	ldp	q26, q27, [x2, #0x1a0]
+ffc0014ec4: ad4e745c   	ldp	q28, q29, [x2, #0x1c0]
+ffc0014ec8: ad4f7c5e   	ldp	q30, q31, [x2, #0x1e0]
+ffc0014ecc: b9420043   	ldr	w3, [x2, #0x200]
+ffc0014ed0: d51b4423   	msr	FPSR, x3
+ffc0014ed4: b9420443   	ldr	w3, [x2, #0x204]
+ffc0014ed8: d51b4403   	msr	FPCR, x3
+ffc0014edc: f9020820   	str	x0, [x1, #0x410]
+ffc0014ee0: d65f03c0   	ret
+ffc0014ee4: d53c1142   	mrs	x2, CPTR_EL2

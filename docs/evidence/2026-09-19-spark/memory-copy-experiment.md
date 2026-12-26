@@ -43,5 +43,3 @@ added common runtime change. The experimental revisions remain in history
 for reproducibility. This does not withdraw the separately measured observer
 progress and CC refill cadence improvements. Interactive frame delivery,
 native GUI/input acceptance, required reviews, and integration remain open.
-
-Refs: `task_5dd48e2ddd46473ab45df5b8ae8ee6c1`.

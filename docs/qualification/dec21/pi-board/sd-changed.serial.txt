@@ -1,0 +1,17 @@
+
+
+U-Boot 2024.07 (Jul 08 2024 - 00:00:00 +0000)
+
+DRAM:  960 MiB
+RPI 4 Model B (0xb03115)
+Core:  174 devices, 15 uclasses, devicetree: board
+MMC:   mmc@7e300000: 0, mmc@7e340000: 1
+Loading Environment from nowhere... OK
+In:    serial,usbkbd
+Out:   serial,vidconsole
+Err:   serial,vidconsole
+Net:   No ethernet found.
+2813332 bytes read in 643 ms (4.2 MiB/s)
+sha256 for 10000000 ... 102aed93 ==> 3d2400fc0eef4b2fe83edc534546c0cbab45c61195acbea4697f5c09993f876b != ed8a291452745afb74b81e8e530f9428e521a5512549925c359dfc97cc234184 ** ERROR **
+AOS hash refused
+U-Boot>

@@ -1,0 +1,9 @@
+original gcc
+IPC codec: 12800 fixed-width vectors passed
+original clang
+IPC codec: 12800 fixed-width vectors passed
+In file included from tests/test_ipc_codec.c:25:
+/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/kernel/agentos-root-task/include/sel4_ipc.h:137:39: error: ‘sel4_call’ defined but not used [-Werror=unused-function]
+  137 | static __attribute__((noinline)) void sel4_call(seL4_CPtr ep,
+      |                                       ^~~~~~~~~
+cc1: all warnings being treated as errors

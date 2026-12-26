@@ -1,0 +1,40 @@
+diff --git a/xtask/src/cmd_test.rs b/xtask/src/cmd_test.rs
+index 1d711e1aa8..4e4580c0c5 100644
+--- a/xtask/src/cmd_test.rs
++++ b/xtask/src/cmd_test.rs
+@@ -4254,6 +4254,7 @@ pub(crate) fn spawn_qemu_with_guest(
+                 format!("file:{}", log_path.display())
+             };
+             let mut c = std::process::Command::new("qemu-system-aarch64");
++            c.arg("-plugin").arg(std::env::var("AOS_SCHED_PROBE").expect("probe path"));
+             if display {
+                 c.arg("-device").arg("ramfb,id=display0");
+                 c.arg("-qmp").arg(format!(
+diff --git a/tests/child-spawn/parent_pd.c b/tests/child-spawn/parent_pd.c
+index f67175af0d..a97b6d4e18 100644
+--- a/tests/child-spawn/parent_pd.c
++++ b/tests/child-spawn/parent_pd.c
+@@ -273,6 +273,7 @@ static void batch_probe(unsigned generation, sel4_msg_t *req)
+ #endif
+     for (unsigned j = 0; j < 2; ++j) {
+         unsigned traced = (generation + j) & 1u;
++        __asm__ volatile("hint #96" ::: "memory");
+         start = ticks();
+         for (unsigned i = 0; i < AOS_CHILD_BATCH_SIZE; ++i) {
+             unsigned deny = (i + generation) % 16 == 0;
+@@ -291,6 +292,7 @@ static void batch_probe(unsigned generation, sel4_msg_t *req)
+             }
+             if (traced) line[10 + i] = rep.opcode == SEL4_ERR_OK ? 'A' : 'D';
+         }
++        __asm__ volatile("hint #97" ::: "memory");
+         if (traced) {
+ #ifdef AGENTOS_TRACE_PAIRED
+             if (aos_log_ring_append(ring, line, sizeof(line)-1u) != sizeof(line)-1u)
+@@ -307,6 +309,7 @@ static void batch_probe(unsigned generation, sel4_msg_t *req)
+             }
+         }
+         uint64_t finished = ticks();
++        __asm__ volatile("hint #98" ::: "memory");
+         uint64_t elapsed = finished - start;
+ #ifdef AGENTOS_TRACE_PAIRED
+         if (traced) {

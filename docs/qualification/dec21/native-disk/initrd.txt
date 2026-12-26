@@ -1,0 +1,3 @@
+PASS: Intel hvc0 console request/reply through COM2 and serial_virt queues
+[rt] firmware boot bytes kernel=0x000000000107e988 initrd=0x000000000da34dfc cmdline=0x0000000000000000 last_qualification=0x0000000000000000
+PASS [board=x86_64_generic_vtx]: found marker "[rt] x86 VMX EPT proof provisioned + [rt] x86 Linux ring3 initramfs syscall proof verified (x86 VMX/EPT entry qualification)"

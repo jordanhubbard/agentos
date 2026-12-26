@@ -1,0 +1,5 @@
+--- before.dts
++++ after.dts
+@@ -94 +94 @@
+-		bootargs = "console=hvc0 panic=-1";
++		bootargs = "console=hvc0 panic=-1 initramfs_async=0";

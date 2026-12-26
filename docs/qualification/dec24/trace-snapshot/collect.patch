@@ -1,0 +1,99 @@
+diff --git a/services/log-drain/log_drain.c b/services/log-drain/log_drain.c
+index 6dfbe32..c46f44c 100644
+--- a/services/log-drain/log_drain.c
++++ b/services/log-drain/log_drain.c
+@@ -507,12 +507,19 @@ static uint32_t drain_ring(uint32_t slot, log_ring_state_t *rs)
+     uint32_t drained = 0;
+     if (head >= RING_BUF_SIZE || tail >= RING_BUF_SIZE) return 0;
+ 
+-    const char *name = pd_name_for(rs->pd_id);
+-
++    /* Single-threaded collector. Never block on the UART while still
++     * reading this snapshot. The producer may reuse every byte after
++     * the release. An actively dishonest writer can still race the copy. */
++    static char pending[RING_BUF_SIZE - 1u];
+     while (tail != head) {
+-        char c = buf[tail % RING_BUF_SIZE];
+-        tail = (tail + 1) % RING_BUF_SIZE;
+-        drained++;
++        pending[drained++] = buf[tail];
++        if (++tail == RING_BUF_SIZE) tail = 0;
++    }
++    __atomic_store_n(&hdr->tail, tail, __ATOMIC_RELEASE);
++    const char *name = pd_name_for(rs->pd_id);
++    for (uint32_t pos = 0; pos < drained; pos++) {
++        char c = pending[pos];
++        pending[pos] = 0;
+ 
+         if (c != '\n') {
+             // Do not allow a client to erase the attribution with terminal
+@@ -532,7 +539,6 @@ static uint32_t drain_ring(uint32_t slot, log_ring_state_t *rs)
+      * Never prepend that ambiguous suffix to the next drain's record. */
+     if (discontinuity) rs->line_pos = 0;
+ #endif
+-    __atomic_store_n(&hdr->tail, tail, __ATOMIC_RELEASE);
+     rs->bytes_total += drained;
+     total_bytes     += drained;
+     return drained;
+diff --git a/tests/child-spawn/parent_pd.c b/tests/child-spawn/parent_pd.c
+index de2576e..b94bf6d 100644
+--- a/tests/child-spawn/parent_pd.c
++++ b/tests/child-spawn/parent_pd.c
+@@ -946,6 +946,7 @@ void pd_main(seL4_CPtr endpoint, seL4_CPtr nameserver)
+     }
+ #endif
+     for (unsigned i = 1; i <= AOS_CHILD_GENERATIONS; i++) run_generation(i);
++    serial_log_puts(&log_channel, "[child-spawn-parent] lab private collector snapshot\n");
+     report_peer("peer-phases ", 0, &slowest[0]);
+     report_peer("peer-phases ", 1, &slowest[1]);
+ #ifdef AGENTOS_TRACE_PAIRED
+diff --git a/tests/platform/test_log_serial.c b/tests/platform/test_log_serial.c
+index f0b2a62..81032c2 100644
+--- a/tests/platform/test_log_serial.c
++++ b/tests/platform/test_log_serial.c
+@@ -12,6 +12,8 @@ static char output[4096];
+ static size_t output_len;
+ static unsigned write_calls;
+ static bool truncate_ack;
++static bool reuse;
++static void append_ring(unsigned slot, const char *text);
+ 
+ void log_serial_capture(char c)
+ {
+@@ -30,6 +32,15 @@ void log_serial_call(seL4_CPtr ep, const sel4_msg_t *req, sel4_msg_t *rep)
+         assert(req->length == 8);
+         assert(data_rd32(req->data, 4) <= SERIAL_MAX_WRITE_BYTES);
+         write_calls++;
++        if (reuse) {
++            reuse = false;
++            ld_ring_header_t *h = (ld_ring_header_t *)rings;
++            assert(h->tail == h->head);
++            /* Fill the just-released space while output of the first
++             * record is still in progress. Poison the old storage. */
++            memset(rings + RING_HEADER_SIZE, '!', RING_BUF_SIZE);
++            append_ring(0, "new\n");
++        }
+     }
+     rep->opcode = log_serial_driver_call(req->opcode, req->length, req->data,
+                                         &rep->length, rep->data);
+@@ -112,6 +123,20 @@ int main(void)
+     assert(output_len == sizeof(expected) - 1);
+     assert(memcmp(output, expected, output_len) == 0);
+     assert(hdr->tail == hdr->head);
++    setup();
++    hdr->head = hdr->tail = RING_BUF_SIZE - 2;
++    append_ring(0, "one\ntwo\n");
++    reuse = true;
++    assert(flush_ring(0, 13) == SEL4_ERR_OK);
++    assert(!reuse && hdr->head != hdr->tail);
++    const char captured[] = "\033[36m[log_drain]\033[0m one\n"
++                            "\033[36m[log_drain]\033[0m two\n"
++                            "\033[36m[log_drain]\033[0m new\n";
++    assert(output_len == 2 * (sizeof(captured) - 1) / 3);
++    assert(flush_ring(0, 13) == SEL4_ERR_OK);
++    assert(hdr->head == hdr->tail && output_len == sizeof(captured) - 1);
++    assert(!memcmp(output, captured, output_len));
++
+ 
+     /* Partial lines stay with their owner, even when slots register out of order. */
+     setup();

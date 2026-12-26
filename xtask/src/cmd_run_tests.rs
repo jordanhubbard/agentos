@@ -125,6 +125,8 @@ fn spawn_qemu_test_image(
         ),
     };
 
+    #[cfg(target_os = "linux")]
+    crate::cmd_test::bind_to_launcher(&mut cmd);
     let child = cmd
         .stdout(log_file.try_clone()?)
         .stderr(log_file)
@@ -177,10 +179,73 @@ pub fn parse_tap_done(output: &str) -> Option<TapStatus> {
     None
 }
 
+// Other boards can emit a root-only smoke plan. AArch64 must exercise
+// every live service, including the bytes emitted through the new slot.
+const ARM_CONTRACT: &str = "\
+TAP version 14
+ok 1 - eventbus: STATUS returns ok
+ok 2 - eventbus: SUBSCRIBE returns ok or already-subscribed
+ok 3 - eventbus: UNSUBSCRIBE returns ok or not-found
+ok 4 - eventbus: INIT returns ok or busy
+ok 5 - eventbus: STATUS still ok after ops
+ok 6 - serial_pd: OPEN independent slot
+ok 7 - serial_pd: CONFIGURE 115200
+ok 8 - serial_pd: reject truncated WRITE
+# serial-slot-probe
+ok 9 - serial_pd: WRITE shared slot
+ok 10 - serial_pd: READ zero limit
+ok 11 - serial_pd: STATUS exact transmit count
+ok 12 - serial_pd: CLOSE
+ok 13 - serial_pd: reject closed slot
+ok 14 - serial_pd: reopened slot sees 38400
+ok 15 - serial_pd: shared rate restored to 115200
+ok 16 - log_drain: STATUS returns ok
+ok 17 - log_drain: WRITE returns ok, inval, or exists
+ok 18 - log_drain: STATUS still ok after WRITE
+1..18
+# passed: 18
+# failed: 0
+TAP_DONE:0
+";
+
+const X86_BOOT: &str =
+    "TAP version 14\nok 1 - root task booted current board topology\n1..1\nTAP_DONE:0\n";
+
+fn check_transcript(output: &str, expected: &str) -> Result<()> {
+    // Ignore interleaved diagnostics from unrelated PDs. Preserve order
+    // and multiplicity of all contract records, including failure lines.
+    let records = output.lines().map(str::trim).filter(|line| {
+        [
+            "TAP ",
+            "ok ",
+            "not ok",
+            "1..",
+            "# passed:",
+            "# failed:",
+            "# serial-slot-probe",
+            "Bail out!",
+            "TAP_DONE:",
+        ]
+        .iter()
+        .any(|prefix| line.starts_with(prefix))
+    });
+    anyhow::ensure!(
+        records.eq(expected.lines()),
+        "incomplete or contradictory board transcript"
+    );
+    Ok(())
+}
+
 fn report_tap_result(output: &str, board: &str) -> Result<()> {
     match parse_tap_done(output) {
         Some(TapStatus::Pass) => {
-            println!("PASS [board={}]: TAP_DONE:0", board);
+            let (expected, scope) = match board {
+                "qemu_virt_aarch64" => (ARM_CONTRACT, "18 service assertions"),
+                "x86_64_generic" => (X86_BOOT, "root boot only"),
+                _ => anyhow::bail!("unsupported TAP board {board}"),
+            };
+            check_transcript(output, expected)?;
+            println!("PASS [board={board}]: TAP_DONE:0 ({scope})");
             Ok(())
         }
         Some(TapStatus::Fail(code)) => {
@@ -216,5 +281,31 @@ mod tests {
             parse_tap_done("TAP version 14\nok 1 - still running\n"),
             None
         );
+    }
+
+    #[test]
+    fn arm_requires_observed_slot_and_complete_contract() {
+        let board = "qemu_virt_aarch64";
+        let live = ARM_CONTRACT.replace("ok 2 -", "[rt] boot complete\nok 2 -");
+        assert!(report_tap_result(&live, board).is_ok());
+        for bad in [
+            "TAP_DONE:0\n".to_owned(),
+            ARM_CONTRACT.replace("# serial-slot-probe", ""),
+            ARM_CONTRACT.replace("ok 8 -", "not ok 8 -"),
+            ARM_CONTRACT.replace("1..18", "1..16"),
+            ARM_CONTRACT.replace("reopened slot sees 38400", "reopened slot sees 115200"),
+            ARM_CONTRACT.replace("# failed: 0", "# failed: 1"),
+            format!("{ARM_CONTRACT}TAP_DONE:1\n"),
+        ] {
+            assert!(report_tap_result(&bad, board).is_err());
+        }
+    }
+
+    #[test]
+    fn root_boot_cannot_substitute_for_contracts() {
+        assert!(report_tap_result(X86_BOOT, "x86_64_generic").is_ok());
+        assert!(report_tap_result(X86_BOOT, "qemu_virt_aarch64").is_err());
+        assert!(report_tap_result(ARM_CONTRACT, "x86_64_generic").is_err());
+        assert!(report_tap_result("TAP_DONE:0", "x86_64_generic").is_err());
     }
 }

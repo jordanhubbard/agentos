@@ -1,0 +1,1 @@
+fda9d4d8. Three unmodified test-trace-equal Arm boots using updated dispatcher. Require protocol, compare identical work against strict rate and tail limits. Preserve misses, no qualification credit.

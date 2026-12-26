@@ -1,0 +1,6 @@
+--- a/xtask/src/qualification/quorum.rs
++++ b/xtask/src/qualification/quorum.rs
+@@ -588,2 +588,3 @@
+         let id = &self.instance;
++        let cut = format!("{}{}", if cut.starts_with('0') { "1" } else { "0" }, &cut[1..]);
+         let mut compare = format!(

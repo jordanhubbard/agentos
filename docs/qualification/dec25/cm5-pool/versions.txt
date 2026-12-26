@@ -1,0 +1,19 @@
+Linux x86_64
+gcc (Ubuntu 15.2.0-16ubuntu1) 15.2.0
+MPICH Version:      4.3.2
+MPICH Release date: Mon Oct  6 11:14:20 AM CDT 2025
+MPICH ABI:          17:2:5
+MPICH Device:       ch4:ucx
+SPIRV-Tools v2026.1 unknown hash, 2026-02-06T09:16:33+00:00
+Target: SPIR-V 1.6
+	deviceName         = llvmpipe (LLVM 22.1.2, 256 bits)
+	driverName         = llvmpipe
+	driverInfo         = Mesa 26.2.4-1ubuntu1~26.04.1 (LLVM 22.1.2)
+libmpich-dev_4.3.2-2_amd64.deb
+libmpich12_4.3.2-2_amd64.deb
+libucx0_1.20.0+ds-4ubuntu2_amd64.deb
+mpich_4.3.2-2_amd64.deb
+spirv-tools_2026.1-1_amd64.deb
+ucx-utils_1.20.0+ds-4ubuntu2_amd64.deb
+e3d010200d4ea13dc11e5e5f53af5400f17810d7750566ae066c8230c168aeb5  runs/check
+f15675493dfdf5ed791fed5643b38b62e1631edf22bd47355813bdfca78dc80a  runs/affine.spv

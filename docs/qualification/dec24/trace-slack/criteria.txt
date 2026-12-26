@@ -1,0 +1,8 @@
+#492 2b2701e9. Investigate host timer slack with process-local inheritance.
+Alternate 50000 and 1 ns in AB BA AB order for three replicates each.
+Require main and vCPU thread readback with matching QEMU launch PID,
+a single image, 100 paired generations per successful boot, pressure,
+authorization, 32 losses, recovery, all one second deadlines, original
+rate loss <5% and p99 increase <10% in direct, batch and combined modes.
+Exclude diagnostic launcher from qualification. Keep misses, no change
+to defaults without successful replication and ordinary 30-boot gate.

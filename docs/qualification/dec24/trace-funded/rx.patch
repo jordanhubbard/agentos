@@ -1,0 +1,41 @@
+--- a/tests/child-spawn/parent_pd.c
++++ b/tests/child-spawn/parent_pd.c
+@@ -539,6 +539,7 @@
+             serial_log_putc(&log_channel, 10);
+             fail("[child-spawn-parent] FAIL IRQ status\n");
+         }
++        status_parity(&req);
+         req.opcode = MSG_SERIAL_READ;
+         req.length = 8;
+         serial_log_wr32(req.data, 4, SERIAL_SHMEM_SLOT_STRIDE);
+@@ -1198,6 +1199,30 @@
+         serial_log_rd32(answer.data, 0) != SERIAL_OK)
+         fail("[child-spawn-parent] FAIL serial quota release\n");
+     serial_log_puts(&log_channel, "[child-spawn-parent] OK: serial quota denied and capacity restored\n");
++    /* The second owned slot has just closed. Neither the retired
++     * slot nor the collector slot may return status fields. */
++    for (unsigned i = 0; i < 2; ++i) {
++        serial_log_wr32(probe.data, 0, i ? slot : 0);
++        status_call(&probe, &answer);
++        if (answer.opcode != SEL4_ERR_BAD_ARG || answer.length != 4 ||
++            serial_log_rd32(answer.data, 0) != SERIAL_ERR_BAD_SLOT)
++            fail("[child-spawn-parent] FAIL compact slot after close\n");
++    }
++    /* A legacy CLOSE sent with a compact label has no effect. */
++    seL4_SetMR(0, MSG_SERIAL_CLOSE);
++    seL4_SetMR(1, sizeof(struct serial_req_close));
++    seL4_SetMR(2, log_channel.slot);
++    seL4_MessageInfo_t rejected_close = seL4_Call(log_channel.ep,
++        seL4_MessageInfo_new(SERIAL_STATUS_V1, 0, 0, _SEL4_MR_COUNT));
++    if (seL4_MessageInfo_get_label(rejected_close) != SEL4_ERR_BAD_ARG ||
++        seL4_MessageInfo_get_length(rejected_close) != SERIAL_STATUS_WORDS ||
++        seL4_GetMR(0) || seL4_GetMR(1) || seL4_GetMR(2))
++        fail("[child-spawn-parent] FAIL compact label confusion\n");
++    probe.opcode = MSG_SERIAL_STATUS;
++    probe.length = sizeof(struct serial_req_status);
++    serial_log_wr32(probe.data, 0, log_channel.slot);
++    status_parity(&probe);
++    serial_log_puts(&log_channel, "[child-spawn-parent] lab IRQ parity and closed slot verified\n");
+     /* A valid owned slot alone must never confer baud control. Only
+      * the dedicated IRQ image endows this caller with input. */
+     sel4_msg_t control = {.opcode = MSG_SERIAL_CONFIGURE,

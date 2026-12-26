@@ -1,0 +1,44 @@
+{
+  "suite": "checkpoint-fp-move",
+  "passed": true,
+  "cleanup": {
+    "children_remaining": 0,
+    "owner_lost": false,
+    "reaped": [],
+    "scratch_removed": true,
+    "worker_status": "exit status: 0"
+  },
+  "evidence": {
+    "activated": true,
+    "released": true,
+    "switch_connected": true,
+    "instance": "18f34080518046f2",
+    "cut": "5341e827f17d15feffd784315c6c9943d17192a0a1953f726f5f5de7329b89c0",
+    "disk_sha256": "04e980066fe9a86eabd84b809bc92669a86478fa3dfd87a0e422f7fda6ff6e65",
+    "application_us": 4969315,
+    "records": {
+      "http_retry_seen": false,
+      "acknowledged": 22,
+      "visibility_gap": {
+        "max_ns": 5796207371,
+        "min_ns": 5786057135,
+        "source_index": 8,
+        "source_uncertainty_ns": 5086657,
+        "target_index": 9,
+        "target_uncertainty_ns": 5063579
+      }
+    },
+    "execution": {
+      "dispatch_ms": 3595,
+      "awake_ms": 10853,
+      "challenge_ms": 26759
+    },
+    "export": {
+      "format": "arm64-le-v7-el0",
+      "ram_sha256": "e64928bad6ceee105d97771092d1130f12cef7659e9f95c4e8435558ae7c869a"
+    },
+    "readback": {
+      "ram_sha256": "e64928bad6ceee105d97771092d1130f12cef7659e9f95c4e8435558ae7c869a"
+    }
+  }
+}

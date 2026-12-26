@@ -1,0 +1,11 @@
+{"event":{"claim_revision":13,"issued_revision":12,"replay_denied":true,"supervised_create":"bddc46c03f72ed8d3a29a93411599787"},"us":34093151}
+{"event":{"bytes":67108864,"records":1,"requests":1,"sha256":"32ca7ad2cba0fa7e69c7f8cff2a9e070b2847b0d3b405e89b973050ec2648119","verified_disk":"bddc46c03f72ed8d3a29a93411599787"},"us":58243275}
+{"event":{"actor":"controller","from":"bddc46c03f72ed8d3a29a93411599787","instance":"node-test","launch_to_reap_us":38011,"result":"SUCCESS","to":"released","transaction":"txn-15","wait":"pidfd"},"us":58290132}
+{"event":{"actor":"controller","from":"bddc46c03f72ed8d3a29a93411599787","instance":"node-test","launch_to_reap_us":26544,"result":"FAILURE","to":"released","transaction":"txn-16","wait":"pidfd"},"us":58321383}
+{"event":{"attempt":"e3785137fd97067cf44c9be965a5df26","digest":"32ca7ad2cba0fa7e69c7f8cff2a9e070b2847b0d3b405e89b973050ec2648119","parent":"bddc46c03f72ed8d3a29a93411599787"},"us":65738267}
+{"event":{"claim_revision":26,"issued_revision":25,"replay_denied":true,"supervised_create":"e3785137fd97067cf44c9be965a5df26"},"us":65853598}
+{"event":{"bytes":67108864,"records":3,"requests":1,"sha256":"856e174ee38258b86157a72b6782ac6d10125090bdd49d4f086aa0ae711e0f81","verified_disk":"e3785137fd97067cf44c9be965a5df26"},"us":96497990}
+{"event":{"actor":"controller","from":"bddc46c03f72ed8d3a29a93411599787","instance":"node-test","launch_to_reap_us":29716,"result":"SUCCESS","to":"replace-digest","transaction":"txn-33","wait":"pidfd"},"us":96535759}
+{"event":{"actor":"controller","from":"bddc46c03f72ed8d3a29a93411599787","instance":"node-test","launch_to_reap_us":26668,"result":"FAILURE","to":"reject-release","transaction":"txn-34","wait":"pidfd"},"us":96570665}
+{"event":{"actor":"controller","from":"bddc46c03f72ed8d3a29a93411599787","instance":"node-test","launch_to_reap_us":26900,"result":"SUCCESS","to":"retain-claim","transaction":"txn-35","wait":"pidfd"},"us":96607520}
+{"event":{"parent":"bddc46c03f72ed8d3a29a93411599787","parent_damage":"parent-digest","published":false,"retained":"4056aea9f9a3caec748ee365fe179ef6f78e10636bcda2987d3648952b0184aa-2-cc03175e7a8e88c0d01511b2634f64ae-e3785137fd97067cf44c9be965a5df26"},"us":96613203}

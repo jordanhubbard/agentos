@@ -1,0 +1,14 @@
+--- a/xtask/src/cmd_test.rs
++++ b/xtask/src/cmd_test.rs
+@@ -4355,6 +4355,11 @@
+                     "loader,file={},addr=0x48000000",
+                     build_image.display()
+                 ));
++            if trace_paired() {
++                let slack = std::fs::read_to_string("/proc/self/timerslack_ns")?;
++                eprintln!("[xtask:test] timer slack ns={}", slack.trim());
++                c.arg("-plugin").arg(std::env::var("AOS_SCHED_PROBE").expect("probe path"));
++            }
+             if use_kvm {
+                 c.arg("-enable-kvm");
+             } else if fast {

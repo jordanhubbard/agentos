@@ -1,0 +1,1 @@
+Extend the existing three waves of eight QEMU boards to select the ordinary parent without changing bare --peer-pressure. Reject invalid profile selection, wrong board, conflicting flags and trace variants. Require stable image hashes and 24/24 functional passes at unchanged deadlines. Save every attempted wave even if the test stops early. No trace cost claim from this mode.

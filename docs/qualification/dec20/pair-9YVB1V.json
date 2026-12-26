@@ -1,0 +1,38 @@
+{
+  "elapsed_ms": 77068,
+  "error": null,
+  "evidence": {
+    "arm": {
+      "fat_refusals": [
+        "missing",
+        "changed",
+        "extended"
+      ],
+      "overgrants_detected": [
+        "read",
+        "write",
+        "cpu"
+      ],
+      "pi5b": "FAT readback only, physical boot pending",
+      "qemu": [
+        "agentos.img with loader.elf",
+        "diagnostic.img",
+        "virt U-Boot FAT boot"
+      ]
+    },
+    "bundle": "/home/jkh/.cache/agentos/next.ftY9dNpZ/period/media2/_build/evidence/pair-9YVB1V/diagnostics",
+    "cluster_installer": false,
+    "pc99": {
+      "disk": "/home/jkh/.cache/agentos/next.ftY9dNpZ/period/media2/_build/evidence/pair-9YVB1V/pc99/agentos-pc99.raw",
+      "disk_sha256": "dbaf1a4440836beac80036eaff9deb3ca74884770bcfbafab5746c2b2ed7fa11",
+      "image": "/home/jkh/.cache/agentos/next.ftY9dNpZ/period/media2/_build/evidence/pair-9YVB1V/pc99/agentos-pc99.iso",
+      "rejected_pd": "nameserver",
+      "scope": "PC99 QEMU UEFI DVD, USB and GPT disk diagnostic",
+      "sha256": "ad407d20bf75d2dea43719014190ecc090478ef3c40b1fd45c941b5eff0ad947"
+    },
+    "physical_boot_tested": false
+  },
+  "passed": true,
+  "schema": 1,
+  "suite": "pair"
+}

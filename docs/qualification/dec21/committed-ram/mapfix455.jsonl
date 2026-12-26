@@ -1,0 +1,14 @@
+{"event":{"bytes":8192,"gateway":3524827,"instance":"18f36c60f0d12b69","phase":"gateway-held"},"us":59547268}
+{"event":{"disk":"1bbd67cc50fbc9f9371086d6a17209237d884e34f9f8dfd5d96052237bec2823","old_connection_denied":true,"phase":"provider-retired","write_denied":true},"us":91273228}
+{"event":{"cut":"b38be13f5d104e7c138684eedadd6af4acf29d714e29511becbb01e1895dece4","pages":[131072,231,36],"phase":"supervised-precopy","ram_sha256":"57052d438a63a08008f608518b5c7b7033d31c71a31e5cc7abca18471f7fd4bd","seal_us":769811},"us":91371839}
+{"event":{"bytes":536870912,"children":[3637173,3637158],"cut":"b38be13f5d104e7c138684eedadd6af4acf29d714e29511becbb01e1895dece4","elapsed_us":502975,"frames":256,"phase":"sealed-frames-loaded","pin":"70bef8dfd50e4b775a6fe9d9154a791d9f12396de114d25c5b075a56ec669c01","ram_sha256":"57052d438a63a08008f608518b5c7b7033d31c71a31e5cc7abca18471f7fd4bd"},"us":91982287}
+{"event":{"gateway":3524827,"held_us":32441511,"phase":"gateway-retained"},"us":91988767}
+{"event":{"disk_us":85779,"parallel":true,"phase":"fp-stage","pid":3637173,"ram_us":251305,"ready_us":68290,"recovery_readback":true,"total_us":251434},"us":92399318}
+{"event":{"load_us":177492,"negative_us":203879,"phase":"fp-submit","pid":3637173},"us":92806252}
+{"event":{"elapsed_ms":2435,"parallel_verify":true,"phase":"verified-before-activation","verify_us":34035},"us":93455870}
+{"event":{"disk":"1bbd67cc50fbc9f9371086d6a17209237d884e34f9f8dfd5d96052237bec2823","phase":"destination-readback","point":"early","probe_write_denied":true,"provider":3637158},"us":93586614}
+{"event":{"activated":false,"cut":"b38be13f5d104e7c138684eedadd6af4acf29d714e29511becbb01e1895dece4","epoch":3,"phase":"commit"},"us":93839555}
+{"event":{"disk_sha256":"1bbd67cc50fbc9f9371086d6a17209237d884e34f9f8dfd5d96052237bec2823","phase":"committed-disk-verified","pid":3637173},"us":93887367}
+{"event":{"frames":[0,1],"phase":"committed-map-swapped"},"us":93893052}
+{"event":{"disk":"1bbd67cc50fbc9f9371086d6a17209237d884e34f9f8dfd5d96052237bec2823","phase":"destination-readback","point":"committed","probe_write_denied":true,"provider":3637158},"us":93960366}
+{"event":{"cut":"b38be13f5d104e7c138684eedadd6af4acf29d714e29511becbb01e1895dece4","elapsed_us":106,"error":"committed receiver frame map changed","nic_idle":true,"paused":true,"phase":"committed-ram-rejected","pid":3637173},"us":93967240}

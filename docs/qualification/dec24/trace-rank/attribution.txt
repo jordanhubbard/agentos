@@ -1,0 +1,2 @@
+30 boots, direct rate misses 14, p99 misses 9, at or above limit through IPC 7, direct passes 11, all passes 9
+test archived_paired_direct_cost_attribution ... ok

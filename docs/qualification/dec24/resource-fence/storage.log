@@ -1,0 +1,18 @@
+[promotion]
+ready
+stopped 60 66
+[independent-read]
+ready
+stopped 74 80
+[barrier-arbiter]
+armed
+ownership committed
+[barrier-beta]
+start pending
+start permitted
+[barrier-storage]
+grant pending
+applied
+[barrier-network]
+grant pending
+applied

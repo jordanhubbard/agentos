@@ -1,0 +1,207 @@
+{"run":"checkpoint-fp-guest-djjy4Z","us":19239051,"event":{"image":"61c216523ea5fc6e894724649f164d3dec0d4b96d6d48e554b3604fa9349de29","instance":"18f326e4360de5bd","qemu":"QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)\nCopyright (c) 2003-2025 Fabrice Bellard and the QEMU Project developers"}}
+{"run":"checkpoint-fp-guest-djjy4Z","us":27950082,"event":{"from":null,"instance":"18f326e4360de5bd","result":"SUCCESS","to":"source-1","transaction":"txn-1"}}
+{"run":"checkpoint-fp-guest-djjy4Z","us":27976406,"event":{"from":null,"instance":"18f326e4360de5bd","result":"FAILURE","to":"duplicate","transaction":"txn-2"}}
+{"run":"checkpoint-fp-guest-djjy4Z","us":29549231,"event":{"from":"source-1","instance":"18f326e4360de5bd","result":"SUCCESS","to":"running-1","transaction":"txn-3"}}
+{"run":"checkpoint-fp-guest-djjy4Z","us":36282465,"event":{"from":"running-1","instance":"18f326e4360de5bd","result":"SUCCESS","to":"admitted-1","transaction":"txn-4"}}
+{"run":"checkpoint-fp-guest-djjy4Z","us":56337420,"event":{"from":"admitted-1","instance":"18f326e4360de5bd","result":"SUCCESS","to":"reserved-1","transaction":"txn-5"}}
+{"run":"checkpoint-fp-guest-djjy4Z","us":56363206,"event":{"from":"admitted-1","instance":"18f326e4360de5bd","result":"FAILURE","to":"reserved-1","transaction":"txn-6"}}
+{"run":"checkpoint-fp-guest-djjy4Z","us":77495798,"event":{"execute":true,"receiver_image":"d0fb31d541300dff9b688b56c1e1f32aa751352f5cb7a53766602923f657d725"}}
+{"run":"checkpoint-fp-guest-djjy4Z","us":96285060,"event":{"elf":"9af8c73abf6ca66f5efa596e56cf05d681deb2d1cfc8ad7efb00d016a9600d40","package_sha256":"44f6c412851077b8aa27db76f277571ca352b5d91f728125665f4be734cc10b5","phase":"fp-armed","pid":187}}
+{"run":"checkpoint-fp-guest-djjy4Z","passed":false,"error":"MSG_CC_SUSPEND_GUEST failed: timed out reading CC frame after 0 bytes","elapsed_ms":156390,"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 1"}}
+{"run":"checkpoint-fp-guest-oZzBGU","us":20933201,"event":{"image":"caf9cb897773046175193e27499420acb484665f65940e03961af4a116b5a80a","instance":"18f326f4481e4817","qemu":"QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)\nCopyright (c) 2003-2025 Fabrice Bellard and the QEMU Project developers"}}
+{"run":"checkpoint-fp-guest-oZzBGU","us":29232644,"event":{"from":null,"instance":"18f326f4481e4817","result":"SUCCESS","to":"source-1","transaction":"txn-1"}}
+{"run":"checkpoint-fp-guest-oZzBGU","us":29264530,"event":{"from":null,"instance":"18f326f4481e4817","result":"FAILURE","to":"duplicate","transaction":"txn-2"}}
+{"run":"checkpoint-fp-guest-oZzBGU","us":30994237,"event":{"from":"source-1","instance":"18f326f4481e4817","result":"SUCCESS","to":"running-1","transaction":"txn-3"}}
+{"run":"checkpoint-fp-guest-oZzBGU","us":36130203,"event":{"from":"running-1","instance":"18f326f4481e4817","result":"SUCCESS","to":"admitted-1","transaction":"txn-4"}}
+{"run":"checkpoint-fp-guest-oZzBGU","us":55695527,"event":{"from":"admitted-1","instance":"18f326f4481e4817","result":"SUCCESS","to":"reserved-1","transaction":"txn-5"}}
+{"run":"checkpoint-fp-guest-oZzBGU","us":55726566,"event":{"from":"admitted-1","instance":"18f326f4481e4817","result":"FAILURE","to":"reserved-1","transaction":"txn-6"}}
+{"run":"checkpoint-fp-guest-oZzBGU","us":76953794,"event":{"execute":true,"receiver_image":"96475e3c8b6e3e72525109ca8fb9cc9e8bf1f8004ee0f3ec2a9f2a46f0abebe5"}}
+{"run":"checkpoint-fp-guest-oZzBGU","us":95547524,"event":{"elf":"9af8c73abf6ca66f5efa596e56cf05d681deb2d1cfc8ad7efb00d016a9600d40","package_sha256":"48472eb1e9f511799026ac74307ef35c283c133e223915ce34b481f77bbb0a0a","phase":"fp-armed","pid":187}}
+{"run":"checkpoint-fp-guest-oZzBGU","passed":false,"error":"MSG_CC_SUSPEND_GUEST failed: timed out reading CC frame after 0 bytes","elapsed_ms":155662,"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 1"}}
+{"run":"checkpoint-fp-board-8UsVd4","us":20615241,"event":{"image":"8d75e744e7cd2f4140523d00b9819f8d191f846e49510823eb19dcfd30020b44","instance":"18f326ffbf1f068e","qemu":"QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)\nCopyright (c) 2003-2025 Fabrice Bellard and the QEMU Project developers"}}
+{"run":"checkpoint-fp-board-8UsVd4","us":45741376,"event":{"elf":"9af8c73abf6ca66f5efa596e56cf05d681deb2d1cfc8ad7efb00d016a9600d40","package_sha256":"33efbee80367c3de2a8b8de925d6211315dde4af32518c309fb3ebbce93ada80","phase":"fp-armed","pid":154}}
+{"run":"checkpoint-fp-board-8UsVd4","passed":false,"error":"MSG_CC_SUSPEND_GUEST failed: timed out reading CC frame after 0 bytes","elapsed_ms":105809,"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 1"}}
+{"run":"checkpoint-fp-board-OSwu4W","us":19979270,"event":{"image":"488011f872eb479a13cc5032fa2c19dddb715eb643a1d0c5b94edff7851ced4f","instance":"18f3270d55b2addf","qemu":"QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)\nCopyright (c) 2003-2025 Fabrice Bellard and the QEMU Project developers"}}
+{"run":"checkpoint-fp-board-OSwu4W","us":46086978,"event":{"elf":"9af8c73abf6ca66f5efa596e56cf05d681deb2d1cfc8ad7efb00d016a9600d40","package_sha256":"aeec2ff8e64c9cc40f76d90ec401a20255a36907a7410cd2da3559ab216b79ee","phase":"fp-armed","pid":154}}
+{"run":"checkpoint-fp-board-OSwu4W","passed":false,"error":"MSG_CC_SUSPEND_GUEST failed: timed out reading CC frame after 0 bytes","elapsed_ms":106136,"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 1"}}
+{"run":"checkpoint-fp-board-xZ0t0D","us":20454346,"event":{"image":"0fe9f117d5f60aa2e99c7ae6f8a372c90964ee27d2b520987e95c64eea555e9c","instance":"18f327113a13b200","qemu":"QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)\nCopyright (c) 2003-2025 Fabrice Bellard and the QEMU Project developers"}}
+{"run":"checkpoint-fp-board-xZ0t0D","us":45597984,"event":{"elf":"9af8c73abf6ca66f5efa596e56cf05d681deb2d1cfc8ad7efb00d016a9600d40","package_sha256":"ea6df073c6b5c142b8f03acfb6d6553b0bf306294df84fb77129879a416b90bc","phase":"fp-armed","pid":155}}
+{"run":"checkpoint-fp-board-xZ0t0D","us":45724997,"event":{"attempt":1,"in_loop":true,"mode":0,"occupied":0,"pc":4260096,"phase":"fp-cut"}}
+{"run":"checkpoint-fp-board-xZ0t0D","us":45730541,"event":{"matched":true,"phase":"fp-bank","sha256":"759e3f0d8c35ffef97a33b643cff7a5d8d1d66c61f6e9d08acbb764cb532079e","stage":"source-cut"}}
+{"run":"checkpoint-fp-board-xZ0t0D","us":45772369,"event":{"matched":true,"phase":"fp-bank","sha256":"759e3f0d8c35ffef97a33b643cff7a5d8d1d66c61f6e9d08acbb764cb532079e","stage":"source"}}
+{"run":"checkpoint-fp-board-xZ0t0D","us":48111971,"event":{"migration":{"downtime":1,"ram":{"dirty-pages-rate":0,"dirty-sync-count":3,"dirty-sync-missed-zero-copy":0,"downtime-bytes":216819731,"duplicate":505367,"mbps":1082.2955810473816,"multifd-bytes":0,"normal":51723,"normal-bytes":211857408,"page-size":4096,"pages-per-second":2332510,"postcopy-bytes":0,"postcopy-requests":0,"precopy-bytes":0,"remaining":0,"total":2281840640,"transferred":217000264},"setup-time":1,"status":"completed","total-time":1605},"owner":null,"phase":"source-reaped"}}
+{"run":"checkpoint-fp-board-xZ0t0D","us":50818300,"event":{"damage":false,"expected":"759e3f0d8c35ffef97a33b643cff7a5d8d1d66c61f6e9d08acbb764cb532079e","matched":true,"observed":"759e3f0d8c35ffef97a33b643cff7a5d8d1d66c61f6e9d08acbb764cb532079e","phase":"fp-result"}}
+{"run":"checkpoint-fp-board-xZ0t0D","passed":true,"error":null,"elapsed_ms":53744,"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 0"}}
+{"run":"checkpoint-replica-tN2Qyt","us":19180848,"event":{"image":"4a1efc6e0fea26cff2b52e53d319379a89c50e2bb401ba4f7dc2735f3fcb18dc","instance":"18f326bdb92d226e","qemu":"QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)\nCopyright (c) 2003-2025 Fabrice Bellard and the QEMU Project developers"}}
+{"run":"checkpoint-replica-tN2Qyt","us":25215210,"event":{"from":null,"instance":"18f326bdb92d226e","result":"SUCCESS","to":"source-1","transaction":"txn-1"}}
+{"run":"checkpoint-replica-tN2Qyt","us":25281562,"event":{"from":null,"instance":"18f326bdb92d226e","result":"FAILURE","to":"duplicate","transaction":"txn-2"}}
+{"run":"checkpoint-replica-tN2Qyt","us":26943097,"event":{"from":"source-1","instance":"18f326bdb92d226e","result":"SUCCESS","to":"running-1","transaction":"txn-3"}}
+{"run":"checkpoint-replica-tN2Qyt","us":33685709,"event":{"from":"running-1","instance":"18f326bdb92d226e","result":"SUCCESS","to":"admitted-1","transaction":"txn-4"}}
+{"run":"checkpoint-replica-tN2Qyt","us":53592666,"event":{"from":"admitted-1","instance":"18f326bdb92d226e","result":"SUCCESS","to":"reserved-1","transaction":"txn-5"}}
+{"run":"checkpoint-replica-tN2Qyt","us":53618314,"event":{"from":"admitted-1","instance":"18f326bdb92d226e","result":"FAILURE","to":"reserved-1","transaction":"txn-6"}}
+{"run":"checkpoint-replica-tN2Qyt","us":73489052,"event":{"execute":true,"receiver_image":"0a05bf879124a744e8a9e606543d0a9af94adc09beec819656c8ed4748ed18f6"}}
+{"run":"checkpoint-replica-tN2Qyt","us":91913203,"event":{"board_stream":false,"phase":"source-reaped"}}
+{"run":"checkpoint-replica-tN2Qyt","us":91975078,"event":{"from":"reserved-1","instance":"18f326bdb92d226e","result":"SUCCESS","to":"staged-1","transaction":"txn-7"}}
+{"run":"checkpoint-replica-tN2Qyt","us":93774737,"event":{"from":"staged-1","instance":"18f326bdb92d226e","result":"FAILURE","to":"target-2","transaction":"txn-8"}}
+{"run":"checkpoint-replica-tN2Qyt","us":93874356,"event":{"from":"staged-1","instance":"18f326bdb92d226e","result":"SUCCESS","to":"target-2","transaction":"txn-9"}}
+{"run":"checkpoint-replica-tN2Qyt","us":93930704,"event":{"from":"staged-1","instance":"18f326bdb92d226e","result":"FAILURE","to":"target-2","transaction":"txn-10"}}
+{"run":"checkpoint-replica-tN2Qyt","us":93983060,"event":{"from":"target-2","instance":"18f326bdb92d226e","result":"FAILURE","to":"reverse-3","transaction":"txn-11"}}
+{"run":"checkpoint-replica-tN2Qyt","us":94335648,"event":{"elapsed_ms":3303,"phase":"dispatched"}}
+{"run":"checkpoint-replica-tN2Qyt","us":96990705,"event":{"elapsed_ms":5958,"phase":"application-receipt"}}
+{"run":"checkpoint-replica-tN2Qyt","us":99952563,"event":{"elapsed_ms":8920,"phase":"awake","pid":137,"uptime":58.05}}
+{"run":"checkpoint-replica-tN2Qyt","us":112940089,"event":{"from":"target-2","instance":"18f326bdb92d226e","result":"SUCCESS","to":null,"transaction":"txn-12"}}
+{"run":"checkpoint-replica-tN2Qyt","passed":true,"error":null,"elapsed_ms":112976,"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 0"}}
+{"run":"checkpoint-fp-guest-3VKfAZ","us":20536269,"event":{"image":"21fb3926ae2b4440a78129436b042b71d4b50c3dccfae5e8291e4a3189e9d3f7","instance":"18f327122038b215","qemu":"QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)\nCopyright (c) 2003-2025 Fabrice Bellard and the QEMU Project developers"}}
+{"run":"checkpoint-fp-guest-3VKfAZ","us":28616791,"event":{"from":null,"instance":"18f327122038b215","result":"SUCCESS","to":"source-1","transaction":"txn-1"}}
+{"run":"checkpoint-fp-guest-3VKfAZ","us":28643650,"event":{"from":null,"instance":"18f327122038b215","result":"FAILURE","to":"duplicate","transaction":"txn-2"}}
+{"run":"checkpoint-fp-guest-3VKfAZ","us":29803897,"event":{"from":"source-1","instance":"18f327122038b215","result":"SUCCESS","to":"running-1","transaction":"txn-3"}}
+{"run":"checkpoint-fp-guest-3VKfAZ","us":34934511,"event":{"from":"running-1","instance":"18f327122038b215","result":"SUCCESS","to":"admitted-1","transaction":"txn-4"}}
+{"run":"checkpoint-fp-guest-3VKfAZ","us":54373890,"event":{"from":"admitted-1","instance":"18f327122038b215","result":"SUCCESS","to":"reserved-1","transaction":"txn-5"}}
+{"run":"checkpoint-fp-guest-3VKfAZ","us":54404617,"event":{"from":"admitted-1","instance":"18f327122038b215","result":"FAILURE","to":"reserved-1","transaction":"txn-6"}}
+{"run":"checkpoint-fp-guest-3VKfAZ","us":74659474,"event":{"execute":true,"receiver_image":"84d9fcb664c2fc991581fdff409c0ada0976871ac942f08542f8b33e67a02499"}}
+{"run":"checkpoint-fp-guest-3VKfAZ","us":80697700,"event":{"extra_sc_bytes":6272,"receiver_period":"seven","short_services":["blk_virt","block_pd","net_pd","net_virt","serial_pd","serial_virt","virtio_blk"]}}
+{"run":"checkpoint-fp-guest-3VKfAZ","us":92761448,"event":{"elf":"9af8c73abf6ca66f5efa596e56cf05d681deb2d1cfc8ad7efb00d016a9600d40","package_sha256":"662123ab89ef4a55436fd81ae309135ff5b4ea568e222aa59b4d9fa97c1cc2e4","phase":"fp-armed","pid":185}}
+{"run":"checkpoint-fp-guest-3VKfAZ","us":92898146,"event":{"attempt":1,"in_loop":true,"mode":0,"occupied":0,"pc":4260096,"phase":"fp-cut"}}
+{"run":"checkpoint-fp-guest-3VKfAZ","us":93177439,"event":{"attempt":2,"in_loop":true,"mode":0,"occupied":0,"pc":4260096,"phase":"fp-cut"}}
+{"run":"checkpoint-fp-guest-3VKfAZ","us":93187263,"event":{"matched":true,"phase":"fp-bank","sha256":"dbccce591812affe334eb28f484f327f6a48a19f0649bd0ffc34b656dc4c2a7d","stage":"source-cut"}}
+{"run":"checkpoint-fp-guest-3VKfAZ","us":93230751,"event":{"matched":true,"phase":"fp-bank","sha256":"dbccce591812affe334eb28f484f327f6a48a19f0649bd0ffc34b656dc4c2a7d","stage":"source"}}
+{"run":"checkpoint-fp-guest-3VKfAZ","us":93871465,"event":{"board_stream":false,"phase":"source-reaped"}}
+{"run":"checkpoint-fp-guest-3VKfAZ","us":93903532,"event":{"from":"reserved-1","instance":"18f327122038b215","result":"SUCCESS","to":"staged-1","transaction":"txn-7"}}
+{"run":"checkpoint-fp-guest-3VKfAZ","us":93944776,"event":{"cut":"017caaf7b0e70980790c986f8586b81840d3109718a5dea3e716b898319cfd53","phase":"staged"}}
+{"run":"checkpoint-fp-guest-3VKfAZ","us":94385434,"event":{"byte":496,"phase":"fp-corruption-rejected"}}
+{"run":"checkpoint-fp-guest-3VKfAZ","us":94951407,"event":{"matched":true,"phase":"fp-bank","sha256":"dbccce591812affe334eb28f484f327f6a48a19f0649bd0ffc34b656dc4c2a7d","stage":"target"}}
+{"run":"checkpoint-fp-guest-3VKfAZ","us":95611730,"event":{"elapsed_ms":2845,"phase":"verified-before-activation"}}
+{"run":"checkpoint-fp-guest-3VKfAZ","us":95688079,"event":{"from":"staged-1","instance":"18f327122038b215","result":"FAILURE","to":"target-2","transaction":"txn-8"}}
+{"run":"checkpoint-fp-guest-3VKfAZ","us":95780842,"event":{"from":"staged-1","instance":"18f327122038b215","result":"SUCCESS","to":"target-2","transaction":"txn-9"}}
+{"run":"checkpoint-fp-guest-3VKfAZ","us":95859154,"event":{"from":"staged-1","instance":"18f327122038b215","result":"FAILURE","to":"target-2","transaction":"txn-10"}}
+{"run":"checkpoint-fp-guest-3VKfAZ","us":95896472,"event":{"from":"target-2","instance":"18f327122038b215","result":"FAILURE","to":"reverse-3","transaction":"txn-11"}}
+{"run":"checkpoint-fp-guest-3VKfAZ","us":96025041,"event":{"activated":false,"cut":"017caaf7b0e70980790c986f8586b81840d3109718a5dea3e716b898319cfd53","epoch":2,"phase":"commit"}}
+{"run":"checkpoint-fp-guest-3VKfAZ","us":96123546,"event":{"disk_sha256":"7f462f6f9031596bebd5c80e0af303900351c2d8d86c32b730227e9ef1c66360","phase":"committed-disk-verified","pid":3911299}}
+{"run":"checkpoint-fp-guest-3VKfAZ","us":96238825,"event":{"elapsed_ms":3472,"phase":"dispatched"}}
+{"run":"checkpoint-fp-guest-3VKfAZ","us":97801749,"event":{"elapsed_ms":5035,"phase":"application-receipt"}}
+{"run":"checkpoint-fp-guest-3VKfAZ","passed":false,"error":"guest rejected wake challenge, see awake.console","elapsed_ms":100324,"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 1"},"summary":null}
+{"run":"checkpoint-fp-guest-9HGTXo","us":19643107,"event":{"image":"8e1af1481ce01640a93fc168a97e206ec6adc2577ff84c56e7cbf28610cc92a6","instance":"18f3271d4ed0c508","qemu":"QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)\nCopyright (c) 2003-2025 Fabrice Bellard and the QEMU Project developers"}}
+{"run":"checkpoint-fp-guest-9HGTXo","us":26306157,"event":{"from":null,"instance":"18f3271d4ed0c508","result":"SUCCESS","to":"source-1","transaction":"txn-1"}}
+{"run":"checkpoint-fp-guest-9HGTXo","us":26331876,"event":{"from":null,"instance":"18f3271d4ed0c508","result":"FAILURE","to":"duplicate","transaction":"txn-2"}}
+{"run":"checkpoint-fp-guest-9HGTXo","us":27491499,"event":{"from":"source-1","instance":"18f3271d4ed0c508","result":"SUCCESS","to":"running-1","transaction":"txn-3"}}
+{"run":"checkpoint-fp-guest-9HGTXo","us":33990035,"event":{"from":"running-1","instance":"18f3271d4ed0c508","result":"SUCCESS","to":"admitted-1","transaction":"txn-4"}}
+{"run":"checkpoint-fp-guest-9HGTXo","us":56266900,"event":{"from":"admitted-1","instance":"18f3271d4ed0c508","result":"SUCCESS","to":"reserved-1","transaction":"txn-5"}}
+{"run":"checkpoint-fp-guest-9HGTXo","us":56297620,"event":{"from":"admitted-1","instance":"18f3271d4ed0c508","result":"FAILURE","to":"reserved-1","transaction":"txn-6"}}
+{"run":"checkpoint-fp-guest-9HGTXo","us":77193445,"event":{"execute":true,"receiver_image":"3fbe27870098a0506cf25024cf077c099936353a114407978f0faadd4c06eca1"}}
+{"run":"checkpoint-fp-guest-9HGTXo","us":83929769,"event":{"extra_sc_bytes":6272,"receiver_period":"seven","short_services":["blk_virt","block_pd","net_pd","net_virt","serial_pd","serial_virt","virtio_blk"]}}
+{"run":"checkpoint-fp-guest-9HGTXo","us":97394998,"event":{"elf":"9af8c73abf6ca66f5efa596e56cf05d681deb2d1cfc8ad7efb00d016a9600d40","package_sha256":"7692e9830d9a26a69006eddfb49c1636f0c4f3a32283722566ef40fbee7ccb7a","phase":"fp-armed","pid":187}}
+{"run":"checkpoint-fp-guest-9HGTXo","us":97412829,"event":{"attempt":1,"in_loop":false,"mode":5,"occupied":1,"pc":18446679973791808800,"phase":"fp-cut"}}
+{"run":"checkpoint-fp-guest-9HGTXo","us":97684853,"event":{"attempt":2,"in_loop":true,"mode":0,"occupied":0,"pc":4260096,"phase":"fp-cut"}}
+{"run":"checkpoint-fp-guest-9HGTXo","us":97694562,"event":{"matched":true,"phase":"fp-bank","sha256":"d66f8710249c46ab3ad55de785d280ca4e0c1a6ca36b13b25ce21d69c73e2503","stage":"source-cut"}}
+{"run":"checkpoint-fp-guest-9HGTXo","us":97748886,"event":{"matched":true,"phase":"fp-bank","sha256":"d66f8710249c46ab3ad55de785d280ca4e0c1a6ca36b13b25ce21d69c73e2503","stage":"source"}}
+{"run":"checkpoint-fp-guest-9HGTXo","us":98512962,"event":{"board_stream":false,"phase":"source-reaped"}}
+{"run":"checkpoint-fp-guest-9HGTXo","us":98557683,"event":{"from":"reserved-1","instance":"18f3271d4ed0c508","result":"SUCCESS","to":"staged-1","transaction":"txn-7"}}
+{"run":"checkpoint-fp-guest-9HGTXo","us":98645641,"event":{"cut":"7895fff23c1a27ddada1d2c47c3862179f038a3138420bda785fb3e0d7e7df09","phase":"staged"}}
+{"run":"checkpoint-fp-guest-9HGTXo","us":99118973,"event":{"byte":496,"phase":"fp-corruption-rejected"}}
+{"run":"checkpoint-fp-guest-9HGTXo","us":99443330,"event":{"matched":true,"phase":"fp-bank","sha256":"d66f8710249c46ab3ad55de785d280ca4e0c1a6ca36b13b25ce21d69c73e2503","stage":"target"}}
+{"run":"checkpoint-fp-guest-9HGTXo","us":100013360,"event":{"elapsed_ms":2611,"phase":"verified-before-activation"}}
+{"run":"checkpoint-fp-guest-9HGTXo","us":100092712,"event":{"from":"staged-1","instance":"18f3271d4ed0c508","result":"FAILURE","to":"target-2","transaction":"txn-8"}}
+{"run":"checkpoint-fp-guest-9HGTXo","us":100152022,"event":{"from":"staged-1","instance":"18f3271d4ed0c508","result":"SUCCESS","to":"target-2","transaction":"txn-9"}}
+{"run":"checkpoint-fp-guest-9HGTXo","us":100209663,"event":{"from":"staged-1","instance":"18f3271d4ed0c508","result":"FAILURE","to":"target-2","transaction":"txn-10"}}
+{"run":"checkpoint-fp-guest-9HGTXo","us":100240680,"event":{"from":"target-2","instance":"18f3271d4ed0c508","result":"FAILURE","to":"reverse-3","transaction":"txn-11"}}
+{"run":"checkpoint-fp-guest-9HGTXo","us":100334247,"event":{"activated":false,"cut":"7895fff23c1a27ddada1d2c47c3862179f038a3138420bda785fb3e0d7e7df09","epoch":2,"phase":"commit"}}
+{"run":"checkpoint-fp-guest-9HGTXo","us":100372006,"event":{"disk_sha256":"3b4cc4950dc91db307b8a3093de0b840ddcd070d8db532c92dedf5f6ccd02b28","phase":"committed-disk-verified","pid":4016012}}
+{"run":"checkpoint-fp-guest-9HGTXo","us":100459673,"event":{"elapsed_ms":3057,"phase":"dispatched"}}
+{"run":"checkpoint-fp-guest-9HGTXo","us":102773323,"event":{"elapsed_ms":5371,"phase":"application-receipt"}}
+{"run":"checkpoint-fp-guest-9HGTXo","us":106252911,"event":{"elapsed_ms":8851,"phase":"awake","pid":136,"uptime":64.25}}
+{"run":"checkpoint-fp-guest-9HGTXo","us":108906382,"event":{"damage":false,"expected":"d66f8710249c46ab3ad55de785d280ca4e0c1a6ca36b13b25ce21d69c73e2503","matched":true,"observed":"d66f8710249c46ab3ad55de785d280ca4e0c1a6ca36b13b25ce21d69c73e2503","phase":"fp-result"}}
+{"run":"checkpoint-fp-guest-9HGTXo","us":119270436,"event":{"from":"target-2","instance":"18f3271d4ed0c508","result":"SUCCESS","to":null,"transaction":"txn-12"}}
+{"run":"checkpoint-fp-guest-9HGTXo","passed":true,"error":null,"elapsed_ms":119306,"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 0"},"summary":{"application_ms":5371,"execution":{"awake_ms":8851,"challenge_ms":21611,"dispatch_ms":3057,"memory_bytes":262144,"memory_sha256":"9497f5bd308c6935eaf48afdd0bbcb762f683821b41b1b22e2e8035676f85ca7","payload_sha256":"26323c9e06c25147f8f2c1476b5a904bb2a9760e46736a3338acb95c327c0c71","pid":136,"uptime":[49.02,64.25],"within_dispatch_target":true,"written_sha256":"ac7d2a2951fbad3a7ba42767b272b694887f268e78f63def40865bf2be39ace5"},"native_ipc":{"after":1632,"before":176,"complete_rounds_min":1440,"malformed_denials_min":5760,"network_refusals_min":1440},"gap":{"max_ns":4832637853,"min_ns":4822508482,"source_index":6,"source_uncertainty_ns":5026575,"target_index":7,"target_uncertainty_ns":5102796},"cut":"7895fff23c1a27ddada1d2c47c3862179f038a3138420bda785fb3e0d7e7df09","activated":true,"owner":null,"fp":"d66f8710249c46ab3ad55de785d280ca4e0c1a6ca36b13b25ce21d69c73e2503","receiver_fp":"d66f8710249c46ab3ad55de785d280ca4e0c1a6ca36b13b25ce21d69c73e2503","disk_sha256":"3b4cc4950dc91db307b8a3093de0b840ddcd070d8db532c92dedf5f6ccd02b28"}}
+{"run":"checkpoint-fp-reject-IHLwwl","us":3095258,"event":{"image":"8cfb66b2c9da6847851f2b41583fb811285625a307688fd585c1a9530499a909","instance":"18f327214905cc27","qemu":"QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)\nCopyright (c) 2003-2025 Fabrice Bellard and the QEMU Project developers"}}
+{"run":"checkpoint-fp-reject-IHLwwl","us":9976041,"event":{"from":null,"instance":"18f327214905cc27","result":"SUCCESS","to":"source-1","transaction":"txn-1"}}
+{"run":"checkpoint-fp-reject-IHLwwl","us":10001940,"event":{"from":null,"instance":"18f327214905cc27","result":"FAILURE","to":"duplicate","transaction":"txn-2"}}
+{"run":"checkpoint-fp-reject-IHLwwl","us":11557742,"event":{"from":"source-1","instance":"18f327214905cc27","result":"SUCCESS","to":"running-1","transaction":"txn-3"}}
+{"run":"checkpoint-fp-reject-IHLwwl","us":18376549,"event":{"from":"running-1","instance":"18f327214905cc27","result":"SUCCESS","to":"admitted-1","transaction":"txn-4"}}
+{"run":"checkpoint-fp-reject-IHLwwl","us":38920709,"event":{"from":"admitted-1","instance":"18f327214905cc27","result":"SUCCESS","to":"reserved-1","transaction":"txn-5"}}
+{"run":"checkpoint-fp-reject-IHLwwl","us":38951699,"event":{"from":"admitted-1","instance":"18f327214905cc27","result":"FAILURE","to":"reserved-1","transaction":"txn-6"}}
+{"run":"checkpoint-fp-reject-IHLwwl","us":60410331,"event":{"execute":true,"receiver_image":"f216d5125b262189ad05531eb773912c3cd58e00b571959f094606607afa383d"}}
+{"run":"checkpoint-fp-reject-IHLwwl","us":66808286,"event":{"extra_sc_bytes":6272,"receiver_period":"seven","short_services":["blk_virt","block_pd","net_pd","net_virt","serial_pd","serial_virt","virtio_blk"]}}
+{"run":"checkpoint-fp-reject-IHLwwl","us":79336625,"event":{"elf":"9af8c73abf6ca66f5efa596e56cf05d681deb2d1cfc8ad7efb00d016a9600d40","package_sha256":"774e531fff99c7debdcfd44f0ad9024b56fcacd29f10655dad0148ca84041154","phase":"fp-armed","pid":187}}
+{"run":"checkpoint-fp-reject-IHLwwl","us":79461039,"event":{"attempt":1,"in_loop":true,"mode":0,"occupied":0,"pc":4260096,"phase":"fp-cut"}}
+{"run":"checkpoint-fp-reject-IHLwwl","us":79730185,"event":{"attempt":2,"in_loop":true,"mode":0,"occupied":0,"pc":4260096,"phase":"fp-cut"}}
+{"run":"checkpoint-fp-reject-IHLwwl","us":79734690,"event":{"matched":true,"phase":"fp-bank","sha256":"e64c63a2b905882c11e94f7c0f0ed0bfca8c35d5b83a92718cd754dfe09a32fa","stage":"source-cut"}}
+{"run":"checkpoint-fp-reject-IHLwwl","us":79777219,"event":{"matched":true,"phase":"fp-bank","sha256":"e64c63a2b905882c11e94f7c0f0ed0bfca8c35d5b83a92718cd754dfe09a32fa","stage":"source"}}
+{"run":"checkpoint-fp-reject-IHLwwl","us":80431855,"event":{"board_stream":false,"phase":"source-reaped"}}
+{"run":"checkpoint-fp-reject-IHLwwl","us":80467879,"event":{"from":"reserved-1","instance":"18f327214905cc27","result":"SUCCESS","to":"staged-1","transaction":"txn-7"}}
+{"run":"checkpoint-fp-reject-IHLwwl","us":80499024,"event":{"cut":"8ddc611b8176126e57f93b911b3dc26c3a3b94e295e9baf90fdb4f94e534906c","phase":"staged"}}
+{"run":"checkpoint-fp-reject-IHLwwl","us":80932235,"event":{"byte":496,"phase":"fp-corruption-rejected"}}
+{"run":"checkpoint-fp-reject-IHLwwl","us":81289195,"event":{"matched":false,"phase":"fp-bank","sha256":"47f3a3ab665194a9b01d190f65bdde84c4f1817fe31ba2ff8cbb174c44722207","stage":"damaged-target"}}
+{"run":"checkpoint-fp-reject-IHLwwl","us":81338603,"event":{"from":"reserved-1","instance":"18f327214905cc27","result":"FAILURE","to":"rollback-1","transaction":"txn-8"}}
+{"run":"checkpoint-fp-reject-IHLwwl","us":81364714,"event":{"owner":"staged-1","phase":"fp-readback-rejected","running_writers":0}}
+{"run":"checkpoint-fp-reject-IHLwwl","passed":true,"error":null,"elapsed_ms":81418,"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 0"},"summary":{"application_ms":null,"execution":null,"native_ipc":null,"gap":null,"cut":null,"activated":false,"owner":"staged-1","fp":null,"receiver_fp":null,"disk_sha256":null}}
+{"run":"checkpoint-fp-guest-rYLSge","us":3409058,"event":{"image":"c5e892ef29b7f9f427858172b7ff37f0b85dc57229604924306327832d650281","instance":"18f3272a0c4dd51e","qemu":"QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)\nCopyright (c) 2003-2025 Fabrice Bellard and the QEMU Project developers"}}
+{"run":"checkpoint-fp-guest-rYLSge","us":11368629,"event":{"from":null,"instance":"18f3272a0c4dd51e","result":"SUCCESS","to":"source-1","transaction":"txn-1"}}
+{"run":"checkpoint-fp-guest-rYLSge","us":11401567,"event":{"from":null,"instance":"18f3272a0c4dd51e","result":"FAILURE","to":"duplicate","transaction":"txn-2"}}
+{"run":"checkpoint-fp-guest-rYLSge","us":12811782,"event":{"from":"source-1","instance":"18f3272a0c4dd51e","result":"SUCCESS","to":"running-1","transaction":"txn-3"}}
+{"run":"checkpoint-fp-guest-rYLSge","us":18991336,"event":{"from":"running-1","instance":"18f3272a0c4dd51e","result":"SUCCESS","to":"admitted-1","transaction":"txn-4"}}
+{"run":"checkpoint-fp-guest-rYLSge","us":39807466,"event":{"from":"admitted-1","instance":"18f3272a0c4dd51e","result":"SUCCESS","to":"reserved-1","transaction":"txn-5"}}
+{"run":"checkpoint-fp-guest-rYLSge","us":39838525,"event":{"from":"admitted-1","instance":"18f3272a0c4dd51e","result":"FAILURE","to":"reserved-1","transaction":"txn-6"}}
+{"run":"checkpoint-fp-guest-rYLSge","us":61618183,"event":{"execute":true,"receiver_image":"f92b0447b3bb07fc5c2b653bb398638893660f76c33750dc973e08090166c5fe"}}
+{"run":"checkpoint-fp-guest-rYLSge","us":68125662,"event":{"extra_sc_bytes":6272,"receiver_period":"seven","short_services":["blk_virt","block_pd","net_pd","net_virt","serial_pd","serial_virt","virtio_blk"]}}
+{"run":"checkpoint-fp-guest-rYLSge","us":80119953,"event":{"elf":"9af8c73abf6ca66f5efa596e56cf05d681deb2d1cfc8ad7efb00d016a9600d40","package_sha256":"53d7bb84e1a5156099d94acf7a9ded04c6c6c25e821653dfb7bcf0a51c6fe330","phase":"fp-armed","pid":184}}
+{"run":"checkpoint-fp-guest-rYLSge","us":80246584,"event":{"attempt":1,"in_loop":true,"mode":0,"occupied":0,"pc":4260096,"phase":"fp-cut"}}
+{"run":"checkpoint-fp-guest-rYLSge","us":80590621,"event":{"attempt":2,"in_loop":true,"mode":0,"occupied":0,"pc":4260096,"phase":"fp-cut"}}
+{"run":"checkpoint-fp-guest-rYLSge","us":80595083,"event":{"matched":true,"phase":"fp-bank","sha256":"2f2bf2a77fb90e9688eeee960eb1ea7c42582813a4d6920f3b41e15e9920ae69","stage":"source-cut"}}
+{"run":"checkpoint-fp-guest-rYLSge","us":80636488,"event":{"matched":true,"phase":"fp-bank","sha256":"2f2bf2a77fb90e9688eeee960eb1ea7c42582813a4d6920f3b41e15e9920ae69","stage":"source"}}
+{"run":"checkpoint-fp-guest-rYLSge","us":81307625,"event":{"board_stream":false,"phase":"source-reaped"}}
+{"run":"checkpoint-fp-guest-rYLSge","us":81349191,"event":{"from":"reserved-1","instance":"18f3272a0c4dd51e","result":"SUCCESS","to":"staged-1","transaction":"txn-7"}}
+{"run":"checkpoint-fp-guest-rYLSge","us":81375233,"event":{"cut":"a6dd75b191249c837cc411ddfd2dbf2c3c6e77035e6061906ace9c9e24098b69","phase":"staged"}}
+{"run":"checkpoint-fp-guest-rYLSge","us":81850410,"event":{"byte":496,"phase":"fp-corruption-rejected"}}
+{"run":"checkpoint-fp-guest-rYLSge","us":82177211,"event":{"matched":true,"phase":"fp-bank","sha256":"2f2bf2a77fb90e9688eeee960eb1ea7c42582813a4d6920f3b41e15e9920ae69","stage":"target"}}
+{"run":"checkpoint-fp-guest-rYLSge","us":82778970,"event":{"elapsed_ms":2654,"phase":"verified-before-activation"}}
+{"run":"checkpoint-fp-guest-rYLSge","us":82878019,"event":{"from":"staged-1","instance":"18f3272a0c4dd51e","result":"FAILURE","to":"target-2","transaction":"txn-8"}}
+{"run":"checkpoint-fp-guest-rYLSge","us":82946646,"event":{"from":"staged-1","instance":"18f3272a0c4dd51e","result":"SUCCESS","to":"target-2","transaction":"txn-9"}}
+{"run":"checkpoint-fp-guest-rYLSge","us":83005603,"event":{"from":"staged-1","instance":"18f3272a0c4dd51e","result":"FAILURE","to":"target-2","transaction":"txn-10"}}
+{"run":"checkpoint-fp-guest-rYLSge","us":83032432,"event":{"from":"target-2","instance":"18f3272a0c4dd51e","result":"FAILURE","to":"reverse-3","transaction":"txn-11"}}
+{"run":"checkpoint-fp-guest-rYLSge","us":83122830,"event":{"activated":false,"cut":"a6dd75b191249c837cc411ddfd2dbf2c3c6e77035e6061906ace9c9e24098b69","epoch":2,"phase":"commit"}}
+{"run":"checkpoint-fp-guest-rYLSge","us":83162469,"event":{"disk_sha256":"33525c94b78198d9663ffd89770e1dc98f154fc53475eff7a5d1d6a411f2c697","phase":"committed-disk-verified","pid":4134209}}
+{"run":"checkpoint-fp-guest-rYLSge","us":83254736,"event":{"elapsed_ms":3130,"phase":"dispatched"}}
+{"run":"checkpoint-fp-guest-rYLSge","us":84745649,"event":{"elapsed_ms":4621,"phase":"application-receipt"}}
+{"run":"checkpoint-fp-guest-rYLSge","us":87212888,"event":{"damage":false,"expected":"2f2bf2a77fb90e9688eeee960eb1ea7c42582813a4d6920f3b41e15e9920ae69","matched":true,"observed":"2f2bf2a77fb90e9688eeee960eb1ea7c42582813a4d6920f3b41e15e9920ae69","phase":"fp-result"}}
+{"run":"checkpoint-fp-guest-rYLSge","us":89637954,"event":{"elapsed_ms":9513,"phase":"awake","pid":137,"uptime":62.6}}
+{"run":"checkpoint-fp-guest-rYLSge","us":99999994,"event":{"from":"target-2","instance":"18f3272a0c4dd51e","result":"SUCCESS","to":null,"transaction":"txn-12"}}
+{"run":"checkpoint-fp-guest-rYLSge","passed":true,"error":null,"elapsed_ms":100059,"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 0"},"summary":{"application_ms":4621,"execution":{"awake_ms":9513,"challenge_ms":19639,"dispatch_ms":3130,"memory_bytes":262144,"memory_sha256":"ef50b9726abfb2677c4b9ee9f86dea26294b9cc3f66fcdb85cac70793f9b38c9","payload_sha256":"c394f7114ddbb82c6d25acdda2997d582257c59e72c1a493805391291bfb0552","pid":137,"uptime":[47.03,62.6],"within_dispatch_target":true,"written_sha256":"284b46920af31809b411d792841210fcc3713d9b3cf90ad5b135a681e5a3be76"},"native_ipc":{"after":1600,"before":176,"complete_rounds_min":1408,"malformed_denials_min":5632,"network_refusals_min":1408},"gap":{"max_ns":5771360335,"min_ns":5761189151,"source_index":6,"source_uncertainty_ns":5065683,"target_index":7,"target_uncertainty_ns":5105501},"cut":"a6dd75b191249c837cc411ddfd2dbf2c3c6e77035e6061906ace9c9e24098b69","activated":true,"owner":null,"fp":"2f2bf2a77fb90e9688eeee960eb1ea7c42582813a4d6920f3b41e15e9920ae69","receiver_fp":"2f2bf2a77fb90e9688eeee960eb1ea7c42582813a4d6920f3b41e15e9920ae69","disk_sha256":"33525c94b78198d9663ffd89770e1dc98f154fc53475eff7a5d1d6a411f2c697"}}
+{"run":"checkpoint-fp-guest-VdQJzm","us":3475000,"event":{"image":"0fe9f117d5f60aa2e99c7ae6f8a372c90964ee27d2b520987e95c64eea555e9c","instance":"18f3272a32acaa46","qemu":"QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)\nCopyright (c) 2003-2025 Fabrice Bellard and the QEMU Project developers"}}
+{"run":"checkpoint-fp-guest-VdQJzm","us":11410359,"event":{"from":null,"instance":"18f3272a32acaa46","result":"SUCCESS","to":"source-1","transaction":"txn-1"}}
+{"run":"checkpoint-fp-guest-VdQJzm","us":11436301,"event":{"from":null,"instance":"18f3272a32acaa46","result":"FAILURE","to":"duplicate","transaction":"txn-2"}}
+{"run":"checkpoint-fp-guest-VdQJzm","us":12836355,"event":{"from":"source-1","instance":"18f3272a32acaa46","result":"SUCCESS","to":"running-1","transaction":"txn-3"}}
+{"run":"checkpoint-fp-guest-VdQJzm","us":19093832,"event":{"from":"running-1","instance":"18f3272a32acaa46","result":"SUCCESS","to":"admitted-1","transaction":"txn-4"}}
+{"run":"checkpoint-fp-guest-VdQJzm","us":39354397,"event":{"from":"admitted-1","instance":"18f3272a32acaa46","result":"SUCCESS","to":"reserved-1","transaction":"txn-5"}}
+{"run":"checkpoint-fp-guest-VdQJzm","us":39381208,"event":{"from":"admitted-1","instance":"18f3272a32acaa46","result":"FAILURE","to":"reserved-1","transaction":"txn-6"}}
+{"run":"checkpoint-fp-guest-VdQJzm","us":61157326,"event":{"execute":true,"receiver_image":"6fe814c2798d4a6ef972291ee4c32f17910c76caf8c90147f50a0f153e9d98ba"}}
+{"run":"checkpoint-fp-guest-VdQJzm","us":67710596,"event":{"extra_sc_bytes":6272,"receiver_period":"seven","short_services":["blk_virt","block_pd","net_pd","net_virt","serial_pd","serial_virt","virtio_blk"]}}
+{"run":"checkpoint-fp-guest-VdQJzm","us":79908690,"event":{"elf":"9af8c73abf6ca66f5efa596e56cf05d681deb2d1cfc8ad7efb00d016a9600d40","package_sha256":"cd46990ca364d2749b4b23b2a90c07694d02e3190f67795325374c551da4ff8c","phase":"fp-armed","pid":187}}
+{"run":"checkpoint-fp-guest-VdQJzm","us":80035399,"event":{"attempt":1,"in_loop":true,"mode":0,"occupied":0,"pc":4260096,"phase":"fp-cut"}}
+{"run":"checkpoint-fp-guest-VdQJzm","us":80303660,"event":{"attempt":2,"in_loop":true,"mode":0,"occupied":0,"pc":4260096,"phase":"fp-cut"}}
+{"run":"checkpoint-fp-guest-VdQJzm","us":80309000,"event":{"matched":true,"phase":"fp-bank","sha256":"0f41a172aae04bdde86eb19ba44f0e29526861ffb081565a3051b0dceab87616","stage":"source-cut"}}
+{"run":"checkpoint-fp-guest-VdQJzm","us":80349818,"event":{"matched":true,"phase":"fp-bank","sha256":"0f41a172aae04bdde86eb19ba44f0e29526861ffb081565a3051b0dceab87616","stage":"source"}}
+{"run":"checkpoint-fp-guest-VdQJzm","us":81013794,"event":{"board_stream":false,"phase":"source-reaped"}}
+{"run":"checkpoint-fp-guest-VdQJzm","us":81055433,"event":{"from":"reserved-1","instance":"18f3272a32acaa46","result":"SUCCESS","to":"staged-1","transaction":"txn-7"}}
+{"run":"checkpoint-fp-guest-VdQJzm","us":81081439,"event":{"cut":"40f9f077bc84c96f7cd486c0339378e32cde5bee84896cbe9aa59600943b3266","phase":"staged"}}
+{"run":"checkpoint-fp-guest-VdQJzm","us":81526086,"event":{"byte":496,"phase":"fp-corruption-rejected"}}
+{"run":"checkpoint-fp-guest-VdQJzm","us":81893897,"event":{"matched":true,"phase":"fp-bank","sha256":"0f41a172aae04bdde86eb19ba44f0e29526861ffb081565a3051b0dceab87616","stage":"target"}}
+{"run":"checkpoint-fp-guest-VdQJzm","us":82497903,"event":{"elapsed_ms":2584,"phase":"verified-before-activation"}}
+{"run":"checkpoint-fp-guest-VdQJzm","us":82582704,"event":{"from":"staged-1","instance":"18f3272a32acaa46","result":"FAILURE","to":"target-2","transaction":"txn-8"}}
+{"run":"checkpoint-fp-guest-VdQJzm","us":82645165,"event":{"from":"staged-1","instance":"18f3272a32acaa46","result":"SUCCESS","to":"target-2","transaction":"txn-9"}}
+{"run":"checkpoint-fp-guest-VdQJzm","us":82709561,"event":{"from":"staged-1","instance":"18f3272a32acaa46","result":"FAILURE","to":"target-2","transaction":"txn-10"}}
+{"run":"checkpoint-fp-guest-VdQJzm","us":82743158,"event":{"from":"target-2","instance":"18f3272a32acaa46","result":"FAILURE","to":"reverse-3","transaction":"txn-11"}}
+{"run":"checkpoint-fp-guest-VdQJzm","us":82837523,"event":{"activated":false,"cut":"40f9f077bc84c96f7cd486c0339378e32cde5bee84896cbe9aa59600943b3266","epoch":2,"phase":"commit"}}
+{"run":"checkpoint-fp-guest-VdQJzm","us":82876689,"event":{"disk_sha256":"e8f864cc9781b0518ddeeaa803bf0202447dcafc9501dc441f5a5a514b8c546b","phase":"committed-disk-verified","pid":4134309}}
+{"run":"checkpoint-fp-guest-VdQJzm","us":82965929,"event":{"elapsed_ms":3052,"phase":"dispatched"}}
+{"run":"checkpoint-fp-guest-VdQJzm","us":84470541,"event":{"elapsed_ms":4557,"phase":"application-receipt"}}
+{"run":"checkpoint-fp-guest-VdQJzm","us":86425654,"event":{"damage":false,"expected":"0f41a172aae04bdde86eb19ba44f0e29526861ffb081565a3051b0dceab87616","matched":true,"observed":"0f41a172aae04bdde86eb19ba44f0e29526861ffb081565a3051b0dceab87616","phase":"fp-result"}}
+{"run":"checkpoint-fp-guest-VdQJzm","us":89096272,"event":{"elapsed_ms":9183,"phase":"awake","pid":136,"uptime":62.49}}
+{"run":"checkpoint-fp-guest-VdQJzm","us":99217848,"event":{"from":"target-2","instance":"18f3272a32acaa46","result":"SUCCESS","to":null,"transaction":"txn-12"}}
+{"run":"checkpoint-fp-guest-VdQJzm","passed":true,"error":null,"elapsed_ms":99258,"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 0"},"summary":{"application_ms":4557,"execution":{"awake_ms":9183,"challenge_ms":19064,"dispatch_ms":3052,"memory_bytes":262144,"memory_sha256":"083ff51b786de35f0d61ca9e4941b9fef0c238963ca29c8ac91b9ab6d0e0d34c","payload_sha256":"903f53e7791dc90c3c39c433a17ca52012395be85b2366c36c2629070e833d33","pid":136,"uptime":[47.3,62.49],"within_dispatch_target":true,"written_sha256":"716dcc4b25ca7b15eb8d1d8da5818847247438e275cf9f18c8426d9443164a61"},"native_ipc":{"after":1632,"before":208,"complete_rounds_min":1408,"malformed_denials_min":5632,"network_refusals_min":1408},"gap":{"max_ns":4451132281,"min_ns":4440945463,"source_index":6,"source_uncertainty_ns":5108686,"target_index":7,"target_uncertainty_ns":5078132},"cut":"40f9f077bc84c96f7cd486c0339378e32cde5bee84896cbe9aa59600943b3266","activated":true,"owner":null,"fp":"0f41a172aae04bdde86eb19ba44f0e29526861ffb081565a3051b0dceab87616","receiver_fp":"0f41a172aae04bdde86eb19ba44f0e29526861ffb081565a3051b0dceab87616","disk_sha256":"e8f864cc9781b0518ddeeaa803bf0202447dcafc9501dc441f5a5a514b8c546b"}}
+{"run":"checkpoint-fp-board-YsuLnH","us":20368751,"event":{"image":"d02cd912316ce6224d48bb5afc3095dc442f1215c3edc51717ce7ac95526d536","instance":"18f3273144c3472e","qemu":"QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)\nCopyright (c) 2003-2025 Fabrice Bellard and the QEMU Project developers"}}
+{"run":"checkpoint-fp-board-YsuLnH","us":47217714,"event":{"elf":"9af8c73abf6ca66f5efa596e56cf05d681deb2d1cfc8ad7efb00d016a9600d40","package_sha256":"c5470d2196c6d0a35cbdbf4284b245b84f7d1e96c5e48d5d558cf02892045f71","phase":"fp-armed","pid":154}}
+{"run":"checkpoint-fp-board-YsuLnH","us":47247398,"event":{"attempt":1,"in_loop":true,"mode":0,"occupied":0,"pc":4260096,"phase":"fp-cut"}}
+{"run":"checkpoint-fp-board-YsuLnH","us":49640343,"event":{"migration":{"downtime":1,"ram":{"dirty-pages-rate":0,"dirty-sync-count":3,"dirty-sync-missed-zero-copy":0,"downtime-bytes":216782884,"duplicate":505376,"mbps":1080.7642689912827,"multifd-bytes":0,"normal":51714,"normal-bytes":211820544,"page-size":4096,"pages-per-second":2332510,"postcopy-bytes":0,"postcopy-requests":0,"precopy-bytes":0,"remaining":0,"total":2281840640,"transferred":216963427},"setup-time":0,"status":"completed","total-time":1606},"owner":null,"phase":"source-reaped"}}
+{"run":"checkpoint-fp-board-YsuLnH","us":49655001,"event":{"epoch":2,"owner":"target","phase":"commit"}}
+{"run":"checkpoint-fp-board-YsuLnH","us":52415671,"event":{"damage":false,"expected":"36c5ded03e35498cc2c8f83f1ec72ba438ce48d95c786484109b06339b601d5d","matched":true,"observed":"36c5ded03e35498cc2c8f83f1ec72ba438ce48d95c786484109b06339b601d5d","phase":"fp-result"}}
+{"run":"checkpoint-fp-board-YsuLnH","passed":true,"error":null,"elapsed_ms":55064,"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 0"},"summary":{"application_ms":null,"execution":null,"native_ipc":null,"gap":null,"cut":null,"activated":null,"owner":"target","fp":null,"receiver_fp":null,"disk_sha256":null}}

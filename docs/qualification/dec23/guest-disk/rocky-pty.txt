@@ -1,0 +1,13 @@
+agentos-guest-session-0IFrxC-ready
+agentos-guest-session-0IFrxC-terminal
+agentos-guest-session-0IFrxC-identity
+/dev/vda1       7.8G  1.9G  5.5G  26% /
+/dev/vda1       7.8G  1.9G  5.5G  26% /
+agentos-guest-session-0IFrxC-files-processes
+3 packets transmitted, 3 received, 0% packet loss, time 2016ms
+agentos-guest-session-0IFrxC-network
+[root@localhost ~]# Rocky Linux release 9.9 (Blue Onyx)
+/      /dev/vda1 ext4   rw,relatime,seclabel
+tree-1.8.0-10.el9.x86_64
+tree v1.8.0 (c) 1996 - 2018 by Steve Baker, Thomas Moore, Francesc Rocher, Florian Sesser, Kyosuke Tokoro
+agentos-guest-session-0IFrxC-packages

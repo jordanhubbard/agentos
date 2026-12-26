@@ -39,5 +39,5 @@ It contains full sample JSON, stderr, screenshots, checks and probe executable
 under a SHA256 manifest. Rejected held-key/autorepeat and final-deadline runs
 are retained separately and excluded from the table. The exact SSH invocation
 is retained in each benchmark stderr; it references the authorized key path,
-never key contents. Fleet dispatch remains paused; integration/review and the
+never key contents. Integration review and the
 full v0.4 release qualification remain incomplete.

@@ -1,0 +1,68 @@
+// SPDX-License-Identifier: BSD-2-Clause
+#include "pool.h"
+#include <stdio.h>
+
+enum { WIDTH = 512, HEIGHT = 384, COUNT = WIDTH * HEIGHT, SCALE = 4096 };
+
+// Q12 coordinates with division toward zero. After an iteration from
+// |z| <= 2, |z*z + c| < 7 so the shader can safely square in signed i32.
+static uint32_t escape(uint32_t index) {
+  int64_t a = (int)(index % WIDTH) * 24 - 8192;
+  int64_t b = (int)(index / WIDTH) * 24 - 4608;
+  int64_t x = 0, y = 0;
+  uint32_t n = 0;
+  while (n < 128 && x * x + y * y <= 4 * SCALE * SCALE) {
+    int64_t next = a + (x * x - y * y) / SCALE;
+    y = b + 2 * x * y / SCALE;
+    x = next;
+    ++n;
+  }
+  return n;
+}
+
+uint32_t pool_shader_probe(uint32_t lane, uint32_t *word) {
+  *word = lane;
+  return escape(lane);
+}
+
+uint32_t pool_transform(uint32_t offload, uint32_t index) {
+  return offload ? index : escape(index);
+}
+
+static uint32_t reference[COUNT];
+int pool_verify(enum pool_stage stage, const uint32_t *input, uint32_t offset,
+                const uint32_t *tile, uint32_t count) {
+  (void)stage;
+  (void)input;
+  for (uint32_t j = 0; j < count; j++)
+    if (tile[j] != reference[offset + j])
+      return 0;
+  return 1;
+}
+
+int pool_main(void) {
+  static uint32_t offload[COUNT], result[COUNT];
+  for (unsigned i = 0; i < COUNT; i++) {
+    reference[i] = escape(i);
+    offload[i] = 1;
+  }
+  if (reference[0] != 1 || reference[192 * WIDTH] != 128 ||
+      reference[192 * WIDTH + 341] != 128)
+    return 1;
+  for (unsigned gpu = 0; gpu < 2; gpu++) {
+    pool_map(gpu ? CPU_THEN_COMPUTE : CPU_ONLY, gpu ? offload : NULL, result,
+             COUNT);
+    unsigned errors = 0, capped = 0;
+    for (unsigned i = 0; i < COUNT; i++) {
+      errors += result[i] != reference[i];
+      capped += result[i] == 128;
+    }
+    printf("{\"field\":\"mandelbrot\",\"stage\":\"%s\",\"pixels\":%u,"
+           "\"capped\":%u,\"errors\":%u,\"verified\":%s}\n",
+           gpu ? "compute" : "cpu", (unsigned)COUNT, capped, errors,
+           errors ? "false" : "true");
+    if (errors)
+      return 1;
+  }
+  return 0;
+}

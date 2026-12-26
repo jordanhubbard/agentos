@@ -1,0 +1,17 @@
+value("nodes/armvirt/state") = "retired-92655204ab93f2e219d3ee311d283d025c3fd8d679564a0b5bf2f8851ea81363-1-bf710fa3ef0cecaeeb2e0175fce891b2"
+value("nodes/armvirt/slot") = "92655204ab93f2e219d3ee311d283d025c3fd8d679564a0b5bf2f8851ea81363-1-bf710fa3ef0cecaeeb2e0175fce891b2-6ef1d52634cefa7612a998520af2488e"
+value("nodes/issued/6ef1d52634cefa7612a998520af2488e") = "92655204ab93f2e219d3ee311d283d025c3fd8d679564a0b5bf2f8851ea81363-1-bf710fa3ef0cecaeeb2e0175fce891b2"
+value("nodes/consumed/6ef1d52634cefa7612a998520af2488e") = "92655204ab93f2e219d3ee311d283d025c3fd8d679564a0b5bf2f8851ea81363-1-bf710fa3ef0cecaeeb2e0175fce891b2-6ef1d52634cefa7612a998520af2488e"
+mod("nodes/consumed/6ef1d52634cefa7612a998520af2488e") = "13"
+version("nodes/cancelled/6ef1d52634cefa7612a998520af2488e") = "0"
+version("nodes/quarantine/6ef1d52634cefa7612a998520af2488e") = "0"
+version("nodes/released/6ef1d52634cefa7612a998520af2488e") = "0"
+version("nodes/disk/6ef1d52634cefa7612a998520af2488e") = "0"
+version("nodes/armvirt/gateway/permit") = "0"
+mod("nodes/issued/6ef1d52634cefa7612a998520af2488e") = "12"
+
+del nodes/armvirt/slot
+put nodes/released/6ef1d52634cefa7612a998520af2488e 92655204ab93f2e219d3ee311d283d025c3fd8d679564a0b5bf2f8851ea81363-1-bf710fa3ef0cecaeeb2e0175fce891b2
+put nodes/disk/6ef1d52634cefa7612a998520af2488e 08a36822caa5f7691903c0abccf1c552cbea3ce66d4ab2445246f8cfe1f0a864
+
+get owner

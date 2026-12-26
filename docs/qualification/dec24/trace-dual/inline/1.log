@@ -1,0 +1,893 @@
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.13s
+     Running `_build/cargo/debug/xtask guest-profile --resolve-alias ubuntu`
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.11s
+     Running `_build/cargo/debug/xtask guest-profile --profile ubuntu-e2e.toml --print-control-type`
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.12s
+     Running `_build/cargo/debug/xtask guest-profile --profile ubuntu-e2e.toml --placement default --print-ram-size`
+make test-child-spawn AOS_TRACE_BATCH=2
+make[1]: Entering directory '/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j'
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.11s
+     Running `_build/cargo/debug/xtask guest-profile --resolve-alias ubuntu`
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.13s
+     Running `_build/cargo/debug/xtask guest-profile --profile ubuntu-e2e.toml --print-control-type`
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.12s
+     Running `_build/cargo/debug/xtask guest-profile --profile ubuntu-e2e.toml --placement default --print-ram-size`
+cargo xtask qemu-test --board qemu_virt_aarch64 --guest-os none --assert-child-spawn --timeout-secs 240
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.12s
+     Running `_build/cargo/debug/xtask qemu-test --board qemu_virt_aarch64 --guest-os none --assert-child-spawn --timeout-secs 240`
+[xtask:test] Building BOARD=qemu_virt_aarch64 selection=none...
+make[2]: Entering directory '/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j'
+board/qemu_virt_aarch64/release/elf/sel4.elf: OK
+board/x86_64_generic/release/elf/sel4.elf: OK
+board/x86_64_generic_vtx/release/elf/sel4.elf: OK
+board/qemu_virt_riscv64/release/elf/sel4.elf: OK
+board/x86_64_generic/release/elf/sel4_32.elf: OK
+board/x86_64_generic_vtx/release/elf/sel4_32.elf: OK
+board/qemu_virt_aarch64/release/lib/microkit.ld: OK
+board/x86_64_generic/release/lib/microkit.ld: OK
+board/x86_64_generic_vtx/release/lib/microkit.ld: OK
+board/qemu_virt_riscv64/release/lib/microkit.ld: OK
+Candidate version, kernel hashes and required header presence verified.
+✓ Microkit SDK 2.3.1-agentos-e60776ac-cr2: /home/jkh/.cache/agentos/qualification.N9BumjQD/sdk-v080
+
+╔══════════════════════════════════════════╗
+║   agentOS — building kernel (qemu_virt_aarch64)   ║
+╚══════════════════════════════════════════╝
+
+make[3]: Entering directory '/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/kernel/agentos-root-task'
+clang -target aarch64-unknown-elf -c -nostdlib -ffreestanding -g -O2 -Wall -Wextra -Werror -Wno-unused-function -Wno-unused-parameter -Wno-unused-variable -Wno-unused-but-set-variable -Wno-unused-but-set-global -Wno-unknown-warning-option -Iinclude -Ilwip/include -I/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j -I/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/platform/include -I/home/jkh/.cache/agentos/qualification.N9BumjQD/sdk-v080/board/qemu_virt_aarch64/release/include -mstrict-align -DCONFIG_KERNEL_MCS -D__thread= -MMD -MP -DAGENTOS_LOG_RINGS=1 -DAGENTOS_CHILD_SPAWN_TEST=1 -DAGENTOS_TRACE_BATCH=1 -DAGENTOS_TRACE_PAIRED=1 /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/services/legacy-pds/monitor.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/monitor.o
+clang -target aarch64-unknown-elf -c -nostdlib -ffreestanding -g -O2 -Wall -Wextra -Werror -Wno-unused-function -Wno-unused-parameter -Wno-unused-variable -Wno-unused-but-set-variable -Wno-unused-but-set-global -Wno-unknown-warning-option -Iinclude -Ilwip/include -I/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j -I/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/platform/include -I/home/jkh/.cache/agentos/qualification.N9BumjQD/sdk-v080/board/qemu_virt_aarch64/release/include -mstrict-align -DCONFIG_KERNEL_MCS -D__thread= -MMD -MP -DAGENTOS_LOG_RINGS=1 -DAGENTOS_CHILD_SPAWN_TEST=1 -DAGENTOS_TRACE_BATCH=1 -DAGENTOS_TRACE_PAIRED=1 /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/services/legacy-pds/cap_broker.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/cap_broker.o
+clang -target aarch64-unknown-elf -c -nostdlib -ffreestanding -g -O2 -Wall -Wextra -Werror -Wno-unused-function -Wno-unused-parameter -Wno-unused-variable -Wno-unused-but-set-variable -Wno-unused-but-set-global -Wno-unknown-warning-option -Iinclude -Ilwip/include -I/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j -I/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/platform/include -I/home/jkh/.cache/agentos/qualification.N9BumjQD/sdk-v080/board/qemu_virt_aarch64/release/include -mstrict-align -DCONFIG_KERNEL_MCS -D__thread= -MMD -MP -DAGENTOS_LOG_RINGS=1 -DAGENTOS_CHILD_SPAWN_TEST=1 -DAGENTOS_TRACE_BATCH=1 -DAGENTOS_TRACE_PAIRED=1 /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/services/legacy-pds/agent_pool.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/agent_pool.o
+clang -target aarch64-unknown-elf -c -nostdlib -ffreestanding -g -O2 -Wall -Wextra -Werror -Wno-unused-function -Wno-unused-parameter -Wno-unused-variable -Wno-unused-but-set-variable -Wno-unused-but-set-global -Wno-unknown-warning-option -Iinclude -Ilwip/include -I/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j -I/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/platform/include -I/home/jkh/.cache/agentos/qualification.N9BumjQD/sdk-v080/board/qemu_virt_aarch64/release/include -mstrict-align -DCONFIG_KERNEL_MCS -D__thread= -MMD -MP -DAGENTOS_LOG_RINGS=1 -DAGENTOS_CHILD_SPAWN_TEST=1 -DAGENTOS_TRACE_BATCH=1 -DAGENTOS_TRACE_PAIRED=1 src/m3_bare_metal.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/m3_bare_metal.o
+clang -target aarch64-unknown-elf -c -nostdlib -ffreestanding -g -O2 -Wall -Wextra -Werror -Wno-unused-function -Wno-unused-parameter -Wno-unused-variable -Wno-unused-but-set-variable -Wno-unused-but-set-global -Wno-unknown-warning-option -Iinclude -Ilwip/include -I/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j -I/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/platform/include -I/home/jkh/.cache/agentos/qualification.N9BumjQD/sdk-v080/board/qemu_virt_aarch64/release/include -mstrict-align -DCONFIG_KERNEL_MCS -D__thread= -MMD -MP -DAGENTOS_LOG_RINGS=1 -DAGENTOS_CHILD_SPAWN_TEST=1 -DAGENTOS_TRACE_BATCH=1 -DAGENTOS_TRACE_PAIRED=1 src/log.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/log.o
+clang -target aarch64-unknown-elf -c -nostdlib -ffreestanding -g -O2 -Wall -Wextra -Werror -Wno-unused-function -Wno-unused-parameter -Wno-unused-variable -Wno-unused-but-set-variable -Wno-unused-but-set-global -Wno-unknown-warning-option -Iinclude -Ilwip/include -I/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j -I/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/platform/include -I/home/jkh/.cache/agentos/qualification.N9BumjQD/sdk-v080/board/qemu_virt_aarch64/release/include -mstrict-align -DCONFIG_KERNEL_MCS -D__thread= -MMD -MP -DAGENTOS_LOG_RINGS=1 -DAGENTOS_CHILD_SPAWN_TEST=1 -DAGENTOS_TRACE_BATCH=1 -DAGENTOS_TRACE_PAIRED=1 /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/services/legacy-pds/boot_integrity.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/boot_integrity.o
+clang -target aarch64-unknown-elf -c -nostdlib -ffreestanding -g -O2 -Wall -Wextra -Werror -Wno-unused-function -Wno-unused-parameter -Wno-unused-variable -Wno-unused-but-set-variable -Wno-unused-but-set-global -Wno-unknown-warning-option -Iinclude -Ilwip/include -I/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j -I/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/platform/include -I/home/jkh/.cache/agentos/qualification.N9BumjQD/sdk-v080/board/qemu_virt_aarch64/release/include -mstrict-align -DCONFIG_KERNEL_MCS -D__thread= -MMD -MP -DAGENTOS_LOG_RINGS=1 -DAGENTOS_CHILD_SPAWN_TEST=1 -DAGENTOS_TRACE_BATCH=1 -DAGENTOS_TRACE_PAIRED=1 /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/services/legacy-pds/cap_policy.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/cap_policy.o
+clang -target aarch64-unknown-elf -c -nostdlib -ffreestanding -g -O2 -Wall -Wextra -Werror -Wno-unused-function -Wno-unused-parameter -Wno-unused-variable -Wno-unused-but-set-variable -Wno-unused-but-set-global -Wno-unknown-warning-option -Iinclude -Ilwip/include -I/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j -I/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/platform/include -I/home/jkh/.cache/agentos/qualification.N9BumjQD/sdk-v080/board/qemu_virt_aarch64/release/include -mstrict-align -DCONFIG_KERNEL_MCS -D__thread= -MMD -MP -DAGENTOS_LOG_RINGS=1 -DAGENTOS_CHILD_SPAWN_TEST=1 -DAGENTOS_TRACE_BATCH=1 -DAGENTOS_TRACE_PAIRED=1 /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/services/legacy-pds/verify.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/verify.o
+clang -target aarch64-unknown-elf -c -nostdlib -ffreestanding -g -O2 -Wall -Wextra -Werror -Wno-unused-function -Wno-unused-parameter -Wno-unused-variable -Wno-unused-but-set-variable -Wno-unused-but-set-global -Wno-unknown-warning-option -Iinclude -Ilwip/include -I/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j -I/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/platform/include -I/home/jkh/.cache/agentos/qualification.N9BumjQD/sdk-v080/board/qemu_virt_aarch64/release/include -mstrict-align -DCONFIG_KERNEL_MCS -D__thread= -MMD -MP -DAGENTOS_LOG_RINGS=1 -DAGENTOS_CHILD_SPAWN_TEST=1 -DAGENTOS_TRACE_BATCH=1 -DAGENTOS_TRACE_PAIRED=1 /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/libs/pd-support/pd_entry.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/pd_entry.o
+ld.lld  /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/monitor.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/cap_broker.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/agent_pool.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/vibe_swap.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/m3_bare_metal.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/log.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/boot_integrity.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/ed25519_verify.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/monocypher.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/cap_policy.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/verify.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/pd_tcb.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/ut_alloc.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/sel4_crt.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/pd_entry.o -T/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/tools/ld/agentos.ld -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/controller.elf
+ld.lld  /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/event_bus.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/m3_bare_metal.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/log.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/sel4_crt.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/pd_entry.o -T/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/tools/ld/agentos.ld -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/event_bus.elf
+ld.lld  /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/init_agent.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/native_net_client.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/m3_bare_metal.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/log.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/sel4_crt.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/pd_entry.o -T/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/tools/ld/agentos.ld -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/init_agent.elf
+ld.lld  /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/worker.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/m3_bare_metal.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/log.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/sel4_crt.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/pd_entry.o -T/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/tools/ld/agentos.ld -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/worker.elf
+clang -target aarch64-unknown-elf -c -nostdlib -ffreestanding -g -O2 -Wall -Wextra -Werror -Wno-unused-function -Wno-unused-parameter -Wno-unused-variable -Wno-unused-but-set-variable -Wno-unused-but-set-global -Wno-unknown-warning-option -Iinclude -Ilwip/include -I/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j -I/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/platform/include -I/home/jkh/.cache/agentos/qualification.N9BumjQD/sdk-v080/board/qemu_virt_aarch64/release/include -mstrict-align -DCONFIG_KERNEL_MCS -D__thread= -MMD -MP -DAGENTOS_LOG_RINGS=1 -DAGENTOS_CHILD_SPAWN_TEST=1 -DAGENTOS_TRACE_BATCH=1 -DAGENTOS_TRACE_PAIRED=1 /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/services/agentfs/agentfs.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/agentfs.o
+ld.lld  /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/agentfs.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/m3_bare_metal.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/log.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/sel4_crt.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/pd_entry.o -T/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/tools/ld/agentos.ld -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/agentfs.elf
+ld.lld  /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/vibe_engine.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/cap_policy.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/m3_bare_metal.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/log.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/sel4_crt.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/pd_entry.o -T/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/tools/ld/agentos.ld -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/vibe_engine.elf
+ld.lld  /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/vibeos_main.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/sel4_crt.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/pd_entry.o -T/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/tools/ld/agentos.ld -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/vibeos.elf
+clang -target aarch64-unknown-elf -c -nostdlib -ffreestanding -g -O2 -Wall -Wextra -Werror -Wno-unused-function -Wno-unused-parameter -Wno-unused-variable -Wno-unused-but-set-variable -Wno-unused-but-set-global -Wno-unknown-warning-option -Iinclude -Ilwip/include -I/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j -I/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/platform/include -I/home/jkh/.cache/agentos/qualification.N9BumjQD/sdk-v080/board/qemu_virt_aarch64/release/include -mstrict-align -DCONFIG_KERNEL_MCS -D__thread= -MMD -MP -DAGENTOS_LOG_RINGS=1 -DAGENTOS_CHILD_SPAWN_TEST=1 -DAGENTOS_TRACE_BATCH=1 -DAGENTOS_TRACE_PAIRED=1 /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/services/log-drain/log_drain.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/log_drain.o
+ld.lld  /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/log_drain.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/m3_bare_metal.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/log.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/sel4_crt.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/pd_entry.o -T/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/tools/ld/agentos.ld -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/log_drain.elf
+ld.lld  /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/serial_pd.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/m3_bare_metal.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/log.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/sel4_crt.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/pd_entry.o -T/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/tools/ld/agentos.ld -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/serial_pd.elf
+ld.lld  /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/swap_slot.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/wasm3_host.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/m3_bare_metal.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/log.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/sel4_crt.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/pd_entry.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/wasm3_m3_core.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/wasm3_m3_env.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/wasm3_m3_code.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/wasm3_m3_compile.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/wasm3_m3_exec.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/wasm3_m3_bind.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/wasm3_m3_parse.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/wasm3_m3_module.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/wasm3_m3_function.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/wasm3_m3_info.o -T/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/tools/ld/agentos.ld -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/swap_slot.elf
+clang -target aarch64-unknown-elf -c -nostdlib -ffreestanding -g -O2 -Wall -Wextra -Werror -Wno-unused-function -Wno-unused-parameter -Wno-unused-variable -Wno-unused-but-set-variable -Wno-unused-but-set-global -Wno-unknown-warning-option -Iinclude -Ilwip/include -I/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j -I/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/platform/include -I/home/jkh/.cache/agentos/qualification.N9BumjQD/sdk-v080/board/qemu_virt_aarch64/release/include -mstrict-align -DCONFIG_KERNEL_MCS -D__thread= -MMD -MP -DAGENTOS_LOG_RINGS=1 -DAGENTOS_CHILD_SPAWN_TEST=1 -DAGENTOS_TRACE_BATCH=1 -DAGENTOS_TRACE_PAIRED=1 /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/services/legacy-pds/mem_profiler.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/mem_profiler.o
+ld.lld  /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/mem_profiler.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/m3_bare_metal.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/log.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/sel4_crt.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/pd_entry.o -T/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/tools/ld/agentos.ld -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/mem_profiler.elf
+clang -target aarch64-unknown-elf -c -nostdlib -ffreestanding -g -O2 -Wall -Wextra -Werror -Wno-unused-function -Wno-unused-parameter -Wno-unused-variable -Wno-unused-but-set-variable -Wno-unused-but-set-global -Wno-unknown-warning-option -Iinclude -Ilwip/include -I/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j -I/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/platform/include -I/home/jkh/.cache/agentos/qualification.N9BumjQD/sdk-v080/board/qemu_virt_aarch64/release/include -mstrict-align -DCONFIG_KERNEL_MCS -D__thread= -MMD -MP -DAGENTOS_LOG_RINGS=1 -DAGENTOS_CHILD_SPAWN_TEST=1 -DAGENTOS_TRACE_BATCH=1 -DAGENTOS_TRACE_PAIRED=1 /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/services/legacy-pds/net_isolator.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/net_isolator.o
+ld.lld  /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/net_isolator.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/m3_bare_metal.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/log.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/sel4_crt.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/pd_entry.o -T/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/tools/ld/agentos.ld -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/net_isolator.elf
+clang -target aarch64-unknown-elf -c -nostdlib -ffreestanding -g -O2 -Wall -Wextra -Werror -Wno-unused-function -Wno-unused-parameter -Wno-unused-variable -Wno-unused-but-set-variable -Wno-unused-but-set-global -Wno-unknown-warning-option -Iinclude -Ilwip/include -I/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j -I/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/platform/include -I/home/jkh/.cache/agentos/qualification.N9BumjQD/sdk-v080/board/qemu_virt_aarch64/release/include -mstrict-align -DCONFIG_KERNEL_MCS -D__thread= -MMD -MP -DAGENTOS_LOG_RINGS=1 -DAGENTOS_CHILD_SPAWN_TEST=1 -DAGENTOS_TRACE_BATCH=1 -DAGENTOS_TRACE_PAIRED=1 /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/services/legacy-pds/perf_counters.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/perf_counters.o
+ld.lld  /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/perf_counters.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/m3_bare_metal.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/log.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/sel4_crt.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/pd_entry.o -T/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/tools/ld/agentos.ld -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/perf_counters.elf
+clang -target aarch64-unknown-elf -c -nostdlib -ffreestanding -g -O2 -Wall -Wextra -Werror -Wno-unused-function -Wno-unused-parameter -Wno-unused-variable -Wno-unused-but-set-variable -Wno-unused-but-set-global -Wno-unknown-warning-option -Iinclude -Ilwip/include -I/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j -I/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/platform/include -I/home/jkh/.cache/agentos/qualification.N9BumjQD/sdk-v080/board/qemu_virt_aarch64/release/include -mstrict-align -DCONFIG_KERNEL_MCS -D__thread= -MMD -MP -DAGENTOS_LOG_RINGS=1 -DAGENTOS_CHILD_SPAWN_TEST=1 -DAGENTOS_TRACE_BATCH=1 -DAGENTOS_TRACE_PAIRED=1 /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/services/legacy-pds/time_partition.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/time_partition.o
+ld.lld  /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/time_partition.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/m3_bare_metal.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/log.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/sel4_crt.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/pd_entry.o -T/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/tools/ld/agentos.ld -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/time_partition.elf
+clang -target aarch64-unknown-elf -c -nostdlib -ffreestanding -g -O2 -Wall -Wextra -Werror -Wno-unused-function -Wno-unused-parameter -Wno-unused-variable -Wno-unused-but-set-variable -Wno-unused-but-set-global -Wno-unknown-warning-option -Iinclude -Ilwip/include -I/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j -I/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/platform/include -I/home/jkh/.cache/agentos/qualification.N9BumjQD/sdk-v080/board/qemu_virt_aarch64/release/include -mstrict-align -DCONFIG_KERNEL_MCS -D__thread= -MMD -MP -DAGENTOS_LOG_RINGS=1 -DAGENTOS_CHILD_SPAWN_TEST=1 -DAGENTOS_TRACE_BATCH=1 -DAGENTOS_TRACE_PAIRED=1 /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/services/legacy-pds/trace_recorder.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/trace_recorder.o
+ld.lld  /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/trace_recorder.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/m3_bare_metal.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/log.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/sel4_crt.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/pd_entry.o -T/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/tools/ld/agentos.ld -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/trace_recorder.elf
+clang -target aarch64-unknown-elf -c -nostdlib -ffreestanding -g -O2 -Wall -Wextra -Werror -Wno-unused-function -Wno-unused-parameter -Wno-unused-variable -Wno-unused-but-set-variable -Wno-unused-but-set-global -Wno-unknown-warning-option -Iinclude -Ilwip/include -I/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j -I/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/platform/include -I/home/jkh/.cache/agentos/qualification.N9BumjQD/sdk-v080/board/qemu_virt_aarch64/release/include -mstrict-align -DCONFIG_KERNEL_MCS -D__thread= -MMD -MP -DAGENTOS_LOG_RINGS=1 -DAGENTOS_CHILD_SPAWN_TEST=1 -DAGENTOS_TRACE_BATCH=1 -DAGENTOS_TRACE_PAIRED=1 /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/services/nameserver/nameserver.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/nameserver.o
+ld.lld  /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/nameserver.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/m3_bare_metal.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/log.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/sel4_crt.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/pd_entry.o -T/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/tools/ld/agentos.ld -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/nameserver.elf
+clang -target aarch64-unknown-elf -c -nostdlib -ffreestanding -g -O2 -Wall -Wextra -Werror -Wno-unused-function -Wno-unused-parameter -Wno-unused-variable -Wno-unused-but-set-variable -Wno-unused-but-set-global -Wno-unknown-warning-option -Iinclude -Ilwip/include -I/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j -I/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/platform/include -I/home/jkh/.cache/agentos/qualification.N9BumjQD/sdk-v080/board/qemu_virt_aarch64/release/include -mstrict-align -DCONFIG_KERNEL_MCS -D__thread= -MMD -MP -DAGENTOS_LOG_RINGS=1 -DAGENTOS_CHILD_SPAWN_TEST=1 -DAGENTOS_TRACE_BATCH=1 -DAGENTOS_TRACE_PAIRED=1 /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/services/block-driver/virtio_blk.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/virtio_blk.o
+ld.lld  /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/virtio_blk.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/virtio_host_transport.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/m3_bare_metal.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/log.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/sel4_crt.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/pd_entry.o -T/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/tools/ld/agentos.ld -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/virtio_blk.elf
+clang -target aarch64-unknown-elf -c -nostdlib -ffreestanding -g -O2 -Wall -Wextra -Werror -Wno-unused-function -Wno-unused-parameter -Wno-unused-variable -Wno-unused-but-set-variable -Wno-unused-but-set-global -Wno-unknown-warning-option -Iinclude -Ilwip/include -I/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j -I/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/platform/include -I/home/jkh/.cache/agentos/qualification.N9BumjQD/sdk-v080/board/qemu_virt_aarch64/release/include -mstrict-align -DCONFIG_KERNEL_MCS -D__thread= -MMD -MP -DAGENTOS_LOG_RINGS=1 -DAGENTOS_CHILD_SPAWN_TEST=1 -DAGENTOS_TRACE_BATCH=1 -DAGENTOS_TRACE_PAIRED=1 /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/services/legacy-pds/vfs_server.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/vfs_server.o
+ld.lld  /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/vfs_server.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/m3_bare_metal.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/log.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/sel4_crt.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/pd_entry.o -T/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/tools/ld/agentos.ld -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/vfs_server.elf
+ld.lld  /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/spawn_server.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/sha256_mini.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/m3_bare_metal.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/log.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/sel4_crt.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/pd_entry.o -T/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/tools/ld/agentos.ld -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/spawn_server.elf
+ld.lld  /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/app_slot.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/sha256_mini.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/m3_bare_metal.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/log.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/sel4_crt.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/pd_entry.o -T/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/tools/ld/agentos.ld -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/app_slot.elf
+clang -target aarch64-unknown-elf -c -nostdlib -ffreestanding -g -O2 -Wall -Wextra -Werror -Wno-unused-function -Wno-unused-parameter -Wno-unused-variable -Wno-unused-but-set-variable -Wno-unused-but-set-global -Wno-unknown-warning-option -Iinclude -Ilwip/include -I/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j -I/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/platform/include -I/home/jkh/.cache/agentos/qualification.N9BumjQD/sdk-v080/board/qemu_virt_aarch64/release/include -mstrict-align -DCONFIG_KERNEL_MCS -D__thread= -MMD -MP -DAGENTOS_LOG_RINGS=1 -DAGENTOS_CHILD_SPAWN_TEST=1 -DAGENTOS_TRACE_BATCH=1 -DAGENTOS_TRACE_PAIRED=1 /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/services/net-server/net_server.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/net_server.o
+clang -target aarch64-unknown-elf -c -nostdlib -ffreestanding -g -O2 -Wall -Wextra -Werror -Wno-unused-function -Wno-unused-parameter -Wno-unused-variable -Wno-unused-but-set-variable -Wno-unused-but-set-global -Wno-unknown-warning-option -Iinclude -Ilwip/include -I/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j -I/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/platform/include -I/home/jkh/.cache/agentos/qualification.N9BumjQD/sdk-v080/board/qemu_virt_aarch64/release/include -mstrict-align -DCONFIG_KERNEL_MCS -D__thread= -MMD -MP -DAGENTOS_LOG_RINGS=1 -DAGENTOS_CHILD_SPAWN_TEST=1 -DAGENTOS_TRACE_BATCH=1 -DAGENTOS_TRACE_PAIRED=1 /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/services/net-service/lwip_sys.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/lwip_sys.o
+ld.lld  /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/net_server.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/lwip_sys.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/lwip_shim.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/m3_bare_metal.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/log.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/sel4_crt.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/pd_entry.o -T/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/tools/ld/agentos.ld -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/net_server.elf
+clang -target aarch64-unknown-elf -c -nostdlib -ffreestanding -g -O2 -Wall -Wextra -Werror -Wno-unused-function -Wno-unused-parameter -Wno-unused-variable -Wno-unused-but-set-variable -Wno-unused-but-set-global -Wno-unknown-warning-option -Iinclude -Ilwip/include -I/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j -I/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/platform/include -I/home/jkh/.cache/agentos/qualification.N9BumjQD/sdk-v080/board/qemu_virt_aarch64/release/include -mstrict-align -DCONFIG_KERNEL_MCS -D__thread= -MMD -MP -DAGENTOS_LOG_RINGS=1 -DAGENTOS_CHILD_SPAWN_TEST=1 -DAGENTOS_TRACE_BATCH=1 -DAGENTOS_TRACE_PAIRED=1 /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/services/net-service/net_pd.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/net_pd.o
+ld.lld  /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/net_pd.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/lwip_sys.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/lwip_shim.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/virtio_host_transport.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/m3_bare_metal.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/log.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/sel4_crt.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/pd_entry.o -T/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/tools/ld/agentos.ld -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/net_pd.elf
+clang -target aarch64-unknown-elf -c -nostdlib -ffreestanding -g -O2 -Wall -Wextra -Werror -Wno-unused-function -Wno-unused-parameter -Wno-unused-variable -Wno-unused-but-set-variable -Wno-unused-but-set-global -Wno-unknown-warning-option -Iinclude -Ilwip/include -I/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j -I/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/platform/include -I/home/jkh/.cache/agentos/qualification.N9BumjQD/sdk-v080/board/qemu_virt_aarch64/release/include -mstrict-align -DCONFIG_KERNEL_MCS -D__thread= -MMD -MP -DAGENTOS_LOG_RINGS=1 -DAGENTOS_CHILD_SPAWN_TEST=1 -DAGENTOS_TRACE_BATCH=1 -DAGENTOS_TRACE_PAIRED=1 -DAOS_VNET_CONFIG_HEADER='"/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/platform/include/platform/vnet_config.h"' /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/platform/net-virt/net_virt.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/net_virt.o
+ld.lld  /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/net_virt.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/net_virt_pump.pd.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/vnet.pd.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/vnet_router.pd.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/m3_bare_metal.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/log.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/sel4_crt.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/pd_entry.o -T/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/tools/ld/agentos.ld -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/net_virt.elf
+clang -target aarch64-unknown-elf -c -nostdlib -ffreestanding -g -O2 -Wall -Wextra -Werror -Wno-unused-function -Wno-unused-parameter -Wno-unused-variable -Wno-unused-but-set-variable -Wno-unused-but-set-global -Wno-unknown-warning-option -Iinclude -Ilwip/include -I/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j -I/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/platform/include -I/home/jkh/.cache/agentos/qualification.N9BumjQD/sdk-v080/board/qemu_virt_aarch64/release/include -mstrict-align -DCONFIG_KERNEL_MCS -D__thread= -MMD -MP -DAGENTOS_LOG_RINGS=1 -DAGENTOS_CHILD_SPAWN_TEST=1 -DAGENTOS_TRACE_BATCH=1 -DAGENTOS_TRACE_PAIRED=1 /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/platform/blk-virt/blk_virt.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/blk_virt.o
+ld.lld  /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/blk_virt.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/blk_virt_pump.pd.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/m3_bare_metal.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/log.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/sel4_crt.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/pd_entry.o -T/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/tools/ld/agentos.ld -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/blk_virt.elf
+clang -target aarch64-unknown-elf -c -nostdlib -ffreestanding -g -O2 -Wall -Wextra -Werror -Wno-unused-function -Wno-unused-parameter -Wno-unused-variable -Wno-unused-but-set-variable -Wno-unused-but-set-global -Wno-unknown-warning-option -Iinclude -Ilwip/include -I/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j -I/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/platform/include -I/home/jkh/.cache/agentos/qualification.N9BumjQD/sdk-v080/board/qemu_virt_aarch64/release/include -mstrict-align -DCONFIG_KERNEL_MCS -D__thread= -MMD -MP -DAGENTOS_LOG_RINGS=1 -DAGENTOS_CHILD_SPAWN_TEST=1 -DAGENTOS_TRACE_BATCH=1 -DAGENTOS_TRACE_PAIRED=1 /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/services/legacy-pds/wg_net.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/wg_net.o
+ld.lld  /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/wg_net.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/monocypher.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/m3_bare_metal.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/log.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/sel4_crt.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/pd_entry.o -T/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/tools/ld/agentos.ld -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/wg_net.elf
+clang -target aarch64-unknown-elf -c -nostdlib -ffreestanding -g -O2 -Wall -Wextra -Werror -Wno-unused-function -Wno-unused-parameter -Wno-unused-variable -Wno-unused-but-set-variable -Wno-unused-but-set-global -Wno-unknown-warning-option -Iinclude -Ilwip/include -I/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j -I/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/platform/include -I/home/jkh/.cache/agentos/qualification.N9BumjQD/sdk-v080/board/qemu_virt_aarch64/release/include -mstrict-align -DCONFIG_KERNEL_MCS -D__thread= -MMD -MP -DAGENTOS_LOG_RINGS=1 -DAGENTOS_CHILD_SPAWN_TEST=1 -DAGENTOS_TRACE_BATCH=1 -DAGENTOS_TRACE_PAIRED=1 /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/services/legacy-pds/app_manager.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/app_manager.o
+ld.lld  /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/app_manager.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/m3_bare_metal.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/log.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/sel4_crt.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/pd_entry.o -T/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/tools/ld/agentos.ld -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/app_manager.elf
+clang -target aarch64-unknown-elf -c -nostdlib -ffreestanding -g -O2 -Wall -Wextra -Werror -Wno-unused-function -Wno-unused-parameter -Wno-unused-variable -Wno-unused-but-set-variable -Wno-unused-but-set-global -Wno-unknown-warning-option -Iinclude -Ilwip/include -I/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j -I/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/platform/include -I/home/jkh/.cache/agentos/qualification.N9BumjQD/sdk-v080/board/qemu_virt_aarch64/release/include -mstrict-align -DCONFIG_KERNEL_MCS -D__thread= -MMD -MP -DAGENTOS_LOG_RINGS=1 -DAGENTOS_CHILD_SPAWN_TEST=1 -DAGENTOS_TRACE_BATCH=1 -DAGENTOS_TRACE_PAIRED=1 /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/services/legacy-pds/http_svc.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/http_svc.o
+ld.lld  /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/http_svc.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/m3_bare_metal.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/log.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/sel4_crt.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/pd_entry.o -T/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/tools/ld/agentos.ld -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/http_svc.elf
+clang -target aarch64-unknown-elf -c -nostdlib -ffreestanding -g -O2 -Wall -Wextra -Werror -Wno-unused-function -Wno-unused-parameter -Wno-unused-variable -Wno-unused-but-set-variable -Wno-unused-but-set-global -Wno-unknown-warning-option -Iinclude -Ilwip/include -I/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j -I/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/platform/include -I/home/jkh/.cache/agentos/qualification.N9BumjQD/sdk-v080/board/qemu_virt_aarch64/release/include -mstrict-align -DCONFIG_KERNEL_MCS -D__thread= -MMD -MP -DAGENTOS_LOG_RINGS=1 -DAGENTOS_CHILD_SPAWN_TEST=1 -DAGENTOS_TRACE_BATCH=1 -DAGENTOS_TRACE_PAIRED=1 -I../../libvmm/include /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/services/vm-manager/vm_manager.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/vm_manager.o
+clang -target aarch64-unknown-elf -c -nostdlib -ffreestanding -g -O2 -Wall -Wextra -Werror -Wno-unused-function -Wno-unused-parameter -Wno-unused-variable -Wno-unused-but-set-variable -Wno-unused-but-set-global -Wno-unknown-warning-option -Iinclude -Ilwip/include -I/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j -I/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/platform/include -I/home/jkh/.cache/agentos/qualification.N9BumjQD/sdk-v080/board/qemu_virt_aarch64/release/include -mstrict-align -DCONFIG_KERNEL_MCS -D__thread= -MMD -MP -DAGENTOS_LOG_RINGS=1 -DAGENTOS_CHILD_SPAWN_TEST=1 -DAGENTOS_TRACE_BATCH=1 -DAGENTOS_TRACE_PAIRED=1 -I../../libvmm/include /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/platform/guest-vmm/vmm_mux_stub.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/vmm_mux_stub.o
+ld.lld  /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/vm_manager.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/vmm_mux_stub.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/m3_bare_metal.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/log.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/sel4_crt.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/pd_entry.o -T/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/tools/ld/agentos.ld -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/vm_manager.elf
+clang -target aarch64-unknown-elf -c -nostdlib -ffreestanding -g -O2 -Wall -Wextra -Werror -Wno-unused-function -Wno-unused-parameter -Wno-unused-variable -Wno-unused-but-set-variable -Wno-unused-but-set-global -Wno-unknown-warning-option -Iinclude -Ilwip/include -I/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j -I/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/platform/include -I/home/jkh/.cache/agentos/qualification.N9BumjQD/sdk-v080/board/qemu_virt_aarch64/release/include -mstrict-align -DCONFIG_KERNEL_MCS -D__thread= -MMD -MP -DAGENTOS_LOG_RINGS=1 -DAGENTOS_CHILD_SPAWN_TEST=1 -DAGENTOS_TRACE_BATCH=1 -DAGENTOS_TRACE_PAIRED=1 /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/services/legacy-pds/auth_server.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/auth_server.o
+ld.lld  /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/auth_server.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/m3_bare_metal.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/log.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/sel4_crt.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/pd_entry.o -T/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/tools/ld/agentos.ld -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/auth_server.elf
+clang -target aarch64-unknown-elf -c -nostdlib -ffreestanding -g -O2 -Wall -Wextra -Werror -Wno-unused-function -Wno-unused-parameter -Wno-unused-variable -Wno-unused-but-set-variable -Wno-unused-but-set-global -Wno-unknown-warning-option -Iinclude -Ilwip/include -I/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j -I/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/platform/include -I/home/jkh/.cache/agentos/qualification.N9BumjQD/sdk-v080/board/qemu_virt_aarch64/release/include -mstrict-align -DCONFIG_KERNEL_MCS -D__thread= -MMD -MP -DAGENTOS_LOG_RINGS=1 -DAGENTOS_CHILD_SPAWN_TEST=1 -DAGENTOS_TRACE_BATCH=1 -DAGENTOS_TRACE_PAIRED=1 /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/services/legacy-pds/ext2fs.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/ext2fs.o
+ld.lld  /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/ext2fs.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/m3_bare_metal.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/log.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/sel4_crt.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/pd_entry.o -T/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/tools/ld/agentos.ld -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/ext2fs.elf
+clang -target aarch64-unknown-elf -c -nostdlib -ffreestanding -g -O2 -Wall -Wextra -Werror -Wno-unused-function -Wno-unused-parameter -Wno-unused-variable -Wno-unused-but-set-variable -Wno-unused-but-set-global -Wno-unknown-warning-option -Iinclude -Ilwip/include -I/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j -I/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/platform/include -I/home/jkh/.cache/agentos/qualification.N9BumjQD/sdk-v080/board/qemu_virt_aarch64/release/include -mstrict-align -DCONFIG_KERNEL_MCS -D__thread= -MMD -MP -DAGENTOS_LOG_RINGS=1 -DAGENTOS_CHILD_SPAWN_TEST=1 -DAGENTOS_TRACE_BATCH=1 -DAGENTOS_TRACE_PAIRED=1 /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/services/legacy-pds/proc_server.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/proc_server.o
+ld.lld  /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/proc_server.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/m3_bare_metal.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/log.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/sel4_crt.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/pd_entry.o -T/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/tools/ld/agentos.ld -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/proc_server.elf
+clang -target aarch64-unknown-elf -c -nostdlib -ffreestanding -g -O2 -Wall -Wextra -Werror -Wno-unused-function -Wno-unused-parameter -Wno-unused-variable -Wno-unused-but-set-variable -Wno-unused-but-set-global -Wno-unknown-warning-option -Iinclude -Ilwip/include -I/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j -I/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/platform/include -I/home/jkh/.cache/agentos/qualification.N9BumjQD/sdk-v080/board/qemu_virt_aarch64/release/include -mstrict-align -DCONFIG_KERNEL_MCS -D__thread= -MMD -MP -DAGENTOS_LOG_RINGS=1 -DAGENTOS_CHILD_SPAWN_TEST=1 -DAGENTOS_TRACE_BATCH=1 -DAGENTOS_TRACE_PAIRED=1 /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/services/legacy-pds/vm_snapshot.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/vm_snapshot.o
+ld.lld  /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/vm_snapshot.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/m3_bare_metal.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/log.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/sel4_crt.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/pd_entry.o -T/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/tools/ld/agentos.ld -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/vm_snapshot.elf
+clang -target aarch64-unknown-elf -c -nostdlib -ffreestanding -g -O2 -Wall -Wextra -Werror -Wno-unused-function -Wno-unused-parameter -Wno-unused-variable -Wno-unused-but-set-variable -Wno-unused-but-set-global -Wno-unknown-warning-option -Iinclude -Ilwip/include -I/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j -I/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/platform/include -I/home/jkh/.cache/agentos/qualification.N9BumjQD/sdk-v080/board/qemu_virt_aarch64/release/include -mstrict-align -DCONFIG_KERNEL_MCS -D__thread= -MMD -MP -DAGENTOS_LOG_RINGS=1 -DAGENTOS_CHILD_SPAWN_TEST=1 -DAGENTOS_TRACE_BATCH=1 -DAGENTOS_TRACE_PAIRED=1 /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/services/legacy-pds/pflocal_server.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/pflocal_server.o
+ld.lld  /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/pflocal_server.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/m3_bare_metal.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/log.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/sel4_crt.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/pd_entry.o -T/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/tools/ld/agentos.ld -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/pflocal_server.elf
+clang -target aarch64-unknown-elf -c -nostdlib -ffreestanding -g -O2 -Wall -Wextra -Werror -Wno-unused-function -Wno-unused-parameter -Wno-unused-variable -Wno-unused-but-set-variable -Wno-unused-but-set-global -Wno-unknown-warning-option -Iinclude -Ilwip/include -I/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j -I/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/platform/include -I/home/jkh/.cache/agentos/qualification.N9BumjQD/sdk-v080/board/qemu_virt_aarch64/release/include -mstrict-align -DCONFIG_KERNEL_MCS -D__thread= -MMD -MP -DAGENTOS_LOG_RINGS=1 -DAGENTOS_CHILD_SPAWN_TEST=1 -DAGENTOS_TRACE_BATCH=1 -DAGENTOS_TRACE_PAIRED=1 /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/services/legacy-pds/exec_server.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/exec_server.o
+ld.lld  /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/exec_server.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/m3_bare_metal.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/log.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/sel4_crt.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/pd_entry.o -T/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/tools/ld/agentos.ld -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/exec_server.elf
+clang -target aarch64-unknown-elf -c -nostdlib -ffreestanding -g -O2 -Wall -Wextra -Werror -Wno-unused-function -Wno-unused-parameter -Wno-unused-variable -Wno-unused-but-set-variable -Wno-unused-but-set-global -Wno-unknown-warning-option -Iinclude -Ilwip/include -I/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j -I/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/platform/include -I/home/jkh/.cache/agentos/qualification.N9BumjQD/sdk-v080/board/qemu_virt_aarch64/release/include -mstrict-align -DCONFIG_KERNEL_MCS -D__thread= -MMD -MP -DAGENTOS_LOG_RINGS=1 -DAGENTOS_CHILD_SPAWN_TEST=1 -DAGENTOS_TRACE_BATCH=1 -DAGENTOS_TRACE_PAIRED=1 /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/services/legacy-pds/term_server.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/term_server.o
+ld.lld  /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/term_server.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/m3_bare_metal.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/log.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/sel4_crt.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/pd_entry.o -T/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/tools/ld/agentos.ld -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/term_server.elf
+clang -target aarch64-unknown-elf -c -nostdlib -ffreestanding -g -O2 -Wall -Wextra -Werror -Wno-unused-function -Wno-unused-parameter -Wno-unused-variable -Wno-unused-but-set-variable -Wno-unused-but-set-global -Wno-unknown-warning-option -Iinclude -Ilwip/include -I/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j -I/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/platform/include -I/home/jkh/.cache/agentos/qualification.N9BumjQD/sdk-v080/board/qemu_virt_aarch64/release/include -mstrict-align -DCONFIG_KERNEL_MCS -D__thread= -MMD -MP -DAGENTOS_LOG_RINGS=1 -DAGENTOS_CHILD_SPAWN_TEST=1 -DAGENTOS_TRACE_BATCH=1 -DAGENTOS_TRACE_PAIRED=1 /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/services/block-driver/block_pd.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/block_pd.o
+ld.lld  /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/block_pd.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/m3_bare_metal.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/log.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/sel4_crt.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/pd_entry.o -T/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/tools/ld/agentos.ld -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/block_pd.elf
+ld.lld  /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/framebuffer_pd.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/m3_bare_metal.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/log.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/sel4_crt.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/pd_entry.o -T/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/tools/ld/agentos.ld -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/framebuffer_pd.elf
+clang -target aarch64-unknown-elf -c -nostdlib -ffreestanding -g -O2 -Wall -Wextra -Werror -Wno-unused-function -Wno-unused-parameter -Wno-unused-variable -Wno-unused-but-set-variable -Wno-unused-but-set-global -Wno-unknown-warning-option -Iinclude -Ilwip/include -I/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j -I/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/platform/include -I/home/jkh/.cache/agentos/qualification.N9BumjQD/sdk-v080/board/qemu_virt_aarch64/release/include -mstrict-align -DCONFIG_KERNEL_MCS -D__thread= -MMD -MP -DAGENTOS_LOG_RINGS=1 -DAGENTOS_CHILD_SPAWN_TEST=1 -DAGENTOS_TRACE_BATCH=1 -DAGENTOS_TRACE_PAIRED=1 /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/services/legacy-pds/usb_pd.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/usb_pd.o
+ld.lld  /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/usb_pd.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/m3_bare_metal.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/log.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/sel4_crt.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/pd_entry.o -T/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/tools/ld/agentos.ld -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/usb_pd.elf
+clang -target aarch64-unknown-elf -c -nostdlib -ffreestanding -g -O2 -Wall -Wextra -Werror -Wno-unused-function -Wno-unused-parameter -Wno-unused-variable -Wno-unused-but-set-variable -Wno-unused-but-set-global -Wno-unknown-warning-option -Iinclude -Ilwip/include -I/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j -I/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/platform/include -I/home/jkh/.cache/agentos/qualification.N9BumjQD/sdk-v080/board/qemu_virt_aarch64/release/include -mstrict-align -DCONFIG_KERNEL_MCS -D__thread= -MMD -MP -DAGENTOS_LOG_RINGS=1 -DAGENTOS_CHILD_SPAWN_TEST=1 -DAGENTOS_TRACE_BATCH=1 -DAGENTOS_TRACE_PAIRED=1 /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/services/command-console/cc_pd.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/cc_pd.o
+clang -target aarch64-unknown-elf -c -nostdlib -ffreestanding -g -O2 -Wall -Wextra -Werror -Wno-unused-function -Wno-unused-parameter -Wno-unused-variable -Wno-unused-but-set-variable -Wno-unused-but-set-global -Wno-unknown-warning-option -Iinclude -Ilwip/include -I/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j -I/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/platform/include -I/home/jkh/.cache/agentos/qualification.N9BumjQD/sdk-v080/board/qemu_virt_aarch64/release/include -mstrict-align -DCONFIG_KERNEL_MCS -D__thread= -MMD -MP -DAGENTOS_LOG_RINGS=1 -DAGENTOS_CHILD_SPAWN_TEST=1 -DAGENTOS_TRACE_BATCH=1 -DAGENTOS_TRACE_PAIRED=1 /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/services/command-console/cc_vm_client.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/cc_vm_client.o
+ld.lld  /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/cc_pd.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/cc_vm_client.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/cc_retry_cache.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/cc_serial_control.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/m3_bare_metal.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/log.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/sel4_crt.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/pd_entry.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/virtio_host_transport.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/serial_pump.pd.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/inspect_snapshot.pd.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/authority.pd.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/framebuffer_observer.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/input_service.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/trust_anchor.o -T/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/tools/ld/agentos.ld -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/cc_pd.elf
+ld.lld  /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/gpu_sched.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/gpu_shmem.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/m3_bare_metal.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/log.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/sel4_crt.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/pd_entry.o -T/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/tools/ld/agentos.ld -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/gpu_sched.elf
+clang -target aarch64-unknown-elf -c -nostdlib -ffreestanding -g -O2 -Wall -Wextra -Werror -Wno-unused-function -Wno-unused-parameter -Wno-unused-variable -Wno-unused-but-set-variable -Wno-unused-but-set-global -Wno-unknown-warning-option -Iinclude -Ilwip/include -I/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j -I/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/platform/include -I/home/jkh/.cache/agentos/qualification.N9BumjQD/sdk-v080/board/qemu_virt_aarch64/release/include -mstrict-align -DCONFIG_KERNEL_MCS -D__thread= -MMD -MP -DAGENTOS_LOG_RINGS=1 -DAGENTOS_CHILD_SPAWN_TEST=1 -DAGENTOS_TRACE_BATCH=1 -DAGENTOS_TRACE_PAIRED=1 /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/services/entropy-service/entropy_svc.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/entropy_svc.o
+ld.lld  /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/entropy_svc.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/entropy_proto.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/virtio_host_transport.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/m3_bare_metal.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/log.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/sel4_crt.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/pd_entry.o -T/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/tools/ld/agentos.ld -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/entropy_pd.elf
+clang -target aarch64-unknown-elf -c -nostdlib -ffreestanding -g -O2 -Wall -Wextra -Werror -Wno-unused-function -Wno-unused-parameter -Wno-unused-variable -Wno-unused-but-set-variable -Wno-unused-but-set-global -Wno-unknown-warning-option -Iinclude -Ilwip/include -I/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j -I/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/platform/include -I/home/jkh/.cache/agentos/qualification.N9BumjQD/sdk-v080/board/qemu_virt_aarch64/release/include -mstrict-align -DCONFIG_KERNEL_MCS -D__thread= -MMD -MP -DAGENTOS_LOG_RINGS=1 -DAGENTOS_CHILD_SPAWN_TEST=1 -DAGENTOS_TRACE_BATCH=1 -DAGENTOS_TRACE_PAIRED=1 /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/services/legacy-pds/irq_pd.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/irq_pd.o
+ld.lld  /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/irq_pd.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/m3_bare_metal.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/log.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/sel4_crt.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/pd_entry.o -T/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/tools/ld/agentos.ld -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/irq_pd.elf
+clang -target aarch64-unknown-elf -c -nostdlib -ffreestanding -g -O2 -Wall -Wextra -Werror -Wno-unused-function -Wno-unused-parameter -Wno-unused-variable -Wno-unused-but-set-variable -Wno-unused-but-set-global -Wno-unknown-warning-option -Iinclude -Ilwip/include -I/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j -I/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/platform/include -I/home/jkh/.cache/agentos/qualification.N9BumjQD/sdk-v080/board/qemu_virt_aarch64/release/include -mstrict-align -DCONFIG_KERNEL_MCS -D__thread= -MMD -MP -DAGENTOS_LOG_RINGS=1 -DAGENTOS_CHILD_SPAWN_TEST=1 -DAGENTOS_TRACE_BATCH=1 -DAGENTOS_TRACE_PAIRED=1 /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/services/legacy-pds/timer_pd.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/timer_pd.o
+ld.lld  /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/timer_pd.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/m3_bare_metal.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/log.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/sel4_crt.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/pd_entry.o -T/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/tools/ld/agentos.ld -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/timer_pd.elf
+clang -target aarch64-unknown-elf -c -nostdlib -ffreestanding -g -O2 -Wall -Wextra -Werror -Wno-unused-function -Wno-unused-parameter -Wno-unused-variable -Wno-unused-but-set-variable -Wno-unused-but-set-global -Wno-unknown-warning-option -Iinclude -Ilwip/include -I/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j -I/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/platform/include -I/home/jkh/.cache/agentos/qualification.N9BumjQD/sdk-v080/board/qemu_virt_aarch64/release/include -mstrict-align -DCONFIG_KERNEL_MCS -D__thread= -MMD -MP -DAGENTOS_LOG_RINGS=1 -DAGENTOS_CHILD_SPAWN_TEST=1 -DAGENTOS_TRACE_BATCH=1 -DAGENTOS_TRACE_PAIRED=1 /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/services/fault-handler/fault_handler.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/fault_handler.o
+ld.lld  /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/fault_handler.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/m3_bare_metal.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/log.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/sel4_crt.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/pd_entry.o -T/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/tools/ld/agentos.ld -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/fault_handler.elf
+clang -target aarch64-unknown-elf -c -nostdlib -ffreestanding -g -O2 -Wall -Wextra -Werror -Wno-unused-function -Wno-unused-parameter -Wno-unused-variable -Wno-unused-but-set-variable -Wno-unused-but-set-global -Wno-unknown-warning-option -Iinclude -Ilwip/include -I/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j -I/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/platform/include -I/home/jkh/.cache/agentos/qualification.N9BumjQD/sdk-v080/board/qemu_virt_aarch64/release/include -mstrict-align -DCONFIG_KERNEL_MCS -D__thread= -MMD -MP -DAGENTOS_LOG_RINGS=1 -DAGENTOS_CHILD_SPAWN_TEST=1 -DAGENTOS_TRACE_BATCH=1 -DAGENTOS_TRACE_PAIRED=1 /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/tests/child-spawn/parent_pd.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/child_spawn_parent.o
+ld.lld  /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/child_spawn_parent.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/child_spawn.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/endowment.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/endow_ledger.pd.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/authority.pd.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/child_spawn_payload.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/pd_entry.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/sel4_crt.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/rust_pd_memory.o -T/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/tools/ld/agentos.ld -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/child_spawn_parent.elf
+clang -target aarch64-unknown-elf -c -nostdlib -ffreestanding -g -O2 -Wall -Wextra -Werror -Wno-unused-function -Wno-unused-parameter -Wno-unused-variable -Wno-unused-but-set-variable -Wno-unused-but-set-global -Wno-unknown-warning-option -Iinclude -Ilwip/include -I/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j -I/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/platform/include -I/home/jkh/.cache/agentos/qualification.N9BumjQD/sdk-v080/board/qemu_virt_aarch64/release/include -mstrict-align -DCONFIG_KERNEL_MCS -D__thread= -MMD -MP -DAGENTOS_LOG_RINGS=1 -DAGENTOS_CHILD_SPAWN_TEST=1 -DAGENTOS_TRACE_BATCH=1 -DAGENTOS_TRACE_PAIRED=1 /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/platform/serial-virt/serial_virt.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/serial_virt.pd.o
+ld.lld  /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/serial_virt.pd.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/serial_pump.pd.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/serial_service.pd.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/m3_bare_metal.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/log.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/sel4_crt.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/pd_entry.o -T/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/tools/ld/agentos.ld -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/serial_virt.elf
+clang -target aarch64-unknown-elf -c -nostdlib -ffreestanding -g -O2 -Wall -Wextra -Werror -Wno-unused-function -Wno-unused-parameter -Wno-unused-variable -Wno-unused-but-set-variable -Wno-unused-but-set-global -Wno-unknown-warning-option -Iinclude -Ilwip/include -I/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j -I/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/platform/include -I/home/jkh/.cache/agentos/qualification.N9BumjQD/sdk-v080/board/qemu_virt_aarch64/release/include -mstrict-align -DCONFIG_KERNEL_MCS -D__thread= -MMD -MP -DAGENTOS_LOG_RINGS=1 -DAGENTOS_CHILD_SPAWN_TEST=1 -DAGENTOS_TRACE_BATCH=1 -DAGENTOS_TRACE_PAIRED=1 /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/platform/operator-session/operator_pd.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/operator_session.o
+ld.lld  /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/operator_session.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/operator_protocol.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/inspect_snapshot.pd.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/serial_pump.pd.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/sel4_crt.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/pd_entry.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/m3_bare_metal.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/log.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/trust_anchor.o -T/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/tools/ld/agentos.ld -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/operator_session.elf
+clang -target aarch64-unknown-elf -c -nostdlib -ffreestanding -g -O2 -Wall -Wextra -Werror -Wno-unused-function -Wno-unused-parameter -Wno-unused-variable -Wno-unused-but-set-variable -Wno-unused-but-set-global -Wno-unknown-warning-option -Iinclude -Ilwip/include -I/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j -I/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/platform/include -I/home/jkh/.cache/agentos/qualification.N9BumjQD/sdk-v080/board/qemu_virt_aarch64/release/include -mstrict-align -DCONFIG_KERNEL_MCS -D__thread= -MMD -MP -DAGENTOS_LOG_RINGS=1 -DAGENTOS_CHILD_SPAWN_TEST=1 -DAGENTOS_TRACE_BATCH=1 -DAGENTOS_TRACE_PAIRED=1 -DARCH_AARCH64 -DGUEST_VMM_NATIVE_STUB=1 /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/platform/guest-vmm/guest_vmm.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/guest_vmm_primary.o
+ld.lld  /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/guest_vmm_primary.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/sel4_crt.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/pd_entry.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/m3_bare_metal.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/log.o -T/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/tools/ld/agentos.ld -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/guest_vmm_primary.elf
+cargo run -p xtask -- gen-pd-bundle \
+	--system /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/agentos-child-spawn-test.toml \
+	--pd-dir /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64 \
+	--out /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/agentos_pd_bundle.bin \
+	--manifest-out /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/agentos_pd_manifest.bin \
+	--pubkey-header-out /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/boot_manifest_pubkey.h  \
+	--anchor-selection-stamp /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/trust_anchor_selection.stamp
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.12s
+     Running `/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/cargo/debug/xtask gen-pd-bundle --system /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/agentos-child-spawn-test.toml --pd-dir /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64 --out /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/agentos_pd_bundle.bin --manifest-out /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/agentos_pd_manifest.bin --pubkey-header-out /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/boot_manifest_pubkey.h --anchor-selection-stamp /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/trust_anchor_selection.stamp`
+[gen-pd-bundle] wrote /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/agentos_pd_bundle.bin: 3379640 bytes, 16 PD(s)
+[gen-pd-bundle] WARNING: AGENTOS_BUNDLE_SIGNING_KEY points at the well-known in-tree DEVELOPMENT key (kernel/agentos-root-task/keys/dev_signing_key.seed). This key is DEVELOPMENT-SIGNED and must not be treated as coming from any trusted build pipeline, regardless of which trust anchor tier this build selects.
+[gen-pd-bundle] wrote /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/agentos_pd_manifest.bin: 1376 bytes, 16 entries, trust anchor tier VENDOR (vendor key present, mok key absent), signed with DEVELOPMENT key (/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/kernel/agentos-root-task/keys/dev_signing_key.seed)
+[gen-pd-bundle] wrote /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/boot_manifest_pubkey.h
+clang -target aarch64-unknown-elf -c -nostdlib -ffreestanding -g -O2 -Wall -Wextra -Werror -Wno-unused-function -Wno-unused-parameter -Wno-unused-variable -Wno-unused-but-set-variable -Wno-unused-but-set-global -Wno-unknown-warning-option -Iinclude -Ilwip/include -I/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j -I/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/platform/include -I/home/jkh/.cache/agentos/qualification.N9BumjQD/sdk-v080/board/qemu_virt_aarch64/release/include -mstrict-align -DCONFIG_KERNEL_MCS -D__thread= -MMD -MP -DAGENTOS_LOG_RINGS=1 -DBOARD_qemu_virt_aarch64 -I/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64 -DAGENTOS_CHILD_SPAWN_TEST=1 -DAGENTOS_TRACE_BATCH=1 -DAGENTOS_TRACE_PAIRED=1 src/main.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/rt_main.o
+clang -target aarch64-unknown-elf -c -nostdlib -ffreestanding -g -O2 -Wall -Wextra -Werror -Wno-unused-function -Wno-unused-parameter -Wno-unused-variable -Wno-unused-but-set-variable -Wno-unused-but-set-global -Wno-unknown-warning-option -Iinclude -Ilwip/include -I/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j -I/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/platform/include -I/home/jkh/.cache/agentos/qualification.N9BumjQD/sdk-v080/board/qemu_virt_aarch64/release/include -mstrict-align -DCONFIG_KERNEL_MCS -D__thread= -MMD -MP -DAGENTOS_LOG_RINGS=1 -DBOARD_qemu_virt_aarch64 -I/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64 -DAGENTOS_CHILD_SPAWN_TEST=1 -DAGENTOS_TRACE_BATCH=1 -DAGENTOS_TRACE_PAIRED=1 src/m3_bare_metal.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/rt_m3_bare_metal.o
+clang -target aarch64-unknown-elf -c -nostdlib -ffreestanding -g -O2 -Wall -Wextra -Werror -Wno-unused-function -Wno-unused-parameter -Wno-unused-variable -Wno-unused-but-set-variable -Wno-unused-but-set-global -Wno-unknown-warning-option -Iinclude -Ilwip/include -I/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j -I/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/platform/include -I/home/jkh/.cache/agentos/qualification.N9BumjQD/sdk-v080/board/qemu_virt_aarch64/release/include -mstrict-align -DCONFIG_KERNEL_MCS -D__thread= -MMD -MP -DAGENTOS_LOG_RINGS=1 -DBOARD_qemu_virt_aarch64 -I/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64 -DAGENTOS_CHILD_SPAWN_TEST=1 -DAGENTOS_TRACE_BATCH=1 -DAGENTOS_TRACE_PAIRED=1 src/log.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/rt_log.o
+cd /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64 && llvm-objcopy \
+	--input-target=binary \
+	--output-target=elf64-littleaarch64 \
+	--binary-architecture=aarch64 \
+	--rename-section .data=.pd_bundle,alloc,load,data,contents \
+	--redefine-sym _binary_agentos_pd_bundle_bin_start=__pd_bundle_start \
+	--redefine-sym _binary_agentos_pd_bundle_bin_end=__pd_bundle_end \
+	--redefine-sym _binary_agentos_pd_bundle_bin_size=__pd_bundle_size \
+	agentos_pd_bundle.bin agentos_pd_bundle.o
+cd /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64 && llvm-objcopy \
+	--input-target=binary \
+	--output-target=elf64-littleaarch64 \
+	--binary-architecture=aarch64 \
+	--rename-section .data=.pd_manifest,alloc,load,data,contents \
+	--redefine-sym _binary_agentos_pd_manifest_bin_start=__pd_manifest_start \
+	--redefine-sym _binary_agentos_pd_manifest_bin_end=__pd_manifest_end \
+	--redefine-sym _binary_agentos_pd_manifest_bin_size=__pd_manifest_size \
+	agentos_pd_manifest.bin agentos_pd_manifest.o
+ld.lld  -T/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/tools/ld/root_task.ld /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/rt_start_aarch64.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/rt_main.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/rt_ep_alloc.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/rt_cap_accounting.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/rt_pd_tcb.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/rt_m3_bare_metal.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/rt_sel4_crt.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/rt_log.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/rt_ut_alloc.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/rt_pd_vspace.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/rt_cap_audit.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/rt_vos_create.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/rt_pd_bundle_stub.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/rt_authority_kindmap.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/rt_boot_manifest.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/rt_system_desc_aarch64.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/rt_inspect_snapshot.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/rt_authority.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/sha256_mini.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/ed25519_verify.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/monocypher.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/trust_anchor.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/agentos_pd_bundle.o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/agentos_pd_manifest.o -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/root_task.elf
+make -C /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/kernel/loader \
+	BUILD_DIR=/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64 \
+	AGENTOS_ARCH=aarch64
+make[4]: Entering directory '/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/kernel/loader'
+make[4]: Leaving directory '/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/kernel/loader'
+cargo run -p xtask -- gen-image \
+	--arch aarch64 \
+	--system /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/agentos-child-spawn-test.toml \
+	--kernel /home/jkh/.cache/agentos/qualification.N9BumjQD/sdk-v080/board/qemu_virt_aarch64/release/elf/sel4.elf \
+	--root-task /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/root_task.elf \
+	--pd-dir /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64 \
+	--out /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/agentos.img
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.17s
+     Running `/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/cargo/debug/xtask gen-image --arch aarch64 --system /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/agentos-child-spawn-test.toml --kernel /home/jkh/.cache/agentos/qualification.N9BumjQD/sdk-v080/board/qemu_virt_aarch64/release/elf/sel4.elf --root-task /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/root_task.elf --pd-dir /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64 --out /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/agentos.img`
+[gen-image] wrote /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/agentos.img: 7840320 bytes, 16 PD(s), arch=aarch64
+make[3]: Leaving directory '/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/kernel/agentos-root-task'
+
+✓ Build complete: /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/qemu_virt_aarch64/agentos.img
+
+make[2]: Leaving directory '/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j'
+[xtask:test] Launching QEMU for board=qemu_virt_aarch64...
+[xtask:test] QEMU stderr: /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/tmp/agentos-qemu-6zmP3e.qemu.stderr
+[xtask:test] QEMU pid=2845653
+[xtask:test] peer timing {"baseline_max":1263527,"baseline_median":5574.0,"baseline_p99":1226309,"calls_per_sample":1,"hz":62500000,"median_rate_loss":0.022962313759859798,"p99_latency_increase":0.01477523201737907,"p99_phases":[{"generation":48,"ipc":1226227,"notify":0,"traced":0,"validation_and_publish":82},{"generation":51,"ipc":1244164,"notify":0,"traced":1,"validation_and_publish":264}],"pairs":100,"peak_phases":[{"generation":94,"ipc":1263370,"notify":0,"traced":0,"validation_and_publish":157},{"generation":45,"ipc":2560049,"notify":0,"traced":1,"validation_and_publish":217}],"traced_max":2560266,"traced_median":5705.0,"traced_p99":1244428,"within_cost_target":true}
+[xtask:test] batch timing {"baseline_max":13811799,"baseline_median":3810258.5,"baseline_p99":11288442,"calls_per_sample":64,"hz":62500000,"median_rate_loss":0.23126988021132389,"p99_latency_increase":0.23556652016283564,"pairs":100,"traced_max":15097279,"traced_median":4956562.0,"traced_p99":13947621,"within_cost_target":false}
+[xtask:test] paired timing {"baseline_max":14038099,"baseline_median":3840438.0,"baseline_p99":11292655,"calls_per_sample":65,"drain_max":20206597,"drain_p99":18832367,"hz":62500000,"median_rate_loss":0.2274552804952895,"p99_latency_increase":0.3428717161730346,"pairs":100,"traced_max":16328582,"traced_median":4971153.0,"traced_p99":15164587,"within_cost_target":false}
+
+=== Serial output ===
+
+agentOS loader
+image magic: 0x4147454e544f5300
+image ok, loading kernel...
+kernel loaded: pstart=0x0000000060000000 pend=0x0000000060242000 entry=0x000000ffc0000000
+loading root_task...
+root_task loaded: pstart=0x0000000068000000 pend=0x000000006838c000 entry=0x0000000068000000
+setting up page tables...
+enabling MMU...
+MMU enabled, jumping to seL4...
+[rt] UART mapped, direct PL011 output active
+[rt] serial transfer frame cap err=0x0000000000000000
+[rt] GIC vCPU frame cap err=0x0000000000000000 cap=0x0000000000000672
+[rt] virtio-mmio frame cap err=0x0000000000000000 cap=0x0000000000000673
+[rt] host blk virtio-mmio frame cap err=0x0000000000000000 cap=0x0000000000000674
+[rt] host blk magic=0x0000000074726976 version=0x0000000000000002 device=0x0000000000000000
+[rt] host net virtio-mmio frame cap err=0x0000000000000000 cap=0x0000000000000678
+[rt] entropy queue frame allocation err=0x0000000000000000
+[rt] host secondary block page cap err=0x0000000000000000 cap=0x000000000000067b
+[rt] devUT pa=0x0000000000000000 sz=0x0000000008000000
+[rt] devUT pa=0x0000000008001000 sz=0x0000000000001000
+[rt] devUT pa=0x0000000008002000 sz=0x0000000000002000
+[rt] devUT pa=0x0000000008004000 sz=0x0000000000004000
+[rt] devUT pa=0x0000000008008000 sz=0x0000000000008000
+[rt] devUT pa=0x0000000008011000 sz=0x0000000000001000
+[rt] devUT pa=0x0000000008012000 sz=0x0000000000002000
+[rt] devUT pa=0x0000000008014000 sz=0x0000000000004000
+[rt] devUT pa=0x0000000008018000 sz=0x0000000000008000
+[rt] devUT pa=0x0000000008020000 sz=0x0000000000010000
+[rt] devUT pa=0x0000000008031000 sz=0x0000000000001000
+[rt] devUT pa=0x0000000008032000 sz=0x0000000000002000
+[rt] devUT pa=0x0000000008034000 sz=0x0000000000004000
+[rt] devUT pa=0x0000000008038000 sz=0x0000000000008000
+[rt] devUT pa=0x0000000008040000 sz=0x0000000000040000
+[rt] devUT pa=0x0000000008080000 sz=0x0000000000080000
+[rt] devUT pa=0x0000000008100000 sz=0x0000000000100000
+[rt] devUT pa=0x0000000008200000 sz=0x0000000000200000
+[rt] devUT pa=0x0000000008400000 sz=0x0000000000400000
+[rt] devUT pa=0x0000000008800000 sz=0x0000000000800000
+[rt] devUT pa=0x0000000009000000 sz=0x0000000001000000
+[rt] devUT pa=0x000000000a000000 sz=0x0000000002000000
+[rt] devUT pa=0x000000000c000000 sz=0x0000000004000000
+[rt] devUT pa=0x0000000010000000 sz=0x0000000010000000
+[rt] devUT pa=0x0000000020000000 sz=0x0000000020000000
+[rt] devUT pa=0x0000000040000000 sz=0x0000000020000000
+[rt] devUT pa=0x00000000c0000000 sz=0x0000000040000000
+[rt] devUT pa=0x0000000100000000 sz=0x0000000100000000
+[rt] devUT pa=0x0000000200000000 sz=0x0000000200000000
+[rt] devUT pa=0x0000000400000000 sz=0x0000000400000000
+[rt] devUT pa=0x0000000800000000 sz=0x0000000800000000
+[rt] devUT pa=0x0000001000000000 sz=0x0000001000000000
+[rt] devUT pa=0x0000002000000000 sz=0x0000002000000000
+[rt] devUT pa=0x0000004000000000 sz=0x0000004000000000
+[rt] devUT pa=0x0000008000000000 sz=0x0000008000000000
+[rt] fault_ep=0x000000000000067c fe=0x0000000000000000
+[rt] early guest RAM large-page reservation err=0x0000000000000000
+[rt] ================================================================
+[rt] TRUST ANCHOR: vendor -- gates boot on a manifest/digest mismatch
+[rt] ================================================================
+[rt] boot manifest OK: signature verified
+[rt] WARNING: DEVELOPMENT-signed image (dev key, not for production use)
+[rt] starting 0x0000000000000010 PDs
+[rt] pd[0x0000000000000000] nameserver: vspace...
+[rt] pd elf nameserver.elf found @0x0000000068051440 sz=0x000000000002e4c0 hdr=0x00010102464c457f e_entry=0x0000000000400000
+[rt] pd_cnode=0x00000000000003ee vspace=0x000000000000089f ipc_va=0x0000000010000000 ipc_cap=0x00000000000008b3
+[rt] pd TCB ok tcb=0x00000000000003ef
+[rt] pd SetSchedParams ok
+[rt] pd SC bound, starting
+[rt] reply_slot=0x00000000000008b8
+[rt] reply alloc err=0x0000000000000000
+[rt] reply copy err=0x0000000000000000
+[rt] pd entry=0x0000000000400000 sp=0x0000003ffffe0000
+[rt] pd started ok
+[rt] pd[0x0000000000000001] log_drain: vspace...
+[rt] pd elf log_drain.elf found @0x000000006807f900 sz=0x000000000002aa10 hdr=0x00010102464c457f e_entry=0x0000000000400000
+[rt] pd_cnode=0x00000000000003f4 vspace=0x00000000000008b9 ipc_va=0x0000000010000000 ipc_cap=0x00000000000008d0
+[rt] pd TCB ok tcb=0x00000000000003f5
+[rt] pd SetSchedParams ok
+[rt] pd SC bound, starting
+[rt] serial transfer page map err=0x0000000000000000
+[rt] reply_slot=0x00000000000008e5
+[rt] reply alloc err=0x0000000000000000
+[rt] reply copy err=0x0000000000000000
+[rt] pd entry=0x0000000000400000 sp=0x0000003ffffe0000
+[rt] pd started ok
+[rt] pd[0x0000000000000002] serial_pd: vspace...
+[rt] pd elf serial_pd.elf found @0x00000000680aa310 sz=0x0000000000029650 hdr=0x00010102464c457f e_entry=0x0000000000400000
+[rt] pd_cnode=0x00000000000003fa vspace=0x00000000000008e6 ipc_va=0x0000000010000000 ipc_cap=0x00000000000008f9
+[rt] pd TCB ok tcb=0x00000000000003fb
+[rt] pd SetSchedParams ok
+[rt] pd SC bound, starting
+[serial_pd] PL011 UART ready — 115200 8N1
+[log_drain] starting — agentOS log drain
+[log_drain] ready — waiting for PD ring registrations
+[36m[nameserver][0m 
+[36m[nameserver][0m ╔══════════════════════════════════════╗
+[cc_pd] STATUS after FEAT_OK write=0x000000000000000b
+[36m[nameserver][0m ║           agentOS v0.1.0             ║
+[36m[nameserver][0m ║  The OS for Agents, by Agents        ║
+[36m[nameserver][0m ╚══════════════════════════════════════╝
+[36m[nameserver][0m [boot] protection domain: nameserver starting
+[36m[nameserver][0m [nameserver] ready — service discovery active
+[36m[virtio_blk][0m 
+[36m[virtio_blk][0m ╔══════════════════════════════════════╗
+[36m[virtio_blk][0m ║           agentOS v0.1.0             ║
+[36m[virtio_blk][0m ║  The OS for Agents, by Agents        ║
+[36m[virtio_blk][0m ╚══════════════════════════════════════╝
+[36m[virtio_blk][0m [boot] protection domain: virtio_blk starting
+[36m[virtio_blk][0m [virtio_blk] Initializing virtio-blk driver...
+[36m[virtio_blk][0m [virtio_blk] WARNING: device absent, all ops return BLK_ERR_NODEV
+[36m[block_pd][0m 
+[36m[block_pd][0m ╔══════════════════════════════════════╗
+[36m[block_pd][0m ║           agentOS v0.1.0             ║
+[36m[block_pd][0m ║  The OS for Agents, by Agents        ║
+[36m[block_pd][0m ╚══════════════════════════════════════╝
+[36m[block_pd][0m [boot] protection domain: block_pd starting
+[36m[block_pd][0m [block_pd] Ready — passive prio 165, 8 handle slots, virtio transport on ch1
+[36m[blk_virt][0m 
+[36m[blk_virt][0m ╔══════════════════════════════════════╗
+[36m[blk_virt][0m ║           agentOS v0.1.0             ║
+[36m[blk_virt][0m ║  The OS for Agents, by Agents        ║
+[36m[blk_virt][0m ╚══════════════════════════════════════╝
+[cc_pd] VirtIO serial ready
+[36m[blk_virt][0m [boot] protection domain: blk_virt starting
+[36m[blk_virt][0m [blk_virt] READY: contract v5, persistent wakeups, capability-bound clients/media, no device caps
+agentOS boot complete
+[36m[net_pd][0m 
+[36m[net_pd][0m ╔══════════════════════════════════════╗
+[36m[net_pd][0m ║           agentOS v0.1.0             ║
+[36m[net_pd][0m ║  The OS for Agents, by Agents        ║
+[36m[net_pd][0m ╚══════════════════════════════════════╝
+[36m[net_pd][0m [boot] protection domain: net_pd starting
+[36m[net_pd][0m [net_pd] Initialising net_pd (raw seL4 IPC, no priority constraint)
+[36m[net_pd][0m [net_pd] HOST_READY: virtio-net bus.16 at 0x06200000 with private DMA
+[36m[net_pd][0m [net_pd] READY — max_clients=16 hw=1
+[36m[net_virt][0m 
+[36m[net_virt][0m ╔══════════════════════════════════════╗
+[36m[net_virt][0m ║           agentOS v0.1.0             ║
+[36m[net_virt][0m ║  The OS for Agents, by Agents        ║
+[36m[net_virt][0m ╚══════════════════════════════════════╝
+[36m[net_virt][0m [boot] protection domain: net_virt starting
+[36m[net_virt][0m [net_virt] READY: contract v6, isolated capability-bound clients, no device caps
+[36m[serial_virt][0m [serial_virt] READY: isolated serial queue service v4
+[36m[entropy_pd][0m 
+[36m[entropy_pd][0m ╔══════════════════════════════════════╗
+[36m[entropy_pd][0m ║           agentOS v0.1.0             ║
+[36m[entropy_pd][0m ║  The OS for Agents, by Agents        ║
+[36m[entropy_pd][0m ╚══════════════════════════════════════╝
+[36m[entropy_pd][0m [boot] protection domain: entropy_pd starting
+[36m[entropy_pd][0m [entropy_pd] WARNING: no virtio-rng device frame provisioned; serving AOS_ENTROPY_ERR_UNAVAILABLE
+[36m[fault_handler][0m [fault_handler] Initialized. capacity=5000+ fault entries, 48B each
+[36m[fault_handler][0m [fault_handler] ring self-check: PASS va=0x0000000032000000 magic=0x00000000fa17dead capacity=0x00000000000013b0 span=0x000000000003ffff
+[36m[fault_handler][0m [fault_handler] Ready — priority 250, passive, monitoring all PD faults
+[36m[child_spawn_parent][0m pressure collector ready
+[36m[child_spawn_parent][0m peer 001 status ok
+[36m[child_spawn_parent][0m batch 001 AAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAAD
+[36m[child_spawn_parent][0m peer 002 status ok
+[36m[child_spawn_parent][0m batch 002 AAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADA
+[36m[child_spawn_parent][0m peer 003 status ok
+[36m[child_spawn_parent][0m batch 003 AAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAA
+[36m[child_spawn_parent][0m peer 004 status ok
+[36m[child_spawn_parent][0m batch 004 AAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAA
+[36m[child_spawn_parent][0m peer 005 status ok
+[36m[child_spawn_parent][0m batch 005 AAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAA
+[36m[child_spawn_parent][0m peer 006 status ok
+[36m[child_spawn_parent][0m batch 006 AAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAA
+[36m[child_spawn_parent][0m peer 007 status ok
+[36m[child_spawn_parent][0m batch 007 AAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAA
+[36m[child_spawn_parent][0m peer 008 status ok
+[36m[child_spawn_parent][0m batch 008 AAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAA
+[36m[child_spawn_parent][0m peer 009 status ok
+[36m[child_spawn_parent][0m batch 009 AAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAA
+[36m[child_spawn_parent][0m peer 010 status ok
+[36m[child_spawn_parent][0m batch 010 AAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAA
+[36m[child_spawn_parent][0m peer 011 status ok
+[36m[child_spawn_parent][0m batch 011 AAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAA
+[36m[child_spawn_parent][0m peer 012 status ok
+[36m[child_spawn_parent][0m batch 012 AAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAA
+[36m[child_spawn_parent][0m peer 013 status ok
+[36m[child_spawn_parent][0m batch 013 AAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAA
+[36m[child_spawn_parent][0m peer 014 status ok
+[36m[child_spawn_parent][0m batch 014 AADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAA
+[36m[child_spawn_parent][0m peer 015 status ok
+[36m[child_spawn_parent][0m batch 015 ADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAA
+[36m[child_spawn_parent][0m peer 016 status ok
+[36m[child_spawn_parent][0m batch 016 DAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAA
+[36m[child_spawn_parent][0m peer 017 status ok
+[36m[child_spawn_parent][0m batch 017 AAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAAD
+[36m[child_spawn_parent][0m peer 018 status ok
+[36m[child_spawn_parent][0m batch 018 AAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADA
+[36m[child_spawn_parent][0m peer 019 status ok
+[36m[child_spawn_parent][0m batch 019 AAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAA
+[36m[child_spawn_parent][0m peer 020 status ok
+[36m[child_spawn_parent][0m batch 020 AAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAA
+[36m[child_spawn_parent][0m peer 021 status ok
+[36m[child_spawn_parent][0m batch 021 AAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAA
+[36m[child_spawn_parent][0m peer 022 status ok
+[36m[child_spawn_parent][0m batch 022 AAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAA
+[36m[child_spawn_parent][0m peer 023 status ok
+[36m[child_spawn_parent][0m batch 023 AAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAA
+[36m[child_spawn_parent][0m peer 024 status ok
+[36m[child_spawn_parent][0m batch 024 AAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAA
+[36m[child_spawn_parent][0m peer 025 status ok
+[36m[child_spawn_parent][0m batch 025 AAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAA
+[36m[child_spawn_parent][0m peer 026 status ok
+[36m[child_spawn_parent][0m batch 026 AAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAA
+[36m[child_spawn_parent][0m peer 027 status ok
+[36m[child_spawn_parent][0m batch 027 AAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAA
+[36m[child_spawn_parent][0m peer 028 status ok
+[36m[child_spawn_parent][0m batch 028 AAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAA
+[36m[child_spawn_parent][0m peer 029 status ok
+[36m[child_spawn_parent][0m batch 029 AAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAA
+[36m[child_spawn_parent][0m peer 030 status ok
+[36m[child_spawn_parent][0m batch 030 AADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAA
+[36m[child_spawn_parent][0m peer 031 status ok
+[36m[child_spawn_parent][0m batch 031 ADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAA
+[36m[child_spawn_parent][0m peer 032 status ok
+[36m[child_spawn_parent][0m batch 032 DAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAA
+[36m[child_spawn_parent][0m peer 033 status ok
+[36m[child_spawn_parent][0m batch 033 AAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAAD
+[36m[child_spawn_parent][0m peer 034 status ok
+[36m[child_spawn_parent][0m batch 034 AAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADA
+[36m[child_spawn_parent][0m peer 035 status ok
+[36m[child_spawn_parent][0m batch 035 AAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAA
+[36m[child_spawn_parent][0m peer 036 status ok
+[36m[child_spawn_parent][0m batch 036 AAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAA
+[36m[child_spawn_parent][0m peer 037 status ok
+[36m[child_spawn_parent][0m batch 037 AAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAA
+[36m[child_spawn_parent][0m peer 038 status ok
+[36m[child_spawn_parent][0m batch 038 AAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAA
+[36m[child_spawn_parent][0m peer 039 status ok
+[36m[child_spawn_parent][0m batch 039 AAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAA
+[36m[child_spawn_parent][0m peer 040 status ok
+[36m[child_spawn_parent][0m batch 040 AAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAA
+[36m[child_spawn_parent][0m peer 041 status ok
+[36m[child_spawn_parent][0m batch 041 AAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAA
+[36m[child_spawn_parent][0m peer 042 status ok
+[36m[child_spawn_parent][0m batch 042 AAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAA
+[36m[child_spawn_parent][0m peer 043 status ok
+[36m[child_spawn_parent][0m batch 043 AAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAA
+[36m[child_spawn_parent][0m peer 044 status ok
+[36m[child_spawn_parent][0m batch 044 AAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAA
+[36m[child_spawn_parent][0m peer 045 status ok
+[36m[child_spawn_parent][0m batch 045 AAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAA
+[36m[child_spawn_parent][0m peer 046 status ok
+[36m[child_spawn_parent][0m batch 046 AADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAA
+[36m[child_spawn_parent][0m peer 047 status ok
+[36m[child_spawn_parent][0m batch 047 ADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAA
+[36m[child_spawn_parent][0m peer 048 status ok
+[36m[child_spawn_parent][0m batch 048 DAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAA
+[36m[child_spawn_parent][0m peer 049 status ok
+[36m[child_spawn_parent][0m batch 049 AAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAAD
+[36m[child_spawn_parent][0m peer 050 status ok
+[36m[child_spawn_parent][0m batch 050 AAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADA
+[36m[child_spawn_parent][0m peer 051 status ok
+[36m[child_spawn_parent][0m batch 051 AAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAA
+[36m[child_spawn_parent][0m peer 052 status ok
+[36m[child_spawn_parent][0m batch 052 AAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAA
+[36m[child_spawn_parent][0m peer 053 status ok
+[36m[child_spawn_parent][0m batch 053 AAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAA
+[36m[child_spawn_parent][0m peer 054 status ok
+[36m[child_spawn_parent][0m batch 054 AAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAA
+[36m[child_spawn_parent][0m peer 055 status ok
+[36m[child_spawn_parent][0m batch 055 AAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAA
+[36m[child_spawn_parent][0m peer 056 status ok
+[36m[child_spawn_parent][0m batch 056 AAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAA
+[36m[child_spawn_parent][0m peer 057 status ok
+[36m[child_spawn_parent][0m batch 057 AAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAA
+[36m[child_spawn_parent][0m peer 058 status ok
+[36m[child_spawn_parent][0m batch 058 AAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAA
+[36m[child_spawn_parent][0m peer 059 status ok
+[36m[child_spawn_parent][0m batch 059 AAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAA
+[36m[child_spawn_parent][0m peer 060 status ok
+[36m[child_spawn_parent][0m batch 060 AAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAA
+[36m[child_spawn_parent][0m peer 061 status ok
+[36m[child_spawn_parent][0m batch 061 AAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAA
+[36m[child_spawn_parent][0m peer 062 status ok
+[36m[child_spawn_parent][0m batch 062 AADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAA
+[36m[child_spawn_parent][0m peer 063 status ok
+[36m[child_spawn_parent][0m batch 063 ADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAA
+[36m[child_spawn_parent][0m peer 064 status ok
+[36m[child_spawn_parent][0m batch 064 DAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAA
+[36m[child_spawn_parent][0m peer 065 status ok
+[36m[child_spawn_parent][0m batch 065 AAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAAD
+[36m[child_spawn_parent][0m peer 066 status ok
+[36m[child_spawn_parent][0m batch 066 AAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADA
+[36m[child_spawn_parent][0m peer 067 status ok
+[36m[child_spawn_parent][0m batch 067 AAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAA
+[36m[child_spawn_parent][0m peer 068 status ok
+[36m[child_spawn_parent][0m batch 068 AAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAA
+[36m[child_spawn_parent][0m peer 069 status ok
+[36m[child_spawn_parent][0m batch 069 AAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAA
+[36m[child_spawn_parent][0m peer 070 status ok
+[36m[child_spawn_parent][0m batch 070 AAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAA
+[36m[child_spawn_parent][0m peer 071 status ok
+[36m[child_spawn_parent][0m batch 071 AAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAA
+[36m[child_spawn_parent][0m peer 072 status ok
+[36m[child_spawn_parent][0m batch 072 AAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAA
+[36m[child_spawn_parent][0m peer 073 status ok
+[36m[child_spawn_parent][0m batch 073 AAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAA
+[36m[child_spawn_parent][0m peer 074 status ok
+[36m[child_spawn_parent][0m batch 074 AAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAA
+[36m[child_spawn_parent][0m peer 075 status ok
+[36m[child_spawn_parent][0m batch 075 AAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAA
+[36m[child_spawn_parent][0m peer 076 status ok
+[36m[child_spawn_parent][0m batch 076 AAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAA
+[36m[child_spawn_parent][0m peer 077 status ok
+[36m[child_spawn_parent][0m batch 077 AAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAA
+[36m[child_spawn_parent][0m peer 078 status ok
+[36m[child_spawn_parent][0m batch 078 AADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAA
+[36m[child_spawn_parent][0m peer 079 status ok
+[36m[child_spawn_parent][0m batch 079 ADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAA
+[36m[child_spawn_parent][0m peer 080 status ok
+[36m[child_spawn_parent][0m batch 080 DAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAA
+[36m[child_spawn_parent][0m peer 081 status ok
+[36m[child_spawn_parent][0m batch 081 AAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAAD
+[36m[child_spawn_parent][0m peer 082 status ok
+[36m[child_spawn_parent][0m batch 082 AAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADA
+[36m[child_spawn_parent][0m peer 083 status ok
+[36m[child_spawn_parent][0m batch 083 AAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAA
+[36m[child_spawn_parent][0m peer 084 status ok
+[36m[child_spawn_parent][0m batch 084 AAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAA
+[36m[child_spawn_parent][0m peer 085 status ok
+[36m[child_spawn_parent][0m batch 085 AAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAA
+[36m[child_spawn_parent][0m peer 086 status ok
+[36m[child_spawn_parent][0m batch 086 AAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAA
+[36m[child_spawn_parent][0m peer 087 status ok
+[36m[child_spawn_parent][0m batch 087 AAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAA
+[36m[child_spawn_parent][0m peer 088 status ok
+[36m[child_spawn_parent][0m batch 088 AAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAA
+[36m[child_spawn_parent][0m peer 089 status ok
+[36m[child_spawn_parent][0m batch 089 AAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAA
+[36m[child_spawn_parent][0m peer 090 status ok
+[36m[child_spawn_parent][0m batch 090 AAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAA
+[36m[child_spawn_parent][0m peer 091 status ok
+[36m[child_spawn_parent][0m batch 091 AAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAA
+[36m[child_spawn_parent][0m peer 092 status ok
+[36m[child_spawn_parent][0m batch 092 AAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAA
+[36m[child_spawn_parent][0m peer 093 status ok
+[36m[child_spawn_parent][0m batch 093 AAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAA
+[36m[child_spawn_parent][0m peer 094 status ok
+[36m[child_spawn_parent][0m batch 094 AADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAA
+[36m[child_spawn_parent][0m peer 095 status ok
+[36m[child_spawn_parent][0m batch 095 ADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAA
+[36m[child_spawn_parent][0m peer 096 status ok
+[36m[child_spawn_parent][0m batch 096 DAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAA
+[36m[child_spawn_parent][0m peer 097 status ok
+[36m[child_spawn_parent][0m batch 097 AAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAAD
+[36m[child_spawn_parent][0m peer 098 status ok
+[36m[child_spawn_parent][0m batch 098 AAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADA
+[36m[child_spawn_parent][0m peer 099 status ok
+[36m[child_spawn_parent][0m batch 099 AAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAA
+[36m[child_spawn_parent][0m peer 100 status ok
+[36m[child_spawn_parent][0m batch 100 AAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAAAAAAAAAAAAAADAAA
+[36m[child_spawn_parent][0m producer reports incomplete writes=0x00000020
+[36m[child_spawn_parent][0m ...............................................................................................................................................................................................................................................................
+[36m[child_spawn_parent][0m ...............................................................................................................................................................................................................................................................
+[36m[child_spawn_parent][0m ...............................................................................................................................................................................................................................................................
+[36m[child_spawn_parent][0m ...............................................................................................................................................................................................................................................................
+[36m[child_spawn_parent][0m ...............................................................................................................................................................................................................................................................
+[36m[child_spawn_parent][0m ...............................................................................................................................................................................................................................................................
+[36m[child_spawn_parent][0m ...............................................................................................................................................................................................................................................................
+[36m[child_spawn_parent][0m ...............................................................................................................................................................................................................................................................
+[36m[child_spawn_parent][0m ...............................................................................................................................................................................................................................................................
+[36m[child_spawn_parent][0m ...............................................................................................................................................................................................................................................................
+[36m[child_spawn_parent][0m ...............................................................................................................................................................................................................................................................
+[36m[child_spawn_parent][0m ...............................................................................................................................................................................................................................................................
+[36m[child_spawn_parent][0m ...............................................................................................................................................................................................................................................................
+[36m[child_spawn_parent][0m ...............................................................................................................................................................................................................................................................
+[36m[child_spawn_parent][0m ...............................................................................................................................................................................................................................................................
+[36m[child_spawn_parent][0m .............................................................................................................................................................................................................................................................
+[36m[child_spawn_parent][0m service progressed during stall and trace recovered
+peer-phases 94 0 1263370 157 0
+peer-phases 45 1 2560049 217 0
+peer-p99-phases 48 0 1226227 82 0
+peer-p99-phases 51 1 1244164 264 0
+peer-ticks 1 26417 1210540
+batch-ticks 1 4971577 5039093
+peer-drain 1 6286742
+peer-ticks 2 6205 3800
+batch-ticks 2 6304990 5071315
+peer-drain 2 11380631
+peer-ticks 3 5159 8298
+batch-ticks 3 6266272 7583252
+peer-drain 3 7597438
+peer-ticks 4 8866 5300
+batch-ticks 4 5016623 4988678
+peer-drain 4 10011070
+peer-ticks 5 4319 7076
+batch-ticks 5 7530544 3835076
+peer-drain 5 3847690
+peer-ticks 6 11017 9040
+batch-ticks 6 5134307 5004147
+peer-drain 6 10147964
+peer-ticks 7 7031 10518
+batch-ticks 7 7632252 8854831
+peer-drain 7 8873224
+peer-ticks 8 226300 5235
+batch-ticks 8 13811799 5014791
+peer-drain 8 18832367
+peer-ticks 9 5028 8376
+batch-ticks 9 2532853 6342796
+peer-drain 9 6356889
+peer-ticks 10 6793 3165
+batch-ticks 10 5068775 3785827
+peer-drain 10 8858408
+peer-ticks 11 6994 1234462
+batch-ticks 11 4966183 3863240
+peer-drain 11 5105516
+peer-ticks 12 8213 5234
+batch-ticks 12 10056643 6238096
+peer-drain 12 16300607
+peer-ticks 13 2864 5410
+batch-ticks 13 5112517 2850136
+peer-drain 13 2858983
+peer-ticks 14 128036 3185
+batch-ticks 14 3784701 3763258
+peer-drain 14 7551567
+peer-ticks 15 9430 9473
+batch-ticks 15 2735534 7529556
+peer-drain 15 7549072
+peer-ticks 16 6207 2950
+batch-ticks 16 5174292 3991040
+peer-drain 16 9168857
+peer-ticks 17 3219 5881
+batch-ticks 17 3876508 3820678
+peer-drain 17 3830310
+peer-ticks 18 5263 2990
+batch-ticks 18 2560676 3752684
+peer-drain 18 6316864
+peer-ticks 19 4756 7702
+batch-ticks 19 3726070 3809870
+peer-drain 19 3822996
+peer-ticks 20 15336 6097
+batch-ticks 20 3843163 3851609
+peer-drain 20 7701683
+peer-ticks 21 5262 1199659
+batch-ticks 21 3844618 2583730
+peer-drain 21 3789373
+peer-ticks 22 1209468 7132
+batch-ticks 22 2561254 5000303
+peer-drain 22 7569146
+peer-ticks 23 3212 4773
+batch-ticks 23 6344605 3768350
+peer-drain 23 3776961
+peer-ticks 24 4690 3863
+batch-ticks 24 3757528 3817979
+peer-drain 24 7579827
+peer-ticks 25 3647 5694
+batch-ticks 25 2552337 3795591
+peer-drain 25 3805539
+peer-ticks 26 5571 3788
+batch-ticks 26 2551766 3748310
+peer-drain 26 6304396
+peer-ticks 27 3343 5169
+batch-ticks 27 2547050 3745494
+peer-drain 27 3754620
+peer-ticks 28 7026 6228
+batch-ticks 28 3772603 3768291
+peer-drain 28 7547651
+peer-ticks 29 3741 8714
+batch-ticks 29 7474277 5055817
+peer-drain 29 5068821
+peer-ticks 30 61668 4701
+batch-ticks 30 8893507 3822164
+peer-drain 30 12720990
+peer-ticks 31 4371 5404
+batch-ticks 31 3829539 3804134
+peer-drain 31 3814478
+peer-ticks 32 7163 3653
+batch-ticks 32 3771082 4991311
+peer-drain 32 8766705
+peer-ticks 33 4213 6334
+batch-ticks 33 11288442 5036272
+peer-drain 33 5047470
+peer-ticks 34 10000 6450
+batch-ticks 34 7546924 7512023
+peer-drain 34 15066123
+peer-ticks 35 4905 7853
+batch-ticks 35 3740223 3936001
+peer-drain 35 3949249
+peer-ticks 36 6159 2867
+batch-ticks 36 3761719 5021342
+peer-drain 36 8786514
+peer-ticks 37 4185 7350
+batch-ticks 37 3762074 3798004
+peer-drain 37 3810131
+peer-ticks 38 5269 1204959
+batch-ticks 38 2561557 3752357
+peer-drain 38 7519674
+peer-ticks 39 5922 4950
+batch-ticks 39 3855719 3773771
+peer-drain 39 3785193
+peer-ticks 40 6083 3784
+batch-ticks 40 3771634 3785135
+peer-drain 40 7561244
+peer-ticks 41 3129 6503
+batch-ticks 41 7397778 5030547
+peer-drain 41 5040724
+peer-ticks 42 4999 3664
+batch-ticks 42 3825644 5073761
+peer-drain 42 8903573
+peer-ticks 43 1165080 7238
+batch-ticks 43 5000094 3913340
+peer-drain 43 5086647
+peer-ticks 44 7733 11099
+batch-ticks 44 3945655 5060385
+peer-drain 44 9017718
+peer-ticks 45 7113 2560266
+batch-ticks 45 4993813 5012825
+peer-drain 45 7580966
+peer-ticks 46 5419 2855
+batch-ticks 46 6377428 3789590
+peer-drain 46 10170475
+peer-ticks 47 3400 7712
+batch-ticks 47 3724636 2579127
+peer-drain 47 2590855
+peer-ticks 48 1226309 4402
+batch-ticks 48 3814043 5000323
+peer-drain 48 8819153
+peer-ticks 49 3439 8028
+batch-ticks 49 7770445 7559532
+peer-drain 49 7571648
+peer-ticks 50 848714 11674
+batch-ticks 50 9170798 5086396
+peer-drain 50 14269458
+peer-ticks 51 5360 1244428
+batch-ticks 51 8747247 6320698
+peer-drain 51 7571335
+peer-ticks 52 8460 4215
+batch-ticks 52 7525108 8813157
+peer-drain 52 16343049
+peer-ticks 53 3091 5557
+batch-ticks 53 6705556 7112476
+peer-drain 53 7121724
+peer-ticks 54 188070 3957
+batch-ticks 54 8823721 4880501
+peer-drain 54 13708756
+peer-ticks 55 1087951 5318
+batch-ticks 55 3858183 6296354
+peer-drain 55 7390159
+peer-ticks 56 6455 3404
+batch-ticks 56 3785284 5041996
+peer-drain 56 8831337
+peer-ticks 57 3716 6149
+batch-ticks 57 4997250 3813315
+peer-drain 57 3823787
+peer-ticks 58 5308 4497
+batch-ticks 58 3758188 3810351
+peer-drain 58 7573583
+peer-ticks 59 4325 7555
+batch-ticks 59 2566887 6245720
+peer-drain 59 6258341
+peer-ticks 60 8027 4170
+batch-ticks 60 3781064 3765008
+peer-drain 60 7550896
+peer-ticks 61 3499 5955
+batch-ticks 61 3733362 3820845
+peer-drain 61 3830762
+peer-ticks 62 5186 3734
+batch-ticks 62 2554049 3757943
+peer-drain 62 6316307
+peer-ticks 63 1176205 4981
+batch-ticks 63 4971989 3831655
+peer-drain 63 5013423
+peer-ticks 64 5164 3504
+batch-ticks 64 2567217 4954426
+peer-drain 64 7525636
+peer-ticks 65 3773 5467
+batch-ticks 65 3775711 4963695
+peer-drain 65 4973467
+peer-ticks 66 6454 5791
+batch-ticks 66 5040609 5098414
+peer-drain 66 10145309
+peer-ticks 67 4709 6352
+batch-ticks 67 3799623 6252800
+peer-drain 67 6264429
+peer-ticks 68 6024 1216966
+batch-ticks 68 5041346 13947621
+peer-drain 68 20206597
+peer-ticks 69 3552 5909
+batch-ticks 69 4987895 6481111
+peer-drain 69 6491122
+peer-ticks 70 6338 3107
+batch-ticks 70 3781525 3786646
+peer-drain 70 7571838
+peer-ticks 71 5577 8464
+batch-ticks 71 2537272 3808311
+peer-drain 71 3823068
+peer-ticks 72 9747 3893
+batch-ticks 72 3768524 3797944
+peer-drain 72 7570987
+peer-ticks 73 3758 6465
+batch-ticks 73 2565177 5005662
+peer-drain 73 5016485
+peer-ticks 74 6144 3465
+batch-ticks 74 2564351 3745330
+peer-drain 74 6313906
+peer-ticks 75 3433 5716
+batch-ticks 75 3746335 3773942
+peer-drain 75 3783722
+peer-ticks 76 6215 4199
+batch-ticks 76 3796388 4946186
+peer-drain 76 8747357
+peer-ticks 77 3706 5321
+batch-ticks 77 2554546 5002578
+peer-drain 77 5012133
+peer-ticks 78 5340 4230
+batch-ticks 78 3768891 5023913
+peer-drain 78 8797544
+peer-ticks 79 3640 5444
+batch-ticks 79 3786858 4958698
+peer-drain 79 4968269
+peer-ticks 80 8245 5497
+batch-ticks 80 3764976 2567782
+peer-drain 80 6338835
+peer-ticks 81 3658 5470
+batch-ticks 81 3749274 2609002
+peer-drain 81 2618639
+peer-ticks 82 5581 1210096
+batch-ticks 82 2560071 3763048
+peer-drain 82 7533800
+peer-ticks 83 4392 6126
+batch-ticks 83 4955141 5076275
+peer-drain 83 5087352
+peer-ticks 84 146958 6509
+batch-ticks 84 7395515 8922365
+peer-drain 84 16325223
+peer-ticks 85 4373 1231303
+batch-ticks 85 3842593 15097279
+peer-drain 85 16333893
+peer-ticks 86 7989 5419
+batch-ticks 86 3785800 7556173
+peer-drain 86 11347984
+peer-ticks 87 2790 7270
+batch-ticks 87 3916901 6392224
+peer-drain 87 6402962
+peer-ticks 88 9105 4164
+batch-ticks 88 4677259 4108503
+peer-drain 88 8790504
+peer-ticks 89 3543 5269
+batch-ticks 89 5041886 8844451
+peer-drain 89 8853788
+peer-ticks 90 11703 7488
+batch-ticks 90 5010325 6293618
+peer-drain 90 11312004
+peer-ticks 91 4125 6304
+batch-ticks 91 3756474 3823100
+peer-drain 91 3834117
+peer-ticks 92 6389 3365
+batch-ticks 92 2549692 3788873
+peer-drain 92 6342688
+peer-ticks 93 26301 9163
+batch-ticks 93 8780683 5020574
+peer-drain 93 5056610
+peer-ticks 94 1263527 9984
+batch-ticks 94 3806474 5004051
+peer-drain 94 8821083
+peer-ticks 95 5487 8650
+batch-ticks 95 3768115 5030364
+peer-drain 95 5045052
+peer-ticks 96 6795 2976
+batch-ticks 96 3780643 5024878
+peer-drain 96 8809204
+peer-ticks 97 3285 19182
+batch-ticks 97 3765760 3777585
+peer-drain 97 3800491
+peer-ticks 98 6029 17267
+batch-ticks 98 3740928 3865285
+peer-drain 98 7624064
+peer-ticks 99 3382 5541
+batch-ticks 99 3694509 3839535
+peer-drain 99 3848924
+peer-ticks 100 5364 3862
+batch-ticks 100 3764858 6363937
+peer-drain 100 10133092
+[child-spawn-parent] OK: 100 paired serial samples below one second at 62500000 Hz
+[child-spawn-parent] paired trace publication 100 signals
+[child-spawn-parent] OK: 100 ordered batches of 64 status outcomes
+[child-spawn-parent] OK: foreign slot and malformed status denied, 100 serial reply pairs under pressure
+[child-spawn-parent] OK: 100 pool exhaustion and revocation cycles, absent stale caps and clean pages
+[child-spawn-parent] OK: endowment failed, child never started, ledger empty
+[rt] paired parent and serial 800/20000 with refills
+[rt] child-spawn: root installed child fault handler
+[child-spawn-parent] spawned ok, waiting
+[rt] child-spawn: expected withheld-page fault verified
+[child-spawn-parent] OK: child used endowment, response and paddr verified
+[child-spawn-parent] endowment delta (report, not proof; seL4 has no cap enumeration):
+pd=child_spawn_child index=1 untyped=0 tcb=0 endpoint=0 notification=1 cnode=0 frame=1 vspace=0 irq_handler=0 sched_context=0 reply=0 other=0
+total=2
+truncated_adds=0
+saturated=0
+[child-spawn-parent] OK: ledger reports 1 child, 2 endowed capabilities
+=====================
+
+PASS [board=qemu_virt_aarch64]: found marker "[child-spawn-parent] OK: 100 paired serial samples below one second at 62500000 Hz + [child-spawn-parent] OK: 100 ordered batches of 64 status outcomes + [child_spawn_parent][0m producer reports incomplete writes=0x00000020 + [child_spawn_parent][0m service progressed during stall and trace recovered + [child-spawn-parent] OK: foreign slot and malformed status denied, 100 serial reply pairs under pressure + [child-spawn-parent] OK: 100 pool exhaustion and revocation cycles, absent stale caps and clean pages + [child-spawn-parent] OK: endowment failed, child never started, ledger empty + [child-spawn-parent] OK: child used endowment, response and paddr verified + [rt] child-spawn: root installed child fault handler + [rt] child-spawn: expected withheld-page fault verified + pd=child_spawn_child index=1 untyped=0 tcb=0 endpoint=0 notification=1 cnode=0 frame=1 vspace=0 irq_handler=0 sched_context=0 reply=0 other=0 + [child-spawn-parent] OK: ledger reports 1 child, 2 endowed capabilities"
+make[1]: Leaving directory '/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j'

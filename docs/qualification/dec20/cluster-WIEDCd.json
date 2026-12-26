@@ -1,0 +1,8 @@
+{
+  "elapsed_ms": 58538,
+  "error": "short cooldown",
+  "evidence": null,
+  "passed": false,
+  "schema": 1,
+  "suite": "cluster"
+}

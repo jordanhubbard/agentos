@@ -1,0 +1,1896 @@
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.06s
+     Running `_build/cargo/debug/xtask guest-profile --resolve-alias ubuntu`
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.06s
+     Running `_build/cargo/debug/xtask guest-profile --profile ubuntu-e2e.toml --print-control-type`
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.11s
+     Running `_build/cargo/debug/xtask guest-profile --profile ubuntu-e2e.toml --placement default --print-ram-size`
+cargo test -p agentos-sdk
+    Blocking waiting for file lock on package cache
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.06s
+     Running unittests src/lib.rs (_build/cargo/debug/deps/agentos_sdk-fe74381e62c52fa3)
+
+running 102 tests
+test capability::tests::cap_error_display ... ok
+test capability::tests::capability_builder_chain ... ok
+test capability::tests::capability_new_defaults ... ok
+test capability::tests::capability_has_right ... ok
+test capability::tests::capability_restrict_subset_succeeds ... ok
+test capability::tests::capability_restrict_equal_succeeds ... ok
+test capability::tests::capability_restrict_superset_fails ... ok
+test capability::tests::capability_set_add_and_len ... ok
+test capability::tests::capability_set_can ... ok
+test capability::tests::capability_set_empty_by_default ... ok
+test capability::tests::capability_set_find_absent_kind_returns_empty ... ok
+test capability::tests::capability_set_find_by_kind ... ok
+test capability::tests::delegation_chain_hash_distinct_for_distinct_cptrss ... ok
+test capability::tests::delegation_chain_hash_nonzero_for_nonzero_inputs ... ok
+test capability::tests::derive_for_child_child_cptr_differs_from_parent ... ok
+test capability::tests::derive_for_child_not_delegatable_returns_error ... ok
+test capability::tests::derive_for_child_not_owned_returns_error ... ok
+test capability::tests::derive_for_child_records_delegation_log ... ok
+test capability::tests::derive_for_child_rights_exceeded_returns_error ... ok
+test capability::tests::derive_for_child_success ... ok
+test capability::tests::rejected_batch_preserves_prior_audit_log ... ok
+test capability::tests::rights_add_and_remove ... ok
+test capability::tests::rights_all_has_everything ... ok
+test capability::tests::rights_bitor ... ok
+test capability::tests::rights_has_returns_correct_bit ... ok
+test capability::tests::rights_is_superset_of ... ok
+test capability::tests::rights_none_has_nothing ... ok
+test cuda::tests::empty_ptx_fails ... ok
+test cuda::tests::missing_version_directive_fails ... ok
+test cuda::tests::submit_stub_ok ... ok
+test cuda::tests::valid_ptx_passes_validation ... ok
+test event::tests::event_channel_fifo_ordering ... ok
+test event::tests::event_channel_poll_empty_returns_none ... ok
+test event::tests::event_channel_publish_and_poll ... ok
+test event::tests::event_channel_publish_returns_event_id ... ok
+test event::tests::event_correlate_sets_id ... ok
+test event::tests::event_durable_flag ... ok
+test event::tests::event_error_display ... ok
+test event::tests::event_id_display_prefix ... ok
+test event::tests::event_kind_agent_exited_stores_exit_code ... ok
+test event::tests::event_kind_inference_complete_stores_latency ... ok
+test event::tests::event_kind_memory_pressure_stores_level ... ok
+test event::tests::event_new_sets_fields ... ok
+test event::tests::fault_kind_vm_fault_stores_addr_and_write ... ok
+test event::tests::priority_ordering_hard_realtime_highest ... ok
+test identity::tests::agent_class_inference_has_model_size ... ok
+test identity::tests::agent_class_task_agent_has_deadline ... ok
+test identity::tests::agent_id_display_format ... ok
+test identity::tests::agent_id_new_stores_fields ... ok
+test identity::tests::agent_id_parse_missing_at_fails ... ok
+test identity::tests::agent_id_parse_missing_colon_fails ... ok
+test identity::tests::agent_id_parse_missing_slash_fails ... ok
+test identity::tests::agent_id_parse_non_hex_random_fails ... ok
+test identity::tests::agent_id_parse_non_numeric_epoch_fails ... ok
+test identity::tests::agent_id_parse_round_trip ... ok
+test identity::tests::agent_id_parse_valid ... ok
+test identity::tests::agent_identity_new_defaults ... ok
+test identity::tests::agent_identity_with_attestation ... ok
+test identity::tests::agent_identity_with_parent ... ok
+test identity::tests::agent_identity_with_tag ... ok
+test identity::tests::identity_error_display ... ok
+test memory::tests::context_window_fill_pct_full ... ok
+test memory::tests::context_window_fill_pct_zero_when_empty ... ok
+test memory::tests::context_window_fill_pct_half_full ... ok
+test memory::tests::context_window_is_near_full_false_when_below_80pct ... ok
+test memory::tests::context_window_is_near_full_true_when_above_80pct ... ok
+test memory::tests::context_window_starts_empty ... ok
+test memory::tests::memory_kind_shared_stores_token ... ok
+test memory::tests::memory_kind_variants_distinct ... ok
+test memory::tests::memory_pressure_boundary_values ... ok
+test memory::tests::memory_pressure_ordering ... ok
+test message::tests::message_fields_accessible ... ok
+test message::tests::message_kind_broadcast_eq ... ok
+test message::tests::message_kind_request_eq ... ok
+test message::tests::message_kind_response_stores_request_id ... ok
+test message::tests::message_kind_system_alert_eq ... ok
+test message::tests::message_response_links_request ... ok
+test message::tests::message_target_agent_stores_id ... ok
+test message::tests::message_target_broadcast_stores_topic ... ok
+test scheduler::tests::background_contract_lowest_priority ... ok
+test scheduler::tests::compute_contract_stores_priority ... ok
+test scheduler::tests::interactive_contract_class_and_priority ... ok
+test scheduler::tests::realtime_contract_stores_budget_and_period ... ok
+test scheduler::tests::realtime_utilization_within_bounds ... ok
+test scheduler::tests::scheduling_classes_are_distinct ... ok
+test vector::tests::cosine_similarity_dimension_mismatch_returns_zero ... ok
+test vector::tests::cosine_similarity_identical_vectors_is_one ... ok
+test vector::tests::cosine_similarity_opposite_vectors_is_negative_one ... ok
+test vector::tests::cosine_similarity_orthogonal_vectors_is_zero ... ok
+test vector::tests::cosine_similarity_scaled_vectors_is_one ... ok
+test vector::tests::cosine_similarity_zero_vector_returns_zero ... ok
+test vector::tests::embedding_new_sets_dims ... ok
+test vector::tests::partition_insert_dimension_mismatch_fails ... ok
+test vector::tests::partition_insert_returns_sequential_ids ... ok
+test vector::tests::partition_search_dimension_mismatch_fails ... ok
+test vector::tests::partition_search_min_score_filters_results ... ok
+test vector::tests::partition_search_results_sorted_by_score_descending ... ok
+test vector::tests::partition_search_returns_correct_top_k ... ok
+test vector::tests::partition_starts_empty ... ok
+test vector::tests::search_result_distance_is_one_minus_score ... ok
+test vector::tests::vector_error_display ... ok
+test vector::tests::vector_id_display ... ok
+
+test result: ok. 102 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests agentos_sdk
+
+running 1 test
+test userspace/sdk/src/cuda.rs - cuda (line 8) - compile ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+cargo test -p agentos-sdk --features async-context,sha2
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.04s
+     Running unittests src/lib.rs (_build/cargo/debug/deps/agentos_sdk-1e36fb6b7a416c70)
+
+running 105 tests
+test capability::tests::capability_builder_chain ... ok
+test agent_context::tests::test_mock_mode_list_tools ... ok
+test agent_context::tests::test_mock_mode_send ... ok
+test agent_context::tests::test_mock_mode_recall ... ok
+test capability::tests::cap_error_display ... ok
+test capability::tests::capability_has_right ... ok
+test capability::tests::capability_new_defaults ... ok
+test capability::tests::capability_restrict_subset_succeeds ... ok
+test capability::tests::capability_restrict_superset_fails ... ok
+test capability::tests::capability_set_add_and_len ... ok
+test capability::tests::capability_set_can ... ok
+test capability::tests::capability_set_empty_by_default ... ok
+test capability::tests::capability_set_find_absent_kind_returns_empty ... ok
+test capability::tests::capability_set_find_by_kind ... ok
+test capability::tests::delegation_chain_hash_distinct_for_distinct_cptrss ... ok
+test capability::tests::delegation_chain_hash_nonzero_for_nonzero_inputs ... ok
+test capability::tests::derive_for_child_child_cptr_differs_from_parent ... ok
+test capability::tests::derive_for_child_not_delegatable_returns_error ... ok
+test capability::tests::derive_for_child_not_owned_returns_error ... ok
+test capability::tests::derive_for_child_records_delegation_log ... ok
+test capability::tests::derive_for_child_rights_exceeded_returns_error ... ok
+test capability::tests::derive_for_child_success ... ok
+test capability::tests::rejected_batch_preserves_prior_audit_log ... ok
+test capability::tests::rights_add_and_remove ... ok
+test capability::tests::rights_all_has_everything ... ok
+test capability::tests::rights_bitor ... ok
+test capability::tests::rights_has_returns_correct_bit ... ok
+test capability::tests::rights_is_superset_of ... ok
+test capability::tests::rights_none_has_nothing ... ok
+test cuda::tests::empty_ptx_fails ... ok
+test cuda::tests::missing_version_directive_fails ... ok
+test cuda::tests::submit_stub_ok ... ok
+test cuda::tests::valid_ptx_passes_validation ... ok
+test event::tests::event_channel_fifo_ordering ... ok
+test event::tests::event_channel_poll_empty_returns_none ... ok
+test event::tests::event_channel_publish_and_poll ... ok
+test event::tests::event_channel_publish_returns_event_id ... ok
+test event::tests::event_correlate_sets_id ... ok
+test event::tests::event_durable_flag ... ok
+test event::tests::event_error_display ... ok
+test event::tests::event_id_display_prefix ... ok
+test event::tests::event_kind_agent_exited_stores_exit_code ... ok
+test event::tests::event_kind_inference_complete_stores_latency ... ok
+test event::tests::event_kind_memory_pressure_stores_level ... ok
+test event::tests::event_new_sets_fields ... ok
+test event::tests::fault_kind_vm_fault_stores_addr_and_write ... ok
+test event::tests::priority_ordering_hard_realtime_highest ... ok
+test identity::tests::agent_class_inference_has_model_size ... ok
+test identity::tests::agent_class_task_agent_has_deadline ... ok
+test identity::tests::agent_id_display_format ... ok
+test identity::tests::agent_id_new_stores_fields ... ok
+test identity::tests::agent_id_parse_missing_at_fails ... ok
+test identity::tests::agent_id_parse_missing_colon_fails ... ok
+test identity::tests::agent_id_parse_missing_slash_fails ... ok
+test identity::tests::agent_id_parse_non_hex_random_fails ... ok
+test identity::tests::agent_id_parse_non_numeric_epoch_fails ... ok
+test identity::tests::agent_id_parse_round_trip ... ok
+test identity::tests::agent_id_parse_valid ... ok
+test identity::tests::agent_identity_new_defaults ... ok
+test identity::tests::agent_identity_with_attestation ... ok
+test identity::tests::agent_identity_with_parent ... ok
+test identity::tests::agent_identity_with_tag ... ok
+test identity::tests::identity_error_display ... ok
+test memory::tests::context_window_fill_pct_full ... ok
+test memory::tests::context_window_fill_pct_half_full ... ok
+test memory::tests::context_window_fill_pct_zero_when_empty ... ok
+test memory::tests::context_window_is_near_full_false_when_below_80pct ... ok
+test memory::tests::context_window_is_near_full_true_when_above_80pct ... ok
+test memory::tests::context_window_starts_empty ... ok
+test memory::tests::memory_kind_shared_stores_token ... ok
+test memory::tests::memory_kind_variants_distinct ... ok
+test memory::tests::memory_pressure_boundary_values ... ok
+test memory::tests::memory_pressure_ordering ... ok
+test message::tests::message_fields_accessible ... ok
+test message::tests::message_kind_broadcast_eq ... ok
+test message::tests::message_kind_request_eq ... ok
+test message::tests::message_kind_response_stores_request_id ... ok
+test message::tests::message_kind_system_alert_eq ... ok
+test message::tests::message_response_links_request ... ok
+test message::tests::message_target_agent_stores_id ... ok
+test message::tests::message_target_broadcast_stores_topic ... ok
+test scheduler::tests::background_contract_lowest_priority ... ok
+test scheduler::tests::compute_contract_stores_priority ... ok
+test scheduler::tests::interactive_contract_class_and_priority ... ok
+test scheduler::tests::realtime_contract_stores_budget_and_period ... ok
+test scheduler::tests::realtime_utilization_within_bounds ... ok
+test scheduler::tests::scheduling_classes_are_distinct ... ok
+test vector::tests::cosine_similarity_dimension_mismatch_returns_zero ... ok
+test vector::tests::cosine_similarity_identical_vectors_is_one ... ok
+test vector::tests::cosine_similarity_opposite_vectors_is_negative_one ... ok
+test vector::tests::cosine_similarity_orthogonal_vectors_is_zero ... ok
+test vector::tests::cosine_similarity_scaled_vectors_is_one ... ok
+test vector::tests::cosine_similarity_zero_vector_returns_zero ... ok
+test vector::tests::embedding_new_sets_dims ... ok
+test vector::tests::partition_insert_dimension_mismatch_fails ... ok
+test vector::tests::partition_insert_returns_sequential_ids ... ok
+test vector::tests::partition_search_dimension_mismatch_fails ... ok
+test vector::tests::partition_search_min_score_filters_results ... ok
+test vector::tests::partition_search_results_sorted_by_score_descending ... ok
+test vector::tests::partition_search_returns_correct_top_k ... ok
+test vector::tests::partition_starts_empty ... ok
+test vector::tests::search_result_distance_is_one_minus_score ... ok
+test vector::tests::vector_error_display ... ok
+test vector::tests::vector_id_display ... ok
+test capability::tests::capability_restrict_equal_succeeds ... ok
+
+test result: ok. 105 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests agentos_sdk
+
+running 1 test
+test userspace/sdk/src/cuda.rs - cuda (line 8) - compile ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+    Blocking waiting for file lock on package cache
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.08s
+     Running `_build/cargo/debug/xtask policy-check`
+[policy-check] repository language and UI policy passed
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.06s
+     Running `_build/cargo/debug/xtask guest-profile --check-all`
+[guest-profile] validated 38 profiles
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.06s
+     Running `_build/cargo/debug/xtask guest-profile --profile buildroot.toml --output /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/guest-profiles/buildroot.bin`
+[guest-profile] wrote 640 bytes to /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/guest-profiles/buildroot.bin
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.17s
+     Running `_build/cargo/debug/xtask guest-profile --profile ubuntu-e2e.toml --output /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/guest-profiles/ubuntu-e2e.bin`
+[guest-profile] wrote 640 bytes to /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/guest-profiles/ubuntu-e2e.bin
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.06s
+     Running `_build/cargo/debug/xtask guest-profile --profile freebsd.toml --output /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/guest-profiles/freebsd.bin`
+[guest-profile] wrote 640 bytes to /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/guest-profiles/freebsd.bin
+TAP version 14
+# suite: guest_profile
+ok 1 - wire layout is fixed
+ok 2 - valid bounded profile accepted
+ok 3 - UEFI profile may retain a DTB
+ok 4 - UEFI profile may omit DTB with canonical zero fields
+ok 5 - absent DTB rejects stale load address
+ok 6 - absent DTB rejects stale hash
+ok 7 - FDT boot still requires DTB
+ok 8 - kernel window belongs to guest RAM
+ok 9 - wrapped address rejected
+ok 10 - wrong manifest magic rejected
+ok 11 - unaligned RAM size rejected
+ok 12 - zero vCPU count rejected
+ok 13 - vCPU count above bound rejected
+ok 14 - out-of-range DTB rejected
+ok 15 - missing required artifact identity rejected
+ok 16 - profile without bounded console rejected
+ok 17 - unterminated profile id rejected
+ok 18 - overlapping maximum artifact windows rejected
+ok 19 - unknown CPU feature version rejected
+ok 20 - versioned bounded CPU features accepted
+ok 21 - x86 model rejected on ARM
+ok 22 - conflicting CPU feature policy rejected
+ok 23 - maximum bounded vCPU and multi-GiB RAM accepted
+ok 24 - RAM above resource bound rejected
+ok 25 - hidden text after terminator rejected
+ok 26 - format and entry strategy mismatch rejected
+ok 27 - zero lifecycle control type rejected
+ok 28 - bounded media initrd path accepted
+ok 29 - media initrd requires profile block device
+ok 30 - parent traversal in media path rejected
+ok 31 - disjoint selected profile placements accepted
+ok 32 - selected profile GPA overlap rejected
+ok 33 - selected profile HVA overlap rejected
+ok 34 - 8 GiB aligned desktop profile accepted
+ok 35 - 8 GiB plus 2 MiB selected RAM exceeds aggregate budget
+ok 36 - /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/guest-profiles/buildroot.bin
+ok 37 - /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/guest-profiles/ubuntu-e2e.bin
+ok 38 - /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/guest-profiles/freebsd.bin
+1..38
+TAP version 14
+# suite: guest_boot
+ok 1 - raw format uses declared entry
+ok 2 - raw executor copies kernel and DTB
+ok 3 - Linux Image entry comes from bounded loader
+ok 4 - Linux Image without loader is rejected
+ok 5 - oversized embedded image is rejected before copy
+ok 6 - device endpoints are selected entirely by profile
+ok 7 - GPU profile without a backend is rejected
+ok 8 - GPU initialization failure prevents guest start
+ok 9 - GPU profile initializes its backend
+ok 10 - headless profile does not initialize GPU
+ok 11 - input profile without a backend is rejected
+ok 12 - input failure prevents guest start
+ok 13 - input profile initializes its backend independently of GPU
+ok 14 - profile without input does not initialize input
+1..14
+TAP version 14
+# lint: source invariants (docs/TCB.md I/O invariant 1-5)
+# this is a source lint, not a guest-path or I/O test
+ok 1 - inv1: every device frame and IRQ in the AArch64 topology has exactly one owner PD
+ok 2 - inv1: serial_pd exists in the AArch64 topology
+ok 3 - inv1: the PL011 frame (0x09000000) is owned by serial_pd and no other PD
+ok 4 - inv1: the PL011 IRQ (33) is owned by serial_pd and no other PD
+ok 5 - inv1: the virtio-serial IRQ (50) is owned by cc_pd and no other PD
+ok 6 - inv5: guest VMM PDs own no device frame and no hardware IRQ
+ok 7 - inv5: no QEMU launch plan attaches a virtio device to virtio-mmio-bus.0 (the guest-visible transport)
+ok 8 - inv3: emulated virtio-net IPA is a page outside the QEMU host virtio-mmio window, VIRQ = 32 + SPI
+ok 9 - inv3: emulated virtio-blk IPA is a page outside the QEMU host virtio-mmio window, VIRQ = 32 + SPI
+ok 10 - inv3: emulated virtio-console IPA is a page outside the QEMU host virtio-mmio window, VIRQ = 32 + SPI
+ok 11 - inv3: emulated net/blk/console use distinct IPAs and distinct SPIs
+ok 12 - inv4: guest profiles reference at least one FDT base/template
+ok 13 - inv5: libvmm/examples/simple/board/qemu_virt_aarch64/linux.dts advertises no QEMU host virtio-mmio node (virtio_mmio@a00xxxx)
+ok 14 - inv5: kernel/agentos-root-task/linux-virtio-overlay.dts.in advertises no QEMU host virtio-mmio node (virtio_mmio@a00xxxx)
+ok 15 - inv4: kernel/agentos-root-task/linux-virtio-overlay.dts.in advertises the emulated virtio-net at the header IPA/SPI
+ok 16 - inv4: kernel/agentos-root-task/linux-virtio-overlay.dts.in advertises the emulated virtio-blk at the header IPA/SPI
+ok 17 - inv4: kernel/agentos-root-task/linux-virtio-overlay.dts.in advertises the emulated virtio-console at the header IPA/SPI
+ok 18 - inv5: kernel/agentos-root-task/freebsd-direct.dts advertises no QEMU host virtio-mmio node (virtio_mmio@a00xxxx)
+ok 19 - inv4: kernel/agentos-root-task/freebsd-direct.dts advertises the emulated virtio-net at the header IPA/SPI
+ok 20 - inv4: kernel/agentos-root-task/freebsd-direct.dts advertises the emulated virtio-blk at the header IPA/SPI
+ok 21 - inv4: kernel/agentos-root-task/freebsd-direct.dts advertises the emulated virtio-console at the header IPA/SPI
+ok 22 - inv5: libvmm/src/virtio/net.c reaches guest memory only through the GPA translation API
+ok 23 - inv5: libvmm/src/virtio/block.c reaches guest memory only through the GPA translation API
+ok 24 - inv5: libvmm/src/virtio/console.c reaches guest memory only through the GPA translation API
+ok 25 - inv5: libvmm/src/virtio/sound.c reaches guest memory only through the GPA translation API
+ok 26 - inv2: block-service request is a 20-byte packed wire struct and its media ids match the host block layout
+ok 27 - inv2: per-media block DMA windows are disjoint, bounded by their sector limits, and fit the shared region
+ok 28 - inv2: net_virt is a PD of its own in the AArch64 topology and the boot manifest
+ok 29 - inv2: net_virt owns no device frame and no IRQ (net_pd stays the only NIC owner)
+ok 30 - inv2: net_virt is the driver's client: it holds the net_pd EP and runs below net_pd
+ok 31 - inv2: no guest VMM holds a net_pd endpoint; frames cannot leave a VMM by IPC
+ok 32 - inv2: net_pd holds no VMM endpoint; RX wakes the virtualizer, not a VMM
+ok 33 - inv2: driver signals RX without a network mux endpoint grant
+ok 34 - inv2: the VMM-side emulated virtio-net never speaks the net_pd RAW frame contract
+ok 35 - inv2: blk_virt is a PD of its own in the AArch64 topology and the boot manifest
+ok 36 - inv2: blk_virt owns no device frame and no IRQ (virtio_blk stays the only disk owner)
+ok 37 - inv2: blk_virt is the driver's client: it holds the virtio_blk EP and runs below virtio_blk
+ok 38 - inv2: no guest VMM holds a virtio_blk endpoint; block requests cannot leave a VMM by IPC
+ok 39 - inv2: virtio_blk holds no VMM endpoint; completions wake the virtualizer, not a VMM
+ok 40 - inv2: the shared guest block region is disjoint from the driver DMA window and holds every client stride
+ok 41 - inv2: the VMM-side emulated virtio-blk never touches the driver DMA window or speaks the virtio_blk block contract
+ok 42 - liveness: guest-control priorities are strictly ordered vm_manager > cc_pd
+ok 43 - museum: controller is not spawned by the default aarch64 descriptor
+ok 44 - museum: event_bus is not spawned by the default aarch64 descriptor
+ok 45 - museum: init_agent is not spawned by the default aarch64 descriptor
+ok 46 - museum: agentfs is not spawned by the default aarch64 descriptor
+ok 47 - museum: vfs_server is not spawned by the default aarch64 descriptor
+ok 48 - museum: net_server is not spawned by the default aarch64 descriptor
+ok 49 - museum: framebuffer_pd is not spawned by the default aarch64 descriptor
+ok 50 - museum: usb_pd is not spawned by the default aarch64 descriptor
+ok 51 - museum: vibe_engine is not spawned by the default aarch64 descriptor
+ok 52 - museum: cc_pd prints the harness boot-complete marker (controller is gone)
+1..52
+# source invariants hold (lint only; not I/O proof)
+
+╔══════════════════════════════════════════╗
+║   agentOS — integration tests (host)     ║
+╚══════════════════════════════════════════╝
+
+[make] Running integration tests...
+╔══════════════════════════════════════════════════╗
+║  agentOS Snapshot Scheduler — Test Suite         ║
+╚══════════════════════════════════════════════════╝
+
+=== TEST: initial_state ===
+  PASS: tick_counter = 0
+  PASS: round_counter = 0
+  PASS: total_snapped = 0
+  PASS: slot_count = 0
+  PASS: default interval
+
+=== TEST: snapshot_single_slot ===
+  PASS: one slot snapped
+  PASS: one AgentFS PPC issued
+  PASS: one EventBus publish
+  PASS: round_counter = 1
+  PASS: slot 0 snap_count = 1
+  PASS: hash_lo stored
+  PASS: hash_hi stored
+
+=== TEST: snapshot_multiple_slots ===
+  PASS: three slots snapped
+  PASS: three AgentFS PPCs issued
+  PASS: slot tracking table has 3 entries
+
+=== TEST: skip_after_recent_snap ===
+  PASS: slot skipped on second round (recent)
+  PASS: history records 1 skipped-delta slot
+
+=== TEST: snap_after_interval ===
+  PASS: snap taken after interval elapsed
+
+=== TEST: agentfs_failure ===
+  PASS: no snaps on AgentFS failure
+  PASS: history records 1 failure
+
+=== TEST: history_ring_wraps ===
+  PASS: round_counter accumulates
+  PASS: history_head wrapped
+  PASS: most recent history entry has non-zero tick
+
+=== TEST: policy_update ===
+  PASS: interval updated
+  PASS: min_delta updated
+
+=== TEST: all_slots_mask ===
+  PASS: all 8 slots snapped
+  PASS: 8 AgentFS PPCs issued
+
+=== TEST: empty_mask_no_work ===
+  PASS: no snaps when mask is 0
+  PASS: no AgentFS PPCs for empty mask
+  PASS: round still counted
+
+=== TEST: slot_table_full ===
+  PASS: slot table full after first round
+  PASS: slot count stable — no overflow
+
+══════════════════════════════════════════════════
+Results: 32 passed, 0 failed
+ALL TESTS PASSED
+PASS: tests/test_snapshot_sched.c
+=== TEST: kernel_proc_exists ===
+  PASS: _mrs[0] == 0u
+  PASS: _mrs[1] == PROC_STATE_RUNNING
+  PASS: _mrs[2] == 0xFFu
+=== TEST: status_nonexistent ===
+  PASS: _mrs[0] == 0xFFu
+=== TEST: spawn_process ===
+  PASS: _mrs[0] == 0u
+  PASS: pid1 == 1u
+=== TEST: spawn_status_running ===
+  PASS: _mrs[0] == 0u
+  PASS: _mrs[1] == PROC_STATE_RUNNING
+  PASS: _mrs[2] == 0x3Fu
+=== TEST: proc_list_count ===
+  PASS: _mrs[0] == 0u
+  PASS: _mrs[1] == 2u
+=== TEST: proc_exit ===
+  PASS: _mrs[0] == 0u
+  PASS: _mrs[1] == PROC_STATE_ZOMBIE
+=== TEST: proc_wait_zombie ===
+  PASS: _mrs[0] == 0u
+  PASS: _mrs[1] == 42u
+  PASS: _mrs[2] == PROC_STATE_ZOMBIE
+=== TEST: spawn_second ===
+  PASS: _mrs[0] == 0u
+  PASS: pid2 == 2u
+=== TEST: kill_sigkill ===
+  PASS: _mrs[0] == 0u
+  PASS: _mrs[1] == PROC_STATE_ZOMBIE
+  PASS: _mrs[0] == 0u
+=== TEST: kill_sigstop ===
+  PASS: _mrs[0] == 0u
+  PASS: _mrs[1] == PROC_STATE_STOPPED
+=== TEST: kill_sigcont ===
+  PASS: _mrs[0] == 0u
+  PASS: _mrs[1] == PROC_STATE_RUNNING
+=== TEST: kill_nonexistent ===
+  PASS: _mrs[0] == 0xFFu
+=== TEST: setcap ===
+  PASS: _mrs[0] == 0u
+  PASS: _mrs[2] == 0xABu
+=== TEST: setcap_nonexistent ===
+  PASS: _mrs[0] == 0xFFu
+=== TEST: wait_nonexistent ===
+  PASS: _mrs[0] == 0xFFu
+=== TEST: unknown_op ===
+  PASS: _mrs[0] == 0xFFu
+
+=== RESULTS: 31 passed, 0 failed ===
+PASS: tests/test_proc_server.c
+[serial_pd] contract unit tests
+[PASS] test_open_close
+[PASS] test_open_exhaustion
+[PASS] test_write_basic
+[PASS] test_write_clamp
+[PASS] test_write_bad_slot
+[PASS] test_read_rx_ring
+[PASS] test_status
+[PASS] test_configure
+[PASS] test_close_bad_slot
+[PASS] test_multi_port_isolation
+
+[serial_pd] ALL TESTS PASSED
+PASS: tests/test_serial_pd.c
+[framebuffer_pd] contract unit tests
+[PASS] test_create_basic
+[PASS] test_create_rgb565
+[PASS] test_create_bad_format
+[PASS] test_create_bad_dims
+[PASS] test_create_unknown_backend_fallback
+[PASS] test_create_no_shmem
+[PASS] test_create_exhaustion
+[PASS] test_write_valid
+[PASS] test_write_sub_rect
+[PASS] test_write_out_of_bounds
+[PASS] test_write_bad_handle
+[PASS] test_flip_increments_seq
+[PASS] test_flip_bad_handle
+[PASS] test_resize_tail
+[PASS] test_resize_bad_handle
+[PASS] test_resize_bad_dims
+[PASS] test_destroy_reclaims_shmem
+[PASS] test_destroy_bad_handle
+[PASS] test_status
+[PASS] test_status_bad_handle
+[PASS] test_multi_surface_isolation
+[PASS] test_graphics_opt_in
+
+[framebuffer_pd] ALL TESTS PASSED
+PASS: tests/test_framebuffer_pd.c
+PASS: retired framebuffer rejects hardware creation without consuming slots
+PASS: tests/test_framebuffer_unsupported_hardware.c
+[guest_contract + vmm_contract] contract unit tests
+  PASS  test_guest_opcodes
+  PASS  test_device_flags
+  PASS  test_guest_states
+  PASS  test_guest_create_structs
+  PASS  test_guest_bind_device_structs
+  PASS  test_guest_set_memory_structs
+  PASS  test_guest_boot_lifecycle_structs
+  PASS  test_guest_destroy_structs
+  PASS  test_guest_capabilities_layout
+  PASS  test_guest_error_codes
+  PASS  test_vm_management_structs
+  PASS  test_vmm_register_structs
+  PASS  test_vmm_alloc_mem_structs
+  PASS  test_vmm_vcpu_structs
+  PASS  test_vcpu_regs_layout
+  PASS  test_vmm_inject_irq_structs
+  PASS  test_vmm_error_codes
+  PASS  test_channel_ids
+  PASS  test_protocol_order_invariants
+
+[guest_contract + vmm_contract] ALL TESTS PASSED
+PASS: tests/test_guest_contract.c
+╔══════════════════════════════════════════════════════╗
+║  agentOS Multi-Guest VM Scheduler — Test Suite       ║
+╚══════════════════════════════════════════════════════╝
+
+=== TEST: single_slot_accumulates_ticks ===
+  PASS: single slot gets 100% quota
+  PASS: slot 0 run_ticks > 0 after 10 ticks
+  PASS: slot 0 run_ticks == 10
+
+=== TEST: two_slots_quota_rebalance ===
+  PASS: first guest: 100%
+  PASS: after second guest: slot 0 → 50%
+  PASS: after second guest: slot 1 → 50%
+  PASS: slot_count == 2
+
+=== TEST: two_slots_both_get_ticks ===
+  PASS: slot 0 run_ticks > 0
+  PASS: slot 1 run_ticks > 0
+  INFO: slot0 run_ticks=200  slot1 run_ticks=500
+
+=== TEST: preemption_fires ===
+  PASS: slot 0 preempted at least once
+  INFO: slot0 preempt_count=1
+
+=== TEST: free_slot_skipped ===
+  PASS: free slot 1: no run_ticks
+  PASS: free slot 2: no run_ticks
+  PASS: free slot 3: no run_ticks
+
+=== TEST: zero_quota_slot_skipped ===
+  PASS: slot with zero quota is never preempted (was never run)
+  PASS: scheduler stays on slot 0 (only runnable slot)
+
+=== TEST: ipc_counter_fires_tick ===
+  PASS: scheduler fires exactly 10 times over 160 IPCs
+  PASS: slot 0 accumulated run_ticks via IPC-driven ticks
+
+=== TEST: four_slots_round_robin ===
+  PASS: four slots → 25% each
+  PASS: slot_count == 4
+  PASS: all four slots get run_ticks
+  PASS: all four slots get run_ticks
+  PASS: all four slots get run_ticks
+  PASS: all four slots get run_ticks
+  INFO: run_ticks: [100, 200, 300, 500]
+
+══════════════════════════════════════════════════════
+Results: 23 passed, 0 failed
+ALL TESTS PASSED
+PASS: tests/test_vm_multi_guest.c
+tests/test_e13_agent_boot.c: In function ‘vibe_validate’:
+tests/test_e13_agent_boot.c:493:56: warning: ‘%x’ directive output may be truncated writing 2 bytes into a region of size between 1 and 8 [-Wformat-truncation=]
+  493 |              "validation failed: flags=0x%x required=0x%x", flags, VSWAP_VAL_REQUIRED);
+      |                                                        ^~
+tests/test_e13_agent_boot.c:492:5: note: ‘snprintf’ output between 43 and 50 bytes into a destination of size 48
+  492 |     snprintf(slot->error_msg, sizeof(slot->error_msg),
+      |     ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  493 |              "validation failed: flags=0x%x required=0x%x", flags, VSWAP_VAL_REQUIRED);
+      |              ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+╔══════════════════════════════════════════════════════════╗
+║  agentOS E13 — End-to-End Agent Boot Test Suite          ║
+║  seL4 → IPC bridge → Linux → agent → vibe-engine → WASM ║
+╚══════════════════════════════════════════════════════════╝
+
+=== TEST: wasm_fixture_magic ===
+  PASS: fixture is at least 8 bytes
+  PASS: magic byte 0
+  PASS: magic byte 1 ('a')
+  PASS: magic byte 2 ('s')
+  PASS: magic byte 3 ('m')
+  PASS: version byte 0
+  PASS: version byte 1
+
+=== TEST: wasm_fixture_exports ===
+  PASS: all required exports present: init, handle_ppc, health_check, notified
+
+=== TEST: wasm_fixture_memory_section ===
+  PASS: linear memory section present
+
+=== TEST: wasm_fixture_capabilities_section ===
+  PASS: agentos.capabilities custom section present
+
+=== TEST: wasm_validation_flags ===
+  PASS: VSWAP_VAL_MAGIC set
+  PASS: VSWAP_VAL_SIZE set
+  PASS: VSWAP_VAL_SERVICE set
+  PASS: VSWAP_VAL_CAP set
+  PASS: VSWAP_VAL_EXPORTS set
+  PASS: VSWAP_VAL_MEMORY set
+  PASS: VSWAP_VAL_CAPS_SECT set
+  PASS: all VSWAP_VAL_REQUIRED bits set
+
+=== TEST: wasm_invalid_magic_rejected ===
+  PASS: bad magic: VSWAP_VAL_MAGIC clear
+  PASS: bad magic: required flags not all set
+
+=== TEST: ipc_bridge_init ===
+  PASS: cmd ring magic initialised
+  PASS: resp ring magic initialised
+  PASS: cmd ring head = 0
+  PASS: cmd ring tail = 0
+  PASS: resp ring head = 0
+  PASS: resp ring tail = 0
+
+=== TEST: ipc_spawn_command ===
+  PASS: send SPAWN command succeeds
+  PASS: cmd ring head advanced to 1
+  PASS: daemon receives one command
+  PASS: op = IPC_OP_SPAWN
+  PASS: payload = "agentos-agent"
+  PASS: cmd ring tail advanced after consume
+
+=== TEST: agent_writes_wasm_to_staging ===
+  PASS: staging[0] = WASM magic 0
+  PASS: staging[1] = WASM magic 1
+  PASS: staging[2] = WASM magic 2
+  PASS: staging[3] = WASM magic 3
+  PASS: staging region matches fixture byte-for-byte
+
+=== TEST: agent_sends_wasm_ready_response ===
+  PASS: agent enqueues wasm_ready response
+  PASS: resp ring head = 1
+  PASS: seL4 receives one response
+  PASS: response status = ok
+  PASS: parsed wasm_size matches fixture
+
+=== TEST: vibe_engine_propose ===
+  PASS: PROPOSE returns VSWAP_ERR_OK
+  PASS: proposal_id is non-zero
+  PASS: proposal state = PENDING
+  PASS: proposal service_id = 1 (MEMFS)
+  PASS: proposal wasm_size matches
+
+=== TEST: vibe_engine_propose_bad_magic ===
+  PASS: bad magic → VSWAP_ERR_BADWASM
+  PASS: no proposal_id on error
+
+=== TEST: vibe_engine_validate ===
+  PASS: VALIDATE returns VSWAP_ERR_OK
+  PASS: all required validation flags set
+  PASS: proposal state → VALIDATED
+
+=== TEST: vibe_engine_commit ===
+  PASS: COMMIT returns VSWAP_ERR_OK
+  PASS: proposal state → ACTIVE
+  PASS: service version incremented
+  INFO: service version after commit = 1
+
+=== TEST: vibe_engine_commit_requires_validated ===
+  PASS: COMMIT on PENDING proposal → VSWAP_ERR_STATE
+  PASS: proposal stays in PENDING state
+
+=== TEST: vibe_engine_duplicate_service_busy ===
+  PASS: first PROPOSE for service 1 OK
+  PASS: second PROPOSE for same service → BUSY
+  PASS: second proposal_id = 0 (not issued)
+
+=== TEST: full_pipeline_end_to_end ===
+  PASS: seL4 enqueues SPAWN command
+  PASS: daemon receives SPAWN
+  PASS: op = SPAWN
+  PASS: staging region contains valid WASM magic
+  PASS: agent enqueues wasm_ready response
+  PASS: seL4 drains response
+  PASS: response status = ok
+  PASS: seL4 parses correct wasm_size
+  PASS: PROPOSE OK
+  PASS: proposal_id assigned
+  PASS: VALIDATE OK
+  PASS: all required validation flags pass
+  PASS: COMMIT OK
+  PASS: proposal is ACTIVE — WASM service deployed
+  PASS: service version = 1 after first deploy
+  INFO: pipeline complete — service version 1 is live
+
+══════════════════════════════════════════════════════════
+Results: 75 passed, 0 failed
+ALL TESTS PASSED
+PASS: tests/test_e13_agent_boot.c
+╔══════════════════════════════════════════════════════════════╗
+║  agentOS VibeOS Contract Test Suite                          ║
+║  Tests: non-reinvention, non-escalation, snapshot/restore,   ║
+║         migrate, double-boot                                  ║
+╚══════════════════════════════════════════════════════════════╝
+
+── Group 1: Non-reinvention ──────────────────────────────────
+
+=== TEST: non_reinvention: second bind returns existing handle ===
+  PASS: OS-A bind serial: ok
+  PASS: OS-A bind serial: preexisting=0 (new)
+  PASS: OS-B bind serial: ok (not error)
+  PASS: OS-B effective_handle = existing 111 (not 222)
+  PASS: OS-B preexisting = 1 (reuse forced)
+
+=== TEST: non_reinvention: cap_policy registry unchanged after forced reuse ===
+  PASS: registry still has exactly one NET entry
+  PASS: registry entry is the original pd_handle 300
+  PASS: OS-B dev_handles[NET] = original 300, not new 400
+  PASS: OS-B device_flags: NET bit set
+
+=== TEST: non_reinvention: different classes are independent ===
+  PASS: bind each class: ok
+  PASS: bind each class: new (no preexisting)
+  PASS: bind each class: ok
+  PASS: bind each class: new (no preexisting)
+  PASS: bind each class: ok
+  PASS: bind each class: new (no preexisting)
+  PASS: bind each class: ok
+  PASS: bind each class: new (no preexisting)
+  PASS: bind each class: ok
+  PASS: bind each class: new (no preexisting)
+  PASS: each class registered
+  PASS: correct pd_handle per class
+  PASS: each class registered
+  PASS: correct pd_handle per class
+  PASS: each class registered
+  PASS: correct pd_handle per class
+  PASS: each class registered
+  PASS: correct pd_handle per class
+  PASS: each class registered
+  PASS: correct pd_handle per class
+
+── Group 2: Non-escalation (ring-1 enforcement) ─────────────
+
+=== TEST: non_escalation: ring-0 channel ID as dev_handle → BIND_FAIL ===
+  PASS: ring-0 channel as dev_handle: BIND_FAIL
+  PASS: effective_handle = 0 on EPERM
+  PASS: preexisting = 0 on EPERM
+  PASS: cap_policy registry unchanged after rejected bind
+  PASS: device_flags unchanged after rejected bind
+
+=== TEST: non_escalation: CH_NAMESERVER (18) as dev_handle → BIND_FAIL ===
+  PASS: CH_NAMESERVER as dev_handle: BIND_FAIL
+
+=== TEST: non_escalation: legitimate PD handle (non-ring-0) is allowed ===
+  PASS: normal handle: ok
+  PASS: effective_handle = 100
+  PASS: preexisting = 0 (new registration)
+  PASS: dev_handles[SERIAL] = 100
+  PASS: device_flags SERIAL bit set
+
+=== TEST: non_escalation: all known ring-0 channel IDs are rejected ===
+  PASS: ring-0 channel rejected
+  PASS: ring-0 channel rejected
+  PASS: ring-0 channel rejected
+  PASS: ring-0 channel rejected
+  PASS: ring-0 channel rejected
+  PASS: ring-0 channel rejected
+  PASS: ring-0 channel rejected
+  PASS: ring-0 channel rejected
+  PASS: ring-0 channel rejected
+  PASS: ring-0 channel rejected
+  PASS: ring-0 channel rejected
+  PASS: ring-0 channel rejected
+  PASS: ring-0 channel rejected
+  PASS: ring-0 channel rejected
+
+── Group 3: WASM load + boot + snapshot + restore ────────────
+
+=== TEST: wasm_load_boot_snapshot_restore: state survives round-trip ===
+  PASS: create: handle non-zero
+  PASS: bind SERIAL: ok
+  PASS: load WASM: ok
+  PASS: swap_id non-zero
+  PASS: boot: ok
+  PASS: state: BOOTING
+  PASS: snapshot: ok
+  PASS: create destination context
+  PASS: restore: ok
+  PASS: state preserved
+  PASS: os_type preserved
+  PASS: ram_mb preserved
+  PASS: device_flags preserved
+  PASS: dev_handles[SERIAL] preserved
+
+=== TEST: snapshot_bad_handle: VIBEOS_ERR_BAD_HANDLE ===
+  PASS: snapshot bad handle: error
+
+=== TEST: restore_invalid_snap: VIBEOS_ERR_BAD_HANDLE for missing snapshot ===
+  PASS: restore bad snap_lo: error
+
+── Group 4: Migrate ──────────────────────────────────────────
+
+=== TEST: migrate: snapshot + destroy + restore → device handles reconnect ===
+  PASS: create source context
+  PASS: source: bind NET ok
+  PASS: source: bind BLOCK ok
+  PASS: source: boot ok
+  PASS: snapshot source: ok
+  PASS: destroy source: ok
+  PASS: source context gone after destroy
+  PASS: create destination context
+  PASS: restore to destination: ok
+  PASS: device_flags reconnected
+  PASS: NET handle reconnected
+  PASS: BLOCK handle reconnected
+  PASS: context state preserved
+
+=== TEST: migrate: source context unreachable after destroy ===
+  PASS: destroy: ok
+  PASS: boot destroyed handle: BAD_HANDLE
+  PASS: snapshot destroyed handle: BAD_HANDLE
+
+── Group 5: Double-boot (EALREADY) ───────────────────────────
+
+=== TEST: double_boot: second BOOT on BOOTING context → VIBEOS_ERR_BAD_STATE ===
+  PASS: initial: CREATING
+  PASS: first boot: ok
+  PASS: state: BOOTING
+  PASS: second boot (EALREADY): VIBEOS_ERR_BAD_STATE
+  PASS: state still BOOTING after rejected double-boot
+
+=== TEST: double_boot: boot with invalid handle → VIBEOS_ERR_BAD_HANDLE ===
+  PASS: boot invalid handle: BAD_HANDLE
+
+=== TEST: double_boot: boot is invalid on restored (BOOTING) context ===
+  PASS: boot on restored BOOTING context: BAD_STATE
+
+══════════════════════════════════════════════════════════════
+Results: 93 passed, 0 failed
+ALL TESTS PASSED
+PASS: tests/vibe/test_vibeos_contract.c
+PASS: log UART round-trip, badge ownership, slot reuse, framing, chunking, per-client lines, bounded corrupt rings, exhaustion
+PASS: tests/platform/test_log_serial.c
+net_virt_pump
+  PASS  test_abi_sizes
+  PASS  test_empty_pump
+  PASS  test_loopback
+  PASS  test_hub_two_clients
+  PASS  test_drop_when_rx_full
+  PASS  test_untrusted_descriptors
+  PASS  test_corrupt_queue_and_wrap
+  PASS  test_detach_keeps_peer_live
+All net_virt_pump tests passed
+PASS: tests/platform/test_net_virt_pump.c
+ok 1 - IRQ acknowledged without dispatching or replying to stale IPC
+ok 2 - IRQ acknowledged without dispatching or replying to stale IPC
+ok 3 - IRQ acknowledged without dispatching or replying to stale IPC
+ok 4 - IRQ acknowledged without dispatching or replying to stale IPC
+ok 5 - RPC badge and reply preserved even with zero label
+ok 6 - RPC badge and reply preserved even with zero label
+ok 7 - RPC badge and reply preserved even with zero label
+ok 8 - RPC badge and reply preserved even with zero label
+1..8
+1..8
+ok 1 - CNTV_CTL=0 output and pending/inflight guards
+ok 2 - CNTV_CTL=1 output and pending/inflight guards
+ok 3 - CNTV_CTL=2 output and pending/inflight guards
+ok 4 - CNTV_CTL=3 output and pending/inflight guards
+ok 5 - CNTV_CTL=4 output and pending/inflight guards
+ok 6 - CNTV_CTL=5 output and pending/inflight guards
+ok 7 - CNTV_CTL=6 output and pending/inflight guards
+ok 8 - CNTV_CTL=7 output and pending/inflight guards
+PASS: tests/platform/test_arm_vtimer.c
+ok - coalesced RX drains beyond 32 descriptors and 15 KiB
+ok - RX work remains bounded under a continuous stream
+ok - guest backpressure stops without consuming another batch
+1..3
+PASS: tests/platform/test_net_rx_drain.c
+ok - RAW reply survives RX before the consumer copies it
+ok - full RX preserves borrowed bytes and recycles after release
+ok - host descriptor remains recyclable under client backpressure
+ok - backpressured client records an isolated RX drop
+ok - healthy client receives the same unicast frame
+ok - QEMU host-forwarded IPv4 reaches only its assigned client
+ok - QEMU IPv4 demux rewrites the selected virtual MAC
+ok - QEMU ARP request reaches only its target-IP client
+ok - QEMU ARP request preserves broadcast and empty target
+ok - raw TX staging cannot overwrite queued RX frames
+ok - QEMU ARP reply reaches only its target-IP client
+ok - QEMU ARP demux rewrites Ethernet and target identities
+ok - QEMU egress rewrites Ethernet and ARP source identities
+ok - initialized PCI NIC accepts a bounded raw send
+ok - raw close/reopen retires pending RX without leaking slots or changing peers
+ok - RAW polling consumes a frame without acknowledging the IRQ
+ok - IRQ servicing acknowledges the observed cause and drains RX
+1..17
+PASS: tests/platform/test_net_host_fanout.c
+test_inspect_snapshot
+  PASS  test_abi
+  PASS  test_fill_report
+  PASS  test_errors
+  PASS  test_untrusted_snapshot
+PASS: tests/platform/test_inspect_snapshot.c
+TAP version 14
+# suite: virtio_net_guest_path (host pre-filter, not guest-boot proof)
+ok 1 - virtio-mmio probe: magic/version/net/MAC/FEATURES_OK/DRIVER_OK
+ok 2 - guest TX virtq → pump → guest RX (payload + virtio hdr)
+ok 3 - chained TX desc (hdr + frame) loopback
+ok 4 - RX QueueNotify is a no-op (RX is pulled after pump)
+1..4
+# all virtio_net_guest_path tests passed (not boot-proven)
+PASS: tests/platform/test_virtio_net_guest_path.c
+gpa_translate
+  PASS  test_valid_gpa
+  PASS  test_oob_gpa
+  PASS  test_wrap_gpa
+  PASS  test_configured_window
+All gpa_translate tests passed
+PASS: tests/platform/test_gpa_translate.c
+ok - matching flavor creates guest zero
+ok - create rejects unprepared or active guest without side effects
+ok - create rejects unprepared or active guest without side effects
+ok - create rejects unprepared or active guest without side effects
+ok - create rejects unprepared or active guest without side effects
+ok - create rejects unprepared or active guest without side effects
+ok - create rejects unprepared or active guest without side effects
+ok - create rejects inconsistent ready-but-started guest
+ok - create retry preserves an unstarted ready guest
+ok - boot starts configured flavor
+ok - text input uses shared validation and flavor callback
+ok - key input is decoded before flavor delivery
+ok - console drain is bounded by caller capacity
+ok - oversized text is rejected centrally
+ok - suspend quiesces guest and timer
+ok - resume returns guest to running
+ok - destroy quiesces tears down and makes state terminal
+ok - destroy remains terminal without reset support
+ok - reset callback prepares dead slot for later boot
+ok - wrong guest id is rejected
+ok - wrong flavor is rejected
+ok - shared HID and raw-byte decoding is stable
+ok - failed suspend preserves running state and timer
+ok - failed destroy cannot report a live guest as dead
+ok - missing suspend callback fails closed
+ok - suspend can be retried after failure
+ok - repeated suspend does not repeat execution transition
+ok - failed resume preserves suspended state
+ok - missing resume callback fails closed
+ok - resume can be retried after failure
+ok - failed teardown retains the non-resumable cleanup state
+ok - partial teardown cannot resume execution
+ok - partial teardown rejects other lifecycle transitions
+ok - partial teardown rejects other lifecycle transitions
+ok - partial teardown rejects other lifecycle transitions
+ok - partial teardown cannot access console resources
+ok - partial teardown cannot deliver guest input
+ok - failed cleanup retry does not touch released execution resources
+ok - teardown can be retried from cleanup state
+ok - failed reset preserves the terminal slot
+ok - reset can be retried without entering running
+ok - reset slot boots only after a separate boot request
+ok - destroy of suspended guest needs no second suspend
+ok - BOOT cannot bypass a suspended execution context
+ok - RESUME cannot report an unbooted guest as running
+ok - SUSPEND cannot detach an unbooted guest context
+ok - restart waits for backend drain without reconstruction or entry
+ok - restart reconstructs and boots with the existing nonzero identity
+ok - failed restart reconstruction never enters retired execution
+1..34
+PASS: tests/platform/test_guest_vmm_runtime.c
+ok 1 - budget bounds the transferred prefix
+ok 2 - remaining bytes retain order
+ok 3 - destination capacity applies backpressure without losing source bytes
+ok 4 - full destination preserves cursors
+ok 5 - consumer progress permits retry
+ok 6 - unsigned cursor rollover preserves bytes and queue lengths
+ok 7 - malformed source length fails without writes
+ok 8 - malformed destination length fails without writes
+ok 9 - non-power-of-two capacity is rejected
+ok 10 - self-transfer is rejected
+ok 11 - a second client transfers its own bytes without changing the first
+1..11
+ok - 140 serial role/client/badge combinations
+1..1
+ok 1 - foreign attach cannot change service state
+ok 2 - short attach is rejected before registration
+ok 3 - version mismatch fails closed
+ok 4 - unattached queues remain untouched
+ok 5 - guest attach preserves already queued output
+ok 6 - frontend attaches to its authorized channel
+ok 7 - guest attach preserves already queued output
+ok 8 - frontend attaches to its authorized channel
+ok 9 - duplicate attach cannot reset queues
+ok 10 - both directions route only to the matching client
+ok 11 - guest state is mirrored to the matching frontend
+ok 12 - malformed client zero does not block client one
+ok 13 - operator authority cannot attach a guest page
+ok 14 - guest authority cannot attach the operator page
+ok 15 - operator attaches only its native client page
+ok 16 - frontend attaches the distinct operator channel
+ok 17 - operator exchange is isolated and survives a malformed guest queue
+ok 18 - foreign detach preserves peer attachment
+ok 19 - frontend cannot retire guest queues
+ok 20 - guest detach contract excludes operator channel
+ok 21 - short detach preserves attachment
+ok 22 - wrong detach version preserves attachment
+ok 23 - frontend can admit an operation before retirement
+ok 24 - detach waits for admitted frontend access before forgetting guest pointers
+ok 25 - ending an admitted operation preserves retirement and rejects late I/O without cursor changes
+ok 26 - terminal detach forgets guest pointers without waiting for unread bytes
+ok 27 - retired guest page becomes inaccessible
+ok 28 - detach is idempotent and reattachment is refused
+ok 29 - peer and operator bytes survive late wake with retired memory protected
+ok 30 - peer cannot authorize queue replacement
+ok 31 - replacement excludes the operator channel
+ok 32 - short replacement rejected
+ok 33 - wrong replacement version rejected
+ok 34 - zero generation rejected
+ok 35 - skipped generation rejected
+ok 36 - replacement waits for frontend quiescence
+ok 37 - nonempty replacement never publishes a queue
+ok 38 - replacement binds fresh queue without touching protected retired memory
+ok 39 - old frontend bytes and cursors are cleared before reopening admission
+ok 40 - frontend admits input for the replacement generation
+ok 41 - replacement carries fresh bidirectional bytes and leaves peers untouched
+ok 42 - replacement generation can retire again
+ok 43 - replayed generation cannot reopen a retired replacement
+ok 44 - next generation can prepare replacement
+ok 45 - generation exhaustion fails closed
+ok 46 - release test mapping
+1..46
+ok 1 - input accepted into shared queue
+ok 2 - paused endpoint exports output without consuming input
+ok 3 - backpressure retains input and output in private staging
+ok 4 - repeated blocked retry neither drains more output nor duplicates input
+ok 5 - frontend consumes a bounded output prefix
+ok 6 - downstream recovery delivers retained bytes exactly once
+ok 7 - ring wrap and staged retry preserve complete output order
+ok 8 - idle rescan does not redeliver input
+ok 9 - producer cursor rollover remains bounded
+ok 10 - full queue rejects entire input without partial writes
+ok 11 - consumer cursor rollover preserves bytes
+ok 12 - malformed remote length does not read or advance the consumer
+ok 13 - malformed remote length does not advance the producer
+1..13
+ok 1 - independent device notifications have disjoint badge bits
+ok 2 - independent device notifications have disjoint badge bits
+ok 3 - independent device notifications have disjoint badge bits
+ok 4 - independent device notifications have disjoint badge bits
+ok 5 - independent device notifications have disjoint badge bits
+ok 6 - independent device notifications have disjoint badge bits
+ok 7 - cleanup state continues draining accepted block responses
+ok 8 - queued VCPU fault cannot restart MMIO during teardown
+ok 9 - late VCPU fault cannot touch revoked guest resources
+ok 10 - dead guest cannot process old block responses
+ok 11 - ordinary suspend retains responses for resume
+ok 12 - nonzero stale notification label never becomes a guest fault or reply
+ok 13 - notification cannot impersonate an RPC using a stale label
+ok 14 - real lifecycle IPC retains its normal reply path
+ok 15 - deferred reconstruction runs only after lifecycle reply delivery
+ok 16 - input wake cannot execute a stale lifecycle RPC
+ok 17 - coalesced input and serial notifications retain both bits
+ok 18 - block wake cannot execute stale destroy RPC
+ok 19 - network wake reaches notification handler despite a stale IPC tag
+ok 20 - coalesced input, network, block and serial wake bits are retained
+ok 21 - coalesced serial and block bits both reach notification handler
+ok 22 - block client wake bits cannot alias attachment authority
+ok 23 - real VCPU fault badge remains on the fault path
+ok 24 - VCPU faults cannot trigger deferred lifecycle work
+ok 25 - combined serial notification bits classify without an IPC label
+ok 26 - combined serial notification bits classify without an IPC label
+ok 27 - combined serial notification bits classify without an IPC label
+ok 28 - combined serial notification bits classify without an IPC label
+ok 29 - combined serial notification bits classify without an IPC label
+ok 30 - combined serial notification bits classify without an IPC label
+ok 31 - combined serial notification bits classify without an IPC label
+ok 32 - attachment badges cannot be mistaken for notifications
+1..32
+PASS: teardown retains RAM during drain and retries partial revocation without stale callbacks
+ok 1 - oversized descriptor remains unacknowledged after the first queue fills
+ok 2 - full-queue retry does not recopy bytes or reread descriptor metadata
+ok 3 - retained descriptor snapshot ignores guest metadata changes while blocked
+ok 4 - completion follows exact ordered delivery of the entire oversized descriptor
+ok 5 - backpressure retains progress inside the second chained descriptor
+ok 6 - chain completes without duplicating its prefix
+ok 7 - zero-length cyclic chain is rejected after a bounded number of snapshots
+ok 8 - invalid chain stays failed until device reset
+ok 9 - out-of-range next descriptor is never read
+ok 10 - out-of-range available head is never read
+ok 11 - writable or unnegotiated indirect TX descriptor is rejected
+ok 12 - writable or unnegotiated indirect TX descriptor is rejected
+ok 13 - GPA copy failure cannot acknowledge the chain
+1..13
+ok 1 - partial descriptor produces no used entry or available-index advance
+ok 2 - full backend retry cannot acknowledge or duplicate partial output
+ok 3 - retained available head survives mutation during backpressure
+ok 4 - exact complete stream publishes the original used head once
+ok 5 - idle rescan does not republish completed descriptors
+ok 6 - available and used cursor rollover publishes the correct ring entry
+ok 7 - overrun available index fails without reading descriptors or publishing used entries
+ok 8 - one byte budget bounds copying across multiple available heads
+ok 9 - retry completes remaining heads in order
+ok 10 - invalid chained descriptor never publishes completion
+ok 11 - guest cannot retract the available entry while its chain is pending
+1..11
+ok - native agent gets an isolated net-service slot
+ok - native agent observes host link state
+ok - native agent sends through its shared slot
+ok - native agent receives through its shared slot
+1..4
+PASS: tests/platform/test_native_net_client.c
+ok - empty cache never replays
+ok - exact reconnect retry receives saved reply
+ok - saved reply is consumed once
+ok - unrelated next request invalidates saved reply
+1..4
+PASS: tests/platform/test_cc_retry_cache.c
+PASS: virtualizer authority rejects spoofed identity/media (384 cases)
+ok 1 - rc == CC_OK && first == 1 && b.state[0] == VM_WIRE_SLOT_RUNNING
+ok 2 - b.flags[0] == (VM_CREATE_FLAG_SERIAL | VM_CREATE_FLAG_VIRTIO_NET)
+ok 3 - rc != CC_OK && second == 0 && b.calls == before
+ok 4 - cc_vm_create(&c, 2, 512, 0, &second) != CC_OK && second == 0 && b.last_op == VM_MANAGER_OP_CREATE
+ok 5 - b.state[0] == VM_WIRE_SLOT_RUNNING && b.destroys == 0
+ok 6 - rc == CC_OK && second != first && b.flags[1] == VM_CREATE_FLAG_VIRTIO_BLK
+ok 7 - rc == CC_OK && st.guest_handle == second && st.os_type == 2 && st.state == GUEST_STATE_RUNNING && st.device_flags == VIBEOS_DEV_BLOCK
+ok 8 - cc_vm_list(&c, list, 1) == 1 && list[0].guest_handle == first
+ok 9 - rc == CC_OK && state == GUEST_STATE_SUSPENDED
+ok 10 - rc == CC_OK && st.state == GUEST_STATE_SUSPENDED
+ok 11 - rc == CC_OK && state == GUEST_STATE_RUNNING
+ok 12 - rc == CC_OK && b.last_slot == 1 && b.last_length == 48 && b.last_data[47] == 0x5a
+ok 13 - cc_vm_request(&c, VM_MANAGER_OP_SEND_INPUT, second, input, 45, &reply) != CC_OK && b.calls == before
+ok 14 - cc_vm_request(&c, VM_MANAGER_OP_SNAPSHOT, first, NULL, 0, &reply) != CC_OK
+ok 15 - cc_vm_status(&c, first, &st) != CC_OK
+ok 16 - cc_vm_status(&c, first, &st) != CC_OK
+ok 17 - cc_vm_lifecycle(&c, VM_MANAGER_OP_DESTROY, first, NULL) != CC_OK
+ok 18 - cc_vm_status(&c, first, &st) == CC_OK
+ok 19 - cc_vm_lifecycle(&c, VM_MANAGER_OP_DESTROY, first, NULL) == CC_OK
+ok 20 - cc_vm_status(&c, first, &st) == CC_ERR_BAD_HANDLE && b.calls == before
+ok 21 - cc_vm_create(&c, 1, 256, 0, &third) == CC_OK && third > second
+ok 22 - cc_vm_status(&c, first, &st) == CC_ERR_BAD_HANDLE
+ok 23 - cc_vm_lifecycle(&c, VM_MANAGER_OP_DESTROY, third, NULL) == CC_OK
+ok 24 - cc_vm_create(&c, 1, 256, 0, &third) != CC_OK && third == 0 && b.destroys == destroyed + 1
+ok 25 - cc_vm_create(&c, 1, 256, 0, &third) != CC_OK && third != 0
+ok 26 - cc_vm_status(&c, third, &st) == CC_OK && st.state == GUEST_STATE_BOOTING
+ok 27 - cc_vm_list(&c, list, 8) == 2
+ok 28 - cc_vm_lifecycle(&c, VM_MANAGER_OP_DESTROY, third, NULL) == CC_OK
+ok 29 - cc_vm_create(&c, 1, 256, 0, &third) != CC_OK && third == 0
+ok 30 - cc_vm_create(&c, 1, 256, 0, &third) != CC_OK && b.calls == before
+ok 31 - cc_vm_create(&c, 99, 256, 0, &third) != CC_OK && b.calls == before
+ok 32 - cc_vm_create(&c, 1, 65, 0, &third) != CC_OK && b.calls == before
+ok 33 - cc_vm_create(&c, 1, 256, VIBEOS_DEV_USB, &third) != CC_OK && b.calls == before
+1..33
+PASS: tests/platform/test_cc_vm_client.c
+ok - dual Ubuntu capacity is one GiB
+ok - dual FreeBSD capacity is 256 MiB
+ok - dual VMM HVA windows do not overlap
+ok - both device trees fit their allocated RAM windows
+ok - guest GPAs are distinct from VMM host aliases
+1..5
+PASS: tests/platform/test_guest_memory_layout.c
+blk_virt_pump
+  PASS  test_abi_sizes
+  PASS  test_empty_pump
+  PASS  test_write_read_roundtrip
+  PASS  test_flush_and_oob
+  PASS  test_read_only_media_rejects_write
+  PASS  test_two_clients_select_independent_media
+  PASS  test_drop_when_resp_full
+  PASS  test_external_backend
+  PASS  test_maxphys_backend_request
+  PASS  test_cross_client_payload_rejected
+  PASS  test_unsupported_request_and_recovery
+  PASS  test_flush_failure_and_malformed_flush
+  PASS  test_media_range_checked_before_backend
+  PASS  test_corrupt_ring_recovery
+  PASS  test_detach_requires_drain
+All blk_virt_pump tests passed
+PASS: tests/platform/test_blk_virt_pump.c
+virtio_blk_chunk: all tests passed
+PASS: tests/platform/test_virtio_blk_chunk.c
+
+running 437 tests
+....................................Formatting '/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/.tmpD8vaZ9/source.qcow2', fmt=qcow2 cluster_size=65536 extended_l2=off compression_type=zlib size=1048576 lazy_refcounts=off refcount_bits=16
+............................./home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/.tmpzetHAj/helper.c:1:2: error: intentional build failure
+    1 | #error intentional build failure
+      |  ^
+1 error generated.
+debugfs 1.47.2 (1-Jan-2025)
+dump_file: Operation not permitted while changing ownership of config.tmp
+..../home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/.tmpzetHAj/helper.c:1:2: error: intentional build failure
+    1 | #error intentional build failure
+      |  ^
+1 error generated.
+.................. 87/437
+..........................i............................................................ 174/437
+...................................i................................................... 261/437
+...........................
+running 1 test
+.test cmd_test::qualification::receiver_series::fence::replay_after_executable_replacement ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 436 filtered out; finished in 0.00s
+
+.......................................................i... 348/437
+....................................................................................... 435/437
+..
+test result: ok. 434 passed; 0 failed; 3 ignored; 0 measured; 0 filtered out; finished in 2.56s
+
+PASS: xtask focused unit tests
+
+Integration tests complete.
+
+cc -std=c11 -Wall -Wextra -Werror -I platform/include -iquote kernel/agentos-root-task/include tests/platform/test_operator_session.c platform/operator-session/session.c platform/inspect/inspect_snapshot.c platform/serial-virt/pump.c libs/pd-support/trust_anchor.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_operator_session
+/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_operator_session
+PASS: fragmented lines, length framing, invalid/oversized recovery, backpressure, corrupt queue
+cc -std=c11 -Wall -Wextra -Werror -Wno-unused-function -iquote kernel/agentos-root-task/include tests/platform/test_serial_stall.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_serial_stall
+timeout 10 /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_serial_stall
+PASS: PL011 caller-private TX/RX, invalid badges and slot reuse
+PASS: PL011 input and baud authority, RX counters, errors and reuse
+PASS: bounded RX poll, per-slot overflow, retained prefix and reset
+PASS: PL011 aggregate quota, root and collector reservations, reuse
+PASS: PL011 busy rollback, owner denial, prefix accounting, stall and reuse
+cc -std=c11 -Wall -Wextra -Werror -I platform/include tests/platform/test_log_ring.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_log_ring
+/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_log_ring
+PASS: log producer exact bytes, wrap, full/partial drop, invalid cursors, bounded scan
+cc -std=c11 -Wall -Wextra -Werror -I platform/include -iquote kernel/agentos-root-task/include tests/platform/test_framebuffer_transaction.c platform/framebuffer/rebind.c platform/framebuffer/service.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_framebuffer_transaction
+/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_framebuffer_transaction
+PASS: graphics transactions reject partial commits, wrong owners, out-of-order stages and replay
+cc -std=c11 -Wall -Wextra -Werror -I platform/include tests/platform/test_framebuffer_rebind.c platform/framebuffer/service.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_framebuffer_rebind
+/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_framebuffer_rebind
+PASS: framebuffer generations preserve identity, retire old mappings and leave peer usable
+cc -std=c11 -Wall -Wextra -Werror -I platform/include tests/platform/test_framebuffer_queue.c platform/framebuffer/service.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_framebuffer_queue
+/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_framebuffer_queue
+PASS: exact framebuffer pixels, committed snapshots, client separation, stale handles, queue backpressure/wrap/bounds
+cc -std=c11 -Wall -Wextra -Werror -I platform/include tests/platform/test_framebuffer_observer.c platform/framebuffer/service.c platform/framebuffer/observer.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_framebuffer_observer
+/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_framebuffer_observer
+PASS: bounded immutable frame snapshots, selection, authorization, chunks, stale cookies and response ownership
+cc -std=c11 -Wall -Wextra -Werror  -fsanitize=address,undefined -g \
+	-I platform/include -I libvmm/include tests/platform/test_guest_ring_cut.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_guest_ring_cut
+/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_guest_ring_cut
+PASS: stopped RX ownership, wrap, alias and chain validation
+cc -std=c11 -Wall -Wextra -Werror -I kernel/agentos-root-task/src tests/platform/test_pc99_marker.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_pc99_marker
+/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_pc99_marker
+cc -std=c11 -Wall -Wextra -Werror -I platform/include tests/platform/test_arm_recreate.c platform/guest-vmm/arm_recreate.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_arm_recreate
+/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_arm_recreate
+PASS: ARM reconstruction publishes only complete state and retains failed cleanup ownership
+cc -std=c11 -Wall -Wextra -Werror -I platform/include tests/platform/test_x86_cpu.c platform/guest-vmm/x86_cpu.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_x86_cpu
+/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_x86_cpu
+PASS: CPU baseline admission, bounded CPUID features and unsupported leaves
+cc -std=c11 -Wall -Wextra -Werror -iquote kernel/agentos-root-task/include \
+	-DAGENTOS_X86_VTX=1 -DAGENTOS_X86_FIRMWARE_RESET=1 -DAGENTOS_X86_CC_PCI=1 -DAGENTOS_X86_MANAGED_START=1 \
+	tests/platform/test_x86_composition.c kernel/agentos-root-task/src/system_desc_x86_64.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_x86_composition
+/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_x86_composition
+PASS: x86 composition has unique identities, private runner pairs and lifecycle routes
+cc -std=c11 -Wall -Wextra -Werror -iquote kernel/agentos-root-task/include \
+	-DAGENTOS_X86_VTX=1 -DAGENTOS_X86_FIRMWARE_RESET=1 -DAGENTOS_X86_CC_PCI=1 -DAGENTOS_X86_MANAGED_START=1 -DAGENTOS_X86_DUAL_GUEST=1 \
+	tests/platform/test_x86_composition.c kernel/agentos-root-task/src/system_desc_x86_64.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_x86_dual_composition
+/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_x86_dual_composition
+PASS: x86 composition has unique identities, private runner pairs and lifecycle routes
+cc -std=c11 -O2 -Wall -Wextra -Wno-unused-function -Wno-unused-parameter \
+	-DAGENTOS_TEST_HOST -ffunction-sections -fdata-sections \
+	-iquote kernel/agentos-root-task/include -I tests/platform/loop-stubs -I platform/include -I libvmm/include \
+	tests/platform/test_vm_manager_guest_identity.c \
+	-Wl,--gc-sections \
+	-o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_vm_manager_guest_identity
+In file included from tests/platform/test_vm_manager_guest_identity.c:3:
+tests/platform/../api/framework.h:50:12: warning: ‘_tap_todo’ defined but not used [-Wunused-variable]
+   50 | static int _tap_todo     = 0;   /* tests marked TODO (informational)       */
+      |            ^~~~~~~~~
+/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_vm_manager_guest_identity
+PASS: VM manager binds CREATE identities across control, input, drain and recreation
+cc -std=gnu11 -Wall -Wextra -Werror -DAGENTOS_TEST_HOST \
+	-I kernel/agentos-root-task/include \
+	tests/test_remoteos_client.c kernel/agentos-root-task/src/remoteos_client.c \
+	-o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_remoteos_client
+/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_remoteos_client
+agentOS remoteos_client tests
+
+Argument guards
+  PASS  init rejects a NULL transport
+  PASS  init rejects a buffer that cannot hold an envelope
+  PASS  init accepts a usable configuration
+  PASS  display.open rejects a zero dimension
+  PASS  upload rejects an empty payload
+
+Transport failure
+  PASS  hello reports a dead transport
+
+Envelope overflow
+  PASS  an oversized title overflows instead of truncating
+
+Deterministic wire protocol
+  PASS  mock client initializes
+  PASS  hello succeeds with a deterministic reply
+  PASS  hello framing and escaping are exact
+  PASS  display.open adopts returned geometry and handle
+  PASS  fill_rect accepts signed coordinates
+  PASS  fill_rect encodes its rectangle and color
+  PASS  surface.upload succeeds
+  PASS  surface.upload appends the exact binary trailer
+  PASS  remote errors preserve their service code
+  PASS  a mismatched reply id fails closed
+
+Live service
+  SKIP  no remoteos-sdl binary; set REMOTEOS_SDL_BIN
+
+17 checks, 0 failed
+cc -std=gnu11 -Wall -Wextra -Werror -DAGENTOS_TEST_HOST \
+	-I kernel/agentos-root-task/include \
+	tests/test_endowment.c libs/pd-support/endowment.c \
+	-o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_endowment
+/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_endowment
+PASS: valid narrowing subset accepted
+PASS: rights equal to the parent's accepted (endowment is not a loan)
+PASS: unknown parent_slot rejected
+PASS: kind mismatch on matching slot rejected
+PASS: rights escalation beyond parent's mask rejected
+PASS: zero-count endowment rejected
+PASS: count exceeding AOS_ENDOWMENT_MAX_CAPS rejected
+PASS: version mismatch rejected
+PASS: NULL arguments rejected without crashing
+ALL TESTS PASSED
+cc -std=gnu11 -Wall -Wextra -Werror -DAGENTOS_TEST_HOST \
+	-I platform/include \
+	tests/test_endow_ledger.c platform/inspect/endow_ledger.c \
+	platform/inspect/authority.c \
+	-o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_endow_ledger
+/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_endow_ledger
+test_endow_ledger: OK
+cc -std=gnu11 -Wall -Wextra -Werror -DAGENTOS_TEST_HOST \
+	-I platform/include \
+	tests/test_authority_snapshot.c platform/inspect/authority.c \
+	-o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_authority_snapshot
+/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_authority_snapshot
+test_authority_snapshot: PASS
+authority kindmap constants (from /home/jkh/.cache/agentos/qualification.N9BumjQD/sdk-v080/board/qemu_virt_aarch64/release/include/sel4/objecttype.h): -DAOSTEST_SEL4_UNTYPED=0 -DAOSTEST_SEL4_TCB=1 -DAOSTEST_SEL4_ENDPOINT=2 -DAOSTEST_SEL4_NOTIFICATION=3 -DAOSTEST_SEL4_CNODE=4
+test_authority_kindmap: PASS
+cc -std=gnu11 -Wall -Wextra -Werror -DAGENTOS_TEST_HOST \
+	-I kernel/agentos-root-task/include \
+	tests/test_cc_envelope.c \
+	-o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_cc_envelope
+/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_cc_envelope
+test_cc_envelope: PASS
+cc -std=gnu11 -Wall -Wextra -Werror -DAGENTOS_TEST_HOST \
+	-I kernel/agentos-root-task/include \
+	tests/test_cc_envelope_dispatch.c \
+	-o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_cc_envelope_dispatch
+/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_cc_envelope_dispatch
+test_cc_envelope_dispatch: PASS
+cc -std=gnu11 -Wall -Wextra -Werror -DAGENTOS_TEST_HOST \
+	-I kernel/agentos-root-task/include \
+	tests/test_cc_session_reap.c \
+	-o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_cc_session_reap
+/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_cc_session_reap
+test_cc_session_reap: PASS
+cc -std=gnu11 -Wall -Wextra -Werror -DAGENTOS_TEST_HOST \
+	-I kernel/agentos-root-task/include \
+	tests/test_boot_manifest.c kernel/agentos-root-task/src/boot_manifest.c \
+	-o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_boot_manifest
+/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_boot_manifest
+PASS: well-formed blob validates
+PASS: blob shorter than header rejected
+PASS: declared count exceeding len rejected without over-reading
+PASS: wrong magic rejected
+PASS: wrong version rejected
+PASS: count == 0 rejected (empty manifest is not "nothing to verify")
+PASS: count exceeding AOS_BOOT_MANIFEST_MAX_PDS rejected
+PASS: huge count rejected via MAX_PDS bound, no overflow/over-read
+PASS: find returns the right entry by name, NULL when absent
+PASS: 48-byte non-NUL-terminated name matched without over-read
+All boot_manifest tests passed.
+cc -std=gnu11 -Wall -Wextra -Werror -DAGENTOS_TEST_HOST \
+	-I kernel/agentos-root-task/include \
+	tests/test_entropy_contract.c services/entropy-service/entropy_proto.c \
+	-o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_entropy_contract
+/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_entropy_contract
+test_entropy_contract: PASS
+cc -std=gnu11 -Wall -Wextra -Werror -DAGENTOS_TEST_HOST \
+	-I kernel/agentos-root-task/include \
+	tests/test_trust_anchor.c libs/pd-support/trust_anchor.c \
+	-o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_trust_anchor
+/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_trust_anchor
+PASS: test_trust_anchor
+cc -std=gnu11 -Wall -Wextra -Werror -DAGENTOS_TEST_HOST \
+	-I kernel/agentos-root-task/include \
+	tests/test_cap_lease.c libs/pd-support/cap_lease.c \
+	-o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_cap_lease
+/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_cap_lease
+PASS: test_cap_lease
+cc -std=c11 -Wall -Wextra -Werror -I tests/platform/scheduling-stubs -I platform/include -iquote kernel/agentos-root-task/include tests/platform/test_guest_scheduling.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_guest_scheduling
+PASS: guest scheduling uses owner-specific caps and fixed policy, fails closed and cleans scratch copies
+cc -DAGENTOS_RECEIVER_REFILLS=1 -std=c11 -Wall -Wextra -Werror -I tests/platform/scheduling-stubs -I platform/include -iquote kernel/agentos-root-task/include tests/platform/test_guest_scheduling.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_guest_scheduling_refill
+PASS: guest scheduling uses owner-specific caps and fixed policy, fails closed and cleans scratch copies
+cc -DAGENTOS_RECEIVER_REFILLS=1 -DAGENTOS_RECEIVER_GUEST40=1 -std=c11 -Wall -Wextra -Werror -I tests/platform/scheduling-stubs -I platform/include -iquote kernel/agentos-root-task/include tests/platform/test_guest_scheduling.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_guest_scheduling_guest40
+cc -DAGENTOS_RECEIVER_REFILLS=1 -DAGENTOS_RECEIVER_GUEST40=1 -DAGENTOS_RECEIVER_GUEST10=1 -std=c11 -Wall -Wextra -Werror -I tests/platform/scheduling-stubs -I platform/include -iquote kernel/agentos-root-task/include tests/platform/test_guest_scheduling.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_guest_scheduling_guest10
+PASS: guest scheduling uses owner-specific caps and fixed policy, fails closed and cleans scratch copies
+PASS: guest scheduling uses owner-specific caps and fixed policy, fails closed and cleans scratch copies
+cc -DAGENTOS_RECEIVER_REFILLS=1 -DAGENTOS_RECEIVER_SHORT_VCPU=1 -std=c11 -Wall -Wextra -Werror -I tests/platform/scheduling-stubs -I platform/include -iquote kernel/agentos-root-task/include tests/platform/test_guest_scheduling.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_guest_scheduling_short_refill
+PASS: guest scheduling uses owner-specific caps and fixed policy, fails closed and cleans scratch copies
+cc -std=c11 -Wall -Wextra -Werror -I tests/platform/scheduling-stubs -I platform/include -iquote kernel/agentos-root-task/include tests/platform/test_guest_gic_mapping.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_guest_gic_mapping
+PASS: fixed guest GIC mapping, peer preservation and fail-closed scratch cleanup
+cc -std=c11 -Wall -Wextra -Werror -I tests/platform/paging-stubs -I platform/include -iquote kernel/agentos-root-task/include tests/platform/test_guest_paging.c platform/guest-ram/vmm_guest_paging.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_guest_paging
+PASS: private paging rebuild, ASID assignment, bounded table allocation and failure recovery
+cc -std=gnu11 -Wall -Wextra -Werror -Wno-unused-parameter -Wno-sign-compare -include assert.h -ffunction-sections -fdata-sections -Wl,--gc-sections -I tests/platform/mmio-stubs -I platform/include -I libvmm/include -I libvmm/dep/sddf/include -I libvmm/dep/sddf/include/extern tests/platform/test_virtio_net_rx_accounting.c libvmm/src/virtio/net.c libvmm/src/virtio/gpa.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_virtio_net_rx_accounting
+PASS: RX accounting counts published guest chains, excludes backlog/drops and handles wrap
+cc -std=c11 -Wall -Wextra -Werror -DAGENTOS_TEST_HOST -DCONFIG_KERNEL_MCS -I tests/platform/execution-stubs -I platform/include -I kernel/agentos-root-task/include tests/platform/test_guest_execution.c platform/guest-ram/vmm_guest_execution.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_guest_execution
+PASS: guest execution reconstruction, exact private authority, publication and recovery from every failure
+cc -DAGENTOS_RECEIVER_REFILLS=1 -std=c11 -Wall -Wextra -Werror -DAGENTOS_TEST_HOST -DCONFIG_KERNEL_MCS -I tests/platform/execution-stubs -I platform/include -I kernel/agentos-root-task/include tests/platform/test_guest_execution.c platform/guest-ram/vmm_guest_execution.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_guest_execution_refill
+PASS: guest execution reconstruction, exact private authority, publication and recovery from every failure
+cc -std=c11 -Wall -Wextra -Werror -Itests/platform/virtio-stubs -Itests/platform/mmio-stubs -Ilibvmm/include \
+	tests/platform/test_fault_registry.c libvmm/src/arch/aarch64/fault_registry.c \
+	-o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_fault_registry
+/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_fault_registry
+PASS: retired ARM fault handlers cannot dispatch; fresh generations reuse their ranges
+cc -std=c11 -Wall -Wextra -Werror -DAGENTOS_TEST_HOST \
+	-Itests/platform/x86-objects-stubs -Ikernel/agentos-root-task/include \
+	tests/platform/test_x86_guest_objects.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_x86_guest_objects
+/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_x86_guest_objects
+PASS: x86 private objects, EPT reconstruction/binding failure propagation and bounded RAM/ROM grants
+cc -std=c11 -Wall -Wextra -Werror -DAGENTOS_TEST_HOST \
+	-I kernel/agentos-root-task/include tests/api/test_ut_alloc.c \
+	-o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_ut_alloc
+/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_ut_alloc
+TAP version 14
+1..66
+ok 1 - ut_alloc_init: NULL BootInfo clears slot base
+ok 2 - ut_alloc_slot: NULL BootInfo has no slots
+ok 3 - ut_alloc: NULL BootInfo has no untypeds
+ok 4 - ut_free_slot_base: returns BootInfo empty.start
+ok 5 - ut_alloc_slot: returns first free slot
+ok 6 - ut_alloc_slot: advances cursor
+ok 7 - ut_alloc_slot: returns null when exhausted
+ok 8 - ut_advance_slot_cursor: leaves base unchanged
+ok 9 - ut_advance_slot_cursor: clamps at empty.end
+ok 10 - ut_alloc: returns seL4_NoError on successful retype
+ok 11 - ut_alloc: calls seL4_Untyped_Retype once
+ok 12 - ut_alloc: uses first normal untyped cap
+ok 13 - ut_alloc: passes object type
+ok 14 - ut_alloc: passes size_bits
+ok 15 - ut_alloc: passes destination CNode
+ok 16 - ut_alloc: passes destination slot
+ok 17 - ut_alloc: retypes one object
+ok 18 - ut_alloc: succeeds with normal untyped after device entry
+ok 19 - ut_alloc: skips device untyped caps for normal allocation
+ok 20 - ut_alloc: retries after seL4_NotEnoughMemory
+ok 21 - ut_alloc: attempted two untyped caps
+ok 22 - ut_alloc: first attempt uses first cap
+ok 23 - ut_alloc: retry uses next cap
+ok 24 - ut_alloc: propagates non-memory retype error
+ok 25 - ut_alloc: does not retry non-memory errors
+ok 26 - ut_alloc: first cap produced error
+ok 27 - ut_alloc_cap: returns success
+ok 28 - ut_alloc_cap: returns allocated slot as cap
+ok 29 - ut_alloc_cap: retypes into allocated slot
+ok 30 - ut_alloc_cap: uses root task CNode
+ok 31 - ut_alloc_cap: passes requested object type
+ok 32 - ut_alloc_cap: reports slot exhaustion
+ok 33 - ut_alloc_cap: clears cap_out on slot exhaustion
+ok 34 - ut_alloc_cap: does not retype without a slot
+ok 35 - ut_alloc_device_frame: maps covered device paddr
+ok 36 - ut_alloc_device_frame: uses covering device untyped
+ok 37 - ut_alloc_device_frame: retypes a small page
+ok 38 - ut_alloc_device_frame: traverses from root CNode
+ok 39 - ut_alloc_device_frame: traverses into PD CNode
+ok 40 - ut_alloc_device_frame: uses full-depth CSpace traversal
+ok 41 - ut_alloc_device_frame: places frame in target slot
+ok 42 - ut_alloc_device_frame: rejects uncovered paddr
+ok 43 - ut_alloc_device_frame: does not retype uncovered paddr
+ok 44 - ut_alloc_device_cap_typed: rejects NULL cap_out
+ok 45 - ut_alloc_device_cap_typed: rejects unaligned paddr
+ok 46 - ut_alloc_device_cap_typed: clears cap_out before validation
+ok 47 - late high PCI page remains available after 39 device regions
+ok 48 - late device page receives the first free slot
+ok 49 - late device page needs exactly one retype
+ok 50 - retype uses the matching kernel device grant
+ok 51 - normal memory after all device descriptors remains available
+ok 52 - normal allocation uses only the non-device grant
+ok 53 - sparse PCI BAR fits in ten available capability slots
+ok 54 - 192 GiB gap uses two children and one frame
+ok 55 - gap stays device untyped
+ok 56 - first child covers 128 GiB
+ok 57 - second child covers remaining 64 GiB
+ok 58 - only final cap is a frame
+ok 59 - already consumed PCI page cannot be granted again
+ok 60 - partial skip propagates capability failure
+ok 61 - partial failure publishes no device frame
+ok 62 - typed retry resumes after successful prefix
+ok 63 - retry creates only remaining child and frame
+ok 64 - failed skip did not advance watermark
+ok 65 - adjacent PCI BAR page remains available
+ok 66 - adjacent page requires no skip child
+# ALL 66 TESTS PASSED
+cc -std=c11 -Wall -Wextra -Werror -I kernel/loader \
+	tests/platform/test_loader_page_tables.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_loader_page_tables
+/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_loader_page_tables
+PASS: released and upstream ARM kernel layouts translate entry, tail and shared blocks
+cc -std=gnu11 -Wall -Wextra -Werror -Itests/platform/x86-objects-stubs \
+	-Iplatform/include -Ilibvmm/include -iquote kernel/agentos-root-task/include \
+	 \
+	tests/platform/test_x86_memory_rebuild.c platform/guest-vmm/x86_rebuild_memory.c \
+	-o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_x86_memory_rebuild
+/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_x86_memory_rebuild
+PASS: fresh x86 RAM, exact ROM restoration, read-only mappings and every failure boundary
+cc -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined \
+	-Iplatform/include tests/platform/test_x86_recreate.c \
+	platform/guest-vmm/x86_recreate.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_x86_recreate
+/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_x86_recreate
+PASS: 11 reconstruction failures, ambiguous REBIND ownership, 8 cleanup retry boundaries, terminal rejection and two generations
+cc -std=gnu11 -Wall -Wextra -Werror -I platform/include \
+	-idirafter kernel/agentos-root-task/include tests/platform/test_blk_rebind.c \
+	-o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_blk_rebind
+/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_blk_rebind
+39 block rebind checks, 0 failures
+cc -std=gnu11 -Wall -Wextra -Werror -I platform/include \
+	-idirafter kernel/agentos-root-task/include tests/platform/test_net_rebind.c \
+	-o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_net_rebind
+/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_net_rebind
+41 network rebind checks, 0 failures
+cc -std=gnu11 -Wall -Wextra -Werror -DAGENTOS_X86_FIRMWARE_RESET \
+	-Itests/platform/teardown-stubs -Iplatform/include -Ilibvmm/include \
+	-iquote kernel/agentos-root-task/include tests/platform/test_x86_teardown.c \
+	platform/guest-vmm/teardown.c platform/guest-vmm/x86_release_memory.c \
+	-o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_x86_teardown
+/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_x86_teardown
+PASS: x86 drain/detach ordering, every revoke failure, partial-release retry and retired-memory protection
+gcc -std=c11 -Wall -Wextra -Werror -DCONFIG_KERNEL_MCS \
+	-I tests/platform/control-stubs -I platform/include \
+	-idirafter kernel/agentos-root-task/include tests/platform/test_x86_control.c \
+	platform/guest-vmm/x86_control.c platform/guest-vmm/runtime.c \
+	-o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_x86_control
+/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_x86_control
+PASS: x86 control framing, notification dispatch, suspend/resume and terminal retries
+gcc -std=c11 -Wall -Wextra -Werror -DCONFIG_KERNEL_MCS -DAGENTOS_X86_USERSPACE_PROOF -DAGENTOS_X86_LIFECYCLE_TRACE \
+	-I tests/platform/control-stubs -I platform/include \
+	-idirafter kernel/agentos-root-task/include tests/platform/test_x86_control.c \
+	platform/guest-vmm/x86_control.c platform/guest-vmm/runtime.c \
+	-o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_x86_control_proof
+/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_x86_control_proof
+PASS: x86 control framing, notification dispatch, suspend/resume and terminal retries
+gcc -std=c11 -Wall -Wextra -Werror -DCONFIG_KERNEL_MCS -DAGENTOS_GUEST_INPUT \
+	-I tests/platform/control-stubs -I platform/include \
+	-idirafter kernel/agentos-root-task/include tests/platform/test_x86_control.c \
+	platform/guest-vmm/x86_control.c platform/guest-vmm/runtime.c \
+	-o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_x86_control_input
+/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_x86_control_input
+PASS: x86 control framing, notification dispatch, suspend/resume and terminal retries
+PASS: x86 profile binds provisioned resources, command line and golden SHA-256 artifacts
+cc -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined -g \
+	-I platform/include -I libvmm/dep/sddf/include \
+	-idirafter kernel/agentos-root-task/include \
+	tests/platform/test_virtio_host_transport.c services/block-driver/virtio_host_transport.c \
+	-o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_virtio_host_transport
+/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_virtio_host_transport
+PASS: host virtio MMIO/PCI registers, queue bounds, DMA addresses and notifications
+cc -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined -g \
+	-I platform/include tests/platform/test_virtio_pci_caps.c \
+	platform/blk-virt/virtio_pci_caps.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_virtio_pci_caps
+/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_virtio_pci_caps
+PASS: modern virtio PCI capabilities, 64-bit BARs and bounded resource spans
+cc -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined -g \
+	-idirafter kernel/agentos-root-task/include tests/platform/test_cc_transport.c \
+	-o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_cc_transport
+/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_cc_transport
+PASS: CC startup ABI, DMA page isolation and PCI mapped spans
+cc -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined -g \
+	-I platform/include tests/platform/test_cc_serial_control.c \
+	services/command-console/cc_serial_control.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_cc_serial_control
+/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_cc_serial_control
+PASS: CC control handshake, close retention, reset and rejected events
+cc -std=c11 -Wall -Wextra -Werror -I platform/include tests/platform/test_x86_config.c platform/guest-vmm/x86_config.c platform/guest-vmm/x86_rtc.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_x86_config
+/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_x86_config
+PASS: private PCI config, PM timer decoding, firmware directory/E820 and rejected I/O
+cc -std=c11 -Wall -Wextra -Werror -I platform/include tests/platform/test_x86_apic.c platform/guest-vmm/x86_apic.c platform/guest-vmm/x86_memory.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_x86_apic
+/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_x86_apic
+PASS: private APIC timer, bounded page walks and 32-bit MMIO MOV decoding
+cc -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined -g \
+	-Iplatform/include tests/platform/test_x86_smp.c \
+	platform/guest-vmm/x86_smp.c platform/guest-vmm/x86_apic.c \
+	-o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_x86_smp
+/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_x86_smp
+PASS: bounded IPI destinations, INIT reset, deassert, one-shot SIPI and explicit native startup work
+cc -std=c11 -Wall -Wextra -Werror -I platform/include \
+	-idirafter kernel/agentos-root-task/include tests/platform/test_x86_runner.c \
+	platform/guest-vmm/x86_runner.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_x86_runner
+/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_x86_runner
+PASS: runner sequencing, exact exit snapshots, notification bounds and failed-entry latch
+cc -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined -g \
+	-DCONFIG_VTX -DCONFIG_X86_64_VTX_64BIT_GUESTS \
+	-Itests/platform/runner-stubs -Iplatform/include \
+	-I/home/jkh/.cache/agentos/qualification.N9BumjQD/sdk-v080/board/x86_64_generic/release/include \
+	-idirafter kernel/agentos-root-task/include \
+	tests/platform/test_x86_runner_client.c platform/guest-vmm/x86_runner_client.c \
+	platform/guest-vmm/x86_runner.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_x86_runner_client
+/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_x86_runner_client
+PASS: runner client validates full reply before publication and never retries ambiguous execution
+PASS: production runner server rejects malformed IPC, executes once and replies with exact snapshots
+PASS: production runner server rejects malformed IPC, executes once and replies with exact snapshots
+cc -std=c11 -Wall -Wextra -Werror -Iplatform/include tests/platform/test_x86_runner_ownership.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test-x86-runner-ownership
+/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test-x86-runner-ownership
+PASS: separate runner owners, out-of-order registration, duplicate rejection without mutation
+cc -std=c11 -Wall -Wextra -Werror -Iplatform/include tests/platform/test_blk_pci_media.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test-blk-pci-media
+/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test-blk-pci-media
+PASS: independent PCI media descriptions and disjoint register/DMA regions
+cc -std=c11 -Wall -Wextra -Werror -I platform/include tests/platform/test_x86_string.c platform/guest-vmm/x86_string.c platform/guest-vmm/x86_memory.c platform/guest-vmm/x86_config.c platform/guest-vmm/x86_rtc.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_x86_string
+/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_x86_string
+PASS: bounded fw_cfg REP input, cross-page and reverse delivery, A/D bits and atomic rejection
+cc -std=c11 -Wall -Wextra -Werror -I platform/include tests/platform/test_x86_rtc.c platform/guest-vmm/x86_rtc.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_x86_rtc
+/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_x86_rtc
+PASS: RTC elapsed calendar, SET transactions, formats, leap years, flags and rejection
+cc -std=c11 -Wall -Wextra -Werror -I platform/include tests/platform/test_x86_acpi.c platform/guest-vmm/x86_acpi.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_x86_acpi
+/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_x86_acpi
+PASS: x86 MADT/SSDT exact bytes, capacity, CPU identities and checksums
+cc -std=c11 -Wall -Wextra -Werror -I platform/include tests/platform/test_serial_uart.c platform/serial-virt/uart.c platform/serial-virt/pump.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_serial_uart
+/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_serial_uart
+PASS: UART exact bytes, backpressure, I/O failures and closed frontend admission
+cc -std=c11 -Wall -Wextra -Werror -I platform/include tests/platform/test_x86_ioapic.c platform/guest-vmm/x86_ioapic.c platform/guest-vmm/x86_apic.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_x86_ioapic
+/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_x86_ioapic
+PASS: private IOAPIC register policy, masked edges, level EOI/reassertion and LAPIC isolation
+cc -std=c11 -Wall -Wextra -Werror -I platform/include tests/platform/test_x86_acpi_loader.c platform/guest-vmm/x86_acpi.c platform/guest-vmm/x86_config.c platform/guest-vmm/x86_rtc.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_x86_acpi_loader
+/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_x86_acpi_loader
+PASS: fw_cfg ACPI directory, bounded relocations, root/table checksums and PM contract
+cc -std=c11 -Wall -Wextra -Werror -DAGENTOS_GUEST_GRAPHICS=1 -DAGENTOS_GUEST_INPUT=1 -I platform/include tests/platform/test_x86_acpi_loader.c platform/guest-vmm/x86_acpi.c platform/guest-vmm/x86_config.c platform/guest-vmm/x86_rtc.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_x86_acpi_loader_desktop
+/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_x86_acpi_loader_desktop
+PASS: fw_cfg ACPI directory, bounded relocations, root/table checksums and PM contract
+cc -std=c11 -Wall -Wextra -Werror -I platform/include tests/platform/test_x86_event.c platform/guest-vmm/x86_event.c platform/guest-vmm/x86_apic.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_x86_event
+/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_x86_event
+PASS: GP error-code/RIP semantics, pending IRQ preservation and event priority
+gcc -std=gnu11 -Wall -Wextra -Werror -Wno-unused-function  \
+	-fsanitize=address,undefined -g -I tests/platform/virtio-stubs -I libvmm/include \
+	tests/platform/test_virtio_mmio_core.c libvmm/src/virtio/mmio.c libvmm/src/virtio/gpa.c \
+	-o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_virtio_mmio_core
+mmio-test|ERROR: unknown virtIO MMIO register read at offset 0x200
+mmio-test|ERROR: virtq GPA→HVA map failed (QueueSel 0x0)
+mmio-test|ERROR: invalid virtq index 0x2 (number of virtqs is 0x2) given when accessing REG_VIRTIO_MMIO_QUEUE_NUM
+mmio-test|ERROR: invalid virtq index 0x2 (number of virtqs is 0x2) given when accessing REG_VIRTIO_MMIO_QUEUE_READY
+mmio-test|ERROR: virtq GPA→HVA map failed (QueueSel 0x1)
+mmio-test|ERROR: virtq GPA→HVA map failed (QueueSel 0x1)
+mmio-test|ERROR: unknown virtIO MMIO register write at offset 0x200
+PASS: shared libvmm negotiation, required GPA binding, IRQ ack, reset and rejection
+gcc -std=c11 -Wall -Wextra -Werror  -fsanitize=address,undefined -g \
+	-I libvmm/include tests/platform/test_virtio_console_rx_ring.c \
+	-o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_virtio_console_rx_ring
+PASS: receive chain preflight, input retention, publication and index wrap
+gcc -std=gnu11 -Wall -Wextra -Werror -Wno-unused-function  \
+	-fsanitize=address,undefined -g -I tests/platform/virtio-stubs -I libvmm/include -I platform/include \
+	tests/platform/test_x86_virtio.c platform/guest-vmm/x86_virtio.c \
+	platform/guest-vmm/x86_ioapic.c libvmm/src/virtio/mmio.c libvmm/src/virtio/gpa.c \
+	-o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_x86_virtio
+/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_x86_virtio
+PASS: private PCI BAR, queue ownership, GPA bounds, INTx masking, ACK and reset
+PASS: x86 virtio aperture, subword config, GPA mapping and IOAPIC level/ACK/reset
+PASS: bus retirement ignores inaccessible old devices/controller/RAM and admits fresh registrations
+cc -std=c11 -Wall -Wextra -Werror -Wno-unused-function -Wno-unused-parameter -Wno-sign-compare  \
+	-fsanitize=address,undefined -g -ffunction-sections \
+	-Xlinker --gc-sections \
+	-Itests/platform/virtio-stubs -Ilibvmm/include -Ilibvmm/dep/sddf/include -Iplatform/include \
+	tests/platform/test_x86_console.c platform/serial-virt/vmm_virtio_console.c \
+	platform/guest-vmm/x86_virtio.c platform/guest-vmm/x86_ioapic.c \
+	libvmm/src/virtio/console.c libvmm/src/virtio/mmio.c libvmm/src/virtio/gpa.c \
+	-o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_x86_console
+/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_x86_console
+PASS: console RX and TX retain pending causes without duplicate injection
+x86-console-test|ERROR: emulated virtio-console: init failed
+x86-console-test|INFO: emulated virtio-console IPA 0xf0000000 IRQ 16 (sDDF serial queues)
+x86-console-test|INFO: emulated virtio-console: guest probed IPA 0xf0000000 (status=0xf)
+x86-console-test|INFO: emulated virtio-console: guest DRIVER_OK virq 16
+x86-console-test|INFO: emulated virtio-console: pumped 21 byte(s) guest->serial_virt
+x86-console-test|INFO: emulated virtio-console: pumped input serial_virt->guest
+VIRTIO(CONSOLE): TX backpressure retained pending descriptor
+x86-console-test|ERROR: emulated virtio-console: init failed
+x86-console-test|INFO: emulated virtio-console IPA 0xf0000000 IRQ 16 (sDDF serial queues)
+x86-console-test|INFO: emulated virtio-console: pumped 19 byte(s) guest->serial_virt
+x86-console-test|INFO: emulated virtio-console: pumped input serial_virt->guest
+x86-console-test|INFO: emulated virtio-console: guest probed IPA 0xf0000000 (status=0xf)
+x86-console-test|INFO: emulated virtio-console: guest DRIVER_OK virq 16
+x86-console-test|ERROR: emulated virtio-console: init failed
+x86-console-test|INFO: emulated virtio-console IPA 0xf0000000 IRQ 16 (sDDF serial queues)
+x86-console-test|INFO: emulated virtio-console: pumped 19 byte(s) guest->serial_virt
+x86-console-test|INFO: emulated virtio-console: pumped input serial_virt->guest
+x86-console-test|INFO: emulated virtio-console: guest probed IPA 0xf0000000 (status=0xf)
+x86-console-test|INFO: emulated virtio-console: guest DRIVER_OK virq 16
+PASS: console drain safety, fresh TX/RX and isolation across recreated devices
+cc -std=c11 -Wall -Wextra -Werror -Wno-unused-function -Wno-unused-parameter -Wno-sign-compare  \
+	-fsanitize=address,undefined -g -ffunction-sections \
+	-Xlinker --gc-sections \
+	-Itests/platform/block-stubs -Itests/platform/virtio-stubs -Ilibvmm/include \
+	-Ilibvmm/dep/sddf/include -Iplatform/include -idirafter kernel/agentos-root-task/include \
+	tests/platform/test_x86_block.c platform/blk-virt/vmm_virtio_blk.c \
+	platform/blk-virt/blk_virt_pump.c \
+	platform/guest-vmm/x86_virtio.c platform/guest-vmm/x86_ioapic.c \
+	libvmm/src/virtio/block.c libvmm/src/virtio/mmio.c libvmm/src/virtio/gpa.c \
+	libvmm/dep/sddf/util/fsmalloc.c libvmm/dep/sddf/util/bitarray.c \
+	-o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_x86_block
+/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_x86_block
+x86-block-test|ERROR: emulated virtio-blk: invalid host media 2
+x86-block-test|INFO: emulated virtio-blk: attached to blk_virt contract v5 client 0 media 0 hw=1 capacity 256 blocks
+x86-block-test|INFO: emulated virtio-blk IPA 0xf0001000 IRQ 17 (sDDF queues to blk_virt, not QEMU; host media)
+x86-block-test|INFO: emulated virtio-blk: guest probed IPA 0xf0001000 (status=0xf)
+x86-block-test|INFO: emulated virtio-blk: guest DRIVER_OK virq 17 capacity 3 blocks
+x86-block-test|INFO: emulated virtio-blk: pumped 1 response(s) via blk_virt (RESP_READY)
+x86-block-test|INFO: emulated virtio-blk: drain=1 responses=1 total=1 avail=1 last=1 used=1 irq=0x1
+x86-block-test|INFO: emulated virtio-blk: guest probed IPA 0xf0001000 (status=0xf)
+x86-block-test|INFO: emulated virtio-blk: guest DRIVER_OK virq 17 capacity 3 blocks
+x86-block-test|INFO: emulated virtio-blk: pumped 1 response(s) via blk_virt (RESP_READY)
+x86-block-test|INFO: emulated virtio-blk: drain=1 responses=1 total=1 avail=1 last=1 used=1 irq=0x1
+PASS: block rebind adoption, fresh descriptor reads and failed-registration cleanup
+cc -std=c11 -Wall -Wextra -Werror -Wno-unused-function -Wno-unused-parameter -Wno-sign-compare  \
+	-fsanitize=address,undefined -g -ffunction-sections \
+	-Xlinker --gc-sections \
+	-Itests/platform/block-stubs -Itests/platform/virtio-stubs -Ilibvmm/include \
+	-Ilibvmm/dep/sddf/include -Ilibvmm/dep/sddf/include/microkit \
+	-Iplatform/include -idirafter kernel/agentos-root-task/include \
+	tests/platform/test_x86_net.c platform/net-virt/vmm_virtio_net.c \
+	platform/net-virt/net_virt_pump.c \
+	platform/guest-vmm/x86_virtio.c platform/guest-vmm/x86_ioapic.c \
+	libvmm/src/virtio/net.c libvmm/src/virtio/mmio.c libvmm/src/virtio/gpa.c \
+	-o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_x86_net
+/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_x86_net
+x86-net-test|ERROR: emulated virtio-net: invalid client 2
+x86-net-test|ERROR: emulated virtio-net: net_virt ATTACH failed rc=0 status=4
+x86-net-test|INFO: emulated virtio-net: attached to net_virt contract v6 client 0 hw=0
+x86-net-test|INFO: emulated virtio-net IPA 0xf0002000 IRQ 18 (sDDF queues to net_virt, not QEMU)
+x86-net-test|INFO: emulated virtio-net: guest probed IPA 0xf0002000 (status=0xf)
+x86-net-test|INFO: emulated virtio-net: guest DRIVER_OK virq 18 MAC 02:00:00:00:00:01
+x86-net-test|INFO: emulated virtio-net: pumped 1 frame(s) via net_virt (RX delivered to guest)
+x86-net-test|INFO: emulated virtio-net: RX 1 frame(s) from net_virt total=1
+VIRTIO(NET)|ERROR: Driver not ready
+VIRTIO(NET)|ERROR: Driver not ready
+x86-net-test|INFO: emulated virtio-net: pumped 1 frame(s) via net_virt (RX delivered to guest)
+x86-net-test|INFO: emulated virtio-net: RX 1 frame(s) from net_virt total=1
+x86-net-test|INFO: emulated virtio-net: guest probed IPA 0xf0002000 (status=0xf)
+x86-net-test|INFO: emulated virtio-net: guest DRIVER_OK virq 18 MAC 02:00:00:00:00:01
+x86-net-test|INFO: emulated virtio-net: pumped 1 frame(s) via net_virt (RX delivered to guest)
+x86-net-test|INFO: emulated virtio-net: RX 1 frame(s) from net_virt total=1
+x86-net-test|INFO: emulated virtio-net: guest probed IPA 0xf0002000 (status=0xf)
+x86-net-test|INFO: emulated virtio-net: guest DRIVER_OK virq 18 MAC 02:00:00:00:00:01
+PASS: network TX/RX, retirement, failed adoption cleanup and fresh device generations
+/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_x86_net host-fixture
+x86-net-test|ERROR: emulated virtio-net: invalid client 2
+x86-net-test|ERROR: emulated virtio-net: net_virt ATTACH failed rc=0 status=4
+x86-net-test|INFO: emulated virtio-net: attached to net_virt contract v6 client 0 hw=1
+x86-net-test|INFO: emulated virtio-net IPA 0xf0002000 IRQ 18 (sDDF queues to net_virt, not QEMU)
+x86-net-test|INFO: emulated virtio-net: guest probed IPA 0xf0002000 (status=0xf)
+x86-net-test|INFO: emulated virtio-net: guest DRIVER_OK virq 18 MAC 52:54:00:12:34:56
+x86-net-test|INFO: emulated virtio-net: pumped 1 frame(s) via net_virt (RX delivered to guest)
+x86-net-test|INFO: emulated virtio-net: RX 1 frame(s) from net_virt total=1
+VIRTIO(NET)|ERROR: Driver not ready
+VIRTIO(NET)|ERROR: Driver not ready
+x86-net-test|INFO: emulated virtio-net: pumped 1 frame(s) via net_virt (RX delivered to guest)
+x86-net-test|INFO: emulated virtio-net: RX 1 frame(s) from net_virt total=1
+x86-net-test|INFO: emulated virtio-net: guest probed IPA 0xf0002000 (status=0xf)
+x86-net-test|INFO: emulated virtio-net: guest DRIVER_OK virq 18 MAC 52:54:00:98:76:54
+x86-net-test|INFO: emulated virtio-net: pumped 1 frame(s) via net_virt (RX delivered to guest)
+x86-net-test|INFO: emulated virtio-net: RX 1 frame(s) from net_virt total=1
+x86-net-test|INFO: emulated virtio-net: guest probed IPA 0xf0002000 (status=0xf)
+x86-net-test|INFO: emulated virtio-net: guest DRIVER_OK virq 18 MAC 52:54:00:98:76:54
+PASS: network TX/RX, retirement, failed adoption cleanup and fresh device generations
+rustc --edition=2021 --test tests/build_layout.rs -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/test-bins/test_build_layout
+/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/test-bins/test_build_layout
+
+running 1 test
+test cleanup_removes_all_outputs_and_preserves_inputs_without_build_dependencies ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+cc -std=gnu11 -Wall -Wextra -Werror \
+	 \
+	-I tests/platform/mmio-stubs -I platform/include -I libvmm/include \
+	-iquote kernel/agentos-root-task/include tests/platform/test_gpu_adopt.c \
+	platform/gpu-virt/vmm_virtio_gpu.c platform/framebuffer/service.c \
+	-o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_gpu_adopt
+/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_gpu_adopt
+PASS: GPU adoption retires old state, rejects stale ownership and cleans failed registration
+cc -std=gnu11 -Wall -Wextra -Werror -Wno-unused-parameter -I tests/platform/mmio-stubs -I platform/include -I libvmm/include tests/platform/test_virtio_gpu_2d.c libvmm/src/virtio/gpu.c libvmm/src/virtio/gpa.c libvmm/src/virtio/gpu_2d.c libvmm/src/virtio/gpu_ring.c platform/gpu-virt/framebuffer_adapter.c platform/framebuffer/service.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_virtio_gpu_2d
+/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_virtio_gpu_2d
+PASS: virtio GPU 2D commands produce exact committed framebuffer pixels; bounds, backing, fences, failure and reset
+cc -std=gnu11 -Wall -Wextra -Werror -Wno-unused-parameter -I tests/platform/mmio-stubs -I libvmm/include tests/platform/test_virtio_mmio.c libvmm/src/virtio/mmio.c libvmm/src/arch/aarch64/virtio_mmio.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_virtio_mmio
+/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_virtio_mmio
+PASS: shared-memory probes, byte config accesses, persistent IRQ level, partial ACK and reset
+cc -std=gnu11 -Wall -Wextra -Werror -Wno-unused-parameter -Wno-sign-compare -ffunction-sections -fdata-sections -Wl,--gc-sections -I tests/platform/mmio-stubs -I libvmm/include -I libvmm/dep/sddf/include -I libvmm/dep/sddf/include/extern tests/platform/test_virtio_net_config.c libvmm/src/virtio/mmio.c libvmm/src/arch/aarch64/virtio_mmio.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_virtio_net_config
+/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_virtio_net_config
+PASS: real virtio-net MAC config retains each byte through MMIO
+cc -std=gnu11 -Wall -Wextra -Werror \
+	 \
+	-I tests/platform/mmio-stubs -I platform/include -I libvmm/include \
+	-iquote kernel/agentos-root-task/include tests/platform/test_input_adopt.c \
+	platform/input-virt/vmm_virtio_input.c platform/input-virt/service.c \
+	-o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_input_adopt
+/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_input_adopt
+PASS: input adoption preserves events, rejects stale ownership and cleans partial registration
+cc -std=c11 -Wall -Wextra -Werror -I platform/include -iquote kernel/agentos-root-task/include tests/platform/test_input_rebind.c platform/input-virt/service.c platform/input-virt/rebind_service.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_input_rebind
+/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_input_rebind
+PASS: input rebind fences old requests, preserves peer, rejects stale generation and dirty frames
+cc -std=c11 -Wall -Wextra -Werror -I platform/include tests/platform/test_input_queue.c platform/input-virt/service.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_input_queue
+/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_input_queue
+PASS: input isolation, release, backpressure, wrap and terminal detach with protected retired memory
+cc -std=gnu11 -Wall -Wextra -Werror -Wno-unused-parameter -I tests/platform/mmio-stubs -I platform/include -I libvmm/include tests/platform/test_virtio_input.c libvmm/src/virtio/input.c libvmm/src/virtio/mmio.c libvmm/src/arch/aarch64/virtio_mmio.c libvmm/src/virtio/gpa.c platform/input-virt/service.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_virtio_input
+/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_virtio_input
+PASS: actual virtio-input discovery, exact events, isolation, backpressure, reset and quiescence
+cc -std=c11 -Wall -Wextra -Werror -DAGENTOS_TEST_HOST -I platform/include -iquote kernel/agentos-root-task/include tests/platform/test_agentctl_input.c platform/input-virt/service.c platform/inspect/inspect_snapshot.c platform/inspect/authority.c libs/pd-support/trust_anchor.c tools/agentctl/vnet_state.c platform/net-virt/vnet.c platform/net-virt/net_virt_pump.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_agentctl_input
+/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_agentctl_input
+agentctl: invalid input response (CC=0)
+agentctl: invalid input response (CC=0)
+agentctl: invalid input response (CC=0)
+agentctl: invalid input response (CC=0)
+agentctl: invalid input response (CC=0)
+agentctl: invalid input response (CC=0)
+{"status":0,"accepted":3}
+{"status":3,"accepted":0}
+{"status":0,"accepted":0}
+PASS: input CLI exact signed events, complete batches, backpressure and reply validation
+cc -std=c11 -Wall -Wextra -Werror tests/platform/test_guest_input_probe.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_guest_input_probe
+/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_guest_input_probe
+PASS: guest evdev checker requires exact key/button/motion values and packet boundaries
+cc -std=c11 -Wall -Wextra -Werror -DAGENTOS_TEST_HOST -I platform/include -iquote kernel/agentos-root-task/include tests/platform/test_agentctl_frame_capture.c platform/framebuffer/observer.c platform/inspect/inspect_snapshot.c platform/inspect/authority.c libs/pd-support/trust_anchor.c tools/agentctl/vnet_state.c platform/net-virt/vnet.c platform/net-virt/net_virt_pump.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_agentctl_frame_capture
+/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_agentctl_frame_capture
+agentctl: frame capture failed (CC=0, observer=0)
+agentctl: frame capture failed (CC=0, observer=3)
+agentctl: capture output: File exists
+{"width":40,"height":40,"sequence":17,"bytes":6400}
+agentctl frame capture: exact RGB, chunk coherence, malformed replies and output preservation passed
+cc -std=c11 -Wall -Wextra -Werror -DAGENTOS_TEST_HOST -I platform/include -iquote kernel/agentos-root-task/include tests/platform/test_agentctl_console.c platform/inspect/inspect_snapshot.c platform/inspect/authority.c libs/pd-support/trust_anchor.c tools/agentctl/vnet_state.c platform/net-virt/vnet.c platform/net-virt/net_virt_pump.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_agentctl_console
+/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_agentctl_console
+agentctl: CC frame I/O failed: Connection timed out; delivery is uncertain, request not replayed
+agentctl: invalid console reply length: 4097
+agentctl: CC frame I/O failed: Connection reset by peer; delivery is uncertain, request not replayed
+PASS: console CLI preserves every byte and rejects invalid replies
+cc -std=c11 -Wall -Wextra -Werror -I platform/include tests/platform/test_ramfb.c platform/display/ramfb.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_ramfb
+/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_ramfb
+ramfb: exact DMA configuration, bounded discovery and failure handling passed
+cc -std=c11 -Wall -Wextra -Werror -I platform/include tests/platform/test_ramfb_mmio.c platform/display/ramfb_mmio.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_ramfb_mmio
+/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_ramfb_mmio
+ramfb MMIO: exact DMA descriptor, completion, timeout and retained storage passed
+cc -std=c11 -Wall -Wextra -Werror -I platform/include tests/platform/test_display.c platform/display/service.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_display
+/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_display
+display queue: full-frame pixels, stable front bank, backpressure and failed flip passed
+cc -std=c11 -Wall -Wextra -Werror -I platform/include tests/platform/test_display_producer.c platform/display/producer.c platform/display/service.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_display_producer
+/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_display_producer
+display producer: exact full/cropped frames, chunk boundaries, unchanged frame and reply failure passed
+cc -std=gnu11 -g -Wall -include assert.h -I tests/platform/block-drain-stubs -I libvmm/include -I libvmm/dep/sddf/include tests/platform/test_virtio_blk_drain.c libvmm/src/virtio/block.c libvmm/src/virtio/gpa.c libvmm/dep/sddf/util/fsmalloc.c libvmm/dep/sddf/util/bitarray.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_virtio_blk_drain
+/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_virtio_blk_drain
+PASS: block drain, chunked reads, overlapping RMW, errors, stopped admission and timely completion wakes
+cc -std=c11 -Wall -Wextra -Werror -Iplatform/include -I. -idirafter kernel/agentos-root-task/include \
+	tests/platform/test_vnet.c platform/net-virt/vnet.c platform/net-virt/vnet_router.c \
+	platform/net-virt/net_virt_pump.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_vnet
+/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_vnet
+PASS: VNET v2 graph, next hops, downstream prefixes, ARP, ICMP/MTU, atomic control, RX ownership and isolation
+cc -std=c11 -Wall -Wextra -Werror -DVNET_STORE_TEST -Iplatform/include -I. -idirafter kernel/agentos-root-task/include \
+	tests/platform/test_vnet_store.c tools/agentctl/vnet_state.c platform/net-virt/vnet.c platform/net-virt/net_virt_pump.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_vnet_store
+/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/grant501/check/_build/tmp/test_vnet_store
+PASS: durable VNET journal crash boundaries, corruption, locking and retired identities

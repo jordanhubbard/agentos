@@ -1,0 +1,7 @@
+test cmd_test::qualification::recovery_integrity::supervised_clock_requires_ordered_matching_snapshots ... ok
+test result: ok. 371 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 1.73s
+[policy-check] repository language and UI policy passed
+test result: ok. 371 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 1.56s
+PASS: durable VNET journal crash boundaries, corruption, locking and retired identities
+test cmd_test::qualification::media::desktop::tests::identical_sata_write ... ok
+f6edd25961b1a3d586cb135ae4265fc46b688a5cd070acbbf4284e4319a5c747

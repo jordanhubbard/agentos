@@ -1,0 +1,7 @@
+Use a pinned seL4-hosted Arm Linux guest as slot 2 in the six-worker
+heterogeneous pool for both CPU and Vulkan maps. Require all existing
+guest network, VMM and CC console evidence, complete shader probes,
+one or more actual Vulkan dispatches on slot 2, all six contributions,
+and full 196608-pixel verification. Exercise ordinary and interrupted
+x86 work with cross-ISA retry. Retain CPU profile and verify no credential
+images enter the evidence. This exercises Mesa software compute only.

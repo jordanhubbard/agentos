@@ -1,0 +1,4 @@
+install.img-BOOTAA64.EFI:   PE32+ executable for EFI (application), ARM64, 4 sections
+install.img-BOOTX64.EFI:    PE32+ executable for EFI (application), x86-64, 4 sections
+inventory.img-BOOTAA64.EFI: PE32+ executable for EFI (application), ARM64, 3 sections
+inventory.img-BOOTX64.EFI:  PE32+ executable for EFI (application), x86-64, 3 sections

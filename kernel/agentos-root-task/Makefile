@@ -24,7 +24,7 @@ AGENTOS_BOARD ?= qemu_virt_riscv64
 # The board package provides arch-specific seL4 API headers (sel4/sel4.h, etc.)
 REPO_ROOT_MK  := $(abspath $(dir $(lastword $(MAKEFILE_LIST)))/../..)
 SEL4_SDK_VERSION ?= $(strip $(shell cat "$(REPO_ROOT_MK)/tools/sdk/default-version"))
-SEL4_SDK      ?= $(HOME)/.cache/agentos/microkit-sdk-$(SEL4_SDK_VERSION)
+SEL4_SDK      ?= $(HOME)/.cache/agentos/microkit-sdk-$(SEL4_SDK_VERSION)$(if $(filter 2.3.1-agentos-e60776ac-cr2,$(SEL4_SDK_VERSION)),-four-board)
 SEL4_PROFILE  ?= release
 SEL4_INC_DIR  := $(SEL4_SDK)/board/$(AGENTOS_BOARD)/$(SEL4_PROFILE)/include
 
@@ -65,6 +65,14 @@ CFLAGS := -nostdlib -ffreestanding -g -O2 -Wall -Wextra -Werror -Wno-unused-func
            -DCONFIG_KERNEL_MCS \
            -D__thread= \
            -MMD -MP
+
+# Signed PD ELFs include DWARF. Avoid embedding builder-specific source
+# and SDK directories in clean qualification builds. Use a fresh BUILD_DIR
+# when changing this flag, just as for other target compiler flags.
+ifeq ($(AGENTOS_REMAP_PATHS),1)
+CFLAGS += -ffile-prefix-map=$(REPO_ROOT_MK)=/src/agentos \
+          -ffile-prefix-map=$(abspath $(SEL4_SDK))=/src/sdk
+endif
 
 # wasm3-specific flags: suppress warnings from vendored code, include bare-metal shim
 CFLAGS_WASM3 := $(CFLAGS) -Iwasm3 -include $(CURDIR)/include/m3_bare_metal.h \
@@ -152,6 +160,83 @@ endif
 # main.c includes the generated boot-manifest public-key header
 # (boot_manifest_pubkey.h) straight out of the build directory.
 CFLAGS_ROOT_TASK += -I$(BUILD_DIR)
+ifeq ($(AGENTOS_PC99_MARKER),1)
+  CFLAGS_ROOT_TASK += -DAGENTOS_PC99_MARKER=1
+endif
+ifeq ($(GUEST_EXPORT_TEST),1)
+CFLAGS_ROOT_TASK += -DAGENTOS_GUEST_EXPORT_TEST=1
+ifneq ($(filter 1 7,$(GUEST_FP_TEST)),)
+CFLAGS_ROOT_TASK += -DAGENTOS_GUEST_FP_TEST=1
+ifeq ($(GUEST_FP_TEST),7)
+CFLAGS_ROOT_TASK += -DAGENTOS_GUEST_EL0_TEST=1
+ifeq ($(AGENTOS_BOARD)/$(GUEST_IMPORT_TEST)/$(GUEST_EXECUTE_TEST)/$(GUEST_SOURCE_BLOCK_TEST),qemu_virt_aarch64///1)
+CFLAGS_ROOT_TASK += -DAGENTOS_RECEIVER_GROUPS=4 -DAGENTOS_SOURCE_BLOCK_TEST=1
+else ifeq ($(AGENTOS_BOARD)/$(GUEST_IMPORT_TEST)/$(GUEST_EXECUTE_TEST)/$(GUEST_SOURCE_BLOCK_TEST),qemu_virt_aarch64///250)
+CFLAGS_ROOT_TASK += -DAGENTOS_RECEIVER_GROUPS=4 -DAGENTOS_SOURCE_BLOCK_TEST=250
+endif
+endif
+endif
+ifeq ($(AGENTOS_BOARD)/$(GUEST_IMPORT_TEST)/$(GUEST_EXECUTE_TEST),qemu_virt_aarch64/1/1)
+# Private receiver experiment. CFLAGS_ROOT_TASK participates in guest_config.stamp.
+ifneq ($(strip $(AOS_RECEIVER_PERIOD)),)
+ifneq ($(AOS_RECEIVER_PERIOD),default)
+receiver_groups_net := 1
+receiver_groups_serial := 2
+receiver_groups_block := 4
+receiver_groups_log := 8
+receiver_groups_seven := 7
+receiver_groups_seven-vmm := 7
+receiver_groups_seven-refill := 7
+receiver_groups_seven-refill-10ms := 7
+receiver_groups_seven-guest40 := 7
+receiver_groups_seven-io10 := 7
+receiver_groups_seven-ring := 7
+receiver_groups_seven-path := 7
+receiver_groups_seven-net20 := 7
+receiver_groups_seven-net20-guest36 := 7
+ifeq ($(AOS_RECEIVER_PERIOD),seven-net20-guest36)
+CFLAGS_ROOT_TASK += -DAGENTOS_RECEIVER_GUEST10=1
+$(BUILD_DIR)/vm_manager.o: CFLAGS += -DAGENTOS_RECEIVER_GUEST10=1
+endif
+ifneq ($(filter seven-net20 seven-net20-guest36,$(AOS_RECEIVER_PERIOD)),)
+CFLAGS_ROOT_TASK += -DAGENTOS_RECEIVER_NET20=1
+endif
+ifneq ($(filter seven-path seven-net20 seven-net20-guest36,$(AOS_RECEIVER_PERIOD)),)
+CFLAGS_ROOT_TASK += -DAGENTOS_RECEIVER_PATH=1
+$(BUILD_DIR)/net_pd.o $(BUILD_DIR)/net_virt.o: CFLAGS += -DAGENTOS_RECEIVER_PATH=1
+endif
+ifneq ($(filter seven-ring seven-path seven-net20 seven-net20-guest36,$(AOS_RECEIVER_PERIOD)),)
+CFLAGS_ROOT_TASK += -DAGENTOS_RECEIVER_RING=1
+endif
+ifeq ($(AOS_RECEIVER_PERIOD),seven-io10)
+CFLAGS_ROOT_TASK += -DAGENTOS_RECEIVER_IO10=1
+endif
+ifneq ($(filter seven-guest40 seven-io10 seven-ring seven-path seven-net20 seven-net20-guest36,$(AOS_RECEIVER_PERIOD)),)
+CFLAGS_ROOT_TASK += -DAGENTOS_RECEIVER_GUEST40=1
+$(BUILD_DIR)/vm_manager.o: CFLAGS += -DAGENTOS_RECEIVER_GUEST40=1
+endif
+ifneq ($(filter seven-refill seven-refill-10ms seven-guest40 seven-io10 seven-ring seven-path seven-net20 seven-net20-guest36,$(AOS_RECEIVER_PERIOD)),)
+CFLAGS_ROOT_TASK += -DAGENTOS_RECEIVER_REFILLS=1
+$(BUILD_DIR)/vm_manager.o: CFLAGS += -DAGENTOS_RECEIVER_REFILLS=1
+endif
+ifneq ($(filter seven-vmm seven-refill seven-guest40 seven-io10 seven-ring seven-path seven-net20 seven-net20-guest36,$(AOS_RECEIVER_PERIOD)),)
+CFLAGS_ROOT_TASK += -DAGENTOS_RECEIVER_SHORT_VMM=1
+endif
+receiver_groups_seven-vcpu := 7
+ifneq ($(filter seven-vcpu seven-refill-10ms,$(AOS_RECEIVER_PERIOD)),)
+CFLAGS_ROOT_TASK += -DAGENTOS_RECEIVER_SHORT_VCPU=1
+$(BUILD_DIR)/vm_manager.o: CFLAGS += -DAGENTOS_RECEIVER_SHORT_VCPU=1
+endif
+receiver_groups_eight := 15
+ifeq ($(receiver_groups_$(AOS_RECEIVER_PERIOD)),)
+$(error unknown AOS_RECEIVER_PERIOD)
+endif
+CFLAGS_ROOT_TASK += -DAGENTOS_RECEIVER_GROUPS=$(receiver_groups_$(AOS_RECEIVER_PERIOD))
+endif
+endif
+endif
+$(BUILD_DIR)/net_pd.o $(BUILD_DIR)/net_virt.o: CFLAGS += -DAGENTOS_RX_WAKE_TEST=1
+endif
 
 ROOT_TASK_OBJS := $(patsubst src/%.c, $(BUILD_DIR)/rt_%.o, $(ROOT_TASK_SRCS))
 ROOT_TASK_OBJS += $(BUILD_DIR)/rt_inspect_snapshot.o
@@ -214,6 +299,15 @@ ifeq ($(AGENTOS_BOARD),x86_64_generic_vtx)
     ifneq ($(X86_FIRMWARE_RESET),1)
       $(error X86_LINUX_LOGIN requires X86_FIRMWARE_RESET=1)
     endif
+    ifeq ($(X86_DISK_EFI),1)
+      ifneq ($(strip $(X86_BOOT_KERNEL)$(X86_BOOT_INITRD)$(X86_BOOT_CMDLINE_FILE)$(X86_BOOT_PROFILE_BIN)$(filter 1,$(X86_CC_PCI) $(X86_DUAL_GUEST))),)
+        $(error X86_DISK_EFI requires an exclusive disk boot)
+      endif
+      ifneq ($(X86_BOOT_RAM_BYTES),0x80000000u)
+        $(error X86_DISK_EFI requires the 2 GiB machine)
+      endif
+      CFLAGS += -DAGENTOS_X86_DISK_EFI=1
+    else
     ifeq ($(strip $(X86_BOOT_KERNEL)),)
       $(error X86_LINUX_LOGIN requires X86_BOOT_KERNEL)
     endif
@@ -222,6 +316,7 @@ ifeq ($(AGENTOS_BOARD),x86_64_generic_vtx)
     endif
     ifeq ($(strip $(X86_BOOT_CMDLINE_FILE)),)
       $(error X86_LINUX_LOGIN requires X86_BOOT_CMDLINE_FILE)
+    endif
     endif
     ifeq ($(X86_USERSPACE_PROOF),1)
       $(error X86_LINUX_LOGIN conflicts with X86_USERSPACE_PROOF)
@@ -284,7 +379,7 @@ ifeq ($(AGENTOS_BOARD),x86_64_generic_vtx)
     ifneq ($(strip $(X86_BOOT_KERNEL)),)
       CFLAGS += -DAGENTOS_X86_BOOT_KERNEL=1
     endif
-    ifneq ($(strip $(X86_BOOT_KERNEL)$(filter 1,$(X86_CC_PCI))),)
+    ifneq ($(strip $(X86_BOOT_KERNEL)$(filter 1,$(X86_CC_PCI) $(X86_DISK_EFI))),)
       X86_BOOT_RAM_BYTES ?= 0x10000000u
       CFLAGS += -DAOS_X86_FIRMWARE_RAM=$(X86_BOOT_RAM_BYTES)
       CFLAGS_ROOT_TASK += -DAOS_X86_FIRMWARE_RAM=$(X86_BOOT_RAM_BYTES)
@@ -357,7 +452,7 @@ $(BUILD_DIR)/x86_boot_initrd.o: FORCE
 	@mkdir -p $(BUILD_DIR)
 	@test -n "$(X86_BOOT_INITRD_SHA256)" || { echo 'Set X86_BOOT_INITRD_SHA256'; exit 1; }
 	@cp "$(X86_BOOT_INITRD)" "$(BUILD_DIR)/x86_boot_initrd.bin"
-	@test "$$(wc -c < "$(BUILD_DIR)/x86_boot_initrd.bin")" -gt 0 -a "$$(wc -c < "$(BUILD_DIR)/x86_boot_initrd.bin")" -le 67108864
+	@test "$$(wc -c < "$(BUILD_DIR)/x86_boot_initrd.bin")" -gt 0 -a "$$(wc -c < "$(BUILD_DIR)/x86_boot_initrd.bin")" -le 268435456
 	@printf '%s  %s\n' '$(X86_BOOT_INITRD_SHA256)' '$(BUILD_DIR)/x86_boot_initrd.bin' | sha256sum -c -
 	cd $(BUILD_DIR) && $(OBJCOPY) -I binary -O elf64-x86-64 -B i386:x86-64 \
 		--rename-section .data=.rodata,alloc,load,readonly,data,contents x86_boot_initrd.bin x86_boot_initrd.o
@@ -404,7 +499,7 @@ $(BUILD_DIR)/x86_ioapic.o: $(REPO_ROOT_MK)/platform/guest-vmm/x86_ioapic.c Makef
 $(BUILD_DIR)/guest_vmm_primary.elf: $(BUILD_DIR)/x86_ioapic.o
 # The firmware VMM uses the shared transport core, with diagnostics routed
 # through the existing freestanding printf implementation in m3_bare_metal.
-$(BUILD_DIR)/x86_virtio.o: $(REPO_ROOT_MK)/platform/guest-vmm/x86_virtio.c Makefile
+$(BUILD_DIR)/x86_virtio.o: $(REPO_ROOT_MK)/platform/guest-vmm/x86_virtio.c $(REPO_ROOT_MK)/platform/guest-vmm/x86_virtio_pci.h Makefile
 	@mkdir -p $(BUILD_DIR)
 	$(CC) -c $(CFLAGS) -mgeneral-regs-only -I$(REPO_ROOT_MK)/libvmm/include $< -o $@
 $(BUILD_DIR)/x86_virtio_mmio.o: $(REPO_ROOT_MK)/libvmm/src/virtio/mmio.c Makefile
@@ -1044,8 +1139,16 @@ ifdef NATIVE_RUST_TEST
   ifneq ($(strip $(SEL4_TEST_IMAGE)$(CAP_LEND_TEST)$(CHILD_SPAWN_TEST)),)
     $(error NATIVE_RUST_TEST and SEL4_TEST_IMAGE/CAP_LEND_TEST/CHILD_SPAWN_TEST are separate image variants)
   endif
-  CFLAGS_ROOT_TASK += -DAGENTOS_NATIVE_RUST_TEST=1
-  CFLAGS += -DAGENTOS_NATIVE_RUST_TEST=1
+  ifeq ($(NATIVE_RUST_TEST),receiver)
+    ifneq ($(AGENTOS_BOARD)/$(GUEST_EXPORT_TEST)/$(GUEST_IMPORT_TEST)/$(GUEST_EXECUTE_TEST),qemu_virt_aarch64/1/1/1)
+      $(error receiver IPC pressure requires the QEMU execute-import diagnostic)
+    endif
+    CFLAGS_ROOT_TASK += -DAGENTOS_RECEIVER_IPC=1
+    CFLAGS += -DAGENTOS_RECEIVER_IPC=1
+  else
+    CFLAGS_ROOT_TASK += -DAGENTOS_NATIVE_RUST_TEST=1
+    CFLAGS += -DAGENTOS_NATIVE_RUST_TEST=1
+  endif
   ifdef NATIVE_NET_ISOLATION_PROBE
     CFLAGS_ROOT_TASK += -DAGENTOS_NATIVE_NET_ISOLATION_PROBE=$(NATIVE_NET_ISOLATION_PROBE)
     CFLAGS += -DAGENTOS_NATIVE_NET_ISOLATION_PROBE=$(NATIVE_NET_ISOLATION_PROBE)
@@ -1088,6 +1191,71 @@ ifdef CHILD_SPAWN_TEST
   endif
   CFLAGS_ROOT_TASK += -DAGENTOS_CHILD_SPAWN_TEST=1
   CFLAGS += -DAGENTOS_CHILD_SPAWN_TEST=1
+  ifneq ($(filter 12 13 14,$(CHILD_SPAWN_TEST)),)
+    CFLAGS += -DAGENTOS_NATIVE_TILE=1 -I$(REPO_ROOT)/tools/cm5-pool
+    ifneq ($(filter 13 14,$(CHILD_SPAWN_TEST)),)
+      CFLAGS += -DAGENTOS_TILE_LINK=1
+      ifeq ($(CHILD_SPAWN_TEST),14)
+        CFLAGS_ROOT_TASK += -DAGENTOS_TILE_NET=1
+        CFLAGS += -DAGENTOS_TILE_NET=1
+        ifdef CM5_AUTH
+          CFLAGS_ROOT_TASK += -DAGENTOS_SERIAL_RX_TEST=1 -DCM5_AUTH
+          CFLAGS += -DCM5_AUTH
+          TILE_AUTH_LIB := $(BUILD_DIR)/libagentos_tile_auth.a
+          $(TILE_AUTH_LIB): $(REPO_ROOT)/tests/child-spawn/auth/src/lib.rs $(REPO_ROOT)/tests/child-spawn/auth/Cargo.toml $(REPO_ROOT)/tests/child-spawn/auth/Cargo.lock
+	@mkdir -p $(BUILD_DIR)
+	cd $(REPO_ROOT) && cargo build --manifest-path tests/child-spawn/auth/Cargo.toml --locked --target-dir $(BUILD_DIR)/tile-auth --release --target aarch64-unknown-none
+	cp $(BUILD_DIR)/tile-auth/aarch64-unknown-none/release/libagentos_tile_auth.a $@
+        endif
+        ifdef CM5_NET_PROBE
+          CFLAGS_ROOT_TASK += -DAGENTOS_NATIVE_NET_ISOLATION_PROBE=$(CM5_NET_PROBE)
+          CFLAGS += -DAGENTOS_NATIVE_NET_ISOLATION_PROBE=$(CM5_NET_PROBE)
+        endif
+        $(BUILD_DIR)/child_spawn_parent.elf: $(BUILD_DIR)/rust_pd_network.o $(BUILD_DIR)/net_virt_pump.pd.o
+      else
+        CFLAGS_ROOT_TASK += -DAGENTOS_SERIAL_RX_TEST=1
+      endif
+    else
+      $(BUILD_DIR)/child_spawn_parent.elf: $(BUILD_DIR)/stencil_parent.o
+    endif
+    $(BUILD_DIR)/child_spawn_child.elf: $(BUILD_DIR)/stencil_child.o
+  endif
+  ifeq ($(CHILD_SPAWN_TEST),7)
+    CFLAGS_ROOT_TASK += -DAGENTOS_CHILD_LATE_WRITE=1
+    CFLAGS += -DAGENTOS_CHILD_LATE_WRITE=1
+  endif
+  ifneq ($(filter 2 4 5 6 8 9 10 11,$(CHILD_SPAWN_TEST)),)
+    CFLAGS_ROOT_TASK += -DAGENTOS_TRACE_BATCH=1
+    CFLAGS += -DAGENTOS_TRACE_BATCH=1
+    ifneq ($(filter 4 5 6 8 9 10 11,$(CHILD_SPAWN_TEST)),)
+      CFLAGS += -DAGENTOS_TRACE_PAIRED=1
+    endif
+    ifneq ($(filter 4 5 9 10 11,$(CHILD_SPAWN_TEST)),)
+      CFLAGS += -DAGENTOS_TRACE_FIXED_PRESSURE=1
+    endif
+    ifeq ($(CHILD_SPAWN_TEST),10)
+      CFLAGS += -DAGENTOS_TRACE_SLICES=1
+    endif
+    ifeq ($(CHILD_SPAWN_TEST),11)
+      CFLAGS += -DAGENTOS_TRACE_EQUAL=1
+    endif
+    ifneq ($(filter 6 8,$(CHILD_SPAWN_TEST)),)
+      CFLAGS += -DAGENTOS_SERIAL_RX_TEST=1
+      CFLAGS_ROOT_TASK += -DAGENTOS_SERIAL_RX_TEST=1
+    endif
+    ifeq ($(CHILD_SPAWN_TEST),9)
+      CFLAGS += -DAGENTOS_TRACE_EARLY=1
+    endif
+    ifeq ($(CHILD_SPAWN_TEST),8)
+      CFLAGS += -DAGENTOS_SERIAL_RX_PRESSURE=1
+    endif
+    ifeq ($(CHILD_SPAWN_TEST),5)
+      CFLAGS += -DAGENTOS_TRACE_ADJACENT=1
+    endif
+  else ifeq ($(CHILD_SPAWN_TEST),3)
+    CFLAGS_ROOT_TASK += -DAGENTOS_CHILD_SHORT=1
+    CFLAGS += -DAGENTOS_CHILD_SHORT=1
+  endif
   IMAGES += child_spawn_parent.elf
 endif
 
@@ -1132,6 +1300,9 @@ GUEST_CONFIG_STAMP := $(BUILD_DIR)/guest_config.stamp
 $(ROOT_TASK_OBJS) $(wildcard $(BUILD_DIR)/*.o): $(GUEST_CONFIG_STAMP)
 ifeq ($(LOG_RING_TEST),1)
   CFLAGS += -DAGENTOS_LOG_RING_TEST=1
+ifeq ($(LOG_FAIRNESS_TEST),1)
+  CFLAGS += -DAGENTOS_LOG_FAIRNESS_TEST=1
+endif
 endif
 ifdef LOG_ISOLATION_PROBE
   CFLAGS += -DAGENTOS_LOG_ISOLATION_PROBE=$(LOG_ISOLATION_PROBE)
@@ -1212,7 +1383,7 @@ $(GUEST_CONFIG_STAMP): FORCE
 	printf 'VNET_CONFIG=%s\n' '$(abspath $(VNET_CONFIG))' >> "$$tmp"; \
 	if test -f "$@" && cmp -s "$$tmp" "$@"; then rm -f "$$tmp"; else mv "$$tmp" "$@"; fi
 
-$(BUILD_DIR)/rt_main.o: $(GUEST_CONFIG_STAMP)
+$(BUILD_DIR)/rt_main.o: $(GUEST_CONFIG_STAMP) src/pc99_marker.h
 ifeq ($(ARCH),aarch64)
 $(BUILD_DIR)/rt_system_desc_aarch64.o: $(GUEST_CONFIG_STAMP)
 else ifeq ($(ARCH),x86_64)
@@ -1268,7 +1439,7 @@ $(BUILD_DIR)/serial_uart.pd.o: $(REPO_ROOT_MK)/platform/serial-virt/uart.c
 	$(CC) -c $(CFLAGS) $< -o $@
 $(BUILD_DIR)/serial_pd.o: $(SERVICES_DIR)/serial-mux/serial_x86.c
 else
-$(BUILD_DIR)/serial_pd.o: $(SERVICES_DIR)/serial-mux/serial_pd.c
+$(BUILD_DIR)/serial_pd.o: $(SERVICES_DIR)/serial-mux/serial_pd.c include/contracts/serial_contract.h $(GUEST_CONFIG_STAMP)
 endif
 	@mkdir -p $(BUILD_DIR)
 	$(CC) -c $(CFLAGS) $< -o $@
@@ -1480,7 +1651,7 @@ $(BUILD_DIR)/rust_pd_network.o: $(REPO_ROOT)/libs/rust-pd/runtime/network.c $(GU
 	$(CC) -c $(CFLAGS) $< -o $@
 
 $(BUILD_DIR)/native_rust_probe.elf: FORCE $(BUILD_DIR)/rust_pd_ipc.o $(BUILD_DIR)/pd_entry.o $(BUILD_DIR)/sel4_crt.o $(BUILD_DIR)/rust_pd_memory.o $(BUILD_DIR)/rust_pd_network.o
-	cd $(REPO_ROOT) && cargo build -p agentos-native-rust-probe --release --target aarch64-unknown-none
+	cd $(REPO_ROOT) && cargo build -p agentos-native-rust-probe --target-dir $(REPO_ROOT)/_build/cargo --release --target aarch64-unknown-none $(if $(filter receiver,$(NATIVE_RUST_TEST)),--features ipc-only)
 	$(LD) --gc-sections $(LDFLAGS) $(filter-out FORCE,$^) $(REPO_ROOT)/_build/cargo/aarch64-unknown-none/release/libagentos_native_rust_probe.a $(LIBS) -o $@
 
 $(BUILD_DIR)/native_rust_client.o: $(REPO_ROOT)/tests/native-rust/client.c
@@ -1524,7 +1695,11 @@ $(BUILD_DIR)/cap_lend_borrower.elf: $(BUILD_DIR)/cap_lend_borrower.o $(BUILD_DIR
 # objcopy-to-.o step mirrors the existing $(PD_BUNDLE_OBJ) /
 # $(PD_MANIFEST_OBJ) rules above exactly (same --input-target=binary,
 # same cd-into-BUILD_DIR-for-predictable-symbol-names trick).
-$(BUILD_DIR)/child_spawn_child.o: $(REPO_ROOT)/tests/child-spawn/child_pd.c
+$(BUILD_DIR)/stencil_parent.o: $(REPO_ROOT)/tools/cm5-pool/stencil.c $(GUEST_CONFIG_STAMP)
+	$(CC) -c $(CFLAGS) -DAOS_STENCIL_PARENT $< -o $@
+$(BUILD_DIR)/stencil_child.o: $(REPO_ROOT)/tools/cm5-pool/stencil.c $(GUEST_CONFIG_STAMP)
+	$(CC) -c $(CFLAGS) -DAOS_STENCIL_CHILD $< -o $@
+$(BUILD_DIR)/child_spawn_child.o: $(REPO_ROOT)/tests/child-spawn/child_pd.c $(GUEST_CONFIG_STAMP)
 	@mkdir -p $(BUILD_DIR)
 	$(CC) -c $(CFLAGS) $< -o $@
 # The child gets its OWN pd_entry object, built WITHOUT AGENTOS_LOG_RINGS.
@@ -1590,11 +1765,13 @@ $(BUILD_DIR)/child_spawn_payload.o: $(BUILD_DIR)/child_spawn_payload.bin
 		--redefine-sym _binary_child_spawn_payload_bin_size=__child_spawn_payload_size \
 		child_spawn_payload.bin child_spawn_payload.o
 
-$(BUILD_DIR)/child_spawn_parent.o: $(REPO_ROOT)/tests/child-spawn/parent_pd.c
+$(BUILD_DIR)/child_spawn_parent.o: $(REPO_ROOT)/tests/child-spawn/parent_pd.c \
+    $(addprefix $(REPO_ROOT)/tests/child-spawn/,native_tile.h tile_link.h tile_net.h) \
+    include/contracts/compute_link.h include/contracts/compute_tile.h $(GUEST_CONFIG_STAMP)
 	@mkdir -p $(BUILD_DIR)
 	$(CC) -c $(CFLAGS) $< -o $@
-$(BUILD_DIR)/child_spawn_parent.elf: $(BUILD_DIR)/child_spawn_parent.o $(BUILD_DIR)/child_spawn.o $(BUILD_DIR)/endowment.o $(BUILD_DIR)/endow_ledger.pd.o $(BUILD_DIR)/authority.pd.o $(BUILD_DIR)/child_spawn_payload.o $(BUILD_DIR)/pd_entry.o $(BUILD_DIR)/sel4_crt.o $(BUILD_DIR)/rust_pd_memory.o
-	$(LD) $(LDFLAGS) $^ $(LIBS) -o $@
+$(BUILD_DIR)/child_spawn_parent.elf: $(BUILD_DIR)/child_spawn_parent.o $(BUILD_DIR)/child_spawn.o $(BUILD_DIR)/endowment.o $(BUILD_DIR)/endow_ledger.pd.o $(BUILD_DIR)/authority.pd.o $(BUILD_DIR)/child_spawn_payload.o $(BUILD_DIR)/pd_entry.o $(BUILD_DIR)/sel4_crt.o $(BUILD_DIR)/rust_pd_memory.o $(TILE_AUTH_LIB)
+	$(LD) $(if $(CM5_AUTH),--gc-sections) $(LDFLAGS) $^ $(LIBS) -o $@
 
 # Swap slot sources need wasm3 headers + bare-metal shim
 $(BUILD_DIR)/swap_slot.o: $(REPO_ROOT_MK)/services/legacy-pds/swap_slot.c
@@ -1661,13 +1838,13 @@ $(BUILD_DIR)/serial_pd.elf: $(SERIAL_PD_OBJS)
 	$(LD) $(LDFLAGS) $^ $(LIBS) -o $@
 
 # agentos-8f5: on-target contract TAP runner PD (test image only).  The runner
-# unity-#includes the tests/contracts/*_test.c suites, so a single object holds
+# includes the EventBus and log_drain suites, so a single object holds
 # all suite logic; -Itests/-Itests/harness let its relative includes resolve.
 $(BUILD_DIR)/target_contract_runner.o: $(REPO_ROOT)/tests/harness/target_contract_runner.c
 	@mkdir -p $(BUILD_DIR)
 	$(CC) -c $(CFLAGS) -I$(REPO_ROOT)/tests -I$(REPO_ROOT)/tests/harness $< -o $@
 
-$(BUILD_DIR)/test_runner.elf: $(BUILD_DIR)/target_contract_runner.o
+$(BUILD_DIR)/test_runner.elf: $(BUILD_DIR)/target_contract_runner.o $(BUILD_DIR)/rust_pd_memory.o
 	$(LD) $(LDFLAGS) $^ $(BUILD_DIR)/sel4_crt.o $(BUILD_DIR)/pd_entry.o $(LIBS) -o $@
 
 $(BUILD_DIR)/swap_slot.elf: $(SWAPSLOT_OBJS) $(WASM3_OBJS)
@@ -2023,6 +2200,42 @@ endif
 _BOARD_TOML := ../../boards/$(BOARD_NAME)/agentos.toml
 _BOARD_TOML_NONEMPTY := $(shell [ -s "$(_BOARD_TOML)" ] && printf '%s' "$(_BOARD_TOML)")
 SYSTEM_TOML := $(if $(_BOARD_TOML_NONEMPTY),$(_BOARD_TOML_NONEMPTY),$(SYSTEM_TOML_DEFAULT))
+ifeq ($(PC99_IPC),1)
+ifneq ($(AGENTOS_BOARD)/$(AGENTOS_PC99_MARKER),x86_64_generic/1)
+$(error PC99_IPC requires the generic PC99 marker build)
+endif
+CFLAGS_ROOT_TASK += -DAGENTOS_PC99_IPC
+ifeq ($(PC99_REVOKE),1)
+CFLAGS_ROOT_TASK += -DAGENTOS_PC99_REVOKE
+PC99_CLIENT_FLAGS := -DAGENTOS_PC99_REVOKE
+ifeq ($(PC99_SURVIVE),1)
+CFLAGS_ROOT_TASK += -DAGENTOS_PC99_SURVIVE
+PC99_CLIENT_FLAGS += -DAGENTOS_PC99_SURVIVE
+IMAGES += pc99_survivor.elf
+$(BUILD_DIR)/rt_main.o: src/pc99_survivor.h
+$(BUILD_DIR)/pc99_survivor.o: $(REPO_ROOT_MK)/tests/platform/pc99_survivor.c $(GUEST_CONFIG_STAMP) include/contracts/pc99_ipc.h
+	$(CC) -c $(CFLAGS) $(if $(filter 1,$(PC99_RECYCLE)),-DAGENTOS_PC99_RECYCLE) $< -o $@
+$(BUILD_DIR)/pc99_survivor.elf: $(BUILD_DIR)/pc99_survivor.o $(BUILD_DIR)/pd_entry.o $(BUILD_DIR)/sel4_crt.o $(BUILD_DIR)/rust_pd_memory.o
+	$(LD) $(LDFLAGS) $^ $(LIBS) -o $@
+endif
+endif
+$(BUILD_DIR)/rt_system_desc_x86_64.o: include/contracts/pc99_ipc.h
+$(BUILD_DIR)/rt_main.o: include/contracts/pc99_ipc.h
+IMAGES += pc99_ipc.elf
+SYSTEM_TOML := $(abspath $(BUILD_DIR)/pc99-ipc.toml)
+# A priority change in this recipe need not change compiler flags. Regenerate
+# on every invocation and invalidate the bundle only on a content change.
+$(SYSTEM_TOML): $(REPO_ROOT_MK)/boards/qemu-x86_64/agentos.toml $(GUEST_CONFIG_STAMP) FORCE
+	{ cat $< && printf '\n[[pd]]\nname = "pc99_ipc"\npriority = 150\n'; } > $@.tmp
+ifeq ($(PC99_SURVIVE),1)
+	printf '\n[[pd]]\nname = "pc99_survivor"\npriority = 149\n' >> $@.tmp
+endif
+	@if cmp -s $@.tmp $@; then rm -f $@.tmp; else mv $@.tmp $@; fi
+$(BUILD_DIR)/pc99_ipc.o: $(REPO_ROOT_MK)/tests/platform/pc99_ipc.c $(GUEST_CONFIG_STAMP) include/contracts/pc99_ipc.h
+	$(CC) -c $(CFLAGS) $(PC99_CLIENT_FLAGS) $< -o $@
+$(BUILD_DIR)/pc99_ipc.elf: $(BUILD_DIR)/pc99_ipc.o $(BUILD_DIR)/pd_entry.o $(BUILD_DIR)/sel4_crt.o $(BUILD_DIR)/rust_pd_memory.o
+	$(LD) $(LDFLAGS) $^ $(LIBS) -o $@
+endif
 ifeq ($(AGENTOS_BOARD),x86_64_generic_vtx)
 ifeq ($(X86_FIRMWARE_RESET),1)
 SYSTEM_TOML := $(REPO_ROOT_MK)/boards/qemu-x86_64-vtx/firmware.toml
@@ -2069,31 +2282,18 @@ _LOADER_DEP :=
 endif
 
 ifneq ($(filter $(ARCH),aarch64 x86_64 riscv64),)
-# Step 2: Generate the PD bundle after all service PD ELFs and the final
-# system TOML have been selected. One `xtask gen-pd-bundle` invocation
-# always produces all three outputs together (PD_BUNDLE, the signed boot
-# manifest PD_MANIFEST, and its public-key header PD_MANIFEST_PUBKEY_HDR —
-# see cmd_gen_pd_bundle.rs) and the invocation is cheap/idempotent, so each
-# of the three gets its own full recipe below rather than one target with
-# the other two as recipe-less co-targets. A recipe-less co-target rule
-# (`$(PD_MANIFEST) $(PD_MANIFEST_PUBKEY_HDR): $(PD_BUNDLE)`, with no
-# commands) looks like it tracks all three as outputs, but only actually
-# regenerates PD_BUNDLE: if just PD_MANIFEST is deleted while PD_BUNDLE
-# stays current, make considers the co-target rule satisfied (PD_BUNDLE
-# didn't change) and never re-runs the recipe, so the later
-# `$(PD_MANIFEST_OBJ): $(PD_MANIFEST)` objcopy rule fails on a missing
-# input. Giving each file its own full recipe means deleting any one of
-# the three — individually or together — always regenerates all three.
-$(PD_BUNDLE): $(addprefix $(BUILD_DIR)/, $(IMAGES)) $(SYSTEM_TOML) $(GUEST_CONFIG_STAMP) $(PD_ANCHOR_STAMP) $(PD_ANCHOR_KEY_FILES)
-	cargo run -p xtask -- gen-pd-bundle \
-		--system $(SYSTEM_TOML) \
-		--pd-dir $(BUILD_DIR) \
-		--out $(PD_BUNDLE) \
-		--manifest-out $(PD_MANIFEST) \
-		--pubkey-header-out $(PD_MANIFEST_PUBKEY_HDR) $(PD_ANCHOR_PROBE_FLAG) \
-		--anchor-selection-stamp $(PD_ANCHOR_STAMP)
+# One generator writes all three files. Every consumer must wait for
+# that invocation to finish before reading any of them, even under -j.
+# An absent sibling invalidates the set, including when the only goal
+# is a different sibling. Use a common stamp for pre-4.3 GNU Make too.
+PD_PRODUCTS := $(PD_BUNDLE) $(PD_MANIFEST) $(PD_MANIFEST_PUBKEY_HDR)
+PD_PRODUCTS_STAMP := $(BUILD_DIR)/pd_products.stamp
+ifneq ($(words $(wildcard $(PD_PRODUCTS))),3)
+$(PD_PRODUCTS_STAMP): FORCE
+endif
 
-$(PD_MANIFEST): $(addprefix $(BUILD_DIR)/, $(IMAGES)) $(SYSTEM_TOML) $(GUEST_CONFIG_STAMP) $(PD_ANCHOR_STAMP) $(PD_ANCHOR_KEY_FILES)
+$(PD_PRODUCTS_STAMP): $(addprefix $(BUILD_DIR)/, $(IMAGES)) $(SYSTEM_TOML) $(GUEST_CONFIG_STAMP) $(PD_ANCHOR_STAMP) $(PD_ANCHOR_KEY_FILES)
+	@rm -f "$@"
 	cargo run -p xtask -- gen-pd-bundle \
 		--system $(SYSTEM_TOML) \
 		--pd-dir $(BUILD_DIR) \
@@ -2101,15 +2301,11 @@ $(PD_MANIFEST): $(addprefix $(BUILD_DIR)/, $(IMAGES)) $(SYSTEM_TOML) $(GUEST_CON
 		--manifest-out $(PD_MANIFEST) \
 		--pubkey-header-out $(PD_MANIFEST_PUBKEY_HDR) $(PD_ANCHOR_PROBE_FLAG) \
 		--anchor-selection-stamp $(PD_ANCHOR_STAMP)
+	@for output in $(PD_PRODUCTS); do test -s "$$output" || exit 1; done
+	@touch "$@"
 
-$(PD_MANIFEST_PUBKEY_HDR): $(addprefix $(BUILD_DIR)/, $(IMAGES)) $(SYSTEM_TOML) $(GUEST_CONFIG_STAMP) $(PD_ANCHOR_STAMP) $(PD_ANCHOR_KEY_FILES)
-	cargo run -p xtask -- gen-pd-bundle \
-		--system $(SYSTEM_TOML) \
-		--pd-dir $(BUILD_DIR) \
-		--out $(PD_BUNDLE) \
-		--manifest-out $(PD_MANIFEST) \
-		--pubkey-header-out $(PD_MANIFEST_PUBKEY_HDR) $(PD_ANCHOR_PROBE_FLAG) \
-		--anchor-selection-stamp $(PD_ANCHOR_STAMP)
+$(PD_PRODUCTS): $(PD_PRODUCTS_STAMP)
+	@test -s "$@"
 
 # Step 3: Turn the binary bundle and manifest into relocatable ELF64 objects.
 #
@@ -2206,3 +2402,12 @@ include source_migration.mk
 # -MMD -MP in CFLAGS causes clang to emit a .d file alongside each .o.
 # Including them here makes 'make' recompile any .o whose headers changed.
 -include $(wildcard $(BUILD_DIR)/*.d)
+
+ifeq ($(PC99_RECYCLE),1)
+ifneq ($(PC99_IPC)/$(PC99_REVOKE)/$(PC99_SURVIVE),1/1/1)
+$(error PC99_RECYCLE requires the survivor profile)
+endif
+CFLAGS_ROOT_TASK += -DAGENTOS_PC99_RECYCLE
+PC99_CLIENT_FLAGS += -DAGENTOS_PC99_RECYCLE
+$(BUILD_DIR)/rt_main.o: src/pc99_recycle.h
+endif

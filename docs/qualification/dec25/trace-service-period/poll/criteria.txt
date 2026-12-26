@@ -1,0 +1,1 @@
+Ordinary schedule. Rotate paired launches unmodified, 100 us and 500 us maximum poll before first yield (one fixed window from Signal return). All protocol, 1 s and strict costs per scope on all 3 before considering a candidate. Extra requester CPU must also be justified.

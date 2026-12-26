@@ -1,0 +1,16 @@
+{"event":{"initrd":"06952967f298d47f3c9391031d3db728b7ec8b18097da7ba43a5d1335a4fcdc8","kernel":"b4a3687871165162f0f222cb006312483e65860fe5c9cf845d62af9afef53be1","next_system":"/nix/store/9ilkla1fcbnx69x0xbfl2l8xpncfd8s4-nixos-system-aos-nixos-26.05.16147.048a61b1bf7f","paths":536},"us":45597039}
+{"event":{"console_sha256":"2015fc5bb71270f29886f8e56b15fd1bae507ae1c52334d7e2a9db27a658ef25","qemu_pid":567509,"stage":"root"},"us":216190551}
+{"event":{"efi_checked":"root","esp_sha256":"747fcdb76c58e5b3efae83651c8576f1e21b134003ea53a3ed832ad5586bd84b","mbr_sha256":"89f73a0957f40dac1d379701036b894543aeb39013bb607cbe18465a33396f55"},"us":216359368}
+{"event":{"elapsed_ms":231863,"passed":"session"},"us":448252099}
+{"event":{"console_sha256":"13cd70163d81ef248fcc325839345a0de4797416d139befba524526a0b5f37fe","pty_sha256":"7eb1c93d4713964c3e1fc91b1b2ffe7ffe8bc845f7247cc139d338bb282417dd","qemu_pid":867911,"stage":"session"},"us":448257709}
+{"event":{"efi_checked":"session","esp_sha256":"e42dbf5af17f2338565422f1b9ba2b700c66c3894e21853a09841c68ee6292c5","mbr_sha256":"89f73a0957f40dac1d379701036b894543aeb39013bb607cbe18465a33396f55"},"us":448443325}
+{"event":{"generation":"session","kernel":"6.18.68","system":"/nix/store/s8nqsd4bfda9abfzrlab9q6wrsa1aslk-nixos-system-aos-nixos-26.05.16147.048a61b1bf7f"},"us":448456763}
+{"event":{"elapsed_ms":225865,"passed":"restart"},"us":674328043}
+{"event":{"console_sha256":"fc8b7e7775d8a1392de6abeb940b40e544144e7823acfe66be4b49e2eef86f70","pty_sha256":"f062d760c8600cb421af3938b3254d1f75c7fe873e3e5eaed1a38a0a46636535","qemu_pid":1313518,"stage":"restart"},"us":674333950}
+{"event":{"efi_checked":"restart","esp_sha256":"b8aa4d26d3551a207a785fc68aab3f3c86a01938320592fa044c0f16c5abe474","mbr_sha256":"89f73a0957f40dac1d379701036b894543aeb39013bb607cbe18465a33396f55"},"us":674489172}
+{"event":{"generation":"restart","kernel":"7.3.9","system":"/nix/store/9ilkla1fcbnx69x0xbfl2l8xpncfd8s4-nixos-system-aos-nixos-26.05.16147.048a61b1bf7f"},"us":674510441}
+{"event":{"elapsed_ms":195572,"passed":"rollback"},"us":870088857}
+{"event":{"console_sha256":"06ec3457d1216d9d8174ab5ba8aba1ba348127b87ee00ca856d9c58eba3fdab6","pty_sha256":"3aaddb14b93953fd7b8c63215739f8971d1bf59e23b780be20211692e7ba507a","qemu_pid":1742830,"stage":"rollback"},"us":870095480}
+{"event":{"efi_checked":"rollback","esp_sha256":"b8aa4d26d3551a207a785fc68aab3f3c86a01938320592fa044c0f16c5abe474","mbr_sha256":"89f73a0957f40dac1d379701036b894543aeb39013bb607cbe18465a33396f55"},"us":870243101}
+{"event":{"generation":"rollback","kernel":"6.18.68","system":"/nix/store/s8nqsd4bfda9abfzrlab9q6wrsa1aslk-nixos-system-aos-nixos-26.05.16147.048a61b1bf7f"},"us":870261820}
+{"event":{"identity":[["50e5a42b-0f73-4f45-943a-bd480b1c6330","dc73f028ec5247a898bee65b2cd45bf5","4f463a52-341f-4027-99a1-90920f122d78"],["a9f449b4-74e4-48dd-a302-5628a91436de","dc73f028ec5247a898bee65b2cd45bf5","4f463a52-341f-4027-99a1-90920f122d78"],["59490202-5878-4d75-8e0d-a219e80cdc43","dc73f028ec5247a898bee65b2cd45bf5","4f463a52-341f-4027-99a1-90920f122d78"]],"qemu_pids":[567509,867911,1313518,1742830],"shutdowns":3},"us":870266512}

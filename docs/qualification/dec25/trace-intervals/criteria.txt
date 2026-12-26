@@ -1,0 +1,2 @@
+891d5fd7. Full unmodified pressure protocol. Test on four distinct host performance cores. Three pilots, require six strict costs and all deadlines each. No acceptance based on changed affinity alone.
+Eliminate data-dependent ranking between calls. Use existing timestamps and retain all direct IPC durations. Require exact order, 200 bounded intervals, cross-check stable peak and p99 identities, reject missing or partial live data, keep historical replays, preserve controls. Repeat three boots on the same cores, strict unchanged costs.

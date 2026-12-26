@@ -1,0 +1,6 @@
+On loopback TLS, constrain socket buffers and stop worker 1 after the
+map 5 header. Require the other five workers to finish all 23 independent
+tiles while input remains pending. If stopped through the 3 second send
+deadline, remove that worker and retry once. If resumed after the other
+tiles finish, accept its original result with zero retries. Check all nine
+maps and preserve existing fault scenarios. Regress hosted and Arm paths.

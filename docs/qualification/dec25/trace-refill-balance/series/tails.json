@@ -1,0 +1,1322 @@
+[
+  {
+    "boot": 1,
+    "log_sha256": "00af9e39a2416ad0132483e1dfd8197a4832c465bf9b61d6902a340cf6c4be88",
+    "scopes": {
+      "batch": {
+        "crossings": [],
+        "max_ticks": 13608693,
+        "minimum_changes": 0
+      },
+      "combined": {
+        "crossings": [],
+        "max_ticks": 13625344,
+        "minimum_changes": 0
+      },
+      "publication": {
+        "crossings": [],
+        "max_ticks": 2865772,
+        "minimum_changes": 0
+      }
+    }
+  },
+  {
+    "boot": 2,
+    "log_sha256": "9ae027f1c1029673e0692d116d270ee8f41c1c45731009507a363bde73de7b80",
+    "scopes": {
+      "batch": {
+        "crossings": [
+          {
+            "excess_ticks": 26134,
+            "generation": 26,
+            "traced_first": false
+          }
+        ],
+        "max_ticks": 6238456,
+        "minimum_changes": 0
+      },
+      "combined": {
+        "crossings": [
+          {
+            "excess_ticks": 29189,
+            "generation": 26,
+            "traced_first": false
+          }
+        ],
+        "max_ticks": 6241980,
+        "minimum_changes": 0
+      },
+      "publication": {
+        "crossings": [
+          {
+            "excess_ticks": 63753,
+            "generation": 25,
+            "traced_first": true
+          },
+          {
+            "excess_ticks": 21350,
+            "generation": 32,
+            "traced_first": false
+          }
+        ],
+        "max_ticks": 59916,
+        "minimum_changes": 1
+      }
+    }
+  },
+  {
+    "boot": 3,
+    "log_sha256": "c3d0d2698f21b0dcaab0b62a8d33e52dc5133f2999adfbc5a7bbacf374df62be",
+    "scopes": {
+      "batch": {
+        "crossings": [
+          {
+            "excess_ticks": 7923959,
+            "generation": 98,
+            "traced_first": false
+          },
+          {
+            "excess_ticks": 2432870,
+            "generation": 99,
+            "traced_first": true
+          },
+          {
+            "excess_ticks": 4885788,
+            "generation": 100,
+            "traced_first": false
+          }
+        ],
+        "max_ticks": 13336968,
+        "minimum_changes": 2
+      },
+      "combined": {
+        "crossings": [
+          {
+            "excess_ticks": 7922678,
+            "generation": 98,
+            "traced_first": false
+          },
+          {
+            "excess_ticks": 2455841,
+            "generation": 99,
+            "traced_first": true
+          },
+          {
+            "excess_ticks": 4884383,
+            "generation": 100,
+            "traced_first": false
+          }
+        ],
+        "max_ticks": 13340422,
+        "minimum_changes": 2
+      },
+      "publication": {
+        "crossings": [],
+        "max_ticks": 2708754,
+        "minimum_changes": 0
+      }
+    }
+  },
+  {
+    "boot": 4,
+    "log_sha256": "0c94b04c4c51009af21a5b68319976f7ad9e2fb026ef91a4c08d258f84e0b1b7",
+    "scopes": {
+      "batch": {
+        "crossings": [
+          {
+            "excess_ticks": 8555236,
+            "generation": 1,
+            "traced_first": true
+          },
+          {
+            "excess_ticks": 5559861,
+            "generation": 5,
+            "traced_first": true
+          },
+          {
+            "excess_ticks": 2329849,
+            "generation": 6,
+            "traced_first": false
+          }
+        ],
+        "max_ticks": 6889067,
+        "minimum_changes": 2
+      },
+      "combined": {
+        "crossings": [
+          {
+            "excess_ticks": 8614368,
+            "generation": 1,
+            "traced_first": true
+          },
+          {
+            "excess_ticks": 5558974,
+            "generation": 5,
+            "traced_first": true
+          },
+          {
+            "excess_ticks": 2331907,
+            "generation": 6,
+            "traced_first": false
+          }
+        ],
+        "max_ticks": 6892999,
+        "minimum_changes": 2
+      },
+      "publication": {
+        "crossings": [],
+        "max_ticks": 2734012,
+        "minimum_changes": 0
+      }
+    }
+  },
+  {
+    "boot": 5,
+    "log_sha256": "7cc6f338adcb146853ea4398247081e543211531bf2ddfebd258fa81947219ba",
+    "scopes": {
+      "batch": {
+        "crossings": [
+          {
+            "excess_ticks": 2586232,
+            "generation": 35,
+            "traced_first": true
+          },
+          {
+            "excess_ticks": 17228,
+            "generation": 36,
+            "traced_first": false
+          },
+          {
+            "excess_ticks": 2749685,
+            "generation": 55,
+            "traced_first": true
+          }
+        ],
+        "max_ticks": 6669065,
+        "minimum_changes": 2
+      },
+      "combined": {
+        "crossings": [
+          {
+            "excess_ticks": 2592692,
+            "generation": 35,
+            "traced_first": true
+          },
+          {
+            "excess_ticks": 19359,
+            "generation": 36,
+            "traced_first": false
+          },
+          {
+            "excess_ticks": 2747619,
+            "generation": 55,
+            "traced_first": true
+          }
+        ],
+        "max_ticks": 6674058,
+        "minimum_changes": 2
+      },
+      "publication": {
+        "crossings": [
+          {
+            "excess_ticks": 1817006,
+            "generation": 84,
+            "traced_first": false
+          }
+        ],
+        "max_ticks": 697319,
+        "minimum_changes": 0
+      }
+    }
+  },
+  {
+    "boot": 6,
+    "log_sha256": "73c5e1d7860e69ab1d336d40f190553f67b184e29e2ac16dfa876f01bf6e1848",
+    "scopes": {
+      "batch": {
+        "crossings": [
+          {
+            "excess_ticks": 2186903,
+            "generation": 24,
+            "traced_first": false
+          },
+          {
+            "excess_ticks": 1661222,
+            "generation": 44,
+            "traced_first": false
+          },
+          {
+            "excess_ticks": 2405537,
+            "generation": 63,
+            "traced_first": true
+          },
+          {
+            "excess_ticks": 2250575,
+            "generation": 66,
+            "traced_first": false
+          }
+        ],
+        "max_ticks": 3806775,
+        "minimum_changes": 3
+      },
+      "combined": {
+        "crossings": [
+          {
+            "excess_ticks": 2184493,
+            "generation": 24,
+            "traced_first": false
+          },
+          {
+            "excess_ticks": 1661831,
+            "generation": 44,
+            "traced_first": false
+          },
+          {
+            "excess_ticks": 2415701,
+            "generation": 63,
+            "traced_first": true
+          },
+          {
+            "excess_ticks": 2247136,
+            "generation": 66,
+            "traced_first": false
+          }
+        ],
+        "max_ticks": 3812068,
+        "minimum_changes": 3
+      },
+      "publication": {
+        "crossings": [
+          {
+            "excess_ticks": 2075645,
+            "generation": 58,
+            "traced_first": false
+          }
+        ],
+        "max_ticks": 351515,
+        "minimum_changes": 0
+      }
+    }
+  },
+  {
+    "boot": 7,
+    "log_sha256": "45a40d74fa0fda02d33c368ce9a6543818615b4f4490cc7db7221beaf3df9dc3",
+    "scopes": {
+      "batch": {
+        "crossings": [
+          {
+            "excess_ticks": 4804294,
+            "generation": 62,
+            "traced_first": false
+          },
+          {
+            "excess_ticks": 1790903,
+            "generation": 67,
+            "traced_first": true
+          },
+          {
+            "excess_ticks": 1586883,
+            "generation": 69,
+            "traced_first": true
+          },
+          {
+            "excess_ticks": 2194659,
+            "generation": 74,
+            "traced_first": false
+          }
+        ],
+        "max_ticks": 7425556,
+        "minimum_changes": 3
+      },
+      "combined": {
+        "crossings": [
+          {
+            "excess_ticks": 4803509,
+            "generation": 62,
+            "traced_first": false
+          },
+          {
+            "excess_ticks": 1924556,
+            "generation": 67,
+            "traced_first": true
+          },
+          {
+            "excess_ticks": 1592104,
+            "generation": 69,
+            "traced_first": true
+          },
+          {
+            "excess_ticks": 2202392,
+            "generation": 74,
+            "traced_first": false
+          }
+        ],
+        "max_ticks": 7428401,
+        "minimum_changes": 3
+      },
+      "publication": {
+        "crossings": [
+          {
+            "excess_ticks": 1050326,
+            "generation": 16,
+            "traced_first": false
+          },
+          {
+            "excess_ticks": 1101265,
+            "generation": 71,
+            "traced_first": true
+          }
+        ],
+        "max_ticks": 1427533,
+        "minimum_changes": 1
+      }
+    }
+  },
+  {
+    "boot": 8,
+    "log_sha256": "87660fff648f18deb9b55495fe8d70c6645224ec8d475d2190fb99bc4b0d606f",
+    "scopes": {
+      "batch": {
+        "crossings": [
+          {
+            "excess_ticks": 2204773,
+            "generation": 28,
+            "traced_first": false
+          },
+          {
+            "excess_ticks": 5284007,
+            "generation": 29,
+            "traced_first": true
+          },
+          {
+            "excess_ticks": 2250587,
+            "generation": 31,
+            "traced_first": true
+          },
+          {
+            "excess_ticks": 2333852,
+            "generation": 37,
+            "traced_first": true
+          },
+          {
+            "excess_ticks": 1985017,
+            "generation": 44,
+            "traced_first": false
+          },
+          {
+            "excess_ticks": 5141353,
+            "generation": 48,
+            "traced_first": false
+          },
+          {
+            "excess_ticks": 5653318,
+            "generation": 49,
+            "traced_first": true
+          }
+        ],
+        "max_ticks": 7001392,
+        "minimum_changes": 6
+      },
+      "combined": {
+        "crossings": [
+          {
+            "excess_ticks": 2204563,
+            "generation": 28,
+            "traced_first": false
+          },
+          {
+            "excess_ticks": 5317306,
+            "generation": 29,
+            "traced_first": true
+          },
+          {
+            "excess_ticks": 2249767,
+            "generation": 31,
+            "traced_first": true
+          },
+          {
+            "excess_ticks": 2333585,
+            "generation": 37,
+            "traced_first": true
+          },
+          {
+            "excess_ticks": 2050136,
+            "generation": 44,
+            "traced_first": false
+          },
+          {
+            "excess_ticks": 5141776,
+            "generation": 48,
+            "traced_first": false
+          },
+          {
+            "excess_ticks": 5697388,
+            "generation": 49,
+            "traced_first": true
+          }
+        ],
+        "max_ticks": 7004908,
+        "minimum_changes": 6
+      },
+      "publication": {
+        "crossings": [],
+        "max_ticks": 255194,
+        "minimum_changes": 0
+      }
+    }
+  },
+  {
+    "boot": 9,
+    "log_sha256": "eb575ff5194fb9ac98021c3e1470db55d492ae7818a6cea4c4be1b5f25809408",
+    "scopes": {
+      "batch": {
+        "crossings": [],
+        "max_ticks": 10326204,
+        "minimum_changes": 0
+      },
+      "combined": {
+        "crossings": [],
+        "max_ticks": 10328228,
+        "minimum_changes": 0
+      },
+      "publication": {
+        "crossings": [
+          {
+            "excess_ticks": 2879469,
+            "generation": 1,
+            "traced_first": true
+          },
+          {
+            "excess_ticks": 2394192,
+            "generation": 14,
+            "traced_first": false
+          },
+          {
+            "excess_ticks": 1996683,
+            "generation": 36,
+            "traced_first": false
+          },
+          {
+            "excess_ticks": 519423,
+            "generation": 46,
+            "traced_first": false
+          }
+        ],
+        "max_ticks": 199946,
+        "minimum_changes": 3
+      }
+    }
+  },
+  {
+    "boot": 10,
+    "log_sha256": "07b295af01218f04e506d30b2842593757f7bf8cfe22d9e9c800cc41b208f279",
+    "scopes": {
+      "batch": {
+        "crossings": [],
+        "max_ticks": 6722268,
+        "minimum_changes": 0
+      },
+      "combined": {
+        "crossings": [],
+        "max_ticks": 6725747,
+        "minimum_changes": 0
+      },
+      "publication": {
+        "crossings": [
+          {
+            "excess_ticks": 2726188,
+            "generation": 2,
+            "traced_first": false
+          },
+          {
+            "excess_ticks": 2612455,
+            "generation": 12,
+            "traced_first": false
+          }
+        ],
+        "max_ticks": 185187,
+        "minimum_changes": 1
+      }
+    }
+  },
+  {
+    "boot": 11,
+    "log_sha256": "c34fee7d4e52a2d563de4575160a486e7fc7bfa3ee17c2b7f46e7380c698fcde",
+    "scopes": {
+      "batch": {
+        "crossings": [
+          {
+            "excess_ticks": 2312008,
+            "generation": 55,
+            "traced_first": true
+          }
+        ],
+        "max_ticks": 9599247,
+        "minimum_changes": 0
+      },
+      "combined": {
+        "crossings": [
+          {
+            "excess_ticks": 2243002,
+            "generation": 55,
+            "traced_first": true
+          }
+        ],
+        "max_ticks": 9672188,
+        "minimum_changes": 0
+      },
+      "publication": {
+        "crossings": [],
+        "max_ticks": 3230264,
+        "minimum_changes": 0
+      }
+    }
+  },
+  {
+    "boot": 12,
+    "log_sha256": "b004d3abcbde8c20dfe2b7eaefaabf87f4bf8e81389aa57b569cc00a7af73508",
+    "scopes": {
+      "batch": {
+        "crossings": [],
+        "max_ticks": 6892903,
+        "minimum_changes": 0
+      },
+      "combined": {
+        "crossings": [
+          {
+            "excess_ticks": 586413,
+            "generation": 1,
+            "traced_first": true
+          }
+        ],
+        "max_ticks": 6907053,
+        "minimum_changes": 0
+      },
+      "publication": {
+        "crossings": [
+          {
+            "excess_ticks": 1164780,
+            "generation": 1,
+            "traced_first": true
+          },
+          {
+            "excess_ticks": 1898408,
+            "generation": 14,
+            "traced_first": false
+          }
+        ],
+        "max_ticks": 1006963,
+        "minimum_changes": 1
+      }
+    }
+  },
+  {
+    "boot": 13,
+    "log_sha256": "f80ccc69d7131f1ceeb34210f9f26705e05c0cff872e5e762e12d8081a43252f",
+    "scopes": {
+      "batch": {
+        "crossings": [
+          {
+            "excess_ticks": 2640733,
+            "generation": 70,
+            "traced_first": false
+          }
+        ],
+        "max_ticks": 6564043,
+        "minimum_changes": 0
+      },
+      "combined": {
+        "crossings": [
+          {
+            "excess_ticks": 2602505,
+            "generation": 23,
+            "traced_first": true
+          },
+          {
+            "excess_ticks": 2628649,
+            "generation": 70,
+            "traced_first": false
+          }
+        ],
+        "max_ticks": 6578173,
+        "minimum_changes": 1
+      },
+      "publication": {
+        "crossings": [
+          {
+            "excess_ticks": 25825,
+            "generation": 22,
+            "traced_first": false
+          },
+          {
+            "excess_ticks": 2562690,
+            "generation": 23,
+            "traced_first": true
+          },
+          {
+            "excess_ticks": 2435681,
+            "generation": 56,
+            "traced_first": false
+          },
+          {
+            "excess_ticks": 2551525,
+            "generation": 72,
+            "traced_first": false
+          },
+          {
+            "excess_ticks": 15754,
+            "generation": 79,
+            "traced_first": true
+          }
+        ],
+        "max_ticks": 145206,
+        "minimum_changes": 4
+      }
+    }
+  },
+  {
+    "boot": 14,
+    "log_sha256": "78925ee6434ea73692432fe26cae96da57b55050ec49b9c1eedd1a556bda37f7",
+    "scopes": {
+      "batch": {
+        "crossings": [
+          {
+            "excess_ticks": 2680620,
+            "generation": 86,
+            "traced_first": false
+          },
+          {
+            "excess_ticks": 2385158,
+            "generation": 94,
+            "traced_first": false
+          }
+        ],
+        "max_ticks": 6850871,
+        "minimum_changes": 1
+      },
+      "combined": {
+        "crossings": [
+          {
+            "excess_ticks": 2028111,
+            "generation": 84,
+            "traced_first": false
+          },
+          {
+            "excess_ticks": 2647576,
+            "generation": 86,
+            "traced_first": false
+          },
+          {
+            "excess_ticks": 2352039,
+            "generation": 94,
+            "traced_first": false
+          }
+        ],
+        "max_ticks": 6886323,
+        "minimum_changes": 2
+      },
+      "publication": {
+        "crossings": [
+          {
+            "excess_ticks": 46461,
+            "generation": 15,
+            "traced_first": true
+          },
+          {
+            "excess_ticks": 1267727,
+            "generation": 23,
+            "traced_first": true
+          },
+          {
+            "excess_ticks": 36677,
+            "generation": 25,
+            "traced_first": true
+          },
+          {
+            "excess_ticks": 428915,
+            "generation": 34,
+            "traced_first": false
+          },
+          {
+            "excess_ticks": 2769619,
+            "generation": 63,
+            "traced_first": true
+          },
+          {
+            "excess_ticks": 2627561,
+            "generation": 81,
+            "traced_first": true
+          },
+          {
+            "excess_ticks": 2561171,
+            "generation": 84,
+            "traced_first": false
+          }
+        ],
+        "max_ticks": 99124,
+        "minimum_changes": 6
+      }
+    }
+  },
+  {
+    "boot": 15,
+    "log_sha256": "82303c44e332ebf8e8904c002c86483becc945f10a31bb518c620cf9db73156c",
+    "scopes": {
+      "batch": {
+        "crossings": [
+          {
+            "excess_ticks": 2578599,
+            "generation": 60,
+            "traced_first": false
+          }
+        ],
+        "max_ticks": 6718654,
+        "minimum_changes": 0
+      },
+      "combined": {
+        "crossings": [
+          {
+            "excess_ticks": 2575993,
+            "generation": 60,
+            "traced_first": false
+          }
+        ],
+        "max_ticks": 6722907,
+        "minimum_changes": 0
+      },
+      "publication": {
+        "crossings": [
+          {
+            "excess_ticks": 2845641,
+            "generation": 41,
+            "traced_first": true
+          }
+        ],
+        "max_ticks": 66138,
+        "minimum_changes": 0
+      }
+    }
+  },
+  {
+    "boot": 16,
+    "log_sha256": "40afb59bebd97b2e8f82223b7c0854cf2481a14e8a31b2402599a693f3ee53a2",
+    "scopes": {
+      "batch": {
+        "crossings": [],
+        "max_ticks": 6589365,
+        "minimum_changes": 0
+      },
+      "combined": {
+        "crossings": [],
+        "max_ticks": 6591428,
+        "minimum_changes": 0
+      },
+      "publication": {
+        "crossings": [],
+        "max_ticks": 2951471,
+        "minimum_changes": 0
+      }
+    }
+  },
+  {
+    "boot": 17,
+    "log_sha256": "0e60162689705f2d1543bc80217e8572e5411557d42340355b99182c40929c86",
+    "scopes": {
+      "batch": {
+        "crossings": [],
+        "max_ticks": 6667487,
+        "minimum_changes": 0
+      },
+      "combined": {
+        "crossings": [],
+        "max_ticks": 6747911,
+        "minimum_changes": 0
+      },
+      "publication": {
+        "crossings": [],
+        "max_ticks": 3243706,
+        "minimum_changes": 0
+      }
+    }
+  },
+  {
+    "boot": 18,
+    "log_sha256": "63746b81ac17dbe0b71e98c470b0fda570a10f8b557b854a3a72e47af46e1c76",
+    "scopes": {
+      "batch": {
+        "crossings": [],
+        "max_ticks": 6609019,
+        "minimum_changes": 0
+      },
+      "combined": {
+        "crossings": [],
+        "max_ticks": 6633883,
+        "minimum_changes": 0
+      },
+      "publication": {
+        "crossings": [],
+        "max_ticks": 3166221,
+        "minimum_changes": 0
+      }
+    }
+  },
+  {
+    "boot": 19,
+    "log_sha256": "83d7df2994f930adb9eb9591c0fcb3af095a9d381af0483c11b03ecb049ef64f",
+    "scopes": {
+      "batch": {
+        "crossings": [],
+        "max_ticks": 7270770,
+        "minimum_changes": 0
+      },
+      "combined": {
+        "crossings": [],
+        "max_ticks": 7274800,
+        "minimum_changes": 0
+      },
+      "publication": {
+        "crossings": [
+          {
+            "excess_ticks": 2868013,
+            "generation": 2,
+            "traced_first": false
+          },
+          {
+            "excess_ticks": 3308,
+            "generation": 35,
+            "traced_first": true
+          },
+          {
+            "excess_ticks": 2855824,
+            "generation": 36,
+            "traced_first": false
+          },
+          {
+            "excess_ticks": 16571,
+            "generation": 79,
+            "traced_first": true
+          },
+          {
+            "excess_ticks": 32972,
+            "generation": 81,
+            "traced_first": true
+          }
+        ],
+        "max_ticks": 36952,
+        "minimum_changes": 4
+      }
+    }
+  },
+  {
+    "boot": 20,
+    "log_sha256": "424926fa16817fcb776b2bfdeb7cd810a0401481db8f753e0ce6e6f7a4475404",
+    "scopes": {
+      "batch": {
+        "crossings": [
+          {
+            "excess_ticks": 2293103,
+            "generation": 13,
+            "traced_first": true
+          }
+        ],
+        "max_ticks": 6647582,
+        "minimum_changes": 0
+      },
+      "combined": {
+        "crossings": [
+          {
+            "excess_ticks": 2297220,
+            "generation": 13,
+            "traced_first": true
+          }
+        ],
+        "max_ticks": 6649825,
+        "minimum_changes": 0
+      },
+      "publication": {
+        "crossings": [
+          {
+            "excess_ticks": 2429471,
+            "generation": 14,
+            "traced_first": false
+          },
+          {
+            "excess_ticks": 2801193,
+            "generation": 45,
+            "traced_first": true
+          }
+        ],
+        "max_ticks": 105833,
+        "minimum_changes": 1
+      }
+    }
+  },
+  {
+    "boot": 21,
+    "log_sha256": "23ff4b68b722e6495599114224cd1e5ded7c74d24c7bee64e0ec22bb24077bd0",
+    "scopes": {
+      "batch": {
+        "crossings": [
+          {
+            "excess_ticks": 5204042,
+            "generation": 10,
+            "traced_first": false
+          },
+          {
+            "excess_ticks": 2478841,
+            "generation": 68,
+            "traced_first": false
+          }
+        ],
+        "max_ticks": 6980835,
+        "minimum_changes": 1
+      },
+      "combined": {
+        "crossings": [
+          {
+            "excess_ticks": 5200930,
+            "generation": 10,
+            "traced_first": false
+          },
+          {
+            "excess_ticks": 2480830,
+            "generation": 68,
+            "traced_first": false
+          }
+        ],
+        "max_ticks": 6986740,
+        "minimum_changes": 1
+      },
+      "publication": {
+        "crossings": [],
+        "max_ticks": 2838813,
+        "minimum_changes": 0
+      }
+    }
+  },
+  {
+    "boot": 22,
+    "log_sha256": "7a9521e968f15e2ae39296facb62794fc0544102274cac880ed0e9902277afb4",
+    "scopes": {
+      "batch": {
+        "crossings": [
+          {
+            "excess_ticks": 2826538,
+            "generation": 56,
+            "traced_first": false
+          },
+          {
+            "excess_ticks": 2710767,
+            "generation": 65,
+            "traced_first": true
+          }
+        ],
+        "max_ticks": 6578477,
+        "minimum_changes": 1
+      },
+      "combined": {
+        "crossings": [
+          {
+            "excess_ticks": 2820539,
+            "generation": 56,
+            "traced_first": false
+          },
+          {
+            "excess_ticks": 2703741,
+            "generation": 65,
+            "traced_first": true
+          }
+        ],
+        "max_ticks": 6588902,
+        "minimum_changes": 1
+      },
+      "publication": {
+        "crossings": [
+          {
+            "excess_ticks": 134637,
+            "generation": 28,
+            "traced_first": false
+          },
+          {
+            "excess_ticks": 2849815,
+            "generation": 76,
+            "traced_first": false
+          }
+        ],
+        "max_ticks": 57258,
+        "minimum_changes": 1
+      }
+    }
+  },
+  {
+    "boot": 23,
+    "log_sha256": "5271eab07e435a3ffc98b41bc17d26f181a76b841d723ddc2aceba380d0a8dc2",
+    "scopes": {
+      "batch": {
+        "crossings": [
+          {
+            "excess_ticks": 2061710,
+            "generation": 46,
+            "traced_first": false
+          }
+        ],
+        "max_ticks": 7126945,
+        "minimum_changes": 0
+      },
+      "combined": {
+        "crossings": [
+          {
+            "excess_ticks": 2060099,
+            "generation": 46,
+            "traced_first": false
+          }
+        ],
+        "max_ticks": 7132133,
+        "minimum_changes": 0
+      },
+      "publication": {
+        "crossings": [
+          {
+            "excess_ticks": 2179,
+            "generation": 38,
+            "traced_first": false
+          },
+          {
+            "excess_ticks": 2577595,
+            "generation": 61,
+            "traced_first": true
+          },
+          {
+            "excess_ticks": 2675331,
+            "generation": 66,
+            "traced_first": false
+          }
+        ],
+        "max_ticks": 53375,
+        "minimum_changes": 2
+      }
+    }
+  },
+  {
+    "boot": 24,
+    "log_sha256": "0beb54fbca639ef1720467ac2dc3d40dbeaeaa57cef947323179c452778eb40f",
+    "scopes": {
+      "batch": {
+        "crossings": [],
+        "max_ticks": 6728339,
+        "minimum_changes": 0
+      },
+      "combined": {
+        "crossings": [],
+        "max_ticks": 6730567,
+        "minimum_changes": 0
+      },
+      "publication": {
+        "crossings": [],
+        "max_ticks": 3223442,
+        "minimum_changes": 0
+      }
+    }
+  },
+  {
+    "boot": 25,
+    "log_sha256": "e56c72c1de8f11f8f7d09140ed437e15d69bc342f2a894babd235ed8497723b5",
+    "scopes": {
+      "batch": {
+        "crossings": [
+          {
+            "excess_ticks": 583266,
+            "generation": 6,
+            "traced_first": false
+          }
+        ],
+        "max_ticks": 6895412,
+        "minimum_changes": 0
+      },
+      "combined": {
+        "crossings": [],
+        "max_ticks": 8368271,
+        "minimum_changes": 0
+      },
+      "publication": {
+        "crossings": [
+          {
+            "excess_ticks": 1530889,
+            "generation": 12,
+            "traced_first": false
+          },
+          {
+            "excess_ticks": 21597,
+            "generation": 43,
+            "traced_first": true
+          },
+          {
+            "excess_ticks": 2812195,
+            "generation": 87,
+            "traced_first": true
+          }
+        ],
+        "max_ticks": 66116,
+        "minimum_changes": 2
+      }
+    }
+  },
+  {
+    "boot": 26,
+    "log_sha256": "e456feb60684b4f2502160662ab5aa901f51a1848627440640d915d0d0d93f19",
+    "scopes": {
+      "batch": {
+        "crossings": [],
+        "max_ticks": 6755662,
+        "minimum_changes": 0
+      },
+      "combined": {
+        "crossings": [
+          {
+            "excess_ticks": 2113350,
+            "generation": 4,
+            "traced_first": false
+          }
+        ],
+        "max_ticks": 6760690,
+        "minimum_changes": 0
+      },
+      "publication": {
+        "crossings": [],
+        "max_ticks": 2860790,
+        "minimum_changes": 0
+      }
+    }
+  },
+  {
+    "boot": 27,
+    "log_sha256": "ff0c78eef0c5aa613b54a9e8a090a9d754cddf1f86943c9ec2abaeba0ff34671",
+    "scopes": {
+      "batch": {
+        "crossings": [],
+        "max_ticks": 9907443,
+        "minimum_changes": 0
+      },
+      "combined": {
+        "crossings": [],
+        "max_ticks": 9921443,
+        "minimum_changes": 0
+      },
+      "publication": {
+        "crossings": [
+          {
+            "excess_ticks": 2553922,
+            "generation": 49,
+            "traced_first": true
+          },
+          {
+            "excess_ticks": 55399,
+            "generation": 67,
+            "traced_first": true
+          }
+        ],
+        "max_ticks": 212208,
+        "minimum_changes": 1
+      }
+    }
+  },
+  {
+    "boot": 28,
+    "log_sha256": "70c0847195c43ed12dc923bdd535d8856ba45127441af21237393db6faa6a9e0",
+    "scopes": {
+      "batch": {
+        "crossings": [
+          {
+            "excess_ticks": 1947488,
+            "generation": 70,
+            "traced_first": false
+          }
+        ],
+        "max_ticks": 6877957,
+        "minimum_changes": 0
+      },
+      "combined": {
+        "crossings": [
+          {
+            "excess_ticks": 1933609,
+            "generation": 70,
+            "traced_first": false
+          }
+        ],
+        "max_ticks": 6893751,
+        "minimum_changes": 0
+      },
+      "publication": {
+        "crossings": [],
+        "max_ticks": 191810,
+        "minimum_changes": 0
+      }
+    }
+  },
+  {
+    "boot": 29,
+    "log_sha256": "6c5b7f391a2f0481b4c024151d00862a82f99e3740fc91cb1664ba1b98903dfe",
+    "scopes": {
+      "batch": {
+        "crossings": [
+          {
+            "excess_ticks": 2608398,
+            "generation": 35,
+            "traced_first": true
+          }
+        ],
+        "max_ticks": 6471296,
+        "minimum_changes": 0
+      },
+      "combined": {
+        "crossings": [
+          {
+            "excess_ticks": 2609054,
+            "generation": 35,
+            "traced_first": true
+          }
+        ],
+        "max_ticks": 6473593,
+        "minimum_changes": 0
+      },
+      "publication": {
+        "crossings": [],
+        "max_ticks": 241557,
+        "minimum_changes": 0
+      }
+    }
+  },
+  {
+    "boot": 30,
+    "log_sha256": "95aec3f3b39e32bfe30a858347baddc051e851ddf9de9702453a2498dcde0e8c",
+    "scopes": {
+      "batch": {
+        "crossings": [
+          {
+            "excess_ticks": 5626355,
+            "generation": 77,
+            "traced_first": true
+          }
+        ],
+        "max_ticks": 6767352,
+        "minimum_changes": 0
+      },
+      "combined": {
+        "crossings": [
+          {
+            "excess_ticks": 2481078,
+            "generation": 77,
+            "traced_first": true
+          }
+        ],
+        "max_ticks": 9917385,
+        "minimum_changes": 0
+      },
+      "publication": {
+        "crossings": [],
+        "max_ticks": 3196619,
+        "minimum_changes": 0
+      }
+    }
+  }
+]

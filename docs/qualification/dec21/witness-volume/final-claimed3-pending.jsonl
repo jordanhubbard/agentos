@@ -1,0 +1,15 @@
+{"event":{"observer_revoked":true,"original_inventory_absent":true,"witnessed":"e86d012996130dc61d77a1fd3c91f02003864c144e605f1ceb404456f4f8996f"},"us":85602691}
+{"event":{"activation_retained":"81340","activation_revision":10,"cut":"4576305c3fb32baea18e2e307fd37f6aa8a828d371d103520529eeae5523b34c","owner_revision":9,"release_revision":12},"us":92229256}
+{"event":{"denied":["get","owner"],"principal":"cold"},"us":92465829}
+{"event":{"denied":["del","activation/18f361a53b05f901/target-2"],"principal":"cold"},"us":92672722}
+{"event":{"denied":["put","slots/3","replay"],"principal":"cold"},"us":92701354}
+{"event":{"actor":"cold","from":null,"instance":"18f361a53b05f901","launch_to_reap_us":21341,"result":"FAILURE","to":"recovered-3","transaction":"txn-5","wait":"pidfd"},"us":92732025}
+{"event":{"actor":"cold","from":null,"instance":"18f361a53b05f901","launch_to_reap_us":19472,"result":"SUCCESS","to":"recovered-3","transaction":"txn-6","wait":"pidfd"},"us":92756238}
+{"event":{"actor":"cold","from":null,"instance":"18f361a53b05f901","launch_to_reap_us":28041,"result":"FAILURE","to":"recovered-3","transaction":"txn-7","wait":"pidfd"},"us":92789794}
+{"event":{"boot":"06bf76a3160fd1a5c03beb2b8034a8a02669fe3834b2fb7615d8233cd90f59b3","cold_admitted":13,"disk":"0b0becdfd413e6c6f8e7eff4a617809db421fa3a3b2745d71441a4b2daaccc19","previous_release":12,"records":4},"us":92844754}
+{"event":{"frozen_disk":"0b0becdfd413e6c6f8e7eff4a617809db421fa3a3b2745d71441a4b2daaccc19","phase":"recovery-stage","target_disk":"0b0becdfd413e6c6f8e7eff4a617809db421fa3a3b2745d71441a4b2daaccc19"},"us":93113737}
+{"event":{"last_index":3,"payload_sha256":"2204bf9ac28313bfe412620acd122a120f49e710e9fc5b599e59906ad96d9e44","phase":"cold-readback","range":"bs=512 skip=16384 count=4"},"us":113352132}
+{"event":{"digest":"c27d9f57320c48260e826a1aedd8a37c757bb9193ffe082f14bda102f43faa1e","elapsed_ms":33828,"phase":"cold-http"},"us":119170569}
+{"event":{"volume_published":{"disk_sha256":"de00ee62082c6f4f71b3502e2c2214d37dad89310b455b3900e7ae4d3aede02f","generation":1,"instance":"18f361a53b05f901","manifest_sha256":"df51f66ed8ab19f1a2f37e62bd1bf26a1e5ccac5051aa16d1126f791efaed6a2","parent":null,"records":4}},"us":119512360}
+{"event":{"denied":["put","owner","replay"],"principal":"cold"},"us":119554346}
+{"event":{"cold_stop_pending":true,"temporary_grant_revoked":true},"us":119585333}

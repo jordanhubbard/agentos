@@ -1,0 +1,281 @@
+{
+  "compact": {
+    "ambiguous_long": 270,
+    "dominant": [
+      1,
+      0,
+      0,
+      6,
+      0,
+      0,
+      17
+    ],
+    "elapsed_ns": [
+      45733444,
+      0,
+      4183266,
+      279402617,
+      0,
+      2146883,
+      784876760
+    ],
+    "long": 294,
+    "repeated_call": 0,
+    "repeated_reply": 0,
+    "wait_role": [
+      0,
+      276,
+      18,
+      0
+    ],
+    "windows": 12800
+  },
+  "large-compact": {
+    "ambiguous_long": 0,
+    "dominant": [
+      2,
+      266,
+      0,
+      2,
+      4,
+      0,
+      30
+    ],
+    "elapsed_ns": [
+      74000783,
+      11413954763,
+      16712912,
+      97490899,
+      176002312,
+      11696499,
+      1324936205
+    ],
+    "long": 304,
+    "repeated_call": 276,
+    "repeated_reply": 4,
+    "wait_role": [
+      0,
+      298,
+      6,
+      0
+    ],
+    "windows": 12800
+  },
+  "legacy": {
+    "ambiguous_long": 478,
+    "dominant": [
+      0,
+      0,
+      0,
+      2,
+      0,
+      0,
+      79
+    ],
+    "elapsed_ns": [
+      622272,
+      0,
+      11807829,
+      95364551,
+      0,
+      14586064,
+      3533197441
+    ],
+    "long": 559,
+    "repeated_call": 0,
+    "repeated_reply": 0,
+    "wait_role": [
+      0,
+      551,
+      8,
+      0
+    ],
+    "windows": 12800
+  },
+  "passive": {
+    "ambiguous_long": 24,
+    "dominant": [
+      0,
+      0,
+      0,
+      47,
+      0,
+      0,
+      61
+    ],
+    "elapsed_ns": [
+      319250,
+      0,
+      1150095,
+      2191259484,
+      0,
+      1458283,
+      2883224120
+    ],
+    "long": 132,
+    "repeated_call": 0,
+    "repeated_reply": 0,
+    "wait_role": [
+      0,
+      72,
+      60,
+      0
+    ],
+    "windows": 12800
+  },
+  "role-legacy": {
+    "ambiguous_long": 0,
+    "dominant": [
+      0,
+      266,
+      0,
+      9,
+      10,
+      0,
+      43
+    ],
+    "elapsed_ns": [
+      1536169,
+      12428836818,
+      19428498,
+      422187854,
+      462643472,
+      14894779,
+      2017752325
+    ],
+    "long": 328,
+    "repeated_call": 271,
+    "repeated_reply": 13,
+    "wait_role": [
+      0,
+      309,
+      19,
+      0
+    ],
+    "windows": 12800
+  },
+  "role-passive": {
+    "ambiguous_long": 0,
+    "dominant": [
+      1,
+      0,
+      0,
+      117,
+      0,
+      0,
+      117
+    ],
+    "elapsed_ns": [
+      41552249,
+      0,
+      5038277,
+      5249903044,
+      0,
+      6561663,
+      5256364325
+    ],
+    "long": 235,
+    "repeated_call": 0,
+    "repeated_reply": 0,
+    "wait_role": [
+      0,
+      118,
+      117,
+      0
+    ],
+    "windows": 12800
+  },
+  "same-compact": {
+    "ambiguous_long": 0,
+    "dominant": [
+      2,
+      224,
+      0,
+      1,
+      3,
+      0,
+      14
+    ],
+    "elapsed_ns": [
+      90644352,
+      10200660657,
+      11152831,
+      50690639,
+      138874391,
+      7979942,
+      637241919
+    ],
+    "long": 244,
+    "repeated_call": 227,
+    "repeated_reply": 3,
+    "wait_role": [
+      0,
+      240,
+      4,
+      0
+    ],
+    "windows": 12800
+  },
+  "same-legacy": {
+    "ambiguous_long": 0,
+    "dominant": [
+      1,
+      236,
+      0,
+      6,
+      15,
+      0,
+      37
+    ],
+    "elapsed_ns": [
+      47290394,
+      10604596671,
+      16644956,
+      287725128,
+      684986215,
+      13675719,
+      1683007947
+    ],
+    "long": 295,
+    "repeated_call": 249,
+    "repeated_reply": 18,
+    "wait_role": [
+      0,
+      274,
+      21,
+      0
+    ],
+    "windows": 12800
+  },
+  "same-passive": {
+    "ambiguous_long": 0,
+    "dominant": [
+      0,
+      0,
+      0,
+      75,
+      0,
+      0,
+      64
+    ],
+    "elapsed_ns": [
+      405226,
+      0,
+      997883,
+      3506082306,
+      0,
+      1862312,
+      2986552252
+    ],
+    "long": 139,
+    "repeated_call": 0,
+    "repeated_reply": 0,
+    "wait_role": [
+      0,
+      64,
+      75,
+      0
+    ],
+    "windows": 12800
+  }
+}

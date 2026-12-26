@@ -1,0 +1,10 @@
+   Compiling xtask v0.8.0 (/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/bound492/tree/xtask)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 4.78s
+     Running unittests src/lib.rs (_build/cargo/debug/deps/xtask-080ff0421d9cae7c)
+
+running 1 test
+wfe visits=9759020 counts=[[174, 0, 17, 9], [32, 66, 23, 79]]
+yield visits=100 counts=[[184, 2, 8, 6], [42, 84, 15, 59]]
+test cmd_test::qualification::trace_series::calls::successful_child_idle ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 471 filtered out; finished in 0.03s

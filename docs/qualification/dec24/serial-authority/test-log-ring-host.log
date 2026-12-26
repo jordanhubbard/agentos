@@ -1,0 +1,11 @@
+   Compiling xtask v0.8.0 (/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/late/xtask)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 5.96s
+     Running `_build/cargo/debug/xtask guest-profile --resolve-alias ubuntu`
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.06s
+     Running `_build/cargo/debug/xtask guest-profile --profile ubuntu-e2e.toml --print-control-type`
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.06s
+     Running `_build/cargo/debug/xtask guest-profile --profile ubuntu-e2e.toml --placement default --print-ram-size`
+cc -std=c11 -Wall -Wextra -Werror -Wno-unused-function -iquote kernel/agentos-root-task/include tests/platform/test_serial_stall.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/late/_build/tmp/test_serial_stall
+timeout 10 /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/late/_build/tmp/test_serial_stall
+test_serial_stall: tests/platform/test_serial_stall.c:167: main: Assertion `dispatch(MSG_SERIAL_CONFIGURE, 12, 9600) == SEL4_ERR_BUSY' failed.
+make: *** [Makefile:1835: test-log-ring-host] Error 134

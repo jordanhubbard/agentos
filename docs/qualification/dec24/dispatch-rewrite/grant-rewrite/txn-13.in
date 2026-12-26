@@ -1,0 +1,12 @@
+value("owner") = "18f462258946096d-staged-1"
+value("fence/18f462258946096d/storage-1") = "30ccb91e42e4ed969aa20ea35a7db0492dda0f9550735fef437c39d9e532ba3c"
+value("fence/18f462258946096d/source-1") = "nbd-v1-30ccb91e42e4ed969aa20ea35a7db0492dda0f9550735fef437c39d9e532ba3c"
+version("cooldown/18f462258946096d") = "0"
+version("audit/18f462258946096d/target-2") = "0"
+
+put owner 18f462258946096d-target-2
+put cooldown/18f462258946096d target-2 --lease=33a6a2ab49c07119
+put audit/18f462258946096d/target-2 staged-1
+
+get owner
+

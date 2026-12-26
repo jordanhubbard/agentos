@@ -1,0 +1,14 @@
+{"event":{"host":"Linux 7.0.0-48-generic x86_64","portable_runner_sha256":"372c039bd5e008f9c54026ef71bdfeda57586599866fdabf178b8767311eedb5"},"us":12598}
+{"event":{"armvirt":"c44f68ae35fd9ade546c764b63047560846414b7b677788fe56efb52ec2b84b9","managed":false,"pc99":"3c62703491e451ea0ead1ef2dc7649593b985ff7595870ce07ea930571d00131","stage":"prepared","uboot":"32e8c3860a76803ce4ae69c3be5ab864eb7189887b269401512505d5e635ae33"},"us":5323999}
+{"event":{"denied":["put","nodes/pc99/state","forced"],"principal":"pc99"},"us":15626452}
+{"event":{"denied":["put","nodes/armvirt/proposal","clone"],"principal":"pc99"},"us":15648660}
+{"event":{"denied":["get","nodes/armvirt/state"],"principal":"pc99"},"us":15671331}
+{"event":{"denied":["put","nodes/armvirt/state","forced"],"principal":"armvirt"},"us":15698540}
+{"event":{"denied":["put","nodes/pc99/proposal","clone"],"principal":"armvirt"},"us":15717856}
+{"event":{"denied":["get","nodes/pc99/state"],"principal":"armvirt"},"us":15735887}
+{"event":{"boot":"pc-first","identity":"167a5227e53e3dbdfed2b062908bf81ff79b592b159c73c7fd253af2bc8a62af","instance":"167a5227e53e3dbdfed2b062908bf81ff79b592b159c73c7fd253af2bc8a62af-1-fe497f55f0fb2681c4e8d7e984f17580","node":"pc99","pid":4131954},"us":24036348}
+{"event":{"boot":"arm-first","identity":"741ef272d8d268ec31beced3475f396e7ce9137f51e49d74281bbd6560762fbe","instance":"741ef272d8d268ec31beced3475f396e7ce9137f51e49d74281bbd6560762fbe-1-9739ace2efd9f43929242f3351f08224","node":"armvirt","pid":4149355},"us":27972039}
+{"event":{"boot":"pc-clone","identity":"167a5227e53e3dbdfed2b062908bf81ff79b592b159c73c7fd253af2bc8a62af","instance":"167a5227e53e3dbdfed2b062908bf81ff79b592b159c73c7fd253af2bc8a62af-1-f164e52a25a829fa4725cdb27175e5d0","node":"pc99","pid":4157864},"us":37740334}
+{"event":{"boot":"pc-second","identity":"167a5227e53e3dbdfed2b062908bf81ff79b592b159c73c7fd253af2bc8a62af","instance":"167a5227e53e3dbdfed2b062908bf81ff79b592b159c73c7fd253af2bc8a62af-2-eb0fc5af5012e4714fb5648424ce6dd3","node":"pc99","pid":5864},"us":56593784}
+{"event":{"boot":"arm-second","identity":"741ef272d8d268ec31beced3475f396e7ce9137f51e49d74281bbd6560762fbe","instance":"741ef272d8d268ec31beced3475f396e7ce9137f51e49d74281bbd6560762fbe-2-6385d1d772916ae5967abae34cdfef72","node":"armvirt","pid":27009},"us":61086281}
+{"event":{"armvirt":"c44f68ae35fd9ade546c764b63047560846414b7b677788fe56efb52ec2b84b9","pc99":"3c62703491e451ea0ead1ef2dc7649593b985ff7595870ce07ea930571d00131","stage":"after-restart","uboot":"32e8c3860a76803ce4ae69c3be5ab864eb7189887b269401512505d5e635ae33"},"us":65737252}

@@ -1,0 +1,88 @@
+diff --git a/kernel/agentos-root-task/src/main.c b/kernel/agentos-root-task/src/main.c
+index 212361f43e..a912921269 100644
+--- a/kernel/agentos-root-task/src/main.c
++++ b/kernel/agentos-root-task/src/main.c
+@@ -4199,6 +4199,11 @@ void root_task_main(const seL4_BootInfo *bi)
+                     continue;
+                 }
+             }
++#endif
++#ifdef AGENTOS_CHILD_SPAWN_TEST
++            if (name_eq(pd->name, "child_spawn_parent")) __asm__ volatile("hint #100" ::: "memory");
++            else if (pd->self_svc_id == SVC_ID_SERIAL) __asm__ volatile("hint #101" ::: "memory");
++            else if (pd->self_svc_id == SVC_ID_LOG_DRAIN) __asm__ volatile("hint #102" ::: "memory");
+ #endif
+             sc_err = seL4_TCB_SetSchedParams(
+                          tr.tcb_cap,
+@@ -4207,6 +4212,9 @@ void root_task_main(const seL4_BootInfo *bi)
+                          (seL4_Word)pd->priority,
+                          (seL4_CPtr)PD_SLOT_SC(i),
+                          pd_fault_ep);
++#ifdef AGENTOS_CHILD_SPAWN_TEST
++            if (name_eq(pd->name, "child_spawn_parent") || pd->self_svc_id == SVC_ID_SERIAL || pd->self_svc_id == SVC_ID_LOG_DRAIN) __asm__ volatile("hint #103" ::: "memory");
++#endif
+             if (sc_err != seL4_NoError) {
+                 dbg_puts("[rt] pd SetSchedParams fail err=");
+                 dbg_hex((seL4_Word)sc_err);
+diff --git a/tests/child-spawn/parent_pd.c b/tests/child-spawn/parent_pd.c
+index f67175af0d..44833389b0 100644
+--- a/tests/child-spawn/parent_pd.c
++++ b/tests/child-spawn/parent_pd.c
+@@ -332,6 +332,7 @@ static void batch_probe(unsigned generation, sel4_msg_t *req)
+ }
+ 
+ #endif
++static struct peer_timing signals[AOS_CHILD_GENERATIONS];
+ static void peer_probe(uint64_t generation)
+ {
+     sel4_msg_t req = {.opcode = MSG_SERIAL_STATUS, .length = sizeof(struct serial_req_status)};
+@@ -368,6 +369,7 @@ static void peer_probe(uint64_t generation)
+     event[7] += generation % 10;
+     for (unsigned j = 0; j < 2; ++j) {
+         unsigned trace = (generation + j) & 1u;
++        __asm__ volatile("hint #96" ::: "memory");
+         uint64_t start = ticks();
+         sel4_call(log_channel.ep, &req, &rep);
+         uint64_t returned = ticks(), published = returned;
+@@ -387,10 +389,13 @@ static void peer_probe(uint64_t generation)
+             if (aos_log_ring_write((void *)AOS_LOG_CLIENT_VA, event) != sizeof(event)-1u)
+                 fail("[child-spawn-parent] FAIL incomplete trace\n");
+             published = ticks();
++            __asm__ volatile("hint #97" ::: "memory");
+             seL4_Signal(AOS_LOG_NOTIFY_CAP);
+ #endif
+         }
++        if (!trace) __asm__ volatile("hint #97" ::: "memory");
+         uint64_t end = ticks(), elapsed = end - start;
++        __asm__ volatile("hint #98" ::: "memory");
+ #ifdef AGENTOS_TRACE_PAIRED
+         published = end;
+ #endif
+@@ -420,6 +425,7 @@ static void peer_probe(uint64_t generation)
+         }
+ #endif
+         samples[generation - 1][trace] = (uint32_t)elapsed;
++        if (trace) signals[generation - 1] = observation;
+     }
+ #ifdef AGENTOS_TRACE_BATCH
+     batch_probe(generation, &req);
+@@ -906,6 +912,7 @@ void pd_main(seL4_CPtr endpoint, seL4_CPtr nameserver)
+     report_peer(AOS_CHILD_P99_PREFIX, 1, &second[1]);
+ #endif
+     for (unsigned i = 0; i < AOS_CHILD_GENERATIONS; i++) {
++        report_peer("signal-phases ", 1, &signals[i]);
+         serial_log_puts(&log_channel, AOS_CHILD_PAIR_PREFIX);
+         decimal(i + 1u);
+         serial_log_putc(&log_channel, ' ');
+diff --git a/xtask/src/cmd_test.rs b/xtask/src/cmd_test.rs
+index 2d4b90370c..ca97c90e04 100644
+--- a/xtask/src/cmd_test.rs
++++ b/xtask/src/cmd_test.rs
+@@ -4255,6 +4255,7 @@ pub(crate) fn spawn_qemu_with_guest(
+                 format!("file:{}", log_path.display())
+             };
+             let mut c = std::process::Command::new("qemu-system-aarch64");
++            c.arg("-plugin").arg(std::env::var("AOS_SCHED_PROBE").expect("probe path"));
+             if display {
+                 c.arg("-device").arg("ramfb,id=display0");
+                 c.arg("-qmp").arg(format!(

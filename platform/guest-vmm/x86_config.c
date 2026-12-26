@@ -28,7 +28,7 @@ bool aos_x86_config_boot(aos_x86_config_t *s, const aos_x86_boot_blobs_t *b)
 {
     if (!s || !b || !s->ram_bytes || s->fw_reads || s->boot.kernel ||
         !b->kernel || !b->kernel_size || b->kernel_size>AOS_X86_BOOT_BLOB_LIMIT ||
-        b->initrd_size>AOS_X86_BOOT_BLOB_LIMIT ||
+        b->initrd_size>AOS_X86_INITRD_LIMIT ||
         b->cmdline_size>AOS_X86_BOOT_CMDLINE_LIMIT ||
         (!!b->initrd != !!b->initrd_size) || (!!b->cmdline != !!b->cmdline_size))
         return false;
@@ -39,6 +39,23 @@ bool aos_x86_config_boot(aos_x86_config_t *s, const aos_x86_boot_blobs_t *b)
     }
     s->boot=*b;
     return true;
+}
+
+void aos_x86_early_init(aos_x86_early_t *out, const aos_x86_config_t *config, unsigned cpus)
+{
+    static const char prefix[] = "earlycon=uart8250,io,0x3f8 ";
+    *out = (aos_x86_early_t){0};
+    if (cpus == 1 && config->boot.cmdline_size >= sizeof(prefix) &&
+        !__builtin_memcmp(config->boot.cmdline, prefix, sizeof(prefix)-1))
+        out->remaining = AOS_X86_EARLY_LIMIT;
+}
+
+void aos_x86_early_write(aos_x86_early_t *out, uint16_t port, unsigned width, uint8_t byte)
+{
+    if (port != 0x3f8u || width != 1u || !out->remaining || out->pending) return;
+    if ((byte < 32u || byte > 126u) && byte != '\r' && byte != '\n') return;
+    out->pending = byte;
+    out->remaining--;
 }
 
 bool aos_x86_config_acpi(aos_x86_config_t *s, const aos_x86_acpi_bundle_t *acpi)
@@ -111,7 +128,7 @@ bool aos_x86_config_dma(aos_x86_config_t *s, uint32_t control,
                         uint8_t *destination, uint32_t length)
 {
     enum { DMA_READ=2u, DMA_SKIP=4u, DMA_SELECT=8u, DMA_WRITE=16u };
-    if (!s || !length || length>AOS_X86_BOOT_BLOB_LIMIT ||
+    if (!s || !length || length>AOS_X86_INITRD_LIMIT ||
         control & ~(UINT32_C(0xffff0000)|DMA_READ|DMA_SKIP|DMA_SELECT|DMA_WRITE) ||
         (!!(control&DMA_READ)+!!(control&DMA_SKIP)+!!(control&DMA_WRITE))!=1u ||
         ((control&DMA_READ) && !destination) ||
@@ -122,6 +139,11 @@ bool aos_x86_config_dma(aos_x86_config_t *s, uint32_t control,
         next.fw_offset=0;
     }
     if (length>UINT32_MAX-next.fw_offset || (control&DMA_WRITE)) return false;
+    /* Only an in-bounds transfer from a provisioned initrd can exceed
+     * the ordinary descriptor limit. Never enlarge zero-fill work. */
+    if (length>AOS_X86_BOOT_BLOB_LIMIT &&
+        (next.fw_selector!=0x12u || !next.boot.initrd ||
+         next.fw_offset+length>next.boot.initrd_size)) return false;
     if (control&DMA_READ) {
         unsigned blob=3;
         uint32_t size=0;
@@ -177,9 +199,12 @@ static bool pm_io(aos_x86_config_t *s, unsigned off, unsigned width,
     } else {
         if (write) {
             unsigned next=(control & ~(mask<<shift)) | data;
-            /* SCI_EN/BM_RLD and sleep type are state, not a sleep request.
-             * SLP_EN, GBL_RLS and reserved control bits fail without mutation. */
-            if (next & ~0x1c03u) return false;
+            /* PCI AML advertises S5 type zero. Never forward PM writes. */
+            if (next & 0x2000u) {
+                if (!s->pci_s5 || width!=2u || (next & ~0x2003u)) return false;
+                s->powered_off=true;
+                next &= ~0x2000u;
+            } else if (next & ~0x1c03u) return false;
             control=(uint16_t)next;
         } else result=(control >> shift)&mask;
     }
@@ -193,6 +218,42 @@ bool aos_x86_config_io(aos_x86_config_t *s, uint16_t port, unsigned width,
                        bool write, uint32_t *value, uint64_t timer_ticks)
 {
     if (!s || !value || (width != 1u && width != 2u && width != 4u)) return false;
+    if (s->powered_off) return false;
+    /* GRUB can fall back to PIT calibration. Only the guest-private
+     * single-vCPU PCI machine has a channel 2 gate. Three PM ticks
+     * per PIT tick, binary low/high count and polled OUT2 only. */
+    if (s->pci_s5 && write && width==1u && port==0x43u && (uint8_t)*value==0xb0u) {
+        s->pit2_loaded=false;
+        s->pit2_bytes=2;
+        return true;
+    }
+    if (s->pci_s5 && write && width==1u && port==0x42u && s->pit2_bytes) {
+        if (s->pit2_bytes==2) {
+            s->pit2_loaded=false;
+            s->pit2_low=(uint8_t)*value;
+            s->pit2_bytes=1;
+        } else {
+            uint32_t count=s->pit2_low | ((uint32_t)(uint8_t)*value << 8);
+            s->pit2_remaining=3u*(count ? count : 65536u);
+            s->pit2_epoch=timer_ticks;
+            s->pit2_loaded=true;
+            s->pit2_bytes=2;
+        }
+        return true;
+    }
+    if (s->pci_s5 && port==0x61u && width==1u) {
+        if (s->pit2_loaded) {
+            if (timer_ticks<s->pit2_epoch) return false;
+            if (s->speaker_control & 1u) {
+                uint64_t delta=timer_ticks-s->pit2_epoch;
+                s->pit2_remaining-=delta<s->pit2_remaining ? (uint32_t)delta : s->pit2_remaining;
+            }
+            s->pit2_epoch=timer_ticks;
+        }
+        if (write) s->speaker_control=(uint8_t)(*value & 3u);
+        else *value=s->speaker_control | (s->pit2_loaded && !s->pit2_remaining ? 0x20u : 0u);
+        return true;
+    }
     /* PIIX reset control, independent of the overlapping PCI address port.
      * Only byte accesses decode here. RCPU requests a whole guest reset;
      * SRST is retained for readback, matching the board's register model. */
@@ -230,7 +291,7 @@ bool aos_x86_config_io(aos_x86_config_t *s, uint16_t port, unsigned width,
         if (!write) *value=0xffu;
         return true;
     }
-    /* No PIT clock or IRQ0 source is advertised. Linux still writes its
+    /* No channel 0 clock or IRQ0 source is advertised. Linux still writes its
      * channel-0 shutdown sequence after selecting the LAPIC clockevent.
      * Accept only mode-0 reset and its two zero count bytes; do not pretend
      * to supply PIT calibration, periodic interrupts or a running counter. */

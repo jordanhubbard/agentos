@@ -1,0 +1,19 @@
+{
+  "failures_with_breakdown": [
+    {
+      "boot": 2,
+      "log_sha256": "f40131d975ee4e71214a181321a28048eb332e6ed0aa5793da918e58efff2445",
+      "ticks": {
+        "batch_start": 6228084,
+        "finished": 62574211,
+        "first_expired_boundary": "after_signal",
+        "generation": 2,
+        "overrun": 74211,
+        "signal_return": 6356233,
+        "signal_start": 6356186,
+        "yields": 174
+      }
+    }
+  ],
+  "hz": 62500000
+}

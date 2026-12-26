@@ -47,6 +47,5 @@
     "Earlier same-image run failed retention for missing terminal; another failed on a black snapshot. Both logs remain retained",
     "This readiness run succeeded on its first probe and does not establish the earlier black-frame cause or its resolution",
     "No abrupt-disconnect input cleanup claim; required reviews, CI and canonical integration remain pending"
-  ],
-  "task":"task_5dd48e2ddd46473ab45df5b8ae8ee6c1"
+  ]
 }

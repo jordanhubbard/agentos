@@ -1,0 +1,5 @@
+Before the change the live reader checked QEMU but never the socket worker.
+Require failed or closed serial worker detection in single and wave launches
+before accepting runtime evidence. Preserve the actual I/O error on join.
+Use /dev/full in a disposable single launch and require a nonzero exit with
+ENOSPC before 300 s and no surviving board. Regress ordinary and RX boots.

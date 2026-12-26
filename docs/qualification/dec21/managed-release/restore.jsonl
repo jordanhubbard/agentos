@@ -1,0 +1,8 @@
+{"event":{"claim_revision":13,"issued_revision":12,"replay_denied":true,"supervised_create":"80d1306d8184806199d609018b783d74"},"us":24672324}
+{"event":{"bytes":67108864,"records":1,"requests":1,"sha256":"e10c7cc6eb1955e4cede11affb2fa751370851c7a444b7b870f8990e2ace939d","verified_disk":"80d1306d8184806199d609018b783d74"},"us":66637353}
+{"event":{"actor":"controller","from":"80d1306d8184806199d609018b783d74","instance":"node-test","launch_to_reap_us":21536,"result":"SUCCESS","to":"confirm-publication","transaction":"txn-19","wait":"pidfd"},"us":67275134}
+{"event":{"attempt":"dee7d46c870bbbf7cda68eb7fae295e1","digest":"e10c7cc6eb1955e4cede11affb2fa751370851c7a444b7b870f8990e2ace939d","parent":"80d1306d8184806199d609018b783d74"},"us":84921808}
+{"event":{"claim_revision":26,"issued_revision":25,"replay_denied":true,"supervised_create":"dee7d46c870bbbf7cda68eb7fae295e1"},"us":85052492}
+{"event":{"bytes":67108864,"records":3,"requests":1,"sha256":"f0dd575b3bf43073b0866b4b9ef4f22df14e9e68dd16f57d4f098851bc637b2d","verified_disk":"dee7d46c870bbbf7cda68eb7fae295e1"},"us":113744114}
+{"event":{"actor":"controller","from":"dee7d46c870bbbf7cda68eb7fae295e1","instance":"node-test","launch_to_reap_us":31265,"result":"SUCCESS","to":"released","transaction":"txn-35","wait":"pidfd"},"us":113780132}
+{"event":{"actor":"controller","from":"dee7d46c870bbbf7cda68eb7fae295e1","instance":"node-test","launch_to_reap_us":36544,"result":"FAILURE","to":"released","transaction":"txn-36","wait":"pidfd"},"us":113822455}

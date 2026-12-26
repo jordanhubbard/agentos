@@ -1,0 +1,67 @@
+diff --git a/kernel/agentos-root-task/Makefile b/kernel/agentos-root-task/Makefile
+index 9e6202edb0..f90f8e1235 100644
+--- a/kernel/agentos-root-task/Makefile
++++ b/kernel/agentos-root-task/Makefile
+@@ -1196,6 +1196,7 @@ ifdef CHILD_SPAWN_TEST
+     CFLAGS += -DAGENTOS_TRACE_BATCH=1
+     ifeq ($(CHILD_SPAWN_TEST),4)
+       CFLAGS += -DAGENTOS_TRACE_PAIRED=1
++      CFLAGS_ROOT_TASK += -DAGENTOS_TRACE_PAIRED=1
+     endif
+   else ifeq ($(CHILD_SPAWN_TEST),3)
+     CFLAGS_ROOT_TASK += -DAGENTOS_CHILD_SHORT=1
+diff --git a/kernel/agentos-root-task/src/main.c b/kernel/agentos-root-task/src/main.c
+index 3d87e054ee..d82471b706 100644
+--- a/kernel/agentos-root-task/src/main.c
++++ b/kernel/agentos-root-task/src/main.c
+@@ -3308,6 +3308,9 @@ void root_task_main(const seL4_BootInfo *bi)
+     seL4_CPtr g_child_spawn_install_ep   = seL4_CapNull;
+     seL4_CPtr g_child_spawn_install_reply = seL4_CapNull;
+     seL4_CPtr g_child_spawn_install_recv = seL4_CapNull;
++#ifdef AGENTOS_TRACE_PAIRED
++    unsigned sporadic_count = 0;
++#endif
+ #ifdef AGENTOS_CHILD_SHORT
+     unsigned short_serial_count = 0u, short_parent_count = 0u;
+ #endif
+@@ -4118,6 +4121,11 @@ void root_task_main(const seL4_BootInfo *bi)
+             }
+ #endif
+ 
++            seL4_Word flags = 0u;
++#ifdef AGENTOS_TRACE_PAIRED
++            if (name_eq(pd->name, "child_spawn_parent"))
++                flags = seL4_SchedContext_Sporadic;
++#endif
+             sc_err = seL4_SchedControl_ConfigureFlags(
+                          schedcontrol_for_node(bi, sched_node_for_pd(pd)),
+                          (seL4_SchedContext)PD_SLOT_SC(i),
+@@ -4125,13 +4133,16 @@ void root_task_main(const seL4_BootInfo *bi)
+                          sc_period,
+                          frequent_refills ? seL4_MaxExtraRefills(sc_bits) : 0u,
+                          0u,           /* badge */
+-                         0u);          /* flags */
++                         flags);
+             if (sc_err != seL4_NoError) {
+                 dbg_puts("[rt] pd sc configure fail err=");
+                 dbg_hex((seL4_Word)sc_err);
+                 dbg_puts("\n");
+                 continue;
+             }
++#ifdef AGENTOS_TRACE_PAIRED
++            if (flags) ++sporadic_count;
++#endif
+ #ifdef AGENTOS_CHILD_SHORT
+             if (sc_budget == AOS_CHILD_SHORT_BUDGET_US &&
+                 sc_period == AOS_CHILD_SHORT_PERIOD_US && !frequent_refills) {
+@@ -6404,6 +6415,10 @@ void root_task_main(const seL4_BootInfo *bi)
+             serial_log_puts(&probe_log, "[rt] short serial SC configured\n");
+         if (short_parent_count == 1u)
+             serial_log_puts(&probe_log, "[rt] short parent SC configured\n");
++#endif
++#ifdef AGENTOS_TRACE_PAIRED
++        if (sporadic_count == 1u)
++            serial_log_puts(&probe_log, "[rt] paired requester sporadic SC configured\n");
+ #endif
+         serial_log_puts(&probe_log, install_status == 0u ?
+             AOS_CHILD_SPAWN_MARKER_ROOT_FAULT_EP_INSTALLED :

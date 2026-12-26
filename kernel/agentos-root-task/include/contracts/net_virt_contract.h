@@ -19,7 +19,9 @@
  *     sel4_msg_t.data (opcode in sel4_msg_t.opcode / the message label).
  *   - KICK signals net_virt's bound notification using a root-minted
  *     send-only cap, badged 1 or 2 for the guest client. Signals remain
- *     pending until received and may combine with the native-client badge.
+ *     pending until received and may combine with native and driver badges.
+ *   - The NIC driver signals RX availability on that same notification.
+ *     Its grant cannot send endpoint messages or request attachment.
  *   - net_virt signals the owning VMM's bound notification with
  *     NET_VIRT_VMM_WAKE_BADGE when RX active has frames. Notification badges
  *     take precedence over IPC message tags, which may be stale.
@@ -55,6 +57,13 @@
 #define NET_VIRT_NATIVE_WAKE_BADGE UINT64_C(0x40000000)
 /* Version 5 extends persistent wakeups to guest clients. */
 #define NET_VIRT_GUEST_WAKE_MASK UINT64_C(3)
+#define NET_VIRT_DRIVER_WAKE_BADGE UINT64_C(0x20000000)
+static inline int net_virt_is_wake(uint64_t badge)
+{
+    const uint64_t mask = NET_VIRT_DRIVER_WAKE_BADGE |
+                          NET_VIRT_NATIVE_WAKE_BADGE | NET_VIRT_GUEST_WAKE_MASK;
+    return badge != 0 && !(badge & ~mask);
+}
 #define NET_VIRT_VMM_WAKE_BADGE (UINT64_C(1) << 59)
 
 /* ── Opcodes / labels ─────────────────────────────────────────────────── */
@@ -86,7 +95,7 @@ typedef struct __attribute__((packed)) {
     uint8_t mac[6];
     uint8_t _pad[2];
 } net_virt_rebind_reply_t;
-/* NBSend, VMM -> net_virt: guest queues changed (see header comment). */
+/* Reserved legacy endpoint label. Current clients signal a notification. */
 #define NET_VIRT_EVENT_KICK             0x2210u
 
 /* ── Status codes (net_virt_attach_reply_t.status) ────────────────────── */

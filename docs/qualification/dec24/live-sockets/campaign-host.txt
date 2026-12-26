@@ -1,0 +1,155 @@
+test cmd_test::qualification::handoff::checkpoint::relay::tests::report_ranges_without_accepting_ambiguous_data ... ok
+test cmd_test::qualification::receiver_series::fence::campaign_paths_are_unique_local_directories ... ok
+test cmd_test::qualification::receiver_series::fence::tests::bind_resource_profiles ... ok
+test cmd_test::qualification::receiver_series::fence::tests::bind_resource_and_guest_receipts ... ok
+test cmd_test::qualification::reserved_events::tests::reserved_short_write_is_terminal ... ok
+test cmd_test::qualification::reserved_events::tests::reserved_concurrent_stream_and_exhaustion ... ok
+test result: ok. 405 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 4.62s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.12s
+test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 4 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 102 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 105 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+[policy-check] repository language and UI policy passed
+PASS: tests/test_snapshot_sched.c
+PASS: tests/test_proc_server.c
+PASS: tests/test_serial_pd.c
+PASS: tests/test_framebuffer_pd.c
+PASS: retired framebuffer rejects hardware creation without consuming slots
+PASS: tests/test_framebuffer_unsupported_hardware.c
+PASS: tests/test_guest_contract.c
+PASS: tests/test_vm_multi_guest.c
+PASS: tests/test_e13_agent_boot.c
+PASS: tests/vibe/test_vibeos_contract.c
+PASS: log UART round-trip, badge ownership, slot reuse, framing, chunking, per-client lines, bounded corrupt rings, exhaustion
+PASS: tests/platform/test_log_serial.c
+PASS: tests/platform/test_net_virt_pump.c
+PASS: tests/platform/test_arm_vtimer.c
+PASS: tests/platform/test_net_rx_drain.c
+PASS: tests/platform/test_net_host_fanout.c
+PASS: tests/platform/test_inspect_snapshot.c
+PASS: tests/platform/test_virtio_net_guest_path.c
+PASS: tests/platform/test_gpa_translate.c
+PASS: tests/platform/test_guest_vmm_runtime.c
+PASS: teardown retains RAM during drain and retries partial revocation without stale callbacks
+PASS: tests/platform/test_native_net_client.c
+PASS: tests/platform/test_cc_retry_cache.c
+PASS: virtualizer authority rejects spoofed identity/media (384 cases)
+PASS: tests/platform/test_cc_vm_client.c
+PASS: tests/platform/test_guest_memory_layout.c
+PASS: tests/platform/test_blk_virt_pump.c
+PASS: tests/platform/test_virtio_blk_chunk.c
+test result: ok. 405 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 2.13s
+PASS: xtask focused unit tests
+PASS: fragmented lines, length framing, invalid/oversized recovery, backpressure, corrupt queue
+PASS: log producer exact bytes, wrap, full/partial drop, invalid cursors, bounded scan
+PASS: graphics transactions reject partial commits, wrong owners, out-of-order stages and replay
+PASS: framebuffer generations preserve identity, retire old mappings and leave peer usable
+PASS: exact framebuffer pixels, committed snapshots, client separation, stale handles, queue backpressure/wrap/bounds
+PASS: bounded immutable frame snapshots, selection, authorization, chunks, stale cookies and response ownership
+PASS: stopped RX ownership, wrap, alias and chain validation
+PASS: ARM reconstruction publishes only complete state and retains failed cleanup ownership
+PASS: CPU baseline admission, bounded CPUID features and unsupported leaves
+PASS: x86 composition has unique identities, private runner pairs and lifecycle routes
+PASS: x86 composition has unique identities, private runner pairs and lifecycle routes
+PASS: VM manager binds CREATE identities across control, input, drain and recreation
+PASS: valid narrowing subset accepted
+PASS: rights equal to the parent's accepted (endowment is not a loan)
+PASS: unknown parent_slot rejected
+PASS: kind mismatch on matching slot rejected
+PASS: rights escalation beyond parent's mask rejected
+PASS: zero-count endowment rejected
+PASS: count exceeding AOS_ENDOWMENT_MAX_CAPS rejected
+PASS: version mismatch rejected
+PASS: NULL arguments rejected without crashing
+PASS: well-formed blob validates
+PASS: blob shorter than header rejected
+PASS: declared count exceeding len rejected without over-reading
+PASS: wrong magic rejected
+PASS: wrong version rejected
+PASS: count == 0 rejected (empty manifest is not "nothing to verify")
+PASS: count exceeding AOS_BOOT_MANIFEST_MAX_PDS rejected
+PASS: huge count rejected via MAX_PDS bound, no overflow/over-read
+PASS: find returns the right entry by name, NULL when absent
+PASS: 48-byte non-NUL-terminated name matched without over-read
+PASS: test_trust_anchor
+PASS: test_cap_lease
+PASS: guest scheduling uses owner-specific caps and fixed policy, fails closed and cleans scratch copies
+PASS: guest scheduling uses owner-specific caps and fixed policy, fails closed and cleans scratch copies
+PASS: guest scheduling uses owner-specific caps and fixed policy, fails closed and cleans scratch copies
+PASS: guest scheduling uses owner-specific caps and fixed policy, fails closed and cleans scratch copies
+PASS: fixed guest GIC mapping, peer preservation and fail-closed scratch cleanup
+PASS: private paging rebuild, ASID assignment, bounded table allocation and failure recovery
+PASS: RX accounting counts published guest chains, excludes backlog/drops and handles wrap
+PASS: guest execution reconstruction, exact private authority, publication and recovery from every failure
+PASS: guest execution reconstruction, exact private authority, publication and recovery from every failure
+PASS: retired ARM fault handlers cannot dispatch; fresh generations reuse their ranges
+PASS: x86 private objects, EPT reconstruction/binding failure propagation and bounded RAM/ROM grants
+PASS: released and upstream ARM kernel layouts translate entry, tail and shared blocks
+PASS: fresh x86 RAM, exact ROM restoration, read-only mappings and every failure boundary
+PASS: 11 reconstruction failures, ambiguous REBIND ownership, 8 cleanup retry boundaries, terminal rejection and two generations
+PASS: x86 drain/detach ordering, every revoke failure, partial-release retry and retired-memory protection
+PASS: x86 control framing, notification dispatch, suspend/resume and terminal retries
+PASS: x86 control framing, notification dispatch, suspend/resume and terminal retries
+PASS: x86 control framing, notification dispatch, suspend/resume and terminal retries
+PASS: x86 profile binds provisioned resources, command line and golden SHA-256 artifacts
+PASS: host virtio MMIO/PCI registers, queue bounds, DMA addresses and notifications
+PASS: modern virtio PCI capabilities, 64-bit BARs and bounded resource spans
+PASS: CC startup ABI, DMA page isolation and PCI mapped spans
+PASS: CC control handshake, close retention, reset and rejected events
+PASS: private PCI config, PM timer decoding, firmware directory/E820 and rejected I/O
+PASS: private APIC timer, bounded page walks and 32-bit MMIO MOV decoding
+PASS: bounded IPI destinations, INIT reset, deassert, one-shot SIPI and explicit native startup work
+PASS: runner sequencing, exact exit snapshots, notification bounds and failed-entry latch
+PASS: runner client validates full reply before publication and never retries ambiguous execution
+PASS: production runner server rejects malformed IPC, executes once and replies with exact snapshots
+PASS: production runner server rejects malformed IPC, executes once and replies with exact snapshots
+PASS: separate runner owners, out-of-order registration, duplicate rejection without mutation
+PASS: independent PCI media descriptions and disjoint register/DMA regions
+PASS: bounded fw_cfg REP input, cross-page and reverse delivery, A/D bits and atomic rejection
+PASS: RTC elapsed calendar, SET transactions, formats, leap years, flags and rejection
+PASS: x86 MADT/SSDT exact bytes, capacity, CPU identities and checksums
+PASS: UART exact bytes, backpressure, I/O failures and closed frontend admission
+PASS: private IOAPIC register policy, masked edges, level EOI/reassertion and LAPIC isolation
+PASS: fw_cfg ACPI directory, bounded relocations, root/table checksums and PM contract
+PASS: fw_cfg ACPI directory, bounded relocations, root/table checksums and PM contract
+PASS: GP error-code/RIP semantics, pending IRQ preservation and event priority
+PASS: shared libvmm negotiation, required GPA binding, IRQ ack, reset and rejection
+PASS: receive chain preflight, input retention, publication and index wrap
+PASS: private PCI BAR, queue ownership, GPA bounds, INTx masking, ACK and reset
+PASS: x86 virtio aperture, subword config, GPA mapping and IOAPIC level/ACK/reset
+PASS: bus retirement ignores inaccessible old devices/controller/RAM and admits fresh registrations
+PASS: console RX and TX retain pending causes without duplicate injection
+PASS: console drain safety, fresh TX/RX and isolation across recreated devices
+PASS: block rebind adoption, fresh descriptor reads and failed-registration cleanup
+PASS: network TX/RX, retirement, failed adoption cleanup and fresh device generations
+PASS: network TX/RX, retirement, failed adoption cleanup and fresh device generations
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+PASS: GPU adoption retires old state, rejects stale ownership and cleans failed registration
+PASS: virtio GPU 2D commands produce exact committed framebuffer pixels; bounds, backing, fences, failure and reset
+PASS: shared-memory probes, byte config accesses, persistent IRQ level, partial ACK and reset
+PASS: real virtio-net MAC config retains each byte through MMIO
+PASS: input adoption preserves events, rejects stale ownership and cleans partial registration
+PASS: input rebind fences old requests, preserves peer, rejects stale generation and dirty frames
+PASS: input isolation, release, backpressure, wrap and terminal detach with protected retired memory
+PASS: actual virtio-input discovery, exact events, isolation, backpressure, reset and quiescence
+PASS: input CLI exact signed events, complete batches, backpressure and reply validation
+PASS: guest evdev checker requires exact key/button/motion values and packet boundaries
+PASS: console CLI preserves every byte and rejects invalid replies
+PASS: block drain, chunked reads, overlapping RMW, errors, stopped admission and timely completion wakes
+PASS: VNET v2 graph, next hops, downstream prefixes, ARP, ICMP/MTU, atomic control, RX ownership and isolation
+PASS: durable VNET journal crash boundaries, corruption, locking and retired identities

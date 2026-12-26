@@ -1,0 +1,19 @@
+--- a/services/entropy-service/entropy_svc.c
++++ b/services/entropy-service/entropy_svc.c
+@@ -348,3 +348,6 @@
+ {
+-    (void)badge; (void)ctx;
++    (void)ctx;
++    seL4_Word extra = seL4_GetBadge(0);
++    seL4_SetCap(0, 0);
++    if (!badge || extra != 0) return SEL4_ERR_INVALID_OP;
+
+--- a/tests/platform/pc99_ipc.c
++++ b/tests/platform/pc99_ipc.c
+@@ -14,4 +14,5 @@
+     _sel4_msg_to_mrs(&req);
++    seL4_SetCap(0, PD_CNODE_SLOT_ENTROPY_PD_EP);
+     seL4_MessageInfo_t reply = seL4_Call(PD_CNODE_SLOT_ENTROPY_PD_EP,
+-        seL4_MessageInfo_new(MSG_ENTROPY_GET, 0, 0, _SEL4_MR_COUNT));
++        seL4_MessageInfo_new(MSG_ENTROPY_GET, 0, 1, _SEL4_MR_COUNT));
+     return seL4_MessageInfo_get_length(reply) == _SEL4_MR_COUNT &&

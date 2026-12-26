@@ -1,0 +1,20 @@
+{"event":{"bytes":3239936,"cfg_sha256":"3ebb2b2ca552464a10ece37e619034c8b49d0d86bf0b4bc8ca28a1df0bfb20ad","loader":"2.12","packages":["d8110b97b6fb6da40449c74b9cb527f02965dffaae8344399a711617f5a69249","07ef0179d3cfa36adc9f75f7710984aa5693cb587b319b2c7f48fcda939be703","588adef32c4e4cb41f3cb82a0d0d24e5200e69071f4febeda91a84889217b2d1","9dbe44fb101e428c674b299011d1f20248222ce781e7f9bd2d0336a3b39520b1"],"slot_sha256":"827caa9e6c22f13e1a3675b0aa00c1f469ee1ef8c6f2bcc8fe903ecb65af240b","tool":"/var/tmp/aos-cOOF3Z/.tmp81F8Wu/2.12/usr/bin/grub-mkstandalone (GRUB) 2.12-1ubuntu7"},"us":80183058}
+{"event":{"bytes":3862528,"cfg_sha256":"08b6f6f84a8f8f41e1acb7ae7d22bdf1ce0e8cd60eb3e89ea3a7bdc5f81227ed","loader":"2.14","packages":["d8110b97b6fb6da40449c74b9cb527f02965dffaae8344399a711617f5a69249","07ef0179d3cfa36adc9f75f7710984aa5693cb587b319b2c7f48fcda939be703","588adef32c4e4cb41f3cb82a0d0d24e5200e69071f4febeda91a84889217b2d1","9dbe44fb101e428c674b299011d1f20248222ce781e7f9bd2d0336a3b39520b1"],"slot_sha256":"2f68aa27e89e4c045db21e8aed0347780a8efa5122491ee470bfb9a0a1a059a4","tool":"/var/tmp/aos-cOOF3Z/.tmp81F8Wu/2.14/usr/bin/grub-mkstandalone (GRUB) 2.14-2ubuntu2.1"},"us":80233710}
+{"event":{"console_sha256":"5ba992f3612e7c2b3926452022bbf2833b1c2221e234eb0f7b68bc875a5cf153","qemu_pid":4099915,"stage":"root"},"us":246092761}
+{"event":{"efi_checked":"root","esp_sha256":"d91b9ac3e8fc15bd2065c91b6b4c09ea946c20162de084ea5547da690734d73c","mbr_sha256":"89f73a0957f40dac1d379701036b894543aeb39013bb607cbe18465a33396f55"},"us":246266077}
+{"event":{"elapsed_ms":236023,"passed":"session"},"us":482314241}
+{"event":{"console_sha256":"ae9be9c27be1f73dfd56a879c775caee2efa1cfa126f28babd416031046a0a6e","pty_sha256":"44aa95a7d7299c1f73e435bd9d53e1d233d3f7a4e8e04fc00f90a809d401469f","qemu_pid":222242,"stage":"session"},"us":482323853}
+{"event":{"efi_checked":"session","esp_sha256":"3a1e05f61958172c7e67ff0293cca2d09e191909ec9b4a57b24809ff8b39ad28","mbr_sha256":"89f73a0957f40dac1d379701036b894543aeb39013bb607cbe18465a33396f55"},"us":482480371}
+{"event":{"authenticated_loader":"2.12","boot":"session"},"us":482500353}
+{"event":{"damaged_loader_refused":true},"us":482514030}
+{"event":{"offset":8593066496,"readback":"2f68aa27e89e4c045db21e8aed0347780a8efa5122491ee470bfb9a0a1a059a4","upgraded":true},"us":482540298}
+{"event":{"elapsed_ms":200368,"passed":"restart"},"us":682918854}
+{"event":{"console_sha256":"447f59515b859b4cfa1a4a26875db017412192266df2f5b55a5d64dbee387730","pty_sha256":"194566256cb198b5b7655c482a11b9463c2d1d789a3a807d1058668dd7d6177d","qemu_pid":709767,"stage":"restart"},"us":682928093}
+{"event":{"efi_checked":"restart","esp_sha256":"319e7f478344fa991bf292585a39e027e1c4537d59d47c8a88e00460446fb044","mbr_sha256":"89f73a0957f40dac1d379701036b894543aeb39013bb607cbe18465a33396f55"},"us":683100835}
+{"event":{"authenticated_loader":"2.14","boot":"restart"},"us":683120368}
+{"event":{"offset":8593066496,"readback":"827caa9e6c22f13e1a3675b0aa00c1f469ee1ef8c6f2bcc8fe903ecb65af240b","upgraded":false},"us":683147573}
+{"event":{"elapsed_ms":226109,"passed":"rollback"},"us":909265660}
+{"event":{"console_sha256":"f58083a50bc1b48a2ea98324dbae2befc06798407c23a5cf70f4ae4a594915d2","pty_sha256":"836cbffd8acdb5502c5ba2dc4c3d9fda6e3631a050ad580a5efcf6e1dee16a49","qemu_pid":1104711,"stage":"rollback"},"us":909270336}
+{"event":{"efi_checked":"rollback","esp_sha256":"3a1e05f61958172c7e67ff0293cca2d09e191909ec9b4a57b24809ff8b39ad28","mbr_sha256":"89f73a0957f40dac1d379701036b894543aeb39013bb607cbe18465a33396f55"},"us":909412085}
+{"event":{"authenticated_loader":"2.12","boot":"rollback"},"us":909431192}
+{"event":{"identity":[["b7fc7788-8293-48ff-aac4-7ebdcb2c979c","dd6e5316261c4816b976b88dc19e3c7a","dfa833f0-8c2c-44c4-9dc7-48b836e05985"],["3d05277d-1a27-4d43-bcfd-d6d73c116d9f","dd6e5316261c4816b976b88dc19e3c7a","dfa833f0-8c2c-44c4-9dc7-48b836e05985"],["922b96cd-6449-4f4f-9558-efc6281fbe27","dd6e5316261c4816b976b88dc19e3c7a","dfa833f0-8c2c-44c4-9dc7-48b836e05985"]],"qemu_pids":[4099915,222242,709767,1104711],"shutdowns":3},"us":909435837}

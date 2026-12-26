@@ -12,11 +12,10 @@
  * Makefile-appended variants (guest_vmm_secondary, fault_inject,
  * test_runner + event_bus); a bundle entry with no row here is never started,
  * and a row here with no bundle entry fails at ELF load.  Museum PDs
- * (docs/TCB.md) are intentionally absent from both
- * (MAC task_56eae59d9aa94d2d9d047f03fc9d22ad), and the non-TCB service PDs
+ * (docs/TCB.md) are intentionally absent from both, and the non-TCB service PDs
  * that used to ride along (controller, event_bus, init_agent, agentfs,
- * vfs_server, net_server, framebuffer_pd, usb_pd) were dropped by MAC
- * task_f95d118416a24fa484c2c43f0d955b56. CC now calls vm_manager directly.
+ * vfs_server, net_server, framebuffer_pd, usb_pd) were dropped.
+ * CC now calls vm_manager directly.
  * The native operator session is a bounded read-only serial client.
  *
  * ── Priority DAG ──────────────────────────────────────────────────────────────
@@ -75,7 +74,7 @@
 #define AOS_TEST_PD_EXTRA (1u + AOS_INPUT_PD_EXTRA + AOS_DISPLAY_PD_EXTRA)
 #elif defined(AGENTOS_SEL4_TEST_IMAGE)
 #define AOS_TEST_PD_EXTRA (2u + AOS_INPUT_PD_EXTRA)
-#elif defined(AGENTOS_NATIVE_RUST_TEST)
+#elif defined(AGENTOS_NATIVE_RUST_TEST) || defined(AGENTOS_RECEIVER_IPC)
 #define AOS_TEST_PD_EXTRA (2u + AOS_INPUT_PD_EXTRA)
 #elif defined(AGENTOS_CAP_LEND_TEST)
 /* T5: cap_lend_lender + cap_lend_borrower, test image only (see
@@ -254,8 +253,7 @@ const system_desc_t system_desc_aarch64 = {
 
         /* pd[7] — net_pd (prio 207; host virtio-net driver)
          * Owns the host virtio-net device (frame + IRQ).  Its only client is
-         * net_virt, whose listen EP it holds to NBSend RX_READY; it never
-         * talks to a VMM. */
+         * net_virt. Root grants only notification send rights for RX. */
         {
             .name           = "net_pd",
             .elf_path       = "net_pd.elf",
@@ -263,20 +261,19 @@ const system_desc_t system_desc_aarch64 = {
             .cnode_size_bits = 10u,
             .priority       = 207u,
             .self_svc_id    = SVC_ID_NET_PD,
-            .init_ep_count  = 3u,
+            .init_ep_count  = 2u,
             .init_eps = {
                 { SVC_ID_NAMESERVER, PD_CNODE_SLOT_NAMESERVER_EP },
                 { SVC_ID_LOG_DRAIN,  PD_CNODE_SLOT_LOG_DRAIN_EP  },
-                { SVC_ID_NET_VIRT,   PD_CNODE_SLOT_NET_VIRT_EP   },
             },
             .irq_count =
-#if defined(AGENTOS_GUEST_PRIMARY) || defined(AGENTOS_GUEST_SECONDARY)
+#if defined(AGENTOS_GUEST_PRIMARY) || defined(AGENTOS_GUEST_SECONDARY) || defined(AGENTOS_TILE_NET)
                               1u,
 #else
                               0u,
 #endif
             .irqs = {
-#if defined(AGENTOS_GUEST_PRIMARY) || defined(AGENTOS_GUEST_SECONDARY)
+#if defined(AGENTOS_GUEST_PRIMARY) || defined(AGENTOS_GUEST_SECONDARY) || defined(AGENTOS_TILE_NET)
                 { .irq_number = 64u, .ntfn_badge = 0x80000000u,
                   .name = "host-net-bus16" },
 #endif
@@ -633,7 +630,7 @@ const system_desc_t system_desc_aarch64 = {
         },
 #endif
 
-#ifdef AGENTOS_NATIVE_RUST_TEST
+#if defined(AGENTOS_NATIVE_RUST_TEST) || defined(AGENTOS_RECEIVER_IPC)
         /* No device frames, IRQs or guest capabilities in either test PD. */
         {
             .name = "native_rust_probe",
@@ -642,10 +639,12 @@ const system_desc_t system_desc_aarch64 = {
             .cnode_size_bits = 8u,
             .priority = 245u,
             .self_svc_id = SVC_ID_NATIVE_RUST_PROBE,
+#ifdef AGENTOS_NATIVE_RUST_TEST
             .init_ep_count = 1u,
             .init_eps = {
                 { SVC_ID_NET_VIRT, PD_CNODE_SLOT_NET_VIRT_EP },
             },
+#endif
         },
         {
             .name = "native_rust_client",
@@ -719,12 +718,22 @@ const system_desc_t system_desc_aarch64 = {
         {
             .name = "child_spawn_parent",
             .elf_path = "child_spawn_parent.elf",
+#ifdef CM5_AUTH
+            .stack_size = 0x10000u,
+#else
             .stack_size = 0x4000u,
+#endif
             .cnode_size_bits = AOS_CHILD_SPAWN_PARENT_CNODE_BITS,
             .priority = 150u,
             .self_svc_id = 0u,
+#ifdef AGENTOS_TILE_NET
+            .init_ep_count = 2u,
+            .init_eps = {
+                { SVC_ID_NET_VIRT, PD_CNODE_SLOT_NET_VIRT_EP },
+#else
             .init_ep_count = 1u,
             .init_eps = {
+#endif
                 { SVC_ID_SERIAL, PD_CNODE_SLOT_SERIAL_EP },
             },
         },

@@ -1,0 +1,16 @@
+Use the ordinary TLS 1.3 executable on loopback with a disposable CA.
+Show previous admission of an ambiguous credential before correction.
+Require a single role DNS SAN and independent keys for the coordinator
+and all six workers. Reject aliases, including after the first holder
+disconnects. Accept the original leaf on rejoin. A new or reissued
+certificate must fail on a live job. Bind the ordered cohort to saved
+results and reject worker or coordinator substitution before reuse.
+Verify normal recovery, CPU and software Vulkan output, the same-boot
+hardware refusal and a live mixed Arm/x86-64 guest network.
+These checks do not attest a physical device or prevent key cloning.
+
+Restart refinement after the first real credential substitutions
+Allow no welcome to a replacement certificate during restart and no
+listening socket with a changed coordinator. Commit the complete roster
+before the first map, fail closed on damaged or missing roster metadata
+in a populated directory and verify recovery with the original leaves.

@@ -1,0 +1,8 @@
+gcc
+IPC codec: 25600 fixed-width vectors passed
+gcc -DAOS_ALIGNED_LAB
+IPC codec: 25600 fixed-width vectors passed
+clang
+IPC codec: 25600 fixed-width vectors passed
+clang -DAOS_ALIGNED_LAB
+IPC codec: 25600 fixed-width vectors passed

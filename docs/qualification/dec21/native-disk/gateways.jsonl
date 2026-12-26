@@ -1,0 +1,22 @@
+{"event":{"armvirt":"c44f68ae35fd9ade546c764b63047560846414b7b677788fe56efb52ec2b84b9","managed":false,"pc99":"7636a9ac11d7415c007fba2713ddc3fefcf97fba2778877fd2156051400f4d5a","stage":"prepared","uboot":"32e8c3860a76803ce4ae69c3be5ab864eb7189887b269401512505d5e635ae33"},"us":28238382}
+{"event":{"reason":"AOS load refused","rejected":"native-missing","shutdown":"QMP quit"},"us":28571676}
+{"event":{"reason":"AOS hash refused","rejected":"native-changed","shutdown":"QMP quit"},"us":28911887}
+{"event":{"reason":"AOS size refused","rejected":"native-extended","shutdown":"QMP quit"},"us":29247201}
+{"event":{"reason":"AOS load refused","rejected":"loader-missing","shutdown":"QMP quit"},"us":29555154}
+{"event":{"reason":"AOS hash refused","rejected":"loader-changed","shutdown":"QMP quit"},"us":29888814}
+{"event":{"reason":"AOS size refused","rejected":"loader-extended","shutdown":"QMP quit"},"us":30211657}
+{"event":{"boot":"gw-pc-1","identity":"e74041944fb610548e9d56f2335e92e8f4c3e537c71d3afa7232f7c2f67a6b2c","instance":"e74041944fb610548e9d56f2335e92e8f4c3e537c71d3afa7232f7c2f67a6b2c-1-5539c38fd3838526833d8d836c63d69f","node":"pc99","pid":3505742},"us":47252516}
+{"event":{"boot":"gw-arm-1","identity":"b6daf274cde2eee7c3417d48fffcdddac8bd42146a6a56528cb440a7b05906a0","instance":"b6daf274cde2eee7c3417d48fffcdddac8bd42146a6a56528cb440a7b05906a0-1-a3ffa6a5f574e26a7a7e3b14ca9c8af6","node":"armvirt","pid":3527721},"us":50852885}
+{"event":{"board_still_live":true,"lost_gateway":"pc-1","pause_receipt":false},"us":51349338}
+{"event":{"arm_list":true,"survivor":"arm-1"},"us":51370371}
+{"event":{"reaped_and_revoked":"pc-1"},"us":51429403}
+{"event":{"boot":"gw-pc-2","identity":"e74041944fb610548e9d56f2335e92e8f4c3e537c71d3afa7232f7c2f67a6b2c","instance":"e74041944fb610548e9d56f2335e92e8f4c3e537c71d3afa7232f7c2f67a6b2c-2-574908a35da215a295f403fd5ee4c5a3","node":"pc99","pid":3539374},"us":61048444}
+{"event":{"board_still_live":true,"lost_gateway":"arm-1","pause_receipt":false},"us":61557239}
+{"event":{"qmp_running":true,"survivor":"pc-2"},"us":61569074}
+{"event":{"reaped_and_revoked":"arm-1"},"us":61637174}
+{"event":{"boot":"gw-arm-2","identity":"b6daf274cde2eee7c3417d48fffcdddac8bd42146a6a56528cb440a7b05906a0","instance":"b6daf274cde2eee7c3417d48fffcdddac8bd42146a6a56528cb440a7b05906a0-2-9eae981d902b7a411947ef5ae205e2ec","node":"armvirt","pid":3566215},"us":66218091}
+{"event":{"arm_list":false,"replay_denied":true,"resumed":"pc-2"},"us":66850590}
+{"event":{"arm_list":true,"replay_denied":true,"resumed":"arm-2"},"us":67161529}
+{"event":{"reaped_and_revoked":"pc-2"},"us":67243380}
+{"event":{"reaped_and_revoked":"arm-2"},"us":67312876}
+{"event":{"armvirt":"c44f68ae35fd9ade546c764b63047560846414b7b677788fe56efb52ec2b84b9","pc99":"7636a9ac11d7415c007fba2713ddc3fefcf97fba2778877fd2156051400f4d5a","stage":"after-restart","uboot":"32e8c3860a76803ce4ae69c3be5ab864eb7189887b269401512505d5e635ae33"},"us":71641502}

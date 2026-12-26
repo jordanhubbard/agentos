@@ -1,0 +1,6 @@
+--- a/xtask/src/qualification/quorum/membership/gateway/guest/loss.rs
++++ b/xtask/src/qualification/quorum/membership/gateway/guest/loss.rs
+@@ -353,2 +353,3 @@
+         authority::Step::Publish.apply(run, &mut store, id, &quarantined, &publish, true)?;
++        ensure!(output(store.ctl("controller").args(["put",&format!("nodes/disk/{id}"),"foreign"]))?=="OK","digest injection failed");
+         // A confined client's stdout cannot authorize a replacement boot.

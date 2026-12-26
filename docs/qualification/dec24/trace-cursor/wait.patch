@@ -1,0 +1,67 @@
+diff --git a/tests/child-spawn/parent_pd.c b/tests/child-spawn/parent_pd.c
+index f67175af0d..4d53598610 100644
+--- a/tests/child-spawn/parent_pd.c
++++ b/tests/child-spawn/parent_pd.c
+@@ -211,6 +211,18 @@ static void report_peer(const char *prefix, unsigned trace, const struct peer_ti
+     serial_log_putc(&log_channel, '\n');
+ }
+ 
++#ifdef AGENTOS_TRACE_PAIRED
++/* Single producer. A higher priority consumer can preempt this thread.
++ * Never sleep on the sink, which may have exhausted its budget or died. */
++static int cursor_complete(aos_log_ring_t *ring, uint64_t start, uint64_t limit)
++{
++    uint32_t target = ring->head;
++    while (__atomic_load_n(&ring->tail, __ATOMIC_ACQUIRE) != target)
++        if (ticks() - start >= limit) return 0;
++    return ticks() - start < limit;
++}
++#endif
++
+ /* Withhold this producer's notification. Prove the real collector has
+  * made no progress across a separate, validated service call. */
+ static void stalled_drain(sel4_msg_t *req)
+@@ -231,6 +243,14 @@ static void stalled_drain(sel4_msg_t *req)
+     for (unsigned i = 0; i < 32; i++)
+         if (aos_log_ring_write(ring, "drop\n"))
+             fail("[child-spawn-parent] FAIL overwrote retained trace\n");
++#ifdef AGENTOS_TRACE_PAIRED
++    start = ticks();
++    if (cursor_complete(ring, start, AOS_CHILD_PEER_HZ / 100u) ||
++        ticks() - start < AOS_CHILD_PEER_HZ / 100u ||
++        ticks() - start >= AOS_CHILD_PEER_HZ ||
++        __atomic_load_n(&ring->tail, __ATOMIC_ACQUIRE) != tail)
++        fail("[child-spawn-parent] FAIL cursor timeout\n");
++#endif
+     sel4_msg_t reply = {0};
+     start = ticks();
+     sel4_call(log_channel.ep, req, &reply);
+@@ -248,7 +268,11 @@ static void stalled_drain(sel4_msg_t *req)
+             fail("[child-spawn-parent] FAIL collector restart\n");
+         seL4_Yield();
+     }
+-    const char recovered[] = "service progressed during stall and trace recovered\n";
++    const char recovered[] = "service progressed during stall and trace recovered\n"
++#ifdef AGENTOS_TRACE_PAIRED
++        "cursor expired under withheld notification\n"
++#endif
++        ;
+     if (aos_log_ring_write(ring, recovered) != sizeof(recovered)-1)
+         fail("[child-spawn-parent] FAIL collector recovery append\n");
+     seL4_Signal(AOS_LOG_NOTIFY_CAP);
+@@ -301,10 +325,15 @@ static void batch_probe(unsigned generation, sel4_msg_t *req)
+                 fail("[child-spawn-parent] FAIL batch write\n");
+ #endif
+             seL4_Signal(AOS_LOG_NOTIFY_CAP);
++#ifdef AGENTOS_TRACE_PAIRED
++            if (!cursor_complete(ring, start, AOS_CHILD_PEER_HZ))
++                fail("[child-spawn-parent] FAIL cursor deadline\n");
++#else
+             while (__atomic_load_n(&ring->tail, __ATOMIC_ACQUIRE) != ring->head) {
+                 if (ticks() - start >= AOS_CHILD_PEER_HZ) break;
+                 seL4_Yield();
+             }
++#endif
+         }
+         uint64_t finished = ticks();
+         uint64_t elapsed = finished - start;

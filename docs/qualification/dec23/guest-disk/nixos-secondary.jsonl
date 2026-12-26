@@ -1,0 +1,7 @@
+{"event":{"elapsed_ms":987,"passed":"fetch"},"us":1021921}
+{"event":{"elapsed_ms":71309,"passed":"write"},"us":73827256}
+{"event":{"phase":"write","unassigned_bytes_checked":1048576,"unassigned_sha256":"15121a680081c6f2699bc889ce53bf9f40a95fc347c2923cbf5a24c50f0446ae"},"us":73835175}
+{"event":{"console_sha256":"937aaa5f0de0a478fe65ab723045822813ddfa374624c686c08a4647c99450d5","disk_bytes_checked":4294967296,"phase":"write","qemu_pid":1952899,"witness":"2c04e3a2175218e105531c92eb04f8ebd1a68b1adbf0ab6ebd6fd7eff0c3e3f1"},"us":74640033}
+{"event":{"elapsed_ms":68170,"passed":"deny"},"us":142816180}
+{"event":{"phase":"deny","unassigned_bytes_checked":1048576,"unassigned_sha256":"15121a680081c6f2699bc889ce53bf9f40a95fc347c2923cbf5a24c50f0446ae"},"us":142823212}
+{"event":{"console_sha256":"4c66830f83ef23baa819203188e3a5d24aba9857e6ff7d4f6f21b21b2b1e9b4d","disk_bytes_checked":4294967296,"phase":"deny","qemu_pid":2091927,"witness":"2c04e3a2175218e105531c92eb04f8ebd1a68b1adbf0ab6ebd6fd7eff0c3e3f1"},"us":143486880}

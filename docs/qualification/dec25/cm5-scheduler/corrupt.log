@@ -1,0 +1,5 @@
+{"map":1,"tiles":6,"retries":0,"completed":[1,1,1,1,1,1]}
+{"stage":"cpu","generated":false,"words":24,"verified":true}
+{"map":2,"tiles":6,"retries":0,"completed":[1,1,1,1,1,1]}
+{"stage":"compute","generated":false,"words":24,"verified":false}
+{"backend":"software","ranks":6,"cpu_workers":24,"status":1}

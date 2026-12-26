@@ -1,0 +1,304 @@
+[xtask:test] peer timing {"baseline_max":2687536,"baseline_median":5383.0,"baseline_p99":2674468,"calls_per_sample":1,"hz":62500000,"median_rate_loss":0.031311858916681645,"p99_latency_increase":-0.06091678793689059,"pairs":100,"peak_phases":[{"generation":80,"ipc":5219,"notify":0,"traced":0,"validation_and_publish":2682317},{"generation":45,"ipc":4768,"notify":0,"traced":1,"validation_and_publish":2612778}],"traced_max":2617546,"traced_median":5557.0,"traced_p99":2511548,"within_cost_target":true}
+[xtask:test] batch timing {"baseline_max":15643315,"baseline_median":3206701.5,"baseline_p99":15203710,"calls_per_sample":64,"hz":62500000,"median_rate_loss":0.015816989371859713,"p99_latency_increase":0.39993310843208674,"pairs":100,"traced_max":21987844,"traced_median":3258237.0,"traced_p99":21284177,"within_cost_target":false}
+[xtask:test] paired timing {"baseline_max":15766660,"baseline_median":3290232.0,"baseline_p99":15220184,"calls_per_sample":65,"drain_max":22021973,"drain_p99":21793108,"hz":62500000,"median_rate_loss":-0.0018491796529949145,"p99_latency_increase":0.39897204922095564,"pairs":100,"traced_max":22008917,"traced_median":3284159.0,"traced_p99":21292612,"within_cost_target":false}
+peer-ticks 1 4235 21073
+batch-ticks 1 12482146 21987844
+peer-drain 1 22021973
+peer-ticks 2 13758 78464
+batch-ticks 2 3205835 12426728
+peer-drain 2 15712169
+peer-ticks 3 3810 4667
+batch-ticks 3 3357000 12617463
+peer-drain 3 12626940
+peer-ticks 4 16474 13667
+batch-ticks 4 15203710 6574068
+peer-drain 4 21793108
+peer-ticks 5 123345 13538
+batch-ticks 5 15643315 3284709
+peer-drain 5 6333530
+peer-ticks 6 6654 4284
+batch-ticks 6 3202637 18264172
+peer-drain 6 21472504
+peer-ticks 7 5504 8435
+batch-ticks 7 3697311 21284177
+peer-drain 7 21307814
+peer-ticks 8 4554 4351
+batch-ticks 8 8880892 12709390
+peer-drain 8 21595698
+peer-ticks 9 13837 4976
+batch-ticks 9 5957247 9114099
+peer-drain 9 9134038
+peer-ticks 10 4839 3645
+batch-ticks 10 5629292 6725281
+peer-drain 10 12359246
+peer-ticks 11 3666 5258
+batch-ticks 11 5536671 4018576
+peer-drain 11 4028810
+peer-ticks 12 4929 142672
+batch-ticks 12 6101141 3499622
+peer-drain 12 9744988
+peer-ticks 13 81039 4963
+batch-ticks 13 6251491 3296777
+peer-drain 13 3383956
+peer-ticks 14 9993 2511548
+batch-ticks 14 3474163 5938007
+peer-drain 14 11931911
+peer-ticks 15 23200 6377
+batch-ticks 15 3179976 6228801
+peer-drain 15 6278087
+peer-ticks 16 4954 33904
+batch-ticks 16 3296235 5709615
+peer-drain 16 9041076
+peer-ticks 17 3945 17648
+batch-ticks 17 3136224 3161892
+peer-drain 17 3184716
+peer-ticks 18 5370 3724
+batch-ticks 18 3153697 3341150
+peer-drain 18 6499626
+peer-ticks 19 3277 5407
+batch-ticks 19 3151463 3248697
+peer-drain 19 3259024
+peer-ticks 20 9390 6078
+batch-ticks 20 5765998 3188187
+peer-drain 20 8961893
+peer-ticks 21 72577 5965
+batch-ticks 21 5746281 3467650
+peer-drain 21 3549523
+peer-ticks 22 9075 67993
+batch-ticks 22 5753711 3260460
+peer-drain 22 9088242
+peer-ticks 23 4894 28089
+batch-ticks 23 3151035 3164507
+peer-drain 23 3199145
+peer-ticks 24 52430 13156
+batch-ticks 24 3162744 3407979
+peer-drain 24 6585364
+peer-ticks 25 3615 5299
+batch-ticks 25 3383057 3257999
+peer-drain 25 3284432
+peer-ticks 26 4848 6048
+batch-ticks 26 3358765 5882686
+peer-drain 26 9249108
+peer-ticks 27 3498 5253
+batch-ticks 27 3183137 3196721
+peer-drain 27 3206501
+peer-ticks 28 5017 38556
+batch-ticks 28 3147416 3202154
+peer-drain 28 6389259
+peer-ticks 29 34912 11335
+batch-ticks 29 3200844 5920321
+peer-drain 29 5967569
+peer-ticks 30 4828 3809
+batch-ticks 30 3220320 5773370
+peer-drain 30 9269729
+peer-ticks 31 3900 286255
+batch-ticks 31 6010268 5939393
+peer-drain 31 6230724
+peer-ticks 32 9893 115023
+batch-ticks 32 3342862 5861230
+peer-drain 32 9320786
+peer-ticks 33 3270 5193
+batch-ticks 33 3671645 3191317
+peer-drain 33 3200986
+peer-ticks 34 17287 3603
+batch-ticks 34 5830317 3211509
+peer-drain 34 9046672
+peer-ticks 35 27291 5111
+batch-ticks 35 3417762 3156780
+peer-drain 35 3190243
+peer-ticks 36 187875 3947
+batch-ticks 36 3132431 5726191
+peer-drain 36 8863397
+peer-ticks 37 4081 5083
+batch-ticks 37 5899013 3162332
+peer-drain 37 3172580
+peer-ticks 38 167947 3987
+batch-ticks 38 3160716 3285821
+peer-drain 38 6451411
+peer-ticks 39 3551 5112
+batch-ticks 39 5677677 3181228
+peer-drain 39 3191560
+peer-ticks 40 4887 8569
+batch-ticks 40 3144389 3187784
+peer-drain 40 8903672
+peer-ticks 41 3644 5225
+batch-ticks 41 3137525 3148264
+peer-drain 41 3158214
+peer-ticks 42 5471 3721
+batch-ticks 42 3163527 6337851
+peer-drain 42 9506346
+peer-ticks 43 4035 17610
+batch-ticks 43 3388125 3190242
+peer-drain 43 3219937
+peer-ticks 44 5211 12315
+batch-ticks 44 3144689 3251159
+peer-drain 44 6409573
+peer-ticks 45 14400 2617546
+batch-ticks 45 3181615 3185869
+peer-drain 45 5834771
+peer-ticks 46 38160 7551
+batch-ticks 46 3228159 3258475
+peer-drain 46 6495489
+peer-ticks 47 3854 5796
+batch-ticks 47 3144853 3162788
+peer-drain 47 3195883
+peer-ticks 48 11017 6631
+batch-ticks 48 3158732 3444811
+peer-drain 48 6611760
+peer-ticks 49 37176 6969
+batch-ticks 49 3133816 3171254
+peer-drain 49 3217082
+peer-ticks 50 5503 4685
+batch-ticks 50 3172446 3174836
+peer-drain 50 6353048
+peer-ticks 51 3638 5587
+batch-ticks 51 3161952 3172935
+peer-drain 51 3183300
+peer-ticks 52 4891 177914
+batch-ticks 52 5982604 3173619
+peer-drain 52 9335855
+peer-ticks 53 3823 5699
+batch-ticks 53 6062357 3218120
+peer-drain 53 3229140
+peer-ticks 54 5377 4348
+batch-ticks 54 3129092 3147603
+peer-drain 54 6282187
+peer-ticks 55 4252 5230
+batch-ticks 55 3148104 5806134
+peer-drain 55 6123074
+peer-ticks 56 6786 4104
+batch-ticks 56 3154755 6089309
+peer-drain 56 9249356
+peer-ticks 57 3856 5609
+batch-ticks 57 3134251 3176254
+peer-drain 57 3187159
+peer-ticks 58 2674468 4094
+batch-ticks 58 3173749 3348764
+peer-drain 58 6527521
+peer-ticks 59 2656045 4984
+batch-ticks 59 3140585 3156332
+peer-drain 59 5819071
+peer-ticks 60 5123 8163
+batch-ticks 60 3147063 5822474
+peer-drain 60 9069031
+peer-ticks 61 15358 5036
+batch-ticks 61 6100756 3183832
+peer-drain 61 3211284
+peer-ticks 62 4593 4010
+batch-ticks 62 3303197 3212064
+peer-drain 62 6520733
+peer-ticks 63 3534 5054
+batch-ticks 63 3339232 6008020
+peer-drain 63 6018219
+peer-ticks 64 47676 3841
+batch-ticks 64 6128969 6037553
+peer-drain 64 12180148
+peer-ticks 65 4238 5817
+batch-ticks 65 3164646 6051745
+peer-drain 65 6112665
+peer-ticks 66 16980 8380
+batch-ticks 66 3237383 6134562
+peer-drain 66 9381866
+peer-ticks 67 3673 5155
+batch-ticks 67 3292368 6073911
+peer-drain 67 6089328
+peer-ticks 68 4975 3653
+batch-ticks 68 3279448 3239600
+peer-drain 68 6524178
+peer-ticks 69 15487 24928
+batch-ticks 69 3192882 3172060
+peer-drain 69 3214192
+peer-ticks 70 4791 3724
+batch-ticks 70 3141728 3162848
+peer-drain 70 6309592
+peer-ticks 71 3487 4896
+batch-ticks 71 3143996 3147563
+peer-drain 71 3157080
+peer-ticks 72 4845 3771
+batch-ticks 72 3152043 3305334
+peer-drain 72 6462296
+peer-ticks 73 3521 5081
+batch-ticks 73 3127594 3167322
+peer-drain 73 3177063
+peer-ticks 74 4511 3646
+batch-ticks 74 3127135 3150495
+peer-drain 74 6282349
+peer-ticks 75 13783 4982
+batch-ticks 75 3181388 3156791
+peer-drain 75 3176987
+peer-ticks 76 4808 3717
+batch-ticks 76 3133533 3146542
+peer-drain 76 6284937
+peer-ticks 77 3947 32721
+batch-ticks 77 3165324 3164550
+peer-drain 77 3202638
+peer-ticks 78 20082 15011
+batch-ticks 78 3224052 3159739
+peer-drain 78 6400215
+peer-ticks 79 3788 6033
+batch-ticks 79 3128981 3177614
+peer-drain 79 3188861
+peer-ticks 80 2687536 6754
+batch-ticks 80 3132577 3478259
+peer-drain 80 6619186
+peer-ticks 81 11313 5821
+batch-ticks 81 3148650 3178080
+peer-drain 81 3196934
+peer-ticks 82 5548 3944
+batch-ticks 82 3144802 3242357
+peer-drain 82 6392642
+peer-ticks 83 4402 5669
+batch-ticks 83 5637714 3178628
+peer-drain 83 3190649
+peer-ticks 84 5842 4193
+batch-ticks 84 5534513 3173616
+peer-drain 84 8713830
+peer-ticks 85 8355 6002
+batch-ticks 85 3154391 5511232
+peer-drain 85 5527030
+peer-ticks 86 5313 5828
+batch-ticks 86 3178445 5569634
+peer-drain 86 8755714
+peer-ticks 87 3788 5527
+batch-ticks 87 5501986 3471104
+peer-drain 87 3481898
+peer-ticks 88 227886 16663
+batch-ticks 88 3207568 5882093
+peer-drain 88 9107319
+peer-ticks 89 8261 4943
+batch-ticks 89 3542426 5577135
+peer-drain 89 5591580
+peer-ticks 90 5391 15265
+batch-ticks 90 5536291 3508563
+peer-drain 90 9061528
+peer-ticks 91 6524 5056
+batch-ticks 91 5538987 3179536
+peer-drain 91 3192277
+peer-ticks 92 278878 3699
+batch-ticks 92 3249762 3274811
+peer-drain 92 6690243
+peer-ticks 93 322016 21228
+batch-ticks 93 5866190 3171687
+peer-drain 93 3517280
+peer-ticks 94 5389 10983
+batch-ticks 94 3712998 3211546
+peer-drain 94 6938645
+peer-ticks 95 13734 7420
+batch-ticks 95 3148283 5670169
+peer-drain 95 5692874
+peer-ticks 96 5607 4349
+batch-ticks 96 3178682 5638069
+peer-drain 96 8822437
+peer-ticks 97 4038 69185
+batch-ticks 97 5698334 3177844
+peer-drain 97 3252261
+peer-ticks 98 6007 4281
+batch-ticks 98 3162151 3161156
+peer-drain 98 6328898
+peer-ticks 99 10322 5410
+batch-ticks 99 3618611 3194078
+peer-drain 99 3211018
+peer-ticks 100 5053 3871
+batch-ticks 100 3175523 3179412
+peer-drain 100 6359651
+PASS [board=qemu_virt_aarch64]: found marker "[child-spawn-parent] OK: 100 paired serial samples below one second at 62500000 Hz + [child-spawn-parent] OK: 100 ordered batches of 64 status outcomes + [child_spawn_parent][0m producer reports incomplete writes=0x00000020 + [child_spawn_parent][0m service progressed during stall and trace recovered + [child-spawn-parent] OK: foreign slot and malformed status denied, 100 serial reply pairs under pressure + [child-spawn-parent] OK: 100 pool exhaustion and revocation cycles, absent stale caps and clean pages + [child-spawn-parent] OK: endowment failed, child never started, ledger empty + [child-spawn-parent] OK: child used endowment, response and paddr verified + [rt] child-spawn: root installed child fault handler + [rt] child-spawn: expected withheld-page fault verified + pd=child_spawn_child index=1 untyped=0 tcb=0 endpoint=0 notification=1 cnode=0 frame=1 vspace=0 irq_handler=0 sched_context=0 reply=0 other=0 + [child-spawn-parent] OK: ledger reports 1 child, 2 endowed capabilities"

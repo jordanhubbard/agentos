@@ -7,7 +7,7 @@
  *
  * Ring layout (per PD, 4KB each):
  *   [0..3]     magic (LOG_RING_MAGIC)
- *   [4..7]     pd_id (which PD owns this ring)
+ *   [4..7]     incomplete writes (legacy registration stores pd_id)
  *   [8..11]    head  (write offset, updated by PD)
  *   [12..15]   tail  (read offset, updated by log_drain)
  *   [16..4095] circular character buffer (4080 bytes)
@@ -136,6 +136,7 @@ static inline void seL4_DebugPutChar(char c) { (void)c; }
 #include <sel4/sel4.h>      /* seL4_DebugPutChar */
 #ifdef AGENTOS_LOG_RINGS
 #include <platform/log_ring.h>
+#include "contracts/serial_output_frame.h"
 #endif
 
 #endif /* AGENTOS_TEST_HOST */
@@ -170,9 +171,7 @@ static inline void seL4_DebugPutChar(char c) { (void)c; }
 #ifndef SERIAL_OK
 #define SERIAL_OK 0u
 #endif
-#ifndef SERIAL_MAX_WRITE_BYTES
-#define SERIAL_MAX_WRITE_BYTES 256u
-#endif
+#include "../../kernel/agentos-root-task/include/contracts/serial_limits.h"
 #ifndef SERIAL_MAX_CLIENTS
 #define SERIAL_MAX_CLIENTS 8u
 #endif
@@ -184,7 +183,9 @@ static inline void seL4_DebugPutChar(char c) { (void)c; }
 
 /* ── Ring buffer constants ─────────────────────────────────────────────────── */
 
+#ifndef LOG_RING_MAGIC
 #define LOG_RING_MAGIC    0xC0DE4D55u
+#endif
 #ifdef AGENTOS_LOG_RINGS
 #define MAX_LOG_RINGS     AOS_LOG_CLIENTS
 #else
@@ -210,6 +211,7 @@ typedef struct {
     uint32_t pd_id;
     uint32_t slot;
     uint32_t line_pos;
+    uint32_t last_loss;
     char     line_buf[256];
     uint64_t bytes_total;
 } log_ring_state_t;
@@ -240,6 +242,12 @@ static uint64_t         total_bytes = 0;
 /* Serial output state */
 static uint32_t  serial_slot  = (uint32_t)-1;
 static bool      serial_ready = false;
+static uint32_t unconfirmed;
+#ifdef AGENTOS_LOG_RING_TEST
+static bool reject_next_slot;
+static bool saw_bad_slot;
+static bool saw_partial_write;
+#endif
 static seL4_CPtr g_serial_ep  = 0;
 
 /* Server instance */
@@ -285,11 +293,13 @@ static inline void data_wr32(uint8_t *d, int off, uint32_t v)
     d[off+3] = (uint8_t)(v >> 24);
 }
 
+#ifndef AGENTOS_LOG_RINGS
 static inline void data_wr64(uint8_t *d, int off, uint64_t v)
 {
     data_wr32(d, off,     (uint32_t)(v & 0xFFFFFFFFu));
     data_wr32(d, off + 4, (uint32_t)(v >> 32));
 }
+#endif
 
 /* ── Ring accessors ─────────────────────────────────────────────────────────── */
 
@@ -341,6 +351,7 @@ static log_ring_state_t *get_or_create_ring_state(uint32_t pd_id, uint32_t slot)
     s->pd_id       = pd_id;
     s->slot        = slot;
     s->line_pos    = 0;
+    s->last_loss   = 0;
     s->bytes_total = 0;
     return s;
 }
@@ -360,11 +371,36 @@ static void dbg_puts(const char *s)
 /* ── Serial output ─────────────────────────────────────────────────────────── */
 
 /*
- * try_serial_init — attempt to open a serial_pd slot on first use.
- *
- * Calls MSG_SERIAL_OPEN on g_serial_ep via sel4_call().
- * Falls back to seL4_DebugPutChar if serial_pd is not reachable.
+ * Only OPEN and WRITE use this path. Callers also validate the returned
+ * slot or byte count against the request before treating it as success.
  */
+static bool serial_output_call(const sel4_msg_t *req, sel4_msg_t *rep)
+{
+#if defined(AGENTOS_LOG_RINGS) && !defined(AGENTOS_TEST_HOST)
+    _Static_assert(sizeof(seL4_Word) == 8 && _SEL4_MR_COUNT == 8 &&
+                   __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__, "Arm serial transport");
+    /* OPEN and WRITE take at most one data word. Send the full fixed
+     * request, including a cleared tail after every prior reply. */
+    seL4_Word op = req->opcode, len = req->length, data, spare = 0;
+    __builtin_memcpy(&data, req->data, sizeof(data));
+    for (unsigned i = 4; i < 8; ++i) seL4_SetMR(i, 0);
+    seL4_MessageInfo_t info = seL4_CallWithMRs(g_serial_ep,
+        seL4_MessageInfo_new(req->opcode, 0, 0, 8), &op, &len, &data, &spare);
+    const uint64_t mr[8] = {op, len, data, spare, seL4_GetMR(4),
+        seL4_GetMR(5), seL4_GetMR(6), seL4_GetMR(7)};
+    if (!serial_output_frame_valid(seL4_MessageInfo_get_label(info),
+            seL4_MessageInfo_get_length(info), seL4_MessageInfo_get_extraCaps(info),
+            seL4_MessageInfo_get_capsUnwrapped(info), mr)) return false;
+    rep->opcode = (uint32_t)op;
+    rep->length = (uint32_t)len;
+    __builtin_memcpy(rep->data, &data, sizeof(data));
+#else
+    sel4_call(g_serial_ep, req, rep);
+#endif
+    return true;
+}
+
+/* Open port zero on first use. A failed open leaves the fallback in place. */
 static void try_serial_init(void)
 {
     if (serial_ready || !g_serial_ep || !serial_shmem_vaddr) return;
@@ -374,104 +410,280 @@ static void try_serial_init(void)
     req.length = 4;
     data_wr32(req.data, 0, 0);   /* port_id 0; opcode is not part of data */
 
-    sel4_call(g_serial_ep, &req, &rep);
+    if (!serial_output_call(&req, &rep)) return;
 
     uint32_t ok   = data_rd32(rep.data, 0);
     uint32_t slot = data_rd32(rep.data, 4);
 
-    if (rep.opcode == SEL4_ERR_OK && rep.length >= 8u &&
+    if (rep.opcode == SEL4_ERR_OK && rep.length == 8u &&
         ok == SERIAL_OK && slot < SERIAL_MAX_CLIENTS) {
         serial_slot  = slot;
         serial_ready = true;
     }
 }
 
-/*
- * uart_puts — write NUL-terminated string to serial output.
- *
- * Uses serial_pd IPC when available; falls back to seL4_DebugPutChar loop.
- */
+static char *uart_tx_slot(void)
+{
+    return (char *)serial_shmem_vaddr + SERIAL_SHMEM_SLOT_OFFSET(serial_slot);
+}
+
+/* Synchronous write. Do not touch the slot again until the call returns. */
+static bool uart_send_slot(uint32_t n)
+{
+    sel4_msg_t req = {0}, rep = {0};
+    req.opcode = MSG_SERIAL_WRITE;
+    req.length = 8;
+    data_wr32(req.data, 0, serial_slot);
+    data_wr32(req.data, 4, n);
+#ifdef AGENTOS_LOG_RING_TEST
+    bool injected = reject_next_slot;
+    if (injected) {
+        /* Change only the IPC field, never the transfer page offset. */
+        reject_next_slot = false;
+        data_wr32(req.data, 0, SERIAL_MAX_CLIENTS);
+    }
+#endif
+    if (!serial_output_call(&req, &rep)) return false;
+#ifdef AGENTOS_LOG_RING_TEST
+    if (rep.opcode == SEL4_ERR_BUSY && rep.length == 8u &&
+        data_rd32(rep.data, 0) == SERIAL_ERR_UNAVAILABLE &&
+        data_rd32(rep.data, 4) == 2u)
+        saw_partial_write = true;
+    if (injected)
+        saw_bad_slot = rep.opcode == SEL4_ERR_BAD_ARG && rep.length == 4u &&
+            data_rd32(rep.data, 0) == SERIAL_ERR_BAD_SLOT;
+#endif
+    return rep.opcode == SEL4_ERR_OK && rep.length == 8u &&
+           data_rd32(rep.data, 0) == SERIAL_OK && data_rd32(rep.data, 4) == n;
+}
+
+static bool uart_emit(const char *s)
+{
+    char *shmem = uart_tx_slot();
+    while (*s) {
+        uint32_t n = 0;
+        while (n < SERIAL_COLLECTOR_WRITE_BYTES && s[n]) {
+            shmem[n] = s[n];
+            ++n;
+        }
+        if (!uart_send_slot(n)) return false;
+        s += n;
+    }
+    return true;
+}
+
+/* Do not replay a partially transmitted line. Make at most one attempt
+ * to report accumulated loss per message, even on a broken channel. */
 static void uart_puts(const char *s)
 {
     if (!serial_ready) try_serial_init();
-
     if (!serial_ready) {
         dbg_puts(s);
-        return;
+    } else {
+        if (unconfirmed) {
+            char notice[] = "\n[log_drain] unconfirmed serial messages=0x00000000\n";
+            for (unsigned i = 0; i < 8; ++i)
+                notice[sizeof(notice) - 3 - i] =
+                    "0123456789abcdef"[(unconfirmed >> (4*i)) & 15u];
+            if (!uart_emit(notice)) goto dropped;
+            unconfirmed = 0;
+        }
+        if (uart_emit(s)) return;
     }
+dropped:
+    if (unconfirmed != UINT32_MAX) ++unconfirmed;
+}
 
-    uint8_t *shmem = (uint8_t *)serial_shmem_vaddr +
-                     SERIAL_SHMEM_SLOT_OFFSET(serial_slot);
-    while (*s) {
-        uint32_t n = 0;
-        while (n < SERIAL_MAX_WRITE_BYTES && s[n]) n++;
-
-        for (uint32_t i = 0; i < n; i++)
-            shmem[i] = (uint8_t)s[i];
-
-        sel4_msg_t req = {0}, rep = {0};
-        req.opcode = MSG_SERIAL_WRITE;
-        req.length = 8;
-        data_wr32(req.data, 0, serial_slot);
-        data_wr32(req.data, 4, n);
-        sel4_call(g_serial_ep, &req, &rep);
-
-        s += n;
-    }
+static uint32_t uart_tag(char *output, const char *pd_name)
+{
+    const char *parts[] = {"\033[36m[", pd_name, "]\033[0m "};
+    uint32_t used = 0;
+    for (unsigned p = 0; p < 3; p++)
+        for (const char *s = parts[p]; *s && used < SERIAL_COLLECTOR_WRITE_BYTES; s++)
+            output[used++] = *s;
+    return used;
 }
 
 static void uart_tagged_line(const char *pd_name, const char *line)
 {
-    char output[320];
-    const char *parts[] = {"\033[36m[", pd_name, "]\033[0m ", line, "\n"};
-    uint32_t used = 0;
-    for (unsigned p = 0; p < 5; p++)
-        for (const char *s = parts[p]; *s && used + 1 < sizeof(output); s++)
-            output[used++] = *s;
-    output[used] = 0;
-    uart_puts(output);
+    /* Opening the channel or reporting loss can itself use the slot.
+     * Keep the line private until those operations have completed. */
+    char local[SERIAL_COLLECTOR_WRITE_BYTES + 1];
+    bool direct = serial_ready && !unconfirmed;
+    char *output = direct ? uart_tx_slot() : local;
+    uint32_t used = uart_tag(output, pd_name);
+    while (*line && used < SERIAL_COLLECTOR_WRITE_BYTES) output[used++] = *line++;
+    if (used < SERIAL_COLLECTOR_WRITE_BYTES) output[used++] = '\n';
+    if (direct) {
+        if (!uart_send_slot(used)) unconfirmed = 1;
+    } else {
+        local[used] = 0;
+        uart_puts(local);
+    }
 }
 
 /* ── Ring drain ─────────────────────────────────────────────────────────────── */
 
-static uint32_t drain_ring(uint32_t slot, log_ring_state_t *rs)
+/* A wake can represent many producers. Freeze the cursors on first
+ * service and finish every snapshot before waiting for another wake.
+ * Keep pending cursors private even if a producer rewrites its header. */
+enum { RECORDS_PER_TURN = 4 };
+typedef struct {
+    uint32_t head, tail, drained;
+    bool discontinuity;
+} drain_cursor_t;
+
+static bool begin_drain(uint32_t slot, log_ring_state_t *rs, drain_cursor_t *cursor)
 {
     volatile ld_ring_header_t *hdr = get_ring(slot);
+    if (hdr->magic != LOG_RING_MAGIC) return false;
+    cursor->discontinuity = false;
+    cursor->drained = 0;
+
+#ifdef AGENTOS_LOG_RINGS
+    // Attribution always comes from the read-only configuration. Report at
+    // most once per scan, even for a forged or wrapped producer counter.
+    volatile aos_log_ring_t *ring = (volatile aos_log_ring_t *)hdr;
+    uint32_t lost = __atomic_load_n(&ring->lost_writes, __ATOMIC_ACQUIRE);
+    cursor->discontinuity = lost != rs->last_loss;
+    if (cursor->discontinuity) {
+        char notice[] = "producer reports incomplete writes=0x00000000";
+        for (unsigned i = 0; i < 8; i++)
+            notice[sizeof(notice) - 2 - i] = "0123456789abcdef"[(lost >> (4*i)) & 15u];
+        rs->last_loss = lost;
+        rs->line_pos = 0;
+        uart_tagged_line(pd_name_for(rs->pd_id), notice);
+    }
+#endif
+    cursor->head = __atomic_load_n(&hdr->head, __ATOMIC_ACQUIRE);
+    cursor->tail = __atomic_load_n(&hdr->tail, __ATOMIC_RELAXED);
+    return cursor->head < RING_BUF_SIZE && cursor->tail < RING_BUF_SIZE;
+}
+
+/* Return true only when there are more bytes in this snapshot. */
+static bool drain_turn(uint32_t slot, log_ring_state_t *rs, drain_cursor_t *cursor)
+{
     volatile char *buf = get_ring_buf(slot);
-
-    if (hdr->magic != LOG_RING_MAGIC) return 0;
-
-    uint32_t head    = __atomic_load_n(&hdr->head, __ATOMIC_ACQUIRE);
-    uint32_t tail    = __atomic_load_n(&hdr->tail, __ATOMIC_RELAXED);
-    uint32_t drained = 0;
-    if (head >= RING_BUF_SIZE || tail >= RING_BUF_SIZE) return 0;
-
     const char *name = pd_name_for(rs->pd_id);
+    uint32_t tail = cursor->tail;
+    unsigned remaining = RECORDS_PER_TURN;
+    if (!cursor->drained && cursor->discontinuity) remaining--;
 
-    while (tail != head) {
-        char c = buf[tail % RING_BUF_SIZE];
-        tail = (tail + 1) % RING_BUF_SIZE;
-        drained++;
-
-        if (c != '\n') rs->line_buf[rs->line_pos++] = c;
-        if (c == '\n' || rs->line_pos == sizeof(rs->line_buf) - 1) {
-            rs->line_buf[rs->line_pos] = '\0';
-            uart_tagged_line(name, rs->line_buf);
-            rs->line_pos = 0;
+    while (tail != cursor->head && remaining) {
+        /* begin_drain bounded this private cursor. Never reload an
+         * untrusted shared offset between turns of the same snapshot. */
+        /* A previous fragment is private to this ring. OPEN and loss
+         * notices also need the transfer slot, so keep those paths private. */
+        char *output = rs->line_buf;
+        uint32_t prefix = 0;
+        if (!rs->line_pos && serial_ready && !unconfirmed) {
+            char *tx = uart_tx_slot();
+            prefix = uart_tag(tx, name);
+            if (prefix + sizeof(rs->line_buf) <= SERIAL_COLLECTOR_WRITE_BYTES)
+                output = tx + prefix;
         }
+        uint32_t n = rs->line_pos;
+        char c;
+        do {
+            c = buf[tail];
+            if (++tail == RING_BUF_SIZE) tail = 0;
+            cursor->drained++;
+            if (c == '\n') break;
+            /* Read each untrusted byte once, including controls and NUL. */
+            output[n++] = ((unsigned char)c < 32 || c == 127) ? '?' : c;
+        } while (tail != cursor->head && n < sizeof(rs->line_buf) - 1);
+        if (c != '\n' && n < sizeof(rs->line_buf) - 1) {
+            /* No WRITE yet. The next producer may reuse the slot. */
+            if (output != rs->line_buf) __builtin_memcpy(rs->line_buf, output, n);
+            rs->line_pos = n;
+            break;
+        }
+        if (output == rs->line_buf) {
+            output[n] = '\0';
+            uart_tagged_line(name, output);
+        } else {
+            output[n] = '\n';
+            if (!uart_send_slot(prefix + n + 1)) unconfirmed = 1;
+        }
+        remaining--;
+        rs->line_pos = 0;
     }
 
-    __atomic_store_n(&hdr->tail, tail, __ATOMIC_RELEASE);
-    rs->bytes_total += drained;
-    total_bytes     += drained;
-    return drained;
+    cursor->tail = tail;
+    if (tail != cursor->head) return true;
+
+#ifdef AGENTOS_LOG_RINGS
+    /* An oversized append may leave a final fragment without a newline.
+     * The count cannot identify the precise byte where loss occurred.
+     * Never prepend that ambiguous suffix to the next drain's record. */
+    if (cursor->discontinuity) rs->line_pos = 0;
+#endif
+    __atomic_store_n(&get_ring(slot)->tail, tail, __ATOMIC_RELEASE);
+    rs->bytes_total += cursor->drained;
+    total_bytes     += cursor->drained;
+    return false;
 }
+
+#ifndef AGENTOS_LOG_RINGS
+static uint32_t drain_ring(uint32_t slot, log_ring_state_t *rs)
+{
+    drain_cursor_t cursor;
+    if (!begin_drain(slot, rs, &cursor)) return 0;
+    while (drain_turn(slot, rs, &cursor)) {}
+    return cursor.drained;
+}
+#endif
+
+#ifdef AGENTOS_LOG_FAIRNESS_TEST
+/* Synchronize the first scan only. Coalesced notifications may arrive
+ * before both writers run. Each writer signals its own final append. */
+static bool pressure_name(const char *name, const char *expected)
+{
+    while (*expected && *expected == *name) { name++; expected++; }
+    return *name == *expected;
+}
+
+static bool pressure_ready(void)
+{
+    static bool started;
+    if (started) return true;
+    bool busy = false, peer = false;
+    for (uint32_t i = 0; i < ring_count; i++) {
+        const char *name = pd_name_for(ring_states[i].pd_id);
+        volatile aos_log_ring_t *ring = (volatile void *)get_ring(ring_states[i].slot);
+        if (pressure_name(name, "operator_session"))
+            busy = __atomic_load_n(&ring->lost_writes, __ATOMIC_ACQUIRE) != 0;
+        if (pressure_name(name, "cc_pd"))
+            peer = __atomic_load_n(&ring->head, __ATOMIC_ACQUIRE) != ring->tail;
+    }
+    started = busy && peer;
+    return started;
+}
+#endif
 
 static void drain_all(void)
 {
+#ifdef AGENTOS_LOG_FAIRNESS_TEST
+    if (!pressure_ready()) return;
+#endif
+    /* Single collector. Keep the per-ring workspace off the PD stack. */
+    static drain_cursor_t cursors[MAX_LOG_RINGS];
+    uint32_t pending[MAX_LOG_RINGS];
+    uint32_t count = 0;
     for (uint32_t i = 0; i < ring_count; i++) {
-        if (ring_states[i].active)
-            drain_ring(ring_states[i].slot, &ring_states[i]);
+        log_ring_state_t *rs = &ring_states[i];
+        if (rs->active && begin_drain(rs->slot, rs, &cursors[i]) &&
+            drain_turn(rs->slot, rs, &cursors[i]))
+            pending[count++] = i;
+    }
+    while (count) {
+        uint32_t next = 0;
+        for (uint32_t j = 0; j < count; j++) {
+            uint32_t i = pending[j];
+            log_ring_state_t *rs = &ring_states[i];
+            if (drain_turn(rs->slot, rs, &cursors[i])) pending[next++] = i;
+        }
+        count = next;
     }
 }
 
@@ -578,10 +790,16 @@ static uint32_t handle_log_status(sel4_badge_t badge,
 {
     (void)badge; (void)req; (void)ctx;
 
+#ifdef AGENTOS_LOG_RINGS
+    /* A producer endpoint does not grant visibility into other producers. */
+    rep->length = 0;
+    return SEL4_ERR_INVALID_OP;
+#else
     data_wr32(rep->data, 0, ring_count);
     data_wr64(rep->data, 4, total_bytes);
     rep->length = 12;
     return SEL4_ERR_OK;
+#endif
 }
 
 /* ── Nameserver self-registration ───────────────────────────────────────────── */
@@ -636,6 +854,7 @@ void log_drain_test_init(void)
     total_bytes     = 0;
     serial_slot     = (uint32_t)-1;
     serial_ready    = false;
+    unconfirmed     = 0;
     g_serial_ep     = 0;
 
     for (uint32_t i = 0; i < MAX_LOG_RINGS; i++) {
@@ -696,7 +915,44 @@ void log_drain_main(seL4_CPtr my_ep, seL4_CPtr ns_ep, seL4_CPtr serial_ep)
     if (log_drain_rings_vaddr) init_rings();
 #endif
 
+#ifdef AGENTOS_LOG_RING_TEST
+    /* Qualification only. Reuse one badge and one slot, then allow
+     * normal startup to reopen raw port zero. */
+    const uint32_t ports[] = { 1, 9, 10, 99, 100, 110, UINT32_MAX };
+    for (unsigned j = 0; j < sizeof(ports) / sizeof(ports[0]); ++j) {
+        sel4_msg_t open = {.opcode = MSG_SERIAL_OPEN, .length = 4}, rep = {0};
+        data_wr32(open.data, 0, ports[j]);
+        if (!serial_output_call(&open, &rep) || rep.opcode != SEL4_ERR_OK ||
+            rep.length != 8 || data_rd32(rep.data, 0) != SERIAL_OK) return;
+        serial_slot = data_rd32(rep.data, 4);
+        if (serial_slot >= SERIAL_MAX_CLIENTS || !uart_emit("port probe\n")) return;
+        sel4_msg_t close = {.opcode = MSG_SERIAL_CLOSE, .length = 4};
+        data_wr32(close.data, 0, serial_slot);
+        sel4_call(g_serial_ep, &close, &rep);
+        if (rep.opcode != SEL4_ERR_OK || rep.length != 4 ||
+            data_rd32(rep.data, 0) != SERIAL_OK) return;
+        serial_slot = (uint32_t)-1;
+    }
+#endif
     uart_puts("[log_drain] starting — agentOS log drain\n");
+#ifdef AGENTOS_LOG_RING_TEST
+    if (!serial_ready || unconfirmed) return;
+    uart_puts("TX!");
+    if (!saw_partial_write || unconfirmed != 1) return;
+    uart_puts("[log_drain] partial TX receipt verified and output recovered\n");
+    if (unconfirmed) return;
+    for (char i = '1'; i <= '5'; ++i) {
+        char probe[] = "ACK0";
+        probe[3] = i;
+        uart_puts(probe);
+        if (unconfirmed != 1) return;
+    }
+    uart_puts("[log_drain] five malformed receipts rejected and output recovered\n");
+    if (unconfirmed) return;
+    reject_next_slot = true;
+    uart_puts("[log_drain] invalid serial slot accepted\n");
+    if (!saw_bad_slot || unconfirmed != 1) return;
+#endif
 
     /* Self-register with nameserver so other PDs can locate us */
     register_with_nameserver(ns_ep);
@@ -711,6 +967,10 @@ void log_drain_main(seL4_CPtr my_ep, seL4_CPtr ns_ep, seL4_CPtr serial_ep)
      * registers and never reply to a notification as if it were an IPC call. */
 #ifdef AGENTOS_LOG_RINGS
     drain_all();
+#if defined(AGENTOS_LOG_ISOLATION_PROBE) && AGENTOS_LOG_ISOLATION_PROBE == 4
+    /* Test only. Root validates this write and leaves the TCB faulted. */
+    *(volatile uint8_t *)(uintptr_t)AOS_LOG_CONFIG_VA = 0x5a;
+#endif
     for (;;) {
         seL4_Word badge = 0;
 #ifdef CONFIG_KERNEL_MCS

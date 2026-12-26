@@ -1,0 +1,96 @@
+{
+  "elapsed_ms": 127012,
+  "error": null,
+  "evidence": {
+    "sentinel_survived": true,
+    "trials": [
+      {
+        "case": "early",
+        "cleanup": {
+          "children_remaining": 0,
+          "owner_lost": true,
+          "reaped": [
+            3990183
+          ],
+          "scratch_removed": true,
+          "worker_status": "signal: 9 (SIGKILL)"
+        },
+        "elapsed_ms": 60,
+        "pinned": [],
+        "run": "cluster-roles-CEuTSD"
+      },
+      {
+        "case": "worker",
+        "cleanup": {
+          "children_remaining": 0,
+          "owner_lost": false,
+          "reaped": [
+            3991860,
+            3991866,
+            3991882
+          ],
+          "scratch_removed": true,
+          "worker_status": "signal: 9 (SIGKILL)"
+        },
+        "elapsed_ms": 40,
+        "pinned": [
+          "etcd",
+          "etcd",
+          "etcd"
+        ],
+        "run": "cluster-roles-M8GTJm"
+      },
+      {
+        "case": "booted",
+        "cleanup": {
+          "children_remaining": 0,
+          "owner_lost": true,
+          "reaped": [
+            4102960,
+            4102973,
+            4132654,
+            4132701
+          ],
+          "scratch_removed": true,
+          "worker_status": "signal: 9 (SIGKILL)"
+        },
+        "elapsed_ms": 41,
+        "pinned": [
+          "etcd",
+          "etcd",
+          "qemu-system-x86",
+          "qemu-system-aar"
+        ],
+        "run": "cluster-P6n40f"
+      },
+      {
+        "case": "guardian",
+        "cleanup": {
+          "children_remaining": 0,
+          "guardian_lost": true,
+          "guardian_status": "signal: 9 (SIGKILL)",
+          "owner_lost": false,
+          "reaped": [
+            4167197,
+            4176830,
+            4176842,
+            14348,
+            14388
+          ],
+          "scratch_removed": true
+        },
+        "elapsed_ms": 41,
+        "pinned": [
+          "etcd",
+          "etcd",
+          "qemu-system-x86",
+          "qemu-system-aar"
+        ],
+        "run": "cluster-GIdWgv"
+      }
+    ]
+  },
+  "passed": true,
+  "schema": 1,
+  "suite": "cleanup"
+}

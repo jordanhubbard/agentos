@@ -1,0 +1,6 @@
+#510 Delegate only a single published PID/cut. Preserve absent-key predicates,
+owner and audit revisions, disk and source fences. Test dual-rewrite against
+a private three-voter Arm lab after both controllers die, prior to epoch-3
+retirement. Require real prior writer readback, zero new records, same-value
+rewrite, refused retirement, retained owner and no dispatch. Require interrupted
+and acknowledged activation, valid writer-only retirement and replay denial.

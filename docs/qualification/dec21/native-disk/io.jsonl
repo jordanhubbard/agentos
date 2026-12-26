@@ -1,0 +1,24 @@
+{"event":{"bytes":81453008,"managed_file":"agentos.img","sha256":"fdd2ffa5277f82002beff40021d5b6fc7c69bc56664c6c0f0b3f481bd21c4a59"},"us":11886643}
+{"event":{"bytes":89440,"managed_file":"loader.elf","sha256":"26181750e993239793afba7d1cf99fc29297f01c57343efd99d4c14a347f0a6c"},"us":11891525}
+{"event":{"armvirt":"851e7fdd9775ad166e5db8a688bab4ecd3223259ee2cf95f737f17ea80fd9031","managed":true,"pc99":"7636a9ac11d7415c007fba2713ddc3fefcf97fba2778877fd2156051400f4d5a","stage":"prepared","uboot":"5e93888cf52ffbbd10e824b7533e9e735b25cfa820ea309b169f8e5405937bf0"},"us":31240145}
+{"event":{"reason":"AOS load refused","rejected":"native-missing","shutdown":"QMP quit"},"us":31457522}
+{"event":{"reason":"AOS hash refused","rejected":"native-changed","shutdown":"QMP quit"},"us":32546316}
+{"event":{"reason":"AOS size refused","rejected":"native-extended","shutdown":"QMP quit"},"us":32964442}
+{"event":{"reason":"AOS load refused","rejected":"loader-missing","shutdown":"QMP quit"},"us":33998214}
+{"event":{"reason":"AOS hash refused","rejected":"loader-changed","shutdown":"QMP quit"},"us":35231945}
+{"event":{"reason":"AOS size refused","rejected":"loader-extended","shutdown":"QMP quit"},"us":36159079}
+{"event":{"boot":"gw-pc-1","identity":"a469207cd763ddc9f98b94df4279e84ed275f82d014fdb653e73691db5c11597","instance":"a469207cd763ddc9f98b94df4279e84ed275f82d014fdb653e73691db5c11597-1-8d4beeec4fda182d0e70f4d7a8aaf35c","node":"pc99","pid":3291698},"us":57757347}
+{"event":{"boot":"gw-arm-1","identity":"99b7510d2f40686574ecdf761f97e52a3fdf17d31c5dec9743d461451cc2932f","instance":"99b7510d2f40686574ecdf761f97e52a3fdf17d31c5dec9743d461451cc2932f-1-a36c40ab29dd947085c468852ed70540","node":"armvirt","pid":3325819},"us":63913264}
+{"event":{"bytes":16384,"http_prefix":"baab14de3d8ded2173e556f3e4c91ca8","sha256":"c03e108f1befa52d16d94a5080393b407d1c0d679b25d187e0913ba10fcb5dd0"},"us":85496208}
+{"event":{"reaped_and_revoked":"arm-1"},"us":90976560}
+{"event":{"bytes":67108864,"records":1,"requests":1,"sha256":"4aa4331a85fdca1a10e7a23d3c6351373d24b80baf4dc242389b12075f7e55d2","verified_disk":"baab14de3d8ded2173e556f3e4c91ca8"},"us":91185013}
+{"event":{"boot":"gw-arm-2","identity":"99b7510d2f40686574ecdf761f97e52a3fdf17d31c5dec9743d461451cc2932f","instance":"99b7510d2f40686574ecdf761f97e52a3fdf17d31c5dec9743d461451cc2932f-2-04671c4a05d7848dc4fcb31677bf13a8","node":"armvirt","pid":3401558},"us":97521471}
+{"event":{"bytes":16384,"http_prefix":"34dcdfb4500abe4887933235f0922e7a","sha256":"19e15615c308bb62f89f998192a2996755eadba9c08d4665e6e0f90f120c6786"},"us":117470987}
+{"event":{"guest_suspended":"34dcdfb4500abe4887933235f0922e7a"},"us":123382814}
+{"event":{"bytes":16384,"combined":"4dd906c19858df3c0d280741e59f7b486852c85331e12fe9f8edd0882c650c73","http_tail_during_suspend":"34dcdfb4500abe4887933235f0922e7a"},"us":123456556}
+{"event":{"guest_destroyed":"34dcdfb4500abe4887933235f0922e7a"},"us":127691029}
+{"event":{"reaped_and_revoked":"arm-2"},"us":127763789}
+{"event":{"bytes":67108864,"records":2,"requests":1,"sha256":"6363882cfc8b695e0f02e9a485fac27bd1d0a269612b572c1a36055b417aaa0a","verified_disk":"34dcdfb4500abe4887933235f0922e7a"},"us":127935001}
+{"event":{"arm_list":false,"replay_denied":true,"resumed":"pc-1"},"us":128187936}
+{"event":{"reaped_and_revoked":"pc-1"},"us":128255895}
+{"event":{"armvirt":"851e7fdd9775ad166e5db8a688bab4ecd3223259ee2cf95f737f17ea80fd9031","pc99":"7636a9ac11d7415c007fba2713ddc3fefcf97fba2778877fd2156051400f4d5a","stage":"after-restart","uboot":"5e93888cf52ffbbd10e824b7533e9e735b25cfa820ea309b169f8e5405937bf0"},"us":132338978}

@@ -1,0 +1,34 @@
+--- a/xtask/src/qualification/trace_series.rs
++++ b/xtask/src/qualification/trace_series.rs
+@@ -46,9 +46,7 @@
+         "identical-workload diagnostic excluded from qualification"
+     );
+     let lab = serial.lines().filter(|line| {
+-        line.starts_with("[child-spawn-parent] lab ")
+-            || line.starts_with("[rt] lab ")
+-            || line.starts_with("[serial_pd] lab ")
++        line.starts_with("[child-spawn-parent] lab ") || line.starts_with("[rt] lab ")
+     });
+     if profile == Profile::PackedReplay {
+         ensure!(
+@@ -257,20 +255,6 @@
+ mod tests {
+     use super::*;
+     #[test]
+-    fn instrumented_driver_is_excluded_even_with_valid_rows() -> Result<()> {
+-        let raw = include_str!("../../../docs/qualification/dec24/trace-burst/1.txt");
+-        measurements(raw, Profile::Paired)?;
+-        for marker in [
+-            "[serial_pd] lab split report writes",
+-            "[serial_pd] lab 304 complete report writes",
+-        ] {
+-            let observed = raw.replacen("peer-ticks 1 ", &format!("{marker}\npeer-ticks 1 "), 1);
+-            verified_serial(&observed)?;
+-            assert!(measurements(&observed, Profile::Paired).is_err());
+-        }
+-        Ok(())
+-    }
+-    #[test]
+     fn reject_crossed_outcomes_and_contradictory_verdicts() -> Result<()> {
+         let raw = include_str!("../../../docs/qualification/dec24/trace-frame/1.log");
+         let serial = verified_serial(raw)?;

@@ -1,0 +1,41 @@
+session
+[    0.000000] Linux version 5.14.0-741.22.1.el9_9.x86_64 (mockbuild@hou1-build-x86-01.releng.rockylinux.org) (gcc (GCC) 11.5.0 20240719 (Red Hat 11.5.0-17), GNU ld version 2.35.2-72.el9) #1 SMP PREEMPT_DYNAMIC Thu Nov 12 15:18:14 UTC 2026
+kernel trial session 5.14.0-741.22.1.el9_9.x86_64
+/root/k0.rpm: OK
+/root/k1.rpm: OK
+/root/k2.rpm: OK
+/root/k3.rpm: OK
+/root/k0.rpm: digests signatures OK
+/root/k1.rpm: digests signatures OK
+/root/k2.rpm: digests signatures OK
+/root/k3.rpm: digests signatures OK
+kernel-core-5.14.0-741.22.1.el9_9.x86_64
+kernel-core-5.14.0-741.38.1.el9_9.x86_64
+missing-pair-refused
+kernel-stage-ok
+[xtask:test] rocky-x86-64-efi-session SSH network: PASS
+[xtask:test] rocky-x86-64-efi-session SSH packages: PASS
+[xtask:test] rocky-x86-64-efi-session SSH upgrade: PASS
+[xtask:test] rocky-x86-64-efi-session SSH persist: PASS
+[rt] x86 PCI guest entered ACPI S5
+PASS [board=x86_64_generic_vtx]: found marker "Public-key SSH verified with pinned Ed25519 host key; x86_64 and sync succeeded; profile functional SSH session passed; guest poweroff observed"
+restart
+[    0.000000] Linux version 5.14.0-741.38.1.el9_9.x86_64 (mockbuild@hou1-build-x86-01.releng.rockylinux.org) (gcc (GCC) 11.5.0 20240719 (Red Hat 11.5.0-17), GNU ld version 2.35.2-72.el9) #1 SMP PREEMPT_DYNAMIC Tue Dec 22 14:55:09 UTC 2026
+kernel trial restart 5.14.0-741.38.1.el9_9.x86_64
+5.14.0-741.38.1.el9_9.x86_64
+kernel-stage-ok
+[xtask:test] rocky-x86-64-efi-restart SSH network: PASS
+[xtask:test] rocky-x86-64-efi-restart SSH packages: PASS
+[xtask:test] rocky-x86-64-efi-restart SSH persist: PASS
+[rt] x86 PCI guest entered ACPI S5
+PASS [board=x86_64_generic_vtx]: found marker "Public-key SSH verified with pinned Ed25519 host key; x86_64 and sync succeeded; profile functional SSH session passed; guest poweroff observed"
+rollback
+[    0.000000] Linux version 5.14.0-741.22.1.el9_9.x86_64 (mockbuild@hou1-build-x86-01.releng.rockylinux.org) (gcc (GCC) 11.5.0 20240719 (Red Hat 11.5.0-17), GNU ld version 2.35.2-72.el9) #1 SMP PREEMPT_DYNAMIC Thu Nov 12 15:18:14 UTC 2026
+kernel trial rollback 5.14.0-741.22.1.el9_9.x86_64
+kernel-core-5.14.0-741.38.1.el9_9.x86_64
+kernel-stage-ok
+[xtask:test] rocky-x86-64-efi-restart SSH network: PASS
+[xtask:test] rocky-x86-64-efi-restart SSH packages: PASS
+[xtask:test] rocky-x86-64-efi-restart SSH persist: PASS
+[rt] x86 PCI guest entered ACPI S5
+PASS [board=x86_64_generic_vtx]: found marker "Public-key SSH verified with pinned Ed25519 host key; x86_64 and sync succeeded; profile functional SSH session passed; guest poweroff observed"

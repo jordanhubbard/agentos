@@ -1,0 +1,6 @@
+28beb06e52d9a15f27e950142f98a0df8640176d xtask/src/bin/agentos-management.rs
+690cb020dbfc28f6d551e73e25a91712ec9f710f xtask/tests/management.rs
+98a607884d375bebe33539307e61b728a8d6f459 tools/management/Makefile
+1ca7c18c96c5417129c0c59a22ab1dbed39ce76f tools/management/init.c
+b8ed08fe7f3b84a439e0dbf7701b84bab1d3941d tools/management/observe.c
+e39e51ea491333a949e2c0cfa343eab8f414c3db mk/qualification.mk

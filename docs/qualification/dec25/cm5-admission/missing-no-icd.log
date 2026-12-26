@@ -1,0 +1,2 @@
+compute rejected (vkCreateInstance(&create, ((void *)0), &instance)) == VK_SUCCESS
+pool stopped at worker_ready(identity.mode, shader, shader_bytes)

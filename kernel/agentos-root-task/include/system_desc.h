@@ -274,7 +274,7 @@ typedef struct {
 /* agentos-7j5: cc_pd → controller (monitor) endpoint for MSG_AGENTPOOL_STATUS. */
 #define PD_CNODE_SLOT_CONTROLLER_EP   13u
 #define PD_CNODE_SLOT_NET_PD_EP       14u
-/* VMM -> net_virt (ATTACH Call, KICK NBSend); net_pd -> net_virt (RX_READY). */
+/* Client control calls only. Driver RX uses NET_VIRT_NOTIFY. */
 #define PD_CNODE_SLOT_NET_VIRT_EP     15u
 /* blk_virt -> virtio_blk (chunked host I/O through the driver DMA window). */
 #define PD_CNODE_SLOT_VIRTIO_BLK_EP   16u

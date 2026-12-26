@@ -1,0 +1,1 @@
+94e99b4a. Three rotations with same serial protocol stock, scaled, sp25. Require 100 matched release observations per boot, split each >=25 ms post-resume wait at the final collector timestamp clamped to the wait. No timing credit.

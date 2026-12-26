@@ -1,7 +1,6 @@
 {
   "qualification": "Intel guest hvc0 request/reply through canonical serial queues and COM2 driver PD",
   "runtime_revision": "b122f395f370eb830d5bfada5e279b90ff54d1d8",
-  "task": "task_ede60b058fc745d296bad77044a57420",
   "intel": {
     "host": "madmax Intel Linux nested KVM",
     "command": "make gate-x86_64-userspace SEL4_SDK_VERSION=2.3.0 with firmware/kernel pins retained in x86-virtio-firmware.json and the initrd pin below",

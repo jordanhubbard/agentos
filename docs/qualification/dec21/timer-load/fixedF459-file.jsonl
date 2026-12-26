@@ -1,0 +1,10 @@
+{"event":{"count":378,"phase":"timer-start","pid":202,"sleep_us":250},"us":89504429}
+{"event":{"elf":"80efb7e324d6811214a49db23abd7a6fa12c0e17c433d4c1363406174ed8a34f","job_profile":null,"nice":null,"package_sha256":"a712fa99b92bd112d2d8c1804abc0910b46a2b4002ca96e7faf3d6ea5bc5bef7","phase":"fp-armed","pid":191,"start_ticks":5787},"us":89509979}
+{"event":{"attempt":1,"eligible":true,"mode":0,"occupied":0,"pc":4325632,"phase":"fp-cut","relocated_probe":true,"state":1,"timer_asserted":false},"us":91831037}
+{"event":{"accepted":true,"attempt":1,"irqs":[],"phase":"source-irq","policy":"fixed","queued":0,"request_us":5,"span_us":106077,"suspended_us":106082,"withheld":false},"us":91835454}
+{"event":{"disk":"17c4e9aa8521d8ec54ba471c8a74e542ed425a334d8a5873f2ad319e19c7f9c1","phase":"storage-revoked","retained_denied":["write","flush","read","reconnect"],"source_pid":1755791,"writes":12},"us":91955205}
+{"event":{"elapsed_ms":4713,"phase":"application-receipt"},"us":115964471}
+{"event":{"after":1476,"before":1457,"phase":"timer-progress","pid":202},"us":118830431}
+{"event":{"phase":"timer-reaped","success":true},"us":123925851}
+{"event":{"damage":false,"expected":"cac5d789dedb2c4f1e0fa9105b95ba040b0cb13fc324cc68b3946b54d4513279","job_profile":null,"matched":true,"nice":null,"observed":"cac5d789dedb2c4f1e0fa9105b95ba040b0cb13fc324cc68b3946b54d4513279","phase":"fp-result"},"us":124397563}
+{"event":{"denied":["write","flush","read","reconnect"],"disk":"4340bdda7fdc4f56afe5627690fbf61192276282a2302da8afedbb7b90e941bb","first":11,"phase":"destination-revoked","pid":1846992,"total":26,"writes":48},"us":140095002}

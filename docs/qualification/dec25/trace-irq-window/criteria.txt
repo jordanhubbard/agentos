@@ -1,0 +1,21 @@
+#492 at 954edf09. With the IRQ-bound serial lab context, shorten
+only requester to 1 ms per 25 ms. Keep full frames, pressure, extra
+refills, nominal 4% shares, priority, workload and original timing.
+Require actual binding markers, RX overflow and recovery, authority,
+ordered decisions, unchanged 1s deadline and every direct, batch
+and combined rate and p99 cost in three paired boots (<5% and <10%).
+No promotion on any miss. Probe sustained RX separately from timing.
+
+Separate sustained RX mode on the ordinary active driver. Require
+20 bursts of 1024 bytes after each of batches 10..29 and 50..69
+(40 bursts total), then 640 overflow bytes and 8 recovery bytes.
+Assert exact totals at generations 40,90,95,99, sticky overflow,
+each oldest 511-byte prefix, final recovery bytes, intact private
+page, service progress under saturation and all existing decisions.
+No additional trace timing qualification from injected runs.
+
+Fault before qualification: send 1023 instead of 1024 bytes only
+for generation 29 in an isolated host copy. Require the actual guest
+to reject the first checkpoint at count 20479 and flags 16. Restore
+the sender for all subsequent boots. Verify clean and injected images
+match and compare ordinary RX separately.

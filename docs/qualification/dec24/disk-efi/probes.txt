@@ -1,0 +1,10 @@
+Error: test failed for board x86_64_generic_vtx: Intel Linux login timed out
+Lfe2Gu
+[rt] firmware boot bytes kernel=0x8000200000060000 initrd=0x8000100000060000 cmdline=0x8000000000060000 last_qualification=0x0000000000000000
+[rt] x86 VMX EPT proof FAILED status=0x0000000000000002 reason=0x0000000000425544 rip=0x000000007f10d0d0 len=0x000000190000000c
+vYH0kV
+[rt] firmware boot bytes kernel=0x0000000000000000 initrd=0x0000000000000000 cmdline=0x0000000000000000 last_qualification=0x0000000000000182
+[rt] x86 VMX EPT proof FAILED status=0x0000000000000002 reason=0x0000000000000030 rip=0x000000007f12dc10 len=0x000000008000101c
+5wSbcU
+[rt] firmware boot bytes kernel=0x8000200000060000 initrd=0x800010000006000f cmdline=0x8000000000060000 last_qualification=0x0000000000000000
+[rt] x86 VMX EPT proof FAILED status=0x0000000000000002 reason=0x0000000000425544 rip=0x000000007f10d0d1 len=0x0000004b00000034

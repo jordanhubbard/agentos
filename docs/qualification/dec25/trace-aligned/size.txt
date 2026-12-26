@@ -1,0 +1,4 @@
+   text	   data	    bss	    dec	    hex	filename
+   6376	      8	   5336	  11720	   2dc8	_build/qemu_virt_aarch64/serial_pd.o
+   text	   data	    bss	    dec	    hex	filename
+  29577	    280	  10408	  40265	   9d49	_build/qemu_virt_aarch64/child_spawn_parent.o

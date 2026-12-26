@@ -1,0 +1,88 @@
+
+sel4.elf:	file format elf64-littleaarch64
+
+Disassembly of section .text:
+
+000000ffc001a5d0 <schedContext_bindTCB>:
+ffc001a5d0: a9bf7bfd   	stp	x29, x30, [sp, #-0x10]!
+ffc001a5d4: aa0103ee   	mov	x14, x1
+ffc001a5d8: aa0003ed   	mov	x13, x0
+ffc001a5dc: 910003fd   	mov	x29, sp
+ffc001a5e0: f9402c01   	ldr	x1, [x0, #0x58]
+ffc001a5e4: f901d1c0   	str	x0, [x14, #0x3a0]
+ffc001a5e8: f9000c0e   	str	x14, [x0, #0x18]
+ffc001a5ec: b4000061   	cbz	x1, 0xffc001a5f8 <schedContext_bindTCB+0x28>
+ffc001a5f0: f9402001   	ldr	x1, [x0, #0x40]
+ffc001a5f4: b5000141   	cbnz	x1, 0xffc001a61c <schedContext_bindTCB+0x4c>
+ffc001a5f8: aa0d03e0   	mov	x0, x13
+ffc001a5fc: 97ffff92   	bl	0xffc001a444 <schedContext_resume>
+ffc001a600: f941a1c0   	ldr	x0, [x14, #0x340]
+ffc001a604: 92400c00   	and	x0, x0, #0xf
+
+sel4.elf:	file format elf64-littleaarch64
+
+Disassembly of section .text:
+
+000000ffc001a320 <tcbReleaseEnqueue>:
+ffc001a320: f941d005   	ldr	x5, [x0, #0x3a0]
+ffc001a324: b0000063   	adrp	x3, 0xffc0027000 <armKSHWASIDTable+0x468>
+ffc001a328: 91040063   	add	x3, x3, #0x100
+ffc001a32c: 91100061   	add	x1, x3, #0x400
+ffc001a330: f94024a4   	ldr	x4, [x5, #0x48]
+ffc001a334: a9431822   	ldp	x2, x6, [x1, #0x30]
+ffc001a338: 8b0410a4   	add	x4, x5, x4, lsl #4
+ffc001a33c: f9403085   	ldr	x5, [x4, #0x60]
+
+sel4.elf:	file format elf64-littleaarch64
+
+Disassembly of section .text:
+
+000000ffc0018bb0 <awaken>:
+ffc0018bb0: f0000072   	adrp	x18, 0xffc0027000 <armKSHWASIDTable+0x468>
+ffc0018bb4: 91040252   	add	x18, x18, #0x100
+ffc0018bb8: f9421a40   	ldr	x0, [x18, #0x430]
+ffc0018bbc: b40002e0   	cbz	x0, 0xffc0018c18 <awaken+0x68>
+ffc0018bc0: f941d002   	ldr	x2, [x0, #0x3a0]
+ffc0018bc4: f9420243   	ldr	x3, [x18, #0x400]
+ffc0018bc8: f9402441   	ldr	x1, [x2, #0x48]
+ffc0018bcc: 8b011041   	add	x1, x2, x1, lsl #4
+ffc0018bd0: f9403021   	ldr	x1, [x1, #0x60]
+ffc0018bd4: eb03003f   	cmp	x1, x3
+ffc0018bd8: 54000208   	b.hi	0xffc0018c18 <awaken+0x68>
+ffc0018bdc: a9bf7bfd   	stp	x29, x30, [sp, #-0x10]!
+ffc0018be0: 910003fd   	mov	x29, sp
+ffc0018be4: 97ffffcf   	bl	0xffc0018b20 <tcbReleaseRemove>
+ffc0018be8: 97fffc92   	bl	0xffc0017e30 <possibleSwitchTo>
+ffc0018bec: f9421a40   	ldr	x0, [x18, #0x430]
+ffc0018bf0: b4000100   	cbz	x0, 0xffc0018c10 <awaken+0x60>
+ffc0018bf4: f941d002   	ldr	x2, [x0, #0x3a0]
+ffc0018bf8: f9420243   	ldr	x3, [x18, #0x400]
+ffc0018bfc: f9402441   	ldr	x1, [x2, #0x48]
+ffc0018c00: 8b011041   	add	x1, x2, x1, lsl #4
+ffc0018c04: f9403021   	ldr	x1, [x1, #0x60]
+ffc0018c08: eb03003f   	cmp	x1, x3
+ffc0018c0c: 54fffec9   	b.ls	0xffc0018be4 <awaken+0x34>
+ffc0018c10: a8c17bfd   	ldp	x29, x30, [sp], #0x10
+ffc0018c14: d65f03c0   	ret
+
+sel4.elf:	file format elf64-littleaarch64
+
+Disassembly of section .text:
+
+000000ffc0018390 <switchToThread>:
+ffc0018390: a9be7bfd   	stp	x29, x30, [sp, #-0x20]!
+ffc0018394: 910003fd   	mov	x29, sp
+ffc0018398: f9000bf3   	str	x19, [sp, #0x10]
+ffc001839c: aa0003f3   	mov	x19, x0
+ffc00183a0: f9419c00   	ldr	x0, [x0, #0x338]
+ffc00183a4: 97ffed2f   	bl	0xffc0013860 <vcpu_switch>
+ffc00183a8: aa1303e0   	mov	x0, x19
+ffc00183ac: 97ffe6d2   	bl	0xffc0011ef4 <setVMRoot>
+
+sel4.elf:	file format elf64-littleaarch64
+
+Disassembly of section .text:
+
+000000ffc00111cc <idle_thread>:
+ffc00111cc: d503207f   	wfi
+ffc00111d0: 17ffffff   	b	0xffc00111cc <idle_thread>

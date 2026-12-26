@@ -1,0 +1,22 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.11s
+     Running tests/live_migration.rs (_build/cargo/debug/deps/live_migration-9af3e5e0479f5837)
+
+running 15 tests
+test published_dispatch_intent_fails_retirement_even_after_storage_revocation ... ok
+test granted_receiver_loss_fences_both_sides_of_dispatch_intent ... ok
+test committed_loss_distinguishes_pregrant_recovery_from_dispatch ... ok
+test live_faults_stop_at_the_expected_boundary ... ok
+test revoked_paused_grant_requires_a_single_retirement_and_verified_cold_disk ... ok
+test damaged_rescue_or_failed_retry_keeps_staged_owner ... ok
+test clean_protected_series_keeps_independent_scans ... ok
+test live_cpu_windows_require_raw_samples_and_consistent_instrumentation ... ok
+test live_period_trials_must_remain_separate ... ok
+test reject_mixed_or_ambiguous_live_receiver_launches ... ok
+test split_reservation_requires_both_serial_markers ... ok
+test live_repair_requires_consistent_measured_boot_arguments ... ok
+test live_receive_stage_times_bind_to_their_service_logs ... ok
+test live_limits_and_raw_records ... ok
+test live_repair_replays_fences_and_reports_a_real_deadline_miss ... ok
+
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.10s
+

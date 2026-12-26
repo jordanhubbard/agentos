@@ -1,0 +1,6 @@
+--- a/xtask/src/qualification/handoff/checkpoint.rs
++++ b/xtask/src/qualification/handoff/checkpoint.rs
+@@ -930,2 +930,3 @@
+                         "owner":"staged-1","running_writers":0,"elapsed_ms":start.elapsed().as_millis()}))?;
++                    unsafe { libc::raise(libc::SIGKILL); }
+                     published = Some(saved);

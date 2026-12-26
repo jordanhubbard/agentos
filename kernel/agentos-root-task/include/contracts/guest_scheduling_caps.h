@@ -25,7 +25,48 @@
 #define AOS_GUEST_SCHED_SCRATCH_BASE 606u
 #define AOS_GUEST_SCHED_MANAGER_BITS 10u
 #define AOS_GUEST_SCHED_PRIORITY 150u
+/* QEMU execute-import only. Keep allocation and broker configuration
+ * identical on initial creation and reconstruction. */
+#ifdef AGENTOS_RECEIVER_REFILLS
+#define AOS_GUEST_SC_BITS (seL4_MinSchedContextBits + 3u)
+#define AOS_GUEST_EXTRA_REFILLS seL4_MaxExtraRefills(AOS_GUEST_SC_BITS)
+#else
+#define AOS_GUEST_SC_BITS seL4_MinSchedContextBits
+#define AOS_GUEST_EXTRA_REFILLS 0u
+#endif
+#ifdef AGENTOS_RECEIVER_SHORT_VCPU
+/* QEMU execute-import experiment. Keep a quarter of each period. */
+#define AOS_GUEST_SCHED_BUDGET_US 2500u
+#define AOS_GUEST_SCHED_PERIOD_US 10000u
+#else
 #define AOS_GUEST_SCHED_BUDGET_US 25000u
 #define AOS_GUEST_SCHED_PERIOD_US 100000u
+#endif
+
+#ifdef AGENTOS_RECEIVER_GUEST10
+#ifndef AGENTOS_RECEIVER_GUEST40
+#error Short primary period requires the split reservation
+#endif
+#define AOS_GUEST_CLIENT_PERIOD_US(client) ((client) == 0u ? 10000u : AOS_GUEST_SCHED_PERIOD_US)
+#else
+#define AOS_GUEST_CLIENT_PERIOD_US(client) AOS_GUEST_SCHED_PERIOD_US
+#endif
+
+/* Only the primary execute-import pair may redistribute its half core.
+ * The second guest and any execution runners retain their own budgets. */
+#ifdef AGENTOS_RECEIVER_GUEST40
+#if !defined(AGENTOS_RECEIVER_REFILLS) || defined(AGENTOS_RECEIVER_SHORT_VCPU)
+#error Invalid guest share experiment
+#endif
+#define AOS_PRIMARY_MONITOR_BUDGET_US 1000u
+#ifdef AGENTOS_RECEIVER_GUEST10
+#define AOS_GUEST_CLIENT_BUDGET_US(client) ((client) == 0u ? 3600u : AOS_GUEST_SCHED_BUDGET_US)
+#else
+#define AOS_GUEST_CLIENT_BUDGET_US(client) ((client) == 0u ? AOS_GUEST_CLIENT_PERIOD_US(0) * 2u / 5u : AOS_GUEST_SCHED_BUDGET_US)
+#endif
+#else
+#define AOS_PRIMARY_MONITOR_BUDGET_US 2500u
+#define AOS_GUEST_CLIENT_BUDGET_US(client) AOS_GUEST_SCHED_BUDGET_US
+#endif
 
 #endif

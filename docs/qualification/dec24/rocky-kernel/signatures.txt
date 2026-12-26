@@ -1,0 +1,16 @@
+kernel-5.14.0-741.38.1.el9_9.x86_64.rpm:
+    Header OpenPGP V4 RSA/SHA256 signature, key fingerprint: 21cb256ae16fc54c6e652949702d426d350d275d: OK
+    Header SHA256 digest: OK
+    Payload SHA256 digest: OK
+kernel-core-5.14.0-741.38.1.el9_9.x86_64.rpm:
+    Header OpenPGP V4 RSA/SHA256 signature, key fingerprint: 21cb256ae16fc54c6e652949702d426d350d275d: OK
+    Header SHA256 digest: OK
+    Payload SHA256 digest: OK
+kernel-modules-5.14.0-741.38.1.el9_9.x86_64.rpm:
+    Header OpenPGP V4 RSA/SHA256 signature, key fingerprint: 21cb256ae16fc54c6e652949702d426d350d275d: OK
+    Header SHA256 digest: OK
+    Payload SHA256 digest: OK
+kernel-modules-core-5.14.0-741.38.1.el9_9.x86_64.rpm:
+    Header OpenPGP V4 RSA/SHA256 signature, key fingerprint: 21cb256ae16fc54c6e652949702d426d350d275d: OK
+    Header SHA256 digest: OK
+    Payload SHA256 digest: OK

@@ -1,0 +1,16 @@
+#492 bb09dec5. Retain original schedule, all 64 matched replies per
+batch and unchanged costs. Three diagnostic Arm QEMU boots. Split the
+last interval at final RPC return, validation, publication and Signal
+return. Count requester, serial and collector release entries in each
+span. Require exact reconciliation of every span to the original time
+and validate ordering. Test malformed windows and keep these boots out
+of the cost gate. Use dominant observed delays to select a pilot.
+
+Long tail waits accompanied serial release queue entries in the first
+two boots and the start of the third. Test serial-only zero extra
+refills in three separate pilots with the original requester, collector,
+guest clock, workload, shares, priorities and deadlines. Remove all
+probes before measuring. Retain the published schedule unless all
+original thresholds hold. Require the altered root receipt. Reject
+these logs under the original profile. Run the same altered profile
+with the probe to compare release events independently.

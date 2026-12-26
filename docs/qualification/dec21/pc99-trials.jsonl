@@ -1,0 +1,30 @@
+{"trial":"pilot","id":"pc99-ipc-UCjAnp","passed":false,"error":"ipc-optical unexpected startup pattern","elapsed_ms":17871,"cleanup":null}
+{"trial":"positive","id":"pc99-revoke-gVCOda","passed":true,"error":null,"elapsed_ms":19720,"cleanup":null}
+{"trial":"retained","id":"pc99-revoke-WJD89l","passed":false,"error":"revoke-optical unexpected startup pattern","elapsed_ms":18052,"cleanup":null}
+{"trial":"misaddress","id":"pc99-revoke-IPoHT7","passed":false,"error":"revoke-optical unexpected startup pattern","elapsed_ms":17943,"cleanup":null}
+{"trial":"legacy","id":"pc99-ipc-WxfNeY","passed":true,"error":null,"elapsed_ms":31138,"cleanup":null}
+{"trial":"foundation","id":"media-hWJVXm","passed":true,"error":null,"elapsed_ms":47252,"cleanup":null}
+{"trial":"pair","id":"pair-2chUWw","passed":false,"error":"see prepare.log: process failed: exit status: 2","elapsed_ms":48176,"cleanup":null}
+{"trial":"replica","id":"pair-lXh4h5","passed":false,"error":"see prepare.log: process failed: exit status: 2","elapsed_ms":49299,"cleanup":null}
+{"trial":"pair2","id":"pair-3ZXPKd","passed":true,"error":null,"elapsed_ms":59648,"cleanup":null}
+{"trial":"pair3","id":"pair-WY3OjN","passed":true,"error":null,"elapsed_ms":60605,"cleanup":null}
+{"trial":"provision","id":"provision-ipF8pF","passed":true,"error":null,"elapsed_ms":50373,"cleanup":null}
+{"trial":"rehearse","id":"rehearse-wQ5qst","passed":true,"error":null,"elapsed_ms":31354,"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 0"}}
+{"trial":"nodes","id":"cluster-nodes-WneWFN","passed":true,"error":null,"elapsed_ms":35224,"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 0"}}
+{"trial":"nodes2","id":"cluster-nodes-utYpTp","passed":true,"error":null,"elapsed_ms":34959,"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 0"}}
+{"trial":"gw","id":"cluster-gateways-DTAvlw","passed":true,"error":null,"elapsed_ms":21960,"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 0"}}
+{"trial":"guest","id":"cluster-guest-RMrsIK","passed":true,"error":null,"elapsed_ms":71907,"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 0"}}
+{"trial":"io","id":"cluster-guest-io-VdJemO","passed":true,"error":null,"elapsed_ms":78498,"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 0"}}
+{"trial":"recover","id":"cluster-guest-recover-6RtrQJ","passed":true,"error":null,"elapsed_ms":81667,"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 0"}}
+{"trial":"source-damage","id":"cluster-guest-recover-0pN2x3","passed":false,"error":"source digest mismatch","elapsed_ms":36052,"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 1"}}
+{"trial":"disk-damage","id":"cluster-guest-recover-S6bnxo","passed":false,"error":"unexpected disk change in chunk 1023","elapsed_ms":62422,"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 1"}}
+{"trial":"precopy","id":"checkpoint-fp-move-uuOjR2","passed":true,"error":null,"elapsed_ms":115152,"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 0"}}
+{"trial":"bounded","id":"checkpoint-fp-move-DcCzdb","passed":true,"error":null,"elapsed_ms":91921,"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 0"}}
+{"trial":"repeat","id":"checkpoint-fp-move-PbKOYi","passed":true,"error":null,"elapsed_ms":96771,"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 0"}}
+{"trial":"legacy-nodes","id":"cluster-nodes-mysU4t","passed":true,"error":null,"elapsed_ms":34545,"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 0"}}
+{"trial":"profile-downgrade","id":"rehearse-W422oR","passed":false,"error":"wrong PC99 diagnostic","elapsed_ms":7505,"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 1"}}
+{"trial":"legacy-rehearse","id":"rehearse-XDVlHq","passed":false,"error":"No such file or directory (os error 2)","elapsed_ms":23153,"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 1"}}
+{"trial":"legacy-recheck","id":"rehearse-QHc4UR","passed":true,"error":null,"elapsed_ms":30500,"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 0"}}
+{"trial":"published","id":"rehearse-PcPeue","passed":true,"error":null,"elapsed_ms":30795,"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 0"}}
+{"trial":"service-pair","id":"pair-T5t3T9","passed":true,"error":null,"elapsed_ms":88195,"cleanup":null}
+{"trial":"service-nodes","id":"cluster-nodes-4U1HFn","passed":true,"error":null,"elapsed_ms":33650,"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 0"}}

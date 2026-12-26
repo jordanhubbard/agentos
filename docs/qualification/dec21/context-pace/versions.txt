@@ -1,0 +1,34 @@
+f6266514428da0677fde6abc2ac4943890d1b02e
+286709131b2d15fed5b596f61eff1c4a9a7b9257
+Linux 7.0.0-48-generic x86_64
+rustc 1.98.0 (88d9e12ae 2026-08-18)
+cargo 1.98.0 (797e8a9bc 2026-08-05)
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+clang version 23.0.0git (https://github.com/llvm/llvm-project.git f6e4e71fcdbff98cb060f87695c75f00b43bf918)
+LLD 23.0.0 (https://github.com/llvm/llvm-project.git f6e4e71fcdbff98cb060f87695c75f00b43bf918) (compatible with GNU linkers)
+make test-host policy-check
+[policy-check] repository language and UI policy passed
+PASS: durable VNET journal crash boundaries, corruption, locking and retired identities
+cargo test --offline -p xtask
+test cmd_test::qualification::handoff::checkpoint::fp::context_backoff_preserves_other_waits ... ok
+test cmd_test::qualification::media::desktop::tests::identical_sata_write ... ignored, requires NASM, QEMU and SeaBIOS
+test cmd_test::qualification::receiver_series::context::fourth_retry_must_match_the_declared_policy ... ok
+test result: ok. 316 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 1.38s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+make qualification-desktop-write
+test cmd_test::qualification::media::desktop::tests::identical_sata_write ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 316 filtered out; finished in 0.53s
+Final checker rerun
+[policy-check] repository language and UI policy passed
+PASS: durable VNET journal crash boundaries, corruption, locking and retired identities
+test cmd_test::qualification::handoff::checkpoint::fp::context_backoff_preserves_other_waits ... ok
+test cmd_test::qualification::media::desktop::tests::identical_sata_write ... ignored, requires NASM, QEMU and SeaBIOS
+test cmd_test::qualification::receiver_series::context::fourth_retry_must_match_the_declared_policy ... ok
+test result: ok. 316 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 1.46s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test cmd_test::qualification::media::desktop::tests::identical_sata_write ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 316 filtered out; finished in 0.63s

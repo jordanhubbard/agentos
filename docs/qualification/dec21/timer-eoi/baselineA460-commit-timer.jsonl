@@ -1,0 +1,5 @@
+{"event":{"elf":"825fe6250dae575d117a1e26dcd6a918bb82188dba77806c8255e70b224f5483","job_profile":null,"nice":null,"package_sha256":"ced47f86fc2f595d3219b0820f0b76d120e89ff965822cd6689760322d99cf1c","phase":"fp-armed","pid":191,"start_ticks":5976},"us":68446187}
+{"event":{"attempt":1,"eligible":true,"mode":0,"occupied":0,"pc":4325632,"phase":"fp-cut","relocated_probe":true,"state":1,"timer_asserted":false},"us":69651282}
+{"event":{"accepted":true,"attempt":1,"console_coalesced":162,"irqs":[],"phase":"source-irq","policy":"fixed","publication":1,"queued":0,"request_us":6,"span_us":110261,"suspended_us":110267,"timer_hint":0,"withheld":false},"us":69655833}
+{"event":{"disk":"1ef8208b5f7d7b0d3d9c002e8de9e68221968b8d3f332a8daccc702d938a6940","phase":"storage-revoked","retained_denied":["write","flush","read","reconnect"],"source_pid":1938492,"writes":10},"us":69774350}
+{"event":{"cut":"2e19692d40ec8d6a3f6f9f1ab30111a756f979a699a95583c2af3aa2d0c3a1ae","distributor_changed":false,"nic_idle":true,"paused":true,"phase":"committed-state-rejected","pid":2033922,"timer_fault":true,"word":320},"us":114969489}

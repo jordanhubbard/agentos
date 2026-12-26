@@ -1,0 +1,14 @@
+{
+  "elapsed_ms": 20296,
+  "error": null,
+  "evidence": {
+    "pi5b": "FAT readback only, physical boot pending",
+    "qemu": [
+      "agentos.img with loader.elf",
+      "diagnostic.img"
+    ]
+  },
+  "passed": true,
+  "schema": 1,
+  "suite": "arm"
+}

@@ -1,0 +1,9 @@
+#492 on 2f21c9a97a. Private QEMU virt PL011 trial. After observing
+TXFE without TXFF allow up to 16 payload writes in this one request
+before rechecking. Keep banners, write limits, blocked poll budget,
+loss, partial-write injection, byte order, owner, RX and status replies
+unchanged. No physical claim. Require host boundaries and stall tests,
+QEMU isolation and collector fault plus three paired boots. Preserve
+ordinary guest clock, original per-scope median rate loss <5%, p99
+increase <10%, 1 s deadlines, fixed pressure and every failure.
+No adoption before a full successful 30-boot run and regression gate.

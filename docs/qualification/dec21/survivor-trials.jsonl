@@ -1,0 +1,41 @@
+{"trial":"pilot","id":"pc99-revoke-xavnNu","passed":false,"error":"revoke-optical unexpected startup pattern","elapsed_ms":17951,"cleanup":null}
+{"trial":"positive","id":"pc99-survive-JUXVKy","passed":true,"error":null,"elapsed_ms":26456,"cleanup":null}
+{"trial":"legacy","id":"pc99-ipc-iPvLx9","passed":true,"error":null,"elapsed_ms":31449,"cleanup":null}
+{"trial":"foundation","id":"media-AlaHhg","passed":true,"error":null,"elapsed_ms":48867,"cleanup":null}
+{"trial":"revoke","id":"pair-HbIWt9","passed":true,"error":null,"elapsed_ms":72030,"cleanup":null}
+{"trial":"stale","id":"pc99-survive-8gycAq","passed":false,"error":"survive-optical unexpected startup pattern","elapsed_ms":19287,"cleanup":null}
+{"trial":"corruption","id":"pc99-survive-soxQVJ","passed":false,"error":"survive-optical unexpected startup pattern","elapsed_ms":8100,"cleanup":null}
+{"trial":"retained","id":"pc99-survive-JWMMJG","passed":false,"error":"survive-optical unexpected startup pattern","elapsed_ms":20396,"cleanup":null}
+{"trial":"late","id":"pc99-survive-CJ1Fwo","passed":false,"error":"survive-optical unexpected startup pattern","elapsed_ms":22319,"cleanup":null}
+{"trial":"nopressure","id":"pc99-survive-ThKtLH","passed":false,"error":"survive-optical unexpected startup pattern","elapsed_ms":5637,"cleanup":null}
+{"trial":"pair","id":"pair-OcL0Ut","passed":true,"error":null,"elapsed_ms":87104,"cleanup":null}
+{"trial":"finalpair","id":"pair-cKafDf","passed":true,"error":null,"elapsed_ms":68672,"cleanup":null}
+{"trial":"provision","id":"provision-ipp51n","passed":true,"error":null,"elapsed_ms":55913,"cleanup":null}
+{"trial":"rehearse","id":"rehearse-znFKiF","passed":true,"error":null,"elapsed_ms":40187,"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 0"}}
+{"trial":"nodes","id":"cluster-nodes-cf4M5B","passed":true,"error":null,"elapsed_ms":44550,"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 0"}}
+{"trial":"gateways","id":"cluster-gateways-AHkTEB","passed":true,"error":null,"elapsed_ms":28564,"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 0"}}
+{"trial":"managed","id":"cluster-guest-recover-pPAHsw","passed":true,"error":null,"elapsed_ms":67481,"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 0"}}
+{"trial":"regression","id":"cluster-nodes-ZZ6giT","passed":true,"error":null,"elapsed_ms":35528,"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 0"}}
+{"trial":"kit2","id":"boot-kit-JsiMDh","passed":false,"error":"wrong PC99 diagnostic or disk digest","elapsed_ms":69289,"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 1"}}
+{"trial":"kitfinal","id":"boot-kit-y1r7Oz","passed":true,"error":null,"elapsed_ms":166143,"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 0"}}
+{"trial":"repeat-1","id":"pc99-survive-04z27G","passed":true,"error":null,"elapsed_ms":29519,"cleanup":null}
+{"trial":"repeat-2","id":"pc99-survive-q0kEdj","passed":true,"error":null,"elapsed_ms":26711,"cleanup":null}
+{"trial":"repeat-3","id":"pc99-survive-o9iQsx","passed":true,"error":null,"elapsed_ms":29240,"cleanup":null}
+{"trial":"repeat-4","id":"pc99-survive-wpX0bM","passed":true,"error":null,"elapsed_ms":26588,"cleanup":null}
+{"trial":"repeat-5","id":"pc99-survive-dTc5Ww","passed":true,"error":null,"elapsed_ms":31005,"cleanup":null}
+{"trial":"fixednodes","id":"cluster-nodes-s1Dyp0","passed":true,"error":null,"elapsed_ms":44740,"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 0"}}
+{"trial":"fresh","id":"pc99-survive-t0rELl","passed":true,"error":null,"elapsed_ms":44156,"cleanup":null}
+{"trial":"stale-disk","id":"provision-BRWlOj","passed":false,"error":"wrong PC99 diagnostic or disk digest","elapsed_ms":75,"cleanup":null}
+{"trial":"fixedgateway","id":"cluster-gateways-kbYfLF","passed":true,"error":null,"elapsed_ms":27176,"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 0"}}
+{"trial":"fixedmanaged","id":"cluster-guest-recover-vl3BBz","passed":true,"error":null,"elapsed_ms":68368,"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 0"}}
+{"trial":"fixedA","id":"boot-kit-27pHca","passed":true,"error":null,"elapsed_ms":167785,"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 0"}}
+{"trial":"fixedB","id":"boot-kit-gnVWqv","passed":true,"error":null,"elapsed_ms":167484,"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 0"}}
+{"trial":"archive","id":"rehearse-8evpXx","passed":true,"error":null,"elapsed_ms":36508,"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 0"}}
+{"trial":"transported","id":"rehearse-lKpptp","passed":true,"error":null,"elapsed_ms":36375,"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 0"}}
+{"trial":"invalid-missing","id":"rehearse-IIEPDx","passed":false,"error":"No such file or directory (os error 2)","elapsed_ms":34,"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 1"}}
+{"trial":"invalid-reader","id":"rehearse-eYjGc1","passed":false,"error":"source digest mismatch","elapsed_ms":71,"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 1"}}
+{"trial":"invalid-checksum","id":"rehearse-n9YRso","passed":false,"error":"kit manifest mismatch","elapsed_ms":53,"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 1"}}
+{"trial":"invalid-receipt","id":"rehearse-4HYLAP","passed":false,"error":"expected a successful provision receipt","elapsed_ms":32,"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 1"}}
+{"trial":"invalid-archive","id":"rehearse-SBRvIb","passed":false,"error":"source digest mismatch","elapsed_ms":37,"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 1"}}
+{"trial":"invalid-symlink","id":"rehearse-c2wvsc","passed":false,"error":"expected regular input","elapsed_ms":32,"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 1"}}
+{"trial":"invalid-profile","id":"rehearse-HaOJgH","passed":false,"error":"expected survivor kit","elapsed_ms":36,"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 1"}}

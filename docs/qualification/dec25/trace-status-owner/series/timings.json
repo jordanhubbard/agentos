@@ -1,0 +1,2952 @@
+{
+  "batch_pass": 10,
+  "boots": 30,
+  "combined_pass": 9,
+  "functional": 30,
+  "publication_pass": 12,
+  "replay": false,
+  "samples": [
+    {
+      "batch": {
+        "baseline_max": 12400669,
+        "baseline_median": 2969773.0,
+        "baseline_p99": 9500508,
+        "calls_per_sample": 64,
+        "hz": 62500000,
+        "median_rate_loss": -0.01612233816330577,
+        "p99_latency_increase": 0.30606447571014095,
+        "pairs": 100,
+        "traced_max": 12486413,
+        "traced_median": 2922653.0,
+        "traced_p99": 12408276,
+        "within_cost_target": false
+      },
+      "boot": 1,
+      "combined": {
+        "baseline_max": 12408379,
+        "baseline_median": 2973292.0,
+        "baseline_p99": 9558018,
+        "calls_per_sample": 65,
+        "drain_max": 24843727,
+        "drain_p99": 17544618,
+        "hz": 62500000,
+        "median_rate_loss": -0.016406881079083613,
+        "p99_latency_increase": 0.3018047256240781,
+        "pairs": 100,
+        "traced_max": 12497217,
+        "traced_median": 2925297.0,
+        "traced_p99": 12442673,
+        "within_cost_target": false
+      },
+      "functional": true,
+      "log_sha256": "daf5e2e62bde2042a221941520eab7def4ea10cb949b9aa3756ae330b46e729f",
+      "publication": {
+        "baseline_max": 1745890,
+        "baseline_median": 2777.5,
+        "baseline_p99": 931887,
+        "calls_per_sample": 1,
+        "direct_components": [
+          {
+            "ipc_median": 2753.5,
+            "ipc_p99": 931860,
+            "post_median": 36.0,
+            "post_p99": 6647,
+            "traced": 0
+          },
+          {
+            "ipc_median": 2832.0,
+            "ipc_p99": 1181414,
+            "post_median": 139.0,
+            "post_p99": 6923,
+            "traced": 1
+          }
+        ],
+        "hz": 62500000,
+        "median_rate_loss": 0.07323990657323987,
+        "p99_latency_increase": 0.26805074005753915,
+        "p99_phases": [
+          {
+            "generation": 23,
+            "ipc": 931860,
+            "notify": 0,
+            "traced": 0,
+            "validation_and_publish": 27
+          },
+          {
+            "generation": 9,
+            "ipc": 1181414,
+            "notify": 0,
+            "traced": 1,
+            "validation_and_publish": 266
+          }
+        ],
+        "pairs": 100,
+        "peak_phases": [
+          {
+            "generation": 11,
+            "ipc": 1745765,
+            "notify": 0,
+            "traced": 0,
+            "validation_and_publish": 125
+          },
+          {
+            "generation": 44,
+            "ipc": 2440703,
+            "notify": 0,
+            "traced": 1,
+            "validation_and_publish": 10625
+          }
+        ],
+        "traced_max": 2451328,
+        "traced_median": 2997.0,
+        "traced_p99": 1181680,
+        "within_cost_target": false
+      },
+      "schedule_verified": true
+    },
+    {
+      "batch": {
+        "baseline_max": 9480440,
+        "baseline_median": 722900.5,
+        "baseline_p99": 9264630,
+        "calls_per_sample": 64,
+        "hz": 62500000,
+        "median_rate_loss": 0.1025716784529831,
+        "p99_latency_increase": -0.6492402826664422,
+        "pairs": 100,
+        "traced_max": 6101198,
+        "traced_median": 805524.5,
+        "traced_p99": 3249659,
+        "within_cost_target": false
+      },
+      "boot": 2,
+      "combined": {
+        "baseline_max": 9482680,
+        "baseline_median": 725170.0,
+        "baseline_p99": 9328949,
+        "calls_per_sample": 65,
+        "drain_max": 12443958,
+        "drain_p99": 6106595,
+        "hz": 62500000,
+        "median_rate_loss": 0.15923244903389466,
+        "p99_latency_increase": -0.6505390907378741,
+        "pairs": 100,
+        "traced_max": 6104525,
+        "traced_median": 862509.5,
+        "traced_p99": 3260103,
+        "within_cost_target": false
+      },
+      "functional": true,
+      "log_sha256": "e418831af2bed9e784f252c28e3fc09cdacbc74e018b7bc6f8e7eb4c2d04b228",
+      "publication": {
+        "baseline_max": 2154756,
+        "baseline_median": 2648.0,
+        "baseline_p99": 163126,
+        "calls_per_sample": 1,
+        "direct_components": [
+          {
+            "ipc_median": 2609.0,
+            "ipc_p99": 163083,
+            "post_median": 32.0,
+            "post_p99": 130,
+            "traced": 0
+          },
+          {
+            "ipc_median": 2499.0,
+            "ipc_p99": 170141,
+            "post_median": 130.5,
+            "post_p99": 6707,
+            "traced": 1
+          }
+        ],
+        "hz": 62500000,
+        "median_rate_loss": 0.00805394268589621,
+        "p99_latency_increase": 0.8400316319899954,
+        "p99_phases": [
+          {
+            "generation": 69,
+            "ipc": 163083,
+            "notify": 0,
+            "traced": 0,
+            "validation_and_publish": 43
+          },
+          {
+            "generation": 56,
+            "ipc": 104791,
+            "notify": 0,
+            "traced": 1,
+            "validation_and_publish": 195366
+          }
+        ],
+        "pairs": 100,
+        "peak_phases": [
+          {
+            "generation": 53,
+            "ipc": 2154718,
+            "notify": 0,
+            "traced": 0,
+            "validation_and_publish": 38
+          },
+          {
+            "generation": 81,
+            "ipc": 2192508,
+            "notify": 0,
+            "traced": 1,
+            "validation_and_publish": 153
+          }
+        ],
+        "traced_max": 2192661,
+        "traced_median": 2669.5,
+        "traced_p99": 300157,
+        "within_cost_target": false
+      },
+      "schedule_verified": true
+    },
+    {
+      "batch": {
+        "baseline_max": 15550941,
+        "baseline_median": 2449942.5,
+        "baseline_p99": 9292102,
+        "calls_per_sample": 64,
+        "hz": 62500000,
+        "median_rate_loss": -0.1502279969717777,
+        "p99_latency_increase": 0.37014757263749365,
+        "pairs": 100,
+        "traced_max": 13177456,
+        "traced_median": 2129962.5,
+        "traced_p99": 12731551,
+        "within_cost_target": false
+      },
+      "boot": 3,
+      "combined": {
+        "baseline_max": 15559209,
+        "baseline_median": 2452075.5,
+        "baseline_p99": 9316297,
+        "calls_per_sample": 65,
+        "drain_max": 18639471,
+        "drain_p99": 15520805,
+        "hz": 62500000,
+        "median_rate_loss": -0.13826948907339043,
+        "p99_latency_increase": 0.36753465459506063,
+        "pairs": 100,
+        "traced_max": 13193843,
+        "traced_median": 2154213.5,
+        "traced_p99": 12740359,
+        "within_cost_target": false
+      },
+      "functional": true,
+      "log_sha256": "683bdf6fa2fb3f8404663801e1c576e18b6c6aaa606a054287680274d55897ae",
+      "publication": {
+        "baseline_max": 2817593,
+        "baseline_median": 2849.5,
+        "baseline_p99": 638259,
+        "calls_per_sample": 1,
+        "direct_components": [
+          {
+            "ipc_median": 2805.5,
+            "ipc_p99": 638228,
+            "post_median": 41.5,
+            "post_p99": 8664,
+            "traced": 0
+          },
+          {
+            "ipc_median": 2897.5,
+            "ipc_p99": 813777,
+            "post_median": 171.5,
+            "post_p99": 7095,
+            "traced": 1
+          }
+        ],
+        "hz": 62500000,
+        "median_rate_loss": 0.09222682382924496,
+        "p99_latency_increase": 2.4531451965424695,
+        "p99_phases": [
+          {
+            "generation": 21,
+            "ipc": 638228,
+            "notify": 0,
+            "traced": 0,
+            "validation_and_publish": 31
+          },
+          {
+            "generation": 44,
+            "ipc": 1605,
+            "notify": 0,
+            "traced": 1,
+            "validation_and_publish": 2202396
+          }
+        ],
+        "pairs": 100,
+        "peak_phases": [
+          {
+            "generation": 96,
+            "ipc": 2817460,
+            "notify": 0,
+            "traced": 0,
+            "validation_and_publish": 133
+          },
+          {
+            "generation": 86,
+            "ipc": 2770986,
+            "notify": 0,
+            "traced": 1,
+            "validation_and_publish": 450
+          }
+        ],
+        "traced_max": 2771436,
+        "traced_median": 3139.0,
+        "traced_p99": 2204001,
+        "within_cost_target": false
+      },
+      "schedule_verified": true
+    },
+    {
+      "batch": {
+        "baseline_max": 3155762,
+        "baseline_median": 653290.5,
+        "baseline_p99": 3117474,
+        "calls_per_sample": 64,
+        "hz": 62500000,
+        "median_rate_loss": 0.24790531735104093,
+        "p99_latency_increase": 0.014688494595303858,
+        "pairs": 100,
+        "traced_max": 3774050,
+        "traced_median": 868628.0,
+        "traced_p99": 3163265,
+        "within_cost_target": false
+      },
+      "boot": 4,
+      "combined": {
+        "baseline_max": 3158045,
+        "baseline_median": 655843.5,
+        "baseline_p99": 3127457,
+        "calls_per_sample": 65,
+        "drain_max": 6333045,
+        "drain_p99": 6092247,
+        "hz": 62500000,
+        "median_rate_loss": 0.7229153221930824,
+        "p99_latency_increase": 0.012317675350931978,
+        "pairs": 100,
+        "traced_max": 3775673,
+        "traced_median": 2366942.5,
+        "traced_p99": 3165980,
+        "within_cost_target": false
+      },
+      "functional": true,
+      "log_sha256": "622fa99dda8d6929074451c42fe66cf2c1c7417bf36f418f8b30f3d5ecdb7017",
+      "publication": {
+        "baseline_max": 183922,
+        "baseline_median": 2595.5,
+        "baseline_p99": 129378,
+        "calls_per_sample": 1,
+        "direct_components": [
+          {
+            "ipc_median": 2564.5,
+            "ipc_p99": 129333,
+            "post_median": 32.5,
+            "post_p99": 201,
+            "traced": 0
+          },
+          {
+            "ipc_median": 2626.5,
+            "ipc_p99": 2361318,
+            "post_median": 139.0,
+            "post_p99": 1457,
+            "traced": 1
+          }
+        ],
+        "hz": 62500000,
+        "median_rate_loss": 0.05652490003635047,
+        "p99_latency_increase": 17.253567067043857,
+        "p99_phases": [
+          {
+            "generation": 65,
+            "ipc": 129333,
+            "notify": 0,
+            "traced": 0,
+            "validation_and_publish": 45
+          },
+          {
+            "generation": 81,
+            "ipc": 2361318,
+            "notify": 0,
+            "traced": 1,
+            "validation_and_publish": 292
+          }
+        ],
+        "pairs": 100,
+        "peak_phases": [
+          {
+            "generation": 95,
+            "ipc": 183888,
+            "notify": 0,
+            "traced": 0,
+            "validation_and_publish": 34
+          },
+          {
+            "generation": 1,
+            "ipc": 3010931,
+            "notify": 0,
+            "traced": 1,
+            "validation_and_publish": 6559
+          }
+        ],
+        "traced_max": 3017490,
+        "traced_median": 2751.0,
+        "traced_p99": 2361610,
+        "within_cost_target": false
+      },
+      "schedule_verified": true
+    },
+    {
+      "batch": {
+        "baseline_max": 6046485,
+        "baseline_median": 1905541.0,
+        "baseline_p99": 4857242,
+        "calls_per_sample": 64,
+        "hz": 62500000,
+        "median_rate_loss": 0.009699075565792414,
+        "p99_latency_increase": 0.9564520359496191,
+        "pairs": 100,
+        "traced_max": 15667622,
+        "traced_median": 1924204.0,
+        "traced_p99": 9502961,
+        "within_cost_target": false
+      },
+      "boot": 5,
+      "combined": {
+        "baseline_max": 6048029,
+        "baseline_median": 1928663.0,
+        "baseline_p99": 4864278,
+        "calls_per_sample": 65,
+        "drain_max": 16511215,
+        "drain_p99": 10701830,
+        "hz": 62500000,
+        "median_rate_loss": 0.013487506467287136,
+        "p99_latency_increase": 0.9541331724872633,
+        "pairs": 100,
+        "traced_max": 15986007,
+        "traced_median": 1955031.5,
+        "traced_p99": 9505447,
+        "within_cost_target": false
+      },
+      "functional": true,
+      "log_sha256": "d8172d9f45d06f3ced21a45680543ee2c66cf73eac29cf93c72340d9cc6541b0",
+      "publication": {
+        "baseline_max": 1919010,
+        "baseline_median": 2815.5,
+        "baseline_p99": 664709,
+        "calls_per_sample": 1,
+        "direct_components": [
+          {
+            "ipc_median": 2772.5,
+            "ipc_p99": 664684,
+            "post_median": 33.0,
+            "post_p99": 120,
+            "traced": 0
+          },
+          {
+            "ipc_median": 2634.0,
+            "ipc_p99": 319293,
+            "post_median": 141.0,
+            "post_p99": 6876,
+            "traced": 1
+          }
+        ],
+        "hz": 62500000,
+        "median_rate_loss": -0.008055853920515554,
+        "p99_latency_increase": -0.5194453512740161,
+        "p99_phases": [
+          {
+            "generation": 75,
+            "ipc": 664684,
+            "notify": 0,
+            "traced": 0,
+            "validation_and_publish": 25
+          },
+          {
+            "generation": 57,
+            "ipc": 319293,
+            "notify": 0,
+            "traced": 1,
+            "validation_and_publish": 136
+          }
+        ],
+        "pairs": 100,
+        "peak_phases": [
+          {
+            "generation": 21,
+            "ipc": 1918950,
+            "notify": 0,
+            "traced": 0,
+            "validation_and_publish": 60
+          },
+          {
+            "generation": 50,
+            "ipc": 1527405,
+            "notify": 0,
+            "traced": 1,
+            "validation_and_publish": 177
+          }
+        ],
+        "traced_max": 1527582,
+        "traced_median": 2793.0,
+        "traced_p99": 319429,
+        "within_cost_target": true
+      },
+      "schedule_verified": true
+    },
+    {
+      "batch": {
+        "baseline_max": 3087983,
+        "baseline_median": 2505699.5,
+        "baseline_p99": 3065005,
+        "calls_per_sample": 64,
+        "hz": 62500000,
+        "median_rate_loss": -4.657260099228411,
+        "p99_latency_increase": 0.027005176174264012,
+        "pairs": 100,
+        "traced_max": 9342569,
+        "traced_median": 442917.5,
+        "traced_p99": 3147776,
+        "within_cost_target": true
+      },
+      "boot": 6,
+      "combined": {
+        "baseline_max": 3104504,
+        "baseline_median": 2508828.5,
+        "baseline_p99": 3101908,
+        "calls_per_sample": 65,
+        "drain_max": 9359597,
+        "drain_p99": 6066670,
+        "hz": 62500000,
+        "median_rate_loss": -3.879959191493624,
+        "p99_latency_increase": 0.01645116489592846,
+        "pairs": 100,
+        "traced_max": 9353729,
+        "traced_median": 514108.5,
+        "traced_p99": 3152938,
+        "within_cost_target": true
+      },
+      "functional": true,
+      "log_sha256": "02e2f1fbe228e69cd572bd2a67a979f2bce06bc77516345979edce2f1c9047e2",
+      "publication": {
+        "baseline_max": 220385,
+        "baseline_median": 3029.0,
+        "baseline_p99": 47634,
+        "calls_per_sample": 1,
+        "direct_components": [
+          {
+            "ipc_median": 2986.5,
+            "ipc_p99": 47568,
+            "post_median": 35.5,
+            "post_p99": 198,
+            "traced": 0
+          },
+          {
+            "ipc_median": 2911.5,
+            "ipc_p99": 136916,
+            "post_median": 149.0,
+            "post_p99": 2014,
+            "traced": 1
+          }
+        ],
+        "hz": 62500000,
+        "median_rate_loss": 0.008348338516942166,
+        "p99_latency_increase": 1.8770835957509342,
+        "p99_phases": [
+          {
+            "generation": 6,
+            "ipc": 47568,
+            "notify": 0,
+            "traced": 0,
+            "validation_and_publish": 66
+          },
+          {
+            "generation": 70,
+            "ipc": 136916,
+            "notify": 0,
+            "traced": 1,
+            "validation_and_publish": 131
+          }
+        ],
+        "pairs": 100,
+        "peak_phases": [
+          {
+            "generation": 84,
+            "ipc": 220336,
+            "notify": 0,
+            "traced": 0,
+            "validation_and_publish": 49
+          },
+          {
+            "generation": 54,
+            "ipc": 244573,
+            "notify": 0,
+            "traced": 1,
+            "validation_and_publish": 105
+          }
+        ],
+        "traced_max": 244678,
+        "traced_median": 3054.5,
+        "traced_p99": 137047,
+        "within_cost_target": false
+      },
+      "schedule_verified": true
+    },
+    {
+      "batch": {
+        "baseline_max": 3181477,
+        "baseline_median": 1223112.0,
+        "baseline_p99": 3132448,
+        "calls_per_sample": 64,
+        "hz": 62500000,
+        "median_rate_loss": 0.1966692741326892,
+        "p99_latency_increase": 0.515326671025345,
+        "pairs": 100,
+        "traced_max": 6027127,
+        "traced_median": 1522551.0,
+        "traced_p99": 4746682,
+        "within_cost_target": false
+      },
+      "boot": 7,
+      "combined": {
+        "baseline_max": 3182966,
+        "baseline_median": 1331883.5,
+        "baseline_p99": 3133979,
+        "calls_per_sample": 65,
+        "drain_max": 7225969,
+        "drain_p99": 6213845,
+        "hz": 62500000,
+        "median_rate_loss": 0.1261567380225599,
+        "p99_latency_increase": 0.5157223452996973,
+        "pairs": 100,
+        "traced_max": 6094163,
+        "traced_median": 1524167.5,
+        "traced_p99": 4750242,
+        "within_cost_target": false
+      },
+      "functional": true,
+      "log_sha256": "1ad5a3e4ed8a386a548e337a4716847e386ab68e64fcc777a03a30e0a56af97a",
+      "publication": {
+        "baseline_max": 1734468,
+        "baseline_median": 2735.0,
+        "baseline_p99": 1634407,
+        "calls_per_sample": 1,
+        "direct_components": [
+          {
+            "ipc_median": 2700.0,
+            "ipc_p99": 1634351,
+            "post_median": 34.0,
+            "post_p99": 193,
+            "traced": 0
+          },
+          {
+            "ipc_median": 2676.5,
+            "ipc_p99": 191574,
+            "post_median": 162.0,
+            "post_p99": 7006,
+            "traced": 1
+          }
+        ],
+        "hz": 62500000,
+        "median_rate_loss": 0.023388680592751343,
+        "p99_latency_increase": -0.8746652455600105,
+        "p99_phases": [
+          {
+            "generation": 78,
+            "ipc": 1634351,
+            "notify": 0,
+            "traced": 0,
+            "validation_and_publish": 56
+          },
+          {
+            "generation": 44,
+            "ipc": 24667,
+            "notify": 0,
+            "traced": 1,
+            "validation_and_publish": 180181
+          }
+        ],
+        "pairs": 100,
+        "peak_phases": [
+          {
+            "generation": 22,
+            "ipc": 1734433,
+            "notify": 0,
+            "traced": 0,
+            "validation_and_publish": 35
+          },
+          {
+            "generation": 96,
+            "ipc": 1641043,
+            "notify": 0,
+            "traced": 1,
+            "validation_and_publish": 272
+          }
+        ],
+        "traced_max": 1641315,
+        "traced_median": 2800.5,
+        "traced_p99": 204848,
+        "within_cost_target": true
+      },
+      "schedule_verified": true
+    },
+    {
+      "batch": {
+        "baseline_max": 12019926,
+        "baseline_median": 2902476.0,
+        "baseline_p99": 9361779,
+        "calls_per_sample": 64,
+        "hz": 62500000,
+        "median_rate_loss": -0.04501504798107914,
+        "p99_latency_increase": 0.6530741646432798,
+        "pairs": 100,
+        "traced_max": 15642556,
+        "traced_median": 2777449.0,
+        "traced_p99": 15475715,
+        "within_cost_target": false
+      },
+      "boot": 8,
+      "combined": {
+        "baseline_max": 12022149,
+        "baseline_median": 2906226.0,
+        "baseline_p99": 9363644,
+        "calls_per_sample": 65,
+        "drain_max": 24775515,
+        "drain_p99": 15672903,
+        "hz": 62500000,
+        "median_rate_loss": -0.04556375104422328,
+        "p99_latency_increase": 0.6530075257026005,
+        "pairs": 100,
+        "traced_max": 15654800,
+        "traced_median": 2779578.0,
+        "traced_p99": 15478174,
+        "within_cost_target": false
+      },
+      "functional": true,
+      "log_sha256": "8c6e7923d94c327da563b46e80c9f0cc188beaa695d940e417bb41b1ddf7595e",
+      "publication": {
+        "baseline_max": 28071,
+        "baseline_median": 2729.5,
+        "baseline_p99": 23604,
+        "calls_per_sample": 1,
+        "direct_components": [
+          {
+            "ipc_median": 2686.5,
+            "ipc_p99": 19952,
+            "post_median": 34.0,
+            "post_p99": 8801,
+            "traced": 0
+          },
+          {
+            "ipc_median": 2726.5,
+            "ipc_p99": 49831,
+            "post_median": 145.0,
+            "post_p99": 4556,
+            "traced": 1
+          }
+        ],
+        "hz": 62500000,
+        "median_rate_loss": 0.05879310344827582,
+        "p99_latency_increase": 1.3119810201660735,
+        "p99_phases": [
+          {
+            "generation": 56,
+            "ipc": 23432,
+            "notify": 0,
+            "traced": 0,
+            "validation_and_publish": 172
+          },
+          {
+            "generation": 1,
+            "ipc": 20820,
+            "notify": 0,
+            "traced": 1,
+            "validation_and_publish": 33752
+          }
+        ],
+        "pairs": 100,
+        "peak_phases": [
+          {
+            "generation": 71,
+            "ipc": 19270,
+            "notify": 0,
+            "traced": 0,
+            "validation_and_publish": 8801
+          },
+          {
+            "generation": 76,
+            "ipc": 2982289,
+            "notify": 0,
+            "traced": 1,
+            "validation_and_publish": 530
+          }
+        ],
+        "traced_max": 2982819,
+        "traced_median": 2900.0,
+        "traced_p99": 54572,
+        "within_cost_target": false
+      },
+      "schedule_verified": true
+    },
+    {
+      "batch": {
+        "baseline_max": 15696373,
+        "baseline_median": 3089081.5,
+        "baseline_p99": 15461416,
+        "calls_per_sample": 64,
+        "hz": 62500000,
+        "median_rate_loss": -0.027900660630862717,
+        "p99_latency_increase": 0.003344195641589387,
+        "pairs": 100,
+        "traced_max": 15598085,
+        "traced_median": 3005233.5,
+        "traced_p99": 15513122,
+        "within_cost_target": true
+      },
+      "boot": 9,
+      "combined": {
+        "baseline_max": 15707621,
+        "baseline_median": 3094376.5,
+        "baseline_p99": 15519376,
+        "calls_per_sample": 65,
+        "drain_max": 24910510,
+        "drain_p99": 21855487,
+        "hz": 62500000,
+        "median_rate_loss": -0.02890953846685851,
+        "p99_latency_increase": 0.00014272481058519304,
+        "pairs": 100,
+        "traced_max": 15606218,
+        "traced_median": 3007433.0,
+        "traced_p99": 15521591,
+        "within_cost_target": true
+      },
+      "functional": true,
+      "log_sha256": "64cff45356b0e97a63a82a452b1ffa2b95cbf057ce9a76459610418a0cfc2e7d",
+      "publication": {
+        "baseline_max": 2984055,
+        "baseline_median": 3698.0,
+        "baseline_p99": 172003,
+        "calls_per_sample": 1,
+        "direct_components": [
+          {
+            "ipc_median": 3666.0,
+            "ipc_p99": 171967,
+            "post_median": 47.0,
+            "post_p99": 856,
+            "traced": 0
+          },
+          {
+            "ipc_median": 3106.0,
+            "ipc_p99": 267830,
+            "post_median": 193.5,
+            "post_p99": 5476,
+            "traced": 1
+          }
+        ],
+        "hz": 62500000,
+        "median_rate_loss": -0.038909959263941474,
+        "p99_latency_increase": 0.5605018517118887,
+        "p99_phases": [
+          {
+            "generation": 16,
+            "ipc": 171967,
+            "notify": 0,
+            "traced": 0,
+            "validation_and_publish": 36
+          },
+          {
+            "generation": 73,
+            "ipc": 267830,
+            "notify": 0,
+            "traced": 1,
+            "validation_and_publish": 581
+          }
+        ],
+        "pairs": 100,
+        "peak_phases": [
+          {
+            "generation": 38,
+            "ipc": 2983918,
+            "notify": 0,
+            "traced": 0,
+            "validation_and_publish": 137
+          },
+          {
+            "generation": 87,
+            "ipc": 2919768,
+            "notify": 0,
+            "traced": 1,
+            "validation_and_publish": 287
+          }
+        ],
+        "traced_max": 2920055,
+        "traced_median": 3559.5,
+        "traced_p99": 268411,
+        "within_cost_target": false
+      },
+      "schedule_verified": true
+    },
+    {
+      "batch": {
+        "baseline_max": 15452908,
+        "baseline_median": 2935261.5,
+        "baseline_p99": 9519836,
+        "calls_per_sample": 64,
+        "hz": 62500000,
+        "median_rate_loss": -0.007790020677596932,
+        "p99_latency_increase": 0.3487771217907536,
+        "pairs": 100,
+        "traced_max": 15551562,
+        "traced_median": 2912572.5,
+        "traced_p99": 12840137,
+        "within_cost_target": false
+      },
+      "boot": 10,
+      "combined": {
+        "baseline_max": 15462458,
+        "baseline_median": 2951538.5,
+        "baseline_p99": 9527725,
+        "calls_per_sample": 65,
+        "drain_max": 18731153,
+        "drain_p99": 18658499,
+        "hz": 62500000,
+        "median_rate_loss": -0.005868654999219514,
+        "p99_latency_increase": 0.34892190947996515,
+        "pairs": 100,
+        "traced_max": 15667609,
+        "traced_median": 2934318.0,
+        "traced_p99": 12852157,
+        "within_cost_target": false
+      },
+      "functional": true,
+      "log_sha256": "0f83c291ab209f28e9c5464035113305c15302d5f916fc8080ab8b8d3c0cbdd3",
+      "publication": {
+        "baseline_max": 2895369,
+        "baseline_median": 2919.0,
+        "baseline_p99": 2841468,
+        "calls_per_sample": 1,
+        "direct_components": [
+          {
+            "ipc_median": 2791.0,
+            "ipc_p99": 2841415,
+            "post_median": 36.0,
+            "post_p99": 945,
+            "traced": 0
+          },
+          {
+            "ipc_median": 2793.0,
+            "ipc_p99": 2830912,
+            "post_median": 149.5,
+            "post_p99": 6864,
+            "traced": 1
+          }
+        ],
+        "hz": 62500000,
+        "median_rate_loss": 0.017006230005051304,
+        "p99_latency_increase": -0.003650577799925947,
+        "p99_phases": [
+          {
+            "generation": 54,
+            "ipc": 2841415,
+            "notify": 0,
+            "traced": 0,
+            "validation_and_publish": 53
+          },
+          {
+            "generation": 72,
+            "ipc": 2830912,
+            "notify": 0,
+            "traced": 1,
+            "validation_and_publish": 183
+          }
+        ],
+        "pairs": 100,
+        "peak_phases": [
+          {
+            "generation": 63,
+            "ipc": 2895332,
+            "notify": 0,
+            "traced": 0,
+            "validation_and_publish": 37
+          },
+          {
+            "generation": 19,
+            "ipc": 2904772,
+            "notify": 0,
+            "traced": 1,
+            "validation_and_publish": 341
+          }
+        ],
+        "traced_max": 2905113,
+        "traced_median": 2969.5,
+        "traced_p99": 2831095,
+        "within_cost_target": true
+      },
+      "schedule_verified": true
+    },
+    {
+      "batch": {
+        "baseline_max": 6325652,
+        "baseline_median": 1488250.0,
+        "baseline_p99": 3115104,
+        "calls_per_sample": 64,
+        "hz": 62500000,
+        "median_rate_loss": 0.04764373012658196,
+        "p99_latency_increase": 0.5286510498525891,
+        "pairs": 100,
+        "traced_max": 6121030,
+        "traced_median": 1562703.0,
+        "traced_p99": 4761907,
+        "within_cost_target": false
+      },
+      "boot": 11,
+      "combined": {
+        "baseline_max": 6334390,
+        "baseline_median": 1650469.5,
+        "baseline_p99": 3120342,
+        "calls_per_sample": 65,
+        "drain_max": 12451981,
+        "drain_p99": 6165637,
+        "hz": 62500000,
+        "median_rate_loss": -0.028176801086940984,
+        "p99_latency_increase": 0.5272107993290478,
+        "pairs": 100,
+        "traced_max": 6125920,
+        "traced_median": 1605239.0,
+        "traced_p99": 4765420,
+        "within_cost_target": false
+      },
+      "functional": true,
+      "log_sha256": "38a0f1fb64504ab22f660bd92b49089eff53f0190c5bbfea1994cbb1568511fd",
+      "publication": {
+        "baseline_max": 1799260,
+        "baseline_median": 2692.0,
+        "baseline_p99": 1046804,
+        "calls_per_sample": 1,
+        "direct_components": [
+          {
+            "ipc_median": 2647.5,
+            "ipc_p99": 1046779,
+            "post_median": 37.0,
+            "post_p99": 207,
+            "traced": 0
+          },
+          {
+            "ipc_median": 2737.0,
+            "ipc_p99": 324768,
+            "post_median": 142.0,
+            "post_p99": 6708,
+            "traced": 1
+          }
+        ],
+        "hz": 62500000,
+        "median_rate_loss": 0.07871321013004795,
+        "p99_latency_increase": -0.6896076056262681,
+        "p99_phases": [
+          {
+            "generation": 17,
+            "ipc": 1046779,
+            "notify": 0,
+            "traced": 0,
+            "validation_and_publish": 25
+          },
+          {
+            "generation": 32,
+            "ipc": 324768,
+            "notify": 0,
+            "traced": 1,
+            "validation_and_publish": 152
+          }
+        ],
+        "pairs": 100,
+        "peak_phases": [
+          {
+            "generation": 56,
+            "ipc": 1799223,
+            "notify": 0,
+            "traced": 0,
+            "validation_and_publish": 37
+          },
+          {
+            "generation": 14,
+            "ipc": 1123994,
+            "notify": 0,
+            "traced": 1,
+            "validation_and_publish": 164
+          }
+        ],
+        "traced_max": 1124158,
+        "traced_median": 2922.0,
+        "traced_p99": 324920,
+        "within_cost_target": false
+      },
+      "schedule_verified": true
+    },
+    {
+      "batch": {
+        "baseline_max": 3061290,
+        "baseline_median": 1542541.5,
+        "baseline_p99": 3056165,
+        "calls_per_sample": 64,
+        "hz": 62500000,
+        "median_rate_loss": 0.01418922200692252,
+        "p99_latency_increase": 0.031203158206444925,
+        "pairs": 100,
+        "traced_max": 3163296,
+        "traced_median": 1564744.0,
+        "traced_p99": 3151527,
+        "within_cost_target": true
+      },
+      "boot": 12,
+      "combined": {
+        "baseline_max": 3088825,
+        "baseline_median": 1552425.5,
+        "baseline_p99": 3074465,
+        "calls_per_sample": 65,
+        "drain_max": 6113876,
+        "drain_p99": 6048075,
+        "hz": 62500000,
+        "median_rate_loss": 0.013082920906163698,
+        "p99_latency_increase": 0.029467240641867676,
+        "pairs": 100,
+        "traced_max": 4551172,
+        "traced_median": 1573005.0,
+        "traced_p99": 3165061,
+        "within_cost_target": true
+      },
+      "functional": true,
+      "log_sha256": "6a9e31cc89875e6658d76fc13896daa29a99f4b8dc572466cb00a5be0efd0cb2",
+      "publication": {
+        "baseline_max": 1302431,
+        "baseline_median": 2743.5,
+        "baseline_p99": 38609,
+        "calls_per_sample": 1,
+        "direct_components": [
+          {
+            "ipc_median": 2712.0,
+            "ipc_p99": 38507,
+            "post_median": 32.0,
+            "post_p99": 113,
+            "traced": 0
+          },
+          {
+            "ipc_median": 2802.0,
+            "ipc_p99": 133384,
+            "post_median": 160.5,
+            "post_p99": 74234,
+            "traced": 1
+          }
+        ],
+        "hz": 62500000,
+        "median_rate_loss": 0.07157360406091373,
+        "p99_latency_increase": 30.893703540625243,
+        "p99_phases": [
+          {
+            "generation": 32,
+            "ipc": 38507,
+            "notify": 0,
+            "traced": 0,
+            "validation_and_publish": 102
+          },
+          {
+            "generation": 40,
+            "ipc": 1231104,
+            "notify": 0,
+            "traced": 1,
+            "validation_and_publish": 280
+          }
+        ],
+        "pairs": 100,
+        "peak_phases": [
+          {
+            "generation": 88,
+            "ipc": 1302374,
+            "notify": 0,
+            "traced": 0,
+            "validation_and_publish": 57
+          },
+          {
+            "generation": 44,
+            "ipc": 5956,
+            "notify": 0,
+            "traced": 1,
+            "validation_and_publish": 1393689
+          }
+        ],
+        "traced_max": 1399645,
+        "traced_median": 2955.0,
+        "traced_p99": 1231384,
+        "within_cost_target": false
+      },
+      "schedule_verified": true
+    },
+    {
+      "batch": {
+        "baseline_max": 15477125,
+        "baseline_median": 3240862.5,
+        "baseline_p99": 15361867,
+        "calls_per_sample": 64,
+        "hz": 62500000,
+        "median_rate_loss": 0.482696410517367,
+        "p99_latency_increase": -0.17442157258619673,
+        "pairs": 100,
+        "traced_max": 15322004,
+        "traced_median": 6264914.0,
+        "traced_p99": 12682426,
+        "within_cost_target": false
+      },
+      "boot": 13,
+      "combined": {
+        "baseline_max": 15512459,
+        "baseline_median": 3277304.5,
+        "baseline_p99": 15364992,
+        "calls_per_sample": 65,
+        "drain_max": 28009782,
+        "drain_p99": 21852484,
+        "hz": 62500000,
+        "median_rate_loss": 0.48056100538957036,
+        "p99_latency_increase": -0.0025330960146285886,
+        "pairs": 100,
+        "traced_max": 15576022,
+        "traced_median": 6309315.5,
+        "traced_p99": 15326071,
+        "within_cost_target": false
+      },
+      "functional": true,
+      "log_sha256": "6f1e6201e233efb31a037655ae5302d8d2ee2a1be1579d50dbfdb9710391deaf",
+      "publication": {
+        "baseline_max": 2799523,
+        "baseline_median": 7140.0,
+        "baseline_p99": 245319,
+        "calls_per_sample": 1,
+        "direct_components": [
+          {
+            "ipc_median": 6952.0,
+            "ipc_p99": 133893,
+            "post_median": 74.5,
+            "post_p99": 120097,
+            "traced": 0
+          },
+          {
+            "ipc_median": 7517.5,
+            "ipc_p99": 2889126,
+            "post_median": 347.5,
+            "post_p99": 165147,
+            "traced": 1
+          }
+        ],
+        "hz": 62500000,
+        "median_rate_loss": 0.11770157553290084,
+        "p99_latency_increase": 10.897610865852217,
+        "p99_phases": [
+          {
+            "generation": 25,
+            "ipc": 4098,
+            "notify": 0,
+            "traced": 0,
+            "validation_and_publish": 241221
+          },
+          {
+            "generation": 76,
+            "ipc": 2801385,
+            "notify": 0,
+            "traced": 1,
+            "validation_and_publish": 117325
+          }
+        ],
+        "pairs": 100,
+        "peak_phases": [
+          {
+            "generation": 48,
+            "ipc": 2799362,
+            "notify": 0,
+            "traced": 0,
+            "validation_and_publish": 161
+          },
+          {
+            "generation": 1,
+            "ipc": 2914130,
+            "notify": 0,
+            "traced": 1,
+            "validation_and_publish": 165147
+          }
+        ],
+        "traced_max": 3079277,
+        "traced_median": 8092.5,
+        "traced_p99": 2918710,
+        "within_cost_target": false
+      },
+      "schedule_verified": true
+    },
+    {
+      "batch": {
+        "baseline_max": 15447978,
+        "baseline_median": 3264123.5,
+        "baseline_p99": 12307441,
+        "calls_per_sample": 64,
+        "hz": 62500000,
+        "median_rate_loss": -0.02606028504787461,
+        "p99_latency_increase": 0.2802924669718099,
+        "pairs": 100,
+        "traced_max": 18776551,
+        "traced_median": 3181220.0,
+        "traced_p99": 15757124,
+        "within_cost_target": false
+      },
+      "boot": 14,
+      "combined": {
+        "baseline_max": 15479418,
+        "baseline_median": 3350175.5,
+        "baseline_p99": 12314552,
+        "calls_per_sample": 65,
+        "drain_max": 25442246,
+        "drain_p99": 25136865,
+        "hz": 62500000,
+        "median_rate_loss": -0.03840486431548995,
+        "p99_latency_increase": 0.28110839923368713,
+        "pairs": 100,
+        "traced_max": 18780198,
+        "traced_median": 3226271.0,
+        "traced_p99": 15776276,
+        "within_cost_target": false
+      },
+      "functional": true,
+      "log_sha256": "ad09cd75639fd90e87c375d10961910adb79a177c8663420b015edeef8a5ee89",
+      "publication": {
+        "baseline_max": 2943806,
+        "baseline_median": 6649.5,
+        "baseline_p99": 2915827,
+        "calls_per_sample": 1,
+        "direct_components": [
+          {
+            "ipc_median": 6601.5,
+            "ipc_p99": 2809189,
+            "post_median": 62.0,
+            "post_p99": 2873497,
+            "traced": 0
+          },
+          {
+            "ipc_median": 5884.5,
+            "ipc_p99": 2636237,
+            "post_median": 273.0,
+            "post_p99": 51221,
+            "traced": 1
+          }
+        ],
+        "hz": 62500000,
+        "median_rate_loss": -0.08527827648114905,
+        "p99_latency_increase": -0.09569566370021265,
+        "p99_phases": [
+          {
+            "generation": 83,
+            "ipc": 2915681,
+            "notify": 0,
+            "traced": 0,
+            "validation_and_publish": 146
+          },
+          {
+            "generation": 32,
+            "ipc": 2636237,
+            "notify": 0,
+            "traced": 1,
+            "validation_and_publish": 558
+          }
+        ],
+        "pairs": 100,
+        "peak_phases": [
+          {
+            "generation": 20,
+            "ipc": 18723,
+            "notify": 0,
+            "traced": 0,
+            "validation_and_publish": 2925083
+          },
+          {
+            "generation": 47,
+            "ipc": 2742599,
+            "notify": 0,
+            "traced": 1,
+            "validation_and_publish": 485
+          }
+        ],
+        "traced_max": 2743084,
+        "traced_median": 6127.0,
+        "traced_p99": 2636795,
+        "within_cost_target": true
+      },
+      "schedule_verified": true
+    },
+    {
+      "batch": {
+        "baseline_max": 3146297,
+        "baseline_median": 411288.0,
+        "baseline_p99": 3120944,
+        "calls_per_sample": 64,
+        "hz": 62500000,
+        "median_rate_loss": 0.7448283264332188,
+        "p99_latency_increase": 0.0262394967676447,
+        "pairs": 100,
+        "traced_max": 5894213,
+        "traced_median": 1611809.0,
+        "traced_p99": 3202836,
+        "within_cost_target": false
+      },
+      "boot": 15,
+      "combined": {
+        "baseline_max": 3147765,
+        "baseline_median": 414602.5,
+        "baseline_p99": 3125751,
+        "calls_per_sample": 65,
+        "drain_max": 6184671,
+        "drain_p99": 3485940,
+        "hz": 62500000,
+        "median_rate_loss": 0.8406620593708957,
+        "p99_latency_increase": 0.02523105647250845,
+        "pairs": 100,
+        "traced_max": 5895820,
+        "traced_median": 2602032.5,
+        "traced_p99": 3204617,
+        "within_cost_target": false
+      },
+      "functional": true,
+      "log_sha256": "ca1b148eee89e4b26ff42b9df7021fb4461975d35644a7ef25fbf67e0676cbaa",
+      "publication": {
+        "baseline_max": 138439,
+        "baseline_median": 2673.0,
+        "baseline_p99": 37383,
+        "calls_per_sample": 1,
+        "direct_components": [
+          {
+            "ipc_median": 2631.0,
+            "ipc_p99": 37363,
+            "post_median": 29.0,
+            "post_p99": 122,
+            "traced": 0
+          },
+          {
+            "ipc_median": 2584.5,
+            "ipc_p99": 189715,
+            "post_median": 135.5,
+            "post_p99": 6463,
+            "traced": 1
+          }
+        ],
+        "hz": 62500000,
+        "median_rate_loss": 0.024274502646468354,
+        "p99_latency_increase": 4.079528127758607,
+        "p99_phases": [
+          {
+            "generation": 17,
+            "ipc": 37363,
+            "notify": 0,
+            "traced": 0,
+            "validation_and_publish": 20
+          },
+          {
+            "generation": 56,
+            "ipc": 189715,
+            "notify": 0,
+            "traced": 1,
+            "validation_and_publish": 173
+          }
+        ],
+        "pairs": 100,
+        "peak_phases": [
+          {
+            "generation": 77,
+            "ipc": 138429,
+            "notify": 0,
+            "traced": 0,
+            "validation_and_publish": 10
+          },
+          {
+            "generation": 15,
+            "ipc": 2676636,
+            "notify": 0,
+            "traced": 1,
+            "validation_and_publish": 165
+          }
+        ],
+        "traced_max": 2676801,
+        "traced_median": 2739.5,
+        "traced_p99": 189888,
+        "within_cost_target": false
+      },
+      "schedule_verified": true
+    },
+    {
+      "batch": {
+        "baseline_max": 15652594,
+        "baseline_median": 3198543.5,
+        "baseline_p99": 15529614,
+        "calls_per_sample": 64,
+        "hz": 62500000,
+        "median_rate_loss": 0.4890496612693729,
+        "p99_latency_increase": 0.011107616712173307,
+        "pairs": 100,
+        "traced_max": 18732862,
+        "traced_median": 6259989.0,
+        "traced_p99": 15702111,
+        "within_cost_target": false
+      },
+      "boot": 16,
+      "combined": {
+        "baseline_max": 15654353,
+        "baseline_median": 3216938.5,
+        "baseline_p99": 15531193,
+        "calls_per_sample": 65,
+        "drain_max": 24961579,
+        "drain_p99": 24758144,
+        "hz": 62500000,
+        "median_rate_loss": 0.48746846803356036,
+        "p99_latency_increase": 0.011227791709239598,
+        "pairs": 100,
+        "traced_max": 18739357,
+        "traced_median": 6276567.0,
+        "traced_p99": 15705574,
+        "within_cost_target": false
+      },
+      "functional": true,
+      "log_sha256": "b442eb4f36445781bb1560bbe21b8651afd2af37773079d846638bb86e6a4c19",
+      "publication": {
+        "baseline_max": 2846339,
+        "baseline_median": 7865.0,
+        "baseline_p99": 2815718,
+        "calls_per_sample": 1,
+        "direct_components": [
+          {
+            "ipc_median": 7737.0,
+            "ipc_p99": 2775140,
+            "post_median": 88.5,
+            "post_p99": 30587,
+            "traced": 0
+          },
+          {
+            "ipc_median": 7457.5,
+            "ipc_p99": 2953262,
+            "post_median": 390.0,
+            "post_p99": 7967,
+            "traced": 1
+          }
+        ],
+        "hz": 62500000,
+        "median_rate_loss": 0.015706151054377115,
+        "p99_latency_increase": 0.04900845894368677,
+        "p99_phases": [
+          {
+            "generation": 22,
+            "ipc": 10719,
+            "notify": 0,
+            "traced": 0,
+            "validation_and_publish": 2804999
+          },
+          {
+            "generation": 4,
+            "ipc": 2953262,
+            "notify": 0,
+            "traced": 1,
+            "validation_and_publish": 450
+          }
+        ],
+        "pairs": 100,
+        "peak_phases": [
+          {
+            "generation": 70,
+            "ipc": 2846197,
+            "notify": 0,
+            "traced": 0,
+            "validation_and_publish": 142
+          },
+          {
+            "generation": 54,
+            "ipc": 2962445,
+            "notify": 0,
+            "traced": 1,
+            "validation_and_publish": 315
+          }
+        ],
+        "traced_max": 2962760,
+        "traced_median": 7990.5,
+        "traced_p99": 2953712,
+        "within_cost_target": true
+      },
+      "schedule_verified": true
+    },
+    {
+      "batch": {
+        "baseline_max": 18212567,
+        "baseline_median": 3042800.0,
+        "baseline_p99": 11555826,
+        "calls_per_sample": 64,
+        "hz": 62500000,
+        "median_rate_loss": 0.004573602847832925,
+        "p99_latency_increase": 0.10039853490351969,
+        "pairs": 100,
+        "traced_max": 15280044,
+        "traced_median": 3056780.5,
+        "traced_p99": 12716014,
+        "within_cost_target": false
+      },
+      "boot": 17,
+      "combined": {
+        "baseline_max": 18259173,
+        "baseline_median": 3054285.0,
+        "baseline_p99": 12270816,
+        "calls_per_sample": 65,
+        "drain_max": 21598245,
+        "drain_p99": 18906801,
+        "hz": 62500000,
+        "median_rate_loss": 0.003239820998054199,
+        "p99_latency_increase": 0.03735366906324722,
+        "pairs": 100,
+        "traced_max": 15292125,
+        "traced_median": 3064212.5,
+        "traced_p99": 12729176,
+        "within_cost_target": true
+      },
+      "functional": true,
+      "log_sha256": "d1b7444cf82dd6ae062cb3c08adc1255dbd6d832095ae963889d2a3f22a98fb5",
+      "publication": {
+        "baseline_max": 2891460,
+        "baseline_median": 3335.0,
+        "baseline_p99": 2888091,
+        "calls_per_sample": 1,
+        "direct_components": [
+          {
+            "ipc_median": 3277.5,
+            "ipc_p99": 2771245,
+            "post_median": 38.0,
+            "post_p99": 5656,
+            "traced": 0
+          },
+          {
+            "ipc_median": 3796.5,
+            "ipc_p99": 83055,
+            "post_median": 200.0,
+            "post_p99": 2026,
+            "traced": 1
+          }
+        ],
+        "hz": 62500000,
+        "median_rate_loss": 0.16258631512868804,
+        "p99_latency_increase": -0.9598309056051212,
+        "p99_phases": [
+          {
+            "generation": 59,
+            "ipc": 2888003,
+            "notify": 0,
+            "traced": 0,
+            "validation_and_publish": 88
+          },
+          {
+            "generation": 1,
+            "ipc": 83055,
+            "notify": 0,
+            "traced": 1,
+            "validation_and_publish": 32957
+          }
+        ],
+        "pairs": 100,
+        "peak_phases": [
+          {
+            "generation": 70,
+            "ipc": 12330,
+            "notify": 0,
+            "traced": 0,
+            "validation_and_publish": 2879130
+          },
+          {
+            "generation": 54,
+            "ipc": 120657,
+            "notify": 0,
+            "traced": 1,
+            "validation_and_publish": 409
+          }
+        ],
+        "traced_max": 121066,
+        "traced_median": 3982.5,
+        "traced_p99": 116012,
+        "within_cost_target": false
+      },
+      "schedule_verified": true
+    },
+    {
+      "batch": {
+        "baseline_max": 6107486,
+        "baseline_median": 1370370.0,
+        "baseline_p99": 3069073,
+        "calls_per_sample": 64,
+        "hz": 62500000,
+        "median_rate_loss": 0.189352985525576,
+        "p99_latency_increase": 0.336585672611893,
+        "pairs": 100,
+        "traced_max": 7499507,
+        "traced_median": 1690464.5,
+        "traced_p99": 4102079,
+        "within_cost_target": false
+      },
+      "boot": 18,
+      "combined": {
+        "baseline_max": 6123325,
+        "baseline_median": 1389510.5,
+        "baseline_p99": 4428830,
+        "calls_per_sample": 65,
+        "drain_max": 9372320,
+        "drain_p99": 8020897,
+        "hz": 62500000,
+        "median_rate_loss": 0.1802406752712722,
+        "p99_latency_increase": -0.0324399446354906,
+        "pairs": 100,
+        "traced_max": 7504268,
+        "traced_median": 1695022.5,
+        "traced_p99": 4285159,
+        "within_cost_target": false
+      },
+      "functional": true,
+      "log_sha256": "7a9e5a183afd29171c4920a111031387817511bfca86306291da9e5e5e3c527c",
+      "publication": {
+        "baseline_max": 1431669,
+        "baseline_median": 2736.0,
+        "baseline_p99": 1167821,
+        "calls_per_sample": 1,
+        "direct_components": [
+          {
+            "ipc_median": 2686.0,
+            "ipc_p99": 1167729,
+            "post_median": 34.0,
+            "post_p99": 132,
+            "traced": 0
+          },
+          {
+            "ipc_median": 2721.5,
+            "ipc_p99": 1106492,
+            "post_median": 161.0,
+            "post_p99": 3141,
+            "traced": 1
+          }
+        ],
+        "hz": 62500000,
+        "median_rate_loss": 0.04884408134886142,
+        "p99_latency_increase": -0.052246876875822634,
+        "p99_phases": [
+          {
+            "generation": 20,
+            "ipc": 1167729,
+            "notify": 0,
+            "traced": 0,
+            "validation_and_publish": 92
+          },
+          {
+            "generation": 7,
+            "ipc": 1106492,
+            "notify": 0,
+            "traced": 1,
+            "validation_and_publish": 314
+          }
+        ],
+        "pairs": 100,
+        "peak_phases": [
+          {
+            "generation": 51,
+            "ipc": 1431598,
+            "notify": 0,
+            "traced": 0,
+            "validation_and_publish": 71
+          },
+          {
+            "generation": 84,
+            "ipc": 1597563,
+            "notify": 0,
+            "traced": 1,
+            "validation_and_publish": 205
+          }
+        ],
+        "traced_max": 1597768,
+        "traced_median": 2876.5,
+        "traced_p99": 1106806,
+        "within_cost_target": true
+      },
+      "schedule_verified": true
+    },
+    {
+      "batch": {
+        "baseline_max": 21610017,
+        "baseline_median": 4576707.0,
+        "baseline_p99": 12505688,
+        "calls_per_sample": 64,
+        "hz": 62500000,
+        "median_rate_loss": 0.24564062553697152,
+        "p99_latency_increase": 0.0009845120076561464,
+        "pairs": 100,
+        "traced_max": 12629790,
+        "traced_median": 6067011.5,
+        "traced_p99": 12518000,
+        "within_cost_target": false
+      },
+      "boot": 19,
+      "combined": {
+        "baseline_max": 21617929,
+        "baseline_median": 4584097.0,
+        "baseline_p99": 12517024,
+        "calls_per_sample": 65,
+        "drain_max": 21870708,
+        "drain_p99": 21735090,
+        "hz": 62500000,
+        "median_rate_loss": 0.24534445493835377,
+        "p99_latency_increase": 0.0006261871831514387,
+        "pairs": 100,
+        "traced_max": 12633704,
+        "traced_median": 6074423.0,
+        "traced_p99": 12524862,
+        "within_cost_target": false
+      },
+      "functional": true,
+      "log_sha256": "236887d226bfcdddab35d5d65547206d6c02e3935457c1e16d995130be0e9c50",
+      "publication": {
+        "baseline_max": 2930555,
+        "baseline_median": 6493.5,
+        "baseline_p99": 2881200,
+        "calls_per_sample": 1,
+        "direct_components": [
+          {
+            "ipc_median": 6412.5,
+            "ipc_p99": 2881086,
+            "post_median": 55.0,
+            "post_p99": 26750,
+            "traced": 0
+          },
+          {
+            "ipc_median": 6020.0,
+            "ipc_p99": 2921159,
+            "post_median": 352.0,
+            "post_p99": 11374,
+            "traced": 1
+          }
+        ],
+        "hz": 62500000,
+        "median_rate_loss": 0.037572254335260125,
+        "p99_latency_increase": 0.014036165486602803,
+        "p99_phases": [
+          {
+            "generation": 47,
+            "ipc": 2881086,
+            "notify": 0,
+            "traced": 0,
+            "validation_and_publish": 114
+          },
+          {
+            "generation": 78,
+            "ipc": 2921159,
+            "notify": 0,
+            "traced": 1,
+            "validation_and_publish": 482
+          }
+        ],
+        "pairs": 100,
+        "peak_phases": [
+          {
+            "generation": 22,
+            "ipc": 2930402,
+            "notify": 0,
+            "traced": 0,
+            "validation_and_publish": 153
+          },
+          {
+            "generation": 66,
+            "ipc": 2927872,
+            "notify": 0,
+            "traced": 1,
+            "validation_and_publish": 502
+          }
+        ],
+        "traced_max": 2928374,
+        "traced_median": 6747.0,
+        "traced_p99": 2921641,
+        "within_cost_target": true
+      },
+      "schedule_verified": true
+    },
+    {
+      "batch": {
+        "baseline_max": 6505238,
+        "baseline_median": 932991.5,
+        "baseline_p99": 3121858,
+        "calls_per_sample": 64,
+        "hz": 62500000,
+        "median_rate_loss": 0.0020542040320372656,
+        "p99_latency_increase": 0.003490549538127663,
+        "pairs": 100,
+        "traced_max": 3168739,
+        "traced_median": 934912.0,
+        "traced_p99": 3132755,
+        "within_cost_target": true
+      },
+      "boot": 20,
+      "combined": {
+        "baseline_max": 6506744,
+        "baseline_median": 1519000.5,
+        "baseline_p99": 3127591,
+        "calls_per_sample": 65,
+        "drain_max": 6211765,
+        "drain_p99": 6146773,
+        "hz": 62500000,
+        "median_rate_loss": 0.28252122619396525,
+        "p99_latency_increase": 0.0021751565342142953,
+        "pairs": 100,
+        "traced_max": 3170368,
+        "traced_median": 2117136.5,
+        "traced_p99": 3134394,
+        "within_cost_target": false
+      },
+      "functional": true,
+      "log_sha256": "642f370fd10385da89ab6a5d51ac138379ed3930f22a52937b3fdbd517941b04",
+      "publication": {
+        "baseline_max": 2229310,
+        "baseline_median": 2704.5,
+        "baseline_p99": 225221,
+        "calls_per_sample": 1,
+        "direct_components": [
+          {
+            "ipc_median": 2658.5,
+            "ipc_p99": 225210,
+            "post_median": 35.0,
+            "post_p99": 145,
+            "traced": 0
+          },
+          {
+            "ipc_median": 2625.0,
+            "ipc_p99": 2225751,
+            "post_median": 141.0,
+            "post_p99": 6931,
+            "traced": 1
+          }
+        ],
+        "hz": 62500000,
+        "median_rate_loss": 0.03324396782841821,
+        "p99_latency_increase": 9.634962991905729,
+        "p99_phases": [
+          {
+            "generation": 93,
+            "ipc": 225210,
+            "notify": 0,
+            "traced": 0,
+            "validation_and_publish": 11
+          },
+          {
+            "generation": 97,
+            "ipc": 2395069,
+            "notify": 0,
+            "traced": 1,
+            "validation_and_publish": 148
+          }
+        ],
+        "pairs": 100,
+        "peak_phases": [
+          {
+            "generation": 79,
+            "ipc": 2229257,
+            "notify": 0,
+            "traced": 0,
+            "validation_and_publish": 53
+          },
+          {
+            "generation": 93,
+            "ipc": 7484,
+            "notify": 0,
+            "traced": 1,
+            "validation_and_publish": 2463219
+          }
+        ],
+        "traced_max": 2470703,
+        "traced_median": 2797.5,
+        "traced_p99": 2395217,
+        "within_cost_target": false
+      },
+      "schedule_verified": true
+    },
+    {
+      "batch": {
+        "baseline_max": 12575715,
+        "baseline_median": 2802403.5,
+        "baseline_p99": 12261009,
+        "calls_per_sample": 64,
+        "hz": 62500000,
+        "median_rate_loss": 0.04852260435036215,
+        "p99_latency_increase": 0.27185959980944463,
+        "pairs": 100,
+        "traced_max": 16083740,
+        "traced_median": 2945318.0,
+        "traced_p99": 15594282,
+        "within_cost_target": false
+      },
+      "boot": 21,
+      "combined": {
+        "baseline_max": 12582671,
+        "baseline_median": 2874229.5,
+        "baseline_p99": 12270937,
+        "calls_per_sample": 65,
+        "drain_max": 28107143,
+        "drain_p99": 27606692,
+        "hz": 62500000,
+        "median_rate_loss": 0.025249251233135928,
+        "p99_latency_increase": 0.2913049753250303,
+        "pairs": 100,
+        "traced_max": 16086860,
+        "traced_median": 2948681.5,
+        "traced_p99": 15845522,
+        "within_cost_target": false
+      },
+      "functional": true,
+      "log_sha256": "4d4c93d8370e3eec8010b201655f207616b3a774b221baf4af49bfd0f1d40bf4",
+      "publication": {
+        "baseline_max": 2531651,
+        "baseline_median": 2873.0,
+        "baseline_p99": 2463409,
+        "calls_per_sample": 1,
+        "direct_components": [
+          {
+            "ipc_median": 2824.5,
+            "ipc_p99": 603228,
+            "post_median": 45.0,
+            "post_p99": 195,
+            "traced": 0
+          },
+          {
+            "ipc_median": 2861.0,
+            "ipc_p99": 2264089,
+            "post_median": 159.0,
+            "post_p99": 218373,
+            "traced": 1
+          }
+        ],
+        "hz": 62500000,
+        "median_rate_loss": 0.04788732394366202,
+        "p99_latency_increase": -0.08070523408820862,
+        "p99_phases": [
+          {
+            "generation": 71,
+            "ipc": 2463276,
+            "notify": 0,
+            "traced": 0,
+            "validation_and_publish": 133
+          },
+          {
+            "generation": 2,
+            "ipc": 2264089,
+            "notify": 0,
+            "traced": 1,
+            "validation_and_publish": 510
+          }
+        ],
+        "pairs": 100,
+        "peak_phases": [
+          {
+            "generation": 90,
+            "ipc": 25445,
+            "notify": 0,
+            "traced": 0,
+            "validation_and_publish": 2506206
+          },
+          {
+            "generation": 42,
+            "ipc": 2701616,
+            "notify": 0,
+            "traced": 1,
+            "validation_and_publish": 306
+          }
+        ],
+        "traced_max": 2701922,
+        "traced_median": 3017.5,
+        "traced_p99": 2264599,
+        "within_cost_target": true
+      },
+      "schedule_verified": true
+    },
+    {
+      "batch": {
+        "baseline_max": 12524246,
+        "baseline_median": 2655303.0,
+        "baseline_p99": 12411664,
+        "calls_per_sample": 64,
+        "hz": 62500000,
+        "median_rate_loss": 0.028811029106924457,
+        "p99_latency_increase": 0.005059434415884967,
+        "pairs": 100,
+        "traced_max": 14357562,
+        "traced_median": 2734074.5,
+        "traced_p99": 12474460,
+        "within_cost_target": true
+      },
+      "boot": 22,
+      "combined": {
+        "baseline_max": 12528030,
+        "baseline_median": 2682387.0,
+        "baseline_p99": 12413318,
+        "calls_per_sample": 65,
+        "drain_max": 18733303,
+        "drain_p99": 15726303,
+        "hz": 62500000,
+        "median_rate_loss": 0.019703241712077713,
+        "p99_latency_increase": 0.005371972263982894,
+        "pairs": 100,
+        "traced_max": 14363417,
+        "traced_median": 2736301.0,
+        "traced_p99": 12480002,
+        "within_cost_target": true
+      },
+      "functional": true,
+      "log_sha256": "8608e2f0b900e7660fb04910c69788c325f8c7b319cca06aa8a59e8b590a4cab",
+      "publication": {
+        "baseline_max": 2757809,
+        "baseline_median": 2920.5,
+        "baseline_p99": 224666,
+        "calls_per_sample": 1,
+        "direct_components": [
+          {
+            "ipc_median": 2883.5,
+            "ipc_p99": 224503,
+            "post_median": 43.5,
+            "post_p99": 200,
+            "traced": 0
+          },
+          {
+            "ipc_median": 2703.5,
+            "ipc_p99": 100058,
+            "post_median": 166.5,
+            "post_p99": 6622,
+            "traced": 1
+          }
+        ],
+        "hz": 62500000,
+        "median_rate_loss": -0.016356359839916568,
+        "p99_latency_increase": -0.5541203386360196,
+        "p99_phases": [
+          {
+            "generation": 86,
+            "ipc": 224503,
+            "notify": 0,
+            "traced": 0,
+            "validation_and_publish": 163
+          },
+          {
+            "generation": 11,
+            "ipc": 100058,
+            "notify": 0,
+            "traced": 1,
+            "validation_and_publish": 116
+          }
+        ],
+        "pairs": 100,
+        "peak_phases": [
+          {
+            "generation": 43,
+            "ipc": 2757753,
+            "notify": 0,
+            "traced": 0,
+            "validation_and_publish": 56
+          },
+          {
+            "generation": 70,
+            "ipc": 132209,
+            "notify": 0,
+            "traced": 1,
+            "validation_and_publish": 266
+          }
+        ],
+        "traced_max": 132475,
+        "traced_median": 2873.5,
+        "traced_p99": 100174,
+        "within_cost_target": true
+      },
+      "schedule_verified": true
+    },
+    {
+      "batch": {
+        "baseline_max": 15662257,
+        "baseline_median": 2851661.5,
+        "baseline_p99": 15552399,
+        "calls_per_sample": 64,
+        "hz": 62500000,
+        "median_rate_loss": 0.026289879434436725,
+        "p99_latency_increase": -0.2004576914468308,
+        "pairs": 100,
+        "traced_max": 21904783,
+        "traced_median": 2928655.5,
+        "traced_p99": 12434801,
+        "within_cost_target": true
+      },
+      "boot": 23,
+      "combined": {
+        "baseline_max": 15666511,
+        "baseline_median": 2865927.5,
+        "baseline_p99": 15563447,
+        "calls_per_sample": 65,
+        "drain_max": 21984097,
+        "drain_p99": 18838608,
+        "hz": 62500000,
+        "median_rate_loss": 0.0221575959480953,
+        "p99_latency_increase": -0.20026694600495631,
+        "pairs": 100,
+        "traced_max": 21969815,
+        "traced_median": 2930868.5,
+        "traced_p99": 12446603,
+        "within_cost_target": true
+      },
+      "functional": true,
+      "log_sha256": "c0ea19b6eebf0caf5eaf0cbc2db36d5ff676e4f68af43d527be8e8d1cb4ff71a",
+      "publication": {
+        "baseline_max": 3022500,
+        "baseline_median": 3389.5,
+        "baseline_p99": 2966060,
+        "calls_per_sample": 1,
+        "direct_components": [
+          {
+            "ipc_median": 3358.5,
+            "ipc_p99": 2965955,
+            "post_median": 40.0,
+            "post_p99": 1477,
+            "traced": 0
+          },
+          {
+            "ipc_median": 2850.0,
+            "ipc_p99": 60589,
+            "post_median": 165.5,
+            "post_p99": 36061,
+            "traced": 1
+          }
+        ],
+        "hz": 62500000,
+        "median_rate_loss": -0.11423405654174879,
+        "p99_latency_increase": -0.9780746175060518,
+        "p99_phases": [
+          {
+            "generation": 56,
+            "ipc": 2965955,
+            "notify": 0,
+            "traced": 0,
+            "validation_and_publish": 105
+          },
+          {
+            "generation": 7,
+            "ipc": 60589,
+            "notify": 0,
+            "traced": 1,
+            "validation_and_publish": 4443
+          }
+        ],
+        "pairs": 100,
+        "peak_phases": [
+          {
+            "generation": 1,
+            "ipc": 3021023,
+            "notify": 0,
+            "traced": 0,
+            "validation_and_publish": 1477
+          },
+          {
+            "generation": 8,
+            "ipc": 112043,
+            "notify": 0,
+            "traced": 1,
+            "validation_and_publish": 478
+          }
+        ],
+        "traced_max": 112521,
+        "traced_median": 3042.0,
+        "traced_p99": 65032,
+        "within_cost_target": true
+      },
+      "schedule_verified": true
+    },
+    {
+      "batch": {
+        "baseline_max": 9243832,
+        "baseline_median": 508474.0,
+        "baseline_p99": 6364230,
+        "calls_per_sample": 64,
+        "hz": 62500000,
+        "median_rate_loss": 0.8039471297221131,
+        "p99_latency_increase": 0.46362042226632294,
+        "pairs": 100,
+        "traced_max": 9340346,
+        "traced_median": 2593555.5,
+        "traced_p99": 9314817,
+        "within_cost_target": false
+      },
+      "boot": 24,
+      "combined": {
+        "baseline_max": 9245644,
+        "baseline_median": 624526.0,
+        "baseline_p99": 6377545,
+        "calls_per_sample": 65,
+        "drain_max": 15714360,
+        "drain_p99": 9359917,
+        "hz": 62500000,
+        "median_rate_loss": 0.7593508253017527,
+        "p99_latency_increase": 0.46602822873064786,
+        "pairs": 100,
+        "traced_max": 9351763,
+        "traced_median": 2595172.0,
+        "traced_p99": 9349661,
+        "within_cost_target": false
+      },
+      "functional": true,
+      "log_sha256": "60e568d9ce4b156d0508b50701d1b370c147f70938840310efac74c2c04321da",
+      "publication": {
+        "baseline_max": 2739479,
+        "baseline_median": 2613.0,
+        "baseline_p99": 2464674,
+        "calls_per_sample": 1,
+        "direct_components": [
+          {
+            "ipc_median": 2574.0,
+            "ipc_p99": 2464627,
+            "post_median": 30.0,
+            "post_p99": 191,
+            "traced": 0
+          },
+          {
+            "ipc_median": 2591.0,
+            "ipc_p99": 36403,
+            "post_median": 140.5,
+            "post_p99": 7405,
+            "traced": 1
+          }
+        ],
+        "hz": 62500000,
+        "median_rate_loss": 0.049645390070921946,
+        "p99_latency_increase": -0.9850097822267773,
+        "p99_phases": [
+          {
+            "generation": 90,
+            "ipc": 2464627,
+            "notify": 0,
+            "traced": 0,
+            "validation_and_publish": 47
+          },
+          {
+            "generation": 3,
+            "ipc": 36403,
+            "notify": 0,
+            "traced": 1,
+            "validation_and_publish": 543
+          }
+        ],
+        "pairs": 100,
+        "peak_phases": [
+          {
+            "generation": 42,
+            "ipc": 2739424,
+            "notify": 0,
+            "traced": 0,
+            "validation_and_publish": 55
+          },
+          {
+            "generation": 9,
+            "ipc": 99602,
+            "notify": 0,
+            "traced": 1,
+            "validation_and_publish": 183
+          }
+        ],
+        "traced_max": 99785,
+        "traced_median": 2749.5,
+        "traced_p99": 36946,
+        "within_cost_target": true
+      },
+      "schedule_verified": true
+    },
+    {
+      "batch": {
+        "baseline_max": 11120645,
+        "baseline_median": 1607321.0,
+        "baseline_p99": 10973754,
+        "calls_per_sample": 64,
+        "hz": 62500000,
+        "median_rate_loss": 0.019741225554456787,
+        "p99_latency_increase": -0.1443417630830799,
+        "pairs": 100,
+        "traced_max": 9536631,
+        "traced_median": 1639690.5,
+        "traced_p99": 9389783,
+        "within_cost_target": true
+      },
+      "boot": 25,
+      "combined": {
+        "baseline_max": 12395153,
+        "baseline_median": 1630425.0,
+        "baseline_p99": 11126442,
+        "calls_per_sample": 65,
+        "drain_max": 20403561,
+        "drain_p99": 13861317,
+        "hz": 62500000,
+        "median_rate_loss": 0.015549954307461422,
+        "p99_latency_increase": -0.15583067794718208,
+        "pairs": 100,
+        "traced_max": 9540096,
+        "traced_median": 1656178.5,
+        "traced_p99": 9392601,
+        "within_cost_target": true
+      },
+      "functional": true,
+      "log_sha256": "a9586ffee5345efe100e623bbb00e5d02b76db6018f67d1a2dcd1ca3da06f6c3",
+      "publication": {
+        "baseline_max": 1421399,
+        "baseline_median": 2859.0,
+        "baseline_p99": 1325918,
+        "calls_per_sample": 1,
+        "direct_components": [
+          {
+            "ipc_median": 2806.0,
+            "ipc_p99": 1325853,
+            "post_median": 42.5,
+            "post_p99": 199,
+            "traced": 0
+          },
+          {
+            "ipc_median": 2887.0,
+            "ipc_p99": 1160778,
+            "post_median": 148.0,
+            "post_p99": 4078,
+            "traced": 1
+          }
+        ],
+        "hz": 62500000,
+        "median_rate_loss": 0.07145177005521275,
+        "p99_latency_increase": -0.12439683298665527,
+        "p99_phases": [
+          {
+            "generation": 55,
+            "ipc": 1325853,
+            "notify": 0,
+            "traced": 0,
+            "validation_and_publish": 65
+          },
+          {
+            "generation": 35,
+            "ipc": 1160778,
+            "notify": 0,
+            "traced": 1,
+            "validation_and_publish": 200
+          }
+        ],
+        "pairs": 100,
+        "peak_phases": [
+          {
+            "generation": 30,
+            "ipc": 1421344,
+            "notify": 0,
+            "traced": 0,
+            "validation_and_publish": 55
+          },
+          {
+            "generation": 31,
+            "ipc": 1463831,
+            "notify": 0,
+            "traced": 1,
+            "validation_and_publish": 298
+          }
+        ],
+        "traced_max": 1464129,
+        "traced_median": 3079.0,
+        "traced_p99": 1160978,
+        "within_cost_target": false
+      },
+      "schedule_verified": true
+    },
+    {
+      "batch": {
+        "baseline_max": 11896658,
+        "baseline_median": 1880872.0,
+        "baseline_p99": 8822986,
+        "calls_per_sample": 64,
+        "hz": 62500000,
+        "median_rate_loss": 0.02137079329252567,
+        "p99_latency_increase": 0.4266851381153727,
+        "pairs": 100,
+        "traced_max": 12659814,
+        "traced_median": 1921945.5,
+        "traced_p99": 12587623,
+        "within_cost_target": false
+      },
+      "boot": 26,
+      "combined": {
+        "baseline_max": 11898597,
+        "baseline_median": 1907266.0,
+        "baseline_p99": 8876344,
+        "calls_per_sample": 65,
+        "drain_max": 18839774,
+        "drain_p99": 12860375,
+        "hz": 62500000,
+        "median_rate_loss": 0.016390771040538654,
+        "p99_latency_increase": 0.42605255046447055,
+        "pairs": 100,
+        "traced_max": 12701081,
+        "traced_median": 1939048.5,
+        "traced_p99": 12658133,
+        "within_cost_target": false
+      },
+      "functional": true,
+      "log_sha256": "799631e4a1c24cc5b673976d97c54fa1ae2c38fde27577ea0156e98494e86299",
+      "publication": {
+        "baseline_max": 1871940,
+        "baseline_median": 2873.0,
+        "baseline_p99": 1076382,
+        "calls_per_sample": 1,
+        "direct_components": [
+          {
+            "ipc_median": 2839.0,
+            "ipc_p99": 1076330,
+            "post_median": 32.5,
+            "post_p99": 5244,
+            "traced": 0
+          },
+          {
+            "ipc_median": 2847.0,
+            "ipc_p99": 940976,
+            "post_median": 153.0,
+            "post_p99": 6717,
+            "traced": 1
+          }
+        ],
+        "hz": 62500000,
+        "median_rate_loss": 0.05710534952412205,
+        "p99_latency_increase": -0.1256338363146169,
+        "p99_phases": [
+          {
+            "generation": 4,
+            "ipc": 1076330,
+            "notify": 0,
+            "traced": 0,
+            "validation_and_publish": 52
+          },
+          {
+            "generation": 19,
+            "ipc": 940976,
+            "notify": 0,
+            "traced": 1,
+            "validation_and_publish": 176
+          }
+        ],
+        "pairs": 100,
+        "peak_phases": [
+          {
+            "generation": 99,
+            "ipc": 1871913,
+            "notify": 0,
+            "traced": 0,
+            "validation_and_publish": 27
+          },
+          {
+            "generation": 10,
+            "ipc": 1851909,
+            "notify": 0,
+            "traced": 1,
+            "validation_and_publish": 153
+          }
+        ],
+        "traced_max": 1852062,
+        "traced_median": 3047.0,
+        "traced_p99": 941152,
+        "within_cost_target": false
+      },
+      "schedule_verified": true
+    },
+    {
+      "batch": {
+        "baseline_max": 8229488,
+        "baseline_median": 1603003.5,
+        "baseline_p99": 7880988,
+        "calls_per_sample": 64,
+        "hz": 62500000,
+        "median_rate_loss": 0.03447396262645397,
+        "p99_latency_increase": -0.42872924054699746,
+        "pairs": 100,
+        "traced_max": 4576523,
+        "traced_median": 1660238.5,
+        "traced_p99": 4502178,
+        "within_cost_target": true
+      },
+      "boot": 27,
+      "combined": {
+        "baseline_max": 8232464,
+        "baseline_median": 1605627.5,
+        "baseline_p99": 7888213,
+        "calls_per_sample": 65,
+        "drain_max": 12463320,
+        "drain_p99": 6375988,
+        "hz": 62500000,
+        "median_rate_loss": 0.038610595759624444,
+        "p99_latency_increase": -0.4290449560629258,
+        "pairs": 100,
+        "traced_max": 4582043,
+        "traced_median": 1670111.5,
+        "traced_p99": 4503815,
+        "within_cost_target": true
+      },
+      "functional": true,
+      "log_sha256": "a0664728752dc6cb7e06d1f8285c41aaf063250dff4577c0a26ec745cf5a5a98",
+      "publication": {
+        "baseline_max": 1288308,
+        "baseline_median": 2749.0,
+        "baseline_p99": 1274761,
+        "calls_per_sample": 1,
+        "direct_components": [
+          {
+            "ipc_median": 2721.0,
+            "ipc_p99": 1274678,
+            "post_median": 28.0,
+            "post_p99": 123,
+            "traced": 0
+          },
+          {
+            "ipc_median": 2763.0,
+            "ipc_p99": 814157,
+            "post_median": 151.5,
+            "post_p99": 6734,
+            "traced": 1
+          }
+        ],
+        "hz": 62500000,
+        "median_rate_loss": 0.07018433959073234,
+        "p99_latency_increase": -0.3612324192534915,
+        "p99_phases": [
+          {
+            "generation": 36,
+            "ipc": 1274678,
+            "notify": 0,
+            "traced": 0,
+            "validation_and_publish": 83
+          },
+          {
+            "generation": 100,
+            "ipc": 814157,
+            "notify": 0,
+            "traced": 1,
+            "validation_and_publish": 119
+          }
+        ],
+        "pairs": 100,
+        "peak_phases": [
+          {
+            "generation": 43,
+            "ipc": 1288267,
+            "notify": 0,
+            "traced": 0,
+            "validation_and_publish": 41
+          },
+          {
+            "generation": 75,
+            "ipc": 1306918,
+            "notify": 0,
+            "traced": 1,
+            "validation_and_publish": 171
+          }
+        ],
+        "traced_max": 1307089,
+        "traced_median": 2956.5,
+        "traced_p99": 814276,
+        "within_cost_target": false
+      },
+      "schedule_verified": true
+    },
+    {
+      "batch": {
+        "baseline_max": 6019567,
+        "baseline_median": 2768414.5,
+        "baseline_p99": 5937331,
+        "calls_per_sample": 64,
+        "hz": 62500000,
+        "median_rate_loss": -4.969157144505068,
+        "p99_latency_increase": 0.0581904562841451,
+        "pairs": 100,
+        "traced_max": 6289952,
+        "traced_median": 463786.5,
+        "traced_p99": 6282827,
+        "within_cost_target": true
+      },
+      "boot": 28,
+      "combined": {
+        "baseline_max": 6022682,
+        "baseline_median": 2770440.0,
+        "baseline_p99": 5941859,
+        "calls_per_sample": 65,
+        "drain_max": 9255791,
+        "drain_p99": 9236296,
+        "hz": 62500000,
+        "median_rate_loss": -4.945418141160868,
+        "p99_latency_increase": 0.05769827254399673,
+        "pairs": 100,
+        "traced_max": 6294831,
+        "traced_median": 465979.0,
+        "traced_p99": 6284694,
+        "within_cost_target": true
+      },
+      "functional": true,
+      "log_sha256": "fb9b4f8ade81731310f71a80d993eb98405edb55a90d4778140a19f42ab5b965",
+      "publication": {
+        "baseline_max": 39176,
+        "baseline_median": 2653.0,
+        "baseline_p99": 23973,
+        "calls_per_sample": 1,
+        "direct_components": [
+          {
+            "ipc_median": 2622.0,
+            "ipc_p99": 23955,
+            "post_median": 31.0,
+            "post_p99": 247,
+            "traced": 0
+          },
+          {
+            "ipc_median": 2673.5,
+            "ipc_p99": 110892,
+            "post_median": 132.5,
+            "post_p99": 2518,
+            "traced": 1
+          }
+        ],
+        "hz": 62500000,
+        "median_rate_loss": 0.05888612983327424,
+        "p99_latency_increase": 3.6332540775038584,
+        "p99_phases": [
+          {
+            "generation": 95,
+            "ipc": 23955,
+            "notify": 0,
+            "traced": 0,
+            "validation_and_publish": 18
+          },
+          {
+            "generation": 76,
+            "ipc": 110892,
+            "notify": 0,
+            "traced": 1,
+            "validation_and_publish": 181
+          }
+        ],
+        "pairs": 100,
+        "peak_phases": [
+          {
+            "generation": 43,
+            "ipc": 39153,
+            "notify": 0,
+            "traced": 0,
+            "validation_and_publish": 23
+          },
+          {
+            "generation": 65,
+            "ipc": 126298,
+            "notify": 0,
+            "traced": 1,
+            "validation_and_publish": 290
+          }
+        ],
+        "traced_max": 126588,
+        "traced_median": 2819.0,
+        "traced_p99": 111073,
+        "within_cost_target": false
+      },
+      "schedule_verified": true
+    },
+    {
+      "batch": {
+        "baseline_max": 6109285,
+        "baseline_median": 1783242.5,
+        "baseline_p99": 6037500,
+        "calls_per_sample": 64,
+        "hz": 62500000,
+        "median_rate_loss": -0.11170387687512173,
+        "p99_latency_increase": 0.04694592132505182,
+        "pairs": 100,
+        "traced_max": 9030641,
+        "traced_median": 1604062.5,
+        "traced_p99": 6320936,
+        "within_cost_target": true
+      },
+      "boot": 29,
+      "combined": {
+        "baseline_max": 6110813,
+        "baseline_median": 1785788.0,
+        "baseline_p99": 6038966,
+        "calls_per_sample": 65,
+        "drain_max": 9183088,
+        "drain_p99": 9035543,
+        "hz": 62500000,
+        "median_rate_loss": 0.2542896484911249,
+        "p99_latency_increase": 0.049136888666039935,
+        "pairs": 100,
+        "traced_max": 9033776,
+        "traced_median": 2394747.5,
+        "traced_p99": 6335702,
+        "within_cost_target": false
+      },
+      "functional": true,
+      "log_sha256": "4f4ed4d1db28c0521142474e8db5acf25cacabc51966e1a328c0f7d19c0b5463",
+      "publication": {
+        "baseline_max": 73043,
+        "baseline_median": 2525.5,
+        "baseline_p99": 72463,
+        "calls_per_sample": 1,
+        "direct_components": [
+          {
+            "ipc_median": 2483.5,
+            "ipc_p99": 72407,
+            "post_median": 30.0,
+            "post_p99": 210,
+            "traced": 0
+          },
+          {
+            "ipc_median": 2567.5,
+            "ipc_p99": 2653958,
+            "post_median": 149.5,
+            "post_p99": 8177,
+            "traced": 1
+          }
+        ],
+        "hz": 62500000,
+        "median_rate_loss": 0.08230377906976749,
+        "p99_latency_increase": 35.62687164483943,
+        "p99_phases": [
+          {
+            "generation": 74,
+            "ipc": 72407,
+            "notify": 0,
+            "traced": 0,
+            "validation_and_publish": 56
+          },
+          {
+            "generation": 46,
+            "ipc": 2653958,
+            "notify": 0,
+            "traced": 1,
+            "validation_and_publish": 135
+          }
+        ],
+        "pairs": 100,
+        "peak_phases": [
+          {
+            "generation": 55,
+            "ipc": 73021,
+            "notify": 0,
+            "traced": 0,
+            "validation_and_publish": 22
+          },
+          {
+            "generation": 48,
+            "ipc": 2664645,
+            "notify": 0,
+            "traced": 1,
+            "validation_and_publish": 374
+          }
+        ],
+        "traced_max": 2665019,
+        "traced_median": 2752.0,
+        "traced_p99": 2654093,
+        "within_cost_target": false
+      },
+      "schedule_verified": true
+    },
+    {
+      "batch": {
+        "baseline_max": 11303713,
+        "baseline_median": 1470780.0,
+        "baseline_p99": 9111914,
+        "calls_per_sample": 64,
+        "hz": 62500000,
+        "median_rate_loss": 0.17043556391323067,
+        "p99_latency_increase": -0.31972272784839717,
+        "pairs": 100,
+        "traced_max": 6205588,
+        "traced_median": 1772954.5,
+        "traced_p99": 6198628,
+        "within_cost_target": false
+      },
+      "boot": 30,
+      "combined": {
+        "baseline_max": 11306584,
+        "baseline_median": 1472491.5,
+        "baseline_p99": 9114445,
+        "calls_per_sample": 65,
+        "drain_max": 10568850,
+        "drain_p99": 9332664,
+        "hz": 62500000,
+        "median_rate_loss": 0.23785030620737635,
+        "p99_latency_increase": -0.31956548094809945,
+        "pairs": 100,
+        "traced_max": 6208143,
+        "traced_median": 1932024.0,
+        "traced_p99": 6201783,
+        "within_cost_target": false
+      },
+      "functional": true,
+      "log_sha256": "f553e913e1bfba5106d9782de268bd91ab3e16d24ff2638b5365adb0953c068f",
+      "publication": {
+        "baseline_max": 1553165,
+        "baseline_median": 2868.0,
+        "baseline_p99": 1343510,
+        "calls_per_sample": 1,
+        "direct_components": [
+          {
+            "ipc_median": 2832.5,
+            "ipc_p99": 1343429,
+            "post_median": 31.0,
+            "post_p99": 2452,
+            "traced": 0
+          },
+          {
+            "ipc_median": 2801.5,
+            "ipc_p99": 1177821,
+            "post_median": 147.0,
+            "post_p99": 1596,
+            "traced": 1
+          }
+        ],
+        "hz": 62500000,
+        "median_rate_loss": 0.028126058963063416,
+        "p99_latency_increase": -0.12323242848955351,
+        "p99_phases": [
+          {
+            "generation": 2,
+            "ipc": 1343429,
+            "notify": 0,
+            "traced": 0,
+            "validation_and_publish": 81
+          },
+          {
+            "generation": 8,
+            "ipc": 1177821,
+            "notify": 0,
+            "traced": 1,
+            "validation_and_publish": 125
+          }
+        ],
+        "pairs": 100,
+        "peak_phases": [
+          {
+            "generation": 23,
+            "ipc": 1553124,
+            "notify": 0,
+            "traced": 0,
+            "validation_and_publish": 41
+          },
+          {
+            "generation": 97,
+            "ipc": 2078605,
+            "notify": 0,
+            "traced": 1,
+            "validation_and_publish": 484
+          }
+        ],
+        "traced_max": 2079089,
+        "traced_median": 2951.0,
+        "traced_p99": 1177946,
+        "within_cost_target": true
+      },
+      "schedule_verified": true
+    }
+  ],
+  "schedule_verified": 30,
+  "target": "test-trace-paired"
+}

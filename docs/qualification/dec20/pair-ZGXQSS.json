@@ -1,0 +1,8 @@
+{
+  "elapsed_ms": 45322,
+  "error": "see prepare.log: process failed: exit status: 2",
+  "evidence": null,
+  "passed": false,
+  "schema": 1,
+  "suite": "pair"
+}

@@ -1,0 +1,9 @@
+{"port":37745}
+joined 0 after map 0
+disconnected 0 after map 0
+joined 5 after map 0
+joined 1 after map 0
+joined 3 after map 0
+joined 2 after map 0
+joined 4 after map 0
+pool stopped at !initial && live >= POOL_NODES - 1

@@ -1,0 +1,2 @@
+{"elapsed_ms":326,"error":"unverified pressure scheduling profile, see timings.json","evidence":null,"passed":false,"schema":1,"suite":"trace-series"}
+{"batch_pass":25,"boots":30,"combined_pass":24,"functional":30,"publication_pass":11,"replay":true,"schedule_verified":0,"target":"test-trace-paired"}

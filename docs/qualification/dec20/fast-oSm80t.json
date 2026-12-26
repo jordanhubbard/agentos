@@ -1,0 +1,10 @@
+{
+  "elapsed_ms": 35250,
+  "error": null,
+  "evidence": {
+    "scope": "host only"
+  },
+  "passed": true,
+  "schema": 1,
+  "suite": "fast"
+}

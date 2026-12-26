@@ -1,0 +1,7 @@
+Skip drain_turn only after a valid empty snapshot and loss handling.
+Check empty loss, malformed cursor, fragment retention, wrap and ownership
+with the production ring branch. Detect missing loss handling. Exercise
+QEMU ring tests. Run stock idle idle stock stock idle. Require all ordered
+decisions, unchanged authority, budgets, notification and 1 s deadline.
+Only advance to 30 boots if all three candidates meet direct, batch and
+combined median rate loss below 5% and p99 increase below 10%.

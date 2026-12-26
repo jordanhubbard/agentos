@@ -1,0 +1,2 @@
+Test typed slot plus direct full-width response at the driver, under the same
+gates, on CPUs 4-7. First require sanitized response equivalence in two compilers.

@@ -1,0 +1,9 @@
+LDR|INFO|CPU0: CurrentEL=EL2
+LDR|INFO|CPU0: CurrentEL=EL2
+LDR|INFO|CPU0: jumping to kernel
+AOS node admission ready
+AOS node resumed=1
+AOS node eviction complete
+AOS node resumed=2
+AOS node cross-write fault retired=2
+AOS node PASS capacity=1 progress=3 retired=2 stable=4096

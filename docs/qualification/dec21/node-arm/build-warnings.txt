@@ -1,0 +1,4 @@
+./tools/../scripts/dtc/libfdt/fdt_overlay.c:461:21: warning: assignment discards ‘const’ qualifier from pointer target type [-Wdiscarded-qualifiers]
+./tools/../scripts/dtc/libfdt/fdt_overlay.c:471:21: warning: assignment discards ‘const’ qualifier from pointer target type [-Wdiscarded-qualifiers]
+tools/atmelimage.c:64:31: warning: assignment discards ‘const’ qualifier from pointer target type [-Wdiscarded-qualifiers]
+tools/sunxi_toc0.c:447:12: warning: ‘nonnull’ argument ‘digest’ compared to NULL [-Wnonnull-compare]

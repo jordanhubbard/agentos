@@ -1,0 +1,1 @@
+Poison unused MRs. A foreign slot and invalid high slot must receive the exact zero-padded 4-byte error. Wrong byte count, mismatched label and truncated frame must get zero-length errors. Corrupt the denied WRITE payload only in a second isolated build and require the explicit requester failure.

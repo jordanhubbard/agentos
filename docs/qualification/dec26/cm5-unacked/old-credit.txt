@@ -1,0 +1,3 @@
+94186a90a604ddf4e970b5cdd92de91719ead68d1deb2f0c5fbe97414f16e14d  ../run
+{"map":5,"tiles":24,"retries":1,"completed":[0,0,24,0,0,0]}
+exit 0

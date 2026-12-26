@@ -1,0 +1,51 @@
+{
+  "cleanup": {
+    "children_remaining": 0,
+    "owner_lost": false,
+    "reaped": [],
+    "scratch_removed": true,
+    "worker_status": "exit status: 0"
+  },
+  "elapsed_ms": 58862,
+  "error": null,
+  "evidence": {
+    "backend": "private unix NBD",
+    "guest": {
+      "admission": "local NBD grant and directory lock",
+      "cold_boot": true,
+      "http_sha256": "c79394eddfd0acb028814d0578a2edd0730946cdffe026366c952289e18be615",
+      "read_generation": 2,
+      "records_sha256": "a9903caf53f15bcea11362505eb7fa2b8998c63a4cd37692db12bcbe41966fd1",
+      "running_writers": 0,
+      "volume": {
+        "disk_sha256": "ba59e97f7b1dddc192e5726fa3f51c5983f7cb76931fe878b9d918d19bd46e29",
+        "generation": 3,
+        "instance": "18f32f46b6fd287b",
+        "manifest_sha256": "8e482f7339481fdaa62e83f675b2907d17a5ca55118e166c5ae70dca06d98bec",
+        "parent": "767820816ccbfb4ce2f4e172f7eb69e054ae462164c6aec9de4b982fcb674c33",
+        "records": 7
+      }
+    },
+    "input_verified": "767820816ccbfb4ce2f4e172f7eb69e054ae462164c6aec9de4b982fcb674c33",
+    "reboot": {
+      "admission": "local directory lock",
+      "cold_boot": true,
+      "http_sha256": "87c70be89c1fb34947ee96327afa483eedbbc56b702589e4231a05cf74105a77",
+      "read_generation": 3,
+      "records_sha256": "a9903caf53f15bcea11362505eb7fa2b8998c63a4cd37692db12bcbe41966fd1",
+      "running_writers": 0,
+      "volume": {
+        "disk_sha256": "0675d3cd754af2e84a608fa401c9cff12cf0966f115dd4c00624226390f38e77",
+        "generation": 4,
+        "instance": "18f32f46b6fd287b",
+        "manifest_sha256": "15057a62f48a6c67d43421074b8bd67e20afdb69281c5b1ea462ccf18c2882ea",
+        "parent": "8e482f7339481fdaa62e83f675b2907d17a5ca55118e166c5ae70dca06d98bec",
+        "records": 7
+      }
+    },
+    "remote_fence": false
+  },
+  "passed": true,
+  "schema": 1,
+  "suite": "checkpoint-storage-epoch"
+}

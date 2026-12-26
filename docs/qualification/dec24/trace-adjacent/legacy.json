@@ -1,0 +1,10 @@
+{
+  "batch_pass": 25,
+  "boots": 30,
+  "combined_pass": 24,
+  "functional": 30,
+  "publication_pass": 11,
+  "replay": true,
+  "schedule_verified": 0,
+  "target": "test-trace-paired"
+}

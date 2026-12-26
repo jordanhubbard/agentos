@@ -1,0 +1,34 @@
+[
+  {
+    "elapsed_ms": 63270,
+    "marker": "AOS pi5b readback passed - persistence unverified",
+    "revoked": true,
+    "role": "arm-installer",
+    "wrong_host_denied": true,
+    "wrong_key_denied": true
+  },
+  {
+    "elapsed_ms": 7603,
+    "marker": "AOS node management UART ready",
+    "revoked": true,
+    "role": "arm-runtime",
+    "wrong_host_denied": true,
+    "wrong_key_denied": true
+  },
+  {
+    "elapsed_ms": 34887,
+    "marker": "AOS pc99 readback passed - persistence unverified",
+    "revoked": true,
+    "role": "installer",
+    "wrong_host_denied": true,
+    "wrong_key_denied": true
+  },
+  {
+    "elapsed_ms": 8720,
+    "marker": "[rt] parking on fault_ep",
+    "revoked": true,
+    "role": "runtime",
+    "wrong_host_denied": true,
+    "wrong_key_denied": true
+  }
+]

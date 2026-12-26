@@ -1,0 +1,9 @@
+{"event":{"count":403,"phase":"timer-start","pid":202,"sleep_us":250},"us":74701944}
+{"event":{"elf":"80efb7e324d6811214a49db23abd7a6fa12c0e17c433d4c1363406174ed8a34f","job_profile":null,"nice":null,"package_sha256":"ed0f16535a318f5770a4db9fdcce3f69c883c68015e4091076692c44f0a0fcf9","phase":"fp-armed","pid":191,"start_ticks":6270},"us":74706502}
+{"event":{"attempt":1,"eligible":true,"mode":0,"occupied":1,"pc":4325632,"phase":"fp-cut","relocated_probe":true,"state":11,"timer_asserted":true},"us":75902481}
+{"event":{"accepted":false,"attempt":1,"console_coalesced":169,"irqs":[27],"phase":"source-irq","policy":"fixed","publication":11,"queued":0,"request_us":7,"span_us":12141,"suspended_us":12148,"timer_hint":1,"withheld":false},"us":75906937}
+{"event":{"attempt":1,"busy":false,"busy_only":false,"delay_ms":137,"drain":null,"earliest":2,"eligible":false,"phase":"fp-retry","request_us":7,"resume_us":32617,"running_us":43488,"short":false,"suspended_us":12148,"withheld":false},"us":75923297}
+{"event":{"attempt":2,"eligible":true,"mode":0,"occupied":0,"pc":4325632,"phase":"fp-cut","relocated_probe":true,"state":1,"timer_asserted":false},"us":76176599}
+{"event":{"accepted":true,"attempt":2,"console_coalesced":169,"irqs":[],"phase":"source-irq","policy":"fixed","publication":1,"queued":0,"request_us":185190,"span_us":290931,"suspended_us":290938,"timer_hint":0,"withheld":false},"us":76181155}
+{"event":{"disk":"4803f1566309eabe07923e0058b4f2ee346f81b37c09395eebf929a7bf8f852e","phase":"storage-revoked","retained_denied":["write","flush","read","reconnect"],"source_pid":794698,"writes":12},"us":76308349}
+{"event":{"cut":"878f31a9552975b59c3ae9b55caefaec0ab6fc369387243ebca5a059c688b911","elapsed_us":249399,"error":"committed receiver RAM changed","nic_idle":true,"paused":true,"phase":"committed-ram-rejected","pid":899213},"us":124519399}

@@ -1,0 +1,9 @@
+{"event":{"count":430,"phase":"timer-start","pid":206,"sleep_us":250},"us":74052045}
+{"event":{"elf":"80efb7e324d6811214a49db23abd7a6fa12c0e17c433d4c1363406174ed8a34f","job_profile":null,"nice":null,"package_sha256":"61a0923205609fd19648974ada6af63c54d1823aba033dbd565026a0f70cd623","phase":"fp-armed","pid":199,"start_ticks":6275},"us":74057877}
+{"event":{"attempt":1,"eligible":false,"mode":5,"occupied":0,"pc":18446679973791807504,"phase":"fp-cut","relocated_probe":false,"state":11,"timer_asserted":false},"us":75053413}
+{"event":{"accepted":false,"attempt":1,"irqs":[],"phase":"source-irq","policy":"fixed","publication":11,"queued":0,"request_us":5,"span_us":13417,"suspended_us":13422,"timer_hint":1,"withheld":false},"us":75058811}
+{"event":{"attempt":1,"busy":false,"busy_only":false,"delay_ms":137,"drain":null,"earliest":2,"eligible":false,"phase":"fp-retry","request_us":5,"resume_us":38619,"running_us":50438,"short":false,"suspended_us":13422,"withheld":false},"us":75075098}
+{"event":{"attempt":2,"eligible":true,"mode":0,"occupied":0,"pc":4325632,"phase":"fp-cut","relocated_probe":true,"state":1,"timer_asserted":false},"us":75330077}
+{"event":{"accepted":true,"attempt":2,"irqs":[],"phase":"source-irq","policy":"fixed","publication":1,"queued":0,"request_us":192982,"span_us":299373,"suspended_us":299378,"timer_hint":0,"withheld":false},"us":75334609}
+{"event":{"disk":"a55ca020b4e348a680fb42570aa3afdcd8730e11294b4168afa0772659d073fb","phase":"storage-revoked","retained_denied":["write","flush","read","reconnect"],"source_pid":198094,"writes":12},"us":75471208}
+{"event":{"cut":"565c006b800b4df1e7ce130b106127e9ef925baa0194c3309ada2f50fa935e2b","distributor_changed":false,"nic_idle":true,"paused":true,"phase":"committed-state-rejected","pid":305790,"timer_fault":true,"word":320},"us":121428365}

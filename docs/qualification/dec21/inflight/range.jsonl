@@ -1,0 +1,9 @@
+{"event":{"read":"move/18f364447cfe9945/initial","volume_grant":"volume-first-18f364447cfe9945"},"us":42361035}
+{"event":{"cut_during_read":true,"handled":8,"started":9},"us":42823516}
+{"event":{"relay_fault_verified":"during"},"us":47803306}
+{"event":{"volume_revoked":"volume-first-18f364447cfe9945"},"us":47855821}
+{"event":{"board_absent":true,"worker_refused":"move-first"},"us":47865633}
+{"event":{"read":"move/18f364447cfe9945/replacement","volume_grant":"volume-next-18f364447cfe9945"},"us":53740788}
+{"event":{"volume_revoked":"volume-next-18f364447cfe9945"},"us":54588527}
+{"event":{"worker_grant_closed":"move-next"},"us":54593847}
+{"event":{"replacement_worker":2507372},"us":54599175}

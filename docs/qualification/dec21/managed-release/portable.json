@@ -1,0 +1,67 @@
+{
+  "cleanup": {
+    "children_remaining": 0,
+    "owner_lost": false,
+    "reaped": [],
+    "scratch_removed": true,
+    "worker_status": "exit status: 0"
+  },
+  "elapsed_ms": 96826,
+  "error": null,
+  "evidence": {
+    "completed": {
+      "busy_denied": true,
+      "disk": "49cbf14ba21923f0df3721ac4ac3c3b47faf23309a0d062adbb687b7af30fce3",
+      "guest": [
+        {
+          "created": "9c034dc6da8b99f8db7d74d9613139a0",
+          "handle": 1,
+          "inherited_sector": "69c985163c4762261deb8dd44b8f8bca40b48bd89b566a2d247af5af66e7afca",
+          "kib": 485596,
+          "parent": "09d2eae98e77770d73ecc6b7934392bc",
+          "pid": 136,
+          "sha256": "bd774808fee6b0ac01798cf24e06547a3144f5e765d88ec89af2dff729ca2b7a",
+          "uptime": 19.41
+        },
+        {
+          "destroyed": "9c034dc6da8b99f8db7d74d9613139a0",
+          "handle": 1,
+          "kib": 485596,
+          "pid": 136,
+          "sha256": "bd774808fee6b0ac01798cf24e06547a3144f5e765d88ec89af2dff729ca2b7a",
+          "stale_denials": 3,
+          "uptime": 23.74
+        }
+      ],
+      "lost_create_reply": false,
+      "slot_released": true,
+      "workload": "9c034dc6da8b99f8db7d74d9613139a0"
+    },
+    "installed_disks": true,
+    "interrupted": {
+      "busy_denied": true,
+      "disk": "d1cd42038434dbabeef30815c2161b7b3361b3597fdf1748ac68df870f56dab0",
+      "guest": [
+        {
+          "created": "09d2eae98e77770d73ecc6b7934392bc",
+          "handle": 1,
+          "inherited_sector": null,
+          "kib": 485596,
+          "parent": null,
+          "pid": 136,
+          "sha256": "8045f14baf977f1a481d8aab18705ec99e5f47bfb1552ccd14c7c77951bb3e10",
+          "uptime": 19.16
+        }
+      ],
+      "lost_create_reply": true,
+      "slot_released": true,
+      "workload": "09d2eae98e77770d73ecc6b7934392bc"
+    },
+    "migration": false,
+    "physical": false
+  },
+  "passed": true,
+  "schema": 1,
+  "suite": "cluster-guest-recover",
+  "run": "cluster-guest-recover-zI4LY4"
+}

@@ -1,0 +1,59 @@
+--- a/kernel/agentos-root-task/include/sel4_ipc.h
++++ b/kernel/agentos-root-task/include/sel4_ipc.h
+@@ -83,9 +83,14 @@
+     for (uint32_t w = 0; w < _SEL4_MR_DATA_COUNT; w++) {
+         seL4_Word word = 0;
+         const uint8_t *src = msg->data + w * sizeof(seL4_Word);
++#ifdef AOS_LAB_WORD_CODEC
++        _Static_assert(__BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__, "native IPC byte order");
++        __builtin_memcpy(&word, src, sizeof(word));
++#else
+         for (uint32_t b = 0; b < sizeof(seL4_Word); b++) {
+             word |= ((seL4_Word)src[b]) << (b * 8u);
+         }
++#endif
+         microkit_mr_set(_SEL4_MR_DATA_START + w, word);
+     }
+ }
+@@ -100,9 +105,13 @@
+     for (uint32_t w = 0; w < _SEL4_MR_DATA_COUNT; w++) {
+         seL4_Word word = microkit_mr_get(_SEL4_MR_DATA_START + w);
+         uint8_t *dst = msg->data + w * sizeof(seL4_Word);
++#ifdef AOS_LAB_WORD_CODEC
++        __builtin_memcpy(dst, &word, sizeof(word));
++#else
+         for (uint32_t b = 0; b < sizeof(seL4_Word); b++) {
+             dst[b] = (uint8_t)((word >> (b * 8u)) & 0xFFu);
+         }
++#endif
+     }
+ }
+ 
+--- a/tests/child-spawn/parent_pd.c
++++ b/tests/child-spawn/parent_pd.c
+@@ -57,6 +57,7 @@
+  * Copyright (c) 2026 The agentOS Project
+  * SPDX-License-Identifier: BSD-2-Clause
+  */
++#define AOS_LAB_WORD_CODEC 1
+ #include <sel4/sel4.h>
+ 
+ #include <platform/authority.h>
+@@ -1115,6 +1116,7 @@
+ #endif
+     serial_log_puts(&log_channel, AOS_CHILD_MARKER_PEER);
+     serial_log_puts(&log_channel, AOS_CHILD_MARKER_RECLAIMED);
++    serial_log_puts(&log_channel, "[child-spawn-parent] lab word codec\n");
+ #if !defined(AGENTOS_TRACE_BATCH) || defined(AGENTOS_SERIAL_RX_TEST)
+     /* Exercise raw 64-bit headers outside the measured pressure window.
+      * Use a separate slot so an accepted malformed CLOSE cannot silence
+--- a/services/serial-mux/serial_pd.c
++++ b/services/serial-mux/serial_pd.c
+@@ -129,6 +129,7 @@
+ 
+ #include <stdint.h>
+ #include <stdbool.h>
++#define AOS_LAB_WORD_CODEC 1
+ #include "sel4_server.h"    /* sel4_server_t, sel4_server_init/register/run */
+ #include "sel4_client.h"    /* sel4_client_t, sel4_client_call */
+ #include "sel4_ipc.h"       /* sel4_msg_t, sel4_badge_t, SEL4_ERR_* */

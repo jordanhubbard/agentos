@@ -1,0 +1,1 @@
+After all six verified stencil steps, force PID 1 to exit in the disposable coordinator only. Require the guest panic to fail the scenario despite CM5_EXIT 0. Require clean poweroff evidence on every directly booted Linux guest in ordinary, capacity, loss and mixed runs.

@@ -1,0 +1,5 @@
+dbc2626f8972213715dd0fed0acd12e0494f18581e54803eb2f2a570444d2c02  xtask/src/qualification/arm.rs
+fcb36908050cc0595c2ad2d4d7ff765b18ce0def336a34ad28febcfdb4f203b2  xtask/src/qualification/arm/sd.rs
+9e218b09a2cf7effff9a76e0e088e3d96935d8aff43941ee79ff6b6712fc3a11  xtask/src/qualification/mod.rs
+96ea38dd1c656a810521f3d9167688599b316a6121adc09e33679ad61fbf5387  xtask/src/qualification/provision.rs
+3f6e10c12fdefdb3adf71a60a6138b76b386e0897c4bc410490e56e93995f013  xtask/src/qualification/provision/kit.rs

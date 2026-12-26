@@ -1,0 +1,21 @@
+{
+  "cleanup": {
+    "children_remaining": 0,
+    "owner_lost": false,
+    "reaped": [],
+    "scratch_removed": true,
+    "worker_status": "exit status: 0"
+  },
+  "elapsed_ms": 46119,
+  "error": null,
+  "evidence": {
+    "digest": "0dfd270ec15293ca1a2e65cc8a67cad64c17e9f449438d54f4b9b03cd0b55fc7",
+    "physical_hosts": 0,
+    "restored_stores": 4,
+    "successors": 3,
+    "withheld_after_claim": 1
+  },
+  "passed": true,
+  "schema": 1,
+  "suite": "arm-reconcile"
+}

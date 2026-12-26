@@ -1,0 +1,20 @@
+{"event":{"claim_revision":13,"issued_revision":12,"replay_denied":true,"supervised_create":"f39a9998c63008da90e432cc0c9bea90"},"us":25756855}
+{"event":{"reaped_and_revoked":"arm-1"},"us":50618840}
+{"event":{"bytes":67108864,"records":1,"requests":1,"sha256":"bb8d028fa6107cd9255902339583a3705a7176124ab601da25bc756c7cca9140","verified_disk":"f39a9998c63008da90e432cc0c9bea90"},"us":50802066}
+{"event":{"exit":"signal: 9 (SIGKILL)","reaped":[1097226,1097242,1097257,1113298,1136651],"supervisor":1094503},"us":61587005}
+{"event":{"before":[[863695868786603079,7228729474532022956],[863695868786603079,1780861726160274275],[863695868786603079,4905499374576266875]],"children":[1097226,1097242,1097257,1113298,1136651],"cut":"after-release","fenced":1094503,"job":"f39a9998c63008da90e432cc0c9bea90"},"us":61595771}
+{"event":{"prior_term":2,"reopened":[[863695868786603079,7228729474532022956],[863695868786603079,1780861726160274275],[863695868786603079,4905499374576266875]],"term":3},"us":63776318}
+{"event":{"claimed":13,"issued":12,"publication_candidate":"f39a9998c63008da90e432cc0c9bea90","release_revision":15},"us":64314082}
+{"event":{"job":"f39a9998c63008da90e432cc0c9bea90","keys":[["owner","read"],["nodes/pc99/state","readwrite"],["nodes/armvirt/state","readwrite"],["nodes/armvirt/gateway/permit","readwrite"],["nodes/armvirt/model","read"],["nodes/armvirt/slot","read"],["nodes/issued/f39a9998c63008da90e432cc0c9bea90","read"],["nodes/consumed/f39a9998c63008da90e432cc0c9bea90","read"],["nodes/cancelled/f39a9998c63008da90e432cc0c9bea90","read"],["nodes/quarantine/f39a9998c63008da90e432cc0c9bea90","readwrite"],["nodes/released/f39a9998c63008da90e432cc0c9bea90","read"],["nodes/disk/f39a9998c63008da90e432cc0c9bea90","read"]],"recovery_grant":"job-retire"},"us":64656946}
+{"event":{"actor":"job-retire","from":"f39a9998c63008da90e432cc0c9bea90","instance":"node-test","launch_to_reap_us":34599,"result":"SUCCESS","to":"quarantine","transaction":"txn-16","wait":"pidfd"},"us":64815700}
+{"event":{"actor":"job-retire","from":"f39a9998c63008da90e432cc0c9bea90","instance":"node-test","launch_to_reap_us":37765,"result":"FAILURE","to":"repeat-retirement","transaction":"txn-17","wait":"pidfd"},"us":64871960}
+{"event":{"job":"f39a9998c63008da90e432cc0c9bea90","recovery_revoked":"job-retire"},"us":64980017}
+{"event":{"actor":"controller","from":"f39a9998c63008da90e432cc0c9bea90","instance":"node-test","launch_to_reap_us":24202,"result":"SUCCESS","to":"confirm-retirement","transaction":"txn-18","wait":"pidfd"},"us":65017857}
+{"event":{"bytes":67108864,"records":1,"requests":1,"sha256":"bb8d028fa6107cd9255902339583a3705a7176124ab601da25bc756c7cca9140","verified_disk":"f39a9998c63008da90e432cc0c9bea90"},"us":69592490}
+{"event":{"actor":"controller","from":"f39a9998c63008da90e432cc0c9bea90","instance":"node-test","launch_to_reap_us":19382,"result":"SUCCESS","to":"confirm-publication","transaction":"txn-19","wait":"pidfd"},"us":69630208}
+{"event":{"actor":"controller","from":"f39a9998c63008da90e432cc0c9bea90","instance":"node-test","launch_to_reap_us":20499,"result":"FAILURE","to":"deny-republication","transaction":"txn-20","wait":"pidfd"},"us":69656337}
+{"event":{"already_committed":true,"digest":"bb8d028fa6107cd9255902339583a3705a7176124ab601da25bc756c7cca9140","publication_reconciled":"f39a9998c63008da90e432cc0c9bea90","revision":15},"us":69660901}
+{"event":{"claim_revision":27,"issued_revision":26,"replay_denied":true,"supervised_create":"8d1a9a773fc22af0c41e4c00b8caa194"},"us":86472245}
+{"event":{"reaped_and_revoked":"arm-2"},"us":117456721}
+{"event":{"bytes":67108864,"records":3,"requests":1,"sha256":"35cdb44d9874d1ec13a60f257669412154f2b73a17a914a455aeb833b0b381f9","verified_disk":"8d1a9a773fc22af0c41e4c00b8caa194"},"us":117706913}
+{"event":{"reaped_and_revoked":"pc-2"},"us":118192114}

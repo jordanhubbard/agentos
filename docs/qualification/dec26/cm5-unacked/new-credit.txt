@@ -1,0 +1,2 @@
+failed line 140: !strcmp(line, expected)
+exit 1

@@ -98,7 +98,10 @@ static void cc_dbg_putc(char c)
 }
 static void cc_dbg_puts(const char *s)
 {
-    serial_log_puts(&g_cc_log, s);
+    /* Prefix, hex and newline can be separate calls. Flushing each part
+     * allows another client to split a diagnostic in the shared UART.
+     * serial_log_putc flushes on newline or at the 256-byte limit. */
+    for (; *s; ++s) cc_dbg_putc(*s);
 }
 static void cc_dbg_hex(uint64_t v)
 {
@@ -452,6 +455,27 @@ static bool vio_serial_write(const void *buf, uint32_t n)
     return true;
 }
 
+#if defined(__aarch64__)
+/* PORT_OPEN is delivered on the control ring. Clear and rearm before
+ * checking for work, so an arrival after the check leaves a notification.
+ * While disconnected, only a control event can start a new session. */
+static bool vio_wait_event(bool disconnected)
+{
+    uint32_t irq = aos_virtio_host_interrupt_status(&g_transport);
+    if (irq) aos_virtio_host_interrupt_ack(&g_transport, irq);
+    VQ_MB();
+    if (seL4_IRQHandler_Ack(PD_IRQHANDLER_SLOT_BASE) != seL4_NoError)
+        return false;
+    VQ_MB();
+    if ((disconnected || RX_USED->idx == g_rx_used_last) &&
+        CTL_RX_USED->idx == g_control_used) {
+        seL4_Word badge;
+        seL4_Wait(PD_CNODE_SLOT_CC_IRQ_WAIT, &badge);
+    }
+    return true;
+}
+#endif
+
 static bool vio_serial_read(void *buf, uint32_t n)
 {
     if (!g_transport_ready) { seL4_Yield(); return false; }
@@ -473,18 +497,7 @@ static bool vio_serial_read(void *buf, uint32_t n)
                  * the device cause, unmask the IRQ, then recheck the ring;
                  * an arrival after that check leaves a pending notification.
                  * Partial frames retain the bounded polling recovery below. */
-                uint32_t irq = aos_virtio_host_interrupt_status(&g_transport);
-                if (irq) aos_virtio_host_interrupt_ack(&g_transport, irq);
-                VQ_MB();
-                if (seL4_IRQHandler_Ack(PD_IRQHANDLER_SLOT_BASE) == seL4_NoError) {
-                    VQ_MB();
-                    if (RX_USED->idx == g_rx_used_last &&
-                        CTL_RX_USED->idx == g_control_used) {
-                        seL4_Word badge;
-                        seL4_Wait(PD_CNODE_SLOT_CC_IRQ_WAIT, &badge);
-                    }
-                    continue;
-                }
+                if (vio_wait_event(false)) continue;
             }
 #else
             (void)total;
@@ -1307,7 +1320,7 @@ static void handle_list_devices(const cc_req_wire_t *req, cc_reply_wire_t *rep)
  * with no relay there is no observed load, and the moment wiring lands the
  * live busy count flows through unchanged.
  */
-/* MAC task_f95d118416a24fa484c2c43f0d955b56: the controller (monitor) PD is
+/* The controller (monitor) PD is
  * no longer in the boot image, so cc_pd holds no controller endpoint
  * (system_desc_aarch64.c: cc_pd init_eps).  Calling an endpoint with no
  * server would block cc_pd forever, so the relay is gone and the reply is
@@ -1740,10 +1753,48 @@ static void handle_vnet(const cc_req_wire_t *req, cc_reply_wire_t *rep)
 #endif
 }
 
+#if defined(AGENTOS_LOG_ISOLATION_PROBE) && AGENTOS_LOG_ISOLATION_PROBE == 4
+#include <platform/log_ring.h>
+/* Test only. No new slot or service grant. The host waits for root's
+ * collector fault before opening the control connection. */
+static bool check_faulted_collector(void)
+{
+    static char fill[AOS_LOG_DATA];
+    static uint8_t saved[AOS_LOG_DATA];
+    static uint32_t head, tail, lost;
+    static bool full;
+    aos_log_ring_t *ring = (void *)AOS_LOG_CLIENT_VA;
+    if (ring->magic != AOS_LOG_MAGIC) return false;
+    if (!full) {
+        for (unsigned i = 0; i < sizeof(fill)-1; i++) fill[i] = 'x';
+        if (!aos_log_ring_write(ring, fill)) return false;
+        head = ring->head;
+        tail = __atomic_load_n(&ring->tail, __ATOMIC_ACQUIRE);
+        if ((head + 1u) % AOS_LOG_DATA != tail) return false;
+        for (unsigned i = 0; i < sizeof(saved); i++) saved[i] = ring->data[i];
+        lost = ring->lost_writes;
+        for (unsigned i = 0; i < 32; i++) {
+            if (aos_log_ring_write(ring, "drop\n")) return false;
+            seL4_Signal(AOS_LOG_NOTIFY_CAP);
+        }
+        full = true;
+    }
+    if (head != ring->head || tail != __atomic_load_n(&ring->tail, __ATOMIC_ACQUIRE) ||
+        ring->lost_writes - lost != 32u) return false;
+    for (unsigned i = 0; i < sizeof(saved); i++)
+        if (saved[i] != ring->data[i]) return false;
+    cc_dbg_puts("[cc_pd] collector fault: retained full ring after 32 drops\n");
+    return true;
+}
+#endif
+
 static void handle_inspect(const cc_req_wire_t *req, cc_reply_wire_t *rep)
 {
     rep->mr[0] = CC_ERR_INVALID_ARG;
     if (req->mr[0] != AOS_INSPECT_VERSION || req->mr[1] || req->mr[2]) return;
+#if defined(AGENTOS_LOG_ISOLATION_PROBE) && AGENTOS_LOG_ISOLATION_PROBE == 4
+    if (!check_faulted_collector()) return;
+#endif
     const aos_inspect_snapshot_t *snap = (const void *)AOS_INSPECT_BOOT_VA;
     if (aos_inspect_validate(snap) != AOS_INSPECT_OK ||
         !(snap->flags & AOS_INSPECT_FLAG_BOOT)) return;
@@ -2110,6 +2161,22 @@ void cc_pd_main(seL4_CPtr my_ep, seL4_CPtr ns_ep)
 #if CC_OPERATOR_TOKEN_IS_DEVELOPMENT
     sel4_dbg_puts("[cc_pd] WARNING: development operator credential in use\n");
 #endif
+#ifdef AGENTOS_LOG_RING_TEST
+#ifdef AGENTOS_LOG_FAIRNESS_TEST
+    log_drain_write(0, 0, "quiet peer under pressure\n");
+#endif
+    const uint32_t legacy[] = {OP_LOG_STATUS, OP_LOG_WRITE};
+    for (unsigned i = 0; i < 2; i++) {
+        sel4_msg_t query = {.opcode = legacy[i], .length = i ? 8u : 0u};
+        sel4_msg_t reply = {0};
+        sel4_call(PD_CNODE_SLOT_LOG_DRAIN_EP, &query, &reply);
+        if (reply.opcode != SEL4_ERR_INVALID_OP || reply.length) {
+            cc_dbg_puts("[cc_pd] FAIL legacy log authorization\n");
+            return;
+        }
+    }
+    cc_dbg_puts("[cc_pd] legacy log status and registration denied\n");
+#endif
     cc_dbg_puts("agentOS boot complete\n");
 #ifdef AGENTOS_INSPECT_WRITE_PROBE
     if (aos_inspect_validate((const void *)AOS_INSPECT_BOOT_VA) == AOS_INSPECT_OK) {
@@ -2153,7 +2220,13 @@ void cc_pd_main(seL4_CPtr my_ep, seL4_CPtr ns_ep)
 #endif
         if (!vio_control_poll()) { g_control.close_pending = true; continue; }
         if (g_control.close_pending) continue;
-        if (!g_control.host_open) { seL4_Yield(); continue; }
+        if (!g_control.host_open) {
+#if defined(__aarch64__)
+            if (vio_wait_event(true)) continue;
+#endif
+            seL4_Yield();
+            continue;
+        }
         if (!greeting_sent) {
             /* Clients send nothing until this reset-complete greeting. */
             if (connection_generation == UINT64_MAX) { seL4_Yield(); continue; }

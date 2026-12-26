@@ -1,0 +1,37 @@
+{
+  "all_callbacks_under_limit": false,
+  "functional": true,
+  "limit_us_exclusive": 5000000,
+  "trials": [
+    {
+      "application_us": 4969315,
+      "challenge_ms": 26759,
+      "cut": "5341e827f17d15feffd784315c6c9943d17192a0a1953f726f5f5de7329b89c0",
+      "disk_gap_max_ns": 5796207371,
+      "dispatch_ms": 3595,
+      "instance": "18f34080518046f2",
+      "shell_ms": 10853,
+      "under_limit": true
+    },
+    {
+      "application_us": 7480213,
+      "challenge_ms": 28153,
+      "cut": "8d37631775089c9a7a89cb987fecbe7e525e391400f1e2af912a8b08bd52aa2f",
+      "disk_gap_max_ns": 7261837659,
+      "dispatch_ms": 4454,
+      "instance": "18f3409e44124a6a",
+      "shell_ms": 14270,
+      "under_limit": false
+    },
+    {
+      "application_us": 6565879,
+      "challenge_ms": 28207,
+      "cut": "578abf0356c7690568f57ab74e5cf42619fdf336f41839c9593d01169ac140c8",
+      "disk_gap_max_ns": 6964996063,
+      "dispatch_ms": 4671,
+      "instance": "18f340be3df3c3c9",
+      "shell_ms": 14076,
+      "under_limit": false
+    }
+  ]
+}

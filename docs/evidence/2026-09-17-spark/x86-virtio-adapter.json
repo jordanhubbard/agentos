@@ -1,7 +1,6 @@
 {
   "qualification": "x86 virtio MMIO and private IOAPIC adapter component",
   "date": "2026-09-17",
-  "task": "task_ede60b058fc745d296bad77044a57420",
   "runtime_revision": "845fecc73c994c96a1cdefdb0d258595503a56f9",
   "host": "sparky",
   "host_architecture": "aarch64",

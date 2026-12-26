@@ -1,0 +1,7 @@
+[    0.000000] Command line: BOOT_IMAGE=/boot/vmlinuz-5.14.0-741.22.1.el9_9.x86_64 earlycon=uart8250,io,0x3f8 keep_bootcon console=hvc0 root=/dev/vda1 rootfstype=ext4 rw rd.driver.pre=virtio_pci,virtio_console,virtio_blk,virtio_net panic=0 aos_disk_boot=1
+[    5.080349]  vda: vda1 vda2
+[   10.845759] EXT4-fs (vda1): mounted filesystem 313e61c8-28f8-4034-aa65-b0794224f5f5 r/w with ordered data mode. Quota mode: none.
+         Starting Switch Root...
+Rocky Linux 9.9 (Blue Onyx)
+Kernel 5.14.0-741.22.1.el9_9.x86_64 on x86_64
+localhost login:

@@ -1,0 +1,2 @@
+not ok - RAW reply survives RX before the consumer copies it
+FAIL: tests/platform/test_net_host_fanout.c

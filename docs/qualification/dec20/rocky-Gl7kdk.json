@@ -1,0 +1,12 @@
+{
+  "elapsed_ms": 140489,
+  "error": null,
+  "evidence": {
+    "console_sha256": "4fa1041aba9ba2cb0fc090bba0dad3d257042e2fc646e77ce522e493feee62bf",
+    "profile": "rocky-amd64-media.toml",
+    "scope": "Intel VMX read-only media probe"
+  },
+  "passed": true,
+  "schema": 1,
+  "suite": "rocky"
+}

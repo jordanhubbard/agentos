@@ -1,0 +1,18 @@
+{"event":{"host":"Linux 7.0.0-48-generic x86_64","portable_runner_sha256":"d0aec22971ba8f770010467652df0a41d859287e48993b70e048e6b68f2137f4"},"us":13967}
+{"event":{"verified_arm_archive":"NBWfvm"},"us":143177}
+{"event":{"armvirt":"a4857451f9a2f4a4fe61c6d95b5db5611b18eb924df77694da0c38346bdb642a","managed":true,"pc99":"7636a9ac11d7415c007fba2713ddc3fefcf97fba2778877fd2156051400f4d5a","stage":"prepared","uboot":"9339af421424e45372277b0e5c62ab44dd814a13f0a0c1e63fd6185382150df2"},"us":5115664}
+{"event":{"host":"Linux 7.0.0-48-generic x86_64","portable_runner_sha256":"d0aec22971ba8f770010467652df0a41d859287e48993b70e048e6b68f2137f4"},"us":14273}
+{"event":{"boot":"gw-pc-1","identity":"1d42621eff88f97a97423adea0d4c4b725082ec0311086aaae01556d129f3d7a","instance":"1d42621eff88f97a97423adea0d4c4b725082ec0311086aaae01556d129f3d7a-1-30054d9e18aa2bf0de5169f3ae5b14c7","node":"pc99","pid":3046679},"us":17281419}
+{"event":{"boot":"gw-arm-1","identity":"bf72921907b1e229f64a06a3f64b6145b6ac97b079ce09cde9d0f231b178af4e","instance":"bf72921907b1e229f64a06a3f64b6145b6ac97b079ce09cde9d0f231b178af4e-1-ff7b5eb7cbf6848a61f1e73c70f2e230","node":"armvirt","pid":3064148},"us":21313154}
+{"event":{"exit":"signal: 9 (SIGKILL)","reaped":[3024722,3024728,3024747,3046679,3063872,3064148,3073499],"supervisor":3022790},"us":51194850}
+{"event":{"before":[[10853624021046347745,12784263276876592362],[10853624021046347745,7082001742747532915],[10853624021046347745,365606374520493647]],"children":[3024722,3024728,3024747,3064148,3073499,3046679,3063872],"cut":"written","fenced":3022790,"job":"0f80a2a66102e40adb7e6447f2d30eac"},"us":51202268}
+{"event":{"distinct_keys":30,"renewed_clients":10,"renewed_listeners":6},"us":52046050}
+{"event":{"prior_term":2,"reopened":[[10853624021046347745,12784263276876592362],[10853624021046347745,7082001742747532915],[10853624021046347745,365606374520493647]],"term":3},"us":52417389}
+{"event":{"actor":"controller","from":"0f80a2a66102e40adb7e6447f2d30eac","instance":"node-test","result":"SUCCESS","to":"confirm-quarantine","transaction":"txn-16"},"us":53800662}
+{"event":{"armvirt":"a4857451f9a2f4a4fe61c6d95b5db5611b18eb924df77694da0c38346bdb642a","pc99":"7636a9ac11d7415c007fba2713ddc3fefcf97fba2778877fd2156051400f4d5a","stage":"after-fence","uboot":"9339af421424e45372277b0e5c62ab44dd814a13f0a0c1e63fd6185382150df2"},"us":57561871}
+{"event":{"bytes":67108864,"records":1,"requests":1,"sha256":"7ca29e68b86321936aaa7a6c9ab11392256085f4cf140c53ee665c27413ad194","verified_disk":"0f80a2a66102e40adb7e6447f2d30eac"},"us":57717337}
+{"event":{"actor":"controller","from":"0f80a2a66102e40adb7e6447f2d30eac","instance":"node-test","result":"SUCCESS","to":"confirm-publication","transaction":"txn-19"},"us":58324240}
+{"event":{"boot":"gw-pc-2","identity":"647996c2a6d5eeb1df6e88fcb52749730f43d3ecda0dbc65380a4cfe3d92a9bb","instance":"647996c2a6d5eeb1df6e88fcb52749730f43d3ecda0dbc65380a4cfe3d92a9bb-2-fff36fd0f9775da928f1d9d27a1501b7","node":"pc99","pid":3134395},"us":66126382}
+{"event":{"boot":"gw-arm-2","identity":"1eb0dc7873317fb3c77451c4c506738bed81dc6f5eb13b93a86c25de4c6212fb","instance":"1eb0dc7873317fb3c77451c4c506738bed81dc6f5eb13b93a86c25de4c6212fb-2-14e2dcbd765be9e555766d229e029a55","node":"armvirt","pid":3154612},"us":70420780}
+{"event":{"bytes":67108864,"records":3,"requests":1,"sha256":"7b0a601cc1dfae5c6da02fac7944a66ba839d32b3b6285fc466945fc8f5db0df","verified_disk":"9d3e143410df09473172b394fe8cecea"},"us":97340365}
+{"event":{"armvirt":"a4857451f9a2f4a4fe61c6d95b5db5611b18eb924df77694da0c38346bdb642a","pc99":"7636a9ac11d7415c007fba2713ddc3fefcf97fba2778877fd2156051400f4d5a","stage":"after-restart","uboot":"9339af421424e45372277b0e5c62ab44dd814a13f0a0c1e63fd6185382150df2"},"us":101384283}

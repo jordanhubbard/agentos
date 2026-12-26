@@ -1,0 +1,19 @@
+test result: ok. 334 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 1.55s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test cmd_test::qualification::media::desktop::tests::identical_sata_write ... ok
+PASS: durable VNET journal crash boundaries, corruption, locking and retired identities
+make: Nothing to be done for 'policy-check'.
+PASS: flushed records, implicit gaps, partial tail and header boundary
+inventory/inventory.img: OK
+inventory/inventory.img.zst: OK
+writer/install.img: OK
+writer/install.img.zst: OK
+deps/gnu-efi_4.0.0.orig.tar.gz: OK
+deps/qemu-efi-aarch64_2025.11-3ubuntu7.4_all.deb: OK
+LICENSE.edk2: OK
+LICENSE.efilib: OK
+gnu-efi-notices: OK
+README.txt: OK

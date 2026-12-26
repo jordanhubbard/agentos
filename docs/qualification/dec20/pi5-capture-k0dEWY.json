@@ -1,0 +1,8 @@
+{
+  "elapsed_ms": 54,
+  "error": "missing or repeated U-Boot 2024.07",
+  "evidence": null,
+  "passed": false,
+  "schema": 1,
+  "suite": "pi5-capture"
+}

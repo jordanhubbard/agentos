@@ -1,0 +1,22 @@
+{
+  "cleanup": {
+    "children_remaining": 0,
+    "owner_lost": false,
+    "reaped": [],
+    "scratch_removed": true,
+    "worker_status": "exit status: 0"
+  },
+  "elapsed_ms": 241563,
+  "error": null,
+  "evidence": {
+    "closure_paths": 536,
+    "console": "56ea10f2aedefed2fd5bc95fe4b16779cf67600a7ea5fb59d8edc958fd17d235",
+    "disk_efi": "8df0cbab54153d1ce98cf79fc82df9c617ccbcfadf2ef09da384f58fb2345bc4",
+    "login_prompt": true,
+    "pid": 3437063,
+    "system": "/nix/store/s8nqsd4bfda9abfzrlab9q6wrsa1aslk-nixos-system-aos-nixos-26.05.16147.048a61b1bf7f"
+  },
+  "passed": true,
+  "schema": 1,
+  "suite": "nixos-efi"
+}

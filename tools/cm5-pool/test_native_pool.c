@@ -1,0 +1,566 @@
+// SPDX-License-Identifier: BSD-2-Clause
+#define _GNU_SOURCE
+#include "contracts/compute_link.h"
+#include <errno.h>
+#include <signal.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/prctl.h>
+#include <sys/wait.h>
+#include <time.h>
+#include <unistd.h>
+
+enum { N = 6, TILES = AOS_LINK_RANGES };
+#ifdef CM5_NET_PROBE
+#if !defined(CM5_ETHERNET) || CM5_NET_PROBE < 1 || CM5_NET_PROBE > 10
+#error "parent fault probes require Ethernet and a mode in 1..10"
+#endif
+#define PARENT_FAULT "[rt] compute parent fault verified mode="
+#endif
+_Static_assert(AOS_LINK_POINTS == TILES * AOS_LINK_WORDS - 1,
+               "only the last range is short");
+static pid_t board[N], worker[N], root;
+static char sock[N][108], port[8];
+static const char *keys;
+static int loss, unacked, requests, padding;
+#define TEST(x)                                                                \
+  do {                                                                         \
+    if (!(x)) {                                                                \
+      fprintf(stderr, "failed line %d: %s\n", __LINE__, #x);                   \
+      exit(1);                                                                 \
+    }                                                                          \
+  } while (0)
+
+#ifdef CM5_AUTH
+static unsigned matches(const char *, const char *);
+#include "link_auth.h"
+#endif
+static void stop(pid_t *pid) {
+  if (*pid > 0) {
+    kill(*pid, SIGKILL);
+    while (waitpid(*pid, NULL, 0) < 0 && errno == EINTR) {
+    }
+    *pid = 0;
+  }
+}
+static void cleanup(void) {
+  stop(&root);
+  for (int i = 0; i < N; i++) {
+    stop(worker + i);
+    stop(board + i);
+  }
+}
+static pid_t start(const char *log, char *const args[], int slot) {
+  pid_t parent = getpid(), p = fork();
+  TEST(p >= 0);
+  if (!p) {
+    if (prctl(PR_SET_PDEATHSIG, SIGKILL) || getppid() != parent ||
+        !freopen(log, "w", stdout) || dup2(1, 2) < 0)
+      _exit(125);
+    if (slot >= 0 && setenv("CM5_BOARD", sock[slot], 1))
+      _exit(125);
+#ifdef CM5_AUTH
+    if (slot >= 0 && setenv("CM5_PRIOR_BOOT", loss ? "1" : "0", 1))
+      _exit(125);
+#endif
+    if (loss && slot == 2 &&
+        setenv(unacked ? "CM5_CUT_GATEWAY" : "CM5_CUT_BOARD", "1", 1))
+      _exit(125);
+#ifdef CM5_AUTH
+    if (slot >= 0)
+      gateway_input(slot);
+#endif
+    execvp(args[0], args);
+    _exit(126);
+  }
+  return p;
+}
+static void expect(pid_t *pid, int rc) {
+  int status;
+  TEST(*pid > 0 && waitpid(*pid, &status, 0) == *pid);
+  *pid = 0;
+  TEST(WIFEXITED(status) && WEXITSTATUS(status) == rc);
+}
+static unsigned matches(const char *log, const char *part) {
+  FILE *f = fopen(log, "r");
+  if (!f)
+    return 0;
+  char line[2048];
+  unsigned n = 0;
+  while (fgets(line, sizeof(line), f))
+    n += strstr(line, part) != NULL;
+  fclose(f);
+  return n;
+}
+#ifdef CM5_NET_PROBE
+static void verify_fault(const char *serial, const char *done) {
+  char expected[96], line[2048];
+  snprintf(expected, sizeof(expected), PARENT_FAULT "%d ok", CM5_NET_PROBE);
+  FILE *f = fopen(serial, "r");
+  TEST(f);
+  unsigned state = 0;
+  while (fgets(line, sizeof(line), f)) {
+    line[strcspn(line, "\r\n")] = 0;
+    if (!strcmp(line, done)) {
+      TEST(state == 0);
+      state = 1;
+    } else if (strstr(line, PARENT_FAULT)) {
+      TEST(state == 1 && !strcmp(line, expected));
+      state = 2;
+    }
+  }
+  TEST(feof(f) && !ferror(f) && state == 2);
+  TEST(!fclose(f));
+}
+#endif
+
+// Reconstruct each output byte directly from the periodic initial state.
+// Never use a gateway's completion message as evidence of a board result.
+static unsigned reference[AOS_LINK_MAPS + 1][AOS_LINK_POINTS];
+// Compare the coordinator's per-slot accounting with independently
+// reconstructed native results. Never infer credits from a final sum.
+static void verify_credit(unsigned credit[AOS_LINK_MAPS][N]) {
+  FILE *f = fopen("root.log", "r");
+  TEST(f);
+  unsigned map = 0;
+  char line[2048], expected[256];
+  while (fgets(line, sizeof(line), f)) {
+    TEST(strncmp(line, "{\"step\":", 8));
+    if (strncmp(line, "{\"map\":", 7))
+      continue;
+    TEST(map < AOS_LINK_MAPS);
+    unsigned *c = credit[map];
+    map++;
+    snprintf(expected, sizeof(expected),
+             "{\"map\":%u,\"tiles\":%u,\"retries\":%u,\"completed\":[%u,%u,%u,%"
+             "u,%u,%u]}\n",
+             map, TILES, (unsigned)(loss && map == 5), c[0], c[1], c[2], c[3],
+             c[4], c[5]);
+    TEST(!strcmp(line, expected));
+    unsigned sum = 0;
+    for (unsigned j = 0; j < AOS_LINK_POINTS; j++)
+      sum += reference[map][j];
+    snprintf(expected, sizeof(expected),
+             "{\"step\":%u,\"points\":%u,\"sum\":%u,\"verified\":true}\n", map,
+             AOS_LINK_POINTS, sum);
+    TEST(fgets(line, sizeof(line), f) && !strcmp(line, expected));
+  }
+  TEST(map == AOS_LINK_MAPS && !ferror(f) && !fclose(f));
+}
+#ifdef CM5_ETHERNET
+#include "test_tile_capture.h"
+#endif
+static void build_reference(void) {
+  for (unsigned i = 0; i < AOS_LINK_POINTS; i++)
+    reference[0][i] = (i * 73 + i / 11) % 251;
+  for (unsigned m = 1; m <= AOS_LINK_MAPS; m++) {
+    unsigned *prev = reference[m - 1];
+    for (unsigned i = 0; i < AOS_LINK_POINTS; i++)
+      reference[m][i] = (prev[i ? i - 1 : AOS_LINK_POINTS - 1] + 2 * prev[i] +
+                         prev[(i + 1) % AOS_LINK_POINTS]) /
+                        4;
+  }
+}
+
+#ifdef CM5_RANGE_PROBE
+// Fault image only. Check both signatures and the exact nonzero byte.
+// The first transport replay precedes body validation, as in pair().
+static void verify_dirty_response(void) {
+  FILE *wire = capture_stream(0);
+  struct aos_link_request req = {AOS_LINK_MAGIC, 0, 1, 0, 1, {0}};
+  struct aos_link_response rep = {AOS_LINK_MAGIC, AOS_LINK_REJECT, 0, 1, 0, 1, {0}};
+  rep.output[AOS_LINK_WORDS - 1] = 1;
+  verify_challenges(wire, 0, &req);
+  packet(wire, aos_to_board, &req, sizeof(req));
+  packet(wire, aos_from_nic, &rep, sizeof(rep));
+  packet(wire, aos_to_board, &req, sizeof(req));
+  capture_close(wire, 0, 1);
+  TEST(!aos_link_output_valid(&rep));
+  TEST(matches("worker-0.log", "aos_link_output_valid") == 1);
+  TEST(matches("board-0.log", AOS_LINK_DENIED) == 1);
+  TEST(!matches("board-0.log", AOS_LINK_RESULT));
+  puts("{\"signed_dirty_response_rejected\":true}");
+}
+
+// Historical failure only. The one active word contains three zero
+// samples. The second word should have prevented execution altogether.
+static void verify_before_padding(void) {
+  FILE *wire = capture_prefix(0);
+  struct aos_link_request req = {AOS_LINK_MAGIC, 1, 1, 0, 1, {0, 1}};
+  struct aos_link_response rep = {AOS_LINK_MAGIC, AOS_LINK_OK, 1, 1, 0, 1, {0}};
+  TEST(!aos_link_input_valid(&req));
+  packet(wire, aos_to_board, &req, sizeof(req));
+  packet(wire, aos_from_nic, &rep, sizeof(rep));
+  capture_close(wire, 1, 1);
+  TEST(matches("board-0.log", AOS_LINK_RESULT "1 1 0 00") == 1);
+  puts("{\"previous_image_accepted_padding\":true}");
+}
+
+// Historical failure only. Require both signed results and no later
+// frames on board zero. Never use this reader for an acceptance run.
+static void verify_before_overlap(void) {
+  build_reference();
+  FILE *wire = capture_open(0);
+  struct aos_link_request req = {AOS_LINK_MAGIC, 1, 1, 0, AOS_LINK_WORDS, {0}};
+  const unsigned *v = reference[0];
+  for (unsigned i = 0; i < req.count; ++i)
+    req.input[i] = v[i ? i - 1 : AOS_LINK_POINTS - 1] | v[i] << 8 |
+                   v[i + 1] << 16;
+  pair(wire, &req, AOS_LINK_OK);
+  pair(wire, &req, AOS_LINK_REJECT);
+  req.sequence++;
+  pair(wire, &req, AOS_LINK_OK);
+  capture_close(wire, 2, 1);
+  TEST(matches("board-0.log", AOS_LINK_RESULT "1 1 0 ") == 1);
+  TEST(matches("board-0.log", AOS_LINK_RESULT "2 1 0 ") == 1);
+  puts("{\"previous_image_accepted_duplicate\":true}");
+}
+#endif
+
+static void verify(void) {
+  build_reference();
+  unsigned seen[AOS_LINK_MAPS][TILES] = {0}, retries = 0;
+  unsigned credit[AOS_LINK_MAPS][N] = {0}, discarded = 0;
+  TEST(matches("root.log", "joined ") == N);
+  TEST(matches("root.log", "\"verified\":true") == AOS_LINK_MAPS);
+  TEST(matches("root.log", "\"maps\":6,\"status\":0") == 1);
+  TEST(matches("root.log", "lost ") == (unsigned)loss);
+  if (loss)
+    TEST(matches("root.log", "lost 2 map 5 offset 192") == 1);
+  for (unsigned i = 0; i < N; i++) {
+    char log[64], serial[64], done[64];
+    snprintf(log, sizeof(log), "worker-%u.log", i);
+    snprintf(serial, sizeof(serial), "board-%u.log", i);
+    TEST(matches(serial, "agentOS boot complete") == 1);
+    TEST(matches(serial, AOS_LINK_READY) == 1);
+#ifdef CM5_RANGE_PROBE
+    TEST(matches(serial, AOS_LINK_DENIED) == 4);
+    TEST(matches(log, "overlap denied") == (unsigned)!padding);
+    TEST(matches(log, "tile padding denied") == (unsigned)padding);
+    TEST(matches(log, "end padding denied") == (unsigned)padding);
+#else
+    TEST(matches(serial, AOS_LINK_DENIED) == 3);
+#endif
+#ifdef CM5_ETHERNET
+    FILE *wire = capture_open(i);
+    TEST(matches(serial, "CM5_DROP") == 2);
+#ifdef CM5_AUTH
+    TEST(matches(serial, "CM5_UNAUTHENTICATED") == 5u + loss);
+    TEST(matches(log, "bad reply denied") == 1);
+#endif
+    TEST(matches(serial, "ATTACH client=2 vmm_slot=2") == 1);
+    TEST(matches(serial, "RX delivered from net_pd") == 1);
+#endif
+    TEST(matches(log, "replay denied") == 1);
+    if (requests) {
+      char receipt[64];
+      snprintf(receipt, sizeof(receipt), "header rejected slot %u", i);
+      TEST(matches("root.log", receipt) == 1);
+      const char *reason = i < 2   ? "overlap"
+                           : i < 5 ? "board bounds"
+                                   : "finish";
+      snprintf(receipt, sizeof(receipt), "rejected request %s", reason);
+      TEST(matches(log, receipt) == 1 &&
+           matches(log, "rejected request ") == 1);
+    }
+    TEST(!matches(serial, "[child-spawn-parent] FAIL"));
+    FILE *f = fopen(log, "r");
+    TEST(f);
+    unsigned maps[AOS_LINK_MAPS] = {0}, total = 0;
+    char line[2048];
+    while (fgets(line, sizeof(line), f)) {
+      int orphan = !strncmp(line, "uncredited ", 11);
+      if (!orphan && strncmp(line, "completed ", 10))
+        continue;
+      unsigned slot, map, off, n, retry;
+      char end;
+      TEST(sscanf(line + (orphan ? 11 : 10), "%u %u %u %u %u%c", &slot, &map,
+                  &off, &n, &retry, &end) == 6 &&
+           end == '\n');
+      TEST(slot == i && map >= 1 && map <= AOS_LINK_MAPS &&
+           off < AOS_LINK_POINTS);
+      TEST(!(off % AOS_LINK_WORDS) &&
+           n == (off + AOS_LINK_WORDS > AOS_LINK_POINTS ? AOS_LINK_POINTS - off
+                                                        : AOS_LINK_WORDS));
+      if (orphan) {
+        TEST(unacked && i == 2 && map == 5 && off == 192 && !retry &&
+             !discarded);
+        discarded++;
+      } else {
+        TEST(!seen[map - 1][off / AOS_LINK_WORDS]++);
+        TEST(retry == (unsigned)(loss && map == 5 && off == 192));
+        retries += retry;
+        maps[map - 1]++;
+        credit[map - 1][i]++;
+      }
+      char expected[256];
+      int used = snprintf(expected, sizeof(expected),
+                          AOS_LINK_RESULT "%u %u %u ", ++total, map, off);
+      TEST(used > 0 && used + n * 2 < sizeof(expected));
+      for (unsigned k = 0; k < n; k++, used += 2)
+        TEST(snprintf(expected + used, 3, "%02x", reference[map][off + k]) ==
+             2);
+      TEST(matches(serial, expected) == 1);
+#ifdef CM5_ETHERNET
+      capture_tile(wire, total, map, off, n);
+#endif
+    }
+    fclose(f);
+    int dead = loss && i == 2;
+    for (unsigned j = 0; j < AOS_LINK_MAPS; j++)
+      TEST((maps[j] != 0) == (!dead || j < 4));
+    TEST(matches(serial, AOS_LINK_RESULT) == total);
+    snprintf(done, sizeof(done), AOS_LINK_DONE "%u", total);
+    TEST(matches(serial, done) == (unsigned)!(dead || requests));
+    if (requests)
+      TEST(!matches(serial, AOS_LINK_DONE));
+#ifdef CM5_NET_PROBE
+    TEST(!dead);
+    verify_fault(serial, done);
+#endif
+#ifdef CM5_ETHERNET
+    capture_close(wire, total, dead || requests);
+#endif
+  }
+  TEST(retries == (unsigned)loss);
+  TEST(discarded == (unsigned)unacked);
+  verify_credit(credit);
+  for (unsigned m = 0; m < AOS_LINK_MAPS; m++)
+    for (unsigned t = 0; t < TILES; t++)
+      TEST(seen[m][t] == 1);
+}
+static long long monotonic_ms(void) {
+  struct timespec ts;
+  TEST(!clock_gettime(CLOCK_MONOTONIC, &ts));
+  return (long long)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+}
+static void select_case(const char *name) {
+#ifdef CM5_AUTH
+  unacked = !strcmp(name, "unacked");
+  requests = !strcmp(name, "requests");
+#ifdef CM5_RANGE_PROBE
+  padding = !strcmp(name, "padding");
+#endif
+#endif
+  loss = unacked || !strcmp(name, "loss");
+  TEST(loss || requests || padding || !strcmp(name, "normal"));
+}
+int main(int argc, char **argv) {
+#ifdef CM5_RANGE_PROBE
+  if (argc == 2 && !strcmp(argv[1], "--verify-dirty-response")) {
+    verify_dirty_response();
+    return 0;
+  }
+  if (argc == 2 && !strcmp(argv[1], "--verify-before-padding")) {
+    verify_before_padding();
+    return 0;
+  }
+  if (argc == 2 && !strcmp(argv[1], "--verify-before-overlap")) {
+    verify_before_overlap();
+    return 0;
+  }
+#endif
+  if (argc == 3 && !strcmp(argv[1], "--verify")) {
+    select_case(argv[2]);
+    verify();
+    return 0;
+  }
+  TEST(argc == 4);
+  keys = argv[1];
+  select_case(argv[3]);
+  TEST(!atexit(cleanup));
+  alarm(240);
+  unsetenv("CM5_CHECKPOINT");
+  unsetenv("CM5_WORKER_DIGESTS");
+  unsetenv("CM5_CUT_BOARD");
+  unsetenv("CM5_CUT_GATEWAY");
+  unsetenv("CM5_TEST_HEADERS");
+  unsetenv("CM5_TEST_PADDING");
+  if (padding)
+    TEST(!setenv("CM5_TEST_PADDING", "1", 1));
+  long long started = monotonic_ms(), cut = 0;
+  char loader[4096], image[4096];
+  TEST(snprintf(loader, sizeof(loader), "loader,file=%s/loader.elf,cpu-num=0",
+                argv[2]) < (int)sizeof(loader));
+  TEST(snprintf(image, sizeof(image),
+                "loader,file=%s/agentos.img,addr=0x48000000",
+                argv[2]) < (int)sizeof(image));
+  for (int i = 0; i < N; i++) {
+    char ch[512], log[64];
+    TEST(snprintf(sock[i], sizeof(sock[i]), "%s/%s%d", keys, argv[3], i) <
+         (int)sizeof(sock[i]));
+#ifdef CM5_ETHERNET
+    char serial[64];
+    char dump[128];
+    snprintf(dump, sizeof(dump),
+             "filter-dump,id=trace,netdev=w,file=link-%d.pcap", i);
+#ifdef CM5_AUTH
+    char uart[256];
+    snprintf(
+        uart, sizeof(uart),
+        "socket,id=uart,path=%s.uart,server=on,wait=off,logfile=board-%d.log",
+        sock[i], i);
+    snprintf(serial, sizeof(serial), "chardev:uart");
+#else
+    snprintf(serial, sizeof(serial), "file:board-%d.log", i);
+#endif
+    snprintf(ch, sizeof(ch),
+             "stream,id=w,server=on,addr.type=unix,addr.path=%s", sock[i]);
+#else
+    snprintf(ch, sizeof(ch),
+             "socket,id=uart,path=%s,server=on,wait=on,logfile=board-%d.log",
+             sock[i], i);
+#endif
+    snprintf(log, sizeof(log), "qemu-%d.log", i);
+    char *q[] = {"qemu-system-aarch64",
+                 "-accel",
+                 "tcg",
+                 "-machine",
+                 "virt,virtualization=on,highmem=off,secure=off",
+                 "-cpu",
+                 "cortex-a57",
+                 "-m",
+                 "2G",
+                 "-smp",
+                 "1",
+                 "-display",
+                 "none",
+                 "-monitor",
+                 "none",
+#ifdef CM5_ETHERNET
+#ifdef CM5_AUTH
+                 "-chardev",
+                 uart,
+#endif
+                 "-serial",
+
+                 serial,
+                 "-netdev",
+                 ch,
+                 "-device",
+                 "virtio-net-device,netdev=w,bus=virtio-mmio-bus.16,mac=02:00:"
+                 "00:00:00:01,ctrl_vq=off,mq=off",
+                 "-object",
+                 dump,
+#else
+                 "-chardev",
+                 ch,
+                 "-serial",
+                 "chardev:uart",
+#endif
+                 "-global",
+                 "virtio-mmio.force-legacy=off",
+                 "-chardev",
+                 "null,id=cc",
+                 "-device",
+                 "virtio-serial-device,bus=virtio-mmio-bus.2,id=vser0",
+                 "-device",
+                 "virtserialport,bus=vser0.0,chardev=cc,name=cc.0,nr=1",
+                 "-device",
+                 loader,
+                 "-device",
+                 image,
+                 NULL};
+    board[i] = start(log, q, -1);
+  }
+  for (int i = 0; i < N; i++) {
+    for (int j = 0; j < 1000 && access(sock[i], F_OK); j++)
+      usleep(10000);
+    TEST(!access(sock[i], F_OK));
+#ifdef CM5_ETHERNET
+    char serial[64];
+    snprintf(serial, sizeof(serial), "board-%d.log", i);
+#ifdef CM5_AUTH
+    for (int j = 0; j < 3000 && !matches(serial, "CM5_BOOTSTRAP"); j++)
+      usleep(10000);
+    TEST(matches(serial, "CM5_BOOTSTRAP") == 1);
+    provision(i, serial);
+#else
+    for (int j = 0; j < 3000 && !matches(serial, AOS_LINK_READY); j++)
+      usleep(10000);
+    TEST(matches(serial, AOS_LINK_READY) == 1);
+#endif
+#endif
+  }
+  char ca[256];
+  snprintf(ca, sizeof(ca), "%s/coordinator", keys);
+  char *server[] = {"../gateway", "coordinator", "127.0.0.1", "0",
+                    ca,           "software",    "-",         NULL};
+  if (requests)
+    TEST(!setenv("CM5_TEST_HEADERS", "1", 1));
+  root = start("root.log", server, -1);
+  unsetenv("CM5_TEST_HEADERS");
+  for (int j = 0; j < 500 && !matches("root.log", "\"port\":"); j++)
+    usleep(10000);
+  FILE *f = fopen("root.log", "r");
+  TEST(f && fscanf(f, "{\"port\":%5[0-9]", port) == 1);
+  fclose(f);
+  for (int i = 0; i < N; i++) {
+    char slot[12], cert[256], log[64];
+    snprintf(slot, sizeof(slot), "%d", i);
+    snprintf(cert, sizeof(cert), "%s/worker-%d", keys, i);
+    snprintf(log, sizeof(log), "worker-%d.log", i);
+    char *args[] = {"../gateway", "worker", "127.0.0.1", port, cert,
+                    "software",   "-",      slot,        NULL};
+    worker[i] = start(log, args, i);
+#ifdef CM5_AUTH
+    OPENSSL_cleanse(&launch_keys[i], sizeof(launch_keys[i]));
+#endif
+  }
+  if (loss) {
+    int status;
+    TEST(waitpid(worker[2], &status, WUNTRACED) == worker[2]);
+    if (!WIFSTOPPED(status)) {
+      worker[2] = 0;
+      TEST(0);
+    }
+    TEST(WSTOPSIG(status) == SIGSTOP &&
+         matches("worker-2.log", unacked ? "uncredited 2 5 192 96 0"
+                                         : "cut before send 2 5 192") == 1);
+    cut = monotonic_ms();
+    if (unacked) {
+      TEST(!kill(worker[2], SIGKILL));
+      TEST(waitpid(worker[2], &status, 0) == worker[2]);
+      worker[2] = 0;
+      TEST(WIFSIGNALED(status) && WTERMSIG(status) == SIGKILL);
+      fprintf(stderr,
+              "gateway 2 reaped after signed reply on map 5 offset 192\n");
+    } else {
+      TEST(!kill(board[2], SIGKILL));
+      TEST(waitpid(board[2], &status, 0) == board[2]);
+      board[2] = 0;
+      TEST(WIFSIGNALED(status) && WTERMSIG(status) == SIGKILL);
+      fprintf(stderr, "board 2 reaped after SIGKILL on map 5 offset 192\n");
+      TEST(!kill(worker[2], SIGCONT));
+      expect(worker + 2, 2);
+    }
+  }
+  expect(&root, 0);
+  long long end = monotonic_ms();
+  for (int i = 0; i < N; i++)
+    if (worker[i])
+      expect(worker + i, requests ? 2 : 0);
+#ifdef CM5_NET_PROBE
+  for (int i = 0; i < N; i++) {
+    char serial[64];
+    snprintf(serial, sizeof(serial), "board-%d.log", i);
+    for (int j = 0; j < 500 && !matches(serial, PARENT_FAULT); j++)
+      usleep(10000);
+  }
+#endif
+  verify();
+  printf("{\"case\":\"%s\",\"boards\":6,\"tiles\":144,\"native_executions\":%u,"
+         "\"retries\":%d,"
+#ifdef CM5_NET_PROBE
+         "\"parent_probe\":%d,\"verified_faults\":6,"
+#endif
+         "\"start_to_coordinator_exit_ms\":%lld,\"cut_to_coordinator_exit_ms\":"
+         "%lld,"
+         "\"passed\":true}\n",
+         argv[3], AOS_LINK_MAPS * TILES + unacked, loss,
+#ifdef CM5_NET_PROBE
+         CM5_NET_PROBE,
+#endif
+         end - started, loss ? end - cut : 0);
+}

@@ -1,7 +1,6 @@
 {
   "qualification": "OVMF private APIC setup through firmware-data string I/O",
   "date": "2026-09-17",
-  "task": "task_233c5dbce1a2443e93d17150066101e5",
   "firmware_sha256": "101afad5f520753224b60b9555df60add435cf50c7a82b781d7d7d8c60db7eb5",
   "firmware_provenance": "ovmf-reset.json",
   "intel": {

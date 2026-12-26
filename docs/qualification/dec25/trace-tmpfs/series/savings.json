@@ -1,0 +1,272 @@
+[
+  {
+    "boot": 1,
+    "log_sha256": "9f59f6d40ffff25bf295605752de59a057e1b7194fff5fd6bd952be7ee70efc6",
+    "minimum_ticks": {
+      "batch_only": null,
+      "both": 2065247,
+      "direct_only": 2065247
+    }
+  },
+  {
+    "boot": 2,
+    "log_sha256": "604696010169f870667ed987f81b33ce9494f83f68b20e811b3de5e30d53186c",
+    "minimum_ticks": {
+      "batch_only": null,
+      "both": 8199258,
+      "direct_only": null
+    }
+  },
+  {
+    "boot": 3,
+    "log_sha256": "f2b01b1dc05835a5954b39bc7bc36d74701f82261e99e5860935fca5d6f36980",
+    "minimum_ticks": {
+      "batch_only": null,
+      "both": 3117372,
+      "direct_only": 3117372
+    }
+  },
+  {
+    "boot": 4,
+    "log_sha256": "f9d6c0f24245cd7cb5cd8b6ee6a81ebfce3b42e1aab49553b45a130beed61eac",
+    "minimum_ticks": {
+      "batch_only": 0,
+      "both": 0,
+      "direct_only": 0
+    }
+  },
+  {
+    "boot": 5,
+    "log_sha256": "d717dddcfc6e27adfbcdfe616cc12732d5c78ce29675aedc2e6cdfa4fee4ea36",
+    "minimum_ticks": {
+      "batch_only": 0,
+      "both": 0,
+      "direct_only": 0
+    }
+  },
+  {
+    "boot": 6,
+    "log_sha256": "cd7d8121eaa7f9fcf017daa8ed4dcd13907f1d86d61b06f7a3aaae27eb1d86cf",
+    "minimum_ticks": {
+      "batch_only": 0,
+      "both": 0,
+      "direct_only": 0
+    }
+  },
+  {
+    "boot": 7,
+    "log_sha256": "9a6a6aad6437d740b550db6a271a596e98ce25c6d6924acf4f367531f6d8a655",
+    "minimum_ticks": {
+      "batch_only": null,
+      "both": 3107532,
+      "direct_only": 3107532
+    }
+  },
+  {
+    "boot": 8,
+    "log_sha256": "2dd31620983679d58c6c895152f8c754ae31a5c40636fcea33b1ab76bdb53f7a",
+    "minimum_ticks": {
+      "batch_only": null,
+      "both": 3257327,
+      "direct_only": 3257327
+    }
+  },
+  {
+    "boot": 9,
+    "log_sha256": "296de693d761a63148e17f4a451daf965b851a90eb01c88a75857c83f18ed36a",
+    "minimum_ticks": {
+      "batch_only": 275941,
+      "both": 275941,
+      "direct_only": null
+    }
+  },
+  {
+    "boot": 10,
+    "log_sha256": "7b474cb60387ea4bf614162dad9884ecf5b1846c54785c5db3e45b1c513cf53f",
+    "minimum_ticks": {
+      "batch_only": 0,
+      "both": 0,
+      "direct_only": 0
+    }
+  },
+  {
+    "boot": 11,
+    "log_sha256": "a28a1d025fa6f237d6d645bb8058fd0dd5c26c8764673c3f5c0f4ae558782088",
+    "minimum_ticks": {
+      "batch_only": 0,
+      "both": 0,
+      "direct_only": 0
+    }
+  },
+  {
+    "boot": 12,
+    "log_sha256": "62dad656f5ba84795be86e1234df0ada3ef153e54a8cafb42420ff8973df8009",
+    "minimum_ticks": {
+      "batch_only": null,
+      "both": 36383,
+      "direct_only": 36383
+    }
+  },
+  {
+    "boot": 13,
+    "log_sha256": "812f14dd294dd4c221e7b979276ab29f5855af209dd80bf7af8d7d31ddedc2fd",
+    "minimum_ticks": {
+      "batch_only": 2314512,
+      "both": 2314512,
+      "direct_only": null
+    }
+  },
+  {
+    "boot": 14,
+    "log_sha256": "e118c98c9e393167d6884db7201f15b1088ee46720f4122ee35f73059c93b6bd",
+    "minimum_ticks": {
+      "batch_only": 0,
+      "both": 0,
+      "direct_only": 0
+    }
+  },
+  {
+    "boot": 15,
+    "log_sha256": "7b8dfa4495d58dfe947cdac85e48efc8ceaeac5efcc8f71b302b40c72b1555a6",
+    "minimum_ticks": {
+      "batch_only": 0,
+      "both": 0,
+      "direct_only": 0
+    }
+  },
+  {
+    "boot": 16,
+    "log_sha256": "f5a618815a5787044b5034223b2f6e65bc338f098d42a1a3aec6a8d9a01b8486",
+    "minimum_ticks": {
+      "batch_only": null,
+      "both": 4760254,
+      "direct_only": null
+    }
+  },
+  {
+    "boot": 17,
+    "log_sha256": "61d10d0fbba1dbe3da8166b6be35104f659f13e3265d7cc97aa9b742ec4ac345",
+    "minimum_ticks": {
+      "batch_only": 0,
+      "both": 0,
+      "direct_only": 0
+    }
+  },
+  {
+    "boot": 18,
+    "log_sha256": "162b55aa3a4a6ce535ecef8417b8ceca724daf401f94960c54926d2afde35623",
+    "minimum_ticks": {
+      "batch_only": 0,
+      "both": 0,
+      "direct_only": 0
+    }
+  },
+  {
+    "boot": 19,
+    "log_sha256": "6541c0b36d60cfb3b99da678974fb55fa4692abfdf2d50059d69249b27dc6ea0",
+    "minimum_ticks": {
+      "batch_only": null,
+      "both": 2561847,
+      "direct_only": 2561847
+    }
+  },
+  {
+    "boot": 20,
+    "log_sha256": "c979bc793a20356e37a3889aebb136aff2b7b10de9cedd6cbea61b9a6e8aa7e0",
+    "minimum_ticks": {
+      "batch_only": null,
+      "both": 4694965,
+      "direct_only": null
+    }
+  },
+  {
+    "boot": 21,
+    "log_sha256": "d2fcccf924f2f50faceaf7ae2bdc8d416a4e3534b3fbb4255608d1b707f16315",
+    "minimum_ticks": {
+      "batch_only": 11308668,
+      "both": 11308668,
+      "direct_only": null
+    }
+  },
+  {
+    "boot": 22,
+    "log_sha256": "3fedfda9efd82c0605b86d250e5e1e767f500c601fe4391a4eaa7d24423f1031",
+    "minimum_ticks": {
+      "batch_only": 2102105,
+      "both": 2102105,
+      "direct_only": null
+    }
+  },
+  {
+    "boot": 23,
+    "log_sha256": "86f1b83a0a58f43b01d0e1986ef7307782422215df432b6718e680250f765295",
+    "minimum_ticks": {
+      "batch_only": null,
+      "both": 2102702,
+      "direct_only": 2102702
+    }
+  },
+  {
+    "boot": 24,
+    "log_sha256": "fe72adab6428a325433973ba2038921013fc7225ea5ea9b39b4cb20fcc27efd7",
+    "minimum_ticks": {
+      "batch_only": 54313,
+      "both": 54313,
+      "direct_only": 54313
+    }
+  },
+  {
+    "boot": 25,
+    "log_sha256": "5aace170c6d5e1a0d31d861207593cb74a175a7ad09d29a4545a785e23e780d4",
+    "minimum_ticks": {
+      "batch_only": 0,
+      "both": 0,
+      "direct_only": 0
+    }
+  },
+  {
+    "boot": 26,
+    "log_sha256": "4a7c105d994bec44ae9dc3789a40ef7c814f6e179f8dd730d59fb8a00a0c3e33",
+    "minimum_ticks": {
+      "batch_only": 0,
+      "both": 0,
+      "direct_only": 0
+    }
+  },
+  {
+    "boot": 27,
+    "log_sha256": "a4828ca31b9910422f07f9fd1afbc4e532a7d163070f90a333db0eb43cdf3500",
+    "minimum_ticks": {
+      "batch_only": 0,
+      "both": 0,
+      "direct_only": 0
+    }
+  },
+  {
+    "boot": 28,
+    "log_sha256": "26c20db135bd23a6275fda53ce8aedad9133a8d89843436435c1561e1c501145",
+    "minimum_ticks": {
+      "batch_only": 0,
+      "both": 0,
+      "direct_only": 0
+    }
+  },
+  {
+    "boot": 29,
+    "log_sha256": "78b1f70a59a554026a3eb5e74d0d3dcd127c0d29bb75c7d720f1f59ceece8bbf",
+    "minimum_ticks": {
+      "batch_only": 0,
+      "both": 0,
+      "direct_only": 0
+    }
+  },
+  {
+    "boot": 30,
+    "log_sha256": "b4411f69eb55d00ccd71b3b83026b6a1d01976b49c5b895e95cbf07afa9ddc23",
+    "minimum_ticks": {
+      "batch_only": 0,
+      "both": 0,
+      "direct_only": 0
+    }
+  }
+]

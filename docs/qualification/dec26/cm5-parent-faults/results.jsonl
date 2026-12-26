@@ -1,0 +1,10 @@
+{"case":"normal","boards":6,"tiles":144,"retries":0,"parent_probe":1,"verified_faults":6,"start_to_coordinator_exit_ms":12196,"cut_to_coordinator_exit_ms":0,"passed":true}
+{"case":"normal","boards":6,"tiles":144,"retries":0,"parent_probe":2,"verified_faults":6,"start_to_coordinator_exit_ms":13097,"cut_to_coordinator_exit_ms":0,"passed":true}
+{"case":"normal","boards":6,"tiles":144,"retries":0,"parent_probe":3,"verified_faults":6,"start_to_coordinator_exit_ms":16872,"cut_to_coordinator_exit_ms":0,"passed":true}
+{"case":"normal","boards":6,"tiles":144,"retries":0,"parent_probe":4,"verified_faults":6,"start_to_coordinator_exit_ms":14607,"cut_to_coordinator_exit_ms":0,"passed":true}
+{"case":"normal","boards":6,"tiles":144,"retries":0,"parent_probe":5,"verified_faults":6,"start_to_coordinator_exit_ms":12550,"cut_to_coordinator_exit_ms":0,"passed":true}
+{"case":"normal","boards":6,"tiles":144,"retries":0,"parent_probe":6,"verified_faults":6,"start_to_coordinator_exit_ms":13013,"cut_to_coordinator_exit_ms":0,"passed":true}
+{"case":"normal","boards":6,"tiles":144,"retries":0,"parent_probe":7,"verified_faults":6,"start_to_coordinator_exit_ms":13413,"cut_to_coordinator_exit_ms":0,"passed":true}
+{"case":"normal","boards":6,"tiles":144,"retries":0,"parent_probe":8,"verified_faults":6,"start_to_coordinator_exit_ms":14299,"cut_to_coordinator_exit_ms":0,"passed":true}
+{"case":"normal","boards":6,"tiles":144,"retries":0,"parent_probe":9,"verified_faults":6,"start_to_coordinator_exit_ms":12966,"cut_to_coordinator_exit_ms":0,"passed":true}
+{"case":"normal","boards":6,"tiles":144,"retries":0,"parent_probe":10,"verified_faults":6,"start_to_coordinator_exit_ms":13257,"cut_to_coordinator_exit_ms":0,"passed":true}

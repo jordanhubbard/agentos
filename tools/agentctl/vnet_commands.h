@@ -5,7 +5,7 @@
 static int vnet_usage(void) {
   fprintf(
       stderr,
-      "vnet --state FILE [--offline] init|status|list|get ID|reconcile|watch\n"
+      "vnet --state FILE [--offline] init|status|list|get ID|hits ID|reconcile|watch\n"
       "  apply GENERATION MANIFEST | put GENERATION TYPE ID FIELDS...\n"
       "  create GENERATION TYPE FIELDS... | update GENERATION TYPE ID "
       "FIELDS...\n"
@@ -25,8 +25,9 @@ static uint64_t vnet_generation(const char *s) {
 }
 static const char *vnet_kind(uint32_t k) {
   static const char *names[] = {"invalid", "vrf",    "subnet",   "rif",
-                                "port",    "source", "neighbor", "route"};
-  return k <= VNET_ROUTE ? names[k] : names[0];
+                                "port",    "source", "neighbor", "route",
+                                "acl",     "rule",   "reservation", "dns"};
+  return k <= VNET_DNS ? names[k] : names[0];
 }
 static void vnet_print_ip(uint32_t a) {
   printf("\"%u.%u.%u.%u\"", a >> 24, (a >> 16) & 255, (a >> 8) & 255, a & 255);
@@ -60,6 +61,23 @@ static void vnet_print_object(const vnet_object_t *o) {
              "\"connection_sequence\":%u",
              o->a, o->b & 1 ? "true" : "false", o->b & 2 ? "true" : "false",
              o->b & 4 ? "true" : "false", o->e);
+  } else if (o->kind == VNET_DNS || o->kind == VNET_RESERVATION) {
+    printf(",\"ip\":");
+    vnet_print_ip(o->a);
+    if (o->kind == VNET_DNS)
+      printf(",\"name\":\"%s.test\"", (const char *)o + 16);
+    else
+      printf(",\"lease_seconds\":%u", o->b);
+  } else if (o->kind == VNET_ACL) {
+    printf(",\"direction\":\"%s\",\"default\":\"%s\"",
+           o->a == VNET_INGRESS ? "in" : "out", o->b ? "allow" : "deny");
+  } else if (o->kind == VNET_RULE) {
+    printf(",\"source\":");
+    vnet_print_ip(o->a);
+    printf(",\"source_length\":%u,\"destination\":", o->b);
+    vnet_print_ip(o->c);
+    printf(",\"destination_length\":%u,\"priority\":%u,\"protocol\":%u,"
+           "\"action\":\"%s\"", o->d, o->e, o->f, o->g ? "allow" : "deny");
   } else if (o->kind == VNET_NEIGHBOR) {
     printf(",\"ip\":");
     vnet_print_ip(o->a);
@@ -87,7 +105,8 @@ static int vnet_rpc(uint32_t op, const uint32_t token[4],
   }
   return 0;
 }
-static int vnet_reconcile(vnet_desired_t *s, int apply, uint32_t *bound) {
+static int vnet_reconcile(vnet_desired_t *s, int apply, uint32_t *bound,
+                          uint32_t hit_id) {
   uint32_t token[4];
   vnet_control_reply_t r;
   int rc = -1;
@@ -168,6 +187,14 @@ static int vnet_reconcile(vnet_desired_t *s, int apply, uint32_t *bound) {
           memcmp(&r.object, &s->config.objects[i], sizeof(r.object)))
         goto done;
     }
+  }
+  if (hit_id) {
+    vnet_object_t query = {.id = hit_id, .kind = observed.id};
+    if (vnet_rpc(VNET_HITS, token, &query, &r) ||
+        r.object.id != hit_id || r.object.kind != observed.id)
+      goto done;
+    printf("{\"id\":%u,\"revision\":%u,\"hits\":%llu}\n", hit_id, observed.id,
+           ((unsigned long long)r.object.b << 32) | r.object.a);
   }
   s->observed_generation = s->generation;
   s->observed_hash = aos_vnet_hash(&s->config);
@@ -258,6 +285,14 @@ static int cmd_vnet(int n, char **a) {
       perror("VNET state (refusing corrupt/unknown store)");
       close(lock);
       return 1;
+    }
+    if (!strcmp(op, "hits")) {
+      if (offline || n != 1 || !(selected = parse_u32(a[0], "id")))
+        rc = 2;
+      else
+        rc = vnet_reconcile(&s, 0, &bound, selected) != 0;
+      close(lock);
+      return rc;
     }
     if (!strcmp(op, "list")) {
       if (n)
@@ -409,7 +444,7 @@ static int cmd_vnet(int n, char **a) {
     if (!offline && (changed || !strcmp(op, "reconcile") ||
                      !strcmp(op, "status") || watch)) {
       rc = vnet_reconcile(&s, changed || !strcmp(op, "reconcile") || watch,
-                          &bound);
+                          &bound, 0);
       if (!rc) {
         phase = "applied";
         if (vnet_store_save(path, &s)) {

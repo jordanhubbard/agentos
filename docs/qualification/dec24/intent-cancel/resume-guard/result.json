@@ -1,0 +1,185 @@
+{
+  "cleanup": {
+    "children_remaining": 0,
+    "owner_lost": false,
+    "reaped": [],
+    "scratch_removed": true,
+    "worker_status": "exit status: 0"
+  },
+  "elapsed_ms": 139019,
+  "error": null,
+  "evidence": {
+    "activated": false,
+    "bad_status_rejected": true,
+    "board_stream": false,
+    "boot_block_instance_verified": true,
+    "carrier_mismatch_rejected": true,
+    "clock": {
+      "cntvoff": 18446744069885821910,
+      "cval": 4333594997,
+      "frequency_mismatch_rejected": true,
+      "receiver_counter": 510526129
+    },
+    "context_attempts": 2,
+    "context_drain": false,
+    "context_paced": false,
+    "context_split": false,
+    "cut": "e4dbd5ae4f908415eb8affed70a6754c1d808f94fdf09e404a108408eb0294a0",
+    "disk_sha256": "84d9d16de7479c968c2bb94f6ba52c4237d17a68cd9c42d3260ec4d200d52788",
+    "dispatch_cancelled": true,
+    "export": {
+      "carrier": 1,
+      "counter_hz": 62500000,
+      "cpu_sha256": "7a156bf272f7dfaf9c17f030de36519f54ef726f7708a4b9399d3318b98346c1",
+      "devices_sha256": "f1092a2d9a76b8c94a81098d82cb45288be327146b080e970fd746547610dc7c",
+      "extents": 2,
+      "format": "arm64-le-v7-el0",
+      "fp_sha256": "6ffe0952bb7f587ac3fd06c93e60d59abfa9847e0e36a83ed79f98b2d8815c28",
+      "gpa": 1073741824,
+      "interrupts_sha256": "12769c90e5805cc17b0600fb164457f988fe2b00b7072f63ee2b11c631626020",
+      "mac": [
+        2,
+        0,
+        0,
+        0,
+        0,
+        1
+      ],
+      "net_status_negotiated": 1,
+      "occupied_lrs": 0,
+      "queued": 0,
+      "ram_bytes": 536870912,
+      "ram_sha256": "b28096722b6601c56b0575569d1b9736db23e67cc903add477311acc6b799d4e",
+      "restorable": false,
+      "user_words": 36,
+      "vcpu_words": 24,
+      "virtual_ticks": 4334255835
+    },
+    "fence_read": true,
+    "grant_revoked": true,
+    "incompatible_distributor_rejected": true,
+    "instance": "18f44b02f2dd8402",
+    "live_fault": "intent-cold",
+    "occupied_lr_rejected": true,
+    "overlap_rejected": true,
+    "readback": {
+      "carrier": 1,
+      "counter_hz": 62500000,
+      "cpu_sha256": "7a156bf272f7dfaf9c17f030de36519f54ef726f7708a4b9399d3318b98346c1",
+      "devices_sha256": "f1092a2d9a76b8c94a81098d82cb45288be327146b080e970fd746547610dc7c",
+      "extents": 2,
+      "format": "arm64-le-v7-el0",
+      "fp_sha256": "6ffe0952bb7f587ac3fd06c93e60d59abfa9847e0e36a83ed79f98b2d8815c28",
+      "gpa": 1073741824,
+      "interrupts_sha256": "12769c90e5805cc17b0600fb164457f988fe2b00b7072f63ee2b11c631626020",
+      "mac": [
+        2,
+        0,
+        0,
+        0,
+        0,
+        1
+      ],
+      "net_status_negotiated": 1,
+      "occupied_lrs": 0,
+      "queued": 0,
+      "ram_bytes": 536870912,
+      "ram_sha256": "b28096722b6601c56b0575569d1b9736db23e67cc903add477311acc6b799d4e",
+      "receiver_scan": {
+        "expected": "b28096722b6601c56b0575569d1b9736db23e67cc903add477311acc6b799d4e",
+        "frames": 256,
+        "mode": "planned-parallel",
+        "phase": "receiver-scan",
+        "qmp_us": 412518,
+        "scan_us": 265250,
+        "sha256": "b28096722b6601c56b0575569d1b9736db23e67cc903add477311acc6b799d4e",
+        "total_us": 412634
+      },
+      "restorable": false,
+      "user_words": 36,
+      "vcpu_words": 24,
+      "virtual_ticks": 4334255835
+    },
+    "recovery": {
+      "cut_disk": "84d9d16de7479c968c2bb94f6ba52c4237d17a68cd9c42d3260ec4d200d52788",
+      "durable_disk": "84d9d16de7479c968c2bb94f6ba52c4237d17a68cd9c42d3260ec4d200d52788",
+      "epoch": 3,
+      "loss_to_service_ms": 29856,
+      "network": "fresh",
+      "recovered_disk": "bf9277f890952cfcb8cd19f0fcb6790103d20c63be871267da4ddaa2bf5f5d4c",
+      "running_writers": 0
+    },
+    "released": true,
+    "ring_cuts": [
+      {
+        "chain_rejections": [],
+        "invalid_avail_rejected": true,
+        "posted": 0,
+        "queue": 0,
+        "size": 128,
+        "used": 27,
+        "used_mismatch_rejected": true
+      },
+      {
+        "chain_rejections": [
+          "head",
+          "duplicate",
+          "cycle",
+          "direction",
+          "metadata",
+          "gpa"
+        ],
+        "invalid_avail_rejected": true,
+        "posted": 102,
+        "queue": 1,
+        "size": 128,
+        "used": 26,
+        "used_mismatch_rejected": true
+      },
+      {
+        "chain_rejections": [],
+        "invalid_avail_rejected": true,
+        "posted": 0,
+        "queue": 2,
+        "size": 128,
+        "used": 19,
+        "used_mismatch_rejected": true
+      },
+      {
+        "chain_rejections": [
+          "head",
+          "duplicate",
+          "cycle",
+          "direction",
+          "metadata",
+          "gpa"
+        ],
+        "invalid_avail_rejected": true,
+        "posted": 128,
+        "queue": 3,
+        "size": 128,
+        "used": 98,
+        "used_mismatch_rejected": true
+      },
+      {
+        "chain_rejections": [],
+        "invalid_avail_rejected": true,
+        "posted": 0,
+        "queue": 4,
+        "size": 128,
+        "used": 2733,
+        "used_mismatch_rejected": true
+      }
+    ],
+    "scope": "cold boot after cancelling unconsumed dispatch",
+    "standby_ms": 8383,
+    "stop_read": true,
+    "switch_connected": false,
+    "volatile_state_preserved_after_loss": false,
+    "wrong_mac_rejected": true,
+    "wrong_volume_rejected": true
+  },
+  "passed": true,
+  "schema": 1,
+  "suite": "checkpoint-fp-move"
+}

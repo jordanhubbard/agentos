@@ -1,0 +1,23 @@
+{"event":{"host":"Linux 7.0.0-48-generic x86_64","portable_runner_sha256":"372c039bd5e008f9c54026ef71bdfeda57586599866fdabf178b8767311eedb5"},"us":11953}
+{"event":{"armvirt":"c44f68ae35fd9ade546c764b63047560846414b7b677788fe56efb52ec2b84b9","managed":false,"pc99":"3c62703491e451ea0ead1ef2dc7649593b985ff7595870ce07ea930571d00131","stage":"prepared","uboot":"32e8c3860a76803ce4ae69c3be5ab864eb7189887b269401512505d5e635ae33"},"us":5750857}
+{"event":{"denied":["put","nodes/pc99/state","forced"],"principal":"pc99"},"us":14485865}
+{"event":{"denied":["put","nodes/armvirt/proposal","clone"],"principal":"pc99"},"us":14508776}
+{"event":{"denied":["get","nodes/armvirt/state"],"principal":"pc99"},"us":14534883}
+{"event":{"denied":["put","nodes/armvirt/state","forced"],"principal":"armvirt"},"us":14562136}
+{"event":{"denied":["put","nodes/pc99/proposal","clone"],"principal":"armvirt"},"us":14582898}
+{"event":{"denied":["get","nodes/pc99/state"],"principal":"armvirt"},"us":14598893}
+{"event":{"boot":"gw-pc-1","identity":"e684aa86a76a5f0da59b8ba17f14075b9a2ce191c6d6daab034a32bffd7e8b7d","instance":"e684aa86a76a5f0da59b8ba17f14075b9a2ce191c6d6daab034a32bffd7e8b7d-1-a1a075cb09e8fb31baa028682072e100","node":"pc99","pid":75709},"us":23605214}
+{"event":{"boot":"gw-arm-1","identity":"72a43a2ffdf7c95366b56eed8225f589505608163b5dce8ffef9dbcf0a557019","instance":"72a43a2ffdf7c95366b56eed8225f589505608163b5dce8ffef9dbcf0a557019-1-bf92c791418c441c613295e5a68d1293","node":"armvirt","pid":94317},"us":26887134}
+{"event":{"phase":"supervised-pause","replay_denied":true,"status":{"running":false,"status":"paused"},"user":"pc-1"},"us":27338758}
+{"event":{"boot":"gw-pc-2","identity":"e684aa86a76a5f0da59b8ba17f14075b9a2ce191c6d6daab034a32bffd7e8b7d","instance":"e684aa86a76a5f0da59b8ba17f14075b9a2ce191c6d6daab034a32bffd7e8b7d-2-489feb47deac37f8c30f4f0521a3e421","node":"pc99","pid":102190},"us":36537304}
+{"event":{"denied":["put","nodes/pc99/gateway/request","e684aa86a76a5f0da59b8ba17f14075b9a2ce191c6d6daab034a32bffd7e8b7d-2-489feb47deac37f8c30f4f0521a3e421"],"principal":"pc-1"},"us":36659445}
+{"event":{"denied":["get","nodes/pc99/gateway/permit"],"principal":"pc-1"},"us":36677996}
+{"event":{"phase":"supervised-pause","replay_denied":true,"status":{"running":false,"status":"paused"},"user":"arm-1"},"us":37005460}
+{"event":{"boot":"gw-arm-2","identity":"72a43a2ffdf7c95366b56eed8225f589505608163b5dce8ffef9dbcf0a557019","instance":"72a43a2ffdf7c95366b56eed8225f589505608163b5dce8ffef9dbcf0a557019-2-f7317d5aef02b427dd9c5d512e96d35c","node":"armvirt","pid":121759},"us":39863259}
+{"event":{"denied":["put","nodes/armvirt/gateway/request","72a43a2ffdf7c95366b56eed8225f589505608163b5dce8ffef9dbcf0a557019-2-f7317d5aef02b427dd9c5d512e96d35c"],"principal":"arm-1"},"us":39970055}
+{"event":{"denied":["get","nodes/armvirt/gateway/permit"],"principal":"arm-1"},"us":39999925}
+{"event":{"phase":"supervised-pause","replay_denied":true,"status":{"running":false,"status":"paused"},"user":"pc-2"},"us":40373607}
+{"event":{"arm_list":false,"replay_denied":true,"resumed":"pc-2"},"us":40379774}
+{"event":{"phase":"supervised-pause","replay_denied":true,"status":{"running":false,"status":"paused"},"user":"arm-2"},"us":40626085}
+{"event":{"arm_list":true,"replay_denied":true,"resumed":"arm-2"},"us":40642276}
+{"event":{"armvirt":"c44f68ae35fd9ade546c764b63047560846414b7b677788fe56efb52ec2b84b9","pc99":"3c62703491e451ea0ead1ef2dc7649593b985ff7595870ce07ea930571d00131","stage":"after-restart","uboot":"32e8c3860a76803ce4ae69c3be5ab864eb7189887b269401512505d5e635ae33"},"us":44729782}

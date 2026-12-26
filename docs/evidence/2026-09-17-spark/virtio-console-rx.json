@@ -25,6 +25,5 @@
     "Host validation tests do not establish multi-vCPU race qualification",
     "Intel device composition and canonical Intel service traversal remain outstanding",
     "Required GitHub checks remain queued; PR integration and full v0.4 acceptance remain outstanding"
-  ],
-  "mac_task": "task_5deadabd98604689b72a97ff3554264d"
+  ]
 }

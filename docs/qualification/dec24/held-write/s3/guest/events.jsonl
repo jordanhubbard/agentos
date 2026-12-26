@@ -1,0 +1,4 @@
+{"event":{"bytes":262144,"phase":"reserved-events"},"us":12009}
+{"event":{"live_hold":true,"mode":"transfer","phase":"source-storage"},"us":36049126}
+{"event":{"phase":"source-bootargs","value":"console=hvc0 panic=-1 initramfs_async=0"},"us":58877804}
+{"event":{"instance":"18f43371df50ca4a","phase":"live-prepare"},"us":61268715}

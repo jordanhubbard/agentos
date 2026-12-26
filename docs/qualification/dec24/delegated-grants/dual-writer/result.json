@@ -1,0 +1,23 @@
+{
+  "cleanup": {
+    "children_remaining": 0,
+    "owner_lost": false,
+    "reaped": [],
+    "scratch_removed": true,
+    "worker_status": "exit status: 0"
+  },
+  "elapsed_ms": 83838,
+  "error": null,
+  "evidence": {
+    "cut": "8c4ca1a5d470e5399beb37c9d3ce18ce1e00a337de567200933df44eacf5a8a8",
+    "instance": "18f463136125b380",
+    "intent": false,
+    "mode": "dual-writer",
+    "owner_retained": "recovered-3",
+    "retry_denied": true,
+    "writer": true
+  },
+  "passed": true,
+  "schema": 1,
+  "suite": "checkpoint-supervisor"
+}

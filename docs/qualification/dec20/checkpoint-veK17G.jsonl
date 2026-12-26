@@ -1,0 +1,4 @@
+{"event":{"handle":0,"suspended_state":5},"us":26945761}
+{"event":{"copy_and_export_ms":1242,"corrupt_copy_rejected":true,"disk_sha256":"ab63fb4e4dd1ade3ba4a5fb155a9b239a179c59724ed50aabcf6f480c58d17e3"},"us":28125323}
+{"event":{"migration":{"downtime":1,"ram":{"dirty-pages-rate":0,"dirty-sync-count":3,"dirty-sync-missed-zero-copy":0,"downtime-bytes":215992549,"duplicate":505569,"mbps":1106.452166346769,"multifd-bytes":0,"normal":51521,"normal-bytes":211030016,"page-size":4096,"pages-per-second":33440,"postcopy-bytes":0,"postcopy-requests":0,"precopy-bytes":0,"remaining":0,"total":2281840640,"transferred":216173092},"setup-time":0,"status":"completed","total-time":1563},"owner":null,"phase":"source-reaped"},"us":29862500}
+{"event":{"epoch":2,"owner":"target","phase":"commit"},"us":29874099}

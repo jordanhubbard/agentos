@@ -34,6 +34,5 @@
     "gate_log_sha256": "3d93c713925136c8a2c553e0eb44da01608a68dcf9292150f4d824abda725235"
   },
   "host_checks": "x86 configuration tests passed under ASan/UBSan",
-  "limitations": ["No Linux userspace proof", "No x86 canonical device I/O proof", "Absent UART probes do not implement a console", "Required GitHub checks remain queued"],
-  "mac_task": "task_75911bb6a76445858108b916d8192b73"
+  "limitations": ["No Linux userspace proof", "No x86 canonical device I/O proof", "Absent UART probes do not implement a console", "Required GitHub checks remain queued"]
 }

@@ -1,0 +1,11 @@
+--- a/xtask/src/qualification/handoff/checkpoint/precopy.rs
++++ b/xtask/src/qualification/handoff/checkpoint/precopy.rs
+@@ -384,7 +384,7 @@
+             id.as_bytes(),
+             prior.is_none() || rebuild,
+             budget,
+-            frozen && mode == "damage",
++            rebuild || (frozen && mode == "damage"),
+             sample.as_mut(),
+         );
+         if let Some(sample) = sample {

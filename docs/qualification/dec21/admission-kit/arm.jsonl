@@ -1,0 +1,18 @@
+{"event":{"boot":"crash","elapsed_ms":468,"shutdown":"QMP quit"},"us":86712932}
+{"event":{"boot":"raw","elapsed_ms":669,"shutdown":"QMP quit"},"us":87823570}
+{"event":{"boot":"service-crash","elapsed_ms":573,"shutdown":"QMP quit"},"us":88761794}
+{"event":{"boot":"node","elapsed_ms":572,"shutdown":"QMP quit"},"us":89338561}
+{"event":{"boot":"miswired","elapsed_ms":60,"shutdown":"QMP quit"},"us":89404992}
+{"event":{"boot":"exposed","elapsed_ms":161,"shutdown":"QMP quit"},"us":89572055}
+{"event":{"boot":"node-fat","elapsed_ms":666,"shutdown":"QMP quit"},"us":90397610}
+{"event":{"boot":"missing","elapsed_ms":261,"shutdown":"QMP quit"},"us":90664796}
+{"event":{"boot":"changed","elapsed_ms":261,"shutdown":"QMP quit"},"us":90976499}
+{"event":{"boot":"extended","elapsed_ms":261,"shutdown":"QMP quit"},"us":91284455}
+{"event":{"boot":"port","elapsed_ms":10523,"exhausted":255,"shutdown":"QMP quit"},"us":102225700}
+{"event":{"boot":"port-close","elapsed_ms":11148,"exhausted":255,"shutdown":"QMP quit"},"us":113378528}
+{"event":{"medium":"virtio-blk-pci","readonly":true,"verified_boot":"port-fat"},"us":116581812}
+{"event":{"boot":"port-fat","elapsed_ms":10150,"exhausted":255,"shutdown":"QMP quit"},"us":126534638}
+{"event":{"base_sha256":"e7c5f29e0f5cdb007ba4787d0611a824ba2072563aa3b08b0968811989d0b58f","dtb_sha256":"0743349b874cf8e7b6ea9c46a752a0eea73335321d29e5dc3b420240aea18ea5","executed":false,"loader_sha256":"fc417e0eb513759a7a0b3073adabb05e95dbdce6eb00b7ef27797384401a7e0e","machine":"raspi4b","sd_refusal":"board","sd_sha256":"b0e4122a0846f0c4b9e1ca34266d7768c51aa4b627e555a2303adb15fbd5c6db","shutdown":"QMP quit"},"us":129731410}
+{"event":{"base_sha256":"e7c5f29e0f5cdb007ba4787d0611a824ba2072563aa3b08b0968811989d0b58f","dtb_sha256":"0743349b874cf8e7b6ea9c46a752a0eea73335321d29e5dc3b420240aea18ea5","executed":false,"loader_sha256":"fc417e0eb513759a7a0b3073adabb05e95dbdce6eb00b7ef27797384401a7e0e","machine":"raspi4b","sd_refusal":"missing","sd_sha256":"2dde107bfb4403cd596d92b449252b796470f9dfedb90d822b0c5169ad716f21","shutdown":"QMP quit"},"us":132210742}
+{"event":{"base_sha256":"e7c5f29e0f5cdb007ba4787d0611a824ba2072563aa3b08b0968811989d0b58f","dtb_sha256":"0743349b874cf8e7b6ea9c46a752a0eea73335321d29e5dc3b420240aea18ea5","executed":false,"loader_sha256":"fc417e0eb513759a7a0b3073adabb05e95dbdce6eb00b7ef27797384401a7e0e","machine":"raspi4b","sd_refusal":"changed","sd_sha256":"de9196d79bc2f410fec2624e8e683da578d6149c7d72aff9e8ec23c25ed93151","shutdown":"QMP quit"},"us":135406827}
+{"event":{"base_sha256":"e7c5f29e0f5cdb007ba4787d0611a824ba2072563aa3b08b0968811989d0b58f","dtb_sha256":"0743349b874cf8e7b6ea9c46a752a0eea73335321d29e5dc3b420240aea18ea5","executed":false,"loader_sha256":"fc417e0eb513759a7a0b3073adabb05e95dbdce6eb00b7ef27797384401a7e0e","machine":"raspi4b","sd_refusal":"extended","sd_sha256":"6e937116fe91b00f91168edcc285f41416765643ab50dc284c53052be8159fc9","shutdown":"QMP quit"},"us":138458841}

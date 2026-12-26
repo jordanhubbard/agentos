@@ -1,0 +1,1 @@
+Base ddb74137. Three rotating paired launches each of scaled requester with serial 2/50, 1/25 or 0.5/12.5 ms. Require protocol, one second deadline and all three strict costs (<5% median rate loss, <10% p99 increase) in every launch to advance to 30 boots.

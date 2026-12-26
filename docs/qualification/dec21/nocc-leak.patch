@@ -1,0 +1,10 @@
+--- a/xtask/src/qualification/quorum/membership/gateway.rs
++++ b/xtask/src/qualification/quorum/membership/gateway.rs
+@@ -322,6 +322,7 @@
+             );
+             private.push(socket);
+         }
++        if let Some(s) = cc.as_ref() { let fd=s.as_raw_fd(); unsafe {cmd.pre_exec(move || { if libc::fcntl(fd,libc::F_SETFD,0)!=0 {return Err(std::io::Error::last_os_error());} Ok(()) });} }
+         let gateway = run.launch_input(&mut cmd, &label, Stdio::from(OwnedFd::from(rx)), true)?;
+         drop(cmd);
+         let mut cc = cc.map(|s| CcClient { stream: Some(s) });

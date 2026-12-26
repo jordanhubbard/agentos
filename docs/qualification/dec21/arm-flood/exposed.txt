@@ -1,0 +1,8 @@
+LDR|INFO|CPU0: CurrentEL=EL2
+LDR|INFO|CPU0: CurrentEL=EL2
+LDR|INFO|CPU0: jumping to kernel
+AOS node admission ready
+MON|INFO: PD 'b_service' is now passive!
+MON|INFO: PD 'a_service' is now passive!
+AOS node unexpected fault FAILED
+AOS node premature execution FAILED

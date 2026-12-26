@@ -1,0 +1,24 @@
+   Compiling xtask v0.8.0 (/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/tests/xtask)
+error[E0499]: cannot borrow `dst` as mutable more than once at a time
+    --> xtask/src/qualification/handoff/checkpoint/import.rs:1699:25
+     |
+1694 |             if let Some(target) = &mut dst.destination {
+     |                                   -------------------- first mutable borrow occurs here
+...
+1699 |                         dst.status()? == "paused",
+     |                         ^^^ second mutable borrow occurs here
+...
+1732 |                         target.readback(run, id, "committed", hash)?;
+     |                         ------ first borrow later used here
+
+error[E0499]: cannot borrow `dst` as mutable more than once at a time
+    --> xtask/src/qualification/handoff/checkpoint/import.rs:1727:25
+     |
+1694 |             if let Some(target) = &mut dst.destination {
+     |                                   -------------------- first mutable borrow occurs here
+...
+1727 |                         dst.status()? == "paused",
+     |                         ^^^ second mutable borrow occurs here
+...
+1732 |                         target.readback(run, id, "committed", hash)?;
+     |                         ------ first borrow later used here

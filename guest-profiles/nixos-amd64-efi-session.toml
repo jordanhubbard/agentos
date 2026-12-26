@@ -1,0 +1,25 @@
+schema = 2
+id = "nixos-x86-64-efi-session"
+status = "runtime"
+extends = "nixos-amd64-efi.toml"
+aliases = ["nixos-amd64-efi-session"]
+
+[[host.test]]
+action = "wait-ssh"
+args = { account = "root", marker = "Linux", prompt = "# " }
+
+[[host.test]]
+action = "ssh-check"
+args = { name = "network", script = "grep -w aos_disk_boot=1 /proc/cmdline; ip -brief address; ping -c 3 -W 5 10.0.2.2" }
+
+[[host.test]]
+action = "ssh-check"
+args = { name = "packages", script = "test $(hostname) = aos-nixos; findmnt --source /dev/vda1 --target /; nix-env -p /root/agentos-test -i /nix/store/8bxds6i5i0x8l5ail4syjv9qb1b7gkd3-fuse-2.9.9-bin; /root/agentos-test/bin/fusermount -V | grep -F 2.9.9" }
+
+[[host.test]]
+action = "ssh-check"
+args = { name = "upgrade", script = "readlink /root/agentos-test > /root/first-gen; nix-env -p /root/agentos-test -u /nix/store/s5dbsqaas1bl18xd6p8d8kp6qaqimz0a-fuse-3.17.4-bin; readlink /root/agentos-test > /root/second-gen; ! cmp /root/first-gen /root/second-gen || exit 1; test ! -e /root/agentos-test/bin/fusermount; /root/agentos-test/bin/fusermount3 -V | grep -F 3.17.4" }
+
+[[host.test]]
+action = "ssh-check"
+args = { name = "persist", script = "test ! -e /root/before-boot; cat /proc/sys/kernel/random/boot_id > /root/before-boot; cat /etc/machine-id > /root/before-machine; findmnt -no UUID / > /root/before-root; grep -E '^[0-9a-f-]{36}$' /root/before-boot /root/before-root; grep -E '^[0-9a-f]{32}$' /root/before-machine; printf '\\nAOS-ID %s %s %s\\n' $(cat /proc/sys/kernel/random/boot_id) $(cat /etc/machine-id) $(findmnt -no UUID /); sync" }

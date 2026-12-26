@@ -1,0 +1,6 @@
+After all six cost runs, take one separate diagnostic capture for each
+schedule. Require complete signal slices and ordered timing rows, verify
+the exact split against the live report, distinct image and timings and
+ordinary cost rejection. Report cumulative elapsed time through decision
+64 and append, signal to resume, and post-resume durations for each
+capture without pooling the two schedules or predicting performance.

@@ -1,0 +1,1 @@
+/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/observer/old/tests/platform/test_log_serial.c:38: log_serial_call: Assertion `h->tail == h->head' failed.

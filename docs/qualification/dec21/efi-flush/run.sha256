@@ -1,0 +1,3 @@
+b04a9ccbe3c21f890a401d3ccbe5dac3e14588cc96b641822b2e26611525a79d  boards/installer/install.c
+98e1650b6f3eae67c1b884d74b7d296aee4c7f70dd4c59c86f6b6c7c09793bca  xtask/src/qualification/provision/efi.rs
+7dbb029e6b49c65b2fa1de02c3e8219f6f08c79ab545c97bb1e23e0cb2d0e740  xtask/src/qualification/provision/efi/monitor.rs

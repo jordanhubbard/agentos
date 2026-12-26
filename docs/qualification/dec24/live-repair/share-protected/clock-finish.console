@@ -1,0 +1,7 @@
+       printf '\nclo%s-              nice -n 10 /tmp/fp 3<>/tmp/ctrl 1>/tmp/out' ck; dd if=/tmp/ctrl bs=1 skip=1024 count=80 2>
+# printf '\nclo%s-' ck; dd if=/tmp/ctrl bs=1 skip=1024 count=80 2>/dev/null; pri
+ntf '\ntime-%s\n' sampled
+
+clock-0000000d672e016000000010e07c210000000000000034f0000000002e8ced600000000000000000
+time-sampled
+# 

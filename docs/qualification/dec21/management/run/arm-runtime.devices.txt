@@ -1,0 +1,6 @@
+major minor  #blocks  name
+
+Iface	Destination	Gateway 	Flags	RefCnt	Use	Metric	Mask		MTU	Window	IRTT
+eth0	0002000A	00000000	0001	0	0	0	00FFFFFF	0	0	0
+/dev/vport1p1
+/dev/vport1p2

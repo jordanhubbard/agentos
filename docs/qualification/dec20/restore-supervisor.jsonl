@@ -1,0 +1,212 @@
+{"trial":"main","run":"checkpoint-supervisor-S6Qll1","passed":true,"error":null,"elapsed_ms":134248,"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 0"},"evidence":{"audit":"staged-1-8","children_reaped":[3780798,3850099,3865185],"instance":"18f32e825f728eb8","kill_to_reap_ms":61,"kill_to_verified_release_ms":34501,"phase":"restore","records":null,"recovery":{"activated":true,"source_boot":null,"cut":"34a7a63b59662384cb7219def3d59188bf1d7de2987a600f2105334783a1b83d","manifest_sha256":"1d19dd46a826b9ff11af4b8bc4984056ff1502afb616509b4278f87bfdcc15c5","disk_sha256":"292975e88d23e947f8b12a6c7c93b246c9f56c1894c94f2058e5748136fdf165","readback":{"carrier":1,"counter_hz":62500000,"cpu_sha256":"7faf83691b4c13059ba317a0e0a05acc7a1529641e353e1002cb9c0dc64a576b","devices_sha256":"0810d7498b918919708580eb968e6a4824c403b27a0839724958c0a060098a4d","format":"arm64-le-v7-el0","fp_sha256":"eb7f280c48e29ad3a87eed8a4ebb91a2d4e7d7a6368135c29c974b5827709491","gpa":1073741824,"interrupts_sha256":"12769c90e5805cc17b0600fb164457f988fe2b00b7072f63ee2b11c631626020","mac":[2,0,0,0,0,1],"net_status_negotiated":1,"occupied_lrs":0,"queued":0,"ram_bytes":536870912,"ram_sha256":"61a9e293c5f4dfce114dd952fa9cdf8c82d106cbb43d5cb5d615f66edf516412","restorable":false,"user_words":36,"vcpu_words":24,"virtual_ticks":3609023258},"records":{"acknowledged":21,"crashed_while_active":false,"http_retry_seen":null,"source":8,"target":21,"uptime_s":[42.01,43.22,44.34,45.41,46.57,47.87,49.29,51.89,53.86,55.21,56.43,57.76,58.81,59.84,61.08,62.27,63.4,64.52,66.03,67.08,68.11],"worker":148},"execution":{"awake_ms":22986,"challenge_ms":34127,"dispatch_ms":14709,"memory_bytes":262144,"memory_sha256":"68c71b6e1c08f75dfdf3e6b18f6f012d5a6505f47d791e542039da533e7c0f16","payload_sha256":"6a2db12d3af4d4fb87ef28ceae8c09abae5b2cf31d285472f248418d23bfbba7","pid":136,"uptime":[40.07,58.8],"within_dispatch_target":false,"written_sha256":"14eff8aea5b22bbf28a64e39cf96202f520b4caf76e23a9f3459e46be7dd3308"},"connection_preserved":false,"fresh_http_verified_ms":28242,"released":true},"restarted":true,"running_writers":0,"scope":"local guest service recovery","spare":true,"supervisor":3731512}}
+{"event":{"from":null,"instance":"18f32e825f728eb8","result":"SUCCESS","to":"source-1","transaction":"txn-1"},"us":8910649,"trial":"main"}
+{"event":{"from":null,"instance":"18f32e825f728eb8","result":"FAILURE","to":"duplicate","transaction":"txn-2"},"us":9000973,"trial":"main"}
+{"event":{"from":"source-1","instance":"18f32e825f728eb8","result":"SUCCESS","to":"running-1","transaction":"txn-3"},"us":10103289,"trial":"main"}
+{"event":{"from":"running-1","instance":"18f32e825f728eb8","result":"SUCCESS","to":"admitted-1","transaction":"txn-4"},"us":16767476,"trial":"main"}
+{"event":{"observed":"live or ambiguous PID","probe":"live","reconciler":3914741},"us":99701527,"trial":"main"}
+{"event":{"kill_to_reap_ms":61,"reaped":[3780798,3850099,3865185]},"us":99767233,"trial":"main"}
+{"event":{"observed":"live or ambiguous PID","probe":"ambiguous","reconciler":3914808},"us":99783342,"trial":"main"}
+{"event":{"observed":"switch still reachable","probe":"reachable","reconciler":3914826},"us":99799478,"trial":"main"}
+{"event":{"observed":"live or replaced disk","probe":"locked","reconciler":3914843},"us":99815437,"trial":"main"}
+{"event":{"observed":"Error: context deadline exceeded","probe":"minority-cleanup","reconciler":3914859},"us":104891637,"trial":"main"}
+{"event":{"observed":"denied","probe":"stale","reconciler":3927575},"us":104978661,"trial":"main"}
+{"event":{"observed":"denied","probe":"stale-slot","reconciler":3927811},"us":105028955,"trial":"main"}
+{"event":{"observed":"denied","probe":"wrong-cut","reconciler":3927903},"us":105090054,"trial":"main"}
+{"event":{"observed":"lost fence reply","probe":"cleanup","reconciler":3928168},"us":105143036,"trial":"main"}
+{"event":{"observed":"denied","probe":"replay","reconciler":3928257},"us":105184575,"trial":"main"}
+{"event":{"admission":[9,7],"cut":"34a7a63b59662384cb7219def3d59188bf1d7de2987a600f2105334783a1b83d","elapsed_ms":12669,"manifest_sha256":"1d19dd46a826b9ff11af4b8bc4984056ff1502afb616509b4278f87bfdcc15c5","phase":"replacement-ready"},"us":112375813,"trial":"main"}
+{"event":{"elapsed_ms":14136,"parallel_verify":true,"phase":"verified-before-activation","verify_us":37751},"us":113842547,"trial":"main"}
+{"event":{"from":"reloading-1","instance":"18f32e825f728eb8","result":"FAILURE","to":"target-2","transaction":"txn-5"},"us":113944761,"trial":"main"}
+{"event":{"from":"reloading-1","instance":"18f32e825f728eb8","result":"FAILURE","to":"target-2","transaction":"txn-6"},"us":114013325,"trial":"main"}
+{"event":{"from":"reloading-1","instance":"18f32e825f728eb8","result":"SUCCESS","to":"target-2","transaction":"txn-7"},"us":114070374,"trial":"main"}
+{"event":{"from":"reloading-1","instance":"18f32e825f728eb8","result":"FAILURE","to":"target-2","transaction":"txn-8"},"us":114127206,"trial":"main"}
+{"event":{"from":"target-2","instance":"18f32e825f728eb8","result":"FAILURE","to":"reverse-3","transaction":"txn-9"},"us":114165279,"trial":"main"}
+{"event":{"commit_revision":10,"cooldown_remaining_s":329,"reverse_cas":false},"us":114256126,"trial":"main"}
+{"event":{"activated":false,"cut":"34a7a63b59662384cb7219def3d59188bf1d7de2987a600f2105334783a1b83d","epoch":2,"phase":"commit"},"us":114261044,"trial":"main"}
+{"event":{"disk_sha256":"292975e88d23e947f8b12a6c7c93b246c9f56c1894c94f2058e5748136fdf165","phase":"committed-disk-verified","pid":3929862},"us":114303351,"trial":"main"}
+{"event":{"elapsed_ms":14601,"phase":"standby-linked"},"us":114308029,"trial":"main"}
+{"event":{"elapsed_ms":14709,"phase":"dispatched"},"us":114415748,"trial":"main"}
+{"event":{"damage":false,"expected":"eb7f280c48e29ad3a87eed8a4ebb91a2d4e7d7a6368135c29c974b5827709491","matched":true,"observed":"eb7f280c48e29ad3a87eed8a4ebb91a2d4e7d7a6368135c29c974b5827709491","phase":"fp-result"},"us":119499821,"trial":"main"}
+{"event":{"elapsed_ms":22986,"phase":"awake","pid":136,"uptime":58.8},"us":122692836,"trial":"main"}
+{"event":{"digest":"6a2db12d3af4d4fb87ef28ceae8c09abae5b2cf31d285472f248418d23bfbba7","elapsed_ms":28242,"phase":"fresh-http"},"us":127948228,"trial":"main"}
+{"event":{"from":"target-2","instance":"18f32e825f728eb8","result":"SUCCESS","to":null,"transaction":"txn-10"},"us":134108827,"trial":"main"}
+{"event":{"image":"9111efcbea894a1f46a932754fef7e6d36752e2d31ab7086eeb617f2662e6d31","instance":"18f32e825f728eb8","qemu":"QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)\nCopyright (c) 2003-2025 Fabrice Bellard and the QEMU Project developers"},"us":23082800,"worker":"main"}
+{"event":{"execute":true,"receiver_image":"04f5abd1aa3dae609e17556ae19bcb840ef40644d0c56fd40bdb401f688ee898"},"us":53882819,"worker":"main"}
+{"event":{"cut":"34a7a63b59662384cb7219def3d59188bf1d7de2987a600f2105334783a1b83d","elapsed_ms":1927,"manifest_sha256":"1d19dd46a826b9ff11af4b8bc4984056ff1502afb616509b4278f87bfdcc15c5","phase":"fp-sealed"},"us":82821488,"worker":"main"}
+{"event":{"owner":"staged-1","supervisor_stop":"restore"},"us":82837269,"worker":"main"}
+{"trial":"verified","run":"checkpoint-supervisor-WzIQlX","passed":true,"error":null,"elapsed_ms":130497,"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 0"},"evidence":{"audit":"staged-1-8","children_reaped":[4024023,4078518,4091358],"instance":"18f32e9c1e2189dc","kill_to_reap_ms":60,"kill_to_verified_release_ms":37072,"phase":"restore","records":null,"recovery":{"activated":true,"source_boot":null,"cut":"7b1f27d277b9d70d650c4e351cb859daa7cefb831386397b84e9d78a7be013bd","manifest_sha256":"6ca1e674f62dd434541c1fb120515f6f2728fbb395bd08d08e48dc75eae5f550","disk_sha256":"fa02af1b44138c0de0ad49d6fc4c87f75b7b2d477b93236f9c2d0b99f7e50b9d","readback":{"carrier":1,"counter_hz":62500000,"cpu_sha256":"8a695414849082de9932f1542fe6ffe7c36e3b1c4c5a00d9c6a6dd5fcd1d1114","devices_sha256":"83634d1e8ec61f5731c1a0b484fc031ead742da058885af21bc403f84533a9bb","format":"arm64-le-v7-el0","fp_sha256":"4a5cfe534ddffc7a46577bff4f08b3492a6d3e09b20266384bac288b760a12e7","gpa":1073741824,"interrupts_sha256":"12769c90e5805cc17b0600fb164457f988fe2b00b7072f63ee2b11c631626020","mac":[2,0,0,0,0,1],"net_status_negotiated":1,"occupied_lrs":0,"queued":0,"ram_bytes":536870912,"ram_sha256":"a0f63aaced7d258320a32498f6277c731f099345d6a1ec188678b9c32c8c7104","restorable":false,"user_words":36,"vcpu_words":24,"virtual_ticks":3219089078},"records":{"acknowledged":21,"crashed_while_active":false,"http_retry_seen":null,"source":7,"target":21,"uptime_s":[38.9,40.03,41.26,42.41,43.62,44.78,46.13,51.37,52.59,53.74,54.81,55.96,57.18,58.3,59.75,60.99,62.13,63.7,64.89,66.21,67.34],"worker":148},"execution":{"awake_ms":22989,"challenge_ms":36721,"dispatch_ms":14457,"memory_bytes":262144,"memory_sha256":"1b55c5489a2f1e6eacee6d74cd6c6387a4e0498c728b2e966f887aa1044db887","payload_sha256":"8c28814d98920bd93319858fd2e692113264a668aa413984c423806b7d7b1018","pid":136,"uptime":[37.05,55.47],"within_dispatch_target":false,"written_sha256":"d8dae6416d5ebec3c356c344b00225656c7c8e1d538fb32dfc0939d38d1ae661"},"connection_preserved":false,"fresh_http_verified_ms":30570,"released":true},"restarted":true,"running_writers":0,"scope":"local guest service recovery","spare":true,"supervisor":3971209}}
+{"event":{"from":null,"instance":"18f32e9c1e2189dc","result":"SUCCESS","to":"source-1","transaction":"txn-1"},"us":8007198,"trial":"verified"}
+{"event":{"from":null,"instance":"18f32e9c1e2189dc","result":"FAILURE","to":"duplicate","transaction":"txn-2"},"us":8042121,"trial":"verified"}
+{"event":{"from":"source-1","instance":"18f32e9c1e2189dc","result":"SUCCESS","to":"running-1","transaction":"txn-3"},"us":9683572,"trial":"verified"}
+{"event":{"from":"running-1","instance":"18f32e9c1e2189dc","result":"SUCCESS","to":"admitted-1","transaction":"txn-4"},"us":15859870,"trial":"verified"}
+{"event":{"observed":"live or ambiguous PID","probe":"live","reconciler":4132952},"us":93379207,"trial":"verified"}
+{"event":{"kill_to_reap_ms":60,"reaped":[4024023,4078518,4091358]},"us":93445211,"trial":"verified"}
+{"event":{"observed":"live or ambiguous PID","probe":"ambiguous","reconciler":4133146},"us":93465887,"trial":"verified"}
+{"event":{"observed":"switch still reachable","probe":"reachable","reconciler":4133178},"us":93481769,"trial":"verified"}
+{"event":{"observed":"live or replaced disk","probe":"locked","reconciler":4133202},"us":93497649,"trial":"verified"}
+{"event":{"observed":"Error: context deadline exceeded","probe":"minority-cleanup","reconciler":4133222},"us":98576381,"trial":"verified"}
+{"event":{"observed":"denied","probe":"stale","reconciler":4143838},"us":98656060,"trial":"verified"}
+{"event":{"observed":"denied","probe":"stale-slot","reconciler":4143916},"us":98702303,"trial":"verified"}
+{"event":{"observed":"denied","probe":"wrong-cut","reconciler":4144036},"us":98753767,"trial":"verified"}
+{"event":{"observed":"lost fence reply","probe":"cleanup","reconciler":4144062},"us":98805217,"trial":"verified"}
+{"event":{"observed":"denied","probe":"replay","reconciler":4144289},"us":98841560,"trial":"verified"}
+{"event":{"admission":[9,7],"cut":"7b1f27d277b9d70d650c4e351cb859daa7cefb831386397b84e9d78a7be013bd","elapsed_ms":12522,"manifest_sha256":"6ca1e674f62dd434541c1fb120515f6f2728fbb395bd08d08e48dc75eae5f550","phase":"replacement-ready"},"us":105906420,"trial":"verified"}
+{"event":{"elapsed_ms":13786,"parallel_verify":true,"phase":"verified-before-activation","verify_us":31999},"us":107170523,"trial":"verified"}
+{"event":{"from":"reloading-1","instance":"18f32e9c1e2189dc","result":"FAILURE","to":"target-2","transaction":"txn-5"},"us":107262829,"trial":"verified"}
+{"event":{"from":"reloading-1","instance":"18f32e9c1e2189dc","result":"FAILURE","to":"target-2","transaction":"txn-6"},"us":107338043,"trial":"verified"}
+{"event":{"from":"reloading-1","instance":"18f32e9c1e2189dc","result":"FAILURE","to":"target-2","transaction":"txn-7"},"us":107420320,"trial":"verified"}
+{"event":{"from":"reloading-1","instance":"18f32e9c1e2189dc","result":"SUCCESS","to":"target-2","transaction":"txn-8"},"us":107478476,"trial":"verified"}
+{"event":{"from":"reloading-1","instance":"18f32e9c1e2189dc","result":"FAILURE","to":"target-2","transaction":"txn-9"},"us":107544079,"trial":"verified"}
+{"event":{"from":"target-2","instance":"18f32e9c1e2189dc","result":"FAILURE","to":"reverse-3","transaction":"txn-10"},"us":107575022,"trial":"verified"}
+{"event":{"commit_revision":10,"cooldown_remaining_s":329,"reverse_cas":false},"us":107712103,"trial":"verified"}
+{"event":{"activated":false,"cut":"7b1f27d277b9d70d650c4e351cb859daa7cefb831386397b84e9d78a7be013bd","epoch":2,"phase":"commit"},"us":107718389,"trial":"verified"}
+{"event":{"disk_sha256":"fa02af1b44138c0de0ad49d6fc4c87f75b7b2d477b93236f9c2d0b99f7e50b9d","phase":"committed-disk-verified","pid":4145787},"us":107754450,"trial":"verified"}
+{"event":{"elapsed_ms":14375,"phase":"standby-linked"},"us":107759213,"trial":"verified"}
+{"event":{"elapsed_ms":14457,"phase":"dispatched"},"us":107841621,"trial":"verified"}
+{"event":{"damage":false,"expected":"4a5cfe534ddffc7a46577bff4f08b3492a6d3e09b20266384bac288b760a12e7","matched":true,"observed":"4a5cfe534ddffc7a46577bff4f08b3492a6d3e09b20266384bac288b760a12e7","phase":"fp-result"},"us":113447546,"trial":"verified"}
+{"event":{"elapsed_ms":22989,"phase":"awake","pid":136,"uptime":55.47},"us":116373872,"trial":"verified"}
+{"event":{"digest":"8c28814d98920bd93319858fd2e692113264a668aa413984c423806b7d7b1018","elapsed_ms":30570,"phase":"fresh-http"},"us":123954414,"trial":"verified"}
+{"event":{"from":"target-2","instance":"18f32e9c1e2189dc","result":"SUCCESS","to":null,"transaction":"txn-11"},"us":130334560,"trial":"verified"}
+{"event":{"image":"8c73afb2270b15ae7ac74d4210c2c4f9f9f5ee7a3e992388152a21f0b8da1225","instance":"18f32e9c1e2189dc","qemu":"QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)\nCopyright (c) 2003-2025 Fabrice Bellard and the QEMU Project developers"},"us":24108660,"worker":"verified"}
+{"event":{"execute":true,"receiver_image":"9b70a6e2fa270b4b36b38fdcf5b73fd93208b5114c101b1b154f1087ac4247a6"},"us":50489770,"worker":"verified"}
+{"event":{"cut":"7b1f27d277b9d70d650c4e351cb859daa7cefb831386397b84e9d78a7be013bd","elapsed_ms":1816,"manifest_sha256":"6ca1e674f62dd434541c1fb120515f6f2728fbb395bd08d08e48dc75eae5f550","phase":"fp-sealed"},"us":77406730,"worker":"verified"}
+{"event":{"owner":"staged-1","supervisor_stop":"restore"},"us":77416632,"worker":"verified"}
+{"trial":"control","run":"checkpoint-supervisor-B79Jo9","passed":false,"error":"scenario terminated without receipt","elapsed_ms":null,"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[3764804,3764919,3998892,3999190],"scratch_removed":true,"worker_status":"signal: 9 (SIGKILL)"},"evidence":null}
+{"event":{"from":null,"instance":"18f32e89e1ecc2c1","result":"SUCCESS","to":"source-1","transaction":"txn-1"},"us":7950974,"trial":"control"}
+{"event":{"from":null,"instance":"18f32e89e1ecc2c1","result":"FAILURE","to":"duplicate","transaction":"txn-2"},"us":7998475,"trial":"control"}
+{"event":{"from":"source-1","instance":"18f32e89e1ecc2c1","result":"SUCCESS","to":"running-1","transaction":"txn-3"},"us":9304530,"trial":"control"}
+{"event":{"from":"running-1","instance":"18f32e89e1ecc2c1","result":"SUCCESS","to":"admitted-1","transaction":"txn-4"},"us":14444552,"trial":"control"}
+{"event":{"observed":"live or ambiguous PID","probe":"live","reconciler":3984725},"us":100600726,"trial":"control"}
+{"event":{"kill_to_reap_ms":51,"reaped":[3861882,3927817,3941319]},"us":100657469,"trial":"control"}
+{"event":{"observed":"live or ambiguous PID","probe":"ambiguous","reconciler":3984993},"us":100673139,"trial":"control"}
+{"event":{"observed":"switch still reachable","probe":"reachable","reconciler":3984997},"us":100695806,"trial":"control"}
+{"event":{"observed":"live or replaced disk","probe":"locked","reconciler":3985001},"us":100716134,"trial":"control"}
+{"event":{"observed":"Error: context deadline exceeded","probe":"minority-cleanup","reconciler":3985009},"us":105796821,"trial":"control"}
+{"event":{"observed":"denied","probe":"stale","reconciler":3996924},"us":105878553,"trial":"control"}
+{"event":{"observed":"denied","probe":"stale-slot","reconciler":3997247},"us":105934372,"trial":"control"}
+{"event":{"observed":"denied","probe":"wrong-cut","reconciler":3997294},"us":105981291,"trial":"control"}
+{"event":{"observed":"lost fence reply","probe":"cleanup","reconciler":3997609},"us":106027470,"trial":"control"}
+{"event":{"observed":"denied","probe":"replay","reconciler":3997657},"us":106058264,"trial":"control"}
+{"event":{"admission":[9,7],"cut":"bf90de63a8936accf7a82f239752a003411598cf7a2bddadd965f97a8ad5b19e","elapsed_ms":12418,"manifest_sha256":"bcedb3b28cc4c006772205d0b6e3c9a3b7eb66c200c2a6c94683919dde9d8a81","phase":"replacement-ready"},"us":113024350,"trial":"control"}
+{"event":{"elapsed_ms":14123,"parallel_verify":true,"phase":"verified-before-activation","verify_us":35304},"us":114729918,"trial":"control"}
+{"event":{"from":"reloading-1","instance":"18f32e89e1ecc2c1","result":"FAILURE","to":"target-2","transaction":"txn-5"},"us":114827739,"trial":"control"}
+{"event":{"from":"reloading-1","instance":"18f32e89e1ecc2c1","result":"FAILURE","to":"target-2","transaction":"txn-6"},"us":114901614,"trial":"control"}
+{"event":{"from":"reloading-1","instance":"18f32e89e1ecc2c1","result":"FAILURE","to":"target-2","transaction":"txn-7"},"us":114953850,"trial":"control"}
+{"event":{"from":"reloading-1","instance":"18f32e89e1ecc2c1","result":"SUCCESS","to":"target-2","transaction":"txn-8"},"us":115009985,"trial":"control"}
+{"event":{"from":"reloading-1","instance":"18f32e89e1ecc2c1","result":"FAILURE","to":"target-2","transaction":"txn-9"},"us":115068001,"trial":"control"}
+{"event":{"from":"target-2","instance":"18f32e89e1ecc2c1","result":"FAILURE","to":"reverse-3","transaction":"txn-10"},"us":115099126,"trial":"control"}
+{"event":{"commit_revision":10,"cooldown_remaining_s":329,"reverse_cas":false},"us":115186511,"trial":"control"}
+{"event":{"activated":false,"cut":"bf90de63a8936accf7a82f239752a003411598cf7a2bddadd965f97a8ad5b19e","epoch":2,"phase":"commit"},"us":115192066,"trial":"control"}
+{"event":{"replacement_loss":"commit"},"us":115196468,"trial":"control"}
+{"event":{"image":"38a71ca2052770d628aec56810bcd17a64932c103f7dc507e17cdd23cd5b59ad","instance":"18f32e89e1ecc2c1","qemu":"QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)\nCopyright (c) 2003-2025 Fabrice Bellard and the QEMU Project developers"},"us":29150083,"worker":"control"}
+{"event":{"execute":true,"receiver_image":"cd11fd006b815fb193f2a16ede2cb728b6fd957103c9c4dea6f0fd91833d2328"},"us":58219684,"worker":"control"}
+{"event":{"cut":"bf90de63a8936accf7a82f239752a003411598cf7a2bddadd965f97a8ad5b19e","elapsed_ms":2181,"manifest_sha256":"bcedb3b28cc4c006772205d0b6e3c9a3b7eb66c200c2a6c94683919dde9d8a81","phase":"fp-sealed"},"us":86063113,"worker":"control"}
+{"event":{"owner":"staged-1","supervisor_stop":"restore"},"us":86072972,"worker":"control"}
+{"trial":"fault","run":"checkpoint-supervisor-Nh9GZz","passed":false,"error":"scenario terminated without receipt","elapsed_ms":null,"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[3764163,3764181,4002130,4002136],"scratch_removed":true,"worker_status":"signal: 9 (SIGKILL)"},"evidence":null}
+{"event":{"from":null,"instance":"18f32e89d2ce62ec","result":"SUCCESS","to":"source-1","transaction":"txn-1"},"us":6957879,"trial":"fault"}
+{"event":{"from":null,"instance":"18f32e89d2ce62ec","result":"FAILURE","to":"duplicate","transaction":"txn-2"},"us":6988815,"trial":"fault"}
+{"event":{"from":"source-1","instance":"18f32e89d2ce62ec","result":"SUCCESS","to":"running-1","transaction":"txn-3"},"us":8401220,"trial":"fault"}
+{"event":{"from":"running-1","instance":"18f32e89d2ce62ec","result":"SUCCESS","to":"admitted-1","transaction":"txn-4"},"us":15074388,"trial":"fault"}
+{"event":{"observed":"live or ambiguous PID","probe":"live","reconciler":3984721},"us":100836511,"trial":"fault"}
+{"event":{"kill_to_reap_ms":71,"reaped":[3861383,3926986,3940788]},"us":100916698,"trial":"fault"}
+{"event":{"observed":"live or ambiguous PID","probe":"ambiguous","reconciler":3984995},"us":100936608,"trial":"fault"}
+{"event":{"observed":"switch still reachable","probe":"reachable","reconciler":3984999},"us":100952199,"trial":"fault"}
+{"event":{"observed":"live or replaced disk","probe":"locked","reconciler":3985005},"us":100972244,"trial":"fault"}
+{"event":{"observed":"Error: context deadline exceeded","probe":"minority-cleanup","reconciler":3985024},"us":106056350,"trial":"fault"}
+{"event":{"observed":"denied","probe":"stale","reconciler":3999915},"us":107347241,"trial":"fault"}
+{"event":{"observed":"denied","probe":"stale-slot","reconciler":4000192},"us":107393421,"trial":"fault"}
+{"event":{"observed":"denied","probe":"wrong-cut","reconciler":4000248},"us":107450186,"trial":"fault"}
+{"event":{"observed":"lost fence reply","probe":"cleanup","reconciler":4000278},"us":107501626,"trial":"fault"}
+{"event":{"observed":"denied","probe":"replay","reconciler":4000573},"us":107532928,"trial":"fault"}
+{"event":{"admission":[9,7],"cut":"1e1218ac486334fdc5e94eb001fe7fe1a8a184dca50dd1ec63f3ee038c989d2b","elapsed_ms":14791,"manifest_sha256":"9cff64acb619f22b5bef6a61c90fb35d273f2a59f908ee365aeef23ff22c7698","phase":"replacement-ready"},"us":115637316,"trial":"fault"}
+{"event":{"elapsed_ms":16091,"parallel_verify":true,"phase":"verified-before-activation","verify_us":32979},"us":116936790,"trial":"fault"}
+{"event":{"from":"reloading-1","instance":"18f32e89d2ce62ec","result":"FAILURE","to":"target-2","transaction":"txn-5"},"us":117022806,"trial":"fault"}
+{"event":{"from":"reloading-1","instance":"18f32e89d2ce62ec","result":"FAILURE","to":"target-2","transaction":"txn-6"},"us":117094186,"trial":"fault"}
+{"event":{"from":"reloading-1","instance":"18f32e89d2ce62ec","result":"FAILURE","to":"target-2","transaction":"txn-7"},"us":117141996,"trial":"fault"}
+{"event":{"from":"reloading-1","instance":"18f32e89d2ce62ec","result":"SUCCESS","to":"target-2","transaction":"txn-8"},"us":117204629,"trial":"fault"}
+{"event":{"from":"reloading-1","instance":"18f32e89d2ce62ec","result":"FAILURE","to":"target-2","transaction":"txn-9"},"us":117262342,"trial":"fault"}
+{"event":{"from":"target-2","instance":"18f32e89d2ce62ec","result":"FAILURE","to":"reverse-3","transaction":"txn-10"},"us":117293142,"trial":"fault"}
+{"event":{"commit_revision":10,"cooldown_remaining_s":329,"reverse_cas":false},"us":117375013,"trial":"fault"}
+{"event":{"activated":false,"cut":"1e1218ac486334fdc5e94eb001fe7fe1a8a184dca50dd1ec63f3ee038c989d2b","epoch":2,"phase":"commit"},"us":117379861,"trial":"fault"}
+{"event":{"disk_sha256":"1e8837612c031818dd0b84f0ac9b23515060c3a51810c41c0c4ef4d1b08d29fe","phase":"committed-disk-verified","pid":4002136},"us":117416078,"trial":"fault"}
+{"event":{"elapsed_ms":16576,"phase":"standby-linked"},"us":117421658,"trial":"fault"}
+{"event":{"elapsed_ms":16682,"phase":"dispatched"},"us":117527721,"trial":"fault"}
+{"event":{"replacement_loss":"dispatch"},"us":117532113,"trial":"fault"}
+{"event":{"image":"778d909b8643efd685fa859ce634831de6a04140162e50478f3845cdc2a1a4d0","instance":"18f32e89d2ce62ec","qemu":"QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)\nCopyright (c) 2003-2025 Fabrice Bellard and the QEMU Project developers"},"us":28618385,"worker":"fault"}
+{"event":{"execute":true,"receiver_image":"d7fcee086754fba59d5dbc8be6ed053aaf405b3f636897b141dedf3d7aab4b1d"},"us":57404141,"worker":"fault"}
+{"event":{"cut":"1e1218ac486334fdc5e94eb001fe7fe1a8a184dca50dd1ec63f3ee038c989d2b","elapsed_ms":2130,"manifest_sha256":"9cff64acb619f22b5bef6a61c90fb35d273f2a59f908ee365aeef23ff22c7698","phase":"fp-sealed"},"us":85629730,"worker":"fault"}
+{"event":{"owner":"staged-1","supervisor_stop":"restore"},"us":85648782,"worker":"fault"}
+{"trial":"mismatch","run":"checkpoint-supervisor-DJYjcy","passed":false,"error":"sealed execution image changed","elapsed_ms":76890,"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 1"},"evidence":null}
+{"event":{"from":null,"instance":"18f32ea5253c09df","result":"SUCCESS","to":"source-1","transaction":"txn-1"},"us":6030610,"trial":"mismatch"}
+{"event":{"from":null,"instance":"18f32ea5253c09df","result":"FAILURE","to":"duplicate","transaction":"txn-2"},"us":6061913,"trial":"mismatch"}
+{"event":{"from":"source-1","instance":"18f32ea5253c09df","result":"SUCCESS","to":"running-1","transaction":"txn-3"},"us":7544173,"trial":"mismatch"}
+{"event":{"from":"running-1","instance":"18f32ea5253c09df","result":"SUCCESS","to":"admitted-1","transaction":"txn-4"},"us":13806195,"trial":"mismatch"}
+{"event":{"observed":"live or ambiguous PID","probe":"live","reconciler":4165955},"us":70791892,"trial":"mismatch"}
+{"event":{"kill_to_reap_ms":70,"reaped":[4057855,4110363,4122942]},"us":70868332,"trial":"mismatch"}
+{"event":{"observed":"live or ambiguous PID","probe":"ambiguous","reconciler":4166445},"us":70884466,"trial":"mismatch"}
+{"event":{"observed":"switch still reachable","probe":"reachable","reconciler":4166447},"us":70900027,"trial":"mismatch"}
+{"event":{"observed":"live or replaced disk","probe":"locked","reconciler":4166449},"us":70920186,"trial":"mismatch"}
+{"event":{"observed":"Error: context deadline exceeded","probe":"minority-cleanup","reconciler":4166451},"us":75997186,"trial":"mismatch"}
+{"event":{"observed":"denied","probe":"stale","reconciler":4175585},"us":76088081,"trial":"mismatch"}
+{"event":{"observed":"denied","probe":"stale-slot","reconciler":4176111},"us":76129177,"trial":"mismatch"}
+{"event":{"observed":"denied","probe":"wrong-cut","reconciler":4176138},"us":76175221,"trial":"mismatch"}
+{"event":{"observed":"lost fence reply","probe":"cleanup","reconciler":4176169},"us":76240124,"trial":"mismatch"}
+{"event":{"observed":"denied","probe":"replay","reconciler":4176196},"us":76271205,"trial":"mismatch"}
+{"event":{"image":"9111efcbea894a1f46a932754fef7e6d36752e2d31ab7086eeb617f2662e6d31","instance":"18f32ea5253c09df","qemu":"QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)\nCopyright (c) 2003-2025 Fabrice Bellard and the QEMU Project developers"},"us":4006632,"worker":"mismatch"}
+{"event":{"execute":true,"receiver_image":"04f5abd1aa3dae609e17556ae19bcb840ef40644d0c56fd40bdb401f688ee898"},"us":29417109,"worker":"mismatch"}
+{"event":{"cut":"80c12fb2e9978536d625d9705ff4aeef05dc66b7b7228b27f97723e60aec5ee7","elapsed_ms":1770,"manifest_sha256":"3f8f62356b01897f8022124e96f197502dec93bbd132d409a5da5d9a5813d746","phase":"fp-sealed"},"us":56887864,"worker":"mismatch"}
+{"event":{"owner":"staged-1","supervisor_stop":"restore"},"us":56897987,"worker":"mismatch"}
+{"trial":"regression","run":"checkpoint-supervisor-k2ifNn","passed":true,"error":null,"elapsed_ms":111219,"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 0"},"evidence":{"audit":"staged-1-8","children_reaped":[4007028,4062342,4075572],"instance":"18f32e9a8ca3b2f8","kill_to_reap_ms":40,"kill_to_verified_release_ms":18399,"phase":"sealed","records":null,"recovery":{"activated":false,"source_boot":false,"cut":"6e3c4bcc5e7010e68e93fae8efb0b29919d3c794858bd0f8c4f5704bea2fb19e","manifest_sha256":"f21a664c0686a3138a0315110af01c6128e59e364a3622d93409054e38e12d7c","disk_sha256":"288771912dcae479e5f1ff67376355a32d86dcf7b98f6823dfe0c097a1184fc3","readback":{"carrier":1,"counter_hz":62500000,"cpu_sha256":"25f6bb3f20db8952b9f60352129b590179eeb065467ecbfe3348ade6a67d77b9","devices_sha256":"8700f950ed3cee57b3da71debd218c3590c9365ee6f390689ac64e09154b2668","format":"arm64-le-v7-el0","fp_sha256":"426fe23c18ba69ed904aba884eda2f513086d033af79b370ec190ab4d322e9e5","gpa":1073741824,"interrupts_sha256":"12769c90e5805cc17b0600fb164457f988fe2b00b7072f63ee2b11c631626020","mac":[2,0,0,0,0,1],"net_status_negotiated":1,"occupied_lrs":0,"queued":0,"ram_bytes":536870912,"ram_sha256":"848012e8874d9f15a9d978f56a8315c6676dc62ce6fa61d98f44733c1206d3c4","restorable":false,"user_words":36,"vcpu_words":24,"virtual_ticks":3270778026},"records":null,"execution":null,"connection_preserved":null,"fresh_http_verified_ms":null,"released":null},"restarted":false,"running_writers":0,"scope":"local stopped reimport","spare":true,"supervisor":3956138}}
+{"event":{"from":null,"instance":"18f32e9a8ca3b2f8","result":"SUCCESS","to":"source-1","transaction":"txn-1"},"us":7173092,"trial":"regression"}
+{"event":{"from":null,"instance":"18f32e9a8ca3b2f8","result":"FAILURE","to":"duplicate","transaction":"txn-2"},"us":7198964,"trial":"regression"}
+{"event":{"from":"source-1","instance":"18f32e9a8ca3b2f8","result":"SUCCESS","to":"running-1","transaction":"txn-3"},"us":8368932,"trial":"regression"}
+{"event":{"from":"running-1","instance":"18f32e9a8ca3b2f8","result":"SUCCESS","to":"admitted-1","transaction":"txn-4"},"us":15193748,"trial":"regression"}
+{"event":{"observed":"live or ambiguous PID","probe":"live","reconciler":4118092},"us":92781104,"trial":"regression"}
+{"event":{"kill_to_reap_ms":40,"reaped":[4007028,4062342,4075572]},"us":92827745,"trial":"regression"}
+{"event":{"observed":"live or ambiguous PID","probe":"ambiguous","reconciler":4118099},"us":92844799,"trial":"regression"}
+{"event":{"observed":"switch still reachable","probe":"reachable","reconciler":4118180},"us":92861830,"trial":"regression"}
+{"event":{"observed":"live or replaced disk","probe":"locked","reconciler":4118226},"us":92906033,"trial":"regression"}
+{"event":{"observed":"Error: context deadline exceeded","probe":"minority-cleanup","reconciler":4118362},"us":97990398,"trial":"regression"}
+{"event":{"observed":"denied","probe":"stale","reconciler":4128639},"us":98068238,"trial":"regression"}
+{"event":{"observed":"denied","probe":"stale-slot","reconciler":4128757},"us":98114491,"trial":"regression"}
+{"event":{"observed":"denied","probe":"wrong-cut","reconciler":4128788},"us":98162578,"trial":"regression"}
+{"event":{"observed":"fenced","probe":"cleanup","reconciler":4128818},"us":98213850,"trial":"regression"}
+{"event":{"observed":"denied","probe":"replay","reconciler":4129280},"us":98240268,"trial":"regression"}
+{"event":{"cut":"6e3c4bcc5e7010e68e93fae8efb0b29919d3c794858bd0f8c4f5704bea2fb19e","inspection_epoch":9,"manifest_sha256":"f21a664c0686a3138a0315110af01c6128e59e364a3622d93409054e38e12d7c"},"us":98321028,"trial":"regression"}
+{"event":{"inspection_retirement":"stale","result":"FAILURE"},"us":111062022,"trial":"regression"}
+{"event":{"inspection_retirement":"release","result":"SUCCESS"},"us":111094719,"trial":"regression"}
+{"event":{"inspection_retirement":"replay","result":"FAILURE"},"us":111137928,"trial":"regression"}
+{"event":{"image":"c7bbac69256b16306f09d8dcb25f6ea15cc5b31b1f3907081ceee1a4c5242b34","instance":"18f32e9a8ca3b2f8","qemu":"QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)\nCopyright (c) 2003-2025 Fabrice Bellard and the QEMU Project developers"},"us":23466288,"worker":"regression"}
+{"event":{"execute":true,"receiver_image":"f8c3f79ef06c5ffe91d9375c355a9a26964ec5625d8bacc4e5adff826480e4bc"},"us":50252531,"worker":"regression"}
+{"event":{"cut":"6e3c4bcc5e7010e68e93fae8efb0b29919d3c794858bd0f8c4f5704bea2fb19e","elapsed_ms":1706,"manifest_sha256":"f21a664c0686a3138a0315110af01c6128e59e364a3622d93409054e38e12d7c","phase":"fp-sealed"},"us":77492085,"worker":"regression"}
+{"event":{"owner":"staged-1","supervisor_stop":"sealed"},"us":77501964,"worker":"regression"}
+{"trial":"planned","run":"checkpoint-fp-exhaust-97FxGX","passed":true,"error":null,"elapsed_ms":127903,"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 0"},"evidence":{"activated":true,"cut":"e17abf63bab34f4609119ca0bcb839d6e26a924d08761a7a4842dfe961b34d8d","execution":{"awake_ms":22722,"challenge_ms":34387,"dispatch_ms":12605,"memory_bytes":262144,"memory_sha256":"4698b3e9f13c15262f7a9db725671f6bf149e02c2e0587abe719c8670ba45720","payload_sha256":"dbe95b808dfa0c0a295b8b1703fef3d00898ca257d177b48353006b319e2bda0","pid":136,"uptime":[38.18,58.08],"within_dispatch_target":false,"written_sha256":"7deca80b479bc2c6b6ae81d7348a3163db39ad704ce9730a7c1f2832a8eadfb5"},"released":true,"application_ms":14456}}
+{"event":{"from":null,"instance":"18f32e98df855ddf","result":"SUCCESS","to":"source-1","transaction":"txn-1"},"us":33097912,"trial":"planned"}
+{"event":{"from":null,"instance":"18f32e98df855ddf","result":"FAILURE","to":"duplicate","transaction":"txn-2"},"us":33136306,"trial":"planned"}
+{"event":{"from":"source-1","instance":"18f32e98df855ddf","result":"SUCCESS","to":"running-1","transaction":"txn-3"},"us":34394615,"trial":"planned"}
+{"event":{"from":"running-1","instance":"18f32e98df855ddf","result":"SUCCESS","to":"admitted-1","transaction":"txn-4"},"us":40574826,"trial":"planned"}
+{"event":{"from":"admitted-1","instance":"18f32e98df855ddf","result":"FAILURE","to":"reserved-1","transaction":"txn-5"},"us":61502029,"trial":"planned"}
+{"event":{"from":"admitted-1","instance":"18f32e98df855ddf","result":"SUCCESS","to":"reserved-1","transaction":"txn-6"},"us":61584364,"trial":"planned"}
+{"event":{"from":"admitted-1","instance":"18f32e98df855ddf","result":"FAILURE","to":"reserved-1","transaction":"txn-7"},"us":61619611,"trial":"planned"}
+{"event":{"from":"reserved-1","instance":"18f32e98df855ddf","result":"SUCCESS","to":"staged-1","transaction":"txn-8"},"us":94345334,"trial":"planned"}
+{"event":{"from":"reserved-1","instance":"18f32e98df855ddf","result":"FAILURE","to":"rollback-1","transaction":"txn-9"},"us":95965721,"trial":"planned"}
+{"event":{"from":"staged-1","instance":"18f32e98df855ddf","result":"SUCCESS","to":"staged-1","transaction":"txn-10"},"us":96012236,"trial":"planned"}
+{"event":{"from":"reserved-1","instance":"18f32e98df855ddf","result":"FAILURE","to":"rollback-1","transaction":"txn-11"},"us":96948793,"trial":"planned"}
+{"event":{"from":"staged-1","instance":"18f32e98df855ddf","result":"SUCCESS","to":"staged-1","transaction":"txn-12"},"us":96995232,"trial":"planned"}
+{"event":{"from":"staged-1","instance":"18f32e98df855ddf","result":"FAILURE","to":"reloading-1","transaction":"txn-13"},"us":97559851,"trial":"planned"}
+{"event":{"from":"staged-1","instance":"18f32e98df855ddf","result":"SUCCESS","to":"reloading-1","transaction":"txn-14"},"us":97592596,"trial":"planned"}
+{"event":{"from":"staged-1","instance":"18f32e98df855ddf","result":"FAILURE","to":"reloading-1","transaction":"txn-15"},"us":97634823,"trial":"planned"}
+{"event":{"from":"staged-1","instance":"18f32e98df855ddf","result":"FAILURE","to":"target-2","transaction":"txn-16"},"us":97682196,"trial":"planned"}
+{"event":{"elapsed_ms":12139,"parallel_verify":true,"phase":"verified-before-activation","verify_us":34602},"us":105325477,"trial":"planned"}
+{"event":{"from":"reloading-1","instance":"18f32e98df855ddf","result":"FAILURE","to":"target-2","transaction":"txn-17"},"us":105414746,"trial":"planned"}
+{"event":{"from":"reloading-1","instance":"18f32e98df855ddf","result":"SUCCESS","to":"target-2","transaction":"txn-18"},"us":105472556,"trial":"planned"}
+{"event":{"from":"reloading-1","instance":"18f32e98df855ddf","result":"FAILURE","to":"target-2","transaction":"txn-19"},"us":105524360,"trial":"planned"}
+{"event":{"from":"target-2","instance":"18f32e98df855ddf","result":"FAILURE","to":"reverse-3","transaction":"txn-20"},"us":105556587,"trial":"planned"}
+{"event":{"commit_revision":10,"cooldown_remaining_s":329,"reverse_cas":false},"us":105637754,"trial":"planned"}
+{"event":{"activated":false,"cut":"e17abf63bab34f4609119ca0bcb839d6e26a924d08761a7a4842dfe961b34d8d","epoch":2,"phase":"commit"},"us":105643552,"trial":"planned"}
+{"event":{"disk_sha256":"b899aeaf9ebf08f1111603b55a4597dbb4404507893cddfaf036ad185dc07d97","phase":"committed-disk-verified","pid":4063315},"us":105680230,"trial":"planned"}
+{"event":{"elapsed_ms":12500,"phase":"standby-linked"},"us":105685725,"trial":"planned"}
+{"event":{"elapsed_ms":12605,"phase":"dispatched"},"us":105791490,"trial":"planned"}
+{"event":{"damage":false,"expected":"1cb7c116951c6b2e9de44a6110048be543dc62bf7f66545e62c8233afea42ea2","matched":true,"observed":"1cb7c116951c6b2e9de44a6110048be543dc62bf7f66545e62c8233afea42ea2","phase":"fp-result"},"us":112457795,"trial":"planned"}
+{"event":{"elapsed_ms":22722,"phase":"awake","pid":136,"uptime":58.08},"us":115908156,"trial":"planned"}
+{"event":{"from":"target-2","instance":"18f32e98df855ddf","result":"SUCCESS","to":null,"transaction":"txn-21"},"us":127813100,"trial":"planned"}

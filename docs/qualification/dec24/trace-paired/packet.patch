@@ -1,0 +1,128 @@
+diff --git a/services/log-drain/log_drain.c b/services/log-drain/log_drain.c
+index 2ee25643f4..a294d2dc58 100644
+--- a/services/log-drain/log_drain.c
++++ b/services/log-drain/log_drain.c
+@@ -441,7 +441,7 @@ static bool uart_emit(const char *s)
+
+ /* Do not replay a partially transmitted line. Make at most one attempt
+  * to report accumulated loss per message, even on a broken channel. */
+-static void uart_puts(const char *s)
++static void uart_send_lines(const char *s, uint32_t count)
+ {
+     if (!serial_ready) try_serial_init();
+     if (!serial_ready) {
+@@ -458,10 +458,32 @@ static void uart_puts(const char *s)
+         if (uart_emit(s)) return;
+     }
+ dropped:
+-    if (unconfirmed != UINT32_MAX) ++unconfirmed;
++    if (count > UINT32_MAX - unconfirmed) unconfirmed = UINT32_MAX;
++    else unconfirmed += count;
+ }
+
+-static void uart_tagged_line(const char *pd_name, const char *line)
++static void uart_puts(const char *s)
++{
++    uart_send_lines(s, 1);
++}
++
++/* One bounded packet per drain. Never retain bytes across producer slots.
++ * Every line keeps its own label even when the driver gets one request. */
++typedef struct {
++    uint32_t used, lines;
++    char data[SERIAL_MAX_WRITE_BYTES + 1u];
++} serial_packet_t;
++
++static void flush_packet(serial_packet_t *packet)
++{
++    if (packet->lines) {
++        packet->data[packet->used] = 0;
++        uart_send_lines(packet->data, packet->lines);
++        packet->used = packet->lines = 0;
++    }
++}
++
++static void uart_tagged_line(serial_packet_t *packet, const char *pd_name, const char *line)
+ {
+     char output[320];
+     const char *parts[] = {"\033[36m[", pd_name, "]\033[0m ", line, "\n"};
+@@ -470,7 +492,17 @@ static void uart_tagged_line(const char *pd_name, const char *line)
+         for (const char *s = parts[p]; *s && used + 1 < sizeof(output); s++)
+             output[used++] = *s;
+     output[used] = 0;
+-    uart_puts(output);
++    if (!packet) {
++        uart_puts(output);
++        return;
++    }
++    if (used > SERIAL_MAX_WRITE_BYTES - packet->used) flush_packet(packet);
++    if (used > SERIAL_MAX_WRITE_BYTES) {
++        uart_puts(output);
++        return;
++    }
++    for (uint32_t i = 0; i < used; ++i) packet->data[packet->used++] = output[i];
++    ++packet->lines;
+ }
+
+ /* ── Ring drain ─────────────────────────────────────────────────────────────── */
+@@ -494,7 +526,7 @@ static uint32_t drain_ring(uint32_t slot, log_ring_state_t *rs)
+             notice[sizeof(notice) - 2 - i] = "0123456789abcdef"[(lost >> (4*i)) & 15u];
+         rs->last_loss = lost;
+         rs->line_pos = 0;
+-        uart_tagged_line(pd_name_for(rs->pd_id), notice);
++        uart_tagged_line(NULL, pd_name_for(rs->pd_id), notice);
+     }
+ #endif
+     uint32_t head    = __atomic_load_n(&hdr->head, __ATOMIC_ACQUIRE);
+@@ -503,6 +535,8 @@ static uint32_t drain_ring(uint32_t slot, log_ring_state_t *rs)
+     if (head >= RING_BUF_SIZE || tail >= RING_BUF_SIZE) return 0;
+
+     const char *name = pd_name_for(rs->pd_id);
++    serial_packet_t packet;
++    packet.used = packet.lines = 0;
+
+     while (tail != head) {
+         char c = buf[tail % RING_BUF_SIZE];
+@@ -516,7 +550,7 @@ static uint32_t drain_ring(uint32_t slot, log_ring_state_t *rs)
+         }
+         if (c == '\n' || rs->line_pos == sizeof(rs->line_buf) - 1) {
+             rs->line_buf[rs->line_pos] = '\0';
+-            uart_tagged_line(name, rs->line_buf);
++            uart_tagged_line(&packet, name, rs->line_buf);
+             rs->line_pos = 0;
+         }
+     }
+@@ -527,6 +561,7 @@ static uint32_t drain_ring(uint32_t slot, log_ring_state_t *rs)
+      * Never prepend that ambiguous suffix to the next drain's record. */
+     if (discontinuity) rs->line_pos = 0;
+ #endif
++    flush_packet(&packet);
+     __atomic_store_n(&hdr->tail, tail, __ATOMIC_RELEASE);
+     rs->bytes_total += drained;
+     total_bytes     += drained;
+diff --git a/tests/platform/test_log_serial.c b/tests/platform/test_log_serial.c
+index f0b2a62ff9..8f3d8a394c 100644
+--- a/tests/platform/test_log_serial.c
++++ b/tests/platform/test_log_serial.c
+@@ -152,6 +152,21 @@ int main(void)
+     for (size_t i = sizeof(tag) - 1; i < sizeof(tag) - 1 + 255; i++) assert(output[i] == 'x');
+     assert(output[output_len - 2] == 'y' && output[output_len - 1] == '\n');
+
++    setup();
++    append_ring(0, "alpha\nbeta\n");
++    assert(flush_ring(0, 13) == SEL4_ERR_OK);
++    const char pair[] = "\033[36m[log_drain]\033[0m alpha\n\033[36m[log_drain]\033[0m beta\n";
++    assert(write_calls == 1 && output_len == sizeof(pair)-1 && !memcmp(output,pair,output_len));
++    truncate_ack = true;
++    append_ring(0, "one\ntwo\n");
++    assert(flush_ring(0, 13) == SEL4_ERR_OK);
++    assert(write_calls == 2 && unconfirmed == 2);
++    unconfirmed = UINT32_MAX-1;
++    append_ring(0, "three\nfour\n");
++    assert(flush_ring(0, 13) == SEL4_ERR_OK);
++    assert(write_calls == 3 && unconfirmed == UINT32_MAX);
++    truncate_ack = false;
++
+     setup();
+     for (unsigned i = 0; i < SERIAL_MAX_CLIENTS; i++) reserve_slot();
+     uart_puts("no free slot\n");

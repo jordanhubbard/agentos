@@ -1,0 +1,6 @@
+#492 Preserve byte layout, clamping, eight MRs, existing serial checks, scheduling and trace load.
+Check generated Arm code, host reference vectors, real child and IRQ cases, then
+three paired boots. Require 3/3 functional and all original costs before promotion.
+Follow-up after original-1: isolate code expansion by disabling inlining of sel4_call with the same word codec. Same three paired boot and cost requirements.
+Follow-up after outlined code inspection: split copies to the guaranteed 4-byte alignment. Verify vectors and child and UART tests plus the same three paired criteria.
+Clang 21 compiled split copies into byte accesses. Test aligned 32-bit may_alias words under both compilers, validate linked code, original vector and boot requirements.

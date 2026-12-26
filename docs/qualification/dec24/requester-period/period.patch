@@ -1,0 +1,17 @@
+diff --git a/kernel/agentos-root-task/src/main.c b/kernel/agentos-root-task/src/main.c
+index 8b127d49ac..536b84ce97 100644
+--- a/kernel/agentos-root-task/src/main.c
++++ b/kernel/agentos-root-task/src/main.c
+@@ -4075,6 +4075,12 @@ void root_task_main(const seL4_BootInfo *bi)
+             if (pressure_service) {
+                 sc_budget = AOS_CHILD_SERVICE_BUDGET_US;
+                 sc_period = AOS_CHILD_SERVICE_PERIOD_US;
++#ifdef AGENTOS_TRACE_PAIRED
++                if (name_eq(pd->name, "child_spawn_parent")) {
++                    sc_budget = 1000u;
++                    sc_period = 25000u;
++                }
++#endif
+             }
+ #endif
+             if (pd_is_guest_vmm(pd) || execution_runner) {

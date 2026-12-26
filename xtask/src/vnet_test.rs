@@ -151,7 +151,7 @@ fn graph(isolated: bool) -> String {
     } else {
         format!("route 13 1 192.168.50.0/24 8 {guest} 10 forward")
     };
-    format!("vrf 1 pair\nsubnet 2 1 10.20.0.0/24\nrif 3 2 10.20.0.1 1500 02:00:00:ff:00:01\nport 4 3 0 02:00:00:00:00:01 1 1\nsource 5 4 10.20.0.2/32\nneighbor 6 3 10.20.0.2 4\nsubnet 7 {vrf} {prefix}\nrif 8 7 {router} 1500 02:00:00:ff:00:02\nport 9 8 1 02:00:00:00:00:02 1 1\nsource 10 9 {guest}/32\nsource 12 9 192.168.50.0/24\n{route}\nvrf 14 separate\nsource 15 9 {extra}/32\nneighbor 16 8 {extra} 9\n")
+    format!("vrf 1 pair\nsubnet 2 1 10.20.0.0/24\nrif 3 2 10.20.0.1 1500 02:00:00:ff:00:01\nport 4 3 0 02:00:00:00:00:01 1 1\nsource 5 4 10.20.0.2/32\nneighbor 6 3 10.20.0.2 4\nsubnet 7 {vrf} {prefix}\nrif 8 7 {router} 1500 02:00:00:ff:00:02\nport 9 8 1 02:00:00:00:00:02 1 1\nsource 10 9 {guest}/32\nsource 12 9 192.168.50.0/24\n{route}\nvrf 14 separate\nsource 15 9 {extra}/32\nneighbor 16 8 {extra} 9\nreservation 17 4 10.20.0.2 3600\nreservation 18 9 {guest} 3600\ndns 19 3 node 10.20.0.21\ndns 20 8 node {answer}\n", answer=if isolated { "10.20.0.22" } else { "10.30.0.22" })
 }
 fn command(
     cc: &mut CcClient,
@@ -247,6 +247,52 @@ fn boot(
     anyhow::ensure!(handles[0] != handles[1], "guest handles alias");
     configure(&mut cc, socket, &handles, scenario, qemu)?;
     Ok(handles)
+}
+fn services(
+    c: &Controller,
+    handles: &[u32; 2],
+    scenario: &HostScenarioPlan,
+    overlap: bool,
+    qemu: &mut Child,
+) -> anyhow::Result<()> {
+    for (i, handle) in handles.iter().enumerate() {
+        let net = if i == 0 || overlap { 20 } else { 30 };
+        let guest = &scenario.guests[i].profile;
+        // The stock BusyBox client handles configuration and renews on USR1.
+        // Require output and actual address state after flushing the fixture.
+        let obtain = format!(
+            "ip addr flush dev eth0; udhcpc -i eth0 -f -n -t 3 -T 2 >/tmp/dhcp 2>&1 & client=$!; \
+             sleep 4; grant='lease of 10.{net}.0.2 obtained from 10.{net}.0.1,'; \
+             grants=$(grep -Fc \"$grant\" /tmp/dhcp) && test \"$grants\" -gt 0 && \
+             ip -4 addr show dev eth0 | grep -F '10.{net}.0.2/24' && \
+             ping -c 1 -W 2 10.{net}.0.1"
+        );
+        c.probe(*handle, guest, &obtain, &format!("LEASE_{i}"), qemu)?;
+        let id = (17 + i).to_string();
+        let hits = |id: &str| -> anyhow::Result<u64> {
+            c.call(&["hits", id], true)?["hits"]
+                .as_u64()
+                .ok_or_else(|| anyhow::anyhow!("missing service counter"))
+        };
+        let initial = hits(&id)?;
+        anyhow::ensure!(initial >= 2);
+        // A full udhcpc transcript can crowd the final marker out of a
+        // console response. Check fresh grants in the guest instead.
+        // Reap the background job before printing success so its exit
+        // cannot race the final console write. BusyBox ash reports 128+9.
+        let renew = format!(
+            "kill -USR1 $client && sleep 3 && new=$(grep -Fc \"$grant\" /tmp/dhcp) && \
+             test \"$new\" -gt \"$grants\" && ip -4 addr show dev eth0 | grep -F '10.{net}.0.2/24' && \
+             kill -KILL $client && {{ wait $client 2>/dev/null; test $? -eq 137; }} && \
+             echo grants=$grants,$new"
+        );
+        c.probe(*handle, guest, &renew, &format!("RENEW_{i}"), qemu)?;
+        anyhow::ensure!(hits(&id)? > initial, "renewal did not reach assigned port");
+        let dns = format!("nslookup node.test 10.{net}.0.1 >/tmp/answer 2>&1; cat /tmp/answer; grep -F '10.{net}.0.{}' /tmp/answer && ! grep -F '10.{net}.0.{}' /tmp/answer",21+i,22-i);
+        c.probe(*handle, guest, &dns, &format!("DNS_{i}"), qemu)?;
+        anyhow::ensure!(hits(&(19 + i).to_string())? > 0);
+    }
+    Ok(())
 }
 fn traffic(
     socket: &Path,
@@ -479,6 +525,108 @@ pub(super) fn two_guests(
             qemu,
         )?;
     }
+    services(&c, &handles, scenario, true, qemu)?;
+    // Both guests now have the same IP and gateway in distinct VRFs.
+    let stale = c.generation()?;
+    let acl = c.call(&["list"], true)?["next_id"].to_string();
+    c.call(&["create", &stale, "acl", "1", "in", "deny"], true)?;
+    c.call(&["delete", &stale, &acl], false)?;
+    let denied = "if ping -c 1 -W 2 10.20.0.1; then false; else true; fi";
+    let allowed = "ping -c 1 -W 2 10.20.0.1";
+    c.probe(
+        handles[0],
+        &scenario.guests[0].profile,
+        denied,
+        "ACL_DEFAULT_DENY",
+        qemu,
+    )?;
+    c.probe(
+        handles[1],
+        &scenario.guests[1].profile,
+        allowed,
+        "ACL_OTHER_VRF",
+        qemu,
+    )?;
+    anyhow::ensure!(c.call(&["hits", &acl], true)?["hits"].as_u64().unwrap_or(0) > 0);
+    let rule = c.call(&["list"], true)?["next_id"].to_string();
+    c.call(
+        &[
+            "create",
+            &c.generation()?,
+            "rule",
+            &acl,
+            "10.20.0.2/32",
+            "10.20.0.1/32",
+            "20",
+            "1",
+            "allow",
+        ],
+        true,
+    )?;
+    c.call(&["delete", &c.generation()?, &acl], false)?;
+    c.probe(
+        handles[0],
+        &scenario.guests[0].profile,
+        allowed,
+        "ACL_ALLOWED",
+        qemu,
+    )?;
+    anyhow::ensure!(
+        c.call(&["hits", &rule], true)?["hits"]
+            .as_u64()
+            .unwrap_or(0)
+            > 0
+    );
+    let first = c.call(&["list"], true)?["next_id"].to_string();
+    c.call(
+        &[
+            "create",
+            &c.generation()?,
+            "rule",
+            &acl,
+            "0.0.0.0/0",
+            "0.0.0.0/0",
+            "10",
+            "0",
+            "deny",
+        ],
+        true,
+    )?;
+    c.probe(
+        handles[0],
+        &scenario.guests[0].profile,
+        denied,
+        "ACL_FIRST_MATCH",
+        qemu,
+    )?;
+    anyhow::ensure!(
+        c.call(&["hits", &first], true)?["hits"]
+            .as_u64()
+            .unwrap_or(0)
+            > 0
+    );
+    c.call(
+        &[
+            "update",
+            &c.generation()?,
+            "rule",
+            &first,
+            &acl,
+            "0.0.0.0/0",
+            "0.0.0.0/0",
+            "30",
+            "0",
+            "deny",
+        ],
+        true,
+    )?;
+    c.probe(
+        handles[0],
+        &scenario.guests[0].profile,
+        allowed,
+        "ACL_REORDERED",
+        qemu,
+    )?;
     c.apply(&routed)?;
     {
         let mut cc = connect_cc_client(socket, Duration::from_secs(30), qemu)?;
@@ -518,8 +666,8 @@ pub(super) fn two_guests(
         0,
         true,
         true,
-        false,
-        false,
+        super::SerialMode::Capture,
+        ArmTcg::Standard,
         None,
         false,
         None,
@@ -556,7 +704,12 @@ pub(super) fn two_guests(
         "reboot lost durable generation"
     );
     let mut second_handles = boot(socket, scenario, timeout, qemu)?;
+    services(&c, &second_handles, scenario, false, qemu)?;
     traffic(socket, &second_handles, scenario, "REBOOT", qemu)?;
+    let rollback = std::env::var("AOS_VNET_ROLLBACK").as_deref() == Ok("1");
+    if rollback {
+        verify_rollback(&c, &dir, scenario, timeout, qemu, &mut second_handles)?;
+    }
     // Detach the live NIC without deleting its RIF or next-hop route, then
     // reattach using fresh durable identities; retired IDs are never reused.
     let detached = dir.join("detached.vnet");
@@ -570,6 +723,7 @@ pub(super) fn two_guests(
                 "source 12 ",
                 "source 15 ",
                 "neighbor 16 ",
+                "reservation 18 ",
             ]
             .iter()
             .any(|prefix| l.starts_with(prefix))
@@ -690,13 +844,128 @@ pub(super) fn two_guests(
         serde_json::to_vec_pretty(&serde_json::json!({
             "schema":"agentos.vnet-two-guest.v2","status":"pass","source":source,
             "source_tree_clean":source_clean && agentos_worktree_clean(root)?,
+            "image_rollback_cycles":if rollback {10} else {0},
             "image_sha256":image_hash,"desired_generation":ready["generation"],
             "first_handles":handles,"second_handles":second_handles,
-            "proofs":["bidirectional guest ICMP TTL 63","next-hop destination and downstream source prefix","route CRUD changes traffic with unchanged guest NIC identities","spoof rejection","overlapping VRFs isolated","guest carrier down/up","managed boot quarantine","durable controller replay across OS restart","live port detach and reattach with fresh identities","guest destroy and recreate with unchanged routing intent and fresh queues","idempotent reconciliation"]
+            "proofs":["bidirectional guest ICMP TTL 63","next-hop destination and downstream source prefix","route CRUD changes traffic with unchanged guest NIC identities","spoof rejection","overlapping VRFs isolated","ordered ACL decisions and counters","fixed DHCP renewal and RIF DNS during overlap and after restart","guest carrier down/up","managed boot quarantine","durable controller replay across OS restart","live port detach and reattach with fresh identities","guest destroy and recreate with unchanged routing intent and fresh queues","idempotent reconciliation"]
         }))?,
     )?;
     Ok(format!(
         "two-guest VNET routing and durable reconciliation verified; evidence {}",
         dir.display()
     ))
+}
+
+// Keep the durable network controller fixed. Each replacement runs out
+// of its own build directory, without changing a boot slot or host disk.
+fn pair_hashes(root: &Path) -> anyhow::Result<[String; 2]> {
+    let dir = root.join("_build/qemu_virt_aarch64");
+    Ok([
+        sha256_file(&dir.join("agentos.img"))?,
+        sha256_file(&dir.join("loader.elf"))?,
+    ])
+}
+
+fn verify_rollback(
+    c: &Controller,
+    dir: &Path,
+    scenario: &HostScenarioPlan,
+    timeout: Duration,
+    qemu: &mut Child,
+    handles: &mut [u32; 2],
+) -> anyhow::Result<()> {
+    let prior =
+        PathBuf::from(std::env::var_os("AOS_PRIOR_ROOT").context("missing previous image root")?)
+            .canonicalize()?;
+    let expected = [
+        std::env::var("AOS_PRIOR_IMAGE_SHA256")?,
+        std::env::var("AOS_PRIOR_LOADER_SHA256")?,
+    ];
+    let current = pair_hashes(&c.root)?;
+    anyhow::ensure!(expected[0] != current[0], "identical system images");
+    let check = || -> anyhow::Result<()> {
+        anyhow::ensure!(
+            pair_hashes(&prior)? == expected && pair_hashes(&c.root)? == current,
+            "upgrade or rollback artifact mismatch"
+        );
+        Ok(())
+    };
+    check()?;
+    let topology = c.call(&["list"], true)?;
+    let generation = c.generation()?;
+    anyhow::ensure!(
+        topology["objects"]
+            .as_array()
+            .is_some_and(|a| !a.is_empty())
+            && topology["generation"].as_u64().is_some()
+            && topology["generation"].to_string() == generation,
+        "missing durable topology"
+    );
+    let mut receipts = std::fs::File::create(dir.join("switches.jsonl"))?;
+    for i in 1..=10 {
+        for (label, root, hashes) in [
+            ("rollback", &prior, &expected),
+            ("upgrade", &c.root, &current),
+        ] {
+            check()?;
+            let start = Instant::now();
+            ensure_qemu_running(qemu, "before image switch")?;
+            qemu.kill()?;
+            qemu.wait()?;
+            let log = dir.join(format!("{label}-{i}.log"));
+            *qemu = spawn_qemu_with_guest(
+                "qemu_virt_aarch64",
+                root,
+                &log,
+                &c.socket,
+                None,
+                Some(scenario),
+                0,
+                true,
+                true,
+                super::SerialMode::Capture,
+                ArmTcg::Standard,
+                None,
+                false,
+                None,
+                false,
+                false,
+            )?;
+            wait_for_all_markers(&log, &["[cc_pd] VirtIO serial ready"], timeout, qemu)?;
+            let synced = c.call(&["reconcile"], true)?;
+            anyhow::ensure!(
+                synced["runtime_revision"] == 2 && synced["generation"].to_string() == generation,
+                "replay failed at {label} {i}"
+            );
+            *handles = boot(&c.socket, scenario, timeout, qemu)?;
+            services(c, handles, scenario, false, qemu)?;
+            traffic(
+                &c.socket,
+                handles,
+                scenario,
+                &format!("SWITCH_{i}_{label}"),
+                qemu,
+            )?;
+            let state = c.call(&["status"], true)?;
+            let intent = c.call(&["list"], true)?;
+            anyhow::ensure!(
+                state["phase"] == "ready"
+                    && state["generation"] == state["observed_generation"]
+                    && state["generation"].to_string() == generation
+                    && topology["objects"] == intent["objects"]
+                    && topology["next_id"] == intent["next_id"],
+                "durable intent changed at {label} {i}"
+            );
+            check()?;
+            writeln!(
+                receipts,
+                "{}",
+                serde_json::json!({"cycle":i,"switch":label,
+                "elapsed_ms":start.elapsed().as_millis(),"image":hashes[0],"loader":hashes[1],
+                "generation":generation,"handles":handles,"pid":qemu.id()})
+            )?;
+            receipts.sync_all()?;
+        }
+    }
+    Ok(())
 }

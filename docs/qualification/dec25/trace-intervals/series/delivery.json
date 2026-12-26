@@ -1,0 +1,759 @@
+{
+  "boots": [
+    {
+      "boot": 1,
+      "log_sha256": "f602d629c1e199e7599dcb251aae066fe11c70e93cfecbb3e5bc5c66b29478eb",
+      "ticks": {
+        "long_transitions": [],
+        "max": {
+          "batch_with_drain": 3180913,
+          "direct": 5979,
+          "generation": 78,
+          "interposed": 21913422,
+          "plain_segment": "batch",
+          "ticks_to_deadline": 37399252,
+          "total": 25100748,
+          "transition": 434
+        },
+        "p99": {
+          "batch_with_drain": 6632921,
+          "direct": 3031,
+          "generation": 52,
+          "interposed": 3106238,
+          "plain_segment": "batch",
+          "ticks_to_deadline": 52757559,
+          "total": 9742441,
+          "transition": 251
+        }
+      }
+    },
+    {
+      "boot": 2,
+      "log_sha256": "9ac7e6bffe3b8a5303666621e40bf872b978e333ed835764496cebf2aac388f2",
+      "ticks": {
+        "long_transitions": [],
+        "max": {
+          "batch_with_drain": 6155198,
+          "direct": 3470,
+          "generation": 66,
+          "interposed": 3158084,
+          "plain_segment": "batch",
+          "ticks_to_deadline": 53182936,
+          "total": 9317064,
+          "transition": 312
+        },
+        "p99": {
+          "batch_with_drain": 6047238,
+          "direct": 25682,
+          "generation": 16,
+          "interposed": 3147776,
+          "plain_segment": "batch",
+          "ticks_to_deadline": 53278972,
+          "total": 9221028,
+          "transition": 332
+        }
+      }
+    },
+    {
+      "boot": 3,
+      "log_sha256": "4a43554fc35f7885869465a095bc8d75d06643e018a0bf129e4a4c8b85134cdb",
+      "ticks": {
+        "long_transitions": [],
+        "max": {
+          "batch_with_drain": 31762078,
+          "direct": 3178,
+          "generation": 86,
+          "interposed": 9499756,
+          "plain_segment": "batch",
+          "ticks_to_deadline": 21234618,
+          "total": 41265382,
+          "transition": 370
+        },
+        "p99": {
+          "batch_with_drain": 9409157,
+          "direct": 10071,
+          "generation": 94,
+          "interposed": 18717701,
+          "plain_segment": "batch",
+          "ticks_to_deadline": 34351206,
+          "total": 28148794,
+          "transition": 11865
+        }
+      }
+    },
+    {
+      "boot": 4,
+      "log_sha256": "3c1c89b97d1a2799368e29b45b802ca7d1292f163c48ff37929e50efde4e00dd",
+      "ticks": {
+        "long_transitions": [],
+        "max": {
+          "batch_with_drain": 9424091,
+          "direct": 6127,
+          "generation": 46,
+          "interposed": 12610465,
+          "plain_segment": "batch",
+          "ticks_to_deadline": 40458812,
+          "total": 22041188,
+          "transition": 505
+        },
+        "p99": {
+          "batch_with_drain": 9531616,
+          "direct": 3017,
+          "generation": 6,
+          "interposed": 12441544,
+          "plain_segment": "batch",
+          "ticks_to_deadline": 40516723,
+          "total": 21983277,
+          "transition": 7100
+        }
+      }
+    },
+    {
+      "boot": 5,
+      "log_sha256": "5eb32cfc0fda80a8043c3baa02dc4d6dec48b4ae3e2f68a7d9b3ed974501442e",
+      "ticks": {
+        "long_transitions": [
+          {
+            "batch_with_drain": 6182460,
+            "direct": 18100,
+            "generation": 86,
+            "interposed": 6435058,
+            "plain_segment": "batch",
+            "ticks_to_deadline": 46882448,
+            "total": 15617552,
+            "transition": 2981934
+          }
+        ],
+        "max": {
+          "batch_with_drain": 28122912,
+          "direct": 13914,
+          "generation": 96,
+          "interposed": 9410225,
+          "plain_segment": "batch",
+          "ticks_to_deadline": 24952653,
+          "total": 37547347,
+          "transition": 296
+        },
+        "p99": {
+          "batch_with_drain": 28065825,
+          "direct": 9327,
+          "generation": 90,
+          "interposed": 3192014,
+          "plain_segment": "batch",
+          "ticks_to_deadline": 31232442,
+          "total": 31267558,
+          "transition": 392
+        }
+      }
+    },
+    {
+      "boot": 6,
+      "log_sha256": "3862eaf8cd6775e3b7879673f657f61ef11b2901637efe37ed2a80184df65f6f",
+      "ticks": {
+        "long_transitions": [],
+        "max": {
+          "batch_with_drain": 12490432,
+          "direct": 3053,
+          "generation": 18,
+          "interposed": 18765762,
+          "plain_segment": "batch",
+          "ticks_to_deadline": 31229652,
+          "total": 31270348,
+          "transition": 11101
+        },
+        "p99": {
+          "batch_with_drain": 18764902,
+          "direct": 14597,
+          "generation": 10,
+          "interposed": 3255800,
+          "plain_segment": "batch",
+          "ticks_to_deadline": 40464137,
+          "total": 22035863,
+          "transition": 564
+        }
+      }
+    },
+    {
+      "boot": 7,
+      "log_sha256": "15b96edbc2d39ae069520602d888bdea9c70c1dfbb1f47c0766eae72e6cfc26e",
+      "ticks": {
+        "long_transitions": [],
+        "max": {
+          "batch_with_drain": 21117400,
+          "direct": 42385,
+          "generation": 64,
+          "interposed": 28116460,
+          "plain_segment": "batch",
+          "ticks_to_deadline": 13223349,
+          "total": 49276651,
+          "transition": 406
+        },
+        "p99": {
+          "batch_with_drain": 18728960,
+          "direct": 8944,
+          "generation": 84,
+          "interposed": 21140501,
+          "plain_segment": "batch",
+          "ticks_to_deadline": 22621169,
+          "total": 39878831,
+          "transition": 426
+        }
+      }
+    },
+    {
+      "boot": 8,
+      "log_sha256": "e021847d66995ccbfd287f8dc0e4e177d7bb8f6f803ff11d277baf4cd2d27d66",
+      "ticks": {
+        "long_transitions": [],
+        "max": {
+          "batch_with_drain": 15088547,
+          "direct": 9959,
+          "generation": 72,
+          "interposed": 3451726,
+          "plain_segment": "batch",
+          "ticks_to_deadline": 43949178,
+          "total": 18550822,
+          "transition": 590
+        },
+        "p99": {
+          "batch_with_drain": 5425324,
+          "direct": 112400,
+          "generation": 24,
+          "interposed": 3738507,
+          "plain_segment": "batch",
+          "ticks_to_deadline": 53223511,
+          "total": 9276489,
+          "transition": 258
+        }
+      }
+    },
+    {
+      "boot": 9,
+      "log_sha256": "9d28d2a3f5f60b2aa7593dfda1ace7c8e4fd8b02ded638836226ed441e975bce",
+      "ticks": {
+        "long_transitions": [],
+        "max": {
+          "batch_with_drain": 18764857,
+          "direct": 14773,
+          "generation": 94,
+          "interposed": 15403740,
+          "plain_segment": "batch",
+          "ticks_to_deadline": 28315768,
+          "total": 34184232,
+          "transition": 862
+        },
+        "p99": {
+          "batch_with_drain": 21956807,
+          "direct": 3752,
+          "generation": 70,
+          "interposed": 6213440,
+          "plain_segment": "batch",
+          "ticks_to_deadline": 34325738,
+          "total": 28174262,
+          "transition": 263
+        }
+      }
+    },
+    {
+      "boot": 10,
+      "log_sha256": "de9acc6223bb86d8e31c5f311574c15878a6408a91f698a25e923c1a17002019",
+      "ticks": null
+    },
+    {
+      "boot": 11,
+      "log_sha256": "1688cd760a32cee7ae055b609d9b55ff105711b0f2a3d22242125cdeb08712d3",
+      "ticks": {
+        "long_transitions": [],
+        "max": {
+          "batch_with_drain": 15709922,
+          "direct": 5300,
+          "generation": 4,
+          "interposed": 9302989,
+          "plain_segment": "batch",
+          "ticks_to_deadline": 37481193,
+          "total": 25018807,
+          "transition": 596
+        },
+        "p99": {
+          "batch_with_drain": 12417914,
+          "direct": 4506,
+          "generation": 5,
+          "interposed": 10859,
+          "plain_segment": "direct",
+          "ticks_to_deadline": 50066404,
+          "total": 12433596,
+          "transition": 317
+        }
+      }
+    },
+    {
+      "boot": 12,
+      "log_sha256": "7529b4ef517238a9162b43fa5e1e8533fb12ab6183e8b09f97d6a9f907a53a20",
+      "ticks": {
+        "long_transitions": [],
+        "max": {
+          "batch_with_drain": 13289887,
+          "direct": 3304,
+          "generation": 8,
+          "interposed": 6207966,
+          "plain_segment": "batch",
+          "ticks_to_deadline": 42998413,
+          "total": 19501587,
+          "transition": 430
+        },
+        "p99": {
+          "batch_with_drain": 12616085,
+          "direct": 12106,
+          "generation": 9,
+          "interposed": 9577,
+          "plain_segment": "direct",
+          "ticks_to_deadline": 49861592,
+          "total": 12638408,
+          "transition": 640
+        }
+      }
+    },
+    {
+      "boot": 13,
+      "log_sha256": "0e58fe76d0dd801ea0db329fec3b17a331d9a6abb7ca67486b67fa3fb9e91961",
+      "ticks": null
+    },
+    {
+      "boot": 14,
+      "log_sha256": "c85b486f45e46e3f3c715f8c5dab559cec27e1c4a5ebadb20f2af8c7ebb18d0f",
+      "ticks": {
+        "long_transitions": [
+          {
+            "batch_with_drain": 15755924,
+            "direct": 100053,
+            "generation": 45,
+            "interposed": 16821,
+            "plain_segment": "direct",
+            "ticks_to_deadline": 43782168,
+            "total": 18717832,
+            "transition": 2845034
+          }
+        ],
+        "max": {
+          "batch_with_drain": 31266110,
+          "direct": 4797,
+          "generation": 46,
+          "interposed": 21779679,
+          "plain_segment": "batch",
+          "ticks_to_deadline": 9449064,
+          "total": 53050936,
+          "transition": 350
+        },
+        "p99": {
+          "batch_with_drain": 19113710,
+          "direct": 3123,
+          "generation": 70,
+          "interposed": 33875077,
+          "plain_segment": "batch",
+          "ticks_to_deadline": 9507787,
+          "total": 52992213,
+          "transition": 303
+        }
+      }
+    },
+    {
+      "boot": 15,
+      "log_sha256": "08335b6499be3101c5ca77c95df9e1744905a0c352759ed84ee4909f7aaf2de2",
+      "ticks": {
+        "long_transitions": [],
+        "max": {
+          "batch_with_drain": 5298636,
+          "direct": 3023,
+          "generation": 32,
+          "interposed": 3859231,
+          "plain_segment": "batch",
+          "ticks_to_deadline": 53338627,
+          "total": 9161373,
+          "transition": 483
+        },
+        "p99": {
+          "batch_with_drain": 5837846,
+          "direct": 20795,
+          "generation": 100,
+          "interposed": 3265574,
+          "plain_segment": "batch",
+          "ticks_to_deadline": 53375556,
+          "total": 9124444,
+          "transition": 229
+        }
+      }
+    },
+    {
+      "boot": 16,
+      "log_sha256": "827a7ea08deb2434fa0ecf17d2f71dff1e504b948afebaef42f3755d87eda0c9",
+      "ticks": null
+    },
+    {
+      "boot": 17,
+      "log_sha256": "0f77f6b363e25c77a0d022eb6926514317ed1bdba9556e5c950481293e1c2d0f",
+      "ticks": {
+        "long_transitions": [
+          {
+            "batch_with_drain": 9642601,
+            "direct": 27303,
+            "generation": 38,
+            "interposed": 9476753,
+            "plain_segment": "batch",
+            "ticks_to_deadline": 40434987,
+            "total": 22065013,
+            "transition": 2918356
+          }
+        ],
+        "max": {
+          "batch_with_drain": 28107422,
+          "direct": 16932,
+          "generation": 42,
+          "interposed": 31353164,
+          "plain_segment": "batch",
+          "ticks_to_deadline": 3021393,
+          "total": 59478607,
+          "transition": 1089
+        },
+        "p99": {
+          "batch_with_drain": 40554798,
+          "direct": 16699,
+          "generation": 20,
+          "interposed": 18441912,
+          "plain_segment": "batch",
+          "ticks_to_deadline": 3391054,
+          "total": 59108946,
+          "transition": 95537
+        }
+      }
+    },
+    {
+      "boot": 18,
+      "log_sha256": "b2bccf4d4f9b425d07fbf15058943b7e351d562d9193457368f71365c7d8d580",
+      "ticks": null
+    },
+    {
+      "boot": 19,
+      "log_sha256": "576371eb70ccfc5c61399b2af71046fc740fee9f8bebfb0f4b37f462000510ce",
+      "ticks": null
+    },
+    {
+      "boot": 20,
+      "log_sha256": "a79f8c3a454db6c47333fab7d17c44961f58205f208be50c38aa36c8305d5abc",
+      "ticks": {
+        "long_transitions": [],
+        "max": {
+          "batch_with_drain": 22370699,
+          "direct": 3633,
+          "generation": 50,
+          "interposed": 9388094,
+          "plain_segment": "batch",
+          "ticks_to_deadline": 30737331,
+          "total": 31762669,
+          "transition": 243
+        },
+        "p99": {
+          "batch_with_drain": 3223593,
+          "direct": 19974,
+          "generation": 28,
+          "interposed": 5909972,
+          "plain_segment": "batch",
+          "ticks_to_deadline": 53346122,
+          "total": 9153878,
+          "transition": 339
+        }
+      }
+    },
+    {
+      "boot": 21,
+      "log_sha256": "aa283ecda2d3e73b1a6e62cf09e6237974e0eaa90e36845ef8f7d29bd7f02649",
+      "ticks": {
+        "long_transitions": [],
+        "max": {
+          "batch_with_drain": 21858454,
+          "direct": 39289,
+          "generation": 14,
+          "interposed": 15842548,
+          "plain_segment": "batch",
+          "ticks_to_deadline": 24743203,
+          "total": 37756797,
+          "transition": 16506
+        },
+        "p99": {
+          "batch_with_drain": 18487055,
+          "direct": 3243,
+          "generation": 100,
+          "interposed": 13088305,
+          "plain_segment": "batch",
+          "ticks_to_deadline": 30921132,
+          "total": 31578868,
+          "transition": 265
+        }
+      }
+    },
+    {
+      "boot": 22,
+      "log_sha256": "2b4a54258270dbe68ae36b250910881e1535e9b873b028b1012b2060ebc0edd8",
+      "ticks": {
+        "long_transitions": [],
+        "max": {
+          "batch_with_drain": 9553720,
+          "direct": 3533,
+          "generation": 4,
+          "interposed": 15495080,
+          "plain_segment": "batch",
+          "ticks_to_deadline": 37447426,
+          "total": 25052574,
+          "transition": 241
+        },
+        "p99": {
+          "batch_with_drain": 12464177,
+          "direct": 21836,
+          "generation": 36,
+          "interposed": 9483024,
+          "plain_segment": "batch",
+          "ticks_to_deadline": 40530371,
+          "total": 21969629,
+          "transition": 592
+        }
+      }
+    },
+    {
+      "boot": 23,
+      "log_sha256": "05a2cb79d8d1c216f4844e3ea2136782e1f5c8a78223c4b287e5e874a86e0668",
+      "ticks": {
+        "long_transitions": [
+          {
+            "batch_with_drain": 4200253,
+            "direct": 4503,
+            "generation": 17,
+            "interposed": 2896,
+            "plain_segment": "direct",
+            "ticks_to_deadline": 56437342,
+            "total": 6062658,
+            "transition": 1855006
+          },
+          {
+            "batch_with_drain": 3207061,
+            "direct": 25822,
+            "generation": 90,
+            "interposed": 3384799,
+            "plain_segment": "batch",
+            "ticks_to_deadline": 53516940,
+            "total": 8983060,
+            "transition": 2365378
+          }
+        ],
+        "max": {
+          "batch_with_drain": 25054602,
+          "direct": 37988,
+          "generation": 14,
+          "interposed": 18781175,
+          "plain_segment": "batch",
+          "ticks_to_deadline": 18625612,
+          "total": 43874388,
+          "transition": 623
+        },
+        "p99": {
+          "batch_with_drain": 28101464,
+          "direct": 1001767,
+          "generation": 12,
+          "interposed": 12677962,
+          "plain_segment": "batch",
+          "ticks_to_deadline": 20717769,
+          "total": 41782231,
+          "transition": 1038
+        }
+      }
+    },
+    {
+      "boot": 24,
+      "log_sha256": "d6c2caf52113e62119e2ff03eac9e8dac1acabc6bc95020d0bb2bdc4ab88e7d3",
+      "ticks": {
+        "long_transitions": [],
+        "max": {
+          "batch_with_drain": 31532964,
+          "direct": 81394,
+          "generation": 13,
+          "interposed": 2813658,
+          "plain_segment": "direct",
+          "ticks_to_deadline": 28070992,
+          "total": 34429008,
+          "transition": 992
+        },
+        "p99": {
+          "batch_with_drain": 12369036,
+          "direct": 3132,
+          "generation": 86,
+          "interposed": 3122014,
+          "plain_segment": "batch",
+          "ticks_to_deadline": 47005590,
+          "total": 15494410,
+          "transition": 228
+        }
+      }
+    },
+    {
+      "boot": 25,
+      "log_sha256": "615967151b86566168b20cfa52e1e13bc20c1ac733a2891865e68f3d5b68dcff",
+      "ticks": {
+        "long_transitions": [],
+        "max": {
+          "batch_with_drain": 15983467,
+          "direct": 32324,
+          "generation": 70,
+          "interposed": 28078578,
+          "plain_segment": "batch",
+          "ticks_to_deadline": 18404715,
+          "total": 44095285,
+          "transition": 916
+        },
+        "p99": {
+          "batch_with_drain": 31150324,
+          "direct": 28025,
+          "generation": 66,
+          "interposed": 9502285,
+          "plain_segment": "batch",
+          "ticks_to_deadline": 21818408,
+          "total": 40681592,
+          "transition": 958
+        }
+      }
+    },
+    {
+      "boot": 26,
+      "log_sha256": "272077a0cb6a36fd20d7023a9ac69690a85433e527e6cc33bb8d222b98cb3a9a",
+      "ticks": {
+        "long_transitions": [
+          {
+            "batch_with_drain": 18686613,
+            "direct": 19177,
+            "generation": 34,
+            "interposed": 3350650,
+            "plain_segment": "batch",
+            "ticks_to_deadline": 37519223,
+            "total": 24980777,
+            "transition": 2924337
+          },
+          {
+            "batch_with_drain": 6396249,
+            "direct": 18578,
+            "generation": 37,
+            "interposed": 17586,
+            "plain_segment": "direct",
+            "ticks_to_deadline": 53039005,
+            "total": 9460995,
+            "transition": 3028582
+          }
+        ],
+        "max": {
+          "batch_with_drain": 15403712,
+          "direct": 17716,
+          "generation": 50,
+          "interposed": 21891886,
+          "plain_segment": "batch",
+          "ticks_to_deadline": 25185996,
+          "total": 37314004,
+          "transition": 690
+        },
+        "p99": {
+          "batch_with_drain": 25197473,
+          "direct": 3533,
+          "generation": 18,
+          "interposed": 6296627,
+          "plain_segment": "batch",
+          "ticks_to_deadline": 31002062,
+          "total": 31497938,
+          "transition": 305
+        }
+      }
+    },
+    {
+      "boot": 27,
+      "log_sha256": "510f6e0f2e10cb8c756c074522663c08dccdb512c8a7795f7f855c96c6fa5a45",
+      "ticks": {
+        "long_transitions": [],
+        "max": {
+          "batch_with_drain": 32952367,
+          "direct": 7639,
+          "generation": 99,
+          "interposed": 5522,
+          "plain_segment": "direct",
+          "ticks_to_deadline": 29534022,
+          "total": 32965978,
+          "transition": 450
+        },
+        "p99": {
+          "batch_with_drain": 16616686,
+          "direct": 2845,
+          "generation": 100,
+          "interposed": 6249657,
+          "plain_segment": "batch",
+          "ticks_to_deadline": 39630287,
+          "total": 22869713,
+          "transition": 525
+        }
+      }
+    },
+    {
+      "boot": 28,
+      "log_sha256": "5c0c7ca34cd1ffe9ba27e025b14295ff2479018eeb89f8ea3cb6ddd2b3eefd52",
+      "ticks": {
+        "long_transitions": [],
+        "max": {
+          "batch_with_drain": 49823370,
+          "direct": 10173,
+          "generation": 6,
+          "interposed": 12612746,
+          "plain_segment": "batch",
+          "ticks_to_deadline": 53195,
+          "total": 62446805,
+          "transition": 516
+        },
+        "p99": {
+          "batch_with_drain": 28031916,
+          "direct": 36685,
+          "generation": 16,
+          "interposed": 15930803,
+          "plain_segment": "batch",
+          "ticks_to_deadline": 18500066,
+          "total": 43999934,
+          "transition": 530
+        }
+      }
+    },
+    {
+      "boot": 29,
+      "log_sha256": "0f890a2deaf0e8309a437f8df115363a19c3ddf2cad099dac02b16bef57bca7c",
+      "ticks": null
+    },
+    {
+      "boot": 30,
+      "log_sha256": "2e3a20509f5667dde0e2e70bcf485baa6d0faf88a1bd9a49644456356e10c8d9",
+      "ticks": {
+        "long_transitions": [],
+        "max": {
+          "batch_with_drain": 24854993,
+          "direct": 9500,
+          "generation": 84,
+          "interposed": 15693501,
+          "plain_segment": "batch",
+          "ticks_to_deadline": 21941340,
+          "total": 40558660,
+          "transition": 666
+        },
+        "p99": {
+          "batch_with_drain": 12524934,
+          "direct": 16959,
+          "generation": 100,
+          "interposed": 25105720,
+          "plain_segment": "batch",
+          "ticks_to_deadline": 24851421,
+          "total": 37648579,
+          "transition": 966
+        }
+      }
+    }
+  ],
+  "hz": 62500000,
+  "long_transition_ticks": 1562500
+}

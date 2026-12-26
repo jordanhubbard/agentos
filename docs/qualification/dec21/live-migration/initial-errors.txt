@@ -1,0 +1,18 @@
+plannedA
+Error: live migration requires the planned pages profile
+Error: qualification failed, see /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/live-pages/a/_build/evidence/checkpoint-fp-move-LMDn5j
+Error: qualification guardian exited exit status: 1
+plannedB
+Error: live migration requires the planned pages profile
+Error: qualification failed, see /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/live-pages/b/_build/evidence/checkpoint-fp-move-YOUHpY
+Error: qualification guardian exited exit status: 1
+limit466
+error[E0425]: cannot find value `limit_fault` in this scope
+error[E0425]: cannot find value `loss_fault` in this scope
+error[E0425]: cannot find value `loss_fault` in this scope
+error: could not compile `xtask` (lib) due to 3 previous errors; 1 warning emitted
+loss466
+error[E0425]: cannot find value `limit_fault` in this scope
+error[E0425]: cannot find value `loss_fault` in this scope
+error[E0425]: cannot find value `loss_fault` in this scope
+error: could not compile `xtask` (lib) due to 3 previous errors; 1 warning emitted

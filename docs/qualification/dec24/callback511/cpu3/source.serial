@@ -1,0 +1,259 @@
+
+agentOS loader
+image magic: 0x4147454e544f5300
+image ok, loading kernel...
+kernel loaded: pstart=0x0000000060000000 pend=0x0000000060242000 entry=0x000000ffc0000000
+loading root_task...
+root_task loaded: pstart=0x0000000068000000 pend=0x000000006a6b8000 entry=0x0000000068000000
+setting up page tables...
+enabling MMU...
+MMU enabled, jumping to seL4...
+[rt] UART mapped, direct PL011 output active
+[rt] serial transfer frame cap err=0x0000000000000000
+[rt] GIC vCPU frame cap err=0x0000000000000000 cap=0x00000000000029ab
+[rt] virtio-mmio frame cap err=0x0000000000000000 cap=0x00000000000029ac
+[rt] host blk virtio-mmio frame cap err=0x0000000000000000 cap=0x00000000000029ad
+[rt] host blk magic=0x0000000074726976 version=0x0000000000000002 device=0x0000000000000002
+[rt] host net virtio-mmio frame cap err=0x0000000000000000 cap=0x00000000000029b1
+[rt] entropy queue frame allocation err=0x0000000000000000
+[rt] host secondary block page cap err=0x0000000000000000 cap=0x00000000000029b4
+[rt] devUT pa=0x0000000000000000 sz=0x0000000008000000
+[rt] devUT pa=0x0000000008001000 sz=0x0000000000001000
+[rt] devUT pa=0x0000000008002000 sz=0x0000000000002000
+[rt] devUT pa=0x0000000008004000 sz=0x0000000000004000
+[rt] devUT pa=0x0000000008008000 sz=0x0000000000008000
+[rt] devUT pa=0x0000000008011000 sz=0x0000000000001000
+[rt] devUT pa=0x0000000008012000 sz=0x0000000000002000
+[rt] devUT pa=0x0000000008014000 sz=0x0000000000004000
+[rt] devUT pa=0x0000000008018000 sz=0x0000000000008000
+[rt] devUT pa=0x0000000008020000 sz=0x0000000000010000
+[rt] devUT pa=0x0000000008031000 sz=0x0000000000001000
+[rt] devUT pa=0x0000000008032000 sz=0x0000000000002000
+[rt] devUT pa=0x0000000008034000 sz=0x0000000000004000
+[rt] devUT pa=0x0000000008038000 sz=0x0000000000008000
+[rt] devUT pa=0x0000000008040000 sz=0x0000000000040000
+[rt] devUT pa=0x0000000008080000 sz=0x0000000000080000
+[rt] devUT pa=0x0000000008100000 sz=0x0000000000100000
+[rt] devUT pa=0x0000000008200000 sz=0x0000000000200000
+[rt] devUT pa=0x0000000008400000 sz=0x0000000000400000
+[rt] devUT pa=0x0000000008800000 sz=0x0000000000800000
+[rt] devUT pa=0x0000000009000000 sz=0x0000000001000000
+[rt] devUT pa=0x000000000a000000 sz=0x0000000002000000
+[rt] devUT pa=0x000000000c000000 sz=0x0000000004000000
+[rt] devUT pa=0x0000000010000000 sz=0x0000000010000000
+[rt] devUT pa=0x0000000020000000 sz=0x0000000020000000
+[rt] devUT pa=0x0000000040000000 sz=0x0000000020000000
+[rt] devUT pa=0x00000000c0000000 sz=0x0000000040000000
+[rt] devUT pa=0x0000000100000000 sz=0x0000000100000000
+[rt] devUT pa=0x0000000200000000 sz=0x0000000200000000
+[rt] devUT pa=0x0000000400000000 sz=0x0000000400000000
+[rt] devUT pa=0x0000000800000000 sz=0x0000000800000000
+[rt] devUT pa=0x0000001000000000 sz=0x0000001000000000
+[rt] devUT pa=0x0000002000000000 sz=0x0000002000000000
+[rt] devUT pa=0x0000004000000000 sz=0x0000004000000000
+[rt] devUT pa=0x0000008000000000 sz=0x0000008000000000
+[rt] fault_ep=0x00000000000029b5 fe=0x0000000000000000
+[rt] export page=0x0000000083400000
+[rt] early guest RAM large-page reservation err=0x0000000000000000
+[rt] ================================================================
+[rt] TRUST ANCHOR: vendor -- gates boot on a manifest/digest mismatch
+[rt] ================================================================
+[rt] boot manifest OK: signature verified
+[rt] WARNING: DEVELOPMENT-signed image (dev key, not for production use)
+[rt] starting 0x000000000000000f PDs
+[rt] pd[0x0000000000000000] nameserver: vspace...
+[rt] pd elf nameserver.elf found @0x0000000068052400 sz=0x000000000002e528 hdr=0x00010102464c457f e_entry=0x0000000000400000
+[rt] pd_cnode=0x0000000000002727 vspace=0x0000000000002bdc ipc_va=0x0000000010000000 ipc_cap=0x0000000000002bf0
+[rt] pd TCB ok tcb=0x0000000000002728
+[rt] pd SetSchedParams ok
+[rt] pd SC bound, starting
+[rt] reply_slot=0x0000000000002bf5
+[rt] reply alloc err=0x0000000000000000
+[rt] reply copy err=0x0000000000000000
+[rt] pd entry=0x0000000000400000 sp=0x0000003ffffe0000
+[rt] pd started ok
+[rt] pd[0x0000000000000001] log_drain: vspace...
+[rt] pd elf log_drain.elf found @0x0000000068080928 sz=0x000000000002aa78 hdr=0x00010102464c457f e_entry=0x0000000000400000
+[rt] pd_cnode=0x000000000000272d vspace=0x0000000000002bf6 ipc_va=0x0000000010000000 ipc_cap=0x0000000000002c0d
+[rt] pd TCB ok tcb=0x000000000000272e
+[rt] pd SetSchedParams ok
+[rt] pd SC bound, starting
+[rt] reply_slot=0x0000000000002c20
+[rt] reply alloc err=0x0000000000000000
+[rt] reply copy err=0x0000000000000000
+[rt] pd entry=0x0000000000400000 sp=0x0000003ffffe0000
+[rt] pd started ok
+[rt] pd[0x0000000000000002] serial_pd: vspace...
+[rt] pd elf serial_pd.elf found @0x00000000680ab3a0 sz=0x000000000002a940 hdr=0x00010102464c457f e_entry=0x0000000000400000
+[rt] pd_cnode=0x0000000000002733 vspace=0x0000000000002c21 ipc_va=0x0000000010000000 ipc_cap=0x0000000000002c34
+[rt] pd TCB ok tcb=0x0000000000002734
+[rt] pd SetSchedParams ok
+[rt] pd SC bound, starting
+[serial_pd] PL011 UART ready — 115200 8N1
+[rt] source 1000/100000 virtio_blk
+[log_drain] starting — agentOS log drain
+[rt] source 1000/100000 block_pd
+[log_drain] ready — waiting for PD ring registrations
+[rt] source 1000/100000 blk_virt
+[36m[nameserver][0m 
+[36m[nameserver][0m ╔══════════════════════════════════════╗
+[36m[nameserver][0m ║           agentOS v0.1.0             ║
+[36m[nameserver][0m ║  The OS for Agents, by Agents        ║
+[36m[nameserver][0m ╚══════════════════════════════════════╝
+[36m[nameserver][0m [boot] protection domain: nameserver starting
+[36m[nameserver][0m [nameserver] ready — service discovery active
+[36m[fault_handler][0m [fault_handler] Initialized. capacity=5000+ fault entries, 48B each
+[36m[fault_handler][0m [fault_handler] ring self-check: PASS va=0x0000000032000000 magic=0x00000000fa17dead capacity=0x00000000000013b0 span=0x000000000003ffff
+[36m[fault_handler][0m [fault_handler] Ready — priority 250, passive, monitoring all PD faults
+[36m[virtio_blk][0m 
+[36m[virtio_blk][0m ╔══════════════════════════════════════╗
+[36m[virtio_blk][0m ║           agentOS v0.1.0             ║
+[36m[virtio_blk][0m ║  The OS for Agents, by Agents        ║
+[36m[virtio_blk][0m ╚══════════════════════════════════════╝
+[36m[virtio_blk][0m [boot] protection domain: virtio_blk starting
+[36m[virtio_blk][0m [virtio_blk] Initializing virtio-blk driver...
+[36m[block_pd][0m 
+[36m[block_pd][0m ╔══════════════════════════════════════╗
+[36m[block_pd][0m ║           agentOS v0.1.0             ║
+[36m[block_pd][0m ║  The OS for Agents, by Agents        ║
+[36m[block_pd][0m ╚══════════════════════════════════════╝
+[36m[block_pd][0m [boot] protection domain: block_pd starting
+[36m[block_pd][0m [block_pd] Ready — passive prio 165, 8 handle slots, virtio transport on ch1
+[36m[blk_virt][0m 
+[36m[blk_virt][0m ╔══════════════════════════════════════╗
+[36m[blk_virt][0m ║           agentOS v0.1.0             ║
+[36m[blk_virt][0m ║  The OS for Agents, by Agents        ║
+[36m[blk_virt][0m ╚══════════════════════════════════════╝
+[36m[blk_virt][0m [boot] protection domain: blk_virt starting
+[36m[blk_virt][0m [blk_virt] READY: contract v5, persistent wakeups, capability-bound clients/media, no device caps
+[36m[net_pd][0m 
+[36m[net_pd][0m ╔══════════════════════════════════════╗
+[36m[net_pd][0m ║           agentOS v0.1.0             ║
+[36m[net_pd][0m ║  The OS for Agents, by Agents        ║
+[36m[net_pd][0m ╚══════════════════════════════════════╝
+[36m[net_pd][0m [boot] protection domain: net_pd starting
+[36m[net_pd][0m [net_pd] Initialising net_pd (raw seL4 IPC, no priority constraint)
+[36m[net_pd][0m [net_pd] HOST_READY: virtio-net bus.16 at 0x06200000 with private DMA
+[36m[net_pd][0m [net_pd] READY — max_clients=16 hw=1
+[36m[net_virt][0m 
+[36m[net_virt][0m ╔══════════════════════════════════════╗
+[36m[net_virt][0m ║           agentOS v0.1.0             ║
+[36m[net_virt][0m ║  The OS for Agents, by Agents        ║
+[36m[net_virt][0m ╚══════════════════════════════════════╝
+[36m[net_virt][0m [boot] protection domain: net_virt starting
+[36m[net_virt][0m [net_virt] READY: contract v6, isolated capability-bound clients, no device caps
+[36m[serial_virt][0m [serial_virt] READY: isolated serial queue service v4
+[36m[entropy_pd][0m 
+[36m[entropy_pd][0m ╔══════════════════════════════════════╗
+[36m[entropy_pd][0m ║           agentOS v0.1.0             ║
+[36m[entropy_pd][0m ║  The OS for Agents, by Agents        ║
+[36m[entropy_pd][0m ╚══════════════════════════════════════╝
+[36m[entropy_pd][0m [boot] protection domain: entropy_pd starting
+[36m[entropy_pd][0m [entropy_pd] WARNING: no virtio-rng device frame provisioned; serving AOS_ENTROPY_ERR_UNAVAILABLE
+[cc_pd] STATUS after FEAT_OK write=0x000000000000000b
+[36m[virtio_blk][0m [virtio_blk] device initialised OK
+[36m[virtio_blk][0m [virtio_blk] READY
+[cc_pd] VirtIO serial ready
+agentOS boot complete
+guest_vmm|INFO: Copying guest kernel image to 0xc0000000 (0x21f8a00 bytes)
+guest_vmm|INFO: Copying guest DTB to 0xdf000000 (0x99e bytes)
+guest_vmm|INFO: Copying guest initial RAM disk to 0xd0000000 (0xbb25b bytes)
+guest_vmm|INFO: initialised virtual GICv2 (distributor: 0x8000000)
+guest_vmm|ERROR: binding: MSG_SERIAL_OPEN (TODO: implement nameserver lookup)
+[36m[net_pd][0m [net_pd] OPEN: handle=0 iface=0 slot=0
+[36m[net_virt][0m [net_virt] ATTACH client=0 vmm_slot=0 net_pd contract v5 hw=1
+[36m[net_virt][0m [net_virt] [net_pd] HOST_READY: virtio-net bus.16
+guest_vmm|INFO: emulated virtio-net: attached to net_virt contract v6 client 0 hw=1
+guest_vmm|INFO: emulated virtio-net IPA 0xa010000 IRQ 50 (sDDF queues to net_virt, not QEMU)
+[36m[blk_virt][0m [blk_virt] ATTACH client=0 vmm_slot=0 media=0 hw=1
+[36m[blk_virt][0m [blk_virt] host media 0 ready sectors=131072 writable
+guest_vmm|INFO: emulated virtio-blk: attached to blk_virt contract v5 client 0 media 0 hw=1 capacity 16384 blocks
+guest_vmm|INFO: emulated virtio-blk IPA 0xa020000 IRQ 52 (sDDF queues to blk_virt, not QEMU; host media)
+guest_vmm|INFO: emulated virtio-console IPA 0xa030000 IRQ 53 (sDDF serial queues)
+guest_vmm|INFO: starting guest at 0x40000000, DTB at 0x5f000000, initial RAM disk at 0x50000000
+[36m[net_virt][0m [net_virt] driver notification received after RAW_OPEN
+guest_vmm|INFO: VGICMaintenance #1: IDX=0 on vCPU 0
+guest_vmm|INFO: VGICMaintenance #1: LR[0] holds IRQ 27 (INVALID=no)
+guest_vmm|INFO: VGICMaintenance #2: IDX=0 on vCPU 0
+guest_vmm|INFO: VGICMaintenance #2: LR[0] holds IRQ 27 (INVALID=no)
+guest_vmm|INFO: VGICMaintenance #3: IDX=0 on vCPU 0
+guest_vmm|INFO: VGICMaintenance #3: LR[0] holds IRQ 27 (INVALID=no)
+guest_vmm|INFO: VGICMaintenance #4: IDX=0 on vCPU 0
+guest_vmm|INFO: VGICMaintenance #4: LR[0] holds IRQ 27 (INVALID=no)
+guest_vmm|INFO: VGICMaintenance #8: IDX=0 on vCPU 0
+guest_vmm|INFO: VGICMaintenance #8: LR[0] holds IRQ 27 (INVALID=no)
+guest_vmm|INFO: VGICMaintenance #16: IDX=0 on vCPU 0
+guest_vmm|INFO: VGICMaintenance #16: LR[0] holds IRQ 27 (INVALID=no)
+guest_vmm|INFO: VGICMaintenance #32: IDX=0 on vCPU 0
+guest_vmm|INFO: VGICMaintenance #32: LR[0] holds IRQ 27 (INVALID=no)
+guest_vmm|INFO: VGICMaintenance #64: IDX=0 on vCPU 0
+guest_vmm|INFO: VGICMaintenance #64: LR[0] holds IRQ 27 (INVALID=no)
+guest_vmm|INFO: emulated virtio-net: guest probed IPA 0xa010000 (status=0x1)
+guest_vmm|INFO: emulated virtio-console: guest probed IPA 0xa030000 (status=0x1)
+guest_vmm|INFO: emulated virtio-blk: guest probed IPA 0xa020000 (status=0x1)
+guest_vmm|INFO: emulated virtio-console: guest DRIVER_OK virq 53
+guest_vmm|INFO: emulated virtio-console: pumped 16 byte(s) guest->serial_virt
+[36m[serial_virt][0m [serial_virt] VMM output delivered to frontend queue
+guest_vmm|INFO: emulated virtio-blk: guest DRIVER_OK virq 52 capacity 16384 blocks
+guest_vmm|INFO: VGICMaintenance #128: IDX=0 on vCPU 0
+guest_vmm|INFO: VGICMaintenance #128: LR[0] holds IRQ 27 (INVALID=no)
+[36m[blk_virt][0m [blk_virt] host-media read sector=0 count=8 client=0
+guest_vmm|INFO: emulated virtio-blk: pumped 1 response(s) via blk_virt (after guest exit)
+guest_vmm|INFO: emulated virtio-blk: drain=1 responses=1 total=1 avail=1 last=1 used=1 irq=0x1
+[36m[blk_virt][0m [blk_virt] pumped 1 request(s) for client 0 via virtio_blk
+guest_vmm|INFO: emulated virtio-net: guest DRIVER_OK virq 50 MAC 02:00:00:00:00:01
+guest_vmm|INFO: VGICMaintenance #256: IDX=0 on vCPU 0
+guest_vmm|INFO: VGICMaintenance #256: LR[0] holds IRQ 27 (INVALID=no)
+guest_vmm|INFO: VGICMaintenance #512: IDX=0 on vCPU 0
+guest_vmm|INFO: VGICMaintenance #512: LR[0] holds IRQ 27 (INVALID=no)
+[36m[serial_virt][0m [serial_virt] frontend input delivered to VMM queue
+guest_vmm|INFO: emulated virtio-console: pumped input serial_virt->guest
+[cc_pd] input accepted into serial client 0 queue
+guest_vmm|INFO: VGICMaintenance #1024: IDX=0 on vCPU 0
+guest_vmm|INFO: VGICMaintenance #1024: LR[0] holds IRQ 53 (INVALID=no)
+[36m[net_pd][0m [net_pd] HOST_TX: QEMU bus.16 completion observed
+[36m[net_pd][0m [net_pd] HOST_RX: QEMU bus.16 frame received
+[36m[net_virt][0m [net_virt] TX accepted by net_pd
+[36m[net_virt][0m [net_virt] [net_pd] HOST_TX: QEMU bus.16 completion observed
+[36m[net_virt][0m [net_virt] RX delivered from net_pd
+guest_vmm|INFO: emulated virtio-net: pumped 1 frame(s) via net_virt (RX delivered to guest)
+guest_vmm|INFO: emulated virtio-net: RX 1 frame(s) from net_virt total=1
+guest_vmm|INFO: emulated virtio-net: RX 1 frame(s) from net_virt total=2
+guest_vmm|INFO: emulated virtio-net: RX 1 frame(s) from net_virt total=4
+guest_vmm|INFO: VGICMaintenance #2048: IDX=0 on vCPU 0
+guest_vmm|INFO: VGICMaintenance #2048: LR[0] holds IRQ 53 (INVALID=no)
+guest_vmm|INFO: emulated virtio-blk: drain=2 responses=1 total=2 avail=2 last=2 used=2 irq=0x1
+guest_vmm|INFO: emulated virtio-blk: drain=3 responses=1 total=3 avail=3 last=3 used=3 irq=0x1
+guest_vmm|INFO: emulated virtio-blk: drain=4 responses=1 total=4 avail=4 last=4 used=4 irq=0x1
+guest_vmm|INFO: emulated virtio-blk: drain=5 responses=1 total=5 avail=5 last=5 used=5 irq=0x1
+guest_vmm|INFO: emulated virtio-blk: drain=6 responses=1 total=6 avail=6 last=6 used=6 irq=0x1
+guest_vmm|INFO: emulated virtio-blk: drain=7 responses=1 total=7 avail=7 last=7 used=7 irq=0x1
+guest_vmm|INFO: emulated virtio-blk: drain=8 responses=1 total=8 avail=8 last=8 used=8 irq=0x1
+guest_vmm|INFO: emulated virtio-blk: drain=9 responses=1 total=9 avail=9 last=9 used=9 irq=0x1
+guest_vmm|INFO: emulated virtio-blk: drain=10 responses=1 total=10 avail=10 last=10 used=10 irq=0x1
+guest_vmm|INFO: emulated virtio-blk: drain=11 responses=1 total=11 avail=11 last=11 used=11 irq=0x1
+guest_vmm|INFO: emulated virtio-blk: drain=12 responses=1 total=12 avail=12 last=12 used=12 irq=0x1
+guest_vmm|INFO: emulated virtio-blk: drain=13 responses=1 total=13 avail=13 last=13 used=13 irq=0x1
+guest_vmm|INFO: emulated virtio-blk: drain=14 responses=1 total=14 avail=14 last=14 used=14 irq=0x1
+guest_vmm|INFO: emulated virtio-blk: drain=15 responses=1 total=15 avail=15 last=15 used=15 irq=0x1
+guest_vmm|INFO: emulated virtio-blk: drain=16 responses=1 total=16 avail=16 last=16 used=16 irq=0x1
+guest_vmm|INFO: VGICMaintenance #4096: IDX=0 on vCPU 0
+guest_vmm|INFO: VGICMaintenance #4096: LR[0] holds IRQ 53 (INVALID=no)
+guest_vmm|INFO: pausing vCPU 0: reading host counter
+guest_vmm|INFO: pausing vCPU 0: host counter read
+[guest lifecycle] profile=1 phase=suspended ctl=0x1 cval=0x1145f7dde offset=0x0 physical=0x114683274 timer_pending=0 timer_inflight=0 net_pending=0 net_inflight=0
+[guest lifecycle] profile=1 phase=resuming ctl=0x1 cval=0x1145f7dde offset=0x15d892 physical=0x1147dfb0a timer_pending=0 timer_inflight=0 net_pending=0 net_inflight=0
+guest_vmm|INFO: pausing vCPU 0: reading host counter
+guest_vmm|INFO: pausing vCPU 0: host counter read
+[guest lifecycle] profile=1 phase=suspended ctl=0x1 cval=0x114ac08c1 offset=0x15d892 physical=0x114bf55f0 timer_pending=0 timer_inflight=0 net_pending=0 net_inflight=0
+[guest lifecycle] profile=1 phase=resuming ctl=0x1 cval=0x114ac08c1 offset=0x29c754 physical=0x114d3435b timer_pending=0 timer_inflight=0 net_pending=0 net_inflight=0
+guest_vmm|INFO: pausing vCPU 0: reading host counter
+guest_vmm|INFO: pausing vCPU 0: host counter read
+[guest lifecycle] profile=1 phase=suspended ctl=0x1 cval=0x114afd9a8 offset=0x29c754 physical=0x114f5f3eb timer_pending=0 timer_inflight=0 net_pending=0 net_inflight=0
+[guest lifecycle] profile=1 phase=resuming ctl=0x1 cval=0x114afd9a8 offset=0x3f1136 physical=0x1150af82f timer_pending=0 timer_inflight=0 net_pending=0 net_inflight=0
+guest_vmm|INFO: pausing vCPU 0: reading host counter
+guest_vmm|INFO: pausing vCPU 0: host counter read
+[guest lifecycle] profile=1 phase=suspended ctl=0x1 cval=0x114fc24bc offset=0x3f1136 physical=0x115446fd0 timer_pending=0 timer_inflight=0 net_pending=0 net_inflight=0
+[fp] saved
+[cc_pd] STATUS after FEAT_OK write=0x000000000000000b
+[cc_pd] VirtIO serial ready

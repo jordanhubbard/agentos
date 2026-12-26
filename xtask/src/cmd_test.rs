@@ -1,9 +1,26 @@
+#[path = "log_recovery.rs"]
+mod log_recovery;
+#[path = "qualification/mod.rs"]
+pub mod qualification;
+#[path = "trace_capture.rs"]
+mod trace_capture;
+#[path = "trace_cpu.rs"]
+mod trace_cpu;
+#[path = "trace_equal_work.rs"]
+mod trace_equal_work;
+pub(crate) use trace_cpu::ArmTcg;
+#[path = "trace_image.rs"]
+mod trace_image;
+#[path = "trace_slices.rs"]
+mod trace_slices;
+#[path = "trace_wake.rs"]
+mod trace_wake;
 use crate::cmd_guest_profile::{self, DesktopPlan, HostProfilePlan};
 #[path = "vnet_test.rs"]
 mod vnet_test;
 use crate::guest_scenario::{self, HostScenarioPlan, ScenarioGuestPlan};
 use crate::guest_session;
-use crate::{rfb, QemuLaunchArgs, TestArgs};
+use crate::{rfb, PeerPressure, QemuLaunchArgs, TestArgs};
 use anyhow::Context;
 use sha2::{Digest, Sha256};
 use std::io::{IsTerminal, Read, Seek, SeekFrom, Write};
@@ -1402,6 +1419,22 @@ fn anchor_env_for_probe(
 }
 
 pub fn run(args: &TestArgs) -> anyhow::Result<()> {
+    if args.trace_cpu_pair.is_some() {
+        trace_cpu::validate(args, std::env::var("AOS_TRACE_BATCH").as_deref().ok())?;
+    }
+    anyhow::ensure!(
+        !args.child_late_write
+            || (args.assert_child_spawn
+                && args.peer_pressure.is_none()
+                && !args.no_build
+                && !trace_batch_enabled()),
+        "late write requires a fresh standalone child-spawn image"
+    );
+    anyhow::ensure!(
+        args.peer_pressure.is_none()
+            || (args.assert_child_spawn && !args.no_build && !trace_batch_enabled()),
+        "peer pressure requires a fresh child-spawn test without trace batches"
+    );
     anyhow::ensure!(
         !(args.assert_vnet_control || args.assert_vnet_two_guest)
             || (args.board == "qemu_virt_aarch64" && !args.no_build),
@@ -1586,7 +1619,7 @@ pub fn run(args: &TestArgs) -> anyhow::Result<()> {
     anyhow::ensure!(
         !args.assert_managed_guest
             || (args.board == "qemu_virt_aarch64"
-                && args.guest_os == "ubuntu"
+                && matches!(args.guest_os.as_str(),"ubuntu"|"buildroot")
                 && !args.no_build
                 && !args.keep_running
                 && !args.assert_guest_teardown
@@ -1596,7 +1629,7 @@ pub fn run(args: &TestArgs) -> anyhow::Result<()> {
                 && !args.assert_guest_display
                 && !args.assert_live
                 && !args.assert_desktop),
-        "managed guest qualification requires a fresh standalone ARM Ubuntu console proof"
+        "managed guest qualification requires a fresh standalone ARM Ubuntu or Buildroot console proof"
     );
     let initial_agentos_revision = agentos_revision(&repo_root)?;
     let timing_source_tree_clean = agentos_worktree_clean(&repo_root)?;
@@ -1884,8 +1917,11 @@ pub fn run(args: &TestArgs) -> anyhow::Result<()> {
         if args.assert_operator_session || args.operator_isolation_probe.is_some() {
             make_args.push(String::from("OPERATOR_TEST=1"));
         }
-        if args.assert_log_rings || args.log_isolation_probe.is_some() {
+        if args.assert_log_rings || matches!(args.log_isolation_probe, Some(1..=3)) {
             make_args.push(String::from("LOG_RING_TEST=1"));
+            if args.assert_log_rings && std::env::var("AOS_LOG_FAIRNESS").as_deref() == Ok("1") {
+                make_args.push(String::from("LOG_FAIRNESS_TEST=1"));
+            }
         }
         if let Some(mode) = args.log_isolation_probe {
             make_args.push(format!("LOG_ISOLATION_PROBE={mode}"));
@@ -1900,7 +1936,31 @@ pub fn run(args: &TestArgs) -> anyhow::Result<()> {
             make_args.push(String::from("CAP_LEND_TEST=1"));
         }
         if args.assert_child_spawn {
-            make_args.push(String::from("CHILD_SPAWN_TEST=1"));
+            make_args.push(String::from(if args.child_late_write {
+                "CHILD_SPAWN_TEST=7"
+            } else if args.peer_pressure == Some(PeerPressure::Short) {
+                "CHILD_SPAWN_TEST=3"
+            } else if serial_rx_pressure() {
+                "CHILD_SPAWN_TEST=8"
+            } else if serial_rx_test() {
+                "CHILD_SPAWN_TEST=6"
+            } else if trace_adjacent() {
+                "CHILD_SPAWN_TEST=5"
+            } else if trace_early() {
+                "CHILD_SPAWN_TEST=9"
+            } else if trace_slices::enabled() {
+                "CHILD_SPAWN_TEST=10"
+            } else if trace_equal_work::enabled() {
+                "CHILD_SPAWN_TEST=11"
+            } else if trace_paired() {
+                "CHILD_SPAWN_TEST=4"
+            } else if trace_batch_enabled() {
+                "CHILD_SPAWN_TEST=2"
+            } else if native_tile_enabled() {
+                "CHILD_SPAWN_TEST=12"
+            } else {
+                "CHILD_SPAWN_TEST=1"
+            }));
         }
         if args.assert_framebuffer {
             make_args.push(String::from("FRAMEBUFFER_TEST=1"));
@@ -1920,6 +1980,9 @@ pub fn run(args: &TestArgs) -> anyhow::Result<()> {
         }
         if args.assert_managed_guest || args.assert_seeded_recreation {
             make_args.push(String::from("GUEST_MANAGED_BOOT=1"));
+            if args.assert_managed_guest && args.guest_os == "buildroot" {
+                make_args.push(String::from("GUEST_FP_REUSE_TEST=1"));
+            }
         }
         if args.assert_guest_block_drain {
             make_args.push(String::from("GUEST_BLOCK_DRAIN_TEST=1"));
@@ -2305,6 +2368,12 @@ pub fn run(args: &TestArgs) -> anyhow::Result<()> {
         } else {
             None
         };
+    if let Some(order) = args.trace_cpu_pair {
+        return trace_cpu::compare(&repo_root, order, Duration::from_secs(args.timeout_secs));
+    }
+    if let Some(profile) = args.peer_pressure {
+        return peer_pressure(&repo_root, Duration::from_secs(args.timeout_secs), profile);
+    }
     let tmp_dir = qemu_tmp_dir(&repo_root);
     std::fs::create_dir_all(&tmp_dir)
         .with_context(|| format!("failed to create {}", tmp_dir.display()))?;
@@ -2391,7 +2460,18 @@ pub fn run(args: &TestArgs) -> anyhow::Result<()> {
         0
     };
     println!("[xtask:test] Launching QEMU for board={}...", args.board);
-    let cc_sock = log_path.with_extension("cc_pd.sock");
+    // sockaddr_un.sun_path can be just 104 bytes including the NUL.
+    // Keep the private directory alive until after ChildGuard reaps QEMU.
+    let mut cc_sock = log_path.with_extension("cc_pd.sock");
+    let short_dir;
+    if cc_sock.as_os_str().len() >= 104 {
+        use std::os::unix::fs::PermissionsExt;
+        short_dir = tempfile::Builder::new()
+            .prefix("agentos-cc-")
+            .permissions(std::fs::Permissions::from_mode(0o700))
+            .tempdir_in("/tmp")?;
+        cc_sock = short_dir.path().join("cc.sock");
+    }
     let timing_artifact_digests =
         if (args.assert_live && !args.assert_desktop) || args.seeded_ssh_key.is_some() {
             Some((
@@ -2406,12 +2486,31 @@ pub fn run(args: &TestArgs) -> anyhow::Result<()> {
         } else {
             None
         };
+    // Trace runs have no guest media. Keep the selected loader and image
+    // private and alive until the QEMU guard has reaped the board.
+    let trace_files = if args.assert_child_spawn && trace_batch_enabled() {
+        anyhow::ensure!(
+            args.board == "qemu_virt_aarch64"
+                && args.guest_os == "none"
+                && profile_plan.is_none()
+                && scenario_plan.is_none(),
+            "trace pressure requires a standalone Arm board"
+        );
+        let (dir, identity) = trace_image::stage(&repo_root)?;
+        println!("{}", identity.marker());
+        Some(dir)
+    } else {
+        None
+    };
     // Measure the host-observed launch-to-authentication interval. Acquisition,
     // compilation and persistent-disk preparation have already completed.
     let boot_clock = Instant::now();
+    let mut serial_pump = trace_capture::Pump::default();
     let mut qemu = ChildGuard::new(spawn_qemu_with_guest(
         &args.board,
-        &repo_root,
+        trace_files
+            .as_ref()
+            .map_or(repo_root.as_path(), |dir| dir.path()),
         &log_path,
         &cc_sock,
         profile_plan.as_ref(),
@@ -2419,8 +2518,12 @@ pub fn run(args: &TestArgs) -> anyhow::Result<()> {
         ssh_port,
         large_guest,
         (args.guest_os == "both" || args.assert_desktop) && !args.keep_running,
-        false,
-        false,
+        if args.assert_child_spawn {
+            SerialMode::ChildProbe(&mut serial_pump)
+        } else {
+            SerialMode::Capture
+        },
+        ArmTcg::Standard,
         args.x86_block_image.as_deref(),
         args.x86_block_write,
         args.x86_secondary_block_image
@@ -2447,6 +2550,7 @@ pub fn run(args: &TestArgs) -> anyhow::Result<()> {
     }
 
     let mut timing_receipt = None;
+    let mut child_capture = None;
     let mut result = if let Some(mode) = args.guest_gic_failure_probe {
         let probe = match mode {
             1 => "[rt] GIC failure probe: missing frame",
@@ -2492,6 +2596,30 @@ pub fn run(args: &TestArgs) -> anyhow::Result<()> {
             Duration::from_secs(args.timeout_secs),
             &mut qemu,
         )
+    } else if args.log_isolation_probe == Some(4) {
+        wait_for_all_markers(
+            &log_path,
+            &[
+                "[rt] log isolation: collector config write fault verified",
+                "[cc_pd] VirtIO serial ready",
+            ],
+            Duration::from_secs(args.timeout_secs),
+            &mut qemu,
+        )
+        .and_then(|_| {
+            let proof = verify_inspect(&cc_sock, &repo_root)?;
+            let log = std::fs::read_to_string(&log_path)?;
+            anyhow::ensure!(
+                log.lines()
+                    .filter(|s| *s == "[cc_pd] collector fault: retained full ring after 32 drops")
+                    .count()
+                    >= 2,
+                "missing repeated CC ring checks after collector fault"
+            );
+            Ok(format!(
+                "collector fault verified, 32 drops with retained ring, {proof}"
+            ))
+        })
     } else if args.log_isolation_probe.is_some() {
         wait_for_all_markers(
             &log_path,
@@ -2544,57 +2672,18 @@ pub fn run(args: &TestArgs) -> anyhow::Result<()> {
             &mut qemu,
         )
     } else if args.assert_child_spawn {
-        // T6 run-time child domain creation
-        // (tests/child-spawn/{parent,child}_pd.c). Four probes, in the
-        // order the parent runs them:
-        //
-        //   Probe 3 -- the deliberately doomed spawn (its endowment names
-        //     an empty slot) is refused at the endowment step, leaves
-        //     nothing staged, never signals, and records nothing.
-        //   Probe 1 -- the real child reads the exact pattern from the
-        //     endowed frame, invokes its endowed FRAME CAPABILITY
-        //     (seL4_ARM_Page_GetAddress) and reports a physical address
-        //     the parent independently confirms, then signals through its
-        //     endowed Signal-only Notification.
-        //   Probe 2 -- the child's next access, at a page the parent
-        //     deliberately withheld, faults. The marker is emitted by the
-        //     ROOT TASK's fault oracle (main.c's AGENTOS_CHILD_SPAWN_TEST
-        //     ROOT_PROBE_* block) after matching the exact badge, address
-        //     and direction, so neither a timeout nor an unrelated fault
-        //     can satisfy it. The badged endpoint the oracle keys on is
-        //     installed on the CHILD's TCB by root, from root's own
-        //     CSpace: no PD holds a capability to root's fault endpoint,
-        //     so the marker cannot be produced by a message a PD
-        //     composes -- only by a real kernel fault IPC. (Stripping
-        //     send rights from a copy handed to the parent was tried and
-        //     is rejected: MCS validFaultHandler() requires Send plus
-        //     Grant or GrantReply.) The residual is that the parent
-        //     chooses which of its threads it presents to root's
-        //     installer, so the marker proves a real fault by a thread
-        //     the parent created, not specifically by the child; see the
-        //     oracle comment in main.c. Step 5 of the task brief (endow
-        //     the withheld page too, rebuild, watch this command FAIL on
-        //     exactly this marker) is what establishes that it is not
-        //     vacuous.
-        //   Probe 4 -- the endowment-delta ledger, rendered through T4's
-        //     own authority formatter. The pd= line is asserted verbatim:
-        //     a row for the child with exactly one notification and one
-        //     frame and nothing else. It is a report, not a proof --
-        //     see platform/endow_ledger.h.
-        wait_for_all_markers(
+        check_child_spawn(
             &log_path,
-            &[
-                "[child-spawn-parent] OK: endowment failed, child never started, ledger empty",
-                "[child-spawn-parent] OK: child used endowment, response and paddr verified",
-                "[rt] child-spawn: root installed child fault handler",
-                "[rt] child-spawn: expected withheld-page fault verified",
-                "pd=child_spawn_child index=1 untyped=0 tcb=0 endpoint=0 notification=1 \
-                 cnode=0 frame=1 vspace=0 irq_handler=0 sched_context=0 reply=0 other=0",
-                "[child-spawn-parent] OK: ledger reports 1 child, 2 endowed capabilities",
-            ],
-            Duration::from_secs(args.timeout_secs),
             &mut qemu,
+            &serial_pump,
+            Duration::from_secs(args.timeout_secs),
+            false,
+            args.child_late_write,
         )
+        .map(|evidence| {
+            child_capture = Some(evidence.serial);
+            evidence.markers
+        })
     } else if args.authority_probe == Some(2) {
         wait_for_all_markers(
             &log_path,
@@ -2979,7 +3068,7 @@ pub fn run(args: &TestArgs) -> anyhow::Result<()> {
         result = result.and_then(|previous| {
             wait_for_all_markers(
                 &log_path,
-                &["[virtio_blk] two PCI media initialized with independent queues"],
+                &["[rt] two PCI media initialized by block driver"],
                 Duration::from_secs(5),
                 &mut qemu,
             )?;
@@ -3147,10 +3236,19 @@ pub fn run(args: &TestArgs) -> anyhow::Result<()> {
         );
     }
 
-    if result.is_ok() && (args.assert_log_rings || args.log_isolation_probe.is_some()) {
+    if result.is_ok() && (args.assert_log_rings || matches!(args.log_isolation_probe, Some(1..=3)))
+    {
         result = wait_for_all_markers(
             &log_path,
-            &["[operator_session]\x1b[0m native log proof: first fragment + second\n"],
+            &[
+                "[cc_pd] legacy log status and registration denied",
+                "\nTX\n[log_drain] unconfirmed serial messages=0x00000001\n[log_drain] partial TX receipt verified and output recovered\n",
+                "[log_drain] unconfirmed serial messages=0x00000001\n[log_drain] ready — waiting for PD ring registrations\n",
+                "[operator_session]\x1b[0m native log proof: first fragment + second\n",
+                "[operator_session]\x1b[0m control probe: A?B?[2KC?D\n",
+                "[operator_session]\x1b[0m producer reports incomplete writes=0x00000001\n",
+                "[operator_session]\x1b[0m clean record after loss\n",
+            ],
             Duration::from_secs(args.timeout_secs),
             &mut qemu,
         );
@@ -3220,6 +3318,15 @@ pub fn run(args: &TestArgs) -> anyhow::Result<()> {
         }
     }
 
+    if args.assert_managed_guest && args.guest_os == "buildroot" {
+        result = result.and_then(|proof| {
+            let log = std::fs::read_to_string(&log_path)?;
+            check_fp_reuse(&log)?;
+            Ok(format!(
+                "{proof}, verified two fresh zero banks and dirty readbacks before each revocation"
+            ))
+        });
+    }
     if result.is_ok() && args.assert_guest_ram_recycle {
         result = wait_for_all_markers(
             &log_path,
@@ -3431,8 +3538,25 @@ pub fn run(args: &TestArgs) -> anyhow::Result<()> {
         let _ = tunnel.kill();
         let _ = tunnel.wait();
     }
+    if args.assert_child_spawn && result.is_ok() {
+        if let Err(err) = serial_pump.ensure_live() {
+            result = Err(err);
+        }
+    }
     let _ = qemu.kill();
     let _ = qemu.wait();
+    if result.is_ok() && (args.assert_log_rings || matches!(args.log_isolation_probe, Some(1..=3)))
+    {
+        result = result.and_then(|marker| {
+            let serial = std::fs::read_to_string(&log_path)?;
+            log_recovery::verify_ports(&serial)?;
+            log_recovery::verify(&serial)?;
+            if args.assert_log_rings && std::env::var("AOS_LOG_FAIRNESS").as_deref() == Ok("1") {
+                log_recovery::verify_fairness(&serial)?;
+            }
+            Ok(marker)
+        });
+    }
 
     if args.seeded_ssh_key.is_some() {
         if let Some(directory) = &args.seeded_directory {
@@ -3485,9 +3609,33 @@ pub fn run(args: &TestArgs) -> anyhow::Result<()> {
         )?;
     }
 
+    if let Err(err) = serial_pump.finish() {
+        result = Err(err.context("serial capture failed"));
+    }
     // Print captured serial output
     println!("\n=== Serial output ===");
-    if let Ok(mut f) = std::fs::File::open(&log_path) {
+    if args.assert_child_spawn {
+        match trace_capture::read(&log_path) {
+            Ok(buf) => {
+                result = result.and_then(|marker| {
+                    check_final_child_capture(
+                        child_capture
+                            .as_deref()
+                            .context("missing live child capture")?,
+                        &buf,
+                    )?;
+                    Ok(marker)
+                });
+                print!("{}", buf);
+            }
+            Err(err) => {
+                result = Err(err.context(format!(
+                    "invalid final trace capture {}",
+                    log_path.display()
+                )));
+            }
+        }
+    } else if let Ok(mut f) = std::fs::File::open(&log_path) {
         let mut buf = String::new();
         let _ = f.read_to_string(&mut buf);
         print!("{}", buf);
@@ -3642,8 +3790,12 @@ pub fn launch(args: &QemuLaunchArgs) -> anyhow::Result<()> {
         ssh_port,
         large_guest,
         false,
-        true,
-        args.fast,
+        SerialMode::Interactive,
+        if args.fast {
+            ArmTcg::Fast
+        } else {
+            ArmTcg::Standard
+        },
         args.x86_block_image.as_deref(),
         args.x86_block_write,
         None,
@@ -4048,7 +4200,12 @@ pub(crate) fn sel4_sdk_path() -> anyhow::Result<PathBuf> {
             .trim()
             .to_owned()
     });
-    Ok(PathBuf::from(home).join(format!(".cache/agentos/microkit-sdk-{version}")))
+    let suffix = if version == include_str!("../../tools/sdk/default-version").trim() {
+        "-four-board"
+    } else {
+        ""
+    };
+    Ok(PathBuf::from(home).join(format!(".cache/agentos/microkit-sdk-{version}{suffix}")))
 }
 
 fn attach_profile_media(
@@ -4122,6 +4279,32 @@ fn validate_x86_distinct_media(primary: &Path, secondary: &Path) -> anyhow::Resu
     Ok(())
 }
 
+// The board tests create their own process groups. On Linux a killed
+// launcher cannot run ChildGuard::drop, so also bind the child to its
+// spawning thread. Keep the post-fork hook allocation-free. The parent
+// check closes the gap between fork and installing the death signal.
+#[cfg(target_os = "linux")]
+pub(crate) fn bind_to_launcher(cmd: &mut std::process::Command) {
+    unsafe {
+        let parent = libc::getpid();
+        cmd.pre_exec(move || {
+            if libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL) != 0 {
+                return Err(std::io::Error::last_os_error());
+            }
+            if libc::getppid() != parent {
+                return Err(std::io::ErrorKind::Interrupted.into());
+            }
+            Ok(())
+        });
+    }
+}
+
+pub(crate) enum SerialMode<'a> {
+    Capture,
+    Interactive,
+    ChildProbe(&'a mut trace_capture::Pump),
+}
+
 pub(crate) fn spawn_qemu_with_guest(
     board: &str,
     repo_root: &Path,
@@ -4132,14 +4315,23 @@ pub(crate) fn spawn_qemu_with_guest(
     ssh_port: u16,
     large_guest: bool,
     capture_net: bool,
-    interactive_serial: bool,
-    fast: bool,
+    serial_mode: SerialMode<'_>,
+    arm_tcg: ArmTcg,
     x86_block_image: Option<&Path>,
     x86_block_write: bool,
     x86_secondary_block: Option<(&Path, bool)>,
     display: bool,
     x86_cc: bool,
 ) -> anyhow::Result<std::process::Child> {
+    let interactive_serial = matches!(serial_mode, SerialMode::Interactive);
+    anyhow::ensure!(
+        !matches!(serial_mode, SerialMode::ChildProbe(_))
+            || (board == "qemu_virt_aarch64"
+                && profile.is_none()
+                && scenario.is_none()
+                && !capture_net),
+        "child probe requires a standalone Arm board"
+    );
     anyhow::ensure!(
         !display || matches!(board, "qemu_virt_aarch64" | "x86_64_generic_vtx"),
         "display qualification requires AArch64 ramfb or x86 virtio-GPU"
@@ -4192,14 +4384,16 @@ pub(crate) fn spawn_qemu_with_guest(
             // Keep the SDK-qualified CPU model even in fast mode. QEMU's
             // evolving "max" feature set can leave this seL4 image in idle
             // before the root task starts. Fast mode changes TCG threading.
-            let cpu = if use_kvm { "host" } else { "cortex-a57" };
-            let serial = if interactive_serial {
+            let cpu = if use_kvm { "host" } else { arm_tcg.cpu() };
+            let mut c = std::process::Command::new("qemu-system-aarch64");
+            let serial = if let SerialMode::ChildProbe(pump) = serial_mode {
+                serial_capture_socket(&mut c, log_path, pump)?
+            } else if interactive_serial {
                 // Multiplex the monitor so the advertised Ctrl-A X exit works.
                 String::from("mon:stdio")
             } else {
                 format!("file:{}", log_path.display())
             };
-            let mut c = std::process::Command::new("qemu-system-aarch64");
             if display {
                 c.arg("-device").arg("ramfb,id=display0");
                 c.arg("-qmp").arg(format!(
@@ -4265,8 +4459,8 @@ pub(crate) fn spawn_qemu_with_guest(
                 ));
             if use_kvm {
                 c.arg("-enable-kvm");
-            } else if fast {
-                c.args(["-accel", "tcg,thread=multi"]);
+            } else if let Some(accelerator) = arm_tcg.accelerator() {
+                c.args(["-accel", accelerator]);
             }
             /*
              * Page-isolated host transport owned by net_pd. Every guest sees
@@ -4423,7 +4617,13 @@ pub(crate) fn spawn_qemu_with_guest(
                 .arg("-cpu")
                 // Qualification runs on this host and is never migrated.
                 // Keep invariant TSC visible for the VMM's virtual timers.
-                .arg("host,migratable=off")
+                .arg(
+                    if std::env::var("AOS_TEST_HIDE_POPCNT").as_deref() == Ok("1") {
+                        "host,migratable=off,-popcnt"
+                    } else {
+                        "host,migratable=off"
+                    },
+                )
                 .arg("-m")
                 // Reserve room for the bounded 2 GiB guest plus native PDs.
                 .arg("4G")
@@ -4510,6 +4710,10 @@ pub(crate) fn spawn_qemu_with_guest(
         ));
     }
 
+    #[cfg(target_os = "linux")]
+    if !interactive_serial {
+        bind_to_launcher(&mut cmd);
+    }
     let child = if interactive_serial {
         cmd.stdin(Stdio::inherit())
             .stdout(Stdio::inherit())
@@ -5256,7 +5460,7 @@ fn x86_linux_login_probe(
     stream.set_nonblocking(true)?;
     let mut writer = stream.try_clone()?;
     let mut send = |bytes: &[u8]| writer.write_all(bytes);
-    x86_linux_login_reader_with_artifacts(
+    let proof = x86_linux_login_reader_with_artifacts(
         |chunk| stream.read(chunk),
         log_path,
         log_path,
@@ -5264,7 +5468,29 @@ fn x86_linux_login_probe(
         ssh,
         profile,
         Some(&mut send),
-    )
+    )?;
+    if let Ok(seconds) = std::env::var("AOS_TEST_MEDIA_LOAD") {
+        let rocky = match profile.map(|p| p.id.as_str()) {
+            Some("nixos-x86-64-pci") => false,
+            Some("rocky-x86-64-media") => true,
+            _ => anyhow::bail!("media load requires the NixOS PCI or Rocky installer profile"),
+        };
+        if let Some(trial) = seconds.strip_prefix("disk-") {
+            let observed =
+                qualification::media_disk::exercise(&mut stream, log_path, deadline, trial, rocky)?;
+            println!("[xtask:test] PCI disk witness {observed}");
+            return Ok("PCI disk challenge passed".into());
+        }
+        qualification::media_load::exercise(
+            &mut stream,
+            log_path,
+            deadline,
+            seconds.parse()?,
+            rocky,
+        )?;
+        return Ok(format!("PCI media load passed for {seconds}s"));
+    }
+    Ok(proof)
 }
 
 const X86_PROVISION_COMPLETE: &str = "agentos-x86-profile-provision-complete";
@@ -5311,6 +5537,67 @@ fn x86_provision_commands(profile: &HostProfilePlan, key: &Path) -> anyhow::Resu
     Ok(commands)
 }
 
+// Transfer only the two pinned RPMs over the already authenticated channel.
+fn send_rocky_packages(
+    key: &Path,
+    port: u16,
+    known: &Path,
+    deadline: Instant,
+) -> anyhow::Result<()> {
+    use std::io::Seek;
+    for (name, digest) in [
+        (
+            "old.rpm",
+            "c54b2c55264430eee2786fad79bd26c7a7c62204b1f7b568e5f097d850db9688",
+        ),
+        (
+            "new.rpm",
+            "ad1681c574bb2765e0f8ba1decb89513aa61568339db6e286c6816f944ba9532",
+        ),
+    ] {
+        let mut bytes = Vec::new();
+        std::fs::File::open(key.with_file_name(name))?
+            .take(65536)
+            .read_to_end(&mut bytes)?;
+        anyhow::ensure!(
+            format!("{:x}", Sha256::digest(&bytes)) == digest,
+            "unexpected Rocky RPM"
+        );
+        let mut input = tempfile::tempfile()?;
+        input.write_all(&bytes)?;
+        input.rewind()?;
+        let child = seeded_ssh_command(key, port, known, "root")
+            .arg(format!(
+                "cat > /root/{name} && echo '{digest}  /root/{name}' | sha256sum -c -"
+            ))
+            .stdin(input)
+            .spawn()?;
+        anyhow::ensure!(
+            wait_ssh_probe(child, deadline.saturating_duration_since(Instant::now()))?
+                .status
+                .success(),
+            "RPM staging failed"
+        );
+    }
+    Ok(())
+}
+
+fn x86_shutdown_received(log: &str, offset: usize) -> anyhow::Result<bool> {
+    let fresh = log
+        .get(offset..)
+        .context("target log truncated during poweroff")?;
+    anyhow::ensure!(
+        !log.contains("x86 VMX EPT proof FAILED"),
+        "VMX failure during poweroff"
+    );
+    Ok(fresh.split_inclusive('\n').any(|line| {
+        matches!(
+            line,
+            "[rt] x86 PCI guest entered ACPI S5\n" | "[rt] x86 PCI guest entered ACPI S5\r\n"
+        )
+    }))
+}
+
 fn x86_linux_login_reader_with_artifacts(
     mut read: impl FnMut(&mut [u8]) -> std::io::Result<usize>,
     target_log_path: &Path,
@@ -5332,7 +5619,8 @@ fn x86_linux_login_reader_with_artifacts(
     let mut transcript = Vec::new();
     let mut provision_commands: Option<Vec<Vec<u8>>> = None;
     let mut provision_echo_boundary = None;
-    let mut provision_waiting: Option<usize> = None;
+    let mut provision_waiting: Option<(usize, usize)> = None;
+    let mut shutdown = None;
     let started = Instant::now();
     let mut interaction_fires = profile
         .map(|profile| vec![0u8; profile.console.interaction.len()])
@@ -5355,6 +5643,13 @@ fn x86_linux_login_reader_with_artifacts(
             "Intel VMM reported a target failure; see {}",
             target_log_path.display()
         );
+        if let Some((offset, ref proof)) = shutdown {
+            if x86_shutdown_received(&target_log, offset)? {
+                return Ok(format!(
+                    "{proof}; profile functional SSH session passed; guest poweroff observed"
+                ));
+            }
+        }
         let mut chunk = [0u8; 4096];
         match read(&mut chunk) {
             Ok(0) => anyhow::bail!("Intel Linux console closed before login"),
@@ -5366,12 +5661,37 @@ fn x86_linux_login_reader_with_artifacts(
                     "Intel Linux console exceeds 1 MiB"
                 );
                 let text = String::from_utf8_lossy(&transcript);
+                // Keep a bounded stack trace after an Oops. Tail bytes never
+                // drive console interactions or satisfy login assertions.
+                if text.contains("Oops:") {
+                    let until = deadline.min(Instant::now() + Duration::from_secs(3));
+                    let mut left = (1024 * 1024 - transcript.len()).min(16 * 1024);
+                    while left > 0 && Instant::now() < until {
+                        let limit = left.min(chunk.len());
+                        match read(&mut chunk[..limit]) {
+                            Ok(0) => break,
+                            Ok(n) => {
+                                transcript_file.write_all(&chunk[..n])?;
+                                left -= n;
+                            }
+                            Err(e)
+                                if matches!(
+                                    e.kind(),
+                                    std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
+                                ) =>
+                            {
+                                std::thread::sleep(Duration::from_millis(5));
+                            }
+                            Err(_) => break,
+                        }
+                    }
+                    anyhow::bail!("Intel Linux boot failed; see {}", transcript_path.display());
+                }
                 anyhow::ensure!(
                     !text.contains("Kernel panic")
                         && !text.contains("Entering emergency mode")
                         && !text.contains("segfault at ")
                         && !text.contains("general protection fault")
-                        && !text.contains("Oops:")
                         && !text.contains("reboot: Restarting system")
                         && !text.contains("reboot: System halted"),
                     "Intel Linux boot failed; see {}",
@@ -5383,7 +5703,15 @@ fn x86_linux_login_reader_with_artifacts(
                     "Intel profile provisioning failed; see {}",
                     transcript_path.display()
                 );
-                let provision_complete = text.contains(X86_PROVISION_COMPLETE);
+                // A guest banner or an old command's output must never satisfy
+                // a media probe or a later provisioning step.
+                let provision_complete = provision_waiting.is_some_and(|(index, start)| {
+                    provision_commands.as_ref().is_some_and(|commands| {
+                        index + 1 == commands.len()
+                            && String::from_utf8_lossy(&transcript[start..])
+                                .contains(X86_PROVISION_COMPLETE)
+                    })
+                });
                 if provision_complete {
                     let needs_ssh = profile.is_some_and(|profile| {
                         profile.test.iter().any(|step| step.action == "wait-ssh")
@@ -5394,14 +5722,16 @@ fn x86_linux_login_reader_with_artifacts(
                 }
                 if let Some(commands) = provision_commands.as_ref().filter(|_| !provision_complete)
                 {
-                    if let Some(index) = provision_waiting {
+                    if let Some((index, start)) = provision_waiting {
                         let marker = format!("agentos-x86-provision-{index}-ok");
-                        if text.contains(&marker) && index + 1 < commands.len() {
+                        if String::from_utf8_lossy(&transcript[start..]).contains(&marker)
+                            && index + 1 < commands.len()
+                        {
                             send.as_mut()
                                 .context("Intel profile console provisioning has no input path")?(
                                 &commands[index + 1],
                             )?;
-                            provision_waiting = Some(index + 1);
+                            provision_waiting = Some((index + 1, transcript.len()));
                         }
                     } else if provision_echo_boundary.is_some_and(|boundary| {
                         String::from_utf8_lossy(&transcript[boundary..])
@@ -5411,8 +5741,11 @@ fn x86_linux_login_reader_with_artifacts(
                             .context("Intel profile console provisioning has no input path")?(
                             &commands[0],
                         )?;
-                        provision_waiting = Some(0);
+                        provision_waiting = Some((0, transcript.len()));
                     }
+                    continue;
+                }
+                if shutdown.is_some() {
                     continue;
                 }
                 if x86_console_ready(&text, profile) {
@@ -5451,13 +5784,80 @@ fn x86_linux_login_reader_with_artifacts(
                             key, port, &host_key, log_path, deadline, account, "x86_64", None,
                         )?;
                         if let Some(profile) = profile {
+                            let known = log_path.with_extension("known_hosts");
+                            if matches!(
+                                profile.id.as_str(),
+                                "rocky-x86-64-session" | "rocky-x86-64-efi-session"
+                            ) {
+                                send_rocky_packages(key, port, &known, deadline)?;
+                            }
                             guest_session::prove(
                                 profile,
                                 key,
                                 port,
-                                Some(&log_path.with_extension("known_hosts")),
+                                Some(&known),
                                 deadline.saturating_duration_since(Instant::now()),
                             )?;
+                            if matches!(
+                                profile.id.as_str(),
+                                "rocky-x86-64-session"
+                                    | "rocky-x86-64-restart"
+                                    | "nixos-x86-64-session"
+                                    | "nixos-x86-64-restart"
+                                    | "nixos-x86-64-efi-session"
+                                    | "nixos-x86-64-efi-restart"
+                                    | "rocky-x86-64-efi-session"
+                                    | "rocky-x86-64-efi-restart"
+                            ) {
+                                if let Ok(stage) = std::env::var("AOS_NIXOS_STAGE") {
+                                    anyhow::ensure!(
+                                        qualification::nix_kernel::enabled()
+                                            && matches!(
+                                                profile.id.as_str(),
+                                                "nixos-x86-64-efi-session"
+                                                    | "nixos-x86-64-efi-restart"
+                                            ),
+                                        "unexpected NixOS kernel trial"
+                                    );
+                                    qualification::nix_kernel::prove(
+                                        &stage, key, port, &known, deadline,
+                                    )?;
+                                }
+                                if std::env::var_os("AOS_GRUB_EXPECT").is_some() {
+                                    qualification::grub::prove(
+                                        key, port, &known, account, deadline,
+                                    )?;
+                                }
+                                if let Ok(stage) = std::env::var("AOS_ROCKY_STAGE") {
+                                    anyhow::ensure!(
+                                        matches!(
+                                            profile.id.as_str(),
+                                            "rocky-x86-64-efi-session" | "rocky-x86-64-efi-restart"
+                                        ) && qualification::rocky_kernel::enabled(),
+                                        "unexpected kernel trial"
+                                    );
+                                    qualification::rocky_kernel::prove(
+                                        &stage, key, port, &known, deadline,
+                                    )?;
+                                }
+                                let offset = std::fs::read(target_log_path)?.len();
+                                // Let the pinned SSH channel acknowledge the timer before
+                                // systemd stops sshd. Require the independent S5 report too.
+                                let child = seeded_ssh_command(key, port, &known, account)
+                                    .arg(r#"sync && systemd-run --unit=agentos-test-poweroff --on-active=5s --timer-property=AccuracySec=1s "$(command -v systemctl)" --no-block poweroff"#)
+                                    .stdin(std::process::Stdio::null())
+                                    .spawn()?;
+                                let result = wait_ssh_probe(
+                                    child,
+                                    deadline.saturating_duration_since(Instant::now()),
+                                )?;
+                                anyhow::ensure!(
+                                    result.status.success(),
+                                    "guest poweroff request failed"
+                                );
+                                shutdown = Some((offset, proof));
+                                continue;
+                            }
                             return Ok(format!("{proof}; profile functional SSH session passed"));
                         }
                         return Ok(proof);
@@ -5872,6 +6272,11 @@ fn qemu_netdev_arg(
     scenario: Option<&HostScenarioPlan>,
 ) -> anyhow::Result<String> {
     if let Some(scenario) = scenario {
+        // Both managed Buildroot NICs are exercised through the CC console.
+        // Never bind a host SSH listener for these isolated initramfs probes.
+        if scenario.id == "vnet-dual-buildroot" {
+            return Ok("user,id=net0,restrict=on".to_owned());
+        }
         for guest in &scenario.guests {
             ensure_host_port_available(guest.ssh_host_port)?;
         }
@@ -6419,8 +6824,1315 @@ fn verify_trust_anchor_probe(
     }
 }
 
+const GIFT_WITHDRAWN: &str =
+    "[child-spawn-parent] OK: gift mapping and child slot removed before validation";
+const GIFT_WRITE_FAULT: &str = "[rt] child-spawn: revoked gift write fault verified";
+const WITHHELD_READ_FAULT: &str = "[rt] child-spawn: expected withheld-page fault verified";
+
+const FIXED_PRESSURE: &str =
+    "[child-spawn-parent] OK: 100 groups of 60 chunks, no 61st chunk, boundary slots revoked";
+
+const CHILD_AUTHORITY: &[&str] = &[
+    "[child-spawn-parent] OK: foreign slot and malformed status denied, 100 serial reply pairs under pressure",
+    "[child-spawn-parent] OK: 100 pool exhaustion and revocation cycles, absent stale caps and clean pages",
+    "[child-spawn-parent] OK: endowment failed, child never started, ledger empty",
+    "[child-spawn-parent] OK: child used endowment, response and paddr verified",
+    "[rt] child-spawn: root installed child fault handler",
+    "pd=child_spawn_child index=1 untyped=0 tcb=0 endpoint=0 notification=1 \
+     cnode=0 frame=1 vspace=0 irq_handler=0 sched_context=0 reply=0 other=0",
+    "[child-spawn-parent] OK: ledger reports 1 child, 2 endowed capabilities",
+];
+
+const PAIR_SIGNALS: &str = "[child-spawn-parent] paired trace publication 100 signals";
+const ADJACENT_WINDOWS: &str = "[child-spawn-parent] contiguous 65-call windows";
+const BATCH_COMPLETE: &str = "[child-spawn-parent] OK: 100 ordered batches of 64 status outcomes";
+
+fn check_fixed_pressure(log: &str, fixed: bool) -> anyhow::Result<()> {
+    check_pressure_marker(log, fixed, PAIR_SIGNALS)
+}
+
+fn check_pressure_marker(log: &str, fixed: bool, signal_marker: &str) -> anyhow::Result<()> {
+    anyhow::ensure!(
+        log.lines()
+            .filter(|line| line.starts_with("[child-spawn-parent] OK: 100 groups "))
+            .eq(fixed.then_some(FIXED_PRESSURE)),
+        "missing, duplicate or unexpected fixed pressure evidence"
+    );
+    if fixed {
+        let mut markers = log.lines().filter(|line| {
+            [
+                signal_marker,
+                FIXED_PRESSURE,
+                ADJACENT_WINDOWS,
+                BATCH_COMPLETE,
+            ]
+            .contains(line)
+        });
+        let signals = markers.next();
+        let pressure = markers.next();
+        let mut batch = markers.next();
+        if batch == Some(ADJACENT_WINDOWS) {
+            batch = markers.next();
+        }
+        anyhow::ensure!(
+            signals == Some(signal_marker)
+                && pressure == Some(FIXED_PRESSURE)
+                && batch == Some(BATCH_COMPLETE)
+                && markers.next().is_none(),
+            "misplaced fixed pressure evidence"
+        );
+    }
+    Ok(())
+}
+
+fn check_child_authority(log: &str, late_write: bool) -> anyhow::Result<()> {
+    check_child_handoff(log, late_write)?;
+    for &marker in CHILD_AUTHORITY {
+        anyhow::ensure!(
+            log.lines().filter(|line| *line == marker).count() == 1,
+            "missing or duplicate child authority evidence for {marker}"
+        );
+    }
+    anyhow::ensure!(
+        !log.lines()
+            .any(|line| line.starts_with("[child-spawn-parent] FAIL"))
+            && log
+                .lines()
+                .filter(|line| line.starts_with("pd=child_spawn_child "))
+                .count()
+                == 1,
+        "conflicting child authority evidence"
+    );
+    Ok(())
+}
+
+fn check_child_handoff(log: &str, late_write: bool) -> anyhow::Result<()> {
+    for (marker, expected) in [
+        (GIFT_WITHDRAWN, true),
+        (GIFT_WRITE_FAULT, late_write),
+        (WITHHELD_READ_FAULT, !late_write),
+    ] {
+        anyhow::ensure!(
+            log.lines().filter(|line| *line == marker).count() == usize::from(expected),
+            "missing, duplicate or conflicting child handoff evidence for {marker}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn child_handoff_requires_one_matching_fault() {
+    for (late, fault) in [(false, WITHHELD_READ_FAULT), (true, GIFT_WRITE_FAULT)] {
+        let valid = format!("{fault}\n{GIFT_WITHDRAWN}");
+        assert!(check_child_handoff(&valid, late).is_ok());
+        assert!(check_child_handoff(&valid, !late).is_err());
+        for bad in [fault, GIFT_WITHDRAWN, GIFT_WRITE_FAULT, WITHHELD_READ_FAULT] {
+            assert!(check_child_handoff(bad, late).is_err());
+            assert!(check_child_handoff(&format!("{valid}\n{bad}"), late).is_err());
+        }
+    }
+}
+
+struct ChildEvidence {
+    markers: String,
+    costs: serde_json::Value,
+    serial: String,
+}
+
+// The last required ledger marker precedes park(). Its line ending may
+// still be in flight when the polling thread sees the complete marker.
+fn check_final_child_capture(live: &str, saved: &str) -> anyhow::Result<()> {
+    anyhow::ensure!(
+        !saved.contains("[child-spawn-parent] FAIL"),
+        "late child failure in final capture"
+    );
+    anyhow::ensure!(
+        matches!(saved.strip_prefix(live), Some("" | "\n" | "\r\n")),
+        "final child capture differs from live evidence"
+    );
+    Ok(())
+}
+
+#[test]
+fn child_capture_rejects_changes_during_teardown() {
+    let live = "peer-ticks 1 2 3\nledger";
+    for suffix in ["", "\n", "\r\n"] {
+        assert!(check_final_child_capture(live, &format!("{live}{suffix}")).is_ok());
+    }
+    for saved in [
+        live.replace("1 2", "1 3"),
+        live[..live.len() - 1].to_owned(),
+        format!("{live}\npeer-ticks 1 2 3\n"),
+        format!("{live}\n[child-spawn-parent] FAIL late\n"),
+    ] {
+        assert!(check_final_child_capture(live, &saved).is_err());
+    }
+    let raced = "[child-spawn-parent] FAIL after poll";
+    assert!(check_final_child_capture(raced, raced).is_err());
+}
+
+fn check_child_spawn(
+    log_path: &Path,
+    qemu: &mut Child,
+    pump: &trace_capture::Pump,
+    timeout: Duration,
+    short: bool,
+    late_write: bool,
+) -> anyhow::Result<ChildEvidence> {
+    // T6 run-time child domain creation
+    // (tests/child-spawn/{parent,child}_pd.c). Four probes, in the
+    // order the parent runs them:
+    //
+    //   Probe 3 -- the deliberately doomed spawn (its endowment names
+    //     an empty slot) is refused at the endowment step, leaves
+    //     nothing staged, never signals, and records nothing.
+    //   Probe 1 -- the real child reads the exact pattern from the
+    //     endowed frame, invokes its endowed FRAME CAPABILITY
+    //     (seL4_ARM_Page_GetAddress) and reports a physical address
+    //     the parent independently confirms, then signals through its
+    //     endowed Signal-only Notification.
+    //   Probe 2 -- either a read of the withheld page or a store to
+    //     the withdrawn gift faults. The marker is emitted by the
+    //     ROOT TASK's fault oracle (main.c's AGENTOS_CHILD_SPAWN_TEST
+    //     ROOT_PROBE_* block) after matching the exact badge, address
+    //     and direction, so neither a timeout nor an unrelated fault
+    //     can satisfy it. The badged endpoint the oracle keys on is
+    //     installed on the CHILD's TCB by root, from root's own
+    //     CSpace: no PD holds a capability to root's fault endpoint,
+    //     so the marker cannot be produced by a message a PD
+    //     composes -- only by a real kernel fault IPC. (Stripping
+    //     send rights from a copy handed to the parent was tried and
+    //     is rejected: MCS validFaultHandler() requires Send plus
+    //     Grant or GrantReply.) The residual is that the parent
+    //     chooses which of its threads it presents to root's
+    //     installer, so the marker proves a real fault by a thread
+    //     the parent created, not specifically by the child; see the
+    //     oracle comment in main.c. Step 5 of the task brief (endow
+    //     the withheld page too, rebuild, watch this command FAIL on
+    //     exactly this marker) is what establishes that it is not
+    //     vacuous.
+    //   Probe 4 -- the endowment-delta ledger, rendered through T4's
+    //     own authority formatter. The pd= line is asserted verbatim:
+    //     a row for the child with exactly one notification and one
+    //     frame and nothing else. It is a report, not a proof --
+    //     see platform/endow_ledger.h.
+    let profile = if short {
+        "[child-spawn-parent] short serial profile 5000/500000 us"
+    } else if trace_batch_enabled() {
+        "[child-spawn-parent] OK: 100 ordered batches of 64 status outcomes"
+    } else {
+        "[child-spawn-parent] default scheduler profile"
+    };
+    let mut required = vec![
+        "[child-spawn-parent] OK: 100 paired serial samples below one second at 62500000 Hz",
+        profile,
+        "[child_spawn_parent]\x1b[0m producer reports incomplete writes=0x00000020",
+        "[child_spawn_parent]\x1b[0m service progressed during stall and trace recovered",
+        GIFT_WITHDRAWN,
+        if late_write {
+            GIFT_WRITE_FAULT
+        } else {
+            WITHHELD_READ_FAULT
+        },
+    ];
+    required.extend_from_slice(CHILD_AUTHORITY);
+    if native_tile_enabled() {
+        required.push(NATIVE_TILE_COMPLETE);
+    }
+    let early = trace_early();
+    let fixed_pressure = early
+        || trace_slices::enabled()
+        || trace_equal_work::enabled()
+        || matches!(std::env::var("AOS_TRACE_BATCH").as_deref(), Ok("2" | "3"));
+    if fixed_pressure {
+        required.push(FIXED_PRESSURE);
+    }
+    wait_for_all_markers_unless(
+        log_path,
+        Some((pump, "[child-spawn-parent] FAIL")),
+        &required,
+        timeout,
+        qemu,
+    )
+    .and_then(|markers| {
+        let log = trace_capture::read(log_path)?;
+        anyhow::ensure!(
+            log.lines()
+                .any(|line| line == "[cc_pd] STATUS after FEAT_OK write=0x000000000000000b"),
+            "missing complete CC startup status line"
+        );
+        check_child_authority(&log, late_write)?;
+        if native_tile_enabled() {
+            check_native_tiles(&log)?;
+        }
+        if early {
+            check_pressure_marker(&log, true, trace_wake::FINAL)?;
+        } else {
+            check_fixed_pressure(&log, fixed_pressure)?;
+        }
+        for (marker, expected) in [
+            (
+                "[child-spawn-parent] OK: serial quota denied and capacity restored",
+                !trace_batch_enabled() || serial_rx_test(),
+            ),
+            (
+                "[child-spawn-parent] OK: malformed headers denied, slot intact",
+                !trace_batch_enabled() || serial_rx_test(),
+            ),
+            (
+                "[child-spawn-parent] OK: serial input denied",
+                !trace_batch_enabled(),
+            ),
+            (
+                "[child-spawn-parent] OK: serial configuration denied",
+                !trace_batch_enabled() || serial_rx_test(),
+            ),
+        ] {
+            anyhow::ensure!(
+                log.lines().filter(|line| *line == marker).count() == usize::from(expected),
+                "missing, duplicate or unexpected diagnostic serial authority result for {marker}"
+            );
+        }
+        if short {
+            for marker in [
+                "[rt] short parent SC configured",
+                "[rt] short serial SC configured",
+            ] {
+                anyhow::ensure!(
+                    log.lines().filter(|line| *line == marker).count() == 1,
+                    "missing or duplicate scheduling evidence: {marker}"
+                );
+            }
+        } else if !trace_batch_enabled() {
+            anyhow::ensure!(
+                normal_child_binding(&log),
+                "missing or conflicting default serial scheduling evidence"
+            );
+        }
+        if serial_rx_test() {
+            check_rx_pressure(&log, serial_rx_pressure())?;
+            anyhow::ensure!(
+                log.lines()
+                    .filter(|line| *line == "[child-spawn-parent] lab private serial page intact")
+                    .count()
+                    == 1,
+                "missing or duplicate serial transfer isolation evidence"
+            );
+            let phases = log.lines().filter_map(|line| {
+                line.strip_prefix("[child-spawn-parent] lab ")?
+                    .strip_suffix(" IRQ payload OK")
+            });
+            anyhow::ensure!(
+                phases.eq(["first", "second", "overflow", "recovery"]),
+                "missing, duplicate or unordered IRQ payload receipts"
+            );
+        }
+        let costs = live_peer_costs(&log, trace_paired())?;
+        if let Some(report) = trace_slices::check(&log, trace_slices::enabled())? {
+            println!("[xtask:test] diagnostic batch slices {report}");
+        }
+        if let Some(report) = trace_equal_work::check(&log, trace_equal_work::enabled())? {
+            println!("[xtask:test] diagnostic equal work {report}");
+        }
+        anyhow::ensure!(
+            !trace_paired() || costs.get("direct_components").is_some(),
+            "missing paired IPC intervals"
+        );
+        println!("[xtask:test] peer timing {costs}");
+        if trace_batch_enabled() {
+            live_trace_schedule(&log)?;
+            verify_trace_refills(&log)?;
+            verify_status_receipt(&log)?;
+            verify_idle_slot(&log, fixed_pressure)?;
+            check_pressure_order(&log)?;
+            println!("[xtask:test] batch timing {}", batch_costs(&log)?);
+            if early {
+                let (signals, consumed) = trace_wake::counts(&log)?;
+                anyhow::ensure!(consumed > 0, "no early consumption observed");
+                println!("[xtask:test] early signals={signals} consumed={consumed}");
+            }
+            if let Some(paired) = notification_costs(&log, trace_paired(), trace_adjacent(), early)?
+            {
+                println!("[xtask:test] paired timing {paired}");
+            }
+        }
+        Ok(ChildEvidence {
+            markers,
+            costs,
+            serial: log,
+        })
+    })
+}
+
+const NORMAL_CHILD_BINDING: &str =
+    "[rt] serial 5000/500000 parent 2500/250000 us bound priorities 225/150";
+
+// Both current profiles must exclude independent scheduling overrides.
+// Historical experiments match their own markers in dedicated readers.
+fn alternate_child_schedule(line: &str) -> bool {
+    line.starts_with("[rt] lab ")
+        || line.starts_with("[rt] short parent SC")
+        || line.starts_with("[rt] short serial SC")
+}
+
+fn serial_parent_schedule(line: &str) -> bool {
+    line.starts_with("[rt] serial ") && line.contains(" parent ")
+}
+
+fn normal_child_binding(log: &str) -> bool {
+    log.lines()
+        .filter(|line| {
+            serial_parent_schedule(line)
+                || alternate_child_schedule(line)
+                || line.starts_with("[rt] trace SC")
+                || line.contains("trace refills")
+        })
+        .eq([NORMAL_CHILD_BINDING])
+}
+
+#[test]
+fn ordinary_child_requires_unique_current_binding() {
+    assert!(normal_child_binding(NORMAL_CHILD_BINDING));
+    assert!(!normal_child_binding(""));
+    for conflicting in [
+        NORMAL_CHILD_BINDING,
+        "[rt] serial 5000/500000 parent 10000/1000000 us",
+        "[rt] short parent SC configured",
+        "[rt] short serial SC configured",
+        TRACE_REFILLS,
+        "[rt] trace SC bound parent serial collector 2000/50000 us extra refills priorities 150/225/235",
+    ] {
+        assert!(!normal_child_binding(&format!(
+            "{NORMAL_CHILD_BINDING}\n{conflicting}"
+        )));
+    }
+    for part in ["5000/500000", "2500/250000", "bound", "225/150"] {
+        assert!(!normal_child_binding(
+            &NORMAL_CHILD_BINDING.replace(part, "wrong")
+        ));
+    }
+}
+
+#[test]
+fn pressure_profile_selection_is_explicit() {
+    use clap::Parser;
+    #[derive(Parser)]
+    struct TestCli {
+        #[command(flatten)]
+        args: TestArgs,
+    }
+    let parse = |flags: &[&str]| {
+        TestCli::try_parse_from(
+            ["test", "--assert-child-spawn", "--guest-os", "none"]
+                .into_iter()
+                .chain(flags.iter().copied()),
+        )
+        .map(|cli| cli.args.peer_pressure)
+    };
+    assert_eq!(parse(&[]).unwrap(), None);
+    assert_eq!(
+        parse(&["--peer-pressure"]).unwrap(),
+        Some(PeerPressure::Short)
+    );
+    assert_eq!(
+        parse(&["--peer-pressure=ordinary"]).unwrap(),
+        Some(PeerPressure::Ordinary)
+    );
+    assert!(parse(&["--peer-pressure=other"]).is_err());
+    for flag in [
+        "--no-build",
+        "--keep-running",
+        "--child-late-write",
+        "--peer-pressure",
+    ] {
+        assert!(parse(&["--peer-pressure=ordinary", flag]).is_err());
+    }
+}
+fn peer_pressure(root: &Path, timeout: Duration, profile: PeerPressure) -> anyhow::Result<()> {
+    let short = profile == PeerPressure::Short;
+    use std::os::unix::fs::PermissionsExt;
+    let evidence = root.join("_build/evidence");
+    std::fs::create_dir_all(&evidence)?;
+    let dir = tempfile::Builder::new()
+        .prefix("peer-pressure-")
+        .tempdir_in(evidence)?
+        .keep();
+    println!("[xtask:test] pressure evidence {}", dir.display());
+    let build = root.join("_build/qemu_virt_aarch64");
+    let hashes = || -> anyhow::Result<_> {
+        Ok([
+            sha256_file(&build.join("loader.elf"))?,
+            sha256_file(&build.join("agentos.img"))?,
+        ])
+    };
+    let images = hashes()?;
+    let mut rows = Vec::new();
+    for wave in 1..=3 {
+        let sockets = tempfile::Builder::new()
+            .prefix("agentos-cc-")
+            .permissions(std::fs::Permissions::from_mode(0o700))
+            .tempdir_in("/tmp")?;
+        let mut boards = Vec::new();
+        for slot in 1..=8 {
+            let log = dir.join(format!("wave-{wave}-{slot}.log"));
+            let mut pump = trace_capture::Pump::default();
+            let socket = sockets.path().join(format!("{slot}.sock"));
+            let child = spawn_qemu_with_guest(
+                "qemu_virt_aarch64",
+                root,
+                &log,
+                &socket,
+                None,
+                None,
+                0,
+                false,
+                false,
+                SerialMode::ChildProbe(&mut pump),
+                ArmTcg::Standard,
+                None,
+                false,
+                None,
+                false,
+                false,
+            )?;
+            boards.push((slot, log, pump, ChildGuard::new(child)));
+        }
+        std::thread::scope(|scope| {
+            let jobs: Vec<_> = boards
+                .into_iter()
+                .map(|(slot, log, pump, mut child)| {
+                    scope.spawn(move || {
+                        let start = Instant::now();
+                        let result =
+                            check_child_spawn(&log, &mut child, &pump, timeout, short, false);
+                        let result = result.and_then(|value| pump.ensure_live().map(|()| value));
+                        drop(child);
+                        let result = pump.finish().and(result);
+                        let result = result.and_then(|evidence| {
+                            check_final_child_capture(
+                                &evidence.serial,
+                                &trace_capture::read(&log)?,
+                            )?;
+                            Ok(evidence.costs)
+                        });
+                        let mut row = serde_json::json!({"wave":wave,"slot":slot,
+                        "elapsed_ms":start.elapsed().as_millis(),"passed":result.is_ok()});
+                        match result {
+                            Ok(costs) => row["timing"] = costs,
+                            Err(e) => row["error"] = format!("{e:#}").into(),
+                        }
+                        row
+                    })
+                })
+                .collect();
+            for job in jobs {
+                rows.push(
+                    job.join()
+                        .map_err(|_| anyhow::anyhow!("pressure worker panicked"))?,
+                );
+            }
+            Ok::<_, anyhow::Error>(())
+        })?;
+        let stable = hashes()? == images;
+        let passed = stable && rows.iter().all(|row| row["passed"] == true);
+        let report = serde_json::json!({"loader":images[0],"image":images[1],"stable":stable,
+            "profile":if short {"short"} else {"ordinary"},
+            "passed":passed && rows.len()==24,"runs":rows});
+        std::fs::write(dir.join("report.json"), serde_json::to_vec_pretty(&report)?)?;
+        anyhow::ensure!(
+            passed,
+            "failed peer pressure wave {wave}, see {}",
+            dir.display()
+        );
+        println!("[xtask:test] pressure wave {wave} passed");
+    }
+    Ok(())
+}
+
+const TRACE_BOUND: &str = "[rt] trace SC bound parent serial collector 2000/50000 us extra refills priorities 150/225/235";
+const TRACE_REFILLS: &str = "[rt] trace refills 56/56/56 flags 0/0/0";
+
+// Older scheduling records reported priorities without the configured
+// refill counts. Keep that evidence distinct when replaying old captures.
+fn verify_trace_refills(log: &str) -> anyhow::Result<()> {
+    let mut lines = log.lines();
+    anyhow::ensure!(
+        !log.lines()
+            .any(|line| alternate_child_schedule(line) || serial_parent_schedule(line))
+            && lines.find(|line| line.contains("trace refills")) == Some(TRACE_REFILLS)
+            && lines.next() == Some(TRACE_BOUND)
+            && !lines.any(|line| line.contains("trace refills")),
+        "missing, conflicting or misplaced pressure refill evidence"
+    );
+    Ok(())
+}
+
+#[test]
+fn conflicting_root_schedules_cannot_qualify() {
+    let done = "[child-spawn-parent] OK: 100 ordered batches of 64 status outcomes";
+    let installed = "[rt] child-spawn: root installed child fault handler";
+    let valid = format!("{done}\n{TRACE_REFILLS}\n{TRACE_BOUND}\n{installed}");
+    let accepts = |log: &str| live_trace_schedule(log).is_ok() && verify_trace_refills(log).is_ok();
+    assert!(accepts(&valid));
+    for other in [
+        "[rt] lab serial IRQ budget bound",
+        "[rt] lab serial IRQ budget bound sporadic",
+        "[rt] lab priorities 150 155 235",
+        "[rt] short parent SC configured",
+        "[rt] serial 2000/50000 parent 2500/250000 us bound priorities 225/150",
+    ] {
+        let profiles: [(&str, fn(&str) -> bool); 2] = [
+            (&valid, accepts),
+            (NORMAL_CHILD_BINDING, normal_child_binding),
+        ];
+        for (record, check) in profiles {
+            for log in [format!("{other}\n{record}"), format!("{record}\n{other}")] {
+                assert!(!check(&log), "accepted conflicting schedule {log}");
+            }
+        }
+    }
+}
+
+#[test]
+fn pressure_refills_must_match_the_bound_profile() {
+    let valid = format!("{TRACE_REFILLS}\n{TRACE_BOUND}");
+    assert!(verify_trace_refills(&valid).is_ok());
+    for invalid in [
+        TRACE_BOUND.to_owned(),
+        format!("{TRACE_BOUND}\n{TRACE_REFILLS}"),
+        format!("{TRACE_REFILLS}\n{valid}"),
+        format!("{valid}\n{TRACE_REFILLS}"),
+        format!("echo {valid}"),
+        valid.replace("56/56/56", "8/32/56"),
+        valid.replace("0/0/0", "0/1/0"),
+        valid.replace("150/225/235", "150/220/235"),
+    ] {
+        assert!(verify_trace_refills(&invalid).is_err());
+    }
+}
+
+const STATUS_RECEIPT: &str = "[child-spawn-parent] PL011 status replies verified v1";
+
+const IDLE_RECEIPT: &str = "[child-spawn-parent] PL011 idle slot verified v1";
+
+// Only the fixed-pressure probe owns a slot with no writes or RX grant
+// throughout the measurement. Keep the earlier framing receipt distinct.
+fn verify_idle_slot(log: &str, fixed: bool) -> anyhow::Result<()> {
+    let events = log
+        .lines()
+        .filter(|line| line.contains("PL011 idle slot") || line.contains("PL011 status replies"));
+    anyhow::ensure!(
+        events.eq(fixed
+            .then_some(IDLE_RECEIPT)
+            .into_iter()
+            .chain([STATUS_RECEIPT])),
+        "missing, conflicting or misplaced idle slot evidence"
+    );
+    Ok(())
+}
+
+#[test]
+fn idle_slot_evidence_is_profile_specific() {
+    let valid = format!("{IDLE_RECEIPT}\n{STATUS_RECEIPT}");
+    assert!(verify_idle_slot(&valid, true).is_ok());
+    assert!(verify_idle_slot(&valid, false).is_err());
+    assert!(verify_idle_slot(STATUS_RECEIPT, false).is_ok());
+    for invalid in [
+        STATUS_RECEIPT.to_owned(),
+        format!("{STATUS_RECEIPT}\n{IDLE_RECEIPT}"),
+        format!("{IDLE_RECEIPT}\n{valid}"),
+        format!("echo {valid}"),
+        valid.replace("slot verified v1", "slot verified v2"),
+    ] {
+        assert!(verify_idle_slot(&invalid, true).is_err());
+    }
+}
+
+fn verify_status_receipt(log: &str) -> anyhow::Result<()> {
+    const DONE: &str =
+        "[child-spawn-parent] OK: 100 paired serial samples below one second at 62500000 Hz";
+    let mut seen = false;
+    let mut done = false;
+    for line in log.lines() {
+        if line.contains("PL011 status replies") {
+            anyhow::ensure!(
+                !seen && !done && line == STATUS_RECEIPT,
+                "invalid status receipt"
+            );
+            seen = true;
+        }
+        if line == DONE {
+            anyhow::ensure!(seen && !done, "missing or misplaced status receipt");
+            done = true;
+        }
+    }
+    anyhow::ensure!(done, "missing serial completion");
+    Ok(())
+}
+
+fn live_trace_schedule(log: &str) -> anyhow::Result<()> {
+    trace_schedule(log)?;
+    anyhow::ensure!(
+        log.lines().any(|line| line == TRACE_BOUND),
+        "missing pressure priority evidence"
+    );
+    Ok(())
+}
+
+fn trace_schedule(log: &str) -> anyhow::Result<()> {
+    const DONE: &str = "[child-spawn-parent] OK: 100 ordered batches of 64 status outcomes";
+    const BOUND: &str = "[rt] trace SC bound parent serial collector 2000/50000 us extra refills";
+    const INSTALLED: &str = "[rt] child-spawn: root installed child fault handler";
+    let mut events = log.lines().filter(|line| {
+        *line == DONE
+            || *line == INSTALLED
+            || line.starts_with("[rt] trace SC")
+            || line.starts_with("[rt] paired ")
+            || line.starts_with("[rt] short serial SC")
+            || line.starts_with("[rt] serial 5000/")
+    });
+    anyhow::ensure!(
+        events.next() == Some(DONE)
+            && matches!(events.next(), Some(BOUND | TRACE_BOUND))
+            && events.eq([INSTALLED]),
+        "missing, conflicting or misplaced pressure scheduling evidence"
+    );
+    Ok(())
+}
+
+fn serial_rx_test() -> bool {
+    matches!(std::env::var("AOS_TRACE_BATCH").as_deref(), Ok("4" | "5"))
+}
+
+fn serial_rx_pressure() -> bool {
+    std::env::var("AOS_TRACE_BATCH").as_deref() == Ok("5")
+}
+
+fn check_rx_pressure(log: &str, required: bool) -> anyhow::Result<()> {
+    const RECEIPT: &str =
+        "[child-spawn-parent] lab RX pressure 41608 bytes 1300 rejections 4 TX checkpoints verified";
+    let reports = log
+        .lines()
+        .filter(|l| l.starts_with("[child-spawn-parent] lab RX pressure"));
+    anyhow::ensure!(
+        reports.eq(required.then_some(RECEIPT)),
+        "missing, duplicate or unexpected RX pressure receipt"
+    );
+    let mut probes = log
+        .lines()
+        .filter(|l| l.starts_with("[child-spawn-parent] lab TX probe"));
+    if required {
+        for i in 1..=4 {
+            let expected = format!("[child-spawn-parent] lab TX probe {i}");
+            anyhow::ensure!(
+                probes.next() == Some(expected.as_str()),
+                "missing or unordered TX probe"
+            );
+        }
+    }
+    anyhow::ensure!(probes.next().is_none(), "unexpected TX probe");
+    Ok(())
+}
+
+// Triggering on the tagged batch keeps the workload independent of host time.
+fn pressure_burst(line: &[u8], sent: usize) -> Option<[u8; 1024]> {
+    let generation = match sent {
+        0..=19 => 10 + sent,
+        20..=39 => 50 + sent - 20,
+        _ => return None,
+    };
+    let marker = format!("\x1b[36m[child_spawn_parent]\x1b[0m batch {generation:03} ");
+    line.starts_with(marker.as_bytes())
+        .then(|| std::array::from_fn(|i| (generation + i * 29 + (i >> 8)) as u8))
+}
+
+// Inject only after the client has opened its slot. Each receipt is
+// mandatory, so a disconnected or silent pump cannot produce a pass.
+fn serial_capture_socket(
+    c: &mut std::process::Command,
+    log_path: &Path,
+    worker: &mut trace_capture::Pump,
+) -> anyhow::Result<String> {
+    let private = tempfile::Builder::new()
+        .prefix("rx-")
+        .tempdir_in("/var/tmp")?;
+    let socket = private.path().join("uart");
+    let listener = std::os::unix::net::UnixListener::bind(&socket)?;
+    c.arg("-chardev").arg(format!(
+        "socket,id=uart,path={},server=off",
+        socket.display()
+    ));
+    let mut capture = std::fs::OpenOptions::new().append(true).open(log_path)?;
+    let inject_rx = serial_rx_test();
+    let pump = move || -> std::io::Result<()> {
+        listener.set_nonblocking(true)?;
+        let start = std::time::Instant::now();
+        let (mut stream, _) = loop {
+            match listener.accept() {
+                Ok(pair) => break pair,
+                Err(err)
+                    if err.kind() == std::io::ErrorKind::WouldBlock
+                        && start.elapsed() < Duration::from_secs(30) =>
+                {
+                    std::thread::sleep(Duration::from_millis(20))
+                }
+                Err(err) => return Err(err),
+            }
+        };
+        stream.set_nonblocking(false)?;
+        stream.set_write_timeout(Some(Duration::from_secs(5)))?;
+        drop(private);
+        stream.set_read_timeout(Some(std::time::Duration::from_secs(120)))?;
+        let mut buf = [0u8; 4096];
+        let mut line = Vec::new();
+        let mut phase = 0;
+        let pressure = serial_rx_pressure();
+        let mut sent = 0;
+        let mut remaining = trace_capture::LIMIT as usize;
+        loop {
+            let n = stream.read(&mut buf)?;
+            if n == 0 {
+                return Ok(());
+            }
+            trace_capture::write_chunk(&mut capture, &mut remaining, &buf[..n])?;
+            if !inject_rx {
+                continue;
+            }
+            for &c in &buf[..n] {
+                if c != b'\n' {
+                    if line.len() < 256 {
+                        line.push(c);
+                    }
+                    continue;
+                }
+                if pressure && phase < 2 {
+                    if let Some(bytes) = pressure_burst(&line, sent) {
+                        stream.write_all(&bytes)?;
+                        sent += 1;
+                        if sent == 40 {
+                            eprintln!("lab RX pressure sent 40 bursts of 1024 bytes");
+                            phase = 2;
+                        }
+                    }
+                } else if phase == 0
+                    && line.starts_with(b"\x1b[36m[child_spawn_parent]\x1b[0m batch 010 ")
+                {
+                    stream.write_all(b"abcdefgh")?;
+                    eprintln!("lab RX input sent 1");
+                    phase = 1;
+                } else if phase == 1
+                    && line.starts_with(b"\x1b[36m[child_spawn_parent]\x1b[0m batch 050 ")
+                {
+                    stream.write_all(b"ijklmnop")?;
+                    eprintln!("lab RX input sent 2");
+                    phase = 2;
+                } else if phase == 2
+                    && line.starts_with(b"[child-spawn-parent] lab second IRQ payload OK")
+                {
+                    let burst: [u8; 640] = std::array::from_fn(|i| (i * 37 + 13) as u8);
+                    stream.write_all(&burst)?;
+                    eprintln!("lab RX overflow input sent");
+                    phase = 3;
+                } else if phase == 3
+                    && line.starts_with(b"[child-spawn-parent] lab overflow IRQ payload OK")
+                {
+                    stream.write_all(b"qrstuvwx")?;
+                    eprintln!("lab RX recovery input sent");
+                    phase = 4;
+                }
+                line.clear();
+            }
+        }
+    };
+    worker.0 = Some(
+        std::thread::Builder::new()
+            .name("pl011".into())
+            .spawn(pump)?,
+    );
+    Ok("chardev:uart".into())
+}
+
+fn native_tile_enabled() -> bool {
+    std::env::var("AOS_NATIVE_TILE").as_deref() == Ok("1")
+}
+
+const NATIVE_TILE_COMPLETE: &str = "[child-spawn-parent] native 4 denied 96 tiles verified";
+
+fn check_native_tiles(log: &str) -> anyhow::Result<()> {
+    anyhow::ensure!(
+        log.lines()
+            .filter(|line| *line == NATIVE_TILE_COMPLETE)
+            .count()
+            == 1,
+        "missing or duplicate native tile completion"
+    );
+    let mut rows = log
+        .lines()
+        .filter_map(|line| line.strip_prefix("native-stencil "));
+    for (step, sum) in [957510, 955184, 953297, 950971, 947832, 944590]
+        .iter()
+        .enumerate()
+    {
+        let expected = format!("{} {sum}", step + 1);
+        anyhow::ensure!(
+            rows.next() == Some(expected.as_str()),
+            "missing or incorrect native stencil row {expected}"
+        );
+    }
+    anyhow::ensure!(rows.next().is_none(), "unexpected native stencil result");
+    Ok(())
+}
+
+fn trace_batch_enabled() -> bool {
+    matches!(
+        std::env::var("AOS_TRACE_BATCH").as_deref(),
+        Ok("1" | "2" | "3" | "4" | "5" | "6" | "7" | "8")
+    )
+}
+
+fn trace_paired() -> bool {
+    matches!(
+        std::env::var("AOS_TRACE_BATCH").as_deref(),
+        Ok("2" | "3" | "4" | "5" | "6" | "7" | "8")
+    )
+}
+
+fn trace_adjacent() -> bool {
+    std::env::var("AOS_TRACE_BATCH").as_deref() == Ok("3")
+}
+
+fn trace_early() -> bool {
+    std::env::var("AOS_TRACE_BATCH").as_deref() == Ok("6")
+}
+
+// Historical paired logs only have peak breakdowns. A fresh paired
+// boot must also identify the two samples that determine the p99 gate.
+fn live_peer_costs(log: &str, paired: bool) -> anyhow::Result<serde_json::Value> {
+    let costs = peer_costs(log)?;
+    anyhow::ensure!(
+        costs.get("p99_phases").is_some() == paired,
+        "wrong direct phase reporting profile"
+    );
+    Ok(costs)
+}
+
+fn peer_costs(log: &str) -> anyhow::Result<serde_json::Value> {
+    anyhow::ensure!(
+        !log.contains("peer-expired") && !log.contains("peer-cutoff"),
+        "expired paired trace"
+    );
+    check_outcomes(log, "peer", peer_record)?;
+    let (plain, traced) = timing_rows(log, "peer-ticks ")?;
+    let samples = [plain, traced];
+    let mut costs = summarize_ticks(samples[0].clone(), samples[1].clone(), 1);
+    let paired = log.lines().any(|l| l.starts_with("peer-p99-phases "));
+    costs["peak_phases"] = peer_phases(log, "peer-phases ", &samples, paired, 0)?;
+    if paired {
+        costs["p99_phases"] = peer_phases(log, "peer-p99-phases ", &samples, true, 1)?;
+    }
+    if log.lines().any(|s| s.trim_start().starts_with("peer-ipc")) {
+        anyhow::ensure!(paired, "unexpected direct IPC intervals");
+        costs["direct_components"] = direct_components(log, &samples, &costs)?;
+    }
+    Ok(costs)
+}
+
+// Preserve old transcripts without these rows. Once any appear, require
+// all of them and check both modes against the independently ranked rows.
+fn direct_components(
+    log: &str,
+    samples: &[Vec<u32>; 2],
+    costs: &serde_json::Value,
+) -> anyhow::Result<serde_json::Value> {
+    let rows = log.lines().filter(|s| {
+        let s = s.trim_start();
+        s.starts_with("peer-ipc") || s.starts_with("peer-ticks")
+    });
+    for (i, line) in rows.enumerate() {
+        let prefix = if i % 2 == 0 {
+            "peer-ticks "
+        } else {
+            "peer-ipc "
+        };
+        anyhow::ensure!(line.starts_with(prefix), "misplaced direct IPC row");
+    }
+    let (plain, traced) = timing_rows(log, "peer-ipc ")?;
+    let mut components = Vec::new();
+    let median = |v: &[u32]| (f64::from(v[49]) + f64::from(v[50])) / 2.0;
+    for (mode, mut ipc) in [plain, traced].into_iter().enumerate() {
+        for rank in ["peak_phases", "p99_phases"] {
+            let phase = &costs[rank][mode];
+            let index = phase["generation"]
+                .as_u64()
+                .filter(|i| (1..=100).contains(i))
+                .ok_or_else(|| anyhow::anyhow!("invalid ranked generation"))?
+                as usize
+                - 1;
+            anyhow::ensure!(phase["ipc"] == ipc[index], "ranked IPC mismatch");
+        }
+        let mut post = samples[mode]
+            .iter()
+            .zip(&ipc)
+            .map(|(&total, &part)| {
+                total
+                    .checked_sub(part)
+                    .ok_or_else(|| anyhow::anyhow!("IPC exceeds request"))
+            })
+            .collect::<anyhow::Result<Vec<_>>>()?;
+        ipc.sort_unstable();
+        post.sort_unstable();
+        components.push(serde_json::json!({
+            "traced":mode, "ipc_p99":ipc[98], "ipc_median":median(&ipc),
+            "post_p99":post[98], "post_median":median(&post)
+        }));
+    }
+    Ok(components.into())
+}
+
+fn peer_phases(
+    log: &str,
+    prefix: &str,
+    samples: &[Vec<u32>; 2],
+    paired: bool,
+    rank: usize,
+) -> anyhow::Result<serde_json::Value> {
+    let mut phases = Vec::new();
+    for row in log.lines().filter_map(|l| l.strip_prefix(prefix)) {
+        let fields = row
+            .split_whitespace()
+            .map(str::parse::<u32>)
+            .collect::<Result<Vec<_>, _>>()?;
+        let &[generation, traced, ipc, producer, notify] = fields.as_slice() else {
+            anyhow::bail!("bad peer phase row");
+        };
+        anyhow::ensure!(
+            traced as usize == phases.len()
+                && traced < 2
+                && (1..=100).contains(&generation)
+                && ((!paired && traced == 1) || notify == 0),
+            "invalid peer phase identity"
+        );
+        let total = u64::from(ipc) + u64::from(producer) + u64::from(notify);
+        let mode = &samples[traced as usize];
+        let mut order: Vec<_> = (0..mode.len()).collect();
+        // Stable ties match the producer's strict greater-than comparisons.
+        order.sort_by_key(|&i| std::cmp::Reverse(mode[i]));
+        let index = generation as usize - 1;
+        anyhow::ensure!(
+            u64::from(mode[index]) == total
+                && mode[index] == mode[order[rank]]
+                && (!paired || index == order[rank]),
+            "peer phase mismatch"
+        );
+        phases.push(serde_json::json!({"generation":generation,"traced":traced,
+            "ipc":ipc,"validation_and_publish":producer,"notify":notify}));
+    }
+    anyhow::ensure!(phases.len() == 2, "incomplete peer phases");
+    Ok(phases.into())
+}
+
+// Each producer has one FIFO. Independent validation of each kind
+// alone allows the next decision to overtake the preceding batch.
+fn check_pressure_order(log: &str) -> anyhow::Result<()> {
+    // The stalled producer fills all 4079 usable bytes with dots and
+    // a final newline. log_drain emits 255-byte fragments until newline.
+    const FULL: &str = "full fragment";
+    const LAST: &str = "last fragment";
+    let mut events = log.lines().filter_map(|line| {
+        let msg = line
+            .strip_prefix("\x1b[36m")
+            .unwrap_or(line)
+            .strip_prefix("[child_spawn_parent]\x1b[0m ")?;
+        match msg {
+            "pressure collector ready" => Some("ready"),
+            "producer reports incomplete writes=0x00000020" => Some("loss"),
+            "service progressed during stall and trace recovered" => Some("recovered"),
+            _ if msg.starts_with("peer ") => Some("peer"),
+            _ if msg.starts_with("batch ") => Some("batch"),
+            _ if msg.len() == 255 && msg.bytes().all(|c| c == b'.') => Some(FULL),
+            _ if msg.len() == 253 && msg.bytes().all(|c| c == b'.') => Some(LAST),
+            _ => Some("unexpected producer output"),
+        }
+    });
+    let expected = std::iter::once("ready")
+        .chain(["peer", "batch"].into_iter().cycle().take(200))
+        .chain(["loss"])
+        .chain(std::iter::repeat_n(FULL, 15))
+        .chain([LAST, "recovered"]);
+    for (i, kind) in expected.enumerate() {
+        anyhow::ensure!(
+            events.next() == Some(kind),
+            "expected collector {kind} at producer record {}",
+            i + 1
+        );
+    }
+    anyhow::ensure!(
+        events.next().is_none(),
+        "extra producer output after recovery"
+    );
+    Ok(())
+}
+
+fn batch_costs(log: &str) -> anyhow::Result<serde_json::Value> {
+    check_outcomes(log, "batch", batch_record)?;
+    timing_series(log, "batch-ticks ", 64)
+}
+
+fn peer_record(generation: usize) -> String {
+    format!("[child_spawn_parent]\x1b[0m peer {generation:03} status ok")
+}
+
+fn batch_record(generation: usize) -> String {
+    let replies: String = (0..64)
+        .map(|i| if (i + generation) % 16 == 0 { 'D' } else { 'A' })
+        .collect();
+    format!("[child_spawn_parent]\x1b[0m batch {generation:03} {replies}")
+}
+
+// Recognize the record kind even if the reset or spacing is damaged.
+// Compare the full record so malformed duplicates cannot disappear.
+fn collector_records(log: &str) -> impl Iterator<Item = (&str, &str)> {
+    log.lines().filter_map(|line| {
+        let candidate = line.trim_start();
+        let suffix = candidate
+            .strip_prefix("\x1b[36m")
+            .unwrap_or(candidate)
+            .strip_prefix("[child_spawn_parent]")?;
+        let kind = suffix
+            .strip_prefix("\x1b[0m")
+            .unwrap_or(suffix)
+            .split_whitespace()
+            .next()?;
+        matches!(kind, "peer" | "batch")
+            .then_some((kind, line.strip_prefix("\x1b[36m").unwrap_or(line)))
+    })
+}
+
+fn check_outcomes(log: &str, kind: &str, expected: impl Fn(usize) -> String) -> anyhow::Result<()> {
+    let mut rows = collector_records(log).filter_map(|(k, row)| (k == kind).then_some(row));
+    for i in 1..=100 {
+        anyhow::ensure!(
+            rows.next() == Some(expected(i).as_str()),
+            "missing or unordered {kind} trace {i}"
+        );
+    }
+    anyhow::ensure!(rows.next().is_none(), "extra {kind} trace");
+    Ok(())
+}
+
+#[cfg(test)]
+fn paired_costs(log: &str, paired: bool) -> anyhow::Result<Option<serde_json::Value>> {
+    profile_costs(log, paired, false)
+}
+
+fn profile_costs(
+    log: &str,
+    paired: bool,
+    adjacent: bool,
+) -> anyhow::Result<Option<serde_json::Value>> {
+    notification_costs(log, paired, adjacent, false)
+}
+
+// Use the same generation-indexed evidence for the live deadline check
+// and the offline breakdown. Don't silently drop a truncated extra record.
+fn drain_ticks(log: &str, paired: bool) -> anyhow::Result<Vec<u32>> {
+    let mut ticks = Vec::new();
+    for line in log
+        .lines()
+        .filter(|s| s.trim_start().starts_with("peer-drain"))
+    {
+        let (generation, elapsed) = line
+            .strip_prefix("peer-drain ")
+            .and_then(|s| s.split_once(' '))
+            .context("malformed drain interval")?;
+        let elapsed = elapsed.parse::<u32>()?;
+        anyhow::ensure!(
+            generation == (ticks.len() + 1).to_string()
+                && (1..62_500_000).contains(&elapsed)
+                && line == format!("peer-drain {generation} {elapsed}"),
+            "invalid paired drain interval"
+        );
+        ticks.push(elapsed);
+    }
+    anyhow::ensure!(
+        ticks.len() == if paired { 100 } else { 0 },
+        "wrong drain count"
+    );
+    Ok(ticks)
+}
+
+fn notification_costs(
+    log: &str,
+    paired: bool,
+    adjacent: bool,
+    early: bool,
+) -> anyhow::Result<Option<serde_json::Value>> {
+    let contiguous = ADJACENT_WINDOWS;
+    anyhow::ensure!(
+        log.lines().filter(|l| *l == contiguous).count() == usize::from(adjacent)
+            && (!adjacent || paired)
+            && log
+                .lines()
+                .filter(|l| l.starts_with("window-ticks"))
+                .count()
+                == if adjacent { 100 } else { 0 },
+        "wrong trace window profile"
+    );
+    let windows = adjacent
+        .then(|| timing_rows(log, "window-ticks "))
+        .transpose()?;
+    if paired {
+        // Older images omitted peer-ipc. Once present, its position is
+        // part of the same transaction as the batch and drain.
+        let fields = [
+            "peer-ticks",
+            "peer-ipc",
+            "batch-ticks",
+            "peer-drain",
+            "window-ticks",
+        ];
+        let ipc = log.lines().any(|s| s.trim_start().starts_with("peer-ipc"));
+        let expected: Vec<_> = fields
+            .iter()
+            .copied()
+            .filter(|&name| (ipc || name != "peer-ipc") && (adjacent || name != "window-ticks"))
+            .collect();
+        let order = log.lines().filter_map(|line| {
+            let field = line.split_whitespace().next()?;
+            fields.contains(&field).then_some(field)
+        });
+        anyhow::ensure!(
+            order.eq(expected.iter().copied().cycle().take(100 * expected.len())),
+            "out of order paired timing fields"
+        );
+    }
+    let marker = if early {
+        trace_wake::FINAL
+    } else {
+        PAIR_SIGNALS
+    };
+    let mut delays = drain_ticks(log, paired)?;
+    anyhow::ensure!(
+        log.lines()
+            .filter(|l| l.starts_with("[child-spawn-parent] paired trace publication"))
+            .eq(paired.then_some(marker))
+            && (early
+                || !log
+                    .lines()
+                    .any(|l| l.starts_with("early-wake") || l == trace_wake::LAB)),
+        "wrong trace notification profile"
+    );
+    if !paired {
+        return Ok(None);
+    }
+    let mut outcomes = collector_records(log).map(|(_, row)| row);
+    let (mut base, mut trace) = timing_rows(log, "peer-ticks ")?;
+    let (plain, charged) = timing_rows(log, "batch-ticks ")?;
+    for (i, &delay) in delays.iter().enumerate() {
+        anyhow::ensure!(
+            outcomes.next() == Some(peer_record(i + 1).as_str())
+                && outcomes.next() == Some(batch_record(i + 1).as_str()),
+            "out of order paired records or incorrect payload at generation {}",
+            i + 1
+        );
+        // Only the original interleaved profile includes a plain
+        // transaction segment between publication and consumption.
+        let intervening = match &windows {
+            Some((control, instrumented)) => {
+                anyhow::ensure!(
+                    control[i] >= base[i] + plain[i] && instrumented[i] == delay,
+                    "inconsistent contiguous window"
+                );
+                0
+            }
+            None if i % 2 == 0 => base[i],
+            None => plain[i],
+        };
+        base[i] += plain[i];
+        trace[i] += charged[i];
+        anyhow::ensure!(
+            delay >= trace[i] + intervening && base[i] < 62_500_000,
+            "invalid paired drain interval"
+        );
+    }
+    anyhow::ensure!(outcomes.next().is_none(), "extra paired record");
+    delays.sort_unstable();
+    let mut result = summarize_ticks(base, trace, 65);
+    if let Some((control, instrumented)) = windows {
+        result["window"] = summarize_ticks(control, instrumented, 65);
+    }
+    result["drain_p99"] = delays[98].into();
+    result["drain_max"] = delays[99].into();
+    Ok(Some(result))
+}
+
+fn timing_rows(log: &str, prefix: &str) -> anyhow::Result<(Vec<u32>, Vec<u32>)> {
+    let mut base = Vec::new();
+    let mut trace = Vec::new();
+    for raw in log
+        .lines()
+        .filter(|l| l.trim_start().starts_with(prefix.trim_end()))
+    {
+        let line = raw
+            .strip_prefix(prefix)
+            .context("malformed timing prefix")?;
+        // Preserve historical whitespace normalization for duplicate
+        // detection, but require the producer's unsigned decimal tokens.
+        let mut fields = line.split_whitespace();
+        let mut row = [0u32; 3];
+        for value in &mut row {
+            let token = fields.next().context("short timing row")?;
+            *value = token.parse()?;
+            anyhow::ensure!(token == value.to_string(), "noncanonical timing number");
+        }
+        anyhow::ensure!(
+            fields.next().is_none()
+                && row[0] as usize == base.len() + 1
+                && row[1..].iter().all(|t| (1..62_500_000).contains(t)),
+            "bad peer timing row"
+        );
+        base.push(row[1]);
+        trace.push(row[2]);
+    }
+    anyhow::ensure!(base.len() == 100, "incomplete peer timing series");
+    Ok((base, trace))
+}
+
+fn timing_series(log: &str, prefix: &str, calls: u32) -> anyhow::Result<serde_json::Value> {
+    let (base, trace) = timing_rows(log, prefix)?;
+    Ok(summarize_ticks(base, trace, calls))
+}
+
+fn summarize_ticks(mut base: Vec<u32>, mut trace: Vec<u32>, calls: u32) -> serde_json::Value {
+    base.sort_unstable();
+    trace.sort_unstable();
+    let twice_median = |v: &[u32]| u64::from(v[49]) + u64::from(v[50]);
+    let median = |v: &[u32]| twice_median(v) as f64 / 2.0;
+    // Decide strict limits in counter ticks. Keep fractional medians
+    // and use the same 11/10 cutoff as the paired tail analysis.
+    let rate_ok = 20 * twice_median(&base) > 19 * twice_median(&trace);
+    let latency_ok = 10 * u64::from(trace[98]) < 11 * u64::from(base[98]);
+    let loss = 1.0 - median(&base) / median(&trace);
+    let increase = trace[98] as f64 / base[98] as f64 - 1.0;
+    serde_json::json!({"pairs":100,"calls_per_sample":calls,"hz":62500000,
+        "baseline_median":median(&base),"baseline_p99":base[98],"baseline_max":base[99],
+        "traced_median":median(&trace),"traced_p99":trace[98],"traced_max":trace[99],
+        "median_rate_loss":loss,"p99_latency_increase":increase,
+        "within_cost_target":rate_ok && latency_ok})
+}
+
 fn wait_for_all_markers(
     log_path: &Path,
+    markers: &[&str],
+    timeout: Duration,
+    qemu: &mut Child,
+) -> anyhow::Result<String> {
+    wait_for_all_markers_unless(log_path, None, markers, timeout, qemu)
+}
+
+fn wait_for_all_markers_unless(
+    log_path: &Path,
+    probe: Option<(&trace_capture::Pump, &str)>,
     markers: &[&str],
     timeout: Duration,
     qemu: &mut Child,
@@ -6432,6 +8144,9 @@ fn wait_for_all_markers(
 
     loop {
         ensure_qemu_running(qemu, "waiting for required runtime evidence")?;
+        if let Some((pump, _)) = probe {
+            pump.ensure_live()?;
+        }
         if start.elapsed() >= timeout {
             let missing: Vec<&str> = markers
                 .iter()
@@ -6447,10 +8162,19 @@ fn wait_for_all_markers(
 
         file.seek(SeekFrom::Start(offset))?;
         let mut raw = Vec::new();
-        let bytes_read = file.read_to_end(&mut raw)?;
+        let bytes_read = if probe.is_some() {
+            trace_capture::read_chunk(&mut file, offset, &mut raw)?
+        } else {
+            file.read_to_end(&mut raw)?
+        };
         if bytes_read > 0 {
             offset += bytes_read as u64;
             accumulated.push_str(&String::from_utf8_lossy(&raw));
+            if let Some((_, marker)) = probe {
+                if let Some((_, detail)) = accumulated.split_once(marker) {
+                    anyhow::bail!("{marker}{}", detail.lines().next().unwrap_or_default());
+                }
+            }
             if markers.iter().all(|marker| accumulated.contains(marker)) {
                 return Ok(markers.join(" + "));
             }
@@ -7481,13 +9205,17 @@ fn mock_cc_sync(stream: &mut UnixStream) {
 
 impl CcClient {
     fn connect(cc_sock: &Path) -> anyhow::Result<Self> {
-        let stream = Self::connect_stream(cc_sock)?;
+        Self::connect_until(cc_sock, Instant::now() + CC_FRAME_DEADLINE)
+    }
+
+    fn connect_until(cc_sock: &Path, deadline: Instant) -> anyhow::Result<Self> {
+        let stream = Self::connect_stream(cc_sock, deadline)?;
         Ok(Self {
             stream: Some(stream),
         })
     }
 
-    fn connect_stream(cc_sock: &Path) -> anyhow::Result<UnixStream> {
+    fn connect_stream(cc_sock: &Path, deadline: Instant) -> anyhow::Result<UnixStream> {
         let mut stream = UnixStream::connect(cc_sock)
             .with_context(|| format!("failed to connect to {}", cc_sock.display()))?;
         stream
@@ -7497,7 +9225,7 @@ impl CcClient {
             .set_write_timeout(Some(CC_IO_TIMEOUT))
             .context("failed to set CC socket write timeout")?;
         let mut greeting = [0u8; CC_REPLY_SIZE];
-        read_cc_frame(&mut stream, &mut greeting).context("CC ready greeting")?;
+        read_cc_until(&mut stream, &mut greeting, deadline).context("CC ready greeting")?;
         anyhow::ensure!(
             rd32(&greeting, 0) == 0x43435244
                 && rd32(&greeting, 4) == 1
@@ -7512,11 +9240,14 @@ impl CcClient {
          * cc_pd establishes the authority envelope from it here, not from
          * MSG_CC_CONNECT. */
         sync[16..16 + CC_OPERATOR_TOKEN_BYTES].copy_from_slice(&cc_operator_token());
-        write_cc_frame(&mut stream, &sync).context("CC connection sync")?;
+        write_cc_until(&mut stream, &sync, deadline).context("CC connection sync")?;
         let mut reply = [0u8; CC_REPLY_SIZE];
-        read_cc_frame(&mut stream, &mut reply).context("CC connection acknowledgment")?;
+        read_cc_until(&mut stream, &mut reply, deadline).context("CC connection acknowledgment")?;
         wr32(&mut greeting, 0, 0);
         anyhow::ensure!(reply == greeting, "invalid CC connection acknowledgment");
+        // A short handshake budget must not persist into subsequent requests.
+        stream.set_read_timeout(Some(CC_IO_TIMEOUT))?;
+        stream.set_write_timeout(Some(CC_IO_TIMEOUT))?;
         Ok(stream)
     }
 
@@ -7577,16 +9308,24 @@ fn retryable_cc_io(err: &std::io::Error) -> bool {
 }
 
 fn write_cc_frame(stream: &mut UnixStream, frame: &[u8]) -> anyhow::Result<()> {
-    let start = Instant::now();
+    write_cc_until(stream, frame, Instant::now() + CC_FRAME_DEADLINE)
+}
+
+fn write_cc_until(stream: &mut UnixStream, frame: &[u8], deadline: Instant) -> anyhow::Result<()> {
     let mut written = 0usize;
     while written < frame.len() {
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        anyhow::ensure!(
+            !remaining.is_zero(),
+            "timed out writing CC frame after {written} bytes"
+        );
+        if remaining < CC_IO_TIMEOUT {
+            stream.set_write_timeout(Some(remaining))?;
+        }
         match stream.write(&frame[written..]) {
             Ok(0) => anyhow::bail!("CC connection closed while writing frame"),
             Ok(count) => written += count,
-            Err(err) if retryable_cc_io(&err) && start.elapsed() < CC_FRAME_DEADLINE => {}
-            Err(err) if retryable_cc_io(&err) => {
-                anyhow::bail!("timed out writing CC frame after {} bytes", written)
-            }
+            Err(err) if retryable_cc_io(&err) => {}
             Err(err) => return Err(err).context("failed to write CC frame"),
         }
     }
@@ -7594,16 +9333,28 @@ fn write_cc_frame(stream: &mut UnixStream, frame: &[u8]) -> anyhow::Result<()> {
 }
 
 fn read_cc_frame(stream: &mut UnixStream, frame: &mut [u8]) -> anyhow::Result<()> {
-    let start = Instant::now();
+    read_cc_until(stream, frame, Instant::now() + CC_FRAME_DEADLINE)
+}
+
+fn read_cc_until(
+    stream: &mut UnixStream,
+    frame: &mut [u8],
+    deadline: Instant,
+) -> anyhow::Result<()> {
     let mut read = 0usize;
     while read < frame.len() {
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        anyhow::ensure!(
+            !remaining.is_zero(),
+            "timed out reading CC frame after {read} bytes"
+        );
+        if remaining < CC_IO_TIMEOUT {
+            stream.set_read_timeout(Some(remaining))?;
+        }
         match stream.read(&mut frame[read..]) {
             Ok(0) => anyhow::bail!("CC connection closed while reading frame"),
             Ok(count) => read += count,
-            Err(err) if retryable_cc_io(&err) && start.elapsed() < CC_FRAME_DEADLINE => {}
-            Err(err) if retryable_cc_io(&err) => {
-                anyhow::bail!("timed out reading CC frame after {} bytes", read)
-            }
+            Err(err) if retryable_cc_io(&err) => {}
             Err(err) => return Err(err).context("failed to read CC frame"),
         }
     }
@@ -7911,18 +9662,31 @@ fn wait_for_guest_console_login_on_cc(
 
     println!("[xtask:test] CC console matched prompt marker {:?}", prompt);
 
-    let proof = verify_guest_console_input(
-        cc_sock,
-        cc,
-        guest_handle,
-        profile,
-        timeout
-            .saturating_sub(start.elapsed())
-            .min(Duration::from_secs(
-                console.map_or(20, |plan| plan.probe_timeout_secs),
-            )),
-        qemu,
-    )?;
+    let prompt_elapsed = start.elapsed();
+    let remaining = timeout.saturating_sub(prompt_elapsed);
+    let window = remaining.min(Duration::from_secs(
+        console.map_or(20, |plan| plan.probe_timeout_secs),
+    ));
+    println!(
+        "[xtask:test] console prompt_ms={} remaining_ms={} probe_window_ms={}",
+        prompt_elapsed.as_millis(),
+        remaining.as_millis(),
+        window.as_millis()
+    );
+    anyhow::ensure!(!window.is_zero(), "console deadline expired before input");
+    let probe_start = Instant::now();
+    let proof = verify_guest_console_input(cc_sock, cc, guest_handle, profile, window, qemu)
+        .with_context(|| {
+            format!(
+                "console probe failed after {} ms",
+                probe_start.elapsed().as_millis()
+            )
+        })?;
+    println!(
+        "[xtask:test] console proof_ms={} total_ms={}",
+        probe_start.elapsed().as_millis(),
+        start.elapsed().as_millis()
+    );
     if profile.is_some_and(|plan| plan.devices.iter().any(|device| device == "gpu")) {
         if let Some(plan) =
             profile.filter(|plan| plan.test.iter().any(|s| s.action == "assert-frame-pixels"))
@@ -9588,8 +11352,11 @@ fn spawn_ssh_probe(
         .with_context(|| format!("failed to launch SSH probe for {user} on port {port}"))
 }
 
-fn wait_ssh_probe(mut child: Child, timeout: Duration) -> anyhow::Result<std::process::Output> {
-    let deadline = Instant::now() + timeout.min(Duration::from_secs(45));
+fn wait_ssh_probe(child: Child, timeout: Duration) -> anyhow::Result<std::process::Output> {
+    wait_ssh_until(child, Instant::now() + timeout.min(Duration::from_secs(45)))
+}
+
+fn wait_ssh_until(mut child: Child, deadline: Instant) -> anyhow::Result<std::process::Output> {
     loop {
         if child.try_wait()?.is_some() {
             return child.wait_with_output().context("collect SSH probe output");
@@ -10150,12 +11917,15 @@ fn connect_cc_client(
     while start.elapsed() < timeout {
         ensure_qemu_running(qemu, "connecting to CC-PD socket")?;
         if cc_sock.exists() {
-            match CcClient::connect(cc_sock) {
+            match CcClient::connect_until(
+                cc_sock,
+                (start + timeout).min(Instant::now() + CC_FRAME_DEADLINE),
+            ) {
                 Ok(cc) => return Ok(cc),
                 Err(err) => last_err = Some(format!("{err:#}")),
             }
         }
-        std::thread::sleep(Duration::from_millis(200));
+        std::thread::sleep(Duration::from_millis(200).min(timeout.saturating_sub(start.elapsed())));
     }
 
     if let Some(err) = last_err {
@@ -10518,6 +12288,264 @@ fn tail_chars(s: &str, max_chars: usize) -> String {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn native_tiles_require_all_steps_in_order() {
+        let log = format!(
+            "native-stencil 1 957510\nnative-stencil 2 955184\nnative-stencil 3 953297\n\
+             native-stencil 4 950971\nnative-stencil 5 947832\nnative-stencil 6 944590\n{}\n",
+            super::NATIVE_TILE_COMPLETE
+        );
+        super::check_native_tiles(&log).unwrap();
+        for bad in [
+            log.replace("950971", "950970"),
+            log.replace("native-stencil 3 953297\n", ""),
+            log.replace("2 955184", "1 957510"),
+            log.replace(super::NATIVE_TILE_COMPLETE, ""),
+            format!("{log}{log}"),
+            format!("{log}native-stencil 6 944590\n"),
+        ] {
+            assert!(super::check_native_tiles(&bad).is_err());
+        }
+    }
+
+    #[test]
+    fn rx_pressure_requires_two_complete_windows() {
+        let mut sent = 0;
+        for generation in 1..=100 {
+            let row = format!("\x1b[36m[child_spawn_parent]\x1b[0m batch {generation:03} A");
+            let foreign = row.replace("child_spawn_parent", "serial_pd");
+            assert!(super::pressure_burst(foreign.as_bytes(), sent).is_none());
+            let burst = super::pressure_burst(row.as_bytes(), sent);
+            if (10..30).contains(&generation) || (50..70).contains(&generation) {
+                let bytes = burst.unwrap();
+                assert_eq!(bytes.len(), 1024);
+                assert_eq!(bytes[0], generation);
+                assert_eq!(bytes[256], generation + 1);
+                assert_eq!(bytes[1023], generation.wrapping_sub(26));
+                sent += 1;
+                assert!(super::pressure_burst(row.as_bytes(), sent).is_none());
+            } else {
+                assert!(burst.is_none());
+            }
+        }
+        assert_eq!(sent, 40);
+        let receipt = concat!(
+            "[child-spawn-parent] lab TX probe 1\n[child-spawn-parent] lab TX probe 2\n",
+            "[child-spawn-parent] lab TX probe 3\n[child-spawn-parent] lab TX probe 4\n",
+            "[child-spawn-parent] lab RX pressure 41608 bytes 1300 rejections 4 TX checkpoints verified"
+        );
+        assert!(super::check_rx_pressure(&receipt.replace("probe 3", "probe 2"), true).is_err());
+        assert!(super::check_rx_pressure(
+            &format!("{receipt}\n[child-spawn-parent] lab TX probe 5"),
+            true
+        )
+        .is_err());
+        assert!(super::check_rx_pressure(&receipt.replace("4 TX checkpoints ", ""), true).is_err());
+        assert!(super::check_rx_pressure(&receipt.replace("4 TX", "3 TX"), true).is_err());
+        assert!(super::check_rx_pressure(&receipt.replace("1300 rejections ", ""), true).is_err());
+        assert!(super::check_rx_pressure(&receipt.replace("1300", "1299"), true).is_err());
+        assert!(super::check_rx_pressure(receipt, true).is_ok());
+        assert!(super::check_rx_pressure(receipt, false).is_err());
+        assert!(super::check_rx_pressure("", true).is_err());
+        assert!(super::check_rx_pressure(&receipt.replace("41608", "41607"), true).is_err());
+        assert!(super::check_rx_pressure(&format!("{receipt}\n{receipt}"), true).is_err());
+    }
+
+    #[test]
+    fn trace_cost_strict_tick_boundaries() {
+        // A single tick at either side of a half-tick median matters.
+        for (middle, pass) in [(99, true), (100, false), (101, false)] {
+            let mut traced = vec![100; 100];
+            if middle < 100 {
+                traced[..50].fill(middle);
+            } else {
+                traced[50..].fill(middle);
+            }
+            let result = super::summarize_ticks(vec![95; 100], traced, 1);
+            assert_eq!(result["within_cost_target"], pass);
+        }
+        // At rank 99 the maximum is exempt. Keep the combined clock
+        // arithmetic wide enough even for long control intervals.
+        for (p99, pass) in [(65_999_999, true), (66_000_000, false), (66_000_001, false)] {
+            let mut traced = vec![60_000_000; 100];
+            traced[0] = p99;
+            traced[1] = 100_000_000;
+            let result = super::summarize_ticks(vec![60_000_000; 100], traced, 65);
+            assert_eq!(result["within_cost_target"], pass);
+        }
+    }
+
+    // Cargo runs tests in the package directory. Use the short name of
+    // the same private socket so the checkout prefix costs no sun_path
+    // bytes. Keep absolute paths when running the binary elsewhere.
+    fn cc_test_socket(directory: &tempfile::TempDir) -> std::path::PathBuf {
+        let socket = directory.path().join("cc.sock");
+        let cwd = std::env::current_dir().unwrap();
+        if let Ok(relative) = socket.strip_prefix(&cwd) {
+            return relative.to_owned();
+        }
+        if let Some(parent) = cwd.parent() {
+            if let Ok(relative) = socket.strip_prefix(parent) {
+                return std::path::Path::new("..").join(relative);
+            }
+        }
+        socket
+    }
+
+    #[test]
+    fn cc_socket_uses_the_same_private_directory() {
+        let directory = crate::build_paths::tempdir().unwrap();
+        let socket = cc_test_socket(&directory);
+        let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
+        assert_eq!(
+            socket.canonicalize().unwrap(),
+            directory.path().canonicalize().unwrap().join("cc.sock")
+        );
+        let _client = std::os::unix::net::UnixStream::connect(&socket).unwrap();
+        let _server = listener.accept().unwrap();
+        drop(directory);
+        assert!(!socket.exists());
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn separate_group_dies_with_launcher() -> std::io::Result<()> {
+        use std::os::unix::process::{CommandExt, ExitStatusExt};
+        let mut child = std::thread::spawn(|| {
+            let mut cmd = std::process::Command::new("sleep");
+            cmd.arg("30").process_group(0);
+            super::bind_to_launcher(&mut cmd);
+            cmd.spawn()
+        })
+        .join()
+        .unwrap()?;
+        let start = std::time::Instant::now();
+        loop {
+            if let Some(status) = child.try_wait()? {
+                assert_eq!(status.signal(), Some(libc::SIGKILL));
+                return Ok(());
+            }
+            if start.elapsed() >= std::time::Duration::from_secs(5) {
+                let _ = child.kill();
+                let _ = child.wait();
+                panic!("child survived launcher exit");
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+    }
+
+    #[test]
+    fn batch_requires_exact_positions_and_collector_order() {
+        let log:String=(1..=100).map(|i|{
+            let mut codes = [b'A'; 64];
+            for group in codes.chunks_mut(16) {
+                group[(16 - i % 16) % 16] = b'D';
+            }
+            format!("batch-ticks {i} 100 101\n\x1b[36m[child_spawn_parent]\x1b[0m batch {i:03} {}\n",
+                std::str::from_utf8(&codes).unwrap())
+        }).collect();
+        let costs = super::batch_costs(&log).unwrap();
+        assert_eq!(costs["calls_per_sample"], 64);
+        assert_eq!(costs["within_cost_target"], true);
+        for bad in [
+            log.replacen("AD", "DA", 1),
+            log.replacen("batch 001", "batch 002", 1),
+            log.replacen("child_spawn_parent", "wrong", 1),
+            format!("{log}{log}"),
+        ] {
+            assert!(super::batch_costs(&bad).is_err());
+        }
+    }
+
+    #[test]
+    fn direct_p99_tracks_second_observation_with_stable_ties() {
+        let samples: String = (1..=100)
+            .map(|i| {
+                format!("peer-ticks {i} 10 11\n[child_spawn_parent]\x1b[0m peer {i:03} status ok\n")
+            })
+            .collect();
+        let samples = samples.replace("peer-ticks 5 10 11", "peer-ticks 5 10 17");
+        let legacy = format!("peer-phases 1 0 9 1 0\npeer-phases 5 1 13 4 0\n{samples}");
+        let report = format!("peer-p99-phases 2 0 8 2 0\npeer-p99-phases 1 1 9 2 0\n{legacy}");
+        let costs = super::live_peer_costs(&report, true).unwrap();
+        assert_eq!(costs["traced_p99"], 11);
+        assert_eq!(costs["p99_phases"][1]["generation"], 1);
+        assert_eq!(costs["p99_phases"][0]["generation"], 2);
+        let full = report
+            .lines()
+            .map(|line| {
+                if let Some(row) = line.strip_prefix("peer-ticks ") {
+                    let i = row.split_whitespace().next().unwrap();
+                    let plain = if i == "1" { 9 } else { 8 };
+                    let trace = if i == "5" { 13 } else { 9 };
+                    format!("{line}\npeer-ipc {i} {plain} {trace}\n")
+                } else {
+                    format!("{line}\n")
+                }
+            })
+            .collect::<String>();
+        let parsed = super::live_peer_costs(&full, true).unwrap();
+        let parts = &parsed["direct_components"];
+        assert_eq!(parts[0]["ipc_p99"], 8);
+        assert_eq!(parts[1]["ipc_p99"], 9);
+        assert_eq!(parts[1]["post_p99"], 2);
+        assert_eq!(parts[0]["post_median"], 2.0);
+        assert_eq!(parsed["within_cost_target"], costs["within_cost_target"]);
+        for bad in [
+            full.replace("peer-ipc 100 8 9\n", ""),
+            full.replace("peer-ipc 2 8 9", "peer-ipc 2 7 9"),
+            full.replace("peer-ipc 5 8 13", "peer-ipc 5 8 12"),
+            full.replace("peer-ipc 6 8 9", "peer-ipc 6 11 9"),
+            full.replace("peer-ipc 6 8 9", "peer-ipc 7 8 9"),
+            full.replace("peer-ipc 6 8 9", "peer-ipc 6 8 9\npeer-ipc 6 8 9"),
+            format!("{full}peer-ipc\n"),
+        ] {
+            assert!(super::peer_costs(&bad).is_err());
+        }
+        assert!(super::peer_costs(&legacy).is_ok());
+        assert!(super::live_peer_costs(&report, false).is_err());
+        for bad in [
+            report.replace("2 0 8 2 0", "1 0 8 2 0"),
+            report.replace("1 1 9 2 0", "5 1 13 4 0"),
+            report.replace("1 1 9 2 0", "1 1 9 1 1"),
+            report.replace("1 1 9 2 0", "1 1 9 1 0"),
+            report.replace("peer-p99-phases 2 0 8 2 0\n", ""),
+            format!("peer-p99-phases 2 0 8 2 0\n{report}"),
+            format!("peer-expired 1 5 5 62500000 62500010\n{report}"),
+            format!("peer-cutoff 1 5 5 1 62500000\n{report}"),
+            format!("peer-p99-phases 1 1 9 2 0\npeer-p99-phases 2 0 8 2 0\n{legacy}"),
+            legacy,
+        ] {
+            assert!(super::live_peer_costs(&bad, true).is_err());
+        }
+    }
+
+    #[test]
+    fn peer_series_requires_order_deadline_and_collector_identity() {
+        let log: String = (1..=100)
+            .map(|i| format!("peer-ticks {i} 10 11\n\x1b[36m[child_spawn_parent]\x1b[0m peer {i:03} status ok\n"))
+            .collect();
+        let log = format!("peer-phases 1 0 9 1 0\npeer-phases 2 1 8 1 2\n{log}");
+        assert_eq!(
+            super::peer_costs(&log).unwrap()["within_cost_target"],
+            false
+        );
+        for invalid in [
+            log.replace("peer-phases 1 0 9 1 0\n", ""),
+            log.replace("9 1 0", "8 1 1"),
+            log.replace("8 1 2", "8 1 3"),
+            log.replace("ticks 2 10 11", "ticks 2 10 10"),
+            log.replace("ticks 3 10 11", "ticks 3 10 12"),
+            log.replacen("ticks 1 ", "ticks 2 ", 1),
+            log.replacen("\x1b[36m", "[cc_pd] STATUS after FEAT_OK write=\x1b[36m", 1),
+            log.replacen("10 11", "10 62500000", 1),
+            log.replacen("child_spawn_parent", "other", 1),
+            format!("{log}[child_spawn_parent]\x1b[0m peer 001 status ok\n"),
+        ] {
+            assert!(super::peer_costs(&invalid).is_err());
+        }
+    }
+
+    #[test]
     fn second_intel_media_requires_independent_regular_disks() {
         use std::os::unix::fs::symlink;
         let dir = crate::build_paths::tempdir().unwrap();
@@ -10561,7 +12589,7 @@ mod tests {
             (17, CC_ERR_RELAY_FAULT, CC_OK, false, false),
         ] {
             let directory = crate::build_paths::tempdir().unwrap();
-            let socket = directory.path().join("cc.sock");
+            let socket = cc_test_socket(&directory);
             let listener = UnixListener::bind(&socket).unwrap();
             let server = std::thread::spawn(move || {
                 let (mut stream, _) = listener.accept().unwrap();
@@ -10596,7 +12624,7 @@ mod tests {
     fn ordinary_boot_console_still_rejects_relay_fault() {
         use std::os::unix::net::UnixListener;
         let directory = crate::build_paths::tempdir().unwrap();
-        let socket = directory.path().join("cc.sock");
+        let socket = cc_test_socket(&directory);
         let listener = UnixListener::bind(&socket).unwrap();
         let server = std::thread::spawn(move || {
             let (mut stream, _) = listener.accept().unwrap();
@@ -10617,7 +12645,7 @@ mod tests {
     fn managed_cc_create_preserves_architecture_and_console_rejects_bad_lengths() {
         use std::os::unix::net::UnixListener;
         let directory = crate::build_paths::tempdir().unwrap();
-        let socket = directory.path().join("cc.sock");
+        let socket = cc_test_socket(&directory);
         let listener = UnixListener::bind(&socket).unwrap();
         let server = std::thread::spawn(move || {
             let (mut stream, _) = listener.accept().unwrap();
@@ -10674,7 +12702,7 @@ mod tests {
             (0, [CC_ERR_RELAY_FAULT, 0, 0], 1, false),
         ] {
             let directory = crate::build_paths::tempdir().unwrap();
-            let socket = directory.path().join("cc.sock");
+            let socket = cc_test_socket(&directory);
             let listener = UnixListener::bind(&socket).unwrap();
             let server = std::thread::spawn(move || {
                 let (mut stream, _) = listener.accept().unwrap();
@@ -10912,6 +12940,19 @@ mod tests {
         assert!(!super::x86_has_login_prompt("agentos-debian logi"));
     }
     #[test]
+    fn poweroff_needs_a_fresh_complete_target_report() {
+        let marker = "[rt] x86 PCI guest entered ACPI S5\r\n";
+        assert!(super::x86_shutdown_received(marker, 0).unwrap());
+        assert!(!super::x86_shutdown_received(marker, marker.len()).unwrap());
+        assert!(super::x86_shutdown_received(marker, marker.len() + 1).is_err());
+        assert!(!super::x86_shutdown_received(marker.trim_end(), 0).unwrap());
+        assert!(!super::x86_shutdown_received("reboot: Power down\n", 0).unwrap());
+        assert!(
+            super::x86_shutdown_received(&format!("{marker}x86 VMX EPT proof FAILED"), 0).is_err()
+        );
+    }
+
+    #[test]
     fn retained_host_key_binds_the_original_loopback_endpoint() {
         let dir = crate::build_paths::tempdir().unwrap();
         let file = dir.path().join("known_hosts");
@@ -10953,6 +12994,37 @@ mod tests {
         .is_err());
     }
     #[test]
+    fn intel_oops_tail_is_bounded_and_cannot_trigger_login() {
+        let temp = crate::build_paths::tempdir().unwrap();
+        let path = temp.path().join("boot.log");
+        std::fs::write(&path, "").unwrap();
+        let mut first = true;
+        let result = super::x86_linux_login_reader_with_artifacts(
+            |buf| {
+                if first {
+                    first = false;
+                    buf[..5].copy_from_slice(b"Oops:");
+                    return Ok(5);
+                }
+                buf.fill(b' ');
+                let line = b"stack trace\ndebian login: ";
+                buf[..line.len()].copy_from_slice(line);
+                Ok(buf.len())
+            },
+            &path,
+            &path,
+            std::time::Instant::now() + std::time::Duration::from_secs(2),
+            None,
+            None,
+            None,
+        );
+        assert!(result.unwrap_err().to_string().contains("boot failed"));
+        let log = std::fs::read(path.with_extension("console.log")).unwrap();
+        assert!(log.starts_with(b"Oops:stack trace"));
+        assert_eq!(log.len(), 5 + 16 * 1024);
+    }
+
+    #[test]
     fn intel_login_requires_prompt_and_retains_console_failures() {
         use std::os::unix::net::UnixListener;
         for (bytes, expected) in [
@@ -10977,7 +13049,7 @@ mod tests {
             (b"general protection fault\nagentos-debian login: ".as_slice(), false),
             (b"Oops: kernel fault\nagentos-debian login: ".as_slice(), false),
         ] {
-            let temp = crate::build_paths::tempdir().unwrap();
+            let temp = tempfile::tempdir_in("/tmp").unwrap();
             let socket = temp.path().join("console.sock");
             let log = temp.path().join("qemu.log");
             std::fs::write(&log, "").unwrap();
@@ -10998,10 +13070,37 @@ mod tests {
     }
 
     #[test]
+    fn intel_media_rejects_unrelated_provisioning_markers_and_command_echo() {
+        for alias in ["nixos-amd64-pci", "rocky-amd64-media"] {
+            let profile = test_profile(alias);
+            let temp = crate::build_paths::tempdir().unwrap();
+            let log = temp.path().join("target.log");
+            std::fs::write(&log, "").unwrap();
+            let mut bytes = X86_PROVISION_COMPLETE.as_bytes();
+            let result = x86_linux_login_reader_with_artifacts(
+                |buf| bytes.read(buf),
+                &log,
+                &log,
+                Instant::now() + Duration::from_secs(2),
+                None,
+                Some(&profile),
+                None,
+            );
+            assert!(result
+                .unwrap_err()
+                .to_string()
+                .contains("closed before login"));
+            let echo = profile.console.interaction.last().unwrap();
+            assert!(!x86_console_ready(&echo.send, Some(&profile)));
+            assert!(reject_profile_console(Some(&profile.console), "emergency shell").is_err());
+        }
+    }
+
+    #[test]
     fn intel_console_logs_in_before_accepting_the_profile_shell() {
         let mut profile = test_profile("arch-amd64-installer");
         profile.provision.clear();
-        let temporary = crate::build_paths::tempdir().unwrap();
+        let temporary = tempfile::tempdir_in("/tmp").unwrap();
         let socket = temporary.path().join("console.sock");
         let log = temporary.path().join("qemu.log");
         std::fs::write(&log, "").unwrap();
@@ -11138,7 +13237,7 @@ mod tests {
         use std::os::unix::net::UnixListener;
         for mode in 0..6 {
             let directory = crate::build_paths::tempdir().unwrap();
-            let socket = directory.path().join("cc.sock");
+            let socket = cc_test_socket(&directory);
             let listener = UnixListener::bind(&socket).unwrap();
             let server = std::thread::spawn(move || {
                 let (mut stream, _) = listener.accept().unwrap();
@@ -11557,7 +13656,7 @@ mod tests {
     #[test]
     fn cc_client_never_replays_after_lost_reply() {
         let dir = crate::build_paths::tempdir().expect("temporary CC socket directory");
-        let socket = dir.path().join("cc.sock");
+        let socket = cc_test_socket(&dir);
         let listener = UnixListener::bind(&socket).expect("bind CC test socket");
         let server = std::thread::spawn(move || {
             let (mut first, _) = listener.accept().expect("accept first CC connection");
@@ -11590,6 +13689,21 @@ mod tests {
             .call(MSG_CC_SEND_INPUT, 7, 0, 0, b"second-call")
             .is_err());
         server.join().expect("join CC test server");
+    }
+
+    #[test]
+    fn vnet_pair_has_no_host_forwarding() {
+        let repo = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+        let scenario = guest_scenario::resolve_alias(
+            &repo.join("guest-scenarios"),
+            &repo.join("guest-profiles"),
+            "vnet-dual",
+        )
+        .unwrap();
+        assert_eq!(
+            qemu_netdev_arg(0, None, Some(&scenario)).unwrap(),
+            "user,id=net0,restrict=on"
+        );
     }
 
     #[test]
@@ -11872,6 +13986,30 @@ mod tests {
     }
 
     #[test]
+    fn buildroot_rejects_the_observed_init_failure_before_prompt_timeout() {
+        let profile = test_profile("buildroot");
+        let recorded: serde_json::Value = serde_json::from_str(include_str!(
+            "../../docs/qualification/dec24/live-repair/net20-3/result.json"
+        ))
+        .unwrap();
+        let failure = recorded["error"].as_str().unwrap();
+        assert!(failure.contains("Failed to execute /init (error -26)"));
+        for message in [
+            failure,
+            "Kernel panic - not syncing: No working init found.",
+            "Initramfs unpacking failed",
+            "Failed to execute /init (error -26)\n# ",
+        ] {
+            assert!(reject_profile_console(Some(&profile.console), message).is_err());
+        }
+        assert!(reject_profile_console(
+            Some(&profile.console),
+            "Run /init as init process\nWelcome to Buildroot"
+        )
+        .is_ok());
+    }
+
+    #[test]
     fn console_recovery_and_rejection_policy_comes_from_profile() {
         let profile = test_profile("freebsd");
         let transcript = "ld-elf.so.1: /lib/libedit.so.8: Unsupported version 0 \
@@ -11937,6 +14075,17 @@ mod tests {
     }
 
     #[test]
+    fn partial_greeting_respects_connection_budget() {
+        let (mut stream, mut peer) = UnixStream::pair().unwrap();
+        peer.write_all(&[1]).unwrap();
+        let start = Instant::now();
+        let error =
+            read_cc_until(&mut stream, &mut [0; 2], start + Duration::from_millis(80)).unwrap_err();
+        assert!(error.to_string().contains("after 1 bytes"));
+        assert!(start.elapsed() < Duration::from_secs(2));
+    }
+
+    #[test]
     fn cc_frame_deadline_bounds_lost_chardev_recovery() {
         assert_eq!(CC_FRAME_DEADLINE, Duration::from_secs(60));
     }
@@ -11960,4 +14109,37 @@ mod tests {
         writer_thread.join().expect("join writer");
         assert_eq!(received.as_slice(), expected.as_slice());
     }
+}
+
+fn check_fp_reuse(serial: &str) -> anyhow::Result<()> {
+    let mut remaining = serial;
+    let revoke = "guest teardown: execution and RAM revoked";
+    for marker in [
+        "[fp-reuse] generation=1 zero",
+        "[fp-reuse] generation=1 dirty",
+        revoke,
+        "guest recreation: fresh ARM objects, images and devices ready",
+        "[fp-reuse] generation=2 zero",
+        "[fp-reuse] generation=2 dirty",
+        revoke,
+    ] {
+        remaining = remaining
+            .split_once(marker)
+            .with_context(|| format!("missing or out-of-order {marker}"))?
+            .1;
+    }
+    anyhow::ensure!(
+        serial.matches("[fp-reuse]").count() == 4 && serial.matches(revoke).count() == 2,
+        "unexpected FP lifecycle transition"
+    );
+    Ok(())
+}
+
+#[test]
+fn fp_reuse_requires_two_ordered_revocations() {
+    let log="[fp-reuse] generation=1 zero\n[fp-reuse] generation=1 dirty\nguest teardown: execution and RAM revoked\nguest recreation: fresh ARM objects, images and devices ready\n[fp-reuse] generation=2 zero\n[fp-reuse] generation=2 dirty\nguest teardown: execution and RAM revoked\n";
+    assert!(check_fp_reuse(log).is_ok());
+    assert!(check_fp_reuse(&log.replace("generation=2 zero", "generation=2 dirty")).is_err());
+    assert!(check_fp_reuse(&log.replacen("execution and RAM revoked", "not revoked", 1)).is_err());
+    assert!(check_fp_reuse(&format!("{log}[fp-reuse] fresh check failed")).is_err());
 }

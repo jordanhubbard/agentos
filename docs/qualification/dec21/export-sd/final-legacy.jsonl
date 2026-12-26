@@ -1,0 +1,9 @@
+{"event":{"bytes":8000000000,"disk_id":"38F05F3D-2E31-47E8-981C-B7010F858859","fat_sha256":"69927172cb5c4b40f976e51276b713c3f0ff33bc8a5dfd45458f12454b3cb90b","sha256":"03704bb5fb38f25da1fc89b69dde0ed09d52220896b03f57f18f90e8473f01d6","verified_disk":"pc99"},"us":8132547}
+{"event":{"bytes":16000000000,"disk_id":"0x414f5335","fat_sha256":"8900bf121ab60e751f27d48485fde8744a3edfc725839fa901d341bfac945f43","sha256":"4dbffd3df1a85b83fdc2faab323f9816b59e9f97c9faaf54acd1b0834d88f5ae","verified_disk":"pi5b"},"us":23952762}
+{"event":{"pair_verified":true,"reader_sha256":"c6388652c48ed2303be1f90bd54d5487d5a4b2a4bd9fddea5a5d11bdae484a51"},"us":23958309}
+{"event":{"full_hd":true,"marker":true,"ppm_sha256":"1e8ee83b822e0614bfcb889c2c0f9d80fc866d74f123391d29d02739582a8bda","scanout":"desktop-port"},"us":33260321}
+{"event":{"boot":"desktop-port","cpu":"EPYC-Milan-v2","elapsed_ms":9311,"rejected_pd":null,"shutdown":"QMP quit","uart":false},"us":33274773}
+{"event":{"full_hd":true,"marker":true,"ppm_sha256":"c0f6e7b7dc3e69a5124cf565da6784e532ded7086c4c00ccbbc6d7a2f1967f98","scanout":"desktop-usb"},"us":43410089}
+{"event":{"checked_bytes_per_drive":67108864,"cpus":8,"desktop_usb":true,"memory":{"base-memory":8589934592,"plugged-memory":0},"unchanged":["sata","nvme"]},"us":43831335}
+{"event":{"boot":"desktop-usb","cpu":"EPYC-Milan-v2","debugcon":false,"elapsed_ms":10555,"shutdown":"QMP quit","uart":false},"us":43836817}
+{"event":{"pi_firmware_read":2843660,"pi_payload_executed":false,"pi_payload_sha256":"5de76f644a859b9f8b7d5ff9c457b90a0ad6044c08e9e0b8bddfcebd8811b9a9","shutdown":"QMP quit"},"us":44062671}

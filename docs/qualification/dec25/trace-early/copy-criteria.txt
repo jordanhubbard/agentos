@@ -1,0 +1,5 @@
+After B1 and B2 passed batch and combined but missed direct rate,
+repeat three early-wake trials with the bounded constant-length copy
+from dec24/trace-icount/short.patch on the same CPU mask. Recheck all
+six costs and early consumption, notification and integrity evidence.
+Do not promote a partial pass or change ordinary qualification.

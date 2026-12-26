@@ -1,0 +1,12 @@
+{"all_costs":false,"direct_ipc":{"ipc_only_vs_plain_total":"below_limit","lower_ticks":1709853,"plain_total_p99":1883125,"traced_total_p99":1710197,"upper_ticks":1709853},"pilot":"r1"}
+{"all_costs":false,"direct_ipc":{"ipc_only_vs_plain_total":"at_or_above_limit","lower_ticks":266222,"plain_total_p99":198725,"traced_total_p99":266531,"upper_ticks":266222},"pilot":"r2"}
+{"all_costs":false,"direct_ipc":{"ipc_only_vs_plain_total":"at_or_above_limit","lower_ticks":275168,"plain_total_p99":188287,"traced_total_p99":275406,"upper_ticks":275168},"pilot":"r3"}
+{"all_costs":true,"direct_ipc":{"ipc_only_vs_plain_total":"below_limit","lower_ticks":3509,"plain_total_p99":2754090,"traced_total_p99":2637097,"upper_ticks":2533809},"pilot":"s1"}
+{"all_costs":false,"direct_ipc":{"ipc_only_vs_plain_total":"at_or_above_limit","lower_ticks":2791023,"plain_total_p99":1803728,"traced_total_p99":2791284,"upper_ticks":2791023},"pilot":"s2"}
+{"all_costs":false,"direct_ipc":{"ipc_only_vs_plain_total":"below_limit","lower_ticks":214146,"plain_total_p99":3004493,"traced_total_p99":2861860,"upper_ticks":2804665},"pilot":"s3"}
+{"all_costs":true,"direct_ipc":{"ipc_only_vs_plain_total":"below_limit","lower_ticks":1809211,"plain_total_p99":2871080,"traced_total_p99":1809482,"upper_ticks":1809211},"pilot":"slot1"}
+{"all_costs":false,"direct_ipc":{"ipc_only_vs_plain_total":"at_or_above_limit","lower_ticks":2839565,"plain_total_p99":248362,"traced_total_p99":2839895,"upper_ticks":2839565},"pilot":"slot2"}
+{"all_costs":false,"direct_ipc":{"ipc_only_vs_plain_total":"below_limit","lower_ticks":3124,"plain_total_p99":1594179,"traced_total_p99":1006337,"upper_ticks":899077},"pilot":"slot3"}
+{"all_costs":false,"direct_ipc":{"ipc_only_vs_plain_total":"at_or_above_limit","lower_ticks":2263078,"plain_total_p99":211173,"traced_total_p99":2263265,"upper_ticks":2263078},"pilot":"both1"}
+{"all_costs":false,"direct_ipc":{"ipc_only_vs_plain_total":"below_limit","lower_ticks":627228,"plain_total_p99":928962,"traced_total_p99":627416,"upper_ticks":627228},"pilot":"both2"}
+{"all_costs":false,"direct_ipc":{"ipc_only_vs_plain_total":"at_or_above_limit","lower_ticks":2401194,"plain_total_p99":149948,"traced_total_p99":2401524,"upper_ticks":2401194},"pilot":"both3"}

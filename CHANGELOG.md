@@ -597,7 +597,7 @@ Stated here because the project treats overclaiming as the primary defect:
 ### Changed
 
 - Advance the workspace release after reconciling the duplicate GitHub issue
-  backlog into the canonical MAC task ledger and confirming that no stale
+  backlog and confirming that no stale
   branches or worktrees remain.
 
 ### Notes

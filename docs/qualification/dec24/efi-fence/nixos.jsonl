@@ -1,0 +1,13 @@
+{"console_sha256":"4d3636551e5ea9fe9d0d41d3dc935ad42d274c31770e2ac6262d4f274fa68e1d","pty_sha256":"c0e0868209e89b7cfd93df918be84d4b44a99d5c0bc47cc1f08df53ce110c014","qemu_pid":911733,"stage":"session"}
+{"bytes":8725200896,"qemu":911733,"synced_writes":1367,"withdrawn":"session"}
+{"old_efi_client_refused":1,"read_write_flush_reconnect":true}
+{"bytes":8725200896,"retired":"0b2e49f3b5038895ee9763b0f954b7e60b83061acd28815ac37efc6dbd74d005","source_inode":144455315}
+{"anonymous_refused":true}
+{"published":false,"rejected_transfer":"short disk at 1048576"}
+{"published":false,"rejected_transfer":"cold disk mismatch"}
+{"bytes":8725200896,"destination_inode":144470783,"including_faults_ms":25039,"received":"0b2e49f3b5038895ee9763b0f954b7e60b83061acd28815ac37efc6dbd74d005","verified_transfer_ms":10333}
+{"console_sha256":"de9983eeca13d36b0d42dc842faa2ccef46bcccb2b8273d535d25e8b21afa495","pty_sha256":"ad49c67ccba4624bc1eb4ac476283e100787125b5775a612ae6eec4fa9ac3ec9","qemu_pid":1887768,"stage":"restart"}
+{"bytes":8725200896,"qemu":1887768,"synced_writes":1125,"withdrawn":"restart"}
+{"old_efi_client_refused":2,"read_write_flush_reconnect":true}
+{"retired_unchanged":"0b2e49f3b5038895ee9763b0f954b7e60b83061acd28815ac37efc6dbd74d005"}
+{"qemu_pids":[613964,911733,1887768],"shutdowns":2}

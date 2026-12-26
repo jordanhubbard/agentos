@@ -1,7 +1,6 @@
 {
   "qualification": "Canonical serial service attachment in the Intel firmware composition",
   "runtime_revision": "39e9a0f996be4d2c535ec0008f959c53bbb6b3ae",
-  "task": "task_ede60b058fc745d296bad77044a57420",
   "intel": {
     "host": "madmax Intel Linux nested KVM",
     "command": "make gate-x86_64-userspace SEL4_SDK_VERSION=2.3.0 with the pinned firmware, kernel and initrd arguments retained in x86-virtio-firmware.json",

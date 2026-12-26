@@ -1,0 +1,10 @@
+authority identical
+cutoffs identical
+images identical
+ipc identical
+long-pairs identical
+savings identical
+summaries identical
+tails identical
+timings identical except replay flag
+delivery identical except cycle_floor

@@ -39,6 +39,5 @@
     "Calendar outputs have host coverage; this firmware run is not an independent guest date-readback assertion",
     "Firmware gate remains incomplete; ACPI PM control, full UEFI/ACPI/Linux and canonical x86 I/O remain outstanding",
     "Dedicated timer halt and interrupt-window qualification remains outstanding"
-  ],
-  "mac_task": "task_dce9e2bb5f494c0081a811520b478fd9"
+  ]
 }

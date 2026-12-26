@@ -1,0 +1,21 @@
+Initial TLS component check
+  left: "Connection reset by peer (os error 104)"
+ right: "short disk at 1048576"
+TLS closure fix
+test cmd_test::qualification::disk_move::private_copy_rejects_truncation_corruption_and_replacement ... ok
+Original board failure
+[child_spawn_parent] peer 038 status ok
+[child_spawn_parent] peer 039 status ok
+[child_spawn_parent] peer 040 status ok
+[child_spawn_parent] peer 041 status ok
+[child-spawn-parent] FAIL peer deadline
+=====================
+
+FAIL [board=qemu_virt_aarch64]: [child-spawn-parent] FAIL peer deadline
+Error: test failed for board qemu_virt_aarch64: [child-spawn-parent] FAIL peer deadline
+make: *** [Makefile:1891: test-child-spawn] Error 1
+Injected diagnostic run
+peer overrun generation/traced/ticks 2 0 62500853
+FAIL [board=qemu_virt_aarch64]: [child-spawn-parent] FAIL peer deadline
+Clean child-spawn rerun
+PASS [board=qemu_virt_aarch64]: found marker "[child-spawn-parent] OK: 100 paired serial samples below one second at 62500000 Hz + [child-spawn-parent] default scheduler profile + [child_spawn_parent][0m producer reports incomplete writes=0x00000020 + [child_spawn_parent][0m service progressed during stall and trace recovered + [child-spawn-parent] OK: foreign slot and malformed status denied, 100 serial reply pairs under pressure + [child-spawn-parent] OK: 100 pool exhaustion and revocation cycles, absent stale caps and clean pages + [child-spawn-parent] OK: endowment failed, child never started, ledger empty + [child-spawn-parent] OK: child used endowment, response and paddr verified + [rt] child-spawn: root installed child fault handler + [rt] child-spawn: expected withheld-page fault verified + pd=child_spawn_child index=1 untyped=0 tcb=0 endpoint=0 notification=1 cnode=0 frame=1 vspace=0 irq_handler=0 sched_context=0 reply=0 other=0 + [child-spawn-parent] OK: ledger reports 1 child, 2 endowed capabilities"

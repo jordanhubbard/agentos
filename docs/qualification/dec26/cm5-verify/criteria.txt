@@ -1,0 +1,5 @@
+Send correct tile metadata and an incorrect last word over authenticated TLS.
+Reject before the tile can be checkpointed, counted or returned. Attribute
+slot, map, offset and attempt. Exercise CPU, generated and supplied Vulkan
+input. Verify restored data and hosted MPI results too. Preserve full-array
+checks and existing fault tests, repeat Arm and signed gateway regressions.

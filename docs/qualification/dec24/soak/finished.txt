@@ -1,0 +1,2 @@
+2026-12-24T14:31:09-08:00 madmax make[1930688]: {"elapsed_ms":87222927,"error":null,"evidence":{"cycles":91,"scope":"24h repeated boots and transfers"},"passed":true,"schema":1,"suite":"soak"}
+2026-12-24T14:31:09-08:00 madmax systemd[2291]: agentos-qualification-soak-eoi-1223.service: Consumed 8h 9min 12.215s CPU time over 1d 13min 43.927s wall clock time, 2.9G memory peak.

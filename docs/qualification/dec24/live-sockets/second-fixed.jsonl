@@ -1,0 +1,6 @@
+{"round":0,"method":"fdatasync","median_ns":6439202,"p99_ns":8389961}
+{"round":1,"method":"O_DSYNC","median_ns":6425245,"p99_ns":7897792}
+{"round":2,"method":"O_DSYNC","median_ns":5625281,"p99_ns":7502571}
+{"round":3,"method":"fdatasync","median_ns":5103493,"p99_ns":5677747}
+{"round":4,"method":"prewritten","median_ns":1012299,"p99_ns":1978601}
+{"round":5,"method":"prewritten","median_ns":1021312,"p99_ns":2001611}

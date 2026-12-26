@@ -1,0 +1,8 @@
+value("owner") = "18f462873d25b209-staged-1"
+value("fence/18f462873d25b209/source-1") = "nbd-v1-88496fb9817b76ecce7de387817d744ad40e738e646bbc0dfdc28b480b2dae9f"
+version("fence/18f462873d25b209/storage-1") = "0"
+
+put fence/18f462873d25b209/storage-1 88496fb9817b76ecce7de387817d744ad40e738e646bbc0dfdc28b480b2dae9f
+
+get owner
+

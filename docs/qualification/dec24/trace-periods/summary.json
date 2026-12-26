@@ -1,0 +1,362 @@
+{
+  "49-1": {
+    "ipc": {
+      "ipc_only_vs_plain_total": "below_limit",
+      "lower_ticks": 2816508,
+      "plain_total_p99": 2837391,
+      "traced_total_p99": 2816798,
+      "upper_ticks": 2816508
+    },
+    "long_pairs": [
+      [
+        95,
+        2,
+        3,
+        0
+      ],
+      [
+        6,
+        28,
+        27,
+        39
+      ]
+    ],
+    "position": 2
+  },
+  "49-2": {
+    "ipc": {
+      "ipc_only_vs_plain_total": "at_or_above_limit",
+      "lower_ticks": 2125778,
+      "plain_total_p99": 18378,
+      "traced_total_p99": 2125955,
+      "upper_ticks": 2125778
+    },
+    "long_pairs": [
+      [
+        98,
+        0,
+        2,
+        0
+      ],
+      [
+        4,
+        46,
+        26,
+        24
+      ]
+    ],
+    "position": 4
+  },
+  "49-3": {
+    "ipc": {
+      "ipc_only_vs_plain_total": "below_limit",
+      "lower_ticks": 12442,
+      "plain_total_p99": 2793649,
+      "traced_total_p99": 77244,
+      "upper_ticks": 60637
+    },
+    "long_pairs": [
+      [
+        97,
+        2,
+        1,
+        0
+      ],
+      [
+        10,
+        29,
+        31,
+        30
+      ]
+    ],
+    "position": 9
+  },
+  "50-1": {
+    "ipc": {
+      "ipc_only_vs_plain_total": "at_or_above_limit",
+      "lower_ticks": 2653220,
+      "plain_total_p99": 191525,
+      "traced_total_p99": 2653409,
+      "upper_ticks": 2653220
+    },
+    "long_pairs": [
+      [
+        98,
+        0,
+        2,
+        0
+      ],
+      [
+        8,
+        30,
+        33,
+        29
+      ]
+    ],
+    "position": 1
+  },
+  "50-2": {
+    "ipc": {
+      "ipc_only_vs_plain_total": "below_limit",
+      "lower_ticks": 14259,
+      "plain_total_p99": 37755,
+      "traced_total_p99": 32874,
+      "upper_ticks": 17520
+    },
+    "long_pairs": [
+      [
+        100,
+        0,
+        0,
+        0
+      ],
+      [
+        6,
+        38,
+        28,
+        28
+      ]
+    ],
+    "position": 6
+  },
+  "50-3": {
+    "ipc": {
+      "ipc_only_vs_plain_total": "at_or_above_limit",
+      "lower_ticks": 1158754,
+      "plain_total_p99": 1026909,
+      "traced_total_p99": 1173290,
+      "upper_ticks": 1158754
+    },
+    "long_pairs": [
+      [
+        99,
+        1,
+        0,
+        0
+      ],
+      [
+        0,
+        20,
+        34,
+        46
+      ]
+    ],
+    "position": 8
+  },
+  "51-1": {
+    "ipc": {
+      "ipc_only_vs_plain_total": "at_or_above_limit",
+      "lower_ticks": 1806745,
+      "plain_total_p99": 1174676,
+      "traced_total_p99": 1806915,
+      "upper_ticks": 1806745
+    },
+    "long_pairs": [
+      [
+        96,
+        1,
+        3,
+        0
+      ],
+      [
+        1,
+        22,
+        40,
+        37
+      ]
+    ],
+    "position": 3
+  },
+  "51-2": {
+    "ipc": {
+      "ipc_only_vs_plain_total": "indeterminate",
+      "lower_ticks": 3395,
+      "plain_total_p99": 1035511,
+      "traced_total_p99": 2821760,
+      "upper_ticks": 2690111
+    },
+    "long_pairs": [
+      [
+        96,
+        1,
+        3,
+        0
+      ],
+      [
+        4,
+        29,
+        27,
+        40
+      ]
+    ],
+    "position": 5
+  },
+  "51-3": {
+    "ipc": {
+      "ipc_only_vs_plain_total": "below_limit",
+      "lower_ticks": 93383,
+      "plain_total_p99": 1786076,
+      "traced_total_p99": 93624,
+      "upper_ticks": 93383
+    },
+    "long_pairs": [
+      [
+        98,
+        2,
+        0,
+        0
+      ],
+      [
+        4,
+        26,
+        41,
+        29
+      ]
+    ],
+    "position": 7
+  },
+  "reg49-1": {
+    "ipc": {
+      "ipc_only_vs_plain_total": "below_limit",
+      "lower_ticks": 364245,
+      "plain_total_p99": 2314580,
+      "traced_total_p99": 364393,
+      "upper_ticks": 364245
+    },
+    "long_pairs": [
+      [
+        95,
+        4,
+        1,
+        0
+      ],
+      [
+        9,
+        48,
+        39,
+        4
+      ]
+    ],
+    "position": 10
+  },
+  "reg49-2": {
+    "ipc": {
+      "ipc_only_vs_plain_total": "below_limit",
+      "lower_ticks": 46182,
+      "plain_total_p99": 1267074,
+      "traced_total_p99": 46504,
+      "upper_ticks": 46182
+    },
+    "long_pairs": [
+      [
+        98,
+        1,
+        1,
+        0
+      ],
+      [
+        7,
+        27,
+        42,
+        24
+      ]
+    ],
+    "position": 13
+  },
+  "reg49-3": {
+    "ipc": {
+      "ipc_only_vs_plain_total": "at_or_above_limit",
+      "lower_ticks": 2679285,
+      "plain_total_p99": 21035,
+      "traced_total_p99": 2679481,
+      "upper_ticks": 2679285
+    },
+    "long_pairs": [
+      [
+        98,
+        0,
+        2,
+        0
+      ],
+      [
+        9,
+        38,
+        31,
+        22
+      ]
+    ],
+    "position": 14
+  },
+  "reg50-1": {
+    "ipc": {
+      "ipc_only_vs_plain_total": "below_limit",
+      "lower_ticks": 2542148,
+      "plain_total_p99": 2693108,
+      "traced_total_p99": 2542409,
+      "upper_ticks": 2542148
+    },
+    "long_pairs": [
+      [
+        96,
+        2,
+        2,
+        0
+      ],
+      [
+        13,
+        43,
+        39,
+        5
+      ]
+    ],
+    "position": 11
+  },
+  "reg50-2": {
+    "ipc": {
+      "ipc_only_vs_plain_total": "below_limit",
+      "lower_ticks": 1845538,
+      "plain_total_p99": 2739178,
+      "traced_total_p99": 1845834,
+      "upper_ticks": 1845538
+    },
+    "long_pairs": [
+      [
+        94,
+        3,
+        3,
+        0
+      ],
+      [
+        17,
+        33,
+        26,
+        24
+      ]
+    ],
+    "position": 12
+  },
+  "reg50-3": {
+    "ipc": {
+      "ipc_only_vs_plain_total": "at_or_above_limit",
+      "lower_ticks": 1415829,
+      "plain_total_p99": 145838,
+      "traced_total_p99": 1416129,
+      "upper_ticks": 1415829
+    },
+    "long_pairs": [
+      [
+        98,
+        1,
+        1,
+        0
+      ],
+      [
+        6,
+        38,
+        33,
+        23
+      ]
+    ],
+    "position": 15
+  }
+}

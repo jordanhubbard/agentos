@@ -1,0 +1,149 @@
+{
+  "both-1": {
+    "ipc_only_vs_plain_total": "at_or_above_limit",
+    "lower_ticks": 2693629,
+    "plain_total_p99": 346306,
+    "traced_total_p99": 2693908,
+    "upper_ticks": 2693629
+  },
+  "both-2": {
+    "ipc_only_vs_plain_total": "below_limit",
+    "lower_ticks": 116166,
+    "plain_total_p99": 2854841,
+    "traced_total_p99": 3116721,
+    "upper_ticks": 2843209
+  },
+  "both-3": {
+    "ipc_only_vs_plain_total": "below_limit",
+    "lower_ticks": 568943,
+    "plain_total_p99": 1766747,
+    "traced_total_p99": 569114,
+    "upper_ticks": 568943
+  },
+  "inline-1": {
+    "ipc_only_vs_plain_total": "at_or_above_limit",
+    "lower_ticks": 2802916,
+    "plain_total_p99": 180462,
+    "traced_total_p99": 2803066,
+    "upper_ticks": 2802916
+  },
+  "inline-2": {
+    "ipc_only_vs_plain_total": "below_limit",
+    "lower_ticks": 3142742,
+    "plain_total_p99": 2941166,
+    "traced_total_p99": 3142960,
+    "upper_ticks": 3142742
+  },
+  "inline-3": {
+    "ipc_only_vs_plain_total": "below_limit",
+    "lower_ticks": 9234,
+    "plain_total_p99": 2714665,
+    "traced_total_p99": 2739920,
+    "upper_ticks": 2728635
+  },
+  "joined-1": {
+    "ipc_only_vs_plain_total": "below_limit",
+    "lower_ticks": 10098,
+    "plain_total_p99": 16013,
+    "traced_total_p99": 10371,
+    "upper_ticks": 10098
+  },
+  "joined-2": {
+    "ipc_only_vs_plain_total": "below_limit",
+    "lower_ticks": 67840,
+    "plain_total_p99": 2793473,
+    "traced_total_p99": 67979,
+    "upper_ticks": 67840
+  },
+  "joined-3": {
+    "ipc_only_vs_plain_total": "below_limit",
+    "lower_ticks": 1332,
+    "plain_total_p99": 2871886,
+    "traced_total_p99": 8071,
+    "upper_ticks": 6364
+  },
+  "owner-1": {
+    "ipc_only_vs_plain_total": "below_limit",
+    "lower_ticks": 77950,
+    "plain_total_p99": 2851388,
+    "traced_total_p99": 78126,
+    "upper_ticks": 77950
+  },
+  "owner-2": {
+    "ipc_only_vs_plain_total": "below_limit",
+    "lower_ticks": 2705601,
+    "plain_total_p99": 2810445,
+    "traced_total_p99": 2705920,
+    "upper_ticks": 2705601
+  },
+  "owner-3": {
+    "ipc_only_vs_plain_total": "below_limit",
+    "lower_ticks": 9903,
+    "plain_total_p99": 36769,
+    "traced_total_p99": 19683,
+    "upper_ticks": 18854
+  },
+  "service-1": {
+    "ipc_only_vs_plain_total": "at_or_above_limit",
+    "lower_ticks": 2836107,
+    "plain_total_p99": 63423,
+    "traced_total_p99": 2836424,
+    "upper_ticks": 2836107
+  },
+  "service-2": {
+    "ipc_only_vs_plain_total": "at_or_above_limit",
+    "lower_ticks": 2848036,
+    "plain_total_p99": 2557688,
+    "traced_total_p99": 2848226,
+    "upper_ticks": 2848036
+  },
+  "service-3": {
+    "ipc_only_vs_plain_total": "below_limit",
+    "lower_ticks": 29107,
+    "plain_total_p99": 787949,
+    "traced_total_p99": 29297,
+    "upper_ticks": 29107
+  },
+  "short-1": {
+    "ipc_only_vs_plain_total": "below_limit",
+    "lower_ticks": 51154,
+    "plain_total_p99": 75264,
+    "traced_total_p99": 51477,
+    "upper_ticks": 51154
+  },
+  "short-2": {
+    "ipc_only_vs_plain_total": "below_limit",
+    "lower_ticks": 2891380,
+    "plain_total_p99": 2933549,
+    "traced_total_p99": 2891946,
+    "upper_ticks": 2891380
+  },
+  "short-3": {
+    "ipc_only_vs_plain_total": "below_limit",
+    "lower_ticks": 3020408,
+    "plain_total_p99": 2939581,
+    "traced_total_p99": 3020601,
+    "upper_ticks": 3020408
+  },
+  "slot-1": {
+    "ipc_only_vs_plain_total": "below_limit",
+    "lower_ticks": 29179,
+    "plain_total_p99": 320111,
+    "traced_total_p99": 798126,
+    "upper_ticks": 127864
+  },
+  "slot-2": {
+    "ipc_only_vs_plain_total": "at_or_above_limit",
+    "lower_ticks": 2646460,
+    "plain_total_p99": 311712,
+    "traced_total_p99": 2646655,
+    "upper_ticks": 2646460
+  },
+  "slot-3": {
+    "ipc_only_vs_plain_total": "at_or_above_limit",
+    "lower_ticks": 40296,
+    "plain_total_p99": 17399,
+    "traced_total_p99": 40508,
+    "upper_ticks": 40296
+  }
+}

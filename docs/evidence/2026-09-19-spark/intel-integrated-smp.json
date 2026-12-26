@@ -3,7 +3,6 @@
   "date": "2026-09-19",
   "revision": "1f40ff220b35dcac7558f4520f805d0e71d095c5",
   "source_tree_clean": false,
-  "task": "task_00ba79d8c6024e43a5cb3d7dffff9696",
   "host": "madmax Intel i9-14900KF with nested VMX/KVM",
   "command": "make gate-x86_64-smp",
   "sdk": "2.3.1-agentos-e60776ac-cr2",

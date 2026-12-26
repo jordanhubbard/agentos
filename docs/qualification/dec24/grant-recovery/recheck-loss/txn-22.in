@@ -1,0 +1,8 @@
+value("owner") = "18f447be7c1e3eb5-reserved-1"
+version("audit/18f447be7c1e3eb5/rollback-1") = "0"
+
+put owner 18f447be7c1e3eb5-rollback-1
+put audit/18f447be7c1e3eb5/rollback-1 reserved-1
+
+get owner
+

@@ -1,0 +1,13 @@
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.09s
+     Running `_build/cargo/debug/xtask guest-profile --resolve-alias ubuntu`
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.07s
+     Running `_build/cargo/debug/xtask guest-profile --profile ubuntu-e2e.toml --print-control-type`
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.06s
+     Running `_build/cargo/debug/xtask guest-profile --profile ubuntu-e2e.toml --placement default --print-ram-size`
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.06s
+     Running `_build/cargo/debug/xtask check-fp-series -- /mnt/ubumeh-sources/Src/madmax/agentos/docs/qualification/dec24/callback511/burst1 /mnt/ubumeh-sources/Src/madmax/agentos/docs/qualification/dec24/callback511/burst2 /mnt/ubumeh-sources/Src/madmax/agentos/docs/qualification/dec24/callback511/burst3`
+Error: /mnt/ubumeh-sources/Src/madmax/agentos/docs/qualification/dec24/callback511/burst3
+
+Caused by:
+    missing RAM digest
+make: *** [mk/qualification.mk:210: qualification-check-live-migration] Error 1

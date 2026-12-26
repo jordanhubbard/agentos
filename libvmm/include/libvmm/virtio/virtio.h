@@ -44,6 +44,21 @@ typedef struct virtio_device {
     bool features_happy;
 } virtio_device_t;
 
+static inline bool virtio_mmio_irq_inflight(const virtio_device_t *dev)
+{
+    return dev->transport_type == VIRTIO_TRANSPORT_MMIO &&
+           dev->transport.mmio.irq_inflight &&
+           dev->transport.mmio.irq_inflight(dev->virq);
+}
+
+/* Keep the queue cause asserted even between device ACK and GIC EOI.
+ * The Arm MMIO EOI handler reasserts a still-pending level. */
+static inline bool virtio_queue_needs_injection(virtio_device_t *dev)
+{
+    dev->regs.InterruptStatus |= 1u;
+    return !virtio_mmio_irq_inflight(dev);
+}
+
 static inline struct virtq *get_current_virtq_by_handler(virtio_device_t *dev)
 {
     assert(dev->regs.QueueSel < dev->num_vqs);

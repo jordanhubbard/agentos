@@ -1,0 +1,6 @@
+Kill the authenticated slot zero Linux worker after welcome while the other
+five workers are absent. Require a disconnect receipt before any map, fresh
+certificate checks for the replacement, and nine verified maps distributed
+across all six slots. Keep the initial deadline and the degraded policy.
+Repeat missing-worker rejection after the same early loss. Retain ordinary
+network, stalled join, duplicate identity and mid-map failure checks.

@@ -1,0 +1,8 @@
+agentOS ARM observer ready
+agentOS ARM stopped reader=1 writer=2
+agentOS ARM worker entered
+agentOS ARM spinner stopped samples=3
+agentOS ARM retired epoch=1 replay=denied forge=denied
+agentOS ARM worker stopped id=4 write fault
+agentOS ARM successor epoch=2 clean=4096 stale=denied replay=denied
+agentOS ARM qemu_virt_aarch64 PASS calls=128 denied=2 lost=1

@@ -1,0 +1,9 @@
+Id=agentos-qualification-soak-eoi-1223.service
+ActiveState=active
+ActiveEnterTimestamp=Wed 2026-12-23 14:17:25 PST
+RuntimeMaxUSec=1d 2h
+MainPID=1929028
+Result=success
+ExecMainStartTimestamp=Wed 2026-12-23 14:17:25 PST
+ExecMainStatus=0
+ControlGroup=/user.slice/user-1000.slice/user@1000.service/app.slice/agentos-qualification-soak-eoi-1223.service

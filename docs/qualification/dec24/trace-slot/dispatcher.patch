@@ -1,0 +1,68 @@
+--- a/tests/platform/test_log_serial.c
++++ b/tests/platform/test_log_serial.c
+@@ -12,6 +12,8 @@
+ static size_t output_len;
+ static unsigned write_calls;
+ static bool truncate_ack;
++static bool busy_ack;
++static unsigned accepted;
+ 
+ void log_serial_capture(char c)
+ {
+@@ -34,6 +36,12 @@
+     rep->opcode = log_serial_driver_call(req->opcode, req->length, req->data,
+                                         &rep->length, rep->data);
+     if (truncate_ack && req->opcode == MSG_SERIAL_WRITE) rep->length = 4;
++    if (busy_ack && req->opcode == MSG_SERIAL_WRITE) {
++        rep->opcode = LD_BUSY;
++        rep->length = 8;
++        data_wr32(rep->data, 0, LD_UNAVAILABLE);
++        data_wr32(rep->data, 4, accepted);
++    }
+ }
+ 
+ static void setup(void)
+@@ -144,6 +152,43 @@
+     assert(memcmp(output, expected, output_len) == 0);
+     assert(hdr->tail == hdr->head);
+ 
++    setup();
++    try_serial_init();
++    append_ring(0, "hello\nhello\nhello\n");
++    assert(flush_ring(0, 13) == SEL4_ERR_OK);
++    assert(write_calls == 2 && output_len == 3 * (sizeof(expected)-1));
++    for (unsigned i = 0; i < 3; i++)
++        assert(!memcmp(output + i*(sizeof(expected)-1), expected, sizeof(expected)-1));
++    setup();
++    try_serial_init();
++    truncate_ack = true;
++    append_ring(0, "hello\nhello\n");
++    assert(flush_ring(0, 13) == SEL4_ERR_OK);
++    assert(unconfirmed == 2 && write_calls == 1 && output_len == 2*(sizeof(expected)-1));
++    truncate_ack = false;
++    puts("PASS: adjacent lines, odd flush, ambiguous pair counted twice");
++
++    /* Corrupt only the reply. The sink actually sees both lines. */
++    const unsigned split = sizeof(expected)-1;
++    for (accepted = 0; accepted <= 2*split+1; ++accepted) {
++        setup();
++        try_serial_init();
++        busy_ack = true;
++        append_ring(0, "hello\nhello\n");
++        assert(flush_ring(0, 13) == SEL4_ERR_OK);
++        busy_ack = false;
++        unsigned lost = accepted >= split && accepted < 2*split ? 1 : 2;
++        assert(write_calls == 1 && unconfirmed == lost && output_len == 2*split);
++        output_len = 0;
++        append_ring(0, "hello\n");
++        assert(flush_ring(0, 13) == SEL4_ERR_OK);
++        char notice[128];
++        int n = snprintf(notice, sizeof(notice),
++                         "\n[log_drain] unconfirmed serial messages=0x%08x\n%s", lost, expected);
++        assert(!unconfirmed && write_calls == 3);
++        assert(output_len == (size_t)n && !memcmp(output, notice, output_len));
++    }
++    puts("PASS: BUSY prefix at every byte, invalid lengths and recovery without replay");
+     /* Partial lines stay with their owner, even when slots register out of order. */
+     setup();
+     append_ring(7, "first-");

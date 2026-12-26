@@ -1,0 +1,12 @@
+diagnostic
+agentOS ARM observer ready
+agentOS ARM stopped reader=1 writer=2
+agentOS ARM qemu_virt_aarch64 PASS calls=128 denied=2 lost=1
+overread
+agentOS ARM observer ready
+agentOS ARM private read FAILED
+agentOS ARM probe FAILED
+overwrite
+agentOS ARM observer ready
+agentOS ARM read-only write FAILED
+agentOS ARM probe FAILED

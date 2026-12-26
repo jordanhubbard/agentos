@@ -1,0 +1,8 @@
+Compare stock and packed decision collection on Arm virt. Capture the
+64 actual status outcomes, preserve exact text, untraced IPC, publication,
+wake, authority, deadlines and reader. Test every byte value in all
+eight lanes against scalar encoding including edge bits, plus whole
+records. Inspect linked code. Alternate three paired boots per image.
+Require 100 functional generations per boot and all direct, batch and
+combined median rate losses <5% and p99 increases <10% in each packed
+boot before starting a fresh 30-boot validation. Preserve failures.

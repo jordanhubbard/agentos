@@ -1,0 +1,13 @@
+{"event":{"claim_revision":13,"issued_revision":12,"replay_denied":true,"supervised_create":"b7c810a08e8611f2a9e271b20c618b8f"},"us":27554113}
+{"event":{"reaped_and_revoked":"arm-1"},"us":52627523}
+{"event":{"bytes":67108864,"records":1,"requests":1,"sha256":"55d7e76993422b0b32a45a02d97e0fe2fd0dc8de262b521b470f622971924f41","verified_disk":"b7c810a08e8611f2a9e271b20c618b8f"},"us":52911194}
+{"event":{"exit":"signal: 9 (SIGKILL)","reaped":[1825651,1825662,1866382,1825683,1839725],"supervisor":1822628},"us":64060469}
+{"event":{"before":[[10552984099392686848,11860890281050194072],[10552984099392686848,6218830315658538033],[10552984099392686848,18003960489236843075]],"children":[1825651,1825662,1825683,1839725,1866382],"cut":"before-release","fenced":1822628,"job":"b7c810a08e8611f2a9e271b20c618b8f"},"us":64067552}
+{"event":{"prior_term":2,"reopened":[[10552984099392686848,11860890281050194072],[10552984099392686848,6218830315658538033],[10552984099392686848,18003960489236843075]],"term":3},"us":65751924}
+{"event":{"actor":"controller","from":"b7c810a08e8611f2a9e271b20c618b8f","instance":"node-test","launch_to_reap_us":28073,"result":"SUCCESS","to":"remove-claim","transaction":"txn-15","wait":"pidfd"},"us":66498448}
+{"event":{"actor":"controller","from":"b7c810a08e8611f2a9e271b20c618b8f","instance":"node-test","launch_to_reap_us":26084,"result":"SUCCESS","to":"restore-claim","transaction":"txn-16","wait":"pidfd"},"us":66529561}
+{"event":{"claimed":13,"issued":12,"publication_candidate":"b7c810a08e8611f2a9e271b20c618b8f","release_revision":null},"us":66549981}
+{"event":{"job":"b7c810a08e8611f2a9e271b20c618b8f","keys":[["owner","read"],["nodes/pc99/state","readwrite"],["nodes/armvirt/state","readwrite"],["nodes/armvirt/gateway/permit","readwrite"],["nodes/armvirt/model","read"],["nodes/armvirt/slot","read"],["nodes/issued/b7c810a08e8611f2a9e271b20c618b8f","read"],["nodes/consumed/b7c810a08e8611f2a9e271b20c618b8f","read"],["nodes/cancelled/b7c810a08e8611f2a9e271b20c618b8f","read"],["nodes/quarantine/b7c810a08e8611f2a9e271b20c618b8f","readwrite"],["nodes/released/b7c810a08e8611f2a9e271b20c618b8f","read"],["nodes/disk/b7c810a08e8611f2a9e271b20c618b8f","read"]],"recovery_grant":"job-retire"},"us":67062605}
+{"event":{"actor":"job-retire","from":"b7c810a08e8611f2a9e271b20c618b8f","instance":"node-test","launch_to_reap_us":34113,"result":"FAILURE","to":"quarantine","transaction":"txn-19","wait":"pidfd"},"us":67264512}
+{"event":{"job":"b7c810a08e8611f2a9e271b20c618b8f","recovery_revoked":"job-retire"},"us":67398456}
+{"event":{"actor":"controller","from":"b7c810a08e8611f2a9e271b20c618b8f","instance":"node-test","launch_to_reap_us":26908,"result":"SUCCESS","to":"conflict-held","transaction":"txn-20","wait":"pidfd"},"us":67435444}

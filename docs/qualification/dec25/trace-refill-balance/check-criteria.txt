@@ -1,0 +1,10 @@
+In a private pressure build cut only the requester's extra refills from
+56 to 8 before ConfigureFlags. Keep the original announcement and reader.
+Check whether the ordinary live test accepts this substituted profile.
+Then require the exact configured extra count and zero scheduling flags
+for each bound pressure role, explicit evidence during live capture and
+a separate per-boot field on replay. Reject missing, duplicate, late or
+inconsistent evidence. Old logs remain available for analysis. Require
+the same injection to fail, unmodified boots to pass the protocol, and
+unchanged cost and deadline limits. No prior campaign is retroactively
+credited with the new check.

@@ -1,0 +1,1 @@
+With the updated production collector restore ordinary schedule and QEMU settings. Repeat the 30-boot campaign, no individual retries, all six costs and full protocol required on every boot. Preserve all failures. This is separate from promoting a private schedule or TCG override.

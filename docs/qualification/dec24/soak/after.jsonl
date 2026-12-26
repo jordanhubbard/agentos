@@ -1,0 +1,12 @@
+{"case":"prefix","passed":false,"complete_cycles":2,"error":null}
+{"case":"terminal","passed":false,"complete_cycles":null,"error":"cycle 1: SSH terminal sequence mismatch"}
+{"case":"profile","passed":false,"complete_cycles":null,"error":"cycle 1: SSH profile or result mismatch"}
+{"case":"status","passed":false,"complete_cycles":null,"error":"cycle 1: SSH profile or result mismatch"}
+{"case":"repeated","passed":false,"complete_cycles":null,"error":"cycle 1: invalid or repeated SSH session"}
+{"case":"image","passed":false,"complete_cycles":null,"error":"handoff image changed at 1"}
+{"case":"bytes","passed":false,"complete_cycles":null,"error":"cycle 1: inconsistent handoff timing or byte count"}
+{"case":"timer","passed":false,"complete_cycles":null,"error":"cycle 1: inconsistent handoff timing or byte count"}
+{"case":"payload","passed":false,"complete_cycles":null,"error":"cycle 1: missing transfer-done"}
+{"case":"request","passed":false,"complete_cycles":null,"error":"cycle 1: payload mismatch"}
+{"case":"failed","passed":false,"complete_cycles":null,"error":"cycle 1: mixed failure recorded"}
+{"case":"contradictory","passed":false,"complete_cycles":null,"error":"expected mixed-1"}

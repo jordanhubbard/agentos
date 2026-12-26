@@ -1,0 +1,62 @@
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.10s
+     Running `_build/cargo/debug/xtask guest-profile --resolve-alias ubuntu`
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.07s
+     Running `_build/cargo/debug/xtask guest-profile --profile ubuntu-e2e.toml --print-control-type`
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.06s
+     Running `_build/cargo/debug/xtask guest-profile --profile ubuntu-e2e.toml --placement default --print-ram-size`
+cc -std=c11 -O2 -Wall -Wextra -Werror -shared -fPIC tests/platform/epoch_provider.c -lcrypto -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/split492/host/_build/tmp/epoch-provider.so
+cc -std=c11 -O2 -Wall -Wextra -Werror -pthread tests/platform/epoch_probe.c -lnbd -lcrypto -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/split492/host/_build/tmp/epoch-probe
+cc -std=c11 -O2 -Wall -Wextra -Werror tests/platform/test_epoch_identity.c -lnbd -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/split492/host/_build/tmp/test-epoch-identity
+timeout -k 5 90 "/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/split492/host/_build/tmp/test-epoch-identity" "/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/split492/host/_build/tmp/epoch-provider.so"
+synced peer=3150657 offset=0 count=512
+synced peer=3150657 offset=512 count=512
+{"mode":"default","replaced":"work.raw","read_denied":1,"write_denied":1,"flush_denied":1,"open_denied":1,"unchanged":1,"pass":1}
+synced peer=3150657 offset=0 count=512
+synced peer=3150657 offset=512 count=512
+{"mode":"default","replaced":"gate","read_denied":1,"write_denied":1,"flush_denied":1,"open_denied":1,"unchanged":1,"pass":1}
+synced peer=3150657 offset=0 count=512
+synced peer=3150657 offset=512 count=512
+{"mode":"guest=yes","replaced":"work.raw","read_denied":1,"write_denied":1,"flush_denied":1,"open_denied":1,"unchanged":1,"pass":1}
+synced peer=3150657 offset=0 count=512
+synced peer=3150657 offset=512 count=512
+{"mode":"guest=yes","replaced":"gate","read_denied":1,"write_denied":1,"flush_denied":1,"open_denied":1,"unchanged":1,"pass":1}
+synced peer=3150657 offset=0 count=512
+fenced peer=3150657 offset=0 count=512
+synced peer=3150657 offset=512 count=512
+fenced peer=3150657 offset=512 count=512
+{"mode":"source=yes","replaced":"source.raw","read_denied":1,"write_denied":1,"flush_denied":1,"open_denied":1,"unchanged":1,"pass":1}
+synced peer=3150657 offset=0 count=512
+fenced peer=3150657 offset=0 count=512
+synced peer=3150657 offset=512 count=512
+fenced peer=3150657 offset=512 count=512
+{"mode":"source=yes","replaced":"gate","read_denied":1,"write_denied":1,"flush_denied":1,"open_denied":1,"unchanged":1,"pass":1}
+synced peer=3150657 offset=0 count=512
+fenced peer=3150657 offset=0 count=512
+synced peer=3150657 offset=512 count=512
+fenced peer=3150657 offset=512 count=512
+{"mode":"destination=yes","replaced":"work.raw","read_denied":1,"write_denied":1,"flush_denied":1,"open_denied":1,"unchanged":1,"pass":1}
+synced peer=3150657 offset=0 count=512
+fenced peer=3150657 offset=0 count=512
+synced peer=3150657 offset=512 count=512
+fenced peer=3150657 offset=512 count=512
+{"mode":"destination=yes","replaced":"gate","read_denied":1,"write_denied":1,"flush_denied":1,"open_denied":1,"unchanged":1,"pass":1}
+synced peer=3150657 offset=0 count=512
+fenced peer=3150657 offset=0 count=512
+synced peer=3150657 offset=512 count=512
+fenced peer=3150657 offset=512 count=512
+{"mode":"efi-bytes=8724152320","replaced":"work.raw","read_denied":1,"write_denied":1,"flush_denied":1,"open_denied":1,"unchanged":1,"pass":1}
+synced peer=3150657 offset=0 count=512
+fenced peer=3150657 offset=0 count=512
+synced peer=3150657 offset=512 count=512
+fenced peer=3150657 offset=512 count=512
+{"mode":"efi-bytes=8724152320","replaced":"gate","read_denied":1,"write_denied":1,"flush_denied":1,"open_denied":1,"unchanged":1,"pass":1}
+synced peer=3150657 offset=0 count=512
+fenced peer=3150657 offset=0 count=512
+synced peer=3150657 offset=512 count=512
+fenced peer=3150657 offset=512 count=512
+{"mode":"efi-bytes=8725200896","replaced":"work.raw","read_denied":1,"write_denied":1,"flush_denied":1,"open_denied":1,"unchanged":1,"pass":1}
+synced peer=3150657 offset=0 count=512
+fenced peer=3150657 offset=0 count=512
+synced peer=3150657 offset=512 count=512
+fenced peer=3150657 offset=512 count=512
+{"mode":"efi-bytes=8725200896","replaced":"gate","read_denied":1,"write_denied":1,"flush_denied":1,"open_denied":1,"unchanged":1,"pass":1}

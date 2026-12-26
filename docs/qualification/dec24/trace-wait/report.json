@@ -1,0 +1,401 @@
+[
+  [
+    {
+      "collector": 0,
+      "intervals": [
+        {
+          "finish_ns": 45813934,
+          "first_serial_ns": 13948,
+          "generation": 21,
+          "returned_ns": 45812802,
+          "sequence": 42,
+          "ticks": 2863334,
+          "waits": [
+            {
+              "role": 1,
+              "start_ns": 100908,
+              "wake_ns": 45728466
+            }
+          ]
+        }
+      ],
+      "long": 1,
+      "p99": {
+        "finish_ns": 986748,
+        "first_serial_ns": 928207,
+        "generation": 70,
+        "ipc_ticks": 61557,
+        "max_requester_wait_ns": 875326,
+        "max_serial_wait_ns": 0,
+        "returned_ns": 985735,
+        "sequence": 139,
+        "ticks": 61638
+      },
+      "requester": 1,
+      "requester_after_return": 0,
+      "requester_before_return": 1,
+      "serial": 0,
+      "traced": 0,
+      "with_idle": 1
+    },
+    {
+      "collector": 0,
+      "intervals": [
+        {
+          "finish_ns": 42894203,
+          "first_serial_ns": 42828077,
+          "generation": 32,
+          "returned_ns": 42889322,
+          "sequence": 64,
+          "ticks": 2680858,
+          "waits": [
+            {
+              "role": 1,
+              "start_ns": 11085,
+              "wake_ns": 42745107
+            }
+          ]
+        },
+        {
+          "finish_ns": 44183659,
+          "first_serial_ns": 20814,
+          "generation": 53,
+          "returned_ns": 44179110,
+          "sequence": 105,
+          "ticks": 2761451,
+          "waits": [
+            {
+              "role": 1,
+              "start_ns": 87927,
+              "wake_ns": 44108824
+            }
+          ]
+        },
+        {
+          "finish_ns": 45263013,
+          "first_serial_ns": 45181775,
+          "generation": 57,
+          "returned_ns": 45255968,
+          "sequence": 113,
+          "ticks": 2828887,
+          "waits": [
+            {
+              "role": 1,
+              "start_ns": 5142,
+              "wake_ns": 45100347
+            }
+          ]
+        },
+        {
+          "finish_ns": 47510331,
+          "first_serial_ns": 47437229,
+          "generation": 90,
+          "returned_ns": 47504512,
+          "sequence": 180,
+          "ticks": 2969341,
+          "waits": [
+            {
+              "role": 1,
+              "start_ns": 3218625,
+              "wake_ns": 47320783
+            }
+          ]
+        },
+        {
+          "finish_ns": 47750648,
+          "first_serial_ns": 36450,
+          "generation": 96,
+          "returned_ns": 47745239,
+          "sequence": 192,
+          "ticks": 2984333,
+          "waits": [
+            {
+              "role": 1,
+              "start_ns": 270574,
+              "wake_ns": 47681629
+            }
+          ]
+        }
+      ],
+      "long": 5,
+      "p99": {
+        "finish_ns": 47510331,
+        "first_serial_ns": 47437229,
+        "generation": 90,
+        "ipc_ticks": 2968963,
+        "max_requester_wait_ns": 44102158,
+        "max_serial_wait_ns": 0,
+        "returned_ns": 47504512,
+        "sequence": 180,
+        "ticks": 2969341
+      },
+      "requester": 5,
+      "requester_after_return": 0,
+      "requester_before_return": 5,
+      "serial": 0,
+      "traced": 1,
+      "with_idle": 5
+    }
+  ],
+  [
+    {
+      "collector": 0,
+      "intervals": [
+        {
+          "finish_ns": 46508370,
+          "first_serial_ns": 33858,
+          "generation": 14,
+          "returned_ns": 46505637,
+          "sequence": 27,
+          "ticks": 2906687,
+          "waits": [
+            {
+              "role": 1,
+              "start_ns": 229329,
+              "wake_ns": 44696974
+            }
+          ]
+        },
+        {
+          "finish_ns": 46737182,
+          "first_serial_ns": 24621,
+          "generation": 22,
+          "returned_ns": 46735996,
+          "sequence": 43,
+          "ticks": 2921045,
+          "waits": [
+            {
+              "role": 1,
+              "start_ns": 107592,
+              "wake_ns": 46650153
+            }
+          ]
+        },
+        {
+          "finish_ns": 55814246,
+          "first_serial_ns": 4900796,
+          "generation": 84,
+          "returned_ns": 55812938,
+          "sequence": 167,
+          "ticks": 3488346,
+          "waits": [
+            {
+              "role": 2,
+              "start_ns": 7516458,
+              "wake_ns": 55679799
+            }
+          ]
+        }
+      ],
+      "long": 3,
+      "p99": {
+        "finish_ns": 46737182,
+        "first_serial_ns": 24621,
+        "generation": 22,
+        "ipc_ticks": 2920954,
+        "max_requester_wait_ns": 46542561,
+        "max_serial_wait_ns": 0,
+        "returned_ns": 46735996,
+        "sequence": 43,
+        "ticks": 2921045
+      },
+      "requester": 2,
+      "requester_after_return": 0,
+      "requester_before_return": 2,
+      "serial": 1,
+      "traced": 0,
+      "with_idle": 3
+    },
+    {
+      "collector": 0,
+      "intervals": [
+        {
+          "finish_ns": 46768877,
+          "first_serial_ns": 46685476,
+          "generation": 25,
+          "returned_ns": 46762160,
+          "sequence": 49,
+          "ticks": 2923019,
+          "waits": [
+            {
+              "role": 1,
+              "start_ns": 10260,
+              "wake_ns": 46182433
+            }
+          ]
+        },
+        {
+          "finish_ns": 46525115,
+          "first_serial_ns": 23953,
+          "generation": 59,
+          "returned_ns": 46516129,
+          "sequence": 117,
+          "ticks": 2907773,
+          "waits": [
+            {
+              "role": 1,
+              "start_ns": 108465,
+              "wake_ns": 46006472
+            }
+          ]
+        }
+      ],
+      "long": 2,
+      "p99": {
+        "finish_ns": 46525115,
+        "first_serial_ns": 23953,
+        "generation": 59,
+        "ipc_ticks": 6334,
+        "max_requester_wait_ns": 45898007,
+        "max_serial_wait_ns": 0,
+        "returned_ns": 46516129,
+        "sequence": 117,
+        "ticks": 2907773
+      },
+      "requester": 2,
+      "requester_after_return": 0,
+      "requester_before_return": 2,
+      "serial": 0,
+      "traced": 1,
+      "with_idle": 2
+    }
+  ],
+  [
+    {
+      "collector": 0,
+      "intervals": [
+        {
+          "finish_ns": 51289060,
+          "first_serial_ns": 23924,
+          "generation": 14,
+          "returned_ns": 51287479,
+          "sequence": 27,
+          "ticks": 3205514,
+          "waits": [
+            {
+              "role": 2,
+              "start_ns": 2974421,
+              "wake_ns": 51110020
+            }
+          ]
+        },
+        {
+          "finish_ns": 46996360,
+          "first_serial_ns": 46882610,
+          "generation": 51,
+          "returned_ns": 46994633,
+          "sequence": 102,
+          "ticks": 2937217,
+          "waits": [
+            {
+              "role": 1,
+              "start_ns": 24158,
+              "wake_ns": 46732805
+            }
+          ]
+        },
+        {
+          "finish_ns": 50721742,
+          "first_serial_ns": 34935,
+          "generation": 64,
+          "returned_ns": 50720387,
+          "sequence": 127,
+          "ticks": 3170042,
+          "waits": [
+            {
+              "role": 2,
+              "start_ns": 2371698,
+              "wake_ns": 50520147
+            }
+          ]
+        },
+        {
+          "finish_ns": 50696737,
+          "first_serial_ns": 33805,
+          "generation": 66,
+          "returned_ns": 50695097,
+          "sequence": 131,
+          "ticks": 3168483,
+          "waits": [
+            {
+              "role": 2,
+              "start_ns": 2351342,
+              "wake_ns": 50510026
+            }
+          ]
+        }
+      ],
+      "long": 4,
+      "p99": {
+        "finish_ns": 50721742,
+        "first_serial_ns": 34935,
+        "generation": 64,
+        "ipc_ticks": 3169961,
+        "max_requester_wait_ns": 0,
+        "max_serial_wait_ns": 48148449,
+        "returned_ns": 50720387,
+        "sequence": 127,
+        "ticks": 3170042
+      },
+      "requester": 1,
+      "requester_after_return": 0,
+      "requester_before_return": 1,
+      "serial": 3,
+      "traced": 0,
+      "with_idle": 4
+    },
+    {
+      "collector": 0,
+      "intervals": [
+        {
+          "finish_ns": 100393030,
+          "first_serial_ns": 31613,
+          "generation": 3,
+          "returned_ns": 100386573,
+          "sequence": 5,
+          "ticks": 6274509,
+          "waits": [
+            {
+              "role": 1,
+              "start_ns": 4121408,
+              "wake_ns": 100299431
+            }
+          ]
+        },
+        {
+          "finish_ns": 49968780,
+          "first_serial_ns": 49798123,
+          "generation": 32,
+          "returned_ns": 49963847,
+          "sequence": 64,
+          "ticks": 3123015,
+          "waits": [
+            {
+              "role": 1,
+              "start_ns": 9087,
+              "wake_ns": 49667784
+            }
+          ]
+        }
+      ],
+      "long": 2,
+      "p99": {
+        "finish_ns": 49968780,
+        "first_serial_ns": 49798123,
+        "generation": 32,
+        "ipc_ticks": 3122708,
+        "max_requester_wait_ns": 49658697,
+        "max_serial_wait_ns": 0,
+        "returned_ns": 49963847,
+        "sequence": 64,
+        "ticks": 3123015
+      },
+      "requester": 2,
+      "requester_after_return": 0,
+      "requester_before_return": 2,
+      "serial": 0,
+      "traced": 1,
+      "with_idle": 2
+    }
+  ]
+]

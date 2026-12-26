@@ -1,0 +1,1 @@
+checkpoint rejected private_record(fd, sizeof(saved) + sizeof(stored))

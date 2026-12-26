@@ -25,6 +25,5 @@
     "x86 compile is not Intel guest-device runtime qualification",
     "Intel EPT adapter, guest device discovery, interrupt delivery and service queue/cap composition remain outstanding",
     "Required GitHub checks and PR integration remain outstanding"
-  ],
-  "mac_task": "task_1a11fc20d25341f0b18cdf2202720507"
+  ]
 }

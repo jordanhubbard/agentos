@@ -1,0 +1,93 @@
+/* SPDX-License-Identifier: BSD-2-Clause */
+/* Private parent state. The child only sees its own frame. */
+#pragma once
+#include "contracts/compute_tile.h"
+#include "pool.h"
+
+static void run_generation(uint64_t generation);
+static struct {
+    const uint32_t *input;
+    uint32_t *output;
+    uint32_t offset, count, generation, steps;
+} tile;
+
+static void prepare_tile(uint32_t generation)
+{
+    volatile struct aos_tile *request =
+        (volatile void *)(AOS_CHILD_SPAWN_PARENT_SCRATCH_VA + AOS_TILE_REQUEST);
+    request->generation = generation;
+    if (generation <= AOS_TILE_PROBES) {
+        request->count = 1;
+        switch (generation) {
+        case 1: request->generation = 0; break;
+        case 2: request->count = 0; break;
+        case 3: request->count = AOS_TILE_WORDS + 1; break;
+        case 4: request->offset = UINT32_MAX; break;
+        }
+        return;
+    }
+    request->offset = tile.offset;
+    request->count = tile.count;
+    for (unsigned i = 0; i < tile.count; i++)
+        request->words[i] = tile.input[tile.offset + i];
+}
+
+/* Called only after revoking the child mapping and deleting its slot.
+ * Never trust the response as an offset, length or pointer. */
+static void accept_tile(uint32_t generation)
+{
+    const volatile struct aos_tile *reply =
+        (const volatile void *)(AOS_CHILD_SPAWN_PARENT_SCRATCH_VA + AOS_TILE_REPLY);
+    if (reply->generation != generation)
+        fail("[child-spawn-parent] FAIL tile generation\n");
+    if (generation <= AOS_TILE_PROBES) {
+        if (reply->status != AOS_TILE_DENIED || reply->count || reply->offset)
+            fail("[child-spawn-parent] FAIL tile admitted\n");
+        for (unsigned i = 0; i < AOS_TILE_WORDS; i++)
+            if (reply->words[i]) fail("[child-spawn-parent] FAIL denial payload\n");
+        return;
+    }
+    if (reply->status != AOS_TILE_OK || reply->offset != tile.offset ||
+        reply->count != tile.count)
+        fail("[child-spawn-parent] FAIL tile identity\n");
+    for (unsigned i = 0; i < tile.count; i++)
+        tile.output[tile.offset + i] = reply->words[i];
+}
+
+#ifdef AGENTOS_TILE_LINK
+#include "tile_link.h"
+#else
+void pool_map(enum pool_stage stage, const uint32_t *input, uint32_t *output,
+              uint32_t count)
+{
+    if (stage != CPU_ONLY || !input || !output || input == output ||
+        count != AOS_TILE_POINTS || tile.steps >= 6)
+        fail("[child-spawn-parent] FAIL native map shape\n");
+    tile.input = input;
+    tile.output = output;
+    for (tile.offset = 0; tile.offset < count; tile.offset += tile.count) {
+        tile.count = count - tile.offset;
+        if (tile.count > AOS_TILE_WORDS) tile.count = AOS_TILE_WORDS;
+        run_generation(++tile.generation);
+    }
+}
+
+void native_step(unsigned step, unsigned sum)
+{
+    if (step != ++tile.steps) fail("[child-spawn-parent] FAIL stencil order\n");
+    begin_numeric_row("native-stencil ");
+    decimal(step);
+    serial_log_putc(&log_channel, ' ');
+    decimal(sum);
+    serial_log_putc(&log_channel, '\n');
+}
+
+static void native_workload(void)
+{
+    for (unsigned i = 1; i <= AOS_TILE_PROBES; i++) run_generation(i);
+    tile.generation = AOS_TILE_PROBES;
+    if (pool_main() || tile.steps != 6 || tile.generation != AOS_CHILD_GENERATIONS)
+        fail("[child-spawn-parent] FAIL native stencil\n");
+    serial_log_puts(&log_channel, "[child-spawn-parent] native 4 denied 96 tiles verified\n");
+}
+#endif

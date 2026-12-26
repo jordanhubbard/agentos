@@ -1,0 +1,6 @@
+LDR|INFO|CPU0: CurrentEL=EL2
+LDR|INFO|CPU0: CurrentEL=EL2
+LDR|INFO|CPU0: jumping to kernel
+AOS node admission ready
+AOS node unexpected fault FAILED
+AOS node premature execution FAILED

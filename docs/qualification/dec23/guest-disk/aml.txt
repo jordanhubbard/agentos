@@ -1,0 +1,25 @@
+PASS: private PCI config, PM timer decoding, firmware directory/E820 and rejected I/O
+PASS: x86 MADT/SSDT exact bytes, capacity, CPU identities and checksums
+PASS: fw_cfg ACPI directory, bounded relocations, root/table checksums and PM contract
+PASS: fw_cfg ACPI directory, bounded relocations, root/table checksums and PM contract
+PASS: fw_cfg ACPI directory, bounded relocations, root/table checksums and PM contract
+ASL+ Optimizing Compiler/Disassembler version 20251212
+ASL+ Optimizing Compiler/Disassembler version 20251212
+Compilation successful. 0 Errors, 0 Warnings, 0 Remarks, 0 Optimizations
+PASS: fw_cfg ACPI directory, bounded relocations, root/table checksums and PM contract
+ASL+ Optimizing Compiler/Disassembler version 20251212
+ASL+ Optimizing Compiler/Disassembler version 20251212
+Compilation successful. 0 Errors, 0 Warnings, 0 Remarks, 2 Optimizations
+PASS: x86 MADT/SSDT exact bytes, capacity, CPU identities and checksums
+ASL+ Optimizing Compiler/Disassembler version 20251212
+ASL+ Optimizing Compiler/Disassembler version 20251212
+Compilation successful. 0 Errors, 0 Warnings, 0 Remarks, 2 Optimizations
+Evaluating \_S5
+Evaluation of \_S5 returned object, external buffer length 78
+  [Package] Contains 4 Elements:
+    [Integer] = 0000000000000000
+    [Integer] = 0000000000000000
+    [Integer] = 0000000000000000
+    [Integer] = 0000000000000000
+
+ACPI: No outstanding allocations

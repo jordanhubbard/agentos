@@ -12,7 +12,7 @@
 
 /* Allow one alignment-sized gap for each object, not just its payload. */
 _Static_assert(2u * ((1u << seL4_TCBBits) + (1u << seL4_VCPUBits) +
-               (1u << seL4_PageBits) + (1u << seL4_MinSchedContextBits)) <=
+               (1u << seL4_PageBits) + (1u << AOS_GUEST_SC_BITS)) <=
                (1u << AOS_GUEST_EXECUTION_POOL_BITS),
                "guest execution objects must fit their private pool");
 
@@ -39,7 +39,7 @@ bool aos_vmm_guest_execution_rebuild(void)
 {
     if (!allocate(seL4_TCBObject, 0, AOS_GUEST_TCB_CAP_BASE) ||
         !allocate(seL4_ARM_VCPUObject, 0, AOS_GUEST_VCPU_CAP_BASE) ||
-        !allocate(seL4_SchedContextObject, seL4_MinSchedContextBits, AOS_GUEST_SC_CAP_BASE) ||
+        !allocate(seL4_SchedContextObject, AOS_GUEST_SC_BITS, AOS_GUEST_SC_CAP_BASE) ||
         !allocate(seL4_ARM_SmallPageObject, 0, AOS_GUEST_IPC_FRAME_CAP)) return false;
     /* Populate the GIC's intermediate tables before exporting this VSpace.
      * The manager owns the device frame and only performs the final mapping.

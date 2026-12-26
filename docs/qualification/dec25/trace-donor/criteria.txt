@@ -1,0 +1,16 @@
+#492 67226723. Test whether MCS caller funding separates synchronous
+collector writes from requester budget exhaustion. Keep full frames,
+RX IRQ notification, endpoint badges, priority order, nominal shares,
+pressure, clock, deadlines and denial checks. Only in disposable trees.
+For 3 diagnostic boots match the scheduling context at serial reply
+budget comparison to the requester for 64 status transactions and
+the collector for two subsequent writes in each traced batch. Reject
+mixed or incomplete paths. Compare release entries and long drains.
+Then remove probe and markers except schedule receipt. Run 3 paired
+pilots plus RX. No adoption on any gate miss or if charging and IRQ
+liveness under exhaustion remain unqualified.
+
+Negative control following successful diagnostic capture. Without
+rebuilding the donor plugin, launch the earlier active service with
+identical measurement markers. Require a plugin stop at the scheduling
+context check and no passing workload verdict. Save stderr and status.

@@ -1,0 +1,9 @@
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.06s
+     Running `_build/cargo/debug/xtask guest-profile --resolve-alias ubuntu`
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.06s
+     Running `_build/cargo/debug/xtask guest-profile --profile ubuntu-e2e.toml --print-control-type`
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.09s
+     Running `_build/cargo/debug/xtask guest-profile --profile ubuntu-e2e.toml --placement default --print-ram-size`
+cc -std=c11 -Wall -Wextra -Werror -I platform/include tests/platform/test_log_ring.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.3qKcEb/_build/tmp/test_log_ring
+/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.3qKcEb/_build/tmp/test_log_ring
+PASS: log producer exact bytes, wrap, full/partial drop, invalid cursors, bounded scan

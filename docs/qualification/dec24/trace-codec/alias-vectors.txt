@@ -1,0 +1,12 @@
+original gcc
+IPC codec: 12800 fixed-width vectors passed
+original /usr/bin/clang
+IPC codec: 12800 fixed-width vectors passed
+original /usr/local/bin/clang
+IPC codec: 12800 fixed-width vectors passed
+lab gcc
+IPC codec: 12800 fixed-width vectors passed
+lab /usr/bin/clang
+IPC codec: 12800 fixed-width vectors passed
+lab /usr/local/bin/clang
+IPC codec: 12800 fixed-width vectors passed

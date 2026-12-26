@@ -1,0 +1,45 @@
+Scratch base 286709131b2d15fed5b596f61eff1c4a9a7b9257, current changes over 44092e4f9254438c16205346eaf3f113d0e51513
+make test-host policy-check exit 0
+  SKIP  no remoteos-sdl binary; set REMOTEOS_SDL_BIN
+cargo test --offline -p xtask exit 0
+test result: ok. 280 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.71s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+Clean and incremental PC disk hashes
+945bd2a61b7d4c63d22bf6f27e2a52220ece41a189af4143eb6d9197ee2bc181  cancel/_build/evidence/pc99-survive-t0rELl/agentos-pc99.raw
+945bd2a61b7d4c63d22bf6f27e2a52220ece41a189af4143eb6d9197ee2bc181  v5/_build/evidence/boot-kit-27pHca/pair/pc99/agentos-pc99.raw
+945bd2a61b7d4c63d22bf6f27e2a52220ece41a189af4143eb6d9197ee2bc181  tests/_build/evidence/boot-kit-gnVWqv/pair/pc99/agentos-pc99.raw
+Before and after regenerated TOML
+[[pd]]
+name = "pc99_survivor"
+priority = 151
+[[pd]]
+name = "pc99_survivor"
+priority = 149
+Boot kit versions
+{"grub":"grub-mkstandalone (GRUB) 2.14-2ubuntu2.1","kernel":"82d3f67f34e1240717e9d78446ea76737304b5082d8544e68117f2210dd3a50a","module":"5d0e9402a191c93dda51c0bb34cafd4495f4e3597d95d23f16e51e7fcf709691","ovmf":"0d362a7daf354c9b16cf6b257f6853a3e4e10b274de414060652b33d4e8f3730","qemu":"QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)\nCopyright (c) 2003-2025 Fabrice Bellard and the QEMU Project developers","xorriso":"xorriso 1.5.6\nISO 9660 Rock Ridge filesystem manipulator and CD/DVD/BD burn program\nCopyright (C) 2023, Thomas Schmitt <scdbackup@gmx.net>, libburnia project.\nxorriso version   :  1.5.6\nVersion timestamp :  2023.06.07.180001\nBuild timestamp   :  -none-given-\nlibisofs   in use :  1.5.6  (min. 1.5.6)\nlibburn    in use :  1.5.6  (min. 1.5.6)\nlibburn OS adapter:  internal GNU/Linux SG_IO adapter sg-linux\nlibisoburn in use :  1.5.6  (min. 1.5.6)\nProvided under GNU GPL version 3 or later, due to libreadline license.\nThere is NO WARRANTY, to the extent permitted by law."}
+{"first_marker_ms":4626,"mode":"survive-usb"}
+Corrected PC99 captures
+[rt] TRUST ANCHOR: vendor -- gates boot on a manifest/digest mismatch
+[rt] PC99 survivor page ready
+[rt] PC99 deleted slot retry reported InvalidCapability
+[rt] PC99 pressure first_us=0x000000000000014a
+[rt] PC99 unmapped user write denied
+[rt] PC99 pressure remaining_us=0x0000000000006fe3
+[rt] PC99 survivor ticks=0x000000000026e061
+[rt] PC99 survivor calls=32 page intact suspended slots removed unmapped
+[rt] PC99 IPC unavailable=32 version=32 range=64 client suspended endpoints removed
+[rt] boot complete — yielding to PDs
+[rt] display marker written
+[rt] TRUST ANCHOR: vendor -- gates boot on a manifest/digest mismatch
+[rt] PC99 survivor page ready
+[rt] PC99 deleted slot retry reported InvalidCapability
+[rt] PC99 pressure first_us=0x000000000000011a
+[rt] PC99 unmapped user write denied
+[rt] PC99 pressure remaining_us=0x000000000000337b
+[rt] PC99 survivor ticks=0x0000000000292f1f
+[rt] PC99 survivor calls=32 page intact suspended slots removed unmapped
+[rt] PC99 IPC unavailable=32 version=32 range=64 client suspended endpoints removed
+[rt] boot complete — yielding to PDs
+[rt] display marker written

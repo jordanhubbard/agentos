@@ -1,0 +1,23 @@
+{"event":{"loader":"BOOTX64.EFI","sha256":"17d4074096bf4f11ff9265c8632a260ef0acff00bcf20572f82c6dbc203f687c"},"us":248035}
+{"event":{"loader":"BOOTAA64.EFI","sha256":"36c84851aa40ecc03a5b6f879985c12a46bea10fc22ca5ecd2b837d795070b5d"},"us":371624}
+{"event":{"display":"inventory-pc","ppm_sha256":"c395273ce57620d336cf4bb08e06d08e76bb2249587c56db2c9c9ed4ae3002bf","uart":true},"us":2082917}
+{"event":{"case":"inventory-pc","drive":"boot","stats":{"rd_bytes":99840,"wr_bytes":0,"rd_operations":5,"wr_operations":0,"flush_operations":0,"failed_rd_operations":0,"failed_wr_operations":0,"failed_flush_operations":0}},"us":22065442}
+{"event":{"case":"inventory-pc","drive":"sata","stats":{"rd_bytes":4608,"wr_bytes":0,"rd_operations":6,"wr_operations":0,"flush_operations":0,"failed_rd_operations":0,"failed_wr_operations":0,"failed_flush_operations":0}},"us":22071398}
+{"event":{"case":"inventory-pc","drive":"nvme","stats":{"rd_bytes":4096,"wr_bytes":0,"rd_operations":5,"wr_operations":0,"flush_operations":0,"failed_rd_operations":0,"failed_wr_operations":0,"failed_flush_operations":0}},"us":22076945}
+{"event":{"case":"inventory-pc","drive":"t0","stats":{"rd_bytes":4608,"wr_bytes":0,"rd_operations":6,"wr_operations":0,"flush_operations":0,"failed_rd_operations":0,"failed_wr_operations":0,"failed_flush_operations":0}},"us":22081768}
+{"event":{"case":"inventory-pc","elapsed_ms":21695,"shutdown":true},"us":22087412}
+{"event":{"bytes":67108864,"case":"inventory-pc","unchanged":"sata"},"us":22258622}
+{"event":{"bytes":67108864,"case":"inventory-pc","unchanged":"nvme"},"us":22425450}
+{"event":{"case":"inventory-pc","firmware":"OVMF","observed":"AOS inventory complete"},"us":22431076}
+{"event":{"display":"inventory-screen","ppm_sha256":"c395273ce57620d336cf4bb08e06d08e76bb2249587c56db2c9c9ed4ae3002bf","uart":false},"us":24593963}
+{"event":{"case":"inventory-screen","drive":"boot","stats":{"rd_bytes":99840,"wr_bytes":0,"rd_operations":5,"wr_operations":0,"flush_operations":0,"failed_rd_operations":0,"failed_wr_operations":0,"failed_flush_operations":0}},"us":44286989}
+{"event":{"case":"inventory-screen","drive":"sata","stats":{"rd_bytes":4608,"wr_bytes":0,"rd_operations":6,"wr_operations":0,"flush_operations":0,"failed_rd_operations":0,"failed_wr_operations":0,"failed_flush_operations":0}},"us":44293119}
+{"event":{"case":"inventory-screen","drive":"nvme","stats":{"rd_bytes":4096,"wr_bytes":0,"rd_operations":5,"wr_operations":0,"flush_operations":0,"failed_rd_operations":0,"failed_wr_operations":0,"failed_flush_operations":0}},"us":44298917}
+{"event":{"case":"inventory-screen","drive":"t0","stats":{"rd_bytes":4608,"wr_bytes":0,"rd_operations":6,"wr_operations":0,"flush_operations":0,"failed_rd_operations":0,"failed_wr_operations":0,"failed_flush_operations":0}},"us":44303646}
+{"event":{"case":"inventory-screen","elapsed_ms":21837,"shutdown":true},"us":44309329}
+{"event":{"bytes":67108864,"case":"inventory-screen","unchanged":"sata"},"us":44439504}
+{"event":{"bytes":67108864,"case":"inventory-screen","unchanged":"nvme"},"us":44570439}
+{"event":{"case":"inventory-arm","drive":"boot","stats":{"rd_bytes":99840,"wr_bytes":0,"rd_operations":5,"wr_operations":0,"flush_operations":0,"failed_rd_operations":0,"failed_wr_operations":0,"failed_flush_operations":0}},"us":70642104}
+{"event":{"case":"inventory-arm","drive":"t0","stats":{"rd_bytes":4608,"wr_bytes":0,"rd_operations":6,"wr_operations":0,"flush_operations":0,"failed_rd_operations":0,"failed_wr_operations":0,"failed_flush_operations":0}},"us":70648148}
+{"event":{"case":"inventory-arm","elapsed_ms":26049,"shutdown":true},"us":70653635}
+{"event":{"case":"inventory-arm","firmware":"AAVMF","observed":"AOS inventory complete"},"us":70658214}

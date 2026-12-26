@@ -1,0 +1,1 @@
+88937ab4. Use isolated KVM loopback VM and disposable keys. After revocation replace the next initrd in place at QEMU exec. Require the original checker to reproduce a root login under the revoked identity, the corrected checker to boot the enrolled bytes, deny the old key, allow the new one and retire both authorizations. Exercise four roles and race/validation regressions.

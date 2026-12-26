@@ -1,0 +1,1 @@
+{"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[1969154,1969166],"scratch_removed":true,"worker_status":"signal: 9 (SIGKILL)"},"error":"scenario terminated without receipt","passed":false,"schema":1,"suite":"checkpoint-supervisor"}

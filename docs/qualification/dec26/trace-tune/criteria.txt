@@ -1,0 +1,9 @@
+#492 Compare Cortex-A57 tuning on the three Arm pressure roles.
+Use -O3 -mtune=cortex-a57 only for requester, driver and drain with
+the original ABI and scheduling. Capture stock-1 tune-1 tune-2 stock-2
+stock-3 tune-3 sequentially. Check unchanged authority and protocol,
+100 generations, deadline under one second, one signal, ordered outcomes,
+loss and recovery. Each direct, batch and combined median rate loss
+must be below 5% and p99 increase below 10%. Inspect code generation.
+If all three candidate boots meet all limits, repeat 30 ordinary boots
+before promotion. Preserve every miss. No change to production on failure.

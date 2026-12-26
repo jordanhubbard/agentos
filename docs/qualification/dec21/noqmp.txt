@@ -1,0 +1,24 @@
+Base 9fd1149652a81568bf0a3af297bdde4a59094d94
+Build tree 286709131b2d15fed5b596f61eff1c4a9a7b9257 plus noqmp.sha256
+rustc 1.98.0 (88d9e12ae 2026-08-18)
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+etcd Version: 3.5.16
+Linux 7.0.0-48-generic x86_64
+cargo test --offline -p xtask
+test cmd_test::qualification::quorum::membership::gateway::guest::tests::create_requires_exact_generation_and_one_hex_id ... ok
+test cmd_test::qualification::quorum::membership::require_terminal_timeout_not_retry_warning ... ok
+test result: ok. 291 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.37s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+make test-host policy-check
+test result: ok. 102 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 105 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+[policy-check] repository language and UI policy passed
+test result: ok. 291 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.55s
+  SKIP  no remoteos-sdl binary; set REMOTEOS_SDL_BIN
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+PASS: durable VNET journal crash boundaries, corruption, locking and retired identities

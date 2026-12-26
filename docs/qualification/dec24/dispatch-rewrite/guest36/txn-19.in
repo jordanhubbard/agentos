@@ -1,0 +1,8 @@
+value("owner") = "18f462bbeac01d4f-target-2"
+version("audit/18f462bbeac01d4f/released") = "0"
+
+del owner
+put audit/18f462bbeac01d4f/released target-2
+
+get owner
+

@@ -1,0 +1,180 @@
+{"event":{"report":"node-report.txt","reviewed_cnodes":true,"sha256":"f83c0995dd80dd38da5b42c9a16063cd822ce3054f709d1b2d1e25f3f6df639b"},"us":34843991,"run":"arm-admission-XZeMt2"}
+{"event":{"report":"pi5b-report.txt","reviewed_cnodes":true,"sha256":"077398dd7ce820234bd75de642b3217c9d0ee656c313a0e2aaed676b483aabb3"},"us":34849528,"run":"arm-admission-XZeMt2"}
+{"event":{"report":"miswired.txt","reviewed_cnodes":false,"sha256":"96b5f9270ad45b1fccb9a7b1f28c0a424919551aae5731ec1b5a3b024bc6695a"},"us":34854124,"run":"arm-admission-XZeMt2"}
+{"event":{"denied":4099,"flood":"crash","pending":0,"replies":4096},"us":35750442,"run":"arm-admission-XZeMt2"}
+{"event":{"boot":"crash","elapsed_ms":471,"shutdown":"QMP quit"},"us":35764687,"run":"arm-admission-XZeMt2"}
+{"event":{"denied":4099,"flood":"raw","pending":0,"replies":4096},"us":36865920,"run":"arm-admission-XZeMt2"}
+{"event":{"boot":"raw","elapsed_ms":667,"shutdown":"QMP quit"},"us":36876800,"run":"arm-admission-XZeMt2"}
+{"event":{"denied":4099,"flood":"service-crash","pending":0,"replies":4096},"us":38037357,"run":"arm-admission-XZeMt2"}
+{"event":{"boot":"service-crash","elapsed_ms":567,"shutdown":"QMP quit"},"us":38048363,"run":"arm-admission-XZeMt2"}
+{"event":{"denied":4187,"flood":"node","pending":0,"replies":4184},"us":38710251,"run":"arm-admission-XZeMt2"}
+{"event":{"boot":"node","elapsed_ms":667,"shutdown":"QMP quit"},"us":38719996,"run":"arm-admission-XZeMt2"}
+{"event":{"boot":"miswired","elapsed_ms":163,"shutdown":"QMP quit"},"us":38888686,"run":"arm-admission-XZeMt2"}
+{"event":{"boot":"exposed","elapsed_ms":162,"shutdown":"QMP quit"},"us":39057798,"run":"arm-admission-XZeMt2"}
+{"event":{"denied":4105,"flood":"node-fat","pending":0,"replies":4102},"us":40041003,"run":"arm-admission-XZeMt2"}
+{"event":{"boot":"node-fat","elapsed_ms":767,"shutdown":"QMP quit"},"us":40052014,"run":"arm-admission-XZeMt2"}
+{"event":{"boot":"missing","elapsed_ms":262,"shutdown":"QMP quit"},"us":40319041,"run":"arm-admission-XZeMt2"}
+{"event":{"boot":"changed","elapsed_ms":265,"shutdown":"QMP quit"},"us":40647669,"run":"arm-admission-XZeMt2"}
+{"event":{"boot":"extended","elapsed_ms":162,"shutdown":"QMP quit"},"us":40854569,"run":"arm-admission-XZeMt2"}
+{"event":{"report":"node-report.txt","reviewed_cnodes":true,"sha256":"f83c0995dd80dd38da5b42c9a16063cd822ce3054f709d1b2d1e25f3f6df639b"},"us":34907539,"run":"arm-admission-pwP1Q8"}
+{"event":{"report":"pi5b-report.txt","reviewed_cnodes":true,"sha256":"077398dd7ce820234bd75de642b3217c9d0ee656c313a0e2aaed676b483aabb3"},"us":34912647,"run":"arm-admission-pwP1Q8"}
+{"event":{"report":"miswired.txt","reviewed_cnodes":false,"sha256":"96b5f9270ad45b1fccb9a7b1f28c0a424919551aae5731ec1b5a3b024bc6695a"},"us":34918605,"run":"arm-admission-pwP1Q8"}
+{"event":{"denied":4099,"flood":"crash","pending":0,"replies":4096},"us":35736890,"run":"arm-admission-pwP1Q8"}
+{"event":{"boot":"crash","elapsed_ms":466,"shutdown":"QMP quit"},"us":35747256,"run":"arm-admission-pwP1Q8"}
+{"event":{"denied":4099,"flood":"raw","pending":0,"replies":4096},"us":36564295,"run":"arm-admission-pwP1Q8"}
+{"event":{"boot":"raw","elapsed_ms":468,"shutdown":"QMP quit"},"us":36575327,"run":"arm-admission-pwP1Q8"}
+{"event":{"denied":4099,"flood":"service-crash","pending":0,"replies":4096},"us":37673285,"run":"arm-admission-pwP1Q8"}
+{"event":{"boot":"service-crash","elapsed_ms":671,"shutdown":"QMP quit"},"us":37687526,"run":"arm-admission-pwP1Q8"}
+{"event":{"denied":4177,"flood":"node","pending":1,"replies":4173},"us":38349927,"run":"arm-admission-pwP1Q8"}
+{"event":{"boot":"node","elapsed_ms":667,"shutdown":"QMP quit"},"us":38359844,"run":"arm-admission-pwP1Q8"}
+{"event":{"boot":"miswired","elapsed_ms":60,"shutdown":"QMP quit"},"us":38426000,"run":"arm-admission-pwP1Q8"}
+{"event":{"boot":"exposed","elapsed_ms":162,"shutdown":"QMP quit"},"us":38594861,"run":"arm-admission-pwP1Q8"}
+{"event":{"denied":4121,"flood":"node-fat","pending":1,"replies":4117},"us":39387765,"run":"arm-admission-pwP1Q8"}
+{"event":{"boot":"node-fat","elapsed_ms":668,"shutdown":"QMP quit"},"us":39398964,"run":"arm-admission-pwP1Q8"}
+{"event":{"boot":"missing","elapsed_ms":163,"shutdown":"QMP quit"},"us":39567318,"run":"arm-admission-pwP1Q8"}
+{"event":{"boot":"changed","elapsed_ms":162,"shutdown":"QMP quit"},"us":39771808,"run":"arm-admission-pwP1Q8"}
+{"event":{"boot":"extended","elapsed_ms":164,"shutdown":"QMP quit"},"us":39986432,"run":"arm-admission-pwP1Q8"}
+{"event":{"report":"node-report.txt","reviewed_cnodes":true,"sha256":"f83c0995dd80dd38da5b42c9a16063cd822ce3054f709d1b2d1e25f3f6df639b"},"us":32821760,"run":"arm-admission-tNciRB"}
+{"event":{"report":"pi5b-report.txt","reviewed_cnodes":true,"sha256":"077398dd7ce820234bd75de642b3217c9d0ee656c313a0e2aaed676b483aabb3"},"us":32826430,"run":"arm-admission-tNciRB"}
+{"event":{"report":"miswired.txt","reviewed_cnodes":false,"sha256":"96b5f9270ad45b1fccb9a7b1f28c0a424919551aae5731ec1b5a3b024bc6695a"},"us":32831768,"run":"arm-admission-tNciRB"}
+{"event":{"denied":4099,"flood":"crash","pending":0,"replies":4096},"us":33650904,"run":"arm-admission-tNciRB"}
+{"event":{"boot":"crash","elapsed_ms":470,"shutdown":"QMP quit"},"us":33660583,"run":"arm-admission-tNciRB"}
+{"event":{"denied":4099,"flood":"raw","pending":0,"replies":4096},"us":34489652,"run":"arm-admission-tNciRB"}
+{"event":{"boot":"raw","elapsed_ms":468,"shutdown":"QMP quit"},"us":34499772,"run":"arm-admission-tNciRB"}
+{"event":{"denied":4099,"flood":"service-crash","pending":0,"replies":4096},"us":35316965,"run":"arm-admission-tNciRB"}
+{"event":{"boot":"service-crash","elapsed_ms":465,"shutdown":"QMP quit"},"us":35326718,"run":"arm-admission-tNciRB"}
+{"event":{"denied":4212,"flood":"node","pending":0,"replies":4209},"us":35888951,"run":"arm-admission-tNciRB"}
+{"event":{"boot":"node","elapsed_ms":566,"shutdown":"QMP quit"},"us":35898787,"run":"arm-admission-tNciRB"}
+{"event":{"boot":"miswired","elapsed_ms":161,"shutdown":"QMP quit"},"us":36065833,"run":"arm-admission-tNciRB"}
+{"event":{"boot":"exposed","elapsed_ms":161,"shutdown":"QMP quit"},"us":36234596,"run":"arm-admission-tNciRB"}
+{"event":{"denied":4134,"flood":"node-fat","pending":0,"replies":4131},"us":37138392,"run":"arm-admission-tNciRB"}
+{"event":{"boot":"node-fat","elapsed_ms":766,"shutdown":"QMP quit"},"us":37148212,"run":"arm-admission-tNciRB"}
+{"event":{"boot":"missing","elapsed_ms":161,"shutdown":"QMP quit"},"us":37314708,"run":"arm-admission-tNciRB"}
+{"event":{"boot":"changed","elapsed_ms":162,"shutdown":"QMP quit"},"us":37526835,"run":"arm-admission-tNciRB"}
+{"event":{"boot":"extended","elapsed_ms":161,"shutdown":"QMP quit"},"us":37729365,"run":"arm-admission-tNciRB"}
+{"event":{"report":"node-report.txt","reviewed_cnodes":true,"sha256":"f83c0995dd80dd38da5b42c9a16063cd822ce3054f709d1b2d1e25f3f6df639b"},"us":30415029,"run":"arm-admission-opfn5O"}
+{"event":{"report":"pi5b-report.txt","reviewed_cnodes":true,"sha256":"077398dd7ce820234bd75de642b3217c9d0ee656c313a0e2aaed676b483aabb3"},"us":30420456,"run":"arm-admission-opfn5O"}
+{"event":{"report":"miswired.txt","reviewed_cnodes":false,"sha256":"96b5f9270ad45b1fccb9a7b1f28c0a424919551aae5731ec1b5a3b024bc6695a"},"us":30424954,"run":"arm-admission-opfn5O"}
+{"event":{"denied":4099,"flood":"crash","pending":0,"replies":4096},"us":31247888,"run":"arm-admission-opfn5O"}
+{"event":{"boot":"crash","elapsed_ms":467,"shutdown":"QMP quit"},"us":31257859,"run":"arm-admission-opfn5O"}
+{"event":{"denied":4099,"flood":"raw","pending":0,"replies":4096},"us":32136252,"run":"arm-admission-opfn5O"}
+{"event":{"boot":"raw","elapsed_ms":522,"shutdown":"QMP quit"},"us":32149630,"run":"arm-admission-opfn5O"}
+{"event":{"denied":4099,"flood":"service-crash","pending":0,"replies":4096},"us":32965529,"run":"arm-admission-opfn5O"}
+{"event":{"boot":"service-crash","elapsed_ms":467,"shutdown":"QMP quit"},"us":32976867,"run":"arm-admission-opfn5O"}
+{"event":{"denied":4106,"flood":"node","pending":0,"replies":4103},"us":33440036,"run":"arm-admission-opfn5O"}
+{"event":{"boot":"node","elapsed_ms":469,"shutdown":"QMP quit"},"us":33450791,"run":"arm-admission-opfn5O"}
+{"event":{"boot":"miswired","elapsed_ms":166,"shutdown":"QMP quit"},"us":33626744,"run":"arm-admission-opfn5O"}
+{"event":{"boot":"exposed","elapsed_ms":162,"shutdown":"QMP quit"},"us":33795805,"run":"arm-admission-opfn5O"}
+{"event":{"denied":4288,"flood":"node-fat","pending":1,"replies":4284},"us":34625276,"run":"arm-admission-opfn5O"}
+{"event":{"boot":"node-fat","elapsed_ms":669,"shutdown":"QMP quit"},"us":34635229,"run":"arm-admission-opfn5O"}
+{"event":{"boot":"missing","elapsed_ms":161,"shutdown":"QMP quit"},"us":34802043,"run":"arm-admission-opfn5O"}
+{"event":{"boot":"changed","elapsed_ms":262,"shutdown":"QMP quit"},"us":35106860,"run":"arm-admission-opfn5O"}
+{"event":{"boot":"extended","elapsed_ms":161,"shutdown":"QMP quit"},"us":35308291,"run":"arm-admission-opfn5O"}
+{"event":{"report":"node-report.txt","reviewed_cnodes":true,"sha256":"f83c0995dd80dd38da5b42c9a16063cd822ce3054f709d1b2d1e25f3f6df639b"},"us":30111079,"run":"arm-admission-6ZWnD7"}
+{"event":{"report":"pi5b-report.txt","reviewed_cnodes":true,"sha256":"077398dd7ce820234bd75de642b3217c9d0ee656c313a0e2aaed676b483aabb3"},"us":30117200,"run":"arm-admission-6ZWnD7"}
+{"event":{"report":"miswired.txt","reviewed_cnodes":false,"sha256":"96b5f9270ad45b1fccb9a7b1f28c0a424919551aae5731ec1b5a3b024bc6695a"},"us":30123563,"run":"arm-admission-6ZWnD7"}
+{"event":{"denied":4099,"flood":"crash","pending":0,"replies":4096},"us":31040900,"run":"arm-admission-6ZWnD7"}
+{"event":{"boot":"crash","elapsed_ms":569,"shutdown":"QMP quit"},"us":31051896,"run":"arm-admission-6ZWnD7"}
+{"event":{"denied":4099,"flood":"raw","pending":0,"replies":4096},"us":31967648,"run":"arm-admission-6ZWnD7"}
+{"event":{"boot":"raw","elapsed_ms":567,"shutdown":"QMP quit"},"us":31977732,"run":"arm-admission-6ZWnD7"}
+{"event":{"denied":4099,"flood":"service-crash","pending":0,"replies":4096},"us":32902715,"run":"arm-admission-6ZWnD7"}
+{"event":{"boot":"service-crash","elapsed_ms":569,"shutdown":"QMP quit"},"us":32914864,"run":"arm-admission-6ZWnD7"}
+{"event":{"denied":4318,"flood":"node","pending":1,"replies":4314},"us":33376842,"run":"arm-admission-6ZWnD7"}
+{"event":{"boot":"node","elapsed_ms":467,"shutdown":"QMP quit"},"us":33387770,"run":"arm-admission-6ZWnD7"}
+{"event":{"boot":"miswired","elapsed_ms":162,"shutdown":"QMP quit"},"us":33554955,"run":"arm-admission-6ZWnD7"}
+{"event":{"boot":"exposed","elapsed_ms":61,"shutdown":"QMP quit"},"us":33621246,"run":"arm-admission-6ZWnD7"}
+{"event":{"denied":4146,"flood":"node-fat","pending":0,"replies":4143},"us":34422046,"run":"arm-admission-6ZWnD7"}
+{"event":{"boot":"node-fat","elapsed_ms":668,"shutdown":"QMP quit"},"us":34432880,"run":"arm-admission-6ZWnD7"}
+{"event":{"boot":"missing","elapsed_ms":163,"shutdown":"QMP quit"},"us":34614080,"run":"arm-admission-6ZWnD7"}
+{"event":{"boot":"changed","elapsed_ms":161,"shutdown":"QMP quit"},"us":34817324,"run":"arm-admission-6ZWnD7"}
+{"event":{"boot":"extended","elapsed_ms":160,"shutdown":"QMP quit"},"us":35034802,"run":"arm-admission-6ZWnD7"}
+{"event":{"report":"node-report.txt","reviewed_cnodes":true,"sha256":"f83c0995dd80dd38da5b42c9a16063cd822ce3054f709d1b2d1e25f3f6df639b"},"us":30657547,"run":"arm-admission-HZsIcF"}
+{"event":{"report":"pi5b-report.txt","reviewed_cnodes":true,"sha256":"077398dd7ce820234bd75de642b3217c9d0ee656c313a0e2aaed676b483aabb3"},"us":30664494,"run":"arm-admission-HZsIcF"}
+{"event":{"report":"miswired.txt","reviewed_cnodes":false,"sha256":"96b5f9270ad45b1fccb9a7b1f28c0a424919551aae5731ec1b5a3b024bc6695a"},"us":30671680,"run":"arm-admission-HZsIcF"}
+{"event":{"denied":4099,"flood":"crash","pending":0,"replies":4096},"us":31494555,"run":"arm-admission-HZsIcF"}
+{"event":{"boot":"crash","elapsed_ms":471,"shutdown":"QMP quit"},"us":31506743,"run":"arm-admission-HZsIcF"}
+{"event":{"denied":4099,"flood":"raw","pending":0,"replies":4096},"us":32338589,"run":"arm-admission-HZsIcF"}
+{"event":{"boot":"raw","elapsed_ms":478,"shutdown":"QMP quit"},"us":32349663,"run":"arm-admission-HZsIcF"}
+{"event":{"denied":4099,"flood":"service-crash","pending":0,"replies":4096},"us":33272847,"run":"arm-admission-HZsIcF"}
+{"event":{"boot":"service-crash","elapsed_ms":568,"shutdown":"QMP quit"},"us":33284471,"run":"arm-admission-HZsIcF"}
+{"event":{"denied":4322,"flood":"node","pending":1,"replies":4318},"us":33849827,"run":"arm-admission-HZsIcF"}
+{"event":{"boot":"node","elapsed_ms":569,"shutdown":"QMP quit"},"us":33861440,"run":"arm-admission-HZsIcF"}
+{"event":{"boot":"miswired","elapsed_ms":62,"shutdown":"QMP quit"},"us":33931409,"run":"arm-admission-HZsIcF"}
+{"event":{"boot":"exposed","elapsed_ms":62,"shutdown":"QMP quit"},"us":34001015,"run":"arm-admission-HZsIcF"}
+{"event":{"denied":4228,"flood":"node-fat","pending":0,"replies":4225},"us":34815756,"run":"arm-admission-HZsIcF"}
+{"event":{"boot":"node-fat","elapsed_ms":670,"shutdown":"QMP quit"},"us":34827726,"run":"arm-admission-HZsIcF"}
+{"event":{"boot":"missing","elapsed_ms":162,"shutdown":"QMP quit"},"us":34997409,"run":"arm-admission-HZsIcF"}
+{"event":{"boot":"changed","elapsed_ms":263,"shutdown":"QMP quit"},"us":35305476,"run":"arm-admission-HZsIcF"}
+{"event":{"boot":"extended","elapsed_ms":162,"shutdown":"QMP quit"},"us":35515842,"run":"arm-admission-HZsIcF"}
+{"event":{"report":"node-report.txt","reviewed_cnodes":true,"sha256":"f83c0995dd80dd38da5b42c9a16063cd822ce3054f709d1b2d1e25f3f6df639b"},"us":30017449,"run":"arm-admission-U9gUYh"}
+{"event":{"report":"pi5b-report.txt","reviewed_cnodes":true,"sha256":"077398dd7ce820234bd75de642b3217c9d0ee656c313a0e2aaed676b483aabb3"},"us":30022873,"run":"arm-admission-U9gUYh"}
+{"event":{"report":"miswired.txt","reviewed_cnodes":false,"sha256":"96b5f9270ad45b1fccb9a7b1f28c0a424919551aae5731ec1b5a3b024bc6695a"},"us":30027355,"run":"arm-admission-U9gUYh"}
+{"event":{"denied":4099,"flood":"crash","pending":0,"replies":4096},"us":30842425,"run":"arm-admission-U9gUYh"}
+{"event":{"boot":"crash","elapsed_ms":468,"shutdown":"QMP quit"},"us":30855121,"run":"arm-admission-U9gUYh"}
+{"event":{"denied":4099,"flood":"raw","pending":0,"replies":4096},"us":31778921,"run":"arm-admission-U9gUYh"}
+{"event":{"boot":"raw","elapsed_ms":572,"shutdown":"QMP quit"},"us":31792425,"run":"arm-admission-U9gUYh"}
+{"event":{"denied":4099,"flood":"service-crash","pending":0,"replies":4096},"us":32693659,"run":"arm-admission-U9gUYh"}
+{"event":{"boot":"service-crash","elapsed_ms":469,"shutdown":"QMP quit"},"us":32706068,"run":"arm-admission-U9gUYh"}
+{"event":{"denied":4229,"flood":"node","pending":0,"replies":4226},"us":33167629,"run":"arm-admission-U9gUYh"}
+{"event":{"boot":"node","elapsed_ms":465,"shutdown":"QMP quit"},"us":33177460,"run":"arm-admission-U9gUYh"}
+{"event":{"boot":"miswired","elapsed_ms":162,"shutdown":"QMP quit"},"us":33345277,"run":"arm-admission-U9gUYh"}
+{"event":{"boot":"exposed","elapsed_ms":162,"shutdown":"QMP quit"},"us":33512367,"run":"arm-admission-U9gUYh"}
+{"event":{"denied":4106,"flood":"node-fat","pending":0,"replies":4103},"us":34410676,"run":"arm-admission-U9gUYh"}
+{"event":{"boot":"node-fat","elapsed_ms":766,"shutdown":"QMP quit"},"us":34420478,"run":"arm-admission-U9gUYh"}
+{"event":{"boot":"missing","elapsed_ms":161,"shutdown":"QMP quit"},"us":34587202,"run":"arm-admission-U9gUYh"}
+{"event":{"boot":"changed","elapsed_ms":161,"shutdown":"QMP quit"},"us":34803973,"run":"arm-admission-U9gUYh"}
+{"event":{"boot":"extended","elapsed_ms":161,"shutdown":"QMP quit"},"us":35006198,"run":"arm-admission-U9gUYh"}
+{"event":{"report":"node-report.txt","reviewed_cnodes":true,"sha256":"f83c0995dd80dd38da5b42c9a16063cd822ce3054f709d1b2d1e25f3f6df639b"},"us":30426394,"run":"arm-admission-LnZNZk"}
+{"event":{"report":"pi5b-report.txt","reviewed_cnodes":true,"sha256":"077398dd7ce820234bd75de642b3217c9d0ee656c313a0e2aaed676b483aabb3"},"us":30432851,"run":"arm-admission-LnZNZk"}
+{"event":{"report":"miswired.txt","reviewed_cnodes":false,"sha256":"96b5f9270ad45b1fccb9a7b1f28c0a424919551aae5731ec1b5a3b024bc6695a"},"us":30437722,"run":"arm-admission-LnZNZk"}
+{"event":{"denied":4099,"flood":"crash","pending":0,"replies":4096},"us":31262461,"run":"arm-admission-LnZNZk"}
+{"event":{"boot":"crash","elapsed_ms":474,"shutdown":"QMP quit"},"us":31276620,"run":"arm-admission-LnZNZk"}
+{"event":{"denied":4099,"flood":"raw","pending":0,"replies":4096},"us":32095500,"run":"arm-admission-LnZNZk"}
+{"event":{"boot":"raw","elapsed_ms":468,"shutdown":"QMP quit"},"us":32107109,"run":"arm-admission-LnZNZk"}
+{"event":{"denied":4099,"flood":"service-crash","pending":0,"replies":4096},"us":33011450,"run":"arm-admission-LnZNZk"}
+{"event":{"boot":"service-crash","elapsed_ms":468,"shutdown":"QMP quit"},"us":33022545,"run":"arm-admission-LnZNZk"}
+{"event":{"denied":4268,"flood":"node","pending":1,"replies":4264},"us":33487571,"run":"arm-admission-LnZNZk"}
+{"event":{"boot":"node","elapsed_ms":471,"shutdown":"QMP quit"},"us":33501798,"run":"arm-admission-LnZNZk"}
+{"event":{"boot":"miswired","elapsed_ms":162,"shutdown":"QMP quit"},"us":33671286,"run":"arm-admission-LnZNZk"}
+{"event":{"boot":"exposed","elapsed_ms":164,"shutdown":"QMP quit"},"us":33843109,"run":"arm-admission-LnZNZk"}
+{"event":{"denied":4253,"flood":"node-fat","pending":0,"replies":4250},"us":34648964,"run":"arm-admission-LnZNZk"}
+{"event":{"boot":"node-fat","elapsed_ms":672,"shutdown":"QMP quit"},"us":34662489,"run":"arm-admission-LnZNZk"}
+{"event":{"boot":"missing","elapsed_ms":163,"shutdown":"QMP quit"},"us":34831321,"run":"arm-admission-LnZNZk"}
+{"event":{"boot":"changed","elapsed_ms":263,"shutdown":"QMP quit"},"us":35137592,"run":"arm-admission-LnZNZk"}
+{"event":{"boot":"extended","elapsed_ms":265,"shutdown":"QMP quit"},"us":35465545,"run":"arm-admission-LnZNZk"}
+{"event":{"report":"node-report.txt","reviewed_cnodes":true,"sha256":"f83c0995dd80dd38da5b42c9a16063cd822ce3054f709d1b2d1e25f3f6df639b"},"us":30174374,"run":"arm-admission-maAI3c"}
+{"event":{"report":"pi5b-report.txt","reviewed_cnodes":true,"sha256":"077398dd7ce820234bd75de642b3217c9d0ee656c313a0e2aaed676b483aabb3"},"us":30178991,"run":"arm-admission-maAI3c"}
+{"event":{"report":"miswired.txt","reviewed_cnodes":false,"sha256":"96b5f9270ad45b1fccb9a7b1f28c0a424919551aae5731ec1b5a3b024bc6695a"},"us":30184463,"run":"arm-admission-maAI3c"}
+{"event":{"denied":4099,"flood":"crash","pending":0,"replies":4096},"us":31026295,"run":"arm-admission-maAI3c"}
+{"event":{"boot":"crash","elapsed_ms":477,"shutdown":"QMP quit"},"us":31037978,"run":"arm-admission-maAI3c"}
+{"event":{"denied":4099,"flood":"raw","pending":0,"replies":4096},"us":31854557,"run":"arm-admission-maAI3c"}
+{"event":{"boot":"raw","elapsed_ms":468,"shutdown":"QMP quit"},"us":31866042,"run":"arm-admission-maAI3c"}
+{"event":{"denied":4099,"flood":"service-crash","pending":0,"replies":4096},"us":32681979,"run":"arm-admission-maAI3c"}
+{"event":{"boot":"service-crash","elapsed_ms":467,"shutdown":"QMP quit"},"us":32693147,"run":"arm-admission-maAI3c"}
+{"event":{"denied":4109,"flood":"node","pending":1,"replies":4105},"us":33255082,"run":"arm-admission-maAI3c"}
+{"event":{"boot":"node","elapsed_ms":566,"shutdown":"QMP quit"},"us":33265376,"run":"arm-admission-maAI3c"}
+{"event":{"boot":"miswired","elapsed_ms":162,"shutdown":"QMP quit"},"us":33432915,"run":"arm-admission-maAI3c"}
+{"event":{"boot":"exposed","elapsed_ms":61,"shutdown":"QMP quit"},"us":33500896,"run":"arm-admission-maAI3c"}
+{"event":{"denied":4102,"flood":"node-fat","pending":0,"replies":4099},"us":34417356,"run":"arm-admission-maAI3c"}
+{"event":{"boot":"node-fat","elapsed_ms":766,"shutdown":"QMP quit"},"us":34427245,"run":"arm-admission-maAI3c"}
+{"event":{"boot":"missing","elapsed_ms":160,"shutdown":"QMP quit"},"us":34593502,"run":"arm-admission-maAI3c"}
+{"event":{"boot":"changed","elapsed_ms":161,"shutdown":"QMP quit"},"us":34794098,"run":"arm-admission-maAI3c"}
+{"event":{"boot":"extended","elapsed_ms":161,"shutdown":"QMP quit"},"us":35011744,"run":"arm-admission-maAI3c"}
+{"event":{"report":"node-report.txt","reviewed_cnodes":true,"sha256":"f83c0995dd80dd38da5b42c9a16063cd822ce3054f709d1b2d1e25f3f6df639b"},"us":29840822,"run":"arm-admission-yDpmJF"}
+{"event":{"report":"pi5b-report.txt","reviewed_cnodes":true,"sha256":"077398dd7ce820234bd75de642b3217c9d0ee656c313a0e2aaed676b483aabb3"},"us":29846309,"run":"arm-admission-yDpmJF"}
+{"event":{"report":"miswired.txt","reviewed_cnodes":false,"sha256":"96b5f9270ad45b1fccb9a7b1f28c0a424919551aae5731ec1b5a3b024bc6695a"},"us":29850964,"run":"arm-admission-yDpmJF"}
+{"event":{"denied":4099,"flood":"crash","pending":0,"replies":4096},"us":30665658,"run":"arm-admission-yDpmJF"}
+{"event":{"boot":"crash","elapsed_ms":466,"shutdown":"QMP quit"},"us":30675554,"run":"arm-admission-yDpmJF"}
+{"event":{"denied":4099,"flood":"raw","pending":0,"replies":4096},"us":31671618,"run":"arm-admission-yDpmJF"}
+{"event":{"boot":"raw","elapsed_ms":567,"shutdown":"QMP quit"},"us":31682850,"run":"arm-admission-yDpmJF"}
+{"event":{"denied":4099,"flood":"service-crash","pending":0,"replies":4096},"us":32598528,"run":"arm-admission-yDpmJF"}
+{"event":{"boot":"service-crash","elapsed_ms":567,"shutdown":"QMP quit"},"us":32609446,"run":"arm-admission-yDpmJF"}
+{"event":{"denied":4314,"flood":"node","pending":0,"replies":4311},"us":33071244,"run":"arm-admission-yDpmJF"}
+{"event":{"boot":"node","elapsed_ms":466,"shutdown":"QMP quit"},"us":33081001,"run":"arm-admission-yDpmJF"}
+{"event":{"boot":"miswired","elapsed_ms":161,"shutdown":"QMP quit"},"us":33247773,"run":"arm-admission-yDpmJF"}
+{"event":{"boot":"exposed","elapsed_ms":61,"shutdown":"QMP quit"},"us":33314348,"run":"arm-admission-yDpmJF"}
+{"event":{"denied":4209,"flood":"node-fat","pending":1,"replies":4205},"us":34117897,"run":"arm-admission-yDpmJF"}
+{"event":{"boot":"node-fat","elapsed_ms":669,"shutdown":"QMP quit"},"us":34128878,"run":"arm-admission-yDpmJF"}
+{"event":{"boot":"missing","elapsed_ms":164,"shutdown":"QMP quit"},"us":34298119,"run":"arm-admission-yDpmJF"}
+{"event":{"boot":"changed","elapsed_ms":161,"shutdown":"QMP quit"},"us":34509961,"run":"arm-admission-yDpmJF"}
+{"event":{"boot":"extended","elapsed_ms":161,"shutdown":"QMP quit"},"us":34715619,"run":"arm-admission-yDpmJF"}

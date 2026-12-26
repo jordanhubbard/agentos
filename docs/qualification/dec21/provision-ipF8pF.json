@@ -1,0 +1,35 @@
+{
+  "elapsed_ms": 50373,
+  "error": null,
+  "evidence": {
+    "bundle": "/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/loss/_build/evidence/provision-ipF8pF/boot-disks",
+    "cluster_installer": false,
+    "pc99": {
+      "archive": "agentos-pc99.raw.zst",
+      "archive_bytes": 1846583,
+      "archive_sha256": "eb5c8c8a66d28eb422999148d0f9bed32e8cec110b46f99bae203325b23f7fef",
+      "bytes": 8000000000,
+      "disk_id": "09BA6123-5A5C-448E-8F29-27FC18877718",
+      "fat_sha256": "de13143c1a7287c2cd96ffde5d5067003502993bac07ae148dcd80db61f99af2",
+      "file": "agentos-pc99.raw",
+      "sha256": "dc0dc62118233687b026143b2cd6dfac0cfe3d6c1216b81e778242674af16851",
+      "source_sha256": "4e816f86231ad54f39fe996819071f95abb277ac7d7d2d4c85cb1f2f9f032571"
+    },
+    "physical_boot_tested": false,
+    "physical_write": false,
+    "pi5b": {
+      "archive": "agentos-pi5b.raw.zst",
+      "archive_bytes": 2409133,
+      "archive_sha256": "df9476c313e9772a3fa54fe0f711ce56fcd2def5d395b7f1d8c7b6877db69c7a",
+      "bytes": 16000000000,
+      "disk_id": "0x414f5335",
+      "fat_sha256": "6527e71a65b8caddabfe76459e06572f513d7dd59ab95212c770dd46b4eedecb",
+      "file": "agentos-pi5b.raw",
+      "sha256": "5d034c7fb02575d6a70e0e4cd7d0e2f1ca4f8bdc2a93526d7752d95dfcd46451",
+      "source_sha256": "de353c6d0e55c7369b0061b0cfbdf115922692f1526c12a3d7a21c52eaa6fa78"
+    }
+  },
+  "passed": true,
+  "schema": 1,
+  "suite": "provision"
+}

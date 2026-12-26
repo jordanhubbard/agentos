@@ -1,7 +1,6 @@
 {
   "qualification": "OVMF firmware-data string input continuation",
   "date": "2026-09-17",
-  "task": "task_be21a3d5e7e54d13bf0cc597b55a9838",
   "firmware_sha256": "101afad5f520753224b60b9555df60add435cf50c7a82b781d7d7d8c60db7eb5",
   "firmware_provenance": "ovmf-reset.json",
   "intel": {

@@ -1,0 +1,4 @@
+---- cmd_test::qualification::receiver_series::fence::replay_after_executable_replacement stdout ----
+Error: Text file busy (os error 26)
+test result: FAILED. 405 passed; 1 failed; 1 ignored; 0 measured; 0 filtered out; finished in 2.46s
+make: *** [Makefile:2486: test-integration] Error 1

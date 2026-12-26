@@ -1,0 +1,50 @@
+--- a/services/serial-mux/serial_pd.c
++++ b/services/serial-mux/serial_pd.c
+@@ -855,6 +855,38 @@
+ #else /* !AGENTOS_TEST_HOST — production build */
+
+ #define SERIAL_UART_IRQ_BADGE 0x1u
++
++/* Arm serial replies have at most five u32 fields. Fill the entire
++ * fixed register frame even when replying with no data. */
++static inline void serial_reply_mrs(const sel4_msg_t *rep)
++{
++#if __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
++    if (rep->length <= 20u && (rep->length % 4u) == 0) {
++        uint64_t first = 0, second = 0;
++        uint32_t last = 0;
++        if (rep->length >= 8u)
++            __builtin_memcpy(&first, rep->data, 8);
++        else if (rep->length == 4u)
++            __builtin_memcpy(&first, rep->data, 4);
++        if (rep->length >= 16u)
++            __builtin_memcpy(&second, rep->data + 8, 8);
++        else if (rep->length == 12u)
++            __builtin_memcpy(&second, rep->data + 8, 4);
++        if (rep->length == 20u)
++            __builtin_memcpy(&last, rep->data + 16, 4);
++        microkit_mr_set(0, rep->opcode);
++        microkit_mr_set(1, rep->length);
++        microkit_mr_set(2, first);
++        microkit_mr_set(3, second);
++        microkit_mr_set(4, last);
++        microkit_mr_set(5, 0);
++        microkit_mr_set(6, 0);
++        microkit_mr_set(7, 0);
++        return;
++    }
++#endif
++    _sel4_msg_to_mrs(rep);
++}
+ #define SERIAL_UART_IRQ_CAP \
+     ((seL4_CPtr)(PD_IRQHANDLER_SLOT_BASE + 0u))
+
+@@ -876,7 +908,7 @@
+         seL4_MessageInfo_t info;
+
+         if (reply_pending) {
+-            _sel4_msg_to_mrs(&rep);
++            serial_reply_mrs(&rep);
+             seL4_MessageInfo_t reply_info = seL4_MessageInfo_new(
+                 (seL4_Word)rep.opcode, 0, 0, (seL4_Word)_SEL4_MR_COUNT);
+ #ifdef CONFIG_KERNEL_MCS

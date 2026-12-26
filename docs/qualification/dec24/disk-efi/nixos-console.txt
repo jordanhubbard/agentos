@@ -1,0 +1,8 @@
+[    0.000000] Command line: BOOT_IMAGE=/boot/kernel earlycon=uart8250,io,0x3f8 keep_bootcon console=hvc0 init=/nix/store/s8nqsd4bfda9abfzrlab9q6wrsa1aslk-nixos-system-aos-nixos-26.05.16147.048a61b1bf7f/init nohibernate root=fstab loglevel=7 lsm=landlock,yama,bpf panic=0 aos_disk_boot=1
+[    0.840602] ACPI Error: No response from Global Lock hardware, disabling lock (20250807/evglock-63)
+[    4.853839]  vda: vda1 vda2
+[   22.512192] EXT4-fs (vda1): mounted filesystem bae32bea-ccf6-41fa-ad43-d814168244d4 r/w with ordered data mode. Quota mode: none.
+         Starting Switch Root...
+[  114.534071] ACPI Error: Could not enable RealTimeClock event (20250807/evxfevnt-182)
+<<< Welcome to NixOS 26.05.16147.048a61b1bf7f (x86_64) - hvc0 >>>
+aos-nixos login:

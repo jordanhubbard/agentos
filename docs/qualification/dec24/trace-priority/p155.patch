@@ -1,0 +1,61 @@
+--- a/kernel/agentos-root-task/src/main.c
++++ b/kernel/agentos-root-task/src/main.c
+@@ -4281,9 +4281,13 @@
+             }
+ #endif
++            seL4_Word priority = pd->priority;
++#ifdef AGENTOS_TRACE_BATCH
++            if (pd->self_svc_id == SVC_ID_SERIAL) priority = 155u;
++#endif
+             sc_err = seL4_TCB_SetSchedParams(
+                          tr.tcb_cap,
+                          seL4_CapInitThreadTCB, /* authority: root TCB, MCP=255 */
+                          255u,                  /* mcp */
+-                         (seL4_Word)pd->priority,
++                         priority,
+                          (seL4_CPtr)PD_SLOT_SC(i),
+                          pd_fault_ep);
+@@ -4298,7 +4302,7 @@
+             if (frequent_refills && sc_bits == seL4_MinSchedContextBits + 3u &&
+                 sc_budget == 2000u && sc_period == 50000u) {
+-                if (name_eq(pd->name, "child_spawn_parent")) ++bound_parent;
+-                else if (pd->self_svc_id == SVC_ID_SERIAL) ++bound_serial;
+-                else if (pd->self_svc_id == SVC_ID_LOG_DRAIN) ++bound_collector;
++                if (priority == 150u && name_eq(pd->name, "child_spawn_parent")) ++bound_parent;
++                else if (priority == 155u && pd->self_svc_id == SVC_ID_SERIAL) ++bound_serial;
++                else if (priority == 235u && pd->self_svc_id == SVC_ID_LOG_DRAIN) ++bound_collector;
+             }
+ #endif
+@@ -6517,4 +6521,6 @@
+ #elif defined(AGENTOS_TRACE_BATCH)
+         if (bound_parent == 1 && bound_serial == 1 && bound_collector == 1)
++            serial_log_puts(&probe_log, "[rt] lab priorities 150 155 235\n");
++        if (bound_parent == 1 && bound_serial == 1 && bound_collector == 1)
+             serial_log_puts(&probe_log, "[rt] trace SC bound parent serial collector 2000/50000 us extra refills\n");
+ #else
+--- a/tests/child-spawn/parent_pd.c
++++ b/tests/child-spawn/parent_pd.c
+@@ -176,4 +176,5 @@
+ static uint64_t pending_since;
+ static uint32_t drain_ticks[AOS_CHILD_GENERATIONS], pair_signals;
++static uint32_t lab_yields[AOS_CHILD_GENERATIONS];
+ #ifdef AGENTOS_TRACE_ADJACENT
+ static uint32_t windows[AOS_CHILD_GENERATIONS][2];
+@@ -322,4 +323,5 @@
+             while (__atomic_load_n(&ring->tail, __ATOMIC_ACQUIRE) != ring->head) {
+                 if (ticks() - start >= AOS_CHILD_PEER_HZ) break;
++                ++lab_yields[generation - 1];
+                 seL4_Yield();
+             }
+@@ -1072,4 +1074,11 @@
+         fail("[child-spawn-parent] FAIL paired signal count\n");
+     serial_log_puts(&log_channel, AOS_CHILD_PAIRED_DONE);
++    for (unsigned n = 0; n < AOS_CHILD_GENERATIONS; ++n) {
++        begin_numeric_row("lab-yields ");
++        decimal(n + 1);
++        serial_log_putc(&log_channel, 32);
++        decimal(lab_yields[n]);
++        serial_log_putc(&log_channel, 10);
++    }
+ #ifdef AGENTOS_TRACE_FIXED_PRESSURE
+     serial_log_puts(&log_channel, AOS_CHILD_PRESSURE_DONE);

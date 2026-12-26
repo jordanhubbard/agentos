@@ -2,7 +2,6 @@
   "schema": "agentos.x86_pci_media.v1",
   "date": "2026-09-19",
   "code_revision": "388364c",
-  "task": "task_4090f05598f74a9cafbb571a6271b6e5",
   "status": "local_gate_two_disk_build_and_native_single_disk_regression_pass",
   "source_state": "Gate started at clean 388364c. Evidence-only commit 8daa49c landed during the gate; target and host implementation files were unchanged. This is not a frozen final-release revision qualification.",
   "gate_exit": 0,

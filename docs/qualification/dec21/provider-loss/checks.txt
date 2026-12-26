@@ -1,0 +1,31 @@
+test result: ok. 337 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 1.52s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+PASS: durable VNET journal crash boundaries, corruption, locking and retired identities
+make: Nothing to be done for 'policy-check'.
+test cmd_test::qualification::media::desktop::tests::identical_sata_write ... ok
+missing Error: expected receiver-storage-lost
+wrongpid Error: unconfirmed primary exit
+log Error: missing primary write denial or read failure
+rollback Error: unexpected transfer transaction
+dispatch Error: unsafe terminal state
+alias Error: reused process identity
+transaction Error: incomplete repair fence
+before Error: missing import
+resumed Error: unconfirmed disk failure
+offset Error: unconfirmed disk failure
+fence Error: changed fence
+reorder Error: out of order failure history
+noexit     unexpected storage recovery phase receiver-lost
+disk     invalid transfer event receiver-storage-lost
+time     nonmonotonic recovery timestamp
+nooverlap     invalid rescue overlap
+short     invalid rescue overlap
+wrongactor     invalid transfer event receiver-storage-lost
+reset     invalid transfer event receiver-storage-lost
+duplicate     duplicate recovery relay
+badtail     invalid storage recovery TCP timing
+norelay     missing recovery relay
+Error: mixed receiver scan modes

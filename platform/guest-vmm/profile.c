@@ -119,7 +119,11 @@ aos_guest_profile_validate(const aos_guest_profile_manifest_t *profile)
                             profile->media_initrd_path_length - 1u)) {
         return AOS_GUEST_PROFILE_ERR_TEXT;
     }
-    if (!cpu_features_valid(&profile->cpu_features)) {
+    if (!cpu_features_valid(&profile->cpu_features) ||
+        (((profile->cpu_features.required | profile->cpu_features.prohibited) &
+          AOS_GUEST_CPU_FEATURE_X86_V2) &&
+         (profile->architecture != AOS_GUEST_ARCH_X86_64 ||
+          profile->boot_protocol != AOS_GUEST_BOOT_UEFI || profile->vcpu_count != 1u))) {
         return AOS_GUEST_PROFILE_ERR_CPU;
     }
     if (profile->vcpu_count == 0u ||
@@ -204,6 +208,11 @@ aos_guest_profile_validate(const aos_guest_profile_manifest_t *profile)
         return AOS_GUEST_PROFILE_ERR_ARTIFACT;
     }
     if ((profile->device_flags & ~AOS_GUEST_DEVICE_ALL) != 0u ||
+        ((profile->device_flags & AOS_GUEST_DEVICE_PCI) &&
+         (profile->architecture != AOS_GUEST_ARCH_X86_64 ||
+          profile->boot_protocol != AOS_GUEST_BOOT_UEFI || profile->vcpu_count != 1u ||
+          profile->device_flags != (AOS_GUEST_DEVICE_PCI | AOS_GUEST_DEVICE_BLOCK |
+                                    AOS_GUEST_DEVICE_NET | AOS_GUEST_DEVICE_CONSOLE))) ||
         (profile->device_flags & AOS_GUEST_DEVICE_CONSOLE) == 0u ||
         (((profile->device_flags & AOS_GUEST_DEVICE_BLOCK) == 0u) &&
          profile->block_media != UINT16_MAX) ||

@@ -1,0 +1,25 @@
+Missing mount point at first boot
+init: mount /dev/pts: No such file or directory
+384 MiB boot
+[    0.079319] swapper/0 invoked oom-killer: gfp_mask=0x2dc2(GFP_KERNEL|__GFP_HIGHMEM|__GFP_ZERO|__GFP_NOWARN), order=0, oom_score_adj=0
+[    0.079323] CPU: 0 UID: 0 PID: 1 Comm: swapper/0 Not tainted 7.0.0-48-generic #48-Ubuntu PREEMPT(lazy)
+PTY failure
+[78] Dec 22 05:10:42 Not backgrounding
+[79] Dec 22 05:10:45 Child connection from 10.0.2.2:33348
+[79] Dec 22 05:10:45 Pubkey auth succeeded for 'root' with ssh-ed25519 key SHA256:yTQuk0TdPcLLt/gIAGL2xtmK7CvyGhU8qHuoFMkXTUk from 10.0.2.2:33348
+[80] Dec 22 05:10:45 ioctl(TIOCSCTTY): Input/output error
+[80] Dec 22 05:10:45 /dev/pts/0: No such file or directory
+[80] Dec 22 05:10:45 open /dev/tty failed - could not set controlling tty: No such device or address
+[79] Dec 22 05:10:45 syslogin_perform_logout: logout(pts/0) returned an error: No such file or directory
+one
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 30.80s
+two
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 30.60s
+three
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 30.54s
+four
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 51.41s
+five
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 58.94s
+six
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 122.17s

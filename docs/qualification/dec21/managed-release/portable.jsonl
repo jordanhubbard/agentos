@@ -1,0 +1,10 @@
+{"event":{"host":"Linux 7.0.0-48-generic x86_64","portable_runner_sha256":"55cdc8035930316396178bf26942e5f4f1cb7604dcf797441a0edaec7477e128"},"us":17260}
+{"event":{"claim_revision":13,"issued_revision":12,"replay_denied":true,"supervised_create":"09d2eae98e77770d73ecc6b7934392bc"},"us":38017391}
+{"event":{"bytes":67108864,"records":1,"requests":1,"sha256":"d1cd42038434dbabeef30815c2161b7b3361b3597fdf1748ac68df870f56dab0","verified_disk":"09d2eae98e77770d73ecc6b7934392bc"},"us":62225539}
+{"event":{"actor":"controller","from":"09d2eae98e77770d73ecc6b7934392bc","instance":"node-test","launch_to_reap_us":31737,"result":"SUCCESS","to":"released","transaction":"txn-15","wait":"pidfd"},"us":62262016}
+{"event":{"actor":"controller","from":"09d2eae98e77770d73ecc6b7934392bc","instance":"node-test","launch_to_reap_us":23774,"result":"FAILURE","to":"released","transaction":"txn-16","wait":"pidfd"},"us":62290693}
+{"event":{"attempt":"9c034dc6da8b99f8db7d74d9613139a0","digest":"d1cd42038434dbabeef30815c2161b7b3361b3597fdf1748ac68df870f56dab0","parent":"09d2eae98e77770d73ecc6b7934392bc"},"us":66769844}
+{"event":{"claim_revision":26,"issued_revision":25,"replay_denied":true,"supervised_create":"9c034dc6da8b99f8db7d74d9613139a0"},"us":66868702}
+{"event":{"bytes":67108864,"records":3,"requests":1,"sha256":"49cbf14ba21923f0df3721ac4ac3c3b47faf23309a0d062adbb687b7af30fce3","verified_disk":"9c034dc6da8b99f8db7d74d9613139a0"},"us":92591540}
+{"event":{"actor":"controller","from":"9c034dc6da8b99f8db7d74d9613139a0","instance":"node-test","launch_to_reap_us":23189,"result":"SUCCESS","to":"released","transaction":"txn-33","wait":"pidfd"},"us":92619490}
+{"event":{"actor":"controller","from":"9c034dc6da8b99f8db7d74d9613139a0","instance":"node-test","launch_to_reap_us":30310,"result":"FAILURE","to":"released","transaction":"txn-34","wait":"pidfd"},"us":92655429}

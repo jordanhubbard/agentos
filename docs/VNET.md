@@ -75,8 +75,73 @@ are unchanged. It serves gateway ARP and ICMP echo, TTL exceeded, unreachable,
 and DF fragmentation-needed responses. Oversize IPv4 packets with DF clear
 are fragmented to the egress MTU. IPv4 options and multicast/broadcast
 forwarding are unsupported. Each ingress pass is bounded by queue capacity,
-with a rotating starting queue. This is isolation and source authorization;
-it is not an ACL service.
+with a rotating starting queue.
+
+## Stateless IPv4 access lists
+
+The durable manifest accepts these records, shown here for port 4.
+
+```text
+acl 17 4 in deny
+rule 18 17 10.20.0.2/32 10.20.0.1/32 10 1 allow
+```
+
+Attach at most one list per VRF, RIF or port in each direction. The list
+specifies an explicit default. Absent lists permit traffic subject to all
+other checks. A rule names its list, canonical source and destination
+prefixes, unique numeric priority (lowest wins), IP protocol (0 means any)
+and action. Lists run in ID order and the first denial ends evaluation.
+Ingress follows source validation. Egress includes locally generated IPv4
+and runs before enqueue. Each fragment uses the same header fields. ARP
+retains its own checks. There is no L4 inspection, connection state or NAT.
+An already delivered packet cannot be recalled by a graph update.
+
+Use the existing generation-checked create, update, delete or apply operations.
+The 96-record graph includes ACLs and rules. Each direction scans the graph
+once for lists and at most three times for rules, plus attachment lookup.
+Online `hits ID` verifies the applied graph and runtime revision. A saturating
+64-bit counter records each winning rule or list default, even if a later
+list or full queue prevents delivery. Counters reset on replacement or boot.
+They are runtime diagnostics, outside durable intent.
+
+## Fixed DHCP reservations and local DNS
+
+Append these records to a graph containing RIF 3, port 4 and its exact
+`10.20.0.2/32` source grant. The two record IDs must be fresh.
+
+```text
+reservation 17 4 10.20.0.2 3600
+dns 18 3 node 10.20.0.2
+```
+
+The port selects the RIF and its subnet. DHCP serves DISCOVER and REQUEST
+only to the original port, including broadcast requests. It checks the
+Ethernet source, BOOTP hardware address, ports, lengths, magic, options and
+requested address. Address zero can request its own configured reservation
+without gaining forwarding rights. Other ports in this VRF may not have a
+source grant covering that IP. Grant lifetimes are 60 to 86400 seconds.
+Removing a reservation stops renewal. Revoke the source grant in the same
+transaction to stop forwarding. The configured allocation survives replay.
+There is no dynamic reallocation or persistent record of client expiry.
+See [RFC 2131](https://www.rfc-editor.org/rfc/rfc2131) and
+[RFC 2132](https://www.rfc-editor.org/rfc/rfc2132) for the wire protocol.
+
+UDP/53 replies to the local RIF address use a single uncompressed question
+and return the matching A record with TTL zero. The label under `.test`
+is 1–23 lowercase ASCII letters or digits. A known name with another type
+gets an empty answer. Unknown names are dropped. No upstream resolver
+receives tenant names. See [RFC 1035](https://www.rfc-editor.org/rfc/rfc1035).
+Both services require MTU at least 576, reject fragmented requests,
+apply ACLs and count successful enqueues through `hits ID`. Counters alone
+cannot establish guest receipt. The two-guest test uses stock udhcpc,
+USR1 renewal and nslookup, checks distinct answers for the same name
+under overlapping addresses, then reacquires after controller replay.
+
+Future dynamic pools need an exclusive subnet range, durable expiry and
+decline journal, restart reconciliation before allocation and a trusted
+clock. Forwarding needs an explicit upstream per VRF, a bounded table
+keyed by VRF, RIF, client, generation and query, and timeout and reply
+validation. Neither feature is enabled.
 
 ## Durable controller
 
@@ -181,8 +246,8 @@ binding is reconciled by the existing root/VMM lifecycle, not persisted guest
 handles. Policy replay does not recreate guest VMs.
 
 This replaces the v1 RAM-only API and C boot layout. Rebuild callers and
-convert policies to v2; there is no automatic v1 import. DHCP/DNS and ACLs
-remain follow-on work. IPv6, overlays, BGP, load balancing and HA are outside
+convert policies to v2. There is no automatic v1 import.
+IPv6, overlays, BGP, load balancing and HA are outside
 this change.
 
 ## Verification

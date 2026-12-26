@@ -1,0 +1,204 @@
+--- a/kernel/agentos-root-task/include/contracts/serial_contract.h
++++ b/kernel/agentos-root-task/include/contracts/serial_contract.h
+@@ -158,3 +158,16 @@
+     SERIAL_ERR_DENIED       = 7,  /* SEL4_ERR_FORBIDDEN, no hardware access */
+     SERIAL_ERR_QUOTA        = 8,  /* SEL4_ERR_NO_MEM, caller already holds two slots */
+ };
++
++/* Private AArch64 pressure image only. Label distinguishes the version
++ * from a truncated legacy status request. Request MR0 is a 32-bit slot
++ * with zero high bits. Reply label carries the dispatch result.
++ * MR0 low/high = device result / baud, MR1 = RX / TX, MR2 = flags /
++ * logical byte count. Error fields outside that count must be zero. */
++#define SERIAL_STATUS_V1 0x5302u
++#define SERIAL_STATUS_WORDS 3u
++_Static_assert(sizeof(struct serial_reply_status) == 20, "status fields changed");
++static inline uint64_t serial_status_word(uint32_t low, uint32_t high)
++{
++    return low | ((uint64_t)high << 32);
++}
+--- a/kernel/agentos-root-task/src/main.c
++++ b/kernel/agentos-root-task/src/main.c
+@@ -3393,6 +3393,7 @@
+     unsigned short_serial_count = 0u, short_parent_count = 0u;
+ #elif defined(AGENTOS_TRACE_BATCH)
+     unsigned bound_parent = 0, bound_serial = 0, bound_collector = 0;
++    unsigned irq_budget = 0;
+ #else
+     unsigned normal_serial_count = 0u, normal_parent_count = 0u;
+ #endif
+@@ -4366,6 +4367,18 @@
+                 dbg_puts("[rt] notification bind failed; refusing PD start\n");
+                 continue;
+             }
++#ifdef AGENTOS_TRACE_BATCH
++            /* Lab only. Start on the existing context and return it
++             * to the bound IRQ notification at blocking receive. */
++            if (pd->self_svc_id == SVC_ID_SERIAL) {
++                if (pd->irq_count != 1 ||
++                    seL4_SchedContext_Bind(PD_SLOT_SC(i), pd_ntfn_cap) != seL4_NoError) {
++                    dbg_puts("[rt] serial IRQ budget bind failed\n");
++                    return;
++                }
++                ++irq_budget;
++            }
++#endif
+         }
+
+ #ifdef AGENTOS_GUEST_INPUT
+@@ -6515,6 +6528,8 @@
+         if (short_parent_count == 1u)
+             serial_log_puts(&probe_log, "[rt] short parent SC configured\n");
+ #elif defined(AGENTOS_TRACE_BATCH)
++        if (irq_budget != 1) return;
++        serial_log_puts(&probe_log, "[rt] lab serial IRQ budget bound\n");
+         if (bound_parent == 1 && bound_serial == 1 && bound_collector == 1)
+             serial_log_puts(&probe_log, AOS_CHILD_SCHEDULE_BOUND);
+ #else
+--- a/tests/child-spawn/parent_pd.c
++++ b/tests/child-spawn/parent_pd.c
+@@ -229,6 +229,51 @@
+     serial_log_putc(&log_channel, '\n');
+ }
+
++static void status_call(sel4_msg_t *req, sel4_msg_t *rep)
++{
++    seL4_SetMR(0, serial_log_rd32(req->data, 0));
++    seL4_MessageInfo_t info = seL4_Call(log_channel.ep,
++        seL4_MessageInfo_new(SERIAL_STATUS_V1, 0, 0, 1));
++    if (seL4_MessageInfo_get_length(info) != SERIAL_STATUS_WORDS ||
++        seL4_MessageInfo_get_extraCaps(info) || seL4_MessageInfo_get_label(info) > UINT32_MAX)
++        fail("[child-spawn-parent] FAIL status wire shape\n");
++    uint64_t a = seL4_GetMR(0), b = seL4_GetMR(1), c = seL4_GetMR(2);
++    rep->opcode = seL4_MessageInfo_get_label(info);
++    rep->length = c >> 32;
++    if (rep->opcode == SEL4_ERR_BAD_ARG &&
++        (a != SERIAL_ERR_BAD_SLOT || b || c != serial_status_word(0, 4)))
++        fail("[child-spawn-parent] FAIL status denial leaked fields\n");
++    serial_log_wr32(rep->data, 0, a);
++    serial_log_wr32(rep->data, 4, a >> 32);
++    serial_log_wr32(rep->data, 8, b);
++    serial_log_wr32(rep->data, 12, b >> 32);
++    serial_log_wr32(rep->data, 16, c);
++}
++
++static void status_parity(sel4_msg_t *req)
++{
++    sel4_msg_t legacy = {0}, compact = {0};
++    sel4_call(log_channel.ep, req, &legacy);
++    status_call(req, &compact);
++    if (legacy.opcode != SEL4_ERR_OK || compact.opcode != legacy.opcode ||
++        legacy.length != 20 || compact.length != 20)
++        fail("[child-spawn-parent] FAIL status parity shape\n");
++    for (unsigned i = 0; i < 20; ++i)
++        if (compact.data[i] != legacy.data[i])
++            fail("[child-spawn-parent] FAIL status parity bytes\n");
++    for (unsigned n = 0; n <= 2; ++n) {
++        seL4_SetMR(0, log_channel.slot | (n == 1 ? UINT64_C(1) << 32 : 0));
++        seL4_SetMR(1, UINT64_MAX);
++        seL4_SetMR(2, UINT64_MAX);
++        seL4_MessageInfo_t bad = seL4_Call(log_channel.ep,
++            seL4_MessageInfo_new(SERIAL_STATUS_V1, 0, 0, n));
++        if (seL4_MessageInfo_get_label(bad) != SEL4_ERR_BAD_ARG ||
++            seL4_MessageInfo_get_length(bad) != SERIAL_STATUS_WORDS ||
++            seL4_GetMR(0) || seL4_GetMR(1) || seL4_GetMR(2))
++            fail("[child-spawn-parent] FAIL malformed status wire\n");
++    }
++}
++
+ /* Withhold this producer's notification. Prove the real collector has
+  * made no progress across a separate, validated service call. */
+ static void stalled_drain(sel4_msg_t *req)
+@@ -251,7 +296,7 @@
+             fail("[child-spawn-parent] FAIL overwrote retained trace\n");
+     sel4_msg_t reply = {0};
+     start = ticks();
+-    sel4_call(log_channel.ep, req, &reply);
++    status_call(req, &reply);
+     if (ticks() - start >= AOS_CHILD_PEER_HZ || reply.opcode != SEL4_ERR_OK ||
+         reply.length != sizeof(struct serial_reply_status) ||
+         serial_log_rd32(reply.data, 0) != SERIAL_OK ||
+@@ -296,7 +341,7 @@
+             unsigned deny = (i + generation) % 16 == 0;
+             serial_log_wr32(req->data, 0, deny ? 0u : log_channel.slot);
+             sel4_msg_t rep = {0};
+-            sel4_call(log_channel.ep, req, &rep);
++            status_call(req, &rep);
+             if (deny) {
+                 if (rep.opcode != SEL4_ERR_BAD_ARG || rep.length != 4u ||
+                     serial_log_rd32(rep.data, 0) != SERIAL_ERR_BAD_SLOT)
+@@ -400,6 +445,7 @@
+             seL4_GetMR(1) != 0)
+             fail("[child-spawn-parent] FAIL truncated serial request\n");
+         req.length = sizeof(struct serial_req_status);
++        status_parity(&req);
+     }
+     serial_log_wr32(req.data, 0, log_channel.slot);
+     uint64_t hz;
+@@ -413,7 +459,7 @@
+     for (unsigned j = 0; j < 2; ++j) {
+         unsigned trace = (generation + j) & 1u;
+         uint64_t start = ticks();
+-        sel4_call(log_channel.ep, &req, &rep);
++        status_call(&req, &rep);
+         uint64_t returned = ticks(), published = returned;
+         if (rep.opcode != SEL4_ERR_OK ||
+             rep.length != sizeof(struct serial_reply_status) ||
+@@ -1065,6 +1111,7 @@
+ #endif
+ #endif
+     }
++    serial_log_puts(&log_channel, "[child-spawn-parent] lab status register v1 verified\n");
+     serial_log_puts(&log_channel, AOS_CHILD_PAIR_DONE);
+ #ifdef AGENTOS_TRACE_BATCH
+ #ifdef AGENTOS_TRACE_PAIRED
+--- a/services/serial-mux/serial_pd.c
++++ b/services/serial-mux/serial_pd.c
+@@ -870,15 +870,22 @@
+                    "PL011 request register layout");
+     sel4_msg_t rep = {0};
+     bool reply_pending = false;
++    bool compact = false;
+
+     for (;;) {
+         seL4_Word badge = 0u;
+         seL4_MessageInfo_t info;
+
+         if (reply_pending) {
+-            _sel4_msg_to_mrs(&rep);
++            if (compact) {
++                seL4_SetMR(0, serial_status_word(data_rd32(rep.data, 0), data_rd32(rep.data, 4)));
++                seL4_SetMR(1, serial_status_word(data_rd32(rep.data, 8), data_rd32(rep.data, 12)));
++                seL4_SetMR(2, serial_status_word(data_rd32(rep.data, 16), rep.length));
++            } else {
++                _sel4_msg_to_mrs(&rep);
++            }
+             seL4_MessageInfo_t reply_info = seL4_MessageInfo_new(
+-                (seL4_Word)rep.opcode, 0, 0, (seL4_Word)_SEL4_MR_COUNT);
++                (seL4_Word)rep.opcode, 0, 0, compact ? SERIAL_STATUS_WORDS : _SEL4_MR_COUNT);
+ #ifdef CONFIG_KERNEL_MCS
+             info = seL4_ReplyRecv(g_srv.ep, reply_info, &badge,
+                                   AGENTOS_IPC_REPLY_CAP);
+@@ -902,9 +909,20 @@
+             continue;
+         }
+
+-        /* Replies always include the unused register tail. */
++        /* Legacy replies include the unused register tail. */
+         rep = (sel4_msg_t){0};
+-        if (seL4_MessageInfo_get_length(info) != _SEL4_MR_COUNT ||
++        compact = seL4_MessageInfo_get_label(info) == SERIAL_STATUS_V1;
++        if (compact) {
++            rep.opcode = SEL4_ERR_BAD_ARG;
++            if (seL4_MessageInfo_get_length(info) == 1u &&
++                !seL4_MessageInfo_get_extraCaps(info) && seL4_GetMR(0) <= UINT32_MAX) {
++                sel4_msg_t req = {.opcode = MSG_SERIAL_STATUS, .length = 4u};
++                data_wr32(req.data, 0, (uint32_t)seL4_GetMR(0));
++                rep.opcode = serial_header(req.opcode, req.opcode, req.length);
++                if (rep.opcode == SEL4_ERR_OK)
++                    rep.opcode = serial_dispatch((sel4_badge_t)badge, &req, &rep);
++            }
++        } else if (seL4_MessageInfo_get_length(info) != _SEL4_MR_COUNT ||
+             seL4_MessageInfo_get_extraCaps(info) != 0u) {
+             rep.opcode = SEL4_ERR_BAD_ARG;
+         } else {

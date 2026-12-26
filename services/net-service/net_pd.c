@@ -23,6 +23,9 @@
  */
 
 #include <platform/net_host_layout.h>
+#ifdef AGENTOS_RECEIVER_PATH
+#include <platform/receiver_clock.h>
+#endif
 #include <platform/virtio_host_transport.h>
 #include <contracts/net-service/interface.h>
 
@@ -593,7 +596,8 @@ static net_pd_client_t *net_host_addressed_client(const uint8_t *frame,
 static bool net_host_ring_has_room(const net_pd_client_t *c, uint32_t needed)
 {
     volatile netpd_ring_t *ring = slot_ring(c->shmem_slot);
-    uint32_t head = ring->rx_head == ring->rx_tail ? 0u : ring->rx_head;
+    /* An empty queue can still have a borrowed reply below rx_head. */
+    uint32_t head = ring->rx_head;
     return head <= NETPD_SLOT_DATA_SIZE &&
            needed <= NETPD_SLOT_DATA_SIZE - head;
 }
@@ -606,13 +610,11 @@ static void net_host_enqueue_frame(net_pd_client_t *c,
     uint32_t data_off = NETPD_SLOT_OFFSET(c->shmem_slot) +
                         NETPD_SLOT_HDR_SIZE;
     uint32_t needed = 2u + len;
-    if (ring->rx_head == ring->rx_tail) {
-        ring->rx_head = 0u;
-        ring->rx_tail = 0u;
-    }
     uint32_t entry = ring->rx_head;
-    *(volatile uint16_t *)(net_pd_shmem_vaddr + data_off + entry) =
-        (uint16_t)len;
+    /* The preceding variable-length frame may end at an odd address. */
+    volatile uint8_t *prefix = (volatile uint8_t *)(net_pd_shmem_vaddr + data_off + entry);
+    prefix[0] = (uint8_t)len;
+    prefix[1] = (uint8_t)(len >> 8);
     volatile uint8_t *dst =
         (volatile uint8_t *)(net_pd_shmem_vaddr + data_off + entry + 2u);
     for (uint32_t j = 0u; j < len; j++) {
@@ -696,6 +698,9 @@ static uint32_t net_host_poll_rx(void)
                     AGENTOS_NET_HOST_RX_DATA_OFF +
                     id * AGENTOS_NET_HOST_BUFFER_SIZE +
                     AGENTOS_NET_HOST_HEADER_SIZE);
+#ifdef AGENTOS_RECEIVER_PATH
+            const uint64_t first = net_host_rx_marked ? 0 : aos_receiver_ticks();
+#endif
             if (!net_host_deliver(frame, len)) {
                 break;
             }
@@ -704,6 +709,11 @@ static uint32_t net_host_poll_rx(void)
             iface_rx_bytes += len;
             if (!net_host_rx_marked) {
                 net_host_rx_marked = 1u;
+#ifdef AGENTOS_RECEIVER_PATH
+                char stamp[] = "rx-clock=0000000000000000\n";
+                aos_receiver_hex(stamp + sizeof("rx-clock=") - 1, first);
+                log_drain_write(17, 17, stamp);
+#endif
                 log_drain_write(17, 17,
                     "[net_pd] HOST_RX: QEMU bus.16 frame received\n");
             }
@@ -724,10 +734,18 @@ static uint32_t net_host_poll_rx(void)
         net_host_fence();
         (void)aos_virtio_host_queue_notify(&net_host_transport,
             &net_host_queues[VIRTIO_NET_RX_QUEUE]);
-        aos_virtio_host_interrupt_ack(&net_host_transport,
-                     aos_virtio_host_interrupt_status(&net_host_transport));
     }
     return received;
+}
+
+/* Only the IRQ path clears the MMIO cause. Clearing after polling can
+ * erase the notification of a completion published after our last scan.
+ * A later completion can now assert the line again while seL4 masks it. */
+static uint32_t net_host_irq_rx(void)
+{
+    uint32_t status = aos_virtio_host_interrupt_status(&net_host_transport);
+    aos_virtio_host_interrupt_ack(&net_host_transport, status);
+    return net_host_poll_rx();
 }
 
 static bool net_host_client_rx_pending(void)
@@ -910,9 +928,9 @@ static void probe_virtio_net(void)
         iface_mac[i] = (uint8_t)(mac_config >> (i * 8u));
     status |= VIRTIO_STATUS_DRIVER_OK;
     aos_virtio_host_set_status(&net_host_transport, status);
-    net_host_offer_rx();
     aos_virtio_host_interrupt_ack(&net_host_transport,
                  aos_virtio_host_interrupt_status(&net_host_transport));
+    net_host_offer_rx();
 
     hw_present    = true;
     iface_link_up = true;
@@ -1187,10 +1205,17 @@ static uint32_t handle_net_recv_nic(net_pd_client_t *c,
                                      uint32_t max_len,
                                      sel4_msg_t *rep)
 {
+    volatile netpd_ring_t *ring = slot_ring(c->shmem_slot);
+    /* The next call from the single consumer releases the last reply.
+     * Only here may an empty FIFO rewind, before polling for more RX.
+     * Until then IRQ delivery appends or charges a per-client drop. */
+    if (ring->rx_head == ring->rx_tail) {
+        ring->rx_head = 0u;
+        ring->rx_tail = 0u;
+    }
     if (hw_present) {
         (void)net_host_poll_rx();
     }
-    volatile netpd_ring_t *ring = slot_ring(c->shmem_slot);
     uint32_t data_off = NETPD_SLOT_OFFSET(c->shmem_slot) + NETPD_SLOT_HDR_SIZE;
 
     if (ring->rx_head == ring->rx_tail) {
@@ -1201,17 +1226,14 @@ static uint32_t handle_net_recv_nic(net_pd_client_t *c,
         return SEL4_ERR_OK;
     }
 
-    uint32_t stored_len = *(volatile uint16_t *)(net_pd_shmem_vaddr + data_off
-                           + ring->rx_tail);
+    const volatile uint8_t *prefix =
+        (const volatile uint8_t *)(net_pd_shmem_vaddr + data_off + ring->rx_tail);
+    uint32_t stored_len = (uint32_t)prefix[0] | ((uint32_t)prefix[1] << 8);
     uint32_t frame_len = stored_len;
     if (frame_len > max_len) frame_len = max_len;
 
     uint32_t frame_off = data_off + ring->rx_tail + 2u;
     ring->rx_tail += 2u + stored_len;
-    if (ring->rx_tail == ring->rx_head) {
-        ring->rx_head = 0u;
-        ring->rx_tail = 0u;
-    }
     c->rx_pkts++;
     c->rx_bytes += frame_len;
 
@@ -1782,23 +1804,17 @@ static uint32_t net_pd_dispatch_one(sel4_badge_t badge,
  * Host RX landed in a client slot ring: wake the virtualizer.  net_virt is
  * the only consumer of the RAW contract (docs/TCB.md invariant 2); it pulls
  * frames with RAW_RECV into the guest sDDF queues and notifies the VMM.
- * NBSend never blocks the driver; net_virt re-probes before it sleeps.
+ * Signals coalesce and remain pending across RAW calls and the gap
+ * between the virtualizer's final poll and its next endpoint receive.
  */
 static void net_pd_notify_net_virt_rx(void)
 {
-    seL4_MessageInfo_t event =
-        seL4_MessageInfo_new(NET_SVC_EVENT_RX_READY, 0u, 0u, 0u);
-    seL4_NBSend((seL4_CPtr)PD_CNODE_SLOT_NET_VIRT_EP, event);
+    seL4_Signal((seL4_CPtr)PD_CNODE_SLOT_NET_VIRT_NOTIFY);
 }
 
 static void net_pd_handle_host_irq(void)
 {
-    uint32_t status =
-        aos_virtio_host_interrupt_status(&net_host_transport);
-    uint32_t received = net_host_poll_rx();
-    if (status != 0u) {
-        aos_virtio_host_interrupt_ack(&net_host_transport, status);
-    }
+    uint32_t received = net_host_irq_rx();
     seL4_IRQHandler_Ack(
         (seL4_CPtr)(PD_IRQHANDLER_SLOT_BASE + 0u));
     if (received > 0u || net_host_client_rx_pending()) {
@@ -1811,6 +1827,11 @@ static seL4_MessageInfo_t net_pd_handle_request(seL4_Word badge)
     sel4_msg_t req = {0}, rep = {0};
     _sel4_mrs_to_msg(&req);
     (void)net_pd_dispatch_one((sel4_badge_t)badge, &req, &rep);
+#ifdef AGENTOS_RX_WAKE_TEST
+    /* The caller is waiting for this reply. An endpoint NBSend here
+     * would be lost. Exercise the real grant before any client traffic. */
+    if (req.opcode == NET_SVC_OP_RAW_OPEN) net_pd_notify_net_virt_rx();
+#endif
     _sel4_msg_to_mrs(&rep);
     return seL4_MessageInfo_new((seL4_Word)rep.opcode, 0u, 0u,
                                (seL4_Word)_SEL4_MR_COUNT);

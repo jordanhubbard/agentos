@@ -1,0 +1,30 @@
+{"event":{"elapsed_ms":11800,"passed":"build"},"us":11858131}
+{"event":{"image":"63e3f43128332e354b04965a153253e9429150eb23cbe21f80dd9fd86d90b788","instance":"18f3132629dd40f4","qemu":"QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)\nCopyright (c) 2003-2025 Fabrice Bellard and the QEMU Project developers"},"us":11913830}
+{"event":{"etcd":"etcd Version: 3.5.16\nGit SHA: Not provided (use ./build instead of go build)\nGo Version: go1.25.0\nGo OS/Arch: linux/amd64"},"us":11930852}
+{"event":{"elapsed_ms":35,"passed":"member"},"us":11972593}
+{"event":{"elapsed_ms":51,"passed":"controller"},"us":12029513}
+{"event":{"from":null,"instance":"18f3132629dd40f4","result":"SUCCESS","to":"source-1","transaction":"txn-1"},"us":17738313}
+{"event":{"from":null,"instance":"18f3132629dd40f4","result":"FAILURE","to":"duplicate","transaction":"txn-2"},"us":17764273}
+{"event":{"denied":"member-client","endpoint":"https://127.0.0.1:36635","leader_reaped":1,"member_id":5244760393811534030,"slot_mib":2048,"slots":2,"term":2},"us":17807188}
+{"event":{"replacement_leader":3034836414011655105,"term":3},"us":18976057}
+{"event":{"from":"source-1","instance":"18f3132629dd40f4","result":"SUCCESS","to":"running-1","transaction":"txn-3"},"us":19001971}
+{"event":{"from":"running-1","instance":"18f3132629dd40f4","result":"SUCCESS","to":"admitted-1","transaction":"txn-4"},"us":24128067}
+{"event":{"epoch":1,"login":"CC console API saw buildroot handle 0 prompt \"# \" and guest completed console probe \"agentos-net-roundtrip\"","owner":"source"},"us":42190658}
+{"event":{"budgets_mib":[2048,4096],"recommend":false,"reserved_mib":2048},"us":46238833}
+{"event":{"budgets_mib":[2048,4096],"recommend":false,"reserved_mib":2048},"us":46494192}
+{"event":{"budgets_mib":[2048,4096],"recommend":true,"reserved_mib":2048},"us":46751046}
+{"event":{"from":"admitted-1","instance":"18f3132629dd40f4","result":"SUCCESS","to":"reserved-1","transaction":"txn-5"},"us":46782474}
+{"event":{"from":"admitted-1","instance":"18f3132629dd40f4","result":"FAILURE","to":"reserved-1","transaction":"txn-6"},"us":46808326}
+{"event":{"epoch":1,"owner":"source","phase":"frozen"},"us":49053123}
+{"event":{"migration":{"downtime":2,"ram":{"dirty-pages-rate":0,"dirty-sync-count":3,"dirty-sync-missed-zero-copy":0,"downtime-bytes":216123581,"duplicate":505537,"mbps":1079.9275505617975,"multifd-bytes":0,"normal":51553,"normal-bytes":211161088,"page-size":4096,"pages-per-second":2631450,"postcopy-bytes":0,"postcopy-requests":0,"precopy-bytes":0,"remaining":0,"total":2281840640,"transferred":216255492},"setup-time":0,"status":"completed","total-time":1602},"owner":null,"phase":"source-reaped"},"us":50678097}
+{"event":{"from":"reserved-1","instance":"18f3132629dd40f4","result":"SUCCESS","to":"target-2","transaction":"txn-7"},"us":50741343}
+{"event":{"from":"reserved-1","instance":"18f3132629dd40f4","result":"FAILURE","to":"target-2","transaction":"txn-8"},"us":50792357}
+{"event":{"from":"target-2","instance":"18f3132629dd40f4","result":"FAILURE","to":"reverse-3","transaction":"txn-9"},"us":50818354}
+{"event":{"commit_revision":6,"cooldown_remaining_s":329,"reverse_cas":false},"us":50916075}
+{"event":{"epoch":2,"owner":"target","phase":"commit"},"us":50921518}
+{"event":{"bytes":216255492,"stop_to_running_ms":1897},"us":50950113}
+{"event":{"allocated_percent":[0,50],"reverse":false},"us":51708277}
+{"event":{"request_to_payload_ms":4250},"us":53231141}
+{"event":{"volatile_writes":6},"us":57138770}
+{"event":{"http_bytes":16384,"sha256":"559cfa0e4a4bcc2207caf499c18349d1928f9ec94eb8ec8d975833716008da99"},"us":57143477}
+{"event":{"from":"target-2","instance":"18f3132629dd40f4","result":"SUCCESS","to":null,"transaction":"txn-10"},"us":60088871}

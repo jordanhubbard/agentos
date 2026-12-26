@@ -1,0 +1,4 @@
+{"event":{"boot":"desktop-port","cpu":"EPYC-Milan-v2","elapsed_ms":7192,"rejected_pd":null,"shutdown":"QMP quit","uart":false},"us":568204105}
+{"event":{"checked_bytes_per_drive":67108864,"cpus":8,"desktop_usb":true,"memory":{"base-memory":8589934592,"plugged-memory":0},"unchanged":["sata","nvme"]},"us":577785489}
+{"event":{"boot":"desktop-usb","cpu":"EPYC-Milan-v2","debugcon":false,"elapsed_ms":9582,"shutdown":"QMP quit","uart":false},"us":577791771}
+{"event":{"pi_firmware_read":2825196,"pi_payload_executed":false,"pi_payload_sha256":"1cfe15c839bd0d8676557b88561f7eff410e7e6ad4b99bdf58c8205e07b4f0d5","shutdown":"QMP quit"},"us":687004106}

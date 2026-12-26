@@ -1,0 +1,23 @@
+0000000000404fa0 <sel4_call>:
+  404fa0: aa0203e8     	mov	x8, x2
+  404fa4: b0000029     	adrp	x9, 0x409000 <__child_spawn_payload_size+0x408ec8>
+  404fa8: aa1f03e6     	mov	x6, xzr
+  404fac: 29400c22     	ldp	w2, w3, [x1]
+  404fb0: f942392a     	ldr	x10, [x9, #0x470]
+  404fb4: 92800007     	mov	x7, #-0x1               // =-1
+  404fb8: a9008d42     	stp	x2, x3, [x10, #0x8]
+  404fbc: 3940202b     	ldrb	w11, [x1, #0x8]
+  404fc0: 3940242c     	ldrb	w12, [x1, #0x9]
+  404fc4: 3940282d     	ldrb	w13, [x1, #0xa]
+  404fc8: aa0c216b     	orr	x11, x11, x12, lsl #8
+  404fcc: 39402c2c     	ldrb	w12, [x1, #0xb]
+  404fd0: aa0d416b     	orr	x11, x11, x13, lsl #16
+  404fd4: 3940302d     	ldrb	w13, [x1, #0xc]
+  404fd8: aa0c616b     	orr	x11, x11, x12, lsl #24
+  404fdc: 3940342c     	ldrb	w12, [x1, #0xd]
+  404fe0: aa0d816b     	orr	x11, x11, x13, lsl #32
+  404fe4: 3940382d     	ldrb	w13, [x1, #0xe]
+  404fe8: aa0ca16b     	orr	x11, x11, x12, lsl #40
+  404fec: 39403c2c     	ldrb	w12, [x1, #0xf]
+  404ff0: aa0dc16b     	orr	x11, x11, x13, lsl #48
+  404ff4: aa0ce164     	orr	x4, x11, x12, lsl #56

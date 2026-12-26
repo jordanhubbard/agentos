@@ -1,0 +1,15 @@
+{"event":{"grub":"grub-mkstandalone (GRUB) 2.14-2ubuntu2.1","kernel":"82d3f67f34e1240717e9d78446ea76737304b5082d8544e68117f2210dd3a50a","module":"a2a560033a863bb09df3ce92a9fc3ed37b4461abf38dd1cb384929cc5486c21d","ovmf":"0d362a7daf354c9b16cf6b257f6853a3e4e10b274de414060652b33d4e8f3730","qemu":"QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)\nCopyright (c) 2003-2025 Fabrice Bellard and the QEMU Project developers","xorriso":"xorriso 1.5.6\nISO 9660 Rock Ridge filesystem manipulator and CD/DVD/BD burn program\nCopyright (C) 2023, Thomas Schmitt <scdbackup@gmx.net>, libburnia project.\nxorriso version   :  1.5.6\nVersion timestamp :  2023.06.07.180001\nBuild timestamp   :  -none-given-\nlibisofs   in use :  1.5.6  (min. 1.5.6)\nlibburn    in use :  1.5.6  (min. 1.5.6)\nlibburn OS adapter:  internal GNU/Linux SG_IO adapter sg-linux\nlibisoburn in use :  1.5.6  (min. 1.5.6)\nProvided under GNU GPL version 3 or later, due to libreadline license.\nThere is NO WARRANTY, to the extent permitted by law."},"us":246713}
+{"event":{"marker":true,"ppm_sha256":"0e6dc6726b5eb4fbd16afe58ef4c2f3995fbd7d6de6831ae8ef285887bb9fdf0","scanout":"optical"},"us":5203347}
+{"event":{"boot":"optical","cpu":"max","elapsed_ms":4674,"rejected_pd":null,"shutdown":"QMP quit","uart":true},"us":5214263}
+{"event":{"marker":true,"ppm_sha256":"0e6dc6726b5eb4fbd16afe58ef4c2f3995fbd7d6de6831ae8ef285887bb9fdf0","scanout":"usb"},"us":9887016}
+{"event":{"boot":"usb","cpu":"max","elapsed_ms":4679,"rejected_pd":null,"shutdown":"QMP quit","uart":true},"us":9898196}
+{"event":{"boot":"headless","cpu":"max","elapsed_ms":4662,"rejected_pd":null,"shutdown":"QMP quit","uart":true},"us":14566704}
+{"event":{"marker":true,"ppm_sha256":"0e6dc6726b5eb4fbd16afe58ef4c2f3995fbd7d6de6831ae8ef285887bb9fdf0","scanout":"installed"},"us":20687516}
+{"event":{"boot":"installed","cpu":"max","elapsed_ms":4688,"rejected_pd":null,"shutdown":"QMP quit","uart":true},"us":20699089}
+{"event":{"marker":true,"ppm_sha256":"0e6dc6726b5eb4fbd16afe58ef4c2f3995fbd7d6de6831ae8ef285887bb9fdf0","scanout":"amd-port"},"us":25370098}
+{"event":{"boot":"amd-port","cpu":"EPYC-Rome-v2","elapsed_ms":4676,"rejected_pd":null,"shutdown":"QMP quit","uart":false},"us":25381191}
+{"event":{"first_marker_ms":1834,"mode":"amd-usb"},"us":27220165}
+{"event":{"marker":true,"ppm_sha256":"0e6dc6726b5eb4fbd16afe58ef4c2f3995fbd7d6de6831ae8ef285887bb9fdf0","scanout":"amd-usb"},"us":29230159}
+{"event":{"boot":"amd-usb","cpu":"EPYC-Rome-v2","debugcon":false,"elapsed_ms":3854,"shutdown":"QMP quit","uart":false},"us":29240217}
+{"event":{"marker":false,"ppm_sha256":"a397ab927ff3274f638f472f987f66f51191fd105cab450f1dd08229a7e25c92","scanout":"negative"},"us":33446380}
+{"event":{"boot":"negative","cpu":"max","elapsed_ms":3890,"rejected_pd":"nameserver","shutdown":"QMP quit","uart":true},"us":33469453}

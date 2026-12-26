@@ -1,0 +1,15 @@
+--- a/xtask/src/cmd_test.rs
++++ b/xtask/src/cmd_test.rs
+@@ -4358,4 +4358,12 @@
+             if use_kvm {
+                 c.arg("-enable-kvm");
++            } else if trace_paired() {
++                let arg = match std::env::var("AOS_LAB_TCG").as_deref() {
++                    Ok("single") => "tcg,thread=single",
++                    Ok("multi") => "tcg,thread=multi",
++                    _ => anyhow::bail!("expected explicit lab threading mode"),
++                };
++                println!("[xtask:test] lab accelerator {arg}");
++                c.args(["-accel", arg]);
+             } else if fast {
+                 c.args(["-accel", "tcg,thread=multi"]);

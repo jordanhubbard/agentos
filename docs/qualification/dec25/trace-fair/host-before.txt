@@ -1,0 +1,1 @@
+test: tests/platform/test_log_serial.c:263: main: Assertion `!memcmp(output, turns, output_len)' failed.

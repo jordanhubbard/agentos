@@ -1,0 +1,8 @@
+Keep all fields, labels, eight-word IPC, timing boundaries, trace order,
+replenishment, grants and workload unchanged. Try inlining status_call
+and keeping fail out of line. Compare object size, static frame sizes
+and matched uninterrupted requester intervals. Require smaller code,
+no larger reported run_generation frame and fewer matched instructions
+for approvals and denials. Require the original malformed, residue, idle,
+counter, RX and functional checks and repeat ordinary qualification.
+Keep misses, unchanged costs and independent pressure controls.

@@ -1,0 +1,51 @@
+{
+  "elapsed_ms": 37665,
+  "error": null,
+  "evidence": {
+    "activated": false,
+    "board_stream": false,
+    "boot_block_instance_verified": true,
+    "clock": {
+      "cntvoff": 18446744072501687910,
+      "cval": 1454163853,
+      "frequency_mismatch_rejected": true,
+      "receiver_counter": 245560745
+    },
+    "disk_sha256": "25bd742de150bfb04d42eaaac5cfef05aeb12767203b23b590fb951f687184fb",
+    "export": {
+      "counter_hz": 62500000,
+      "cpu_sha256": "a770205a2f4014fa72d9dd4fc48a5a39ee884376c88e2f2436812d71177a3906",
+      "devices_sha256": "eb3895fe0b6370cbb8fbaadc739eae817d7fafeeb474f4cb4fa597811e38252a",
+      "extents": 2,
+      "format": "arm64-le-v3",
+      "gpa": 1073741824,
+      "ram_bytes": 536870912,
+      "ram_sha256": "b553ff0fba9251145bb4b23e7c7c96eb47bc8101ff6e5112373d267051b4d650",
+      "restorable": false,
+      "user_words": 36,
+      "vcpu_words": 24,
+      "virtual_ticks": 1453424451
+    },
+    "instance": "18f30e9914ae3826",
+    "overlap_rejected": true,
+    "readback": {
+      "counter_hz": 62500000,
+      "cpu_sha256": "a770205a2f4014fa72d9dd4fc48a5a39ee884376c88e2f2436812d71177a3906",
+      "devices_sha256": "eb3895fe0b6370cbb8fbaadc739eae817d7fafeeb474f4cb4fa597811e38252a",
+      "extents": 2,
+      "format": "arm64-le-v3",
+      "gpa": 1073741824,
+      "ram_bytes": 536870912,
+      "ram_sha256": "b553ff0fba9251145bb4b23e7c7c96eb47bc8101ff6e5112373d267051b4d650",
+      "restorable": false,
+      "user_words": 36,
+      "vcpu_words": 24,
+      "virtual_ticks": 1453424451
+    },
+    "scope": "fresh stopped seL4 receiver",
+    "wrong_volume_rejected": true
+  },
+  "passed": true,
+  "schema": 1,
+  "suite": "checkpoint-import"
+}

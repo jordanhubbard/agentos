@@ -1,0 +1,20 @@
+value("nodes/issued/d10f34ee0d3bc07233ae191eb573d425") = "1be3a97cc1ad056223c66d187d96f6b1375e666234e6045461f1b4615a545902-1-b9594df0575c9767e52634dc33ae2ce1"
+value("nodes/released/d10f34ee0d3bc07233ae191eb573d425") = "1be3a97cc1ad056223c66d187d96f6b1375e666234e6045461f1b4615a545902-1-b9594df0575c9767e52634dc33ae2ce1"
+mod("nodes/released/d10f34ee0d3bc07233ae191eb573d425") = "15"
+value("nodes/disk/d10f34ee0d3bc07233ae191eb573d425") = "ba3c49b46bbb0359a0ca24ba30a4fde1f88c66787fe20301a2dcb1d847c88a25"
+mod("nodes/disk/d10f34ee0d3bc07233ae191eb573d425") = "15"
+version("nodes/disk/d10f34ee0d3bc07233ae191eb573d425") = "1"
+version("nodes/cancelled/d10f34ee0d3bc07233ae191eb573d425") = "0"
+version("nodes/armvirt/slot") = "0"
+mod("nodes/issued/d10f34ee0d3bc07233ae191eb573d425") = "12"
+mod("nodes/consumed/d10f34ee0d3bc07233ae191eb573d425") = "13"
+value("nodes/pc99/state") = "7461c2813d3f2b71d3cff65cb6e8c2880de34762859c329f17c6f0fe99da65fd-1-c5565e61c69e29ee917bff99c7b51486"
+value("nodes/armvirt/state") = "retired-1be3a97cc1ad056223c66d187d96f6b1375e666234e6045461f1b4615a545902-1-b9594df0575c9767e52634dc33ae2ce1"
+version("nodes/armvirt/gateway/permit") = "0"
+value("nodes/armvirt/model") = "aarch64-buildroot-512-http-disk-v1"
+version("nodes/quarantine/d10f34ee0d3bc07233ae191eb573d425") = "0"
+value("nodes/consumed/d10f34ee0d3bc07233ae191eb573d425") = "1be3a97cc1ad056223c66d187d96f6b1375e666234e6045461f1b4615a545902-1-b9594df0575c9767e52634dc33ae2ce1-d10f34ee0d3bc07233ae191eb573d425"
+
+put nodes/pc99/state retired-7461c2813d3f2b71d3cff65cb6e8c2880de34762859c329f17c6f0fe99da65fd-1-c5565e61c69e29ee917bff99c7b51486
+
+get owner

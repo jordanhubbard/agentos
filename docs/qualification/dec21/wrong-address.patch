@@ -1,0 +1,9 @@
+--- a/tests/platform/pc99_ipc.c
++++ b/tests/platform/pc99_ipc.c
+@@ -57,5 +57,5 @@
+     for (volatile unsigned i = 0; i < 5000000u; ++i) {}
+ #endif
+-    *(volatile uint32_t *)PC99_FAULT_ADDRESS = 1;
++    *(volatile uint32_t *)(PC99_FAULT_ADDRESS + 4096) = 1;
+ #else
+     seL4_Send(PC99_REPORT_SLOT, seL4_MessageInfo_new(PC99_REPORT_LABEL, 0, 0, 1));

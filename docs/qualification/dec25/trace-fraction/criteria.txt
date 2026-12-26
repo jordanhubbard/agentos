@@ -1,0 +1,8 @@
+570e5fcf full-frame caller funding in Arm virt TCG short paired pressure.
+Only requester budget/period varies, matching 4% with original priorities,
+2000/50000 us for both collector and PL011. Compare shorter non-harmonic
+1250/31250,1750/43750 to original 2000/50000. Require 3/3 protocols,
+100 generations within deadline and strict 5/10 percent costs in all scopes.
+Rotate order each round. No admission to ordinary qualification with
+changed budget attribution. Preserve failures. Require RX pressure test
+for any profile considered further.

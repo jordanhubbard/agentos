@@ -1,0 +1,44 @@
+<system>
+    <memory_region name="first" size="0x1000"/>
+    <memory_region name="second" size="0x1000"/>
+    <memory_region name="a_count" size="0x1000"/>
+    <memory_region name="b_count" size="0x1000"/>
+    <protection_domain name="manager" priority="105">
+        <program_image path="manager.elf"/>
+        <map mr="a_count" vaddr="0x4002000" perms="r"/>
+        <map mr="b_count" vaddr="0x4003000" perms="r"/>
+        <map mr="first" vaddr="0x4000000" perms="r"/>
+        <map mr="second" vaddr="0x4001000" perms="r"/>
+        <protection_domain name="a_service" id="3" priority="104" passive="true">
+            <program_image path="service.elf"/>
+            <map mr="a_count" vaddr="0x4002000" perms="rw"/>
+        </protection_domain>
+        <protection_domain name="b_service" id="4" priority="104" passive="true">
+            <program_image path="service.elf"/>
+            <map mr="b_count" vaddr="0x4002000" perms="rw"/>
+        </protection_domain>
+        <protection_domain name="first" priority="103" id="1" budget="2000" period="10000">
+            <program_image path="first.elf"/>
+            <map mr="first" vaddr="0x4000000" perms="rw"/>
+        </protection_domain>
+        <protection_domain name="second" priority="102" id="2" budget="2000" period="10000">
+            <program_image path="second.elf"/>
+            <map mr="second" vaddr="0x4001000" perms="rw"/>
+        </protection_domain>
+    </protection_domain>
+    <protection_domain name="controller" priority="100">
+        <program_image path="controller.elf"/>
+    </protection_domain>
+    <channel>
+        <end pd="manager" id="0"/>
+        <end pd="controller" id="0" pp="true"/>
+    </channel>
+    <channel>
+        <end pd="a_service" id="0"/>
+        <end pd="first" id="0" pp="true"/>
+    </channel>
+    <channel>
+        <end pd="b_service" id="0"/>
+        <end pd="second" id="0" pp="true"/>
+    </channel>
+</system>

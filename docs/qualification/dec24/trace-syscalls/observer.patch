@@ -1,0 +1,39 @@
+--- a/docs/qualification/dec24/trace-wait/probe.c
++++ b/docs/qualification/dec24/trace-wait/probe.c
+@@ -65,4 +65,7 @@
+   FINISH,
+   FPU,
++  CALL_ENTRY,
++  REPLY_ENTRY,
++  ERET,
+   BIND,
+   ROLE0,
+@@ -87,8 +90,9 @@
+ #define WINDOWS 400
+ #else
+-#define WINDOWS 200
++#define WINDOWS 12800
+ #endif
+ static const char *const names[] = {"enqueue", "wake",     "switch", "idle",
+-                                    "start",   "returned", "finish", "fpu"};
++                                    "start",   "returned", "finish", "fpu",
++                                    "call", "reply", "eret"};
+ 
+ static uint64_t timestamp(void) {
+@@ -182,5 +186,5 @@
+         REJECT();
+     }
+-    if (fflush(out))
++    if (request % 128 == 0 && fflush(out))
+       REJECT();
+   }
+@@ -193,4 +197,9 @@
+     uintptr_t id;
+     switch (qemu_plugin_insn_vaddr(insn)) {
++    case 0xffc0010a00: id = CALL_ENTRY; break;
++    case 0xffc0010d40: id = REPLY_ENTRY; break;
++    case 0xffc0010cc8:
++    case 0xffc00110a8:
++    case 0xffc0011554: id = ERET; break;
+ #ifdef AOS_FPU_OBSERVER
+     case 0xffc0014e10:

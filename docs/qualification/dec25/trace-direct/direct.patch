@@ -1,0 +1,70 @@
+--- a/services/serial-mux/serial_pd.c
++++ b/services/serial-mux/serial_pd.c
+@@ -773,6 +773,26 @@
+     /* Ignore return — if nameserver is offline, continue */
+ }
+
++/* The endpoint badge is trusted, the caller's slot is only an index.
++ * Form a complete eight-word result, even for a denied query. */
++static inline void serial_status_frame(sel4_badge_t badge, uint32_t slot, uint64_t mr[8])
++{
++    const serial_client_t *c = slot < SERIAL_MAX_CLIENTS ? &clients[slot] : NULL;
++    if (!c || !c->open || c->owner != badge) {
++        mr[0] = SEL4_ERR_BAD_ARG;
++        mr[1] = 4;
++        mr[2] = SERIAL_ERR_BAD_SLOT;
++        mr[3] = mr[4] = 0;
++    } else {
++        mr[0] = SEL4_ERR_OK;
++        mr[1] = sizeof(struct serial_reply_status);
++        mr[2] = SERIAL_OK | ((uint64_t)c->baud << 32);
++        mr[3] = c->rx_count | ((uint64_t)c->tx_count << 32);
++        mr[4] = c->err_flags;
++    }
++    mr[5] = mr[6] = mr[7] = 0;
++}
++
+ /* Compare the wire values before any narrowing by the generic IPC codec. */
+ static uint32_t serial_header(uint64_t label, uint64_t opcode, uint64_t bytes)
+ {
+@@ -878,7 +898,6 @@
+         seL4_MessageInfo_t info;
+
+         if (reply_pending) {
+-            _sel4_msg_to_mrs(&rep);
+             seL4_MessageInfo_t reply_info = seL4_MessageInfo_new(
+                 (seL4_Word)rep.opcode, 0, 0, (seL4_Word)_SEL4_MR_COUNT);
+ #ifdef CONFIG_KERNEL_MCS
+@@ -912,6 +931,14 @@
+         } else {
+             seL4_Word op = seL4_GetMR(0), bytes = seL4_GetMR(1);
+             rep.opcode = serial_header(seL4_MessageInfo_get_label(info), op, bytes);
++            if (rep.opcode == SEL4_ERR_OK && op == MSG_SERIAL_STATUS) {
++                uint64_t words[8];
++                serial_status_frame(badge, (uint32_t)seL4_GetMR(2), words);
++                for (unsigned i = 0; i < 8; ++i) seL4_SetMR(i, words[i]);
++                rep.opcode = (uint32_t)words[0];
++                reply_pending = true;
++                continue;
++            }
+             if (rep.opcode == SEL4_ERR_OK) {
+                 /* No accepted operation uses more than three little-endian
+                  * u32 fields. Leave ignored bytes out of the request. */
+@@ -923,6 +950,7 @@
+                 rep.opcode = serial_dispatch((sel4_badge_t)badge, &req, &rep);
+             }
+         }
++        _sel4_msg_to_mrs(&rep);
+         reply_pending = true;
+     }
+ }
+--- a/tests/child-spawn/parent_pd.c
++++ b/tests/child-spawn/parent_pd.c
+@@ -1097,6 +1097,7 @@
+     serial_log_puts(&log_channel, AOS_CHILD_PAIR_DONE);
+ #ifdef AGENTOS_TRACE_BATCH
+ #ifdef AGENTOS_TRACE_PAIRED
++    serial_log_puts(&log_channel, "[child-spawn-parent] lab direct status frame v1\n");
+     if (pair_signals != AOS_CHILD_GENERATIONS)
+         fail("[child-spawn-parent] FAIL paired signal count\n");
+     serial_log_puts(&log_channel, AOS_CHILD_PAIRED_DONE);

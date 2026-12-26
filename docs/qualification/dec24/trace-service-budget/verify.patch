@@ -1,0 +1,96 @@
+--- a/probe.c
++++ b/probe.c
+@@ -15,7 +15,7 @@
+     }                                                                          \
+   } while (0)
+ static FILE *out;
+-static struct qemu_plugin_register *reg[8];
++static struct qemu_plugin_register *reg[27];
+ static GByteArray *buf;
+ static void init(qemu_plugin_id_t plugin, unsigned cpu) {
+   (void)plugin;
+@@ -26,10 +26,23 @@
+         g_array_index(list, qemu_plugin_reg_descriptor, i);
+     if (r.name[0] == 'x' && r.name[1] >= '0' && r.name[1] <= '7' && !r.name[2])
+       reg[r.name[1] - '0'] = r.handle;
++#ifdef VERIFY_RETURN
++    if (!strcmp(r.name, "x8"))
++      reg[8] = r.handle;
++    if (!strcmp(r.name, "x19"))
++      reg[19] = r.handle;
++    if (!strcmp(r.name, "x25"))
++      reg[25] = r.handle;
++    if (!strcmp(r.name, "x26"))
++      reg[26] = r.handle;
++#endif
+   }
+   g_array_free(list, TRUE);
+   for (unsigned i = 0; i < 8; i++)
+     CHECK(reg[i]);
++#ifdef VERIFY_RETURN
++  CHECK(reg[8] && reg[19] && reg[25] && reg[26]);
++#endif
+   buf = g_byte_array_new();
+ }
+ static uint64_t read_reg(unsigned i) {
+@@ -48,6 +61,7 @@
+   CHARGE,
+   ACCEPT,
+   QUEUE,
++  TRANSFER,
+   BEGIN = 96,
+   END,
+   CLIENT_START,
+@@ -62,6 +76,9 @@
+ static struct sample samples[2];
+ static uint64_t tcb[2], sc[2];
+ static unsigned binding, active, phase, side, windows;
++#ifdef VERIFY_RETURN
++static int transferred;
++#endif
+ static void event(unsigned cpu, void *data) {
+   CHECK(!cpu);
+   uintptr_t id = (uintptr_t)data;
+@@ -95,6 +112,12 @@
+       if (tcb[j] == who)
+         samples[j].queued++;
+   }
++#ifdef VERIFY_RETURN
++  if (id == TRANSFER && read_reg(0) == tcb[1]) {
++    CHECK(side == 2 && !transferred && read_reg(19) == tcb[0]);
++    transferred = 1;
++  }
++#endif
+   if (id == END) {
+     CHECK(!phase && side == 2);
+     struct sample a = samples[0], b = samples[1];
+@@ -105,7 +128,16 @@
+       fprintf(out, ",%" PRIu64 ",%" PRIu64 ",%u,%u,%" PRIu64, s.head, s.used,
+               s.attempts, s.queued, s.last - s.first);
+     }
+-    fprintf(out, ",%" PRIu64 "\n", b.first - a.last);
++    fprintf(out, ",%" PRIu64, b.first - a.last);
++#ifdef VERIFY_RETURN
++    uint64_t end = read_reg(8), elapsed = read_reg(25), returned = read_reg(26);
++    CHECK(transferred && elapsed <= end && end - elapsed <= a.first &&
++          b.last <= returned && returned <= end);
++    transferred = 0;
++    fprintf(out, ",%" PRIu64 ",%" PRIu64 ",%" PRIu64, a.first - (end - elapsed),
++            returned - b.last, end - returned);
++#endif
++    fputc(0x0a, out);
+     CHECK(!fflush(out));
+     active = 0;
+     return;
+@@ -145,6 +177,11 @@
+     struct qemu_plugin_insn *insn = qemu_plugin_tb_get_insn(tb, i);
+     uintptr_t id;
+     switch (qemu_plugin_insn_vaddr(insn)) {
++#ifdef VERIFY_RETURN
++    case 0xffc001c590:
++      id = TRANSFER;
++      break;
++#endif
+     case 0xffc001a5d0:
+       id = BIND;
+       break;

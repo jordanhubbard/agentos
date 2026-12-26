@@ -1,0 +1,12 @@
+[    0.000000] Linux version 5.14.0-741.22.1.el9_9.x86_64 (mockbuild@hou1-build-x86-01.releng.rockylinux.org) (gcc (GCC) 11.5.0 20240719 (Red Hat 11.5.0-17), GNU ld version 2.35.2-72.el9) #1 SMP PREEMPT_DYNAMIC Thu Nov 12 15:18:14 UTC 2026
+[    0.407292] Warning: Deprecated Hardware is detected: x86_64-v1:GenuineIntel: will not be maintained in a future major release and may be disabled
+[    0.537526] BUG: kernel NULL pointer dereference, address: 0000000000000020
+[    0.567039] Oops: 0002 [#1] PREEMPT SMP PTI
+[    0.571661] RIP: 0010:alloc_cpumask_var_node+0x1e/0x30
+[    0.729139]  __ring_buffer_alloc+0x4c/0x1f0
+[    0.730895]  tracer_alloc_buffers.isra.0+0x123/0x410
+[    0.732610]  start_kernel+0x198/0x420
+[    0.738652]  x86_64_start_kernel+0x93/0xa0
+[    0.812826] RIP: 0010:alloc_cpumask_var_node+0x1e/0x30
+[    0.860891] Kernel panic - not syncing: Fatal exception
+[    0.871947] ---[ end Kernel panic - not syncing: Fatal exception ]---

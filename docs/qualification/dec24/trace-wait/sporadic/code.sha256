@@ -1,0 +1,5 @@
+593590077622068b472eeb0654ee57c22d24906abd50620fcf7dae972967ec11  kernel/agentos-root-task/Makefile
+802c98d6a0dec7096ebd87e2fe19c6ec7055b9e77b56ab773287244ff9680abf  kernel/agentos-root-task/src/main.c
+61e537ab6d7014bce7123986a92150e4b9c10772710497c786aa6210bb8f4910  tests/child-spawn/parent_pd.c
+07110df4ad71f1adeee49941954a02df6442a04c8b7253b65036ef050ada225a  xtask/src/cmd_test.rs
+6ffd906de5772374750352cd2da753688b0b3b39c40003f74d27767a0d2b25ae  platform/include/platform/log_ring.h

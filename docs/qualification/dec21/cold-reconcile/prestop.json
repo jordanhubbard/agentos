@@ -1,0 +1,1 @@
+{"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 1"},"elapsed_ms":27,"error":"missing or unsafe cold decision: No such file or directory (os error 2)","evidence":null,"passed":false,"schema":1,"suite":"checkpoint-volume"}

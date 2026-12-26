@@ -85,7 +85,5 @@
     "No firmware-installed-table dump independently verifying every guest-visible table",
     "Unsupported MSRs still terminate this qualification profile rather than inject guest #GP",
     "No exit limit or gate success criterion was relaxed"
-  ],
-  "mac_task": "task_ff3fa0f2a0c14cfdb6159750e5ad003a",
-  "followup_task": "task_7e41df20f09846c0a4f5b0fb40e615f6"
+  ]
 }

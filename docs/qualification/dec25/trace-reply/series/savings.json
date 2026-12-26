@@ -1,0 +1,272 @@
+[
+  {
+    "boot": 1,
+    "log_sha256": "0c1486d1c4cf2d5eae5190329b8c8fd9dcaea412b43535608b4bd882987fc825",
+    "minimum_ticks": {
+      "batch_only": null,
+      "both": 10037,
+      "direct_only": 10037
+    }
+  },
+  {
+    "boot": 2,
+    "log_sha256": "c608494bc8ab60011921b7b25d871f101327b5f859b34370228ff86c96d56c41",
+    "minimum_ticks": {
+      "batch_only": null,
+      "both": 1849051,
+      "direct_only": 1849051
+    }
+  },
+  {
+    "boot": 3,
+    "log_sha256": "82829ee8e1612b067aa25999e8424f04f0eb6305e511527b906602fb58d1bd4c",
+    "minimum_ticks": {
+      "batch_only": 0,
+      "both": 0,
+      "direct_only": 0
+    }
+  },
+  {
+    "boot": 4,
+    "log_sha256": "bb4919ba8743380816524d01a32d852da530c65b40676bf13cba25ea6d9ab8b9",
+    "minimum_ticks": {
+      "batch_only": null,
+      "both": 5245662,
+      "direct_only": 5245662
+    }
+  },
+  {
+    "boot": 5,
+    "log_sha256": "21a07f505d8d2368c603cd6d4d189d6d4fe581f9d30391fb3a1098cb176e1944",
+    "minimum_ticks": {
+      "batch_only": null,
+      "both": 9684629,
+      "direct_only": 9684629
+    }
+  },
+  {
+    "boot": 6,
+    "log_sha256": "a04055e9c28e8d66e284d12d6ee9cdfa7cb636907887434f35b2d05fc3a8254d",
+    "minimum_ticks": {
+      "batch_only": 0,
+      "both": 0,
+      "direct_only": 0
+    }
+  },
+  {
+    "boot": 7,
+    "log_sha256": "610e28f8b15074ca4d7dbeb347e421e516bb42fc374ab587bf4285ffaf749515",
+    "minimum_ticks": {
+      "batch_only": 0,
+      "both": 0,
+      "direct_only": 0
+    }
+  },
+  {
+    "boot": 8,
+    "log_sha256": "2b1562fca884dc53048766b625c0a0e15ab0717e3a6e68c436476065ad3b0ee9",
+    "minimum_ticks": {
+      "batch_only": 5152924,
+      "both": 5152924,
+      "direct_only": null
+    }
+  },
+  {
+    "boot": 9,
+    "log_sha256": "e4eba678d741d9fe539b6717d44ccd1fb02168faeb2305e2c562c757b73096c4",
+    "minimum_ticks": {
+      "batch_only": 12075634,
+      "both": 12075634,
+      "direct_only": null
+    }
+  },
+  {
+    "boot": 10,
+    "log_sha256": "2cba75b4c99471100ab3fe62aeac3243e7cc091c07ba54f45e7bc833e7cca774",
+    "minimum_ticks": {
+      "batch_only": 0,
+      "both": 0,
+      "direct_only": 0
+    }
+  },
+  {
+    "boot": 11,
+    "log_sha256": "85bff9fac9a15cbfcb2a63401118f60847b261dea41e6addd30c0474431b86c7",
+    "minimum_ticks": {
+      "batch_only": null,
+      "both": 1365103,
+      "direct_only": 1365103
+    }
+  },
+  {
+    "boot": 12,
+    "log_sha256": "46e40b73330bf4000809773238167541b62c659f2fa932724d19075e7101d910",
+    "minimum_ticks": {
+      "batch_only": null,
+      "both": 1990437,
+      "direct_only": 1990437
+    }
+  },
+  {
+    "boot": 13,
+    "log_sha256": "5755a8f716a996ec2d99364df054dbff7af3498f33d772f22593821e6eb809e4",
+    "minimum_ticks": {
+      "batch_only": 224879,
+      "both": 224879,
+      "direct_only": null
+    }
+  },
+  {
+    "boot": 14,
+    "log_sha256": "2b82d99174ba1ace3fb3ce3c1f6d5f68dc28cb808c4059c6a13e2de29319622a",
+    "minimum_ticks": {
+      "batch_only": 0,
+      "both": 0,
+      "direct_only": 0
+    }
+  },
+  {
+    "boot": 15,
+    "log_sha256": "c4e52e013433a05389abf50b83aa0dd519fe6792b4a5cc0f7095152fe59589ec",
+    "minimum_ticks": {
+      "batch_only": null,
+      "both": 7759268,
+      "direct_only": 7759268
+    }
+  },
+  {
+    "boot": 16,
+    "log_sha256": "f5fd6107b26c025b23f3b95083977cb886baa7a190f2db894a34d3d6dc57963a",
+    "minimum_ticks": {
+      "batch_only": 1390263,
+      "both": 1390263,
+      "direct_only": null
+    }
+  },
+  {
+    "boot": 17,
+    "log_sha256": "ab29eaeb030c1387899d9dd055173bbdf87b1ab2db2633d7fa218dc4eca4aecb",
+    "minimum_ticks": {
+      "batch_only": null,
+      "both": 2479733,
+      "direct_only": null
+    }
+  },
+  {
+    "boot": 18,
+    "log_sha256": "aa81910f35b87e9e4b58325327de728e6f55a53c5868b5418805fd6f3bb04207",
+    "minimum_ticks": {
+      "batch_only": 2514069,
+      "both": 2514069,
+      "direct_only": null
+    }
+  },
+  {
+    "boot": 19,
+    "log_sha256": "1fe7a8fbc569c3e9278d91fb6a382940c5f70a1ecc34a7c9d850cc1bec0052f1",
+    "minimum_ticks": {
+      "batch_only": 0,
+      "both": 0,
+      "direct_only": 0
+    }
+  },
+  {
+    "boot": 20,
+    "log_sha256": "ac3c8dae439ab8ac5308f77759cde483a382593a08dcd7ac065523c6ab64b594",
+    "minimum_ticks": {
+      "batch_only": 0,
+      "both": 0,
+      "direct_only": 0
+    }
+  },
+  {
+    "boot": 21,
+    "log_sha256": "13da159acfb4e15a3ca4baaa79bfe765ae4a13147b99ed03016fff2b1b975891",
+    "minimum_ticks": {
+      "batch_only": null,
+      "both": 1840484,
+      "direct_only": null
+    }
+  },
+  {
+    "boot": 22,
+    "log_sha256": "8ce6e640b6f50448528976cfd721190f695c9dee0d0fa05bf7e3bc4423a599cb",
+    "minimum_ticks": {
+      "batch_only": 1602857,
+      "both": 1602857,
+      "direct_only": 1602857
+    }
+  },
+  {
+    "boot": 23,
+    "log_sha256": "0b9fea2abcbb45fb9df03d77c84730c6a4bdbd761e032a23f1b1d51a1abfe719",
+    "minimum_ticks": {
+      "batch_only": 1321433,
+      "both": 1321433,
+      "direct_only": null
+    }
+  },
+  {
+    "boot": 24,
+    "log_sha256": "c1d05c16d83305bf525ab797bdacb7d50b6a35ef922174c25b37dae6d4462edd",
+    "minimum_ticks": {
+      "batch_only": 7217174,
+      "both": 7217174,
+      "direct_only": null
+    }
+  },
+  {
+    "boot": 25,
+    "log_sha256": "1a5241c580c73d110c8d90345336dd5a3a4217b21c86bd1d87950ba8a0f43785",
+    "minimum_ticks": {
+      "batch_only": null,
+      "both": 2177414,
+      "direct_only": 2177414
+    }
+  },
+  {
+    "boot": 26,
+    "log_sha256": "165e89d526be619363b9645c0dbcf7c3dd76fee479c86f92c9d5f22a7d68717a",
+    "minimum_ticks": {
+      "batch_only": null,
+      "both": 1660138,
+      "direct_only": 1660138
+    }
+  },
+  {
+    "boot": 27,
+    "log_sha256": "fe7fb4bc2a8d7748c302e5b9a17999ac0dde002a8464a5d4e39de2b5984c2fdc",
+    "minimum_ticks": {
+      "batch_only": 0,
+      "both": 0,
+      "direct_only": 0
+    }
+  },
+  {
+    "boot": 28,
+    "log_sha256": "11e1020a89a1637e99742ae6aec44b3e5d14192208edbaac7ff35ce4bf1b1465",
+    "minimum_ticks": {
+      "batch_only": null,
+      "both": 20605,
+      "direct_only": 20605
+    }
+  },
+  {
+    "boot": 29,
+    "log_sha256": "559780c2c97bad406e8893c2252d597a4d4e57fc0f4c1d60e3e612826fdb2b16",
+    "minimum_ticks": {
+      "batch_only": 0,
+      "both": 0,
+      "direct_only": 0
+    }
+  },
+  {
+    "boot": 30,
+    "log_sha256": "719632185000e982b682e68e7c827ab7f1db908696b3cdcdfc7761d0da66ae30",
+    "minimum_ticks": {
+      "batch_only": 0,
+      "both": 0,
+      "direct_only": 0
+    }
+  }
+]

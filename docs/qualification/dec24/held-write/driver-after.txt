@@ -1,0 +1,2 @@
+ok - RAW reply survives RX before the consumer copies it
+PASS: tests/platform/test_net_host_fanout.c

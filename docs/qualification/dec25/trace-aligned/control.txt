@@ -1,0 +1,4 @@
+   text	   data	    bss	    dec	    hex	filename
+  30406	    280	  10408	  41094	   a086	child_spawn_parent.o
+   text	   data	    bss	    dec	    hex	filename
+   6580	      8	   5336	  11924	   2e94	serial_pd.o

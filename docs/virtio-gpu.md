@@ -25,7 +25,6 @@ authenticated SSH. The full OS gate also passed at that revision.
 [The receipt](evidence/2026-09-17-spark/graphics-base-integration.json)
 retains artifact identities and scope; physical scanout, combined input and
 final release qualification remain separate requirements.
-The MAC task remains `task_cefc0f77327d4245ab9feb132cd1eb57`.
 
 The GPU profile retains Linux boot messages and bounded command/response logs
 for qualification. The common MMIO transport reasserts uncleared interrupt

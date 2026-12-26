@@ -1,0 +1,108 @@
+{
+  "all": 7,
+  "modes": [
+    {
+      "mode": "publication",
+      "passes": 13,
+      "median_miss": 10,
+      "tail_miss": 6,
+      "both": 2
+    },
+    {
+      "mode": "batch",
+      "passes": 20,
+      "median_miss": 1,
+      "tail_miss": 7,
+      "both": 1
+    },
+    {
+      "mode": "combined",
+      "passes": 19,
+      "median_miss": 1,
+      "tail_miss": 7,
+      "both": 0
+    }
+  ],
+  "direct_tail_misses": [
+    {
+      "boot": 3,
+      "phase": {
+        "generation": 45,
+        "ipc": 2878154,
+        "notify": 0,
+        "traced": 1,
+        "validation_and_publish": 295
+      },
+      "traced_p99": 2878449
+    },
+    {
+      "boot": 6,
+      "phase": {
+        "generation": 62,
+        "ipc": 2847074,
+        "notify": 0,
+        "traced": 1,
+        "validation_and_publish": 255
+      },
+      "traced_p99": 2847329
+    },
+    {
+      "boot": 8,
+      "phase": {
+        "generation": 6,
+        "ipc": 2817736,
+        "notify": 0,
+        "traced": 1,
+        "validation_and_publish": 264
+      },
+      "traced_p99": 2818000
+    },
+    {
+      "boot": 10,
+      "phase": {
+        "generation": 36,
+        "ipc": 2873187,
+        "notify": 0,
+        "traced": 1,
+        "validation_and_publish": 350
+      },
+      "traced_p99": 2873537
+    },
+    {
+      "boot": 21,
+      "phase": {
+        "generation": 76,
+        "ipc": 2724948,
+        "notify": 0,
+        "traced": 1,
+        "validation_and_publish": 320
+      },
+      "traced_p99": 2725268
+    },
+    {
+      "boot": 26,
+      "phase": {
+        "generation": 33,
+        "ipc": 2901467,
+        "notify": 0,
+        "traced": 1,
+        "validation_and_publish": 269
+      },
+      "traced_p99": 2901736
+    }
+  ],
+  "expired": [
+    {
+      "boot": 27,
+      "error": "paired trace drain deadline, peer lines before failure=92, generation=92, direct=3626, plain_batch=9508230, transition=223, before_batch=9512079, batch_with_drain=53301910, total_ticks=62813989, before_signal=53088706, signal=213051, after_signal=153, yields=0, expired_poll=0, log_sha256=0581272ead293f36fc6374578f804afa1ed9fe5528ce160c722bb1df53e41895"
+    },
+    {
+      "boot": 28,
+      "error": "paired trace drain deadline, peer lines before failure=72, generation=72, direct=3646, plain_batch=56802276, transition=345, before_batch=56806267, batch_with_drain=37244516, total_ticks=94050783, before_signal=37213708, signal=30707, after_signal=101, yields=0, expired_poll=0, log_sha256=d1ca6b7ac8a88d0eabfbadeaed91a735d1f6badbc7745bc85515d9c75740382e"
+    },
+    {
+      "boot": 29,
+      "error": "paired trace drain deadline, peer lines before failure=26, generation=26, direct=2125663, plain_batch=19248044, transition=514, before_batch=21374221, batch_with_drain=44102264, total_ticks=65476485, before_signal=44079930, signal=22251, after_signal=83, yields=0, expired_poll=0, log_sha256=3df0404c8993a373c625037204de451a142e74e2144465a74646304c49f35409"
+    }
+  ]
+}

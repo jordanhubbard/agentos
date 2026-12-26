@@ -258,6 +258,105 @@ static void apply(const aos_vnet_config_t *c, uint64_t generation,
     call(VNET_PUT, c->objects[i], VNET_OK);
   call(VNET_COMMIT, (vnet_object_t){0}, expected);
 }
+static void test_services(void) {
+  reset();
+  call(VNET_HELLO, (vnet_object_t){0}, VNET_OK);
+  cfg.objects[cfg.count++] = (vnet_object_t){.id = 12,
+                                             .kind = VNET_RESERVATION,
+                                             .parent = 4,
+                                             .a = 0x0a140002,
+                                             .b = 600};
+  cfg.objects[cfg.count++] = (vnet_object_t){.id = 13,
+                                             .kind = VNET_DNS,
+                                             .parent = 3,
+                                             .a = 0x0a140015,
+                                             .b = 0x65646f6e};
+  apply(&cfg, 1, VNET_OK);
+  cfg.objects[11].a++;
+  assert(aos_vnet_validate(&cfg) == VNET_INVALID);
+  cfg.objects[11].a--;
+  cfg.objects[12].b = 0x2e;
+  assert(aos_vnet_validate(&cfg) == VNET_INVALID);
+  unsigned len;
+  packet(0, 0, UINT32_MAX, 328);
+  memset(frame, 255, 6);
+  memset(frame + 34, 0, 308);
+  w16(frame + 34, 68);
+  w16(frame + 36, 67);
+  w16(frame + 38, 308);
+  uint8_t *b = frame + 42;
+  w32(b, 0x01010600);
+  w32(b + 4, 0x12345678);
+  memcpy(b + 28, frame + 6, 6);
+  w32(b + 236, 0x63825363);
+  w32(b + 240, 0x350101ff);
+  send(0, 342);
+  assert(aos_vnet_pump(&v) == 1);
+  const uint8_t *reply = recv(0, &len);
+  assert(len == 342 && u32(reply + 46) == 0x12345678 && reply[284] == 2 &&
+         u32(reply + 58) == 0x0a140002 && v.hits[11] == 1);
+  b[28] ^= 1;
+  send(0, 342);
+  assert(!aos_vnet_pump(&v));
+  b[28] ^= 1;
+  b[241] = 255;
+  send(0, 342);
+  assert(!aos_vnet_pump(&v));
+  packet(0, 0x0a140002, 0x0a140001, 55);
+  memset(frame + 34, 0, 35);
+  w16(frame + 34, 12345);
+  w16(frame + 36, 53);
+  w16(frame + 38, 35);
+  w16(b + 4, 1);
+  memcpy(b + 12, "\4node\4test\0\0\1\0\1", 15);
+  send(0, 69);
+  assert(aos_vnet_pump(&v) == 1);
+  reply = recv(0, &len);
+  assert(len == 85 && u32(reply + 81) == 0x0a140015 && v.hits[12] == 1);
+  b[12] = 0xc0;
+  send(0, 69);
+  assert(!aos_vnet_pump(&v));
+  b[12] = 4;
+  w16(frame + 40, 1);
+  send(0, 69);
+  assert(!aos_vnet_pump(&v));
+  expect_empty();
+}
+static void test_acl(void) {
+  reset();
+  call(VNET_HELLO, (vnet_object_t){0}, VNET_OK);
+  cfg.objects[cfg.count++] = (vnet_object_t){
+      .id = 12, .kind = VNET_ACL, .parent = 4, .a = VNET_INGRESS};
+  cfg.objects[cfg.count++] =
+      (vnet_object_t){.id = 13, .kind = VNET_RULE, .parent = 12, .e = 20};
+  cfg.objects[cfg.count++] = (vnet_object_t){
+      .id = 14, .kind = VNET_RULE, .parent = 12, .e = 10, .f = 17, .g = 1};
+  apply(&cfg, 1, VNET_OK);
+  packet(0, 0x0a140003, 0x0a1e0002, 36);
+  send(0, 50);
+  assert(!aos_vnet_pump(&v) && !v.hits[13]);
+  packet(0, 0x0a140002, 0x0a1e0002, 36);
+  w16(frame + 20, 1);
+  fix();
+  send(0, 50);
+  assert(aos_vnet_pump(&v) == 1 && v.hits[13] == 1 && !v.hits[12]);
+  vnet_object_t query = {.id = 14, .kind = v.revision};
+  assert(call(VNET_HITS, query, VNET_OK).object.a == 1);
+  cfg.objects[13].e = 20;
+  apply(&cfg, 2, VNET_EXISTS);
+  assert(v.revision == query.kind && v.hits[13] == 1);
+  cfg.objects[13].e = 10;
+  cfg.objects[cfg.count++] = (vnet_object_t){
+      .id = 15, .kind = VNET_ACL, .parent = 8, .a = VNET_EGRESS};
+  apply(&cfg, 2, VNET_OK);
+  call(VNET_HITS, query, VNET_CONFLICT);
+  assert(!v.hits[13]);
+  packet(0, 0x0a140002, 0x0a1e0002, 36);
+  send(0, 50);
+  assert(!aos_vnet_pump(&v) && v.hits[13] == 1 && v.hits[14] == 1);
+  cfg.objects[14].parent = 2;
+  assert(aos_vnet_validate(&cfg) == VNET_INVALID);
+}
 static void test_control(void) {
   reset();
   call(VNET_HELLO, (vnet_object_t){0}, VNET_OK);
@@ -401,7 +500,8 @@ static void test_reconfigure_preserves_rx_ownership(void) {
   send(0, 60);
   assert(aos_vnet_pump(&v) == 1);
   uint16_t rx_head = q[1].rx_active->head, free_tail = q[1].rx_free->tail;
-  aos_net_buff_desc_t published = q[1].rx_active->buffers[rx_head % q[1].capacity];
+  aos_net_buff_desc_t published =
+      q[1].rx_active->buffers[rx_head % q[1].capacity];
   call(VNET_HELLO, (vnet_object_t){0}, VNET_OK);
   cfg.objects[8].b &= ~VNET_PORT_UP;
   apply(&cfg, 1, VNET_OK);
@@ -410,7 +510,8 @@ static void test_reconfigure_preserves_rx_ownership(void) {
   assert(q[1].rx_active->head == rx_head && q[1].rx_free->tail == free_tail);
   aos_net_buff_desc_t received;
   assert(!aos_net_queue_dequeue(q[1].rx_active, q[1].capacity, &received));
-  assert(received.io_or_offset == published.io_or_offset && received.len == published.len);
+  assert(received.io_or_offset == published.io_or_offset &&
+         received.len == published.len);
   assert(q[1].rx_data[received.io_or_offset + 22] == 63);
   received.len = 0;
   assert(!aos_net_queue_enqueue(q[1].rx_free, q[1].capacity, received));
@@ -423,7 +524,8 @@ static void test_reconfigure_preserves_rx_ownership(void) {
 static void test_attach_restarts_neighbor_resolution(void) {
   reset();
   assert(cfg.objects[cfg.count - 1].kind == VNET_NEIGHBOR);
-  cfg.count--; /* Resolve the second guest through ARP rather than statically. */
+  cfg.count--; /* Resolve the second guest through ARP rather than statically.
+                */
   assert(!aos_vnet_init(&v, &cfg));
   bind();
   aos_vnet_detach(&v, 1);
@@ -451,7 +553,8 @@ static void test_detach_rebind(void) {
   assert(!v.attached[1] && !v.queues[1].rx_active);
   assert(!aos_vnet_link_up(&v, 1));
   assert(!v.neighbors[0].rif && !v.pending[0].len);
-  assert(!memcmp(&v.config, &topology, sizeof(topology)) && v.revision == revision);
+  assert(!memcmp(&v.config, &topology, sizeof(topology)) &&
+         v.revision == revision);
   packet(0, 0x0a140002, 0x0a1e0002, 36);
   send(0, 60);
   (void)aos_vnet_pump(&v);
@@ -484,7 +587,8 @@ static void test_attach_restarts_unresolved_neighbor(void) {
   assert(aos_vnet_pump(&v) == 1);
   unsigned len;
   const uint8_t *probe = recv(1, &len);
-  assert(len == 42 && u16(probe + 12) == 0x806 && u32(probe + 38) == 0x0a1e0002);
+  assert(len == 42 && u16(probe + 12) == 0x806 &&
+         u32(probe + 38) == 0x0a1e0002);
   arp_reply(1, 0x0a1e0002);
   send(1, 42);
   assert(aos_vnet_pump(&v) == 1);
@@ -517,6 +621,8 @@ int main(void) {
   test_arp();
   test_errors();
   test_control();
+  test_acl();
+  test_services();
   test_connections();
   test_bounds();
   test_reconfigure_preserves_rx_ownership();

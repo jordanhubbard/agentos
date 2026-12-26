@@ -1,9 +1,16 @@
 # Microkit SDK compatibility
 
-The v0.4 default is the approved `2.3.1-agentos-e60776ac-cr2` target bundle,
+The default uses the four-board v0.7.0 distribution of the `2.3.1-agentos-e60776ac-cr2` target bundle,
 selected by `tools/sdk/default-version`. Its [source pins, scoped kernel patch,
 packaging and qualification](x86-cr2-candidate.md) are separate from the earlier
 userspace API compatibility work below. CI builds and verifies the same bundle.
+The internal version also names a three-board distribution. The four-board
+cache suffix prevents silent reuse. `make sdk` validates all ten pinned files
+and the board headers before publishing a staged directory, and rechecks
+existing installations without replacing them. Concurrent installers honor a
+sibling install lock. If an installer was killed, confirm no live writer owns
+that lock before removing the empty lock directory.
+
 
 Microkit 2.1.0 and 2.3.0 remain selectable with `SEL4_SDK_VERSION` for historical
 compatibility checks. Their separate cache directories are preserved. The

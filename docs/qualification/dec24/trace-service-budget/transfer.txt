@@ -1,0 +1,26 @@
+000000ffc001c560 <doReplyTransfer>:
+ffc001c560:    	stp	x29, x30, [sp, #-0x50]!
+ffc001c564:    	mov	x29, sp
+ffc001c568:    	stp	x19, x20, [sp, #0x10]
+ffc001c56c:    	ldr	x19, [x1]
+ffc001c570:    	cbz	x19, 0xffc001c584 <doReplyTransfer+0x24>
+ffc001c574:    	ldr	x4, [x19, #0x340]
+ffc001c578:    	and	x4, x4, #0xf
+ffc001c57c:    	cmp	x4, #0x5
+ffc001c580:    	b.eq	0xffc001c590 <doReplyTransfer+0x30>
+ffc001c584:    	ldp	x19, x20, [sp, #0x10]
+ffc001c588:    	ldp	x29, x30, [sp], #0x50
+ffc001c58c:    	ret
+ffc001c590:    	mov	x20, x0
+ffc001c594:    	mov	x0, x1
+ffc001c598:    	mov	x1, x19
+ffc001c59c:    	stp	x21, x22, [sp, #0x20]
+ffc001c5a0:    	mov	x21, x2
+ffc001c5a4:    	stp	x23, x24, [sp, #0x30]
+ffc001c5a8:    	adrp	x23, 0xffc0027000 <armKSHWASIDTable+0x468>
+ffc001c5ac:    	add	x23, x23, #0x100
+ffc001c5b0:    	str	x25, [sp, #0x40]
+ffc001c5b4:    	bl	0xffc0019000 <reply_remove>
+ffc001c5b8:    	ldr	x22, [x19, #0x3a0]
+ffc001c5bc:    	cbz	x22, 0xffc001c5e8 <doReplyTransfer+0x88>
+ffc001c5c0:    	ldr	x0, [x22, #0x58]

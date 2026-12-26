@@ -1,0 +1,9 @@
+{"event":{"host":"Linux 7.0.0-48-generic x86_64","portable_runner_sha256":"d0aec22971ba8f770010467652df0a41d859287e48993b70e048e6b68f2137f4"},"us":15641}
+{"event":{"verified_arm_archive":"NBWfvm"},"us":159468}
+{"event":{"armvirt":"a4857451f9a2f4a4fe61c6d95b5db5611b18eb924df77694da0c38346bdb642a","managed":true,"pc99":"7636a9ac11d7415c007fba2713ddc3fefcf97fba2778877fd2156051400f4d5a","stage":"prepared","uboot":"9339af421424e45372277b0e5c62ab44dd814a13f0a0c1e63fd6185382150df2"},"us":5593418}
+{"event":{"boot":"gw-pc-1","identity":"ce5d9193deb73847dd21ab62e557e3de3b691b1baac57e316a099f18f9d8ebe7","instance":"ce5d9193deb73847dd21ab62e557e3de3b691b1baac57e316a099f18f9d8ebe7-1-5b987eed91e45c0c52768b70704852ea","node":"pc99","pid":2632784},"us":28027838}
+{"event":{"boot":"gw-arm-1","identity":"0df190cfee6eb6701e35f9abbf1c43281511d4a50e29e4d96d4823c71c7f767d","instance":"0df190cfee6eb6701e35f9abbf1c43281511d4a50e29e4d96d4823c71c7f767d-1-f9332c57d3090defcf346b4083d202fb","node":"armvirt","pid":2653650},"us":32821054}
+{"event":{"bytes":67108864,"records":1,"requests":1,"sha256":"0783ce5d85a100f67dc018898c27c118a209c77a4d2aa245ad76a4b7aa687828","verified_disk":"689078fcd2cb6929a293165282ff7650"},"us":56708466}
+{"event":{"boot":"gw-arm-2","identity":"0df190cfee6eb6701e35f9abbf1c43281511d4a50e29e4d96d4823c71c7f767d","instance":"0df190cfee6eb6701e35f9abbf1c43281511d4a50e29e4d96d4823c71c7f767d-2-c28684de8b4d1fbd570086d45b15d5c3","node":"armvirt","pid":2718787},"us":62015175}
+{"event":{"bytes":67108864,"records":2,"requests":1,"sha256":"7ad765e009420362a61a99e9b8fc8826fa150ae145438efebfde9e8164c2add9","verified_disk":"e241923e08acdc2c2dd9bed23c38a91b"},"us":89203964}
+{"event":{"armvirt":"a4857451f9a2f4a4fe61c6d95b5db5611b18eb924df77694da0c38346bdb642a","pc99":"7636a9ac11d7415c007fba2713ddc3fefcf97fba2778877fd2156051400f4d5a","stage":"after-restart","uboot":"9339af421424e45372277b0e5c62ab44dd814a13f0a0c1e63fd6185382150df2"},"us":93312811}

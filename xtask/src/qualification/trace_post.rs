@@ -1,0 +1,99 @@
+// SPDX-License-Identifier: BSD-2-Clause
+//! Optimistic limit for changes confined to direct work after STATUS.
+//! The original verdict always uses the actual unmodified durations.
+use super::super::super::summarize_ticks;
+use super::{json, TimingKey, Value};
+
+fn minimum(plain: &[u32], traced: &[u32], floor: &[u32], calls: u32) -> Option<u32> {
+    // Inputs come from checked 100-row series. Combined observations
+    // include the same generation's unmodified batch in both bounds.
+    let passes = |cut: u32| {
+        let reduced = traced
+            .iter()
+            .zip(floor)
+            .map(|(&duration, &limit)| duration.saturating_sub(cut).max(limit))
+            .collect();
+        summarize_ticks(plain.to_vec(), reduced, calls)["within_cost_target"] == true
+    };
+    let mut hi = traced.iter().zip(floor).map(|(a, b)| a - b).max()?;
+    if !passes(hi) {
+        return None;
+    }
+    // Every order statistic is nonincreasing as the cut grows.
+    let mut lo = 0;
+    while lo < hi {
+        let mid = lo + (hi - lo) / 2;
+        if passes(mid) {
+            hi = mid;
+        } else {
+            lo = mid + 1;
+        }
+    }
+    Some(lo)
+}
+
+pub(super) fn report(key: &TimingKey, ipc: &[u32]) -> Value {
+    let [(plain, traced), (control, batch)] = key;
+    let sum = |a: &[u32], b: &[u32]| a.iter().zip(b).map(|(x, y)| x + y).collect::<Vec<_>>();
+    let direct = minimum(plain, traced, ipc, 1);
+    let combined = minimum(
+        &sum(plain, control),
+        &sum(traced, batch),
+        &sum(ipc, batch),
+        65,
+    );
+    let batch_ok =
+        summarize_ticks(control.clone(), batch.clone(), 64)["within_cost_target"] == true;
+    let all = direct
+        .zip(combined)
+        .filter(|_| batch_ok)
+        .map(|(a, b)| a.max(b));
+    json!({"direct_ticks":direct,"combined_ticks":combined,"batch_pass":batch_ok,"all_ticks":all})
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn exhaustive_cuts_match_sorted_integer_limits() {
+        for offset in 0..20 {
+            let plain = vec![100; 100];
+            let traced: Vec<u32> = (0..100)
+                .map(|i| 91 + offset + (i * 7 + offset) % 17)
+                .collect();
+            let floor: Vec<u32> = traced
+                .iter()
+                .enumerate()
+                .map(|(i, t)| t - (i as u32 + offset) % 7 - 6)
+                .collect();
+            let oracle = (0..=12).find(|&cut| {
+                let mut v: Vec<_> = (0..100).map(|i| (traced[i] - cut).max(floor[i])).collect();
+                v.sort();
+                19 * (v[49] + v[50]) < 4000 && v[98] < 110
+            });
+            assert_eq!(minimum(&plain, &traced, &floor, 1), oracle);
+        }
+    }
+
+    #[test]
+    fn joint_limit_preserves_pairing_and_batch_misses() {
+        let mut key = [
+            (vec![100; 100], vec![106; 100]),
+            (vec![100; 100], vec![105; 100]),
+        ];
+        let ipc = vec![90; 100];
+        assert_eq!(report(&key, &ipc)["all_ticks"], 1);
+        assert!(report(&key, &[106; 100])["all_ticks"].is_null());
+        key[1].1[0] = 130;
+        key[0].1[1] = 130;
+        assert_eq!(report(&key, &ipc)["combined_ticks"], 16);
+        key[1].1.swap(0, 1);
+        assert_eq!(report(&key, &ipc)["combined_ticks"], 1);
+        key[1].1.fill(106);
+        assert!(report(&key, &ipc)["all_ticks"].is_null());
+        key[1].1.fill(100);
+        key[0].1.fill(100);
+        assert_eq!(report(&key, &ipc)["all_ticks"], 0);
+    }
+}

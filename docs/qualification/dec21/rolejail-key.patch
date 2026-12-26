@@ -1,0 +1,6 @@
+--- a/xtask/src/qualification/quorum/membership/gateway/recovery.rs
++++ b/xtask/src/qualification/quorum/membership/gateway/recovery.rs
+@@ -157,2 +157,3 @@
+         };
++        fs::copy(config.secret.join("root.key"),config.keys.join("root.key"))?;
+         check_files(&config)?;

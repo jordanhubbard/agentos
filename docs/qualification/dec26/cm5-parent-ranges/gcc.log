@@ -1,0 +1,4 @@
+gcc -fsanitize=address,undefined -fno-sanitize-recover=all -std=c11 -Wall -Wextra -Werror -O2 -UNDEBUG -idirafter kernel/agentos-root-task/include \
+	tools/cm5-pool/test_link_ranges.c -o "/mnt/ubumeh-sources/Src/madmax/agentos/_build/tmp/test-link-ranges"
+timeout -k 2 15 "/mnt/ubumeh-sources/Src/madmax/agentos/_build/tmp/test-link-ranges"
+{"intervals":216528,"map_transitions":true,"capacity":24}

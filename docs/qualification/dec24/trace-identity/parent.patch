@@ -1,0 +1,14 @@
+diff --git a/kernel/agentos-root-task/src/main.c b/kernel/agentos-root-task/src/main.c
+index 8b127d49ac..c7be9c1f39 100644
+--- a/kernel/agentos-root-task/src/main.c
++++ b/kernel/agentos-root-task/src/main.c
+@@ -4110,6 +4110,9 @@ void root_task_main(const seL4_BootInfo *bi)
+                          (seL4_SchedContext)PD_SLOT_SC(i),
+                          sc_budget,
+                          sc_period,
++#ifdef AGENTOS_TRACE_PAIRED
++                         name_eq(pd->name, "child_spawn_parent") ? 8u :
++#endif
+                          frequent_refills ? seL4_MaxExtraRefills(sc_bits) : 0u,
+                          0u,           /* badge */
+                          0u);          /* flags */

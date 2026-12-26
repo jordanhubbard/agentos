@@ -455,7 +455,7 @@ typedef enum {
 #endif
 
 /* Log Drain op codes (MR0 in PPC to log_drain) */
-#define OP_LOG_STATUS         0x86  /* returns: MR1=ring_count, MR2=bytes_lo, MR3=bytes_hi */
+#define OP_LOG_STATUS         0x86  /* legacy only: MR1=ring_count, MR2=bytes_lo, MR3=bytes_hi */
 #define OP_LOG_WRITE          0x87  /* PD->log_drain: register ring + flush */
 
 /* VibeEngine staging region metadata layout (last 64 bytes of 4MB staging MR) */

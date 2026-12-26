@@ -1,0 +1,1 @@
+/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/v6/platform/guest-vmm/guest_vmm.c:1185:40: error: too many arguments to function call, expected 2, have 3

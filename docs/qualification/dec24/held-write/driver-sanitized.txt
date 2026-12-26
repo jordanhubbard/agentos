@@ -1,0 +1,18 @@
+ok - RAW reply survives RX before the consumer copies it
+ok - full RX preserves borrowed bytes and recycles after release
+ok - host descriptor remains recyclable under client backpressure
+ok - backpressured client records an isolated RX drop
+ok - healthy client receives the same unicast frame
+ok - QEMU host-forwarded IPv4 reaches only its assigned client
+ok - QEMU IPv4 demux rewrites the selected virtual MAC
+ok - QEMU ARP request reaches only its target-IP client
+ok - QEMU ARP request preserves broadcast and empty target
+ok - raw TX staging cannot overwrite queued RX frames
+ok - QEMU ARP reply reaches only its target-IP client
+ok - QEMU ARP demux rewrites Ethernet and target identities
+ok - QEMU egress rewrites Ethernet and ARP source identities
+ok - initialized PCI NIC accepts a bounded raw send
+ok - raw close/reopen retires pending RX without leaking slots or changing peers
+ok - RAW polling consumes a frame without acknowledging the IRQ
+ok - IRQ servicing acknowledges the observed cause and drains RX
+1..17

@@ -1,0 +1,18 @@
+{"attempts":12,"cancelled":true,"instance":"18f356bd0afbcc4b","source_pid":2920675,"source_records":17,"wait_ms":3501}
+resume Error: bad refusal sequence 7
+delay Error: wrong delay at attempt 12
+grant Error: incorrect cancellation grant
+commit Error: activation or accepted cut in cancelled history
+release Error: missing cancellation event
+disk Error: incorrect storage revocation
+series mixed
+Error: mixed workload series
+series delay
+    invalid context delay
+series missing
+    context policy differs from receipt
+test result: ok. 326 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 1.78s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 326 filtered out; finished in 0.66s

@@ -1,0 +1,140 @@
+diff --git a/kernel/agentos-root-task/include/contracts/serial_contract.h b/kernel/agentos-root-task/include/contracts/serial_contract.h
+index 1670154..3a8bb2b 100644
+--- a/kernel/agentos-root-task/include/contracts/serial_contract.h
++++ b/kernel/agentos-root-task/include/contracts/serial_contract.h
+@@ -134,3 +134,8 @@ enum serial_error {
+     SERIAL_ERR_NOT_OPEN     = 5,
+     SERIAL_ERR_UNAVAILABLE  = 6,  /* SEL4_ERR_BUSY, preserve accepted prefix */
+ };
++
++/* Lab PL011 transport on Arm64 only. Explicitly separate this version
++ * from truncated legacy frames. Request MR0=slot, MR1=byte count.
++ * Reply label=status, MR0=length, MR1=device result, MR2=progress. */
++#define SERIAL_WRITE_V1_LABEL 0x5301u
+diff --git a/services/log-drain/log_drain.c b/services/log-drain/log_drain.c
+index 6dfbe32..d33724c 100644
+--- a/services/log-drain/log_drain.c
++++ b/services/log-drain/log_drain.c
+@@ -134,11 +134,9 @@ static inline void seL4_DebugPutChar(char c) { (void)c; }
+ #include "sel4_ipc.h"       /* sel4_msg_t, sel4_badge_t, SEL4_ERR_* */
+ #include "system_desc.h"
+ #include <sel4/sel4.h>      /* seL4_DebugPutChar */
++#include "contracts/serial_contract.h"
+ #ifdef AGENTOS_LOG_RINGS
+ #include <platform/log_ring.h>
+-#ifdef AGENTOS_LOG_RING_TEST
+-#include "contracts/serial_contract.h"
+-#endif
+ #endif
+ 
+ #endif /* AGENTOS_TEST_HOST */
+@@ -425,7 +423,23 @@ static bool uart_emit(const char *s)
+             data_wr32(req.data, 0, SERIAL_MAX_CLIENTS);
+         }
+ #endif
++#if defined(__aarch64__) && !defined(AGENTOS_TEST_HOST)
++        seL4_SetMR(0, data_rd32(req.data, 0));
++        seL4_SetMR(1, n);
++        seL4_MessageInfo_t receipt = seL4_Call(g_serial_ep,
++            seL4_MessageInfo_new(SERIAL_WRITE_V1_LABEL, 0, 0, 2));
++        if (seL4_MessageInfo_get_length(receipt) != 3 ||
++            seL4_MessageInfo_get_extraCaps(receipt) ||
++            seL4_MessageInfo_get_label(receipt) > UINT32_MAX ||
++            seL4_GetMR(0) > 8 || seL4_GetMR(1) > UINT32_MAX || seL4_GetMR(2) > n)
++            return false;
++        rep.opcode = seL4_MessageInfo_get_label(receipt);
++        rep.length = seL4_GetMR(0);
++        data_wr32(rep.data, 0, seL4_GetMR(1));
++        data_wr32(rep.data, 4, seL4_GetMR(2));
++#else
+         sel4_call(g_serial_ep, &req, &rep);
++#endif
+ #ifdef AGENTOS_LOG_RING_TEST
+         if (rep.opcode == SEL4_ERR_BUSY && rep.length == 8u &&
+             data_rd32(rep.data, 0) == SERIAL_ERR_UNAVAILABLE &&
+@@ -777,6 +791,16 @@ void log_drain_main(seL4_CPtr my_ep, seL4_CPtr ns_ep, seL4_CPtr serial_ep)
+     uart_puts("[log_drain] starting — agentOS log drain\n");
+ #ifdef AGENTOS_LOG_RING_TEST
+     if (!serial_ready || unconfirmed) return;
++    for (unsigned words = 1; words <= 3; ++words) {
++        seL4_SetMR(0, serial_slot);
++        seL4_SetMR(1, words == 2 ? SERIAL_MAX_WRITE_BYTES + 1 : 1);
++        seL4_SetMR(2, 0);
++        seL4_MessageInfo_t bad = seL4_Call(g_serial_ep,
++            seL4_MessageInfo_new(SERIAL_WRITE_V1_LABEL, 0, 0, words));
++        if (seL4_MessageInfo_get_label(bad) != SEL4_ERR_BAD_ARG ||
++            seL4_MessageInfo_get_length(bad) != 3 ||
++            seL4_GetMR(0) || seL4_GetMR(1) || seL4_GetMR(2)) return;
++    }
+     uart_puts("TX!");
+     if (!saw_partial_write || unconfirmed != 1) return;
+     uart_puts("[log_drain] partial TX receipt verified and output recovered\n");
+diff --git a/services/serial-mux/serial_pd.c b/services/serial-mux/serial_pd.c
+index 626d70a..bbbe529 100644
+--- a/services/serial-mux/serial_pd.c
++++ b/services/serial-mux/serial_pd.c
+@@ -810,15 +810,22 @@ static void serial_pd_run(void)
+     sel4_msg_t req = {0};
+     sel4_msg_t rep = {0};
+     bool reply_pending = false;
++    bool compact = false;
+ 
+     for (;;) {
+         seL4_Word badge = 0u;
+         seL4_MessageInfo_t info;
+ 
+         if (reply_pending) {
+-            _sel4_msg_to_mrs(&rep);
++            if (compact) {
++                seL4_SetMR(0, rep.length);
++                seL4_SetMR(1, data_rd32(rep.data, 0));
++                seL4_SetMR(2, data_rd32(rep.data, 4));
++            } else {
++                _sel4_msg_to_mrs(&rep);
++            }
+             seL4_MessageInfo_t reply_info = seL4_MessageInfo_new(
+-                (seL4_Word)rep.opcode, 0, 0, (seL4_Word)_SEL4_MR_COUNT);
++                (seL4_Word)rep.opcode, 0, 0, compact ? 3u : _SEL4_MR_COUNT);
+ #ifdef CONFIG_KERNEL_MCS
+             info = seL4_ReplyRecv(g_srv.ep, reply_info, &badge,
+                                   AGENTOS_IPC_REPLY_CAP);
+@@ -841,7 +848,19 @@ static void serial_pd_run(void)
+             continue;
+         }
+ 
+-        if (seL4_MessageInfo_get_length(info) != _SEL4_MR_COUNT ||
++        compact = seL4_MessageInfo_get_label(info) == SERIAL_WRITE_V1_LABEL;
++        if (compact) {
++            rep = (sel4_msg_t){.opcode = SEL4_ERR_BAD_ARG};
++            if (seL4_MessageInfo_get_length(info) == 2u &&
++                !seL4_MessageInfo_get_extraCaps(info) &&
++                seL4_GetMR(0) <= UINT32_MAX &&
++                seL4_GetMR(1) <= SERIAL_MAX_WRITE_BYTES) {
++                req = (sel4_msg_t){.opcode = MSG_SERIAL_WRITE, .length = 8u};
++                data_wr32(req.data, 0, seL4_GetMR(0));
++                data_wr32(req.data, 4, seL4_GetMR(1));
++                rep.opcode = serial_dispatch((sel4_badge_t)badge, &req, &rep);
++            }
++        } else if (seL4_MessageInfo_get_length(info) != _SEL4_MR_COUNT ||
+             seL4_MessageInfo_get_extraCaps(info) != 0u) {
+             rep = (sel4_msg_t){.opcode = SEL4_ERR_BAD_ARG};
+         } else {
+diff --git a/tests/child-spawn/parent_pd.c b/tests/child-spawn/parent_pd.c
+index f67175a..065b82c 100644
+--- a/tests/child-spawn/parent_pd.c
++++ b/tests/child-spawn/parent_pd.c
+@@ -344,6 +344,14 @@ static void peer_probe(uint64_t generation)
+         if (rep.opcode != SEL4_ERR_BAD_ARG || rep.length != 4u ||
+             serial_log_rd32(rep.data, 0) != SERIAL_ERR_BAD_SLOT)
+             fail("[child-spawn-parent] FAIL foreign serial status\n");
++        seL4_SetMR(0, 0);
++        seL4_SetMR(1, 1);
++        seL4_MessageInfo_t foreign = seL4_Call(log_channel.ep,
++            seL4_MessageInfo_new(SERIAL_WRITE_V1_LABEL, 0, 0, 2));
++        if (seL4_MessageInfo_get_label(foreign) != SEL4_ERR_BAD_ARG ||
++            seL4_MessageInfo_get_length(foreign) != 3 ||
++            seL4_GetMR(0) != 4 || seL4_GetMR(1) != SERIAL_ERR_BAD_SLOT || seL4_GetMR(2))
++            fail("[child-spawn-parent] FAIL foreign compact write\n");
+         serial_log_wr32(req.data, 0, log_channel.slot);
+         req.length = 0u;
+         sel4_call(log_channel.ep, &req, &rep);

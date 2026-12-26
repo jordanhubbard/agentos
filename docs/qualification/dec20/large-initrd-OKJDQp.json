@@ -1,0 +1,13 @@
+{
+  "elapsed_ms": 28441,
+  "error": null,
+  "evidence": {
+    "bytes": 228806140,
+    "guest_ram_mib": 1024,
+    "scope": "Intel VMX padded initramfs",
+    "sha256": "873a14c7b97bf9a5cb16cfdc9b5a5b7f1bb54250deffd651a7425eb549553e93"
+  },
+  "passed": true,
+  "schema": 1,
+  "suite": "large-initrd"
+}

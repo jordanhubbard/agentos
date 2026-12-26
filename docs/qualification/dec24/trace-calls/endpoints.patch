@@ -1,0 +1,25 @@
+--- a/kernel/agentos-root-task/src/main.c
++++ b/kernel/agentos-root-task/src/main.c
+@@ -4214,4 +4214,8 @@
+ #endif
+ 
++            seL4_Word policy = 0u;
++#ifdef AGENTOS_TRACE_BATCH
++            if (pressure_service && pd->self_svc_id != SVC_ID_LOG_DRAIN) policy = seL4_SchedContext_Sporadic;
++#endif
+             sc_err = seL4_SchedControl_ConfigureFlags(
+                          schedcontrol_for_node(bi, sched_node_for_pd(pd)),
+@@ -4221,5 +4225,5 @@
+                          frequent_refills ? seL4_MaxExtraRefills(sc_bits) : 0u,
+                          0u,           /* badge */
+-                         0u);          /* flags */
++                         policy);          /* flags */
+             if (sc_err != seL4_NoError) {
+                 dbg_puts("[rt] pd sc configure fail err=");
+@@ -6518,4 +6522,6 @@
+         if (bound_parent == 1 && bound_serial == 1 && bound_collector == 1)
+             serial_log_puts(&probe_log, AOS_CHILD_SCHEDULE_BOUND);
++        if (bound_parent == 1 && bound_serial == 1 && bound_collector == 1)
++            serial_log_puts(&probe_log, "[rt] lab endpoints sporadic\n");
+ #else
+         if (normal_serial_count == 1u && normal_parent_count == 1u)

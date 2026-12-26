@@ -1,0 +1,1 @@
+Replay 30 exact and 30 legacy launches. Hold plain, IPC and batch values fixed. Compute minimum uniform capped per-call post-return savings for direct and combined strict median and p99, requiring batch success too for full scope. Require exhaustive small oracle agreement, null for impossible or unavailable, no verdict changes.

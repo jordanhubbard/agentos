@@ -29,6 +29,7 @@
 # Cleanup must work without Cargo, a selected guest profile, or an SDK.
 include $(dir $(abspath $(lastword $(MAKEFILE_LIST))))mk/clean.mk
 ifneq ($(strip $(filter-out clean clean-all clean-legacy,$(or $(MAKECMDGOALS),help))),)
+include mk/qualification.mk
 
 .PHONY: all setup sdk demo demo-check demo-smoke demo-test demo-desktop demo-desktop-test demo-clean install deps deps-tools submodules channels format policy-check guest-profile-check lint-source run run-fast run-dual-ssh test test-guest-login test-guest-net test-guest-blk test-guest-console test-ubuntu-virtio test-ubuntu-live test-guest-boot-timing-compare sel4-test-image run-tests test-snapshot-sched test-proc-server test-vibeos-contract test-integration test-host gate gate-aarch64 gate-x86_64 gate-x86_64-vtx e2e e2e-guest e2e-contract e2e-dual-os e2e-ubuntu-amd64 e2e-ubuntu-arm64 e2e-nixos e2e-freebsd15 e2e-all bootstrap-guest clean clean-all clean-images help release release-minor release-major release-prepare release-check release-publish release-verify presentation-render fetch-guest build-tools
 
@@ -125,7 +126,7 @@ QEMU_TEST_GUEST_OS = $(if $(filter x86_64,$(ARCH)),none,$(GUEST_OS))
 ROOT_DIR     := $(dir $(abspath $(firstword $(MAKEFILE_LIST))))
 KERNEL_DIR   := $(ROOT_DIR)kernel/agentos-root-task
 SEL4_SDK_VERSION ?= $(strip $(shell cat "$(ROOT_DIR)tools/sdk/default-version"))
-SEL4_SDK ?= $(HOME)/.cache/agentos/microkit-sdk-$(SEL4_SDK_VERSION)
+SEL4_SDK ?= $(HOME)/.cache/agentos/microkit-sdk-$(SEL4_SDK_VERSION)$(if $(filter 2.3.1-agentos-e60776ac-cr2,$(SEL4_SDK_VERSION)),-four-board)
 export SEL4_SDK
 # Host VM-entry tests need the generated x86 ABI header. Prefer the selected
 # SDK, but accept the repository-local SDK installed by scripts/setup-sdk.sh.
@@ -135,7 +136,7 @@ HOST_X86_SEL4_INCLUDE := $(HOST_TEST_SEL4_SDK)/board/x86_64_generic/release/incl
 # ─── BOARD_NAME: selects a boards/<name>/board.mk configuration ──────────────
 # Override with
 #   make BOARD_NAME=intel-nuc build
-#   make BOARD_NAME=rpi5 build
+#   make qualification-arm
 #
 # BOARD -> BOARD_NAME, the inverse of each board.mk's BOARD_NAME ->
 # MICROKIT_BOARD mapping.  It has to live here, ahead of the -include below,
@@ -158,7 +159,8 @@ _BOARD_NAME_FOR_qemu_virt_aarch64  := qemu-aarch64
 _BOARD_NAME_FOR_qemu_virt_riscv64  := qemu-riscv64
 _BOARD_NAME_FOR_x86_64_generic     := qemu-x86_64
 _BOARD_NAME_FOR_x86_64_generic_vtx := qemu-x86_64-vtx
-_BOARD_NAME_FOR_rpi4b_4gb          := rpi5
+_BOARD_NAME_FOR_rpi5b_2gb          := rpi5
+_BOARD_NAME_FOR_rpi5               := rpi5
 
 ifndef BOARD_NAME
   ifdef BOARD
@@ -209,7 +211,7 @@ else ifeq ($(BOARD),qemu_virt_riscv64)
   ARCH := riscv64
   BIOS ?= /usr/share/qemu/opensbi-riscv64-generic-fw_dynamic.bin
 else
-  # Any board outside the QEMU set (rpi4b_4gb, …): board.mk is authoritative.
+  # Any board outside the QEMU set (native hardware): board.mk is authoritative.
   # This used to fall through to ARCH := riscv64, so a BOARD_NAME=rpi5 build
   # compiled an aarch64 board as riscv64.
   ARCH := $(TARGET_ARCH)
@@ -480,7 +482,7 @@ endif
 include tools/sdk/candidate.mk
 
 ifeq ($(SEL4_SDK_VERSION),$(SDK_CANDIDATE_VERSION))
-MICROKIT_SDK_URL := https://github.com/jordanhubbard/agentos/releases/download/v0.4.0/agentos-sdk-targets.tar.gz
+MICROKIT_SDK_URL := https://github.com/jordanhubbard/agentos/releases/download/v0.7.0/agentos-sdk-targets.tar.gz
 sdk-check: sdk-candidate-check
 build: sdk-check
 endif
@@ -517,6 +519,14 @@ sdk:
 		tar -xzf "$$tmp" -C "$$stage"; \
 		test -d "$$stage/microkit-sdk-$(SEL4_SDK_VERSION)/board" || \
 			{ echo 'ERROR: SDK archive has no expected board directory'; exit 1; }; \
+		if [ "$(SEL4_SDK_VERSION)" = "$(SDK_CANDIDATE_VERSION)" ]; then \
+			$(MAKE) sdk-candidate-check SEL4_SDK="$$stage/microkit-sdk-$(SEL4_SDK_VERSION)"; \
+		fi; \
+		lock="$(SEL4_SDK).install-lock"; \
+		mkdir "$$lock" || { echo "ERROR: installation lock held at $$lock"; exit 1; }; \
+		trap 'rmdir "$$lock"; rm -f "$$tmp"; rm -rf "$$stage"' EXIT INT TERM; \
+		test ! -e "$(SEL4_SDK)" && test ! -L "$(SEL4_SDK)" || \
+			{ echo "ERROR: destination already exists, refusing replacement"; exit 1; }; \
 		mv "$$stage/microkit-sdk-$(SEL4_SDK_VERSION)" "$(SEL4_SDK)"; \
 		echo "✓ Microkit SDK installed: $(SEL4_SDK)"; \
 	fi
@@ -913,7 +923,7 @@ gate-guest-io:
 # single line and add new proofs to it.
 gate: test-host test-virtio-backends-build gate-aarch64 gate-x86_64 gate-guest-io \
       test-cc-envelope test-authority test-inspect test-image-verify \
-      test-entropy-unavailable test-cap-lending test-child-spawn \
+      test-entropy-unavailable test-cap-lending test-child-spawn test-child-late-write test-serial-rx \
       test-trust-anchor test-fault-handler test-riscv64 test-vnet-control test-vnet-two-guest
 
 # test-riscv64 — the riscv64 PD-set proof.
@@ -940,21 +950,8 @@ gate: test-host test-virtio-backends-build gate-aarch64 gate-x86_64 gate-guest-i
 test-riscv64:
 	@echo ""
 	@echo "── [GATE] TARGET/QEMU test: riscv64 (GUEST_OS=none, exact PD count) ──"
-	@if [ ! -d "$(SEL4_SDK)/board/qemu_virt_riscv64" ]; then \
-		echo ""; \
-		echo "  !! riscv64 boot proof NOT RUN -- nothing here proves riscv64 boots."; \
-		echo "  !! The SDK at $(SEL4_SDK)"; \
-		echo "  !! carries no qemu_virt_riscv64 board, so this target cannot build."; \
-		echo "  !! tools/sdk/candidate.mk DOES now list qemu_virt_riscv64, and in"; \
-		echo "  !! CI this proof RUNS: os-claim-gate installs the artifact the same"; \
-		echo "  !! workflow run built, which carries the board. What you have here"; \
-		echo "  !! is the PUBLISHED release asset, which predates that change and"; \
-		echo "  !! has to be rebuilt by the sdk-candidate workflow and republished."; \
-		echo "  !! Until then, run it against a local SDK that has the board:"; \
-		echo "  !!     make test-riscv64 SEL4_SDK_VERSION=2.1.0"; \
-		echo ""; \
-		exit 0; \
-	fi; \
+	@test -d "$(SEL4_SDK)/board/qemu_virt_riscv64" || \
+		{ echo "ERROR: RISC-V board missing from $(SEL4_SDK). Run make sdk with the default cache."; exit 1; }
 	cargo xtask qemu-test --board qemu_virt_riscv64 --guest-os none --timeout-secs $(QEMU_TEST_TIMEOUT)
 
 # Link the real firmware VMM, including its MMIO dispatcher and shared virtio
@@ -1008,6 +1005,19 @@ test-sdk-host:
 	cargo test -p agentos-sdk --features async-context,sha2
 
 test-host: policy-check guest-profile-check lint-source test-integration test-operator-host test-log-ring-host test-framebuffer-host
+test-host: test-guest-ring-cut-host
+.PHONY: test-guest-ring-cut-host
+test-guest-ring-cut-host:
+	@mkdir -p $(BUILD_TMP_DIR)
+	$(CC) -std=c11 -Wall -Wextra -Werror $(HOST_LIBVMM_WARNING_FLAGS) $(HOST_SANITIZER_FLAGS) -g \
+		-I platform/include -I libvmm/include tests/platform/test_guest_ring_cut.c -o $(BUILD_TMP_DIR)/test_guest_ring_cut
+	$(BUILD_TMP_DIR)/test_guest_ring_cut
+test-host: test-pc99-marker-host
+.PHONY: test-pc99-marker-host
+test-pc99-marker-host:
+	@mkdir -p $(BUILD_TMP_DIR)
+	$(CC) -std=c11 -Wall -Wextra -Werror -I kernel/agentos-root-task/src tests/platform/test_pc99_marker.c -o $(BUILD_TMP_DIR)/test_pc99_marker
+	$(BUILD_TMP_DIR)/test_pc99_marker
 test-host: test-arm-recreate-host
 .PHONY: test-arm-recreate-host
 test-arm-recreate-host:
@@ -1298,6 +1308,8 @@ test-guest-execution-host:
 	@mkdir -p $(BUILD_TMP_DIR)
 	$(CC) -std=c11 -Wall -Wextra -Werror -DAGENTOS_TEST_HOST -DCONFIG_KERNEL_MCS -I tests/platform/execution-stubs -I platform/include -I kernel/agentos-root-task/include tests/platform/test_guest_execution.c platform/guest-ram/vmm_guest_execution.c -o $(BUILD_TMP_DIR)/test_guest_execution
 	@$(BUILD_TMP_DIR)/test_guest_execution
+	$(CC) -DAGENTOS_RECEIVER_REFILLS=1 -std=c11 -Wall -Wextra -Werror -DAGENTOS_TEST_HOST -DCONFIG_KERNEL_MCS -I tests/platform/execution-stubs -I platform/include -I kernel/agentos-root-task/include tests/platform/test_guest_execution.c platform/guest-ram/vmm_guest_execution.c -o $(BUILD_TMP_DIR)/test_guest_execution_refill
+	@$(BUILD_TMP_DIR)/test_guest_execution_refill
 .PHONY: test-net-rx-accounting-host
 test-net-rx-accounting-host:
 	@mkdir -p $(BUILD_TMP_DIR)
@@ -1318,6 +1330,14 @@ test-guest-scheduling-host:
 	@mkdir -p $(BUILD_TMP_DIR)
 	$(CC) -std=c11 -Wall -Wextra -Werror -I tests/platform/scheduling-stubs -I platform/include -iquote kernel/agentos-root-task/include tests/platform/test_guest_scheduling.c -o $(BUILD_TMP_DIR)/test_guest_scheduling
 	@$(BUILD_TMP_DIR)/test_guest_scheduling
+	$(CC) -DAGENTOS_RECEIVER_REFILLS=1 -std=c11 -Wall -Wextra -Werror -I tests/platform/scheduling-stubs -I platform/include -iquote kernel/agentos-root-task/include tests/platform/test_guest_scheduling.c -o $(BUILD_TMP_DIR)/test_guest_scheduling_refill
+	@$(BUILD_TMP_DIR)/test_guest_scheduling_refill
+	$(CC) -DAGENTOS_RECEIVER_REFILLS=1 -DAGENTOS_RECEIVER_GUEST40=1 -std=c11 -Wall -Wextra -Werror -I tests/platform/scheduling-stubs -I platform/include -iquote kernel/agentos-root-task/include tests/platform/test_guest_scheduling.c -o $(BUILD_TMP_DIR)/test_guest_scheduling_guest40
+	$(CC) -DAGENTOS_RECEIVER_REFILLS=1 -DAGENTOS_RECEIVER_GUEST40=1 -DAGENTOS_RECEIVER_GUEST10=1 -std=c11 -Wall -Wextra -Werror -I tests/platform/scheduling-stubs -I platform/include -iquote kernel/agentos-root-task/include tests/platform/test_guest_scheduling.c -o $(BUILD_TMP_DIR)/test_guest_scheduling_guest10
+	@$(BUILD_TMP_DIR)/test_guest_scheduling_guest40
+	@$(BUILD_TMP_DIR)/test_guest_scheduling_guest10
+	$(CC) -DAGENTOS_RECEIVER_REFILLS=1 -DAGENTOS_RECEIVER_SHORT_VCPU=1 -std=c11 -Wall -Wextra -Werror -I tests/platform/scheduling-stubs -I platform/include -iquote kernel/agentos-root-task/include tests/platform/test_guest_scheduling.c -o $(BUILD_TMP_DIR)/test_guest_scheduling_short_refill
+	@$(BUILD_TMP_DIR)/test_guest_scheduling_short_refill
 test-host: test-x86-profile-host
 .PHONY: test-x86-profile-host
 test-x86-profile-host:
@@ -1625,6 +1645,11 @@ IASL ?= iasl
 ACPIEXEC ?= acpiexec
 .PHONY: test-x86-acpi-aml
 test-x86-acpi-aml: test-x86-acpi-host test-x86-acpi-loader-host
+	$(BUILD_TMP_DIR)/test_x86_acpi_loader $(BUILD_TMP_DIR)/x86-pci.aml pci
+	$(IASL) -p $(BUILD_TMP_DIR)/x86-pci -d $(BUILD_TMP_DIR)/x86-pci.aml
+	$(IASL) -p $(BUILD_TMP_DIR)/x86-pci-roundtrip $(BUILD_TMP_DIR)/x86-pci.dsl
+	$(ACPIEXEC) -b 'execute \_S5' $(BUILD_TMP_DIR)/x86-pci.aml > $(BUILD_TMP_DIR)/x86-pci-eval.log 2>&1
+	@test "$$(rg -c '\[Integer\] = 0000000000000000' $(BUILD_TMP_DIR)/x86-pci-eval.log)" = 4
 	$(BUILD_TMP_DIR)/test_x86_acpi_loader $(BUILD_TMP_DIR)/x86-console.aml
 	$(IASL) -p $(BUILD_TMP_DIR)/x86-console -d $(BUILD_TMP_DIR)/x86-console.aml
 	$(IASL) -p $(BUILD_TMP_DIR)/x86-console-roundtrip $(BUILD_TMP_DIR)/x86-console.dsl
@@ -1806,8 +1831,24 @@ test-vnet-host:
 
 test-log-ring-host:
 	@mkdir -p $(BUILD_TMP_DIR)
+	$(CC) -std=c11 -Wall -Wextra -Werror -Wno-unused-function -iquote kernel/agentos-root-task/include tests/platform/test_serial_stall.c -o $(BUILD_TMP_DIR)/test_serial_stall
+	timeout 10 $(BUILD_TMP_DIR)/test_serial_stall
 	$(CC) -std=c11 -Wall -Wextra -Werror -I platform/include tests/platform/test_log_ring.c -o $(BUILD_TMP_DIR)/test_log_ring
 	$(BUILD_TMP_DIR)/test_log_ring
+	$(CC) -std=c11 -Wall -Wextra -Werror -Wno-unused-function -fno-strict-aliasing \
+	    -DAGENTOS_TEST_HOST -DTEST_CONFIGURED_RINGS -iquote kernel/agentos-root-task/include \
+	    -I platform/include tests/platform/test_log_serial.c tests/platform/log_serial_driver.c \
+	    -o $(BUILD_TMP_DIR)/test_log_configured
+	timeout 10 $(BUILD_TMP_DIR)/test_log_configured
+
+.PHONY: test-log-collector-fault
+test-log-collector-fault:
+	$(MAKE) -C tools/agentctl
+	cargo xtask qemu-test --board qemu_virt_aarch64 --guest-os none --log-isolation-probe 4 --timeout-secs $(QEMU_TEST_TIMEOUT)
+
+.PHONY: test-log-fairness
+test-log-fairness:
+	AOS_LOG_FAIRNESS=1 cargo xtask qemu-test --board qemu_virt_aarch64 --guest-os none --assert-log-rings --timeout-secs $(QEMU_TEST_TIMEOUT)
 
 .PHONY: test-log-rings test-log-isolation
 test-log-rings: test-log-ring-host
@@ -1854,9 +1895,58 @@ test-inspect-readonly:
 test-cap-lending:
 	cargo xtask qemu-test --board qemu_virt_aarch64 --guest-os none --assert-cap-lending --timeout-secs $(QEMU_TEST_TIMEOUT)
 
+.PHONY: test-peer-pressure
+test-peer-pressure:
+	cargo xtask qemu-test --board qemu_virt_aarch64 --guest-os none --assert-child-spawn --peer-pressure --timeout-secs $(QEMU_TEST_TIMEOUT)
+
+.PHONY: test-peer-pressure-ordinary
+test-peer-pressure-ordinary:
+	cargo xtask qemu-test --board qemu_virt_aarch64 --guest-os none --assert-child-spawn --peer-pressure=ordinary --timeout-secs $(QEMU_TEST_TIMEOUT)
+
+.PHONY: test-trace-adjacent
+test-trace-adjacent:
+	$(MAKE) test-child-spawn AOS_TRACE_BATCH=3
+
+.PHONY: test-serial-rx
+test-serial-rx:
+	$(MAKE) test-child-spawn AOS_TRACE_BATCH=4
+
+.PHONY: test-serial-rx-pressure
+test-serial-rx-pressure:
+	$(MAKE) test-child-spawn AOS_TRACE_BATCH=5
+
+.PHONY: test-trace-early
+test-trace-early:
+	$(MAKE) test-child-spawn AOS_TRACE_BATCH=6
+
+.PHONY: test-trace-slices
+test-trace-slices:
+	$(MAKE) test-child-spawn AOS_TRACE_BATCH=7
+
+.PHONY: test-trace-equal
+test-trace-equal:
+	$(MAKE) test-child-spawn AOS_TRACE_BATCH=8
+
+.PHONY: test-trace-cpu-pair
+TRACE_CPU_ORDER ?= a57-first
+test-trace-cpu-pair:
+	AOS_TRACE_BATCH=2 cargo xtask qemu-test --board qemu_virt_aarch64 --guest-os none --assert-child-spawn --trace-cpu-pair "$(TRACE_CPU_ORDER)" --timeout-secs $(QEMU_TEST_TIMEOUT)
+
+.PHONY: test-trace-paired
+test-trace-paired:
+	$(MAKE) test-child-spawn AOS_TRACE_BATCH=2
+
+.PHONY: test-trace-batch
+test-trace-batch:
+	$(MAKE) test-child-spawn AOS_TRACE_BATCH=1
+
 .PHONY: test-child-spawn
 test-child-spawn:
 	cargo xtask qemu-test --board qemu_virt_aarch64 --guest-os none --assert-child-spawn --timeout-secs $(QEMU_TEST_TIMEOUT)
+
+.PHONY: test-child-late-write
+test-child-late-write:
+	cargo xtask qemu-test --board qemu_virt_aarch64 --guest-os none --assert-child-spawn --child-late-write --timeout-secs $(QEMU_TEST_TIMEOUT)
 
 # test-fault-handler — the fault_handler TCB PD is alive and its fault ring is
 # usable memory (services/fault-handler/fault_handler.c, platform/fault_ring.h,
@@ -1924,12 +2014,7 @@ test-authority:
 # Every PASS line names its board, so a result cannot be misread as covering
 # an architecture it did not run on.
 #
-# riscv64 LOUD-SKIPS when the installed SDK carries no qemu_virt_riscv64
-# board, exactly as test-trust-anchor and test-riscv64 do and for the same
-# reason: the published 2.3.1 release asset predates tools/sdk/candidate.mk
-# listing the board. In CI, install-sdk installs the artifact the same
-# workflow run built, which does carry it, so these probes RUN there. A skip
-# is never silent.
+# All three boards are required. A missing SDK must fail the gate.
 .PHONY: test-image-verify
 test-image-verify:
 	@echo ""
@@ -1946,24 +2031,10 @@ test-image-verify:
 	done
 	@echo ""
 	@echo "── [GATE] T3 PD image verification: riscv64 (probes 1-3) ──"
-	@if [ ! -d "$(SEL4_SDK)/board/qemu_virt_riscv64" ]; then \
-	    echo ""; \
-	    echo "  !! riscv64 image-verify probes NOT RUN -- nothing here proves the"; \
-	    echo "  !! riscv64 PD image verification path. The SDK at $(SEL4_SDK)"; \
-	    echo "  !! carries no qemu_virt_riscv64 board, so these probes cannot build."; \
-	    echo "  !! tools/sdk/candidate.mk DOES list qemu_virt_riscv64, and in CI"; \
-	    echo "  !! os-claim-gate installs the artifact the same workflow run built,"; \
-	    echo "  !! which carries the board, so they RUN there. What you have here is"; \
-	    echo "  !! the PUBLISHED release asset, which predates that change."; \
-	    echo "  !! Until it is republished, run them against an SDK that has it:"; \
-	    echo "  !!     make test-image-verify SEL4_SDK_VERSION=2.1.0"; \
-	    echo ""; \
-	else \
-	    set -e; for p in 1 2 3; do \
+	@set -e; for p in 1 2 3; do \
 	        cargo xtask qemu-test --board qemu_virt_riscv64 --guest-os none \
 	            --timeout-secs $(QEMU_TEST_TIMEOUT) --image-verify-probe $$p; \
-	    done; \
-	fi
+	done
 
 # test-trust-anchor — T10 target proof: image verification runs under a named
 # trust anchor tier, the tier decides whether a mismatch stops boot, and the
@@ -2038,11 +2109,7 @@ test-image-verify:
 #                         make test-authority, the x86_64 boot test and
 #                         make test-riscv64 each assert exactly.
 #
-# riscv64 LOUD-SKIPS when the installed SDK carries no qemu_virt_riscv64
-# board, exactly as test-riscv64 does and for the same reason: the published
-# 2.3.1 release asset predates tools/sdk/candidate.mk listing the board. In
-# CI, install-sdk installs the artifact the same workflow run built, which
-# does carry it, so these probes RUN there. A skip is never silent.
+# All three boards are required. A missing SDK must fail the gate.
 .PHONY: test-trust-anchor
 test-trust-anchor:
 	$(MAKE) -C tools/agentctl
@@ -2060,24 +2127,10 @@ test-trust-anchor:
 	done
 	@echo ""
 	@echo "── [GATE] T10 trust anchor tiers: riscv64 (probes 1-5) ──"
-	@if [ ! -d "$(SEL4_SDK)/board/qemu_virt_riscv64" ]; then \
-	    echo ""; \
-	    echo "  !! riscv64 trust-anchor probes NOT RUN -- nothing here proves the"; \
-	    echo "  !! riscv64 tier machinery. The SDK at $(SEL4_SDK)"; \
-	    echo "  !! carries no qemu_virt_riscv64 board, so these probes cannot build."; \
-	    echo "  !! tools/sdk/candidate.mk DOES list qemu_virt_riscv64, and in CI"; \
-	    echo "  !! os-claim-gate installs the artifact the same workflow run built,"; \
-	    echo "  !! which carries the board, so they RUN there. What you have here is"; \
-	    echo "  !! the PUBLISHED release asset, which predates that change."; \
-	    echo "  !! Until it is republished, run them against an SDK that has it:"; \
-	    echo "  !!     make test-trust-anchor SEL4_SDK_VERSION=2.1.0"; \
-	    echo ""; \
-	else \
-	    set -e; for p in 1 2 3 4 5; do \
+	@set -e; for p in 1 2 3 4 5; do \
 	        cargo xtask qemu-test --board qemu_virt_riscv64 --guest-os none \
 	            --timeout-secs $(QEMU_TEST_TIMEOUT) --trust-anchor-probe $$p; \
-	    done; \
-	fi
+	done
 
 # test-entropy-unavailable: entropy_pd is reachable and degrades safely on
 # QEMU virt, where no virtio-mmio slot remains to wire a real virtio-rng
@@ -2484,6 +2537,7 @@ test-integration:
 	for test in \
 	    tests/test_snapshot_sched.c \
 	    tests/test_proc_server.c \
+	    tests/test_ipc_codec.c \
 	    tests/test_serial_pd.c \
 	    tests/test_framebuffer_pd.c \
 	    tests/test_framebuffer_unsupported_hardware.c \
@@ -2504,10 +2558,10 @@ test-integration:
 	        status=1; \
 	    fi; \
 	done; \
-	if gcc -DAGENTOS_TEST_HOST -I kernel/agentos-root-task/include \
+	if gcc -DAGENTOS_TEST_HOST -iquote kernel/agentos-root-task/include -I platform/include -pthread -fno-strict-aliasing \
 	        tests/platform/test_log_serial.c tests/platform/log_serial_driver.c \
 	        -o $(BUILD_TMP_DIR)/test_log_serial 2>&1 \
-	    && $(BUILD_TMP_DIR)/test_log_serial; then \
+	    && timeout 30 $(BUILD_TMP_DIR)/test_log_serial; then \
 	    echo "PASS: tests/platform/test_log_serial.c"; \
 	else \
 	    echo "FAIL: tests/platform/test_log_serial.c"; \

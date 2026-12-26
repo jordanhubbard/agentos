@@ -1,0 +1,2 @@
+{"event":{"counters":[161,0,165,0],"elapsed_us":71366,"header":[1,2,4,1,1,0],"operator":"port-quorum-restart","request":[1,2,1,1,1,0,0,2]},"us":20445910}
+{"event":{"counters":[4494,1,4498,3],"elapsed_us":64517,"header":[1,19,4,2,2,1],"operator":"port-quorum-restart","request":[1,19,1,2,2,0,0,19]},"us":29162310}

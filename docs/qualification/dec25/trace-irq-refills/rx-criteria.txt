@@ -1,0 +1,9 @@
+Require full zero-data BAD_ARG responses to 13 malformed STATUS requests
+after each generation of test-serial-rx-pressure. Preserve 41608-byte
+IRQ checks, ordering, private page integrity and all timing boundaries.
+Reject any dirty word, response metadata or missing coverage. Inject a
+nonzero last word at the actual driver after clearing. Compare the active
+and IRQ-funded images. Keep additional calls out of ordinary qualification.
+After the dirty tail test, separately narrow opcode or length, accept
+a padded frame or replace label with opcode in the driver. Require the
+same specific STATUS failure for each regression.

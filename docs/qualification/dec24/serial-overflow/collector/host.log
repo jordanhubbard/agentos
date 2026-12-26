@@ -1,0 +1,2 @@
+PASS: adjacent lines, odd flush, ambiguous pair counted twice
+PASS: log UART round-trip, badge ownership, slot reuse, framing, chunking, per-client lines, bounded corrupt rings, exhaustion

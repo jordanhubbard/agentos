@@ -1,0 +1,9 @@
+#492 at ccf63201. Replace only wrap and partial byte loops for the
+fixed-length SPSC writer. Keep one tail acquire, full contiguous path,
+prefix, head release, loss order and exact payload. Compare whole pages
+at all heads and zero/exact/partial capacities with non-NUL inputs.
+Run sanitized bounds, host cost for both actual lengths under wrap and
+shortage, three ordinary paired ARM pilots with late lab marker, unchanged
+100 generations, 64 calls per batch, schedule, authority, stall, loss,
+one second, rate loss <5% and p99 increase <10% on every scope.
+Retain ordinary writer if any pilot misses. No 30 boot claim from pilots.

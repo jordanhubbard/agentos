@@ -1,6 +1,5 @@
 {
   "schema": "agentos.serial_detach_race.v1",
-  "task": "task_8c6afd5682bc4b8ba858f4cdc5e44ef8",
   "accepted_for_v04_release": false,
   "finding": "The one-shot serial reconstruction proof rejects a valid transient BUSY detach response while frontend access remains admitted.",
   "negative_control": {

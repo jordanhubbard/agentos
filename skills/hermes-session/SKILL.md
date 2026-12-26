@@ -82,11 +82,7 @@ LLM client with user key. Do not skip to compose.
   kill-dated crutch.
 - One UART owner. Guests see virtio-console, not the UART.
 
-## Tracker
+## Tracking
 
-mac project `agentos` (dispatch paused — do not activate).
-
-- Epic: `task_72e781c303084d638b732e48d0e9132d`
-- Slice 1 (inspect): `task_a80ae509b10540c7932b03d95df2e74b`
-- Slice 2 (serial_virt session): `task_0981068853cc4881886a6483f1583733`
-- Slice 3 (Hermes client): `task_1ab2cbb61c374bd99b43bbfbebf05bdc`
+Use GitHub Issues and Projects for the inspection, serial session and
+Hermes client work described in [PLAN.md](../../PLAN.md).

@@ -1,0 +1,188 @@
+--- a/xtask/src/cmd_test.rs
++++ b/xtask/src/cmd_test.rs
+@@ -4364,6 +4364,7 @@
+                     "loader,file={},addr=0x48000000",
+                     build_image.display()
+                 ));
++            if trace_paired() { c.arg("-plugin").arg(std::env::var("AOS_SCHED_PROBE").expect("probe path")); }
+             if use_kvm {
+                 c.arg("-enable-kvm");
+             } else if fast {
+--- a/kernel/agentos-root-task/src/main.c
++++ b/kernel/agentos-root-task/src/main.c
+@@ -4280,6 +4280,9 @@
+                 }
+             }
+ #endif
++            if (name_eq(pd->name, "child_spawn_parent")) __asm__ volatile("hint #98" ::: "memory");
++            if (pd->self_svc_id == SVC_ID_SERIAL) __asm__ volatile("hint #100" ::: "memory");
++            if (pd->self_svc_id == SVC_ID_LOG_DRAIN) __asm__ volatile("hint #102" ::: "memory");
+             sc_err = seL4_TCB_SetSchedParams(
+                          tr.tcb_cap,
+                          seL4_CapInitThreadTCB, /* authority: root TCB, MCP=255 */
+@@ -4287,6 +4290,9 @@
+                          (seL4_Word)pd->priority,
+                          (seL4_CPtr)PD_SLOT_SC(i),
+                          pd_fault_ep);
++            if (name_eq(pd->name, "child_spawn_parent")) __asm__ volatile("hint #99" ::: "memory");
++            if (pd->self_svc_id == SVC_ID_SERIAL) __asm__ volatile("hint #101" ::: "memory");
++            if (pd->self_svc_id == SVC_ID_LOG_DRAIN) __asm__ volatile("hint #103" ::: "memory");
+             if (sc_err != seL4_NoError) {
+                 dbg_puts("[rt] pd SetSchedParams fail err=");
+                 dbg_hex((seL4_Word)sc_err);
+--- a/tests/child-spawn/parent_pd.c
++++ b/tests/child-spawn/parent_pd.c
+@@ -295,11 +295,13 @@
+         uint64_t wake = 0, resumed = 0, expired = 0, yields = 0;
+ #endif
+         start = ticks();
++        __asm__ volatile("mov x9, %0\n\thint #96" :: "r"(start) : "x9", "memory");
+         for (unsigned i = 0; i < AOS_CHILD_BATCH_SIZE; ++i) {
+             unsigned deny = (i + generation) % 16 == 0;
+             serial_log_wr32(req->data, 0, deny ? 0u : log_channel.slot);
+             sel4_msg_t rep = {0};
+             sel4_call(log_channel.ep, req, &rep);
++            if (i + 1 == AOS_CHILD_BATCH_SIZE) __asm__ volatile("mov x9, %0\n\thint #104" :: "r"(ticks()) : "x9", "memory");
+             if (deny) {
+                 if (rep.opcode != SEL4_ERR_BAD_ARG || rep.length != 4u ||
+                     serial_log_rd32(rep.data, 0) != SERIAL_ERR_BAD_SLOT)
+@@ -312,12 +314,14 @@
+             }
+             if (traced) line[10 + i] = rep.opcode == SEL4_ERR_OK ? 'A' : 'D';
+         }
++        __asm__ volatile("mov x9, %0\n\thint #105" :: "r"(ticks()) : "x9", "memory");
+         if (traced) {
+ #ifdef AGENTOS_TRACE_PAIRED
+             if (aos_log_ring_append(ring, line, sizeof(line)-1u) != sizeof(line)-1u)
+                 fail("[child-spawn-parent] FAIL batch write\n");
+             ++pair_signals;
+             wake = ticks();
++            __asm__ volatile("mov x9, %0\n\thint #106" :: "r"(wake) : "x9", "memory");
+ #else
+             if (aos_log_ring_write(ring, line) != sizeof(line)-1u)
+                 fail("[child-spawn-parent] FAIL batch write\n");
+@@ -325,6 +329,7 @@
+             seL4_Signal(AOS_LOG_NOTIFY_CAP);
+ #ifdef AGENTOS_TRACE_PAIRED
+             resumed = ticks();
++            __asm__ volatile("mov x9, %0\n\thint #107" :: "r"(resumed) : "x9", "memory");
+ #endif
+             while (__atomic_load_n(&ring->tail, __ATOMIC_ACQUIRE) != ring->head) {
+ #ifdef AGENTOS_TRACE_PAIRED
+@@ -344,6 +349,7 @@
+         }
+         uint64_t finished = ticks();
+         uint64_t elapsed = finished - start;
++        __asm__ volatile("mov x9, %0\n\thint #97" :: "r"(finished) : "x9", "memory");
+ #ifdef AGENTOS_TRACE_ADJACENT
+         uint64_t window = finished - pending_since;
+         if (!window || window >= AOS_CHILD_PEER_HZ)
+@@ -1097,6 +1103,7 @@
+     serial_log_puts(&log_channel, AOS_CHILD_PAIR_DONE);
+ #ifdef AGENTOS_TRACE_BATCH
+ #ifdef AGENTOS_TRACE_PAIRED
++    serial_log_puts(&log_channel, "[child-spawn-parent] lab batch end v1\n");
+     if (pair_signals != AOS_CHILD_GENERATIONS)
+         fail("[child-spawn-parent] FAIL paired signal count\n");
+     serial_log_puts(&log_channel, AOS_CHILD_PAIRED_DONE);
+--- a/docs/qualification/dec25/trace-batch-budget/probe.c
++++ b/docs/qualification/dec25/trace-batch-budget/probe.c
+@@ -70,18 +70,20 @@
+   unsigned attempts, queued;
+ };
+ static struct sample samples[2];
+-static uint64_t tcb[2], sc[2];
++static uint64_t tcb[3], sc[3];
+ static unsigned binding, active, phase, side, windows;
+ #ifdef VERIFY_RETURN
+ static unsigned count;
+ static uint64_t last;
++static uint64_t boundary, spans[5];
++static unsigned stage, queues[5][3];
+ #endif
+ static void event(unsigned cpu, void *data) {
+   CHECK(!cpu);
+   uintptr_t id = (uintptr_t)data;
+-  if (id == CLIENT_START || id == SERVICE_START) {
++  if (id == CLIENT_START || id == SERVICE_START || id == 102) {
+     CHECK(!binding && !active);
+-    binding = id == CLIENT_START ? 1 : 2;
++    binding = 1 + (id - CLIENT_START) / 2;
+     CHECK(!tcb[binding - 1]);
+   }
+   if (id == BIND && binding) {
+@@ -89,14 +91,18 @@
+     tcb[binding - 1] = read_reg(1);
+     sc[binding - 1] = read_reg(0);
+   }
+-  if (id == CLIENT_END || id == SERVICE_END) {
+-    CHECK(binding == (id == CLIENT_END ? 1 : 2));
++  if (id == CLIENT_END || id == SERVICE_END || id == 103) {
++    CHECK(binding == 1 + (id - CLIENT_END) / 2);
+     CHECK(tcb[binding - 1] && sc[binding - 1]);
+     binding = 0;
+   }
+   if (id == BEGIN) {
+     CHECK(!binding && !active && !phase);
+     CHECK(tcb[0] && tcb[1] && tcb[0] != tcb[1] && sc[0] != sc[1]);
++    CHECK(tcb[2] && tcb[2] != tcb[1] && tcb[2] != tcb[0] && sc[2] != sc[0] && sc[2] != sc[1]);
++    memset(queues, 0, sizeof queues);
++    memset(spans, 0, sizeof spans);
++    stage = 0;
+     active = 1;
+     CHECK(++windows <= 200);
+     last = read_reg(9);
+@@ -108,15 +114,32 @@
+     return;
+   if (id == QUEUE) {
+     uint64_t who = read_reg(0);
++    if (count == 64)
++      for (unsigned j = 0; j < 3; j++)
++        if (tcb[j] == who) queues[stage][j]++;
+     for (unsigned j = 0; j < 2; j++)
+       if (tcb[j] == who)
+         samples[j].queued++;
+   }
+ #ifdef VERIFY_RETURN
+ #endif
++  if (count == 64 && (id == END || (104 <= id && id <= 107))) {
++    unsigned traced = ((windows + 1) / 2 + windows - 1) % 2;
++    unsigned final = traced ? 4 : 2;
++    CHECK(stage <= final && id == (stage == final ? END : 104 + stage));
++    uint64_t now = read_reg(9);
++    CHECK(now >= boundary);
++    spans[stage] = now - boundary;
++    boundary = now;
++    if (id != END)
++      stage++;
++  }
+   if (id == END) {
+     CHECK(!phase && !side && count == 64 && read_reg(9) >= last);
+-    fprintf(out, "%u,0,%" PRIu64 "\n", windows, read_reg(9) - last);
++    fprintf(out, "%u,0,%" PRIu64, windows, read_reg(9) - last);
++    for (unsigned k = 0; k < 5; ++k)
++      fprintf(out, ",%" PRIu64 ",%u,%u,%u", spans[k], queues[k][0], queues[k][1], queues[k][2]);
++    fputc(10, out);
+     CHECK(!fflush(out));
+     active = 0;
+     return;
+@@ -136,6 +159,7 @@
+     }
+     fprintf(out, ",%" PRIu64 "\n", b.first - a.last);
+     last = b.last;
++    boundary = last;
+     side = 0;
+     memset(samples, 0, sizeof samples);
+     return;
+@@ -204,9 +228,9 @@
+     default: {
+       uint32_t word;
+       if (qemu_plugin_insn_data(insn, &word, 4) != 4 ||
+-          (word & ~0xe0u) != 0xd5032c1fu)
++          (word & ~0x1e0u) != 0xd5032c1fu)
+         continue;
+-      id = 96 + ((word >> 5) & 7);
++      id = 96 + ((word >> 5) & 15);
+     }
+     }
+     qemu_plugin_register_vcpu_insn_exec_cb(insn, event, QEMU_PLUGIN_CB_R_REGS,

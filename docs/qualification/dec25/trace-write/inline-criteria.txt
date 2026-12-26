@@ -1,0 +1,1 @@
+Screen always_inline on serial_output_call with identical checks. Require three full cost passes and ring recovery before adoption. Count instructions with same 200 sample minimum.

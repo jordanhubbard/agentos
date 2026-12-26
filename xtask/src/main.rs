@@ -19,6 +19,87 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Cmd {
+    /// Run an evidence-producing qualification scenario.
+    Qualify(cmd_test::qualification::Args),
+    /// Replay a capped, nonconvergent and admitted RAM pressure trial.
+    #[cfg(target_os = "linux")]
+    CheckRamPressure {
+        #[arg(required = true, num_args = 3)]
+        runs: Vec<std::path::PathBuf>,
+    },
+    /// Verify a cancelled direct transfer with a held disk write.
+    #[cfg(target_os = "linux")]
+    CheckFpCancel { run: std::path::PathBuf },
+    /// Verify a staged transfer stopped after losing storage and both receivers.
+    #[cfg(target_os = "linux")]
+    CheckFpLoss { run: std::path::PathBuf },
+    /// Replay a mixed soak against a full source revision.
+    CheckSoak {
+        run: std::path::PathBuf,
+        revision: String,
+    },
+    /// Verify two or more complete, independent v7 recovery matrices.
+    #[cfg(target_os = "linux")]
+    CheckRecoveryDeadline {
+        #[arg(required = true, num_args = 2..)]
+        runs: Vec<std::path::PathBuf>,
+    },
+    /// Check direct v7 transfer receipts and enforce the application deadline.
+    #[cfg(target_os = "linux")]
+    CheckFpSeries {
+        #[arg(required = true, num_args = 3..)]
+        runs: Vec<std::path::PathBuf>,
+    },
+    /// Alternate resource evidence and guest evidence paths for each transfer.
+    #[cfg(target_os = "linux")]
+    CheckLiveFence {
+        #[arg(required = true, num_args = 6..)]
+        pairs: Vec<std::path::PathBuf>,
+    },
+    #[cfg(target_os = "linux")]
+    #[command(hide = true)]
+    QualificationGuard(cmd_test::qualification::Args),
+    #[cfg(target_os = "linux")]
+    #[command(hide = true)]
+    QualificationInner(cmd_test::qualification::Args),
+    #[command(hide = true)]
+    QualificationArmOperator,
+    #[command(hide = true)]
+    QualificationController,
+    #[cfg(target_os = "linux")]
+    #[command(hide = true)]
+    QualificationReconcile,
+    #[command(hide = true)]
+    QualificationReplica,
+    #[command(hide = true)]
+    QualificationSupervisor,
+    #[cfg(target_os = "linux")]
+    #[command(hide = true)]
+    QualificationBroker,
+    #[cfg(target_os = "linux")]
+    #[command(hide = true)]
+    QualificationGateway,
+    #[cfg(target_os = "linux")]
+    #[command(hide = true)]
+    QualificationColdBoot,
+    #[cfg(target_os = "linux")]
+    #[command(hide = true)]
+    QualificationMonitor,
+    #[cfg(target_os = "linux")]
+    #[command(hide = true)]
+    QualificationInstalledNode,
+    #[cfg(target_os = "linux")]
+    #[command(hide = true)]
+    QualificationRotationIssuer,
+    #[cfg(target_os = "linux")]
+    #[command(hide = true)]
+    QualificationFenceOperator {
+        #[arg(long)]
+        resume: bool,
+    },
+    #[cfg(target_os = "linux")]
+    #[command(hide = true)]
+    QualificationRecoveryClient { config: String, args: Vec<String> },
     /// Verify a running guest through a functional interactive SSH session.
     GuestSession(xtask::guest_session::GuestSessionArgs),
     /// Compile and run host-side TAP test suites (API + integration)
@@ -103,6 +184,52 @@ enum Cmd {
 fn main() -> anyhow::Result<()> {
     let cli = Cli::parse();
     match cli.command {
+        Cmd::Qualify(a) => cmd_test::qualification::run(a),
+        #[cfg(target_os = "linux")]
+        Cmd::CheckRamPressure { runs } => cmd_test::qualification::check_ram_pressure(&runs),
+        #[cfg(target_os = "linux")]
+        Cmd::CheckFpCancel { run } => cmd_test::qualification::check_fp_cancel(&run),
+        #[cfg(target_os = "linux")]
+        Cmd::CheckFpLoss { run } => cmd_test::qualification::check_fp_loss(&run),
+        #[cfg(target_os = "linux")]
+        Cmd::CheckRecoveryDeadline { runs } => {
+            cmd_test::qualification::check_recovery_deadline(&runs)
+        }
+        Cmd::CheckSoak { run, revision } => cmd_test::qualification::check_soak(&run, &revision),
+        #[cfg(target_os = "linux")]
+        Cmd::CheckFpSeries { runs } => cmd_test::qualification::check_fp_series(&runs, false),
+        #[cfg(target_os = "linux")]
+        Cmd::CheckLiveFence { pairs } => cmd_test::qualification::check_fp_series(&pairs, true),
+        #[cfg(target_os = "linux")]
+        Cmd::QualificationGuard(a) => cmd_test::qualification::guard(a),
+        #[cfg(target_os = "linux")]
+        Cmd::QualificationInner(a) => cmd_test::qualification::inner(a),
+        Cmd::QualificationArmOperator => cmd_test::qualification::arm_operator(),
+        Cmd::QualificationController => cmd_test::qualification::controller(),
+        #[cfg(target_os = "linux")]
+        Cmd::QualificationReconcile => cmd_test::qualification::reconcile(),
+        Cmd::QualificationReplica => cmd_test::qualification::receive(),
+        Cmd::QualificationSupervisor => cmd_test::qualification::worker(),
+        #[cfg(target_os = "linux")]
+        Cmd::QualificationBroker => cmd_test::qualification::broker(),
+        #[cfg(target_os = "linux")]
+        Cmd::QualificationGateway => cmd_test::qualification::gateway(),
+        #[cfg(target_os = "linux")]
+        Cmd::QualificationColdBoot => cmd_test::qualification::cold_boot(),
+        #[cfg(target_os = "linux")]
+        Cmd::QualificationMonitor => cmd_test::qualification::monitor(),
+        #[cfg(target_os = "linux")]
+        Cmd::QualificationInstalledNode => cmd_test::qualification::installed_node(),
+        #[cfg(target_os = "linux")]
+        Cmd::QualificationRotationIssuer => cmd_test::qualification::rotation_issuer(),
+        #[cfg(target_os = "linux")]
+        Cmd::QualificationFenceOperator { resume } => {
+            cmd_test::qualification::fence_operator(resume)
+        }
+        #[cfg(target_os = "linux")]
+        Cmd::QualificationRecoveryClient { config, args } => {
+            cmd_test::qualification::recovery_client(config, args)
+        }
         Cmd::GuestSession(a) => xtask::guest_session::run(&a),
         Cmd::Test(a) => cmd_host_test::run(&a),
         Cmd::QemuTest(a) => cmd_test::run(&a),

@@ -1,0 +1,13 @@
+--- a/xtask/src/cmd_test.rs
++++ b/xtask/src/cmd_test.rs
+@@ -4364,6 +4364,10 @@
+                     "loader,file={},addr=0x48000000",
+                     build_image.display()
+                 ));
++            if trace_paired() {
++                eprintln!("[xtask:test] diagnostic status instructions");
++                c.arg("-plugin").arg(std::env::var("AOS_SCHED_PROBE")?);
++            }
+             if use_kvm {
+                 c.arg("-enable-kvm");
+             } else if fast {

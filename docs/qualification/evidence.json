@@ -1,0 +1,323 @@
+{
+  "scope": "Selected local probes only. See results.md for revisions, negative cases, legacy gates and missing requirements.",
+  "schema": 1,
+  "runs": [
+    {
+      "receipt": "qualified-823dc555b6",
+      "suite": "media",
+      "passed": true,
+      "elapsed_ms": 42659,
+      "evidence": {
+        "disk_sha256": "5b0a51a622cb2c47e5354c6713ac5ce292c43e8104fdce3c48428dce4ba310c6",
+        "rejected_pd": "nameserver",
+        "scope": "PC99 QEMU UEFI DVD, USB and GPT disk diagnostic",
+        "sha256": "13f5816c9ada3c976f18c9435467d317707f240b1177ae142fd46a800dc438f3"
+      }
+    },
+    {
+      "receipt": "fast-IAKtyL",
+      "suite": "fast",
+      "passed": true,
+      "elapsed_ms": 51546,
+      "evidence": {
+        "scope": "host only"
+      }
+    },
+    {
+      "receipt": "hardware-cRsHLP",
+      "suite": "hardware",
+      "passed": false,
+      "elapsed_ms": 55,
+      "evidence": null
+    },
+    {
+      "receipt": "rocky-dIQ41M",
+      "suite": "rocky",
+      "passed": false,
+      "elapsed_ms": 55131,
+      "evidence": null
+    },
+    {
+      "receipt": "nixos-9EfrmF",
+      "suite": "nixos",
+      "passed": true,
+      "elapsed_ms": 108602,
+      "evidence": {
+        "console_sha256": "193fa1e4090fdae055355c7db2ded758cde96b51deba9beb4b3e42334785d69a",
+        "profile": "nixos-amd64-media.toml",
+        "scope": "Intel VMX read-only media probe"
+      }
+    },
+    {
+      "receipt": "nixos-DzQ2eE",
+      "suite": "nixos",
+      "passed": true,
+      "elapsed_ms": 92009,
+      "evidence": {
+        "console_sha256": "d664a4c2105e7c7c1943aec63b2e6b30373497383b9169fefe140d3bf211a8f8",
+        "profile": "nixos-amd64-media.toml",
+        "scope": "Intel VMX read-only media probe"
+      }
+    },
+    {
+      "receipt": "nixos-vCUUUL",
+      "suite": "nixos",
+      "passed": true,
+      "elapsed_ms": 116159,
+      "evidence": {
+        "console_sha256": "a8f784dcb4bf5fd5bbfa4a43cbe7ac89356da5f65c7a3a6419ceb08ee023482b",
+        "profile": "nixos-amd64-media.toml",
+        "scope": "Intel VMX read-only media probe"
+      }
+    },
+    {
+      "receipt": "cluster-TJTCYM",
+      "suite": "cluster",
+      "passed": false,
+      "elapsed_ms": 87759,
+      "evidence": null
+    },
+    {
+      "receipt": "cluster-xb3aI9",
+      "suite": "cluster",
+      "passed": true,
+      "elapsed_ms": 76899,
+      "evidence": {
+        "id": "18f2dc457f6ee5cc",
+        "scope": "one local emulated board, volatile Buildroot, no persistent volumes",
+        "shell": 136,
+        "time": [
+          19.45,
+          30.69
+        ],
+        "transfer": {
+          "bytes": 216128565,
+          "stop_to_running_ms": 1934
+        }
+      }
+    },
+    {
+      "receipt": "cluster-dtmt7f",
+      "suite": "cluster",
+      "passed": true,
+      "elapsed_ms": 55492,
+      "evidence": {
+        "id": "18f2dc526e7626e3",
+        "scope": "one local emulated board, volatile Buildroot, no persistent volumes",
+        "shell": 136,
+        "time": [
+          18.87,
+          31.92
+        ],
+        "transfer": {
+          "bytes": 216149058,
+          "stop_to_running_ms": 1911
+        }
+      }
+    },
+    {
+      "receipt": "cluster-wH2U88",
+      "suite": "cluster",
+      "passed": true,
+      "elapsed_ms": 56028,
+      "evidence": {
+        "id": "18f2dc5fb8af2027",
+        "scope": "one local emulated board, volatile Buildroot, no persistent volumes",
+        "shell": 136,
+        "time": [
+          20.89,
+          31.0
+        ],
+        "transfer": {
+          "bytes": 216157194,
+          "stop_to_running_ms": 1844
+        }
+      }
+    },
+    {
+      "receipt": "handoff-TB7EJx",
+      "suite": "handoff",
+      "passed": true,
+      "elapsed_ms": 60990,
+      "evidence": {
+        "id": "18f2dc47a82d766a",
+        "scope": "one local emulated board, volatile Buildroot, no persistent volumes",
+        "shell": 136,
+        "time": [
+          17.73,
+          27.15
+        ],
+        "transfer": {
+          "bytes": 216112221,
+          "stop_to_running_ms": 1787
+        }
+      }
+    },
+    {
+      "receipt": "interrupted-Gbt5W2",
+      "suite": "interrupted",
+      "passed": true,
+      "elapsed_ms": 42091,
+      "evidence": {
+        "id": "18f2dc50ed2dabf1",
+        "scope": "one local emulated board, volatile Buildroot, no persistent volumes",
+        "shell": 136,
+        "time": [
+          23.1,
+          32.31
+        ],
+        "transfer": {
+          "rollback_ms": 125
+        }
+      }
+    },
+    {
+      "receipt": "partition-pcMcZb",
+      "suite": "partition",
+      "passed": true,
+      "elapsed_ms": 33325,
+      "evidence": {
+        "id": "18f2dc5b0d98d463",
+        "scope": "gateway loss, CC survived",
+        "transfer_attempted": false
+      }
+    },
+    {
+      "receipt": "recovery-zDWFk1",
+      "suite": "recovery",
+      "passed": true,
+      "elapsed_ms": 61562,
+      "evidence": {
+        "id": "18f2dc629f33de95",
+        "scope": "one local emulated board, volatile Buildroot, no persistent volumes",
+        "shell": 136,
+        "time": [
+          18.97,
+          27.88
+        ],
+        "transfer": {
+          "bytes": 216112149,
+          "stop_to_running_ms": 1677
+        }
+      }
+    },
+    {
+      "receipt": "storage-ymZ0AH",
+      "suite": "storage",
+      "passed": true,
+      "elapsed_ms": 29286,
+      "evidence": {
+        "id": "18f2dc70f37d14c5",
+        "scope": "local receipt ENOSPC",
+        "transfer": {
+          "owner": null,
+          "phase": "fence-storage-full",
+          "target_reaped": true
+        }
+      }
+    },
+    {
+      "receipt": "qualified-be44aff566",
+      "suite": "media",
+      "passed": true,
+      "elapsed_ms": 34107,
+      "evidence": {
+        "disk_sha256": "321b1568fa76672c01fdee74a7ae5ab873fd1dc906f4595fa3e21380a4138ac4",
+        "rejected_pd": "nameserver",
+        "scope": "PC99 QEMU UEFI DVD, USB and GPT disk diagnostic",
+        "sha256": "5bbd8c56953a56e7fc48bc78b6a89db2a80542b20ae9f1101ca9b0640a5a28a4"
+      }
+    },
+    {
+      "receipt": "cluster-bWNVjl",
+      "suite": "cluster",
+      "passed": true,
+      "elapsed_ms": 65684,
+      "evidence": {
+        "id": "18f2dcd9b5a7a7f9",
+        "scope": "one local emulated board, volatile Buildroot, no persistent volumes",
+        "shell": 136,
+        "time": [
+          17.44,
+          27.48
+        ],
+        "transfer": {
+          "bytes": 216177669,
+          "stop_to_running_ms": 1848
+        }
+      }
+    },
+    {
+      "receipt": "fast-DcJLTU",
+      "suite": "fast",
+      "passed": true,
+      "elapsed_ms": 33966,
+      "evidence": {
+        "scope": "host only"
+      }
+    },
+    {
+      "receipt": "interrupted-Weex4j",
+      "suite": "interrupted",
+      "passed": true,
+      "elapsed_ms": 36418,
+      "evidence": {
+        "id": "18f2dce587f3e3dc",
+        "scope": "one local emulated board, volatile Buildroot, no persistent volumes",
+        "shell": 136,
+        "time": [
+          18.02,
+          27.08
+        ],
+        "transfer": {
+          "rollback_ms": 130
+        }
+      }
+    },
+    {
+      "receipt": "partition-8OU1zF",
+      "suite": "partition",
+      "passed": true,
+      "elapsed_ms": 29886,
+      "evidence": {
+        "id": "18f2dcee1b6dd2f6",
+        "scope": "gateway loss, CC survived",
+        "transfer_attempted": false
+      }
+    },
+    {
+      "receipt": "recovery-nSucy5",
+      "suite": "recovery",
+      "passed": true,
+      "elapsed_ms": 58963,
+      "evidence": {
+        "id": "18f2dcf509e4520b",
+        "scope": "one local emulated board, volatile Buildroot, no persistent volumes",
+        "shell": 135,
+        "time": [
+          17.74,
+          26.03
+        ],
+        "transfer": {
+          "bytes": 216116244,
+          "stop_to_running_ms": 1679
+        }
+      }
+    },
+    {
+      "receipt": "storage-EI0KWx",
+      "suite": "storage",
+      "passed": true,
+      "elapsed_ms": 28500,
+      "evidence": {
+        "id": "18f2dd02cd9747a3",
+        "scope": "local receipt ENOSPC",
+        "transfer": {
+          "owner": null,
+          "phase": "fence-storage-full",
+          "target_reaped": true
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,2 @@
+{"event":{"extra_sc_bytes":6272,"receiver_period":"seven","short_services":["blk_virt","block_pd","net_pd","net_virt","serial_pd","serial_virt","virtio_blk"],"short_vcpu":false},"us":79368149}
+{"event":{"damage":false,"expected":"a1a26e9600a2b9fcdfe0bb14b000ee47f62fcb935cea7491f6213c9b6e232a13","job_profile":null,"matched":true,"nice":null,"observed":"a1a26e9600a2b9fcdfe0bb14b000ee47f62fcb935cea7491f6213c9b6e232a13","phase":"fp-result"},"us":110450307}

@@ -198,6 +198,9 @@
  * object and seL4 treats them identically -- it is purely so the parent
  * retains an independently mappable capability to read the response
  * through. */
+/* On receipt of the child badge, the parent unmaps this copy and
+ * deletes child slot 11 before reading through the original. The child
+ * holds no VSpace capability, aliases or alternate frame slots. */
 #define AOS_CHILD_SPAWN_GIFT_COPY_SLOT        54u
 
 /* Permanently EMPTY slot in the parent's own CNode. Probe 3's doomed
@@ -394,17 +397,94 @@ _Static_assert(AOS_CHILD_SPAWN_PROBE_BADGE != AOS_CHILD_SPAWN_BADGE &&
  * AOS_CHILD_SPAWN_RESP_OFF: a magic word, the physical address
  * seL4_ARM_Page_GetAddress returned for its OWN endowed frame CAPABILITY,
  * and the bitwise complement of each pattern word. The parent verifies
- * all four, comparing the reported physical address against the one its
+ * all five including the generation complement, comparing the reported physical address against the one its
  * own capability reports -- which is what makes this "the child used the
  * capability we gave it" rather than merely "something wrote to a page".
  */
 #define AOS_CHILD_SPAWN_PATTERN0   0xA6C417D300F0E1D2ULL
 #define AOS_CHILD_SPAWN_PATTERN1   0x5A3BE82CFF0F1E2DULL
 #define AOS_CHILD_SPAWN_RESP_OFF   2048u
+/* Separate negative test only. A store just past the five reply words
+ * must fault once the parent has removed the child mapping. */
+#define AOS_CHILD_SPAWN_LATE_VA (AOS_CHILD_SPAWN_GIFT_VA + AOS_CHILD_SPAWN_RESP_OFF + 40u)
+_Static_assert(AOS_CHILD_SPAWN_RESP_OFF + 48u <= 4096u, "late store inside gift");
+#define AOS_CHILD_SPAWN_LATE_FAULT "[rt] child-spawn: revoked gift write fault verified\n"
+#define AOS_CHILD_SPAWN_HANDOFF "[child-spawn-parent] OK: gift mapping and child slot removed before validation\n"
+/* Gift word 2 is the generation, response word 4 its complement. Zero
+ * selects the terminal, root-observed withheld-page fault probe. */
+#define AOS_CHILD_GENERATIONS 100u
+/* QEMU virt uses CNTFRQ=62.5 MHz. One pair per generation, under pressure.
+ * Serial format: generation, baseline ticks, traced ticks (decimal). */
+#define AOS_CHILD_PAIR_PREFIX "peer-ticks "
+#define AOS_CHILD_BATCH_PREFIX "batch-ticks "
+#define AOS_CHILD_DRAIN_PREFIX "peer-drain "
+/* Equal-work diagnostic. Both labels measure untraced STATUS calls. */
+#define AOS_CHILD_CONTROL_PEER "control-peer "
+#define AOS_CHILD_CONTROL_BATCH "control-batch "
+#define AOS_CHILD_CONTROL_MARKER "[child-spawn-parent] lab equal work v1\n"
+/* Failed paired drain only. Decimal generation then guest counter ticks
+ * for direct publication, intervening control, batch with drain, total.
+ * Total also includes the untimed transitions between these segments. */
+#define AOS_CHILD_EXPIRED_PREFIX "peer-expired "
+/* Immediately before peer-expired: generation, batch ticks before
+ * Signal, ticks in Signal, yield count, pair age at the first expired
+ * wait poll (zero if the loop saw an empty ring before timing out). */
+#define AOS_CHILD_CUTOFF_PREFIX "peer-cutoff "
+#define AOS_CHILD_WINDOW_PREFIX "window-ticks "
+#define AOS_CHILD_WINDOW_DONE "[child-spawn-parent] contiguous 65-call windows\n"
+#define AOS_CHILD_P99_PREFIX "peer-p99-phases "
+/* Generation, plain and traced ticks through checked STATUS return. */
+#define AOS_CHILD_IPC_PREFIX "peer-ipc "
+#ifdef AGENTOS_TRACE_EARLY
+#define AOS_CHILD_PAIRED_DONE "[child-spawn-parent] paired trace publication 100 final signals\n"
+#else
+#define AOS_CHILD_PAIRED_DONE "[child-spawn-parent] paired trace publication 100 signals\n"
+#endif
+#define AOS_CHILD_BATCH_SIZE 64u
+/* Lab only. Generation and cumulative ticks after 16, 32, 48, 64 decisions. */
+#define AOS_CHILD_PLAIN_SLICES "plain-slices "
+#define AOS_CHILD_TRACED_SLICES "traced-slices "
+#define AOS_CHILD_SLICES_MARKER "[child-spawn-parent] lab batch slices v2\n"
+/* Generation, ticks to Signal entry and ticks to its return from batch start. */
+#define AOS_CHILD_SIGNAL_SLICES "signal-slices "
+#define AOS_CHILD_SERVICE_BUDGET_US 2000u
+#define AOS_CHILD_SERVICE_PERIOD_US 50000u
+/* Parent, serial, collector in that order. Only after all three bindings. */
+#define AOS_CHILD_REFILL_BOUND "[rt] trace refills 56/56/56 flags 0/0/0\n"
+#define AOS_CHILD_SCHEDULE_BOUND "[rt] trace SC bound parent serial collector 2000/50000 us extra refills priorities 150/225/235\n"
+/* Ordinary parent only. Preserve 1% while refilling within the peer deadline. */
+#define AOS_CHILD_PARENT_BUDGET_US 2500u
+#define AOS_CHILD_PARENT_PERIOD_US 250000u
+#define AOS_CHILD_NORMAL_BOUND "[rt] serial 5000/500000 parent 2500/250000 us bound priorities 225/150\n"
+#define AOS_CHILD_SHORT_BUDGET_US 5000u
+#define AOS_CHILD_SHORT_PERIOD_US 500000u
+#define AOS_CHILD_SHORT_DONE "[child-spawn-parent] short serial profile 5000/500000 us\n"
+#define AOS_CHILD_COLLECTOR_READY "pressure collector ready\n"
+/* One character per validated reply, A for admitted, D for denied.
+ * Slot zero probes rotate with the generation, every sixteenth call. */
+#define AOS_CHILD_BATCH_DONE "[child-spawn-parent] OK: 100 ordered batches of 64 status outcomes\n"
+#define AOS_CHILD_PEER_HZ 62500000u
+#define AOS_CHILD_PAIR_DONE "[child-spawn-parent] OK: 100 paired serial samples below one second at 62500000 Hz\n"
+#define AOS_CHILD_MARKER_PEER \
+    "[child-spawn-parent] OK: foreign slot and malformed status denied, 100 serial reply pairs under pressure\n"
+/* Dedicated test-only slots. Exhaust 16 KiB chunks after spawn, before IPC. */
+#define AOS_CHILD_PRESSURE_BASE 160u
+#define AOS_CHILD_CHUNK_BITS 14u
+#define AOS_CHILD_CHUNKS (1u << (AOS_CHILD_SPAWN_POOL_BITS - AOS_CHILD_CHUNK_BITS))
+#define AOS_CHILD_PAIRED_CHUNKS 60u
+_Static_assert(AOS_CHILD_PAIRED_CHUNKS > 0 && AOS_CHILD_PAIRED_CHUNKS < AOS_CHILD_CHUNKS,
+               "paired group must leave room for a final refusal");
+#define AOS_CHILD_PRESSURE_DONE "[child-spawn-parent] OK: 100 groups of 60 chunks, no 61st chunk, boundary slots revoked\n"
+_Static_assert(AOS_CHILD_PRESSURE_BASE > AOS_CHILD_SPAWN_PARENT_SCRATCH_PT_BASE + 4u &&
+               AOS_CHILD_PRESSURE_BASE + AOS_CHILD_CHUNKS < (1u << AOS_CHILD_SPAWN_PARENT_CNODE_BITS),
+               "pressure slots must fit outside staging slots");
+_Static_assert(AOS_CHILD_GENERATIONS == 100u, "update the host oracle together");
+#define AOS_CHILD_MARKER_RECLAIMED \
+    "[child-spawn-parent] OK: 100 pool exhaustion and revocation cycles, absent stale caps and clean pages\n"
 #define AOS_CHILD_SPAWN_RESP_MAGIC 0xC417C417C417C417ULL
 
-_Static_assert(AOS_CHILD_SPAWN_RESP_OFF >= 16u &&
-               AOS_CHILD_SPAWN_RESP_OFF + 32u <= 4096u,
+_Static_assert(AOS_CHILD_SPAWN_RESP_OFF >= 24u &&
+               AOS_CHILD_SPAWN_RESP_OFF + 40u <= 4096u,
                "the child's response must not overlap the pattern and must "
                "stay inside the one endowed page");
 

@@ -6,6 +6,291 @@
 
 **Status:** Authoritative architecture and implementation design
 
+The [NixOS generation trial](docs/qualification/dec24/nixos-kernel/README.md) preinstalls both closures on a private EFI disk. Guest root selects the generation and boot marker across planned S5 shutdowns. The two writes are independent.
+The [offline GRUB trial](docs/qualification/dec24/grub/README.md) requires guest shutdown before modifying a disposable EFI slot. The single-vCPU PCI model now provides a private mode 0 PIT channel 2 countdown for polled calibration. It adds no IRQ or physical I/O access.
+The [Linux ARM installer launcher](docs/qualification/dec24/arm-poll/README.md) makes io_uring setup unavailable to its AAVMF QEMU child. Startup sampling is passive until a deadline or injected pause. Only the host harness can query the private monitor.
+The [ownership arbiter trial](docs/qualification/dec24/arbiter/README.md) gives a fifth management VM the only non-admin owner write role. It checks durable intent and both custody proofs after loss of both controllers and the elected voter. One Linux host still controls the disk lock, network listener and VM launches. Explicit reverse binds are restricted to the fence-lab image by build configuration.
+The [live-source fencing trial](docs/qualification/dec24/resource-fence/README.md) moves the disk and public listener into separate Linux VMs. A worker cut off from management retains data links. Each server must withdraw access before publishing its proof.
+The [launcher death trial](docs/qualification/dec24/launcher-loss/README.md) isolates the lifetime of the five surviving management VMs, two voters and pending SSH clients from their direct launcher. A test subreaper observes and cleans up on the same host.
+The [guest fencing trial](docs/qualification/dec24/guest-fence/README.md) routes two seL4 boards through independent worker lanes. The replacement cold boots against the same remote volume while the live stale board loses block and HTTP access.
+The [live resource lab](docs/qualification/dec24/live-fence/README.md) uses separate worker credentials for Ethernet and write-through disk access. A local controller must observe both resource grants before admitting the restored writer. Interrupted grants can leave the guest unavailable.
+The [local crash experiment](docs/qualification/supervisor.md) separates emulator custody from the supervisor to verify process death before releasing capacity or admitting a cold restart.
+The [direct v7 recovery lab](docs/qualification/volume.md#controller-loss-after-direct-v7-pre-copy) seals the final guest state in supervisor scratch and gates a fresh execution on retirement of the old provider and absence of prior activation intent.
+The [split placement test](docs/qualification/volume.md#split-placement-for-direct-v7-pre-copy) adds a second controller loss. A surviving Linux observer checks the staged fences and private seal before promotion and refuses a further execution after recovery admission.
+The [retained gateway profile](docs/qualification/volume.md#retaining-a-guest-download-across-controller-loss) keeps a private network endpoint under the observer so a recovered guest can finish an existing TCP download.
+The [preboot option](docs/qualification/volume.md#preboot-a-recovery-spare) assigns the reserved third slot to a blank observer-owned receiver while the source still runs.
+[Direct spare restore](docs/qualification/volume.md#direct-restore-into-the-prebooted-spare) loads the sealed RAM component into isolated guest frames and checks them again before import.
+The [postcommit RAM check](docs/qualification/volume.md#recovered-ram-before-writer-admission) validates the paused recovery receiver's v7 frame order and hashes resident RAM again before requesting a destination writer. It relies on the trusted observer and exclusive access to the backing file.
+The [guest scheduling experiment](docs/qualification/standby.md#guest-callback-scheduling-during-direct-recovery) correlates shell and child CPU ticks with the recovered download. It changes only the test workload when explicitly requested.
+The [custodian replacement lab](docs/qualification/custody.md) records a local inventory on quorum and tests a fresh process at three cold recovery boundaries.
+The [quorum authorization lab](docs/qualification/roles.md) scopes each replacement identity and tests reader and publisher rotation.
+The [three-voter Linux lab](docs/qualification/roles.md#voter-transport-separation) gives each voter separate API and peer keys. It tests offline replacement during a full store outage.
+The [resident board trial](docs/qualification/runbook.md#balancing-with-a-fixed-resident) considers both boards’ QMP RAM reservations when moving one between equal logical hosts. Its [capacity transaction](docs/qualification/runbook.md#capacity-revision-faults) binds both reservations to the moving board’s ownership changes. The resident remains under local control.
+The [pair release test](docs/qualification/runbook.md#reclaiming-a-retained-pair-reservation) uses a fresh process to reclaim RAM after certified local exit and voter restart. The release process cannot infer exit from ownership or elapsed time.
+The [expiry scenarios](docs/qualification/runbook.md#pair-recovery-after-cooldown-expiry) bind release to a verified exit and the observed cooldown state. Ownership persists when the cooldown expires.
+The [pinned raw export](docs/qualification/runbook.md#export-the-two-verified-diagnostic-disks) stages the PC99 and Pi 5B diagnostics together in regular files for offline preparation. Neither image installs cluster services.
+The [offline UEFI inventory and writer](docs/qualification/runbook.md#usb-firmware-inventory-and-diagnostic-installation) run on a separate provisioning machine before the target boots. They use firmware services to inspect or populate removable diagnostics. A [separate read-only verifier](docs/qualification/runbook.md#fresh-uefi-disk-check) compares the installed disk to embedded records on a new firmware boot. The HP and Pi media still lack a native cluster service.
+The [HP and Pi admission kit](docs/qualification/runbook.md#hp-and-pi-admission-media) pairs the Full HD desktop diagnostic with a Pi 5B build of the local Arm workload. The host checks a matching FAT, reader, U-Boot binary and payload before SD export. The emulator exercises the Pi loader's wrong-board refusal. No physical cluster service is included.
+
+The [reviewed archive path](docs/qualification/runbook.md#expand-the-reviewed-admission-archive) pins the outer tar before extraction and reuses the EFI enrollment digest for the inner kit. Only the host rehearsal reads the bundled Pi 4 test tree. Raw disk publication follows both board checks.
+
+The [portable admission lab](docs/qualification/dec21/archive-lab/README.md) uses that same expanded desktop for host-supervised cluster trials. Its Arm peer boots separate reviewed QEMU virt media. The Pi disk remains outside that cluster.
+
+The [local Arm admission profile](docs/qualification/dec21/arm-flood/README.md) runs six Microkit PDs. The controller alone has the admission call channel. Each worker calls its own passive service. The manager stops the worker and service together before acknowledging eviction. It has no network membership or persistent ownership.
+
+The optional [QEMU Arm admission port](docs/qualification/dec21/arm-port/README.md) adds a PL011 driver and a serial forwarding PD. A local operator controls the same manager through a private socket, bounded sDDF queues and the controller's protected calls. Worker code receives no serial queue or MMIO mapping. This profile requires host supervision through QEMU exit.
+
+The [Arm quorum lab](docs/qualification/dec21/arm-authority/README.md) binds a one-use START to a host-side etcd decision over a pinned image, worker and epoch. The supervisor trusts the local serial reply for retirement. The [reconciliation suite](docs/qualification/dec21/arm-reconcile/README.md) withholds START on timeout. A delayed grant can commit when quorum returns. A durable dispatch claim prevents a second permit even if the first reply is lost. The supervisor holds every credential and socket, so the experiment does not establish independent machine identities. A [Linux guardian](docs/qualification/dec21/arm-cleanup/README.md) reaps local descendants and removes private lab scratch after supervisor loss.
+
+The [Arm cold replacement lab](docs/qualification/dec21/arm-fence/README.md) treats UART disconnection as uncertain execution. Only the local supervisor can certify that its original QEMU child has exited. The next board requires the matching exit record and a fresh proposal. It starts with empty worker counters. The [consecutive crash case](docs/qualification/dec21/arm-repeat/README.md) binds each replacement to its own child and requires a fresh election and exit record after the first replacement dies. It preserves controller history in the same store. Running state is lost. The [operator loss cases](docs/qualification/dec21/arm-operator/README.md) move the connected UART to a disposable process. The surviving custodian holds the QEMU handle and controller credentials.
+
+The [expanded portable kit](docs/qualification/dec21/portable-arm/README.md) packages the worker controller alongside the PC99 and Arm cluster disks. Each worker suite stages a pinned pair of FAT media and U-Boot, verifies the payload before accepting management traffic and keeps the disk read-only. These are separate emulator profiles. The worker image cannot host the managed Linux guest.
+
+The [disk membership lab](docs/qualification/runbook.md#rehearse-disk-membership-gateway-rotation-and-cold-recovery) boots the expanded PC99 disk and a separate ARM virt FAT disk. U-Boot checks the ARM loader and image before entry. In managed mode it probes PCI only, leaving the MMIO block device to the agentOS driver. The Linux supervisor retains admission, credential and process custody. Cold recovery starts a fresh Buildroot guest with a verified copy of the previous volume.
+
+For installed membership and gateway profiles, the [enrollment check](docs/qualification/dec23/enrollment/README.md) binds a client certificate and boot media to the node name at admission. The lab retains the records across a restart of all three voters within one supervisor lifetime.
+The [cold supervisor lab](docs/qualification/dec23/cold/README.md) keeps the operator outside the recurring launcher. A leased grant and both retired generations are compared at reservation. Ownership and replay markers outlive the lease. The local operator retains the voter directories and controls recovery.
+
+During [supervisor loss](docs/qualification/runbook.md#disk-lab-without-a-checkout)
+an outer Linux process retains the boot files and their expected hashes.
+Only after local process exit, renewed authority, quarantine and media
+verification may a replacement boot. The portable runner uses this same
+path with two pinned ARM virt profiles and one PC99 disk.
+The [witnessed recovery trial](docs/qualification/custody.md#cold-service-after-a-witnessed-release)
+uses a separate owner generation to boot from frozen storage after
+verified local process loss. The original activation stays consumed.
+The [dedicated runner](xtask/src/qualification/lab.rs) fixes the
+desktop digest for all four suites and both guardian entry points.
+Only the trusted Linux account should invoke its internal helper roles.
+The [desktop rehearsal](docs/qualification/runbook.md#full-hd-desktop-rehearsal) binds a full-HD PC99 variant to a distinct boot partition. The host checks emulated SATA and NVMe traffic while booting read-only USB. This changes no target authority.
+Linux noninteractive board and TAP test launchers [bind direct children to launcher lifetime](docs/qualification/runbook.md#direct-qemu-launcher-loss-on-linux). ARM target acceptance checks the entire service transcript, including output through an independent serial slot.
+The [Linux per-board gateway](docs/qualification/roles.md#confined-per-board-gateways) receives neither QMP nor the ARM operator console. The supervisor claims each pause or guest creation once on quorum before acting.
+The [managed supervisor recovery lab](docs/qualification/roles.md#managed-supervisor-loss) reopens the three voter directories only after local process fencing. A cold replacement consumes a verified private disk copy under a new generation.
+The [recovery observer](docs/qualification/roles.md#authority-after-a-managed-supervisor-crash) replaces voter and client credentials before reopening the store. Temporary principals perform quarantine and disk publication separately.
+Each [temporary recovery client](docs/qualification/roles.md#confined-recovery-clients) executes under Linux filesystem and socket restrictions. The observer checks publication directly on quorum before replacement boot.
+The [Linux lab guardian](docs/qualification/runbook.md#linux-lab-cleanup) owns temporary files and reaps descendants if the launcher or scenario dies. It has no role in admission or quorum decisions.
+The [receiver scheduling experiment](docs/qualification/standby.md#receiver-scheduling-and-native-ipc) shortens refill periods on selected services while preserving their CPU reservations. Optional C and Rust test PDs exercise IPC during guest activation without a network attachment. Default scheduling is unchanged.
+
+The [serial pressure verifier](docs/qualification/dec26/trace-blend/)
+checks the root's scheduling receipts. An additional experimental
+binding, priority override or short-period configuration invalidates
+an ordinary run. The paired pressure profile also requires the expected
+refill counts and rejects conflicting parent and serial reservations.
+These checks establish consistency of the captured configuration.
+They cannot identify the scheduling context used on every IPC.
+The [busy storage trials](docs/qualification/receiver.md#retry-after-an-in-flight-block-write) vary only the host delay before retrying a refused cut. Source execution resumes after each refusal. Admission still requires a newly validated export.
+The [lifecycle notification lab](docs/qualification/notifications.md) uses a separate authenticated stream for each reader generation. Its observer receives a bounded subset of host lifecycle events.
+
+[December 20 lab profiles](docs/qualification/arm-checkpoint.md) separate the native
+AArch64 image, the five-PD Pi diagnostic and single-guest export.
+The [stopped receiver](docs/qualification/receiver.md) imports RAM, register,
+interrupt and queue state into fresh seL4 objects without running the guest.
+The [RAM copy path](docs/qualification/standby.md#overlapping-frozen-ram-dumps-with-verification) overlaps sequential QMP dumps with ordered SHA-256 readback while the guest is stopped.
+The [fenced v7 pre-copy lab](docs/qualification/receiver.md#file-backed-v7-pre-copy) can also read guest frames from private Linux host storage while the source runs. Only the final stopped scan can enter admission.
+The [direct sweep](docs/qualification/receiver.md#direct-sweep-timing) overlaps patching with ordered source hashing and a separate paused receiver readback. This optimization runs in the trusted host controller.
+The [paused receiver scan](docs/qualification/receiver.md#final-receiver-backing-scan) optionally reads the final v7 guest frame contents through the same local backing descriptor. QMP still supplies the post-import frame map and control state. Only a full match can proceed.
+The [planned v7 validation path](docs/qualification/receiver.md#planned-parallel-validation) overlaps two reads of the paused guest. After the ownership change, the controller checks owner, cooldown and audit in a single etcd read transaction before granting a writer.
+The [replacement controller](docs/qualification/controller.md#revision-bound-claims) binds activation to the exact owner, audit and cooldown revisions. A timed-out claimant receives no dispatch. The supervisor retains any existing claim and permanently closes an empty slot.
+The [local supervisor crash experiment](docs/qualification/supervisor.md#consumed-activation-slots) keeps the consumed activation record across a board supervisor crash. A surviving custodian verifies local process death and disk custody before releasing the reservation.
+The [published custody inventory](docs/qualification/custody.md#consumed-slot-after-custodian-loss) lets a fresh process complete reservation cleanup even after the subreaper dies. The original voters, Linux host, private disks and credential administrator must survive.
+The [independent witness](docs/qualification/custody.md#witness-before-custodian-publication) can instead inventory a stopped process tree while a receiver is still alive. A surviving subreaper checks termination before publishing that observation for conditional release.
+The [installed pair observer](docs/qualification/dec23/cold/README.md#independent-live-observer) pins a launcher and both QEMUs while alive. After operator loss it can publish a proof only when all three handles show exit and reap and the quorum still names the same owner and pair.
+The [installed monitoring service](docs/qualification/dec24/installed-service/README.md) keeps a confined pair running across monitor loss and quorum restart. The monitor role reads a health receipt and requests a new probe. Only the administrator issues a drain.
+The [per-node custody experiment](docs/qualification/dec24/node-agents/README.md) runs a separate confined worker for each installed board. The surviving worker handles probes while the Linux subreaper verifies emulator exit and the controller replaces its peer.
+[Worker credential replacement](docs/qualification/dec24/node-agents/README.md#credential-replacement) removes the lost identity’s quorum role before retirement. The issuer checks the fenced token and enrollment revision before giving the role to a distinct certificate identity.
+[Issuer recovery](docs/qualification/dec24/node-agents/README.md#recovery-after-issuer-loss) records authorization with the enrollment. Under one trusted administrator, a fresh process can distinguish a missing grant from an existing one after voter restart.
+[Competing issuer processes](docs/qualification/dec24/node-agents/README.md#competing-rotation-issuers) must acquire a non-expiring quorum claim for the pending change. Only its holder may complete that change. The local harness tests conditional release after a confirmed exit at a quiescent point.
+The [in-flight grant test](docs/qualification/dec24/node-agents/README.md#grant-interrupted-in-flight) also retains the claim through client death and voter restart. Recovery reads the role from each endpoint before deciding whether another grant is needed.
+The [protected receiver](docs/qualification/receiver.md#post-fence-ram-repair) retains a checked source RAM image until the local handoff ends. It can repair RAM once on the same isolated receiver before granting execution.
+The [receiver loss experiment](docs/qualification/receiver.md#receiver-loss-after-import) retires a paused receiver and its volume service before creating a new pair. The controller retains the guest handoff and its isolated network peer across the process change.
+The [pre-grant loss trial](docs/qualification/dec24/live-cold/README.md) cold boots from verified disk only while the trusted controller can prove local process exit and the quorum confirms no storage grant or dispatch. It loses guest RAM and active connections.
+The [grant-loss trials](docs/qualification/dec24/grant/README.md) revoke the
+local disk key after killing the paused receiver. The recorded grant alone
+blocks frozen restart, even before dispatch intent.
+A surviving local supervisor can instead [retire a paused grant](docs/qualification/dec24/grant-recovery/README.md). If intent is already recorded, [cancellation](docs/qualification/dec24/intent-cancel/README.md) also requires uninterrupted control before the first resume, child exit and storage revocation. A replacement cannot infer nonexecution from the log.
+The [reserved variant](docs/qualification/receiver.md#reserved-receiver-after-import) pays for a third board during source execution. It transfers the frozen guest to that paused board only after retiring the first destination and rechecking the fence.
+The [parallel option](docs/qualification/receiver.md#parallel-spare-transfer) overlaps spare RAM and disk staging and then runs both final RAM readers together. The controller joins the workers before advancing either barrier.
+The [storage loss experiment](docs/qualification/receiver.md#storage-service-loss) keeps the imported guest paused while its NBD backend fails. It checks the failed read, retires the board, rechecks ownership and uses a separately admitted spare. The controller can copy rescue RAM during the frozen source sweep.
+A [paced retry experiment](docs/qualification/receiver.md#paced-fp-context-export-retries) changes only host wait intervals after a resumed FP-context refusal.
+The [v7 block drain experiment](docs/qualification/receiver.md#vmm-block-drain-observations) lets the trusted controller poll a VMM generation before requesting another suspension. It changes neither the exported guest state nor the conditions for admission.
+The [quorum timing check](docs/qualification/receiver.md#quorum-transaction-exit-waits) records the local exit wait and validates the direct transfer transaction sequence through dispatch intent.
+Optional [guest shell counters](docs/qualification/receiver.md#guest-shell-counters-on-direct-migration) sample the HTTP job within the controlled Buildroot workload.
+Its [private relay](docs/qualification/standby.md#cumulative-download-acknowledgement-and-receiver-scheduling) correlates download acknowledgement and close with callback startup and optional host CPU measurements.
+The [live FP diagnostic](docs/qualification/receiver.md#live-fp-state) exposed
+loss of Q0 through Q31, FPCR and FPSR during independent v5 handoff.
+The v6 positive control restricts capture to a fixed probe loop.
+The [v7 experiment](docs/qualification/receiver.md#address-independent-el0-handoff)
+accepts aligned AArch64 EL0 cuts without a workload signature and checks
+register state on the guest TCB before activation. An asserted unmasked
+virtual timer at source capture requires another suspension attempt.
+The [IRQ retry probe](docs/qualification/volume.md#source-interrupt-retries)
+observes the source GIC shadow during a stopped v7 export. It varies
+only the host wait after resuming an occupied source. The controller
+cannot clear a pending interrupt or admit a cut using this hint.
+An [optional timer wait](docs/qualification/volume.md#v7-timer-maintenance)
+uses the first successfully handled virtual timer maintenance fault
+after a refused source resumes. It provides timing evidence inside the
+existing private QEMU boundary. It grants no access to the receiver.
+Console RX and TX share a level interrupt. The emulated device retains
+the queue cause when the virtual GIC already holds the interrupt. The
+Arm MMIO acknowledgment callback reasserts any outstanding level after
+the previous list slot is released. See [console checks](docs/qualification/volume.md#console-interrupt-coalescing).
+The [supervised clock profile](docs/qualification/volume.md#guest-clock-under-supervised-timer-pressure)
+preserves the guest's initial monotonic sample through worker loss.
+The supervisor compares the guest process counters after recovery.
+The clock evidence is diagnostic and never authorizes ownership.
+An [optional Linux test process](docs/qualification/volume.md#guest-timer-pressure-and-fin-loss)
+exercises timer wakeups across the cut. A private relay fault can
+withhold a single FIN acknowledgment. The observer compares TCP
+sequence numbers locally and exports aggregate retry timing.
+The [offline loader](docs/qualification/receiver.md#retain-and-inspect-a-complete-v7-guest-cut)
+can also check the original v7 guest cut on a fresh board. It runs a
+bounded register-transfer routine without activating the workload.
+The [direct pre-copy archive](docs/qualification/receiver.md#archive-a-staged-direct-v7-transfer) can also reconstruct that guest-only package from the paused receiver before ownership transfer.
+The snapshot carries no authority to write or run. Kernel-mode cuts,
+untrusted workloads and physical migration remain unqualified.
+The [planned live series](docs/qualification/dec21/live-migration/README.md) checks bounded pre-copy, retained TCP, disk visibility, timer progress and ownership before dispatch under concurrent guest writes.
+The [ARM live repair series](docs/qualification/dec24/live-repair/README.md#synchronous-startup-results) checks one full RAM repair on a paused QEMU receiver before commit. Timing evidence applies only to the measured Buildroot profile on one Linux host.
+The [management guest](docs/qualification/dec21/management/README.md) provides an out-of-band SSH root shell for EFI and runtime diagnostics. Only the ARM virt runtime profile attaches the private command UART.
+The [staged v7 recovery trial](docs/qualification/receiver.md#staged-v7-register-recovery)
+allows one pre-admitted spare after a damaged register readback.
+The controller reaps the rejected board and verifies the original
+fence and reservation before importing the same cut on the spare.
+This trial requires a surviving controller and an intact local cut.
+The [bounded reload experiment](docs/qualification/receiver.md#reload-after-two-rejected-register-banks)
+can reuse the vacated reservation after both receiver processes have
+exited. A one-use quorum transition from staged-1 to reloading-1
+prevents the earlier commit path. The trusted controller verifies
+a private snapshot against the fenced cut and boots a fresh board
+with an isolated NIC. Only matching readback and target-2 ownership
+allow connection and execution. No lease expiry enables a restart.
+When both reload and retention are requested, the controller
+[publishes a second copy](docs/qualification/receiver.md#retention-during-reload)
+of the fenced cut before corrupting the test receivers. The recovery
+copy stays in scratch. The retained copy survives scratch cleanup
+and supports stopped inspection only. Both depend on trusted local
+storage and can be lost together.
+The [import mailbox](docs/qualification/receiver.md#receiver-publication-order)
+can carry the next request as soon as the VMM publishes a response.
+Import and re-export retain their own completion status locally.
+In [v7 storage recovery](docs/qualification/volume.md#recovery-state-integrity),
+the isolated receiver samples the stopped guest again after ownership
+commit. Only the trusted FP capture stub receives guest CPU time during
+this check. The controller verifies the translated timer, CPU, FP,
+device and interrupt state, then scans guest RAM before granting writes.
+The [timed recovery experiment](docs/qualification/volume.md#timing-recovery-from-a-storage-grant)
+overlaps private checkpoint file preparation with storage retirement.
+A direct transfer keeps the RAM descriptor pending until custody checks
+pass. The optional shorter VMM scheduling period preserves its CPU share
+and leaves the guest's period unchanged.
+If clean suspension attempts run out before fencing, the controller
+reaps both receivers, checks the resumed source and releases the
+cancelled owner and its spare reservation in one transaction.
+The [v5 receiver](docs/qualification/queue-cut.md) validates posted writable
+buffers, restores the console receive cursor and checks network identity.
+It rejects occupied hardware interrupt slots. The separate
+[independent execution experiment](docs/qualification/execution.md) starts
+the transferred Buildroot shell in a fresh seL4 VMM. The
+[prepared receiver](docs/qualification/standby.md) can overlap blank
+board startup with source execution while keeping the receiver isolated
+until ownership commit. An optional third 2 GiB slot keeps another
+blank receiver paused through the first receiver’s staged loss. Only
+the surviving receiver may activate after fencing. The private
+[HTTP relay](docs/qualification/standby.md#timing-the-split-http-transaction)
+records bounded timing metadata for this guest after commit. Whole-board handoff
+remains a separate control. These profiles do not change
+the release descriptor or qualify physical deployment.
+The [post-v0.8 qualification audit](docs/qualification/audit.md) records
+the tested variants, authority matrix, failure modes and source boundaries.
+The [rebuild procedure](docs/qualification/runbook.md) fixes diagnostic image metadata and remaps compiler paths. The [qualification ledger](docs/qualification/results.md) is separate from
+the release record. Its UEFI media install only the generic PC99 diagnostic.
+Only that diagnostic build lets root paint a fixed startup pattern through
+the firmware framebuffer after manifest verification and five successful
+TCB starts. The [PC99 service diagnostic](docs/qualification/runbook.md#pc99-service-diagnostic)
+adds a sixth PD. Its distinct pattern requires a badged completion report
+after 128 entropy service calls, client suspension and deletion of both
+client endpoint slots. Root trusts the signed test client to count replies.
+The [revocation profile](docs/qualification/runbook.md#pc99-revocation-diagnostic)
+keeps the client blocked until the service slot is deleted. Before painting
+32 bars, root requires a report of a failed retry and independently checks
+a badged kernel fault for an unmapped user write. Neither profile gives
+the client display access. See [the authority limits](docs/TCB.md#pc99-revocation-diagnostic).
+The [survivor profile](docs/qualification/runbook.md#pc99-survivor-and-portable-kit)
+adds a lower-priority client with one private page at the same numerical
+address. The first client cannot write there. Root measures consumption
+on the first client's scheduling context and checks the second client's
+progress before and after the fault. This is a short diagnostic protocol
+with external timeout and no in-place domain reuse.
+A separate [PC99 recreation test](docs/qualification/runbook.md#pc99-client-recreation-gate)
+brings up the same signed client three times in a fixed 2 MiB reserve.
+Root checks an allocation refusal, revokes the reserve, checks slot
+clearance and retypes the full region between launches. A second
+client tests stale and absent authority before each service batch.
+Its final port read must fault. The [trust boundary](docs/TCB.md#pc99-bounded-recreation)
+includes the signed test clients and external host. Only the standalone
+QEMU test uses this profile.
+See the [display test and limits](docs/qualification/runbook.md#pc99-display-check).
+Its three-member control store and whole-board QEMU handoff are host tools.
+The [offline boot installer](docs/qualification/runbook.md#install-the-two-boot-environments-offline)
+creates new target-sized regular files for the PC99 and Pi diagnostic
+compositions. It regenerates the GPT for the selected PC disk geometry
+and retains the Pi firmware partition. The build host verifies the
+boot partitions before publishing the pair. Node enrollment, durable
+workload storage and membership remain outside these images.
+The [diagnostic UEFI writer](docs/qualification/runbook.md#verified-body-before-boot-header) holds the enrollment page until it has compared the flushed body with every packed record and every expected zero. A separate host check hashes the entire installed disk.
+The [flush error tests](docs/qualification/runbook.md#firmware-flush-faults) distinguish retained enrollment from an uncertain final header. Even two successful firmware flushes and a matching header read establish only the observed bytes.
+The portable kit bundles the two compressed disks, their receipt and a
+pinned U-Boot reader for ARM virt. It is published only after rehearsal
+from a private copy. The reader loads and checks bytes from the Pi FAT
+partition. The actual Pi firmware path is still a hardware gate.
+The [portable admission lab](docs/qualification/dec26/portable-cold/)
+can also restart local membership from its pinned PC99 disk and a separate
+empty Arm virt image. Its Linux operator retains the voter directories,
+credentials and process custody across cold launches.
+
+The [ARM diagnostic supervisor](docs/qualification/arm-checkpoint.md#supervised-fault-probes) checks two kernel faults, requires progress against a budgeted CPU-bound child and suspends that child during the worker IPC test. It retires the worker’s service access, checks a write fault against a preallocated successor’s private page and transfers a cleared service slot to the successor on a separate channel. A separate budgeted collector reads bounded observer events by protected call. The [collector pressure test](docs/qualification/arm-checkpoint.md#continuous-collector) exercises CPU interference from this reader. The [network rollback suite](docs/qualification/runbook.md#candidate-image-rollback) keeps the host controller fixed while replacing complete AArch64 images.
+The opt-in [Intel early console](docs/qualification/arm-checkpoint.md#intel-early-console-follow-up) mirrors bounded output to the existing guest serial endpoint.
+The [Intel PCI profile](docs/qualification/pci.md) boots the Rocky 9.9 installer and NixOS media with guest-only console, block and network functions. Both have interactive probes. [Installed roots](docs/qualification/dec23/guest-disk/README.md) use private writable disks and externally supplied kernels and initrds. The SSH probes trust per-run host keys and use a separate loopback forward from management. The [Rocky and NixOS EFI trials](docs/qualification/dec24/disk-efi/README.md) start GRUB from an appended FAT partition and load the installed kernel and initramfs without external boot blobs. The [Rocky kernel trial](docs/qualification/dec24/rocky-kernel/README.md)
+keeps two guest kernels and a fixed GRUB selector. It verified a new
+initramfs with the console driver and a return to the original kernel
+on the same disk. Physical acceptance remains open.
+The [cold EFI transfer](docs/qualification/dec24/efi-transfer/README.md) requires an acknowledged guest shutdown before the supervisor retires the local launch path. A new VMX process boots the verified receiver disk. The original process, guest RAM, TCP sessions and device state do not resume.
+The [EFI fencing test](docs/qualification/dec24/efi-fence/README.md) removes the source NBD grant under the provider I/O lock before disk copy. A retained client must fail before transfer and after destination shutdown. The local supervisor remains trusted.
+The single-vCPU PCI guest can request ACPI S5. The VMM parks the guest and reports through seL4. A separate driver notification reports dual-media initialization on the qualification board. [PCI details](docs/qualification/pci.md#poweroff-and-secondary-disk-qualification) describe the authority and shutdown boundary.
+The [writer experiment](docs/qualification/writer.md) resumes a periodic guest disk writer across two independent, same-host AArch64 seL4 boards. It requires private host access to both VMMs and disks.
+The deployed VMM cannot export an individual guest to another host.
+The [PL011 transmit path](docs/qualification/dec24/trace-uart/README.md) bounds blocked flag reads, reports partial FIFO acceptance and preserves configuration on a busy timeout. Serial enqueue does not guarantee delivery.
+The Arm serial service gets 5 ms per 500 ms. The [ordinary child test](docs/qualification/dec25/trace-ordinary/README.md) gives its requester 2.5 ms per 250 ms. Each retains 1% with a separate scheduling context. Explicit receiver and pressure profiles keep their own reservations.
+The [Arm UART input test](docs/qualification/dec24/trace-donate/README.md) checks two interrupt-driven bursts. The driver recognizes the dedicated notification by badge before interpreting message length.
+The [PL011 virtual port label](docs/qualification/dec26/serial-labels/)
+shows the full decimal port number on nonzero ports. Port zero remains
+raw. Neither label nor payload proves sender identity.
+The PL011 service now binds each open slot to the full caller badge and
+checks [the full IPC header](docs/qualification/dec24/serial-header/README.md) before dispatch. Arm diagnostic clients share
+the output stream. Each has its own [staging page](docs/qualification/dec24/serial-pages/README.md).
+Only designated test images grant input or configuration to specific callers.
+The driver [limits each receive pass](docs/qualification/dec24/serial-overflow/README.md) and reports software drops independently for each subscribed slot.
+The [open limit](docs/qualification/dec24/serial-quota/README.md) counts
+all ports together per caller badge and reserves capacity for diagnostics.
+The child test checks peer
+responses while its own object pool is exhausted.
+The [serial timing probe](docs/qualification/dec24/serial/README.md)
+separates elapsed IPC, validation and publication, and notification time
+for each mode’s slowest sample. These intervals include time off CPU.
+The [paired image](docs/qualification/dec24/trace-rank/README.md) also reports the phases of the individual request that sets p99 in each mode. The host checks generation order and ties against all 100 samples. This diagnostic adds no authority or new clock reads.
+The [short-period stress image](docs/qualification/dec24/peer-pressure/README.md)
+uses 5 ms per 500 ms for both the test parent and serial service.
+The label “short” refers to the original one-second scheduling period.
+The [paired trace experiment](docs/qualification/dec24/trace-paired/README.md)
+uses one notification for two records in a finite producer. The existing
+collector and normal notification policy are unchanged. Both 30-boot
+profiles missed the tracing cost targets. In [three diagnostic boots](docs/qualification/dec24/trace-phases/README.md),
+most batch time elapsed before notification. The breakdown includes
+ordinary service work and does not isolate the extra cost of tracing.
+The [scheduler probe](docs/qualification/dec24/trace-scheduler/README.md) counted release queue and idle events during both plain and traced requests. Its host access is confined to disposable diagnostic runs.
+The [role-specific probe](docs/qualification/dec24/trace-identity/README.md) correlates release enqueue events with three fixed scheduling binds inside a single private QEMU process. No protection domain gains register or scheduler access.
+The [release wait probe](docs/qualification/dec24/trace-wait/README.md) pairs queue entry with wakeup and dispatch around the direct call. In three private QEMU boots, both the requester and serial service exhibited release waits over 25 ms. Host times include QEMU descheduling.
+
 This document describes the implemented system and its supported composition
 boundaries. It replaces the original March 2026 vision document, which remains
 in Git history. Review and update this design for every release, including
@@ -134,6 +419,25 @@ protocols are class-specific; use the contract and pump implementation rather
 than assuming that an endpoint NBSend is a persistent notification. Badge
 checks constrain attachment identities independently of page isolation.
 
+Root grants the NIC driver a send-only notification for host RX.
+Driver and client wake bits may arrive together at the network mux.
+After a nonempty RAW_RECV reply, the mux owns a read-only view of the
+frame until it calls RAW_RECV again on that handle or closes it. The
+driver keeps the returned bytes intact across interrupts. When the
+FIFO runs out of space it counts a per-client drop. An empty FIFO can
+rewind at the next receive. The [ownership test](tests/platform/test_net_host_fanout.c)
+delivers a second packet before the consumer loads the first one.
+The driver acknowledges MMIO status before draining the used ring.
+On ARM the virtio network device keeps a single level asserted for
+queue and carrier causes while its virtual IRQ occupies a list register.
+The [receiver experiment](docs/qualification/standby.md#receiver-network-irq-timing)
+checks this path in a reconstituted single-vCPU guest.
+The [receiver scheduling experiment](docs/qualification/dec24/guest-period/README.md)
+reserves 36% for primary guest execution in 10 ms periods and 3%
+for each network service in 20 ms periods. Initial allocation and subsequent configuration
+use the same per-client contract. Ordinary images retain their
+existing scheduling parameters.
+
 ## 4. VNET v2 routing and durable intent
 
 VNET lives inside `net_virt` and introduces no hardware-owning PD. Its bounded
@@ -161,8 +465,14 @@ binding/carrier are separate states.
 
 The graph is bounded to 96 records and the current provisioned queue set.
 Addresses may overlap across VRFs. Forwarding includes IPv4 next-hop resolution,
-TTL/checksum handling and source-prefix enforcement. Physical uplinks, NAT,
-DHCP/DNS, ACLs, IPv6, overlays, dynamic routing and HA remain outside this
+TTL/checksum handling and source-prefix enforcement.
+Stateless IPv4 ACLs attach to ports, RIFs and VRFs in either direction.
+Source authorization precedes ingress policy. Delivery requires every
+applicable list to allow the packet. Decision counts are revision-scoped.
+Fixed DHCP reservations bind explicit source grants to a port. Local DNS A
+records bind to a RIF. Both use existing queues and the durable graph.
+Physical uplinks, NAT, dynamic DHCP pools, DNS forwarding, IPv6, overlays,
+dynamic routing and HA remain outside this
 release. Legacy networking remains the default without managed boot or an
 explicit boot graph. V2 replaces the v1 API and boot layout, requiring rebuilt
 callers and converted policies. There is no automatic v1 import.
@@ -198,6 +508,101 @@ checks normal boot flags and a console login after rc startup. Both run declared
 SSH terminal, identity, filesystem/process, network and package checks. FreeBSD's
 DVD root and bounded writable RAM mounts remain ephemeral live media.
 
+The [compute pool fixture](docs/qualification/dec26/cm5-sel4/) places one
+Linux worker behind the primary VMM. Its private QEMU link terminates at
+net_pd. The guest process authenticates to the external coordinator with
+a disposable slot credential. The guest kernel retains access to that key.
+TLS membership conveys no seL4 capability. Native compute admission and
+accelerator isolation remain outside this test.
+
+The [TLS coordinator](docs/qualification/dec26/cm5-members/) requires
+one DNS role per leaf and a different public key per role. It keeps each
+successful enrollment across socket loss. A checkpointed job publishes
+its ordered certificate fingerprints and a [random job ID](docs/qualification/dec26/cm5-job-records/)
+before dispatching work. V2 binds both tile and revocation records to
+that ID. Whole-directory clones share an identity and still need external
+fencing. V1 jobs require their original executable. On restart
+the coordinator checks its own certificate before listening and each
+worker's credential before sending a welcome. Initial enrollment trusts
+the job CA. The roster cannot determine how many physical boards hold keys.
+The Linux TLS pool [checks certificate dates](docs/qualification/dec26/cm5-expiry/)
+again at work boundaries. A stopped worker can lose authority during an
+assignment. Only pure work can be retried after its connection closes.
+The [signed list profile](docs/qualification/dec26/cm5-revoke/) adds
+local revocation checks to both sides of TLS. A checkpointed coordinator
+persists the latest verified list number and digest. The management
+environment must deliver fresh lists independently to every member.
+Policy refresh and application verification can block. The TLS runtime
+[checks elapsed time again](docs/qualification/dec26/cm5-deadlines/)
+before dispatch, execution and result acceptance. A retry can overlap
+with work that already started on a disconnected worker.
+
+The [mixed Vulkan experiment](docs/qualification/dec26/cm5-sel4-vulkan/)
+uses a one-vCPU Linux guest as one of six workers. Mesa executes the
+shader on its CPU. Each VM logs its own tile ranges and attempts. A
+host checker compares those records to the coordinator's credit for
+each worker. Reissuing a pure tile recovers the result after board loss.
+The failed VM and its private state are discarded.
+
+A [late completion](docs/qualification/dec26/cm5-late/) keeps the
+worker connected. Its Linux supervisor must reap the child before it
+reports expiry. A clean exit observed too late grants no authority to
+publish data or admit a worker. The coordinator can reissue only the
+affected pure tile within the existing one-retry budget.
+
+Hosted Vulkan workers must [verify a full shader dispatch](docs/qualification/dec26/cm5-shader-admission/)
+before joining or rejoining. The application supplies inputs and expected
+words without seeing topology. A passing vector gives no guarantee for
+other inputs. The coordinator independently verifies returned tiles before
+credit. This check assumes trusted local executables and drivers.
+
+The separate [native CPU fixture](docs/qualification/dec26/cm5-native/)
+links the stencil application into a test parent and its pure transform
+into a one-page seL4 child image. The parent schedules one tile at a
+time, withdraws the child mapping before checking the reply and revokes
+the allocation pool between generations. A local notification completes
+each assignment. There is no network endpoint in the child.
+
+The [six-board native pool](docs/qualification/dec26/cm5-native-pool/)
+connects that handoff to a Linux coordinator through six trusted gateways.
+Each gateway terminates one mutually authenticated TLS connection and
+owns one private QEMU UART socket. The parent accepts bounded stencil
+requests via serial IPC, spawns a fresh child per tile, withdraws the
+frame and revokes the child pool before returning the result. No capability
+crosses the network. This test runs six independent seL4 kernels on one
+host. Native Ethernet admission and device assignment remain unqualified.
+
+The [native range check](docs/qualification/dec26/cm5-parent-ranges/)
+keeps up to 24 disjoint intervals per map inside each parent. A new
+sequence number cannot authorize a second execution of an overlapping
+range there. Moving work to a different board after a lost reply can
+still cause a second execution.
+
+An [Ethernet test image](docs/qualification/dec26/cm5-ethernet/)
+replaces each UART data connection with a private QEMU Ethernet link.
+The same parent uses native client 2 through net_virt and net_pd.
+The UART records independent receipts. A host verifier reconstructs
+every expected Ethernet frame and checks captures on all six links.
+The last hop still depends on trusted local gateways.
+
+In the [parent isolation suite](docs/qualification/dec26/cm5-parent-faults/)
+each board completes the network workload before a compiled forbidden
+load or store. Root checks the resulting seL4 data fault directly on
+the parent. These test images terminate after the probe.
+
+The [signed Ethernet variant](docs/qualification/dec26/cm5-auth/)
+adds per-boot Ed25519 identities to this final hop. The trusted launcher
+provisions each parent through a private UART and its gateway through an
+anonymous pipe. The parent authenticates the private copy of a request
+before dispatch. Each reply is bound to the same slot and transport
+number. The gateway requires a verified exchange before joining the TLS
+pool. Signatures leave synthetic inputs and results visible on the wire.
+The [gateway loss test](docs/qualification/dec26/cm5-unacked/) cuts the
+trusted gateway after it verifies a native result and before it forwards
+that result to the coordinator. The scheduler may run the same pure tile
+on another board. Native executions and coordinator credits are counted
+separately. A retry cannot establish exclusive ownership of writable state.
+
 The VNET routing fixtures are two Linux kernels booted into initramfs shells.
 Their routing proof is separate from Debian/FreeBSD multi-user acceptance and
 does not establish FreeBSD VNET routing. Historical managed Debian and scoped
@@ -209,6 +614,19 @@ every guest or FreeBSD reconstruction.
 AArch64 logging uses a private 4 KiB ring per participating client, read-only
 root-supplied identity/configuration, and a send-only drain notification.
 `log_drain` alone maps the combined log region and drains to the serial driver.
+The PL011 mux accepts up to 319 bytes per call from the root-configured
+collector badge so each formatted line fits in one request. Other writers
+retain the 256-byte limit. Upgrade the driver and drain together. A stalled
+UART can still emit a partial line, and debug output outside the mux is
+outside this serialization boundary.
+With a confirmed open slot and no pending loss report, the collector
+[formats the tagged line in its TX slot](docs/qualification/dec25/trace-slot-output/README.md).
+It waits for the write reply before reusing that space. During channel
+setup or loss reporting it keeps the next line in a private buffer.
+Ring version 3 counts incomplete appends in the second header word and
+preserves the page size. A notification prompts a bounded scan. The drain
+attributes the reported count to the configured slot. Upgrade all producers,
+root and drain together. The counter can wrap or be falsified by a writer.
 Caller-provided text remains untrusted. Bounded draining and fault probes do not
 establish lossless delivery or fairness under arbitrary malicious load. Other
 architectures retain their documented reduced paths.
@@ -248,6 +666,7 @@ unchanged SDK baseline ships with its original v0.7.0 provenance archive.
 | Scope | Evidence and limit |
 | --- | --- |
 | AArch64 OS and virtual I/O | Release gate: boot, host tests, guest net/block/console, authorization, observations, image verification, capability and fault-ring checks |
+| ARM64 v7 source block service periods | [Private QEMU trials](docs/qualification/receiver.md#source-storage-scheduling) vary refill cadence during fenced guest pre-copy. The normal boot profile is unchanged. |
 | VNET routing/control | Release gate: real CC/seL4 CRUD and two Linux fixtures; TTL 63, independent route edits, isolation, carrier, reboot/replay and reconstruction with fresh queues |
 | Debian/FreeBSD multi-user | Release `make demo-test`: concurrent authenticated SSH and every declared functional assertion; ephemeral FreeBSD root |
 | Generic x86 | Dedicated root-task/PD boot and signed-image checks; distinct from VMX guest execution |

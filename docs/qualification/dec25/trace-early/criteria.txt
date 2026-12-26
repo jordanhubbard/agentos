@@ -1,0 +1,8 @@
+Baseline 6385d083. Same 4% reservations, full STATUS frame checks, 60 chunks,
+ordered payloads, instrumented and plain workloads, 32 drops, restart,
+one-second end-to-end deadline and strict rate/p99 losses below 5/10%.
+At most one additional notification in the traced batch at decision
+0,16,32 or 48 once direct age reaches 100 ms. Never charge work to the
+plain batch. Record the notification and direct tail before publishing
+the batch. Require observed early consumption and all costs in three
+candidate pilots to consider promotion. Run A B B A A B on CPUs 20-23.

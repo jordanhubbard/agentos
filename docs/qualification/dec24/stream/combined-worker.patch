@@ -1,0 +1,170 @@
+diff --git a/tools/management/guest_io.h b/tools/management/guest_io.h
+index 186ee9ad25..8aa6c86302 100644
+--- a/tools/management/guest_io.h
++++ b/tools/management/guest_io.h
+@@ -23,14 +23,14 @@ static int tls_data(SSL *s, void *buf, size_t size, int sending)
+ // The private virtual switch accepts only the bytes returned by the
+ // publication VM. One frame per authenticated operation. A zero length
+ // reply explicitly refuses the frame, including over retained streams.
+-enum { FRAME = 6, MAX_FRAME = 16384 };
++enum { FRAME = 6, FRAME_STREAM = 23, MAX_FRAME = 16384 };
+ static int live_io;
+-static void publish_frame(SSL *s, unsigned lane, unsigned len)
++static int publish_frame(SSL *s, unsigned lane, unsigned len)
+ {
+     unsigned char frame[MAX_FRAME];
+     if (!live_io || disk >= 0 || len < 14 || len > sizeof frame ||
+         !tls_data(s, frame, len, 0))
+-        return;
++        return 0;
+     uint32_t result = 0;
+     if (active == lane + 1) {
+         ++accepted[lane];
+@@ -38,14 +38,50 @@ static void publish_frame(SSL *s, unsigned lane, unsigned len)
+     } else {
+         ++blocked[lane];
+     }
+-    if (tls_data(s, &result, sizeof result, 1) && result)
+-        (void)tls_data(s, frame, len, 1);
++    return tls_data(s, &result, sizeof result, 1) &&
++           (!result || tls_data(s, frame, len, 1));
++}
++
++// Live NBD writes carry 1..16 contiguous sectors. The operation encodes
++// the count so an untrusted frame cannot supply an arbitrary byte size.
++enum { WRITE_BASE = 6, WRITE_LIMIT = 16 };
++static unsigned extent_count(unsigned op)
++{
++    return op > WRITE_BASE && op <= WRITE_BASE + WRITE_LIMIT ? op - WRITE_BASE : 0;
++}
++static int valid_extent(unsigned sector, unsigned count)
++{
++    return count && count <= WRITE_LIMIT && sector <= GUEST_SECTORS - count;
++}
++static void write_extent(SSL *s, unsigned lane, unsigned sector, unsigned count)
++{
++    unsigned char data[WRITE_LIMIT * SECTOR];
++    unsigned len = count * SECTOR;
++    uint32_t reply = UINT32_MAX;
++    if (!live_io || disk < 0 || !count || count > WRITE_LIMIT || !tls_data(s, data, len, 0))
++        return;
++    if (valid_extent(sector, count)) {
++        if (active == lane + 1) {
++            if (pwrite(disk, data, len, (COUNT + sector) * SECTOR) != len || fdatasync(disk))
++                err(1, "extent write");
++            ++accepted[lane];
++            reply = htonl(lane + 1);
++        } else {
++            ++blocked[lane];
++            ++blocked_writes[lane];
++        }
++    }
++    (void)tls_data(s, &reply, sizeof reply, 1);
+ }
+ 
+ // The caller serializes requests with grant and seal. Only a credential
+ // bound to the active epoch may see or alter the fixed guest region.
+ static void guest_request(SSL *s, unsigned lane, uint32_t op, uint32_t sector)
+ {
++    if (extent_count(op)) {
++        write_extent(s, lane, sector, extent_count(op));
++        return;
++    }
+     if (op == FRAME) {
+         publish_frame(s, lane, sector);
+         return;
+@@ -84,15 +120,17 @@ done:
+ static int request_data(unsigned op, unsigned sector, unsigned char data[SECTOR])
+ {
+     unsigned lane = op == FETCH;
++    unsigned count = extent_count(op);
++    unsigned written = count ? count * SECTOR : op == BLOCK_WRITE ? SECTOR : 0;
+     int fd = endpoint(1 + 2 * lane + role, 0);
+     SSL *s = session(fd, lane);
+     uint32_t req[] = {htonl(op), htonl(sector)}, reply;
+     if (!s || !tls_data(s, req, sizeof req, 1) ||
+-        (op == BLOCK_WRITE && !tls_data(s, data, SECTOR, 1)) ||
++        (written && !tls_data(s, data, written, 1)) ||
+         !tls_data(s, &reply, sizeof reply, 0))
+         errx(1, "guest transport");
+     if (reply != UINT32_MAX &&
+-        (ntohl(reply) != role + 1 || (op != BLOCK_WRITE && !tls_data(s, data, SECTOR, 0))))
++        (ntohl(reply) != role + 1 || (!written && !tls_data(s, data, SECTOR, 0))))
+         errx(1, "invalid guest reply");
+     SSL_free(s);
+     close(fd);
+@@ -146,7 +184,15 @@ static void blocks(int fd)
+         if (cmd == 1)
+             channel_io(fd, bytes, len, 0);
+         int ok = cmd != 3 || call(0, QUERY, 0, 0) != UINT32_MAX;
+-        for (unsigned i = 0; ok && i < len; i += SECTOR) {
++        unsigned i = 0;
++        while (ok && live_io && cmd == 1 && i < len) {
++            unsigned count = (len - i) / SECTOR;
++            if (count > WRITE_LIMIT)
++                count = WRITE_LIMIT;
++            ok = request_data(WRITE_BASE + count, (offset + i) / SECTOR, bytes + i);
++            i += count * SECTOR;
++        }
++        for (; ok && i < len; i += SECTOR) {
+             if (cmd == 1)
+                 memcpy(data, bytes + i, SECTOR);
+             ok = request_data(cmd ? BLOCK_WRITE : BLOCK_READ, (offset + i) / SECTOR, data);
+@@ -188,15 +234,21 @@ static void http(int fd)
+     }
+ }
+ 
+-static uint32_t request_frame(unsigned char *frame, unsigned n)
++static uint32_t exchange_frame(SSL *s, unsigned op, unsigned char *frame, unsigned n)
+ {
+-    uint32_t request[2] = {htonl(FRAME), htonl(n)}, reply;
+-    int fd = endpoint(3 + role, 0);
+-    SSL *s = session(fd, 1);
++    uint32_t request[2] = {htonl(op), htonl(n)}, reply;
+     if (!s || !tls_data(s, request, sizeof request, 1) ||
+         !tls_data(s, frame, n, 1) || !tls_data(s, &reply, 4, 0) ||
+         (reply && (reply != request[1] || !tls_data(s, frame, n, 0))))
+         errx(1, "frame transport");
++    return reply;
++}
++
++static uint32_t request_frame(unsigned char *frame, unsigned n)
++{
++    int fd = endpoint(3 + role, 0);
++    SSL *s = session(fd, 1);
++    uint32_t reply = exchange_frame(s, FRAME, frame, n);
+     SSL_free(s);
+     close(fd);
+     return reply;
+@@ -208,7 +260,7 @@ static uint32_t request_frame(unsigned char *frame, unsigned n)
+ static void stale_io(void)
+ {
+     unsigned char data[SECTOR] = {0xff};
+-    if (request_data(BLOCK_WRITE, GUEST_SECTORS - 1, data) ||
++    if (request_data(WRITE_BASE + 1, GUEST_SECTORS - 1, data) ||
+         request_data(BLOCK_READ, GUEST_SECTORS - 1, data) ||
+         request_frame(data, 14))
+         errx(1, "stale worker admitted");
+@@ -216,6 +268,7 @@ static void stale_io(void)
+ 
+ static void frames(int port_fd)
+ {
++    SSL *stream = NULL;
+     for (;;) {
+         unsigned char frame[MAX_FRAME];
+         uint32_t len;
+@@ -224,7 +277,13 @@ static void frames(int port_fd)
+         if (n < 14 || n > sizeof frame)
+             return;
+         channel_io(port_fd, frame, n, 0);
+-        uint32_t reply = request_frame(frame, n);
++        if (!stream) {
++            int fd = endpoint(3 + role, 0);
++            if (setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &(int){1}, sizeof(int)))
++                err(1, "stream socket");
++            stream = session(fd, 1);
++        }
++        uint32_t reply = exchange_frame(stream, FRAME_STREAM, frame, n);
+         channel_io(port_fd, &reply, 4, 1);
+         if (reply)
+             channel_io(port_fd, frame, n, 1);

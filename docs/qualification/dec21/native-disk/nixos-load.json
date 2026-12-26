@@ -1,0 +1,20 @@
+{
+  "elapsed_ms": 141333,
+  "error": null,
+  "evidence": {
+    "console_sha256": "b199785784bb30cf7b84bfe8596b92e3e59aee27440a00cde3bdbc862db3b6bb",
+    "last": {
+      "cycle_ms": 1663,
+      "elapsed_ms": 60195,
+      "guest_uptime_s": 115.24,
+      "seq": 72
+    },
+    "profile": "nixos-amd64-pci.toml",
+    "samples_sha256": "d0e562d0ba7e458ddcca60d069ee4cb181caee45c90a68a44667f1b7408768b8",
+    "scope": "Intel VMX PCI media load",
+    "seconds_requested": 60
+  },
+  "passed": true,
+  "schema": 1,
+  "suite": "nixos-load"
+}

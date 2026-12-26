@@ -1,0 +1,12 @@
+diff --git a/kernel/agentos-root-task/Makefile b/kernel/agentos-root-task/Makefile
+index 04d30852fa..14cd626edc 100644
+--- a/kernel/agentos-root-task/Makefile
++++ b/kernel/agentos-root-task/Makefile
+@@ -1189,6 +1189,7 @@ ifdef CHILD_SPAWN_TEST
+     CFLAGS += -DAGENTOS_TRACE_BATCH=1
+     ifeq ($(CHILD_SPAWN_TEST),4)
+       CFLAGS += -DAGENTOS_TRACE_PAIRED=1
++      CFLAGS_ROOT_TASK += -DAGENTOS_TRACE_PAIRED=1
+     endif
+   else ifeq ($(CHILD_SPAWN_TEST),3)
+     CFLAGS_ROOT_TASK += -DAGENTOS_CHILD_SHORT=1

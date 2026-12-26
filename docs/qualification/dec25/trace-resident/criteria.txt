@@ -1,0 +1,9 @@
+7465f9f8. Test whether front-loading host backing for all 2 GiB
+reduces long IPC and passes all six ordinary cost limits. Same TCG,
+release kernel, pressure, clocks, deadline, authority and schedule.
+Run lazy/pre, pre/lazy, lazy/pre. One ordinary launch at a time.
+Compare images and keep all failed trials. Require 3/3 protocol and
+cost passes before considering any change for 30-boot qualification.
+Separately observe vCPU page faults, switches and seL4 Call/ReplyRecv
+budget checks across 200 direct windows per boot. Reconcile intervals
+to guest counter samples without using plugin boots for qualification.

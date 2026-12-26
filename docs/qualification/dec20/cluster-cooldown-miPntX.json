@@ -1,0 +1,22 @@
+{
+  "elapsed_ms": 392719,
+  "error": null,
+  "evidence": {
+    "cooldown_observed_ms": 321388,
+    "id": "18f312c965815579",
+    "scope": "emulated board, real lease expiry, no reverse launch",
+    "shell": 136,
+    "time": [
+      18.77,
+      29.04,
+      354.51
+    ],
+    "transfer": {
+      "bytes": 216304614,
+      "stop_to_running_ms": 1872
+    }
+  },
+  "passed": true,
+  "schema": 1,
+  "suite": "cluster-cooldown"
+}

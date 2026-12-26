@@ -1,0 +1,1 @@
+Suppress generation 2 Signal. Compare valid prefix with substitution of an approval for generation 1 decision 16. Both must exit nonzero with the same producer deadline and agreeing launcher verdict. Allow only the intact prefix to contribute timing diagnosis.

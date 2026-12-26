@@ -1,0 +1,50 @@
+multi-1 1353157
+-smp
+1
+--
+-accel
+tcg,thread=multi
+Cpus_allowed_list:	4-7
+1353157 qemu-system-aar 128499793 43452317 16855
+1353161 qemu-system-aar 594933 0 7
+1353180 qemu-system-aar 2707688600 14164564 12283
+multi-2 1398959
+-smp
+1
+--
+-accel
+tcg,thread=multi
+Cpus_allowed_list:	4-7
+1398959 qemu-system-aar 34682059 57384 56
+1398960 qemu-system-aar 508089 0 8
+1398961 qemu-system-aar 235578699 663162 35
+single-2 1442473
+-smp
+1
+--
+-accel
+tcg,thread=single
+Cpus_allowed_list:	4-7
+1442473 qemu-system-aar 36544506 2526945 65
+1442544 qemu-system-aar 429085 5764 6
+1442649 qemu-system-aar 269905574 690472 41
+single-3 1485170
+-smp
+1
+--
+-accel
+tcg,thread=single
+Cpus_allowed_list:	4-7
+1485170 qemu-system-aar 37962197 1871753 288
+1485171 qemu-system-aar 646929 0 6
+1485172 qemu-system-aar 962285064 352768 226
+multi-3 1528405
+-smp
+1
+--
+-accel
+tcg,thread=multi
+Cpus_allowed_list:	4-7
+1528405 qemu-system-aar 31398101 2951 38
+1528406 qemu-system-aar 606417 0 7
+1528407 qemu-system-aar 126610344 0 28

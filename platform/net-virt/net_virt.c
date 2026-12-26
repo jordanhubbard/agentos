@@ -12,7 +12,7 @@
  *   guest TX   VMM enqueues tx_active, signals KICK -> net_virt dequeues,
  *              copies the frame into net_pd's per-client slot, Calls
  *              NET_SVC_OP_RAW_SEND, recycles the buffer to tx_free.
- *   guest RX   net_pd NBSends NET_SVC_EVENT_RX_READY  ->  net_virt reserves
+ *   guest RX   net_pd signals the bound notification -> net_virt reserves
  *              an rx_free buffer, Calls NET_SVC_OP_RAW_RECV, copies the frame
  *              in, enqueues rx_active, signals the bound notification of the
  *              owning VMM, which pushes it into the guest virtq.
@@ -21,9 +21,7 @@
  * sDDF-shaped hub pump instead (one client: loopback; several: hub), which
  * is what the emulated-scope proof exercises on a board with no NIC.
  *
- * Guest and native queue notifications remain pending until received.
- * Driver RX_READY still uses endpoint events; before blocking we rescan
- * queues and probe net_pd once more (RAW_RECV polls the host ring).
+ * Guest, native and driver signals remain pending until received.
  */
 
 #include "agentos.h"
@@ -36,6 +34,9 @@
 #include <contracts/net-service/interface.h>
 #include <platform/net_layout.h>
 #include <platform/net_host_layout.h>
+#ifdef AGENTOS_RECEIVER_PATH
+#include <platform/receiver_clock.h>
+#endif
 #include <platform/net_virt_pump.h>
 #include <platform/net_rebind.h>
 #include <platform/vnet.h>
@@ -194,7 +195,7 @@ static void nv_publish_links(void)
 
 static seL4_CPtr vmm_ep_for_slot(uint32_t vmm_slot)
 {
-#ifdef AGENTOS_NATIVE_RUST_TEST
+#if defined(AGENTOS_NATIVE_RUST_TEST) || defined(AGENTOS_TILE_NET)
     if (vmm_slot == NET_VIRT_SLOT_NATIVE) return PD_CNODE_SLOT_NET_NATIVE_NOTIFY;
 #endif
 #if defined(AGENTOS_GUEST_PRIMARY) || defined(AGENTOS_X86_FIRMWARE_RESET)
@@ -302,6 +303,9 @@ static uint32_t nv_rx_from_net_pd(nv_client_t *c)
         nv_copy(c->q.rx_data + (uint32_t)buf.io_or_offset,
                 (const uint8_t *)AGENTOS_NET_SHARED_VA + off, len);
         buf.len = (uint16_t)len;
+#ifdef AGENTOS_RECEIVER_PATH
+        const uint64_t first = c->rx_marked ? 0 : aos_receiver_ticks();
+#endif
         if (aos_net_queue_enqueue(c->q.rx_active, c->q.capacity, buf) != 0) {
             buf.len = 0u;
             (void)aos_net_queue_enqueue(c->q.rx_free, c->q.capacity, buf);
@@ -311,6 +315,11 @@ static uint32_t nv_rx_from_net_pd(nv_client_t *c)
         c->rx_total++;
         if (!c->rx_marked) {
             c->rx_marked = 1u;
+#ifdef AGENTOS_RECEIVER_PATH
+            char stamp[] = "0000000000000000";
+            aos_receiver_hex(stamp, first);
+            nv_log("rx-clock=%s", stamp);
+#endif
             nv_log("RX delivered from net_pd");
         }
     }
@@ -363,11 +372,8 @@ static void nv_service(void)
                 continue; /* Exclusively serviced by the VNET router. */
             } else if (c->hw) {
                 (void)nv_tx_to_net_pd(c);
-                /*
-                 * Always probe once: a RX_READY from net_pd that landed
-                 * while we were busy is dropped, and RAW_RECV polls the host
-                 * ring, so this closes that window before we block.
-                 */
+                /* RAW_RECV polls the host ring. A later arrival keeps
+                 * the driver wake pending until the next receive. */
                 c->rx_pending = 1u;
                 deliver[i] = nv_rx_from_net_pd(c);
             } else {
@@ -637,7 +643,14 @@ static void net_virt_run(seL4_CPtr ep)
         seL4_MessageInfo_t info = seL4_Recv(ep, &badge);
 #endif
         seL4_Word label = seL4_MessageInfo_get_label(info);
-        if (badge && !(badge & ~(NET_VIRT_NATIVE_WAKE_BADGE | NET_VIRT_GUEST_WAKE_MASK))) {
+        if (net_virt_is_wake(badge)) {
+#ifdef AGENTOS_RX_WAKE_TEST
+            static int observed;
+            if (!observed && (badge & NET_VIRT_DRIVER_WAKE_BADGE)) {
+                observed = 1;
+                nv_log("driver notification received after RAW_OPEN");
+            }
+#endif
             nv_service();
             continue;
         }
@@ -721,10 +734,6 @@ static void net_virt_run(seL4_CPtr ep)
             seL4_Reply(reply);
 #endif
             seL4_SetCap(0, seL4_CapNull);
-            continue;
-        }
-        if (label == NET_VIRT_EVENT_KICK || label == NET_SVC_EVENT_RX_READY) {
-            nv_service();
             continue;
         }
         /* Anything else (stray fault labels, unknown events) is ignored. */

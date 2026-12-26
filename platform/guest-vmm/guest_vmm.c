@@ -492,13 +492,43 @@ __attribute__((used)) seL4_Word    microkit_ioports       = 0;
 __attribute__((used)) seL4_Word    microkit_signal_cap    = 0;
 __attribute__((used)) seL4_Word    microkit_signal_msg    = 0;
 
-/* guest_vmm holds only serial_pd's endpoint and transfer-page mapping. */
+/* Synchronous console diagnostics go through serial_pd. */
 static serial_log_t g_vmm_log = {
     .ep = PD_CNODE_SLOT_SERIAL_EP,
 };
 
+#ifdef AGENTOS_RECEIVER_RING
+#include <platform/log_ring.h>
+static bool receiver_ring_active;
+static bool receiver_ring_ready(void)
+{
+    const aos_log_config_t *config = (const void *)AOS_LOG_CONFIG_VA;
+    const aos_log_ring_t *ring = (const void *)AOS_LOG_CLIENT_VA;
+    return config->magic == AOS_LOG_CONFIG_MAGIC && config->version == AOS_LOG_VERSION &&
+           config->role == AOS_LOG_CLIENT && config->slot < config->count &&
+           config->count <= AOS_LOG_CLIENTS && config->clients[config->slot].enabled &&
+           ring->magic == AOS_LOG_MAGIC;
+}
+#endif
+
 void _putchar(char character)
 {
+#ifdef AGENTOS_RECEIVER_RING
+    /* Single producer in the VMM fault loop. A full ring counts lost
+     * writes. Never wait for a UART reply while holding a guest fault. */
+    if (receiver_ring_active) {
+        static char line[256];
+        static unsigned used;
+        line[used++] = character;
+        if (character == '\n' || used == sizeof(line) - 1u) {
+            line[used] = 0;
+            aos_log_ring_write((aos_log_ring_t *)AOS_LOG_CLIENT_VA, line);
+            used = 0;
+            seL4_Signal(AOS_LOG_NOTIFY_CAP);
+        }
+        return;
+    }
+#endif
     serial_log_putc(&g_vmm_log, character);
 }
 
@@ -949,6 +979,16 @@ static bool pl011_fault_handler(size_t vcpu_id, size_t offset, size_t fsr,
     return true;
 }
 
+#ifdef AGENTOS_GUEST_FP_REUSE_TEST
+#include "contracts/guest_export.h"
+static uint64_t guest_counter_hz(void)
+{
+    uint64_t hz;
+    __asm__ volatile("mrs %0, cntfrq_el0" : "=r"(hz));
+    return hz;
+}
+#include "guest_fp.h"
+#endif
 static bool guest_vmm_start_guest(void)
 {
     if (guest_started) {
@@ -960,6 +1000,12 @@ static bool guest_vmm_start_guest(void)
 
     LOG_VMM("  Starting profile guest...\n");
     vcpu_reset(GUEST_BOOT_VCPU_ID);
+#ifdef AGENTOS_GUEST_FP_REUSE_TEST
+    if (!fp_check_generation(false)) {
+        printf("[fp-reuse] fresh check failed\n");
+        return false;
+    }
+#endif
     guest_start(g_guest_kernel_pc, g_guest_boot_plan.dtb_gpa,
                 g_guest_boot_plan.initrd_gpa);
     guest_started = true;
@@ -987,6 +1033,461 @@ static void guest_vmm_lifecycle_timer_snapshot(const char *phase)
            (unsigned)vgic_irq_is_inflight(GUEST_BOOT_VCPU_ID, AOS_VIRTIO_NET_VIRQ));
 }
 
+#ifdef AGENTOS_GUEST_EXPORT_TEST
+#include "contracts/guest_export.h"
+#include <libvmm/virtio/virtio.h>
+#include <libvmm/virtio/mmio.h>
+#include <libvmm/arch/aarch64/vgic/virq.h>
+#include <libvmm/arch/aarch64/vgic/vgic_v2.h>
+#ifndef GIC_V2
+#error Guest export requires GICv2
+#endif
+extern vgic_t vgic;
+#ifdef AGENTOS_GUEST_EXECUTE_TEST
+/* Single VMM loop. Record changes after pumping, plus each network
+ * notification and network maintenance exit, even if state is unchanged. */
+static void record_net_exit(uint8_t reason)
+{
+    rx_trace_t *trace = (void *)EXPORT_DIST_VA;
+    const virtio_device_t *dev = export_net();
+    const vgic_vcpu_t *v = &vgic.vgic_vcpu[0];
+    uint8_t slots = 0;
+    for (unsigned i = 0; i < NUM_LIST_REGS; ++i)
+        if (v->lr_shadow[i].virq == AOS_VIRTIO_NET_VIRQ) slots |= 1u << i;
+    rx_sample_t sample = {
+        .rx = dev->vqs[0].last_idx, .tx = dev->vqs[1].last_idx,
+        .status = dev->regs.InterruptStatus, .slots = slots,
+        .pending = vgic_irq_is_pending(0, AOS_VIRTIO_NET_VIRQ), .reason = reason,
+    };
+    uint32_t n = trace->count;
+    if (n && n <= 255 && !reason) {
+        const rx_sample_t *prev = &trace->samples[n - 1];
+        if (prev->rx == sample.rx && prev->tx == sample.tx && prev->status == sample.status &&
+            prev->slots == slots && prev->pending == sample.pending) return;
+    }
+    if (n >= 255) {
+        if (trace->lost != UINT32_MAX) ++trace->lost;
+        return;
+    }
+    __asm__ volatile("isb; mrs %0, cntpct_el0" : "=r"(sample.counter));
+    trace->samples[n] = sample;
+    __atomic_store_n(&trace->count, n + 1, __ATOMIC_RELEASE);
+}
+#endif
+_Static_assert(GUEST_NUM_VCPUS == 1 && NUM_LIST_REGS == 4 && MAX_IRQ_QUEUE_LEN == 64 &&
+               sizeof(struct gic_dist_map) == 4096, "unsupported interrupt profile");
+
+static bool export_interrupts(guest_export_t *out)
+{
+    const vgic_vcpu_t *v = &vgic.vgic_vcpu[0];
+    const struct irq_queue *q = &v->irq_queue;
+    if (!vgic.registers || q->head >= MAX_IRQ_QUEUE_LEN || q->tail >= MAX_IRQ_QUEUE_LEN)
+        return false;
+    out->gic_version = 2;
+    for (unsigned i = 0; i < NUM_LIST_REGS; ++i)
+        out->list[i] = v->lr_shadow[i].virq + 1;
+    out->queued = 0;
+    memset(out->pending, 0, sizeof(out->pending));
+    for (unsigned i = q->head; i != q->tail; i = IRQ_QUEUE_NEXT(i)) {
+        if (!q->irqs[i] || q->irqs[i]->virq < 0 || q->irqs[i]->virq >= NUM_VIRQS)
+            return false;
+        out->pending[out->queued++] = q->irqs[i]->virq + 1;
+    }
+    __builtin_memcpy((void *)EXPORT_DIST_VA, vgic.registers, sizeof(struct gic_dist_map));
+    return true;
+}
+/* Ready rings store VMM virtual addresses. Convert only complete ranges
+ * within this profile's linear mapping. Reject unconfigured queues. */
+static bool export_ring(uint64_t *gpa, const void *ptr, size_t bytes)
+{
+    uintptr_t off = (uintptr_t)ptr - guest_ram_vaddr;
+    if (off >= g_guest_profile->ram_size ||
+        bytes > g_guest_profile->ram_size - off) return false;
+    *gpa = g_guest_profile->guest_gpa_base + off;
+    return true;
+}
+
+/* Both callers validate alignment and RAM bounds before reading the
+ * split-ring headers. Queue zero on net/console is receive-only. */
+static bool ring_cut(const export_queue_t *q, bool rx)
+{
+    uintptr_t ram = guest_ram_vaddr;
+    uint64_t base = g_guest_profile->guest_gpa_base;
+    const uint16_t *avail = (const void *)(ram + (q->avail_gpa - base));
+    const uint16_t *used = (const void *)(ram + (q->used_gpa - base));
+    uint16_t posted = __atomic_load_n(avail + 1, __ATOMIC_ACQUIRE);
+    uint16_t completed = __atomic_load_n(used + 1, __ATOMIC_ACQUIRE);
+    return completed == q->last_idx &&
+           (uint16_t)(posted - completed) <= (rx ? q->num : 0);
+}
+
+static bool export_device(export_device_t *out, const virtio_device_t *dev)
+{
+    if (!dev || !dev->vqs || !dev->num_vqs || dev->num_vqs > 2) return false;
+    const virtio_device_regs_t *r = &dev->regs;
+    *out = (export_device_t) {
+        .id = r->DeviceID, .status = r->Status, .irq = dev->virq,
+        .interrupt_status = r->InterruptStatus, .generation = r->ConfigGeneration,
+        .queue_sel = r->QueueSel, .device_sel = r->DeviceFeaturesSel,
+        .driver_sel = r->DriverFeaturesSel, .notify = r->QueueNotify,
+        .features_ok = dev->features_happy, .count = dev->num_vqs,
+    };
+    for (unsigned i = 0; i < dev->num_vqs; i++) {
+        const virtio_queue_handler_t *q = &dev->vqs[i];
+        export_queue_t *ring = &out->queues[i];
+        unsigned n = q->virtq.num;
+        if (!q->ready || !n || n > QUEUE_SIZE || (n & (n - 1)) ||
+            !export_ring(&ring->desc_gpa, q->virtq.desc, 16 * n) ||
+            !export_ring(&ring->avail_gpa, q->virtq.avail, 6 + 2 * n) ||
+            !export_ring(&ring->used_gpa, q->virtq.used, 6 + 8 * n)) return false;
+        ring->ready = 1;
+        ring->last_idx = q->last_idx;
+        ring->num = n;
+        if (ring->desc_gpa % 16 || ring->avail_gpa % 2 || ring->used_gpa % 4 ||
+            !ring_cut(ring, dev->num_vqs == 2 && i == 0)) return false;
+    }
+    return true;
+}
+static uint64_t guest_counter_hz(void)
+{
+    uint64_t hz;
+    __asm__ volatile("mrs %0, cntfrq_el0" : "=r"(hz));
+    return hz;
+}
+
+#ifdef AGENTOS_GUEST_FP_TEST
+#include "guest_fp.h"
+#endif
+#if defined(AGENTOS_GUEST_EL0_TEST) && !defined(AGENTOS_GUEST_IMPORT_TEST)
+#define AOS_SOURCE_TIMER_HINT
+/* The single VMM event loop owns both the generation and the arm bit. */
+static uint64_t timer_retry_generation;
+static bool timer_retry_armed;
+static void timer_retry_publish(uint64_t value)
+{
+    __atomic_store_n((uint64_t *)EXPORT_TIMER_HINT_VA, value, __ATOMIC_RELEASE);
+}
+#endif
+
+static bool export_refused(enum export_reason reason)
+{
+#ifdef AOS_SOURCE_TIMER_HINT
+    if (reason == EXPORT_FP_CONTEXT || reason == EXPORT_TIMER) {
+        timer_retry_generation += 2;
+        timer_retry_publish(timer_retry_generation - 1);
+    }
+#endif
+    __atomic_store_n((uint64_t *)EXPORT_REASON_VA, reason, __ATOMIC_RELEASE);
+    return false;
+}
+
+static bool export_suspended_guest(uint64_t response)
+{
+    guest_export_t *out = (void *)EXPORT_VA;
+    out->valid = 0;
+#ifdef AOS_SOURCE_TIMER_HINT
+    timer_retry_armed = false;
+    timer_retry_publish(0);
+#endif
+    __atomic_store_n((uint64_t *)EXPORT_REASON_VA, EXPORT_OK, __ATOMIC_RELEASE);
+    if (out->magic != EXPORT_MAGIC || out->version != EXPORT_VERSION)
+        return export_refused(EXPORT_ABI);
+    if (seL4_TCB_ReadRegisters(AGENTOS_VMM_TCB_CAP_BASE + GUEST_BOOT_VCPU_ID,
+            false, 0, SEL4_USER_CONTEXT_SIZE, &out->user) != seL4_NoError)
+        return export_refused(EXPORT_USER_REGS);
+    out->user_words = SEL4_USER_CONTEXT_SIZE;
+    out->sys_words = seL4_VCPUReg_Num;
+    for (unsigned i = 0; i < seL4_VCPUReg_Num; i++) {
+        seL4_ARM_VCPU_ReadRegs_t reg =
+            seL4_ARM_VCPU_ReadRegs(vmm_vcpu_cap(GUEST_BOOT_VCPU_ID), i);
+        if (reg.error) return export_refused(EXPORT_SYS_REGS);
+        out->sys[i] = reg.value;
+    }
+    if (!export_interrupts(out)) return export_refused(EXPORT_IRQ);
+    bool busy;
+    if (!export_device(&out->devices[0], export_block_probe(&busy)))
+        return export_refused(busy ? EXPORT_BLOCK_BUSY : EXPORT_BLOCK_STATE);
+    if (!export_device(&out->devices[1], export_net())) return export_refused(EXPORT_NET_STATE);
+    if (!export_device(&out->devices[2], export_console())) return export_refused(EXPORT_CONSOLE_STATE);
+    if (!export_net_link(out)) return export_refused(EXPORT_LINK);
+#ifndef AGENTOS_GUEST_IMPORT_TEST
+    if (!g_guest_time_state.paused) return export_refused(EXPORT_CLOCK);
+    out->counter_hz = guest_counter_hz();
+    if (!out->counter_hz) return export_refused(EXPORT_CLOCK);
+    out->virtual_ticks = g_guest_time_state.host_counter_at_pause - out->sys[seL4_VCPUReg_CNTVOFF];
+#endif
+#ifdef AGENTOS_GUEST_FP_TEST
+    if (!guest_fp_eligible(out)) {
+        export_refused(EXPORT_FP_CONTEXT);
+        __atomic_store_n(&out->valid, EXPORT_RETRY, __ATOMIC_RELEASE);
+        return false;
+    }
+#if defined(AGENTOS_GUEST_EL0_TEST) && !defined(AGENTOS_GUEST_IMPORT_TEST)
+    /* An asserted timer can have a VPPI pending before libvmm sees it.
+     * Refuse before touching guest RAM or rebinding the source. The
+     * receiver re-exports against a different physical counter origin. */
+    const uint64_t ctl = out->sys[seL4_VCPUReg_CNTV_CTL];
+    if ((ctl & 7u) == 5u) { /* ISTATUS, !IMASK, ENABLE */
+        export_refused(EXPORT_TIMER);
+        __atomic_store_n(&out->valid, EXPORT_RETRY, __ATOMIC_RELEASE);
+        return false;
+    }
+#endif
+    if (!guest_fp_transfer(out, false, response == IMPORT_REBASED)) {
+        printf("[fp] save failed, quarantined\n");
+        for (;;) seL4_Yield();
+    }
+    printf("[fp] saved\n");
+#endif
+    __atomic_store_n(&out->valid, response, __ATOMIC_RELEASE);
+    return true;
+}
+#ifdef AGENTOS_GUEST_IMPORT_TEST
+#include <platform/blk_layout.h>
+static void guest_vmm_wait_blk_event(void);
+
+static bool import_interrupts_valid(const guest_export_t *in)
+{
+    const struct gic_dist_map *fresh = vgic.registers;
+    const struct gic_dist_map *image = (const void *)EXPORT_DIST_VA;
+    const vgic_vcpu_t *v = &vgic.vgic_vcpu[0];
+    if (!fresh || in->gic_version != 2 || fresh->typer != image->typer ||
+        fresh->iidr != image->iidr || image->ctlr > 1 ||
+        v->irq_queue.head != v->irq_queue.tail || in->queued >= MAX_IRQ_QUEUE_LEN)
+        return false;
+    /* A shadow records the IRQ ID but cannot distinguish active from
+     * pending. Do not synthesize a new interrupt from an occupied LR. */
+    for (unsigned i = 0; i < NUM_LIST_REGS; ++i)
+        if (in->list[i] || v->lr_shadow[i].virq != VIRQ_INVALID) return false;
+    for (unsigned i = 0; i < MAX_IRQ_QUEUE_LEN; ++i) {
+        uint64_t code = in->pending[i];
+        if (i >= in->queued) {
+            if (code) return false;
+            continue;
+        }
+        if (!code || code > NUM_VIRQS) return false;
+        struct virq_handle *irq = virq_find_irq_data(&vgic, 0, (int)code - 1);
+        if (!irq || irq->virq != (int)code - 1 || !irq->ack_fn) return false;
+    }
+    return true;
+}
+
+static bool import_volume(const guest_export_t *in)
+{
+    static uint8_t block[AOS_BLK_TRANSFER_SIZE];
+    if (!aos_vmm_virtio_blk_read_boot((1u << 20) / AOS_BLK_TRANSFER_SIZE, 1,
+            block, sizeof(block), guest_vmm_wait_blk_event)) return false;
+    for (unsigned i = 0; i < sizeof(in->expected_instance); ++i) {
+        uint8_t c = block[i];
+        if (c != in->expected_instance[i] ||
+            !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))) return false;
+    }
+    return block[sizeof(in->expected_instance)] == '\n';
+}
+
+/* Only a fresh, never-started VMM enters this path. QEMU's trusted
+ * controller cannot submit CPtrs, host pointers or execution requests. */
+#include <platform/guest_ring_cut.h>
+_Static_assert(QUEUE_SIZE == AOS_CUT_MAX_QUEUE, "update the split queue limit");
+
+static bool import_regions(const export_queue_t *q, aos_ring_cut_t *cut)
+{
+    uint64_t n = q->num;
+    if (q->ready != 1 || q->last_idx > 65535 || !n || n > QUEUE_SIZE || (n & (n-1)))
+        return false;
+    uint64_t addr[] = {q->desc_gpa, q->avail_gpa, q->used_gpa};
+    uint64_t len[] = {16*n, 6+2*n, 6+8*n};
+    unsigned align[] = {16, 2, 4};
+    for (unsigned i = 0; i < 3; ++i) {
+        if (addr[i] % align[i] ||
+            !aos_cut_span(cut, g_guest_profile->guest_gpa_base, g_guest_profile->ram_size,
+                          addr[i], len[i])) return false;
+    }
+    return true;
+}
+
+static bool import_valid(const guest_export_t *in, virtio_device_t **devices)
+{
+    /* Single-threaded receiver. Keep the bounded scratch table off-stack. */
+    static aos_ring_cut_t cut;
+#ifdef AGENTOS_GUEST_FP_TEST
+    if (!guest_fp_eligible(in)) return false;
+#endif
+    cut.count = 0;
+    if (in->magic != EXPORT_MAGIC || in->version != EXPORT_VERSION || in->frames != EXPORT_FRAMES ||
+        in->counter_hz != guest_counter_hz() ||
+        in->gpa != g_guest_profile->guest_gpa_base || in->user_words != SEL4_USER_CONTEXT_SIZE ||
+        in->sys_words != seL4_VCPUReg_Num) return false;
+    for (unsigned i = 0; i < 3; ++i) {
+        const export_device_t *s = &in->devices[i];
+        const virtio_device_t *dev = devices[i];
+        if (!dev || !dev->vqs || s->id != dev->regs.DeviceID || s->irq != dev->virq ||
+            s->count != dev->num_vqs || s->count != (i ? 2u : 1u) ||
+            s->queue_sel >= s->count || s->features_ok > 1 ||
+            !(s->status & 4) || (s->status & ~15ULL) || s->interrupt_status > 3 ||
+            s->generation > UINT32_MAX || s->device_sel > 1 || s->driver_sel > 1 ||
+            s->notify >= s->count) return false;
+        for (unsigned j = 0; j < s->count; ++j)
+            if (!import_regions(&s->queues[j], &cut) ||
+                !ring_cut(&s->queues[j], i != 0 && j == 0)) return false;
+    }
+    if (cut.count != AOS_CUT_METADATA) return false;
+    uint64_t base = g_guest_profile->guest_gpa_base;
+    for (unsigned i = 1; i <= 2; ++i) {
+        const export_queue_t *q = &in->devices[i].queues[0];
+        if (!aos_cut_rx(&cut, base, g_guest_profile->ram_size,
+                        (const void *)(guest_ram_vaddr + (q->desc_gpa - base)),
+                        (const void *)(guest_ram_vaddr + (q->avail_gpa - base)),
+                        q->num, q->last_idx)) return false;
+    }
+    return import_interrupts_valid(in) && import_net_compatible(in);
+}
+
+static void import_device(virtio_device_t *dev, const export_device_t *s)
+{
+    /* Preserve all fresh callback, backend and IRQ bindings. */
+    dev->regs.Status = s->status;
+    dev->regs.InterruptStatus = s->interrupt_status;
+    dev->regs.ConfigGeneration = s->generation;
+    dev->regs.QueueSel = s->queue_sel;
+    dev->regs.DeviceFeaturesSel = s->device_sel;
+    dev->regs.DriverFeaturesSel = s->driver_sel;
+    dev->regs.QueueNotify = s->notify;
+    dev->features_happy = s->features_ok;
+    for (unsigned j = 0; j < s->count; ++j) {
+        const export_queue_t *r = &s->queues[j];
+        virtio_queue_handler_t *q = &dev->vqs[j];
+        q->virtq.num = r->num;
+        q->last_idx = r->last_idx;
+        q->virtq.desc = (void *)(guest_ram_vaddr + (r->desc_gpa - g_guest_profile->guest_gpa_base));
+        q->virtq.avail = (void *)(guest_ram_vaddr + (r->avail_gpa - g_guest_profile->guest_gpa_base));
+        q->virtq.used = (void *)(guest_ram_vaddr + (r->used_gpa - g_guest_profile->guest_gpa_base));
+        q->ready = true;
+    }
+}
+
+#ifdef AGENTOS_GUEST_EXECUTE_TEST
+#include "contracts/guest_gic_caps.h"
+/* GICV is mapped only in the guest. A fresh seL4 VCPU has no enabled
+ * GIC CPU interface. Initialise the fixed Linux GICv2 profile from a
+ * short EL1 stub before accepting any snapshot bytes. No guest kernel
+ * runs here. The subsequent import replaces the entire scratch page. */
+__asm__(".pushsection .rodata\n.balign 4\n"
+        "gic_setup_start:\n"
+        "mov w2, #0xf0\nstr w2, [x0,#4]\n"
+        "mov w2, #1\nstr w2, [x0]\ndsb sy\nisb\n"
+        "ldr w2, [x0,#4]\nstr w2, [x1,#4]\n"
+        "ldr w2, [x0]\nstlr w2, [x1]\n"
+        "1: b 1b\ngic_setup_end:\n.popsection\n");
+extern const unsigned char gic_setup_start[], gic_setup_end[];
+static bool prepare_cpu_interface(void)
+{
+    uintptr_t base = g_guest_profile->guest_gpa_base;
+    uint32_t *result = (void *)(guest_ram_vaddr + 256);
+    size_t size = (uintptr_t)gic_setup_end - (uintptr_t)gic_setup_start;
+    if (!size || size > 256) return false;
+    __builtin_memcpy((void *)guest_ram_vaddr, gic_setup_start, size);
+    result[0] = result[1] = 0;
+    __asm__ volatile("dsb sy; isb" ::: "memory");
+    vcpu_reset(GUEST_BOOT_VCPU_ID);
+    seL4_CPtr tcb = AGENTOS_VMM_TCB_CAP_BASE + GUEST_BOOT_VCPU_ID;
+    seL4_UserContext r = {.pc=base, .spsr=0x3c5, .x0=AOS_GUEST_GIC_IPA, .x1=base+256};
+    if (seL4_TCB_WriteRegisters(tcb, true, 0, 7, &r) != seL4_NoError) return false;
+    uint64_t start, now;
+    __asm__ volatile("mrs %0, cntpct_el0" : "=r"(start));
+    while (!__atomic_load_n(result, __ATOMIC_ACQUIRE)) {
+        seL4_Yield();
+        __asm__ volatile("mrs %0, cntpct_el0" : "=r"(now));
+        if (now - start > 3 * guest_counter_hz()) break;
+    }
+    if (seL4_TCB_Suspend(tcb) != seL4_NoError) return false;
+    printf("[import] GICV ctl=%x pmr=%x\n", result[0], result[1]);
+    return (result[0] & 1) && result[1] == 0xf0;
+}
+#endif
+
+static bool import_stopped(void)
+{
+    guest_export_t *in = (void *)EXPORT_VA;
+    virtio_device_t *devices[] = {export_block_idle(), export_net(), export_console()};
+    if (guest_started || g_guest_startable) return false;
+#ifdef AGENTOS_GUEST_EXECUTE_TEST
+    if (!prepare_cpu_interface()) return false;
+#endif
+    if (seL4_SchedContext_UnbindObject(AOS_GUEST_SC_CAP_BASE + GUEST_BOOT_VCPU_ID,
+            AGENTOS_VMM_TCB_CAP_BASE + GUEST_BOOT_VCPU_ID) != seL4_NoError) return false;
+#ifdef AGENTOS_GUEST_FP_TEST
+    /* Root and VMM must agree before the controller sees READY. */
+    if (in->version != EXPORT_VERSION) return false;
+#endif
+#ifdef AGENTOS_RECEIVER_RING
+    if (!receiver_ring_ready()) return false;
+    printf("[import] receiver private log ring ready\n");
+#endif
+    __atomic_store_n(&in->valid, IMPORT_READY, __ATOMIC_RELEASE);
+    for (;;) {
+        while (__atomic_load_n(&in->valid, __ATOMIC_ACQUIRE) != IMPORT_SUBMIT)
+            seL4_Yield();
+        if (import_valid(in, devices) && import_volume(in)) break;
+        __atomic_store_n(&in->valid, IMPORT_REJECT, __ATOMIC_RELEASE);
+        /* Yield forfeits the current refill. Give a new submission one
+         * millisecond before yielding again in the fault-injection lab.
+         * The VMM remains subject to the same MCS budget. */
+        uint64_t start, now;
+        __asm__ volatile("mrs %0, cntpct_el0" : "=r"(start));
+        while (__atomic_load_n(&in->valid, __ATOMIC_ACQUIRE) == IMPORT_REJECT) {
+            __asm__ volatile("mrs %0, cntpct_el0" : "=r"(now));
+            if (now - start >= guest_counter_hz() / 1000u) break;
+        }
+    }
+    __atomic_store_n(&in->valid, IMPORT_APPLY, __ATOMIC_RELEASE);
+#ifdef AGENTOS_GUEST_FP_TEST
+    if (!guest_fp_transfer(in, true, true)) return false;
+    printf("[fp] loaded\n");
+#endif
+    if (seL4_TCB_WriteRegisters(AGENTOS_VMM_TCB_CAP_BASE + GUEST_BOOT_VCPU_ID,
+            false, 0, SEL4_USER_CONTEXT_SIZE, &in->user) != seL4_NoError) return false;
+    for (unsigned i = 0; i < seL4_VCPUReg_Num; ++i)
+        if (seL4_ARM_VCPU_WriteRegs(vmm_vcpu_cap(GUEST_BOOT_VCPU_ID), i, in->sys[i])
+                != seL4_NoError) return false;
+    for (unsigned i = 0; i < 3; ++i) import_device(devices[i], &in->devices[i]);
+    import_console_cursor(in->devices[2].queues[0].last_idx);
+    import_net_status(in->net_status);
+    __builtin_memcpy(vgic.registers, (const void *)EXPORT_DIST_VA, sizeof(struct gic_dist_map));
+    for (unsigned i = 0; i < in->queued; ++i) {
+        struct virq_handle *irq = virq_find_irq_data(&vgic, 0, (int)in->pending[i] - 1);
+        if (!irq || !vgic_irq_enqueue(&vgic, 0, irq)) return false;
+    }
+    /* Erase the input before independent kernel and device readback. */
+    memset(&in->user, 0, sizeof(in->user));
+    memset(in->sys, 0, sizeof(in->sys));
+    memset(in->devices, 0, sizeof(in->devices));
+    memset((void *)EXPORT_DIST_VA, 0, sizeof(struct gic_dist_map));
+    memset(&in->gic_version, 0, sizeof(*in) - __builtin_offsetof(guest_export_t, gic_version));
+    /* Once a response is published, the controller can already have
+     * replaced it with the next request. Keep success local. */
+    if (!export_suspended_guest(1)) return false;
+    while (__atomic_load_n(&in->valid, __ATOMIC_ACQUIRE) != IMPORT_REBASE)
+        seL4_Yield();
+    /* The receiver has a different physical counter origin. A negative
+     * offset is represented modulo 2^64, exactly as for CNTVCT_EL0. */
+    vcpu_pause_time(GUEST_BOOT_VCPU_ID, &g_guest_time_state);
+    if (!g_guest_time_state.paused) return false;
+    in->receiver_counter = g_guest_time_state.host_counter_at_pause;
+    seL4_CPtr cap = vmm_vcpu_cap(GUEST_BOOT_VCPU_ID);
+    if (seL4_ARM_VCPU_WriteRegs(cap, seL4_VCPUReg_CNTVOFF,
+            in->receiver_counter - in->virtual_ticks) != seL4_NoError) return false;
+    seL4_ARM_VCPU_ReadRegs_t offset = seL4_ARM_VCPU_ReadRegs(cap, seL4_VCPUReg_CNTVOFF);
+    seL4_ARM_VCPU_ReadRegs_t cval = seL4_ARM_VCPU_ReadRegs(cap, seL4_VCPUReg_CNTV_CVAL);
+    if (offset.error || cval.error || in->receiver_counter - offset.value != in->virtual_ticks ||
+        cval.value != in->sys[seL4_VCPUReg_CNTV_CVAL]) return false;
+    in->receiver_offset = offset.value;
+    in->receiver_cval = cval.value;
+    __atomic_store_n(&in->valid, IMPORT_REBASED, __ATOMIC_RELEASE);
+    return true;
+}
+#endif
+#endif
 static bool guest_vmm_suspend_guest_tcb(void)
 {
 #ifdef CONFIG_KERNEL_MCS
@@ -1014,6 +1515,9 @@ static bool guest_vmm_suspend_guest_tcb(void)
     LOG_VMM("Profile guest suspend: pausing virtual time\n");
     vcpu_pause_time(GUEST_BOOT_VCPU_ID, &g_guest_time_state);
     guest_vmm_lifecycle_timer_snapshot("suspended");
+#ifdef AGENTOS_GUEST_EXPORT_TEST
+    export_suspended_guest(1);
+#endif
     LOG_VMM("Profile guest suspend: complete\n");
     return true;
 }
@@ -1035,6 +1539,19 @@ static bool guest_vmm_resume_guest_tcb(void)
         vcpu_pause_time(GUEST_BOOT_VCPU_ID, &g_guest_time_state);
         return false;
     }
+#ifdef AGENTOS_GUEST_EXPORT_TEST
+    guest_export_t *out = (void *)EXPORT_VA;
+#ifdef AOS_SOURCE_TIMER_HINT
+    timer_retry_armed = out->valid == EXPORT_RETRY;
+#endif
+    out->valid = 0;
+    memset(&out->user, 0, sizeof(out->user));
+    memset(out->sys, 0, sizeof(out->sys));
+    memset(out->devices, 0, sizeof(out->devices));
+    out->counter_hz = out->virtual_ticks = 0;
+    memset((void *)EXPORT_DIST_VA, 0, sizeof(struct gic_dist_map));
+    memset(&out->gic_version, 0, sizeof(*out) - __builtin_offsetof(guest_export_t, gic_version));
+#endif
     LOG_VMM("Profile guest resume: TCB runnable\n");
     /* Deliver frames retained by net_pd and block responses queued by
      * blk_virt only after the guest is runnable. */
@@ -1212,6 +1729,12 @@ static bool guest_restore_embedded_images_test(void)
 
 static bool guest_vmm_teardown(void)
 {
+#ifdef AGENTOS_GUEST_FP_REUSE_TEST
+    if (!fp_check_generation(true)) {
+        printf("[fp-reuse] dirty check failed\n");
+        return false;
+    }
+#endif
     bool done = aos_guest_teardown_step(&guest_teardown, g_guest_profile->ram_size);
     if (guest_teardown.execution_released) {
         guest_started = false;
@@ -2016,12 +2539,65 @@ void init(void)
     }
 
     if (!guest_vmm_stage_media()) return;
+#ifdef AGENTOS_GUEST_IMPORT_TEST
+    guest_export_t *result = (void *)EXPORT_VA;
+    if (!import_stopped()) {
+        __atomic_store_n(&result->valid, IMPORT_FAILED, __ATOMIC_RELEASE);
+        for (;;) seL4_Yield();
+    }
+#ifdef AGENTOS_GUEST_EXECUTE_TEST
+#ifdef AGENTOS_GUEST_EL0_TEST
+    uint64_t request;
+    do {
+        request = __atomic_load_n(&result->valid, __ATOMIC_ACQUIRE);
+        if (request == IMPORT_EXECUTE || request == IMPORT_RESAMPLE ||
+            request == IMPORT_DAMAGE_TIMER) break;
+        seL4_Yield();
+    } while (true);
+    if (request != IMPORT_EXECUTE) {
+        /* The first FP readback suspended the unbound TCB. Only the
+         * diagnostic FP stub may run before explicit activation. */
+        if ((request == IMPORT_DAMAGE_TIMER &&
+             seL4_ARM_VCPU_WriteRegs(vmm_vcpu_cap(GUEST_BOOT_VCPU_ID),
+                 seL4_VCPUReg_CNTV_CVAL, result->receiver_cval ^ 1)) ||
+            !export_suspended_guest(IMPORT_REBASED)) {
+            __atomic_store_n(&result->valid, IMPORT_FAILED, __ATOMIC_RELEASE);
+            for (;;) seL4_Yield();
+        }
+    }
+#endif
+    while (__atomic_load_n(&result->valid, __ATOMIC_ACQUIRE) != IMPORT_EXECUTE)
+        seL4_Yield();
+    vcpu_set_on(GUEST_BOOT_VCPU_ID, true);
+    if (!guest_vmm_resume_guest_tcb() ||
+        seL4_TCB_Resume(AGENTOS_VMM_TCB_CAP_BASE + GUEST_BOOT_VCPU_ID) != seL4_NoError) {
+        __atomic_store_n(&result->valid, IMPORT_FAILED, __ATOMIC_RELEASE);
+        for (;;) seL4_Yield();
+    }
+    guest_started = true;
+    g_guest_state = GUEST_STATE_RUNNING;
+    memset((void *)EXPORT_DIST_VA, 0, sizeof(rx_trace_t));
+    ((rx_trace_t *)EXPORT_DIST_VA)->magic = RX_TRACE_MAGIC;
+    record_net_exit(1);
+#ifdef AGENTOS_RECEIVER_RING
+    serial_log_flush(&g_vmm_log);
+    receiver_ring_active = true;
+#endif
+    guest_serial_service();
+    printf("[import] independent guest activation dispatched\n");
+    __atomic_store_n(&result->valid, IMPORT_RUNNING, __ATOMIC_RELEASE);
+#else
+    /* No fault dispatch, lifecycle BOOT or SC activation in this probe. */
+    for (;;) seL4_Yield();
+#endif
+#else
     g_guest_startable = true;
 #if defined(AGENTOS_GUEST_DUAL) || defined(AGENTOS_GUEST_MANAGED_BOOT)
     g_guest_state = GUEST_STATE_READY;
     LOG_VMM("  Profile guest ready; waiting for lifecycle BOOT\n");
 #else
     (void)guest_vmm_start_guest();
+#endif
 #endif
 
     /* Initialise GPU shared memory channel (consumer role — receives from seL4 PDs) */
@@ -2053,7 +2629,12 @@ static void guest_vmm_notified(seL4_Word badge)
 {
     if (reconstruction.failed) { guest_vmm_reset_cleanup(); return; }
     if (badge & NET_VIRT_VMM_WAKE_BADGE) {
-        if (g_guest_state == GUEST_STATE_RUNNING) aos_vmm_virtio_net_rx_ready();
+        if (g_guest_state == GUEST_STATE_RUNNING) {
+            aos_vmm_virtio_net_rx_ready();
+#ifdef AGENTOS_GUEST_EXECUTE_TEST
+            record_net_exit(2);
+#endif
+        }
         badge &= ~NET_VIRT_VMM_WAKE_BADGE;
         if (!badge) return;
     }
@@ -2214,13 +2795,35 @@ static seL4_MessageInfo_t guest_vmm_fault(seL4_Word badge,
     for (seL4_Word i = 0u; i < fault_length; i++) {
         seL4_SetMR((int)i, fault_mrs[i]);
     }
+#ifdef AGENTOS_GUEST_EXECUTE_TEST
+    bool net_eoi = label == seL4_Fault_VGICMaintenance &&
+        fault_length > seL4_VGICMaintenance_IDX &&
+        fault_mrs[seL4_VGICMaintenance_IDX] < NUM_LIST_REGS &&
+        vgic.vgic_vcpu[0].lr_shadow[fault_mrs[seL4_VGICMaintenance_IDX]].virq == AOS_VIRTIO_NET_VIRQ;
+#endif
+#ifdef AOS_SOURCE_TIMER_HINT
+    /* Inspect the old slot before libvmm handles the EOI and reuses it. */
+    bool timer_eoi = timer_retry_armed && vcpu_id == GUEST_BOOT_VCPU_ID &&
+        label == seL4_Fault_VGICMaintenance && fault_length > seL4_VGICMaintenance_IDX &&
+        fault_mrs[seL4_VGICMaintenance_IDX] < NUM_LIST_REGS &&
+        vgic.vgic_vcpu[0].lr_shadow[fault_mrs[seL4_VGICMaintenance_IDX]].virq == GUEST_VTIMER_IRQ;
+#endif
     bool success = fault_handle(vcpu_id, msginfo);
+#ifdef AOS_SOURCE_TIMER_HINT
+    if (success && timer_eoi) {
+        timer_retry_armed = false;
+        timer_retry_publish(timer_retry_generation);
+    }
+#endif
     if (!success) {
         LOG_VMM_ERR("fault_handle failed label=0x%lx\n", (unsigned long)label);
     }
     (void)success;
     /* Guest virtio-net QueueNotify is an MMIO fault; pump sDDF → RX virtq. */
     aos_vmm_virtio_net_after_fault();
+#ifdef AGENTOS_GUEST_EXECUTE_TEST
+    record_net_exit(net_eoi ? 3 : 0);
+#endif
     aos_vmm_virtio_blk_after_fault();
     aos_vmm_virtio_console_after_fault();
 #ifdef AGENTOS_GUEST_INPUT

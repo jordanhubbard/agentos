@@ -1,6 +1,8 @@
 // Public library surface — shared types and command implementations.
 // The binary entry point (src/main.rs) re-uses everything from here.
 
+#[cfg(target_os = "linux")]
+pub mod arm_efi;
 pub mod boot_manifest;
 mod build_paths;
 pub mod cmd_ci_matrix;
@@ -38,6 +40,20 @@ pub use cmd_guest_timing::GuestTimingCompareArgs;
 pub use guest_scenario::GuestScenarioArgs;
 
 // ── Subcommand arg structs ──────────────────────────────────────────────────
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum)]
+pub enum TracePairOrder {
+    A57First,
+    A76First,
+    SingleFirst,
+    MultiFirst,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum)]
+pub enum PeerPressure {
+    Short,
+    Ordinary,
+}
 
 #[derive(Clone, clap::Args)]
 pub struct TestArgs {
@@ -85,8 +101,8 @@ pub struct TestArgs {
     /// Verify native generic logs through root-provisioned rings and serial_pd.
     #[arg(long, conflicts_with_all = ["operator_isolation_probe", "inspect_write_probe"])]
     pub assert_log_rings: bool,
-    /// Native log client access faults: server ring read/write, config write.
-    #[arg(long, value_parser = clap::value_parser!(u8).range(1..=3), conflicts_with_all = ["assert_log_rings", "operator_isolation_probe", "inspect_write_probe", "assert_operator_session", "assert_native_rust", "assert_native_guest", "serial_isolation_probe", "network_isolation_probe", "block_isolation_probe"])]
+    /// Native log client access faults: server ring read/write, config write, collector failure.
+    #[arg(long, value_parser = clap::value_parser!(u8).range(1..=4), conflicts_with_all = ["assert_log_rings", "operator_isolation_probe", "inspect_write_probe", "assert_operator_session", "assert_native_rust", "assert_native_guest", "serial_isolation_probe", "network_isolation_probe", "block_isolation_probe"])]
     pub log_isolation_probe: Option<u8>,
     /// Native operator denied reads/writes of guest and frontend pages, and snapshot writes.
     #[arg(long, conflicts_with_all = ["assert_operator_session", "assert_inspect", "inspect_write_probe", "assert_native_rust", "assert_native_guest", "serial_isolation_probe", "network_isolation_probe", "block_isolation_probe", "virtualizer_authority_probe"], value_parser = clap::value_parser!(u8).range(1..=7))]
@@ -109,6 +125,15 @@ pub struct TestArgs {
     /// --authority-probe reads over CC (test image only).
     #[arg(long, conflicts_with_all = ["assert_inspect", "inspect_write_probe", "assert_operator_session", "operator_isolation_probe", "assert_log_rings", "log_isolation_probe", "assert_native_rust", "assert_native_guest", "assert_framebuffer", "serial_isolation_probe", "network_isolation_probe", "block_isolation_probe", "virtualizer_authority_probe", "cc_envelope_probe", "authority_probe", "assert_cap_lending"])]
     pub assert_child_spawn: bool,
+    /// Require a final late store to fault on the withdrawn gift page.
+    #[arg(long, requires = "assert_child_spawn", conflicts_with_all = ["peer_pressure", "no_build", "keep_running"])]
+    pub child_late_write: bool,
+    /// Run three eight-board waves. Bare --peer-pressure selects the short profile.
+    #[arg(long, requires = "assert_child_spawn", conflicts_with_all = ["no_build", "keep_running"], value_enum, num_args = 0..=1, require_equals = true, default_missing_value = "short")]
+    pub peer_pressure: Option<PeerPressure>,
+    /// Compare CPU models or A57 TCG threading on one paired serial image.
+    #[arg(long, value_enum, requires = "assert_child_spawn", conflicts_with_all = ["peer_pressure", "child_late_write", "no_build", "keep_running"])]
+    pub trace_cpu_pair: Option<TracePairOrder>,
     /// Qualify framebuffer queue transactions from two isolated native clients.
     #[arg(long, conflicts_with_all = ["assert_native_rust", "assert_native_guest", "assert_inspect", "inspect_write_probe", "assert_operator_session", "operator_isolation_probe", "assert_log_rings", "log_isolation_probe", "serial_isolation_probe", "network_isolation_probe", "block_isolation_probe", "virtualizer_authority_probe", "assert_vmx_exit"])]
     pub assert_framebuffer: bool,

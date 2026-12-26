@@ -1,0 +1,19 @@
+agentOS diagnostic firmware tools for private QEMU tests only
+
+Never boot the writer on a physical computer. It automatically writes
+enrolled USB disks. It has no prompt, cannot prove a USB device is
+external and cannot distinguish who enrolled the disk.
+
+inventory/inventory.img is a separate read-only geometry probe.
+writer/install.img contains BOOTX64.EFI and BOOTAA64.EFI for the
+desktop-kit-jDGMGk diagnostics. It requires the exact enrollment,
+capacity and empty body. Its transport check requires USB. The PCI
+fault-injection fixture is excluded. Keep the two tools separate.
+Neither carries a running cluster service or a general OS installer.
+
+Verify SHA256SUMS against the independent repository receipt under
+docs/qualification/dec21/usb-target before use. Use the reproduction
+procedure in docs/qualification/runbook.md. It uses disposable files.
+A cached readback cannot establish physical persistence. Quarantine any
+uncertain output. Physical use requires separate device identification,
+impact and recovery review and authorization.

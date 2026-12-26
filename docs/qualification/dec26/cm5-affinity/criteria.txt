@@ -1,0 +1,16 @@
+#516 Require four distinct eligible Linux logical CPUs for four OpenMP
+threads under the CM5 hardware profile. Reject one and three CPUs, and
+four CPUs when two threads are both confined to the same one. Accept
+overlapping masks with a complete matching. Preserve shared CPU operation
+in software mode. Check real worker admission and tile execution after
+mask changes. On denial the callback must not modify any output.
+Repeat the Linux network, MPI and host regressions. No GPU or board claim.
+For the CPU-only capacity experiment require each of six separate Arm
+Linux workers to fail under three allowed vCPUs before joining with four.
+Require seven unique Linux boot IDs including coordinator, six admissions,
+one wrong-slot rejection, six verified maps and final sum 4031247.
+No GPU dispatch and no physical CPU exclusivity claim.
+In a separate TLS challenge on one Linux boot with at least four
+available CPUs, correctly credentialed slot 0 must join and slot 1
+using a distinct certificate must fail for duplicate boot identity.
+Do not start a map. Terminate and reap the incomplete group.

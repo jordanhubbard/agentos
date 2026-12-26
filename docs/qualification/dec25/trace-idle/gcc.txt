@@ -1,0 +1,1 @@
+PASS: 12304 idle reply comparisons

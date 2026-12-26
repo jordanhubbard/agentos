@@ -1,0 +1,76 @@
+diff --git a/platform/include/platform/log_ring.h b/platform/include/platform/log_ring.h
+index d352d87..b7c8feb 100644
+--- a/platform/include/platform/log_ring.h
++++ b/platform/include/platform/log_ring.h
+@@ -45,7 +45,21 @@ static inline uint32_t aos_log_ring_append(aos_log_ring_t *ring, const char *rec
+     uint32_t space = (tail > head ? tail : tail + AOS_LOG_DATA) - head - 1u;
+     uint32_t n = len < space ? len : space;
+     if (n == len && len <= AOS_LOG_DATA - head) {
+-        __builtin_memcpy(ring->data + head, record, len);
++        /* Cover each end without crossing the record. If the two spans
++         * overlap, both copies store identical bytes before publication. */
++#if defined(__clang__)
++        uint8_t *dst = ring->data + head;
++        if (len >= 16u && len <= 32u) {
++            __builtin_memcpy_inline(dst, record, 16);
++            __builtin_memcpy_inline(dst + (len - 16u), record + (len - 16u), 16);
++        } else if (len >= 64u && len <= 128u) {
++            __builtin_memcpy_inline(dst, record, 64);
++            __builtin_memcpy_inline(dst + (len - 64u), record + (len - 64u), 64);
++        } else
++#endif
++        {
++            __builtin_memcpy(ring->data + head, record, len);
++        }
+         head += len;
+         if (head == AOS_LOG_DATA) head = 0;
+     } else {
+diff --git a/tests/platform/test_log_ring.c b/tests/platform/test_log_ring.c
+index a58f6f2..7aed462 100644
+--- a/tests/platform/test_log_ring.c
++++ b/tests/platform/test_log_ring.c
+@@ -1,4 +1,5 @@
+ #include <platform/log_ring.h>
++#include <stdlib.h>
+ #include <assert.h>
+ #include <string.h>
+ #include <stdio.h>
+@@ -9,7 +10,8 @@ static void compare_boundaries(void)
+     char text[AOS_LOG_DATA + 1];
+     for (unsigned i = 0; i < AOS_LOG_DATA; ++i) text[i] = 'A' + i % 26;
+     for (uint32_t offset = 0; offset < AOS_LOG_DATA; ++offset) {
+-        const uint32_t lengths[] = {0, 1, 19, 75, AOS_LOG_DATA - offset, AOS_LOG_DATA};
++        const uint32_t lengths[] = {0, 1, 15, 16, 17, 19, 31, 32, 33, 63, 64, 65, 75,
++            127, 128, 129, AOS_LOG_DATA - offset, AOS_LOG_DATA};
+         for (unsigned i = 0; i < sizeof(lengths) / sizeof(lengths[0]); ++i) {
+             uint32_t len = lengths[i];
+             text[len] = 0;
+@@ -38,9 +40,28 @@ static void compare_boundaries(void)
+     }
+ }
+ 
++static void exact_sources(void)
++{
++    for (unsigned len = 1; len <= 129; len++) {
++        for (unsigned pad = 0; pad < 16; pad++) {
++            char *storage = malloc(len + pad);
++            assert(storage);
++            char *record = storage + pad;
++            for (unsigned j = 0; j < len; j++) record[j] = (char)(j + 1);
++            aos_log_ring_t ring = {.magic = AOS_LOG_MAGIC, .head = 1, .tail = 1};
++            assert(aos_log_ring_append(&ring, record, len) == len);
++            assert(ring.head == len + 1 && !ring.lost_writes);
++            assert(!memcmp(ring.data + 1, record, len));
++            assert(!ring.data[0] && !ring.data[1 + len]);
++            free(storage);
++        }
++    }
++}
++
+ int main(void)
+ {
+     compare_boundaries();
++    exact_sources();
+     memory.before = memory.after = UINT64_C(0x1122334455667788);
+     aos_log_ring_t *r = &memory.ring;
+     r->magic = AOS_LOG_MAGIC;

@@ -1,0 +1,3 @@
+{"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 1"},"elapsed_ms":86,"error":"unapproved admission file port.raw","evidence":null,"passed":false,"schema":1,"suite":"arm-fence"}
+{"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 1"},"elapsed_ms":90,"error":"unapproved admission file port-boot.bin","evidence":null,"passed":false,"schema":1,"suite":"arm-fence"}
+{"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 1"},"elapsed_ms":18,"error":"invalid admission file port.raw","evidence":null,"passed":false,"schema":1,"suite":"arm-fence"}

@@ -1,0 +1,15 @@
+--- a/xtask/src/qualification/handoff/checkpoint/import.rs
++++ b/xtask/src/qualification/handoff/checkpoint/import.rs
+@@ -907,5 +907,5 @@
+                 )?;
+             }
+-            let replacement = warm::Standby::prepare(run, fresh.path())?;
++            let mut replacement = warm::Standby::prepare(run, fresh.path())?;
+             let pid = replacement.node.vm.0.id();
+             ensure!(pid != rejected, "reused receiver PID");
+@@ -914,4 +914,5 @@
+                 "elapsed_ms":trial.start.elapsed().as_millis()}),
+             )?;
++            replacement.node.crash()?;
+             trial.standby = Some(replacement);
+             trial.damage_vectors = false;

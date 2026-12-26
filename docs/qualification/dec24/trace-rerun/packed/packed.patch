@@ -1,0 +1,203 @@
+diff --git a/platform/include/platform/log_ring.h b/platform/include/platform/log_ring.h
+index d352d87..e027087 100644
+--- a/platform/include/platform/log_ring.h
++++ b/platform/include/platform/log_ring.h
+@@ -16,6 +16,13 @@
+ #define AOS_LOG_DISABLED 0u
+ #define AOS_LOG_CLIENT 1u
+ #define AOS_LOG_SERVER 2u
++/* Paired pressure stream only. Pddd followed by LF encodes a verified
++ * status response for generations 001..100. Writer identity comes
++ * from the ring mapping. The producer remains untrusted. */
++#define AOS_LOG_STATUS_RECORD "P000\n"
++/* Bddd followed by 16 lowercase hex digits and LF. Bit i%4 in digit
++ * i/4 records whether call i returned a denial. */
++#define AOS_LOG_OUTCOMES 64u
+ typedef struct {
+     /* The mapped slot identifies the writer. Word 1 reports incomplete
+      * appends modulo 2^32. Like the payload this is untrusted telemetry. */
+diff --git a/services/log-drain/log_drain.c b/services/log-drain/log_drain.c
+index 6dfbe32..9eabc99 100644
+--- a/services/log-drain/log_drain.c
++++ b/services/log-drain/log_drain.c
+@@ -468,6 +468,43 @@ dropped:
+ 
+ static void uart_tagged_line(const char *pd_name, const char *line)
+ {
++#ifdef AGENTOS_TRACE_PAIRED
++    char status[] = "peer 000 status ok";
++    const char expected[] = "child_spawn_parent";
++    unsigned i = 0;
++    while (expected[i] && expected[i] == pd_name[i]) i++;
++    const int writer = !expected[i] && !pd_name[i];
++    char batch[75] = "batch 000 ";
++    if (writer && line[0] == 'B') {
++        unsigned g = 0;
++        for (i = 1; i <= 3; ++i) {
++            if (line[i] < '0' || line[i] > '9') break;
++            g = g * 10 + (line[i] - '0');
++            batch[5+i] = line[i];
++        }
++        if (i == 4 && g && g <= 100) {
++            for (i = 0; i < AOS_LOG_OUTCOMES / 4; ++i) {
++                unsigned c = (unsigned char)line[4+i];
++                if (c >= '0' && c <= '9') c -= '0';
++                else if (c >= 'a' && c <= 'f') c -= 'a' - 10;
++                else break;
++                for (unsigned b = 0; b < 4; ++b)
++                    batch[10 + i*4 + b] = (c & (1u << b)) ? 'D' : 'A';
++            }
++            if (i == AOS_LOG_OUTCOMES / 4 && !line[4+i]) line = batch;
++        }
++    }
++    if (writer && line[0] == 'P') {
++        unsigned generation = 0;
++        for (i = 1; i <= 3; ++i) {
++            if (line[i] < '0' || line[i] > '9') break;
++            generation = generation * 10 + (line[i] - '0');
++            status[4 + i] = line[i];
++        }
++        if (i == 4 && !line[i] && generation && generation <= 100)
++            line = status;
++    }
++#endif
+     char output[320];
+     const char *parts[] = {"\033[36m[", pd_name, "]\033[0m ", line, "\n"};
+     uint32_t used = 0;
+diff --git a/tests/child-spawn/parent_pd.c b/tests/child-spawn/parent_pd.c
+index de2576e..328a029 100644
+--- a/tests/child-spawn/parent_pd.c
++++ b/tests/child-spawn/parent_pd.c
+@@ -261,11 +261,20 @@ static void stalled_drain(sel4_msg_t *req)
+ static void batch_probe(unsigned generation, sel4_msg_t *req, unsigned first, unsigned count)
+ {
+     aos_log_ring_t *ring = (void *)AOS_LOG_CLIENT_VA;
++#ifdef AGENTOS_TRACE_PAIRED
++    _Static_assert(AOS_CHILD_BATCH_SIZE == AOS_LOG_OUTCOMES, "packed width");
++    char line[22] = "B000";
++    line[1] += generation / 100;
++    line[2] += generation / 10 % 10;
++    line[3] += generation % 10;
++    line[20] = 10;
++#else
+     char line[10 + AOS_CHILD_BATCH_SIZE + 2] = "batch 000 ";
+     line[6] += generation / 100;
+     line[7] += generation / 10 % 10;
+     line[8] += generation % 10;
+     line[10 + AOS_CHILD_BATCH_SIZE] = '\n';
++#endif
+     uint64_t start = ticks();
+ #ifndef AGENTOS_TRACE_PAIRED
+     while (__atomic_load_n(&ring->tail, __ATOMIC_ACQUIRE) != ring->head) {
+@@ -277,6 +286,10 @@ static void batch_probe(unsigned generation, sel4_msg_t *req, unsigned first, un
+     for (unsigned j = first; j < first + count; ++j) {
+         unsigned traced = (generation + j) & 1u;
+         start = ticks();
++        /* Packed decisions start from the first validated response. */
++#ifdef AGENTOS_TRACE_PAIRED
++        unsigned mask = 0;
++#endif
+         for (unsigned i = 0; i < AOS_CHILD_BATCH_SIZE; ++i) {
+             unsigned deny = (i + generation) % 16 == 0;
+             serial_log_wr32(req->data, 0, deny ? 0u : log_channel.slot);
+@@ -292,7 +305,17 @@ static void batch_probe(unsigned generation, sel4_msg_t *req, unsigned first, un
+                        serial_log_rd32(rep.data, 4) != 115200u) {
+                 fail("[child-spawn-parent] FAIL batch status\n");
+             }
++#ifdef AGENTOS_TRACE_PAIRED
++            if (traced) {
++                mask |= (unsigned)(rep.opcode != SEL4_ERR_OK) << (i % 4);
++                if (i % 4 == 3) {
++                    line[4 + i / 4] = "0123456789abcdef"[mask];
++                    mask = 0;
++                }
++            }
++#else
+             if (traced) line[10 + i] = rep.opcode == SEL4_ERR_OK ? 'A' : 'D';
++#endif
+         }
+         if (traced) {
+ #ifdef AGENTOS_TRACE_PAIRED
+@@ -371,10 +394,17 @@ static void peer_probe(uint64_t generation)
+     __asm__ volatile("mrs %0, cntfrq_el0" : "=r"(hz));
+     if (hz != AOS_CHILD_PEER_HZ)
+         fail("[child-spawn-parent] FAIL counter frequency\n");
++#ifdef AGENTOS_TRACE_PAIRED
++    char event[] = AOS_LOG_STATUS_RECORD;
++    event[1] += generation / 100;
++    event[2] += generation / 10 % 10;
++    event[3] += generation % 10;
++#else
+     char event[] = "peer 000 status ok\n";
+     event[5] += generation / 100;
+     event[6] += generation / 10 % 10;
+     event[7] += generation % 10;
++#endif
+     for (unsigned j = 0; j < 2; ++j) {
+         unsigned trace = (generation + j) & 1u;
+         uint64_t start = ticks();
+@@ -991,6 +1021,7 @@ void pd_main(seL4_CPtr endpoint, seL4_CPtr nameserver)
+ #ifdef AGENTOS_TRACE_PAIRED
+     if (pair_signals != AOS_CHILD_GENERATIONS)
+         fail("[child-spawn-parent] FAIL paired signal count\n");
++    serial_log_puts(&log_channel, "[child-spawn-parent] lab packed outcomes v1\n");
+     serial_log_puts(&log_channel, AOS_CHILD_PAIRED_DONE);
+ #ifdef AGENTOS_TRACE_ADJACENT
+     serial_log_puts(&log_channel, AOS_CHILD_WINDOW_DONE);
+diff --git a/tests/platform/test_log_serial.c b/tests/platform/test_log_serial.c
+index f0b2a62..229d5bb 100644
+--- a/tests/platform/test_log_serial.c
++++ b/tests/platform/test_log_serial.c
+@@ -79,6 +79,52 @@ static uint32_t flush_ring(unsigned slot, unsigned id)
+ 
+ int main(void)
+ {
++#ifdef AGENTOS_TRACE_PAIRED
++    static const char status_expected[] =
++        "\033[36m[child_spawn_parent]\033[0m peer 001 status ok\n"
++        "\033[36m[child_spawn_parent]\033[0m peer 100 status ok\n"
++        "\033[36m[child_spawn_parent]\033[0m P101\n"
++        "\033[36m[child_spawn_parent]\033[0m P000\n"
++        "\033[36m[child_spawn_parent]\033[0m P001a\n"
++        "\033[36m[child_spawn_parent]\033[0m P01\n"
++        "\033[36m[child_spawn_parent]\033[0m P0a1\n"
++        "\033[36m[child_spawn_parentX]\033[0m P001\n"
++        "\033[36m[child]\033[0m P001\n";
++    setup();
++    const char *samples[] = {"P001", "P100", "P101", "P000", "P001a", "P01", "P0a1"};
++    for (unsigned i = 0; i < sizeof(samples) / sizeof(*samples); i++)
++        uart_tagged_line("child_spawn_parent", samples[i]);
++    uart_tagged_line("child_spawn_parentX", "P001");
++    uart_tagged_line("child", "P001");
++    assert(output_len == sizeof(status_expected) - 1);
++    assert(!memcmp(output, status_expected, output_len));
++    for (unsigned n = 0; n < 66; ++n) {
++        char input[] = "B0990000000000000000";
++        char want[] = "\033[36m[child_spawn_parent]\033[0m batch 099 "
++                      "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\n";
++        if (n < 64) {
++            input[4 + n/4] = "1248"[n%4];
++            want[sizeof want - 66 + n] = 'D';
++        } else if (n == 64) {
++            memset(input + 4, 'f', 16);
++            memset(want + sizeof want - 66, 'D', 64);
++        }
++        setup();
++        uart_tagged_line("child_spawn_parent", input);
++        assert(output_len == sizeof want - 1 && !memcmp(output, want, output_len));
++    }
++    const char *bad[] = {"B0000000000000000000","B1010000000000000000",
++        "B001000000000000000", "B001000000000000000g","B00100000000000000000",
++        "B0010000000000000000"};
++    for (unsigned i = 0; i < 6; ++i) {
++        char want[128];
++        const char *name = i == 5 ? "child" : "child_spawn_parent";
++        int len = snprintf(want, sizeof want, "\033[36m[%s]\033[0m %s\n", name, bad[i]);
++        setup();
++        uart_tagged_line(name, bad[i]);
++        assert(len > 0 && output_len == (size_t)len && !memcmp(output, want, output_len));
++    }
++#endif
+     setup();
+     reserve_slot(); /* Exercise a nonzero slot and preserve another client's data. */
+     uart_puts("release log\n");

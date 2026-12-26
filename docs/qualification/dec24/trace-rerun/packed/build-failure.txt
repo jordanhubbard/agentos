@@ -1,0 +1,22 @@
+In file included from tests/platform/test_log_serial.c:7:
+tests/platform/../../services/log-drain/log_drain.c: In function ‘uart_tagged_line’:
+tests/platform/../../services/log-drain/log_drain.c:486:29: error: ‘AOS_LOG_OUTCOMES’ undeclared (first use in this function)
+  486 |             for (i = 0; i < AOS_LOG_OUTCOMES / 4; ++i) {
+      |                             ^~~~~~~~~~~~~~~~
+tests/platform/../../services/log-drain/log_drain.c:486:29: note: each undeclared identifier is reported only once for each function it appears in
+tests/platform/../../services/log-drain/log_drain.c: At top level:
+tests/platform/../../services/log-drain/log_drain.c:703:13: error: ‘register_with_nameserver’ defined but not used [-Werror=unused-function]
+  703 | static void register_with_nameserver(seL4_CPtr ns_ep)
+      |             ^~~~~~~~~~~~~~~~~~~~~~~~
+cc1: all warnings being treated as errors
+In file included from tests/platform/log_serial_driver.c:6:
+tests/platform/../../services/serial-mux/serial_pd.c:687:13: error: ‘register_with_nameserver’ defined but not used [-Werror=unused-function]
+  687 | static void register_with_nameserver(seL4_CPtr ns_ep)
+      |             ^~~~~~~~~~~~~~~~~~~~~~~~
+tests/platform/../../services/serial-mux/serial_pd.c:334:13: error: ‘pl011_init’ defined but not used [-Werror=unused-function]
+  334 | static bool pl011_init(void)
+      |             ^~~~~~~~~~
+tests/platform/../../services/serial-mux/serial_pd.c:256:13: error: ‘dbg_puts’ defined but not used [-Werror=unused-function]
+  256 | static void dbg_puts(const char *s)
+      |             ^~~~~~~~
+cc1: all warnings being treated as errors

@@ -1,0 +1,7 @@
+PASS: log producer exact bytes, wrap, full/partial drop, invalid cursors, bounded scan
+test cmd_test::qualification::trace_series::tests::reject_missing_and_failed_samples ... ok
+test cmd_test::qualification::trace_series::tests::shared_signal_requires_order_complete_timing_and_end_to_end_deadline ... ok
+test result: ok. 390 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 3.37s
+PASS: tests/platform/test_log_serial.c
+test result: ok. 390 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 2.19s
+PASS: log producer exact bytes, wrap, full/partial drop, invalid cursors, bounded scan

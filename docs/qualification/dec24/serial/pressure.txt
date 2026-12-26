@@ -1,0 +1,140 @@
+diag489
+fa708eda8c0205b62e24920b5cc736532cdcafc52969e981252f95fcc14fe91d  loader.elf
+fc20fba980db171b91695a439e13e254adcd70c91132eece828de089bbf41770  agentos.img
+run 1
+peer-phases 1 0 63029557 73 0
+peer overrun generation/traced/ticks 1 0 63029630
+[child-spawn-parent] FAIL peer deadline
+run 2
+peer-phases 90 0 13869 29 0
+peer-phases 51 1 3426 87 61961122
+[rt] child-spawn: expected withheld-page fault verified
+run 3
+peer-phases 2 0 60512677 81 0
+peer-phases 2 1 62013737 125 8855
+[rt] child-spawn: expected withheld-page fault verified
+run 4
+peer-phases 4 0 113181 55 0
+peer-phases 1 1 62132013 7818 17352
+[rt] child-spawn: expected withheld-page fault verified
+run 5
+peer-phases 59 0 61921595 46 0
+peer-phases 98 1 2719 96 62078202
+[rt] child-spawn: expected withheld-page fault verified
+run 6
+peer-phases 3 0 62071659 56 0
+peer-phases 53 1 9468 584 61949378
+[rt] child-spawn: expected withheld-page fault verified
+run 7
+peer-phases 6 0 107846 72 0
+peer-phases 3 1 10159 156 209296
+[rt] child-spawn: expected withheld-page fault verified
+run 8
+peer-phases 4 0 250243 47 0
+peer-phases 87 1 4288 126 61955205
+[rt] child-spawn: expected withheld-page fault verified
+half489
+1066c7d995f0b6daad5fb27b2c2afff95f7e59b2dc8f679402a4a76b1642c730  loader.elf
+43fbbe70308287c4eb84e802e858b12d3baaa7382ec1b0bf48a14c02bfde2b01  agentos.img
+run 1
+peer-phases 72 0 7169 56 0
+peer-phases 5 1 30998047 103 10484
+[rt] child-spawn: expected withheld-page fault verified
+run 2
+peer-phases 61 0 61930978 57 0
+peer-phases 3 1 37837107 156 13399
+[rt] child-spawn: expected withheld-page fault verified
+run 3
+peer-phases 84 0 30920271 238 0
+peer-phases 5 1 59792215 128 8523
+[rt] child-spawn: expected withheld-page fault verified
+run 4
+peer-phases 78 0 61684977 57 0
+peer-phases 21 1 31040905 129 10127
+[rt] child-spawn: expected withheld-page fault verified
+run 5
+peer-phases 50 0 9061 105 0
+peer-phases 3 1 41183190 327 12823
+[rt] child-spawn: expected withheld-page fault verified
+run 6
+peer-phases 4 0 59803850 67 0
+peer-phases 48 1 61921261 137 12447
+[rt] child-spawn: expected withheld-page fault verified
+run 7
+peer-phases 9 0 61947867 52 0
+peer-phases 82 1 30734810 174 16493
+[rt] child-spawn: expected withheld-page fault verified
+run 8
+peer-phases 77 0 61978081 221 0
+peer-phases 28 1 30683530 483 55673
+[rt] child-spawn: expected withheld-page fault verified
+both489
+1066c7d995f0b6daad5fb27b2c2afff95f7e59b2dc8f679402a4a76b1642c730  loader.elf
+0a00f5d5ac458f8ec06df0f5d794cf5dae8a22172c13e2702fac115be58a22d2  agentos.img
+run 1
+peer-phases 50 0 16400 66 0
+peer-phases 26 1 30666842 162 11271
+[rt] child-spawn: expected withheld-page fault verified
+run 2
+peer-phases 48 0 10548 151 0
+peer-phases 84 1 3322 97 30674031
+[rt] child-spawn: expected withheld-page fault verified
+run 3
+peer-phases 62 0 9555 69 0
+peer-phases 80 1 30678304 130 9907
+[rt] child-spawn: expected withheld-page fault verified
+run 4
+peer-phases 34 0 83821 51 0
+peer-phases 9 1 30648073 126 11751
+[rt] child-spawn: expected withheld-page fault verified
+run 5
+peer-phases 54 0 8003 52 0
+peer-phases 65 1 91389 195 13056
+[rt] child-spawn: expected withheld-page fault verified
+run 6
+peer-phases 31 0 30745530 65 0
+peer-phases 40 1 30662581 125 10651
+[rt] child-spawn: expected withheld-page fault verified
+run 7
+peer-phases 12 0 30669909 51 0
+peer-phases 1 1 31888972 7586 13050
+[rt] child-spawn: expected withheld-page fault verified
+run 8
+peer-phases 54 0 30671710 84 0
+peer-phases 87 1 5578 216 30650347
+[rt] child-spawn: expected withheld-page fault verified
+equal489
+1066c7d995f0b6daad5fb27b2c2afff95f7e59b2dc8f679402a4a76b1642c730  loader.elf
+09f78158dd4c1b3c4de805359c4d7893fd85f02d5d35157f8e4cd8ac002e588b  agentos.img
+run 1
+peer-phases 82 0 30980510 49 0
+peer-phases 39 1 30965286 131 14261
+[rt] child-spawn: expected withheld-page fault verified
+run 2
+peer-phases 1 0 31052484 92 0
+peer-phases 63 1 272741 121 15584
+[rt] child-spawn: expected withheld-page fault verified
+run 3
+peer-phases 29 0 31014802 171 0
+peer-phases 41 1 4156 144 31066739
+[rt] child-spawn: expected withheld-page fault verified
+run 4
+peer-phases 62 0 30985335 67 0
+peer-phases 44 1 191102 424 13809
+[rt] child-spawn: expected withheld-page fault verified
+run 5
+peer-phases 35 0 30985313 49 0
+peer-phases 27 1 31005130 495 88414
+[rt] child-spawn: expected withheld-page fault verified
+run 6
+peer-phases 2 0 31144730 333 0
+peer-phases 2 1 31021845 125 16426
+[rt] child-spawn: expected withheld-page fault verified
+run 7
+peer-phases 18 0 62089 85 0
+peer-phases 1 1 31124308 39446 56258
+[rt] child-spawn: expected withheld-page fault verified
+run 8
+peer-phases 2 0 23504 274 0
+peer-phases 79 1 3623 30977938 13979
+[rt] child-spawn: expected withheld-page fault verified

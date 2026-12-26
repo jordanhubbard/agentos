@@ -1,0 +1,8 @@
+#516 native CPU test, qemu_virt_aarch64, seL4 release
+Use the existing 100 pressure generations and keep all authority checks.
+Require four rejected requests (wrong generation, empty, oversized, range
+overflow), no returned payload on rejection and 96 valid tile responses.
+Check six dependent maps of 7679 words against the independent periodic
+stencil, including a short final tile. Validate response only after child
+frame withdrawal. Keep generation zero withheld-page fault and ledger tests.
+Require a failed run with a wrong result and a clean stock regression.

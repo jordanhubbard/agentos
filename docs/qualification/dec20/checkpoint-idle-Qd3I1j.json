@@ -1,0 +1,36 @@
+{
+  "elapsed_ms": 48367,
+  "error": null,
+  "evidence": {
+    "challenge_ms": 7845,
+    "export": {
+      "cpu_sha256": "6dcfcc6096dc15e23e75137af654c6671117bc3cb6ca7157cfd194cafd862640",
+      "devices_sha256": "46cced6409905caa64d96d3873714d3f3a1de85ed191fca9d5629f7cc961d497",
+      "extents": 2,
+      "format": "arm64-le-v2",
+      "gpa": 1073741824,
+      "ram_bytes": 536870912,
+      "ram_sha256": "ea04ce3fb2290a1b3aa2befccc2aaf13c5390bfc9122c13111c122fce29d5e65",
+      "restorable": false,
+      "user_words": 36,
+      "vcpu_words": 24
+    },
+    "instance": "18f30dd50a40ba69",
+    "owner": "target",
+    "scope": "QEMU board with private raw disk",
+    "source": "599c48ea5db82e38a773000018993e1076143c4fc177cf9ca7d49d6c2f80ddf4",
+    "suspend_to_resume_ack_ms": 3048,
+    "target": "3fb08cb58212d5c82317ca9cd78593b2837cd445b381f2d1b30633a7504d14c7",
+    "transfer": {
+      "bytes": 216291847,
+      "stop_to_running_ms": 1723
+    },
+    "uptime": [
+      17.84,
+      22.6
+    ]
+  },
+  "passed": true,
+  "schema": 1,
+  "suite": "checkpoint-idle"
+}

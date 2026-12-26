@@ -1,0 +1,147 @@
+--- a/services/log-drain/log_drain.c
++++ b/services/log-drain/log_drain.c
+@@ -401,7 +401,10 @@
+     }
+ }
+ 
+-static bool uart_emit(const char *s)
++/* Match sel4_msg_types.h BUSY and serial_contract.h UNAVAILABLE,
++ * including the standalone host codec. */
++enum { LD_BUSY = 6u, LD_UNAVAILABLE = 6u };
++static bool uart_emit(const char *s, uint32_t *prefix)
+ {
+     uint8_t *shmem = (uint8_t *)serial_shmem_vaddr +
+                      SERIAL_SHMEM_SLOT_OFFSET(serial_slot);
+@@ -435,6 +438,10 @@
+             saw_bad_slot = rep.opcode == SEL4_ERR_BAD_ARG && rep.length == 4u &&
+                 data_rd32(rep.data, 0) == SERIAL_ERR_BAD_SLOT;
+ #endif
++        /* Only the paired write needs a confirmed BUSY prefix. */
++        if (prefix && rep.opcode == LD_BUSY && rep.length == 8u &&
++            data_rd32(rep.data, 0) == LD_UNAVAILABLE && data_rd32(rep.data, 4) < n)
++            *prefix = data_rd32(rep.data, 4);
+         if (rep.opcode != SEL4_ERR_OK || rep.length != 8u ||
+             data_rd32(rep.data, 0) != SERIAL_OK || data_rd32(rep.data, 4) != n)
+             return false;
+@@ -457,28 +464,48 @@
+             for (unsigned i = 0; i < 8; ++i)
+                 notice[sizeof(notice) - 3 - i] =
+                     "0123456789abcdef"[(unconfirmed >> (4*i)) & 15u];
+-            if (!uart_emit(notice)) goto dropped;
++            if (!uart_emit(notice, 0)) goto dropped;
+             unconfirmed = 0;
+         }
+-        if (uart_emit(s)) return;
++        if (uart_emit(s, 0)) return;
+     }
+ dropped:
+     if (unconfirmed != UINT32_MAX) ++unconfirmed;
+ }
+ 
+-static void uart_tagged_line(const char *pd_name, const char *line)
++static uint32_t format_line(char *output, const char *pd_name, const char *line)
+ {
+-    char output[320];
+     const char *parts[] = {"\033[36m[", pd_name, "]\033[0m ", line, "\n"};
+     uint32_t used = 0;
+     for (unsigned p = 0; p < 5; p++)
+-        for (const char *s = parts[p]; *s && used + 1 < sizeof(output); s++)
++        for (const char *s = parts[p]; *s && used + 1 < 320; s++)
+             output[used++] = *s;
+     output[used] = 0;
+-    uart_puts(output);
++    return used;
+ }
+ 
+ /* ── Ring drain ─────────────────────────────────────────────────────────────── */
++static void uart_tagged_line(const char *pd_name, const char *line)
++{
++    char output[320];
++    format_line(output, pd_name, line);
++    uart_puts(output);
++}
++
++static void uart_pair(char *buf, uint32_t split, uint32_t total)
++{
++    if (serial_ready && !unconfirmed && total <= SERIAL_MAX_WRITE_BYTES) {
++        uint32_t prefix = 0;
++        if (!uart_emit(buf, &prefix))
++            unconfirmed = prefix >= split ? 1u : 2u;
++        return;
++    }
++    char saved = buf[split];
++    buf[split] = 0;
++    uart_puts(buf);
++    buf[split] = saved;
++    uart_puts(buf + split);
++}
+ 
+ static uint32_t drain_ring(uint32_t slot, log_ring_state_t *rs)
+ {
+@@ -508,6 +535,8 @@
+     if (head >= RING_BUF_SIZE || tail >= RING_BUF_SIZE) return 0;
+ 
+     const char *name = pd_name_for(rs->pd_id);
++    char pair[640];
++    uint32_t pending = 0;
+ 
+     while (tail != head) {
+         char c = buf[tail % RING_BUF_SIZE];
+@@ -521,7 +550,13 @@
+         }
+         if (c == '\n' || rs->line_pos == sizeof(rs->line_buf) - 1) {
+             rs->line_buf[rs->line_pos] = '\0';
+-            uart_tagged_line(name, rs->line_buf);
++            uint32_t n = format_line(pair + pending, name, rs->line_buf);
++            if (pending) {
++                uart_pair(pair, pending, pending + n);
++                pending = 0;
++            } else {
++                pending = n;
++            }
+             rs->line_pos = 0;
+         }
+     }
+@@ -532,6 +567,7 @@
+      * Never prepend that ambiguous suffix to the next drain's record. */
+     if (discontinuity) rs->line_pos = 0;
+ #endif
++    if (pending) uart_puts(pair);
+     __atomic_store_n(&hdr->tail, tail, __ATOMIC_RELEASE);
+     rs->bytes_total += drained;
+     total_bytes     += drained;
+--- a/tests/platform/test_log_serial.c
++++ b/tests/platform/test_log_serial.c
+@@ -113,6 +113,22 @@
+     assert(memcmp(output, expected, output_len) == 0);
+     assert(hdr->tail == hdr->head);
+ 
++    setup();
++    try_serial_init();
++    append_ring(0, "hello\nhello\nhello\n");
++    assert(flush_ring(0, 13) == SEL4_ERR_OK);
++    assert(write_calls == 2 && output_len == 3 * (sizeof(expected)-1));
++    for (unsigned i = 0; i < 3; i++)
++        assert(!memcmp(output + i*(sizeof(expected)-1), expected, sizeof(expected)-1));
++    setup();
++    try_serial_init();
++    truncate_ack = true;
++    append_ring(0, "hello\nhello\n");
++    assert(flush_ring(0, 13) == SEL4_ERR_OK);
++    assert(unconfirmed == 2 && write_calls == 1 && output_len == 2*(sizeof(expected)-1));
++    truncate_ack = false;
++    puts("PASS: adjacent lines, odd flush, ambiguous pair counted twice");
++
+     /* Partial lines stay with their owner, even when slots register out of order. */
+     setup();
+     append_ring(7, "first-");
+--- a/tests/child-spawn/parent_pd.c
++++ b/tests/child-spawn/parent_pd.c
+@@ -1070,6 +1070,7 @@
+ #endif
+     serial_log_puts(&log_channel, AOS_CHILD_MARKER_PEER);
+     serial_log_puts(&log_channel, AOS_CHILD_MARKER_RECLAIMED);
++    serial_log_puts(&log_channel, "[child-spawn-parent] lab same-ring paired UART writes\n");
+ #if !defined(AGENTOS_TRACE_BATCH) || defined(AGENTOS_SERIAL_RX_TEST)
+     /* Exercise raw 64-bit headers outside the measured pressure window.
+      * Use a separate slot so an accepted malformed CLOSE cannot silence

@@ -1,5 +1,26 @@
 #include "platform/x86_cpu.h"
 
+/* SSE3, SSSE3, CMPXCHG16B, SSE4.1, SSE4.2, POPCNT. Extended bit 0
+ * covers LAHF/SAHF in long mode. Leaf 1 EBX[15:8] is in 8-byte units. */
+#define V2_ECX ((1u<<0)|(1u<<9)|(1u<<13)|(1u<<19)|(1u<<20)|(1u<<23))
+#define CLFLUSH_BIT (1u<<19)
+bool aos_x86_cpu_v2_supported(aos_x86_cpuid_t basic, aos_x86_cpuid_t extended)
+{
+    return (basic.ecx & V2_ECX) == V2_ECX && (extended.ecx & 1u) &&
+           (basic.edx & CLFLUSH_BIT) && ((basic.ebx >> 8) & 255u) == 8u;
+}
+
+void aos_x86_cpu_v2_leaf(uint32_t leaf, aos_x86_cpuid_t *guest)
+{
+    if (leaf == 1u) {
+        guest->ecx |= V2_ECX;
+        guest->edx |= CLFLUSH_BIT;
+        guest->ebx = (guest->ebx & ~0xff00u) | (8u << 8);
+    } else if (leaf == 0x80000001u) {
+        guest->ecx |= 1u;
+    }
+}
+
 bool aos_x86_cpu_efer(uint64_t current, uint64_t requested, bool paging,
                       uint64_t *next)
 {

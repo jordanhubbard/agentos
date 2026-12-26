@@ -1,0 +1,5 @@
+{"suite":"cluster-nodes","passed":true,"elapsed_ms":58374,"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 0"},"installed":false}
+{"suite":"cluster-gateways","passed":true,"elapsed_ms":39254,"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 0"},"installed":false}
+{"suite":"cluster-guest","passed":true,"elapsed_ms":87513,"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 0"},"installed":false}
+{"suite":"cluster-guest-recover","passed":true,"elapsed_ms":76753,"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 0"},"installed":false}
+{"suite":"cluster-guest-io","passed":true,"elapsed_ms":76983,"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 0"},"installed":null}

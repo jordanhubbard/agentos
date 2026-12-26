@@ -1,0 +1,32 @@
+CM5_CLOCK rtc=0 issued=1798296913
+CM5_ARCH aarch64
+CM5_BOOT 6 93bad7d8-a9dd-4a5d-a104-ec1269ac517a
+CM5_LINK eth0 10.90.6.1
+CM5_LINK eth1 10.90.5.1
+CM5_LINK eth2 10.90.4.1
+CM5_LINK eth3 10.90.3.1
+CM5_LINK eth4 10.90.2.1
+CM5_LINK eth5 10.90.1.1
+{"port":5306}
+joined 1 after map 0
+joined 5 after map 0
+joined 4 after map 0
+joined 2 after map 0
+joined 3 after map 0
+reject identity
+joined 0 after map 0
+{"map":1,"tiles":24,"retries":0,"completed":[4,4,4,4,4,4]}
+{"step":1,"points":32771,"sum":4086378,"verified":true}
+{"map":2,"tiles":24,"retries":0,"completed":[4,4,4,4,4,4]}
+{"step":2,"points":32771,"sum":4076451,"verified":true}
+{"map":3,"tiles":24,"retries":0,"completed":[4,4,4,4,4,4]}
+{"step":3,"points":32771,"sum":4068403,"verified":true}
+{"map":4,"tiles":24,"retries":0,"completed":[4,4,4,4,4,4]}
+{"step":4,"points":32771,"sum":4058480,"verified":true}
+{"map":5,"tiles":24,"retries":0,"completed":[4,4,4,4,4,4]}
+{"step":5,"points":32771,"sum":4045088,"verified":true}
+{"map":6,"tiles":24,"retries":0,"completed":[4,4,4,4,4,4]}
+{"step":6,"points":32771,"sum":4031247,"verified":true}
+{"backend":"v3dv","maps":6,"status":0}
+CM5_EXIT 0
+[    5.888193] reboot: Power down

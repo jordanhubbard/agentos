@@ -1,0 +1,10 @@
+--- a/kernel/agentos-root-task/Makefile
++++ b/kernel/agentos-root-task/Makefile
+@@ -2411,3 +2411,7 @@
+ PC99_CLIENT_FLAGS += -DAGENTOS_PC99_RECYCLE
+ $(BUILD_DIR)/rt_main.o: src/pc99_recycle.h
+ endif
++
++ifeq ($(CHILD_SPAWN_TEST),4)
++$(BUILD_DIR)/child_spawn_parent.o $(BUILD_DIR)/serial_pd.o $(BUILD_DIR)/log_drain.o: private CFLAGS += -O3 -mtune=cortex-a57
++endif

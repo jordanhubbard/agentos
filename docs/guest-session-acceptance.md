@@ -27,9 +27,7 @@ An SSH exec request can therefore work while PTY allocation and login startup
 fail. FreeBSD's live profile mounts its DVD as a read-only cd9660 root; UID 0
 cannot make the package database or installation prefix writable there.
 
-MAC tracks this audit in `task_e49d2ed2bb3c49339cfb4f6657cf0a62`, Ubuntu repair
-in `task_dfc0f3dc0b8e4275b36cfe4e74e92fcc`, and FreeBSD writable package state
-in `task_3086b8c0ea594264a8fea160d57fcef7`.
+See the [release roadmap](ROADMAP.md) for Ubuntu and FreeBSD session requirements.
 
 Cold-boot validation, exact revisions/image hashes, and original Ubuntu and
 FreeBSD login transcripts are recorded in

@@ -1,0 +1,1 @@
+Inject 0xa5 into bytes 4..47 at the client after setup in disposable old and new trees. Instrument the real server to turn any STATUS payload residue into a noncanonical BAD_ARG. Old encoder must fail noncanonical reply, new must finish protocol. Raw malformed probes remain separate. No timing credit.

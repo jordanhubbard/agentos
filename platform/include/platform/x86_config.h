@@ -6,6 +6,7 @@
 #include "platform/x86_acpi.h"
 
 #define AOS_X86_BOOT_BLOB_LIMIT (64u*1024u*1024u)
+#define AOS_X86_INITRD_LIMIT (256u*1024u*1024u)
 #define AOS_X86_BOOT_CMDLINE_LIMIT 4096u
 /* Immutable VMM-owned sources, not guest pointers. Keep storage alive until
  * guest teardown. The kernel is a complete EFI image; setup/legacy addresses
@@ -29,15 +30,32 @@ typedef struct {
     /* Guest-private reset latch. The coordinator must stop re-entry and
      * drain/reconstruct this guest before consuming another exit. */
     bool reset_requested;
+    bool pci_s5, powered_off; /* Private single-vCPU PCI shutdown. */
+    uint8_t speaker_control; /* Legacy gate and speaker bits, no audio output. */
+    /* Private PIT channel 2 mode 0. No IRQ, speaker or channel 0 clock. */
+    uint8_t pit2_bytes, pit2_low;
+    bool pit2_loaded;
+    uint32_t pit2_remaining; /* in virtual ACPI PM timer ticks */
+    uint64_t pit2_epoch;
     aos_x86_rtc_t rtc;
     /* Private ACPI PM1: polled TMR_STS/W1C, no enabled SCI sources; control
-     * retains SCI_EN, BM_RLD and SLP_TYP but rejects sleep/SMI requests. */
+     * retains SCI_EN, BM_RLD and SLP_TYP. Only PCI S5 accepts SLP_EN. */
     uint16_t pm_status, pm_control;
     uint64_t pm_last_ticks;
     aos_x86_boot_blobs_t boot;
     const aos_x86_acpi_bundle_t *acpi;
     uint32_t boot_reads[3]; /* bytes consumed in kernel/initrd/cmdline, saturating */
 } aos_x86_config_t;
+
+/* Lossy, output-only mirror of trapped COM1 byte writes for early Linux
+ * diagnostics. No I/O capability, receive path, interrupt or UART model. */
+#define AOS_X86_EARLY_LIMIT 65536u
+typedef struct {
+    unsigned remaining;
+    uint8_t pending;
+} aos_x86_early_t;
+void aos_x86_early_init(aos_x86_early_t *out, const aos_x86_config_t *config, unsigned cpus);
+void aos_x86_early_write(aos_x86_early_t *out, uint16_t port, unsigned width, uint8_t byte);
 
 /* One state per guest; timer_ticks is supplied by the VMM's virtual clock.
  * False rejects unsupported ports/widths without mutating state or value. */

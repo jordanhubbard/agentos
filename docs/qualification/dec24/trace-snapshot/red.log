@@ -1,0 +1,22 @@
+   Compiling xtask v0.8.0 (/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/order/xtask)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 13.37s
+     Running unittests src/lib.rs (/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/verify.sKVv4j/_build/cargo/debug/deps/xtask-080ff0421d9cae7c)
+
+running 1 test
+test cmd_test::qualification::trace_series::tests::reject_crossed_outcomes_and_contradictory_verdicts ... FAILED
+
+failures:
+
+---- cmd_test::qualification::trace_series::tests::reject_crossed_outcomes_and_contradictory_verdicts stdout ----
+
+thread 'cmd_test::qualification::trace_series::tests::reject_crossed_outcomes_and_contradictory_verdicts' (1190563) panicked at xtask/src/qualification/trace_series.rs:285:13:
+crossed outcomes accepted
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    cmd_test::qualification::trace_series::tests::reject_crossed_outcomes_and_contradictory_verdicts
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 429 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p xtask --lib`

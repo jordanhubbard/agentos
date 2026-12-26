@@ -1,0 +1,73 @@
+  401dd0:      	mov	w8, #0xb008             // =45064
+  401dd4:      	mov	w26, #0xb008            // =45064
+  401dd8:      	movk	w8, #0x1000, lsl #16
+  401ddc:      	movk	w26, #0x1000, lsl #16
+  401de0:      	ldr	w21, [x8], #0x4
+  401de4:      	ldar	w8, [x8]
+  401de8:      	cmp	w21, #0xfef
+  401dec:      	b.hi	0x403180 <run_generation+0x2590>
+  401df0:      	cmp	w8, #0xfef
+  401df4:      	b.hi	0x403180 <run_generation+0x2590>
+  401df8:      	cmp	w21, #0xfdd
+  401dfc:      	b.hi	0x401e5c <run_generation+0x126c>
+  401e00:      	cmp	w21, w8
+  401e04:      	b.ne	0x401e5c <run_generation+0x126c>
+  401e08:      	mov	w24, #0xb008            // =45064
+  401e0c:      	ldrb	w8, [sp, #0x388]
+  401e10:      	ldrb	w10, [sp, #0x389]
+  401e14:      	movk	w24, #0x1000, lsl #16
+  401e18:      	ldrb	w11, [sp, #0x38a]
+  401e1c:      	mov	w2, #0x10               // =16
+  401e20:      	add	x9, x24, x21
+  401e24:      	strb	w8, [x9, #0x8]
+  401e28:      	add	x8, sp, #0x388
+  401e2c:      	add	x0, x9, #0xb
+  401e30:      	orr	x1, x8, #0x3
+  401e34:      	strb	w10, [x9, #0x9]
+  401e38:      	strb	w11, [x9, #0xa]
+  401e3c:      	bl	0x407ab4 <memcpy>
+  401e40:      	add	w8, w21, #0x13
+  401e44:      	mov	w26, #0xb008            // =45064
+  401e48:      	cmp	w8, #0xff0
+  401e4c:      	movk	w26, #0x1000, lsl #16
+  401e50:      	csel	w8, wzr, w8, eq
+  401e54:      	stlr	w8, [x24]
+  401e58:      	b	0x401ee4 <run_generation+0x12f4>
+  401e5c:      	add	w9, w8, #0xff0
+  401e60:      	cmp	w8, w21
+  401e64:      	csel	w8, w8, w9, hi
+  401e68:      	mvn	w9, w21
+  401e6c:      	add	w24, w8, w9
+  401e70:      	mov	w8, #0x13               // =19
+  401e74:      	cmp	w24, #0x13
+  401e78:      	csel	w8, w24, w8, lo
+  401e7c:      	cmp	w21, #0xfdd
+  401e80:      	b.hi	0x401eb0 <run_generation+0x12c0>
+  401e84:      	cmp	w24, #0x12
+  401e88:      	b.ls	0x401eb0 <run_generation+0x12c0>
+  401e8c:      	add	x8, x26, x21
+  401e90:      	add	x1, sp, #0x388
+  401e94:      	mov	w2, #0x13               // =19
+  401e98:      	add	x0, x8, #0x8
+  401e9c:      	bl	0x407ab4 <memcpy>
+  401ea0:      	add	w8, w21, #0x13
+  401ea4:      	cmp	w8, #0xff0
+  401ea8:      	csel	w21, wzr, w8, eq
+  401eac:      	b	0x401ed8 <run_generation+0x12e8>
+  401eb0:      	cbz	w24, 0x40317c <run_generation+0x258c>
+  401eb4:      	add	x9, sp, #0x388
+  401eb8:      	add	w11, w21, #0x1
+  401ebc:      	ldrb	w10, [x9], #0x1
+  401ec0:      	add	x12, x26, w21, uxtw
+  401ec4:      	cmp	w11, #0xff0
+  401ec8:      	csinc	w21, wzr, w21, eq
+  401ecc:      	subs	x8, x8, #0x1
+  401ed0:      	strb	w10, [x12, #0x8]
+  401ed4:      	b.ne	0x401eb8 <run_generation+0x12c8>
+  401ed8:      	cmp	w24, #0x12
+  401edc:      	stlr	w21, [x26]
+  401ee0:      	b.ls	0x403180 <run_generation+0x2590>
+  401ee4:      	adrp	x8, 0x40b000 <g_snapshot+0x408>
+  401ee8:      	str	x25, [x8, #0x590]
+  401eec:      	sub	x9, x23, x25
+  401ef0:      	isb

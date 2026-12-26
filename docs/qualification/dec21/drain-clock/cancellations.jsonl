@@ -1,0 +1,3 @@
+{"attempts":12,"cancelled":true,"instance":"18f357263daba769","polls":{"completed":0,"elapsed_us":3513702,"reads":1719,"waits":11},"source_pid":3922929,"source_records":17,"wait_ms":0}
+{"attempts":12,"cancelled":true,"instance":"18f3577d2e714542","polls":{"completed":0,"elapsed_us":3511378,"reads":1716,"waits":11},"source_pid":607639,"source_records":18,"wait_ms":0}
+{"attempts":12,"cancelled":true,"instance":"18f356bd0afbcc4b","polls":{"completed":0,"elapsed_us":0,"reads":0,"waits":0},"source_pid":2920675,"source_records":17,"wait_ms":3501}
