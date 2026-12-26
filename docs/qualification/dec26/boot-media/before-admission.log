@@ -1,0 +1,3 @@
+/home/jkh/.cache/agentos/arm.lYQ2DS53/microkit-sdk-2.3.1/bin/microkit /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/release09/labels/boards/rpi5/admission.system --search-path "/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/release09/media09/before-admission" --board rpi5b_2gb --config debug -o "/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/release09/media09/before-admission/agentos.img" -r "/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/release09/media09/before-admission/report.txt"
+microkit: error: argument --board: unknown parameter 'rpi5b_2gb'
+make: *** [boards/rpi5/admission.mk:8: all] Error 1
