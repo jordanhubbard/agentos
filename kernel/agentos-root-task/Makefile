@@ -1198,6 +1198,15 @@ ifdef CHILD_SPAWN_TEST
       ifeq ($(CHILD_SPAWN_TEST),14)
         CFLAGS_ROOT_TASK += -DAGENTOS_TILE_NET=1
         CFLAGS += -DAGENTOS_TILE_NET=1
+        ifdef CM5_AUTH
+          CFLAGS_ROOT_TASK += -DAGENTOS_SERIAL_RX_TEST=1 -DCM5_AUTH
+          CFLAGS += -DCM5_AUTH
+          TILE_AUTH_LIB := $(BUILD_DIR)/libagentos_tile_auth.a
+          $(TILE_AUTH_LIB): $(REPO_ROOT)/tests/child-spawn/auth/src/lib.rs $(REPO_ROOT)/tests/child-spawn/auth/Cargo.toml $(REPO_ROOT)/tests/child-spawn/auth/Cargo.lock
+	@mkdir -p $(BUILD_DIR)
+	cd $(REPO_ROOT) && cargo build --manifest-path tests/child-spawn/auth/Cargo.toml --locked --target-dir $(BUILD_DIR)/tile-auth --release --target aarch64-unknown-none
+	cp $(BUILD_DIR)/tile-auth/aarch64-unknown-none/release/libagentos_tile_auth.a $@
+        endif
         ifdef CM5_NET_PROBE
           CFLAGS_ROOT_TASK += -DAGENTOS_NATIVE_NET_ISOLATION_PROBE=$(CM5_NET_PROBE)
           CFLAGS += -DAGENTOS_NATIVE_NET_ISOLATION_PROBE=$(CM5_NET_PROBE)
@@ -1761,8 +1770,8 @@ $(BUILD_DIR)/child_spawn_parent.o: $(REPO_ROOT)/tests/child-spawn/parent_pd.c \
     include/contracts/compute_link.h include/contracts/compute_tile.h $(GUEST_CONFIG_STAMP)
 	@mkdir -p $(BUILD_DIR)
 	$(CC) -c $(CFLAGS) $< -o $@
-$(BUILD_DIR)/child_spawn_parent.elf: $(BUILD_DIR)/child_spawn_parent.o $(BUILD_DIR)/child_spawn.o $(BUILD_DIR)/endowment.o $(BUILD_DIR)/endow_ledger.pd.o $(BUILD_DIR)/authority.pd.o $(BUILD_DIR)/child_spawn_payload.o $(BUILD_DIR)/pd_entry.o $(BUILD_DIR)/sel4_crt.o $(BUILD_DIR)/rust_pd_memory.o
-	$(LD) $(LDFLAGS) $^ $(LIBS) -o $@
+$(BUILD_DIR)/child_spawn_parent.elf: $(BUILD_DIR)/child_spawn_parent.o $(BUILD_DIR)/child_spawn.o $(BUILD_DIR)/endowment.o $(BUILD_DIR)/endow_ledger.pd.o $(BUILD_DIR)/authority.pd.o $(BUILD_DIR)/child_spawn_payload.o $(BUILD_DIR)/pd_entry.o $(BUILD_DIR)/sel4_crt.o $(BUILD_DIR)/rust_pd_memory.o $(TILE_AUTH_LIB)
+	$(LD) $(if $(CM5_AUTH),--gc-sections) $(LDFLAGS) $^ $(LIBS) -o $@
 
 # Swap slot sources need wasm3 headers + bare-metal shim
 $(BUILD_DIR)/swap_slot.o: $(REPO_ROOT_MK)/services/legacy-pds/swap_slot.c

@@ -35,3 +35,26 @@ struct aos_link_response {
 };
 _Static_assert(sizeof(struct aos_link_response) == 120, "compute reply ABI");
 #endif
+
+#ifdef CM5_AUTH
+/* Lab bootstrap over a private trusted channel. Never transmit on Ethernet.
+ * The launcher supplies different Ed25519 key pairs per direction per boot. */
+struct aos_link_keys {
+    uint32_t slot;
+    uint8_t seed[32], peer[32];
+};
+enum { AOS_SIGN_REQUEST = 0x31513543, AOS_SIGN_RESPONSE = 0x31523543 };
+struct aos_signed_request {
+    uint32_t domain, slot, number;
+    struct aos_link_request body;
+    uint8_t signature[64];
+};
+struct aos_signed_response {
+    uint32_t domain, slot, number;
+    struct aos_link_response body;
+    uint8_t signature[64];
+};
+_Static_assert(sizeof(struct aos_link_keys) == 68, "bootstrap ABI");
+_Static_assert(sizeof(struct aos_signed_request) == 480, "signed request ABI");
+_Static_assert(sizeof(struct aos_signed_response) == 196, "signed response ABI");
+#endif

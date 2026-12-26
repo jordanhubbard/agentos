@@ -2,6 +2,9 @@
 #pragma once
 // QEMU filter-dump, classic little-endian pcap. Reconstruct each frame
 // independently of the gateway, including direction and unused bytes.
+#ifdef CM5_AUTH
+#include "test_link_auth.h"
+#else
 static void packet(FILE *f, const uint8_t *header, const void *body, size_t n) {
   uint32_t record[4];
   uint8_t frame[14 + sizeof(struct aos_link_request)];
@@ -11,6 +14,7 @@ static void packet(FILE *f, const uint8_t *header, const void *body, size_t n) {
        !memcmp(frame + 14, body, n));
 }
 
+#endif
 static void pair(FILE *f, const struct aos_link_request *req, unsigned status) {
   struct aos_link_response rep = {
       AOS_LINK_MAGIC, status, req->sequence, req->map, req->offset,
@@ -20,6 +24,11 @@ static void pair(FILE *f, const struct aos_link_request *req, unsigned status) {
       rep.output[i] = reference[req->map][req->offset + i];
   packet(f, aos_to_board, req, sizeof(*req));
   packet(f, aos_from_nic, &rep, sizeof(rep));
+#ifdef CM5_AUTH
+  if (counter == 1)
+    packet(f, aos_to_board, req, sizeof(*req));
+  counter++;
+#endif
 }
 
 static FILE *capture_open(unsigned slot) {
@@ -31,11 +40,15 @@ static FILE *capture_open(unsigned slot) {
        hdr[1] == 0x00040002 && hdr[5] == 1);
   struct aos_link_request probe = {
       .magic = AOS_LINK_MAGIC, .map = 1, .count = 1};
+#ifdef CM5_AUTH
+  verify_challenges(f, slot, &probe);
+#else
   uint8_t foreign[14];
   memcpy(foreign, aos_to_board, 14);
   foreign[11] ^= 1;
   packet(f, foreign, &probe, sizeof(probe));
   packet(f, aos_to_board, &probe, sizeof(probe) - 1);
+#endif
   pair(f, &probe, AOS_LINK_REJECT);
   probe.sequence = 1;
   probe.offset = UINT32_MAX;

@@ -955,7 +955,10 @@ test-cm5-arm: build-cm5-arm
 	printf '{"scenario":"arm-$(CM5_ARM_APP)-$(CM5_ARM_CASE)","boots":7,"workers":6,"passed":true}\n' | tee result.json
 
 # Six private one-vCPU seL4 boards. The Linux TLS gateways cannot run tiles.
-CM5_NATIVE_OUT = $(abspath $(CM5_LAB)/$(if $(CM5_ETHERNET),native-ethernet,native-pool))
+CM5_NATIVE_OUT = $(abspath $(CM5_LAB)/$(if $(CM5_AUTH),native-auth,$(if $(CM5_ETHERNET),native-ethernet,native-pool)))
+.PHONY: qualification-cm5-native-auth
+qualification-cm5-native-auth:
+	$(MAKE) qualification-cm5-native-ethernet CM5_AUTH=1
 .PHONY: qualification-cm5-native-ethernet
 qualification-cm5-native-ethernet:
 	$(MAKE) qualification-cm5-native-pool CM5_ETHERNET=1
@@ -973,11 +976,11 @@ qualification-cm5-native-pool:
 
 test-cm5-native-pool:
 	@mkdir -p "$(CM5_NATIVE_OUT)"
-	$(CC) -std=c11 -O2 -Wall -Wextra -Werror $(if $(CM5_ETHERNET),-DCM5_ETHERNET) -idirafter kernel/agentos-root-task/include -DCM5_GATEWAY \
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror $(if $(CM5_ETHERNET),-DCM5_ETHERNET) $(if $(CM5_AUTH),-DCM5_AUTH) -idirafter kernel/agentos-root-task/include -DCM5_GATEWAY \
 		tools/cm5-pool/network.c tools/cm5-pool/checkpoint.c tools/cm5-pool/stencil.c \
 		-lssl -lcrypto -o "$(CM5_NATIVE_OUT)/gateway"
 	$(CC) -std=c11 -O2 -Wall -Wextra -Werror $(if $(CM5_ETHERNET),-DCM5_ETHERNET) -idirafter kernel/agentos-root-task/include \
-		$(if $(CM5_NET_PROBE),-DCM5_NET_PROBE=$(CM5_NET_PROBE)) tools/cm5-pool/test_native_pool.c -o "$(CM5_NATIVE_OUT)/run"
+		$(if $(CM5_NET_PROBE),-DCM5_NET_PROBE=$(CM5_NET_PROBE)) $(if $(CM5_AUTH),-DCM5_AUTH) tools/cm5-pool/test_native_pool.c $(if $(CM5_AUTH),-lcrypto) -o "$(CM5_NATIVE_OUT)/run"
 	@set -eu; cd "$(CM5_NATIVE_OUT)"; umask 077; keys=$$(mktemp -d /tmp/cm5-native.XXXXXXXX); \
 	trap 'rm -rf -- "$$keys"' EXIT; \
 	openssl req -x509 -newkey ed25519 -nodes -days 1 -subj /CN=pool-test \

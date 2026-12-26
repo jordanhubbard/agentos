@@ -528,6 +528,14 @@ each board completes the network workload before a compiled forbidden
 load or store. Root checks the resulting seL4 data fault directly on
 the parent. These test images terminate after the probe.
 
+The [signed Ethernet variant](docs/qualification/dec26/cm5-auth/)
+adds per-boot Ed25519 identities to this final hop. The trusted launcher
+provisions each parent through a private UART and its gateway through an
+anonymous pipe. The parent authenticates the private copy of a request
+before dispatch. Each reply is bound to the same slot and transport
+number. The gateway requires a verified exchange before joining the TLS
+pool. Signatures leave synthetic inputs and results visible on the wire.
+
 The VNET routing fixtures are two Linux kernels booted into initramfs shells.
 Their routing proof is separate from Debian/FreeBSD multi-user acceptance and
 does not establish FreeBSD VNET routing. Historical managed Debian and scoped

@@ -718,7 +718,11 @@ const system_desc_t system_desc_aarch64 = {
         {
             .name = "child_spawn_parent",
             .elf_path = "child_spawn_parent.elf",
+#ifdef CM5_AUTH
+            .stack_size = 0x10000u,
+#else
             .stack_size = 0x4000u,
+#endif
             .cnode_size_bits = AOS_CHILD_SPAWN_PARENT_CNODE_BITS,
             .priority = 150u,
             .self_svc_id = 0u,

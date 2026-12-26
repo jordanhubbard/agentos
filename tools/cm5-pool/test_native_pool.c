@@ -32,6 +32,10 @@ static int loss;
     }                                                                          \
   } while (0)
 
+#ifdef CM5_AUTH
+static unsigned matches(const char *, const char *);
+#include "link_auth.h"
+#endif
 static void stop(pid_t *pid) {
   if (*pid > 0) {
     kill(*pid, SIGKILL);
@@ -56,8 +60,16 @@ static pid_t start(const char *log, char *const args[], int slot) {
       _exit(125);
     if (slot >= 0 && setenv("CM5_BOARD", sock[slot], 1))
       _exit(125);
+#ifdef CM5_AUTH
+    if (slot >= 0 && setenv("CM5_PRIOR_BOOT", loss ? "1" : "0", 1))
+      _exit(125);
+#endif
     if (loss && slot == 2 && setenv("CM5_CUT_BOARD", "1", 1))
       _exit(125);
+#ifdef CM5_AUTH
+    if (slot >= 0)
+      gateway_input(slot);
+#endif
     execvp(args[0], args);
     _exit(126);
   }
@@ -135,6 +147,10 @@ static void verify(void) {
 #ifdef CM5_ETHERNET
     FILE *wire = capture_open(i);
     TEST(matches(serial, "CM5_DROP") == 2);
+#ifdef CM5_AUTH
+    TEST(matches(serial, "CM5_UNAUTHENTICATED") == 5u + loss);
+    TEST(matches(log, "bad reply denied") == 1);
+#endif
     TEST(matches(serial, "ATTACH client=2 vmm_slot=2") == 1);
     TEST(matches(serial, "RX delivered from net_pd") == 1);
 #endif
@@ -228,7 +244,16 @@ int main(int argc, char **argv) {
     char dump[128];
     snprintf(dump, sizeof(dump),
              "filter-dump,id=trace,netdev=w,file=link-%d.pcap", i);
+#ifdef CM5_AUTH
+    char uart[256];
+    snprintf(
+        uart, sizeof(uart),
+        "socket,id=uart,path=%s.uart,server=on,wait=off,logfile=board-%d.log",
+        sock[i], i);
+    snprintf(serial, sizeof(serial), "chardev:uart");
+#else
     snprintf(serial, sizeof(serial), "file:board-%d.log", i);
+#endif
     snprintf(ch, sizeof(ch),
              "stream,id=w,server=on,addr.type=unix,addr.path=%s", sock[i]);
 #else
@@ -253,7 +278,12 @@ int main(int argc, char **argv) {
                  "-monitor",
                  "none",
 #ifdef CM5_ETHERNET
+#ifdef CM5_AUTH
+                 "-chardev",
+                 uart,
+#endif
                  "-serial",
+
                  serial,
                  "-netdev",
                  ch,
@@ -290,9 +320,16 @@ int main(int argc, char **argv) {
 #ifdef CM5_ETHERNET
     char serial[64];
     snprintf(serial, sizeof(serial), "board-%d.log", i);
+#ifdef CM5_AUTH
+    for (int j = 0; j < 3000 && !matches(serial, "CM5_BOOTSTRAP"); j++)
+      usleep(10000);
+    TEST(matches(serial, "CM5_BOOTSTRAP") == 1);
+    provision(i, serial);
+#else
     for (int j = 0; j < 3000 && !matches(serial, AOS_LINK_READY); j++)
       usleep(10000);
     TEST(matches(serial, AOS_LINK_READY) == 1);
+#endif
 #endif
   }
   char ca[256];
@@ -313,6 +350,9 @@ int main(int argc, char **argv) {
     char *args[] = {"../gateway", "worker", "127.0.0.1", port, cert,
                     "software",   "-",      slot,        NULL};
     worker[i] = start(log, args, i);
+#ifdef CM5_AUTH
+    OPENSSL_cleanse(&launch_keys[i], sizeof(launch_keys[i]));
+#endif
   }
   if (loss) {
     int status;

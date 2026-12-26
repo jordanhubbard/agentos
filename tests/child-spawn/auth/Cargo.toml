@@ -1,0 +1,19 @@
+[package]
+name = "agentos-tile-auth"
+version = "0.8.0"
+edition = "2021"
+license = "BSD-2-Clause"
+publish = false
+
+[lib]
+crate-type = ["staticlib"]
+test = false
+doctest = false
+
+[dependencies]
+ed25519-dalek = { version = "=2.2.0", default-features = false, features = ["fast", "zeroize"] }
+
+[workspace]
+
+[profile.release]
+panic = "abort"

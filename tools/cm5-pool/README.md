@@ -399,3 +399,12 @@ to repeat the workload on ten separate images. Each image checks a
 different forbidden parent access after completion. The [results and
 replay instructions](../../docs/qualification/dec26/cm5-parent-faults/)
 identify the five regions and both access directions.
+
+### Signed Ethernet test
+
+Use `make qualification-cm5-native-auth CM5_LAB="$(mktemp -d)"`
+with OpenSSL 3 and Rust's aarch64-unknown-none target. The host
+provisions two fresh signing identities per board. The launcher
+retains public keys for offline verification. The loss run replays a
+valid tile from the normal run after key rotation. Keep the two case
+directories together. See [commands and packet evidence](../../docs/qualification/dec26/cm5-auth/).

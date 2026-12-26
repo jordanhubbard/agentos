@@ -3209,6 +3209,20 @@ test variant intentionally faults after the last tile. The observed
 denials cover the five tested addresses in the parent VSpace. No
 probe attempts a device-initiated transfer.
 
+The [signed Ethernet image](qualification/dec26/cm5-auth/) additionally
+enables the existing private serial receive policy for child_spawn_parent.
+Only that parent receives the bootstrap input. Its C and Rust code, the
+serial PD and transfer page, private UART, Linux launcher, QEMU and the
+gateway are trusted for keys and slot identity. The parent gets a 64 KiB
+stack. Children have no signing or provisioning endpoint. The driver
+and virtualizer can see, drop, inject or delay frames. Only signed
+in-order frames are eligible for processing. This check relies on
+trusted memory isolation and cannot withstand a device able to write
+parent memory. Captured keys are public. Private seeds may remain in
+trusted buffers until process or board destruction. Never expose the
+bootstrap UART or restore a snapshot containing used key material.
+No provisioning or revocation protocol for physical machines is implied.
+
 In the [PL011 pressure test](qualification/dec25/trace-status-reply/README.md)
 the requester checks STATUS reply metadata and raw words before narrowing
 them. Only the expected success and bad-slot shapes are admissible.

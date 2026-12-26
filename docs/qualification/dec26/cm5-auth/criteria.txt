@@ -1,0 +1,10 @@
+#516 authentication over private Ethernet
+Use a fresh signing identity for each direction, board and boot.
+Require signatures, slot, direction and strictly increasing transport
+numbers before acting on requests or accepting replies. Reject foreign
+signer, modified payload, wrong slot and exact replay. Check a damaged
+reply at the gateway. Independently verify public signatures and every
+workload byte in captured traffic. Retain no private key in evidence.
+Normal and board loss must pass with the existing TLS pool, including
+denial probes and exactly one reassignment in loss. Regress unsigned
+lab images, host suite and OS gate.

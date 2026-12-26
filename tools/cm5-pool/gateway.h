@@ -7,30 +7,87 @@
 static FILE *board;
 static unsigned sequence = 1;
 #ifdef CM5_ETHERNET
+#ifdef CM5_AUTH
+#include "link_auth.h"
+#endif
 // QEMU stream netdev prefixes each frame with its big-endian length.
 static void board_frame(const struct aos_link_request *req, int probe) {
-  uint8_t wire[4 + sizeof(aos_to_board) + sizeof(*req)];
+#ifdef CM5_AUTH
+  struct aos_signed_request packet = {
+      AOS_SIGN_REQUEST, identity.slot, transport, *req, {0}};
+  if (probe == 5)
+    packet.slot = (identity.slot + 1) % 6;
+  if (probe == 6)
+    packet.domain = AOS_SIGN_RESPONSE;
+  sign_frame(&packet, probe == 3);
+  if (probe == 4)
+    packet.body.input[0] ^= 1;
+  // Retain the first signed workload packet, never a signing key.
+  // On the next boot inject it at exactly the same transport number.
+  if (transport == 3) {
+    const char *previous = getenv("CM5_PRIOR_BOOT");
+    CHECK(previous);
+    char path[64];
+    snprintf(path, sizeof(path), "../normal/first-%u.bin", identity.slot);
+    if (probe == 7) {
+      FILE *f = fopen(path, "rb");
+      CHECK(f && fread(&packet, sizeof(packet), 1, f) == 1 && !fclose(f));
+    } else if (*previous == '0') {
+      FILE *f = fopen(path, "wb");
+      CHECK(f && fwrite(&packet, sizeof(packet), 1, f) == 1 && !fclose(f));
+    }
+  }
+  const void *body = &packet;
+  enum { bytes = sizeof(packet) };
+#else
+  const void *body = req;
+  enum { bytes = sizeof(*req) };
+#endif
+  uint8_t wire[4 + sizeof(aos_to_board) + bytes];
   uint32_t size = sizeof(wire) - 4 - (probe == 2);
   uint32_t len = htonl(size);
   memcpy(wire, &len, 4);
   memcpy(wire + 4, aos_to_board, sizeof(aos_to_board));
   if (probe == 1)
     wire[4 + 11] ^= 1; // foreign source
-  memcpy(wire + 4 + sizeof(aos_to_board), req, sizeof(*req));
+  memcpy(wire + 4 + sizeof(aos_to_board), body, bytes);
   CHECK(send(fileno(board), wire, size + 4, MSG_NOSIGNAL) == (ssize_t)size + 4);
 }
 static void exchange(const struct aos_link_request *req, unsigned status,
                      uint32_t *data) {
+#ifdef CM5_AUTH
+  if (transport == 3 && getenv("CM5_PRIOR_BOOT") &&
+      !strcmp(getenv("CM5_PRIOR_BOOT"), "1"))
+    board_frame(req, 7);
+#endif
   board_frame(req, 0);
   uint32_t len;
   uint8_t header[14];
   struct aos_link_response rep;
+#ifdef CM5_AUTH
+  struct aos_signed_response packet;
+  CHECK(fread(&len, 4, 1, board) == 1 &&
+        ntohl(len) == sizeof(header) + sizeof(packet));
+  CHECK(fread(header, sizeof(header), 1, board) == 1 &&
+        !memcmp(header, aos_from_nic, sizeof(header)));
+  CHECK(fread(&packet, sizeof(packet), 1, board) == 1 &&
+        trusted_reply(&packet));
+  rep = packet.body;
+  if (transport == 1) {
+    packet.body.output[0] ^= 1;
+    CHECK(!trusted_reply(&packet));
+    puts("bad reply denied");
+    board_frame(req, 0); // byte-identical signed replay, no response expected
+  }
+  transport++;
+#else
   CHECK(fread(&len, 4, 1, board) == 1 &&
         ntohl(len) == sizeof(header) + sizeof(rep));
   CHECK(fread(header, sizeof(header), 1, board) == 1 &&
         !memcmp(header, aos_from_nic, sizeof(header)));
-  CHECK(fread(&rep, sizeof(rep), 1, board) == 1 &&
-        rep.magic == AOS_LINK_MAGIC && rep.status == status &&
+  CHECK(fread(&rep, sizeof(rep), 1, board) == 1);
+#endif
+  CHECK(rep.magic == AOS_LINK_MAGIC && rep.status == status &&
         rep.sequence == req->sequence && rep.map == req->map &&
         rep.offset == req->offset && rep.count == req->count);
   if (status == AOS_LINK_OK) {
@@ -89,6 +146,16 @@ static void board_start(void) {
   struct aos_link_request test = {
       .magic = AOS_LINK_MAGIC, .map = 1, .count = 1};
 #ifdef CM5_ETHERNET
+#ifdef CM5_AUTH
+  CHECK(fread(&credentials, sizeof(credentials), 1, stdin) == 1 &&
+        credentials.slot == identity.slot);
+  fclose(stdin);
+  // Without authentication this would launch a child and consume sequence 1.
+  test.sequence = 1;
+  for (int j = 3; j <= 6; j++)
+    board_frame(&test, j);
+  test.sequence = 0;
+#endif
   board_frame(&test, 1);
   board_frame(&test, 2);
 #endif
@@ -153,4 +220,7 @@ static void board_finish(void) {
   CHECK(!strcmp(board_reply(AOS_LINK_DONE), count));
 #endif
   fclose(board);
+#ifdef CM5_AUTH
+  OPENSSL_cleanse(&credentials, sizeof(credentials));
+#endif
 }

@@ -7,12 +7,8 @@ _Static_assert(2 * AOS_LINK_WORDS + 60 <= SERIAL_MAX_WRITE_BYTES, "reply too lar
 _Static_assert(AOS_LINK_POINTS <= (unsigned)AOS_TILE_POINTS, "tile range");
 static uint32_t link_input[AOS_LINK_POINTS], link_output[AOS_LINK_POINTS];
 
-#ifdef AGENTOS_TILE_NET
-#include "tile_net.h"
-#else
-#define link_attach() ((void)0)
-#define link_reply(req, status) ((void)0)
-static void read_request(struct aos_link_request *frame)
+#if !defined(AGENTOS_TILE_NET) || defined(CM5_AUTH)
+static void link_serial_read(uint8_t *dst, unsigned length)
 {
     sel4_msg_t req = {.opcode = MSG_SERIAL_READ, .length = 8}, rep;
     serial_log_wr32(req.data, 0, log_channel.slot);
@@ -20,20 +16,29 @@ static void read_request(struct aos_link_request *frame)
         SERIAL_SHMEM_SLOT_OFFSET(log_channel.slot));
     unsigned used = 0;
     uint64_t start = ticks();
-    while (used < sizeof(*frame)) {
+    while (used < length) {
         if (ticks() - start >= 120ULL * AOS_CHILD_PEER_HZ)
             fail("[child-spawn-parent] FAIL idle link\n");
-        serial_log_wr32(req.data, 4, sizeof(*frame) - used);
+        serial_log_wr32(req.data, 4, length - used);
         sel4_call(log_channel.ep, &req, &rep);
         uint32_t n = serial_log_rd32(rep.data, 4);
         if (rep.opcode != SEL4_ERR_OK || rep.length != 8 ||
-            serial_log_rd32(rep.data, 0) || n > sizeof(*frame) - used)
+            serial_log_rd32(rep.data, 0) || n > length - used)
             fail("[child-spawn-parent] FAIL link read\n");
-        for (unsigned i = 0; i < n; ++i) ((uint8_t *)frame)[used++] = page[i];
+        for (unsigned i = 0; i < n; ++i) dst[used++] = page[i];
         if (!n) seL4_Yield();
     }
 }
-
+#endif
+#ifdef AGENTOS_TILE_NET
+#include "tile_net.h"
+#else
+#define link_attach() ((void)0)
+#define link_reply(req, status) ((void)0)
+static void read_request(struct aos_link_request *frame)
+{
+    link_serial_read((uint8_t *)frame, sizeof(*frame));
+}
 #endif
 
 static void serve_tiles(void)

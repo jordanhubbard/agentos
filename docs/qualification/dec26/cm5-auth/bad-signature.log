@@ -1,0 +1,2 @@
+failed line 60: !memcmp(&p.body, body, n) && link_valid(peers.board, &p, sizeof(p) - 64, p.signature)
+exit 1
