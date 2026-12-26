@@ -778,3 +778,47 @@ frames, board receipts, gateway reports and coordinator credits without
 booting QEMU. The harness also rejects a credit reassignment and a
 missing execution record in a temporary copy. A lost acknowledgment
 can cause a second execution. Only pure tasks are eligible.
+
+## One start per issuer epoch on Linux
+
+Use this optional profile when trusted coordinators with independent
+checkpoint directories compete for the same job. See the
+[loopback trial](../../docs/qualification/dec26/cm5-quorum/).
+An independent issuer generates a unique random job ID (32 bytes) and
+epoch (16 bytes), both encoded in lowercase hex. Never recycle either.
+Provision an authenticated etcd 3.5 quorum with client certificate
+authentication, RBAC and durable storage. Only the issuer may update
+`cm5/JOB/grant`. Write the literal value `new-EPOCH` for first enrollment
+or `resume-EPOCH` for a fenced restart, substituting the hex strings.
+Give each contender read access to the exact grant and read/write
+access to only its authorized `cm5/JOB/start/EPOCH` key. Keep admin
+credentials off the coordinators.
+
+Set CM5_PERMIT_DIR to an owned private directory (0700) provisioned by
+a trusted operator. Install etcdctl (tested with 3.5.16) as
+`./etcdctl` there, with server trust anchor member.crt and the
+contender's client.crt and private client.key. Protect executable,
+credentials and all ancestor directories from replacement. Write one
+ASCII line to `grant` with JOB, EPOCH and IPv4:port separated by single
+spaces and terminated by LF. The endpoint must match the server cert.
+Use the existing signed CM5_CRL, independent CM5_CRL_STATE and
+CM5_CHECKPOINT settings. Set CM5_CHECKPOINT_JOB to `new` initially
+and the exact JOB on restart. Keep the members.quorum.v2 roster with
+the tiles. Other profiles cannot resume it.
+
+Before listening the coordinator compares the issuer value and absence
+of the start key in one transaction and writes a random nonce on success.
+A missing response can mean the transaction committed. Preserve the key,
+stop and independently fence every potential owner and its workers,
+check the latest checkpoint and revocation state, then issue a fresh
+epoch. If enrollment never finished, retire the job and start fresh.
+Never delete a start key to retry. Changing the grant cannot stop an
+existing process. A voter timeout, partition or elapsed time cannot
+authorize failover. The fixed endpoint can deny service despite a
+healthy majority elsewhere.
+
+This assumes trusted binaries and operators, consistent provisioning
+and intact quorum history. A malicious writer can delete a start key.
+Restoring stale quorum data can also defeat exclusion. The profile
+does not fence ongoing I/O, transfer a seL4 capability, coordinate CRL
+replication or guarantee exactly-once side effects.

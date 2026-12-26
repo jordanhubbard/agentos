@@ -25,6 +25,8 @@
     }                                                                          \
   } while (0)
 
+#include "permit.h"
+
 static int dir = -1;
 static unsigned char map_key[32];
 
@@ -165,6 +167,10 @@ bool checkpoint_open(const char *path, struct member_roster *roster,
                      const struct crl_revision *revision) {
   const char *expected = getenv("CM5_CHECKPOINT_JOB");
   const char *state = getenv("CM5_CRL_STATE");
+  const char *grant = getenv("CM5_PERMIT_DIR");
+  REQUIRE(!grant || state);
+  if (grant)
+    read_permit(grant);
   REQUIRE(!expected || path);
   REQUIRE(!state || (revision && expected && path));
   if (!path)
@@ -174,10 +180,12 @@ bool checkpoint_open(const char *path, struct member_roster *roster,
   // Use a separate roster name and checksum domain. A missing external
   // directory must never turn a restored copy into a local-policy job.
   policy_dir = state ? lock_directory(state) : dir;
-  roster_name = state ? "members.external.v2"
+  roster_name = grant ? "members.quorum.v2"
+                      : state ? "members.external.v2"
                       : current ? "members.crl.v2" : "members.v2";
   const char *formats[] = {"members.v1", "members.crl.v1", "crl.v1",
-                           "members.v2", "members.crl.v2", "members.external.v2"};
+                           "members.v2", "members.crl.v2", "members.external.v2",
+                           "members.quorum.v2"};
   for (size_t i = 0; i < sizeof(formats) / sizeof(*formats); i++)
     REQUIRE(!strcmp(formats[i], roster_name) || absent(dir, formats[i]));
   if (!current || state)
@@ -206,6 +214,7 @@ bool checkpoint_open(const char *path, struct member_roster *roster,
     char id[JOB_TEXT_SIZE];
     checkpoint_id(id, &saved);
     REQUIRE(!strcmp(expected, id));
+    REQUIRE(!grant || !strcmp(permit.job, id));
   }
   claim_job(&saved);
   *roster = saved;
@@ -220,7 +229,12 @@ void checkpoint_enroll(struct member_roster *roster) {
   if (dir < 0)
     return;
   unsigned char sum[32];
-  REQUIRE(RAND_bytes(roster->job_id, sizeof(roster->job_id)) == 1);
+  if (permit.directory >= 0) {
+    for (size_t i = 0; i < sizeof(roster->job_id); ++i)
+      REQUIRE(sscanf(permit.job + 2 * i, "%2hhx", &roster->job_id[i]) == 1);
+  } else {
+    REQUIRE(RAND_bytes(roster->job_id, sizeof(roster->job_id)) == 1);
+  }
   claim_job(roster);
   roster_checksum(sum, roster);
   if (current) {

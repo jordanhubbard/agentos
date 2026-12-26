@@ -26,6 +26,8 @@ void checkpoint_id(char text[JOB_TEXT_SIZE], const struct member_roster *roster)
 // jobs. Retain it independently when restoring the checkpoint directory.
 bool checkpoint_open(const char *path, struct member_roster *roster,
                      const struct crl_revision *revision);
+// Consume a preauthorized epoch after validating recovery, before listen.
+void checkpoint_start(bool restored);
 void checkpoint_advance(const struct crl_revision *revision);
 void checkpoint_enroll(struct member_roster *roster);
 void checkpoint_restore(struct work_queue *q, uint32_t stage, uint32_t count,

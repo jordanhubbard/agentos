@@ -1,0 +1,3 @@
+{"level":"warn","ts":"2026-12-26T09:18:40.141534-0800","logger":"etcd-client","caller":"v3/retry_interceptor.go:63","msg":"retrying of unary invoker failed","target":"etcd-endpoints://0xc0003ff680/127.0.0.1:46581","attempt":0,"error":"rpc error: code = Unavailable desc = etcdserver: request timed out"}
+Error: etcdserver: request timed out
+checkpoint rejected unconfirmed quorum start
