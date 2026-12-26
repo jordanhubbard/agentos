@@ -42,7 +42,8 @@ features. These tests do not establish execution on the HP Ryzen.
 The new entry couples the 66 MiB source disk with its exact 64 MiB
 EFI partition at offset 1 MiB. It belongs to the Full HD survivor
 profile. Cluster input selection still uses the original table.
-No new automatic EFI installer manifest is enrolled. The provisioner
+The [subsequent EFI rehearsal](../efi-management/) enrolls one
+manifest separately from this build. The provisioner
 [refused](tamper.json) a [copy](tamper.sha) after replacing the
 first byte of its EFI partition with zero. No boot-disks directory
 appeared. All negative runs report zero remaining children and

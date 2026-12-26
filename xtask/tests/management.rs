@@ -592,6 +592,93 @@ fn management() -> Result<()> {
     }
     Ok(())
 }
+struct Profile {
+    name: &'static str,
+    compressed: Option<&'static str>,
+    writer: &'static str,
+    pc99: &'static str,
+}
+
+fn profile(name: Option<&std::ffi::OsStr>) -> Result<Profile> {
+    match name {
+        None => Ok(Profile {
+            name: "admission",
+            compressed: Some("4bb3ccc3b79688654cae4f96073cda44dab5b06ed37d5200b53d99d098494039"),
+            writer: "9d90b909804135997c3f15cc4f991a3cc4e19e6f7eca954ac327e5ab0914521a",
+            pc99: "3c62703491e451ea0ead1ef2dc7649593b985ff7595870ce07ea930571d00131",
+        }),
+        Some(value) if value == "release09" => Ok(Profile {
+            name: "release09",
+            compressed: None,
+            writer: "4ed34476f944d13c053575057e225c1ef88fdf638ee97e2fc2758e2c734f31a6",
+            pc99: "c77ffbca6e47a35f6e6863ba04244146817ea21ef4e13aa5e490ee99dfd45b01",
+        }),
+        _ => anyhow::bail!("unknown MGMT_PROFILE"),
+    }
+}
+
+// Only consume the private bytes we checked, even if the caller replaces the input.
+fn stage_writer(dir: &Path, writer: &Path, profile: &Profile) -> Result<()> {
+    use std::io::Read;
+    use std::os::unix::fs::OpenOptionsExt;
+    const LIMIT: u64 = 64 * 1024 * 1024;
+    let source = File::options()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(writer)?;
+    let meta = source.metadata()?;
+    ensure!(
+        meta.is_file() && (1..=LIMIT).contains(&meta.len()),
+        "invalid writer input"
+    );
+    let staged = dir.join("input");
+    let raw = dir.join("verified.raw");
+    let size = std::io::copy(&mut source.take(LIMIT + 1), &mut File::create_new(&staged)?)?;
+    ensure!(size == meta.len(), "writer changed length");
+    if let Some(pin) = profile.compressed {
+        check(&staged, pin)?;
+        ok(Command::new("zstd")
+            .arg("-d")
+            .arg(&staged)
+            .arg("-o")
+            .arg(&raw)
+            .output()?)?;
+    } else {
+        fs::rename(&staged, &raw)?;
+    }
+    check(&raw, profile.writer)?;
+    fs::rename(raw, dir.join("writer.img"))?;
+    Ok(())
+}
+
+#[test]
+fn writer_admission() -> Result<()> {
+    let legacy = profile(None)?;
+    let release = profile(Some("release09".as_ref()))?;
+    assert!(legacy.compressed.is_some() && release.compressed.is_none());
+    assert_ne!(legacy.pc99, release.pc99);
+    for name in ["", "release", "admission"] {
+        assert!(profile(Some(name.as_ref())).is_err());
+    }
+    let source = tempfile::tempdir()?;
+    let input = source.path().join("untrusted");
+    fs::write(&input, b"corrupt writer")?;
+    let link = source.path().join("symlink");
+    std::os::unix::fs::symlink(&input, &link)?;
+    for p in [&legacy, &release] {
+        let scratch = tempfile::tempdir()?;
+        let dir = scratch.path();
+        assert!(stage_writer(dir, &link, p).is_err());
+        assert!(stage_writer(dir, source.path(), p).is_err());
+        assert!(stage_writer(dir, &input, p)
+            .unwrap_err()
+            .to_string()
+            .contains("hash mismatch"));
+        assert!(!dir.join("writer.img").exists());
+    }
+    Ok(())
+}
+
 fn qualify(out: &Path) -> Result<()> {
     let repo = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
     let scratch = tempfile::Builder::new()
@@ -599,17 +686,9 @@ fn qualify(out: &Path) -> Result<()> {
         .tempdir_in("/var/tmp")?;
     let dir = scratch.path();
     let writer = PathBuf::from(env::var("MGMT_WRITER")?);
-    check(
-        &writer,
-        "4bb3ccc3b79688654cae4f96073cda44dab5b06ed37d5200b53d99d098494039",
-    )?;
-    ok(Command::new("zstd")
-        .arg("-d")
-        .arg(writer)
-        .arg("-o")
-        .arg(dir.join("writer.img"))
-        .output()?)?;
-    let pin = "3c62703491e451ea0ead1ef2dc7649593b985ff7595870ce07ea930571d00131";
+    let selected = profile(env::var_os("MGMT_PROFILE").as_deref())?;
+    stage_writer(dir, &writer, &selected)?;
+    let pin = selected.pc99;
     let disk = dir.join("installed.raw");
     {
         let mut file = File::create_new(&disk)?;
@@ -667,7 +746,7 @@ fn qualify(out: &Path) -> Result<()> {
     fs::write(
         out.join("result.json"),
         serde_json::to_vec(
-            &json!({"passed":true,"pc99_sha256":pin,"pi5b_sha256":pi_pin,"scratch_removed":true}),
+            &json!({"passed":true,"profile":selected.name,"writer_sha256":selected.writer,"pc99_sha256":pin,"pi5b_sha256":pi_pin,"scratch_removed":true}),
         )?,
     )?;
     Ok(())
