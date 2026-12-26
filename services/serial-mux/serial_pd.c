@@ -254,6 +254,46 @@ static inline uint32_t data_rd32(const uint8_t *d, int off)
          | ((uint32_t)d[off+3] << 24);
 }
 
+/* Serialize only declared fields. A stale byte in the local reply must
+ * never cross into another client's IPC buffer, even on an error. */
+static inline uint32_t serial_encode_reply(const sel4_msg_t *rep, volatile uint64_t mr[8])
+{
+    _Static_assert(sizeof(struct serial_reply_status) == 20 &&
+                   sizeof(struct serial_reply_open) == 8 &&
+                   sizeof(struct serial_reply_read) == 8 &&
+                   sizeof(struct serial_reply_write) == 8 &&
+                   sizeof(struct serial_reply_close) == 4 &&
+                   sizeof(struct serial_reply_configure) == 4, "PL011 reply layout");
+    uint32_t label = rep->opcode, length = rep->length;
+    uint64_t first = 0, counts = 0, flags = 0;
+    switch (length) {
+    case 20:
+        counts = data_rd32(rep->data, 8) | ((uint64_t)data_rd32(rep->data, 12) << 32);
+        flags = data_rd32(rep->data, 16);
+        /* fall through */
+    case 8:
+        first = (uint64_t)data_rd32(rep->data, 4) << 32;
+        /* fall through */
+    case 4:
+        first |= data_rd32(rep->data, 0);
+        break;
+    case 0:
+        break;
+    default:
+        label = SEL4_ERR_INTERNAL;
+        length = 0;
+    }
+    mr[0] = label;
+    mr[1] = length;
+    mr[2] = first;
+    mr[3] = counts;
+    mr[4] = flags;
+    mr[5] = 0;
+    mr[6] = 0;
+    mr[7] = 0;
+    return label;
+}
+
 static inline void data_wr32(uint8_t *d, int off, uint32_t v)
 {
     d[off  ] = (uint8_t)(v      );
@@ -776,21 +816,32 @@ static uint32_t serial_header(uint64_t label, uint64_t opcode, uint64_t bytes)
     }
 }
 
+static inline bool serial_slot_owned(sel4_badge_t badge, uint32_t slot)
+{
+    return slot < SERIAL_MAX_CLIENTS && clients[slot].open && clients[slot].owner == badge;
+}
+
+static uint32_t serial_bad_slot(sel4_msg_t *rep)
+{
+    data_wr32(rep->data, 0, SERIAL_ERR_BAD_SLOT);
+    rep->length = 4u;
+    return SEL4_ERR_BAD_ARG;
+}
+
+static inline uint32_t serial_status(sel4_badge_t badge, uint32_t slot, sel4_msg_t *rep)
+{
+    if (!serial_slot_owned(badge, slot)) return serial_bad_slot(rep);
+    return handle_status(slot, rep);
+}
+
 /* Call only after serial_header. The slot is an index, not authority. */
 static uint32_t serial_dispatch(sel4_badge_t badge, const sel4_msg_t *req,
                                 sel4_msg_t *rep)
 {
     if (req->opcode != MSG_SERIAL_OPEN) {
         uint32_t slot = data_rd32(req->data, 0);
-        if (slot >= SERIAL_MAX_CLIENTS || !clients[slot].open ||
-            clients[slot].owner != badge) {
-            data_wr32(rep->data, 0, SERIAL_ERR_BAD_SLOT);
-            rep->length = 4u;
-            return SEL4_ERR_BAD_ARG;
-        }
-        /* STATUS consumes only the slot just authorized. No second
-         * lookup or dispatch through the mutable handler table. */
-        if (req->opcode == MSG_SERIAL_STATUS) return handle_status(slot, rep);
+        if (req->opcode == MSG_SERIAL_STATUS) return serial_status(badge, slot, rep);
+        if (!serial_slot_owned(badge, slot)) return serial_bad_slot(rep);
     }
     return sel4_server_dispatch(&g_srv, badge, req, rep);
 }
@@ -867,9 +918,9 @@ static void serial_pd_run(void)
         seL4_MessageInfo_t info;
 
         if (reply_pending) {
-            _sel4_msg_to_mrs(&rep);
+            uint32_t label = serial_encode_reply(&rep, seL4_GetIPCBuffer()->msg);
             seL4_MessageInfo_t reply_info = seL4_MessageInfo_new(
-                (seL4_Word)rep.opcode, 0, 0, (seL4_Word)_SEL4_MR_COUNT);
+                label, 0, 0, (seL4_Word)_SEL4_MR_COUNT);
 #ifdef AGENTOS_LOG_RING_TEST
             switch (corrupt_receipt) {
             case 1: seL4_SetMR(1, seL4_GetMR(1) | (UINT64_C(1) << 32)); break;
@@ -912,6 +963,13 @@ static void serial_pd_run(void)
             seL4_Word op = seL4_GetMR(0), bytes = seL4_GetMR(1);
             rep.opcode = serial_header(seL4_MessageInfo_get_label(info), op, bytes);
             if (rep.opcode == SEL4_ERR_OK) {
+                /* STATUS needs just the authorized slot. Avoid building a
+                 * generic request, retaining the same badge and encoder. */
+                if (op == MSG_SERIAL_STATUS) {
+                    rep.opcode = serial_status(badge, (uint32_t)seL4_GetMR(2), &rep);
+                    reply_pending = true;
+                    continue;
+                }
                 /* No accepted operation uses more than three little-endian
                  * u32 fields. Leave ignored bytes out of the request. */
                 sel4_msg_t req = {.opcode = (uint32_t)op, .length = (uint32_t)bytes};

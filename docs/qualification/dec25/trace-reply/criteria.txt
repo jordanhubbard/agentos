@@ -1,0 +1,6 @@
+For the selected direct slot decode rerun tail injection, host tests,
+RX pressure, paired and ordinary probes, CPU comparison, full OS gate,
+30 ordinary paired boots and replay, without observer. Original 1 s
+and strict <5% median rate loss and <10% p99 increase in all scopes.
+No promotion of a cost claim without all 30. Keep instruction counts
+separate from timings. Compare final linked text with the observed one.

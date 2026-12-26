@@ -1,0 +1,10 @@
+PASS: PL011 reply encoding preserves declared bytes and clears every unused byte
+PASS: PL011 status receipt header and payload mutations
+PASS: PL011 collector receipt metadata, status and zero padding
+PASS: PL011 caller-private TX/RX, invalid badges and slot reuse
+PASS: PL011 input and baud authority, RX counters, errors and reuse
+PASS: bounded RX poll, per-slot overflow, retained prefix and reset
+PASS: PL011 aggregate quota, root and collector reservations, reuse and denial tails
+PASS: PL011 status across RX/TX rollover, sticky errors, queued data and denial
+PASS: PL011 payload bounds and full FIFO after every accepted length
+PASS: PL011 busy rollback, owner denial, prefix accounting, stall and reuse

@@ -19,6 +19,9 @@
  *     (opcode). MR0 and MR1 (byte count) are zero-extended 32-bit values.
  *     Unused request bytes are ignored. Malformed headers cannot mutate
  *     slots and produce BAD_ARG with an empty, zero-filled response.
+ *   - PL011 replies carry eight words. The label matches MR0 and MR1
+ *     counts payload bytes (0, 4, 8 or 20). Bytes beyond MR1 are zero,
+ *     including the unused half of a partially occupied word.
  *   - MSG_SERIAL_WRITE data must be placed in serial_shmem before the call.
  *     Only the configured collector may exceed 256 bytes per call.
  *   - MSG_SERIAL_READ returns available byte count; data placed in serial_shmem.

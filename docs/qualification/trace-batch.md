@@ -1,5 +1,10 @@
 # Serial IPC under pool exhaustion
 
+[PL011 reply encoding](dec25/trace-reply/README.md) clears unused bytes
+and decodes the STATUS slot after validating the header. The measured
+allowed path fell from 219 to 108 driver instructions. Only five of 30
+boots met every end-to-end cost limit. Issue #492 remains open.
+
 [Requester replenishment](dec25/trace-fraction/README.md) missed costs
 under caller funding. All 12 batch crossings in three additional boots
 preceded Signal. Paired replay now reports the effect of limiting direct

@@ -13,6 +13,30 @@ static uint8_t page[2][SERIAL_TRANSFER_PAGE];
 static sel4_msg_t req, rep;
 static const sel4_badge_t owner = SERIAL_TRANSFER_BADGE(0);
 
+static void check_reply_encoding(void)
+{
+    sel4_msg_t reply = {0};
+    uint64_t mr[8];
+    for (unsigned len = 0; len <= sizeof(reply.data) + 2; ++len) {
+        reply.length = len == sizeof(reply.data) + 2 ? UINT32_MAX : len;
+        bool valid = len == 0 || len == 4 || len == 8 || len == 20;
+        for (unsigned seed = 0; seed < 256; ++seed) {
+            reply.opcode = seed ? SEL4_ERR_BAD_ARG : SEL4_ERR_OK;
+            for (unsigned i = 0; i < sizeof(reply.data); ++i)
+                reply.data[i] = (uint8_t)(seed + 29 * i);
+            for (unsigned i = 0; i < 8; ++i) mr[i] = UINT64_MAX;
+            uint32_t label = serial_encode_reply(&reply, mr);
+            assert(label == (valid ? reply.opcode : SEL4_ERR_INTERNAL));
+            assert(mr[0] == label && mr[1] == (valid ? len : 0));
+            for (unsigned i = 0; i < sizeof(reply.data); ++i) {
+                uint8_t actual = (uint8_t)(mr[2 + i / 8] >> (8 * (i % 8)));
+                assert(actual == (valid && i < len ? reply.data[i] : 0));
+            }
+        }
+    }
+    puts("PASS: PL011 reply encoding preserves declared bytes and clears every unused byte");
+}
+
 static void check_output_frames(void)
 {
     const uint64_t frames[][8] = {
@@ -464,6 +488,7 @@ static void check_shared_rate(void)
 
 int main(void)
 {
+    check_reply_encoding();
     check_status_frames();
     check_output_frames();
     const uint64_t ops[] = {MSG_SERIAL_OPEN, MSG_SERIAL_CLOSE, MSG_SERIAL_STATUS,
