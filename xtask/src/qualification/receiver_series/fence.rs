@@ -45,6 +45,37 @@ fn profile(manifest: &str) -> Result<Vec<&str>> {
         .collect()
 }
 
+// Partition the controller clock after relay validation. The cutoff
+// includes retries before the final stop. FIN and SYN are relay events,
+// not timestamps observed inside the guest.
+pub(super) fn callback_budget(row: &Value) -> Result<Value> {
+    let network = &row["live"]["network"];
+    let spans = &network["intervals_us"];
+    let tail = &spans["download_tail"];
+    let time = |v: &Value, key: &str| v[key].as_u64().with_context(|| format!("missing {key}"));
+    let total = time(row, "application_us")?;
+    let response = time(network, "submit_to_callback_us")?;
+    let gap = time(tail, "fin_to_syn")?;
+    let callback = time(spans, "syn_to_request")?
+        .checked_add(time(network, "request_to_callback_us")?)
+        .context("callback time overflow")?;
+    let download = response
+        .checked_sub(callback)
+        .and_then(|t| t.checked_sub(gap))
+        .context("callback spans exceed response")?;
+    let submit = total
+        .checked_sub(response)
+        .context("response exceeds total")?;
+    let margin = i64::try_from(i128::from(LIMIT_US) - i128::from(total))?;
+    Ok(json!({
+        "cut_to_submit": submit,
+        "submit_to_fin": download,
+        "fin_to_syn": gap,
+        "syn_to_callback": callback,
+        "margin": margin,
+    }))
+}
+
 pub(super) fn same_profile(pairs: &[PathBuf]) -> Result<()> {
     let manifests = pairs
         .iter()
