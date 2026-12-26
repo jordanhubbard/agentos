@@ -763,6 +763,16 @@ must finish both maps without retries. Both programs are lab builds with
 test hooks. Run `make qualification-cm5-six-integrity-replay GUEST_OS=none`
 to check the [archived captures](../../docs/qualification/dec26/cm5-integrity/).
 
+### Worker scheduling experiment
+
+With the same prerequisites and a new private CM5_LAB, run
+`make -j6 qualification-cm5-six-schedule` for the damaged and clean
+Vulkan cases with a 35 ms guest and 15 ms monitor per 100 ms.
+The standard targets retain 25 ms each. The probe deadline remains
+15 seconds and initial admission still requires six workers in 30 seconds.
+Run `make qualification-cm5-six-schedule-replay GUEST_OS=none` to check
+the [captures](../../docs/qualification/dec26/cm5-schedule/).
+
 ### Refusal before the first map
 
 Use `make -j6 qualification-cm5-six-deny` with the same private lab,

@@ -1071,6 +1071,14 @@ record-cm5-six-damage: test-cm5-six-damage
 	@test -n "$$CM5_DAMAGE_CAPTURE"
 	@printf '{"scenario":"six-damage","boots":7,"rejected_slot":2,"passed":true}\n' | tee "$$CM5_DAMAGE_CAPTURE/result.json"
 
+.PHONY: qualification-cm5-six-schedule qualification-cm5-six-schedule-replay
+qualification-cm5-six-schedule:
+	$(MAKE) qualification-cm5-six-integrity CM5_WORKER_SPLIT=1
+
+qualification-cm5-six-schedule-replay:
+	$(MAKE) qualification-cm5-six-integrity-replay CM5_WORKER_SPLIT=1 CM5_SIX_PROOF="$(CURDIR)/docs/qualification/dec26/cm5-schedule"
+	$(MAKE) qualification-cm5-six-integrity-replay CM5_WORKER_SPLIT=1 CM5_SIX_PROOF="$(CURDIR)/docs/qualification/dec26/cm5-schedule/second"
+
 qualification-cm5-six-integrity:
 	$(MAKE) test-cm5-arm CM5_ARM_CASE=six-damage
 	$(MAKE) test-cm5-arm CM5_ARM_CASE=six-control
@@ -1203,6 +1211,15 @@ test-cm5-arm: build-cm5-arm $(if $(CM5_ARM_FIELD),build-cm5-dispatch)
 			fi; continue; \
 		fi; \
 		if test -n "$(CM5_SIX)"; then \
+			if test "$(CM5_WORKER_SPLIT)" = 1; then \
+				ticks=0; for slot in 0 1 2 3 4 5; do \
+					until grep -Fq 'guest_vmm|INFO: starting guest at' "$$dir/sel4-$$slot.log"; do \
+						ticks=$$((ticks+1)); test $$ticks -lt 600 || { echo "worker $$slot missed guest entry" >&2; exit 1; }; \
+						sleep .1; \
+					done; \
+				done; \
+				printf 'CM5 guest entry before coordinator, polls=%s\n' "$$ticks"; \
+			fi; \
 			for slot in 0 1 2 3 4 5; do \
 				ticks=0; until test -S "$$tmp/n$$slot"; do \
 					ticks=$$((ticks+1)); test $$ticks -lt 900; sleep .1; \
