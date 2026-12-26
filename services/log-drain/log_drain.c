@@ -494,6 +494,16 @@ dropped:
     if (unconfirmed != UINT32_MAX) ++unconfirmed;
 }
 
+static uint32_t uart_tag(char *output, const char *pd_name)
+{
+    const char *parts[] = {"\033[36m[", pd_name, "]\033[0m "};
+    uint32_t used = 0;
+    for (unsigned p = 0; p < 3; p++)
+        for (const char *s = parts[p]; *s && used < SERIAL_COLLECTOR_WRITE_BYTES; s++)
+            output[used++] = *s;
+    return used;
+}
+
 static void uart_tagged_line(const char *pd_name, const char *line)
 {
     /* Opening the channel or reporting loss can itself use the slot.
@@ -501,11 +511,9 @@ static void uart_tagged_line(const char *pd_name, const char *line)
     char local[SERIAL_COLLECTOR_WRITE_BYTES + 1];
     bool direct = serial_ready && !unconfirmed;
     char *output = direct ? uart_tx_slot() : local;
-    const char *parts[] = {"\033[36m[", pd_name, "]\033[0m ", line, "\n"};
-    uint32_t used = 0;
-    for (unsigned p = 0; p < 5; p++)
-        for (const char *s = parts[p]; *s && used < SERIAL_COLLECTOR_WRITE_BYTES; s++)
-            output[used++] = *s;
+    uint32_t used = uart_tag(output, pd_name);
+    while (*line && used < SERIAL_COLLECTOR_WRITE_BYTES) output[used++] = *line++;
+    if (used < SERIAL_COLLECTOR_WRITE_BYTES) output[used++] = '\n';
     if (direct) {
         if (!uart_send_slot(used)) unconfirmed = 1;
     } else {
@@ -564,21 +572,41 @@ static bool drain_turn(uint32_t slot, log_ring_state_t *rs, drain_cursor_t *curs
     while (tail != cursor->head && remaining) {
         /* begin_drain bounded this private cursor. Never reload an
          * untrusted shared offset between turns of the same snapshot. */
-        char c = buf[tail];
-        if (++tail == RING_BUF_SIZE) tail = 0;
-        cursor->drained++;
-
-        if (c != '\n') {
-            // Do not allow a client to erase the attribution with terminal
-            // controls or silently terminate the line with an embedded NUL.
-            rs->line_buf[rs->line_pos++] = ((unsigned char)c < 32 || c == 127) ? '?' : c;
+        /* A previous fragment is private to this ring. OPEN and loss
+         * notices also need the transfer slot, so keep those paths private. */
+        char *output = rs->line_buf;
+        uint32_t prefix = 0;
+        if (!rs->line_pos && serial_ready && !unconfirmed) {
+            char *tx = uart_tx_slot();
+            prefix = uart_tag(tx, name);
+            if (prefix + sizeof(rs->line_buf) <= SERIAL_COLLECTOR_WRITE_BYTES)
+                output = tx + prefix;
         }
-        if (c == '\n' || rs->line_pos == sizeof(rs->line_buf) - 1) {
-            rs->line_buf[rs->line_pos] = '\0';
-            uart_tagged_line(name, rs->line_buf);
-            remaining--;
-            rs->line_pos = 0;
+        uint32_t n = rs->line_pos;
+        char c;
+        do {
+            c = buf[tail];
+            if (++tail == RING_BUF_SIZE) tail = 0;
+            cursor->drained++;
+            if (c == '\n') break;
+            /* Read each untrusted byte once, including controls and NUL. */
+            output[n++] = ((unsigned char)c < 32 || c == 127) ? '?' : c;
+        } while (tail != cursor->head && n < sizeof(rs->line_buf) - 1);
+        if (c != '\n' && n < sizeof(rs->line_buf) - 1) {
+            /* No WRITE yet. The next producer may reuse the slot. */
+            if (output != rs->line_buf) __builtin_memcpy(rs->line_buf, output, n);
+            rs->line_pos = n;
+            break;
         }
+        if (output == rs->line_buf) {
+            output[n] = '\0';
+            uart_tagged_line(name, output);
+        } else {
+            output[n] = '\n';
+            if (!uart_send_slot(prefix + n + 1)) unconfirmed = 1;
+        }
+        remaining--;
+        rs->line_pos = 0;
     }
 
     cursor->tail = tail;

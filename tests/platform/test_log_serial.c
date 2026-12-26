@@ -270,8 +270,66 @@ static void check_concurrent_drain(void)
     puts("PASS: 16384 ordered records through concurrent drain after full-ring loss");
 }
 
+static void check_fragment_handoff(void)
+{
+    static const char peer[] = "\033[36m[unknown]\033[0m peer\n";
+    static const char tag[] = "\033[36m[log_drain]\033[0m ";
+    setup();
+    log_serial_driver_reserve(0);
+    try_serial_init();
+    assert(serial_ready && serial_slot == 1);
+    for (unsigned split = 1; split < 255; ++split) {
+        char body[256];
+        for (unsigned i = 0; i < 254; ++i) body[i] = 'a' + i % 26;
+        body[254] = '\n';
+        body[255] = 0;
+        output_len = write_calls = 0;
+        char saved = body[split];
+        body[split] = 0;
+        ld_ring_header_t *hdr = (ld_ring_header_t *)rings;
+        unsigned start = hdr->head;
+        append_ring(0, body);
+        /* The producer can bypass the string API. Exercise controls
+         * on both sides of the snapshot boundary, including wrap. */
+        rings[RING_HEADER_SIZE + (start + split - 1) % RING_BUF_SIZE] = 0;
+        body[split - 1] = '?';
+        body[split] = saved;
+        assert(flush_ring(0, 13) == SEL4_ERR_OK && !write_calls);
+        append_ring(1, "peer\n");
+        assert(flush_ring(1, 999) == SEL4_ERR_OK && write_calls == 1);
+        append_ring(0, body + split);
+        if (split < 254) {
+            rings[RING_HEADER_SIZE + (start + split) % RING_BUF_SIZE] =
+                split % 2 ? 27 : 127;
+            body[split] = '?';
+        }
+        assert(flush_ring(0, 13) == SEL4_ERR_OK && write_calls == 2);
+        const size_t offset = sizeof(peer) - 1;
+        assert(output_len == offset + sizeof(tag) - 1 + 255);
+        assert(!memcmp(output, peer, offset));
+        assert(!memcmp(output + offset, tag, sizeof(tag) - 1));
+        assert(!memcmp(output + offset + sizeof(tag) - 1, body, 255));
+    }
+    output_len = write_calls = 0;
+    truncate_ack = true;
+    append_ring(0, "once\nheld");
+    assert(flush_ring(0, 13) == SEL4_ERR_OK && unconfirmed == 1);
+    truncate_ack = false;
+    append_ring(0, "-back\nnext\n");
+    assert(flush_ring(0, 13) == SEL4_ERR_OK && !unconfirmed);
+    static const char expected[] =
+        "\033[36m[log_drain]\033[0m once\n"
+        "\n[log_drain] unconfirmed serial messages=0x00000001\n"
+        "\033[36m[log_drain]\033[0m held-back\n"
+        "\033[36m[log_drain]\033[0m next\n";
+    assert(write_calls == 4 && output_len == sizeof(expected) - 1);
+    assert(!memcmp(output, expected, output_len));
+    puts("PASS: 254 fragment boundaries across clients and ambiguous drain receipt");
+}
+
 int main(void)
 {
+    check_fragment_handoff();
     check_concurrent_drain();
     check_line_pairs();
     check_tagged_receipts();

@@ -1816,6 +1816,15 @@ until the notice is acknowledged. Failure counts the withheld line too.
 The [slot and receipt tests](qualification/dec25/trace-slot-output/README.md)
 cover the 319-byte boundary and a failed acknowledgement during recovery.
 
+For a fresh line on a ready channel the collector sanitizes bytes into
+its TX slot as it reads the ring. A snapshot can end mid-line. In that
+case the collector saves the fragment in private per-ring memory before
+another producer can reuse the slot. It issues no WRITE for that fragment.
+The serial driver maps the transfer page and can see staged bytes even
+before submission. It is trusted to leave them intact. The slot is never
+used as persistent state across turns. [Fragment and receipt tests](qualification/dec25/trace-one-pass/README.md)
+exercise interleaving, control bytes and ambiguous delivery.
+
 A client appends bounded bytes and signals a send-only notification capability.
 Ordinary appends require no synchronous call. Pending wakeups survive boot ordering
 and a busy consumer, avoiding nameserver/drain call cycles. The drain scans

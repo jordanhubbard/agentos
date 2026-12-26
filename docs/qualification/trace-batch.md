@@ -1,5 +1,9 @@
 # Serial IPC under pool exhaustion
 
+[Single-pass collector](dec25/trace-one-pass/README.md) reduces host
+CPU time on the two-line workload. All 30 ordinary Arm boots completed,
+but only two met every cost limit. Issue #492 remains open.
+
 [Full-width STATUS requests](dec25/trace-slot-request/README.md) zero
 unused payload words before IPC. The injected-data regression passed,
 as did all 30 protocol boots. Three met every cost limit.
