@@ -16,6 +16,8 @@
 #include <time.h>
 #include <unistd.h>
 static void halt(int rc) {
+  if (getpid() != 1)
+    _exit(rc);
   printf("CM5_EXIT %d\n", rc);
   reboot(RB_POWER_OFF);
   _exit(1);
@@ -27,7 +29,8 @@ static void halt(int rc) {
       halt(99);                                                                \
     }                                                                          \
   } while (0)
-static void configure(int fd, unsigned i, int server, char *remote) {
+static void configure(int fd, unsigned i, int server, char *remote,
+                      unsigned role) {
   struct ifreq nic = {0};
   snprintf(nic.ifr_name, IFNAMSIZ, "eth%u", i);
   for (unsigned retry = 0; retry < 300 && ioctl(fd, SIOCGIFHWADDR, &nic);
@@ -35,6 +38,15 @@ static void configure(int fd, unsigned i, int server, char *remote) {
     usleep(10000);
   CHECK(!ioctl(fd, SIOCGIFHWADDR, &nic));
   unsigned subnet = (unsigned char)nic.ifr_hwaddr.sa_data[5];
+#ifdef CM5_SIX
+  // Each private agentOS link presents the same virtual MAC. Use the
+  // provisioned role for the worker subnet, never for TLS authorization.
+  if (!server)
+    subnet = role + 1;
+  CHECK(server || (unsigned char)nic.ifr_hwaddr.sa_data[5] == 3);
+#else
+  CHECK(server || subnet == role + 1);
+#endif
   CHECK(subnet >= 1 && subnet <= 6);
   char local[32];
   snprintf(local, sizeof(local), "10.90.%u.%u", subnet, server ? 1 : 2);
@@ -51,6 +63,53 @@ static void configure(int fd, unsigned i, int server, char *remote) {
   CHECK(!ioctl(fd, SIOCSIFFLAGS, &nic));
   printf("CM5_LINK %s %s\n", nic.ifr_name, local);
 }
+#ifdef CM5_SIX
+// Test-only rendezvous. The coordinator starts its admission clock only
+// after all six isolated links carry traffic. No work or credentials
+// cross this port. The pool still authenticates every participant.
+static void rendezvous(int server, const char *address) {
+  struct sockaddr_in addr = {.sin_family = AF_INET, .sin_port = htons(5307)};
+  CHECK(inet_pton(AF_INET, address, &addr.sin_addr) == 1);
+  alarm(90);
+  if (server) {
+    int listener = socket(AF_INET, SOCK_STREAM, 0);
+    CHECK(listener >= 0);
+    CHECK(!bind(listener, (struct sockaddr *)&addr, sizeof(addr)));
+    CHECK(!listen(listener, 6));
+    int peers[6] = {0};
+    for (int i = 0; i < 6; ++i) {
+      socklen_t len = sizeof(addr);
+      int fd = accept(listener, (struct sockaddr *)&addr, &len);
+      CHECK(fd > 0 && len == sizeof(addr));
+      unsigned ip = ntohl(addr.sin_addr.s_addr);
+      unsigned link = (ip >> 8) & 255;
+      CHECK((ip & 0xffff00ffu) == 0x0a5a0002u && link >= 1 && link <= 6);
+      CHECK(!peers[link - 1]);
+      peers[link - 1] = fd;
+    }
+    close(listener);
+    for (int i = 0; i < 6; ++i) {
+      CHECK(write(peers[i], "R", 1) == 1);
+      close(peers[i]);
+    }
+  } else {
+    int fd;
+    for (;;) {
+      fd = socket(AF_INET, SOCK_STREAM, 0);
+      CHECK(fd >= 0);
+      if (!connect(fd, (struct sockaddr *)&addr, sizeof(addr)))
+        break;
+      close(fd);
+      usleep(200000);
+    }
+    char ready;
+    CHECK(read(fd, &ready, 1) == 1 && ready == 'R');
+    close(fd);
+  }
+  alarm(0);
+}
+#endif
+
 static int execute(const char *exe, const char *address, const char *slot,
                    const char *shader) {
   pid_t p = fork();
@@ -133,12 +192,29 @@ int main(void) {
   CHECK(fd >= 0);
   char address[32] = "0.0.0.0";
   for (unsigned i = 0; i < (server ? 6u : 1u); i++)
-    configure(fd, i, server, address);
+    configure(fd, i, server, address, slot[0] - '0');
   close(fd);
 #ifdef CM5_SEL4
+#ifdef CM5_SIX
+  CHECK((stamp == epoch) == !server);
+  // PID 1 ignores default-fatal signals. Run the alarm-bounded check
+  // in a child and require its successful exit before launching the pool.
+  pid_t link = fork();
+  CHECK(link >= 0);
+  if (!link) {
+    rendezvous(server, address);
+    _exit(0);
+  }
+  int status;
+  CHECK(waitpid(link, &status, 0) == link && WIFEXITED(status) &&
+        WEXITSTATUS(status) == 0);
+  puts("CM5_LINKS_READY");
+#endif
   // Let the emulated link settle before starting the timed TLS exchange.
   if (stamp == epoch) {
+#ifndef CM5_SIX
     CHECK(!strcmp(slot, "2"));
+#endif
     sleep(2);
   }
 #endif
@@ -161,6 +237,8 @@ int main(void) {
   shader = "/mandelbrot.spv";
   CHECK(!setenv("VK_DRIVER_FILES", "/lvp_icd.json", 1));
   CHECK(!setenv("LP_NUM_THREADS", "1", 1));
+  // Software Vulkan in this disposable guest compiles each shader anew.
+  CHECK(!setenv("GALLIVM_PERF", "nopt", 1));
   CHECK(!setenv("MESA_SHADER_CACHE_DISABLE", "true", 1));
   if (slot[0] == '0') {
     CHECK(execute("/pool", address, slot, "-") == 2);
