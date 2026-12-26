@@ -1,0 +1,2 @@
+compute rejected workers == (1u << POOL_CORES) - 1
+pool rejected worker resources

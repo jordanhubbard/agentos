@@ -45,8 +45,13 @@ static unsigned launch(const char *label, const char *id, const char *slot,
     unsetenv("CM5_SUPERVISOR_FAULT");
     if (fault)
       setenv("CM5_SUPERVISOR_FAULT", fault, 1);
+    if (!strcmp(label, "no-icd") || !strcmp(program, "-"))
+      ASSERT(!setenv("VK_DRIVER_FILES", "/dev/null", 1));
+    if (!strcmp(label, "one-thread"))
+      ASSERT(!setenv("OMP_THREAD_LIMIT", "1", 1));
     execl(bin, bin, slot ? "worker" : "coordinator", "127.0.0.1",
-          slot ? port : "0", path, "software", program, slot, (char *)NULL);
+          slot ? port : "0", path, !strcmp(label, "gpu") ? "v3dv" : "software",
+          program, slot, (char *)NULL);
     _exit(97);
   }
   pids[children] = pid;
@@ -63,9 +68,9 @@ static void expect(unsigned i, int code) {
     ASSERT(WIFEXITED(status) && WEXITSTATUS(status) == code);
 }
 
-static unsigned matches(const char *needle) {
+static unsigned occurrences(const char *label, const char *needle) {
   char path[100], line[2048];
-  snprintf(path, sizeof(path), "%s-root.log", scenario);
+  snprintf(path, sizeof(path), "%s-%s.log", scenario, label);
   FILE *f = fopen(path, "r");
   if (!f)
     return 0;
@@ -74,6 +79,9 @@ static unsigned matches(const char *needle) {
     n += strstr(line, needle) != NULL;
   fclose(f);
   return n;
+}
+static unsigned matches(const char *needle) {
+  return occurrences("root", needle);
 }
 static void wait_for(const char *needle) {
   for (int i = 0; i < 500; i++) {
@@ -137,16 +145,29 @@ static void run(const char *name, int rejoin, int stale) {
     goto passed;
   }
   wait_for("joined 0 after map 0");
+  int missing = !strcmp(name, "missing");
+  if (missing) {
+    const char *labels[] = {"no-icd", "gpu", "one-thread"};
+    const char *reasons[] = {"vkCreateInstance", "physical != VK_NULL_HANDLE",
+                             "workers =="};
+    for (unsigned j = 0; j < 3; j++) {
+      expect(launch(labels[j], "worker-5", "5", NULL, shader), 2);
+      ASSERT(occurrences(labels[j], "compute rejected") == 1);
+      ASSERT(occurrences(labels[j], reasons[j]) == 1);
+      ASSERT(occurrences(labels[j], "worker_ready") == 1);
+    }
+  }
   if (rejoin) {
     expect(launch("wrong-id", "worker-0", "1", NULL, shader), 2);
     expect(launch("duplicate", "worker-0", "0", NULL, shader), 2);
     expect(launch("wrong-shader", "worker-1", "1", NULL, "-"), 2);
+    ASSERT(!occurrences("wrong-shader", "compute rejected"));
     expect(launch("untrusted", "stranger", "1", NULL, shader), 2);
     ASSERT(matches("reject identity") == 1 &&
            matches("reject duplicate") == 1 && matches("reject profile") == 1 &&
            matches("reject authentication") == 1);
   }
-  for (int i = 1; i < 6; ++i) {
+  for (int i = 1; i < (missing ? 5 : 6); ++i) {
     char id[] = "worker-0";
     id[7] += i;
     workers[i] = launch(id + 7, id, id + 7,
@@ -156,6 +177,14 @@ static void run(const char *name, int rejoin, int stale) {
                                            : NULL)
                                : NULL,
                         shader);
+  }
+  if (missing) {
+    expect(server, 2);
+    ASSERT(matches("joined ") == 5 && !matches("joined 5") &&
+           !matches("\"map\":") && matches("pool stopped at !initial"));
+    for (unsigned i = 0; i < 5; i++)
+      expect(workers[i], 2);
+    goto passed;
   }
   if (stale) {
     expect(server, 2);
@@ -221,6 +250,7 @@ int main(int argc, char **argv) {
   bin = "./pool-net";
   run("ordinary", 0, 0);
   run("wrong-server", 0, 0);
+  run("missing", 0, 0);
   bin = argv[1];
   run("rejoin", 1, 0);
   run("degraded", 0, 0);

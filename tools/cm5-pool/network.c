@@ -444,6 +444,7 @@ int main(int argc, char **argv) {
            generation, rc);
   } else {
     identity.slot = number(argv[7], POOL_NODES - 1);
+    CHECK(worker_ready(identity.mode, shader, shader_bytes));
     rc = worker(fd, &addr);
   }
   SSL_CTX_free(context);

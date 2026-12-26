@@ -184,3 +184,20 @@ negative control. To run this example with the manual commands, replace
 pool-net with pool-field and affine.spv with mandelbrot.spv on every
 participant. The execution profile still has to match on every peer.
 See the [software results](../../docs/qualification/dec25/cm5-field/).
+
+## Worker admission
+
+Each network worker checks its local resources before connecting, including
+on rejoin. MPI ranks combine their readiness with MPI_MIN before rank zero
+enters the application. A disposable [child](launch.c) uses the same
+[compute path](compute.c) as a tile. Four OpenMP threads must participate.
+If a shader was supplied, the driver and device must match the requested
+profile, support the maximum tile, allocate and map the storage buffer,
+and create the provisioned pipeline. A dash in the shader position skips
+Vulkan for applications using CPU_ONLY exclusively.
+
+The probe omits the application callback and command submission. Real
+tiles repeat resource checks and still need output verification. No device
+or CPU time remains reserved after the probe. Four participating threads
+can share cores. A trusted peer can misrepresent its environment.
+See [admission tests](../../docs/qualification/dec25/cm5-admission/).

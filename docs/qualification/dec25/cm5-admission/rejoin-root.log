@@ -1,0 +1,33 @@
+{"port":55253}
+joined 0 after map 0
+reject identity
+reject duplicate
+reject profile
+reject authentication
+joined 4 after map 0
+joined 5 after map 0
+joined 2 after map 0
+joined 3 after map 0
+joined 1 after map 0
+{"map":1,"tiles":6,"retries":0,"completed":[1,1,1,1,1,1]}
+{"stage":"cpu","generated":false,"words":24,"verified":true}
+{"map":2,"tiles":6,"retries":0,"completed":[1,1,1,1,1,1]}
+{"stage":"compute","generated":false,"words":24,"verified":true}
+{"map":3,"tiles":6,"retries":0,"completed":[1,1,1,1,1,1]}
+{"stage":"compute","generated":true,"words":24,"verified":true}
+{"map":4,"tiles":24,"retries":0,"completed":[4,4,4,4,4,4]}
+{"stage":"cpu","generated":false,"words":196613,"verified":true}
+discarded 16406 partial bytes at 5 completed tiles
+lost 1 map 5 offset 8193
+{"map":5,"tiles":24,"retries":1,"completed":[4,0,5,5,4,6]}
+{"stage":"compute","generated":false,"words":196613,"verified":true}
+joined 1 after map 5
+{"map":6,"tiles":24,"retries":0,"completed":[4,4,4,4,5,3]}
+{"stage":"compute","generated":true,"words":196613,"verified":true}
+{"map":7,"tiles":24,"retries":0,"completed":[4,4,4,4,4,4]}
+{"stage":"cpu","generated":false,"words":393210,"verified":true}
+{"map":8,"tiles":24,"retries":0,"completed":[4,4,4,4,4,4]}
+{"stage":"compute","generated":false,"words":393210,"verified":true}
+{"map":9,"tiles":24,"retries":0,"completed":[4,4,4,4,4,4]}
+{"stage":"compute","generated":true,"words":393210,"verified":true}
+{"backend":"software","maps":9,"status":0}

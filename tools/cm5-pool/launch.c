@@ -19,9 +19,10 @@ extern char **environ;
     }                                                                          \
   } while (0)
 
-struct child start_tile(const uint32_t *h, uint32_t stage,
-                        const uint32_t *input, enum pool_mode mode,
-                        const uint32_t *shader, uint32_t shader_bytes) {
+static struct child launch(const uint32_t *h, uint32_t stage,
+                           const uint32_t *input, enum pool_mode mode,
+                           const uint32_t *shader, uint32_t shader_bytes,
+                           unsigned probe) {
   int fd = memfd_create("cm5-tile", MFD_CLOEXEC);
   REQUIRE(fd >= 0 && ftruncate(fd, sizeof(struct work_page)) == 0);
   struct work_page *page =
@@ -30,6 +31,7 @@ struct child start_tile(const uint32_t *h, uint32_t stage,
   page->supervisor = getpid();
   memcpy(page->header, h, sizeof(page->header));
   page->stage = stage;
+  page->probe = probe;
   page->mode = mode;
   if (stage == CPU_THEN_COMPUTE) {
     page->shader_bytes = shader_bytes;
@@ -61,4 +63,22 @@ int collect_tile(struct child child, int flags) {
     return -1;
   return WIFEXITED(status) ? (WEXITSTATUS(status) != 0)
                            : 128 + WTERMSIG(status);
+}
+
+struct child start_tile(const uint32_t *h, uint32_t stage,
+                        const uint32_t *input, enum pool_mode mode,
+                        const uint32_t *shader, uint32_t shader_bytes) {
+  return launch(h, stage, input, mode, shader, shader_bytes, 0);
+}
+
+// Exercise the same executable and device setup in a disposable child.
+// Never call application code or submit synthetic inputs to a shader.
+int worker_ready(enum pool_mode mode, const uint32_t *shader,
+                 uint32_t shader_bytes) {
+  uint32_t h[HEADER_WORDS] = {[LENGTH] = POOL_MAX_CHUNK};
+  struct child c = launch(h, shader_bytes ? CPU_THEN_COMPUTE : CPU_ONLY, NULL,
+                          mode, shader, shader_bytes, 1);
+  int status = collect_tile(c, 0);
+  REQUIRE(munmap(c.page, sizeof(*c.page)) == 0);
+  return status == 0;
 }

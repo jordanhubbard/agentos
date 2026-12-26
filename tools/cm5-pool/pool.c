@@ -211,6 +211,14 @@ int main(int argc, char **argv) {
     MPI_Bcast(shader, shader_bytes / 4, MPI_UINT32_T, 0, group);
     REQUIRE(shader[0] == 0x07230203u);
   }
+  int ready = worker_ready(mode, shader, shader_bytes), all_ready;
+  MPI_Allreduce(&ready, &all_ready, 1, MPI_INT, MPI_MIN, group);
+  if (!all_ready) {
+    if (!rank)
+      fprintf(stderr, "pool rejected worker resources\n");
+    MPI_Finalize();
+    return 2;
+  }
   int result = 0;
   uint32_t control[3] = {0};
   if (!rank) {

@@ -622,13 +622,17 @@ qualification-cm5-pool: build-cm5-pool
 	test "$$(grep -c '"verified":true' "$$dir/pass.jsonl")" -eq 9; \
 	grep -Fq '"cpu_workers":24,"status":0' "$$dir/pass.jsonl"; \
 	cat "$$dir/pass.jsonl"; \
-	for fault in missing duplicate corrupt; do \
+	for fault in missing duplicate resources corrupt; do \
 		rc=0; log="$$dir/$$fault.log"; \
 		case $$fault in \
 		missing) $(CM5_RUN) -n 5 "$(CM5_BIN)" software "$(CM5_SHADER)" >"$$log" 2>&1 || rc=$$?; \
 			test "$$rc" = 2 && grep -Fq 'pool rejected wrong worker count' "$$log" || exit 1;; \
 		duplicate) $(CM5_RUN) -n 6 "$(CM5_BIN)" v3dv "$(CM5_SHADER)" >"$$log" 2>&1 || rc=$$?; \
 			test "$$rc" = 2 && grep -Fq 'pool rejected duplicate hardware domain' "$$log" || exit 1;; \
+		resources) $(CM5_RUN) -n 5 "$(CM5_BIN)" software "$(CM5_SHADER)" : \
+			-n 1 env OMP_THREAD_LIMIT=1 "$(CM5_BIN)" software "$(CM5_SHADER)" >"$$log" 2>&1 || rc=$$?; \
+			test "$$(grep -c "compute rejected workers" "$$log")" = 1; \
+			test "$$rc" = 2 && grep -Fq "pool rejected worker resources" "$$log" && ! grep -Fq verified "$$log" || exit 1;; \
 		corrupt) CM5_FAULT_RESULT=1 $(CM5_RUN) -n 6 "$(CM5_BIN)" software "$(CM5_SHADER)" >"$$log" 2>&1 || rc=$$?; \
 			test "$$rc" = 1 && grep -Fq '"verified":false' "$$log" || exit 1;; \
 		esac; \

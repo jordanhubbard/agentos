@@ -15,11 +15,13 @@ enum { MAP, OFFSET, LENGTH, ATTEMPT, HEADER_WORDS };
 struct work_page {
   uint32_t supervisor;
   uint32_t header[HEADER_WORDS];
-  uint32_t stage, mode, shader_bytes;
+  uint32_t stage, mode, shader_bytes, probe;
   uint32_t shader[16384];
   uint32_t data[POOL_MAX_CHUNK];
 };
 int compute_tile(void);
+int worker_ready(enum pool_mode mode, const uint32_t *shader,
+                 uint32_t shader_bytes);
 
 #include <sys/types.h>
 struct child {

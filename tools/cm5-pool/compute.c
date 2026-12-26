@@ -22,7 +22,7 @@
 #define VK(call) REQUIRE((call) == VK_SUCCESS)
 
 static void dispatch(enum pool_mode mode, uint32_t *words, uint32_t n,
-                     const uint32_t *code, size_t bytes) {
+                     const uint32_t *code, size_t bytes, unsigned probe) {
   VkApplicationInfo app = {.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO,
                            .apiVersion = VK_API_VERSION_1_2};
   VkInstanceCreateInfo create = {.sType =
@@ -47,6 +47,8 @@ static void dispatch(enum pool_mode mode, uint32_t *words, uint32_t n,
          p.properties.deviceType == VK_PHYSICAL_DEVICE_TYPE_CPU) ||
         (mode == POOL_V3DV && driver.driverID == VK_DRIVER_ID_MESA_V3DV &&
          p.properties.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU)) {
+      REQUIRE(p.properties.limits.maxComputeWorkGroupCount[0] >= n &&
+              p.properties.limits.maxStorageBufferRange >= n * sizeof(*words));
       physical = devices[i];
       break;
     }
@@ -157,44 +159,46 @@ static void dispatch(enum pool_mode mode, uint32_t *words, uint32_t n,
   VkPipeline pipeline;
   VK(vkCreateComputePipelines(device, VK_NULL_HANDLE, 1, &ci, NULL, &pipeline));
 
-  VkCommandPoolCreateInfo cpi = {.sType =
-                                     VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO,
-                                 .queueFamilyIndex = family};
-  VkCommandPool commands;
-  VK(vkCreateCommandPool(device, &cpi, NULL, &commands));
-  VkCommandBufferAllocateInfo cai = {
-      .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO,
-      .commandPool = commands,
-      .level = VK_COMMAND_BUFFER_LEVEL_PRIMARY,
-      .commandBufferCount = 1};
-  VkCommandBuffer cmd;
-  VK(vkAllocateCommandBuffers(device, &cai, &cmd));
-  VkCommandBufferBeginInfo begin = {
-      .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,
-      .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT};
-  VK(vkBeginCommandBuffer(cmd, &begin));
-  vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline);
-  vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pl, 0, 1, &set,
-                          0, NULL);
-  vkCmdDispatch(cmd, n, 1, 1);
-  VkMemoryBarrier barrier = {.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER,
-                             .srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT,
-                             .dstAccessMask = VK_ACCESS_HOST_READ_BIT};
-  vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
-                       VK_PIPELINE_STAGE_HOST_BIT, 0, 1, &barrier, 0, NULL, 0,
-                       NULL);
-  VK(vkEndCommandBuffer(cmd));
-  VkSubmitInfo submit = {.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO,
-                         .commandBufferCount = 1,
-                         .pCommandBuffers = &cmd};
-  VkFenceCreateInfo fi = {.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
-  VkFence fence;
-  VK(vkCreateFence(device, &fi, NULL, &fence));
-  VK(vkQueueSubmit(queue, 1, &submit, fence));
-  VK(vkWaitForFences(device, 1, &fence, VK_TRUE, UINT64_C(10000000000)));
-  memcpy(words, mapped, size);
-  vkDestroyFence(device, fence, NULL);
-  vkDestroyCommandPool(device, commands, NULL);
+  if (!probe) {
+    VkCommandPoolCreateInfo cpi = {
+        .sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO,
+        .queueFamilyIndex = family};
+    VkCommandPool commands;
+    VK(vkCreateCommandPool(device, &cpi, NULL, &commands));
+    VkCommandBufferAllocateInfo cai = {
+        .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO,
+        .commandPool = commands,
+        .level = VK_COMMAND_BUFFER_LEVEL_PRIMARY,
+        .commandBufferCount = 1};
+    VkCommandBuffer cmd;
+    VK(vkAllocateCommandBuffers(device, &cai, &cmd));
+    VkCommandBufferBeginInfo begin = {
+        .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,
+        .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT};
+    VK(vkBeginCommandBuffer(cmd, &begin));
+    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline);
+    vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pl, 0, 1, &set,
+                            0, NULL);
+    vkCmdDispatch(cmd, n, 1, 1);
+    VkMemoryBarrier barrier = {.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER,
+                               .srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT,
+                               .dstAccessMask = VK_ACCESS_HOST_READ_BIT};
+    vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+                         VK_PIPELINE_STAGE_HOST_BIT, 0, 1, &barrier, 0, NULL, 0,
+                         NULL);
+    VK(vkEndCommandBuffer(cmd));
+    VkSubmitInfo submit = {.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO,
+                           .commandBufferCount = 1,
+                           .pCommandBuffers = &cmd};
+    VkFenceCreateInfo fi = {.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
+    VkFence fence;
+    VK(vkCreateFence(device, &fi, NULL, &fence));
+    VK(vkQueueSubmit(queue, 1, &submit, fence));
+    VK(vkWaitForFences(device, 1, &fence, VK_TRUE, UINT64_C(10000000000)));
+    memcpy(words, mapped, size);
+    vkDestroyFence(device, fence, NULL);
+    vkDestroyCommandPool(device, commands, NULL);
+  }
   vkDestroyPipeline(device, pipeline, NULL);
   vkDestroyShaderModule(device, module, NULL);
   vkDestroyPipelineLayout(device, pl, NULL);
@@ -228,7 +232,8 @@ int compute_tile(void) {
     reduction(| : workers)
   for (uint32_t i = 0; i < n; i++) {
     workers |= 1u << omp_get_thread_num();
-    page->data[i] = pool_transform(page->data[i], offset + i);
+    if (!page->probe)
+      page->data[i] = pool_transform(page->data[i], offset + i);
   }
   REQUIRE(workers == (1u << POOL_CORES) - 1);
   if (page->stage == CPU_THEN_COMPUTE) {
@@ -236,7 +241,8 @@ int compute_tile(void) {
     REQUIRE(page->shader_bytes >= 20 &&
             page->shader_bytes <= sizeof(page->shader) &&
             page->shader_bytes % 4 == 0);
-    dispatch(page->mode, page->data, n, page->shader, page->shader_bytes);
+    dispatch(page->mode, page->data, n, page->shader, page->shader_bytes,
+             page->probe);
   }
 #ifdef CM5_POOL_TEST
   // Kill after modifying the entire tile. A retry must use original input.
