@@ -1,5 +1,9 @@
 # Serial IPC under pool exhaustion
 
+[Intermediate serial reservation](dec26/trace-mid/) met the deadline in all
+600 generations. Direct median missed on every candidate. Traced IPC
+alone exceeded the direct p99 limit on two of three candidate boots.
+
 [Fixed tag delimiters](dec26/trace-fixed/) met the deadline in all 600
 generations. Only one of three candidate boots passed every cost limit.
 The configured test now checks both labels and loss at every name length

@@ -455,6 +455,32 @@ fn replay_fixed() -> Result<()> {
     replay_pinned([("stock", loader, stock), ("fixed", loader, fixed)])
 }
 
+#[test]
+#[ignore = "requires paired intermediate serial reservation captures"]
+fn replay_mid() -> Result<()> {
+    let loader = "ec5ffda2ca88b1f56f79fffe9f8341dc4273361be6427addfa422aa0dfb4526e";
+    let stock = "9fc30a5d1b47a4c279d0ae2146b768f7b9d2f87091c1cf64731409f90cf39da1";
+    let mid = "6fe5d400eb08521cf89bee4ffc54b21948daaff54f6d8e9a2ed3e148116ec4d2";
+    replay_pinned([("stock", loader, stock), ("mid", loader, mid)])?;
+    let dir = PathBuf::from(std::env::var("SCHED_WORK")?).join("paired");
+    let raw = read_receipt(&dir, "mid-1", 0)?;
+    let serial = framed_serial(&raw)?;
+    for other in ["stock", "duo", "joint", "blend"] {
+        ensure!(check_pilot_schedule(serial, other).is_err());
+    }
+    for (from, to) in [
+        ("248/120/56", "248/248/56"),
+        ("4000/100000", "8000/200000"),
+        ("4000/100000", "4000/50000"),
+        ("flags 0/0/0", "flags 0/1/0"),
+        ("150/225/235", "150/235/225"),
+    ] {
+        let changed = serial.replace(from, to);
+        ensure!(changed != serial && check_pilot_schedule(&changed, "mid").is_err());
+    }
+    Ok(())
+}
+
 fn replay_clang21(name: &str, candidate: &str) -> Result<()> {
     let loader = "de97a022f018155c98dc71b2ee6acd54e54b1eeef1b77c346620b390c58efd6f";
     let stock = "c8c4494bc3d9551f461ce7682cfaca6fa1a1f93f137fb56a6c9bb5651d816c7b";
@@ -564,6 +590,10 @@ fn replay_joint() -> Result<()> {
 fn check_pilot_schedule(serial: &str, profile: &str) -> Result<()> {
     use crate::cmd_test::TRACE_REFILLS;
     let (bound, refills) = match profile {
+        "mid" => (
+            TRACE_BOUND.replace("2000/50000", "8000/200000 4000/100000 2000/50000"),
+            TRACE_REFILLS.replace("56/56/56", "248/120/56"),
+        ),
         "duo" => (
             TRACE_BOUND.replace("2000/50000", "8000/200000 8000/200000 2000/50000"),
             TRACE_REFILLS.replace("56/56/56", "248/248/56"),
