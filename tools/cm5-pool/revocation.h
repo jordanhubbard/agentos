@@ -1,0 +1,77 @@
+// SPDX-License-Identifier: BSD-2-Clause
+#pragma once
+#include "checkpoint.h"
+#include <fcntl.h>
+#include <openssl/x509v3.h>
+#include <stdbool.h>
+#include <stdint.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+// Single-threaded Linux pool process. A dedicated job CA signs all leaves
+// directly. Each authorization uses a single bounded, atomically replaced
+// DER file. Never fall back to cached policy after a failed refresh.
+static const char *crl_path;
+static struct crl_revision latest;
+
+static bool verify_leaf(X509_STORE *store, STACK_OF(X509_CRL) * lists,
+                        X509 *leaf) {
+  X509_STORE_CTX *ctx = X509_STORE_CTX_new();
+  bool valid = false;
+  if (ctx && leaf && X509_STORE_CTX_init(ctx, store, leaf, NULL) == 1) {
+    X509_STORE_CTX_set0_crls(ctx, lists);
+    X509_STORE_CTX_set_flags(ctx, X509_V_FLAG_CRL_CHECK);
+    valid = X509_verify_cert(ctx) == 1 &&
+            sk_X509_num(X509_STORE_CTX_get0_chain(ctx)) == 2;
+  }
+  X509_STORE_CTX_free(ctx);
+  return valid;
+}
+
+static bool revocation_allowed(X509_STORE *store, X509 *local, X509 *peer) {
+  if (!crl_path)
+    return true;
+  static unsigned char data[65536];
+  int fd = open(crl_path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
+  if (fd < 0)
+    return false;
+  struct stat st;
+  bool valid = !fstat(fd, &st) && S_ISREG(st.st_mode) && st.st_size > 0 &&
+               st.st_size <= (off_t)sizeof(data) &&
+               read(fd, data, sizeof(data)) == st.st_size;
+  close(fd);
+  if (!valid)
+    return false;
+  const unsigned char *cursor = data;
+  X509_CRL *crl = d2i_X509_CRL(NULL, &cursor, st.st_size);
+  STACK_OF(X509_CRL) *lists = sk_X509_CRL_new_null();
+  ASN1_INTEGER *number =
+      crl ? X509_CRL_get_ext_d2i(crl, NID_crl_number, NULL, NULL) : NULL;
+  uint64_t serial;
+  unsigned char digest[32];
+  valid =
+      crl && cursor == data + st.st_size && number &&
+      ASN1_INTEGER_get_uint64(&serial, number) && serial > 0 &&
+      serial >= latest.number && X509_CRL_get0_nextUpdate(crl) &&
+      X509_CRL_get_ext_by_NID(crl, NID_delta_crl, -1) < 0 &&
+      X509_CRL_get_ext_by_NID(crl, NID_issuing_distribution_point, -1) < 0 &&
+      EVP_Digest(data, st.st_size, digest, NULL, EVP_sha256(), NULL) &&
+      (serial != latest.number ||
+       !memcmp(latest.hash, digest, sizeof(digest))) &&
+      lists && sk_X509_CRL_push(lists, crl) && verify_leaf(store, lists, local);
+  if (valid) {
+    // Advance even if this authenticated update revokes the peer.
+    if (serial > latest.number) {
+      latest.number = serial;
+      memcpy(latest.hash, digest, sizeof(digest));
+      checkpoint_advance(&latest);
+    }
+    if (peer)
+      valid = verify_leaf(store, lists, peer);
+  }
+  ASN1_INTEGER_free(number);
+  sk_X509_CRL_free(lists);
+  X509_CRL_free(crl);
+  return valid;
+}

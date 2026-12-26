@@ -8,6 +8,7 @@
 #include <openssl/evp.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <sys/file.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -51,14 +52,56 @@ static void publish(const char *name, const unsigned char sum[32],
           !fsync(dir) && !fclose(fp));
 }
 
-static const char roster_name[] = "members.v1";
+static const char *roster_name;
+static const char revision_name[] = "crl.v1";
+static const char staging[] = "crl.pending";
+static const struct crl_revision *current;
+static bool enrolled;
+
+// The directory lock serializes updates. If interrupted after linking the
+// pending record, fail closed on restart until the operator restores policy.
+void checkpoint_advance(const struct crl_revision *revision) {
+  if (!enrolled)
+    return;
+  unsigned char sum[32];
+  digest(sum, revision_name, sizeof(revision_name), revision, sizeof(*revision),
+         NULL, 0);
+  publish(staging, sum, revision, sizeof(*revision));
+  REQUIRE(!renameat(dir, staging, dir, revision_name) && !fsync(dir));
+}
+
+static void check_revision(void) {
+  struct stat st;
+  REQUIRE(fstatat(dir, staging, &st, AT_SYMLINK_NOFOLLOW) == -1 &&
+          errno == ENOENT);
+  int fd = openat(dir, revision_name,
+                  O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK);
+  unsigned char stored[32], sum[32];
+  struct crl_revision saved;
+  REQUIRE(fd >= 0 && !fstat(fd, &st) && S_ISREG(st.st_mode) &&
+          st.st_uid == geteuid() && !(st.st_mode & 077) &&
+          st.st_size == (off_t)(sizeof(saved) + sizeof(stored)) &&
+          read(fd, stored, sizeof(stored)) == sizeof(stored) &&
+          read(fd, &saved, sizeof(saved)) == sizeof(saved) && !close(fd));
+  digest(sum, revision_name, sizeof(revision_name), &saved, sizeof(saved), NULL,
+         0);
+  REQUIRE(!memcmp(sum, stored, sizeof(sum)) && saved.number > 0 &&
+          current->number >= saved.number);
+  if (current->number == saved.number)
+    REQUIRE(!memcmp(current->hash, saved.hash, sizeof(saved.hash)));
+  else
+    checkpoint_advance(current);
+}
 
 static void roster_checksum(unsigned char sum[32],
                             const struct member_roster *r) {
-  digest(sum, roster_name, sizeof(roster_name), r, sizeof(*r), NULL, 0);
+  digest(sum, roster_name, strlen(roster_name) + 1, r, sizeof(*r), NULL, 0);
 }
 
-bool checkpoint_open(const char *path, struct member_roster *roster) {
+bool checkpoint_open(const char *path, struct member_roster *roster,
+                     const struct crl_revision *revision) {
+  current = revision;
+  roster_name = current ? "members.crl.v1" : "members.v1";
   if (!path)
     return false;
   dir = open(path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
@@ -92,6 +135,10 @@ bool checkpoint_open(const char *path, struct member_roster *roster) {
   REQUIRE(!memcmp(saved.coordinator, roster->coordinator,
                   sizeof(saved.coordinator)));
   *roster = saved;
+  if (current) {
+    enrolled = true;
+    check_revision();
+  }
   return true;
 }
 
@@ -100,6 +147,10 @@ void checkpoint_enroll(const struct member_roster *roster) {
     return;
   unsigned char sum[32];
   roster_checksum(sum, roster);
+  if (current) {
+    enrolled = true;
+    checkpoint_advance(current);
+  }
   publish(roster_name, sum, roster, sizeof(*roster));
 }
 

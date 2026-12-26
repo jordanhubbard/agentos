@@ -10,7 +10,13 @@ struct member_roster {
 };
 // On entry only the local coordinator fingerprint is set. True means
 // all worker identities were recovered before opening the listener.
-bool checkpoint_open(const char *path, struct member_roster *roster);
+struct crl_revision {
+  uint64_t number;
+  unsigned char hash[32];
+};
+bool checkpoint_open(const char *path, struct member_roster *roster,
+                     const struct crl_revision *revision);
+void checkpoint_advance(const struct crl_revision *revision);
 void checkpoint_enroll(const struct member_roster *roster);
 void checkpoint_restore(struct work_queue *q, uint32_t stage, uint32_t count,
                         const uint32_t *input, uint32_t *output,

@@ -3166,7 +3166,14 @@ authority or kernel verification follows from this check.
 The [credential lifetime checks](qualification/dec26/cm5-expiry/) also
 trust the system wall clock on every Linux participant. Clock rollback
 can extend authority. These checks cannot recall a submitted device
-operation or detect revocation of a still-valid credential.
+operation. With [CM5_CRL](qualification/dec26/cm5-revoke/) the Linux
+supervisors additionally trust the direct issuer, signed full list,
+local filesystem and management delivery of updates. A stale host may
+accept an unexpired list until its next update deadline. An operator
+who can roll back both a checkpoint directory and the list can undo
+local rollback protection. Policy file reads and checkpoint syncs can
+block the event loop. No kernel capability is minted or withdrawn by
+these credential checks.
 
 In the [mixed Vulkan fixture](qualification/dec26/cm5-sel4-vulkan/)
 the Linux guest holds a single slot key. Its kernel can read the key

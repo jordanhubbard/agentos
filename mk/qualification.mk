@@ -730,7 +730,7 @@ build-cm5-network:
 	spirv-as --target-env vulkan1.1 tools/cm5-pool/affine.spvasm -o "$(CM5_SHADER)"
 	spirv-val --target-env vulkan1.1 "$(CM5_SHADER)"
 
-CM5_NET_TESTS := qualification-cm5-network test-cm5-same-boot test-cm5-timeouts test-cm5-requests test-cm5-members test-cm5-expiry
+CM5_NET_TESTS := qualification-cm5-network test-cm5-same-boot test-cm5-timeouts test-cm5-requests test-cm5-members test-cm5-expiry test-cm5-revoke
 .PHONY: $(CM5_NET_TESTS)
 $(CM5_NET_TESTS): export LP_NUM_THREADS := 1
 $(CM5_NET_TESTS): export OMP_DYNAMIC := FALSE
@@ -771,7 +771,26 @@ $(CM5_NET_TESTS): build-cm5-network
 	head -n 5 "$$keys/repinned" >"$$keys/short"; \
 	cat "$$keys/repinned" "$$keys/repinned" >"$$keys/long"; \
 	sed "1s/^./z/" "$$keys/repinned" >"$$keys/nonhex"; \
-	if test "$@" = test-cm5-expiry; then \
+	if test "$@" = test-cm5-revoke; then \
+		( cd "$$keys"; : > index; echo 10 > number; \
+		  printf '%s\n' '[ca]' 'default_ca=job' '[job]' 'database=index' 'certificate=ca.pem' \
+		    'private_key=ca.key' 'crlnumber=number' 'default_md=default' 'default_crl_days=1' > ca.cnf; \
+		  openssl req -x509 -newkey ed25519 -nodes -days 1 -subj /CN=pool-test -keyout other.key -out other.pem; \
+		  for name in old current conflict fresh foreign expired revoked; do \
+		    set --; case $$name in \
+		      conflict) echo 11 > number; set -- -crldays 2;; \
+		      foreign) set -- -cert other.pem -keyfile other.key;; \
+		      expired) set -- -crl_lastupdate 20200101000000Z -crl_nextupdate 20200102000000Z;; \
+		      revoked) openssl ca -config ca.cnf -revoke worker-0/cert.pem;; \
+		    esac; \
+		    openssl ca -config ca.cnf -gencrl "$$@" -out list.pem; \
+		    openssl crl -in list.pem -outform DER -out "$$name.der"; \
+		    openssl crl -in list.pem -noout -crlnumber -lastupdate -nextupdate; \
+		  done; cat fresh.der current.der > trailing.der; \
+		  openssl crl -in list.pem -noout -verify -CAfile ca.pem; \
+		); \
+		timeout -k 5 165 ./test-network ./pool-net-inject ./affine.spv "$$keys" revoke; \
+	elif test "$@" = test-cm5-expiry; then \
 		dir="$$keys/worker-0"; for mode in expiry paused-expiry acceptance-expiry issuer-expiry; do \
 			end=$$(date -u -d '+7 seconds' +%s); \
 			until_date=$$(date -u -d "@$$end" +%Y%m%d%H%M%SZ); \
@@ -1184,6 +1203,15 @@ test-cm5-native-pool:
 		openssl x509 -req -days 1 -CA "$$keys/ca.pem" -CAkey "$$keys/ca.key" -CAcreateserial \
 			-in "$$dir/request" -extfile "$$dir/ext" -out "$$dir/cert.pem"; \
 	done; \
+	if test -n "$(CM5_AUTH)"; then \
+		( cd "$$keys"; : > index; echo 01 > number; \
+		  printf '%s\n' '[ca]' 'default_ca=job' '[job]' 'database=index' 'certificate=ca.pem' \
+		    'private_key=ca.key' 'crlnumber=number' 'default_md=default' 'default_crl_days=1' > ca.cnf; \
+		  openssl ca -config ca.cnf -gencrl -out list.pem; \
+		  openssl crl -in list.pem -outform DER -out live.der; \
+		  openssl crl -in live.der -inform DER -noout -verify -CAfile ca.pem -crlnumber -nextupdate; \
+		); export CM5_CRL="$$keys/live.der"; \
+	fi; \
 	sha256sum gateway run "$(CM5_NATIVE_BOARD)/loader.elf" "$(CM5_NATIVE_BOARD)/agentos.img" >images.sha256; \
 	for mode in normal $(if $(CM5_NET_PROBE),,loss $(if $(CM5_AUTH),unacked requests)); do \
 		mkdir -p "$$mode"; printf '{"case":"%s","passed":false}\n' "$$mode" >"$$mode/result.json"; \

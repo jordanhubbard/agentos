@@ -1,0 +1,115 @@
+// SPDX-License-Identifier: BSD-2-Clause
+// Test CA and all mutable files live in the private mktemp directory.
+static void install_list(const char *source) {
+  char live[4096], tmp[4096], from[4096];
+  ASSERT(snprintf(live, sizeof(live), "%s/live.der", keys) < (int)sizeof(live));
+  if (!strcmp(source, "missing")) {
+    ASSERT(!unlink(live));
+    return;
+  }
+  ASSERT(snprintf(tmp, sizeof(tmp), "%s/new.der", keys) < (int)sizeof(tmp));
+  ASSERT(snprintf(from, sizeof(from), "%s/%s.der", keys, source) <
+         (int)sizeof(from));
+  ASSERT(!link(from, tmp) && !rename(tmp, live));
+  // rename is a no-op if both names already denote the same inode.
+  ASSERT(!unlink(tmp) || errno == ENOENT);
+}
+
+static void crl_case(const char *name, const char *initial,
+                     const char *update) {
+  scenario = name;
+  install_list(initial);
+  char file[100];
+  snprintf(file, sizeof(file), "%s-root.log", name);
+  ASSERT(!unlink(file) || errno == ENOENT);
+  unsigned server = launch("root", "coordinator", NULL, NULL, shader);
+  if (!update) {
+    expect(server, 2);
+    ASSERT(!matches("\"port\":") &&
+           matches(checkpoint[0] ? "checkpoint rejected"
+                                 : "revocation policy denied"));
+    goto passed;
+  }
+  wait_for("\"port\":");
+  FILE *f = fopen(file, "r");
+  ASSERT(f && fscanf(f, "{\"port\":%5[0-9]", port) == 1 && !fclose(f));
+  int worker = !strcmp(name, "crl-worker");
+  int accept = acceptance_test();
+  int resume = !strcmp(name, "crl-resume");
+  int success = worker || resume || !strcmp(name, "crl-refresh");
+  unsigned slots[6];
+  slots[0] =
+      launch("0", "worker-0", "0", worker ? "paused-expiry" : NULL, shader);
+  if (!strcmp(name, "crl-mixed") || !strcmp(name, "crl-admission")) {
+    expect(slots[0], 2);
+    wait_for(!strcmp(name, "crl-mixed") ? "reject profile"
+                                        : "reject revocation");
+    ASSERT(!matches("joined ") && !matches("\"map\":"));
+    cleanup();
+    goto passed;
+  }
+  wait_for("joined 0 after map 0");
+  if (!worker && !accept)
+    install_list(update);
+  for (unsigned i = 1; i < 6; ++i) {
+    char id[] = "worker-0";
+    id[7] += i;
+    slots[i] = launch(id + 7, id, id + 7, NULL, shader);
+  }
+  if (worker || accept) {
+    pid_t pid = pids[worker ? slots[0] : server];
+    int status;
+    ASSERT(waitpid(pid, &status, WUNTRACED) == pid && WIFSTOPPED(status));
+    install_list(update);
+    ASSERT(!kill(pid, SIGCONT));
+  }
+  expect(server, success ? 0 : 2);
+  if (success) {
+    if (resume)
+      ASSERT(matches("\"pending\":0") == 9);
+    for (unsigned i = 0; i < 6; ++i)
+      expect(slots[i], worker && !i ? 2 : 0);
+    ASSERT(matches("\"verified\":true") == 9 &&
+           matches("\"retries\":1,") == (unsigned)worker);
+    if (worker)
+      ASSERT(occurrences("0", "revocation policy denied before execution"));
+  } else {
+    ASSERT(!matches("\"map\":") &&
+           matches(accept ? "revocation policy denied before acceptance"
+                          : "revocation policy denied before dispatch"));
+    cleanup();
+  }
+passed:
+  children = 0;
+  printf("{\"scenario\":\"%s\",\"passed\":true}\n", name);
+}
+
+static void test_revocation(void) {
+  crl_case("crl-accept", "current", "revoked");
+  crl_case("crl-rollback", "current", "old");
+  crl_case("crl-conflict", "current", "conflict");
+  crl_case("crl-missing", "current", "missing");
+  crl_case("crl-dispatch", "current", "revoked");
+  crl_case("crl-worker", "current", "revoked");
+  crl_case("crl-admission", "revoked", "");
+  crl_case("crl-mixed", "current", "");
+  crl_case("crl-expired", "expired", NULL);
+  crl_case("crl-foreign", "foreign", NULL);
+  crl_case("crl-trailing", "trailing", NULL);
+  ASSERT(snprintf(checkpoint, sizeof(checkpoint), "%s/job", keys) <
+         (int)sizeof(checkpoint));
+  ASSERT(!mkdir(checkpoint, 0700));
+  crl_case("crl-refresh", "current", "fresh");
+  crl_case("crl-downgrade", "fresh", NULL);
+  crl_case("crl-restart-old", "current", NULL);
+  flip_word("crl.v1");
+  crl_case("crl-damaged", "fresh", NULL);
+  flip_word("crl.v1");
+  char live[4200], pending[4200];
+  snprintf(live, sizeof(live), "%s/crl.v1", checkpoint);
+  snprintf(pending, sizeof(pending), "%s/crl.pending", checkpoint);
+  ASSERT(!link(live, pending));
+  crl_case("crl-interrupted", "fresh", NULL);
+  ASSERT(!unlink(pending));
+  crl_case("crl-resume", "fresh", "fresh");
+}

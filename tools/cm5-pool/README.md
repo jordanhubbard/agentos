@@ -171,9 +171,9 @@ permissions to the owning service account.
 The first successful welcome fixes that slot's SHA-256 leaf fingerprint
 for this coordinator process. Even after disconnect, a different slot
 cannot reuse its key. A new certificate for the original key also fails
-rejoin. Renew or rotate credentials between jobs. Established sockets
-are not continuously revalidated. To revoke access stop the affected
-job and replace compromised credentials before starting a fresh job.
+rejoin. Renew or rotate credentials between jobs. The default profile
+checks expiration at work boundaries. To withdraw a certificate early
+use the signed list profile below or stop the job and replace its keys.
 See [membership and recovery tests](../../docs/qualification/dec26/cm5-members/)
 and run `make test-cm5-members` with the same driver settings as below.
 
@@ -268,6 +268,54 @@ of board identity and device access. Credential rotation requires a new
 job. The test CA, private keys and privileged management access must
 stay outside guest and tenant environments.
 
+### Withdrawing certificates from running jobs
+
+To enable signed revocation lists set `CM5_CRL` in the launch environment
+on **every** Linux participant before starting a new job. Use the local
+path to a single DER file on a trusted local filesystem. For example,
+
+    export CM5_CRL=/run/agentos/job42/current.der
+
+Use a dedicated CA that signs all seven leaves directly. Have the CA
+operator issue full lists including every outstanding revocation. Each
+must carry a positive, strictly increasing 64-bit CRL number, a current
+validity interval with nextUpdate, and no delta or issuing distribution
+point extension. Keep the file within 65,536 bytes. Protect the parent
+directory from workloads and keep the CA private key off compute hosts.
+The following example assumes a signed PEM list has already arrived
+through the management environment and the destination directory exists.
+Run on each participant with the correct KEYDIR and CM5_CRL.
+
+    (
+        set -eu
+        tmp=$(mktemp "${CM5_CRL}.XXXXXXXX")
+        trap 'rm -f -- "$tmp"' EXIT
+        openssl crl -in job42.crl.pem -outform DER -out "$tmp"
+        openssl crl -inform DER -in "$tmp" -CAfile "$KEYDIR/ca.pem" -verify -noout -crlnumber -nextupdate
+        chmod 0644 "$tmp"
+        mv -fT -- "$tmp" "$CM5_CRL"
+    )
+
+Set read permissions appropriate to the management group and service.
+The command assumes a private directory. Never truncate a live list in
+place. Refresh it before expiry. List distribution is external. A host
+that has not received an update may continue using an older valid list.
+Stop and isolate unreachable hosts before relying on cluster-wide withdrawal.
+Roll out supporting binaries before enabling this profile. Workers and
+coordinator use version 2 in their hello and welcome. Mixed profiles fail.
+The default version 1 remains available with CM5_CRL unset.
+
+Each process checks its own leaf at startup. Peers check both leaves at
+admission and at work boundaries including retries of blocked TLS writes,
+tile execution, result receipt and acceptance. Invalid policy can stop the
+job. A rejected worker can lose its tile to the existing retry path.
+Credential checks cannot undo already issued requests. A copied key
+remains usable until the corresponding certificate is denied or expires.
+Only a checkpointed coordinator preserves the highest accepted list
+number and digest across restarts. Restore the latest signed list on
+every participant before restart. Run `make test-cm5-revoke` for the
+[loopback tests](../../docs/qualification/dec26/cm5-revoke/).
+
 ## Physical validation remains open
 
 On six dedicated Linux CM5s verify board identity, thermal stability,
@@ -354,7 +402,8 @@ on the coordinator with an operator-owned local scratch directory use
 Use the matching worker commands with software and affine.spv. Each
 worker still needs its own credentials. Checkpointing defaults to off.
 Start with an empty private directory. After all six initial joins the
-coordinator publishes `members.v1` before the first map. This 256-byte
+coordinator publishes `members.v1` (or `members.crl.v1` with CM5_CRL)
+before the first map. This 256-byte
 file contains a checksum and seven ordered leaf fingerprints. Never
 remove it to change the membership of an existing job. A populated
 directory without this file is rejected, including legacy checkpoints.
@@ -362,6 +411,13 @@ Finish older jobs using their original binaries, certificates and
 directories. Roll back using the matching prior set. Upgrades and key
 changes require fresh job directories. A failed first enrollment with
 no durable roster and no tiles can start over in the empty directory.
+
+The signed list profile also requires `crl.v1` on restart. A valid newer
+list advances this record. An older list or different bytes at the
+same number stop recovery before the listener opens. A leftover
+`crl.pending` indicates an interrupted update. Preserve the directory
+for diagnosis and start the pure workload in a fresh directory with
+current policy. Do not delete records to force a restart.
 
 On coordinator failure stop any surviving workers, restart the coordinator
 on the same Linux boot with the same job path and parameters, and start
@@ -561,8 +617,11 @@ identify the five regions and both access directions.
 ### Signed Ethernet test
 
 Use `make qualification-cm5-native-auth CM5_LAB="$(mktemp -d)"`
-with OpenSSL 3 and Rust's aarch64-unknown-none target. The host
-provisions two fresh signing identities per board. The launcher
+with OpenSSL 3 and Rust's aarch64-unknown-none target. The Linux TLS
+processes share a fresh, empty, signed revocation list for the run.
+The list covers their TLS credentials. Board signing keys have a
+separate lifetime. The host provisions two fresh signing identities
+per board. The launcher
 retains public keys for offline verification. Both loss cases replay a
 valid tile from the normal run after key rotation. Keep all four case
 directories together. See the [signed protocol](../../docs/qualification/dec26/cm5-auth/)

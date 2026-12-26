@@ -5,6 +5,7 @@
 #include "checkpoint.h"
 #include "pool.h"
 #include "queue.h"
+#include "revocation.h"
 #include <arpa/inet.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -30,7 +31,8 @@ _Static_assert(__BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__,
       exit(2);                                                                 \
     }                                                                          \
   } while (0)
-enum { WIRE_VERSION = 1, DEADLINE = 30000, HELLO_MS = 3000, SEND_MS = 3000 };
+enum { WIRE_VERSION = 1, CRL_WIRE_VERSION = 2 };
+enum { DEADLINE = 30000, HELLO_MS = 3000, SEND_MS = 3000 };
 struct hello {
   uint32_t version, mode, slot;
   unsigned char binary[32], program[32], boot[36];
@@ -160,9 +162,18 @@ static bool credentials_current(SSL *s) {
     valid = current_cert(sk_X509_value(chain, i), at);
   return valid;
 }
+static bool allowed_session(SSL *s) {
+  X509 *peer = SSL_get0_peer_certificate(s);
+  return peer && revocation_allowed(SSL_CTX_get_cert_store(context),
+                                    SSL_get_certificate(s), peer);
+}
 static void require_current(SSL *s, const char *operation) {
   if (!credentials_current(s)) {
     fprintf(stderr, "credential expired before %s\n", operation);
+    exit(2);
+  }
+  if (!allowed_session(s)) {
+    fprintf(stderr, "revocation policy denied before %s\n", operation);
     exit(2);
   }
 }
@@ -212,7 +223,8 @@ static bool handshake(SSL *s, int64_t until) {
 }
 static void setup(const char *directory, const char *mode,
                   const char *program) {
-  identity.version = WIRE_VERSION;
+  crl_path = getenv("CM5_CRL");
+  identity.version = crl_path ? CRL_WIRE_VERSION : WIRE_VERSION;
   if (!strcmp(mode, "v3dv"))
     identity.mode = POOL_V3DV;
   else
@@ -256,6 +268,11 @@ static void setup(const char *directory, const char *mode,
   snprintf(path, sizeof(path), "%s/key.pem", directory);
   CHECK(SSL_CTX_use_PrivateKey_file(context, path, SSL_FILETYPE_PEM) == 1 &&
         SSL_CTX_check_private_key(context));
+  if (!revocation_allowed(SSL_CTX_get_cert_store(context),
+                          SSL_CTX_get0_certificate(context), NULL)) {
+    fprintf(stderr, "revocation policy denied before startup\n");
+    exit(2);
+  }
 }
 
 static const char *validate_hello(SSL *s, const struct hello *h) {
@@ -266,7 +283,7 @@ static const char *validate_hello(SSL *s, const struct hello *h) {
   X509 *cert = SSL_get0_peer_certificate(s);
   if (!role_leaf(cert, name))
     return "identity";
-  if (h->version != WIRE_VERSION || h->mode != identity.mode ||
+  if (h->version != identity.version || h->mode != identity.mode ||
       memcmp(h->program, identity.program, 32))
     return "profile";
   if (memcmp(h->binary, policy.binaries[h->slot], 32))
@@ -304,7 +321,7 @@ struct pending_join {
 static const char *advance_join(struct pending_join *j, struct pollfd *p) {
   SSL *s = j->tls;
   const struct hello *h = &j->hello;
-  static const uint32_t welcome = WIRE_VERSION;
+  const uint32_t *welcome = &identity.version;
   int rc;
   while (j->used < sizeof(*h)) {
     if (now() >= j->expires)
@@ -326,13 +343,15 @@ static const char *advance_join(struct pending_join *j, struct pollfd *p) {
     return reason;
   if (!credentials_current(s))
     return "expiry";
+  if (!allowed_session(s))
+    return "revocation";
   if (now() >= j->expires)
     return "timeout";
   ERR_clear_error();
-  rc = SSL_write(s, &welcome, sizeof(welcome));
+  rc = SSL_write(s, welcome, sizeof(*welcome));
   if (rc <= 0)
     goto retry;
-  if (rc != sizeof(welcome))
+  if (rc != sizeof(*welcome))
     return "welcome";
   if (!members[h->slot]) {
     members[h->slot] = SSL_get1_peer_certificate(s);
@@ -752,7 +771,7 @@ static int worker(int fd, struct sockaddr_in *addr) {
   CHECK(transfer(s, (unsigned char *)&identity + sent, sizeof(identity) - sent,
                  true, until));
   uint32_t welcome = 0;
-  CHECK(transfer(s, &welcome, 4, false, until) && welcome == WIRE_VERSION);
+  CHECK(transfer(s, &welcome, 4, false, until) && welcome == identity.version);
   uint32_t *input = malloc(POOL_MAX_CHUNK * 4);
   CHECK(input);
   struct assignments accepted = {0};
@@ -881,7 +900,8 @@ int main(int argc, char **argv) {
     CHECK(fingerprint(SSL_CTX_get0_certificate(context),
                       policy.roster.coordinator));
     CHECK(atexit(release_members) == 0);
-    restored_roster = checkpoint_open(getenv("CM5_CHECKPOINT"), &policy.roster);
+    restored_roster = checkpoint_open(getenv("CM5_CHECKPOINT"), &policy.roster,
+                                      crl_path ? &latest : NULL);
     listener = fd;
     CHECK(!bind(fd, (struct sockaddr *)&addr, sizeof(addr)) && !listen(fd, 16));
     socklen_t len = sizeof(addr);

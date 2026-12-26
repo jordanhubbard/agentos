@@ -1,0 +1,8 @@
+#516 Before implementation
+Use the existing loopback TLS pool, six Linux supervisors, CPU and
+software Vulkan. Issue real numbered full CRLs from the test CA.
+Require a valid run and live update to a newer clean list. Reject
+revocation during verification and before worker execution. Reject
+missing, malformed, unrelated or stale policy. Reject mixed profiles
+and checkpoint downgrade. Preserve standard expiry and network behavior.
+No claim of remote delivery, hardware identity or instantaneous recall.

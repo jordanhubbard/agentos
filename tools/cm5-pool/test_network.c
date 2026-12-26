@@ -40,7 +40,10 @@ static int request_test(void) {
 }
 static int acceptance_test(void) {
   return !strcmp(scenario, "acceptance-expiry") ||
-         !strcmp(scenario, "issuer-expiry");
+         !strcmp(scenario, "issuer-expiry") ||
+         !strcmp(scenario, "crl-accept") || !strcmp(scenario, "crl-refresh") ||
+         !strcmp(scenario, "crl-rollback") ||
+         !strcmp(scenario, "crl-conflict") || !strcmp(scenario, "crl-missing");
 }
 static unsigned launch(const char *label, const char *id, const char *slot,
                        const char *fault, const char *program) {
@@ -57,6 +60,18 @@ static unsigned launch(const char *label, const char *id, const char *slot,
     if (!freopen(log, "w", stdout) || dup2(1, 2) < 0)
       _exit(99);
     unsetenv("CM5_SUPERVISOR_FAULT");
+    unsetenv("CM5_CRL");
+    if (!strncmp(scenario, "crl-", 4) && strcmp(scenario, "crl-downgrade") &&
+        !(slot && !strcmp(scenario, "crl-mixed"))) {
+      char list[4096];
+      const char *source = slot || !strcmp(scenario, "crl-worker")
+                               ? "current.der" : "live.der";
+      if (slot && !strcmp(slot, "0") && !strcmp(scenario, "crl-worker"))
+        source = "live.der";
+      ASSERT(snprintf(list, sizeof(list), "%s/%s", keys, source) <
+             (int)sizeof(list));
+      ASSERT(!setenv("CM5_CRL", list, 1));
+    }
     unsetenv("CM5_PAUSE_ACCEPTANCE");
     if (!slot && acceptance_test())
       ASSERT(!setenv("CM5_PAUSE_ACCEPTANCE", "1", 1));
@@ -199,6 +214,9 @@ static void expect_eof(int fd, int ms) {
   ASSERT(poll(&p, 1, ms) == 1 && read(fd, &byte, 1) == 0);
   close(fd);
 }
+
+static void flip_word(const char *name);
+#include "test_revocation.h"
 
 static void run(const char *name, int rejoin, int stale) {
   scenario = name;
@@ -640,7 +658,8 @@ int main(int argc, char **argv) {
          (argc == 5 &&
           (!strcmp(argv[4], "expiry") || !strcmp(argv[4], "paused-expiry") ||
            !strcmp(argv[4], "acceptance-expiry") || !strcmp(argv[4], "issuer-expiry") ||
-           !strcmp(argv[4], "members") || !strcmp(argv[4], "same-boot") ||
+           !strcmp(argv[4], "revoke") || !strcmp(argv[4], "members") ||
+           !strcmp(argv[4], "same-boot") ||
            !strcmp(argv[4], "requests") || !strcmp(argv[4], "timeouts"))));
   // Children redirect stdout with freopen after fork. Never let them
   // flush a copy of the previous scenario record.
@@ -648,6 +667,11 @@ int main(int argc, char **argv) {
   shader = argv[2];
   keys = argv[3];
   atexit(cleanup);
+  if (argc == 5 && !strcmp(argv[4], "revoke")) {
+    bin = argv[1];
+    test_revocation();
+    return 0;
+  }
   if (argc == 5 && strstr(argv[4], "expiry")) {
     bin = argv[1];
     run(argv[4], 0, 0);
