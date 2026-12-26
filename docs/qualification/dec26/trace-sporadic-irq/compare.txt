@@ -1,0 +1,50 @@
+intervals
+checked authority.json
+checked before-publication.json
+checked cutoffs.json
+checked delivery.json
+checked images.json
+checked ipc-ceiling.json
+checked ipc.json
+checked long-pairs.json
+checked order.json
+checked post-return.json
+checked recurrence.json
+true
+checked result.json
+checked savings.json
+checked summaries.json
+checked tails.json
+checked timings.json
+{
+  "valid": 24,
+  "rate": 9,
+  "rate_prior": 2,
+  "tail": 6,
+  "tail_prior": 6
+}
+status-reply
+checked authority.json
+checked before-publication.json
+checked cutoffs.json
+checked delivery.json
+checked images.json
+checked ipc-ceiling.json
+checked ipc.json
+checked long-pairs.json
+checked order.json
+checked post-return.json
+checked recurrence.json
+true
+checked result.json
+checked savings.json
+checked summaries.json
+checked tails.json
+checked timings.json
+{
+  "valid": 0,
+  "rate": 0,
+  "rate_prior": 0,
+  "tail": 0,
+  "tail_prior": 0
+}

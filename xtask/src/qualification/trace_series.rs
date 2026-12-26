@@ -532,6 +532,60 @@ fn summaries_match(log: &str, row: &Value) -> bool {
     records.next().is_none() && !rest.lines().any(|line| timing(&line))
 }
 
+#[test]
+#[ignore = "reads two archived 30-boot pressure series"]
+fn replay_direct_phases() -> Result<()> {
+    let proof = Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification");
+    for (name, complete, attributed) in [("intervals", 24, 24), ("status-reply", 29, 0)] {
+        let archive = proof.join(format!("dec25/trace-{name}/series"));
+        let expected: Vec<Value> = serde_json::from_slice(&fs::read(
+            proof.join(format!("dec26/trace-sporadic-irq/{name}.json")),
+        )?)?;
+        ensure!(expected.len() == BOOTS);
+        let mut seen = BTreeSet::new();
+        let temp = private_dir().tempdir()?;
+        let mut counted = 0;
+        for (i, record) in expected.iter().enumerate() {
+            let n = i + 1;
+            let rc = fs::read_to_string(archive.join(format!("{n}.rc")))?;
+            let status = rc.trim().parse::<u32>()?;
+            ensure!(status <= 1);
+            let log = calls::read_boot_log(&archive, &n.to_string(), status)?;
+            fs::write(temp.path().join(format!("{n}.log")), log)?;
+            fs::write(temp.path().join(format!("{n}.rc")), rc)?;
+            let mut launch = Launch::default();
+            let row = read_capture(temp.path(), n, &mut seen, Profile::Paired, &mut launch);
+            ensure!(record["boot"] == n && record["log_sha256"] == json!(launch.log_sha256));
+            if status != 0 {
+                ensure!(row.is_err() && launch.before.is_none() && record["ipc"].is_null());
+                continue;
+            }
+            let row = row?;
+            if let Some(phases) = launch.before {
+                counted += 1;
+                let rates = &phases["direct_rates"];
+                let tail = &phases["direct_crossings"];
+                ensure!(
+                    rates == &record["ipc"]["direct_rates"]
+                        && tail == &record["ipc"]["direct_crossings"]
+                );
+                ensure!(
+                    row["publication"]["within_cost_target"]
+                        == (rates["fails_rate"] == false && tail["fails_latency"] == false)
+                );
+            } else {
+                ensure!(
+                    record["ipc"].is_null()
+                        && row["publication"].get("direct_components").is_none()
+                );
+            }
+        }
+        ensure!(seen.len() == complete && counted == attributed);
+        println!("PHASES {name} complete={complete} attributed={counted}");
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 fn read_boot(
     dir: &Path,
@@ -632,9 +686,12 @@ fn read_capture(
     let (post, before, ceiling) =
         if profile == Profile::Paired && row["publication"].get("direct_components").is_some() {
             let (plain, ipc) = super::super::timing_rows(serial, "peer-ipc ")?;
+            let mut phases = before::report(&plain, &ipc);
+            phases["direct_rates"] = before::direct_rates(&key[0].0, &key[0].1, &ipc)?;
+            phases["direct_crossings"] = before::direct_crossings(&key[0].0, &key[0].1, &ipc)?;
             (
                 Some(post::report(&key, &ipc)),
-                Some(before::report(&plain, &ipc)),
+                Some(phases),
                 Some(ceiling::report(&key, &ipc)),
             )
         } else {
