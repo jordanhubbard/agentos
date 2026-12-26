@@ -553,7 +553,8 @@ void pool_map(enum pool_stage stage, const uint32_t *input, uint32_t *output,
 #ifdef CM5_BOARD_LOSS
     // Synchronize the external power cut with actual coordinator state.
     const struct slot *victim = &q.slots[2];
-    if (!reported && generation == 5 && q.done + 1 == q.tiles &&
+    bool cut = stage == CPU_THEN_COMPUTE || generation == 5;
+    if (!reported && cut && q.done + 1 == q.tiles &&
         victim->h[LENGTH] &&
         peers[2].used == (HEADER_WORDS + 1) * 4 + victim->h[LENGTH] * 2) {
       printf("CM5_PENDING 2 %u %u %zu %u\n", generation, victim->h[OFFSET],

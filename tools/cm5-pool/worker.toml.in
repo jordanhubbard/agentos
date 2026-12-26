@@ -4,7 +4,7 @@ status = "runtime"
 extends = "linux-base.toml"
 
 [boot]
-command_line = "console=hvc0 quiet loglevel=3 rdinit=/init panic=-1"
+command_line = "console=hvc0 quiet loglevel=3 rdinit=/init @ROOTFS@panic=-1"
 
 [artifacts.kernel]
 source = "ubuntu:26.04-desktop-arm64.iso:/casper/vmlinuz"
@@ -14,7 +14,7 @@ sha256 = "94e37ccd7694d894e0d21f3f7c2e964046c77ce1c9208e11aa62fc98eb621696"
 [artifacts.dtb]
 source = "generated:linux.dts+linux-virtio-overlay.dts.in"
 cache = "@DIR@/vm.dtb"
-sha256 = "be81d5e202b3b0cb4544d87ed827026bd22e158360a9ac43a410ade279828253"
+sha256 = "@DTB@"
 
 [artifacts.initrd]
 source = "generated:cm5-worker"
@@ -22,7 +22,7 @@ cache = "@DIR@/worker.cpio"
 sha256 = "@DIGEST@"
 
 [placements.dual-primary]
-dtb_sha256 = "be81d5e202b3b0cb4544d87ed827026bd22e158360a9ac43a410ade279828253"
+dtb_sha256 = "@DTB@"
 
 [[host.qemu.media]]
 path = "_build/guest-images/ubuntu-26.04-aarch64.iso"

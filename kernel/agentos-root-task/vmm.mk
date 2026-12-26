@@ -214,7 +214,9 @@ LIBVMM_INPUTS := $(shell find $(LIBVMM_ABS)/src $(LIBVMM_ABS)/include \
 	$(KERNEL_SRC_DIR)/include/sel4_debug_putchar_compat.h \
 	-type f 2>/dev/null)
 
-$(BUILD_DIR)/libvmm.a $(BUILD_DIR)/libsddf_util_debug.a: $(BUILD_DIR)/vmm_wrapper.mk $(LIBVMM_INPUTS)
+# The wrapper builds both archives in the same directory. Independent
+# targets let parallel submakes unlink each other's archives during ranlib.
+$(BUILD_DIR)/libvmm.a $(BUILD_DIR)/libsddf_util_debug.a &: $(BUILD_DIR)/vmm_wrapper.mk $(LIBVMM_INPUTS)
 	@echo "[VMM] Building libvmm.a and libsddf_util_debug.a (from $(BUILD_DIR))..."
 	$(MAKE) -C $(BUILD_DIR) -f vmm_wrapper.mk vmm-libs
 	@echo "[VMM] Libraries built ✓"

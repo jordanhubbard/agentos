@@ -484,6 +484,14 @@ an intentionally corrupted half-response reaches the coordinator. Only
 pure functions can be retried safely. Other workers can repeat computation
 that already finished on the lost board.
 
+Run `make -j5 qualification-cm5-sel4-vulkan` with the same mixed
+parameters plus the [software Vulkan dependencies](../../docs/qualification/dec26/cm5-sel4-vulkan/).
+The three cases use Mandelbrot tiles and check all 196,608 pixels on
+both paths. Each Vulkan case builds a host checker in its case directory.
+To replay the console checks there, run `./check-dispatch mixed 0` for
+an intact run. Use 1 for a cut reply from slot 1 and 2 for board loss.
+For the all-Arm direct Linux cases replace `mixed` with `arm`.
+
 The caller trusts the host, coordinator and test CA. The seL4 guest holds
 a disposable credential for one slot. Its Linux kernel can impersonate
 the process and misreport the executable digest. No native worker

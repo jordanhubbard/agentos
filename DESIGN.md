@@ -503,6 +503,13 @@ a disposable slot credential. The guest kernel retains access to that key.
 TLS membership conveys no seL4 capability. Native compute admission and
 accelerator isolation remain outside this test.
 
+The [mixed Vulkan experiment](docs/qualification/dec26/cm5-sel4-vulkan/)
+uses a one-vCPU Linux guest as one of six workers. Mesa executes the
+shader on its CPU. Each VM logs its own tile ranges and attempts. A
+host checker compares those records to the coordinator's credit for
+each worker. Reissuing a pure tile recovers the result after board loss.
+The failed VM and its private state are discarded.
+
 Hosted Vulkan workers must [verify a full shader dispatch](docs/qualification/dec26/cm5-shader-admission/)
 before joining or rejoining. The application supplies inputs and expected
 words without seeing topology. A passing vector gives no guarantee for

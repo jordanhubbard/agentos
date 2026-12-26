@@ -179,11 +179,13 @@ int main(void) {
     CHECK(execute("/pool", address, "5", shader) == 2);
     puts("CM5_ATTEMPT wrong-slot");
   }
+#if defined(CM5_BOARD_LOSS) || defined(CM5_ARM_LOSS)
 #ifdef CM5_BOARD_LOSS
-  if (slot[0] == '2')
-    CHECK(!setenv("CM5_SUPERVISOR_FAULT", "pause", 1));
-#elif defined(CM5_ARM_LOSS)
-  if (slot[0] == '1') {
+  const char victim = '2';
+#else
+  const char victim = '1';
+#endif
+  if (slot[0] == victim) {
     const char *fault = !strcmp(shader, "-") ? "pause" : "pause-compute";
     CHECK(!setenv("CM5_SUPERVISOR_FAULT", fault, 1));
   }

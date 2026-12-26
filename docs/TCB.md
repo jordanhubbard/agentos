@@ -3152,6 +3152,17 @@ A privileged host can forge the local release indication, inspect
 traffic and change VM state. No tenant receives that access, and no
 formal assurance is claimed for these services or the configuration.
 
+## Hosted compute validation
+
+In the [mixed Vulkan fixture](qualification/dec26/cm5-sel4-vulkan/)
+the Linux guest holds a single slot key. Its kernel can read the key
+and forge console receipts. Trust the disposable test host, its CA,
+coordinator and reference calculation for the experiment. The host
+checker detects inconsistencies between captured logs, without
+attesting the executables. Mesa and LLVM run inside the guest with
+no new device mappings, IRQs or seL4 capabilities. The larger initrd
+uses ramfs within guest memory. Exhaustion can still kill the worker.
+
 ## Arm child-spawn test response boundary
 
 The test parent controls the child CNode, page mapping and TCB. The

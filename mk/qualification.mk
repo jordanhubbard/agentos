@@ -753,15 +753,15 @@ CM5_ARM_SYSROOT ?= /usr/aarch64-linux-gnu
 CM5_ARM_KERNEL ?= _build/guest-images/ubuntu-26.04-aarch64-Image
 CM5_ARM_CASE ?= ordinary
 CM5_ARM_OUT = $(CM5_LAB)/arm/$(CM5_ARM_CASE)
-CM5_BOARD_LOSS = $(filter sel4-board-loss,$(CM5_ARM_CASE))
-CM5_SEL4 = $(filter sel4 sel4-loss sel4-board-loss,$(CM5_ARM_CASE))
-CM5_ARM_LOSS = $(filter sel4-loss loss vulkan-loss mixed-loss mixed-vulkan-loss,$(CM5_ARM_CASE))
+CM5_BOARD_LOSS = $(filter sel4-board-loss sel4-vulkan-board-loss,$(CM5_ARM_CASE))
+CM5_SEL4 = $(filter sel4 sel4-loss sel4-vulkan sel4-vulkan-loss,$(CM5_ARM_CASE))$(CM5_BOARD_LOSS)
+CM5_ARM_LOSS = $(filter sel4-loss loss vulkan-loss mixed-loss mixed-vulkan-loss sel4-vulkan-loss,$(CM5_ARM_CASE))
 CM5_MIXED = $(CM5_SEL4)$(filter mixed mixed-loss mixed-vulkan mixed-vulkan-loss,$(CM5_ARM_CASE))
 CM5_X86_KERNEL ?= _build/guest-images/vmlinuz-7.0.0-14-generic
 CM5_X86_LIB ?= /usr/lib/x86_64-linux-gnu
 CM5_GUEST_LIBS = libc.so.6 libssl.so.3 libcrypto.so.3 libvulkan.so.1 libgomp.so.1 libgcc_s.so.1 libz.so.1 libzstd.so.1
 CM5_ARM_FLAGS = -std=c11 -O2 -Wall -Wextra -Werror $(if $(CM5_ARM_LOSS),-DCM5_POOL_TEST -DCM5_ARM_LOSS)
-CM5_ARM_FIELD = $(filter vulkan vulkan-loss mixed-vulkan mixed-vulkan-loss,$(CM5_ARM_CASE))
+CM5_ARM_FIELD = $(filter vulkan vulkan-loss mixed-vulkan mixed-vulkan-loss sel4-vulkan sel4-vulkan-loss sel4-vulkan-board-loss,$(CM5_ARM_CASE))
 CM5_ARM_APP = $(if $(CM5_ARM_FIELD),mandelbrot,stencil)
 CM5_ARM_FLAGS += $(if $(CM5_ARM_FIELD),-DCM5_ARM_VULKAN)
 CM5_ARM_FLAGS += $(if $(CM5_SEL4),-DCM5_SEL4)
@@ -779,6 +779,33 @@ CM5_ARM_MESA = libvulkan_lvp.so libLLVM.so.21.1 libdrm.so.2 libexpat.so.1 \
 qualification-cm5-arm-vulkan:
 	$(MAKE) test-cm5-arm CM5_ARM_CASE=vulkan
 	$(MAKE) test-cm5-arm CM5_ARM_CASE=vulkan-loss
+
+.PHONY: build-cm5-dispatch
+build-cm5-dispatch:
+	@mkdir -p "$(CM5_ARM_OUT)"
+	$(CC) -std=c11 -Wall -Wextra -Werror -O2 tools/cm5-pool/test_dispatch.c -o "$(CM5_ARM_OUT)/check-dispatch"
+
+.PHONY: qualification-cm5-dispatch-replay
+qualification-cm5-dispatch-replay: build-cm5-dispatch
+	@set -eu; checker="$(abspath $(CM5_ARM_OUT))/check-dispatch"; \
+	proof="$(CURDIR)/docs/qualification/dec26/cm5-sel4-vulkan/verified/arm"; \
+	tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; cd "$$tmp"; \
+	for loss in 0 1 2; do \
+		case $$loss in 0) suffix=;; 1) suffix=-loss;; 2) suffix=-board-loss;; esac; \
+		for i in 0 1 2 3 4 5 6; do gzip -dc "$$proof/sel4-vulkan$$suffix/$$i.log.gz" >"$$i.log"; done; \
+		"$$checker" mixed "$$loss"; \
+	done; \
+	for fault in credit missing probe retry; do \
+		case $$fault in \
+			credit) file=6.log; edit='/^{"map":2,/s/,"completed":\[/,"completed":[9/' ;; \
+			missing) file=2.log; edit='/^CM5_DISPATCH /d' ;; \
+			probe) file=2.log; edit='s/^CM5_SHADER_READY 65535/CM5_SHADER_READY 1/' ;; \
+			retry) file=0.log; edit='s/^CM5_DISPATCH 2 16384 8192 1/CM5_DISPATCH 2 8192 8192 1/' ;; \
+		esac; \
+		mv "$$file" original; sed "$$edit" original >"$$file"; \
+		rc=0; "$$checker" mixed 2 || rc=$$?; test "$$rc" = 1; \
+		mv original "$$file"; echo "rejected $$fault"; \
+	done
 
 .PHONY: build-cm5-arm qualification-cm5-arm
 build-cm5-arm:
@@ -809,6 +836,12 @@ qualification-cm5-mixed:
 qualification-cm5-native:
 	AOS_NATIVE_TILE=1 $(MAKE) test-child-spawn
 
+.PHONY: qualification-cm5-sel4-vulkan
+qualification-cm5-sel4-vulkan:
+	$(MAKE) test-cm5-arm CM5_ARM_CASE=sel4-vulkan
+	$(MAKE) test-cm5-arm CM5_ARM_CASE=sel4-vulkan-loss
+	$(MAKE) test-cm5-arm CM5_ARM_CASE=sel4-vulkan-board-loss
+
 .PHONY: qualification-cm5-sel4
 qualification-cm5-sel4:
 	$(MAKE) test-cm5-arm CM5_ARM_CASE=sel4
@@ -824,7 +857,7 @@ qualification-cm5-arm:
 	$(MAKE) test-cm5-arm CM5_ARM_CASE=ordinary
 	$(MAKE) test-cm5-arm CM5_ARM_CASE=loss
 
-test-cm5-arm: build-cm5-arm
+test-cm5-arm: build-cm5-arm $(if $(CM5_ARM_FIELD),build-cm5-dispatch)
 	@set -eu; umask 077; dir="$(abspath $(CM5_ARM_OUT))"; kernel="$(abspath $(CM5_ARM_KERNEL))"; \
 	printf '%s  %s\n' 94e37ccd7694d894e0d21f3f7c2e964046c77ce1c9208e11aa62fc98eb621696 "$$kernel" | sha256sum -c -; \
 	tmp=$$(mktemp -d /tmp/cm5-arm.XXXXXXXX); jobs=""; selpid=""; b=""; profile=""; \
@@ -876,9 +909,18 @@ test-cm5-arm: build-cm5-arm
 		fi; \
 		(cd "$$image"; find . -print | cpio --quiet -o -H newc --owner=0:0) >"$$i.cpio"; \
 		if test -n "$$b" && test $$i = 2; then \
-			rm root/epoch; test $$(stat -c %s 2.cpio) -le 16777216; truncate -s16M 2.cpio; \
+			rm root/epoch; \
+			if test -n "$(CM5_ARM_FIELD)"; then \
+				gzip -n -1 2.cpio; mv 2.cpio.gz 2.cpio; \
+				rootfs='rootfstype=ramfs '; \
+				size=83886080; dtb=b1e6eef9fa439028f6f131e4741febf7ab43e7ca163af13add6547ea29924795; \
+			else \
+				rootfs=''; \
+				size=16777216; dtb=be81d5e202b3b0cb4544d87ed827026bd22e158360a9ac43a410ade279828253; \
+			fi; \
+			test $$(stat -c %s 2.cpio) -le $$size; truncate -s "$$size" 2.cpio; \
 			cp 2.cpio "$$b/worker.cpio"; digest=$$(sha256sum 2.cpio | cut -d' ' -f1); \
-			sed "s|@DIR@|_build/$${b##*/}|g;s/@ID@/$${b##*/}/;s/@DIGEST@/$$digest/" \
+			sed "s|@DIR@|_build/$${b##*/}|g;s/@ID@/$${b##*/}/;s/@DIGEST@/$$digest/;s/@DTB@/$$dtb/;s/@ROOTFS@/$$rootfs/" \
 				"$(CURDIR)/tools/cm5-pool/worker.toml.in" >"$$profile"; \
 			cp "$$profile" "$$dir/worker.toml"; \
 			$(MAKE) -C "$(CURDIR)" build BOARD=qemu_virt_aarch64 BUILD_DIR="$$b" GUEST_PROFILE="$${profile##*/}"; \
@@ -900,7 +942,12 @@ test-cm5-arm: build-cm5-arm
 			selpid=$$!; jobs="$$selpid $$jobs"; ticks=0; \
 			until grep -Fq 'guest_vmm|INFO: starting guest at' "$$dir/sel4.log"; do \
 				ticks=$$((ticks+1)); test $$ticks -lt 600; kill -0 "$$selpid"; sleep .1; \
-			done; continue; \
+			done; \
+			if test -n "$(CM5_ARM_FIELD)"; then \
+				ticks=0; until grep -Fq 'VMM output delivered to frontend queue' "$$dir/sel4.log"; do \
+					ticks=$$((ticks+1)); test $$ticks -lt 600; kill -0 "$$selpid"; sleep .1; \
+				done; \
+			fi; continue; \
 		fi; \
 		if test -n "$(CM5_MIXED)"; then case $$i in 1|3|5|6) \
 			emu=qemu-system-x86_64; machine=q35; cpu=max; console=ttyS0; k=$$xkernel; card=virtio-net-pci;; esac; fi; \
@@ -914,6 +961,12 @@ test-cm5-arm: build-cm5-arm
 			ticks=0; while ! grep -q '"port":5306' "$$dir/6.log"; do \
 				ticks=$$((ticks+1)); test $$ticks -lt 600; kill -0 "$$pid" || exit 1; sleep .1; \
 			done; \
+			if test -n "$(and $(CM5_SEL4),$(CM5_ARM_FIELD))"; then \
+				ticks=0; until grep -q '^joined 2 after map 0' "$$dir/6.log"; do \
+					if grep -q '^CM5_EXIT ' "$$dir/6.log" || grep -Fq 'guest_vmm|INFO: Stopped guest' "$$dir/sel4.log"; then break 2; fi; \
+					ticks=$$((ticks+1)); test $$ticks -lt 350; kill -0 "$$pid" "$$selpid"; sleep .1; \
+				done; \
+			fi; \
 		fi; \
 	done; \
 	if test -n "$(CM5_SEL4)"; then test -n "$$selpid"; fi; \
@@ -921,14 +974,23 @@ test-cm5-arm: build-cm5-arm
 		pid=$$1; shift; \
 		if test "$$pid" = "$$selpid"; then \
 			marker='guest_vmm|INFO: Stopped guest'; source="$$dir/sel4.log"; \
-			if test -n "$(CM5_BOARD_LOSS)"; then marker='CM5_PENDING 2 5 2732 2752 23'; source="$$dir/6.log"; fi; \
+			if test -n "$(CM5_BOARD_LOSS)"; then \
+				source="$$dir/6.log"; marker='CM5_PENDING 2 5 2732 2752 23'; \
+				cut='cut slot 2 map 5 offset 2732 after 2732 of 5464 bytes'; \
+				if test -n "$(CM5_ARM_FIELD)"; then \
+					marker='CM5_PENDING 2 2 16384 16404 23'; \
+					cut='cut slot 2 map 2 offset 16384 after 16384 of 32768 bytes'; \
+				fi; \
+			fi; \
 			ticks=0; until grep -Fq "$$marker" "$$source"; do \
-				ticks=$$((ticks+1)); test $$ticks -lt 900; kill -0 "$$pid"; sleep .1; \
+				ticks=$$((ticks+1)); if test $$ticks -ge 900 || grep -Eq '^CM5_EXIT [1-9]' "$$dir/6.log"; then break; fi; \
+				kill -0 "$$pid"; sleep .1; \
 			done; \
 			timeout 10 "$(CURDIR)/_build/tools/agentctl/agentctl" --socket "$$tmp/cc" log-stream 0 0 >"$$dir/console.json"; \
 			jq -er .data_hex "$$dir/console.json" | xxd -r -p >"$$dir/2.log"; \
+			test $$ticks -lt 900; grep -Fq "$$marker" "$$source"; \
 			if test -n "$(CM5_BOARD_LOSS)"; then \
-				grep -q '^cut slot 2 map 5 offset 2732 after 2732 of 5464 bytes' "$$dir/2.log"; \
+				grep -q "^$$cut" "$$dir/2.log"; \
 				grep -q '^CM5_WAIT_BOARD_LOSS' "$$dir/2.log"; \
 				kill -KILL "$$pid"; rc=0; wait "$$pid" || rc=$$?; jobs="$$*"; \
 				printf '{"slot":2,"signal":"SIGKILL","status":%s}\n' "$$rc" >"$$dir/cut.json"; \
@@ -964,18 +1026,26 @@ test-cm5-arm: build-cm5-arm
 		grep -q "^CM5_ATTEMPT wrong-binary" 0.log; test "$$(grep -c "^reject binary" 6.log)" = 1; expected=2; \
 	fi; \
 	if test -n "$(CM5_ARM_FIELD)"; then \
-		for i in 0 1 2 3 4 5; do grep -q "^CM5_DISPATCH 2 " "$$i.log"; done; \
+		./check-dispatch $(if $(CM5_MIXED),mixed,arm) $(if $(CM5_BOARD_LOSS),2,$(if $(CM5_ARM_LOSS),1,0)); \
 		grep -h "^CM5_DISPATCH " [0-5].log | tr -d "\r" >dispatch.log; \
 		for i in $$(seq 0 23); do \
 			test "$$(grep -cx "CM5_DISPATCH 2 $$((i*8192)) 8192 0" dispatch.log)" = 1; \
 		done; \
-		test "$$(wc -l <dispatch.log)" = "$(if $(CM5_ARM_LOSS),25,24)"; \
+		test "$$(wc -l <dispatch.log)" = "$(if $(or $(CM5_ARM_LOSS),$(CM5_BOARD_LOSS)),25,24)"; \
 		grep -q '^CM5_ATTEMPT wrong-program' 0.log; test "$$(grep -c '^reject profile' 6.log)" = 1; \
 		expected=$$((expected+1)); full=2; \
 		for stage in cpu compute; do \
 			grep -Fq '"stage":"'"$$stage"'","pixels":196608,"capped":44979,"errors":0,"verified":true' 6.log; \
 		done; grep -q '"maps":2,"status":0' 6.log; \
-		if test -n "$(CM5_ARM_LOSS)"; then \
+		if test -n "$(CM5_BOARD_LOSS)"; then \
+			full=1; grep -q '^CM5_DISPATCH 2 16384 8192 0' 2.log; \
+			grep -q '^CM5_DISPATCH 2 16384 8192 1' 0.log; \
+			test "$$(grep -h '^CM5_RETRY ' [0-5].log | wc -l)" = 1; \
+			grep -q '^CM5_RETRY 0 2 16384 8192' 0.log; \
+			grep -q '^lost 2 map 2 offset 16384' 6.log; \
+			grep -q '^discarded 16404 partial bytes at 23 completed tiles' 6.log; \
+			grep -Eq '"map":2,"tiles":24,"retries":1,"completed":\[([1-9][0-9]*,){2}0(,[1-9][0-9]*){3}\]' 6.log; \
+		elif test -n "$(CM5_ARM_LOSS)"; then \
 			grep -qx "CM5_DISPATCH 2 8192 8192 1" dispatch.log; \
 			if test -n "$(CM5_MIXED)"; then \
 				grep -q "^CM5_DISPATCH 2 8192 8192 0" 1.log; \

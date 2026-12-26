@@ -308,7 +308,9 @@ int compute_tile(void) {
     }
 #ifdef CM5_ARM_VULKAN
     // Disposable VM serial only. Keep probes separate from credited work.
-    if (!page->probe)
+    if (page->probe)
+      fprintf(stderr, "CM5_SHADER_READY %u\n", n);
+    else
       fprintf(stderr, "CM5_DISPATCH %u %u %u %u\n", page->header[MAP], offset,
               n, page->header[ATTEMPT]);
 #endif
