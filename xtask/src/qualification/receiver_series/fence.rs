@@ -76,6 +76,26 @@ pub(super) fn callback_budget(row: &Value) -> Result<Value> {
     }))
 }
 
+fn runner(rows: &[Value]) -> Result<Option<&str>> {
+    let mut markers = rows.iter().filter(|r| r["phase"] == "live-runner");
+    let Some(marker) = markers.next() else {
+        // Historical archives predate executable measurement.
+        return Ok(None);
+    };
+    let digest = marker["sha256"]
+        .as_str()
+        .context("missing live runner digest")?;
+    ensure!(
+        markers.next().is_none()
+            && digest.len() == 64
+            && digest
+                .bytes()
+                .all(|b| b.is_ascii_digit() || matches!(b, b'a'..=b'f')),
+        "invalid live runner digest"
+    );
+    Ok(Some(digest))
+}
+
 pub(super) fn same_profile(pairs: &[PathBuf]) -> Result<()> {
     let manifests = pairs
         .iter()
@@ -91,10 +111,18 @@ pub(super) fn same_profile(pairs: &[PathBuf]) -> Result<()> {
     // The transport-only and challenged labs use the same worker binary.
     // Keep them separate even when all management input hashes match.
     let mut previous = None;
+    let mut baseline = None;
     for dir in pairs.iter().step_by(2) {
-        let challenged = events(dir)?
-            .iter()
-            .any(|e| e["phase"] == "beta-stream-confirmed");
+        let rows = events(dir)?;
+        let digest = runner(&rows)?;
+        ensure!(
+            baseline
+                .get_or_insert_with(|| digest.map(str::to_owned))
+                .as_deref()
+                == digest,
+            "mixed live runner builds"
+        );
+        let challenged = rows.iter().any(|e| e["phase"] == "beta-stream-confirmed");
         ensure!(
             previous.is_none_or(|v| v == challenged),
             "mixed stream challenges"
@@ -225,6 +253,10 @@ fn validate(
     row: &Value,
     result: &Value,
 ) -> Result<(String, String)> {
+    ensure!(
+        runner(rows)? == runner(guest)?,
+        "different live migration worker"
+    );
     ensure!(
         row["live"].is_object()
             && row["context_mode"] == true
@@ -456,6 +488,47 @@ fn validate(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn compare_live_executables() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let mut pairs = Vec::new();
+        let manifest: String = INPUTS
+            .iter()
+            .map(|name| format!("{}  {name}\n", "1".repeat(64)))
+            .collect();
+        let record = |digest: &str| json!({"phase":"live-runner","sha256":digest});
+        let a = record(&"a".repeat(64));
+        let b = record(&"b".repeat(64));
+        for i in 0..2 {
+            let root = dir.path().join(i.to_string());
+            fs::create_dir(&root)?;
+            fs::write(root.join("inputs.sha256"), &manifest)?;
+            fs::write(root.join("events.jsonl"), json!({"event":a}).to_string())?;
+            pairs.extend([root.clone(), root.join("guest")]);
+        }
+        same_profile(&pairs)?;
+        for bad in [json!({}), b.clone(), record("abc"), record(&"G".repeat(64))] {
+            fs::write(
+                pairs[2].join("events.jsonl"),
+                json!({"event":bad}).to_string(),
+            )?;
+            assert!(same_profile(&pairs).is_err());
+            pairs.rotate_left(2);
+            assert!(same_profile(&pairs).is_err());
+            pairs.rotate_left(2);
+        }
+        assert!(runner(&[a.clone(), a.clone()]).is_err());
+        for guest in [vec![], vec![b]] {
+            assert_eq!(
+                validate(std::slice::from_ref(&a), &guest, &Value::Null, &Value::Null)
+                    .unwrap_err()
+                    .to_string(),
+                "different live migration worker"
+            );
+        }
+        Ok(())
+    }
 
     #[test]
     fn bind_resource_profiles() -> Result<()> {

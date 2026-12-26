@@ -761,6 +761,16 @@ fn scenario(run: Run, suite: Suite, receipt: &str) -> Result<()> {
             );
             reserved_events::enable(&run)?;
         }
+        #[cfg(target_os = "linux")]
+        if matches!(suite, Suite::CheckpointFpMove)
+            && std::env::var_os("AOS_REMOTE_LANES").is_some()
+        {
+            let expected = std::env::var("AOS_LIVE_RUNNER_SHA256")
+                .context("missing live controller digest")?;
+            let actual = sha256_file(Path::new("/proc/self/exe"))?;
+            ensure!(actual == expected, "different live migration worker");
+            run.event(json!({"phase":"live-runner","sha256":actual}))?;
+        }
         if std::env::var_os("AOS_EFI_FENCE").is_some() {
             #[cfg(not(target_os = "linux"))]
             bail!("EFI fencing requires Linux");

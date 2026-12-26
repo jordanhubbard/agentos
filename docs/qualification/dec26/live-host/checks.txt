@@ -1,0 +1,53 @@
+Base 9cb00555. Optimized trial applied only opt.patch.gz. Bound trial used the three Rust file changes in this revision.
+Linux 7.0.0-48-generic x86_64
+rustc 1.98.0 (88d9e12ae 2026-08-18)
+cargo 1.98.0 (797e8a9bc 2026-08-05)
+microkit-sdk-2.3.1-agentos-e60776ac-cr2-four-board
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+0312798655f885e41e7f88984ae753c3f989096ee1adbf0462f0539de9425656  Cargo.lock
+aa7ace824758a0ea40b41fbafa364f9c8f8a4d8a86bb453e6063583c7bd239f4  docs/qualification/dec26/live-host/bound.tar.gz
+ee35d2ee95a8ea279308a1aabfdd10ba1cc65f23da1246763ce587007b28d23b  docs/qualification/dec26/live-host/opt.patch.gz
+0723148709f6ab162d5629041bddf473463aa5204102cf68f716c3f58e5cb07e  docs/qualification/dec26/live-host/optimized.tar.gz
+Source and receiver images
+a4d8b31ddd40129a35b54f364f3543fa20157550cb428ec6d732bd19a27d3cfb
+7c55cbd0c208e472ed03f7c73c0032fa9a56f59be8123234773792b9946e42d3
+Source and receiver images
+a4d8b31ddd40129a35b54f364f3543fa20157550cb428ec6d732bd19a27d3cfb
+7c55cbd0c208e472ed03f7c73c0032fa9a56f59be8123234773792b9946e42d3
+make qualification-live-fence exit 2
+Error: remote migration deadline missed, see transfer.json
+make qualification-live-fence exit 2
+Error: remote migration deadline missed, see transfer.json
+control Error: reused resource instance
+missing     different live migration worker
+swapped     different live migration worker
+duplicate Error: invalid live runner digest
+mixed Error: mixed live runner builds
+altered Error: mixed live runner builds
+make test-host exit 0
+make GUEST_OS=none qualification-check-live-net36 exit 0
+rustfmt --edition 2021 --config skip_children=true --check on changed Rust files exit 0
+[policy-check] repository language and UI policy passed
+cargo test --locked --offline -p xtask exit 0
+test result: ok. 554 passed; 0 failed; 25 ignored; 0 measured; 0 filtered out; finished in 4.48s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.14s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.10s
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.40s
+test result: ok. 1 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 0.02s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+test result: ok. 4 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 9 passed; 0 failed; 3 ignored; 0 measured; 0 filtered out; finished in 0.36s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
