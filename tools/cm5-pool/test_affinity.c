@@ -18,7 +18,12 @@
   } while (0)
 
 uint32_t pool_transform(uint32_t value, uint32_t index) {
-  return value + index + 1;
+  cpu_set_t mask;
+  CHECK(!sched_getaffinity(0, sizeof(mask), &mask));
+  CHECK(CPU_COUNT(&mask) == 1);
+  int current = sched_getcpu();
+  CHECK(current >= 0 && CPU_ISSET(current, &mask));
+  return ((uint32_t)current << 8) | (value + index + 1);
 }
 
 static int cpu[POOL_CORES];
@@ -44,14 +49,32 @@ static void scenario(const char *name, enum pool_mode mode, unsigned count,
          status);
   CHECK(ready == accepted);
   CHECK(status == (accepted ? 0 : 1));
-  for (uint32_t i = 0; i < header[LENGTH]; i++)
-    CHECK(c.page->data[i] == (accepted ? i + 1 : 0));
+  cpu_set_t observed;
+  CPU_ZERO(&observed);
+  for (uint32_t i = 0; i < header[LENGTH]; i++) {
+    if (!accepted) {
+      CHECK(c.page->data[i] == 0);
+      continue;
+    }
+    CHECK((c.page->data[i] & 255) == i + 1);
+    unsigned current = c.page->data[i] >> 8;
+    CHECK(CPU_ISSET(current, &mask));
+    CPU_SET(current, &observed);
+  }
+  if (accepted)
+    CHECK(CPU_EQUAL(&observed, &mask));
   CHECK(!munmap(c.page, sizeof(*c.page)));
 }
 
 int main(int argc, char **argv) {
-  if (argc == 2 && !strcmp(argv[1], "--compute"))
-    return compute_tile();
+  if (argc == 2 && !strcmp(argv[1], "--compute")) {
+    cpu_set_t before, after;
+    CHECK(!sched_getaffinity(0, sizeof(before), &before));
+    int status = compute_tile();
+    CHECK(!sched_getaffinity(0, sizeof(after), &after));
+    CHECK(CPU_EQUAL(&before, &after));
+    return status;
+  }
   _Static_assert(POOL_CORES == 4, "four CPU fixture");
   cpu_set_t allowed;
   CHECK(!sched_getaffinity(0, sizeof(allowed), &allowed));
@@ -74,5 +97,8 @@ int main(int argc, char **argv) {
   snprintf(places, sizeof(places), "{%d,%d},{%d},{%d},{%d}", cpu[0], cpu[1],
            cpu[0], cpu[2], cpu[3]);
   scenario("overlap", POOL_V3DV, 4, places, 1);
+  snprintf(places, sizeof(places), "{%d,%d},{%d,%d},{%d,%d},{%d}", cpu[0],
+           cpu[1], cpu[1], cpu[2], cpu[2], cpu[3], cpu[0]);
+  scenario("chain", POOL_V3DV, 4, places, 1);
   return 0;
 }

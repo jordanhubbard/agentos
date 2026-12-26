@@ -438,7 +438,7 @@ static void run(const char *name, int rejoin, int stale) {
     const char *labels[] = {"no-icd", "gpu", "one-thread"};
     const char *reasons[] = {"vkCreateInstance",
                              CPU_COUNT(&available) < 4
-                                 ? "distinct_cpus(masks)"
+                                 ? "assign_cpus(masks, assignment, 0)"
                                  : "physical != VK_NULL_HANDLE",
                              "workers =="};
     for (unsigned j = 0; j < 3; j++) {

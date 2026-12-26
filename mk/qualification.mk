@@ -1085,7 +1085,7 @@ test-cm5-arm: build-cm5-arm $(if $(CM5_ARM_FIELD),build-cm5-dispatch)
 	test "$$(grep -c '^joined ' 6.log)" = 6; \
 	if test "$(CM5_ARM_CASE)" = capacity; then \
 		for i in 0 1 2 3 4 5; do \
-			test "$$(grep -c '^compute rejected distinct_cpus(masks)' "$$i.log")" = 1; \
+			test "$$(grep -c '^compute rejected assign_cpus(masks, assignment, 0)' "$$i.log")" = 1; \
 			grep -q '^CM5_ATTEMPT restricted-cpu' "$$i.log"; \
 			grep -q "^joined $$i after map 0" 6.log; \
 		done; \

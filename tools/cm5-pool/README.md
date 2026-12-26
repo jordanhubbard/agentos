@@ -386,9 +386,10 @@ The [admission tests](../../docs/qualification/dec26/cm5-shader-admission/)
 include a shader that passes the vector and fails at a later pixel.
 Real tiles repeat resource checks and still need output verification.
 For v3dv, including CPU-only jobs, each OpenMP thread reads its own
-Linux CPU affinity. Before the transform, every subset of the four
-threads must have at least as many eligible logical CPUs as threads.
-This checks whether distinct placement is possible. Linux can still
+Linux CPU affinity. A [bounded search](../../docs/qualification/dec26/cm5-pinning/)
+assigns a distinct eligible logical CPU to each thread. All four threads
+bind and read back their masks before any transform. They restore their
+original masks before Vulkan initialization. Linux can still
 time-share cores, throttle a cgroup or change affinity later. No device
 or CPU time remains reserved after the probe. Software mode permits
 overcommit for emulator tests. A trusted peer can misrepresent its

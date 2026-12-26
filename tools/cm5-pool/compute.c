@@ -224,24 +224,29 @@ static void dispatch(enum pool_mode mode, uint32_t *words, uint32_t n,
   vkDestroyInstance(instance, NULL);
 }
 
-// Hall's condition on the 15 nonempty subsets of a CM5 team. Counting
-// the whole union alone misses two threads restricted to the same CPU.
-static int distinct_cpus(const cpu_set_t masks[POOL_CORES]) {
+// Backtrack when a later thread needs an earlier thread's first choice.
+// Four candidates per thread suffice: its three peers can occupy at most
+// three of them. Only the single OpenMP coordinator touches this search.
+static int assign_cpus(const cpu_set_t masks[POOL_CORES], int assignment[],
+                       unsigned tid) {
   _Static_assert(POOL_CORES == 4, "bounded four-thread admission check");
-  for (unsigned subset = 1; subset < (1u << POOL_CORES); subset++) {
-    cpu_set_t eligible;
-    CPU_ZERO(&eligible);
-    int needed = 0;
-    for (unsigned i = 0; i < POOL_CORES; i++) {
-      if (subset & (1u << i)) {
-        CPU_OR(&eligible, &eligible, &masks[i]);
-        needed++;
-      }
-    }
-    if (CPU_COUNT(&eligible) < needed)
-      return 0;
+  if (tid == POOL_CORES)
+    return 1;
+  unsigned tried = 0;
+  for (int cpu = 0; cpu < CPU_SETSIZE && tried < POOL_CORES; cpu++) {
+    if (!CPU_ISSET(cpu, &masks[tid]))
+      continue;
+    tried++;
+    unsigned i = 0;
+    while (i < tid && assignment[i] != cpu)
+      i++;
+    if (i != tid)
+      continue;
+    assignment[tid] = cpu;
+    if (assign_cpus(masks, assignment, tid + 1))
+      return 1;
   }
-  return 1;
+  return 0;
 }
 
 int compute_tile(void) {
@@ -262,6 +267,7 @@ int compute_tile(void) {
   REQUIRE(page->stage == CPU_ONLY || page->stage == CPU_THEN_COMPUTE);
   REQUIRE(page->mode == POOL_SOFTWARE || page->mode == POOL_V3DV);
   cpu_set_t masks[POOL_CORES];
+  int assignment[POOL_CORES];
   unsigned workers = 0;
 #pragma omp parallel num_threads(POOL_CORES) reduction(| : workers)
   {
@@ -272,8 +278,15 @@ int compute_tile(void) {
 #pragma omp barrier
 #pragma omp single
       {
-        REQUIRE(distinct_cpus(masks));
+        REQUIRE(assign_cpus(masks, assignment, 0));
       }
+      cpu_set_t target, actual;
+      CPU_ZERO(&target);
+      CPU_SET(assignment[tid], &target);
+      REQUIRE(sched_setaffinity(0, sizeof(target), &target) == 0);
+      REQUIRE(sched_getaffinity(0, sizeof(actual), &actual) == 0 &&
+              CPU_EQUAL(&actual, &target));
+#pragma omp barrier
     }
 #pragma omp for schedule(static)
     for (uint32_t i = 0; i < n; i++) {
@@ -281,6 +294,9 @@ int compute_tile(void) {
       if (!page->probe)
         page->data[i] = pool_transform(page->data[i], offset + i);
     }
+    // Restore the original masks before Vulkan can create driver threads.
+    if (page->mode == POOL_V3DV)
+      REQUIRE(sched_setaffinity(0, sizeof(masks[tid]), &masks[tid]) == 0);
   }
   REQUIRE(workers == (1u << POOL_CORES) - 1);
   if (page->stage == CPU_THEN_COMPUTE) {
