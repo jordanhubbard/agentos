@@ -64,6 +64,9 @@ static unsigned launch(const char *label, const char *id, const char *slot,
       bin = "./pool-net";
     unsetenv("CM5_CRASH_COORDINATOR");
     unsetenv("CM5_CHANGED_INPUT");
+    unsetenv("CM5_BAD_CHECKPOINT");
+    if (!slot && !strcmp(scenario, "wrong-compute"))
+      ASSERT(!setenv("CM5_BAD_CHECKPOINT", "1", 1));
     if (!slot && checkpoint[0]) {
       if (!strcmp(scenario, "storage")) {
         struct rlimit size = {4096, 4096};
@@ -184,6 +187,10 @@ static void run(const char *name, int rejoin, int stale) {
   int wrong = !strcmp(name, "wrong-server");
   int backpressure = !strcmp(name, "blocked-send");
   int resume_send = !strcmp(name, "resume-send");
+  unsigned bad_map = !strcmp(name, "wrong-cpu")         ? 1
+                     : !strcmp(name, "wrong-generated") ? 3
+                     : !strcmp(name, "wrong-compute")   ? 5
+                                                        : 0;
   int paused = backpressure || !strcmp(name, "pause");
   int failed = paused || rejoin || !strcmp(name, "degraded");
   char file[100];
@@ -282,6 +289,8 @@ static void run(const char *name, int rejoin, int stale) {
     if (i == 1) {
       if (stalled)
         fault = "split-hello";
+      else if (bad_map)
+        fault = name;
       else if (backpressure || resume_send)
         fault = "blocked-send";
       else if (paused)
@@ -310,6 +319,32 @@ static void run(const char *name, int rejoin, int stale) {
     ASSERT(occurrences("partial", "partial hello closed before welcome") == 1);
     ASSERT(matches("joined ") == 6 && matches("reject duplicate") == 0);
     ASSERT(matches("admission map=0 rejected=0 capacity=0 incomplete=3") == 1);
+  }
+  if (!strcmp(name, "wrong-restored")) {
+    expect(server, 2);
+    ASSERT(matches("checkpoint rejected pool_verify(") == 1 &&
+           !matches("verified"));
+    cleanup();
+    goto passed;
+  }
+  if (bad_map) {
+    char tile[512], reason[128];
+    unsigned offset = bad_map == 5 ? 8193 : 4;
+    snprintf(reason, sizeof(reason),
+             "invalid result slot 1 map %u offset %u attempt 0", bad_map,
+             offset);
+    ASSERT(snprintf(tile, sizeof(tile), "%s/map-%u-offset-%u.tile", checkpoint,
+                    bad_map, offset) < (int)sizeof(tile));
+    int status;
+    ASSERT(waitpid(pids[server], &status, 0) == pids[server]);
+    pids[server] = 0;
+    int saved = !access(tile, F_OK), error = errno;
+    fprintf(stderr, "%s bad tile saved=%d\n", name, saved);
+    ASSERT(!saved && error == ENOENT);
+    ASSERT(WIFEXITED(status) && WEXITSTATUS(status) == 2 &&
+           matches(reason) == 1 && matches("\"verified\":") == bad_map - 1);
+    cleanup();
+    goto passed;
   }
   if (!strcmp(name, "crash")) {
     expect(server, 137);
@@ -357,8 +392,17 @@ static void run(const char *name, int rejoin, int stale) {
       expect_eof(blocked, 1000);
       wait_for("admission map=5 rejected=0 capacity=0 incomplete=1");
     }
-    int mismatch = !strcmp(name, "wrong-program");
-    expect(server, mismatch);
+    if (!strcmp(name, "wrong-program")) {
+      expect(server, 2);
+      ASSERT(matches("invalid result slot ") == 1 &&
+             matches(" map 2 offset ") == 1 &&
+             matches("\"pixels\":196608,\"capped\":44979,\"errors\":0,"
+                     "\"verified\":true") == 1 &&
+             !matches("\"map\":2,") && !matches("\"stage\":\"compute\""));
+      cleanup();
+      goto passed;
+    }
+    expect(server, 0);
     if (paused) {
       ASSERT(!kill(pids[workers[1]], SIGKILL));
       expect(workers[1], 137);
@@ -371,17 +415,11 @@ static void run(const char *name, int rejoin, int stale) {
     for (int i = 0; i < 6; ++i)
       if (!failed || i != 1 || rejoin)
         expect(workers[i], 0);
-    if (mismatch || !strcmp(name, "field")) {
+    if (!strcmp(name, "field")) {
       ASSERT(matches("\"field\":\"mandelbrot\"") == 2);
-      ASSERT(matches("\"pixels\":196608,\"capped\":44979,\"errors\":0") ==
-             (mismatch ? 1u : 2u));
-      ASSERT(matches("\"stage\":\"compute\",\"pixels\":196608,\"capped\":0,"
-                     "\"errors\":196608,\"verified\":false") ==
-             (unsigned)mismatch);
-      ASSERT(matches("\"verified\":true") == (mismatch ? 1u : 2u));
-      ASSERT(matches("\"verified\":false") == (unsigned)mismatch);
-      ASSERT(matches(mismatch ? "\"maps\":2,\"status\":1"
-                              : "\"maps\":2,\"status\":0") == 1);
+      ASSERT(matches("\"pixels\":196608,\"capped\":44979,\"errors\":0,"
+                     "\"verified\":true") == 2);
+      ASSERT(matches("\"maps\":2,\"status\":0") == 1);
       verify_distribution(file, 0, 0, 2);
       goto passed;
     }
@@ -444,6 +482,16 @@ int main(int argc, char **argv) {
   run("ordinary", 0, 0);
   run("wrong-server", 0, 0);
   bin = argv[1];
+  const char *bad[] = {"wrong-compute", "wrong-cpu", "wrong-generated"};
+  for (unsigned i = 0; i < 3; i++) {
+    ASSERT(snprintf(checkpoint, sizeof(checkpoint), "%s/%s", keys, bad[i]) <
+           (int)sizeof(checkpoint));
+    ASSERT(!mkdir(checkpoint, 0700));
+    run(bad[i], 0, 0);
+    if (!strcmp(bad[i], "wrong-compute"))
+      run("wrong-restored", 0, 0);
+  }
+  checkpoint[0] = 0;
   run("stalled-join", 0, 0);
   run("join-limit", 0, 0);
   run("blocked-send", 0, 0);

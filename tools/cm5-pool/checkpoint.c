@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #define _GNU_SOURCE
 #include "checkpoint.h"
+#include "pool.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <openssl/evp.h>
@@ -60,6 +61,16 @@ void checkpoint_save(const uint32_t *h, const uint32_t *output) {
   filename(name, h);
   unsigned char sum[32];
   const uint32_t *words = output + h[OFFSET];
+#ifdef CM5_POOL_TEST
+  // Seed a self-consistent file with an incorrect computation for restart.
+  uint32_t bad[4];
+  if (getenv("CM5_BAD_CHECKPOINT") && h[MAP] == 1 && !h[OFFSET]) {
+    REQUIRE(h[LENGTH] == 4);
+    memcpy(bad, words, sizeof(bad));
+    bad[3] ^= 1;
+    words = bad;
+  }
+#endif
   checksum(sum, h, words);
   int fd = openat(dir, ".", O_WRONLY | O_TMPFILE | O_CLOEXEC, 0600);
   REQUIRE(fd >= 0);
@@ -83,6 +94,8 @@ void checkpoint_restore(struct work_queue *q, uint32_t stage, uint32_t count,
   digest(map_key, profile, profile_bytes, fields, sizeof(fields), input,
          input ? count * 4 : 0);
   // Compact pending tasks backwards so retries can still append at tail.
+  uint32_t *words = malloc(POOL_MAX_CHUNK * sizeof(*words));
+  REQUIRE(words);
   uint32_t map = q->tasks[0][MAP];
   q->next = q->tiles;
   for (unsigned i = q->tiles; i-- > 0;) {
@@ -100,12 +113,14 @@ void checkpoint_restore(struct work_queue *q, uint32_t stage, uint32_t count,
     REQUIRE(fd >= 0 && !fstat(fd, &st) && S_ISREG(st.st_mode) &&
             st.st_size == (off_t)(sizeof(stored) + 4 * h[LENGTH]));
     FILE *fp = fdopen(fd, "rb");
-    uint32_t *words = output + h[OFFSET];
     REQUIRE(fp && fread(stored, 1, sizeof(stored), fp) == sizeof(stored) &&
             fread(words, 4, h[LENGTH], fp) == h[LENGTH] && !fclose(fp));
     checksum(actual, h, words);
     REQUIRE(!memcmp(actual, stored, sizeof(actual)));
+    REQUIRE(pool_verify(stage, input, h[OFFSET], words, h[LENGTH]));
+    memcpy(output + h[OFFSET], words, h[LENGTH] * sizeof(*words));
   }
+  free(words);
   q->done = q->next;
   printf("{\"resume\":%u,\"restored\":%u,\"pending\":%u}\n", map, q->done,
          q->tiles - q->done);

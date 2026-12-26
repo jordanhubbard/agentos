@@ -24,8 +24,19 @@ uint32_t pool_transform(uint32_t offload, uint32_t index) {
   return offload ? index : escape(index);
 }
 
+static uint32_t reference[COUNT];
+int pool_verify(enum pool_stage stage, const uint32_t *input, uint32_t offset,
+                const uint32_t *tile, uint32_t count) {
+  (void)stage;
+  (void)input;
+  for (uint32_t j = 0; j < count; j++)
+    if (tile[j] != reference[offset + j])
+      return 0;
+  return 1;
+}
+
 int pool_main(void) {
-  static uint32_t offload[COUNT], result[COUNT], reference[COUNT];
+  static uint32_t offload[COUNT], result[COUNT];
   for (unsigned i = 0; i < COUNT; i++) {
     reference[i] = escape(i);
     offload[i] = 1;

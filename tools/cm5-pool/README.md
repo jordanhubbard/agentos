@@ -20,6 +20,30 @@ one unsigned 32-bit word per invocation, local size one. Input and output
 are disjoint. One call takes 24 to 393210 words. A pure callback must use
 only its arguments and immutable code or data available on every worker.
 
+## Verifying work before publication
+
+Hosted applications must now define pool_verify alongside pool_transform.
+This is a source compatibility change. Rebuild the coordinator and workers
+and refresh local executable pins. Use a new checkpoint directory. The
+wire layout and pool_map call are unchanged.
+
+The coordinator passes the stage, original map input or NULL, global
+offset, borrowed candidate tile and tile length to pool_verify. Compare
+tile[j] to the expected result for offset + j. Return nonzero only if
+the entire range is acceptable. Keep this check deterministic, bounded
+and independent of worker identity. The scheduler calls it synchronously,
+potentially out of order, including on restart. Its cost is part of the
+coordinator workload. A verifier that accepts everything provides no
+protection against incorrect computation.
+
+The TLS coordinator checks matched replies before copying output, saving
+a checkpoint or crediting a worker. Restore checks the file digest and
+then the computation in private scratch space. MPI rank zero checks
+local and remote results before copying them. A mismatch aborts the job.
+Discard partial output. Prior verified tiles may remain on disk. The
+examples retain whole-map checks to catch assembly errors. See the
+[corruption experiments](../../docs/qualification/dec26/cm5-verify/).
+
 ## Architectural boundary
 
 [ElixirSSI hosted tests and scheduling comparison](../../docs/qualification/dec26/cm5-elixirssi/)

@@ -25,6 +25,18 @@ enum { N = 32771 };
 #endif
 static uint32_t values[N], packed[N], reference[N], next[N];
 
+#ifndef AOS_STENCIL_PARENT
+int pool_verify(enum pool_stage stage, const uint32_t *input, uint32_t offset,
+                const uint32_t *tile, uint32_t count) {
+  if (stage != CPU_ONLY || input != packed)
+    return 0;
+  for (uint32_t j = 0; j < count; j++)
+    if (tile[j] != next[offset + j])
+      return 0;
+  return 1;
+}
+#endif
+
 int pool_main(void) {
   for (unsigned i = 0; i < N; i++)
     reference[i] = values[i] = (i * 73u + i / 11u) % 251;

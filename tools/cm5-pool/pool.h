@@ -14,5 +14,10 @@ uint32_t pool_transform(uint32_t value, uint32_t index);
 // Separate arrays, 24..393210 words. A signaled tile may be retried once
 // on another worker. Both stages must be deterministic and side-effect free.
 enum pool_stage { CPU_ONLY, CPU_THEN_COMPUTE };
+// Hosted coordinator callback. Validate the complete candidate tile against
+// the original map input (possibly NULL) or trusted reference state.
+// Return nonzero to accept. Do not retain the borrowed tile pointer.
+int pool_verify(enum pool_stage stage, const uint32_t *input, uint32_t offset,
+                const uint32_t *tile, uint32_t count);
 void pool_map(enum pool_stage stage, const uint32_t *input, uint32_t *output,
               uint32_t count);

@@ -7,6 +7,19 @@ uint32_t pool_transform(uint32_t value, uint32_t index) {
   return (value ^ (index * 65537u)) + 11u;
 }
 
+int pool_verify(enum pool_stage stage, const uint32_t *input, uint32_t offset,
+                const uint32_t *tile, uint32_t count) {
+  for (uint32_t j = 0; j < count; j++) {
+    uint32_t i = offset + j;
+    uint32_t expected = pool_transform(input ? input[i] : 0, i);
+    if (stage == CPU_THEN_COMPUTE)
+      expected = expected * 3u + 7u;
+    if (tile[j] != expected)
+      return 0;
+  }
+  return 1;
+}
+
 int pool_main(void) {
   const uint32_t sizes[] = {24, 196613, 393210};
   for (unsigned j = 0; j < 3; ++j) {

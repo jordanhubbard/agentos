@@ -57,6 +57,9 @@ static void serve(const uint32_t control[3]) {
     reply[HEADER_WORDS] = status;
 #ifdef CM5_POOL_TEST
     const char *fault = getenv("CM5_TILE_FAULT");
+    if (!status && fault && !strcmp(fault, "wrong") && generation == 5 &&
+        reply[OFFSET] == 8193)
+      c.page->data[n - 1] ^= 1;
     if (fault && !strcmp(fault, "stale") && generation == 5)
       --reply[MAP];
 #endif
@@ -113,11 +116,16 @@ static void schedule(const uint32_t control[3], const uint32_t *input,
     }
     struct slot *s = &slots[rank];
     if (!status) {
-      uint32_t *dst = output + s->h[OFFSET];
-      if (!rank)
-        memcpy(dst, local.page->data, s->h[LENGTH] * sizeof(*dst));
-      else
-        receive(dst, s->h[LENGTH], rank, RESULT);
+      static uint32_t remote[POOL_MAX_CHUNK];
+      if (rank)
+        receive(remote, s->h[LENGTH], rank, RESULT);
+      const uint32_t *tile = rank ? remote : local.page->data;
+      if (!pool_verify(control[1], input, s->h[OFFSET], tile, s->h[LENGTH])) {
+        fprintf(stderr, "invalid result rank %d map %u offset %u attempt %u\n",
+                rank, generation, s->h[OFFSET], s->h[ATTEMPT]);
+        stop("invalid tile");
+      }
+      memcpy(output + s->h[OFFSET], tile, s->h[LENGTH] * sizeof(*tile));
     } else {
       fprintf(stderr, "map %u offset %u rank %d exit %d attempt %u\n",
               generation, s->h[OFFSET], rank, status, s->h[ATTEMPT]);

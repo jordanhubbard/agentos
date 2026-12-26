@@ -656,7 +656,7 @@ qualification-cm5-pool: build-cm5-pool
 	$(CM5_CC) -std=c11 -O2 -Wall -Wextra -Werror -fopenmp $(CM5_CFLAGS) \
 		-DCM5_POOL_TEST $(CM5_SOURCES) $(CM5_LIBS) -o "$(CM5_BIN)-inject"
 	@set -eu; dir="$(CM5_LAB)"; \
-	for fault in once remote slow twice stale; do \
+	for fault in once remote slow twice stale wrong; do \
 		rc=0; log="$$dir/$$fault.log"; result="$$dir/$$fault.out"; \
 		CM5_TILE_FAULT=$$fault $(CM5_RUN) -n 6 "$(CM5_BIN)-inject" software "$(CM5_SHADER)" >"$$result" 2>"$$log" || rc=$$?; \
 		case $$fault in \
@@ -673,6 +673,7 @@ qualification-cm5-pool: build-cm5-pool
 		twice) test "$$rc" = 2; grep -Fq 'pool rejected retry exhausted' "$$log"; \
 			grep -Eq 'map 5 offset 0 rank [1-5] exit 137 attempt 1' "$$log";; \
 		stale) test "$$rc" = 2; grep -Fq 'pool rejected stale completion' "$$log";; \
+		wrong) test "$$rc" = 2; grep -Fq "invalid result rank 1 map 5 offset 8193 attempt 0" "$$log"; ! grep -Fq '"map":5,' "$$result" || exit 1;; \
 		esac; \
 		printf '{"scenario":"%s","passed":true}\n' "$$fault"; \
 	done

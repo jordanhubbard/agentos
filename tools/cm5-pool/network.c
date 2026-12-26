@@ -425,7 +425,8 @@ static bool transmit(struct peer *p, const uint32_t *input) {
 
 // Keep partial frames private to the connection. A paused worker must not
 // block reading other completions or leave partial words in caller memory.
-static void progress(struct work_queue *q, unsigned i, uint32_t *output) {
+static void progress(struct work_queue *q, unsigned i, const uint32_t *input,
+                     uint32_t *output) {
   struct peer *p = &peers[i];
   struct slot *s = &q->slots[i];
   const size_t header = (HEADER_WORDS + 1) * 4;
@@ -439,6 +440,13 @@ static void progress(struct work_queue *q, unsigned i, uint32_t *output) {
         need += s->h[LENGTH] * 4;
       if (p->used == need) {
         if (!status) {
+          if (!pool_verify(p->request[HEADER_WORDS], input, s->h[OFFSET],
+                           p->reply + HEADER_WORDS + 1, s->h[LENGTH])) {
+            fprintf(stderr,
+                    "invalid result slot %u map %u offset %u attempt %u\n", i,
+                    s->h[MAP], s->h[OFFSET], s->h[ATTEMPT]);
+            exit(2);
+          }
           memcpy(output + s->h[OFFSET], p->reply + HEADER_WORDS + 1,
                  need - header);
           checkpoint_save(s->h, output);
@@ -521,7 +529,7 @@ void pool_map(enum pool_stage stage, const uint32_t *input, uint32_t *output,
                 i, generation, q.done);
         lost(&q, i);
       } else if (!p->write_until)
-        progress(&q, i, output);
+        progress(&q, i, input, output);
     }
 #ifdef CM5_POOL_TEST
     if (generation == 5 && peers[1].tls && peers[1].write_until && q.done == 23)
@@ -638,6 +646,12 @@ static int worker(int fd, struct sockaddr_in *addr) {
 #endif
 #ifdef CM5_POOL_TEST
     const char *fault = getenv("CM5_SUPERVISOR_FAULT");
+    if (fault && ((!strcmp(fault, "wrong-cpu") && generation == 1) ||
+                  (!strcmp(fault, "wrong-generated") && generation == 3) ||
+                  (!strcmp(fault, "wrong-compute") && generation == 5))) {
+      CHECK(!msg[HEADER_WORDS]);
+      c.page->data[n - 1] ^= 1;
+    }
     if (fault && generation == 5 && !strcmp(fault, "stale"))
       --msg[MAP];
 #endif
