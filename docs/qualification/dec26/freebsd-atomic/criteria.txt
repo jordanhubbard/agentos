@@ -1,0 +1,6 @@
+#528 c9e8b9c1. In disposable output directories reject the corrupt
+FreeBSD override before publication. Preserve a prior working link and
+regular file on failure. Check SHA-256 and SHA-512, private transfer
+files, concurrent fills and failures. Retain the FreeBSD source URL,
+digest, hosted staging limit and all original probe deadlines.
+Run the pinned FreeBSD recipe and block, network and authority checks.
