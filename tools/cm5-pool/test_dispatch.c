@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 // Cross-check the six independent VM consoles against the coordinator.
 // These are trusted lab captures. A compromised guest can forge its log.
+#include <errno.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -29,8 +30,25 @@ static bool dispatch(const char *s, unsigned tile, unsigned attempt) {
   return !strcmp(s, record);
 }
 
+// These monotonic times are comparable only within the same guest.
+static unsigned long long millis(const char *value) {
+  CHECK(*value >= '0' && *value <= '9' && (value[0] != '0' || !value[1]));
+  errno = 0;
+  char *end;
+  unsigned long long ms = strtoull(value, &end, 10);
+  CHECK(!errno && !*end);
+  return ms;
+}
+
+static const char *const steps[] = {"begin ", "reference ", "instance ",
+                                    "device ", "pipeline ", "fence ",
+                                    "verified "};
+enum { STEPS = sizeof(steps) / sizeof(steps[0]) };
+
 int main(int argc, char **argv) {
-  CHECK(argc == 3 && (!strcmp(argv[1], "arm") || !strcmp(argv[1], "mixed")));
+  bool timed = argc == 4 && !strcmp(argv[3], "timed");
+  CHECK((argc == 3 || timed) &&
+        (!strcmp(argv[1], "arm") || !strcmp(argv[1], "mixed")));
   bool late = !strcmp(argv[2], "late");
   CHECK(late || (strlen(argv[2]) == 1 && strchr("012", argv[2][0])));
   unsigned lost = late ? 2 : argv[2][0] - '0'; // slot with no credit
@@ -43,6 +61,8 @@ int main(int argc, char **argv) {
     FILE *f = fopen(file, "r");
     CHECK(f);
     unsigned probes = 0, expected = slot ? 1 : (mixed ? 3 : 2);
+    unsigned step = 0;
+    unsigned long long last = 0;
     bool stopped = false, expired = false, discarded = false;
     char line[1024];
     while (fgets(line, sizeof(line), f)) {
@@ -52,11 +72,34 @@ int main(int argc, char **argv) {
       line[--n] = 0;
       if (n && line[n - 1] == '\r')
         line[--n] = 0;
-      if (prefix(line, "CM5_SHADER_READY")) {
+      if (timed && prefix(line, "CM5_PROBE_")) {
+        CHECK(slot < WORKERS && !stopped && !counts[slot]);
+        if (step == STEPS + 1) {
+          const char *tag = "CM5_PROBE_REAP_MS ";
+          CHECK(prefix(line, tag));
+          // The supervisor interval starts after pidfd acquisition. The
+          // child can start earlier and cleanup can end after the deadline.
+          CHECK(millis(line + strlen(tag)) > 0);
+          step = 0;
+        } else {
+          const char *tag = "CM5_PROBE_STEP ";
+          CHECK(step < STEPS && probes < expected && prefix(line, tag));
+          const char *field = line + strlen(tag);
+          CHECK(prefix(field, steps[step]));
+          unsigned long long ms = millis(field + strlen(steps[step]));
+          CHECK(ms >= last);
+          last = ms;
+          ++step;
+        }
+      } else if (prefix(line, "CM5_SHADER_READY")) {
+        if (timed) {
+          CHECK(step == STEPS);
+          ++step;
+        }
         CHECK(slot < WORKERS && !stopped && !counts[slot]);
         CHECK(!strcmp(line, "CM5_SHADER_READY 65535") && ++probes <= expected);
       } else if (prefix(line, "CM5_DISPATCH")) {
-        CHECK(slot < WORKERS && !stopped && probes == expected);
+        CHECK(!step && slot < WORKERS && !stopped && probes == expected);
         if (!counts[slot])
           CHECK(dispatch(line, slot, 0));
         if (lost && dispatch(line, lost, 1)) {
@@ -104,7 +147,7 @@ int main(int argc, char **argv) {
     }
     CHECK(feof(f) && !ferror(f) && fclose(f) == 0 && stopped);
     if (slot < WORKERS) {
-      CHECK(counts[slot] && probes == expected);
+      CHECK(!step && counts[slot] && probes == expected);
       if (lost && slot == lost) {
         CHECK(counts[slot] == 1);
         counts[slot] = 0; // A partial or expired result earns no credit.

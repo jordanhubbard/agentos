@@ -928,6 +928,30 @@ qualification-cm5-dispatch-replay: build-cm5-dispatch
 		rc=0; "$$checker" mixed late || rc=$$?; test "$$rc" = 1; \
 	done
 
+.PHONY: qualification-cm5-probe-replay
+qualification-cm5-probe-replay: build-cm5-dispatch
+	@set -eu; checker="$(abspath $(CM5_ARM_OUT))/check-dispatch"; \
+	proof="$(CURDIR)/docs/qualification/dec26/cm5-probe-stages"; \
+	tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; cd "$$tmp"; \
+	for run in default1 passive1 passive2 default2 corrected; do \
+		for i in 0 1 2 3 4 5 6; do gzip -dc "$$proof/$$run/$$i.log.gz" >"$$i.log"; done; \
+		if test "$$run" = corrected; then "$$checker" mixed late timed; else \
+			"$$checker" mixed late; \
+			rc=0; "$$checker" mixed late timed || rc=$$?; test "$$rc" = 1; \
+		fi; \
+	done; \
+	mv 2.log original; \
+	for edit in '/^CM5_PROBE_STEP fence/d' '/^CM5_PROBE_STEP device/p' \
+		's/STEP instance/STEP pipeline/' 's/STEP device [0-9]*/STEP device 0/' \
+		's/STEP verified [0-9]*/STEP verified 18446744073709551616/' \
+		'/^CM5_PROBE_REAP_MS/d' 's/REAP_MS /REAP_MS +/' '/^CM5_PROBE_/d'; do \
+		sed "$$edit" original >2.log; \
+		rc=0; "$$checker" mixed late timed || rc=$$?; test "$$rc" = 1; \
+		echo "rejected $$edit"; \
+	done; \
+	for i in 0 1 2 3 4 5 6; do gzip -dc "$$proof/six-vulkan-cut/$$i.log.gz" >"$$i.log"; done; \
+	"$$checker" arm 2 timed
+
 .PHONY: build-cm5-arm qualification-cm5-arm
 build-cm5-arm:
 	@mkdir -p "$(CM5_ARM_OUT)"
@@ -1216,7 +1240,7 @@ test-cm5-arm: build-cm5-arm $(if $(CM5_ARM_FIELD),build-cm5-dispatch)
 		grep -q "^CM5_ATTEMPT wrong-binary" 0.log; test "$$(grep -c "^reject binary" 6.log)" = 1; expected=2; \
 	fi; \
 	if test -n "$(CM5_ARM_FIELD)"; then \
-		./check-dispatch $(if $(CM5_MIXED),mixed,arm) $(CM5_DISPATCH_CASE); \
+		./check-dispatch $(if $(CM5_MIXED),mixed,arm) $(CM5_DISPATCH_CASE) timed; \
 		grep -h "^CM5_DISPATCH " [0-5].log | tr -d "\r" >dispatch.log; \
 		for i in $$(seq 0 23); do \
 			test "$$(grep -cx "CM5_DISPATCH 2 $$((i*8192)) 8192 0" dispatch.log)" = 1; \

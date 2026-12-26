@@ -1,0 +1,6 @@
+#516 at 34072b40. Record monotonic stage timestamps only in the software
+Vulkan QEMU fixture. Compare active default against passive OpenMP waiting
+on the one-vCPU VMM guest. Keep four OpenMP workers, all 65535 oracle
+lanes, fresh shader compilation, 15 s deadline, 10 s fence and late fault.
+Run default, passive, passive, default on the same CPU masks. Record every
+failure and distinguish startup expiration from late tile rejection.
