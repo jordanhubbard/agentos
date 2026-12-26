@@ -1,0 +1,8 @@
+CM5_CLOCK rtc=1 issued=1798297065
+CM5_ARCH aarch64
+CM5_BOOT 0 09573901-4b55-46a3-8cd9-83fe9b6a6a88
+CM5_LINK eth0 10.90.1.2
+pool stopped at transfer(s, &welcome, 4, false, until) && welcome == identity.version
+CM5_ATTEMPT wrong-slot
+CM5_EXIT 0
+[    2.944212] reboot: Power down

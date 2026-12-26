@@ -193,5 +193,13 @@ int main(void) {
     CHECK(!setenv("CM5_SUPERVISOR_FAULT", fault, 1));
   }
 #endif
-  halt(execute("/pool", address, server ? NULL : slot, shader));
+  int rc = execute("/pool", address, server ? NULL : slot, shader);
+#ifdef CM5_SHUTDOWN_PANIC
+  // A successful job followed by PID 1 failure must fail qualification.
+  if (server && !rc) {
+    puts("CM5_EXIT 0");
+    _exit(1);
+  }
+#endif
+  halt(rc);
 }

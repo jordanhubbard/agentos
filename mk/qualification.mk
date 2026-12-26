@@ -858,6 +858,7 @@ CM5_ARM_FLAGS += $(if $(CM5_SEL4),-DCM5_SEL4)
 CM5_ARM_FLAGS += $(if $(CM5_BOARD_LOSS),-DCM5_POOL_TEST -DCM5_BOARD_LOSS)
 CM5_ARM_FLAGS += $(if $(CM5_MIXED),-DCM5_MIXED)
 CM5_ARM_FLAGS += $(if $(filter capacity,$(CM5_ARM_CASE)),-DCM5_ARM_CAPACITY)
+CM5_ARM_FLAGS += $(if $(filter shutdown-panic,$(CM5_ARM_CASE)),-DCM5_SHUTDOWN_PANIC)
 # Ubuntu 26.04 AArch64 lavapipe and its runtime dependencies.
 CM5_ARM_MESA = libvulkan_lvp.so libLLVM.so.21.1 libdrm.so.2 libexpat.so.1 \
 	libxcb.so.1 libxcb-randr.so.0 libX11-xcb.so.1 libxcb-dri3.so.0 \
@@ -950,6 +951,18 @@ qualification-cm5-sel4:
 .PHONY: qualification-cm5-capacity
 qualification-cm5-capacity:
 	$(MAKE) test-cm5-arm CM5_ARM_CASE=capacity
+
+.PHONY: qualification-cm5-shutdown
+qualification-cm5-shutdown:
+	@set -eu; dir="$(abspath $(CM5_LAB))/arm/shutdown-panic"; mkdir -p "$$dir"; \
+	rm -f "$$dir/6.log" "$$dir/result.json" "$$dir/rejection.json"; \
+	if $(MAKE) test-cm5-arm CM5_ARM_CASE=shutdown-panic >"$$dir/run.log" 2>&1; then exit 1; fi; \
+	grep -q '^unclean Linux shutdown in slot 6$$' "$$dir/run.log"; \
+	grep -q 'Kernel panic .*Attempted to kill init' "$$dir/6.log"; \
+	grep -q '^CM5_EXIT 0' "$$dir/6.log"; \
+	test "$$(grep -c '^{"step":.*"verified":true}' "$$dir/6.log")" = 6; \
+	grep -q '"passed":false' "$$dir/result.json"; \
+	echo '{"scenario":"reject-post-job-panic","passed":true}' | tee "$$dir/rejection.json"
 
 qualification-cm5-arm:
 	$(MAKE) test-cm5-arm CM5_ARM_CASE=ordinary
@@ -1053,7 +1066,7 @@ test-cm5-arm: build-cm5-arm $(if $(CM5_ARM_FIELD),build-cm5-dispatch)
 			-device $$card,netdev=w,mac=52:54:00:22:00:0$$((i+1)); fi; \
 		timeout -k 5 120 $$emu -machine $$machine -cpu $$cpu -accel tcg \
 			-smp 4 -m $(if $(CM5_ARM_FIELD),1024M,512M) -nodefaults -display none -serial stdio -no-reboot -kernel "$$k" -initrd "$$i.cpio" \
-			-append "console=$$console rdinit=/init panic=-1 quiet cm5_epoch=$$epoch" "$$@" >"$$dir/$$i.log" 2>&1 & \
+			-append "console=$$console rdinit=/init panic=-1 quiet softlockup_all_cpu_backtrace=1 cm5_epoch=$$epoch" "$$@" >"$$dir/$$i.log" 2>&1 & \
 		pid=$$!; jobs="$$jobs $$pid"; \
 		if test $$i = 6; then \
 			ticks=0; while ! grep -q '"port":5306' "$$dir/6.log"; do \
@@ -1105,7 +1118,13 @@ test-cm5-arm: build-cm5-arm $(if $(CM5_ARM_FIELD),build-cm5-dispatch)
 		grep -q "^CM5_BOOT $$i " "$$i.log"; \
 		if test -n "$(CM5_BOARD_LOSS)" && test "$$i" = 2; then \
 			if grep -q '^CM5_EXIT' 2.log; then exit 1; fi; \
-		else grep -q '^CM5_EXIT 0' "$$i.log"; fi; \
+		else grep -Eq '^CM5_EXIT 0[[:space:]]*$$' "$$i.log"; fi; \
+		if test -n "$(CM5_SEL4)" && test "$$i" = 2; then continue; fi; \
+		if grep -Eq 'Kernel panic|BUG: soft lockup|Oops:' "$$i.log" || \
+		   test "$$(grep -c '^CM5_EXIT ' "$$i.log")" != 1 || \
+		   ! sed -n '/^CM5_EXIT 0/,$$p' "$$i.log" | grep -Eq '^\[[ 0-9.]+\] reboot: Power down[[:space:]]*$$'; then \
+			echo "unclean Linux shutdown in slot $$i" >&2; exit 1; \
+		fi; \
 	done; \
 	test "$$(grep -h '^CM5_BOOT ' [0-6].log | cut -d' ' -f3 | sort -u | wc -l)" = 7; \
 	grep -q '^CM5_ATTEMPT wrong-slot' 0.log; test "$$(grep -c '^reject identity' 6.log)" = 1; \

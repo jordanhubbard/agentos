@@ -436,6 +436,9 @@ worker expiry and replacement.
 For the [six-worker CPU admission experiment](../../docs/qualification/dec26/cm5-affinity/)
 use `make qualification-cm5-capacity` with the Arm toolchain below.
 It selects the hardware policy without a shader. It exercises no GPU.
+Run `make qualification-cm5-shutdown` with the same toolchain to check
+[post-job panic rejection](../../docs/qualification/dec26/cm5-poweroff/).
+The injected guest must fail. Only the outer rejection check should pass.
 See [admission tests](../../docs/qualification/dec25/cm5-admission/).
 
 ## Recovering a network coordinator

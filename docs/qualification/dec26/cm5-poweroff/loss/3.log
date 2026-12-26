@@ -1,0 +1,6 @@
+CM5_CLOCK rtc=1 issued=1798297073
+CM5_ARCH aarch64
+CM5_BOOT 3 a66fc0c3-8ed4-4e47-ae5d-dd56ca159c00
+CM5_LINK eth0 10.90.4.2
+CM5_EXIT 0
+[   34.182068] reboot: Power down
