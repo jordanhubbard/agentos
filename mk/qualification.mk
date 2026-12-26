@@ -602,7 +602,8 @@ CM5_MPI ?= mpiexec.hydra
 CM5_RUN = timeout -k 5 90 $(CM5_MPI)
 CM5_BIN = $(CM5_LAB)/check
 CM5_SHADER = $(CM5_LAB)/affine.spv
-CM5_SOURCES = tools/cm5-pool/pool.c tools/cm5-pool/compute.c tools/cm5-pool/check.c
+CM5_COMMON = tools/cm5-pool/launch.c tools/cm5-pool/compute.c tools/cm5-pool/check.c
+CM5_SOURCES = tools/cm5-pool/pool.c $(CM5_COMMON)
 
 .PHONY: build-cm5-pool qualification-cm5-pool
 build-cm5-pool:
@@ -655,3 +656,33 @@ qualification-cm5-pool: build-cm5-pool
 		esac; \
 		printf '{"scenario":"%s","passed":true}\n' "$$fault"; \
 	done
+
+# Individually authenticated Linux workers, no MPI launcher required.
+CM5_NETWORK = tools/cm5-pool/network.c $(CM5_COMMON)
+CM5_NET_CC = $(CC) -std=c11 -Wall -Wextra -Werror -O2 -fopenmp
+.PHONY: build-cm5-network qualification-cm5-network
+build-cm5-network:
+	@mkdir -p "$(CM5_LAB)"
+	$(CM5_NET_CC) $(CM5_NETWORK) -lssl -lcrypto -lvulkan -o "$(CM5_LAB)/pool-net"
+	spirv-as --target-env vulkan1.1 tools/cm5-pool/affine.spvasm -o "$(CM5_SHADER)"
+	spirv-val --target-env vulkan1.1 "$(CM5_SHADER)"
+
+qualification-cm5-network: export LP_NUM_THREADS := 1
+qualification-cm5-network: export OMP_DYNAMIC := FALSE
+qualification-cm5-network: build-cm5-network
+	$(CM5_NET_CC) -DCM5_POOL_TEST $(CM5_NETWORK) -lssl -lcrypto -lvulkan -o "$(CM5_LAB)/pool-net-inject"
+	$(CM5_NET_CC) tools/cm5-pool/test_network.c -o "$(CM5_LAB)/test-network"
+	@set -eu; cd "$(CM5_LAB)"; umask 077; keys=$$(mktemp -d); \
+	trap 'rm -rf -- "$$keys"' EXIT; \
+	openssl req -x509 -newkey ed25519 -nodes -days 1 -subj /CN=pool-test \
+		-keyout "$$keys/ca.key" -out "$$keys/ca.pem"; \
+	for id in coordinator worker-0 worker-1 worker-2 worker-3 worker-4 worker-5 stranger; do \
+		dir="$$keys/$$id"; mkdir "$$dir"; cp "$$keys/ca.pem" "$$dir/"; \
+		openssl req -new -newkey ed25519 -nodes -subj "/CN=$$id.cm5" \
+			-keyout "$$dir/key.pem" -out "$$dir/request"; \
+		printf 'subjectAltName=DNS:%s.cm5\nbasicConstraints=critical,CA:FALSE\n' "$$id" >"$$dir/ext"; \
+		if test "$$id" = stranger; then set -- -signkey "$$dir/key.pem"; \
+		else set -- -CA "$$keys/ca.pem" -CAkey "$$keys/ca.key" -CAcreateserial; fi; \
+		openssl x509 -req -days 1 "$$@" -in "$$dir/request" -extfile "$$dir/ext" -out "$$dir/cert.pem"; \
+	done; \
+	timeout -k 5 120 ./test-network ./pool-net-inject ./affine.spv "$$keys"

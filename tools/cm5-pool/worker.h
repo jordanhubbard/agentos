@@ -20,3 +20,13 @@ struct work_page {
   uint32_t data[POOL_MAX_CHUNK];
 };
 int compute_tile(void);
+
+#include <sys/types.h>
+struct child {
+  pid_t pid;
+  struct work_page *page;
+};
+struct child start_tile(const uint32_t *header, uint32_t stage,
+                        const uint32_t *input, enum pool_mode mode,
+                        const uint32_t *shader, uint32_t shader_bytes);
+int collect_tile(struct child child, int flags);

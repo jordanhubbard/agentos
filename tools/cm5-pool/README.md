@@ -2,6 +2,7 @@
 
 [Issue 516](https://github.com/jordanhubbard/agentos/issues/516) ·
 [Public API](pool.h) · [Example](check.c) · [Scheduling and failure tests](../../docs/qualification/dec25/cm5-scheduler/)
+· [Independent worker tests](../../docs/qualification/dec25/cm5-network/)
 
 The application supplies a pure transform and a single entry point. Only
 the coordinator calls pool_main. The runtime distributes work and returns
@@ -26,17 +27,17 @@ maps a collection while hiding placement, reevaluating membership and
 limiting outstanding items per node. It can retry failed work. Its
 [Mandelbrot example](https://github.com/jordanhubbard/ElixirSSI/blob/49bf27f4d25fdaf5c148e79451c5ed0c6bafdb53/os/ssi/lib/ssi/demo/mandelbrot.ex)
 illustrates why irregular tiles benefit from dynamic scheduling.
-This independent C experiment places tiles on available workers within a
-fixed set of six MPI supervisors. It does not embed BEAM, provide
+The C runtime places tiles on available workers within six logical slots.
+It does not embed BEAM, provide
 ElixirSSI filesystem or process services, or move running threads.
 
 ## Scheduling and failures
 
-The [coordinator](pool.c) partitions each map into 6 to 24 contiguous
+The [shared scheduler](queue.h) partitions each map into 6 to 24 contiguous
 tiles with at least four elements each. Every supervisor starts with
 one tile. The next available supervisor receives another until the
 queue empties. Only one tile can be outstanding per supervisor.
-The coordinator also runs tiles while polling remote completions.
+The [MPI coordinator](pool.c) also runs tiles while polling remote completions.
 It checks the sending rank, map sequence, offset, length, attempt
 and received word count before accepting remote work. Completion order
 does not change array order.
@@ -52,8 +53,8 @@ unavailable pool aborts the job. Discard partial results. The per-tile
 alarm is 20 seconds and the Vulkan fence timeout is 10 seconds.
 The outer timeout also bounds MPI startup and communication.
 
-This handles compute process failures while all supervisors are alive.
-Loss of an MPI rank, host or coordinator still requires job restart.
+The MPI backend handles compute process failures while all supervisors
+are alive. Loss of an MPI rank or coordinator still requires job restart.
 The shared file and child process are trusted. Neither provides sandbox
 isolation. Pure transforms may run twice. A clean exit alone cannot
 detect a wrong answer, so the example checks each output independently.
@@ -95,6 +96,59 @@ under a timeout. Missing ranks, co-located hardware ranks and a corrupted
 output must fail. A separate check-inject executable delays or kills
 compute children and corrupts a completion header. A timeout is never
 a passing denial. Keep fault injection out of hardware measurements.
+
+## Independent workers over mutual TLS
+
+The [network backend](network.c) runs the same public API and trusted
+transform without MPI. Six supervisors connect to a coordinator that can
+share one of the machines. Each supervisor has its own process lifetime.
+No commands, paths or shader binaries arrive from the network. Both ends
+need the same executable and shader bytes. A dedicated private CA signs
+one coordinator certificate and six unique worker certificates. Each
+process gets only its own key.pem, cert.pem and the public ca.pem. Use
+DNS subject alternative names coordinator.cm5 and worker-0.cm5 through
+worker-5.cm5. Restrict key permissions to the owning service account.
+
+For the loopback tests install OpenSSL 3 headers, libraries and CLI in
+addition to the compiler and graphics dependencies above. Run
+
+    VK_DRIVER_FILES=/usr/share/vulkan/icd.d/lvp_icd.json make qualification-cm5-network
+
+The Make target generates disposable test certificates. For an isolated
+Linux hardware lab build with make build-cm5-network. From the build
+directory on the coordinator and then each worker use these templates.
+Set ADDRESS to the coordinator IPv4 address, PORT to a dedicated port,
+KEYDIR to that process's credential directory and SLOT to 0 through 5.
+Use only the ordinary pool-net binary and trusted inputs.
+
+    ./pool-net coordinator "$ADDRESS" "$PORT" "$KEYDIR" v3dv affine.spv
+    ./pool-net worker "$ADDRESS" "$PORT" "$KEYDIR" v3dv affine.spv "$SLOT"
+
+Start all six workers within 30 seconds. A worker that loses its
+connection exits. Restart it with the same slot and credential. Before
+each subsequent map the coordinator waits up to 1.5 seconds for missing
+slots. Five connected workers suffice after startup. The admission
+check requires TLS 1.3 and a matching certificate identity, profile and
+worker slot. A duplicate live slot is rejected. Replacement opens a
+fresh connection. The limit of one lost supervisor is an availability
+policy for pure maps, not a quorum or storage ownership mechanism.
+
+The protocol uses little-endian 32-bit words. A tile carries a map
+sequence, offset, count, attempt, stage and input flag. The reply repeats
+the first four fields followed by status and, on success, the output.
+Only a complete matched reply reaches the application array. A broken
+connection or 30-second tile timeout discards the partial buffer and
+permits one retry from the original input on another supervisor. Frames
+are bounded and writes have a three-second deadline. Workers exit after
+120 seconds without a request. There is no persistent coordinator
+recovery. A partition can leave the old computation running. Use only
+pure tasks, never writes to shared external resources.
+
+The peer's executable digest and boot ID are self-reported. They catch
+configuration mistakes among trusted peers. Retain independent evidence
+of board identity and device access. Credential rotation requires a new
+job. The test CA, private keys and privileged management access must
+stay outside guest and tenant environments.
 
 ## Physical validation remains open
 

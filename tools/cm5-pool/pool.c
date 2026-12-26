@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #define _GNU_SOURCE
 #include "pool.h"
+#include "queue.h"
 #include "worker.h"
-#include <errno.h>
 #include <mpi.h>
-#include <spawn.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -12,7 +11,6 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
-extern char **environ;
 static MPI_Comm group;
 static _Noreturn void stop(const char *why) {
   fprintf(stderr, "pool rejected %s\n", why);
@@ -39,55 +37,6 @@ static void receive(uint32_t *p, int n, int from, int tag) {
   REQUIRE(got == n);
 }
 
-// No MPI state is shared with the compute program after exec. This is
-// crash containment for trusted jobs, not a security boundary.
-struct child {
-  pid_t pid;
-  struct work_page *page;
-};
-static struct child start(const uint32_t *h, uint32_t stage,
-                          const uint32_t *input) {
-  int fd = memfd_create("cm5-tile", MFD_CLOEXEC);
-  REQUIRE(fd >= 0 && ftruncate(fd, sizeof(struct work_page)) == 0);
-  struct work_page *page =
-      mmap(NULL, sizeof(*page), PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
-  REQUIRE(page != MAP_FAILED);
-  page->supervisor = getpid();
-  memcpy(page->header, h, sizeof(page->header));
-  page->stage = stage;
-  page->mode = mode;
-  if (stage == CPU_THEN_COMPUTE) {
-    page->shader_bytes = shader_bytes;
-    memcpy(page->shader, shader, shader_bytes);
-  }
-  if (input)
-    memcpy(page->data, input, h[LENGTH] * sizeof(uint32_t));
-  posix_spawn_file_actions_t actions;
-  REQUIRE(!posix_spawn_file_actions_init(&actions));
-  REQUIRE(!posix_spawn_file_actions_adddup2(&actions, fd, WORK_FD));
-  REQUIRE(!posix_spawn_file_actions_addclosefrom_np(&actions, WORK_FD + 1));
-  char *const args[] = {"cm5-tile", "--compute", NULL};
-  pid_t pid;
-  REQUIRE(!posix_spawn(&pid, "/proc/self/exe", &actions, NULL, args, environ));
-  posix_spawn_file_actions_destroy(&actions);
-  close(fd);
-  return (struct child){pid, page};
-}
-
-// Negative means still running. Only a clean exit authorizes publication.
-static int collect(struct child child, int flags) {
-  int status;
-  pid_t result;
-  do
-    result = waitpid(child.pid, &status, flags);
-  while (result < 0 && errno == EINTR);
-  REQUIRE(result >= 0);
-  if (!result)
-    return -1;
-  return WIFEXITED(status) ? (WEXITSTATUS(status) != 0)
-                           : 128 + WTERMSIG(status);
-}
-
 static void serve(const uint32_t control[3]) {
   uint32_t reply[HEADER_WORDS + 1];
   uint32_t *input = control[2] ? malloc(POOL_MAX_CHUNK * sizeof(*input)) : NULL;
@@ -102,8 +51,9 @@ static void serve(const uint32_t control[3]) {
             reply[OFFSET] <= control[0] - n && reply[ATTEMPT] <= 1);
     if (input)
       receive(input, n, 0, INPUT);
-    struct child c = start(reply, control[1], input);
-    int status = collect(c, 0);
+    struct child c =
+        start_tile(reply, control[1], input, mode, shader, shader_bytes);
+    int status = collect_tile(c, 0);
     reply[HEADER_WORDS] = status;
 #ifdef CM5_POOL_TEST
     const char *fault = getenv("CM5_TILE_FAULT");
@@ -118,39 +68,22 @@ static void serve(const uint32_t control[3]) {
   free(input);
 }
 
-struct slot {
-  uint32_t h[HEADER_WORDS];
-  unsigned completed;
-  int offline;
-};
-
 static void schedule(const uint32_t control[3], const uint32_t *input,
                      uint32_t *output) {
-  uint32_t count = control[0], tiles = count / POOL_CORES;
-  if (tiles > POOL_TILES)
-    tiles = POOL_TILES;
-  // Allocate each interval once. At most one additional entry per tile.
-  uint32_t queue[2 * POOL_TILES][HEADER_WORDS];
-  uint32_t next = 0, tail = tiles, offset = 0, done = 0;
-  for (uint32_t i = 0; i < tiles; i++) {
-    uint32_t n = count / tiles + (i < count % tiles);
-    uint32_t task[] = {generation, offset, n, 0};
-    memcpy(queue[i], task, sizeof(task));
-    offset += n;
-  }
-  struct slot slots[POOL_NODES] = {0};
+  struct work_queue q;
+  partition(&q, generation, control[0]);
+  struct slot *slots = q.slots;
   struct child local = {0};
-  while (done < tiles) {
+  while (q.done < q.tiles) {
     unsigned busy = 0;
     for (int i = 0; i < POOL_NODES; i++) {
       struct slot *s = &slots[i];
       if (s->offline)
         continue;
-      if (!s->h[LENGTH] && next < tail) {
-        memcpy(s->h, queue[next++], sizeof(s->h));
+      if (assign_tile(&q, s)) {
         const uint32_t *src = input ? input + s->h[OFFSET] : NULL;
         if (!i)
-          local = start(s->h, control[1], src);
+          local = start_tile(s->h, control[1], src, mode, shader, shader_bytes);
         else {
           MPI_Send(s->h, HEADER_WORDS, MPI_UINT32_T, i, REQUEST, group);
           if (src)
@@ -161,7 +94,7 @@ static void schedule(const uint32_t control[3], const uint32_t *input,
     }
     REQUIRE(busy);
     int rank = 0;
-    int status = slots[0].h[LENGTH] ? collect(local, WNOHANG) : -1;
+    int status = slots[0].h[LENGTH] ? collect_tile(local, WNOHANG) : -1;
     if (status < 0) {
       MPI_Status incoming;
       int ready;
@@ -185,28 +118,22 @@ static void schedule(const uint32_t control[3], const uint32_t *input,
         memcpy(dst, local.page->data, s->h[LENGTH] * sizeof(*dst));
       else
         receive(dst, s->h[LENGTH], rank, RESULT);
-      s->completed++;
-      done++;
     } else {
       fprintf(stderr, "map %u offset %u rank %d exit %d attempt %u\n",
               generation, s->h[OFFSET], rank, status, s->h[ATTEMPT]);
       if (status < 128)
         stop("compute rejected task");
-      if (s->h[ATTEMPT])
-        stop("retry exhausted");
-      s->offline = 1;
-      s->h[ATTEMPT] = 1;
-      memcpy(queue[tail++], s->h, sizeof(s->h));
     }
     if (!rank)
       munmap(local.page, sizeof(*local.page));
-    s->h[LENGTH] = 0;
+    if (!retire_tile(&q, s, !status))
+      stop("retry exhausted");
   }
   uint32_t finish[HEADER_WORDS] = {generation};
   for (int i = 1; i < POOL_NODES; ++i)
     MPI_Send(finish, HEADER_WORDS, MPI_UINT32_T, i, REQUEST, group);
   printf("{\"map\":%u,\"tiles\":%u,\"retries\":%u,\"completed\":[", generation,
-         tiles, tail - tiles);
+         q.tiles, q.tail - q.tiles);
   for (int i = 0; i < POOL_NODES; i++)
     printf("%s%u", i ? "," : "", slots[i].completed);
   puts("]}");

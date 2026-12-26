@@ -1,0 +1,1 @@
+pool stopped at transfer(s, c.page->data, n * 4, true, until)

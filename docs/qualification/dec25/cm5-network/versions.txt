@@ -1,0 +1,12 @@
+OpenSSL 3.5.5 27 Jan 2026 (Library: OpenSSL 3.5.5 27 Jan 2026)
+gcc (Ubuntu 15.2.0-16ubuntu1) 15.2.0
+Linux x86_64
+SPIRV-Tools v2026.1 unknown hash, 2026-02-06T09:16:33+00:00
+Target: SPIR-V 1.6
+	deviceName         = llvmpipe (LLVM 22.1.2, 256 bits)
+	driverName         = llvmpipe
+	driverInfo         = Mesa 26.2.4-1ubuntu1~26.04.1 (LLVM 22.1.2)
+1e4bfc9305b9fa140d22ff3b73f5307312abbad414cafdb80148b74061da2fac  pool-net
+ca524f46b0fe25a1f009eff8690d567c9371a6458d372aba38a79b477d2aff8b  pool-net-inject
+f15675493dfdf5ed791fed5643b38b62e1631edf22bd47355813bdfca78dc80a  affine.spv
+8b844957d9561be23ba0528dc6ae466e88f6dfb76e97ba58a2edd806aeef3268  test-network
