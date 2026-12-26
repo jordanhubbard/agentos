@@ -30,6 +30,8 @@ fn scenario(name: &str, mode: Option<&str>, disk: Option<&str>) -> Result<Args> 
     let suite = match name {
         #[cfg(feature = "admission-lab")]
         "rehearse" => Suite::Rehearse,
+        #[cfg(feature = "admission-lab")]
+        "cluster-cold" => Suite::ClusterCold,
         "arm-authority" => Suite::ArmAuthority,
         "arm-reconcile" => Suite::ArmReconcile,
         "arm-fence" => Suite::ArmFence,
@@ -75,6 +77,12 @@ pub fn dispatch() -> Result<()> {
         ["qualification-arm-operator"] => super::arm_operator(),
         ["qualification-controller"] => super::controller(),
         ["qualification-gateway"] => super::gateway(),
+        #[cfg(feature = "admission-lab")]
+        ["qualification-cold-boot"] => super::cold_boot(),
+        #[cfg(feature = "admission-lab")]
+        ["qualification-fence-operator"] => super::fence_operator(false),
+        #[cfg(feature = "admission-lab")]
+        ["qualification-fence-operator", "--resume"] => super::fence_operator(true),
         ["qualification-recovery-client", config, rest @ ..] => super::recovery_client(
             (*config).into(),
             rest.iter().map(|s| s.to_string()).collect(),
@@ -96,6 +104,14 @@ mod tests {
         let admission = cfg!(feature = "admission-lab");
         assert_eq!(scenario("rehearse", Some("1"), None).is_ok(), admission);
         assert!(scenario("rehearse", Some("1"), Some(DESKTOP)).is_err());
+        assert_eq!(
+            scenario("cluster-cold", Some("1"), Some(ADMISSION)).is_ok(),
+            admission
+        );
+        assert!(scenario("cluster-cold", Some("1"), Some(LEGACY)).is_err());
+        assert!(scenario("cluster-cold", Some("1"), None).is_err());
+        assert!(scenario("cluster-cold", None, Some(ADMISSION)).is_err());
+        assert!(scenario("cluster-service", Some("1"), Some(DESKTOP)).is_err());
         for suite in [
             "cluster-nodes",
             "cluster-gateways",

@@ -1,0 +1,5 @@
+Qualification evidence: /var/tmp/cold.AZ3pOUKy/agentos-lab/_build/evidence/cluster-cold-RVkMwy
+Error: installed desktop digest mismatch
+{"cleanup":{"children_remaining":0,"owner_lost":false,"reaped":[],"scratch_removed":true,"worker_status":"exit status: 1"},"elapsed_ms":5933,"error":"installed desktop digest mismatch","evidence":null,"passed":false,"schema":1,"suite":"cluster-cold"}
+Error: qualification failed, see /var/tmp/cold.AZ3pOUKy/agentos-lab/_build/evidence/cluster-cold-RVkMwy
+Error: qualification guardian exited exit status: 1

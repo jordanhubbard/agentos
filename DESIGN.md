@@ -243,6 +243,10 @@ The portable kit bundles the two compressed disks, their receipt and a
 pinned U-Boot reader for ARM virt. It is published only after rehearsal
 from a private copy. The reader loads and checks bytes from the Pi FAT
 partition. The actual Pi firmware path is still a hardware gate.
+The [portable admission lab](docs/qualification/dec26/portable-cold/)
+can also restart local membership from its pinned PC99 disk and a separate
+empty Arm virt image. Its Linux operator retains the voter directories,
+credentials and process custody across cold launches.
 
 The [ARM diagnostic supervisor](docs/qualification/arm-checkpoint.md#supervised-fault-probes) checks two kernel faults, requires progress against a budgeted CPU-bound child and suspends that child during the worker IPC test. It retires the worker’s service access, checks a write fault against a preallocated successor’s private page and transfers a cleared service slot to the successor on a separate channel. A separate budgeted collector reads bounded observer events by protected call. The [collector pressure test](docs/qualification/arm-checkpoint.md#continuous-collector) exercises CPU interference from this reader. The [network rollback suite](docs/qualification/runbook.md#candidate-image-rollback) keeps the host controller fixed while replacing complete AArch64 images.
 The opt-in [Intel early console](docs/qualification/arm-checkpoint.md#intel-early-console-follow-up) mirrors bounded output to the existing guest serial endpoint.

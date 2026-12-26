@@ -1,0 +1,95 @@
+{"event":{"host":"Linux 7.0.0-48-generic x86_64","portable_runner_sha256":"ced7025c7bc37d36373c73d5ce2d408ecfb3164f101564ab452bc550933ca5a4"},"us":12969}
+{"event":{"verified_arm_archive":"zpq2Mm"},"us":101833}
+{"event":{"elapsed_ms":17,"passed":"check-gpt"},"us":4737191}
+{"event":{"elapsed_ms":10,"passed":"pc99-fsck"},"us":4866372}
+{"event":{"armvirt":"c44f68ae35fd9ade546c764b63047560846414b7b677788fe56efb52ec2b84b9","managed":false,"pc99":"3c62703491e451ea0ead1ef2dc7649593b985ff7595870ce07ea930571d00131","stage":"prepared","uboot":"32e8c3860a76803ce4ae69c3be5ab864eb7189887b269401512505d5e635ae33"},"us":4934068}
+{"event":{"elapsed_ms":10,"passed":"inject-native-missing"},"us":4967392}
+{"event":{"reason":"AOS load refused","rejected":"native-missing","shutdown":"QMP quit"},"us":5133780}
+{"event":{"elapsed_ms":11,"passed":"inject-native-changed"},"us":5176993}
+{"event":{"reason":"AOS hash refused","rejected":"native-changed","shutdown":"QMP quit"},"us":5444383}
+{"event":{"elapsed_ms":10,"passed":"inject-native-extended"},"us":5486726}
+{"event":{"reason":"AOS size refused","rejected":"native-extended","shutdown":"QMP quit"},"us":5653635}
+{"event":{"elapsed_ms":10,"passed":"inject-loader-missing"},"us":5703156}
+{"event":{"reason":"AOS load refused","rejected":"loader-missing","shutdown":"QMP quit"},"us":5969924}
+{"event":{"elapsed_ms":11,"passed":"inject-loader-changed"},"us":6013665}
+{"event":{"reason":"AOS hash refused","rejected":"loader-changed","shutdown":"QMP quit"},"us":6281515}
+{"event":{"elapsed_ms":10,"passed":"inject-loader-extended"},"us":6323128}
+{"event":{"reason":"AOS size refused","rejected":"loader-extended","shutdown":"QMP quit"},"us":6590258}
+{"event":{"etcd":"etcd Version: 3.5.16\nGit SHA: Not provided (use ./build instead of go build)\nGo Version: go1.25.0\nGo OS/Arch: linux/amd64"},"us":6607786}
+{"event":{"elapsed_ms":26,"passed":"controller"},"us":6639652}
+{"event":{"elapsed_ms":73,"passed":"api-0"},"us":6717662}
+{"event":{"elapsed_ms":36,"passed":"api-1"},"us":6761548}
+{"event":{"elapsed_ms":47,"passed":"api-2"},"us":6817444}
+{"event":{"elapsed_ms":36,"passed":"peer-0"},"us":6859092}
+{"event":{"elapsed_ms":61,"passed":"peer-1"},"us":6925516}
+{"event":{"elapsed_ms":57,"passed":"peer-2"},"us":6987141}
+{"event":{"elapsed_ms":51,"passed":"root"},"us":7043665}
+{"event":{"elapsed_ms":70,"passed":"pc99"},"us":7119051}
+{"event":{"elapsed_ms":36,"passed":"armvirt"},"us":7160620}
+{"event":{"elapsed_ms":51,"passed":"next-controller"},"us":7216973}
+{"event":{"denied":"wrong-ip","generation":"Startup","retired_peer_denied":false,"spki_sha256":"eee68b5b0faadbe05abb8cd9d73fb775fcf054e73fdf0c194e6af8bd1146f94b","transport":"api","url":"https://127.0.0.1:33083","voter":0},"us":9608023}
+{"event":{"denied":"wrong-ip","generation":"Startup","retired_peer_denied":false,"spki_sha256":"aeb04aed2a9dffa5806580353ec8bb118b587b42798293ac5e922bae42f0bd95","transport":"api","url":"https://127.0.0.2:42857","voter":1},"us":9619995}
+{"event":{"denied":"wrong-ip","generation":"Startup","retired_peer_denied":false,"spki_sha256":"5ede16dcf1cd05bc9acc3a2eba3259d808ae12c6a3544e977a9a53f7dbd7cc87","transport":"api","url":"https://127.0.0.3:39111","voter":2},"us":9628851}
+{"event":{"denied":"controller","generation":"Startup","retired_peer_denied":false,"spki_sha256":"5adeea40c03a5b9af75ccb19f849c039b0816026936afb25024d58451d76db30","transport":"peer","url":"https://127.0.0.1:35473","voter":0},"us":9645562}
+{"event":{"denied":"controller","generation":"Startup","retired_peer_denied":false,"spki_sha256":"829c87e9516251d931f04f693f07933e149cd9340452bdbc06fb423b7e6edcd6","transport":"peer","url":"https://127.0.0.1:34147","voter":1},"us":9658164}
+{"event":{"denied":"controller","generation":"Startup","retired_peer_denied":false,"spki_sha256":"dbbe7be1ee990771fc87fc9438684e6ece7dfe52502790bbf041d34b3dae141d","transport":"peer","url":"https://127.0.0.1:37813","voter":2},"us":9670835}
+{"event":{"denied":["put","nodes/pc99/state","forced"],"principal":"pc99"},"us":15072758}
+{"event":{"denied":["put","nodes/armvirt/proposal","clone"],"principal":"pc99"},"us":15091019}
+{"event":{"denied":["get","nodes/armvirt/state"],"principal":"pc99"},"us":15111729}
+{"event":{"denied":["put","nodes/armvirt/state","forced"],"principal":"armvirt"},"us":15131337}
+{"event":{"denied":["put","nodes/pc99/proposal","clone"],"principal":"armvirt"},"us":15151012}
+{"event":{"denied":["get","nodes/pc99/state"],"principal":"armvirt"},"us":15169793}
+{"event":{"denied":["put","enrollment/pc99","override"],"principal":"pc99"},"us":19116651}
+{"event":{"denied":["del","enrollment/pc99"],"principal":"pc99"},"us":19140889}
+{"event":{"denied":["put","enrollment/pc99","override"],"principal":"controller"},"us":19161957}
+{"event":{"denied":["del","enrollment/pc99"],"principal":"controller"},"us":19186136}
+{"event":{"certificate":"0ee108cad5502684c068eece28432e762d26279be763570a166d1f908974dd4f","enrolled":"pc99","media":"3c62703491e451ea0ead1ef2dc7649593b985ff7595870ce07ea930571d00131"},"us":19215208}
+{"event":{"denied":["put","enrollment/armvirt","override"],"principal":"armvirt"},"us":19288391}
+{"event":{"denied":["del","enrollment/armvirt"],"principal":"armvirt"},"us":19307599}
+{"event":{"denied":["put","enrollment/armvirt","override"],"principal":"controller"},"us":19327775}
+{"event":{"denied":["del","enrollment/armvirt"],"principal":"controller"},"us":19346134}
+{"event":{"certificate":"326dd597eb92c8f73bfdd462a06e5a1dec5323ed8a89a12e6bc98e7126e24a37","enrolled":"armvirt","media":"c44f68ae35fd9ade546c764b63047560846414b7b677788fe56efb52ec2b84b9-32e8c3860a76803ce4ae69c3be5ab864eb7189887b269401512505d5e635ae33"},"us":19367806}
+{"event":{"attempt":"unpublished","cut":false,"nonce":"b4c39ee2189181e15d5397168ee36ed8","reaped_launcher":3596147,"reservation":"refused"},"us":23449400}
+{"event":{"attempt":"first","cut":false,"nonce":"b6ad747f814afef9eb9de94e8b4686ca","reaped_launcher":3604147,"reservation":"reserved"},"us":40716895}
+{"event":{"attempt":"replay","cut":false,"nonce":"b6ad747f814afef9eb9de94e8b4686ca","reaped_launcher":3637989,"reservation":"refused"},"us":44434576}
+{"event":{"enrollment_voters_running":0,"phase":"enrollment"},"us":44509618}
+{"event":{"denied":["del","enrollment/pc99"],"principal":"pc99"},"us":45081295}
+{"event":{"denied":["del","enrollment/pc99"],"principal":"controller"},"us":45130086}
+{"event":{"denied":["del","enrollment/armvirt"],"principal":"armvirt"},"us":45162500}
+{"event":{"denied":["del","enrollment/armvirt"],"principal":"controller"},"us":45252042}
+{"event":{"enrollment_voters_running":3,"phase":"enrollment","retained_records":[{"create_revision":3,"key":"ZW5yb2xsbWVudC9hcm12aXJ0","mod_revision":3,"value":"djEtYXJtdmlydC0zMjZkZDU5N2ViOTJjOGY3M2JmZGQ0NjJhMDZlNWExZGVjNTMyM2VkOGE4OWExMmU2YmM5OGU3MTI2ZTI0YTM3LWM0NGY2OGFlMzVmZDlhZGU1NDZjNzY0YjYzMDQ3NTYwODQ2NDE0YjdiNjc3Nzg4ZmU1NmVmYjUyZWMyYjg0YjktMzJlOGMzODYwYTc2ODAzY2U0YWU2OWMzYmU1YWI4NjRlYjcxODk4ODdiMjY5NDAxNTEyNTA1ZDVlNjM1YWUzMw==","version":1},{"create_revision":6,"key":"ZW5yb2xsbWVudC9ib290","lease":1195040164055164462,"mod_revision":6,"value":"YjZhZDc0N2Y4MTRhZmVmOWViOWRlOTRlOGI0Njg2Y2EtMzRjZjliOGE5MGYyMmRmNTI5ZGM4YzViMDBhMjFlMThjN2E4ZDlkZTYzZWU2NTc0NWFmZjM4YjUyOWViYjU2OC0yLTMtZW1wdHktZW1wdHk=","version":1},{"create_revision":2,"key":"ZW5yb2xsbWVudC9wYzk5","mod_revision":2,"value":"djEtcGM5OS0wZWUxMDhjYWQ1NTAyNjg0YzA2OGVlY2UyODQzMmU3NjJkMjYyNzliZTc2MzU3MGExNjZkMWY5MDg5NzRkZDRmLTNjNjI3MDM0OTFlNDUxZWEwZWFkMWVmMmRjNzY0OTU5M2I5ODVmZjc1OTU4NzBjZTA3ZWE5MzA1NzFkMDAxMzE=","version":1},{"create_revision":11,"key":"bm9kZXMvYXJtdmlydC9zdGF0ZQ==","mod_revision":13,"value":"cmV0aXJlZC0zMjZkZDU5N2ViOTJjOGY3M2JmZGQ0NjJhMDZlNWExZGVjNTMyM2VkOGE4OWExMmU2YmM5OGU3MTI2ZTI0YTM3LTEtOTcyZWFkYjRmN2QyN2E2MmE0MjdlMmIwNTA4MTdiYjc=","version":2},{"create_revision":7,"key":"bm9kZXMvY29sZC11c2VkL2I2YWQ3NDdmODE0YWZlZjllYjlkZTk0ZThiNDY4NmNh","mod_revision":7,"value":"YWNxdWlyZWQ=","version":1},{"create_revision":9,"key":"bm9kZXMvcGM5OS9zdGF0ZQ==","mod_revision":12,"value":"cmV0aXJlZC0wZWUxMDhjYWQ1NTAyNjg0YzA2OGVlY2UyODQzMmU3NjJkMjYyNzliZTc2MzU3MGExNjZkMWY5MDg5NzRkZDRmLTEtZjRkNmI5MjkzNjE0NjlkZjIzNjIwOTA3ZGYxNWU2N2M=","version":2},{"create_revision":9,"key":"bm9kZXMvc2Vlbi8wZWUxMDhjYWQ1NTAyNjg0YzA2OGVlY2UyODQzMmU3NjJkMjYyNzliZTc2MzU3MGExNjZkMWY5MDg5NzRkZDRmLTEtZjRkNmI5MjkzNjE0NjlkZjIzNjIwOTA3ZGYxNWU2N2M=","mod_revision":9,"value":"cGM5OQ==","version":1},{"create_revision":11,"key":"bm9kZXMvc2Vlbi8zMjZkZDU5N2ViOTJjOGY3M2JmZGQ0NjJhMDZlNWExZGVjNTMyM2VkOGE4OWExMmU2YmM5OGU3MTI2ZTI0YTM3LTEtOTcyZWFkYjRmN2QyN2E2MmE0MjdlMmIwNTA4MTdiYjc=","mod_revision":11,"value":"YXJtdmlydA==","version":1}]},"us":45256977}
+{"event":{"endpoint":"https://127.0.0.1:33083","preserved_identity":[17087216782321675393,6677109155233435797]},"us":45319788}
+{"event":{"endpoint":"https://127.0.0.2:42857","preserved_identity":[17087216782321675393,6357873374280847836]},"us":45325391}
+{"event":{"endpoint":"https://127.0.0.3:39111","preserved_identity":[17087216782321675393,141021269334767207]},"us":45330035}
+{"event":{"attempt":"expired","cut":false,"nonce":"c015d62e6cee83069a0f1eef1a7c8a36","reaped_launcher":3651425,"reservation":"refused"},"us":51486331}
+{"event":{"attempt":"minority","cut":false,"nonce":"9104b7b6d5a46ae93b96636b30d6d39d","reaped_launcher":3659117,"reservation":"unconfirmed"},"us":64458316}
+{"event":{"attempt":"retired-controller","cut":false,"nonce":"9104b7b6d5a46ae93b96636b30d6d39d","reaped_launcher":3682434,"reservation":"revoked"},"us":68688643}
+{"event":{"denied":["put","enrollment/boot","forced"],"principal":"next-controller"},"us":68713827}
+{"event":{"attempt":"stale-request","cut":false,"nonce":"9104b7b6d5a46ae93b96636b30d6d39d","reaped_launcher":3690030,"reservation":"refused"},"us":72698678}
+{"event":{"attempt":"copied","cut":false,"nonce":"9f8427e95f2b113d733b333861a71c59","reaped_launcher":3697552,"reservation":"refused"},"us":76502634}
+{"event":{"attempt":"rewritten","cut":false,"nonce":"9f8427e95f2b113d733b333861a71c59","reaped_launcher":3704897,"reservation":"refused"},"us":80441520}
+{"event":{"attempt":"stale-media","cut":false,"nonce":"f51f0bc0c68d4f5e6cb623e3d727c0af","reaped_launcher":3713120,"reservation":"refused"},"us":84258721}
+{"event":{"attempt":"interrupted","cut":true,"nonce":"f51f0bc0c68d4f5e6cb623e3d727c0af","reaped_launcher":3720012,"reservation":"reserved"},"us":88059898}
+{"event":{"attempt":"unfenced","cut":false,"nonce":"d3b998e5c516e6676ce5c0b6e1cfd4c0","reaped_launcher":3728004,"reservation":"refused"},"us":91957387}
+{"event":{"actor":"root","from":"f51f0bc0c68d4f5e6cb623e3d727c0af","instance":"node-test","launch_to_reap_us":78371,"result":"SUCCESS","to":"fenced","transaction":"txn-1","wait":"pidfd"},"us":92081461}
+{"event":{"attempt":"second","cut":false,"nonce":"d3b998e5c516e6676ce5c0b6e1cfd4c0","reaped_launcher":3735436,"reservation":"reserved"},"us":108592773}
+{"event":{"denied":["put","fences/cold/52422dffa5fb7068f8ece98bdbd2b3bc","forged"],"principal":"pc99"},"us":108698871}
+{"event":{"denied":["del","fences/cold/52422dffa5fb7068f8ece98bdbd2b3bc"],"principal":"pc99"},"us":108725169}
+{"event":{"denied":["put","fences/cold/52422dffa5fb7068f8ece98bdbd2b3bc","forged"],"principal":"armvirt"},"us":108743514}
+{"event":{"denied":["del","fences/cold/52422dffa5fb7068f8ece98bdbd2b3bc"],"principal":"armvirt"},"us":108769087}
+{"event":{"denied":["put","fences/cold/52422dffa5fb7068f8ece98bdbd2b3bc","forged"],"principal":"next-controller"},"us":108796555}
+{"event":{"denied":["del","fences/cold/52422dffa5fb7068f8ece98bdbd2b3bc"],"principal":"next-controller"},"us":108815992}
+{"event":{"enrollment_voters_running":0,"phase":"sealed"},"us":127724383}
+{"event":{"denied":["del","enrollment/pc99"],"principal":"pc99"},"us":128373332}
+{"event":{"denied":["del","enrollment/pc99"],"principal":"next-controller"},"us":128396660}
+{"event":{"denied":["del","enrollment/armvirt"],"principal":"armvirt"},"us":128419858}
+{"event":{"denied":["del","enrollment/armvirt"],"principal":"next-controller"},"us":128442652}
+{"event":{"enrollment_voters_running":3,"phase":"sealed","retained_records":[{"create_revision":3,"key":"ZW5yb2xsbWVudC9hcm12aXJ0","mod_revision":23,"value":"djEtYXJtdmlydC0zMjZkZDU5N2ViOTJjOGY3M2JmZGQ0NjJhMDZlNWExZGVjNTMyM2VkOGE4OWExMmU2YmM5OGU3MTI2ZTI0YTM3LWM0NGY2OGFlMzVmZDlhZGU1NDZjNzY0YjYzMDQ3NTYwODQ2NDE0YjdiNjc3Nzg4ZmU1NmVmYjUyZWMyYjg0YjktMzJlOGMzODYwYTc2ODAzY2U0YWU2OWMzYmU1YWI4NjRlYjcxODk4ODdiMjY5NDAxNTEyNTA1ZDVlNjM1YWUzMw==","version":3},{"create_revision":19,"key":"ZW5yb2xsbWVudC9ib290","lease":1195040164064199011,"mod_revision":39,"value":"NTI0MjJkZmZhNWZiNzA2OGY4ZWNlOThiZGJkMmIzYmMtNGQzYjllZDIxNjk3MWYyNzdiY2VhOTE3N2NmN2I4OGEzMTkyMGJhY2Y2ODlmNDBmNWY4MWJhMTE1YTkzMDZlMS0yLTIzLTBlZTEwOGNhZDU1MDI2ODRjMDY4ZWVjZTI4NDMyZTc2MmQyNjI3OWJlNzYzNTcwYTE2NmQxZjkwODk3NGRkNGYtMS1kNDk0NTI4YzA4ZTJkMmIyNmEwY2RiMTRiZDhlODkyOC0zMjZkZDU5N2ViOTJjOGY3M2JmZGQ0NjJhMDZlNWExZGVjNTMyM2VkOGE4OWExMmU2YmM5OGU3MTI2ZTI0YTM3LTEtMzM0YjYwYTU0MWYzMjg5NjNkMzExNmY1M2YzZjQzOGU=","version":5},{"create_revision":2,"key":"ZW5yb2xsbWVudC9wYzk5","mod_revision":2,"value":"djEtcGM5OS0wZWUxMDhjYWQ1NTAyNjg0YzA2OGVlY2UyODQzMmU3NjJkMjYyNzliZTc2MzU3MGExNjZkMWY5MDg5NzRkZDRmLTNjNjI3MDM0OTFlNDUxZWEwZWFkMWVmMmRjNzY0OTU5M2I5ODVmZjc1OTU4NzBjZTA3ZWE5MzA1NzFkMDAxMzE=","version":1},{"create_revision":45,"key":"ZmVuY2VzL2NvbGQvNTI0MjJkZmZhNWZiNzA2OGY4ZWNlOThiZGJkMmIzYmM=","mod_revision":45,"value":"djEtcmVhcGVkLTBlZTEwOGNhZDU1MDI2ODRjMDY4ZWVjZTI4NDMyZTc2MmQyNjI3OWJlNzYzNTcwYTE2NmQxZjkwODk3NGRkNGYtMS0xYzliNGU3MWU3NjNjNzI4ZTdhYzRlZDA5ZTFkMWNkOS0zMjZkZDU5N2ViOTJjOGY3M2JmZGQ0NjJhMDZlNWExZGVjNTMyM2VkOGE4OWExMmU2YmM5OGU3MTI2ZTI0YTM3LTEtMjQ1OGRmM2U3MjViMGM2ODJkODNmMzAwNzNjMzM1MTg=","version":1},{"create_revision":11,"key":"bm9kZXMvYXJtdmlydC9zdGF0ZQ==","mod_revision":44,"value":"MzI2ZGQ1OTdlYjkyYzhmNzNiZmRkNDYyYTA2ZTVhMWRlYzUzMjNlZDhhODlhMTJlNmJjOThlNzEyNmUyNGEzNy0xLTI0NThkZjNlNzI1YjBjNjgyZDgzZjMwMDczYzMzNTE4","version":5},{"create_revision":40,"key":"bm9kZXMvY29sZC1vd25lcg==","mod_revision":40,"value":"NTI0MjJkZmZhNWZiNzA2OGY4ZWNlOThiZGJkMmIzYmM=","version":1},{"create_revision":40,"key":"bm9kZXMvY29sZC11c2VkLzUyNDIyZGZmYTVmYjcwNjhmOGVjZTk4YmRiZDJiM2Jj","mod_revision":40,"value":"YWNxdWlyZWQ=","version":1},{"create_revision":7,"key":"bm9kZXMvY29sZC11c2VkL2I2YWQ3NDdmODE0YWZlZjllYjlkZTk0ZThiNDY4NmNh","mod_revision":7,"value":"YWNxdWlyZWQ=","version":1},{"create_revision":30,"key":"bm9kZXMvY29sZC11c2VkL2QzYjk5OGU1YzUxNmU2Njc2Y2U1YzBiNmUxY2ZkNGMw","mod_revision":30,"value":"YWNxdWlyZWQ=","version":1},{"create_revision":26,"key":"bm9kZXMvY29sZC11c2VkL2Y1MWYwYmMwYzY4ZDRmNWU2Y2I2MjNlM2Q3MjdjMGFm","mod_revision":26,"value":"YWNxdWlyZWQ=","version":1},{"create_revision":29,"key":"bm9kZXMvZmVuY2VkL2Y1MWYwYmMwYzY4ZDRmNWU2Y2I2MjNlM2Q3MjdjMGFm","mod_revision":29,"value":"cHJlLWJvb3Q=","version":1},{"create_revision":9,"key":"bm9kZXMvcGM5OS9zdGF0ZQ==","mod_revision":42,"value":"MGVlMTA4Y2FkNTUwMjY4NGMwNjhlZWNlMjg0MzJlNzYyZDI2Mjc5YmU3NjM1NzBhMTY2ZDFmOTA4OTc0ZGQ0Zi0xLTFjOWI0ZTcxZTc2M2M3MjhlN2FjNGVkMDllMWQxY2Q5","version":5},{"create_revision":42,"key":"bm9kZXMvc2Vlbi8wZWUxMDhjYWQ1NTAyNjg0YzA2OGVlY2UyODQzMmU3NjJkMjYyNzliZTc2MzU3MGExNjZkMWY5MDg5NzRkZDRmLTEtMWM5YjRlNzFlNzYzYzcyOGU3YWM0ZWQwOWUxZDFjZDk=","mod_revision":42,"value":"cGM5OQ==","version":1},{"create_revision":32,"key":"bm9kZXMvc2Vlbi8wZWUxMDhjYWQ1NTAyNjg0YzA2OGVlY2UyODQzMmU3NjJkMjYyNzliZTc2MzU3MGExNjZkMWY5MDg5NzRkZDRmLTEtZDQ5NDUyOGMwOGUyZDJiMjZhMGNkYjE0YmQ4ZTg5Mjg=","mod_revision":32,"value":"cGM5OQ==","version":1},{"create_revision":9,"key":"bm9kZXMvc2Vlbi8wZWUxMDhjYWQ1NTAyNjg0YzA2OGVlY2UyODQzMmU3NjJkMjYyNzliZTc2MzU3MGExNjZkMWY5MDg5NzRkZDRmLTEtZjRkNmI5MjkzNjE0NjlkZjIzNjIwOTA3ZGYxNWU2N2M=","mod_revision":9,"value":"cGM5OQ==","version":1},{"create_revision":44,"key":"bm9kZXMvc2Vlbi8zMjZkZDU5N2ViOTJjOGY3M2JmZGQ0NjJhMDZlNWExZGVjNTMyM2VkOGE4OWExMmU2YmM5OGU3MTI2ZTI0YTM3LTEtMjQ1OGRmM2U3MjViMGM2ODJkODNmMzAwNzNjMzM1MTg=","mod_revision":44,"value":"YXJtdmlydA==","version":1},{"create_revision":34,"key":"bm9kZXMvc2Vlbi8zMjZkZDU5N2ViOTJjOGY3M2JmZGQ0NjJhMDZlNWExZGVjNTMyM2VkOGE4OWExMmU2YmM5OGU3MTI2ZTI0YTM3LTEtMzM0YjYwYTU0MWYzMjg5NjNkMzExNmY1M2YzZjQzOGU=","mod_revision":34,"value":"YXJtdmlydA==","version":1},{"create_revision":11,"key":"bm9kZXMvc2Vlbi8zMjZkZDU5N2ViOTJjOGY3M2JmZGQ0NjJhMDZlNWExZGVjNTMyM2VkOGE4OWExMmU2YmM5OGU3MTI2ZTI0YTM3LTEtOTcyZWFkYjRmN2QyN2E2MmE0MjdlMmIwNTA4MTdiYjc=","mod_revision":11,"value":"YXJtdmlydA==","version":1}]},"us":128448335}
+{"event":{"attempt":"active-unfenced","cut":false,"nonce":"8d220974693f71183b7b2994144fc314","reaped_launcher":3812265,"reservation":"refused"},"us":132472995}
+{"event":{"actor":"root","from":"52422dffa5fb7068f8ece98bdbd2b3bc","instance":"node-test","launch_to_reap_us":36442,"result":"FAILURE","to":"reaped-pair","transaction":"txn-2","wait":"pidfd"},"us":132515171}
+{"event":{"killed_publisher":3768995,"owner":"52422dffa5fb7068f8ece98bdbd2b3bc","replacement":3820327},"us":132920104}
+{"event":{"actor":"root","from":"52422dffa5fb7068f8ece98bdbd2b3bc","instance":"node-test","launch_to_reap_us":20141,"result":"FAILURE","to":"reaped-pair","transaction":"txn-3","wait":"pidfd"},"us":132946503}
+{"event":{"attempt":"stale-pair","cut":false,"nonce":"8d220974693f71183b7b2994144fc314","reaped_launcher":3820989,"reservation":"refused"},"us":136838144}
+{"event":{"attempt":"after-loss","cut":false,"nonce":"ee1cac706081218dc3d8f68f8ff889ad","reaped_launcher":3828791,"reservation":"reserved"},"us":155372808}
+{"event":{"old_pair_refused":true,"recovered":"52422dffa5fb7068f8ece98bdbd2b3bc"},"us":155476156}
+{"event":{"armvirt":"c44f68ae35fd9ade546c764b63047560846414b7b677788fe56efb52ec2b84b9","pc99":"3c62703491e451ea0ead1ef2dc7649593b985ff7595870ce07ea930571d00131","stage":"after-restart","uboot":"32e8c3860a76803ce4ae69c3be5ab864eb7189887b269401512505d5e635ae33"},"us":270476035}

@@ -2971,6 +2971,12 @@ physical node identity or embedded private key.
 [Independent launcher lab](qualification/dec23/cold/README.md) uses
 a trusted operator with the etcd root credential, issuer inventory,
 reviewed private images, test fixtures and local process custody.
+In the [portable admission build](qualification/dec26/portable-cold/),
+the same binary also serves the cold launcher and fence operator from
+delegated stdin requests. These internal roles run with the invoking
+user's authority. The suite allowlist and disk pins constrain test inputs
+and do not authenticate local users. Keep the extraction and credentials
+private. The legacy package excludes both roles.
 Three mTLS voters hold the durable membership state. Each certificate is
 an explicitly trusted end entity. The launcher receives the current
 controller, PC and ARM client credentials and server trust bundle in a

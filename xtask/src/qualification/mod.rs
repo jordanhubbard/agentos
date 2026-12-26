@@ -690,10 +690,10 @@ fn portable(suite: Suite) -> Result<bool> {
     ensure!(
         flag == "1"
             && cfg!(target_os = "linux")
-            && matches!(
+            && (matches!(
                 suite_name(suite),
                 "cluster-nodes" | "cluster-gateways" | "cluster-guest-io" | "cluster-guest-recover"
-            ),
+            ) || (cfg!(feature = "admission-lab") && suite_name(suite) == "cluster-cold")),
         "unsupported portable lab mode"
     );
     ensure!(

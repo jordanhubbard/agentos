@@ -2382,6 +2382,10 @@ checkout or Cargo is required at runtime. Keep both archives internal.
 A media mismatch requires restoring the reviewed pair and repeating
 from a fresh extraction. The legacy target remains restricted to the
 earlier desktop. See [trial evidence](dec21/archive-lab/README.md).
+With the admission build, keep ARMVIRT_BOOT_DIR set to the extracted
+empty profile through [cold membership restart](dec26/portable-cold/).
+Switch to managed only for the guest scenarios. A failed restart leaves
+its own evidence directory. Preserve it and start a fresh disposable run.
 
 ### SSH during installation and after boot
 

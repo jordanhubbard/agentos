@@ -40,6 +40,9 @@ fi
 printf '%s  %s\n' "$PC99_INSTALLED_SHA256" "$PC99_INSTALLED" | sha256sum -c -
 export ARMVIRT_BOOT_DIR="$PWD/empty"
 timeout -k 20 660 ./agentos-lab qualify cluster-nodes
+if test -f agentos-hp-pi5b-admission.tar; then
+  timeout -k 20 660 ./agentos-lab qualify cluster-cold
+fi
 timeout -k 20 660 ./agentos-lab qualify cluster-gateways
 export ARMVIRT_BOOT_DIR="$PWD/managed"
 timeout -k 20 660 ./agentos-lab qualify cluster-guest-io
@@ -54,8 +57,12 @@ receipt for successful guardian cleanup, SD board refusal and zero SD
 writes. Keep pi5b.raw separate from the QEMU virt firmware. Only the
 matching desktop disk participates in the cluster runs.
 
-Require successful cluster results under _build/evidence with installed_disks
-true, no remaining children and scratch removed. The last test requires
+Require successful cluster results under _build/evidence with no remaining
+children and scratch removed. Check installed_disks for the ordinary
+scenarios. The admission-only cluster-cold scenario reports installed=true,
+physical=false and 18 boots. It restarts three local etcd voters and tests
+launcher and operator loss while the Linux harness stays up. Keep its
+reservation and serial evidence with result.json. The last test requires
 seven adopted children reaped before a fresh election, retirement and
 cold replacement. RAM, CPU and connection state are lost. There is
 no physical host fence. These commands do not join an external cluster.
