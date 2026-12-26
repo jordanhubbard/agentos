@@ -288,14 +288,27 @@ fn replay_pack() -> Result<()> {
 #[test]
 #[ignore = "requires paired printable word captures"]
 fn replay_scan() -> Result<()> {
+    let stock = "de6c21057649175b5acfab85cf8b35f9f8dbaa9a0c5cc525d85cbb82c68510e6";
+    let scan = "ce880ae78f2f3511472bdfa53c8a95d737f7d9ffa3c0adf061814f1f58f7f88a";
+    replay_pinned([("stock", stock), ("scan", scan)])
+}
+
+#[test]
+#[ignore = "requires paired producer tag captures"]
+fn replay_tags() -> Result<()> {
+    let stock = "c91bfc57c77480ec576edf8be2b450c825714553930ae09c7bde7d0e2091b3d7";
+    let tag = "33b6dea30d5b4f06978ff368de08afdd6986923733f99e69446e3bcc2e245422";
+    replay_pinned([("stock", stock), ("tag", tag)])
+}
+
+// Both builds emit the same protocol. Bind the archived labels to
+// the OS images so exchanging two complete triplets cannot pass.
+fn replay_pinned(builds: [(&str, &str); 2]) -> Result<()> {
     let dir = PathBuf::from(std::env::var("SCHED_WORK")?);
     let mut seen = BTreeSet::new();
     let mut unique = BTreeSet::new();
-    // Both builds emit the same protocol. Bind the archived labels to
-    // the OS images so exchanging two complete triplets cannot pass.
-    let stock = "de6c21057649175b5acfab85cf8b35f9f8dbaa9a0c5cc525d85cbb82c68510e6";
-    let scan = "ce880ae78f2f3511472bdfa53c8a95d737f7d9ffa3c0adf061814f1f58f7f88a";
-    for (driver, expected) in [("stock", stock), ("scan", scan)] {
+    for (driver, expected) in builds {
+        ensure!(!unique.contains(expected), "duplicate manifest digest");
         replay_drivers(&dir, [driver], &mut seen, &mut unique)?;
         ensure!(unique.contains(expected), "unexpected {driver} image");
     }

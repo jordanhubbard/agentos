@@ -1,0 +1,11 @@
+#518 Check exact decimal port banners through OPEN/WRITE/STATUS/CLOSE
+with raw zero, 1, 9, 10, 99, 100, 110, UINT32_MAX and more. Count only
+payload. Demonstrate distinct labels in an Arm QEMU fixture with a
+nonzero virtual port and restored raw output. Preserve stall accounting.
+#492 Compare the corrected driver in both builds. Reuse only immutable
+trusted producer labels in a private collector experiment. Keep exact
+per-line receipts, four-record turns, 32 drops, ordered decisions, stall
+recovery, original scheduling and one-second deadline. Alternate stock
+tag tag stock stock tag. Require all 100 generations per launch and
+all three candidate boots strictly below 5% median rate loss and 10%
+p99 increase for direct, batch and combined before 30 boots.

@@ -1,5 +1,9 @@
 # Serial IPC under pool exhaustion
 
+[Producer tag caching](dec26/trace-tags/) passed all protocol checks.
+One of three candidate boots and one of three controls passed all costs.
+Both candidate direct p99 misses were already present through STATUS return.
+
 [Printable word scanning](dec26/trace-scan/) passed all protocol checks
 but only one of three experimental boots met every cost limit. On the
 last boot traced STATUS p99 alone exceeded the direct limit.
