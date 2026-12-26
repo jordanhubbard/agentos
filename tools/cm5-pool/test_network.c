@@ -47,6 +47,18 @@ static unsigned launch(const char *label, const char *id, const char *slot,
       _exit(99);
     unsetenv("CM5_SUPERVISOR_FAULT");
     unsetenv("CM5_CHECKPOINT");
+    unsetenv("CM5_WORKER_DIGESTS");
+    if (!slot &&
+        (!strcmp(scenario, "repinned") || !strcmp(scenario, "malformed"))) {
+      char manifest[4096];
+      const char *base = !strcmp(scenario, "repinned") ? scenario : label;
+      ASSERT(snprintf(manifest, sizeof(manifest), "%s/%s", keys, base) <
+             (int)sizeof(manifest));
+      ASSERT(!setenv("CM5_WORKER_DIGESTS", manifest, 1));
+    }
+    if (slot && !strcmp(scenario, "repinned") &&
+        (!strcmp(slot, "1") || !strcmp(label, "misplaced")))
+      bin = "./pool-net";
     unsetenv("CM5_CRASH_COORDINATOR");
     unsetenv("CM5_CHANGED_INPUT");
     if (!slot && checkpoint[0]) {
@@ -162,6 +174,12 @@ static void run(const char *name, int rejoin, int stale) {
   ASSERT(f && fscanf(f, "{\"port\":%5[0-9]", port) == 1);
   fclose(f);
   unsigned workers[6];
+  if (!strcmp(name, "repinned")) {
+    // Slot one accepts the ordinary executable. Present it first as slot
+    // zero using valid credentials for zero. No global allowlist fallback.
+    expect(launch("misplaced", "worker-0", "0", NULL, shader), 2);
+    ASSERT(matches("reject binary") == 1 && !matches("joined"));
+  }
   workers[0] = launch("0", "worker-0", "0", NULL, shader);
   if (wrong) {
     expect(workers[0], 2);
@@ -219,7 +237,8 @@ static void run(const char *name, int rejoin, int stale) {
     cleanup();
     goto passed;
   }
-  if (!strcmp(name, "corrupt") || !strcmp(name, "changed")) {
+  if (!strcmp(name, "corrupt") || !strcmp(name, "changed") ||
+      !strcmp(name, "repinned")) {
     expect(server, 2);
     ASSERT(matches("checkpoint rejected !memcmp") == 1 && !matches("verified"));
     cleanup();
@@ -296,6 +315,9 @@ static void flip_word(void) {
 }
 int main(int argc, char **argv) {
   ASSERT(argc == 4);
+  // Children redirect stdout with freopen after fork. Never let them
+  // flush a copy of the previous scenario record.
+  setbuf(stdout, NULL);
   shader = argv[2];
   keys = argv[3];
   atexit(cleanup);
@@ -305,6 +327,17 @@ int main(int argc, char **argv) {
   run("field", 0, 0);
   shader = argv[2];
   bin = "./pool-net";
+  scenario = "malformed";
+  const char *invalid[] = {"short", "long", "nonhex", "absent"};
+  const char *errors[] = {"a > 0", "fgetc(file) == EOF", "hi && lo",
+                          "!path || file"};
+  for (unsigned i = 0; i < 4; i++) {
+    expect(launch(invalid[i], "coordinator", NULL, NULL, shader), 2);
+    ASSERT(!occurrences(invalid[i], "\"port\":") &&
+           occurrences(invalid[i], errors[i]) == 1);
+  }
+  children = 0;
+  puts("{\"scenario\":\"malformed\",\"passed\":true}");
   run("ordinary", 0, 0);
   run("wrong-server", 0, 0);
   bin = argv[1];
@@ -314,6 +347,7 @@ int main(int argc, char **argv) {
   run("storage", 0, 0);
   run("crash", 0, 0);
   run("changed", 0, 0);
+  run("repinned", 0, 0);
   flip_word();
   run("corrupt", 0, 0);
   flip_word();

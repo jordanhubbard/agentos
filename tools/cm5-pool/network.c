@@ -45,6 +45,37 @@ struct peer {
   uint32_t reply[HEADER_WORDS + 1 + POOL_MAX_CHUNK];
 };
 static struct hello identity;
+
+// Executable pins are local operator policy, never supplied by a peer.
+// Each line is exactly one lowercase SHA-256 digest in slot order.
+static struct {
+  struct hello coordinator;
+  unsigned char binaries[POOL_NODES][32];
+} policy;
+
+static void configure_workers(const char *path) {
+  policy.coordinator = identity;
+  FILE *file = path ? fopen(path, "rb") : NULL;
+  CHECK(!path || file);
+  for (unsigned slot = 0; slot < POOL_NODES; slot++) {
+    unsigned char *pin = policy.binaries[slot];
+    if (!file) {
+      memcpy(pin, identity.binary, sizeof(identity.binary));
+      continue;
+    }
+    const char *digits = "0123456789abcdef";
+    for (unsigned i = 0; i < sizeof(identity.binary); i++) {
+      int a = fgetc(file), b = fgetc(file);
+      CHECK(a > 0 && b > 0);
+      const char *hi = strchr(digits, a), *lo = strchr(digits, b);
+      CHECK(hi && lo);
+      pin[i] = (unsigned char)((hi - digits) * 16 + (lo - digits));
+    }
+    CHECK(fgetc(file) == '\n');
+  }
+  if (file)
+    CHECK(fgetc(file) == EOF && !ferror(file) && !fclose(file));
+}
 static struct peer peers[POOL_NODES];
 static SSL_CTX *context;
 static int listener;
@@ -175,9 +206,10 @@ static const char *admit(SSL *s, struct hello *h, int64_t until) {
                       NULL) != 1)
     return "identity";
   if (h->version != WIRE_VERSION || h->mode != identity.mode ||
-      memcmp(h->binary, identity.binary, 32) ||
       memcmp(h->program, identity.program, 32))
     return "profile";
+  if (memcmp(h->binary, policy.binaries[h->slot], 32))
+    return "binary";
   if (peers[h->slot].tls)
     return "duplicate";
   if (h->mode == POOL_V3DV)
@@ -301,8 +333,7 @@ void pool_map(enum pool_stage stage, const uint32_t *input, uint32_t *output,
   CHECK(++generation);
   struct work_queue q;
   partition(&q, generation, count);
-  checkpoint_restore(&q, stage, count, input, output, &identity,
-                     sizeof(identity));
+  checkpoint_restore(&q, stage, count, input, output, &policy, sizeof(policy));
   while (q.done < q.tiles) {
     struct pollfd fds[POOL_NODES];
     int64_t limit = now() + DEADLINE;
@@ -439,6 +470,7 @@ int main(int argc, char **argv) {
   CHECK(inet_pton(AF_INET, argv[2], &addr.sin_addr) == 1);
   int rc;
   if (server) {
+    configure_workers(getenv("CM5_WORKER_DIGESTS"));
     checkpoint_open(getenv("CM5_CHECKPOINT"));
     listener = fd;
     CHECK(!bind(fd, (struct sockaddr *)&addr, sizeof(addr)) && !listen(fd, 16));

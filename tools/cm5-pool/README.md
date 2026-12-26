@@ -102,7 +102,7 @@ a passing denial. Keep fault injection out of hardware measurements.
 The [network backend](network.c) runs the same public API and trusted
 transform without MPI. Six supervisors connect to a coordinator that can
 share one of the machines. Each supervisor has its own process lifetime.
-No commands, paths or shader binaries arrive from the network. Both ends
+No commands, paths or shader binaries arrive from the network. By default, peers
 need the same executable and shader bytes. A dedicated private CA signs
 one coordinator certificate and six unique worker certificates. Each
 process gets only its own key.pem, cert.pem and the public ca.pem. Use
@@ -299,3 +299,41 @@ partial result. The other five workers must finish all outstanding work
 including one replacement dispatch for that exact range. This tests
 Linux process and network recovery with an emulated CPU. The guest has
 no physical GPU or DMA assignment.
+
+## Mixing x86-64 and AArch64 workers
+
+By default the coordinator requires each worker to report the coordinator
+executable's SHA-256. For different architectures build the same pure
+application for each platform. The operator must verify that both builds
+implement the same transform, numeric behavior and little-endian wire
+contract. Supply the coordinator with a protected local file containing
+exactly six lowercase SHA-256 digests, one per line in slot order, each
+terminated by LF. For example, with trusted copies of both builds
+
+    sha256sum arm x86 arm x86 arm x86 | cut -d' ' -f1 >pins
+    CM5_WORKER_DIGESTS="$PWD/pins" ./x86 coordinator "$ADDRESS" "$PORT" "$KEYDIR" software -
+
+The example places AArch64 workers at 0, 2 and 4, and x86-64 workers
+at 1, 3 and 5. Use the dash only for CPU jobs. Vulkan participants
+must supply identical shader bytes and use the same backend mode. No
+code or file paths travel over the wire. The coordinator reads the pins
+before listening, checks the TLS certificate for the requested slot
+and requires its specific digest on every join, including replacements.
+The coordinator and all six digests enter the checkpoint checksum.
+Restart with a new checkpoint directory after updating the policy.
+
+The digest is self-reported. Neither a matching digest nor a TLS identity
+proves which instructions a compromised worker executed. The pin file
+does not authenticate dynamic libraries, drivers or the operating system.
+Protect it and the local binaries against modification. Verify results
+independently. Retain the same trust boundary as the homogeneous pool.
+
+    make qualification-cm5-mixed
+    make qualification-cm5-mixed-vulkan
+
+See [setup and results](../../docs/qualification/dec26/cm5-mixed/).
+These targets use an x86-64 coordinator and three workers of each ISA.
+The compute failure case explicitly checks that AArch64 worker zero
+recomputes a range previously dispatched on x86-64 worker one. This
+works for deterministic tasks that can restart from their inputs.
+It does not transfer CPU registers, process address spaces or VM state.

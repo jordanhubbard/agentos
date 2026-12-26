@@ -10,6 +10,7 @@
 #include <sys/ioctl.h>
 #include <sys/mount.h>
 #include <sys/reboot.h>
+#include <sys/utsname.h>
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
@@ -49,11 +50,12 @@ static void configure(int fd, unsigned i, int server, char *remote) {
   CHECK(!ioctl(fd, SIOCSIFFLAGS, &nic));
   printf("CM5_LINK %s %s\n", nic.ifr_name, local);
 }
-static int execute(const char *address, const char *slot, const char *shader) {
+static int execute(const char *exe, const char *address, const char *slot,
+                   const char *shader) {
   pid_t p = fork();
   CHECK(p >= 0);
   if (!p) {
-    execl("/pool", "pool", slot ? "worker" : "coordinator", address, "5306",
+    execl(exe, "pool", slot ? "worker" : "coordinator", address, "5306",
           "/keys", "software", shader, slot, (char *)NULL);
     perror("exec");
     _exit(98);
@@ -99,6 +101,9 @@ int main(void) {
   f = fopen("/proc/sys/kernel/random/boot_id", "r");
   CHECK(f && fscanf(f, "%36s", id) == 1);
   fclose(f);
+  struct utsname machine;
+  CHECK(!uname(&machine));
+  printf("CM5_ARCH %s\n", machine.machine);
   printf("CM5_BOOT %s %s\n", slot, id);
   int fd = socket(AF_INET, SOCK_DGRAM, 0);
   CHECK(fd >= 0);
@@ -113,12 +118,20 @@ int main(void) {
   CHECK(!setenv("LP_NUM_THREADS", "1", 1));
   CHECK(!setenv("MESA_SHADER_CACHE_DISABLE", "true", 1));
   if (slot[0] == '0') {
-    CHECK(execute(address, slot, "-") == 2);
+    CHECK(execute("/pool", address, slot, "-") == 2);
     puts("CM5_ATTEMPT wrong-program");
   }
 #endif
+#ifdef CM5_MIXED
+  if (server)
+    CHECK(!setenv("CM5_WORKER_DIGESTS", "/pins", 1));
   if (slot[0] == '0') {
-    CHECK(execute(address, "5", shader) == 2);
+    CHECK(execute("/wrong", address, slot, shader) == 2);
+    puts("CM5_ATTEMPT wrong-binary");
+  }
+#endif
+  if (slot[0] == '0') {
+    CHECK(execute("/pool", address, "5", shader) == 2);
     puts("CM5_ATTEMPT wrong-slot");
   }
 #ifdef CM5_ARM_LOSS
@@ -127,5 +140,5 @@ int main(void) {
     CHECK(!setenv("CM5_SUPERVISOR_FAULT", fault, 1));
   }
 #endif
-  halt(execute(address, server ? NULL : slot, shader));
+  halt(execute("/pool", address, server ? NULL : slot, shader));
 }

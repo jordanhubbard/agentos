@@ -696,6 +696,10 @@ qualification-cm5-network: build-cm5-network
 		else set -- -CA "$$keys/ca.pem" -CAkey "$$keys/ca.key" -CAcreateserial; fi; \
 		openssl x509 -req -days 1 "$$@" -in "$$dir/request" -extfile "$$dir/ext" -out "$$dir/cert.pem"; \
 	done; \
+	sha256sum pool-net-inject pool-net pool-net-inject pool-net-inject pool-net-inject pool-net-inject | cut -d" " -f1 >"$$keys/repinned"; \
+	head -n 5 "$$keys/repinned" >"$$keys/short"; \
+	cat "$$keys/repinned" "$$keys/repinned" >"$$keys/long"; \
+	sed "1s/^./z/" "$$keys/repinned" >"$$keys/nonhex"; \
 	timeout -k 5 120 ./test-network ./pool-net-inject ./affine.spv "$$keys"
 
 # Independent AArch64 Linux guests. Each wire is a private Unix socket.
@@ -704,11 +708,16 @@ CM5_ARM_SYSROOT ?= /usr/aarch64-linux-gnu
 CM5_ARM_KERNEL ?= _build/guest-images/ubuntu-26.04-aarch64-Image
 CM5_ARM_CASE ?= ordinary
 CM5_ARM_OUT = $(CM5_LAB)/arm/$(CM5_ARM_CASE)
-CM5_ARM_LOSS = $(filter loss vulkan-loss,$(CM5_ARM_CASE))
+CM5_ARM_LOSS = $(filter loss vulkan-loss mixed-loss mixed-vulkan-loss,$(CM5_ARM_CASE))
+CM5_MIXED = $(filter mixed mixed-loss mixed-vulkan mixed-vulkan-loss,$(CM5_ARM_CASE))
+CM5_X86_KERNEL ?= _build/guest-images/vmlinuz-7.0.0-14-generic
+CM5_X86_LIB ?= /usr/lib/x86_64-linux-gnu
+CM5_GUEST_LIBS = libc.so.6 libssl.so.3 libcrypto.so.3 libvulkan.so.1 libgomp.so.1 libgcc_s.so.1 libz.so.1 libzstd.so.1
 CM5_ARM_FLAGS = -std=c11 -O2 -Wall -Wextra -Werror $(if $(CM5_ARM_LOSS),-DCM5_POOL_TEST -DCM5_ARM_LOSS)
-CM5_ARM_FIELD = $(filter vulkan vulkan-loss,$(CM5_ARM_CASE))
+CM5_ARM_FIELD = $(filter vulkan vulkan-loss mixed-vulkan mixed-vulkan-loss,$(CM5_ARM_CASE))
 CM5_ARM_APP = $(if $(CM5_ARM_FIELD),mandelbrot,stencil)
 CM5_ARM_FLAGS += $(if $(CM5_ARM_FIELD),-DCM5_ARM_VULKAN)
+CM5_ARM_FLAGS += $(if $(CM5_MIXED),-DCM5_MIXED)
 # Ubuntu 26.04 AArch64 lavapipe and its runtime dependencies.
 CM5_ARM_MESA = libvulkan_lvp.so libLLVM.so.21.1 libdrm.so.2 libexpat.so.1 \
 	libxcb.so.1 libxcb-randr.so.0 libX11-xcb.so.1 libxcb-dri3.so.0 \
@@ -728,6 +737,23 @@ build-cm5-arm:
 	$(CM5_ARM_CC) $(CM5_ARM_FLAGS) tools/cm5-pool/arm_init.c -o "$(CM5_ARM_OUT)/init"
 	$(CM5_ARM_CC) $(CM5_ARM_FLAGS) -fopenmp tools/cm5-pool/network.c tools/cm5-pool/checkpoint.c \
 		$(CM5_RUNTIME) tools/cm5-pool/$(CM5_ARM_APP).c -lssl -lcrypto -lvulkan -o "$(CM5_ARM_OUT)/pool"
+ifneq ($(CM5_MIXED),)
+	$(CC) $(CM5_ARM_FLAGS) tools/cm5-pool/arm_init.c -o "$(CM5_ARM_OUT)/init-x86"
+	$(CC) $(CM5_ARM_FLAGS) -fopenmp tools/cm5-pool/network.c tools/cm5-pool/checkpoint.c \
+		$(CM5_RUNTIME) tools/cm5-pool/$(CM5_ARM_APP).c -lssl -lcrypto -lvulkan -o "$(CM5_ARM_OUT)/pool-x86"
+endif
+
+CM5_X86_MESA ?= $(filter-out libLLVM.so.21.1,$(CM5_ARM_MESA)) libLLVM.so.22.1 libz3.so.4
+CM5_X86_ICD ?= /usr/share/vulkan/icd.d/lvp_icd.json
+.PHONY: qualification-cm5-mixed-vulkan
+qualification-cm5-mixed-vulkan:
+	$(MAKE) test-cm5-arm CM5_ARM_CASE=mixed-vulkan
+	$(MAKE) test-cm5-arm CM5_ARM_CASE=mixed-vulkan-loss
+
+.PHONY: qualification-cm5-mixed
+qualification-cm5-mixed:
+	$(MAKE) test-cm5-arm CM5_ARM_CASE=mixed
+	$(MAKE) test-cm5-arm CM5_ARM_CASE=mixed-loss
 
 .PHONY: test-cm5-arm
 qualification-cm5-arm:
@@ -747,9 +773,21 @@ test-cm5-arm: build-cm5-arm
 		spirv-val --target-env vulkan1.1 "$$dir/mandelbrot.spv"; \
 		cp "$$dir/mandelbrot.spv" "$(CM5_ARM_SYSROOT)/usr/share/vulkan/icd.d/lvp_icd.json" "$$tmp/root/"; \
 	fi; \
-	for lib in ld-linux-aarch64.so.1 libc.so.6 libssl.so.3 libcrypto.so.3 libvulkan.so.1 libgomp.so.1 libgcc_s.so.1 libz.so.1 libzstd.so.1 $(if $(CM5_ARM_FIELD),$(CM5_ARM_MESA)); do \
+	for lib in ld-linux-aarch64.so.1 $(CM5_GUEST_LIBS) $(if $(CM5_ARM_FIELD),$(CM5_ARM_MESA)); do \
 		cp -L "$(CM5_ARM_SYSROOT)/usr/lib/aarch64-linux-gnu/$$lib" "$$tmp/root/lib/aarch64-linux-gnu/"; \
 	done; \
+	nic=virtio-net-device; xkernel="$(abspath $(CM5_X86_KERNEL))"; \
+	if test -n "$(CM5_MIXED)"; then \
+		printf '%s  %s\n' 6f11cd68fc0d181bb4f9a72e2d0ec6a1c2a69a59f7b9bd6bf9538630d1102456 "$$xkernel" | sha256sum -c -; \
+		nic=virtio-net-pci; mkdir -p "$$tmp/x86/lib64" "$$tmp/x86/lib/x86_64-linux-gnu"; \
+		cp -L "$(CM5_X86_LIB)/ld-linux-x86-64.so.2" "$$tmp/x86/lib64/"; \
+		for lib in $(CM5_GUEST_LIBS) $(if $(CM5_ARM_FIELD),$(CM5_X86_MESA)); do cp -L "$(CM5_X86_LIB)/$$lib" "$$tmp/x86/lib/x86_64-linux-gnu/"; done; \
+		cp "$$dir/init-x86" "$$tmp/x86/init"; cp "$$dir/pool-x86" "$$tmp/x86/pool"; \
+		if test -n "$(CM5_ARM_FIELD)"; then \
+			cp "$(CM5_X86_ICD)" "$$tmp/x86/lvp_icd.json"; cp "$$dir/mandelbrot.spv" "$$tmp/x86/"; \
+		fi; \
+		(cd "$$dir"; sha256sum pool pool-x86 pool pool-x86 pool pool-x86 | cut -d' ' -f1 >pins); \
+	fi; \
 	cd "$$tmp"; ln -s aarch64-linux-gnu/ld-linux-aarch64.so.1 root/lib/ld-linux-aarch64.so.1; \
 	openssl req -x509 -newkey ed25519 -nodes -days 1 -subj /CN=pool-test -keyout ca.key -out root/keys/ca.pem; \
 	set --; for i in 0 1 2 3 4 5 6; do \
@@ -757,17 +795,27 @@ test-cm5-arm: build-cm5-arm
 		openssl req -new -newkey ed25519 -nodes -subj "/CN=$$id.cm5" -keyout root/keys/key.pem -out request; \
 		printf 'subjectAltName=DNS:%s.cm5\nbasicConstraints=critical,CA:FALSE\n' "$$id" >ext; \
 		openssl x509 -req -days 1 -CA root/keys/ca.pem -CAkey ca.key -CAcreateserial -in request -extfile ext -out root/keys/cert.pem; \
-		(cd root; find . -print | cpio --quiet -o -H newc --owner=0:0) >"$$i.cpio"; \
+		image=root; \
+		if test -n "$(CM5_MIXED)"; then \
+			case $$i in 1|3|5|6) image=x86; cp -r root/keys root/role root/dev root/proc root/sys x86/;; esac; \
+			if test $$i = 6; then cp "$$dir/pins" x86/; fi; \
+			if test $$i = 0; then cp root/pool root/wrong; printf X >>root/wrong; fi; \
+		fi; \
+		(cd "$$image"; find . -print | cpio --quiet -o -H newc --owner=0:0) >"$$i.cpio"; \
+		rm -f root/wrong; \
 		if test $$i != 6; then set -- "$$@" -netdev stream,id=n$$i,server=on,addr.type=unix,addr.path=$$tmp/n$$i \
-			-device virtio-net-device,netdev=n$$i,mac=52:54:00:21:00:0$$((i+1)); fi; \
+			-device $$nic,netdev=n$$i,mac=52:54:00:21:00:0$$((i+1)); fi; \
 	done; \
 	epoch=$$(date +%s); : >"$$dir/6.log"; \
 	for i in 6 0 1 2 3 4 5; do \
+		emu=qemu-system-aarch64; machine=virt,gic-version=3; cpu=cortex-a76; console=ttyAMA0; k=$$kernel; card=virtio-net-device; \
+		if test -n "$(CM5_MIXED)"; then case $$i in 1|3|5|6) \
+			emu=qemu-system-x86_64; machine=q35; cpu=max; console=ttyS0; k=$$xkernel; card=virtio-net-pci;; esac; fi; \
 		if test $$i != 6; then set -- -netdev stream,id=w,server=off,addr.type=unix,addr.path=$$tmp/n$$i \
-			-device virtio-net-device,netdev=w,mac=52:54:00:22:00:0$$((i+1)); fi; \
-		timeout -k 5 120 qemu-system-aarch64 -machine virt,gic-version=3 -cpu cortex-a76 -accel tcg \
-			-smp 4 -m $(if $(CM5_ARM_FIELD),1024M,512M) -nodefaults -display none -serial stdio -no-reboot -kernel "$$kernel" -initrd "$$i.cpio" \
-			-append "console=ttyAMA0 rdinit=/init panic=-1 quiet cm5_epoch=$$epoch" "$$@" >"$$dir/$$i.log" 2>&1 & \
+			-device $$card,netdev=w,mac=52:54:00:22:00:0$$((i+1)); fi; \
+		timeout -k 5 120 $$emu -machine $$machine -cpu $$cpu -accel tcg \
+			-smp 4 -m $(if $(CM5_ARM_FIELD),1024M,512M) -nodefaults -display none -serial stdio -no-reboot -kernel "$$k" -initrd "$$i.cpio" \
+			-append "console=$$console rdinit=/init panic=-1 quiet cm5_epoch=$$epoch" "$$@" >"$$dir/$$i.log" 2>&1 & \
 		pid=$$!; jobs="$$jobs $$pid"; \
 		if test $$i = 6; then \
 			ticks=0; while ! grep -q '"port":5306' "$$dir/6.log"; do \
@@ -782,6 +830,11 @@ test-cm5-arm: build-cm5-arm
 	test "$$(grep -h '^CM5_BOOT ' [0-6].log | cut -d' ' -f3 | sort -u | wc -l)" = 7; \
 	grep -q '^CM5_ATTEMPT wrong-slot' 0.log; test "$$(grep -c '^reject identity' 6.log)" = 1; \
 	test "$$(grep -c '^joined ' 6.log)" = 6; \
+	expected=1; if test -n "$(CM5_MIXED)"; then \
+		for i in 1 3 5 6; do grep -q "^CM5_ARCH x86_64" "$$i.log"; done; \
+		for i in 0 2 4; do grep -q "^CM5_ARCH aarch64" "$$i.log"; done; \
+		grep -q "^CM5_ATTEMPT wrong-binary" 0.log; test "$$(grep -c "^reject binary" 6.log)" = 1; expected=2; \
+	fi; \
 	if test -n "$(CM5_ARM_FIELD)"; then \
 		for i in 0 1 2 3 4 5; do grep -q "^CM5_DISPATCH 2 " "$$i.log"; done; \
 		grep -h "^CM5_DISPATCH " [0-5].log | tr -d "\r" >dispatch.log; \
@@ -790,20 +843,24 @@ test-cm5-arm: build-cm5-arm
 		done; \
 		test "$$(wc -l <dispatch.log)" = "$(if $(CM5_ARM_LOSS),25,24)"; \
 		grep -q '^CM5_ATTEMPT wrong-program' 0.log; test "$$(grep -c '^reject profile' 6.log)" = 1; \
-		test "$$(grep -c '^reject ' 6.log)" = 2; full=2; \
+		expected=$$((expected+1)); full=2; \
 		for stage in cpu compute; do \
 			grep -Fq '"stage":"'"$$stage"'","pixels":196608,"capped":44979,"errors":0,"verified":true' 6.log; \
 		done; grep -q '"maps":2,"status":0' 6.log; \
 		if test -n "$(CM5_ARM_LOSS)"; then \
 			grep -qx "CM5_DISPATCH 2 8192 8192 1" dispatch.log; \
+			if test -n "$(CM5_MIXED)"; then \
+				grep -q "^CM5_DISPATCH 2 8192 8192 0" 1.log; \
+				grep -q "^CM5_DISPATCH 2 8192 8192 1" 0.log; \
+			fi; \
 			full=1; grep -q '^cut slot 1 map 2 offset 8192 after 16384 of 32768 bytes' 1.log; \
 			grep -q '^CM5_POWER_OFF partial' 1.log; grep -q '^lost 1 map 2 offset 8192' 6.log; \
 			grep -q '^discarded 16404 partial bytes at 23 completed tiles' 6.log; \
 			grep -Eq '"map":2,"tiles":24,"retries":1,"completed":\[[1-9][0-9]*,0(,[1-9][0-9]*){4}\]' 6.log; \
 		fi; \
 	else \
-		test "$$(grep -c '^reject ' 6.log)" = 1; full=6; \
-		if test "$(CM5_ARM_CASE)" = loss; then \
+		full=6; \
+		if test -n "$(CM5_ARM_LOSS)"; then \
 			full=4; grep -q '^cut slot 1 map 5 offset 1366 after 2732 of 5464 bytes' 1.log; \
 			grep -q '^CM5_POWER_OFF partial' 1.log; grep -q '^lost 1 map 5 offset 1366' 6.log; \
 			grep -q '^discarded 2752 partial bytes at 23 completed tiles' 6.log; \
@@ -814,5 +871,6 @@ test-cm5-arm: build-cm5-arm
 		grep -q '"step":6,"points":32771,"sum":4031247,"verified":true' 6.log; \
 		test "$$(grep -c '"points":32771,.*"verified":true' 6.log)" = 6; grep -q '"maps":6,"status":0' 6.log; \
 	fi; \
+	test "$$(grep -c "^reject " 6.log)" = "$$expected"; \
 	test "$$(grep -Ec '"tiles":24,"retries":0,"completed":\[([1-9][0-9]*,){5}[1-9][0-9]*\]' 6.log)" = "$$full"; \
 	printf '{"scenario":"arm-$(CM5_ARM_APP)-$(CM5_ARM_CASE)","boots":7,"workers":6,"passed":true}\n' | tee result.json
