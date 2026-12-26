@@ -1914,6 +1914,7 @@ pub fn check_fp_series(runs: &[PathBuf], fenced: bool) -> Result<()> {
             ensure!(resources.insert(id.clone()), "reused resource instance");
             orders.insert(order.clone());
             row["resources"] = json!({"instance":id,"first":order,"reserved":reserved});
+            row["callback_budget_us"] = fence::callback_budget(&row)?;
         }
         // The remote service saves fp_trial's exact output. Only enrich
         // the series row after the independent copy has been compared.
@@ -1946,6 +1947,11 @@ pub fn check_fp_series(runs: &[PathBuf], fenced: bool) -> Result<()> {
             ensure!(
                 first["receiver_cpu"].is_object() == row["receiver_cpu"].is_object(),
                 "mixed receiver CPU sampling"
+            );
+            ensure!(
+                first["receiver_cpu"]["allowed_at_start"]
+                    == row["receiver_cpu"]["allowed_at_start"],
+                "mixed receiver CPU affinity"
             );
             ensure!(
                 first["transactions"]["wait"] == row["transactions"]["wait"],
@@ -2065,7 +2071,44 @@ fn replay_matches_saved_transfer_before_series_annotations() -> Result<()> {
         })
         .collect();
     check_fp_series(&pairs, true)?;
+    // Change both copies so each pair is internally consistent. The
+    // cross-trial check must still reject the second receiver's mask.
+    let temp = tempfile::tempdir()?;
+    let mut mixed = pairs.clone();
+    for i in [2, 3] {
+        let dir = temp.path().join(i.to_string());
+        fs::create_dir(&dir)?;
+        for entry in fs::read_dir(&pairs[i])? {
+            let entry = entry?;
+            if entry.file_type()?.is_file() {
+                fs::copy(entry.path(), dir.join(entry.file_name()))?;
+            }
+        }
+        mixed[i] = dir;
+    }
+    let transfer = mixed[2].join("transfer.json");
+    let result = mixed[3].join("result.json");
+    let mut copy: Value = serde_json::from_slice(&fs::read(&transfer)?)?;
+    let mut guest: Value = serde_json::from_slice(&fs::read(&result)?)?;
+    copy["receiver_cpu"]["allowed_at_start"] = json!("0-15");
+    guest["evidence"]["receiver_cpu"]["allowed_at_start"] = json!("0-15");
+    fs::write(transfer, serde_json::to_vec(&copy)?)?;
+    fs::write(result, serde_json::to_vec(&guest)?)?;
+    assert_eq!(
+        check_fp_series(&mixed, true).unwrap_err().to_string(),
+        "mixed receiver CPU affinity"
+    );
     let mut changed = fp_trial(&pairs[1], false)?;
+    assert_eq!(
+        fence::callback_budget(&changed)?,
+        json!({"cut_to_submit":3487424,"submit_to_fin":113628,
+            "fin_to_syn":585564,"syn_to_callback":121248,"margin":692136})
+    );
+    let mut late = changed.clone();
+    late["application_us"] = json!(LIMIT_US + 1);
+    assert_eq!(fence::callback_budget(&late)?["margin"], -1);
+    late["live"]["network"]["submit_to_callback_us"] = json!(0);
+    assert!(fence::callback_budget(&late).is_err());
     changed["application_us"] = json!(changed["application_us"].as_u64().unwrap() + 1);
     assert_eq!(
         fence::check(&pairs[0], &pairs[1], &changed)
