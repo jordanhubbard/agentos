@@ -1,0 +1,17 @@
+   Compiling openssl-sys v0.9.119
+   Compiling zstd-sys v2.2.1+zstd.1.6.0
+   Compiling openssl v0.10.83
+   Compiling native-tls v0.2.18
+   Compiling zstd-safe v7.4.2
+   Compiling zstd v0.13.6
+   Compiling tokio-native-tls v0.3.1
+   Compiling hyper-tls v0.5.0
+   Compiling reqwest v0.11.27
+   Compiling xtask v0.9.0 (/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/release09/labels/xtask)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 8.99s
+     Running unittests src/lib.rs (_build/cargo/debug/deps/xtask-4fe18c41f489513a)
+
+running 1 test
+test cmd_test::qualification::handoff::checkpoint::volume::epoch::owner_compare_exchange_survives_local_reopen ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 573 filtered out; finished in 0.00s

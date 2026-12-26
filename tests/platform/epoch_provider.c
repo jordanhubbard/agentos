@@ -29,6 +29,7 @@ static bool fault, guest, source, destination;
 static int gate_pin = -1, disk_pin = -1;
 static const char *disk_name;
 static struct stat gate_id, disk_id;
+#define INTENT "replica.pending"
 #ifdef AOS_LIVE_REPLICA
 #include <libnbd.h>
 #include <pthread.h>
@@ -170,6 +171,15 @@ static void disconnect_client(void *handle) {
 static int enter(struct client *c) {
   if (flock(c->gate, LOCK_EX))
     return -1;
+  // A failed or killed replica writer can leave the two histories
+  // divergent. Refuse all clients, including a local-only restart.
+  struct stat st;
+  if (!fstatat(root, INTENT, &st, AT_SYMLINK_NOFOLLOW) || errno != ENOENT) {
+    nbdkit_error("unresolved replica write");
+    flock(c->gate, LOCK_UN);
+    nbdkit_set_error(EIO);
+    return -1;
+  }
   int fd = local("owner", O_RDONLY, KEY);
   char key[KEY];
   bool ok = resources_current() && fd >= 0 && read(fd, key, KEY) == KEY &&
@@ -280,13 +290,25 @@ static int write_block(void *handle, const void *data, uint32_t count,
       return -1;
     }
   }
-  bool ok = !(flags & ~NBDKIT_FLAG_FUA) && offset <= capacity &&
-            count <= capacity - offset &&
+  if ((flags & ~NBDKIT_FLAG_FUA) || offset > capacity || count > capacity - offset)
+    return leave(c, false);
 #ifdef AOS_LIVE_REPLICA
-            mirror(data, count, offset) &&
+  if (!count || (count | offset) % 512)
+    return leave(c, false);
+  // The shared gate serializes the marker with requests and grant
+  // changes. This lab covers process death on a running host only.
+  int intent = openat(root, INTENT, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
+  if (intent < 0 || close(intent) || !mirror(data, count, offset))
+    return leave(c, false);
 #endif
-            pwrite(c->disk, data, count, offset) == count &&
+  bool ok = pwrite(c->disk, data, count, offset) == count &&
             fdatasync(c->disk) == 0;
+#ifdef AOS_LIVE_REPLICA
+  if (ok && (!resources_current() || unlinkat(root, INTENT, 0))) {
+    nbdkit_error("cannot complete replica write");
+    return leave(c, false);
+  }
+#endif
   if (!ok)
     nbdkit_error("backing write failed: %m");
   else

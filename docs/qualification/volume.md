@@ -1,5 +1,7 @@
 # Retain an ARM recovery disk through lab teardown
 
+For a mirrored live transfer, see [quarantine after an interrupted write](dec26/replica-intent/README.md) before reusing any export.
+
 This Linux qualification scenario extends [second controller recovery](supervisor.md#cold-recovery-after-a-second-controller-dies).
 Use the [ARM Buildroot and etcd prerequisites](runbook.md) in a private
 checkout. Use a local filesystem supporting directory locks, fsync and

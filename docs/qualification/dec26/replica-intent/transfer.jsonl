@@ -1,0 +1,15 @@
+{"event":{"instance":"18f4e6879908814b","phase":"live-start"},"us":89667067}
+{"event":{"attempt":2,"eligible":true,"mode":0,"occupied":0,"pc":4326116,"phase":"fp-cut","relocated_probe":false,"state":1,"timer_asserted":false},"us":109160046}
+{"event":{"disk":"bfb40138c02dd503ed35117fd620f8be2ee748da0949e4df724009df31abd23a","phase":"qemu-write-denied","pid":1245672,"stage":"source-revoked"},"us":109356452}
+{"event":{"board_stream":false,"phase":"source-reaped"},"us":110032253}
+{"event":{"cut":"f05349cab2e8173f059690ced8d066e88201e9980f670bad8d21814c73d4eaf5","phase":"storage-ack"},"us":110181538}
+{"event":{"elapsed_ms":3234,"parallel_verify":true,"phase":"verified-before-activation","verify_us":34564},"us":111135620}
+{"event":{"disk":"bfb40138c02dd503ed35117fd620f8be2ee748da0949e4df724009df31abd23a","phase":"qemu-write-denied","pid":1335812,"stage":"target-early"},"us":111281144}
+{"event":{"disk_sha256":"bfb40138c02dd503ed35117fd620f8be2ee748da0949e4df724009df31abd23a","phase":"committed-disk-verified","pid":1335812},"us":111510314}
+{"event":{"phase":"remote-grant","wait_us":4},"us":111551691}
+{"event":{"elapsed_ms":3827,"phase":"dispatched"},"us":111728457}
+{"event":{"elapsed_ms":4864,"phase":"application-receipt"},"us":112765640}
+{"event":{"after":781,"before":673,"phase":"timer-progress","pid":198},"us":115661017}
+{"event":{"phase":"clock-finish","stats":{"backwards":0,"first_ns":59039070496,"last_ns":75501123072,"max_gap_ns":821333792,"samples":13198}},"us":121298452}
+{"event":{"damage":false,"expected":"7e3da12f4bf05d2ff0087e83d5bf810789cc8f08e97a595dd6af4fd8c0a323fb","job_profile":"background-plain","matched":true,"nice":10,"observed":"7e3da12f4bf05d2ff0087e83d5bf810789cc8f08e97a595dd6af4fd8c0a323fb","phase":"fp-result"},"us":121782651}
+{"event":{"elapsed_ms":17059,"phase":"awake","pid":136,"uptime":80.85},"us":124961263}

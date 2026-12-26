@@ -452,10 +452,17 @@ qualification-guest-fence-loss:
 	@test -n "$$MGMT_DEPS" && test -n "$$AOS_MANAGED_DIR"
 	AOS_RESOURCE_FENCE=guest AOS_GUEST_LAUNCHER_LOSS=1 cargo xtask qualify cluster-remote-fence
 
-.PHONY: qualification-live-fence
-qualification-live-fence: qualification-storage-tools
-	@test -n "$$MGMT_DEPS"
+.PHONY: qualification-replica-tools test-epoch-replica qualification-live-fence
+qualification-replica-tools: qualification-storage-tools
 	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -shared -fPIC -pthread -DAOS_LIVE_REPLICA tests/platform/epoch_provider.c -lnbd -lcrypto -o $(BUILD_TMP_DIR)/remote-provider.so
+
+test-epoch-replica: qualification-replica-tools
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror tests/platform/test_epoch_replica.c -lnbd -o $(BUILD_TMP_DIR)/test-epoch-replica
+	@set -eu; d=$$(mktemp -d /var/tmp/aos-replica.XXXXXXXX); trap 'rm -rf -- "$$d"' EXIT; \
+		cd "$$d"; timeout -k 5 90 "$(abspath $(BUILD_TMP_DIR))/test-epoch-replica" "$(abspath $(BUILD_TMP_DIR))/remote-provider.so" "$(abspath $(BUILD_TMP_DIR))/epoch-provider.so"
+
+qualification-live-fence: qualification-replica-tools
+	@test -n "$$MGMT_DEPS"
 	AOS_LIVE_PERIOD="$${AOS_LIVE_PERIOD:-seven-net20}" AOS_RECEIVER_CPU="$${AOS_RECEIVER_CPU:-1}" AOS_RESOURCE_FENCE=live AOS_EPOCH_TOOLS="$(abspath $(BUILD_TMP_DIR))" cargo xtask qualify cluster-remote-fence
 
 .PHONY: qualification-live-fence-series
