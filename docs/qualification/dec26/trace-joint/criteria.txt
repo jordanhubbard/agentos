@@ -1,0 +1,9 @@
+Compare stock 2/50 ms, 56 extra refills, with 4/100 ms, 120 extra
+refills, on all three pressure roles. Preserve 4% each, priorities,
+endpoint checks, service and authority, ordered outcomes, baseline
+workload, fixed exhaustion and one-second deadline. Require precise
+receipts after binding and rejection by ordinary qualification.
+Alternate stock, joint, joint, stock, stock, joint. Require 100
+generations per boot and direct, batch and combined rate loss below
+5% and p99 increase below 10% on each candidate before a new 30-boot
+campaign. Preserve every deadline miss. Do not promote private schedules.

@@ -199,7 +199,7 @@ fn replay_drivers<const N: usize>(
             let id = format!("{driver}-{n}");
             let raw = read_receipt(&dir.join("paired"), &id, 0)?;
             let serial = framed_serial(&raw)?;
-            checked_schedule(serial, "normal")?;
+            check_pilot_schedule(serial, driver)?;
             verify_idle_slot(serial, true)?;
             verify_status_receipt(serial)?;
             ensure!(!serial.contains("release-edge"));
@@ -209,6 +209,8 @@ fn replay_drivers<const N: usize>(
                 let ipc = crate::cmd_test::timing_rows(serial, "peer-ipc ")?;
                 let model = publication_sensitivity(&key, &ipc);
                 println!("SENSITIVITY {id} {model}");
+                let delays = long_intervals(&key, &ipc);
+                println!("INTERVALS {id} {delays}");
             }
             launches.push(Launch {
                 boot: n,
@@ -331,4 +333,93 @@ fn sensitivity_keeps_generation_pairs_and_original_costs() {
     assert_eq!(report["direct_without_post"]["rate_loss"], 0.0);
     assert_eq!(report["required_post_savings"]["batch_pass"], false);
     assert!(report["required_post_savings"]["all_ticks"].is_null());
+}
+
+#[test]
+#[ignore = "requires joint reservation captures"]
+fn replay_joint() -> Result<()> {
+    let dir = PathBuf::from(std::env::var("SCHED_WORK")?);
+    let mut seen = BTreeSet::new();
+    let mut unique = BTreeSet::new();
+    replay_drivers(&dir, ["stock", "joint"], &mut seen, &mut unique)?;
+    for profile in ["stock", "joint"] {
+        let raw = read_receipt(&dir.join("slices"), profile, 0)?;
+        let serial = framed_serial(&raw)?;
+        check_pilot_schedule(serial, profile)?;
+        verify_idle_slot(serial, true)?;
+        verify_status_receipt(serial)?;
+        let (_, key) = tests::replay_diagnostic(&raw, serial)?;
+        ensure!(seen.insert(key));
+        let image = trace_image::parse(&raw).context("missing diagnostic identity")?;
+        ensure!(unique.insert(image.image_digest().to_owned()));
+        let split = trace_slices::check(serial, true)?.context("missing timing rows")?;
+        let mut reports = raw
+            .lines()
+            .filter_map(|s| s.strip_prefix("[xtask:test] diagnostic batch slices "));
+        ensure!(
+            serde_json::from_str::<Value>(reports.next().context("missing report")?)? == split
+                && reports.next().is_none()
+        );
+        println!("SLICES {profile} {split}");
+    }
+    Ok(())
+}
+
+fn check_pilot_schedule(serial: &str, profile: &str) -> Result<()> {
+    use crate::cmd_test::TRACE_REFILLS;
+    if profile != "joint" {
+        return checked_schedule(serial, "normal");
+    }
+    let bound = TRACE_BOUND.replace("2000/50000", "4000/100000");
+    let refills = TRACE_REFILLS.replace("56/56/56", "120/120/120");
+    ensure!(live_trace_schedule(serial).is_err() && verify_trace_refills(serial).is_err());
+    ensure!(serial
+        .lines()
+        .filter(|line| line.contains("trace refills") || line.contains("trace SC"))
+        .eq([refills.as_str(), bound.as_str()]));
+    // Only reuse the production ordering and authority checks after matching
+    // the private profile. Timing validation always reads the original log.
+    let normalized = serial
+        .replace(&bound, TRACE_BOUND)
+        .replace(&refills, TRACE_REFILLS);
+    checked_schedule(&normalized, "normal")
+}
+
+// Both time series use the same 62.5 MHz counter. Count elapsed intervals,
+// including descheduling. These counts cannot identify kernel refill events.
+fn long_intervals(key: &TimingKey, ipc: &(Vec<u32>, Vec<u32>)) -> Value {
+    let mode = |direct: &[u32], call: &[u32], batch: &[u32]| {
+        let mut counts = [[0u32; 3]; 3];
+        for ((total, through), group) in direct.iter().zip(call).zip(batch) {
+            for (row, value) in counts.iter_mut().zip([*through, total - through, *group]) {
+                for (count, limit) in row.iter_mut().zip([1_562_500, 3_125_000, 6_250_000]) {
+                    *count += u32::from(value >= limit);
+                }
+            }
+        }
+        json!({"ipc":counts[0], "post":counts[1], "batch":counts[2]})
+    };
+    json!({
+        "ms": [25, 50, 100],
+        "plain": mode(&key[0].0, &ipc.0, &key[1].0),
+        "traced": mode(&key[0].1, &ipc.1, &key[1].1),
+    })
+}
+
+#[test]
+fn elapsed_thresholds_include_exact_boundary_and_keep_modes_separate() {
+    let key = [
+        (vec![1_562_501, 3_125_001], vec![6_250_000, 6_250_001]),
+        (vec![1_562_499, 3_125_000], vec![6_249_999, 6_250_000]),
+    ];
+    let ipc = (vec![1_562_500, 1], vec![6_249_999, 6_250_000]);
+    let report = long_intervals(&key, &ipc);
+    assert_eq!(
+        report["plain"],
+        json!({"ipc":[1,0,0],"post":[1,1,0],"batch":[1,1,0]})
+    );
+    assert_eq!(
+        report["traced"],
+        json!({"ipc":[2,2,1],"post":[0,0,0],"batch":[2,2,1]})
+    );
 }
