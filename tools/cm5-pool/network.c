@@ -354,6 +354,10 @@ static const char *advance_join(struct pending_join *j, struct pollfd *p) {
       goto retry;
     j->used += rc;
   }
+  // The hello must end on a record boundary. Leftover plaintext may
+  // never make the socket readable again and must not pin this slot.
+  if (SSL_pending(s))
+    return "extra-hello";
   if (!SSL_is_init_finished(s) || SSL_get_verify_result(s) != X509_V_OK ||
       !SSL_get0_peer_certificate(s))
     return "authentication";
@@ -416,11 +420,14 @@ static void join_workers(bool initial) {
   for (unsigned i = 0; i < JOIN_LIMIT; ++i)
     fds[i] = (struct pollfd){-1, POLLIN, 0};
   for (;;) {
+    bool buffered = false;
     // A welcome can precede the last join by most of the admission
-    // window. Watch existing slots too, without reading any TLS records.
+    // window. Watch existing slots too, including unsolicited replies.
     for (unsigned i = 0; i < POOL_NODES; ++i) {
       int fd = peers[i].tls ? SSL_get_fd(peers[i].tls) : -1;
-      fds[IDLE + i] = (struct pollfd){fd, POLLRDHUP, 0};
+      if (peers[i].tls && SSL_pending(peers[i].tls))
+        buffered = true;
+      fds[IDLE + i] = (struct pollfd){fd, POLLIN | POLLRDHUP, 0};
     }
     int64_t until = end;
     for (unsigned i = 0; i < JOIN_LIMIT; ++i)
@@ -428,14 +435,32 @@ static void join_workers(bool initial) {
         until = pending[i].expires;
     int64_t start = now();
     // One final nonblocking check includes a newly admitted sixth worker.
-    int wait = live < POOL_NODES && until > start ? until - start : 0;
+    int wait = !buffered && live < POOL_NODES && until > start
+                   ? until - start
+                   : 0;
     int rc = poll(fds, FD_COUNT, wait);
     if (rc < 0 && errno == EINTR)
       continue;
     CHECK(rc >= 0);
     for (unsigned i = 0; i < POOL_NODES; ++i) {
-      if (fds[IDLE + i].revents & (POLLRDHUP | POLLHUP | POLLERR | POLLNVAL)) {
-        fprintf(stderr, "disconnected %u after map %u\n", i, generation);
+      SSL *s = peers[i].tls;
+      if (!s)
+        continue;
+      short events = fds[IDLE + i].revents;
+      bool closed = events & (POLLRDHUP | POLLHUP | POLLERR | POLLNVAL);
+      bool unexpected = SSL_pending(s) > 0;
+      if (!closed && !unexpected && (events & POLLIN)) {
+        // Allow TLS control traffic. No application byte is valid
+        // until an assignment. Never wait on an idle peer here.
+        unsigned char byte;
+        ERR_clear_error();
+        int n = SSL_peek(s, &byte, 1);
+        unexpected = n > 0;
+        closed = !unexpected && SSL_get_error(s, n) != SSL_ERROR_WANT_READ;
+      }
+      if (closed || unexpected) {
+        fprintf(stderr, "%s %u after map %u\n",
+                unexpected ? "unexpected input" : "disconnected", i, generation);
         drop(peers[i].tls);
         peers[i].tls = NULL;
         --live;
@@ -596,6 +621,12 @@ static void progress(struct work_queue *q, unsigned i, const uint32_t *input,
       if (!status)
         need += s->h[LENGTH] * 4;
       if (p->used == need) {
+        // A slot has one outstanding request. Any plaintext left in
+        // this record exceeds the success payload or retry header.
+        if (SSL_pending(p->tls)) {
+          fprintf(stderr, "extra reply data slot %u map %u\n", i, generation);
+          exit(2);
+        }
         require_current(p->tls, "receipt");
         if (now() >= p->expires)
           break;
@@ -804,6 +835,12 @@ static int worker(int fd, struct sockaddr_in *addr) {
   CHECK(handshake(s, until));
   size_t sent = 0;
 #ifdef CM5_POOL_TEST
+  if (join_fault && !strcmp(join_fault, "extra-hello")) {
+    unsigned char frame[sizeof(identity) + 1] = {0};
+    memcpy(frame, &identity, sizeof(identity));
+    CHECK(transfer(s, frame, sizeof(frame), true, until));
+    sent = sizeof(identity);
+  }
   if (join_fault && (!strcmp(join_fault, "partial-hello") ||
                      !strcmp(join_fault, "split-hello"))) {
     sent = sizeof(identity) - 1;
@@ -828,6 +865,10 @@ static int worker(int fd, struct sockaddr_in *addr) {
                  true, until));
   uint32_t welcome = 0;
   CHECK(transfer(s, &welcome, 4, false, until) && welcome == identity.version);
+#ifdef CM5_POOL_TEST
+  if (join_fault && !strcmp(join_fault, "idle-input"))
+    CHECK(transfer(s, &welcome, 1, true, until));
+#endif
   uint32_t *input = malloc(POOL_MAX_CHUNK * 4);
   CHECK(input);
   struct assignments accepted = {0};
@@ -902,6 +943,21 @@ static int worker(int fd, struct sockaddr_in *addr) {
                   (!strcmp(fault, "wrong-compute") && generation == 5))) {
       CHECK(!msg[HEADER_WORDS]);
       c.page->data[n - 1] ^= 1;
+    }
+    if (fault && generation == 1 &&
+        (!strcmp(fault, "long-result") || !strcmp(fault, "long-retry"))) {
+      CHECK(n == 4 && !msg[HEADER_WORDS]);
+      uint32_t frame[HEADER_WORDS + 6] = {0};
+      bool retry = !strcmp(fault, "long-retry");
+      if (retry)
+        msg[HEADER_WORDS] = TILE_LATE;
+      memcpy(frame, msg, (HEADER_WORDS + 1) * 4);
+      if (!retry)
+        memcpy(frame + HEADER_WORDS + 1, c.page->data, n * 4);
+      CHECK(transfer(s, frame, (HEADER_WORDS + 1 + (retry ? 0 : n)) * 4 + 1,
+                     true, until));
+      munmap(c.page, sizeof(*c.page));
+      continue;
     }
     if (fault && generation == 5 && !strcmp(fault, "stale"))
       --msg[MAP];

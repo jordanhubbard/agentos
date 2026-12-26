@@ -959,6 +959,33 @@ jobs:
             fi
           fi
 
+  cm5-membership:
+    name: CM5 TLS membership and reply framing
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install loopback and software Vulkan dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libssl-dev openssl libvulkan-dev mesa-vulkan-drivers spirv-tools
+      - name: Exercise real TLS workers with disposable credentials
+        run: |
+          drivers=(/usr/share/vulkan/icd.d/lvp_icd*.json)
+          test "${#drivers[@]}" -eq 1 && test -f "${drivers[0]}" || exit 1
+          export VK_DRIVER_FILES="${drivers[0]}"
+          export CM5_LAB="$RUNNER_TEMP/cm5-members"
+          timeout -k 10 240 make test-cm5-members GUEST_OS=none
+      - name: Preserve coordinator and worker output on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cm5-membership-logs
+          path: ${{ runner.temp }}/cm5-members/*.log
+          retention-days: 7
+
   rust-workspace-tests:
     name: Rust workspace tests (all crates, std features)
     runs-on: ubuntu-latest
@@ -1003,7 +1030,9 @@ jobs:
 
       - name: Replay six-VMM CPU and software Vulkan receipts
         timeout-minutes: 10
-        run: make qualification-cm5-six-replay qualification-cm5-probe-replay GUEST_OS=none
+        run: |
+          make qualification-cm5-six-replay qualification-cm5-probe-replay GUEST_OS=none
+          make qualification-cm5-six-deny-replay GUEST_OS=none CM5_SIX_PROOF=docs/qualification/dec26/cm5-input
 
   tcp-smoke-check:
     name: TCP/IP smoke check (lwIP net_server boot message)

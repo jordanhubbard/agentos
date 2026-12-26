@@ -210,7 +210,15 @@ fresh connection. The limit of one lost supervisor is an availability
 policy for pure maps, not a quorum or storage ownership mechanism.
 
 During admission the coordinator watches accepted TCP connections for
-shutdown and errors. A disconnected worker releases its slot before
+shutdown, errors and unsolicited application data. A hello or reply may
+span TLS records. Its last record must end at the message boundary.
+Extra plaintext in that record rejects the hello before pinning or
+stops the job before accepting the reply, including a retry status.
+At admission and map boundaries, readable application data from an
+idle worker releases the slot and preserves the existing credential pin.
+These checks cannot detect bytes still in flight. See the
+[framing tests](../../docs/qualification/dec26/cm5-input/).
+A disconnected worker releases its slot before
 pending replacements are checked. Replacements must authenticate within
 the original window. The coordinator also checks for disconnects at each
 map boundary. A silent partition or a crash just after the check can

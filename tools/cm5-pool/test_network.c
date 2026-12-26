@@ -401,6 +401,19 @@ static void run(const char *name, int rejoin, int stale) {
     expect(multi, 2);
     ASSERT(!matches("joined "));
   }
+  int unsolicited = !strcmp(name, "unsolicited");
+  if (unsolicited) {
+    unsigned extra = launch("extra", "alternate", "0", "extra-hello", shader);
+    wait_for("reject extra-hello");
+    expect(extra, 2);
+    ASSERT(!matches("joined "));
+    unsigned idle = launch("idle", "worker-0", "0", "idle-input", shader);
+    wait_for("unexpected input 0 after map 0");
+    expect(idle, 2);
+    expect(launch("alternate", "alternate", "0", NULL, shader), 2);
+    ASSERT(matches("reject credential") == 1 && matches("joined ") == 1 &&
+           !matches("\"map\":"));
+  }
   if (changed_worker) {
     expect(launch("alternate", "alternate", "0", NULL, shader), 2);
     ASSERT(matches("reject credential") == 1 && !matches("joined ") &&
@@ -408,7 +421,8 @@ static void run(const char *name, int rejoin, int stale) {
     cleanup();
     goto passed;
   }
-  workers[0] = launch("0", "worker-0", "0", NULL, shader);
+  int overlong = !strcmp(name, "long-result") || !strcmp(name, "long-retry");
+  workers[0] = launch("0", "worker-0", "0", overlong ? name : NULL, shader);
   if (wrong || !strcmp(name, "many-server")) {
     expect(workers[0], 2);
     ASSERT(occurrences("0", "handshake(s, until)") == 1);
@@ -539,6 +553,13 @@ static void run(const char *name, int rejoin, int stale) {
         fault = "partial";
     }
     workers[i] = launch(id + 7, id, id + 7, fault, shader);
+  }
+  if (overlong) {
+    expect(server, 2);
+    ASSERT(matches("extra reply data slot 0 map 1") == 1 &&
+           !matches("\"verified\":") && !matches("\"map\":"));
+    cleanup();
+    goto passed;
   }
   if (!strncmp(name, "deadline-", 9)) {
     int execute = !strcmp(name, "deadline-execute");
@@ -769,7 +790,7 @@ static void run(const char *name, int rejoin, int stale) {
       goto passed;
     }
     ASSERT(matches("joined 1 after map 5") == (unsigned)rejoin);
-    if (members || !strcmp(name, "early-loss"))
+    if (members || unsolicited || !strcmp(name, "early-loss"))
       ASSERT(matches("joined 0 after map 0") == 2 && !matches("lost "));
     ASSERT(matches("lost 1 map 5 offset 8193") == (unsigned)failed);
     ASSERT(matches("\"verified\":true") == 9 && !matches("\"verified\":false"));
@@ -921,6 +942,9 @@ int main(int argc, char **argv) {
     run("members", 0, 0);
     run("many-server", 0, 0);
     bin = argv[1];
+    run("unsolicited", 0, 0);
+    run("long-result", 0, 0);
+    run("long-retry", 0, 0);
     ASSERT(snprintf(checkpoint, sizeof(checkpoint), "%s/job", keys) <
            (int)sizeof(checkpoint));
     ASSERT(!mkdir(checkpoint, 0700));
