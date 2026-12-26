@@ -1,0 +1,5 @@
+At a5b522a1, combine compact register STATUS with caller-funded dispatch
+at the original 2000/50000 reservation. Compare to unchanged ABI on
+same funding. Require 3/3 functional and strict costs on all 3 scopes
+plus separate IRQ pressure before further consideration. No ordinary
+qualification claim under changed IPC framing or budget attribution.

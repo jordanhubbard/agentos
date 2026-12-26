@@ -1,0 +1,5 @@
+Run unmodified pressure boards. After QEMU exits and the pump joins,
+inject a synthetic FAIL line into wave 1 slot 3 only. Preserve the
+altered files separately. Require failure of slot 3, intact other seven
+rows and no next wave. Without injection require 24/24. Also reject
+duplicate final timing rows. Verify paired, RX, ordinary and CPU modes.

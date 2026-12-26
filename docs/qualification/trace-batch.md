@@ -1,5 +1,10 @@
 # Serial IPC under pool exhaustion
 
+[Final capture validation](dec25/trace-final/README.md) rejects a late
+failure previously accepted by parallel probes. Two of 30 ordinary
+boots met all costs. In 17 boots IPC alone already missed a direct
+limit against the full plain measurement.
+
 [Capture worker experiments](dec25/trace-pump/README.md) found that
 separating worker affinity or coalescing reads did not reliably meet
 cost limits. Live probes now reject a stopped capture worker. With

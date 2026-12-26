@@ -84,9 +84,10 @@ fn boot(stage: &Path, log: &Path, cpu: ArmTcg, timeout: Duration) -> Result<Valu
     let result = result.and_then(|value| pump.ensure_live().map(|()| value));
     drop(board);
     pump.finish()?;
-    let (_, direct) = result?;
+    let evidence = result?;
     let serial = super::trace_capture::read(log)?;
-    final_timing(&serial, direct)
+    super::check_final_child_capture(&evidence.serial, &serial)?;
+    final_timing(&serial, evidence.costs)
 }
 
 fn final_timing(serial: &str, direct: Value) -> Result<Value> {

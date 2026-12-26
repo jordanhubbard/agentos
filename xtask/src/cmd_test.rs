@@ -2548,6 +2548,7 @@ pub fn run(args: &TestArgs) -> anyhow::Result<()> {
     }
 
     let mut timing_receipt = None;
+    let mut child_capture = None;
     let mut result = if let Some(mode) = args.guest_gic_failure_probe {
         let probe = match mode {
             1 => "[rt] GIC failure probe: missing frame",
@@ -2677,7 +2678,10 @@ pub fn run(args: &TestArgs) -> anyhow::Result<()> {
             false,
             args.child_late_write,
         )
-        .map(|(markers, _)| markers)
+        .map(|evidence| {
+            child_capture = Some(evidence.serial);
+            evidence.markers
+        })
     } else if args.authority_probe == Some(2) {
         wait_for_all_markers(
             &log_path,
@@ -3610,9 +3614,15 @@ pub fn run(args: &TestArgs) -> anyhow::Result<()> {
     if args.assert_child_spawn {
         match trace_capture::read(&log_path) {
             Ok(buf) => {
-                if result.is_ok() && buf.contains("[child-spawn-parent] FAIL") {
-                    result = Err(anyhow::anyhow!("late child failure in final capture"));
-                }
+                result = result.and_then(|marker| {
+                    check_final_child_capture(
+                        child_capture
+                            .as_deref()
+                            .context("missing live child capture")?,
+                        &buf,
+                    )?;
+                    Ok(marker)
+                });
                 print!("{}", buf);
             }
             Err(err) => {
@@ -6920,6 +6930,44 @@ fn child_handoff_requires_one_matching_fault() {
     }
 }
 
+struct ChildEvidence {
+    markers: String,
+    costs: serde_json::Value,
+    serial: String,
+}
+
+// The last required ledger marker precedes park(). Its line ending may
+// still be in flight when the polling thread sees the complete marker.
+fn check_final_child_capture(live: &str, saved: &str) -> anyhow::Result<()> {
+    anyhow::ensure!(
+        !saved.contains("[child-spawn-parent] FAIL"),
+        "late child failure in final capture"
+    );
+    anyhow::ensure!(
+        matches!(saved.strip_prefix(live), Some("" | "\n" | "\r\n")),
+        "final child capture differs from live evidence"
+    );
+    Ok(())
+}
+
+#[test]
+fn child_capture_rejects_changes_during_teardown() {
+    let live = "peer-ticks 1 2 3\nledger";
+    for suffix in ["", "\n", "\r\n"] {
+        assert!(check_final_child_capture(live, &format!("{live}{suffix}")).is_ok());
+    }
+    for saved in [
+        live.replace("1 2", "1 3"),
+        live[..live.len() - 1].to_owned(),
+        format!("{live}\npeer-ticks 1 2 3\n"),
+        format!("{live}\n[child-spawn-parent] FAIL late\n"),
+    ] {
+        assert!(check_final_child_capture(live, &saved).is_err());
+    }
+    let raced = "[child-spawn-parent] FAIL after poll";
+    assert!(check_final_child_capture(raced, raced).is_err());
+}
+
 fn check_child_spawn(
     log_path: &Path,
     qemu: &mut Child,
@@ -6927,7 +6975,7 @@ fn check_child_spawn(
     timeout: Duration,
     short: bool,
     late_write: bool,
-) -> anyhow::Result<(String, serde_json::Value)> {
+) -> anyhow::Result<ChildEvidence> {
     // T6 run-time child domain creation
     // (tests/child-spawn/{parent,child}_pd.c). Four probes, in the
     // order the parent runs them:
@@ -7098,7 +7146,11 @@ fn check_child_spawn(
                 println!("[xtask:test] paired timing {paired}");
             }
         }
-        Ok((markers, costs))
+        Ok(ChildEvidence {
+            markers,
+            costs,
+            serial: log,
+        })
     })
 }
 
@@ -7233,10 +7285,17 @@ fn peer_pressure(root: &Path, timeout: Duration, profile: PeerPressure) -> anyho
                         let result = result.and_then(|value| pump.ensure_live().map(|()| value));
                         drop(child);
                         let result = pump.finish().and(result);
+                        let result = result.and_then(|evidence| {
+                            check_final_child_capture(
+                                &evidence.serial,
+                                &trace_capture::read(&log)?,
+                            )?;
+                            Ok(evidence.costs)
+                        });
                         let mut row = serde_json::json!({"wave":wave,"slot":slot,
                         "elapsed_ms":start.elapsed().as_millis(),"passed":result.is_ok()});
                         match result {
-                            Ok((_, costs)) => row["timing"] = costs,
+                            Ok(costs) => row["timing"] = costs,
                             Err(e) => row["error"] = format!("{e:#}").into(),
                         }
                         row
