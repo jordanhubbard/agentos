@@ -2546,7 +2546,10 @@ pub(super) fn import_stopped(
         if let Some(mut target) = dst.destination.take() {
             dst.monitor.call("stop", json!({}))?;
             ensure!(dst.status()? == "paused", "destination still running");
-            target.revoke(run, id, &disk, &dir.join("source.raw"), dst.vm.0.id())?;
+            let proof = target.revoke(run, id, &disk, &dir.join("source.raw"), dst.vm.0.id())?;
+            if guest_clock::live() && std::env::var_os("AOS_LIVE_HOLD").is_some() {
+                receipt["destination_log"] = proof;
+            }
             volume::epoch::denied_write(run, &mut dst, &disk, "target-revoked")?;
             dst.destination = Some(target);
         }

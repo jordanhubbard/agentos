@@ -243,6 +243,94 @@ fn verify_held_sync(log: &str, pid: u64, writes: u64) -> Result<()> {
     Ok(())
 }
 
+// Reconstruct the held transfer's write window from the same provider
+// records as live admission. Older archives sometimes omit this log.
+fn verify_destination_log(log: &str, revoked: &Value, proof: Option<&Value>) -> Result<()> {
+    use sha2::{Digest, Sha256};
+    let pid: u32 = serde_json::from_value(revoked["pid"].clone())?;
+    ensure!(pid > 1, "invalid receiver PID");
+    let mut lines = log.lines();
+    let denied = |line: Option<&str>, kind: &str| -> Result<u32> {
+        let peer = line
+            .and_then(|s| s.strip_prefix(kind))
+            .and_then(|s| s.strip_suffix(" offset=1048576 count=512"))
+            .context("missing destination probe")?
+            .parse::<u32>()?;
+        ensure!(peer > 1 && peer != pid, "invalid destination probe");
+        Ok(peer)
+    };
+    let terminal = format!("fenced peer={pid} offset=1048576 count=4096");
+    ensure!(
+        lines.next_back() == Some(terminal.as_str()),
+        "missing terminal destination denial"
+    );
+    let probe = denied(lines.next_back(), "fenced peer=")?;
+    if let Some(pin) = proof {
+        ensure!(
+            pin["probe"] == probe
+                && pin["sha256"] == format!("{:x}", Sha256::digest(log.as_bytes())),
+            "destination provider pin mismatch"
+        );
+    }
+    // Paused readback, early QEMU denial, committed and granted readbacks.
+    denied(lines.next(), "withheld peer=")?;
+    let early = format!("withheld peer={pid} offset=1048576 count=4096");
+    ensure!(
+        lines.next() == Some(early.as_str()),
+        "missing early destination denial"
+    );
+    denied(lines.next(), "withheld peer=")?;
+    denied(lines.next(), "withheld peer=")?;
+    denied(lines.next_back(), "withheld peer=")?;
+    ensure!(
+        lines.all(|l| l.starts_with("synced ")),
+        "unexpected destination record"
+    );
+    let writes = handoff::volume::verify_destination_writes(
+        log,
+        pid,
+        serde_json::from_value(revoked["first"].clone())?,
+        serde_json::from_value(revoked["total"].clone())?,
+    )?;
+    ensure!(revoked["writes"] == writes, "wrong destination write count");
+    Ok(())
+}
+
+#[test]
+fn destination_history_requires_one_writer_and_both_denials() -> Result<()> {
+    use sha2::{Digest, Sha256};
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../docs/qualification/dec24/guest-period/b1/guest");
+    let log = fs::read_to_string(dir.join("provider-destination.log"))?;
+    let revoked = json!({"pid":2150921,"first":13,"total":35,"writes":55});
+    let pin = json!({"probe":2216363,"sha256":format!("{:x}",Sha256::digest(log.as_bytes()))});
+    verify_destination_log(&log, &revoked, None)?;
+    verify_destination_log(&log, &revoked, Some(&pin))?;
+    let write = log.lines().find(|s| s.starts_with("synced ")).unwrap();
+    for altered in [
+        format!("{log}{write}\n"),
+        log.trim_end().rsplit_once('\n').unwrap().0.to_owned(),
+        log.replacen("synced peer=2150921", "synced peer=2150922", 1),
+        log.replace("fenced peer=2216363", "fenced peer=2150921"),
+        log.replace("withheld peer=2150921", "withheld peer=2150922"),
+        log.replace("offset=2097152", "offset=2097664"),
+    ] {
+        assert!(verify_destination_log(&altered, &revoked, None).is_err());
+    }
+    let mut wrong = revoked.clone();
+    wrong["writes"] = json!(54);
+    assert!(verify_destination_log(&log, &wrong, None).is_err());
+    // Preserve the write count and range coverage but change a probe.
+    let other = log.replace("withheld peer=2215377", "withheld peer=2215378");
+    assert_ne!(other, log);
+    verify_destination_log(&other, &revoked, None)?;
+    assert!(verify_destination_log(&other, &revoked, Some(&pin)).is_err());
+    let mut wrong = pin.clone();
+    wrong["probe"] = json!(1);
+    assert!(verify_destination_log(&log, &revoked, Some(&wrong)).is_err());
+    Ok(())
+}
+
 #[test]
 fn live_hold_requires_one_matching_sync() -> Result<()> {
     let log = "synced peer=19 offset=1048576 count=4096\n\
@@ -1918,6 +2006,30 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
             busy.frozen_writes.context("missing frozen write count")?,
         )?;
         row["live_hold"] = json!(true);
+        let path = dir.join("provider-destination.log");
+        let proof = e.get("destination_log");
+        if proof.is_some() || path.try_exists()? {
+            let revoked = entries
+                .iter()
+                .map(|entry| &entry["event"])
+                .find(|v| v["phase"] == "destination-revoked")
+                .context("missing destination revocation")?;
+            ensure!(
+                revoked["first"] == e["records"]["source"],
+                "wrong resumed journal position"
+            );
+            let log =
+                fs::read_to_string(path).context("missing destination provider transcript")?;
+            verify_destination_log(&log, revoked, proof)?;
+            if let Some(pin) = proof {
+                row["destination_log"] = pin.clone();
+            }
+        }
+    } else {
+        ensure!(
+            e.get("destination_log").is_none(),
+            "unexpected destination proof"
+        );
     }
     busy.finish(&mut row, e)?;
     if context_mode {
@@ -2102,6 +2214,10 @@ pub fn check_fp_series(runs: &[PathBuf], fenced: bool) -> Result<()> {
                 first["live_hold"] == row["live_hold"]
                     && first["busy_retry"]["io"] == row["busy_retry"]["io"],
                 "mixed retry policy"
+            );
+            ensure!(
+                first.get("destination_log").is_some() == row.get("destination_log").is_some(),
+                "mixed destination provider evidence"
             );
         }
         rows.push(row);
