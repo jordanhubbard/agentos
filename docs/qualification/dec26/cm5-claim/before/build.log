@@ -1,0 +1,45 @@
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.06s
+     Running `_build/cargo/debug/xtask guest-profile --resolve-alias ubuntu`
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.05s
+     Running `_build/cargo/debug/xtask guest-profile --profile ubuntu-e2e.toml --print-control-type`
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.05s
+     Running `_build/cargo/debug/xtask guest-profile --profile ubuntu-e2e.toml --placement default --print-ram-size`
+cc -std=c11 -Wall -Wextra -Werror -O2 -fopenmp tools/cm5-pool/network.c tools/cm5-pool/checkpoint.c tools/cm5-pool/launch.c tools/cm5-pool/compute.c tools/cm5-pool/check.c -lssl -lcrypto -lvulkan -o "/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/claim516/before/pool-net"
+cc -std=c11 -Wall -Wextra -Werror -O2 -fopenmp tools/cm5-pool/network.c tools/cm5-pool/checkpoint.c tools/cm5-pool/launch.c tools/cm5-pool/compute.c tools/cm5-pool/mandelbrot.c -lssl -lcrypto -lvulkan -o "/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/claim516/before/pool-field"
+spirv-as --target-env vulkan1.1 tools/cm5-pool/mandelbrot.spvasm -o "/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/claim516/before/mandelbrot.spv"
+spirv-val --target-env vulkan1.1 "/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/claim516/before/mandelbrot.spv"
+spirv-as --target-env vulkan1.1 tools/cm5-pool/affine.spvasm -o "/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/claim516/before/affine.spv"
+spirv-val --target-env vulkan1.1 "/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/claim516/before/affine.spv"
+patch --batch --fuzz=0 -o "/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/claim516/before/bad-pixel.spvasm" tools/cm5-pool/mandelbrot.spvasm < tools/cm5-pool/bad-pixel.patch
+patching file /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/claim516/before/bad-pixel.spvasm (read from tools/cm5-pool/mandelbrot.spvasm)
+spirv-as --target-env vulkan1.1 "/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/claim516/before/bad-pixel.spvasm" -o "/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/claim516/before/bad-pixel.spv"
+spirv-val --target-env vulkan1.1 "/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/claim516/before/bad-pixel.spv"
+cc -std=c11 -Wall -Wextra -Werror -O2 -fopenmp -DCM5_POOL_TEST tools/cm5-pool/network.c tools/cm5-pool/checkpoint.c tools/cm5-pool/launch.c tools/cm5-pool/compute.c tools/cm5-pool/check.c -lssl -lcrypto -lvulkan -o "/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/claim516/before/pool-net-inject"
+cc -std=c11 -Wall -Wextra -Werror -O2 -fopenmp tools/cm5-pool/test_network.c -o "/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/claim516/before/test-network"
+-----
+-----
+Certificate request self-signature ok
+subject=CN=coordinator.cm5
+-----
+Certificate request self-signature ok
+subject=CN=worker-0.cm5
+-----
+Certificate request self-signature ok
+subject=CN=worker-1.cm5
+-----
+Certificate request self-signature ok
+subject=CN=worker-2.cm5
+-----
+Certificate request self-signature ok
+subject=CN=worker-3.cm5
+-----
+Certificate request self-signature ok
+subject=CN=worker-4.cm5
+-----
+Certificate request self-signature ok
+subject=CN=worker-5.cm5
+-----
+Certificate request self-signature ok
+subject=CN=stranger.cm5
+test failed at 410: !occurrences("other", "joined ")
+make: *** [mk/qualification.mk:746: test-cm5-same-boot] Error 1

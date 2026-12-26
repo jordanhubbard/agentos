@@ -3,11 +3,16 @@
 #define _GNU_SOURCE
 #include "pool.h"
 #include "worker.h"
+#include <fcntl.h>
 #include <sched.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
+#include <sys/prctl.h>
+#include <sys/wait.h>
+#include <unistd.h>
 
 #define CHECK(x)                                                               \
   do {                                                                         \
@@ -18,6 +23,8 @@
   } while (0)
 
 uint32_t pool_transform(uint32_t value, uint32_t index) {
+  if (getenv("CM5_TEST_HARDWARE"))
+    CHECK(fcntl(CLAIM_FD, F_GETFD) == FD_CLOEXEC);
   cpu_set_t mask;
   CHECK(!sched_getaffinity(0, sizeof(mask), &mask));
   CHECK(CPU_COUNT(&mask) == 1);
@@ -27,6 +34,42 @@ uint32_t pool_transform(uint32_t value, uint32_t index) {
 }
 
 static int cpu[POOL_CORES];
+
+// Hold the real exec'd tile in the window before it arms PDEATHSIG.
+// Closing the test's pipe releases it even if the fixture exits early.
+static void supervisor_loss(void) {
+  int gate[2], ready[2], status;
+  CHECK(!prctl(PR_SET_CHILD_SUBREAPER, 1));
+  CHECK(!pipe(gate) && !pipe(ready));
+  pid_t owner = fork();
+  CHECK(owner >= 0);
+  if (!owner) {
+    close(gate[1]);
+    close(ready[0]);
+    CHECK(dup2(gate[0], STDIN_FILENO) == STDIN_FILENO);
+    CHECK(dup2(ready[1], STDOUT_FILENO) == STDOUT_FILENO);
+    CHECK(worker_ready(POOL_V3DV, NULL, 0));
+    CHECK(!setenv("CM5_TEST_HOLD_EXEC", "1", 1));
+    uint32_t header[HEADER_WORDS] = {[LENGTH] = POOL_CORES};
+    struct child tile = start_tile(header, CPU_ONLY, NULL, POOL_V3DV, NULL, 0);
+    _exit(collect_tile(tile, 0));
+  }
+  close(gate[0]);
+  close(ready[1]);
+  pid_t tile;
+  CHECK(read(ready[0], &tile, sizeof(tile)) == sizeof(tile) && tile > 1);
+  close(ready[0]);
+  CHECK(!kill(owner, SIGKILL));
+  CHECK(waitpid(owner, &status, 0) == owner && WIFSIGNALED(status) &&
+        WTERMSIG(status) == SIGKILL);
+  CHECK(waitpid(tile, &status, WNOHANG) == 0);
+  CHECK(!worker_ready(POOL_V3DV, NULL, 0));
+  close(gate[1]);
+  CHECK(waitpid(tile, &status, 0) == tile && WIFEXITED(status) &&
+        WEXITSTATUS(status) == 3);
+  CHECK(worker_ready(POOL_V3DV, NULL, 0));
+  puts("{\"scenario\":\"supervisor-loss\",\"passed\":true}");
+}
 
 static void scenario(const char *name, enum pool_mode mode, unsigned count,
                      const char *places, int accepted) {
@@ -41,6 +84,10 @@ static void scenario(const char *name, enum pool_mode mode, unsigned count,
   else
     CHECK(!unsetenv("OMP_PLACES"));
 
+  if (mode == POOL_V3DV)
+    CHECK(!setenv("CM5_TEST_HARDWARE", "1", 1));
+  else
+    CHECK(!unsetenv("CM5_TEST_HARDWARE"));
   int ready = worker_ready(mode, NULL, 0);
   uint32_t header[HEADER_WORDS] = {[LENGTH] = POOL_CORES * 2};
   struct child c = start_tile(header, CPU_ONLY, NULL, mode, NULL, 0);
@@ -68,6 +115,12 @@ static void scenario(const char *name, enum pool_mode mode, unsigned count,
 
 int main(int argc, char **argv) {
   if (argc == 2 && !strcmp(argv[1], "--compute")) {
+    if (getenv("CM5_TEST_HOLD_EXEC")) {
+      pid_t pid = getpid();
+      CHECK(write(STDOUT_FILENO, &pid, sizeof(pid)) == sizeof(pid));
+      char byte;
+      CHECK(read(STDIN_FILENO, &byte, 1) == 0);
+    }
     cpu_set_t before, after;
     CHECK(!sched_getaffinity(0, sizeof(before), &before));
     int status = compute_tile();
@@ -86,6 +139,10 @@ int main(int argc, char **argv) {
   CHECK(!unsetenv("GOMP_CPU_AFFINITY"));
   CHECK(!setenv("OMP_THREAD_LIMIT", "4", 1));
   CHECK(!setenv("OMP_DYNAMIC", "FALSE", 1));
+  CHECK(!unsetenv("CM5_TEST_HOLD_EXEC"));
+  CHECK(!setenv("OMP_PROC_BIND", "false", 1));
+  CHECK(!unsetenv("OMP_PLACES"));
+  supervisor_loss();
   scenario("four", POOL_V3DV, 4, NULL, 1);
   scenario("reduced", POOL_V3DV, 3, NULL, 0);
   scenario("one", POOL_V3DV, 1, NULL, 0);

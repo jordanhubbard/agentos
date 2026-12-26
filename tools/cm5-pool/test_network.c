@@ -129,7 +129,8 @@ static unsigned launch(const char *label, const char *id, const char *slot,
       ASSERT(!setenv("VK_DRIVER_FILES", "/dev/null", 1));
     if (!strcmp(label, "one-thread"))
       ASSERT(!setenv("OMP_THREAD_LIMIT", "1", 1));
-    int hardware = !strcmp(label, "gpu") || !strcmp(scenario, "same-boot");
+    int hardware = !strcmp(label, "gpu") || !strcmp(scenario, "same-boot") ||
+                   !strcmp(scenario, "exclusive");
     execl(bin, bin, slot ? "worker" : "coordinator", "127.0.0.1",
           slot ? port : "0", path, hardware ? "v3dv" : "software", program,
           slot, (char *)NULL);
@@ -164,13 +165,16 @@ static unsigned occurrences(const char *label, const char *needle) {
 static unsigned matches(const char *needle) {
   return occurrences("root", needle);
 }
-static void wait_for(const char *needle) {
+static void wait_label(const char *label, const char *needle) {
   for (int i = 0; i < 500; i++) {
-    if (matches(needle))
+    if (occurrences(label, needle))
       return;
     usleep(10000);
   }
-  ASSERT(matches(needle));
+  ASSERT(occurrences(label, needle));
+}
+static void wait_for(const char *needle) {
+  wait_label("root", needle);
 }
 static void verify_distribution(const char *file, int failed, int rejoin,
                                 unsigned maps) {
@@ -389,6 +393,35 @@ static void run(const char *name, int rejoin, int stale) {
     goto passed;
   }
   wait_for("joined 0 after map 0");
+  if (!strcmp(name, "exclusive")) {
+    ASSERT(!unlink("exclusive-other.log") || errno == ENOENT);
+    ASSERT(!unlink("exclusive-busy.log") || errno == ENOENT);
+    launch("other", "coordinator", NULL, NULL, shader);
+    wait_label("other", "\"port\":");
+    f = fopen("exclusive-other.log", "r");
+    ASSERT(f && fscanf(f, "{\"port\":%5[0-9]", port) == 1);
+    fclose(f);
+    ASSERT(!kill(pids[workers[0]], SIGSTOP));
+    int status;
+    ASSERT(waitpid(pids[workers[0]], &status, WUNTRACED) == pids[workers[0]] &&
+           WIFSTOPPED(status));
+    // The production executable must ignore the fixture's alternate bind.
+    unsigned rival = launch("busy", "worker-1", "1", "peer-domain", shader);
+    for (int i = 0; i < 500 && !occurrences("busy", "hardware claim") &&
+                        !occurrences("other", "joined "); i++)
+      usleep(10000);
+    ASSERT(!occurrences("other", "joined ") &&
+           occurrences("busy", "hardware claim") == 1);
+    expect(rival, 2);
+    ASSERT(!kill(pids[workers[0]], SIGKILL));
+    expect(workers[0], 137);
+    wait_for("disconnected 0");
+    launch("replacement", "worker-1", "1", NULL, shader);
+    wait_label("other", "joined 1 after map 0");
+    ASSERT(occurrences("other", "joined ") == 1 && matches("joined ") == 1);
+    cleanup();
+    goto passed;
+  }
   if (members) {
     expect(launch("alias", "alias", "1", NULL, shader), 2);
     ASSERT(matches("reject shared-key") == 1);
@@ -423,7 +456,7 @@ static void run(const char *name, int rejoin, int stale) {
            WIFSTOPPED(status) && WSTOPSIG(status) == SIGSTOP);
   }
   if (!strcmp(name, "same-boot")) {
-    expect(launch("1", "worker-1", "1", NULL, shader), 2);
+    expect(launch("1", "worker-1", "1", "peer-domain", shader), 2);
     wait_for("reject boot");
     ASSERT(matches("joined ") == 1 && matches("reject ") == 1);
     ASSERT(!matches("\"map\":") && !matches("\"verified\":"));
@@ -782,6 +815,8 @@ int main(int argc, char **argv) {
   if (argc == 5) {
     bin = "./pool-net";
     shader = "-";
+    run("exclusive", 0, 0);
+    bin = "./pool-net-inject";
     run("same-boot", 0, 0);
     return 0;
   }

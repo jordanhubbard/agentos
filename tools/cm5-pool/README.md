@@ -367,6 +367,22 @@ See the [software results](../../docs/qualification/dec25/cm5-field/).
 
 ## Worker admission
 
+Run one trusted Linux network namespace per board for v3dv. Before
+probing, each MPI or TLS worker [claims that namespace](../../docs/qualification/dec26/cm5-claim/)
+with an abstract Unix stream socket named `@agentos.cm5.compute`
+(`@` denotes the leading zero byte). It never listens or carries data.
+CPU-only v3dv jobs use the same claim. Keep provisioning and worker
+versions consistent across coordinators. Decommission older workers
+before relying on exclusion. Software workers do not participate.
+
+On `hardware claim unavailable`, check local worker and tile lifetimes
+and socket resource limits. A stopped worker still holds its claim.
+Only retry after the previous owner and all its children have exited.
+There is no stale file to remove. Run the host admission tests separately
+from active jobs. This cooperative rule cannot exclude untrusted local
+programs, other network namespaces, or software workers from the CPUs
+or GPU. A local process can prevent admission by binding first.
+
 Each network worker checks its local resources before connecting, including
 on rejoin. MPI ranks combine their readiness with MPI_MIN before rank zero
 enters the application. A disposable [child](launch.c) uses the same

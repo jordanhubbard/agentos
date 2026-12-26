@@ -9,7 +9,9 @@ enum {
   POOL_CORES = 4,
   POOL_MAX_CHUNK = 65535,
   POOL_TILES = 24,
-  WORK_FD = 3
+  WORK_FD = 3,
+  // Only hardware-profile children inherit the supervisor's board claim.
+  CLAIM_FD = 4
 };
 enum { MAP, OFFSET, LENGTH, ATTEMPT, HEADER_WORDS };
 // Completion word after the header. Only zero carries result words.
@@ -27,6 +29,8 @@ struct work_page {
   uint32_t data[POOL_MAX_CHUNK];
 };
 int compute_tile(void);
+// One trusted supervisor per job. Hardware readiness takes an exclusive
+// claim in this Linux network namespace until the last holder exits.
 int worker_ready(enum pool_mode mode, const uint32_t *shader,
                  uint32_t shader_bytes);
 

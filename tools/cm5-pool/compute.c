@@ -2,6 +2,7 @@
 #define _GNU_SOURCE
 #include "pool.h"
 #include "worker.h"
+#include <fcntl.h>
 #include <omp.h>
 #include <sched.h>
 #include <signal.h>
@@ -266,6 +267,10 @@ int compute_tile(void) {
           offset <= POOL_NODES * POOL_MAX_CHUNK - n);
   REQUIRE(page->stage == CPU_ONLY || page->stage == CPU_THEN_COMPUTE);
   REQUIRE(page->mode == POOL_SOFTWARE || page->mode == POOL_V3DV);
+  // The spawn action deliberately passed this descriptor through one
+  // exec. Do not let another executable retain it after the tile exits.
+  if (page->mode == POOL_V3DV)
+    REQUIRE(fcntl(CLAIM_FD, F_SETFD, FD_CLOEXEC) == 0);
   cpu_set_t masks[POOL_CORES];
   int assignment[POOL_CORES];
   unsigned workers = 0;

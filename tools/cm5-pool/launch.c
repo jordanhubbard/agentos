@@ -3,15 +3,19 @@
 #include "pool.h"
 #include "worker.h"
 #include <errno.h>
+#include <fcntl.h>
 #include <poll.h>
 #include <signal.h>
 #include <spawn.h>
+#include <stddef.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
 #include <sys/pidfd.h>
+#include <sys/socket.h>
+#include <sys/un.h>
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
@@ -25,6 +29,34 @@ extern char **environ;
   } while (0)
 
 enum { EXEC_MS = 15000, REAP_MS = 2000 };
+
+// Both MPI and TLS run one supervisor per worker process. An abstract
+// bind is atomic, needs no writable lock directory, and has no listener.
+// Keep the name independent of job, executable version and credentials.
+static int claim = -1;
+static int claim_board(void) {
+  if (claim >= 0)
+    return 1;
+  static const char name[] = "\0agentos.cm5.compute";
+  struct sockaddr_un addr = {.sun_family = AF_UNIX};
+  memcpy(addr.sun_path, name, sizeof(name) - 1);
+#ifdef CM5_POOL_TEST
+  // Exercise the coordinator's independent boot-ID check with a second
+  // local admission domain. Only the fault-injection binary has this path.
+  const char *fault = getenv("CM5_SUPERVISOR_FAULT");
+  if (fault && !strcmp(fault, "peer-domain"))
+    addr.sun_path[1] = 'X';
+#endif
+  int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+  if (fd < 0)
+    return 0;
+  if (!bind(fd, (struct sockaddr *)&addr,
+            offsetof(struct sockaddr_un, sun_path) + sizeof(name) - 1))
+    claim = fcntl(fd, F_DUPFD_CLOEXEC, CLAIM_FD + 1);
+  close(fd);
+  return claim >= 0;
+}
+
 static int64_t monotonic_ms(void) {
   struct timespec ts;
   REQUIRE(!clock_gettime(CLOCK_MONOTONIC, &ts));
@@ -54,7 +86,13 @@ static struct child launch(const uint32_t *h, uint32_t stage,
   posix_spawn_file_actions_t actions;
   REQUIRE(!posix_spawn_file_actions_init(&actions));
   REQUIRE(!posix_spawn_file_actions_adddup2(&actions, fd, WORK_FD));
-  REQUIRE(!posix_spawn_file_actions_addclosefrom_np(&actions, WORK_FD + 1));
+  // Retain exclusion across supervisor death until this tile also exits.
+  if (mode == POOL_V3DV) {
+    REQUIRE(claim >= 0);
+    REQUIRE(!posix_spawn_file_actions_adddup2(&actions, claim, CLAIM_FD));
+  }
+  REQUIRE(!posix_spawn_file_actions_addclosefrom_np(
+      &actions, mode == POOL_V3DV ? CLAIM_FD + 1 : WORK_FD + 1));
   char *const args[] = {"cm5-tile", "--compute", NULL};
   pid_t pid;
   REQUIRE(!posix_spawn(&pid, "/proc/self/exe", &actions, NULL, args, environ));
@@ -162,6 +200,10 @@ struct child start_tile(const uint32_t *h, uint32_t stage,
 // Only the application's dedicated probe may supply pre-admission vectors.
 int worker_ready(enum pool_mode mode, const uint32_t *shader,
                  uint32_t shader_bytes) {
+  if (mode == POOL_V3DV && !claim_board()) {
+    fprintf(stderr, "hardware claim unavailable\n");
+    return 0;
+  }
   uint32_t h[HEADER_WORDS] = {[LENGTH] = POOL_MAX_CHUNK};
   struct child c = launch(h, shader_bytes ? CPU_THEN_COMPUTE : CPU_ONLY, NULL,
                           mode, shader, shader_bytes, 1);
