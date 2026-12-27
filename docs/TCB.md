@@ -3191,6 +3191,15 @@ new authenticated connections. Closure can race a delayed grant. The
 service loop orders the two requests and the quorum preserves the
 terminal grant or cancellation record. Until both closures and readbacks
 succeed, treat both resources as uncertain. No timeout proves withdrawal.
+The [closure reconciliation lab](qualification/dec26/closure-partition/)
+can lose a reply after the service commits or lose management access
+before the service receives a command. It checks both grants in a
+read-only etcd transaction under the existing trusted operator identity.
+It still needs authenticated service status and the services' own
+conditional transitions. These observations occur at different times.
+A partitioned service can keep exercising an earlier grant while its
+peer has already closed. Keep the workload quarantined through any
+disagreement or unreachable resource.
 A privileged host can forge the local release indication, inspect
 traffic and change VM state. No tenant receives that access, and no
 formal assurance is claimed for these services or the configuration.

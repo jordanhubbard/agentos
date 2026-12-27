@@ -557,9 +557,18 @@ pub(super) fn test(run: &Run, mut store: Cluster, disk: &Path, order: [&str; 2])
                     live::check_quarantine(run, &links, &store, [&storage, &network], &new)?;
                 } else if matches!(fault.as_str(), "retire" | "observed" | "uncertain")
                     || fault.starts_with("missing-")
+                    || fault.starts_with("partition-")
                     || delayed.is_some()
                 {
-                    live::retire(run, &links, [&storage, &network], &new, delayed)?;
+                    live::retire(
+                        run,
+                        &links,
+                        &store,
+                        [&mut storage, &mut network],
+                        &new,
+                        delayed,
+                        fault.strip_prefix("partition-"),
+                    )?;
                 }
                 let report =
                     live::interrupted(run, &links, &store, [&storage, &network], child, &fault)?;
