@@ -180,6 +180,37 @@ fn runner(rows: &[Value]) -> Result<Option<&str>> {
     Ok(Some(digest))
 }
 
+// The same runner and images can use either election profile. Missing
+// timing is valid only when the whole series predates admission records.
+fn voter_timing(rows: &[Value]) -> Result<Option<u64>> {
+    let mut timing = rows
+        .iter()
+        .filter(|v| v["phase"] == "live-voter-timing")
+        .peekable();
+    if timing.peek().is_none() {
+        ensure!(
+            !rows
+                .iter()
+                .any(|v| v["phase"] == "remote-replay" && v.get("source_admission").is_some()),
+            "missing live voter timing"
+        );
+        return Ok(None);
+    }
+    let heartbeat = number(&timing.peek().unwrap()["heartbeat_ms"])?;
+    ensure!(matches!(heartbeat, 50 | 100));
+    for i in 0..3 {
+        let v = timing.next().context("missing voter")?;
+        ensure!(
+            v["name"] == format!("n{i}")
+                && v["heartbeat_ms"] == heartbeat
+                && v["election_ms"] == 10 * heartbeat,
+            "inconsistent live voter timing"
+        );
+    }
+    ensure!(timing.next().is_none(), "extra voter timing");
+    Ok(Some(heartbeat))
+}
+
 pub(super) fn same_profile(pairs: &[PathBuf]) -> Result<Option<String>> {
     let manifests = pairs
         .iter()
@@ -196,9 +227,15 @@ pub(super) fn same_profile(pairs: &[PathBuf]) -> Result<Option<String>> {
     // Keep them separate even when all management input hashes match.
     let mut previous = None;
     let mut baseline = None;
+    let mut timing = None;
     let mut inputs = None;
     for (dir, text) in pairs.iter().step_by(2).zip(&manifests) {
         let rows = events(dir)?;
+        let current_timing = voter_timing(&rows)?;
+        ensure!(
+            *timing.get_or_insert(current_timing) == current_timing,
+            "mixed live voter timing"
+        );
         let current = bound_inputs(text, &rows)?;
         ensure!(
             inputs.get_or_insert_with(|| current.clone()) == &current,
@@ -420,16 +457,12 @@ fn admission(rows: &[Value]) -> Result<()> {
         return Ok(());
     }
     ensure!(replay["source_admission"] == true && stages.len() == 9);
-    let heartbeat = number(&stages[0]["heartbeat_ms"])?;
-    ensure!(matches!(heartbeat, 50 | 100));
-    for (i, v) in stages[..3].iter().enumerate() {
-        ensure!(
-            v["phase"] == "live-voter-timing"
-                && v["name"] == format!("n{i}")
-                && v["heartbeat_ms"] == heartbeat
-                && v["election_ms"] == 10 * heartbeat
-        );
-    }
+    ensure!(
+        voter_timing(rows)?.is_some()
+            && stages[..3]
+                .iter()
+                .all(|v| v["phase"] == "live-voter-timing")
+    );
     ensure!(
         stages[3]["phase"] == "election"
             && stages[4]["phase"] == "leader-replaced"
@@ -862,6 +895,34 @@ mod tests {
                 .join("\n");
             assert!(bound_inputs(&missing, &records(&missing)).is_err());
         }
+        Ok(())
+    }
+
+    #[test]
+    fn reject_mixed_voter_profiles() -> Result<()> {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../docs/qualification/dec27/live-election-contact");
+        let mut pairs = Vec::new();
+        for name in ["one-storage", "one-network", "two-storage"] {
+            let dir = root.join(format!("trial-{name}"));
+            pairs.extend([dir.clone(), dir.join("guest")]);
+        }
+        same_profile(&pairs)?;
+        pairs[2] = root.join("trial-control-network");
+        pairs[3] = pairs[2].join("guest");
+        assert_eq!(
+            same_profile(&pairs).unwrap_err().to_string(),
+            "mixed live voter timing"
+        );
+        let mut rows = events(&pairs[0])?;
+        let i = rows
+            .iter()
+            .position(|v| v["phase"] == "live-voter-timing")
+            .unwrap();
+        rows.insert(i, rows[i].clone());
+        assert!(voter_timing(&rows).is_err());
+        rows.retain(|v| v["phase"] != "live-voter-timing");
+        assert!(voter_timing(&rows).is_err());
         Ok(())
     }
 
