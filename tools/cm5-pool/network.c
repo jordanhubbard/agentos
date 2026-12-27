@@ -1147,6 +1147,17 @@ int main(int argc, char **argv) {
   signal(SIGPIPE, SIG_IGN);
   setvbuf(stdout, NULL, _IOLBF, 0);
   setup(argv[4], argv[5], argv[6]);
+  const char *state = getenv("CM5_CRL_STATE");
+  if (state && (server || identity.version != SYNC_WIRE_VERSION ||
+                !policy_restore(state, SSL_CTX_get_cert_store(context),
+                                SSL_CTX_get0_certificate(context)))) {
+    fprintf(stderr, "worker policy state rejected before startup\n");
+    exit(2);
+  }
+  if (state)
+    printf("CM5_STATE restored local %llu received %llu\n",
+           (unsigned long long)latest.number,
+           (unsigned long long)received_revision.number);
   if (!revocation_allowed(SSL_CTX_get_cert_store(context),
                           SSL_CTX_get0_certificate(context), NULL)) {
     // At startup only an authenticated local withdrawal can set latest

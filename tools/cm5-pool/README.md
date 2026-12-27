@@ -365,6 +365,42 @@ Run `make -j6 qualification-cm5-six-sync` with the six-VMM prerequisites
 and a fresh private CM5_LAB. Use `make GUEST_OS=none qualification-cm5-six-sync-replay`
 to verify the [captured pair](../../docs/qualification/dec26/cm5-sync/).
 
+### Preserve worker policy across restarts
+
+By default a restarted worker forgets the delivered list. For a version
+3 worker on persistent Linux storage, give its supervisor a dedicated
+directory per identity and issuer under a trusted parent. Require local
+locking, atomic rename and file and directory fsync. For **first enrollment
+only**, with the worker stopped and CM5_CRL already set to an independently
+verified current full DER list, run as the supervisor account.
+
+    export CM5_CRL_SYNC=1
+    export CM5_CRL_STATE=/var/lib/agentos/worker-0/policy
+    mkdir -m 700 -- "$CM5_CRL_STATE" &&
+      install -m 600 -- "$CM5_CRL" "$CM5_CRL_STATE/local.der" &&
+      install -m 600 -- "$CM5_CRL" "$CM5_CRL_STATE/received.der" &&
+      sync -f "$CM5_CRL_STATE"
+
+Require all steps to succeed. Keep the three variables in the worker
+service configuration. Do not set CM5_CRL_STATE on the coordinator.
+Keep CM5_CRL outside this directory and update it independently. Never
+share or link the copies. The supervisor locks the directory for its
+lifetime, verifies both signed snapshots on startup and reports their
+restored numbers before checking the current operator file. Each advance
+is staged as policy.pending, synced, renamed and synced before proceeding.
+Authenticated withdrawals are recorded even when they deny execution.
+
+On a storage error, pending file, stale snapshot or mismatch, stop the
+service and preserve the directory. Check lock ownership and clock,
+reconcile both revisions and any partial publication with the issuer's
+authoritative history, and provision a fresh private directory with a
+current signed list covering every advance. Refresh the operator file
+and coordinator to match before restarting. Keep the worker offline
+if freshness is uncertain or its identity was withdrawn. A local list
+ahead of received policy can require this recovery even on a clean boot.
+Never simply delete a pending file or disable persistence to regain access.
+See the [restart tests](../../docs/qualification/dec26/cm5-state/).
+
 ### Credential lifetime
 
 Each process checks its own leaf at startup. Peers check both leaves at
@@ -373,7 +409,7 @@ tile execution, result receipt and acceptance. Invalid policy can stop the
 job. A rejected worker can lose its tile to the existing retry path.
 Credential checks cannot undo already issued requests. A copied key
 remains usable until the corresponding certificate is denied or expires.
-Only a checkpointed coordinator preserves the highest accepted list
+A checkpointed coordinator preserves the highest accepted list
 number and digest across restarts. This includes an authenticated list
 that [revokes the coordinator itself](../../docs/qualification/dec26/cm5-local-revoke/).
 On startup it locks an existing matching job to record that denial

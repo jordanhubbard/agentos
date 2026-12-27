@@ -9,6 +9,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/file.h>
 #include <sys/prctl.h>
 #include <sys/resource.h>
 #include <sys/stat.h>
@@ -21,6 +22,7 @@ static unsigned children;
 static const char *bin, *shader, *keys, *scenario;
 static char port[12];
 static char checkpoint[4096];
+static char worker_state[4096];
 #define ASSERT(x)                                                              \
   do {                                                                         \
     if (!(x)) {                                                                \
@@ -63,19 +65,46 @@ static unsigned launch(const char *label, const char *id, const char *slot,
     unsetenv("CM5_SUPERVISOR_FAULT");
     unsetenv("CM5_CRL");
     unsetenv("CM5_CRL_SYNC");
+    unsetenv("CM5_CRL_STATE");
+    unsetenv("CM5_STOP_STAGED");
+    unsetenv("CM5_STOP_PUBLISHED");
+    unsetenv("CM5_SHORT_POLICY");
     unsetenv("CM5_BAD_LIST");
     unsetenv("CM5_BAD_ACK");
     unsetenv("CM5_TEST_DELIVERY");
     if (!strncmp(scenario, "crl-sync-", 9)) {
+      // Use the normal coordinator and workers together for the
+      // six-directory restart sequence. Only the crash tests need hooks.
+      if (!strncmp(scenario, "crl-sync-fleet-", 15)) {
+        bin = "./pool-net";
+        if (slot) {
+          char state[4096];
+          ASSERT(snprintf(state, sizeof(state), "%s/fleet-%s", keys, slot) <
+                 (int)sizeof(state));
+          ASSERT(!setenv("CM5_CRL_STATE", state, 1));
+        }
+      }
+      if (slot && !strcmp(slot, "0") && !strncmp(scenario, "crl-sync-state-", 15)) {
+        ASSERT(!setenv("CM5_CRL_STATE", worker_state, 1));
+        if (!strcmp(scenario, "crl-sync-state-short"))
+          ASSERT(!setenv("CM5_SHORT_POLICY", "1", 1));
+        if (!strcmp(scenario, "crl-sync-state-stage"))
+          ASSERT(!setenv("CM5_STOP_STAGED", "1", 1));
+        if (!strcmp(scenario, "crl-sync-state-commit"))
+          ASSERT(!setenv("CM5_STOP_PUBLISHED", "1", 1));
+      }
       if (!slot || strcmp(scenario, "crl-sync-mixed"))
         ASSERT(!setenv("CM5_CRL_SYNC", "1", 1));
       if (!strcmp(scenario, "crl-sync-corrupt"))
         ASSERT(!setenv("CM5_BAD_LIST", "1", 1));
       if (!strncmp(scenario, "crl-sync-ack-", 13))
         ASSERT(!setenv("CM5_BAD_ACK", scenario + 13, 1));
-      if (!slot && !strncmp(scenario, "crl-sync-send-", 14)) {
+      if (!slot && (!strncmp(scenario, "crl-sync-send-", 14) ||
+                    !strcmp(scenario, "crl-sync-state-withdraw"))) {
         char from[4096];
-        ASSERT(snprintf(from, sizeof(from), "%s/%s.der", keys, scenario + 14) <
+        const char *list = !strcmp(scenario, "crl-sync-state-withdraw")
+                               ? "revoked" : scenario + 14;
+        ASSERT(snprintf(from, sizeof(from), "%s/%s.der", keys, list) <
                (int)sizeof(from));
         ASSERT(!setenv("CM5_TEST_DELIVERY", from, 1));
       }
@@ -87,6 +116,8 @@ static unsigned launch(const char *label, const char *id, const char *slot,
                                ? "current.der" : "live.der";
       if (slot && !strcmp(slot, "0") && !strcmp(scenario, "crl-worker"))
         source = "live.der";
+      if (slot && !strcmp(scenario, "crl-sync-state-local"))
+        source = "revoked.der";
       ASSERT(snprintf(list, sizeof(list), "%s/%s", keys, source) <
              (int)sizeof(list));
       ASSERT(!setenv("CM5_CRL", list, 1));
