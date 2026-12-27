@@ -2256,6 +2256,15 @@ fn trial_and_events(dir: &Path, dirty: bool) -> Result<(Value, Vec<Value>)> {
         );
     }
     busy.finish(&mut row, e)?;
+    if e.get("context_step_ms").is_some() {
+        ensure!(
+            context_mode
+                && live
+                && row["live_hold"] == true
+                && source.as_deref() == Some("live-100"),
+            "context step requires a held live-100 transfer"
+        );
+    }
     if context_mode {
         row["context_retry"] = retry.finish(e)?;
         row["transactions"] = txns.finish()?;
@@ -2527,6 +2536,8 @@ fn replay_series(
                     && first["context_retry"]["paced"] == row["context_retry"]["paced"]
                     && first["context_retry"]["split"] == row["context_retry"]["split"]
                     && first["context_retry"]["drain"] == row["context_retry"]["drain"]
+                    && first["context_retry"].get("context_step_ms")
+                        == row["context_retry"].get("context_step_ms")
                     && first["clock_sampled"] == row["clock_sampled"],
                 "mixed workload series"
             );
@@ -2660,16 +2671,23 @@ fn verdict(rows: &[Value], fenced: bool) -> Result<()> {
                 .unwrap_or(0)
                 > 0
         });
+    let exercised = rows[0]["context_retry"].get("context_step_ms").is_none()
+        || rows.iter().any(|r| {
+            r["context_retry"]["context_count"]
+                .as_u64()
+                .is_some_and(|n| n > 0)
+        });
     let met = rows.iter().all(|row| row["under_limit"] == true);
     println!(
         "{}",
         json!({"functional":true,"limit_us_exclusive":LIMIT_US,
-        "retry_coverage":shortened && changed && drained,
+        "retry_coverage":shortened && changed && drained && exercised,
         "all_callbacks_under_limit":met,"trials":rows})
     );
     ensure!(shortened, "no shortened context retry exercised");
     ensure!(changed, "no changed retry wait exercised");
     ensure!(drained, "no completed drain observed");
+    ensure!(exercised, "no stepped context wait exercised");
     ensure!(met, "application deadline missed");
     ensure!(
         rows.iter()

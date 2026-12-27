@@ -57,6 +57,13 @@ pub(super) enum ContextWait {
     Paced,
     Split,
     Drain,
+    Drain11,
+}
+
+impl ContextWait {
+    pub(super) fn polls(self) -> bool {
+        matches!(self, Self::Drain | Self::Drain11)
+    }
 }
 
 // Spread repeated IRQ probes across the 100 ms scheduling period.
@@ -80,7 +87,10 @@ pub(super) struct Refusals {
 
 impl Refusals {
     pub fn delay(&mut self, plan: &CutPlan, attempt: u64, busy: bool, code: u64) -> u64 {
-        if matches!(plan.context, Some(ContextWait::Split | ContextWait::Drain)) {
+        if matches!(
+            plan.context,
+            Some(ContextWait::Split | ContextWait::Drain | ContextWait::Drain11)
+        ) {
             if busy {
                 self.block += 1;
                 return (69 * self.block).min(411);
@@ -138,6 +148,21 @@ impl CutPlan {
             }
             _ => None,
         };
+        let context = if let Some(step) = std::env::var_os("AOS_LIVE_CONTEXT_STEP") {
+            ensure!(
+                step == "11"
+                    && context == Some(ContextWait::Drain)
+                    && direct_fence
+                    && guest_clock::live()
+                    && std::env::var("AOS_FP_SOURCE_PERIOD").as_deref() == Ok("live-100")
+                    && std::env::var("AOS_LIVE_HOLD").as_deref() == Ok("1")
+                    && std::env::var_os("AOS_LIVE_RUNNER_SHA256").is_some(),
+                "AOS_LIVE_CONTEXT_STEP=11 requires a held live-100 fenced drain trial"
+            );
+            Some(ContextWait::Drain11)
+        } else {
+            context
+        };
         let (short, busy_only) = match backoff.as_deref() {
             None => (false, false),
             Some(x) if spare && x == "short" => (true, false),
@@ -161,6 +186,15 @@ impl CutPlan {
         // to the full backoff on persistent refusals.
         if let Some(policy) = self.context {
             if !busy && refusal == 11 {
+                // Count only CPU refusals. Stagger the first eight retries
+                // across the 100 ms period, then restore the long waits.
+                if policy == ContextWait::Drain11 {
+                    return if attempt <= 8 {
+                        11 * attempt
+                    } else {
+                        137 * (attempt - 8).min(3)
+                    };
+                }
                 let plateau = if policy == ContextWait::Paced { 8 } else { 3 };
                 return if attempt <= plateau {
                     23 * attempt.min(3)
@@ -1329,6 +1363,25 @@ fn context_backoff_preserves_other_waits() {
             assert_eq!(paced.delay_ms(attempt, busy, code), 137 * attempt.min(3));
             assert_eq!(plan.delay_ms(attempt, busy, code), 137 * attempt.min(3));
         }
+    }
+}
+
+#[test]
+fn drain_step_counts_only_context_refusals() {
+    let plan = CutPlan {
+        earliest: 2,
+        short: false,
+        busy_only: false,
+        context: Some(ContextWait::Drain11),
+    };
+    let mut refusals = Refusals::default();
+    assert!(plan.context.unwrap().polls());
+    assert_eq!(refusals.delay(&plan, 1, false, 12), 137);
+    for (i, expected) in [11, 22, 33, 44, 55, 66, 77, 88, 137, 274, 411]
+        .into_iter()
+        .enumerate()
+    {
+        assert_eq!(refusals.delay(&plan, i as u64 + 2, false, 11), expected);
     }
 }
 
