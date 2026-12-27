@@ -181,14 +181,15 @@ static void writer(void)
 // response cannot reopen the previous epoch.
 static int transition(unsigned step)
 {
-    // Retire only a consumed live grant. Close locally before etcd so
-    // even an uncertain transaction outcome cannot resume service.
+    // Serialize cancellation with grants on this same loop. A late
+    // grant requires version zero, so it cannot pass a cancellation.
     int retire = live_io && step == 5;
+    int cancel = retire && active == 0;
     int seal = step == 0;
     unsigned epoch = retire ? 2 : (seal ? 1 : step);
     const char *key = roles[role];
     if (seal || retire) {
-        if (active != epoch)
+        if (!cancel && active != epoch)
             return 0;
         active = 0;
         memset(record, 0, sizeof record);
@@ -200,7 +201,13 @@ static int transition(unsigned step)
     FILE *f = begin_txn(&tx);
     fprintf(f, "value(\"owner\") = \"%s-%u\"\nvalue(\"start/%u\") = \"%s-%u\"\n", id, epoch, epoch,
             id, epoch);
-    if (retire) {
+    if (cancel) {
+        fprintf(f, "version(\"grant/%s/2\") = \"0\"\nversion(\"validation/2\") = \"1\"\n"
+                   "value(\"validation/2\") = \"%s-2-%u-ready\"\n"
+                   "value(\"storage\") = \"%s-1-beta\"\nvalue(\"network\") = \"%s-1-beta-%u\"\n"
+                   "\nput grant/%s/2 %s-cancelled",
+                key, id, port, id, id, port, key, id);
+    } else if (retire) {
         fprintf(f, "version(\"grant/%s/2\") = \"1\"\nvalue(\"grant/%s/2\") = \"%s\"\n"
                    "value(\"validation/2\") = \"%s-2-%u-ready\"\n\nput grant/%s/2 %s-retired",
                 key, key, id, id, port, key, id);
@@ -300,7 +307,7 @@ static void server(void)
 // One preconnected SSH client per service. Only the server can issue
 // a withdrawal proof or consume an epoch grant. Losing stdin leaves
 // the resource at its last committed step.
-static void step(unsigned op, const char *expected)
+static int request_step(unsigned op)
 {
     int fd = local();
     char buf[64];
@@ -309,8 +316,11 @@ static void step(unsigned op, const char *expected)
         err(1, "control");
     ssize_t n = read(fd, buf, sizeof buf);
     close(fd);
-    if (n != (ssize_t)strlen(expected) || memcmp(buf, expected, n))
-        errx(1, "unexpected step %u", op);
+    if (n == 8 && !memcmp(buf, "applied\n", 8))
+        return 1;
+    if (n == 8 && !memcmp(buf, "refused\n", 8))
+        return 0;
+    errx(1, "invalid step response %u", op);
 }
 static void await_step(const char *message, char token)
 {
@@ -325,7 +335,8 @@ static void cutover(void)
     await_step("prepared", '-');
     unsigned query = 3, epoch, frozen;
     char state[128] = {0};
-    step(0, "applied\n");
+    if (!request_step(0))
+        errx(1, "seal refused");
     int fd = local();
     if (connect(fd, (void *)&control, sizeof control) ||
         write(fd, &query, sizeof query) != sizeof query ||
@@ -334,12 +345,10 @@ static void cutover(void)
         errx(1, "seal status");
     close(fd);
     fprintf(stderr, "sealed-next %u\n", frozen);
-    step(0, "refused\n");
-    step(1, "refused\n");
-    step(2, "refused\n");
+    if (request_step(0) || request_step(1) || request_step(2))
+        errx(1, "unexpected pre-grant transition");
     await_step("sealed", '+');
-    step(2, "applied\n");
-    puts("granted");
+    puts(request_step(2) ? "granted" : "grant refused");
 }
 
 int main(int argc, char **argv)

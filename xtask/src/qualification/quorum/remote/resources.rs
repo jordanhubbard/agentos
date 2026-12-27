@@ -309,9 +309,19 @@ impl Links {
 }
 
 fn rpc(run: &Run, node: &Machine, label: &str, args: &str, expected: &str) -> Result<()> {
+    rpc_via(run, node, node.tunnel(), label, args, expected)
+}
+
+fn rpc_via(
+    run: &Run,
+    node: &Machine,
+    mut ssh: Command,
+    label: &str,
+    args: &str,
+    expected: &str,
+) -> Result<()> {
     let name = format!("{}-{label}", node.role);
-    let mut process =
-        run.launch_query(node.tunnel().arg(format!("/bin/aos-custody {args}")), &name)?;
+    let mut process = run.launch_query(ssh.arg(format!("/bin/aos-custody {args}")), &name)?;
     process.finish(18).with_context(|| name.clone())?;
     let response = fs::read_to_string(run.dir.join(format!("{name}.log")))?;
     ensure!(
@@ -535,15 +545,15 @@ pub(super) fn test(run: &Run, mut store: Cluster, disk: &Path, order: [&str; 2])
             live::Transfer::Granted(child, frozen, promoted) => {
                 (Some(child), frozen, promoted, Some(retired))
             }
-            live::Transfer::Interrupted(child, fault) => {
+            live::Transfer::Interrupted(child, fault, delayed) => {
                 if fault == "volume" {
                     decide(run, &arbiter, "quarantine-replay", &id, 2, service, false)?;
                 }
                 arbiter.crash(run)?;
                 if fault == "volume" {
                     live::check_quarantine(run, &links, &store, [&storage, &network], &new)?;
-                } else if fault == "retire" {
-                    live::retire(run, &links, [&storage, &network], &new)?;
+                } else if fault == "retire" || delayed.is_some() {
+                    live::retire(run, &links, [&storage, &network], &new, delayed)?;
                 }
                 let report =
                     live::interrupted(run, &links, &store, [&storage, &network], child, &fault)?;

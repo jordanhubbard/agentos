@@ -35,6 +35,8 @@ fn validate(rows: &[Value], guest: &[Value], point: &str, stream: bool) -> Resul
         "after" => (2, 2, "storage", 7),
         "retire-storage" => (2, 0, "storage", 7),
         "retire-network" => (2, 0, "network", 7),
+        "partial-storage" => (2, 0, "storage", 6),
+        "partial-network" => (2, 0, "network", 6),
         "volume-storage" => (1, 0, "storage", 3),
         "volume-network" => (1, 0, "network", 3),
         _ => anyhow::bail!("unknown point"),
@@ -44,13 +46,14 @@ fn validate(rows: &[Value], guest: &[Value], point: &str, stream: bool) -> Resul
     } else {
         "storage"
     };
+    let partial = point.starts_with("partial-");
     let expected = [
         (first, "sealed"),
         ("arbiter", "partial refused"),
         (second, "sealed"),
         ("arbiter", "ownership committed"),
         ("beta", "start permitted"),
-        ("storage", "granted"),
+        (if partial { first } else { "storage" }, "granted"),
         ("network", "granted"),
     ];
     let cut = unique(rows, json!({"phase":"remote-cut"}))?;
@@ -70,7 +73,7 @@ fn validate(rows: &[Value], guest: &[Value], point: &str, stream: bool) -> Resul
         .iter()
         .skip_while(|r| r["phase"] != "remote-cut")
         .skip(1);
-    let retired = point.starts_with("retire-");
+    let retired = partial || point.starts_with("retire-");
     for (role, reply) in &expected[..steps] {
         if retired && *reply == "ownership committed" {
             let approval = sequence.next().context("missing validation")?;
@@ -129,6 +132,14 @@ fn validate(rows: &[Value], guest: &[Value], point: &str, stream: bool) -> Resul
                 unique(rows, json!({"role":role,"action":action}))?;
             }
         }
+        if partial {
+            let late = sequence.next().context("missing delayed grant")?;
+            ensure!(
+                late["phase"] == "live-barrier"
+                    && late["role"] == second
+                    && late["reply"] == "grant refused"
+            );
+        }
         unique(
             rows,
             json!({"phase":"quarantine-confirmed","writers":0,"publication":false}),
@@ -177,7 +188,9 @@ fn validate(rows: &[Value], guest: &[Value], point: &str, stream: bool) -> Resul
         ("grant/storage/2", id.to_owned()),
         ("grant/network/2", id.to_owned()),
     ] {
-        let value = if retired && key.starts_with("grant/") {
+        let value = if partial && key == format!("grant/{second}/2") {
+            format!("{id}-cancelled")
+        } else if retired && key.starts_with("grant/") {
             format!("{id}-retired")
         } else {
             value
@@ -272,7 +285,7 @@ fn validate(rows: &[Value], guest: &[Value], point: &str, stream: bool) -> Resul
         )?;
         unique(
             rows,
-            json!({"phase":"interrupted","fault":"retire","active":0,"owner":2,"source_sha256":hash}),
+            json!({"phase":"interrupted","fault":if partial {point} else {"retire"},"active":0,"owner":2,"source_sha256":hash}),
         )?;
     }
     Ok(id.to_owned())
@@ -280,9 +293,19 @@ fn validate(rows: &[Value], guest: &[Value], point: &str, stream: bool) -> Resul
 
 #[test]
 fn retire_after_arbiter_loss() -> Result<()> {
+    check_retirement("grant-retirement", "retire")
+}
+
+#[test]
+fn cancel_unconsumed_grant_after_arbiter_loss() -> Result<()> {
+    check_retirement("partial-grants", "partial")
+}
+
+fn check_retirement(archive: &str, kind: &str) -> Result<()> {
     use sha2::{Digest, Sha256};
-    let base =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/dec26/grant-retirement");
+    let base = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../docs/qualification/dec26")
+        .join(archive);
     let mut ids = BTreeSet::new();
     for first in ["storage", "network"] {
         let dir = base.join(first);
@@ -301,9 +324,42 @@ fn retire_after_arbiter_loss() -> Result<()> {
             "different resource inputs"
         );
         let guest = events(&dir.join("guest"))?;
-        let mode = format!("retire-{first}");
+        let mode = format!("{kind}-{first}");
         let check = |r: &[Value], g: &[Value]| validate(r, g, &mode, false);
-        ensure!(ids.insert(check(&rows, &guest)?));
+        let instance = check(&rows, &guest)?;
+        if kind == "partial" {
+            for role in ["storage", "network"] {
+                let transcript = fs::read_to_string(dir.join(format!("live-{role}.log")))?;
+                let expected = if role == first {
+                    "granted"
+                } else {
+                    "grant refused"
+                };
+                ensure!(transcript == format!("prepared\nsealed\n{expected}\n"));
+                let replies: Vec<_> = rows
+                    .iter()
+                    .filter(|r| r["phase"] == "live-barrier" && r["role"] == role)
+                    .map(|r| r["reply"].as_str().unwrap_or_default())
+                    .collect();
+                ensure!(replies == ["prepared", "sealed", expected]);
+            }
+            let mut late = rows.clone();
+            let index = late
+                .iter()
+                .position(|r| r["reply"] == "grant refused")
+                .context("late denial")?;
+            late[index]["reply"] = json!("granted");
+            assert!(check(&late, &guest).is_err());
+            late.remove(index);
+            assert!(check(&late, &guest).is_err());
+            let mut wrong = rows.clone();
+            wrong
+                .iter_mut()
+                .find(|r| r["value"] == format!("{instance}-cancelled"))
+                .context("no cancellation")?["value"] = json!(format!("{instance}-retired"));
+            assert!(check(&wrong, &guest).is_err());
+        }
+        ensure!(ids.insert(instance));
         for (path, pass) in [
             (dir.join("result.json"), true),
             (dir.join("guest/result.json"), false),
@@ -318,7 +374,12 @@ fn retire_after_arbiter_loss() -> Result<()> {
                 ensure!(
                     result["evidence"]["active"] == 0
                         && result["evidence"]["owner"] == 2
-                        && result["evidence"]["fault"] == "retire"
+                        && result["evidence"]["fault"]
+                            == if kind == "partial" {
+                                mode.as_str()
+                            } else {
+                                "retire"
+                            }
                         && result["evidence"]["source_sha256"]
                             == unique(&rows, json!({"phase":"interrupted-volume"}))?["sha256"]
                 );
