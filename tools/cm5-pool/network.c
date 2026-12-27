@@ -196,6 +196,9 @@ static void require_current(SSL *s, const char *operation) {
     exit(2);
   }
   if (!allowed_session(s)) {
+#ifdef CM5_ARM_ROTATE
+    fprintf(stderr, "CM5_REFRESH denied %llu\n", (unsigned long long)latest.number);
+#endif
     fprintf(stderr, "revocation policy denied before %s\n", operation);
     exit(2);
   }
@@ -648,6 +651,16 @@ static void progress(struct work_queue *q, unsigned i, const uint32_t *input,
             raise(SIGSTOP);
           }
 #endif
+#ifdef CM5_ARM_ROTATE
+          // The private ARM lab stages a second signed list in the
+          // coordinator initramfs only. Replace it while output is private.
+          bool rotate = i == 2 && generation == 1 && latest.number == 16;
+          if (rotate) {
+            CHECK(!s->h[ATTEMPT] && !rename("/keys/next.der", crl_path));
+            printf("CM5_REFRESH verified %u %u %u %u\n", i, generation,
+                   s->h[OFFSET], s->h[LENGTH]);
+          }
+#endif
           require_current(p->tls, "acceptance");
           // The callback and policy refresh run synchronously. A complete
           // reply can expire while both still have private scratch data.
@@ -660,6 +673,13 @@ static void progress(struct work_queue *q, unsigned i, const uint32_t *input,
           memcpy(output + s->h[OFFSET], p->reply + HEADER_WORDS + 1,
                  need - header);
           checkpoint_save(s->h, output);
+#ifdef CM5_ARM_ROTATE
+          if (rotate) {
+            CHECK(latest.number == 17);
+            printf("CM5_REFRESH accepted %u %u %u %u 17\n", i, generation,
+                   s->h[OFFSET], s->h[LENGTH]);
+          }
+#endif
 #ifdef CM5_POOL_TEST
           if (generation == 5 && q->done == 2 &&
               getenv("CM5_CRASH_COORDINATOR"))
