@@ -1,0 +1,6 @@
+Retain the one-lane shader and assemble a 64-lane variant only for
+Mandelbrot VMM and QEMU guest tests. Guard all lanes before buffer
+access using the bound descriptor range. Reject any mismatch in 65,535
+probe outputs and 196,608 pixels. Require 24 useful dispatches or
+exactly 25 with one lost response, no relaxation of limits. Preserve
+previous failures. Exercise all four scenarios in one run.

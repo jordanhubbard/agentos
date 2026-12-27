@@ -1,0 +1,137 @@
+verify OK
+crlNumber=0x10
+verify OK
+crlNumber=0x11
+verify OK
+crlNumber=0x12
+CM5 QEMU 2 taskset -c 4,5
+CM5 QEMU 0 taskset -c 0,1
+CM5 QEMU 1 taskset -c 2,3
+CM5 QEMU 3 taskset -c 6,7
+CM5 QEMU 4 taskset -c 8,9
+CM5 QEMU 5 taskset -c 10,11
+CM5 QEMU 6 taskset -c 12-15
+Pass 1: Checking inodes, blocks, and sizes
+Pass 2: Checking directory structure
+Pass 3: Checking directory connectivity
+Pass 4: Checking reference counts
+Pass 5: Checking group summary information
+/tmp/cm5-arm.Qayw673J/worker-0.raw: 14/4096 files (0.0% non-contiguous), 270/4096 blocks
+Pass 1: Checking inodes, blocks, and sizes
+Pass 2: Checking directory structure
+Pass 3: Checking directory connectivity
+Pass 4: Checking reference counts
+Pass 5: Checking group summary information
+/tmp/cm5-arm.Qayw673J/worker-1.raw: 14/4096 files (0.0% non-contiguous), 270/4096 blocks
+Pass 1: Checking inodes, blocks, and sizes
+Pass 2: Checking directory structure
+Pass 3: Checking directory connectivity
+Pass 4: Checking reference counts
+Pass 5: Checking group summary information
+/tmp/cm5-arm.Qayw673J/worker-2.raw: 14/4096 files (0.0% non-contiguous), 270/4096 blocks
+Pass 1: Checking inodes, blocks, and sizes
+Pass 2: Checking directory structure
+Pass 3: Checking directory connectivity
+Pass 4: Checking reference counts
+Pass 5: Checking group summary information
+/tmp/cm5-arm.Qayw673J/worker-3.raw: 14/4096 files (0.0% non-contiguous), 270/4096 blocks
+Pass 1: Checking inodes, blocks, and sizes
+Pass 2: Checking directory structure
+Pass 3: Checking directory connectivity
+Pass 4: Checking reference counts
+Pass 5: Checking group summary information
+/tmp/cm5-arm.Qayw673J/worker-4.raw: 14/4096 files (0.0% non-contiguous), 270/4096 blocks
+Pass 1: Checking inodes, blocks, and sizes
+Pass 2: Checking directory structure
+Pass 3: Checking directory connectivity
+Pass 4: Checking reference counts
+Pass 5: Checking group summary information
+/tmp/cm5-arm.Qayw673J/worker-5.raw: 14/4096 files (0.0% non-contiguous), 270/4096 blocks
+CM5 QEMU 2 taskset -c 4,5
+CM5 QEMU 0 taskset -c 0,1
+CM5 QEMU 1 taskset -c 2,3
+CM5 QEMU 3 taskset -c 6,7
+CM5 QEMU 4 taskset -c 8,9
+CM5 QEMU 5 taskset -c 10,11
+CM5 QEMU 6 taskset -c 12-15
+Pass 1: Checking inodes, blocks, and sizes
+Pass 2: Checking directory structure
+Pass 3: Checking directory connectivity
+Pass 4: Checking reference counts
+Pass 5: Checking group summary information
+/tmp/cm5-arm.Qayw673J/worker-0.raw: 14/4096 files (0.0% non-contiguous), 270/4096 blocks
+Pass 1: Checking inodes, blocks, and sizes
+Pass 2: Checking directory structure
+Pass 3: Checking directory connectivity
+Pass 4: Checking reference counts
+Pass 5: Checking group summary information
+/tmp/cm5-arm.Qayw673J/worker-1.raw: 14/4096 files (0.0% non-contiguous), 270/4096 blocks
+Pass 1: Checking inodes, blocks, and sizes
+Pass 2: Checking directory structure
+Pass 3: Checking directory connectivity
+Pass 4: Checking reference counts
+Pass 5: Checking group summary information
+/tmp/cm5-arm.Qayw673J/worker-2.raw: 14/4096 files (0.0% non-contiguous), 270/4096 blocks
+Pass 1: Checking inodes, blocks, and sizes
+Pass 2: Checking directory structure
+Pass 3: Checking directory connectivity
+Pass 4: Checking reference counts
+Pass 5: Checking group summary information
+/tmp/cm5-arm.Qayw673J/worker-3.raw: 14/4096 files (0.0% non-contiguous), 270/4096 blocks
+Pass 1: Checking inodes, blocks, and sizes
+Pass 2: Checking directory structure
+Pass 3: Checking directory connectivity
+Pass 4: Checking reference counts
+Pass 5: Checking group summary information
+/tmp/cm5-arm.Qayw673J/worker-4.raw: 14/4096 files (0.0% non-contiguous), 270/4096 blocks
+Pass 1: Checking inodes, blocks, and sizes
+Pass 2: Checking directory structure
+Pass 3: Checking directory connectivity
+Pass 4: Checking reference counts
+Pass 5: Checking group summary information
+/tmp/cm5-arm.Qayw673J/worker-5.raw: 14/4096 files (0.0% non-contiguous), 270/4096 blocks
+CM5 QEMU 2 taskset -c 4,5
+CM5 QEMU 0 taskset -c 0,1
+CM5 QEMU 1 taskset -c 2,3
+CM5 QEMU 3 taskset -c 6,7
+CM5 QEMU 4 taskset -c 8,9
+CM5 QEMU 5 taskset -c 10,11
+CM5 QEMU 6 taskset -c 12-15
+Pass 1: Checking inodes, blocks, and sizes
+Pass 2: Checking directory structure
+Pass 3: Checking directory connectivity
+Pass 4: Checking reference counts
+Pass 5: Checking group summary information
+/tmp/cm5-arm.Qayw673J/worker-0.raw: 14/4096 files (0.0% non-contiguous), 270/4096 blocks
+Pass 1: Checking inodes, blocks, and sizes
+Pass 2: Checking directory structure
+Pass 3: Checking directory connectivity
+Pass 4: Checking reference counts
+Pass 5: Checking group summary information
+/tmp/cm5-arm.Qayw673J/worker-1.raw: 14/4096 files (0.0% non-contiguous), 270/4096 blocks
+Pass 1: Checking inodes, blocks, and sizes
+Pass 2: Checking directory structure
+Pass 3: Checking directory connectivity
+Pass 4: Checking reference counts
+Pass 5: Checking group summary information
+/tmp/cm5-arm.Qayw673J/worker-2.raw: 14/4096 files (0.0% non-contiguous), 270/4096 blocks
+Pass 1: Checking inodes, blocks, and sizes
+Pass 2: Checking directory structure
+Pass 3: Checking directory connectivity
+Pass 4: Checking reference counts
+Pass 5: Checking group summary information
+/tmp/cm5-arm.Qayw673J/worker-3.raw: 14/4096 files (0.0% non-contiguous), 270/4096 blocks
+Pass 1: Checking inodes, blocks, and sizes
+Pass 2: Checking directory structure
+Pass 3: Checking directory connectivity
+Pass 4: Checking reference counts
+Pass 5: Checking group summary information
+/tmp/cm5-arm.Qayw673J/worker-4.raw: 14/4096 files (0.0% non-contiguous), 270/4096 blocks
+Pass 1: Checking inodes, blocks, and sizes
+Pass 2: Checking directory structure
+Pass 3: Checking directory connectivity
+Pass 4: Checking reference counts
+Pass 5: Checking group summary information
+/tmp/cm5-arm.Qayw673J/worker-5.raw: 14/4096 files (0.0% non-contiguous), 270/4096 blocks
+test replay_disk ... ok
+{"scenario":"six-disk","boots":21,"workers":6,"maps":[6,0,6],"passed":true}

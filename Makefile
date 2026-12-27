@@ -1330,6 +1330,8 @@ test-guest-scheduling-host:
 	@mkdir -p $(BUILD_TMP_DIR)
 	$(CC) -std=c11 -Wall -Wextra -Werror -I tests/platform/scheduling-stubs -I platform/include -iquote kernel/agentos-root-task/include tests/platform/test_guest_scheduling.c -o $(BUILD_TMP_DIR)/test_guest_scheduling
 	@$(BUILD_TMP_DIR)/test_guest_scheduling
+	$(CC) -DAGENTOS_CM5_WORKER_SPLIT=1 -std=c11 -Wall -Wextra -Werror -I tests/platform/scheduling-stubs -I platform/include -iquote kernel/agentos-root-task/include tests/platform/test_guest_scheduling.c -o $(BUILD_TMP_DIR)/test_guest_scheduling_cm5
+	@$(BUILD_TMP_DIR)/test_guest_scheduling_cm5
 	$(CC) -DAGENTOS_RECEIVER_REFILLS=1 -std=c11 -Wall -Wextra -Werror -I tests/platform/scheduling-stubs -I platform/include -iquote kernel/agentos-root-task/include tests/platform/test_guest_scheduling.c -o $(BUILD_TMP_DIR)/test_guest_scheduling_refill
 	@$(BUILD_TMP_DIR)/test_guest_scheduling_refill
 	$(CC) -DAGENTOS_RECEIVER_REFILLS=1 -DAGENTOS_RECEIVER_GUEST40=1 -std=c11 -Wall -Wextra -Werror -I tests/platform/scheduling-stubs -I platform/include -iquote kernel/agentos-root-task/include tests/platform/test_guest_scheduling.c -o $(BUILD_TMP_DIR)/test_guest_scheduling_guest40

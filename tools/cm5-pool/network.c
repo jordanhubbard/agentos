@@ -31,7 +31,7 @@ _Static_assert(__BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__,
       exit(2);                                                                 \
     }                                                                          \
   } while (0)
-enum { WIRE_VERSION = 1, CRL_WIRE_VERSION = 2 };
+enum { WIRE_VERSION = 1, CRL_WIRE_VERSION = 2, SYNC_WIRE_VERSION = 3 };
 enum { DEADLINE = 30000, HELLO_MS = 3000, SEND_MS = 3000 };
 struct hello {
   uint32_t version, mode, slot;
@@ -196,6 +196,9 @@ static void require_current(SSL *s, const char *operation) {
     exit(2);
   }
   if (!allowed_session(s)) {
+#ifdef CM5_ARM_ROTATE
+    fprintf(stderr, "CM5_REFRESH denied %llu\n", (unsigned long long)latest.number);
+#endif
     fprintf(stderr, "revocation policy denied before %s\n", operation);
     exit(2);
   }
@@ -223,6 +226,97 @@ static bool transfer(SSL *s, void *buf, size_t bytes, bool send,
   }
   return now() < until;
 }
+// Version 3 reserves a nonzero control tag on map zero. Like the tile
+// protocol these six words use the little-endian Linux lab ABI.
+enum { LIST_TAG = 0x43524c33 };
+struct list_ack {
+  uint32_t tag, map, slot;
+  unsigned char digest[32];
+};
+_Static_assert(sizeof(struct list_ack) == 44, "policy acknowledgement layout");
+
+static void distribute_list(void) {
+  static unsigned char data[CRL_LIMIT];
+#ifdef CM5_ARM_SYNC
+  if (generation == 2)
+    CHECK(!rename("/keys/next.der", crl_path));
+#endif
+  size_t size = read_list(crl_path, data);
+  CHECK(verify_list(SSL_CTX_get_cert_store(context),
+                    SSL_CTX_get0_certificate(context), members, POOL_NODES,
+                    data, size, &latest));
+  struct crl_revision snapshot = latest;
+#ifdef CM5_POOL_TEST
+  // Exercise worker verification against a sender that substitutes
+  // another file on the authenticated channel.
+  const char *substitute = getenv("CM5_TEST_DELIVERY");
+  if (substitute) {
+    size = read_list(substitute, data);
+    CHECK(size);
+  }
+#endif
+  int64_t until = now() + DEADLINE;
+  for (unsigned i = 0; i < POOL_NODES; ++i) {
+    SSL *s = peers[i].tls;
+    uint32_t msg[] = {0, LIST_TAG, (uint32_t)size, generation, i, 0};
+    CHECK(s && transfer(s, msg, sizeof(msg), true, until) &&
+          transfer(s, data, size, true, until));
+  }
+  for (unsigned i = 0; i < POOL_NODES; ++i) {
+    SSL *s = peers[i].tls;
+    struct list_ack ack;
+    if (!transfer(s, &ack, sizeof(ack), false, until) ||
+        ack.tag != LIST_TAG || ack.map != generation || ack.slot != i ||
+        memcmp(ack.digest, snapshot.hash, sizeof(ack.digest)) || SSL_pending(s)) {
+      fprintf(stderr, "policy acknowledgement failed slot %u map %u\n", i,
+              generation);
+      exit(2);
+    }
+    require_current(s, "policy acknowledgement");
+  }
+  CHECK(latest.number == snapshot.number && now() < until);
+  printf("CM5_POLICY ready %u %llu %u\n", generation,
+         (unsigned long long)snapshot.number, POOL_NODES);
+}
+
+static void receive_list(SSL *s, const uint32_t *msg, uint32_t *map) {
+  uint32_t size = msg[LENGTH], next = msg[ATTEMPT];
+  CHECK(size && size <= CRL_LIMIT && next > *map &&
+        msg[HEADER_WORDS] == identity.slot && !msg[HEADER_WORDS + 1]);
+  int64_t until = now() + DEADLINE;
+  CHECK(transfer(s, received_list, size, false, until));
+#ifdef CM5_POOL_TEST
+  if (!identity.slot && getenv("CM5_BAD_LIST"))
+    received_list[size - 1] ^= 1;
+#endif
+  received_size = size;
+  if (!credentials_current(s) || !allowed_session(s)) {
+    fprintf(stderr, "policy rejected slot %u map %u local %llu received %llu\n",
+            identity.slot, next, (unsigned long long)latest.number,
+            (unsigned long long)received_revision.number);
+    exit(2);
+  }
+  struct list_ack ack = {.tag = LIST_TAG, .map = next, .slot = identity.slot};
+  memcpy(ack.digest, received_revision.hash, sizeof(ack.digest));
+#ifdef CM5_POOL_TEST
+  const char *fault = getenv("CM5_BAD_ACK");
+  if (!identity.slot && fault) {
+    if (!strcmp(fault, "missing"))
+      exit(2);
+    if (!strcmp(fault, "slot"))
+      ++ack.slot;
+    else if (!strcmp(fault, "map"))
+      --ack.map;
+    else
+      ack.digest[0] ^= 1;
+  }
+#endif
+  CHECK(transfer(s, &ack, sizeof(ack), true, until));
+  *map = next;
+  printf("CM5_POLICY applied %u %llu %u\n", next,
+         (unsigned long long)received_revision.number, identity.slot);
+}
+
 static void drop(SSL *s) {
   int fd = SSL_get_fd(s);
   SSL_free(s);
@@ -251,6 +345,11 @@ static void setup(const char *directory, const char *mode,
                   const char *program) {
   crl_path = getenv("CM5_CRL");
   identity.version = crl_path ? CRL_WIRE_VERSION : WIRE_VERSION;
+  const char *sync = getenv("CM5_CRL_SYNC");
+  if (sync) {
+    CHECK(crl_path && !strcmp(sync, "1"));
+    identity.version = SYNC_WIRE_VERSION;
+  }
   if (!strcmp(mode, "v3dv"))
     identity.mode = POOL_V3DV;
   else
@@ -354,6 +453,10 @@ static const char *advance_join(struct pending_join *j, struct pollfd *p) {
       goto retry;
     j->used += rc;
   }
+  // The hello must end on a record boundary. Leftover plaintext may
+  // never make the socket readable again and must not pin this slot.
+  if (SSL_pending(s))
+    return "extra-hello";
   if (!SSL_is_init_finished(s) || SSL_get_verify_result(s) != X509_V_OK ||
       !SSL_get0_peer_certificate(s))
     return "authentication";
@@ -416,11 +519,14 @@ static void join_workers(bool initial) {
   for (unsigned i = 0; i < JOIN_LIMIT; ++i)
     fds[i] = (struct pollfd){-1, POLLIN, 0};
   for (;;) {
+    bool buffered = false;
     // A welcome can precede the last join by most of the admission
-    // window. Watch existing slots too, without reading any TLS records.
+    // window. Watch existing slots too, including unsolicited replies.
     for (unsigned i = 0; i < POOL_NODES; ++i) {
       int fd = peers[i].tls ? SSL_get_fd(peers[i].tls) : -1;
-      fds[IDLE + i] = (struct pollfd){fd, POLLRDHUP, 0};
+      if (peers[i].tls && SSL_pending(peers[i].tls))
+        buffered = true;
+      fds[IDLE + i] = (struct pollfd){fd, POLLIN | POLLRDHUP, 0};
     }
     int64_t until = end;
     for (unsigned i = 0; i < JOIN_LIMIT; ++i)
@@ -428,14 +534,32 @@ static void join_workers(bool initial) {
         until = pending[i].expires;
     int64_t start = now();
     // One final nonblocking check includes a newly admitted sixth worker.
-    int wait = live < POOL_NODES && until > start ? until - start : 0;
+    int wait = !buffered && live < POOL_NODES && until > start
+                   ? until - start
+                   : 0;
     int rc = poll(fds, FD_COUNT, wait);
     if (rc < 0 && errno == EINTR)
       continue;
     CHECK(rc >= 0);
     for (unsigned i = 0; i < POOL_NODES; ++i) {
-      if (fds[IDLE + i].revents & (POLLRDHUP | POLLHUP | POLLERR | POLLNVAL)) {
-        fprintf(stderr, "disconnected %u after map %u\n", i, generation);
+      SSL *s = peers[i].tls;
+      if (!s)
+        continue;
+      short events = fds[IDLE + i].revents;
+      bool closed = events & (POLLRDHUP | POLLHUP | POLLERR | POLLNVAL);
+      bool unexpected = SSL_pending(s) > 0;
+      if (!closed && !unexpected && (events & POLLIN)) {
+        // Allow TLS control traffic. No application byte is valid
+        // until an assignment. Never wait on an idle peer here.
+        unsigned char byte;
+        ERR_clear_error();
+        int n = SSL_peek(s, &byte, 1);
+        unexpected = n > 0;
+        closed = !unexpected && SSL_get_error(s, n) != SSL_ERROR_WANT_READ;
+      }
+      if (closed || unexpected) {
+        fprintf(stderr, "%s %u after map %u\n",
+                unexpected ? "unexpected input" : "disconnected", i, generation);
         drop(peers[i].tls);
         peers[i].tls = NULL;
         --live;
@@ -499,6 +623,9 @@ static void join_workers(bool initial) {
   if (capacity || abandoned || rejected > JOIN_LIMIT)
     fprintf(stderr, "admission map=%u rejected=%u capacity=%u incomplete=%u\n",
             generation, rejected, capacity, abandoned);
+  if (initial && live != POOL_NODES)
+    fprintf(stderr, "initial admission denied live=%u rejected=%u map=%u\n",
+            live, rejected, generation);
   if (live != POOL_NODES)
     CHECK(!initial && live >= POOL_NODES - 1);
 }
@@ -593,6 +720,12 @@ static void progress(struct work_queue *q, unsigned i, const uint32_t *input,
       if (!status)
         need += s->h[LENGTH] * 4;
       if (p->used == need) {
+        // A slot has one outstanding request. Any plaintext left in
+        // this record exceeds the success payload or retry header.
+        if (SSL_pending(p->tls)) {
+          fprintf(stderr, "extra reply data slot %u map %u\n", i, generation);
+          exit(2);
+        }
         require_current(p->tls, "receipt");
         if (now() >= p->expires)
           break;
@@ -614,6 +747,16 @@ static void progress(struct work_queue *q, unsigned i, const uint32_t *input,
             raise(SIGSTOP);
           }
 #endif
+#ifdef CM5_ARM_ROTATE
+          // The private ARM lab stages a second signed list in the
+          // coordinator initramfs only. Replace it while output is private.
+          bool rotate = i == 2 && generation == 1 && latest.number == 16;
+          if (rotate) {
+            CHECK(!s->h[ATTEMPT] && !rename("/keys/next.der", crl_path));
+            printf("CM5_REFRESH verified %u %u %u %u\n", i, generation,
+                   s->h[OFFSET], s->h[LENGTH]);
+          }
+#endif
           require_current(p->tls, "acceptance");
           // The callback and policy refresh run synchronously. A complete
           // reply can expire while both still have private scratch data.
@@ -626,6 +769,13 @@ static void progress(struct work_queue *q, unsigned i, const uint32_t *input,
           memcpy(output + s->h[OFFSET], p->reply + HEADER_WORDS + 1,
                  need - header);
           checkpoint_save(s->h, output);
+#ifdef CM5_ARM_ROTATE
+          if (rotate) {
+            CHECK(latest.number == 17);
+            printf("CM5_REFRESH accepted %u %u %u %u 17\n", i, generation,
+                   s->h[OFFSET], s->h[LENGTH]);
+          }
+#endif
 #ifdef CM5_POOL_TEST
           if (generation == 5 && q->done == 2 &&
               getenv("CM5_CRASH_COORDINATOR"))
@@ -660,6 +810,8 @@ void pool_map(enum pool_stage stage, const uint32_t *input, uint32_t *output,
   if (generation)
     join_workers(false);
   CHECK(++generation);
+  if (identity.version == SYNC_WIRE_VERSION)
+    distribute_list();
   struct work_queue q;
   partition(&q, generation, count);
   checkpoint_restore(&q, stage, count, input, output, &policy, sizeof(policy),
@@ -801,6 +953,12 @@ static int worker(int fd, struct sockaddr_in *addr) {
   CHECK(handshake(s, until));
   size_t sent = 0;
 #ifdef CM5_POOL_TEST
+  if (join_fault && !strcmp(join_fault, "extra-hello")) {
+    unsigned char frame[sizeof(identity) + 1] = {0};
+    memcpy(frame, &identity, sizeof(identity));
+    CHECK(transfer(s, frame, sizeof(frame), true, until));
+    sent = sizeof(identity);
+  }
   if (join_fault && (!strcmp(join_fault, "partial-hello") ||
                      !strcmp(join_fault, "split-hello"))) {
     sent = sizeof(identity) - 1;
@@ -825,13 +983,31 @@ static int worker(int fd, struct sockaddr_in *addr) {
                  true, until));
   uint32_t welcome = 0;
   CHECK(transfer(s, &welcome, 4, false, until) && welcome == identity.version);
+#ifdef CM5_POOL_TEST
+  if (join_fault && !strcmp(join_fault, "idle-input"))
+    CHECK(transfer(s, &welcome, 1, true, until));
+#endif
   uint32_t *input = malloc(POOL_MAX_CHUNK * 4);
   CHECK(input);
   struct assignments accepted = {0};
+  uint32_t policy_map = 0;
   for (;;) {
     uint32_t msg[HEADER_WORDS + 2];
     until = now() + 120000;
-    CHECK(transfer(s, msg, sizeof(msg), false, until));
+    if (!transfer(s, msg, sizeof(msg), false, until)) {
+      fprintf(stderr, "worker %u lost request stream after map %u\n",
+              identity.slot, generation);
+      free(input);
+      drop(s);
+      return 2;
+    }
+    if (identity.version == SYNC_WIRE_VERSION) {
+      if (!msg[MAP] && msg[OFFSET] == LIST_TAG) {
+        receive_list(s, msg, &policy_map);
+        continue;
+      }
+      CHECK(!msg[MAP] || msg[MAP] == policy_map);
+    }
     const char *reason = admit_request(&accepted, msg);
     if (reason) {
       fprintf(stderr, "rejected request %s\n", reason);
@@ -888,11 +1064,32 @@ static int worker(int fd, struct sockaddr_in *addr) {
 #endif
 #ifdef CM5_POOL_TEST
     const char *fault = getenv("CM5_SUPERVISOR_FAULT");
+    if (fault && !strcmp(fault, "wrong-field") && generation == 2) {
+      CHECK(stage == CPU_THEN_COMPUTE && !msg[HEADER_WORDS] && n);
+      c.page->data[n - 1] ^= 1;
+      printf("CM5_DAMAGE %u %u %u %u %u\n", identity.slot, generation,
+             msg[OFFSET], n, msg[ATTEMPT]);
+    }
     if (fault && ((!strcmp(fault, "wrong-cpu") && generation == 1) ||
                   (!strcmp(fault, "wrong-generated") && generation == 3) ||
                   (!strcmp(fault, "wrong-compute") && generation == 5))) {
       CHECK(!msg[HEADER_WORDS]);
       c.page->data[n - 1] ^= 1;
+    }
+    if (fault && generation == 1 &&
+        (!strcmp(fault, "long-result") || !strcmp(fault, "long-retry"))) {
+      CHECK(n == 4 && !msg[HEADER_WORDS]);
+      uint32_t frame[HEADER_WORDS + 6] = {0};
+      bool retry = !strcmp(fault, "long-retry");
+      if (retry)
+        msg[HEADER_WORDS] = TILE_LATE;
+      memcpy(frame, msg, (HEADER_WORDS + 1) * 4);
+      if (!retry)
+        memcpy(frame + HEADER_WORDS + 1, c.page->data, n * 4);
+      CHECK(transfer(s, frame, (HEADER_WORDS + 1 + (retry ? 0 : n)) * 4 + 1,
+                     true, until));
+      munmap(c.page, sizeof(*c.page));
+      continue;
     }
     if (fault && generation == 5 && !strcmp(fault, "stale"))
       --msg[MAP];
@@ -950,6 +1147,22 @@ int main(int argc, char **argv) {
   signal(SIGPIPE, SIG_IGN);
   setvbuf(stdout, NULL, _IOLBF, 0);
   setup(argv[4], argv[5], argv[6]);
+  // The coordinator validates its independent revision directory in
+  // checkpoint_open. Only workers restore a pair of signed DER files.
+  if (!server)
+    CHECK(!getenv("CM5_CHECKPOINT") && !getenv("CM5_CHECKPOINT_JOB") &&
+          !getenv("CM5_PERMIT_DIR"));
+  const char *state = server ? NULL : getenv("CM5_CRL_STATE");
+  if (state && (identity.version != SYNC_WIRE_VERSION ||
+                !policy_restore(state, SSL_CTX_get_cert_store(context),
+                                SSL_CTX_get0_certificate(context)))) {
+    fprintf(stderr, "worker policy state rejected before startup\n");
+    exit(2);
+  }
+  if (state)
+    printf("CM5_STATE restored local %llu received %llu\n",
+           (unsigned long long)latest.number,
+           (unsigned long long)received_revision.number);
   if (!revocation_allowed(SSL_CTX_get_cert_store(context),
                           SSL_CTX_get0_certificate(context), NULL)) {
     // At startup only an authenticated local withdrawal can set latest
@@ -963,6 +1176,9 @@ int main(int argc, char **argv) {
     fprintf(stderr, "revocation policy denied before startup\n");
     exit(2);
   }
+#ifdef CM5_ARM_CRL
+  printf("CM5_CRL_ACCEPTED %llu\n", (unsigned long long)latest.number);
+#endif
 #ifdef CM5_GATEWAY
   CHECK(identity.mode == POOL_SOFTWARE && !shader_bytes);
 #endif
@@ -979,6 +1195,7 @@ int main(int argc, char **argv) {
     CHECK(atexit(release_members) == 0);
     restored_roster = checkpoint_open(getenv("CM5_CHECKPOINT"), &policy.roster,
                                       crl_path ? &latest : NULL);
+    checkpoint_start(restored_roster);
     listener = fd;
     CHECK(!bind(fd, (struct sockaddr *)&addr, sizeof(addr)) && !listen(fd, 16));
     socklen_t len = sizeof(addr);
@@ -988,10 +1205,9 @@ int main(int argc, char **argv) {
     if (!restored_roster)
       checkpoint_enroll(&policy.roster);
     if (getenv("CM5_CHECKPOINT")) {
-      printf("{\"checkpoint_job\":\"");
-      for (size_t i = 0; i < sizeof(policy.roster.job_id); ++i)
-        printf("%02x", (unsigned)policy.roster.job_id[i]);
-      puts("\"}");
+      char id[JOB_TEXT_SIZE];
+      checkpoint_id(id, &policy.roster);
+      printf("{\"checkpoint_job\":\"%s\"}\n", id);
     }
 #ifdef CM5_POOL_TEST
     const char *scenario = getenv("CM5_INVALID_REQUESTS");

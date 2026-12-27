@@ -1,0 +1,3 @@
+CM5 QEMU 6 taskset -c 12-15
+{"dispatches":24,"credited":24,"matched":true}
+{"scenario":"arm-mandelbrot-six-control","boots":7,"workers":6,"passed":true}

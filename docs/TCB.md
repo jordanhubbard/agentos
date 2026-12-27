@@ -742,6 +742,17 @@ The sum of the nominal shares does not guarantee admission safety
 or bound interference from other scheduling contexts. This profile
 requires explicit selection and has no physical qualification.
 
+The [CM5 worker experiment](qualification/dec26/cm5-schedule/README.md)
+uses a single QEMU Arm guest per board. With `CM5_WORKER_SPLIT=1`
+the guest receives 35 ms and the primary VMM receives 15 ms per
+100 ms period. The pair retains its nominal half-core reservation.
+Object sizes, priorities, service reservations and cap distribution
+stay unchanged. Root uses the existing serial diagnostic path for two
+configuration records. The manager shares the guest budget definition,
+but only host tests cover its configuration path in this variant.
+Less monitor time can delay boot, device service and shutdown.
+These tests establish no worst-case latency or hardware guarantee.
+
 The [seven-net20-guest36 profile](qualification/dec24/guest-period/README.md)
 reserves 3.6 ms per 10 ms for primary guest execution. Each of net_pd
 and net_virt gets 0.6 ms per 20 ms. Their combined share with the
@@ -3253,6 +3264,55 @@ who can roll back both a checkpoint directory and the list can undo
 local rollback protection. Policy file reads and checkpoint syncs can
 block the event loop. No kernel capability is minted or withdrawn by
 these credential checks.
+
+The [version 3 pool protocol](qualification/dec26/cm5-sync/) gives the
+coordinator authority to deliver an additional signed list to each
+connected worker before a map. It has no file-write authority on the
+worker. Both local and received policy must permit work. A worker
+acknowledgement binds a slot, map and digest to its TLS session. It
+does not attest to execution. Delivery can be withheld. By default
+workers lose the received list on restart. With [CM5_CRL_STATE](qualification/dec26/cm5-state/)
+the worker can persist two verified signed lists in a private directory
+and a valid delivery can trigger a write there. This adds trust in the
+service environment, storage, locking, clock and exclusive operator
+control of the path. Restoring old files or omitting the variable can
+undo rollback protection. Operators own freshness and offline recovery.
+Synchronous writes can stall the worker or prevent acknowledgement.
+
+The [combined admission tests](qualification/dec27/cm5-combined/)
+use a separate policy directory for the coordinator and each worker.
+The coordinator trusts the issuer, the etcd quorum and its history,
+etcdctl, its own credential directory and the sole authorized writer
+of each start key. The roster name and checksum domain distinguish
+local and synchronized list delivery before the coordinator requests
+a start. Quorum admission limits cooperative starts per epoch. It
+cannot stop an old owner. Fence all old processes and device access
+before regrant. Neither a timeout nor a worker acknowledgement proves
+fencing. The Linux quorum test and Arm cold boots are separate labs.
+
+The [native start test](qualification/dec27/cm5-native-permit/) also
+trusts the Linux launcher, its coordinator executable, private working
+directory and local logs. Only the coordinator receives the grant
+profile path. The launcher waits for its confirmed start and listening
+port before booting six boards and provisioning per-boot keys. All host
+processes run under one UID. Removing environment variables does not
+prevent that UID from reading files. The seL4 children receive work
+through their existing local gateway path. They cannot independently
+validate an etcd decision or fence a prior launcher.
+
+The [Arm cold boot test](qualification/dec26/cm5-arm-disk/) gives
+each worker guest write access to one disposable ext4 volume through
+the existing blk_virt and VMM path. The host creates, assigns and reads
+the backing files. Guest root can replace the contents and the host can
+restore old disks. Slot directories catch accidental swaps only. The
+test trusts both ends and the lab clock across orderly reboots.
+
+The [mid-map withdrawal test](qualification/dec26/cm5-rotate/) gives
+the Linux coordinator a staged signed update and permission to replace
+its local list. The CM5_ARM_ROTATE hook controls when this happens.
+Each worker retains the prior list. The coordinator can refuse results
+before publication but cannot undo work or recall data already sent.
+Only pure, retry-safe operations are in scope.
 
 In the [mixed Vulkan fixture](qualification/dec26/cm5-sel4-vulkan/)
 the Linux guest holds a single slot key. Its kernel can read the key

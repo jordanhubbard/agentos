@@ -15,6 +15,8 @@ pub(super) enum PausedGrant {
 
 #[cfg(target_os = "linux")]
 mod capacity;
+#[cfg(all(test, target_os = "linux"))]
+mod cm5;
 pub(super) mod commit;
 pub(super) mod decision;
 pub(super) mod membership;

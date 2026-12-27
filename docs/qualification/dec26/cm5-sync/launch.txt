@@ -1,0 +1,30 @@
+25:crlNumber=0x10
+29:two.pem: OK
+32:crlNumber=0x11
+33:two.pem: OK
+36:crlNumber=0x12
+2581:CM5 QEMU 2 taskset -c 4,5
+2582:CM5 QEMU 0 taskset -c 0,1
+2583:CM5 QEMU 1 taskset -c 2,3
+2584:CM5 QEMU 3 taskset -c 6,7
+2585:CM5 QEMU 4 taskset -c 8,9
+2586:CM5 QEMU 5 taskset -c 10,11
+2587:CM5 QEMU 6 taskset -c 12-15
+2599:test replay_stale ... ok
+2603:{"scenario":"six-stale","boots":7,"admitted":6,"maps":0,"passed":true}
+2623:crlNumber=0x10
+2627:two.pem: OK
+2630:crlNumber=0x11
+2631:two.pem: OK
+2634:crlNumber=0x12
+5173:CM5 QEMU 2 taskset -c 4,5
+5174:CM5 QEMU 0 taskset -c 0,1
+5175:CM5 QEMU 1 taskset -c 2,3
+5176:CM5 QEMU 3 taskset -c 6,7
+5177:CM5 QEMU 4 taskset -c 8,9
+5178:CM5 QEMU 5 taskset -c 10,11
+5179:CM5 QEMU 6 taskset -c 12-15
+5180:{"scenario":"arm-stencil-six-sync","boots":7,"workers":6,"passed":true}
+5182:cmp "arm/six-stale/pool" "arm/six-sync/pool"
+5183:cmp "arm/six-stale/init" "arm/six-sync/init"
+5196:test replay_sync_pair ... ok
