@@ -3183,6 +3183,14 @@ process gives no evidence of guest health, connectivity or ownership.
 The check and release are separate operations. A later exit can still
 coincide with guest dispatch. Recovery requires reachable resources
 and a surviving trusted supervisor.
+During [grant confirmation](qualification/dec26/missing-grants/), a
+successful SSH exit alone cannot authorize dispatch. A lost or invalid
+reply from either resource withholds the release marker. After the
+paired grant attempt the supervisor tries to close both services using
+new authenticated connections. Closure can race a delayed grant. The
+service loop orders the two requests and the quorum preserves the
+terminal grant or cancellation record. Until both closures and readbacks
+succeed, treat both resources as uncertain. No timeout proves withdrawal.
 A privileged host can forge the local release indication, inspect
 traffic and change VM state. No tenant receives that access, and no
 formal assurance is claimed for these services or the configuration.

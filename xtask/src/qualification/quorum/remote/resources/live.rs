@@ -59,6 +59,35 @@ impl Pending {
         run.event(json!({"phase":"live-barrier","role":self.role,"reply":reply}))
     }
 }
+#[derive(PartialEq, Debug)]
+enum Reply {
+    Granted,
+    Missing,
+    Invalid,
+}
+
+fn grant_reply(success: bool, output: &[u8]) -> Reply {
+    match (success, output) {
+        (true, b"prepared\nsealed\ngranted\n") => Reply::Granted,
+        (true, b"prepared\nsealed\n") => Reply::Missing,
+        _ => Reply::Invalid,
+    }
+}
+
+// Consume the SSH process even on timeout so retirement can rebind its
+// voter tunnels. Never issue a second grant to resolve an ambiguous one.
+fn confirm(run: &Run, mut lane: Pending) -> Result<Reply> {
+    let status = lane.job.finish_status(10)?;
+    let reply = grant_reply(status.success(), &fs::read(&lane.log)?);
+    if reply == Reply::Granted {
+        run.event(json!({"phase":"live-barrier","role":lane.role,"reply":"granted"}))?;
+    } else {
+        run.event(json!({"phase":"grant-unconfirmed","role":lane.role,
+            "exit_code":status.code(),"missing":reply == Reply::Missing}))?;
+    }
+    Ok(reply)
+}
+
 pub(super) enum Transfer {
     Granted(Process, u32, u32),
     Interrupted(Process, String, Option<Pending>),
@@ -94,13 +123,28 @@ pub(super) fn transfer(
     ensure!(
         matches!(
             fault.as_str(),
-            "" | "before" | "during" | "after" | "volume" | "retire" | "partial" | "observe"
+            "" | "before"
+                | "during"
+                | "after"
+                | "volume"
+                | "retire"
+                | "partial"
+                | "observe"
+                | "missing"
         ),
         "invalid live fault"
     );
     let [storage, network, beta] = nodes;
-    let mut disk = Pending::arm(run, storage, "/bin/aos-custody cutover".into())?;
-    let mut net = Pending::arm(run, network, "/bin/aos-custody cutover".into())?;
+    let arm = |node: &Machine| {
+        let command = if fault == "missing" && first == node.role {
+            "/bin/aos-custody cutover-no-reply"
+        } else {
+            "/bin/aos-custody cutover"
+        };
+        Pending::arm(run, node, command.into())
+    };
+    let mut disk = arm(storage)?;
+    let mut net = arm(network)?;
     let cmd = format!("/bin/aos-owner {} 2 {}", links.id, links.service);
     let mut owner = Pending::arm(run, arbiter, format!("{cmd} live-owner"))?;
     let mut writer = Pending::arm(run, beta, format!("{cmd} live-start"))?;
@@ -185,10 +229,26 @@ pub(super) fn transfer(
             Some(delayed),
         ));
     }
-    disk.stdin.write_all(b"+")?;
-    net.stdin.write_all(b"+")?;
-    disk.expect(run, "granted", true)?;
-    net.expect(run, "granted", true)?;
+    let grants = (|| -> Result<_> {
+        disk.stdin.write_all(b"+")?;
+        net.stdin.write_all(b"+")?;
+        let storage = confirm(run, disk);
+        let network = confirm(run, net);
+        Ok((storage?, network?))
+    })();
+    match grants {
+        Ok((Reply::Granted, Reply::Granted)) if fault != "missing" => {}
+        Ok((Reply::Missing, Reply::Granted)) if fault == "missing" && first == "storage" => {
+            return Ok(Transfer::Interrupted(child, "missing-storage".into(), None))
+        }
+        Ok((Reply::Granted, Reply::Missing)) if fault == "missing" && first == "network" => {
+            return Ok(Transfer::Interrupted(child, "missing-network".into(), None))
+        }
+        failure => {
+            eprintln!("unconfirmed grant pair: {failure:?}");
+            return Ok(Transfer::Interrupted(child, "uncertain".into(), None));
+        }
+    }
     if matches!(fault.as_str(), "after" | "retire") {
         return Ok(Transfer::Interrupted(child, fault, None));
     }
@@ -466,9 +526,14 @@ pub(super) fn interrupted(
             )?;
         let expected = if key == "owner" {
             format!("{}-{owner}", links.id)
-        } else if matches!(fault, "retire" | "observed") || fault.starts_with("partial-") {
+        } else if matches!(fault, "retire" | "observed" | "uncertain")
+            || fault.starts_with("partial-")
+            || fault.starts_with("missing-")
+        {
             if key == "start/2" {
                 format!("{}-2", links.id)
+            } else if fault == "uncertain" && actual == format!("{}-cancelled", links.id) {
+                format!("{}-cancelled", links.id)
             } else if fault
                 .strip_prefix("partial-")
                 .is_some_and(|role| key != format!("grant/{role}/2"))
@@ -509,6 +574,22 @@ pub(super) fn interrupted(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_an_exact_successful_grant_can_release() {
+        let good = b"prepared\nsealed\ngranted\n";
+        assert_eq!(grant_reply(true, good), Reply::Granted);
+        assert_eq!(grant_reply(false, good), Reply::Invalid);
+        assert_eq!(grant_reply(true, b"prepared\nsealed\n"), Reply::Missing);
+        for transcript in [
+            b"granted\n".as_slice(),
+            b"prepared\nsealed\ngrant refused\n",
+            b"prepared\nsealed\ngranted",
+            b"prepared\nsealed\ngranted\ngranted\n",
+        ] {
+            assert_eq!(grant_reply(true, transcript), Reply::Invalid);
+        }
+    }
 
     #[test]
     fn arbiter_release_requires_a_running_child() -> Result<()> {
