@@ -35,6 +35,8 @@ fn validate(rows: &[Value], guest: &[Value], point: &str, stream: bool) -> Resul
         "after" => (2, 2, "storage", 7),
         "retire-storage" => (2, 0, "storage", 7),
         "retire-network" => (2, 0, "network", 7),
+        "observed-storage" => (2, 0, "storage", 7),
+        "observed-network" => (2, 0, "network", 7),
         "partial-storage" => (2, 0, "storage", 6),
         "partial-network" => (2, 0, "network", 6),
         "volume-storage" => (1, 0, "storage", 3),
@@ -73,8 +75,23 @@ fn validate(rows: &[Value], guest: &[Value], point: &str, stream: bool) -> Resul
         .iter()
         .skip_while(|r| r["phase"] != "remote-cut")
         .skip(1);
-    let retired = partial || point.starts_with("retire-");
+    let observed = point.starts_with("observed-");
+    let retired = observed || partial || point.starts_with("retire-");
+    let mut signalled = None;
     for (role, reply) in &expected[..steps] {
+        if observed && *reply == "start permitted" {
+            let vm = unique(rows, json!({"phase":"paused","role":"arbiter"}))?;
+            let pid = vm["pid"].as_u64().context("no arbiter PID")?;
+            ensure!(pid > 1);
+            let signal = unique(rows, json!({"phase":"signal-sent"}))?;
+            ensure!(
+                sequence.next() == Some(signal)
+                    && signal["role"] == "arbiter"
+                    && signal["pid"] == pid
+                    && signal["signal"] == libc::SIGKILL
+            );
+            signalled = Some(pid);
+        }
         if retired && *reply == "ownership committed" {
             let approval = sequence.next().context("missing validation")?;
             ensure!(
@@ -122,6 +139,15 @@ fn validate(rows: &[Value], guest: &[Value], point: &str, stream: bool) -> Resul
         );
     }
     let loss = sequence.next().context("missing loss")?;
+    if observed {
+        ensure!(
+            loss == unique(rows, json!({"phase":"power-loss","role":"arbiter"}))?
+                && loss["observed"] == true
+                && loss["signal"] == libc::SIGKILL
+                && loss.get("exit_code") == Some(&Value::Null)
+                && loss["pid"].as_u64() == signalled
+        );
+    }
     if retired {
         for (action, response) in [("retire", "applied"), ("repeat-retire", "refused")] {
             for role in ["storage", "network"] {
@@ -285,7 +311,7 @@ fn validate(rows: &[Value], guest: &[Value], point: &str, stream: bool) -> Resul
         )?;
         unique(
             rows,
-            json!({"phase":"interrupted","fault":if partial {point} else {"retire"},"active":0,"owner":2,"source_sha256":hash}),
+            json!({"phase":"interrupted","fault":if partial {point} else if observed {"observed"} else {"retire"},"active":0,"owner":2,"source_sha256":hash}),
         )?;
     }
     Ok(id.to_owned())
@@ -299,6 +325,11 @@ fn retire_after_arbiter_loss() -> Result<()> {
 #[test]
 fn cancel_unconsumed_grant_after_arbiter_loss() -> Result<()> {
     check_retirement("partial-grants", "partial")
+}
+
+#[test]
+fn observed_arbiter_exit_blocks_release() -> Result<()> {
+    check_retirement("arbiter-exit", "observed")
 }
 
 fn check_retirement(archive: &str, kind: &str) -> Result<()> {
@@ -327,6 +358,24 @@ fn check_retirement(archive: &str, kind: &str) -> Result<()> {
         let mode = format!("{kind}-{first}");
         let check = |r: &[Value], g: &[Value]| validate(r, g, &mode, false);
         let instance = check(&rows, &guest)?;
+        if kind == "observed" {
+            for (phase, key, value) in [
+                ("signal-sent", "pid", json!(1)),
+                ("power-loss", "signal", json!(null)),
+                ("power-loss", "observed", json!(false)),
+                ("power-loss", "exit_code", json!(0)),
+            ] {
+                let mut altered = rows.clone();
+                altered
+                    .iter_mut()
+                    .find(|r| r["phase"] == phase && r["role"] == "arbiter")
+                    .context("missing arbiter event")?[key] = value;
+                assert!(check(&altered, &guest).is_err(), "{phase} {key}");
+            }
+            let mut released = rows.clone();
+            released.push(json!({"phase":"remote-ready"}));
+            assert!(check(&released, &guest).is_err());
+        }
         if kind == "partial" {
             for role in ["storage", "network"] {
                 let transcript = fs::read_to_string(dir.join(format!("live-{role}.log")))?;
@@ -378,7 +427,7 @@ fn check_retirement(archive: &str, kind: &str) -> Result<()> {
                             == if kind == "partial" {
                                 mode.as_str()
                             } else {
-                                "retire"
+                                kind
                             }
                         && result["evidence"]["source_sha256"]
                             == unique(&rows, json!({"phase":"interrupted-volume"}))?["sha256"]

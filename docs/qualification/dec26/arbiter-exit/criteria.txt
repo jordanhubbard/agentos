@@ -1,0 +1,8 @@
+Issue 563. Every live release must observe the local arbiter child
+after grant replies, before publishing the release file. Inject only
+SIGKILL after the start command without directly invoking recovery.
+Verify the recorded child PID and signal, absence of guest release
+and dispatch, durable retirement of both grants, refused retries,
+frozen disk identity and cleanup in both withdrawal orders. Unexpected
+loss must fail the original operation even if containment succeeds.
+Check live and exited child decisions independently without injection.

@@ -3176,6 +3176,13 @@ delayed request. The service orders cancellation and grant requests in
 one loop. This depends on the service retaining exclusive control of
 its own data path and on its quorum key remaining intact. A cancellation
 cannot prove that a different service has closed.
+The [arbiter exit check](qualification/dec26/arbiter-exit/) observes
+the supervisor's direct QEMU child after both grant acknowledgements.
+An exit withholds local release and initiates containment. A running
+process gives no evidence of guest health, connectivity or ownership.
+The check and release are separate operations. A later exit can still
+coincide with guest dispatch. Recovery requires reachable resources
+and a surviving trusted supervisor.
 A privileged host can forge the local release indication, inspect
 traffic and change VM state. No tenant receives that access, and no
 formal assurance is claimed for these services or the configuration.
