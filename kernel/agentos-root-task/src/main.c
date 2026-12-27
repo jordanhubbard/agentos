@@ -3788,7 +3788,7 @@ void root_task_main(const seL4_BootInfo *bi)
 
 #ifdef AGENTOS_RECEIVER_GROUPS
     const char *bindings[SYSTEM_MAX_PDS];
-#ifdef AGENTOS_RECEIVER_NET20
+#ifdef AGENTOS_RECEIVER_NET_PERIOD_US
     bool net_binding[SYSTEM_MAX_PDS];
 #ifdef AGENTOS_RECEIVER_BLOCK50
     bool block_binding[SYSTEM_MAX_PDS];
@@ -3796,7 +3796,8 @@ void root_task_main(const seL4_BootInfo *bi)
     _Static_assert(block_budget * 100u == block_period, "block share changed");
 #endif
 #ifdef AGENTOS_RECEIVER_GUEST10
-    enum { net_budget = 600, net_period = 20000 };
+    enum { net_period = AGENTOS_RECEIVER_NET_PERIOD_US, net_budget = 3u * net_period / 100u };
+    _Static_assert(net_period == 10000u || net_period == 20000u, "invalid network period");
     _Static_assert(net_budget * 100u == 3u * net_period, "network share changed");
 #else
     enum { net_budget = 200, net_period = 20000 };
@@ -3841,9 +3842,11 @@ void root_task_main(const seL4_BootInfo *bi)
                 const char *prefix = "[rt] source 1000/100000 ";
 #elif defined(AGENTOS_RECEIVER_IO10)
                 const char *prefix = "[rt] receiver 100/10000 ";
-#elif defined(AGENTOS_RECEIVER_NET20)
+#elif defined(AGENTOS_RECEIVER_NET_PERIOD_US)
 #ifdef AGENTOS_RECEIVER_GUEST10
-                const char *prefix = net_binding[j] ? "[rt] receiver 600/20000 " :
+                const char *prefix = net_binding[j] ?
+                                     (net_period == 10000u ? "[rt] receiver 300/10000 " :
+                                                            "[rt] receiver 600/20000 ") :
 #ifdef AGENTOS_RECEIVER_BLOCK50
                                      block_binding[j] ? "[rt] receiver 500/50000 " :
 #endif
@@ -4122,7 +4125,7 @@ void root_task_main(const seL4_BootInfo *bi)
             default: break;
             }
             const bool short_period = (group & AGENTOS_RECEIVER_GROUPS) != 0u;
-#ifdef AGENTOS_RECEIVER_NET20
+#ifdef AGENTOS_RECEIVER_NET_PERIOD_US
 #ifdef AGENTOS_RECEIVER_BLOCK50
             const seL4_Word selected_budget = group == 4u ? block_budget :
                                               group == 1u ? net_budget : service_budget;
@@ -4365,7 +4368,7 @@ void root_task_main(const seL4_BootInfo *bi)
 #ifdef AGENTOS_RECEIVER_GUEST40
                 _Static_assert(AOS_PRIMARY_MONITOR_BUDGET_US == 1000u &&
 #ifdef AGENTOS_RECEIVER_GUEST10
-                               AOS_GUEST_CLIENT_BUDGET_US(0) * 2u + net_budget * 2u == 8400u &&
+                               AOS_GUEST_CLIENT_BUDGET_US(0) * 2u + net_budget * 2u * (20000u / net_period) == 8400u &&
 #else
                                AOS_GUEST_CLIENT_BUDGET_US(0) * 5u == AOS_GUEST_CLIENT_PERIOD_US(0) * 2u &&
 #endif
@@ -4378,7 +4381,7 @@ void root_task_main(const seL4_BootInfo *bi)
             }
 #endif
             if (short_period && sc_budget == selected_budget && sc_period == selected_period) {
-#ifdef AGENTOS_RECEIVER_NET20
+#ifdef AGENTOS_RECEIVER_NET_PERIOD_US
                 net_binding[bound] = group == 1u;
 #ifdef AGENTOS_RECEIVER_BLOCK50
                 block_binding[bound] = group == 4u;

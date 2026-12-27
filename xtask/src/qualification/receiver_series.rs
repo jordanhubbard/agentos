@@ -1735,7 +1735,12 @@ fn trial_and_events(dir: &Path, dirty: bool) -> Result<(Value, Vec<Value>)> {
         if let Some(period) = v.get("receiver_period") {
             let net20 = matches!(
                 period.as_str(),
-                Some("seven-net20" | "seven-net20-guest36" | "seven-net20-guest36-blk50")
+                Some(
+                    "seven-net20"
+                        | "seven-net20-guest36"
+                        | "seven-net20-guest36-blk50"
+                        | "seven-net10-guest36"
+                )
             );
             // Require both guest and monitor markers for the split reservation.
             // Check other profiles too when the original serial log is available.
@@ -2328,14 +2333,18 @@ fn trial_and_events(dir: &Path, dirty: bool) -> Result<(Value, Vec<Value>)> {
     );
     let schedule = row.get("compiled_schedule").is_some();
     ensure!(
-        schedule || row["receiver_period"] != "seven-net20-guest36-blk50",
-        "missing block50 compiled guest schedule"
+        schedule
+            || !matches!(
+                row["receiver_period"].as_str(),
+                Some("seven-net20-guest36-blk50" | "seven-net10-guest36")
+            ),
+        "missing receiver compiled guest schedule"
     );
     ensure!(
         !schedule
             || matches!(
                 row["receiver_period"].as_str(),
-                Some("seven-net20-guest36" | "seven-net20-guest36-blk50")
+                Some("seven-net20-guest36" | "seven-net20-guest36-blk50" | "seven-net10-guest36")
             ),
         "wrong profile for compiled receiver schedule"
     );
@@ -2369,7 +2378,12 @@ fn trial_and_events(dir: &Path, dirty: bool) -> Result<(Value, Vec<Value>)> {
         ensure!(
             matches!(
                 row["receiver_period"].as_str(),
-                Some("seven-net20" | "seven-net20-guest36" | "seven-net20-guest36-blk50")
+                Some(
+                    "seven-net20"
+                        | "seven-net20-guest36"
+                        | "seven-net20-guest36-blk50"
+                        | "seven-net10-guest36"
+                )
             ),
             "incompatible target period"
         );

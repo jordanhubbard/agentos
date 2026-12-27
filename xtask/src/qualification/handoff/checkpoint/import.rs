@@ -177,6 +177,7 @@ pub(super) fn receiver_services(profile: &str) -> Result<Vec<&'static str>> {
             | "seven-net20"
             | "seven-net20-guest36"
             | "seven-net20-guest36-blk50"
+            | "seven-net10-guest36"
             | "eight"
     );
     if combined || profile == "net" {
@@ -212,6 +213,7 @@ pub(in super::super::super) fn check_period(serial: &str, profile: &str) -> Resu
             | "seven-net20"
             | "seven-net20-guest36"
             | "seven-net20-guest36-blk50"
+            | "seven-net10-guest36"
     );
     ensure!(
         serial
@@ -230,7 +232,10 @@ pub(in super::super::super) fn check_period(serial: &str, profile: &str) -> Resu
     ensure!(
         capacity.next()
             == refill.then_some(
-                if matches!(profile, "seven-net20-guest36" | "seven-net20-guest36-blk50") {
+                if matches!(
+                    profile,
+                    "seven-net20-guest36" | "seven-net20-guest36-blk50" | "seven-net10-guest36"
+                ) {
                     "56 3600/10000"
                 } else if guest40 {
                     "56 40000/100000"
@@ -269,15 +274,12 @@ pub(in super::super::super) fn check_period(serial: &str, profile: &str) -> Resu
                 && matches!(name, "block_pd" | "blk_virt" | "virtio_blk")
             {
                 "500/50000"
-            } else if matches!(
-                profile,
-                "seven-net20" | "seven-net20-guest36" | "seven-net20-guest36-blk50"
-            ) && matches!(name, "net_pd" | "net_virt")
-            {
-                if matches!(profile, "seven-net20-guest36" | "seven-net20-guest36-blk50") {
-                    "600/20000"
-                } else {
-                    "200/20000"
+            } else if matches!(name, "net_pd" | "net_virt") {
+                match profile {
+                    "seven-net10-guest36" => "300/10000",
+                    "seven-net20-guest36" | "seven-net20-guest36-blk50" => "600/20000",
+                    "seven-net20" => "200/20000",
+                    _ => "1000/100000",
                 }
             } else {
                 "1000/100000"
@@ -324,6 +326,7 @@ fn period_profile() -> Result<String> {
                 | "seven-net20"
                 | "seven-net20-guest36"
                 | "seven-net20-guest36-blk50"
+                | "seven-net10-guest36"
         ) || guest_clock::live(),
         "diagnostic logging requires live pages"
     );
@@ -460,7 +463,8 @@ pub(super) fn build_receiver(run: &Run, execute: bool, version: u64) -> Result<S
         ensure!(
             execute
                 && version == 7
-                && profile == "seven-net20-guest36"
+                && (profile == "seven-net20-guest36"
+                    || (profile == "seven-net10-guest36" && mode == "serial"))
                 && guest_clock::live()
                 && std::env::var_os("AOS_LIVE_RUNNER_SHA256").is_some(),
             "resume logging requires fenced live guest36"
@@ -474,7 +478,7 @@ pub(super) fn build_receiver(run: &Run, execute: bool, version: u64) -> Result<S
     let standby_read = std::env::var_os("AOS_LIVE_STANDBY_READ");
     if let Some(mode) = &standby_read {
         ensure!(
-            mode == "1" && resume.is_some(),
+            profile == "seven-net20-guest36" && mode == "1" && resume.is_some(),
             "standby read requires fenced guest36 and AOS_LIVE_STANDBY_READ=1"
         );
         args.push("AOS_RECEIVER_STANDBY_READ=1");
@@ -493,7 +497,7 @@ pub(super) fn build_receiver(run: &Run, execute: bool, version: u64) -> Result<S
     }
     if matches!(
         profile.as_str(),
-        "seven-net20-guest36" | "seven-net20-guest36-blk50"
+        "seven-net20-guest36" | "seven-net20-guest36-blk50" | "seven-net10-guest36"
     ) {
         event["compiled_schedule"] = inspect_guest36(run, &build)?;
     }
@@ -2898,13 +2902,18 @@ pub(super) fn import_stopped(
                 | "seven-net20"
                 | "seven-net20-guest36"
                 | "seven-net20-guest36-blk50"
+                | "seven-net10-guest36"
         ) {
             use crate::cmd_test::qualification::receiver_series;
             let output = fs::read_to_string(run.dir.join("target.serial"))?;
             receiver_series::check_ring_output(&output)?;
             if matches!(
                 period.as_str(),
-                "seven-path" | "seven-net20" | "seven-net20-guest36" | "seven-net20-guest36-blk50"
+                "seven-path"
+                    | "seven-net20"
+                    | "seven-net20-guest36"
+                    | "seven-net20-guest36-blk50"
+                    | "seven-net10-guest36"
             ) {
                 receipt["receiver_path"] =
                     receiver_series::receiver_path(&output, &receipt["receiver_rx"])?;
@@ -3892,6 +3901,17 @@ mod tests {
             .replace("200/20000 net_", "600/20000 net_")
             .replace("56 40000/100000", "56 3600/10000");
         assert!(check_period(&guest10, "seven-net20-guest36").is_ok());
+        let net10 = guest10.replace("600/20000 net_", "300/10000 net_");
+        check_period(&net10, "seven-net10-guest36").unwrap();
+        assert!(check_period(&net10, "seven-net20-guest36").is_err());
+        assert!(check_period(&guest10, "seven-net10-guest36").is_err());
+        for service in ["net_pd", "net_virt"] {
+            let wrong = net10.replace(
+                &format!("300/10000 {service}"),
+                &format!("600/20000 {service}"),
+            );
+            assert!(check_period(&wrong, "seven-net10-guest36").is_err());
+        }
         let marker = "[import] standby block zero verified\n";
         let read = guest10.replace("[import]", &format!("{marker}[import]"));
         assert_eq!(
