@@ -60,13 +60,15 @@
 #define AOS_GUEST_SCHED_PERIOD_US 100000u
 #endif
 
-#if defined(AGENTOS_SOURCE_VCPU10) && (!defined(AGENTOS_SOURCE_REFILLS) || \
+#if defined(AGENTOS_SOURCE_VCPU50) && (!defined(AGENTOS_SOURCE_REFILLS) || \
     defined(AGENTOS_SOURCE_SPLIT35) || defined(AGENTOS_RECEIVER_GUEST10) || \
     defined(AGENTOS_RECEIVER_GUEST40) || defined(AGENTOS_RECEIVER_SHORT_VMM))
 #error Conflicting guest schedules
 #endif
-#if defined(AGENTOS_RECEIVER_GUEST10) || defined(AGENTOS_SOURCE_VCPU10)
-#if defined(AGENTOS_RECEIVER_GUEST10) && !defined(AGENTOS_RECEIVER_GUEST40)
+#ifdef AGENTOS_SOURCE_VCPU50
+#define AOS_GUEST_CLIENT_PERIOD_US(client) ((client) == 0u ? 50000u : AOS_GUEST_SCHED_PERIOD_US)
+#elif defined(AGENTOS_RECEIVER_GUEST10)
+#ifndef AGENTOS_RECEIVER_GUEST40
 #error Short primary period requires the split reservation
 #endif
 #define AOS_GUEST_CLIENT_PERIOD_US(client) ((client) == 0u ? 10000u : AOS_GUEST_SCHED_PERIOD_US)
@@ -97,9 +99,9 @@
 #else
 #define AOS_GUEST_CLIENT_BUDGET_US(client) ((client) == 0u ? AOS_GUEST_CLIENT_PERIOD_US(0) * 2u / 5u : AOS_GUEST_SCHED_BUDGET_US)
 #endif
-#elif defined(AGENTOS_SOURCE_VCPU10)
+#elif defined(AGENTOS_SOURCE_VCPU50)
 #define AOS_PRIMARY_MONITOR_BUDGET_US 2500u
-#define AOS_GUEST_CLIENT_BUDGET_US(client) ((client) == 0u ? 2500u : AOS_GUEST_SCHED_BUDGET_US)
+#define AOS_GUEST_CLIENT_BUDGET_US(client) ((client) == 0u ? 12500u : AOS_GUEST_SCHED_BUDGET_US)
 #else
 #define AOS_PRIMARY_MONITOR_BUDGET_US 2500u
 #define AOS_GUEST_CLIENT_BUDGET_US(client) AOS_GUEST_SCHED_BUDGET_US

@@ -375,7 +375,7 @@ pub(crate) fn source_records(dir: &Path, period: &str) -> Result<Value> {
     let primary = match period {
         "live-100-refill" => [25000, 100000],
         "live-100-split35" => [35000, 100000],
-        "live-100-vcpu10" => [2500, 10000],
+        "live-100-vcpu50" => [12500, 50000],
         _ => bail!("unknown compiled source reservation"),
     };
     schedule_records(dir, "source-", primary)
@@ -3795,7 +3795,7 @@ mod tests {
         for (period, budget, interval, other) in [
             ("live-100-refill", 25000, 100000, "live-100-split35"),
             ("live-100-split35", 35000, 100000, "live-100-refill"),
-            ("live-100-vcpu10", 2500, 10000, "live-100-refill"),
+            ("live-100-vcpu50", 12500, 50000, "live-100-refill"),
         ] {
             let dir = tempfile::tempdir()?;
             for (name, role) in SCHEDULE_OBJECTS {
