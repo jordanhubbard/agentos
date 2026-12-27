@@ -1,0 +1,19 @@
+{
+  "cleanup": {
+    "children_remaining": 0,
+    "owner_lost": false,
+    "reaped": [
+      2012674,
+      2012673,
+      2012692
+    ],
+    "scratch_removed": true,
+    "worker_status": "exit status: 1"
+  },
+  "elapsed_ms": 202282,
+  "error": "network-retire: process failed: exit status: 255",
+  "evidence": null,
+  "passed": false,
+  "schema": 1,
+  "suite": "cluster-remote-fence"
+}

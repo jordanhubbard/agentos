@@ -43,6 +43,8 @@ reuse either epoch to recover. Replacement needs separate authorization
 and a verified new instance.
 
 These are sequential closures in a controlled failure experiment.
+The [partial-grant follow-up](../partial-grants/) also covers the
+case where one service still has a pending request.
 The test assumes responsive service VMs, a surviving host supervisor
 and quorum, and exclusive control of the release path. It does not
 supply autonomous failure detection, repair of a partial grant,

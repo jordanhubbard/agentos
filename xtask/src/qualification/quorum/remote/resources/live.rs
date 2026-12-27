@@ -5,7 +5,7 @@
 use super::*;
 use std::os::fd::OwnedFd;
 
-struct Pending {
+pub(super) struct Pending {
     job: Process,
     stdin: UnixStream,
     log: PathBuf,
@@ -61,7 +61,7 @@ impl Pending {
 }
 pub(super) enum Transfer {
     Granted(Process, u32, u32),
-    Interrupted(Process, String),
+    Interrupted(Process, String, Option<Pending>),
 }
 pub(super) fn transfer(
     run: &Run,
@@ -74,7 +74,7 @@ pub(super) fn transfer(
     ensure!(
         matches!(
             fault.as_str(),
-            "" | "before" | "during" | "after" | "volume" | "retire"
+            "" | "before" | "during" | "after" | "volume" | "retire" | "partial"
         ),
         "invalid live fault"
     );
@@ -120,7 +120,7 @@ pub(super) fn transfer(
     b.stdin.write_all(b"-")?;
     b.expect(run, "sealed", false)?;
     if fault == "before" {
-        return Ok(Transfer::Interrupted(child, fault));
+        return Ok(Transfer::Interrupted(child, fault, None));
     }
     // Both remote resources are sealed. A failed worker or missing
     // signal cannot turn either proof into a new owner or writer.
@@ -129,7 +129,7 @@ pub(super) fn transfer(
         if child.0.try_wait()?.is_some() || cut.elapsed() >= Duration::from_secs(60) {
             validation(run, links, store, false, true)?;
             ensure!(fault == "volume", "worker failed before validation");
-            return Ok(Transfer::Interrupted(child, fault));
+            return Ok(Transfer::Interrupted(child, fault, None));
         }
         sleep(Duration::from_millis(2));
     }
@@ -141,16 +141,30 @@ pub(super) fn transfer(
     owner.stdin.write_all(b"!")?;
     owner.expect(run, "ownership committed", true)?;
     if fault == "during" {
-        return Ok(Transfer::Interrupted(child, fault));
+        return Ok(Transfer::Interrupted(child, fault, None));
     }
     writer.stdin.write_all(b"!")?;
     writer.expect(run, "start permitted", true)?;
+    if fault == "partial" {
+        let (mut consumed, delayed) = if first == "storage" {
+            (disk, net)
+        } else {
+            (net, disk)
+        };
+        consumed.stdin.write_all(b"+")?;
+        consumed.expect(run, "granted", true)?;
+        return Ok(Transfer::Interrupted(
+            child,
+            format!("partial-{first}"),
+            Some(delayed),
+        ));
+    }
     disk.stdin.write_all(b"+")?;
     net.stdin.write_all(b"+")?;
     disk.expect(run, "granted", true)?;
     net.expect(run, "granted", true)?;
     if matches!(fault.as_str(), "after" | "retire") {
-        return Ok(Transfer::Interrupted(child, fault));
+        return Ok(Transfer::Interrupted(child, fault, None));
     }
     File::create_new(links.dir.join("granted"))?;
     run.event(
@@ -235,16 +249,36 @@ pub(super) fn check_quarantine(
     check_sealed(run, links, nodes, beta)
 }
 
-pub(super) fn retire(run: &Run, links: &Links, nodes: [&Machine; 2], beta: &Machine) -> Result<()> {
+pub(super) fn retire(
+    run: &Run,
+    links: &Links,
+    nodes: [&Machine; 2],
+    beta: &Machine,
+    delayed: Option<Pending>,
+) -> Result<()> {
     ensure!(links.dir.join("validated").try_exists()? && !links.dir.join("granted").try_exists()?);
     // Attempt both closures even when one reply is lost. No automatic retry
     // or release follows an inconclusive operation.
-    let storage = rpc(run, nodes[0], "retire", "5", "applied");
-    let network = rpc(run, nodes[1], "retire", "5", "applied");
+    // The delayed lane still owns the three loopback voter listeners.
+    // Authenticate a separate command without trying to rebind them.
+    let close = |node: &Machine, label: &str, expected: &str| {
+        let ssh = if delayed.as_ref().is_some_and(|lane| lane.role == node.role) {
+            node.ssh()
+        } else {
+            node.tunnel()
+        };
+        rpc_via(run, node, ssh, label, "5", expected)
+    };
+    let storage = close(nodes[0], "retire", "applied");
+    let network = close(nodes[1], "retire", "applied");
     storage?;
     network?;
     for node in nodes {
-        rpc(run, node, "repeat-retire", "5", "refused")?;
+        close(node, "repeat-retire", "refused")?;
+    }
+    if let Some(mut lane) = delayed {
+        lane.stdin.write_all(b"+")?;
+        lane.expect(run, "grant refused", true)?;
     }
     check_sealed(run, links, nodes, beta)
 }
@@ -398,10 +432,17 @@ pub(super) fn interrupted(
             )?;
         let expected = if key == "owner" {
             format!("{}-{owner}", links.id)
-        } else if fault == "retire" && key.starts_with("grant/") {
-            format!("{}-retired", links.id)
-        } else if fault == "retire" {
-            format!("{}-2", links.id)
+        } else if fault == "retire" || fault.starts_with("partial-") {
+            if key == "start/2" {
+                format!("{}-2", links.id)
+            } else if fault
+                .strip_prefix("partial-")
+                .is_some_and(|role| key != format!("grant/{role}/2"))
+            {
+                format!("{}-cancelled", links.id)
+            } else {
+                format!("{}-retired", links.id)
+            }
         } else if active == 0 {
             String::new()
         } else if key == "start/2" {

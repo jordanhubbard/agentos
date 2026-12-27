@@ -1,0 +1,7 @@
+Issue 563. Kill the arbiter after just one live grant. Exercise storage
+alone and publication alone. Withhold local dispatch. Use a fresh
+management connection to close both services without assuming which
+grant was consumed. Require distinct durable retired and cancelled
+values. Release the delayed grant through the original SSH connection
+and require explicit refusal. Reject duplicate requests, check public
+EOF, refusal counters, frozen disk hash, guest isolation and cleanup.

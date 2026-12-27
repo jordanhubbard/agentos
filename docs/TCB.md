@@ -3170,6 +3170,12 @@ its own grant using its existing etcd role. Neither service can retire
 the other. The role permits more writes than the protocol uses. Trust
 the services and root to preserve both records. The two closures are
 separate operations. An unreachable service remains uncertain.
+For a [partial handoff](qualification/dec26/partial-grants/), an
+inactive service can also consume the empty grant slot to cancel a
+delayed request. The service orders cancellation and grant requests in
+one loop. This depends on the service retaining exclusive control of
+its own data path and on its quorum key remaining intact. A cancellation
+cannot prove that a different service has closed.
 A privileged host can forge the local release indication, inspect
 traffic and change VM state. No tenant receives that access, and no
 formal assurance is claimed for these services or the configuration.
