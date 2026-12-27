@@ -422,10 +422,29 @@ pub(super) fn build_receiver(run: &Run, execute: bool, version: u64) -> Result<S
     } else if version == 6 {
         args.push("GUEST_FP_TEST=1");
     }
+    let resume = std::env::var_os("AOS_LIVE_RESUME_LOG");
+    if let Some(mode) = &resume {
+        ensure!(
+            execute
+                && version == 7
+                && profile == "seven-net20-guest36"
+                && guest_clock::live()
+                && std::env::var_os("AOS_LIVE_RUNNER_SHA256").is_some(),
+            "resume logging requires fenced live guest36"
+        );
+        args.push(match mode.to_str() {
+            Some("ring") => "AOS_RECEIVER_RESUME_RING=1",
+            Some("serial") => "AOS_RECEIVER_RESUME_RING=0",
+            _ => bail!("expected AOS_LIVE_RESUME_LOG=serial or ring"),
+        });
+    }
     run.make("receiver-build", &args)?;
     let build = run.root.join("_build/qemu_virt_aarch64");
     let image = sha256_file(&build.join("agentos.img"))?;
     let mut event = json!({"receiver_image":image,"execute":execute});
+    if let Some(mode) = resume {
+        event["resume_log"] = json!(mode.to_str());
+    }
     if matches!(
         profile.as_str(),
         "seven-net20-guest36" | "seven-net20-guest36-blk50"
@@ -2835,6 +2854,10 @@ pub(super) fn import_stopped(
             ) {
                 receipt["receiver_path"] =
                     receiver_series::receiver_path(&output, &receipt["receiver_rx"])?;
+                if let Ok(mode) = std::env::var("AOS_LIVE_RESUME_LOG") {
+                    receipt["resume_log"] =
+                        receiver_series::resume_log(&output, &receipt["receiver_rx"], &mode)?;
+                }
             }
         }
         receipt["activated"] = json!(true);

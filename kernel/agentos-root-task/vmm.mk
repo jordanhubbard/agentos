@@ -70,6 +70,12 @@ endif
 VMM_CFLAGS += -DAGENTOS_GUEST_EXECUTE_TEST=1
 ifneq ($(filter seven-ring seven-path seven-net20 seven-net20-guest36 seven-net20-guest36-blk50,$(AOS_RECEIVER_PERIOD)),)
 VMM_CFLAGS += -DAGENTOS_RECEIVER_RING=1
+ifeq ($(AOS_RECEIVER_RESUME_RING),1)
+ifneq ($(AOS_RECEIVER_PERIOD),seven-net20-guest36)
+$(error early resume logging requires seven-net20-guest36)
+endif
+VMM_CFLAGS += -DAGENTOS_RECEIVER_RESUME_RING=1
+endif
 endif
 ifeq ($(AOS_RECEIVER_PERIOD),seven-refill)
 VMM_CFLAGS += -DAGENTOS_RECEIVER_REFILLS=1
