@@ -33,7 +33,8 @@ fn validate(rows: &[Value], guest: &[Value], point: &str, stream: bool) -> Resul
         "before" => (1, 0, "storage", 3),
         "during" => (2, 0, "network", 4),
         "after" => (2, 2, "storage", 7),
-        "retire-storage" => (2, 0, "storage", 7),
+        "retire-storage" | "partition-storage" | "silent" => (2, 0, "storage", 7),
+        "partition-network" => (2, 0, "network", 7),
         "retire-network" => (2, 0, "network", 7),
         "observed-storage" => (2, 0, "storage", 7),
         "observed-network" => (2, 0, "network", 7),
@@ -81,7 +82,10 @@ fn validate(rows: &[Value], guest: &[Value], point: &str, stream: bool) -> Resul
     let observed = point.starts_with("observed-");
     let missing = point.starts_with("missing-");
     let both = point == "uncertain";
-    let retired = observed || partial || missing || both || point.starts_with("retire-");
+    let partition = point.starts_with("partition-");
+    let recovery = partition || point == "silent";
+    let retired =
+        observed || partial || missing || both || recovery || point.starts_with("retire-");
     ensure!(
         rows.iter()
             .filter(|r| r["phase"] == "grant-unconfirmed")
@@ -181,12 +185,73 @@ fn validate(rows: &[Value], guest: &[Value], point: &str, stream: bool) -> Resul
             );
         }
     }
+    if recovery {
+        let mut take = |fields: Value| -> Result<()> {
+            ensure!(
+                sequence.next() == Some(unique(rows, fields)?),
+                "misordered closure"
+            );
+            Ok(())
+        };
+        if partition {
+            take(json!({"phase":"closure-link","role":first,"up":false}))?;
+            take(json!({"role":second,"action":"retire","response":"applied"}))?;
+        }
+        for role in ["storage", "network"] {
+            if !partition || role == first {
+                take(json!({"phase":"closure-unconfirmed","role":role}))?;
+            }
+        }
+        let start = unique(rows, json!({"phase":"closure-snapshot","point":"before"}))?;
+        ensure!(
+            start["instance"] == id
+                && start[first] == if partition { "Live" } else { "Retired" }
+                && start[second] == "Retired"
+        );
+        take(start.clone())?;
+        if partition {
+            take(json!({"phase":"closure-link","role":first,"up":true}))?;
+        }
+        for role in ["storage", "network"] {
+            let retry = partition && role == first;
+            take(json!({"phase":"closure-status","role":role,"active":if retry {2} else {0}}))?;
+            if retry {
+                take(json!({"role":role,"action":"reconcile","response":"applied"}))?;
+            }
+        }
+        let end = unique(rows, json!({"phase":"closure-snapshot","point":"after"}))?;
+        take(end.clone())?;
+        let before = start["revision"].as_u64().context("initial revision")?;
+        let after = end["revision"].as_u64().context("final revision")?;
+        ensure!(
+            before > 0
+                && after >= before
+                && (!partition || after > before)
+                && end["instance"] == id
+                && end[first] == "Retired"
+                && end[second] == "Retired"
+        );
+        for action in ["retire", "reconcile"] {
+            ensure!(
+                rows.iter().filter(|r| r["action"] == action).count() == usize::from(partition)
+            );
+        }
+    }
     if retired {
         for (action, response) in [("retire", "applied"), ("repeat-retire", "refused")] {
-            for role in ["storage", "network"] {
+            if recovery && action == "retire" {
+                continue;
+            }
+            let mut seen = BTreeSet::new();
+            for expected in ["storage", "network"] {
                 let row = sequence.next().context("missing retirement")?;
+                let role = row["role"].as_str().context("missing retirement role")?;
                 ensure!(
-                    row["role"] == role && row["action"] == action && row["response"] == response
+                    matches!(role, "storage" | "network")
+                        && seen.insert(role)
+                        && (action == "retire" || role == expected)
+                        && row["action"] == action
+                        && row["response"] == response
                 );
                 unique(rows, json!({"role":role,"action":action}))?;
             }
@@ -342,7 +407,7 @@ fn validate(rows: &[Value], guest: &[Value], point: &str, stream: bool) -> Resul
         )?;
         unique(
             rows,
-            json!({"phase":"interrupted","fault":if partial || missing || both {point} else if observed {"observed"} else {"retire"},"active":0,"owner":2,"source_sha256":hash}),
+            json!({"phase":"interrupted","fault":if partial || missing || both || partition {point} else if observed {"observed"} else {"retire"},"active":0,"owner":2,"source_sha256":hash}),
         )?;
     }
     Ok(id.to_owned())
@@ -366,6 +431,48 @@ fn observed_arbiter_exit_blocks_release() -> Result<()> {
 #[test]
 fn missing_grant_reply_blocks_release() -> Result<()> {
     check_retirement("missing-grants", "missing")
+}
+
+#[test]
+fn parallel_closure_requires_two_distinct_receipts() -> Result<()> {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../docs/qualification/dec26/closure-partition/ordinary");
+    let mut rows = events(&dir)?;
+    let guest = events(&dir.join("guest"))?;
+    let check = |r: &[Value]| validate(r, &guest, "retire-storage", false);
+    check(&rows)?;
+    ensure!(rows
+        .iter()
+        .all(|r| r["action"] != "reconcile" && r["phase"] != "closure-unconfirmed"));
+    let i = rows
+        .iter()
+        .position(|r| r["action"] == "retire")
+        .context("no closure")?;
+    rows.swap(i, i + 1);
+    check(&rows)?;
+    rows[i + 1] = rows[i].clone();
+    assert!(check(&rows).is_err());
+    Ok(())
+}
+
+#[test]
+fn reconcile_interrupted_closure() -> Result<()> {
+    for archive in ["closure-partition", "closure-partition/serial"] {
+        check_retirement(archive, "partition")?;
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../docs/qualification/dec26")
+            .join(archive)
+            .join("silent");
+        let mut rows = events(&dir)?;
+        let guest = events(&dir.join("guest"))?;
+        validate(&rows, &guest, "silent", false)?;
+        for role in ["storage", "network"] {
+            ensure!(fs::read(dir.join(format!("{role}-retire.log")))?.is_empty());
+        }
+        rows.push(json!({"role":"network","action":"reconcile","response":"applied"}));
+        assert!(validate(&rows, &guest, "silent", false).is_err());
+    }
+    Ok(())
 }
 
 #[test]
@@ -425,6 +532,28 @@ fn check_retirement(archive: &str, kind: &str) -> Result<()> {
         let mode = format!("{kind}-{first}");
         let check = |r: &[Value], g: &[Value]| validate(r, g, &mode, false);
         let instance = check(&rows, &guest)?;
+        if kind == "partition" {
+            ensure!(fs::read(dir.join(format!("{first}-retire.log")))?.is_empty());
+            ensure!(
+                fs::read_to_string(dir.join(format!("{first}-retire.stderr")))?
+                    .contains("timed out")
+            );
+            ensure!(fs::read_to_string(dir.join(format!("{first}-reconcile.log")))? == "applied\n");
+            for (phase, key, value) in [
+                ("closure-link", "up", json!(true)),
+                ("closure-status", "active", json!(1)),
+                ("closure-snapshot", first, json!("Retired")),
+                ("closure-snapshot", "revision", json!(u64::MAX)),
+                ("closure-unconfirmed", "role", json!("beta")),
+            ] {
+                let mut altered = rows.clone();
+                altered
+                    .iter_mut()
+                    .find(|r| r["phase"] == phase)
+                    .context("no closure evidence")?[key] = value;
+                assert!(check(&altered, &guest).is_err(), "{phase} {key}");
+            }
+        }
         if kind == "missing" {
             for role in ["storage", "network"] {
                 let text = fs::read_to_string(dir.join(format!("live-{role}.log")))?;
@@ -521,7 +650,7 @@ fn check_retirement(archive: &str, kind: &str) -> Result<()> {
                     result["evidence"]["active"] == 0
                         && result["evidence"]["owner"] == 2
                         && result["evidence"]["fault"]
-                            == if matches!(kind, "partial" | "missing") {
+                            == if matches!(kind, "partial" | "missing" | "partition") {
                                 mode.as_str()
                             } else {
                                 kind

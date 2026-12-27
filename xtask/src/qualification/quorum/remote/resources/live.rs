@@ -4,6 +4,7 @@
 //! to the quorum and validate all state transitions themselves.
 use super::*;
 use std::os::fd::OwnedFd;
+mod closure;
 
 pub(super) struct Pending {
     job: Process,
@@ -131,6 +132,7 @@ pub(super) fn transfer(
                 | "partial"
                 | "observe"
                 | "missing"
+                | "partition"
         ),
         "invalid live fault"
     );
@@ -249,6 +251,13 @@ pub(super) fn transfer(
             return Ok(Transfer::Interrupted(child, "uncertain".into(), None));
         }
     }
+    if fault == "partition" {
+        return Ok(Transfer::Interrupted(
+            child,
+            format!("partition-{first}"),
+            None,
+        ));
+    }
     if matches!(fault.as_str(), "after" | "retire") {
         return Ok(Transfer::Interrupted(child, fault, None));
     }
@@ -346,13 +355,15 @@ pub(super) fn check_quarantine(
 pub(super) fn retire(
     run: &Run,
     links: &Links,
-    nodes: [&Machine; 2],
+    store: &Cluster,
+    nodes: [&mut Machine; 2],
     beta: &Machine,
     delayed: Option<Pending>,
+    partition: Option<&str>,
 ) -> Result<()> {
     ensure!(links.dir.join("validated").try_exists()? && !links.dir.join("granted").try_exists()?);
-    // Attempt both closures even when one reply is lost. No automatic retry
-    // or release follows an inconclusive operation.
+    // Attempt both closures even when one reply is lost. A retry requires
+    // matching live service and quorum evidence. Never release here.
     // The delayed lane still owns the three loopback voter listeners.
     // Authenticate a separate command without trying to rebind them.
     let close = |node: &Machine, label: &str, expected: &str| {
@@ -363,10 +374,9 @@ pub(super) fn retire(
         };
         rpc_via(run, node, ssh, label, "5", expected)
     };
-    let storage = close(nodes[0], "retire", "applied");
-    let network = close(nodes[1], "retire", "applied");
-    storage?;
-    network?;
+    let [storage, network] = nodes;
+    closure::close_pair(run, links, store, [storage, network], partition, &close)?;
+    let nodes = [&*storage, &*network];
     for node in nodes {
         close(node, "repeat-retire", "refused")?;
     }
@@ -529,6 +539,7 @@ pub(super) fn interrupted(
         } else if matches!(fault, "retire" | "observed" | "uncertain")
             || fault.starts_with("partial-")
             || fault.starts_with("missing-")
+            || fault.starts_with("partition-")
         {
             if key == "start/2" {
                 format!("{}-2", links.id)
