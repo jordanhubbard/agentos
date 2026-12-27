@@ -274,6 +274,7 @@ pub(super) fn start(
     id: &str,
     relocated: bool,
     pair: bool,
+    before_timer: impl FnOnce() -> Result<()>,
 ) -> Result<()> {
     let base = if relocated { 0x420000u64 } else { 0x410000 };
     let link = format!("-Wl,-Ttext={base:#x},--build-id=none,-z,max-page-size=4096");
@@ -384,6 +385,7 @@ pub(super) fn start(
     )?;
     fs::write(run.dir.join("fp-start.console"), &setup)?;
     let (pid, born) = armed_identity(&setup)?;
+    before_timer()?;
     if timer {
         let wait = if guest_clock::pages() {
             "for n in 1 2 3 4 5 6 7 8; do sleep 1; kill -0 $tp || break; test -s /tmp/ticks && break; done"

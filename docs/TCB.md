@@ -783,6 +783,14 @@ faults or I/O. The scheduler authorities remain root and vm_manager.
 The host checks both compiled guest contracts and the monitor and
 guest serial markers. These are trusted lab observations.
 
+The [source cadence trial](qualification/dec27/source-cadence/) changes
+only the primary export guest from 25 ms every 100 ms to 12.5 ms every
+50 ms in the QEMU v7 refill profile. The shorter period may increase
+replenishment overhead. The monitor still receives 25 ms every 100 ms.
+Root and vm_manager retain the same powers. Replay checks both sets of
+compiled guest reservations and the root serial marker. Those records
+describe configuration and cannot establish delivered CPU time.
+
 The optional seven-io10 receiver keeps the seven-guest40 split and
 changes the MCS periods for net_pd, net_virt, serial_pd, serial_virt,
 virtio_blk, blk_virt and block_pd. Each receives 100 µs per 10 ms.

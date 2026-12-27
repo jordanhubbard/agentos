@@ -5881,6 +5881,12 @@ void root_task_main(const seL4_BootInfo *bi)
                                AOS_GUEST_CLIENT_BUDGET_US(1) == 25000u &&
                                AOS_GUEST_CLIENT_PERIOD_US(1) == 100000u, "invalid source split");
                 serial_log_puts(log, "[rt] export guest extra refills 56 35000/100000\n");
+#elif defined(AGENTOS_SOURCE_VCPU50)
+                _Static_assert(AOS_GUEST_CLIENT_BUDGET_US(0) == 12500u &&
+                               AOS_GUEST_CLIENT_PERIOD_US(0) == 50000u &&
+                               AOS_GUEST_CLIENT_BUDGET_US(1) == 25000u &&
+                               AOS_GUEST_CLIENT_PERIOD_US(1) == 100000u, "invalid export cadence");
+                serial_log_puts(log, "[rt] export guest extra refills 56 12500/50000\n");
 #elif defined(AGENTOS_SOURCE_REFILLS)
                 serial_log_puts(log, "[rt] export guest extra refills 56 25000/100000\n");
 #else

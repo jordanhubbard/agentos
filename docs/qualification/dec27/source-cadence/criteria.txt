@@ -1,0 +1,18 @@
+#556 QEMU Arm v7 only. Test the primary source guest at 2500/10000 us
+versus 25000/100000 us. Preserve 25% share, priority, extra refills,
+secondary guest, VMM, storage, workload, probe and deadline settings.
+Require root and manager object and linked records and matching serial.
+Reject mixed settings and mutated evidence. Run the full three-pair
+live fence series for each and offline replay. Compare held write,
+drain, retry, stop, application and transfer measurements. Do not
+promote a schedule on incomplete coverage or missed deadlines.
+
+After two 10 ms trials timed out before the final replica update,
+test 12500/50000 us under the same criteria. Repeat the control with
+the same runner. Keep the 20 s replica socket timeout in both.
+
+The 50 ms trial also expired waiting for the final replica binding.
+For both live refill profiles place pass two after FP task startup
+and before timer launch. Require marker, online writes, subsequent
+writer progress, timer and final seal in order, the same protocol,
+workload and timeouts. Repeat both series with the revised runner.
