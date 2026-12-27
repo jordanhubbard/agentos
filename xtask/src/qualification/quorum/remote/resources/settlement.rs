@@ -2,7 +2,31 @@
 //! Joint readiness before either service can leave the voter watch.
 use super::*;
 
-pub(super) fn prepare(run: &Run, nodes: [&Machine; 2], first: &str, partial: bool) -> Result<()> {
+fn contact(run: &Run, nodes: [&Machine; 2]) -> Result<Vec<Process>> {
+    let (a, b) = std::io::pipe()?;
+    let (c, d) = std::io::pipe()?;
+    let mut clients = Vec::new();
+    for (node, (input, output)) in nodes.into_iter().zip([(a, d), (c, b)]) {
+        let mut cmd = node.ssh();
+        cmd.arg("/bin/aos-custody peer-watch")
+            .process_group(0)
+            .stdin(input)
+            .stdout(output)
+            .stderr(File::create(
+                run.dir.join(format!("{}-peer.stderr", node.role)),
+            )?);
+        crate::cmd_test::bind_to_launcher(&mut cmd);
+        clients.push(Process(cmd.spawn()?));
+    }
+    Ok(clients)
+}
+
+pub(super) fn prepare(
+    run: &Run,
+    nodes: [&Machine; 2],
+    first: &str,
+    fault: &str,
+) -> Result<Vec<Process>> {
     let [disk, net] = nodes;
     let order = if first == "storage" {
         nodes
@@ -28,19 +52,35 @@ pub(super) fn prepare(run: &Run, nodes: [&Machine; 2], first: &str, partial: boo
             for service in nodes {
                 rpc(run, service, "settle-partial", "settle", "refused")?;
             }
-            if partial {
-                return Ok(());
+            if fault == "settle" {
+                return Ok(Vec::new());
             }
         }
     }
-    for node in nodes {
+    let mut clients = contact(run, nodes)?;
+    for node in order {
         rpc(run, node, "settle", "settle", "settled")?;
         rpc(run, node, "settle-again", "settle", "refused")?;
+        if fault == "confirm" {
+            for client in &mut clients {
+                ensure!(client.0.try_wait()?.is_none());
+            }
+            return Ok(clients);
+        }
     }
-    Ok(())
+    for node in nodes {
+        rpc_via(run, node, node.ssh(), "paired", "wait-pair", "paired")?;
+    }
+    Ok(clients)
 }
 
-pub(super) fn snapshot(run: &Run, links: &Links, store: &Cluster, first: &str) -> Result<()> {
+pub(super) fn snapshot(
+    run: &Run,
+    links: &Links,
+    store: &Cluster,
+    first: &str,
+    both: bool,
+) -> Result<()> {
     use openssl::base64::encode_block;
     let raw = output(store.ctl("root").args([
         "get",
@@ -52,17 +92,27 @@ pub(super) fn snapshot(run: &Run, links: &Links, store: &Cluster, first: &str) -
     ]))?;
     fs::write(run.dir.join("settlement.json"), &raw)?;
     let row: Value = serde_json::from_str(&raw)?;
-    let entry = &row["kvs"][0];
-    ensure!(
-        row["count"] == 1
-            && entry["version"] == 1
-            && entry["key"] == encode_block(format!("settle/{first}/2").as_bytes())
-            && entry["value"]
-                == encode_block(format!("{}-2-{}", links.id, links.service).as_bytes())
-    );
-    run.event(
-        json!({"phase":"single-preparation","role":first,"revision":row["header"]["revision"]}),
-    )
+    let keys = if both {
+        vec!["network", "storage"]
+    } else {
+        vec![first]
+    };
+    let entries = row["kvs"].as_array().context("missing preparations")?;
+    ensure!(row["count"] == keys.len() && entries.len() == keys.len());
+    for (entry, role) in entries.iter().zip(keys) {
+        ensure!(
+            entry["version"] == 1
+                && entry["key"] == encode_block(format!("settle/{role}/2").as_bytes())
+                && entry["value"]
+                    == encode_block(format!("{}-2-{}", links.id, links.service).as_bytes())
+        );
+    }
+    let phase = if both {
+        "both-prepared"
+    } else {
+        "single-preparation"
+    };
+    run.event(json!({"phase":phase,"role":first,"revision":row["header"]["revision"]}))
 }
 
 pub(super) fn quarantine(

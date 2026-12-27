@@ -3299,9 +3299,25 @@ The checks trust both resource daemons, their root administrators
 and etcd. A role with write permission can rewrite its own key.
 The records describe readiness at observation time. They cannot
 establish that both services will confirm or remain reachable.
-Settlement lets
-the established owner continue through voter loss. The carrier
-and SSH checks remain mandatory. Settlement is local and volatile.
+To continue after voter contact expires, a settled service also
+requires [fresh peer contact](qualification/dec27/live-peer-contact/).
+The host connects two dedicated pinned SSH sessions with pipes.
+Each root helper challenges the other with 16 random bytes. After
+receiving the challenge it reads its own daemon's confirmation
+state. Both sides must report effective epoch two and local settlement
+with the same management instance and port and opposite roles.
+The helper credits the start of the exchange on its local clock.
+Only one challenge per direction can be outstanding. The trusted
+host terminates both SSH sessions and could forge responses.
+No voter credential or resource command crosses this channel.
+
+If both voter and peer contact are at least two seconds old,
+the next authority check latches denial. A late peer reply cannot
+reverse the latch. Carrier and management echo remain mandatory
+throughout. Local settlement and peer freshness are volatile.
+Different clocks and delivery delays permit asymmetric progress
+inside the detection window. Peer contact cannot grant an epoch,
+retire a grant or prove the peer's current state at a later time.
 A partial response provides no proof about the other service.
 Never grant a replacement based on voter loss or a missing reply.
 The read demonstrates recent contact via the watch path only. It

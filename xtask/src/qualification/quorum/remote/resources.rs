@@ -749,7 +749,13 @@ pub(super) fn test(run: &Run, mut store: Cluster, disk: &Path, order: [&str; 2])
         rpc(run, node, "duplicate-next", "2", "refused")?;
     }
     let mut migration = Value::Null;
-    let partial = live_mode() && std::env::var("AOS_RESOURCE_INTERRUPT").as_deref() == Ok("settle");
+    let fault = if live_mode() {
+        std::env::var("AOS_RESOURCE_INTERRUPT").unwrap_or_default()
+    } else {
+        String::new()
+    };
+    let partial = matches!(fault.as_str(), "settle" | "confirm");
+    let mut peers = Vec::new();
     if let Some(child) = transfer.as_mut() {
         child
             .finish(300)
@@ -768,12 +774,12 @@ pub(super) fn test(run: &Run, mut store: Cluster, disk: &Path, order: [&str; 2])
             );
         }
         migration = live::replay(run)?;
-        settlement::prepare(run, [&storage, &network], order[0], partial)?;
+        peers = settlement::prepare(run, [&storage, &network], order[0], &fault)?;
     }
     let last = progress(run, service, &id, 2, promoted)?;
     arbiter.crash(run)?;
-    if partial {
-        settlement::snapshot(run, &links, &store, order[0])?;
+    if partial || fault == "peer" {
+        settlement::snapshot(run, &links, &store, order[0], fault != "settle")?;
     }
     for (index, voter) in store.members.iter_mut().enumerate() {
         if Some(index) != retired {
@@ -788,6 +794,19 @@ pub(super) fn test(run: &Run, mut store: Cluster, disk: &Path, order: [&str; 2])
     if let Some(alpha) = source.as_mut() {
         guest::exercise(run, &links, alpha, [storage.admin, network.admin])?;
     }
+    if live_mode() && !partial {
+        sleep(Duration::from_millis(2500));
+        for node in [&storage, &network] {
+            rpc_via(
+                run,
+                node,
+                node.ssh(),
+                "paired-offline",
+                "wait-pair",
+                "paired",
+            )?;
+        }
+    }
     let a = status(run, &storage, "overlap")?;
     let b = status(run, &network, "overlap")?;
     let later = observe_without_supervisor(run, &links, last, None, partial)?;
@@ -801,6 +820,15 @@ pub(super) fn test(run: &Run, mut store: Cluster, disk: &Path, order: [&str; 2])
                 "missing accepted or refused traffic"
             );
         }
+    }
+    if fault == "peer" {
+        let i = usize::from(order[0] == "network");
+        let client = &mut peers[i].0;
+        client.kill()?;
+        ensure!(client.wait()?.signal() == Some(libc::SIGKILL));
+        run.event(json!({"phase":"peer-disconnected","role":order[0]}))?;
+        observe_without_supervisor(run, &links, later, None, true)?;
+        settlement::quarantine(run, &links, [&storage, &network], &new)?;
     }
     ensure!(
         old.monitor.call("query-status", json!({}))?["running"] == true,
@@ -828,8 +856,8 @@ pub(super) fn test(run: &Run, mut store: Cluster, disk: &Path, order: [&str; 2])
     };
     let (one, two) = history(journal, &id, first, later)?;
     ensure!(one == frozen as usize, "write after seal");
-    if partial {
-        let report = json!({"phase":"settlement-quarantine","fault":format!("settle-{}",order[0]),"owner":2,"active":0,"unresolved":["storage","network"],"instance":id,"source":one,"destination":two,"volume":sha256_file(disk)?});
+    if partial || fault == "peer" {
+        let report = json!({"phase":"settlement-quarantine","fault":format!("{fault}-{}",order[0]),"owner":2,"active":0,"unresolved":["storage","network"],"instance":id,"source":one,"destination":two,"volume":sha256_file(disk)?});
         run.event(report.clone())?;
         return Ok(report);
     }

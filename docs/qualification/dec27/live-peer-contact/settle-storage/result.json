@@ -1,0 +1,28 @@
+{
+  "cleanup": {
+    "children_remaining": 0,
+    "owner_lost": false,
+    "reaped": [],
+    "scratch_removed": true,
+    "worker_status": "exit status: 0"
+  },
+  "elapsed_ms": 254912,
+  "error": null,
+  "evidence": {
+    "active": 0,
+    "destination": 247,
+    "fault": "settle-storage",
+    "instance": "18f527c64fc53174",
+    "owner": 2,
+    "phase": "settlement-quarantine",
+    "source": 388,
+    "unresolved": [
+      "storage",
+      "network"
+    ],
+    "volume": "bf8cae9ca74c6a807a581324c813dbdf27a6cdd5e22f615cd9afb4aca759393b"
+  },
+  "passed": true,
+  "schema": 1,
+  "suite": "cluster-remote-fence"
+}
