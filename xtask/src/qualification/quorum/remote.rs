@@ -607,6 +607,23 @@ fn inject_loss() -> bool {
 fn loss_child() -> bool {
     inject_loss() && std::env::var("AOS_FENCE_CHILD").as_deref() == Ok("1")
 }
+fn voter_service(run: &Run, cmd: &mut Command, name: &str) -> Result<Process> {
+    // Loopback lab only. Preserve the same watch deadline and avoid
+    // applying this timing to unrelated clusters or nested guest voters.
+    if live_mode() {
+        let heartbeat = match std::env::var_os("AOS_LIVE_ELECTION") {
+            None => 50,
+            Some(v) if v == "control" => 100,
+            _ => bail!("unknown live voter timing"),
+        };
+        let election = 10 * heartbeat;
+        cmd.arg(format!("--heartbeat-interval={heartbeat}"))
+            .arg(format!("--election-timeout={election}"));
+        run.event(json!({"phase":"live-voter-timing","name":name,"heartbeat_ms":heartbeat,"election_ms":election}))?;
+    }
+    service(run, cmd, name)
+}
+
 fn service(run: &Run, cmd: &mut Command, name: &str) -> Result<Process> {
     run.spawn_logged(cmd, name, std::process::Stdio::null(), false, !loss_child())
 }
@@ -625,7 +642,7 @@ pub(in super::super) fn test(run: &Run) -> Result<Value> {
     if live_mode() {
         users.push("validator");
     }
-    let mut store = Cluster::bootstrap_with(run, &id, false, &users, service)?;
+    let mut store = Cluster::bootstrap_with(run, &id, false, &users, voter_service)?;
     let split = match std::env::var_os("AOS_RESOURCE_FENCE") {
         None => false,
         Some(value) if value == "1" => true,

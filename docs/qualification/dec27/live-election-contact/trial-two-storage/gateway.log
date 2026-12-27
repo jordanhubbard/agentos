@@ -1,0 +1,4 @@
+[xtask:test] console probe sent; waiting for marker "agentos-net-roundtrip"
+source gateway echo forwarded outbound
+source gateway echo forwarded inbound
+[xtask:test] console proof_ms=3960 total_ms=22082

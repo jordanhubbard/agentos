@@ -393,6 +393,66 @@ fn replay_voter_settlement() -> Result<()> {
     Ok(())
 }
 
+fn admission(rows: &[Value]) -> Result<()> {
+    let replay = one(rows, "remote-replay", None)?;
+    let stages = rows
+        .iter()
+        .filter(|r| {
+            matches!(
+                r["phase"].as_str(),
+                Some(
+                    "live-voter-timing"
+                        | "leader-replaced"
+                        | "source-contact"
+                        | "source-echo"
+                        | "source-withheld"
+                        | "admission-cut"
+                        | "election"
+                        | "remote-cut"
+                )
+            )
+        })
+        .collect::<Vec<_>>();
+    if replay.get("source_admission").is_none() {
+        ensure!(stages
+            .iter()
+            .all(|r| r["phase"] == "election" || r["phase"] == "remote-cut"));
+        return Ok(());
+    }
+    ensure!(replay["source_admission"] == true && stages.len() == 9);
+    let heartbeat = number(&stages[0]["heartbeat_ms"])?;
+    ensure!(matches!(heartbeat, 50 | 100));
+    for (i, v) in stages[..3].iter().enumerate() {
+        ensure!(
+            v["phase"] == "live-voter-timing"
+                && v["name"] == format!("n{i}")
+                && v["heartbeat_ms"] == heartbeat
+                && v["election_ms"] == 10 * heartbeat
+        );
+    }
+    ensure!(
+        stages[3]["phase"] == "election"
+            && stages[4]["phase"] == "leader-replaced"
+            && number(&stages[4]["elapsed_us"])? > 0
+    );
+    for (role, v) in ["storage", "network"].into_iter().zip(&stages[5..7]) {
+        ensure!(
+            v["phase"] == "source-contact"
+                && v["role"] == role
+                && v["epoch"] == 1
+                && number(&v["max_age_ms"])? < 2000
+                && v["quorum_expired"] == false
+        );
+    }
+    ensure!(
+        stages[7]["phase"] == "source-echo"
+            && stages[7]["outbound"] == true
+            && stages[7]["inbound"] == true
+            && stages[8]["phase"] == "remote-cut"
+    );
+    Ok(())
+}
+
 fn refusals(rows: &[Value], id: &str) -> Result<()> {
     let resources = one(rows, "both-running", None)?;
     let port = number(&resources["port_reserved"])?;
@@ -469,6 +529,7 @@ fn validate(
         "wrong resource election or release"
     );
 
+    admission(rows)?;
     refusals(rows, id)?;
     settlement(rows)?;
     // Older transfers predate this gate. Once either half records it
@@ -1114,3 +1175,6 @@ fn replay_after_executable_replacement() -> Result<()> {
 
 #[cfg(test)]
 mod paired;
+
+#[cfg(test)]
+mod election;
