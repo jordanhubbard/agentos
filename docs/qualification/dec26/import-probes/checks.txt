@@ -1,0 +1,14 @@
+Linux 7.0.0-48-generic x86_64
+rustc 1.98.0 (88d9e12ae 2026-08-18)
+0312798655f885e41e7f88984ae753c3f989096ee1adbf0462f0539de9425656  Cargo.lock
+df4793358ffa2b8edc88ed28607718968ab8690298065a6ca3e5e1a10e7eceb3  docs/qualification/dec26/quarantine/receipts.tar.gz
+204dd0d2765ad7e6a6e06de59855733664f330a15380d2e2a9a2494cbda02537  docs/qualification/dec26/quarantine/series.json
+make test-host passed
+make policy-check passed
+rustfmt --edition 2021 --config skip_children=true --check passed on both files
+cargo test --locked --offline -p xtask passed 610, ignored 33
+make GUEST_OS=none qualification-check-live-net36 passed
+make GUEST_OS=none qualification-check-live-fence with quarantine archive
+  original exit 2, byte-identical JSON, application deadline missed
+  altered exit 2, no JSON
+    invalid import probe {"frequency_mismatch_rejected":true}

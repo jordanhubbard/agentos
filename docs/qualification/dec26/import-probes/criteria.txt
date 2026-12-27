@@ -1,0 +1,8 @@
+Issue 556 at 9c1eef81. Measure the receiver refusal sequence from verified
+buffers through frequency rejection in all three gated transfers without
+moving the start, skipping a probe or changing any threshold. Require
+ordered volume, CPU, interrupt, device, queue and frequency refusals before
+receiver validation. Cross-check the receipt and all five queue records.
+Refuse missing, repeated, reordered and contradictory evidence before
+emitting a timing report. Preserve exact healthy and historical replay
+including the failed five-second gate. This is an offline check.

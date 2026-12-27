@@ -10,6 +10,7 @@ pub(crate) use fence::record_resource_inputs;
 mod job;
 mod loss;
 mod ownership;
+mod probes;
 pub use loss::check_fp_loss;
 mod transactions;
 const LIMIT_US: u64 = 5_000_000;
@@ -837,6 +838,9 @@ fn live_report(dir: &Path, entries: &[Value], e: &Value, row: &Value) -> Result<
         "unexpected source TCG mode"
     );
     let accelerator = live_accelerator(&events, "target")?;
+    if events.iter().any(|v| v["phase"] == "remote-grant") {
+        probes::verify(&events, e)?;
+    }
     let times: Vec<_> = entries
         .iter()
         .map(|v| v["us"].as_u64().context("missing live time"))
