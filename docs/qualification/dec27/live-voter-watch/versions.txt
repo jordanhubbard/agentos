@@ -1,0 +1,23 @@
+eeb31808850dec54465ba45920f0989ab474f801
+ ec86afdcd662b5976d11d4994acf1b11a2979882 vendor/microkit (ec86afd)
+ e60776acc31097ca063806c257f07a3ec05eacf8 vendor/sel4 (e60776a)
+rustc 1.98.0 (88d9e12ae 2026-08-18)
+cargo 1.98.0 (797e8a9bc 2026-08-05)
+cc (Ubuntu 15.2.0-16ubuntu1) 15.2.0
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+Copyright (c) 2003-2025 Fabrice Bellard and the QEMU Project developers
+etcdctl version: 3.5.16
+API version: 3.5
+OpenSSH_10.2p1 Ubuntu-2ubuntu3.8, OpenSSL 3.5.5 27 Jan 2026
+49dbf28d9873afda8be0246a82353dff63c4de7eaf7cc055ef45c377ff4ab77e  _build/cargo/debug/xtask
+904617d724fab9bf7b97cad3f28675a01e3d6e65c5724698cf01ed277542f32f  tools/management/custody.c
+9881f1424bf983063ae85f059fb66ea005fdab952a065407a528ef66317f20b7  xtask/src/qualification/quorum/remote/resources.rs
+040cd6c1632fe7ceefb5d75942b9b296315c26bfb1bd22ca9bcfc248070aa5d7  xtask/src/qualification/quorum/remote/resources/live.rs
+6f19339c94f673569fab4896f064bc001a67aeccaa7dea9e746f53ccca0be1f8  xtask/src/qualification/quorum/remote/resources/live/closure.rs
+382b174f9bda1af522d69a31230e09931e68b0240b12480a9de7ac09109ac85a  xtask/src/qualification/receiver_series/fence.rs
+f2fa0b918c02092e1c926f7ae0f12d97eb6e387ba596761cfb7e9e4905a4410b  tools/management/guest_io.h
+4c50db55fef240956c890e1de654c354b24a2c8bf82fbee903c6f6ce028d2bd3  tools/management/fence_txn.h
+8dee6b15cfd531a38f8cf2d6a916e32dfefb88746e64d39baa0e3107747a8a49  xtask/src/qualification/quorum/remote/resources/live/closure/voter.rs
+2ddce19c9df3053f98dec71eef7233798a7b5d950dd59d2aa5bb66b6f329852b  xtask/src/qualification/quorum/remote/resources/live/closure/voter.rs
+57dffa190a237acb77f3feb74bc7306ec7acd43ecae5b68b4546fdeaa9ec35c4  xtask/src/qualification/quorum/remote/resources/live/closure/voter/check.rs
+c1b7b5853695e2a54cd638c70580700f06707c3e8c431189e027cde6a251ef41  xtask/src/qualification/receiver_series/fence.rs

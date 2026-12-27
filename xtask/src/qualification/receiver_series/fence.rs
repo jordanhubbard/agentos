@@ -267,6 +267,73 @@ pub(super) fn reserved(dir: &Path) -> Result<bool> {
     Ok(true)
 }
 
+// Historical series have neither the marker nor the settlement
+// responses. Once either appears require the full ordered exchange.
+fn settlement(rows: &[Value]) -> Result<()> {
+    let replay = one(rows, "remote-replay", None)?;
+    let mut stream = rows.iter().filter(|e| {
+        e["phase"] == "remote-replay"
+            || (e["phase"] == "power-loss" && e["role"] == "arbiter")
+            || matches!(e["action"].as_str(), Some("settle" | "settle-again"))
+    });
+    ensure!(
+        stream.next() == Some(replay),
+        "premature settlement or arbiter loss"
+    );
+    if let Some(flag) = replay.get("voter_watch") {
+        ensure!(flag == true, "bad voter watch");
+        for role in ["storage", "network"] {
+            for (action, response) in [("settle", "settled"), ("settle-again", "refused")] {
+                let e = stream.next().context("missing settlement")?;
+                ensure!(
+                    e["role"] == role && e["action"] == action && e["response"] == response,
+                    "invalid settlement"
+                );
+            }
+        }
+    }
+    ensure!(
+        stream.next().is_some_and(|e| e["phase"] == "power-loss") && stream.next().is_none(),
+        "unexpected settlement"
+    );
+    Ok(())
+}
+
+#[test]
+fn replay_voter_settlement() -> Result<()> {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../docs/qualification/dec27/live-voter-watch/ordinary");
+    let row = serde_json::from_slice(&fs::read(dir.join("transfer.json"))?)?;
+    check(&dir, &dir.join("guest"), &row)?;
+    let rows = events(&dir)?;
+    settlement(&rows)?;
+    for role in ["network", "storage"] {
+        for action in ["settle", "settle-again"] {
+            let mut bad = rows.clone();
+            let i = bad
+                .iter()
+                .position(|v| v["action"] == action && v["role"] == role)
+                .unwrap();
+            bad[i]["response"] = Value::Null;
+            assert!(settlement(&bad).is_err());
+            bad.remove(i);
+            assert!(settlement(&bad).is_err());
+        }
+    }
+    let mut bad = rows.clone();
+    let replay = bad
+        .iter()
+        .position(|v| v["phase"] == "remote-replay")
+        .unwrap();
+    let settle = bad.iter().position(|v| v["action"] == "settle").unwrap();
+    bad.swap(replay, settle);
+    assert!(settlement(&bad).is_err());
+    bad.swap(replay, settle);
+    bad[replay].as_object_mut().unwrap().remove("voter_watch");
+    assert!(settlement(&bad).is_err());
+    Ok(())
+}
+
 fn refusals(rows: &[Value], id: &str) -> Result<()> {
     let resources = one(rows, "both-running", None)?;
     let port = number(&resources["port_reserved"])?;
@@ -344,6 +411,7 @@ fn validate(
     );
 
     refusals(rows, id)?;
+    settlement(rows)?;
     // Older transfers predate this gate. Once either half records it
     // (or the permissions trial does), both proofs are mandatory.
     let gated = rows

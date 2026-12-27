@@ -104,7 +104,8 @@ static unsigned effective_epoch(void);
 // for conditional retirement even when all data access is inhibited.
 static int carrier, losses, isolated;
 static char baseline[32];
-static uint64_t last_probe;
+static uint64_t last_probe, last_quorum;
+static int lost_quorum, settled;
 enum { WATCH_MS = 2000 };
 
 static uint64_t boot_ms(void)
@@ -138,7 +139,12 @@ static int connected(void)
 
 static unsigned effective_epoch(void)
 {
-    if (live_io && !isolated && (!connected() || expired())) {
+    if (!live_io || isolated)
+        return isolated ? 0 : active;
+    int online = connected();
+    int stale = !settled && last_quorum && boot_ms() - last_quorum >= WATCH_MS;
+    if (!online || expired() || stale) {
+        lost_quorum = online && stale && last_probe > last_quorum && !expired();
         isolated = 1;
         memset(record, 0, sizeof record);
         if (disk >= 0 && fdatasync(disk))
@@ -247,13 +253,14 @@ static int transition(unsigned step)
     if (recovery && !retire)
         return 0;
     effective_epoch();
-    if ((isolated || (live_io && !last_probe)) && !seal && !retire)
+    if ((isolated || (live_io && (!last_probe || !last_quorum))) && !seal && !retire)
         return 0;
     unsigned epoch = retire ? 2 : (seal ? 1 : step);
     const char *key = roles[role];
     if (seal || retire) {
         if (!cancel && !recovery && active != epoch)
             return 0;
+        settled = 0;
         active = 0;
         memset(record, 0, sizeof record);
         if (disk >= 0 && fdatasync(disk))
@@ -316,6 +323,69 @@ static int local(void)
     return fd;
 }
 
+// No I/O on the data service's event loop. Credit the beginning
+// of each check so a delayed result cannot extend either window.
+static void pulse(unsigned step, uint64_t start)
+{
+    unsigned char packet[sizeof step + sizeof start];
+    memcpy(packet, &step, sizeof step);
+    memcpy(packet + sizeof step, &start, sizeof start);
+    int fd = local();
+    char ok;
+    if (connect(fd, (void *)&control, sizeof control) ||
+        write(fd, packet, sizeof packet) != sizeof packet ||
+        read(fd, &ok, 1) != 1 || ok != '+')
+        errx(1, "watch expired");
+    close(fd);
+}
+
+// Use an independent set of reverse forwards. A read proves recent
+// quorum contact only. It cannot grant, rotate or retire authority.
+static void quorum_watch(const char *instance)
+{
+    unsigned previous = 0;
+    for (;;) {
+        uint64_t start = boot_ms();
+        int out[2];
+        if (pipe(out))
+            err(1, "watch pipe");
+        pid_t child = fork();
+        if (child < 0)
+            err(1, "watch fork");
+        if (!child) {
+            if (dup2(out[1], 1) < 0)
+                _exit(1);
+            close(out[0]);
+            close(out[1]);
+            setenv("ETCDCTL_API", "3", 1);
+            execl("/bin/etcdctl", "etcdctl", "--command-timeout=6s",
+                  "--endpoints=https://127.0.0.1:2479,https://127.0.0.2:2480,https://127.0.0.3:2481",
+                  "--insecure-transport=false", "--cacert=/etc/member.crt", "--cert=/etc/client.crt",
+                  "--key=/etc/client.key", "get", "owner", "--consistency=l", (char *)NULL);
+            _exit(1);
+        }
+        close(out[1]);
+        FILE *reply = fdopen(out[0], "r");
+        if (!reply)
+            err(1, "watch output");
+        char buf[64];
+        int status;
+        size_t n = fread(buf, 1, sizeof buf, reply);
+        if (!feof(reply) || ferror(reply) || fclose(reply) ||
+            waitpid(child, &status, 0) != child || status != 0)
+            errx(1, "unconfirmed quorum read");
+        // The owner is absent during initial provisioning only.
+        if (n == 25 && !memcmp(buf, "owner\n", 6) && !memcmp(buf + 6, instance, 16) &&
+            buf[22] == '-' && (buf[23] == '1' || buf[23] == '2') && buf[24] == '\n' &&
+            (unsigned)(buf[23] - '0') >= previous)
+            previous = buf[23] - '0';
+        else if (n || previous)
+            errx(1, "invalid quorum owner");
+        pulse(11, start);
+        usleep(500000);
+    }
+}
+
 // One outstanding challenge on a dedicated SSH channel. Only the
 // disposable VM's trusted root can reach the local control socket.
 // Charge the round trip to the probe's start, never to its arrival.
@@ -335,17 +405,7 @@ static void watch(void)
         }
         if (memcmp(challenge, reply, sizeof reply))
             errx(1, "watch mismatch");
-        unsigned step = 7;
-        unsigned char pulse[sizeof step + sizeof start];
-        memcpy(pulse, &step, sizeof step);
-        memcpy(pulse + sizeof step, &start, sizeof start);
-        int fd = local();
-        char ok;
-        if (connect(fd, (void *)&control, sizeof control) ||
-            write(fd, pulse, sizeof pulse) != sizeof pulse ||
-            read(fd, &ok, 1) != 1 || ok != '+')
-            errx(1, "watch expired");
-        close(fd);
+        pulse(7, start);
         usleep(250000);
     }
 }
@@ -353,13 +413,13 @@ static void watch(void)
 // Empty /run also occurs after a management reboot. Check the surviving
 // quorum under this resource's own identity before creating a new file.
 // These comparisons never update a grant or authorize data traffic.
-static int boot_history(int retired)
+static int history_matches(int granted, int retired)
 {
     struct fence_txn tx;
     FILE *f = begin_txn(&tx);
     const char *key = roles[role];
     char expected[64] = "SUCCESS\n\n";
-    if (recovery) {
+    if (granted) {
         fprintf(f, "value(\"owner\") = \"%s-2\"\nversion(\"start/2\") = \"1\"\n"
                    "value(\"start/2\") = \"%s-2\"\nversion(\"validation/2\") = \"1\"\n"
                    "value(\"validation/2\") = \"%s-2-%u-ready\"\n"
@@ -386,7 +446,7 @@ static void claim(void)
     int fd = open(path, O_CLOEXEC | O_NOFOLLOW | O_RDONLY);
     int create = fd < 0 && errno == ENOENT;
     if (create) {
-        if (!boot_history(0) && !(recovery && boot_history(1)))
+        if (!history_matches(recovery, 0) && !(recovery && history_matches(1, 1)))
             errx(1, "%s", recovery ? "wrong custody identity" : "custody unavailable");
         fd = open(path, O_CLOEXEC | O_NOFOLLOW | O_CREAT | O_EXCL | O_WRONLY, 0600);
     } else if (!recovery) {
@@ -470,15 +530,16 @@ static void server(void)
             if (len != sizeof step && len != sizeof packet)
                 err(1, "command");
             memcpy(&step, packet, sizeof step);
-            if (step == 7 && live_io) {
+            if ((step == 7 || step == 11) && live_io) {
                 uint64_t start;
                 if (len == sizeof packet) {
                     memcpy(&start, packet + sizeof step, sizeof start);
                     effective_epoch();
                     uint64_t now = boot_ms();
-                    if (!isolated && start > last_probe && now - start < WATCH_MS &&
-                        (!last_probe || now - last_probe < WATCH_MS)) {
-                        last_probe = start;
+                    uint64_t *last = step == 7 ? &last_probe : &last_quorum;
+                    if (!isolated && start > *last && now - start < WATCH_MS &&
+                        (!*last || now - *last < WATCH_MS)) {
+                        *last = start;
                         if (write(fd, "+", 1) != 1)
                             err(1, "watch acknowledgement");
                     }
@@ -494,7 +555,22 @@ static void server(void)
                     raise(SIGKILL);
             } else if (step == 8 && live_io) {
                 effective_epoch();
-                dprintf(fd, "%s\n", last_probe && !isolated ? "watching" : "refused");
+                dprintf(fd, "%s\n", last_probe && last_quorum && !isolated ? "watching" : "refused");
+            } else if (step == 13 && live_io) {
+                // The trusted controller requests this only after guest
+                // replay. Keep the SSH and carrier checks for the life of
+                // the established owner, even after all voters exit.
+                if (!recovery && !settled && effective_epoch() == 2 &&
+                    accepted[1] && history_matches(1, 0) && effective_epoch() == 2) {
+                    settled = 1;
+                    dprintf(fd, "settled\n");
+                } else {
+                    dprintf(fd, "refused\n");
+                }
+            } else if (step == 12 && live_io) {
+                effective_epoch();
+                dprintf(fd, "%s\n", lost_quorum && active == 2 && connected()
+                        ? "quorum-expired-echo-fresh" : "refused");
             } else if (step == 9 && live_io) {
                 effective_epoch();
                 dprintf(fd, "%s\n", isolated && active == 2 && connected() && expired()
@@ -587,15 +663,20 @@ int main(int argc, char **argv)
     }
     if (live_io && argc == 2 && !strcmp(argv[1], "watch"))
         watch();
+    if (live_io && argc == 3 && !strcmp(argv[1], "quorum-watch") &&
+        strlen(argv[2]) == 16 && strspn(argv[2], "0123456789abcdef") == 16)
+        quorum_watch(argv[2]);
     int omit_reply = argc == 2 && !strcmp(argv[1], "cutover-no-reply");
     if (live_io && argc == 2 && (!strcmp(argv[1], "cutover") || omit_reply)) {
         cutover(omit_reply);
         return 0;
     }
     int wait = argc == 2 && !strcmp(argv[1], "wait-grant");
-    if (wait || (argc == 2 && strlen(argv[1]) == 1 &&
+    int diagnosis = live_io && argc == 2 && !strcmp(argv[1], "quorum-status");
+    int settle = live_io && argc == 2 && !strcmp(argv[1], "settle");
+    if (wait || diagnosis || settle || (argc == 2 && strlen(argv[1]) == 1 &&
                  strchr(live_io ? "012345689" : (guest_io ? "01234" : "0123"), argv[1][0]))) {
-        unsigned step = wait ? 2u : (unsigned)(argv[1][0] - '0');
+        unsigned step = wait ? 2u : diagnosis ? 12u : settle ? 13u : (unsigned)(argv[1][0] - '0');
         for (unsigned i = 0; i < 80; ++i) {
             int fd = local();
             char buf[128];

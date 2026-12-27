@@ -2,7 +2,9 @@
 //! Reconcile lost closure responses without ever reissuing a grant.
 use super::*;
 mod replacement;
+mod voter;
 pub(in super::super) use replacement::replace;
+pub(in super::super) use voter::voter_loss;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Grant {

@@ -6,6 +6,7 @@ use super::*;
 use std::os::fd::OwnedFd;
 mod closure;
 pub(super) use closure::replace;
+pub(super) use closure::voter_loss;
 
 pub(super) fn replacement_role(fault: &str) -> Option<&str> {
     fault
@@ -148,6 +149,7 @@ pub(super) fn transfer(
                 | "partition"
                 | "replace"
                 | "reboot"
+                | "voter"
                 | "isolate"
         ),
         "invalid live fault"
@@ -269,7 +271,7 @@ pub(super) fn transfer(
     }
     if matches!(
         fault.as_str(),
-        "partition" | "isolate" | "replace" | "reboot"
+        "partition" | "isolate" | "replace" | "reboot" | "voter"
     ) {
         return Ok(Transfer::Interrupted(
             child,
@@ -471,7 +473,7 @@ pub(super) fn replay(run: &Run) -> Result<Value> {
         run.dir.join("transfer.json"),
         serde_json::to_vec_pretty(&row)?,
     )?;
-    run.event(json!({"phase":"remote-replay","instance":row["instance"],"evidence":path.file_name(),"cut":row["cut"],
+    run.event(json!({"phase":"remote-replay","voter_watch":true,"instance":row["instance"],"evidence":path.file_name(),"cut":row["cut"],
         "transfer_us":row["live"]["transfer_us"],"stop_us":row["final_stop"]["through_dispatch_max_us"],
         "application_us":row["application_us"],"deadline":row["live"]["under_limit"]==true && row["under_limit"]==true}))?;
     Ok(row)
@@ -563,6 +565,7 @@ pub(super) fn interrupted(
             || fault.starts_with("partial-")
             || fault.starts_with("missing-")
             || fault.starts_with("partition-")
+            || fault.starts_with("voter-")
             || replacement_role(fault).is_some()
             || unresolved.is_some()
         {
@@ -596,7 +599,7 @@ pub(super) fn interrupted(
         }
         let [epoch, _, denied, ..] = status(run, node, "interrupted")?;
         let counts = guest::sample(run, links, &node.role, node.admin, "interrupted")?;
-        if unresolved.is_some() || fault.starts_with("partition-") {
+        if unresolved.is_some() || fault.starts_with("partition-") || fault.starts_with("voter-") {
             ensure!(
                 counts[3] >= 4 && (node.role != "storage" || counts[5] >= 2),
                 "missing Beta denials"
