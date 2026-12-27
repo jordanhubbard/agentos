@@ -1,0 +1,15 @@
+#556. Change receiver block PD, virtio block driver and virtualizer
+from 1000/100000 to 500/50000. Preserve individual 1% shares, all
+other reservations, held write, default TCG, guest and storage protocol.
+Require exact serial profile checks including negative mutations.
+Run a storage-first pilot, inspect import and total application timing,
+TCP, disk, clocks, grant and withdrawal checks, teardown and replay.
+No promotion from a pilot. Require both orders and three matched
+fresh transfers before timing qualification. Preserve misses.
+Run default then block50 using identical xtask, source profile,
+management inputs and CPU affinity. Require independent replay for
+each storage/network/storage series and unique held-write instances.
+Keep the five-second limit and all existing checks. Include misses.
+Compare the two volume-read stages, stop, application and total time.
+Report shared-host load and order effects. A failed or incomplete
+series cannot qualify either profile.

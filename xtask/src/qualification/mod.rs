@@ -77,7 +77,7 @@ pub use quorum::notifications::broker;
 pub use quorum::reconcile::reconcile;
 pub use quorum::supervisor::worker;
 #[cfg(target_os = "linux")]
-pub use receiver_series::{check_fp_loss, check_fp_series, compare_live_tcg};
+pub use receiver_series::{check_fp_loss, check_fp_series, compare_live, Comparison};
 #[cfg(target_os = "linux")]
 pub use recovery_integrity::check_recovery_deadline;
 #[cfg(target_os = "linux")]
@@ -743,13 +743,16 @@ fn scenario(run: Run, suite: Suite, receipt: &str) -> Result<()> {
         {
             let local_live = [
                 ("AOS_LIVE_MIGRATION", "pages"),
-                ("AOS_RECEIVER_PERIOD", "seven-net20-guest36"),
                 ("AOS_FP_TARGET_SCAN", "planned-parallel"),
                 ("AOS_FP_STORAGE", "transfer"),
                 ("AOS_RECEIVER_IPC", "1"),
             ]
             .iter()
             .all(|(key, value)| std::env::var(key).as_deref() == Ok(*value))
+                && matches!(
+                    std::env::var("AOS_RECEIVER_PERIOD").as_deref(),
+                    Ok("seven-net20-guest36" | "seven-net20-guest36-blk50")
+                )
                 && ["AOS_SUPERVISOR_PHASE", "AOS_FP_RECOVER", "AOS_LIVE_FAULT"]
                     .iter()
                     .all(|key| std::env::var_os(key).is_none());

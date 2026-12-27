@@ -1576,7 +1576,10 @@ fn trial_and_events(dir: &Path, dirty: bool) -> Result<(Value, Vec<Value>)> {
             source = Some(period.to_owned());
         }
         if let Some(period) = v.get("receiver_period") {
-            let net20 = matches!(period.as_str(), Some("seven-net20" | "seven-net20-guest36"));
+            let net20 = matches!(
+                period.as_str(),
+                Some("seven-net20" | "seven-net20-guest36" | "seven-net20-guest36-blk50")
+            );
             // Require both guest and monitor markers for the split reservation.
             // Check other profiles too when the original serial log is available.
             let serial = dir.join("target.serial");
@@ -2106,7 +2109,15 @@ fn trial_and_events(dir: &Path, dirty: bool) -> Result<(Value, Vec<Value>)> {
     );
     let schedule = row.get("compiled_schedule").is_some();
     ensure!(
-        !schedule || row["receiver_period"] == "seven-net20-guest36",
+        schedule || row["receiver_period"] != "seven-net20-guest36-blk50",
+        "missing block50 compiled guest schedule"
+    );
+    ensure!(
+        !schedule
+            || matches!(
+                row["receiver_period"].as_str(),
+                Some("seven-net20-guest36" | "seven-net20-guest36-blk50")
+            ),
         "wrong profile for compiled receiver schedule"
     );
     for name in [
@@ -2128,7 +2139,7 @@ fn trial_and_events(dir: &Path, dirty: bool) -> Result<(Value, Vec<Value>)> {
         ensure!(
             matches!(
                 row["receiver_period"].as_str(),
-                Some("seven-net20" | "seven-net20-guest36")
+                Some("seven-net20" | "seven-net20-guest36" | "seven-net20-guest36-blk50")
             ),
             "incompatible target period"
         );
@@ -2146,15 +2157,21 @@ fn trial_and_events(dir: &Path, dirty: bool) -> Result<(Value, Vec<Value>)> {
 }
 
 pub fn check_fp_series(runs: &[PathBuf], fenced: bool) -> Result<()> {
-    let rows = replay_series(runs, fenced, false)?;
+    let rows = replay_series(runs, fenced, None)?;
     verdict(&rows, fenced)
 }
 
-pub fn compare_live_tcg(pairs: &[PathBuf]) -> Result<()> {
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Comparison {
+    Tcg,
+    Block50,
+}
+
+pub fn compare_live(pairs: &[PathBuf], mode: Comparison) -> Result<()> {
     ensure!(pairs.len() == 12, "need two sets of three fenced transfers");
-    let rows = replay_series(pairs, true, true)?;
+    let rows = replay_series(pairs, true, Some(mode))?;
     let (control, candidate) = rows.split_at(3);
-    let report = tcg::comparison(control, candidate)?;
+    let report = tcg::comparison(control, candidate, mode)?;
     println!("{report}");
     // Evaluate both independent retry and deadline gates, even on a miss.
     let baseline = verdict(control, true);
@@ -2162,7 +2179,11 @@ pub fn compare_live_tcg(pairs: &[PathBuf]) -> Result<()> {
     baseline.and(changed)
 }
 
-fn replay_series(runs: &[PathBuf], fenced: bool, compare: bool) -> Result<Vec<Value>> {
+fn replay_series(
+    runs: &[PathBuf],
+    fenced: bool,
+    compare: Option<Comparison>,
+) -> Result<Vec<Value>> {
     let stride = if fenced { 2 } else { 1 };
     ensure!(
         runs.len() >= 3 * stride && runs.len() % stride == 0,
@@ -2178,7 +2199,7 @@ fn replay_series(runs: &[PathBuf], fenced: bool, compare: bool) -> Result<Vec<Va
     let mut ids = BTreeSet::new();
     let mut cuts = BTreeSet::new();
     let mut rows: Vec<Value> = Vec::new();
-    let mut machine = None;
+    let mut machines = [None, None];
     for pair in runs.chunks_exact(stride) {
         let dir = &pair[stride - 1];
         let (mut row, entries) =
@@ -2196,7 +2217,7 @@ fn replay_series(runs: &[PathBuf], fenced: bool, compare: bool) -> Result<Vec<Va
             orders.insert(order.clone());
             row["resources"] = json!({"instance":id,"first":order,"reserved":reserved});
             row["callback_budget_us"] = fence::callback_budget(&row)?;
-            if compare {
+            if compare.is_some() {
                 ensure!(
                     inputs.is_some()
                         && row["live_hold"] == true
@@ -2208,13 +2229,25 @@ fn replay_series(runs: &[PathBuf], fenced: bool, compare: bool) -> Result<Vec<Va
             }
             if let Some(hash) = &inputs {
                 row["resources"]["inputs_sha256"] = json!(hash);
+                // Older guest36 archives predate schedule recording.
+                // Bound resource manifests were added after the records.
+                ensure!(
+                    row["receiver_period"] != "seven-net20-guest36"
+                        || row["compiled_schedule"].is_object(),
+                    "missing bound guest36 compiled schedule"
+                );
                 if row["live_hold"] == true {
                     let current = tcg::machine(&entries, &row)?;
+                    // A block-period change recompiles the receiver only.
+                    // Require one fixed image per trio, then check the
+                    // remaining machine fields across both groups.
+                    let group =
+                        usize::from(compare == Some(Comparison::Block50) && rows.len() >= 3);
                     ensure!(
-                        machine.get_or_insert_with(|| current.clone()) == &current,
+                        machines[group].get_or_insert_with(|| current.clone()) == &current,
                         "mixed execution images or QEMU builds"
                     );
-                    if compare {
+                    if compare.is_some() {
                         row["machine"] = current;
                     }
                     row["dispatch_stages_us"] =
@@ -2247,7 +2280,8 @@ fn replay_series(runs: &[PathBuf], fenced: bool, compare: bool) -> Result<Vec<Va
                 "mixed destination readback modes"
             );
             ensure!(
-                compare || first["live"]["receiver_accel"] == row["live"]["receiver_accel"],
+                compare == Some(Comparison::Tcg)
+                    || first["live"]["receiver_accel"] == row["live"]["receiver_accel"],
                 "mixed live receiver accelerators"
             );
             ensure!(
@@ -2314,7 +2348,8 @@ fn replay_series(runs: &[PathBuf], fenced: bool, compare: bool) -> Result<Vec<Va
             );
             ensure!(
                 first["source_period"] == row["source_period"]
-                    && first["receiver_period"] == row["receiver_period"],
+                    && (compare == Some(Comparison::Block50)
+                        || first["receiver_period"] == row["receiver_period"]),
                 "mixed scheduling periods"
             );
             ensure!(first["pressure"] == row["pressure"], "mixed IPC pressure");

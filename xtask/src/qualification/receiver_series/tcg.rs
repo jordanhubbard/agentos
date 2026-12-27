@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-2-Clause
-//! Match the recorded machine and workload before comparing receiver TCG modes.
+//! Match the recorded machine and workload before comparing receiver configurations.
 use super::*;
 
 // live_accelerator has already checked the board, CPU model and vCPU count.
@@ -61,10 +61,14 @@ pub(super) fn machine(entries: &[Value], row: &Value) -> Result<Value> {
     }))
 }
 
-pub(super) fn comparison(control: &[Value], candidate: &[Value]) -> Result<Value> {
+pub(super) fn comparison(
+    control: &[Value],
+    candidate: &[Value],
+    mode: Comparison,
+) -> Result<Value> {
     ensure!(
         control.len() == 3 && candidate.len() == 3,
-        "incomplete TCG comparison"
+        "incomplete receiver comparison"
     );
     let mut pairs = Vec::new();
     for ((a, b), order) in control
@@ -72,11 +76,31 @@ pub(super) fn comparison(control: &[Value], candidate: &[Value]) -> Result<Value
         .zip(candidate)
         .zip(["storage", "network", "storage"])
     {
-        ensure!(
-            a["live"]["receiver_accel"] == "tcg"
-                && b["live"]["receiver_accel"] == "tcg,thread=single",
-            "expected default and single-thread receivers"
-        );
+        if mode == Comparison::Block50 {
+            ensure!(
+                a["receiver_period"] == "seven-net20-guest36"
+                    && b["receiver_period"] == "seven-net20-guest36-blk50"
+                    && a["source_period"] == "live-100"
+                    && b["source_period"] == "live-100"
+                    && a["live"]["receiver_accel"] == "tcg"
+                    && b["live"]["receiver_accel"] == "tcg",
+                "expected default TCG guest36 and block50 receivers"
+            );
+            ensure!(
+                a["machine"]["receiver"] != b["machine"]["receiver"]
+                    && ["source", "probe", "qemu"].iter().all(|&field| {
+                        a["machine"][field].is_string()
+                            && a["machine"][field] == b["machine"][field]
+                    }),
+                "block comparison must change only the receiver image"
+            );
+        } else {
+            ensure!(
+                a["live"]["receiver_accel"] == "tcg"
+                    && b["live"]["receiver_accel"] == "tcg,thread=single",
+                "expected default and single-thread receivers"
+            );
+        }
         ensure!(
             a["resources"]["first"] == order && b["resources"]["first"] == order,
             "unmatched withdrawal order"
@@ -103,7 +127,10 @@ pub(super) fn comparison(control: &[Value], candidate: &[Value]) -> Result<Value
             "candidate_minus_control_us":delta}),
         );
     }
-    Ok(json!({"receiver_tcg_comparison":pairs}))
+    Ok(match mode {
+        Comparison::Tcg => json!({"receiver_tcg_comparison":pairs}),
+        Comparison::Block50 => json!({"receiver_block50_comparison":pairs}),
+    })
 }
 
 #[test]
@@ -141,18 +168,61 @@ fn compare_in_order_and_preserve_signed_differences() -> Result<()> {
     ))?;
     let control = series["trials"].as_array().unwrap();
     let mut single = control.clone();
-    assert!(comparison(control, &single).is_err());
+    assert!(comparison(control, &single, Comparison::Tcg).is_err());
     for r in &mut single {
         r["live"]["receiver_accel"] = json!("tcg,thread=single");
     }
     single[0]["application_us"] = json!(control[0]["application_us"].as_u64().unwrap() - 1);
-    let report = comparison(control, &single)?;
+    let report = comparison(control, &single, Comparison::Tcg)?;
     assert_eq!(
         report["receiver_tcg_comparison"][0]["candidate_minus_control_us"]["/application_us"],
         -1
     );
     single.swap(0, 1);
-    assert!(comparison(control, &single).is_err());
-    assert!(comparison(control, &single[..2]).is_err());
+    assert!(comparison(control, &single, Comparison::Tcg).is_err());
+    assert!(comparison(control, &single[..2], Comparison::Tcg).is_err());
+    Ok(())
+}
+
+#[test]
+fn compare_block_period_requires_distinct_receiver_and_stable_source() -> Result<()> {
+    let series: Value = serde_json::from_str(include_str!(
+        "../../../../docs/qualification/dec26/live-series-inputs/series.json"
+    ))?;
+    let mut control = series["trials"].as_array().unwrap().clone();
+    for r in &mut control {
+        r["machine"] = json!({"source":"a","probe":"b","qemu":"c","receiver":"d"});
+    }
+    let mut candidate = control.clone();
+    for r in &mut candidate {
+        r["receiver_period"] = json!("seven-net20-guest36-blk50");
+        r["machine"]["receiver"] = json!("e");
+    }
+    let report = comparison(&control, &candidate, Comparison::Block50)?;
+    assert_eq!(
+        report["receiver_block50_comparison"]
+            .as_array()
+            .unwrap()
+            .len(),
+        3
+    );
+    assert!(comparison(&control, &candidate, Comparison::Tcg).is_err());
+    for path in [
+        "/machine/source",
+        "/machine/probe",
+        "/machine/qemu",
+        "/receiver_period",
+        "/source_period",
+        "/live/receiver_accel",
+    ] {
+        let mut changed = candidate.clone();
+        *changed[1].pointer_mut(path).unwrap() = json!("other");
+        assert!(
+            comparison(&control, &changed, Comparison::Block50).is_err(),
+            "{path}"
+        );
+    }
+    candidate[1]["machine"]["receiver"] = json!("d");
+    assert!(comparison(&control, &candidate, Comparison::Block50).is_err());
     Ok(())
 }
