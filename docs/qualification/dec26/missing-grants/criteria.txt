@@ -1,0 +1,10 @@
+#563. Lose the final SSH cutover reply after the real service applies
+a grant. Test storage first with missing storage reply, network first
+with missing network reply. Require a clean command exit, no final
+acknowledgment on the affected lane and a grant on the other lane.
+The ordinary missing-reply path must withhold guest release and try
+both closures. Kill the dedicated lab arbiter before test recovery.
+Read both retired grant keys, owner and start after loss. Verify repeat
+refusals, old and new client denial, sealed publication, disk integrity,
+aborted guest, zero leaked children and cleanup. Unexpected failures
+must still fail. Regress normal acknowledgments, historical replay and host.

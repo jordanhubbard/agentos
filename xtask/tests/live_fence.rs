@@ -37,6 +37,9 @@ fn validate(rows: &[Value], guest: &[Value], point: &str, stream: bool) -> Resul
         "retire-network" => (2, 0, "network", 7),
         "observed-storage" => (2, 0, "storage", 7),
         "observed-network" => (2, 0, "network", 7),
+        "missing-storage" => (2, 0, "storage", 7),
+        "missing-network" => (2, 0, "network", 7),
+        "uncertain" => (2, 0, "storage", 7),
         "partial-storage" => (2, 0, "storage", 6),
         "partial-network" => (2, 0, "network", 6),
         "volume-storage" => (1, 0, "storage", 3),
@@ -76,7 +79,15 @@ fn validate(rows: &[Value], guest: &[Value], point: &str, stream: bool) -> Resul
         .skip_while(|r| r["phase"] != "remote-cut")
         .skip(1);
     let observed = point.starts_with("observed-");
-    let retired = observed || partial || point.starts_with("retire-");
+    let missing = point.starts_with("missing-");
+    let both = point == "uncertain";
+    let retired = observed || partial || missing || both || point.starts_with("retire-");
+    ensure!(
+        rows.iter()
+            .filter(|r| r["phase"] == "grant-unconfirmed")
+            .count()
+            == if both { 2 } else { usize::from(missing) }
+    );
     let mut signalled = None;
     for (role, reply) in &expected[..steps] {
         if observed && *reply == "start permitted" {
@@ -111,6 +122,18 @@ fn validate(rows: &[Value], guest: &[Value], point: &str, stream: bool) -> Resul
             );
         }
         let record = sequence.next().context("short barrier")?;
+        if (both || (missing && *role == first)) && *reply == "granted" {
+            ensure!(
+                record["phase"] == "grant-unconfirmed"
+                    && record["role"] == *role
+                    && record["exit_code"] == 0
+                    && record["missing"] == true
+                    && !rows.iter().any(|r| r["phase"] == "live-barrier"
+                        && r["role"] == *role
+                        && r["reply"] == "granted")
+            );
+            continue;
+        }
         ensure!(
             record["phase"] == "live-barrier"
                 && record["role"] == *role
@@ -138,15 +161,25 @@ fn validate(rows: &[Value], guest: &[Value], point: &str, stream: bool) -> Resul
                 && duplicate["applied"] == false
         );
     }
-    let loss = sequence.next().context("missing loss")?;
-    if observed {
+    if both {
+        ensure!(!rows
+            .iter()
+            .any(|r| r["phase"] == "power-loss" && r["role"] == "arbiter"));
+    } else {
+        let loss = sequence.next().context("missing loss")?;
         ensure!(
-            loss == unique(rows, json!({"phase":"power-loss","role":"arbiter"}))?
-                && loss["observed"] == true
-                && loss["signal"] == libc::SIGKILL
-                && loss.get("exit_code") == Some(&Value::Null)
-                && loss["pid"].as_u64() == signalled
+            loss["phase"] == "power-loss" && loss["role"] == "arbiter",
+            "wrong arbiter loss"
         );
+        if observed {
+            ensure!(
+                loss == unique(rows, json!({"phase":"power-loss","role":"arbiter"}))?
+                    && loss["observed"] == true
+                    && loss["signal"] == libc::SIGKILL
+                    && loss.get("exit_code") == Some(&Value::Null)
+                    && loss["pid"].as_u64() == signalled
+            );
+        }
     }
     if retired {
         for (action, response) in [("retire", "applied"), ("repeat-retire", "refused")] {
@@ -202,10 +235,8 @@ fn validate(rows: &[Value], guest: &[Value], point: &str, stream: bool) -> Resul
         )?;
     }
     ensure!(
-        loss["phase"] == "power-loss"
-            && loss["role"] == "arbiter"
-            && sequence.all(|r| r["phase"] != "live-barrier"),
-        "wrong arbiter loss"
+        sequence.all(|r| r["phase"] != "live-barrier"),
+        "unexpected later barrier"
     );
     ensure!(rows.iter().all(|r| r["phase"] != "remote-ready"));
     for (key, value) in [
@@ -311,7 +342,7 @@ fn validate(rows: &[Value], guest: &[Value], point: &str, stream: bool) -> Resul
         )?;
         unique(
             rows,
-            json!({"phase":"interrupted","fault":if partial {point} else if observed {"observed"} else {"retire"},"active":0,"owner":2,"source_sha256":hash}),
+            json!({"phase":"interrupted","fault":if partial || missing || both {point} else if observed {"observed"} else {"retire"},"active":0,"owner":2,"source_sha256":hash}),
         )?;
     }
     Ok(id.to_owned())
@@ -330,6 +361,42 @@ fn cancel_unconsumed_grant_after_arbiter_loss() -> Result<()> {
 #[test]
 fn observed_arbiter_exit_blocks_release() -> Result<()> {
     check_retirement("arbiter-exit", "observed")
+}
+
+#[test]
+fn missing_grant_reply_blocks_release() -> Result<()> {
+    check_retirement("missing-grants", "missing")
+}
+
+#[test]
+fn unexpected_silent_clients_fail_even_after_containment() -> Result<()> {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../docs/qualification/dec26/missing-grants/unexpected");
+    let rows = events(&dir)?;
+    let guest = events(&dir.join("guest"))?;
+    validate(&rows, &guest, "uncertain", false)?;
+    for role in ["storage", "network"] {
+        ensure!(fs::read_to_string(dir.join(format!("live-{role}.log")))? == "prepared\nsealed\n");
+    }
+    for (receipt, err) in [
+        (
+            "result.json",
+            "unconfirmed grants, guest release withheld and both services closed",
+        ),
+        ("guest/result.json", "remote release interrupted"),
+    ] {
+        let result: Value = serde_json::from_reader(fs::File::open(dir.join(receipt))?)?;
+        ensure!(
+            result["passed"] == false
+                && result["error"] == err
+                && result["cleanup"]["children_remaining"] == 0
+                && result["cleanup"]["scratch_removed"] == true
+        );
+    }
+    let mut altered = rows.clone();
+    altered.retain(|r| r["phase"] != "grant-unconfirmed" || r["role"] != "storage");
+    assert!(validate(&altered, &guest, "uncertain", false).is_err());
+    Ok(())
 }
 
 fn check_retirement(archive: &str, kind: &str) -> Result<()> {
@@ -358,6 +425,36 @@ fn check_retirement(archive: &str, kind: &str) -> Result<()> {
         let mode = format!("{kind}-{first}");
         let check = |r: &[Value], g: &[Value]| validate(r, g, &mode, false);
         let instance = check(&rows, &guest)?;
+        if kind == "missing" {
+            for role in ["storage", "network"] {
+                let text = fs::read_to_string(dir.join(format!("live-{role}.log")))?;
+                let expected = if role == first {
+                    "prepared\nsealed\n"
+                } else {
+                    "prepared\nsealed\ngranted\n"
+                };
+                ensure!(text == expected, "wrong {role} transcript");
+            }
+            let index = rows
+                .iter()
+                .position(|r| r["phase"] == "grant-unconfirmed")
+                .context("no missing reply")?;
+            for (key, value) in [
+                ("role", json!("beta")),
+                ("exit_code", json!(1)),
+                ("missing", json!(false)),
+            ] {
+                let mut altered = rows.clone();
+                altered[index][key] = value;
+                assert!(check(&altered, &guest).is_err());
+            }
+            let mut altered = rows.clone();
+            altered.push(json!({"phase":"remote-ready"}));
+            assert!(check(&altered, &guest).is_err());
+            let mut forged = rows.clone();
+            forged[index] = json!({"phase":"live-barrier","role":first,"reply":"granted"});
+            assert!(check(&forged, &guest).is_err());
+        }
         if kind == "observed" {
             for (phase, key, value) in [
                 ("signal-sent", "pid", json!(1)),
@@ -424,7 +521,7 @@ fn check_retirement(archive: &str, kind: &str) -> Result<()> {
                     result["evidence"]["active"] == 0
                         && result["evidence"]["owner"] == 2
                         && result["evidence"]["fault"]
-                            == if kind == "partial" {
+                            == if matches!(kind, "partial" | "missing") {
                                 mode.as_str()
                             } else {
                                 kind

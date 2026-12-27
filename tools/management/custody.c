@@ -330,7 +330,7 @@ static void await_step(const char *message, char token)
     if (read(0, &c, 1) != 1 || c != token)
         errx(1, "abandoned step");
 }
-static void cutover(void)
+static void cutover(int omit_reply)
 {
     await_step("prepared", '-');
     unsigned query = 3, epoch, frozen;
@@ -348,7 +348,12 @@ static void cutover(void)
     if (request_step(0) || request_step(1) || request_step(2))
         errx(1, "unexpected pre-grant transition");
     await_step("sealed", '+');
-    puts(request_step(2) ? "granted" : "grant refused");
+    int granted = request_step(2);
+    /* Lab fault at the SSH client boundary. The service has already
+     * completed its ordinary transaction. Never hide a refusal. */
+    if (granted && omit_reply)
+        return;
+    puts(granted ? "granted" : "grant refused");
 }
 
 int main(int argc, char **argv)
@@ -356,8 +361,9 @@ int main(int argc, char **argv)
     signal(SIGPIPE, SIG_IGN);
     guest_io = access("/etc/guest-io", F_OK) == 0;
     live_io = access("/etc/live-io", F_OK) == 0;
-    if (live_io && argc == 2 && !strcmp(argv[1], "cutover")) {
-        cutover();
+    int omit_reply = argc == 2 && !strcmp(argv[1], "cutover-no-reply");
+    if (live_io && argc == 2 && (!strcmp(argv[1], "cutover") || omit_reply)) {
+        cutover(omit_reply);
         return 0;
     }
     int wait = argc == 2 && !strcmp(argv[1], "wait-grant");
