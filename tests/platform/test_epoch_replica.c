@@ -24,7 +24,7 @@
     }                                                                          \
   } while (0)
 enum { SIZE = 64 << 20 };
-static pid_t service, provider;
+static pid_t service, provider, survivor;
 static const char *late_filter;
 static char grant[65];
 
@@ -37,6 +37,7 @@ static void stop(pid_t *pid) {
   *pid = 0;
 }
 static void cleanup(void) {
+  stop(&survivor);
   stop(&provider);
   stop(&service);
 }
@@ -53,25 +54,30 @@ static void ready(const char *path) {
   }
   CHECK(S_ISSOCK(st.st_mode));
 }
-static void launch(const char *plugin, bool dest, bool fault) {
-  provider = fork();
-  CHECK(provider >= 0);
-  if (!provider) {
-    execlp("nbdkit", "nbdkit", "-f", "--exit-with-parent", "-U", "disk.sock",
-           plugin, "root=.", dest ? "destination=yes" : "source=yes",
+static void launch_at(pid_t *pid, const char *path, const char *plugin,
+                      bool dest, bool fault) {
+  *pid = fork();
+  CHECK(*pid >= 0);
+  if (!*pid) {
+    execlp("nbdkit", "nbdkit", "-f", "--exit-with-parent", "-U", path, plugin,
+           "root=.", dest ? "destination=yes" : "source=yes",
            fault ? "fault=readonly" : NULL, (char *)NULL);
     _exit(127);
   }
-  ready("disk.sock");
+  ready(path);
 }
-static struct nbd_handle *client(void) {
+static void launch(const char *plugin, bool dest, bool fault) {
+  launch_at(&provider, "disk.sock", plugin, dest, fault);
+}
+static struct nbd_handle *client_at(const char *path) {
   struct nbd_handle *h = nbd_create();
   CHECK(h && !nbd_set_export_name(h, grant));
-  if (!nbd_connect_unix(h, "disk.sock"))
+  if (!nbd_connect_unix(h, path))
     return h;
   nbd_close(h);
   return NULL;
 }
+static struct nbd_handle *client(void) { return client_at("disk.sock"); }
 static int64_t now_ms(void) {
   struct timespec ts;
   CHECK(!clock_gettime(CLOCK_MONOTONIC, &ts));
@@ -84,7 +90,7 @@ static bool scenario(const char *plugin, const char *fallback_plugin,
   bool fault = !strcmp(mode, "local"), remote = !strcmp(mode, "remote"),
        cut = !strcmp(mode, "cut"), handshake = !strcmp(mode, "handshake"),
        stalled = handshake || !strcmp(mode, "write"),
-       late = !strcmp(mode, "late");
+       late = !strcmp(mode, "late"), lost = !strncmp(mode, "lost-", 5);
   close(create("gate", 0));
   int owner = create("owner", 64);
   CHECK(write(owner, grant, 64) == 64);
@@ -99,6 +105,14 @@ static bool scenario(const char *plugin, const char *fallback_plugin,
   if (!service) {
     const char *file = getenv("NBD_FILE_PLUGIN");
     const char *delay = getenv("NBD_DELAY_FILTER");
+    if (lost) {
+      if (setenv("AOS_TEST_LOST_ACK", "1", 1))
+        _exit(126);
+      execlp("nbdkit", "nbdkit", "-f", "--exit-with-parent", "-U", socket,
+             "--filter", late_filter, file ? file : "file", "remote.raw",
+             (char *)NULL);
+      _exit(127);
+    }
     if (late) {
       execlp("nbdkit", "nbdkit", "-f", "--exit-with-parent", "-U", socket,
              "--filter", delay ? delay : "delay", "--filter", late_filter,
@@ -179,6 +193,46 @@ static bool scenario(const char *plugin, const char *fallback_plugin,
     CHECK(pread(local, buf, 512, 512) == 512 && !memcmp(buf, zero, 512));
     printf("{\"mode\":\"%s\",\"reply_ms\":%lld,\"gate_free\":true}\n", mode,
            (long long)elapsed);
+  } else if (lost) {
+    // A distinct process retains a valid grant across the writer's death.
+    // A dead writer socket alone would say nothing about quarantine.
+    launch_at(&survivor, "other.sock", plugin, dest, false);
+    struct nbd_handle *other = client_at("other.sock");
+    CHECK(other && !nbd_flush(other, 0));
+    CHECK(!nbd_pread(other, buf, 512, 0, 0) && !memcmp(buf, bytes, 512));
+    int gate = open("gate", O_RDWR | O_CLOEXEC), state;
+    CHECK(gate >= 0);
+    CHECK(nbd_aio_pwrite(a, bytes, 512, 512, NBD_NULL_COMPLETION, 0) > 0);
+    for (unsigned i = 0;; ++i) {
+      pid_t pid = waitpid(service, &state, WUNTRACED | WNOHANG);
+      if (pid == service)
+        break;
+      CHECK(!pid && i < 200 && !nbd_poll(a, 10));
+    }
+    CHECK(WIFSTOPPED(state) && WSTOPSIG(state) == SIGSTOP);
+    CHECK(!access("replica.pending", F_OK));
+    CHECK(pread(backing, buf, 512, 512) == 512 && !memcmp(buf, bytes, 512));
+    CHECK(pread(local, buf, 512, 512) == 512 && !memcmp(buf, zero, 512));
+    CHECK(flock(gate, LOCK_EX | LOCK_NB) == -1 && errno == EWOULDBLOCK);
+    stop(&provider);
+    CHECK(!flock(gate, LOCK_EX | LOCK_NB));
+    close(gate);
+    CHECK(!kill(service, SIGCONT));
+    CHECK(waitpid(service, &state, WCONTINUED) == service &&
+          WIFCONTINUED(state));
+    CHECK(nbd_pread(other, buf, 512, 512, 0) == -1 && nbd_get_errno() == EIO);
+    CHECK(nbd_flush(other, 0) == -1 && nbd_get_errno() == EIO);
+    CHECK(nbd_pwrite(other, bytes, 512, 1024, 0) == -1 &&
+          nbd_get_errno() == EIO);
+    CHECK(nbd_aio_is_ready(other) && !client_at("other.sock"));
+    CHECK(waitpid(survivor, NULL, WNOHANG) == 0);
+    nbd_close(other);
+    CHECK(pread(backing, buf, 512, 1024) == 512 && !memcmp(buf, zero, 512));
+    CHECK(pread(local, buf, 512, 1024) == 512 && !memcmp(buf, zero, 512));
+    printf("{\"mode\":\"%s\",\"remote_changed\":true,\"local_changed\":false,"
+           "\"retained_denied\":true,\"fresh_denied\":true,"
+           "\"gate_released\":true,\"peer_resumed\":true}\n",
+           mode);
   } else if (cut) {
     CHECK(nbd_aio_pwrite(a, bytes, 512, 512, NBD_NULL_COMPLETION, 0) > 0);
     for (unsigned i = 0; access("replica.pending", F_OK); i++)
@@ -193,7 +247,7 @@ static bool scenario(const char *plugin, const char *fallback_plugin,
           !memcmp(buf, fault ? bytes : zero, 512));
   }
   bool pass = true;
-  if (!cut) {
+  if (!cut && !lost) {
     bool rd = nbd_pread(b, buf, 512, 512, 0) == -1 && nbd_get_errno() == EIO;
     bool flush = nbd_flush(b, 0) == -1 && nbd_get_errno() == EIO;
     bool wr =
@@ -232,6 +286,11 @@ static bool scenario(const char *plugin, const char *fallback_plugin,
     nbd_close(fallback);
     pass = false;
   }
+  if (lost) {
+    CHECK(waitpid(service, NULL, WNOHANG) == 0);
+    CHECK(pread(backing, buf, 512, 512) == 512 && !memcmp(buf, bytes, 512));
+    CHECK(pread(local, buf, 512, 512) == 512 && !memcmp(buf, zero, 512));
+  }
   cleanup();
   close(local);
   close(backing);
@@ -239,12 +298,19 @@ static bool scenario(const char *plugin, const char *fallback_plugin,
   return pass;
 }
 int main(int argc, char **argv) {
-  CHECK(argc == 4 && argv[1][0] == '/' && argv[2][0] == '/' &&
+  CHECK((argc == 4 || argc == 5) && argv[1][0] == '/' && argv[2][0] == '/' &&
         argv[3][0] == '/' && !atexit(cleanup));
   late_filter = argv[3];
   setbuf(stdout, NULL);
   CHECK(!setenv("AOS_REMOTE_LANES", ".", 1));
+  CHECK(!unsetenv("AOS_TEST_LOST_ACK"));
   memset(grant, 'a', 64);
+  if (argc == 5) {
+    CHECK(!strcmp(argv[4], "lost-ack"));
+    bool source = scenario(argv[1], argv[2], "lost-source", false);
+    bool destination = scenario(argv[1], argv[2], "lost-destination", true);
+    return !(source && destination);
+  }
   bool pass = scenario(argv[1], argv[2], "local", false);
   pass &= scenario(argv[1], argv[2], "remote", true);
   if (pass)

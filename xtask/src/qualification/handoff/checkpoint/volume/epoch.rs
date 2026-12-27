@@ -340,6 +340,44 @@ fn owner_compare_exchange_survives_local_reopen() -> Result<()> {
     Ok(())
 }
 
+#[cfg(test)]
+#[test]
+#[ignore = "requires make test-epoch-lost-ack and disposable nbdkit services"]
+fn lost_ack_blocks_owner() -> Result<()> {
+    let tools = PathBuf::from(std::env::var_os("AOS_EPOCH_TOOLS").context("missing tools")?);
+    let root = tempfile::Builder::new()
+        .prefix("aos-ack-")
+        .tempdir_in("/var/tmp")?;
+    let status = Command::new("timeout")
+        .args(["-k", "5", "30"])
+        .arg(tools.join("test-epoch-replica"))
+        .arg(tools.join("remote-provider.so"))
+        .arg(tools.join("epoch-provider.so"))
+        .arg(tools.join("epoch-late.so"))
+        .arg("lost-ack")
+        .current_dir(root.path())
+        .status()?;
+    ensure!(
+        status.success(),
+        "lost acknowledgement fault failed {status}"
+    );
+    for role in ["lost-source", "lost-destination"] {
+        let dir = root.path().join(role);
+        let owner = "a".repeat(64);
+        assert_eq!(
+            advance(&dir, &owner, &"b".repeat(64))
+                .unwrap_err()
+                .to_string(),
+            "unresolved replica write"
+        );
+        assert_eq!(fs::read(dir.join("owner"))?, owner.as_bytes());
+        assert!(dir.join("replica.pending").symlink_metadata()?.is_file());
+        assert!(!dir.join("pending").try_exists()?);
+        println!("{role} owner unchanged after real replica interruption");
+    }
+    Ok(())
+}
+
 // Called by the custodian only after reaping the original provider,
 // probe and QEMU. The original guest connection must not be reusable.
 pub(in super::super::super::super) fn retire(run: &Run, dir: &Path, id: &str) -> Result<String> {
