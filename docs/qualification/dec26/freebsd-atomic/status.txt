@@ -1,0 +1,4 @@
+fetch-guest 0
+test-block-isolation 0
+test-network-isolation 0
+test-virtualizer-authority 0
