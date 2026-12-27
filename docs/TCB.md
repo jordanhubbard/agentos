@@ -3197,9 +3197,14 @@ coordinator authority to deliver an additional signed list to each
 connected worker before a map. It has no file-write authority on the
 worker. Both local and received policy must permit work. A worker
 acknowledgement binds a slot, map and digest to its TLS session. It
-does not attest to execution. Delivery can be withheld and worker
-memory loses the received list on restart. Trusted operators remain
-responsible for local provisioning, freshness and offline recovery.
+does not attest to execution. Delivery can be withheld. By default
+workers lose the received list on restart. With [CM5_CRL_STATE](qualification/dec26/cm5-state/)
+the worker can persist two verified signed lists in a private directory
+and a valid delivery can trigger a write there. This adds trust in the
+service environment, storage, locking, clock and exclusive operator
+control of the path. Restoring old files or omitting the variable can
+undo rollback protection. Operators own freshness and offline recovery.
+Synchronous writes can stall the worker or prevent acknowledgement.
 
 The [mid-map withdrawal test](qualification/dec26/cm5-rotate/) gives
 the Linux coordinator a staged signed update and permission to replace

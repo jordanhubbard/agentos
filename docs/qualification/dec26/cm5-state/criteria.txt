@@ -1,0 +1,8 @@
+Issue 516 at 7522ef99. Observe a restarted version 3 worker after a
+successful map under list 18 with operator list 17. Require an opt-in
+durable worker to refuse received 17 and a conflicting 18 before the
+next map. A current signed list must permit restart. Preserve operator
+authority independently. Test missing, malformed and locked state,
+signed local withdrawal, interrupted publication and crash after durable
+commit before acknowledgement. Keep default profiles compatible and
+run the six-process TLS work, archived guest replay and host regressions.
