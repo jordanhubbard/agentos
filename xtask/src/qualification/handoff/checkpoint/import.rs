@@ -176,6 +176,7 @@ pub(super) fn receiver_services(profile: &str) -> Result<Vec<&'static str>> {
             | "seven-path"
             | "seven-net20"
             | "seven-net20-guest36"
+            | "seven-net20-guest36-blk50"
             | "eight"
     );
     if combined || profile == "net" {
@@ -206,7 +207,11 @@ pub(in super::super::super) fn check_period(serial: &str, profile: &str) -> Resu
     let io10 = profile == "seven-io10";
     let ring = matches!(
         profile,
-        "seven-ring" | "seven-path" | "seven-net20" | "seven-net20-guest36"
+        "seven-ring"
+            | "seven-path"
+            | "seven-net20"
+            | "seven-net20-guest36"
+            | "seven-net20-guest36-blk50"
     );
     ensure!(
         serial
@@ -224,15 +229,17 @@ pub(in super::super::super) fn check_period(serial: &str, profile: &str) -> Resu
         .filter_map(|s| s.strip_prefix("[rt] receiver guest extra refills "));
     ensure!(
         capacity.next()
-            == refill.then_some(if profile == "seven-net20-guest36" {
-                "56 3600/10000"
-            } else if guest40 {
-                "56 40000/100000"
-            } else if fast {
-                "56 2500/10000"
-            } else {
-                "56 25000/100000"
-            })
+            == refill.then_some(
+                if matches!(profile, "seven-net20-guest36" | "seven-net20-guest36-blk50") {
+                    "56 3600/10000"
+                } else if guest40 {
+                    "56 40000/100000"
+                } else if fast {
+                    "56 2500/10000"
+                } else {
+                    "56 25000/100000"
+                }
+            )
             && capacity.next().is_none(),
         "unexpected receiver guest refill capacity"
     );
@@ -258,10 +265,16 @@ pub(in super::super::super) fn check_period(serial: &str, profile: &str) -> Resu
             let (share, name) = line.split_once(' ').context("missing receiver service")?;
             let expected = if io10 {
                 "100/10000"
-            } else if matches!(profile, "seven-net20" | "seven-net20-guest36")
-                && matches!(name, "net_pd" | "net_virt")
+            } else if profile == "seven-net20-guest36-blk50"
+                && matches!(name, "block_pd" | "blk_virt" | "virtio_blk")
             {
-                if profile == "seven-net20-guest36" {
+                "500/50000"
+            } else if matches!(
+                profile,
+                "seven-net20" | "seven-net20-guest36" | "seven-net20-guest36-blk50"
+            ) && matches!(name, "net_pd" | "net_virt")
+            {
+                if matches!(profile, "seven-net20-guest36" | "seven-net20-guest36-blk50") {
                     "600/20000"
                 } else {
                     "200/20000"
@@ -295,7 +308,11 @@ fn period_profile() -> Result<String> {
     ensure!(
         !matches!(
             profile.as_str(),
-            "seven-ring" | "seven-path" | "seven-net20" | "seven-net20-guest36"
+            "seven-ring"
+                | "seven-path"
+                | "seven-net20"
+                | "seven-net20-guest36"
+                | "seven-net20-guest36-blk50"
         ) || guest_clock::live(),
         "diagnostic logging requires live pages"
     );
@@ -409,7 +426,10 @@ pub(super) fn build_receiver(run: &Run, execute: bool, version: u64) -> Result<S
     let build = run.root.join("_build/qemu_virt_aarch64");
     let image = sha256_file(&build.join("agentos.img"))?;
     let mut event = json!({"receiver_image":image,"execute":execute});
-    if profile == "seven-net20-guest36" {
+    if matches!(
+        profile.as_str(),
+        "seven-net20-guest36" | "seven-net20-guest36-blk50"
+    ) {
         event["compiled_schedule"] = inspect_guest36(run, &build)?;
     }
     run.event(event)?;
@@ -2764,14 +2784,18 @@ pub(super) fn import_stopped(
         let period = period_profile()?;
         if matches!(
             period.as_str(),
-            "seven-ring" | "seven-path" | "seven-net20" | "seven-net20-guest36"
+            "seven-ring"
+                | "seven-path"
+                | "seven-net20"
+                | "seven-net20-guest36"
+                | "seven-net20-guest36-blk50"
         ) {
             use crate::cmd_test::qualification::receiver_series;
             let output = fs::read_to_string(run.dir.join("target.serial"))?;
             receiver_series::check_ring_output(&output)?;
             if matches!(
                 period.as_str(),
-                "seven-path" | "seven-net20" | "seven-net20-guest36"
+                "seven-path" | "seven-net20" | "seven-net20-guest36" | "seven-net20-guest36-blk50"
             ) {
                 receipt["receiver_path"] =
                     receiver_series::receiver_path(&output, &receipt["receiver_rx"])?;
@@ -3722,11 +3746,30 @@ mod tests {
             .replace("200/20000 net_", "600/20000 net_")
             .replace("56 40000/100000", "56 3600/10000");
         assert!(check_period(&guest10, "seven-net20-guest36").is_ok());
-        assert!(check_period(&net20, "seven-net20-guest36").is_err());
+        assert!(check_period(&guest10, "seven-net20-guest36-blk50").is_err());
+        let mut guest10 = guest10;
+        for name in ["virtio_blk", "block_pd", "blk_virt"] {
+            guest10 = guest10.replace(&format!("1000/100000 {name}"), &format!("500/50000 {name}"));
+        }
+        for name in [
+            "virtio_blk",
+            "block_pd",
+            "blk_virt",
+            "serial_pd",
+            "serial_virt",
+            "net_pd",
+            "net_virt",
+        ] {
+            let changed = guest10.replace(&format!("00 {name}\n"), &format!("01 {name}\n"));
+            assert!(check_period(&changed, "seven-net20-guest36-blk50").is_err());
+        }
+        assert!(check_period(&guest10, "seven-net20-guest36").is_err());
+        assert!(check_period(&guest10, "seven-net20-guest36-blk50").is_ok());
+        assert!(check_period(&net20, "seven-net20-guest36-blk50").is_err());
         assert!(check_period(&guest10, "seven-net20").is_err());
         assert!(check_period(
             &guest10.replace("56 3600/", "56 3601/"),
-            "seven-net20-guest36"
+            "seven-net20-guest36-blk50"
         )
         .is_err());
         assert!(check_period(&net20, "seven-path").is_err());

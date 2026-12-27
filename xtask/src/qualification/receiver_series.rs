@@ -1576,7 +1576,10 @@ fn trial_and_events(dir: &Path, dirty: bool) -> Result<(Value, Vec<Value>)> {
             source = Some(period.to_owned());
         }
         if let Some(period) = v.get("receiver_period") {
-            let net20 = matches!(period.as_str(), Some("seven-net20" | "seven-net20-guest36"));
+            let net20 = matches!(
+                period.as_str(),
+                Some("seven-net20" | "seven-net20-guest36" | "seven-net20-guest36-blk50")
+            );
             // Require both guest and monitor markers for the split reservation.
             // Check other profiles too when the original serial log is available.
             let serial = dir.join("target.serial");
@@ -2106,7 +2109,11 @@ fn trial_and_events(dir: &Path, dirty: bool) -> Result<(Value, Vec<Value>)> {
     );
     let schedule = row.get("compiled_schedule").is_some();
     ensure!(
-        !schedule || row["receiver_period"] == "seven-net20-guest36",
+        !schedule
+            || matches!(
+                row["receiver_period"].as_str(),
+                Some("seven-net20-guest36" | "seven-net20-guest36-blk50")
+            ),
         "wrong profile for compiled receiver schedule"
     );
     for name in [
@@ -2128,7 +2135,7 @@ fn trial_and_events(dir: &Path, dirty: bool) -> Result<(Value, Vec<Value>)> {
         ensure!(
             matches!(
                 row["receiver_period"].as_str(),
-                Some("seven-net20" | "seven-net20-guest36")
+                Some("seven-net20" | "seven-net20-guest36" | "seven-net20-guest36-blk50")
             ),
             "incompatible target period"
         );
