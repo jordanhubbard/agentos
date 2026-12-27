@@ -541,6 +541,25 @@ fn run_stage(repo: &Path, out: &Path, dir: &Path, stage: &str, other: &str) -> R
     }
     let capture = capture_status(&client)?;
     let snapshot = console_snapshot(&client, &capture)?;
+    ensure!(!snapshot.is_empty());
+    let boot = management_boot(&client)?;
+    let from = snapshot.len() / 2;
+    let suffix = resume_console(&client, &boot, from, &capture)?;
+    ensure!(
+        suffix.starts_with(&snapshot[from..]),
+        "missing {stage} suffix"
+    );
+    let archive = tempfile::tempdir()?;
+    let first = archive.path().join("first");
+    let initial = archive_read(&client, None, &first)?;
+    ensure!(initial.starts_with(&snapshot));
+    let next = archive_read(&client, Some(&first), &archive.path().join("second"))?;
+    ensure!(next.is_empty(), "console changed after {stage} completion");
+    println!(
+        "resume {stage} offset {from} returned {} subsequent {}",
+        suffix.len(),
+        next.len()
+    );
     ensure!(
         snapshot.starts_with(&fs::read(out.join(format!("{stage}.console")))?),
         "snapshot lost verified {stage} console prefix"
@@ -816,6 +835,76 @@ fn console_snapshot(client: &Client, expected: &serde_json::Value) -> Result<Vec
     Ok(body.to_vec())
 }
 
+fn reader(client: &Client, previous: Option<&Path>, path: &Path) -> Command {
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_agentos-console"));
+    cmd.env("MGMT_IDENTITY", &client.key)
+        .env("MGMT_KNOWN_HOSTS", &client.pin)
+        .env("MGMT_PORT", client.port.to_string())
+        .env("MGMT_ARCHIVE", path)
+        .env_remove("MGMT_PREVIOUS");
+    if let Some(p) = previous {
+        cmd.env("MGMT_PREVIOUS", p);
+    }
+    cmd
+}
+
+fn archive_read(client: &Client, previous: Option<&Path>, path: &Path) -> Result<Vec<u8>> {
+    use std::os::unix::fs::PermissionsExt;
+    let output = ok(reader(client, previous, path).output()?)?;
+    let info: serde_json::Value = serde_json::from_str(&output)?;
+    ensure!(fs::metadata(path)?.permissions().mode() & 0o777 == 0o600);
+    let data = fs::read(path)?;
+    let mut parts = data.splitn(2, |b| *b == b'\n');
+    let header: serde_json::Value = serde_json::from_slice(parts.next().unwrap())?;
+    let body = parts.next().unwrap();
+    ensure!(info["length"] == body.len() && info["boot_id"] == header["boot_id"]);
+    ensure!(info["next"] == info["offset"].as_u64().unwrap() + body.len() as u64);
+    println!(
+        "reader offset {} length {} skipped {}",
+        info["offset"],
+        body.len(),
+        info["skipped"]
+    );
+    Ok(body.to_vec())
+}
+
+fn management_boot(client: &Client) -> Result<String> {
+    let id = client.command("cat /proc/sys/kernel/random/boot_id")?;
+    let id = id.trim();
+    ensure!(id.len() == 36 && id.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-'));
+    Ok(id.to_owned())
+}
+
+fn resume_console(
+    client: &Client,
+    boot: &str,
+    from: usize,
+    expected: &serde_json::Value,
+) -> Result<Vec<u8>> {
+    let reply = client.noninteractive(&client.key, &format!("aos-capture {boot} {from}"), &[])?;
+    ensure!(
+        reply.status.success(),
+        "resume failed: {}",
+        String::from_utf8_lossy(&reply.stderr)
+    );
+    let mut parts = reply.stdout.splitn(2, |b| *b == b'\n');
+    let header: serde_json::Value = serde_json::from_slice(parts.next().unwrap())?;
+    let body = parts
+        .next()
+        .ok_or_else(|| anyhow::anyhow!("missing resume payload"))?;
+    let offset = (expected["discarded_bytes"].as_u64().unwrap() as usize).max(from);
+    ensure!(
+        body.len() <= 2 << 20
+            && header
+                == json!({
+                    "schema":2,"boot_id":boot,"length":body.len(),"capture":expected,
+                    "offset":offset,"skipped":offset-from
+                }),
+        "incorrect resume frame {header}"
+    );
+    Ok(body.to_vec())
+}
+
 // Send opaque diagnostic bytes to the same virtio port used by the
 // installer. Read back without a PTY so CR, NUL and escapes survive.
 fn exercise_capture(client: &Client, image: &Path) -> Result<()> {
@@ -829,7 +918,13 @@ fn exercise_capture(client: &Client, image: &Path) -> Result<()> {
         socket.set_write_timeout(Some(Duration::from_secs(10)))?;
         Ok(socket)
     };
-    let verify = |end: usize| -> Result<()> {
+    let boot = management_boot(client)?;
+    let mut cursor = 0;
+    let archive = tempfile::tempdir()?;
+    let first = archive.path().join("initial");
+    ensure!(archive_read(client, None, &first)?.is_empty());
+    let mut prior = first.clone();
+    let mut verify = |end: usize| -> Result<()> {
         let rotations = (end - 1) / SEGMENT;
         let start = rotations * SEGMENT;
         let lost = start.saturating_sub(SEGMENT);
@@ -860,6 +955,17 @@ fn exercise_capture(client: &Client, image: &Path) -> Result<()> {
             raw.stdout.len()
         );
         ensure!(console_snapshot(client, &expected)? == data[lost..end]);
+        ensure!(resume_console(client, &boot, cursor, &expected)? == data[cursor..end]);
+        ensure!(resume_console(client, &boot, end, &expected)?.is_empty());
+        let next = archive.path().join(format!("frame-{cursor}-{end}"));
+        ensure!(archive_read(client, Some(&prior), &next)? == data[cursor..end]);
+        prior = next;
+        if lost > 0 {
+            ensure!(resume_console(client, &boot, 17, &expected)? == data[lost..end]);
+            println!("late reader skipped {} bytes", lost - 17);
+        }
+        println!("cursor {cursor} resumed through byte {end}");
+        cursor = end;
         println!("snapshot verified through byte {end} {expected}");
         Ok(())
     };
@@ -876,6 +982,32 @@ fn exercise_capture(client: &Client, image: &Path) -> Result<()> {
     socket.write_all(&data[2 * SEGMENT..])?;
     verify(data.len())?;
     drop(socket);
+    let gap = archive.path().join("gap");
+    ensure!(archive_read(client, Some(&first), &gap)? == data[2 * SEGMENT..]);
+    let original = fs::read(&gap)?;
+    ensure!(!reader(client, None, &gap).status()?.success() && fs::read(&gap)? == original);
+    let denied = archive.path().join("denied");
+    let bad = reader(client, None, &denied)
+        .env("MGMT_KNOWN_HOSTS", "/dev/null")
+        .output()?;
+    ensure!(!bad.status.success() && bad.stdout.is_empty() && !denied.exists());
+    for args in [
+        format!("{boot}"),
+        format!("{boot} +1"),
+        format!("{boot} 01"),
+        format!("{boot} 1x"),
+        format!("{boot} -1"),
+        format!("{boot} 18446744073709551616"),
+        format!("{boot} {}", data.len() + 1),
+        "00000000-0000-0000-0000-000000000000 0".to_owned(),
+    ] {
+        let denied = client.noninteractive(&client.key, &format!("aos-capture {args}"), &[])?;
+        ensure!(
+            denied.status.code() == Some(1) && denied.stdout.is_empty(),
+            "unexpected cursor acceptance"
+        );
+    }
+    println!("rejected eight invalid cursor requests without payload");
     for (modify, restore) in [
         ("mv /run/previous /run/saved", "mv /run/saved /run/previous"),
         (

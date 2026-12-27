@@ -1,0 +1,11 @@
+0974080e0e46610cb06da7c5861329f1c325e2ae
+Linux 7.0.0-48-generic x86_64 GNU/Linux
+rustc 1.98.0 (88d9e12ae 2026-08-18)
+cc (Ubuntu 15.2.0-16ubuntu1) 15.2.0
+OpenSSH_10.2p1 Ubuntu-2ubuntu3.8, OpenSSL 3.5.5 27 Jan 2026
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+microkit-sdk-2.3.1-agentos-e60776ac-cr2-four-board
+d8a717a974c736d9608c65671dcfa73aad4c3d6a35b09e364fefac86cbe9fa21  xtask/src/bin/agentos-console.rs
+1fb607420679fd0eb027fff5dd6a7fc478929170ef4dae1deb5e9c4dbbebda9e  tools/management/capture.c
+0c6bed01c61b36493a60253cc5ea1a07bdbe51b57bb2606ff090a84a94a2dab8  xtask/tests/management.rs

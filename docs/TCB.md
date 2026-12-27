@@ -2936,6 +2936,13 @@ the offset report and the management boot ID. It has no control UART
 or tenant connection of its own. Protect exported bytes as sensitive
 and untrusted even after a successful transfer.
 
+The [incremental reader](qualification/dec26/management-resume/) uses
+the same full administrative SSH identity. The host trusts OpenSSH,
+the provisioned host key, the management kernel and administrator,
+and its private local archive directory. Boot IDs scope byte offsets
+to one manager instance. They do not authenticate the target, detect
+loss before the collector, or protect against forged console history.
+
 Only the ARM virt runtime profile adds a second UART to the existing
 admission controller. A root operator can send arbitrary frames, exhaust
 the sequence space, stop a worker or disrupt console service. Its command
