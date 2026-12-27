@@ -3217,6 +3217,16 @@ cannot stop an old owner. Fence all old processes and device access
 before regrant. Neither a timeout nor a worker acknowledgement proves
 fencing. The Linux quorum test and Arm cold boots are separate labs.
 
+The [native start test](qualification/dec27/cm5-native-permit/) also
+trusts the Linux launcher, its coordinator executable, private working
+directory and local logs. Only the coordinator receives the grant
+profile path. The launcher waits for its confirmed start and listening
+port before booting six boards and provisioning per-boot keys. All host
+processes run under one UID. Removing environment variables does not
+prevent that UID from reading files. The seL4 children receive work
+through their existing local gateway path. They cannot independently
+validate an etcd decision or fence a prior launcher.
+
 The [Arm cold boot test](qualification/dec26/cm5-arm-disk/) gives
 each worker guest write access to one disposable ext4 volume through
 the existing blk_virt and VMM path. The host creates, assigns and reads

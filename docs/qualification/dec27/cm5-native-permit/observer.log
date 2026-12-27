@@ -1,0 +1,3 @@
+{"level":"warn","ts":"2026-12-27T00:02:29.874563-0800","logger":"etcd-client","caller":"v3/retry_interceptor.go:63","msg":"retrying of unary invoker failed","target":"etcd-endpoints://0xc0004a8b40/127.0.0.3:40783","attempt":0,"error":"rpc error: code = PermissionDenied desc = etcdserver: permission denied"}
+Error: etcdserver: permission denied
+checkpoint rejected unconfirmed quorum start

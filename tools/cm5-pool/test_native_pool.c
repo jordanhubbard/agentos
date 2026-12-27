@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/prctl.h>
+#include <sys/stat.h>
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
@@ -346,6 +347,53 @@ static void select_case(const char *name) {
   loss = unacked || !strcmp(name, "loss");
   TEST(loss || requests || padding || !strcmp(name, "normal"));
 }
+// A grant must be consumed by the actual coordinator, before the
+// launcher starts QEMU or creates a board signing key.
+static void coordinator(const char *grant) {
+  char ca[256];
+  TEST(snprintf(ca, sizeof(ca), "%s/coordinator", keys) < (int)sizeof(ca));
+  char *server[] = {"../gateway", "coordinator", "127.0.0.1", "0",
+                    ca,           "software",    "-",         NULL};
+  if (requests)
+    TEST(!setenv("CM5_TEST_HEADERS", "1", 1));
+  if (grant) {
+    TEST(!mkdir("job", 0700) && !mkdir("policy", 0700));
+    TEST(!setenv("CM5_CHECKPOINT", "job", 1) &&
+         !setenv("CM5_CHECKPOINT_JOB", "new", 1) &&
+         !setenv("CM5_CRL_STATE", "policy", 1) &&
+         !setenv("CM5_PERMIT_DIR", grant, 1));
+  }
+  root = start("root.log", server, -1);
+  unsetenv("CM5_TEST_HEADERS");
+  unsetenv("CM5_CHECKPOINT");
+  unsetenv("CM5_CHECKPOINT_JOB");
+  unsetenv("CM5_CRL_STATE");
+  unsetenv("CM5_PERMIT_DIR");
+  for (int j = 0; j < 1500 && !matches("root.log", "\"port\":"); j++) {
+    int status;
+    pid_t done = waitpid(root, &status, WNOHANG);
+    if (done == root) {
+      root = 0;
+      TEST(grant && WIFEXITED(status) && WEXITSTATUS(status) == 2 &&
+           matches("root.log", "rejected unconfirmed quorum start") == 1);
+      exit(2);
+    }
+    TEST(!done);
+    usleep(10000);
+  }
+  FILE *f = fopen("root.log", "r");
+  char line[128], epoch[33], extra;
+  TEST(f);
+  if (grant)
+    TEST(fgets(line, sizeof(line), f) &&
+         sscanf(line, "{\"started_epoch\":\"%32[0-9a-f]\"}%c", epoch, &extra) ==
+             2 &&
+         strlen(epoch) == 32 && extra == '\n');
+  TEST(fgets(line, sizeof(line), f) &&
+       sscanf(line, "{\"port\":%5[0-9]}%c", port, &extra) == 2 &&
+       extra == '\n');
+  fclose(f);
+}
 int main(int argc, char **argv) {
 #ifdef CM5_RANGE_PROBE
   if (argc == 2 && !strcmp(argv[1], "--verify-dirty-response")) {
@@ -366,7 +414,12 @@ int main(int argc, char **argv) {
     verify();
     return 0;
   }
-  TEST(argc == 4);
+  const char *grant = NULL;
+#ifdef CM5_AUTH
+  if (argc == 5 && !strcmp(argv[3], "normal"))
+    grant = argv[4];
+#endif
+  TEST(argc == 4 || grant);
   keys = argv[1];
   select_case(argv[3]);
   TEST(!atexit(cleanup));
@@ -384,6 +437,8 @@ int main(int argc, char **argv) {
   if (padding)
     TEST(!setenv("CM5_TEST_PADDING", "1", 1));
   long long started = monotonic_ms(), cut = 0;
+  if (grant)
+    coordinator(grant);
   char loader[4096], image[4096];
   TEST(snprintf(loader, sizeof(loader), "loader,file=%s/loader.elf,cpu-num=0",
                 argv[2]) < (int)sizeof(loader));
@@ -487,19 +542,8 @@ int main(int argc, char **argv) {
 #endif
 #endif
   }
-  char ca[256];
-  snprintf(ca, sizeof(ca), "%s/coordinator", keys);
-  char *server[] = {"../gateway", "coordinator", "127.0.0.1", "0",
-                    ca,           "software",    "-",         NULL};
-  if (requests)
-    TEST(!setenv("CM5_TEST_HEADERS", "1", 1));
-  root = start("root.log", server, -1);
-  unsetenv("CM5_TEST_HEADERS");
-  for (int j = 0; j < 500 && !matches("root.log", "\"port\":"); j++)
-    usleep(10000);
-  FILE *f = fopen("root.log", "r");
-  TEST(f && fscanf(f, "{\"port\":%5[0-9]", port) == 1);
-  fclose(f);
+  if (!grant)
+    coordinator(NULL);
   for (int i = 0; i < N; i++) {
     char slot[12], cert[256], log[64];
     snprintf(slot, sizeof(slot), "%d", i);

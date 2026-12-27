@@ -1,0 +1,8 @@
+#516. Test authenticated native dispatch with the Linux quorum before
+boot. Two contenders with separate state and client credentials race
+for a single new epoch. Exactly one may listen and provision six QEMU
+boards. Verify 144 tiles from native signed responses and checkpoint
+enrollment. Reject an observer, the loser, replay and loss of two
+voters before listen and before any QEMU launch. Preserve existing
+authenticated fault cases and offline verification. This tests a
+trusted launcher, not physical device isolation or autonomous fencing.

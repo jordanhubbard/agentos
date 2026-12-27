@@ -1052,3 +1052,24 @@ and intact quorum history. A malicious writer can delete a start key.
 Restoring stale quorum data can also defeat exclusion. The profile
 does not fence ongoing I/O, transfer a seL4 capability, coordinate CRL
 replication or guarantee exactly-once side effects.
+
+### Quorum admission before native QEMU boot
+
+Run `make -j6 GUEST_OS=none qualification-cm5-native-quorum CM5_LAB="$(mktemp -d)"`
+with the authenticated Ethernet prerequisites, etcd and etcdctl 3.5.16
+on PATH and a filesystem supporting O_TMPFILE. Use a fresh directory
+for each attempt. The qualification creates its own three local voters
+and disposable identities. It races two authenticated launchers for a
+new job using local signed revocation lists and six native Arm CPU
+children. Only the admitted coordinator opens a listener. Its existing
+30-second join window now includes board bootstrap. A slow boot can
+spend the grant without completing enrollment.
+
+The launcher and the coordinator share a trusted Linux host. The
+launcher provisions the boards after reading the start and port from
+its coordinator log. That log is local synchronization, never a remote
+credential. The regular native fault tests still run independently
+without a quorum. See the [trial and limits](../../docs/qualification/dec27/cm5-native-permit/).
+Use `make GUEST_OS=none qualification-cm5-native-quorum-replay` to
+check the recorded signed tile exchange and a substituted public key.
+Replay does not run the election or restart a job.

@@ -1601,6 +1601,21 @@ test-cm5-link-ranges:
 		tools/cm5-pool/test_link_ranges.c -o "$(BUILD_TMP_DIR)/test-link-ranges"
 	timeout -k 2 15 "$(BUILD_TMP_DIR)/test-link-ranges"
 
+.PHONY: qualification-cm5-native-quorum-replay
+qualification-cm5-native-quorum-replay:
+	@set -eu; work=$$(mktemp -d); trap 'rm -rf -- "$$work"' EXIT; \
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror $(CM5_REPLAY_FLAGS) -DCM5_RANGE_PROBE -DCM5_ETHERNET -DCM5_AUTH \
+		-idirafter kernel/agentos-root-task/include tools/cm5-pool/test_native_pool.c -lcrypto -o "$$work/run"; \
+	tar -xzf docs/qualification/dec27/cm5-native-permit/dispatch.tar.gz -C "$$work"; \
+	cd "$$work"; timeout -k 2 15 ./run --verify normal; \
+	cp public-1.bin public-0.bin; rc=0; timeout -k 2 15 ./run --verify normal 2>denial || rc=$$?; \
+	test "$$rc" = 1; cat denial; grep -q 'link_valid' denial; \
+	printf '{"native_tiles_verified":144,"substituted_key_rejected":true}\n'
+
+.PHONY: qualification-cm5-native-quorum
+qualification-cm5-native-quorum:
+	$(MAKE) qualification-cm5-native-auth CM5_NATIVE_QUORUM=1
+
 .PHONY: qualification-cm5-native-auth
 qualification-cm5-native-auth:
 	$(MAKE) qualification-cm5-native-ethernet CM5_AUTH=1
@@ -1647,6 +1662,13 @@ test-cm5-native-pool:
 		); export CM5_CRL="$$keys/live.der"; \
 	fi; \
 	sha256sum gateway run "$(CM5_NATIVE_BOARD)/loader.elf" "$(CM5_NATIVE_BOARD)/agentos.img" >images.sha256; \
+	if test -n "$(CM5_NATIVE_QUORUM)"; then \
+		test -n "$(CM5_AUTH)"; export CM5_KEYS="$$keys" CM5_TEST_LAB="$$PWD" CM5_TEST_BOARD="$(CM5_NATIVE_BOARD)"; \
+		export CM5_TEST_CTL=$$(command -v etcdctl); \
+		(cd "$(CURDIR)"; timeout -k 10 300 cargo test -p xtask --lib -- --exact --ignored --nocapture cmd_test::qualification::quorum::cm5::native_start) >quorum.log 2>&1 || { cat quorum.log; exit 1; }; \
+		cat quorum.log; grep -Fq "test result: ok. 1 passed; 0 failed" quorum.log; \
+		sha256sum -c images.sha256; exit 0; \
+	fi; \
 	for mode in normal $(if $(CM5_NET_PROBE),,loss $(if $(CM5_AUTH),unacked requests padding)); do \
 		mkdir -p "$$mode"; printf '{"case":"%s","passed":false}\n' "$$mode" >"$$mode/result.json"; \
 		(cd "$$mode"; ../run "$$keys" "$(CM5_NATIVE_BOARD)" "$$mode" >result.tmp; mv result.tmp result.json; cat result.json); \

@@ -1,0 +1,20 @@
+1f016cf1b288ce4b2fd12303065b2f5c466ada4a
+Linux 7.0.0-48-generic x86_64
+cc (Ubuntu 15.2.0-16ubuntu1) 15.2.0
+rustc 1.98.0 (88d9e12ae 2026-08-18)
+OpenSSL 3.5.5 27 Jan 2026 (Library: OpenSSL 3.5.5 27 Jan 2026)
+etcdctl version: 3.5.16
+API version: 3.5
+etcd Version: 3.5.16
+Git SHA: Not provided (use ./build instead of go build)
+Go Version: go1.25.0
+Go OS/Arch: linux/amd64
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+microkit-sdk-2.3.1-agentos-e60776ac-cr2-four-board
+ca73f269f898169bb930c76502ca1262be364111e57cdcfdd41f1f0bc18ca09c  tools/cm5-pool/test_native_pool.c
+6dd5076b38ebde9f00793ce25c18a362aa902aeb73e5a8ad497c8ce3d9c9ac0a  tools/cm5-pool/network.c
+e62861272f4f19a74f66ffcfc53ca5016595e531cb045310828eb07f7094ffa3  tools/cm5-pool/checkpoint.c
+8d0016a9a7bb25e43f494a6e9049020b28e5b595be39fe78c5b21790081ff7d4  tools/cm5-pool/permit.h
+c95cd1fe2ef54334aa9cccd3a508209170805319ae36d9d17a118f6fa8d05d7a  tools/cm5-pool/test_link_auth.h
+696619b37ec4768be5ab0f68e2e0ca9260ad8c111ff9e17a4cf14d0826d4d2b0  xtask/src/qualification/quorum/cm5.rs
+92836a99b9e3ae63f6e5a8fe9a88d1b70025ff0c94901df5df0db2c508877074  mk/qualification.mk
