@@ -5,6 +5,7 @@
 use super::*;
 use std::os::fd::OwnedFd;
 mod closure;
+pub(super) use closure::replace;
 
 pub(super) struct Pending {
     job: Process,
@@ -139,6 +140,7 @@ pub(super) fn transfer(
                 | "observe"
                 | "missing"
                 | "partition"
+                | "replace"
                 | "isolate"
         ),
         "invalid live fault"
@@ -258,7 +260,7 @@ pub(super) fn transfer(
             return Ok(Transfer::Interrupted(child, "uncertain".into(), None));
         }
     }
-    if matches!(fault.as_str(), "partition" | "isolate") {
+    if matches!(fault.as_str(), "partition" | "isolate" | "replace") {
         return Ok(Transfer::Interrupted(
             child,
             format!("{fault}-{first}"),
@@ -551,6 +553,7 @@ pub(super) fn interrupted(
             || fault.starts_with("partial-")
             || fault.starts_with("missing-")
             || fault.starts_with("partition-")
+            || fault.starts_with("replace-")
             || unresolved.is_some()
         {
             if key == "start/2" {
@@ -592,7 +595,11 @@ pub(super) fn interrupted(
         ensure!(
             epoch == active
                 && denied > 0
-                && counts[0] > 0
+                && if fault.strip_prefix("replace-") == Some(node.role.as_str()) {
+                    counts[0] == 0 && counts[3] >= 2 && (node.role != "storage" || counts[5] > 0)
+                } else {
+                    counts[0] > 0
+                }
                 && counts[1] == 0
                 && counts[2] > 0
                 && (node.role != "storage" || counts[4] > 0),

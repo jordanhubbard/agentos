@@ -3276,7 +3276,18 @@ This observes the SSH path only. A separate voter route can fail
 while the watch stays healthy. VM suspension can stop the guest
 clock. Expiration never grants a replacement permission to run.
 Keep the workload quarantined through any disagreement or
-unreachable resource. The latch does not survive service replacement.
+unreachable resource. The latch is process-local. In the
+[replacement lab](qualification/dec27/live-replace/) every successor
+starts inhibited and can only retire a matching grant. A trusted
+management VM preserves the resource identity and an exclusive file
+lock in /run across daemon lifetimes. The lock is released at process
+exit. Only the quorum records grant history. The operator must
+verify the grant transition there and keep the guest stopped.
+The test restores Alpha's SSH route solely for negative probes with
+its original identity. It trusts the local root account, pidfds,
+filesystem, VM lifetime and exclusive device ownership. Reboot,
+snapshot rollback and compromise of the supervisor remain outside
+this boundary.
 A privileged host can forge the local release indication, inspect
 traffic and change VM state. No tenant receives that access, and no
 formal assurance is claimed for these services or the configuration.

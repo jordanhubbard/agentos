@@ -579,6 +579,16 @@ pub(super) fn test(run: &Run, mut store: Cluster, disk: &Path, order: [&str; 2])
                 }
                 if fault == "volume" {
                     live::check_quarantine(run, &links, &store, [&storage, &network], &new)?;
+                } else if let Some(role) = fault.strip_prefix("replace-") {
+                    live::replace(
+                        run,
+                        &links,
+                        &store,
+                        [&storage, &network],
+                        &mut old,
+                        &new,
+                        role,
+                    )?;
                 } else if matches!(fault.as_str(), "retire" | "observed" | "uncertain")
                     || fault.starts_with("missing-")
                     || fault.starts_with("partition-")
