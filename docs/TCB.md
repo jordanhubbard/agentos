@@ -3245,6 +3245,16 @@ validator remains trusted until revocation. A compromised supervisor,
 arbiter or root administrator can bypass the host sequencing checks.
 Loss before retirement requires independent review of credential state
 and the original decision. A missing reply is never permission to retry.
+The [live release protocol](qualification/dec27/validation-release/)
+also requires a separate first-version ready record at release/2 in
+the arbiter, Beta start and both service grant transactions. Only
+the existing root operator can publish it. The host checks the original
+validation revision, seals, owner, start and intent and requires no
+successor start, grants or release in the publication transaction.
+An injected arbiter loss before credential retirement selects quarantine
+even with a ready proposal. The trusted host and quorum must survive.
+The operator remains capable of bypassing these checks. Use matching
+management images and a fresh private quorum for each trial.
 The two quorums can disagree after a crash. Failures can leave zero
 running guests or a remote writer grant without a running guest.
 In the [post-grant retirement trial](qualification/dec26/grant-retirement/)

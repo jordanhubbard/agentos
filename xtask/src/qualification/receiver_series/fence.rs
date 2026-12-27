@@ -517,6 +517,34 @@ fn validator_retired(rows: &[Value]) -> Result<bool> {
     }
     let validation = one(rows, "validation", None)?;
     let proof = &validation["retirement"];
+    // Historical validation archives have neither the publication nor
+    // the role challenges. Require both when either is present.
+    let denials: Vec<_> = rows
+        .iter()
+        .filter(|r| r["denied"] == json!(["put", "release/2", "forged"]))
+        .collect();
+    if validation.get("release").is_some() || !denials.is_empty() {
+        let release = &validation["release"];
+        let roles = [
+            "controller",
+            "successor",
+            "storage",
+            "network",
+            "alpha",
+            "beta",
+            "arbiter",
+            "validator",
+        ];
+        ensure!(
+            release["decision"] == "ready"
+                && number(&release["revision"])? > number(&proof["observed"])?
+                && denials.len() == roles.len()
+                && roles
+                    .iter()
+                    .all(|role| denials.iter().any(|r| r["principal"] == *role)),
+            "unconfirmed receiver release"
+        );
+    }
     let commit = number(&proof["commit"])?;
     let seal = rows
         .iter()
@@ -539,6 +567,37 @@ fn validator_retired(rows: &[Value]) -> Result<bool> {
         "invalid validator retirement"
     );
     Ok(true)
+}
+
+#[test]
+fn replay_certified_transfer() -> Result<()> {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../docs/qualification/dec27/validation-release/ordinary");
+    let row = serde_json::from_slice(&fs::read(dir.join("transfer.json"))?)?;
+    check(&dir, &dir.join("guest"), &row)?;
+    let rows = events(&dir)?;
+    let decision = one(&rows, "validation", None)?;
+    let tx: Value = serde_json::from_slice(&fs::read(dir.join("release.log"))?)?;
+    ensure!(
+        tx["succeeded"] == true
+            && tx["header"]["revision"] == decision["release"]["revision"]
+            && tx["header"]["cluster_id"] == decision["retirement"]["cluster"]
+    );
+    let mut bad = rows.clone();
+    bad.retain(|r| {
+        !(r["denied"] == json!(["put", "release/2", "forged"]) && r["principal"] == "validator")
+    });
+    ensure!(validator_retired(&bad).is_err());
+    for replacement in [
+        json!(null),
+        json!({"decision":"ready","revision":1}),
+        json!({"decision":"quarantine","revision":99}),
+    ] {
+        let mut bad = rows.clone();
+        bad.iter_mut().find(|r| r["phase"] == "validation").unwrap()["release"] = replacement;
+        ensure!(validator_retired(&bad).is_err());
+    }
+    Ok(())
 }
 
 #[test]

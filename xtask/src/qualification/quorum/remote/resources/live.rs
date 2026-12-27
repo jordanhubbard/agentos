@@ -142,6 +142,7 @@ pub(super) fn transfer(
                 | "during"
                 | "after"
                 | "volume"
+                | "unretired"
                 | "retire"
                 | "partial"
                 | "observe"
@@ -223,7 +224,7 @@ pub(super) fn transfer(
     let ready = links.dir.join("validated");
     while !ready.try_exists()? {
         if child.0.try_wait()?.is_some() || cut.elapsed() >= Duration::from_secs(60) {
-            validation(run, links, store, false, true)?;
+            validation(run, links, store, false, true, None)?;
             ensure!(fault == "volume", "worker failed before validation");
             return Ok(Transfer::Interrupted(child, fault, None));
         }
@@ -233,7 +234,11 @@ pub(super) fn transfer(
         fault != "volume" && child.0.try_wait()?.is_none(),
         "unexpected validation"
     );
-    validation(run, links, store, true, true)?;
+    if fault == "unretired" {
+        validation(run, links, store, true, true, Some((&mut owner, arbiter)))?;
+        return Ok(Transfer::Interrupted(child, fault, None));
+    }
+    validation(run, links, store, true, true, None)?;
     owner.stdin.write_all(b"!")?;
     owner.expect(run, "ownership committed", true)?;
     if fault == "during" {
@@ -320,7 +325,14 @@ pub(super) fn transfer(
 
 // The validator is a trusted host principal with no owner, grant or
 // start write permission. Never retry a transaction of uncertain outcome.
-fn validation(run: &Run, links: &Links, store: &Cluster, ready: bool, apply: bool) -> Result<()> {
+fn validation(
+    run: &Run,
+    links: &Links,
+    store: &Cluster,
+    ready: bool,
+    apply: bool,
+    interrupt: Option<(&mut Pending, &mut Machine)>,
+) -> Result<()> {
     let id = &links.id;
     let port = links.service;
     let decision = if ready { "ready" } else { "quarantine" };
@@ -363,7 +375,14 @@ fn validation(run: &Run, links: &Links, store: &Cluster, ready: bool, apply: boo
     ensure!(txn["succeeded"] == true, "validation not committed");
     if !ready {
         // Exercise the conflicting compare while the credential still works.
-        validation(run, links, store, true, false)?;
+        validation(run, links, store, true, false, None)?;
+    }
+    let interrupted = interrupt.is_some();
+    if let Some((lane, arbiter)) = interrupt {
+        run.event(json!({"phase":"unretired-ready","instance":id,"port":port,"revision":txn["header"]["revision"]}))?;
+        lane.stdin.write_all(b"?")?;
+        lane.expect(run, "unretired refused", true)?;
+        arbiter.crash(run)?;
     }
     output(
         store
@@ -384,7 +403,108 @@ fn validation(run: &Run, links: &Links, store: &Cluster, ready: bool, apply: boo
         "json",
     ]))?)?;
     event["retirement"] = check_retirement(&txn, &read, &format!("{id}-2-{port}-{decision}"))?;
+    let release = if ready && !interrupted {
+        "ready"
+    } else {
+        "quarantine"
+    };
+    event["release"] = certify(
+        run,
+        links,
+        store,
+        &event["retirement"],
+        decision,
+        release,
+        true,
+    )?;
+    if interrupted {
+        certify(
+            run,
+            links,
+            store,
+            &event["retirement"],
+            decision,
+            "ready",
+            false,
+        )?;
+    }
     run.event(event)
+}
+
+// Only the administrator already responsible for revocation can write
+// release/2. The ready proposal alone never opens either service.
+fn certify(
+    run: &Run,
+    links: &Links,
+    store: &Cluster,
+    proof: &Value,
+    proposal: &str,
+    decision: &str,
+    apply: bool,
+) -> Result<Value> {
+    let id = &links.id;
+    let port = links.service;
+    let revision = proof["commit"]
+        .as_u64()
+        .context("missing validation revision")?;
+    let mut input = tempfile::tempfile()?;
+    writeln!(input, "mod(\"validation/2\") = \"{revision}\"")?;
+    writeln!(
+        input,
+        "value(\"validation/2\") = \"{id}-2-{port}-{proposal}\""
+    )?;
+    writeln!(input, "value(\"owner\") = \"{id}-1\"")?;
+    writeln!(input, "value(\"start/1\") = \"{id}-1\"")?;
+    writeln!(input, "value(\"intent/2\") = \"{id}-2-{port}\"")?;
+    writeln!(input, "value(\"storage\") = \"{id}-1-beta\"")?;
+    writeln!(input, "value(\"network\") = \"{id}-1-beta-{port}\"")?;
+    for key in ["start/2", "grant/storage/2", "grant/network/2", "release/2"] {
+        writeln!(input, "version(\"{key}\") = \"0\"")?;
+    }
+    writeln!(
+        input,
+        "\nput release/2 {id}-2-{port}-{decision}\n\nget release/2\n"
+    )?;
+    input.rewind()?;
+    let name = if apply { "release" } else { "release-replay" };
+    run.launch_input(
+        store.ctl("root").args(["txn", "-w", "json"]),
+        name,
+        input.into(),
+        true,
+    )?
+    .finish(10)?;
+    let reply: Value = serde_json::from_reader(File::open(run.dir.join(format!("{name}.log")))?)?;
+    ensure!(
+        reply["header"]["cluster_id"] == proof["cluster"],
+        "release cluster changed"
+    );
+    if !apply {
+        let range = &reply["responses"][0]["Response"]["response_range"];
+        ensure!(
+            reply.get("succeeded").is_none_or(|v| v == false)
+                && range["count"] == 1
+                && range["kvs"][0]["version"] == 1
+                && range["kvs"][0]["value"]
+                    == openssl::base64::encode_block(
+                        format!("{id}-2-{port}-quarantine").as_bytes()
+                    ),
+            "quarantine overwritten"
+        );
+        run.event(
+            json!({"phase":"release-replay","applied":false,"decision":"quarantine","instance":id}),
+        )?;
+        return Ok(Value::Null);
+    }
+    let committed = reply["header"]["revision"]
+        .as_u64()
+        .context("release revision")?;
+    ensure!(
+        reply["succeeded"] == true
+            && committed > proof["observed"].as_u64().context("retirement snapshot")?,
+        "release not committed"
+    );
+    Ok(json!({"decision":decision,"revision":committed}))
 }
 
 // Version one alone also describes a deleted and recreated decision.
@@ -594,7 +714,12 @@ pub(super) fn retire(
     check_sealed(run, links, nodes, beta)
 }
 
-fn check_sealed(run: &Run, links: &Links, nodes: [&Machine; 2], beta: &Machine) -> Result<()> {
+pub(super) fn check_sealed(
+    run: &Run,
+    links: &Links,
+    nodes: [&Machine; 2],
+    beta: &Machine,
+) -> Result<()> {
     let before = [
         status(run, nodes[0], "sealed-before")?,
         status(run, nodes[1], "sealed-before")?,
@@ -728,7 +853,7 @@ pub(super) fn interrupted(
         damaged == usize::from(fault == "volume"),
         "wrong damage trial"
     );
-    let owner = if matches!(fault, "before" | "volume") {
+    let owner = if matches!(fault, "before" | "volume" | "unretired") {
         1
     } else {
         2

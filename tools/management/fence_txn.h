@@ -12,6 +12,14 @@ struct fence_txn {
     pid_t pid;
     FILE *reply;
 };
+
+// The validator can replace its own decision until its role is revoked.
+// Only the independent administrator can attest that retirement completed.
+static inline void require_release(FILE *f, const char *id, unsigned port)
+{
+    fprintf(f, "version(\"release/2\") = \"1\"\n"
+               "value(\"release/2\") = \"%s-2-%u-ready\"\n", id, port);
+}
 static FILE *begin_txn(struct fence_txn *tx)
 {
     int in[2], out[2];

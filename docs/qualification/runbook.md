@@ -480,6 +480,18 @@ be exercised by the local board harness.
 
 ### Disk and ownership fault matrix
 
+For the [live resource lab](dec27/validation-release/), inspect both
+validation/2 and release/2. A ready proposal plus a missing release
+requires continued isolation. If the arbiter dies before validator
+retirement, keep both workloads stopped. Verify the stale validator
+cannot write or delete, compare the original decision revision and
+confirm quarantine in release/2. Check owner, start/2, both grant
+records, the two service counters and local disk identities before
+considering a separately fenced replacement. Never erase a decision
+or synthesize a ready release after an uncertain transaction.
+The lab injects arbiter VM death with a surviving host. Loss of the
+host or quorum requires independent fencing before recovery.
+
 In the live replica lab, treat a transport timeout as an ambiguous
 write. The [stalled-provider tests](dec26/replica-stall/) cover a
 remote change after the local error. A free gate permits inspection.

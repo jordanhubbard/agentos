@@ -45,6 +45,7 @@ static int transact(const char *id, char epoch, unsigned service, int arbiter)
     fprintf(input, "version(\"start/%c\") = \"0\"\n", epoch);
     if (epoch == '2') {
 #ifdef AOS_LIVE_VALIDATION
+        require_release(input, id, service);
         fprintf(input, "version(\"validation/2\") = \"1\"\n"
                        "value(\"validation/2\") = \"%s-2-%u-ready\"\n", id, service);
 #endif
@@ -80,7 +81,15 @@ int main(int argc, char **argv)
             puts("partial refused");
             fflush(stdout);
         }
-        if (read(0, &token, 1) != 1 || token != '!' || !transact(id, epoch, service, arbiter))
+        if (read(0, &token, 1) != 1)
+            return 1;
+        if (arbiter && token == '?') {
+            if (transact(id, epoch, service, 1))
+                return 1;
+            puts("unretired refused");
+            return 0;
+        }
+        if (token != '!' || !transact(id, epoch, service, arbiter))
             return 1;
         if (arbiter) {
             puts("ownership committed");
