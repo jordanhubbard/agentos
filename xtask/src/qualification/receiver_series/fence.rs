@@ -283,6 +283,42 @@ fn validate(
     );
 
     refusals(rows, id)?;
+    // Older transfers predate this gate. Once either half records it
+    // (or the permissions trial does), both proofs are mandatory.
+    let gated = rows
+        .iter()
+        .any(|r| r["principal"] == "validator" || r["phase"] == "validation")
+        || guest.iter().any(|r| r["phase"] == "validation-ready");
+    if gated {
+        let decision = one(rows, "validation", None)?;
+        let ready = one(guest, "validation-ready", None)?;
+        let pair = one(guest, "destination-pair", None)?;
+        ensure!(
+            decision["instance"] == id
+                && decision["decision"] == "ready"
+                && decision["applied"] == true
+                && decision["port"] == one(rows, "both-running", None)?["port_reserved"]
+                && ready["disk"].is_string()
+                && ready["disk"] == pair["disk"]
+                && ready["disk"] == one(guest, "storage-revoked", None)?["disk"]
+                && !guest.iter().any(|r| r["phase"] == "trial-volume-damaged"),
+            "wrong receiver validation"
+        );
+        let pos = guest
+            .iter()
+            .position(|r| r["phase"] == "validation-ready")
+            .unwrap();
+        ensure!(
+            pos >= 2
+                && guest[pos - 2]["phase"] == "destination-pair"
+                && guest[pos - 1]["phase"] == "qemu-write-denied"
+                && guest[pos - 1]["stage"] == "target-early"
+                && guest[..pos]
+                    .iter()
+                    .all(|r| r["phase"] != "commit" && r["phase"] != "remote-grant"),
+            "out of order receiver validation"
+        );
+    }
     let mut stream = rows.iter().filter(|e| {
         matches!(
             e["phase"].as_str(),
@@ -291,6 +327,7 @@ fn validate(
                     | "election"
                     | "live-barrier"
                     | "remote-cut"
+                    | "validation"
                     | "remote-ready"
                     | "remote-replay"
                     | "remote-volume"
@@ -329,6 +366,13 @@ fn validate(
         (first, "sealed"),
         ("arbiter", "partial refused"),
         (second, "sealed"),
+    ] {
+        expect("live-barrier", role, reply)?;
+    }
+    if gated {
+        expect("validation", "", "")?;
+    }
+    for (role, reply) in [
         ("arbiter", "ownership committed"),
         ("beta", "start permitted"),
         ("storage", "granted"),

@@ -1,0 +1,26 @@
+Linux 7.0.0-48-generic x86_64
+rustc 1.98.0 (88d9e12ae 2026-08-18)
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+microkit-sdk-2.3.1-agentos-e60776ac-cr2-four-board
+af4ecfc2fc20e7930e95ebf530e8f3a330fd9919f0e1c0735b8c3a08ffe7d03d  _build/cargo/debug/xtask
+0312798655f885e41e7f88984ae753c3f989096ee1adbf0462f0539de9425656  Cargo.lock
+df4793358ffa2b8edc88ed28607718968ab8690298065a6ca3e5e1a10e7eceb3  docs/qualification/dec26/quarantine/receipts.tar.gz
+204dd0d2765ad7e6a6e06de59855733664f330a15380d2e2a9a2494cbda02537  docs/qualification/dec26/quarantine/series.json
+
+make qualification-live-quarantine passed both withdrawal orders
+make qualification-live-fence passed before, during and after fault checks
+make qualification-live-fence-series returned 2, three callback misses
+make GUEST_OS=none qualification-check-live-fence returned 2, identical report
+make GUEST_OS=none qualification-check-live-net36 passed
+make test-host passed
+make policy-check passed
+rustfmt --edition 2021 --config skip_children=true --check passed on changed Rust
+cargo test --locked --offline -p xtask --test live_fence passed 4
+cargo test --locked --offline -p xtask passed 609, ignored 33
+
+Negative replay cases rejected before report generation
+missing     missing validation-ready None
+foreign     wrong receiver validation
+refusal     wrong receiver validation
+early     expected live-barrier network sealed
+wrongdisk     wrong receiver validation

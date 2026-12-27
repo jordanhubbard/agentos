@@ -209,6 +209,9 @@ static int transition(unsigned step)
             fprintf(f,
                     "value(\"storage\") = \"%s-1-beta\"\nvalue(\"network\") = \"%s-1-beta-%u\"\n",
                     id, id, port);
+        if (live_io && step == 2)
+            fprintf(f, "version(\"validation/2\") = \"1\"\n"
+                       "value(\"validation/2\") = \"%s-2-%u-ready\"\n", id, port);
         fprintf(f, "version(\"grant/%s/%u\") = \"0\"\n\nput grant/%s/%u %s", key, epoch, key, epoch,
                 id);
     }

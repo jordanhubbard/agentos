@@ -1,0 +1,10 @@
+Issue 563 at 5a92bf3b. For the remote live lab require independent durable
+receipt of local receiver validation in addition to both seals. Use a
+separate mTLS role and reject stale or duplicated decisions. On private
+volume corruption, require the guest worker to reject before local commit
+or dispatch, and both remote services to stay sealed. Kill the arbiter,
+re-read the decision and authority keys, retry old and new clients and
+grants and verify the frozen source disk. Test both withdrawal orders.
+Also exercise a healthy migration and existing interrupted paths. Retain
+all timing misses against the unchanged 5 s and 60 s limits. No physical
+fencing, automatic rebuild or live qualification follows from quarantine.
