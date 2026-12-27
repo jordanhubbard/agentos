@@ -1420,6 +1420,16 @@ static bool import_stopped(void)
     /* Root and VMM must agree before the controller sees READY. */
     if (in->version != EXPORT_VERSION) return false;
 #endif
+#ifdef AGENTOS_RECEIVER_STANDBY_READ
+    /* Exercise the existing block queues on the private blank standby.
+     * Never reuse this result for the instance check on the staged disk. */
+    static uint8_t blank[AOS_BLK_TRANSFER_SIZE];
+    if (!aos_vmm_virtio_blk_read_boot(0, 1, blank, sizeof(blank),
+            guest_vmm_wait_blk_event)) return false;
+    for (size_t i = 0; i < sizeof(blank); ++i)
+        if (blank[i] != 0) return false;
+    printf("[import] standby block zero verified\n");
+#endif
 #ifdef AGENTOS_RECEIVER_RING
     if (!receiver_ring_ready()) return false;
     printf("[import] receiver private log ring ready\n");

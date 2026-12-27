@@ -294,9 +294,20 @@ pub(in super::super::super) fn check_period(serial: &str, profile: &str) -> Resu
         bound == receiver_services(profile)?,
         "receiver period mismatch for {profile}: {bound:?}"
     );
-    Ok(
-        json!({"receiver_period":profile,"short_services":bound,"short_vcpu":short,"short_monitor_only":monitor,"guest_extra_refills":if refill {56}else{0},"extra_sc_bytes":(bound.len() + usize::from(monitor || fast) + usize::from(refill)) * (1024 - 128)}),
-    )
+    let mut result = json!({"receiver_period":profile,"short_services":bound,"short_vcpu":short,"short_monitor_only":monitor,"guest_extra_refills":if refill {56}else{0},"extra_sc_bytes":(bound.len() + usize::from(monitor || fast) + usize::from(refill)) * (1024 - 128)});
+    let mut markers = serial.match_indices("[import] standby block");
+    if let Some((pos, _)) = markers.next() {
+        ensure!(
+            profile == "seven-net20-guest36"
+                && markers.next().is_none()
+                && serial[..pos].ends_with('\n')
+                && serial[pos..].lines().next() == Some("[import] standby block zero verified")
+                && serial[pos..].contains("[import] receiver private log ring ready"),
+            "invalid standby read marker"
+        );
+        result["standby_read"] = json!(true);
+    }
+    Ok(result)
 }
 
 fn period_profile() -> Result<String> {
@@ -454,10 +465,23 @@ pub(super) fn build_receiver(run: &Run, execute: bool, version: u64) -> Result<S
             _ => bail!("expected AOS_LIVE_RESUME_LOG=serial or ring"),
         });
     }
+    let standby_read = std::env::var_os("AOS_LIVE_STANDBY_READ");
+    if let Some(mode) = &standby_read {
+        ensure!(
+            mode == "1" && resume.is_some(),
+            "standby read requires fenced guest36 and AOS_LIVE_STANDBY_READ=1"
+        );
+        args.push("AOS_RECEIVER_STANDBY_READ=1");
+    } else {
+        args.push("AOS_RECEIVER_STANDBY_READ=0");
+    }
     run.make("receiver-build", &args)?;
     let build = run.root.join("_build/qemu_virt_aarch64");
     let image = sha256_file(&build.join("agentos.img"))?;
     let mut event = json!({"receiver_image":image,"execute":execute});
+    if standby_read.is_some() {
+        event["standby_read"] = json!(true);
+    }
     if let Some(mode) = resume {
         event["resume_log"] = json!(mode.to_str());
     }
@@ -566,7 +590,12 @@ pub(super) fn receiver(
     }
     wait_state(&mut dst, &mem, page, 2)?;
     let serial = fs::read_to_string(run.dir.join("target.serial"))?;
-    run.event(check_period(&serial, &period_profile()?)?)?;
+    let period = check_period(&serial, &period_profile()?)?;
+    ensure!(
+        period.get("standby_read").is_some() == std::env::var_os("AOS_LIVE_STANDBY_READ").is_some(),
+        "standby read build mismatch"
+    );
+    run.event(period)?;
     Ok((dst, mem, page))
 }
 
@@ -3847,6 +3876,19 @@ mod tests {
             .replace("200/20000 net_", "600/20000 net_")
             .replace("56 40000/100000", "56 3600/10000");
         assert!(check_period(&guest10, "seven-net20-guest36").is_ok());
+        let marker = "[import] standby block zero verified\n";
+        let read = guest10.replace("[import]", &format!("{marker}[import]"));
+        assert_eq!(
+            check_period(&read, "seven-net20-guest36").unwrap()["standby_read"],
+            true
+        );
+        for bad in [
+            format!("{guest10}{marker}"),
+            format!("{read}{marker}"),
+            read.replace("zero verified", "nonzero"),
+        ] {
+            assert!(check_period(&bad, "seven-net20-guest36").is_err());
+        }
         assert!(check_period(&guest10, "seven-net20-guest36-blk50").is_err());
         let mut guest10 = guest10;
         for name in ["virtio_blk", "block_pd", "blk_virt"] {

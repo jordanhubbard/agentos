@@ -1624,6 +1624,13 @@ fn trial_and_events(dir: &Path, dirty: bool) -> Result<(Value, Vec<Value>)> {
                 v.get("resume_log") == e.get("resume_log").and_then(|s| s.get("mode")),
                 "resume log build mismatch"
             );
+            if let Some(flag) = v.get("standby_read") {
+                ensure!(
+                    flag == true && live && v["resume_log"].is_string(),
+                    "invalid standby read build"
+                );
+                row["standby_read"] = json!(true);
+            }
         }
         if context_mode {
             txns.observe(&entry, &e["instance"])?;
@@ -1732,6 +1739,10 @@ fn trial_and_events(dir: &Path, dirty: bool) -> Result<(Value, Vec<Value>)> {
                     &output,
                     period.as_str().context("invalid receiver period")?,
                 )?;
+                ensure!(
+                    actual.get("standby_read") == row.get("standby_read"),
+                    "standby read differs from build"
+                );
                 ensure!(
                     actual == *v,
                     "receiver serial disagrees with scheduling receipt"
@@ -2483,6 +2494,10 @@ fn replay_series(
             ensure!(
                 first["resume_log"]["mode"] == row["resume_log"]["mode"],
                 "mixed resume log modes"
+            );
+            ensure!(
+                first.get("standby_read") == row.get("standby_read"),
+                "mixed standby reads"
             );
             ensure!(
                 first.get("vcpu_pair") == row.get("vcpu_pair"),
