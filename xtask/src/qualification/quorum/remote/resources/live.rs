@@ -133,6 +133,7 @@ pub(super) fn transfer(
                 | "observe"
                 | "missing"
                 | "partition"
+                | "isolate"
         ),
         "invalid live fault"
     );
@@ -251,10 +252,10 @@ pub(super) fn transfer(
             return Ok(Transfer::Interrupted(child, "uncertain".into(), None));
         }
     }
-    if fault == "partition" {
+    if matches!(fault.as_str(), "partition" | "isolate") {
         return Ok(Transfer::Interrupted(
             child,
-            format!("partition-{first}"),
+            format!("{fault}-{first}"),
             None,
         ));
     }
@@ -359,7 +360,7 @@ pub(super) fn retire(
     nodes: [&mut Machine; 2],
     beta: &Machine,
     delayed: Option<Pending>,
-    partition: Option<&str>,
+    fault: &str,
 ) -> Result<()> {
     ensure!(links.dir.join("validated").try_exists()? && !links.dir.join("granted").try_exists()?);
     // Attempt both closures even when one reply is lost. A retry requires
@@ -375,7 +376,10 @@ pub(super) fn retire(
         rpc_via(run, node, ssh, label, "5", expected)
     };
     let [storage, network] = nodes;
-    closure::close_pair(run, links, store, [storage, network], partition, &close)?;
+    closure::close_pair(run, links, store, [storage, network], beta, fault, &close)?;
+    if fault.starts_with("isolate-") {
+        return Ok(());
+    }
     let nodes = [&*storage, &*network];
     for node in nodes {
         close(node, "repeat-retire", "refused")?;
@@ -527,6 +531,7 @@ pub(super) fn interrupted(
         2
     };
     let active = if fault == "after" { 2 } else { 0 };
+    let unresolved = fault.strip_prefix("isolate-");
     for key in ["owner", "start/2", "grant/storage/2", "grant/network/2"] {
         let actual =
             output(
@@ -540,9 +545,12 @@ pub(super) fn interrupted(
             || fault.starts_with("partial-")
             || fault.starts_with("missing-")
             || fault.starts_with("partition-")
+            || unresolved.is_some()
         {
             if key == "start/2" {
                 format!("{}-2", links.id)
+            } else if unresolved.is_some_and(|role| key == format!("grant/{role}/2")) {
+                links.id.clone()
             } else if fault == "uncertain" && actual == format!("{}-cancelled", links.id) {
                 format!("{}-cancelled", links.id)
             } else if fault
@@ -564,8 +572,17 @@ pub(super) fn interrupted(
         run.event(json!({"phase":"interrupted-authority","key":key,"value":actual}))?;
     }
     for node in nodes {
+        if unresolved == Some(node.role.as_str()) {
+            continue;
+        }
         let [epoch, _, denied, ..] = status(run, node, "interrupted")?;
         let counts = guest::sample(run, links, &node.role, node.admin, "interrupted")?;
+        if unresolved.is_some() || fault.starts_with("partition-") {
+            ensure!(
+                counts[3] >= 4 && (node.role != "storage" || counts[5] >= 2),
+                "missing Beta denials"
+            );
+        }
         ensure!(
             epoch == active
                 && denied > 0
@@ -578,8 +595,11 @@ pub(super) fn interrupted(
         );
     }
     let hash = source_hash.context("missing source image")?;
-    run.event(json!({"phase":"interrupted","fault":fault,"source_sha256":hash,"active":active,"owner":owner}))?;
-    Ok(json!({"fault":fault,"active":active,"owner":owner,"source_sha256":hash}))
+    let active = unresolved.is_none().then_some(active);
+    run.event(json!({"phase":"interrupted","fault":fault,"source_sha256":hash,"unresolved":unresolved,"active":active,"owner":owner}))?;
+    Ok(
+        json!({"fault":fault,"unresolved":unresolved,"active":active,"owner":owner,"source_sha256":hash}),
+    )
 }
 
 #[cfg(test)]

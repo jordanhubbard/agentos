@@ -1,0 +1,16 @@
+8e4d05a9a9dddcb94f193cf0dd1a14bbbc78224f
+Linux 7.0.0-48-generic x86_64
+rustc 1.98.0 (88d9e12ae 2026-08-18)
+cc (Ubuntu 15.2.0-16ubuntu1) 15.2.0
+etcdctl version: 3.5.16
+API version: 3.5
+nbdkit 1.46.2
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+microkit-sdk-2.3.1-agentos-e60776ac-cr2-four-board
+0312798655f885e41e7f88984ae753c3f989096ee1adbf0462f0539de9425656  Cargo.lock
+337833028ec0d812e3585bb1ddb67d50a0a5d6b76199cd6277a06a362c473040  tools/management/custody.c
+080b71afd2919d91d7e67a5dc92820d47dc9da319fd4126b4dd73e536c474aca  tools/management/guest_io.h
+d235529fa5cb81dd98499518a79c30cd75ad4ca860c9e0546a85a17b415bd29d  xtask/src/qualification/quorum/remote/resources.rs
+44e9fee9f8214e85a46ef57ac68699836c1801079af95b123383370dde350a81  xtask/src/qualification/quorum/remote/resources/live.rs
+4f6aec5690422e4d79e7725f73a6b9d1215ad67ba55ac1a47058a683c0108733  xtask/src/qualification/quorum/remote/resources/live/closure.rs
+4bb77141c9c4deafada87b95cfbe2ed4217f08ee74c56eb20fede331b6105339  _build/cargo/debug/xtask

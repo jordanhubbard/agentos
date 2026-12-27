@@ -3197,9 +3197,17 @@ before the service receives a command. It checks both grants in a
 read-only etcd transaction under the existing trusted operator identity.
 It still needs authenticated service status and the services' own
 conditional transitions. These observations occur at different times.
-A partitioned service can keep exercising an earlier grant while its
-peer has already closed. Keep the workload quarantined through any
-disagreement or unreachable resource.
+The [carrier-loss trials](qualification/dec26/carrier-loss/) add a
+local stop to the live lab. Each storage and publication service
+trusts its Linux kernel, sysfs and the fixed eth0 management mapping.
+It checks carrier and the down counter on admission. A reported loss
+or read failure inhibits both data lanes for that process lifetime.
+The service retains the recorded epoch for conditional retirement.
+An effective epoch of zero alone cannot establish retirement.
+An in-flight operation may finish. A routed partition with carrier
+up can leave an earlier grant usable while its peer has already
+closed. Keep the workload quarantined through any disagreement or
+unreachable resource. The latch does not survive service replacement.
 A privileged host can forge the local release indication, inspect
 traffic and change VM state. No tenant receives that access, and no
 formal assurance is claimed for these services or the configuration.
