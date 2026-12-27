@@ -53,6 +53,7 @@ mod receiver_series;
 mod recovery_integrity;
 pub(super) mod rocky_kernel;
 mod rocky_root;
+mod vcpu_placement;
 pub use arm::port::arm_operator;
 #[cfg(target_os = "linux")]
 pub use fp_cancel::check_fp_cancel;

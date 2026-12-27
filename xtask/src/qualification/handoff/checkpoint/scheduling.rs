@@ -6,8 +6,7 @@ use std::thread::JoinHandle;
 
 const LIMIT: usize = 4096;
 
-// Only the two trusted QEMU children of this lab. Keep management,
-// emulator I/O and all seL4 scheduling contexts unchanged.
+// Only narrow the two trusted QEMU threads within the inherited lab mask.
 pub(in super::super) fn place_vcpu(
     run: &Run,
     monitor: &mut Monitor,
@@ -15,12 +14,8 @@ pub(in super::super) fn place_vcpu(
     board: &str,
 ) -> Result<()> {
     let mode = std::env::var("AOS_LIVE_VCPU_PAIR")?;
-    let core = match (mode.as_str(), board) {
-        ("inherit", "source" | "target") => None,
-        ("8,10", "source") => Some(8usize),
-        ("8,10", "target") => Some(10usize),
-        _ => bail!("expected AOS_LIVE_VCPU_PAIR=inherit or 8,10"),
-    };
+    let plan = super::super::super::vcpu_placement::Plan::parse(&mode)?;
+    let core = plan.core(board)?;
     let tid = cpu_id(&monitor.call("query-cpus-fast", json!({}))?)?;
     let pid = vm.0.id();
     ensure!(
@@ -37,7 +32,16 @@ pub(in super::super) fn place_vcpu(
             .to_owned())
     };
     let before = allowed()?;
-    ensure!(before == "0-15", "vCPU experiment requires taskset -c 0-15");
+    let mut event = json!({"phase":"vcpu-placement","board":board,"pid":pid,"tid":tid,"before":before,"mode":mode});
+    if plan.check_siblings {
+        let mut pairs = Vec::new();
+        for cpu in 8..=11 {
+            let path = format!("/sys/devices/system/cpu/cpu{cpu}/topology/thread_siblings_list");
+            pairs.push(fs::read_to_string(path)?.trim().to_owned());
+        }
+        event["siblings"] = json!(pairs);
+    }
+    plan.verify_pool(&event)?;
     if let Some(index) = core {
         let thread = libc::pid_t::try_from(tid)?;
         // SAFETY: the initialized mask contains only a fixed in-range CPU.
@@ -57,7 +61,8 @@ pub(in super::super) fn place_vcpu(
             && tid == cpu_id(&monitor.call("query-cpus-fast", json!({}))?)?,
         "vCPU placement changed"
     );
-    run.event(json!({"phase":"vcpu-placement","board":board,"pid":pid,"tid":tid,"before":before,"after":after,"mode":mode}))
+    event["after"] = json!(after);
+    run.event(event)
 }
 
 fn cpu_id(cpus: &Value) -> Result<u32> {
