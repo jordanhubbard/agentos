@@ -1,0 +1,12 @@
+2cf264dae810d09ab28dc942d621518e39410e87
+ ec86afdcd662b5976d11d4994acf1b11a2979882 vendor/microkit (ec86afd)
+ e60776acc31097ca063806c257f07a3ec05eacf8 vendor/sel4 (e60776a)
+rustc 1.98.0 (88d9e12ae 2026-08-18)
+cargo 1.98.0 (797e8a9bc 2026-08-05)
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+Copyright (c) 2003-2025 Fabrice Bellard and the QEMU Project developers
+f07a6bb093583fdc7f4650be397d0abfe30c82b147c6f2819826cdb1b470dd09  _build/cargo/debug/xtask
+04b4ed73d991b2bb85656368e7151c60992664eb75f76b621adc30c11b487da8  xtask/src/qualification/quorum/remote.rs
+25532c26601146cafe6d6082cc8961a36accd8dd16a2f1405ea4d568732923ec  xtask/src/qualification/receiver_series/fence.rs
+c9f61da59595a13fce74efd28fe1cb481565670458e4ec18d71ddd5c65ccd2bd  xtask/src/qualification/receiver_series/fence/starts.rs
+949a568a093456990852a00b053cbaa6086aaf662703e0d8361f19dc01e79940  xtask/src/qualification/receiver_series/fence/starts.rs
