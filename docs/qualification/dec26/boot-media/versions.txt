@@ -1,0 +1,11 @@
+096360c29e4be32151f11e8bf004001ca98834eb
+ ec86afdcd662b5976d11d4994acf1b11a2979882 vendor/microkit (ec86afd)
+ e60776acc31097ca063806c257f07a3ec05eacf8 vendor/sel4 (e60776a)
+rustc 1.98.0 (88d9e12ae 2026-08-18)
+clang version 23.0.0git (https://github.com/llvm/llvm-project.git f6e4e71fcdbff98cb060f87695c75f00b43bf918)
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+aarch64-linux-gnu-gcc (Ubuntu 15.2.0-16ubuntu1) 15.2.0
+grub-mkstandalone (GRUB) 2.14-2ubuntu2.1
+mcopy (GNU mtools) 4.0.49
+1bd69383ad5cdd52fa292ff1466bf6bc184f3d8ed429a7c3f4a0695de86a94a4  /home/jkh/.cache/agentos/microkit-sdk-2.3.1-agentos-e60776ac-cr2-four-board/board/x86_64_generic/release/elf/sel4.elf

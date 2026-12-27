@@ -2954,6 +2954,25 @@ contain secrets or control sequences and must never authorize a grant.
 Use a separate management instance for each machine and stage. Never
 connect a tenant serial console or the cluster quorum to this instance.
 
+The [management collector](qualification/dec26/management-capture/)
+counts locally overwritten diagnostic bytes within one VM boot.
+It cannot see data lost before capture or authenticate the target.
+A logger failure powers down the management VM. Its offsets and
+segments are volatile and writable by management root. Do not rely
+on them for independent audit retention or ownership decisions.
+The [snapshot command](qualification/dec26/management-snapshot/) runs
+under the same SSH authority and reads only local console segments,
+the offset report and the management boot ID. It has no control UART
+or tenant connection of its own. Protect exported bytes as sensitive
+and untrusted even after a successful transfer.
+
+The [incremental reader](qualification/dec26/management-resume/) uses
+the same full administrative SSH identity. The host trusts OpenSSH,
+the provisioned host key, the management kernel and administrator,
+and its private local archive directory. Boot IDs scope byte offsets
+to one manager instance. They do not authenticate the target, detect
+loss before the collector, or protect against forged console history.
+
 Only the ARM virt runtime profile adds a second UART to the existing
 admission controller. A root operator can send arbitrary frames, exhaust
 the sequence space, stop a worker or disrupt console service. Its command

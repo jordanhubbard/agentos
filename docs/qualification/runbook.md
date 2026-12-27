@@ -2334,6 +2334,25 @@ deployment and cluster membership remain separate gates.
 
 ### HP and Pi admission media
 
+For the [v0.9.0 diagnostic payloads](dec26/boot-media/), use the
+host tooling containing the Pi SDK selection and PC99 provisioning
+updates from issues #533 and #534. The original tag predates these
+builder fixes. Keep the kit private. The optical image for testing
+is `pair/diagnostics/agentos-pc99.iso`. Never package the negative
+control from the pc99 build directory. The independent SSH management
+environment remains separate. These disks cannot install an operational
+cluster.
+
+For [EFI and SSH qualification](dec26/efi-management/), set
+`MGMT_PROFILE=release09` only with the raw install.img from the exact
+reviewed diagnostic kit. Leave it unset for the legacy compressed
+writer. Both are automatic writers for disposable QEMU files only.
+
+With ARM_INPUTS set, run `make qualification-pi-sdk` to check the
+standalone board tools against a conflicting SDK path. SEL4_SDK
+selects the outer agentOS build. The Pi tools obtain their own
+Microkit SDK from the verified archive.
+
 Use the Linux x86-64 desktop build environment and pinned ARM_INPUTS
 from the earlier kits. Allow at least 60 GB free on local scratch.
 Build from the repository root. Keep the evidence directory printed
