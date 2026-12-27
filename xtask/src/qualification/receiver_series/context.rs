@@ -8,6 +8,7 @@ pub(super) struct Trace {
     paced: Option<bool>,
     split: Option<bool>,
     drain: Option<bool>,
+    step: bool,
     polls: drain::Polls,
     storage: Option<String>,
     busy_count: u64,
@@ -68,6 +69,15 @@ impl Trace {
                     "conflicting retry policies"
                 );
                 self.started = true;
+                if let Some(step) = v.get("context_step_ms") {
+                    ensure!(
+                        step == 11
+                            && self.drain == Some(true)
+                            && self.storage.as_deref() == Some("transfer"),
+                        "invalid context step"
+                    );
+                    self.step = true;
+                }
             }
             "export-refusal" => {
                 let reason = v["reason"].as_str().context("missing refusal reason")?;
@@ -136,6 +146,8 @@ impl Trace {
                 let polling = self.drain == Some(true) && busy;
                 let wait = if polling {
                     0
+                } else if self.step && reason == "fp-context" {
+                    [11, 22, 33, 44, 55, 66, 77, 88, 137, 274, 411][self.context_count as usize - 1]
                 } else if self.split == Some(true) && busy {
                     [69, 138, 207, 276, 345, 411][self.busy_count.min(6) as usize - 1]
                 } else if (self.drain == Some(true) || self.split == Some(true))
@@ -216,15 +228,47 @@ impl Trace {
                     .is_some_and(|r| r >= self.earliest),
             "incomplete context retry history"
         );
-        Ok(
-            json!({"shortened":self.shortened,"wait_ms":self.waits,"attempts":self.attempts+1,
+        ensure!(
+            e.get("context_step_ms") == self.step.then(|| json!(11)).as_ref(),
+            "context step differs from receipt"
+        );
+        let mut report = json!({"shortened":self.shortened,"wait_ms":self.waits,"attempts":self.attempts+1,
             "rejected_min_us":self.rejected_min_us,"rejected_max_us":self.rejected_max_us,
             "split":self.split.unwrap_or(false),"busy_count":self.busy_count,
             "drain":self.drain.unwrap_or(false),"polls":self.polls.report(),
             "context_count":self.context_count,"same_sequence_context_ms":self.original_ms,
-            "paced":self.paced.unwrap_or(false),"changed_waits":self.changed}),
-        )
+            "paced":self.paced.unwrap_or(false),"changed_waits":self.changed});
+        if self.step {
+            report["context_step_ms"] = json!(11);
+        }
+        Ok(report)
     }
+}
+
+#[test]
+fn drain_step_replay_binds_policy_delay_and_elapsed_time() -> Result<()> {
+    let replay = |step: u64, wait: u64, stop: u64, receipt: u64| -> Result<Value> {
+        let mut trace = Trace::default();
+        trace.observe("source-storage", &json!({"mode":"transfer"}))?;
+        trace.observe(
+            "context-backoff",
+            &json!({"limit":12,"paced":false,"split":false,"drain":true,"context_step_ms":step}),
+        )?;
+        trace.observe(
+            "export-refusal",
+            &json!({"attempt":1,"reason":"fp-context"}),
+        )?;
+        trace.observe("fp-cut",&json!({"attempt":1,"mode":5,"pc":4,"occupied":0,"eligible":false,"timer_asserted":false,"state":11}))?;
+        trace.observe("fp-retry",&json!({"attempt":1,"busy":false,"busy_only":false,"short":false,"eligible":false,"withheld":false,"request_us":0,"suspended_us":1,"resume_us":2,"running_us":3,"delay_ms":wait}))?;
+        trace.observe("fp-cut",&json!({"attempt":2,"mode":0,"pc":4,"occupied":0,"eligible":true,"timer_asserted":false,"state":1}))?;
+        trace.finish(&json!({"context_attempts":2,"context_paced":false,"context_split":false,"context_drain":true,"context_step_ms":receipt,"final_stop":{"request_us":stop}}))
+    };
+    assert_eq!(replay(11, 11, 11003, 11)?["wait_ms"], 11);
+    assert!(replay(11, 11, 11002, 11).is_err());
+    assert!(replay(11, 23, 23003, 11).is_err());
+    assert!(replay(11, 11, 11003, 23).is_err());
+    assert!(replay(23, 11, 11003, 11).is_err());
+    Ok(())
 }
 
 #[test]

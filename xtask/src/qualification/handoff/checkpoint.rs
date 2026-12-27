@@ -1000,10 +1000,12 @@ pub(super) fn test(
         )?;
     }
     if let Some(policy) = plan.context {
-        run.event(
-            json!({"phase":"context-backoff","limit":12,"paced":policy==fp::ContextWait::Paced,
-                "split":policy==fp::ContextWait::Split,"drain":policy==fp::ContextWait::Drain}),
-        )?;
+        let mut event = json!({"phase":"context-backoff","limit":12,"paced":policy==fp::ContextWait::Paced,
+                "split":policy==fp::ContextWait::Split,"drain":policy.polls()});
+        if policy == fp::ContextWait::Drain11 {
+            event["context_step_ms"] = json!(11);
+        }
+        run.event(event)?;
     }
     if limit_fault {
         ensure!(
@@ -1196,7 +1198,7 @@ pub(super) fn test(
                 }
             }
             0
-        } else if busy && plan.context == Some(fp::ContextWait::Drain) {
+        } else if busy && plan.context.is_some_and(fp::ContextWait::polls) {
             blocked += 1;
             let sample = src
                 .source_ram
@@ -1848,7 +1850,10 @@ pub(super) fn test(
             result["context_attempts"] = json!(attempt);
             result["context_paced"] = json!(policy == fp::ContextWait::Paced);
             result["context_split"] = json!(policy == fp::ContextWait::Split);
-            result["context_drain"] = json!(policy == fp::ContextWait::Drain);
+            result["context_drain"] = json!(policy.polls());
+            if policy == fp::ContextWait::Drain11 {
+                result["context_step_ms"] = json!(11);
+            }
         }
         if let Some(manifest) = retained {
             ensure!(result["cut"] == manifest["cut"], "transfer cut changed");
