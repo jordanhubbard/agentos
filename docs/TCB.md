@@ -3206,6 +3206,13 @@ control of the path. Restoring old files or omitting the variable can
 undo rollback protection. Operators own freshness and offline recovery.
 Synchronous writes can stall the worker or prevent acknowledgement.
 
+The [Arm cold boot test](qualification/dec26/cm5-arm-disk/) gives
+each worker guest write access to one disposable ext4 volume through
+the existing blk_virt and VMM path. The host creates, assigns and reads
+the backing files. Guest root can replace the contents and the host can
+restore old disks. Slot directories catch accidental swaps only. The
+test trusts both ends and the lab clock across orderly reboots.
+
 The [mid-map withdrawal test](qualification/dec26/cm5-rotate/) gives
 the Linux coordinator a staged signed update and permission to replace
 its local list. The CM5_ARM_ROTATE hook controls when this happens.

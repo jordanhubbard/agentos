@@ -52,6 +52,10 @@ fn check_case(dir: &Path, field: bool, failed: bool, boots: &mut BTreeSet<String
     if case == "six-current" {
         check_lists(&consoles, false)?;
     }
+    check_job(&consoles, field, cut)
+}
+
+fn check_job(consoles: &[String], field: bool, cut: Option<usize>) -> Result<()> {
     let root = &consoles[6];
     ensure!(root.contains("reboot: Power down"));
     let rejections = root.lines().filter(|line| line.starts_with("reject "));
@@ -908,5 +912,175 @@ fn replay_sync_pair() -> Result<()> {
         bad[i] = bad[i].replacen(from, to, 1);
         ensure!(policy_sync(&bad, false).is_err(), "accepted {to}");
     }
+    Ok(())
+}
+
+// These are independent QEMU boots. File hashes come from offline
+// filesystem reads, never from the worker that reported the revision.
+#[derive(Clone, Copy, PartialEq)]
+enum DiskBoot {
+    Initial,
+    Stale,
+    Recovery,
+}
+
+fn disk_round(dir: &Path, boot: DiskBoot, boots: &mut BTreeSet<String>) -> Result<Vec<String>> {
+    let cold = boot == DiskBoot::Stale;
+    let logs = read_consoles(dir, false, if cold { 2 } else { 0 }, boots)?;
+    for (slot, log) in logs[..6].iter().enumerate() {
+        let board = fs::read_to_string(dir.join(format!("sel4-{slot}.log")))?;
+        ensure!(board.contains("host media 0 ready sectors=32768 writable"));
+        ensure!(board.contains("emulated virtio-blk: attached to blk_virt contract v5 client 0 media 0 hw=1 capacity 4096 blocks"));
+        disk_worker(log, slot, boot)
+            .with_context(|| format!("worker {slot} in {}", dir.display()))?;
+    }
+    let root = &logs[6];
+    ensure!(
+        one(root, "CM5_CRL_ACCEPTED ")?
+            == if boot == DiskBoot::Recovery {
+                "CM5_CRL_ACCEPTED 18"
+            } else {
+                "CM5_CRL_ACCEPTED 17"
+            }
+    );
+    if cold {
+        ensure!(!root.contains("CM5_POLICY") && !root.contains("CM5_RETRY"));
+        let mut lines = root
+            .lines()
+            .skip_while(|s| *s != "CM5_CRL_ACCEPTED 17")
+            .skip(1);
+        ensure!(lines.next() == Some(r#"{"port":5306}"#));
+        let mut joins = (0..6)
+            .map(|i| format!("joined {i} after map 0"))
+            .collect::<BTreeSet<_>>();
+        joins.insert("reject identity".to_owned());
+        for _ in 0..7 {
+            ensure!(joins.remove(lines.next().context("missing cold admission")?));
+        }
+        ensure!(lines.next() == Some("policy acknowledgement failed slot 0 map 1"));
+        ensure!(lines.next() == Some("CM5_EXIT 2"));
+        ensure!(
+            lines
+                .next()
+                .is_some_and(|s| s.ends_with("] reboot: Power down"))
+                && lines.next().is_none()
+        );
+        ensure!(root.lines().filter(|line| line.starts_with('{')).count() == 1);
+    } else {
+        check_job(&logs, false, None)?;
+        let mut ordered = root
+            .lines()
+            .filter(|l| l.starts_with("CM5_POLICY") || l.starts_with("{\"map\":"));
+        for map in 1..=6 {
+            let n = if map == 1 && boot == DiskBoot::Initial {
+                17
+            } else {
+                18
+            };
+            ensure!(ordered.next() == Some(format!("CM5_POLICY ready {map} {n} 6").as_str()));
+            ensure!(ordered.next().is_some_and(|l| l.starts_with("{\"map\":")));
+        }
+        ensure!(ordered.next().is_none());
+    }
+    Ok(logs)
+}
+
+fn disk_worker(log: &str, slot: usize, boot: DiskBoot) -> Result<()> {
+    let cold = boot == DiskBoot::Stale;
+    let received = if boot == DiskBoot::Initial { 16 } else { 18 };
+    let state = format!("CM5_STATE restored local 16 received {received}");
+    let mut lines = log.lines().skip_while(|s| *s != "CM5_LINKS_READY").skip(1);
+    ensure!(one(log, "CM5_DISK mounted ")? == format!("CM5_DISK mounted {slot}"));
+    ensure!(lines.next() == Some(state.as_str()));
+    ensure!(lines.next() == Some("CM5_CRL_ACCEPTED 16"));
+    if slot == 0 {
+        ensure!(lines
+            .next()
+            .is_some_and(|s| s.starts_with("pool stopped at transfer(s, &welcome,")));
+        ensure!(lines.next() == Some("CM5_ATTEMPT wrong-slot"));
+        ensure!(lines.next() == Some(state.as_str()));
+        ensure!(lines.next() == Some("CM5_CRL_ACCEPTED 16"));
+    }
+    if cold {
+        ensure!(!log.contains("CM5_POLICY") && !log.contains("CM5_RETRY"));
+        ensure!(
+            lines.next()
+                == Some(format!("policy rejected slot {slot} map 1 local 16 received 18").as_str())
+        );
+    } else {
+        for map in 1..=6 {
+            let n = if map == 1 && boot == DiskBoot::Initial {
+                17
+            } else {
+                18
+            };
+            ensure!(lines.next() == Some(format!("CM5_POLICY applied {map} {n} {slot}").as_str()));
+        }
+    }
+    ensure!(lines.next() == Some(format!("CM5_DISK unmounted {slot}").as_str()));
+    ensure!(
+        lines.next() == Some(if cold { "CM5_EXIT 2" } else { "CM5_EXIT 0" })
+            && lines.next().is_none()
+    );
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires three six-board boots with private worker disks"]
+fn replay_disk() -> Result<()> {
+    let dir = std::path::PathBuf::from(std::env::var("CM5_DISK_CAPTURE")?);
+    let mut boots = BTreeSet::new();
+    disk_round(&dir, DiskBoot::Initial, &mut boots)?;
+    let cold = dir.join("cold");
+    let logs = disk_round(&cold, DiskBoot::Stale, &mut boots)?;
+    let recovery = dir.join("recovery");
+    disk_round(&recovery, DiskBoot::Recovery, &mut boots)?;
+    ensure!(boots.len() == 21);
+    for (from, to) in [
+        ("received 18", "received 16"),
+        ("policy rejected", "CM5_POLICY applied"),
+        ("unmounted", "mounted"),
+    ] {
+        let edited = logs[2].replacen(from, to, 1);
+        ensure!(disk_worker(&edited, 2, DiskBoot::Stale).is_err());
+    }
+    let text = fs::read_to_string(dir.join("volumes"))?;
+    ensure!(fs::read_to_string(cold.join("volumes"))? == text);
+    ensure!(fs::read_to_string(recovery.join("volumes"))? == text);
+    let inputs = fs::read_to_string(dir.join("inputs.sha256"))?;
+    ensure!(fs::read_to_string(cold.join("inputs.sha256"))? == inputs);
+    let restored = fs::read_to_string(recovery.join("inputs.sha256"))?;
+    let mut pins = Vec::new();
+    let mut names = (0..6)
+        .map(|i| format!("{i}/agentos.img"))
+        .collect::<Vec<_>>();
+    names.extend(["6.cpio", "old.der", "new.der", "final.der"].map(String::from));
+    ensure!(inputs.lines().count() == names.len() && restored.lines().count() == names.len());
+    for ((a, b), name) in inputs.lines().zip(restored.lines()).zip(names) {
+        let suffix = format!("  {name}");
+        for row in [a, b] {
+            let hash = row.strip_suffix(&suffix).context("bad input name")?;
+            ensure!(hash.len() == 64 && hash.bytes().all(|c| c.is_ascii_hexdigit()));
+        }
+        ensure!(
+            (a != b) == (name == "6.cpio"),
+            "unexpected change in {name}"
+        );
+        pins.push(&a[..64]);
+    }
+    ensure!(pins.iter().collect::<BTreeSet<_>>().len() == pins.len());
+    let mut hashes = text.lines();
+    let mut expected = [None, None];
+    for slot in 0..6 {
+        for (index, name) in ["local", "received"].iter().enumerate() {
+            let hash = hashes
+                .next()
+                .and_then(|s| s.strip_prefix(&format!("{slot} {name} ")))
+                .context("missing disk digest")?;
+            ensure!(hash.len() == 64 && hash.bytes().all(|b| b.is_ascii_hexdigit()));
+            ensure!(*expected[index].get_or_insert(hash) == hash);
+        }
+    }
+    ensure!(expected == [Some(pins[7]), Some(pins[9])] && hashes.next().is_none());
     Ok(())
 }

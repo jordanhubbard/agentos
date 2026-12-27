@@ -848,14 +848,14 @@ CM5_SIX_FIELD_TESTS := six-damage six-control six-no-icd
 CM5_ARM_CASES := ordinary loss capacity shutdown-panic vulkan vulkan-loss \
 	mixed mixed-loss mixed-vulkan mixed-vulkan-loss sel4 sel4-loss sel4-board-loss \
 	sel4-vulkan sel4-vulkan-loss sel4-vulkan-board-loss sel4-vulkan-late \
-	six six-cut six-vulkan six-vulkan-cut six-deny six-revoked six-current six-withdraw six-refresh six-stale six-sync $(CM5_SIX_FIELD_TESTS)
+	six six-cut six-vulkan six-vulkan-cut six-deny six-revoked six-current six-withdraw six-refresh six-stale six-sync six-disk $(CM5_SIX_FIELD_TESTS)
 ifneq ($(words $(CM5_ARM_CASE)),1)
 $(error Expected one CM5_ARM_CASE)
 endif
 ifeq ($(filter $(CM5_ARM_CASES),$(CM5_ARM_CASE)),)
 $(error Unknown CM5_ARM_CASE)
 endif
-CM5_SIX = $(filter six six-cut six-vulkan six-vulkan-cut six-deny six-revoked six-current six-withdraw six-refresh six-stale six-sync $(CM5_SIX_FIELD_TESTS),$(CM5_ARM_CASE))
+CM5_SIX = $(filter six six-cut six-vulkan six-vulkan-cut six-deny six-revoked six-current six-withdraw six-refresh six-stale six-sync six-disk $(CM5_SIX_FIELD_TESTS),$(CM5_ARM_CASE))
 # Optional host affinity for the six QEMU workers and the coordinator,
 # in slot order. Pass seven whitespace-separated taskset CPU lists.
 CM5_QEMU_CPUS ?=
@@ -866,7 +866,7 @@ endif
 endif
 CM5_BOARD_LOSS = $(filter six-cut six-vulkan-cut sel4-board-loss sel4-vulkan-board-loss,$(CM5_ARM_CASE))
 CM5_LATE_TILE = $(filter sel4-vulkan-late,$(CM5_ARM_CASE))
-CM5_SEL4 = $(filter six six-deny six-revoked six-current six-withdraw six-refresh six-stale six-sync $(CM5_SIX_FIELD_TESTS) six-vulkan sel4 sel4-loss sel4-vulkan sel4-vulkan-loss,$(CM5_ARM_CASE))$(CM5_BOARD_LOSS)$(CM5_LATE_TILE)
+CM5_SEL4 = $(filter six six-deny six-revoked six-current six-withdraw six-refresh six-stale six-sync six-disk $(CM5_SIX_FIELD_TESTS) six-vulkan sel4 sel4-loss sel4-vulkan sel4-vulkan-loss,$(CM5_ARM_CASE))$(CM5_BOARD_LOSS)$(CM5_LATE_TILE)
 CM5_ARM_LOSS = $(filter sel4-loss loss vulkan-loss mixed-loss mixed-vulkan-loss sel4-vulkan-loss,$(CM5_ARM_CASE))
 CM5_MIXED = $(if $(CM5_SIX),,$(CM5_SEL4))$(filter mixed mixed-loss mixed-vulkan mixed-vulkan-loss,$(CM5_ARM_CASE))
 CM5_X86_KERNEL ?= _build/guest-images/vmlinuz-7.0.0-14-generic
@@ -875,7 +875,9 @@ CM5_GUEST_LIBS = libc.so.6 libssl.so.3 libcrypto.so.3 libvulkan.so.1 libgomp.so.
 CM5_ARM_FLAGS = -std=c11 -O2 -Wall -Wextra -Werror $(if $(CM5_ARM_LOSS),-DCM5_POOL_TEST -DCM5_ARM_LOSS)
 CM5_ARM_FIELD = $(filter $(CM5_SIX_FIELD_TESTS) six-vulkan six-vulkan-cut vulkan vulkan-loss mixed-vulkan mixed-vulkan-loss sel4-vulkan sel4-vulkan-loss sel4-vulkan-board-loss,$(CM5_ARM_CASE))$(CM5_LATE_TILE)
 CM5_ARM_ROTATE = $(filter six-withdraw six-refresh,$(CM5_ARM_CASE))
-CM5_ARM_SYNC = $(filter six-stale six-sync,$(CM5_ARM_CASE))
+CM5_ARM_DISK = $(filter six-disk,$(CM5_ARM_CASE))
+CM5_ARM_SYNC = $(filter six-stale six-sync six-disk,$(CM5_ARM_CASE))
+CM5_ARM_FLAGS += $(if $(CM5_ARM_DISK),-DCM5_ARM_DISK)
 CM5_ARM_CRL = $(filter six-revoked six-current,$(CM5_ARM_CASE))$(CM5_ARM_ROTATE)$(CM5_ARM_SYNC)
 CM5_ARM_FLAGS += $(if $(CM5_ARM_SYNC),-DCM5_ARM_SYNC)
 CM5_ARM_FLAGS += $(if $(CM5_ARM_ROTATE),-DCM5_ARM_ROTATE)
@@ -963,7 +965,9 @@ qualification-cm5-probe-replay: build-cm5-dispatch
 
 .PHONY: build-cm5-arm qualification-cm5-arm
 build-cm5-arm:
-	@mkdir -p "$(CM5_ARM_OUT)"
+	@if test -n "$(CM5_ARM_DISK)"; then \
+		mkdir -p "$(dir $(CM5_ARM_OUT))" && mkdir "$(CM5_ARM_OUT)"; \
+	else mkdir -p "$(CM5_ARM_OUT)"; fi
 	@printf '{"scenario":"arm-$(CM5_ARM_APP)-$(CM5_ARM_CASE)","passed":false}\n' >"$(CM5_ARM_OUT)/result.json"
 	$(CM5_ARM_CC) $(CM5_ARM_FLAGS) $(if $(filter six-damage,$(CM5_ARM_CASE)),-DCM5_DAMAGE) tools/cm5-pool/arm_init.c -o "$(CM5_ARM_OUT)/init"
 	$(CM5_ARM_CC) $(CM5_ARM_FLAGS) -fopenmp tools/cm5-pool/network.c tools/cm5-pool/checkpoint.c \
@@ -1138,6 +1142,32 @@ test-cm5-six-deny-receipts:
 	@set -eu; report=$$(cargo test --locked --offline -p xtask --test cm5_six -- --ignored --exact replay_denial) || { printf '%s\n' "$$report"; exit 1; }; \
 	printf '%s\n' "$$report"; printf '%s\n' "$$report" | grep -Fqx 'test replay_denial ... ok'
 
+.PHONY: qualification-cm5-six-disk test-cm5-disk-receipts qualification-cm5-six-disk-replay
+CM5_DISK_PROOF ?= $(CURDIR)/docs/qualification/dec26/cm5-arm-disk/six-disk
+CM5_DISK_RESULT := {"scenario":"six-disk","boots":21,"workers":6,"maps":[6,0,6],"passed":true}
+qualification-cm5-six-disk-replay:
+	@set -eu; src="$(abspath $(CM5_DISK_PROOF))"; \
+	printf '%s\n' '$(CM5_DISK_RESULT)' | cmp - "$$src/result.json"; \
+	tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; \
+	for phase in . cold recovery; do \
+		in="$$src/$$phase"; out="$$tmp/$$phase"; mkdir -p "$$out"; \
+		cp "$$in/inputs.sha256" "$$in/volumes" "$$out/"; \
+		for i in 0 1 2 3 4 5; do \
+			cp "$$in/console-$$i.json" "$$out/"; \
+			gzip -dc "$$in/sel4-$$i.log.gz" >"$$out/sel4-$$i.log"; \
+		done; \
+		for i in 0 1 2 3 4 5 6; do gzip -dc "$$in/$$i.log.gz" >"$$out/$$i.log"; done; \
+	done; \
+	CM5_DISK_CAPTURE="$$tmp" $(MAKE) test-cm5-disk-receipts
+
+qualification-cm5-six-disk:
+	$(MAKE) test-cm5-arm CM5_ARM_CASE=six-disk
+
+test-cm5-disk-receipts:
+	@set -eu; test -n "$$CM5_DISK_CAPTURE"; \
+	report=$$(cargo test --locked --offline -p xtask --test cm5_six -- --ignored --exact replay_disk) || { printf '%s\n' "$$report"; exit 1; }; \
+	printf '%s\n' "$$report"; printf '%s\n' "$$report" | grep -Fqx 'test replay_disk ... ok'
+
 .PHONY: qualification-cm5-six-sync test-cm5-six-stale test-cm5-six-sync-pair
 qualification-cm5-six-sync:
 	$(MAKE) test-cm5-arm CM5_ARM_CASE=six-stale
@@ -1278,6 +1308,10 @@ test-cm5-arm: build-cm5-arm $(if $(CM5_ARM_FIELD),build-cm5-dispatch)
 		fi; \
 		if test "$(CM5_ARM_CASE)" = six-no-icd && test $$i = 2; then mv root/lvp_icd.json held.json; fi; \
 		(cd "$$image"; find . -print | cpio --quiet -o -H newc --owner=0:0) >"$$i.cpio"; \
+		if test -n "$(CM5_ARM_DISK)" && test $$i = 6; then \
+			cp final.der root/keys/current.der; \
+			(cd root; find . -print | cpio --quiet -o -H newc --owner=0:0) >recovery.cpio; \
+		fi; \
 		if is_vmm "$$i"; then \
 			if test -n "$(filter six-no-icd six-control,$(CM5_ARM_CASE))"; then \
 				cpio --quiet -it <"$$i.cpio" >members; expected=1; \
@@ -1308,6 +1342,21 @@ test-cm5-arm: build-cm5-arm $(if $(CM5_ARM_FIELD),build-cm5-dispatch)
 		if test $$i != 6; then set -- "$$@" -netdev stream,id=n$$i,server=$$listen,addr.type=unix,addr.path=$$tmp/n$$i \
 			-device $$nic,netdev=n$$i,mac=52:54:00:21:00:0$$((i+1)); fi; \
 	done; \
+	if test -n "$(CM5_ARM_DISK)"; then \
+		for i in 0 1 2 3 4 5; do \
+			volume="$$tmp/worker-$$i.raw"; truncate -s 16M "$$volume"; \
+			mke2fs -q -t ext4 -b 4096 -O ^has_journal -E lazy_itable_init=0 "$$volume"; \
+			d="/worker-$$i"; { echo "mkdir $$d"; echo "set_inode_field $$d mode 040700"; \
+				for f in local.der received.der; do echo "write old.der $$d/$$f"; \
+					echo "set_inode_field $$d/$$f mode 0100600"; echo "set_inode_field $$d/$$f uid 0"; done; \
+				echo "set_inode_field $$d uid 0"; } | debugfs -w -f - "$$volume"; \
+		done; \
+	fi; \
+	launch_pool() { \
+	if test -n "$(CM5_ARM_DISK)"; then \
+		(cd "$$b"; sha256sum [0-5]/agentos.img) >"$$dir/inputs.sha256"; \
+		sha256sum 6.cpio old.der new.der final.der >>"$$dir/inputs.sha256"; \
+	fi; \
 	epoch=$$(date +%s); : >"$$dir/6.log"; \
 	if test -n "$(strip $(CM5_QEMU_CPUS))"; then \
 		slot=0; for mask in $(CM5_QEMU_CPUS); do \
@@ -1320,11 +1369,13 @@ test-cm5-arm: build-cm5-arm $(if $(CM5_ARM_FIELD),build-cm5-dispatch)
 		fi; \
 		emu=qemu-system-aarch64; machine=virt,gic-version=3; cpu=cortex-a76; console=ttyAMA0; k=$$kernel; card=virtio-net-device; \
 		if is_vmm "$$i"; then \
+			disk="file=$(CURDIR)/_build/guest-images/ubuntu-26.04-aarch64.iso,if=none,readonly=on,format=raw,id=blk"; \
+			if test -n "$(CM5_ARM_DISK)"; then disk="file=$$tmp/worker-$$i.raw,if=none,format=raw,id=blk"; fi; \
 			$$pin qemu-system-aarch64 -accel tcg -machine virt,virtualization=on,highmem=off,secure=off -cpu cortex-a57 -m 2G -smp 1 -display none -monitor none -serial stdio -global virtio-mmio.force-legacy=off \
 				-chardev socket,id=cc,path=$$tmp/cc$$i,server=on,wait=off -device virtio-serial-device,bus=virtio-mmio-bus.2,id=vser0 -device virtserialport,bus=vser0.0,chardev=cc,name=cc.0,nr=1 \
 				-device loader,file=$$b/$$i/loader.elf,cpu-num=0 -device loader,file=$$b/$$i/agentos.img,addr=0x48000000 \
 				-netdev stream,id=w,server=on,addr.type=unix,addr.path=$$tmp/n$$i -device virtio-net-device,netdev=w,bus=virtio-mmio-bus.16,mac=02:00:00:00:00:03,ctrl_vq=off,mq=off \
-				-drive file=$(CURDIR)/_build/guest-images/ubuntu-26.04-aarch64.iso,if=none,readonly=on,format=raw,id=blk -device virtio-blk-device,drive=blk,bus=virtio-mmio-bus.8 >"$$dir/sel4$(if $(CM5_SIX),-$$i).log" 2>&1 & \
+				-drive "$$disk" -device virtio-blk-device,drive=blk,bus=virtio-mmio-bus.8 >"$$dir/sel4$(if $(CM5_SIX),-$$i).log" 2>&1 & \
 			selpid=$$!; jobs="$$jobs $$selpid"; echo "$$i" >"$$tmp/slot-$$selpid"; ticks=0; \
 			if test -n "$(CM5_SIX)"; then continue; fi; \
 			until grep -Fq 'guest_vmm|INFO: starting guest at' "$$dir/sel4$(if $(CM5_SIX),-$$i).log"; do \
@@ -1387,7 +1438,7 @@ test-cm5-arm: build-cm5-arm $(if $(CM5_ARM_FIELD),build-cm5-dispatch)
 				fi; \
 			fi; \
 			ticks=0; until grep -Fq "$$marker" "$$source"; do \
-				ticks=$$((ticks+1)); if test $$ticks -ge $(if $(CM5_SIX),1500,900) || { test -z "$(filter six-damage six-no-icd six-revoked six-withdraw six-stale,$(CM5_ARM_CASE))" && grep -Eq '^CM5_EXIT [1-9]' "$$dir/6.log"; }; then break; fi; \
+				ticks=$$((ticks+1)); if test $$ticks -ge $(if $(CM5_SIX),1500,900) || { test "$$phase" != cold && test -z "$(filter six-damage six-no-icd six-revoked six-withdraw six-stale,$(CM5_ARM_CASE))" && grep -Eq '^CM5_EXIT [1-9]' "$$dir/6.log"; }; then break; fi; \
 				kill -0 "$$pid"; sleep .1; \
 			done; \
 			timeout 10 "$(CURDIR)/_build/tools/agentctl/agentctl" --socket "$$tmp/cc$$i" log-stream 0 0 >"$$dir/console$(if $(CM5_SIX),-$$i).json"; \
@@ -1407,6 +1458,26 @@ test-cm5-arm: build-cm5-arm $(if $(CM5_ARM_FIELD),build-cm5-dispatch)
 			done; \
 		else jobs="$$*"; wait "$$pid"; fi; \
 	done; \
+	}; \
+	phase=first; launch_pool "$$@"; \
+	if test -n "$(CM5_ARM_DISK)"; then \
+		verify_volumes() { \
+			for i in 0 1 2 3 4 5; do \
+				volume="$$tmp/worker-$$i.raw"; e2fsck -fn "$$volume"; \
+				for f in local received; do \
+					expected=old.der; if test "$$f" = received; then expected=final.der; fi; \
+					debugfs -R "cat /worker-$$i/$$f.der" "$$volume" >readback; cmp readback "$$expected"; \
+					printf '%s %s ' "$$i" "$$f" >>"$$dir/volumes"; sha256sum readback | cut -d' ' -f1 >>"$$dir/volumes"; \
+				done; \
+			done; \
+		}; \
+		verify_volumes; first=$$dir; dir="$$first/cold"; mkdir "$$dir"; \
+		phase=cold; launch_pool "$$@"; verify_volumes; \
+		mv recovery.cpio 6.cpio; dir="$$first/recovery"; mkdir "$$dir"; \
+		phase=recovery; launch_pool "$$@"; verify_volumes; dir=$$first; \
+		CM5_DISK_CAPTURE="$$dir" $(MAKE) -C "$(CURDIR)" test-cm5-disk-receipts; \
+		printf '%s\n' '$(CM5_DISK_RESULT)' | tee "$$dir/result.json"; exit 0; \
+	fi; \
 	if test "$(CM5_ARM_CASE)" = six-stale; then \
 		CM5_STALE_CAPTURE="$$dir" $(MAKE) -C "$(CURDIR)" test-cm5-six-stale; \
 		printf '{"scenario":"six-stale","boots":7,"admitted":6,"maps":0,"passed":true}\n' | tee "$$dir/result.json"; exit 0; \

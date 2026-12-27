@@ -11,6 +11,7 @@
 #include <sys/ioctl.h>
 #include <sys/mount.h>
 #include <sys/reboot.h>
+#include <sys/stat.h>
 #include <sys/utsname.h>
 #include <sys/wait.h>
 #include <time.h>
@@ -188,6 +189,22 @@ int main(void) {
   CHECK(!uname(&machine));
   printf("CM5_ARCH %s\n", machine.machine);
   printf("CM5_BOOT %s %s\n", slot, id);
+#ifdef CM5_ARM_DISK
+  if (!server) {
+    // Only the disposable per-slot virtio disk supplies this directory.
+    // A missing or swapped volume must never trigger fresh provisioning.
+    char path[32];
+    snprintf(path, sizeof(path), "/policy/worker-%c", slot[0]);
+    CHECK(!mkdir("/policy", 0700));
+    for (unsigned tries = 0; access("/dev/vda", F_OK) && tries < 100; ++tries)
+      usleep(100000);
+    CHECK(!mount("/dev/vda", "/policy", "ext4",
+                 MS_NODEV | MS_NOSUID | MS_NOEXEC | MS_NOATIME, NULL));
+    CHECK(!access(path, F_OK));
+    CHECK(!setenv("CM5_CRL_STATE", path, 1));
+    printf("CM5_DISK mounted %s\n", slot);
+  }
+#endif
   int fd = socket(AF_INET, SOCK_DGRAM, 0);
   CHECK(fd >= 0);
   char address[32] = "0.0.0.0";
@@ -281,6 +298,12 @@ int main(void) {
   }
 #endif
   int rc = execute("/pool", address, server ? NULL : slot, shader);
+#ifdef CM5_ARM_DISK
+  if (!server) {
+    CHECK(!umount("/policy"));
+    printf("CM5_DISK unmounted %s\n", slot);
+  }
+#endif
 #ifdef CM5_SHUTDOWN_PANIC
   // A successful job followed by PID 1 failure must fail qualification.
   if (server && !rc) {

@@ -401,6 +401,14 @@ ahead of received policy can require this recovery even on a clean boot.
 Never simply delete a pending file or disable persistence to regain access.
 See the [restart tests](../../docs/qualification/dec26/cm5-state/).
 
+For an [Arm cold boot exercise](../../docs/qualification/dec26/cm5-arm-disk/),
+run `make -j6 qualification-cm5-six-disk` with the six-VMM prerequisites,
+e2fsprogs and a fresh private CM5_LAB. This creates six disposable 16 MiB
+disk files, boots each worker three times and checks policy after each
+shutdown. Only the six-disk guest init mounts /dev/vda for policy.
+Use `make GUEST_OS=none qualification-cm5-six-disk-replay` to check
+archived evidence without launching guests.
+
 ### Credential lifetime
 
 Each process checks its own leaf at startup. Peers check both leaves at
