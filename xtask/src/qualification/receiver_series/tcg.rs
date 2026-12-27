@@ -2,26 +2,103 @@
 //! Match the recorded machine and workload before comparing receiver configurations.
 use super::*;
 
-// live_accelerator has already checked the board, CPU model and vCPU count.
-// Reject overrides and different RAM or block cache settings in the comparison.
+// live_accelerator checks the unique board prefix through -smp. Match the
+// entire remainder independently of the launcher. Only the two run-specific
+// directories can vary. Never execute or shell-parse recorded commands.
 pub(super) fn check_launches(entries: &[Value]) -> Result<()> {
-    for role in ["source", "target"] {
+    let mut roots = None;
+    for (role, ram, link, disk) in [
+        ("source", "source", "source", "drive"),
+        ("target", "receiver", "standby", "standby"),
+    ] {
         let command = entries
             .iter()
             .map(|r| &r["event"])
             .find(|e| e["launch"] == role)
             .and_then(|e| e["command"].as_str())
             .context("missing QEMU command")?;
+        let (_, tail) = command
+            .split_once(r#""-smp" "1" "#)
+            .context("missing vCPU count")?;
+        let root = |marker: &str, name: &str| -> Result<&str> {
+            let (_, path) = tail.split_once(marker).context("missing launch path")?;
+            let (file, _) = path.split_once('"').context("unterminated launch path")?;
+            let dir = file
+                .strip_suffix(name)
+                .context("unexpected launch filename")?;
+            ensure!(
+                dir.starts_with('/')
+                    && !dir.contains([',', '\\'])
+                    && !dir.chars().any(char::is_control)
+                    && !dir.split('/').any(|part| matches!(part, "." | "..")),
+                "ambiguous launch directory"
+            );
+            Ok(dir)
+        };
+        let tmp = root("mem-path=", &format!("/{ram}.memory"))?;
+        let log = root(r#""-serial" "file:"#, &format!("/{role}.serial"))?;
         ensure!(
-            ["\"-cpu\"", "\"-smp\"", "\"-m\""]
-                .iter()
-                .all(|arg| command.matches(arg).count() == 1)
-                && command.contains(r#""-smp" "1" "-m" "2G""#)
-                && command.contains(
-                    r#""virtio-blk-device,drive=hd0,write-cache=off,bus=virtio-mmio-bus.8""#
-                ),
-            "different {role} QEMU configuration"
+            *roots.get_or_insert((tmp, log)) == (tmp, log),
+            "different board directories"
         );
+        let expected = format!(
+            concat!(
+                r#""-m" "2G" "-display" "none" "-monitor" "none" "-no-reboot" "#,
+                r#""-object" "memory-backend-file,id={ram},size=2G,share=on,mem-path={tmp}/{ram}.memory" "#,
+                r#""-machine" "memory-backend={ram}" "-serial" "file:{log}/{role}.serial" "#,
+                r#""-qmp" "unix:{tmp}/{role}.qmp,server=on,wait=off" "-global" "virtio-mmio.force-legacy=off" "#,
+                r#""-chardev" "socket,id=cc_pd_char,path={tmp}/{role}.cc,server=on,wait=off" "#,
+                r#""-device" "virtio-serial-device,bus=virtio-mmio-bus.2,id=vser0" "#,
+                r#""-device" "virtserialport,bus=vser0.0,chardev=cc_pd_char,name=cc.0,nr=1" "#,
+                r#""-device" "loader,file=_build/qemu_virt_aarch64/loader.elf,cpu-num=0" "#,
+                r#""-device" "loader,file=_build/qemu_virt_aarch64/agentos.img,addr=0x48000000" "#,
+                r#""-device" "virtio-net-device,netdev=net0,bus=virtio-mmio-bus.16,mac=02:00:00:00:00:01,ctrl_vq=off,mq=off" "#,
+                r#""-netdev" "stream,id=net0,server=off,addr.type=unix,addr.path={tmp}/{link}" "#,
+                r#""-readconfig" "{tmp}/{disk}.cfg" "-device" "virtio-blk-device,drive=hd0,write-cache=off,bus=virtio-mmio-bus.8""#
+            ),
+            ram = ram,
+            tmp = tmp,
+            log = log,
+            role = role,
+            link = link,
+            disk = disk
+        );
+        ensure!(tail == expected, "different {role} QEMU configuration");
+    }
+    Ok(())
+}
+
+#[test]
+fn match_both_device_layouts() -> Result<()> {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../docs/qualification/dec24/guest-period/b1/guest/events.jsonl");
+    let mut entries = fs::read_to_string(path)?
+        .lines()
+        .map(serde_json::from_str)
+        .collect::<serde_json::Result<Vec<Value>>>()?;
+    check_launches(&entries)?;
+    for role in ["source", "target"] {
+        let i = entries
+            .iter()
+            .position(|r| r["event"]["launch"] == role)
+            .unwrap();
+        let original = entries[i]["event"]["command"].as_str().unwrap().to_owned();
+        for changed in [
+            original.replace("bus.16", "bus.15"),
+            original.replace("share=on", "share=off"),
+            original.replace("mem-path=/", "mem-path=/other/"),
+            original.replace("write-cache=off", "write-cache=on"),
+            original.replace(".cfg", ".alt"),
+            format!(r#"{original} "-device" "virtio-rng-device""#),
+            format!(r#"{original} "-machine" "secure=on""#),
+        ] {
+            entries[i]["event"]["command"] = json!(changed);
+            assert!(
+                check_launches(&entries).is_err(),
+                "{role} accepted {changed}"
+            );
+        }
+        entries[i]["event"]["command"] = json!(original);
     }
     Ok(())
 }
