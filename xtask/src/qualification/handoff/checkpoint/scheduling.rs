@@ -6,6 +6,60 @@ use std::thread::JoinHandle;
 
 const LIMIT: usize = 4096;
 
+// Only the two trusted QEMU children of this lab. Keep management,
+// emulator I/O and all seL4 scheduling contexts unchanged.
+pub(in super::super) fn place_vcpu(
+    run: &Run,
+    monitor: &mut Monitor,
+    vm: &mut Process,
+    board: &str,
+) -> Result<()> {
+    let mode = std::env::var("AOS_LIVE_VCPU_PAIR")?;
+    let core = match (mode.as_str(), board) {
+        ("inherit", "source" | "target") => None,
+        ("8,10", "source") => Some(8usize),
+        ("8,10", "target") => Some(10usize),
+        _ => bail!("expected AOS_LIVE_VCPU_PAIR=inherit or 8,10"),
+    };
+    let tid = cpu_id(&monitor.call("query-cpus-fast", json!({}))?)?;
+    let pid = vm.0.id();
+    ensure!(
+        pid != tid && vm.0.try_wait()?.is_none(),
+        "need a separate live TCG thread"
+    );
+    let status = format!("/proc/{pid}/task/{tid}/status");
+    let allowed = || -> Result<String> {
+        Ok(fs::read_to_string(&status)?
+            .lines()
+            .find_map(|s| s.strip_prefix("Cpus_allowed_list:"))
+            .context("no CPU affinity")?
+            .trim()
+            .to_owned())
+    };
+    let before = allowed()?;
+    ensure!(before == "0-15", "vCPU experiment requires taskset -c 0-15");
+    if let Some(index) = core {
+        let thread = libc::pid_t::try_from(tid)?;
+        // SAFETY: the initialized mask contains only a fixed in-range CPU.
+        // QMP supplied this live child's TID, checked in its task directory.
+        let rc = unsafe {
+            let mut mask: libc::cpu_set_t = std::mem::zeroed();
+            libc::CPU_SET(index, &mut mask);
+            libc::sched_setaffinity(thread, std::mem::size_of_val(&mask), &mask)
+        };
+        if rc != 0 {
+            return Err(std::io::Error::last_os_error().into());
+        }
+    }
+    let after = allowed()?;
+    ensure!(
+        after == core.map_or_else(|| before.clone(), |v| v.to_string())
+            && tid == cpu_id(&monitor.call("query-cpus-fast", json!({}))?)?,
+        "vCPU placement changed"
+    );
+    run.event(json!({"phase":"vcpu-placement","board":board,"pid":pid,"tid":tid,"before":before,"after":after,"mode":mode}))
+}
+
 fn cpu_id(cpus: &Value) -> Result<u32> {
     let [cpu] = cpus.as_array().context("expected QMP CPU list")?.as_slice() else {
         bail!("expected one receiver CPU")

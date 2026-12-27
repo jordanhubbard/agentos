@@ -833,6 +833,48 @@ fn live_queue_replay_checks_wrap_loss_and_irq_slots() -> Result<()> {
     Ok(())
 }
 
+fn check_placement(entries: &[Value], e: &Value) -> Result<()> {
+    let records = entries
+        .iter()
+        .map(|v| &v["event"])
+        .filter(|v| v["phase"] == "vcpu-placement")
+        .collect::<Vec<_>>();
+    let Some(mode) = e.get("vcpu_pair") else {
+        ensure!(records.is_empty(), "unbound vCPU placement");
+        return Ok(());
+    };
+    let masks = match mode.as_str() {
+        Some("inherit") => ["0-15", "0-15"],
+        Some("8,10") => ["8", "10"],
+        _ => bail!("unknown vCPU pair"),
+    };
+    let [src, dst] = records.as_slice() else {
+        bail!("missing or duplicate vCPU placement")
+    };
+    for ((record, board), mask) in [src, dst].into_iter().zip(["source", "target"]).zip(masks) {
+        ensure!(
+            record["board"] == board
+                && record["mode"] == *mode
+                && record["before"] == "0-15"
+                && record["after"] == mask
+                && record["pid"].as_u64().unwrap_or(0) > 0
+                && record["tid"].as_u64().unwrap_or(0) > 0
+                && record["pid"] != record["tid"],
+            "wrong vCPU placement"
+        );
+    }
+    let cpu = &e["receiver_cpu"];
+    ensure!(
+        src["pid"] != dst["pid"]
+            && src["tid"] != dst["tid"]
+            && cpu["pid"] == dst["pid"]
+            && cpu["tid"] == dst["tid"]
+            && cpu["allowed_at_start"] == dst["after"],
+        "receiver vCPU sample differs from placement"
+    );
+    Ok(())
+}
+
 fn live_report(dir: &Path, entries: &[Value], e: &Value, row: &Value) -> Result<Value> {
     let events: Vec<_> = entries.iter().map(|v| v["event"].clone()).collect();
     ensure!(
@@ -2128,6 +2170,10 @@ fn trial_and_events(dir: &Path, dirty: bool) -> Result<(Value, Vec<Value>)> {
         );
         row["receiver_period"] =
             profile.context("missing receiver period")?["receiver_period"].clone();
+        check_placement(&entries, e)?;
+        if let Some(mode) = e.get("vcpu_pair") {
+            row["vcpu_pair"] = mode.clone();
+        }
         row["live"] = live_report(dir, &entries, e, &row)?;
     }
     row["pressure"] = json!(pressure);
@@ -2323,6 +2369,10 @@ fn replay_series(
             ensure!(
                 first["receiver_cpu"].is_object() == row["receiver_cpu"].is_object(),
                 "mixed receiver CPU sampling"
+            );
+            ensure!(
+                first.get("vcpu_pair") == row.get("vcpu_pair"),
+                "mixed vCPU placement"
             );
             ensure!(
                 first["receiver_cpu"]["allowed_at_start"]
@@ -2648,5 +2698,70 @@ fn spare_reads_need_two_measurably_overlapping_intervals() -> Result<()> {
     v["scan_us"] = Value::Null;
     v["ram_us"] = json!(300);
     assert!(read(&v).is_err());
+    Ok(())
+}
+
+#[test]
+fn replay_vcpu_placement() -> Result<()> {
+    let archives =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/dec26/live-affinity");
+    let tmp = tempfile::tempdir()?;
+    let mut pairs = Vec::new();
+    for (name, mode) in [("control", "inherit"), ("candidate", "8,10")] {
+        let archive = archives.join(name);
+        let dir = tmp.path().join(name);
+        fs::create_dir(&dir)?;
+        ensure!(
+            Command::new("tar")
+                .arg("-xzf")
+                .arg(archive.join("receipts.tar.gz"))
+                .arg("-C")
+                .arg(&dir)
+                .status()?
+                .success(),
+            "extract vCPU receipts"
+        );
+        let start = pairs.len();
+        for n in 1..=3 {
+            let path = dir.join(format!("proof/t{n}"));
+            pairs.extend([path.clone(), path.join("guest")]);
+        }
+        let rows = replay_series(&pairs[start..], true, None)?;
+        let saved: Value = serde_json::from_reader(File::open(archive.join("series.json"))?)?;
+        assert_eq!(saved["trials"], json!(rows));
+        assert!(rows.iter().all(|r| r["vcpu_pair"] == mode));
+    }
+    let mut mixed = pairs[..6].to_vec();
+    mixed[4..].clone_from_slice(&pairs[10..]);
+    assert!(replay_series(&mixed, true, None).is_err());
+    let dir = &pairs[7];
+    let report: Value = serde_json::from_reader(File::open(dir.join("result.json"))?)?;
+    let evidence = &report["evidence"];
+    let records = fs::read_to_string(dir.join("events.jsonl"))?
+        .lines()
+        .map(serde_json::from_str)
+        .collect::<serde_json::Result<Vec<Value>>>()?
+        .into_iter()
+        .filter(|v| v["event"]["phase"] == "vcpu-placement")
+        .collect::<Vec<_>>();
+    check_placement(&records, evidence)?;
+    assert!(check_placement(&records[1..], evidence).is_err());
+    assert!(check_placement(&[records.clone(), records.clone()].concat(), evidence).is_err());
+    for (index, key, value) in [
+        (0, "after", json!("10")),
+        (0, "before", json!("8")),
+        (1, "tid", json!(0)),
+        (1, "board", json!("source")),
+        (1, "mode", json!("inherit")),
+    ] {
+        let mut altered = records.clone();
+        altered[index]["event"][key] = value;
+        assert!(check_placement(&altered, evidence).is_err());
+    }
+    let mut changed = evidence.clone();
+    changed["receiver_cpu"]["allowed_at_start"] = json!("0-15");
+    assert!(check_placement(&records, &changed).is_err());
+    changed.as_object_mut().unwrap().remove("vcpu_pair");
+    assert!(check_placement(&records, &changed).is_err());
     Ok(())
 }
