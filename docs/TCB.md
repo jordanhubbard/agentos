@@ -3285,9 +3285,16 @@ exit. Only the quorum records grant history. The operator must
 verify the grant transition there and keep the guest stopped.
 The test restores Alpha's SSH route solely for negative probes with
 its original identity. It trusts the local root account, pidfds,
-filesystem, VM lifetime and exclusive device ownership. Reboot,
-snapshot rollback and compromise of the supervisor remain outside
-this boundary.
+filesystem, VM lifetime and exclusive device ownership.
+The [management reset lab](qualification/dec27/live-reboot/) also
+resets one resource VM inside its original QEMU process. Empty /run
+alone cannot establish a fresh identity. The resource checks the
+surviving quorum over authenticated tunnels before creating the file.
+Recovery checks the owner, validation port and grant history and
+starts inhibited even if the grant still appears live. This assumes
+continuous quorum history, trusted provisioning, exclusive host
+device custody and no rollback. Host loss, restoring snapshots and
+compromise of the supervisor remain outside this boundary.
 A privileged host can forge the local release indication, inspect
 traffic and change VM state. No tenant receives that access, and no
 formal assurance is claimed for these services or the configuration.

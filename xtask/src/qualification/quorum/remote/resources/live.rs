@@ -7,6 +7,12 @@ use std::os::fd::OwnedFd;
 mod closure;
 pub(super) use closure::replace;
 
+pub(super) fn replacement_role(fault: &str) -> Option<&str> {
+    fault
+        .strip_prefix("replace-")
+        .or_else(|| fault.strip_prefix("reboot-"))
+}
+
 pub(super) struct Pending {
     job: Process,
     stdin: UnixStream,
@@ -141,6 +147,7 @@ pub(super) fn transfer(
                 | "missing"
                 | "partition"
                 | "replace"
+                | "reboot"
                 | "isolate"
         ),
         "invalid live fault"
@@ -260,7 +267,10 @@ pub(super) fn transfer(
             return Ok(Transfer::Interrupted(child, "uncertain".into(), None));
         }
     }
-    if matches!(fault.as_str(), "partition" | "isolate" | "replace") {
+    if matches!(
+        fault.as_str(),
+        "partition" | "isolate" | "replace" | "reboot"
+    ) {
         return Ok(Transfer::Interrupted(
             child,
             format!("{fault}-{first}"),
@@ -553,7 +563,7 @@ pub(super) fn interrupted(
             || fault.starts_with("partial-")
             || fault.starts_with("missing-")
             || fault.starts_with("partition-")
-            || fault.starts_with("replace-")
+            || replacement_role(fault).is_some()
             || unresolved.is_some()
         {
             if key == "start/2" {
@@ -595,7 +605,7 @@ pub(super) fn interrupted(
         ensure!(
             epoch == active
                 && denied > 0
-                && if fault.strip_prefix("replace-") == Some(node.role.as_str()) {
+                && if replacement_role(fault) == Some(node.role.as_str()) {
                     counts[0] == 0 && counts[3] >= 2 && (node.role != "storage" || counts[5] > 0)
                 } else {
                     counts[0] > 0

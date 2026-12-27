@@ -350,6 +350,32 @@ static void watch(void)
     }
 }
 
+// Empty /run also occurs after a management reboot. Check the surviving
+// quorum under this resource's own identity before creating a new file.
+// These comparisons never update a grant or authorize data traffic.
+static int boot_history(int retired)
+{
+    struct fence_txn tx;
+    FILE *f = begin_txn(&tx);
+    const char *key = roles[role];
+    char expected[64] = "SUCCESS\n\n";
+    if (recovery) {
+        fprintf(f, "value(\"owner\") = \"%s-2\"\nversion(\"start/2\") = \"1\"\n"
+                   "value(\"start/2\") = \"%s-2\"\nversion(\"validation/2\") = \"1\"\n"
+                   "value(\"validation/2\") = \"%s-2-%u-ready\"\n"
+                   "value(\"grant/%s/1\") = \"%s\"\nversion(\"grant/%s/2\") = \"%u\"\n"
+                   "value(\"grant/%s/2\") = \"%s%s\"\n",
+                id, id, id, port, key, id, key, retired ? 2u : 1u, key, id,
+                retired ? "-retired" : "");
+        snprintf(expected, sizeof expected, "SUCCESS\n\nowner\n%s-2\n", id);
+    } else {
+        fprintf(f, "version(\"owner\") = \"0\"\nversion(\"grant/%s/1\") = \"0\"\n"
+                   "version(\"grant/%s/2\") = \"0\"\n", key, key);
+    }
+    fputs("\nget owner\n\nget owner\n\n", f);
+    return finish_txn_expect(&tx, f, expected);
+}
+
 // Leave the identity in this VM's /run across daemon death. A stale
 // pathname alone cannot fence a running owner. Hold the lock for life.
 static void claim(void)
@@ -357,16 +383,23 @@ static void claim(void)
     const char *path = "/run/custody.identity";
     char expected[64], saved[64];
     int len = snprintf(expected, sizeof expected, "%s %s %u\n", roles[role], id, port);
-    int fd = open(path, O_CLOEXEC | O_NOFOLLOW |
-                  (recovery ? O_RDONLY : O_CREAT | O_EXCL | O_WRONLY), 0600);
+    int fd = open(path, O_CLOEXEC | O_NOFOLLOW | O_RDONLY);
+    int create = fd < 0 && errno == ENOENT;
+    if (create) {
+        if (!boot_history(0) && !(recovery && boot_history(1)))
+            errx(1, "%s", recovery ? "wrong custody identity" : "custody unavailable");
+        fd = open(path, O_CLOEXEC | O_NOFOLLOW | O_CREAT | O_EXCL | O_WRONLY, 0600);
+    } else if (!recovery) {
+        errx(1, "custody unavailable");
+    }
     if (fd < 0 || flock(fd, LOCK_EX | LOCK_NB))
         errx(1, "custody unavailable");
-    if (!recovery) {
+    if (create) {
         if (write(fd, expected, len) != len || fsync(fd))
             err(1, "custody identity");
-        return;
-    }
-    if (read(fd, saved, sizeof saved) != len || memcmp(saved, expected, len))
+        if (!recovery)
+            return;
+    } else if (read(fd, saved, sizeof saved) != len || memcmp(saved, expected, len))
         errx(1, "wrong custody identity");
     isolated = 1;
     if (unlink(control.sun_path) && errno != ENOENT)

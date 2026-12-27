@@ -1,0 +1,3 @@
+{"event":{"instance":"18f51b3931761856","network":"Live","phase":"closure-snapshot","point":"before-death","revision":14,"storage":"Live"},"us":204208338}
+{"event":{"after":"03b5c7a2-8bfe-43f1-9402-f3d0544465ad","before":"a0b83c66-5bcb-4b1f-951f-a46010bfe8da","custody_empty":true,"disks":1,"phase":"resource-reboot","pid":1148208,"point":"death","public":null,"role":"storage"},"us":211617588}
+{"event":{"instance":"18f51b3931761856","network":"Retired","phase":"closure-snapshot","point":"after-death","revision":15,"storage":"Live"},"us":211837097}

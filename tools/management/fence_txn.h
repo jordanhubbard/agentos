@@ -45,7 +45,7 @@ static FILE *begin_txn(struct fence_txn *tx)
     return input;
 }
 
-static int finish_txn(struct fence_txn *tx, FILE *input)
+static int finish_txn_expect(struct fence_txn *tx, FILE *input, const char *expected)
 {
     int status;
     FILE *output = tx->reply;
@@ -58,10 +58,15 @@ static int finish_txn(struct fence_txn *tx, FILE *input)
         status != 0)
         errx(1, "unconfirmed permit");
     answer[n] = 0;
-    if (n == strlen("SUCCESS\n\nOK\n") && !memcmp(answer, "SUCCESS\n\nOK\n", n))
+    if (n == strlen(expected) && !memcmp(answer, expected, n))
         return 1;
     if (strcmp(answer, "FAILURE\n\n") &&
         strncmp(answer, "FAILURE\n\nowner\n", strlen("FAILURE\n\nowner\n")))
         errx(1, "bad response");
     return 0;
+}
+
+static int finish_txn(struct fence_txn *tx, FILE *input)
+{
+    return finish_txn_expect(tx, input, "SUCCESS\n\nOK\n");
 }

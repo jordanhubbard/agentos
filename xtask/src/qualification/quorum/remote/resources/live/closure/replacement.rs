@@ -1,10 +1,19 @@
 // SPDX-License-Identifier: BSD-2-Clause
-//! Process death within one live management VM. Never recreate an owner.
+//! Process death or management VM reset. Never recreate an owner.
 use super::*;
+mod reboot;
 
 fn refuse_start(run: &Run, node: &Machine, label: &str, args: &str, error: &str) -> Result<()> {
     let name = format!("{}-{label}", node.role);
-    let mut child = run.launch_query(node.ssh().arg(format!("/bin/aos-custody {args}")), &name)?;
+    // The dead voter may generate OpenSSH forwarding diagnostics.
+    // Preserve them separately so remote stderr is still exact.
+    let mut child = run.launch_query(
+        node.tunnel()
+            .arg("-E")
+            .arg(run.dir.join(format!("{name}.ssh")))
+            .arg(format!("/bin/aos-custody {args}")),
+        &name,
+    )?;
     ensure!(
         child.finish_status(12)?.code() == Some(1)
             && fs::metadata(run.dir.join(format!("{name}.log")))?.len() == 0
@@ -66,16 +75,22 @@ pub(in super::super::super) fn replace(
     run: &Run,
     links: &Links,
     store: &Cluster,
-    nodes: [&Machine; 2],
+    nodes: [&mut Machine; 2],
     alpha: &mut Machine,
     beta: &Machine,
     role: &str,
+    reset: bool,
 ) -> Result<()> {
     let i = nodes
         .iter()
         .position(|n| n.role == role)
         .context("unknown replacement role")?;
-    let node = nodes[i];
+    let [storage, network] = nodes;
+    let (node, peer) = if i == 0 {
+        (storage, network)
+    } else {
+        (network, storage)
+    };
     let identity = format!("{role} {} {}", links.id, links.service);
     let command = format!("recover-{identity}");
     let (begin, pair) = snapshot(run, links, store, "before-death")?;
@@ -86,17 +101,23 @@ pub(in super::super::super) fn replace(
         "missing original guest history"
     );
     refuse_start(run, node, "concurrent", &command, "custody unavailable")?;
-    rpc_via(run, node, node.ssh(), "death", "crash", "daemon exited")?;
-    rpc(run, nodes[1 - i], "peer-retire", "5", "applied")?;
+    if reset {
+        reboot::cycle(run, links, node, "death", || {
+            rpc(run, peer, "peer-retire", "5", "applied")
+        })?;
+    } else {
+        rpc_via(run, node, node.ssh(), "death", "crash", "daemon exited")?;
+        rpc(run, peer, "peer-retire", "5", "applied")?;
+    }
     let (partial, pair) = snapshot(run, links, store, "after-death")?;
     ensure!(partial > begin && pair[i] == Grant::Live && pair[1 - i] == Grant::Retired);
     refuse_start(run, node, "fresh", &identity, "custody unavailable")?;
     let wrong = format!("recover-{role} {} {}", links.id, links.service ^ 1);
     refuse_start(run, node, "mismatch", &wrong, "wrong custody identity")?;
-    let restart = |stage: &str| -> Result<()> {
+    let restart = |node: &Machine, stage: &str| -> Result<()> {
         run.step(
             &format!("{role}-{stage}-start"),
-            node.ssh().arg(format!("/bin/aos-custody {command}")),
+            node.tunnel().arg(format!("/bin/aos-custody {command}")),
             12,
         )?;
         ensure!(status(run, node, stage)?[0] == 0);
@@ -111,29 +132,33 @@ pub(in super::super::super) fn replace(
         }
         Ok(())
     };
-    restart("first-replacement")?;
+    restart(node, "first-replacement")?;
     // Restore only the old lab client's management path for explicit
     // traffic probes. Its original data identity is unchanged.
     alpha
         .monitor
         .call("set_link", json!({"name":"management","up":true}))?;
-    denied(run, links, nodes, [alpha, beta], "before-retire")?;
+    denied(run, links, [node, peer], [alpha, beta], "before-retire")?;
     rpc(run, node, "recover-retire", "5", "applied")?;
     let (end, pair) = snapshot(run, links, store, "after-retire")?;
     ensure!(end > partial && pair == [Grant::Retired; 2]);
-    rpc_via(
-        run,
-        node,
-        node.ssh(),
-        "second-death",
-        "crash",
-        "daemon exited",
-    )?;
-    restart("second-replacement")?;
-    for n in nodes {
+    if reset {
+        reboot::cycle(run, links, node, "second-death", || Ok(()))?;
+    } else {
+        rpc_via(
+            run,
+            node,
+            node.ssh(),
+            "second-death",
+            "crash",
+            "daemon exited",
+        )?;
+    }
+    restart(node, "second-replacement")?;
+    for n in [&*node, &*peer] {
         rpc(run, n, "repeat-retire", "5", "refused")?;
     }
-    denied(run, links, nodes, [alpha, beta], "after-replay")?;
+    denied(run, links, [node, peer], [alpha, beta], "after-replay")?;
     ensure!(
         snapshot(run, links, store, "after-replay")? == (end, pair),
         "closure replay changed history"
