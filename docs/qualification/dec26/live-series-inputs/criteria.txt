@@ -1,0 +1,9 @@
+Issue 556 at 591a79fa. Reconstruct stop attempts and the accepted
+suspension from independent fields in the guest controller transcript.
+Reject missing, duplicate, reordered or contradictory source-irq
+observations, including a shifted final suspension that preserves the
+reported duration. Keep the original callback and transfer limits.
+Require three distinct fresh storage/network/storage pairs, matching
+inputs and exact replay of the original transfer evidence. Report
+elapsed times between stop, RAM, validation, ownership and dispatch
+events on one clock. Preserve deadline misses and historical replay.
