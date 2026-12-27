@@ -1,0 +1,18 @@
+Linux 7.0.0-48-generic x86_64
+rustc 1.98.0 (88d9e12ae 2026-08-18)
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+microkit-sdk-2.3.1-agentos-e60776ac-cr2-four-board
+0312798655f885e41e7f88984ae753c3f989096ee1adbf0462f0539de9425656  Cargo.lock
+a442e8660de2f084b823c33d2204027234a7061fb52c189fc6a8c99e03c6605c  docs/qualification/dec26/live-split/placement.patch.gz
+725803c4af98c7bcc188dea79eedaebb91589541270018e559d40136424b317a  docs/qualification/dec26/live-split/receipts.tar.gz
+Trials, resource runs, guest runs and Make exit codes
+separate cluster-remote-fence-zwf9vx checkpoint-fp-move-dsF4vW 2
+shared cluster-remote-fence-qOw4aT checkpoint-fp-move-zHsUpf 2
+Runner digests from outer and nested records in trial order
+c20ad9bc1dc3241ef855b524e11cfcd2c3cd602cde17f1932477272ce755a757
+c20ad9bc1dc3241ef855b524e11cfcd2c3cd602cde17f1932477272ce755a757
+c20ad9bc1dc3241ef855b524e11cfcd2c3cd602cde17f1932477272ce755a757
+c20ad9bc1dc3241ef855b524e11cfcd2c3cd602cde17f1932477272ce755a757
+Offline replay with a deliberately repeated first pair exited 2
+Error: reused resource instance
+[policy-check] repository language and UI policy passed

@@ -1,0 +1,9 @@
+Issue 556 at 9ee23eba. In a disposable overlay set the nested guest
+transfer affinity to 0-15 explicitly, keeping the original CPU set
+and guest workload. Use storage first. Vary only the outer management
+controller set between 16-31 and 0-15 on this host. Confirm allowed
+CPUs of running QEMU processes and retain exact executable hashes.
+Require all existing live checks including quarantine validation and
+both writer denials. Record all misses. A pilot cannot qualify a
+configuration. Require fresh three-pair series and both withdrawal
+orders for any qualification claim.
