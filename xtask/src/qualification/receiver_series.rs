@@ -876,11 +876,21 @@ fn check_placement(entries: &[Value], e: &Value) -> Result<()> {
 
 fn live_report(dir: &Path, entries: &[Value], e: &Value, row: &Value) -> Result<Value> {
     let events: Vec<_> = entries.iter().map(|v| v["event"].clone()).collect();
+    let source = live_accelerator(&events, "source")?;
+    let accelerator = live_accelerator(&events, "target")?;
     ensure!(
-        live_accelerator(&events, "source")? == "tcg",
+        match e.get("source_tcg") {
+            None => source == "tcg",
+            Some(mode) =>
+                mode == "single"
+                    && source == "tcg,thread=single"
+                    && accelerator == "tcg"
+                    && e["vcpu_pair"] == "8,10"
+                    && events.iter().any(|v| v["phase"] == "remote-grant")
+                    && events.iter().any(|v| v["phase"] == "held-write-verified"),
+        },
         "unexpected source TCG mode"
     );
-    let accelerator = live_accelerator(&events, "target")?;
     if events.iter().any(|v| v["phase"] == "remote-grant") {
         probes::verify(&events, e)?;
     }
@@ -2307,6 +2317,9 @@ fn trial_and_events(dir: &Path, dirty: bool) -> Result<(Value, Vec<Value>)> {
             row["vcpu_pair"] = mode.clone();
         }
         row["live"] = live_report(dir, &entries, e, &row)?;
+        if let Some(mode) = e.get("source_tcg") {
+            row["source_tcg"] = mode.clone();
+        }
     }
     row["pressure"] = json!(pressure);
     ensure!(
@@ -2499,6 +2512,10 @@ fn replay_series(
             ensure!(
                 first.get("destination_pair").is_some() == row.get("destination_pair").is_some(),
                 "mixed destination readback modes"
+            );
+            ensure!(
+                first.get("source_tcg") == row.get("source_tcg"),
+                "mixed live source accelerators"
             );
             ensure!(
                 compare == Some(Comparison::Tcg)

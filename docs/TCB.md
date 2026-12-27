@@ -791,6 +791,13 @@ Root and vm_manager retain the same powers. Replay checks both sets of
 compiled guest reservations and the root serial marker. Those records
 describe configuration and cannot establish delivered CPU time.
 
+The [source TCG experiment](qualification/dec27/source-tcg/) selects
+single-thread translation only for the source board in a pinned live
+transfer. The lab checks the recorded QEMU command, source mode,
+placement, held write and remote grant. The host and its capture
+remain trusted. This change gives no new guest or service authority
+and establishes no physical timing guarantee.
+
 The optional seven-io10 receiver keeps the seven-guest40 split and
 changes the MCS periods for net_pd, net_virt, serial_pd, serial_virt,
 virtio_blk, blk_virt and block_pd. Each receives 100 µs per 10 ms.

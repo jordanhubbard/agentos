@@ -1,0 +1,7 @@
+#556 QEMU virt-10.2 AArch64. Compare a single-thread TCG source
+with default TCG for three held-write transfers each including both
+withdrawal orders. Keep the receiver, paired CPU placement, 512 MiB
+workload, storage protocol, negative probes, retry limits and cut
+clock unchanged. Require unique launch and marker agreement. Reject
+mixed modes and incorrect source commands on replay. Require the
+original five-second application and all other gates. Keep misses.
