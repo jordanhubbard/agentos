@@ -791,6 +791,14 @@ The guest console, state transitions and admission checks keep their
 original channels. Serial evidence assumes a trusted test image and
 collector, and cannot exclude loss of the last buffered line.
 
+The [standby read experiment](qualification/dec27/live-standby-read/)
+uses the primary QEMU guest36 VMM's existing block client to read
+block zero before IMPORT_READY. This assumes the trusted controller
+has attached a new private blank volume. A failed read or nonzero
+byte prevents readiness. No capability is added. This checks one
+block only. Both instance checks still read the staged volume and
+the write fence remains under independent service control.
+
 The [guest36 resume experiment](qualification/dec26/resume-ring/)
 can switch the primary VMM to that ring as soon as it observes
 IMPORT_EXECUTE. The lifecycle timer snapshot then uses the existing
