@@ -1063,6 +1063,78 @@ fn first_receive_times_are_bounded_and_attributed() -> Result<()> {
     Ok(())
 }
 
+// Both counters come from the same receiver. The interval includes
+// log delivery, SC binding, device servicing and TCB resume.
+pub(super) fn resume_log(output: &str, trace: &Value, mode: &str) -> Result<Value> {
+    const TAG: &str = "\x1b[36m[guest_vmm_primary]\x1b[0m ";
+    let mut lines = output
+        .lines()
+        .enumerate()
+        .filter(|(_, s)| s.contains("phase=resuming"));
+    let (index, raw) = lines.next().context("missing resume log")?;
+    let line = match mode {
+        "serial" => raw,
+        "ring" => raw.strip_prefix(TAG).context("unattributed resume log")?,
+        _ => bail!("unknown resume log mode"),
+    };
+    ensure!(
+        lines.next().is_none()
+            && output
+                .lines()
+                .take(index)
+                .all(|s| !s.contains("independent guest activation dispatched")),
+        "duplicate or late resume log"
+    );
+    let mut words = line
+        .strip_prefix("[guest lifecycle] profile=1 phase=resuming ")
+        .context("wrong resume identity")?
+        .split_ascii_whitespace();
+    let mut hex = |name: &str| -> Result<u64> {
+        let digits = words
+            .next()
+            .and_then(|s| s.strip_prefix(name))
+            .context("missing resume field")?;
+        ensure!(
+            digits.bytes().all(|c| c.is_ascii_hexdigit()),
+            "invalid resume field"
+        );
+        Ok(u64::from_str_radix(digits, 16)?)
+    };
+    let ctl = hex("ctl=0x")?;
+    let cval = hex("cval=0x")?;
+    let offset = hex("offset=0x")?;
+    let physical = hex("physical=0x")?;
+    let mut flags = Vec::new();
+    for key in [
+        "timer_pending=",
+        "timer_inflight=",
+        "net_pending=",
+        "net_inflight=",
+    ] {
+        let flag = words
+            .next()
+            .and_then(|s| s.strip_prefix(key))
+            .context("missing resume flag")?;
+        ensure!(matches!(flag, "0" | "1"), "invalid resume flag");
+        flags.push(flag == "1");
+    }
+    let origin = trace["origin_ticks"]
+        .as_u64()
+        .context("no first receiver sample")?;
+    let hz = trace["hz"]
+        .as_u64()
+        .filter(|h| *h > 0)
+        .context("invalid counter frequency")?;
+    ensure!(
+        words.next().is_none() && physical > 0 && physical <= origin,
+        "invalid resume counter or suffix"
+    );
+    let us = u64::try_from(u128::from(origin - physical) * 1_000_000 / u128::from(hz))?;
+    Ok(
+        json!({"mode":mode,"physical":physical,"ctl":ctl,"cval":cval,"offset":offset,"flags":flags,"to_rx_origin_us":us}),
+    )
+}
+
 pub(super) fn check_ring_output(output: &str) -> Result<()> {
     let mut lines = output
         .lines()
@@ -1549,6 +1621,10 @@ fn trial_and_events(dir: &Path, dirty: bool) -> Result<(Value, Vec<Value>)> {
                 "invalid compiled receiver schedule"
             );
             row["compiled_schedule"] = record.clone();
+            ensure!(
+                v.get("resume_log") == e.get("resume_log").and_then(|s| s.get("mode")),
+                "resume log build mismatch"
+            );
         }
         if context_mode {
             txns.observe(&entry, &e["instance"])?;
@@ -1653,6 +1729,15 @@ fn trial_and_events(dir: &Path, dirty: bool) -> Result<(Value, Vec<Value>)> {
                     let path = receiver_path(&output, &e["receiver_rx"])?;
                     ensure!(e["receiver_path"] == path, "receiver path changed");
                     row["receiver_path"] = path;
+                    if let Some(record) = e.get("resume_log") {
+                        let measured = resume_log(
+                            &output,
+                            &e["receiver_rx"],
+                            record["mode"].as_str().context("missing resume mode")?,
+                        )?;
+                        ensure!(measured == *record, "changed resume log");
+                        row["resume_log"] = measured;
+                    }
                 } else {
                     ensure!(
                         e.get("receiver_path").is_none() && !output.contains("rx-clock="),
@@ -2371,6 +2456,10 @@ fn replay_series(
                 "mixed receiver CPU sampling"
             );
             ensure!(
+                first["resume_log"]["mode"] == row["resume_log"]["mode"],
+                "mixed resume log modes"
+            );
+            ensure!(
                 first.get("vcpu_pair") == row.get("vcpu_pair"),
                 "mixed vCPU placement"
             );
@@ -2763,5 +2852,75 @@ fn replay_vcpu_placement() -> Result<()> {
     assert!(check_placement(&records, &changed).is_err());
     changed.as_object_mut().unwrap().remove("vcpu_pair");
     assert!(check_placement(&records, &changed).is_err());
+    Ok(())
+}
+
+#[test]
+fn replay_resume_delivery() -> Result<()> {
+    let archives =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/dec26/resume-ring");
+    let tmp = tempfile::tempdir()?;
+    let mut pairs = Vec::new();
+    for (name, mode) in [("control", "serial"), ("candidate", "ring")] {
+        let archive = archives.join(name);
+        let dir = tmp.path().join(name);
+        fs::create_dir(&dir)?;
+        ensure!(
+            Command::new("tar")
+                .arg("-xzf")
+                .arg(archive.join("receipts.tar.gz"))
+                .arg("-C")
+                .arg(&dir)
+                .status()?
+                .success(),
+            "extract resume receipts"
+        );
+        let start = pairs.len();
+        for n in 1..=3 {
+            let path = dir.join(format!("proof/t{n}"));
+            pairs.extend([path.clone(), path.join("guest")]);
+        }
+        let rows = replay_series(&pairs[start..], true, None)?;
+        let saved: Value = serde_json::from_reader(File::open(archive.join("series.json"))?)?;
+        assert_eq!(saved["trials"], json!(rows));
+        assert!(rows.iter().all(|r| r["resume_log"]["mode"] == mode));
+    }
+    let mut mixed = pairs[..6].to_vec();
+    mixed[4..].clone_from_slice(&pairs[10..]);
+    assert!(replay_series(&mixed, true, None).is_err());
+    let dir = &pairs[7];
+    let path = dir.join("target.serial");
+    let output = fs::read_to_string(&path)?;
+    let record = output
+        .lines()
+        .find(|s| s.contains("phase=resuming"))
+        .context("resume line")?;
+    let missing = output.replace(record, "");
+    for bad in [
+        missing.clone(),
+        format!("{missing}\n{record}\n"),
+        format!("{record}\n{output}"),
+        output.replace(
+            record,
+            record.trim_start_matches("\x1b[36m[guest_vmm_primary]\x1b[0m "),
+        ),
+        output.replace("phase=resuming ctl=", "phase=resuming status="),
+        output.replace(" physical=0x", " physical=0xffffffffffffffff"),
+        output.replace(" timer_pending=", " timer_pending=9"),
+        output.replace("phase=resuming", "phase=resuming extra"),
+        output.replace(" ctl=0x", " ctl=0x1"),
+        format!("{output}\nproducer reports incomplete writes=1\n"),
+    ] {
+        fs::write(&path, bad)?;
+        assert!(fp_trial(dir, false).is_err());
+    }
+    fs::write(&path, output)?;
+    fp_trial(dir, false)?;
+    let events = dir.join("events.jsonl");
+    let text = fs::read_to_string(&events)?;
+    let altered = text.replace("\"resume_log\":\"ring\"", "\"resume_log\":\"serial\"");
+    assert_ne!(text, altered);
+    fs::write(events, altered)?;
+    assert!(fp_trial(dir, false).is_err());
     Ok(())
 }

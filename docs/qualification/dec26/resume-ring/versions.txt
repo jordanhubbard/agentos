@@ -1,0 +1,19 @@
+b8a1b8d52acc725290d78526b1c35692a226a1dd
+ kernel/agentos-root-task/vmm.mk                    |  6 ++
+ platform/guest-vmm/guest_vmm.c                     |  9 ++-
+ .../src/qualification/handoff/checkpoint/import.rs | 23 ++++++
+ xtask/src/qualification/receiver_series.rs         | 89 ++++++++++++++++++++++
+ 4 files changed, 126 insertions(+), 1 deletion(-)
+6af67e78f1d8173b9fd888ec88b27feee96156c61c8db96e5aec33f78afcae06  kernel/agentos-root-task/vmm.mk
+84bd8cf3c00741ead2a3a0895246a111cfb1817131cdac08779d5d5b24c810ad  platform/guest-vmm/guest_vmm.c
+381064649b34450c5c54b288417a1375487e9ecd1f928e8fbe2bdac04521e4c7  xtask/src/qualification/handoff/checkpoint/import.rs
+2cafa488f7d688d51517a047a81876ff9b83a4c46782aa4a68f3f1eb145d6192  xtask/src/qualification/receiver_series.rs
+98c47b6d895479028e0da1aeec244424a958885a73dcf61d6e904cb516903a0c  _build/cargo/debug/xtask
+Linux 7.0.0-48-generic x86_64
+rustc 1.98.0 (88d9e12ae 2026-08-18)
+cc (Ubuntu 15.2.0-16ubuntu1) 15.2.0
+etcdctl version: 3.5.16
+API version: 3.5
+nbdkit 1.46.2
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+microkit-sdk-2.3.1-agentos-e60776ac-cr2-four-board

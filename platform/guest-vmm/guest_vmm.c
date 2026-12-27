@@ -2568,6 +2568,13 @@ void init(void)
 #endif
     while (__atomic_load_n(&result->valid, __ATOMIC_ACQUIRE) != IMPORT_EXECUTE)
         seL4_Yield();
+#ifdef AGENTOS_RECEIVER_RESUME_RING
+    /* The receiver validated this private ring before IMPORT_READY.
+     * Keep the lifecycle snapshot, but do not wait for serial IPC
+     * between rebasing virtual time and rebinding the guest's SC. */
+    serial_log_flush(&g_vmm_log);
+    receiver_ring_active = true;
+#endif
     vcpu_set_on(GUEST_BOOT_VCPU_ID, true);
     if (!guest_vmm_resume_guest_tcb() ||
         seL4_TCB_Resume(AGENTOS_VMM_TCB_CAP_BASE + GUEST_BOOT_VCPU_ID) != seL4_NoError) {
@@ -2579,7 +2586,7 @@ void init(void)
     memset((void *)EXPORT_DIST_VA, 0, sizeof(rx_trace_t));
     ((rx_trace_t *)EXPORT_DIST_VA)->magic = RX_TRACE_MAGIC;
     record_net_exit(1);
-#ifdef AGENTOS_RECEIVER_RING
+#if defined(AGENTOS_RECEIVER_RING) && !defined(AGENTOS_RECEIVER_RESUME_RING)
     serial_log_flush(&g_vmm_log);
     receiver_ring_active = true;
 #endif

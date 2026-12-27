@@ -770,6 +770,15 @@ The guest console, state transitions and admission checks keep their
 original channels. Serial evidence assumes a trusted test image and
 collector, and cannot exclude loss of the last buffered line.
 
+The [guest36 resume experiment](qualification/dec26/resume-ring/)
+can switch the primary VMM to that ring as soon as it observes
+IMPORT_EXECUTE. The lifecycle timer snapshot then uses the existing
+ring before SC binding and TCB resume. This puts the snapshot under
+the same loss policy and collector trust as later diagnostics. The
+test requires the attributed record before dispatch and rejects
+reported loss. Ring delivery grants no execution authority and cannot
+confirm guest activation on its own.
+
 For the ARM GICv2 virtual CPU interface, root now moves each guest's initial
 mapped frame capability to `vm_manager`. The manager is the sole runtime
 mapping owner for this interface; VMMs receive no device-frame capability.
