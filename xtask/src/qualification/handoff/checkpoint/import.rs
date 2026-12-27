@@ -2728,6 +2728,9 @@ pub(super) fn import_stopped(
             }
             #[cfg(target_os = "linux")]
             if let Some(trace) = cpu_trace {
+                if let Ok(mode) = std::env::var("AOS_LIVE_VCPU_PAIR") {
+                    receipt["vcpu_pair"] = json!(mode);
+                }
                 receipt["receiver_cpu"] = trace.report(
                     submit,
                     receipt["application_us"]

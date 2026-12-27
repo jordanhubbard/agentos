@@ -1,0 +1,6 @@
+{"mode":"control","trial":1,"activation_us":22300,"early_us":765,"late_us":3050,"cpu_ns":3697569,"wait_ns":695573,"slices":59}
+{"mode":"control","trial":2,"activation_us":32306,"early_us":158,"late_us":3785,"cpu_ns":5543034,"wait_ns":705903,"slices":103}
+{"mode":"control","trial":3,"activation_us":111805,"early_us":52,"late_us":655,"cpu_ns":14608614,"wait_ns":5931730,"slices":204}
+{"mode":"candidate","trial":1,"activation_us":31352,"early_us":21,"late_us":4115,"cpu_ns":5841493,"wait_ns":1053385,"slices":53}
+{"mode":"candidate","trial":2,"activation_us":511581,"early_us":30,"late_us":2001,"cpu_ns":6814533,"wait_ns":3729715,"slices":68}
+{"mode":"candidate","trial":3,"activation_us":19177,"early_us":21,"late_us":1116,"cpu_ns":2303724,"wait_ns":25758,"slices":31}
