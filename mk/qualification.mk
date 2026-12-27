@@ -1743,6 +1743,28 @@ qualification-cm5-native-quorum-replay:
 qualification-cm5-native-quorum:
 	$(MAKE) qualification-cm5-native-auth CM5_NATIVE_QUORUM=1
 
+.PHONY: qualification-cm5-native-restart
+qualification-cm5-native-restart:
+	$(MAKE) qualification-cm5-native-auth CM5_NATIVE_QUORUM=restart
+
+cm5_restart_flags = $(if $(filter restart,$(CM5_NATIVE_QUORUM)),-DCM5_NATIVE_RESTART_TEST)
+
+.PHONY: qualification-cm5-native-restart-replay
+qualification-cm5-native-restart-replay:
+	@set -eu; work=$$(mktemp -d); trap 'rm -rf -- "$$work"' EXIT; \
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -DCM5_RANGE_PROBE -DCM5_ETHERNET -DCM5_AUTH \
+		-DCM5_NATIVE_RESTART_TEST -idirafter kernel/agentos-root-task/include tools/cm5-pool/test_native_pool.c -lcrypto -o "$$work/run"; \
+	tar -xzf docs/qualification/dec27/cm5-native-restart/restart.tar.gz -C "$$work"; \
+	cd "$$work"; slot=$$(cat slot); \
+	(cd cut; timeout -k 2 15 ../run --saved "$$slot"); \
+	(cd resume; timeout -k 2 15 ../run --resumed "$$slot"); \
+	(cd resume; rc=0; timeout -k 2 15 ../run --resumed "$$(((slot+1)%6))" 2>denial || rc=$$?; \
+		test "$$rc" = 1; cat denial; grep -Eq 'seen\[|off == tile' denial); \
+	printf '\377' | dd of="cut/job/map-1-offset-$$((slot*96)).tile" bs=1 seek=35 conv=notrunc status=none; \
+	(cd cut; rc=0; timeout -k 2 15 ../run --saved "$$slot" 2>denial || rc=$$?; \
+		test "$$rc" = 1; cat denial; grep -Fq 'memcmp(words' denial); \
+	printf '{"saved":1,"fresh":143,"wrong_slot_denied":true,"damaged_tile_denied":true}\n'
+
 .PHONY: qualification-cm5-native-auth
 qualification-cm5-native-auth:
 	$(MAKE) qualification-cm5-native-ethernet CM5_AUTH=1
@@ -1763,11 +1785,11 @@ qualification-cm5-native-pool:
 
 test-cm5-native-pool:
 	@mkdir -p "$(CM5_NATIVE_OUT)"
-	$(CC) -std=c11 -O2 -Wall -Wextra -Werror $(if $(CM5_ETHERNET),-DCM5_ETHERNET) $(if $(CM5_AUTH),-DCM5_AUTH) -idirafter kernel/agentos-root-task/include -DCM5_GATEWAY \
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror $(if $(CM5_ETHERNET),-DCM5_ETHERNET) $(if $(CM5_AUTH),-DCM5_AUTH) -idirafter kernel/agentos-root-task/include -DCM5_GATEWAY $(cm5_restart_flags) \
 		tools/cm5-pool/network.c tools/cm5-pool/checkpoint.c tools/cm5-pool/stencil.c \
 		-lssl -lcrypto -o "$(CM5_NATIVE_OUT)/gateway"
 	$(CC) -std=c11 -O2 -Wall -Wextra -Werror $(if $(CM5_ETHERNET),-DCM5_ETHERNET) -idirafter kernel/agentos-root-task/include \
-		$(if $(CM5_NET_PROBE),-DCM5_NET_PROBE=$(CM5_NET_PROBE)) $(if $(CM5_AUTH),-DCM5_AUTH -DCM5_RANGE_PROBE) tools/cm5-pool/test_native_pool.c $(if $(CM5_AUTH),-lcrypto) -o "$(CM5_NATIVE_OUT)/run"
+		$(if $(CM5_NET_PROBE),-DCM5_NET_PROBE=$(CM5_NET_PROBE)) $(if $(CM5_AUTH),-DCM5_AUTH -DCM5_RANGE_PROBE) $(cm5_restart_flags) tools/cm5-pool/test_native_pool.c $(if $(CM5_AUTH),-lcrypto) -o "$(CM5_NATIVE_OUT)/run"
 	@set -eu; cd "$(CM5_NATIVE_OUT)"; umask 077; keys=$$(mktemp -d /tmp/cm5-native.XXXXXXXX); \
 	trap 'rm -rf -- "$$keys"' EXIT; \
 	openssl req -x509 -newkey ed25519 -nodes -days 1 -subj /CN=pool-test \
@@ -1792,7 +1814,7 @@ test-cm5-native-pool:
 	if test -n "$(CM5_NATIVE_QUORUM)"; then \
 		test -n "$(CM5_AUTH)"; export CM5_KEYS="$$keys" CM5_TEST_LAB="$$PWD" CM5_TEST_BOARD="$(CM5_NATIVE_BOARD)"; \
 		export CM5_TEST_CTL=$$(command -v etcdctl); \
-		(cd "$(CURDIR)"; timeout -k 10 300 cargo test -p xtask --lib -- --exact --ignored --nocapture cmd_test::qualification::quorum::cm5::native_start) >quorum.log 2>&1 || { cat quorum.log; exit 1; }; \
+		(cd "$(CURDIR)"; timeout -k 10 $(if $(cm5_restart_flags),540,300) cargo test -p xtask --lib -- --exact --ignored --nocapture cmd_test::qualification::quorum::cm5::native_$(if $(cm5_restart_flags),restart,start)) >quorum.log 2>&1 || { cat quorum.log; exit 1; }; \
 		cat quorum.log; grep -Fq "test result: ok. 1 passed; 0 failed" quorum.log; \
 		sha256sum -c images.sha256; exit 0; \
 	fi; \

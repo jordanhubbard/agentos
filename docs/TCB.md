@@ -3477,6 +3477,15 @@ prevent that UID from reading files. The seL4 children receive work
 through their existing local gateway path. They cannot independently
 validate an etcd decision or fence a prior launcher.
 
+The [native restart test](qualification/dec27/cm5-native-restart/) uses
+the same trust boundary. Its test-only coordinator dies after syncing
+the first tile and before crediting it. Linux must reap the coordinator,
+all gateways and all boards before the test issuer changes the grant.
+The checkpoint directory and separate revocation state stay on the
+same trusted filesystem. New boards receive fresh link keys. Their
+per-boot histories still start at map one. Recovery of a durable tile
+does not exclude duplicate execution of uncommitted work.
+
 The [Arm cold boot test](qualification/dec26/cm5-arm-disk/) gives
 each worker guest write access to one disposable ext4 volume through
 the existing blk_virt and VMM path. The host creates, assigns and reads

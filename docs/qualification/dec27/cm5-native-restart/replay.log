@@ -1,0 +1,3 @@
+failed line 301: !seen[map - 1][off / AOS_LINK_WORDS]++
+failed line 436: !memcmp(words, reference[1] + off, sizeof(words))
+{"saved":1,"fresh":143,"wrong_slot_denied":true,"damaged_tile_denied":true}

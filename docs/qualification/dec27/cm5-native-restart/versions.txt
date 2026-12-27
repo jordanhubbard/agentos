@@ -1,0 +1,23 @@
+c89a252e9696bb495994b5c0ba4b0e309a638188
+ ec86afdcd662b5976d11d4994acf1b11a2979882 vendor/microkit (ec86afd)
+ e60776acc31097ca063806c257f07a3ec05eacf8 vendor/sel4 (e60776a)
+Linux 7.0.0-48-generic x86_64 GNU/Linux
+cc (Ubuntu 15.2.0-16ubuntu1) 15.2.0
+rustc 1.98.0 (88d9e12ae 2026-08-18)
+OpenSSL 3.5.5 27 Jan 2026 (Library: OpenSSL 3.5.5 27 Jan 2026)
+etcdctl version: 3.5.16
+API version: 3.5
+etcd Version: 3.5.16
+Git SHA: Not provided (use ./build instead of go build)
+Go Version: go1.25.0
+Go OS/Arch: linux/amd64
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+microkit-sdk-2.3.1-agentos-e60776ac-cr2-four-board
+2c7111c66f4852c7cb3d8001fcb229309c90c413f28fa0f9af714581ee2aa9b5  tools/cm5-pool/test_native_pool.c
+8af25e2a3ebd87979933f75d63d5dc964dbf32eef3df1802c0c2ee33c2af405a  tools/cm5-pool/network.c
+e62861272f4f19a74f66ffcfc53ca5016595e531cb045310828eb07f7094ffa3  tools/cm5-pool/checkpoint.c
+1a70edcbfa9d688f3ebe6d765f0f84174fa81602da104dd40a247ce6a7b935a3  tools/cm5-pool/test_tile_capture.h
+c95cd1fe2ef54334aa9cccd3a508209170805319ae36d9d17a118f6fa8d05d7a  tools/cm5-pool/test_link_auth.h
+8d0016a9a7bb25e43f494a6e9049020b28e5b595be39fe78c5b21790081ff7d4  tools/cm5-pool/permit.h
+d14b88d196f47bdfb8577831ebe8b185cc745a18f26ebd7fa07a37f0961679be  xtask/src/qualification/quorum/cm5.rs
+f73f3426742e9a413ceff30acfed4069e704584471023b3524115a65cd1852d1  mk/qualification.mk

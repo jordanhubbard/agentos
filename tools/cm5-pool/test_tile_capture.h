@@ -87,7 +87,8 @@ static void capture_tile(FILE *f, unsigned seq, unsigned map, unsigned off,
       return;
     // Independently reconstruct the first tile and its fresh-sequence
     // overlap. The probe retains the first request's entire input.
-    TEST(map == 1 && off == capture_slot * AOS_LINK_WORDS &&
+    unsigned tile = capture_slot + (capture_slot >= restored_slot);
+    TEST(map == 1 && off == tile * AOS_LINK_WORDS &&
          n == AOS_LINK_WORDS);
     req.sequence = 2;
     if (capture_slot & 1)

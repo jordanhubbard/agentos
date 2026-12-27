@@ -769,6 +769,11 @@ static void progress(struct work_queue *q, unsigned i, const uint32_t *input,
           memcpy(output + s->h[OFFSET], p->reply + HEADER_WORDS + 1,
                  need - header);
           checkpoint_save(s->h, output);
+#ifdef CM5_NATIVE_RESTART_TEST
+          // The first durable result is visible, but not yet credited.
+          if (generation == 1 && !q->done && getenv("CM5_KILL_AFTER_SAVE"))
+            raise(SIGKILL);
+#endif
 #ifdef CM5_ARM_ROTATE
           if (rotate) {
             CHECK(latest.number == 17);

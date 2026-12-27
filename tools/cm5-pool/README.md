@@ -1073,3 +1073,20 @@ without a quorum. See the [trial and limits](../../docs/qualification/dec27/cm5-
 Use `make GUEST_OS=none qualification-cm5-native-quorum-replay` to
 check the recorded signed tile exchange and a substituted public key.
 Replay does not run the election or restart a job.
+
+### Restart after a native tile save
+
+With the same prerequisites and a fresh lab directory, run
+`make -j6 GUEST_OS=none qualification-cm5-native-restart CM5_LAB="$(mktemp -d)"`.
+This test build enables a coordinator crash immediately after the first
+checkpoint publication. The launcher reaps the old processes before a
+second coordinator tries the same job. The early attempt must fail.
+After a fresh resume grant the replacement boots six new boards with
+new link keys, verifies the saved result and distributes the 143
+remaining tiles. Reusing the grant must also fail.
+
+The [captured trial](../../docs/qualification/dec27/cm5-native-restart/)
+covers a map-one interruption. A fresh native board requires map one
+as its first assignment. Later-map restarts and physical fencing remain
+unqualified. Use `make GUEST_OS=none qualification-cm5-native-restart-replay`
+to check the archived signed exchanges and negative controls offline.

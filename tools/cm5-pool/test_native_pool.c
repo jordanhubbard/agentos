@@ -25,6 +25,9 @@ static pid_t board[N], worker[N], root;
 static char sock[N][108], port[8];
 static const char *keys;
 static int loss, unacked, requests, padding;
+static unsigned restored_slot = N;
+static const char *resume_job;
+static int interrupt_job;
 #define TEST(x)                                                                \
   do {                                                                         \
     if (!(x)) {                                                                \
@@ -222,6 +225,12 @@ static void verify_before_overlap(void) {
 static void verify(void) {
   build_reference();
   unsigned seen[AOS_LINK_MAPS][TILES] = {0}, retries = 0;
+  if (restored_slot < N) {
+    seen[0][restored_slot] = 1;
+    TEST(matches("root.log", "{\"resume\":1,\"restored\":1,\"pending\":23}") ==
+         1);
+    TEST(matches("root.log", "\"restored\":0,\"pending\":24}") == 5);
+  }
   unsigned credit[AOS_LINK_MAPS][N] = {0}, discarded = 0;
   TEST(matches("root.log", "joined ") == N);
   TEST(matches("root.log", "\"verified\":true") == AOS_LINK_MAPS);
@@ -345,7 +354,9 @@ static void select_case(const char *name) {
 #endif
 #endif
   loss = unacked || !strcmp(name, "loss");
-  TEST(loss || requests || padding || !strcmp(name, "normal"));
+  TEST(loss || requests || padding || !strcmp(name, "normal") ||
+       (interrupt_job && !strcmp(name, "interrupt")) ||
+       (resume_job && !strcmp(name, "resume")));
 }
 // A grant must be consumed by the actual coordinator, before the
 // launcher starts QEMU or creates a board signing key.
@@ -357,13 +368,17 @@ static void coordinator(const char *grant) {
   if (requests)
     TEST(!setenv("CM5_TEST_HEADERS", "1", 1));
   if (grant) {
-    TEST(!mkdir("job", 0700) && !mkdir("policy", 0700));
+    if (!resume_job)
+      TEST(!mkdir("job", 0700) && !mkdir("policy", 0700));
     TEST(!setenv("CM5_CHECKPOINT", "job", 1) &&
-         !setenv("CM5_CHECKPOINT_JOB", "new", 1) &&
+         !setenv("CM5_CHECKPOINT_JOB", resume_job ? resume_job : "new", 1) &&
          !setenv("CM5_CRL_STATE", "policy", 1) &&
          !setenv("CM5_PERMIT_DIR", grant, 1));
   }
+  if (interrupt_job)
+    TEST(!setenv("CM5_KILL_AFTER_SAVE", "1", 1));
   root = start("root.log", server, -1);
+  unsetenv("CM5_KILL_AFTER_SAVE");
   unsetenv("CM5_TEST_HEADERS");
   unsetenv("CM5_CHECKPOINT");
   unsetenv("CM5_CHECKPOINT_JOB");
@@ -395,6 +410,37 @@ static void coordinator(const char *grant) {
   fclose(f);
 }
 int main(int argc, char **argv) {
+#ifdef CM5_NATIVE_RESTART_TEST
+  if (argc == 3 &&
+      (!strcmp(argv[1], "--saved") || !strcmp(argv[1], "--resumed"))) {
+    TEST(strlen(argv[2]) == 1 && argv[2][0] >= '0' && argv[2][0] < '0' + N);
+    unsigned slot = argv[2][0] - '0';
+    if (!strcmp(argv[1], "--saved")) {
+      // Other requests can be in flight at the cut. Validate the signed
+      // prefix through the saved worker's reply and overlap refusals.
+      build_reference();
+      FILE *wire = capture_open(slot);
+      capture_tile(wire, 1, 1, slot * AOS_LINK_WORDS, AOS_LINK_WORDS);
+      TEST(!fclose(wire));
+      // Compare the file payload to the same independently reconstructed
+      // words. The live coordinator separately checks its bound digest.
+      char path[64];
+      unsigned off = slot * AOS_LINK_WORDS;
+      snprintf(path, sizeof(path), "job/map-1-offset-%u.tile", off);
+      FILE *file = fopen(path, "rb");
+      uint8_t digest[32];
+      uint32_t words[AOS_LINK_WORDS];
+      TEST(file && fread(digest, sizeof(digest), 1, file) == 1 &&
+           fread(words, sizeof(words), 1, file) == 1 && fgetc(file) == EOF &&
+           feof(file) && !ferror(file) && !fclose(file));
+      TEST(!memcmp(words, reference[1] + off, sizeof(words)));
+    } else {
+      restored_slot = slot;
+      verify();
+    }
+    return 0;
+  }
+#endif
 #ifdef CM5_RANGE_PROBE
   if (argc == 2 && !strcmp(argv[1], "--verify-dirty-response")) {
     verify_dirty_response();
@@ -418,6 +464,18 @@ int main(int argc, char **argv) {
 #ifdef CM5_AUTH
   if (argc == 5 && !strcmp(argv[3], "normal"))
     grant = argv[4];
+#ifdef CM5_NATIVE_RESTART_TEST
+  if (argc == 5 && !strcmp(argv[3], "interrupt")) {
+    grant = argv[4];
+    interrupt_job = 1;
+  }
+  if (argc == 7 && !strcmp(argv[3], "resume")) {
+    grant = argv[4];
+    resume_job = argv[5];
+    TEST(strlen(argv[6]) == 1 && argv[6][0] >= '0' && argv[6][0] < '0' + N);
+    restored_slot = argv[6][0] - '0';
+  }
+#endif
 #endif
   TEST(argc == 4 || grant);
   keys = argv[1];
@@ -432,6 +490,7 @@ int main(int argc, char **argv) {
   unsetenv("CM5_WORKER_DIGESTS");
   unsetenv("CM5_CUT_BOARD");
   unsetenv("CM5_CUT_GATEWAY");
+  unsetenv("CM5_KILL_AFTER_SAVE");
   unsetenv("CM5_TEST_HEADERS");
   unsetenv("CM5_TEST_PADDING");
   if (padding)
@@ -584,6 +643,28 @@ int main(int argc, char **argv) {
       expect(worker + 2, 2);
     }
   }
+#ifdef CM5_NATIVE_RESTART_TEST
+  if (interrupt_job) {
+    int status;
+    TEST(waitpid(root, &status, 0) == root);
+    root = 0;
+    TEST(WIFSIGNALED(status) && WTERMSIG(status) == SIGKILL);
+    for (int i = 0; i < N; i++) {
+      TEST(!kill(worker[i], SIGKILL));
+      TEST(waitpid(worker[i], &status, 0) == worker[i]);
+      worker[i] = 0;
+      TEST(!kill(board[i], SIGKILL));
+      TEST(waitpid(board[i], &status, 0) == board[i]);
+      board[i] = 0;
+      TEST(WIFSIGNALED(status) && WTERMSIG(status) == SIGKILL);
+    }
+    TEST(matches("root.log", "joined ") == N &&
+         !matches("root.log", "\"step\":"));
+    puts("{\"coordinator_killed\":true,\"boards_reaped\":6,\"workers_reaped\":"
+         "6}");
+    return 0;
+  }
+#endif
   expect(&root, 0);
   long long end = monotonic_ms();
   for (int i = 0; i < N; i++)
@@ -606,7 +687,7 @@ int main(int argc, char **argv) {
          "\"start_to_coordinator_exit_ms\":%lld,\"cut_to_coordinator_exit_ms\":"
          "%lld,"
          "\"passed\":true}\n",
-         argv[3], AOS_LINK_MAPS * TILES + unacked, loss,
+         argv[3], AOS_LINK_MAPS * TILES + unacked - (restored_slot < N), loss,
 #ifdef CM5_NET_PROBE
          CM5_NET_PROBE,
 #endif
