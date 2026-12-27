@@ -124,7 +124,26 @@ pub(super) fn close_pair(
                 .context("bad partition role")
         })
         .transpose()?;
+    let drop_packets = std::env::var_os("AOS_MANAGEMENT_DROP").is_some();
     let link = |node: &mut Machine, up: bool| -> Result<()> {
+        if drop_packets {
+            if up {
+                node.monitor
+                    .call("object-del", json!({"id":"admin-drop"}))?;
+            } else {
+                rpc_via(run, node, node.ssh(), "before-drop", "8", "watching")?;
+                node.monitor.call(
+                    "chardev-add",
+                    json!({"id":"sink","backend":{"type":"null","data":{}}}),
+                )?;
+                node.monitor.call(
+                    "object-add",
+                    json!({"qom-type":"filter-redirector",
+                    "id":"admin-drop","netdev":"admin","queue":"all","outdev":"sink"}),
+                )?;
+            }
+            return run.event(json!({"phase":"closure-filter","role":node.role,"enabled":!up}));
+        }
         node.monitor
             .call("set_link", json!({"name":"management","up":up}))?;
         run.event(json!({"phase":"closure-link","role":node.role,"up":up}))
@@ -212,6 +231,16 @@ pub(super) fn close_pair(
         }
         link(nodes[i], true)?;
         probe("reconnected")?;
+        if drop_packets {
+            rpc_via(
+                run,
+                nodes[i],
+                nodes[i].ssh(),
+                "watch-expired",
+                "9",
+                "expired-carrier-up",
+            )?;
+        }
     }
     // Check both services even if one remains unreachable. No caller
     // may treat partial success as permission to run the guest.

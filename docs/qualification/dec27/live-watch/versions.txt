@@ -1,0 +1,18 @@
+cd596ef3fb054b6f2fc5c2114cbb60cdfca15de8
+ ec86afdcd662b5976d11d4994acf1b11a2979882 vendor/microkit (ec86afd)
+ e60776acc31097ca063806c257f07a3ec05eacf8 vendor/sel4 (e60776a)
+rustc 1.98.0 (88d9e12ae 2026-08-18)
+cargo 1.98.0 (797e8a9bc 2026-08-05)
+cc (Ubuntu 15.2.0-16ubuntu1) 15.2.0
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+Copyright (c) 2003-2025 Fabrice Bellard and the QEMU Project developers
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+Copyright (c) 2003-2025 Fabrice Bellard and the QEMU Project developers
+OpenSSH_10.2p1 Ubuntu-2ubuntu3.8, OpenSSL 3.5.5 27 Jan 2026
+aafc211c87928c499b69866323218fa363177f3a5766db1b720aff54859d9b22  _build/cargo/debug/xtask
+a8c9cd20fe930abfad81c16425a40b7d5ccd0bac40f363719ffc4d8b2b095948  tools/management/custody.c
+080b71afd2919d91d7e67a5dc92820d47dc9da319fd4126b4dd73e536c474aca  tools/management/guest_io.h
+bac24dc8f08b95da40bd7c55538deb71fea7eee9d28d50723f1c22a307ffa215  tools/management/fence_txn.h
+89b8e9c3bde516698183ed6e7088df58c063290b338abc70c279effcc2dca373  xtask/src/qualification/quorum/remote/resources.rs
+c89e17e4361419f1fddc6a77b6f872f6b19f42759f18bf93f2f818ca770089bb  xtask/src/qualification/quorum/remote/resources/live.rs
+ac5cbf865f7a131dc153d06801996500b150b4d290fbf9523d6414e726f4005b  xtask/src/qualification/quorum/remote/resources/live/closure.rs

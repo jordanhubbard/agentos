@@ -121,6 +121,12 @@ pub(super) fn transfer(
     first: &str,
 ) -> Result<Transfer> {
     let fault = std::env::var("AOS_RESOURCE_INTERRUPT").unwrap_or_default();
+    if let Some(drop) = std::env::var_os("AOS_MANAGEMENT_DROP") {
+        ensure!(
+            drop == "1" && matches!(fault.as_str(), "partition" | "isolate"),
+            "management packet loss requires partition or isolate"
+        );
+    }
     ensure!(
         matches!(
             fault.as_str(),

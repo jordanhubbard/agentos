@@ -308,6 +308,26 @@ impl Links {
     }
 }
 
+// Echo only the single outstanding challenge through the pinned SSH
+// transport. The pipe carries no management commands or data requests.
+fn watch_resource(run: &Run, node: &Machine) -> Result<Process> {
+    let (input, output) = std::io::pipe()?;
+    let mut cmd = node.ssh();
+    cmd.arg("/bin/aos-custody watch")
+        .process_group(0)
+        .stdin(input)
+        .stdout(output)
+        .stderr(File::create(
+            run.dir.join(format!("{}-watch.stderr", node.role)),
+        )?);
+    crate::cmd_test::bind_to_launcher(&mut cmd);
+    let mut child = Process(cmd.spawn()?);
+    drop(cmd);
+    rpc_via(run, node, node.ssh(), "watch-ready", "8", "watching")?;
+    ensure!(child.0.try_wait()?.is_none(), "management watch exited");
+    Ok(child)
+}
+
 fn rpc(run: &Run, node: &Machine, label: &str, args: &str, expected: &str) -> Result<()> {
     rpc_via(run, node, node.tunnel(), label, args, expected)
 }
@@ -432,6 +452,7 @@ pub(super) fn test(run: &Run, mut store: Cluster, disk: &Path, order: [&str; 2])
     let mut network = links.boot(run, &store, "network")?;
     let service = links.service;
     held(run, disk, service, "independent-resources")?;
+    let mut watches = Vec::new();
     for node in [&storage, &network] {
         run.step(
             &format!("{}-serve", node.role),
@@ -439,6 +460,9 @@ pub(super) fn test(run: &Run, mut store: Cluster, disk: &Path, order: [&str; 2])
                 .arg(format!("/bin/aos-custody {} {id} {service}", node.role)),
             15,
         )?;
+        if live_mode() {
+            watches.push(watch_resource(run, node)?);
+        }
     }
     let mut old = links.boot(run, &store, "alpha")?;
     let mut new = links.boot(run, &store, "beta")?;
