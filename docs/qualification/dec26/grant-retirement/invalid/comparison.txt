@@ -1,0 +1,13 @@
+tools/management/Makefile: OK
+tools/management/custody.c: OK
+tools/management/guest_io.h: OK
+tools/management/owner.c: OK
+tests/platform/epoch_provider.c: OK
+tools/management/fence_txn.h: OK
+tools/management/init.c: OK
+tests/platform/epoch_probe.c: OK
+mk/qualification.mk: FAILED
+sha256sum: WARNING: 1 computed checksum did NOT match
+epoch-provider.so: OK
+epoch-probe: OK
+remote-provider.so: OK

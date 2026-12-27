@@ -1,0 +1,7 @@
+#563. Kill the arbiter after both epoch-two grants before dispatch.
+Use both withdrawal orders. Require both active services to close,
+flush storage or clear publication before recording terminal grant
+values, then verify the records by linearizable read. Retain owner
+and start history. Reject duplicate retirement and both epoch grants.
+Require increasing refusal counts, no new sequence or guest writes,
+public EOF, no guest dispatch, matching frozen hash and clean teardown.

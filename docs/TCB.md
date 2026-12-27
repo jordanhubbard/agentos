@@ -3163,6 +3163,13 @@ trusted to use compare-and-swap and never delete its key. Role permissions
 alone do not impose that discipline. The root operator retains full access.
 The two quorums can disagree after a crash. Failures can leave zero
 running guests or a remote writer grant without a running guest.
+In the [post-grant retirement trial](qualification/dec26/grant-retirement/)
+the trusted lab supervisor withholds guest release and requests closure
+over each existing administrative SSH channel. Each service can retire
+its own grant using its existing etcd role. Neither service can retire
+the other. The role permits more writes than the protocol uses. Trust
+the services and root to preserve both records. The two closures are
+separate operations. An unreachable service remains uncertain.
 A privileged host can forge the local release indication, inspect
 traffic and change VM state. No tenant receives that access, and no
 formal assurance is claimed for these services or the configuration.

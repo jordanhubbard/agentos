@@ -181,11 +181,14 @@ static void writer(void)
 // response cannot reopen the previous epoch.
 static int transition(unsigned step)
 {
+    // Retire only a consumed live grant. Close locally before etcd so
+    // even an uncertain transaction outcome cannot resume service.
+    int retire = live_io && step == 5;
     int seal = step == 0;
-    unsigned epoch = seal ? 1 : step;
+    unsigned epoch = retire ? 2 : (seal ? 1 : step);
     const char *key = roles[role];
-    if (seal) {
-        if (active != 1)
+    if (seal || retire) {
+        if (active != epoch)
             return 0;
         active = 0;
         memset(record, 0, sizeof record);
@@ -197,7 +200,11 @@ static int transition(unsigned step)
     FILE *f = begin_txn(&tx);
     fprintf(f, "value(\"owner\") = \"%s-%u\"\nvalue(\"start/%u\") = \"%s-%u\"\n", id, epoch, epoch,
             id, epoch);
-    if (seal) {
+    if (retire) {
+        fprintf(f, "version(\"grant/%s/2\") = \"1\"\nvalue(\"grant/%s/2\") = \"%s\"\n"
+                   "value(\"validation/2\") = \"%s-2-%u-ready\"\n\nput grant/%s/2 %s-retired",
+                key, key, id, id, port, key, id);
+    } else if (seal) {
         fprintf(f, "value(\"intent/2\") = \"%s-2-%u\"\nversion(\"%s\") = \"0\"\n", id, port, key);
         fprintf(f, "\nput %s %s-1-beta", key, id);
         if (role == 3)
@@ -218,7 +225,7 @@ static int transition(unsigned step)
     fputs("\n\nget owner\n\n", f);
     if (!finish_txn(&tx, f))
         return 0;
-    active = step;
+    active = retire ? 0 : step;
     return 1;
 }
 
@@ -346,7 +353,8 @@ int main(int argc, char **argv)
     }
     int wait = argc == 2 && !strcmp(argv[1], "wait-grant");
     if (wait ||
-        (argc == 2 && strlen(argv[1]) == 1 && strchr(guest_io ? "01234" : "0123", argv[1][0]))) {
+        (argc == 2 && strlen(argv[1]) == 1 &&
+         strchr(live_io ? "012345" : (guest_io ? "01234" : "0123"), argv[1][0]))) {
         unsigned step = wait ? 2u : (unsigned)(argv[1][0] - '0');
         for (unsigned i = 0; i < 80; ++i) {
             int fd = local();
