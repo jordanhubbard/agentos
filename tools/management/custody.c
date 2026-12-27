@@ -281,6 +281,8 @@ static int transition(unsigned step)
     FILE *f = begin_txn(&tx);
     fprintf(f, "value(\"owner\") = \"%s-%u\"\nvalue(\"start/%u\") = \"%s-%u\"\n", id, epoch, epoch,
             id, epoch);
+    if (live_io && epoch == 2)
+        require_release(f, id, port);
     if (cancel) {
         fprintf(f,
                 "version(\"grant/%s/2\") = \"0\"\nversion(\"validation/2\") = \"1\"\n"
@@ -505,6 +507,7 @@ static int history_matches(int granted, int retired, enum history_action action)
     const char *key = roles[role];
     char expected[64] = "SUCCESS\n\n";
     if (granted) {
+        require_release(f, id, port);
         fprintf(f, "value(\"owner\") = \"%s-2\"\nversion(\"start/2\") = \"1\"\n"
                    "value(\"start/2\") = \"%s-2\"\nversion(\"validation/2\") = \"1\"\n"
                    "value(\"validation/2\") = \"%s-2-%u-ready\"\n"

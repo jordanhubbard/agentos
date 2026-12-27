@@ -73,6 +73,12 @@ fn snapshot(run: &Run, links: &Links, store: &Cluster, label: &str) -> Result<(u
     writeln!(input, "value(\"owner\") = \"{id}-2\"")?;
     writeln!(input, "value(\"start/2\") = \"{id}-2\"")?;
     writeln!(input, "version(\"start/2\") = \"1\"")?;
+    writeln!(input, "version(\"release/2\") = \"1\"")?;
+    writeln!(
+        input,
+        "value(\"release/2\") = \"{id}-2-{}-ready\"",
+        links.service
+    )?;
     writeln!(input, "version(\"validation/2\") = \"1\"")?;
     writeln!(
         input,

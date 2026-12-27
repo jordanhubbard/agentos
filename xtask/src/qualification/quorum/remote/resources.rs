@@ -623,10 +623,12 @@ pub(super) fn test(run: &Run, mut store: Cluster, disk: &Path, order: [&str; 2])
                 if fault == "volume" {
                     decide(run, &arbiter, "quarantine-replay", &id, 2, service, false)?;
                 }
-                if !matches!(fault.as_str(), "observed" | "uncertain") {
+                if !matches!(fault.as_str(), "observed" | "uncertain" | "unretired") {
                     arbiter.crash(run)?;
                 }
-                if fault == "volume" {
+                if fault == "unretired" {
+                    live::check_sealed(run, &links, [&storage, &network], &new)?;
+                } else if fault == "volume" {
                     live::check_quarantine(run, &links, &store, [&storage, &network], &new)?;
                 } else if let Some(role) = fault.strip_prefix("voter-") {
                     let i = ROLES[2..]

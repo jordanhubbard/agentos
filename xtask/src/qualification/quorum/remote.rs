@@ -94,6 +94,7 @@ fn permissions(store: &Cluster, split: bool) -> Result<()> {
         }
         for role in ["arbiter", "beta", "storage", "network"] {
             admin(&["role", "grant-permission", role, "read", "validation/2"])?;
+            admin(&["role", "grant-permission", role, "read", "release/2"])?;
         }
     }
     admin(&["auth", "enable"])?;
@@ -653,7 +654,9 @@ pub(in super::super) fn test(run: &Run) -> Result<Value> {
     if live_mode() {
         for role in &USERS[1..] {
             roles::deny(run, &store, role, &["put", "validation/2", "forged"])?;
+            roles::deny(run, &store, role, &["put", "release/2", "forged"])?;
         }
+        roles::deny(run, &store, "validator", &["put", "release/2", "forged"])?;
         roles::deny(run, &store, "validator", &["put", "owner", "forged"])?;
     }
     let first_key = std::env::var("AOS_FENCE_FIRST").unwrap_or_else(|_| "storage".to_owned());

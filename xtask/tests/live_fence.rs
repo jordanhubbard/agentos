@@ -43,8 +43,8 @@ fn validate(rows: &[Value], guest: &[Value], point: &str, stream: bool) -> Resul
         "uncertain" => (2, 0, "storage", 7),
         "partial-storage" => (2, 0, "storage", 6),
         "partial-network" => (2, 0, "network", 6),
-        "volume-storage" => (1, 0, "storage", 3),
-        "volume-network" => (1, 0, "network", 3),
+        "volume-storage" | "unretired-storage" => (1, 0, "storage", 3),
+        "volume-network" | "unretired-network" => (1, 0, "network", 3),
         _ => anyhow::bail!("unknown point"),
     };
     let second = if first == "storage" {
@@ -146,6 +146,24 @@ fn validate(rows: &[Value], guest: &[Value], point: &str, stream: bool) -> Resul
         );
     }
     let damaged = point.starts_with("volume-");
+    let unretired = point.starts_with("unretired-");
+    if unretired {
+        let proposal = unique(rows, json!({"phase":"unretired-ready"}))?;
+        ensure!(
+            sequence.next() == Some(proposal)
+                && proposal["instance"] == id
+                && proposal["port"]
+                    == unique(
+                        rows,
+                        json!({"phase":"independent-resources","disk_locked":true})
+                    )?["port_reserved"]
+        );
+        let refused = unique(
+            rows,
+            json!({"phase":"live-barrier","role":"arbiter","reply":"unretired refused"}),
+        )?;
+        ensure!(sequence.next() == Some(refused));
+    }
     let mut port = 0;
     let mut early_replay = None;
     if damaged {
@@ -209,6 +227,50 @@ fn validate(rows: &[Value], guest: &[Value], point: &str, stream: bool) -> Resul
                     && loss["pid"].as_u64() == signalled
             );
         }
+    }
+    if unretired {
+        let proposal = unique(rows, json!({"phase":"unretired-ready"}))?;
+        for fields in [
+            json!({"principal":"validator","denied":["put","validation/2","stale"]}),
+            json!({"principal":"validator","denied":["del","validation/2"]}),
+            json!({"phase":"release-replay","instance":id,"applied":false,"decision":"quarantine"}),
+        ] {
+            ensure!(
+                sequence.next() == Some(unique(rows, fields)?),
+                "wrong recovery order"
+            );
+        }
+        let decision = unique(rows, json!({"phase":"validation"}))?;
+        let proof = &decision["retirement"];
+        let commit = proof["commit"].as_u64().context("commit")?;
+        let seen = proof["observed"].as_u64().context("snapshot")?;
+        ensure!(
+            sequence.next() == Some(decision)
+                && decision["instance"] == id
+                && decision["port"] == proposal["port"]
+                && decision["decision"] == "ready"
+                && decision["applied"] == true
+                && commit > 0
+                && proposal["revision"] == commit
+                && seen >= commit
+                && decision["release"]["decision"] == "quarantine"
+                && decision["release"]["revision"]
+                    .as_u64()
+                    .context("release")?
+                    > seen
+        );
+        unique(
+            rows,
+            json!({"phase":"quarantine-confirmed","writers":0,"publication":false}),
+        )?;
+        unique(
+            rows,
+            json!({"role":"beta","action":"quarantined","response":"inactive refused"}),
+        )?;
+        unique(
+            rows,
+            json!({"phase":"interrupted","fault":"unretired","owner":1,"active":0}),
+        )?;
     }
     if recovery {
         let mut take = |fields: Value| -> Result<()> {
@@ -358,7 +420,7 @@ fn validate(rows: &[Value], guest: &[Value], point: &str, stream: bool) -> Resul
     }
     for role in ["storage", "network"] {
         let status = unique(rows, json!({"phase":"interrupted","role":role}))?;
-        if damaged || retired {
+        if damaged || retired || unretired {
             let prior = unique(rows, json!({"phase":"sealed-before","role":role}))?;
             let after = unique(rows, json!({"phase":"sealed-after","role":role}))?;
             ensure!(
@@ -424,7 +486,7 @@ fn validate(rows: &[Value], guest: &[Value], point: &str, stream: bool) -> Resul
         Some("remote-grant" | "destination-writer" | "dispatch-intent" | "dispatched")
     )));
     unique(rows, json!({"phase":"interrupted-volume","sha256":hash}))?;
-    if retired {
+    if retired || unretired {
         unique(guest, json!({"phase":"validation-ready","disk":hash}))?;
         unique(guest, json!({"phase":"destination-pair","disk":hash}))?;
         let runner = unique(rows, json!({"phase":"live-runner"}))?;
@@ -433,12 +495,109 @@ fn validate(rows: &[Value], guest: &[Value], point: &str, stream: bool) -> Resul
             guest,
             json!({"phase":"live-runner","sha256":runner["sha256"]}),
         )?;
+    }
+    if retired {
         unique(
             rows,
             json!({"phase":"interrupted","fault":if partial || missing || both || partition {point} else if observed {"observed"} else {"retire"},"active":0,"owner":2,"source_sha256":hash}),
         )?;
     }
     Ok(id.to_owned())
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn sealed_while_validator_can_still_write() -> Result<()> {
+    let base = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../docs/qualification/dec27/validation-release");
+    let mut ids = BTreeSet::new();
+    for first in ["storage", "network"] {
+        let dir = base.join(first);
+        let rows = events(&dir)?;
+        let guest = events(&dir.join("guest"))?;
+        let check = |r: &[Value], g: &[Value]| validate(r, g, &format!("unretired-{first}"), false);
+        ensure!(ids.insert(check(&rows, &guest)?));
+        let read = |file: &str| -> Result<Value> {
+            Ok(serde_json::from_slice(&fs::read(dir.join(file))?)?)
+        };
+        let result = read("result.json")?;
+        let failed = read("guest/result.json")?;
+        ensure!(
+            result["passed"] == true
+                && result["evidence"]["active"] == 0
+                && result["evidence"]["owner"] == 1
+                && failed["passed"] == false
+                && failed["error"] == "remote release interrupted"
+        );
+        for r in [&result, &failed] {
+            ensure!(
+                r["cleanup"]["children_remaining"] == 0 && r["cleanup"]["scratch_removed"] == true
+            );
+        }
+        for principal in [
+            "controller",
+            "successor",
+            "storage",
+            "network",
+            "alpha",
+            "beta",
+            "arbiter",
+            "validator",
+        ] {
+            unique(
+                &rows,
+                json!({"principal":principal,"denied":["put","release/2","forged"]}),
+            )?;
+        }
+        ensure!(
+            fs::read_to_string(dir.join("live-arbiter.log"))?
+                == "prepared\npartial refused\nunretired refused\n"
+        );
+        let decision = unique(&rows, json!({"phase":"validation"}))?;
+        for (file, revision) in [
+            ("validation.log", &decision["retirement"]["commit"]),
+            ("release.log", &decision["release"]["revision"]),
+        ] {
+            let tx = read(file)?;
+            ensure!(
+                tx["succeeded"] == true
+                    && tx["header"]["revision"] == *revision
+                    && tx["header"]["cluster_id"] == decision["retirement"]["cluster"]
+            );
+        }
+        let retry = read("release-replay.log")?;
+        let range = &retry["responses"][0]["Response"]["response_range"];
+        let record = &range["kvs"][0];
+        let value = format!(
+            "{}-2-{}-quarantine",
+            decision["instance"].as_str().context("id")?,
+            decision["port"]
+        );
+        ensure!(
+            retry.get("succeeded").is_none_or(|v| v == false)
+                && retry["header"]["cluster_id"] == decision["retirement"]["cluster"]
+                && range["count"] == 1
+                && record["version"] == 1
+                && record["key"] == openssl::base64::encode_block(b"release/2")
+                && record.get("lease").is_none_or(|v| v == 0)
+                && record["create_revision"] == decision["release"]["revision"]
+                && record["mod_revision"] == decision["release"]["revision"]
+                && record["value"] == openssl::base64::encode_block(value.as_bytes())
+        );
+        for phase in ["unretired-ready", "release-replay", "quarantine-confirmed"] {
+            let mut bad = rows.clone();
+            bad.retain(|r| r["phase"] != phase);
+            ensure!(check(&bad, &guest).is_err());
+        }
+        let mut bad = rows.clone();
+        bad.iter_mut().find(|r| r["phase"] == "validation").unwrap()["release"]["decision"] =
+            json!("ready");
+        ensure!(check(&bad, &guest).is_err());
+        let mut bad = guest.clone();
+        bad.push(json!({"phase":"dispatch-intent"}));
+        ensure!(check(&rows, &bad).is_err());
+    }
+    Ok(())
 }
 
 #[test]
