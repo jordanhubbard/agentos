@@ -1,0 +1,7 @@
+#516. Combine quorum admission and v3 worker policy without losing
+existing v2 coverage. Require a single authorized start, durable
+per-worker policy across exec, nine signed acknowledgements per worker
+on each completed job, zero pending tiles on resume and denial of stale
+policy before application work. Check both coordinator and worker role
+state validation, restored policy bytes and host regressions. Re-run
+Arm cold boots with disposable files and software-only lab boundaries.

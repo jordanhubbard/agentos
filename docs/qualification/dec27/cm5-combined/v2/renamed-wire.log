@@ -1,0 +1,1 @@
+checkpoint rejected !memcmp(actual, stored, sizeof(actual))

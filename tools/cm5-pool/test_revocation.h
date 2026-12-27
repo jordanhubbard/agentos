@@ -26,6 +26,7 @@ static void crl_case(const char *name, const char *initial,
   if (!update) {
     expect(server, 2);
     int policy = !checkpoint[0] || !strcmp(name, "crl-local-start") ||
+                 !strcmp(name, "crl-state-deny") ||
                  !strcmp(name, "crl-local-expired") ||
                  !strcmp(name, "crl-local-foreign");
     ASSERT(!matches("\"port\":") &&
@@ -37,7 +38,7 @@ static void crl_case(const char *name, const char *initial,
   ASSERT(f && fscanf(f, "{\"port\":%5[0-9]", port) == 1 && !fclose(f));
   int worker = !strcmp(name, "crl-worker");
   int accept = acceptance_test();
-  int resume = !strcmp(name, "crl-resume");
+  int resume = !strcmp(name, "crl-resume") || !strcmp(name, "crl-state-resume");
   int restore = !strcmp(name, "crl-restore") || !strcmp(name, "crl-local-live");
   int sync = !strncmp(name, "crl-sync-", 9);
   int success = worker || resume || !strcmp(name, "crl-sync-valid") ||
@@ -47,7 +48,7 @@ static void crl_case(const char *name, const char *initial,
                 !strcmp(name, "crl-sync-fleet-seed") ||
                 !strcmp(name, "crl-sync-fleet-restart") ||
                 !strcmp(name, "crl-refresh") ||
-                !strcmp(name, "crl-local-seed");
+                !strcmp(name, "crl-local-seed") || !strcmp(name, "crl-state-seed");
   unsigned slots[6];
   slots[0] =
       launch("0", "worker-0", "0", worker ? "paused-expiry" : NULL, shader);
@@ -221,6 +222,72 @@ static void test_worker_state(void) {
   ASSERT(!close(dir));
 }
 
+static void test_external_state(void) {
+  char state[4096], id[65];
+  ASSERT(snprintf(state, sizeof(state), "%s/coordinator-state", keys) < (int)sizeof(state));
+  ASSERT(!mkdir(state, 0700));
+  policy_state = state;
+  expected_job = "new";
+  job_path("anchored");
+  ASSERT(!mkdir(checkpoint, 0700));
+  crl_case("crl-state-seed", "current", "current");
+  read_job_id(id);
+  expected_job = id;
+  ASSERT(copy_job("snapshot") == 163); // roster, 18 short and 144 long tiles
+  char pending[4200], other[4200], file[4200];
+  snprintf(pending, sizeof(pending), "%s/crl.pending", state);
+  snprintf(file, sizeof(file), "%s/crl.v2", state);
+  snprintf(other, sizeof(other), "%s/alternate", keys);
+  policy_state = NULL;
+  crl_case("crl-state-omitted", "current", NULL);
+  policy_state = checkpoint;
+  crl_case("crl-state-alias", "current", NULL);
+  policy_state = other;
+  crl_case("crl-state-missing", "current", NULL);
+  ASSERT(!symlink(state, other));
+  crl_case("crl-state-link", "current", NULL);
+  ASSERT(!unlink(other) && !mkdir(other, 0700));
+  crl_case("crl-state-empty", "current", NULL);
+  policy_state = state;
+  ASSERT(!chmod(state, 0750));
+  crl_case("crl-state-public", "current", NULL);
+  ASSERT(!chmod(state, 0700));
+  int held = open(state, O_DIRECTORY | O_CLOEXEC);
+  ASSERT(held >= 0 && !flock(held, LOCK_EX | LOCK_NB));
+  crl_case("crl-state-busy", "current", NULL);
+  ASSERT(!close(held));
+  ASSERT(!mkdir(pending, 0700));
+  crl_case("crl-state-interrupted", "current", NULL);
+  ASSERT(!rmdir(pending));
+  crl_case("crl-state-conflict", "conflict", NULL);
+  ASSERT(matches("current->hash, saved.hash") == 1);
+  expected_job = NULL;
+  crl_case("crl-state-unpinned", "current", NULL);
+  expected_job = "new";
+  job_path("unused");
+  ASSERT(!mkdir(checkpoint, 0700));
+  crl_case("crl-state-occupied", "current", NULL);
+  ASSERT(!rmdir(checkpoint));
+  // Swap in an intact record for a different job, then restore it.
+  char foreign[4200];
+  snprintf(foreign, sizeof(foreign), "%s/job/crl.v2", keys);
+  ASSERT(!renameat2(AT_FDCWD, file, AT_FDCWD, foreign, RENAME_EXCHANGE));
+  job_path("snapshot");
+  expected_job = id;
+  crl_case("crl-state-foreign", "local", NULL);
+  ASSERT(matches("memcmp(sum, stored") == 1);
+  ASSERT(!renameat2(AT_FDCWD, file, AT_FDCWD, foreign, RENAME_EXCHANGE));
+  crl_case("crl-state-resume", "fresh", "fresh");
+  job_path("anchored");
+  crl_case("crl-state-pre-withdrawal", "current", NULL);
+  ASSERT(matches("current->number >= saved.number") == 1);
+  crl_case("crl-state-deny", "local", NULL);
+  job_path("snapshot");
+  crl_case("crl-state-rollback", "fresh", NULL);
+  ASSERT(matches("current->number >= saved.number") == 1);
+  expected_job = policy_state = NULL;
+}
+
 static void test_revocation(void) {
   crl_case("crl-sync-valid", "current", "fresh");
   crl_case("crl-sync-volatile", "current", "current");
@@ -289,6 +356,12 @@ static void test_revocation(void) {
   crl_case("crl-cross", "revoked", NULL);
   ASSERT(matches("memcmp(sum, stored") == 1);
   ASSERT(!renameat2(AT_FDCWD, live, AT_FDCWD, alias, RENAME_EXCHANGE));
+  // A signed withdrawal on the startup-denial path must not advance
+  // another job's revision. The following fresh restart also checks this.
+  expected_job = "new";
+  crl_case("crl-local-wrong-job", "local", NULL);
+  ASSERT(matches("strcmp(expected, id)") == 1);
+  expected_job = NULL;
   crl_case("crl-local-foreign", "foreign-local", NULL);
   crl_case("crl-local-expired", "expired-local", NULL);
   crl_case("crl-local-live", "fresh", "local");
@@ -297,4 +370,5 @@ static void test_revocation(void) {
          (int)sizeof(checkpoint));
   crl_case("crl-local-start", "local", NULL);
   crl_case("crl-local-start-rollback", "revoked", NULL);
+  test_external_state();
 }

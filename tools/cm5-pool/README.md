@@ -382,7 +382,11 @@ verified current full DER list, run as the supervisor account.
       sync -f "$CM5_CRL_STATE"
 
 Require all steps to succeed. Keep the three variables in the worker
-service configuration. Do not set CM5_CRL_STATE on the coordinator.
+service configuration. Scope these variables to each process.
+The coordinator uses CM5_CRL_STATE for its own checkpoint revision
+directory when configured with CM5_CHECKPOINT and CM5_CHECKPOINT_JOB.
+Give it a separate directory from every worker. Workers refuse
+coordinator checkpoint and permit settings.
 Keep CM5_CRL outside this directory and update it independently. Never
 share or link the copies. The supervisor locks the directory for its
 lifetime, verifies both signed snapshots on startup and reports their
@@ -533,16 +537,46 @@ on the coordinator with an operator-owned local scratch directory use
 
     job=$(mktemp -d "$SCRATCH/cm5.XXXXXXXX")
     printf '%s\n' "$job"
-    CM5_CHECKPOINT="$job" ./pool-net coordinator "$ADDRESS" "$PORT" "$KEYDIR" software affine.spv
+    CM5_CHECKPOINT="$job" CM5_CHECKPOINT_JOB=new ./pool-net coordinator "$ADDRESS" "$PORT" "$KEYDIR" software affine.spv
 
 Use the matching worker commands with software and affine.spv. Each
 worker still needs its own credentials. Checkpointing defaults to off.
 Start with an empty private directory. After all six initial joins the
-coordinator publishes `members.v2` (or `members.crl.v2` with CM5_CRL)
+coordinator publishes `members.v2` (or `members.crl.v2` with CM5_CRL,
+`members.crl.v3` with synchronized lists)
 before the first map. This 288-byte
 file contains a checksum, seven ordered leaf fingerprints and a fresh
 32-byte job ID. The coordinator logs checkpoint_job after joining workers.
-It retains that ID on restart. The [job tests](../../docs/qualification/dec26/cm5-job-records/)
+Record that value with the original submission outside the checkpoint
+directory. For recovery, set `job_id` from that trusted record and run
+
+    CM5_CHECKPOINT="$job" CM5_CHECKPOINT_JOB="$job_id" ./pool-net coordinator "$ADDRESS" "$PORT" "$KEYDIR" software affine.spv
+
+With the updated coordinator, `new` requires an empty directory and a
+64-character lowercase hexadecimal ID requires the matching existing
+roster. Missing paths, empty selectors and mismatches stop startup before
+listening or updating the stored revocation revision. An unset selector
+preserves automatic enrollment or recovery by directory alone. The
+v0.9.0 binary ignores the selector. Use the same updated build throughout
+a pinned job. If enrollment was interrupted before you recorded the ID,
+keep the directory for investigation and submit the pure job afresh.
+The ID is public. It detects accidental substitution of a different job.
+It cannot detect rollback within the same job.
+
+All updated checkpoint coordinators, including automatic restarts, also
+[claim the job ID](../../docs/qualification/dec26/cm5-job-claim/) in
+their Linux network namespace. An abstract Unix stream socket binds the
+prefix `@agentos.cm5.job.` (initial NUL) followed by the 32 raw ID bytes.
+No process listens on it. A suspended owner retains the claim. If startup
+reports `job already active`, check the original coordinator and namespace.
+Local processes can reserve names and deny service. Do not bypass a
+conflict by switching namespaces or using an old binary. After owner
+exit recover only from the authoritative directory with current policy.
+Other hosts and namespaces need external fencing. A stale copy can still
+start after release and may contain older revocation state. Discard no
+evidence and never run non-repeatable side effects during replay.
+
+The coordinator retains the ID on restart. The [job tests](../../docs/qualification/dec26/cm5-job-records/)
 exercise cross-job swaps with identical programs and inputs. All records
 must be regular files owned by the coordinator user, private to that user
 and have one hard link. V1 directories require their original binary. Never
@@ -553,7 +587,7 @@ directories. Roll back using the matching prior set. Upgrades and key
 changes require fresh job directories. A failed first enrollment with
 no durable roster and no tiles can start over in the empty directory.
 
-The signed list profile also requires `crl.v2` on restart. A valid newer
+By default the signed list profile also requires `crl.v2` on restart. A valid newer
 list advances this record. An older list or different bytes at the
 same number stop recovery before the listener opens. A leftover
 `crl.pending` indicates an interrupted update. Preserve the directory
@@ -596,6 +630,41 @@ reply and repeats that check during recovery. Synchronous disk writes
 can delay other connections and trigger deadlines. This scheme provides
 neither host failover nor protection against duplicate external effects.
 See the [fault tests](../../docs/qualification/dec25/cm5-recovery/).
+
+### Keeping revocation history across snapshot restores
+
+For jobs that may be restored from a copy, keep the coordinator's highest
+authenticated list number and digest in an independent private directory.
+Use the updated binary from enrollment onward. Older builds ignore
+`CM5_CRL_STATE` on new jobs. Provision the signed list on every worker
+as described above. Only the coordinator needs the state directory.
+
+    job=$(mktemp -d "$SCRATCH/cm5.XXXXXXXX")
+    state=$(mktemp -d "$POLICY_ROOT/cm5.XXXXXXXX")
+    CM5_CRL="$LIST" CM5_CRL_STATE="$state" CM5_CHECKPOINT="$job" CM5_CHECKPOINT_JOB=new ./pool-net coordinator "$ADDRESS" "$PORT" "$KEYDIR" software affine.spv
+
+Keep the trusted submission record, including the emitted job ID and
+state path, outside the checkpoint backup. Require `members.external.v2`
+for local lists or `members.external.v3` for synchronized lists
+in the job directory and `crl.v2` in the policy directory. Use dedicated,
+empty directories on local Linux storage with the same locking, sync and
+anonymous-file support as the checkpoint. Place the policy directory
+outside the snapshot and restore domain. Preserve it across restarts.
+To restore the job, stop and fence the previous owner, distribute the
+latest signed list, and point `restored` at the recovered job directory.
+
+    CM5_CRL="$LIST" CM5_CRL_STATE="$state" CM5_CHECKPOINT="$restored" CM5_CHECKPOINT_JOB="$job_id" ./pool-net coordinator "$ADDRESS" "$PORT" "$KEYDIR" software affine.spv
+
+Both paths are locked. The [restart tests](../../docs/qualification/dec26/cm5-crl-state/)
+cover older and conflicting policy, an authenticated coordinator withdrawal,
+and concurrent use of the state directory. An unavailable directory,
+missing revision or leftover `crl.pending` stops recovery. Preserve both
+directories and use a fresh pair with current policy for a new pure job.
+Do not convert existing jobs in place. Without this option the local
+revision is restored along with the job. Rolling back both directories,
+tampering by the coordinator user and remote ownership require separate
+controls. This check protects policy history only. It does not establish
+whether a snapshot contains the newest computation results.
 
 ## Seven AArch64 Linux guests
 
@@ -928,3 +997,58 @@ Use `make qualification-cm5-probe-replay GUEST_OS=none` for the
 [stage and dispatch checks](../../docs/qualification/dec26/cm5-probe-stages/).
 These logs are trusted test captures. The markers carry no shader input,
 credentials or timing authority over other workers.
+
+## One start per issuer epoch on Linux
+
+Use this optional profile when trusted coordinators with independent
+checkpoint directories compete for the same job. See the
+[loopback trial](../../docs/qualification/dec26/cm5-quorum/).
+An independent issuer generates a unique random job ID (32 bytes) and
+epoch (16 bytes), both encoded in lowercase hex. Never recycle either.
+Provision an authenticated etcd 3.5 quorum with client certificate
+authentication, RBAC and durable storage. Only the issuer may update
+`cm5/JOB/grant`. Write the literal value `new-EPOCH` for first enrollment
+or `resume-EPOCH` for a fenced restart, substituting the hex strings.
+Give each contender read access to the exact grant and read/write
+access to only its authorized `cm5/JOB/start/EPOCH` key. Keep admin
+credentials off the coordinators.
+
+Set CM5_PERMIT_DIR to an owned private directory (0700) provisioned by
+a trusted operator. Install etcdctl (tested with 3.5.16) as
+`./etcdctl` there, with server trust anchor member.crt and the
+contender's client.crt and private client.key. Protect executable,
+credentials and all ancestor directories from replacement. Write one
+ASCII line to `grant` with JOB, EPOCH and IPv4:port separated by single
+spaces and terminated by LF. The endpoint must match the server cert.
+Use the existing signed CM5_CRL, independent CM5_CRL_STATE and
+CM5_CHECKPOINT settings. Set CM5_CHECKPOINT_JOB to `new` initially
+and the exact JOB on restart. Keep the members.quorum.v2 roster
+(members.quorum.v3 with CM5_CRL_SYNC=1) with
+the tiles. Other profiles cannot resume it.
+
+Use the same list delivery mode on every restart. Each signed roster
+name is also its checksum domain. An older deployment that used a v2
+filename for a synchronized job lacks this distinction. Fence its
+participants and enroll a fresh job with a new ID and empty directories.
+Do not rename the old roster or reuse its tiles under a new profile.
+The independent coordinator revision file stays named crl.v2.
+Run `make GUEST_OS=none qualification-cm5-quorum CM5_LAB="$(mktemp -d)"`
+with the [combined test prerequisites](../../docs/qualification/dec27/cm5-combined/)
+to exercise both protocols.
+
+Before listening the coordinator compares the issuer value and absence
+of the start key in one transaction and writes a random nonce on success.
+A missing response can mean the transaction committed. Preserve the key,
+stop and independently fence every potential owner and its workers,
+check the latest checkpoint and revocation state, then issue a fresh
+epoch. If enrollment never finished, retire the job and start fresh.
+Never delete a start key to retry. Changing the grant cannot stop an
+existing process. A voter timeout, partition or elapsed time cannot
+authorize failover. The fixed endpoint can deny service despite a
+healthy majority elsewhere.
+
+This assumes trusted binaries and operators, consistent provisioning
+and intact quorum history. A malicious writer can delete a start key.
+Restoring stale quorum data can also defeat exclusion. The profile
+does not fence ongoing I/O, transfer a seL4 capability, coordinate CRL
+replication or guarantee exactly-once side effects.

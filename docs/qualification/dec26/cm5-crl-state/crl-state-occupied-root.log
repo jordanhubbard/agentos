@@ -1,0 +1,1 @@
+checkpoint rejected !strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")

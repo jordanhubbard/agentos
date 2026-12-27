@@ -3206,6 +3206,17 @@ control of the path. Restoring old files or omitting the variable can
 undo rollback protection. Operators own freshness and offline recovery.
 Synchronous writes can stall the worker or prevent acknowledgement.
 
+The [combined admission tests](qualification/dec27/cm5-combined/)
+use a separate policy directory for the coordinator and each worker.
+The coordinator trusts the issuer, the etcd quorum and its history,
+etcdctl, its own credential directory and the sole authorized writer
+of each start key. The roster name and checksum domain distinguish
+local and synchronized list delivery before the coordinator requests
+a start. Quorum admission limits cooperative starts per epoch. It
+cannot stop an old owner. Fence all old processes and device access
+before regrant. Neither a timeout nor a worker acknowledgement proves
+fencing. The Linux quorum test and Arm cold boots are separate labs.
+
 The [Arm cold boot test](qualification/dec26/cm5-arm-disk/) gives
 each worker guest write access to one disposable ext4 volume through
 the existing blk_virt and VMM path. The host creates, assigns and reads
