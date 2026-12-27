@@ -3235,9 +3235,16 @@ validation/2. After both seals it records the local decision for the
 resource instance, service port and epoch. The local signal is a file
 in the private per-run directory. The arbiter, destination start and
 both resource grants require a first-version ready decision. A missing
-or quarantined decision keeps both resources sealed. The validator is
-trusted to use compare-and-swap and never delete its key. Role permissions
-alone do not impose that discipline. The root operator retains full access.
+or quarantined decision keeps both resources sealed. In the
+[credential retirement trial](qualification/dec27/validator-retirement/)
+the host revokes the validator role after recording the decision. Before
+advancing it requires denied put and delete operations, then a linearizable
+read of the original unleased key at its transaction's creation and
+modification revision. Version one alone cannot detect recreation. The
+validator remains trusted until revocation. A compromised supervisor,
+arbiter or root administrator can bypass the host sequencing checks.
+Loss before retirement requires independent review of credential state
+and the original decision. A missing reply is never permission to retry.
 The two quorums can disagree after a crash. Failures can leave zero
 running guests or a remote writer grant without a running guest.
 In the [post-grant retirement trial](qualification/dec26/grant-retirement/)

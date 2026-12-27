@@ -228,10 +228,16 @@ pub(super) fn same_profile(pairs: &[PathBuf]) -> Result<Option<String>> {
     let mut previous = None;
     let mut baseline = None;
     let mut timing = None;
+    let mut retirement = None;
     let mut inputs = None;
     for (dir, text) in pairs.iter().step_by(2).zip(&manifests) {
         let rows = events(dir)?;
         let current_timing = voter_timing(&rows)?;
+        let retired = validator_retired(&rows)?;
+        ensure!(
+            *retirement.get_or_insert(retired) == retired,
+            "mixed validator retirement policies"
+        );
         ensure!(
             *timing.get_or_insert(current_timing) == current_timing,
             "mixed live voter timing"
@@ -486,6 +492,103 @@ fn admission(rows: &[Value]) -> Result<()> {
     Ok(())
 }
 
+// A fresh validator must lose both ways of replacing the decision before
+// ownership can move. Historical reports lack all three indicators.
+fn validator_retired(rows: &[Value]) -> Result<bool> {
+    let evidence: Vec<_> = rows
+        .iter()
+        .enumerate()
+        .filter(|(_, v)| {
+            v["principal"] == "validator"
+                && (v["denied"] == json!(["put", "validation/2", "stale"])
+                    || v["denied"] == json!(["del", "validation/2"]))
+        })
+        .collect();
+    let claimed = rows
+        .iter()
+        .any(|r| r["phase"] == "remote-replay" && r.get("validator_retired").is_some());
+    if !claimed
+        && evidence.is_empty()
+        && !rows
+            .iter()
+            .any(|r| r["phase"] == "validation" && r.get("retirement").is_some())
+    {
+        return Ok(false);
+    }
+    let validation = one(rows, "validation", None)?;
+    let proof = &validation["retirement"];
+    let commit = number(&proof["commit"])?;
+    let seal = rows
+        .iter()
+        .rposition(|v| v["phase"] == "live-barrier" && v["reply"] == "sealed")
+        .context("missing seal")?;
+    let approved = rows
+        .iter()
+        .position(|v| v["phase"] == "validation")
+        .unwrap();
+    ensure!(
+        one(rows, "remote-replay", None)?["validator_retired"] == true
+            && commit > 0
+            && number(&proof["cluster"])? > 0
+            && number(&proof["observed"])? >= commit
+            && evidence.len() == 2
+            && seal < evidence[0].0
+            && evidence[0].1["denied"][0] == "put"
+            && evidence[1].1["denied"][0] == "del"
+            && evidence[1].0 < approved,
+        "invalid validator retirement"
+    );
+    Ok(true)
+}
+
+#[test]
+fn replay_validator_retirement() -> Result<()> {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../docs/qualification/dec27/validator-retirement/ordinary");
+    let row = serde_json::from_slice(&fs::read(dir.join("transfer.json"))?)?;
+    check(&dir, &dir.join("guest"), &row)?;
+    let rows = events(&dir)?;
+    ensure!(validator_retired(&rows)?);
+    let approval = rows
+        .iter()
+        .position(|r| r["phase"] == "validation")
+        .unwrap();
+    for verb in ["put", "del"] {
+        let i = rows
+            .iter()
+            .position(|r| {
+                r["principal"] == "validator"
+                    && r["denied"][0] == verb
+                    && r["denied"][1] == "validation/2"
+            })
+            .unwrap();
+        let mut bad = rows.clone();
+        bad.swap(i, approval);
+        ensure!(validator_retired(&bad).is_err());
+        bad.swap(i, approval);
+        bad.remove(i);
+        ensure!(validator_retired(&bad).is_err());
+        let mut bad = rows.clone();
+        bad.push(rows[i].clone());
+        ensure!(validator_retired(&bad).is_err());
+    }
+    let mut bad = rows.clone();
+    bad[approval]["retirement"]["observed"] = json!(0);
+    ensure!(validator_retired(&bad).is_err());
+    let mut bad = rows.clone();
+    bad[approval].as_object_mut().unwrap().remove("retirement");
+    ensure!(validator_retired(&bad).is_err());
+    let mut bad = rows.clone();
+    bad.iter_mut()
+        .find(|r| r["phase"] == "remote-replay")
+        .unwrap()
+        .as_object_mut()
+        .unwrap()
+        .remove("validator_retired");
+    ensure!(validator_retired(&bad).is_err());
+    Ok(())
+}
+
 fn refusals(rows: &[Value], id: &str) -> Result<()> {
     let resources = one(rows, "both-running", None)?;
     let port = number(&resources["port_reserved"])?;
@@ -563,6 +666,7 @@ fn validate(
     );
 
     admission(rows)?;
+    validator_retired(rows)?;
     refusals(rows, id)?;
     settlement(rows)?;
     // Older transfers predate this gate. Once either half records it

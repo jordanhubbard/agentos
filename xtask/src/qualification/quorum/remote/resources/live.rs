@@ -342,15 +342,193 @@ fn validation(run: &Run, links: &Links, store: &Cluster, ready: bool, apply: boo
         "put validation/2 {id}-2-{port}-{decision}\n\nget validation/2\n"
     )?;
     input.rewind()?;
-    let mut child =
-        run.launch_input(store.ctl("validator").arg("txn"), label, input.into(), true)?;
+    let mut command = store.ctl("validator");
+    command.arg("txn");
+    if apply {
+        command.args(["-w", "json"]);
+    }
+    let mut child = run.launch_input(&mut command, label, input.into(), true)?;
     child.finish(10)?;
     let result = fs::read_to_string(run.dir.join(format!("{label}.log")))?;
+    let mut event =
+        json!({"phase":label,"decision":decision,"instance":id,"port":port,"applied":apply});
+    if !apply {
+        ensure!(
+            result.lines().next() == Some("FAILURE"),
+            "unexpected validation replay"
+        );
+        return run.event(event);
+    }
+    let txn: Value = serde_json::from_str(&result)?;
+    ensure!(txn["succeeded"] == true, "validation not committed");
+    if !ready {
+        // Exercise the conflicting compare while the credential still works.
+        validation(run, links, store, true, false)?;
+    }
+    output(
+        store
+            .ctl("root")
+            .args(["user", "revoke-role", "validator", "validator"]),
+    )?;
+    for args in [
+        &["put", "validation/2", "stale"][..],
+        &["del", "validation/2"],
+    ] {
+        roles::deny(run, store, "validator", args)?;
+    }
+    let read: Value = serde_json::from_str(&output(store.ctl("root").args([
+        "get",
+        "validation/2",
+        "--consistency=l",
+        "-w",
+        "json",
+    ]))?)?;
+    event["retirement"] = check_retirement(&txn, &read, &format!("{id}-2-{port}-{decision}"))?;
+    run.event(event)
+}
+
+// Version one alone also describes a deleted and recreated decision.
+fn check_retirement(txn: &Value, read: &Value, expected: &str) -> Result<Value> {
+    let header = &txn["header"];
+    let commit = header["revision"].as_u64().context("validation commit")?;
+    let cluster = header["cluster_id"]
+        .as_u64()
+        .context("validation cluster")?;
+    let observed = read["header"]["revision"]
+        .as_u64()
+        .context("validation snapshot")?;
+    let kv = &read["kvs"][0];
     ensure!(
-        result.lines().next() == Some(if apply { "SUCCESS" } else { "FAILURE" }),
-        "unexpected validation result"
+        txn["succeeded"] == true
+            && commit > 0
+            && cluster > 0
+            && read["header"]["cluster_id"] == cluster
+            && observed >= commit
+            && read["count"] == 1
+            && read["kvs"].as_array().is_some_and(|v| v.len() == 1)
+            && kv["version"] == 1
+            && kv["create_revision"] == commit
+            && kv["mod_revision"] == commit
+            && kv.get("lease").is_none_or(|v| v == 0)
+            && kv["key"] == openssl::base64::encode_block(b"validation/2")
+            && kv["value"] == openssl::base64::encode_block(expected.as_bytes()),
+        "validation changed before credential retirement"
     );
-    run.event(json!({"phase":label,"decision":decision,"instance":id,"port":port,"applied":apply}))
+    Ok(json!({"cluster":cluster,"commit":commit,"observed":observed}))
+}
+
+#[test]
+fn retirement_pins_original_validation() -> Result<()> {
+    let header = json!({"revision":12,"cluster_id":123});
+    let txn = json!({"succeeded":true,"header":header});
+    let read = json!({"header":header,"count":1,"kvs":[{
+        "key":openssl::base64::encode_block(b"validation/2"),
+        "value":openssl::base64::encode_block(b"example"),
+        "version":1,"create_revision":12,"mod_revision":12
+    }]});
+    let check = |r: &Value| check_retirement(&txn, r, "example");
+    ensure!(check(&read)?["commit"] == 12);
+    let mut later = read.clone();
+    later["header"]["revision"] = json!(14);
+    ensure!(check(&later)?["observed"] == 14);
+    // Delete and put the identical bytes again at version one.
+    for field in ["mod_revision", "create_revision"] {
+        later["kvs"][0][field] = json!(14);
+    }
+    ensure!(check(&later).is_err());
+    for (pointer, value) in [
+        ("/header/revision", json!(11)),
+        ("/header/cluster_id", json!(321)),
+        ("/kvs/0/key", json!("wrong")),
+        ("/kvs/0/value", json!("wrong")),
+        ("/kvs/0/version", json!(2)),
+        ("/kvs/0/mod_revision", json!(11)),
+        ("/kvs/0/create_revision", json!(11)),
+        ("/count", json!(0)),
+        ("/kvs", json!([])),
+        ("/kvs", json!([read["kvs"][0], read["kvs"][0]])),
+    ] {
+        let mut bad = read.clone();
+        *bad.pointer_mut(pointer).unwrap() = value;
+        ensure!(check(&bad).is_err(), "accepted {pointer}");
+    }
+    let mut leased = read.clone();
+    leased["kvs"][0]["lease"] = json!(2);
+    ensure!(check(&leased).is_err());
+    ensure!(check_retirement(&Value::Null, &read, "example").is_err());
+    ensure!(check_retirement(
+        &json!({"succeeded":false,"header":header}),
+        &read,
+        "example"
+    )
+    .is_err());
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires three private etcd voters and AOS_RESOURCE_FENCE=live"]
+fn recreated_validation_is_not_the_original() -> Result<()> {
+    ensure!(live_mode(), "use live permissions");
+    let temp = private_dir().tempdir()?;
+    let run = Run {
+        root: temp.path().to_owned(),
+        dir: temp.path().to_owned(),
+        start: Instant::now(),
+    };
+    let mut users = USERS.to_vec();
+    users.push("validator");
+    let store = Cluster::bootstrap(&run, "retirement-test", false, &users)?;
+    permissions(&store, true)?;
+    let value = "retirement-test-2-4096-quarantine";
+    let mut input = tempfile::tempfile()?;
+    writeln!(
+        input,
+        "version(\"validation/2\") = \"0\"\n\nput validation/2 {value}\n\nget validation/2\n"
+    )?;
+    input.rewind()?;
+    let txn: Value = serde_json::from_str(&output(
+        store
+            .ctl("validator")
+            .args(["txn", "-w", "json"])
+            .stdin(input),
+    )?)?;
+    let read = || -> Result<Value> {
+        Ok(serde_json::from_str(&output(store.ctl("root").args([
+            "get",
+            "validation/2",
+            "--consistency=l",
+            "-w",
+            "json",
+        ]))?)?)
+    };
+    let original = read()?;
+    check_retirement(&txn, &original, value)?;
+    ensure!(output(store.ctl("validator").args(["del", "validation/2"]))? == "1");
+    ensure!(output(store.ctl("validator").args(["put", "validation/2", value]))? == "OK");
+    output(
+        store
+            .ctl("root")
+            .args(["user", "revoke-role", "validator", "validator"]),
+    )?;
+    roles::deny(&run, &store, "validator", &["del", "validation/2"])?;
+    let replaced = read()?;
+    let old = &original["kvs"][0];
+    let new = &replaced["kvs"][0];
+    ensure!(
+        new["version"] == 1
+            && old["value"] == new["value"]
+            && new["create_revision"].as_u64().context("new revision")?
+                > old["create_revision"].as_u64().context("old revision")?
+    );
+    ensure!(
+        check_retirement(&txn, &replaced, value).is_err(),
+        "accepted recreated decision"
+    );
+    println!(
+        "{}",
+        json!({"original":old,"recreated":new,"rejected":true})
+    );
+    Ok(())
 }
 
 pub(super) fn check_quarantine(
@@ -364,13 +542,6 @@ pub(super) fn check_quarantine(
         !links.dir.join("validated").try_exists()?,
         "unexpected receiver validation"
     );
-    validation(run, links, store, true, false)?;
-    output(
-        store
-            .ctl("root")
-            .args(["user", "revoke-role", "validator", "validator"]),
-    )?;
-    roles::deny(run, store, "validator", &["put", "validation/2", "stale"])?;
     let decision = output(store.ctl("root").args([
         "get",
         "validation/2",
@@ -485,7 +656,7 @@ pub(super) fn replay(run: &Run) -> Result<Value> {
         run.dir.join("transfer.json"),
         serde_json::to_vec_pretty(&row)?,
     )?;
-    run.event(json!({"phase":"remote-replay","source_admission":true,"voter_watch":true,"paired_settlement":true,"peer_watch":true,"instance":row["instance"],"evidence":path.file_name(),"cut":row["cut"],
+    run.event(json!({"phase":"remote-replay","validator_retired":true,"source_admission":true,"voter_watch":true,"paired_settlement":true,"peer_watch":true,"instance":row["instance"],"evidence":path.file_name(),"cut":row["cut"],
         "transfer_us":row["live"]["transfer_us"],"stop_us":row["final_stop"]["through_dispatch_max_us"],
         "application_us":row["application_us"],"deadline":row["live"]["under_limit"]==true && row["under_limit"]==true}))?;
     Ok(row)
