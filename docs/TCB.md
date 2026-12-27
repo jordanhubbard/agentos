@@ -2954,6 +2954,16 @@ contain secrets or control sequences and must never authorize a grant.
 Use a separate management instance for each machine and stage. Never
 connect a tenant serial console or the cluster quorum to this instance.
 
+The [integrated QEMU diagnostics](qualification/dec27/integration/)
+trust llvm-objcopy to remove debug information from the staged PC99
+Full HD survivor module. The original developer ELF stays local. Boot
+and rejection tests exercise the packaged module. Provisioning pins
+the new disk and ESP separately from the cluster inputs. The EFI
+rehearsal checks one reviewed kit manifest. Management profile
+`compact` accepts the corresponding writer and installed disk hashes
+only. This profile does not authorize a physical write or grant cluster
+membership. Keep the automatic writer inside the disposable QEMU lab.
+
 The [management collector](qualification/dec26/management-capture/)
 counts locally overwritten diagnostic bytes within one VM boot.
 It cannot see data lost before capture or authenticate the target.

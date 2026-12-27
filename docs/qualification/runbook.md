@@ -2345,8 +2345,13 @@ cluster.
 
 For [EFI and SSH qualification](dec26/efi-management/), set
 `MGMT_PROFILE=release09` only with the raw install.img from the exact
-reviewed diagnostic kit. Leave it unset for the legacy compressed
-writer. Both are automatic writers for disposable QEMU files only.
+reviewed v0.9.0 kit. The [combined diagnostic build](dec27/integration/)
+packages the Full HD survivor without root module debug sections and
+uses `MGMT_PROFILE=compact` with its own reviewed raw writer. A fresh
+kit can have a different GPT identity and receipt. Check its manifest
+against the specific enrollment before the EFI steps. Leave the profile
+unset for the legacy compressed writer. All automatic writers are for
+disposable QEMU files only.
 
 With ARM_INPUTS set, run `make qualification-pi-sdk` to check the
 standalone board tools against a conflicting SDK path. SEL4_SDK

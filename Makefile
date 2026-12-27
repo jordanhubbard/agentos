@@ -1337,6 +1337,18 @@ test-guest-scheduling-host:
 	@$(BUILD_TMP_DIR)/test_guest_scheduling
 	$(CC) -DAGENTOS_CM5_WORKER_SPLIT=1 -std=c11 -Wall -Wextra -Werror -I tests/platform/scheduling-stubs -I platform/include -iquote kernel/agentos-root-task/include tests/platform/test_guest_scheduling.c -o $(BUILD_TMP_DIR)/test_guest_scheduling_cm5
 	@$(BUILD_TMP_DIR)/test_guest_scheduling_cm5
+	$(CC) -DAGENTOS_SOURCE_REFILLS=1 -std=c11 -Wall -Wextra -Werror -I tests/platform/scheduling-stubs -I platform/include -iquote kernel/agentos-root-task/include tests/platform/test_guest_scheduling.c -o $(BUILD_TMP_DIR)/test_guest_scheduling_source
+	@$(BUILD_TMP_DIR)/test_guest_scheduling_source
+	@set -eu; log="$(BUILD_TMP_DIR)/guest-schedule-conflict.log"; \
+	for pair in 'SOURCE_REFILLS CM5_WORKER_SPLIT' 'SOURCE_REFILLS RECEIVER_REFILLS' \
+	            'SOURCE_REFILLS RECEIVER_SHORT_VCPU' 'CM5_WORKER_SPLIT RECEIVER_REFILLS'; do \
+		set -- $$pair; \
+		if $(CC) -DAGENTOS_$$1=1 -DAGENTOS_$$2=1 -std=c11 -fsyntax-only \
+		    -I tests/platform/scheduling-stubs -I platform/include -iquote kernel/agentos-root-task/include \
+		    tests/platform/test_guest_scheduling.c >"$$log" 2>&1; then echo "accepted $$pair"; exit 1; fi; \
+		grep -Fq 'Conflicting guest schedules' "$$log" || { cat "$$log"; exit 1; }; \
+		echo "PASS: rejected $$pair"; \
+	done
 	$(CC) -DAGENTOS_RECEIVER_REFILLS=1 -std=c11 -Wall -Wextra -Werror -I tests/platform/scheduling-stubs -I platform/include -iquote kernel/agentos-root-task/include tests/platform/test_guest_scheduling.c -o $(BUILD_TMP_DIR)/test_guest_scheduling_refill
 	@$(BUILD_TMP_DIR)/test_guest_scheduling_refill
 	$(CC) -DAGENTOS_RECEIVER_REFILLS=1 -DAGENTOS_RECEIVER_GUEST40=1 -std=c11 -Wall -Wextra -Werror -I tests/platform/scheduling-stubs -I platform/include -iquote kernel/agentos-root-task/include tests/platform/test_guest_scheduling.c -o $(BUILD_TMP_DIR)/test_guest_scheduling_guest40

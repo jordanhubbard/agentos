@@ -25,6 +25,12 @@
 #define AOS_GUEST_SCHED_SCRATCH_BASE 606u
 #define AOS_GUEST_SCHED_MANAGER_BITS 10u
 #define AOS_GUEST_SCHED_PRIORITY 150u
+/* Both scheduling authorities must reject mixed lab profiles, including
+ * direct compiler overrides that bypass the board Makefile. */
+#if defined(AGENTOS_SOURCE_REFILLS) && (defined(AGENTOS_RECEIVER_REFILLS) || \
+    defined(AGENTOS_RECEIVER_SHORT_VCPU) || defined(AGENTOS_CM5_WORKER_SPLIT))
+#error Conflicting guest schedules
+#endif
 /* QEMU handoff lab only. Emit the effective constants in each scheduling
  * authority so the host can reject a stale or differently built peer. */
 #if defined(AGENTOS_RECEIVER_GUEST10) || defined(AGENTOS_SOURCE_REFILLS)
@@ -66,7 +72,8 @@
 /* Private QEMU profiles redistribute only the primary pair's half core.
  * The second guest and any execution runners retain their own budgets. */
 #ifdef AGENTOS_CM5_WORKER_SPLIT
-#if defined(AGENTOS_RECEIVER_GUEST40) || defined(AGENTOS_RECEIVER_SHORT_VCPU)
+#if defined(AGENTOS_RECEIVER_GUEST40) || defined(AGENTOS_RECEIVER_SHORT_VCPU) || \
+    defined(AGENTOS_RECEIVER_REFILLS)
 #error Conflicting guest schedules
 #endif
 #define AOS_PRIMARY_MONITOR_BUDGET_US 15000u

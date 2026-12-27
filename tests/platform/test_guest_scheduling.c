@@ -47,9 +47,11 @@ seL4_Error seL4_SchedControl_ConfigureFlags(seL4_CPtr control, seL4_CPtr sc,
 #else
     assert(budget == 25000 && period == 100000 && !badge && !flags);
 #endif
-#ifdef AGENTOS_RECEIVER_REFILLS
+#if defined(AGENTOS_RECEIVER_REFILLS) || defined(AGENTOS_SOURCE_REFILLS)
+    assert(AOS_GUEST_SC_BITS == 10u);
     assert(extra == 56);
 #else
+    assert(AOS_GUEST_SC_BITS == 7u);
     assert(!extra);
 #endif
     configured++;

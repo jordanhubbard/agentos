@@ -642,6 +642,12 @@ fn profile(name: Option<&std::ffi::OsStr>) -> Result<Profile> {
             writer: "4ed34476f944d13c053575057e225c1ef88fdf638ee97e2fc2758e2c734f31a6",
             pc99: "c77ffbca6e47a35f6e6863ba04244146817ea21ef4e13aa5e490ee99dfd45b01",
         }),
+        Some(value) if value == "compact" => Ok(Profile {
+            name: "compact",
+            compressed: None,
+            writer: "831944365d3cb6050afa56a0200eac77ef84acdb17e82b702ffa704263552ede",
+            pc99: "96cf2c8abd6a48794d6fd4d7f0b8e431dead5a8825a3f7b14339cfc52f1daa9a",
+        }),
         _ => anyhow::bail!("unknown MGMT_PROFILE"),
     }
 }
@@ -684,6 +690,12 @@ fn stage_writer(dir: &Path, writer: &Path, profile: &Profile) -> Result<()> {
 fn writer_admission() -> Result<()> {
     let legacy = profile(None)?;
     let release = profile(Some("release09".as_ref()))?;
+    let compact = profile(Some("compact".as_ref()))?;
+    assert!(compact.compressed.is_none());
+    for prior in [&legacy, &release] {
+        assert_ne!(compact.writer, prior.writer);
+        assert_ne!(compact.pc99, prior.pc99);
+    }
     assert!(legacy.compressed.is_some() && release.compressed.is_none());
     assert_ne!(legacy.pc99, release.pc99);
     for name in ["", "release", "admission"] {
@@ -694,7 +706,7 @@ fn writer_admission() -> Result<()> {
     fs::write(&input, b"corrupt writer")?;
     let link = source.path().join("symlink");
     std::os::unix::fs::symlink(&input, &link)?;
-    for p in [&legacy, &release] {
+    for p in [&legacy, &release, &compact] {
         let scratch = tempfile::tempdir()?;
         let dir = scratch.path();
         assert!(stage_writer(dir, &link, p).is_err());

@@ -78,12 +78,22 @@ const RELEASE_DESKTOP: PcPin = PcPin {
     fat: "67553deef2ff2c8ea1a89fde9fe80f8b4cdb79adb58784156dbad669a23f174f",
 };
 
+// Full HD survivor with the debug sections removed from the GRUB
+// module only. Like the release profile, this grants no cluster role.
+const COMPACT_DESKTOP: PcPin = PcPin {
+    profile: PcMedia::Survive,
+    disk: "f243496e97fb36e0fbe2f80ceaa6874e8139ecb2cbe7e297a622530789dfb151",
+    fat: "f4c25dda445182522d56bb428b625b9ba01d49c35166ec8012bddaed0e20f0f9",
+};
+
 fn provision_pins() -> impl Iterator<Item = &'static PcPin> {
-    PC_PINS.iter().chain(std::iter::once(&RELEASE_DESKTOP))
+    PC_PINS.iter().chain([&RELEASE_DESKTOP, &COMPACT_DESKTOP])
 }
 
 fn desktop_fat(digest: &str) -> bool {
-    matches!(digest, DESKTOP_FAT | REFRESHED_DESKTOP) || digest == RELEASE_DESKTOP.fat
+    matches!(digest, DESKTOP_FAT | REFRESHED_DESKTOP)
+        || digest == RELEASE_DESKTOP.fat
+        || digest == COMPACT_DESKTOP.fat
 }
 const PC_PINS: &[PcPin] = &[
     PcPin {
@@ -665,11 +675,15 @@ mod tests {
     }
     #[test]
     fn release_desktop_is_provisioning_only() {
-        assert!(desktop_fat(RELEASE_DESKTOP.fat));
-        assert!(!desktop_fat(RELEASE_DESKTOP.disk));
-        assert!(!PC_PINS.iter().any(|p| p.disk == RELEASE_DESKTOP.disk));
-        assert!(pc_profile(RELEASE_DESKTOP.fat) == Some(PcMedia::Survive));
-        assert!(!accepted_partition(false, RELEASE_DESKTOP.fat));
+        for pin in [&RELEASE_DESKTOP, &COMPACT_DESKTOP] {
+            assert!(desktop_fat(pin.fat));
+            assert!(!desktop_fat(pin.disk));
+            assert!(!PC_PINS
+                .iter()
+                .any(|p| p.disk == pin.disk || p.fat == pin.fat));
+            assert!(pc_profile(pin.fat) == Some(PcMedia::Survive));
+            assert!(!accepted_partition(false, pin.fat));
+        }
     }
     #[test]
     fn service_and_foundation_are_pc_only() {
