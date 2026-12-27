@@ -540,6 +540,11 @@ fn run_stage(repo: &Path, out: &Path, dir: &Path, stage: &str, other: &str) -> R
         }
     }
     let capture = capture_status(&client)?;
+    let snapshot = console_snapshot(&client, &capture)?;
+    ensure!(
+        snapshot.starts_with(&fs::read(out.join(format!("{stage}.console")))?),
+        "snapshot lost verified {stage} console prefix"
+    );
     ensure!(
         capture == json!({"rotations":0,"target_start":0,"discarded_bytes":0}),
         "unexpected rotation in short {stage} session"
@@ -575,7 +580,7 @@ fn run_stage(repo: &Path, out: &Path, dir: &Path, stage: &str, other: &str) -> R
     fs::write(
         out.join(format!("{stage}.json")),
         serde_json::to_vec_pretty(
-            &json!({"role":stage,"identity":identity,"port":port,"marker":marker,"capture":capture,"wrong_key_denied":true,"reverse_forward_denied":true,"wrong_host_denied":true,"revoked":true,"replay_denied":true,"elapsed_ms":start.elapsed().as_millis()}),
+            &json!({"role":stage,"identity":identity,"port":port,"marker":marker,"capture":capture,"snapshot_bytes":snapshot.len(),"wrong_key_denied":true,"reverse_forward_denied":true,"wrong_host_denied":true,"revoked":true,"replay_denied":true,"elapsed_ms":start.elapsed().as_millis()}),
         )?,
     )?;
     Ok(())
@@ -789,6 +794,28 @@ fn capture_status(client: &Client) -> Result<serde_json::Value> {
     Ok(serde_json::from_str(&text)?)
 }
 
+fn console_snapshot(client: &Client, expected: &serde_json::Value) -> Result<Vec<u8>> {
+    let reply = client.noninteractive(&client.key, "aos-capture", &[])?;
+    ensure!(
+        reply.status.success(),
+        "snapshot failed: {}",
+        String::from_utf8_lossy(&reply.stderr)
+    );
+    let mut parts = reply.stdout.splitn(2, |b| *b == b'\n');
+    let header: serde_json::Value = serde_json::from_slice(parts.next().unwrap())?;
+    let body = parts
+        .next()
+        .ok_or_else(|| anyhow::anyhow!("missing payload"))?;
+    let id = client.command("cat /proc/sys/kernel/random/boot_id")?;
+    ensure!(
+        body.len() <= 2 << 20
+            && header
+                == json!({"schema":1,"boot_id":id.trim(),"length":body.len(),"capture":expected}),
+        "wrong snapshot metadata"
+    );
+    Ok(body.to_vec())
+}
+
 // Send opaque diagnostic bytes to the same virtio port used by the
 // installer. Read back without a PTY so CR, NUL and escapes survive.
 fn exercise_capture(client: &Client, image: &Path) -> Result<()> {
@@ -832,9 +859,11 @@ fn exercise_capture(client: &Client, image: &Path) -> Result<()> {
             "incorrect retained console at byte {end}, received {}",
             raw.stdout.len()
         );
-        println!("capture verified through byte {end} {expected}");
+        ensure!(console_snapshot(client, &expected)? == data[lost..end]);
+        println!("snapshot verified through byte {end} {expected}");
         Ok(())
     };
+    ensure!(console_snapshot(client, &capture_status(client)?)?.is_empty());
     let mut socket = connect()?;
     socket.write_all(&data[..SEGMENT])?;
     verify(SEGMENT)?;
@@ -842,7 +871,46 @@ fn exercise_capture(client: &Client, image: &Path) -> Result<()> {
     verify(SEGMENT + 1)?;
     drop(socket);
     let mut socket = connect()?;
-    socket.write_all(&data[SEGMENT + 1..])?;
+    socket.write_all(&data[SEGMENT + 1..2 * SEGMENT])?;
+    verify(2 * SEGMENT)?;
+    socket.write_all(&data[2 * SEGMENT..])?;
+    verify(data.len())?;
+    drop(socket);
+    for (modify, restore) in [
+        ("mv /run/previous /run/saved", "mv /run/saved /run/previous"),
+        (
+            "mv /run/capture.json /run/saved",
+            "mv /run/saved /run/capture.json",
+        ),
+        (
+            "mv /run/target /run/saved && dd if=/dev/zero of=/run/target bs=4096 count=257",
+            "mv -f /run/saved /run/target",
+        ),
+        (
+            "mv /run/previous /run/saved && echo x >/run/previous",
+            "mv -f /run/saved /run/previous",
+        ),
+        (
+            "mv /run/capture.json /run/saved && echo '{}' >/run/capture.json",
+            "mv -f /run/saved /run/capture.json",
+        ),
+        (
+            "mv /run/target /run/saved && ln -s /run/previous /run/target",
+            "rm /run/target && mv /run/saved /run/target",
+        ),
+    ] {
+        client.command(modify)?;
+        let denied = client.noninteractive(&client.key, "aos-capture", &[])?;
+        ensure!(
+            denied.status.code() == Some(1)
+                && denied.stdout.is_empty()
+                && String::from_utf8_lossy(&denied.stderr)
+                    .contains("no consistent console snapshot"),
+            "invalid snapshot was not refused"
+        );
+        client.command(restore)?;
+    }
+    println!("six invalid snapshots refused without output");
     verify(data.len())
 }
 

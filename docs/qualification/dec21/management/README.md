@@ -135,6 +135,10 @@ In builds with [capture accounting](../../dec26/management-capture/),
 read `cat /run/capture.json` to check for overwritten history. If
 the report is absent, treat the offset as unknown. A silent connection
 cannot distinguish a hung board from a disconnected cable.
+To export the retained bytes and offsets in one SSH command, use
+[`aos-capture`](../../dec26/management-snapshot/) from a build with
+snapshot support. Disable the PTY and redirect output to a private file.
+
 For arm-runtime only, on a fresh boot after UART readiness, use
 `aos-node 1 status`. Use exactly one operator and the next sequence
 for each valid frame, including a policy denial. The
