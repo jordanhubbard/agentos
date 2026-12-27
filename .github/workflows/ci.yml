@@ -1228,7 +1228,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends nbdkit nbdkit-plugin-dev libnbd-dev libssl-dev
-          make GUEST_OS=none test-epoch-replica test-epoch-identity test-epoch-owner
+          make GUEST_OS=none test-epoch-replica test-epoch-identity test-epoch-owner test-epoch-lost-ack
 
   # ---------------------------------------------------------------------------
   # E8-S4: xtask build check — verify the task runner itself compiles cleanly

@@ -1,0 +1,5 @@
+Linux 7.0.0-48-generic x86_64
+cc (Ubuntu 15.2.0-16ubuntu1) 15.2.0
+cargo 1.98.0 (797e8a9bc 2026-08-05)
+nbdkit 1.46.2
+libnbd 1.24.2

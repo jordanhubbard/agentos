@@ -492,9 +492,17 @@ qualification-guest-fence-loss:
 qualification-replica-tools: qualification-storage-tools
 	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -shared -fPIC -pthread -DAOS_LIVE_REPLICA tests/platform/epoch_provider.c -lnbd -lcrypto -o $(BUILD_TMP_DIR)/remote-provider.so
 
-test-epoch-replica: qualification-replica-tools
+.PHONY: epoch-replica-clients test-epoch-lost-ack
+epoch-replica-clients: qualification-replica-tools
 	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -shared -fPIC tests/platform/epoch_late_filter.c -o $(BUILD_TMP_DIR)/epoch-late.so
 	$(CC) -std=c11 -O2 -Wall -Wextra -Werror tests/platform/test_epoch_replica.c -lnbd -o $(BUILD_TMP_DIR)/test-epoch-replica
+
+test-epoch-lost-ack: epoch-replica-clients
+	@set -eu; name=cmd_test::qualification::handoff::checkpoint::volume::epoch::lost_ack_blocks_owner; \
+	report=$$(AOS_EPOCH_TOOLS="$(abspath $(BUILD_TMP_DIR))" cargo test --locked -p xtask --lib -- --ignored --exact "$$name" --nocapture) || { printf '%s\n' "$$report"; exit 1; }; \
+	printf '%s\n' "$$report"; printf '%s\n' "$$report" | grep -Fqx "test $$name ... ok"
+
+test-epoch-replica: epoch-replica-clients
 	@set -eu; d=$$(mktemp -d /var/tmp/aos-replica.XXXXXXXX); trap 'rm -rf -- "$$d"' EXIT; \
 		cd "$$d"; timeout -k 5 90 "$(abspath $(BUILD_TMP_DIR))/test-epoch-replica" "$(abspath $(BUILD_TMP_DIR))/remote-provider.so" "$(abspath $(BUILD_TMP_DIR))/epoch-provider.so" "$(abspath $(BUILD_TMP_DIR))/epoch-late.so"
 

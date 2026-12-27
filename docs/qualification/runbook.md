@@ -483,7 +483,10 @@ be exercised by the local board harness.
 In the live replica lab, treat a transport timeout as an ambiguous
 write. The [stalled-provider tests](dec26/replica-stall/) cover a
 remote change after the local error. A free gate permits inspection.
-It cannot prove that the remote request stopped.
+It cannot prove that the remote request stopped. The
+[lost reply test](dec27/replica-lost-ack/) kills the local writer after
+the remote file changed. Even a surviving provider with an open client
+must refuse reads, flushes and later writes while the marker exists.
 
 1. Keep both workloads paused and withhold storage and network grants.
    Check the provider log for the affected offset and preserve
