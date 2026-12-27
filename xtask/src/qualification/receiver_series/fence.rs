@@ -801,7 +801,12 @@ fn validate(
             && row["ownership_replayed"] == true
             && matches!(
                 row["receiver_period"].as_str(),
-                Some("seven-net20" | "seven-net20-guest36" | "seven-net20-guest36-blk50")
+                Some(
+                    "seven-net20"
+                        | "seven-net20-guest36"
+                        | "seven-net20-guest36-blk50"
+                        | "seven-net10-guest36"
+                )
             )
             && row["receiver_cpu"].is_object(),
         "wrong live profile"

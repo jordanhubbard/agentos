@@ -798,6 +798,14 @@ placement, held write and remote grant. The host and its capture
 remain trusted. This change gives no new guest or service authority
 and establishes no physical timing guarantee.
 
+The [receiver network trial](qualification/dec27/receiver-net10/)
+configures net_pd and net_virt for 300 µs per 10 ms each instead of
+600 µs per 20 ms on the v7 QEMU guest36 profile. Both retain 3%
+of one CPU. Smaller budgets can interrupt a burst earlier. The host
+checks the two distinct service bindings in the root serial log and
+the unchanged compiled guest reservations. This assumes trusted log
+capture and gives neither service new device or memory authority.
+
 The optional seven-io10 receiver keeps the seven-guest40 split and
 changes the MCS periods for net_pd, net_virt, serial_pd, serial_virt,
 virtio_blk, blk_virt and block_pd. Each receives 100 µs per 10 ms.
