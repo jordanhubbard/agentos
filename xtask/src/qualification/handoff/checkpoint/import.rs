@@ -871,11 +871,24 @@ pub(super) fn import_stopped(
         },
         |l| l.version,
     );
-    if let Some(trial) = &live {
+    // The fenced standby can check its still-private disk while a worker
+    // hashes the prepared image. A missing standby must never skip the pin.
+    let pair_image = guest_clock::live()
+        && std::env::var_os("AOS_REMOTE_LANES").is_some()
+        && matches!(seed_stage, Some(SeedStage::Verified(_)))
+        && live.as_ref().is_some_and(|l| l.standby.is_some());
+    let mut image_times = None;
+    let check_image = |expected: &str| -> Result<()> {
         ensure!(
-            sha256_file(&run.root.join("_build/qemu_virt_aarch64/agentos.img"))? == trial.image,
+            sha256_file(&run.root.join("_build/qemu_virt_aarch64/agentos.img"))? == expected,
             "prepared receiver changed"
         );
+        Ok(())
+    };
+    if let Some(trial) = &live {
+        if !pair_image {
+            check_image(&trial.image)?;
+        }
     } else {
         build_receiver(run, false, wanted)?;
     }
@@ -922,7 +935,24 @@ pub(super) fn import_stopped(
                 &map.1,
                 &export["ram_sha256"],
             )?;
-            standby.stage(run, &dir.join("target.raw"), hash)?;
+            if pair_image {
+                let parallel = match std::env::var_os("AOS_LIVE_PARALLEL_IMAGE") {
+                    None => false,
+                    Some(mode) if mode == "1" => true,
+                    _ => bail!("expected AOS_LIVE_PARALLEL_IMAGE=1"),
+                };
+                let pin = &live.as_ref().context("missing live receiver")?.image;
+                let start = Instant::now();
+                let (disk_us, image_us) =
+                    stage_pair(parallel, || standby.check_ready(), || check_image(pin))?;
+                let times = json!({"disk_us":disk_us,"image_us":image_us,
+                    "total_us":start.elapsed().as_micros(),"parallel":parallel});
+                run.event(json!({"phase":"standby-checks","times":times,"image_pin":pin}))?;
+                image_times = Some(times);
+                standby.stage_checked(run, &dir.join("target.raw"), hash)?;
+            } else {
+                standby.stage(run, &dir.join("target.raw"), hash)?;
+            }
             staged = Some(map);
         } else if let Some(stage) = seed_stage {
             ensure!(
@@ -1928,6 +1958,9 @@ pub(super) fn import_stopped(
         receipt["fence_read"] = json!(true);
     } else if let Some(stage) = seed_stage {
         receipt["parallel_seed"] = json!(matches!(stage, SeedStage::Parallel));
+    }
+    if let Some(times) = image_times {
+        receipt["standby_checks"] = times;
     }
     if let Some(ms) = prep {
         receipt["standby_ms"] = json!(ms);
