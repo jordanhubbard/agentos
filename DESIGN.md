@@ -611,6 +611,16 @@ that result to the coordinator. The scheduler may run the same pure tile
 on another board. Native executions and coordinator credits are counted
 separately. A retry cannot establish exclusive ownership of writable state.
 
+The [native restart exercise](docs/qualification/dec27/cm5-later/)
+combines signed Ethernet with one-use etcd admission. After a coordinator
+crash the local issuer requires all old processes to be reaped and checks
+the saved work before issuing a resume epoch. The replacement provisions
+each fresh board with new keys and the number of complete maps. That
+board accepts its first assignment only for the next map. The coordinator
+revalidates checkpoint contents and dispatches the missing tiles. The
+exercise covers a cut after the first saved tile of each of six maps
+on one host. Physical fencing and independent storage remain separate.
+
 The VNET routing fixtures are two Linux kernels booted into initramfs shells.
 Their routing proof is separate from Debian/FreeBSD multi-user acceptance and
 does not establish FreeBSD VNET routing. Historical managed Debian and scoped

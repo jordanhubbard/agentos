@@ -3483,8 +3483,19 @@ the first tile and before crediting it. Linux must reap the coordinator,
 all gateways and all boards before the test issuer changes the grant.
 The checkpoint directory and separate revocation state stay on the
 same trusted filesystem. New boards receive fresh link keys. Their
-per-boot histories still start at map one. Recovery of a durable tile
+per-boot histories start at map one unless the trusted launcher
+provisions a verified completed prefix. Recovery of a durable tile
 does not exclude duplicate execution of uncommitted work.
+
+The [later-map restart lab](qualification/dec27/cm5-later/) trusts
+the local issuer to check every prior signed result and checkpoint file
+before provisioning the count of completed maps. The bootstrap channel
+and fresh signing keys have the same authority as before. A tagged
+prefix in the private slot word can select the first allowed map from
+two through six. No request on Ethernet can set this value. The parent
+starts with no ranges and requires the exact next map. It never starts
+with map six completed. Ordinary boots retain the old slot word. An
+old parent rejects a tagged bootstrap as an out-of-range slot.
 
 The [Arm cold boot test](qualification/dec26/cm5-arm-disk/) gives
 each worker guest write access to one disposable ext4 volume through

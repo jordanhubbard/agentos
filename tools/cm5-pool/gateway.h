@@ -151,9 +151,10 @@ static void board_start(void) {
 #ifdef CM5_ETHERNET
 #ifdef CM5_AUTH
   CHECK(fread(&credentials, sizeof(credentials), 1, stdin) == 1 &&
-        credentials.slot == identity.slot);
+        aos_link_boot_valid(&credentials) && credentials.slot == identity.slot);
   fclose(stdin);
   // Without authentication this would launch a child and consume sequence 1.
+  test.map = credentials.prior_maps + 1;
   test.sequence = 1;
   for (int j = 3; j <= 6; j++)
     board_frame(&test, j);
@@ -165,6 +166,19 @@ static void board_start(void) {
   expect_denial(&test);
   test.sequence = sequence;
 #ifdef CM5_AUTH
+  if (credentials.prior_maps) {
+    // Keep the four-refusal limit. Before the final map, also try END
+    // without doing work. None of these may consume sequence one.
+    int early_end = credentials.prior_maps == AOS_LINK_MAPS - 1 &&
+                    identity.slot == 5;
+    if (early_end)
+      test.map = test.count = 0;
+    else
+      test.map = credentials.prior_maps + (identity.slot % 2 ? 2 : 0);
+    expect_denial(&test);
+    puts(early_end ? "early finish denied" : "wrong initial map denied");
+    return;
+  }
   if (getenv("CM5_TEST_PADDING")) {
     // Otherwise valid one-point tile. Vary the first nonzero unused word.
     test.input[identity.slot ? AOS_LINK_WORDS - identity.slot : 1] = 1;

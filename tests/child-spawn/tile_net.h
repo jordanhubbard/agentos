@@ -32,7 +32,7 @@ static void link_attach(void)
 #ifdef CM5_AUTH
     serial_log_puts(&log_channel, "CM5_BOOTSTRAP\n");
     link_serial_read((uint8_t *)&keys, sizeof(keys));
-    if (keys.slot >= 6) fail("[child-spawn-parent] FAIL slot\n");
+    if (!aos_link_boot_valid(&keys)) fail("[child-spawn-parent] FAIL bootstrap\n");
 #endif
 }
 

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #define CM5_ETHERNET 1
+#define CM5_AUTH 1
 #include "contracts/compute_link.h"
 #include <assert.h>
 #include <stdio.h>
@@ -57,6 +58,22 @@ static void check_padding(void) {
 
 int main(void) {
   check_padding();
+  for (unsigned prior = 0; prior <= UINT8_MAX; ++prior) {
+    struct aos_link_keys keys = {.slot = 5, .prior_maps = prior};
+    assert(aos_link_boot_valid(&keys) == !prior);
+    keys.mode = AOS_LINK_RESUME;
+    assert(aos_link_boot_valid(&keys) == (prior && prior < AOS_LINK_MAPS));
+    keys.slot = 6;
+    assert(!aos_link_boot_valid(&keys));
+    if (prior >= AOS_LINK_MAPS)
+      continue;
+    struct aos_link_history h = {.map = prior};
+    for (unsigned map = 0; map <= AOS_LINK_MAPS + 1; map++)
+      if (map != prior + 1)
+        reject(&h, (struct aos_link_request){.map = map, .count = 1});
+    assert(aos_link_admit(&h, &(struct aos_link_request){.map = prior + 1, .count = 1}));
+    reject(&h, (struct aos_link_request){.map = prior, .count = 1});
+  }
   struct aos_link_history base = {0};
   struct aos_link_request r = {.map = 1, .offset = 96, .count = 96};
   assert(aos_link_admit(&base, &r));

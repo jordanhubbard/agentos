@@ -26,6 +26,7 @@ static char sock[N][108], port[8];
 static const char *keys;
 static int loss, unacked, requests, padding;
 static unsigned restored_slot = N;
+static unsigned cut_map = 1, prior_maps;
 static const char *resume_job;
 static int interrupt_job;
 #define TEST(x)                                                                \
@@ -226,10 +227,16 @@ static void verify(void) {
   build_reference();
   unsigned seen[AOS_LINK_MAPS][TILES] = {0}, retries = 0;
   if (restored_slot < N) {
-    seen[0][restored_slot] = 1;
-    TEST(matches("root.log", "{\"resume\":1,\"restored\":1,\"pending\":23}") ==
-         1);
-    TEST(matches("root.log", "\"restored\":0,\"pending\":24}") == 5);
+    for (unsigned m = 0; m < AOS_LINK_MAPS; m++) {
+      unsigned saved = m < prior_maps ? TILES : m == prior_maps;
+      char record[96];
+      snprintf(record, sizeof(record),
+               "{\"resume\":%u,\"restored\":%u,\"pending\":%u}", m + 1,
+               saved, TILES - saved);
+      TEST(matches("root.log", record) == 1);
+      for (unsigned t = 0; t < TILES; t++)
+        seen[m][t] = m < prior_maps || (m == prior_maps && t == restored_slot);
+    }
   }
   unsigned credit[AOS_LINK_MAPS][N] = {0}, discarded = 0;
   TEST(matches("root.log", "joined ") == N);
@@ -258,6 +265,10 @@ static void verify(void) {
 #ifdef CM5_AUTH
     TEST(matches(serial, "CM5_UNAUTHENTICATED") == 5u + loss);
     TEST(matches(log, "bad reply denied") == 1);
+    int early_end = prior_maps == AOS_LINK_MAPS - 1 && i == 5;
+    TEST(matches(log, "early finish denied") == (unsigned)early_end);
+    TEST(matches(log, "wrong initial map denied") ==
+         (prior_maps != 0 && !early_end));
 #endif
     TEST(matches(serial, "ATTACH client=2 vmm_slot=2") == 1);
     TEST(matches(serial, "RX delivered from net_pd") == 1);
@@ -319,7 +330,7 @@ static void verify(void) {
     fclose(f);
     int dead = loss && i == 2;
     for (unsigned j = 0; j < AOS_LINK_MAPS; j++)
-      TEST((maps[j] != 0) == (!dead || j < 4));
+      TEST((maps[j] != 0) == (j >= prior_maps && (!dead || j < 4)));
     TEST(matches(serial, AOS_LINK_RESULT) == total);
     snprintf(done, sizeof(done), AOS_LINK_DONE "%u", total);
     TEST(matches(serial, done) == (unsigned)!(dead || requests));
@@ -375,8 +386,10 @@ static void coordinator(const char *grant) {
          !setenv("CM5_CRL_STATE", "policy", 1) &&
          !setenv("CM5_PERMIT_DIR", grant, 1));
   }
-  if (interrupt_job)
-    TEST(!setenv("CM5_KILL_AFTER_SAVE", "1", 1));
+  if (interrupt_job) {
+    char map[] = {(char)('0' + cut_map), 0};
+    TEST(!setenv("CM5_KILL_AFTER_SAVE", map, 1));
+  }
   root = start("root.log", server, -1);
   unsetenv("CM5_KILL_AFTER_SAVE");
   unsetenv("CM5_TEST_HEADERS");
@@ -409,33 +422,81 @@ static void coordinator(const char *grant) {
        extra == '\n');
   fclose(f);
 }
+#ifdef CM5_NATIVE_RESTART_TEST
+static void saved_tile(FILE *wire, unsigned seq, unsigned map, unsigned off,
+                       unsigned count) {
+  capture_tile(wire, seq, map, off, count);
+  // The coordinator separately checks the job-bound checkpoint digest.
+  char path[64];
+  snprintf(path, sizeof(path), "job/map-%u-offset-%u.tile", map, off);
+  FILE *file = fopen(path, "rb");
+  uint8_t digest[32];
+  uint32_t words[AOS_LINK_WORDS];
+  TEST(file && fread(digest, sizeof(digest), 1, file) == 1 &&
+       fread(words, sizeof(*words), count, file) == count && fgetc(file) == EOF &&
+       feof(file) && !ferror(file) && !fclose(file));
+  TEST(!memcmp(words, reference[map] + off, count * sizeof(*words)));
+}
+
+// The cut leaves other assignments in flight. Require complete signed
+// coverage of every prior map and the first durable result on this map.
+static void saved_prefix(unsigned slot) {
+  unsigned seen[AOS_LINK_MAPS][TILES] = {0};
+  build_reference();
+  for (unsigned i = 0; i < N; i++) {
+    if (cut_map == 1 && i != slot)
+      continue;
+    FILE *wire = capture_open(i);
+    unsigned seq = 1;
+    if (cut_map > 1) {
+      char path[64], line[256];
+      snprintf(path, sizeof(path), "worker-%u.log", i);
+      FILE *log = fopen(path, "r");
+      TEST(log);
+      while (fgets(line, sizeof(line), log)) {
+        if (strncmp(line, "completed ", 10))
+          continue;
+        unsigned worker, map, off, count, retry;
+        char end;
+        TEST(sscanf(line, "completed %u %u %u %u %u%c", &worker, &map, &off,
+                    &count, &retry, &end) == 6 && end == '\n' && worker == i &&
+             !retry && map && map <= cut_map);
+        if (map == cut_map)
+          break;
+        TEST(off < AOS_LINK_POINTS && !(off % AOS_LINK_WORDS) &&
+             count == (off + AOS_LINK_WORDS > AOS_LINK_POINTS
+                           ? AOS_LINK_POINTS - off : AOS_LINK_WORDS));
+        TEST(!seen[map - 1][off / AOS_LINK_WORDS]++);
+        saved_tile(wire, seq++, map, off, count);
+      }
+      TEST(!ferror(log) && !fclose(log));
+    }
+    if (i == slot)
+      saved_tile(wire, seq, cut_map, slot * AOS_LINK_WORDS, AOS_LINK_WORDS);
+    TEST(!fclose(wire));
+  }
+  for (unsigned m = 0; m + 1 < cut_map; m++)
+    for (unsigned t = 0; t < TILES; t++)
+      TEST(seen[m][t] == 1);
+}
+#endif
+
 int main(int argc, char **argv) {
 #ifdef CM5_NATIVE_RESTART_TEST
+  const char *map = getenv("CM5_RESTART_MAP");
+  if (map) {
+    TEST(strlen(map) == 1 && *map >= '1' && *map <= '0' + AOS_LINK_MAPS);
+    cut_map = *map - '0';
+  }
   if (argc == 3 &&
       (!strcmp(argv[1], "--saved") || !strcmp(argv[1], "--resumed"))) {
     TEST(strlen(argv[2]) == 1 && argv[2][0] >= '0' && argv[2][0] < '0' + N);
     unsigned slot = argv[2][0] - '0';
     if (!strcmp(argv[1], "--saved")) {
-      // Other requests can be in flight at the cut. Validate the signed
-      // prefix through the saved worker's reply and overlap refusals.
-      build_reference();
-      FILE *wire = capture_open(slot);
-      capture_tile(wire, 1, 1, slot * AOS_LINK_WORDS, AOS_LINK_WORDS);
-      TEST(!fclose(wire));
-      // Compare the file payload to the same independently reconstructed
-      // words. The live coordinator separately checks its bound digest.
-      char path[64];
-      unsigned off = slot * AOS_LINK_WORDS;
-      snprintf(path, sizeof(path), "job/map-1-offset-%u.tile", off);
-      FILE *file = fopen(path, "rb");
-      uint8_t digest[32];
-      uint32_t words[AOS_LINK_WORDS];
-      TEST(file && fread(digest, sizeof(digest), 1, file) == 1 &&
-           fread(words, sizeof(words), 1, file) == 1 && fgetc(file) == EOF &&
-           feof(file) && !ferror(file) && !fclose(file));
-      TEST(!memcmp(words, reference[1] + off, sizeof(words)));
+      saved_prefix(slot);
     } else {
       restored_slot = slot;
+      prior_maps = cut_map - 1;
       verify();
     }
     return 0;
@@ -474,6 +535,7 @@ int main(int argc, char **argv) {
     resume_job = argv[5];
     TEST(strlen(argv[6]) == 1 && argv[6][0] >= '0' && argv[6][0] < '0' + N);
     restored_slot = argv[6][0] - '0';
+    prior_maps = cut_map - 1;
   }
 #endif
 #endif
@@ -593,7 +655,7 @@ int main(int argc, char **argv) {
     for (int j = 0; j < 3000 && !matches(serial, "CM5_BOOTSTRAP"); j++)
       usleep(10000);
     TEST(matches(serial, "CM5_BOOTSTRAP") == 1);
-    provision(i, serial);
+    provision(i, serial, prior_maps);
 #else
     for (int j = 0; j < 3000 && !matches(serial, AOS_LINK_READY); j++)
       usleep(10000);
@@ -659,7 +721,7 @@ int main(int argc, char **argv) {
       TEST(WIFSIGNALED(status) && WTERMSIG(status) == SIGKILL);
     }
     TEST(matches("root.log", "joined ") == N &&
-         !matches("root.log", "\"step\":"));
+         matches("root.log", "\"step\":") == cut_map - 1);
     puts("{\"coordinator_killed\":true,\"boards_reaped\":6,\"workers_reaped\":"
          "6}");
     return 0;
@@ -687,7 +749,8 @@ int main(int argc, char **argv) {
          "\"start_to_coordinator_exit_ms\":%lld,\"cut_to_coordinator_exit_ms\":"
          "%lld,"
          "\"passed\":true}\n",
-         argv[3], AOS_LINK_MAPS * TILES + unacked - (restored_slot < N), loss,
+         argv[3], (AOS_LINK_MAPS - prior_maps) * TILES + unacked -
+                      (restored_slot < N), loss,
 #ifdef CM5_NET_PROBE
          CM5_NET_PROBE,
 #endif
