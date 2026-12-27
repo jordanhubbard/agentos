@@ -1,0 +1,17 @@
+5ba42ac1d2aaf3465d5c8d5988bb95901b3dcb90
+ ec86afdcd662b5976d11d4994acf1b11a2979882 vendor/microkit (ec86afd)
+ e60776acc31097ca063806c257f07a3ec05eacf8 vendor/sel4 (e60776a)
+rustc 1.98.0 (88d9e12ae 2026-08-18)
+cargo 1.98.0 (797e8a9bc 2026-08-05)
+cc (Ubuntu 15.2.0-16ubuntu1) 15.2.0
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+Copyright (c) 2003-2025 Fabrice Bellard and the QEMU Project developers
+etcdctl version: 3.5.16
+6805303eaa6ae09a33dd112f38e08a01ed974419ebe207e3858869eda781f3a1  _build/cargo/debug/xtask
+ad9dd3c1adfa01929a922322fdce8d8fd0fc64a08b5ab97deb18727aa5f4d24b  _build/cargo/release/xtask
+93e5fe433083b02c1b894c77c22ee200d02428a5d11ddf3cb534abb465ff03d4  /usr/bin/qemu-system-aarch64
+5d28e05cea6d17aae51e0ccc0dcca9cf588f9ca583a79f803697cf1f5a79f347  mk/qualification.mk
+0312798655f885e41e7f88984ae753c3f989096ee1adbf0462f0539de9425656  Cargo.lock
+8890c7d8f51b028c95f22754546d93642004f59fc8a816c5e735d908c35cd2eb  .cargo/config.toml
+6272cd921a132ae38518405731fc5b1de459284fbda6ebcb2be7dbaf9ec28eee  xtask/src/qualification/receiver_series/fence.rs
+89d6556a9779b80a34d8c77c4c1110e6d0034ab1ed7c9dd739e6147966e24cdd  xtask/src/qualification/quorum/remote/resources/live.rs

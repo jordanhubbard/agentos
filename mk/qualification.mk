@@ -241,7 +241,7 @@ qualification-live-migration: qualification-storage-tools
 	AOS_FP_VERIFY=parallel AOS_FP_STORAGE=transfer AOS_FP_PRECOPY=copy \
 	AOS_FP_JOB=background-plain AOS_FP_WORKLOAD=clock AOS_FP_STAGE=stop-read \
 	AOS_FP_BACKOFF="$${AOS_LIVE_BACKOFF:-context}" AOS_FP_TARGET_SCAN="$${AOS_FP_TARGET_SCAN:-planned-parallel}" \
-	cargo xtask qualify checkpoint-fp-move
+	$(live_runner) qualify checkpoint-fp-move
 
 .PHONY: qualification-check-live-migration
 qualification-check-live-migration:
@@ -506,9 +506,21 @@ test-epoch-replica: epoch-replica-clients
 	@set -eu; d=$$(mktemp -d /var/tmp/aos-replica.XXXXXXXX); trap 'rm -rf -- "$$d"' EXIT; \
 		cd "$$d"; timeout -k 5 90 "$(abspath $(BUILD_TMP_DIR))/test-epoch-replica" "$(abspath $(BUILD_TMP_DIR))/remote-provider.so" "$(abspath $(BUILD_TMP_DIR))/epoch-provider.so" "$(abspath $(BUILD_TMP_DIR))/epoch-late.so"
 
+# The series spawns make again for each resource controller. Select the
+# same profile there so its pinned guest worker is measured too.
+LIVE_RUNNER_PROFILE ?= dev
+export LIVE_RUNNER_PROFILE
+ifeq ($(LIVE_RUNNER_PROFILE),release)
+override live_runner = cargo run --locked --release -p xtask --
+else ifeq ($(LIVE_RUNNER_PROFILE),dev)
+override live_runner = cargo xtask
+else
+override live_runner = $(error LIVE_RUNNER_PROFILE must be dev or release)
+endif
+
 qualification-live-fence: qualification-replica-tools
 	@test -n "$$MGMT_DEPS"
-	AOS_LIVE_PERIOD="$${AOS_LIVE_PERIOD:-seven-net20}" AOS_RECEIVER_CPU="$${AOS_RECEIVER_CPU:-1}" AOS_RESOURCE_FENCE=live AOS_EPOCH_TOOLS="$(abspath $(BUILD_TMP_DIR))" cargo xtask qualify cluster-remote-fence
+	AOS_LIVE_PERIOD="$${AOS_LIVE_PERIOD:-seven-net20}" AOS_RECEIVER_CPU="$${AOS_RECEIVER_CPU:-1}" AOS_RESOURCE_FENCE=live AOS_EPOCH_TOOLS="$(abspath $(BUILD_TMP_DIR))" $(live_runner) qualify cluster-remote-fence
 
 .PHONY: qualification-live-arbiter-exit
 qualification-live-arbiter-exit:
@@ -540,7 +552,7 @@ qualification-live-quarantine:
 
 .PHONY: qualification-live-fence-series
 qualification-live-fence-series:
-	@timeout -k 30 3300 cargo xtask qualify cluster-live-series
+	@timeout -k 30 3300 $(live_runner) qualify cluster-live-series
 
 .PHONY: qualification-trace-fpu-probe
 qualification-trace-fpu-probe: TRACE_PROBE_FLAGS := -DAOS_BATCH_OBSERVER=1 -DAOS_FPU_OBSERVER=1
