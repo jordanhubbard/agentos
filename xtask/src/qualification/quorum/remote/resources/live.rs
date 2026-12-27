@@ -63,22 +63,42 @@ pub(super) enum Transfer {
     Granted(Process, u32, u32),
     Interrupted(Process, String, Option<Pending>),
 }
+
+// Only the direct child's exit status is evidence of local arbiter loss.
+// A live process is not a fencing proof. Both grants are still required.
+fn release(
+    arbiter: &mut std::process::Child,
+    marker: &Path,
+    require_exit: bool,
+) -> Result<Option<std::process::ExitStatus>> {
+    if let Some(status) = arbiter.try_wait()? {
+        return Ok(Some(status));
+    }
+    ensure!(
+        !require_exit,
+        "injected arbiter exit not observed at release"
+    );
+    File::create_new(marker)?;
+    Ok(None)
+}
+
 pub(super) fn transfer(
     run: &Run,
     links: &Links,
     store: &Cluster,
-    nodes: [&Machine; 4],
+    nodes: [&Machine; 3],
+    arbiter: &mut Machine,
     first: &str,
 ) -> Result<Transfer> {
     let fault = std::env::var("AOS_RESOURCE_INTERRUPT").unwrap_or_default();
     ensure!(
         matches!(
             fault.as_str(),
-            "" | "before" | "during" | "after" | "volume" | "retire" | "partial"
+            "" | "before" | "during" | "after" | "volume" | "retire" | "partial" | "observe"
         ),
         "invalid live fault"
     );
-    let [storage, network, arbiter, beta] = nodes;
+    let [storage, network, beta] = nodes;
     let mut disk = Pending::arm(run, storage, "/bin/aos-custody cutover".into())?;
     let mut net = Pending::arm(run, network, "/bin/aos-custody cutover".into())?;
     let cmd = format!("/bin/aos-owner {} 2 {}", links.id, links.service);
@@ -144,6 +164,12 @@ pub(super) fn transfer(
         return Ok(Transfer::Interrupted(child, fault, None));
     }
     writer.stdin.write_all(b"!")?;
+    if fault == "observe" {
+        // Do not wait here or tell the recovery path the process died.
+        // The independent start and grant requests are still in flight.
+        arbiter.process.0.kill()?;
+        run.event(json!({"phase":"signal-sent","role":"arbiter","pid":arbiter.process.0.id(),"signal":libc::SIGKILL}))?;
+    }
     writer.expect(run, "start permitted", true)?;
     if fault == "partial" {
         let (mut consumed, delayed) = if first == "storage" {
@@ -166,7 +192,15 @@ pub(super) fn transfer(
     if matches!(fault.as_str(), "after" | "retire") {
         return Ok(Transfer::Interrupted(child, fault, None));
     }
-    File::create_new(links.dir.join("granted"))?;
+    if let Some(status) = release(
+        &mut arbiter.process.0,
+        &links.dir.join("granted"),
+        fault == "observe",
+    )? {
+        run.event(json!({"phase":"power-loss","role":"arbiter","observed":true,"pid":arbiter.process.0.id(),
+            "signal":status.signal(),"exit_code":status.code()}))?;
+        return Ok(Transfer::Interrupted(child, "observed".into(), None));
+    }
     run.event(
         json!({"phase":"remote-ready","instance":links.id,"elapsed_us":cut.elapsed().as_micros()}),
     )?;
@@ -432,7 +466,7 @@ pub(super) fn interrupted(
             )?;
         let expected = if key == "owner" {
             format!("{}-{owner}", links.id)
-        } else if fault == "retire" || fault.starts_with("partial-") {
+        } else if matches!(fault, "retire" | "observed") || fault.starts_with("partial-") {
             if key == "start/2" {
                 format!("{}-2", links.id)
             } else if fault
@@ -470,4 +504,31 @@ pub(super) fn interrupted(
     let hash = source_hash.context("missing source image")?;
     run.event(json!({"phase":"interrupted","fault":fault,"source_sha256":hash,"active":active,"owner":owner}))?;
     Ok(json!({"fault":fault,"active":active,"owner":owner,"source_sha256":hash}))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn arbiter_release_requires_a_running_child() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let marker = dir.path().join("granted");
+        let mut exited = Command::new("true").spawn()?;
+        ensure!(exited.wait()?.success());
+        ensure!(release(&mut exited, &marker, false)?.is_some());
+        ensure!(!marker.try_exists()?);
+        let mut child = Command::new("sleep").arg("15").spawn()?;
+        let check = (|| -> Result<()> {
+            ensure!(release(&mut child, &marker, true).is_err());
+            ensure!(!marker.try_exists()?);
+            ensure!(release(&mut child, &marker, false)?.is_none());
+            ensure!(marker.is_file());
+            ensure!(release(&mut child, &marker, false).is_err());
+            Ok(())
+        })();
+        let _ = child.kill();
+        child.wait()?;
+        check
+    }
 }

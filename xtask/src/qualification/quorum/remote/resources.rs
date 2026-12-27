@@ -539,7 +539,8 @@ pub(super) fn test(run: &Run, mut store: Cluster, disk: &Path, order: [&str; 2])
             run,
             &links,
             &store,
-            [&storage, &network, &arbiter, &new],
+            [&storage, &network, &new],
+            &mut arbiter,
             order[0],
         )? {
             live::Transfer::Granted(child, frozen, promoted) => {
@@ -549,10 +550,12 @@ pub(super) fn test(run: &Run, mut store: Cluster, disk: &Path, order: [&str; 2])
                 if fault == "volume" {
                     decide(run, &arbiter, "quarantine-replay", &id, 2, service, false)?;
                 }
-                arbiter.crash(run)?;
+                if fault != "observed" {
+                    arbiter.crash(run)?;
+                }
                 if fault == "volume" {
                     live::check_quarantine(run, &links, &store, [&storage, &network], &new)?;
-                } else if fault == "retire" || delayed.is_some() {
+                } else if matches!(fault.as_str(), "retire" | "observed") || delayed.is_some() {
                     live::retire(run, &links, [&storage, &network], &new, delayed)?;
                 }
                 let report =
@@ -567,6 +570,17 @@ pub(super) fn test(run: &Run, mut store: Cluster, disk: &Path, order: [&str; 2])
                     "guest volume changed after interruption"
                 );
                 run.event(json!({"phase":"interrupted-volume","sha256":hash}))?;
+                if fault == "observed" {
+                    ensure!(
+                        std::env::var("AOS_RESOURCE_INTERRUPT").as_deref() == Ok("observe"),
+                        "unexpected arbiter exit before release, grants retired"
+                    );
+                    ensure!(
+                        arbiter.process.0.try_wait()?.and_then(|s| s.signal())
+                            == Some(libc::SIGKILL),
+                        "wrong injected arbiter exit"
+                    );
+                }
                 return Ok(report);
             }
         }

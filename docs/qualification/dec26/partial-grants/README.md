@@ -50,7 +50,8 @@ resources, preserve the frozen bytes and reconcile both services before
 fresh admission. Never delete a terminal key to retry. Only the test
 supervisor selects this recovery path. Production failure detection,
 replacing a failed service, post-dispatch faults, host loss and physical
-fencing remain outside this experiment.
+fencing remain outside this experiment. The [exit observation trial](../arbiter-exit/)
+checks the local arbiter process at the release boundary after both grants.
 
 ## Reproduction
 
