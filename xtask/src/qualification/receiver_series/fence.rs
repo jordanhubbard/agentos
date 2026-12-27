@@ -228,15 +228,15 @@ pub(super) fn same_profile(pairs: &[PathBuf]) -> Result<Option<String>> {
     let mut previous = None;
     let mut baseline = None;
     let mut timing = None;
-    let mut retirement = None;
+    let mut policy = None;
     let mut inputs = None;
     for (dir, text) in pairs.iter().step_by(2).zip(&manifests) {
         let rows = events(dir)?;
         let current_timing = voter_timing(&rows)?;
-        let retired = validator_retired(&rows)?;
+        let current_policy = publication(dir, &rows)?;
         ensure!(
-            *retirement.get_or_insert(retired) == retired,
-            "mixed validator retirement policies"
+            *policy.get_or_insert(current_policy) == current_policy,
+            "mixed validation publication policies"
         );
         ensure!(
             *timing.get_or_insert(current_timing) == current_timing,
@@ -492,6 +492,66 @@ fn admission(rows: &[Value]) -> Result<()> {
     Ok(())
 }
 
+// A successful etcdctl put has one response. The header identifies the
+// quorum, not the k/v pair. The decision still depends on the trusted log.
+fn committed_put(dir: &Path, name: &str, cluster: u64, revision: u64) -> Result<()> {
+    let path = dir.join(name);
+    let receipt: Value =
+        serde_json::from_slice(&fs::read(&path).with_context(|| path.display().to_string())?)
+            .with_context(|| path.display().to_string())?;
+    ensure!(
+        receipt["succeeded"] == true
+            && receipt["header"]["cluster_id"] == cluster
+            && receipt["header"]["revision"] == revision
+            && receipt["responses"]
+                == json!([{"Response":{"response_put":{"header":{"revision":revision}}}}]),
+        "wrong quorum or put receipt in {name}"
+    );
+    Ok(())
+}
+
+#[derive(PartialEq, Eq, Clone, Copy)]
+enum Publication {
+    Legacy,
+    Retired,
+    Released,
+}
+
+fn publication(dir: &Path, rows: &[Value]) -> Result<Publication> {
+    let retired = validator_retired(rows)?;
+    let released = rows
+        .iter()
+        .any(|r| r["phase"] == "validation" && r.get("release").is_some());
+    ensure!(
+        dir.join("release.log").try_exists()? == released,
+        "release receipt and validation event disagree"
+    );
+    if !retired {
+        // Some pre-retirement archives omitted the text-mode reply.
+        // A JSON receipt cannot be downgraded by stripping the events.
+        let log = dir.join("validation.log");
+        ensure!(
+            !log.try_exists()? || fs::read(log)? == b"SUCCESS\n\nOK\n",
+            "unexpected validation receipt without retirement"
+        );
+        return Ok(Publication::Legacy);
+    }
+    let decision = one(rows, "validation", None)?;
+    let proof = &decision["retirement"];
+    let cluster = number(&proof["cluster"])?;
+    committed_put(dir, "validation.log", cluster, number(&proof["commit"])?)?;
+    if !released {
+        return Ok(Publication::Retired);
+    }
+    committed_put(
+        dir,
+        "release.log",
+        cluster,
+        number(&decision["release"]["revision"])?,
+    )?;
+    Ok(Publication::Released)
+}
+
 // A fresh validator must lose both ways of replacing the decision before
 // ownership can move. Historical reports lack all three indicators.
 fn validator_retired(rows: &[Value]) -> Result<bool> {
@@ -509,9 +569,11 @@ fn validator_retired(rows: &[Value]) -> Result<bool> {
         .any(|r| r["phase"] == "remote-replay" && r.get("validator_retired").is_some());
     if !claimed
         && evidence.is_empty()
-        && !rows
-            .iter()
-            .any(|r| r["phase"] == "validation" && r.get("retirement").is_some())
+        && !rows.iter().any(|r| {
+            (r["phase"] == "validation"
+                && (r.get("retirement").is_some() || r.get("release").is_some()))
+                || r["denied"] == json!(["put", "release/2", "forged"])
+        })
     {
         return Ok(false);
     }
@@ -576,13 +638,44 @@ fn replay_certified_transfer() -> Result<()> {
     let row = serde_json::from_slice(&fs::read(dir.join("transfer.json"))?)?;
     check(&dir, &dir.join("guest"), &row)?;
     let rows = events(&dir)?;
-    let decision = one(&rows, "validation", None)?;
-    let tx: Value = serde_json::from_slice(&fs::read(dir.join("release.log"))?)?;
-    ensure!(
-        tx["succeeded"] == true
-            && tx["header"]["revision"] == decision["release"]["revision"]
-            && tx["header"]["cluster_id"] == decision["retirement"]["cluster"]
-    );
+    let scratch = tempfile::tempdir()?;
+    let path = scratch.path();
+    assert!(publication(path, &[])? == Publication::Legacy);
+    fs::write(path.join("validation.log"), b"SUCCESS\n\nOK\n")?;
+    assert!(publication(path, &[])? == Publication::Legacy);
+    for name in ["validation.log", "release.log"] {
+        fs::copy(dir.join(name), path.join(name))?;
+        assert!(publication(path, &[]).is_err());
+    }
+    for name in ["validation.log", "release.log"] {
+        let file = path.join(name);
+        fs::remove_file(&file)?;
+        assert!(publication(path, &rows).is_err());
+        let raw = fs::read(dir.join(name))?;
+        let tx: Value = serde_json::from_slice(&raw)?;
+        for key in [
+            "/succeeded",
+            "/header/cluster_id",
+            "/header/revision",
+            "/responses/0/Response/response_put/header/revision",
+        ] {
+            let mut changed = tx.clone();
+            *changed.pointer_mut(key).unwrap() = json!(0);
+            fs::write(&file, serde_json::to_vec(&changed)?)?;
+            assert!(publication(path, &rows).is_err(), "{name} {key}");
+        }
+        let mut extra = tx.clone();
+        extra["responses"]
+            .as_array_mut()
+            .unwrap()
+            .push(tx["responses"][0].clone());
+        fs::write(&file, serde_json::to_vec(&extra)?)?;
+        assert!(publication(path, &rows).is_err());
+        fs::write(&file, &raw[..raw.len() / 2])?;
+        assert!(publication(path, &rows).is_err());
+        fs::write(&file, raw)?;
+        assert!(publication(path, &rows)? == Publication::Released);
+    }
     let mut bad = rows.clone();
     bad.retain(|r| {
         !(r["denied"] == json!(["put", "release/2", "forged"]) && r["principal"] == "validator")
@@ -686,7 +779,9 @@ pub(super) fn check(dir: &Path, guest: &Path, row: &Value) -> Result<(String, St
     let result: Value = serde_json::from_slice(&fs::read(dir.join("result.json"))?)?;
     let saved: Value = serde_json::from_slice(&fs::read(dir.join("transfer.json"))?)?;
     ensure!(&saved == row, "resource copy differs from replay");
-    validate(&events(dir)?, &events(guest)?, row, &result)
+    let rows = events(dir)?;
+    publication(dir, &rows)?;
+    validate(&rows, &events(guest)?, row, &result)
 }
 
 fn validate(
@@ -725,7 +820,6 @@ fn validate(
     );
 
     admission(rows)?;
-    validator_retired(rows)?;
     refusals(rows, id)?;
     settlement(rows)?;
     // Older transfers predate this gate. Once either half records it
