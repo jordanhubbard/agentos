@@ -456,10 +456,10 @@ static void run(const char *name, int rejoin, int stale) {
     ASSERT(matches("reject binary") == 1 && !matches("joined"));
   }
   if (members) {
-    unsigned multi = launch("multi", "many-worker", "0", NULL, shader);
-    wait_for("reject identity");
-    expect(multi, 2);
-    ASSERT(!matches("joined "));
+    // The first worker runs the 15 s compute probe before TLS. The coordinator
+    // records its refusal before closing the connection. Check both ends.
+    expect(launch("multi", "many-worker", "0", NULL, shader), 2);
+    ASSERT(matches("reject identity") == 1 && !matches("joined "));
   }
   int unsolicited = !strcmp(name, "unsolicited");
   if (unsolicited) {

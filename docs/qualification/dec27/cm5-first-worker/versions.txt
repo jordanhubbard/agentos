@@ -1,0 +1,10 @@
+8ef23587d0625422065d0b332e48794483c1b352
+cc (Ubuntu 15.2.0-16ubuntu1) 15.2.0
+OpenSSL 3.5.5 27 Jan 2026 (Library: OpenSSL 3.5.5 27 Jan 2026)
+SPIRV-Tools v2026.1 unknown hash, 2026-02-06T09:16:33+00:00
+Target: SPIR-V 1.6
+mesa-vulkan-drivers:amd64	26.2.4-1ubuntu1~26.04.1
+d0f3a46deebec478bcaddcebec4d69d05994667109d4ae880c339137f6ba027f  tools/cm5-pool/test_network.c
+6844c9ce40f6b54ae0a3338cd7f6fb66c25f3a47f907ca64e0952f40cfe6e269  tools/cm5-pool/launch.c
+6dd5076b38ebde9f00793ce25c18a362aa902aeb73e5a8ad497c8ce3d9c9ac0a  tools/cm5-pool/network.c
+3b9e7bf720d43f31b51bd76527b9d8a9dae7c6484471fcb23fe78b5f7c4f8142  mk/qualification.mk

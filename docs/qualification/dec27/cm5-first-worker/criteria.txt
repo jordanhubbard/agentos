@@ -1,0 +1,6 @@
+#516. Require worker exit 2, exactly one identity denial and zero joins
+before enrollment. Reproduce the failure with a six-second startup
+delay, repeat with the fix and substitute an untrusted certificate
+to require the negative control to fail. Run unmodified membership
+cases with fresh credentials and real software Vulkan. Preserve the
+probe, hello, coordinator admission and outer suite timeouts.
