@@ -1,5 +1,49 @@
 # Serial IPC under pool exhaustion
 
+[Separating the requester probes](dec26/trace-outline/) met deadlines
+in all 600 generations. Only one of three candidates met every cost
+limit. Replay now rejects reused timing columns and reports variation
+across untraced stock controls separately from qualification.
+
+[Short records with a 49 ms serial period](dec26/trace-window/)
+met batch limits on all three combined trials. None met every limit.
+Replay now compares both arms with separate stock boots and identifies
+generations where individually acceptable segments miss in combination.
+
+[Moving CPU time from collector to requester](dec26/trace-budget/)
+preserved all 600 deadlines. Batch p99 missed on all six boots.
+The reader rejects conflicting schedule fragments and checks host
+overflow and recovery writes before accepting RX replay.
+
+[Short direct records](dec26/trace-short-direct/) reduced observed median
+time after STATUS return. Two candidates missed batch throughput.
+The reader now rejects malformed tags that hid extra producer output.
+
+[Additional requester refills with IRQ binding](dec26/trace-sporadic-irq/)
+missed direct throughput on three of three candidates. Two already
+missed at STATUS return. Paired series now report both direct limits
+at that boundary in before-publication.json when IPC timings exist.
+
+[Encoding STATUS before the next receive](dec26/trace-encoded/)
+passed the one-second bound for all 600 generations. No candidate
+met every cost. In 30 of 31 direct p99 misses across 105 earlier
+pilot records, enough calls crossed the threshold before publication
+to miss even with zero further work at those recorded timings.
+
+[A shorter collector period](dec26/trace-quick/) met the deadline in all
+600 generations. Neither schedule met all costs. A separate diagnostic
+boot exceeded the batch p99 limit before signaling the collector.
+The replay reader checks timing tokens and the distinct RX workload.
+
+[Intermediate serial reservation](dec26/trace-mid/) met the deadline in all
+600 generations. Direct median missed on every candidate. Traced IPC
+alone exceeded the direct p99 limit on two of three candidate boots.
+
+[Fixed tag delimiters](dec26/trace-fixed/) met the deadline in all 600
+generations. Only one of three candidate boots passed every cost limit.
+The configured test now checks both labels and loss at every name length
+and ring offset. Production formatting is unchanged.
+
 [Idle collector turns](dec26/trace-idle/) passed the one second deadline in
 600 generations. Batch p99 exceeded the limit in all three candidate
 boots. Configured-ring host tests now check loss without new payload.

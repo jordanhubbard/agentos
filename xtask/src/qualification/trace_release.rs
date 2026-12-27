@@ -212,6 +212,8 @@ fn replay_captures<const N: usize>(
     seen: &mut BTreeSet<TimingKey>,
     unique: &mut BTreeSet<String>,
 ) -> Result<()> {
+    let mut controls = Vec::new();
+    let mut candidates = Vec::new();
     for (driver, expected) in drivers {
         let mut images = Vec::new();
         let mut launches = Vec::new();
@@ -239,6 +241,14 @@ fn replay_captures<const N: usize>(
                 cost_passes += 1;
             }
             let ipc = crate::cmd_test::timing_rows(serial, "peer-ipc ")?;
+            let crossings = before::direct_crossings(&key[0].0, &key[0].1, &ipc.1)?;
+            println!("DIRECT_CROSSINGS {id} {crossings}");
+            let rates = before::direct_rates(&key[0].0, &key[0].1, &ipc.1)?;
+            println!("DIRECT_RATES {id} {rates}");
+            println!(
+                "COMBINED_CROSSINGS {id} {}",
+                combined_crossings(&key, &ipc.1)
+            );
             let model = publication_sensitivity(&key, &ipc);
             println!("SENSITIVITY {id} {model}");
             let delays = long_intervals(&key, &ipc);
@@ -252,16 +262,151 @@ fn replay_captures<const N: usize>(
                 tails: Some(recurrence::collect(&key)),
                 ..Default::default()
             });
-            ensure!(seen.insert(key));
+            require_fresh_columns(seen, &key)?;
+            seen.insert(key.clone());
             images.push(Some(identity));
             println!("PILOT {id} {row}");
+            if driver == "stock" {
+                controls.push((id, key));
+            } else {
+                candidates.push((id, key));
+            }
         }
         require_variant(&images, unique)?;
         let costs = json!({"boots": launches.len(), "all_scopes_passed": cost_passes});
         println!("PILOT_COSTS {driver} {costs}");
         println!("TAILS {driver} {}", recurrence::report(&launches));
     }
+    // Compare control runs in both directions. Even without tracing,
+    // replenishment and host delays can move the observed order statistics.
+    for (id, key) in &controls {
+        for (reference, baseline) in &controls {
+            if id != reference {
+                let comparison = stock_comparison(baseline, key);
+                println!("PLAIN_REPEAT {id} {reference} {}", comparison["plain"]);
+            }
+        }
+    }
+    for (id, key) in candidates {
+        for (control, baseline) in &controls {
+            let comparison = stock_comparison(baseline, &key);
+            println!("STOCK_COMPARISON {id} {control} {comparison}");
+        }
+    }
     Ok(())
+}
+
+// Direct and batch can separately pass even when slow calls coincide.
+// Compare against the plain p99 of sums, not the sum of plain p99s.
+fn combined_crossings(key: &TimingKey, returned: &[u32]) -> Value {
+    let [(plain, direct), (control, batch)] = key;
+    let mut reference: Vec<u64> = plain
+        .iter()
+        .zip(control)
+        .map(|(&a, &b)| u64::from(a) + u64::from(b))
+        .collect();
+    let p99 = *reference.select_nth_unstable(98).1;
+    let crosses = |n: u64| 10 * n >= 11 * p99;
+    let mut rows = Vec::new();
+    for (i, &ipc) in returned.iter().enumerate() {
+        let b = u64::from(batch[i]);
+        let total = b + u64::from(direct[i]);
+        if crosses(total) {
+            rows.push(json!({
+                "generation":i+1, "total":total, "batch":b, "direct_ipc":ipc,
+                "direct_post":direct[i]-ipc, "batch_alone":crosses(b),
+                "without_direct_post":crosses(b+u64::from(ipc))
+            }));
+        }
+    }
+    json!({"plain_p99":p99,"rows":rows})
+}
+
+#[test]
+fn combined_crossings_use_same_generation_and_strict_limit() {
+    let mut key = [
+        (vec![40; 100], vec![40; 100]),
+        (vec![60; 100], vec![60; 100]),
+    ];
+    key[0].0[0] = 80;
+    key[1].0[0] = 20;
+    key[1].1[3] = 70;
+    key[0].1[5] = 51;
+    key[1].1[6] = 110;
+    let mut ipc = vec![39; 100];
+    ipc[5] = 50;
+    let report = combined_crossings(&key, &ipc);
+    assert_eq!(report["plain_p99"], 100);
+    let rows = report["rows"].as_array().unwrap();
+    assert_eq!(rows.len(), 3);
+    assert_eq!(rows[0]["generation"], 4);
+    assert_eq!(rows[0]["without_direct_post"], false);
+    assert_eq!(rows[1]["without_direct_post"], true);
+    assert_eq!(rows[1]["batch_alone"], false);
+    assert_eq!(rows[2]["batch_alone"], true);
+}
+
+// A slower plain arm can make a within-boot ratio look better. Show both
+// candidate arms against every original plain control, never pooling
+// boots or feeding cross-boot comparisons into the qualification verdict.
+fn stock_comparison(stock: &TimingKey, candidate: &TimingKey) -> Value {
+    let series = |direct: &[u32], batch: &[u32]| {
+        // Validated by notification_costs. Add within each generation
+        // before sorting. Cross-boot ranks need no generation alignment.
+        let combined = direct.iter().zip(batch).map(|(a, b)| a + b).collect();
+        [direct.to_vec(), batch.to_vec(), combined]
+    };
+    let control = series(&stock[0].0, &stock[1].0);
+    let mut result = json!({});
+    for (arm, times) in [
+        ("plain", series(&candidate[0].0, &candidate[1].0)),
+        ("traced", series(&candidate[0].1, &candidate[1].1)),
+    ] {
+        for (index, (scope, calls)) in [("direct", 1), ("batch", 64), ("combined", 65)]
+            .into_iter()
+            .enumerate()
+        {
+            let stats = crate::cmd_test::summarize_ticks(
+                control[index].clone(),
+                times[index].clone(),
+                calls,
+            );
+            result[arm][scope] = json!({
+                "median_rate_loss":stats["median_rate_loss"],
+                "p99_latency_increase":stats["p99_latency_increase"],
+                "inside_limits":stats["within_cost_target"],
+            });
+        }
+    }
+    result
+}
+
+#[test]
+fn slower_plain_cannot_hide_drift_against_stock() {
+    let stock = [
+        (vec![95; 100], vec![200; 100]),
+        (vec![105; 100], vec![210; 100]),
+    ];
+    let mut candidate = [
+        (vec![100; 100], vec![101; 100]),
+        (vec![105; 100], vec![104; 100]),
+    ];
+    // Different slow generations in each component leave the combined
+    // p99 exactly at the 10% boundary despite both component p99s.
+    candidate[0].1[6] += 15;
+    candidate[1].1[7] += 15;
+    let cross = stock_comparison(&stock, &candidate);
+    assert_eq!(cross["plain"]["direct"]["inside_limits"], false);
+    assert_eq!(cross["traced"]["batch"]["inside_limits"], true);
+    assert_eq!(cross["traced"]["combined"]["inside_limits"], false);
+    assert_eq!(
+        cross["traced"]["combined"]["p99_latency_increase"],
+        220.0 / 200.0 - 1.0
+    );
+    assert_eq!(
+        stock_comparison(&candidate, &candidate)["traced"]["combined"]["inside_limits"],
+        true
+    );
 }
 
 // A new loader build can change its ELF digest without changing the OS.
@@ -446,6 +591,41 @@ fn replay_idle() -> Result<()> {
     )
 }
 
+#[test]
+#[ignore = "requires paired fixed delimiter captures"]
+fn replay_fixed() -> Result<()> {
+    let loader = "ec5ffda2ca88b1f56f79fffe9f8341dc4273361be6427addfa422aa0dfb4526e";
+    let stock = "9fc30a5d1b47a4c279d0ae2146b768f7b9d2f87091c1cf64731409f90cf39da1";
+    let fixed = "2e3c10b9a0e8160ad4f8c8751591d488cddf7f7cc0d2f1e345ed9230055d141c";
+    replay_pinned([("stock", loader, stock), ("fixed", loader, fixed)])
+}
+
+#[test]
+#[ignore = "requires paired intermediate serial reservation captures"]
+fn replay_mid() -> Result<()> {
+    let loader = "ec5ffda2ca88b1f56f79fffe9f8341dc4273361be6427addfa422aa0dfb4526e";
+    let stock = "9fc30a5d1b47a4c279d0ae2146b768f7b9d2f87091c1cf64731409f90cf39da1";
+    let mid = "6fe5d400eb08521cf89bee4ffc54b21948daaff54f6d8e9a2ed3e148116ec4d2";
+    replay_pinned([("stock", loader, stock), ("mid", loader, mid)])?;
+    let dir = PathBuf::from(std::env::var("SCHED_WORK")?).join("paired");
+    let raw = read_receipt(&dir, "mid-1", 0)?;
+    let serial = framed_serial(&raw)?;
+    for other in ["stock", "duo", "joint", "blend"] {
+        ensure!(check_pilot_schedule(serial, other).is_err());
+    }
+    for (from, to) in [
+        ("248/120/56", "248/248/56"),
+        ("4000/100000", "8000/200000"),
+        ("4000/100000", "4000/50000"),
+        ("flags 0/0/0", "flags 0/1/0"),
+        ("150/225/235", "150/235/225"),
+    ] {
+        let changed = serial.replace(from, to);
+        ensure!(changed != serial && check_pilot_schedule(&changed, "mid").is_err());
+    }
+    Ok(())
+}
+
 fn replay_clang21(name: &str, candidate: &str) -> Result<()> {
     let loader = "de97a022f018155c98dc71b2ee6acd54e54b1eeef1b77c346620b390c58efd6f";
     let stock = "c8c4494bc3d9551f461ce7682cfaca6fa1a1f93f137fb56a6c9bb5651d816c7b";
@@ -522,6 +702,292 @@ fn sensitivity_keeps_generation_pairs_and_original_costs() {
     assert!(report["required_post_savings"]["all_ticks"].is_null());
 }
 
+fn verify_rx_inputs(raw: &str) -> Result<()> {
+    // These are host writes. Console output cannot stand in for them.
+    let mut lines = raw.lines().filter(|line| {
+        line.starts_with("[xtask:test] QEMU pid=")
+            || line.starts_with("lab RX")
+            || *line == "=== Serial output ==="
+    });
+    ensure!(lines
+        .next()
+        .is_some_and(|s| s.starts_with("[xtask:test] QEMU pid=")));
+    ensure!(
+        lines.eq([
+            "lab RX pressure sent 40 bursts of 1024 bytes",
+            "lab RX overflow input sent",
+            "lab RX recovery input sent",
+            "=== Serial output ===",
+        ]),
+        "missing, misplaced or conflicting RX injection evidence"
+    );
+    Ok(())
+}
+
+#[test]
+fn rx_injection_requires_ordered_host_writes() {
+    let pid = "[xtask:test] QEMU pid=1";
+    let burst = "lab RX pressure sent 40 bursts of 1024 bytes";
+    let overflow = "lab RX overflow input sent";
+    let recovery = "lab RX recovery input sent";
+    let frame = "=== Serial output ===";
+    let valid = format!("{pid}\n{burst}\n{overflow}\n{recovery}\n{frame}");
+    assert!(verify_rx_inputs(&valid).is_ok());
+    for bad in [
+        valid.replace(overflow, ""),
+        valid.replace(recovery, ""),
+        valid.replace("40 bursts", "39 bursts"),
+        format!("{pid}\n{burst}\n{recovery}\n{overflow}\n{frame}"),
+        format!("{pid}\n{burst}\n{overflow}\n{frame}\n{recovery}"),
+        format!("{valid}\n{recovery}"),
+    ] {
+        assert!(verify_rx_inputs(&bad).is_err());
+    }
+}
+
+fn replay_rx(dir: &Path, profile: &str, loader: &str, image: &str) -> Result<()> {
+    let rx = read_receipt(&dir.join("paired"), "rx", 0)?;
+    let serial = verified_serial(&rx)?;
+    ensure!(trace_image::parse(&rx)
+        .context("missing RX image")?
+        .matches_pilot(loader, image));
+    let normalized = if profile == "stock" {
+        serial.to_owned()
+    } else {
+        normalize_pilot(serial, profile)?
+    };
+    live_trace_schedule(&normalized)?;
+    verify_trace_refills(&normalized)?;
+    crate::cmd_test::check_child_authority(serial, false)?;
+    crate::cmd_test::check_fixed_pressure(serial, false)?;
+    crate::cmd_test::check_rx_pressure(serial, true)?;
+    verify_status_receipt(serial)?;
+    verify_rx_inputs(&rx)?;
+    tests::replay_diagnostic(&rx, serial)?;
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires separate requester probe captures"]
+fn replay_outline() -> Result<()> {
+    let loader = "ec5ffda2ca88b1f56f79fffe9f8341dc4273361be6427addfa422aa0dfb4526e";
+    let stock = "9fc30a5d1b47a4c279d0ae2146b768f7b9d2f87091c1cf64731409f90cf39da1";
+    let trial = "bc76289de1f67da39114a440676e4570e767897d20f9330f728f1ba6b6db3a89";
+    replay_pinned([("stock", loader, stock), ("outline", loader, trial)])?;
+    // The trial changes requester layout only. Require the stock schedule.
+    replay_rx(
+        Path::new(&std::env::var("SCHED_WORK")?),
+        "stock",
+        loader,
+        "70fd89d69ceef89abedfdb81619c87842ee0533bbac33925726d5e386b342667",
+    )
+}
+
+#[test]
+#[ignore = "requires crossed serial-period and direct-encoding captures"]
+fn replay_window() -> Result<()> {
+    let dir = PathBuf::from(std::env::var("SCHED_WORK")?);
+    let loader = "ec5ffda2ca88b1f56f79fffe9f8341dc4273361be6427addfa422aa0dfb4526e";
+    let images = [
+        (
+            "stock",
+            "9fc30a5d1b47a4c279d0ae2146b768f7b9d2f87091c1cf64731409f90cf39da1",
+        ),
+        (
+            "short",
+            "26614c619150d54e910b9a1baa327465c4acc55fdcf95a52db17088c9c0e942a",
+        ),
+        (
+            "window",
+            "d14d590000526d30d4aa127abc1633aab2ab3779a9a6081fe06cf66b4cb7bc31",
+        ),
+        (
+            "both",
+            "f9e66d25272b14ca9a0ee46d0bc5b34baa8f4e4dfebdee1f0e9036557f4c8289",
+        ),
+    ];
+    replay_captures(
+        &dir,
+        images.map(|(id, image)| (id, Some((loader, image)))),
+        &mut BTreeSet::new(),
+        &mut BTreeSet::new(),
+    )?;
+    let raw = read_receipt(&dir.join("paired"), "both-1", 0)?;
+    let serial = framed_serial(&raw)?;
+    for other in ["stock", "short", "quick", "split"] {
+        ensure!(check_pilot_schedule(serial, other).is_err());
+    }
+    for (from, to) in [
+        ("1960/49000", "2000/50000"),
+        ("1960/49000", "1960/50000"),
+        ("2000/50000 1960/49000", "1960/49000 2000/50000"),
+        ("56/56/56", "56/55/56"),
+    ] {
+        let changed = serial.replace(from, to);
+        ensure!(changed != serial && check_pilot_schedule(&changed, "both").is_err());
+    }
+    replay_rx(
+        &dir,
+        "both",
+        loader,
+        "31ed6494f6a067e60775f56a09e5868ee44381f77f377087c8b9bd40b27ea4d6",
+    )
+}
+
+#[test]
+#[ignore = "requires fixed-total requester and collector budget captures"]
+fn replay_split() -> Result<()> {
+    let loader = "ec5ffda2ca88b1f56f79fffe9f8341dc4273361be6427addfa422aa0dfb4526e";
+    let stock = "9fc30a5d1b47a4c279d0ae2146b768f7b9d2f87091c1cf64731409f90cf39da1";
+    let split = "0869bcaebe0dd75adf9f35639ab3fb919852197c4bfc34a4c8d1690446d51c1b";
+    replay_pinned([("stock", loader, stock), ("split", loader, split)])?;
+    let dir = PathBuf::from(std::env::var("SCHED_WORK")?);
+    let raw = read_receipt(&dir.join("paired"), "split-1", 0)?;
+    let serial = framed_serial(&raw)?;
+    for profile in ["stock", "quick", "duo", "joint", "pilot", "blend", "mid"] {
+        ensure!(check_pilot_schedule(serial, profile).is_err());
+    }
+    // Check each role independently, including an equal-total swap.
+    for (from, to) in [
+        (
+            "3000/50000 2000/50000 1000/50000",
+            "1000/50000 2000/50000 3000/50000",
+        ),
+        ("3000/50000", "3000/50001"),
+        ("2000/50000", "2001/50000"),
+        ("1000/50000", "1000/49999"),
+        ("56/56/56", "56/56/55"),
+        ("0/0/0", "0/0/1"),
+    ] {
+        let changed = serial.replace(from, to);
+        ensure!(changed != serial && check_pilot_schedule(&changed, "split").is_err());
+    }
+    replay_rx(
+        &dir,
+        "split",
+        loader,
+        "21938a29e645eb292981bebf09f52f3004f5bc1245d9f0995f43128c1f064e4e",
+    )
+}
+
+#[test]
+#[ignore = "requires direct-only short record captures"]
+fn replay_short_direct() -> Result<()> {
+    let loader = "ec5ffda2ca88b1f56f79fffe9f8341dc4273361be6427addfa422aa0dfb4526e";
+    let stock = "9fc30a5d1b47a4c279d0ae2146b768f7b9d2f87091c1cf64731409f90cf39da1";
+    let short = "26614c619150d54e910b9a1baa327465c4acc55fdcf95a52db17088c9c0e942a";
+    replay_pinned([("stock", loader, stock), ("short", loader, short)])
+}
+
+#[test]
+#[ignore = "requires paired early STATUS encoding captures"]
+fn replay_encoded() -> Result<()> {
+    let loader = "ec5ffda2ca88b1f56f79fffe9f8341dc4273361be6427addfa422aa0dfb4526e";
+    let stock = "9fc30a5d1b47a4c279d0ae2146b768f7b9d2f87091c1cf64731409f90cf39da1";
+    let early = "5c37f968c85755ebb4b6b3c4d8792831c4d5dff27d253e784767de7ddf9bc59c";
+    replay_pinned([("stock", loader, stock), ("early", loader, early)])?;
+    let dir = PathBuf::from(std::env::var("SCHED_WORK")?);
+    replay_rx(
+        &dir,
+        "stock",
+        loader,
+        "3c46aafb439a30bc8969ecec7ddb1b4d0cf9e33afb965a4a9c8e63cbddeeaae2",
+    )
+}
+
+#[test]
+#[ignore = "requires the IRQ-bound 120-refill requester pilot"]
+fn replay_sporadic_irq() -> Result<()> {
+    let loader = "ec5ffda2ca88b1f56f79fffe9f8341dc4273361be6427addfa422aa0dfb4526e";
+    let stock = "9fc30a5d1b47a4c279d0ae2146b768f7b9d2f87091c1cf64731409f90cf39da1";
+    let pilot = "ddb8d124e7159eb1580391248f53bcdfbba024741412eca4404694a81cc66e8f";
+    replay_pinned([("stock", loader, stock), ("pilot", loader, pilot)])?;
+    let dir = PathBuf::from(std::env::var("SCHED_WORK")?);
+    let log = read_receipt(&dir.join("paired"), "pilot-1", 0)?;
+    let serial = framed_serial(&log)?;
+    for other in ["stock", "quick", "mid", "joint", "duo", "blend"] {
+        ensure!(check_pilot_schedule(serial, other).is_err());
+    }
+    for (from, to) in [
+        ("120/56/56", "56/56/56"),
+        ("flags 1/0/0", "flags 0/0/0"),
+        ("flags 1/0/0", "flags 0/1/0"),
+        (" serial IRQ bound", ""),
+        ("2000/50000", "2000/40000"),
+        ("150/225/235", "225/150/235"),
+    ] {
+        let changed = serial.replace(from, to);
+        ensure!(changed != serial && check_pilot_schedule(&changed, "pilot").is_err());
+    }
+    replay_rx(
+        &dir,
+        "pilot",
+        loader,
+        "e5940338d3afb47e29354da7968bea7354a63864a94b95e1619adb9dd3c3db31",
+    )
+}
+
+#[test]
+#[ignore = "requires short collector captures"]
+fn replay_quick() -> Result<()> {
+    let dir = PathBuf::from(std::env::var("SCHED_WORK")?);
+    let mut seen = BTreeSet::new();
+    let mut unique = BTreeSet::new();
+    let stock = (
+        "ec5ffda2ca88b1f56f79fffe9f8341dc4273361be6427addfa422aa0dfb4526e",
+        "9fc30a5d1b47a4c279d0ae2146b768f7b9d2f87091c1cf64731409f90cf39da1",
+    );
+    let quick = (
+        "a29b5750ff559316916161df3f12e4397278c316781a24beb473768e50483711",
+        "509b8da5adb99501f3c518ed1eede3c01c3b492012b98c5b3a9ab9ffa8155451",
+    );
+    replay_captures(
+        &dir,
+        [("stock", Some(stock)), ("quick", Some(quick))],
+        &mut seen,
+        &mut unique,
+    )?;
+    let raw = read_receipt(&dir.join("paired"), "quick-1", 0)?;
+    let serial = framed_serial(&raw)?;
+    for other in ["stock", "mid", "joint", "duo", "blend"] {
+        ensure!(check_pilot_schedule(serial, other).is_err());
+    }
+    for (from, to) in [
+        ("56/56/56", "56/56/120"),
+        ("400/10000", "400/50000"),
+        ("400/10000", "2000/10000"),
+        ("flags 0/0/0", "flags 0/0/1"),
+        ("150/225/235", "150/235/225"),
+    ] {
+        let changed = serial.replace(from, to);
+        ensure!(changed != serial && check_pilot_schedule(&changed, "quick").is_err());
+    }
+    // RX has its own image and an extra IRQ workload. Never pool its
+    // timings with the six paired launches or the two slice diagnostics.
+    replay_rx(
+        &dir,
+        "quick",
+        quick.0,
+        "bd7dc6a0ed021ca7337172cf83cb8c6a7535484acd8991e4b0322b381c949905",
+    )?;
+    replay_slices(
+        &dir,
+        "quick",
+        &mut seen,
+        &mut unique,
+        Some([
+            (
+                stock.0,
+                "d9eb5e113cca990ddd3e2930667c3409e2d020727768e6df2a19d5f26cd7d070",
+            ),
+            (
+                quick.0,
+                "40266cac37718e8f23fdf9f7d832bf65a14f6d8e43eb74ba535703e8c1945ced",
+            ),
+        ]),
+    )
+}
+
 #[test]
 #[ignore = "requires joint reservation captures"]
 fn replay_joint() -> Result<()> {
@@ -529,15 +995,31 @@ fn replay_joint() -> Result<()> {
     let mut seen = BTreeSet::new();
     let mut unique = BTreeSet::new();
     replay_drivers(&dir, ["stock", "joint"], &mut seen, &mut unique)?;
-    for profile in ["stock", "joint"] {
+    replay_slices(&dir, "joint", &mut seen, &mut unique, None)
+}
+
+fn replay_slices(
+    dir: &Path,
+    candidate: &str,
+    seen: &mut BTreeSet<TimingKey>,
+    unique: &mut BTreeSet<String>,
+    pins: Option<[(&str, &str); 2]>,
+) -> Result<()> {
+    for (index, profile) in ["stock", candidate].into_iter().enumerate() {
         let raw = read_receipt(&dir.join("slices"), profile, 0)?;
         let serial = framed_serial(&raw)?;
         check_pilot_schedule(serial, profile)?;
         verify_idle_slot(serial, true)?;
         verify_status_receipt(serial)?;
         let (_, key) = tests::replay_diagnostic(&raw, serial)?;
-        ensure!(seen.insert(key));
         let image = trace_image::parse(&raw).context("missing diagnostic identity")?;
+        if let Some(pins) = pins {
+            let (loader, digest) = pins[index];
+            ensure!(
+                image.matches_pilot(loader, digest),
+                "wrong {profile} diagnostic image"
+            );
+        }
         ensure!(unique.insert(image.image_digest().to_owned()));
         let split = trace_slices::check(serial, true)?.context("missing timing rows")?;
         let mut reports = raw
@@ -547,14 +1029,56 @@ fn replay_joint() -> Result<()> {
             serde_json::from_str::<Value>(reports.next().context("missing report")?)? == split
                 && reports.next().is_none()
         );
+        // The last boundary follows all 64 decisions. Keep each generation
+        // intact before ranking. This estimate removes even the final clock
+        // read and cannot substitute for a measured notification and drain.
+        let through_calls: Vec<u32> = serial
+            .lines()
+            .filter_map(|line| line.strip_prefix("traced-slices "))
+            .map(|row| Ok(trace_slices::slice_fields::<5>(row)?[4]))
+            .collect::<Result<_>>()?;
+        ensure!(through_calls.len() == 100);
+        let floor = crate::cmd_test::summarize_ticks(key[1].0.clone(), through_calls, 64);
+        ensure!(seen.insert(key));
+        println!("THROUGH_CALLS {profile} {floor}");
         println!("SLICES {profile} {split}");
     }
     Ok(())
 }
 
 fn check_pilot_schedule(serial: &str, profile: &str) -> Result<()> {
+    if !matches!(
+        profile,
+        "pilot" | "quick" | "mid" | "duo" | "joint" | "blend" | "split" | "window" | "both"
+    ) {
+        return checked_schedule(serial, "normal");
+    }
+    checked_schedule(&normalize_pilot(serial, profile)?, "normal")
+}
+
+fn normalize_pilot(serial: &str, profile: &str) -> Result<String> {
     use crate::cmd_test::TRACE_REFILLS;
     let (bound, refills) = match profile {
+        "pilot" => (
+            format!("{TRACE_BOUND} serial IRQ bound"),
+            TRACE_REFILLS.replace("56/56/56 flags 0/0/0", "120/56/56 flags 1/0/0"),
+        ),
+        "window" | "both" => (
+            TRACE_BOUND.replace("2000/50000", "2000/50000 1960/49000 2000/50000"),
+            TRACE_REFILLS.to_owned(),
+        ),
+        "split" => (
+            TRACE_BOUND.replace("2000/50000", "3000/50000 2000/50000 1000/50000"),
+            TRACE_REFILLS.to_owned(),
+        ),
+        "quick" => (
+            TRACE_BOUND.replace("2000/50000", "2000/50000 2000/50000 400/10000"),
+            TRACE_REFILLS.to_owned(),
+        ),
+        "mid" => (
+            TRACE_BOUND.replace("2000/50000", "8000/200000 4000/100000 2000/50000"),
+            TRACE_REFILLS.replace("56/56/56", "248/120/56"),
+        ),
         "duo" => (
             TRACE_BOUND.replace("2000/50000", "8000/200000 8000/200000 2000/50000"),
             TRACE_REFILLS.replace("56/56/56", "248/248/56"),
@@ -568,7 +1092,7 @@ fn check_pilot_schedule(serial: &str, profile: &str) -> Result<()> {
                 + " serial IRQ bound",
             TRACE_REFILLS.replace("56/56/56", "248/56/56"),
         ),
-        _ => return checked_schedule(serial, "normal"),
+        _ => anyhow::bail!("unknown pilot schedule"),
     };
     ensure!(live_trace_schedule(serial).is_err() && verify_trace_refills(serial).is_err());
     ensure!(serial
@@ -577,10 +1101,9 @@ fn check_pilot_schedule(serial: &str, profile: &str) -> Result<()> {
         .eq([refills.as_str(), bound.as_str()]));
     // Only reuse the production ordering and authority checks after matching
     // the private profile. Timing validation always reads the original log.
-    let normalized = serial
+    Ok(serial
         .replace(&bound, TRACE_BOUND)
-        .replace(&refills, TRACE_REFILLS);
-    checked_schedule(&normalized, "normal")
+        .replace(&refills, TRACE_REFILLS))
 }
 
 // Both time series use the same 62.5 MHz counter. Count elapsed intervals,

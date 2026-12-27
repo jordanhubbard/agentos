@@ -1,0 +1,10 @@
+Compare the stock collector and fixed-size ANSI delimiters around each
+producer name. Preserve one checked WRITE per complete line, loss notices,
+private fragments, cursor ownership, active IPC, authority and scheduling.
+Test every valid configuration name length and all byte positions at
+adjacent slots, including loss notices and wrap. Check ASan and UBSan
+with GCC and Clang. Capture stock-1 fixed-1 fixed-2 stock-2 stock-3 fixed-3.
+Require the same 100 paired generations and one-second deadline on each
+boot. Require all three candidates below 5% median rate loss and 10% p99
+increase in direct, batch and combined measurements before a full 30.
+Preserve every miss. Keep production unchanged if the screen fails.
