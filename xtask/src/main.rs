@@ -56,6 +56,9 @@ enum Cmd {
         /// Compare three default receivers followed by three single-thread receivers.
         #[arg(long)]
         compare_tcg: bool,
+        /// Compare three guest36 receivers with three 50 ms block-service receivers.
+        #[arg(long, conflicts_with = "compare_tcg")]
+        compare_block50: bool,
         #[arg(required = true, num_args = 6..)]
         pairs: Vec<std::path::PathBuf>,
     },
@@ -204,13 +207,18 @@ fn main() -> anyhow::Result<()> {
         #[cfg(target_os = "linux")]
         Cmd::CheckLiveFence {
             pairs,
-            compare_tcg: true,
-        } => cmd_test::qualification::compare_live_tcg(&pairs),
-        #[cfg(target_os = "linux")]
-        Cmd::CheckLiveFence {
-            pairs,
-            compare_tcg: false,
-        } => cmd_test::qualification::check_fp_series(&pairs, true),
+            compare_tcg,
+            compare_block50,
+        } => {
+            use cmd_test::qualification::{compare_live, Comparison};
+            if compare_block50 {
+                compare_live(&pairs, Comparison::Block50)
+            } else if compare_tcg {
+                compare_live(&pairs, Comparison::Tcg)
+            } else {
+                cmd_test::qualification::check_fp_series(&pairs, true)
+            }
+        }
         #[cfg(target_os = "linux")]
         Cmd::QualificationGuard(a) => cmd_test::qualification::guard(a),
         #[cfg(target_os = "linux")]
