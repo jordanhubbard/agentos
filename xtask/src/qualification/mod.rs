@@ -77,7 +77,7 @@ pub use quorum::notifications::broker;
 pub use quorum::reconcile::reconcile;
 pub use quorum::supervisor::worker;
 #[cfg(target_os = "linux")]
-pub use receiver_series::{check_fp_loss, check_fp_series};
+pub use receiver_series::{check_fp_loss, check_fp_series, compare_live_tcg};
 #[cfg(target_os = "linux")]
 pub use recovery_integrity::check_recovery_deadline;
 #[cfg(target_os = "linux")]

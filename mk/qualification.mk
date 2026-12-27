@@ -230,6 +230,12 @@ qualification-check-live-migration:
 qualification-check-live-fence:
 	@set -f; cargo xtask check-live-fence -- $$FENCE_PAIRS
 
+.PHONY: qualification-compare-live-tcg
+qualification-compare-live-tcg:
+	@set -eu -f; set -- $$CONTROL_PAIRS; test "$$#" -eq 6; \
+	  set -- $$CANDIDATE_PAIRS; test "$$#" -eq 6; \
+	  cargo xtask check-live-fence --compare-tcg -- $$CONTROL_PAIRS $$CANDIDATE_PAIRS
+
 # Offline replay only. Live runs require the isolated management lab.
 .PHONY: qualification-check-live-net36
 qualification-check-live-net36:
