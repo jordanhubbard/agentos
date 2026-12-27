@@ -750,8 +750,8 @@ fn pipelined_frames_preserve_order_and_join_on_error() -> Result<()> {
     Ok(())
 }
 
-// Only the caller owns QMP, disk, quorum and the run log. The RAM
-// worker is joined even on controller failure. No submission can race a write.
+// Only the caller controls QMP, quorum, provider probes and the run log.
+// Join the memory or volume worker even on controller failure.
 pub(super) fn stage_pair(
     parallel: bool,
     disk: impl FnOnce() -> Result<()>,
@@ -774,7 +774,7 @@ pub(super) fn stage_pair(
         let disk_us = at.elapsed().as_micros();
         let ram_us = worker
             .join()
-            .map_err(|_| anyhow::anyhow!("RAM worker panicked"))?;
+            .map_err(|_| anyhow::anyhow!("staging worker panicked"))?;
         result?;
         Ok((disk_us, ram_us?))
     })
@@ -1930,14 +1930,34 @@ pub(super) fn import_stopped(
                 dst.status()? == "paused" && dst.capacity()? == 2048,
                 "unready receiver"
             );
-            if let Some(fd) = &volume {
-                warm::verify_disk(&mut dst, fd, &disk, hash)?;
-            } else {
-                ensure!(sha256_file(&disk)? == hash, "unverified receiver disk");
+            #[cfg(target_os = "linux")]
+            let paired = guest_clock::live() && std::env::var_os("AOS_REMOTE_LANES").is_some();
+            #[cfg(not(target_os = "linux"))]
+            let paired = false;
+            #[cfg(target_os = "linux")]
+            if paired {
+                receipt["destination_pair"] = warm::verify_before_commit(
+                    run,
+                    &mut dst,
+                    volume.as_ref().context("missing attached volume")?,
+                    &disk,
+                    hash,
+                    id,
+                )?;
+            }
+            if !paired {
+                if let Some(fd) = &volume {
+                    warm::verify_disk(&mut dst, fd, &disk, hash)?;
+                } else {
+                    ensure!(sha256_file(&disk)? == hash, "unverified receiver disk");
+                }
+                #[cfg(target_os = "linux")]
+                if let Some(target) = &mut dst.destination {
+                    target.readback(run, id, "early", hash)?;
+                }
             }
             #[cfg(target_os = "linux")]
-            if let Some(target) = &mut dst.destination {
-                target.readback(run, id, "early", hash)?;
+            if dst.destination.is_some() {
                 volume::epoch::denied_write(run, &mut dst, &disk, "target-early")?;
             }
             let digest = cut_id(id, &live.image, &received, hash);

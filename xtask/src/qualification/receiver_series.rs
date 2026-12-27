@@ -1497,6 +1497,23 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
         if context_mode {
             txns.observe(&entry, &e["instance"])?;
         }
+        if v["phase"] == "destination-pair" {
+            ensure!(
+                live && !planned_denied
+                    && row.get("destination_pair").is_none()
+                    && v["disk"] == e["disk_sha256"]
+                    && e.get("destination_pair") == v.get("times")
+                    && entries.iter().rev().nth(1).is_some_and(|entry| {
+                        let probe = &entry["event"];
+                        probe["phase"] == "destination-readback"
+                            && probe["point"] == "early"
+                            && probe["disk"] == v["disk"]
+                            && probe["probe_write_denied"] == true
+                    }),
+                "invalid paired destination readback"
+            );
+            row["destination_pair"] = paired_times(&v["times"], true, "nbd_us", "attached_us")?;
+        }
         if planned {
             if v["phase"] == "qemu-write-denied" && v["stage"] == "target-early" {
                 planned_denied = true;
@@ -2072,6 +2089,10 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
         row["live"] = live_report(dir, &entries, e, &row)?;
     }
     row["pressure"] = json!(pressure);
+    ensure!(
+        row.get("destination_pair").is_some() == e.get("destination_pair").is_some(),
+        "missing paired destination readback"
+    );
     let schedule = row.get("compiled_schedule").is_some();
     ensure!(
         !schedule || row["receiver_period"] == "seven-net20-guest36",
@@ -2164,6 +2185,10 @@ pub fn check_fp_series(runs: &[PathBuf], fenced: bool) -> Result<()> {
             "duplicate workload or cut"
         );
         if let Some(first) = rows.first() {
+            ensure!(
+                first.get("destination_pair").is_some() == row.get("destination_pair").is_some(),
+                "mixed destination readback modes"
+            );
             ensure!(
                 first["live"]["receiver_accel"] == row["live"]["receiver_accel"],
                 "mixed live receiver accelerators"

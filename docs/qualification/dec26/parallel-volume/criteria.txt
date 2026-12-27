@@ -1,0 +1,9 @@
+#556 at 3513ba6f. Overlap only the attached disk and NBD readback at
+the paused precommit boundary in the remote live lab. Keep both digest
+checks, provider identity, network isolation, pregrant denials and the
+subsequent QEMU write refusal. Join both operations on either failure.
+Measure overlap and reject inconsistent replay evidence. Compare three
+fresh storage/network/storage trials with live-matched, CPUs 0-15, same
+guest images and workload. Require application and stop through dispatch
+strictly below 5000000 us and transfer below 60000000 us for every run.
+Record every miss. Exercise corruption and worker failures before grant.
