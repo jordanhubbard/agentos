@@ -12,6 +12,7 @@ mod loss;
 mod ownership;
 mod probes;
 mod stages;
+mod tcg;
 pub use loss::check_fp_loss;
 mod transactions;
 const LIMIT_US: u64 = 5_000_000;
@@ -2145,6 +2146,23 @@ fn trial_and_events(dir: &Path, dirty: bool) -> Result<(Value, Vec<Value>)> {
 }
 
 pub fn check_fp_series(runs: &[PathBuf], fenced: bool) -> Result<()> {
+    let rows = replay_series(runs, fenced, false)?;
+    verdict(&rows, fenced)
+}
+
+pub fn compare_live_tcg(pairs: &[PathBuf]) -> Result<()> {
+    ensure!(pairs.len() == 12, "need two sets of three fenced transfers");
+    let rows = replay_series(pairs, true, true)?;
+    let (control, candidate) = rows.split_at(3);
+    let report = tcg::comparison(control, candidate)?;
+    println!("{report}");
+    // Evaluate both independent retry and deadline gates, even on a miss.
+    let baseline = verdict(control, true);
+    let changed = verdict(candidate, true);
+    baseline.and(changed)
+}
+
+fn replay_series(runs: &[PathBuf], fenced: bool, compare: bool) -> Result<Vec<Value>> {
     let stride = if fenced { 2 } else { 1 };
     ensure!(
         runs.len() >= 3 * stride && runs.len() % stride == 0,
@@ -2160,6 +2178,7 @@ pub fn check_fp_series(runs: &[PathBuf], fenced: bool) -> Result<()> {
     let mut ids = BTreeSet::new();
     let mut cuts = BTreeSet::new();
     let mut rows: Vec<Value> = Vec::new();
+    let mut machine = None;
     for pair in runs.chunks_exact(stride) {
         let dir = &pair[stride - 1];
         let (mut row, entries) =
@@ -2177,9 +2196,27 @@ pub fn check_fp_series(runs: &[PathBuf], fenced: bool) -> Result<()> {
             orders.insert(order.clone());
             row["resources"] = json!({"instance":id,"first":order,"reserved":reserved});
             row["callback_budget_us"] = fence::callback_budget(&row)?;
+            if compare {
+                ensure!(
+                    inputs.is_some()
+                        && row["live_hold"] == true
+                        && row["receiver_cpu"]["allowed_at_start"].is_string()
+                        && row["compiled_schedule"].is_object(),
+                    "comparison needs bound held-write inputs"
+                );
+                tcg::check_launches(&entries)?;
+            }
             if let Some(hash) = &inputs {
                 row["resources"]["inputs_sha256"] = json!(hash);
                 if row["live_hold"] == true {
+                    let current = tcg::machine(&entries, &row)?;
+                    ensure!(
+                        machine.get_or_insert_with(|| current.clone()) == &current,
+                        "mixed execution images or QEMU builds"
+                    );
+                    if compare {
+                        row["machine"] = current;
+                    }
                     row["dispatch_stages_us"] =
                         stages::dispatch(&entries, &row["callback_budget_us"])?;
                 }
@@ -2210,7 +2247,7 @@ pub fn check_fp_series(runs: &[PathBuf], fenced: bool) -> Result<()> {
                 "mixed destination readback modes"
             );
             ensure!(
-                first["live"]["receiver_accel"] == row["live"]["receiver_accel"],
+                compare || first["live"]["receiver_accel"] == row["live"]["receiver_accel"],
                 "mixed live receiver accelerators"
             );
             ensure!(
@@ -2301,6 +2338,10 @@ pub fn check_fp_series(runs: &[PathBuf], fenced: bool) -> Result<()> {
         !fenced || orders.len() == 2,
         "both withdrawal orders required"
     );
+    Ok(rows)
+}
+
+fn verdict(rows: &[Value], fenced: bool) -> Result<()> {
     let shortened = rows[0]["context_mode"] != true
         // Drain coverage requires a completed signal below. Polling may
         // take longer than the corresponding fixed sleep.

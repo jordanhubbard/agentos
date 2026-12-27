@@ -53,6 +53,9 @@ enum Cmd {
     /// Alternate resource evidence and guest evidence paths for each transfer.
     #[cfg(target_os = "linux")]
     CheckLiveFence {
+        /// Compare three default receivers followed by three single-thread receivers.
+        #[arg(long)]
+        compare_tcg: bool,
         #[arg(required = true, num_args = 6..)]
         pairs: Vec<std::path::PathBuf>,
     },
@@ -199,7 +202,15 @@ fn main() -> anyhow::Result<()> {
         #[cfg(target_os = "linux")]
         Cmd::CheckFpSeries { runs } => cmd_test::qualification::check_fp_series(&runs, false),
         #[cfg(target_os = "linux")]
-        Cmd::CheckLiveFence { pairs } => cmd_test::qualification::check_fp_series(&pairs, true),
+        Cmd::CheckLiveFence {
+            pairs,
+            compare_tcg: true,
+        } => cmd_test::qualification::compare_live_tcg(&pairs),
+        #[cfg(target_os = "linux")]
+        Cmd::CheckLiveFence {
+            pairs,
+            compare_tcg: false,
+        } => cmd_test::qualification::check_fp_series(&pairs, true),
         #[cfg(target_os = "linux")]
         Cmd::QualificationGuard(a) => cmd_test::qualification::guard(a),
         #[cfg(target_os = "linux")]
