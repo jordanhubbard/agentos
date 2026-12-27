@@ -1147,8 +1147,13 @@ int main(int argc, char **argv) {
   signal(SIGPIPE, SIG_IGN);
   setvbuf(stdout, NULL, _IOLBF, 0);
   setup(argv[4], argv[5], argv[6]);
-  const char *state = getenv("CM5_CRL_STATE");
-  if (state && (server || identity.version != SYNC_WIRE_VERSION ||
+  // The coordinator validates its independent revision directory in
+  // checkpoint_open. Only workers restore a pair of signed DER files.
+  if (!server)
+    CHECK(!getenv("CM5_CHECKPOINT") && !getenv("CM5_CHECKPOINT_JOB") &&
+          !getenv("CM5_PERMIT_DIR"));
+  const char *state = server ? NULL : getenv("CM5_CRL_STATE");
+  if (state && (identity.version != SYNC_WIRE_VERSION ||
                 !policy_restore(state, SSL_CTX_get_cert_store(context),
                                 SSL_CTX_get0_certificate(context)))) {
     fprintf(stderr, "worker policy state rejected before startup\n");
@@ -1190,6 +1195,7 @@ int main(int argc, char **argv) {
     CHECK(atexit(release_members) == 0);
     restored_roster = checkpoint_open(getenv("CM5_CHECKPOINT"), &policy.roster,
                                       crl_path ? &latest : NULL);
+    checkpoint_start(restored_roster);
     listener = fd;
     CHECK(!bind(fd, (struct sockaddr *)&addr, sizeof(addr)) && !listen(fd, 16));
     socklen_t len = sizeof(addr);
@@ -1199,10 +1205,9 @@ int main(int argc, char **argv) {
     if (!restored_roster)
       checkpoint_enroll(&policy.roster);
     if (getenv("CM5_CHECKPOINT")) {
-      printf("{\"checkpoint_job\":\"");
-      for (size_t i = 0; i < sizeof(policy.roster.job_id); ++i)
-        printf("%02x", (unsigned)policy.roster.job_id[i]);
-      puts("\"}");
+      char id[JOB_TEXT_SIZE];
+      checkpoint_id(id, &policy.roster);
+      printf("{\"checkpoint_job\":\"%s\"}\n", id);
     }
 #ifdef CM5_POOL_TEST
     const char *scenario = getenv("CM5_INVALID_REQUESTS");

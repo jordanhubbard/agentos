@@ -1,0 +1,1 @@
+pool stopped at !getenv("CM5_CHECKPOINT") && !getenv("CM5_CHECKPOINT_JOB") && !getenv("CM5_PERMIT_DIR")
