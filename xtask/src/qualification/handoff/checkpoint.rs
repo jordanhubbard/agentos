@@ -41,6 +41,23 @@ pub(in super::super) fn frozen_records(path: &Path, id: &str) -> Result<usize> {
     writes::records(&File::open(path)?, id)
 }
 
+fn online_writes(run: &Run, receiver: &mut Replica, input: &File, id: &str) -> Result<()> {
+    ensure!(
+        receiver.update(run, input, Update::Online)? >= 3,
+        "missing online writes"
+    );
+    let before = writes::records(input, id)?;
+    let start = Instant::now();
+    while writes::records(input, id)? <= before {
+        ensure!(
+            start.elapsed() < Duration::from_secs(12),
+            "no later source write"
+        );
+        sleep(Duration::from_millis(25));
+    }
+    Ok(())
+}
+
 // Caller holds the board stopped. The worker can only stage a private
 // copy. Join it even on export failure, then publish after both checks.
 fn frozen_copy<T>(
@@ -905,6 +922,12 @@ pub(super) fn test(
         );
         run.event(json!({"phase":"disk-online-progress","copied_records":copied,"source_before":before,"source_after":writes::records(&input,id)?}))?;
     }
+    // Split setup across the two existing 20 s replica idle windows.
+    // Keep the first pass before writer startup and the seal after revocation.
+    let split_setup = matches!(
+        source_block,
+        SourceBlock::LiveRefill | SourceBlock::LiveVcpu50
+    );
     if let Some(receiver) = &mut service {
         let input = File::open(&source)?;
         if slow {
@@ -922,20 +945,8 @@ pub(super) fn test(
             }
         } else if disconnected {
             receiver.update(run, &input, Update::Cut)?;
-        } else {
-            ensure!(
-                receiver.update(run, &input, Update::Online)? >= 3,
-                "missing online writes"
-            );
-            let before = writes::records(&input, id)?;
-            let start = Instant::now();
-            while writes::records(&input, id)? <= before {
-                ensure!(
-                    start.elapsed() < Duration::from_secs(12),
-                    "no later source write"
-                );
-                sleep(Duration::from_millis(25));
-            }
+        } else if !split_setup {
+            online_writes(run, receiver, &input, id)?;
         }
     }
     if fp_retry || reserved_receiver {
@@ -1003,6 +1014,13 @@ pub(super) fn test(
                 id,
                 relocated || el0,
                 pairing,
+                || {
+                    if split_setup {
+                        let receiver = service.as_mut().context("missing live replica")?;
+                        online_writes(run, receiver, &File::open(&source)?, id)?;
+                    }
+                    Ok(())
+                },
             )?;
         }
     }
