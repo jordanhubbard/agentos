@@ -25,9 +25,9 @@
 #define AOS_GUEST_SCHED_SCRATCH_BASE 606u
 #define AOS_GUEST_SCHED_MANAGER_BITS 10u
 #define AOS_GUEST_SCHED_PRIORITY 150u
-/* QEMU import lab only. Emit the effective constants in each scheduling
+/* QEMU handoff lab only. Emit the effective constants in each scheduling
  * authority so the host can reject a stale or differently built peer. */
-#ifdef AGENTOS_RECEIVER_GUEST10
+#if defined(AGENTOS_RECEIVER_GUEST10) || defined(AGENTOS_SOURCE_REFILLS)
 #define AOS_RECEIVER_SCHEDULE_RECORD(role)                                      \
     static const unsigned int aos_receiver_schedule[]                           \
         __attribute__((used, section(".aos_guest_schedule"))) = {               \
@@ -36,9 +36,9 @@
             AOS_GUEST_SC_BITS, AOS_GUEST_SCHED_PRIORITY                          \
         }
 #endif
-/* QEMU execute-import only. Keep allocation and broker configuration
+/* QEMU handoff only. Keep allocation and broker configuration
  * identical on initial creation and reconstruction. */
-#ifdef AGENTOS_RECEIVER_REFILLS
+#if defined(AGENTOS_RECEIVER_REFILLS) || defined(AGENTOS_SOURCE_REFILLS)
 #define AOS_GUEST_SC_BITS (seL4_MinSchedContextBits + 3u)
 #define AOS_GUEST_EXTRA_REFILLS seL4_MaxExtraRefills(AOS_GUEST_SC_BITS)
 #else

@@ -1674,14 +1674,17 @@ fn trial_and_events(dir: &Path, dirty: bool) -> Result<(Value, Vec<Value>)> {
             !stream || v["launch"] != "fp-build",
             "unexpected probe build"
         );
-        if v.get("source_period").is_some() || v.get("source_services").is_some() {
+        if v.get("source_period").is_some()
+            || v.get("source_services").is_some()
+            || v.get("source_schedule").is_some()
+        {
             let period = v["source_period"]
                 .as_str()
                 .context("missing source period")?;
             let expected = match period {
                 "default" => json!([]),
                 "block" => json!(["blk_virt", "block_pd", "virtio_blk"]),
-                "live-100" | "live-250" => {
+                "live-100" | "live-250" | "live-100-refill" => {
                     ensure!(
                         live && e["context_drain"] == true && fence::reserved(dir)?,
                         "wrong live source profile"
@@ -1695,6 +1698,18 @@ fn trial_and_events(dir: &Path, dirty: bool) -> Result<(Value, Vec<Value>)> {
                 source.is_none() && v["source_services"] == expected,
                 "invalid source bindings"
             );
+            if period == "live-100-refill" {
+                ensure!(
+                    v["source_schedule"] == handoff::source_records(dir)?,
+                    "wrong compiled source schedule"
+                );
+                row["source_schedule"] = v["source_schedule"].clone();
+            } else {
+                ensure!(
+                    v.get("source_schedule").is_none(),
+                    "unexpected source schedule"
+                );
+            }
             source = Some(period.to_owned());
         }
         if let Some(period) = v.get("receiver_period") {
@@ -2191,7 +2206,10 @@ fn trial_and_events(dir: &Path, dirty: bool) -> Result<(Value, Vec<Value>)> {
     if busy.live_hold {
         stages::stops(&entries, &e["final_stop"])?;
         ensure!(
-            live && matches!(source.as_deref(), Some("live-100" | "live-250")),
+            live && matches!(
+                source.as_deref(),
+                Some("live-100" | "live-250" | "live-100-refill")
+            ),
             "invalid held source profile"
         );
         let pid = busy.verified.context("missing held source")?;
@@ -2289,12 +2307,20 @@ fn trial_and_events(dir: &Path, dirty: bool) -> Result<(Value, Vec<Value>)> {
             dir.join(format!("{name}.schedule")).try_exists()? == schedule,
             "orphaned compiled receiver schedule"
         );
+        ensure!(
+            dir.join(format!("source-{name}.schedule")).try_exists()?
+                == (source.as_deref() == Some("live-100-refill")),
+            "orphaned compiled source schedule"
+        );
     }
     let source_log = dir.join("source.serial");
     if live && source_log.try_exists()? && matches!(source.as_deref(), None | Some("default")) {
         handoff::source_services(&fs::read_to_string(source_log)?, "default")?;
     }
-    if matches!(source.as_deref(), Some("live-100" | "live-250")) {
+    if matches!(
+        source.as_deref(),
+        Some("live-100" | "live-250" | "live-100-refill")
+    ) {
         ensure!(
             matches!(
                 row["receiver_period"].as_str(),

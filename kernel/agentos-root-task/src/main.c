@@ -468,7 +468,7 @@ _Static_assert(X86_NET_SC_BUDGET_US * 10u == X86_NET_SC_PERIOD_US,
 #include "contracts/guest_queue_caps.h"
 #include "contracts/guest_graphics_caps.h"
 #include "contracts/guest_scheduling_caps.h"
-#ifdef AGENTOS_RECEIVER_GUEST10
+#if defined(AGENTOS_RECEIVER_GUEST10) || defined(AGENTOS_SOURCE_REFILLS)
 AOS_RECEIVER_SCHEDULE_RECORD(1u);
 #endif
 #include "contracts/guest_gic_caps.h"
@@ -5825,7 +5825,7 @@ void root_task_main(const seL4_BootInfo *bi)
                 dbg_puts("\n");
                 return;
             }
-#ifdef AGENTOS_RECEIVER_REFILLS
+#if defined(AGENTOS_RECEIVER_REFILLS) || defined(AGENTOS_SOURCE_REFILLS)
             _Static_assert(AOS_GUEST_SC_BITS == 10u &&
                            VMM_GUEST_PRIORITY == 150u,
                            "invalid guest refill profile");
@@ -5848,7 +5848,11 @@ void root_task_main(const seL4_BootInfo *bi)
                 serial_log_puts(log, "[rt] receiver guest extra refills 56 40000/100000\n");
 #endif
 #else
+#ifdef AGENTOS_SOURCE_REFILLS
+                serial_log_puts(log, "[rt] export guest extra refills 56 25000/100000\n");
+#else
                 serial_log_puts(log, "[rt] receiver guest extra refills 56 25000/100000\n");
+#endif
 #endif
 #endif
             }
