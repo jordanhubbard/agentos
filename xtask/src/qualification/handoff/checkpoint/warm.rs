@@ -325,6 +325,14 @@ impl Standby {
         self.stage_ready(run, verified, digest)
     }
 
+    // check_ready already hashed the private disk. Recheck the attachment
+    // and isolation after joining the image reader, before the first write.
+    pub(super) fn stage_checked(&mut self, run: &Run, verified: &Path, digest: &str) -> Result<()> {
+        check_attachment(&mut self.node, &self.volume, &self.path)?;
+        require_idle(&self.port)?;
+        self.stage_ready(run, verified, digest)
+    }
+
     pub(super) fn stage_ready(&mut self, run: &Run, verified: &Path, digest: &str) -> Result<()> {
         use std::os::unix::fs::OpenOptionsExt;
         let input = File::options()

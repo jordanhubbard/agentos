@@ -1336,6 +1336,7 @@ fn trial_and_events(dir: &Path, dirty: bool) -> Result<(Value, Vec<Value>)> {
         "storage-ack",
         "staged",
         "fence-read",
+        "standby-checks",
         "standby-populated",
         "seed-stage",
         "direct-ram-verified",
@@ -1385,6 +1386,9 @@ fn trial_and_events(dir: &Path, dirty: bool) -> Result<(Value, Vec<Value>)> {
         }
     }
     let selected = |phase: &str| {
+        if phase == "standby-checks" {
+            return e.get("standby_checks").is_some();
+        }
         if phase == "standby-paused" && reserved {
             return false;
         }
@@ -1750,6 +1754,10 @@ fn trial_and_events(dir: &Path, dirty: bool) -> Result<(Value, Vec<Value>)> {
             (phase != "seed-stage" || seed.is_some()) && (phase != "fence-read" || fence),
             "undeclared seed stage"
         );
+        ensure!(
+            phase != "standby-checks" || (live && fence && selected(phase)),
+            "undeclared standby checks"
+        );
         if !expected.contains(&phase) || !selected(phase) {
             ensure!(
                 phase != "ram-delta-reference",
@@ -1928,6 +1936,26 @@ fn trial_and_events(dir: &Path, dirty: bool) -> Result<(Value, Vec<Value>)> {
                 );
                 row["fence_times"] = times;
                 v["sha256"] == hash && v["cut"] == cut
+            }
+            "standby-checks" => {
+                let times = &v["times"];
+                let parallel = times["parallel"]
+                    .as_bool()
+                    .context("missing standby check mode")?;
+                let mut images = entries
+                    .iter()
+                    .filter_map(|r| r["event"].get("receiver_image"));
+                ensure!(
+                    images
+                        .next()
+                        .is_some_and(|pin| pin.is_string() && *pin == v["image_pin"])
+                        && images.next().is_none()
+                        && *times == e["standby_checks"],
+                    "standby check receipt mismatch"
+                );
+                row["standby_checks"] = paired_times(times, parallel, "disk_us", "image_us")?;
+                row["standby_checks"]["parallel"] = json!(parallel);
+                true
             }
             "standby-populated" => v["disk_sha256"] == e["disk_sha256"],
             "seed-stage" => {
@@ -2276,6 +2304,10 @@ fn replay_series(
         );
         if let Some(first) = rows.first() {
             ensure!(
+                first["standby_checks"]["parallel"] == row["standby_checks"]["parallel"],
+                "mixed standby check modes"
+            );
+            ensure!(
                 first.get("destination_pair").is_some() == row.get("destination_pair").is_some(),
                 "mixed destination readback modes"
             );
@@ -2374,6 +2406,58 @@ fn replay_series(
         "both withdrawal orders required"
     );
     Ok(rows)
+}
+
+#[test]
+fn replay_standby_checks() -> Result<()> {
+    let archives =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/dec26/live-image");
+    let tmp = tempfile::tempdir()?;
+    let mut pairs = Vec::new();
+    for (name, parallel) in [("control", false), ("candidate", true)] {
+        let dir = tmp.path().join(name);
+        fs::create_dir(&dir)?;
+        let archive = archives.join(name);
+        ensure!(
+            Command::new("tar")
+                .arg("-xzf")
+                .arg(archive.join("receipts.tar.gz"))
+                .arg("-C")
+                .arg(&dir)
+                .status()?
+                .success(),
+            "extract standby receipts"
+        );
+        let start = pairs.len();
+        for n in 1..=3 {
+            let path = dir.join(format!("proof/t{n}"));
+            pairs.extend([path.clone(), path.join("guest")]);
+        }
+        let rows = replay_series(&pairs[start..], true, None)?;
+        let saved: Value = serde_json::from_reader(File::open(archive.join("series.json"))?)?;
+        assert_eq!(saved["trials"], json!(rows));
+        for row in rows {
+            let times = &row["standby_checks"];
+            assert_eq!(times["parallel"], parallel);
+            assert_eq!(times["overlap_min_us"].as_u64().unwrap() > 0, parallel);
+            assert_eq!(row["live"]["under_limit"], true);
+            assert_eq!(row["under_limit"], false);
+        }
+    }
+    assert_eq!(
+        replay_series(&pairs, true, None).unwrap_err().to_string(),
+        "mixed standby check modes"
+    );
+    let log = pairs[1].join("events.jsonl");
+    let original = fs::read_to_string(&log)?;
+    let changed = original.replace("\"parallel\":false", "\"parallel\":true ");
+    assert_ne!(changed, original);
+    fs::write(log, changed)?;
+    assert_eq!(
+        trial_and_events(&pairs[1], false).unwrap_err().to_string(),
+        "standby check receipt mismatch"
+    );
+    Ok(())
 }
 
 fn verdict(rows: &[Value], fenced: bool) -> Result<()> {
