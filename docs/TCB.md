@@ -3192,6 +3192,15 @@ local rollback protection. Policy file reads and checkpoint syncs can
 block the event loop. No kernel capability is minted or withdrawn by
 these credential checks.
 
+The [version 3 pool protocol](qualification/dec26/cm5-sync/) gives the
+coordinator authority to deliver an additional signed list to each
+connected worker before a map. It has no file-write authority on the
+worker. Both local and received policy must permit work. A worker
+acknowledgement binds a slot, map and digest to its TLS session. It
+does not attest to execution. Delivery can be withheld and worker
+memory loses the received list on restart. Trusted operators remain
+responsible for local provisioning, freshness and offline recovery.
+
 The [mid-map withdrawal test](qualification/dec26/cm5-rotate/) gives
 the Linux coordinator a staged signed update and permission to replace
 its local list. The CM5_ARM_ROTATE hook controls when this happens.

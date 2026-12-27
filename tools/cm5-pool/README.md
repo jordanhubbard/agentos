@@ -328,12 +328,44 @@ Run on each participant with the correct KEYDIR and CM5_CRL.
 
 Set read permissions appropriate to the management group and service.
 The command assumes a private directory. Never truncate a live list in
-place. Refresh it before expiry. List distribution is external. A host
+place. Refresh it before expiry. Version 2 uses external delivery. A host
 that has not received an update may continue using an older valid list.
 Stop and isolate unreachable hosts before relying on cluster-wide withdrawal.
 Roll out supporting binaries before enabling this profile. Workers and
 coordinator use version 2 in their hello and welcome. Mixed profiles fail.
 The default version 1 remains available with CM5_CRL unset.
+
+### Optional map-boundary distribution
+
+Set `CM5_CRL_SYNC=1` **and** `CM5_CRL` on the coordinator and every
+worker to select protocol version 3. Rebuild and re-pin all executables
+and start a new job. Provision a trusted local list on each participant
+before startup. Keep every local list current and unexpired. The worker
+never overwrites that file. Use the update procedure above on the
+coordinator to publish a new issuer-signed list for the next map.
+
+Before checkpoint restore or assignment, the coordinator sends one
+snapshot over each existing TLS connection. All six must acknowledge
+within a shared 30-second transfer deadline. An absent slot, mismatched
+acknowledgement or changed coordinator revision during the exchange
+aborts the job. A lost connection during work can still use the ordinary
+pure-tile retry. All slots are required again at the next map boundary.
+File operations and X.509 verification can block beyond a network deadline.
+
+Workers verify both the operator's file and the delivered list at work
+boundaries. Either may deny access. The delivered revision must cover
+the local revision and cannot go backwards within a process. Equal
+numbers require equal SHA-256 digests. A newer local file can therefore
+interrupt work until the coordinator catches up. Refresh stale hosts
+out of band before restarting. A denied or offline peer might never
+receive the list. An acknowledgement from a compromised worker cannot
+prove it enforced policy. Use external fencing where necessary.
+
+Run `make -j6 qualification-cm5-six-sync` with the six-VMM prerequisites
+and a fresh private CM5_LAB. Use `make GUEST_OS=none qualification-cm5-six-sync-replay`
+to verify the [captured pair](../../docs/qualification/dec26/cm5-sync/).
+
+### Credential lifetime
 
 Each process checks its own leaf at startup. Peers check both leaves at
 admission and at work boundaries including retries of blocked TLS writes,
