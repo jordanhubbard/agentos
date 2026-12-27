@@ -3,6 +3,7 @@
 //! public host forward, peer key, or QMP access.
 use super::*;
 use std::process::Stdio;
+mod admission;
 mod guest;
 mod live;
 pub(super) mod loss;
@@ -601,7 +602,12 @@ pub(super) fn test(run: &Run, mut store: Cluster, disk: &Path, order: [&str; 2])
                 .ctl("root")
                 .args(["user", "revoke-role", "successor", "successor"]),
         )?;
+        let election = Instant::now();
         let retired = lose_leader(run, &mut store)?;
+        run.event(json!({"phase":"leader-replaced","elapsed_us":election.elapsed().as_micros()}))?;
+        if let Some(report) = admission::check(run, [&storage, &network], &mut voters, order[0])? {
+            return Ok(report);
+        }
         match live::transfer(
             run,
             &links,

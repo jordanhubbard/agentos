@@ -105,6 +105,7 @@ static unsigned effective_epoch(void);
 static int carrier, losses, isolated;
 static char baseline[32];
 static uint64_t last_probe, last_quorum, last_peer;
+static uint64_t max_quorum_age;
 static int lost_quorum, settled;
 enum { WATCH_MS = 2000 };
 
@@ -147,7 +148,10 @@ static unsigned effective_epoch(void)
     if (!live_io || isolated)
         return isolated ? 0 : active;
     int online = connected();
-    int stale = last_quorum && boot_ms() - last_quorum >= WATCH_MS && !peer_fresh();
+    uint64_t age = last_quorum ? boot_ms() - last_quorum : 0;
+    if (age > max_quorum_age)
+        max_quorum_age = age;
+    int stale = age >= WATCH_MS && !peer_fresh();
     if (!online || expired() || stale) {
         lost_quorum = online && stale && last_probe > last_quorum && !expired();
         isolated = 1;
@@ -416,6 +420,30 @@ static void watch(void)
     }
 }
 
+// A read-only check after election. Require a voter read begun after
+// this command started, without refreshing either watch from the caller.
+static void source_contact(void)
+{
+    uint64_t start = boot_ms();
+    for (unsigned i = 0; i < 80; ++i) {
+        unsigned step = 18;
+        uint64_t state[4];
+        int fd = local();
+        if (connect(fd, (void *)&control, sizeof control) ||
+            write(fd, &step, sizeof step) != sizeof step ||
+            recv(fd, state, sizeof state, MSG_TRUNC) != sizeof state)
+            errx(1, "contact status");
+        close(fd);
+        if (state[0] != 1 || state[1] > start) {
+            printf("%llu %llu %llu\n", (unsigned long long)state[0],
+                   (unsigned long long)state[2], (unsigned long long)state[3]);
+            return;
+        }
+        usleep(50000);
+    }
+    errx(1, "no post-election read");
+}
+
 // Both ends of this stream are dedicated pinned SSH sessions. The host
 // only splices bytes. No peer input is interpreted as a local command.
 struct peer_reply {
@@ -618,6 +646,11 @@ static void server(void)
                 }
             } else if (len != sizeof step) {
                 dprintf(fd, "refused\n");
+            } else if (step == 18 && live_io) {
+                unsigned epoch = effective_epoch();
+                uint64_t state[] = {epoch, last_quorum, max_quorum_age, lost_quorum};
+                if (write(fd, state, sizeof state) != sizeof state)
+                    err(1, "contact status");
             } else if (step == 16 && live_io) {
                 struct peer_reply state = {.resource = role, .service = {port >> 8, port},
                                            .confirmed = effective_epoch() == 2 && settled};
@@ -746,6 +779,10 @@ int main(int argc, char **argv)
         watch();
     if (live_io && argc == 2 && !strcmp(argv[1], "peer-watch"))
         peer_watch();
+    if (live_io && argc == 2 && !strcmp(argv[1], "source-contact")) {
+        source_contact();
+        return 0;
+    }
     if (live_io && argc == 3 && !strcmp(argv[1], "quorum-watch") &&
         strlen(argv[2]) == 16 && strspn(argv[2], "0123456789abcdef") == 16)
         quorum_watch(argv[2]);

@@ -3287,7 +3287,22 @@ resource credentials and credits the start of each successful read.
 Both watches must report before grants. During handoff, a gap
 of two seconds on either path latches local denial at the next
 check. Progress inside the window and completion of in-flight
-operations remain possible. Only after guest replay may the
+operations remain possible.
+
+[After leader loss](qualification/dec27/live-election-contact/), both
+resources must show effective epoch one and a voter read started after
+the local admission query. The query reports peak sampled voter age
+and cannot refresh either watch. An inhibited resource blocks guest
+launch. The disposable live lab uses 50 ms heartbeats and a 500 ms
+election timeout on all three loopback voters. Control runs retain
+100 ms and 1000 ms. This setting applies only to the outer lab.
+Physical deployments need independent network and storage latency
+measurements. A shorter election timeout can increase leader churn.
+The trusted host records the first approved gateway echo per direction
+after forwarding. These markers supplement the guest console check.
+They do not independently prove delivery or inspect other guests.
+
+Only after guest replay may the
 trusted host request [paired readiness](qualification/dec27/live-pair-settlement/).
 Each service needs effective epoch two and accepted guest traffic.
 Its transaction compares owner, start, validation and both live
