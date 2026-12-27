@@ -1,0 +1,12 @@
+#543 and #536. Keep schema 1 byte compatible. On each installer and
+runtime profile require a cursor read over non-PTY SSH matching the
+snapshot suffix, then an empty read at the end. Verify exact binary
+continuity across reconnect and three rotations, including explicit
+loss for an outdated cursor. Reject malformed offsets, future offsets
+and another boot with no stdout. Exercise key rotation and preserve
+both reviewed disk hashes. Disposable QEMU files only.
+Host reader must pin the SSH endpoint, bound output, verify framing
+and cursor arithmetic before publishing, never overwrite an archive
+or print raw bytes, and reject failed authentication or malformed
+input. Exercise the actual reader across rotations, reconnect and
+all four release09 roles.

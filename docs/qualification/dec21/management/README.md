@@ -138,6 +138,8 @@ cannot distinguish a hung board from a disconnected cable.
 To export the retained bytes and offsets in one SSH command, use
 [`aos-capture`](../../dec26/management-snapshot/) from a build with
 snapshot support. Disable the PTY and redirect output to a private file.
+For repeated reads, [management-read](../../dec26/management-resume/)
+can resume from a saved frame and report gaps after rotation.
 
 For arm-runtime only, on a fresh boot after UART readiness, use
 `aos-node 1 status`. Use exactly one operator and the next sequence

@@ -409,7 +409,10 @@ management-image:
 	$(MAKE) -C tools/management image
 qualification-management:
 	timeout -k 10 650 cargo test --offline -p xtask --test management -- --ignored --nocapture
-.PHONY: management-run
+.PHONY: management-run management-read
+management-read:
+	@cargo run --locked --offline -q -p xtask --bin agentos-console
+
 management-run:
 	cargo run --offline -p xtask --bin agentos-management
 
