@@ -1,0 +1,5 @@
+For #556 reject a changed or extra device, altered backing or launch override
+in either machine of a matched comparison. Check ordinary fenced replay too.
+Preserve historical timing failures and the passing three-run control.
+Exercise mutations against archived QEMU runs. Run xtask, policy and host tests.
+No new performance claims. Do not change workload, controller or deadlines.

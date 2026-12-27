@@ -26,6 +26,7 @@ static void crl_case(const char *name, const char *initial,
   if (!update) {
     expect(server, 2);
     int policy = !checkpoint[0] || !strcmp(name, "crl-local-start") ||
+                 !strcmp(name, "crl-state-deny") ||
                  !strcmp(name, "crl-local-expired") ||
                  !strcmp(name, "crl-local-foreign");
     ASSERT(!matches("\"port\":") &&
@@ -37,17 +38,24 @@ static void crl_case(const char *name, const char *initial,
   ASSERT(f && fscanf(f, "{\"port\":%5[0-9]", port) == 1 && !fclose(f));
   int worker = !strcmp(name, "crl-worker");
   int accept = acceptance_test();
-  int resume = !strcmp(name, "crl-resume");
+  int resume = !strcmp(name, "crl-resume") || !strcmp(name, "crl-state-resume");
   int restore = !strcmp(name, "crl-restore") || !strcmp(name, "crl-local-live");
-  int success = worker || resume || !strcmp(name, "crl-refresh") ||
-                !strcmp(name, "crl-local-seed");
+  int sync = !strncmp(name, "crl-sync-", 9);
+  int success = worker || resume || !strcmp(name, "crl-sync-valid") ||
+                !strcmp(name, "crl-sync-volatile") ||
+                !strcmp(name, "crl-sync-state-restart") ||
+                !strcmp(name, "crl-sync-state-recovered") ||
+                !strcmp(name, "crl-sync-fleet-seed") ||
+                !strcmp(name, "crl-sync-fleet-restart") ||
+                !strcmp(name, "crl-refresh") ||
+                !strcmp(name, "crl-local-seed") || !strcmp(name, "crl-state-seed");
   unsigned slots[6];
   slots[0] =
       launch("0", "worker-0", "0", worker ? "paused-expiry" : NULL, shader);
-  if (!strcmp(name, "crl-mixed") || !strcmp(name, "crl-admission")) {
+  int mixed = !strcmp(name, "crl-mixed") || !strcmp(name, "crl-sync-mixed");
+  if (mixed || !strcmp(name, "crl-admission")) {
     expect(slots[0], 2);
-    wait_for(!strcmp(name, "crl-mixed") ? "reject profile"
-                                        : "reject revocation");
+    wait_for(mixed ? "reject profile" : "reject revocation");
     ASSERT(!matches("joined ") && !matches("\"map\":"));
     cleanup();
     goto passed;
@@ -68,7 +76,25 @@ static void crl_case(const char *name, const char *initial,
     ASSERT(!kill(pid, SIGCONT));
   }
   expect(server, success ? 0 : 2);
+  if (!strncmp(name, "crl-sync-fleet-", 15)) {
+    const char *expected = !strcmp(name, "crl-sync-fleet-seed")
+                               ? "CM5_STATE restored local 17 received 17"
+                               : "CM5_STATE restored local 17 received 18";
+    for (unsigned i = 0; i < 6; ++i) {
+      char label[] = "0";
+      label[0] += i;
+      ASSERT(occurrences(label, expected) == 1);
+    }
+  }
   if (success) {
+    if (sync) {
+      ASSERT(matches("CM5_POLICY ready ") == 9);
+      for (unsigned i = 0; i < 6; ++i) {
+        char label[] = "0";
+        label[0] += i;
+        ASSERT(occurrences(label, "CM5_POLICY applied ") == 9);
+      }
+    }
     if (resume)
       ASSERT(matches("\"pending\":0") == 9);
     for (unsigned i = 0; i < 6; ++i)
@@ -77,6 +103,20 @@ static void crl_case(const char *name, const char *initial,
            matches("\"retries\":1,") == (unsigned)worker);
     if (worker)
       ASSERT(occurrences("0", "revocation policy denied before execution"));
+  } else if (sync) {
+    ASSERT(matches("policy acknowledgement failed slot 0 map 1") == 1);
+    ASSERT(!matches("CM5_POLICY ready") && !matches("\"map\":"));
+    if (!strcmp(name, "crl-sync-state-stage") ||
+        !strcmp(name, "crl-sync-state-commit"))
+      expect(slots[0], 137);
+    else if (!strcmp(name, "crl-sync-state-short")) {
+      expect(slots[0], 2);
+      ASSERT(occurrences("0", "worker policy staging failed") == 1);
+    } else if (strncmp(name, "crl-sync-ack-", 13))
+      ASSERT(occurrences("0", "policy rejected slot 0 map 1") == 1);
+    if (!strcmp(name, "crl-sync-send-revoked"))
+      ASSERT(occurrences("0", "local 17 received 21") == 1);
+    cleanup();
   } else if (restore) {
     ASSERT(matches("paused during restored tile verification") == 1);
     ASSERT(matches("revocation policy denied before restore") == 1);
@@ -94,7 +134,176 @@ passed:
   printf("{\"scenario\":\"%s\",\"passed\":true}\n", name);
 }
 
+static void state_denied(const char *name, const char *message) {
+  scenario = name;
+  unsigned slot = launch("0", "worker-0", "0", NULL, shader);
+  expect(slot, 2);
+  ASSERT(occurrences("0", message) == 1 && !occurrences("0", "CM5_POLICY"));
+  children = 0;
+  printf("{\"scenario\":\"%s\",\"passed\":true}\n", name);
+}
+
+static void state_file(int dir, const char *name, const char *source) {
+  char path[4096];
+  ASSERT(snprintf(path, sizeof(path), "%s/%s.der", keys, source) <
+         (int)sizeof(path));
+  int in = open(path, O_RDONLY);
+  int out = openat(dir, name, O_CREAT | O_TRUNC | O_WRONLY | O_NOFOLLOW, 0600);
+  unsigned char data[65536];
+  ASSERT(in >= 0 && out >= 0);
+  ssize_t n = read(in, data, sizeof(data));
+  ASSERT(n > 0 && write(out, data, n) == n && !fsync(out));
+  ASSERT(!close(in) && !close(out) && !fsync(dir));
+}
+
+static int state_enroll(const char *name) {
+  ASSERT(snprintf(worker_state, sizeof(worker_state), "%s/%s", keys, name) <
+         (int)sizeof(worker_state));
+  ASSERT(!mkdir(worker_state, 0700));
+  int dir = open(worker_state, O_DIRECTORY | O_RDONLY | O_CLOEXEC);
+  ASSERT(dir >= 0);
+  state_file(dir, "local.der", "current");
+  state_file(dir, "received.der", "current");
+  return dir;
+}
+
+static void test_worker_state(void) {
+  const char *denied = "worker policy state rejected before startup";
+  for (unsigned i = 0; i < 6; ++i) {
+    char name[] = "fleet-0";
+    name[6] += i;
+    ASSERT(!close(state_enroll(name)));
+  }
+  crl_case("crl-sync-fleet-seed", "current", "fresh");
+  crl_case("crl-sync-fleet-rollback", "current", "current");
+  crl_case("crl-sync-fleet-restart", "fresh", "fresh");
+
+  int dir = state_enroll("pressure");
+  crl_case("crl-sync-state-short", "current", "fresh");
+  struct stat st;
+  ASSERT(!fstatat(dir, "policy.pending", &st, AT_SYMLINK_NOFOLLOW) &&
+         st.st_size == 96);
+  state_denied("crl-sync-state-pressure", denied);
+  ASSERT(!close(dir));
+  dir = state_enroll("state");
+  ASSERT(!unlinkat(dir, "received.der", 0));
+  state_denied("crl-sync-state-missing", denied);
+  ASSERT(!symlinkat("../current.der", dir, "received.der"));
+  state_denied("crl-sync-state-link", denied);
+  ASSERT(!unlinkat(dir, "received.der", 0));
+  state_file(dir, "received.der", "trailing");
+  state_denied("crl-sync-state-corrupt", denied);
+  state_file(dir, "received.der", "current");
+  ASSERT(!fchmod(dir, 0755));
+  state_denied("crl-sync-state-access", denied);
+  ASSERT(!fchmod(dir, 0700));
+  ASSERT(!flock(dir, LOCK_EX));
+  state_denied("crl-sync-state-locked", denied);
+  ASSERT(!flock(dir, LOCK_UN));
+  crl_case("crl-sync-state-stage", "current", "fresh");
+  state_denied("crl-sync-state-pending", denied);
+  // This is a disposable lab. Recover with the known signed source.
+  state_file(dir, "received.der", "fresh");
+  ASSERT(!unlinkat(dir, "policy.pending", 0) && !fsync(dir));
+  crl_case("crl-sync-state-recovered", "fresh", "fresh");
+  // Use a separate enrollment for the post-rename crash.
+  ASSERT(!close(dir));
+  dir = state_enroll("second");
+  crl_case("crl-sync-state-commit", "current", "fresh");
+  crl_case("crl-sync-state-rollback", "current", "current");
+  crl_case("crl-sync-state-conflict", "other18", "other18");
+  crl_case("crl-sync-state-restart", "fresh", "fresh");
+  crl_case("crl-sync-state-withdraw", "fresh", "fresh");
+  state_denied("crl-sync-state-withdrawn", denied);
+  ASSERT(!close(dir));
+  dir = state_enroll("third");
+  state_denied("crl-sync-state-local", "revocation policy denied before startup");
+  state_denied("crl-sync-state-local-rollback", denied);
+  ASSERT(!close(dir));
+}
+
+static void test_external_state(void) {
+  char state[4096], id[65];
+  ASSERT(snprintf(state, sizeof(state), "%s/coordinator-state", keys) < (int)sizeof(state));
+  ASSERT(!mkdir(state, 0700));
+  policy_state = state;
+  expected_job = "new";
+  job_path("anchored");
+  ASSERT(!mkdir(checkpoint, 0700));
+  crl_case("crl-state-seed", "current", "current");
+  read_job_id(id);
+  expected_job = id;
+  ASSERT(copy_job("snapshot") == 163); // roster, 18 short and 144 long tiles
+  char pending[4200], other[4200], file[4200];
+  snprintf(pending, sizeof(pending), "%s/crl.pending", state);
+  snprintf(file, sizeof(file), "%s/crl.v2", state);
+  snprintf(other, sizeof(other), "%s/alternate", keys);
+  policy_state = NULL;
+  crl_case("crl-state-omitted", "current", NULL);
+  policy_state = checkpoint;
+  crl_case("crl-state-alias", "current", NULL);
+  policy_state = other;
+  crl_case("crl-state-missing", "current", NULL);
+  ASSERT(!symlink(state, other));
+  crl_case("crl-state-link", "current", NULL);
+  ASSERT(!unlink(other) && !mkdir(other, 0700));
+  crl_case("crl-state-empty", "current", NULL);
+  policy_state = state;
+  ASSERT(!chmod(state, 0750));
+  crl_case("crl-state-public", "current", NULL);
+  ASSERT(!chmod(state, 0700));
+  int held = open(state, O_DIRECTORY | O_CLOEXEC);
+  ASSERT(held >= 0 && !flock(held, LOCK_EX | LOCK_NB));
+  crl_case("crl-state-busy", "current", NULL);
+  ASSERT(!close(held));
+  ASSERT(!mkdir(pending, 0700));
+  crl_case("crl-state-interrupted", "current", NULL);
+  ASSERT(!rmdir(pending));
+  crl_case("crl-state-conflict", "conflict", NULL);
+  ASSERT(matches("current->hash, saved.hash") == 1);
+  expected_job = NULL;
+  crl_case("crl-state-unpinned", "current", NULL);
+  expected_job = "new";
+  job_path("unused");
+  ASSERT(!mkdir(checkpoint, 0700));
+  crl_case("crl-state-occupied", "current", NULL);
+  ASSERT(!rmdir(checkpoint));
+  // Swap in an intact record for a different job, then restore it.
+  char foreign[4200];
+  snprintf(foreign, sizeof(foreign), "%s/job/crl.v2", keys);
+  ASSERT(!renameat2(AT_FDCWD, file, AT_FDCWD, foreign, RENAME_EXCHANGE));
+  job_path("snapshot");
+  expected_job = id;
+  crl_case("crl-state-foreign", "local", NULL);
+  ASSERT(matches("memcmp(sum, stored") == 1);
+  ASSERT(!renameat2(AT_FDCWD, file, AT_FDCWD, foreign, RENAME_EXCHANGE));
+  crl_case("crl-state-resume", "fresh", "fresh");
+  job_path("anchored");
+  crl_case("crl-state-pre-withdrawal", "current", NULL);
+  ASSERT(matches("current->number >= saved.number") == 1);
+  crl_case("crl-state-deny", "local", NULL);
+  job_path("snapshot");
+  crl_case("crl-state-rollback", "fresh", NULL);
+  ASSERT(matches("current->number >= saved.number") == 1);
+  expected_job = policy_state = NULL;
+}
+
 static void test_revocation(void) {
+  crl_case("crl-sync-valid", "current", "fresh");
+  crl_case("crl-sync-volatile", "current", "current");
+  test_worker_state();
+  crl_case("crl-sync-conflict", "conflict", "conflict");
+  crl_case("crl-sync-old", "old", "old");
+  crl_case("crl-sync-corrupt", "current", "fresh");
+  crl_case("crl-sync-send-revoked", "current", "fresh");
+  crl_case("crl-sync-send-expired", "current", "fresh");
+  crl_case("crl-sync-send-foreign", "current", "fresh");
+  crl_case("crl-sync-send-trailing", "current", "fresh");
+  crl_case("crl-sync-ack-digest", "current", "fresh");
+  crl_case("crl-sync-ack-map", "current", "fresh");
+  crl_case("crl-sync-ack-slot", "current", "fresh");
+  crl_case("crl-sync-ack-missing", "current", "fresh");
+  crl_case("crl-sync-mixed", "current", "");
   crl_case("crl-accept", "current", "revoked");
   crl_case("crl-rollback", "current", "old");
   crl_case("crl-conflict", "current", "conflict");
@@ -147,6 +356,12 @@ static void test_revocation(void) {
   crl_case("crl-cross", "revoked", NULL);
   ASSERT(matches("memcmp(sum, stored") == 1);
   ASSERT(!renameat2(AT_FDCWD, live, AT_FDCWD, alias, RENAME_EXCHANGE));
+  // A signed withdrawal on the startup-denial path must not advance
+  // another job's revision. The following fresh restart also checks this.
+  expected_job = "new";
+  crl_case("crl-local-wrong-job", "local", NULL);
+  ASSERT(matches("strcmp(expected, id)") == 1);
+  expected_job = NULL;
   crl_case("crl-local-foreign", "foreign-local", NULL);
   crl_case("crl-local-expired", "expired-local", NULL);
   crl_case("crl-local-live", "fresh", "local");
@@ -155,4 +370,5 @@ static void test_revocation(void) {
          (int)sizeof(checkpoint));
   crl_case("crl-local-start", "local", NULL);
   crl_case("crl-local-start-rollback", "revoked", NULL);
+  test_external_state();
 }

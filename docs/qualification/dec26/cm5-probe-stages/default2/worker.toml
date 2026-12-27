@@ -1,0 +1,36 @@
+schema = 2
+id = "cm5-VRqIXiiU"
+status = "runtime"
+extends = "linux-base.toml"
+
+[boot]
+command_line = "console=hvc0 quiet loglevel=3 rdinit=/init rootfstype=ramfs panic=-1"
+
+[artifacts.kernel]
+source = "ubuntu:26.04-desktop-arm64.iso:/casper/vmlinuz"
+cache = "_build/guest-images/ubuntu-26.04-aarch64-Image"
+sha256 = "94e37ccd7694d894e0d21f3f7c2e964046c77ce1c9208e11aa62fc98eb621696"
+
+[artifacts.dtb]
+source = "generated:linux.dts+linux-virtio-overlay.dts.in"
+cache = "_build/cm5-VRqIXiiU/2/vm.dtb"
+sha256 = "b1e6eef9fa439028f6f131e4741febf7ab43e7ca163af13add6547ea29924795"
+
+[artifacts.initrd]
+source = "generated:cm5-worker"
+cache = "_build/cm5-VRqIXiiU/2/worker.cpio"
+sha256 = "b0a0cfd00698ea1bf5f2f23a5d11a8f0417d9b2117fa94e64416b9ceecd5ce92"
+
+[placements.dual-primary]
+dtb_sha256 = "b1e6eef9fa439028f6f131e4741febf7ab43e7ca163af13add6547ea29924795"
+
+[[host.qemu.media]]
+path = "_build/guest-images/ubuntu-26.04-aarch64.iso"
+drive_id = "primary_media"
+bus = 8
+
+[host.build]
+adapter = "linux-merge"
+base = "libvmm/examples/simple/board/qemu_virt_aarch64/linux.dts"
+template = "kernel/agentos-root-task/linux-virtio-overlay.dts.in"
+acquire_dir = "_build/guest-images"

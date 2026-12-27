@@ -742,6 +742,17 @@ The sum of the nominal shares does not guarantee admission safety
 or bound interference from other scheduling contexts. This profile
 requires explicit selection and has no physical qualification.
 
+The [CM5 worker experiment](qualification/dec26/cm5-schedule/README.md)
+uses a single QEMU Arm guest per board. With `CM5_WORKER_SPLIT=1`
+the guest receives 35 ms and the primary VMM receives 15 ms per
+100 ms period. The pair retains its nominal half-core reservation.
+Object sizes, priorities, service reservations and cap distribution
+stay unchanged. Root uses the existing serial diagnostic path for two
+configuration records. The manager shares the guest budget definition,
+but only host tests cover its configuration path in this variant.
+Less monitor time can delay boot, device service and shutdown.
+These tests establish no worst-case latency or hardware guarantee.
+
 The [seven-net20-guest36 profile](qualification/dec24/guest-period/README.md)
 reserves 3.6 ms per 10 ms for primary guest execution. Each of net_pd
 and net_virt gets 0.6 ms per 20 ms. Their combined share with the
@@ -751,6 +762,16 @@ and vm_manager select budget and period by client. Capabilities are
 unchanged. Admit this contract explicitly before launch. A receiver
 with this profile cannot promise a previously contracted 40% guest
 share. Shorter periods may increase refill overhead.
+
+The [source refill trial](qualification/dec27/source-refills/) uses
+the AArch64 QEMU v7 exporter with 56 extra guest scheduling context
+refills. It expands the guest context from 128 to 1024 bytes. Both
+guest slots retain the same 25 ms per 100 ms budget and priority 150.
+Root and vm_manager use the shared scheduling contract. The change
+grants no new scheduling capability. It is confined to the explicit
+test build. The host checks object and ELF constants and the root
+serial marker, trusting the compiler, launcher and evidence directory.
+These checks cannot establish run-time service or a callback deadline.
 
 The optional seven-io10 receiver keeps the seven-guest40 split and
 changes the MCS periods for net_pd, net_virt, serial_pd, serial_virt,
@@ -769,6 +790,15 @@ or missing activation and network lines as a failed diagnostic trial.
 The guest console, state transitions and admission checks keep their
 original channels. Serial evidence assumes a trusted test image and
 collector, and cannot exclude loss of the last buffered line.
+
+The [guest36 resume experiment](qualification/dec26/resume-ring/)
+can switch the primary VMM to that ring as soon as it observes
+IMPORT_EXECUTE. The lifecycle timer snapshot then uses the existing
+ring before SC binding and TCB resume. This puts the snapshot under
+the same loss policy and collector trust as later diagnostics. The
+test requires the attributed record before dispatch and rejects
+reported loss. Ring delivery grants no execution authority and cannot
+confirm guest activation on its own.
 
 For the ARM GICv2 virtual CPU interface, root now moves each guest's initial
 mapped frame capability to `vm_manager`. The manager is the sole runtime
@@ -2924,6 +2954,35 @@ contain secrets or control sequences and must never authorize a grant.
 Use a separate management instance for each machine and stage. Never
 connect a tenant serial console or the cluster quorum to this instance.
 
+The [integrated QEMU diagnostics](qualification/dec27/integration/)
+trust llvm-objcopy to remove debug information from the staged PC99
+Full HD survivor module. The original developer ELF stays local. Boot
+and rejection tests exercise the packaged module. Provisioning pins
+the new disk and ESP separately from the cluster inputs. The EFI
+rehearsal checks one reviewed kit manifest. Management profile
+`compact` accepts the corresponding writer and installed disk hashes
+only. This profile does not authorize a physical write or grant cluster
+membership. Keep the automatic writer inside the disposable QEMU lab.
+
+The [management collector](qualification/dec26/management-capture/)
+counts locally overwritten diagnostic bytes within one VM boot.
+It cannot see data lost before capture or authenticate the target.
+A logger failure powers down the management VM. Its offsets and
+segments are volatile and writable by management root. Do not rely
+on them for independent audit retention or ownership decisions.
+The [snapshot command](qualification/dec26/management-snapshot/) runs
+under the same SSH authority and reads only local console segments,
+the offset report and the management boot ID. It has no control UART
+or tenant connection of its own. Protect exported bytes as sensitive
+and untrusted even after a successful transfer.
+
+The [incremental reader](qualification/dec26/management-resume/) uses
+the same full administrative SSH identity. The host trusts OpenSSH,
+the provisioned host key, the management kernel and administrator,
+and its private local archive directory. Boot IDs scope byte offsets
+to one manager instance. They do not authenticate the target, detect
+loss before the collector, or protect against forged console history.
+
 Only the ARM virt runtime profile adds a second UART to the existing
 admission controller. A root operator can send arbitrary frames, exhaust
 the sequence space, stop a worker or disrupt console service. Its command
@@ -3152,8 +3211,62 @@ object conveys seL4 authority. The storage and publication VMs
 independently verify the active credential on each operation and
 withdraw it before posting their proofs. The local migration controller
 still has to verify state, revoke the source and authorize its target.
+The [precommit quarantine trial](qualification/dec26/quarantine/) also
+trusts a host validator principal. Its only writable etcd key is
+validation/2. After both seals it records the local decision for the
+resource instance, service port and epoch. The local signal is a file
+in the private per-run directory. The arbiter, destination start and
+both resource grants require a first-version ready decision. A missing
+or quarantined decision keeps both resources sealed. The validator is
+trusted to use compare-and-swap and never delete its key. Role permissions
+alone do not impose that discipline. The root operator retains full access.
 The two quorums can disagree after a crash. Failures can leave zero
 running guests or a remote writer grant without a running guest.
+In the [post-grant retirement trial](qualification/dec26/grant-retirement/)
+the trusted lab supervisor withholds guest release and requests closure
+over each existing administrative SSH channel. Each service can retire
+its own grant using its existing etcd role. Neither service can retire
+the other. The role permits more writes than the protocol uses. Trust
+the services and root to preserve both records. The two closures are
+separate operations. An unreachable service remains uncertain.
+For a [partial handoff](qualification/dec26/partial-grants/), an
+inactive service can also consume the empty grant slot to cancel a
+delayed request. The service orders cancellation and grant requests in
+one loop. This depends on the service retaining exclusive control of
+its own data path and on its quorum key remaining intact. A cancellation
+cannot prove that a different service has closed.
+The [arbiter exit check](qualification/dec26/arbiter-exit/) observes
+the supervisor's direct QEMU child after both grant acknowledgements.
+An exit withholds local release and initiates containment. A running
+process gives no evidence of guest health, connectivity or ownership.
+The check and release are separate operations. A later exit can still
+coincide with guest dispatch. Recovery requires reachable resources
+and a surviving trusted supervisor.
+During [grant confirmation](qualification/dec26/missing-grants/), a
+successful SSH exit alone cannot authorize dispatch. A lost or invalid
+reply from either resource withholds the release marker. After the
+paired grant attempt the supervisor tries to close both services using
+new authenticated connections. Closure can race a delayed grant. The
+service loop orders the two requests and the quorum preserves the
+terminal grant or cancellation record. Until both closures and readbacks
+succeed, treat both resources as uncertain. No timeout proves withdrawal.
+The [closure reconciliation lab](qualification/dec26/closure-partition/)
+can lose a reply after the service commits or lose management access
+before the service receives a command. It checks both grants in a
+read-only etcd transaction under the existing trusted operator identity.
+It still needs authenticated service status and the services' own
+conditional transitions. These observations occur at different times.
+The [carrier-loss trials](qualification/dec26/carrier-loss/) add a
+local stop to the live lab. Each storage and publication service
+trusts its Linux kernel, sysfs and the fixed eth0 management mapping.
+It checks carrier and the down counter on admission. A reported loss
+or read failure inhibits both data lanes for that process lifetime.
+The service retains the recorded epoch for conditional retirement.
+An effective epoch of zero alone cannot establish retirement.
+An in-flight operation may finish. A routed partition with carrier
+up can leave an earlier grant usable while its peer has already
+closed. Keep the workload quarantined through any disagreement or
+unreachable resource. The latch does not survive service replacement.
 A privileged host can forge the local release indication, inspect
 traffic and change VM state. No tenant receives that access, and no
 formal assurance is claimed for these services or the configuration.
@@ -3180,6 +3293,55 @@ who can roll back both a checkpoint directory and the list can undo
 local rollback protection. Policy file reads and checkpoint syncs can
 block the event loop. No kernel capability is minted or withdrawn by
 these credential checks.
+
+The [version 3 pool protocol](qualification/dec26/cm5-sync/) gives the
+coordinator authority to deliver an additional signed list to each
+connected worker before a map. It has no file-write authority on the
+worker. Both local and received policy must permit work. A worker
+acknowledgement binds a slot, map and digest to its TLS session. It
+does not attest to execution. Delivery can be withheld. By default
+workers lose the received list on restart. With [CM5_CRL_STATE](qualification/dec26/cm5-state/)
+the worker can persist two verified signed lists in a private directory
+and a valid delivery can trigger a write there. This adds trust in the
+service environment, storage, locking, clock and exclusive operator
+control of the path. Restoring old files or omitting the variable can
+undo rollback protection. Operators own freshness and offline recovery.
+Synchronous writes can stall the worker or prevent acknowledgement.
+
+The [combined admission tests](qualification/dec27/cm5-combined/)
+use a separate policy directory for the coordinator and each worker.
+The coordinator trusts the issuer, the etcd quorum and its history,
+etcdctl, its own credential directory and the sole authorized writer
+of each start key. The roster name and checksum domain distinguish
+local and synchronized list delivery before the coordinator requests
+a start. Quorum admission limits cooperative starts per epoch. It
+cannot stop an old owner. Fence all old processes and device access
+before regrant. Neither a timeout nor a worker acknowledgement proves
+fencing. The Linux quorum test and Arm cold boots are separate labs.
+
+The [native start test](qualification/dec27/cm5-native-permit/) also
+trusts the Linux launcher, its coordinator executable, private working
+directory and local logs. Only the coordinator receives the grant
+profile path. The launcher waits for its confirmed start and listening
+port before booting six boards and provisioning per-boot keys. All host
+processes run under one UID. Removing environment variables does not
+prevent that UID from reading files. The seL4 children receive work
+through their existing local gateway path. They cannot independently
+validate an etcd decision or fence a prior launcher.
+
+The [Arm cold boot test](qualification/dec26/cm5-arm-disk/) gives
+each worker guest write access to one disposable ext4 volume through
+the existing blk_virt and VMM path. The host creates, assigns and reads
+the backing files. Guest root can replace the contents and the host can
+restore old disks. Slot directories catch accidental swaps only. The
+test trusts both ends and the lab clock across orderly reboots.
+
+The [mid-map withdrawal test](qualification/dec26/cm5-rotate/) gives
+the Linux coordinator a staged signed update and permission to replace
+its local list. The CM5_ARM_ROTATE hook controls when this happens.
+Each worker retains the prior list. The coordinator can refuse results
+before publication but cannot undo work or recall data already sent.
+Only pure, retry-safe operations are in scope.
 
 In the [mixed Vulkan fixture](qualification/dec26/cm5-sel4-vulkan/)
 the Linux guest holds a single slot key. Its kernel can read the key

@@ -44,6 +44,10 @@ static int transact(const char *id, char epoch, unsigned service, int arbiter)
     }
     fprintf(input, "version(\"start/%c\") = \"0\"\n", epoch);
     if (epoch == '2') {
+#ifdef AOS_LIVE_VALIDATION
+        fprintf(input, "version(\"validation/2\") = \"1\"\n"
+                       "value(\"validation/2\") = \"%s-2-%u-ready\"\n", id, service);
+#endif
         fprintf(input, "value(\"storage\") = \"%s-1-beta\"\n", id);
         fprintf(input, "value(\"network\") = \"%s-1-beta-%u\"\n", id, service);
     }

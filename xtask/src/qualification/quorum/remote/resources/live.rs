@@ -4,8 +4,9 @@
 //! to the quorum and validate all state transitions themselves.
 use super::*;
 use std::os::fd::OwnedFd;
+mod closure;
 
-struct Pending {
+pub(super) struct Pending {
     job: Process,
     stdin: UnixStream,
     log: PathBuf,
@@ -59,30 +60,105 @@ impl Pending {
         run.event(json!({"phase":"live-barrier","role":self.role,"reply":reply}))
     }
 }
+#[derive(PartialEq, Debug)]
+enum Reply {
+    Granted,
+    Missing,
+    Invalid,
+}
+
+fn grant_reply(success: bool, output: &[u8]) -> Reply {
+    match (success, output) {
+        (true, b"prepared\nsealed\ngranted\n") => Reply::Granted,
+        (true, b"prepared\nsealed\n") => Reply::Missing,
+        _ => Reply::Invalid,
+    }
+}
+
+// Consume the SSH process even on timeout so retirement can rebind its
+// voter tunnels. Never issue a second grant to resolve an ambiguous one.
+fn confirm(run: &Run, mut lane: Pending) -> Result<Reply> {
+    let status = lane.job.finish_status(10)?;
+    let reply = grant_reply(status.success(), &fs::read(&lane.log)?);
+    if reply == Reply::Granted {
+        run.event(json!({"phase":"live-barrier","role":lane.role,"reply":"granted"}))?;
+    } else {
+        run.event(json!({"phase":"grant-unconfirmed","role":lane.role,
+            "exit_code":status.code(),"missing":reply == Reply::Missing}))?;
+    }
+    Ok(reply)
+}
+
 pub(super) enum Transfer {
     Granted(Process, u32, u32),
-    Interrupted(Process, String),
+    Interrupted(Process, String, Option<Pending>),
 }
+
+// Only the direct child's exit status is evidence of local arbiter loss.
+// A live process is not a fencing proof. Both grants are still required.
+fn release(
+    arbiter: &mut std::process::Child,
+    marker: &Path,
+    require_exit: bool,
+) -> Result<Option<std::process::ExitStatus>> {
+    if let Some(status) = arbiter.try_wait()? {
+        return Ok(Some(status));
+    }
+    ensure!(
+        !require_exit,
+        "injected arbiter exit not observed at release"
+    );
+    File::create_new(marker)?;
+    Ok(None)
+}
+
 pub(super) fn transfer(
     run: &Run,
     links: &Links,
-    nodes: [&Machine; 4],
+    store: &Cluster,
+    nodes: [&Machine; 3],
+    arbiter: &mut Machine,
     first: &str,
 ) -> Result<Transfer> {
     let fault = std::env::var("AOS_RESOURCE_INTERRUPT").unwrap_or_default();
     ensure!(
-        matches!(fault.as_str(), "" | "before" | "during" | "after"),
+        matches!(
+            fault.as_str(),
+            "" | "before"
+                | "during"
+                | "after"
+                | "volume"
+                | "retire"
+                | "partial"
+                | "observe"
+                | "missing"
+                | "partition"
+                | "isolate"
+        ),
         "invalid live fault"
     );
-    let [storage, network, arbiter, beta] = nodes;
-    let mut disk = Pending::arm(run, storage, "/bin/aos-custody cutover".into())?;
-    let mut net = Pending::arm(run, network, "/bin/aos-custody cutover".into())?;
+    let [storage, network, beta] = nodes;
+    let arm = |node: &Machine| {
+        let command = if fault == "missing" && first == node.role {
+            "/bin/aos-custody cutover-no-reply"
+        } else {
+            "/bin/aos-custody cutover"
+        };
+        Pending::arm(run, node, command.into())
+    };
+    let mut disk = arm(storage)?;
+    let mut net = arm(network)?;
     let cmd = format!("/bin/aos-owner {} 2 {}", links.id, links.service);
     let mut owner = Pending::arm(run, arbiter, format!("{cmd} live-owner"))?;
     let mut writer = Pending::arm(run, beta, format!("{cmd} live-start"))?;
+    // Make may rebuild xtask between controller startup and guest launch.
+    // Compare the running executables, independent of their path on disk.
+    let runner = sha256_file(Path::new("/proc/self/exe"))?;
+    run.event(json!({"phase":"live-runner","sha256":runner}))?;
     let mut child = run.launch(
         Command::new("make")
             .arg("qualification-live-migration")
+            .env("AOS_LIVE_RUNNER_SHA256", runner)
             .env_remove("AOS_LAB_PARENT")
             .env_remove("AOS_RESOURCE_FENCE")
             .env("TMPDIR", "/var/tmp")
@@ -111,23 +187,90 @@ pub(super) fn transfer(
     b.stdin.write_all(b"-")?;
     b.expect(run, "sealed", false)?;
     if fault == "before" {
-        return Ok(Transfer::Interrupted(child, fault));
+        return Ok(Transfer::Interrupted(child, fault, None));
     }
+    // Both remote resources are sealed. A failed worker or missing
+    // signal cannot turn either proof into a new owner or writer.
+    let ready = links.dir.join("validated");
+    while !ready.try_exists()? {
+        if child.0.try_wait()?.is_some() || cut.elapsed() >= Duration::from_secs(60) {
+            validation(run, links, store, false, true)?;
+            ensure!(fault == "volume", "worker failed before validation");
+            return Ok(Transfer::Interrupted(child, fault, None));
+        }
+        sleep(Duration::from_millis(2));
+    }
+    ensure!(
+        fault != "volume" && child.0.try_wait()?.is_none(),
+        "unexpected validation"
+    );
+    validation(run, links, store, true, true)?;
     owner.stdin.write_all(b"!")?;
     owner.expect(run, "ownership committed", true)?;
     if fault == "during" {
-        return Ok(Transfer::Interrupted(child, fault));
+        return Ok(Transfer::Interrupted(child, fault, None));
     }
     writer.stdin.write_all(b"!")?;
-    writer.expect(run, "start permitted", true)?;
-    disk.stdin.write_all(b"+")?;
-    net.stdin.write_all(b"+")?;
-    disk.expect(run, "granted", true)?;
-    net.expect(run, "granted", true)?;
-    if fault == "after" {
-        return Ok(Transfer::Interrupted(child, fault));
+    if fault == "observe" {
+        // Do not wait here or tell the recovery path the process died.
+        // The independent start and grant requests are still in flight.
+        arbiter.process.0.kill()?;
+        run.event(json!({"phase":"signal-sent","role":"arbiter","pid":arbiter.process.0.id(),"signal":libc::SIGKILL}))?;
     }
-    File::create_new(links.dir.join("granted"))?;
+    writer.expect(run, "start permitted", true)?;
+    if fault == "partial" {
+        let (mut consumed, delayed) = if first == "storage" {
+            (disk, net)
+        } else {
+            (net, disk)
+        };
+        consumed.stdin.write_all(b"+")?;
+        consumed.expect(run, "granted", true)?;
+        return Ok(Transfer::Interrupted(
+            child,
+            format!("partial-{first}"),
+            Some(delayed),
+        ));
+    }
+    let grants = (|| -> Result<_> {
+        disk.stdin.write_all(b"+")?;
+        net.stdin.write_all(b"+")?;
+        let storage = confirm(run, disk);
+        let network = confirm(run, net);
+        Ok((storage?, network?))
+    })();
+    match grants {
+        Ok((Reply::Granted, Reply::Granted)) if fault != "missing" => {}
+        Ok((Reply::Missing, Reply::Granted)) if fault == "missing" && first == "storage" => {
+            return Ok(Transfer::Interrupted(child, "missing-storage".into(), None))
+        }
+        Ok((Reply::Granted, Reply::Missing)) if fault == "missing" && first == "network" => {
+            return Ok(Transfer::Interrupted(child, "missing-network".into(), None))
+        }
+        failure => {
+            eprintln!("unconfirmed grant pair: {failure:?}");
+            return Ok(Transfer::Interrupted(child, "uncertain".into(), None));
+        }
+    }
+    if matches!(fault.as_str(), "partition" | "isolate") {
+        return Ok(Transfer::Interrupted(
+            child,
+            format!("{fault}-{first}"),
+            None,
+        ));
+    }
+    if matches!(fault.as_str(), "after" | "retire") {
+        return Ok(Transfer::Interrupted(child, fault, None));
+    }
+    if let Some(status) = release(
+        &mut arbiter.process.0,
+        &links.dir.join("granted"),
+        fault == "observe",
+    )? {
+        run.event(json!({"phase":"power-loss","role":"arbiter","observed":true,"pid":arbiter.process.0.id(),
+            "signal":status.signal(),"exit_code":status.code()}))?;
+        return Ok(Transfer::Interrupted(child, "observed".into(), None));
+    }
     run.event(
         json!({"phase":"remote-ready","instance":links.id,"elapsed_us":cut.elapsed().as_micros()}),
     )?;
@@ -141,6 +284,147 @@ pub(super) fn transfer(
         .context("missing seal")?
         .parse()?;
     Ok(Transfer::Granted(child, frozen, promoted))
+}
+
+// The validator is a trusted host principal with no owner, grant or
+// start write permission. Never retry a transaction of uncertain outcome.
+fn validation(run: &Run, links: &Links, store: &Cluster, ready: bool, apply: bool) -> Result<()> {
+    let id = &links.id;
+    let port = links.service;
+    let decision = if ready { "ready" } else { "quarantine" };
+    let label = if apply {
+        "validation"
+    } else {
+        "validation-replay"
+    };
+    let mut input = tempfile::tempfile()?;
+    writeln!(input, "value(\"owner\") = \"{id}-1\"")?;
+    writeln!(input, "value(\"start/1\") = \"{id}-1\"")?;
+    writeln!(input, "value(\"intent/2\") = \"{id}-2-{port}\"")?;
+    writeln!(input, "value(\"storage\") = \"{id}-1-beta\"")?;
+    writeln!(input, "value(\"network\") = \"{id}-1-beta-{port}\"")?;
+    writeln!(input, "version(\"start/2\") = \"0\"")?;
+    writeln!(input, "version(\"validation/2\") = \"0\"\n")?;
+    writeln!(
+        input,
+        "put validation/2 {id}-2-{port}-{decision}\n\nget validation/2\n"
+    )?;
+    input.rewind()?;
+    let mut child =
+        run.launch_input(store.ctl("validator").arg("txn"), label, input.into(), true)?;
+    child.finish(10)?;
+    let result = fs::read_to_string(run.dir.join(format!("{label}.log")))?;
+    ensure!(
+        result.lines().next() == Some(if apply { "SUCCESS" } else { "FAILURE" }),
+        "unexpected validation result"
+    );
+    run.event(json!({"phase":label,"decision":decision,"instance":id,"port":port,"applied":apply}))
+}
+
+pub(super) fn check_quarantine(
+    run: &Run,
+    links: &Links,
+    store: &Cluster,
+    nodes: [&Machine; 2],
+    beta: &Machine,
+) -> Result<()> {
+    ensure!(
+        !links.dir.join("validated").try_exists()?,
+        "unexpected receiver validation"
+    );
+    validation(run, links, store, true, false)?;
+    output(
+        store
+            .ctl("root")
+            .args(["user", "revoke-role", "validator", "validator"]),
+    )?;
+    roles::deny(run, store, "validator", &["put", "validation/2", "stale"])?;
+    let decision = output(store.ctl("root").args([
+        "get",
+        "validation/2",
+        "--consistency=l",
+        "--print-value-only",
+    ]))?;
+    ensure!(
+        decision == format!("{}-2-{}-quarantine", links.id, links.service),
+        "quarantine changed"
+    );
+    run.event(json!({"phase":"quarantine-readback","decision":decision}))?;
+    check_sealed(run, links, nodes, beta)
+}
+
+pub(super) fn retire(
+    run: &Run,
+    links: &Links,
+    store: &Cluster,
+    nodes: [&mut Machine; 2],
+    beta: &Machine,
+    delayed: Option<Pending>,
+    fault: &str,
+) -> Result<()> {
+    ensure!(links.dir.join("validated").try_exists()? && !links.dir.join("granted").try_exists()?);
+    // Attempt both closures even when one reply is lost. A retry requires
+    // matching live service and quorum evidence. Never release here.
+    // The delayed lane still owns the three loopback voter listeners.
+    // Authenticate a separate command without trying to rebind them.
+    let close = |node: &Machine, label: &str, expected: &str| {
+        let ssh = if delayed.as_ref().is_some_and(|lane| lane.role == node.role) {
+            node.ssh()
+        } else {
+            node.tunnel()
+        };
+        rpc_via(run, node, ssh, label, "5", expected)
+    };
+    let [storage, network] = nodes;
+    closure::close_pair(run, links, store, [storage, network], beta, fault, &close)?;
+    if fault.starts_with("isolate-") {
+        return Ok(());
+    }
+    let nodes = [&*storage, &*network];
+    for node in nodes {
+        close(node, "repeat-retire", "refused")?;
+    }
+    if let Some(mut lane) = delayed {
+        lane.stdin.write_all(b"+")?;
+        lane.expect(run, "grant refused", true)?;
+    }
+    check_sealed(run, links, nodes, beta)
+}
+
+fn check_sealed(run: &Run, links: &Links, nodes: [&Machine; 2], beta: &Machine) -> Result<()> {
+    let before = [
+        status(run, nodes[0], "sealed-before")?,
+        status(run, nodes[1], "sealed-before")?,
+    ];
+    rpc(
+        run,
+        beta,
+        "quarantined",
+        &format!("denied {} 2", links.id),
+        "inactive refused",
+    )?;
+    for (node, prior) in nodes.into_iter().zip(before) {
+        for (label, step) in [("reseal", "0"), ("stale", "1"), ("next", "2")] {
+            rpc(run, node, label, step, "refused")?;
+        }
+        let after = status(run, node, "sealed-after")?;
+        ensure!(
+            prior[0] == 0
+                && after[0] == 0
+                && prior[1] == after[1]
+                && after[2] > prior[2]
+                && after[3] > prior[3],
+            "quarantined {} accepted traffic or missing retries",
+            node.role
+        );
+    }
+    let mut client = TcpStream::connect_timeout(
+        &([127, 0, 0, 1], links.service).into(),
+        Duration::from_secs(2),
+    )?;
+    client.set_read_timeout(Some(Duration::from_secs(2)))?;
+    ensure!(client.read(&mut [0])? == 0, "quarantined publication");
+    run.event(json!({"phase":"quarantine-confirmed","publication":false,"writers":0}))
 }
 
 // Reuse all v7 replay checks, including the raw clock samples and relay
@@ -190,7 +474,9 @@ pub(super) fn interrupted(
         !links.dir.join("granted").try_exists()?,
         "released during fault"
     );
-    File::create_new(links.dir.join("abort"))?;
+    if fault != "volume" {
+        File::create_new(links.dir.join("abort"))?;
+    }
     let _ = child.finish(100);
     ensure!(
         child.0.try_wait()?.is_some_and(|s| !s.success()),
@@ -200,23 +486,34 @@ pub(super) fn interrupted(
     let report: Value = serde_json::from_reader(File::open(dir.join("result.json"))?)?;
     ensure!(
         report["passed"] == false
-            && report["error"]
-                .as_str()
-                .is_some_and(|e| e.contains("remote release interrupted"))
+            && (if fault == "volume" {
+                report["error"] == "destination NBD digest mismatch"
+            } else {
+                report["error"]
+                    .as_str()
+                    .is_some_and(|e| e.contains("remote release interrupted"))
+            })
             && report["cleanup"]["children_remaining"] == 0
             && report["cleanup"]["scratch_removed"] == true,
         "unrelated failure or cleanup error: {}",
         report["error"]
     );
     let mut reaped = 0;
+    let mut damaged = 0;
     let mut source_hash = None;
     for line in BufReader::new(File::open(dir.join("events.jsonl"))?).lines() {
         let row: Value = serde_json::from_str(&line?)?;
         let event = &row["event"];
         match event["phase"].as_str() {
             Some("source-reaped") => reaped += 1,
+            Some("trial-volume-damaged") if event["offset"] == (64u64 << 20) - 1 => damaged += 1,
+            Some("commit" | "validation-ready" | "destination-pair") if fault == "volume" => {
+                bail!("corrupt receiver admitted")
+            }
             Some("storage-revoked") => source_hash = event["disk"].as_str().map(str::to_owned),
-            Some("destination-writer" | "remote-grant") => bail!("unexpected dispatch"),
+            Some("destination-writer" | "remote-grant" | "dispatched" | "dispatch-intent") => {
+                bail!("unexpected dispatch")
+            }
             _ => {}
         }
     }
@@ -224,8 +521,17 @@ pub(super) fn interrupted(
         reaped == 1 && !links.dir.join("final-volume").try_exists()?,
         "missing source fence"
     );
-    let owner = if fault == "before" { 1 } else { 2 };
+    ensure!(
+        damaged == usize::from(fault == "volume"),
+        "wrong damage trial"
+    );
+    let owner = if matches!(fault, "before" | "volume") {
+        1
+    } else {
+        2
+    };
     let active = if fault == "after" { 2 } else { 0 };
+    let unresolved = fault.strip_prefix("isolate-");
     for key in ["owner", "start/2", "grant/storage/2", "grant/network/2"] {
         let actual =
             output(
@@ -235,6 +541,26 @@ pub(super) fn interrupted(
             )?;
         let expected = if key == "owner" {
             format!("{}-{owner}", links.id)
+        } else if matches!(fault, "retire" | "observed" | "uncertain")
+            || fault.starts_with("partial-")
+            || fault.starts_with("missing-")
+            || fault.starts_with("partition-")
+            || unresolved.is_some()
+        {
+            if key == "start/2" {
+                format!("{}-2", links.id)
+            } else if unresolved.is_some_and(|role| key == format!("grant/{role}/2")) {
+                links.id.clone()
+            } else if fault == "uncertain" && actual == format!("{}-cancelled", links.id) {
+                format!("{}-cancelled", links.id)
+            } else if fault
+                .strip_prefix("partial-")
+                .is_some_and(|role| key != format!("grant/{role}/2"))
+            {
+                format!("{}-cancelled", links.id)
+            } else {
+                format!("{}-retired", links.id)
+            }
         } else if active == 0 {
             String::new()
         } else if key == "start/2" {
@@ -246,8 +572,17 @@ pub(super) fn interrupted(
         run.event(json!({"phase":"interrupted-authority","key":key,"value":actual}))?;
     }
     for node in nodes {
+        if unresolved == Some(node.role.as_str()) {
+            continue;
+        }
         let [epoch, _, denied, ..] = status(run, node, "interrupted")?;
         let counts = guest::sample(run, links, &node.role, node.admin, "interrupted")?;
+        if unresolved.is_some() || fault.starts_with("partition-") {
+            ensure!(
+                counts[3] >= 4 && (node.role != "storage" || counts[5] >= 2),
+                "missing Beta denials"
+            );
+        }
         ensure!(
             epoch == active
                 && denied > 0
@@ -260,6 +595,52 @@ pub(super) fn interrupted(
         );
     }
     let hash = source_hash.context("missing source image")?;
-    run.event(json!({"phase":"interrupted","fault":fault,"source_sha256":hash,"active":active,"owner":owner}))?;
-    Ok(json!({"fault":fault,"active":active,"owner":owner,"source_sha256":hash}))
+    let active = unresolved.is_none().then_some(active);
+    run.event(json!({"phase":"interrupted","fault":fault,"source_sha256":hash,"unresolved":unresolved,"active":active,"owner":owner}))?;
+    Ok(
+        json!({"fault":fault,"unresolved":unresolved,"active":active,"owner":owner,"source_sha256":hash}),
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_an_exact_successful_grant_can_release() {
+        let good = b"prepared\nsealed\ngranted\n";
+        assert_eq!(grant_reply(true, good), Reply::Granted);
+        assert_eq!(grant_reply(false, good), Reply::Invalid);
+        assert_eq!(grant_reply(true, b"prepared\nsealed\n"), Reply::Missing);
+        for transcript in [
+            b"granted\n".as_slice(),
+            b"prepared\nsealed\ngrant refused\n",
+            b"prepared\nsealed\ngranted",
+            b"prepared\nsealed\ngranted\ngranted\n",
+        ] {
+            assert_eq!(grant_reply(true, transcript), Reply::Invalid);
+        }
+    }
+
+    #[test]
+    fn arbiter_release_requires_a_running_child() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let marker = dir.path().join("granted");
+        let mut exited = Command::new("true").spawn()?;
+        ensure!(exited.wait()?.success());
+        ensure!(release(&mut exited, &marker, false)?.is_some());
+        ensure!(!marker.try_exists()?);
+        let mut child = Command::new("sleep").arg("15").spawn()?;
+        let check = (|| -> Result<()> {
+            ensure!(release(&mut child, &marker, true).is_err());
+            ensure!(!marker.try_exists()?);
+            ensure!(release(&mut child, &marker, false)?.is_none());
+            ensure!(marker.is_file());
+            ensure!(release(&mut child, &marker, false).is_err());
+            Ok(())
+        })();
+        let _ = child.kill();
+        child.wait()?;
+        check
+    }
 }

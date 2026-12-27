@@ -309,9 +309,19 @@ impl Links {
 }
 
 fn rpc(run: &Run, node: &Machine, label: &str, args: &str, expected: &str) -> Result<()> {
+    rpc_via(run, node, node.tunnel(), label, args, expected)
+}
+
+fn rpc_via(
+    run: &Run,
+    node: &Machine,
+    mut ssh: Command,
+    label: &str,
+    args: &str,
+    expected: &str,
+) -> Result<()> {
     let name = format!("{}-{label}", node.role);
-    let mut process =
-        run.launch_query(node.tunnel().arg(format!("/bin/aos-custody {args}")), &name)?;
+    let mut process = run.launch_query(ssh.arg(format!("/bin/aos-custody {args}")), &name)?;
     process.finish(18).with_context(|| name.clone())?;
     let response = fs::read_to_string(run.dir.join(format!("{name}.log")))?;
     ensure!(
@@ -525,12 +535,42 @@ pub(super) fn test(run: &Run, mut store: Cluster, disk: &Path, order: [&str; 2])
                 .args(["user", "revoke-role", "successor", "successor"]),
         )?;
         let retired = lose_leader(run, &mut store)?;
-        match live::transfer(run, &links, [&storage, &network, &arbiter, &new], order[0])? {
+        match live::transfer(
+            run,
+            &links,
+            &store,
+            [&storage, &network, &new],
+            &mut arbiter,
+            order[0],
+        )? {
             live::Transfer::Granted(child, frozen, promoted) => {
                 (Some(child), frozen, promoted, Some(retired))
             }
-            live::Transfer::Interrupted(child, fault) => {
-                arbiter.crash(run)?;
+            live::Transfer::Interrupted(child, fault, delayed) => {
+                if fault == "volume" {
+                    decide(run, &arbiter, "quarantine-replay", &id, 2, service, false)?;
+                }
+                if !matches!(fault.as_str(), "observed" | "uncertain") {
+                    arbiter.crash(run)?;
+                }
+                if fault == "volume" {
+                    live::check_quarantine(run, &links, &store, [&storage, &network], &new)?;
+                } else if matches!(fault.as_str(), "retire" | "observed" | "uncertain")
+                    || fault.starts_with("missing-")
+                    || fault.starts_with("partition-")
+                    || fault.starts_with("isolate-")
+                    || delayed.is_some()
+                {
+                    live::retire(
+                        run,
+                        &links,
+                        &store,
+                        [&mut storage, &mut network],
+                        &new,
+                        delayed,
+                        &fault,
+                    )?;
+                }
                 let report =
                     live::interrupted(run, &links, &store, [&storage, &network], child, &fault)?;
                 for node in [&mut old, &mut new, &mut network, &mut storage] {
@@ -543,6 +583,21 @@ pub(super) fn test(run: &Run, mut store: Cluster, disk: &Path, order: [&str; 2])
                     "guest volume changed after interruption"
                 );
                 run.event(json!({"phase":"interrupted-volume","sha256":hash}))?;
+                ensure!(
+                    fault != "uncertain",
+                    "unconfirmed grants, guest release withheld and both services closed"
+                );
+                if fault == "observed" {
+                    ensure!(
+                        std::env::var("AOS_RESOURCE_INTERRUPT").as_deref() == Ok("observe"),
+                        "unexpected arbiter exit before release, grants retired"
+                    );
+                    ensure!(
+                        arbiter.process.0.try_wait()?.and_then(|s| s.signal())
+                            == Some(libc::SIGKILL),
+                        "wrong injected arbiter exit"
+                    );
+                }
                 return Ok(report);
             }
         }

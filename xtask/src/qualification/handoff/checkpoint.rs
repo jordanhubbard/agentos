@@ -14,6 +14,8 @@ mod rx;
 #[cfg(target_os = "linux")]
 mod scheduling;
 #[cfg(target_os = "linux")]
+pub(super) use scheduling::place_vcpu;
+#[cfg(target_os = "linux")]
 pub(in super::super) use scheduling::replay_cpu;
 #[cfg(target_os = "linux")]
 pub(in super::super) mod volume;
@@ -22,6 +24,7 @@ mod writes;
 pub(in super::super) use import::check_period;
 use import::import_stopped;
 pub(super) use import::load;
+pub(crate) use import::{guest36_records, source_records};
 #[cfg(target_os = "linux")]
 pub(in super::super) use import::{
     load_sealed, restore_sealed, stage_checkpoint, RecoveryLink, RecoverySpare,
@@ -128,6 +131,7 @@ pub(super) enum SourceBlock {
     Default,
     Busy,
     Live100,
+    LiveRefill,
     Live250,
 }
 
@@ -136,6 +140,7 @@ impl SourceBlock {
         match self {
             Self::Default => "GUEST_SOURCE_BLOCK_TEST=0",
             Self::Busy | Self::Live100 => "GUEST_SOURCE_BLOCK_TEST=1",
+            Self::LiveRefill => "GUEST_SOURCE_BLOCK_TEST=refill",
             Self::Live250 => "GUEST_SOURCE_BLOCK_TEST=250",
         }
     }
@@ -144,6 +149,7 @@ impl SourceBlock {
             Self::Default => "default",
             Self::Busy => "block",
             Self::Live100 => "live-100",
+            Self::LiveRefill => "live-100-refill",
             Self::Live250 => "live-250",
         }
     }
@@ -155,10 +161,20 @@ pub(in super::super) fn source_services<'a>(
 ) -> Result<Vec<&'a str>> {
     let share = match profile {
         "default" => None,
-        "block" | "live-100" => Some("1000/100000"),
+        "block" | "live-100" | "live-100-refill" => Some("1000/100000"),
         "live-250" => Some("2500/250000"),
         _ => bail!("unknown source period"),
     };
+    let mut markers = serial
+        .lines()
+        .filter(|s| s.starts_with("[rt] export guest extra refills"));
+    ensure!(
+        markers.next()
+            == (profile == "live-100-refill")
+                .then_some("[rt] export guest extra refills 56 25000/100000")
+            && markers.next().is_none(),
+        "unexpected source guest refill profile"
+    );
     let mut bound = Vec::new();
     for line in serial
         .lines()
@@ -251,7 +267,8 @@ pub(super) fn copy_plan(suite: Suite, run_writer: bool, custody: bool) -> Result
                         | "seven-ring"
                         | "seven-path"
                         | "seven-net20"
-                        | "seven-net20-guest36")
+                        | "seven-net20-guest36"
+                        | "seven-net20-guest36-blk50")
                 )
                 && std::env::var("AOS_RECEIVER_IPC").as_deref() == Ok("1")
                 && std::env::var("AOS_FP_VERIFY").as_deref() == Ok("parallel")
@@ -457,19 +474,20 @@ pub(super) fn copy_plan(suite: Suite, run_writer: bool, custody: bool) -> Result
     }
     let source_block = match std::env::var_os("AOS_FP_SOURCE_PERIOD").as_deref() {
         None => SourceBlock::Default,
-        Some(x) if (x == "live-100" || x == "live-250") && guest_clock::live()
+        Some(x) if (x == "live-100" || x == "live-250" || x == "live-100-refill") && guest_clock::live()
             && online_v7 && !custody && storage.as_deref() == Some("transfer")
             && (std::env::var_os("AOS_REMOTE_LANES").is_some()
                 || (x == "live-100"
-                    && std::env::var("AOS_RECEIVER_PERIOD").as_deref() == Ok("seven-net20-guest36")
+                    && matches!(std::env::var("AOS_RECEIVER_PERIOD").as_deref(), Ok("seven-net20-guest36" | "seven-net20-guest36-blk50"))
                     && std::env::var("AOS_FP_TARGET_SCAN").as_deref() == Ok("planned-parallel")
                     && std::env::var_os("AOS_LIVE_FAULT").is_none()))
             && std::env::var("AOS_RESERVED_EVENTS").as_deref() == Ok("1")
             && std::env::var("AOS_FP_SOURCE_RAM").as_deref() == Ok("file")
             && std::env::var("AOS_FP_BACKOFF").as_deref() == Ok("drain")
-            && matches!(std::env::var("AOS_RECEIVER_PERIOD").as_deref(), Ok("seven-net20" | "seven-net20-guest36"))
+            && matches!(std::env::var("AOS_RECEIVER_PERIOD").as_deref(), Ok("seven-net20" | "seven-net20-guest36" | "seven-net20-guest36-blk50"))
             && std::env::var("AOS_RECEIVER_IPC").as_deref() == Ok("1") => {
-                if x == "live-100" { SourceBlock::Live100 } else { SourceBlock::Live250 }
+                if x == "live-100-refill" { SourceBlock::LiveRefill }
+                else if x == "live-100" { SourceBlock::Live100 } else { SourceBlock::Live250 }
         },
         Some(x) if x == "block" && online_v7 && !custody
             && matches!(storage.as_deref(), Some("busy" | "busy-cancel"))
@@ -477,11 +495,15 @@ pub(super) fn copy_plan(suite: Suite, run_writer: bool, custody: bool) -> Result
             && std::env::var_os("AOS_FP_BACKOFF").is_none()
             && std::env::var("AOS_RECEIVER_PERIOD").as_deref() == Ok("seven")
             && std::env::var("AOS_RECEIVER_IPC").as_deref() == Ok("1") => SourceBlock::Busy,
-        _ => bail!("AOS_FP_SOURCE_PERIOD requires block on the busy trial or live-100/live-250 on a reserved drain transfer"),
+        _ => bail!("AOS_FP_SOURCE_PERIOD requires block on the busy trial or a live-100/live-250/live-100-refill reserved drain transfer"),
     };
     if let Some(flag) = std::env::var_os("AOS_LIVE_HOLD") {
         ensure!(
-            flag == "1" && matches!(source_block, SourceBlock::Live100 | SourceBlock::Live250),
+            flag == "1"
+                && matches!(
+                    source_block,
+                    SourceBlock::Live100 | SourceBlock::Live250 | SourceBlock::LiveRefill
+                ),
             "AOS_LIVE_HOLD=1 requires a live source block period"
         );
     }
@@ -640,7 +662,11 @@ pub(super) fn test(
             let serial = fs::read_to_string(run.dir.join("source.serial"))?;
             let period = source_block.label();
             let bound = source_services(&serial, period)?;
-            run.event(json!({"source_period":period,"source_services":bound}))?;
+            let mut event = json!({"source_period":period,"source_services":bound});
+            if matches!(source_block, SourceBlock::LiveRefill) {
+                event["source_schedule"] = import::inspect_source(run)?;
+            }
+            run.event(event)?;
         }
         ensure!(
             fs::read_to_string(run.dir.join("source.serial"))?.contains("guest->serial_virt"),

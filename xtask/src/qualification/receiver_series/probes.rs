@@ -1,0 +1,152 @@
+// SPDX-License-Identifier: BSD-2-Clause
+//! Reconcile the v7 receiver's deliberate invalid submissions before
+//! accepting a live approval. See handoff/checkpoint/import.rs.
+use super::*;
+
+fn queues(cuts: &Value) -> Result<()> {
+    let rings = cuts.as_array().context("missing import queues")?;
+    ensure!(rings.len() == 5, "wrong import queue count");
+    for (i, ring) in rings.iter().enumerate() {
+        let size = ring["size"].as_u64().context("missing ring size")?;
+        let posted = ring["posted"].as_u64().context("missing posted count")?;
+        let rx = matches!(i, 1 | 3);
+        let faults = if rx && posted >= 2 {
+            json!(["head", "duplicate", "cycle", "direction", "metadata", "gpa"])
+        } else {
+            json!([])
+        };
+        ensure!(
+            ring["queue"] == i
+                && size.is_power_of_two()
+                && size <= 128
+                && ring["used"].as_u64().is_some_and(|n| n <= u16::MAX as u64)
+                && posted <= if rx { size } else { 0 }
+                && ring["used_mismatch_rejected"] == true
+                && ring["invalid_avail_rejected"] == true
+                && ring["chain_rejections"] == faults,
+            "invalid import queue {i}"
+        );
+    }
+    Ok(())
+}
+
+pub(super) fn verify(events: &[Value], receipt: &Value) -> Result<()> {
+    let cuts = &receipt["ring_cuts"];
+    queues(cuts)?;
+    ensure!(
+        receipt["boot_block_instance_verified"] == true,
+        "unverified boot volume"
+    );
+    // Historical pairs committed directly, before the independent
+    // validator was introduced. fence::validate checks both roles.
+    let boundary = if events.iter().any(|v| v["phase"] == "validation-ready") {
+        "validation-ready"
+    } else {
+        "commit"
+    };
+    let probes = [
+        json!({"phase":"import-buffers-verified","ram_bytes":536870912}),
+        json!({"wrong_volume_rejected":true}),
+        json!({"phase":"fp-pc-rejected"}),
+        json!({"phase":"fp-kernel-rejected"}),
+        json!({"incompatible_distributor_rejected":true,"occupied_lr_rejected":true}),
+        json!({"overlap_rejected":true}),
+        json!({"bad_status_rejected":true,"carrier_mismatch_rejected":true,"wrong_mac_rejected":true}),
+        json!({"ring_cuts":cuts}),
+        json!({"frequency_mismatch_rejected":true}),
+        json!({"phase":"fp-verified","accepted":true}),
+        json!({"phase":"verified-before-activation"}),
+        json!({"phase":boundary}),
+    ];
+    let mut previous = None;
+    for probe in probes {
+        let fields = probe.as_object().unwrap();
+        let mut found = events.iter().enumerate().filter(|(_, event)| {
+            if let Some(phase) = probe.get("phase") {
+                return event["phase"] == *phase;
+            }
+            fields.keys().any(|key| event.get(key).is_some())
+        });
+        let (index, event) = found.next().context("missing import probe")?;
+        ensure!(
+            found.next().is_none()
+                && previous.is_none_or(|last| index > last)
+                && fields.iter().all(|(key, value)| {
+                    event[key] == *value
+                        && (probe.get("phase").is_some()
+                            || key == "frequency_mismatch_rejected"
+                            || receipt[key] == *value)
+                }),
+            "invalid import probe {probe}"
+        );
+        previous = Some(index);
+    }
+    Ok(())
+}
+
+#[test]
+fn refusal_sequence_and_queue_receipts() -> Result<()> {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../docs/qualification/dec24/guest-period/b1/guest");
+    let receipt: Value = serde_json::from_reader(File::open(dir.join("result.json"))?)?;
+    let evidence = &receipt["evidence"];
+    let mut events = Vec::new();
+    for line in fs::read_to_string(dir.join("events.jsonl"))?.lines() {
+        let mut row: Value = serde_json::from_str(line)?;
+        events.push(row["event"].take());
+    }
+    verify(&events, evidence)?;
+    let frequency = events
+        .iter()
+        .position(|v| v.get("frequency_mismatch_rejected").is_some())
+        .unwrap();
+    let rings = events
+        .iter()
+        .position(|v| v.get("ring_cuts").is_some())
+        .unwrap();
+    let commit = events.iter().position(|v| v["phase"] == "commit").unwrap();
+    events.insert(commit, json!({"phase":"validation-ready"}));
+    verify(&events, evidence)?;
+    for i in [frequency, rings, commit] {
+        let mut bad = events.clone();
+        bad.swap(i, rings - 1);
+        assert!(verify(&bad, evidence).is_err());
+    }
+    let mut bad = events.clone();
+    bad.remove(frequency);
+    assert!(verify(&bad, evidence).is_err());
+    bad.push(events[frequency].clone());
+    assert!(verify(&bad, evidence).is_err());
+    let mut bad = events.clone();
+    bad.push(events[rings].clone());
+    assert!(verify(&bad, evidence).is_err());
+    for (path, value) in [
+        ("/0/queue", json!(1)),
+        ("/0/posted", json!(1)),
+        ("/1/chain_rejections", json!([])),
+        ("/2/used", json!(65536)),
+        ("/3/size", json!(127)),
+        ("/3/posted", json!(129)),
+        ("/4/invalid_avail_rejected", json!(false)),
+    ] {
+        let mut bad = evidence.clone();
+        *bad["ring_cuts"].pointer_mut(path).unwrap() = value;
+        let mut changed = events.clone();
+        changed[rings]["ring_cuts"] = bad["ring_cuts"].clone();
+        assert!(verify(&changed, &bad).is_err(), "{path}");
+    }
+    let mut bad = evidence.clone();
+    bad["ring_cuts"][0]["used"] = json!(0);
+    assert!(verify(&events, &bad).is_err());
+    for name in [
+        "wrong_volume_rejected",
+        "boot_block_instance_verified",
+        "occupied_lr_rejected",
+        "wrong_mac_rejected",
+    ] {
+        let mut bad = evidence.clone();
+        bad[name] = json!(false);
+        assert!(verify(&events, &bad).is_err(), "{name}");
+    }
+    Ok(())
+}

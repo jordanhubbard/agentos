@@ -10,6 +10,12 @@ const AUDIT_KIT: &str = "5f600a2dd5ac6321869cd33bc728bbd08340c188f138de9ac50a222
 const PRESSURE_KIT: &str = "c41ac2f44a0500533b8e76807a5730c9281905233ad661a18f2070279188c5b6";
 pub(super) const ADMISSION_KIT: &str =
     "16d2f39f609ffb6289e8291f58bc52c82435f9369f1a5f526fdb6aae6522d27c";
+// Reviewed v0.9.0 diagnostics only. This is the SHA256SUMS digest
+// of one specific kit, including its provision receipt and GPT identity.
+const RELEASE_KIT: &str = "063b4df74840c5a1fc9efc10ad1cf2e80420af86258d01728fbf9476ab1c133a";
+// Private QEMU rehearsal of the compact survivor and unchanged Pi 5B
+// disk. The manifest includes this specific pair's provision receipt.
+const COMPACT_KIT: &str = "18b79f73d8693d388d16e5cad86e24da93e0e5123a44e7427e8cf07041890ee0";
 const HEADERS: &str = "b03f559d7c9f21d2bf5fb1bc6e84da1e98345abe49f062a80d81255e73f280f8";
 struct Layout {
     pc: u64,
@@ -565,13 +571,21 @@ pub(super) fn test(
     ensure!(
         matches!(
             digest,
-            KIT | TURNOVER_KIT | AUDIT_KIT | PRESSURE_KIT | ADMISSION_KIT
+            KIT | TURNOVER_KIT
+                | AUDIT_KIT
+                | PRESSURE_KIT
+                | ADMISSION_KIT
+                | RELEASE_KIT
+                | COMPACT_KIT
         ),
         "installer requires a reviewed diagnostic kit manifest"
     );
     if verify_only {
         ensure!(
-            matches!(digest, PRESSURE_KIT | ADMISSION_KIT),
+            matches!(
+                digest,
+                PRESSURE_KIT | ADMISSION_KIT | RELEASE_KIT | COMPACT_KIT
+            ),
             "verifier requires reviewed desktop kit"
         );
         return verify::check(run, dir, receipt);

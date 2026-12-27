@@ -11,16 +11,100 @@ const INPUTS: [&str; 5] = [
     "tests/platform/epoch_provider.c",
 ];
 
-pub(crate) fn record_resource_inputs(run: &Run) -> Result<()> {
+const EXTRA: [&str; 4] = [
+    "tools/management/fence_txn.h",
+    "tools/management/init.c",
+    "tests/platform/epoch_probe.c",
+    "mk/qualification.mk",
+];
+const TOOLS: [&str; 3] = ["epoch-provider.so", "epoch-probe", "remote-provider.so"];
+
+fn manifest(root: &Path, tools: &Path) -> Result<String> {
     let mut manifest = String::new();
-    for file in INPUTS {
-        let hash = sha256_file(&run.root.join(file))?;
+    for file in INPUTS.into_iter().chain(EXTRA) {
+        let hash = sha256_file(&root.join(file))?;
         manifest.push_str(&format!("{hash}  {file}\n"));
     }
+    for file in TOOLS {
+        let hash = sha256_file(&tools.join(file))?;
+        manifest.push_str(&format!("{hash}  {file}\n"));
+    }
+    Ok(manifest)
+}
+
+fn digest(text: &str) -> String {
+    use sha2::{Digest, Sha256};
+    format!("{:x}", Sha256::digest(text.as_bytes()))
+}
+
+pub(crate) fn record_resource_inputs(
+    run: &Run,
+    trial: impl FnOnce() -> Result<Value>,
+) -> Result<Value> {
+    let tools = PathBuf::from(std::env::var_os("AOS_EPOCH_TOOLS").context("missing epoch tools")?);
+    let before = manifest(&run.root, &tools)?;
     let mut output = File::create_new(run.dir.join("inputs.sha256"))?;
-    output.write_all(manifest.as_bytes())?;
+    output.write_all(before.as_bytes())?;
     output.sync_all()?;
-    Ok(())
+    let hash = digest(&before);
+    run.event(json!({"phase":"resource-inputs","point":"before","sha256":hash}))?;
+    let result = trial();
+    // Nested Make rebuilds the local provider and probe. Check even on
+    // deadline misses, which remain useful samples for offline replay.
+    ensure!(
+        manifest(&run.root, &tools)? == before,
+        "resource inputs changed during transfer"
+    );
+    run.event(json!({"phase":"resource-inputs","point":"after","sha256":hash}))?;
+    result
+}
+
+fn bound_inputs(text: &str, rows: &[Value]) -> Result<Option<String>> {
+    let mut markers = rows
+        .iter()
+        .enumerate()
+        .filter(|(_, r)| r["phase"] == "resource-inputs")
+        .peekable();
+    if markers.peek().is_none() {
+        // Some historical manifests include the Make fragment as well as
+        // unrelated source paths. None includes the additional C inputs.
+        ensure!(
+            !text.lines().any(|line| EXTRA[..3]
+                .iter()
+                .chain(&TOOLS)
+                .any(|path| line.ends_with(path))),
+            "unbound resource inputs"
+        );
+        return Ok(None);
+    }
+    let hash = digest(text);
+    let launch = rows
+        .iter()
+        .position(|r| r["phase"] == "live-runner")
+        .context("missing live runner for resource inputs")?;
+    for point in ["before", "after"] {
+        let (index, marker) = markers.next().context("missing resource input marker")?;
+        ensure!(
+            (index < launch) == (point == "before")
+                && marker["point"] == point
+                && marker["sha256"] == hash,
+            "resource input digest mismatch"
+        );
+    }
+    ensure!(markers.next().is_none(), "duplicate resource input marker");
+    let mut lines = text.lines();
+    for file in INPUTS.into_iter().chain(EXTRA).chain(TOOLS) {
+        let (value, name) = lines
+            .next()
+            .and_then(|line| line.split_once("  "))
+            .context("missing resource input")?;
+        ensure!(
+            name == file && value.len() == 64 && value.bytes().all(|b| b.is_ascii_hexdigit()),
+            "invalid resource input {file}"
+        );
+    }
+    ensure!(lines.next().is_none(), "unexpected resource input");
+    Ok(Some(hash))
 }
 
 fn profile(manifest: &str) -> Result<Vec<&str>> {
@@ -45,7 +129,58 @@ fn profile(manifest: &str) -> Result<Vec<&str>> {
         .collect()
 }
 
-pub(super) fn same_profile(pairs: &[PathBuf]) -> Result<()> {
+// Partition the controller clock after relay validation. The cutoff
+// includes retries before the final stop. FIN and SYN are relay events,
+// not timestamps observed inside the guest.
+pub(super) fn callback_budget(row: &Value) -> Result<Value> {
+    let network = &row["live"]["network"];
+    let spans = &network["intervals_us"];
+    let tail = &spans["download_tail"];
+    let time = |v: &Value, key: &str| v[key].as_u64().with_context(|| format!("missing {key}"));
+    let total = time(row, "application_us")?;
+    let response = time(network, "submit_to_callback_us")?;
+    let gap = time(tail, "fin_to_syn")?;
+    let callback = time(spans, "syn_to_request")?
+        .checked_add(time(network, "request_to_callback_us")?)
+        .context("callback time overflow")?;
+    let download = response
+        .checked_sub(callback)
+        .and_then(|t| t.checked_sub(gap))
+        .context("callback spans exceed response")?;
+    let submit = total
+        .checked_sub(response)
+        .context("response exceeds total")?;
+    let margin = i64::try_from(i128::from(LIMIT_US) - i128::from(total))?;
+    Ok(json!({
+        "cut_to_submit": submit,
+        "submit_to_fin": download,
+        "fin_to_syn": gap,
+        "syn_to_callback": callback,
+        "margin": margin,
+    }))
+}
+
+fn runner(rows: &[Value]) -> Result<Option<&str>> {
+    let mut markers = rows.iter().filter(|r| r["phase"] == "live-runner");
+    let Some(marker) = markers.next() else {
+        // Historical archives predate executable measurement.
+        return Ok(None);
+    };
+    let digest = marker["sha256"]
+        .as_str()
+        .context("missing live runner digest")?;
+    ensure!(
+        markers.next().is_none()
+            && digest.len() == 64
+            && digest
+                .bytes()
+                .all(|b| b.is_ascii_digit() || matches!(b, b'a'..=b'f')),
+        "invalid live runner digest"
+    );
+    Ok(Some(digest))
+}
+
+pub(super) fn same_profile(pairs: &[PathBuf]) -> Result<Option<String>> {
     let manifests = pairs
         .iter()
         .step_by(2)
@@ -60,17 +195,31 @@ pub(super) fn same_profile(pairs: &[PathBuf]) -> Result<()> {
     // The transport-only and challenged labs use the same worker binary.
     // Keep them separate even when all management input hashes match.
     let mut previous = None;
-    for dir in pairs.iter().step_by(2) {
-        let challenged = events(dir)?
-            .iter()
-            .any(|e| e["phase"] == "beta-stream-confirmed");
+    let mut baseline = None;
+    let mut inputs = None;
+    for (dir, text) in pairs.iter().step_by(2).zip(&manifests) {
+        let rows = events(dir)?;
+        let current = bound_inputs(text, &rows)?;
+        ensure!(
+            inputs.get_or_insert_with(|| current.clone()) == &current,
+            "mixed resource input manifests"
+        );
+        let digest = runner(&rows)?;
+        ensure!(
+            baseline
+                .get_or_insert_with(|| digest.map(str::to_owned))
+                .as_deref()
+                == digest,
+            "mixed live runner builds"
+        );
+        let challenged = rows.iter().any(|e| e["phase"] == "beta-stream-confirmed");
         ensure!(
             previous.is_none_or(|v| v == challenged),
             "mixed stream challenges"
         );
         previous = Some(challenged);
     }
-    Ok(())
+    Ok(inputs.flatten())
 }
 
 fn events(dir: &Path) -> Result<Vec<Value>> {
@@ -195,13 +344,17 @@ fn validate(
     result: &Value,
 ) -> Result<(String, String)> {
     ensure!(
+        runner(rows)? == runner(guest)?,
+        "different live migration worker"
+    );
+    ensure!(
         row["live"].is_object()
             && row["context_mode"] == true
             && row["pressure"] == true
             && row["ownership_replayed"] == true
             && matches!(
                 row["receiver_period"].as_str(),
-                Some("seven-net20" | "seven-net20-guest36")
+                Some("seven-net20" | "seven-net20-guest36" | "seven-net20-guest36-blk50")
             )
             && row["receiver_cpu"].is_object(),
         "wrong live profile"
@@ -220,6 +373,42 @@ fn validate(
     );
 
     refusals(rows, id)?;
+    // Older transfers predate this gate. Once either half records it
+    // (or the permissions trial does), both proofs are mandatory.
+    let gated = rows
+        .iter()
+        .any(|r| r["principal"] == "validator" || r["phase"] == "validation")
+        || guest.iter().any(|r| r["phase"] == "validation-ready");
+    if gated {
+        let decision = one(rows, "validation", None)?;
+        let ready = one(guest, "validation-ready", None)?;
+        let pair = one(guest, "destination-pair", None)?;
+        ensure!(
+            decision["instance"] == id
+                && decision["decision"] == "ready"
+                && decision["applied"] == true
+                && decision["port"] == one(rows, "both-running", None)?["port_reserved"]
+                && ready["disk"].is_string()
+                && ready["disk"] == pair["disk"]
+                && ready["disk"] == one(guest, "storage-revoked", None)?["disk"]
+                && !guest.iter().any(|r| r["phase"] == "trial-volume-damaged"),
+            "wrong receiver validation"
+        );
+        let pos = guest
+            .iter()
+            .position(|r| r["phase"] == "validation-ready")
+            .unwrap();
+        ensure!(
+            pos >= 2
+                && guest[pos - 2]["phase"] == "destination-pair"
+                && guest[pos - 1]["phase"] == "qemu-write-denied"
+                && guest[pos - 1]["stage"] == "target-early"
+                && guest[..pos]
+                    .iter()
+                    .all(|r| r["phase"] != "commit" && r["phase"] != "remote-grant"),
+            "out of order receiver validation"
+        );
+    }
     let mut stream = rows.iter().filter(|e| {
         matches!(
             e["phase"].as_str(),
@@ -228,6 +417,7 @@ fn validate(
                     | "election"
                     | "live-barrier"
                     | "remote-cut"
+                    | "validation"
                     | "remote-ready"
                     | "remote-replay"
                     | "remote-volume"
@@ -266,6 +456,13 @@ fn validate(
         (first, "sealed"),
         ("arbiter", "partial refused"),
         (second, "sealed"),
+    ] {
+        expect("live-barrier", role, reply)?;
+    }
+    if gated {
+        expect("validation", "", "")?;
+    }
+    for (role, reply) in [
         ("arbiter", "ownership committed"),
         ("beta", "start permitted"),
         ("storage", "granted"),
@@ -427,6 +624,130 @@ mod tests {
     use super::*;
 
     #[test]
+    fn bind_live_storage_tools() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let root = dir.path();
+        for file in INPUTS.into_iter().chain(EXTRA).chain(TOOLS) {
+            let path = root.join(file);
+            fs::create_dir_all(path.parent().unwrap())?;
+            fs::write(path, file)?;
+        }
+        let text = manifest(root, root)?;
+        let records = |data: &str| {
+            let hash = digest(data);
+            [
+                json!({"phase":"resource-inputs","point":"before","sha256":hash}),
+                json!({"phase":"live-runner","sha256":"e".repeat(64)}),
+                json!({"phase":"resource-inputs","point":"after","sha256":hash}),
+            ]
+        };
+        let rows = records(&text);
+        assert_eq!(bound_inputs(&text, &rows)?, Some(digest(&text)));
+        for missing in [&rows[..2], &rows[1..], &rows[1..2]] {
+            assert!(bound_inputs(&text, missing).is_err());
+        }
+        for (i, j) in [(0, 1), (1, 2), (0, 2)] {
+            let mut changed = rows.clone();
+            changed.swap(i, j);
+            assert!(bound_inputs(&text, &changed).is_err());
+        }
+        let mut duplicate = rows.to_vec();
+        duplicate.push(rows[2].clone());
+        assert!(bound_inputs(&text, &duplicate).is_err());
+        let mut pairs = Vec::new();
+        for n in 0..2 {
+            let d = root.join(n.to_string());
+            fs::create_dir(&d)?;
+            pairs.extend([d.clone(), d.join("guest")]);
+        }
+        let save = |d: &Path, data: &str| -> Result<()> {
+            fs::write(d.join("inputs.sha256"), data)?;
+            let log: String = records(data)
+                .iter()
+                .map(|event| format!("{}\n", json!({"event":event})))
+                .collect();
+            fs::write(d.join("events.jsonl"), log)?;
+            Ok(())
+        };
+        save(&pairs[0], &text)?;
+        save(&pairs[2], &text)?;
+        assert_eq!(same_profile(&pairs)?, Some(digest(&text)));
+        let legacy = text
+            .lines()
+            .take(INPUTS.len())
+            .collect::<Vec<_>>()
+            .join("\n");
+        fs::write(pairs[2].join("inputs.sha256"), legacy)?;
+        fs::write(
+            pairs[2].join("events.jsonl"),
+            json!({"event":rows[1]}).to_string(),
+        )?;
+        assert_eq!(
+            same_profile(&pairs).unwrap_err().to_string(),
+            "mixed resource input manifests"
+        );
+        for file in EXTRA.into_iter().chain(TOOLS) {
+            fs::write(root.join(file), b"changed")?;
+            let changed = manifest(root, root)?;
+            fs::write(root.join(file), file)?;
+            assert!(bound_inputs(&changed, &rows).is_err());
+            save(&pairs[2], &changed)?;
+            assert_eq!(
+                same_profile(&pairs).unwrap_err().to_string(),
+                "mixed resource input manifests"
+            );
+            let missing = text
+                .lines()
+                .filter(|line| !line.ends_with(file))
+                .collect::<Vec<_>>()
+                .join("\n");
+            assert!(bound_inputs(&missing, &records(&missing)).is_err());
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn compare_live_executables() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let mut pairs = Vec::new();
+        let manifest: String = INPUTS
+            .iter()
+            .map(|name| format!("{}  {name}\n", "1".repeat(64)))
+            .collect();
+        let record = |digest: &str| json!({"phase":"live-runner","sha256":digest});
+        let a = record(&"a".repeat(64));
+        let b = record(&"b".repeat(64));
+        for i in 0..2 {
+            let root = dir.path().join(i.to_string());
+            fs::create_dir(&root)?;
+            fs::write(root.join("inputs.sha256"), &manifest)?;
+            fs::write(root.join("events.jsonl"), json!({"event":a}).to_string())?;
+            pairs.extend([root.clone(), root.join("guest")]);
+        }
+        same_profile(&pairs)?;
+        for bad in [json!({}), b.clone(), record("abc"), record(&"G".repeat(64))] {
+            fs::write(
+                pairs[2].join("events.jsonl"),
+                json!({"event":bad}).to_string(),
+            )?;
+            assert!(same_profile(&pairs).is_err());
+            pairs.rotate_left(2);
+            assert!(same_profile(&pairs).is_err());
+            pairs.rotate_left(2);
+        }
+        assert!(runner(&[a.clone(), a.clone()]).is_err());
+        for guest in [vec![], vec![b]] {
+            assert_eq!(
+                validate(std::slice::from_ref(&a), &guest, &Value::Null, &Value::Null)
+                    .unwrap_err()
+                    .to_string(),
+                "different live migration worker"
+            );
+        }
+        Ok(())
+    }
+
+    #[test]
     fn bind_resource_profiles() -> Result<()> {
         let base =
             Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/dec24/live-fence");
@@ -434,7 +755,7 @@ mod tests {
             .into_iter()
             .flat_map(|s| [base.join(s), base.join(s).join("guest")])
             .collect::<Vec<_>>();
-        same_profile(&pairs)?;
+        assert_eq!(same_profile(&pairs)?, None);
         pairs[4] = base.join("ld4971");
         assert!(same_profile(&pairs).is_err());
         let raw = fs::read_to_string(pairs[0].join("inputs.sha256"))?;
@@ -596,7 +917,7 @@ pub(crate) fn live_campaign(run: &Run) -> Result<Value> {
             "wrong trial, withdrawal order or exit status"
         );
         pairs.extend([outer, inner]);
-        same_profile(&pairs)?;
+        same_profile(&pairs)?.context("fresh campaign lacks resource input records")?;
     }
     run.step(
         "replay",

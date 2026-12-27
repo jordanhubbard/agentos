@@ -54,37 +54,66 @@ fn iso_dir() -> PathBuf {
     )
 }
 
-fn ensure_cached_iso(iso_name: &str, url: &str) -> anyhow::Result<PathBuf> {
-    let cache = iso_dir();
-    fs::create_dir_all(&cache)
-        .with_context(|| format!("failed to create ISO cache dir: {}", cache.display()))?;
-    let cached = cache.join(iso_name);
-    if cached.exists() && fs::metadata(&cached).map(|m| m.len()).unwrap_or(0) > 0 {
-        return Ok(cached);
+// Keep transfers private until the recipe's digest checks succeed. Concurrent
+// fetches may finish in either order, but cannot truncate each other's files.
+fn cached_media(
+    cache: &Path,
+    step: &RecipeStep,
+    download: impl FnOnce(&Path) -> anyhow::Result<()>,
+) -> anyhow::Result<PathBuf> {
+    let name = recipe_arg(step, "cache_name")?;
+    cmd_guest_profile::validate_cache_name(name)?;
+    let cached = cache.join(name);
+    fs::create_dir_all(cache)?;
+    if !cached.try_exists()? {
+        let transfer = tempfile::NamedTempFile::new_in(cache)?;
+        download(transfer.path())?;
+        verify_media(transfer.path(), step)?;
+        if let Err(error) = transfer.persist_noclobber(&cached) {
+            if error.error.kind() != ErrorKind::AlreadyExists {
+                return Err(error.error).context("failed to publish guest media");
+            }
+            // The winning file is independently checked when staged below.
+        }
     }
+    Ok(cached)
+}
 
+fn fetch_media(url: &str, tmp: &Path) -> anyhow::Result<()> {
     let curl = find_tool(&["curl", "/opt/homebrew/bin/curl", "/usr/bin/curl"])?;
-    let tmp = cached.with_extension("part");
-    let _ = fs::remove_file(&tmp);
-    println!("[fetch-guest] Downloading {} -> {}", url, cached.display());
-    let status = std::process::Command::new(&curl)
-        .arg("--fail")
-        .arg("--location")
-        .arg("--progress-bar")
-        .arg("--output")
-        .arg(&tmp)
+    println!("[fetch-guest] Downloading {url}");
+    let mut command = std::process::Command::new(&curl);
+    // Optional CI watchdog. Keep ordinary slow links usable and let the
+    // workflow's separate wall-clock deadline bound all attempts together.
+    if let Some(value) = std::env::var_os("AGENTOS_MEDIA_STALL_SECONDS") {
+        let seconds = value
+            .to_str()
+            .and_then(|s| s.parse::<u32>().ok())
+            .filter(|v| *v > 0)
+            .context("invalid AGENTOS_MEDIA_STALL_SECONDS")?;
+        command
+            .args(["--speed-limit", "65536", "--speed-time"])
+            .arg(seconds.to_string());
+    }
+    let status = command
+        .args([
+            "--fail",
+            "--location",
+            "--progress-bar",
+            "--proto",
+            "=https",
+            "--connect-timeout",
+            "30",
+            "--retry",
+            "2",
+            "--output",
+        ])
+        .arg(tmp)
         .arg(url)
         .status()
         .with_context(|| format!("failed to run {}", curl.display()))?;
-    anyhow::ensure!(status.success(), "ISO download failed: {}", url);
-    anyhow::ensure!(
-        fs::metadata(&tmp).map(|m| m.len()).unwrap_or(0) > 0,
-        "downloaded ISO is empty: {}",
-        url
-    );
-    fs::rename(&tmp, &cached)
-        .with_context(|| format!("failed to move {} to {}", tmp.display(), cached.display()))?;
-    Ok(cached)
+    anyhow::ensure!(status.success(), "ISO download failed: {url}");
+    Ok(())
 }
 
 fn download_tar_member(url: &str, member: &str, dest: &Path) -> anyhow::Result<()> {
@@ -195,22 +224,16 @@ fn execute_acquire_step(step: &RecipeStep, output_dir: &Path) -> anyhow::Result<
             let dest = recipe_path(output_dir, output)?;
             let override_path =
                 source_override(&dest, step.args.get("override_env").map(String::as_str))?;
-            if let Some(source) = override_path {
-                stage_existing_iso(output_dir, &source, output)?;
+            let source = if let Some(source) = override_path {
+                source
+            } else if fs::symlink_metadata(&dest).is_ok_and(|m| m.is_file() && m.len() > 0) {
+                return verify_media(&dest, step);
             } else {
-                stage_local_iso(
-                    output_dir,
-                    recipe_arg(step, "cache_name")?,
-                    output,
-                    recipe_arg(step, "url")?,
-                )?;
-            }
-            if let Some(expected) = step.args.get("sha512") {
-                verify_sha512(&dest, expected)?;
-            }
-            if let Some(expected) = step.args.get("sha256") {
-                verify_sha256(&dest, expected)?;
-            }
+                let url = recipe_arg(step, "url")?;
+                cached_media(&iso_dir(), step, |tmp| fetch_media(url, tmp))?
+            };
+            let copy = std::env::var(COPY_ISOS_ENV).as_deref() == Ok("1");
+            stage_media(&source, &dest, step, copy)?;
         }
         "download-tar-member" => download_tar_member(
             recipe_arg(step, "url")?,
@@ -1596,47 +1619,50 @@ fn extract_arm64_elf_image(iso: &Path, member: &str, kernel_dest: &Path) -> anyh
     Ok(())
 }
 
-fn stage_local_iso(
-    output_dir: &Path,
-    source_name: &str,
-    dest_name: &str,
-    source_url: &str,
-) -> anyhow::Result<PathBuf> {
-    let dest = output_dir.join(dest_name);
-    if staged_regular_iso_ready(&dest)? {
-        println!("[fetch-guest] ISO already staged: {}", dest.display());
-        return Ok(dest);
+fn verify_media(path: &Path, step: &RecipeStep) -> anyhow::Result<()> {
+    let meta = fs::metadata(path)?;
+    anyhow::ensure!(
+        meta.is_file() && meta.len() > 0,
+        "invalid guest medium: {}",
+        path.display()
+    );
+    if let Some(expected) = step.args.get("sha512") {
+        verify_sha512(path, expected)?;
     }
-
-    let src = ensure_cached_iso(source_name, source_url)?;
-    if staged_symlink_ready(&dest, &src)? {
-        println!("[fetch-guest] ISO already staged: {}", dest.display());
-        return Ok(dest);
+    if let Some(expected) = step.args.get("sha256") {
+        verify_sha256(path, expected)?;
     }
+    Ok(())
+}
 
-    fs::create_dir_all(output_dir)
-        .with_context(|| format!("failed to create {}", output_dir.display()))?;
-
-    if std::env::var(COPY_ISOS_ENV).ok().as_deref() == Some("1") {
-        println!(
-            "[fetch-guest] Copying {} -> {}",
-            src.display(),
-            dest.display()
-        );
-        fs::copy(&src, &dest)
-            .with_context(|| format!("failed to copy {} to {}", src.display(), dest.display()))?;
+// Validate the exact copy or symlink candidate before replacing a working
+// stage. Symlinks still rely on the host keeping the source immutable.
+fn stage_media(source: &Path, dest: &Path, step: &RecipeStep, copy: bool) -> anyhow::Result<()> {
+    let source = source
+        .canonicalize()
+        .with_context(|| format!("failed to resolve {}", source.display()))?;
+    if !(copy && dest.is_symlink()) && dest.canonicalize().is_ok_and(|p| p == source) {
+        return verify_media(dest, step);
+    }
+    anyhow::ensure!(source.is_file(), "guest media must be a regular file");
+    let parent = dest.parent().context("missing media directory")?;
+    fs::create_dir_all(parent)?;
+    let staging = tempfile::tempdir_in(parent)?;
+    let candidate = staging.path().join("media");
+    if copy {
+        fs::copy(&source, &candidate)?;
     } else {
-        println!(
-            "[fetch-guest] Staging ISO symlink {} -> {}",
-            dest.display(),
-            src.display()
-        );
-        symlink_file(&src, &dest).with_context(|| {
-            format!("failed to symlink {} to {}", dest.display(), src.display())
-        })?;
+        symlink_file(&source, &candidate)?;
     }
-
-    Ok(dest)
+    verify_media(&candidate, step)?;
+    fs::rename(&candidate, dest)
+        .with_context(|| format!("failed to publish {}", dest.display()))?;
+    println!(
+        "[fetch-guest] Staged {} -> {}",
+        source.display(),
+        dest.display()
+    );
+    Ok(())
 }
 
 fn source_override(staged: &Path, variables: Option<&str>) -> anyhow::Result<Option<PathBuf>> {
@@ -1661,17 +1687,11 @@ fn source_override(staged: &Path, variables: Option<&str>) -> anyhow::Result<Opt
         }
 
         let path = PathBuf::from(value);
-        if path == staged {
+        // A caller may point the launcher at its own not-yet-built output.
+        // Once staged, an explicit matching link must not trigger a refetch.
+        if path == staged && !path.try_exists()? {
             continue;
         }
-        if path.exists() && staged.exists() {
-            let src_canon = path.canonicalize().ok();
-            let staged_canon = staged.canonicalize().ok();
-            if src_canon.is_some() && src_canon == staged_canon {
-                continue;
-            }
-        }
-
         anyhow::ensure!(
             path.exists(),
             "{} points to missing guest image {}",
@@ -1687,48 +1707,6 @@ fn source_override(staged: &Path, variables: Option<&str>) -> anyhow::Result<Opt
         return Ok(Some(path));
     }
     Ok(None)
-}
-
-fn stage_existing_iso(output_dir: &Path, src: &Path, dest_name: &str) -> anyhow::Result<PathBuf> {
-    let dest = output_dir.join(dest_name);
-    let src = src
-        .canonicalize()
-        .with_context(|| format!("failed to resolve {}", src.display()))?;
-
-    if fs::symlink_metadata(&dest).is_ok() {
-        if let Ok(existing) = dest.canonicalize() {
-            if existing == src && fs::metadata(&dest).map(|m| m.len()).unwrap_or(0) > 0 {
-                println!("[fetch-guest] ISO already staged: {}", dest.display());
-                return Ok(dest);
-            }
-        }
-        fs::remove_file(&dest)
-            .with_context(|| format!("failed to remove stale ISO stage {}", dest.display()))?;
-    }
-
-    fs::create_dir_all(output_dir)
-        .with_context(|| format!("failed to create {}", output_dir.display()))?;
-
-    if std::env::var(COPY_ISOS_ENV).ok().as_deref() == Some("1") {
-        println!(
-            "[fetch-guest] Copying {} -> {}",
-            src.display(),
-            dest.display()
-        );
-        fs::copy(&src, &dest)
-            .with_context(|| format!("failed to copy {} to {}", src.display(), dest.display()))?;
-    } else {
-        println!(
-            "[fetch-guest] Staging ISO symlink {} -> {}",
-            dest.display(),
-            src.display()
-        );
-        symlink_file(&src, &dest).with_context(|| {
-            format!("failed to symlink {} to {}", dest.display(), src.display())
-        })?;
-    }
-
-    Ok(dest)
 }
 
 fn source_file_identity(path: &Path) -> anyhow::Result<String> {
@@ -1748,45 +1726,6 @@ fn source_file_identity(path: &Path) -> anyhow::Result<String> {
     ))
 }
 
-fn staged_regular_iso_ready(dest: &Path) -> anyhow::Result<bool> {
-    match fs::symlink_metadata(dest) {
-        Ok(meta) if !meta.file_type().is_symlink() => {
-            if meta.len() > 0 {
-                return Ok(true);
-            }
-            fs::remove_file(dest)
-                .with_context(|| format!("failed to remove stale ISO stage {}", dest.display()))?;
-            Ok(false)
-        }
-        Ok(_) => Ok(false),
-        Err(err) if err.kind() == ErrorKind::NotFound => Ok(false),
-        Err(err) => {
-            Err(err).with_context(|| format!("failed to inspect staged ISO {}", dest.display()))
-        }
-    }
-}
-
-fn staged_symlink_ready(dest: &Path, src: &Path) -> anyhow::Result<bool> {
-    match fs::symlink_metadata(dest) {
-        Ok(meta) if meta.file_type().is_symlink() => {
-            let target = fs::read_link(dest)
-                .with_context(|| format!("failed to read staged ISO link {}", dest.display()))?;
-            if target == src && fs::metadata(dest).map(|m| m.len()).unwrap_or(0) > 0 {
-                return Ok(true);
-            }
-            fs::remove_file(dest).with_context(|| {
-                format!("failed to remove stale ISO symlink {}", dest.display())
-            })?;
-            Ok(false)
-        }
-        Ok(_) => Ok(false),
-        Err(err) if err.kind() == ErrorKind::NotFound => Ok(false),
-        Err(err) => {
-            Err(err).with_context(|| format!("failed to inspect staged ISO {}", dest.display()))
-        }
-    }
-}
-
 #[cfg(unix)]
 fn symlink_file(src: &Path, dest: &Path) -> std::io::Result<()> {
     std::os::unix::fs::symlink(src, dest)
@@ -1800,6 +1739,105 @@ fn symlink_file(src: &Path, dest: &Path) -> std::io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn media_step() -> RecipeStep {
+        RecipeStep {
+            action: "stage-url".into(),
+            args: [
+                ("cache_name".into(), "guest.iso".into()),
+                (
+                    "sha256".into(),
+                    format!("{:x}", Sha256::digest(b"expected")),
+                ),
+                (
+                    "sha512".into(),
+                    format!("{:x}", Sha512::digest(b"expected")),
+                ),
+            ]
+            .into_iter()
+            .collect(),
+        }
+    }
+
+    #[test]
+    fn media_transfer_failure_does_not_poison_cache() -> anyhow::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let step = media_step();
+        let fetch = |bytes: &[u8], interrupt: bool| {
+            cached_media(dir.path(), &step, |path| {
+                fs::write(path, bytes)?;
+                anyhow::ensure!(!interrupt, "interrupted");
+                Ok(())
+            })
+        };
+        for (bytes, interrupt) in [
+            (b"".as_slice(), false),
+            (b"wrong", false),
+            (b"expected", true),
+        ] {
+            assert!(fetch(bytes, interrupt).is_err());
+            assert_eq!(fs::read_dir(dir.path())?.count(), 0);
+        }
+        assert_eq!(fs::read(fetch(b"expected", false)?)?, b"expected");
+        for name in ["../guest.iso", "/guest.iso", "nested/guest.iso"] {
+            let mut bad = step.clone();
+            bad.args.insert("cache_name".into(), name.into());
+            assert!(cached_media(dir.path(), &bad, |_| panic!("unsafe download")).is_err());
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn concurrent_media_transfers_preserve_first_publication() -> anyhow::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let mut other = media_step();
+        other
+            .args
+            .insert("sha256".into(), format!("{:x}", Sha256::digest(b"winner")));
+        other
+            .args
+            .insert("sha512".into(), format!("{:x}", Sha512::digest(b"winner")));
+        let step = media_step();
+        // Force a second publisher into the first one's transfer interval.
+        let cache = cached_media(dir.path(), &step, |first| {
+            fs::write(first, b"expected")?;
+            cached_media(dir.path(), &other, |second| {
+                assert_ne!(first, second);
+                fs::write(second, b"winner")?;
+                Ok(())
+            })?;
+            Ok(())
+        })?;
+        assert_eq!(fs::read(&cache)?, b"winner");
+        assert_eq!(fs::read_dir(dir.path())?.count(), 1);
+        let stage = dir.path().join("stage");
+        assert!(stage_media(&cache, &stage, &step, true).is_err());
+        assert!(!stage.try_exists()?);
+        Ok(())
+    }
+
+    #[test]
+    fn failed_media_stage_preserves_previous_file() -> anyhow::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let dest = dir.path().join("stage");
+        let input = dir.path().join("source");
+        fs::write(&input, b"expected")?;
+        for copy in [true, false] {
+            fs::write(&dest, b"previous")?;
+            for algorithm in ["sha256", "sha512"] {
+                let mut invalid = media_step();
+                invalid.args.insert(algorithm.into(), "bad".into());
+                assert!(stage_media(&input, &dest, &invalid, copy).is_err());
+                assert_eq!(fs::read(&dest)?, b"previous");
+                assert_eq!(fs::read_dir(dir.path())?.count(), 2);
+            }
+            stage_media(&input, &dest, &media_step(), copy)?;
+            assert_eq!(fs::read(&dest)?, b"expected");
+            assert_eq!(dest.is_symlink(), cfg!(unix) && !copy);
+            fs::remove_file(&dest)?;
+        }
+        Ok(())
+    }
 
     #[test]
     fn native_helper_recipe_builds_reproducible_static_elf_for_both_architectures() {

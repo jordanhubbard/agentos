@@ -1,0 +1,7 @@
+test replay_damage ... ok
+{"scenario":"six-damage","boots":7,"rejected_slot":2,"passed":true}
+{"dispatches":24,"credited":24,"matched":true}
+{"scenario":"arm-mandelbrot-six-control","boots":7,"workers":6,"passed":true}
+cmp "/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/release09/schedule516/pair/arm/six-damage/pool" "/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/release09/schedule516/pair/arm/six-control/pool"
+cmp "/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/release09/schedule516/pair/arm/six-damage/mandelbrot.spv" "/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/release09/schedule516/pair/arm/six-control/mandelbrot.spv"
+test replay_damage_pair ... ok

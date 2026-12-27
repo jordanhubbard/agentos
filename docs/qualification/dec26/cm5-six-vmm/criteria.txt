@@ -1,0 +1,8 @@
+#516. Six independent seL4 QEMU boards each with a private one-vCPU
+Ubuntu worker and one emulated NIC. Seventh direct AArch64 Linux
+coordinator. Require unique boot IDs, private mTLS keys, signed-in
+slot checks, wrong-slot refusal, six VMM network paths and console
+receipts, six-way CPU stencil and Mesa Vulkan pixel checks. Cut board
+2 on a partial tile in separate cases. Require one retry and correct
+answer. No hardware, GPU, hostile-host or DMA acceptance. Preserve
+existing mixed topology and run regression tests.

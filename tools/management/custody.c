@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-2-Clause
-// Private disposable fence lab. One server, one resource, no restart or snapshots.
+// Private disposable fence lab. One server, one resource, no restart or
+// snapshots.
 #define _GNU_SOURCE
 #include <arpa/inet.h>
 #include <fcntl.h>
@@ -87,7 +88,41 @@ static int endpoint(unsigned subnet, int server)
 // One fixed request per authenticated connection. The lane determines
 // epoch. No request can select another disk, peer, offset range or listener.
 static uint32_t call(unsigned, unsigned, uint32_t, int);
+static unsigned effective_epoch(void);
 #include "guest_io.h"
+
+// Live lab only. eth0 is the management NIC. Count edges too, so a
+// down/up between requests cannot reactivate the grant. Preserve active
+// for conditional retirement even when all data access is inhibited.
+static int carrier, losses, isolated;
+static char baseline[32];
+
+static int connected(void)
+{
+    char state[4], count[32];
+    if (pread(carrier, state, sizeof state, 0) != 2 || memcmp(state, "1\n", 2))
+        return 0;
+    ssize_t n = pread(losses, count, sizeof count, 0);
+    if (n < 2 || n >= (ssize_t)sizeof count || count[n - 1] != '\n')
+        return 0;
+    count[n - 1] = 0;
+    if (strspn(count, "0123456789") != (size_t)n - 1)
+        return 0;
+    if (!baseline[0])
+        memcpy(baseline, count, n);
+    return !strcmp(count, baseline);
+}
+
+static unsigned effective_epoch(void)
+{
+    if (live_io && !isolated && !connected()) {
+        isolated = 1;
+        memset(record, 0, sizeof record);
+        if (disk >= 0 && fdatasync(disk))
+            err(1, "inhibit");
+    }
+    return isolated ? 0 : active;
+}
 static void serve(int listener, unsigned lane)
 {
     int fd = accept4(listener, NULL, NULL, SOCK_CLOEXEC);
@@ -105,7 +140,7 @@ static void serve(int listener, unsigned lane)
             close(fd);
             return;
         }
-        if (active != lane + 1) {
+        if (effective_epoch() != lane + 1) {
             if (op == UPDATE)
                 ++refused[lane];
         } else if (op == QUERY) {
@@ -181,11 +216,18 @@ static void writer(void)
 // response cannot reopen the previous epoch.
 static int transition(unsigned step)
 {
+    // Serialize cancellation with grants on this same loop. A late
+    // grant requires version zero, so it cannot pass a cancellation.
+    int retire = live_io && step == 5;
+    int cancel = retire && active == 0;
     int seal = step == 0;
-    unsigned epoch = seal ? 1 : step;
+    effective_epoch();
+    if (isolated && !seal && !retire)
+        return 0;
+    unsigned epoch = retire ? 2 : (seal ? 1 : step);
     const char *key = roles[role];
-    if (seal) {
-        if (active != 1)
+    if (seal || retire) {
+        if (!cancel && active != epoch)
             return 0;
         active = 0;
         memset(record, 0, sizeof record);
@@ -197,7 +239,21 @@ static int transition(unsigned step)
     FILE *f = begin_txn(&tx);
     fprintf(f, "value(\"owner\") = \"%s-%u\"\nvalue(\"start/%u\") = \"%s-%u\"\n", id, epoch, epoch,
             id, epoch);
-    if (seal) {
+    if (cancel) {
+        fprintf(f,
+                "version(\"grant/%s/2\") = \"0\"\nversion(\"validation/2\") = \"1\"\n"
+                "value(\"validation/2\") = \"%s-2-%u-ready\"\n"
+                "value(\"storage\") = \"%s-1-beta\"\nvalue(\"network\") = "
+                "\"%s-1-beta-%u\"\n"
+                "\nput grant/%s/2 %s-cancelled",
+                key, id, port, id, id, port, key, id);
+    } else if (retire) {
+        fprintf(f,
+                "version(\"grant/%s/2\") = \"1\"\nvalue(\"grant/%s/2\") = \"%s\"\n"
+                "value(\"validation/2\") = \"%s-2-%u-ready\"\n\nput grant/%s/2 "
+                "%s-retired",
+                key, key, id, id, port, key, id);
+    } else if (seal) {
         fprintf(f, "value(\"intent/2\") = \"%s-2-%u\"\nversion(\"%s\") = \"0\"\n", id, port, key);
         fprintf(f, "\nput %s %s-1-beta", key, id);
         if (role == 3)
@@ -207,15 +263,21 @@ static int transition(unsigned step)
             fprintf(f, "version(\"%s\") = \"0\"\n", key);
         else
             fprintf(f,
-                    "value(\"storage\") = \"%s-1-beta\"\nvalue(\"network\") = \"%s-1-beta-%u\"\n",
+                    "value(\"storage\") = \"%s-1-beta\"\nvalue(\"network\") = "
+                    "\"%s-1-beta-%u\"\n",
                     id, id, port);
+        if (live_io && step == 2)
+            fprintf(f,
+                    "version(\"validation/2\") = \"1\"\n"
+                    "value(\"validation/2\") = \"%s-2-%u-ready\"\n",
+                    id, port);
         fprintf(f, "version(\"grant/%s/%u\") = \"0\"\n\nput grant/%s/%u %s", key, epoch, key, epoch,
                 id);
     }
     fputs("\n\nget owner\n\n", f);
     if (!finish_txn(&tx, f))
         return 0;
-    active = step;
+    active = retire ? 0 : step;
     return 1;
 }
 
@@ -229,6 +291,12 @@ static int local(void)
 
 static void server(void)
 {
+    if (live_io) {
+        carrier = open("/sys/class/net/eth0/carrier", O_RDONLY | O_CLOEXEC);
+        losses = open("/sys/class/net/eth0/carrier_down_count", O_RDONLY | O_CLOEXEC);
+        if (!connected())
+            errx(1, "management carrier unavailable");
+    }
     if (role == 2) {
         char serial[32];
         FILE *file = fopen("/sys/block/vda/serial", "r");
@@ -268,7 +336,11 @@ static void server(void)
                 dprintf(fd, "%u %u %u %u %u %u\n", accepted[0], accepted[1], blocked[0], blocked[1],
                         blocked_writes[0], blocked_writes[1]);
             else if (step == 3)
-                dprintf(fd, "%u %u %u %u %u\n", active, next, refused[0], refused[1], invalid);
+                dprintf(fd, "%u %u %u %u %u\n", effective_epoch(), next, refused[0], refused[1],
+                        invalid);
+            else if (step == 6 && live_io)
+                dprintf(fd, "%s\n",
+                        !effective_epoch() && isolated && active == 2 ? "isolated-2" : "refused");
             else
                 dprintf(fd, "%s\n", transition(step) ? "applied" : "refused");
             close(fd);
@@ -280,7 +352,7 @@ static void server(void)
             int fd = accept4(p[3].fd, NULL, NULL, SOCK_NONBLOCK);
             if (fd < 0)
                 err(1, "public accept");
-            if (active && record[0])
+            if (effective_epoch() && record[0])
                 (void)send(fd, record, strlen(record), MSG_NOSIGNAL);
             close(fd);
         }
@@ -290,17 +362,19 @@ static void server(void)
 // One preconnected SSH client per service. Only the server can issue
 // a withdrawal proof or consume an epoch grant. Losing stdin leaves
 // the resource at its last committed step.
-static void step(unsigned op, const char *expected)
+static int request_step(unsigned op)
 {
     int fd = local();
     char buf[64];
-    if (connect(fd, (void *)&control, sizeof control) ||
-        write(fd, &op, sizeof op) != sizeof op)
+    if (connect(fd, (void *)&control, sizeof control) || write(fd, &op, sizeof op) != sizeof op)
         err(1, "control");
     ssize_t n = read(fd, buf, sizeof buf);
     close(fd);
-    if (n != (ssize_t)strlen(expected) || memcmp(buf, expected, n))
-        errx(1, "unexpected step %u", op);
+    if (n == 8 && !memcmp(buf, "applied\n", 8))
+        return 1;
+    if (n == 8 && !memcmp(buf, "refused\n", 8))
+        return 0;
+    errx(1, "invalid step response %u", op);
 }
 static void await_step(const char *message, char token)
 {
@@ -310,26 +384,29 @@ static void await_step(const char *message, char token)
     if (read(0, &c, 1) != 1 || c != token)
         errx(1, "abandoned step");
 }
-static void cutover(void)
+static void cutover(int omit_reply)
 {
     await_step("prepared", '-');
     unsigned query = 3, epoch, frozen;
     char state[128] = {0};
-    step(0, "applied\n");
+    if (!request_step(0))
+        errx(1, "seal refused");
     int fd = local();
     if (connect(fd, (void *)&control, sizeof control) ||
-        write(fd, &query, sizeof query) != sizeof query ||
-        read(fd, state, sizeof state - 1) <= 0 ||
+        write(fd, &query, sizeof query) != sizeof query || read(fd, state, sizeof state - 1) <= 0 ||
         sscanf(state, "%u %u", &epoch, &frozen) != 2 || epoch || !frozen)
         errx(1, "seal status");
     close(fd);
     fprintf(stderr, "sealed-next %u\n", frozen);
-    step(0, "refused\n");
-    step(1, "refused\n");
-    step(2, "refused\n");
+    if (request_step(0) || request_step(1) || request_step(2))
+        errx(1, "unexpected pre-grant transition");
     await_step("sealed", '+');
-    step(2, "applied\n");
-    puts("granted");
+    int granted = request_step(2);
+    /* Lab fault at the SSH client boundary. The service has already
+     * completed its ordinary transaction. Never hide a refusal. */
+    if (granted && omit_reply)
+        return;
+    puts(granted ? "granted" : "grant refused");
 }
 
 int main(int argc, char **argv)
@@ -337,13 +414,14 @@ int main(int argc, char **argv)
     signal(SIGPIPE, SIG_IGN);
     guest_io = access("/etc/guest-io", F_OK) == 0;
     live_io = access("/etc/live-io", F_OK) == 0;
-    if (live_io && argc == 2 && !strcmp(argv[1], "cutover")) {
-        cutover();
+    int omit_reply = argc == 2 && !strcmp(argv[1], "cutover-no-reply");
+    if (live_io && argc == 2 && (!strcmp(argv[1], "cutover") || omit_reply)) {
+        cutover(omit_reply);
         return 0;
     }
     int wait = argc == 2 && !strcmp(argv[1], "wait-grant");
-    if (wait ||
-        (argc == 2 && strlen(argv[1]) == 1 && strchr(guest_io ? "01234" : "0123", argv[1][0]))) {
+    if (wait || (argc == 2 && strlen(argv[1]) == 1 &&
+                 strchr(live_io ? "0123456" : (guest_io ? "01234" : "0123"), argv[1][0]))) {
         unsigned step = wait ? 2u : (unsigned)(argv[1][0] - '0');
         for (unsigned i = 0; i < 80; ++i) {
             int fd = local();
@@ -387,7 +465,16 @@ int main(int argc, char **argv)
         server();
     else if (!strcmp(argv[1], "writer"))
         writer();
-    else if (wrong || !strcmp(argv[1], "denied")) {
+    else if (live_io && role == 1 && !strcmp(argv[1], "probe-denied")) {
+        unsigned char data[SECTOR];
+        for (unsigned i = 0; i < 2; ++i)
+            if (call(i, QUERY, 0, 0) != UINT32_MAX)
+                return 1;
+        stale_io();
+        if (request_data(FETCH, 0, data))
+            return 1;
+        puts("queries write read frame fetch refused");
+    } else if (wrong || !strcmp(argv[1], "denied")) {
         for (unsigned i = 0; i < 2; ++i)
             if (call(i, UPDATE, 0, wrong) != UINT32_MAX && !wrong)
                 return 1;

@@ -29,6 +29,24 @@ pub(super) fn replay(log: &str) -> Result<Option<Value>> {
     )
 }
 
+// Match the unsigned decimal tokens produced by the guest, as for
+// batch-ticks. Do not allocate based on the number of input fields.
+pub(super) fn slice_fields<const N: usize>(row: &str) -> Result<[u32; N]> {
+    let mut tokens = row.split(' ');
+    let mut values = [0u32; N];
+    for value in &mut values {
+        let token = tokens.next().context("short slice row")?;
+        ensure!(
+            token.as_bytes().first().is_some_and(u8::is_ascii_digit)
+                && (!token.starts_with('0') || token == "0"),
+            "noncanonical slice number"
+        );
+        *value = token.parse()?;
+    }
+    ensure!(tokens.next().is_none(), "extra slice fields");
+    Ok(values)
+}
+
 fn parse(log: &str, required: bool, marker: &str) -> Result<Option<Value>> {
     let mut rows = log.lines().filter(|l| {
         l.contains("batch slices")
@@ -63,14 +81,8 @@ fn parse(log: &str, required: bool, marker: &str) -> Result<Option<Value>> {
                 .next()
                 .and_then(|s| s.strip_prefix(PREFIX[mode]))
                 .context("missing batch slice row")?;
-            let fields = row
-                .split(' ')
-                .map(str::parse::<u32>)
-                .collect::<Result<Vec<_>, _>>()?;
-            ensure!(
-                fields.len() == 5 && fields[0] as usize == i + 1,
-                "wrong slice generation or field count"
-            );
+            let fields = slice_fields::<5>(row)?;
+            ensure!(fields[0] as usize == i + 1, "wrong slice generation");
             let mut last = 0;
             for (k, end) in fields[1..].iter().copied().chain([total]).enumerate() {
                 ensure!(
@@ -87,13 +99,8 @@ fn parse(log: &str, required: bool, marker: &str) -> Result<Option<Value>> {
                 let signal = rows
                     .next()
                     .and_then(|s| s.strip_prefix("signal-slices "))
-                    .context("missing Signal timing")?
-                    .split(' ')
-                    .map(str::parse::<u32>)
-                    .collect::<Result<Vec<_>, _>>()?;
-                let &[generation, entry, exit] = signal.as_slice() else {
-                    anyhow::bail!("wrong Signal field count");
-                };
+                    .context("missing Signal timing")?;
+                let [generation, entry, exit] = slice_fields(signal)?;
                 ensure!(
                     generation as usize == i + 1
                         && fields[4] <= entry
@@ -147,6 +154,14 @@ mod tests {
             json!([300, 156249500, 200])
         );
         assert_eq!(split[1]["tail"]["max_ticks"], json!([3, 1562495, 2]));
+        for (good, bad) in [
+            ("signal-slices 1 15", "signal-slices 1 +15"),
+            ("signal-slices 1 15", "signal-slices 01 15"),
+            ("plain-slices 1 1562500", "plain-slices 1 01562500"),
+            ("traced-slices 1 1", "traced-slices +1 1"),
+        ] {
+            assert!(check(&rows.replacen(good, bad, 1), true).is_err(), "{bad}");
+        }
         for bad in [
             "",
             "signal-slices 2 15 17",

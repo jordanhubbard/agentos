@@ -171,6 +171,9 @@ ifeq ($(GUEST_FP_TEST),7)
 CFLAGS_ROOT_TASK += -DAGENTOS_GUEST_EL0_TEST=1
 ifeq ($(AGENTOS_BOARD)/$(GUEST_IMPORT_TEST)/$(GUEST_EXECUTE_TEST)/$(GUEST_SOURCE_BLOCK_TEST),qemu_virt_aarch64///1)
 CFLAGS_ROOT_TASK += -DAGENTOS_RECEIVER_GROUPS=4 -DAGENTOS_SOURCE_BLOCK_TEST=1
+else ifeq ($(AGENTOS_BOARD)/$(GUEST_IMPORT_TEST)/$(GUEST_EXECUTE_TEST)/$(GUEST_SOURCE_BLOCK_TEST),qemu_virt_aarch64///refill)
+CFLAGS_ROOT_TASK += -DAGENTOS_RECEIVER_GROUPS=4 -DAGENTOS_SOURCE_BLOCK_TEST=1 -DAGENTOS_SOURCE_REFILLS=1
+$(BUILD_DIR)/vm_manager.o: CFLAGS += -DAGENTOS_SOURCE_REFILLS=1
 else ifeq ($(AGENTOS_BOARD)/$(GUEST_IMPORT_TEST)/$(GUEST_EXECUTE_TEST)/$(GUEST_SOURCE_BLOCK_TEST),qemu_virt_aarch64///250)
 CFLAGS_ROOT_TASK += -DAGENTOS_RECEIVER_GROUPS=4 -DAGENTOS_SOURCE_BLOCK_TEST=250
 endif
@@ -194,32 +197,36 @@ receiver_groups_seven-ring := 7
 receiver_groups_seven-path := 7
 receiver_groups_seven-net20 := 7
 receiver_groups_seven-net20-guest36 := 7
-ifeq ($(AOS_RECEIVER_PERIOD),seven-net20-guest36)
+receiver_groups_seven-net20-guest36-blk50 := 7
+ifeq ($(AOS_RECEIVER_PERIOD),seven-net20-guest36-blk50)
+CFLAGS_ROOT_TASK += -DAGENTOS_RECEIVER_BLOCK50=1
+endif
+ifneq ($(filter seven-net20-guest36 seven-net20-guest36-blk50,$(AOS_RECEIVER_PERIOD)),)
 CFLAGS_ROOT_TASK += -DAGENTOS_RECEIVER_GUEST10=1
 $(BUILD_DIR)/vm_manager.o: CFLAGS += -DAGENTOS_RECEIVER_GUEST10=1
 endif
-ifneq ($(filter seven-net20 seven-net20-guest36,$(AOS_RECEIVER_PERIOD)),)
+ifneq ($(filter seven-net20 seven-net20-guest36 seven-net20-guest36-blk50,$(AOS_RECEIVER_PERIOD)),)
 CFLAGS_ROOT_TASK += -DAGENTOS_RECEIVER_NET20=1
 endif
-ifneq ($(filter seven-path seven-net20 seven-net20-guest36,$(AOS_RECEIVER_PERIOD)),)
+ifneq ($(filter seven-path seven-net20 seven-net20-guest36 seven-net20-guest36-blk50,$(AOS_RECEIVER_PERIOD)),)
 CFLAGS_ROOT_TASK += -DAGENTOS_RECEIVER_PATH=1
 $(BUILD_DIR)/net_pd.o $(BUILD_DIR)/net_virt.o: CFLAGS += -DAGENTOS_RECEIVER_PATH=1
 endif
-ifneq ($(filter seven-ring seven-path seven-net20 seven-net20-guest36,$(AOS_RECEIVER_PERIOD)),)
+ifneq ($(filter seven-ring seven-path seven-net20 seven-net20-guest36 seven-net20-guest36-blk50,$(AOS_RECEIVER_PERIOD)),)
 CFLAGS_ROOT_TASK += -DAGENTOS_RECEIVER_RING=1
 endif
 ifeq ($(AOS_RECEIVER_PERIOD),seven-io10)
 CFLAGS_ROOT_TASK += -DAGENTOS_RECEIVER_IO10=1
 endif
-ifneq ($(filter seven-guest40 seven-io10 seven-ring seven-path seven-net20 seven-net20-guest36,$(AOS_RECEIVER_PERIOD)),)
+ifneq ($(filter seven-guest40 seven-io10 seven-ring seven-path seven-net20 seven-net20-guest36 seven-net20-guest36-blk50,$(AOS_RECEIVER_PERIOD)),)
 CFLAGS_ROOT_TASK += -DAGENTOS_RECEIVER_GUEST40=1
 $(BUILD_DIR)/vm_manager.o: CFLAGS += -DAGENTOS_RECEIVER_GUEST40=1
 endif
-ifneq ($(filter seven-refill seven-refill-10ms seven-guest40 seven-io10 seven-ring seven-path seven-net20 seven-net20-guest36,$(AOS_RECEIVER_PERIOD)),)
+ifneq ($(filter seven-refill seven-refill-10ms seven-guest40 seven-io10 seven-ring seven-path seven-net20 seven-net20-guest36 seven-net20-guest36-blk50,$(AOS_RECEIVER_PERIOD)),)
 CFLAGS_ROOT_TASK += -DAGENTOS_RECEIVER_REFILLS=1
 $(BUILD_DIR)/vm_manager.o: CFLAGS += -DAGENTOS_RECEIVER_REFILLS=1
 endif
-ifneq ($(filter seven-vmm seven-refill seven-guest40 seven-io10 seven-ring seven-path seven-net20 seven-net20-guest36,$(AOS_RECEIVER_PERIOD)),)
+ifneq ($(filter seven-vmm seven-refill seven-guest40 seven-io10 seven-ring seven-path seven-net20 seven-net20-guest36 seven-net20-guest36-blk50,$(AOS_RECEIVER_PERIOD)),)
 CFLAGS_ROOT_TASK += -DAGENTOS_RECEIVER_SHORT_VMM=1
 endif
 receiver_groups_seven-vcpu := 7
@@ -1276,6 +1283,17 @@ endif
 GUEST_PRIMARY_PROFILE ?=
 GUEST_SECONDARY_PROFILE ?=
 GUEST_PRIMARY_LARGE ?= 0
+# Private single-worker lab. Both configuration paths must agree.
+ifeq ($(CM5_WORKER_SPLIT),1)
+ifneq ($(AGENTOS_BOARD)/$(GUEST_SECONDARY_PROFILE)/$(GUEST_IMPORT_TEST)/$(GUEST_EXECUTE_TEST)/$(GUEST_SOURCE_BLOCK_TEST),qemu_virt_aarch64////)
+$(error CM5_WORKER_SPLIT requires one QEMU Arm worker without migration probes)
+endif
+ifeq ($(filter cm5-%.toml,$(notdir $(GUEST_PRIMARY_PROFILE))),)
+$(error CM5_WORKER_SPLIT requires a generated cm5 worker profile)
+endif
+CFLAGS_ROOT_TASK += -DAGENTOS_CM5_WORKER_SPLIT=1
+$(BUILD_DIR)/vm_manager.o: CFLAGS += -DAGENTOS_CM5_WORKER_SPLIT=1
+endif
 IMAGES += serial_virt.elf
 # The shared manifest also bundles this ELF for x86; only the AArch64
 # descriptor starts it and provisions its queue/observation capabilities.

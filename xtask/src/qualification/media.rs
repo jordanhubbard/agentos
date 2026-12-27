@@ -648,7 +648,24 @@ pub(super) fn exercise(run: &Run, profile: PcMedia) -> Result<Value> {
     let kernel = sel4_sdk_path()?.join("board/x86_64_generic/release/elf/sel4_32.elf");
     let root = run.root.join("_build/x86_64_generic/root_task.elf");
     fs::copy(&kernel, stage.join("boot/sel4_32.elf"))?;
-    fs::copy(&root, stage.join("boot/root_task.elf"))?;
+    let module = stage.join("boot/root_task.elf");
+    let original = sha256_file(&root)?;
+    if desktop {
+        // Debug line tables change even when edits affect only Arm code.
+        // Keep the full build for symbolization and pin the shipped bytes.
+        run.step(
+            "desktop-module",
+            Command::new("llvm-objcopy")
+                .arg("--strip-debug")
+                .arg(&root)
+                .arg(&module),
+            30,
+        )?;
+        ensure!(sha256_file(&root)? == original, "developer ELF changed");
+        run.event(json!({"desktop_debug_source":original}))?;
+    } else {
+        fs::copy(&root, &module)?;
+    }
     let mut cfg = fs::read_to_string(run.root.join("boot/iso/boot/grub/grub.cfg"))?;
     if desktop {
         let original = "set gfxpayload=1024x768x32,auto";
@@ -660,7 +677,7 @@ pub(super) fn exercise(run: &Run, profile: PcMedia) -> Result<Value> {
     }
     fs::write(stage.join("boot/grub/grub.cfg"), cfg)?;
     run.event(
-        json!({"kernel":sha256_file(&kernel)?,"module":sha256_file(&root)?,
+        json!({"kernel":sha256_file(&kernel)?,"module":sha256_file(&module)?,
         "ovmf":sha256_file(Path::new("/usr/share/OVMF/OVMF_CODE_4M.fd"))?,
         "qemu":output(Command::new("qemu-system-x86_64").arg("--version"))?,
         "grub":output(Command::new("grub-mkstandalone").arg("--version"))?,
@@ -764,7 +781,7 @@ pub(super) fn exercise(run: &Run, profile: PcMedia) -> Result<Value> {
     // Never mutate build outputs, even on interruption.
     let copy = run.dir.join("_build").join(BOARD);
     fs::create_dir_all(&copy)?;
-    fs::copy(&root, copy.join("root_task.elf"))?;
+    fs::copy(&module, copy.join("root_task.elf"))?;
     let (pd, bad) = tamper_bundle_pd_byte(&run.dir, BOARD)?;
     fs::copy(&bad.0, stage.join("boot/root_task.elf"))?;
     let tampered = pack(run, &stage, "negative-do-not-deploy")?;

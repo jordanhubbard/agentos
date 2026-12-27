@@ -1,5 +1,5 @@
 ; SPDX-License-Identifier: BSD-2-Clause
-; One u32 per invocation in set 0 binding 0. Local size 1 avoids padding.
+; One u32 per invocation in set 0 binding 0. The guest fixture specializes the local size.
 OpCapability Shader
 OpMemoryModel Logical GLSL450
 OpEntryPoint GLCompute %main "main" %gid
@@ -37,6 +37,14 @@ OpDecorate %data Binding 0
 %entry = OpLabel
 %id = OpLoad %vec %gid
 %i = OpCompositeExtract %u %id 0
+; The Arm lab uses groups of 64. The last probe group has one unused lane.
+%length = OpArrayLength %u %data 0
+%valid = OpULessThan %bool %i %length
+OpSelectionMerge %active None
+OpBranchConditional %valid %active %skip
+%skip = OpLabel
+OpReturn
+%active = OpLabel
 %address = OpAccessChain %word %data %zero %i
 %pixel = OpLoad %u %address
 %col = OpUMod %u %pixel %width
@@ -49,9 +57,9 @@ OpDecorate %data Binding 0
 %b = OpISub %s %dy %top
 OpBranch %loop
 %loop = OpLabel
-%n = OpPhi %u %zero %entry %inc %step
-%x = OpPhi %s %origin %entry %nx %step
-%y = OpPhi %s %origin %entry %ny %step
+%n = OpPhi %u %zero %active %inc %step
+%x = OpPhi %s %origin %active %nx %step
+%y = OpPhi %s %origin %active %ny %step
 %xx = OpIMul %s %x %x
 %yy = OpIMul %s %y %y
 %radius2 = OpIAdd %s %xx %yy

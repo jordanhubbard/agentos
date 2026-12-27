@@ -78,6 +78,13 @@ fn advance(dir: &Path, previous: &str, next: &str) -> Result<bool> {
         );
         sleep(Duration::from_millis(10));
     }
+    // Check under the same gate as the provider. Never follow a
+    // dangling link and mistake it for a clean replica directory.
+    match fs::symlink_metadata(dir.join("replica.pending")) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => return Err(e.into()),
+        Ok(_) => bail!("unresolved replica write"),
+    }
     let owner = dir.join("owner");
     if fs::read(&owner)? != previous.as_bytes() {
         return Ok(false);
@@ -310,6 +317,20 @@ fn owner_compare_exchange_survives_local_reopen() -> Result<()> {
     let dir = root.path();
     write_new(&dir.join("gate"), b"")?;
     write_new(&dir.join("owner"), b"first")?;
+    let intent = dir.join("replica.pending");
+    write_new(&intent, b"")?;
+    for i in 0..2 {
+        if i == 1 {
+            std::os::unix::fs::symlink("missing", &intent)?;
+        }
+        assert_eq!(
+            advance(dir, "first", "second").unwrap_err().to_string(),
+            "unresolved replica write"
+        );
+        assert_eq!(fs::read(dir.join("owner"))?, b"first");
+        assert!(!dir.join("pending").try_exists()?);
+        fs::remove_file(&intent)?;
+    }
     ensure!(advance(dir, "first", "second")?, "initial switch");
     assert!(!advance(dir, "first", "other")?);
     assert_eq!(fs::read(dir.join("owner"))?, b"second");

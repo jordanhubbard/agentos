@@ -144,6 +144,23 @@ fn segment_costs(serial: &str, profile: Profile) -> Result<(Value, TimingKey)> {
 // sequences in generation order. Keep the file digest for provenance.
 type TimingKey = [(Vec<u32>, Vec<u32>); 2];
 
+// Compare before insertion so a rejected capture never becomes a baseline.
+// A single edited observation changes the whole key but leaves three
+// complete ordered columns intact. Check even a column moved to another arm.
+fn require_fresh_columns(seen: &BTreeSet<TimingKey>, key: &TimingKey) -> Result<()> {
+    ensure!(!seen.contains(key), "duplicate guest timing series");
+    fn columns([(a, b), (c, d)]: &TimingKey) -> [&[u32]; 4] {
+        [a, b, c, d]
+    }
+    let current = columns(key);
+    for previous in seen {
+        for column in columns(previous) {
+            ensure!(!current.contains(&column), "reused guest timing column");
+        }
+    }
+    Ok(())
+}
+
 #[path = "trace_before.rs"]
 mod before;
 #[path = "trace_ceiling.rs"]
@@ -532,6 +549,60 @@ fn summaries_match(log: &str, row: &Value) -> bool {
     records.next().is_none() && !rest.lines().any(|line| timing(&line))
 }
 
+#[test]
+#[ignore = "reads two archived 30-boot pressure series"]
+fn replay_direct_phases() -> Result<()> {
+    let proof = Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification");
+    for (name, complete, attributed) in [("intervals", 24, 24), ("status-reply", 29, 0)] {
+        let archive = proof.join(format!("dec25/trace-{name}/series"));
+        let expected: Vec<Value> = serde_json::from_slice(&fs::read(
+            proof.join(format!("dec26/trace-sporadic-irq/{name}.json")),
+        )?)?;
+        ensure!(expected.len() == BOOTS);
+        let mut seen = BTreeSet::new();
+        let temp = private_dir().tempdir()?;
+        let mut counted = 0;
+        for (i, record) in expected.iter().enumerate() {
+            let n = i + 1;
+            let rc = fs::read_to_string(archive.join(format!("{n}.rc")))?;
+            let status = rc.trim().parse::<u32>()?;
+            ensure!(status <= 1);
+            let log = calls::read_boot_log(&archive, &n.to_string(), status)?;
+            fs::write(temp.path().join(format!("{n}.log")), log)?;
+            fs::write(temp.path().join(format!("{n}.rc")), rc)?;
+            let mut launch = Launch::default();
+            let row = read_capture(temp.path(), n, &mut seen, Profile::Paired, &mut launch);
+            ensure!(record["boot"] == n && record["log_sha256"] == json!(launch.log_sha256));
+            if status != 0 {
+                ensure!(row.is_err() && launch.before.is_none() && record["ipc"].is_null());
+                continue;
+            }
+            let row = row?;
+            if let Some(phases) = launch.before {
+                counted += 1;
+                let rates = &phases["direct_rates"];
+                let tail = &phases["direct_crossings"];
+                ensure!(
+                    rates == &record["ipc"]["direct_rates"]
+                        && tail == &record["ipc"]["direct_crossings"]
+                );
+                ensure!(
+                    row["publication"]["within_cost_target"]
+                        == (rates["fails_rate"] == false && tail["fails_latency"] == false)
+                );
+            } else {
+                ensure!(
+                    record["ipc"].is_null()
+                        && row["publication"].get("direct_components").is_none()
+                );
+            }
+        }
+        ensure!(seen.len() == complete && counted == attributed);
+        println!("PHASES {name} complete={complete} attributed={counted}");
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 fn read_boot(
     dir: &Path,
@@ -632,9 +703,12 @@ fn read_capture(
     let (post, before, ceiling) =
         if profile == Profile::Paired && row["publication"].get("direct_components").is_some() {
             let (plain, ipc) = super::super::timing_rows(serial, "peer-ipc ")?;
+            let mut phases = before::report(&plain, &ipc);
+            phases["direct_rates"] = before::direct_rates(&key[0].0, &key[0].1, &ipc)?;
+            phases["direct_crossings"] = before::direct_crossings(&key[0].0, &key[0].1, &ipc)?;
             (
                 Some(post::report(&key, &ipc)),
-                Some(before::report(&plain, &ipc)),
+                Some(phases),
                 Some(ceiling::report(&key, &ipc)),
             )
         } else {
@@ -642,7 +716,8 @@ fn read_capture(
         };
     let order = pairs.as_ref().map(|_| order::report(&key));
     let tails = pairs.as_ref().map(|_| recurrence::collect(&key));
-    ensure!(seen.insert(key), "duplicate guest timing series");
+    require_fresh_columns(seen, &key)?;
+    seen.insert(key);
     launch.tails = tails;
     launch.post = post;
     launch.delivery = delivery;
@@ -1495,6 +1570,10 @@ mod tests {
                 .replacen(&full, loss, 1)
                 .replacen("swap", &full, 1),
             raw.replacen("pressure collector ready", "", 1),
+            raw.replacen(loss, &format!("{loss}\n[child_spawn_parent] P001"), 1),
+            raw.replacen(loss, &format!("{loss}\n {loss}"), 1),
+            raw.replacen(loss, &format!("{loss}\n\x1b[31m{loss}"), 1),
+            raw.replacen(recovery, &format!("{recovery}\n{loss}"), 1),
             raw.replacen(loss, "", 1),
             raw.replacen(recovery, "", 1),
             raw.replacen(loss, &loss.replace("parent", "child"), 1),
@@ -1605,6 +1684,49 @@ mod tests {
         ] {
             assert!(parse(&bad).is_err());
         }
+    }
+    #[test]
+    fn reused_timing_column_is_detected_even_after_relabeling() {
+        let original = [(vec![1; 100], vec![2; 100]), (vec![3; 100], vec![4; 100])];
+        let seen = BTreeSet::from([original]);
+        for source in 1..=4 {
+            for target in 0..4 {
+                let mut columns = [vec![5; 100], vec![6; 100], vec![7; 100], vec![8; 100]];
+                columns[target].fill(source);
+                let [a, b, c, d] = columns;
+                let mut key = [(a, b), (c, d)];
+                assert!(require_fresh_columns(&seen, &key).is_err());
+                // A matching prefix alone is insufficient.
+                for (plain, traced) in &mut key {
+                    plain[99] += 10;
+                    traced[99] += 10;
+                }
+                assert!(require_fresh_columns(&seen, &key).is_ok());
+            }
+        }
+    }
+    #[test]
+    fn changing_one_batch_cannot_reuse_three_timing_columns() -> Result<()> {
+        let raw = include_str!("../../../docs/qualification/dec24/trace-burst/1.txt");
+        let changed = raw.replace("batch-ticks 1 4703274 ", "batch-ticks 1 4703275 ");
+        ensure!(raw != changed);
+        let dir = private_dir().tempdir()?;
+        let mut seen = BTreeSet::new();
+        for (n, text) in [(1, raw), (2, changed.as_str())] {
+            fs::write(dir.path().join(format!("{n}.rc")), "0\n")?;
+            fs::write(dir.path().join(format!("{n}.log")), text)?;
+            // Both are structurally valid when read alone.
+            read_boot(dir.path(), n, &mut BTreeSet::new(), Profile::Paired)?;
+        }
+        read_boot(dir.path(), 1, &mut seen, Profile::Paired)?;
+        let second = read_boot(dir.path(), 2, &mut seen, Profile::Paired);
+        ensure!(second.is_err(), "reused three of four guest timing columns");
+        ensure!(second
+            .unwrap_err()
+            .to_string()
+            .contains("reused guest timing column"));
+        ensure!(seen.len() == 1);
+        Ok(())
     }
     #[test]
     fn changed_wrapper_cannot_reuse_guest_samples() {

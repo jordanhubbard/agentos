@@ -210,7 +210,15 @@ fresh connection. The limit of one lost supervisor is an availability
 policy for pure maps, not a quorum or storage ownership mechanism.
 
 During admission the coordinator watches accepted TCP connections for
-shutdown and errors. A disconnected worker releases its slot before
+shutdown, errors and unsolicited application data. A hello or reply may
+span TLS records. Its last record must end at the message boundary.
+Extra plaintext in that record rejects the hello before pinning or
+stops the job before accepting the reply, including a retry status.
+At admission and map boundaries, readable application data from an
+idle worker releases the slot and preserves the existing credential pin.
+These checks cannot detect bytes still in flight. See the
+[framing tests](../../docs/qualification/dec26/cm5-input/).
+A disconnected worker releases its slot before
 pending replacements are checked. Replacements must authenticate within
 the original window. The coordinator also checks for disconnects at each
 map boundary. A silent partition or a crash just after the check can
@@ -320,12 +328,92 @@ Run on each participant with the correct KEYDIR and CM5_CRL.
 
 Set read permissions appropriate to the management group and service.
 The command assumes a private directory. Never truncate a live list in
-place. Refresh it before expiry. List distribution is external. A host
+place. Refresh it before expiry. Version 2 uses external delivery. A host
 that has not received an update may continue using an older valid list.
 Stop and isolate unreachable hosts before relying on cluster-wide withdrawal.
 Roll out supporting binaries before enabling this profile. Workers and
 coordinator use version 2 in their hello and welcome. Mixed profiles fail.
 The default version 1 remains available with CM5_CRL unset.
+
+### Optional map-boundary distribution
+
+Set `CM5_CRL_SYNC=1` **and** `CM5_CRL` on the coordinator and every
+worker to select protocol version 3. Rebuild and re-pin all executables
+and start a new job. Provision a trusted local list on each participant
+before startup. Keep every local list current and unexpired. The worker
+never overwrites that file. Use the update procedure above on the
+coordinator to publish a new issuer-signed list for the next map.
+
+Before checkpoint restore or assignment, the coordinator sends one
+snapshot over each existing TLS connection. All six must acknowledge
+within a shared 30-second transfer deadline. An absent slot, mismatched
+acknowledgement or changed coordinator revision during the exchange
+aborts the job. A lost connection during work can still use the ordinary
+pure-tile retry. All slots are required again at the next map boundary.
+File operations and X.509 verification can block beyond a network deadline.
+
+Workers verify both the operator's file and the delivered list at work
+boundaries. Either may deny access. The delivered revision must cover
+the local revision and cannot go backwards within a process. Equal
+numbers require equal SHA-256 digests. A newer local file can therefore
+interrupt work until the coordinator catches up. Refresh stale hosts
+out of band before restarting. A denied or offline peer might never
+receive the list. An acknowledgement from a compromised worker cannot
+prove it enforced policy. Use external fencing where necessary.
+
+Run `make -j6 qualification-cm5-six-sync` with the six-VMM prerequisites
+and a fresh private CM5_LAB. Use `make GUEST_OS=none qualification-cm5-six-sync-replay`
+to verify the [captured pair](../../docs/qualification/dec26/cm5-sync/).
+
+### Preserve worker policy across restarts
+
+By default a restarted worker forgets the delivered list. For a version
+3 worker on persistent Linux storage, give its supervisor a dedicated
+directory per identity and issuer under a trusted parent. Require local
+locking, atomic rename and file and directory fsync. For **first enrollment
+only**, with the worker stopped and CM5_CRL already set to an independently
+verified current full DER list, run as the supervisor account.
+
+    export CM5_CRL_SYNC=1
+    export CM5_CRL_STATE=/var/lib/agentos/worker-0/policy
+    mkdir -m 700 -- "$CM5_CRL_STATE" &&
+      install -m 600 -- "$CM5_CRL" "$CM5_CRL_STATE/local.der" &&
+      install -m 600 -- "$CM5_CRL" "$CM5_CRL_STATE/received.der" &&
+      sync -f "$CM5_CRL_STATE"
+
+Require all steps to succeed. Keep the three variables in the worker
+service configuration. Scope these variables to each process.
+The coordinator uses CM5_CRL_STATE for its own checkpoint revision
+directory when configured with CM5_CHECKPOINT and CM5_CHECKPOINT_JOB.
+Give it a separate directory from every worker. Workers refuse
+coordinator checkpoint and permit settings.
+Keep CM5_CRL outside this directory and update it independently. Never
+share or link the copies. The supervisor locks the directory for its
+lifetime, verifies both signed snapshots on startup and reports their
+restored numbers before checking the current operator file. Each advance
+is staged as policy.pending, synced, renamed and synced before proceeding.
+Authenticated withdrawals are recorded even when they deny execution.
+
+On a storage error, pending file, stale snapshot or mismatch, stop the
+service and preserve the directory. Check lock ownership and clock,
+reconcile both revisions and any partial publication with the issuer's
+authoritative history, and provision a fresh private directory with a
+current signed list covering every advance. Refresh the operator file
+and coordinator to match before restarting. Keep the worker offline
+if freshness is uncertain or its identity was withdrawn. A local list
+ahead of received policy can require this recovery even on a clean boot.
+Never simply delete a pending file or disable persistence to regain access.
+See the [restart tests](../../docs/qualification/dec26/cm5-state/).
+
+For an [Arm cold boot exercise](../../docs/qualification/dec26/cm5-arm-disk/),
+run `make -j6 qualification-cm5-six-disk` with the six-VMM prerequisites,
+e2fsprogs and a fresh private CM5_LAB. This creates six disposable 16 MiB
+disk files, boots each worker three times and checks policy after each
+shutdown. Only the six-disk guest init mounts /dev/vda for policy.
+Use `make GUEST_OS=none qualification-cm5-six-disk-replay` to check
+archived evidence without launching guests.
+
+### Credential lifetime
 
 Each process checks its own leaf at startup. Peers check both leaves at
 admission and at work boundaries including retries of blocked TLS writes,
@@ -333,7 +421,7 @@ tile execution, result receipt and acceptance. Invalid policy can stop the
 job. A rejected worker can lose its tile to the existing retry path.
 Credential checks cannot undo already issued requests. A copied key
 remains usable until the corresponding certificate is denied or expires.
-Only a checkpointed coordinator preserves the highest accepted list
+A checkpointed coordinator preserves the highest accepted list
 number and digest across restarts. This includes an authenticated list
 that [revokes the coordinator itself](../../docs/qualification/dec26/cm5-local-revoke/).
 On startup it locks an existing matching job to record that denial
@@ -449,16 +537,46 @@ on the coordinator with an operator-owned local scratch directory use
 
     job=$(mktemp -d "$SCRATCH/cm5.XXXXXXXX")
     printf '%s\n' "$job"
-    CM5_CHECKPOINT="$job" ./pool-net coordinator "$ADDRESS" "$PORT" "$KEYDIR" software affine.spv
+    CM5_CHECKPOINT="$job" CM5_CHECKPOINT_JOB=new ./pool-net coordinator "$ADDRESS" "$PORT" "$KEYDIR" software affine.spv
 
 Use the matching worker commands with software and affine.spv. Each
 worker still needs its own credentials. Checkpointing defaults to off.
 Start with an empty private directory. After all six initial joins the
-coordinator publishes `members.v2` (or `members.crl.v2` with CM5_CRL)
+coordinator publishes `members.v2` (or `members.crl.v2` with CM5_CRL,
+`members.crl.v3` with synchronized lists)
 before the first map. This 288-byte
 file contains a checksum, seven ordered leaf fingerprints and a fresh
 32-byte job ID. The coordinator logs checkpoint_job after joining workers.
-It retains that ID on restart. The [job tests](../../docs/qualification/dec26/cm5-job-records/)
+Record that value with the original submission outside the checkpoint
+directory. For recovery, set `job_id` from that trusted record and run
+
+    CM5_CHECKPOINT="$job" CM5_CHECKPOINT_JOB="$job_id" ./pool-net coordinator "$ADDRESS" "$PORT" "$KEYDIR" software affine.spv
+
+With the updated coordinator, `new` requires an empty directory and a
+64-character lowercase hexadecimal ID requires the matching existing
+roster. Missing paths, empty selectors and mismatches stop startup before
+listening or updating the stored revocation revision. An unset selector
+preserves automatic enrollment or recovery by directory alone. The
+v0.9.0 binary ignores the selector. Use the same updated build throughout
+a pinned job. If enrollment was interrupted before you recorded the ID,
+keep the directory for investigation and submit the pure job afresh.
+The ID is public. It detects accidental substitution of a different job.
+It cannot detect rollback within the same job.
+
+All updated checkpoint coordinators, including automatic restarts, also
+[claim the job ID](../../docs/qualification/dec26/cm5-job-claim/) in
+their Linux network namespace. An abstract Unix stream socket binds the
+prefix `@agentos.cm5.job.` (initial NUL) followed by the 32 raw ID bytes.
+No process listens on it. A suspended owner retains the claim. If startup
+reports `job already active`, check the original coordinator and namespace.
+Local processes can reserve names and deny service. Do not bypass a
+conflict by switching namespaces or using an old binary. After owner
+exit recover only from the authoritative directory with current policy.
+Other hosts and namespaces need external fencing. A stale copy can still
+start after release and may contain older revocation state. Discard no
+evidence and never run non-repeatable side effects during replay.
+
+The coordinator retains the ID on restart. The [job tests](../../docs/qualification/dec26/cm5-job-records/)
 exercise cross-job swaps with identical programs and inputs. All records
 must be regular files owned by the coordinator user, private to that user
 and have one hard link. V1 directories require their original binary. Never
@@ -469,7 +587,7 @@ directories. Roll back using the matching prior set. Upgrades and key
 changes require fresh job directories. A failed first enrollment with
 no durable roster and no tiles can start over in the empty directory.
 
-The signed list profile also requires `crl.v2` on restart. A valid newer
+By default the signed list profile also requires `crl.v2` on restart. A valid newer
 list advances this record. An older list or different bytes at the
 same number stop recovery before the listener opens. A leftover
 `crl.pending` indicates an interrupted update. Preserve the directory
@@ -512,6 +630,41 @@ reply and repeats that check during recovery. Synchronous disk writes
 can delay other connections and trigger deadlines. This scheme provides
 neither host failover nor protection against duplicate external effects.
 See the [fault tests](../../docs/qualification/dec25/cm5-recovery/).
+
+### Keeping revocation history across snapshot restores
+
+For jobs that may be restored from a copy, keep the coordinator's highest
+authenticated list number and digest in an independent private directory.
+Use the updated binary from enrollment onward. Older builds ignore
+`CM5_CRL_STATE` on new jobs. Provision the signed list on every worker
+as described above. Only the coordinator needs the state directory.
+
+    job=$(mktemp -d "$SCRATCH/cm5.XXXXXXXX")
+    state=$(mktemp -d "$POLICY_ROOT/cm5.XXXXXXXX")
+    CM5_CRL="$LIST" CM5_CRL_STATE="$state" CM5_CHECKPOINT="$job" CM5_CHECKPOINT_JOB=new ./pool-net coordinator "$ADDRESS" "$PORT" "$KEYDIR" software affine.spv
+
+Keep the trusted submission record, including the emitted job ID and
+state path, outside the checkpoint backup. Require `members.external.v2`
+for local lists or `members.external.v3` for synchronized lists
+in the job directory and `crl.v2` in the policy directory. Use dedicated,
+empty directories on local Linux storage with the same locking, sync and
+anonymous-file support as the checkpoint. Place the policy directory
+outside the snapshot and restore domain. Preserve it across restarts.
+To restore the job, stop and fence the previous owner, distribute the
+latest signed list, and point `restored` at the recovered job directory.
+
+    CM5_CRL="$LIST" CM5_CRL_STATE="$state" CM5_CHECKPOINT="$restored" CM5_CHECKPOINT_JOB="$job_id" ./pool-net coordinator "$ADDRESS" "$PORT" "$KEYDIR" software affine.spv
+
+Both paths are locked. The [restart tests](../../docs/qualification/dec26/cm5-crl-state/)
+cover older and conflicting policy, an authenticated coordinator withdrawal,
+and concurrent use of the state directory. An unavailable directory,
+missing revision or leftover `crl.pending` stops recovery. Preserve both
+directories and use a fresh pair with current policy for a new pure job.
+Do not convert existing jobs in place. Without this option the local
+revision is restored along with the job. Rolling back both directories,
+tampering by the coordinator user and remote ownership require separate
+controls. This check protects policy history only. It does not establish
+whether a snapshot contains the newest computation results.
 
 ## Seven AArch64 Linux guests
 
@@ -715,3 +868,208 @@ frames, board receipts, gateway reports and coordinator credits without
 booting QEMU. The harness also rejects a credit reassignment and a
 missing execution record in a temporary copy. A lost acknowledgment
 can cause a second execution. Only pure tasks are eligible.
+
+## Six guest workers behind six agentOS VMMs
+
+Use `make -j6 qualification-cm5-six-vmm CM5_ARM_SYSROOT="$SYSROOT" CM5_LAB="$(mktemp -d)"`
+on a Linux host with the [Arm Vulkan dependencies](../../docs/qualification/dec26/cm5-arm-vulkan/),
+the [agentOS VMM prerequisites](../../docs/qualification/dec26/cm5-sel4/)
+and the pinned Ubuntu kernel and ISO. Reserve at least 13 GiB of VM
+memory plus space for QEMU, parallel compilation and six independent
+build directories. All links are private Unix sockets. Keep the lab and
+build trees private. Each guest image contains an ephemeral worker key.
+A forced stop can leave key material in /tmp/cm5-arm.* and _build/cm5-*.
+
+The seventh machine boots Linux directly as the test coordinator.
+Each worker boots its own seL4 system, net_pd, net_virt, VMM and
+single-vCPU Linux guest. The virtual NICs present the same MAC address
+on independent links. The initramfs selects a subnet from its local
+slot. Never bridge these links. TCP port 5307 synchronizes startup
+within the isolated test network. A process on that port can delay
+startup. It receives no job data, credentials or authority. Port 5306
+uses normal pool mutual TLS and slot checks.
+
+The suite tests stencil work, stencil with loss, software Vulkan and
+software Vulkan with loss. In each loss case the harness terminates
+its own QEMU board 2 after checking the partial transfer on both ends.
+Only pure jobs may retry. Run `make qualification-cm5-six-replay`
+for the [archived captures](../../docs/qualification/dec26/cm5-six-vmm/).
+To check a fresh completed run, use `make test-cm5-six-receipts` with
+the same CM5_LAB. These tests retain per-guest memory and scheduling
+boundaries. They establish no common address space or hardware GPU pool.
+
+### Rejection of a complete incorrect Vulkan result
+
+Run `make -j6 qualification-cm5-six-integrity CM5_ARM_SYSROOT="$SYSROOT" CM5_LAB="$(mktemp -d)"`
+with the same prerequisites. The first job injects a one-bit error after
+slot 2 completes its Vulkan tile. A full invalid result must abort the map.
+The second job uses the same pool and shader with injection disabled and
+must finish both maps without retries. Both programs are lab builds with
+test hooks. Run `make qualification-cm5-six-integrity-replay GUEST_OS=none`
+to check the [archived captures](../../docs/qualification/dec26/cm5-integrity/).
+
+### Worker scheduling experiment
+
+With the same prerequisites and a new private CM5_LAB, run
+`make -j6 qualification-cm5-six-schedule` for the damaged and clean
+Vulkan cases with a 35 ms guest and 15 ms monitor per 100 ms.
+The standard targets retain 25 ms each. The probe deadline remains
+15 seconds and initial admission still requires six workers in 30 seconds.
+Run `make qualification-cm5-six-schedule-replay GUEST_OS=none` to check
+the [captures](../../docs/qualification/dec26/cm5-schedule/).
+
+### Refusal before the first map
+
+Use `make -j6 qualification-cm5-six-deny` with the same private lab,
+cross compiler, sysroot and CPU masks as the six-VMM run. During
+six-deny, worker 2 has a freshly issued worker-3 certificate. All
+six links must reach readiness. The test expects the supervisor
+processes to exit with status 2 and their guest kernels to power
+off. It then repeats the ordinary stencil on fresh boards with
+matching identities. The [paired evidence](../../docs/qualification/dec26/cm5-six-deny/)
+can be replayed with `make qualification-cm5-six-deny-replay`.
+
+Use `make -j6 qualification-cm5-six-icd` with a fresh private lab and
+the same Arm Vulkan prerequisites to exercise a local accelerator
+failure. Worker 2 lacks the software Vulkan driver's JSON manifest.
+Its probe must fail at instance creation before TLS join. The other
+five workers must join and receive no work. The second run boots
+fresh guests with the manifest restored and checks both Mandelbrot
+maps. Both cases use the experimental 35/15 schedule. Run
+`make qualification-cm5-six-icd-replay GUEST_OS=none` to check the
+[captures](../../docs/qualification/dec26/cm5-icd/). This exercises
+software Vulkan discovery on Arm. VideoCore remains unqualified.
+
+Run `make -j6 qualification-cm5-six-crl` in a fresh private CM5_LAB
+to test signed membership withdrawal. Worker 2 presents a matching
+certificate under an older signed list. The coordinator must reject it
+under the newer list before map 1. The control boots seven fresh guests
+with a new CA and current credentials. Both runs use the CPU stencil
+and the software backend. Run `make GUEST_OS=none qualification-cm5-six-crl-replay`
+to check the [recorded consoles](../../docs/qualification/dec26/cm5-guest-crl/).
+This case tests admission with already provisioned lists. It does not
+exercise CRL distribution or physical device isolation.
+
+### Withdrawal during a map
+
+Run `make -j6 qualification-cm5-six-rotate` with the same prerequisites
+and a fresh private CM5_LAB. Both cases start at list 16. A test hook
+atomically installs the next signed list in the coordinator after the
+first verified result from slot 2, before the ordinary acceptance check.
+The revoked case must terminate without publishing the first map.
+The renewed list retaining slot 2 must permit all six stencil steps.
+Use `make GUEST_OS=none qualification-cm5-six-rotate-replay` to verify
+the [captured pair](../../docs/qualification/dec26/cm5-rotate/).
+Only the test coordinator receives the staged replacement. Deployment
+still requires trusted list delivery to each participant.
+
+For reproducible host placement set CM5_QEMU_CPUS to seven
+space-separated CPU lists accepted by taskset. The first six entries
+apply to workers 0–5 and the last to the coordinator. For example,
+on the test host logical siblings were consecutive pairs. The setting
+`CM5_QEMU_CPUS="0,1 2,3 4,5 6,7 8,9 10,11 12-15"` gave each worker a
+different physical core and the coordinator two. Check your own
+topology with `lscpu -e=CPU,CORE,MAXMHZ`. Affinity limits eligible CPUs.
+Other host processes can still compete for them. The Vulkan probe
+deadline is sensitive to emulation speed and host contention.
+
+The QEMU Mandelbrot fixture builds the guest shader and its compute
+worker together with 64 invocations per workgroup. Each invocation
+checks the descriptor's runtime array length before accessing a pixel.
+The 65,535-word admission vector occupies 1,024 groups with one
+unused lane. Each 8,192-pixel tile needs 128 groups. The Arm and x86
+guests use Mesa software Vulkan with GALLIVM_PERF=nopt to reduce LLVM
+compilation work. CM5_PROBE_REAP_MS measures the supervisor interval
+through cleanup. Eligibility still depends on timely exit and a full
+match against the CPU vector. The generic host pool keeps its original
+single-invocation contract. Rebuild both sides together.
+
+In this fixture each CM5_PROBE_STEP reports the guest monotonic clock
+in milliseconds. Compare timestamps only within one boot. The sequence
+covers worker startup after exec and work-page checks, the CPU reference,
+Vulkan instance and device creation, pipeline setup, fence completion,
+then teardown and output verification. Reading the last checkpoint of a
+killed probe helps locate an unfinished stage. Logging adds work inside
+the unchanged deadline. The supervisor starts its own interval after
+pidfd acquisition, which can race the child's first timestamp.
+
+Use `make qualification-cm5-probe-replay GUEST_OS=none` for the
+[stage and dispatch checks](../../docs/qualification/dec26/cm5-probe-stages/).
+These logs are trusted test captures. The markers carry no shader input,
+credentials or timing authority over other workers.
+
+## One start per issuer epoch on Linux
+
+Use this optional profile when trusted coordinators with independent
+checkpoint directories compete for the same job. See the
+[loopback trial](../../docs/qualification/dec26/cm5-quorum/).
+An independent issuer generates a unique random job ID (32 bytes) and
+epoch (16 bytes), both encoded in lowercase hex. Never recycle either.
+Provision an authenticated etcd 3.5 quorum with client certificate
+authentication, RBAC and durable storage. Only the issuer may update
+`cm5/JOB/grant`. Write the literal value `new-EPOCH` for first enrollment
+or `resume-EPOCH` for a fenced restart, substituting the hex strings.
+Give each contender read access to the exact grant and read/write
+access to only its authorized `cm5/JOB/start/EPOCH` key. Keep admin
+credentials off the coordinators.
+
+Set CM5_PERMIT_DIR to an owned private directory (0700) provisioned by
+a trusted operator. Install etcdctl (tested with 3.5.16) as
+`./etcdctl` there, with server trust anchor member.crt and the
+contender's client.crt and private client.key. Protect executable,
+credentials and all ancestor directories from replacement. Write one
+ASCII line to `grant` with JOB, EPOCH and IPv4:port separated by single
+spaces and terminated by LF. The endpoint must match the server cert.
+Use the existing signed CM5_CRL, independent CM5_CRL_STATE and
+CM5_CHECKPOINT settings. Set CM5_CHECKPOINT_JOB to `new` initially
+and the exact JOB on restart. Keep the members.quorum.v2 roster
+(members.quorum.v3 with CM5_CRL_SYNC=1) with
+the tiles. Other profiles cannot resume it.
+
+Use the same list delivery mode on every restart. Each signed roster
+name is also its checksum domain. An older deployment that used a v2
+filename for a synchronized job lacks this distinction. Fence its
+participants and enroll a fresh job with a new ID and empty directories.
+Do not rename the old roster or reuse its tiles under a new profile.
+The independent coordinator revision file stays named crl.v2.
+Run `make GUEST_OS=none qualification-cm5-quorum CM5_LAB="$(mktemp -d)"`
+with the [combined test prerequisites](../../docs/qualification/dec27/cm5-combined/)
+to exercise both protocols.
+
+Before listening the coordinator compares the issuer value and absence
+of the start key in one transaction and writes a random nonce on success.
+A missing response can mean the transaction committed. Preserve the key,
+stop and independently fence every potential owner and its workers,
+check the latest checkpoint and revocation state, then issue a fresh
+epoch. If enrollment never finished, retire the job and start fresh.
+Never delete a start key to retry. Changing the grant cannot stop an
+existing process. A voter timeout, partition or elapsed time cannot
+authorize failover. The fixed endpoint can deny service despite a
+healthy majority elsewhere.
+
+This assumes trusted binaries and operators, consistent provisioning
+and intact quorum history. A malicious writer can delete a start key.
+Restoring stale quorum data can also defeat exclusion. The profile
+does not fence ongoing I/O, transfer a seL4 capability, coordinate CRL
+replication or guarantee exactly-once side effects.
+
+### Quorum admission before native QEMU boot
+
+Run `make -j6 GUEST_OS=none qualification-cm5-native-quorum CM5_LAB="$(mktemp -d)"`
+with the authenticated Ethernet prerequisites, etcd and etcdctl 3.5.16
+on PATH and a filesystem supporting O_TMPFILE. Use a fresh directory
+for each attempt. The qualification creates its own three local voters
+and disposable identities. It races two authenticated launchers for a
+new job using local signed revocation lists and six native Arm CPU
+children. Only the admitted coordinator opens a listener. Its existing
+30-second join window now includes board bootstrap. A slow boot can
+spend the grant without completing enrollment.
+
+The launcher and the coordinator share a trusted Linux host. The
+launcher provisions the boards after reading the start and port from
+its coordinator log. That log is local synchronization, never a remote
+credential. The regular native fault tests still run independently
+without a quorum. See the [trial and limits](../../docs/qualification/dec27/cm5-native-permit/).
+Use `make GUEST_OS=none qualification-cm5-native-quorum-replay` to
+check the recorded signed tile exchange and a substituted public key.
+Replay does not run the election or restart a job.

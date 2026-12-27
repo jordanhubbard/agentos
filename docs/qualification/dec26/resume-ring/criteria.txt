@@ -1,0 +1,8 @@
+#556. Compare pinned serial and private-ring lifecycle delivery on
+the same source and workload. Retain full resume telemetry and require
+a unique correctly attributed lifecycle line before dispatch, valid
+physical counter bounded by the first RX sample and no reported loss.
+Use both withdrawal orders and three fresh transfers per series, same
+safety probes, timing checks and five-second callback limit. Replay
+each archive and reject missing, altered or mixed mode records. Run
+host and OS regressions. Preserve misses and failed acquisitions.

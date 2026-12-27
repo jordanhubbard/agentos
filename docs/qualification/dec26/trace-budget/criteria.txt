@@ -1,0 +1,8 @@
+#492 9242b14b. Move one millisecond per 50 ms from collector to
+requester. Keep the total reservation at 12%, serial at 4%, the same
+priorities, refills and decision protocol. Stock split split stock
+stock split sequentially, then RX pressure under split. All 100
+direct and batch pairs per boot must retain authority, order, loss,
+recovery, pressure and one second drain checks. Require <5% median
+rate loss and <10% p99 increase across direct, batch and combined
+on every candidate before a 30-boot campaign. Preserve all misses.

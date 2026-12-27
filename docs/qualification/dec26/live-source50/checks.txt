@@ -1,0 +1,62 @@
+b24aa2c567a7cf07579f7b3c483450ee1c051870
+540d0ee3b2f17f3e94482fe229d276469873b0b1696200cc858b9e71fe52a34a  docs/qualification/dec26/live-source50/source50.patch.gz
+356b74d6a0bc92b8e63fbe3758d693ac69e27031b25e99530d22370d6ec47667  docs/qualification/dec26/live-source50/pilot.tar.gz
+590b3ecb1946cde548730b15a47650952d4c2b959b55111508e86c34202e914e  docs/qualification/dec26/live-source50/transfer.json
+60f2f37d67c5fb541ed8dcdb4b1af2707fa5716816ac72cfd4119ba47e6e7102  xtask/src/qualification/receiver_series.rs
+0312798655f885e41e7f88984ae753c3f989096ee1adbf0462f0539de9425656  Cargo.lock
+test cmd_test::qualification::handoff::checkpoint::live_source_period_requires_exact_bindings ... ok
+late
+{"functional":true,"all_callbacks_under_limit":true}
+    missing terminal source denial
+missing
+{"functional":true,"all_callbacks_under_limit":true}
+    missing terminal source denial
+wrong-count
+{"functional":true,"all_callbacks_under_limit":true}
+    source write history differs from freeze
+Error: reused resource instance
+     Running unittests src/lib.rs
+test result: ok. 551 passed; 0 failed; 25 ignored; 0 measured; 0 filtered out; finished in 3.32s
+     Running unittests src/lab.rs
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running unittests src/bin/agentos-management.rs
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running unittests src/main.rs
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/arm_efi_timers.rs
+test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/delegated_grants.rs
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+     Running tests/drain_replay.rs
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+     Running tests/efi_fence.rs
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/epoch_identity.rs
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+     Running tests/guest_fence.rs
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/integration.rs
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/lab_dispatch.rs
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+     Running tests/live_fence.rs
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+     Running tests/live_migration.rs
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.25s
+     Running tests/management.rs
+test result: ok. 1 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 0.01s
+     Running tests/planned_readback.rs
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+     Running tests/trace_median.rs
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/trace_phases.rs
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/trace_rank.rs
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+     Running tests/trace_scheduler.rs
+test result: ok. 4 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/trace_wait.rs
+test result: ok. 9 passed; 0 failed; 3 ignored; 0 measured; 0 filtered out; finished in 0.22s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+make test-host exit 0
+[policy-check] repository language and UI policy passed

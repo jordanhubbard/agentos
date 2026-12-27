@@ -1,0 +1,23 @@
+subject=CN=coordinator.cm5
+subject=CN=worker-0.cm5
+root/keys/cert.pem: OK
+subject=CN=worker-1.cm5
+root/keys/cert.pem: OK
+subject=CN=worker-3.cm5
+root/keys/cert.pem: OK
+subject=CN=worker-3.cm5
+root/keys/cert.pem: OK
+subject=CN=worker-4.cm5
+root/keys/cert.pem: OK
+subject=CN=worker-5.cm5
+root/keys/cert.pem: OK
+CM5 QEMU 2 taskset -c 4,5
+CM5 QEMU 0 taskset -c 0,1
+CM5 QEMU 1 taskset -c 2,3
+CM5 QEMU 3 taskset -c 6,7
+CM5 QEMU 4 taskset -c 8,9
+CM5 QEMU 5 taskset -c 10,11
+CM5 QEMU 6 taskset -c 12-15
+make[2]: *** No rule to make target 'test-cm5-six-deny-receipts'.  Stop.
+make[1]: *** [mk/qualification.mk:1058: test-cm5-arm] Error 2
+make: *** [mk/qualification.mk:1054: qualification-cm5-six-deny] Error 2

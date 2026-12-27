@@ -468,6 +468,9 @@ _Static_assert(X86_NET_SC_BUDGET_US * 10u == X86_NET_SC_PERIOD_US,
 #include "contracts/guest_queue_caps.h"
 #include "contracts/guest_graphics_caps.h"
 #include "contracts/guest_scheduling_caps.h"
+#if defined(AGENTOS_RECEIVER_GUEST10) || defined(AGENTOS_SOURCE_REFILLS)
+AOS_RECEIVER_SCHEDULE_RECORD(1u);
+#endif
 #include "contracts/guest_gic_caps.h"
 _Static_assert(VMM_GUEST_PRIORITY == AOS_GUEST_SCHED_PRIORITY &&
                VMM_SC_BUDGET_US == AOS_GUEST_SCHED_BUDGET_US &&
@@ -3787,6 +3790,11 @@ void root_task_main(const seL4_BootInfo *bi)
     const char *bindings[SYSTEM_MAX_PDS];
 #ifdef AGENTOS_RECEIVER_NET20
     bool net_binding[SYSTEM_MAX_PDS];
+#ifdef AGENTOS_RECEIVER_BLOCK50
+    bool block_binding[SYSTEM_MAX_PDS];
+    enum { block_budget = 500, block_period = 50000 };
+    _Static_assert(block_budget * 100u == block_period, "block share changed");
+#endif
 #ifdef AGENTOS_RECEIVER_GUEST10
     enum { net_budget = 600, net_period = 20000 };
     _Static_assert(net_budget * 100u == 3u * net_period, "network share changed");
@@ -3836,6 +3844,9 @@ void root_task_main(const seL4_BootInfo *bi)
 #elif defined(AGENTOS_RECEIVER_NET20)
 #ifdef AGENTOS_RECEIVER_GUEST10
                 const char *prefix = net_binding[j] ? "[rt] receiver 600/20000 " :
+#ifdef AGENTOS_RECEIVER_BLOCK50
+                                     block_binding[j] ? "[rt] receiver 500/50000 " :
+#endif
 #else
                 const char *prefix = net_binding[j] ? "[rt] receiver 200/20000 " :
 #endif
@@ -4112,8 +4123,15 @@ void root_task_main(const seL4_BootInfo *bi)
             }
             const bool short_period = (group & AGENTOS_RECEIVER_GROUPS) != 0u;
 #ifdef AGENTOS_RECEIVER_NET20
+#ifdef AGENTOS_RECEIVER_BLOCK50
+            const seL4_Word selected_budget = group == 4u ? block_budget :
+                                              group == 1u ? net_budget : service_budget;
+            const seL4_Word selected_period = group == 4u ? block_period :
+                                              group == 1u ? net_period : service_period;
+#else
             const seL4_Word selected_budget = group == 1u ? net_budget : service_budget;
             const seL4_Word selected_period = group == 1u ? net_period : service_period;
+#endif
 #else
             const seL4_Word selected_budget = service_budget;
             const seL4_Word selected_period = service_period;
@@ -4203,6 +4221,10 @@ void root_task_main(const seL4_BootInfo *bi)
             if (pd_is_guest_vmm(pd) || execution_runner) {
                 sc_budget = VMM_SC_BUDGET_US;
                 sc_period = VMM_SC_PERIOD_US;
+#ifdef AGENTOS_CM5_WORKER_SPLIT
+                if (pd_is_guest_vmm(pd) && !pd_is_secondary_guest_vmm(pd))
+                    sc_budget = AOS_PRIMARY_MONITOR_BUDGET_US;
+#endif
 #ifdef AGENTOS_RECEIVER_SHORT_VMM
                 if (short_monitor) {
                     sc_budget = AOS_PRIMARY_MONITOR_BUDGET_US;
@@ -4305,6 +4327,16 @@ void root_task_main(const seL4_BootInfo *bi)
                 dbg_puts("\n");
                 continue;
             }
+#ifdef AGENTOS_CM5_WORKER_SPLIT
+            if (pd_is_guest_vmm(pd) && !pd_is_secondary_guest_vmm(pd)) {
+                _Static_assert(AOS_PRIMARY_MONITOR_BUDGET_US + AOS_GUEST_CLIENT_BUDGET_US(0) ==
+                               VMM_SC_PERIOD_US / 2u && AOS_GUEST_CLIENT_PERIOD_US(0) ==
+                               VMM_SC_PERIOD_US, "worker reservation changed");
+                serial_log_t *log = root_diagnostic_log();
+                if (!log || sc_budget != 15000u || sc_period != 100000u) return;
+                serial_log_puts(log, "[rt] CM5 monitor 15000/100000\n");
+            }
+#endif
 #ifdef AGENTOS_TRACE_BATCH
             /* Check the arguments used for the successful configuration.
              * The object size alone only bounds the number of refills. */
@@ -4344,6 +4376,9 @@ void root_task_main(const seL4_BootInfo *bi)
             if (short_period && sc_budget == selected_budget && sc_period == selected_period) {
 #ifdef AGENTOS_RECEIVER_NET20
                 net_binding[bound] = group == 1u;
+#ifdef AGENTOS_RECEIVER_BLOCK50
+                block_binding[bound] = group == 4u;
+#endif
 #endif
                 bindings[bound++] = pd->name;
             }
@@ -5804,7 +5839,17 @@ void root_task_main(const seL4_BootInfo *bi)
                 dbg_puts("\n");
                 return;
             }
-#ifdef AGENTOS_RECEIVER_REFILLS
+#ifdef AGENTOS_CM5_WORKER_SPLIT
+            _Static_assert(AOS_GUEST_CLIENT_BUDGET_US(0) == 35000u &&
+                           AOS_GUEST_CLIENT_PERIOD_US(0) == 100000u,
+                           "invalid worker schedule");
+            if (!pd_is_secondary_guest_vmm(pd)) {
+                serial_log_t *log = root_diagnostic_log();
+                if (!log) return;
+                serial_log_puts(log, "[rt] CM5 guest 35000/100000\n");
+            }
+#endif
+#if defined(AGENTOS_RECEIVER_REFILLS) || defined(AGENTOS_SOURCE_REFILLS)
             _Static_assert(AOS_GUEST_SC_BITS == 10u &&
                            VMM_GUEST_PRIORITY == 150u,
                            "invalid guest refill profile");
@@ -5827,7 +5872,11 @@ void root_task_main(const seL4_BootInfo *bi)
                 serial_log_puts(log, "[rt] receiver guest extra refills 56 40000/100000\n");
 #endif
 #else
+#ifdef AGENTOS_SOURCE_REFILLS
+                serial_log_puts(log, "[rt] export guest extra refills 56 25000/100000\n");
+#else
                 serial_log_puts(log, "[rt] receiver guest extra refills 56 25000/100000\n");
+#endif
 #endif
 #endif
             }

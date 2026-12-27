@@ -176,6 +176,7 @@ pub(super) fn receiver_services(profile: &str) -> Result<Vec<&'static str>> {
             | "seven-path"
             | "seven-net20"
             | "seven-net20-guest36"
+            | "seven-net20-guest36-blk50"
             | "eight"
     );
     if combined || profile == "net" {
@@ -206,7 +207,11 @@ pub(in super::super::super) fn check_period(serial: &str, profile: &str) -> Resu
     let io10 = profile == "seven-io10";
     let ring = matches!(
         profile,
-        "seven-ring" | "seven-path" | "seven-net20" | "seven-net20-guest36"
+        "seven-ring"
+            | "seven-path"
+            | "seven-net20"
+            | "seven-net20-guest36"
+            | "seven-net20-guest36-blk50"
     );
     ensure!(
         serial
@@ -224,15 +229,17 @@ pub(in super::super::super) fn check_period(serial: &str, profile: &str) -> Resu
         .filter_map(|s| s.strip_prefix("[rt] receiver guest extra refills "));
     ensure!(
         capacity.next()
-            == refill.then_some(if profile == "seven-net20-guest36" {
-                "56 3600/10000"
-            } else if guest40 {
-                "56 40000/100000"
-            } else if fast {
-                "56 2500/10000"
-            } else {
-                "56 25000/100000"
-            })
+            == refill.then_some(
+                if matches!(profile, "seven-net20-guest36" | "seven-net20-guest36-blk50") {
+                    "56 3600/10000"
+                } else if guest40 {
+                    "56 40000/100000"
+                } else if fast {
+                    "56 2500/10000"
+                } else {
+                    "56 25000/100000"
+                }
+            )
             && capacity.next().is_none(),
         "unexpected receiver guest refill capacity"
     );
@@ -258,10 +265,16 @@ pub(in super::super::super) fn check_period(serial: &str, profile: &str) -> Resu
             let (share, name) = line.split_once(' ').context("missing receiver service")?;
             let expected = if io10 {
                 "100/10000"
-            } else if matches!(profile, "seven-net20" | "seven-net20-guest36")
-                && matches!(name, "net_pd" | "net_virt")
+            } else if profile == "seven-net20-guest36-blk50"
+                && matches!(name, "block_pd" | "blk_virt" | "virtio_blk")
             {
-                if profile == "seven-net20-guest36" {
+                "500/50000"
+            } else if matches!(
+                profile,
+                "seven-net20" | "seven-net20-guest36" | "seven-net20-guest36-blk50"
+            ) && matches!(name, "net_pd" | "net_virt")
+            {
+                if matches!(profile, "seven-net20-guest36" | "seven-net20-guest36-blk50") {
                     "600/20000"
                 } else {
                     "200/20000"
@@ -295,7 +308,11 @@ fn period_profile() -> Result<String> {
     ensure!(
         !matches!(
             profile.as_str(),
-            "seven-ring" | "seven-path" | "seven-net20" | "seven-net20-guest36"
+            "seven-ring"
+                | "seven-path"
+                | "seven-net20"
+                | "seven-net20-guest36"
+                | "seven-net20-guest36-blk50"
         ) || guest_clock::live(),
         "diagnostic logging requires live pages"
     );
@@ -330,6 +347,68 @@ fn ipc_rounds(serial: &str) -> Result<u32> {
     Ok(rounds)
 }
 
+const SCHEDULE_OBJECTS: [(&str, u32); 4] = [
+    ("rt_main.o", 1),
+    ("vm_manager.o", 2),
+    ("root_task.elf", 1),
+    ("vm_manager.elf", 2),
+];
+
+// QEMU AArch64 only. Check each build product against the
+// requested contract, including when both components are equally stale.
+pub(crate) fn guest36_records(dir: &Path) -> Result<Value> {
+    schedule_records(dir, "", [3600, 10000])
+}
+
+pub(crate) fn source_records(dir: &Path) -> Result<Value> {
+    schedule_records(dir, "source-", [25000, 100000])
+}
+
+fn schedule_records(dir: &Path, prefix: &str, primary: [u32; 2]) -> Result<Value> {
+    for (name, role) in SCHEDULE_OBJECTS {
+        let raw = fs::read(dir.join(format!("{prefix}{name}.schedule")))
+            .with_context(|| format!("missing schedule for {prefix}{name}"))?;
+        let expected = [role, primary[0], primary[1], 25000, 100000, 10, 150];
+        ensure!(
+            raw.into_iter()
+                .eq(expected.into_iter().flat_map(u32::to_le_bytes)),
+            "wrong compiled schedule for {prefix}{name}"
+        );
+    }
+    Ok(json!({"primary_us":primary,"secondary_us":[25000,100000],
+        "sc_bits":10,"priority":150}))
+}
+
+fn inspect_guest36(run: &Run, build: &Path) -> Result<Value> {
+    extract_schedule(run, build, "")?;
+    guest36_records(&run.dir)
+}
+
+pub(super) fn inspect_source(run: &Run) -> Result<Value> {
+    extract_schedule(run, &run.root.join("_build/qemu_virt_aarch64"), "source-")?;
+    source_records(&run.dir)
+}
+
+fn extract_schedule(run: &Run, build: &Path, prefix: &str) -> Result<()> {
+    let scratch = private_dir().tempdir_in(&run.dir)?;
+    for (name, _) in SCHEDULE_OBJECTS {
+        let record = run.dir.join(format!("{prefix}{name}.schedule"));
+        ensure!(!record.try_exists()?, "existing schedule");
+        // Always specify a separate output. Without one, objcopy can
+        // replace the input object or executable.
+        run.step(
+            &format!("schedule-{prefix}{name}"),
+            Command::new("llvm-objcopy")
+                .arg("--dump-section")
+                .arg(format!(".aos_guest_schedule={}", record.display()))
+                .arg(build.join(name))
+                .arg(scratch.path().join(name)),
+            30,
+        )?;
+    }
+    Ok(())
+}
+
 pub(super) fn build_receiver(run: &Run, execute: bool, version: u64) -> Result<String> {
     let profile = period_profile()?;
     ensure!(
@@ -359,9 +438,36 @@ pub(super) fn build_receiver(run: &Run, execute: bool, version: u64) -> Result<S
     } else if version == 6 {
         args.push("GUEST_FP_TEST=1");
     }
+    let resume = std::env::var_os("AOS_LIVE_RESUME_LOG");
+    if let Some(mode) = &resume {
+        ensure!(
+            execute
+                && version == 7
+                && profile == "seven-net20-guest36"
+                && guest_clock::live()
+                && std::env::var_os("AOS_LIVE_RUNNER_SHA256").is_some(),
+            "resume logging requires fenced live guest36"
+        );
+        args.push(match mode.to_str() {
+            Some("ring") => "AOS_RECEIVER_RESUME_RING=1",
+            Some("serial") => "AOS_RECEIVER_RESUME_RING=0",
+            _ => bail!("expected AOS_LIVE_RESUME_LOG=serial or ring"),
+        });
+    }
     run.make("receiver-build", &args)?;
-    let image = sha256_file(&run.root.join("_build/qemu_virt_aarch64/agentos.img"))?;
-    run.event(json!({"receiver_image":image,"execute":execute}))?;
+    let build = run.root.join("_build/qemu_virt_aarch64");
+    let image = sha256_file(&build.join("agentos.img"))?;
+    let mut event = json!({"receiver_image":image,"execute":execute});
+    if let Some(mode) = resume {
+        event["resume_log"] = json!(mode.to_str());
+    }
+    if matches!(
+        profile.as_str(),
+        "seven-net20-guest36" | "seven-net20-guest36-blk50"
+    ) {
+        event["compiled_schedule"] = inspect_guest36(run, &build)?;
+    }
+    run.event(event)?;
     Ok(image)
 }
 
@@ -699,8 +805,8 @@ fn pipelined_frames_preserve_order_and_join_on_error() -> Result<()> {
     Ok(())
 }
 
-// Only the caller owns QMP, disk, quorum and the run log. The RAM
-// worker is joined even on controller failure. No submission can race a write.
+// Only the caller controls QMP, quorum, provider probes and the run log.
+// Join the memory or volume worker even on controller failure.
 pub(super) fn stage_pair(
     parallel: bool,
     disk: impl FnOnce() -> Result<()>,
@@ -723,7 +829,7 @@ pub(super) fn stage_pair(
         let disk_us = at.elapsed().as_micros();
         let ram_us = worker
             .join()
-            .map_err(|_| anyhow::anyhow!("RAM worker panicked"))?;
+            .map_err(|_| anyhow::anyhow!("staging worker panicked"))?;
         result?;
         Ok((disk_us, ram_us?))
     })
@@ -800,11 +906,24 @@ pub(super) fn import_stopped(
         },
         |l| l.version,
     );
-    if let Some(trial) = &live {
+    // The fenced standby can check its still-private disk while a worker
+    // hashes the prepared image. A missing standby must never skip the pin.
+    let pair_image = guest_clock::live()
+        && std::env::var_os("AOS_REMOTE_LANES").is_some()
+        && matches!(seed_stage, Some(SeedStage::Verified(_)))
+        && live.as_ref().is_some_and(|l| l.standby.is_some());
+    let mut image_times = None;
+    let check_image = |expected: &str| -> Result<()> {
         ensure!(
-            sha256_file(&run.root.join("_build/qemu_virt_aarch64/agentos.img"))? == trial.image,
+            sha256_file(&run.root.join("_build/qemu_virt_aarch64/agentos.img"))? == expected,
             "prepared receiver changed"
         );
+        Ok(())
+    };
+    if let Some(trial) = &live {
+        if !pair_image {
+            check_image(&trial.image)?;
+        }
     } else {
         build_receiver(run, false, wanted)?;
     }
@@ -851,7 +970,24 @@ pub(super) fn import_stopped(
                 &map.1,
                 &export["ram_sha256"],
             )?;
-            standby.stage(run, &dir.join("target.raw"), hash)?;
+            if pair_image {
+                let parallel = match std::env::var_os("AOS_LIVE_PARALLEL_IMAGE") {
+                    None => false,
+                    Some(mode) if mode == "1" => true,
+                    _ => bail!("expected AOS_LIVE_PARALLEL_IMAGE=1"),
+                };
+                let pin = &live.as_ref().context("missing live receiver")?.image;
+                let start = Instant::now();
+                let (disk_us, image_us) =
+                    stage_pair(parallel, || standby.check_ready(), || check_image(pin))?;
+                let times = json!({"disk_us":disk_us,"image_us":image_us,
+                    "total_us":start.elapsed().as_micros(),"parallel":parallel});
+                run.event(json!({"phase":"standby-checks","times":times,"image_pin":pin}))?;
+                image_times = Some(times);
+                standby.stage_checked(run, &dir.join("target.raw"), hash)?;
+            } else {
+                standby.stage(run, &dir.join("target.raw"), hash)?;
+            }
             staged = Some(map);
         } else if let Some(stage) = seed_stage {
             ensure!(
@@ -1858,6 +1994,9 @@ pub(super) fn import_stopped(
     } else if let Some(stage) = seed_stage {
         receipt["parallel_seed"] = json!(matches!(stage, SeedStage::Parallel));
     }
+    if let Some(times) = image_times {
+        receipt["standby_checks"] = times;
+    }
     if let Some(ms) = prep {
         receipt["standby_ms"] = json!(ms);
         receipt["switch_connected"] = json!(false);
@@ -1879,15 +2018,51 @@ pub(super) fn import_stopped(
                 dst.status()? == "paused" && dst.capacity()? == 2048,
                 "unready receiver"
             );
-            if let Some(fd) = &volume {
-                warm::verify_disk(&mut dst, fd, &disk, hash)?;
-            } else {
-                ensure!(sha256_file(&disk)? == hash, "unverified receiver disk");
+            #[cfg(target_os = "linux")]
+            let paired = guest_clock::live() && std::env::var_os("AOS_REMOTE_LANES").is_some();
+            #[cfg(not(target_os = "linux"))]
+            let paired = false;
+            #[cfg(target_os = "linux")]
+            if paired {
+                if std::env::var("AOS_RESOURCE_INTERRUPT").as_deref() == Ok("volume") {
+                    warm::damage(volume.as_ref().context("missing fault volume")?, &disk)?;
+                    run.event(json!({"phase":"trial-volume-damaged","offset":(64<<20)-1}))?;
+                }
+                receipt["destination_pair"] = warm::verify_before_commit(
+                    run,
+                    &mut dst,
+                    volume.as_ref().context("missing attached volume")?,
+                    &disk,
+                    hash,
+                    id,
+                )?;
+            }
+            if !paired {
+                if let Some(fd) = &volume {
+                    warm::verify_disk(&mut dst, fd, &disk, hash)?;
+                } else {
+                    ensure!(sha256_file(&disk)? == hash, "unverified receiver disk");
+                }
+                #[cfg(target_os = "linux")]
+                if let Some(target) = &mut dst.destination {
+                    target.readback(run, id, "early", hash)?;
+                }
             }
             #[cfg(target_os = "linux")]
-            if let Some(target) = &mut dst.destination {
-                target.readback(run, id, "early", hash)?;
+            if dst.destination.is_some() {
                 volume::epoch::denied_write(run, &mut dst, &disk, "target-early")?;
+            }
+            #[cfg(target_os = "linux")]
+            if paired {
+                ensure!(
+                    std::env::var("AOS_RESOURCE_INTERRUPT").as_deref() != Ok("volume"),
+                    "damaged disk passed readback"
+                );
+                warm::require_idle(port.as_ref().context("missing private NIC")?)?;
+                let lanes =
+                    PathBuf::from(std::env::var_os("AOS_REMOTE_LANES").context("missing lanes")?);
+                run.event(json!({"phase":"validation-ready","disk":hash}))?;
+                File::create_new(lanes.join("validated"))?;
             }
             let digest = cut_id(id, &live.image, &received, hash);
             if let Some(nic) = &port {
@@ -2546,7 +2721,10 @@ pub(super) fn import_stopped(
         if let Some(mut target) = dst.destination.take() {
             dst.monitor.call("stop", json!({}))?;
             ensure!(dst.status()? == "paused", "destination still running");
-            target.revoke(run, id, &disk, &dir.join("source.raw"), dst.vm.0.id())?;
+            let proof = target.revoke(run, id, &disk, &dir.join("source.raw"), dst.vm.0.id())?;
+            if guest_clock::live() && std::env::var_os("AOS_LIVE_HOLD").is_some() {
+                receipt["destination_log"] = proof;
+            }
             volume::epoch::denied_write(run, &mut dst, &disk, "target-revoked")?;
             dst.destination = Some(target);
         }
@@ -2585,6 +2763,9 @@ pub(super) fn import_stopped(
             }
             #[cfg(target_os = "linux")]
             if let Some(trace) = cpu_trace {
+                if let Ok(mode) = std::env::var("AOS_LIVE_VCPU_PAIR") {
+                    receipt["vcpu_pair"] = json!(mode);
+                }
                 receipt["receiver_cpu"] = trace.report(
                     submit,
                     receipt["application_us"]
@@ -2674,17 +2855,25 @@ pub(super) fn import_stopped(
         let period = period_profile()?;
         if matches!(
             period.as_str(),
-            "seven-ring" | "seven-path" | "seven-net20" | "seven-net20-guest36"
+            "seven-ring"
+                | "seven-path"
+                | "seven-net20"
+                | "seven-net20-guest36"
+                | "seven-net20-guest36-blk50"
         ) {
             use crate::cmd_test::qualification::receiver_series;
             let output = fs::read_to_string(run.dir.join("target.serial"))?;
             receiver_series::check_ring_output(&output)?;
             if matches!(
                 period.as_str(),
-                "seven-path" | "seven-net20" | "seven-net20-guest36"
+                "seven-path" | "seven-net20" | "seven-net20-guest36" | "seven-net20-guest36-blk50"
             ) {
                 receipt["receiver_path"] =
                     receiver_series::receiver_path(&output, &receipt["receiver_rx"])?;
+                if let Ok(mode) = std::env::var("AOS_LIVE_RESUME_LOG") {
+                    receipt["resume_log"] =
+                        receiver_series::resume_log(&output, &receipt["receiver_rx"], &mode)?;
+                }
             }
         }
         receipt["activated"] = json!(true);
@@ -3567,6 +3756,62 @@ mod tests {
     }
 
     #[test]
+    fn source_refills_require_both_schedulers() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        for (name, role) in SCHEDULE_OBJECTS {
+            assert!(source_records(dir.path()).is_err());
+            let raw: Vec<_> = [role, 25000, 100000, 25000, 100000, 10, 150]
+                .into_iter()
+                .flat_map(u32::to_le_bytes)
+                .collect();
+            fs::write(dir.path().join(format!("source-{name}.schedule")), raw)?;
+        }
+        source_records(dir.path())?;
+        for (name, _) in SCHEDULE_OBJECTS {
+            let file = dir.path().join(format!("source-{name}.schedule"));
+            let raw = fs::read(&file)?;
+            for field in 0..7 {
+                let mut changed = raw.clone();
+                changed[field * 4] ^= 1;
+                fs::write(&file, changed)?;
+                assert!(source_records(dir.path()).is_err());
+            }
+            fs::write(&file, raw)?;
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn guest36_requires_both_compiled_contracts() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let record = |role: u32| {
+            [role, 3600, 10000, 25000, 100000, 10, 150]
+                .into_iter()
+                .flat_map(u32::to_le_bytes)
+                .collect::<Vec<_>>()
+        };
+        for (name, role) in SCHEDULE_OBJECTS {
+            assert!(guest36_records(dir.path()).is_err());
+            fs::write(dir.path().join(format!("{name}.schedule")), record(role))?;
+        }
+        guest36_records(dir.path())?;
+        for (name, role) in SCHEDULE_OBJECTS {
+            let path = dir.path().join(format!("{name}.schedule"));
+            let mut raw = record(role);
+            for i in (0..raw.len()).step_by(4) {
+                raw[i] ^= 1;
+                fs::write(&path, &raw)?;
+                assert!(guest36_records(dir.path()).is_err());
+                raw[i] ^= 1;
+            }
+            fs::write(&path, raw.repeat(2))?;
+            assert!(guest36_records(dir.path()).is_err());
+            fs::write(&path, raw)?;
+        }
+        Ok(())
+    }
+
+    #[test]
     fn receiver_requires_exact_service_set() {
         let net = "[rt] receiver 1000/100000 net_virt\n[rt] receiver 1000/100000 net_pd\n";
         assert_eq!(check_period(net, "net").unwrap()["extra_sc_bytes"], 1792);
@@ -3602,11 +3847,30 @@ mod tests {
             .replace("200/20000 net_", "600/20000 net_")
             .replace("56 40000/100000", "56 3600/10000");
         assert!(check_period(&guest10, "seven-net20-guest36").is_ok());
-        assert!(check_period(&net20, "seven-net20-guest36").is_err());
+        assert!(check_period(&guest10, "seven-net20-guest36-blk50").is_err());
+        let mut guest10 = guest10;
+        for name in ["virtio_blk", "block_pd", "blk_virt"] {
+            guest10 = guest10.replace(&format!("1000/100000 {name}"), &format!("500/50000 {name}"));
+        }
+        for name in [
+            "virtio_blk",
+            "block_pd",
+            "blk_virt",
+            "serial_pd",
+            "serial_virt",
+            "net_pd",
+            "net_virt",
+        ] {
+            let changed = guest10.replace(&format!("00 {name}\n"), &format!("01 {name}\n"));
+            assert!(check_period(&changed, "seven-net20-guest36-blk50").is_err());
+        }
+        assert!(check_period(&guest10, "seven-net20-guest36").is_err());
+        assert!(check_period(&guest10, "seven-net20-guest36-blk50").is_ok());
+        assert!(check_period(&net20, "seven-net20-guest36-blk50").is_err());
         assert!(check_period(&guest10, "seven-net20").is_err());
         assert!(check_period(
             &guest10.replace("56 3600/", "56 3601/"),
-            "seven-net20-guest36"
+            "seven-net20-guest36-blk50"
         )
         .is_err());
         assert!(check_period(&net20, "seven-path").is_err());

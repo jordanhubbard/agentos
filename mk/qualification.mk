@@ -61,6 +61,27 @@ qualification-arm-admission:
 qualification-arm:
 	cargo xtask qualify arm
 
+.PHONY: qualification-pi-sdk
+qualification-pi-sdk:
+	@set -eu; : "$${ARM_INPUTS:?set ARM_INPUTS to the pinned Pi inputs}"; \
+	tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; \
+	cp "$$ARM_INPUTS/sdk.tar.gz" "$$tmp/"; \
+	grep '  sdk\.tar\.gz$$' boards/rpi5/inputs.sha256 >"$$tmp/sdk.sha256"; \
+	(cd "$$tmp" && sha256sum --strict -c sdk.sha256 && tar xf sdk.tar.gz); \
+	sdk="$$tmp/microkit-sdk-2.3.1"; \
+	for recipe in probe admission; do \
+		for board in rpi5b_2gb qemu_virt_aarch64; do \
+			out="$$tmp/$$recipe-$$board"; \
+			env -u MICROKIT_SDK $(MAKE) -f boards/rpi5/$$recipe.mk SDK="$$sdk" TARGET="$$board" OUT="$$out"; \
+			MICROKIT_SDK="$$tmp/unrelated" $(MAKE) -f boards/rpi5/$$recipe.mk SDK="$$sdk" TARGET="$$board" OUT="$$out-conflict"; \
+			test -s "$$out/agentos.img"; cmp "$$out/agentos.img" "$$out-conflict/agentos.img"; \
+			sha256sum "$$out/agentos.img"; \
+		done; \
+		if MICROKIT_SDK="$$sdk" $(MAKE) -f boards/rpi5/$$recipe.mk SDK= TARGET=rpi5b_2gb OUT="$$tmp/empty" >"$$tmp/error" 2>&1; then exit 1; fi; \
+		grep -F 'Set SDK to the extracted ARM Microkit SDK' "$$tmp/error"; \
+		test ! -e "$$tmp/empty"; \
+	done
+
 CHECKPOINT_PROBES := qualification-checkpoint qualification-checkpoint-idle \
     qualification-checkpoint-fp-stock qualification-checkpoint-fp-mismatch qualification-checkpoint-fp-move qualification-checkpoint-fp-pair qualification-checkpoint-fp-fault qualification-checkpoint-fp-spare qualification-checkpoint-fp-exhaust \
     qualification-checkpoint-fp-board qualification-checkpoint-fp-damage qualification-checkpoint-fp-guest qualification-checkpoint-fp-reject qualification-checkpoint-fp-abort \
@@ -195,6 +216,12 @@ qualification-storage-tools:
 	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -shared -fPIC tests/platform/epoch_provider.c -lcrypto -o $(BUILD_TMP_DIR)/epoch-provider.so
 	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -pthread tests/platform/epoch_probe.c -lnbd -lcrypto -o $(BUILD_TMP_DIR)/epoch-probe
 
+.PHONY: test-epoch-owner
+test-epoch-owner:
+	@set -eu; name=cmd_test::qualification::handoff::checkpoint::volume::epoch::owner_compare_exchange_survives_local_reopen; \
+	report=$$(cargo test --locked -p xtask --lib -- --exact "$$name") || { printf '%s\n' "$$report"; exit 1; }; \
+	printf '%s\n' "$$report"; printf '%s\n' "$$report" | grep -Fqx "test $$name ... ok"
+
 .PHONY: test-epoch-identity
 test-epoch-identity: qualification-storage-tools
 	$(CC) -std=c11 -O2 -Wall -Wextra -Werror tests/platform/test_epoch_identity.c -lnbd -o $(BUILD_TMP_DIR)/test-epoch-identity
@@ -223,6 +250,12 @@ qualification-check-live-migration:
 .PHONY: qualification-check-live-fence
 qualification-check-live-fence:
 	@set -f; cargo xtask check-live-fence -- $$FENCE_PAIRS
+
+.PHONY: qualification-compare-live-tcg qualification-compare-live-block50
+qualification-compare-live-tcg qualification-compare-live-block50:
+	@set -eu -f; set -- $$CONTROL_PAIRS; test "$$#" -eq 6; \
+	  set -- $$CANDIDATE_PAIRS; test "$$#" -eq 6; \
+	  cargo xtask check-live-fence --compare-$(patsubst qualification-compare-live-%,%,$@) -- $$CONTROL_PAIRS $$CANDIDATE_PAIRS
 
 # Offline replay only. Live runs require the isolated management lab.
 .PHONY: qualification-check-live-net36
@@ -388,7 +421,10 @@ management-image:
 	$(MAKE) -C tools/management image
 qualification-management:
 	timeout -k 10 650 cargo test --offline -p xtask --test management -- --ignored --nocapture
-.PHONY: management-run
+.PHONY: management-run management-read
+management-read:
+	@cargo run --locked --offline -q -p xtask --bin agentos-console
+
 management-run:
 	cargo run --offline -p xtask --bin agentos-management
 
@@ -452,11 +488,47 @@ qualification-guest-fence-loss:
 	@test -n "$$MGMT_DEPS" && test -n "$$AOS_MANAGED_DIR"
 	AOS_RESOURCE_FENCE=guest AOS_GUEST_LAUNCHER_LOSS=1 cargo xtask qualify cluster-remote-fence
 
-.PHONY: qualification-live-fence
-qualification-live-fence: qualification-storage-tools
-	@test -n "$$MGMT_DEPS"
+.PHONY: qualification-replica-tools test-epoch-replica qualification-live-fence
+qualification-replica-tools: qualification-storage-tools
 	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -shared -fPIC -pthread -DAOS_LIVE_REPLICA tests/platform/epoch_provider.c -lnbd -lcrypto -o $(BUILD_TMP_DIR)/remote-provider.so
+
+test-epoch-replica: qualification-replica-tools
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -shared -fPIC tests/platform/epoch_late_filter.c -o $(BUILD_TMP_DIR)/epoch-late.so
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror tests/platform/test_epoch_replica.c -lnbd -o $(BUILD_TMP_DIR)/test-epoch-replica
+	@set -eu; d=$$(mktemp -d /var/tmp/aos-replica.XXXXXXXX); trap 'rm -rf -- "$$d"' EXIT; \
+		cd "$$d"; timeout -k 5 90 "$(abspath $(BUILD_TMP_DIR))/test-epoch-replica" "$(abspath $(BUILD_TMP_DIR))/remote-provider.so" "$(abspath $(BUILD_TMP_DIR))/epoch-provider.so" "$(abspath $(BUILD_TMP_DIR))/epoch-late.so"
+
+qualification-live-fence: qualification-replica-tools
+	@test -n "$$MGMT_DEPS"
 	AOS_LIVE_PERIOD="$${AOS_LIVE_PERIOD:-seven-net20}" AOS_RECEIVER_CPU="$${AOS_RECEIVER_CPU:-1}" AOS_RESOURCE_FENCE=live AOS_EPOCH_TOOLS="$(abspath $(BUILD_TMP_DIR))" cargo xtask qualify cluster-remote-fence
+
+.PHONY: qualification-live-arbiter-exit
+qualification-live-arbiter-exit:
+	@set -eu; for first in storage network; do \
+		AOS_FENCE_FIRST=$$first AOS_RESOURCE_INTERRUPT=observe \
+		timeout -k 20 1050 $(MAKE) qualification-live-fence; \
+	done
+
+.PHONY: qualification-live-partial
+qualification-live-partial:
+	@set -eu; for first in storage network; do \
+		AOS_FENCE_FIRST=$$first AOS_RESOURCE_INTERRUPT=partial \
+		timeout -k 20 1050 $(MAKE) qualification-live-fence; \
+	done
+
+.PHONY: qualification-live-retirement
+qualification-live-retirement:
+	@set -eu; for first in storage network; do \
+		AOS_FENCE_FIRST=$$first AOS_RESOURCE_INTERRUPT=retire \
+		timeout -k 20 1050 $(MAKE) qualification-live-fence; \
+	done
+
+.PHONY: qualification-live-quarantine
+qualification-live-quarantine:
+	@set -eu; for first in storage network; do \
+		AOS_FENCE_FIRST=$$first AOS_RESOURCE_INTERRUPT=volume \
+		timeout -k 20 1050 $(MAKE) qualification-live-fence; \
+	done
 
 .PHONY: qualification-live-fence-series
 qualification-live-fence-series:
@@ -498,6 +570,9 @@ qualification-trace-coupled-replay:
 .PHONY: qualification-trace-donor-replay
 .PHONY: qualification-trace-pressure-entry-replay
 .PHONY: qualification-trace-residency-replay
+.PHONY: qualification-trace-fixed-replay
+qualification-trace-fixed-replay: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec26/trace-fixed
+qualification-trace-fixed-replay: BATCH_REPLAY := budget::residency::admission::release::replay_fixed
 .PHONY: qualification-trace-idle-replay
 qualification-trace-idle-replay: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec26/trace-idle
 qualification-trace-idle-replay: BATCH_REPLAY := budget::residency::admission::release::replay_idle
@@ -510,6 +585,38 @@ qualification-trace-merged-replay: BATCH_REPLAY := budget::residency::admission:
 .PHONY: qualification-trace-exact-replay
 qualification-trace-exact-replay: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec26/trace-exact
 qualification-trace-exact-replay: BATCH_REPLAY := budget::residency::admission::release::replay_exact
+.PHONY: qualification-trace-direct-phases
+qualification-trace-direct-phases:
+	@report=$$(cargo test --locked --offline -p xtask --lib -- --exact --ignored --nocapture cmd_test::qualification::trace_series::replay_direct_phases) || { printf '%s\n' "$$report"; exit 1; }; \
+	printf '%s\n' "$$report"; printf '%s\n' "$$report" | grep -Fqx 'test cmd_test::qualification::trace_series::replay_direct_phases ... ok'
+
+.PHONY: qualification-trace-outline-replay
+qualification-trace-outline-replay: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec26/trace-outline
+qualification-trace-outline-replay: BATCH_REPLAY := budget::residency::admission::release::replay_outline
+
+.PHONY: qualification-trace-window-replay
+qualification-trace-window-replay: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec26/trace-window
+qualification-trace-window-replay: BATCH_REPLAY := budget::residency::admission::release::replay_window
+
+.PHONY: qualification-trace-split-replay
+qualification-trace-split-replay: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec26/trace-budget
+qualification-trace-split-replay: BATCH_REPLAY := budget::residency::admission::release::replay_split
+
+.PHONY: qualification-trace-short-direct-replay
+qualification-trace-short-direct-replay: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec26/trace-short-direct
+qualification-trace-short-direct-replay: BATCH_REPLAY := budget::residency::admission::release::replay_short_direct
+.PHONY: qualification-trace-sporadic-irq-replay
+qualification-trace-sporadic-irq-replay: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec26/trace-sporadic-irq
+qualification-trace-sporadic-irq-replay: BATCH_REPLAY := budget::residency::admission::release::replay_sporadic_irq
+.PHONY: qualification-trace-encoded-replay
+qualification-trace-encoded-replay: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec26/trace-encoded
+qualification-trace-encoded-replay: BATCH_REPLAY := budget::residency::admission::release::replay_encoded
+.PHONY: qualification-trace-quick-replay
+qualification-trace-quick-replay: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec26/trace-quick
+qualification-trace-quick-replay: BATCH_REPLAY := budget::residency::admission::release::replay_quick
+.PHONY: qualification-trace-mid-replay
+qualification-trace-mid-replay: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec26/trace-mid
+qualification-trace-mid-replay: BATCH_REPLAY := budget::residency::admission::release::replay_mid
 .PHONY: qualification-trace-duo-replay
 .PHONY: qualification-trace-blend-replay
 qualification-trace-duo-replay: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec26/trace-duo
@@ -559,7 +666,7 @@ qualification-trace-pressure-entry-replay: BATCH_REPLAY := budget::pressure_entr
 qualification-trace-donor-replay: BATCH_REPLAY := batch_budget::batch_end::donor::new_donor
 qualification-trace-batch-end-replay: BATCH_REPLAY := batch_budget::batch_end::new_batch_end
 qualification-trace-batch-budget-replay: BATCH_REPLAY := batch_budget::new_batch_transfers
-qualification-trace-batch-budget-replay qualification-trace-batch-end-replay qualification-trace-donor-replay qualification-trace-pressure-entry-replay qualification-trace-residency-replay qualification-trace-admission-replay qualification-trace-service-period-replay qualification-trace-release-replay qualification-trace-reset-replay qualification-trace-tune-replay qualification-trace-blocks-replay qualification-trace-pack-replay qualification-trace-edges-replay qualification-trace-joint-replay qualification-trace-scan-replay qualification-trace-tags-replay qualification-trace-blend-replay qualification-trace-duo-replay qualification-trace-exact-replay qualification-trace-merged-replay qualification-trace-dense-replay qualification-trace-idle-replay:
+qualification-trace-batch-budget-replay qualification-trace-batch-end-replay qualification-trace-donor-replay qualification-trace-pressure-entry-replay qualification-trace-residency-replay qualification-trace-admission-replay qualification-trace-service-period-replay qualification-trace-release-replay qualification-trace-reset-replay qualification-trace-tune-replay qualification-trace-blocks-replay qualification-trace-pack-replay qualification-trace-edges-replay qualification-trace-joint-replay qualification-trace-scan-replay qualification-trace-tags-replay qualification-trace-blend-replay qualification-trace-duo-replay qualification-trace-mid-replay qualification-trace-quick-replay qualification-trace-encoded-replay qualification-trace-window-replay qualification-trace-outline-replay qualification-trace-split-replay qualification-trace-short-direct-replay qualification-trace-sporadic-irq-replay qualification-trace-exact-replay qualification-trace-merged-replay qualification-trace-dense-replay qualification-trace-idle-replay qualification-trace-fixed-replay:
 	@test -n "$$SCHED_WORK"
 	@report=$$(cargo test --locked --offline -p xtask --lib -- --exact --ignored --nocapture cmd_test::qualification::trace_series::calls::$(BATCH_REPLAY)) || { printf "%s\n" "$$report"; exit 1; }; \
 	printf "%s\n" "$$report"; \
@@ -759,7 +866,7 @@ build-cm5-network:
 	spirv-as --target-env vulkan1.1 tools/cm5-pool/affine.spvasm -o "$(CM5_SHADER)"
 	spirv-val --target-env vulkan1.1 "$(CM5_SHADER)"
 
-CM5_NET_TESTS := test-cm5-jobs test-cm5-buffers qualification-cm5-network test-cm5-same-boot test-cm5-timeouts test-cm5-requests test-cm5-members test-cm5-expiry test-cm5-revoke test-cm5-deadlines
+CM5_NET_TESTS := test-cm5-jobs test-cm5-buffers qualification-cm5-network test-cm5-same-boot test-cm5-timeouts test-cm5-requests test-cm5-members test-cm5-expiry test-cm5-revoke test-cm5-deadlines qualification-cm5-quorum
 .PHONY: $(CM5_NET_TESTS)
 $(CM5_NET_TESTS): export LP_NUM_THREADS := 1
 $(CM5_NET_TESTS): export OMP_DYNAMIC := FALSE
@@ -800,14 +907,15 @@ $(CM5_NET_TESTS): build-cm5-network
 	head -n 5 "$$keys/repinned" >"$$keys/short"; \
 	cat "$$keys/repinned" "$$keys/repinned" >"$$keys/long"; \
 	sed "1s/^./z/" "$$keys/repinned" >"$$keys/nonhex"; \
-	if test "$@" = test-cm5-revoke; then \
+	if test "$@" = test-cm5-revoke || test "$@" = qualification-cm5-quorum; then \
 		( cd "$$keys"; : > index; echo 10 > number; \
 		  printf '%s\n' '[ca]' 'default_ca=job' '[job]' 'database=index' 'certificate=ca.pem' \
 		    'private_key=ca.key' 'crlnumber=number' 'default_md=default' 'default_crl_days=1' > ca.cnf; \
 		  openssl req -x509 -newkey ed25519 -nodes -days 1 -subj /CN=pool-test -keyout other.key -out other.pem; \
-		for name in old current conflict fresh foreign expired revoked local foreign-local expired-local; do \
+		for name in old current conflict fresh other18 foreign expired revoked local foreign-local expired-local; do \
 		    set --; case $$name in \
 		      conflict) echo 11 > number; set -- -crldays 2;; \
+		      other18) echo 12 > number; set -- -crldays 2;; \
 			foreign|foreign-local) set -- -cert other.pem -keyfile other.key;; \
 			expired|expired-local) set -- -crl_lastupdate 20200101000000Z -crl_nextupdate 20200102000000Z;; \
 		      revoked) openssl ca -config ca.cnf -revoke worker-0/cert.pem;; \
@@ -819,7 +927,12 @@ $(CM5_NET_TESTS): build-cm5-network
 		  done; cat fresh.der current.der > trailing.der; \
 		  openssl crl -in list.pem -noout -verify -CAfile ca.pem; \
 		); \
-		timeout -k 5 165 ./test-network ./pool-net-inject ./affine.spv "$$keys" revoke; \
+		if test "$@" = qualification-cm5-quorum; then \
+			cd "$(CURDIR)"; export CM5_KEYS="$$keys" CM5_TEST_LAB="$(abspath $(CM5_LAB))"; \
+			export CM5_TEST_CTL=$$(command -v etcdctl); \
+			timeout -k 10 240 cargo test -p xtask --lib -- --exact --ignored --nocapture cmd_test::qualification::quorum::cm5::single_start >"$$CM5_TEST_LAB/quorum.log" 2>&1 || { cat "$$CM5_TEST_LAB/quorum.log"; exit 1; }; \
+			cat "$$CM5_TEST_LAB/quorum.log"; grep -Fq "test result: ok. 1 passed; 0 failed" "$$CM5_TEST_LAB/quorum.log"; \
+		else timeout -k 5 165 ./test-network ./pool-net-inject ./affine.spv "$$keys" revoke; fi; \
 	elif test "$@" = test-cm5-expiry; then \
 		dir="$$keys/worker-0"; for mode in expiry paused-expiry acceptance-expiry restore-expiry issuer-expiry; do \
 			end=$$(date -u -d '+7 seconds' +%s); \
@@ -843,22 +956,52 @@ CM5_ARM_SYSROOT ?= /usr/aarch64-linux-gnu
 CM5_ARM_KERNEL ?= _build/guest-images/ubuntu-26.04-aarch64-Image
 CM5_ARM_CASE ?= ordinary
 CM5_ARM_OUT = $(CM5_LAB)/arm/$(CM5_ARM_CASE)
-CM5_BOARD_LOSS = $(filter sel4-board-loss sel4-vulkan-board-loss,$(CM5_ARM_CASE))
+CM5_SIX_FIELD_TESTS := six-damage six-control six-no-icd
+CM5_ARM_CASES := ordinary loss capacity shutdown-panic vulkan vulkan-loss \
+	mixed mixed-loss mixed-vulkan mixed-vulkan-loss sel4 sel4-loss sel4-board-loss \
+	sel4-vulkan sel4-vulkan-loss sel4-vulkan-board-loss sel4-vulkan-late \
+	six six-cut six-vulkan six-vulkan-cut six-deny six-revoked six-current six-withdraw six-refresh six-stale six-sync six-disk $(CM5_SIX_FIELD_TESTS)
+ifneq ($(words $(CM5_ARM_CASE)),1)
+$(error Expected one CM5_ARM_CASE)
+endif
+ifeq ($(filter $(CM5_ARM_CASES),$(CM5_ARM_CASE)),)
+$(error Unknown CM5_ARM_CASE)
+endif
+CM5_SIX = $(filter six six-cut six-vulkan six-vulkan-cut six-deny six-revoked six-current six-withdraw six-refresh six-stale six-sync six-disk $(CM5_SIX_FIELD_TESTS),$(CM5_ARM_CASE))
+# Optional host affinity for the six QEMU workers and the coordinator,
+# in slot order. Pass seven whitespace-separated taskset CPU lists.
+CM5_QEMU_CPUS ?=
+ifneq ($(strip $(CM5_QEMU_CPUS)),)
+ifneq ($(words $(CM5_QEMU_CPUS)),7)
+$(error CM5_QEMU_CPUS requires seven CPU lists)
+endif
+endif
+CM5_BOARD_LOSS = $(filter six-cut six-vulkan-cut sel4-board-loss sel4-vulkan-board-loss,$(CM5_ARM_CASE))
 CM5_LATE_TILE = $(filter sel4-vulkan-late,$(CM5_ARM_CASE))
-CM5_SEL4 = $(filter sel4 sel4-loss sel4-vulkan sel4-vulkan-loss,$(CM5_ARM_CASE))$(CM5_BOARD_LOSS)$(CM5_LATE_TILE)
+CM5_SEL4 = $(filter six six-deny six-revoked six-current six-withdraw six-refresh six-stale six-sync six-disk $(CM5_SIX_FIELD_TESTS) six-vulkan sel4 sel4-loss sel4-vulkan sel4-vulkan-loss,$(CM5_ARM_CASE))$(CM5_BOARD_LOSS)$(CM5_LATE_TILE)
 CM5_ARM_LOSS = $(filter sel4-loss loss vulkan-loss mixed-loss mixed-vulkan-loss sel4-vulkan-loss,$(CM5_ARM_CASE))
-CM5_MIXED = $(CM5_SEL4)$(filter mixed mixed-loss mixed-vulkan mixed-vulkan-loss,$(CM5_ARM_CASE))
+CM5_MIXED = $(if $(CM5_SIX),,$(CM5_SEL4))$(filter mixed mixed-loss mixed-vulkan mixed-vulkan-loss,$(CM5_ARM_CASE))
 CM5_X86_KERNEL ?= _build/guest-images/vmlinuz-7.0.0-14-generic
 CM5_X86_LIB ?= /usr/lib/x86_64-linux-gnu
 CM5_GUEST_LIBS = libc.so.6 libssl.so.3 libcrypto.so.3 libvulkan.so.1 libgomp.so.1 libgcc_s.so.1 libz.so.1 libzstd.so.1
 CM5_ARM_FLAGS = -std=c11 -O2 -Wall -Wextra -Werror $(if $(CM5_ARM_LOSS),-DCM5_POOL_TEST -DCM5_ARM_LOSS)
-CM5_ARM_FIELD = $(filter vulkan vulkan-loss mixed-vulkan mixed-vulkan-loss sel4-vulkan sel4-vulkan-loss sel4-vulkan-board-loss,$(CM5_ARM_CASE))$(CM5_LATE_TILE)
+CM5_ARM_FIELD = $(filter $(CM5_SIX_FIELD_TESTS) six-vulkan six-vulkan-cut vulkan vulkan-loss mixed-vulkan mixed-vulkan-loss sel4-vulkan sel4-vulkan-loss sel4-vulkan-board-loss,$(CM5_ARM_CASE))$(CM5_LATE_TILE)
+CM5_ARM_ROTATE = $(filter six-withdraw six-refresh,$(CM5_ARM_CASE))
+CM5_ARM_DISK = $(filter six-disk,$(CM5_ARM_CASE))
+CM5_ARM_SYNC = $(filter six-stale six-sync six-disk,$(CM5_ARM_CASE))
+CM5_ARM_FLAGS += $(if $(CM5_ARM_DISK),-DCM5_ARM_DISK)
+CM5_ARM_CRL = $(filter six-revoked six-current,$(CM5_ARM_CASE))$(CM5_ARM_ROTATE)$(CM5_ARM_SYNC)
+CM5_ARM_FLAGS += $(if $(CM5_ARM_SYNC),-DCM5_ARM_SYNC)
+CM5_ARM_FLAGS += $(if $(CM5_ARM_ROTATE),-DCM5_ARM_ROTATE)
+CM5_ARM_FLAGS += $(if $(CM5_ARM_CRL),-DCM5_ARM_CRL)
 CM5_ARM_FLAGS += $(if $(CM5_LATE_TILE),-DCM5_POOL_TEST -DCM5_LATE_TILE)
 CM5_DISPATCH_CASE = $(if $(CM5_LATE_TILE),late,$(if $(CM5_BOARD_LOSS),2,$(if $(CM5_ARM_LOSS),1,0)))
 CM5_ARM_APP = $(if $(CM5_ARM_FIELD),mandelbrot,stencil)
-CM5_ARM_FLAGS += $(if $(CM5_ARM_FIELD),-DCM5_ARM_VULKAN)
-CM5_ARM_FLAGS += $(if $(CM5_SEL4),-DCM5_SEL4)
+override CM5_FIELD_WIDTH := 64
+CM5_ARM_FLAGS += $(if $(CM5_ARM_FIELD),-DCM5_ARM_VULKAN -DCM5_FIELD_WIDTH=$(CM5_FIELD_WIDTH))
+CM5_ARM_FLAGS += $(if $(CM5_SEL4),-DCM5_SEL4) $(if $(CM5_SIX),-DCM5_SIX)
 CM5_ARM_FLAGS += $(if $(CM5_BOARD_LOSS),-DCM5_POOL_TEST -DCM5_BOARD_LOSS)
+CM5_ARM_FLAGS += $(if $(filter $(CM5_SIX_FIELD_TESTS),$(CM5_ARM_CASE)),-DCM5_POOL_TEST)
 CM5_ARM_FLAGS += $(if $(CM5_MIXED),-DCM5_MIXED)
 CM5_ARM_FLAGS += $(if $(filter capacity,$(CM5_ARM_CASE)),-DCM5_ARM_CAPACITY)
 CM5_ARM_FLAGS += $(if $(filter shutdown-panic,$(CM5_ARM_CASE)),-DCM5_SHUTDOWN_PANIC)
@@ -908,11 +1051,37 @@ qualification-cm5-dispatch-replay: build-cm5-dispatch
 		rc=0; "$$checker" mixed late || rc=$$?; test "$$rc" = 1; \
 	done
 
+.PHONY: qualification-cm5-probe-replay
+qualification-cm5-probe-replay: build-cm5-dispatch
+	@set -eu; checker="$(abspath $(CM5_ARM_OUT))/check-dispatch"; \
+	proof="$(CURDIR)/docs/qualification/dec26/cm5-probe-stages"; \
+	tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; cd "$$tmp"; \
+	for run in default1 passive1 passive2 default2 corrected; do \
+		for i in 0 1 2 3 4 5 6; do gzip -dc "$$proof/$$run/$$i.log.gz" >"$$i.log"; done; \
+		if test "$$run" = corrected; then "$$checker" mixed late timed; else \
+			"$$checker" mixed late; \
+			rc=0; "$$checker" mixed late timed || rc=$$?; test "$$rc" = 1; \
+		fi; \
+	done; \
+	mv 2.log original; \
+	for edit in '/^CM5_PROBE_STEP fence/d' '/^CM5_PROBE_STEP device/p' \
+		's/STEP instance/STEP pipeline/' 's/STEP device [0-9]*/STEP device 0/' \
+		's/STEP verified [0-9]*/STEP verified 18446744073709551616/' \
+		'/^CM5_PROBE_REAP_MS/d' 's/REAP_MS /REAP_MS +/' '/^CM5_PROBE_/d'; do \
+		sed "$$edit" original >2.log; \
+		rc=0; "$$checker" mixed late timed || rc=$$?; test "$$rc" = 1; \
+		echo "rejected $$edit"; \
+	done; \
+	for i in 0 1 2 3 4 5 6; do gzip -dc "$$proof/six-vulkan-cut/$$i.log.gz" >"$$i.log"; done; \
+	"$$checker" arm 2 timed
+
 .PHONY: build-cm5-arm qualification-cm5-arm
 build-cm5-arm:
-	@mkdir -p "$(CM5_ARM_OUT)"
+	@if test -n "$(CM5_ARM_DISK)"; then \
+		mkdir -p "$(dir $(CM5_ARM_OUT))" && mkdir "$(CM5_ARM_OUT)"; \
+	else mkdir -p "$(CM5_ARM_OUT)"; fi
 	@printf '{"scenario":"arm-$(CM5_ARM_APP)-$(CM5_ARM_CASE)","passed":false}\n' >"$(CM5_ARM_OUT)/result.json"
-	$(CM5_ARM_CC) $(CM5_ARM_FLAGS) tools/cm5-pool/arm_init.c -o "$(CM5_ARM_OUT)/init"
+	$(CM5_ARM_CC) $(CM5_ARM_FLAGS) $(if $(filter six-damage,$(CM5_ARM_CASE)),-DCM5_DAMAGE) tools/cm5-pool/arm_init.c -o "$(CM5_ARM_OUT)/init"
 	$(CM5_ARM_CC) $(CM5_ARM_FLAGS) -fopenmp tools/cm5-pool/network.c tools/cm5-pool/checkpoint.c \
 		$(CM5_RUNTIME) tools/cm5-pool/$(CM5_ARM_APP).c -lssl -lcrypto -lvulkan -o "$(CM5_ARM_OUT)/pool"
 ifneq ($(CM5_MIXED),)
@@ -971,6 +1140,197 @@ qualification-cm5-arm:
 	$(MAKE) test-cm5-arm CM5_ARM_CASE=ordinary
 	$(MAKE) test-cm5-arm CM5_ARM_CASE=loss
 
+CM5_REPLAYS := qualification-cm5-six-sync-replay qualification-cm5-six-rotate-replay qualification-cm5-six-crl-replay qualification-cm5-six-icd-replay qualification-cm5-six-replay qualification-cm5-six-deny-replay qualification-cm5-six-integrity-replay
+.PHONY: $(CM5_REPLAYS)
+qualification-cm5-six-icd-replay: private CM5_REPLAY_CASES := six-no-icd six-control
+qualification-cm5-six-icd-replay: private CM5_SIX_PROOF := $(CURDIR)/docs/qualification/dec26/cm5-icd
+qualification-cm5-six-icd-replay: build-cm5-dispatch
+qualification-cm5-six-replay: private CM5_REPLAY_CASES := six six-cut six-vulkan six-vulkan-cut
+qualification-cm5-six-sync-replay: private CM5_REPLAY_CASES := six-stale six-sync
+qualification-cm5-six-sync-replay: private CM5_SIX_PROOF := $(CURDIR)/docs/qualification/dec26/cm5-sync
+qualification-cm5-six-rotate-replay: private CM5_REPLAY_CASES := six-withdraw six-refresh
+qualification-cm5-six-rotate-replay: private CM5_SIX_PROOF := $(CURDIR)/docs/qualification/dec26/cm5-rotate
+qualification-cm5-six-crl-replay: private CM5_REPLAY_CASES := six-revoked six-current
+qualification-cm5-six-crl-replay: private CM5_SIX_PROOF := $(CURDIR)/docs/qualification/dec26/cm5-guest-crl
+qualification-cm5-six-deny-replay: private CM5_REPLAY_CASES := six-deny six
+qualification-cm5-six-integrity-replay: private CM5_REPLAY_CASES := six-damage six-control
+qualification-cm5-six-integrity-replay: private CM5_SIX_PROOF := $(CURDIR)/docs/qualification/dec26/cm5-integrity
+qualification-cm5-six-deny-replay: private CM5_SIX_PROOF := $(CURDIR)/docs/qualification/dec26/cm5-six-deny
+CM5_SIX_PROOF ?= $(CURDIR)/docs/qualification/dec26/cm5-six-vmm
+qualification-cm5-six-replay qualification-cm5-six-integrity-replay: build-cm5-dispatch
+$(CM5_REPLAYS):
+	@set -eu; tmp=$$(mktemp -d); trap 'rm -rf -- "$$tmp"' EXIT; \
+	for case in $(CM5_REPLAY_CASES); do \
+		src="$(abspath $(CM5_SIX_PROOF))/$$case"; out="$$tmp/$$case"; mkdir "$$out"; \
+		cp "$$src"/console-*.json "$$src/result.json" "$$out/"; \
+		for name in 0 1 2 3 4 5 6 sel4-0 sel4-1 sel4-2 sel4-3 sel4-4 sel4-5; do \
+			gzip -dc "$$src/$$name.log.gz" >"$$out/$$name.log"; \
+		done; \
+		loss=0; case $$case in *-cut) loss=2; cp "$$src/cut.json" "$$out/";; esac; \
+		case $$case in six-control) (cd "$$out"; "$(abspath $(CM5_ARM_OUT))/check-dispatch" arm 0 timed);; six-vulkan*) (cd "$$out"; "$(abspath $(CM5_ARM_OUT))/check-dispatch" arm "$$loss");; esac; \
+	done; \
+	if test -n "$(filter qualification-cm5-six-icd-replay,$@)"; then \
+		$(MAKE) test-cm5-six-icd CM5_WORKER_SPLIT=1 CM5_ICD_CAPTURE="$$tmp/six-no-icd"; \
+		$(MAKE) test-cm5-six-icd-pair CM5_WORKER_SPLIT=1 CM5_SIX_CAPTURE="$$tmp"; \
+	elif test -n "$(filter qualification-cm5-six-sync-replay,$@)"; then \
+		$(MAKE) test-cm5-six-stale CM5_STALE_CAPTURE="$$tmp/six-stale"; \
+		$(MAKE) test-cm5-six-sync-pair CM5_SIX_CAPTURE="$$tmp"; \
+	elif test -n "$(filter qualification-cm5-six-rotate-replay,$@)"; then \
+		$(MAKE) test-cm5-six-withdraw CM5_WITHDRAW_CAPTURE="$$tmp/six-withdraw"; \
+		$(MAKE) test-cm5-six-rotate-pair CM5_SIX_CAPTURE="$$tmp"; \
+	elif test -n "$(filter qualification-cm5-six-crl-replay,$@)"; then \
+		$(MAKE) test-cm5-six-deny-receipts CM5_DENIED_CAPTURE="$$tmp/six-revoked"; \
+		$(MAKE) test-cm5-six-deny-pair CM5_SIX_CAPTURE="$$tmp" CM5_DENIAL_CASE=six-revoked; \
+	elif test -n "$(filter qualification-cm5-six-deny-replay,$@)"; then \
+		$(MAKE) test-cm5-six-deny-receipts CM5_DENIED_CAPTURE="$$tmp/six-deny"; \
+		$(MAKE) test-cm5-six-deny-pair CM5_SIX_CAPTURE="$$tmp"; \
+	elif test -n "$(filter qualification-cm5-six-integrity-replay,$@)"; then \
+		$(MAKE) test-cm5-six-damage CM5_DAMAGE_CAPTURE="$$tmp/six-damage"; \
+		$(MAKE) test-cm5-six-damage-pair CM5_SIX_CAPTURE="$$tmp"; \
+	else $(MAKE) test-cm5-six-receipts CM5_SIX_CAPTURE="$$tmp"; fi
+
+.PHONY: test-cm5-six-receipts
+test-cm5-six-receipts: export CM5_SIX_CAPTURE ?= $(abspath $(CM5_LAB))/arm
+test-cm5-six-receipts:
+	@set -eu; cases="replay_six reject_changed_receipts reject_invalid_credits reject_mixed_worker_schedules"; \
+	report=$$(cargo test --locked --offline -p xtask --test cm5_six -- --include-ignored --exact $$cases) || { printf '%s\n' "$$report"; exit 1; }; \
+	printf '%s\n' "$$report"; for name in $$cases; do printf '%s\n' "$$report" | grep -Fqx "test $$name ... ok"; done
+
+.PHONY: qualification-cm5-six-vmm
+qualification-cm5-six-vmm:
+	$(MAKE) test-cm5-arm CM5_ARM_CASE=six
+	$(MAKE) test-cm5-arm CM5_ARM_CASE=six-cut
+	$(MAKE) test-cm5-arm CM5_ARM_CASE=six-vulkan
+	$(MAKE) test-cm5-arm CM5_ARM_CASE=six-vulkan-cut
+	$(MAKE) test-cm5-six-receipts
+
+.PHONY: qualification-cm5-six-icd test-cm5-six-icd test-cm5-six-icd-pair record-cm5-six-icd
+qualification-cm5-six-icd:
+	$(MAKE) test-cm5-arm CM5_ARM_CASE=six-no-icd CM5_WORKER_SPLIT=1
+	$(MAKE) test-cm5-arm CM5_ARM_CASE=six-control CM5_WORKER_SPLIT=1
+	@set -e; for f in init pool mandelbrot.spv; do cmp "$(CM5_LAB)/arm/six-no-icd/$$f" "$(CM5_LAB)/arm/six-control/$$f"; done
+	$(MAKE) test-cm5-six-icd-pair CM5_WORKER_SPLIT=1
+
+record-cm5-six-icd: test-cm5-six-icd
+	@test -n "$$CM5_ICD_CAPTURE"
+	@printf '{"scenario":"six-no-icd","boots":7,"admitted":5,"maps":0,"passed":true}\n' | tee "$$CM5_ICD_CAPTURE/result.json"
+
+test-cm5-six-icd-pair: export CM5_SIX_CAPTURE ?= $(abspath $(CM5_LAB))/arm
+test-cm5-six-icd test-cm5-six-icd-pair:
+	@set -eu; name=replay_icd$(if $(filter test-cm5-six-icd-pair,$@),_pair); \
+	report=$$(cargo test --locked --offline -p xtask --test cm5_six -- --ignored --exact "$$name") || { printf '%s\n' "$$report"; exit 1; }; \
+	printf '%s\n' "$$report"; printf '%s\n' "$$report" | grep -Fqx "test $$name ... ok"
+
+.PHONY: test-cm5-six-damage test-cm5-six-damage-pair qualification-cm5-six-integrity record-cm5-six-damage
+test-cm5-six-damage-pair: export CM5_SIX_CAPTURE ?= $(abspath $(CM5_LAB))/arm
+test-cm5-six-damage test-cm5-six-damage-pair:
+	@set -eu; name=replay_damage$(if $(filter test-cm5-six-damage-pair,$@),_pair); \
+	report=$$(cargo test --locked --offline -p xtask --test cm5_six -- --ignored --exact "$$name") || { printf '%s\n' "$$report"; exit 1; }; \
+	printf '%s\n' "$$report"; printf '%s\n' "$$report" | grep -Fqx "test $$name ... ok"
+
+# Only publish after replaying the raw console captures. Keep historical
+# failures intact by using a separate directory for offline rechecks.
+record-cm5-six-damage: test-cm5-six-damage
+	@test -n "$$CM5_DAMAGE_CAPTURE"
+	@printf '{"scenario":"six-damage","boots":7,"rejected_slot":2,"passed":true}\n' | tee "$$CM5_DAMAGE_CAPTURE/result.json"
+
+.PHONY: qualification-cm5-six-schedule qualification-cm5-six-schedule-replay
+qualification-cm5-six-schedule:
+	$(MAKE) qualification-cm5-six-integrity CM5_WORKER_SPLIT=1
+
+qualification-cm5-six-schedule-replay:
+	$(MAKE) qualification-cm5-six-integrity-replay CM5_WORKER_SPLIT=1 CM5_SIX_PROOF="$(CURDIR)/docs/qualification/dec26/cm5-schedule"
+	$(MAKE) qualification-cm5-six-integrity-replay CM5_WORKER_SPLIT=1 CM5_SIX_PROOF="$(CURDIR)/docs/qualification/dec26/cm5-schedule/second"
+
+qualification-cm5-six-integrity:
+	$(MAKE) test-cm5-arm CM5_ARM_CASE=six-damage
+	$(MAKE) test-cm5-arm CM5_ARM_CASE=six-control
+	cmp "$(CM5_LAB)/arm/six-damage/pool" "$(CM5_LAB)/arm/six-control/pool"
+	cmp "$(CM5_LAB)/arm/six-damage/mandelbrot.spv" "$(CM5_LAB)/arm/six-control/mandelbrot.spv"
+	$(MAKE) test-cm5-six-damage-pair
+
+.PHONY: test-cm5-six-deny-receipts
+test-cm5-six-deny-receipts:
+	@set -eu; report=$$(cargo test --locked --offline -p xtask --test cm5_six -- --ignored --exact replay_denial) || { printf '%s\n' "$$report"; exit 1; }; \
+	printf '%s\n' "$$report"; printf '%s\n' "$$report" | grep -Fqx 'test replay_denial ... ok'
+
+.PHONY: qualification-cm5-six-disk test-cm5-disk-receipts qualification-cm5-six-disk-replay
+CM5_DISK_PROOF ?= $(CURDIR)/docs/qualification/dec26/cm5-arm-disk/six-disk
+CM5_DISK_RESULT := {"scenario":"six-disk","boots":21,"workers":6,"maps":[6,0,6],"passed":true}
+qualification-cm5-six-disk-replay:
+	@set -eu; src="$(abspath $(CM5_DISK_PROOF))"; \
+	printf '%s\n' '$(CM5_DISK_RESULT)' | cmp - "$$src/result.json"; \
+	tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; \
+	for phase in . cold recovery; do \
+		in="$$src/$$phase"; out="$$tmp/$$phase"; mkdir -p "$$out"; \
+		cp "$$in/inputs.sha256" "$$in/volumes" "$$out/"; \
+		for i in 0 1 2 3 4 5; do \
+			cp "$$in/console-$$i.json" "$$out/"; \
+			gzip -dc "$$in/sel4-$$i.log.gz" >"$$out/sel4-$$i.log"; \
+		done; \
+		for i in 0 1 2 3 4 5 6; do gzip -dc "$$in/$$i.log.gz" >"$$out/$$i.log"; done; \
+	done; \
+	CM5_DISK_CAPTURE="$$tmp" $(MAKE) test-cm5-disk-receipts
+
+qualification-cm5-six-disk:
+	$(MAKE) test-cm5-arm CM5_ARM_CASE=six-disk
+
+test-cm5-disk-receipts:
+	@set -eu; test -n "$$CM5_DISK_CAPTURE"; \
+	report=$$(cargo test --locked --offline -p xtask --test cm5_six -- --ignored --exact replay_disk) || { printf '%s\n' "$$report"; exit 1; }; \
+	printf '%s\n' "$$report"; printf '%s\n' "$$report" | grep -Fqx 'test replay_disk ... ok'
+
+.PHONY: qualification-cm5-six-sync test-cm5-six-stale test-cm5-six-sync-pair
+qualification-cm5-six-sync:
+	$(MAKE) test-cm5-arm CM5_ARM_CASE=six-stale
+	$(MAKE) test-cm5-arm CM5_ARM_CASE=six-sync
+	cmp "$(CM5_LAB)/arm/six-stale/pool" "$(CM5_LAB)/arm/six-sync/pool"
+	cmp "$(CM5_LAB)/arm/six-stale/init" "$(CM5_LAB)/arm/six-sync/init"
+	$(MAKE) test-cm5-six-sync-pair
+
+test-cm5-six-sync-pair: export CM5_SIX_CAPTURE ?= $(abspath $(CM5_LAB))/arm
+test-cm5-six-stale test-cm5-six-sync-pair:
+	@set -eu; name=$(if $(filter test-cm5-six-stale,$@),replay_stale,replay_sync_pair); \
+	report=$$(cargo test --locked --offline -p xtask --test cm5_six -- --ignored --exact "$$name") || { printf '%s\n' "$$report"; exit 1; }; \
+	printf '%s\n' "$$report"; printf '%s\n' "$$report" | grep -Fqx "test $$name ... ok"
+
+.PHONY: qualification-cm5-six-rotate test-cm5-six-withdraw test-cm5-six-rotate-pair
+qualification-cm5-six-rotate:
+	$(MAKE) test-cm5-arm CM5_ARM_CASE=six-withdraw
+	$(MAKE) test-cm5-arm CM5_ARM_CASE=six-refresh
+	cmp "$(CM5_LAB)/arm/six-withdraw/pool" "$(CM5_LAB)/arm/six-refresh/pool"
+	cmp "$(CM5_LAB)/arm/six-withdraw/init" "$(CM5_LAB)/arm/six-refresh/init"
+	$(MAKE) test-cm5-six-rotate-pair
+
+test-cm5-six-rotate-pair: export CM5_SIX_CAPTURE ?= $(abspath $(CM5_LAB))/arm
+test-cm5-six-withdraw test-cm5-six-rotate-pair:
+	@set -eu; name=$(if $(filter test-cm5-six-withdraw,$@),replay_withdraw,replay_rotate_pair); \
+	report=$$(cargo test --locked --offline -p xtask --test cm5_six -- --ignored --exact "$$name") || { printf '%s\n' "$$report"; exit 1; }; \
+	printf '%s\n' "$$report"; printf '%s\n' "$$report" | grep -Fqx "test $$name ... ok"
+
+.PHONY: qualification-cm5-six-crl
+qualification-cm5-six-crl:
+	$(MAKE) test-cm5-arm CM5_ARM_CASE=six-revoked
+	$(MAKE) test-cm5-arm CM5_ARM_CASE=six-current
+	cmp "$(CM5_LAB)/arm/six-revoked/pool" "$(CM5_LAB)/arm/six-current/pool"
+	cmp "$(CM5_LAB)/arm/six-revoked/init" "$(CM5_LAB)/arm/six-current/init"
+	$(MAKE) test-cm5-six-deny-pair CM5_DENIAL_CASE=six-revoked
+
+.PHONY: qualification-cm5-six-deny
+qualification-cm5-six-deny:
+	$(MAKE) test-cm5-arm CM5_ARM_CASE=six-deny
+	$(MAKE) test-cm5-arm CM5_ARM_CASE=six
+	cmp "$(CM5_LAB)/arm/six-deny/pool" "$(CM5_LAB)/arm/six/pool"
+	cmp "$(CM5_LAB)/arm/six-deny/init" "$(CM5_LAB)/arm/six/init"
+	$(MAKE) test-cm5-six-deny-pair
+
+.PHONY: test-cm5-six-deny-pair
+test-cm5-six-deny-pair: export CM5_DENIAL_CASE ?= six-deny
+test-cm5-six-deny-pair: export CM5_SIX_CAPTURE ?= $(abspath $(CM5_LAB))/arm
+test-cm5-six-deny-pair:
+	@set -eu; report=$$(cargo test --locked --offline -p xtask --test cm5_six -- --ignored --exact replay_denial_pair) || { printf '%s\n' "$$report"; exit 1; }; \
+	printf '%s\n' "$$report"; printf '%s\n' "$$report" | grep -Fqx 'test replay_denial_pair ... ok'
+
 test-cm5-arm: build-cm5-arm $(if $(CM5_ARM_FIELD),build-cm5-dispatch)
 	@set -eu; umask 077; dir="$(abspath $(CM5_ARM_OUT))"; kernel="$(abspath $(CM5_ARM_KERNEL))"; \
 	printf '%s  %s\n' 94e37ccd7694d894e0d21f3f7c2e964046c77ce1c9208e11aa62fc98eb621696 "$$kernel" | sha256sum -c -; \
@@ -985,7 +1345,9 @@ test-cm5-arm: build-cm5-arm $(if $(CM5_ARM_FIELD),build-cm5-dispatch)
 	for sub in dev proc sys keys lib/aarch64-linux-gnu; do mkdir -p "$$tmp/root/$$sub"; done; \
 	cp "$$dir/init" "$$dir/pool" "$$tmp/root/"; \
 	if test -n "$(CM5_ARM_FIELD)"; then \
-		spirv-as --target-env vulkan1.1 tools/cm5-pool/mandelbrot.spvasm -o "$$dir/mandelbrot.spv"; \
+		sed 's/^OpExecutionMode %main LocalSize 1 1 1$$/OpExecutionMode %main LocalSize $(CM5_FIELD_WIDTH) 1 1/' tools/cm5-pool/mandelbrot.spvasm >"$$dir/field.spvasm"; \
+		grep -Fxq "OpExecutionMode %main LocalSize $(CM5_FIELD_WIDTH) 1 1" "$$dir/field.spvasm"; \
+		spirv-as --target-env vulkan1.1 "$$dir/field.spvasm" -o "$$dir/mandelbrot.spv"; \
 		spirv-val --target-env vulkan1.1 "$$dir/mandelbrot.spv"; \
 		cp "$$dir/mandelbrot.spv" "$(CM5_ARM_SYSROOT)/usr/share/vulkan/icd.d/lvp_icd.json" "$$tmp/root/"; \
 	fi; \
@@ -1006,68 +1368,158 @@ test-cm5-arm: build-cm5-arm $(if $(CM5_ARM_FIELD),build-cm5-dispatch)
 	fi; \
 	cd "$$tmp"; ln -s aarch64-linux-gnu/ld-linux-aarch64.so.1 root/lib/ld-linux-aarch64.so.1; \
 	openssl req -x509 -newkey ed25519 -nodes -days 1 -subj /CN=pool-test -keyout ca.key -out root/keys/ca.pem; \
-	set --; for i in $(if $(CM5_SEL4),0 1 3 4 5 6 2,0 1 2 3 4 5 6); do \
+	if test -n "$(CM5_ARM_CRL)"; then \
+		: >index; echo 10 >number; \
+		printf '%s\n' '[ca]' 'default_ca=job' '[job]' 'database=index' 'certificate=root/keys/ca.pem' \
+			'private_key=ca.key' 'crlnumber=number' 'default_md=default' 'default_crl_days=1' >ca.cnf; \
+		make_list() { openssl ca -config ca.cnf -gencrl -out list.pem; \
+			openssl crl -in list.pem -noout -verify -CAfile root/keys/ca.pem -crlnumber; \
+			openssl crl -in list.pem -outform DER -out "$$1"; }; \
+		make_list old.der; \
+		openssl req -new -newkey ed25519 -nodes -subj /CN=worker-2.cm5 -keyout two.key -out request; \
+		printf 'subjectAltName=DNS:worker-2.cm5\nbasicConstraints=critical,CA:FALSE\n' >ext; \
+		openssl x509 -req -days 1 -CA root/keys/ca.pem -CAkey ca.key -CAcreateserial -in request -extfile ext -out two.pem; \
+		openssl verify -verify_hostname worker-2.cm5 -CAfile root/keys/ca.pem -CRLfile list.pem -crl_check two.pem; \
+		if test -n "$(filter six-revoked six-withdraw,$(CM5_ARM_CASE))"; then openssl ca -config ca.cnf -revoke two.pem; fi; \
+		make_list new.der; \
+		rc=0; LC_ALL=C openssl verify -CAfile root/keys/ca.pem -CRLfile list.pem -crl_check two.pem >verify.log 2>&1 || rc=$$?; \
+		cat verify.log; if test -n "$(filter six-revoked six-withdraw,$(CM5_ARM_CASE))"; then test $$rc = 2; grep -q 'error 23 .*certificate revoked' verify.log; else test $$rc = 0; fi; \
+		if test -n "$(CM5_ARM_SYNC)"; then make_list final.der; fi; \
+	fi; \
+	is_vmm() { test -n "$$b" && { test "$$1" = 2 || { test -n "$(CM5_SIX)" && test "$$1" != 6; }; }; }; \
+	set --; for i in $(if $(CM5_SIX),6 0 1 2 3 4 5,$(if $(CM5_SEL4),0 1 3 4 5 6 2,0 1 2 3 4 5 6)); do \
 		id=worker-$$i; if test $$i = 6; then id=coordinator; fi; echo $$i >root/role; \
-		openssl req -new -newkey ed25519 -nodes -subj "/CN=$$id.cm5" -keyout root/keys/key.pem -out request; \
-		printf 'subjectAltName=DNS:%s.cm5\nbasicConstraints=critical,CA:FALSE\n' "$$id" >ext; \
-		openssl x509 -req -days 1 -CA root/keys/ca.pem -CAkey ca.key -CAcreateserial -in request -extfile ext -out root/keys/cert.pem; \
-		image=root; \
+		if test "$(CM5_ARM_CASE)" = six-deny && test $$i = 2; then id=worker-3; fi; \
+		if test -n "$(CM5_ARM_SYNC)"; then \
+			cp old.der root/keys/current.der; rm -f root/keys/next.der; \
+			if test $$i = 6; then cp new.der root/keys/current.der; cp final.der root/keys/next.der; fi; \
+			if test "$(CM5_ARM_CASE)" = six-stale && test $$i = 2; then cp final.der root/keys/current.der; fi; \
+		elif test -n "$(CM5_ARM_ROTATE)"; then \
+			cp old.der root/keys/current.der; rm -f root/keys/next.der; \
+			if test $$i = 6; then cp new.der root/keys/next.der; fi; \
+		elif test -n "$(CM5_ARM_CRL)"; then \
+			cp new.der root/keys/current.der; \
+			if test "$(CM5_ARM_CASE)" = six-revoked && test $$i = 2; then cp old.der root/keys/current.der; fi; \
+		fi; \
+		if test -n "$(CM5_ARM_CRL)" && test $$i = 2; then \
+			cp two.key root/keys/key.pem; cp two.pem root/keys/cert.pem; \
+		else \
+			openssl req -new -newkey ed25519 -nodes -subj "/CN=$$id.cm5" -keyout root/keys/key.pem -out request; \
+			printf 'subjectAltName=DNS:%s.cm5\nbasicConstraints=critical,CA:FALSE\n' "$$id" >ext; \
+			openssl x509 -req -days 1 -CA root/keys/ca.pem -CAkey ca.key -CAcreateserial -in request -extfile ext -out root/keys/cert.pem; \
+		fi; \
+		image=root; if test -n "$(CM5_SIX)" && test $$i = 6; then cp root/keys/cert.pem server.pem; fi; \
 		if test -n "$(CM5_MIXED)"; then \
 			case $$i in 1|3|5|6) image=x86; cp -r root/keys root/role root/dev root/proc root/sys x86/;; esac; \
 			if test $$i = 6; then cp "$$dir/pins" x86/; fi; \
 			if test $$i = 0; then cp root/pool root/wrong; printf X >>root/wrong; fi; \
 		fi; \
-		if test -n "$$b" && test $$i = 2; then \
+		if is_vmm "$$i"; then \
 			date +%s >root/epoch; \
-			openssl verify -attime "$$(cat root/epoch)" -CAfile root/keys/ca.pem x86/keys/cert.pem root/keys/cert.pem; \
+			openssl verify -attime "$$(cat root/epoch)" -CAfile root/keys/ca.pem $(if $(CM5_SIX),server.pem,x86/keys/cert.pem) root/keys/cert.pem; \
 		fi; \
+		if test "$(CM5_ARM_CASE)" = six-no-icd && test $$i = 2; then mv root/lvp_icd.json held.json; fi; \
 		(cd "$$image"; find . -print | cpio --quiet -o -H newc --owner=0:0) >"$$i.cpio"; \
-		if test -n "$$b" && test $$i = 2; then \
+		if test -n "$(CM5_ARM_DISK)" && test $$i = 6; then \
+			cp final.der root/keys/current.der; \
+			(cd root; find . -print | cpio --quiet -o -H newc --owner=0:0) >recovery.cpio; \
+		fi; \
+		if is_vmm "$$i"; then \
+			if test -n "$(filter six-no-icd six-control,$(CM5_ARM_CASE))"; then \
+				cpio --quiet -it <"$$i.cpio" >members; expected=1; \
+				if test "$(CM5_ARM_CASE)" = six-no-icd && test $$i = 2; then \
+					mv held.json root/lvp_icd.json; expected=0; \
+				fi; \
+				test "$$(grep -Fxc lvp_icd.json members)" = "$$expected"; \
+				printf 'CM5_ICD slot=%s manifests=%s\n' "$$i" "$$expected"; \
+			fi; \
 			rm root/epoch; \
 			if test -n "$(CM5_ARM_FIELD)"; then \
-				gzip -n -1 2.cpio; mv 2.cpio.gz 2.cpio; \
+				gzip -n -1 $$i.cpio; mv $$i.cpio.gz $$i.cpio; \
 				rootfs='rootfstype=ramfs '; \
 				size=83886080; dtb=b1e6eef9fa439028f6f131e4741febf7ab43e7ca163af13add6547ea29924795; \
 			else \
 				rootfs=''; \
 				size=16777216; dtb=be81d5e202b3b0cb4544d87ed827026bd22e158360a9ac43a410ade279828253; \
 			fi; \
-			test $$(stat -c %s 2.cpio) -le $$size; truncate -s "$$size" 2.cpio; \
-			cp 2.cpio "$$b/worker.cpio"; digest=$$(sha256sum 2.cpio | cut -d' ' -f1); \
-			sed "s|@DIR@|_build/$${b##*/}|g;s/@ID@/$${b##*/}/;s/@DIGEST@/$$digest/;s/@DTB@/$$dtb/;s/@ROOTFS@/$$rootfs/" \
+			test $$(stat -c %s $$i.cpio) -le $$size; truncate -s "$$size" $$i.cpio; \
+			mkdir -p "$$b/$$i"; cp $$i.cpio "$$b/$$i/worker.cpio"; digest=$$(sha256sum $$i.cpio | cut -d' ' -f1); \
+			sed "s|@DIR@|_build/$${b##*/}/$$i|g;s/@ID@/$${b##*/}/;s/@DIGEST@/$$digest/;s/@DTB@/$$dtb/;s/@ROOTFS@/$$rootfs/" \
 				"$(CURDIR)/tools/cm5-pool/worker.toml.in" >"$$profile"; \
-			cp "$$profile" "$$dir/worker.toml"; \
-			$(MAKE) -C "$(CURDIR)" build BOARD=qemu_virt_aarch64 BUILD_DIR="$$b" GUEST_PROFILE="$${profile##*/}"; \
+			cp "$$profile" "$$dir/worker$(if $(CM5_SIX),-$$i).toml"; \
+			$(MAKE) -C "$(CURDIR)" build BOARD=qemu_virt_aarch64 BUILD_DIR="$$b/$$i" GUEST_PROFILE="$${profile##*/}"; \
 		fi; \
 		rm -f root/wrong; \
-		listen=on; if test -n "$$b" && test $$i = 2; then listen=off; fi; \
+		listen=on; if is_vmm "$$i"; then listen=off; fi; \
 		if test $$i != 6; then set -- "$$@" -netdev stream,id=n$$i,server=$$listen,addr.type=unix,addr.path=$$tmp/n$$i \
 			-device $$nic,netdev=n$$i,mac=52:54:00:21:00:0$$((i+1)); fi; \
 	done; \
+	if test -n "$(CM5_ARM_DISK)"; then \
+		for i in 0 1 2 3 4 5; do \
+			volume="$$tmp/worker-$$i.raw"; truncate -s 16M "$$volume"; \
+			mke2fs -q -t ext4 -b 4096 -O ^has_journal -E lazy_itable_init=0 "$$volume"; \
+			d="/worker-$$i"; { echo "mkdir $$d"; echo "set_inode_field $$d mode 040700"; \
+				for f in local.der received.der; do echo "write old.der $$d/$$f"; \
+					echo "set_inode_field $$d/$$f mode 0100600"; echo "set_inode_field $$d/$$f uid 0"; done; \
+				echo "set_inode_field $$d uid 0"; } | debugfs -w -f - "$$volume"; \
+		done; \
+	fi; \
+	launch_pool() { \
+	if test -n "$(CM5_ARM_DISK)"; then \
+		(cd "$$b"; sha256sum [0-5]/agentos.img) >"$$dir/inputs.sha256"; \
+		sha256sum 6.cpio old.der new.der final.der >>"$$dir/inputs.sha256"; \
+	fi; \
 	epoch=$$(date +%s); : >"$$dir/6.log"; \
-	for i in $(if $(CM5_SEL4),2 6 0 1 3 4 5,6 0 1 2 3 4 5); do \
+	if test -n "$(strip $(CM5_QEMU_CPUS))"; then \
+		slot=0; for mask in $(CM5_QEMU_CPUS); do \
+			taskset -c "$$mask" true; echo "$$mask" >"$$tmp/cpus-$$slot"; slot=$$((slot+1)); \
+		done; \
+	fi; \
+	for i in $(if $(CM5_SIX),2 0 1 3 4 5 6,$(if $(CM5_SEL4),2 6 0 1 3 4 5,6 0 1 2 3 4 5)); do \
+		pin=""; if test -f "$$tmp/cpus-$$i"; then \
+			pin="taskset -c $$(cat "$$tmp/cpus-$$i")"; echo "CM5 QEMU $$i $$pin"; \
+		fi; \
 		emu=qemu-system-aarch64; machine=virt,gic-version=3; cpu=cortex-a76; console=ttyAMA0; k=$$kernel; card=virtio-net-device; \
-		if test -n "$$b" && test $$i = 2; then \
-			qemu-system-aarch64 -accel tcg -machine virt,virtualization=on,highmem=off,secure=off -cpu cortex-a57 -m 2G -smp 1 -display none -monitor none -serial stdio -global virtio-mmio.force-legacy=off \
-				-chardev socket,id=cc,path=$$tmp/cc,server=on,wait=off -device virtio-serial-device,bus=virtio-mmio-bus.2,id=vser0 -device virtserialport,bus=vser0.0,chardev=cc,name=cc.0,nr=1 \
-				-device loader,file=$$b/loader.elf,cpu-num=0 -device loader,file=$$b/agentos.img,addr=0x48000000 \
-				-netdev stream,id=w,server=on,addr.type=unix,addr.path=$$tmp/n2 -device virtio-net-device,netdev=w,bus=virtio-mmio-bus.16,mac=02:00:00:00:00:03,ctrl_vq=off,mq=off \
-				-drive file=$(CURDIR)/_build/guest-images/ubuntu-26.04-aarch64.iso,if=none,readonly=on,format=raw,id=blk -device virtio-blk-device,drive=blk,bus=virtio-mmio-bus.8 >"$$dir/sel4.log" 2>&1 & \
-			selpid=$$!; jobs="$$selpid $$jobs"; ticks=0; \
-			until grep -Fq 'guest_vmm|INFO: starting guest at' "$$dir/sel4.log"; do \
+		if is_vmm "$$i"; then \
+			disk="file=$(CURDIR)/_build/guest-images/ubuntu-26.04-aarch64.iso,if=none,readonly=on,format=raw,id=blk"; \
+			if test -n "$(CM5_ARM_DISK)"; then disk="file=$$tmp/worker-$$i.raw,if=none,format=raw,id=blk"; fi; \
+			$$pin qemu-system-aarch64 -accel tcg -machine virt,virtualization=on,highmem=off,secure=off -cpu cortex-a57 -m 2G -smp 1 -display none -monitor none -serial stdio -global virtio-mmio.force-legacy=off \
+				-chardev socket,id=cc,path=$$tmp/cc$$i,server=on,wait=off -device virtio-serial-device,bus=virtio-mmio-bus.2,id=vser0 -device virtserialport,bus=vser0.0,chardev=cc,name=cc.0,nr=1 \
+				-device loader,file=$$b/$$i/loader.elf,cpu-num=0 -device loader,file=$$b/$$i/agentos.img,addr=0x48000000 \
+				-netdev stream,id=w,server=on,addr.type=unix,addr.path=$$tmp/n$$i -device virtio-net-device,netdev=w,bus=virtio-mmio-bus.16,mac=02:00:00:00:00:03,ctrl_vq=off,mq=off \
+				-drive "$$disk" -device virtio-blk-device,drive=blk,bus=virtio-mmio-bus.8 >"$$dir/sel4$(if $(CM5_SIX),-$$i).log" 2>&1 & \
+			selpid=$$!; jobs="$$jobs $$selpid"; echo "$$i" >"$$tmp/slot-$$selpid"; ticks=0; \
+			if test -n "$(CM5_SIX)"; then continue; fi; \
+			until grep -Fq 'guest_vmm|INFO: starting guest at' "$$dir/sel4$(if $(CM5_SIX),-$$i).log"; do \
 				ticks=$$((ticks+1)); test $$ticks -lt 600; kill -0 "$$selpid"; sleep .1; \
 			done; \
 			if test -n "$(CM5_ARM_FIELD)"; then \
-				ticks=0; until grep -Fq 'VMM output delivered to frontend queue' "$$dir/sel4.log"; do \
+				ticks=0; until grep -Fq 'VMM output delivered to frontend queue' "$$dir/sel4$(if $(CM5_SIX),-$$i).log"; do \
 					ticks=$$((ticks+1)); test $$ticks -lt 600; kill -0 "$$selpid"; sleep .1; \
 				done; \
 			fi; continue; \
+		fi; \
+		if test -n "$(CM5_SIX)"; then \
+			if test "$(CM5_WORKER_SPLIT)" = 1; then \
+				ticks=0; for slot in 0 1 2 3 4 5; do \
+					until grep -Fq 'guest_vmm|INFO: starting guest at' "$$dir/sel4-$$slot.log"; do \
+						ticks=$$((ticks+1)); test $$ticks -lt 600 || { echo "worker $$slot missed guest entry" >&2; exit 1; }; \
+						sleep .1; \
+					done; \
+				done; \
+				printf 'CM5 guest entry before coordinator, polls=%s\n' "$$ticks"; \
+			fi; \
+			for slot in 0 1 2 3 4 5; do \
+				ticks=0; until test -S "$$tmp/n$$slot"; do \
+					ticks=$$((ticks+1)); test $$ticks -lt 900; sleep .1; \
+				done; \
+			done; \
 		fi; \
 		if test -n "$(CM5_MIXED)"; then case $$i in 1|3|5|6) \
 			emu=qemu-system-x86_64; machine=q35; cpu=max; console=ttyS0; k=$$xkernel; card=virtio-net-pci;; esac; fi; \
 		if test $$i != 6; then set -- -netdev stream,id=w,server=off,addr.type=unix,addr.path=$$tmp/n$$i \
 			-device $$card,netdev=w,mac=52:54:00:22:00:0$$((i+1)); fi; \
-		timeout -k 5 120 $$emu -machine $$machine -cpu $$cpu -accel tcg \
+		timeout -k 5 $(if $(CM5_SIX),210,120) $$pin $$emu -machine $$machine -cpu $$cpu -accel tcg \
 			-smp 4 -m $(if $(CM5_ARM_FIELD),1024M,512M) -nodefaults -display none -serial stdio -no-reboot -kernel "$$k" -initrd "$$i.cpio" \
 			-append "console=$$console rdinit=/init panic=-1 quiet softlockup_all_cpu_backtrace=1 cm5_epoch=$$epoch" "$$@" >"$$dir/$$i.log" 2>&1 & \
 		pid=$$!; jobs="$$jobs $$pid"; \
@@ -1075,9 +1527,9 @@ test-cm5-arm: build-cm5-arm $(if $(CM5_ARM_FIELD),build-cm5-dispatch)
 			ticks=0; while ! grep -q '"port":5306' "$$dir/6.log"; do \
 				ticks=$$((ticks+1)); test $$ticks -lt 600; kill -0 "$$pid" || exit 1; sleep .1; \
 			done; \
-			if test -n "$(and $(CM5_SEL4),$(CM5_ARM_FIELD))"; then \
+			if test -n "$(and $(CM5_MIXED),$(CM5_SEL4),$(CM5_ARM_FIELD))"; then \
 				ticks=0; until grep -q '^joined 2 after map 0' "$$dir/6.log"; do \
-					if grep -q '^CM5_EXIT ' "$$dir/6.log" || grep -Fq 'guest_vmm|INFO: Stopped guest' "$$dir/sel4.log"; then break 2; fi; \
+					if grep -q '^CM5_EXIT ' "$$dir/6.log" || grep -Fq 'guest_vmm|INFO: Stopped guest' "$$dir/sel4$(if $(CM5_SIX),-$$i).log"; then break 2; fi; \
 					ticks=$$((ticks+1)); test $$ticks -lt 350; kill -0 "$$pid" "$$selpid"; sleep .1; \
 				done; \
 			fi; \
@@ -1086,9 +1538,10 @@ test-cm5-arm: build-cm5-arm $(if $(CM5_ARM_FIELD),build-cm5-dispatch)
 	if test -n "$(CM5_SEL4)"; then test -n "$$selpid"; fi; \
 	set -- $$jobs; while test "$$#" -gt 0; do \
 		pid=$$1; shift; \
-		if test "$$pid" = "$$selpid"; then \
-			marker='guest_vmm|INFO: Stopped guest'; source="$$dir/sel4.log"; \
-			if test -n "$(CM5_BOARD_LOSS)"; then \
+		if test -f "$$tmp/slot-$$pid"; then \
+			i=$$(cat "$$tmp/slot-$$pid"); \
+			marker='guest_vmm|INFO: Stopped guest'; source="$$dir/sel4$(if $(CM5_SIX),-$$i).log"; \
+			if test -n "$(CM5_BOARD_LOSS)" && test "$$i" = 2; then \
 				source="$$dir/6.log"; marker='CM5_PENDING 2 5 2732 2752 23'; \
 				cut='cut slot 2 map 5 offset 2732 after 2732 of 5464 bytes'; \
 				if test -n "$(CM5_ARM_FIELD)"; then \
@@ -1097,32 +1550,71 @@ test-cm5-arm: build-cm5-arm $(if $(CM5_ARM_FIELD),build-cm5-dispatch)
 				fi; \
 			fi; \
 			ticks=0; until grep -Fq "$$marker" "$$source"; do \
-				ticks=$$((ticks+1)); if test $$ticks -ge 900 || grep -Eq '^CM5_EXIT [1-9]' "$$dir/6.log"; then break; fi; \
+				ticks=$$((ticks+1)); if test $$ticks -ge $(if $(CM5_SIX),1500,900) || { test "$$phase" != cold && test -z "$(filter six-damage six-no-icd six-revoked six-withdraw six-stale,$(CM5_ARM_CASE))" && grep -Eq '^CM5_EXIT [1-9]' "$$dir/6.log"; }; then break; fi; \
 				kill -0 "$$pid"; sleep .1; \
 			done; \
-			timeout 10 "$(CURDIR)/_build/tools/agentctl/agentctl" --socket "$$tmp/cc" log-stream 0 0 >"$$dir/console.json"; \
-			jq -er .data_hex "$$dir/console.json" | xxd -r -p >"$$dir/2.log"; \
-			test $$ticks -lt 900; grep -Fq "$$marker" "$$source"; \
-			if test -n "$(CM5_BOARD_LOSS)"; then \
+			timeout 10 "$(CURDIR)/_build/tools/agentctl/agentctl" --socket "$$tmp/cc$$i" log-stream 0 0 >"$$dir/console$(if $(CM5_SIX),-$$i).json"; \
+			jq -er .data_hex "$$dir/console$(if $(CM5_SIX),-$$i).json" | xxd -r -p >"$$dir/$$i.log"; \
+			test $$ticks -lt $(if $(CM5_SIX),1500,900); grep -Fq "$$marker" "$$source"; \
+			if test -n "$(CM5_BOARD_LOSS)" && test "$$i" = 2; then \
 				grep -q "^$$cut" "$$dir/2.log"; \
 				grep -q '^CM5_WAIT_BOARD_LOSS' "$$dir/2.log"; \
 				kill -KILL "$$pid"; rc=0; wait "$$pid" || rc=$$?; jobs="$$*"; \
 				printf '{"slot":2,"signal":"SIGKILL","status":%s}\n' "$$rc" >"$$dir/cut.json"; \
-				test "$$rc" = 137; ! grep -Fq 'guest_vmm|INFO: Stopped guest' "$$dir/sel4.log" || exit 1; \
+				test "$$rc" = 137; ! grep -Fq 'guest_vmm|INFO: Stopped guest' "$$dir/sel4$(if $(CM5_SIX),-$$i).log" || exit 1; \
 			else kill "$$pid"; wait "$$pid" || :; jobs="$$*"; fi; \
-			for marker in '[rt] pd started ok' 'emulated virtio-net: attached to net_virt' \
+			for marker in 'guest_vmm|INFO: starting guest at' '[rt] pd started ok' 'emulated virtio-net: attached to net_virt' \
 				'guest DRIVER_OK virq 50 MAC 02:00:00:00:00:03' 'HOST_TX: QEMU bus.16 completion observed' \
 				'frame(s) from net_virt' 'VMM output delivered to frontend queue'; do \
-				grep -Fq "$$marker" "$$dir/sel4.log"; \
+				grep -Fq "$$marker" "$$dir/sel4$(if $(CM5_SIX),-$$i).log"; \
 			done; \
 		else jobs="$$*"; wait "$$pid"; fi; \
 	done; \
+	}; \
+	phase=first; launch_pool "$$@"; \
+	if test -n "$(CM5_ARM_DISK)"; then \
+		verify_volumes() { \
+			for i in 0 1 2 3 4 5; do \
+				volume="$$tmp/worker-$$i.raw"; e2fsck -fn "$$volume"; \
+				for f in local received; do \
+					expected=old.der; if test "$$f" = received; then expected=final.der; fi; \
+					debugfs -R "cat /worker-$$i/$$f.der" "$$volume" >readback; cmp readback "$$expected"; \
+					printf '%s %s ' "$$i" "$$f" >>"$$dir/volumes"; sha256sum readback | cut -d' ' -f1 >>"$$dir/volumes"; \
+				done; \
+			done; \
+		}; \
+		verify_volumes; first=$$dir; dir="$$first/cold"; mkdir "$$dir"; \
+		phase=cold; launch_pool "$$@"; verify_volumes; \
+		mv recovery.cpio 6.cpio; dir="$$first/recovery"; mkdir "$$dir"; \
+		phase=recovery; launch_pool "$$@"; verify_volumes; dir=$$first; \
+		CM5_DISK_CAPTURE="$$dir" $(MAKE) -C "$(CURDIR)" test-cm5-disk-receipts; \
+		printf '%s\n' '$(CM5_DISK_RESULT)' | tee "$$dir/result.json"; exit 0; \
+	fi; \
+	if test "$(CM5_ARM_CASE)" = six-stale; then \
+		CM5_STALE_CAPTURE="$$dir" $(MAKE) -C "$(CURDIR)" test-cm5-six-stale; \
+		printf '{"scenario":"six-stale","boots":7,"admitted":6,"maps":0,"passed":true}\n' | tee "$$dir/result.json"; exit 0; \
+	fi; \
+	if test "$(CM5_ARM_CASE)" = six-withdraw; then \
+		CM5_WITHDRAW_CAPTURE="$$dir" $(MAKE) -C "$(CURDIR)" test-cm5-six-withdraw; \
+		printf '{"scenario":"six-withdraw","boots":7,"admitted":6,"maps":0,"passed":true}\n' | tee "$$dir/result.json"; exit 0; \
+	fi; \
+	if test "$(CM5_ARM_CASE)" = six-no-icd; then \
+		CM5_ICD_CAPTURE="$$dir" $(MAKE) -C "$(CURDIR)" record-cm5-six-icd; exit 0; \
+	fi; \
+	if test "$(CM5_ARM_CASE)" = six-damage; then \
+		CM5_DAMAGE_CAPTURE="$$dir" $(MAKE) -C "$(CURDIR)" record-cm5-six-damage; exit 0; \
+	fi; \
+	if test -n "$(filter six-deny six-revoked,$(CM5_ARM_CASE))"; then \
+		CM5_DENIED_CAPTURE="$$dir" $(MAKE) -C "$(CURDIR)" test-cm5-six-deny-receipts; \
+		printf '{"scenario":"$(CM5_ARM_CASE)","boots":7,"admitted":5,"maps":0,"passed":true}\n' | tee "$$dir/result.json"; exit 0; \
+	fi; \
 	cd "$$dir"; for i in 0 1 2 3 4 5 6; do \
 		grep -q "^CM5_BOOT $$i " "$$i.log"; \
+		if test -n "$(CM5_SIX)"; then test "$$(grep -c '^CM5_LINKS_READY' "$$i.log")" = 1; fi; \
 		if test -n "$(CM5_BOARD_LOSS)" && test "$$i" = 2; then \
 			if grep -q '^CM5_EXIT' 2.log; then exit 1; fi; \
 		else grep -Eq '^CM5_EXIT 0[[:space:]]*$$' "$$i.log"; fi; \
-		if test -n "$(CM5_SEL4)" && test "$$i" = 2; then continue; fi; \
+		if is_vmm "$$i"; then grep -q '^CM5_ARCH aarch64' "$$i.log"; grep -Fq "CM5_LINK eth0 10.90.$$((i+1)).2" "$$i.log"; continue; fi; \
 		if grep -Eq 'Kernel panic|BUG: soft lockup|Oops:' "$$i.log" || \
 		   test "$$(grep -c '^CM5_EXIT ' "$$i.log")" != 1 || \
 		   ! sed -n '/^CM5_EXIT 0/,$$p' "$$i.log" | grep -Eq '^\[[ 0-9.]+\] reboot: Power down[[:space:]]*$$'; then \
@@ -1146,7 +1638,7 @@ test-cm5-arm: build-cm5-arm $(if $(CM5_ARM_FIELD),build-cm5-dispatch)
 		grep -q "^CM5_ATTEMPT wrong-binary" 0.log; test "$$(grep -c "^reject binary" 6.log)" = 1; expected=2; \
 	fi; \
 	if test -n "$(CM5_ARM_FIELD)"; then \
-		./check-dispatch $(if $(CM5_MIXED),mixed,arm) $(CM5_DISPATCH_CASE); \
+		./check-dispatch $(if $(CM5_MIXED),mixed,arm) $(CM5_DISPATCH_CASE) timed; \
 		grep -h "^CM5_DISPATCH " [0-5].log | tr -d "\r" >dispatch.log; \
 		for i in $$(seq 0 23); do \
 			test "$$(grep -cx "CM5_DISPATCH 2 $$((i*8192)) 8192 0" dispatch.log)" = 1; \
@@ -1216,6 +1708,21 @@ test-cm5-link-ranges:
 		tools/cm5-pool/test_link_ranges.c -o "$(BUILD_TMP_DIR)/test-link-ranges"
 	timeout -k 2 15 "$(BUILD_TMP_DIR)/test-link-ranges"
 
+.PHONY: qualification-cm5-native-quorum-replay
+qualification-cm5-native-quorum-replay:
+	@set -eu; work=$$(mktemp -d); trap 'rm -rf -- "$$work"' EXIT; \
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror $(CM5_REPLAY_FLAGS) -DCM5_RANGE_PROBE -DCM5_ETHERNET -DCM5_AUTH \
+		-idirafter kernel/agentos-root-task/include tools/cm5-pool/test_native_pool.c -lcrypto -o "$$work/run"; \
+	tar -xzf docs/qualification/dec27/cm5-native-permit/dispatch.tar.gz -C "$$work"; \
+	cd "$$work"; timeout -k 2 15 ./run --verify normal; \
+	cp public-1.bin public-0.bin; rc=0; timeout -k 2 15 ./run --verify normal 2>denial || rc=$$?; \
+	test "$$rc" = 1; cat denial; grep -q 'link_valid' denial; \
+	printf '{"native_tiles_verified":144,"substituted_key_rejected":true}\n'
+
+.PHONY: qualification-cm5-native-quorum
+qualification-cm5-native-quorum:
+	$(MAKE) qualification-cm5-native-auth CM5_NATIVE_QUORUM=1
+
 .PHONY: qualification-cm5-native-auth
 qualification-cm5-native-auth:
 	$(MAKE) qualification-cm5-native-ethernet CM5_AUTH=1
@@ -1262,6 +1769,13 @@ test-cm5-native-pool:
 		); export CM5_CRL="$$keys/live.der"; \
 	fi; \
 	sha256sum gateway run "$(CM5_NATIVE_BOARD)/loader.elf" "$(CM5_NATIVE_BOARD)/agentos.img" >images.sha256; \
+	if test -n "$(CM5_NATIVE_QUORUM)"; then \
+		test -n "$(CM5_AUTH)"; export CM5_KEYS="$$keys" CM5_TEST_LAB="$$PWD" CM5_TEST_BOARD="$(CM5_NATIVE_BOARD)"; \
+		export CM5_TEST_CTL=$$(command -v etcdctl); \
+		(cd "$(CURDIR)"; timeout -k 10 300 cargo test -p xtask --lib -- --exact --ignored --nocapture cmd_test::qualification::quorum::cm5::native_start) >quorum.log 2>&1 || { cat quorum.log; exit 1; }; \
+		cat quorum.log; grep -Fq "test result: ok. 1 passed; 0 failed" quorum.log; \
+		sha256sum -c images.sha256; exit 0; \
+	fi; \
 	for mode in normal $(if $(CM5_NET_PROBE),,loss $(if $(CM5_AUTH),unacked requests padding)); do \
 		mkdir -p "$$mode"; printf '{"case":"%s","passed":false}\n' "$$mode" >"$$mode/result.json"; \
 		(cd "$$mode"; ../run "$$keys" "$(CM5_NATIVE_BOARD)" "$$mode" >result.tmp; mv result.tmp result.json; cat result.json); \

@@ -1,0 +1,5 @@
+#516 base 204d67a8. Give worker 2 a valid matching certificate and
+an older signed CRL. Require coordinator rejection specifically for
+revocation, five other joins, no map and all seven shutdowns. Repeat
+with fresh current credentials, identical binaries and six verified
+workers. Require distinct boot IDs and reject altered receipts.

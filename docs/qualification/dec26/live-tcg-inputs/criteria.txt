@@ -1,0 +1,10 @@
+Issue 556. Use the live input series at 591a79fa as the control.
+Keep source, Buildroot, held writes, management workload, disk checks,
+CPU mask 0-15 and guest reservations unchanged. Change only the
+receiver accelerator option from tcg to tcg,thread=single. Use the
+existing opt-in lab flag. Compare runner and resource input hashes,
+withdrawal order, hardware profile and guest schedule first. Require
+fresh storage/network/storage trials, normal replay and independent
+offline replay, grants and refusals, clock, disk, TCP integrity and
+all original deadlines including the exclusive five-second callback.
+Preserve failed runs and do not infer causation from one series.

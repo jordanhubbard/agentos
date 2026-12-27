@@ -1,0 +1,141 @@
+gcc -fsanitize=undefined -fno-sanitize-recover=all -std=c11 -O2 -Wall -Wextra -Werror -shared -fPIC tests/platform/epoch_provider.c -lcrypto -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/release09/stall545/ubsan-only/epoch-provider.so
+gcc -fsanitize=undefined -fno-sanitize-recover=all -std=c11 -O2 -Wall -Wextra -Werror -pthread tests/platform/epoch_probe.c -lnbd -lcrypto -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/release09/stall545/ubsan-only/epoch-probe
+gcc -fsanitize=undefined -fno-sanitize-recover=all -std=c11 -O2 -Wall -Wextra -Werror -shared -fPIC -pthread -DAOS_LIVE_REPLICA tests/platform/epoch_provider.c -lnbd -lcrypto -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/release09/stall545/ubsan-only/remote-provider.so
+gcc -fsanitize=undefined -fno-sanitize-recover=all -std=c11 -O2 -Wall -Wextra -Werror -shared -fPIC tests/platform/epoch_late_filter.c -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/release09/stall545/ubsan-only/epoch-late.so
+gcc -fsanitize=undefined -fno-sanitize-recover=all -std=c11 -O2 -Wall -Wextra -Werror tests/platform/test_epoch_replica.c -lnbd -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/release09/stall545/ubsan-only/test-epoch-replica
+nbdkit: aos-epoch[1]: error: backing write failed: Bad file descriptor
+nbdkit: aos-epoch[2]: error: unresolved replica write
+nbdkit: aos-epoch[2]: error: unresolved replica write
+nbdkit: aos-epoch[2]: error: unresolved replica write
+fenced peer=941579 offset=1024 count=512
+nbdkit: aos-epoch[3]: error: unresolved replica write
+{"mode":"local","read_denied":1,"flush_denied":1,"write_denied":1,"open_denied":1,"remote_1024_unchanged":1}
+nbdkit: aos-epoch[1]: error: unresolved replica write
+{"mode":"local","blocked_restart":1,"marked":1,"pass":1}
+nbdkit: aos-epoch[1]: error: unresolved replica write
+{"mode":"local","blocked_local_restart":1}
+withheld peer=941579 offset=0 count=512
+nbdkit: aos-epoch[1]: error: remote write unconfirmed at 512
+nbdkit: aos-epoch[2]: error: unresolved replica write
+nbdkit: aos-epoch[2]: error: unresolved replica write
+nbdkit: aos-epoch[2]: error: unresolved replica write
+fenced peer=941579 offset=1024 count=512
+nbdkit: aos-epoch[3]: error: unresolved replica write
+{"mode":"remote","read_denied":1,"flush_denied":1,"write_denied":1,"open_denied":1,"remote_1024_unchanged":1}
+nbdkit: aos-epoch[1]: error: unresolved replica write
+{"mode":"remote","blocked_restart":1,"marked":1,"pass":1}
+nbdkit: aos-epoch[1]: error: unresolved replica write
+{"mode":"remote","blocked_local_restart":1}
+withheld peer=941579 offset=0 count=512
+synced peer=941579 offset=0 count=512
+nbdkit: file.1: error: aborting sleep because of connection close or error
+nbdkit: file.1: error: write reply: NBD_CMD_WRITE: Broken pipe
+nbdkit: aos-epoch[1]: error: unresolved replica write
+{"mode":"cut","blocked_restart":1,"marked":1,"pass":1}
+nbdkit: aos-epoch[1]: error: unresolved replica write
+{"mode":"cut","blocked_local_restart":1}
+nbdkit: aos-epoch[1]: error: replica handshake deadline
+nbdkit: aos-epoch[1]: error: remote write unconfirmed at 512
+nbdkit: aos-epoch[2]: error: unresolved replica write
+nbdkit: aos-epoch[3]: error: unresolved replica write
+{"mode":"handshake","reply_ms":3003,"gate_free":true}
+nbdkit: aos-epoch[2]: error: unresolved replica write
+nbdkit: aos-epoch[2]: error: unresolved replica write
+nbdkit: aos-epoch[2]: error: unresolved replica write
+fenced peer=941579 offset=1024 count=512
+nbdkit: file[1]: error: write: sending newstyle handshake: Broken pipe
+nbdkit: aos-epoch[4]: error: unresolved replica write
+{"mode":"handshake","read_denied":1,"flush_denied":1,"write_denied":1,"open_denied":1,"remote_1024_unchanged":1}
+nbdkit: aos-epoch[1]: error: unresolved replica write
+{"mode":"handshake","blocked_restart":1,"marked":1,"pass":1}
+nbdkit: aos-epoch[1]: error: unresolved replica write
+{"mode":"handshake","blocked_local_restart":1}
+withheld peer=941579 offset=0 count=512
+synced peer=941579 offset=0 count=512
+nbdkit: aos-epoch[1]: error: replica write deadline
+nbdkit: aos-epoch[1]: error: remote write unconfirmed at 512
+nbdkit: aos-epoch[2]: error: unresolved replica write
+nbdkit: aos-epoch[3]: error: unresolved replica write
+{"mode":"write","reply_ms":3003,"gate_free":true}
+nbdkit: file.1: error: write reply: NBD_CMD_WRITE: Broken pipe
+nbdkit: aos-epoch[2]: error: unresolved replica write
+nbdkit: aos-epoch[2]: error: unresolved replica write
+nbdkit: aos-epoch[2]: error: unresolved replica write
+fenced peer=941579 offset=1024 count=512
+nbdkit: aos-epoch[4]: error: unresolved replica write
+{"mode":"write","read_denied":1,"flush_denied":1,"write_denied":1,"open_denied":1,"remote_1024_unchanged":1}
+nbdkit: aos-epoch[1]: error: unresolved replica write
+{"mode":"write","blocked_restart":1,"marked":1,"pass":1}
+nbdkit: aos-epoch[1]: error: unresolved replica write
+{"mode":"write","blocked_local_restart":1}
+nbdkit: aos-epoch[1]: error: replica write deadline
+nbdkit: aos-epoch[1]: error: remote write unconfirmed at 512
+nbdkit: aos-epoch[2]: error: unresolved replica write
+nbdkit: aos-epoch[3]: error: unresolved replica write
+nbdkit: file.1: error: write reply: NBD_CMD_WRITE: Broken pipe
+{"mode":"late","remote_bytes_seen_ms":4008}
+{"mode":"late","reply_ms":3001,"gate_free":true}
+nbdkit: aos-epoch[2]: error: unresolved replica write
+nbdkit: aos-epoch[2]: error: unresolved replica write
+nbdkit: aos-epoch[2]: error: unresolved replica write
+fenced peer=941579 offset=1024 count=512
+nbdkit: aos-epoch[4]: error: unresolved replica write
+{"mode":"late","read_denied":1,"flush_denied":1,"write_denied":1,"open_denied":1,"remote_1024_unchanged":1}
+nbdkit: aos-epoch[1]: error: unresolved replica write
+{"mode":"late","blocked_restart":1,"marked":1,"pass":1}
+nbdkit: aos-epoch[1]: error: unresolved replica write
+{"mode":"late","blocked_local_restart":1}
+gcc -fsanitize=undefined -fno-sanitize-recover=all -std=c11 -O2 -Wall -Wextra -Werror tests/platform/test_epoch_identity.c -lnbd -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/release09/stall545/ubsan-only/test-epoch-identity
+timeout -k 5 90 "/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/release09/stall545/ubsan-only/test-epoch-identity" "/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/release09/stall545/ubsan-only/epoch-provider.so"
+synced peer=967301 offset=0 count=512
+synced peer=967301 offset=512 count=512
+{"mode":"default","replaced":"work.raw","startup_pinned":1,"read_denied":1,"write_denied":1,"flush_denied":1,"open_denied":1,"unchanged":1,"pass":1}
+synced peer=967301 offset=0 count=512
+synced peer=967301 offset=512 count=512
+{"mode":"default","replaced":"gate","startup_pinned":1,"read_denied":1,"write_denied":1,"flush_denied":1,"open_denied":1,"unchanged":1,"pass":1}
+synced peer=967301 offset=0 count=512
+synced peer=967301 offset=512 count=512
+{"mode":"guest=yes","replaced":"work.raw","startup_pinned":1,"read_denied":1,"write_denied":1,"flush_denied":1,"open_denied":1,"unchanged":1,"pass":1}
+synced peer=967301 offset=0 count=512
+synced peer=967301 offset=512 count=512
+{"mode":"guest=yes","replaced":"gate","startup_pinned":1,"read_denied":1,"write_denied":1,"flush_denied":1,"open_denied":1,"unchanged":1,"pass":1}
+synced peer=967301 offset=0 count=512
+fenced peer=967301 offset=0 count=512
+synced peer=967301 offset=512 count=512
+fenced peer=967301 offset=512 count=512
+{"mode":"source=yes","replaced":"source.raw","startup_pinned":1,"read_denied":1,"write_denied":1,"flush_denied":1,"open_denied":1,"unchanged":1,"pass":1}
+synced peer=967301 offset=0 count=512
+fenced peer=967301 offset=0 count=512
+synced peer=967301 offset=512 count=512
+fenced peer=967301 offset=512 count=512
+{"mode":"source=yes","replaced":"gate","startup_pinned":1,"read_denied":1,"write_denied":1,"flush_denied":1,"open_denied":1,"unchanged":1,"pass":1}
+synced peer=967301 offset=0 count=512
+fenced peer=967301 offset=0 count=512
+synced peer=967301 offset=512 count=512
+fenced peer=967301 offset=512 count=512
+{"mode":"destination=yes","replaced":"work.raw","startup_pinned":1,"read_denied":1,"write_denied":1,"flush_denied":1,"open_denied":1,"unchanged":1,"pass":1}
+synced peer=967301 offset=0 count=512
+fenced peer=967301 offset=0 count=512
+synced peer=967301 offset=512 count=512
+fenced peer=967301 offset=512 count=512
+{"mode":"destination=yes","replaced":"gate","startup_pinned":1,"read_denied":1,"write_denied":1,"flush_denied":1,"open_denied":1,"unchanged":1,"pass":1}
+synced peer=967301 offset=0 count=512
+fenced peer=967301 offset=0 count=512
+synced peer=967301 offset=512 count=512
+fenced peer=967301 offset=512 count=512
+{"mode":"efi-bytes=8724152320","replaced":"work.raw","startup_pinned":1,"read_denied":1,"write_denied":1,"flush_denied":1,"open_denied":1,"unchanged":1,"pass":1}
+synced peer=967301 offset=0 count=512
+fenced peer=967301 offset=0 count=512
+synced peer=967301 offset=512 count=512
+fenced peer=967301 offset=512 count=512
+{"mode":"efi-bytes=8724152320","replaced":"gate","startup_pinned":1,"read_denied":1,"write_denied":1,"flush_denied":1,"open_denied":1,"unchanged":1,"pass":1}
+synced peer=967301 offset=0 count=512
+fenced peer=967301 offset=0 count=512
+synced peer=967301 offset=512 count=512
+fenced peer=967301 offset=512 count=512
+{"mode":"efi-bytes=8725200896","replaced":"work.raw","startup_pinned":1,"read_denied":1,"write_denied":1,"flush_denied":1,"open_denied":1,"unchanged":1,"pass":1}
+synced peer=967301 offset=0 count=512
+fenced peer=967301 offset=0 count=512
+synced peer=967301 offset=512 count=512
+fenced peer=967301 offset=512 count=512
+{"mode":"efi-bytes=8725200896","replaced":"gate","startup_pinned":1,"read_denied":1,"write_denied":1,"flush_denied":1,"open_denied":1,"unchanged":1,"pass":1}

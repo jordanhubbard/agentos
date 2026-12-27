@@ -10,6 +10,9 @@ pub(crate) use fence::record_resource_inputs;
 mod job;
 mod loss;
 mod ownership;
+mod probes;
+mod stages;
+mod tcg;
 pub use loss::check_fp_loss;
 mod transactions;
 const LIMIT_US: u64 = 5_000_000;
@@ -162,6 +165,7 @@ struct BusyTrace {
     contextual: bool,
     live_hold: bool,
     verified: Option<u64>,
+    frozen_writes: Option<u64>,
     injected: bool,
     accepted: bool,
     held: bool,
@@ -177,10 +181,32 @@ struct BusyTrace {
     holds_us: u64,
 }
 
-fn verify_held_sync(log: &str, pid: u64) -> Result<()> {
+// The retained probe runs after rotation, followed by the paused source
+// QEMU write. No successful write may follow either denial.
+fn verify_held_sync(log: &str, pid: u64, writes: u64) -> Result<()> {
+    let mut lines = log.lines();
+    let denial = format!("fenced peer={pid} offset=1048576 count=4096");
+    ensure!(
+        lines.next_back() == Some(denial.as_str()),
+        "missing terminal source denial"
+    );
+    let probe = lines
+        .next_back()
+        .and_then(|s| s.strip_prefix("fenced peer="))
+        .and_then(|s| s.strip_suffix(" offset=1048576 count=512"))
+        .and_then(|s| s.parse::<u32>().ok())
+        .context("missing retained denial")?;
+    ensure!(
+        probe > 0 && u64::from(probe) != pid,
+        "invalid retained peer"
+    );
+    let prefix = format!("synced peer={pid} offset=");
+    let mut count = 0u64;
+    let mut initial = false;
+    let mut journal = false;
     let mut prior = "";
     let mut found = false;
-    for line in log.lines() {
+    for line in lines {
         if let Some(fields) = line.strip_prefix("held-sync ") {
             let offset = fields
                 .strip_prefix(&format!("peer={pid} offset="))
@@ -196,28 +222,178 @@ fn verify_held_sync(log: &str, pid: u64) -> Result<()> {
                 "invalid durable held write"
             );
             found = true;
+        } else {
+            let offset = line
+                .strip_prefix(&prefix)
+                .and_then(|s| s.strip_suffix(" count=4096"))
+                .and_then(|s| s.parse::<u64>().ok())
+                .context("unexpected source provider record")?;
+            ensure!(
+                offset == 1048576 || ((8388608..8421376).contains(&offset) && offset % 4096 == 0),
+                "unexpected source write offset"
+            );
+            initial |= offset == 1048576;
+            journal |= offset == 8388608;
+            count += 1;
         }
         prior = line;
     }
     ensure!(found, "missing durable held write");
+    ensure!(
+        initial && journal && count == writes,
+        "source write history differs from freeze"
+    );
+    Ok(())
+}
+
+// Reconstruct the held transfer's write window from the same provider
+// records as live admission. Older archives sometimes omit this log.
+fn verify_destination_log(log: &str, revoked: &Value, proof: Option<&Value>) -> Result<()> {
+    use sha2::{Digest, Sha256};
+    let pid: u32 = serde_json::from_value(revoked["pid"].clone())?;
+    ensure!(pid > 1, "invalid receiver PID");
+    let mut lines = log.lines();
+    let denied = |line: Option<&str>, kind: &str| -> Result<u32> {
+        let peer = line
+            .and_then(|s| s.strip_prefix(kind))
+            .and_then(|s| s.strip_suffix(" offset=1048576 count=512"))
+            .context("missing destination probe")?
+            .parse::<u32>()?;
+        ensure!(peer > 1 && peer != pid, "invalid destination probe");
+        Ok(peer)
+    };
+    let terminal = format!("fenced peer={pid} offset=1048576 count=4096");
+    ensure!(
+        lines.next_back() == Some(terminal.as_str()),
+        "missing terminal destination denial"
+    );
+    let probe = denied(lines.next_back(), "fenced peer=")?;
+    if let Some(pin) = proof {
+        ensure!(
+            pin["probe"] == probe
+                && pin["sha256"] == format!("{:x}", Sha256::digest(log.as_bytes())),
+            "destination provider pin mismatch"
+        );
+    }
+    // Paused readback, early QEMU denial, committed and granted readbacks.
+    denied(lines.next(), "withheld peer=")?;
+    let early = format!("withheld peer={pid} offset=1048576 count=4096");
+    ensure!(
+        lines.next() == Some(early.as_str()),
+        "missing early destination denial"
+    );
+    denied(lines.next(), "withheld peer=")?;
+    denied(lines.next(), "withheld peer=")?;
+    denied(lines.next_back(), "withheld peer=")?;
+    ensure!(
+        lines.all(|l| l.starts_with("synced ")),
+        "unexpected destination record"
+    );
+    let writes = handoff::volume::verify_destination_writes(
+        log,
+        pid,
+        serde_json::from_value(revoked["first"].clone())?,
+        serde_json::from_value(revoked["total"].clone())?,
+    )?;
+    ensure!(revoked["writes"] == writes, "wrong destination write count");
+    Ok(())
+}
+
+#[test]
+fn destination_history_requires_one_writer_and_both_denials() -> Result<()> {
+    use sha2::{Digest, Sha256};
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../docs/qualification/dec24/guest-period/b1/guest");
+    let log = fs::read_to_string(dir.join("provider-destination.log"))?;
+    let revoked = json!({"pid":2150921,"first":13,"total":35,"writes":55});
+    let pin = json!({"probe":2216363,"sha256":format!("{:x}",Sha256::digest(log.as_bytes()))});
+    verify_destination_log(&log, &revoked, None)?;
+    verify_destination_log(&log, &revoked, Some(&pin))?;
+    let write = log.lines().find(|s| s.starts_with("synced ")).unwrap();
+    for altered in [
+        format!("{log}{write}\n"),
+        log.trim_end().rsplit_once('\n').unwrap().0.to_owned(),
+        log.replacen("synced peer=2150921", "synced peer=2150922", 1),
+        log.replace("fenced peer=2216363", "fenced peer=2150921"),
+        log.replace("withheld peer=2150921", "withheld peer=2150922"),
+        log.replace("offset=2097152", "offset=2097664"),
+    ] {
+        assert!(verify_destination_log(&altered, &revoked, None).is_err());
+    }
+    let mut wrong = revoked.clone();
+    wrong["writes"] = json!(54);
+    assert!(verify_destination_log(&log, &wrong, None).is_err());
+    // Preserve the write count and range coverage but change a probe.
+    let other = log.replace("withheld peer=2215377", "withheld peer=2215378");
+    assert_ne!(other, log);
+    verify_destination_log(&other, &revoked, None)?;
+    assert!(verify_destination_log(&other, &revoked, Some(&pin)).is_err());
+    let mut wrong = pin.clone();
+    wrong["probe"] = json!(1);
+    assert!(verify_destination_log(&log, &revoked, Some(&wrong)).is_err());
     Ok(())
 }
 
 #[test]
 fn live_hold_requires_one_matching_sync() -> Result<()> {
-    let log =
-        "synced peer=19 offset=8388608 count=4096\nheld-sync peer=19 offset=8388608 count=4096\n";
-    verify_held_sync(log, 19)?;
-    assert!(verify_held_sync(log, 18).is_err());
+    let log = "synced peer=19 offset=1048576 count=4096\n\
+        synced peer=19 offset=8388608 count=4096\nheld-sync peer=19 offset=8388608 count=4096\n\
+        fenced peer=18 offset=1048576 count=512\nfenced peer=19 offset=1048576 count=4096\n";
+    verify_held_sync(log, 19, 2)?;
+    assert!(verify_held_sync(log, 18, 2).is_err());
+    assert!(verify_held_sync(log, 19, 1).is_err());
     for bad in [
+        log.replace("peer=18", "peer=19"),
+        log.replacen("peer=19", "peer=20", 1),
+        log.replace("fenced peer=18 offset=1048576 count=512\n", ""),
+        format!("{log}synced peer=19 offset=8388608 count=4096\n"),
+        log.trim_end().rsplit_once('\n').unwrap().0.to_owned(),
         log.repeat(2),
         log.replace("8388608", "8421376"),
         log.replace("4096", "512"),
         log.replacen("8388608", "8392704", 1),
         log.lines().next().unwrap().to_owned(),
     ] {
-        assert!(verify_held_sync(&bad, 19).is_err());
+        assert!(verify_held_sync(&bad, 19, 2).is_err());
     }
+    Ok(())
+}
+
+#[test]
+fn held_transfer_binds_provider_tail_and_frozen_count() -> Result<()> {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../docs/qualification/dec24/guest-period/b1/guest");
+    let temp = tempfile::tempdir()?;
+    let dir = temp.path();
+    for file in fs::read_dir(source)? {
+        let file = file?;
+        fs::copy(file.path(), dir.join(file.file_name()))?;
+    }
+    fp_trial(dir, false)?;
+    let log = dir.join("provider-fp.log");
+    let original = fs::read_to_string(&log)?;
+    let first = original.lines().next().context("missing first write")?;
+    for bad in [
+        format!("{original}{first}\n"),
+        original.trim_end().rsplit_once('\n').unwrap().0.to_owned(),
+    ] {
+        fs::write(&log, bad)?;
+        assert_eq!(
+            fp_trial(dir, false).unwrap_err().to_string(),
+            "missing terminal source denial"
+        );
+    }
+    fs::write(log, original)?;
+    let events = dir.join("events.jsonl");
+    let raw = fs::read_to_string(&events)?;
+    // Keep the reserved event file length and all timestamps intact.
+    let altered = raw.replace("\"writes\":14}", "\"writes\":13}");
+    assert_ne!(raw, altered);
+    fs::write(events, altered)?;
+    assert_eq!(
+        fp_trial(dir, false).unwrap_err().to_string(),
+        "source write history differs from freeze"
+    );
     Ok(())
 }
 
@@ -349,6 +525,7 @@ impl BusyTrace {
                         self.verified.is_some() && self.verified == v["source_pid"].as_u64(),
                         "unverified held write"
                     );
+                    self.frozen_writes = v["writes"].as_u64();
                 }
                 self.revoked = true;
             }
@@ -656,6 +833,48 @@ fn live_queue_replay_checks_wrap_loss_and_irq_slots() -> Result<()> {
     Ok(())
 }
 
+fn check_placement(entries: &[Value], e: &Value) -> Result<()> {
+    let records = entries
+        .iter()
+        .map(|v| &v["event"])
+        .filter(|v| v["phase"] == "vcpu-placement")
+        .collect::<Vec<_>>();
+    let Some(mode) = e.get("vcpu_pair") else {
+        ensure!(records.is_empty(), "unbound vCPU placement");
+        return Ok(());
+    };
+    let masks = match mode.as_str() {
+        Some("inherit") => ["0-15", "0-15"],
+        Some("8,10") => ["8", "10"],
+        _ => bail!("unknown vCPU pair"),
+    };
+    let [src, dst] = records.as_slice() else {
+        bail!("missing or duplicate vCPU placement")
+    };
+    for ((record, board), mask) in [src, dst].into_iter().zip(["source", "target"]).zip(masks) {
+        ensure!(
+            record["board"] == board
+                && record["mode"] == *mode
+                && record["before"] == "0-15"
+                && record["after"] == mask
+                && record["pid"].as_u64().unwrap_or(0) > 0
+                && record["tid"].as_u64().unwrap_or(0) > 0
+                && record["pid"] != record["tid"],
+            "wrong vCPU placement"
+        );
+    }
+    let cpu = &e["receiver_cpu"];
+    ensure!(
+        src["pid"] != dst["pid"]
+            && src["tid"] != dst["tid"]
+            && cpu["pid"] == dst["pid"]
+            && cpu["tid"] == dst["tid"]
+            && cpu["allowed_at_start"] == dst["after"],
+        "receiver vCPU sample differs from placement"
+    );
+    Ok(())
+}
+
 fn live_report(dir: &Path, entries: &[Value], e: &Value, row: &Value) -> Result<Value> {
     let events: Vec<_> = entries.iter().map(|v| v["event"].clone()).collect();
     ensure!(
@@ -663,6 +882,9 @@ fn live_report(dir: &Path, entries: &[Value], e: &Value, row: &Value) -> Result<
         "unexpected source TCG mode"
     );
     let accelerator = live_accelerator(&events, "target")?;
+    if events.iter().any(|v| v["phase"] == "remote-grant") {
+        probes::verify(&events, e)?;
+    }
     let times: Vec<_> = entries
         .iter()
         .map(|v| v["us"].as_u64().context("missing live time"))
@@ -841,6 +1063,78 @@ fn first_receive_times_are_bounded_and_attributed() -> Result<()> {
     Ok(())
 }
 
+// Both counters come from the same receiver. The interval includes
+// log delivery, SC binding, device servicing and TCB resume.
+pub(super) fn resume_log(output: &str, trace: &Value, mode: &str) -> Result<Value> {
+    const TAG: &str = "\x1b[36m[guest_vmm_primary]\x1b[0m ";
+    let mut lines = output
+        .lines()
+        .enumerate()
+        .filter(|(_, s)| s.contains("phase=resuming"));
+    let (index, raw) = lines.next().context("missing resume log")?;
+    let line = match mode {
+        "serial" => raw,
+        "ring" => raw.strip_prefix(TAG).context("unattributed resume log")?,
+        _ => bail!("unknown resume log mode"),
+    };
+    ensure!(
+        lines.next().is_none()
+            && output
+                .lines()
+                .take(index)
+                .all(|s| !s.contains("independent guest activation dispatched")),
+        "duplicate or late resume log"
+    );
+    let mut words = line
+        .strip_prefix("[guest lifecycle] profile=1 phase=resuming ")
+        .context("wrong resume identity")?
+        .split_ascii_whitespace();
+    let mut hex = |name: &str| -> Result<u64> {
+        let digits = words
+            .next()
+            .and_then(|s| s.strip_prefix(name))
+            .context("missing resume field")?;
+        ensure!(
+            digits.bytes().all(|c| c.is_ascii_hexdigit()),
+            "invalid resume field"
+        );
+        Ok(u64::from_str_radix(digits, 16)?)
+    };
+    let ctl = hex("ctl=0x")?;
+    let cval = hex("cval=0x")?;
+    let offset = hex("offset=0x")?;
+    let physical = hex("physical=0x")?;
+    let mut flags = Vec::new();
+    for key in [
+        "timer_pending=",
+        "timer_inflight=",
+        "net_pending=",
+        "net_inflight=",
+    ] {
+        let flag = words
+            .next()
+            .and_then(|s| s.strip_prefix(key))
+            .context("missing resume flag")?;
+        ensure!(matches!(flag, "0" | "1"), "invalid resume flag");
+        flags.push(flag == "1");
+    }
+    let origin = trace["origin_ticks"]
+        .as_u64()
+        .context("no first receiver sample")?;
+    let hz = trace["hz"]
+        .as_u64()
+        .filter(|h| *h > 0)
+        .context("invalid counter frequency")?;
+    ensure!(
+        words.next().is_none() && physical > 0 && physical <= origin,
+        "invalid resume counter or suffix"
+    );
+    let us = u64::try_from(u128::from(origin - physical) * 1_000_000 / u128::from(hz))?;
+    Ok(
+        json!({"mode":mode,"physical":physical,"ctl":ctl,"cval":cval,"offset":offset,"flags":flags,"to_rx_origin_us":us}),
+    )
+}
+
 pub(super) fn check_ring_output(output: &str) -> Result<()> {
     let mut lines = output
         .lines()
@@ -876,6 +1170,10 @@ fn ring_requires_attributed_activation_network_and_no_loss() {
 }
 
 pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
+    trial_and_events(dir, dirty).map(|(row, _)| row)
+}
+
+fn trial_and_events(dir: &Path, dirty: bool) -> Result<(Value, Vec<Value>)> {
     let result: Value = serde_json::from_reader(File::open(dir.join("result.json"))?)?;
     let e = &result["evidence"];
     let live = match e.get("live_migration") {
@@ -1152,6 +1450,7 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
         "storage-ack",
         "staged",
         "fence-read",
+        "standby-checks",
         "standby-populated",
         "seed-stage",
         "direct-ram-verified",
@@ -1201,6 +1500,9 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
         }
     }
     let selected = |phase: &str| {
+        if phase == "standby-checks" {
+            return e.get("standby_checks").is_some();
+        }
         if phase == "standby-paused" && reserved {
             return false;
         }
@@ -1310,8 +1612,39 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
         if clock {
             ownership.observe(v, e)?;
         }
+        if let Some(record) = v.get("compiled_schedule") {
+            ensure!(
+                v["receiver_image"].is_string()
+                    && v["execute"] == true
+                    && row.get("compiled_schedule").is_none()
+                    && *record == handoff::guest36_records(dir)?,
+                "invalid compiled receiver schedule"
+            );
+            row["compiled_schedule"] = record.clone();
+            ensure!(
+                v.get("resume_log") == e.get("resume_log").and_then(|s| s.get("mode")),
+                "resume log build mismatch"
+            );
+        }
         if context_mode {
             txns.observe(&entry, &e["instance"])?;
+        }
+        if v["phase"] == "destination-pair" {
+            ensure!(
+                live && !planned_denied
+                    && row.get("destination_pair").is_none()
+                    && v["disk"] == e["disk_sha256"]
+                    && e.get("destination_pair") == v.get("times")
+                    && entries.iter().rev().nth(1).is_some_and(|entry| {
+                        let probe = &entry["event"];
+                        probe["phase"] == "destination-readback"
+                            && probe["point"] == "early"
+                            && probe["disk"] == v["disk"]
+                            && probe["probe_write_denied"] == true
+                    }),
+                "invalid paired destination readback"
+            );
+            row["destination_pair"] = paired_times(&v["times"], true, "nbd_us", "attached_us")?;
         }
         if planned {
             if v["phase"] == "qemu-write-denied" && v["stage"] == "target-early" {
@@ -1341,14 +1674,17 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
             !stream || v["launch"] != "fp-build",
             "unexpected probe build"
         );
-        if v.get("source_period").is_some() || v.get("source_services").is_some() {
+        if v.get("source_period").is_some()
+            || v.get("source_services").is_some()
+            || v.get("source_schedule").is_some()
+        {
             let period = v["source_period"]
                 .as_str()
                 .context("missing source period")?;
             let expected = match period {
                 "default" => json!([]),
                 "block" => json!(["blk_virt", "block_pd", "virtio_blk"]),
-                "live-100" | "live-250" => {
+                "live-100" | "live-250" | "live-100-refill" => {
                     ensure!(
                         live && e["context_drain"] == true && fence::reserved(dir)?,
                         "wrong live source profile"
@@ -1362,10 +1698,25 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
                 source.is_none() && v["source_services"] == expected,
                 "invalid source bindings"
             );
+            if period == "live-100-refill" {
+                ensure!(
+                    v["source_schedule"] == handoff::source_records(dir)?,
+                    "wrong compiled source schedule"
+                );
+                row["source_schedule"] = v["source_schedule"].clone();
+            } else {
+                ensure!(
+                    v.get("source_schedule").is_none(),
+                    "unexpected source schedule"
+                );
+            }
             source = Some(period.to_owned());
         }
         if let Some(period) = v.get("receiver_period") {
-            let net20 = matches!(period.as_str(), Some("seven-net20" | "seven-net20-guest36"));
+            let net20 = matches!(
+                period.as_str(),
+                Some("seven-net20" | "seven-net20-guest36" | "seven-net20-guest36-blk50")
+            );
             // Require both guest and monitor markers for the split reservation.
             // Check other profiles too when the original serial log is available.
             let serial = dir.join("target.serial");
@@ -1393,6 +1744,15 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
                     let path = receiver_path(&output, &e["receiver_rx"])?;
                     ensure!(e["receiver_path"] == path, "receiver path changed");
                     row["receiver_path"] = path;
+                    if let Some(record) = e.get("resume_log") {
+                        let measured = resume_log(
+                            &output,
+                            &e["receiver_rx"],
+                            record["mode"].as_str().context("missing resume mode")?,
+                        )?;
+                        ensure!(measured == *record, "changed resume log");
+                        row["resume_log"] = measured;
+                    }
                 } else {
                     ensure!(
                         e.get("receiver_path").is_none() && !output.contains("rx-clock="),
@@ -1535,6 +1895,10 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
         ensure!(
             (phase != "seed-stage" || seed.is_some()) && (phase != "fence-read" || fence),
             "undeclared seed stage"
+        );
+        ensure!(
+            phase != "standby-checks" || (live && fence && selected(phase)),
+            "undeclared standby checks"
         );
         if !expected.contains(&phase) || !selected(phase) {
             ensure!(
@@ -1715,6 +2079,26 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
                 row["fence_times"] = times;
                 v["sha256"] == hash && v["cut"] == cut
             }
+            "standby-checks" => {
+                let times = &v["times"];
+                let parallel = times["parallel"]
+                    .as_bool()
+                    .context("missing standby check mode")?;
+                let mut images = entries
+                    .iter()
+                    .filter_map(|r| r["event"].get("receiver_image"));
+                ensure!(
+                    images
+                        .next()
+                        .is_some_and(|pin| pin.is_string() && *pin == v["image_pin"])
+                        && images.next().is_none()
+                        && *times == e["standby_checks"],
+                    "standby check receipt mismatch"
+                );
+                row["standby_checks"] = paired_times(times, parallel, "disk_us", "image_us")?;
+                row["standby_checks"]["parallel"] = json!(parallel);
+                true
+            }
             "standby-populated" => v["disk_sha256"] == e["disk_sha256"],
             "seed-stage" => {
                 row["seed_stage"] = seed_times(v, seed.context("missing seed mode")?)?;
@@ -1820,14 +2204,46 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
         row["ownership_replayed"] = json!(ownership.finish(e)?);
     }
     if busy.live_hold {
+        stages::stops(&entries, &e["final_stop"])?;
         ensure!(
-            live && matches!(source.as_deref(), Some("live-100" | "live-250")),
+            live && matches!(
+                source.as_deref(),
+                Some("live-100" | "live-250" | "live-100-refill")
+            ),
             "invalid held source profile"
         );
         let pid = busy.verified.context("missing held source")?;
         let log = fs::read_to_string(dir.join("provider-fp.log"))?;
-        verify_held_sync(&log, pid)?;
+        verify_held_sync(
+            &log,
+            pid,
+            busy.frozen_writes.context("missing frozen write count")?,
+        )?;
         row["live_hold"] = json!(true);
+        let path = dir.join("provider-destination.log");
+        let proof = e.get("destination_log");
+        if proof.is_some() || path.try_exists()? {
+            let revoked = entries
+                .iter()
+                .map(|entry| &entry["event"])
+                .find(|v| v["phase"] == "destination-revoked")
+                .context("missing destination revocation")?;
+            ensure!(
+                revoked["first"] == e["records"]["source"],
+                "wrong resumed journal position"
+            );
+            let log =
+                fs::read_to_string(path).context("missing destination provider transcript")?;
+            verify_destination_log(&log, revoked, proof)?;
+            if let Some(pin) = proof {
+                row["destination_log"] = pin.clone();
+            }
+        }
+    } else {
+        ensure!(
+            e.get("destination_log").is_none(),
+            "unexpected destination proof"
+        );
     }
     busy.finish(&mut row, e)?;
     if context_mode {
@@ -1857,18 +2273,58 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
         );
         row["receiver_period"] =
             profile.context("missing receiver period")?["receiver_period"].clone();
+        check_placement(&entries, e)?;
+        if let Some(mode) = e.get("vcpu_pair") {
+            row["vcpu_pair"] = mode.clone();
+        }
         row["live"] = live_report(dir, &entries, e, &row)?;
     }
     row["pressure"] = json!(pressure);
+    ensure!(
+        row.get("destination_pair").is_some() == e.get("destination_pair").is_some(),
+        "missing paired destination readback"
+    );
+    let schedule = row.get("compiled_schedule").is_some();
+    ensure!(
+        schedule || row["receiver_period"] != "seven-net20-guest36-blk50",
+        "missing block50 compiled guest schedule"
+    );
+    ensure!(
+        !schedule
+            || matches!(
+                row["receiver_period"].as_str(),
+                Some("seven-net20-guest36" | "seven-net20-guest36-blk50")
+            ),
+        "wrong profile for compiled receiver schedule"
+    );
+    for name in [
+        "rt_main.o",
+        "vm_manager.o",
+        "root_task.elf",
+        "vm_manager.elf",
+    ] {
+        ensure!(
+            dir.join(format!("{name}.schedule")).try_exists()? == schedule,
+            "orphaned compiled receiver schedule"
+        );
+        ensure!(
+            dir.join(format!("source-{name}.schedule")).try_exists()?
+                == (source.as_deref() == Some("live-100-refill")),
+            "orphaned compiled source schedule"
+        );
+    }
     let source_log = dir.join("source.serial");
     if live && source_log.try_exists()? && matches!(source.as_deref(), None | Some("default")) {
         handoff::source_services(&fs::read_to_string(source_log)?, "default")?;
     }
-    if matches!(source.as_deref(), Some("live-100" | "live-250")) {
+    if matches!(
+        source.as_deref(),
+        Some("live-100" | "live-250" | "live-100-refill")
+    ) {
         ensure!(
             matches!(
                 row["receiver_period"].as_str(),
-                Some("seven-net20" | "seven-net20-guest36")
+                Some("seven-net20" | "seven-net20-guest36" | "seven-net20-guest36-blk50")
             ),
             "incompatible target period"
         );
@@ -1882,40 +2338,111 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
     row["source_period"] = json!(source.as_deref().unwrap_or("unrecorded"));
     row["instance"] = e["instance"].clone();
     row["cut"] = json!(cut);
-    Ok(row)
+    Ok((row, entries))
 }
 
 pub fn check_fp_series(runs: &[PathBuf], fenced: bool) -> Result<()> {
+    let rows = replay_series(runs, fenced, None)?;
+    verdict(&rows, fenced)
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Comparison {
+    Tcg,
+    Block50,
+}
+
+pub fn compare_live(pairs: &[PathBuf], mode: Comparison) -> Result<()> {
+    ensure!(pairs.len() == 12, "need two sets of three fenced transfers");
+    let rows = replay_series(pairs, true, Some(mode))?;
+    let (control, candidate) = rows.split_at(3);
+    let report = tcg::comparison(control, candidate, mode)?;
+    println!("{report}");
+    // Evaluate both independent retry and deadline gates, even on a miss.
+    let baseline = verdict(control, true);
+    let changed = verdict(candidate, true);
+    baseline.and(changed)
+}
+
+fn replay_series(
+    runs: &[PathBuf],
+    fenced: bool,
+    compare: Option<Comparison>,
+) -> Result<Vec<Value>> {
     let stride = if fenced { 2 } else { 1 };
     ensure!(
         runs.len() >= 3 * stride && runs.len() % stride == 0,
         "need three or more complete runs"
     );
     let mut resources = BTreeSet::new();
-    if fenced {
-        fence::same_profile(runs)?;
-    }
+    let inputs = if fenced {
+        fence::same_profile(runs)?
+    } else {
+        None
+    };
     let mut orders = BTreeSet::new();
     let mut ids = BTreeSet::new();
     let mut cuts = BTreeSet::new();
     let mut rows: Vec<Value> = Vec::new();
+    let mut machines = [None, None];
     for pair in runs.chunks_exact(stride) {
         let dir = &pair[stride - 1];
-        let mut row = fp_trial(dir, false).with_context(|| dir.display().to_string())?;
+        let (mut row, entries) =
+            trial_and_events(dir, false).with_context(|| dir.display().to_string())?;
         let reserved = fence::reserved(dir)?;
         ensure!(
             rows.first()
                 .is_none_or(|r| r["reserved_events"] == reserved),
             "mixed event file modes"
         );
-        row["reserved_events"] = json!(reserved);
         if fenced {
             let (id, order) =
                 fence::check(&pair[0], dir, &row).with_context(|| pair[0].display().to_string())?;
             ensure!(resources.insert(id.clone()), "reused resource instance");
             orders.insert(order.clone());
             row["resources"] = json!({"instance":id,"first":order,"reserved":reserved});
+            row["callback_budget_us"] = fence::callback_budget(&row)?;
+            tcg::check_launches(&entries)?;
+            if compare.is_some() {
+                ensure!(
+                    inputs.is_some()
+                        && row["live_hold"] == true
+                        && row["receiver_cpu"]["allowed_at_start"].is_string()
+                        && row["compiled_schedule"].is_object(),
+                    "comparison needs bound held-write inputs"
+                );
+            }
+            if let Some(hash) = &inputs {
+                row["resources"]["inputs_sha256"] = json!(hash);
+                // Older guest36 archives predate schedule recording.
+                // Bound resource manifests were added after the records.
+                ensure!(
+                    row["receiver_period"] != "seven-net20-guest36"
+                        || row["compiled_schedule"].is_object(),
+                    "missing bound guest36 compiled schedule"
+                );
+                if row["live_hold"] == true {
+                    let current = tcg::machine(&entries, &row)?;
+                    // A block-period change recompiles the receiver only.
+                    // Require one fixed image per trio, then check the
+                    // remaining machine fields across both groups.
+                    let group =
+                        usize::from(compare == Some(Comparison::Block50) && rows.len() >= 3);
+                    ensure!(
+                        machines[group].get_or_insert_with(|| current.clone()) == &current,
+                        "mixed execution images or QEMU builds"
+                    );
+                    if compare.is_some() {
+                        row["machine"] = current;
+                    }
+                    row["dispatch_stages_us"] =
+                        stages::dispatch(&entries, &row["callback_budget_us"])?;
+                }
+            }
         }
+        // The remote service saves fp_trial's exact output. Only enrich
+        // the series row after the independent copy has been compared.
+        row["reserved_events"] = json!(reserved);
         ensure!(
             std::env::var_os("AOS_REQUIRE_LIVE").is_none() || row["live"].is_object(),
             "expected live migration"
@@ -1934,7 +2461,16 @@ pub fn check_fp_series(runs: &[PathBuf], fenced: bool) -> Result<()> {
         );
         if let Some(first) = rows.first() {
             ensure!(
-                first["live"]["receiver_accel"] == row["live"]["receiver_accel"],
+                first["standby_checks"]["parallel"] == row["standby_checks"]["parallel"],
+                "mixed standby check modes"
+            );
+            ensure!(
+                first.get("destination_pair").is_some() == row.get("destination_pair").is_some(),
+                "mixed destination readback modes"
+            );
+            ensure!(
+                compare == Some(Comparison::Tcg)
+                    || first["live"]["receiver_accel"] == row["live"]["receiver_accel"],
                 "mixed live receiver accelerators"
             );
             ensure!(
@@ -1944,6 +2480,19 @@ pub fn check_fp_series(runs: &[PathBuf], fenced: bool) -> Result<()> {
             ensure!(
                 first["receiver_cpu"].is_object() == row["receiver_cpu"].is_object(),
                 "mixed receiver CPU sampling"
+            );
+            ensure!(
+                first["resume_log"]["mode"] == row["resume_log"]["mode"],
+                "mixed resume log modes"
+            );
+            ensure!(
+                first.get("vcpu_pair") == row.get("vcpu_pair"),
+                "mixed vCPU placement"
+            );
+            ensure!(
+                first["receiver_cpu"]["allowed_at_start"]
+                    == row["receiver_cpu"]["allowed_at_start"],
+                "mixed receiver CPU affinity"
             );
             ensure!(
                 first["transactions"]["wait"] == row["transactions"]["wait"],
@@ -1996,7 +2545,8 @@ pub fn check_fp_series(runs: &[PathBuf], fenced: bool) -> Result<()> {
             );
             ensure!(
                 first["source_period"] == row["source_period"]
-                    && first["receiver_period"] == row["receiver_period"],
+                    && (compare == Some(Comparison::Block50)
+                        || first["receiver_period"] == row["receiver_period"]),
                 "mixed scheduling periods"
             );
             ensure!(first["pressure"] == row["pressure"], "mixed IPC pressure");
@@ -2005,6 +2555,14 @@ pub fn check_fp_series(runs: &[PathBuf], fenced: bool) -> Result<()> {
                     && first["busy_retry"]["io"] == row["busy_retry"]["io"],
                 "mixed retry policy"
             );
+            ensure!(
+                first.get("destination_log").is_some() == row.get("destination_log").is_some(),
+                "mixed destination provider evidence"
+            );
+            ensure!(
+                first["compiled_schedule"] == row["compiled_schedule"],
+                "mixed compiled receiver schedules"
+            );
         }
         rows.push(row);
     }
@@ -2012,6 +2570,62 @@ pub fn check_fp_series(runs: &[PathBuf], fenced: bool) -> Result<()> {
         !fenced || orders.len() == 2,
         "both withdrawal orders required"
     );
+    Ok(rows)
+}
+
+#[test]
+fn replay_standby_checks() -> Result<()> {
+    let archives =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/dec26/live-image");
+    let tmp = tempfile::tempdir()?;
+    let mut pairs = Vec::new();
+    for (name, parallel) in [("control", false), ("candidate", true)] {
+        let dir = tmp.path().join(name);
+        fs::create_dir(&dir)?;
+        let archive = archives.join(name);
+        ensure!(
+            Command::new("tar")
+                .arg("-xzf")
+                .arg(archive.join("receipts.tar.gz"))
+                .arg("-C")
+                .arg(&dir)
+                .status()?
+                .success(),
+            "extract standby receipts"
+        );
+        let start = pairs.len();
+        for n in 1..=3 {
+            let path = dir.join(format!("proof/t{n}"));
+            pairs.extend([path.clone(), path.join("guest")]);
+        }
+        let rows = replay_series(&pairs[start..], true, None)?;
+        let saved: Value = serde_json::from_reader(File::open(archive.join("series.json"))?)?;
+        assert_eq!(saved["trials"], json!(rows));
+        for row in rows {
+            let times = &row["standby_checks"];
+            assert_eq!(times["parallel"], parallel);
+            assert_eq!(times["overlap_min_us"].as_u64().unwrap() > 0, parallel);
+            assert_eq!(row["live"]["under_limit"], true);
+            assert_eq!(row["under_limit"], false);
+        }
+    }
+    assert_eq!(
+        replay_series(&pairs, true, None).unwrap_err().to_string(),
+        "mixed standby check modes"
+    );
+    let log = pairs[1].join("events.jsonl");
+    let original = fs::read_to_string(&log)?;
+    let changed = original.replace("\"parallel\":false", "\"parallel\":true ");
+    assert_ne!(changed, original);
+    fs::write(log, changed)?;
+    assert_eq!(
+        trial_and_events(&pairs[1], false).unwrap_err().to_string(),
+        "standby check receipt mismatch"
+    );
+    Ok(())
+}
+
+fn verdict(rows: &[Value], fenced: bool) -> Result<()> {
     let shortened = rows[0]["context_mode"] != true
         // Drain coverage requires a completed signal below. Polling may
         // take longer than the corresponding fixed sleep.
@@ -2047,6 +2661,66 @@ pub fn check_fp_series(runs: &[PathBuf], fenced: bool) -> Result<()> {
         rows.iter()
             .all(|r| r["live"].is_null() || r["live"]["under_limit"] == true),
         "live deadline missed"
+    );
+    Ok(())
+}
+
+#[test]
+fn replay_matches_saved_transfer_before_series_annotations() -> Result<()> {
+    let root =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/dec24/guest-period");
+    let pairs: Vec<_> = ["b1", "b2", "b3"]
+        .into_iter()
+        .flat_map(|name| {
+            let outer = root.join(name);
+            [outer.clone(), outer.join("guest")]
+        })
+        .collect();
+    check_fp_series(&pairs, true)?;
+    // Change both copies so each pair is internally consistent. The
+    // cross-trial check must still reject the second receiver's mask.
+    let temp = tempfile::tempdir()?;
+    let mut mixed = pairs.clone();
+    for i in [2, 3] {
+        let dir = temp.path().join(i.to_string());
+        fs::create_dir(&dir)?;
+        for entry in fs::read_dir(&pairs[i])? {
+            let entry = entry?;
+            if entry.file_type()?.is_file() {
+                fs::copy(entry.path(), dir.join(entry.file_name()))?;
+            }
+        }
+        mixed[i] = dir;
+    }
+    let transfer = mixed[2].join("transfer.json");
+    let result = mixed[3].join("result.json");
+    let mut copy: Value = serde_json::from_slice(&fs::read(&transfer)?)?;
+    let mut guest: Value = serde_json::from_slice(&fs::read(&result)?)?;
+    copy["receiver_cpu"]["allowed_at_start"] = json!("0-15");
+    guest["evidence"]["receiver_cpu"]["allowed_at_start"] = json!("0-15");
+    fs::write(transfer, serde_json::to_vec(&copy)?)?;
+    fs::write(result, serde_json::to_vec(&guest)?)?;
+    assert_eq!(
+        check_fp_series(&mixed, true).unwrap_err().to_string(),
+        "mixed receiver CPU affinity"
+    );
+    let mut changed = fp_trial(&pairs[1], false)?;
+    assert_eq!(
+        fence::callback_budget(&changed)?,
+        json!({"cut_to_submit":3487424,"submit_to_fin":113628,
+            "fin_to_syn":585564,"syn_to_callback":121248,"margin":692136})
+    );
+    let mut late = changed.clone();
+    late["application_us"] = json!(LIMIT_US + 1);
+    assert_eq!(fence::callback_budget(&late)?["margin"], -1);
+    late["live"]["network"]["submit_to_callback_us"] = json!(0);
+    assert!(fence::callback_budget(&late).is_err());
+    changed["application_us"] = json!(changed["application_us"].as_u64().unwrap() + 1);
+    assert_eq!(
+        fence::check(&pairs[0], &pairs[1], &changed)
+            .unwrap_err()
+            .to_string(),
+        "resource copy differs from replay"
     );
     Ok(())
 }
@@ -2139,5 +2813,140 @@ fn spare_reads_need_two_measurably_overlapping_intervals() -> Result<()> {
     v["scan_us"] = Value::Null;
     v["ram_us"] = json!(300);
     assert!(read(&v).is_err());
+    Ok(())
+}
+
+#[test]
+fn replay_vcpu_placement() -> Result<()> {
+    let archives =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/dec26/live-affinity");
+    let tmp = tempfile::tempdir()?;
+    let mut pairs = Vec::new();
+    for (name, mode) in [("control", "inherit"), ("candidate", "8,10")] {
+        let archive = archives.join(name);
+        let dir = tmp.path().join(name);
+        fs::create_dir(&dir)?;
+        ensure!(
+            Command::new("tar")
+                .arg("-xzf")
+                .arg(archive.join("receipts.tar.gz"))
+                .arg("-C")
+                .arg(&dir)
+                .status()?
+                .success(),
+            "extract vCPU receipts"
+        );
+        let start = pairs.len();
+        for n in 1..=3 {
+            let path = dir.join(format!("proof/t{n}"));
+            pairs.extend([path.clone(), path.join("guest")]);
+        }
+        let rows = replay_series(&pairs[start..], true, None)?;
+        let saved: Value = serde_json::from_reader(File::open(archive.join("series.json"))?)?;
+        assert_eq!(saved["trials"], json!(rows));
+        assert!(rows.iter().all(|r| r["vcpu_pair"] == mode));
+    }
+    let mut mixed = pairs[..6].to_vec();
+    mixed[4..].clone_from_slice(&pairs[10..]);
+    assert!(replay_series(&mixed, true, None).is_err());
+    let dir = &pairs[7];
+    let report: Value = serde_json::from_reader(File::open(dir.join("result.json"))?)?;
+    let evidence = &report["evidence"];
+    let records = fs::read_to_string(dir.join("events.jsonl"))?
+        .lines()
+        .map(serde_json::from_str)
+        .collect::<serde_json::Result<Vec<Value>>>()?
+        .into_iter()
+        .filter(|v| v["event"]["phase"] == "vcpu-placement")
+        .collect::<Vec<_>>();
+    check_placement(&records, evidence)?;
+    assert!(check_placement(&records[1..], evidence).is_err());
+    assert!(check_placement(&[records.clone(), records.clone()].concat(), evidence).is_err());
+    for (index, key, value) in [
+        (0, "after", json!("10")),
+        (0, "before", json!("8")),
+        (1, "tid", json!(0)),
+        (1, "board", json!("source")),
+        (1, "mode", json!("inherit")),
+    ] {
+        let mut altered = records.clone();
+        altered[index]["event"][key] = value;
+        assert!(check_placement(&altered, evidence).is_err());
+    }
+    let mut changed = evidence.clone();
+    changed["receiver_cpu"]["allowed_at_start"] = json!("0-15");
+    assert!(check_placement(&records, &changed).is_err());
+    changed.as_object_mut().unwrap().remove("vcpu_pair");
+    assert!(check_placement(&records, &changed).is_err());
+    Ok(())
+}
+
+#[test]
+fn replay_resume_delivery() -> Result<()> {
+    let archives =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/dec26/resume-ring");
+    let tmp = tempfile::tempdir()?;
+    let mut pairs = Vec::new();
+    for (name, mode) in [("control", "serial"), ("candidate", "ring")] {
+        let archive = archives.join(name);
+        let dir = tmp.path().join(name);
+        fs::create_dir(&dir)?;
+        ensure!(
+            Command::new("tar")
+                .arg("-xzf")
+                .arg(archive.join("receipts.tar.gz"))
+                .arg("-C")
+                .arg(&dir)
+                .status()?
+                .success(),
+            "extract resume receipts"
+        );
+        let start = pairs.len();
+        for n in 1..=3 {
+            let path = dir.join(format!("proof/t{n}"));
+            pairs.extend([path.clone(), path.join("guest")]);
+        }
+        let rows = replay_series(&pairs[start..], true, None)?;
+        let saved: Value = serde_json::from_reader(File::open(archive.join("series.json"))?)?;
+        assert_eq!(saved["trials"], json!(rows));
+        assert!(rows.iter().all(|r| r["resume_log"]["mode"] == mode));
+    }
+    let mut mixed = pairs[..6].to_vec();
+    mixed[4..].clone_from_slice(&pairs[10..]);
+    assert!(replay_series(&mixed, true, None).is_err());
+    let dir = &pairs[7];
+    let path = dir.join("target.serial");
+    let output = fs::read_to_string(&path)?;
+    let record = output
+        .lines()
+        .find(|s| s.contains("phase=resuming"))
+        .context("resume line")?;
+    let missing = output.replace(record, "");
+    for bad in [
+        missing.clone(),
+        format!("{missing}\n{record}\n"),
+        format!("{record}\n{output}"),
+        output.replace(
+            record,
+            record.trim_start_matches("\x1b[36m[guest_vmm_primary]\x1b[0m "),
+        ),
+        output.replace("phase=resuming ctl=", "phase=resuming status="),
+        output.replace(" physical=0x", " physical=0xffffffffffffffff"),
+        output.replace(" timer_pending=", " timer_pending=9"),
+        output.replace("phase=resuming", "phase=resuming extra"),
+        output.replace(" ctl=0x", " ctl=0x1"),
+        format!("{output}\nproducer reports incomplete writes=1\n"),
+    ] {
+        fs::write(&path, bad)?;
+        assert!(fp_trial(dir, false).is_err());
+    }
+    fs::write(&path, output)?;
+    fp_trial(dir, false)?;
+    let events = dir.join("events.jsonl");
+    let text = fs::read_to_string(&events)?;
+    let altered = text.replace("\"resume_log\":\"ring\"", "\"resume_log\":\"serial\"");
+    assert_ne!(text, altered);
+    fs::write(events, altered)?;
+    assert!(fp_trial(dir, false).is_err());
     Ok(())
 }

@@ -1,0 +1,74 @@
+cc -std=c11 -O2 -Wall -Wextra -Werror -shared -fPIC tests/platform/epoch_provider.c -lcrypto -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/release09/stall545/reg/epoch-provider.so
+cc -std=c11 -O2 -Wall -Wextra -Werror -pthread tests/platform/epoch_probe.c -lnbd -lcrypto -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/release09/stall545/reg/epoch-probe
+cc -std=c11 -O2 -Wall -Wextra -Werror -shared -fPIC -pthread -DAOS_LIVE_REPLICA tests/platform/epoch_provider.c -lnbd -lcrypto -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/release09/stall545/reg/remote-provider.so
+cc -std=c11 -O2 -Wall -Wextra -Werror tests/platform/test_epoch_replica.c -lnbd -o /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/release09/stall545/reg/test-epoch-replica
+nbdkit: aos-epoch[1]: error: backing write failed: Bad file descriptor
+nbdkit: aos-epoch[2]: error: unresolved replica write
+nbdkit: aos-epoch[2]: error: unresolved replica write
+nbdkit: aos-epoch[2]: error: unresolved replica write
+fenced peer=640590 offset=1024 count=512
+nbdkit: aos-epoch[3]: error: unresolved replica write
+{"mode":"local","read_denied":1,"flush_denied":1,"write_denied":1,"open_denied":1,"remote_unchanged":1}
+nbdkit: aos-epoch[1]: error: unresolved replica write
+{"mode":"local","blocked_restart":1,"marked":1,"pass":1}
+nbdkit: aos-epoch[1]: error: unresolved replica write
+{"mode":"local","blocked_local_restart":1}
+withheld peer=640590 offset=0 count=512
+nbdkit: aos-epoch[1]: error: remote write refused at 512
+nbdkit: aos-epoch[2]: error: unresolved replica write
+nbdkit: aos-epoch[2]: error: unresolved replica write
+nbdkit: aos-epoch[2]: error: unresolved replica write
+fenced peer=640590 offset=1024 count=512
+nbdkit: aos-epoch[3]: error: unresolved replica write
+{"mode":"remote","read_denied":1,"flush_denied":1,"write_denied":1,"open_denied":1,"remote_unchanged":1}
+nbdkit: aos-epoch[1]: error: unresolved replica write
+{"mode":"remote","blocked_restart":1,"marked":1,"pass":1}
+nbdkit: aos-epoch[1]: error: unresolved replica write
+{"mode":"remote","blocked_local_restart":1}
+withheld peer=640590 offset=0 count=512
+synced peer=640590 offset=0 count=512
+nbdkit: file.1: error: aborting sleep because of connection close or error
+nbdkit: file.1: error: write reply: NBD_CMD_WRITE: Broken pipe
+nbdkit: aos-epoch[1]: error: unresolved replica write
+{"mode":"cut","blocked_restart":1,"marked":1,"pass":1}
+nbdkit: aos-epoch[1]: error: unresolved replica write
+{"mode":"cut","blocked_local_restart":1}
+nbdkit: aos-epoch[1]: error: replica handshake deadline
+nbdkit: aos-epoch[1]: error: remote write refused at 512
+nbdkit: aos-epoch[2]: error: unresolved replica write
+{"mode":"handshake","reply_ms":3004,"gate_free":true}
+nbdkit: aos-epoch[2]: error: unresolved replica write
+nbdkit: aos-epoch[2]: error: unresolved replica write
+nbdkit: aos-epoch[2]: error: unresolved replica write
+fenced peer=640590 offset=1024 count=512
+nbdkit: file[1]: error: write: sending newstyle handshake: Broken pipe
+nbdkit: aos-epoch[3]: error: unresolved replica write
+{"mode":"handshake","read_denied":1,"flush_denied":1,"write_denied":1,"open_denied":1,"remote_unchanged":1}
+nbdkit: aos-epoch[1]: error: unresolved replica write
+{"mode":"handshake","blocked_restart":1,"marked":1,"pass":1}
+nbdkit: aos-epoch[1]: error: unresolved replica write
+{"mode":"handshake","blocked_local_restart":1}
+withheld peer=640590 offset=0 count=512
+synced peer=640590 offset=0 count=512
+nbdkit: aos-epoch[1]: error: replica write deadline
+nbdkit: aos-epoch[1]: error: remote write refused at 512
+nbdkit: aos-epoch[2]: error: unresolved replica write
+{"mode":"write","reply_ms":3003,"gate_free":true}
+nbdkit: aos-epoch[2]: error: unresolved replica write
+nbdkit: file.1: error: write reply: NBD_CMD_WRITE: Broken pipe
+nbdkit: aos-epoch[2]: error: unresolved replica write
+nbdkit: aos-epoch[2]: error: unresolved replica write
+fenced peer=640590 offset=1024 count=512
+nbdkit: aos-epoch[3]: error: unresolved replica write
+{"mode":"write","read_denied":1,"flush_denied":1,"write_denied":1,"open_denied":1,"remote_unchanged":1}
+nbdkit: aos-epoch[1]: error: unresolved replica write
+{"mode":"write","blocked_restart":1,"marked":1,"pass":1}
+nbdkit: aos-epoch[1]: error: unresolved replica write
+{"mode":"write","blocked_local_restart":1}
+nbdkit: aos-epoch[1]: error: replica write deadline
+nbdkit: aos-epoch[1]: error: remote write refused at 512
+nbdkit: file.0: error: aborting sleep because of connection close or error
+nbdkit: file.0: error: write reply: NBD_CMD_WRITE: Broken pipe
+nbdkit: aos-epoch[2]: error: unresolved replica write
+line 163: now_ms() - start < 7000 (errno 11)
+make: *** [mk/qualification.mk:461: test-epoch-replica] Error 2

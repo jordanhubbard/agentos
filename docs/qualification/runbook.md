@@ -480,6 +480,22 @@ be exercised by the local board harness.
 
 ### Disk and ownership fault matrix
 
+In the live replica lab, treat a transport timeout as an ambiguous
+write. The [stalled-provider tests](dec26/replica-stall/) cover a
+remote change after the local error. A free gate permits inspection.
+It cannot prove that the remote request stopped.
+
+1. Keep both workloads paused and withhold storage and network grants.
+   Check the provider log for the affected offset and preserve
+   `replica.pending`, the owner record and both histories.
+2. Fence and stop both providers and the remote service before reading
+   either backing file for recovery. Verify process exit and independent
+   revocation receipts. Hold on disagreement or missing evidence.
+3. Use a fresh private root and an independently verified committed
+   snapshot under a new epoch. Never delete the marker to resume the
+   old export or retry a write based solely on its error response.
+   The disposable lab does not automate snapshot selection or regrant.
+
 After installing the handoff and cluster dependencies above, use a
 private checkout with no other board build active. Leave
 `AOS_KEEP_CHECKPOINT` unset unless retaining guest memory is intentional.
@@ -2317,6 +2333,30 @@ The emulator refuses to execute the Pi 5 payload on Pi 4. Physical boot,
 deployment and cluster membership remain separate gates.
 
 ### HP and Pi admission media
+
+For the [v0.9.0 diagnostic payloads](dec26/boot-media/), use the
+host tooling containing the Pi SDK selection and PC99 provisioning
+updates from issues #533 and #534. The original tag predates these
+builder fixes. Keep the kit private. The optical image for testing
+is `pair/diagnostics/agentos-pc99.iso`. Never package the negative
+control from the pc99 build directory. The independent SSH management
+environment remains separate. These disks cannot install an operational
+cluster.
+
+For [EFI and SSH qualification](dec26/efi-management/), set
+`MGMT_PROFILE=release09` only with the raw install.img from the exact
+reviewed v0.9.0 kit. The [combined diagnostic build](dec27/integration/)
+packages the Full HD survivor without root module debug sections and
+uses `MGMT_PROFILE=compact` with its own reviewed raw writer. A fresh
+kit can have a different GPT identity and receipt. Check its manifest
+against the specific enrollment before the EFI steps. Leave the profile
+unset for the legacy compressed writer. All automatic writers are for
+disposable QEMU files only.
+
+With ARM_INPUTS set, run `make qualification-pi-sdk` to check the
+standalone board tools against a conflicting SDK path. SEL4_SDK
+selects the outer agentOS build. The Pi tools obtain their own
+Microkit SDK from the verified archive.
 
 Use the Linux x86-64 desktop build environment and pinned ARM_INPUTS
 from the earlier kits. Allow at least 60 GB free on local scratch.

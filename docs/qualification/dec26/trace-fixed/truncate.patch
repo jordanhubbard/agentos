@@ -1,0 +1,11 @@
+--- a/services/log-drain/log_drain.c
++++ b/services/log-drain/log_drain.c
+@@ -501,7 +501,7 @@
+                    "tag delimiters fit");
+     __builtin_memcpy(output, left, sizeof(left) - 1);
+     uint32_t used = sizeof(left) - 1;
+-    while (used < SERIAL_COLLECTOR_WRITE_BYTES && *pd_name)
++    while (used < 36u && *pd_name)
+         output[used++] = *pd_name++;
+     if (SERIAL_COLLECTOR_WRITE_BYTES - used >= sizeof(right) - 1) {
+         __builtin_memcpy(output + used, right, sizeof(right) - 1);

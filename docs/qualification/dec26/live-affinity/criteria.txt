@@ -1,0 +1,9 @@
+#556. Compare inherited CPU set 0-15 with one QMP vCPU per board
+on separate physical cores (8 and 10). Keep the parent mask, TCG,
+management, seL4 reservations, guest workload, held journal write
+and all safety checks. Three fresh transfers per series, both orders.
+Require both board affinity readbacks, receiver scheduling sample,
+identical profiles within each series, exact paired replay including
+negative probes, custody and revocations. Deadline remains strictly
+under five seconds from cut-loop entry to application callback.
+Retain every miss and reject altered or mixed affinity evidence.

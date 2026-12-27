@@ -25,9 +25,26 @@
 #define AOS_GUEST_SCHED_SCRATCH_BASE 606u
 #define AOS_GUEST_SCHED_MANAGER_BITS 10u
 #define AOS_GUEST_SCHED_PRIORITY 150u
-/* QEMU execute-import only. Keep allocation and broker configuration
+/* Both scheduling authorities must reject mixed lab profiles, including
+ * direct compiler overrides that bypass the board Makefile. */
+#if defined(AGENTOS_SOURCE_REFILLS) && (defined(AGENTOS_RECEIVER_REFILLS) || \
+    defined(AGENTOS_RECEIVER_SHORT_VCPU) || defined(AGENTOS_CM5_WORKER_SPLIT))
+#error Conflicting guest schedules
+#endif
+/* QEMU handoff lab only. Emit the effective constants in each scheduling
+ * authority so the host can reject a stale or differently built peer. */
+#if defined(AGENTOS_RECEIVER_GUEST10) || defined(AGENTOS_SOURCE_REFILLS)
+#define AOS_RECEIVER_SCHEDULE_RECORD(role)                                      \
+    static const unsigned int aos_receiver_schedule[]                           \
+        __attribute__((used, section(".aos_guest_schedule"))) = {               \
+            (role), AOS_GUEST_CLIENT_BUDGET_US(0), AOS_GUEST_CLIENT_PERIOD_US(0), \
+            AOS_GUEST_CLIENT_BUDGET_US(1), AOS_GUEST_CLIENT_PERIOD_US(1),        \
+            AOS_GUEST_SC_BITS, AOS_GUEST_SCHED_PRIORITY                          \
+        }
+#endif
+/* QEMU handoff only. Keep allocation and broker configuration
  * identical on initial creation and reconstruction. */
-#ifdef AGENTOS_RECEIVER_REFILLS
+#if defined(AGENTOS_RECEIVER_REFILLS) || defined(AGENTOS_SOURCE_REFILLS)
 #define AOS_GUEST_SC_BITS (seL4_MinSchedContextBits + 3u)
 #define AOS_GUEST_EXTRA_REFILLS seL4_MaxExtraRefills(AOS_GUEST_SC_BITS)
 #else
@@ -52,9 +69,16 @@
 #define AOS_GUEST_CLIENT_PERIOD_US(client) AOS_GUEST_SCHED_PERIOD_US
 #endif
 
-/* Only the primary execute-import pair may redistribute its half core.
+/* Private QEMU profiles redistribute only the primary pair's half core.
  * The second guest and any execution runners retain their own budgets. */
-#ifdef AGENTOS_RECEIVER_GUEST40
+#ifdef AGENTOS_CM5_WORKER_SPLIT
+#if defined(AGENTOS_RECEIVER_GUEST40) || defined(AGENTOS_RECEIVER_SHORT_VCPU) || \
+    defined(AGENTOS_RECEIVER_REFILLS)
+#error Conflicting guest schedules
+#endif
+#define AOS_PRIMARY_MONITOR_BUDGET_US 15000u
+#define AOS_GUEST_CLIENT_BUDGET_US(client) ((client) == 0u ? 35000u : AOS_GUEST_SCHED_BUDGET_US)
+#elif defined(AGENTOS_RECEIVER_GUEST40)
 #if !defined(AGENTOS_RECEIVER_REFILLS) || defined(AGENTOS_RECEIVER_SHORT_VCPU)
 #error Invalid guest share experiment
 #endif

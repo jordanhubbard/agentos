@@ -1,0 +1,25 @@
+16281492554e3e8b02dcaf49719462baa47a85e0
+ ec86afdcd662b5976d11d4994acf1b11a2979882 vendor/microkit (ec86afd)
+ e60776acc31097ca063806c257f07a3ec05eacf8 vendor/sel4 (e60776a)
+ab0e2b1a21ab81a65a36c9b3c7a7a2aa86e50e7b1ccf042d6720eae1cf8418a9  Makefile
+50f7d69ab56a8c72988e4cd9ae7bafe44aa7867de33788f029e702800496ec7f  kernel/agentos-root-task/include/contracts/guest_scheduling_caps.h
+fa88b2e50e3737b31862e3c7c0394497a1604b9decb01529626bafa635204ea8  tests/platform/test_guest_scheduling.c
+2c7d56b4300b0eca6dbb898b44efdd12302a0afd1a5753acd9d8a01c3ece8ca9  xtask/src/qualification/media.rs
+8d93cd5a2b86a7e89b67797137d08597bddab4b0cb5ac5c5f8bf00a2f8e50540  xtask/src/qualification/provision.rs
+33806e483005eed14d33fe3d5fdfa5e13348476d485cf8d71c26a22378d7fa8a  xtask/src/qualification/provision/efi.rs
+993b04fac388db0b08933f1151008f0edc471c99068e1dfbe7690021f2675c51  xtask/tests/management.rs
+Linux 7.0.0-48-generic x86_64
+rustc 1.98.0 (88d9e12ae 2026-08-18)
+llvm-objcopy, compatible with GNU objcopy
+LLVM (http://llvm.org/):
+clang version 23.0.0git (https://github.com/llvm/llvm-project.git f6e4e71fcdbff98cb060f87695c75f00b43bf918)
+cc (Ubuntu 15.2.0-16ubuntu1) 15.2.0
+grub-mkstandalone (GRUB) 2.14-2ubuntu2.1
+aarch64-linux-gnu-gcc (Ubuntu 15.2.0-16ubuntu1) 15.2.0
+mcopy (GNU mtools) 4.0.49
+OpenSSH_10.2p1 Ubuntu-2ubuntu3.8, OpenSSL 3.5.5 27 Jan 2026
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+microkit-sdk-2.3.1-agentos-e60776ac-cr2-four-board
+b03f559d7c9f21d2bf5fb1bc6e84da1e98345abe49f062a80d81255e73f280f8  /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/release09/current-efi/deps/gnu-efi_4.0.0.orig.tar.gz
+b4ded71ddce27c4768015ba5026742208c98d2de0375d1c5918cab4a8308c823  /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/join516/sdl/remoteos-sdl

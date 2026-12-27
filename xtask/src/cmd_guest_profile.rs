@@ -2140,6 +2140,14 @@ fn valid_identifier(value: &str) -> bool {
             .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-')
 }
 
+pub(crate) fn validate_cache_name(name: &str) -> Result<()> {
+    ensure!(
+        Path::new(name).file_name() == Some(name.as_ref()),
+        "guest media cache_name must be a single filename"
+    );
+    Ok(())
+}
+
 fn valid_env_name(value: &str) -> bool {
     !value.is_empty()
         && value.len() <= 63
@@ -2242,6 +2250,9 @@ fn validate_host_action(step: &RecipeStep) -> Result<()> {
                 && step.args["stdout"].len() <= 4096,
             "SSH assertion command and expected output must be bounded text"
         );
+    }
+    if step.action == "stage-url" {
+        validate_cache_name(&step.args["cache_name"])?;
     }
     if matches!(step.action.as_str(), "stage-url" | "download-tar-member") {
         ensure!(
@@ -3132,6 +3143,11 @@ mod tests {
             .insert("cache_nam".to_string(), "guest.iso".to_string());
         assert!(validate_host_action(&typo).is_err());
 
+        for name in ["guest/other", "/guest.iso", "../guest.iso", ".", ".."] {
+            let mut unsafe_cache = valid.clone();
+            unsafe_cache.args.insert("cache_name".into(), name.into());
+            assert!(validate_host_action(&unsafe_cache).is_err());
+        }
         let mut insecure = valid;
         insecure.args.insert(
             "url".to_string(),

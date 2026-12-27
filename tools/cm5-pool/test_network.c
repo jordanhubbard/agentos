@@ -9,6 +9,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/file.h>
 #include <sys/prctl.h>
 #include <sys/resource.h>
 #include <sys/stat.h>
@@ -21,6 +22,9 @@ static unsigned children;
 static const char *bin, *shader, *keys, *scenario;
 static char port[12];
 static char checkpoint[4096];
+static char worker_state[4096];
+static const char *expected_job;
+static const char *policy_state;
 #define ASSERT(x)                                                              \
   do {                                                                         \
     if (!(x)) {                                                                \
@@ -62,6 +66,51 @@ static unsigned launch(const char *label, const char *id, const char *slot,
       _exit(99);
     unsetenv("CM5_SUPERVISOR_FAULT");
     unsetenv("CM5_CRL");
+    unsetenv("CM5_CRL_SYNC");
+    unsetenv("CM5_CRL_STATE");
+    unsetenv("CM5_STOP_STAGED");
+    unsetenv("CM5_STOP_PUBLISHED");
+    unsetenv("CM5_SHORT_POLICY");
+    unsetenv("CM5_BAD_LIST");
+    unsetenv("CM5_BAD_ACK");
+    unsetenv("CM5_TEST_DELIVERY");
+    if (!strncmp(scenario, "crl-sync-", 9)) {
+      // Use the normal coordinator and workers together for the
+      // six-directory restart sequence. Only the crash tests need hooks.
+      if (!strncmp(scenario, "crl-sync-fleet-", 15)) {
+        bin = "./pool-net";
+        if (slot) {
+          char state[4096];
+          ASSERT(snprintf(state, sizeof(state), "%s/fleet-%s", keys, slot) <
+                 (int)sizeof(state));
+          ASSERT(!setenv("CM5_CRL_STATE", state, 1));
+        }
+      }
+      if (slot && !strcmp(slot, "0") && !strncmp(scenario, "crl-sync-state-", 15)) {
+        ASSERT(!setenv("CM5_CRL_STATE", worker_state, 1));
+        if (!strcmp(scenario, "crl-sync-state-short"))
+          ASSERT(!setenv("CM5_SHORT_POLICY", "1", 1));
+        if (!strcmp(scenario, "crl-sync-state-stage"))
+          ASSERT(!setenv("CM5_STOP_STAGED", "1", 1));
+        if (!strcmp(scenario, "crl-sync-state-commit"))
+          ASSERT(!setenv("CM5_STOP_PUBLISHED", "1", 1));
+      }
+      if (!slot || strcmp(scenario, "crl-sync-mixed"))
+        ASSERT(!setenv("CM5_CRL_SYNC", "1", 1));
+      if (!strcmp(scenario, "crl-sync-corrupt"))
+        ASSERT(!setenv("CM5_BAD_LIST", "1", 1));
+      if (!strncmp(scenario, "crl-sync-ack-", 13))
+        ASSERT(!setenv("CM5_BAD_ACK", scenario + 13, 1));
+      if (!slot && (!strncmp(scenario, "crl-sync-send-", 14) ||
+                    !strcmp(scenario, "crl-sync-state-withdraw"))) {
+        char from[4096];
+        const char *list = !strcmp(scenario, "crl-sync-state-withdraw")
+                               ? "revoked" : scenario + 14;
+        ASSERT(snprintf(from, sizeof(from), "%s/%s.der", keys, list) <
+               (int)sizeof(from));
+        ASSERT(!setenv("CM5_TEST_DELIVERY", from, 1));
+      }
+    }
     if (!strncmp(scenario, "crl-", 4) && strcmp(scenario, "crl-downgrade") &&
         !(slot && !strcmp(scenario, "crl-mixed"))) {
       char list[4096];
@@ -69,6 +118,8 @@ static unsigned launch(const char *label, const char *id, const char *slot,
                                ? "current.der" : "live.der";
       if (slot && !strcmp(slot, "0") && !strcmp(scenario, "crl-worker"))
         source = "live.der";
+      if (slot && !strcmp(scenario, "crl-sync-state-local"))
+        source = "revoked.der";
       ASSERT(snprintf(list, sizeof(list), "%s/%s", keys, source) <
              (int)sizeof(list));
       ASSERT(!setenv("CM5_CRL", list, 1));
@@ -78,7 +129,8 @@ static unsigned launch(const char *label, const char *id, const char *slot,
     unsetenv("CM5_STOP_LAST");
     if (!slot && !strcmp(scenario, "deadline-send"))
       ASSERT(!setenv("CM5_STOP_SEND", "1", 1));
-    if (!slot && !strcmp(scenario, "deadline-accept"))
+    if (!slot && (!strcmp(scenario, "deadline-accept") ||
+                  !strcmp(scenario, "job-seed")))
       ASSERT(!setenv("CM5_STOP_LAST", "1", 1));
     if (!slot && acceptance_test())
       ASSERT(!setenv("CM5_PAUSE_ACCEPTANCE", "1", 1));
@@ -86,6 +138,12 @@ static unsigned launch(const char *label, const char *id, const char *slot,
     if (!slot && request_test())
       ASSERT(!setenv("CM5_INVALID_REQUESTS", scenario, 1));
     unsetenv("CM5_CHECKPOINT");
+    unsetenv("CM5_CHECKPOINT_JOB");
+    unsetenv("CM5_PERMIT_DIR");
+    if (!slot && policy_state)
+      ASSERT(!setenv("CM5_CRL_STATE", policy_state, 1));
+    if (!slot && expected_job)
+      ASSERT(!setenv("CM5_CHECKPOINT_JOB", expected_job, 1));
     unsetenv("CM5_PAUSE_RESTORE");
     if (!slot && (!strcmp(scenario, "crl-restore") ||
                   !strcmp(scenario, "crl-local-live") ||
@@ -239,6 +297,8 @@ static void expect_eof(int fd, int ms) {
 }
 
 static void flip_word(const char *name);
+#include "test_job_claim.h"
+static void read_job_id(char id[65]);
 #include "test_revocation.h"
 
 static void run(const char *name, int rejoin, int stale) {
@@ -401,6 +461,19 @@ static void run(const char *name, int rejoin, int stale) {
     expect(multi, 2);
     ASSERT(!matches("joined "));
   }
+  int unsolicited = !strcmp(name, "unsolicited");
+  if (unsolicited) {
+    unsigned extra = launch("extra", "alternate", "0", "extra-hello", shader);
+    wait_for("reject extra-hello");
+    expect(extra, 2);
+    ASSERT(!matches("joined "));
+    unsigned idle = launch("idle", "worker-0", "0", "idle-input", shader);
+    wait_for("unexpected input 0 after map 0");
+    expect(idle, 2);
+    expect(launch("alternate", "alternate", "0", NULL, shader), 2);
+    ASSERT(matches("reject credential") == 1 && matches("joined ") == 1 &&
+           !matches("\"map\":"));
+  }
   if (changed_worker) {
     expect(launch("alternate", "alternate", "0", NULL, shader), 2);
     ASSERT(matches("reject credential") == 1 && !matches("joined ") &&
@@ -408,7 +481,8 @@ static void run(const char *name, int rejoin, int stale) {
     cleanup();
     goto passed;
   }
-  workers[0] = launch("0", "worker-0", "0", NULL, shader);
+  int overlong = !strcmp(name, "long-result") || !strcmp(name, "long-retry");
+  workers[0] = launch("0", "worker-0", "0", overlong ? name : NULL, shader);
   if (wrong || !strcmp(name, "many-server")) {
     expect(workers[0], 2);
     ASSERT(occurrences("0", "handshake(s, until)") == 1);
@@ -540,6 +614,13 @@ static void run(const char *name, int rejoin, int stale) {
     }
     workers[i] = launch(id + 7, id, id + 7, fault, shader);
   }
+  if (overlong) {
+    expect(server, 2);
+    ASSERT(matches("extra reply data slot 0 map 1") == 1 &&
+           !matches("\"verified\":") && !matches("\"map\":"));
+    cleanup();
+    goto passed;
+  }
   if (!strncmp(name, "deadline-", 9)) {
     int execute = !strcmp(name, "deadline-execute");
     int send = !strcmp(name, "deadline-send");
@@ -631,6 +712,8 @@ static void run(const char *name, int rejoin, int stale) {
     ASSERT(matches("admission map=0 rejected=0 capacity=0 incomplete=3") == 1);
   }
   if (!strcmp(name, "job-seed") || !strcmp(name, "job-resume")) {
+    if (!strcmp(name, "job-seed"))
+      check_fresh_claim(server);
     expect(server, 0);
     ASSERT(matches("adjacent buffers verified") == 1);
     for (int i = 0; i < 6; ++i)
@@ -769,7 +852,7 @@ static void run(const char *name, int rejoin, int stale) {
       goto passed;
     }
     ASSERT(matches("joined 1 after map 5") == (unsigned)rejoin);
-    if (members || !strcmp(name, "early-loss"))
+    if (members || unsolicited || !strcmp(name, "early-loss"))
       ASSERT(matches("joined 0 after map 0") == 2 && !matches("lost "));
     ASSERT(matches("lost 1 map 5 offset 8193") == (unsigned)failed);
     ASSERT(matches("\"verified\":true") == 9 && !matches("\"verified\":false"));
@@ -842,10 +925,33 @@ int main(int argc, char **argv) {
     ASSERT(snprintf(checkpoint, sizeof(checkpoint), "%s/second", keys) <
            (int)sizeof(checkpoint));
     ASSERT(!mkdir(checkpoint, 0700));
+    expected_job = "new";
     run("job-seed", 0, 0);
     read_job_id(second_id);
     ASSERT(strcmp(first_id, second_id));
     ASSERT(matches("\"restored\":0,\"pending\":6") == 1);
+    expected_job = first_id;
+    run("roster-other-job", 0, 0);
+    expected_job = "new";
+    run("roster-already-enrolled", 0, 0);
+    expected_job = "";
+    run("roster-blank", 0, 0);
+    expected_job = second_id + 1;
+    run("roster-short", 0, 0);
+    char longer[66];
+    snprintf(longer, sizeof(longer), "%sx", second_id);
+    expected_job = longer;
+    run("roster-trailing", 0, 0);
+    expected_job = second_id;
+    checkpoint[0] = 0;
+    run("roster-no-path", 0, 0);
+    ASSERT(snprintf(checkpoint, sizeof(checkpoint), "%s/empty", keys) <
+           (int)sizeof(checkpoint));
+    ASSERT(!mkdir(checkpoint, 0700));
+    run("roster-empty", 0, 0);
+    ASSERT(!rmdir(checkpoint));
+    ASSERT(snprintf(checkpoint, sizeof(checkpoint), "%s/second", keys) <
+           (int)sizeof(checkpoint));
     snprintf(tile, sizeof(tile), "%s/map-1-offset-0.tile", checkpoint);
     // Offset zero is verified last, after five good tiles were staged.
     ASSERT(!renameat2(AT_FDCWD, first, AT_FDCWD, tile, RENAME_EXCHANGE));
@@ -871,6 +977,7 @@ int main(int argc, char **argv) {
     ASSERT(!mkdir(other, 0700));
     run("roster-mixed", 0, 0);
     ASSERT(!rmdir(other));
+    check_recovered_claim(second_id);
     run("job-resume", 0, 0);
     read_job_id(resumed_id);
     ASSERT(!strcmp(second_id, resumed_id));
@@ -921,6 +1028,9 @@ int main(int argc, char **argv) {
     run("members", 0, 0);
     run("many-server", 0, 0);
     bin = argv[1];
+    run("unsolicited", 0, 0);
+    run("long-result", 0, 0);
+    run("long-retry", 0, 0);
     ASSERT(snprintf(checkpoint, sizeof(checkpoint), "%s/job", keys) <
            (int)sizeof(checkpoint));
     ASSERT(!mkdir(checkpoint, 0700));

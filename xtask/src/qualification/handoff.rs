@@ -9,6 +9,7 @@ use sha2::{Digest, Sha256};
 use std::io::Read;
 mod checkpoint;
 pub(super) use checkpoint::{check_period, source_services};
+pub(super) use checkpoint::{guest36_records, source_records};
 #[cfg(target_os = "linux")]
 pub(super) mod gateway;
 mod lanes;
@@ -297,6 +298,21 @@ impl Node {
         }
         let mut vm = run.launch(&mut cmd, name)?;
         let monitor = Monitor::open(&qmp, &mut vm)?;
+        #[cfg(target_os = "linux")]
+        let monitor = if std::env::var_os("AOS_LIVE_VCPU_PAIR").is_some() {
+            ensure!(
+                matches!(boot, Boot::Source | Boot::Standby)
+                    && accelerator == "tcg"
+                    && guest_clock::live()
+                    && std::env::var_os("AOS_LIVE_RUNNER_SHA256").is_some(),
+                "vCPU placement requires a fenced live TCG trial"
+            );
+            let mut monitor = monitor;
+            checkpoint::place_vcpu(run, &mut monitor, &mut vm, name)?;
+            monitor
+        } else {
+            monitor
+        };
         let source_ram = if let Some((file, mode, path)) = backing {
             if let Some(path) = path {
                 fs::remove_file(path)?;

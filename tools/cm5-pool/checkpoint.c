@@ -7,11 +7,14 @@
 #include <fcntl.h>
 #include <openssl/evp.h>
 #include <openssl/rand.h>
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/file.h>
+#include <sys/socket.h>
 #include <sys/stat.h>
+#include <sys/un.h>
 #include <unistd.h>
 
 #define REQUIRE(x)                                                             \
@@ -21,6 +24,8 @@
       exit(2);                                                                 \
     }                                                                          \
   } while (0)
+
+#include "permit.h"
 
 static int dir = -1;
 static unsigned char map_key[32];
@@ -39,9 +44,10 @@ static void filename(char *name, const uint32_t *h) {
   snprintf(name, 48, "map-%u-offset-%u.tile", h[MAP], h[OFFSET]);
 }
 
-static void publish(const char *name, const unsigned char sum[32],
+static void publish(int directory, const char *name,
+                    const unsigned char sum[32],
                     const void *data, size_t bytes) {
-  int fd = openat(dir, ".", O_WRONLY | O_TMPFILE | O_CLOEXEC, 0600);
+  int fd = openat(directory, ".", O_WRONLY | O_TMPFILE | O_CLOEXEC, 0600);
   REQUIRE(fd >= 0);
   FILE *fp = fdopen(fd, "wb");
   REQUIRE(fp && fwrite(sum, 1, 32, fp) == 32 &&
@@ -49,11 +55,12 @@ static void publish(const char *name, const unsigned char sum[32],
   // Publish a complete, synced anonymous inode without replacing a record.
   char path[64];
   snprintf(path, sizeof(path), "/proc/self/fd/%d", fd);
-  REQUIRE(!linkat(AT_FDCWD, path, dir, name, AT_SYMLINK_FOLLOW) &&
-          !fsync(dir) && !fclose(fp));
+  REQUIRE(!linkat(AT_FDCWD, path, directory, name, AT_SYMLINK_FOLLOW) &&
+          !fsync(directory) && !fclose(fp));
 }
 
 static const char *roster_name;
+static int policy_dir = -1;
 static const char revision_name[] = "crl.v2";
 static const char staging[] = "crl.pending";
 static const struct crl_revision *current;
@@ -66,9 +73,9 @@ static bool private_record(int fd, size_t bytes) {
          st.st_size == (off_t)bytes;
 }
 
-static bool absent(const char *name) {
+static bool absent(int directory, const char *name) {
   struct stat st;
-  return fstatat(dir, name, &st, AT_SYMLINK_NOFOLLOW) == -1 && errno == ENOENT;
+  return fstatat(directory, name, &st, AT_SYMLINK_NOFOLLOW) == -1 && errno == ENOENT;
 }
 
 static void revision_checksum(unsigned char sum[32],
@@ -84,13 +91,14 @@ void checkpoint_advance(const struct crl_revision *revision) {
     return;
   unsigned char sum[32];
   revision_checksum(sum, revision);
-  publish(staging, sum, revision, sizeof(*revision));
-  REQUIRE(!renameat(dir, staging, dir, revision_name) && !fsync(dir));
+  publish(policy_dir, staging, sum, revision, sizeof(*revision));
+  REQUIRE(!renameat(policy_dir, staging, policy_dir, revision_name) &&
+          !fsync(policy_dir));
 }
 
 static void check_revision(void) {
-  REQUIRE(absent(staging));
-  int fd = openat(dir, revision_name,
+  REQUIRE(absent(policy_dir, staging));
+  int fd = openat(policy_dir, revision_name,
                   O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK);
   unsigned char stored[32], sum[32];
   struct crl_revision saved;
@@ -98,8 +106,8 @@ static void check_revision(void) {
           read(fd, stored, sizeof(stored)) == sizeof(stored) &&
           read(fd, &saved, sizeof(saved)) == sizeof(saved) && !close(fd));
   revision_checksum(sum, &saved);
-  REQUIRE(!memcmp(sum, stored, sizeof(sum)) && saved.number > 0 &&
-          current->number >= saved.number);
+  REQUIRE(!memcmp(sum, stored, sizeof(sum)) && saved.number > 0);
+  REQUIRE(current->number >= saved.number);
   if (current->number == saved.number)
     REQUIRE(!memcmp(current->hash, saved.hash, sizeof(saved.hash)));
   else
@@ -111,32 +119,95 @@ static void roster_checksum(unsigned char sum[32],
   digest(sum, roster_name, strlen(roster_name) + 1, r, sizeof(*r), NULL, 0);
 }
 
+void checkpoint_id(char text[JOB_TEXT_SIZE], const struct member_roster *roster) {
+  for (size_t i = 0; i < sizeof(roster->job_id); ++i)
+    snprintf(text + 2 * i, 3, "%02x", (unsigned)roster->job_id[i]);
+}
+
+// Copies of a directory do not share flock. Hold an unlistened abstract
+// socket until process exit, including while suspended or updating policy.
+// Bind is atomic among participating coordinators in one Linux netns.
+static void claim_job(const struct member_roster *roster) {
+  static const char prefix[] = "\0agentos.cm5.job.";
+  struct sockaddr_un addr = {.sun_family = AF_UNIX};
+  enum { offset = sizeof(prefix) - 1, bytes = offset + sizeof(roster->job_id) };
+  _Static_assert(bytes <= sizeof(addr.sun_path), "job claim name too long");
+  memcpy(addr.sun_path, prefix, offset);
+  memcpy(addr.sun_path + offset, roster->job_id, sizeof(roster->job_id));
+  int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+  REQUIRE(fd >= 0);
+  if (bind(fd, (struct sockaddr *)&addr,
+           offsetof(struct sockaddr_un, sun_path) + bytes)) {
+    fprintf(stderr, "checkpoint rejected job %s\n",
+            errno == EADDRINUSE ? "already active" : "claim failed");
+    exit(2);
+  }
+}
+
+static int lock_directory(const char *path) {
+  int fd = open(path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+  struct stat st;
+  REQUIRE(fd >= 0 && !fstat(fd, &st) && st.st_uid == geteuid() &&
+          !(st.st_mode & 077));
+  REQUIRE(!flock(fd, LOCK_EX | LOCK_NB));
+  return fd;
+}
+
+static void require_empty(int directory) {
+  DIR *entries = fdopendir(openat(directory, ".", O_DIRECTORY | O_CLOEXEC));
+  REQUIRE(entries);
+  errno = 0;
+  struct dirent *e;
+  while ((e = readdir(entries)))
+    REQUIRE(!strcmp(e->d_name, ".") || !strcmp(e->d_name, ".."));
+  REQUIRE(!errno && !closedir(entries));
+}
+
 bool checkpoint_open(const char *path, struct member_roster *roster,
                      const struct crl_revision *revision) {
-  current = revision;
-  roster_name = current ? "members.crl.v2" : "members.v2";
+  const char *expected = getenv("CM5_CHECKPOINT_JOB");
+  const char *state = getenv("CM5_CRL_STATE");
+  const char *grant = getenv("CM5_PERMIT_DIR");
+  REQUIRE(!grant || state);
+  if (grant)
+    read_permit(grant);
+  REQUIRE(!expected || path);
+  REQUIRE(!state || (revision && expected && path));
   if (!path)
     return false;
-  dir = open(path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
-  struct stat st;
-  REQUIRE(dir >= 0 && !fstat(dir, &st) && st.st_uid == geteuid() &&
-          !(st.st_mode & 077));
-  REQUIRE(!flock(dir, LOCK_EX | LOCK_NB));
-  REQUIRE(absent("members.v1") && absent("members.crl.v1") && absent("crl.v1"));
-  REQUIRE(absent(current ? "members.v2" : "members.crl.v2"));
-  if (!current)
-    REQUIRE(absent(revision_name) && absent(staging));
+  current = revision;
+  dir = lock_directory(path);
+  // Use a separate roster name and checksum domain. A missing external
+  // directory must never turn a restored copy into a local-policy job.
+  policy_dir = state ? lock_directory(state) : dir;
+  // setup has already checked the wire profile. Include it in the
+  // roster checksum domain before advancing policy or spending a grant.
+  bool sync_policy = getenv("CM5_CRL_SYNC") != NULL;
+  REQUIRE(!sync_policy || current);
+  if (grant)
+    roster_name = sync_policy ? "members.quorum.v3" : "members.quorum.v2";
+  else if (state)
+    roster_name = sync_policy ? "members.external.v3" : "members.external.v2";
+  else if (current)
+    roster_name = sync_policy ? "members.crl.v3" : "members.crl.v2";
+  else
+    roster_name = "members.v2";
+  const char *formats[] = {"members.v1", "members.crl.v1", "crl.v1",
+                           "members.v2", "members.crl.v2", "members.external.v2",
+                           "members.quorum.v2", "members.crl.v3",
+                           "members.external.v3", "members.quorum.v3"};
+  for (size_t i = 0; i < sizeof(formats) / sizeof(*formats); i++)
+    REQUIRE(!strcmp(formats[i], roster_name) || absent(dir, formats[i]));
+  if (!current || state)
+    REQUIRE(absent(dir, revision_name) && absent(dir, staging));
   int fd =
       openat(dir, roster_name, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK);
   if (fd < 0 && errno == ENOENT) {
+    REQUIRE(!expected || !strcmp(expected, "new"));
     // A missing roster in an existing job must never reopen enrollment.
-    DIR *entries = fdopendir(openat(dir, ".", O_DIRECTORY | O_CLOEXEC));
-    REQUIRE(entries);
-    errno = 0;
-    struct dirent *e;
-    while ((e = readdir(entries)))
-      REQUIRE(!strcmp(e->d_name, ".") || !strcmp(e->d_name, ".."));
-    REQUIRE(!errno && !closedir(entries));
+    require_empty(dir);
+    if (state)
+      require_empty(policy_dir);
     return false;
   }
   struct member_roster saved;
@@ -149,6 +220,13 @@ bool checkpoint_open(const char *path, struct member_roster *roster,
   REQUIRE(!memcmp(actual, stored, sizeof(actual)));
   REQUIRE(!memcmp(saved.coordinator, roster->coordinator,
                   sizeof(saved.coordinator)));
+  if (expected) {
+    char id[JOB_TEXT_SIZE];
+    checkpoint_id(id, &saved);
+    REQUIRE(!strcmp(expected, id));
+    REQUIRE(!grant || !strcmp(permit.job, id));
+  }
+  claim_job(&saved);
   *roster = saved;
   if (current) {
     enrolled = roster;
@@ -161,13 +239,19 @@ void checkpoint_enroll(struct member_roster *roster) {
   if (dir < 0)
     return;
   unsigned char sum[32];
-  REQUIRE(RAND_bytes(roster->job_id, sizeof(roster->job_id)) == 1);
+  if (permit.directory >= 0) {
+    for (size_t i = 0; i < sizeof(roster->job_id); ++i)
+      REQUIRE(sscanf(permit.job + 2 * i, "%2hhx", &roster->job_id[i]) == 1);
+  } else {
+    REQUIRE(RAND_bytes(roster->job_id, sizeof(roster->job_id)) == 1);
+  }
+  claim_job(roster);
   roster_checksum(sum, roster);
   if (current) {
     enrolled = roster;
     checkpoint_advance(current);
   }
-  publish(roster_name, sum, roster, sizeof(*roster));
+  publish(dir, roster_name, sum, roster, sizeof(*roster));
 }
 
 // Attempt numbers and worker identities may change on re-execution.
@@ -196,7 +280,7 @@ void checkpoint_save(const uint32_t *h, const uint32_t *output) {
   }
 #endif
   checksum(sum, h, words);
-  publish(name, sum, words, 4 * h[LENGTH]);
+  publish(dir, name, sum, words, 4 * h[LENGTH]);
 }
 
 void checkpoint_restore(struct work_queue *q, uint32_t stage, uint32_t count,

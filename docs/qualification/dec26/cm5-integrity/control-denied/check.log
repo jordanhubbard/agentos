@@ -1,0 +1,11 @@
+make[2]: Leaving directory '/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/release09/labels'
+CM5 QEMU 2 taskset -c 4,5
+CM5 QEMU 0 taskset -c 0,1
+CM5 QEMU 1 taskset -c 2,3
+CM5 QEMU 3 taskset -c 6,7
+CM5 QEMU 4 taskset -c 8,9
+CM5 QEMU 5 taskset -c 10,11
+CM5 QEMU 6 taskset -c 12-15
+make[1]: *** [mk/qualification.mk:1101: test-cm5-arm] Error 1
+make[1]: Leaving directory '/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/release09/labels'
+make: *** [mk/qualification.mk:1076: qualification-cm5-six-integrity] Error 2

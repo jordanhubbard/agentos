@@ -1,0 +1,70 @@
+[
+  {
+    "capture": {
+      "discarded_bytes": 0,
+      "rotations": 0,
+      "target_start": 0
+    },
+    "elapsed_ms": 54269,
+    "marker": "AOS pi5b readback passed - persistence unverified",
+    "replay_denied": true,
+    "reverse_forward_denied": true,
+    "revoked": true,
+    "role": "arm-installer",
+    "snapshot_bytes": 578,
+    "wrong_host_denied": true,
+    "wrong_key_denied": true,
+    "uid_zero": true
+  },
+  {
+    "capture": {
+      "discarded_bytes": 0,
+      "rotations": 0,
+      "target_start": 0
+    },
+    "elapsed_ms": 8779,
+    "marker": "AOS node management UART ready",
+    "replay_denied": true,
+    "reverse_forward_denied": true,
+    "revoked": true,
+    "role": "arm-runtime",
+    "snapshot_bytes": 3077,
+    "wrong_host_denied": true,
+    "wrong_key_denied": true,
+    "uid_zero": true
+  },
+  {
+    "capture": {
+      "discarded_bytes": 0,
+      "rotations": 0,
+      "target_start": 0
+    },
+    "elapsed_ms": 30792,
+    "marker": "AOS pc99 readback passed - persistence unverified",
+    "replay_denied": true,
+    "reverse_forward_denied": true,
+    "revoked": true,
+    "role": "installer",
+    "snapshot_bytes": 541,
+    "wrong_host_denied": true,
+    "wrong_key_denied": true,
+    "uid_zero": true
+  },
+  {
+    "capture": {
+      "discarded_bytes": 0,
+      "rotations": 0,
+      "target_start": 0
+    },
+    "elapsed_ms": 10055,
+    "marker": "[rt] parking on fault_ep",
+    "replay_denied": true,
+    "reverse_forward_denied": true,
+    "revoked": true,
+    "role": "runtime",
+    "snapshot_bytes": 10253,
+    "wrong_host_denied": true,
+    "wrong_key_denied": true,
+    "uid_zero": true
+  }
+]

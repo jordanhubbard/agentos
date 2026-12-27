@@ -539,6 +539,35 @@ fn run_stage(repo: &Path, out: &Path, dir: &Path, stage: &str, other: &str) -> R
             break;
         }
     }
+    let capture = capture_status(&client)?;
+    let snapshot = console_snapshot(&client, &capture)?;
+    ensure!(!snapshot.is_empty());
+    let boot = management_boot(&client)?;
+    let from = snapshot.len() / 2;
+    let suffix = resume_console(&client, &boot, from, &capture)?;
+    ensure!(
+        suffix.starts_with(&snapshot[from..]),
+        "missing {stage} suffix"
+    );
+    let archive = tempfile::tempdir()?;
+    let first = archive.path().join("first");
+    let initial = archive_read(&client, None, &first)?;
+    ensure!(initial.starts_with(&snapshot));
+    let next = archive_read(&client, Some(&first), &archive.path().join("second"))?;
+    ensure!(next.is_empty(), "console changed after {stage} completion");
+    println!(
+        "resume {stage} offset {from} returned {} subsequent {}",
+        suffix.len(),
+        next.len()
+    );
+    ensure!(
+        snapshot.starts_with(&fs::read(out.join(format!("{stage}.console")))?),
+        "snapshot lost verified {stage} console prefix"
+    );
+    ensure!(
+        capture == json!({"rotations":0,"target_start":0,"discarded_bytes":0}),
+        "unexpected rotation in short {stage} session"
+    );
     client.command("rm /root/.ssh/authorized_keys")?;
     client.deny(&client.key, "Permission denied")?;
     if installer {
@@ -570,7 +599,7 @@ fn run_stage(repo: &Path, out: &Path, dir: &Path, stage: &str, other: &str) -> R
     fs::write(
         out.join(format!("{stage}.json")),
         serde_json::to_vec_pretty(
-            &json!({"role":stage,"identity":identity,"port":port,"marker":marker,"wrong_key_denied":true,"reverse_forward_denied":true,"wrong_host_denied":true,"revoked":true,"replay_denied":true,"elapsed_ms":start.elapsed().as_millis()}),
+            &json!({"role":stage,"identity":identity,"port":port,"marker":marker,"capture":capture,"snapshot_bytes":snapshot.len(),"wrong_key_denied":true,"reverse_forward_denied":true,"wrong_host_denied":true,"revoked":true,"replay_denied":true,"elapsed_ms":start.elapsed().as_millis()}),
         )?,
     )?;
     Ok(())
@@ -592,6 +621,105 @@ fn management() -> Result<()> {
     }
     Ok(())
 }
+struct Profile {
+    name: &'static str,
+    compressed: Option<&'static str>,
+    writer: &'static str,
+    pc99: &'static str,
+}
+
+fn profile(name: Option<&std::ffi::OsStr>) -> Result<Profile> {
+    match name {
+        None => Ok(Profile {
+            name: "admission",
+            compressed: Some("4bb3ccc3b79688654cae4f96073cda44dab5b06ed37d5200b53d99d098494039"),
+            writer: "9d90b909804135997c3f15cc4f991a3cc4e19e6f7eca954ac327e5ab0914521a",
+            pc99: "3c62703491e451ea0ead1ef2dc7649593b985ff7595870ce07ea930571d00131",
+        }),
+        Some(value) if value == "release09" => Ok(Profile {
+            name: "release09",
+            compressed: None,
+            writer: "4ed34476f944d13c053575057e225c1ef88fdf638ee97e2fc2758e2c734f31a6",
+            pc99: "c77ffbca6e47a35f6e6863ba04244146817ea21ef4e13aa5e490ee99dfd45b01",
+        }),
+        Some(value) if value == "compact" => Ok(Profile {
+            name: "compact",
+            compressed: None,
+            writer: "831944365d3cb6050afa56a0200eac77ef84acdb17e82b702ffa704263552ede",
+            pc99: "96cf2c8abd6a48794d6fd4d7f0b8e431dead5a8825a3f7b14339cfc52f1daa9a",
+        }),
+        _ => anyhow::bail!("unknown MGMT_PROFILE"),
+    }
+}
+
+// Only consume the private bytes we checked, even if the caller replaces the input.
+fn stage_writer(dir: &Path, writer: &Path, profile: &Profile) -> Result<()> {
+    use std::io::Read;
+    use std::os::unix::fs::OpenOptionsExt;
+    const LIMIT: u64 = 64 * 1024 * 1024;
+    let source = File::options()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(writer)?;
+    let meta = source.metadata()?;
+    ensure!(
+        meta.is_file() && (1..=LIMIT).contains(&meta.len()),
+        "invalid writer input"
+    );
+    let staged = dir.join("input");
+    let raw = dir.join("verified.raw");
+    let size = std::io::copy(&mut source.take(LIMIT + 1), &mut File::create_new(&staged)?)?;
+    ensure!(size == meta.len(), "writer changed length");
+    if let Some(pin) = profile.compressed {
+        check(&staged, pin)?;
+        ok(Command::new("zstd")
+            .arg("-d")
+            .arg(&staged)
+            .arg("-o")
+            .arg(&raw)
+            .output()?)?;
+    } else {
+        fs::rename(&staged, &raw)?;
+    }
+    check(&raw, profile.writer)?;
+    fs::rename(raw, dir.join("writer.img"))?;
+    Ok(())
+}
+
+#[test]
+fn writer_admission() -> Result<()> {
+    let legacy = profile(None)?;
+    let release = profile(Some("release09".as_ref()))?;
+    let compact = profile(Some("compact".as_ref()))?;
+    assert!(compact.compressed.is_none());
+    for prior in [&legacy, &release] {
+        assert_ne!(compact.writer, prior.writer);
+        assert_ne!(compact.pc99, prior.pc99);
+    }
+    assert!(legacy.compressed.is_some() && release.compressed.is_none());
+    assert_ne!(legacy.pc99, release.pc99);
+    for name in ["", "release", "admission"] {
+        assert!(profile(Some(name.as_ref())).is_err());
+    }
+    let source = tempfile::tempdir()?;
+    let input = source.path().join("untrusted");
+    fs::write(&input, b"corrupt writer")?;
+    let link = source.path().join("symlink");
+    std::os::unix::fs::symlink(&input, &link)?;
+    for p in [&legacy, &release, &compact] {
+        let scratch = tempfile::tempdir()?;
+        let dir = scratch.path();
+        assert!(stage_writer(dir, &link, p).is_err());
+        assert!(stage_writer(dir, source.path(), p).is_err());
+        assert!(stage_writer(dir, &input, p)
+            .unwrap_err()
+            .to_string()
+            .contains("hash mismatch"));
+        assert!(!dir.join("writer.img").exists());
+    }
+    Ok(())
+}
+
 fn qualify(out: &Path) -> Result<()> {
     let repo = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
     let scratch = tempfile::Builder::new()
@@ -599,17 +727,9 @@ fn qualify(out: &Path) -> Result<()> {
         .tempdir_in("/var/tmp")?;
     let dir = scratch.path();
     let writer = PathBuf::from(env::var("MGMT_WRITER")?);
-    check(
-        &writer,
-        "4bb3ccc3b79688654cae4f96073cda44dab5b06ed37d5200b53d99d098494039",
-    )?;
-    ok(Command::new("zstd")
-        .arg("-d")
-        .arg(writer)
-        .arg("-o")
-        .arg(dir.join("writer.img"))
-        .output()?)?;
-    let pin = "3c62703491e451ea0ead1ef2dc7649593b985ff7595870ce07ea930571d00131";
+    let selected = profile(env::var_os("MGMT_PROFILE").as_deref())?;
+    stage_writer(dir, &writer, &selected)?;
+    let pin = selected.pc99;
     let disk = dir.join("installed.raw");
     {
         let mut file = File::create_new(&disk)?;
@@ -667,7 +787,7 @@ fn qualify(out: &Path) -> Result<()> {
     fs::write(
         out.join("result.json"),
         serde_json::to_vec(
-            &json!({"passed":true,"pc99_sha256":pin,"pi5b_sha256":pi_pin,"scratch_removed":true}),
+            &json!({"passed":true,"profile":selected.name,"writer_sha256":selected.writer,"pc99_sha256":pin,"pi5b_sha256":pi_pin,"scratch_removed":true}),
         )?,
     )?;
     Ok(())
@@ -696,6 +816,246 @@ fn substitute_at_exec(admin: &Vm, image: &Path, old: &Path) -> Result<()> {
         }
     }
     Ok(())
+}
+
+fn capture_status(client: &Client) -> Result<serde_json::Value> {
+    // During a rotation there is deliberately no valid offset file.
+    let text = client
+        .command("for i in 1 2 3; do cat /run/capture.json && exit 0; sleep 1; done; exit 1")?;
+    Ok(serde_json::from_str(&text)?)
+}
+
+fn console_snapshot(client: &Client, expected: &serde_json::Value) -> Result<Vec<u8>> {
+    let reply = client.noninteractive(&client.key, "aos-capture", &[])?;
+    ensure!(
+        reply.status.success(),
+        "snapshot failed: {}",
+        String::from_utf8_lossy(&reply.stderr)
+    );
+    let mut parts = reply.stdout.splitn(2, |b| *b == b'\n');
+    let header: serde_json::Value = serde_json::from_slice(parts.next().unwrap())?;
+    let body = parts
+        .next()
+        .ok_or_else(|| anyhow::anyhow!("missing payload"))?;
+    let id = client.command("cat /proc/sys/kernel/random/boot_id")?;
+    ensure!(
+        body.len() <= 2 << 20
+            && header
+                == json!({"schema":1,"boot_id":id.trim(),"length":body.len(),"capture":expected}),
+        "wrong snapshot metadata"
+    );
+    Ok(body.to_vec())
+}
+
+fn reader(client: &Client, previous: Option<&Path>, path: &Path) -> Command {
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_agentos-console"));
+    cmd.env("MGMT_IDENTITY", &client.key)
+        .env("MGMT_KNOWN_HOSTS", &client.pin)
+        .env("MGMT_PORT", client.port.to_string())
+        .env("MGMT_ARCHIVE", path)
+        .env_remove("MGMT_PREVIOUS");
+    if let Some(p) = previous {
+        cmd.env("MGMT_PREVIOUS", p);
+    }
+    cmd
+}
+
+fn archive_read(client: &Client, previous: Option<&Path>, path: &Path) -> Result<Vec<u8>> {
+    use std::os::unix::fs::PermissionsExt;
+    let output = ok(reader(client, previous, path).output()?)?;
+    let info: serde_json::Value = serde_json::from_str(&output)?;
+    ensure!(fs::metadata(path)?.permissions().mode() & 0o777 == 0o600);
+    let data = fs::read(path)?;
+    let mut parts = data.splitn(2, |b| *b == b'\n');
+    let header: serde_json::Value = serde_json::from_slice(parts.next().unwrap())?;
+    let body = parts.next().unwrap();
+    ensure!(info["length"] == body.len() && info["boot_id"] == header["boot_id"]);
+    ensure!(info["next"] == info["offset"].as_u64().unwrap() + body.len() as u64);
+    println!(
+        "reader offset {} length {} skipped {}",
+        info["offset"],
+        body.len(),
+        info["skipped"]
+    );
+    Ok(body.to_vec())
+}
+
+fn management_boot(client: &Client) -> Result<String> {
+    let id = client.command("cat /proc/sys/kernel/random/boot_id")?;
+    let id = id.trim();
+    ensure!(id.len() == 36 && id.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-'));
+    Ok(id.to_owned())
+}
+
+fn resume_console(
+    client: &Client,
+    boot: &str,
+    from: usize,
+    expected: &serde_json::Value,
+) -> Result<Vec<u8>> {
+    let reply = client.noninteractive(&client.key, &format!("aos-capture {boot} {from}"), &[])?;
+    ensure!(
+        reply.status.success(),
+        "resume failed: {}",
+        String::from_utf8_lossy(&reply.stderr)
+    );
+    let mut parts = reply.stdout.splitn(2, |b| *b == b'\n');
+    let header: serde_json::Value = serde_json::from_slice(parts.next().unwrap())?;
+    let body = parts
+        .next()
+        .ok_or_else(|| anyhow::anyhow!("missing resume payload"))?;
+    let offset = (expected["discarded_bytes"].as_u64().unwrap() as usize).max(from);
+    ensure!(
+        body.len() <= 2 << 20
+            && header
+                == json!({
+                    "schema":2,"boot_id":boot,"length":body.len(),"capture":expected,
+                    "offset":offset,"skipped":offset-from
+                }),
+        "incorrect resume frame {header}"
+    );
+    Ok(body.to_vec())
+}
+
+// Send opaque diagnostic bytes to the same virtio port used by the
+// installer. Read back without a PTY so CR, NUL and escapes survive.
+fn exercise_capture(client: &Client, image: &Path) -> Result<()> {
+    use std::os::unix::net::UnixStream;
+    const SEGMENT: usize = 1 << 20;
+    let data: Vec<_> = (0..3 * SEGMENT + 173)
+        .map(|n| ((n * 37) ^ (n >> 13) ^ (n >> 20)) as u8)
+        .collect();
+    let connect = || -> Result<UnixStream> {
+        let socket = UnixStream::connect(image.join("channel"))?;
+        socket.set_write_timeout(Some(Duration::from_secs(10)))?;
+        Ok(socket)
+    };
+    let boot = management_boot(client)?;
+    let mut cursor = 0;
+    let archive = tempfile::tempdir()?;
+    let first = archive.path().join("initial");
+    ensure!(archive_read(client, None, &first)?.is_empty());
+    let mut prior = first.clone();
+    let mut verify = |end: usize| -> Result<()> {
+        let rotations = (end - 1) / SEGMENT;
+        let start = rotations * SEGMENT;
+        let lost = start.saturating_sub(SEGMENT);
+        let expected = json!({"rotations":rotations,"target_start":start,"discarded_bytes":lost});
+        let deadline = Instant::now() + Duration::from_secs(12);
+        loop {
+            let status = capture_status(client)?;
+            let bytes: usize = client.command("wc -c </run/target")?.trim().parse()?;
+            ensure!(bytes <= SEGMENT);
+            if status == expected && bytes == end - start {
+                break;
+            }
+            ensure!(
+                Instant::now() < deadline,
+                "capture stalled at {status}, {bytes} bytes"
+            );
+            sleep(Duration::from_millis(100));
+        }
+        let files = if rotations == 0 {
+            "test ! -e /run/previous && cat /run/target"
+        } else {
+            "cat /run/previous /run/target"
+        };
+        let raw = client.noninteractive(&client.key, files, &[])?;
+        ensure!(
+            raw.status.success() && raw.stdout == data[lost..end],
+            "incorrect retained console at byte {end}, received {}",
+            raw.stdout.len()
+        );
+        ensure!(console_snapshot(client, &expected)? == data[lost..end]);
+        ensure!(resume_console(client, &boot, cursor, &expected)? == data[cursor..end]);
+        ensure!(resume_console(client, &boot, end, &expected)?.is_empty());
+        let next = archive.path().join(format!("frame-{cursor}-{end}"));
+        ensure!(archive_read(client, Some(&prior), &next)? == data[cursor..end]);
+        prior = next;
+        if lost > 0 {
+            ensure!(resume_console(client, &boot, 17, &expected)? == data[lost..end]);
+            println!("late reader skipped {} bytes", lost - 17);
+        }
+        println!("cursor {cursor} resumed through byte {end}");
+        cursor = end;
+        println!("snapshot verified through byte {end} {expected}");
+        Ok(())
+    };
+    ensure!(console_snapshot(client, &capture_status(client)?)?.is_empty());
+    let mut socket = connect()?;
+    socket.write_all(&data[..SEGMENT])?;
+    verify(SEGMENT)?;
+    socket.write_all(&data[SEGMENT..SEGMENT + 1])?;
+    verify(SEGMENT + 1)?;
+    drop(socket);
+    let mut socket = connect()?;
+    socket.write_all(&data[SEGMENT + 1..2 * SEGMENT])?;
+    verify(2 * SEGMENT)?;
+    socket.write_all(&data[2 * SEGMENT..])?;
+    verify(data.len())?;
+    drop(socket);
+    let gap = archive.path().join("gap");
+    ensure!(archive_read(client, Some(&first), &gap)? == data[2 * SEGMENT..]);
+    let original = fs::read(&gap)?;
+    ensure!(!reader(client, None, &gap).status()?.success() && fs::read(&gap)? == original);
+    let denied = archive.path().join("denied");
+    let bad = reader(client, None, &denied)
+        .env("MGMT_KNOWN_HOSTS", "/dev/null")
+        .output()?;
+    ensure!(!bad.status.success() && bad.stdout.is_empty() && !denied.exists());
+    for args in [
+        format!("{boot}"),
+        format!("{boot} +1"),
+        format!("{boot} 01"),
+        format!("{boot} 1x"),
+        format!("{boot} -1"),
+        format!("{boot} 18446744073709551616"),
+        format!("{boot} {}", data.len() + 1),
+        "00000000-0000-0000-0000-000000000000 0".to_owned(),
+    ] {
+        let denied = client.noninteractive(&client.key, &format!("aos-capture {args}"), &[])?;
+        ensure!(
+            denied.status.code() == Some(1) && denied.stdout.is_empty(),
+            "unexpected cursor acceptance"
+        );
+    }
+    println!("rejected eight invalid cursor requests without payload");
+    for (modify, restore) in [
+        ("mv /run/previous /run/saved", "mv /run/saved /run/previous"),
+        (
+            "mv /run/capture.json /run/saved",
+            "mv /run/saved /run/capture.json",
+        ),
+        (
+            "mv /run/target /run/saved && dd if=/dev/zero of=/run/target bs=4096 count=257",
+            "mv -f /run/saved /run/target",
+        ),
+        (
+            "mv /run/previous /run/saved && echo x >/run/previous",
+            "mv -f /run/saved /run/previous",
+        ),
+        (
+            "mv /run/capture.json /run/saved && echo '{}' >/run/capture.json",
+            "mv -f /run/saved /run/capture.json",
+        ),
+        (
+            "mv /run/target /run/saved && ln -s /run/previous /run/target",
+            "rm /run/target && mv /run/saved /run/target",
+        ),
+    ] {
+        client.command(modify)?;
+        let denied = client.noninteractive(&client.key, "aos-capture", &[])?;
+        ensure!(
+            denied.status.code() == Some(1)
+                && denied.stdout.is_empty()
+                && String::from_utf8_lossy(&denied.stderr)
+                    .contains("no consistent console snapshot"),
+            "invalid snapshot was not refused"
+        );
+        client.command(restore)?;
+    }
+    println!("six invalid snapshots refused without output");
+    verify(data.len())
 }
 
 #[test]
@@ -783,12 +1143,37 @@ fn management_reenrollment() -> Result<()> {
                 sleep(Duration::from_millis(150));
             }
         };
-        let admin = login(boot("admin")?)?;
+        let mut admin = login(boot("admin")?)?;
         if instance == "new" {
             client.deny(&dir.join("old.key"), "Permission denied")?;
+            // Stop the next offsets publication in this disposable VM.
+            capture_status(&client)?;
+            client.command("mkdir /run/capture.next")?;
+        } else {
+            exercise_capture(&client, &image)?;
         }
         client.command("rm /root/.ssh/authorized_keys")?;
         client.deny(&client.key, "Permission denied")?;
+        if instance == "new" {
+            let mut stream = std::os::unix::net::UnixStream::connect(image.join("channel"))?;
+            stream.set_write_timeout(Some(Duration::from_secs(10)))?;
+            stream.write_all(&vec![0x55; (1 << 20) + 1])?;
+            let deadline = Instant::now() + Duration::from_secs(15);
+            while admin.0.try_wait()?.is_none() {
+                ensure!(
+                    Instant::now() < deadline,
+                    "capture failure left management running"
+                );
+                sleep(Duration::from_millis(100));
+            }
+            ensure!(admin.0.wait()?.success());
+            let log = fs::read_to_string(image.join("admin"))?;
+            ensure!(
+                log.contains("capture report: File exists"),
+                "missing capture failure"
+            );
+            println!("capture publication failure powered down management");
+        }
         drop(admin);
         println!("{instance} privileged shell verified, revoked key denied");
         if image.join("channel").exists() {

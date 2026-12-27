@@ -154,12 +154,7 @@ fn require_open(pid: u32, key: (u64, u64)) -> Result<()> {
     bail!("receiver does not hold the staged volume")
 }
 
-pub(super) fn verify_disk(
-    node: &mut Node,
-    volume: &File,
-    path: &Path,
-    expected: &str,
-) -> Result<()> {
+fn check_attachment(node: &mut Node, volume: &File, path: &Path) -> Result<()> {
     ensure!(
         node.status()? == "paused",
         "volume check requires paused receiver"
@@ -171,12 +166,53 @@ pub(super) fn verify_disk(
             .map_or_else(|| node.vm.0.id(), |d| d.provider_pid()),
         identity(volume, path)?,
     )?;
+    #[cfg(not(target_os = "linux"))]
+    identity(volume, path)?;
+    Ok(())
+}
+
+pub(super) fn verify_disk(
+    node: &mut Node,
+    volume: &File,
+    path: &Path,
+    expected: &str,
+) -> Result<()> {
+    check_attachment(node, volume, path)?;
     check_volume(volume, path, expected)?;
     ensure!(
         node.status()? == "paused",
         "receiver ran during volume check"
     );
     Ok(())
+}
+
+// The emitter of the NBD readback also tests a denied write. No QEMU
+// probe or commit is permitted until both independent checks finish.
+#[cfg(target_os = "linux")]
+pub(super) fn verify_before_commit(
+    run: &Run,
+    node: &mut Node,
+    volume: &File,
+    path: &Path,
+    expected: &str,
+    id: &str,
+) -> Result<Value> {
+    check_attachment(node, volume, path)?;
+    let target = node
+        .destination
+        .as_ref()
+        .context("missing destination provider")?;
+    let start = Instant::now();
+    let (nbd, attached) = import::stage_pair(
+        true,
+        || target.readback(run, id, "early", expected),
+        || check_volume(volume, path, expected),
+    )?;
+    let total = start.elapsed().as_micros();
+    check_attachment(node, volume, path)?;
+    let times = json!({"nbd_us":nbd,"attached_us":attached,"total_us":total});
+    run.event(json!({"phase":"destination-pair","disk":expected,"times":times}))?;
+    Ok(times)
 }
 
 // Fault only the private disk descriptor retained from standby creation.
@@ -286,6 +322,14 @@ impl Standby {
     // serving the old inode. The VMM must also read back the disk marker.
     pub fn stage(&mut self, run: &Run, verified: &Path, digest: &str) -> Result<()> {
         self.check_ready()?;
+        self.stage_ready(run, verified, digest)
+    }
+
+    // check_ready already hashed the private disk. Recheck the attachment
+    // and isolation after joining the image reader, before the first write.
+    pub(super) fn stage_checked(&mut self, run: &Run, verified: &Path, digest: &str) -> Result<()> {
+        check_attachment(&mut self.node, &self.volume, &self.path)?;
+        require_idle(&self.port)?;
         self.stage_ready(run, verified, digest)
     }
 
@@ -517,6 +561,24 @@ mod tests {
         ));
         output.set_len(DISK_BYTES - 1)?;
         assert!(reconcile(&input, &output, DISK_BYTES).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn paired_readback_rejects_either_failure() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("disk");
+        let disk = File::create_new(&path)?;
+        disk.set_len(DISK_BYTES)?;
+        let digest = sha256_file(&path)?;
+        let verify = || check_volume(&disk, &path, &digest);
+        import::stage_pair(true, || Ok(()), verify)?;
+        let probe = import::stage_pair(true, || bail!("probe failed"), verify);
+        assert_eq!(probe.unwrap_err().to_string(), "probe failed");
+        damage(&disk, &path)?;
+        assert!(import::stage_pair(true, || Ok(()), verify)
+            .unwrap_err()
+            .is::<DiskMismatch>());
         Ok(())
     }
 
