@@ -74,7 +74,7 @@ pub(super) fn transfer(
     ensure!(
         matches!(
             fault.as_str(),
-            "" | "before" | "during" | "after" | "volume"
+            "" | "before" | "during" | "after" | "volume" | "retire"
         ),
         "invalid live fault"
     );
@@ -149,7 +149,7 @@ pub(super) fn transfer(
     net.stdin.write_all(b"+")?;
     disk.expect(run, "granted", true)?;
     net.expect(run, "granted", true)?;
-    if fault == "after" {
+    if matches!(fault.as_str(), "after" | "retire") {
         return Ok(Transfer::Interrupted(child, fault));
     }
     File::create_new(links.dir.join("granted"))?;
@@ -232,6 +232,24 @@ pub(super) fn check_quarantine(
         "quarantine changed"
     );
     run.event(json!({"phase":"quarantine-readback","decision":decision}))?;
+    check_sealed(run, links, nodes, beta)
+}
+
+pub(super) fn retire(run: &Run, links: &Links, nodes: [&Machine; 2], beta: &Machine) -> Result<()> {
+    ensure!(links.dir.join("validated").try_exists()? && !links.dir.join("granted").try_exists()?);
+    // Attempt both closures even when one reply is lost. No automatic retry
+    // or release follows an inconclusive operation.
+    let storage = rpc(run, nodes[0], "retire", "5", "applied");
+    let network = rpc(run, nodes[1], "retire", "5", "applied");
+    storage?;
+    network?;
+    for node in nodes {
+        rpc(run, node, "repeat-retire", "5", "refused")?;
+    }
+    check_sealed(run, links, nodes, beta)
+}
+
+fn check_sealed(run: &Run, links: &Links, nodes: [&Machine; 2], beta: &Machine) -> Result<()> {
     let before = [
         status(run, nodes[0], "sealed-before")?,
         status(run, nodes[1], "sealed-before")?,
@@ -380,6 +398,10 @@ pub(super) fn interrupted(
             )?;
         let expected = if key == "owner" {
             format!("{}-{owner}", links.id)
+        } else if fault == "retire" && key.starts_with("grant/") {
+            format!("{}-retired", links.id)
+        } else if fault == "retire" {
+            format!("{}-2", links.id)
         } else if active == 0 {
             String::new()
         } else if key == "start/2" {

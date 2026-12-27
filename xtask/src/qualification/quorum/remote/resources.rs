@@ -542,6 +542,8 @@ pub(super) fn test(run: &Run, mut store: Cluster, disk: &Path, order: [&str; 2])
                 arbiter.crash(run)?;
                 if fault == "volume" {
                     live::check_quarantine(run, &links, &store, [&storage, &network], &new)?;
+                } else if fault == "retire" {
+                    live::retire(run, &links, [&storage, &network], &new)?;
                 }
                 let report =
                     live::interrupted(run, &links, &store, [&storage, &network], child, &fault)?;
