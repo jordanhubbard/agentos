@@ -805,6 +805,19 @@ to check the [recorded consoles](../../docs/qualification/dec26/cm5-guest-crl/).
 This case tests admission with already provisioned lists. It does not
 exercise CRL distribution or physical device isolation.
 
+### Withdrawal during a map
+
+Run `make -j6 qualification-cm5-six-rotate` with the same prerequisites
+and a fresh private CM5_LAB. Both cases start at list 16. A test hook
+atomically installs the next signed list in the coordinator after the
+first verified result from slot 2, before the ordinary acceptance check.
+The revoked case must terminate without publishing the first map.
+The renewed list retaining slot 2 must permit all six stencil steps.
+Use `make GUEST_OS=none qualification-cm5-six-rotate-replay` to verify
+the [captured pair](../../docs/qualification/dec26/cm5-rotate/).
+Only the test coordinator receives the staged replacement. Deployment
+still requires trusted list delivery to each participant.
+
 For reproducible host placement set CM5_QEMU_CPUS to seven
 space-separated CPU lists accepted by taskset. The first six entries
 apply to workers 0–5 and the last to the coordinator. For example,

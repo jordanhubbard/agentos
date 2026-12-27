@@ -3192,6 +3192,13 @@ local rollback protection. Policy file reads and checkpoint syncs can
 block the event loop. No kernel capability is minted or withdrawn by
 these credential checks.
 
+The [mid-map withdrawal test](qualification/dec26/cm5-rotate/) gives
+the Linux coordinator a staged signed update and permission to replace
+its local list. The CM5_ARM_ROTATE hook controls when this happens.
+Each worker retains the prior list. The coordinator can refuse results
+before publication but cannot undo work or recall data already sent.
+Only pure, retry-safe operations are in scope.
+
 In the [mixed Vulkan fixture](qualification/dec26/cm5-sel4-vulkan/)
 the Linux guest holds a single slot key. Its kernel can read the key
 and forge console receipts. Trust the disposable test host, its CA,

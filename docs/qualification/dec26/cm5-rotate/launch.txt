@@ -1,0 +1,29 @@
+35:crlNumber=0x10
+39:two.pem: OK
+46:crlNumber=0x11
+48:error 23 at 0 depth lookup: certificate revoked
+49:error two.pem: verification failed
+2588:CM5 QEMU 2 taskset -c 4,5
+2589:CM5 QEMU 0 taskset -c 0,1
+2590:CM5 QEMU 1 taskset -c 2,3
+2591:CM5 QEMU 3 taskset -c 6,7
+2592:CM5 QEMU 4 taskset -c 8,9
+2593:CM5 QEMU 5 taskset -c 10,11
+2594:CM5 QEMU 6 taskset -c 12-15
+2607:test replay_withdraw ... ok
+2611:{"scenario":"six-withdraw","boots":7,"admitted":6,"maps":0,"passed":true}
+2631:crlNumber=0x10
+2635:two.pem: OK
+2638:crlNumber=0x11
+2639:two.pem: OK
+5178:CM5 QEMU 2 taskset -c 4,5
+5179:CM5 QEMU 0 taskset -c 0,1
+5180:CM5 QEMU 1 taskset -c 2,3
+5181:CM5 QEMU 3 taskset -c 6,7
+5182:CM5 QEMU 4 taskset -c 8,9
+5183:CM5 QEMU 5 taskset -c 10,11
+5184:CM5 QEMU 6 taskset -c 12-15
+5185:{"scenario":"arm-stencil-six-refresh","boots":7,"workers":6,"passed":true}
+5187:cmp "arm/six-withdraw/pool" "arm/six-refresh/pool"
+5188:cmp "arm/six-withdraw/init" "arm/six-refresh/init"
+5202:test replay_rotate_pair ... ok

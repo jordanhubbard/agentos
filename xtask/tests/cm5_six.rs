@@ -43,6 +43,9 @@ fn check_case(dir: &Path, field: bool, failed: bool, boots: &mut BTreeSet<String
     );
     let cut = failed.then_some(if field { 2 } else { 5 });
     let consoles = read_consoles(dir, failed, 0, boots)?;
+    if case == "six-refresh" {
+        refresh(&consoles, false)?;
+    }
     if case == "six-current" {
         check_lists(&consoles, false)?;
     }
@@ -673,5 +676,104 @@ fn replay_icd_pair() -> Result<()> {
     missing_icd(&read_consoles(&negative, false, 2, &mut boots)?)?;
     check_case(&root.join("six-control"), true, false, &mut boots)?;
     ensure!(boots.len() == 14);
+    Ok(())
+}
+
+fn refresh(logs: &[String], withdraw: bool) -> Result<()> {
+    ensure!(logs.len() == 7);
+    for (i, log) in logs.iter().enumerate() {
+        let mut start = log.lines().skip_while(|s| *s != "CM5_LINKS_READY").skip(1);
+        ensure!(start.next() == Some("CM5_CRL_ACCEPTED 16"));
+        if i == 0 {
+            ensure!(start.any(|s| s == "CM5_ATTEMPT wrong-slot"));
+            ensure!(start.next() == Some("CM5_CRL_ACCEPTED 16"));
+        }
+        ensure!(
+            log.lines()
+                .filter(|s| s.starts_with("CM5_CRL_ACCEPTED"))
+                .count()
+                == 1 + usize::from(i == 0)
+        );
+        ensure!(!log.contains("CM5_RETRY") && !log.contains("CM5_PENDING"));
+        if i < 6 {
+            ensure!(!log.contains("CM5_REFRESH"));
+            if withdraw && i == 2 {
+                ensure!(start.next() == Some("worker 2 lost request stream after map 1"));
+                ensure!(start.next() == Some("CM5_EXIT 2") && start.next().is_none());
+            }
+        }
+    }
+    let root = &logs[6];
+    let mut rows = root.lines().skip_while(|s| *s != "CM5_LINKS_READY").skip(2);
+    ensure!(rows.next() == Some(r#"{"port":5306}"#));
+    let mut expected = (0..6)
+        .map(|i| format!("joined {i} after map 0"))
+        .collect::<BTreeSet<_>>();
+    expected.insert("reject identity".to_owned());
+    for _ in 0..7 {
+        ensure!(expected.remove(rows.next().context("missing admission")?));
+    }
+    ensure!(
+        root.lines()
+            .filter(|s| s.starts_with("CM5_REFRESH"))
+            .count()
+            == 2
+    );
+    ensure!(rows.next() == Some("CM5_REFRESH verified 2 1 2732 1366"));
+    if withdraw {
+        ensure!(rows.next() == Some("CM5_REFRESH denied 17"));
+        ensure!(rows.next() == Some("revocation policy denied before acceptance"));
+        ensure!(rows.next() == Some("CM5_EXIT 2"));
+        ensure!(rows
+            .next()
+            .is_some_and(|s| s.starts_with('[') && s.ends_with("] reboot: Power down")));
+        ensure!(rows.next().is_none());
+        ensure!(root.lines().filter(|s| s.starts_with('{')).count() == 1);
+    } else {
+        ensure!(rows.next() == Some("CM5_REFRESH accepted 2 1 2732 1366 17"));
+        ensure!(!root.contains("revocation policy denied"));
+    }
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires in-flight withdrawal captures"]
+fn replay_withdraw() -> Result<()> {
+    let path = std::env::var("CM5_WITHDRAW_CAPTURE")?;
+    let logs = read_consoles(Path::new(&path), false, 2, &mut BTreeSet::new())?;
+    refresh(&logs, true)?;
+    for (slot, from, to) in [
+        (2, "CM5_CRL_ACCEPTED 16", "CM5_CRL_ACCEPTED 17"),
+        (6, "joined 2", "joined 3"),
+        (6, "verified 2", "verified 1"),
+        (6, "denied 17", "denied 16"),
+        (6, "before acceptance", "before receipt"),
+        (2, "after map 1", "after map 0"),
+        (6, "CM5_EXIT", "{\"map\":1}\nCM5_EXIT"),
+        (1, "CM5_EXIT", "CM5_RETRY 1\nCM5_EXIT"),
+    ] {
+        let mut bad = logs.clone();
+        bad[slot] = bad[slot].replacen(from, to, 1);
+        ensure!(refresh(&bad, true).is_err(), "accepted {to}");
+    }
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires paired list refresh captures"]
+fn replay_rotate_pair() -> Result<()> {
+    let root = std::path::PathBuf::from(std::env::var("CM5_SIX_CAPTURE")?);
+    let denied = root.join("six-withdraw");
+    ensure!(
+        receipt(&denied, "result.json")?
+            == json!({"scenario":"six-withdraw","boots":7,"admitted":6,"maps":0,"passed":true})
+    );
+    let mut boots = BTreeSet::new();
+    refresh(&read_consoles(&denied, false, 2, &mut boots)?, true)?;
+    check_case(&root.join("six-refresh"), false, false, &mut boots)?;
+    ensure!(boots.len() == 14);
+    let mut control = read_consoles(&root.join("six-refresh"), false, 0, &mut BTreeSet::new())?;
+    control[6] = control[6].replace("1366 17", "1366 16");
+    ensure!(refresh(&control, false).is_err());
     Ok(())
 }
