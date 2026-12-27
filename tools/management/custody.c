@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-2-Clause
-// Private disposable fence lab. One server, one resource, no restart or
-// snapshots.
+// Private disposable fence lab. One serving lifetime per resource.
+// Replacements are permanently inhibited. No VM restoration or snapshots.
 #define _GNU_SOURCE
 #include <arpa/inet.h>
 #include <fcntl.h>
@@ -8,6 +8,8 @@
 #include <openssl/ssl.h>
 #include <poll.h>
 #include <signal.h>
+#include <sys/file.h>
+#include <sys/syscall.h>
 #include <sys/ioctl.h>
 #include <sys/random.h>
 #include <sys/un.h>
@@ -19,6 +21,7 @@ static const char *id;
 static const char *roles[] = {"alpha", "beta", "storage", "network"};
 static unsigned role, port, active, next, refused[2], invalid;
 static int disk = -1;
+static int live_io, recovery;
 static char record[SECTOR];
 static const struct sockaddr_un control = {.sun_family = AF_UNIX, .sun_path = "/run/custody"};
 
@@ -80,6 +83,9 @@ static int endpoint(unsigned subnet, int server)
     if (fd < 0 || !inet_aton(ip, &addr.sin_addr))
         err(1, "endpoint");
     if (server) {
+        int reuse = 1;
+        if (live_io && setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &reuse, sizeof reuse))
+            err(1, "reuse");
         if (bind(fd, (void *)&addr, sizeof addr) || listen(fd, 8))
             err(1, "bind %s", ip);
     } else if (connect(fd, (void *)&addr, sizeof addr))
@@ -236,15 +242,17 @@ static int transition(unsigned step)
     // Serialize cancellation with grants on this same loop. A late
     // grant requires version zero, so it cannot pass a cancellation.
     int retire = live_io && step == 5;
-    int cancel = retire && active == 0;
+    int cancel = retire && !recovery && active == 0;
     int seal = step == 0;
+    if (recovery && !retire)
+        return 0;
     effective_epoch();
     if ((isolated || (live_io && !last_probe)) && !seal && !retire)
         return 0;
     unsigned epoch = retire ? 2 : (seal ? 1 : step);
     const char *key = roles[role];
     if (seal || retire) {
-        if (!cancel && active != epoch)
+        if (!cancel && !recovery && active != epoch)
             return 0;
         active = 0;
         memset(record, 0, sizeof record);
@@ -265,6 +273,8 @@ static int transition(unsigned step)
                 "\nput grant/%s/2 %s-cancelled",
                 key, id, port, id, id, port, key, id);
     } else if (retire) {
+        if (recovery)
+            fprintf(f, "version(\"start/2\") = \"1\"\nversion(\"validation/2\") = \"1\"\n");
         fprintf(f,
                 "version(\"grant/%s/2\") = \"1\"\nvalue(\"grant/%s/2\") = \"%s\"\n"
                 "value(\"validation/2\") = \"%s-2-%u-ready\"\n\nput grant/%s/2 "
@@ -340,9 +350,50 @@ static void watch(void)
     }
 }
 
+// Leave the identity in this VM's /run across daemon death. A stale
+// pathname alone cannot fence a running owner. Hold the lock for life.
+static void claim(void)
+{
+    const char *path = "/run/custody.identity";
+    char expected[64], saved[64];
+    int len = snprintf(expected, sizeof expected, "%s %s %u\n", roles[role], id, port);
+    int fd = open(path, O_CLOEXEC | O_NOFOLLOW |
+                  (recovery ? O_RDONLY : O_CREAT | O_EXCL | O_WRONLY), 0600);
+    if (fd < 0 || flock(fd, LOCK_EX | LOCK_NB))
+        errx(1, "custody unavailable");
+    if (!recovery) {
+        if (write(fd, expected, len) != len || fsync(fd))
+            err(1, "custody identity");
+        return;
+    }
+    if (read(fd, saved, sizeof saved) != len || memcmp(saved, expected, len))
+        errx(1, "wrong custody identity");
+    isolated = 1;
+    if (unlink(control.sun_path) && errno != ENOENT)
+        err(1, "stale socket");
+}
+
+// Fault injection through the private management VM only. Observe exit
+// on a pidfd opened before allowing the server to kill itself.
+static void crash_server(void)
+{
+    int fd = local();
+    unsigned step = 10;
+    pid_t pid;
+    if (connect(fd, (void *)&control, sizeof control) ||
+        write(fd, &step, sizeof step) != sizeof step ||
+        read(fd, &pid, sizeof pid) != sizeof pid || pid <= 1)
+        errx(1, "missing daemon");
+    struct pollfd p = {syscall(SYS_pidfd_open, pid, 0), POLLIN, 0};
+    if (p.fd < 0 || write(fd, "!", 1) != 1 || poll(&p, 1, 3000) != 1 || !(p.revents & POLLIN))
+        errx(1, "daemon exit unconfirmed");
+    puts("daemon exited");
+}
+
 static void server(void)
 {
     if (live_io) {
+        claim();
         carrier = open("/sys/class/net/eth0/carrier", O_RDONLY | O_CLOEXEC);
         losses = open("/sys/class/net/eth0/carrier_down_count", O_RDONLY | O_CLOEXEC);
         if (!connected())
@@ -362,7 +413,7 @@ static void server(void)
         static char contents[COUNT * SECTOR];
         if (pread(disk, contents, sizeof contents, 0) != sizeof contents)
             err(1, "scan");
-        for (size_t i = 0; i < sizeof contents; ++i)
+        for (size_t i = 0; !recovery && i < sizeof contents; ++i)
             if (contents[i])
                 errx(1, "nonempty disk");
     }
@@ -401,6 +452,13 @@ static void server(void)
                 }
             } else if (len != sizeof step) {
                 dprintf(fd, "refused\n");
+            } else if (step == 10 && live_io && (active == 2 || recovery)) {
+                pid_t pid = getpid();
+                char ack;
+                struct pollfd ready = {fd, POLLIN, 0};
+                if (write(fd, &pid, sizeof pid) == sizeof pid && poll(&ready, 1, 2000) == 1 &&
+                    read(fd, &ack, 1) == 1 && ack == '!')
+                    raise(SIGKILL);
             } else if (step == 8 && live_io) {
                 effective_epoch();
                 dprintf(fd, "%s\n", last_probe && !isolated ? "watching" : "refused");
@@ -490,6 +548,10 @@ int main(int argc, char **argv)
     signal(SIGPIPE, SIG_IGN);
     guest_io = access("/etc/guest-io", F_OK) == 0;
     live_io = access("/etc/live-io", F_OK) == 0;
+    if (live_io && argc == 2 && !strcmp(argv[1], "crash")) {
+        crash_server();
+        return 0;
+    }
     if (live_io && argc == 2 && !strcmp(argv[1], "watch"))
         watch();
     int omit_reply = argc == 2 && !strcmp(argv[1], "cutover-no-reply");
@@ -531,8 +593,9 @@ int main(int argc, char **argv)
         return 1;
     id = argv[2];
     int wrong = !strcmp(argv[1], "wrong");
-    if (!strcmp(argv[1], "storage") || !strcmp(argv[1], "network")) {
-        role = !strcmp(argv[1], "storage") ? 2 : 3;
+    recovery = live_io && (!strcmp(argv[1], "recover-storage") || !strcmp(argv[1], "recover-network"));
+    if (recovery || !strcmp(argv[1], "storage") || !strcmp(argv[1], "network")) {
+        role = !strcmp(argv[1] + (recovery ? 8 : 0), "storage") ? 2 : 3;
         port = strtoul(argv[3], NULL, 10);
         if (port < 1024 || port > 65535)
             return 1;
@@ -547,7 +610,7 @@ int main(int argc, char **argv)
         server();
     else if (!strcmp(argv[1], "writer"))
         writer();
-    else if (live_io && role == 1 && !strcmp(argv[1], "probe-denied")) {
+    else if (live_io && !strcmp(argv[1], "probe-denied")) {
         unsigned char data[SECTOR];
         for (unsigned i = 0; i < 2; ++i)
             if (call(i, QUERY, 0, 0) != UINT32_MAX)

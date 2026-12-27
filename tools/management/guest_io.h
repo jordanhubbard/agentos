@@ -24,7 +24,6 @@ static int tls_data(SSL *s, void *buf, size_t size, int sending)
 // publication VM. One frame per authenticated operation. A zero length
 // reply explicitly refuses the frame, including over retained streams.
 enum { FRAME = 6, MAX_FRAME = 16384 };
-static int live_io;
 static void publish_frame(SSL *s, unsigned lane, unsigned len)
 {
     unsigned char frame[MAX_FRAME];

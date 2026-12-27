@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-2-Clause
 //! Reconcile lost closure responses without ever reissuing a grant.
 use super::*;
+mod replacement;
+pub(in super::super) use replacement::replace;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Grant {
