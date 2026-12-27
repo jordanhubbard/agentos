@@ -11,6 +11,7 @@ mod job;
 mod loss;
 mod ownership;
 mod probes;
+mod stages;
 pub use loss::check_fp_loss;
 mod transactions;
 const LIMIT_US: u64 = 5_000_000;
@@ -1054,6 +1055,10 @@ fn ring_requires_attributed_activation_network_and_no_loss() {
 }
 
 pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
+    trial_and_events(dir, dirty).map(|(row, _)| row)
+}
+
+fn trial_and_events(dir: &Path, dirty: bool) -> Result<(Value, Vec<Value>)> {
     let result: Value = serde_json::from_reader(File::open(dir.join("result.json"))?)?;
     let e = &result["evidence"];
     let live = match e.get("live_migration") {
@@ -2025,6 +2030,7 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
         row["ownership_replayed"] = json!(ownership.finish(e)?);
     }
     if busy.live_hold {
+        stages::stops(&entries, &e["final_stop"])?;
         ensure!(
             live && matches!(source.as_deref(), Some("live-100" | "live-250")),
             "invalid held source profile"
@@ -2135,7 +2141,7 @@ pub(super) fn fp_trial(dir: &Path, dirty: bool) -> Result<Value> {
     row["source_period"] = json!(source.as_deref().unwrap_or("unrecorded"));
     row["instance"] = e["instance"].clone();
     row["cut"] = json!(cut);
-    Ok(row)
+    Ok((row, entries))
 }
 
 pub fn check_fp_series(runs: &[PathBuf], fenced: bool) -> Result<()> {
@@ -2156,7 +2162,8 @@ pub fn check_fp_series(runs: &[PathBuf], fenced: bool) -> Result<()> {
     let mut rows: Vec<Value> = Vec::new();
     for pair in runs.chunks_exact(stride) {
         let dir = &pair[stride - 1];
-        let mut row = fp_trial(dir, false).with_context(|| dir.display().to_string())?;
+        let (mut row, entries) =
+            trial_and_events(dir, false).with_context(|| dir.display().to_string())?;
         let reserved = fence::reserved(dir)?;
         ensure!(
             rows.first()
@@ -2169,10 +2176,14 @@ pub fn check_fp_series(runs: &[PathBuf], fenced: bool) -> Result<()> {
             ensure!(resources.insert(id.clone()), "reused resource instance");
             orders.insert(order.clone());
             row["resources"] = json!({"instance":id,"first":order,"reserved":reserved});
+            row["callback_budget_us"] = fence::callback_budget(&row)?;
             if let Some(hash) = &inputs {
                 row["resources"]["inputs_sha256"] = json!(hash);
+                if row["live_hold"] == true {
+                    row["dispatch_stages_us"] =
+                        stages::dispatch(&entries, &row["callback_budget_us"])?;
+                }
             }
-            row["callback_budget_us"] = fence::callback_budget(&row)?;
         }
         // The remote service saves fp_trial's exact output. Only enrich
         // the series row after the independent copy has been compared.
