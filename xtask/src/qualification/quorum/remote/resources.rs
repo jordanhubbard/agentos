@@ -6,6 +6,7 @@ use std::process::Stdio;
 mod guest;
 mod live;
 pub(super) mod loss;
+mod settlement;
 
 const ROLES: [&str; 4] = ["alpha", "beta", "storage", "network"];
 fn promote(run: &Run, links: &Links, nodes: [&Machine; 4], frozen: u32, first: u32) -> Result<u32> {
@@ -82,6 +83,7 @@ fn promote(run: &Run, links: &Links, nodes: [&Machine; 4], frozen: u32, first: u
         links,
         frozen,
         Some(Stdio::from(OwnedFd::from(trigger))),
+        false,
     )?;
     for (mut job, label, log, expected) in jobs {
         job.finish(15)?;
@@ -376,6 +378,7 @@ fn observe_without_supervisor(
     links: &Links,
     after: u32,
     trigger: Option<Stdio>,
+    quarantine: bool,
 ) -> Result<u32> {
     let mut program = Command::new(links.dir.join("observer"));
     program
@@ -383,7 +386,10 @@ fn observe_without_supervisor(
         .arg(std::process::id().to_string())
         .arg(&links.id)
         .arg(links.service.to_string());
-    let phase = if trigger.is_some() {
+    let phase = if quarantine {
+        program.arg("quarantine");
+        "settlement-pause"
+    } else if trigger.is_some() {
         program.arg("barrier");
         "promotion"
     } else {
@@ -409,6 +415,11 @@ fn observe_without_supervisor(
     ensure!(unsafe { libc::raise(libc::SIGSTOP) } == 0, "worker stop");
     child.finish(15)?;
     let text = fs::read_to_string(log)?;
+    if quarantine {
+        ensure!(text == "ready\nstopped withheld\n");
+        run.event(json!({"phase":"supervisor-stopped","window":phase,"publication":false}))?;
+        return Ok(after);
+    }
     let mut words = text.split_whitespace();
     ensure!(
         words.next() == Some("ready") && words.next() == Some("stopped"),
@@ -448,6 +459,18 @@ pub(super) fn test(run: &Run, mut store: Cluster, disk: &Path, order: [&str; 2])
     }
     roles::deny(run, &store, "network", &["put", "grant/storage/1", "wrong"])?;
     roles::deny(run, &store, "storage", &["put", "grant/network/1", "wrong"])?;
+    if live_mode() {
+        for (user, peer) in [("network", "storage"), ("storage", "network")] {
+            for prefix in ["grant", "settle"] {
+                roles::deny(
+                    run,
+                    &store,
+                    user,
+                    &["put", &format!("{prefix}/{peer}/2"), "wrong"],
+                )?;
+            }
+        }
+    }
     let mut storage = links.boot(run, &store, "storage")?;
     let mut network = links.boot(run, &store, "network")?;
     let service = links.service;
@@ -726,6 +749,7 @@ pub(super) fn test(run: &Run, mut store: Cluster, disk: &Path, order: [&str; 2])
         rpc(run, node, "duplicate-next", "2", "refused")?;
     }
     let mut migration = Value::Null;
+    let partial = live_mode() && std::env::var("AOS_RESOURCE_INTERRUPT").as_deref() == Ok("settle");
     if let Some(child) = transfer.as_mut() {
         child
             .finish(300)
@@ -744,13 +768,13 @@ pub(super) fn test(run: &Run, mut store: Cluster, disk: &Path, order: [&str; 2])
             );
         }
         migration = live::replay(run)?;
-        for node in [&storage, &network] {
-            rpc(run, node, "settle", "settle", "settled")?;
-            rpc(run, node, "settle-again", "settle", "refused")?;
-        }
+        settlement::prepare(run, [&storage, &network], order[0], partial)?;
     }
     let last = progress(run, service, &id, 2, promoted)?;
     arbiter.crash(run)?;
+    if partial {
+        settlement::snapshot(run, &links, &store, order[0])?;
+    }
     for (index, voter) in store.members.iter_mut().enumerate() {
         if Some(index) != retired {
             voter.0.kill()?;
@@ -766,13 +790,17 @@ pub(super) fn test(run: &Run, mut store: Cluster, disk: &Path, order: [&str; 2])
     }
     let a = status(run, &storage, "overlap")?;
     let b = status(run, &network, "overlap")?;
-    let later = observe_without_supervisor(run, &links, last, None)?;
-    for (node, prior) in [(&storage, a), (&network, b)] {
-        let [epoch, next, denied, early, ..] = status(run, node, "continued")?;
-        ensure!(
-            epoch == 2 && next > prior[1] && denied > prior[2] && early == 2,
-            "missing accepted or refused traffic"
-        );
+    let later = observe_without_supervisor(run, &links, last, None, partial)?;
+    if partial {
+        settlement::quarantine(run, &links, [&storage, &network], &new)?;
+    } else {
+        for (node, prior) in [(&storage, a), (&network, b)] {
+            let [epoch, next, denied, early, ..] = status(run, node, "continued")?;
+            ensure!(
+                epoch == 2 && next > prior[1] && denied > prior[2] && early == 2,
+                "missing accepted or refused traffic"
+            );
+        }
     }
     ensure!(
         old.monitor.call("query-status", json!({}))?["running"] == true,
@@ -800,6 +828,11 @@ pub(super) fn test(run: &Run, mut store: Cluster, disk: &Path, order: [&str; 2])
     };
     let (one, two) = history(journal, &id, first, later)?;
     ensure!(one == frozen as usize, "write after seal");
+    if partial {
+        let report = json!({"phase":"settlement-quarantine","fault":format!("settle-{}",order[0]),"owner":2,"active":0,"unresolved":["storage","network"],"instance":id,"source":one,"destination":two,"volume":sha256_file(disk)?});
+        run.event(report.clone())?;
+        return Ok(report);
+    }
     if live_mode() {
         ensure!(
             migration["under_limit"] == true && migration["live"]["under_limit"] == true,

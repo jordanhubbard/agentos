@@ -21,6 +21,14 @@ pub(in super::super::super) fn voter_loss(
             run,
             service,
             service.ssh(),
+            "early-prepare",
+            "prepare-settlement",
+            "refused",
+        )?;
+        rpc_via(
+            run,
+            service,
+            service.ssh(),
             "early-settle",
             "settle",
             "refused",

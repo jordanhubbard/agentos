@@ -274,12 +274,47 @@ fn settlement(rows: &[Value]) -> Result<()> {
     let mut stream = rows.iter().filter(|e| {
         e["phase"] == "remote-replay"
             || (e["phase"] == "power-loss" && e["role"] == "arbiter")
-            || matches!(e["action"].as_str(), Some("settle" | "settle-again"))
+            || matches!(
+                e["action"].as_str(),
+                Some(
+                    "settle"
+                        | "settle-again"
+                        | "prepare-settlement"
+                        | "prepare-duplicate"
+                        | "settle-partial"
+                )
+            )
     });
     ensure!(
         stream.next() == Some(replay),
         "premature settlement or arbiter loss"
     );
+    if let Some(paired) = replay.get("paired_settlement") {
+        ensure!(paired == true && replay["voter_watch"] == true);
+        let first = rows
+            .iter()
+            .find(|e| e["phase"] == "live-barrier" && e["reply"] == "sealed")
+            .context("missing seal")?;
+        let second = match first["role"].as_str() {
+            Some("storage") => "network",
+            Some("network") => "storage",
+            _ => bail!("invalid first witness"),
+        };
+        for (role, action, response) in [
+            (&first["role"], "prepare-settlement", "prepared"),
+            (&first["role"], "prepare-duplicate", "refused"),
+            (&json!("storage"), "settle-partial", "refused"),
+            (&json!("network"), "settle-partial", "refused"),
+            (&json!(second), "prepare-settlement", "prepared"),
+            (&json!(second), "prepare-duplicate", "refused"),
+        ] {
+            let e = stream.next().context("missing paired readiness")?;
+            ensure!(
+                &e["role"] == role && e["action"] == action && e["response"] == response,
+                "invalid paired readiness"
+            );
+        }
+    }
     if let Some(flag) = replay.get("voter_watch") {
         ensure!(flag == true, "bad voter watch");
         for role in ["storage", "network"] {
@@ -1052,3 +1087,6 @@ fn replay_after_executable_replacement() -> Result<()> {
     ensure!(child.wait()?.success(), "replay child failed");
     Ok(())
 }
+
+#[cfg(test)]
+mod paired;

@@ -59,6 +59,24 @@ fn permissions(store: &Cluster, split: bool) -> Result<()> {
         admin(&["user", "grant-role", user, user])?;
     }
     if live_mode() {
+        for (role, peer) in [("storage", "network"), ("network", "storage")] {
+            admin(&[
+                "role",
+                "grant-permission",
+                role,
+                "readwrite",
+                &format!("settle/{role}/2"),
+            ])?;
+            for prefix in ["grant", "settle"] {
+                admin(&[
+                    "role",
+                    "grant-permission",
+                    role,
+                    "read",
+                    &format!("{prefix}/{peer}/2"),
+                ])?;
+            }
+        }
         admin(&["user", "add", "validator", "--no-password"])?;
         admin(&["role", "add", "validator"])?;
         admin(&["user", "grant-role", "validator", "validator"])?;

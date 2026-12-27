@@ -1,0 +1,9 @@
+#563. After functional guest replay, each service may prepare once with live
+grants and current owner, start and validation. Peer writes, early preparation,
+duplicates and both unilateral settlement attempts must fail. In each order,
+lose arbiter and voters after one durable preparation. Require publication
+withheld while supervisor stopped, both watches expired with SSH fresh,
+epoch zero, no progress after expiry, Beta denied, exclusive custody,
+journal seals, matching volume and cleanup. Quarantine both grants.
+Ordinary run must retain independent progress after both confirmations.
+Report application deadline separately. Regress pre-release voter loss.
