@@ -282,6 +282,8 @@ fn settlement(rows: &[Value]) -> Result<()> {
                         | "prepare-settlement"
                         | "prepare-duplicate"
                         | "settle-partial"
+                        | "paired"
+                        | "paired-offline"
                 )
             )
     });
@@ -289,6 +291,11 @@ fn settlement(rows: &[Value]) -> Result<()> {
         stream.next() == Some(replay),
         "premature settlement or arbiter loss"
     );
+    let mut order = ["storage", "network"];
+    let contact = replay.get("peer_watch").is_some();
+    if contact {
+        ensure!(replay["peer_watch"] == true && replay["paired_settlement"] == true);
+    }
     if let Some(paired) = replay.get("paired_settlement") {
         ensure!(paired == true && replay["voter_watch"] == true);
         let first = rows
@@ -300,6 +307,9 @@ fn settlement(rows: &[Value]) -> Result<()> {
             Some("network") => "storage",
             _ => bail!("invalid first witness"),
         };
+        if contact && second == "storage" {
+            order.reverse();
+        }
         for (role, action, response) in [
             (&first["role"], "prepare-settlement", "prepared"),
             (&first["role"], "prepare-duplicate", "refused"),
@@ -317,7 +327,7 @@ fn settlement(rows: &[Value]) -> Result<()> {
     }
     if let Some(flag) = replay.get("voter_watch") {
         ensure!(flag == true, "bad voter watch");
-        for role in ["storage", "network"] {
+        for role in order {
             for (action, response) in [("settle", "settled"), ("settle-again", "refused")] {
                 let e = stream.next().context("missing settlement")?;
                 ensure!(
@@ -327,10 +337,24 @@ fn settlement(rows: &[Value]) -> Result<()> {
             }
         }
     }
+    let paired = |stream: &mut dyn Iterator<Item = &Value>, action: &str| -> Result<()> {
+        for role in ["storage", "network"] {
+            let e = stream.next().context("missing peer confirmation")?;
+            ensure!(e["action"] == action && e["role"] == role && e["response"] == "paired");
+        }
+        Ok(())
+    };
+    if contact {
+        paired(&mut stream, "paired")?;
+    }
     ensure!(
-        stream.next().is_some_and(|e| e["phase"] == "power-loss") && stream.next().is_none(),
-        "unexpected settlement"
+        stream.next().is_some_and(|e| e["phase"] == "power-loss"),
+        "missing arbiter loss"
     );
+    if contact {
+        paired(&mut stream, "paired-offline")?;
+    }
+    ensure!(stream.next().is_none(), "unexpected settlement");
     Ok(())
 }
 

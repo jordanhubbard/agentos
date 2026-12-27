@@ -1,0 +1,1 @@
+{"header":{"cluster_id":16378611477620220029,"member_id":6952386150983875741,"revision":16,"raft_term":3},"kvs":[{"key":"c2V0dGxlL25ldHdvcmsvMg==","create_revision":15,"mod_revision":15,"version":1,"value":"MThmNTI3MjAzYzQ0MGE0NS0yLTM1NDM5"},{"key":"c2V0dGxlL3N0b3JhZ2UvMg==","create_revision":16,"mod_revision":16,"version":1,"value":"MThmNTI3MjAzYzQ0MGE0NS0yLTM1NDM5"}],"count":2}

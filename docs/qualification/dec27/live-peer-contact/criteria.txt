@@ -1,0 +1,10 @@
+#563. On a real live-fence transfer, require both durable preparations,
+then interrupt after one confirmation in each order. Kill arbiter, read
+both records, kill remaining voters, stop supervisor and require no
+publication, expired authority, stale retries denied, frozen counters,
+Beta denial, journal and remote volume integrity and cleanup.
+With both confirmations require independent progress through voter loss.
+Then cut the peer contact channel alone and require bounded quarantine
+with management echo fresh. Regress single preparation and ordinary paths.
+Report application misses even in fault scenarios. Replay rejects altered
+contact, out-of-order settlement and incorrect authority evidence.

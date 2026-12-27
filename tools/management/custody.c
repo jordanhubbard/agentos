@@ -104,7 +104,7 @@ static unsigned effective_epoch(void);
 // for conditional retirement even when all data access is inhibited.
 static int carrier, losses, isolated;
 static char baseline[32];
-static uint64_t last_probe, last_quorum;
+static uint64_t last_probe, last_quorum, last_peer;
 static int lost_quorum, settled;
 enum { WATCH_MS = 2000 };
 
@@ -137,12 +137,17 @@ static int connected(void)
     return !strcmp(count, baseline);
 }
 
+static int peer_fresh(void)
+{
+    return settled && last_peer && boot_ms() - last_peer < WATCH_MS;
+}
+
 static unsigned effective_epoch(void)
 {
     if (!live_io || isolated)
         return isolated ? 0 : active;
     int online = connected();
-    int stale = !settled && last_quorum && boot_ms() - last_quorum >= WATCH_MS;
+    int stale = last_quorum && boot_ms() - last_quorum >= WATCH_MS && !peer_fresh();
     if (!online || expired() || stale) {
         lost_quorum = online && stale && last_probe > last_quorum && !expired();
         isolated = 1;
@@ -261,6 +266,7 @@ static int transition(unsigned step)
         if (!cancel && !recovery && active != epoch)
             return 0;
         settled = 0;
+        last_peer = 0;
         active = 0;
         memset(record, 0, sizeof record);
         if (disk >= 0 && fdatasync(disk))
@@ -410,6 +416,56 @@ static void watch(void)
     }
 }
 
+// Both ends of this stream are dedicated pinned SSH sessions. The host
+// only splices bytes. No peer input is interpreted as a local command.
+struct peer_reply {
+    unsigned char nonce[16], instance[16], service[2], resource, confirmed;
+};
+
+static void receive_peer(void *data, size_t length)
+{
+    unsigned char *p = data;
+    while (length) {
+        ssize_t n = read(0, p, length);
+        if (n <= 0)
+            errx(1, "peer disconnected");
+        p += n;
+        length -= n;
+    }
+}
+
+static void peer_watch(void)
+{
+    for (;;) {
+        unsigned char nonce[16], challenge[16];
+        struct peer_reply own, peer;
+        uint64_t start = boot_ms();
+        if (getrandom(nonce, sizeof nonce, 0) != sizeof nonce ||
+            write(1, nonce, sizeof nonce) != sizeof nonce)
+            errx(1, "peer challenge");
+        receive_peer(challenge, sizeof challenge);
+        unsigned step = 16;
+        int fd = local();
+        if (connect(fd, (void *)&control, sizeof control) ||
+            write(fd, &step, sizeof step) != sizeof step ||
+            recv(fd, &own, sizeof own, MSG_TRUNC) != sizeof own)
+            errx(1, "local peer state");
+        close(fd);
+        memcpy(own.nonce, challenge, sizeof challenge);
+        if (write(1, &own, sizeof own) != sizeof own)
+            errx(1, "peer response");
+        receive_peer(&peer, sizeof peer);
+        if (memcmp(peer.nonce, nonce, sizeof nonce) ||
+            memcmp(peer.instance, own.instance, sizeof peer.instance) ||
+            memcmp(peer.service, own.service, sizeof peer.service) ||
+            peer.resource != (own.resource == 2 ? 3 : 2) || peer.confirmed > 1)
+            errx(1, "wrong peer");
+        if (own.confirmed && peer.confirmed)
+            pulse(15, start);
+        usleep(250000);
+    }
+}
+
 // Empty /run also occurs after a management reboot. Check the surviving
 // quorum under this resource's own identity before creating a new file.
 // These comparisons never update a grant or authorize data traffic.
@@ -546,15 +602,15 @@ static void server(void)
             if (len != sizeof step && len != sizeof packet)
                 err(1, "command");
             memcpy(&step, packet, sizeof step);
-            if ((step == 7 || step == 11) && live_io) {
+            if ((step == 7 || step == 11 || step == 15) && live_io) {
                 uint64_t start;
                 if (len == sizeof packet) {
                     memcpy(&start, packet + sizeof step, sizeof start);
                     effective_epoch();
                     uint64_t now = boot_ms();
-                    uint64_t *last = step == 7 ? &last_probe : &last_quorum;
+                    uint64_t *last = step == 7 ? &last_probe : step == 15 ? &last_peer : &last_quorum;
                     if (!isolated && start > *last && now - start < WATCH_MS &&
-                        (!*last || now - *last < WATCH_MS)) {
+                        (step == 15 ? settled && active == 2 : !*last || now - *last < WATCH_MS)) {
                         *last = start;
                         if (write(fd, "+", 1) != 1)
                             err(1, "watch acknowledgement");
@@ -562,6 +618,14 @@ static void server(void)
                 }
             } else if (len != sizeof step) {
                 dprintf(fd, "refused\n");
+            } else if (step == 16 && live_io) {
+                struct peer_reply state = {.resource = role, .service = {port >> 8, port},
+                                           .confirmed = effective_epoch() == 2 && settled};
+                memcpy(state.instance, id, sizeof state.instance);
+                if (write(fd, &state, sizeof state) != sizeof state)
+                    err(1, "peer state");
+            } else if (step == 17 && live_io) {
+                dprintf(fd, "%s\n", effective_epoch() == 2 && peer_fresh() ? "paired" : "refused");
             } else if (step == 10 && live_io && (active == 2 || recovery)) {
                 pid_t pid = getpid();
                 char ack;
@@ -680,6 +744,8 @@ int main(int argc, char **argv)
     }
     if (live_io && argc == 2 && !strcmp(argv[1], "watch"))
         watch();
+    if (live_io && argc == 2 && !strcmp(argv[1], "peer-watch"))
+        peer_watch();
     if (live_io && argc == 3 && !strcmp(argv[1], "quorum-watch") &&
         strlen(argv[2]) == 16 && strspn(argv[2], "0123456789abcdef") == 16)
         quorum_watch(argv[2]);
@@ -692,9 +758,10 @@ int main(int argc, char **argv)
     int diagnosis = live_io && argc == 2 && !strcmp(argv[1], "quorum-status");
     int settle = live_io && argc == 2 && !strcmp(argv[1], "settle");
     int prepare = live_io && argc == 2 && !strcmp(argv[1], "prepare-settlement");
-    if (wait || diagnosis || settle || prepare || (argc == 2 && strlen(argv[1]) == 1 &&
+    int paired = live_io && argc == 2 && !strcmp(argv[1], "wait-pair");
+    if (wait || diagnosis || settle || prepare || paired || (argc == 2 && strlen(argv[1]) == 1 &&
                  strchr(live_io ? "012345689" : (guest_io ? "01234" : "0123"), argv[1][0]))) {
-        unsigned step = wait ? 2u : diagnosis ? 12u : settle ? 13u : prepare ? 14u :
+        unsigned step = wait ? 2u : diagnosis ? 12u : settle ? 13u : prepare ? 14u : paired ? 17u :
                         (unsigned)(argv[1][0] - '0');
         for (unsigned i = 0; i < 80; ++i) {
             int fd = local();
@@ -704,7 +771,7 @@ int main(int argc, char **argv)
                 err(1, "command");
             ssize_t n = read(fd, buf, sizeof buf);
             close(fd);
-            if (step == 8 && n == 8 && !memcmp(buf, "refused\n", 8)) {
+            if ((step == 8 || paired) && n == 8 && !memcmp(buf, "refused\n", 8)) {
                 usleep(50000);
                 continue;
             }
