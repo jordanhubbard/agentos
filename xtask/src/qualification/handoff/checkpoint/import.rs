@@ -2801,6 +2801,9 @@ pub(super) fn import_stopped(
                 if let Ok(mode) = std::env::var("AOS_LIVE_VCPU_PAIR") {
                     receipt["vcpu_pair"] = json!(mode);
                 }
+                if let Ok(mode) = std::env::var("AOS_LIVE_SOURCE_TCG") {
+                    receipt["source_tcg"] = json!(mode);
+                }
                 receipt["receiver_cpu"] = trace.report(
                     submit,
                     receipt["application_us"]

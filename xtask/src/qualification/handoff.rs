@@ -158,6 +158,22 @@ impl Node {
         let machine = "virt-10.2,virtualization=on,highmem=off,secure=off";
         let log = run.dir.join(format!("{name}.serial"));
         let mut accelerator = "tcg";
+        if let Some(mode) = std::env::var_os("AOS_LIVE_SOURCE_TCG") {
+            ensure!(
+                mode == "single"
+                    && guest_clock::live()
+                    && matches!(boot, Boot::Source | Boot::Standby)
+                    && std::env::var_os("AOS_LIVE_RECEIVER_TCG").is_none()
+                    && std::env::var_os("AOS_LIVE_RUNNER_SHA256").is_some()
+                    && std::env::var("AOS_LIVE_VCPU_PAIR").as_deref() == Ok("8,10")
+                    && std::env::var("AOS_RECEIVER_CPU").as_deref() == Ok("1")
+                    && std::env::var("AOS_LIVE_HOLD").as_deref() == Ok("1"),
+                "single source TCG requires pinned live fencing with a held write"
+            );
+            if boot == Boot::Source {
+                accelerator = "tcg,thread=single";
+            }
+        }
         if let Some(mode) = std::env::var_os("AOS_LIVE_RECEIVER_TCG") {
             ensure!(
                 guest_clock::live() && mode == "single",
@@ -302,7 +318,7 @@ impl Node {
         let monitor = if std::env::var_os("AOS_LIVE_VCPU_PAIR").is_some() {
             ensure!(
                 matches!(boot, Boot::Source | Boot::Standby)
-                    && accelerator == "tcg"
+                    && (accelerator == "tcg" || boot == Boot::Source)
                     && guest_clock::live()
                     && std::env::var_os("AOS_LIVE_RUNNER_SHA256").is_some(),
                 "vCPU placement requires a fenced live TCG trial"
