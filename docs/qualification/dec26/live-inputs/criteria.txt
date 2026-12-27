@@ -1,0 +1,1 @@
+Issue 556. Replay guest-period b1-b3 with different appended transaction header digests. Require failure. Preserve unedited legacy replay. Record and compare management, provider, probe and recipe inputs for new transfers. Reject missing, mixed and altered manifests. Run real remote fencing with unchanged workload and deadlines.

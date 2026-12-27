@@ -847,8 +847,7 @@ fn scenario(run: Run, suite: Suite, receipt: &str) -> Result<()> {
             #[cfg(target_os = "linux")]
             Suite::ClusterRemoteFence => {
                 if std::env::var("AOS_RESOURCE_FENCE").as_deref() == Ok("live") {
-                    receiver_series::record_resource_inputs(&run)
-                        .and_then(|_| quorum::remote::test(&run))
+                    receiver_series::record_resource_inputs(&run, || quorum::remote::test(&run))
                 } else {
                     quorum::remote::test(&run)
                 }
