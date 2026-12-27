@@ -429,3 +429,152 @@ fn race(sync: bool) -> Result<()> {
     );
     Ok(())
 }
+
+#[test]
+#[ignore = "requires make qualification-cm5-native-quorum"]
+fn native_start() -> Result<()> {
+    let root = PathBuf::from(std::env::var("CM5_TEST_LAB")?);
+    let keys = PathBuf::from(std::env::var("CM5_KEYS")?);
+    let board = PathBuf::from(std::env::var("CM5_TEST_BOARD")?);
+    let run = Run {
+        dir: private_dir().tempdir_in(&root)?.keep(),
+        root,
+        start: Instant::now(),
+    };
+    let mut store = Cluster::bootstrap(
+        &run,
+        "cm5-native",
+        false,
+        &["root", "controller", "alpha", "beta", "observer"],
+    )?;
+    setup(&store)?;
+    let alpha = profile(&store, "alpha", FIRST, 0)?;
+    let beta = profile(&store, "beta", FIRST, 1)?;
+    let observer = profile(&store, "observer", FIRST, 2)?;
+    let lost = profile(&store, "beta", LOST, 0)?;
+    let launch = |name: &str, permit: &tempfile::TempDir| -> Result<Process> {
+        let root = run.root.join(name);
+        fs::create_dir(&root)?;
+        let trial = Run {
+            root,
+            dir: run.dir.clone(),
+            start: run.start,
+        };
+        trial.launch(
+            command("../run")
+                .arg(&keys)
+                .arg(&board)
+                .arg("normal")
+                .arg(permit.path())
+                .env("CM5_CRL", keys.join("live.der")),
+            name,
+        )
+    };
+    let denied = |name: &str, status: std::process::ExitStatus| -> Result<String> {
+        let path = run.root.join(name);
+        let text = fs::read_to_string(path.join("root.log"))?;
+        ensure!(
+            status.code() == Some(2)
+                && text.contains("rejected unconfirmed quorum start")
+                && !text.contains("started_epoch")
+                && !text.contains("\"port\""),
+            "{name} {status} {text}"
+        );
+        for entry in fs::read_dir(&path)? {
+            ensure!(
+                matches!(
+                    entry?.file_name().to_str(),
+                    Some("root.log" | "job" | "policy")
+                ),
+                "unexpected activity in {name}"
+            );
+        }
+        for dir in ["job", "policy"] {
+            ensure!(fs::read_dir(path.join(dir))?.next().is_none());
+        }
+        Ok(text)
+    };
+    ensure!(
+        output(
+            store
+                .ctl("root")
+                .args(["put", &grant(), &format!("new-{FIRST}")])
+        )? == "OK"
+    );
+    let read = || {
+        output(
+            store
+                .ctl("root")
+                .args(["get", &started(FIRST), "--print-value-only"]),
+        )
+    };
+    let refusal = denied(
+        "observer",
+        launch("observer", &observer)?.finish_status(20)?,
+    )?;
+    ensure!(refusal.contains("permission denied"), "{refusal}");
+    ensure!(read()?.is_empty());
+    let mut a = launch("alpha", &alpha)?;
+    let mut b = launch("beta", &beta)?;
+    let sa = a.finish_status(245)?;
+    let sb = b.finish_status(245)?;
+    ensure!(sa.success() != sb.success(), "alpha {sa} beta {sb}");
+    let winner = if sa.success() {
+        denied("beta", sb)?;
+        "alpha"
+    } else {
+        denied("alpha", sa)?;
+        "beta"
+    };
+    let nonce = read()?;
+    ensure!(nonce.len() == 32 && nonce.bytes().all(|b| b.is_ascii_hexdigit()));
+    let path = run.root.join(winner);
+    let text = fs::read_to_string(path.join("root.log"))?;
+    ensure!(
+        text.starts_with(&format!("{{\"started_epoch\":\"{FIRST}\"}}\n{{\"port\":"))
+            && text.contains(&format!("{{\"checkpoint_job\":\"{JOB}\"}}"))
+            && path.join("job/members.quorum.v2").is_file()
+            && path.join("policy/crl.v2").is_file()
+    );
+    let job = path.join("job");
+    ensure!(fs::read_dir(&job)?.count() == 145);
+    for map in 1..=6 {
+        for offset in (0..2303).step_by(96) {
+            let tile = job.join(format!("map-{map}-offset-{offset}.tile"));
+            let info = tile.symlink_metadata()?;
+            ensure!(info.is_file() && info.len() > 0, "invalid tile {tile:?}");
+        }
+    }
+    let result: Value = serde_json::from_str(&log(&run, winner)?)?;
+    ensure!(
+        result["passed"] == true
+            && result["boards"] == 6
+            && result["tiles"] == 144
+            && result["native_executions"] == 144
+    );
+    denied("reuse", launch("reuse", &alpha)?.finish_status(20)?)?;
+    ensure!(read()? == nonce);
+    ensure!(
+        output(
+            store
+                .ctl("root")
+                .args(["put", &grant(), &format!("new-{LOST}")])
+        )? == "OK"
+    );
+    for i in [1, 2] {
+        store.members[i].0.kill()?;
+        store.members[i].0.wait()?;
+    }
+    let failure = denied("minority", launch("minority", &lost)?.finish_status(20)?)?;
+    ensure!(
+        ["timed out", "deadline exceeded", "no leader"]
+            .iter()
+            .any(|s| failure.contains(s)),
+        "{failure}"
+    );
+    println!(
+        "{}",
+        json!({"winner":winner,"result":result,"observer_denied":true,"reuse_denied":true,"minority_denied":true})
+    );
+    Ok(())
+}
