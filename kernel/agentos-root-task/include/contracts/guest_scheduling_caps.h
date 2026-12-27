@@ -71,7 +71,11 @@
 
 /* Private QEMU profiles redistribute only the primary pair's half core.
  * The second guest and any execution runners retain their own budgets. */
-#ifdef AGENTOS_CM5_WORKER_SPLIT
+#if defined(AGENTOS_SOURCE_SPLIT35) && (!defined(AGENTOS_SOURCE_REFILLS) || \
+    defined(AGENTOS_RECEIVER_GUEST10) || defined(AGENTOS_RECEIVER_SHORT_VMM))
+#error Source split requires the export refill profile
+#endif
+#if defined(AGENTOS_CM5_WORKER_SPLIT) || defined(AGENTOS_SOURCE_SPLIT35)
 #if defined(AGENTOS_RECEIVER_GUEST40) || defined(AGENTOS_RECEIVER_SHORT_VCPU) || \
     defined(AGENTOS_RECEIVER_REFILLS)
 #error Conflicting guest schedules

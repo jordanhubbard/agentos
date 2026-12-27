@@ -773,6 +773,16 @@ test build. The host checks object and ELF constants and the root
 serial marker, trusting the compiler, launcher and evidence directory.
 These checks cannot establish run-time service or a callback deadline.
 
+The [source split trial](qualification/dec27/live-source35/) keeps
+that context size, priority and 100 ms period but allocates 35 ms
+to the primary guest and 15 ms to its monitor. Only the QEMU v7
+export experiment selects it. The primary pair still totals 50 ms.
+The secondary guest and the block services keep their existing
+reservations. A monitor with less CPU time may take longer to serve
+faults or I/O. The scheduler authorities remain root and vm_manager.
+The host checks both compiled guest contracts and the monitor and
+guest serial markers. These are trusted lab observations.
+
 The optional seven-io10 receiver keeps the seven-guest40 split and
 changes the MCS periods for net_pd, net_virt, serial_pd, serial_virt,
 virtio_blk, blk_virt and block_pd. Each receives 100 µs per 10 ms.

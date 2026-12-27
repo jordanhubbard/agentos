@@ -4221,7 +4221,7 @@ void root_task_main(const seL4_BootInfo *bi)
             if (pd_is_guest_vmm(pd) || execution_runner) {
                 sc_budget = VMM_SC_BUDGET_US;
                 sc_period = VMM_SC_PERIOD_US;
-#ifdef AGENTOS_CM5_WORKER_SPLIT
+#if defined(AGENTOS_CM5_WORKER_SPLIT) || defined(AGENTOS_SOURCE_SPLIT35)
                 if (pd_is_guest_vmm(pd) && !pd_is_secondary_guest_vmm(pd))
                     sc_budget = AOS_PRIMARY_MONITOR_BUDGET_US;
 #endif
@@ -4327,14 +4327,18 @@ void root_task_main(const seL4_BootInfo *bi)
                 dbg_puts("\n");
                 continue;
             }
-#ifdef AGENTOS_CM5_WORKER_SPLIT
+#if defined(AGENTOS_CM5_WORKER_SPLIT) || defined(AGENTOS_SOURCE_SPLIT35)
             if (pd_is_guest_vmm(pd) && !pd_is_secondary_guest_vmm(pd)) {
                 _Static_assert(AOS_PRIMARY_MONITOR_BUDGET_US + AOS_GUEST_CLIENT_BUDGET_US(0) ==
                                VMM_SC_PERIOD_US / 2u && AOS_GUEST_CLIENT_PERIOD_US(0) ==
                                VMM_SC_PERIOD_US, "worker reservation changed");
                 serial_log_t *log = root_diagnostic_log();
                 if (!log || sc_budget != 15000u || sc_period != 100000u) return;
+#ifdef AGENTOS_SOURCE_SPLIT35
+                serial_log_puts(log, "[rt] export monitor 15000/100000\n");
+#else
                 serial_log_puts(log, "[rt] CM5 monitor 15000/100000\n");
+#endif
             }
 #endif
 #ifdef AGENTOS_TRACE_BATCH
@@ -5872,7 +5876,12 @@ void root_task_main(const seL4_BootInfo *bi)
                 serial_log_puts(log, "[rt] receiver guest extra refills 56 40000/100000\n");
 #endif
 #else
-#ifdef AGENTOS_SOURCE_REFILLS
+#ifdef AGENTOS_SOURCE_SPLIT35
+                _Static_assert(AOS_GUEST_CLIENT_BUDGET_US(0) == 35000u &&
+                               AOS_GUEST_CLIENT_BUDGET_US(1) == 25000u &&
+                               AOS_GUEST_CLIENT_PERIOD_US(1) == 100000u, "invalid source split");
+                serial_log_puts(log, "[rt] export guest extra refills 56 35000/100000\n");
+#elif defined(AGENTOS_SOURCE_REFILLS)
                 serial_log_puts(log, "[rt] export guest extra refills 56 25000/100000\n");
 #else
                 serial_log_puts(log, "[rt] receiver guest extra refills 56 25000/100000\n");

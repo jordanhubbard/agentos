@@ -371,8 +371,13 @@ pub(crate) fn guest36_records(dir: &Path) -> Result<Value> {
     schedule_records(dir, "", [3600, 10000])
 }
 
-pub(crate) fn source_records(dir: &Path) -> Result<Value> {
-    schedule_records(dir, "source-", [25000, 100000])
+pub(crate) fn source_records(dir: &Path, period: &str) -> Result<Value> {
+    let budget = match period {
+        "live-100-refill" => 25000,
+        "live-100-split35" => 35000,
+        _ => bail!("unknown compiled source reservation"),
+    };
+    schedule_records(dir, "source-", [budget, 100000])
 }
 
 fn schedule_records(dir: &Path, prefix: &str, primary: [u32; 2]) -> Result<Value> {
@@ -395,9 +400,9 @@ fn inspect_guest36(run: &Run, build: &Path) -> Result<Value> {
     guest36_records(&run.dir)
 }
 
-pub(super) fn inspect_source(run: &Run) -> Result<Value> {
+pub(super) fn inspect_source(run: &Run, period: &str) -> Result<Value> {
     extract_schedule(run, &run.root.join("_build/qemu_virt_aarch64"), "source-")?;
-    source_records(&run.dir)
+    source_records(&run.dir, period)
 }
 
 fn extract_schedule(run: &Run, build: &Path, prefix: &str) -> Result<()> {
@@ -3786,26 +3791,32 @@ mod tests {
 
     #[test]
     fn source_refills_require_both_schedulers() -> Result<()> {
-        let dir = tempfile::tempdir()?;
-        for (name, role) in SCHEDULE_OBJECTS {
-            assert!(source_records(dir.path()).is_err());
-            let raw: Vec<_> = [role, 25000, 100000, 25000, 100000, 10, 150]
-                .into_iter()
-                .flat_map(u32::to_le_bytes)
-                .collect();
-            fs::write(dir.path().join(format!("source-{name}.schedule")), raw)?;
-        }
-        source_records(dir.path())?;
-        for (name, _) in SCHEDULE_OBJECTS {
-            let file = dir.path().join(format!("source-{name}.schedule"));
-            let raw = fs::read(&file)?;
-            for field in 0..7 {
-                let mut changed = raw.clone();
-                changed[field * 4] ^= 1;
-                fs::write(&file, changed)?;
-                assert!(source_records(dir.path()).is_err());
+        for (period, budget, other) in [
+            ("live-100-refill", 25000, "live-100-split35"),
+            ("live-100-split35", 35000, "live-100-refill"),
+        ] {
+            let dir = tempfile::tempdir()?;
+            for (name, role) in SCHEDULE_OBJECTS {
+                assert!(source_records(dir.path(), period).is_err());
+                let raw: Vec<_> = [role, budget, 100000, 25000, 100000, 10, 150]
+                    .into_iter()
+                    .flat_map(u32::to_le_bytes)
+                    .collect();
+                fs::write(dir.path().join(format!("source-{name}.schedule")), raw)?;
             }
-            fs::write(&file, raw)?;
+            source_records(dir.path(), period)?;
+            assert!(source_records(dir.path(), other).is_err());
+            for (name, _) in SCHEDULE_OBJECTS {
+                let file = dir.path().join(format!("source-{name}.schedule"));
+                let raw = fs::read(&file)?;
+                for field in 0..7 {
+                    let mut changed = raw.clone();
+                    changed[field * 4] ^= 1;
+                    fs::write(&file, changed)?;
+                    assert!(source_records(dir.path(), period).is_err());
+                }
+                fs::write(&file, raw)?;
+            }
         }
         Ok(())
     }

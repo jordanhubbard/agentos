@@ -132,6 +132,7 @@ pub(super) enum SourceBlock {
     Busy,
     Live100,
     LiveRefill,
+    LiveSplit35,
     Live250,
 }
 
@@ -141,6 +142,7 @@ impl SourceBlock {
             Self::Default => "GUEST_SOURCE_BLOCK_TEST=0",
             Self::Busy | Self::Live100 => "GUEST_SOURCE_BLOCK_TEST=1",
             Self::LiveRefill => "GUEST_SOURCE_BLOCK_TEST=refill",
+            Self::LiveSplit35 => "GUEST_SOURCE_BLOCK_TEST=split35",
             Self::Live250 => "GUEST_SOURCE_BLOCK_TEST=250",
         }
     }
@@ -150,6 +152,7 @@ impl SourceBlock {
             Self::Busy => "block",
             Self::Live100 => "live-100",
             Self::LiveRefill => "live-100-refill",
+            Self::LiveSplit35 => "live-100-split35",
             Self::Live250 => "live-250",
         }
     }
@@ -161,18 +164,29 @@ pub(in super::super) fn source_services<'a>(
 ) -> Result<Vec<&'a str>> {
     let share = match profile {
         "default" => None,
-        "block" | "live-100" | "live-100-refill" => Some("1000/100000"),
+        "block" | "live-100" | "live-100-refill" | "live-100-split35" => Some("1000/100000"),
         "live-250" => Some("2500/250000"),
         _ => bail!("unknown source period"),
+    };
+    let split = profile == "live-100-split35";
+    let mut monitor = serial
+        .lines()
+        .filter(|s| s.starts_with("[rt] export monitor"));
+    ensure!(
+        monitor.next() == split.then_some("[rt] export monitor 15000/100000")
+            && monitor.next().is_none(),
+        "unexpected source monitor reservation"
+    );
+    let expected = match profile {
+        "live-100-split35" => Some("[rt] export guest extra refills 56 35000/100000"),
+        "live-100-refill" => Some("[rt] export guest extra refills 56 25000/100000"),
+        _ => None,
     };
     let mut markers = serial
         .lines()
         .filter(|s| s.starts_with("[rt] export guest extra refills"));
     ensure!(
-        markers.next()
-            == (profile == "live-100-refill")
-                .then_some("[rt] export guest extra refills 56 25000/100000")
-            && markers.next().is_none(),
+        markers.next() == expected && markers.next().is_none(),
         "unexpected source guest refill profile"
     );
     let mut bound = Vec::new();
@@ -474,7 +488,7 @@ pub(super) fn copy_plan(suite: Suite, run_writer: bool, custody: bool) -> Result
     }
     let source_block = match std::env::var_os("AOS_FP_SOURCE_PERIOD").as_deref() {
         None => SourceBlock::Default,
-        Some(x) if (x == "live-100" || x == "live-250" || x == "live-100-refill") && guest_clock::live()
+        Some(x) if (x == "live-100" || x == "live-250" || x == "live-100-refill" || x=="live-100-split35") && guest_clock::live()
             && online_v7 && !custody && storage.as_deref() == Some("transfer")
             && (std::env::var_os("AOS_REMOTE_LANES").is_some()
                 || (x == "live-100"
@@ -487,6 +501,7 @@ pub(super) fn copy_plan(suite: Suite, run_writer: bool, custody: bool) -> Result
             && matches!(std::env::var("AOS_RECEIVER_PERIOD").as_deref(), Ok("seven-net20" | "seven-net20-guest36" | "seven-net20-guest36-blk50"))
             && std::env::var("AOS_RECEIVER_IPC").as_deref() == Ok("1") => {
                 if x == "live-100-refill" { SourceBlock::LiveRefill }
+                else if x=="live-100-split35" {SourceBlock::LiveSplit35}
                 else if x == "live-100" { SourceBlock::Live100 } else { SourceBlock::Live250 }
         },
         Some(x) if x == "block" && online_v7 && !custody
@@ -495,14 +510,17 @@ pub(super) fn copy_plan(suite: Suite, run_writer: bool, custody: bool) -> Result
             && std::env::var_os("AOS_FP_BACKOFF").is_none()
             && std::env::var("AOS_RECEIVER_PERIOD").as_deref() == Ok("seven")
             && std::env::var("AOS_RECEIVER_IPC").as_deref() == Ok("1") => SourceBlock::Busy,
-        _ => bail!("AOS_FP_SOURCE_PERIOD requires block on the busy trial or a live-100/live-250/live-100-refill reserved drain transfer"),
+        _ => bail!("AOS_FP_SOURCE_PERIOD requires block on the busy trial or a live-100/live-250/live-100-refill/live-100-split35 reserved drain transfer"),
     };
     if let Some(flag) = std::env::var_os("AOS_LIVE_HOLD") {
         ensure!(
             flag == "1"
                 && matches!(
                     source_block,
-                    SourceBlock::Live100 | SourceBlock::Live250 | SourceBlock::LiveRefill
+                    SourceBlock::Live100
+                        | SourceBlock::Live250
+                        | SourceBlock::LiveRefill
+                        | SourceBlock::LiveSplit35
                 ),
             "AOS_LIVE_HOLD=1 requires a live source block period"
         );
@@ -663,8 +681,11 @@ pub(super) fn test(
             let period = source_block.label();
             let bound = source_services(&serial, period)?;
             let mut event = json!({"source_period":period,"source_services":bound});
-            if matches!(source_block, SourceBlock::LiveRefill) {
-                event["source_schedule"] = import::inspect_source(run)?;
+            if matches!(
+                source_block,
+                SourceBlock::LiveRefill | SourceBlock::LiveSplit35
+            ) {
+                event["source_schedule"] = import::inspect_source(run, period)?;
             }
             run.event(event)?;
         }
@@ -3294,6 +3315,22 @@ fn live_source_period_requires_exact_bindings() -> Result<()> {
             assert!(source_services(&bad, mode).is_err());
         }
         assert!(source_services(&log, "default").is_err());
+        if mode == "live-100" {
+            let monitor = "[rt] export monitor 15000/100000\n";
+            let guest = "[rt] export guest extra refills 56 35000/100000\n";
+            let split = format!("{log}{monitor}{guest}");
+            source_services(&split, "live-100-split35")?;
+            assert!(source_services(&split, "live-100-refill").is_err());
+            for bad in [
+                split.replace("15000", "25000"),
+                split.replace("35000", "25000"),
+                split.replace(monitor, ""),
+                split.replace(guest, ""),
+                format!("{split}{monitor}"),
+            ] {
+                assert!(source_services(&bad, "live-100-split35").is_err());
+            }
+        }
     }
     Ok(())
 }

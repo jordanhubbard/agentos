@@ -1,0 +1,10 @@
+#556. QEMU only. Redistribute the primary source monitor/guest budget
+from 25/25 to 15/35 ms per 100 ms. Retain 56 guest refills, priority,
+secondary guest and I/O settings. Check root and manager objects and
+linked images, plus serial evidence. Reject conflicting profiles,
+mixed series and tampered records. Run candidate and control separately
+via make qualification-live-fence-series (storage/network/storage).
+Require complete replay including guest, storage, cut and network
+checks and every original deadline before promoting. Preserve misses.
+Compare pre-hold, drain, stop, callback and full transfer intervals.
+Run host and OS gates. No physical performance inference.
