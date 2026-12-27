@@ -3263,6 +3263,11 @@ An injected arbiter loss before credential retirement selects quarantine
 even with a ready proposal. The trusted host and quorum must survive.
 The operator remains capable of bypassing these checks. Use matching
 management images and a fresh private quorum for each trial.
+The [offline reader](qualification/dec27/release-receipts/) checks
+validation and release put replies against the logged quorum and
+revisions. The responses omit the written key and value. A trusted
+operator must preserve the event log and the original transaction
+outputs together. Replay cannot authenticate a rewritten archive.
 The two quorums can disagree after a crash. Failures can leave zero
 running guests or a remote writer grant without a running guest.
 In the [post-grant retirement trial](qualification/dec26/grant-retirement/)
