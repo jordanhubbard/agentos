@@ -2217,6 +2217,7 @@ fn replay_series(
             orders.insert(order.clone());
             row["resources"] = json!({"instance":id,"first":order,"reserved":reserved});
             row["callback_budget_us"] = fence::callback_budget(&row)?;
+            tcg::check_launches(&entries)?;
             if compare.is_some() {
                 ensure!(
                     inputs.is_some()
@@ -2225,7 +2226,6 @@ fn replay_series(
                         && row["compiled_schedule"].is_object(),
                     "comparison needs bound held-write inputs"
                 );
-                tcg::check_launches(&entries)?;
             }
             if let Some(hash) = &inputs {
                 row["resources"]["inputs_sha256"] = json!(hash);
