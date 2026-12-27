@@ -23,7 +23,7 @@ image:
 	flags=()
 	if [[ "$$MGMT_STAGE" = fence-lab ]]; then
 	  flags+=(-DAOS_FENCE_LAB)
-	  $(CC) -static -Os -Wall -Wextra -Werror owner.c -o "$$tree/bin/aos-owner"
+	  $(CC) -static -Os -Wall -Wextra -Werror $(if $(filter live,$(AOS_RESOURCE_FENCE)),-DAOS_LIVE_VALIDATION) owner.c -o "$$tree/bin/aos-owner"
 	  if [[ -f "$$MGMT_CREDS/data.key" ]]; then
 	    if [[ "$${AOS_RESOURCE_FENCE:-}" = guest ]] && [[ -n "$$MGMT_CREDS" ]]; then touch "$$tree/etc/guest-io"; fi
 	    if [[ "$${AOS_RESOURCE_FENCE:-}" = live ]]; then touch "$$tree/etc/guest-io" "$$tree/etc/live-io"; fi

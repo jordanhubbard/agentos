@@ -525,12 +525,24 @@ pub(super) fn test(run: &Run, mut store: Cluster, disk: &Path, order: [&str; 2])
                 .args(["user", "revoke-role", "successor", "successor"]),
         )?;
         let retired = lose_leader(run, &mut store)?;
-        match live::transfer(run, &links, [&storage, &network, &arbiter, &new], order[0])? {
+        match live::transfer(
+            run,
+            &links,
+            &store,
+            [&storage, &network, &arbiter, &new],
+            order[0],
+        )? {
             live::Transfer::Granted(child, frozen, promoted) => {
                 (Some(child), frozen, promoted, Some(retired))
             }
             live::Transfer::Interrupted(child, fault) => {
+                if fault == "volume" {
+                    decide(run, &arbiter, "quarantine-replay", &id, 2, service, false)?;
+                }
                 arbiter.crash(run)?;
+                if fault == "volume" {
+                    live::check_quarantine(run, &links, &store, [&storage, &network], &new)?;
+                }
                 let report =
                     live::interrupted(run, &links, &store, [&storage, &network], child, &fault)?;
                 for node in [&mut old, &mut new, &mut network, &mut storage] {

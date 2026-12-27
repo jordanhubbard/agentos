@@ -3152,6 +3152,15 @@ object conveys seL4 authority. The storage and publication VMs
 independently verify the active credential on each operation and
 withdraw it before posting their proofs. The local migration controller
 still has to verify state, revoke the source and authorize its target.
+The [precommit quarantine trial](qualification/dec26/quarantine/) also
+trusts a host validator principal. Its only writable etcd key is
+validation/2. After both seals it records the local decision for the
+resource instance, service port and epoch. The local signal is a file
+in the private per-run directory. The arbiter, destination start and
+both resource grants require a first-version ready decision. A missing
+or quarantined decision keeps both resources sealed. The validator is
+trusted to use compare-and-swap and never delete its key. Role permissions
+alone do not impose that discipline. The root operator retains full access.
 The two quorums can disagree after a crash. Failures can leave zero
 running guests or a remote writer grant without a running guest.
 A privileged host can forge the local release indication, inspect

@@ -472,6 +472,13 @@ qualification-live-fence: qualification-replica-tools
 	@test -n "$$MGMT_DEPS"
 	AOS_LIVE_PERIOD="$${AOS_LIVE_PERIOD:-seven-net20}" AOS_RECEIVER_CPU="$${AOS_RECEIVER_CPU:-1}" AOS_RESOURCE_FENCE=live AOS_EPOCH_TOOLS="$(abspath $(BUILD_TMP_DIR))" cargo xtask qualify cluster-remote-fence
 
+.PHONY: qualification-live-quarantine
+qualification-live-quarantine:
+	@set -eu; for first in storage network; do \
+		AOS_FENCE_FIRST=$$first AOS_RESOURCE_INTERRUPT=volume \
+		timeout -k 20 1050 $(MAKE) qualification-live-fence; \
+	done
+
 .PHONY: qualification-live-fence-series
 qualification-live-fence-series:
 	@timeout -k 30 3300 cargo xtask qualify cluster-live-series

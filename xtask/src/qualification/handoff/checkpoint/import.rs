@@ -1936,6 +1936,10 @@ pub(super) fn import_stopped(
             let paired = false;
             #[cfg(target_os = "linux")]
             if paired {
+                if std::env::var("AOS_RESOURCE_INTERRUPT").as_deref() == Ok("volume") {
+                    warm::damage(volume.as_ref().context("missing fault volume")?, &disk)?;
+                    run.event(json!({"phase":"trial-volume-damaged","offset":(64<<20)-1}))?;
+                }
                 receipt["destination_pair"] = warm::verify_before_commit(
                     run,
                     &mut dst,
@@ -1959,6 +1963,18 @@ pub(super) fn import_stopped(
             #[cfg(target_os = "linux")]
             if dst.destination.is_some() {
                 volume::epoch::denied_write(run, &mut dst, &disk, "target-early")?;
+            }
+            #[cfg(target_os = "linux")]
+            if paired {
+                ensure!(
+                    std::env::var("AOS_RESOURCE_INTERRUPT").as_deref() != Ok("volume"),
+                    "damaged disk passed readback"
+                );
+                warm::require_idle(port.as_ref().context("missing private NIC")?)?;
+                let lanes =
+                    PathBuf::from(std::env::var_os("AOS_REMOTE_LANES").context("missing lanes")?);
+                run.event(json!({"phase":"validation-ready","disk":hash}))?;
+                File::create_new(lanes.join("validated"))?;
             }
             let digest = cut_id(id, &live.image, &received, hash);
             if let Some(nic) = &port {

@@ -66,12 +66,16 @@ pub(super) enum Transfer {
 pub(super) fn transfer(
     run: &Run,
     links: &Links,
+    store: &Cluster,
     nodes: [&Machine; 4],
     first: &str,
 ) -> Result<Transfer> {
     let fault = std::env::var("AOS_RESOURCE_INTERRUPT").unwrap_or_default();
     ensure!(
-        matches!(fault.as_str(), "" | "before" | "during" | "after"),
+        matches!(
+            fault.as_str(),
+            "" | "before" | "during" | "after" | "volume"
+        ),
         "invalid live fault"
     );
     let [storage, network, arbiter, beta] = nodes;
@@ -118,6 +122,22 @@ pub(super) fn transfer(
     if fault == "before" {
         return Ok(Transfer::Interrupted(child, fault));
     }
+    // Both remote resources are sealed. A failed worker or missing
+    // signal cannot turn either proof into a new owner or writer.
+    let ready = links.dir.join("validated");
+    while !ready.try_exists()? {
+        if child.0.try_wait()?.is_some() || cut.elapsed() >= Duration::from_secs(60) {
+            validation(run, links, store, false, true)?;
+            ensure!(fault == "volume", "worker failed before validation");
+            return Ok(Transfer::Interrupted(child, fault));
+        }
+        sleep(Duration::from_millis(2));
+    }
+    ensure!(
+        fault != "volume" && child.0.try_wait()?.is_none(),
+        "unexpected validation"
+    );
+    validation(run, links, store, true, true)?;
     owner.stdin.write_all(b"!")?;
     owner.expect(run, "ownership committed", true)?;
     if fault == "during" {
@@ -146,6 +166,105 @@ pub(super) fn transfer(
         .context("missing seal")?
         .parse()?;
     Ok(Transfer::Granted(child, frozen, promoted))
+}
+
+// The validator is a trusted host principal with no owner, grant or
+// start write permission. Never retry a transaction of uncertain outcome.
+fn validation(run: &Run, links: &Links, store: &Cluster, ready: bool, apply: bool) -> Result<()> {
+    let id = &links.id;
+    let port = links.service;
+    let decision = if ready { "ready" } else { "quarantine" };
+    let label = if apply {
+        "validation"
+    } else {
+        "validation-replay"
+    };
+    let mut input = tempfile::tempfile()?;
+    writeln!(input, "value(\"owner\") = \"{id}-1\"")?;
+    writeln!(input, "value(\"start/1\") = \"{id}-1\"")?;
+    writeln!(input, "value(\"intent/2\") = \"{id}-2-{port}\"")?;
+    writeln!(input, "value(\"storage\") = \"{id}-1-beta\"")?;
+    writeln!(input, "value(\"network\") = \"{id}-1-beta-{port}\"")?;
+    writeln!(input, "version(\"start/2\") = \"0\"")?;
+    writeln!(input, "version(\"validation/2\") = \"0\"\n")?;
+    writeln!(
+        input,
+        "put validation/2 {id}-2-{port}-{decision}\n\nget validation/2\n"
+    )?;
+    input.rewind()?;
+    let mut child =
+        run.launch_input(store.ctl("validator").arg("txn"), label, input.into(), true)?;
+    child.finish(10)?;
+    let result = fs::read_to_string(run.dir.join(format!("{label}.log")))?;
+    ensure!(
+        result.lines().next() == Some(if apply { "SUCCESS" } else { "FAILURE" }),
+        "unexpected validation result"
+    );
+    run.event(json!({"phase":label,"decision":decision,"instance":id,"port":port,"applied":apply}))
+}
+
+pub(super) fn check_quarantine(
+    run: &Run,
+    links: &Links,
+    store: &Cluster,
+    nodes: [&Machine; 2],
+    beta: &Machine,
+) -> Result<()> {
+    ensure!(
+        !links.dir.join("validated").try_exists()?,
+        "unexpected receiver validation"
+    );
+    validation(run, links, store, true, false)?;
+    output(
+        store
+            .ctl("root")
+            .args(["user", "revoke-role", "validator", "validator"]),
+    )?;
+    roles::deny(run, store, "validator", &["put", "validation/2", "stale"])?;
+    let decision = output(store.ctl("root").args([
+        "get",
+        "validation/2",
+        "--consistency=l",
+        "--print-value-only",
+    ]))?;
+    ensure!(
+        decision == format!("{}-2-{}-quarantine", links.id, links.service),
+        "quarantine changed"
+    );
+    run.event(json!({"phase":"quarantine-readback","decision":decision}))?;
+    let before = [
+        status(run, nodes[0], "sealed-before")?,
+        status(run, nodes[1], "sealed-before")?,
+    ];
+    rpc(
+        run,
+        beta,
+        "quarantined",
+        &format!("denied {} 2", links.id),
+        "inactive refused",
+    )?;
+    for (node, prior) in nodes.into_iter().zip(before) {
+        for (label, step) in [("reseal", "0"), ("stale", "1"), ("next", "2")] {
+            rpc(run, node, label, step, "refused")?;
+        }
+        let after = status(run, node, "sealed-after")?;
+        ensure!(
+            prior[0] == 0
+                && after[0] == 0
+                && prior[1] == after[1]
+                && after[2] > prior[2]
+                && after[3] > prior[3],
+            "quarantined {} accepted traffic or missing retries",
+            node.role
+        );
+    }
+    let mut client = TcpStream::connect_timeout(
+        &([127, 0, 0, 1], links.service).into(),
+        Duration::from_secs(2),
+    )?;
+    client.set_read_timeout(Some(Duration::from_secs(2)))?;
+    ensure!(client.read(&mut [0])? == 0, "quarantined publication");
+    run.event(json!({"phase":"quarantine-confirmed","publication":false,"writers":0}))
 }
 
 // Reuse all v7 replay checks, including the raw clock samples and relay
@@ -195,7 +314,9 @@ pub(super) fn interrupted(
         !links.dir.join("granted").try_exists()?,
         "released during fault"
     );
-    File::create_new(links.dir.join("abort"))?;
+    if fault != "volume" {
+        File::create_new(links.dir.join("abort"))?;
+    }
     let _ = child.finish(100);
     ensure!(
         child.0.try_wait()?.is_some_and(|s| !s.success()),
@@ -205,23 +326,34 @@ pub(super) fn interrupted(
     let report: Value = serde_json::from_reader(File::open(dir.join("result.json"))?)?;
     ensure!(
         report["passed"] == false
-            && report["error"]
-                .as_str()
-                .is_some_and(|e| e.contains("remote release interrupted"))
+            && (if fault == "volume" {
+                report["error"] == "destination NBD digest mismatch"
+            } else {
+                report["error"]
+                    .as_str()
+                    .is_some_and(|e| e.contains("remote release interrupted"))
+            })
             && report["cleanup"]["children_remaining"] == 0
             && report["cleanup"]["scratch_removed"] == true,
         "unrelated failure or cleanup error: {}",
         report["error"]
     );
     let mut reaped = 0;
+    let mut damaged = 0;
     let mut source_hash = None;
     for line in BufReader::new(File::open(dir.join("events.jsonl"))?).lines() {
         let row: Value = serde_json::from_str(&line?)?;
         let event = &row["event"];
         match event["phase"].as_str() {
             Some("source-reaped") => reaped += 1,
+            Some("trial-volume-damaged") if event["offset"] == (64u64 << 20) - 1 => damaged += 1,
+            Some("commit" | "validation-ready" | "destination-pair") if fault == "volume" => {
+                bail!("corrupt receiver admitted")
+            }
             Some("storage-revoked") => source_hash = event["disk"].as_str().map(str::to_owned),
-            Some("destination-writer" | "remote-grant") => bail!("unexpected dispatch"),
+            Some("destination-writer" | "remote-grant" | "dispatched" | "dispatch-intent") => {
+                bail!("unexpected dispatch")
+            }
             _ => {}
         }
     }
@@ -229,7 +361,15 @@ pub(super) fn interrupted(
         reaped == 1 && !links.dir.join("final-volume").try_exists()?,
         "missing source fence"
     );
-    let owner = if fault == "before" { 1 } else { 2 };
+    ensure!(
+        damaged == usize::from(fault == "volume"),
+        "wrong damage trial"
+    );
+    let owner = if matches!(fault, "before" | "volume") {
+        1
+    } else {
+        2
+    };
     let active = if fault == "after" { 2 } else { 0 };
     for key in ["owner", "start/2", "grant/storage/2", "grant/network/2"] {
         let actual =

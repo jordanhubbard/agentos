@@ -33,6 +33,8 @@ fn validate(rows: &[Value], guest: &[Value], point: &str, stream: bool) -> Resul
         "before" => (1, 0, "storage", 3),
         "during" => (2, 0, "network", 4),
         "after" => (2, 2, "storage", 7),
+        "volume-storage" => (1, 0, "storage", 3),
+        "volume-network" => (1, 0, "network", 3),
         _ => anyhow::bail!("unknown point"),
     };
     let second = if first == "storage" {
@@ -82,7 +84,53 @@ fn validate(rows: &[Value], guest: &[Value], point: &str, stream: bool) -> Resul
             "wrong barrier"
         );
     }
+    let damaged = point.starts_with("volume-");
+    let mut port = 0;
+    if damaged {
+        let decision = sequence.next().context("missing decision")?;
+        port = decision["port"].as_u64().context("port")?;
+        ensure!(
+            (1024..=65535).contains(&port)
+                && decision["phase"] == "validation"
+                && decision["applied"] == true
+                && decision["instance"] == id
+                && decision["decision"] == "quarantine"
+        );
+        unique(rows, json!({"phase":"validation"}))?;
+        let duplicate = sequence.next().context("missing owner retry")?;
+        ensure!(
+            duplicate["transaction"] == "quarantine-replay"
+                && duplicate["role"] == "arbiter"
+                && duplicate["applied"] == false
+        );
+    }
     let loss = sequence.next().context("missing loss")?;
+    if damaged {
+        let replay = sequence.next().context("missing validation retry")?;
+        ensure!(
+            replay["phase"] == "validation-replay"
+                && replay["instance"] == id
+                && replay["port"] == port
+                && replay["decision"] == "ready"
+                && replay["applied"] == false
+        );
+        let read = sequence
+            .find(|r| r["phase"] == "quarantine-readback")
+            .context("no durable decision")?;
+        ensure!(read["decision"] == format!("{id}-2-{port}-quarantine"));
+        unique(
+            rows,
+            json!({"phase":"quarantine-confirmed","writers":0,"publication":false}),
+        )?;
+        unique(
+            rows,
+            json!({"principal":"validator","denied":["put","validation/2","stale"]}),
+        )?;
+        unique(
+            rows,
+            json!({"role":"beta","action":"quarantined","response":"inactive refused"}),
+        )?;
+    }
     ensure!(
         loss["phase"] == "power-loss"
             && loss["role"] == "arbiter"
@@ -109,6 +157,29 @@ fn validate(rows: &[Value], guest: &[Value], point: &str, stream: bool) -> Resul
     }
     for role in ["storage", "network"] {
         let status = unique(rows, json!({"phase":"interrupted","role":role}))?;
+        if damaged {
+            let prior = unique(rows, json!({"phase":"sealed-before","role":role}))?;
+            let after = unique(rows, json!({"phase":"sealed-after","role":role}))?;
+            ensure!(
+                prior["active"] == 0
+                    && after["active"] == 0
+                    && prior["next"].is_u64()
+                    && prior["next"] == after["next"]
+                    && after["next"] == status["next"]
+            );
+            for key in ["old_refused", "new_refused"] {
+                ensure!(
+                    after[key].as_u64().context("late count")?
+                        > prior[key].as_u64().context("early count")?
+                );
+            }
+            for action in ["reseal", "stale", "next"] {
+                unique(
+                    rows,
+                    json!({"role":role,"action":action,"response":"refused"}),
+                )?;
+            }
+        }
         let io = unique(rows, json!({"phase":"guest-counters","role":role}))?;
         ensure!(status["active"] == active && status["old_refused"].as_u64().unwrap_or(0) > 0);
         ensure!(
@@ -127,17 +198,89 @@ fn validate(rows: &[Value], guest: &[Value], point: &str, stream: bool) -> Resul
         .context("disk hash")?;
     ensure!(hash.len() == 64 && hash.bytes().all(|c| c.is_ascii_hexdigit()));
     unique(guest, json!({"phase":"source-reaped"}))?;
-    unique(guest, json!({"phase":"commit","activated":false}))?;
-    unique(
-        guest,
-        json!({"phase":"destination-readback","point":"committed","disk":hash}),
-    )?;
+    if damaged {
+        unique(
+            guest,
+            json!({"phase":"trial-volume-damaged","offset":67108863}),
+        )?;
+        unique(
+            guest,
+            json!({"phase":"standby-populated","disk_sha256":hash}),
+        )?;
+        ensure!(guest.iter().all(|v| !matches!(
+            v["phase"].as_str(),
+            Some("commit" | "validation-ready" | "destination-pair")
+        )));
+    } else {
+        unique(guest, json!({"phase":"commit","activated":false}))?;
+        unique(
+            guest,
+            json!({"phase":"destination-readback","point":"committed","disk":hash}),
+        )?;
+    }
     ensure!(guest.iter().all(|r| !matches!(
         r["phase"].as_str(),
         Some("remote-grant" | "destination-writer" | "dispatch-intent" | "dispatched")
     )));
     unique(rows, json!({"phase":"interrupted-volume","sha256":hash}))?;
     Ok(id.to_owned())
+}
+
+#[test]
+fn volume_quarantine_survives_arbiter_loss() -> Result<()> {
+    let base = Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/dec26/quarantine");
+    let mut ids = BTreeSet::new();
+    for first in ["storage", "network"] {
+        let dir = base.join(first);
+        let rows = events(&dir)?;
+        let guest = events(&dir.join("guest"))?;
+        let mode = format!("volume-{first}");
+        let check = |r: &[Value], g: &[Value]| validate(r, g, &mode, false);
+        ensure!(ids.insert(check(&rows, &guest)?));
+        let report: Value = serde_json::from_slice(&fs::read(dir.join("guest/result.json"))?)?;
+        ensure!(
+            report["passed"] == false
+                && report["error"] == "destination NBD digest mismatch"
+                && report["cleanup"]["children_remaining"] == 0
+        );
+        let observed = fs::read_to_string(dir.join("guest/destination-early.log"))?;
+        let digest = observed
+            .trim()
+            .strip_prefix("nbd-sha256=")
+            .context("no probe")?;
+        ensure!(
+            digest.len() == 64
+                && digest.bytes().all(|v| v.is_ascii_hexdigit())
+                && digest != unique(&guest, json!({"phase":"storage-revoked"}))?["disk"]
+        );
+        for (phase, field, value) in [
+            ("validation", "decision", json!("ready")),
+            ("validation-replay", "applied", json!(true)),
+            ("quarantine-readback", "decision", json!("foreign")),
+            ("sealed-after", "active", json!(2)),
+            ("sealed-before", "next", json!(0)),
+            ("interrupted-volume", "sha256", json!("changed")),
+        ] {
+            let mut altered = rows.clone();
+            altered
+                .iter_mut()
+                .find(|r| r["phase"] == phase)
+                .context("missing record")?[field] = value;
+            assert!(check(&altered, &guest).is_err());
+        }
+        for phase in [
+            "validation-ready",
+            "commit",
+            "destination-writer",
+            "dispatch-intent",
+            "dispatched",
+        ] {
+            let mut altered = guest.clone();
+            altered.push(json!({"phase":phase}));
+            assert!(check(&rows, &altered).is_err());
+        }
+    }
+    Ok(())
 }
 
 #[test]
