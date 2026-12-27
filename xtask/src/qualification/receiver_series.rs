@@ -2145,9 +2145,11 @@ pub fn check_fp_series(runs: &[PathBuf], fenced: bool) -> Result<()> {
         "need three or more complete runs"
     );
     let mut resources = BTreeSet::new();
-    if fenced {
-        fence::same_profile(runs)?;
-    }
+    let inputs = if fenced {
+        fence::same_profile(runs)?
+    } else {
+        None
+    };
     let mut orders = BTreeSet::new();
     let mut ids = BTreeSet::new();
     let mut cuts = BTreeSet::new();
@@ -2167,6 +2169,9 @@ pub fn check_fp_series(runs: &[PathBuf], fenced: bool) -> Result<()> {
             ensure!(resources.insert(id.clone()), "reused resource instance");
             orders.insert(order.clone());
             row["resources"] = json!({"instance":id,"first":order,"reserved":reserved});
+            if let Some(hash) = &inputs {
+                row["resources"]["inputs_sha256"] = json!(hash);
+            }
             row["callback_budget_us"] = fence::callback_budget(&row)?;
         }
         // The remote service saves fp_trial's exact output. Only enrich
