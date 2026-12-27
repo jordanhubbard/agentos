@@ -354,34 +354,50 @@ const SCHEDULE_OBJECTS: [(&str, u32); 4] = [
     ("vm_manager.elf", 2),
 ];
 
-// QEMU AArch64 guest36 only. Check each build product against the
+// QEMU AArch64 only. Check each build product against the
 // requested contract, including when both components are equally stale.
 pub(crate) fn guest36_records(dir: &Path) -> Result<Value> {
+    schedule_records(dir, "", [3600, 10000])
+}
+
+pub(crate) fn source_records(dir: &Path) -> Result<Value> {
+    schedule_records(dir, "source-", [25000, 100000])
+}
+
+fn schedule_records(dir: &Path, prefix: &str, primary: [u32; 2]) -> Result<Value> {
     for (name, role) in SCHEDULE_OBJECTS {
-        let raw = fs::read(dir.join(format!("{name}.schedule")))
-            .with_context(|| format!("missing receiver schedule for {name}"))?;
-        let expected = [role, 3600, 10000, 25000, 100000, 10, 150];
+        let raw = fs::read(dir.join(format!("{prefix}{name}.schedule")))
+            .with_context(|| format!("missing schedule for {prefix}{name}"))?;
+        let expected = [role, primary[0], primary[1], 25000, 100000, 10, 150];
         ensure!(
             raw.into_iter()
                 .eq(expected.into_iter().flat_map(u32::to_le_bytes)),
-            "wrong compiled receiver schedule for {name}"
+            "wrong compiled schedule for {prefix}{name}"
         );
     }
-    Ok(
-        json!({"primary_us":[3600,10000],"secondary_us":[25000,100000],
-        "sc_bits":10,"priority":150}),
-    )
+    Ok(json!({"primary_us":primary,"secondary_us":[25000,100000],
+        "sc_bits":10,"priority":150}))
 }
 
 fn inspect_guest36(run: &Run, build: &Path) -> Result<Value> {
+    extract_schedule(run, build, "")?;
+    guest36_records(&run.dir)
+}
+
+pub(super) fn inspect_source(run: &Run) -> Result<Value> {
+    extract_schedule(run, &run.root.join("_build/qemu_virt_aarch64"), "source-")?;
+    source_records(&run.dir)
+}
+
+fn extract_schedule(run: &Run, build: &Path, prefix: &str) -> Result<()> {
     let scratch = private_dir().tempdir_in(&run.dir)?;
     for (name, _) in SCHEDULE_OBJECTS {
-        let record = run.dir.join(format!("{name}.schedule"));
-        ensure!(!record.try_exists()?, "existing receiver schedule");
+        let record = run.dir.join(format!("{prefix}{name}.schedule"));
+        ensure!(!record.try_exists()?, "existing schedule");
         // Always specify a separate output. Without one, objcopy can
         // replace the input object or executable.
         run.step(
-            &format!("schedule-{name}"),
+            &format!("schedule-{prefix}{name}"),
             Command::new("llvm-objcopy")
                 .arg("--dump-section")
                 .arg(format!(".aos_guest_schedule={}", record.display()))
@@ -390,7 +406,7 @@ fn inspect_guest36(run: &Run, build: &Path) -> Result<Value> {
             30,
         )?;
     }
-    guest36_records(&run.dir)
+    Ok(())
 }
 
 pub(super) fn build_receiver(run: &Run, execute: bool, version: u64) -> Result<String> {
@@ -3737,6 +3753,32 @@ mod tests {
         assert!(ipc_rounds("[receiver-ipc] 00000020\n").is_err());
         assert!(ipc_rounds("[receiver-ipc] rubbish!\n").is_err());
         assert!(ipc_rounds("[native-rust] FAIL: wrong error response").is_err());
+    }
+
+    #[test]
+    fn source_refills_require_both_schedulers() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        for (name, role) in SCHEDULE_OBJECTS {
+            assert!(source_records(dir.path()).is_err());
+            let raw: Vec<_> = [role, 25000, 100000, 25000, 100000, 10, 150]
+                .into_iter()
+                .flat_map(u32::to_le_bytes)
+                .collect();
+            fs::write(dir.path().join(format!("source-{name}.schedule")), raw)?;
+        }
+        source_records(dir.path())?;
+        for (name, _) in SCHEDULE_OBJECTS {
+            let file = dir.path().join(format!("source-{name}.schedule"));
+            let raw = fs::read(&file)?;
+            for field in 0..7 {
+                let mut changed = raw.clone();
+                changed[field * 4] ^= 1;
+                fs::write(&file, changed)?;
+                assert!(source_records(dir.path()).is_err());
+            }
+            fs::write(&file, raw)?;
+        }
+        Ok(())
     }
 
     #[test]

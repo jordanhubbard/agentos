@@ -752,6 +752,16 @@ unchanged. Admit this contract explicitly before launch. A receiver
 with this profile cannot promise a previously contracted 40% guest
 share. Shorter periods may increase refill overhead.
 
+The [source refill trial](qualification/dec27/source-refills/) uses
+the AArch64 QEMU v7 exporter with 56 extra guest scheduling context
+refills. It expands the guest context from 128 to 1024 bytes. Both
+guest slots retain the same 25 ms per 100 ms budget and priority 150.
+Root and vm_manager use the shared scheduling contract. The change
+grants no new scheduling capability. It is confined to the explicit
+test build. The host checks object and ELF constants and the root
+serial marker, trusting the compiler, launcher and evidence directory.
+These checks cannot establish run-time service or a callback deadline.
+
 The optional seven-io10 receiver keeps the seven-guest40 split and
 changes the MCS periods for net_pd, net_virt, serial_pd, serial_virt,
 virtio_blk, blk_virt and block_pd. Each receives 100 µs per 10 ms.

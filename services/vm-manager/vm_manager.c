@@ -49,7 +49,7 @@
 #endif
 #if defined(__aarch64__) && defined(CONFIG_KERNEL_MCS)
 #include <platform/guest_scheduling.h>
-#ifdef AGENTOS_RECEIVER_GUEST10
+#if defined(AGENTOS_RECEIVER_GUEST10) || defined(AGENTOS_SOURCE_REFILLS)
 AOS_RECEIVER_SCHEDULE_RECORD(2u);
 #endif
 #include <platform/guest_gic_mapping.h>
