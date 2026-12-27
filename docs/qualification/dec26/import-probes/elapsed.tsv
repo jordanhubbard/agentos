@@ -1,0 +1,4 @@
+trial	held_to_verified	verified_to_buffers	buffers_to_wrong_volume	wrong_volume_to_frequency	frequency_to_ready	ready_to_dispatch	dispatch_to_receipt
+1	865562	1018909	393543	355711	860350	464675	1737335
+2	681628	1010069	336511	357255	732173	463975	1695306
+3	1038560	1026323	33532	346285	820893	442609	2080807
