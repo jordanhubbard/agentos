@@ -296,39 +296,10 @@ fn refusals(rows: &[Value], id: &str) -> Result<()> {
             "bad {name} response"
         );
     }
-    for name in [
-        "premature",
-        "replay",
-        "stale-2",
-        "wrong-port-2",
-        "duplicate-2",
-    ] {
-        let mut matching = rows.iter().filter(|r| r["transaction"] == name);
-        let entry = matching.next().context("missing rejected transaction")?;
-        ensure!(
-            matching.next().is_none() && entry["applied"] == false,
-            "invalid {name} decision"
-        );
-        if name.ends_with("-2") {
-            let target = number(&entry["service"])?;
-            ensure!(
-                entry["role"] == "beta"
-                    && (1..=65535).contains(&target)
-                    && (target != port) == (name == "wrong-port-2")
-                    && entry["token"]
-                        == if name == "stale-2" {
-                            "0000000000000000"
-                        } else {
-                            id
-                        },
-                "wrong {name} challenge"
-            );
-        } else {
-            ensure!(entry["role"] == "arbiter", "wrong arbiter");
-        }
-    }
-    Ok(())
+    starts::check(rows, id, port)
 }
+
+mod starts;
 
 pub(super) fn check(dir: &Path, guest: &Path, row: &Value) -> Result<(String, String)> {
     let result: Value = serde_json::from_slice(&fs::read(dir.join("result.json"))?)?;

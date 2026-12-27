@@ -410,11 +410,12 @@ fn launch(
         )?;
     }
     let suffix = if remote { " remote" } else { "" };
-    let attempt = |label: &str, token: &str, port: u16, allowed: bool| -> Result<()> {
+    let attempt = |label: &str, attempted_instance: &str, port: u16, allowed: bool| -> Result<()> {
         let name = format!("{label}-{epoch}");
         let mut child = run.launch_query(
-            node.tunnel()
-                .arg(format!("/bin/aos-owner {token} {epoch} {port}{suffix}")),
+            node.tunnel().arg(format!(
+                "/bin/aos-owner {attempted_instance} {epoch} {port}{suffix}"
+            )),
             &name,
         )?;
         child.finish(20).with_context(|| format!("start {name}"))?;
@@ -428,7 +429,7 @@ fn launch(
                 },
             "unexpected start response {reply}"
         );
-        run.event(json!({"transaction":name,"role":node.role,"applied":allowed,"token":token,"service":port}))
+        run.event(json!({"transaction":name,"role":node.role,"applied":allowed,"attempted_instance":attempted_instance,"service":port}))
     };
     attempt("stale", "0000000000000000", service, false)?;
     if epoch == 2 {
