@@ -133,6 +133,7 @@ pub(super) enum SourceBlock {
     Live100,
     LiveRefill,
     LiveSplit35,
+    LiveVcpu10,
     Live250,
 }
 
@@ -143,6 +144,7 @@ impl SourceBlock {
             Self::Busy | Self::Live100 => "GUEST_SOURCE_BLOCK_TEST=1",
             Self::LiveRefill => "GUEST_SOURCE_BLOCK_TEST=refill",
             Self::LiveSplit35 => "GUEST_SOURCE_BLOCK_TEST=split35",
+            Self::LiveVcpu10 => "GUEST_SOURCE_BLOCK_TEST=vcpu10",
             Self::Live250 => "GUEST_SOURCE_BLOCK_TEST=250",
         }
     }
@@ -153,6 +155,7 @@ impl SourceBlock {
             Self::Live100 => "live-100",
             Self::LiveRefill => "live-100-refill",
             Self::LiveSplit35 => "live-100-split35",
+            Self::LiveVcpu10 => "live-100-vcpu10",
             Self::Live250 => "live-250",
         }
     }
@@ -164,7 +167,9 @@ pub(in super::super) fn source_services<'a>(
 ) -> Result<Vec<&'a str>> {
     let share = match profile {
         "default" => None,
-        "block" | "live-100" | "live-100-refill" | "live-100-split35" => Some("1000/100000"),
+        "block" | "live-100" | "live-100-refill" | "live-100-split35" | "live-100-vcpu10" => {
+            Some("1000/100000")
+        }
         "live-250" => Some("2500/250000"),
         _ => bail!("unknown source period"),
     };
@@ -179,6 +184,7 @@ pub(in super::super) fn source_services<'a>(
     );
     let expected = match profile {
         "live-100-split35" => Some("[rt] export guest extra refills 56 35000/100000"),
+        "live-100-vcpu10" => Some("[rt] export guest extra refills 56 2500/10000"),
         "live-100-refill" => Some("[rt] export guest extra refills 56 25000/100000"),
         _ => None,
     };
@@ -488,7 +494,7 @@ pub(super) fn copy_plan(suite: Suite, run_writer: bool, custody: bool) -> Result
     }
     let source_block = match std::env::var_os("AOS_FP_SOURCE_PERIOD").as_deref() {
         None => SourceBlock::Default,
-        Some(x) if (x == "live-100" || x == "live-250" || x == "live-100-refill" || x=="live-100-split35") && guest_clock::live()
+        Some(x) if (x == "live-100" || x == "live-250" || x == "live-100-refill" || x=="live-100-split35" || x=="live-100-vcpu10") && guest_clock::live()
             && online_v7 && !custody && storage.as_deref() == Some("transfer")
             && (std::env::var_os("AOS_REMOTE_LANES").is_some()
                 || (x == "live-100"
@@ -502,6 +508,7 @@ pub(super) fn copy_plan(suite: Suite, run_writer: bool, custody: bool) -> Result
             && std::env::var("AOS_RECEIVER_IPC").as_deref() == Ok("1") => {
                 if x == "live-100-refill" { SourceBlock::LiveRefill }
                 else if x=="live-100-split35" {SourceBlock::LiveSplit35}
+                else if x=="live-100-vcpu10" {SourceBlock::LiveVcpu10}
                 else if x == "live-100" { SourceBlock::Live100 } else { SourceBlock::Live250 }
         },
         Some(x) if x == "block" && online_v7 && !custody
@@ -510,7 +517,7 @@ pub(super) fn copy_plan(suite: Suite, run_writer: bool, custody: bool) -> Result
             && std::env::var_os("AOS_FP_BACKOFF").is_none()
             && std::env::var("AOS_RECEIVER_PERIOD").as_deref() == Ok("seven")
             && std::env::var("AOS_RECEIVER_IPC").as_deref() == Ok("1") => SourceBlock::Busy,
-        _ => bail!("AOS_FP_SOURCE_PERIOD requires block on the busy trial or a live-100/live-250/live-100-refill/live-100-split35 reserved drain transfer"),
+        _ => bail!("AOS_FP_SOURCE_PERIOD requires block on the busy trial or a live-100/live-250/live-100-refill/live-100-split35/live-100-vcpu10 reserved drain transfer"),
     };
     if let Some(flag) = std::env::var_os("AOS_LIVE_HOLD") {
         ensure!(
@@ -521,6 +528,7 @@ pub(super) fn copy_plan(suite: Suite, run_writer: bool, custody: bool) -> Result
                         | SourceBlock::Live250
                         | SourceBlock::LiveRefill
                         | SourceBlock::LiveSplit35
+                        | SourceBlock::LiveVcpu10
                 ),
             "AOS_LIVE_HOLD=1 requires a live source block period"
         );
@@ -683,7 +691,7 @@ pub(super) fn test(
             let mut event = json!({"source_period":period,"source_services":bound});
             if matches!(
                 source_block,
-                SourceBlock::LiveRefill | SourceBlock::LiveSplit35
+                SourceBlock::LiveRefill | SourceBlock::LiveSplit35 | SourceBlock::LiveVcpu10
             ) {
                 event["source_schedule"] = import::inspect_source(run, period)?;
             }
@@ -3319,6 +3327,10 @@ fn live_source_period_requires_exact_bindings() -> Result<()> {
             let monitor = "[rt] export monitor 15000/100000\n";
             let guest = "[rt] export guest extra refills 56 35000/100000\n";
             let split = format!("{log}{monitor}{guest}");
+            let short = format!("{log}[rt] export guest extra refills 56 2500/10000\n");
+            source_services(&short, "live-100-vcpu10")?;
+            assert!(source_services(&short, "live-100-refill").is_err());
+            assert!(source_services(&split, "live-100-vcpu10").is_err());
             source_services(&split, "live-100-split35")?;
             assert!(source_services(&split, "live-100-refill").is_err());
             for bad in [

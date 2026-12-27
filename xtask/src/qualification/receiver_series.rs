@@ -1690,7 +1690,8 @@ fn trial_and_events(dir: &Path, dirty: bool) -> Result<(Value, Vec<Value>)> {
             let expected = match period {
                 "default" => json!([]),
                 "block" => json!(["blk_virt", "block_pd", "virtio_blk"]),
-                "live-100" | "live-250" | "live-100-refill" | "live-100-split35" => {
+                "live-100" | "live-250" | "live-100-refill" | "live-100-split35"
+                | "live-100-vcpu10" => {
                     ensure!(
                         live && e["context_drain"] == true && fence::reserved(dir)?,
                         "wrong live source profile"
@@ -1704,7 +1705,10 @@ fn trial_and_events(dir: &Path, dirty: bool) -> Result<(Value, Vec<Value>)> {
                 source.is_none() && v["source_services"] == expected,
                 "invalid source bindings"
             );
-            if matches!(period, "live-100-refill" | "live-100-split35") {
+            if matches!(
+                period,
+                "live-100-refill" | "live-100-split35" | "live-100-vcpu10"
+            ) {
                 ensure!(
                     v["source_schedule"] == handoff::source_records(dir, period)?,
                     "wrong compiled source schedule"
@@ -2218,7 +2222,13 @@ fn trial_and_events(dir: &Path, dirty: bool) -> Result<(Value, Vec<Value>)> {
         ensure!(
             live && matches!(
                 source.as_deref(),
-                Some("live-100" | "live-250" | "live-100-refill" | "live-100-split35")
+                Some(
+                    "live-100"
+                        | "live-250"
+                        | "live-100-refill"
+                        | "live-100-split35"
+                        | "live-100-vcpu10"
+                )
             ),
             "invalid held source profile"
         );
@@ -2330,7 +2340,7 @@ fn trial_and_events(dir: &Path, dirty: bool) -> Result<(Value, Vec<Value>)> {
             dir.join(format!("source-{name}.schedule")).try_exists()?
                 == matches!(
                     source.as_deref(),
-                    Some("live-100-refill" | "live-100-split35")
+                    Some("live-100-refill" | "live-100-split35" | "live-100-vcpu10")
                 ),
             "orphaned compiled source schedule"
         );
@@ -2341,7 +2351,7 @@ fn trial_and_events(dir: &Path, dirty: bool) -> Result<(Value, Vec<Value>)> {
     }
     if matches!(
         source.as_deref(),
-        Some("live-100" | "live-250" | "live-100-refill" | "live-100-split35")
+        Some("live-100" | "live-250" | "live-100-refill" | "live-100-split35" | "live-100-vcpu10")
     ) {
         ensure!(
             matches!(
