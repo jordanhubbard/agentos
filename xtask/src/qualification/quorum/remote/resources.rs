@@ -454,10 +454,14 @@ pub(super) fn test(run: &Run, mut store: Cluster, disk: &Path, order: [&str; 2])
     held(run, disk, service, "independent-resources")?;
     let mut watches = Vec::new();
     for node in [&storage, &network] {
+        let mut ssh = if live_mode() {
+            node.tunnel()
+        } else {
+            node.ssh()
+        };
         run.step(
             &format!("{}-serve", node.role),
-            node.ssh()
-                .arg(format!("/bin/aos-custody {} {id} {service}", node.role)),
+            ssh.arg(format!("/bin/aos-custody {} {id} {service}", node.role)),
             15,
         )?;
         if live_mode() {
@@ -579,15 +583,16 @@ pub(super) fn test(run: &Run, mut store: Cluster, disk: &Path, order: [&str; 2])
                 }
                 if fault == "volume" {
                     live::check_quarantine(run, &links, &store, [&storage, &network], &new)?;
-                } else if let Some(role) = fault.strip_prefix("replace-") {
+                } else if let Some(role) = live::replacement_role(&fault) {
                     live::replace(
                         run,
                         &links,
                         &store,
-                        [&storage, &network],
+                        [&mut storage, &mut network],
                         &mut old,
                         &new,
                         role,
+                        fault.starts_with("reboot-"),
                     )?;
                 } else if matches!(fault.as_str(), "retire" | "observed" | "uncertain")
                     || fault.starts_with("missing-")

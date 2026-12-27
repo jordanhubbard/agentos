@@ -1,0 +1,21 @@
+{
+  "cleanup": {
+    "children_remaining": 0,
+    "owner_lost": false,
+    "reaped": [],
+    "scratch_removed": true,
+    "worker_status": "exit status: 0"
+  },
+  "elapsed_ms": 223274,
+  "error": null,
+  "evidence": {
+    "active": 0,
+    "fault": "reboot-storage",
+    "owner": 2,
+    "source_sha256": "c08646d6b4ea6e0c679432831d5b32c3874f06761730661ec8991de8712c1ba1",
+    "unresolved": null
+  },
+  "passed": true,
+  "schema": 1,
+  "suite": "cluster-remote-fence"
+}

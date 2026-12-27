@@ -12,7 +12,7 @@ fn events(dir: &Path) -> Result<Vec<Value>> {
         .collect()
 }
 
-fn validate(dir: &Path, i: usize, rows: &[Value], guest: &[Value]) -> Result<String> {
+fn validate(dir: &Path, i: usize, rows: &[Value], guest: &[Value], kind: &str) -> Result<String> {
     let services = ["storage", "network"];
     let role = services[i];
     let mut last = None;
@@ -32,8 +32,21 @@ fn validate(dir: &Path, i: usize, rows: &[Value], guest: &[Value]) -> Result<Str
         last = Some(pos);
         Ok(row)
     };
-    ordered(json!({"phase":"power-loss","role":"arbiter"}))?;
     let mut id = String::new();
+    let reset = kind == "reboot";
+    let mut boots = BTreeSet::new();
+    let mut prior = None;
+    let mut process = None;
+    let port = if reset {
+        let port = ordered(json!({"phase":"publisher-bound"}))?["port"]
+            .as_u64()
+            .context("port")?;
+        ensure!((1024..=65535).contains(&port));
+        port
+    } else {
+        0
+    };
+    ordered(json!({"phase":"power-loss","role":"arbiter"}))?;
     let mut prev = 0;
     let mut partial = [Grant::Retired; 2];
     partial[i] = Grant::Live;
@@ -45,7 +58,35 @@ fn validate(dir: &Path, i: usize, rows: &[Value], guest: &[Value]) -> Result<Str
     ] {
         if point == "after-death" {
             ordered(json!({"role":role,"action":"concurrent","response":"custody unavailable"}))?;
-            ordered(json!({"role":role,"action":"death","response":"daemon exited"}))?;
+            if !reset {
+                ordered(json!({"role":role,"action":"death","response":"daemon exited"}))?;
+            }
+        }
+        if reset && matches!(point, "after-death" | "after-replay") {
+            let label = if point == "after-death" {
+                "death"
+            } else {
+                "second-death"
+            };
+            let request = ordered(json!({"phase":"resource-reset","point":label,"role":role}))?;
+            if point == "after-death" {
+                ordered(json!({"role":services[1-i],"action":"peer-retire","response":"applied"}))?;
+            }
+            let reply = ordered(json!({"phase":"resource-reboot","point":label,"role":role,
+                "pid":request["pid"],"before":request["before"],"custody_empty":true,
+                "disks":usize::from(i==0),"public":(i==1).then_some(port)}))?;
+            let pid = reply["pid"].as_u64().context("pid")?;
+            ensure!(pid > 0 && *process.get_or_insert(pid) == pid);
+            let before = reply["before"].as_str().context("before")?;
+            let after = reply["after"].as_str().context("after")?;
+            if let Some(old) = prior {
+                ensure!(before == old);
+            } else {
+                boots.insert(before);
+            }
+            ensure!(boots.insert(after));
+            prior = Some(after);
+        } else if point == "after-death" {
             ordered(json!({"role":services[1-i],"action":"peer-retire","response":"applied"}))?;
         }
         let first = point == "after-retire";
@@ -57,7 +98,11 @@ fn validate(dir: &Path, i: usize, rows: &[Value], guest: &[Value]) -> Result<Str
                 )?;
                 ("first", "before-retire")
             } else {
-                ordered(json!({"role":role,"action":"second-death","response":"daemon exited"}))?;
+                if !reset {
+                    ordered(
+                        json!({"role":role,"action":"second-death","response":"daemon exited"}),
+                    )?;
+                }
                 ("second", "after-replay")
             };
             for step in 0..=2 {
@@ -66,7 +111,14 @@ fn validate(dir: &Path, i: usize, rows: &[Value], guest: &[Value]) -> Result<Str
                 )?;
             }
             if !first {
-                for name in services {
+                // Historical daemon fixtures checked storage first.
+                // The reset harness checks the rebooted service first.
+                let order = if reset {
+                    [role, services[1 - i]]
+                } else {
+                    services
+                };
+                for name in order {
                     ordered(json!({"role":name,"action":"repeat-retire","response":"refused"}))?;
                 }
             }
@@ -130,7 +182,7 @@ fn validate(dir: &Path, i: usize, rows: &[Value], guest: &[Value]) -> Result<Str
         Some("destination-writer" | "remote-grant" | "dispatch-intent" | "dispatched")
     )));
     ordered(
-        json!({"phase":"interrupted","fault":format!("replace-{role}"),"active":0,"owner":2,"unresolved":null,"source_sha256":digest}),
+        json!({"phase":"interrupted","fault":format!("{kind}-{role}"),"active":0,"owner":2,"unresolved":null,"source_sha256":digest}),
     )?;
     ordered(json!({"phase":"interrupted-volume","sha256":digest}))?;
     Ok(id)
@@ -140,31 +192,59 @@ fn validate(dir: &Path, i: usize, rows: &[Value], guest: &[Value]) -> Result<Str
 fn replay_replacement() -> Result<()> {
     let mut ids = BTreeSet::new();
     for (i, role) in ["storage", "network"].into_iter().enumerate() {
-        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!(
-            "../docs/qualification/dec27/live-replace/replace-{role}"
-        ));
-        let rows = events(&dir)?;
-        let mut guest = events(&dir.join("guest"))?;
-        ensure!(ids.insert(validate(&dir, i, &rows, &guest)?));
-        for key in [
-            "death",
-            "second-death",
-            "recover-retire",
-            "mismatch",
-            "before-retire",
-            "after-replay-update",
+        for (folder, kind) in [
+            ("live-replace", "replace"),
+            ("live-reboot", "reboot"),
+            ("live-reboot", "replace"),
         ] {
+            if folder == "live-reboot" && kind == "replace" && i != 0 {
+                continue;
+            }
+            let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!(
+                "../docs/qualification/dec27/{folder}/{kind}-{role}"
+            ));
+            let rows = events(&dir)?;
+            let mut guest = events(&dir.join("guest"))?;
+            let verify = |rows: &[Value], guest: &[Value]| validate(&dir, i, rows, guest, kind);
+            ensure!(ids.insert(verify(&rows, &guest)?));
+            if kind == "reboot" {
+                for field in ["after", "before", "pid", "disks", "public", "custody_empty"] {
+                    let mut bad = rows.clone();
+                    let row = bad
+                        .iter_mut()
+                        .find(|v| v["phase"] == "resource-reboot")
+                        .unwrap();
+                    row[field] = if field == "after" {
+                        row["before"].clone()
+                    } else {
+                        json!("altered")
+                    };
+                    assert!(verify(&bad, &guest).is_err(), "{field}");
+                }
+            }
+            for key in [
+                "death",
+                "second-death",
+                "recover-retire",
+                "mismatch",
+                "before-retire",
+                "after-replay-update",
+            ] {
+                if kind == "reboot" && key.ends_with("death") {
+                    continue;
+                }
+                let mut bad = rows.clone();
+                bad.iter_mut().find(|r| r["action"] == key).unwrap()["response"] = Value::Null;
+                assert!(verify(&bad, &guest).is_err(), "{key}");
+            }
             let mut bad = rows.clone();
-            bad.iter_mut().find(|r| r["action"] == key).unwrap()["response"] = Value::Null;
-            assert!(validate(&dir, i, &bad, &guest).is_err(), "{key}");
+            bad.iter_mut()
+                .find(|r| r["phase"] == "closure-snapshot" && r["point"] == "after-replay")
+                .unwrap()["revision"] = json!(0);
+            assert!(verify(&bad, &guest).is_err());
+            guest.push(json!({"phase":"dispatch-intent"}));
+            assert!(verify(&rows, &guest).is_err());
         }
-        let mut bad = rows.clone();
-        bad.iter_mut()
-            .find(|r| r["phase"] == "closure-snapshot" && r["point"] == "after-replay")
-            .unwrap()["revision"] = json!(0);
-        assert!(validate(&dir, i, &bad, &guest).is_err());
-        guest.push(json!({"phase":"dispatch-intent"}));
-        assert!(validate(&dir, i, &rows, &guest).is_err());
     }
     Ok(())
 }
