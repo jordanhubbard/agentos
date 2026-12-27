@@ -147,8 +147,33 @@ fn validate(rows: &[Value], guest: &[Value], point: &str, stream: bool) -> Resul
     }
     let damaged = point.starts_with("volume-");
     let mut port = 0;
+    let mut early_replay = None;
     if damaged {
+        if unique(rows, json!({"phase":"validation"}))?
+            .get("retirement")
+            .is_some()
+        {
+            early_replay = Some(sequence.next().context("missing conflict")?);
+            for denied in [
+                json!(["put", "validation/2", "stale"]),
+                json!(["del", "validation/2"]),
+            ] {
+                let refusal = unique(rows, json!({"principal":"validator","denied":denied}))?;
+                ensure!(
+                    sequence.next() == Some(refusal),
+                    "missing ordered validator refusal"
+                );
+            }
+        }
         let decision = sequence.next().context("missing decision")?;
+        if let Some(proof) = decision.get("retirement") {
+            let commit = proof["commit"].as_u64().context("commit revision")?;
+            ensure!(
+                commit > 0
+                    && proof["cluster"].as_u64().is_some_and(|n| n > 0)
+                    && proof["observed"].as_u64().is_some_and(|n| n >= commit)
+            );
+        }
         port = decision["port"].as_u64().context("port")?;
         ensure!(
             (1024..=65535).contains(&port)
@@ -274,7 +299,10 @@ fn validate(rows: &[Value], guest: &[Value], point: &str, stream: bool) -> Resul
         )?;
     }
     if damaged {
-        let replay = sequence.next().context("missing validation retry")?;
+        let replay = early_replay
+            .or_else(|| sequence.next())
+            .context("missing validation retry")?;
+        ensure!(replay == unique(rows, json!({"phase":"validation-replay"}))?);
         ensure!(
             replay["phase"] == "validation-replay"
                 && replay["instance"] == id
@@ -691,7 +719,14 @@ fn check_retirement(archive: &str, kind: &str) -> Result<()> {
 
 #[test]
 fn volume_quarantine_survives_arbiter_loss() -> Result<()> {
-    let base = Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/dec26/quarantine");
+    quarantine_cases("dec26/quarantine", false)?;
+    quarantine_cases("dec27/validator-retirement", true)
+}
+
+fn quarantine_cases(path: &str, retired: bool) -> Result<()> {
+    let base = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../docs/qualification")
+        .join(path);
     let mut ids = BTreeSet::new();
     for first in ["storage", "network"] {
         let dir = base.join(first);
@@ -700,6 +735,22 @@ fn volume_quarantine_survives_arbiter_loss() -> Result<()> {
         let mode = format!("volume-{first}");
         let check = |r: &[Value], g: &[Value]| validate(r, g, &mode, false);
         ensure!(ids.insert(check(&rows, &guest)?));
+        if retired {
+            let txn: Value = serde_json::from_slice(&fs::read(dir.join("validation.log"))?)?;
+            let proof = &unique(&rows, json!({"phase":"validation"}))?["retirement"];
+            ensure!(
+                txn["succeeded"] == true
+                    && proof["commit"] == txn["header"]["revision"]
+                    && proof["cluster"] == txn["header"]["cluster_id"]
+            );
+            let mut bad = rows.clone();
+            bad.retain(|v| v["denied"] != json!(["del", "validation/2"]));
+            ensure!(check(&bad, &guest).is_err());
+            let mut bad = rows.clone();
+            bad.iter_mut().find(|v| v["phase"] == "validation").unwrap()["retirement"]
+                ["observed"] = json!(0);
+            ensure!(check(&bad, &guest).is_err());
+        }
         let report: Value = serde_json::from_slice(&fs::read(dir.join("guest/result.json"))?)?;
         ensure!(
             report["passed"] == false

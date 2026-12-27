@@ -1,0 +1,8 @@
+#563 Linux live transfer, disposable private resource quorum
+Before ownership or a quarantine replay, revoke validator access, require
+denial of writes and deletes, and check an unleased, first-version decision
+at its original commit revision in a linearizable read of the same cluster.
+Reject same-value delete/recreate, mutation, lease and missing responses.
+Exercise both damaged-disk withdrawal orders, check post-arbiter readback
+and absence of dispatch. Run a valid transfer through dispatch and replay
+with the original application deadline. Report timing failures separately.
