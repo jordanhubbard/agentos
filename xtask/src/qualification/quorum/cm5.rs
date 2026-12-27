@@ -578,3 +578,186 @@ fn native_start() -> Result<()> {
     );
     Ok(())
 }
+
+#[test]
+#[ignore = "requires make qualification-cm5-native-restart"]
+fn native_restart() -> Result<()> {
+    let root = PathBuf::from(std::env::var("CM5_TEST_LAB")?);
+    let keys = PathBuf::from(std::env::var("CM5_KEYS")?);
+    let board = PathBuf::from(std::env::var("CM5_TEST_BOARD")?);
+    let run = Run {
+        dir: private_dir().tempdir_in(&root)?.keep(),
+        root,
+        start: Instant::now(),
+    };
+    let store = Cluster::bootstrap(
+        &run,
+        "cm5-restart",
+        false,
+        &["root", "controller", "alpha", "beta", "observer"],
+    )?;
+    setup(&store)?;
+    let first = profile(&store, "alpha", FIRST, 0)?;
+    let next = profile(&store, "beta", NEXT, 1)?;
+    let issue = |value: &str| -> Result<()> {
+        ensure!(output(store.ctl("root").args(["put", &grant(), value]))? == "OK");
+        Ok(())
+    };
+    let nonce = |epoch: &str| {
+        output(
+            store
+                .ctl("root")
+                .args(["get", &started(epoch), "--print-value-only"]),
+        )
+    };
+    // Move the same private directories only after wait has confirmed
+    // teardown. Never infer fencing from a timeout or an epoch change.
+    let launch =
+        |name: &str, previous: Option<(&str, usize)>| -> Result<std::process::ExitStatus> {
+            let root = run.root.join(name);
+            fs::create_dir(&root)?;
+            let mut cmd = command("../run");
+            cmd.arg(&keys)
+                .arg(&board)
+                .env("CM5_CRL", keys.join("live.der"));
+            if let Some((old, slot)) = previous {
+                for dir in ["job", "policy"] {
+                    fs::rename(run.root.join(old).join(dir), root.join(dir))?;
+                }
+                cmd.arg("resume")
+                    .arg(next.path())
+                    .arg(JOB)
+                    .arg(slot.to_string());
+            } else {
+                cmd.arg("interrupt").arg(first.path());
+            }
+            let trial = Run {
+                root,
+                dir: run.dir.clone(),
+                start: run.start,
+            };
+            trial
+                .launch(&mut cmd, name)?
+                .finish_status(if matches!(name, "early" | "reuse") {
+                    20
+                } else {
+                    245
+                })
+        };
+    let snapshot = |name: &str| -> Result<std::collections::BTreeMap<PathBuf, Vec<u8>>> {
+        let root = run.root.join(name);
+        let mut files = std::collections::BTreeMap::new();
+        for dir in ["job", "policy"] {
+            for item in fs::read_dir(root.join(dir))? {
+                let entry = item?;
+                ensure!(entry.file_type()?.is_file());
+                files.insert(
+                    Path::new(dir).join(entry.file_name()),
+                    fs::read(entry.path())?,
+                );
+            }
+        }
+        Ok(files)
+    };
+    let denied = |name: &str, status: std::process::ExitStatus| -> Result<()> {
+        let root = run.root.join(name);
+        let text = fs::read_to_string(root.join("root.log"))?;
+        ensure!(
+            status.code() == Some(2)
+                && text.contains("rejected unconfirmed quorum start")
+                && !text.contains("started_epoch")
+                && !text.contains("\"port\"")
+                && fs::read_dir(root)?.count() == 3,
+            "{name}: {status} {text}"
+        );
+        Ok(())
+    };
+    let check_start = |name: &str, epoch: &str| -> Result<String> {
+        let text = fs::read_to_string(run.root.join(name).join("root.log"))?;
+        ensure!(
+            text.starts_with(&format!("{{\"started_epoch\":\"{epoch}\"}}\n{{\"port\":"))
+                && text.contains(&format!("{{\"checkpoint_job\":\"{JOB}\"}}"))
+        );
+        let token = nonce(epoch)?;
+        ensure!(token.len() == 32 && token.bytes().all(|c| c.is_ascii_hexdigit()));
+        Ok(token)
+    };
+    issue(&format!("new-{FIRST}"))?;
+    ensure!(launch("cut", None)?.success(), "cut launcher failed");
+    let cut: Value = serde_json::from_str(&log(&run, "cut")?)?;
+    ensure!(cut == json!({"coordinator_killed":true,"boards_reaped":6,"workers_reaped":6}));
+    let initial = check_start("cut", FIRST)?;
+    let saved = snapshot("cut")?;
+    let tile =
+        |map: usize, slot: usize| PathBuf::from(format!("job/map-{map}-offset-{}.tile", 96 * slot));
+    ensure!(
+        saved.len() == 3
+            && saved.contains_key(Path::new("job/members.quorum.v2"))
+            && saved.contains_key(Path::new("policy/crl.v2"))
+    );
+    let slot = (0..6)
+        .find(|&s| saved.contains_key(&tile(1, s)))
+        .context("missing first assignment")?;
+    let replay = |name: &str, mode: &str, slot: usize| -> Result<std::process::ExitStatus> {
+        let trial = Run {
+            root: run.root.join(name),
+            dir: run.dir.clone(),
+            start: run.start,
+        };
+        trial
+            .launch(
+                command("../run").arg(mode).arg(slot.to_string()),
+                &format!("{name}-{slot}"),
+            )?
+            .finish_status(15)
+    };
+    ensure!(
+        replay("cut", "--saved", slot)?.success(),
+        "missing signed result"
+    );
+    denied("early", launch("early", Some(("cut", slot)))?)?;
+    ensure!(nonce(NEXT)?.is_empty() && snapshot("early")? == saved);
+    issue(&format!("resume-{NEXT}"))?;
+    ensure!(
+        launch("resume", Some(("early", slot)))?.success(),
+        "resume launcher failed"
+    );
+    let resumed = check_start("resume", NEXT)?;
+    ensure!(initial != resumed);
+    let result: Value = serde_json::from_str(&log(&run, "resume")?)?;
+    ensure!(
+        result["passed"] == true
+            && result["boards"] == 6
+            && result["tiles"] == 144
+            && result["native_executions"] == 143
+            && result["retries"] == 0
+    );
+    let mut public = std::collections::BTreeSet::new();
+    for name in ["cut", "resume"] {
+        for i in 0..6 {
+            let bytes = fs::read(run.root.join(name).join(format!("public-{i}.bin")))?;
+            ensure!(
+                bytes.len() == 64 && bytes.chunks_exact(32).all(|k| public.insert(k.to_vec())),
+                "reused link key"
+            );
+        }
+    }
+    let complete = snapshot("resume")?;
+    ensure!(complete.len() == 146 && saved.iter().all(|(k, v)| complete.get(k) == Some(v)));
+    for map in 1..=6 {
+        for n in 0..24 {
+            ensure!(complete
+                .get(&tile(map, n))
+                .is_some_and(|v| v.len() == 32 + 4 * if n == 23 { 95 } else { 96 }));
+        }
+    }
+    ensure!(replay("resume", "--resumed", slot)?.success());
+    ensure!(replay("resume", "--resumed", (slot + 1) % 6)?.code() == Some(1));
+    denied("reuse", launch("reuse", Some(("resume", slot)))?)?;
+    ensure!(snapshot("reuse")? == complete && nonce(FIRST)? == initial && nonce(NEXT)? == resumed);
+    println!(
+        "{}",
+        json!({"cut":cut,"saved_offset":slot*96,"early_denied":true,"reuse_denied":true,"fresh_public_keys":public.len(),"result":result})
+    );
+    Ok(())
+}
