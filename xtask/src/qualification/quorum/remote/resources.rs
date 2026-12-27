@@ -453,6 +453,7 @@ pub(super) fn test(run: &Run, mut store: Cluster, disk: &Path, order: [&str; 2])
     let service = links.service;
     held(run, disk, service, "independent-resources")?;
     let mut watches = Vec::new();
+    let mut voters = Vec::new();
     for node in [&storage, &network] {
         let mut ssh = if live_mode() {
             node.tunnel()
@@ -465,6 +466,21 @@ pub(super) fn test(run: &Run, mut store: Cluster, disk: &Path, order: [&str; 2])
             15,
         )?;
         if live_mode() {
+            // Separate reverse listeners keep the linearizable read
+            // independent of both SSH echo and transaction connections.
+            let mut cmd = node.ssh();
+            cmd.args(["-o", "ExitOnForwardFailure=yes"]);
+            for (i, port) in node.voters.iter().enumerate() {
+                cmd.arg("-R").arg(format!(
+                    "{0}:{1}:{0}:{port}",
+                    transport::address(i),
+                    2479 + i
+                ));
+            }
+            voters.push(run.launch_query(
+                cmd.arg(format!("/bin/aos-custody quorum-watch {id}")),
+                &format!("{}-quorum", node.role),
+            )?);
             watches.push(watch_resource(run, node)?);
         }
     }
@@ -583,6 +599,20 @@ pub(super) fn test(run: &Run, mut store: Cluster, disk: &Path, order: [&str; 2])
                 }
                 if fault == "volume" {
                     live::check_quarantine(run, &links, &store, [&storage, &network], &new)?;
+                } else if let Some(role) = fault.strip_prefix("voter-") {
+                    let i = ROLES[2..]
+                        .iter()
+                        .position(|r| *r == role)
+                        .context("unknown voter route")?;
+                    live::voter_loss(
+                        run,
+                        &links,
+                        &store,
+                        [&storage, &network],
+                        &new,
+                        i,
+                        &mut voters[i],
+                    )?;
                 } else if let Some(role) = live::replacement_role(&fault) {
                     live::replace(
                         run,
@@ -714,6 +744,10 @@ pub(super) fn test(run: &Run, mut store: Cluster, disk: &Path, order: [&str; 2])
             );
         }
         migration = live::replay(run)?;
+        for node in [&storage, &network] {
+            rpc(run, node, "settle", "settle", "settled")?;
+            rpc(run, node, "settle-again", "settle", "refused")?;
+        }
     }
     let last = progress(run, service, &id, 2, promoted)?;
     arbiter.crash(run)?;

@@ -3280,9 +3280,26 @@ after an exact echo. A gap of two seconds latches denial at the next
 check even if carrier stays up and the delayed reply arrives first.
 Authority can remain usable inside that window. The clock, helper,
 OpenSSH client, echo pipe and local administration remain trusted.
-This observes the SSH path only. A separate voter route can fail
-while the watch stays healthy. VM suspension can stop the guest
-clock. Expiration never grants a replacement permission to run.
+The [separate voter watch](qualification/dec27/live-voter-watch/)
+adds an independent pinned SSH connection forwarding only the
+resource's linearizable owner reads. Its helper uses the same
+resource credentials and credits the start of each successful read.
+Both watches must report before grants. During handoff, a gap
+of two seconds on either path latches local denial at the next
+check. Progress inside the window and completion of in-flight
+operations remain possible. Only after guest replay may the
+trusted host request settlement. Each service requires effective
+epoch two, accepted guest traffic and another matching read of
+its own live grant, owner, start and validation. Settlement lets
+the established owner continue through voter loss. The carrier
+and SSH checks remain mandatory. Settlement is local and volatile.
+A partial response provides no proof about the other service.
+Never grant a replacement based on voter loss or a missing reply.
+The read demonstrates recent contact via the watch path only. It
+cannot establish continuing ownership or reachability of a different
+transaction connection. The helper, etcdctl, clock and provisioned
+cluster are trusted. VM suspension can stop the guest clock.
+Expiration never grants a replacement permission to run.
 Keep the workload quarantined through any disagreement or
 unreachable resource. The latch is process-local. In the
 [replacement lab](qualification/dec27/live-replace/) every successor
