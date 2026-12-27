@@ -843,19 +843,18 @@ fn check_placement(entries: &[Value], e: &Value) -> Result<()> {
         ensure!(records.is_empty(), "unbound vCPU placement");
         return Ok(());
     };
-    let masks = match mode.as_str() {
-        Some("inherit") => ["0-15", "0-15"],
-        Some("8,10") => ["8", "10"],
-        _ => bail!("unknown vCPU pair"),
-    };
+    let plan = super::vcpu_placement::Plan::parse(mode.as_str().context("missing vCPU mode")?)?;
     let [src, dst] = records.as_slice() else {
         bail!("missing or duplicate vCPU placement")
     };
-    for ((record, board), mask) in [src, dst].into_iter().zip(["source", "target"]).zip(masks) {
+    for (record, board) in [(*src, "source"), (*dst, "target")] {
+        plan.verify_pool(record)?;
+        let mask = plan
+            .core(board)?
+            .map_or_else(|| "0-15".to_owned(), |v| v.to_string());
         ensure!(
             record["board"] == board
                 && record["mode"] == *mode
-                && record["before"] == "0-15"
                 && record["after"] == mask
                 && record["pid"].as_u64().unwrap_or(0) > 0
                 && record["tid"].as_u64().unwrap_or(0) > 0
