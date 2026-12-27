@@ -1,0 +1,21 @@
+{
+  "cleanup": {
+    "children_remaining": 0,
+    "owner_lost": false,
+    "reaped": [],
+    "scratch_removed": true,
+    "worker_status": "exit status: 0"
+  },
+  "elapsed_ms": 226597,
+  "error": null,
+  "evidence": {
+    "active": null,
+    "fault": "isolate-network",
+    "owner": 2,
+    "source_sha256": "59222b83922c08b84947b5115987377b457a6c128e8df34f685d31b2c350ef89",
+    "unresolved": "network"
+  },
+  "passed": true,
+  "schema": 1,
+  "suite": "cluster-remote-fence"
+}

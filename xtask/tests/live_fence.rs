@@ -1014,8 +1014,23 @@ fn match_guest_to_remote_disk_and_timing() -> Result<()> {
 
 #[test]
 fn management_carrier_loss_preserves_authority_history() -> Result<()> {
-    let base =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/dec26/carrier-loss");
+    verify_outage("dec26/carrier-loss", false)
+}
+
+#[test]
+fn management_packet_loss_preserves_authority_history() -> Result<()> {
+    verify_outage("dec27/live-watch", true)
+}
+
+fn verify_outage(folder: &str, packets: bool) -> Result<()> {
+    let base = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../docs/qualification")
+        .join(folder);
+    let change = if packets {
+        "closure-filter"
+    } else {
+        "closure-link"
+    };
     let mut ids = BTreeSet::new();
     for (role, peer) in [("storage", "network"), ("network", "storage")] {
         for healed in [false, true] {
@@ -1034,14 +1049,50 @@ fn management_carrier_loss_preserves_authority_history() -> Result<()> {
                 before[role] == "Live" && before[peer] == "Retired" && after[peer] == "Retired"
             );
             ensure!(after[role] == if healed { "Retired" } else { "Live" });
+            if packets {
+                for service in [role, peer] {
+                    unique(
+                        &rows,
+                        json!({"role":service,"action":"watch-ready","response":"watching"}),
+                    )?;
+                }
+                let ready = unique(
+                    &rows,
+                    json!({"role":role,"action":"before-drop","response":"watching"}),
+                )?;
+                let blocked = unique(&rows, json!({"phase":change,"role":role,"enabled":true}))?;
+                let pos = |r: &Value| rows.iter().position(|v| std::ptr::eq(v, r)).unwrap();
+                ensure!(pos(ready) < pos(blocked) && pos(blocked) < pos(before));
+                if healed {
+                    let restored =
+                        unique(&rows, json!({"phase":change,"role":role,"enabled":false}))?;
+                    let expired = unique(
+                        &rows,
+                        json!({"role":role,"action":"watch-expired","response":"expired-carrier-up"}),
+                    )?;
+                    let closed = unique(
+                        &rows,
+                        json!({"role":role,"action":"reconcile","response":"applied"}),
+                    )?;
+                    ensure!(
+                        pos(restored) < pos(expired)
+                            && pos(expired) < pos(closed)
+                            && pos(closed) < pos(after)
+                    );
+                } else {
+                    ensure!(!rows
+                        .iter()
+                        .any(|r| r["action"] == "watch-expired" || r["action"] == "reconcile"));
+                }
+            }
             let mut expected = vec![
-                "closure-link",
+                change,
                 "closure-unconfirmed",
                 "closure-snapshot",
                 "closure-denied",
             ];
             if healed {
-                expected.push("closure-link");
+                expected.push(change);
             }
             expected.extend(["closure-denied", "closure-snapshot"]);
             if !healed {
@@ -1056,10 +1107,12 @@ fn management_carrier_loss_preserves_authority_history() -> Result<()> {
                 sequence == expected,
                 "unexpected closure order {sequence:?}"
             );
-            unique(
-                &rows,
-                json!({"phase":"closure-link","role":role,"up":false}),
-            )?;
+            if !packets {
+                unique(
+                    &rows,
+                    json!({"phase":"closure-link","role":role,"up":false}),
+                )?;
+            }
             for point in [
                 "offline",
                 if healed {
@@ -1078,7 +1131,9 @@ fn management_carrier_loss_preserves_authority_history() -> Result<()> {
                 )?;
             }
             if healed {
-                unique(&rows, json!({"phase":"closure-link","role":role,"up":true}))?;
+                if !packets {
+                    unique(&rows, json!({"phase":"closure-link","role":role,"up":true}))?;
+                }
                 unique(
                     &rows,
                     json!({"role":role,"action":"inhibit","response":"isolated-2"}),

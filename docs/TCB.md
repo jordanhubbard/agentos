@@ -3263,9 +3263,19 @@ It checks carrier and the down counter on admission. A reported loss
 or read failure inhibits both data lanes for that process lifetime.
 The service retains the recorded epoch for conditional retirement.
 An effective epoch of zero alone cannot establish retirement.
-An in-flight operation may finish. A routed partition with carrier
-up can leave an earlier grant usable while its peer has already
-closed. Keep the workload quarantined through any disagreement or
+An in-flight operation may finish. The [SSH watch](qualification/dec27/live-watch/)
+also requires a fresh round trip through a dedicated host-key-pinned
+management session for each live resource. The trusted VM helper
+generates one random challenge at a time. Its local root control
+socket reports the challenge's start on Linux CLOCK_BOOTTIME only
+after an exact echo. A gap of two seconds latches denial at the next
+check even if carrier stays up and the delayed reply arrives first.
+Authority can remain usable inside that window. The clock, helper,
+OpenSSH client, echo pipe and local administration remain trusted.
+This observes the SSH path only. A separate voter route can fail
+while the watch stays healthy. VM suspension can stop the guest
+clock. Expiration never grants a replacement permission to run.
+Keep the workload quarantined through any disagreement or
 unreachable resource. The latch does not survive service replacement.
 A privileged host can forge the local release indication, inspect
 traffic and change VM state. No tenant receives that access, and no

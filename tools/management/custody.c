@@ -9,7 +9,9 @@
 #include <poll.h>
 #include <signal.h>
 #include <sys/ioctl.h>
+#include <sys/random.h>
 #include <sys/un.h>
+#include <time.h>
 #include "fence_txn.h"
 
 enum { COUNT = 8192, SECTOR = 512, QUERY = 1, UPDATE = 2 };
@@ -96,6 +98,21 @@ static unsigned effective_epoch(void);
 // for conditional retirement even when all data access is inhibited.
 static int carrier, losses, isolated;
 static char baseline[32];
+static uint64_t last_probe;
+enum { WATCH_MS = 2000 };
+
+static uint64_t boot_ms(void)
+{
+    struct timespec ts;
+    if (clock_gettime(CLOCK_BOOTTIME, &ts))
+        err(1, "watch clock");
+    return (uint64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+}
+
+static int expired(void)
+{
+    return last_probe && boot_ms() - last_probe >= WATCH_MS;
+}
 
 static int connected(void)
 {
@@ -115,7 +132,7 @@ static int connected(void)
 
 static unsigned effective_epoch(void)
 {
-    if (live_io && !isolated && !connected()) {
+    if (live_io && !isolated && (!connected() || expired())) {
         isolated = 1;
         memset(record, 0, sizeof record);
         if (disk >= 0 && fdatasync(disk))
@@ -222,7 +239,7 @@ static int transition(unsigned step)
     int cancel = retire && active == 0;
     int seal = step == 0;
     effective_epoch();
-    if (isolated && !seal && !retire)
+    if ((isolated || (live_io && !last_probe)) && !seal && !retire)
         return 0;
     unsigned epoch = retire ? 2 : (seal ? 1 : step);
     const char *key = roles[role];
@@ -289,6 +306,40 @@ static int local(void)
     return fd;
 }
 
+// One outstanding challenge on a dedicated SSH channel. Only the
+// disposable VM's trusted root can reach the local control socket.
+// Charge the round trip to the probe's start, never to its arrival.
+static void watch(void)
+{
+    for (;;) {
+        unsigned char challenge[16], reply[16];
+        uint64_t start = boot_ms();
+        if (getrandom(challenge, sizeof challenge, 0) != sizeof challenge ||
+            write(1, challenge, sizeof challenge) != sizeof challenge)
+            errx(1, "watch send");
+        for (size_t got = 0; got < sizeof reply;) {
+            ssize_t n = read(0, reply + got, sizeof reply - got);
+            if (n <= 0)
+                errx(1, "watch disconnected");
+            got += (size_t)n;
+        }
+        if (memcmp(challenge, reply, sizeof reply))
+            errx(1, "watch mismatch");
+        unsigned step = 7;
+        unsigned char pulse[sizeof step + sizeof start];
+        memcpy(pulse, &step, sizeof step);
+        memcpy(pulse + sizeof step, &start, sizeof start);
+        int fd = local();
+        char ok;
+        if (connect(fd, (void *)&control, sizeof control) ||
+            write(fd, pulse, sizeof pulse) != sizeof pulse ||
+            read(fd, &ok, 1) != 1 || ok != '+')
+            errx(1, "watch expired");
+        close(fd);
+        usleep(250000);
+    }
+}
+
 static void server(void)
 {
     if (live_io) {
@@ -330,9 +381,34 @@ static void server(void)
         if (p[0].revents & POLLIN) {
             int fd = accept4(p[0].fd, NULL, NULL, SOCK_CLOEXEC);
             unsigned step;
-            if (fd < 0 || read(fd, &step, sizeof step) != sizeof step)
+            unsigned char packet[sizeof step + sizeof(uint64_t)];
+            ssize_t len = recv(fd, packet, sizeof packet, MSG_TRUNC);
+            if (len != sizeof step && len != sizeof packet)
                 err(1, "command");
-            if (step == 4 && guest_io)
+            memcpy(&step, packet, sizeof step);
+            if (step == 7 && live_io) {
+                uint64_t start;
+                if (len == sizeof packet) {
+                    memcpy(&start, packet + sizeof step, sizeof start);
+                    effective_epoch();
+                    uint64_t now = boot_ms();
+                    if (!isolated && start > last_probe && now - start < WATCH_MS &&
+                        (!last_probe || now - last_probe < WATCH_MS)) {
+                        last_probe = start;
+                        if (write(fd, "+", 1) != 1)
+                            err(1, "watch acknowledgement");
+                    }
+                }
+            } else if (len != sizeof step) {
+                dprintf(fd, "refused\n");
+            } else if (step == 8 && live_io) {
+                effective_epoch();
+                dprintf(fd, "%s\n", last_probe && !isolated ? "watching" : "refused");
+            } else if (step == 9 && live_io) {
+                effective_epoch();
+                dprintf(fd, "%s\n", isolated && active == 2 && connected() && expired()
+                        ? "expired-carrier-up" : "refused");
+            } else if (step == 4 && guest_io)
                 dprintf(fd, "%u %u %u %u %u %u\n", accepted[0], accepted[1], blocked[0], blocked[1],
                         blocked_writes[0], blocked_writes[1]);
             else if (step == 3)
@@ -414,6 +490,8 @@ int main(int argc, char **argv)
     signal(SIGPIPE, SIG_IGN);
     guest_io = access("/etc/guest-io", F_OK) == 0;
     live_io = access("/etc/live-io", F_OK) == 0;
+    if (live_io && argc == 2 && !strcmp(argv[1], "watch"))
+        watch();
     int omit_reply = argc == 2 && !strcmp(argv[1], "cutover-no-reply");
     if (live_io && argc == 2 && (!strcmp(argv[1], "cutover") || omit_reply)) {
         cutover(omit_reply);
@@ -421,7 +499,7 @@ int main(int argc, char **argv)
     }
     int wait = argc == 2 && !strcmp(argv[1], "wait-grant");
     if (wait || (argc == 2 && strlen(argv[1]) == 1 &&
-                 strchr(live_io ? "0123456" : (guest_io ? "01234" : "0123"), argv[1][0]))) {
+                 strchr(live_io ? "012345689" : (guest_io ? "01234" : "0123"), argv[1][0]))) {
         unsigned step = wait ? 2u : (unsigned)(argv[1][0] - '0');
         for (unsigned i = 0; i < 80; ++i) {
             int fd = local();
@@ -431,6 +509,10 @@ int main(int argc, char **argv)
                 err(1, "command");
             ssize_t n = read(fd, buf, sizeof buf);
             close(fd);
+            if (step == 8 && n == 8 && !memcmp(buf, "refused\n", 8)) {
+                usleep(50000);
+                continue;
+            }
             if (wait && n == 8 && !memcmp(buf, "refused\n", 8)) {
                 if (!i) {
                     puts("grant pending");
