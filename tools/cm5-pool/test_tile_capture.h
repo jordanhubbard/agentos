@@ -44,7 +44,7 @@ static FILE *capture_stream(unsigned slot) {
 static FILE *capture_prefix(unsigned slot) {
   FILE *f = capture_stream(slot);
   struct aos_link_request probe = {
-      .magic = AOS_LINK_MAGIC, .map = 1, .count = 1};
+      .magic = AOS_LINK_MAGIC, .map = prior_maps + 1, .count = 1};
 #ifdef CM5_AUTH
   verify_challenges(f, slot, &probe);
 #else
@@ -61,8 +61,12 @@ static FILE *capture_prefix(unsigned slot) {
 static FILE *capture_open(unsigned slot) {
   FILE *f = capture_prefix(slot);
   struct aos_link_request probe = {
-      .magic = AOS_LINK_MAGIC, .sequence = 1, .map = 1, .count = 1};
-  if (padding)
+      .magic = AOS_LINK_MAGIC, .sequence = 1, .map = prior_maps + 1, .count = 1};
+  if (prior_maps == AOS_LINK_MAPS - 1 && slot == 5)
+    probe.map = probe.count = 0;
+  else if (prior_maps)
+    probe.map = slot % 2 ? prior_maps + 2 : prior_maps;
+  else if (padding)
     probe.input[slot == 0 ? 1 : 96 - slot] = 1;
   else
     probe.offset = UINT32_MAX;
@@ -88,7 +92,7 @@ static void capture_tile(FILE *f, unsigned seq, unsigned map, unsigned off,
     // Independently reconstruct the first tile and its fresh-sequence
     // overlap. The probe retains the first request's entire input.
     unsigned tile = capture_slot + (capture_slot >= restored_slot);
-    TEST(map == 1 && off == tile * AOS_LINK_WORDS &&
+    TEST(map == prior_maps + 1 && off == tile * AOS_LINK_WORDS &&
          n == AOS_LINK_WORDS);
     req.sequence = 2;
     if (capture_slot & 1)

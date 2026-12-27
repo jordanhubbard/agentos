@@ -1749,21 +1749,27 @@ qualification-cm5-native-restart:
 
 cm5_restart_flags = $(if $(filter restart,$(CM5_NATIVE_QUORUM)),-DCM5_NATIVE_RESTART_TEST)
 
-.PHONY: qualification-cm5-native-restart-replay
-qualification-cm5-native-restart-replay:
+.PHONY: qualification-cm5-native-restart-replay qualification-cm5-native-later-replay
+qualification-cm5-native-restart-replay qualification-cm5-native-later-replay:
 	@set -eu; work=$$(mktemp -d); trap 'rm -rf -- "$$work"' EXIT; \
 	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -DCM5_RANGE_PROBE -DCM5_ETHERNET -DCM5_AUTH \
 		-DCM5_NATIVE_RESTART_TEST -idirafter kernel/agentos-root-task/include tools/cm5-pool/test_native_pool.c -lcrypto -o "$$work/run"; \
-	tar -xzf docs/qualification/dec27/cm5-native-restart/restart.tar.gz -C "$$work"; \
-	cd "$$work"; slot=$$(cat slot); \
+	for map in $(if $(filter qualification-cm5-native-later-replay,$@),1 2 3 4 5 6,1); do ( \
+	export CM5_RESTART_MAP="$$map"; mkdir "$$work/$$map"; cp "$$work/run" "$$work/$$map/"; \
+	tar -xzf "docs/qualification/dec27/$(if $(filter qualification-cm5-native-later-replay,$@),cm5-later/map$$map,cm5-native-restart)/restart.tar.gz" -C "$$work/$$map"; \
+	cd "$$work/$$map"; slot=$$(cat slot); \
 	(cd cut; timeout -k 2 15 ../run --saved "$$slot"); \
 	(cd resume; timeout -k 2 15 ../run --resumed "$$slot"); \
 	(cd resume; rc=0; timeout -k 2 15 ../run --resumed "$$(((slot+1)%6))" 2>denial || rc=$$?; \
 		test "$$rc" = 1; cat denial; grep -Eq 'seen\[|off == tile' denial); \
-	printf '\377' | dd of="cut/job/map-1-offset-$$((slot*96)).tile" bs=1 seek=35 conv=notrunc status=none; \
+	(cd resume; rc=0; CM5_RESTART_MAP=$$((map%6+1)) timeout -k 2 15 ../run --resumed "$$slot" 2>denial || rc=$$?; \
+		test "$$rc" = 1; cat denial; grep -Fq 'record) == 1' denial); \
+	printf '\377' | dd of="cut/job/map-$$map-offset-$$((slot*96)).tile" bs=1 seek=35 conv=notrunc status=none; \
 	(cd cut; rc=0; timeout -k 2 15 ../run --saved "$$slot" 2>denial || rc=$$?; \
 		test "$$rc" = 1; cat denial; grep -Fq 'memcmp(words' denial); \
-	printf '{"saved":1,"fresh":143,"wrong_slot_denied":true,"damaged_tile_denied":true}\n'
+	saved=$$(((map-1)*24+1)); \
+	printf '{"map":%d,"saved":%d,"fresh":%d,"wrong_map_denied":true,"wrong_slot_denied":true,"damaged_tile_denied":true}\n' "$$map" "$$saved" "$$((144-saved))"; \
+	); done
 
 .PHONY: qualification-cm5-native-auth
 qualification-cm5-native-auth:

@@ -1085,8 +1085,21 @@ After a fresh resume grant the replacement boots six new boards with
 new link keys, verifies the saved result and distributes the 143
 remaining tiles. Reusing the grant must also fail.
 
-The [captured trial](../../docs/qualification/dec27/cm5-native-restart/)
-covers a map-one interruption. A fresh native board requires map one
-as its first assignment. Later-map restarts and physical fencing remain
-unqualified. Use `make GUEST_OS=none qualification-cm5-native-restart-replay`
-to check the archived signed exchanges and negative controls offline.
+The [first trial](../../docs/qualification/dec27/cm5-native-restart/)
+covers the default map-one interruption. Use
+`make GUEST_OS=none qualification-cm5-native-restart-replay` to check
+that trial offline.
+
+Select `CM5_RESTART_MAP=1` through `6` on the live Make command to kill
+the coordinator after its first durable tile in that map. The number
+of tiles left to compute is 143 minus 24 per completed map. The local
+test issuer checks every saved payload and its signed exchange before
+granting restart. The launcher provisions the completed map count on
+the private bootstrap UART. The worker still uses absolute signed map
+numbers. Build launcher, gateways and board image together.
+
+Run `make GUEST_OS=none qualification-cm5-native-later-replay` to
+verify [all six captures](../../docs/qualification/dec27/cm5-later/)
+and the wrong-map, wrong-slot and damaged-tile controls. This lab
+exercises the first durable tile of each map. It does not establish
+arbitrary interruption coverage or physical fencing.

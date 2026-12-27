@@ -52,6 +52,9 @@ static void serve_tiles(void)
     struct aos_link_history history = {0};
     unsigned sequence = 1, denied = 0;
     link_attach();
+#ifdef CM5_AUTH
+    history.map = keys.prior_maps;
+#endif
     serial_log_puts(&log_channel, AOS_LINK_READY "\n");
     for (;;) {
         struct aos_link_request req;

@@ -582,6 +582,17 @@ fn native_start() -> Result<()> {
 #[test]
 #[ignore = "requires make qualification-cm5-native-restart"]
 fn native_restart() -> Result<()> {
+    let map = match std::env::var("CM5_RESTART_MAP") {
+        Ok(value) => value,
+        Err(std::env::VarError::NotPresent) => "1".to_owned(),
+        Err(e) => return Err(e.into()),
+    };
+    ensure!(
+        matches!(map.as_bytes(), [b'1'..=b'6']),
+        "invalid restart map"
+    );
+    let cut_map = map.parse::<usize>()?;
+    let saved_count = (cut_map - 1) * 24 + 1;
     let root = PathBuf::from(std::env::var("CM5_TEST_LAB")?);
     let keys = PathBuf::from(std::env::var("CM5_KEYS")?);
     let board = PathBuf::from(std::env::var("CM5_TEST_BOARD")?);
@@ -617,6 +628,7 @@ fn native_restart() -> Result<()> {
             let root = run.root.join(name);
             fs::create_dir(&root)?;
             let mut cmd = command("../run");
+            cmd.env("CM5_RESTART_MAP", &map);
             cmd.arg(&keys)
                 .arg(&board)
                 .env("CM5_CRL", keys.join("live.der"));
@@ -691,12 +703,18 @@ fn native_restart() -> Result<()> {
     let tile =
         |map: usize, slot: usize| PathBuf::from(format!("job/map-{map}-offset-{}.tile", 96 * slot));
     ensure!(
-        saved.len() == 3
+        saved.len() == saved_count + 2
             && saved.contains_key(Path::new("job/members.quorum.v2"))
             && saved.contains_key(Path::new("policy/crl.v2"))
     );
+    for m in 1..cut_map {
+        ensure!(
+            (0..24).all(|n| saved.contains_key(&tile(m, n))),
+            "incomplete map {m}"
+        );
+    }
     let slot = (0..6)
-        .find(|&s| saved.contains_key(&tile(1, s)))
+        .find(|&s| saved.contains_key(&tile(cut_map, s)))
         .context("missing first assignment")?;
     let replay = |name: &str, mode: &str, slot: usize| -> Result<std::process::ExitStatus> {
         let trial = Run {
@@ -706,7 +724,10 @@ fn native_restart() -> Result<()> {
         };
         trial
             .launch(
-                command("../run").arg(mode).arg(slot.to_string()),
+                command("../run")
+                    .env("CM5_RESTART_MAP", &map)
+                    .arg(mode)
+                    .arg(slot.to_string()),
                 &format!("{name}-{slot}"),
             )?
             .finish_status(15)
@@ -729,7 +750,7 @@ fn native_restart() -> Result<()> {
         result["passed"] == true
             && result["boards"] == 6
             && result["tiles"] == 144
-            && result["native_executions"] == 143
+            && result["native_executions"] == 144 - saved_count
             && result["retries"] == 0
     );
     let mut public = std::collections::BTreeSet::new();
@@ -757,7 +778,7 @@ fn native_restart() -> Result<()> {
     ensure!(snapshot("reuse")? == complete && nonce(FIRST)? == initial && nonce(NEXT)? == resumed);
     println!(
         "{}",
-        json!({"cut":cut,"saved_offset":slot*96,"early_denied":true,"reuse_denied":true,"fresh_public_keys":public.len(),"result":result})
+        json!({"cut":cut,"map":cut_map,"saved_count":saved_count,"saved_offset":slot*96,"early_denied":true,"reuse_denied":true,"fresh_public_keys":public.len(),"result":result})
     );
     Ok(())
 }

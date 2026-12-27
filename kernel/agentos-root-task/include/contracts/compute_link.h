@@ -44,6 +44,7 @@ static inline int aos_link_admit(struct aos_link_history *history,
 {
     if (!req->map || req->map > AOS_LINK_MAPS ||
         req->map < history->map || req->map > history->map + 1 ||
+        (!history->used && req->map == history->map) ||
         !req->count || req->count > AOS_LINK_WORDS ||
         req->offset > AOS_LINK_POINTS - req->count)
         return 0;
@@ -102,10 +103,20 @@ static inline int aos_link_output_valid(const struct aos_link_response *rep)
 #ifdef CM5_AUTH
 /* Lab bootstrap over a private trusted channel. Never transmit on Ethernet.
  * The launcher supplies different Ed25519 key pairs per direction per boot. */
+/* The old little-endian slot word is unchanged for ordinary boots.
+ * Only the private launcher may seed a completed prefix. It cannot seed
+ * the final map, so END still requires an actual accepted request. */
+enum { AOS_LINK_RESUME = 0x5243 };
 struct aos_link_keys {
-    uint32_t slot;
+    uint8_t slot, prior_maps;
+    uint16_t mode;
     uint8_t seed[32], peer[32];
 };
+static inline int aos_link_boot_valid(const struct aos_link_keys *keys)
+{
+    return keys->slot < 6 && keys->prior_maps < AOS_LINK_MAPS &&
+           keys->mode == (keys->prior_maps ? AOS_LINK_RESUME : 0);
+}
 enum { AOS_SIGN_REQUEST = 0x31513543, AOS_SIGN_RESPONSE = 0x31523543 };
 struct aos_signed_request {
     uint32_t domain, slot, number;
