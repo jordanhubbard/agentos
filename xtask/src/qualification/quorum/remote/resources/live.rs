@@ -150,6 +150,7 @@ pub(super) fn transfer(
                 | "replace"
                 | "reboot"
                 | "voter"
+                | "settle"
                 | "isolate"
         ),
         "invalid live fault"
@@ -473,7 +474,7 @@ pub(super) fn replay(run: &Run) -> Result<Value> {
         run.dir.join("transfer.json"),
         serde_json::to_vec_pretty(&row)?,
     )?;
-    run.event(json!({"phase":"remote-replay","voter_watch":true,"instance":row["instance"],"evidence":path.file_name(),"cut":row["cut"],
+    run.event(json!({"phase":"remote-replay","voter_watch":true,"paired_settlement":true,"instance":row["instance"],"evidence":path.file_name(),"cut":row["cut"],
         "transfer_us":row["live"]["transfer_us"],"stop_us":row["final_stop"]["through_dispatch_max_us"],
         "application_us":row["application_us"],"deadline":row["live"]["under_limit"]==true && row["under_limit"]==true}))?;
     Ok(row)

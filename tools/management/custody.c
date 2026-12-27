@@ -413,7 +413,8 @@ static void watch(void)
 // Empty /run also occurs after a management reboot. Check the surviving
 // quorum under this resource's own identity before creating a new file.
 // These comparisons never update a grant or authorize data traffic.
-static int history_matches(int granted, int retired)
+enum history_action { CHECK_HISTORY, PREPARE_PAIR, CONFIRM_PAIR };
+static int history_matches(int granted, int retired, enum history_action action)
 {
     struct fence_txn tx;
     FILE *f = begin_txn(&tx);
@@ -428,6 +429,20 @@ static int history_matches(int granted, int retired)
                 id, id, id, port, key, id, key, retired ? 2u : 1u, key, id,
                 retired ? "-retired" : "");
         snprintf(expected, sizeof expected, "SUCCESS\n\nowner\n%s-2\n", id);
+        if (action != CHECK_HISTORY) {
+            const char *peer = roles[role == 2 ? 3 : 2];
+            fprintf(f, "version(\"grant/%s/2\") = \"1\"\nvalue(\"grant/%s/2\") = \"%s\"\n",
+                    peer, peer, id);
+            if (action == PREPARE_PAIR) {
+                fprintf(f, "version(\"settle/%s/2\") = \"0\"\n\nput settle/%s/2 %s-2-%u\n\n"
+                           "get owner\n\n", key, key, id, port);
+                return finish_txn(&tx, f);
+            }
+            for (unsigned i = 2; i <= 3; ++i)
+                fprintf(f, "version(\"settle/%s/2\") = \"1\"\n"
+                           "value(\"settle/%s/2\") = \"%s-2-%u\"\n",
+                        roles[i], roles[i], id, port);
+        }
     } else {
         fprintf(f, "version(\"owner\") = \"0\"\nversion(\"grant/%s/1\") = \"0\"\n"
                    "version(\"grant/%s/2\") = \"0\"\n", key, key);
@@ -446,7 +461,8 @@ static void claim(void)
     int fd = open(path, O_CLOEXEC | O_NOFOLLOW | O_RDONLY);
     int create = fd < 0 && errno == ENOENT;
     if (create) {
-        if (!history_matches(recovery, 0) && !(recovery && history_matches(1, 1)))
+        if (!history_matches(recovery, 0, CHECK_HISTORY) &&
+            !(recovery && history_matches(1, 1, CHECK_HISTORY)))
             errx(1, "%s", recovery ? "wrong custody identity" : "custody unavailable");
         fd = open(path, O_CLOEXEC | O_NOFOLLOW | O_CREAT | O_EXCL | O_WRONLY, 0600);
     } else if (!recovery) {
@@ -556,14 +572,15 @@ static void server(void)
             } else if (step == 8 && live_io) {
                 effective_epoch();
                 dprintf(fd, "%s\n", last_probe && last_quorum && !isolated ? "watching" : "refused");
-            } else if (step == 13 && live_io) {
+            } else if ((step == 13 || step == 14) && live_io) {
                 // The trusted controller requests this only after guest
                 // replay. Keep the SSH and carrier checks for the life of
                 // the established owner, even after all voters exit.
                 if (!recovery && !settled && effective_epoch() == 2 &&
-                    accepted[1] && history_matches(1, 0) && effective_epoch() == 2) {
-                    settled = 1;
-                    dprintf(fd, "settled\n");
+                    accepted[1] && history_matches(1, 0, step == 14 ? PREPARE_PAIR : CONFIRM_PAIR)
+                    && effective_epoch() == 2) {
+                    settled = step == 13;
+                    dprintf(fd, "%s\n", settled ? "settled" : "prepared");
                 } else {
                     dprintf(fd, "refused\n");
                 }
@@ -674,9 +691,11 @@ int main(int argc, char **argv)
     int wait = argc == 2 && !strcmp(argv[1], "wait-grant");
     int diagnosis = live_io && argc == 2 && !strcmp(argv[1], "quorum-status");
     int settle = live_io && argc == 2 && !strcmp(argv[1], "settle");
-    if (wait || diagnosis || settle || (argc == 2 && strlen(argv[1]) == 1 &&
+    int prepare = live_io && argc == 2 && !strcmp(argv[1], "prepare-settlement");
+    if (wait || diagnosis || settle || prepare || (argc == 2 && strlen(argv[1]) == 1 &&
                  strchr(live_io ? "012345689" : (guest_io ? "01234" : "0123"), argv[1][0]))) {
-        unsigned step = wait ? 2u : diagnosis ? 12u : settle ? 13u : (unsigned)(argv[1][0] - '0');
+        unsigned step = wait ? 2u : diagnosis ? 12u : settle ? 13u : prepare ? 14u :
+                        (unsigned)(argv[1][0] - '0');
         for (unsigned i = 0; i < 80; ++i) {
             int fd = local();
             char buf[128];

@@ -3288,9 +3288,18 @@ Both watches must report before grants. During handoff, a gap
 of two seconds on either path latches local denial at the next
 check. Progress inside the window and completion of in-flight
 operations remain possible. Only after guest replay may the
-trusted host request settlement. Each service requires effective
-epoch two, accepted guest traffic and another matching read of
-its own live grant, owner, start and validation. Settlement lets
+trusted host request [paired readiness](qualification/dec27/live-pair-settlement/).
+Each service needs effective epoch two and accepted guest traffic.
+Its transaction compares owner, start, validation and both live
+grants before writing its own instance and port to `settle/<role>/2`
+at version zero. The peer gains read access to this record and the
+epoch-two grant. Each service separately checks both version-one
+records and repeats the grant and authority checks before settlement.
+The checks trust both resource daemons, their root administrators
+and etcd. A role with write permission can rewrite its own key.
+The records describe readiness at observation time. They cannot
+establish that both services will confirm or remain reachable.
+Settlement lets
 the established owner continue through voter loss. The carrier
 and SSH checks remain mandatory. Settlement is local and volatile.
 A partial response provides no proof about the other service.
