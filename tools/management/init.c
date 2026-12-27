@@ -13,6 +13,7 @@
 #include <sys/reboot.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#include "capture.h"
 
 static void mount_fs(const char *type, const char *path)
 {
@@ -58,8 +59,6 @@ static void port(char path[80], int nr, const char *role)
     errx(1, "missing %s port", role);
 }
 
-enum { SEGMENT = 1 << 20 };
-
 // No published offset while the segment names are changing. A reader
 // spanning a rotation must retry if the before and after reports differ.
 static int start_segment(uint64_t start)
@@ -72,8 +71,7 @@ static int start_segment(uint64_t start)
     if (output < 0) err(1, "capture");
     int status = open("/run/capture.next", O_WRONLY | O_CREAT | O_EXCL, 0600);
     if (status < 0) err(1, "capture report");
-    if (dprintf(status, "{\"rotations\":%" PRIu64 ",\"target_start\":%" PRIu64
-                ",\"discarded_bytes\":%" PRIu64 "}\n",
+    if (dprintf(status, CAPTURE_FORMAT "\n",
                 start / SEGMENT, start, start ? start - SEGMENT : 0) < 0 ||
         close(status) || rename("/run/capture.next", "/run/capture.json"))
         err(1, "publish offsets");

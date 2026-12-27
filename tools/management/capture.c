@@ -1,0 +1,92 @@
+// SPDX-License-Identifier: BSD-2-Clause
+// Export a bounded binary snapshot from a single management boot over ssh -T.
+#define _GNU_SOURCE
+#include "capture.h"
+#include <err.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+static unsigned char data[2 * SEGMENT];
+
+static int read_segment(const char *path, unsigned char *dest, size_t limit)
+{
+    int fd = open(path, O_RDONLY | O_NONBLOCK | O_NOFOLLOW);
+    if (fd < 0) return -1;
+    struct stat st;
+    int length = -1;
+    if (!fstat(fd, &st) && S_ISREG(st.st_mode) && st.st_size >= 0 &&
+        (uint64_t)st.st_size <= limit) {
+        // The collector only appends. Freeze the prefix before reading.
+        size_t done = 0;
+        while (done < (size_t)st.st_size) {
+            ssize_t n = read(fd, dest + done, st.st_size - done);
+            if (n < 0 && errno == EINTR) continue;
+            if (n <= 0) break;
+            done += n;
+        }
+        if (done == (size_t)st.st_size) length = (int)done;
+    }
+    close(fd);
+    return length;
+}
+
+static int snapshot(int fd, const char *boot)
+{
+    struct stat before, after;
+    unsigned char report[192] = {0};
+    if (fstat(fd, &before) || !S_ISREG(before.st_mode) || before.st_size <= 0 ||
+        (size_t)before.st_size >= sizeof report ||
+        read(fd, report, sizeof report) != before.st_size)
+        return -1;
+    errno = 0;
+    uintmax_t count = strtoumax((char *)report + strlen(CAPTURE_PREFIX), NULL, 10);
+    if (errno || count > UINT64_MAX / SEGMENT) return -1;
+    uint64_t start = count * SEGMENT;
+    size_t previous = count ? SEGMENT : 0;
+    char canonical[192];
+    int size = snprintf(canonical, sizeof canonical, CAPTURE_FORMAT "\n",
+                        (uint64_t)count, start, start - previous);
+    if (size != before.st_size || memcmp(report, canonical, size)) return -1;
+    if (previous && read_segment("/run/previous", data, SEGMENT) != SEGMENT) return -1;
+    int length = read_segment("/run/target", data + previous, SEGMENT);
+    if (length < 0 || (uint64_t)length > UINT64_MAX - start) return -1;
+    // PID 1 unlinks the report before rotating. Holding its descriptor
+    // prevents reuse of that inode while we check the published name.
+    if (lstat("/run/capture.json", &after) || before.st_dev != after.st_dev ||
+        before.st_ino != after.st_ino) return -1;
+
+    canonical[size - 1] = 0;
+    size_t bytes = previous + length;
+    if (printf("{\"schema\":1,\"boot_id\":\"%s\",\"length\":%zu,\"capture\":%s}\n",
+               boot, bytes, canonical) < 0 ||
+        fwrite(data, 1, bytes, stdout) != bytes || fflush(stdout))
+        err(1, "snapshot output");
+    return 0;
+}
+
+int main(int argc, char **argv)
+{
+    (void)argv;
+    if (argc != 1 || isatty(STDOUT_FILENO)) errx(1, "use ssh -T and redirect stdout");
+    FILE *fp = fopen("/proc/sys/kernel/random/boot_id", "r");
+    char boot[38];
+    if (!fp || !fgets(boot, sizeof boot, fp) || fclose(fp) ||
+        strspn(boot, "0123456789abcdef-") != 36 || boot[36] != '\n')
+        errx(1, "missing boot ID");
+    boot[36] = 0;
+    for (int attempt = 0; attempt < 8; ++attempt) {
+        int fd = open("/run/capture.json", O_RDONLY | O_NONBLOCK | O_NOFOLLOW);
+        if (fd >= 0) {
+            int status = snapshot(fd, boot);
+            close(fd);
+            if (!status) return 0;
+        }
+        usleep(10000);
+    }
+    errx(1, "no consistent console snapshot");
+}

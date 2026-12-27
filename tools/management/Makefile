@@ -35,6 +35,9 @@ image:
 	  for file in member.crt client.crt client.key; do install -m 600 "$$MGMT_CREDS/$$file" "$$tree/etc/"; done
 	fi
 	$(CC) -static -Os -Wall -Wextra -Werror "$${flags[@]}" init.c -o "$$tree/init"
+	if [[ "$$MGMT_STAGE" != fence-lab ]]; then
+	  $(CC) -static -Os -Wall -Wextra -Werror capture.c -o "$$tree/bin/aos-capture"
+	fi
 	if [[ "$$MGMT_STAGE" = arm-runtime ]]; then
 	  $(CC) -static -Os -Wall -Wextra -Werror -I../../kernel/agentos-root-task/include/contracts node.c -o "$$tree/bin/aos-node"
 	fi
