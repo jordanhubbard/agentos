@@ -1011,3 +1011,149 @@ fn match_guest_to_remote_disk_and_timing() -> Result<()> {
     }
     Ok(())
 }
+
+#[test]
+fn management_carrier_loss_preserves_authority_history() -> Result<()> {
+    let base =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/dec26/carrier-loss");
+    let mut ids = BTreeSet::new();
+    for (role, peer) in [("storage", "network"), ("network", "storage")] {
+        for healed in [false, true] {
+            let dir = base.join(if healed {
+                format!("heal-{role}")
+            } else {
+                role.to_owned()
+            });
+            let rows = events(&dir)?;
+            let guest = events(&dir.join("guest"))?;
+            let before = unique(&rows, json!({"phase":"closure-snapshot","point":"before"}))?;
+            let after = unique(&rows, json!({"phase":"closure-snapshot","point":"after"}))?;
+            let id = before["instance"].as_str().context("instance")?;
+            ensure!(ids.insert(id.to_string()) && after["instance"] == id);
+            ensure!(
+                before[role] == "Live" && before[peer] == "Retired" && after[peer] == "Retired"
+            );
+            ensure!(after[role] == if healed { "Retired" } else { "Live" });
+            let mut expected = vec![
+                "closure-link",
+                "closure-unconfirmed",
+                "closure-snapshot",
+                "closure-denied",
+            ];
+            if healed {
+                expected.push("closure-link");
+            }
+            expected.extend(["closure-denied", "closure-snapshot"]);
+            if !healed {
+                expected.push("closure-unresolved");
+            }
+            let sequence = rows
+                .iter()
+                .filter_map(|r| r["phase"].as_str())
+                .filter(|s| s.starts_with("closure-") && *s != "closure-status")
+                .collect::<Vec<_>>();
+            ensure!(
+                sequence == expected,
+                "unexpected closure order {sequence:?}"
+            );
+            unique(
+                &rows,
+                json!({"phase":"closure-link","role":role,"up":false}),
+            )?;
+            for point in [
+                "offline",
+                if healed {
+                    "reconnected"
+                } else {
+                    "still-offline"
+                },
+            ] {
+                unique(
+                    &rows,
+                    json!({"phase":"closure-denied","point":point,"publication":false}),
+                )?;
+                unique(
+                    &rows,
+                    json!({"role":"beta","action":point,"response":"queries write read frame fetch refused"}),
+                )?;
+            }
+            if healed {
+                unique(&rows, json!({"phase":"closure-link","role":role,"up":true}))?;
+                unique(
+                    &rows,
+                    json!({"role":role,"action":"inhibit","response":"isolated-2"}),
+                )?;
+                unique(
+                    &rows,
+                    json!({"role":role,"action":"reconcile","response":"applied"}),
+                )?;
+            } else {
+                unique(&rows, json!({"phase":"closure-unresolved","role":role}))?;
+                ensure!(!rows
+                    .iter()
+                    .any(|r| r["action"] == "reconcile" || r["phase"] == "quarantine-confirmed"));
+            }
+            for service in [peer, role] {
+                let open = service == role && !healed;
+                let value = if open {
+                    id.to_string()
+                } else {
+                    format!("{id}-retired")
+                };
+                unique(
+                    &rows,
+                    json!({"phase":"interrupted-authority","key":format!("grant/{service}/2"),"value":value}),
+                )?;
+                let samples = rows
+                    .iter()
+                    .filter(|r| {
+                        r["phase"] == "guest-counters"
+                            && r["stage"] == "interrupted"
+                            && r["role"] == service
+                    })
+                    .collect::<Vec<_>>();
+                ensure!(samples.len() == usize::from(!open));
+                for io in samples {
+                    ensure!(io["accepted"][1] == 0 && io["blocked"][1].as_u64().unwrap_or(0) >= 4);
+                    if service == "storage" {
+                        ensure!(io["blocked_writes"][1].as_u64().unwrap_or(0) >= 2);
+                    }
+                }
+            }
+            let hash = unique(&guest, json!({"phase":"storage-revoked"}))?["disk"]
+                .as_str()
+                .context("disk")?;
+            unique(&guest, json!({"phase":"source-reaped"}))?;
+            unique(&rows, json!({"phase":"interrupted-volume","sha256":hash}))?;
+            ensure!(!guest.iter().any(|r| matches!(
+                r["phase"].as_str(),
+                Some("remote-grant" | "destination-writer" | "dispatch-intent" | "dispatched")
+            )));
+            for file in ["result.json", "guest/result.json"] {
+                let result: Value = serde_json::from_reader(fs::File::open(dir.join(file))?)?;
+                ensure!(
+                    result["cleanup"]["children_remaining"] == 0
+                        && result["cleanup"]["scratch_removed"] == true
+                );
+                if file == "result.json" {
+                    let report = &result["evidence"];
+                    ensure!(
+                        result["passed"] == true
+                            && report["source_sha256"] == hash
+                            && report["owner"] == 2
+                    );
+                    ensure!(
+                        report.get("active") == Some(&json!(healed.then_some(0)))
+                            && report["unresolved"] == json!((!healed).then_some(role))
+                    );
+                } else {
+                    ensure!(
+                        result["passed"] == false
+                            && result["error"] == "remote release interrupted"
+                    );
+                }
+            }
+        }
+    }
+    Ok(())
+}

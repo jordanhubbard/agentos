@@ -558,6 +558,7 @@ pub(super) fn test(run: &Run, mut store: Cluster, disk: &Path, order: [&str; 2])
                 } else if matches!(fault.as_str(), "retire" | "observed" | "uncertain")
                     || fault.starts_with("missing-")
                     || fault.starts_with("partition-")
+                    || fault.starts_with("isolate-")
                     || delayed.is_some()
                 {
                     live::retire(
@@ -567,7 +568,7 @@ pub(super) fn test(run: &Run, mut store: Cluster, disk: &Path, order: [&str; 2])
                         [&mut storage, &mut network],
                         &new,
                         delayed,
-                        fault.strip_prefix("partition-"),
+                        &fault,
                     )?;
                 }
                 let report =

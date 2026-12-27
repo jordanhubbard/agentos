@@ -110,10 +110,13 @@ pub(super) fn close_pair(
     links: &Links,
     store: &Cluster,
     nodes: [&mut Machine; 2],
-    partition: Option<&str>,
+    beta: &Machine,
+    fault: &str,
     close: impl Fn(&Machine, &str, &str) -> Result<()> + Sync,
 ) -> Result<()> {
-    let isolated = partition
+    let persistent = fault.strip_prefix("isolate-");
+    let isolated = persistent
+        .or_else(|| fault.strip_prefix("partition-"))
         .map(|role| {
             nodes
                 .iter()
@@ -174,14 +177,57 @@ pub(super) fn close_pair(
                 && states[1 - i] == Grant::Retired,
             "partition did not isolate one closure"
         );
+        let probe = |label: &str| -> Result<()> {
+            ensure!(!links.dir.join("granted").try_exists()?);
+            rpc(
+                run,
+                beta,
+                label,
+                &format!("probe-denied {} 2", links.id),
+                "queries write read frame fetch refused",
+            )?;
+            let mut client = TcpStream::connect_timeout(
+                &([127, 0, 0, 1], links.service).into(),
+                Duration::from_secs(2),
+            )?;
+            client.set_read_timeout(Some(Duration::from_secs(2)))?;
+            ensure!(client.read(&mut [0])? == 0, "publication during isolation");
+            run.event(json!({"phase":"closure-denied","point":label,"publication":false}))
+        };
+        probe("offline")?;
+        if persistent.is_some() {
+            let name = format!("{}-offline-status", nodes[i].role);
+            ensure!(
+                status(run, nodes[i], "offline-status").is_err()
+                    && fs::metadata(run.dir.join(format!("{name}.log")))?.len() == 0
+                    && fs::read_to_string(run.dir.join(format!("{name}.stderr")))?
+                        .contains("timed out"),
+                "missing persistent management timeout"
+            );
+            ensure!(status(run, nodes[1 - i], "closure-status")?[0] == 0);
+            probe("still-offline")?;
+            let (end, finals) = snapshot(run, links, store, "after")?;
+            ensure!(end >= rev && finals == states);
+            return run.event(json!({"phase":"closure-unresolved","role":nodes[i].role}));
+        }
         link(nodes[i], true)?;
+        probe("reconnected")?;
     }
     // Check both services even if one remains unreachable. No caller
     // may treat partial success as permission to run the guest.
     let reconcile = |i: usize| -> Result<()> {
         let node = &*nodes[i];
         let active = status(run, node, "closure-status")?[0];
-        if needs_close(states[i], active)? {
+        if isolated == Some(i) {
+            ensure!(active == 0, "carrier restoration reopened grant");
+        }
+        let recorded = if states[i] == Grant::Live && active == 0 && results[i].is_err() {
+            rpc(run, node, "inhibit", "6", "isolated-2")?;
+            2
+        } else {
+            active
+        };
+        if needs_close(states[i], recorded)? {
             ensure!(results[i].is_err(), "acknowledged closure still active");
             close(node, "reconcile", "applied")?;
         }
