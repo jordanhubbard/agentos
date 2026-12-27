@@ -31,7 +31,7 @@ _Static_assert(__BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__,
       exit(2);                                                                 \
     }                                                                          \
   } while (0)
-enum { WIRE_VERSION = 1, CRL_WIRE_VERSION = 2 };
+enum { WIRE_VERSION = 1, CRL_WIRE_VERSION = 2, SYNC_WIRE_VERSION = 3 };
 enum { DEADLINE = 30000, HELLO_MS = 3000, SEND_MS = 3000 };
 struct hello {
   uint32_t version, mode, slot;
@@ -226,6 +226,97 @@ static bool transfer(SSL *s, void *buf, size_t bytes, bool send,
   }
   return now() < until;
 }
+// Version 3 reserves a nonzero control tag on map zero. Like the tile
+// protocol these six words use the little-endian Linux lab ABI.
+enum { LIST_TAG = 0x43524c33 };
+struct list_ack {
+  uint32_t tag, map, slot;
+  unsigned char digest[32];
+};
+_Static_assert(sizeof(struct list_ack) == 44, "policy acknowledgement layout");
+
+static void distribute_list(void) {
+  static unsigned char data[CRL_LIMIT];
+#ifdef CM5_ARM_SYNC
+  if (generation == 2)
+    CHECK(!rename("/keys/next.der", crl_path));
+#endif
+  size_t size = read_list(crl_path, data);
+  CHECK(verify_list(SSL_CTX_get_cert_store(context),
+                    SSL_CTX_get0_certificate(context), members, POOL_NODES,
+                    data, size, &latest));
+  struct crl_revision snapshot = latest;
+#ifdef CM5_POOL_TEST
+  // Exercise worker verification against a sender that substitutes
+  // another file on the authenticated channel.
+  const char *substitute = getenv("CM5_TEST_DELIVERY");
+  if (substitute) {
+    size = read_list(substitute, data);
+    CHECK(size);
+  }
+#endif
+  int64_t until = now() + DEADLINE;
+  for (unsigned i = 0; i < POOL_NODES; ++i) {
+    SSL *s = peers[i].tls;
+    uint32_t msg[] = {0, LIST_TAG, (uint32_t)size, generation, i, 0};
+    CHECK(s && transfer(s, msg, sizeof(msg), true, until) &&
+          transfer(s, data, size, true, until));
+  }
+  for (unsigned i = 0; i < POOL_NODES; ++i) {
+    SSL *s = peers[i].tls;
+    struct list_ack ack;
+    if (!transfer(s, &ack, sizeof(ack), false, until) ||
+        ack.tag != LIST_TAG || ack.map != generation || ack.slot != i ||
+        memcmp(ack.digest, snapshot.hash, sizeof(ack.digest)) || SSL_pending(s)) {
+      fprintf(stderr, "policy acknowledgement failed slot %u map %u\n", i,
+              generation);
+      exit(2);
+    }
+    require_current(s, "policy acknowledgement");
+  }
+  CHECK(latest.number == snapshot.number && now() < until);
+  printf("CM5_POLICY ready %u %llu %u\n", generation,
+         (unsigned long long)snapshot.number, POOL_NODES);
+}
+
+static void receive_list(SSL *s, const uint32_t *msg, uint32_t *map) {
+  uint32_t size = msg[LENGTH], next = msg[ATTEMPT];
+  CHECK(size && size <= CRL_LIMIT && next > *map &&
+        msg[HEADER_WORDS] == identity.slot && !msg[HEADER_WORDS + 1]);
+  int64_t until = now() + DEADLINE;
+  CHECK(transfer(s, received_list, size, false, until));
+#ifdef CM5_POOL_TEST
+  if (!identity.slot && getenv("CM5_BAD_LIST"))
+    received_list[size - 1] ^= 1;
+#endif
+  received_size = size;
+  if (!credentials_current(s) || !allowed_session(s)) {
+    fprintf(stderr, "policy rejected slot %u map %u local %llu received %llu\n",
+            identity.slot, next, (unsigned long long)latest.number,
+            (unsigned long long)received_revision.number);
+    exit(2);
+  }
+  struct list_ack ack = {.tag = LIST_TAG, .map = next, .slot = identity.slot};
+  memcpy(ack.digest, received_revision.hash, sizeof(ack.digest));
+#ifdef CM5_POOL_TEST
+  const char *fault = getenv("CM5_BAD_ACK");
+  if (!identity.slot && fault) {
+    if (!strcmp(fault, "missing"))
+      exit(2);
+    if (!strcmp(fault, "slot"))
+      ++ack.slot;
+    else if (!strcmp(fault, "map"))
+      --ack.map;
+    else
+      ack.digest[0] ^= 1;
+  }
+#endif
+  CHECK(transfer(s, &ack, sizeof(ack), true, until));
+  *map = next;
+  printf("CM5_POLICY applied %u %llu %u\n", next,
+         (unsigned long long)received_revision.number, identity.slot);
+}
+
 static void drop(SSL *s) {
   int fd = SSL_get_fd(s);
   SSL_free(s);
@@ -254,6 +345,11 @@ static void setup(const char *directory, const char *mode,
                   const char *program) {
   crl_path = getenv("CM5_CRL");
   identity.version = crl_path ? CRL_WIRE_VERSION : WIRE_VERSION;
+  const char *sync = getenv("CM5_CRL_SYNC");
+  if (sync) {
+    CHECK(crl_path && !strcmp(sync, "1"));
+    identity.version = SYNC_WIRE_VERSION;
+  }
   if (!strcmp(mode, "v3dv"))
     identity.mode = POOL_V3DV;
   else
@@ -714,6 +810,8 @@ void pool_map(enum pool_stage stage, const uint32_t *input, uint32_t *output,
   if (generation)
     join_workers(false);
   CHECK(++generation);
+  if (identity.version == SYNC_WIRE_VERSION)
+    distribute_list();
   struct work_queue q;
   partition(&q, generation, count);
   checkpoint_restore(&q, stage, count, input, output, &policy, sizeof(policy),
@@ -892,6 +990,7 @@ static int worker(int fd, struct sockaddr_in *addr) {
   uint32_t *input = malloc(POOL_MAX_CHUNK * 4);
   CHECK(input);
   struct assignments accepted = {0};
+  uint32_t policy_map = 0;
   for (;;) {
     uint32_t msg[HEADER_WORDS + 2];
     until = now() + 120000;
@@ -901,6 +1000,13 @@ static int worker(int fd, struct sockaddr_in *addr) {
       free(input);
       drop(s);
       return 2;
+    }
+    if (identity.version == SYNC_WIRE_VERSION) {
+      if (!msg[MAP] && msg[OFFSET] == LIST_TAG) {
+        receive_list(s, msg, &policy_map);
+        continue;
+      }
+      CHECK(!msg[MAP] || msg[MAP] == policy_map);
     }
     const char *reason = admit_request(&accepted, msg);
     if (reason) {

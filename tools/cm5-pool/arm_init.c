@@ -211,6 +211,9 @@ int main(void) {
 #ifdef CM5_ARM_CRL
   CHECK(!setenv("CM5_CRL", "/keys/current.der", 1));
 #endif
+#ifdef CM5_ARM_SYNC
+  CHECK(!setenv("CM5_CRL_SYNC", "1", 1));
+#endif
   puts("CM5_LINKS_READY");
 #endif
   // Let the emulated link settle before starting the timed TLS exchange.

@@ -62,6 +62,24 @@ static unsigned launch(const char *label, const char *id, const char *slot,
       _exit(99);
     unsetenv("CM5_SUPERVISOR_FAULT");
     unsetenv("CM5_CRL");
+    unsetenv("CM5_CRL_SYNC");
+    unsetenv("CM5_BAD_LIST");
+    unsetenv("CM5_BAD_ACK");
+    unsetenv("CM5_TEST_DELIVERY");
+    if (!strncmp(scenario, "crl-sync-", 9)) {
+      if (!slot || strcmp(scenario, "crl-sync-mixed"))
+        ASSERT(!setenv("CM5_CRL_SYNC", "1", 1));
+      if (!strcmp(scenario, "crl-sync-corrupt"))
+        ASSERT(!setenv("CM5_BAD_LIST", "1", 1));
+      if (!strncmp(scenario, "crl-sync-ack-", 13))
+        ASSERT(!setenv("CM5_BAD_ACK", scenario + 13, 1));
+      if (!slot && !strncmp(scenario, "crl-sync-send-", 14)) {
+        char from[4096];
+        ASSERT(snprintf(from, sizeof(from), "%s/%s.der", keys, scenario + 14) <
+               (int)sizeof(from));
+        ASSERT(!setenv("CM5_TEST_DELIVERY", from, 1));
+      }
+    }
     if (!strncmp(scenario, "crl-", 4) && strcmp(scenario, "crl-downgrade") &&
         !(slot && !strcmp(scenario, "crl-mixed"))) {
       char list[4096];

@@ -43,6 +43,9 @@ fn check_case(dir: &Path, field: bool, failed: bool, boots: &mut BTreeSet<String
     );
     let cut = failed.then_some(if field { 2 } else { 5 });
     let consoles = read_consoles(dir, failed, 0, boots)?;
+    if case == "six-sync" {
+        policy_sync(&consoles, false)?;
+    }
     if case == "six-refresh" {
         refresh(&consoles, false)?;
     }
@@ -775,5 +778,135 @@ fn replay_rotate_pair() -> Result<()> {
     let mut control = read_consoles(&root.join("six-refresh"), false, 0, &mut BTreeSet::new())?;
     control[6] = control[6].replace("1366 17", "1366 16");
     ensure!(refresh(&control, false).is_err());
+    Ok(())
+}
+
+fn policy_sync(logs: &[String], stale: bool) -> Result<()> {
+    ensure!(logs.len() == 7);
+    for (slot, log) in logs.iter().enumerate() {
+        let number = match slot {
+            6 => 17,
+            2 if stale => 18,
+            _ => 16,
+        };
+        let start = format!("CM5_CRL_ACCEPTED {number}");
+        let mut lines = log.lines().skip_while(|s| *s != "CM5_LINKS_READY").skip(1);
+        ensure!(lines.next() == Some(start.as_str()));
+        if slot == 0 {
+            ensure!(lines.any(|s| s == "CM5_ATTEMPT wrong-slot"));
+            ensure!(lines.next() == Some(start.as_str()));
+        }
+        ensure!(
+            log.lines()
+                .filter(|s| s.starts_with("CM5_CRL_ACCEPTED"))
+                .count()
+                == 1 + usize::from(slot == 0)
+        );
+        ensure!(!log.contains("CM5_RETRY") && !log.contains("CM5_PENDING"));
+        let updates = log
+            .lines()
+            .filter(|s| s.starts_with("CM5_POLICY"))
+            .collect::<Vec<_>>();
+        if stale {
+            if slot == 2 {
+                ensure!(lines.next() == Some("policy rejected slot 2 map 1 local 18 received 17"));
+                ensure!(lines.next() == Some("CM5_EXIT 2") && lines.next().is_none());
+                ensure!(updates.is_empty());
+            } else if slot < 6 {
+                ensure!(
+                    updates.len() <= 1
+                        && updates
+                            .iter()
+                            .all(|s| **s == format!("CM5_POLICY applied 1 17 {slot}"))
+                );
+                ensure!(!log.contains("after map 1"));
+            } else {
+                ensure!(updates.is_empty());
+                ensure!(lines.next() == Some(r#"{"port":5306}"#));
+                let mut expected = (0..6)
+                    .map(|i| format!("joined {i} after map 0"))
+                    .collect::<BTreeSet<_>>();
+                expected.insert("reject identity".to_owned());
+                for _ in 0..7 {
+                    ensure!(expected.remove(lines.next().context("missing admission")?));
+                }
+                ensure!(lines.next() == Some("policy acknowledgement failed slot 2 map 1"));
+                ensure!(lines.next() == Some("CM5_EXIT 2"));
+                ensure!(lines
+                    .next()
+                    .is_some_and(|s| s.ends_with("] reboot: Power down")));
+                ensure!(lines.next().is_none());
+                ensure!(log.lines().filter(|s| s.starts_with('{')).count() == 1);
+            }
+        } else {
+            ensure!(updates.len() == 6);
+            let role = if slot == 6 { "ready" } else { "applied" };
+            for (i, line) in updates.iter().enumerate() {
+                let map = i + 1;
+                let rev = if map == 1 { 17 } else { 18 };
+                ensure!(**line == format!("CM5_POLICY {role} {map} {rev} {slot}"));
+            }
+            if slot == 6 {
+                let mut map = 0;
+                for line in log.lines() {
+                    if line.starts_with("CM5_POLICY ") {
+                        ensure!(map % 2 == 0);
+                        map += 1;
+                    } else if line.starts_with("{\"map\":") {
+                        ensure!(map % 2 == 1);
+                        map += 1;
+                    }
+                }
+                ensure!(map == 12);
+            }
+        }
+    }
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires stale policy captures"]
+fn replay_stale() -> Result<()> {
+    let dir = std::env::var("CM5_STALE_CAPTURE")?;
+    let logs = read_consoles(Path::new(&dir), false, 2, &mut BTreeSet::new())?;
+    policy_sync(&logs, true)?;
+    for (i, from, to) in [
+        (2, "ACCEPTED 18", "ACCEPTED 17"),
+        (2, "received 17", "received 18"),
+        (6, "failed slot 2", "failed slot 3"),
+        (6, "CM5_EXIT", "{\"map\":1}\nCM5_EXIT"),
+        (6, "joined 2", "joined 1"),
+    ] {
+        let mut bad = logs.clone();
+        bad[i] = bad[i].replacen(from, to, 1);
+        ensure!(policy_sync(&bad, true).is_err(), "accepted {to}");
+    }
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires paired signed list distribution captures"]
+fn replay_sync_pair() -> Result<()> {
+    let root = std::path::PathBuf::from(std::env::var("CM5_SIX_CAPTURE")?);
+    let denied = root.join("six-stale");
+    ensure!(
+        receipt(&denied, "result.json")?
+            == json!({"scenario":"six-stale","boots":7,"admitted":6,"maps":0,"passed":true})
+    );
+    let mut boots = BTreeSet::new();
+    policy_sync(&read_consoles(&denied, false, 2, &mut boots)?, true)?;
+    let control = root.join("six-sync");
+    check_case(&control, false, false, &mut boots)?;
+    ensure!(boots.len() == 14);
+    let logs = read_consoles(&control, false, 0, &mut BTreeSet::new())?;
+    for (i, from, to) in [
+        (1, "applied 2 18", "applied 2 17"),
+        (6, "ready 2 18 6", "ready 2 18 5"),
+        (4, "applied 6 18 4", "applied 6 18 3"),
+    ] {
+        let mut bad = logs.clone();
+        bad[i] = bad[i].replacen(from, to, 1);
+        ensure!(policy_sync(&bad, false).is_err(), "accepted {to}");
+    }
     Ok(())
 }

@@ -1,0 +1,9 @@
+Issue 516 at 9cdc58bf. Opt in on all parties to version 3. Send a
+bounded full signed CRL over existing mTLS before each map. Require
+matching map, slot and digest acknowledgements from every slot before
+restore or dispatch. Keep local policy authoritative and fail closed on
+invalid DER, rollback, same-number change or missing replies. Reject a
+coordinator behind worker 2 before map 1 on six guest VMMs. Control
+must advance recipients from 16 to 17 and then 18, return all six
+stencil sums, acknowledge every map and show 14 distinct boots across
+the two jobs. Exercise altered transcripts and legacy regressions.

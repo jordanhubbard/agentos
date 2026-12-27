@@ -39,15 +39,17 @@ static void crl_case(const char *name, const char *initial,
   int accept = acceptance_test();
   int resume = !strcmp(name, "crl-resume");
   int restore = !strcmp(name, "crl-restore") || !strcmp(name, "crl-local-live");
-  int success = worker || resume || !strcmp(name, "crl-refresh") ||
+  int sync = !strncmp(name, "crl-sync-", 9);
+  int success = worker || resume || !strcmp(name, "crl-sync-valid") ||
+                !strcmp(name, "crl-refresh") ||
                 !strcmp(name, "crl-local-seed");
   unsigned slots[6];
   slots[0] =
       launch("0", "worker-0", "0", worker ? "paused-expiry" : NULL, shader);
-  if (!strcmp(name, "crl-mixed") || !strcmp(name, "crl-admission")) {
+  int mixed = !strcmp(name, "crl-mixed") || !strcmp(name, "crl-sync-mixed");
+  if (mixed || !strcmp(name, "crl-admission")) {
     expect(slots[0], 2);
-    wait_for(!strcmp(name, "crl-mixed") ? "reject profile"
-                                        : "reject revocation");
+    wait_for(mixed ? "reject profile" : "reject revocation");
     ASSERT(!matches("joined ") && !matches("\"map\":"));
     cleanup();
     goto passed;
@@ -69,6 +71,14 @@ static void crl_case(const char *name, const char *initial,
   }
   expect(server, success ? 0 : 2);
   if (success) {
+    if (sync) {
+      ASSERT(matches("CM5_POLICY ready ") == 9);
+      for (unsigned i = 0; i < 6; ++i) {
+        char label[] = "0";
+        label[0] += i;
+        ASSERT(occurrences(label, "CM5_POLICY applied ") == 9);
+      }
+    }
     if (resume)
       ASSERT(matches("\"pending\":0") == 9);
     for (unsigned i = 0; i < 6; ++i)
@@ -77,6 +87,14 @@ static void crl_case(const char *name, const char *initial,
            matches("\"retries\":1,") == (unsigned)worker);
     if (worker)
       ASSERT(occurrences("0", "revocation policy denied before execution"));
+  } else if (sync) {
+    ASSERT(matches("policy acknowledgement failed slot 0 map 1") == 1);
+    ASSERT(!matches("CM5_POLICY ready") && !matches("\"map\":"));
+    if (strncmp(name, "crl-sync-ack-", 13))
+      ASSERT(occurrences("0", "policy rejected slot 0 map 1") == 1);
+    if (!strcmp(name, "crl-sync-send-revoked"))
+      ASSERT(occurrences("0", "local 17 received 21") == 1);
+    cleanup();
   } else if (restore) {
     ASSERT(matches("paused during restored tile verification") == 1);
     ASSERT(matches("revocation policy denied before restore") == 1);
@@ -95,6 +113,19 @@ passed:
 }
 
 static void test_revocation(void) {
+  crl_case("crl-sync-valid", "current", "fresh");
+  crl_case("crl-sync-conflict", "conflict", "conflict");
+  crl_case("crl-sync-old", "old", "old");
+  crl_case("crl-sync-corrupt", "current", "fresh");
+  crl_case("crl-sync-send-revoked", "current", "fresh");
+  crl_case("crl-sync-send-expired", "current", "fresh");
+  crl_case("crl-sync-send-foreign", "current", "fresh");
+  crl_case("crl-sync-send-trailing", "current", "fresh");
+  crl_case("crl-sync-ack-digest", "current", "fresh");
+  crl_case("crl-sync-ack-map", "current", "fresh");
+  crl_case("crl-sync-ack-slot", "current", "fresh");
+  crl_case("crl-sync-ack-missing", "current", "fresh");
+  crl_case("crl-sync-mixed", "current", "");
   crl_case("crl-accept", "current", "revoked");
   crl_case("crl-rollback", "current", "old");
   crl_case("crl-conflict", "current", "conflict");

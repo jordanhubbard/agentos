@@ -847,14 +847,14 @@ CM5_SIX_FIELD_TESTS := six-damage six-control six-no-icd
 CM5_ARM_CASES := ordinary loss capacity shutdown-panic vulkan vulkan-loss \
 	mixed mixed-loss mixed-vulkan mixed-vulkan-loss sel4 sel4-loss sel4-board-loss \
 	sel4-vulkan sel4-vulkan-loss sel4-vulkan-board-loss sel4-vulkan-late \
-	six six-cut six-vulkan six-vulkan-cut six-deny six-revoked six-current six-withdraw six-refresh $(CM5_SIX_FIELD_TESTS)
+	six six-cut six-vulkan six-vulkan-cut six-deny six-revoked six-current six-withdraw six-refresh six-stale six-sync $(CM5_SIX_FIELD_TESTS)
 ifneq ($(words $(CM5_ARM_CASE)),1)
 $(error Expected one CM5_ARM_CASE)
 endif
 ifeq ($(filter $(CM5_ARM_CASES),$(CM5_ARM_CASE)),)
 $(error Unknown CM5_ARM_CASE)
 endif
-CM5_SIX = $(filter six six-cut six-vulkan six-vulkan-cut six-deny six-revoked six-current six-withdraw six-refresh $(CM5_SIX_FIELD_TESTS),$(CM5_ARM_CASE))
+CM5_SIX = $(filter six six-cut six-vulkan six-vulkan-cut six-deny six-revoked six-current six-withdraw six-refresh six-stale six-sync $(CM5_SIX_FIELD_TESTS),$(CM5_ARM_CASE))
 # Optional host affinity for the six QEMU workers and the coordinator,
 # in slot order. Pass seven whitespace-separated taskset CPU lists.
 CM5_QEMU_CPUS ?=
@@ -865,7 +865,7 @@ endif
 endif
 CM5_BOARD_LOSS = $(filter six-cut six-vulkan-cut sel4-board-loss sel4-vulkan-board-loss,$(CM5_ARM_CASE))
 CM5_LATE_TILE = $(filter sel4-vulkan-late,$(CM5_ARM_CASE))
-CM5_SEL4 = $(filter six six-deny six-revoked six-current six-withdraw six-refresh $(CM5_SIX_FIELD_TESTS) six-vulkan sel4 sel4-loss sel4-vulkan sel4-vulkan-loss,$(CM5_ARM_CASE))$(CM5_BOARD_LOSS)$(CM5_LATE_TILE)
+CM5_SEL4 = $(filter six six-deny six-revoked six-current six-withdraw six-refresh six-stale six-sync $(CM5_SIX_FIELD_TESTS) six-vulkan sel4 sel4-loss sel4-vulkan sel4-vulkan-loss,$(CM5_ARM_CASE))$(CM5_BOARD_LOSS)$(CM5_LATE_TILE)
 CM5_ARM_LOSS = $(filter sel4-loss loss vulkan-loss mixed-loss mixed-vulkan-loss sel4-vulkan-loss,$(CM5_ARM_CASE))
 CM5_MIXED = $(if $(CM5_SIX),,$(CM5_SEL4))$(filter mixed mixed-loss mixed-vulkan mixed-vulkan-loss,$(CM5_ARM_CASE))
 CM5_X86_KERNEL ?= _build/guest-images/vmlinuz-7.0.0-14-generic
@@ -874,7 +874,9 @@ CM5_GUEST_LIBS = libc.so.6 libssl.so.3 libcrypto.so.3 libvulkan.so.1 libgomp.so.
 CM5_ARM_FLAGS = -std=c11 -O2 -Wall -Wextra -Werror $(if $(CM5_ARM_LOSS),-DCM5_POOL_TEST -DCM5_ARM_LOSS)
 CM5_ARM_FIELD = $(filter $(CM5_SIX_FIELD_TESTS) six-vulkan six-vulkan-cut vulkan vulkan-loss mixed-vulkan mixed-vulkan-loss sel4-vulkan sel4-vulkan-loss sel4-vulkan-board-loss,$(CM5_ARM_CASE))$(CM5_LATE_TILE)
 CM5_ARM_ROTATE = $(filter six-withdraw six-refresh,$(CM5_ARM_CASE))
-CM5_ARM_CRL = $(filter six-revoked six-current,$(CM5_ARM_CASE))$(CM5_ARM_ROTATE)
+CM5_ARM_SYNC = $(filter six-stale six-sync,$(CM5_ARM_CASE))
+CM5_ARM_CRL = $(filter six-revoked six-current,$(CM5_ARM_CASE))$(CM5_ARM_ROTATE)$(CM5_ARM_SYNC)
+CM5_ARM_FLAGS += $(if $(CM5_ARM_SYNC),-DCM5_ARM_SYNC)
 CM5_ARM_FLAGS += $(if $(CM5_ARM_ROTATE),-DCM5_ARM_ROTATE)
 CM5_ARM_FLAGS += $(if $(CM5_ARM_CRL),-DCM5_ARM_CRL)
 CM5_ARM_FLAGS += $(if $(CM5_LATE_TILE),-DCM5_POOL_TEST -DCM5_LATE_TILE)
@@ -1021,12 +1023,14 @@ qualification-cm5-arm:
 	$(MAKE) test-cm5-arm CM5_ARM_CASE=ordinary
 	$(MAKE) test-cm5-arm CM5_ARM_CASE=loss
 
-CM5_REPLAYS := qualification-cm5-six-rotate-replay qualification-cm5-six-crl-replay qualification-cm5-six-icd-replay qualification-cm5-six-replay qualification-cm5-six-deny-replay qualification-cm5-six-integrity-replay
+CM5_REPLAYS := qualification-cm5-six-sync-replay qualification-cm5-six-rotate-replay qualification-cm5-six-crl-replay qualification-cm5-six-icd-replay qualification-cm5-six-replay qualification-cm5-six-deny-replay qualification-cm5-six-integrity-replay
 .PHONY: $(CM5_REPLAYS)
 qualification-cm5-six-icd-replay: private CM5_REPLAY_CASES := six-no-icd six-control
 qualification-cm5-six-icd-replay: private CM5_SIX_PROOF := $(CURDIR)/docs/qualification/dec26/cm5-icd
 qualification-cm5-six-icd-replay: build-cm5-dispatch
 qualification-cm5-six-replay: private CM5_REPLAY_CASES := six six-cut six-vulkan six-vulkan-cut
+qualification-cm5-six-sync-replay: private CM5_REPLAY_CASES := six-stale six-sync
+qualification-cm5-six-sync-replay: private CM5_SIX_PROOF := $(CURDIR)/docs/qualification/dec26/cm5-sync
 qualification-cm5-six-rotate-replay: private CM5_REPLAY_CASES := six-withdraw six-refresh
 qualification-cm5-six-rotate-replay: private CM5_SIX_PROOF := $(CURDIR)/docs/qualification/dec26/cm5-rotate
 qualification-cm5-six-crl-replay: private CM5_REPLAY_CASES := six-revoked six-current
@@ -1051,6 +1055,9 @@ $(CM5_REPLAYS):
 	if test -n "$(filter qualification-cm5-six-icd-replay,$@)"; then \
 		$(MAKE) test-cm5-six-icd CM5_WORKER_SPLIT=1 CM5_ICD_CAPTURE="$$tmp/six-no-icd"; \
 		$(MAKE) test-cm5-six-icd-pair CM5_WORKER_SPLIT=1 CM5_SIX_CAPTURE="$$tmp"; \
+	elif test -n "$(filter qualification-cm5-six-sync-replay,$@)"; then \
+		$(MAKE) test-cm5-six-stale CM5_STALE_CAPTURE="$$tmp/six-stale"; \
+		$(MAKE) test-cm5-six-sync-pair CM5_SIX_CAPTURE="$$tmp"; \
 	elif test -n "$(filter qualification-cm5-six-rotate-replay,$@)"; then \
 		$(MAKE) test-cm5-six-withdraw CM5_WITHDRAW_CAPTURE="$$tmp/six-withdraw"; \
 		$(MAKE) test-cm5-six-rotate-pair CM5_SIX_CAPTURE="$$tmp"; \
@@ -1129,6 +1136,20 @@ qualification-cm5-six-integrity:
 test-cm5-six-deny-receipts:
 	@set -eu; report=$$(cargo test --locked --offline -p xtask --test cm5_six -- --ignored --exact replay_denial) || { printf '%s\n' "$$report"; exit 1; }; \
 	printf '%s\n' "$$report"; printf '%s\n' "$$report" | grep -Fqx 'test replay_denial ... ok'
+
+.PHONY: qualification-cm5-six-sync test-cm5-six-stale test-cm5-six-sync-pair
+qualification-cm5-six-sync:
+	$(MAKE) test-cm5-arm CM5_ARM_CASE=six-stale
+	$(MAKE) test-cm5-arm CM5_ARM_CASE=six-sync
+	cmp "$(CM5_LAB)/arm/six-stale/pool" "$(CM5_LAB)/arm/six-sync/pool"
+	cmp "$(CM5_LAB)/arm/six-stale/init" "$(CM5_LAB)/arm/six-sync/init"
+	$(MAKE) test-cm5-six-sync-pair
+
+test-cm5-six-sync-pair: export CM5_SIX_CAPTURE ?= $(abspath $(CM5_LAB))/arm
+test-cm5-six-stale test-cm5-six-sync-pair:
+	@set -eu; name=$(if $(filter test-cm5-six-stale,$@),replay_stale,replay_sync_pair); \
+	report=$$(cargo test --locked --offline -p xtask --test cm5_six -- --ignored --exact "$$name") || { printf '%s\n' "$$report"; exit 1; }; \
+	printf '%s\n' "$$report"; printf '%s\n' "$$report" | grep -Fqx "test $$name ... ok"
 
 .PHONY: qualification-cm5-six-rotate test-cm5-six-withdraw test-cm5-six-rotate-pair
 qualification-cm5-six-rotate:
@@ -1220,12 +1241,17 @@ test-cm5-arm: build-cm5-arm $(if $(CM5_ARM_FIELD),build-cm5-dispatch)
 		make_list new.der; \
 		rc=0; LC_ALL=C openssl verify -CAfile root/keys/ca.pem -CRLfile list.pem -crl_check two.pem >verify.log 2>&1 || rc=$$?; \
 		cat verify.log; if test -n "$(filter six-revoked six-withdraw,$(CM5_ARM_CASE))"; then test $$rc = 2; grep -q 'error 23 .*certificate revoked' verify.log; else test $$rc = 0; fi; \
+		if test -n "$(CM5_ARM_SYNC)"; then make_list final.der; fi; \
 	fi; \
 	is_vmm() { test -n "$$b" && { test "$$1" = 2 || { test -n "$(CM5_SIX)" && test "$$1" != 6; }; }; }; \
 	set --; for i in $(if $(CM5_SIX),6 0 1 2 3 4 5,$(if $(CM5_SEL4),0 1 3 4 5 6 2,0 1 2 3 4 5 6)); do \
 		id=worker-$$i; if test $$i = 6; then id=coordinator; fi; echo $$i >root/role; \
 		if test "$(CM5_ARM_CASE)" = six-deny && test $$i = 2; then id=worker-3; fi; \
-		if test -n "$(CM5_ARM_ROTATE)"; then \
+		if test -n "$(CM5_ARM_SYNC)"; then \
+			cp old.der root/keys/current.der; rm -f root/keys/next.der; \
+			if test $$i = 6; then cp new.der root/keys/current.der; cp final.der root/keys/next.der; fi; \
+			if test "$(CM5_ARM_CASE)" = six-stale && test $$i = 2; then cp final.der root/keys/current.der; fi; \
+		elif test -n "$(CM5_ARM_ROTATE)"; then \
 			cp old.der root/keys/current.der; rm -f root/keys/next.der; \
 			if test $$i = 6; then cp new.der root/keys/next.der; fi; \
 		elif test -n "$(CM5_ARM_CRL)"; then \
@@ -1360,7 +1386,7 @@ test-cm5-arm: build-cm5-arm $(if $(CM5_ARM_FIELD),build-cm5-dispatch)
 				fi; \
 			fi; \
 			ticks=0; until grep -Fq "$$marker" "$$source"; do \
-				ticks=$$((ticks+1)); if test $$ticks -ge $(if $(CM5_SIX),1500,900) || { test -z "$(filter six-damage six-no-icd six-revoked six-withdraw,$(CM5_ARM_CASE))" && grep -Eq '^CM5_EXIT [1-9]' "$$dir/6.log"; }; then break; fi; \
+				ticks=$$((ticks+1)); if test $$ticks -ge $(if $(CM5_SIX),1500,900) || { test -z "$(filter six-damage six-no-icd six-revoked six-withdraw six-stale,$(CM5_ARM_CASE))" && grep -Eq '^CM5_EXIT [1-9]' "$$dir/6.log"; }; then break; fi; \
 				kill -0 "$$pid"; sleep .1; \
 			done; \
 			timeout 10 "$(CURDIR)/_build/tools/agentctl/agentctl" --socket "$$tmp/cc$$i" log-stream 0 0 >"$$dir/console$(if $(CM5_SIX),-$$i).json"; \
@@ -1380,6 +1406,10 @@ test-cm5-arm: build-cm5-arm $(if $(CM5_ARM_FIELD),build-cm5-dispatch)
 			done; \
 		else jobs="$$*"; wait "$$pid"; fi; \
 	done; \
+	if test "$(CM5_ARM_CASE)" = six-stale; then \
+		CM5_STALE_CAPTURE="$$dir" $(MAKE) -C "$(CURDIR)" test-cm5-six-stale; \
+		printf '{"scenario":"six-stale","boots":7,"admitted":6,"maps":0,"passed":true}\n' | tee "$$dir/result.json"; exit 0; \
+	fi; \
 	if test "$(CM5_ARM_CASE)" = six-withdraw; then \
 		CM5_WITHDRAW_CAPTURE="$$dir" $(MAKE) -C "$(CURDIR)" test-cm5-six-withdraw; \
 		printf '{"scenario":"six-withdraw","boots":7,"admitted":6,"maps":0,"passed":true}\n' | tee "$$dir/result.json"; exit 0; \
