@@ -1064,6 +1064,52 @@ Use `make qualification-cm5-probe-replay GUEST_OS=none` for the
 These logs are trusted test captures. The markers carry no shader input,
 credentials or timing authority over other workers.
 
+## One worker start per certificate and issuer epoch
+
+For persistent Linux workers using signed list synchronization, the
+optional [worker grant test](../../docs/qualification/dec28/cm5-worker-permit/)
+uses the same authenticated etcd cluster as the coordinator. The keys
+and credentials are separate. Use updated binaries and new workload
+pins throughout. Keep the launcher, policy state, credentials and client
+executable under operator control.
+
+1. Fence prior users of the certificate and device. Provision a new
+   persistent worker directory as above. Let ID be the 64 lowercase hex
+   digits of SHA-256 over the DER encoding of the worker leaf. Write
+   exactly ID followed by LF to `$CM5_CRL_STATE/worker.quorum.v1` as an
+   owned, single-link regular file with mode 0600. Sync the file and
+   directory before starting. Keep the marker across restarts.
+2. The issuer generates a fresh 16-byte epoch EPOCH in lowercase hex.
+   Only the issuer writes `cm5/worker/ID/grant`, with value
+   `worker-EPOCH` and no trailing newline. Substitute the actual ID and
+   EPOCH throughout. Give the worker's dedicated etcd identity read
+   access to that grant and read/write access to the exact
+   `cm5/worker/ID/start/EPOCH` key. Never share issuer credentials,
+   give prefix access or recycle epochs.
+3. Set `CM5_WORKER_PERMIT_DIR` on that worker to a separate private
+   directory with the same client file layout as the coordinator below.
+   Its `grant` line uses ID in place of JOB. Use the worker's etcd
+   client certificate and key. Leave `CM5_PERMIT_DIR` unset on workers.
+   A marked state directory requires the worker permit and a supplied
+   worker permit requires marked persistent state. Omitting both the
+   state and permit settings selects a different profile. Enforce
+   enrollment in the trusted launcher.
+
+The supervisor checks policy, consumes the grant atomically if it is
+current and unused, then probes and connects. A failed probe or failed
+connection can therefore spend a grant. The local certificate claim
+and directory lock still apply. A grant does not select a coordinator
+or constrain the number of tiles in a session.
+
+Both worker and coordinator enforce a ten-second monotonic client
+deadline. The supervisor kills and reaps a stalled client and rejects
+late, partial or ambiguous responses. A blocked kernel operation can
+delay cleanup. Treat every uncertain outcome as spent. Stop and fence
+all prior owners and device access, reconcile policy and quorum history,
+then issue a fresh epoch and update permissions and the local grant.
+Never delete the old start key to make a retry succeed. No lease expiry
+or change to the grant can stop a running supervisor.
+
 ## One start per issuer epoch on Linux
 
 Use this optional profile when trusted coordinators with independent

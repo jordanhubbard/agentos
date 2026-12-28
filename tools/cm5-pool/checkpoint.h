@@ -30,6 +30,9 @@ bool checkpoint_open(const char *path, struct member_roster *roster,
                      const struct crl_revision *revision);
 // Consume a preauthorized epoch after validating recovery, before listen.
 void checkpoint_start(bool restored);
+// Check the persistent worker's enrollment and consume its one-use start
+// before probing hardware or connecting to a coordinator.
+void worker_start(int state, const char *path, const unsigned char leaf[32]);
 void checkpoint_advance(const struct crl_revision *revision);
 void checkpoint_enroll(struct member_roster *roster);
 // staged is caller-owned private scratch for count words. Publish only

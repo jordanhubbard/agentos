@@ -74,13 +74,13 @@ static bool fingerprint(X509 *cert, unsigned char out[32]) {
 // A copied policy directory has an independent flock. As with checkpoint
 // job claims, retain an unlistened Linux abstract socket until process exit.
 // Only cooperating persistent workers in this network namespace participate.
-static void claim_worker(X509 *cert) {
+static void claim_worker(const unsigned char leaf[32]) {
   static const char prefix[] = "\0agentos.cm5.worker.";
   struct sockaddr_un addr = {.sun_family = AF_UNIX};
   enum { offset = sizeof(prefix) - 1, bytes = offset + 32 };
   _Static_assert(bytes <= sizeof(addr.sun_path), "worker claim name too long");
   memcpy(addr.sun_path, prefix, offset);
-  CHECK(fingerprint(cert, (unsigned char *)addr.sun_path + offset));
+  memcpy(addr.sun_path + offset, leaf, 32);
   int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
   CHECK(fd >= 0);
   if (bind(fd, (struct sockaddr *)&addr,
@@ -1252,8 +1252,13 @@ int main(int argc, char **argv) {
     CHECK(!getenv("CM5_CHECKPOINT") && !getenv("CM5_CHECKPOINT_JOB") &&
           !getenv("CM5_PERMIT_DIR"));
   const char *state = server ? NULL : getenv("CM5_CRL_STATE");
-  if (state)
-    claim_worker(SSL_CTX_get0_certificate(context));
+  const char *worker_permit = getenv("CM5_WORKER_PERMIT_DIR");
+  CHECK(!worker_permit || state);
+  unsigned char leaf[32];
+  if (state) {
+    CHECK(fingerprint(SSL_CTX_get0_certificate(context), leaf));
+    claim_worker(leaf);
+  }
   if (state && (identity.version != SYNC_WIRE_VERSION ||
                 !policy_restore(state, SSL_CTX_get_cert_store(context),
                                 SSL_CTX_get0_certificate(context)))) {
@@ -1350,6 +1355,8 @@ int main(int argc, char **argv) {
            generation, rc);
   } else {
     identity.slot = number(argv[7], POOL_NODES - 1);
+    if (state)
+      worker_start(policy_dir, worker_permit, leaf);
 #ifdef CM5_GATEWAY
     board_start();
 #else
