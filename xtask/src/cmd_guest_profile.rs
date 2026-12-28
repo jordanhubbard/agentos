@@ -417,9 +417,29 @@ pub(crate) fn acquire_recipe(root: &Path, path: &Path) -> Result<(String, Vec<Re
     let (profile, _) = resolve(root, path, &mut Vec::new())?;
     validate(&profile, None)?;
     let id = profile.id.context("id is required")?;
-    let steps = profile.host.map(|host| host.acquire).unwrap_or_default();
+    let (mut steps, build) = profile
+        .host
+        .map(|h| (h.acquire, h.build))
+        .unwrap_or_default();
     validate_acquisition_status(profile.status, &steps)?;
-    for step in &steps {
+    for step in &mut steps {
+        // The ELF wrapper is the kernel consumed by the VMM. Bind its
+        // destination and limits to the resolved artifact even when the
+        // caller stages under a private --output-dir.
+        if step.action == "extract-arm64-elf-image" {
+            let kernel = profile.artifacts.get("kernel").context("missing kernel")?;
+            let dir = &build.as_ref().context("missing host.build")?.acquire_dir;
+            let output = step.args.get("output").context("missing ELF output")?;
+            ensure!(
+                Path::new(dir).join(output) == Path::new(required(&kernel.cache, "kernel.cache")?),
+                "ELF output differs from kernel cache"
+            );
+            let pin = required(&kernel.sha256, "kernel.sha256")?;
+            let limit = kernel.max_bytes.context("missing kernel limit")?;
+            // Profile validation rejects both keys as recipe arguments.
+            step.args.insert("sha256".into(), pin.clone());
+            step.args.insert("max_bytes".into(), limit.to_string());
+        }
         ensure!(
             matches!(
                 step.action.as_str(),
@@ -3346,6 +3366,39 @@ mod tests {
             acquire_output_dir(&root, &path).unwrap(),
             PathBuf::from("_build/guest-images/omarchy-4.0.4")
         );
+    }
+
+    #[test]
+    fn elf_acquisition_uses_the_resolved_kernel_contract() -> Result<()> {
+        let source: toml::Value =
+            toml::from_str(include_str!("../../guest-profiles/freebsd.toml"))?;
+        let dir = crate::build_paths::tempdir()?;
+        let path = Path::new("freebsd.toml");
+        let acquire = |profile: &toml::Value| -> Result<_> {
+            fs::write(dir.path().join(path), toml::to_string(profile)?)?;
+            acquire_recipe(dir.path(), path)
+        };
+        let (_, steps) = acquire(&source)?;
+        let kernel = &source["artifacts"]["kernel"];
+        assert_eq!(steps[1].args["sha256"], kernel["sha256"].as_str().unwrap());
+        assert_eq!(
+            steps[1].args["max_bytes"],
+            kernel["max_bytes"].as_integer().unwrap().to_string()
+        );
+        for (arg, value, message) in [
+            ("output", "other-image", "ELF output differs"),
+            ("sha256", &"a".repeat(64), "unknown argument"),
+            ("max_bytes", "999999999", "unknown argument"),
+        ] {
+            let mut bad = source.clone();
+            bad["host"]["acquire"][1]["args"]
+                .as_table_mut()
+                .unwrap()
+                .insert(arg.into(), toml::Value::String(value.into()));
+            let err = acquire(&bad).unwrap_err();
+            assert!(err.to_string().contains(message), "{err}");
+        }
+        Ok(())
     }
 
     #[test]

@@ -646,6 +646,11 @@ build-tools:
 seed-guest-root:
 	@cargo xtask seed-guest --root-ext4 "$(SEED_ROOT_EXT4)" --public-key "$(SEED_PUBLIC_KEY)" --output "$(SEED_OUTPUT)" --instance-id "$(SEED_INSTANCE_ID)" $(if $(SEED_GUEST_ADDRESS),--guest-address "$(SEED_GUEST_ADDRESS)",) $(if $(SEED_DISK_RAW),--disk-raw "$(SEED_DISK_RAW)" --partition-offset "$(SEED_PARTITION_OFFSET)",)
 
+.PHONY: test-freebsd-kernel-stage
+test-freebsd-kernel-stage:
+	@set -eu; report=$$(timeout -k 5 300 cargo test --locked --offline -p xtask --test media_stage -- --ignored --exact pinned_freebsd_kernel --nocapture) || { printf '%s\n' "$$report"; exit 1; }; \
+	printf '%s\n' "$$report"; printf '%s\n' "$$report" | grep -Fqx 'test pinned_freebsd_kernel ... ok'
+
 .PHONY: test-freebsd-dvd-resume
 test-freebsd-dvd-resume:
 	@set -eu; report=$$(timeout -k 5 240 cargo test --locked --offline -p xtask --test media_stage -- --ignored --exact resume_freebsd_dvd --nocapture) || { printf '%s\n' "$$report"; exit 1; }; \

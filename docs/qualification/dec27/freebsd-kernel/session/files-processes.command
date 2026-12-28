@@ -1,0 +1,1 @@
+d=$(mktemp -d /tmp/agentos-session.XXXXXX); trap 'rm -rf "$d"' EXIT; printf '%s\n' alpha beta gamma >"$d/in"; cp "$d/in" "$d/copy"; cmp "$d/in" "$d/copy"; test "$(wc -l <"$d/in" | tr -d ' ')" = 3; (cat "$d/in" >"$d/out") & p=$!; wait "$p"; cmp "$d/in" "$d/out"; rm "$d/copy"; test ! -e "$d/copy"; df -h / /tmp; ps -p $$

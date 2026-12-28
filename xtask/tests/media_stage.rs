@@ -158,17 +158,89 @@ fn verified_guest_media() -> Result<()> {
     staging(None)
 }
 
-#[test]
-#[ignore = "requires cached FreeBSD DVD and 4 GiB scratch"]
-fn resume_freebsd_dvd() -> Result<()> {
-    let profile: toml::Value = toml::from_str(include_str!("../../guest-profiles/freebsd.toml"))?;
-    let args = &profile["host"]["acquire"][0]["args"];
+const FREEBSD: &str = include_str!("../../guest-profiles/freebsd.toml");
+
+fn dvd_path(profile: &toml::Value) -> std::path::PathBuf {
     let cache = std::env::var_os("AGENTOS_ISO_DIR")
         .map(std::path::PathBuf::from)
         .unwrap_or_else(|| {
             std::path::PathBuf::from(std::env::var_os("HOME").unwrap()).join(".cache/agentos/isos")
         });
-    let mut file = fs::File::open(cache.join(args["cache_name"].as_str().unwrap()))?;
+    cache.join(
+        profile["host"]["acquire"][0]["args"]["cache_name"]
+            .as_str()
+            .unwrap(),
+    )
+}
+
+#[test]
+#[ignore = "requires cached FreeBSD DVD, bsdtar and llvm-objcopy"]
+fn pinned_freebsd_kernel() -> Result<()> {
+    let profile: toml::Value = toml::from_str(FREEBSD)?;
+    let dvd = dvd_path(&profile).canonicalize()?;
+    let pin = profile["artifacts"]["kernel"]["sha256"].as_str().unwrap();
+    let name = profile["host"]["acquire"][1]["args"]["output"]
+        .as_str()
+        .unwrap();
+    let lab = tempfile::tempdir()?;
+    let root = lab.path();
+    let output = root.join("staged");
+    let kernel = output.join(name);
+    let stamp = output.join(format!("{name}.source"));
+    let run = |recipe: &str, failure: Option<&str>| -> Result<()> {
+        fs::write(root.join("freebsd.toml"), recipe)?;
+        let result = Command::new(env!("CARGO_BIN_EXE_xtask"))
+            .current_dir(env!("CARGO_MANIFEST_DIR"))
+            .args(["fetch-guest", "--profile", "freebsd.toml", "--profile-root"])
+            .arg(root)
+            .arg("--output-dir")
+            .arg(&output)
+            .env("AGENTOS_FREEBSD_IMAGE", &dvd)
+            .env("AGENTOS_COPY_ISOS", "0")
+            .output()?;
+        let stdout = String::from_utf8_lossy(&result.stdout);
+        let stderr = String::from_utf8_lossy(&result.stderr);
+        println!("{stdout}{stderr}");
+        if let Some(reason) = failure {
+            ensure!(
+                !result.status.success()
+                    && stderr.contains(reason)
+                    && !stdout.contains("assets ready")
+            );
+        } else {
+            ensure!(result.status.success() && stdout.contains("assets ready"));
+            ensure!(format!("{:x}", Sha256::digest(fs::read(&kernel)?)) == pin);
+        }
+        Ok(())
+    };
+    run(
+        &FREEBSD.replace(pin, &"1".repeat(64)),
+        Some("SHA-256 mismatch"),
+    )?;
+    ensure!(!kernel.try_exists()? && !stamp.try_exists()?);
+    let mut small = profile.clone();
+    small["artifacts"]["kernel"]["max_bytes"] = toml::Value::Integer(4096);
+    let limited = toml::to_string(&small)?;
+    run(&limited, Some("ELF image exceeds kernel limit"))?;
+    ensure!(!kernel.try_exists()? && !stamp.try_exists()?);
+    run(FREEBSD, None)?;
+    run(FREEBSD, None)?;
+    run(&limited, Some("invalid cached ELF image type or size"))?;
+    let identity = fs::read(&stamp)?;
+    let mut bytes = fs::read(&kernel)?;
+    bytes[3] ^= 1;
+    fs::write(&kernel, &bytes)?;
+    run(FREEBSD, Some("SHA-256 mismatch"))?;
+    ensure!(fs::read(&stamp)? == identity && fs::read(&kernel)? == bytes);
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires cached FreeBSD DVD and 4 GiB scratch"]
+fn resume_freebsd_dvd() -> Result<()> {
+    let profile: toml::Value = toml::from_str(FREEBSD)?;
+    let args = &profile["host"]["acquire"][0]["args"];
+    let mut file = fs::File::open(dvd_path(&profile))?;
     let mut digest = Sha256::new();
     ensure!(std::io::copy(&mut file, &mut digest)? > 3u64 << 30);
     let hash = format!("{:x}", digest.finalize());

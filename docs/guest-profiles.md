@@ -62,6 +62,15 @@ budget remains. A changed response must still pass the original full
 digest. No partial file is reused between invocations. An unavailable
 origin still blocks a cold cache.
 
+For FreeBSD, acquisition also checks the extracted Arm kernel against
+`artifacts.kernel.sha256` and `max_bytes`. The source stamp only identifies
+the DVD used for extraction. Matching stamps still require a regular
+kernel file with the expected size bound and digest. If verification
+fails, preserve the suspect files and retry in a fresh directory with
+`cargo xtask fetch-guest --profile freebsd.toml --output-dir "$(mktemp -d)"`.
+With a cached DVD, run `make GUEST_OS=none test-freebsd-kernel-stage`
+to exercise [fresh and cached failures](qualification/dec27/freebsd-kernel/).
+
 Run `make GUEST_OS=none test-guest-media-stage` for the small TLS
 fixtures. With the pinned FreeBSD DVD in `AGENTOS_ISO_DIR` (default
 for this test is `~/.cache/agentos/isos`) and 4 GiB of free scratch,

@@ -232,6 +232,10 @@ jobs:
         timeout-minutes: 10
         run: make test-virtualizer-authority QEMU_TEST_TIMEOUT=120
 
+      - name: Reject altered FreeBSD kernel images on extraction and reuse
+        timeout-minutes: 6
+        run: make GUEST_OS=none test-freebsd-kernel-stage
+
       - name: Upload QEMU serial logs
         if: always()
         uses: actions/upload-artifact@v4
