@@ -3632,7 +3632,12 @@ pins both TLS leaves for each worker and provisions separate worker roles,
 policy directories and grant paths. The launcher supplies each gateway
 its own path. The shared host UID can still read all six credentials.
 Board boot and UART provisioning remain trusted launcher operations.
-The worker grant protects the gateway connection to that board. It
+The [v2 gateway](qualification/dec28/cm5-native-peer/) requires a
+consumed grant, TLS with the pinned coordinator and a validated first
+policy list before opening the board socket or reading the private boot
+pipe. The certificate authenticates the peer. It does not bind a
+particular process, job or subsequent request. Unpinned diagnostics
+retain their earlier board start order. The worker grant
 cannot enforce board isolation against a compromised launcher, prove
 remote process death or constrain physical DMA.
 

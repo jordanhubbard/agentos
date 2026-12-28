@@ -2135,12 +2135,14 @@ test-cm5-native-pool:
 	trap 'rm -rf -- "$$keys"' EXIT; \
 	openssl req -x509 -newkey ed25519 -nodes -days 1 -subj /CN=pool-test \
 		-keyout "$$keys/ca.key" -out "$$keys/ca.pem"; \
-	for id in coordinator worker-0 worker-1 worker-2 worker-3 worker-4 worker-5; do \
+	for id in coordinator worker-0 worker-1 worker-2 worker-3 worker-4 worker-5 $(if $(CM5_NATIVE_QUORUM),alternate); do \
 		dir="$$keys/$$id"; mkdir "$$dir"; cp "$$keys/ca.pem" "$$dir/"; \
-		openssl req -new -newkey ed25519 -nodes -subj "/CN=$$id.cm5" -keyout "$$dir/key.pem" -out "$$dir/request"; \
-		printf 'subjectAltName=DNS:%s.cm5\nbasicConstraints=critical,CA:FALSE\n' "$$id" >"$$dir/ext"; \
+		role="$$id"; if test "$$id" = alternate; then role=coordinator; fi; \
+		openssl req -new -newkey ed25519 -nodes -subj "/CN=$$role.cm5" -keyout "$$dir/key.pem" -out "$$dir/request"; \
+		printf 'subjectAltName=DNS:%s.cm5\nbasicConstraints=critical,CA:FALSE\n' "$$role" >"$$dir/ext"; \
 		openssl x509 -req -days 1 -CA "$$keys/ca.pem" -CAkey "$$keys/ca.key" -CAcreateserial \
 			-in "$$dir/request" -extfile "$$dir/ext" -out "$$dir/cert.pem"; \
+		if test "$$id" = alternate; then openssl verify -CAfile "$$keys/ca.pem" -verify_hostname coordinator.cm5 "$$dir/cert.pem"; fi; \
 	done; \
 	if test -n "$(CM5_AUTH)"; then \
 		( cd "$$keys"; : > index; echo 01 > number; \

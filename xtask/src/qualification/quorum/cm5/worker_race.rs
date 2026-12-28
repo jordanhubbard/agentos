@@ -355,11 +355,15 @@ fn accept(listener: &TcpListener, guest: &mut Process) -> Result<TcpStream> {
 }
 
 pub(super) fn start_records(store: &Cluster, ids: &[String]) -> Result<Vec<Value>> {
+    epoch_records(store, ids, FIRST)
+}
+
+pub(super) fn epoch_records(store: &Cluster, ids: &[String], epoch: &str) -> Result<Vec<Value>> {
     ids.iter()
         .map(|id| {
             let record: Value = serde_json::from_str(&output(store.ctl("root").args([
                 "get",
-                &format!("cm5/worker/{id}/start/{FIRST}"),
+                &format!("cm5/worker/{id}/start/{epoch}"),
                 "-w",
                 "json",
             ]))?)?;
