@@ -3,6 +3,9 @@
 #include <stdint.h>
 
 void log_serial_driver_init(uint8_t *shared);
+void log_serial_driver_full(int full);
+void log_serial_driver_check_busy(uint32_t opcode, uint32_t length,
+                                  const uint8_t data[48], uint32_t written);
 void log_serial_driver_check_owners(void);
 void log_serial_driver_port(uint32_t port);
 void log_serial_driver_reserve(unsigned index);

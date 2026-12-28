@@ -26,11 +26,14 @@ static char output[3 * AOS_LOG_PAGE];
 static size_t output_len;
 static unsigned write_calls;
 static bool truncate_ack;
+static size_t stall_after;
+static bool stall_active;
 
 void log_serial_capture(char c)
 {
     assert(output_len < sizeof(output));
     output[output_len++] = c;
+    if (stall_active && output_len == stall_after) log_serial_driver_full(1);
 }
 
 void log_serial_call(seL4_CPtr ep, const sel4_msg_t *req, sel4_msg_t *rep)
@@ -45,8 +48,12 @@ void log_serial_call(seL4_CPtr ep, const sel4_msg_t *req, sel4_msg_t *rep)
         assert(data_rd32(req->data, 4) <= SERIAL_COLLECTOR_WRITE_BYTES);
         write_calls++;
     }
+    size_t before = output_len;
     rep->opcode = log_serial_driver_call(req->opcode, req->length, req->data,
                                         &rep->length, rep->data);
+    if (stall_active && req->opcode == MSG_SERIAL_WRITE &&
+        output_len - before < data_rd32(req->data, 4))
+        log_serial_driver_check_busy(rep->opcode, rep->length, rep->data, output_len - before);
     if (truncate_ack && req->opcode == MSG_SERIAL_WRITE) rep->length = 4;
 }
 
@@ -219,6 +226,48 @@ static void check_line_pairs(void)
     puts("PASS: 65025 adjacent line lengths, wrapped cursors and nonzero TX slot bounds");
 }
 
+/* The direct and batch records share a wake. A full UART in either
+ * record must leave the same delivered prefix and exact loss count. */
+static void check_pair_backpressure(void)
+{
+#define PAIR_TAG "\033[36m[log_drain]\033[0m "
+#define DECISIONS "AAAAAAAAAAAAAAAD"
+#define DIRECT "peer 001 status ok\n"
+#define BATCH "batch 001 " DECISIONS DECISIONS DECISIONS DECISIONS "\n"
+    const char pair[] = PAIR_TAG DIRECT PAIR_TAG BATCH;
+    const size_t split = sizeof(PAIR_TAG DIRECT) - 1;
+    for (size_t cut = 0; cut < sizeof(pair) - 1; ++cut) {
+        setup();
+        try_serial_init();
+        assert(serial_ready);
+        ld_ring_header_t *hdr = (ld_ring_header_t *)rings;
+        hdr->tail = hdr->head = RING_BUF_SIZE - 1 - cut;
+        append_ring(0, DIRECT BATCH);
+        stall_after = cut;
+        stall_active = true;
+        log_serial_driver_full(cut == 0);
+        assert(flush_ring(0, 13) == SEL4_ERR_OK);
+        assert(hdr->head == hdr->tail && output_len == cut);
+        assert(!memcmp(output, pair, cut));
+        unsigned lost = cut < split ? 2 : 1;
+        assert(unconfirmed == lost);
+        stall_active = false;
+        log_serial_driver_full(0);
+        append_ring(0, "next\n");
+        assert(flush_ring(0, 13) == SEL4_ERR_OK && !unconfirmed);
+        char suffix[128];
+        int n = snprintf(suffix, sizeof(suffix),
+            "\n[log_drain] unconfirmed serial messages=0x%08x\n" PAIR_TAG "next\n", lost);
+        assert(n > 0 && (size_t)n < sizeof(suffix) && output_len == cut + (size_t)n);
+        assert(!memcmp(output + cut, suffix, (size_t)n));
+    }
+#undef BATCH
+#undef DIRECT
+#undef DECISIONS
+#undef PAIR_TAG
+    puts("PASS: exact paired trace loss across every UART stall boundary");
+}
+
 static void check_tagged_receipts(void)
 {
     setup();
@@ -258,6 +307,32 @@ static void check_tagged_receipts(void)
     assert(!unconfirmed && write_calls == 6);
     assert(output_len == sizeof(recovered) - 1 && !memcmp(output, recovered, output_len));
     puts("PASS: maximum tagged transfer, slot guards and ambiguous tagged receipt recovery");
+
+    /* Stall the data register at every possible prefix. The real driver
+     * must return BUSY with that count. A second message cannot pass a
+     * stalled loss notice. After recovery neither message may be replayed. */
+    static const char suffix[] =
+        "\n[log_drain] unconfirmed serial messages=0x00000002\n"
+        "\033[36m[t]\033[0m recovered\n";
+    for (size_t cut = 0; cut < (size_t)n; ++cut) {
+        output_len = write_calls = 0;
+        stall_after = cut;
+        stall_active = true;
+        log_serial_driver_full(cut == 0);
+        uart_tagged_line(name, line);
+        assert(write_calls == 1 && unconfirmed == 1 && output_len == cut);
+        uart_tagged_line("t", "withheld");
+        assert(write_calls == 2 && unconfirmed == 2 && output_len == cut);
+        log_serial_driver_full(0);
+        stall_active = false;
+        stall_after = 0;
+        uart_tagged_line("t", "recovered");
+        assert(write_calls == 4 && unconfirmed == 0);
+        assert(output_len == cut + sizeof(suffix) - 1);
+        assert(!memcmp(output, expected, cut));
+        assert(!memcmp(output + cut, suffix, sizeof(suffix) - 1));
+    }
+    puts("PASS: every tagged UART stall prefix, blocked notice and recovery without replay");
 }
 
 /* A writer can forge both shared cursors while the collector serves a
@@ -593,6 +668,7 @@ int main(void)
     check_fragment_handoff();
     check_concurrent_drain();
     check_line_pairs();
+    check_pair_backpressure();
     check_tagged_receipts();
     check_snapshot_wrap();
     setup();

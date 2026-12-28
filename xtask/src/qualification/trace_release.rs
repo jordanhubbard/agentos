@@ -846,6 +846,18 @@ fn replay_paired_rx(name: &str, trial: &str, rx: &str) -> Result<()> {
 }
 
 #[test]
+#[ignore = "requires paired two-line collector and RX captures"]
+fn replay_twin() -> Result<()> {
+    let dir = PathBuf::from(std::env::var("SCHED_WORK")?);
+    let loader = "3fa839c41ad70d118699033856fc48d722c683288e492c475e5459b0e8d7be0b";
+    let stock = "3d2239f775caf3c320f51eed5c92eb40bf0633059ea05eb024e1011f68b05c12";
+    let twin = "ae6c2fa5f50449cdaae9bec9d3b98ef527ba4ec0ae881d6bce4a3fa3bd9cd797";
+    let rx = "4e3054d06a944f86f2e37b6eb855d5bcbd83698393dc366aa0f3054bee49305e";
+    replay_pinned([("stock", loader, stock), ("twin", loader, twin)])?;
+    replay_rx(&dir, "stock", loader, rx)
+}
+
+#[test]
 #[ignore = "requires paired contiguous collector, shared STATUS and RX captures"]
 fn replay_chunk() -> Result<()> {
     replay_paired_rx(

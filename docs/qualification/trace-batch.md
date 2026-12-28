@@ -1,5 +1,11 @@
 # Serial IPC under pool exhaustion
 
+The [two-record collector](dec28/trace-twin/) and shared STATUS
+requester passed all three batch throughput checks but missed batch
+p99 on every boot. Keep the stock collector. The host bridge now
+checks BUSY receipts and exact recovery output at all 319 incomplete
+prefixes and across the boundary between two tagged records.
+
 [Child Yield with a shared STATUS call](dec28/trace-yield-call/)
 missed batch p99 on two of three candidates and direct rate on two.
 Keep stock. The replay checker now compares drain and contiguous window
