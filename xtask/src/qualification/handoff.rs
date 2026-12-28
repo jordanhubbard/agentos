@@ -10,7 +10,7 @@ use std::io::Read;
 mod checkpoint;
 mod download;
 pub(super) use checkpoint::{check_period, source_services};
-pub(super) use checkpoint::{guest36_records, source_records};
+pub(super) use checkpoint::{receiver_records, source_records};
 #[cfg(target_os = "linux")]
 pub(super) mod gateway;
 mod lanes;

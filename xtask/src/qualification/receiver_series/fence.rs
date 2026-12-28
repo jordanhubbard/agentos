@@ -804,6 +804,7 @@ fn validate(
                 Some(
                     "seven-net20"
                         | "seven-net20-guest36"
+                        | "seven-net20-guest56"
                         | "seven-net20-guest36-blk50"
                         | "seven-net10-guest36"
                 )

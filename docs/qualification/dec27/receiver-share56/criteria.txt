@@ -1,0 +1,8 @@
+#556 predeclared QEMU experiment. Change only the explicitly selected receiver
+guest split from 36/25 to 56/5 percent. Keep both monitors, network budgets,
+live-100 source, workload, serial logging and strict five second gate fixed.
+Require exact root and manager object and ELF records, serial profile,
+rejection of mismatches and legacy replay. Run three fresh transfers per
+arm in storage/network/storage order. Require every fencing, state, disk,
+TCP, clock and application check online and offline. Retain every miss.
+No secondary workload, production admission or hardware claim.

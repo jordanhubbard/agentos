@@ -24,11 +24,11 @@ mod writes;
 pub(in super::super) use import::check_period;
 use import::import_stopped;
 pub(super) use import::load;
-pub(crate) use import::{guest36_records, source_records};
 #[cfg(target_os = "linux")]
 pub(in super::super) use import::{
     load_sealed, restore_sealed, stage_checkpoint, RecoveryLink, RecoverySpare,
 };
+pub(crate) use import::{receiver_records, source_records};
 pub(in super::super) use writes::fenced_records;
 #[cfg(target_os = "linux")]
 pub(in super::super) use writes::verify_journal;
@@ -309,6 +309,7 @@ pub(super) fn copy_plan(suite: Suite, run_writer: bool, custody: bool) -> Result
                         | "seven-path"
                         | "seven-net20"
                         | "seven-net20-guest36"
+                        | "seven-net20-guest56"
                         | "seven-net20-guest36-blk50"
                         | "seven-net10-guest36")
                 )
@@ -520,13 +521,13 @@ pub(super) fn copy_plan(suite: Suite, run_writer: bool, custody: bool) -> Result
             && online_v7 && !custody && storage.as_deref() == Some("transfer")
             && (std::env::var_os("AOS_REMOTE_LANES").is_some()
                 || (x == "live-100"
-                    && matches!(std::env::var("AOS_RECEIVER_PERIOD").as_deref(), Ok("seven-net20-guest36" | "seven-net20-guest36-blk50" | "seven-net10-guest36"))
+                    && matches!(std::env::var("AOS_RECEIVER_PERIOD").as_deref(), Ok("seven-net20-guest36" | "seven-net20-guest56" | "seven-net20-guest36-blk50" | "seven-net10-guest36"))
                     && std::env::var("AOS_FP_TARGET_SCAN").as_deref() == Ok("planned-parallel")
                     && std::env::var_os("AOS_LIVE_FAULT").is_none()))
             && std::env::var("AOS_RESERVED_EVENTS").as_deref() == Ok("1")
             && std::env::var("AOS_FP_SOURCE_RAM").as_deref() == Ok("file")
             && std::env::var("AOS_FP_BACKOFF").as_deref() == Ok("drain")
-            && matches!(std::env::var("AOS_RECEIVER_PERIOD").as_deref(), Ok("seven-net20" | "seven-net20-guest36" | "seven-net20-guest36-blk50" | "seven-net10-guest36"))
+            && matches!(std::env::var("AOS_RECEIVER_PERIOD").as_deref(), Ok("seven-net20" | "seven-net20-guest36" | "seven-net20-guest56" | "seven-net20-guest36-blk50" | "seven-net10-guest36"))
             && std::env::var("AOS_RECEIVER_IPC").as_deref() == Ok("1") => {
                 if x == "live-100-refill" { SourceBlock::LiveRefill }
                 else if x=="live-100-split35" {SourceBlock::LiveSplit35}

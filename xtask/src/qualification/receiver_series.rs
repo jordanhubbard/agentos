@@ -1625,8 +1625,7 @@ fn trial_and_events(dir: &Path, dirty: bool) -> Result<(Value, Vec<Value>)> {
             ensure!(
                 v["receiver_image"].is_string()
                     && v["execute"] == true
-                    && row.get("compiled_schedule").is_none()
-                    && *record == handoff::guest36_records(dir)?,
+                    && row.get("compiled_schedule").is_none(),
                 "invalid compiled receiver schedule"
             );
             row["compiled_schedule"] = record.clone();
@@ -1738,6 +1737,7 @@ fn trial_and_events(dir: &Path, dirty: bool) -> Result<(Value, Vec<Value>)> {
                 Some(
                     "seven-net20"
                         | "seven-net20-guest36"
+                        | "seven-net20-guest56"
                         | "seven-net20-guest36-blk50"
                         | "seven-net10-guest36"
                 )
@@ -2340,11 +2340,23 @@ fn trial_and_events(dir: &Path, dirty: bool) -> Result<(Value, Vec<Value>)> {
         "missing paired destination readback"
     );
     let schedule = row.get("compiled_schedule").is_some();
+    if schedule {
+        ensure!(
+            row["compiled_schedule"]
+                == handoff::receiver_records(
+                    dir,
+                    row["receiver_period"]
+                        .as_str()
+                        .context("missing schedule profile")?
+                )?,
+            "invalid compiled receiver schedule"
+        );
+    }
     ensure!(
         schedule
             || !matches!(
                 row["receiver_period"].as_str(),
-                Some("seven-net20-guest36-blk50" | "seven-net10-guest36")
+                Some("seven-net20-guest56" | "seven-net20-guest36-blk50" | "seven-net10-guest36")
             ),
         "missing receiver compiled guest schedule"
     );
@@ -2352,7 +2364,12 @@ fn trial_and_events(dir: &Path, dirty: bool) -> Result<(Value, Vec<Value>)> {
         !schedule
             || matches!(
                 row["receiver_period"].as_str(),
-                Some("seven-net20-guest36" | "seven-net20-guest36-blk50" | "seven-net10-guest36")
+                Some(
+                    "seven-net20-guest36"
+                        | "seven-net20-guest56"
+                        | "seven-net20-guest36-blk50"
+                        | "seven-net10-guest36"
+                )
             ),
         "wrong profile for compiled receiver schedule"
     );
@@ -2396,6 +2413,7 @@ fn trial_and_events(dir: &Path, dirty: bool) -> Result<(Value, Vec<Value>)> {
                 Some(
                     "seven-net20"
                         | "seven-net20-guest36"
+                        | "seven-net20-guest56"
                         | "seven-net20-guest36-blk50"
                         | "seven-net10-guest36"
                 )
