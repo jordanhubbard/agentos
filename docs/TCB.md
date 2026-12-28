@@ -3606,8 +3606,9 @@ This process ordering assumes a trusted launcher and worker. It cannot establish
 GPU identity, correct execution or fencing. The linked
 [workload profile](qualification/dec28/cm5-fleet-limits/) bounds the
 Linux supervisor's requests by map, tile, stage and input format.
-The coordinator still chooses among permitted tiles and can send
-plausible but incorrect values or duplicate work across workers.
+The [stencil validator](qualification/dec28/cm5-exact/) derives the
+expected words from each map and offset. The coordinator still
+chooses among permitted tiles and can duplicate work across workers.
 The test keeps the checkpoint and revocation state on one host.
 
 The [worker loss harness](qualification/dec28/cm5-fleet-cut/) controls the
@@ -3657,8 +3658,8 @@ of the private keys can fabricate scope fields. They provide neither
 remote attestation nor per-request authorization. The separate
 [stencil checks](qualification/dec28/cm5-native-limits/) run at the
 trusted gateway before board submission. They bound the map, stage,
-input representation and tile geometry. They cannot detect plausible
-but incorrect stencil values, duplicate assignments across workers or
+tile geometry and exact periodic inputs. They cannot detect
+duplicate assignments across workers or
 a gateway bypassing its own checks. The
 [quorum executable](qualification/dec28/cm5-strict/) rejects missing
 launch configuration before opening sockets. Keep the separate

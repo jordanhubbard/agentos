@@ -981,7 +981,7 @@ void pool_map(enum pool_stage stage, const uint32_t *input, uint32_t *output,
   struct pool_profile expected = pool_profile(generation);
   CHECK(expected.count == count && expected.stage == stage &&
         expected.has_input == (input != NULL) &&
-        (!input || pool_input_valid(input, count)));
+        (!input || pool_input_valid(generation, 0, input, count)));
 #endif
   if (identity.version == SYNC_WIRE_VERSION)
     distribute_list();
@@ -1264,7 +1264,7 @@ static int worker(int fd, struct sockaddr_in *addr) {
     if (has_input)
       CHECK(transfer(s, input, n * 4, false, until));
 #ifdef CM5_WORKLOAD_LIMITS
-    if (has_input && !pool_input_valid(input, n)) {
+    if (has_input && !pool_input_valid(generation, msg[OFFSET], input, n)) {
       fprintf(stderr, "rejected request workload input\n");
       free(input);
       drop(s);
@@ -1401,9 +1401,18 @@ static int test_workload_limits(void) {
   for (unsigned i = 0; i < POOL_NODES; ++i)
     CHECK(transfer(peers[i].tls, frames[i], sizeof(frames[i]), true, until));
   uint32_t words[POOL_MAX_CHUNK];
-  for (unsigned i = 0; i < n; ++i)
-    words[i] = 1;
-  words[n - 1] = shader_bytes ? 0 : (1u << 24);
+  for (unsigned i = 0; i < n; ++i) {
+    words[i] = shader_bytes ? 1 : 0;
+    if (!shader_bytes)
+      for (unsigned lane = 0; lane < 3; ++lane) {
+        unsigned x = (i + spec.count - 1 + lane) % spec.count;
+        words[i] |= ((73 * x + x / 11) % 251) << (8 * lane);
+      }
+  }
+  CHECK(pool_input_valid(generation, 0, words, n));
+  words[n - 1] ^= shader_bytes ? 1u : (1u << 16);
+  CHECK(!pool_input_valid(generation, 0, words, n));
+  printf("CM5_LIMIT mutated word %u value %u\n", n - 1, words[n - 1]);
   CHECK(transfer(peers[5].tls, words, n * sizeof(*words), true, until));
   for (unsigned i = 0; i < POOL_NODES; ++i) {
     unsigned char byte;

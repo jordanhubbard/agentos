@@ -1226,6 +1226,8 @@ jobs:
           export VK_DRIVER_FILES="${icds[0]}"
           vulkaninfo --summary
           make test-cm5-jobs test-cm5-revoke GUEST_OS=none CM5_LAB="$RUNNER_TEMP/cm5-recovery"
+      - name: Check both stencil profiles and replay signed gateway denials
+        run: make GUEST_OS=none qualification-cm5-exact-replay CM5_LAB="$RUNNER_TEMP/cm5-input"
       - name: Replay signed native CPU results across coordinator loss
         run: make GUEST_OS=none qualification-cm5-native-bind-replay qualification-cm5-native-restart-replay qualification-cm5-native-later-replay qualification-cm5-native-sparse-replay
       - name: Preserve recovery diagnostics

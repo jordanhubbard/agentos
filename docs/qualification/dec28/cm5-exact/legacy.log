@@ -1,0 +1,10 @@
+{"boards":6,"rejections":6,"native_executions":0,"passed":true}
+failed line 266: n > 0 && (size_t)n == strlen(expected) + 1 && line[n - 1] == '\n' && !memcmp(line, expected, n - 1)
+rejected epoch
+failed line 266: n > 0 && (size_t)n == strlen(expected) + 1 && line[n - 1] == '\n' && !memcmp(line, expected, n - 1)
+rejected policy
+failed line 266: n > 0 && (size_t)n == strlen(expected) + 1 && line[n - 1] == '\n' && !memcmp(line, expected, n - 1)
+rejected reason
+failed line 132: fgetc(f) == EOF && feof(f) && !ferror(f)
+rejected trailing
+{"boards":6,"rejections":6,"native_executions":0,"passed":true}

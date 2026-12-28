@@ -1181,6 +1181,10 @@ Return a zero count outside the finite map sequence. Each map must
 use the declared stage, input presence, word format and exact ranges
 from `partition`. Keep callbacks pure and independent of coordinator
 state. A retry may move to another worker with the original range.
+Validate the supplied map and absolute offset even for a partial tile.
+The stencil reconstructs each 128-word block with at most six initial
+neighbors on each side. Run `make GUEST_OS=none test-cm5-stencil-input`
+to compare both profiles against every step of the whole-map computation.
 Skipped maps remain possible on restore. Old executables lack this
 enforcement, so refresh both pins and fence old sessions before use.
 

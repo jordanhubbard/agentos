@@ -11,7 +11,10 @@ struct pool_profile pool_profile(uint32_t map) {
     return (struct pool_profile){COUNT, CPU_THEN_COMPUTE, 1};
   return (struct pool_profile){0};
 }
-int pool_input_valid(const uint32_t *words, uint32_t count) {
+int pool_input_valid(uint32_t map, uint32_t offset, const uint32_t *words,
+                     uint32_t count) {
+  if (map != 2 || !words || !count || offset >= COUNT || count > COUNT - offset)
+    return 0;
   // Only the offload map supplies words. Every lane must use its index.
   for (uint32_t i = 0; i < count; ++i)
     if (words[i] != 1)

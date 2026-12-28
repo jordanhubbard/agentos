@@ -1130,10 +1130,16 @@ fn exercise(scenario: Scenario) -> Result<()> {
     }
     let text = log(&run, "coordinator")?;
     if limits {
+        let mutation = if vulkan {
+            "CM5_LIMIT mutated word 8191 value 0"
+        } else {
+            "CM5_LIMIT mutated word 1365 value 12745265"
+        };
         ensure!(
             text.lines()
                 .filter(|l| l.starts_with("CM5_LIMIT"))
-                .eq((0..6).map(|i| format!("CM5_LIMIT denied {i}")))
+                .eq(std::iter::once(mutation.to_owned())
+                    .chain((0..6).map(|i| format!("CM5_LIMIT denied {i}"))))
                 && !text.contains("\"map\"")
                 && !text.contains("\"field\""),
             "{text}"
