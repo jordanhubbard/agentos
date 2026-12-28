@@ -12,6 +12,7 @@
 #include <limits.h>
 #include <netinet/tcp.h>
 #include <openssl/err.h>
+#include <openssl/rand.h>
 #include <openssl/ssl.h>
 #include <openssl/x509v3.h>
 #include <poll.h>
@@ -33,7 +34,8 @@ _Static_assert(__BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__,
       exit(2);                                                                 \
     }                                                                          \
   } while (0)
-enum { WIRE_VERSION = 1, CRL_WIRE_VERSION = 2, SYNC_WIRE_VERSION = 3 };
+enum { WIRE_VERSION = 1, CRL_WIRE_VERSION = 2, SYNC_WIRE_VERSION = 3,
+       FINISH_VERSION = 4 };
 enum { DEADLINE = 30000, HELLO_MS = 3000, SEND_MS = 3000 };
 struct hello {
   uint32_t version, mode, slot;
@@ -51,6 +53,9 @@ struct peer {
   uint32_t reply[HEADER_WORDS + 1 + POOL_MAX_CHUNK];
 };
 static struct hello identity;
+static bool synchronized_policy(void) {
+  return identity.version == SYNC_WIRE_VERSION || identity.version == FINISH_VERSION;
+}
 #ifdef CM5_WORKLOAD_LIMITS
 #define CM5_BOUND_LAUNCH
 // Return the independently acquired scope inside TLS. Only the wire
@@ -64,7 +69,7 @@ static struct scoped_welcome admission;
 static bool bind_scope(void) {
   if (!launch_scope(admission.scope))
     return false;
-  CHECK(identity.version == SYNC_WIRE_VERSION);
+  CHECK(synchronized_policy());
   admission.version = identity.version;
 #ifdef CM5_FLEET_SCOPE
   // Linux workers may carry a shader. Bind its digest even in CPU mode.
@@ -490,6 +495,11 @@ static void setup(const char *directory, const char *mode,
   if (sync) {
     CHECK(crl_path && !strcmp(sync, "1"));
     identity.version = SYNC_WIRE_VERSION;
+  }
+  const char *confirm = getenv("CM5_FINISH_ACK");
+  if (confirm) {
+    CHECK(sync && !strcmp(confirm, "1"));
+    identity.version = FINISH_VERSION;
   }
   if (!strcmp(mode, "v3dv"))
     identity.mode = POOL_V3DV;
@@ -983,7 +993,7 @@ void pool_map(enum pool_stage stage, const uint32_t *input, uint32_t *output,
         expected.has_input == (input != NULL) &&
         (!input || pool_input_valid(generation, 0, input, count)));
 #endif
-  if (identity.version == SYNC_WIRE_VERSION)
+  if (synchronized_policy())
     distribute_list();
   struct work_queue q;
   partition(&q, generation, count);
@@ -1151,6 +1161,89 @@ static const char *admit_request(struct assignments *a, const uint32_t *msg) {
   return NULL;
 }
 
+// v4 binds the final command to this TLS stream, slot, map and a fresh
+// challenge. Keep the request the same size as the other control frames.
+enum { FINISH_TAG = 0x454e4434, FINISHED_TAG = 0x41434b34 };
+struct finish_frame {
+  uint32_t map_zero, tag, last, slot, challenge[2];
+};
+_Static_assert(sizeof(struct finish_frame) == (HEADER_WORDS + 2) * 4,
+               "finish control layout");
+
+// Drive all nonblocking links under one deadline. A stalled first slot
+// must not prevent sending to or collecting replies from other slots.
+static unsigned finish_workers(void) {
+  struct pollfd fds[POOL_NODES];
+  struct finish_frame expected[POOL_NODES], reply[POOL_NODES];
+  size_t used[POOL_NODES] = {0};
+  bool reading[POOL_NODES] = {0};
+  int64_t until = now() + DEADLINE;
+  unsigned confirmed = 0;
+  for (unsigned i = 0; i < POOL_NODES; ++i) {
+    SSL *s = peers[i].tls;
+    expected[i] = (struct finish_frame){.tag = FINISH_TAG, .last = generation,
+                                        .slot = i};
+    CHECK(RAND_bytes((unsigned char *)expected[i].challenge,
+                     sizeof(expected[i].challenge)) == 1);
+    fds[i] = (struct pollfd){.fd = s ? SSL_get_fd(s) : -1, .events = POLLOUT};
+  }
+  for (;;) {
+    bool active = false, buffered = false;
+    for (unsigned i = 0; i < POOL_NODES; ++i) {
+      if (fds[i].fd < 0)
+        continue;
+      active = true;
+      if (reading[i] && SSL_pending(peers[i].tls))
+        buffered = true;
+    }
+    int64_t left = until - now();
+    if (!active || left <= 0)
+      break;
+    int n = poll(fds, POOL_NODES, buffered ? 0 : (int)left);
+    if (n < 0 && errno == EINTR)
+      continue;
+    if (n < 0)
+      break;
+    for (unsigned i = 0; i < POOL_NODES; ++i) {
+      SSL *s = peers[i].tls;
+      if (fds[i].fd < 0 || (!fds[i].revents && !(reading[i] && SSL_pending(s))))
+        continue;
+      if ((!reading[i] && check_session(s) != SESSION_VALID) || now() >= until) {
+        fds[i].fd = -1;
+        continue;
+      }
+      unsigned char *data = (unsigned char *)(reading[i] ? &reply[i] : &expected[i]);
+      int bytes = sizeof(expected[i]) - used[i];
+      ERR_clear_error();
+      int rc = reading[i] ? SSL_read(s, data + used[i], bytes)
+                          : SSL_write(s, data + used[i], bytes);
+      if (rc <= 0) {
+        int err = SSL_get_error(s, rc);
+        if (err == SSL_ERROR_WANT_READ || err == SSL_ERROR_WANT_WRITE)
+          fds[i].events = err == SSL_ERROR_WANT_READ ? POLLIN : POLLOUT;
+        else
+          fds[i].fd = -1;
+        continue;
+      }
+      used[i] += rc;
+      if (used[i] == sizeof(expected[i])) {
+        if (reading[i]) {
+          if (!memcmp(&reply[i], &expected[i], sizeof(reply[i])) &&
+              !SSL_pending(s) && check_session(s) == SESSION_VALID && now() < until)
+            confirmed |= 1u << i;
+          fds[i].fd = -1;
+          continue;
+        }
+        reading[i] = true;
+        expected[i].tag = FINISHED_TAG;
+        used[i] = 0;
+      }
+      fds[i].events = reading[i] ? POLLIN : POLLOUT;
+    }
+  }
+  return confirmed;
+}
+
 static int worker(int fd, struct sockaddr_in *addr) {
   int64_t until = now() + HELLO_MS;
 #ifdef CM5_POOL_TEST
@@ -1218,6 +1311,7 @@ static int worker(int fd, struct sockaddr_in *addr) {
   CHECK(input);
   struct assignments accepted = {0};
   uint32_t policy_map = 0;
+  struct finish_frame finish = {0};
   for (;;) {
     uint32_t msg[HEADER_WORDS + 2];
     until = now() + 120000;
@@ -1228,12 +1322,19 @@ static int worker(int fd, struct sockaddr_in *addr) {
       drop(s);
       return 2;
     }
-    if (identity.version == SYNC_WIRE_VERSION) {
+    if (synchronized_policy()) {
       if (!msg[MAP] && msg[OFFSET] == LIST_TAG) {
         receive_list(s, msg, &policy_map);
         continue;
       }
       CHECK(!msg[MAP] || msg[MAP] == policy_map);
+      if (!msg[MAP] && identity.version == FINISH_VERSION) {
+        memcpy(&finish, msg, sizeof(finish));
+        CHECK(policy_map && finish.tag == FINISH_TAG &&
+              finish.last == policy_map && finish.slot == identity.slot);
+        // The common reader checks a canonical empty finish header.
+        memset(msg, 0, sizeof(msg));
+      }
 #ifdef CM5_GATEWAY
       // Even a finish frame would access the board.
       CHECK(!coordinator_pin || policy_map);
@@ -1382,8 +1483,39 @@ static int worker(int fd, struct sockaddr_in *addr) {
 #endif
   }
 #ifdef CM5_GATEWAY
-  board_finish();
+  bool finished = board_finish();
+#else
+  bool finished = true;
 #endif
+  if (identity.version == FINISH_VERSION && finished) {
+    finish.tag = FINISHED_TAG;
+#ifdef CM5_POOL_TEST
+    if (join_fault && !strcmp(join_fault, "stall-finish")) {
+      CHECK(transfer(s, &finish, sizeof(finish) / 2, true, now() + SEND_MS));
+      fprintf(stderr, "paused after partial finish receipt\n");
+      raise(SIGSTOP);
+      exit(2);
+    }
+    if (join_fault && !strcmp(join_fault, "damage-finish")) {
+      switch (identity.slot) {
+      case 0: finish.tag = FINISH_TAG; break;
+      case 1: --finish.last; break;
+      case 2: ++finish.slot; break;
+      case 3: finish.challenge[0] ^= 1; break;
+      case 4: ++finish.map_zero; break;
+      default: {
+        unsigned char extra[sizeof(finish) + 1] = {0};
+        memcpy(extra, &finish, sizeof(finish));
+        CHECK(transfer(s, extra, sizeof(extra), true, now() + SEND_MS));
+        drop(s);
+        free(input);
+        return 0;
+      }
+      }
+    }
+#endif
+    CHECK(transfer(s, &finish, sizeof(finish), true, now() + SEND_MS));
+  }
   free(input);
   drop(s);
   return 0;
@@ -1503,7 +1635,7 @@ int main(int argc, char **argv) {
     CHECK(fingerprint(SSL_CTX_get0_certificate(context), leaf));
     claim_worker(leaf);
   }
-  if (state && (identity.version != SYNC_WIRE_VERSION ||
+  if (state && (!synchronized_policy() ||
                 !policy_restore(state, SSL_CTX_get_cert_store(context),
                                 SSL_CTX_get0_certificate(context)))) {
     fprintf(stderr, "worker policy state rejected before startup\n");
@@ -1575,6 +1707,19 @@ int main(int argc, char **argv) {
     return test_workload_limits();
 #endif
     rc = pool_main();
+    if (identity.version == FINISH_VERSION) {
+      unsigned confirmed = finish_workers();
+      unsigned missing = ((1u << POOL_NODES) - 1) ^ confirmed;
+      for (unsigned i = 0; i < POOL_NODES; ++i)
+        if (peers[i].tls)
+          drop(peers[i].tls);
+      close(fd);
+      printf("{\"backend\":\"%s\",\"maps\":%u,\"status\":%d,"
+             "\"finish_confirmed\":%u,\"finish_unconfirmed\":%u}\n",
+             argv[5], generation, rc, confirmed, missing);
+      SSL_CTX_free(context);
+      return rc ? rc : missing ? 3 : 0;
+    }
     uint32_t finish[HEADER_WORDS + 2] = {0};
     for (int i = 0; i < POOL_NODES; i++)
       if (peers[i].tls) {

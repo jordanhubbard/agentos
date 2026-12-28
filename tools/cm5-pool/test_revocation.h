@@ -38,13 +38,16 @@ static void crl_case(const char *name, const char *initial,
   ASSERT(f && fscanf(f, "{\"port\":%5[0-9]", port) == 1 && !fclose(f));
   int worker = !strcmp(name, "crl-worker");
   int finish = !strncmp(name, "crl-sync-finish-", 16);
+  int confirm = !strncmp(name, "crl-sync-confirm-", 17);
+  int damage = !strcmp(name, "crl-sync-confirm-damage");
+  int stall = !strcmp(name, "crl-sync-confirm-stall");
   int deny_finish = finish && strcmp(update, "current");
   int accept = acceptance_test();
   int publish = !strncmp(name, "crl-publish-", 12);
   int resume = !strcmp(name, "crl-resume") || !strcmp(name, "crl-state-resume");
   int restore = !strcmp(name, "crl-restore") || !strcmp(name, "crl-local-live");
   int sync = !strncmp(name, "crl-sync-", 9);
-  int success = worker || finish || resume || !strcmp(name, "crl-publish-refresh") ||
+  int success = worker || finish || confirm || resume || !strcmp(name, "crl-publish-refresh") ||
                 !strcmp(name, "crl-sync-valid") ||
                 !strcmp(name, "crl-sync-volatile") ||
                 !strcmp(name, "crl-sync-state-restart") ||
@@ -55,8 +58,11 @@ static void crl_case(const char *name, const char *initial,
                 !strcmp(name, "crl-local-seed") || !strcmp(name, "crl-state-seed");
   unsigned slots[6];
   const char *fault = worker ? "paused-expiry" : finish ? "pause-finish" : NULL;
+  if (damage || stall)
+    fault = damage ? "damage-finish" : "stall-finish";
   slots[0] = launch("0", "worker-0", "0", fault, shader);
-  int mixed = !strcmp(name, "crl-mixed") || !strcmp(name, "crl-sync-mixed");
+  int mixed = !strcmp(name, "crl-mixed") || !strcmp(name, "crl-sync-mixed") ||
+              !strcmp(name, "crl-sync-confirm-mixed");
   if (mixed || !strcmp(name, "crl-admission")) {
     expect(slots[0], 2);
     wait_for(mixed ? "reject profile" : "reject revocation");
@@ -70,7 +76,7 @@ static void crl_case(const char *name, const char *initial,
   for (unsigned i = 1; i < 6; ++i) {
     char id[] = "worker-0";
     id[7] += i;
-    slots[i] = launch(id + 7, id, id + 7, NULL, shader);
+    slots[i] = launch(id + 7, id, id + 7, damage ? fault : NULL, shader);
   }
   if (worker || finish || accept || restore || publish) {
     pid_t pid = pids[worker || finish ? slots[0] : server];
@@ -88,7 +94,30 @@ static void crl_case(const char *name, const char *initial,
     install_list(update);
     ASSERT(!kill(pid, SIGCONT));
   }
-  expect(server, success ? 0 : 2);
+  struct timespec started = {0};
+  if (stall) {
+    int status;
+    pid_t pid = pids[slots[0]];
+    ASSERT(waitpid(pid, &status, WUNTRACED) == pid && WIFSTOPPED(status));
+    ASSERT(occurrences("0", "paused after partial finish receipt") == 1);
+    ASSERT(!clock_gettime(CLOCK_MONOTONIC, &started));
+  }
+  expect(server, damage || stall ? 3 : success ? 0 : 2);
+  if (confirm) {
+    const char *report = damage ? "\"finish_confirmed\":0,\"finish_unconfirmed\":63}"
+                         : stall ? "\"finish_confirmed\":62,\"finish_unconfirmed\":1}"
+                                 : "\"finish_confirmed\":63,\"finish_unconfirmed\":0}";
+    ASSERT(matches(report) == 1 && matches("\"maps\":9,\"status\":0") == 1);
+    if (stall) {
+      struct timespec end;
+      ASSERT(!clock_gettime(CLOCK_MONOTONIC, &end));
+      long ms = (end.tv_sec - started.tv_sec) * 1000 +
+                (end.tv_nsec - started.tv_nsec) / 1000000;
+      printf("partial receipt wait %ld ms\n", ms);
+      ASSERT(ms >= 25000 && ms < 40000);
+      ASSERT(!kill(pids[slots[0]], SIGKILL));
+    }
+  }
   if (!strncmp(name, "crl-sync-fleet-", 15)) {
     const char *expected = !strcmp(name, "crl-sync-fleet-seed")
                                ? "CM5_STATE restored local 17 received 17"
@@ -111,7 +140,7 @@ static void crl_case(const char *name, const char *initial,
     if (resume)
       ASSERT(matches("\"pending\":0") == 9);
     for (unsigned i = 0; i < 6; ++i)
-      expect(slots[i], (worker || deny_finish) && !i ? 2 : 0);
+      expect(slots[i], stall && !i ? 137 : (worker || deny_finish) && !i ? 2 : 0);
     if (finish) {
       ASSERT(occurrences("0", "revocation policy denied before finish") ==
              (unsigned)deny_finish);
@@ -375,6 +404,19 @@ static void test_external_state(void) {
   crl_case("crl-state-rollback", "fresh", NULL);
   ASSERT(matches("current->number >= saved.number") == 1);
   expected_job = policy_state = NULL;
+}
+
+static void test_confirm(void) {
+  crl_case("crl-sync-confirm-mixed", "current", "");
+  job_path("confirm");
+  ASSERT(!mkdir(checkpoint, 0700));
+  crl_case("crl-sync-confirm-valid", "current", "current");
+  crl_case("crl-sync-downgrade", "current", NULL);
+  crl_case("crl-sync-confirm-resume", "current", "current");
+  ASSERT(matches("\"pending\":0") == 9);
+  checkpoint[0] = 0;
+  crl_case("crl-sync-confirm-damage", "current", "current");
+  crl_case("crl-sync-confirm-stall", "current", "current");
 }
 
 static void test_revocation(void) {

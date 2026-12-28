@@ -250,7 +250,11 @@ bool checkpoint_open(const char *path, struct member_roster *roster,
   // roster checksum domain before advancing policy or spending a grant.
   bool sync_policy = getenv("CM5_CRL_SYNC") != NULL;
   REQUIRE(!sync_policy || current);
-  if (grant)
+  if (getenv("CM5_FINISH_ACK")) {
+    REQUIRE(sync_policy);
+    roster_name = grant ? "members.quorum.v4" :
+                  state ? "members.external.v4" : "members.crl.v4";
+  } else if (grant)
     roster_name = sync_policy ? "members.quorum.v3" : "members.quorum.v2";
   else if (state)
     roster_name = sync_policy ? "members.external.v3" : "members.external.v2";
@@ -261,7 +265,9 @@ bool checkpoint_open(const char *path, struct member_roster *roster,
   const char *formats[] = {"members.v1", "members.crl.v1", "crl.v1",
                            "members.v2", "members.crl.v2", "members.external.v2",
                            "members.quorum.v2", "members.crl.v3",
-                           "members.external.v3", "members.quorum.v3"};
+                           "members.external.v3", "members.quorum.v3",
+                           "members.crl.v4", "members.external.v4",
+                           "members.quorum.v4"};
   for (size_t i = 0; i < sizeof(formats) / sizeof(*formats); i++)
     REQUIRE(!strcmp(formats[i], roster_name) || absent(dir, formats[i]));
   if (!current || state)

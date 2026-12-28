@@ -2,6 +2,7 @@
 // Host-only bridge for the private Arm virt qualification fixture.
 #pragma once
 #include "contracts/compute_link.h"
+#include <stdbool.h>
 #include <sys/un.h>
 
 static FILE *board;
@@ -324,7 +325,8 @@ static void board_tile(uint32_t *msg, uint32_t *data) {
          msg[ATTEMPT]);
 }
 
-static void board_finish(void) {
+static bool board_finish(void) {
+  bool finished = true;
   struct aos_link_request end = {.magic = AOS_LINK_MAGIC, .sequence = sequence};
 #ifdef CM5_ETHERNET
 #ifdef CM5_AUTH
@@ -340,6 +342,7 @@ static void board_finish(void) {
     CHECK(sequence == 1);
     expect_denial(&end);
     puts("parked finish denied");
+    finished = false;
   } else
 #endif
     exchange(&end, AOS_LINK_END, NULL);
@@ -353,4 +356,5 @@ static void board_finish(void) {
 #ifdef CM5_AUTH
   OPENSSL_cleanse(&credentials, sizeof(credentials));
 #endif
+  return finished;
 }

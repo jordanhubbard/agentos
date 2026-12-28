@@ -641,6 +641,14 @@ every connection before distributing the next revision. A known gap stops
 the map and triggers best-effort TLS shutdown on surviving connections.
 Connections can still fail during distribution.
 
+[Optional protocol v4](docs/qualification/dec28/cm5-confirm/) separates
+verified map output from worker finish confirmation. Six independently
+challenged TLS streams share one final deadline. A signed Ethernet
+gateway acknowledges only after the board returns a valid end reply.
+The coordinator trusts that gateway. A missing acknowledgement leaves
+the slot unconfirmed even when every tile is correct. Operators remain
+responsible for fencing before reuse.
+
 On [loss of the voter majority](docs/qualification/dec28/cm5-fleet-store/),
 a worker cannot infer the outcome of its start transaction from a local
 copy of the key. It must stop on timeout. Only a confirmed comparison
