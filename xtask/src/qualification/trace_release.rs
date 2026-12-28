@@ -1146,6 +1146,106 @@ fn replay_joint() -> Result<()> {
     replay_slices(&dir, "joint", &mut seen, &mut unique, None)
 }
 
+// Hold the actual replies and direct samples fixed. Re-rank each scope
+// after subtracting intervals within a generation, never across ranks.
+fn wake_bounds(key: &TimingKey, phases: &[[u32; 3]; 100]) -> Value {
+    use crate::cmd_test::summarize_ticks;
+    let [(plain, direct), (control, batch)] = key;
+    let combine = |a: &[u32], b: &[u32]| a.iter().zip(b).map(|(x, y)| x + y).collect();
+    let mut bounds = json!({});
+    for (mask, label) in [
+        "observed",
+        "append",
+        "signal",
+        "append_signal",
+        "wait",
+        "append_wait",
+        "signal_wait",
+        "all",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let adjusted: Vec<u32> = batch
+            .iter()
+            .zip(phases)
+            .map(|(total, parts)| {
+                let mut ticks = *total;
+                for (k, part) in parts.iter().enumerate() {
+                    if mask & (1 << k) != 0 {
+                        ticks -= part;
+                    }
+                }
+                ticks
+            })
+            .collect();
+        bounds[label] = json!({
+            "batch": summarize_ticks(control.clone(), adjusted.clone(), 64),
+            "combined": summarize_ticks(combine(plain, control), combine(direct, &adjusted), 65)
+        });
+    }
+    bounds
+}
+
+#[test]
+fn wait_savings_follow_the_generation_across_rank_changes() {
+    let mut direct = vec![1; 100];
+    direct[..50].fill(101);
+    let key = [(vec![51; 100], direct), (vec![100; 100], vec![110; 100])];
+    let mut parts = [[1, 2, 100]; 100];
+    parts[..50].fill([1, 2, 0]);
+    let bounds = wake_bounds(&key, &parts);
+    assert_eq!(bounds["observed"]["combined"]["traced_p99"], 211);
+    assert_eq!(bounds["wait"]["batch"]["traced_median"], 60.0);
+    assert_eq!(bounds["wait"]["combined"]["traced_p99"], 211);
+    assert_eq!(bounds["all"]["combined"]["traced_p99"], 208);
+    parts.reverse();
+    let reversed = wake_bounds(&key, &parts);
+    assert_eq!(bounds["wait"]["batch"], reversed["wait"]["batch"]);
+    assert_eq!(reversed["wait"]["combined"]["traced_p99"], 111);
+    assert_eq!(reversed["signal"]["batch"]["traced_p99"], 108);
+}
+
+#[test]
+#[ignore = "requires the three diagnostic slice captures"]
+fn replay_wake_bounds() -> Result<()> {
+    let dir = PathBuf::from(std::env::var("SCHED_WORK")?).join("paired");
+    let mut seen = BTreeSet::new();
+    for n in 1..=3 {
+        let raw = read_receipt(&dir, &format!("slices-{n}"), 0)?;
+        let serial = framed_serial(&raw)?;
+        checked_schedule(serial, "normal")?;
+        verify_idle_slot(serial, true)?;
+        verify_status_receipt(serial)?;
+        let (metrics, key) = tests::replay_diagnostic(&raw, serial)?;
+        let image = trace_image::parse(&raw).context("missing diagnostic identity")?;
+        ensure!(image.matches_pilot(
+            "3fa839c41ad70d118699033856fc48d722c683288e492c475e5459b0e8d7be0b",
+            "06132bb4e434d3aa25f719025bcd4e6163eba1a1de3c7809ccb3dc44fbe53523",
+        ));
+        let (split, phases) = checked_slices(&raw, serial)?;
+        let bounds = wake_bounds(&key, &phases);
+        remember_capture(&mut seen, key, serial)?;
+        println!(
+            "WAKE {}",
+            json!({"boot":n,"direct":metrics["publication"],"tail":split[1]["tail"],"removed":bounds})
+        );
+    }
+    Ok(())
+}
+
+fn checked_slices(raw: &str, serial: &str) -> Result<(Value, [[u32; 3]; 100])> {
+    let (split, phases) = trace_slices::wake_phases(serial)?;
+    let mut reports = raw
+        .lines()
+        .filter_map(|s| s.strip_prefix("[xtask:test] diagnostic batch slices "));
+    ensure!(
+        serde_json::from_str::<Value>(reports.next().context("missing report")?)? == split
+            && reports.next().is_none()
+    );
+    Ok((split, phases))
+}
+
 fn replay_slices(
     dir: &Path,
     candidate: &str,
@@ -1169,14 +1269,7 @@ fn replay_slices(
             );
         }
         ensure!(unique.insert(image.image_digest().to_owned()));
-        let split = trace_slices::check(serial, true)?.context("missing timing rows")?;
-        let mut reports = raw
-            .lines()
-            .filter_map(|s| s.strip_prefix("[xtask:test] diagnostic batch slices "));
-        ensure!(
-            serde_json::from_str::<Value>(reports.next().context("missing report")?)? == split
-                && reports.next().is_none()
-        );
+        let (split, _) = checked_slices(&raw, serial)?;
         // The last boundary follows all 64 decisions. Keep each generation
         // intact before ranking. This estimate removes even the final clock
         // read and cannot substitute for a measured notification and drain.
