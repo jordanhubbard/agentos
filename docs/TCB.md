@@ -3588,6 +3588,13 @@ supplied by the trusted initramfs builder. Binary pins rely on
 cooperative worker reporting. A hostile guest can lie about its
 binary or copy credentials. The single host can inspect every key.
 
+The [Vulkan variant](qualification/dec28/cm5-fleet-vulkan/) also trusts
+the lab shader build, guest Vulkan loader, Mesa lavapipe, LLVM and
+serial dispatch checker. The coordinator compares the returned field
+with its local integer reference. Matching pixels establish output
+correctness for this input. A worker could compute those values on
+another backend. The consoles cannot attest to physical GPU use.
+
 The [native start test](qualification/dec27/cm5-native-permit/) also
 trusts the Linux launcher, its coordinator executable, private working
 directory and local logs. Only the coordinator receives the grant

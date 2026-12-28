@@ -667,9 +667,16 @@ static void join_workers(bool initial) {
   if (capacity || abandoned || rejected > JOIN_LIMIT)
     fprintf(stderr, "admission map=%u rejected=%u capacity=%u incomplete=%u\n",
             generation, rejected, capacity, abandoned);
-  if (initial && live != POOL_NODES)
+  if (initial && live != POOL_NODES) {
     fprintf(stderr, "initial admission denied live=%u rejected=%u map=%u\n",
             live, rejected, generation);
+    // A relay can keep TCP open after the coordinator exits. Send a TLS
+    // close_notify to idle workers so they can fail the pending read now.
+    // These sockets are nonblocking. Never wait for a peer to respond.
+    for (unsigned i = 0; i < POOL_NODES; ++i)
+      if (peers[i].tls)
+        (void)SSL_shutdown(peers[i].tls);
+  }
   if (live != POOL_NODES)
     CHECK(!initial && live >= POOL_NODES - 1);
 }

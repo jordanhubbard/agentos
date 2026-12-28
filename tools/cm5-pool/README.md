@@ -1128,6 +1128,14 @@ guest uses its own certificate and consumes its own start grant.
 Follow the [mixed worker setup](../../docs/qualification/dec28/cm5-worker-fleet/)
 for the ARM dependencies, versions and topology.
 
+Use `qualification-cm5-fleet-vulkan` to check CPU and software Vulkan
+maps on that topology. Use `qualification-cm5-fleet-no-icd` to remove
+the Vulkan driver manifest on ARM slot 2 before boot. All starts are
+single use even if driver initialization fails. Never retry with the
+same grant. See the [setup and traces](../../docs/qualification/dec28/cm5-fleet-vulkan/).
+The `qualification-cm5-fleet-replay` target checks the recorded
+dispatches and five corruptions without booting guests.
+
 ## One start per issuer epoch on Linux
 
 Use this optional profile when trusted coordinators with independent

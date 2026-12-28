@@ -589,6 +589,13 @@ x86-64 worker binaries by slot and checks one distributed stencil
 against a serial reference. Jobs exchange tiles over TLS. Each worker
 keeps its own address space and executes its native instruction set.
 
+The [mixed compute run](docs/qualification/dec28/cm5-fleet-vulkan/)
+applies the same grant check to a CPU map followed by a Vulkan map.
+Each worker consumes a start before testing its driver and shader.
+With one driver manifest absent, that worker cannot join. The five
+ready workers cannot start a map. A failed probe still spends its
+grant, so replacing the driver alone cannot authorize another start.
+
 The [mixed Vulkan experiment](docs/qualification/dec26/cm5-sel4-vulkan/)
 uses a one-vCPU Linux guest as one of six workers. Mesa executes the
 shader on its CPU. Each VM logs its own tile ranges and attempts. A
