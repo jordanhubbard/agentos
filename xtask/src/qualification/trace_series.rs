@@ -143,19 +143,39 @@ fn segment_costs(serial: &str, profile: Profile) -> Result<(Value, TimingKey)> {
 // without changing any guest observations. Compare both full numeric
 // sequences in generation order. Keep the file digest for provenance.
 type TimingKey = [(Vec<u32>, Vec<u32>); 2];
+type CaptureKey = (TimingKey, Option<(Vec<u32>, Vec<u32>)>);
+
+fn remember_capture(seen: &mut BTreeSet<CaptureKey>, key: TimingKey, serial: &str) -> Result<()> {
+    // Older images predate IPC phase reporting. Keep their four total
+    // columns comparable to all six columns in newer captures.
+    let ipc = serial
+        .lines()
+        .any(|s| s.trim_start().starts_with("peer-ipc"))
+        .then(|| super::super::timing_rows(serial, "peer-ipc "))
+        .transpose()?;
+    let current = (key, ipc);
+    require_fresh_columns(seen, &current)?;
+    seen.insert(current);
+    Ok(())
+}
 
 // Compare before insertion so a rejected capture never becomes a baseline.
-// A single edited observation changes the whole key but leaves three
-// complete ordered columns intact. Check even a column moved to another arm.
-fn require_fresh_columns(seen: &BTreeSet<TimingKey>, key: &TimingKey) -> Result<()> {
-    ensure!(!seen.contains(key), "duplicate guest timing series");
-    fn columns([(a, b), (c, d)]: &TimingKey) -> [&[u32]; 4] {
-        [a, b, c, d]
+// Compare complete ordered columns even when moved to another arm
+// or between IPC and total duration.
+fn require_fresh_columns(seen: &BTreeSet<CaptureKey>, key: &CaptureKey) -> Result<()> {
+    ensure!(
+        !seen.iter().any(|prior| prior.0 == key.0),
+        "duplicate guest timing series"
+    );
+    fn columns((totals, ipc): &CaptureKey) -> impl Iterator<Item = &Vec<u32>> {
+        totals.iter().chain(ipc).flat_map(|(a, b)| [a, b])
     }
-    let current = columns(key);
     for previous in seen {
         for column in columns(previous) {
-            ensure!(!current.contains(&column), "reused guest timing column");
+            ensure!(
+                !columns(key).any(|v| v == column),
+                "reused guest timing column"
+            );
         }
     }
     Ok(())
@@ -624,7 +644,7 @@ fn replay_direct_phases() -> Result<()> {
 fn read_boot(
     dir: &Path,
     n: usize,
-    seen: &mut BTreeSet<TimingKey>,
+    seen: &mut BTreeSet<CaptureKey>,
     profile: Profile,
 ) -> Result<Value> {
     read_capture(dir, n, seen, profile, &mut Launch::default())
@@ -633,7 +653,7 @@ fn read_boot(
 fn read_capture(
     dir: &Path,
     n: usize,
-    seen: &mut BTreeSet<TimingKey>,
+    seen: &mut BTreeSet<CaptureKey>,
     profile: Profile,
     launch: &mut Launch,
 ) -> Result<Value> {
@@ -733,8 +753,7 @@ fn read_capture(
         };
     let order = pairs.as_ref().map(|_| order::report(&key));
     let tails = pairs.as_ref().map(|_| recurrence::collect(&key));
-    require_fresh_columns(seen, &key)?;
-    seen.insert(key);
+    remember_capture(seen, key, serial)?;
     launch.tails = tails;
     launch.post = post;
     launch.delivery = delivery;
@@ -1705,16 +1724,16 @@ mod tests {
     #[test]
     fn reused_timing_column_is_detected_even_after_relabeling() {
         let original = [(vec![1; 100], vec![2; 100]), (vec![3; 100], vec![4; 100])];
-        let seen = BTreeSet::from([original]);
-        for source in 1..=4 {
-            for target in 0..4 {
-                let mut columns = [vec![5; 100], vec![6; 100], vec![7; 100], vec![8; 100]];
+        let seen = BTreeSet::from([(original, Some((vec![5; 100], vec![6; 100])))]);
+        for source in 1..=6 {
+            for target in 0..6 {
+                let mut columns = std::array::from_fn(|i| vec![7 + i as u32; 100]);
                 columns[target].fill(source);
-                let [a, b, c, d] = columns;
-                let mut key = [(a, b), (c, d)];
+                let [a, b, c, d, e, f] = columns;
+                let mut key = ([(a, b), (c, d)], Some((e, f)));
                 assert!(require_fresh_columns(&seen, &key).is_err());
                 // A matching prefix alone is insufficient.
-                for (plain, traced) in &mut key {
+                for (plain, traced) in key.0.iter_mut().chain(&mut key.1) {
                     plain[99] += 10;
                     traced[99] += 10;
                 }
@@ -1722,6 +1741,45 @@ mod tests {
             }
         }
     }
+    #[test]
+    fn changed_totals_cannot_reuse_one_ipc_column() -> Result<()> {
+        use std::io::Read;
+        let capture = include_bytes!(
+            "../../../docs/qualification/dec27/trace-compact/paired/compact-1.log.gz"
+        );
+        let mut raw = String::new();
+        flate2::read::GzDecoder::new(&capture[..]).read_to_string(&mut raw)?;
+        // Change all four totals and one IPC column away from ranked
+        // observations. Only the traced IPC sequence remains identical.
+        let changed = raw
+            .replace("peer-ticks 3 45204 2194210", "peer-ticks 3 45203 2194209")
+            .replace("peer-ipc 3 45148 2194053", "peer-ipc 3 45147 2194053")
+            .replace(
+                "batch-ticks 3 199989 10144433",
+                "batch-ticks 3 199988 10144432",
+            );
+        let dir = private_dir().tempdir()?;
+        for (n, text) in [(1, &raw), (2, &changed)] {
+            fs::write(dir.path().join(format!("{n}.rc")), "0\n")?;
+            fs::write(dir.path().join(format!("{n}.log")), text)?;
+            let mut launch = Launch::default();
+            read_capture(
+                dir.path(),
+                n,
+                &mut BTreeSet::new(),
+                Profile::Paired,
+                &mut launch,
+            )?;
+            ensure!(launch.summaries_match == Some(true));
+        }
+        let mut seen = BTreeSet::new();
+        read_boot(dir.path(), 1, &mut seen, Profile::Paired)?;
+        let err = read_boot(dir.path(), 2, &mut seen, Profile::Paired).unwrap_err();
+        ensure!(err.to_string().contains("reused guest timing column"));
+        ensure!(seen.len() == 1);
+        Ok(())
+    }
+
     #[test]
     fn changing_one_batch_cannot_reuse_three_timing_columns() -> Result<()> {
         let raw = include_str!("../../../docs/qualification/dec24/trace-burst/1.txt");
