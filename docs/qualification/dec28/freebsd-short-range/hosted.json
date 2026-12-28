@@ -1,0 +1,80 @@
+{
+  "conclusion": "failure",
+  "head_sha": "60fc99f8b826bc273aa941722bcc446e4d9e15b2",
+  "html_url": "https://github.com/jordanhubbard/agentos/actions/runs/52350137698/job/161916868314",
+  "status": "completed",
+  "steps": [
+    {
+      "completed_at": "2026-12-28T17:47:11Z",
+      "conclusion": "success",
+      "name": "Prove guest I/O through emulated virtio-blk",
+      "number": 7,
+      "started_at": "2026-12-28T17:45:31Z",
+      "status": "completed"
+    },
+    {
+      "completed_at": "2026-12-28T17:48:27Z",
+      "conclusion": "success",
+      "name": "Exercise verified guest staging over loopback TLS",
+      "number": 8,
+      "started_at": "2026-12-28T17:47:11Z",
+      "status": "completed"
+    },
+    {
+      "completed_at": "2026-12-28T17:48:27Z",
+      "conclusion": "success",
+      "name": "Restore pinned FreeBSD guest media",
+      "number": 9,
+      "started_at": "2026-12-28T17:48:27Z",
+      "status": "completed"
+    },
+    {
+      "completed_at": "2026-12-28T17:50:01Z",
+      "conclusion": "failure",
+      "name": "Stage and verify FreeBSD guest media",
+      "number": 10,
+      "started_at": "2026-12-28T17:48:27Z",
+      "status": "completed"
+    },
+    {
+      "completed_at": "2026-12-28T17:56:07Z",
+      "conclusion": "success",
+      "name": "Exercise Buildroot isolation after FreeBSD staging failure",
+      "number": 12,
+      "started_at": "2026-12-28T17:50:01Z",
+      "status": "completed"
+    },
+    {
+      "completed_at": "2026-12-28T17:56:07Z",
+      "conclusion": "skipped",
+      "name": "Prove VMM block mapping isolation with seL4 faults",
+      "number": 13,
+      "started_at": "2026-12-28T17:56:07Z",
+      "status": "completed"
+    },
+    {
+      "completed_at": "2026-12-28T17:56:07Z",
+      "conclusion": "skipped",
+      "name": "Prove VMM network mapping isolation with seL4 faults",
+      "number": 14,
+      "started_at": "2026-12-28T17:56:07Z",
+      "status": "completed"
+    },
+    {
+      "completed_at": "2026-12-28T17:56:07Z",
+      "conclusion": "skipped",
+      "name": "Reject spoofed virtualizer attachments through seL4 IPC",
+      "number": 15,
+      "started_at": "2026-12-28T17:56:07Z",
+      "status": "completed"
+    },
+    {
+      "completed_at": "2026-12-28T17:56:07Z",
+      "conclusion": "skipped",
+      "name": "Reject altered FreeBSD kernel images on extraction and reuse",
+      "number": 16,
+      "started_at": "2026-12-28T17:56:07Z",
+      "status": "completed"
+    }
+  ]
+}

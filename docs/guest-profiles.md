@@ -73,6 +73,16 @@ budget remains. A changed response must still pass the original full
 digest. No partial file is reused between invocations. An unavailable
 origin still blocks a cold cache.
 
+For a [short HTTP 206 response](qualification/dec28/freebsd-short-range/),
+the watchdog checks the returned byte range against the local file
+length. If the advertised total is larger, it uses the next available
+attempt for the remaining suffix. A malformed or inconsistent range
+fails acquisition. An unknown total still requires the full digest.
+This path uses curl 7.84.0 or newer for the final response's
+[`%header{content-range}` output](https://curl.se/docs/manpage.html#-w).
+Use `make GUEST_OS=none test-guest-media-stage` to exercise it without
+an external server.
+
 For FreeBSD, acquisition also checks the extracted Arm kernel against
 `artifacts.kernel.sha256` and `max_bytes`. The source stamp only identifies
 the DVD used for extraction. Matching stamps still require a regular

@@ -43,10 +43,21 @@ fn serve(
         // A changed suffix must fail the complete digest check.
         (0, 0, &MEDIA[..7], true),
         (7, 7, &[b'!'; MEDIA.len() - 7], false),
+        // Short successful ranges cannot extend the attempt budget.
+        (0, 0, &MEDIA[..2], true),
+        (2, 2, &MEDIA[2..6], false),
+        (6, 6, &MEDIA[6..13], false),
+        // The advertised range exceeds the actual payload by one.
+        (0, 0, &MEDIA[..9], true),
+        (9, 9, &MEDIA[9..12], false),
         // A server that ignores Range requires one fresh full GET.
         (0, 0, &MEDIA[..8], true),
         (8, 0, MEDIA, false),
         (0, 0, MEDIA, false),
+        // The server honors Range but caps a successful response.
+        (0, 0, &MEDIA[..4], true),
+        (4, 4, &MEDIA[4..11], false),
+        (11, 11, &MEDIA[11..], false),
         // Two interrupted responses, then just the final byte.
         (0, 0, &MEDIA[..5], true),
         (5, 5, &MEDIA[5..MEDIA.len() - 1], true),
@@ -57,7 +68,12 @@ fn serve(
             false,
         ),
     ];
-    let large = [(0, 0, &[][..], true), (split, split, &[][..], false)];
+    let cap = 64usize << 20;
+    let large = [
+        (0, 0, &[][..], true),
+        (split, split, &[][..], false),
+        (split + cap, split + cap, &[][..], false),
+    ];
     let transfers = if dvd.is_some() {
         &large[..]
     } else {
@@ -116,11 +132,21 @@ fn serve(
             write!(
                 tls,
                 "HTTP/1.1 206 Partial Content\r\nContent-Range: bytes {start}-{}/{}\r\n",
-                end - 1,
+                if dvd.is_some() && start == split {
+                    split + cap - 1
+                } else if start == 9 && !stall {
+                    start + data.len()
+                } else if !stall && !data.is_empty() {
+                    start + data.len() - 1
+                } else {
+                    end - 1
+                },
                 end
             )?;
         }
-        let length = if stall || dvd.is_some() {
+        let length = if dvd.is_some() && start == split {
+            cap
+        } else if stall || dvd.is_some() {
             size - start
         } else {
             data.len()
@@ -420,6 +446,16 @@ args = {{ cache_name = "disk.iso", output = "stage.iso", url = "https://{addr}/d
             && fs::read_dir(&cache)?.count() == 0
             && fs::symlink_metadata(&stage).is_err()
     );
+    for _ in 0..2 {
+        ensure!(
+            !run(false, true)?
+                && fs::read_dir(&cache)?.count() == 0
+                && fs::symlink_metadata(&stage).is_err()
+        );
+    }
+    ensure!(run(false, false)? && fs::read(&stage)? == bytes && fs::read_dir(&cache)?.count() == 1);
+    fs::remove_file(&stage)?;
+    fs::remove_file(cache.join("disk.iso"))?;
     ensure!(run(false, false)? && fs::read(&stage)? == bytes && fs::read_dir(&cache)?.count() == 1);
     fs::remove_file(&stage)?;
     fs::remove_file(cache.join("disk.iso"))?;
