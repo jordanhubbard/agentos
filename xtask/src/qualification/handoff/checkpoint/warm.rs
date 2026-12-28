@@ -10,23 +10,15 @@ pub(super) fn application_receipt(
     body: &[u8],
     start: Instant,
 ) -> Result<u128> {
-    let deadline = Instant::now() + Duration::from_secs(12);
-    let mut header = Vec::new();
-    while !header.ends_with(b"\r\n\r\n") {
-        ensure!(header.len() < 4096, "oversized receipt");
-        let left = deadline.saturating_duration_since(Instant::now());
-        ensure!(!left.is_zero(), "receipt timeout");
-        port.set_read_timeout(Some(left))?;
-        let mut byte = [0];
-        port.read_exact(&mut byte)?;
-        header.push(byte[0]);
-    }
-    let elapsed = start.elapsed().as_micros();
-    let expected = format!("GET /{:x} HTTP/", Sha256::digest(body));
-    ensure!(
-        header.starts_with(expected.as_bytes()),
-        "wrong application digest"
-    );
+    let digest = format!("{:x}", Sha256::digest(body));
+    let (_, received) = download::receive(
+        port,
+        &digest,
+        "10.0.2.100:81",
+        Duration::from_secs(12),
+        || Ok(true),
+    )?;
+    let elapsed = received.duration_since(start).as_micros();
     port.set_write_timeout(Some(Duration::from_secs(2)))?;
     port.write_all(b"HTTP/1.0 200 OK\r\nContent-Length: 2\r\n\r\nok")?;
     Ok(elapsed)
