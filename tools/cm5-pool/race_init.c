@@ -119,6 +119,9 @@ int main(void) {
   pid_t worker = fork();
   CHECK(worker >= 0);
   if (!worker) {
+#ifdef CM5_FLEET_CONFIRM
+    CHECK(!setenv("CM5_FINISH_ACK", "1", 1));
+#endif
 #ifdef CM5_BOARD_LOSS
     if (slot[0] == '2')
       CHECK(!setenv("CM5_SUPERVISOR_FAULT",

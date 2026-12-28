@@ -625,6 +625,12 @@ The coordinator still owns assignment across workers and result credit.
 
 The [mixed compute run](docs/qualification/dec28/cm5-fleet-vulkan/)
 applies the same grant check to a CPU map followed by a Vulkan map.
+In the [v4 Linux fleet](docs/qualification/dec28/cm5-mixed-confirm/),
+map completion and worker finish acknowledgements are separate outcomes.
+If one worker dies mid-reply, a peer may finish its pure tile. The
+coordinator still exits 3 with the dead worker's bit unconfirmed.
+An acknowledgement only records protocol completion. Physical fencing
+requires independent evidence.
 The [Linux readiness barrier](docs/qualification/dec28/cm5-fleet-ready/)
 defers the driver and shader probe until the live coordinator,
 launch scope and first signed policy have passed validation.
