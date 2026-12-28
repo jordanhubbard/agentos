@@ -153,7 +153,7 @@ fn fetch_media(url: &str, tmp: &Path, step: &RecipeStep) -> anyhow::Result<()> {
             .args(["--speed-limit", "65536", "--speed-time"])
             .arg(seconds.to_string());
         if pinned {
-            return resume_media(command, url, tmp);
+            return resume_media(command, url, tmp, limit);
         }
     }
     let status = command
@@ -166,15 +166,53 @@ fn fetch_media(url: &str, tmp: &Path, step: &RecipeStep) -> anyhow::Result<()> {
     Ok(())
 }
 
+// A server can cap a range even though curl received every advertised
+// byte. The end is inclusive. Never use the remote offset to seek.
+fn range_complete(header: &str, offset: u64, written: u64, limit: Option<u64>) -> Option<bool> {
+    let decimal = |s: &str| {
+        if !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()) {
+            s.parse::<u64>().ok()
+        } else {
+            None
+        }
+    };
+    let (unit, value) = header.split_once(' ')?;
+    let (span, total) = value.split_once('/')?;
+    let (start, end) = span.split_once('-')?;
+    if !unit.eq_ignore_ascii_case("bytes")
+        || decimal(start)? != offset
+        || written <= offset
+        || decimal(end)?.checked_add(1)? != written
+        || limit.is_some_and(|cap| written > cap)
+    {
+        return None;
+    }
+    // An unknown length conveys no reason to retry. The caller still
+    // requires the pinned digest before publishing any candidate.
+    if total == "*" {
+        return Some(true);
+    }
+    let total = decimal(total)?;
+    if total < written || limit.is_some_and(|cap| total > cap) {
+        return None;
+    }
+    Some(total == written)
+}
+
 // curl's built-in retries discard the bytes from an interrupted attempt.
 // Reuse only this acquisition's private file. cached_media verifies the
 // complete digest before publishing, including after a changed response.
-fn resume_media(mut curl: std::process::Command, url: &str, tmp: &Path) -> anyhow::Result<()> {
+fn resume_media(
+    mut curl: std::process::Command,
+    url: &str,
+    tmp: &Path,
+    limit: Option<u64>,
+) -> anyhow::Result<()> {
     curl.args([
         "--continue-at",
         "-",
         "--write-out",
-        "%{http_code}",
+        "%{http_code}\n%header{content-range}",
         "--output",
     ])
     .arg(tmp)
@@ -185,9 +223,22 @@ fn resume_media(mut curl: std::process::Command, url: &str, tmp: &Path) -> anyho
         let offset = fs::metadata(tmp)?.len();
         println!("[fetch-guest] attempt {attempt}/3 from byte {offset}");
         let result = curl.output().context("failed to launch curl")?;
-        let http = std::str::from_utf8(&result.stdout)?;
+        let (http, range) = std::str::from_utf8(&result.stdout)?
+            .split_once('\n')
+            .context("ISO download failed: missing curl transfer status")?;
         let code = result.status.code();
-        if result.status.success() && (offset == 0 || http == "206") {
+        if result.status.success() && http == "206" {
+            let written = fs::metadata(tmp)?.len();
+            match range_complete(range, offset, written, limit) {
+                Some(true) => return Ok(()),
+                Some(false) => {
+                    println!("[fetch-guest] partial response ended at byte {written} (exclusive)");
+                    continue;
+                }
+                None => anyhow::bail!("ISO download failed: inconsistent Content-Range"),
+            }
+        }
+        if result.status.success() && offset == 0 {
             return Ok(());
         }
         if attempt == 3 {
@@ -1905,6 +1956,31 @@ fn symlink_file(src: &Path, dest: &Path) -> std::io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn range_completion_requires_progress_and_matching_offsets() {
+        let check = |header| range_complete(header, 4, 11, Some(20));
+        assert_eq!(check("bytes 4-10/20"), Some(false));
+        assert_eq!(check("BYTES 4-10/11"), Some(true));
+        assert_eq!(check("bytes 4-10/*"), Some(true));
+        for bad in [
+            "",
+            "bits 4-10/11",
+            "bytes 3-10/11",
+            "bytes 4-11/20",
+            "bytes 4-10/10",
+            "bytes 4-10/21",
+            "bytes +4-10/20",
+            "bytes 4-10/11 extra",
+            "bytes 4-18446744073709551615/*",
+            "bytes 4-10/18446744073709551616",
+        ] {
+            assert_eq!(check(bad), None, "{bad}");
+        }
+        assert_eq!(range_complete("bytes 4-3/11", 4, 4, None), None);
+        assert_eq!(range_complete("bytes 4-10/*", 4, 11, Some(10)), None);
+        assert_eq!(range_complete("bytes 0-9/20", 0, 10, None), Some(false));
+    }
 
     #[test]
     fn guest_stamp_is_bounded_and_exact() -> anyhow::Result<()> {

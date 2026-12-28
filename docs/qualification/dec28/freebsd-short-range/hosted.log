@@ -1,0 +1,13 @@
+2026-12-28T17:48:58.2333541Z curl: (28) Failed to connect to archive.freebsd.org port 443 after 30001 ms: Timeout was reached
+2026-12-28T17:49:29.2418789Z curl: (28) Failed to connect to archive.freebsd.org port 443 after 30001 ms: Timeout was reached
+2026-12-28T17:50:01.2503750Z curl: (28) Failed to connect to archive.freebsd.org port 443 after 30001 ms: Timeout was reached
+2026-12-28T17:50:01.2516131Z Error: ISO download failed: https://archive.freebsd.org/old-releases/ISO-IMAGES/15.0/FreeBSD-15.0-RELEASE-arm64-aarch64-dvd1.iso
+2026-12-28T17:50:42.7316595Z PASS [board=qemu_virt_aarch64]: found marker "[rt] block isolation: expected VMM data fault verified"
+2026-12-28T17:51:23.3562668Z PASS [board=qemu_virt_aarch64]: found marker "[rt] block isolation: expected VMM data fault verified"
+2026-12-28T17:52:03.9264302Z PASS [board=qemu_virt_aarch64]: found marker "[rt] block isolation: expected VMM data fault verified"
+2026-12-28T17:52:44.5305183Z PASS [board=qemu_virt_aarch64]: found marker "[rt] block isolation: expected VMM data fault verified"
+2026-12-28T17:53:25.0563671Z PASS [board=qemu_virt_aarch64]: found marker "[rt] network isolation: expected VMM data fault verified"
+2026-12-28T17:54:05.5986978Z PASS [board=qemu_virt_aarch64]: found marker "[rt] network isolation: expected VMM data fault verified"
+2026-12-28T17:54:46.1050648Z PASS [board=qemu_virt_aarch64]: found marker "[rt] network isolation: expected VMM data fault verified"
+2026-12-28T17:55:26.7203071Z PASS [board=qemu_virt_aarch64]: found marker "[rt] network isolation: expected VMM data fault verified"
+2026-12-28T17:56:07.1516993Z PASS [board=qemu_virt_aarch64]: found marker "[authority-test] spoofed attachments rejected; assigned net/block clients accepted"
