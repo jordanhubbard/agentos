@@ -78,23 +78,39 @@ static bool absent(int directory, const char *name) {
   return fstatat(directory, name, &st, AT_SYMLINK_NOFOLLOW) == -1 && errno == ENOENT;
 }
 
-void worker_start(int state, const char *path, const unsigned char leaf[32]) {
+const char *worker_start(int state, const char *path, const unsigned char leaf[32]) {
   const char *marker = "worker.quorum.v1";
+  const char *bound = "worker.quorum.v2";
   if (!path) {
     REQUIRE(absent(state, marker));
-    return;
+    REQUIRE(absent(state, bound));
+    return NULL;
   }
+  bool pinned = !absent(state, bound);
+  if (pinned)
+    REQUIRE(absent(state, marker));
   char id[65], row[65], scope[sizeof("worker/") + 64];
   for (unsigned i = 0; i < 32; ++i)
     snprintf(id + 2 * i, 3, "%02x", (unsigned)leaf[i]);
-  int fd = openat(state, marker, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK);
-  REQUIRE(private_record(fd, sizeof(row)) &&
-          read(fd, row, sizeof(row)) == sizeof(row) && !close(fd));
+  int fd = openat(state, pinned ? bound : marker,
+                  O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK);
+  static char coordinator[65];
+  REQUIRE(private_record(fd, sizeof(row) + (pinned ? sizeof(coordinator) : 0)) &&
+          read(fd, row, sizeof(row)) == sizeof(row) &&
+          (!pinned || read(fd, coordinator, sizeof(coordinator)) == sizeof(coordinator)) &&
+          !close(fd));
   REQUIRE(!memcmp(row, id, 64) && row[64] == '\n');
+  if (pinned) {
+    REQUIRE(coordinator[64] == '\n');
+    coordinator[64] = 0;
+    REQUIRE(strspn(coordinator, "0123456789abcdef") == 64);
+    permit.coordinator = coordinator;
+  }
   read_permit(path);
   REQUIRE(!strcmp(permit.job, id));
   snprintf(scope, sizeof(scope), "worker/%s", id);
   consume_start(scope, "worker");
+  return permit.coordinator;
 }
 
 static void revision_checksum(unsigned char sum[32],

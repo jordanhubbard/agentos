@@ -260,15 +260,29 @@ fn single_start() -> Result<()> {
 }
 
 fn worker_grants(store: &Cluster, ids: &[String], epoch: &str) -> Result<Vec<tempfile::TempDir>> {
+    issue_workers(store, ids, epoch, &[])
+}
+
+fn issue_workers(
+    store: &Cluster,
+    ids: &[String],
+    epoch: &str,
+    pins: &[String],
+) -> Result<Vec<tempfile::TempDir>> {
+    ensure!(pins.is_empty() || pins.len() == ids.len());
     let mut permits = Vec::new();
     for (i, id) in ids.iter().enumerate() {
+        let grant = match pins.get(i) {
+            Some(pin) => format!("worker-v2-{epoch}-{pin}"),
+            None => format!("worker-{epoch}"),
+        };
         let p = scoped_profile(store, &format!("worker-{i}"), epoch, 0, id)?;
         ensure!(
-            output(store.ctl("root").args([
-                "put",
-                &format!("cm5/worker/{id}/grant"),
-                &format!("worker-{epoch}")
-            ]))? == "OK"
+            output(
+                store
+                    .ctl("root")
+                    .args(["put", &format!("cm5/worker/{id}/grant"), &grant])
+            )? == "OK"
         );
         permits.push(p);
     }
@@ -423,6 +437,43 @@ fn race(sync: bool) -> Result<()> {
             "!memcmp(row, id, 64)",
         )?;
         fs::write(&marker, format!("{}\n", ids[0]))?;
+        // Exercise enrollment failures before the real legacy start.
+        // Never leave a v2 marker beside v1 in an operational directory.
+        let bound = marker.with_file_name("worker.quorum.v2");
+        let row = format!("{}\n{}\n", ids[0], ids[1]);
+        fs::write(&bound, &row)?;
+        fs::set_permissions(&bound, std::os::unix::fs::PermissionsExt::from_mode(0o600))?;
+        worker_denied(
+            &run,
+            "worker-dual",
+            Some(&permits[0]),
+            "absent(state, marker)",
+        )?;
+        fs::remove_file(&marker)?;
+        worker_denied(&run, "worker-no-permit", None, "absent(state, bound)")?;
+        worker_denied(
+            &run,
+            "worker-v2-legacy",
+            Some(&permits[0]),
+            "worker rejected unconfirmed quorum start",
+        )?;
+        fs::write(&bound, &row[..129])?;
+        worker_denied(
+            &run,
+            "worker-short-pin",
+            Some(&permits[0]),
+            "private_record(fd",
+        )?;
+        fs::write(&bound, format!("{}\nz{}\n", ids[0], &ids[1][1..]))?;
+        worker_denied(
+            &run,
+            "worker-invalid-pin",
+            Some(&permits[0]),
+            "strspn(coordinator",
+        )?;
+        fs::remove_file(&bound)?;
+        fs::write(&marker, format!("{}\n", ids[0]))?;
+        fs::set_permissions(&marker, std::os::unix::fs::PermissionsExt::from_mode(0o600))?;
         let future = scoped_profile(&store, "worker-0", NEXT, 0, &ids[0])?;
         worker_denied(
             &run,

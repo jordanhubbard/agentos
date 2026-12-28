@@ -13,6 +13,7 @@ enum Scenario {
     MissingIcd,
     Cut,
     CpuCut,
+    Binding,
 }
 
 impl Scenario {
@@ -36,6 +37,7 @@ fn image(
     keys: &Path,
     permit: &Path,
     id: &str,
+    coordinator: Option<&str>,
     root: &Path,
     slot: usize,
     scenario: Scenario,
@@ -148,7 +150,10 @@ fn image(
                 .as_secs()
                 .to_string(),
         ),
-        ("state/worker.quorum.v1", format!("{id}\n")),
+        match coordinator {
+            Some(pin) => ("state/worker.quorum.v2", format!("{id}\n{pin}\n")),
+            None => ("state/worker.quorum.v1", format!("{id}\n")),
+        },
         ("permit/grant", format!("{id} {FIRST} 127.0.0.1:2379\n")),
     ] {
         fs::write(tree.join(file), value)?;
@@ -225,6 +230,12 @@ fn two_kernels() -> Result<()> {
 #[ignore = "requires make qualification-cm5-worker-fleet"]
 fn mixed_fleet() -> Result<()> {
     exercise(Scenario::Fleet)
+}
+
+#[test]
+#[ignore = "requires make qualification-cm5-fleet-binding"]
+fn coordinator_binding() -> Result<()> {
+    exercise(Scenario::Binding)
 }
 
 #[test]
@@ -491,7 +502,8 @@ fn exercise(scenario: Scenario) -> Result<()> {
     let vulkan = scenario.vulkan();
     let cpu_cut = scenario == Scenario::CpuCut;
     let cut = scenario == Scenario::Cut || cpu_cut;
-    let denied = scenario == Scenario::MissingIcd;
+    let binding = scenario == Scenario::Binding;
+    let denied = scenario == Scenario::MissingIcd || binding;
     let maps: usize = if vulkan {
         2
     } else if cpu_cut {
@@ -514,18 +526,35 @@ fn exercise(scenario: Scenario) -> Result<()> {
         .collect();
     let mut principals = vec!["root", "controller", "alpha", "beta", "observer"];
     let mut ids = Vec::new();
-    for role in &roles {
-        principals.push(role);
+    let fingerprint = |role: &str| -> Result<String> {
         let der = command("openssl")
             .args(["x509", "-outform", "DER", "-in"])
             .arg(keys.join(role).join("cert.pem"))
             .output()?;
         ensure!(der.status.success() && !der.stdout.is_empty());
-        ids.push(format!("{:x}", Sha256::digest(der.stdout)));
+        Ok(format!("{:x}", Sha256::digest(der.stdout)))
+    };
+    for role in &roles {
+        principals.push(role);
+        ids.push(fingerprint(role)?);
     }
     let mut store = Cluster::bootstrap(&run, "cm5-race", false, &principals)?;
     setup_workers(&store, &ids)?;
-    let permits = worker_grants(&store, &ids, FIRST)?;
+    let mut grants = if fleet {
+        vec![fingerprint("coordinator")?; 6]
+    } else {
+        vec![]
+    };
+    let mut markers = grants.clone();
+    if binding {
+        // One ARM and one x86 per case. The second leaf has the same
+        // role and CA, but only slots 2 and 3 are authorized for it.
+        let other = fingerprint("new-server")?;
+        ensure!(other != grants[0]);
+        grants[2..4].fill(other.clone());
+        markers[2..].fill(other);
+    }
+    let permits = issue_workers(&store, &ids, FIRST, &grants)?;
     // Let the Make credential trap also cover a killed test process.
     let private = private_dir().tempdir_in(&keys)?;
     let mut cmd = participant(&keys, None, 0, if vulkan { "field.spv" } else { "-" });
@@ -537,6 +566,7 @@ fn exercise(scenario: Scenario) -> Result<()> {
             &keys,
             permits[i].path(),
             id,
+            markers.get(i).map(String::as_str),
             &private.path().join(i.to_string()),
             i,
             scenario,
@@ -669,7 +699,25 @@ fn exercise(scenario: Scenario) -> Result<()> {
             .filter(|l| l.starts_with("CM5_ARCH"))
             .eq([format!("CM5_ARCH {arch}")]));
         ensure!(text.contains("CM5_STATE restored local 17 received 17"));
-        if denied {
+        if binding {
+            ensure!(
+                text.lines().any(|l| l == "CM5_EXIT 2")
+                    && !text.contains("CM5_POLICY")
+                    && !text.contains("CM5_DISPATCH")
+                    && contacted == (slot < 4)
+                    && text.contains(&format!("\"started_epoch\":\"{FIRST}\"")) == (slot < 4)
+                    && text.contains("worker rejected coordinator grant mismatch")
+                        == matches!(slot, 2 | 3)
+                    && text.contains("worker rejected unconfirmed quorum start") == (slot >= 4)
+                    && !text.contains("worker start already consumed")
+                    && !minority_timeout(&text),
+                "{label}: {text}"
+            );
+            if slot < 2 {
+                ensure!(text.contains(&format!("worker {slot} lost request stream after map 0")));
+                wins += 1;
+            }
+        } else if denied {
             ensure!(
                 text.lines().any(|l| l == "CM5_EXIT 2")
                     && text.contains(&format!("\"started_epoch\":\"{FIRST}\""))
@@ -817,6 +865,26 @@ fn exercise(scenario: Scenario) -> Result<()> {
             "{}",
             json!({"reboot":id,"coordinator_contact":false,"records_unchanged":true})
         );
+    }
+    if binding {
+        let text = log(&run, "coordinator")?;
+        let starts = worker_starts(&store, &ids, FIRST)?;
+        ensure!(
+            wins == 2
+                && starts[..4].iter().all(|s| s.len() == 32)
+                && starts[4..].iter().all(String::is_empty)
+                && text.contains("initial admission denied live=2 rejected=2 map=0")
+                && (0..6)
+                    .all(|slot| text.contains(&format!("joined {slot} after map 0")) == (slot < 2))
+                && !text.contains("CM5_POLICY")
+                && !text.contains("\"map\"")
+        );
+        start_records(&store, &ids[..4])?;
+        println!(
+            "{}",
+            json!({"starts":4,"tls_denials":2,"grant_denials":2,"joined":wins,"maps":0})
+        );
+        return Ok(());
     }
     ensure!(
         wins == ids.len() - usize::from(denied)

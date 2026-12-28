@@ -9,6 +9,7 @@
 #include <time.h>
 
 struct start_permit {
+  const char *coordinator;
   char job[JOB_TEXT_SIZE], epoch[33], endpoint[24];
   int directory;
 };
@@ -99,11 +100,17 @@ static void consume_start(const char *scope, const char *mode) {
   REQUIRE(req && resp);
   unsigned char nonce[16];
   REQUIRE(RAND_bytes(nonce, sizeof(nonce)) == 1);
+  char grant[128];
+  int size = permit.coordinator
+                 ? snprintf(grant, sizeof(grant), "worker-v2-%s-%s", permit.epoch,
+                            permit.coordinator)
+                 : snprintf(grant, sizeof(grant), "%s-%s", mode, permit.epoch);
+  REQUIRE(size > 0 && (size_t)size < sizeof(grant));
   fprintf(req,
-          "value(\"cm5/%s/grant\") = \"%s-%s\"\n"
+          "value(\"cm5/%s/grant\") = \"%s\"\n"
           "version(\"cm5/%s/start/%s\") = \"0\"\n\n"
           "put cm5/%s/start/%s ",
-          scope, mode, permit.epoch, scope, permit.epoch, scope, permit.epoch);
+          scope, grant, scope, permit.epoch, scope, permit.epoch);
   for (size_t i = 0; i < sizeof(nonce); ++i)
     fprintf(req, "%02x", (unsigned)nonce[i]);
   fprintf(req, "\n\nget cm5/%s/grant\n\n", scope);
@@ -112,7 +119,7 @@ static void consume_start(const char *scope, const char *mode) {
     sent = 0;
   bool finished = permit_finished(child, until);
   REQUIRE(!fcntl(out[0], F_SETFL, O_NONBLOCK));
-  char answer[192];
+  char answer[256];
   size_t n = fread(answer, 1, sizeof(answer), resp);
   int complete = feof(resp) && !ferror(resp);
   fclose(resp);
@@ -122,10 +129,9 @@ static void consume_start(const char *scope, const char *mode) {
     // other compare (unused start key) failed in that same transaction.
     // An incomplete response or a transport error cannot prove contention.
     if (sent && finished && complete && !strcmp(mode, "worker")) {
-      char denied[192];
+      char denied[sizeof(answer)];
       int len = snprintf(denied, sizeof(denied),
-                         "FAILURE\n\ncm5/%s/grant\nworker-%s\n", scope,
-                         permit.epoch);
+                         "FAILURE\n\ncm5/%s/grant\n%s\n", scope, grant);
       if (len > 0 && (size_t)len < sizeof(denied) && n == (size_t)len &&
           !memcmp(answer, denied, n)) {
         fprintf(stderr, "worker start already consumed\n");

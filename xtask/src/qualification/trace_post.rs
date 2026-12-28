@@ -57,6 +57,7 @@ pub(super) fn report(key: &TimingKey, ipc: &[u32]) -> Value {
 
 // Give a batch optimization every tick down to one, even time spent
 // off CPU. This lower bound cannot identify a source of real savings.
+#[cfg(test)]
 pub(super) fn batch_report(key: &TimingKey) -> Value {
     let [(plain, direct), (control, batch)] = key;
     let batch_cut = minimum(control, batch, &[1; 100], 64);

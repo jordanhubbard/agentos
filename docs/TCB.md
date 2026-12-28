@@ -3569,6 +3569,14 @@ supervisor launch under a leaf certificate across cooperating clients.
 It does not bind a particular job, attest a device or revoke running
 work. Membership and map policy checks still apply.
 
+The [v2 worker marker](qualification/dec28/cm5-bind/) adds the
+coordinator leaf fingerprint to the issuer comparison and worker TLS
+verification. A valid certificate under the same CA and role cannot
+substitute for the enrolled leaf. The launcher must enforce v2 and
+protect the policy directory. The pin cannot distinguish processes
+sharing that certificate and key, restrict the coordinator to a single
+job, or contain a compromised supervisor with direct credential access.
+
 The [worker race harness](qualification/dec28/cm5-worker-race/)
 deliberately makes two copies of a disposable identity. Its test TCB
 includes the host, KVM, QEMU, guest Linux kernels, initramfs builder,

@@ -1073,6 +1073,36 @@ and credentials are separate. Use updated binaries and new workload
 pins throughout. Keep the launcher, policy state, credentials and client
 executable under operator control.
 
+### Coordinator-bound starts (v2)
+
+Use v2 for the six-worker Linux fleet. Each supervisor verifies the
+coordinator leaf selected by the issuer. The two-kernel race and
+legacy host scenarios below retain v1 for compatibility.
+
+1. Use the v1 provisioning steps below with these two substitutions.
+   Replace the v1 marker with `$CM5_CRL_STATE/worker.quorum.v2`.
+   Write exactly two lines, ID followed by SERVER, each terminated
+   by LF. SERVER is the 64 lowercase hexadecimal digits of SHA-256
+   over the coordinator's DER leaf. Obtain both certificates from
+   the trusted enrollment records. Never enroll from the live peer.
+2. Set the value at `cm5/worker/ID/grant` to
+   `worker-v2-EPOCH-SERVER` without a newline. Keep the local permit
+   file and etcd permissions unchanged. Both versions compare and
+   consume the same worker start key for a given epoch.
+3. Check the [coordinator binding run](../../docs/qualification/dec28/cm5-bind/)
+   with `make GUEST_OS=none qualification-cm5-fleet-binding CM5_LAB="$(mktemp -d)"`.
+
+The worker compares the full grant in etcd before probing. A subsequent
+TLS pin mismatch spends the grant and prevents a worker hello. The
+coordinator must still satisfy the existing CA, name, role, independent
+key and revocation checks. A renewed certificate changes SERVER even if
+its key stays the same. For rotation or downgrade, fence the old worker,
+retain its revocation history, provision a single matching marker under
+the updated trusted launcher, refresh binary pins and issue a fresh
+epoch. Do not run old binaries against v2 state. They cannot enforce it.
+
+### Legacy enrollment (v1)
+
 1. Fence prior users of the certificate and device. Provision a new
    persistent worker directory as above. Let ID be the 64 lowercase hex
    digits of SHA-256 over the DER encoding of the worker leaf. Write
@@ -1098,8 +1128,8 @@ executable under operator control.
 The supervisor checks policy, consumes the grant atomically if it is
 current and unused, then probes and connects. A failed probe or failed
 connection can therefore spend a grant. The local certificate claim
-and directory lock still apply. A grant does not select a coordinator
-or constrain the number of tiles in a session.
+and directory lock still apply. A v1 grant does not select a coordinator.
+Neither profile limits the number of tiles in a session.
 
 Both worker and coordinator enforce a ten-second monotonic client
 deadline. The supervisor kills and reaps a stalled client and rejects
