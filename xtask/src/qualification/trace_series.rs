@@ -1260,6 +1260,34 @@ mod tests {
             Ok(row["authority_verified"] == true)
         };
         assert!(check(raw)?);
+        // Preserve every line and the launcher verdict. Move individual
+        // receipts across the operation they are supposed to confirm.
+        let mut accepted = Vec::new();
+        let swap = |a: &str, b: &str| {
+            raw.replacen(a, "SWAP_RECEIPT", 1)
+                .replacen(b, a, 1)
+                .replacen("SWAP_RECEIPT", b, 1)
+        };
+        let [peer, reclaimed, empty, validated, installed, entry, ledger] = *CHILD_AUTHORITY;
+        for (a, b) in [
+            (peer, reclaimed),
+            (reclaimed, empty),
+            (empty, installed),
+            (installed, GIFT_WITHDRAWN),
+            (GIFT_WITHDRAWN, validated),
+            (validated, entry),
+            (entry, ledger),
+            (installed, WITHHELD_READ_FAULT),
+        ] {
+            if check(&swap(a, b))? {
+                accepted.push((a, b));
+            }
+        }
+        ensure!(
+            accepted.is_empty(),
+            "accepted {} receipt inversions: {accepted:?}",
+            accepted.len()
+        );
         for marker in CHILD_AUTHORITY
             .iter()
             .copied()
