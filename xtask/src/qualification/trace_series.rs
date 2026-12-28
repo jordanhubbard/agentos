@@ -409,6 +409,12 @@ fn direct_failure(log: &str) -> Option<Value> {
 fn drain_failure(log: &str) -> Option<(u32, String, Option<Value>)> {
     let serial = failure_serial(log, DRAIN_FAILURE)?;
     let prefix = collector_prefix(serial, DRAIN_FAILURE).ok()?;
+    if ["batch overrun", "peer overrun", "peer-phases"]
+        .iter()
+        .any(|marker| log.contains(marker))
+    {
+        return None;
+    }
     let last = prefix.before_failure.div_ceil(2) as u32;
     // Historical failures did not include a breakdown. Never attribute
     // timings from a wrapper or a second, contradictory failure.
@@ -430,7 +436,8 @@ fn drain_failure(log: &str) -> Option<(u32, String, Option<Value>)> {
         .try_into()
         .ok()?;
     let hz = 62_500_000;
-    if !prefix.matches_generation(generation)
+    if raw != format!("{generation} {direct} {control} {batch} {total}")
+        || !prefix.matches_generation(generation)
         || !(1..hz).contains(&direct)
         || !(1..hz).contains(&control)
         || batch == 0
@@ -457,11 +464,21 @@ fn drain_failure(log: &str) -> Option<(u32, String, Option<Value>)> {
             .ok()?;
         let wait = batch.checked_sub(work)?.checked_sub(signal)?;
         let resumed = total - wait;
-        if id != generation
+        if fields != format!("{id} {work} {signal} {yields} {expired}")
+            || id != generation
             || (expired != 0 && !(hz.max(resumed)..=total).contains(&expired))
             || (yields > 0 && resumed >= hz)
         {
             return None;
+        }
+        // With no expired poll the producer observed tail == head.
+        // The collector issues both serial writes before releasing tail.
+        // A real polling timeout can still have either line in flight.
+        if expired == 0 {
+            let (before, _) = prior.split_once("peer-cutoff ")?;
+            if super::super::collector_records(before).count() != 2 * generation as usize {
+                return None;
+            }
         }
         let wake = resumed - signal;
         breakdown = Some(json!({
@@ -1899,6 +1916,60 @@ mod tests {
         assert_eq!(crossing(hz - 1, hz, hz), "before_signal");
         assert_eq!(crossing(1, hz - 1, hz), "signal");
         assert_eq!(crossing(1, 2, hz - 1), "after_signal");
+        Ok(())
+    }
+
+    #[test]
+    fn completed_poll_requires_delivery_before_cutoff() -> Result<()> {
+        use flate2::read::GzDecoder;
+        use std::io::Read;
+        let file = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../docs/qualification/dec27/live-source35/gate-first.log.gz");
+        let mut gate = String::new();
+        GzDecoder::new(File::open(file)?).read_to_string(&mut gate)?;
+        // The gate contains other QEMU launches. Isolate only its last boot.
+        let start = gate
+            .rfind("=== Serial output ===\n")
+            .context("missing serial")?;
+        let raw = &gate[start..];
+        let (generation, _, detail) = drain_failure(raw).context("original cutoff")?;
+        assert_eq!(generation, 56);
+        assert_eq!(detail.unwrap()["first_expired_boundary"], "before_signal");
+        let batch = raw
+            .lines()
+            .find(|l| l.contains(" batch 056 "))
+            .context("batch")?;
+        let missing = raw.replace(&format!("{batch}\n"), "");
+        assert!(
+            drain_failure(&missing).is_none(),
+            "missing acknowledged batch"
+        );
+        let late = missing.replacen(DRAIN_FAILURE, &format!("{batch}\n{DRAIN_FAILURE}"), 1);
+        assert!(drain_failure(&late).is_none(), "batch after cutoff");
+        for replacement in [
+            "peer-cutoff 056 ",
+            "batch overrun\npeer-cutoff 56 ",
+            "peer overrun\npeer-cutoff 56 ",
+        ] {
+            assert!(drain_failure(&raw.replace("peer-cutoff 56 ", replacement)).is_none());
+        }
+        assert!(drain_failure(&raw.replace("peer-expired 56 ", "peer-expired +56 ")).is_none());
+
+        // This separate boot expired inside the loop. A pending final
+        // record is possible even though the original log contains it.
+        let file = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../docs/qualification/dec27/live-source35/serial-repeat.log.gz");
+        let mut repeat = String::new();
+        GzDecoder::new(File::open(file)?).read_to_string(&mut repeat)?;
+        let batch = repeat
+            .lines()
+            .find(|l| l.contains(" batch 096 "))
+            .context("repeat batch")?;
+        let pending = repeat.replace(&format!("{batch}\n"), "");
+        for log in [&repeat, &pending] {
+            let (_, _, timing) = drain_failure(log).context("expired inside poll")?;
+            assert_eq!(timing.unwrap()["first_expired_boundary"], "after_signal");
+        }
         Ok(())
     }
 
