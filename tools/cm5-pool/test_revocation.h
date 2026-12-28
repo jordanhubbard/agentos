@@ -38,10 +38,12 @@ static void crl_case(const char *name, const char *initial,
   ASSERT(f && fscanf(f, "{\"port\":%5[0-9]", port) == 1 && !fclose(f));
   int worker = !strcmp(name, "crl-worker");
   int accept = acceptance_test();
+  int publish = !strncmp(name, "crl-publish-", 12);
   int resume = !strcmp(name, "crl-resume") || !strcmp(name, "crl-state-resume");
   int restore = !strcmp(name, "crl-restore") || !strcmp(name, "crl-local-live");
   int sync = !strncmp(name, "crl-sync-", 9);
-  int success = worker || resume || !strcmp(name, "crl-sync-valid") ||
+  int success = worker || resume || !strcmp(name, "crl-publish-refresh") ||
+                !strcmp(name, "crl-sync-valid") ||
                 !strcmp(name, "crl-sync-volatile") ||
                 !strcmp(name, "crl-sync-state-restart") ||
                 !strcmp(name, "crl-sync-state-recovered") ||
@@ -61,17 +63,23 @@ static void crl_case(const char *name, const char *initial,
     goto passed;
   }
   wait_for("joined 0 after map 0");
-  if (!worker && !accept && !restore)
+  if (!worker && !accept && !restore && !publish)
     install_list(update);
   for (unsigned i = 1; i < 6; ++i) {
     char id[] = "worker-0";
     id[7] += i;
     slots[i] = launch(id + 7, id, id + 7, NULL, shader);
   }
-  if (worker || accept || restore) {
+  if (worker || accept || restore || publish) {
     pid_t pid = pids[worker ? slots[0] : server];
     int status;
     ASSERT(waitpid(pid, &status, WUNTRACED) == pid && WIFSTOPPED(status));
+    if (publish) {
+      unsigned prior = strcmp(name, "crl-publish-cpu") != 0;
+      ASSERT(matches(prior ? "paused before map publication 2 tiles 6"
+                           : "paused before map publication 1 tiles 6") == 1);
+      ASSERT(matches("\"map\":") == prior && matches("\"verified\":true") == prior);
+    }
     install_list(update);
     ASSERT(!kill(pid, SIGCONT));
   }
@@ -116,6 +124,16 @@ static void crl_case(const char *name, const char *initial,
       ASSERT(occurrences("0", "policy rejected slot 0 map 1") == 1);
     if (!strcmp(name, "crl-sync-send-revoked"))
       ASSERT(occurrences("0", "local 17 received 21") == 1);
+    cleanup();
+  } else if (publish) {
+    unsigned prior = strcmp(name, "crl-publish-cpu") != 0;
+    ASSERT(matches("\"map\":") == prior && matches("\"verified\":true") == prior);
+    ASSERT(matches("revocation policy denied before publication") == 1);
+    ASSERT(matches("pending map output untouched") == 1);
+    if (!strcmp(name, "crl-publish-cached"))
+      ASSERT(matches("\"restored\":6,\"pending\":0") == 2);
+    if (!strcmp(name, "crl-publish-partial"))
+      ASSERT(matches("\"resume\":2,\"restored\":5,\"pending\":1") == 1);
     cleanup();
   } else if (restore) {
     ASSERT(matches("paused during restored tile verification") == 1);
@@ -289,6 +307,22 @@ static void test_external_state(void) {
 }
 
 static void test_revocation(void) {
+  crl_case("crl-publish-cpu", "current", "revoked");
+  crl_case("crl-publish-compute", "current", "revoked");
+  job_path("publication");
+  ASSERT(!mkdir(checkpoint, 0700));
+  crl_case("crl-publish-refresh", "current", "fresh");
+  ASSERT(copy_job("partial-publication") > 0);
+  char tile[4200];
+  ASSERT(snprintf(tile, sizeof(tile), "%s/map-2-offset-4.tile", checkpoint) <
+         (int)sizeof(tile));
+  ASSERT(!unlink(tile));
+  crl_case("crl-publish-partial", "fresh", "revoked");
+  job_path("publication");
+  crl_case("crl-publish-cached", "fresh", "revoked");
+  crl_case("crl-publish-rollback", "fresh", NULL);
+  ASSERT(matches("current->number >= saved.number") == 1);
+  checkpoint[0] = 0;
   crl_case("crl-sync-valid", "current", "fresh");
   crl_case("crl-sync-volatile", "current", "current");
   test_worker_state();

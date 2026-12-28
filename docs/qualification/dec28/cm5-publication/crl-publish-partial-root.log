@@ -1,0 +1,14 @@
+joined 0 after map 0
+joined 5 after map 0
+joined 2 after map 0
+joined 3 after map 0
+joined 4 after map 0
+joined 1 after map 0
+{"checkpoint_job":"187cb85aa3383729bdf2f0c3783c5ef30ecccc10dae2c466c15e06af257dfd7c"}
+{"resume":1,"restored":6,"pending":0}
+{"map":1,"tiles":6,"retries":0,"completed":[0,0,0,0,0,0]}
+{"stage":"cpu","generated":false,"words":24,"verified":true}
+{"resume":2,"restored":5,"pending":1}
+paused before map publication 2 tiles 6
+revocation policy denied before publication
+pending map output untouched

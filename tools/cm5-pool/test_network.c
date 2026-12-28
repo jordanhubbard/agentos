@@ -127,6 +127,12 @@ static unsigned launch(const char *label, const char *id, const char *slot,
     unsetenv("CM5_PAUSE_ACCEPTANCE");
     unsetenv("CM5_STOP_SEND");
     unsetenv("CM5_STOP_LAST");
+    unsetenv("CM5_STOP_MAP");
+    if (!slot && !strcmp(scenario, "publication-expiry"))
+      ASSERT(!setenv("CM5_STOP_MAP", "1", 1));
+    if (!slot && !strncmp(scenario, "crl-publish-", 12))
+      ASSERT(!setenv("CM5_STOP_MAP",
+                     !strcmp(scenario, "crl-publish-cpu") ? "1" : "2", 1));
     if (!slot && !strcmp(scenario, "deadline-send"))
       ASSERT(!setenv("CM5_STOP_SEND", "1", 1));
     if (!slot && (!strcmp(scenario, "deadline-accept") ||
@@ -351,7 +357,8 @@ static void run(const char *name, int rejoin, int stale) {
     int stopped = !strcmp(name, "paused-expiry");
     int acceptance = acceptance_test();
     int restore = !strcmp(name, "restore-expiry");
-    int pause = stopped || acceptance || restore;
+    int publish = !strcmp(name, "publication-expiry");
+    int pause = stopped || acceptance || restore || publish;
     ASSERT(getenv("CM5_TEST_END"));
     time_t end = atol(getenv("CM5_TEST_END"));
     workers[0] = launch("0", "worker-0", "0", name, shader);
@@ -383,6 +390,12 @@ static void run(const char *name, int rejoin, int stale) {
              matches("\"retries\":1,") == 1 && matches("\"verified\":true") == 9);
       for (int i = 1; i < 6; ++i)
         expect(workers[i], 0);
+    } else if (publish) {
+      ASSERT(matches("paused before map publication 1 tiles 6") == 1 &&
+             matches("credential expired before publication") == 1 &&
+             matches("pending map output untouched") == 1 &&
+             !matches("\"map\":") && !matches("\"verified\":"));
+      cleanup();
     } else if (restore) {
       ASSERT(matches("paused during restored tile verification") == 1 &&
              matches("credential expired before restore") == 1 &&
@@ -900,7 +913,7 @@ int main(int argc, char **argv) {
          (argc == 5 &&
           (!strcmp(argv[4], "expiry") || !strcmp(argv[4], "paused-expiry") ||
            !strcmp(argv[4], "acceptance-expiry") || !strcmp(argv[4], "issuer-expiry") ||
-           !strcmp(argv[4], "restore-expiry") ||
+           !strcmp(argv[4], "restore-expiry") || !strcmp(argv[4], "publication-expiry") ||
            !strcmp(argv[4], "revoke") || !strcmp(argv[4], "members") ||
            !strcmp(argv[4], "same-boot") || !strcmp(argv[4], "deadlines") ||
            !strcmp(argv[4], "buffers") || !strcmp(argv[4], "jobs") ||

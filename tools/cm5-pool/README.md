@@ -44,11 +44,23 @@ potentially out of order, including on restart. Its cost is part of the
 coordinator workload. A verifier that accepts everything provides no
 protection against incorrect computation.
 
-The TLS coordinator checks matched replies before copying output, saving
-a checkpoint or crediting a worker. Restore checks the file digest and
-then the computation in private scratch space. MPI rank zero checks
-local and remote results before copying them. A mismatch aborts the job.
-Discard partial output. Prior verified tiles may remain on disk. The
+The TLS coordinator checks matched replies before staging a tile, saving
+a checkpoint or crediting a worker. It keeps the whole map private until
+the [publication check](../../docs/qualification/dec28/cm5-publication/).
+After the last tile it checks its own certificate, every contributing
+worker's chain and the configured signed list policy. A disconnected
+worker that supplied an accepted tile still counts. A worker whose only
+tile failed can be replaced by an authorized retry. If any tile came
+from a checkpoint the check covers all six workers, since stored tiles
+do not record who produced them. Reserve four bytes per output word
+(up to 1,572,840 bytes) for the coordinator's staging array.
+
+Policy denial before publication terminates the job without copying
+the staged map into the caller array. The final copy is synchronous.
+It cannot protect concurrent readers, survive process loss atomically
+or recall output after a later policy change. Prior verified tiles may
+remain on disk. MPI rank zero checks local and remote results before
+copying individual tiles. Discard partial MPI output on failure. The
 examples retain whole-map checks to catch assembly errors. See the
 [corruption experiments](../../docs/qualification/dec26/cm5-verify/).
 
@@ -602,13 +614,13 @@ Use a fresh directory to restart from scratch. Preserve a rejected
 directory for diagnosis. Never share one across jobs or tenants.
 
 On a [checkpoint hit](../../docs/qualification/dec26/cm5-restore/) the
-coordinator checks all restored tiles in a private map buffer. Before
-copying any restored range it checks the coordinator certificate and all
+coordinator checks the digest and computation of restored tiles in the
+same private map buffer. Before scheduling missing tiles and again at
+publication it checks the coordinator certificate and all
 six admitted worker chains for expiry. With CM5_CRL it also checks all
 seven leaves against one signed list. A tile carries no worker identity,
 so even a disconnected member remains part of this decision. A failure
-stops recovery. Keep the checkpoint for investigation. Reserve four
-additional bytes per map word (at most 1,572,840 bytes) for staging.
+stops recovery. Keep the checkpoint for investigation.
 Policy changes after this decision cannot recall published results.
 
 The [checkpoint implementation](checkpoint.c) takes an exclusive advisory

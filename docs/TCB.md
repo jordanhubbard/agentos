@@ -3515,6 +3515,13 @@ local rollback protection. Policy file reads and checkpoint syncs can
 block the event loop. No kernel capability is minted or withdrawn by
 these credential checks.
 
+The hosted TLS coordinator [stages a complete map](qualification/dec28/cm5-publication/)
+until the final certificate and policy check. Fresh maps use the retained
+chains of all contributors. Maps containing restored tiles require the
+whole roster. The coordinator, its process memory, verifier callback and
+checkpoint storage remain trusted. Approval precedes a synchronous copy.
+It cannot fence other machines or retract previously persisted tiles.
+
 The [version 3 pool protocol](qualification/dec26/cm5-sync/) gives the
 coordinator authority to deliver an additional signed list to each
 connected worker before a map. It has no file-write authority on the

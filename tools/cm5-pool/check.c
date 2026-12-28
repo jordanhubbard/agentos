@@ -4,6 +4,15 @@
 #ifdef CM5_POOL_TEST
 #include <signal.h>
 static uint32_t arena[72];
+static const uint32_t *pending;
+static void check_pending(void) {
+  if (!pending)
+    return;
+  for (unsigned i = 0; i < 24; ++i)
+    if (pending[i] != UINT32_MAX)
+      return;
+  fprintf(stderr, "pending map output untouched\n");
+}
 static void check_unpublished(void) {
   for (unsigned i = 0; i < 24; ++i)
     if (arena[i] != 0)
@@ -85,8 +94,21 @@ int pool_main(void) {
       input[0] ^= 1;
 #endif
     for (unsigned step = 0; step < 3; ++step) {
+#ifdef CM5_POOL_TEST
+      const char *stop = getenv("CM5_STOP_MAP");
+      if (!j && stop && step + 1 == strtoul(stop, NULL, 10)) {
+        for (unsigned i = 0; i < n; ++i)
+          output[i] = UINT32_MAX;
+        pending = output;
+        if (atexit(check_pending))
+          return 1;
+      }
+#endif
       pool_map(step == 0 ? CPU_ONLY : CPU_THEN_COMPUTE,
                step == 2 ? NULL : input, output, n);
+#ifdef CM5_POOL_TEST
+      pending = NULL;
+#endif
       if (getenv("CM5_FAULT_RESULT") && step == 1)
         output[n - 1] ^= 1;
       int ok = 1;

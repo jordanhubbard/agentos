@@ -973,7 +973,7 @@ $(CM5_NET_TESTS): build-cm5-network
 			cat "$$CM5_TEST_LAB/quorum.log"; grep -Fq "test result: ok. 1 passed; 0 failed" "$$CM5_TEST_LAB/quorum.log"; \
 		else timeout -k 5 165 ./test-network ./pool-net-inject ./affine.spv "$$keys" revoke; fi; \
 	elif test "$@" = test-cm5-expiry; then \
-		dir="$$keys/worker-0"; for mode in expiry paused-expiry acceptance-expiry restore-expiry issuer-expiry; do \
+		dir="$$keys/worker-0"; for mode in expiry paused-expiry acceptance-expiry publication-expiry restore-expiry issuer-expiry; do \
 			end=$$(date -u -d '+7 seconds' +%s); \
 			until_date=$$(date -u -d "@$$end" +%Y%m%d%H%M%SZ); \
 			set -- -not_after "$$until_date"; \
