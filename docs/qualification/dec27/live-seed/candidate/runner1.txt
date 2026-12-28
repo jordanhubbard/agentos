@@ -1,0 +1,2 @@
+     Running `_build/cargo/debug/xtask qualify cluster-remote-fence`
+     Running `_build/cargo/debug/xtask qualify checkpoint-fp-move`
