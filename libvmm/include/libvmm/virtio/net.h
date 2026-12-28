@@ -226,6 +226,9 @@ struct virtio_net_device {
     seL4_CPtr tx_cap;
     seL4_CPtr rx_cap;
     bool quiesced;
+    /* Opt in only when the backend wakes us on TX buffer return. */
+    bool tx_backpressure;
+    bool tx_pending;
 };
 
 bool virtio_mmio_net_init(struct virtio_net_device *dev,
@@ -241,6 +244,7 @@ bool virtio_mmio_net_init(struct virtio_net_device *dev,
                           uint8_t mac[VIRTIO_NET_CONFIG_MAC_SZ]);
 
 bool virtio_net_handle_rx(struct virtio_net_device *dev);
+bool virtio_net_handle_tx(struct virtio_net_device *state);
 
 /* Call after vCPUs stop and the current device callback returns. TX copies
  * are complete before notification returns; RX holds no guest reference

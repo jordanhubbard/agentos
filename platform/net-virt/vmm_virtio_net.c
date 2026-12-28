@@ -48,6 +48,7 @@ static uint32_t                 g_rx_events;
 static uintptr_t                g_guest_base;
 static unsigned                 g_virq;
 static bool                     g_tx_consumed;
+static bool                     g_tx_retry_logged;
 static bool                     g_quiesced;
 static uint8_t                  g_host_mac[6];
 static uint32_t                 g_client_id;
@@ -219,6 +220,15 @@ static void net_virt_service(void)
     }
     net_link_service();
 
+    if (g_aos_net.tx_pending && !net_queue_empty_free(&g_tx)) {
+        uint16_t before = g_aos_net.vqs[VIRTIO_NET_TX_VIRTQ].last_idx;
+        (void)virtio_net_handle_tx(&g_aos_net);
+        if (!g_tx_retry_logged && g_aos_net.vqs[VIRTIO_NET_TX_VIRTQ].last_idx != before) {
+            g_tx_retry_logged = true;
+            LOG_VMM("emulated virtio-net: TX resumed after buffer return\n");
+        }
+    }
+
     /* Dropped packets also return backend buffers. Preserve the wake path
      * independently of how many guest descriptor chains were completed. */
     const bool had_rx = !net_queue_empty_active(&g_rx);
@@ -343,6 +353,8 @@ bool aos_vmm_virtio_net_init_at(uint32_t client_id, uintptr_t guest_base,
     }
 
     net_link_init(region, client_id);
+    net_cancel_signal_free(&g_tx);
+    g_aos_net.tx_backpressure = true;
     g_aos_net_ready = 1;
     g_guest_base = guest_base;
     g_virq = virq;
@@ -382,6 +394,7 @@ bool aos_vmm_virtio_net_adopt(uint32_t client_id, void *shared_region,
     g_tx_kicked = 0;
     g_rx_events = 0;
     g_tx_consumed = false;
+    g_tx_retry_logged = false;
     g_net_virt_hw = attachment->hw_state;
     g_generation = attachment->generation;
     for (unsigned i = 0; i < sizeof(g_host_mac); i++) g_host_mac[i] = attachment->mac[i];
@@ -397,6 +410,8 @@ bool aos_vmm_virtio_net_adopt(uint32_t client_id, void *shared_region,
             g_virq, &g_rx, &g_tx, (uintptr_t)client.rx_data,
             (uintptr_t)client.tx_data, 0, 0, mac)) return false;
     net_link_init(shared_region, client_id);
+    net_cancel_signal_free(&g_tx);
+    g_aos_net.tx_backpressure = true;
     g_aos_net_ready = 1;
     g_quiesced = false;
     return true;
@@ -442,7 +457,8 @@ struct virtio_device *export_net(void)
 static bool net_cut_ready(void)
 {
     if (!g_aos_net_ready || !g_net_virt_attached || g_quiesced || !g_link_word ||
-        g_link_irq_pending || net_queue_length(g_tx.active) || net_queue_length(g_rx.active))
+        g_link_irq_pending || g_aos_net.tx_pending ||
+        net_queue_length(g_tx.active) || net_queue_length(g_rx.active))
         return false;
     uint32_t word = __atomic_load_n(g_link_word, __ATOMIC_SEQ_CST);
     return g_link_up == ((word & AOS_NET_LINK_VALID) ? !!(word & AOS_NET_LINK_UP) : 1u);

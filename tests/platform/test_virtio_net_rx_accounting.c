@@ -8,6 +8,7 @@
 
 static uint8_t guest[256], packet[32];
 static unsigned interrupts;
+void vmm_notify(seL4_CPtr cap) { (void)cap; assert(0); }
 static bool busy;
 static bool in_slot(int irq) { assert(irq == 52); return busy; }
 bool virq_inject(int irq) { assert(irq == 52); ++interrupts; return true; }
@@ -83,6 +84,45 @@ int main(void)
     assert(net_enqueue_active(&net.rx, buffer) == 0);
     net.quiesced = true;
     assert(aos_virtio_net_rx_completed(&net) == 0 && net_queue_length(active) == 1);
+
+    /* Two guest packets and a single backend buffer. Do not retire
+     * the second packet until net_virt has returned the first buffer. */
+    net.quiesced = false;
+    net.tx_backpressure = true;
+    net.tx_data = packet;
+    freeq->head = freeq->tail = active->head = active->tail = 0;
+    net_queue_init(&net.tx, freeq, active, 1);
+    net.vqs[1].virtq = *vq;
+    net.vqs[1].ready = true;
+    net.vqs[1].last_idx = vq->used->idx = UINT16_MAX;
+    vq->avail->idx = 1;
+    vq->avail->ring[7] = 0;
+    vq->avail->ring[0] = 1;
+    const size_t hdr = sizeof(struct virtio_net_hdr_mrg_rxbuf);
+    for (unsigned i = 0; i < 2; i++) {
+        vq->desc[i] = (struct virtq_desc){.addr=64*i, .len=hdr+1};
+        guest[64*i+hdr] = 42+i;
+    }
+    buffer = (net_buff_desc_t){0};
+    assert(net_enqueue_free(&net.tx, buffer) == 0);
+    assert(virtio_net_handle_tx(&net));
+    assert(net.tx_pending && net_require_signal_free(&net.tx));
+    assert(net.vqs[1].last_idx == 0 && vq->used->idx == 0 && packet[0] == 42);
+    assert(virtio_net_handle_tx(&net) && vq->used->idx == 0);
+    assert(net_dequeue_active(&net.tx, &buffer) == 0 && buffer.len == 1);
+    assert(virtio_net_handle_tx(&net) && net.tx_pending && packet[0] == 42);
+    assert(net_enqueue_free(&net.tx, buffer) == 0);
+    assert(virtio_net_handle_tx(&net));
+    assert(!net.tx_pending && !net_require_signal_free(&net.tx));
+    assert(net.vqs[1].last_idx == 1 && vq->used->idx == 1 && packet[0] == 43);
+    assert(net_dequeue_active(&net.tx, &buffer) == 0 && buffer.len == 1);
+    assert(virtio_net_handle_tx(&net) && net_queue_empty_active(&net.tx));
+    vq->avail->idx = 2;
+    assert(virtio_net_handle_tx(&net) && net.tx_pending);
+    virtio_net_quiesce(&net);
+    assert(!net.tx_pending && !net_require_signal_free(&net.tx));
+    assert(!virtio_net_handle_tx(&net) && vq->used->idx == 1);
+    puts("PASS: TX backpressure preserves ordering across wrap, retry and quiesce");
     free(vq->desc); free(vq->avail); free(vq->used); free(freeq); free(active);
     puts("PASS: RX accounting counts published guest chains, excludes backlog/drops and handles wrap");
 }

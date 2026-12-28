@@ -1079,7 +1079,11 @@ is one `NET_VIRT_OP_ATTACH` Call per client; after that the VMM only
 signals `net_virt`'s bound notification when `tx_active` is non-empty (and
 `net_virt` asked for kicks through the sDDF `consumer_signalled` flag), and
 `net_virt` signals the owning VMM's bound notification when it fills
-`rx_active`. Root grants send-only notification capabilities in both
+`rx_active` or returns requested `tx_free` buffers. On TX exhaustion the
+VMM leaves the guest chain outstanding, requests a free-buffer wake and
+rechecks the queue. A wake can service both directions. The local network
+export check rejects pending TX and quiescence cancels the retry before
+guest RAM retirement. Root grants send-only notification capabilities in both
 directions; pending wakeups survive until received. Guest wake badges may
 combine with the native-client badge and are handled before IPC tags.
 `net_virt` alone speaks `net_pd`'s RAW contract (`RAW_SEND` / `RAW_RECV`

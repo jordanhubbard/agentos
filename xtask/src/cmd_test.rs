@@ -2517,7 +2517,13 @@ pub fn run(args: &TestArgs) -> anyhow::Result<()> {
         scenario_plan.as_ref(),
         ssh_port,
         large_guest,
-        (args.guest_os == "both" || args.assert_desktop) && !args.keep_running,
+        (args.guest_os == "both"
+            || args.assert_desktop
+            || (args.board == "qemu_virt_aarch64"
+                && args.guest_os == "freebsd"
+                && args.assert_live
+                && std::env::var("AOS_FREEBSD_ECHO").as_deref() == Ok("1")))
+            && !args.keep_running,
         if args.assert_child_spawn {
             SerialMode::ChildProbe(&mut serial_pump)
         } else {

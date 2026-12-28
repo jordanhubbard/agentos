@@ -1,0 +1,4 @@
+GATEWAY {"arp":[{"at_us":1798462214194986,"request":true},{"at_us":1798462214194995,"request":false},{"at_us":1798462456249331,"request":true},{"at_us":1798462456249337,"request":false}],"console_id":58628,"received":2,"ssh":[{"guest_rtt_us":null,"observation":"no-uplink-request","reply_us":null,"seq":0,"tx_us":null},{"guest_rtt_us":153794,"observation":"received","reply_us":1798462487152263,"seq":1,"tx_us":1798462487152259},{"guest_rtt_us":1943,"observation":"received","reply_us":1798462488019233,"seq":2,"tx_us":1798462488019220}],"ssh_id":16645}
+Error: missing guest echo
+test record_gateway_echo ... FAILED
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1 filtered out; finished in 0.00s
