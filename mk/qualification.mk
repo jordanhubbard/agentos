@@ -978,8 +978,8 @@ build-cm5-network:
 	spirv-as --target-env vulkan1.1 tools/cm5-pool/affine.spvasm -o "$(CM5_SHADER)"
 	spirv-val --target-env vulkan1.1 "$(CM5_SHADER)"
 
-CM5_FLEET_VK := qualification-cm5-fleet-vulkan qualification-cm5-fleet-no-icd
-CM5_FLEET_TESTS := qualification-cm5-worker-fleet $(CM5_FLEET_VK)
+CM5_FLEET_VK := qualification-cm5-fleet-vulkan qualification-cm5-fleet-no-icd qualification-cm5-fleet-cut
+CM5_FLEET_TESTS := qualification-cm5-worker-fleet qualification-cm5-fleet-cpu-cut $(CM5_FLEET_VK)
 CM5_QUORUM_TESTS := qualification-cm5-quorum qualification-cm5-worker-race $(CM5_FLEET_TESTS)
 $(CM5_FLEET_TESTS): export CM5_FLEET_KERNEL = $(abspath $(CM5_ARM_KERNEL))
 $(CM5_FLEET_TESTS): export CM5_FLEET_LIBS = $(abspath $(CM5_ARM_SYSROOT))/usr/lib/aarch64-linux-gnu
@@ -1075,7 +1075,15 @@ $(CM5_NET_TESTS): build-cm5-network
 		if test -n "$(filter $@,$(CM5_QUORUM_TESTS))"; then \
 			cd "$(CURDIR)"; export CM5_KEYS="$$keys" CM5_TEST_LAB="$(abspath $(CM5_LAB))"; \
 			export CM5_TEST_CTL=$$(command -v etcdctl); \
-			case "$@" in qualification-cm5-worker-race) probe=worker_race::two_kernels;; qualification-cm5-worker-fleet) probe=worker_race::mixed_fleet;; qualification-cm5-fleet-vulkan) probe=worker_race::mixed_vulkan;; qualification-cm5-fleet-no-icd) probe=worker_race::missing_icd;; *) probe=single_start;; esac; \
+			case "$@" in \
+				qualification-cm5-worker-race) probe=worker_race::two_kernels;; \
+				qualification-cm5-worker-fleet) probe=worker_race::mixed_fleet;; \
+				qualification-cm5-fleet-vulkan) probe=worker_race::mixed_vulkan;; \
+				qualification-cm5-fleet-no-icd) probe=worker_race::missing_icd;; \
+				qualification-cm5-fleet-cut) probe=worker_race::cut_and_replay;; \
+				qualification-cm5-fleet-cpu-cut) probe=worker_race::cpu_cut_and_replay;; \
+				qualification-cm5-quorum) probe=single_start;; \
+				*) exit 1;; esac; \
 			timeout -k 10 240 cargo test -p xtask --lib -- --exact --ignored --nocapture "cmd_test::qualification::quorum::cm5::$$probe" >"$$CM5_TEST_LAB/quorum.log" 2>&1 || { cat "$$CM5_TEST_LAB/quorum.log"; exit 1; }; \
 			cat "$$CM5_TEST_LAB/quorum.log"; grep -Fq "test result: ok. 1 passed; 0 failed" "$$CM5_TEST_LAB/quorum.log"; \
 		else timeout -k 5 165 ./test-network ./pool-net-inject ./affine.spv "$$keys" revoke; fi; \
@@ -1150,6 +1158,7 @@ override CM5_FIELD_WIDTH := 64
 CM5_ARM_FLAGS += $(if $(CM5_ARM_FIELD),-DCM5_ARM_VULKAN -DCM5_FIELD_WIDTH=$(CM5_FIELD_WIDTH))
 CM5_ARM_FLAGS += $(if $(CM5_SEL4),-DCM5_SEL4) $(if $(CM5_SIX),-DCM5_SIX)
 CM5_ARM_FLAGS += $(if $(CM5_BOARD_LOSS),-DCM5_POOL_TEST -DCM5_BOARD_LOSS)
+qualification-cm5-fleet-cut qualification-cm5-fleet-cpu-cut: private CM5_ARM_FLAGS += -DCM5_POOL_TEST -DCM5_BOARD_LOSS
 CM5_ARM_FLAGS += $(if $(filter $(CM5_SIX_FIELD_TESTS),$(CM5_ARM_CASE)),-DCM5_POOL_TEST)
 CM5_ARM_FLAGS += $(if $(CM5_MIXED),-DCM5_MIXED)
 CM5_ARM_FLAGS += $(if $(filter capacity,$(CM5_ARM_CASE)),-DCM5_ARM_CAPACITY)
@@ -1170,6 +1179,32 @@ qualification-cm5-arm-vulkan:
 build-cm5-dispatch:
 	@mkdir -p "$(CM5_ARM_OUT)"
 	$(CC) -std=c11 -Wall -Wextra -Werror -O2 tools/cm5-pool/test_dispatch.c -o "$(CM5_ARM_OUT)/check-dispatch"
+
+.PHONY: qualification-cm5-fleet-cut-replay
+qualification-cm5-fleet-cut-replay: build-cm5-dispatch
+	@set -eu; checker="$(abspath $(CM5_ARM_OUT))/check-dispatch"; \
+	proof="$(CURDIR)/docs/qualification/dec28/cm5-fleet-cut"; \
+	tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; cd "$$tmp"; \
+	for log in arm0 x86-1 x86-2 arm3 arm4 x86-5 coordinator; do \
+		gzip -dc "$$proof/verified-$$log.log.gz" >"$$log.log"; \
+	done; \
+	"$$checker" fleet 2 timed; \
+	for fault in isa hold partial pending lost discard retry duplicate range; do \
+		case $$fault in \
+			isa) file=x86-2.log; edit='s/^CM5_ARCH x86_64/CM5_ARCH aarch64/';; \
+			hold) file=x86-2.log; edit='s/^CM5_WAIT_BOARD_LOSS/CM5_EXIT 0/';; \
+			partial) file=x86-2.log; edit='/^cut slot /d';; \
+			pending) file=coordinator.log; edit='s/16404 23/16404 22/';; \
+			lost) file=coordinator.log; edit='/^lost /d';; \
+			discard) file=coordinator.log; edit='s/discarded 16404/discarded 16403/';; \
+			retry) file=arm0.log; edit='/^CM5_RETRY /d';; \
+			duplicate) file=arm0.log; edit='/^CM5_RETRY /p';; \
+			range) file=arm0.log; edit='s/^CM5_DISPATCH 2 16384 8192 1/CM5_DISPATCH 2 8192 8192 1/';; \
+		esac; \
+		mv "$$file" original; sed "$$edit" original >"$$file"; \
+		if "$$checker" fleet 2 timed; then echo "accepted $$fault"; exit 1; fi; \
+		mv original "$$file"; echo "rejected $$fault"; \
+	done; "$$checker" fleet 2 timed
 
 .PHONY: qualification-cm5-fleet-replay
 qualification-cm5-fleet-replay: build-cm5-dispatch

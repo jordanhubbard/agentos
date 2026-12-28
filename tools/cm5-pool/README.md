@@ -1136,6 +1136,13 @@ same grant. See the [setup and traces](../../docs/qualification/dec28/cm5-fleet-
 The `qualification-cm5-fleet-replay` target checks the recorded
 dispatches and five corruptions without booting guests.
 
+Run `qualification-cm5-fleet-cut` for a lost x86 worker during the last
+Vulkan map and `qualification-cm5-fleet-cpu-cut` during CPU step five.
+Both kill a disposable QEMU instance and try its spent grant on reboot.
+The CPU case requires denial before distributing step six policy.
+`qualification-cm5-fleet-cut-replay` checks the recorded Vulkan dispatches
+and nine corruptions offline. See the [runbook and evidence](../../docs/qualification/dec28/cm5-fleet-cut/).
+
 ## One start per issuer epoch on Linux
 
 Use this optional profile when trusted coordinators with independent

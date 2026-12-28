@@ -9,6 +9,7 @@
 #include <sys/ioctl.h>
 #include <sys/mount.h>
 #include <sys/reboot.h>
+#include <sys/utsname.h>
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
@@ -76,6 +77,9 @@ int main(void) {
   FILE *f = fopen("/proc/sys/kernel/random/boot_id", "r");
   CHECK(f && fread(id, 1, 36, f) == 36 && !fclose(f));
   printf("CM5_BOOT %s\n", id);
+  struct utsname kernel;
+  CHECK(!uname(&kernel));
+  printf("CM5_ARCH %s\n", kernel.machine);
   char slot[2] = {0};
   f = fopen("/slot", "r");
   CHECK(f && fread(slot, 1, 1, f) == 1 && slot[0] >= '0' && slot[0] <= '5' &&
@@ -115,6 +119,11 @@ int main(void) {
   pid_t worker = fork();
   CHECK(worker >= 0);
   if (!worker) {
+#ifdef CM5_BOARD_LOSS
+    if (slot[0] == '2')
+      CHECK(!setenv("CM5_SUPERVISOR_FAULT",
+                    shader[0] == '/' ? "pause-compute" : "pause", 1));
+#endif
     CHECK(!setenv("CM5_CRL", "/current.der", 1) &&
           !setenv("CM5_CRL_STATE", "/state", 1) &&
           !setenv("CM5_CRL_SYNC", "1", 1) &&
@@ -124,6 +133,14 @@ int main(void) {
     halt(99);
   }
   int status;
-  CHECK(waitpid(worker, &status, 0) == worker && WIFEXITED(status));
+  CHECK(waitpid(worker, &status, WUNTRACED) == worker);
+#ifdef CM5_BOARD_LOSS
+  if (slot[0] == '2' && WIFSTOPPED(status) && WSTOPSIG(status) == SIGSTOP) {
+    puts("CM5_WAIT_BOARD_LOSS");
+    for (;;)
+      pause();
+  }
+#endif
+  CHECK(WIFEXITED(status));
   halt(WEXITSTATUS(status));
 }

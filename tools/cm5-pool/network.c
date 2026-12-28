@@ -278,6 +278,14 @@ struct list_ack {
 };
 _Static_assert(sizeof(struct list_ack) == 44, "policy acknowledgement layout");
 
+static void notify_incomplete_roster(void) {
+  // A relay may keep TCP open after exit. Send close_notify once per
+  // nonblocking socket. Never wait for a peer to respond.
+  for (unsigned i = 0; i < POOL_NODES; ++i)
+    if (peers[i].tls)
+      (void)SSL_shutdown(peers[i].tls);
+}
+
 static void distribute_list(void) {
   static unsigned char data[CRL_LIMIT];
 #ifdef CM5_ARM_SYNC
@@ -289,6 +297,17 @@ static void distribute_list(void) {
                     SSL_CTX_get0_certificate(context), members, POOL_NODES,
                     data, size, &latest));
   struct crl_revision snapshot = latest;
+  // Keep authenticated revision advancement above, even on denial.
+  // A missing slot is already known after the rejoin window. Do not
+  // start delivering a new map's policy to just the earlier slots.
+  for (unsigned i = 0; i < POOL_NODES; ++i) {
+    if (!peers[i].tls) {
+      fprintf(stderr, "policy distribution denied map %u missing slot %u\n",
+              generation, i);
+      notify_incomplete_roster();
+      exit(2);
+    }
+  }
 #ifdef CM5_POOL_TEST
   // Exercise worker verification against a sender that substitutes
   // another file on the authenticated channel.
@@ -670,12 +689,7 @@ static void join_workers(bool initial) {
   if (initial && live != POOL_NODES) {
     fprintf(stderr, "initial admission denied live=%u rejected=%u map=%u\n",
             live, rejected, generation);
-    // A relay can keep TCP open after the coordinator exits. Send a TLS
-    // close_notify to idle workers so they can fail the pending read now.
-    // These sockets are nonblocking. Never wait for a peer to respond.
-    for (unsigned i = 0; i < POOL_NODES; ++i)
-      if (peers[i].tls)
-        (void)SSL_shutdown(peers[i].tls);
+    notify_incomplete_roster();
   }
   if (live != POOL_NODES)
     CHECK(!initial && live >= POOL_NODES - 1);

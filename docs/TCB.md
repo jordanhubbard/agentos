@@ -3588,6 +3588,13 @@ supplied by the trusted initramfs builder. Binary pins rely on
 cooperative worker reporting. A hostile guest can lie about its
 binary or copy credentials. The single host can inspect every key.
 
+The [worker loss harness](qualification/dec28/cm5-fleet-cut/) controls the
+VM processes, serial logs and network relays. Its partial reply hook belongs
+to the test build. Killing a local process establishes termination only
+for that VM. A spent grant prevents another cooperative start but cannot
+fence a running partitioned worker. Require independent fencing before
+provisioning a replacement. Retry is limited to pure computation.
+
 The [Vulkan variant](qualification/dec28/cm5-fleet-vulkan/) also trusts
 the lab shader build, guest Vulkan loader, Mesa lavapipe, LLVM and
 serial dispatch checker. The coordinator compares the returned field

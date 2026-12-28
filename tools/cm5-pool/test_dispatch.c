@@ -47,7 +47,8 @@ enum { STEPS = sizeof(steps) / sizeof(steps[0]) };
 
 int main(int argc, char **argv) {
   bool timed = argc == 4 && !strcmp(argv[3], "timed");
-  bool fleet = timed && !strcmp(argv[1], "fleet") && !strcmp(argv[2], "0");
+  bool cut = timed && !strcmp(argv[1], "fleet") && !strcmp(argv[2], "2");
+  bool fleet = cut || (timed && !strcmp(argv[1], "fleet") && !strcmp(argv[2], "0"));
   CHECK((argc == 3 || timed) &&
         (fleet || !strcmp(argv[1], "arm") || !strcmp(argv[1], "mixed")));
   bool late = !strcmp(argv[2], "late");
@@ -55,12 +56,17 @@ int main(int argc, char **argv) {
   unsigned lost = late ? 2 : argv[2][0] - '0'; // slot with no credit
   bool mixed = !strcmp(argv[1], "mixed");
   bool seen[TILES] = {false}, retry = false, credited = false;
+  unsigned loss_step = 0;
+  bool partial = false, retried = false;
   unsigned counts[WORKERS] = {0};
   for (unsigned slot = 0; slot <= WORKERS; ++slot) {
     if (fleet) {
       const char *names[] = {"arm0", "x86-1", "arm2", "x86-3",
                              "arm4", "x86-5", "coordinator"};
-      snprintf(file, sizeof(file), "%s.log", names[slot]);
+      const char *name = names[slot];
+      if (cut && (slot == 2 || slot == 3))
+        name = slot == 2 ? "x86-2" : "arm3";
+      snprintf(file, sizeof(file), "%s.log", name);
     } else
       snprintf(file, sizeof(file), "%u.log", slot);
     row = 0;
@@ -68,6 +74,7 @@ int main(int argc, char **argv) {
     CHECK(f);
     unsigned probes = 0, expected = (slot || fleet) ? 1 : (mixed ? 3 : 2);
     unsigned step = 0;
+    bool arch = false;
     unsigned long long last = 0;
     bool stopped = false, expired = false, discarded = false;
     char line[1024];
@@ -78,7 +85,13 @@ int main(int argc, char **argv) {
       line[--n] = 0;
       if (n && line[n - 1] == '\r')
         line[--n] = 0;
-      if (timed && prefix(line, "CM5_PROBE_")) {
+      if (cut && prefix(line, "CM5_ARCH")) {
+        bool arm = slot == 0 || slot == 3 || slot == 4;
+        CHECK(slot < WORKERS && !arch && !probes && !step &&
+              !strcmp(line, arm ? "CM5_ARCH aarch64" : "CM5_ARCH x86_64"));
+        arch = true;
+      } else if (timed && prefix(line, "CM5_PROBE_")) {
+        CHECK(!cut || arch);
         CHECK(slot < WORKERS && !stopped && !counts[slot]);
         if (step == STEPS + 1) {
           const char *tag = "CM5_PROBE_REAP_MS ";
@@ -119,6 +132,22 @@ int main(int argc, char **argv) {
           seen[tile] = true;
         }
         ++counts[slot];
+      } else if (cut && prefix(line, "cut slot ")) {
+        CHECK(slot == 2 && !partial && !stopped && counts[slot] == 1 &&
+              !strcmp(line, "cut slot 2 map 2 offset 16384 after 16384 of 32768 bytes"));
+        partial = true;
+      } else if (cut && prefix(line, "CM5_RETRY")) {
+        CHECK(slot == 0 && retry && !retried && !stopped &&
+              !strcmp(line, "CM5_RETRY 0 2 16384 8192"));
+        retried = true;
+      } else if (cut && (prefix(line, "CM5_PENDING") ||
+                         prefix(line, "discarded ") || prefix(line, "lost "))) {
+        const char *sequence[] = {"CM5_PENDING 2 2 16384 16404 23",
+                                  "discarded 16404 partial bytes at 23 completed tiles",
+                                  "lost 2 map 2 offset 16384"};
+        CHECK(slot == WORKERS && !credited && loss_step < 3 &&
+              !strcmp(line, sequence[loss_step]));
+        ++loss_step;
       } else if (prefix(line, "reaped expired ")) {
         const char tag[] = "reaped expired tile after ";
         CHECK(late && slot == 2 && counts[slot] == 1 && !stopped && !expired);
@@ -141,6 +170,7 @@ int main(int argc, char **argv) {
                  prefix(line, "CM5_WAIT_BOARD_LOSS")) {
         CHECK(!stopped && (!fleet || slot < WORKERS));
         bool held = !late && lost == 2 && slot == 2;
+        CHECK(!cut || !held || partial);
         CHECK(discarded == (late && slot == 2));
         CHECK(!strcmp(line, held ? "CM5_WAIT_BOARD_LOSS" : "CM5_EXIT 0"));
         stopped = true;
@@ -168,6 +198,7 @@ int main(int argc, char **argv) {
   for (unsigned i = 0; i < TILES; ++i)
     CHECK(seen[i]);
   CHECK(credited && retry == (lost != 0));
+  CHECK(!cut || (partial && retried && loss_step == 3));
   printf("{\"dispatches\":%u,\"credited\":24,\"matched\":true}\n",
          TILES + retry);
 }
