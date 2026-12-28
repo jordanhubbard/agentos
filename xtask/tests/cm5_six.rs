@@ -534,17 +534,7 @@ fn replay_denial_pair() -> Result<()> {
     Ok(())
 }
 
-fn damaged(logs: &[String]) -> Result<()> {
-    let root = &logs[6];
-    let bad = "invalid result slot 2 map 2 offset 16384 attempt 0";
-    ensure!(one(root, "invalid result")? == bad);
-    ensure!(
-        root.lines()
-            .filter(|s| s.trim_start().starts_with('{'))
-            .count()
-            == 3
-    );
-    let mut records = root.lines().skip_while(|s| *s != "CM5_LINKS_READY").skip(1);
+fn cpu_field<'a>(records: &mut impl Iterator<Item = &'a str>) -> Result<()> {
     ensure!(records.next() == Some(r#"{"port":5306}"#));
     let admission: Vec<_> = records.by_ref().take(8).collect();
     ensure!(admission
@@ -564,6 +554,21 @@ fn damaged(logs: &[String]) -> Result<()> {
     ensure!(
         row == json!({"field":"mandelbrot","stage":"cpu","pixels":196608,"capped":44979,"errors":0,"verified":true})
     );
+    Ok(())
+}
+
+fn damaged(logs: &[String]) -> Result<()> {
+    let root = &logs[6];
+    let bad = "invalid result slot 2 map 2 offset 16384 attempt 0";
+    ensure!(one(root, "invalid result")? == bad);
+    ensure!(
+        root.lines()
+            .filter(|s| s.trim_start().starts_with('{'))
+            .count()
+            == 3
+    );
+    let mut records = root.lines().skip_while(|s| *s != "CM5_LINKS_READY").skip(1);
+    cpu_field(&mut records)?;
     ensure!(records.next() == Some(bad) && records.next() == Some("CM5_EXIT 2"));
     ensure!(records
         .next()
@@ -1183,5 +1188,171 @@ fn replay_disk() -> Result<()> {
         }
     }
     ensure!(expected == [Some(pins[7]), Some(pins[9])] && hashes.next().is_none());
+    Ok(())
+}
+
+// Reconcile private staging with all six worker consoles, even on denial
+// where there must be no map-2 completion record.
+fn publication(logs: &[String], deny: bool) -> Result<()> {
+    ensure!(logs.len() == 7);
+    let mut remaining = (0..24)
+        .map(|i| format!("CM5_DISPATCH 2 {} 8192 0", i * 8192))
+        .collect::<BTreeSet<_>>();
+    let mut counts = [0usize; 6];
+    for (i, log) in logs.iter().enumerate() {
+        ensure!(log
+            .lines()
+            .filter(|s| s.starts_with("CM5_CRL"))
+            .eq(std::iter::repeat_n(
+                "CM5_CRL_ACCEPTED 16",
+                if i == 0 { 3 } else { 1 }
+            )));
+        ensure!(!log.contains("CM5_RETRY") && !log.contains("CM5_RETIRE"));
+        if i == 6 {
+            break;
+        }
+        ensure!(
+            !log.contains("CM5_PUBLISH")
+                && !log.contains("CM5_STAGED")
+                && !log.contains("CM5_UNTOUCHED")
+        );
+        ensure!(log.lines().filter(|s| s.starts_with("CM5_ATTEMPT")).eq([
+            "CM5_ATTEMPT wrong-program",
+            "CM5_ATTEMPT wrong-slot"
+        ]
+        .into_iter()
+        .take(if i == 0 { 2 } else { 0 })));
+        ensure!(log
+            .lines()
+            .filter(|s| s.starts_with("CM5_SHADER_READY"))
+            .eq(std::iter::repeat_n(
+                "CM5_SHADER_READY 65535",
+                if i == 0 { 2 } else { 1 }
+            )));
+        let mut rows = log
+            .lines()
+            .skip_while(|s| !s.starts_with("CM5_DISPATCH"))
+            .peekable();
+        while let Some(row) = rows.next_if(|s| s.starts_with("CM5_DISPATCH")) {
+            ensure!(remaining.remove(row));
+            counts[i] += 1;
+        }
+        ensure!(counts[i] > 0);
+        if deny {
+            ensure!(
+                rows.next() == Some(format!("worker {i} lost request stream after map 2").as_str())
+            );
+        }
+        ensure!(
+            rows.next() == Some(if deny { "CM5_EXIT 2" } else { "CM5_EXIT 0" })
+                && rows.next().is_none()
+        );
+    }
+    ensure!(remaining.is_empty());
+    let root = &logs[6];
+    one(root, "CM5_PUBLISH")?;
+    one(root, "CM5_STAGED")?;
+    ensure!(
+        root.lines()
+            .filter(|s| s.starts_with("CM5_UNTOUCHED"))
+            .count()
+            == usize::from(deny)
+    );
+    ensure!(!root.contains("CM5_DISPATCH"));
+    let mut rows = root.lines().skip_while(|s| *s != "CM5_LINKS_READY").skip(1);
+    ensure!(rows.next() == Some("CM5_CRL_ACCEPTED 16"));
+    cpu_field(&mut rows)?;
+    let credits = counts.map(|n| n.to_string()).join(" ");
+    ensure!(rows.next() == Some(format!("CM5_STAGED 2 24 {credits}").as_str()));
+    if deny {
+        ensure!(
+            root.lines()
+                .filter(|s| s.trim_start().starts_with('{'))
+                .count()
+                == 3
+        );
+        for expected in [
+            "CM5_PUBLISH denied 17",
+            "revocation policy denied before publication",
+            "CM5_UNTOUCHED 196608",
+            "CM5_EXIT 2",
+        ] {
+            ensure!(rows.next() == Some(expected), "missing {expected}");
+        }
+    } else {
+        check_job(logs, true, None, false)?;
+        ensure!(rows.next() == Some("CM5_PUBLISH allowed 17"));
+        let map: Value = serde_json::from_str(rows.next().context("compute map")?)?;
+        ensure!(map["completed"] == json!(counts));
+        ensure!(rows.next().context("compute field")?.starts_with('{'));
+        ensure!(rows.next().context("backend")?.starts_with('{'));
+        ensure!(rows.next() == Some("CM5_EXIT 0"));
+    }
+    ensure!(
+        rows.next()
+            .is_some_and(|s| s.starts_with('[') && s.ends_with("] reboot: Power down"))
+            && rows.next().is_none()
+    );
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires publication withdrawal captures"]
+fn replay_publish_deny() -> Result<()> {
+    let path = std::env::var("CM5_PUBLISH_CAPTURE")?;
+    let logs = read_consoles(Path::new(&path), false, 2, &mut BTreeSet::new())?;
+    publication(&logs, true)
+}
+
+#[test]
+#[ignore = "requires paired publication captures"]
+fn replay_publish_pair() -> Result<()> {
+    let root = std::path::PathBuf::from(std::env::var("CM5_SIX_CAPTURE")?);
+    let mut boots = BTreeSet::new();
+    for deny in [true, false] {
+        let dir = root.join(if deny {
+            "six-publish-deny"
+        } else {
+            "six-publish-allow"
+        });
+        let expected = if deny {
+            json!({"scenario":"six-publish-deny","boots":7,"admitted":6,"maps":1,"passed":true})
+        } else {
+            json!({"scenario":"arm-mandelbrot-six-publish-allow","boots":7,"workers":6,"passed":true})
+        };
+        ensure!(receipt(&dir, "result.json")? == expected);
+        let logs = read_consoles(&dir, false, if deny { 2 } else { 0 }, &mut boots)?;
+        publication(&logs, deny)?;
+        for (slot, from, to) in [
+            (0, "CM5_DISPATCH 2", "CM5_DISPATCH 1"),
+            (2, "CM5_CRL_ACCEPTED 16", "CM5_CRL_ACCEPTED 17"),
+            (6, "CM5_STAGED 2 24", "CM5_STAGED 2 23"),
+            (6, if deny { "denied 17" } else { "allowed 17" }, "stale 16"),
+            (
+                6,
+                "CM5_LINKS_READY",
+                "CM5_PUBLISH allowed 17\nCM5_LINKS_READY",
+            ),
+            (6, "CM5_STAGED 2 24 ", "CM5_STAGED 2 24 0 "),
+            (6, "CM5_PUBLISH", "{\"map\":2}\nCM5_PUBLISH"),
+            (
+                6,
+                if deny {
+                    "CM5_UNTOUCHED 196608"
+                } else {
+                    "CM5_EXIT 0"
+                },
+                "absent",
+            ),
+        ] {
+            let mut bad = logs.clone();
+            bad[slot] = bad[slot].replacen(from, to, 1);
+            ensure!(
+                bad[slot] != logs[slot] && publication(&bad, deny).is_err(),
+                "accepted {to}"
+            );
+        }
+    }
+    ensure!(boots.len() == 14);
     Ok(())
 }

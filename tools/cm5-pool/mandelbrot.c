@@ -40,6 +40,19 @@ int pool_verify(enum pool_stage stage, const uint32_t *input, uint32_t offset,
   return 1;
 }
 
+#ifdef CM5_ARM_PUBLISH
+#include <stdlib.h>
+static const uint32_t *pending;
+static void check_pending(void) {
+  if (!pending)
+    return;
+  for (unsigned i = 0; i < COUNT; ++i)
+    if (pending[i] != UINT32_MAX)
+      return;
+  printf("CM5_UNTOUCHED %u\n", (unsigned)COUNT);
+}
+#endif
+
 int pool_main(void) {
   static uint32_t offload[COUNT], result[COUNT];
   for (unsigned i = 0; i < COUNT; i++) {
@@ -50,8 +63,21 @@ int pool_main(void) {
       reference[192 * WIDTH + 341] != 128)
     return 1;
   for (unsigned gpu = 0; gpu < 2; gpu++) {
+#ifdef CM5_ARM_PUBLISH
+    // Both maps have identical pixels, so poison the previous CPU output.
+    if (gpu) {
+      for (unsigned i = 0; i < COUNT; ++i)
+        result[i] = UINT32_MAX;
+      pending = result;
+      if (atexit(check_pending))
+        return 1;
+    }
+#endif
     pool_map(gpu ? CPU_THEN_COMPUTE : CPU_ONLY, gpu ? offload : NULL, result,
              COUNT);
+#ifdef CM5_ARM_PUBLISH
+    pending = NULL;
+#endif
     unsigned errors = 0, capped = 0;
     for (unsigned i = 0; i < COUNT; i++) {
       errors += result[i] != reference[i];

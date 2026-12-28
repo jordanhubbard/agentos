@@ -1,0 +1,9 @@
+#516. Exercise publication after the last verified Vulkan result across
+six seL4 QEMU Arm boards and a seventh Linux coordinator. After CPU
+success and 24 fresh compute tiles, replace signed list 16 with 17.
+With worker 2 withdrawn, deny publication, keep all 196608 caller
+words untouched and stop all participants. With 2 retained, verify
+both maps. Require all six contributors, 24 distinct dispatches,
+wrong profile and slot denial, console evidence, 14 unique boots,
+identical executables and shader, normal shutdown and negative replay.
+No native accelerator, physical cluster or DMA claims.
