@@ -1354,8 +1354,11 @@ test-guest-scheduling-host:
 	@$(BUILD_TMP_DIR)/test_guest_scheduling_source50
 	@$(BUILD_TMP_DIR)/test_guest_scheduling_share45
 	@set -eu; log="$(BUILD_TMP_DIR)/guest-schedule-conflict.log"; \
-	for pair in 'SOURCE_SHARE45 SOURCE_VCPU50' 'SOURCE_SHARE45 SOURCE_SPLIT35' 'SOURCE_VCPU50 SOURCE_SPLIT35' 'SOURCE_REFILLS CM5_WORKER_SPLIT' 'SOURCE_REFILLS RECEIVER_REFILLS' \
-	            'SOURCE_REFILLS RECEIVER_SHORT_VCPU' 'CM5_WORKER_SPLIT RECEIVER_REFILLS'; do \
+	for pair in 'SOURCE_SHARE45 SOURCE_VCPU50' 'SOURCE_SHARE45 SOURCE_SPLIT35' 'SOURCE_VCPU50 SOURCE_SPLIT35' \
+	            'SOURCE_REFILLS CM5_WORKER_SPLIT' 'SOURCE_REFILLS RECEIVER_REFILLS' 'SOURCE_REFILLS RECEIVER_SHORT_VCPU' \
+	            'CM5_WORKER_SPLIT RECEIVER_REFILLS' 'CM5_WORKER_SPLIT RECEIVER_SHORT_VMM' 'CM5_WORKER_SPLIT SOURCE_BLOCK_TEST' \
+	            'SOURCE_REFILLS RECEIVER_SHORT_VMM' 'SOURCE_REFILLS RECEIVER_BLOCK50' 'SOURCE_BLOCK_TEST RECEIVER_GROUPS' \
+	            'SOURCE_BLOCK_TEST RECEIVER_NET_PERIOD_US' 'SOURCE_BLOCK_TEST RECEIVER_IO10'; do \
 		set -- $$pair; \
 		if $(CC) -DAGENTOS_$$1=1 -DAGENTOS_$$2=1 -std=c11 -fsyntax-only \
 		    -I tests/platform/scheduling-stubs -I platform/include -iquote kernel/agentos-root-task/include \
@@ -1363,6 +1366,10 @@ test-guest-scheduling-host:
 		grep -Fq 'Conflicting guest schedules' "$$log" || { cat "$$log"; exit 1; }; \
 		echo "PASS: rejected $$pair"; \
 	done
+	$(CC) -DAGENTOS_SOURCE_REFILLS=1 -DAGENTOS_SOURCE_BLOCK_TEST=1 -DAGENTOS_RECEIVER_GROUPS=4 \
+	    -std=c11 -Wall -Wextra -Werror -I tests/platform/scheduling-stubs -I platform/include \
+	    -iquote kernel/agentos-root-task/include tests/platform/test_guest_scheduling.c -o $(BUILD_TMP_DIR)/test_guest_scheduling_export
+	@$(BUILD_TMP_DIR)/test_guest_scheduling_export
 	$(CC) -DAGENTOS_RECEIVER_REFILLS=1 -std=c11 -Wall -Wextra -Werror -I tests/platform/scheduling-stubs -I platform/include -iquote kernel/agentos-root-task/include tests/platform/test_guest_scheduling.c -o $(BUILD_TMP_DIR)/test_guest_scheduling_refill
 	@$(BUILD_TMP_DIR)/test_guest_scheduling_refill
 	$(CC) -DAGENTOS_RECEIVER_REFILLS=1 -DAGENTOS_RECEIVER_GUEST40=1 -std=c11 -Wall -Wextra -Werror -I tests/platform/scheduling-stubs -I platform/include -iquote kernel/agentos-root-task/include tests/platform/test_guest_scheduling.c -o $(BUILD_TMP_DIR)/test_guest_scheduling_guest40

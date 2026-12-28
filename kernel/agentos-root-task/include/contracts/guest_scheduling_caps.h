@@ -27,9 +27,27 @@
 #define AOS_GUEST_SCHED_PRIORITY 150u
 /* Both scheduling authorities must reject mixed lab profiles, including
  * direct compiler overrides that bypass the board Makefile. */
-#if defined(AGENTOS_SOURCE_REFILLS) && (defined(AGENTOS_RECEIVER_REFILLS) || \
-    defined(AGENTOS_RECEIVER_SHORT_VCPU) || defined(AGENTOS_CM5_WORKER_SPLIT))
+#if defined(AGENTOS_CM5_WORKER_SPLIT) && (defined(AGENTOS_SOURCE_REFILLS) || \
+    defined(AGENTOS_SOURCE_BLOCK_TEST) || defined(AGENTOS_RECEIVER_GROUPS))
 #error Conflicting guest schedules
+#endif
+/* The exporter reuses the group selector for block services only.
+ * vm_manager receives guest flags without the root-only group selector. */
+#if defined(AGENTOS_SOURCE_REFILLS) || defined(AGENTOS_SOURCE_BLOCK_TEST)
+#if defined(AGENTOS_RECEIVER_GROUPS) && AGENTOS_RECEIVER_GROUPS != 4
+#error Conflicting guest schedules
+#endif
+#endif
+#if defined(AGENTOS_CM5_WORKER_SPLIT) || defined(AGENTOS_SOURCE_REFILLS) || \
+    defined(AGENTOS_SOURCE_BLOCK_TEST)
+#if defined(AGENTOS_RECEIVER_REFILLS) || defined(AGENTOS_RECEIVER_SHORT_VCPU) || \
+    defined(AGENTOS_RECEIVER_SHORT_VMM) || defined(AGENTOS_RECEIVER_GUEST40) || \
+    defined(AGENTOS_RECEIVER_GUEST10) || defined(AGENTOS_RECEIVER_BLOCK50) || \
+    defined(AGENTOS_RECEIVER_NET_PERIOD_US) || defined(AGENTOS_RECEIVER_IO10) || \
+    defined(AGENTOS_RECEIVER_PATH) || defined(AGENTOS_RECEIVER_RING) || \
+    defined(AGENTOS_RECEIVER_IPC)
+#error Conflicting guest schedules
+#endif
 #endif
 /* QEMU handoff lab only. Emit the effective constants in each scheduling
  * authority so the host can reject a stale or differently built peer. */

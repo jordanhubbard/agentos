@@ -1,0 +1,18 @@
+9bbebb1e1786a06530aa8b1b1ccf5c04a05d0ad3
+ ec86afdcd662b5976d11d4994acf1b11a2979882 vendor/microkit (ec86afd)
+ e60776acc31097ca063806c257f07a3ec05eacf8 vendor/sel4 (e60776a)
+23ffc4bc36bc9b837f3e5ca8e48f9c94a25a1210069529964709d29e12d29e00  Makefile
+e29199946bdcfe68f4d0c24f85ea360807c8fb4be85523e63ba446ff05c77b96  kernel/agentos-root-task/include/contracts/guest_scheduling_caps.h
+995f1b94a2f3df7d875581fbeea93e361b61a0f04a848e7fd15554be0338ce7f  tests/platform/test_guest_scheduling.c
+2c7d56b4300b0eca6dbb898b44efdd12302a0afd1a5753acd9d8a01c3ece8ca9  xtask/src/qualification/media.rs
+8d93cd5a2b86a7e89b67797137d08597bddab4b0cb5ac5c5f8bf00a2f8e50540  xtask/src/qualification/provision.rs
+33806e483005eed14d33fe3d5fdfa5e13348476d485cf8d71c26a22378d7fa8a  xtask/src/qualification/provision/efi.rs
+bc8fdb14bbcf0800d2cf583d59f68b601a28f7ef2fa09dd09784cec69c39f915  xtask/tests/management.rs
+Linux 7.0.0-48-generic x86_64 GNU/Linux
+rustc 1.98.0 (88d9e12ae 2026-08-18)
+clang version 23.0.0git (https://github.com/llvm/llvm-project.git f6e4e71fcdbff98cb060f87695c75f00b43bf918)
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+microkit-sdk-2.3.1-agentos-e60776ac-cr2-four-board
+aarch64-linux-gnu-gcc (Ubuntu 15.2.0-16ubuntu1) 15.2.0
+b03f559d7c9f21d2bf5fb1bc6e84da1e98345abe49f062a80d81255e73f280f8  /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/release09/current-efi/deps/gnu-efi_4.0.0.orig.tar.gz

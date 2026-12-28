@@ -1,0 +1,14 @@
+#591 #533 #534 #536 #543. Use private QEMU files only. Rebuild with
+the current scheduling and migration changes. Check pinned Pi inputs,
+conflicting and absent SDK, host schedule paths, PC99 optical/port/USB
+and tamper, Arm admission and paired disk identities. Check archive
+and partition hashes against enrollment. No physical media writes,
+new enrollment or public media. Rehearse the enrolled EFI writer and
+cold readback and test full administrative SSH across all four
+installer/runtime roles with key rejection and console loss accounting.
+Keep failures. Check changes against prior integration evidence.
+
+Follow-up found during inspection. Reject overlapping CM5 worker,
+export and receiver schedule flags in the shared header. Preserve
+the source's block-only group 4 and both slots for valid configurations.
+Rerun the scheduling checks and compare a second paired media build.

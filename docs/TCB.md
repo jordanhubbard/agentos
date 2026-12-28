@@ -765,6 +765,12 @@ check enforces this. A second guest could face substantial starvation
 and the new block service budgets may delay unrelated services.
 Serial readback assumes a trusted test controller and build host.
 
+The [guest scheduling checks](qualification/dec28/media-refresh/) reject
+mixed CM5 worker, export and receiver settings at compile time in the
+shared contract. Export can use group 4 for block services in root.
+The VM manager does not receive this root-only selector. These guards
+do not provide runtime admission control or a guarantee of CPU service.
+
 The [live-100-share45 source experiment](qualification/dec28/source-share45/README.md)
 requires an explicit single-active-guest QEMU export configuration.
 It assigns 45 ms and 5 ms per 100 ms to the primary and secondary

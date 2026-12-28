@@ -1,0 +1,8 @@
+source rt_main.o           1      45000     100000       5000     100000         10        150
+source vm_manager.o           2      45000     100000       5000     100000         10        150
+source root_task.elf           1      45000     100000       5000     100000         10        150
+source vm_manager.elf           2      45000     100000       5000     100000         10        150
+receiver rt_main.o           1       5600      10000       2000     100000         10        150
+receiver vm_manager.o           2       5600      10000       2000     100000         10        150
+receiver root_task.elf           1       5600      10000       2000     100000         10        150
+receiver vm_manager.elf           2       5600      10000       2000     100000         10        150
