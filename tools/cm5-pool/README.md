@@ -1140,6 +1140,10 @@ Run `qualification-cm5-fleet-cut` for a lost x86 worker during the last
 Vulkan map and `qualification-cm5-fleet-cpu-cut` during CPU step five.
 Both kill a disposable QEMU instance and try its spent grant on reboot.
 The CPU case requires denial before distributing step six policy.
+It then kills two disposable etcd voters and boots the same worker
+against the remaining follower. Expect an unconfirmed start. After
+stopping the last voter and restarting all three from disk, expect
+a definitive spent-grant denial. See the [recovery checks](../../docs/qualification/dec28/cm5-fleet-store/).
 `qualification-cm5-fleet-cut-replay` checks the recorded Vulkan dispatches
 and nine corruptions offline. See the [runbook and evidence](../../docs/qualification/dec28/cm5-fleet-cut/).
 

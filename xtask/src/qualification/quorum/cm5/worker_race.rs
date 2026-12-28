@@ -399,6 +399,93 @@ fn cut_vm(run: &Run, victim: &mut Process, owner: &mut Process, cpu: bool) -> Re
     Ok(sent)
 }
 
+fn voter_status(store: &Cluster) -> Result<Value> {
+    let mut rows = Vec::new();
+    for endpoint in &store.endpoints {
+        let response: Value = serde_json::from_str(&output(
+            client(endpoint, store.private.path(), "root")
+                .args(["endpoint", "status", "-w", "json"]),
+        )?)?;
+        ensure!(response[0]["Endpoint"] == *endpoint);
+        rows.push(response[0].clone());
+    }
+    Ok(Value::Array(rows))
+}
+
+fn crash_member(store: &mut Cluster, index: usize) -> Result<()> {
+    use std::os::unix::process::ExitStatusExt;
+    let member = &mut store.members[index];
+    ensure!(member.0.try_wait()?.is_none());
+    member.0.kill()?;
+    ensure!(member.finish_status(5)?.signal() == Some(libc::SIGKILL));
+    Ok(())
+}
+
+fn recover_members(run: &Run, store: &mut Cluster, before: &Value) -> Result<()> {
+    let (_, _, old_term) = leader_index(before, &store.endpoints)?;
+    for (i, cmd) in store.commands.iter_mut().enumerate() {
+        store.members[i] = run.launch(cmd, &format!("restored-{i}"))?;
+    }
+    let start = Instant::now();
+    loop {
+        if let Ok(status) = voter_status(store) {
+            if let Ok((leader, _, term)) = leader_index(&status, &store.endpoints) {
+                ensure!(term > old_term);
+                for i in 0..3 {
+                    for key in ["member_id", "cluster_id"] {
+                        let id = &status[i]["Status"]["header"][key];
+                        ensure!(
+                            id.as_u64().is_some_and(|n| n > 0)
+                                && id == &before[i]["Status"]["header"][key]
+                        );
+                    }
+                }
+                println!(
+                    "{}",
+                    json!({"restored_members":3,"leader":leader,"term":term,"previous_term":old_term})
+                );
+                return Ok(());
+            }
+        }
+        ensure!(
+            start.elapsed() < Duration::from_secs(20),
+            "no restored election"
+        );
+        sleep(Duration::from_millis(200));
+    }
+}
+
+fn minority_timeout(log: &str) -> bool {
+    // The parent can reach its independent deadline while etcdctl is
+    // still blocked. Require its post-waitpid marker in that case.
+    log.lines().any(|line| {
+        matches!(
+            line,
+            "Error: etcdserver: request timed out"
+                | "Error: context deadline exceeded"
+                | "quorum client timed out and reaped"
+        )
+    })
+}
+
+#[test]
+fn minority_timeout_evidence() {
+    for line in [
+        "Error: etcdserver: request timed out",
+        "Error: context deadline exceeded",
+        "quorum client timed out and reaped",
+    ] {
+        assert!(minority_timeout(&format!(
+            "boot\r\n{line}\r\nCM5_EXIT 2\r\n"
+        )));
+        assert!(!minority_timeout(&format!("unexpected {line}")));
+    }
+    assert!(!minority_timeout(
+        "worker rejected unconfirmed quorum start\nCM5_EXIT 2"
+    ));
+    assert!(!minority_timeout("quorum client timed out"));
+}
+
 fn exercise(scenario: Scenario) -> Result<()> {
     let fleet = scenario != Scenario::Race;
     let vulkan = scenario.vulkan();
@@ -436,7 +523,7 @@ fn exercise(scenario: Scenario) -> Result<()> {
         ensure!(der.status.success() && !der.stdout.is_empty());
         ids.push(format!("{:x}", Sha256::digest(der.stdout)));
     }
-    let store = Cluster::bootstrap(&run, "cm5-race", false, &principals)?;
+    let mut store = Cluster::bootstrap(&run, "cm5-race", false, &principals)?;
     setup_workers(&store, &ids)?;
     let permits = worker_grants(&store, &ids, FIRST)?;
     // Let the Make credential trap also cover a killed test process.
@@ -644,48 +731,88 @@ fn exercise(scenario: Scenario) -> Result<()> {
             json!({"guest":label,"boot":id,"coordinator_contact":contacted})
         );
     }
+    let fleet_boots = boots.len();
     if cut {
         // The same private initramfs has the credential and the old
         // local policy state. Only the external start record survives.
         let prior = start_records(&store, &ids)?;
-        let (mut guest, voter, job) =
-            launch_vm(&run, &kernel, private.path(), scenario, 2, "reboot")?;
-        relay(
-            accept(&voter, &mut guest)?,
-            TcpStream::connect(
-                store.endpoints[0]
-                    .strip_prefix("https://")
-                    .context("voter")?,
-            )?,
-        )?;
-        let socket = accept(&job, &mut guest)?;
-        socket.set_read_timeout(Some(Duration::from_secs(15)))?;
-        ensure!(
-            socket.peek(&mut [0; 1])? == 0,
-            "replayed guest attempted coordinator connection"
-        );
-        guest.finish(15)?;
-        let reboot = log(&run, "reboot")?;
-        let id = reboot
-            .lines()
-            .find_map(|l| l.strip_prefix("CM5_BOOT "))
-            .context("reboot")?;
-        ensure!(
-            id.len() == 36
-                && !boots.contains(id)
-                && reboot
-                    .lines()
-                    .filter(|l| l.starts_with("CM5_ARCH"))
-                    .eq(["CM5_ARCH x86_64"])
-                && reboot.contains("worker start already consumed")
-                && reboot.contains("CM5_STATE restored local 17 received 17")
-                && reboot.lines().any(|l| l == "CM5_EXIT 2")
-                && !reboot.contains("started_epoch")
-                && !reboot.contains("CM5_PROBE")
-                && !reboot.contains("CM5_POLICY")
-                && !reboot.contains("unconfirmed quorum start")
-                && start_records(&store, &ids)? == prior
-        );
+        let mut replay = |endpoint: &str, label: &str, minority: bool| -> Result<String> {
+            let (mut guest, voter, job) =
+                launch_vm(&run, &kernel, private.path(), scenario, 2, label)?;
+            let request = accept(&voter, &mut guest)?;
+            request.set_read_timeout(Some(Duration::from_secs(10)))?;
+            let mut byte = [0];
+            ensure!(request.peek(&mut byte)? == 1 && byte[0] == 22);
+            request.set_read_timeout(None)?;
+            relay(
+                request,
+                TcpStream::connect(endpoint.strip_prefix("https://").context("voter")?)?,
+            )?;
+            let socket = accept(&job, &mut guest)?;
+            socket.set_read_timeout(Some(Duration::from_secs(15)))?;
+            ensure!(
+                socket.peek(&mut byte)? == 0,
+                "replayed guest attempted coordinator connection"
+            );
+            guest.finish(15)?;
+            let denial = log(&run, label)?;
+            if minority {
+                ensure!(
+                    minority_timeout(&denial),
+                    "missing transaction timeout on isolated voter"
+                );
+            }
+            let id = denial
+                .lines()
+                .find_map(|l| l.strip_prefix("CM5_BOOT "))
+                .context("replay boot")?;
+            ensure!(
+                id.len() == 36
+                    && boots.insert(id.to_owned())
+                    && denial
+                        .lines()
+                        .filter(|l| l.starts_with("CM5_ARCH"))
+                        .eq(["CM5_ARCH x86_64"])
+                    && denial.contains("CM5_STATE restored local 17 received 17")
+                    && denial.contains("worker rejected unconfirmed quorum start") == minority
+                    && denial.contains("worker start already consumed") != minority
+                    && denial.lines().any(|l| l == "CM5_EXIT 2")
+                    && !denial.contains("started_epoch")
+                    && !denial.contains("CM5_PROBE")
+                    && !denial.contains("CM5_POLICY")
+            );
+            Ok(id.to_owned())
+        };
+        if cpu_cut {
+            let before = voter_status(&store)?;
+            let (leader, _, _) = leader_index(&before, &store.endpoints)?;
+            let survivor = (leader + 2) % 3;
+            crash_member(&mut store, leader)?;
+            crash_member(&mut store, (leader + 1) % 3)?;
+            let endpoint = &store.endpoints[survivor];
+            // Require the old start on the isolated follower. Local reads
+            // cannot authorize a start or settle a compare transaction.
+            let local: Value = serde_json::from_str(&output(
+                client(endpoint, store.private.path(), "root").args([
+                    "get",
+                    &format!("cm5/worker/{}/start/{FIRST}", ids[2]),
+                    "--consistency=s",
+                    "-w",
+                    "json",
+                ]),
+            )?)?;
+            ensure!(local["kvs"][0] == prior[2]);
+            let id = replay(endpoint, "minority", true)?;
+            println!(
+                "{}",
+                json!({"minority_boot":id,"survivor":survivor,"removed_leader":leader,"coordinator_contact":false,"local_record":true})
+            );
+            crash_member(&mut store, survivor)?;
+            recover_members(&run, &mut store, &before)?;
+            ensure!(start_records(&store, &ids)? == prior);
+        }
+        let id = replay(&store.endpoints[0], "reboot", false)?;
+        ensure!(start_records(&store, &ids)? == prior);
         println!(
             "{}",
             json!({"reboot":id,"coordinator_contact":false,"records_unchanged":true})
@@ -785,7 +912,7 @@ fn exercise(scenario: Scenario) -> Result<()> {
     );
     println!(
         "{}",
-        json!({"boots":boots.len(),"admitted":wins,"verified":maps,"retries":usize::from(cut),"key_version":1,"guest_tiles":rows.iter().map(|v|&v["completed"]).collect::<Vec<_>>()})
+        json!({"boots":fleet_boots,"distinct_boots":boots.len(),"admitted":wins,"verified":maps,"retries":usize::from(cut),"key_version":1,"guest_tiles":rows.iter().map(|v|&v["completed"]).collect::<Vec<_>>()})
     );
     Ok(())
 }

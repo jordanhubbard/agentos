@@ -604,6 +604,11 @@ every connection before distributing the next revision. A known gap stops
 the map and triggers best-effort TLS shutdown on surviving connections.
 Connections can still fail during distribution.
 
+On [loss of the voter majority](docs/qualification/dec28/cm5-fleet-store/),
+a worker cannot infer the outcome of its start transaction from a local
+copy of the key. It must stop on timeout. Only a confirmed comparison
+against the current grant and start record establishes prior consumption.
+
 The [mixed Vulkan experiment](docs/qualification/dec26/cm5-sel4-vulkan/)
 uses a one-vCPU Linux guest as one of six workers. Mesa executes the
 shader on its CPU. Each VM logs its own tile ranges and attempts. A
