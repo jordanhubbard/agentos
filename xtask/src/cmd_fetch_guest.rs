@@ -79,15 +79,58 @@ fn cached_media(
     Ok(cached)
 }
 
-fn fetch_media(url: &str, tmp: &Path, pinned: bool) -> anyhow::Result<()> {
+fn media_limit(step: &RecipeStep) -> anyhow::Result<Option<u64>> {
+    Ok(step.args.get("max_bytes").map(|n| n.parse()).transpose()?)
+}
+
+// The curl limit applies to a transfer. A resumed transfer can fit by
+// itself but overflow the destination. Bound the absolute file offset
+// in the Linux downloader, including when no length was advertised.
+#[cfg(target_os = "linux")]
+fn cap_download(command: &mut std::process::Command, limit: u64) -> anyhow::Result<()> {
+    use std::os::unix::process::CommandExt;
+    let mut inherited = libc::rlimit {
+        rlim_cur: 0,
+        rlim_max: 0,
+    };
+    // SAFETY: getrlimit writes one initialized rlimit to a valid pointer.
+    if unsafe { libc::getrlimit(libc::RLIMIT_FSIZE, &mut inherited) } != 0 {
+        return Err(std::io::Error::last_os_error().into());
+    }
+    let cap = inherited.rlim_cur.min(limit.try_into()?);
+    let limits = libc::rlimit {
+        rlim_cur: cap,
+        rlim_max: cap,
+    };
+    // SAFETY: the child uses only the captured limits, setrlimit and
+    // errno. No allocation, logging or locking between fork and exec.
+    unsafe {
+        command.pre_exec(move || {
+            if libc::setrlimit(libc::RLIMIT_FSIZE, &limits) != 0 {
+                return Err(std::io::Error::last_os_error());
+            }
+            Ok(())
+        });
+    }
+    Ok(())
+}
+
+fn fetch_media(url: &str, tmp: &Path, step: &RecipeStep) -> anyhow::Result<()> {
+    let pinned = step.args.contains_key("sha256") || step.args.contains_key("sha512");
+    let limit = media_limit(step)?;
     let curl = find_tool(&["curl", "/opt/homebrew/bin/curl", "/usr/bin/curl"])?;
     println!("[fetch-guest] Downloading {url}");
     let mut command = std::process::Command::new(&curl);
     let watchdog = std::env::var_os("AGENTOS_MEDIA_STALL_SECONDS");
-    if pinned && watchdog.is_some() {
+    if limit.is_some() || (pinned && watchdog.is_some()) {
         // A local curl config must not add retries or change the output
         // format used for range negotiation.
         command.arg("--disable");
+    }
+    if let Some(bytes) = limit {
+        command.arg("--max-filesize").arg(bytes.to_string());
+        #[cfg(target_os = "linux")]
+        cap_download(&mut command, bytes)?;
     }
     command.args([
         "--fail",
@@ -277,8 +320,7 @@ fn execute_acquire_step(step: &RecipeStep, output_dir: &Path) -> anyhow::Result<
                 return verify_media(&dest, step);
             } else {
                 let url = recipe_arg(step, "url")?;
-                let pinned = step.args.contains_key("sha256") || step.args.contains_key("sha512");
-                cached_media(&iso_dir(), step, |tmp| fetch_media(url, tmp, pinned))?
+                cached_media(&iso_dir(), step, |tmp| fetch_media(url, tmp, step))?
             };
             let copy = std::env::var(COPY_ISOS_ENV).as_deref() == Ok("1");
             stage_media(&source, &dest, step, copy)?;
@@ -1694,13 +1736,25 @@ fn extract_arm64_elf_image(
     Ok(())
 }
 
-fn verify_media(path: &Path, step: &RecipeStep) -> anyhow::Result<()> {
+fn check_media_size(path: &Path, step: &RecipeStep) -> anyhow::Result<()> {
     let meta = fs::metadata(path)?;
     anyhow::ensure!(
         meta.is_file() && meta.len() > 0,
         "invalid guest medium: {}",
         path.display()
     );
+    if let Some(limit) = media_limit(step)? {
+        anyhow::ensure!(
+            meta.len() <= limit,
+            "guest medium exceeds max_bytes: {}",
+            path.display()
+        );
+    }
+    Ok(())
+}
+
+fn verify_media(path: &Path, step: &RecipeStep) -> anyhow::Result<()> {
+    check_media_size(path, step)?;
     if let Some(expected) = step.args.get("sha512") {
         verify_sha512(path, expected)?;
     }
@@ -1719,7 +1773,7 @@ fn stage_media(source: &Path, dest: &Path, step: &RecipeStep, copy: bool) -> any
     if !(copy && dest.is_symlink()) && dest.canonicalize().is_ok_and(|p| p == source) {
         return verify_media(dest, step);
     }
-    anyhow::ensure!(source.is_file(), "guest media must be a regular file");
+    check_media_size(&source, step)?;
     let parent = dest.parent().context("missing media directory")?;
     fs::create_dir_all(parent)?;
     let staging = tempfile::tempdir_in(parent)?;
@@ -1950,6 +2004,28 @@ mod tests {
         let stage = dir.path().join("stage");
         assert!(stage_media(&cache, &stage, &step, true).is_err());
         assert!(!stage.try_exists()?);
+        Ok(())
+    }
+
+    #[test]
+    fn media_limit_applies_before_copy_and_even_with_valid_digests() -> anyhow::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let dest = dir.path().join("stage");
+        let input = dir.path().join("source");
+        fs::write(&input, b"expected")?;
+        fs::write(&dest, b"previous")?;
+        let mut step = media_step();
+        step.args.insert("max_bytes".into(), "7".into());
+        for copy in [true, false] {
+            let error = stage_media(&input, &dest, &step, copy).unwrap_err();
+            assert!(error.to_string().contains("exceeds max_bytes"));
+            assert_eq!(fs::read(&dest)?, b"previous");
+            assert_eq!(fs::read_dir(dir.path())?.count(), 2);
+        }
+        assert!(verify_media(&input, &step).is_err());
+        step.args.insert("max_bytes".into(), "8".into());
+        stage_media(&input, &dest, &step, true)?;
+        assert_eq!(fs::read(&dest)?, b"expected");
         Ok(())
     }
 
