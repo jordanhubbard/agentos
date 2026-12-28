@@ -3749,6 +3749,16 @@ request and one reply inside the same frame for generations 1 through
 100. The child may overwrite the entire frame. The parent keeps its
 output pointer, tile offset and length private, checks the response
 metadata after withdrawal, and copies only its own expected range.
+The [reply check](qualification/dec28/cm5-tile-reply/) also requires
+every active word to equal the stencil of the private input and all
+unused words to be zero before the first copy. This check applies
+to the linked boards too. It relies on exclusive frame ownership.
+After a tile validation failure, the linked Ethernet parent suspends
+the child, revokes the generation pool and checks for stale slots before
+sending a terminal FAILED response with no result data. Authenticated
+sessions sign this response and clear the stored seed. The gateway
+closes the session. Retrying is safe for the pure stencil operation.
+The launcher remains responsible for destroying the failed board.
 It verifies each whole map against a separate local calculation before
 the next step. The parent, test image, serial service and launcher
 remain trusted. No new endpoint, shared mapping or device grant is

@@ -30,3 +30,25 @@ static inline int aos_tile_valid(uint64_t generation, uint32_t tag, uint32_t off
     return generation && generation <= AOS_CHILD_GENERATIONS && tag == generation &&
            count && count <= AOS_TILE_WORDS && offset <= AOS_TILE_POINTS - count;
 }
+
+/* The parent has already checked identity, withdrawn the child's mapping
+ * and deleted its frame slot. Re-read only under exclusive ownership.
+ * Validate the entire reply against the parent's private packed samples
+ * before modifying any output, including on a short final tile. */
+static inline int aos_tile_copy_stencil(const volatile struct aos_tile *reply,
+                                        const uint32_t *input, uint32_t *output,
+                                        uint32_t count)
+{
+    if (!count || count > AOS_TILE_WORDS || reply->count != count) return 0;
+    for (uint32_t i = 0; i < count; ++i) {
+        uint32_t v = input[i];
+        if ((v >> 24) || reply->words[i] !=
+            ((v & 255u) + 2u * ((v >> 8) & 255u) + (v >> 16)) / 4u)
+            return 0;
+    }
+    for (uint32_t i = count; i < AOS_TILE_WORDS; ++i)
+        if (reply->words[i]) return 0;
+    for (uint32_t i = 0; i < count; ++i)
+        output[i] = reply->words[i];
+    return 1;
+}

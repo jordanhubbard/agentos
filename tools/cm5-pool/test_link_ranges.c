@@ -38,6 +38,18 @@ static void check_padding(void) {
   reply.count = UINT32_MAX;
   assert(!aos_link_output_valid(&reply));
   memset(reply.output, 0, sizeof(reply.output));
+  reply.status = AOS_LINK_FAILED;
+  assert(!aos_link_output_valid(&reply));
+  reply.count = 0;
+  assert(!aos_link_output_valid(&reply));
+  for (unsigned i = 0; i < AOS_LINK_WORDS; ++i) {
+    reply.count = i + 1;
+    assert(aos_link_output_valid(&reply));
+    reply.output[i] = 1;
+    assert(!aos_link_output_valid(&reply));
+    reply.output[i] = 0;
+  }
+  reply.count = UINT32_MAX;
   reply.status = AOS_LINK_END;
   assert(!aos_link_output_valid(&reply));
   for (unsigned i = 0; i < AOS_LINK_WORDS; i++) {

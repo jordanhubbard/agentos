@@ -1220,7 +1220,7 @@ static void run_generation(uint64_t generation)
     }
     if (resp[4] != ~generation) fail("[child-spawn-parent] FAIL generation\n");
 #ifdef AGENTOS_NATIVE_TILE
-    if (generation) accept_tile(generation);
+    if (generation) tile.failure = accept_tile(generation);
 #endif
     if (generation) {
         require_absent(result.cnode, PD_CNODE_SLOT_NAMESERVER_EP, AOS_CHILD_SPAWN_CHILD_CNODE_BITS);
@@ -1239,6 +1239,13 @@ static void run_generation(uint64_t generation)
         require_absent(AOS_CHILD_SPAWN_SELF_CNODE_SLOT,
                        AOS_CHILD_PRESSURE_BASE + AOS_CHILD_PAIRED_CHUNKS - 1u,
                        AOS_CHILD_SPAWN_PARENT_CNODE_BITS);
+#endif
+#ifdef AGENTOS_NATIVE_TILE
+        /* Only a linked request has a caller to notify after teardown. */
+#ifdef AGENTOS_TILE_LINK
+        if (generation > AOS_TILE_PROBES) return;
+#endif
+        if (tile.failure) fail(tile.failure);
 #endif
         return;
     }

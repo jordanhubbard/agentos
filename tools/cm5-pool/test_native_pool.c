@@ -25,7 +25,8 @@ _Static_assert(AOS_LINK_POINTS == TILES * AOS_LINK_WORDS - 1,
 static pid_t board[N], worker[N], root;
 static char sock[N][108], port[8];
 static const char *keys;
-static int loss, unacked, requests, padding, wrong;
+static int loss, unacked, requests, padding, wrong, child_fault;
+static int silent_replay;
 static unsigned restored, cut_map = 1, cut_after = 1, prior_map;
 // The queue compacts pending ranges in ascending offset order. A slot
 // with no range in the partial map starts on the next complete map.
@@ -99,7 +100,7 @@ static pid_t start(const char *log, char *const args[], int slot) {
     if (slot >= 0 && setenv("CM5_PRIOR_BOOT", loss ? "1" : "0", 1))
       _exit(125);
 #endif
-    if (loss && !wrong && slot == 2 &&
+    if (loss && !wrong && !child_fault && slot == 2 &&
         setenv(unacked ? "CM5_CUT_GATEWAY" : "CM5_CUT_BOARD", "1", 1))
       _exit(125);
 #ifdef CM5_NATIVE_RESTART_TEST
@@ -132,6 +133,18 @@ static unsigned matches(const char *log, const char *part) {
     n += strstr(line, part) != NULL;
   fclose(f);
   return n;
+}
+
+// A failed board must stop after the ordered teardown and failure records.
+static void require_terminal(const char *log, const char *suffix) {
+  FILE *f = fopen(log, "rb");
+  size_t n = strlen(suffix);
+  char buf[256];
+  TEST(f && n && n < sizeof(buf));
+  TEST(!fseek(f, -(long)(n + 1), SEEK_END));
+  TEST(fgetc(f) == '\n' && fread(buf, n, 1, f) == 1);
+  TEST(!memcmp(buf, suffix, n) && fgetc(f) == EOF && !ferror(f));
+  TEST(!fclose(f));
 }
 #ifdef CM5_NET_PROBE
 static void verify_fault(const char *serial, const char *done) {
@@ -412,7 +425,18 @@ static void verify(void) {
       TEST(matches(log, receipt) == 1 &&
            matches(log, "rejected request ") == 1);
     }
-    TEST(!matches(serial, "[child-spawn-parent] FAIL"));
+    unsigned failed = child_fault && i == 2;
+    TEST(matches(serial, "[child-spawn-parent] FAIL") == failed);
+    TEST(matches(serial, "CM5_FAILED_TILE_REVOKED") == (failed && !silent_replay));
+    TEST(matches(log, "failed child ") == (failed && !silent_replay));
+    if (failed) {
+      require_terminal(serial, silent_replay ? "[child-spawn-parent] FAIL tile payload\n"
+                                             : "CM5_FAILED_TILE_REVOKED\n"
+                                               "[child-spawn-parent] FAIL tile payload\n");
+      if (!silent_replay)
+        require_terminal(log, "failed child 2 5 192 96\n");
+      TEST(!matches(serial, AOS_LINK_DONE));
+    }
     TEST(matches(log, "rejected result ") == (unsigned)(wrong && i == 2));
     FILE *f = fopen(log, "r");
     TEST(f);
@@ -493,6 +517,16 @@ static void verify(void) {
     verify_fault(serial, done);
 #endif
 #ifdef CM5_ETHERNET
+    if (failed) {
+      // Only the archived timeout experiment left this request unanswered.
+      struct aos_link_request req = {AOS_LINK_MAGIC, total + 1, 5, 192,
+                                     AOS_LINK_WORDS, {0}};
+      pack_reference(&req);
+      if (silent_replay)
+        packet(wire, aos_to_board, &req, sizeof(req));
+      else
+        pair(wire, &req, AOS_LINK_FAILED);
+    }
     capture_close(wire, total, dead || requests);
 #endif
   }
@@ -515,9 +549,10 @@ static void select_case(const char *name) {
 #ifdef CM5_RANGE_PROBE
   padding = !strcmp(name, "padding");
   wrong = !strcmp(name, "wrong");
+  child_fault = !strcmp(name, "child");
 #endif
 #endif
-  loss = wrong || unacked || !strcmp(name, "loss");
+  loss = wrong || child_fault || unacked || !strcmp(name, "loss");
   TEST(loss || requests || padding || !strcmp(name, "normal") ||
        (interrupt_job && !strcmp(name, "interrupt")) ||
        (resume_job && !strcmp(name, "resume")));
@@ -785,7 +820,8 @@ int main(int argc, char **argv) {
     return 0;
   }
   if (argc == 3 && !strcmp(argv[1], "--verify")) {
-    select_case(argv[2]);
+    silent_replay = !strcmp(argv[2], "silent");
+    select_case(silent_replay ? "child" : argv[2]);
     verify();
     return 0;
   }
@@ -848,12 +884,14 @@ int main(int argc, char **argv) {
   if (grant)
     coordinator(grant);
   char loader[4096], image[4096];
-  TEST(snprintf(loader, sizeof(loader), "loader,file=%s/loader.elf,cpu-num=0",
-                argv[2]) < (int)sizeof(loader));
-  TEST(snprintf(image, sizeof(image),
-                "loader,file=%s/agentos.img,addr=0x48000000",
-                argv[2]) < (int)sizeof(image));
   for (int i = 0; i < N; i++) {
+    const char *path = child_fault && i == 2 ? getenv("CM5_CHILD_BOARD") : argv[2];
+    TEST(path && *path);
+    TEST(snprintf(loader, sizeof(loader), "loader,file=%s/loader.elf,cpu-num=0",
+                  path) < (int)sizeof(loader));
+    TEST(snprintf(image, sizeof(image),
+                  "loader,file=%s/agentos.img,addr=0x48000000",
+                  path) < (int)sizeof(image));
     char ch[512], log[64];
     TEST(snprintf(sock[i], sizeof(sock[i]), "%s/%s%d", keys, argv[3], i) <
          (int)sizeof(sock[i]));
@@ -973,7 +1011,12 @@ int main(int argc, char **argv) {
     OPENSSL_cleanse(&launch_keys[i], sizeof(launch_keys[i]));
 #endif
   }
-  if (wrong) {
+  if (child_fault) {
+    expect(worker + 2, 2);
+    for (int j = 0; j < 500 && !matches("board-2.log", "[child-spawn-parent] FAIL"); j++)
+      usleep(10000);
+    TEST(matches("board-2.log", "[child-spawn-parent] FAIL tile payload") == 1);
+  } else if (wrong) {
     expect(worker + 2, 2);
     TEST(matches("worker-2.log", "rejected result 2 5 192 96") == 1);
   } else if (loss) {
@@ -1080,7 +1123,7 @@ int main(int argc, char **argv) {
          "\"start_to_coordinator_exit_ms\":%lld,\"cut_to_coordinator_exit_ms\":"
          "%lld,"
          "\"passed\":true}\n",
-         argv[3], AOS_LINK_MAPS * TILES + unacked + wrong -
+         argv[3], AOS_LINK_MAPS * TILES + unacked + wrong + child_fault -
                       (restored ? (cut_map - 1) * TILES + cut_after : 0), loss,
 #ifdef CM5_NET_PROBE
          CM5_NET_PROBE,

@@ -105,7 +105,7 @@ static void link_reply(const struct aos_link_request *req, unsigned status)
 #endif
     struct aos_signed_response rep = {AOS_SIGN_RESPONSE, keys.slot, transport_number, body, {0}};
     tile_sign(keys.seed, &rep, sizeof(rep) - sizeof(rep.signature), rep.signature);
-    if (status == AOS_LINK_END)
+    if (status == AOS_LINK_END || status == AOS_LINK_FAILED)
         for (unsigned i = 0; i < sizeof(keys.seed); ++i)
             ((volatile uint8_t *)keys.seed)[i] = 0;
 #else
