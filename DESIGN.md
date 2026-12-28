@@ -283,6 +283,14 @@ The [open limit](docs/qualification/dec24/serial-quota/README.md) counts
 all ports together per caller badge and reserves capacity for diagnostics.
 The child test checks peer
 responses while its own object pool is exhausted.
+The [child authority reader](docs/qualification/dec28/trace-short-span/)
+checks the complete formatted delegation report in serial order. It
+requires one child, a frame and notification, total two, zero dropped
+entries and no saturation. The independent root fault message can
+interleave with the report after handler installation. These checks
+establish consistency of the recorded claims. They cannot enumerate
+the capabilities held by a running child.
+
 The [serial timing probe](docs/qualification/dec24/serial/README.md)
 separates elapsed IPC, validation and publication, and notification time
 for each mode’s slowest sample. These intervals include time off CPU.

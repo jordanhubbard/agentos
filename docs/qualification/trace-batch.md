@@ -1,5 +1,10 @@
 # Serial IPC under pool exhaustion
 
+[Short direct records with in-place batch decisions](dec28/trace-short-span/)
+missed the batch cost gate. Keep the original producer and collector.
+The live checker and replay now require complete delegation counters
+and reject conflicting protection-domain rows.
+
 [Combining the shared STATUS call with short direct events](dec28/trace-short-call/)
 missed batch p99 on every candidate. Two direct throughput misses
 were visible before publication. Keep the stock implementation.

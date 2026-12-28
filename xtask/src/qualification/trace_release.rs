@@ -832,17 +832,34 @@ fn replay_rx(dir: &Path, profile: &str, loader: &str, image: &str) -> Result<()>
     Ok(())
 }
 
-#[test]
-#[ignore = "requires paired loop specialization and RX captures"]
-fn replay_unswitch() -> Result<()> {
+fn replay_paired_rx(name: &str, trial: &str, rx: &str) -> Result<()> {
     let loader = "3fa839c41ad70d118699033856fc48d722c683288e492c475e5459b0e8d7be0b";
     let stock = "90026f6baa3fd403199c7668e62b05107d8675e556513060834d0ec9abd35d9b";
-    let trial = "d9df547b2165dec6dbd1d4d4b4494fbe896632605ef5997cb184cae21fd8fc1b";
-    replay_pinned([("stock", loader, stock), ("loops", loader, trial)])?;
+    replay_pinned([("stock", loader, stock), (name, loader, trial)])?;
     replay_rx(
         Path::new(&std::env::var("SCHED_WORK")?),
         "stock",
         loader,
+        rx,
+    )
+}
+
+#[test]
+#[ignore = "requires short direct, in-place batch and RX captures"]
+fn replay_short_span() -> Result<()> {
+    replay_paired_rx(
+        "span",
+        "e823ca41b17960dbe6899f82b96739f7d3910bc73d7321e0346dab8c04c938b5",
+        "b2888d3bca1adcdd82c40b05d33fb0fd8e7c71e7da0e6b79b96cccfd02d1c4fc",
+    )
+}
+
+#[test]
+#[ignore = "requires paired loop specialization and RX captures"]
+fn replay_unswitch() -> Result<()> {
+    replay_paired_rx(
+        "loops",
+        "d9df547b2165dec6dbd1d4d4b4494fbe896632605ef5997cb184cae21fd8fc1b",
         "fd6440643c0ebc63d9004c161718899667b59971df4b229a36fcb5f41408bc9b",
     )
 }

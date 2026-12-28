@@ -6903,6 +6903,11 @@ fn check_child_authority(log: &str, late_write: bool) -> anyhow::Result<()> {
     // root confirms installation before replying to the spawn request.
     // Its later fault can interleave with the parent's handoff or ledger.
     let [peer, reclaimed, empty, validated, installed, entry, ledger] = *CHILD_AUTHORITY;
+    // Require the complete formatted snapshot, including the counters
+    // that disclose dropped or saturated entries. Root's independent
+    // fault report can arrive between any two lines of the snapshot.
+    let heading =
+        "[child-spawn-parent] endowment delta (report, not proof; seL4 has no cap enumeration):";
     let expected = [
         peer,
         reclaimed,
@@ -6910,12 +6915,28 @@ fn check_child_authority(log: &str, late_write: bool) -> anyhow::Result<()> {
         installed,
         GIFT_WITHDRAWN,
         validated,
+        heading,
         entry,
+        "total=2",
+        "truncated_adds=0",
+        "saturated=0",
         ledger,
     ];
     anyhow::ensure!(
         log.lines()
-            .filter(|line| expected.contains(line))
+            .filter(|line| {
+                expected.contains(line)
+                    || [
+                        "[child-spawn-parent] endowment delta",
+                        "[child-spawn-parent] OK: ledger reports",
+                        "pd=",
+                        "total=",
+                        "truncated_adds=",
+                        "saturated=",
+                    ]
+                    .iter()
+                    .any(|prefix| line.starts_with(prefix))
+            })
             .eq(expected),
         "missing, duplicate or out-of-order child authority evidence"
     );
@@ -6932,12 +6953,7 @@ fn check_child_authority(log: &str, late_write: bool) -> anyhow::Result<()> {
     );
     anyhow::ensure!(
         !log.lines()
-            .any(|line| line.starts_with("[child-spawn-parent] FAIL"))
-            && log
-                .lines()
-                .filter(|line| line.starts_with("pd=child_spawn_child "))
-                .count()
-                == 1,
+            .any(|line| line.starts_with("[child-spawn-parent] FAIL")),
         "conflicting child authority evidence"
     );
     Ok(())
