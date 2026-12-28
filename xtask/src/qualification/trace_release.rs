@@ -1272,6 +1272,52 @@ fn wait_savings_follow_the_generation_across_rank_changes() {
 }
 
 #[test]
+#[ignore = "requires three live STATUS span captures"]
+fn replay_call_spans() -> Result<()> {
+    use crate::cmd_test::summarize_ticks;
+    let dir = PathBuf::from(std::env::var("SCHED_WORK")?).join("paired");
+    let mut seen = BTreeSet::new();
+    for n in 1..=3 {
+        let raw = read_receipt(&dir, &format!("slices-{n}"), 0)?;
+        let serial = framed_serial(&raw)?;
+        checked_schedule(serial, "normal")?;
+        verify_idle_slot(serial, true)?;
+        verify_status_receipt(serial)?;
+        let (_, key) = tests::replay_diagnostic(&raw, serial)?;
+        let image = trace_image::parse(&raw).context("missing diagnostic identity")?;
+        ensure!(image.matches_pilot(
+            "3fa839c41ad70d118699033856fc48d722c683288e492c475e5459b0e8d7be0b",
+            "06ca37f0557c3b8ad64401c948e0c567c29eda974f772a5bbc9ed8b1a93f67bf"
+        ));
+        let (split, phases) = trace_slices::call_phases(serial)?;
+        check_slice_report(&raw, &split)?;
+        // Lower bound with all non-wrapper time removed from traced
+        // batches only. Preserve the full plain control and rerank.
+        let mut calls = Vec::new();
+        for line in serial
+            .lines()
+            .filter_map(|s| s.strip_prefix("call-slices "))
+        {
+            let [_, mode, allowed, _, _, denied, _, _] = trace_slices::slice_fields(line)?;
+            if mode == 1 {
+                calls.push(allowed + denied);
+            }
+        }
+        ensure!(calls.len() == 100);
+        let [(plain, direct), (control, batch)] = &key;
+        let combine = |a: &[u32], b: &[u32]| a.iter().zip(b).map(|(x, y)| x + y).collect();
+        let result = json!({"boot":n,"plain":split[0],"traced":split[1],
+            "observed":summarize_ticks(control.clone(),batch.clone(),64),
+            "removed":wake_bounds(&key,&phases),
+            "calls_only":summarize_ticks(control.clone(),calls.clone(),64),
+            "combined_floor":summarize_ticks(combine(plain,control),combine(direct,&calls),65)});
+        remember_capture(&mut seen, key, serial)?;
+        println!("SPANS {result}");
+    }
+    Ok(())
+}
+
+#[test]
 #[ignore = "requires the three diagnostic slice captures"]
 fn replay_wake_bounds() -> Result<()> {
     let dir = PathBuf::from(std::env::var("SCHED_WORK")?).join("paired");
@@ -1301,14 +1347,19 @@ fn replay_wake_bounds() -> Result<()> {
 
 fn checked_slices(raw: &str, serial: &str) -> Result<(Value, [[u32; 3]; 100])> {
     let (split, phases) = trace_slices::wake_phases(serial)?;
+    check_slice_report(raw, &split)?;
+    Ok((split, phases))
+}
+
+fn check_slice_report(raw: &str, split: &Value) -> Result<()> {
     let mut reports = raw
         .lines()
         .filter_map(|s| s.strip_prefix("[xtask:test] diagnostic batch slices "));
     ensure!(
-        serde_json::from_str::<Value>(reports.next().context("missing report")?)? == split
+        &serde_json::from_str::<Value>(reports.next().context("missing report")?)? == split
             && reports.next().is_none()
     );
-    Ok((split, phases))
+    Ok(())
 }
 
 fn replay_slices(

@@ -444,7 +444,10 @@ _Static_assert(AOS_CHILD_SPAWN_RESP_OFF + 48u <= 4096u, "late store inside gift"
 /* Lab only. Generation and cumulative ticks after 16, 32, 48, 64 decisions. */
 #define AOS_CHILD_PLAIN_SLICES "plain-slices "
 #define AOS_CHILD_TRACED_SLICES "traced-slices "
-#define AOS_CHILD_SLICES_MARKER "[child-spawn-parent] lab batch slices v2\n"
+#define AOS_CHILD_SLICES_MARKER "[child-spawn-parent] lab batch slices v3\n"
+/* Generation, arm, then (sum, maximum, count >= 25 ms) for allowed
+ * and denied STATUS wrappers in that order. All durations in guest ticks. */
+#define AOS_CHILD_CALL_SLICES "call-slices "
 /* Generation, ticks to Signal entry and ticks to its return from batch start. */
 #define AOS_CHILD_SIGNAL_SLICES "signal-slices "
 #define AOS_CHILD_SERVICE_BUDGET_US 2000u
