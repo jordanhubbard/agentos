@@ -112,7 +112,7 @@ fn replay_release() -> Result<()> {
             verify_idle_slot(serial, true)?;
             verify_status_receipt(serial)?;
             let (_, key) = tests::replay_diagnostic(&raw, serial)?;
-            ensure!(seen.insert(key));
+            remember_capture(&mut seen, key, serial)?;
             let split = trace_slices::check(serial, true)?.context("missing slices")?;
             let mut reported = raw
                 .lines()
@@ -200,7 +200,7 @@ fn driver_measurements(raw: &str) -> Result<(Value, TimingKey)> {
 fn replay_drivers<const N: usize>(
     dir: &Path,
     drivers: [&str; N],
-    seen: &mut BTreeSet<TimingKey>,
+    seen: &mut BTreeSet<CaptureKey>,
     unique: &mut BTreeSet<String>,
 ) -> Result<()> {
     replay_captures(dir, drivers.map(|driver| (driver, None)), seen, unique)
@@ -209,7 +209,7 @@ fn replay_drivers<const N: usize>(
 fn replay_captures<const N: usize>(
     dir: &Path,
     drivers: [(&str, Option<(&str, &str)>); N],
-    seen: &mut BTreeSet<TimingKey>,
+    seen: &mut BTreeSet<CaptureKey>,
     unique: &mut BTreeSet<String>,
 ) -> Result<()> {
     let mut controls = Vec::new();
@@ -262,8 +262,7 @@ fn replay_captures<const N: usize>(
                 tails: Some(recurrence::collect(&key)),
                 ..Default::default()
             });
-            require_fresh_columns(seen, &key)?;
-            seen.insert(key.clone());
+            remember_capture(seen, key.clone(), serial)?;
             images.push(Some(identity));
             println!("PILOT {id} {row}");
             if driver == "stock" {
@@ -768,6 +767,21 @@ fn replay_rx(dir: &Path, profile: &str, loader: &str, image: &str) -> Result<()>
 }
 
 #[test]
+#[ignore = "requires compact STATUS captures"]
+fn replay_compact() -> Result<()> {
+    let loader = "3fa839c41ad70d118699033856fc48d722c683288e492c475e5459b0e8d7be0b";
+    let stock = "a9613745d2a93829e1316df662571446eee0173c96be407a14b3e614a0e9999b";
+    let trial = "4ecea08e695c7c355cfad22638d09413e5812e54dc2627c8ccc4f428aefcbe00";
+    replay_pinned([("stock", loader, stock), ("compact", loader, trial)])?;
+    replay_rx(
+        Path::new(&std::env::var("SCHED_WORK")?),
+        "stock",
+        loader,
+        "d2f35fe75e513106a49d2fd2529b9b83187e43e91b4589e04736c52075c16251",
+    )
+}
+
+#[test]
 #[ignore = "requires common STATUS call captures"]
 fn replay_call() -> Result<()> {
     let loader = "3fa839c41ad70d118699033856fc48d722c683288e492c475e5459b0e8d7be0b";
@@ -1016,7 +1030,7 @@ fn replay_joint() -> Result<()> {
 fn replay_slices(
     dir: &Path,
     candidate: &str,
-    seen: &mut BTreeSet<TimingKey>,
+    seen: &mut BTreeSet<CaptureKey>,
     unique: &mut BTreeSet<String>,
     pins: Option<[(&str, &str); 2]>,
 ) -> Result<()> {
@@ -1054,7 +1068,7 @@ fn replay_slices(
             .collect::<Result<_>>()?;
         ensure!(through_calls.len() == 100);
         let floor = crate::cmd_test::summarize_ticks(key[1].0.clone(), through_calls, 64);
-        ensure!(seen.insert(key));
+        remember_capture(seen, key, serial)?;
         println!("THROUGH_CALLS {profile} {floor}");
         println!("SLICES {profile} {split}");
     }

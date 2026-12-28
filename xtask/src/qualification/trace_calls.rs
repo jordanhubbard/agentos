@@ -438,7 +438,7 @@ fn caller_funded_single_thread() -> Result<()> {
 
 #[derive(Default)]
 struct Pilots {
-    seen: BTreeSet<TimingKey>,
+    seen: BTreeSet<CaptureKey>,
     images: Vec<Option<trace_image::Identity>>,
     rows: Vec<Value>,
 }
@@ -448,7 +448,7 @@ impl Pilots {
         self.images.push(trace_image::parse(raw));
         let (mut row, key) = tests::replay_diagnostic(raw, serial)?;
         let ipc = bounds::estimate(&row["publication"], &key[0].1)?;
-        ensure!(self.seen.insert(key));
+        remember_capture(&mut self.seen, key, serial)?;
         for metric in ["publication", "batch", "combined"] {
             row[metric]["run"] = json!(name);
             self.rows.push(row[metric].take());

@@ -1,5 +1,10 @@
 # Serial IPC under pool exhaustion
 
+[Compact STATUS returns](dec27/trace-compact/) passed functional checks
+but missed combined p99 on all three candidate boots. Stock remains.
+Replay checks for reuse of either IPC timing column even when all four
+total columns change.
+
 [Separating the requester probes](dec26/trace-outline/) met deadlines
 in all 600 generations. Only one of three candidates met every cost
 limit. Replay now rejects reused timing columns and reports variation
