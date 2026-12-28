@@ -185,13 +185,40 @@ jobs:
         timeout-minutes: 5
         run: make GUEST_OS=none test-guest-media-stage
 
-      # Probes 5 onward use the pinned FreeBSD DVD. Keep archive transfer
-      # outside the isolation timeout and verify it through the same recipe.
+      # Restore only the DVD. The recipe verifies even an exact cache hit.
+      - name: Restore pinned FreeBSD guest media
+        id: freebsd-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        timeout-minutes: 10
+        continue-on-error: true
+        with:
+          path: ~/.cache/agentos/isos/FreeBSD-15.0-RELEASE-arm64-aarch64-dvd1.iso
+          key: freebsd-dvd-v1-${{ hashFiles('guest-profiles/freebsd.toml') }}
+
       - name: Stage and verify FreeBSD guest media
+        id: freebsd-stage
         timeout-minutes: 60
         env:
           AGENTOS_MEDIA_STALL_SECONDS: "120"
         run: make fetch-guest GUEST_OS=freebsd
+
+      # Avoid a separate multi-GiB cache for every PR merge ref.
+      - name: Save verified DVD from the default branch
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.freebsd-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        timeout-minutes: 10
+        continue-on-error: true
+        with:
+          path: ~/.cache/agentos/isos/FreeBSD-15.0-RELEASE-arm64-aarch64-dvd1.iso
+          key: freebsd-dvd-v1-${{ hashFiles('guest-profiles/freebsd.toml') }}
+
+      # Preserve the staging failure and collect the independent probes.
+      - name: Exercise Buildroot isolation after FreeBSD staging failure
+        if: failure() && !cancelled() && steps.freebsd-stage.outcome == 'failure'
+        timeout-minutes: 30
+        run: >-
+          make -j1 test-block-isolation-buildroot test-network-isolation-buildroot
+          test-virtualizer-authority-buildroot QEMU_TEST_TIMEOUT=120
 
       - name: Prove VMM block mapping isolation with seL4 faults
         timeout-minutes: 30
