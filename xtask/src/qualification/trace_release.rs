@@ -761,6 +761,9 @@ fn sensitivity_keeps_generation_pairs_and_original_costs() {
 #[path = "trace_rx_adjacent.rs"]
 mod rx_adjacent;
 
+#[path = "trace_service_clock.rs"]
+mod service_clock;
+
 fn verify_rx_inputs(raw: &str) -> Result<()> {
     verify_rx_writes(raw, true)
 }
