@@ -1,0 +1,6 @@
+#492. After the cost runs, substitute A for D at the fourth call
+of batch 13 in the word build immediately before storing the first
+group. Require live refusal naming generation 13 and decision 4, no
+batch or combined cost publication. Require the standalone batch and
+combined readers to independently reject the altered serial. Reject
+malformed payloads without echoing untrusted data.

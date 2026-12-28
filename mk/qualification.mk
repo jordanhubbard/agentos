@@ -636,6 +636,13 @@ qualification-trace-direct-phases:
 	@report=$$(cargo test --locked --offline -p xtask --lib -- --exact --ignored --nocapture cmd_test::qualification::trace_series::replay_direct_phases) || { printf '%s\n' "$$report"; exit 1; }; \
 	printf '%s\n' "$$report"; printf '%s\n' "$$report" | grep -Fqx 'test cmd_test::qualification::trace_series::replay_direct_phases ... ok'
 
+.PHONY: qualification-trace-quad-replay
+qualification-trace-quad-replay: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec28/trace-quad
+qualification-trace-quad-replay:
+	@set -eu; name=cmd_test::qualification::trace_series::calls::budget::residency::admission::release::replay_quad; \
+	report=$$(cargo test $(if $(wildcard Cargo.lock),--locked) -p xtask --lib -- --exact --ignored --nocapture "$$name") || { printf '%s\n' "$$report"; exit 1; }; \
+	printf '%s\n' "$$report"; printf '%s\n' "$$report" | grep -Fqx "test $$name ... ok"
+
 .PHONY: qualification-trace-tagfast-replay
 qualification-trace-tagfast-replay: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec28/trace-tagfast
 qualification-trace-tagfast-replay: BATCH_REPLAY := budget::residency::admission::release::replay_tagfast

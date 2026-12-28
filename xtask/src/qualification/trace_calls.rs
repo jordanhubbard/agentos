@@ -1066,11 +1066,11 @@ fn split_decision_loops() -> Result<()> {
     budget::verify_schedule(&serial, false)?;
     assert_eq!(
         batch_costs(&serial).unwrap_err().to_string(),
-        "missing or unordered batch trace 32"
+        "batch trace 32 decision 1 expected D got A"
     );
     assert_eq!(
         paired_costs(&serial, true).unwrap_err().to_string(),
-        "out of order paired records or incorrect payload at generation 32"
+        "batch trace 32 decision 1 expected D got A"
     );
     Ok(())
 }
