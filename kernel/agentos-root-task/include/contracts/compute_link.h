@@ -75,6 +75,10 @@ static inline int aos_link_admit(struct aos_link_history *history,
 static const uint8_t aos_to_board[14] = {2,0,0,0,0,3, 2,0,0,0,0,4, 0x88,0xb5};
 static const uint8_t aos_to_gateway[14] = {2,0,0,0,0,4, 2,0,0,0,0,3, 0x88,0xb5};
 static const uint8_t aos_from_nic[14] = {2,0,0,0,0,4, 2,0,0,0,0,1, 0x88,0xb5};
+#endif
+
+/* The UART gateway decodes its text payload into the same response
+ * representation for validation. No binary header is sent on UART. */
 /* FAILED terminates a session after a dispatched child was torn down.
  * Unlike REJECT, the work was admitted. Never reuse this session. */
 enum { AOS_LINK_REJECT = 1, AOS_LINK_OK, AOS_LINK_END, AOS_LINK_FAILED };
@@ -116,8 +120,6 @@ static inline int aos_link_stencil_matches(const struct aos_link_request *req,
     }
     return 1;
 }
-#endif
-
 #ifdef CM5_AUTH
 /* Lab bootstrap over a private trusted channel. Never transmit on Ethernet.
  * The launcher supplies different Ed25519 key pairs per direction per boot. */

@@ -2022,6 +2022,9 @@ test-cm5-link-ranges:
 	$(CC) -std=c11 -Wall -Wextra -Werror -O2 -UNDEBUG -idirafter kernel/agentos-root-task/include -idirafter platform/include \
 		tools/cm5-pool/test_tile_reply.c -o "$(BUILD_TMP_DIR)/test-tile-reply"
 	timeout -k 2 15 "$(BUILD_TMP_DIR)/test-tile-reply"
+	$(CC) -std=c11 -Wall -Wextra -Werror -O2 -UNDEBUG -idirafter kernel/agentos-root-task/include \
+		tools/cm5-pool/test_uart.c -o "$(BUILD_TMP_DIR)/test-uart"
+	timeout -k 2 15 "$(BUILD_TMP_DIR)/test-uart"
 
 # Apply each child fault only in a private copy. Take tracked working
 # files (including initialized submodules), not stale objects or just HEAD.
@@ -2034,6 +2037,15 @@ cm5_private_tree = set -eu; umask 077; mkdir -p "$(CM5_LAB)"; \
 	git ls-files -z --recurse-submodules >"$$work/files"; \
 	tar -cf "$$work/tree" --no-recursion --null -T "$$work/files"; \
 	tar -xf "$$work/tree" -C "$$work/src"; cd "$$work/src"; git read-tree HEAD
+
+.PHONY: qualification-cm5-uart-retry
+qualification-cm5-uart-retry:
+	@$(cm5_private_tree); \
+	timeout -k 15 300 $(MAKE) build BOARD=qemu_virt_aarch64 GUEST_OS=none CHILD_SPAWN_TEST=13 BUILD_DIR="$$out/control"; \
+	git apply docs/qualification/dec28/cm5-uart/uart.patch; \
+	timeout -k 15 300 $(MAKE) build BOARD=qemu_virt_aarch64 GUEST_OS=none CHILD_SPAWN_TEST=13 BUILD_DIR="$$out/fault"; \
+	timeout -k 15 780 $(MAKE) test-cm5-native-pool CM5_LAB="$$out" \
+		CM5_NATIVE_BOARD="$$out/control" CM5_WRONG_BOARD="$$out/fault" cm5_native_modes="wrong normal loss"
 
 .PHONY: qualification-cm5-tile-retry qualification-cm5-tile-reply
 qualification-cm5-tile-retry: test-cm5-link-ranges
@@ -2389,6 +2401,28 @@ test-cm5-native-pool:
 	for mode in $(cm5_native_modes); do \
 		(cd "$$mode"; timeout -k 2 15 ../run --verify "$$mode"); \
 	done
+
+.PHONY: qualification-cm5-uart-replay
+qualification-cm5-uart-replay: test-cm5-link-ranges
+	@set -eu; work=$$(mktemp -d); trap 'rm -rf -- "$$work"' EXIT; \
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -idirafter kernel/agentos-root-task/include \
+		tools/cm5-pool/test_native_pool.c -o "$$work/run"; \
+	tar -xzf docs/qualification/dec28/cm5-uart/after.tar.gz -C "$$work"; \
+	cd "$$work"; for mode in normal loss wrong; do \
+		(cd "$$mode" && timeout -k 2 15 ../run --verify "$$mode"); \
+	done; cd wrong; \
+	for file in board-2.log worker-2.log; do \
+		cp "$$file" saved; \
+		for change in corrected suffix; do \
+			case "$$change" in \
+				corrected) sed '/^CM5_RESULT [0-9]* 5 192 /s/8f$$/8e/' saved >"$$file";; \
+				suffix) sed '/^CM5_RESULT [0-9]* 5 192 /s/$$/00/' saved >"$$file";; \
+			esac; \
+			rc=0; timeout -k 2 15 ../run --verify wrong 2>error || rc=$$?; \
+			test "$$rc" = 1; grep -Fq 'strcmp(line, expected)' error; \
+		done; mv saved "$$file"; \
+	done; \
+	echo 'PASS six-board UART normal, loss, rejected result, retry and four transcript mutations'
 
 # Replay the public signed captures without boot credentials or QEMU.
 .PHONY: qualification-cm5-tile-retry-replay

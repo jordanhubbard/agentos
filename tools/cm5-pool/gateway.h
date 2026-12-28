@@ -6,6 +6,20 @@
 
 static FILE *board;
 static unsigned sequence = 1;
+
+/* Validate the entire tile before replacing even one private input word. */
+static void accept_result(const struct aos_link_request *req,
+                          const struct aos_link_response *rep, uint32_t *data) {
+  CHECK(data && aos_link_output_valid(rep));
+  if (!aos_link_stencil_matches(req, rep)) {
+    fprintf(stderr, "rejected result %u %u %u %u\n", identity.slot,
+            req->map, req->offset, req->count);
+    exit(2);
+  }
+  for (unsigned i = 0; i < rep->count; i++)
+    data[i] = rep->output[i];
+}
+
 #ifdef CM5_ETHERNET
 #ifdef CM5_AUTH
 #include "link_auth.h"
@@ -99,16 +113,8 @@ static void exchange(const struct aos_link_request *req, unsigned status,
     exit(2);
   }
   CHECK(rep.status == status);
-  if (status == AOS_LINK_OK) {
-    CHECK(data && rep.count <= AOS_LINK_WORDS);
-    if (!aos_link_stencil_matches(req, &rep)) {
-      fprintf(stderr, "rejected result %u %u %u %u\n", identity.slot,
-              req->map, req->offset, req->count);
-      exit(2);
-    }
-    for (unsigned i = 0; i < rep.count; i++)
-      data[i] = rep.output[i];
-  }
+  if (status == AOS_LINK_OK)
+    accept_result(req, &rep, data);
 }
 static void expect_denial(const struct aos_link_request *req) {
   exchange(req, AOS_LINK_REJECT, NULL);
@@ -127,8 +133,11 @@ static const char *board_reply(const char *prefix) {
     CHECK(!strstr(line, "[child-spawn-parent] FAIL"));
     size_t n = strlen(line);
     CHECK(n && line[n - 1] == '\n');
-    line[strcspn(line, "\r\n")] = 0;
+    line[--n] = 0;
+    if (n && line[n - 1] == '\r')
+      line[--n] = 0;
     if (!strncmp(line, "CM5_", 4)) {
+      CHECK(!strchr(line, '\r'));
       CHECK(!strncmp(line, prefix, strlen(prefix)));
       return line + strlen(prefix);
     }
@@ -283,8 +292,10 @@ static void board_tile(uint32_t *msg, uint32_t *data) {
            msg[MAP], msg[OFFSET]);
   const char *hex = board_reply(prefix);
   CHECK(strlen(hex) == 2 * n);
+  struct aos_link_response rep = {.status = AOS_LINK_OK, .count = n};
   for (unsigned i = 0; i < n; i++)
-    data[i] = 16 * nibble(hex[2 * i]) + nibble(hex[2 * i + 1]);
+    rep.output[i] = 16 * nibble(hex[2 * i]) + nibble(hex[2 * i + 1]);
+  accept_result(&req, &rep, data);
 #endif
   if (sequence == 1) {
     // Replay the exact accepted request before reporting its completion.

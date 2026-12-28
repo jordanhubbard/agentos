@@ -358,6 +358,29 @@ static void verify_limits(int exact) {
 }
 #endif
 
+#ifndef CM5_ETHERNET
+/* The board and gateway each record the same UART payload. Require a
+ * complete line in sequence, including the deliberately corrupt byte. */
+static void uart_result(FILE *f, const char *expected) {
+  char *line = NULL;
+  size_t cap = 0;
+  ssize_t n;
+  while ((n = getline(&line, &cap, f)) >= 0) {
+    TEST(n && n <= 2048 && line[n - 1] == '\n' && !memchr(line, 0, n));
+    if (strncmp(line, AOS_LINK_RESULT, sizeof(AOS_LINK_RESULT) - 1))
+      continue;
+    line[--n] = 0;
+    if (n && line[n - 1] == '\r')
+      line[--n] = 0;
+    TEST(expected && !strcmp(line, expected));
+    free(line);
+    return;
+  }
+  TEST(!expected && feof(f) && !ferror(f));
+  free(line);
+}
+#endif
+
 static void verify(void) {
   build_reference();
   unsigned seen[AOS_LINK_MAPS][TILES] = {0}, retries = 0;
@@ -438,6 +461,10 @@ static void verify(void) {
       TEST(!matches(serial, AOS_LINK_DONE));
     }
     TEST(matches(log, "rejected result ") == (unsigned)(wrong && i == 2));
+#ifndef CM5_ETHERNET
+    FILE *uart = fopen(serial, "r"), *echo = fopen(log, "r");
+    TEST(uart && echo);
+#endif
     FILE *f = fopen(log, "r");
     TEST(f);
     unsigned maps[AOS_LINK_MAPS] = {0}, total = 0, authorized = 0;
@@ -497,12 +524,23 @@ static void verify(void) {
       for (unsigned k = 0; k < n; k++, used += 2)
         TEST(snprintf(expected + used, 3, "%02x", reference[map][off + k]) ==
              2);
-      TEST(matches(serial, expected) == 1);
 #ifdef CM5_ETHERNET
+      TEST(matches(serial, expected) == 1);
       capture_tile(wire, total, map, off, n);
+#else
+      if (rejected)
+        TEST(snprintf(expected + used - 2, 3, "%02x",
+                      reference[map][off + n - 1] ^ 1u) == 2);
+      uart_result(uart, expected);
+      uart_result(echo, expected);
 #endif
     }
     fclose(f);
+#ifndef CM5_ETHERNET
+    uart_result(uart, NULL);
+    uart_result(echo, NULL);
+    TEST(!fclose(uart) && !fclose(echo));
+#endif
     TEST(!bound_workers || authorized == AOS_LINK_MAPS);
     int dead = loss && i == 2;
     for (unsigned j = 0; j < AOS_LINK_MAPS; j++)
@@ -551,6 +589,9 @@ static void select_case(const char *name) {
   wrong = !strcmp(name, "wrong");
   child_fault = !strcmp(name, "child");
 #endif
+#endif
+#ifndef CM5_ETHERNET
+  wrong = !strcmp(name, "wrong");
 #endif
   loss = wrong || child_fault || unacked || !strcmp(name, "loss");
   TEST(loss || requests || padding || !strcmp(name, "normal") ||
@@ -886,6 +927,9 @@ int main(int argc, char **argv) {
   char loader[4096], image[4096];
   for (int i = 0; i < N; i++) {
     const char *path = child_fault && i == 2 ? getenv("CM5_CHILD_BOARD") : argv[2];
+#ifndef CM5_ETHERNET
+    if (wrong && i != 2) path = getenv("CM5_NATIVE_BOARD");
+#endif
     TEST(path && *path);
     TEST(snprintf(loader, sizeof(loader), "loader,file=%s/loader.elf,cpu-num=0",
                   path) < (int)sizeof(loader));
