@@ -987,7 +987,7 @@ CM5_ARM_SYSROOT ?= /usr/aarch64-linux-gnu
 CM5_ARM_KERNEL ?= _build/guest-images/ubuntu-26.04-aarch64-Image
 CM5_ARM_CASE ?= ordinary
 CM5_ARM_OUT = $(CM5_LAB)/arm/$(CM5_ARM_CASE)
-CM5_SIX_FIELD_TESTS := six-damage six-control six-no-icd
+CM5_SIX_FIELD_TESTS := six-damage six-control six-no-icd six-vulkan-late
 CM5_ARM_CASES := ordinary loss capacity shutdown-panic vulkan vulkan-loss \
 	mixed mixed-loss mixed-vulkan mixed-vulkan-loss sel4 sel4-loss sel4-board-loss \
 	sel4-vulkan sel4-vulkan-loss sel4-vulkan-board-loss sel4-vulkan-late \
@@ -1008,7 +1008,7 @@ $(error CM5_QEMU_CPUS requires seven CPU lists)
 endif
 endif
 CM5_BOARD_LOSS = $(filter six-cut six-vulkan-cut sel4-board-loss sel4-vulkan-board-loss,$(CM5_ARM_CASE))
-CM5_LATE_TILE = $(filter sel4-vulkan-late,$(CM5_ARM_CASE))
+CM5_LATE_TILE = $(filter sel4-vulkan-late six-vulkan-late,$(CM5_ARM_CASE))
 CM5_SEL4 = $(filter six six-deny six-revoked six-current six-withdraw six-refresh six-stale six-sync six-disk $(CM5_SIX_FIELD_TESTS) six-vulkan sel4 sel4-loss sel4-vulkan sel4-vulkan-loss,$(CM5_ARM_CASE))$(CM5_BOARD_LOSS)$(CM5_LATE_TILE)
 CM5_ARM_LOSS = $(filter sel4-loss loss vulkan-loss mixed-loss mixed-vulkan-loss sel4-vulkan-loss,$(CM5_ARM_CASE))
 CM5_MIXED = $(if $(CM5_SIX),,$(CM5_SEL4))$(filter mixed mixed-loss mixed-vulkan mixed-vulkan-loss,$(CM5_ARM_CASE))
@@ -1025,7 +1025,7 @@ CM5_ARM_CRL = $(filter six-revoked six-current,$(CM5_ARM_CASE))$(CM5_ARM_ROTATE)
 CM5_ARM_FLAGS += $(if $(CM5_ARM_SYNC),-DCM5_ARM_SYNC)
 CM5_ARM_FLAGS += $(if $(CM5_ARM_ROTATE),-DCM5_ARM_ROTATE)
 CM5_ARM_FLAGS += $(if $(CM5_ARM_CRL),-DCM5_ARM_CRL)
-CM5_ARM_FLAGS += $(if $(CM5_LATE_TILE),-DCM5_POOL_TEST -DCM5_LATE_TILE)
+CM5_ARM_FLAGS += $(if $(CM5_LATE_TILE),$(if $(CM5_SIX),,-DCM5_POOL_TEST) -DCM5_LATE_TILE)
 CM5_DISPATCH_CASE = $(if $(CM5_LATE_TILE),late,$(if $(CM5_BOARD_LOSS),2,$(if $(CM5_ARM_LOSS),1,0)))
 CM5_ARM_APP = $(if $(CM5_ARM_FIELD),mandelbrot,stencil)
 override CM5_FIELD_WIDTH := 64
@@ -1077,7 +1077,7 @@ qualification-cm5-dispatch-replay: build-cm5-dispatch
 	late="$(CURDIR)/docs/qualification/dec26/cm5-late/board/arm/sel4-vulkan-late"; \
 	for i in 0 1 2 3 4 5 6; do gzip -dc "$$late/$$i.log.gz" >"$$i.log"; done; \
 	"$$checker" mixed late; mv 2.log original; \
-	for edit in 's/after [0-9]* ms/after 14999 ms/' '/^discarded late tile/d'; do \
+	for edit in 's/after [0-9]* ms/after 14999 ms/' 's/after [0-9]* ms/after 015000 ms/' '/^discarded late tile/d'; do \
 		sed "$$edit" original >2.log; \
 		rc=0; "$$checker" mixed late || rc=$$?; test "$$rc" = 1; \
 	done
@@ -1171,8 +1171,11 @@ qualification-cm5-arm:
 	$(MAKE) test-cm5-arm CM5_ARM_CASE=ordinary
 	$(MAKE) test-cm5-arm CM5_ARM_CASE=loss
 
-CM5_REPLAYS := qualification-cm5-six-sync-replay qualification-cm5-six-rotate-replay qualification-cm5-six-crl-replay qualification-cm5-six-icd-replay qualification-cm5-six-replay qualification-cm5-six-deny-replay qualification-cm5-six-integrity-replay
+CM5_REPLAYS := qualification-cm5-six-late-replay qualification-cm5-six-sync-replay qualification-cm5-six-rotate-replay qualification-cm5-six-crl-replay qualification-cm5-six-icd-replay qualification-cm5-six-replay qualification-cm5-six-deny-replay qualification-cm5-six-integrity-replay
 .PHONY: $(CM5_REPLAYS)
+qualification-cm5-six-late-replay: private CM5_REPLAY_CASES := pilot six-vulkan-late six-control
+qualification-cm5-six-late-replay: private CM5_SIX_PROOF := $(CURDIR)/docs/qualification/dec27/cm5-six-late
+qualification-cm5-six-late-replay: build-cm5-dispatch
 qualification-cm5-six-icd-replay: private CM5_REPLAY_CASES := six-no-icd six-control
 qualification-cm5-six-icd-replay: private CM5_SIX_PROOF := $(CURDIR)/docs/qualification/dec26/cm5-icd
 qualification-cm5-six-icd-replay: build-cm5-dispatch
@@ -1198,9 +1201,15 @@ $(CM5_REPLAYS):
 			gzip -dc "$$src/$$name.log.gz" >"$$out/$$name.log"; \
 		done; \
 		loss=0; case $$case in *-cut) loss=2; cp "$$src/cut.json" "$$out/";; esac; \
-		case $$case in six-control) (cd "$$out"; "$(abspath $(CM5_ARM_OUT))/check-dispatch" arm 0 timed);; six-vulkan*) (cd "$$out"; "$(abspath $(CM5_ARM_OUT))/check-dispatch" arm "$$loss");; esac; \
+		case $$case in \
+			six-control) (cd "$$out"; "$(abspath $(CM5_ARM_OUT))/check-dispatch" arm 0 timed);; \
+			pilot|six-vulkan-late) (cd "$$out"; "$(abspath $(CM5_ARM_OUT))/check-dispatch" arm late timed);; \
+			six-vulkan*) (cd "$$out"; "$(abspath $(CM5_ARM_OUT))/check-dispatch" arm "$$loss");; \
+		esac; \
 	done; \
-	if test -n "$(filter qualification-cm5-six-icd-replay,$@)"; then \
+	if test -n "$(filter qualification-cm5-six-late-replay,$@)"; then \
+		$(MAKE) test-cm5-six-late-pair CM5_WORKER_SPLIT=1 CM5_SIX_CAPTURE="$$tmp"; \
+	elif test -n "$(filter qualification-cm5-six-icd-replay,$@)"; then \
 		$(MAKE) test-cm5-six-icd CM5_WORKER_SPLIT=1 CM5_ICD_CAPTURE="$$tmp/six-no-icd"; \
 		$(MAKE) test-cm5-six-icd-pair CM5_WORKER_SPLIT=1 CM5_SIX_CAPTURE="$$tmp"; \
 	elif test -n "$(filter qualification-cm5-six-sync-replay,$@)"; then \
@@ -1219,6 +1228,18 @@ $(CM5_REPLAYS):
 		$(MAKE) test-cm5-six-damage CM5_DAMAGE_CAPTURE="$$tmp/six-damage"; \
 		$(MAKE) test-cm5-six-damage-pair CM5_SIX_CAPTURE="$$tmp"; \
 	else $(MAKE) test-cm5-six-receipts CM5_SIX_CAPTURE="$$tmp"; fi
+
+.PHONY: qualification-cm5-six-late test-cm5-six-late-pair
+qualification-cm5-six-late:
+	$(MAKE) test-cm5-arm CM5_ARM_CASE=six-vulkan-late CM5_WORKER_SPLIT=1
+	$(MAKE) test-cm5-arm CM5_ARM_CASE=six-control CM5_WORKER_SPLIT=1
+	@set -e; for f in pool mandelbrot.spv; do cmp "$(CM5_LAB)/arm/six-vulkan-late/$$f" "$(CM5_LAB)/arm/six-control/$$f"; done
+	$(MAKE) test-cm5-six-late-pair CM5_WORKER_SPLIT=1
+
+test-cm5-six-late-pair: export CM5_SIX_CAPTURE ?= $(abspath $(CM5_LAB))/arm
+test-cm5-six-late-pair:
+	@set -eu; report=$$(cargo test --locked --offline -p xtask --test cm5_six -- --ignored --exact replay_late_pair) || { printf '%s\n' "$$report"; exit 1; }; \
+	printf '%s\n' "$$report"; printf '%s\n' "$$report" | grep -Fqx "test replay_late_pair ... ok"
 
 .PHONY: test-cm5-six-receipts
 test-cm5-six-receipts: export CM5_SIX_CAPTURE ?= $(abspath $(CM5_LAB))/arm
