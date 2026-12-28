@@ -1,0 +1,14 @@
+d93df6e41bb7bf5f16c9043b8b2c67c6faf0b6a6
+ ec86afdcd662b5976d11d4994acf1b11a2979882 vendor/microkit (ec86afd)
+ e60776acc31097ca063806c257f07a3ec05eacf8 vendor/sel4 (e60776a)
+rustc 1.98.0 (88d9e12ae 2026-08-18)
+cargo 1.98.0 (797e8a9bc 2026-08-05)
+cc (Ubuntu 15.2.0-16ubuntu1) 15.2.0
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+Copyright (c) 2003-2025 Fabrice Bellard and the QEMU Project developers
+etcdctl version: 3.5.16
+93e5fe433083b02c1b894c77c22ee200d02428a5d11ddf3cb534abb465ff03d4  /usr/bin/qemu-system-aarch64
+1ef21977ddc25b7717fe9715187ba3cf2363eb37f4dc47cb5bac937d3c63aaeb  mk/qualification.mk
+0312798655f885e41e7f88984ae753c3f989096ee1adbf0462f0539de9425656  Cargo.lock
+76ecc196c8f46eb6bc454a87ccca16f9008329e664fee519a972c0924ce5305e  xtask/src/qualification/handoff/checkpoint.rs
+ed264fa0334be342b764c90aa33ca415a3c87b459979b6bf3eab1ca51989e258  /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/release09/qmp556-dec27/check/xtask/src/qualification/handoff/checkpoint.rs
