@@ -618,9 +618,12 @@ both architectures without transferring local kernel capabilities.
 
 The [mixed compute run](docs/qualification/dec28/cm5-fleet-vulkan/)
 applies the same grant check to a CPU map followed by a Vulkan map.
-Each worker consumes a start before testing its driver and shader.
-With one driver manifest absent, that worker cannot join. The five
-ready workers cannot start a map. A failed probe still spends its
+The [Linux readiness barrier](docs/qualification/dec28/cm5-fleet-ready/)
+defers the driver and shader probe until the live coordinator,
+launch scope and first signed policy have passed validation.
+With one driver manifest absent, all six workers may join TLS but
+the failed worker cannot acknowledge readiness. No map can start.
+A failed probe still spends its
 grant, so replacing the driver alone cannot authorize another start.
 
 The [worker loss tests](docs/qualification/dec28/cm5-fleet-cut/) separate

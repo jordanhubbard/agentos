@@ -1168,12 +1168,23 @@ the shader digest followed by JOB and EPOCH in ASCII. Without a shader,
 use the SHA-256 digest of the empty string as the first 32 bytes.
 The worker verifies the 96-byte scope returned after the welcome
 version. The coordinator saves the original program identity for
-checkpoint comparison. A device probe can precede TLS admission.
+checkpoint comparison. A [bound Linux worker](../../docs/qualification/dec28/cm5-fleet-ready/)
+probes compute readiness once, after validating the first signed policy
+from the authenticated coordinator. It checks the session again before
+acknowledging that policy. Allow for the probe within the existing
+policy deadline. A TLS join alone gives no evidence of device readiness.
 Launch scope does not attest a peer or constrain individual requests.
 
 Run `qualification-cm5-fleet-scope` to reject mismatched jobs and
 epochs and `qualification-cm5-fleet-shader` to reject a different
 valid shader with the right scope. Both must stop before the first map.
+
+Run `make GUEST_OS=none qualification-cm5-fleet-stale` with the Vulkan
+fleet prerequisites and a fresh private CM5_LAB. Slot 2 restores
+received revision 18. It must refuse revision 17 before its local probe.
+The other five may probe but cannot start work. On an acknowledgement
+failure the coordinator sends best-effort TLS closure to the remaining
+peers. Keep their independent timeouts for lost connections.
 
 Use `make GUEST_OS=none qualification-cm5-worker-fleet` to run the
 CPU stencil with three AArch64 and three x86-64 Linux workers. Each
@@ -1183,7 +1194,8 @@ for the ARM dependencies, versions and topology.
 
 Use `qualification-cm5-fleet-vulkan` to check CPU and software Vulkan
 maps on that topology. Use `qualification-cm5-fleet-no-icd` to remove
-the Vulkan driver manifest on ARM slot 2 before boot. All starts are
+the Vulkan driver manifest on ARM slot 2 before boot. All six workers
+join TLS, but the readiness barrier must fail before work starts. All starts are
 single use even if driver initialization fails. Never retry with the
 same grant. See the [setup and traces](../../docs/qualification/dec28/cm5-fleet-vulkan/).
 The `qualification-cm5-fleet-replay` target checks the recorded

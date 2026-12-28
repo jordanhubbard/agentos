@@ -11,6 +11,7 @@ enum Scenario {
     Fleet,
     Vulkan,
     MissingIcd,
+    Stale,
     Cut,
     CpuCut,
     Binding,
@@ -43,7 +44,7 @@ impl Scenario {
     fn vulkan(self) -> bool {
         matches!(
             self,
-            Self::Vulkan | Self::MissingIcd | Self::Cut | Self::Shader
+            Self::Vulkan | Self::MissingIcd | Self::Stale | Self::Cut | Self::Shader
         )
     }
 }
@@ -102,7 +103,11 @@ fn image(
         add(&permit.join(file), &format!("permit/{file}"))?;
     }
     for file in ["current.der", "state/local.der", "state/received.der"] {
-        add(&keys.join("current.der"), file)?;
+        let newer = scenario == Scenario::Stale && slot == 2 && file == "state/received.der";
+        add(
+            &keys.join(if newer { "fresh.der" } else { "current.der" }),
+            file,
+        )?;
         fs::set_permissions(tree.join(file), fs::Permissions::from_mode(0o600))?;
     }
     if scenario.vulkan() {
@@ -284,6 +289,12 @@ fn mixed_vulkan() -> Result<()> {
 #[ignore = "requires make qualification-cm5-fleet-no-icd"]
 fn missing_icd() -> Result<()> {
     exercise(Scenario::MissingIcd)
+}
+
+#[test]
+#[ignore = "requires make qualification-cm5-fleet-stale"]
+fn stale_policy() -> Result<()> {
+    exercise(Scenario::Stale)
 }
 
 #[test]
@@ -544,7 +555,8 @@ fn exercise(scenario: Scenario) -> Result<()> {
     let cut = scenario == Scenario::Cut || cpu_cut;
     let binding = scenario == Scenario::Binding;
     let scoped_denial = matches!(scenario, Scenario::Scope | Scenario::Shader);
-    let denied = scenario == Scenario::MissingIcd || binding || scoped_denial;
+    let stale = scenario == Scenario::Stale;
+    let denied = stale || scenario == Scenario::MissingIcd || binding || scoped_denial;
     let maps: usize = if vulkan {
         2
     } else if cpu_cut {
@@ -777,13 +789,44 @@ fn exercise(scenario: Scenario) -> Result<()> {
             .lines()
             .filter(|l| l.starts_with("CM5_ARCH"))
             .eq([format!("CM5_ARCH {arch}")]));
-        ensure!(text.contains("CM5_STATE restored local 17 received 17"));
-        if scoped_denial {
-            let (_, epoch) = scenario.scope(slot);
+        let rollback = stale && slot == 2;
+        let received = if rollback { 18 } else { 17 };
+        ensure!(text.contains(&format!("CM5_STATE restored local 17 received {received}")));
+        if fleet {
+            let probe = format!("CM5_PROBE begin 1 17 {slot}");
+            let admitted = !binding && !scoped_denial && !rollback && contacted;
             ensure!(
-                !vulkan || text.contains("CM5_SHADER_READY 65535"),
+                text.lines()
+                    .filter(|l| l.starts_with("CM5_PROBE "))
+                    .eq(admitted.then_some(probe.as_str())),
                 "{label}: {text}"
             );
+            if !admitted {
+                ensure!(
+                    !text.contains("CM5_PROBE")
+                        && !text.contains("CM5_SHADER_READY")
+                        && !text.contains("compute rejected")
+                );
+            } else {
+                let (before, after) = text.split_once(&probe).context("probe")?;
+                ensure!(
+                    before.contains(&format!("\"started_epoch\":\"{FIRST}\""))
+                        && !before.contains("CM5_POLICY applied")
+                        && !before.contains("CM5_SHADER_READY")
+                        && !before.contains("CM5_DISPATCH")
+                );
+                if vulkan && (!denied || slot != 2) {
+                    let (ready, _) = after
+                        .split_once("CM5_SHADER_READY 65535")
+                        .context("shader readiness")?;
+                    ensure!(
+                        !ready.contains("CM5_POLICY applied") && !ready.contains("CM5_DISPATCH")
+                    );
+                }
+            }
+        }
+        if scoped_denial {
+            let (_, epoch) = scenario.scope(slot);
             ensure!(
                 contacted
                     && text.lines().any(|l| l == "CM5_EXIT 2")
@@ -817,26 +860,34 @@ fn exercise(scenario: Scenario) -> Result<()> {
             }
         } else if denied {
             ensure!(
-                text.lines().any(|l| l == "CM5_EXIT 2")
+                contacted
+                    && text.lines().any(|l| l == "CM5_EXIT 2")
                     && text.contains(&format!("\"started_epoch\":\"{FIRST}\""))
-                    && !text.contains("CM5_POLICY")
                     && !text.contains("CM5_DISPATCH")
             );
-            if slot == 2 {
+            if rollback {
                 ensure!(
-                    !contacted
+                    !text.contains("CM5_POLICY")
+                        && text.contains("policy rejected slot 2 map 1 local 17 received 18"),
+                    "{text}"
+                );
+            } else if slot == 2 {
+                ensure!(
+                    !text.contains("CM5_POLICY")
                         && text.contains("compute rejected (vkCreateInstance")
                         && text.contains("pool stopped at worker_ready")
                         && !text.contains("CM5_SHADER_READY")
                 );
             } else {
                 ensure!(
-                    contacted
-                        && text.contains("CM5_SHADER_READY 65535")
-                        && text.contains(&format!("worker {slot} lost request stream after map 0"))
+                    text.lines()
+                        .filter(|l| l.starts_with("CM5_POLICY"))
+                        .eq([format!("CM5_POLICY applied 1 17 {slot}")])
+                        && text.contains(&format!("worker {slot} lost request stream after map 0")),
+                    "{label}: {text}"
                 );
-                wins += 1;
             }
+            wins += 1;
         } else if contacted {
             if cpu_cut {
                 ensure!(text
@@ -1017,7 +1068,7 @@ fn exercise(scenario: Scenario) -> Result<()> {
         return Ok(());
     }
     ensure!(
-        wins == ids.len() - usize::from(denied)
+        wins == ids.len()
             && worker_starts(&store, &ids, FIRST)?
                 .iter()
                 .all(|s| s.len() == 32)
@@ -1029,16 +1080,16 @@ fn exercise(scenario: Scenario) -> Result<()> {
     if denied {
         ensure!(
             text.lines()
-                .any(|line| line == "initial admission denied live=5 rejected=0 map=0")
-                && !text.contains("joined 2 ")
+                .any(|line| line == "policy acknowledgement failed slot 2 map 1")
+                && (0..6).all(|i| text.contains(&format!("joined {i} after map 0")))
                 && !text.contains("CM5_POLICY")
                 && !text.contains("\"map\"")
                 && !text.contains("\"field\"")
         );
-        println!(
-            "{}",
-            json!({"starts":6,"key_version":1,"contacts":wins,"missing_icd":2,"maps":0,"denied":true})
-        );
+        let reason = if stale { "stale_policy" } else { "missing_icd" };
+        let mut report = json!({"starts":6,"key_version":1,"contacts":wins,"maps":0,"denied":true});
+        report[reason] = json!(2);
+        println!("{report}");
         return Ok(());
     }
     let results: Vec<Value> = text
