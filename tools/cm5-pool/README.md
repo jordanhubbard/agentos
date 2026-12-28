@@ -918,6 +918,20 @@ The standard targets retain 25 ms each. The probe deadline remains
 Run `make qualification-cm5-six-schedule-replay GUEST_OS=none` to check
 the [captures](../../docs/qualification/dec26/cm5-schedule/).
 
+### Late Vulkan result on a running board
+
+Run `make -j6 qualification-cm5-six-late` in a fresh private CM5_LAB
+with the six-board prerequisites. Worker 2 delays observing one child
+until the local execution deadline. The coordinator must retire the
+expired attempt, assign its tile to a different available worker and
+credit the verified retry once. The paired control uses the same pool
+binary and shader. Both cases use the 35/15 schedule.
+
+Run `make GUEST_OS=none qualification-cm5-six-late-replay` for the
+[captured cases](../../docs/qualification/dec27/cm5-six-late/).
+The dispatch checker also revisits the failed pilot where worker 3
+retried the tile. Only the fresh pair has coordinator retirement records.
+
 ### Refusal before the first map
 
 Use `make -j6 qualification-cm5-six-deny` with the same private lab,

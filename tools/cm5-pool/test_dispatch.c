@@ -103,7 +103,7 @@ int main(int argc, char **argv) {
         if (!counts[slot])
           CHECK(dispatch(line, slot, 0));
         if (lost && dispatch(line, lost, 1)) {
-          CHECK(!slot && !retry);
+          CHECK((late ? slot != lost : slot == 0) && !retry);
           retry = true;
         } else {
           unsigned tile = 0;
@@ -119,7 +119,8 @@ int main(int argc, char **argv) {
         CHECK(prefix(line, tag));
         const char *ms = line + sizeof(tag) - 1;
         size_t digits = strspn(ms, "0123456789");
-        CHECK(digits >= 5 && digits <= 9 && !strcmp(ms + digits, " ms"));
+        CHECK(ms[0] != '0' && digits >= 5 && digits <= 9 &&
+              !strcmp(ms + digits, " ms"));
         CHECK(strtoul(ms, NULL, 10) >= 15000);
         expired = true;
       } else if (prefix(line, "discarded late ")) {

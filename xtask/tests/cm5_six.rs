@@ -52,10 +52,10 @@ fn check_case(dir: &Path, field: bool, failed: bool, boots: &mut BTreeSet<String
     if case == "six-current" {
         check_lists(&consoles, false)?;
     }
-    check_job(&consoles, field, cut)
+    check_job(&consoles, field, cut, case == "six-vulkan-late")
 }
 
-fn check_job(consoles: &[String], field: bool, cut: Option<usize>) -> Result<()> {
+fn check_job(consoles: &[String], field: bool, cut: Option<usize>, late: bool) -> Result<()> {
     let root = &consoles[6];
     ensure!(root.contains("reboot: Power down"));
     let rejections = root.lines().filter(|line| line.starts_with("reject "));
@@ -88,7 +88,7 @@ fn check_job(consoles: &[String], field: bool, cut: Option<usize>) -> Result<()>
     ensure!(rows.len() == 2 * maps + 2 && rows[0] == json!({"port":5306}));
     let sums = [4086378, 4076451, 4068403, 4058480, 4045088, 4031247];
     for map in 1..=maps {
-        check_map(&rows[2 * map - 1], map, cut)?;
+        check_map(&rows[2 * map - 1], map, cut.or(late.then_some(2)))?;
         let expected = if field {
             json!({"field":"mandelbrot","stage":(["cpu","compute"][map-1]),"pixels":196608,"capped":44979,"errors":0,"verified":true})
         } else {
@@ -130,6 +130,107 @@ fn check_job(consoles: &[String], field: bool, cut: Option<usize>) -> Result<()>
                 && !root.contains("CM5_PENDING ")
                 && !root.contains("lost ")
                 && !root.contains("discarded ")
+        );
+        if late {
+            ensure!(field);
+            check_expiry(consoles)?;
+        } else {
+            ensure!(consoles.iter().all(|s| !s.contains("CM5_RETIRE ")));
+        }
+    }
+    Ok(())
+}
+
+// The dispatch checker validates all tile ranges and compares per-slot
+// credits. Here bind the expiry and its retry to their respective boots.
+fn check_expiry(logs: &[String]) -> Result<()> {
+    let mut retry = None;
+    for (slot, log) in logs.iter().enumerate() {
+        ensure!(!log.contains("CM5_WAIT_BOARD_LOSS") && !log.contains("cut slot "));
+        ensure!(slot == 6 || !log.contains("CM5_RETIRE"));
+        let mut events = log.lines().filter(|s| {
+            s.starts_with("reaped expired")
+                || s.starts_with("discarded late")
+                || s.starts_with("CM5_EXIT")
+                || s.starts_with("CM5_DISPATCH")
+        });
+        ensure!(events.next_back() == Some("CM5_EXIT 0"));
+        if slot == 2 {
+            ensure!(events.next() == Some("CM5_DISPATCH 2 16384 8192 0"));
+            let ms = events
+                .next()
+                .and_then(|s| s.strip_prefix("reaped expired tile after "))
+                .and_then(|s| s.strip_suffix(" ms"))
+                .context("missing tile expiry")?;
+            let elapsed = ms.parse::<u64>()?;
+            ensure!(elapsed >= 15_000 && ms == elapsed.to_string());
+            ensure!(events.next() == Some("discarded late tile") && events.next().is_none());
+        } else {
+            for row in events {
+                ensure!(row.starts_with("CM5_DISPATCH "));
+                if row == "CM5_DISPATCH 2 16384 8192 1" {
+                    ensure!(slot < 6 && retry.replace(slot).is_none());
+                }
+            }
+        }
+    }
+    let peer = retry.context("missing retry dispatch")?;
+    let root = &logs[6];
+    let mut records = root
+        .lines()
+        .filter(|line| line.starts_with("CM5_RETIRE") || line.starts_with('{'));
+    let expired = "CM5_RETIRE expired 2 2 16384 8192 0";
+    let credited = format!("CM5_RETIRE credited {peer} 2 16384 8192 1");
+    // The CPU field must be published before the expiry. Both retirements
+    // must precede compute publication.
+    for _ in 0..3 {
+        ensure!(records.next().is_some_and(|s| s.starts_with('{')));
+    }
+    ensure!(records.next() == Some(expired) && records.next() == Some(credited.as_str()));
+    ensure!(records.all(|s| s.starts_with('{')));
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires six-VMM Vulkan expiry and control captures"]
+fn replay_late_pair() -> Result<()> {
+    let path = std::env::var("CM5_SIX_CAPTURE")?;
+    let root = Path::new(&path);
+    let mut boots = BTreeSet::new();
+    let late = root.join("six-vulkan-late");
+    check_case(&late, true, false, &mut boots)?;
+    check_case(&root.join("six-control"), true, false, &mut boots)?;
+    ensure!(boots.len() == 14);
+    let logs = read_consoles(&late, false, 0, &mut BTreeSet::new())?;
+    let expiry = one(&logs[2], "reaped expired")?;
+    let peer = logs
+        .iter()
+        .position(|s| s.contains("CM5_DISPATCH 2 16384 8192 1"))
+        .context("missing worker")?;
+    for (slot, from, to) in [
+        (2, expiry, "reaped expired tile after 14999 ms"),
+        (2, expiry, "reaped expired tile after 015000 ms"),
+        (2, "discarded late tile", "accepted late tile"),
+        (2, "CM5_DISPATCH 2 16384", "CM5_DISPATCH 2 16385"),
+        (
+            peer,
+            "CM5_DISPATCH 2 16384 8192 1",
+            "CM5_DISPATCH 2 16384 8192 0",
+        ),
+        (6, "CM5_RETIRE expired", "CM5_RETIRE credited"),
+        (
+            6,
+            one(&logs[6], "CM5_RETIRE credited")?,
+            "CM5_RETIRE credited 2 2 16384 8192 1",
+        ),
+        (6, "\"retries\":1", "\"retries\":0"),
+        (6, "\"pixels\":196608", "\"pixels\":196607"),
+    ] {
+        let mut altered = logs.clone();
+        altered[slot] = logs[slot].replacen(from, to, 1);
+        ensure!(
+            altered != logs && check_job(&altered, true, None, true).is_err(),
+            "accepted {from}"
         );
     }
     Ok(())
@@ -967,7 +1068,7 @@ fn disk_round(dir: &Path, boot: DiskBoot, boots: &mut BTreeSet<String>) -> Resul
         );
         ensure!(root.lines().filter(|line| line.starts_with('{')).count() == 1);
     } else {
-        check_job(&logs, false, None)?;
+        check_job(&logs, false, None, false)?;
         let mut ordered = root
             .lines()
             .filter(|l| l.starts_with("CM5_POLICY") || l.starts_with("{\"map\":"));

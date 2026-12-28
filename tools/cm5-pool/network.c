@@ -790,7 +790,17 @@ static void progress(struct work_queue *q, unsigned i, const uint32_t *input,
             raise(SIGKILL);
 #endif
         }
+#if defined(CM5_SIX) && defined(CM5_ARM_VULKAN) && defined(CM5_POOL_TEST)
+        // Retirement clears the length and can change the attempt.
+        uint32_t length = s->h[LENGTH], attempt = s->h[ATTEMPT];
+#endif
         CHECK(retire_tile(q, s, !status));
+#if defined(CM5_SIX) && defined(CM5_ARM_VULKAN) && defined(CM5_POOL_TEST)
+        if (status == TILE_LATE || (attempt && !status))
+          printf("CM5_RETIRE %s %u %u %u %u %u\n",
+                 status ? "expired" : "credited", i, generation, s->h[OFFSET],
+                 length, attempt);
+#endif
         return;
       }
     }
