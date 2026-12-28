@@ -536,8 +536,11 @@ enters the application. A disposable [child](launch.c) uses the same
 [compute path](compute.c) as a tile. Four OpenMP threads must participate.
 If a shader was supplied, the driver and device must match the requested
 profile, support the maximum tile, allocate and map the storage buffer,
-create the provisioned pipeline and run a full 65,535-word dispatch.
-After fence completion every word must match the expected result.
+create the provisioned pipeline and run 4-, 5- and 65,535-word dispatches.
+These cover the minimum tile, the first uneven partition and the maximum.
+Each dispatch starts with fresh input and an exact descriptor range on
+the same device. After each fence every active word must match the CPU
+reference. All three share the existing admission deadline.
 Applications provisioning a shader must link `pool_shader_probe` from
 [pool.h](pool.h). For each lane, supply a legal post-CPU input and
 return its expected shader output, independent of coordinator state.
@@ -545,6 +548,8 @@ The disposable child runs this callback before joining. It skips
 `pool_transform` and never receives job data. A dash in the shader
 position skips Vulkan for applications using CPU_ONLY exclusively.
 
+The [short-tile tests](../../docs/qualification/dec28/cm5-width/)
+reject programs that corrupt only one of the two short lengths.
 The [admission tests](../../docs/qualification/dec26/cm5-shader-admission/)
 include a shader that passes the vector and fails at a later pixel.
 Real tiles repeat resource checks and still need output verification.
@@ -1061,7 +1066,8 @@ deadline is sensitive to emulation speed and host contention.
 The QEMU Mandelbrot fixture builds the guest shader and its compute
 worker together with 64 invocations per workgroup. Each invocation
 checks the descriptor's runtime array length before accessing a pixel.
-The 65,535-word admission vector occupies 1,024 groups with one
+The short probes each occupy one group. The 65,535-word admission
+vector occupies 1,024 groups with one
 unused lane. Each 8,192-pixel tile needs 128 groups. The Arm and x86
 guests use Mesa software Vulkan with GALLIVM_PERF=nopt to reduce LLVM
 compilation work. CM5_PROBE_REAP_MS measures the supervisor interval

@@ -44,8 +44,9 @@ static void probe_step(unsigned probe, const char *step) {
 #endif
 
 static void dispatch(enum pool_mode mode, uint32_t *words, uint32_t n,
-                     const uint32_t *code, size_t bytes, unsigned probe) {
-  (void)probe; // Used by the stopped-probe fault injection build.
+                     const uint32_t *code, size_t bytes,
+                     const uint32_t *expected) {
+  unsigned probe = expected != NULL;
   VkApplicationInfo app = {.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO,
                            .apiVersion = VK_API_VERSION_1_2};
   VkInstanceCreateInfo create = {.sType =
@@ -126,7 +127,6 @@ static void dispatch(enum pool_mode mode, uint32_t *words, uint32_t n,
   VK(vkBindBufferMemory(device, buffer, memory, 0));
   void *mapped;
   VK(vkMapMemory(device, memory, 0, size, 0, &mapped));
-  memcpy(mapped, words, size);
 
   VkDescriptorSetLayoutBinding binding = {
       .descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
@@ -160,7 +160,6 @@ static void dispatch(enum pool_mode mode, uint32_t *words, uint32_t n,
       .descriptorCount = 1,
       .descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
       .pBufferInfo = &db};
-  vkUpdateDescriptorSets(device, 1, &update, 0, NULL);
 
   VkPipelineLayoutCreateInfo pli = {
       .sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
@@ -192,7 +191,17 @@ static void dispatch(enum pool_mode mode, uint32_t *words, uint32_t n,
     raise(SIGSTOP);
   }
 #endif
-  {
+  // Probe both the shortest legal tile and the first uneven partition
+  // before the full dispatch. Use the exact descriptor range even when
+  // the backing allocation is larger. Each previous command pool is
+  // destroyed after its fence before reusing the descriptor and memory.
+  const uint32_t lengths[] = {POOL_CORES, POOL_CORES + 1, n};
+  const unsigned passes = sizeof(lengths) / sizeof(*lengths);
+  for (unsigned pass = probe ? 0 : passes - 1; pass < passes; ++pass) {
+    uint32_t active = lengths[pass];
+    db.range = active * sizeof(*words);
+    memcpy(mapped, words, db.range);
+    vkUpdateDescriptorSets(device, 1, &update, 0, NULL);
     VkCommandPoolCreateInfo cpi = {
         .sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO,
         .queueFamilyIndex = family};
@@ -215,9 +224,9 @@ static void dispatch(enum pool_mode mode, uint32_t *words, uint32_t n,
 #ifdef CM5_FIELD_WIDTH
     // Private Mandelbrot fixture. Its SPIR-V bounds the final group by
     // OpArrayLength on the exact descriptor range, including probe tiles.
-    vkCmdDispatch(cmd, (n + CM5_FIELD_WIDTH - 1u) / CM5_FIELD_WIDTH, 1, 1);
+    vkCmdDispatch(cmd, (active + CM5_FIELD_WIDTH - 1u) / CM5_FIELD_WIDTH, 1, 1);
 #else
-    vkCmdDispatch(cmd, n, 1, 1);
+    vkCmdDispatch(cmd, active, 1, 1);
 #endif
     VkMemoryBarrier barrier = {.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER,
                                .srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT,
@@ -234,8 +243,13 @@ static void dispatch(enum pool_mode mode, uint32_t *words, uint32_t n,
     VK(vkCreateFence(device, &fi, NULL, &fence));
     VK(vkQueueSubmit(queue, 1, &submit, fence));
     VK(vkWaitForFences(device, 1, &fence, VK_TRUE, UINT64_C(10000000000)));
-    probe_step(probe, "fence");
-    memcpy(words, mapped, size);
+    if (active == n) {
+      probe_step(probe, "fence");
+      memcpy(words, mapped, size);
+    } else if (memcmp(mapped, expected, db.range)) {
+      fprintf(stderr, "compute rejected shader probe width %u\n", active);
+      _exit(3);
+    }
     vkDestroyFence(device, fence, NULL);
     vkDestroyCommandPool(device, commands, NULL);
   }
@@ -345,7 +359,7 @@ int compute_tile(void) {
     }
     probe_step(page->probe, "reference");
     dispatch(page->mode, page->data, n, page->shader, page->shader_bytes,
-             page->probe);
+             expected);
     if (expected) {
 #ifdef CM5_POOL_TEST
       const char *inject = getenv("CM5_SUPERVISOR_FAULT");
