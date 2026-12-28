@@ -2,6 +2,61 @@
 //! Cross-check held-write stops on the guest controller's own clock.
 use super::*;
 
+// Validate the guest transcript before copying its measurements to the
+// resource controller. All markers here use the same Run clock.
+fn readbacks(entries: &[Value]) -> Result<()> {
+    let marker = |phase: &str| -> Result<u64> {
+        let mut hits = entries.iter().filter(|r| {
+            let event = &r["event"];
+            event["phase"] == phase && (phase != "source-irq" || event["accepted"] == true)
+        });
+        let at = hits
+            .next()
+            .and_then(|r| r["us"].as_u64())
+            .with_context(|| format!("missing readback marker {phase}"))?;
+        ensure!(hits.next().is_none(), "duplicate readback marker {phase}");
+        Ok(at)
+    };
+    for (start, phase) in [
+        ("source-irq", "stop-read"),
+        ("source-reaped", "fence-read"),
+        ("fp-verified", "receiver-scan"),
+    ] {
+        // Trial replay separately requires the events for the selected
+        // profile. Sequential receiver scans have no joined duration.
+        let Some(row) = entries.iter().find(|r| r["event"]["phase"] == phase) else {
+            continue;
+        };
+        let event = &row["event"];
+        if phase == "receiver-scan" && event.get("total_us").is_none() {
+            continue;
+        }
+        let span = marker(phase)?
+            .checked_sub(marker(start)?)
+            .context("readback time regressed")?;
+        // Subtracting truncated timestamps cannot understate the
+        // truncated duration of a contained interval.
+        ensure!(
+            event["total_us"].as_u64().is_some_and(|n| n <= span),
+            "{phase} exceeds controller interval"
+        );
+        if phase == "stop-read" {
+            // Both events occur inside stop(). Their difference can
+            // exceed its truncated duration by one microsecond.
+            let gap = marker("storage-revoked")?
+                .checked_sub(marker("held-write-verified")?)
+                .context("revocation time regressed")?;
+            ensure!(
+                event["stop_us"]
+                    .as_u64()
+                    .is_some_and(|n| gap <= n.saturating_add(1)),
+                "revocation exceeds stop worker interval"
+            );
+        }
+    }
+    Ok(())
+}
+
 // Context replay checks why a cut was refused. Bind the IRQ sample
 // between that decision and its retry (or the final frozen state).
 pub(super) fn stops(entries: &[Value], stop: &Value) -> Result<()> {
@@ -70,7 +125,7 @@ pub(super) fn stops(entries: &[Value], stop: &Value) -> Result<()> {
             );
             next(&mut samples, "held-write-verified")?;
             ensure!(samples.next().is_none(), "extra held stop event");
-            return Ok(());
+            return readbacks(entries);
         }
         let retry = next(&mut samples, "fp-retry")?;
         ensure!(
@@ -276,6 +331,23 @@ fn bind_accepted_and_retried_suspensions() -> Result<()> {
         json!({"event":{"phase":"validation-ready"},"us":entries[commit]["us"]}),
     );
     let parts = dispatch(&entries, &budget)?;
+    for (phase, field, invalid) in [
+        ("stop-read", "total_us", u64::MAX),
+        ("fence-read", "total_us", u64::MAX),
+        ("receiver-scan", "total_us", u64::MAX),
+        ("stop-read", "stop_us", 1),
+    ] {
+        let mut changed = entries.clone();
+        let event = changed
+            .iter_mut()
+            .find(|r| r["event"]["phase"] == phase)
+            .unwrap();
+        event["event"][field] = json!(invalid);
+        assert!(stops(&changed, stop)
+            .unwrap_err()
+            .to_string()
+            .contains("exceeds"));
+    }
     let retry = entries
         .iter()
         .position(|r| r["event"]["phase"] == "fp-retry")

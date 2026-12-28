@@ -1,0 +1,1 @@
+#556 Reject impossibly long stop, fence and receiver readbacks in held live migration replay. Exercise a modified receipt before and after. Preserve the exact functional and five-second verdicts on both three-transfer live-seed series. Run the Rust and host suites.
