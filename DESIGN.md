@@ -596,6 +596,14 @@ With one driver manifest absent, that worker cannot join. The five
 ready workers cannot start a map. A failed probe still spends its
 grant, so replacing the driver alone cannot authorize another start.
 
+The [worker loss tests](docs/qualification/dec28/cm5-fleet-cut/) separate
+retry within an authorized map from admission to the next map. A surviving
+ARM worker can recompute a pure tile after an x86 worker dies mid-reply.
+When signed policy synchronization is enabled the coordinator checks for
+every connection before distributing the next revision. A known gap stops
+the map and triggers best-effort TLS shutdown on surviving connections.
+Connections can still fail during distribution.
+
 The [mixed Vulkan experiment](docs/qualification/dec26/cm5-sel4-vulkan/)
 uses a one-vCPU Linux guest as one of six workers. Mesa executes the
 shader on its CPU. Each VM logs its own tile ranges and attempts. A

@@ -11,11 +11,23 @@ enum Scenario {
     Fleet,
     Vulkan,
     MissingIcd,
+    Cut,
+    CpuCut,
 }
 
 impl Scenario {
+    fn arm(self, slot: usize) -> bool {
+        // The last partial tile belongs to slot 2. With all other
+        // workers idle, slot 0 takes the retry across the ISA boundary.
+        match self {
+            Self::Race => false,
+            Self::Cut | Self::CpuCut => matches!(slot, 0 | 3 | 4),
+            _ => slot % 2 == 0,
+        }
+    }
+
     fn vulkan(self) -> bool {
-        matches!(self, Self::Vulkan | Self::MissingIcd)
+        matches!(self, Self::Vulkan | Self::MissingIcd | Self::Cut)
     }
 }
 
@@ -28,7 +40,7 @@ fn image(
     slot: usize,
     scenario: Scenario,
 ) -> Result<()> {
-    let arm = scenario != Scenario::Race && slot % 2 == 0;
+    let arm = scenario.arm(slot);
     let tree = root.join("tree");
     let mut files = Vec::new();
     for dir in [
@@ -227,11 +239,179 @@ fn missing_icd() -> Result<()> {
     exercise(Scenario::MissingIcd)
 }
 
+#[test]
+#[ignore = "requires make qualification-cm5-fleet-cut"]
+fn cut_and_replay() -> Result<()> {
+    exercise(Scenario::Cut)
+}
+
+#[test]
+#[ignore = "requires make qualification-cm5-fleet-cpu-cut"]
+fn cpu_cut_and_replay() -> Result<()> {
+    exercise(Scenario::CpuCut)
+}
+
+fn launch_vm(
+    run: &Run,
+    kernel: &Path,
+    private: &Path,
+    scenario: Scenario,
+    slot: usize,
+    label: &str,
+) -> Result<(Process, TcpListener, TcpListener)> {
+    let arm = scenario.arm(slot);
+    let boot = if arm {
+        PathBuf::from(std::env::var("CM5_FLEET_KERNEL")?)
+    } else {
+        kernel.to_owned()
+    };
+    let voter = TcpListener::bind("127.0.0.1:0")?;
+    let job = TcpListener::bind("127.0.0.1:0")?;
+    let net = format!(
+        "user,id=net,restrict=on,guestfwd=tcp:10.0.2.100:2379-tcp:{},\
+             guestfwd=tcp:10.0.2.100:5306-tcp:{}",
+        voter.local_addr()?,
+        job.local_addr()?
+    );
+    let guest = run.launch(
+        command(if arm {
+            "qemu-system-aarch64"
+        } else {
+            "qemu-system-x86_64"
+        })
+        .args([
+            "-nodefaults",
+            "-no-reboot",
+            "-display",
+            "none",
+            "-serial",
+            "stdio",
+            "-machine",
+            if arm {
+                "virt,accel=tcg"
+            } else {
+                "q35,accel=kvm"
+            },
+            "-cpu",
+            if arm { "cortex-a57" } else { "host" },
+            "-smp",
+            "4",
+            "-m",
+            "1024M",
+            "-kernel",
+        ])
+        .arg(boot)
+        .arg("-initrd")
+        .arg(private.join(slot.to_string()).join("initrd"))
+        .args([
+            "-append",
+            if arm {
+                "console=ttyAMA0 quiet panic=1 net.ifnames=0"
+            } else {
+                "console=ttyS0 quiet panic=1 net.ifnames=0"
+            },
+            "-netdev",
+            &net,
+            "-device",
+            if arm {
+                "virtio-net-device,netdev=net"
+            } else {
+                "virtio-net-pci,netdev=net"
+            },
+        ]),
+        label,
+    )?;
+    Ok((guest, voter, job))
+}
+
+fn accept(listener: &TcpListener, guest: &mut Process) -> Result<TcpStream> {
+    listener.set_nonblocking(true)?;
+    let start = Instant::now();
+    let s = loop {
+        match listener.accept() {
+            Ok((s, _)) => break s,
+            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {}
+            Err(e) => return Err(e.into()),
+        }
+        ensure!(
+            guest.0.try_wait()?.is_none() && start.elapsed() < Duration::from_secs(10),
+            "guest forward missing"
+        );
+        sleep(Duration::from_millis(5));
+    };
+
+    Ok(s)
+}
+
+fn start_records(store: &Cluster, ids: &[String]) -> Result<Vec<Value>> {
+    ids.iter()
+        .map(|id| {
+            let record: Value = serde_json::from_str(&output(store.ctl("root").args([
+                "get",
+                &format!("cm5/worker/{id}/start/{FIRST}"),
+                "-w",
+                "json",
+            ]))?)?;
+            let kv = &record["kvs"][0];
+            ensure!(
+                kv["version"] == 1
+                    && kv["create_revision"].as_u64().is_some_and(|n| n > 0)
+                    && kv["create_revision"] == kv["mod_revision"]
+            );
+            Ok(kv.clone())
+        })
+        .collect()
+}
+
+fn cut_vm(run: &Run, victim: &mut Process, owner: &mut Process, cpu: bool) -> Result<Instant> {
+    use std::os::unix::process::ExitStatusExt;
+    let (map, offset, bytes) = if cpu {
+        (5, 2732, 2752)
+    } else {
+        (2, 16384, 16404)
+    };
+    let pending = format!("CM5_PENDING 2 {map} {offset} {bytes} 23");
+    let start = Instant::now();
+    loop {
+        ensure!(
+            victim.0.try_wait()?.is_none()
+                && owner.0.try_wait()?.is_none()
+                && start.elapsed() < Duration::from_secs(40),
+            "missing partial tile before cut"
+        );
+        if log(run, "coordinator")?.lines().any(|l| l == pending)
+            && log(run, "x86-2")?
+                .lines()
+                .any(|l| l == "CM5_WAIT_BOARD_LOSS")
+        {
+            break;
+        }
+        sleep(Duration::from_millis(5));
+    }
+    // Kill just the direct QEMU child, never a name or an external PID.
+    let sent = Instant::now();
+    victim.0.kill()?;
+    ensure!(victim.finish_status(5)?.signal() == Some(libc::SIGKILL));
+    println!(
+        "{}",
+        json!({"killed_slot":2,"completed_before_cut":23,"pending_bytes":bytes,"map":map})
+    );
+    Ok(sent)
+}
+
 fn exercise(scenario: Scenario) -> Result<()> {
     let fleet = scenario != Scenario::Race;
     let vulkan = scenario.vulkan();
+    let cpu_cut = scenario == Scenario::CpuCut;
+    let cut = scenario == Scenario::Cut || cpu_cut;
     let denied = scenario == Scenario::MissingIcd;
-    let maps: usize = if vulkan { 2 } else { 6 };
+    let maps: usize = if vulkan {
+        2
+    } else if cpu_cut {
+        5
+    } else {
+        6
+    };
     let keys = PathBuf::from(std::env::var("CM5_KEYS")?);
     let kernel = fs::canonicalize(std::env::var("CM5_RACE_KERNEL")?)?;
     let root = PathBuf::from(std::env::var("CM5_TEST_LAB")?);
@@ -264,7 +444,7 @@ fn exercise(scenario: Scenario) -> Result<()> {
     let mut cmd = participant(&keys, None, 0, if vulkan { "field.spv" } else { "-" });
     let mut pins = String::new();
     for (i, id) in ids.iter().enumerate() {
-        let arm = fleet && i % 2 == 0;
+        let arm = scenario.arm(i);
         image(
             &run,
             &keys,
@@ -289,96 +469,23 @@ fn exercise(scenario: Scenario) -> Result<()> {
     let mut guests = Vec::new();
     let mut voters = Vec::new();
     let mut jobs = Vec::new();
-    let labels: &[&str] = if fleet {
+    let labels: &[&str] = if cut {
+        &["arm0", "x86-1", "x86-2", "arm3", "arm4", "x86-5"]
+    } else if fleet {
         &["arm0", "x86-1", "arm2", "x86-3", "arm4", "x86-5"]
     } else {
         &["a", "b"]
     };
     for (i, &label) in labels.iter().enumerate() {
         let slot = if fleet { i } else { 0 };
-        let arm = fleet && slot % 2 == 0;
-        let boot = if arm {
-            PathBuf::from(std::env::var("CM5_FLEET_KERNEL")?)
-        } else {
-            kernel.clone()
-        };
-        let voter = TcpListener::bind("127.0.0.1:0")?;
-        let job = TcpListener::bind("127.0.0.1:0")?;
-        let net = format!(
-            "user,id=net,restrict=on,guestfwd=tcp:10.0.2.100:2379-tcp:{},\
-             guestfwd=tcp:10.0.2.100:5306-tcp:{}",
-            voter.local_addr()?,
-            job.local_addr()?
-        );
+        let (guest, voter, job) = launch_vm(&run, &kernel, private.path(), scenario, slot, label)?;
+        guests.push(guest);
         voters.push(voter);
         jobs.push(job);
-        guests.push(
-            run.launch(
-                command(if arm {
-                    "qemu-system-aarch64"
-                } else {
-                    "qemu-system-x86_64"
-                })
-                .args([
-                    "-nodefaults",
-                    "-no-reboot",
-                    "-display",
-                    "none",
-                    "-serial",
-                    "stdio",
-                    "-machine",
-                    if arm {
-                        "virt,accel=tcg"
-                    } else {
-                        "q35,accel=kvm"
-                    },
-                    "-cpu",
-                    if arm { "cortex-a57" } else { "host" },
-                    "-smp",
-                    "4",
-                    "-m",
-                    "1024M",
-                    "-kernel",
-                ])
-                .arg(boot)
-                .arg("-initrd")
-                .arg(private.path().join(slot.to_string()).join("initrd"))
-                .args([
-                    "-append",
-                    if arm {
-                        "console=ttyAMA0 quiet panic=1 net.ifnames=0"
-                    } else {
-                        "console=ttyS0 quiet panic=1 net.ifnames=0"
-                    },
-                    "-netdev",
-                    &net,
-                    "-device",
-                    if arm {
-                        "virtio-net-device,netdev=net"
-                    } else {
-                        "virtio-net-pci,netdev=net"
-                    },
-                ]),
-                label,
-            )?,
-        );
     }
     let mut streams = Vec::new();
     for (i, voter) in voters.iter().enumerate() {
-        voter.set_nonblocking(true)?;
-        let start = Instant::now();
-        let s = loop {
-            match voter.accept() {
-                Ok((s, _)) => break s,
-                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {}
-                Err(e) => return Err(e.into()),
-            }
-            ensure!(
-                guests[i].0.try_wait()?.is_none() && start.elapsed() < Duration::from_secs(10),
-                "guest {i} missing"
-            );
-            sleep(Duration::from_millis(5));
-        };
+        let s = accept(voter, &mut guests[i])?;
         if !fleet {
             s.set_read_timeout(Some(Duration::from_secs(8)))?;
             let mut hello = [0; 1];
@@ -408,8 +515,7 @@ fn exercise(scenario: Scenario) -> Result<()> {
     // actual bytes from the VM rather than that connection.
     let mut contacts = Vec::new();
     for job in jobs {
-        job.set_nonblocking(true)?;
-        let (s, _) = job.accept()?;
+        let s = accept(&job, &mut guests[contacts.len()])?;
         s.set_read_timeout(Some(Duration::from_secs(15)))?;
         contacts.push(std::thread::spawn(move || -> Result<bool> {
             let mut hello = [0; 1];
@@ -429,16 +535,29 @@ fn exercise(scenario: Scenario) -> Result<()> {
             &format!("worker-{i}"),
         )?);
     }
-    for guest in &mut guests {
-        guest.finish(45)?;
+    let cut_at = if cut {
+        Some(cut_vm(&run, &mut guests[2], &mut owner, cpu_cut)?)
+    } else {
+        None
+    };
+    for (slot, guest) in guests.iter_mut().enumerate() {
+        if !cut || slot != 2 {
+            guest.finish(45)?;
+        }
     }
     for peer in &mut peers {
         peer.finish(10)?;
     }
-    if denied {
+    if denied || cpu_cut {
         ensure!(owner.finish_status(10)?.code() == Some(2));
     } else {
         owner.finish(10)?;
+    }
+    if let Some(sent) = cut_at {
+        println!(
+            "{}",
+            json!({"kill_to_observed_shutdown_ms":sent.elapsed().as_millis()})
+        );
     }
     let mut wins = 0;
     let mut boots = std::collections::BTreeSet::new();
@@ -453,6 +572,15 @@ fn exercise(scenario: Scenario) -> Result<()> {
             .find_map(|s| s.strip_prefix("CM5_BOOT "))
             .context("boot")?;
         ensure!(id.len() == 36 && boots.insert(id.to_owned()));
+        let arch = if scenario.arm(slot) {
+            "aarch64"
+        } else {
+            "x86_64"
+        };
+        ensure!(text
+            .lines()
+            .filter(|l| l.starts_with("CM5_ARCH"))
+            .eq([format!("CM5_ARCH {arch}")]));
         ensure!(text.contains("CM5_STATE restored local 17 received 17"));
         if denied {
             ensure!(
@@ -477,9 +605,24 @@ fn exercise(scenario: Scenario) -> Result<()> {
                 wins += 1;
             }
         } else if contacted {
+            if cpu_cut {
+                ensure!(text
+                    .lines()
+                    .filter(|l| l.starts_with("CM5_RETRY"))
+                    .eq((slot == 0).then_some("CM5_RETRY 0 5 2732 1366")));
+                if slot == 2 {
+                    ensure!(text.contains("cut slot 2 map 5 offset 2732 after 2732 of 5464 bytes"));
+                }
+            }
             ensure!(
-                text.lines().any(|l| l == "CM5_EXIT 0")
-                    && text.contains(&format!("\"started_epoch\":\"{FIRST}\""))
+                (if cut && slot == 2 {
+                    !text.contains("CM5_EXIT")
+                } else if cpu_cut {
+                    text.lines().any(|l| l == "CM5_EXIT 2")
+                        && text.contains(&format!("worker {slot} lost request stream after map 5"))
+                } else {
+                    text.lines().any(|l| l == "CM5_EXIT 0")
+                }) && text.contains(&format!("\"started_epoch\":\"{FIRST}\""))
                     && text.matches("CM5_POLICY applied ").count() == maps
                     && (1..=maps).all(|m| text
                         .lines()
@@ -501,20 +644,61 @@ fn exercise(scenario: Scenario) -> Result<()> {
             json!({"guest":label,"boot":id,"coordinator_contact":contacted})
         );
     }
+    if cut {
+        // The same private initramfs has the credential and the old
+        // local policy state. Only the external start record survives.
+        let prior = start_records(&store, &ids)?;
+        let (mut guest, voter, job) =
+            launch_vm(&run, &kernel, private.path(), scenario, 2, "reboot")?;
+        relay(
+            accept(&voter, &mut guest)?,
+            TcpStream::connect(
+                store.endpoints[0]
+                    .strip_prefix("https://")
+                    .context("voter")?,
+            )?,
+        )?;
+        let socket = accept(&job, &mut guest)?;
+        socket.set_read_timeout(Some(Duration::from_secs(15)))?;
+        ensure!(
+            socket.peek(&mut [0; 1])? == 0,
+            "replayed guest attempted coordinator connection"
+        );
+        guest.finish(15)?;
+        let reboot = log(&run, "reboot")?;
+        let id = reboot
+            .lines()
+            .find_map(|l| l.strip_prefix("CM5_BOOT "))
+            .context("reboot")?;
+        ensure!(
+            id.len() == 36
+                && !boots.contains(id)
+                && reboot
+                    .lines()
+                    .filter(|l| l.starts_with("CM5_ARCH"))
+                    .eq(["CM5_ARCH x86_64"])
+                && reboot.contains("worker start already consumed")
+                && reboot.contains("CM5_STATE restored local 17 received 17")
+                && reboot.lines().any(|l| l == "CM5_EXIT 2")
+                && !reboot.contains("started_epoch")
+                && !reboot.contains("CM5_PROBE")
+                && !reboot.contains("CM5_POLICY")
+                && !reboot.contains("unconfirmed quorum start")
+                && start_records(&store, &ids)? == prior
+        );
+        println!(
+            "{}",
+            json!({"reboot":id,"coordinator_contact":false,"records_unchanged":true})
+        );
+    }
     ensure!(
         wins == ids.len() - usize::from(denied)
             && worker_starts(&store, &ids, FIRST)?
                 .iter()
                 .all(|s| s.len() == 32)
     );
-    for id in &ids {
-        let record: Value = serde_json::from_str(&output(store.ctl("root").args([
-            "get",
-            &format!("cm5/worker/{id}/start/{FIRST}"),
-            "-w",
-            "json",
-        ]))?)?;
-        ensure!(record["kvs"][0]["version"] == 1);
+    if !cut {
+        start_records(&store, &ids)?;
     }
     let text = log(&run, "coordinator")?;
     if denied {
@@ -560,37 +744,48 @@ fn exercise(scenario: Scenario) -> Result<()> {
         let receipt = output(
             Command::new(run.root.join("check-dispatch"))
                 .current_dir(&run.dir)
-                .args(["fleet", "0", "timed"]),
+                .args(["fleet", if cut { "2" } else { "0" }, "timed"]),
         )?;
         ensure!(
             serde_json::from_str::<Value>(&receipt)?
-                == json!({"dispatches":24,"credited":24,"matched":true})
+                == json!({"dispatches":24+usize::from(cut),"credited":24,"matched":true})
         );
         println!("{receipt}");
     } else {
         let steps: Vec<_> = results.iter().filter(|v| v.get("step").is_some()).collect();
         ensure!(
-            steps.len() == 6
+            steps.len() == maps
                 && steps.iter().enumerate().all(|(i, v)| v["step"] == i + 1
                     && v["points"] == 32771
                     && v["verified"] == true)
-                && steps[5]["sum"] == 4031247
+                && steps[maps - 1]["sum"] == if cpu_cut { 4045088 } else { 4031247 }
         );
+        if cpu_cut {
+            ensure!(
+                text.contains("discarded 2752 partial bytes at 23 completed tiles")
+                    && text.contains("lost 2 map 5 offset 2732")
+                    && text.contains("policy distribution denied map 6 missing slot 2")
+                    && !text.contains("CM5_POLICY ready 6")
+                    && !text.contains("\"status\":0")
+            );
+        }
     }
     let rows: Vec<_> = results.iter().filter(|v| v.get("map").is_some()).collect();
     ensure!(
         rows.len() == maps
             && rows.iter().enumerate().all(|(i, v)| v["map"] == i + 1
                 && v["tiles"] == 24
-                && v["retries"] == 0
-                && (0..ids.len()).all(|slot| v["completed"][slot].as_u64().is_some_and(|n| n > 0))
+                && v["retries"] == usize::from(cut && i + 1 == maps)
+                && (0..ids.len()).all(|slot| v["completed"][slot]
+                    .as_u64()
+                    .is_some_and(|n| (n == 0) == (cut && i + 1 == maps && slot == 2)))
                 && v["completed"].as_array().is_some_and(
                     |a| a.len() == 6 && a.iter().filter_map(Value::as_u64).sum::<u64>() == 24
                 ))
     );
     println!(
         "{}",
-        json!({"boots":boots.len(),"admitted":wins,"verified":maps,"retries":0,"key_version":1,"guest_tiles":rows.iter().map(|v|&v["completed"]).collect::<Vec<_>>()})
+        json!({"boots":boots.len(),"admitted":wins,"verified":maps,"retries":usize::from(cut),"key_version":1,"guest_tiles":rows.iter().map(|v|&v["completed"]).collect::<Vec<_>>()})
     );
     Ok(())
 }
