@@ -725,8 +725,11 @@ with no remaining tiles. These checks run outside the seL4 boards.
 The [bound native gateway](docs/qualification/dec28/cm5-native-limits/)
 enforces six CPU maps of 2,303 points. It independently partitions
 each map into 23 tiles of 96 words and one of 95. Only a complete
-tile of packed three-byte inputs can reach the board through its
-work request path. The board's generic link ABI is unchanged.
+tile matching the [periodic stencil](docs/qualification/dec28/cm5-exact/)
+can reach the board through its work request path. The Linux fleet
+uses the same check with its own map size. Both reconstruct the halo
+from the initial sequence even on retry or restart. The board's
+generic link ABI is unchanged.
 
 The [gateway loss test](docs/qualification/dec26/cm5-unacked/) cuts the
 trusted gateway after it verifies a native result and before it forwards

@@ -1010,6 +1010,14 @@ $(CM5_FLEET_VK): export CM5_FLEET_X86_ICD = $(abspath $(CM5_X86_ICD))
 $(CM5_FLEET_VK): export CM5_FLEET_X86_LIBS = $(abspath $(CM5_X86_LIB))
 $(CM5_FLEET_VK): export CM5_FLEET_X86_DEPS = $(CM5_GUEST_LIBS) $(CM5_X86_MESA)
 CM5_NET_TESTS := test-cm5-jobs test-cm5-buffers qualification-cm5-network test-cm5-same-boot test-cm5-timeouts test-cm5-requests test-cm5-members test-cm5-expiry test-cm5-revoke test-cm5-deadlines $(CM5_QUORUM_TESTS)
+.PHONY: test-cm5-stencil-input
+test-cm5-stencil-input:
+	mkdir -p "$(CM5_LAB)"
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -DCM5_FLEET_SCOPE tools/cm5-pool/stencil.c tools/cm5-pool/test_stencil_input.c -o "$(CM5_LAB)/test-fleet-input"
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -DCM5_GATEWAY -idirafter kernel/agentos-root-task/include tools/cm5-pool/stencil.c tools/cm5-pool/test_stencil_input.c -o "$(CM5_LAB)/test-native-input"
+	"$(CM5_LAB)/test-fleet-input"
+	"$(CM5_LAB)/test-native-input"
+
 .PHONY: $(CM5_NET_TESTS)
 $(CM5_NET_TESTS): export LP_NUM_THREADS := 1
 $(CM5_NET_TESTS): export OMP_DYNAMIC := FALSE
@@ -2043,14 +2051,16 @@ qualification-cm5-native-limits:
 
 cm5_limit_flags = $(if $(filter limits,$(CM5_NATIVE_QUORUM)),-DCM5_NATIVE_LIMIT_TEST)
 
-.PHONY: qualification-cm5-native-limits-replay
-qualification-cm5-native-limits-replay:
+.PHONY: qualification-cm5-exact-replay qualification-cm5-native-limits-replay
+qualification-cm5-exact-replay: test-cm5-stencil-input
+qualification-cm5-exact-replay qualification-cm5-native-limits-replay:
 	@set -eu; work=$$(mktemp -d); trap 'rm -rf -- "$$work"' EXIT; \
 	$(CC) -std=c11 -O2 -Wall -Wextra -Werror $(CM5_REPLAY_FLAGS) \
 		-DCM5_ETHERNET -DCM5_AUTH -DCM5_RANGE_PROBE -DCM5_NATIVE_LIMIT_TEST \
 		-idirafter kernel/agentos-root-task/include tools/cm5-pool/test_native_pool.c \
 		-lcrypto -o "$$work/run"; \
-	evidence=docs/qualification/dec28/cm5-native-limits; \
+	evidence=docs/qualification/dec28/$(patsubst qualification-%-replay,%,$@); \
+	mode=$(if $(filter qualification-cm5-exact-replay,$@),--verify-exact,--verify-limits); \
 	mkdir "$$work/control"; tar -xzf "$$evidence/quorum.tar.gz" -C "$$work/control"; \
 	(cd "$$work/control"; timeout -k 2 15 ../run --verify-bound normal); \
 	$(CC) -std=c11 -O2 -Wall -Wextra -Werror $(CM5_REPLAY_FLAGS) \
@@ -2060,19 +2070,21 @@ qualification-cm5-native-limits-replay:
 	mkdir "$$work/resume"; tar -xzf "$$evidence/resume.tar.gz" -C "$$work/resume"; \
 	(cd "$$work/resume"; CM5_RESTART_MAP=1 CM5_RESTART_AFTER=1 timeout -k 2 15 ../restart --resumed x000010); \
 	tar -xzf "$$evidence/limits.tar.gz" -C "$$work"; \
-	cd "$$work"; timeout -k 2 15 ./run --verify-limits; \
-	for fault in epoch policy reason trailing; do \
+	cd "$$work"; timeout -k 2 15 ./run "$$mode"; \
+	for fault in epoch policy reason trailing $(if $(filter qualification-cm5-exact-replay,$@),sample); do \
 		file=worker-2.log; test "$$fault" != trailing || file=link-2.pcap; \
+		test "$$fault" != sample || file=root.log; \
 		cp "$$file" original; reason=expected; \
 		case $$fault in \
 			epoch) sed 's/11111111/22222222/' original >"$$file";; \
 			policy) sed 's/applied 1 1 2/applied 1 1 3/' original >"$$file";; \
 			reason) sed 's/workload range/workload input/' original >"$$file";; \
 			trailing) printf X >>"$$file"; reason='fgetc(f) == EOF';; \
-		esac; rc=0; timeout -k 2 15 ./run --verify-limits 2>denial || rc=$$?; \
+			sample) sed 's/15640157/15640156/' original >"$$file"; reason=15640157;; \
+		esac; rc=0; timeout -k 2 15 ./run "$$mode" 2>denial || rc=$$?; \
 		test "$$rc" = 1; grep -F "$$reason" denial; echo "rejected $$fault"; \
 		mv original "$$file"; \
-	done; timeout -k 2 15 ./run --verify-limits
+	done; timeout -k 2 15 ./run "$$mode"
 
 .PHONY: qualification-cm5-native-restart
 qualification-cm5-native-restart:

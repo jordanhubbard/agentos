@@ -30,7 +30,9 @@ struct pool_profile {
   uint32_t has_input;
 };
 struct pool_profile pool_profile(uint32_t map);
-int pool_input_valid(const uint32_t *words, uint32_t count);
+// Reconstruct the authorized input without trusting previous assignments.
+int pool_input_valid(uint32_t map, uint32_t offset, const uint32_t *words,
+                     uint32_t count);
 #endif
 // Hosted coordinator callback. Validate the complete candidate tile against
 // the original map input (possibly NULL) or trusted reference state.

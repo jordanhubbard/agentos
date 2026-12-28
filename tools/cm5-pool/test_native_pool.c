@@ -268,7 +268,13 @@ static void limit_line(FILE *f, const char *expected) {
   free(line);
 }
 
-static void verify_limits(void) {
+static void verify_limits(int exact) {
+  if (exact) {
+    TEST(matches("root.log", "CM5_LIMIT mutated ") == 1);
+    TEST(matches("root.log", "CM5_LIMIT mutated word 95 value 15640157\n") == 1);
+  } else {
+    TEST(!matches("root.log", "CM5_LIMIT mutated "));
+  }
   const char *denial[N] = {
       "rejected policy outside workload map 7",
       "rejected request workload range", "rejected request workload range",
@@ -689,8 +695,9 @@ int main(int argc, char **argv) {
   }
 #endif
 #ifdef CM5_NATIVE_LIMIT_TEST
-  if (argc == 2 && !strcmp(argv[1], "--verify-limits")) {
-    verify_limits();
+  if (argc == 2 && (!strcmp(argv[1], "--verify-limits") ||
+                    !strcmp(argv[1], "--verify-exact"))) {
+    verify_limits(!strcmp(argv[1], "--verify-exact"));
     return 0;
   }
 #endif
@@ -946,7 +953,7 @@ int main(int argc, char **argv) {
   expect(&root, 2);
   for (int i = 0; i < N; ++i)
     expect(worker + i, 2);
-  verify_limits();
+  verify_limits(1);
   return 0;
 #endif
   expect(&root, 0);
