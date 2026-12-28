@@ -71,6 +71,11 @@ fails, preserve the suspect files and retry in a fresh directory with
 With a cached DVD, run `make GUEST_OS=none test-freebsd-kernel-stage`
 to exercise [fresh and cached failures](qualification/dec27/freebsd-kernel/).
 
+Run `make qualification-freebsd-echo QEMU_TEST_SSH_PORT=15281` on an
+unused loopback port for a [strict gateway check](qualification/dec27/freebsd-icmp/).
+The ordinary full-session marker can pass with partial packet loss. Keep
+the raw link capture and SSH session logs private.
+
 Run `make GUEST_OS=none test-guest-media-stage` for the small TLS
 fixtures. With the pinned FreeBSD DVD in `AGENTOS_ISO_DIR` (default
 for this test is `~/.cache/agentos/isos`) and 4 GiB of free scratch,

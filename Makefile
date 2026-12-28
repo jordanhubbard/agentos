@@ -2868,6 +2868,18 @@ e2e-nixos:
 	@echo "ERROR: NixOS is not a supported agentOS guest release target."
 	@exit 1
 
+.PHONY: qualification-freebsd-echo
+# Preserve each attempt separately, including a partial SSH ping. Keep
+# the unfiltered QEMU capture and full SSH transcript private.
+qualification-freebsd-echo:
+	@set -eu; umask 077; mkdir -p _build/evidence; \
+	dir=$$(mktemp -d "$(CURDIR)/_build/evidence/freebsd-echo-XXXXXXXX"); \
+	echo "FreeBSD echo evidence: $$dir"; rc=0; \
+	AOS_FREEBSD_ECHO=1 timeout -k 25 2100 $(MAKE) e2e-freebsd15 QEMU_TEST_TIMEOUT=1800 >"$$dir/output" 2>&1 || rc=$$?; \
+	echo "$$rc" >"$$dir/rc"; tail -n 5 "$$dir/output"; \
+	report=$$(FREEBSD_ECHO_DIR="$$dir" cargo test --locked --offline -p xtask --test freebsd_echo -- --ignored --exact record_gateway_echo --nocapture) || { printf '%s\n' "$$report"; exit 1; }; \
+	printf '%s\n' "$$report"; printf '%s\n' "$$report" | grep -Fqx 'test record_gateway_echo ... ok'; test "$$rc" = 0
+
 e2e-freebsd15:
 	@cargo xtask qemu-test --board qemu_virt_aarch64 --guest-os freebsd --assert-live --timeout-secs $(QEMU_TEST_TIMEOUT) --ssh-port $(QEMU_TEST_SSH_PORT)
 
