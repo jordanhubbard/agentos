@@ -2,6 +2,8 @@
 //! Align the two independent timestamp streams in physical call order.
 //! All intervals include descheduling. None measures CPU execution time.
 use super::*;
+#[path = "trace_kernel_clock.rs"]
+mod kernel_clock;
 use crate::cmd_test::{timing_rows, SERIAL_LOSS};
 
 const LOADER: &str = "3fa839c41ad70d118699033856fc48d722c683288e492c475e5459b0e8d7be0b";
@@ -9,6 +11,8 @@ const LONG: u64 = 62_500_000 / 40;
 
 #[derive(Clone, Copy, Debug, serde::Serialize)]
 struct Call {
+    #[serde(skip)]
+    send: u64,
     generation: usize,
     traced: bool,
     prepare: Option<u64>,
@@ -44,7 +48,10 @@ fn spans(serial: &str, key: &TimingKey, image: &str) -> Result<Vec<Call>> {
         let mut stamp = || u64::from_str_radix(words.next().unwrap_or(""), 16);
         let (entry, exit) = (stamp()?, stamp()?);
         let mut expected = format!("lab-service {i:03} {entry:016x} {exit:016x}");
-        let wait = if image == SERVICE_WAIT_IMAGE {
+        let wait = if matches!(
+            image,
+            SERVICE_WAIT_IMAGE | KERNEL_CLOCK_IMAGE | KERNEL_EIGHT_IMAGE
+        ) {
             let t = stamp()?;
             // ReplyRecv can both reply to the first call and await the next.
             ensure!(
@@ -114,6 +121,7 @@ fn spans(serial: &str, key: &TimingKey, image: &str) -> Result<Vec<Call>> {
             );
             previous = start.checked_add(total).context("end overflow")?;
             calls.push(Call {
+                send,
                 generation: g,
                 traced: arm == 1,
                 prepare: edges.then_some(send - start),

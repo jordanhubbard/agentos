@@ -1742,6 +1742,18 @@ fn replay_slices(
 }
 
 fn check_pilot_schedule(serial: &str, profile: &str) -> Result<()> {
+    if profile == "refill8" {
+        // Only the refill count changes. The time and priority marker
+        // must still match the normal service schedule without editing.
+        use crate::cmd_test::TRACE_REFILLS;
+        let trial = "[rt] trace refills 8/56/56 flags 0/0/0";
+        ensure!(serial
+            .lines()
+            .filter(|s| s.contains("trace refills"))
+            .eq([trial]));
+        ensure!(verify_trace_refills(serial).is_err());
+        return checked_schedule(&serial.replace(trial, TRACE_REFILLS), "normal");
+    }
     if !matches!(
         profile,
         "pilot"

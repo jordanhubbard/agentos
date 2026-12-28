@@ -1,0 +1,8 @@
+9688b1299271759f4afc4d73a1225e14e2ae07f0
+Mon Dec 28 23:13:36 UTC 2026
+clang version 23.0.0git (https://github.com/llvm/llvm-project.git f6e4e71fcdbff98cb060f87695c75f00b43bf918)
+cc (Ubuntu 15.2.0-16ubuntu1) 15.2.0
+rustc 1.98.0 (88d9e12ae 2026-08-18)
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+microkit-sdk-2.3.1-agentos-e60776ac-cr2-four-board
+fbeefa78d2bcbc5c9274bd7e82dfe3f78f8fc61d4131523f6946b36a971ecc3b  docs/qualification/dec24/trace-service-budget/probe.c

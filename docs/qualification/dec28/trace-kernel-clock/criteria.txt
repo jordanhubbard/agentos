@@ -1,0 +1,10 @@
+Three isolated Arm virt TCG boots with the wait timestamps plus kernel budget probe. No runtime changes or new requester grant. Verify exact SDK kernel, plugin header, Call and ReplyRecv identities, transfer recipient, stated budget threshold, timing order and per-thread release queue counts. Match 200 windows per boot against both user streams and check all existing outcomes, authority and deadlines. Separate >=25 ms syscall retries from other long intervals, preserving misses and excluding instrumentation from costs. No hardware or product performance claim.
+
+After the first 600 windows showed 12 long requester retries, test eight
+requester extra refills (up to ten refill records) versus 56. Keep the
+same scheduling context allocation, priorities and 2000/50000 us. Run
+three budget-observed boots, then three uninstrumented controls and
+three uninstrumented eight-refill boots in ABBAAB order. Separate
+retry, queue, whole direct and combined costs. No promotion unless
+every ordinary candidate boot meets every original limit and a
+separate 30-boot run succeeds. Exclude modified schedules from stock.

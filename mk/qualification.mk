@@ -654,6 +654,19 @@ test-trace-pair-space:
 		tests/platform/test_log_handoff.c -o "$(BUILD_TMP_DIR)/test-pair-handoff"
 	timeout -k 2 15 "$(BUILD_TMP_DIR)/test-pair-handoff"
 
+.PHONY: qualification-trace-kernel-clock-probe qualification-trace-kernel-clock-replay
+qualification-trace-kernel-clock-probe:
+	@test -n "$$SCHED_WORK"
+	patch --batch --fuzz=0 -o "$$SCHED_WORK/kernel-clock.c" docs/qualification/dec24/trace-service-budget/probe.c \
+		<docs/qualification/dec28/trace-kernel-clock/probe.patch
+	$(MAKE) qualification-trace-wait-probe TRACE_PROBE_SOURCE="$$SCHED_WORK/kernel-clock.c" TRACE_PROBE_FLAGS=-DVERIFY_RETURN
+
+qualification-trace-kernel-clock-replay: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec28/trace-kernel-clock
+qualification-trace-kernel-clock-replay:
+	@set -eu; name=cmd_test::qualification::trace_series::calls::budget::residency::admission::release::service_clock::kernel_clock::replay; \
+	report=$$(cargo test $(if $(wildcard Cargo.lock),--locked) -p xtask --lib -- --exact --ignored --nocapture "$$name") || { printf '%s\n' "$$report"; exit 1; }; \
+	printf '%s\n' "$$report"; printf '%s\n' "$$report" | grep -Fqx "test $$name ... ok"
+
 .PHONY: qualification-trace-service-clock-replay
 qualification-trace-service-clock-replay: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec28/trace-service-clock
 qualification-trace-service-clock-replay:
