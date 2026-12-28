@@ -882,6 +882,82 @@ fn challenge_failure(raw: &str, expected: &str) -> Result<()> {
 }
 
 #[test]
+#[ignore = "requires four-decision pressure, RX and substitution captures"]
+fn replay_quad() -> Result<()> {
+    use crate::cmd_test::{batch_costs, paired_costs, qualification::trace_series::boot_sections};
+    let dir = PathBuf::from(std::env::var("SCHED_WORK")?);
+    let loader = "3fa839c41ad70d118699033856fc48d722c683288e492c475e5459b0e8d7be0b";
+    let builds = [
+        (
+            "stock",
+            "7213c901f2580c4927743ee9c6e59951ca990c0b5a410ef4edc5910ebeff8055",
+        ),
+        (
+            "quad",
+            "9961a9417eef3420415fbb9f471143b895156bc52cd367e75185ae87b5882419",
+        ),
+        (
+            "word",
+            "22487e9c6bac02b9eedd0ea98e65610414216e1b9e19ccfabbf350ae7a3bf2cf",
+        ),
+    ];
+    replay_captures(
+        &dir,
+        builds.map(|(name, image)| (name, Some((loader, image)))),
+        &mut BTreeSet::new(),
+        &mut BTreeSet::new(),
+    )?;
+    replay_rx(
+        &dir,
+        "stock",
+        loader,
+        "045388dd09170f19677f9120bb863fd854b1c8001c9eddeae0c55709ee99172d",
+    )?;
+    replay_rx_capture(
+        &dir,
+        "word-rx",
+        "stock",
+        loader,
+        "69fd47e54edd2515a02b233d5c9e02b10d763009e58d9c9b513e964678638c65",
+    )?;
+    let raw = read_receipt(&dir.join("paired"), "fault", 2)?;
+    ensure!(trace_image::parse(&raw)
+        .context("missing fault image")?
+        .matches_pilot(
+            loader,
+            "4b0b1eb07f3d41ad285c324a0f3d82993ac65d4aeaead9fe5f1e39abf8f8e6ad"
+        ));
+    let (serial, verdict) = boot_sections(&raw)?;
+    let reason = "batch trace 13 decision 4 expected D got A";
+    ensure!(verdict == format!("FAIL [board=qemu_virt_aarch64]: {reason}"));
+    ensure!(
+        !raw.contains("[xtask:test] batch timing ") && !raw.contains("[xtask:test] paired timing ")
+    );
+    check_pilot_schedule(serial, "stock")?;
+    verify_status_receipt(serial)?;
+    crate::cmd_test::check_pressure_order(serial)?;
+    // The first mismatch alone would also accept a second damaged group.
+    let expected = (1..=100).map(|generation| {
+        let row = crate::cmd_test::batch_record(generation);
+        if generation == 13 {
+            row.replacen("batch 013 AAAD", "batch 013 AAAA", 1)
+        } else {
+            row
+        }
+    });
+    ensure!(crate::cmd_test::collector_records(serial)
+        .filter_map(|(kind, row)| (kind == "batch").then_some(row))
+        .eq(expected));
+    for result in [
+        batch_costs(serial).map(|_| ()),
+        paired_costs(serial, true).map(|_| ()),
+    ] {
+        ensure!(result.unwrap_err().to_string() == reason);
+    }
+    Ok(())
+}
+
+#[test]
 #[ignore = "requires packed STATUS header, RX and narrowed request captures"]
 fn replay_tagfast() -> Result<()> {
     let dir = PathBuf::from(std::env::var("SCHED_WORK")?);

@@ -1,5 +1,12 @@
 # Serial IPC under pool exhaustion
 
+The [four-decision trials](dec28/trace-quad/) met the one-second
+deadline across 900 pairs. Neither four byte stores nor an aligned
+word store passed every cost limit. Keep the original requester.
+When an approval replaces a denial or vice versa, the host now
+reports the first differing decision within the batch. Both the
+batch and combined readers reject the capture.
+
 The [packed STATUS header](dec28/trace-tagfast/) failed the direct
 cost gate in all three repeat boots. One stock control passed all
 limits. Keep the original service. The test parent now identifies

@@ -7793,7 +7793,9 @@ fn peer_costs(log: &str) -> anyhow::Result<serde_json::Value> {
         !log.contains("peer-expired") && !log.contains("peer-cutoff"),
         "expired paired trace"
     );
-    check_outcomes(log, "peer", peer_record)?;
+    check_outcomes(log, "peer", |i, row| {
+        Ok(row == Some(peer_record(i).as_str()))
+    })?;
     let (plain, traced) = timing_rows(log, "peer-ticks ")?;
     let samples = [plain, traced];
     let mut costs = summarize_ticks(samples[0].clone(), samples[1].clone(), 1);
@@ -7979,7 +7981,7 @@ fn check_pressure_order(log: &str) -> anyhow::Result<()> {
 }
 
 fn batch_costs(log: &str) -> anyhow::Result<serde_json::Value> {
-    check_outcomes(log, "batch", batch_record)?;
+    check_outcomes(log, "batch", batch_matches)?;
     timing_series(log, "batch-ticks ", 64)
 }
 
@@ -8013,11 +8015,39 @@ fn collector_records(log: &str) -> impl Iterator<Item = (&str, &str)> {
     })
 }
 
-fn check_outcomes(log: &str, kind: &str, expected: impl Fn(usize) -> String) -> anyhow::Result<()> {
+// Only diagnose a substitution inside a correctly framed decision array.
+// Never echo untrusted serial data into an operator's terminal.
+fn batch_matches(generation: usize, row: Option<&str>) -> anyhow::Result<bool> {
+    let expected = batch_record(generation);
+    if row == Some(expected.as_str()) {
+        return Ok(true);
+    }
+    let (prefix, codes) = expected.split_at(expected.len() - 64);
+    if let Some(received) = row.and_then(|s| s.strip_prefix(prefix)) {
+        if received.len() == codes.len() && received.bytes().all(|b| matches!(b, b'A' | b'D')) {
+            for (i, (want, got)) in codes.bytes().zip(received.bytes()).enumerate() {
+                anyhow::ensure!(
+                    want == got,
+                    "batch trace {generation} decision {} expected {} got {}",
+                    i + 1,
+                    char::from(want),
+                    char::from(got)
+                );
+            }
+        }
+    }
+    Ok(false)
+}
+
+fn check_outcomes(
+    log: &str,
+    kind: &str,
+    expected: impl Fn(usize, Option<&str>) -> anyhow::Result<bool>,
+) -> anyhow::Result<()> {
     let mut rows = collector_records(log).filter_map(|(k, row)| (k == kind).then_some(row));
     for i in 1..=100 {
         anyhow::ensure!(
-            rows.next() == Some(expected(i).as_str()),
+            expected(i, rows.next())?,
             "missing or unordered {kind} trace {i}"
         );
     }
@@ -8136,7 +8166,7 @@ fn notification_costs(
     for (i, &delay) in delays.iter().enumerate() {
         anyhow::ensure!(
             outcomes.next() == Some(peer_record(i + 1).as_str())
-                && outcomes.next() == Some(batch_record(i + 1).as_str()),
+                && batch_matches(i + 1, outcomes.next())?,
             "out of order paired records or incorrect payload at generation {}",
             i + 1
         );
@@ -12536,6 +12566,38 @@ mod tests {
             }
             std::thread::sleep(std::time::Duration::from_millis(10));
         }
+    }
+
+    #[test]
+    fn identifies_first_changed_batch_decision_without_echoing_input() {
+        let rows: Vec<_> = (1..=100).map(super::batch_record).collect();
+        for generation in 1..=100 {
+            let expected = &rows[generation - 1];
+            for decision in 1..=64 {
+                let mut changed = expected.as_bytes().to_vec();
+                let offset = changed.len() - 64 + decision - 1;
+                let (want, got) = if changed[offset] == b'A' {
+                    ('A', 'D')
+                } else {
+                    ('D', 'A')
+                };
+                changed[offset] = got as u8;
+                let mut log = rows[..generation - 1].join("\n");
+                log.push('\n');
+                log.push_str(std::str::from_utf8(&changed).unwrap());
+                assert_eq!(
+                    super::batch_costs(&log).unwrap_err().to_string(),
+                    format!(
+                        "batch trace {generation} decision {decision} expected {want} got {got}"
+                    )
+                );
+            }
+        }
+        let bad = rows[0].replace("AAAA", "\x1b[2J");
+        assert_eq!(
+            super::batch_costs(&bad).unwrap_err().to_string(),
+            "missing or unordered batch trace 1"
+        );
     }
 
     #[test]

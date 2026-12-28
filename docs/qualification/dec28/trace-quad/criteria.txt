@@ -1,0 +1,11 @@
+#492. Test writing four validated decisions at once into the private
+batch line. Share one batch exchange body across the four calls. Both
+arms perform all 64 full-frame IPC calls. Preserve direct path, order,
+service, budgets, pressure, authority, loss, recovery, wake count and
+one-second deadline. Inspect emitted code and compare stock-1 quad-1
+quad-2 stock-2 stock-3 quad-3. Check RX pressure separately. Reject
+mixed images, missing rows and wrong decisions. Require three candidate
+boots passing all direct, batch and combined limits (<5% median rate
+loss, <10% p99 increase) and no plain arm regression masking costs
+before a fresh 30-boot run. Record all failures. No default promotion
+on pilot results.
