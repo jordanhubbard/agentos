@@ -3640,8 +3640,11 @@ pipe. The certificate authenticates the peer. The
 agreement on the enrolled job and launch epoch inside TLS. The issuer,
 launcher, credential storage and both programs remain trusted. A holder
 of the private keys can fabricate scope fields. They provide neither
-remote attestation nor per-request authorization. Unpinned diagnostics
-retain their earlier board start order. The worker grant
+remote attestation nor per-request authorization. The
+[quorum executable](qualification/dec28/cm5-strict/) rejects missing
+launch configuration before opening sockets. Keep the separate
+diagnostic executable away from operational board endpoints and keys.
+The trusted launcher controls which image runs. The worker grant
 cannot enforce board isolation against a compromised launcher, prove
 remote process death or constrain physical DMA.
 
