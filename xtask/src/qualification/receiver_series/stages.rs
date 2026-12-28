@@ -84,6 +84,58 @@ pub(super) fn stops(entries: &[Value], stop: &Value) -> Result<()> {
     bail!("missing accepted IRQ")
 }
 
+// Run events and cut-relative samples use the same monotonic clock but
+// different origins. Intersect bounds on floor(cut_start - run_start)
+// in microseconds. Adding two truncated durations can carry one us.
+fn check_origin(entries: &[Value], submit: u64) -> Result<()> {
+    let mut earliest = 0;
+    let mut latest = u64::MAX;
+    let mut before_request = None;
+    let mut irq = None;
+    for row in entries {
+        let v = &row["event"];
+        let at = || row["us"].as_u64().context("missing event time");
+        let sample = |key: &str| v[key].as_u64().with_context(|| format!("missing {key}"));
+        let before = |t: u64, elapsed: u64| t.saturating_sub(elapsed).saturating_sub(1);
+        let after =
+            |t: u64, elapsed: u64| t.checked_sub(elapsed).context("event precedes cut sample");
+        match v["phase"].as_str() {
+            Some("context-backoff") => earliest = earliest.max(at()?),
+            Some("source-write-held") => {
+                latest = latest.min(at()?);
+                before_request = Some(at()?);
+            }
+            Some("source-irq") => {
+                let prior = before_request.take().context("missing hold or retry")?;
+                earliest = earliest.max(before(prior, sample("request_us")?));
+                latest = latest.min(after(at()?, sample("suspended_us")?)?);
+                irq = Some(at()?);
+            }
+            Some("fp-retry") => {
+                earliest = earliest.max(before(
+                    irq.take().context("missing IRQ")?,
+                    sample("resume_us")?,
+                ));
+                let completed = if v["drain"].is_null() {
+                    sample("running_us")?
+                } else {
+                    v["drain"]["end_us"].as_u64().context("missing drain end")?
+                };
+                latest = latest.min(after(at()?, completed)?);
+                before_request = Some(at()?);
+            }
+            Some("dispatched") => earliest = earliest.max(before(at()?, submit)),
+            _ => continue,
+        }
+        ensure!(
+            earliest <= latest,
+            "inconsistent cut origin at {}",
+            v["phase"]
+        );
+    }
+    Ok(())
+}
+
 // Elapsed gaps between transcript events, including recording costs.
 // Never subtract an outer management timestamp from an inner event.
 pub(super) fn dispatch(entries: &[Value], budget: &Value) -> Result<Value> {
@@ -143,10 +195,11 @@ pub(super) fn dispatch(entries: &[Value], budget: &Value) -> Result<Value> {
     let span = end - first.context("no hold")?;
     // The held event is recorded after cut-loop entry. Dispatch is
     // recorded before relay submission. Allow one us for truncation.
-    let limit = budget["cut_to_submit"]
+    let submit = budget["cut_to_submit"]
         .as_u64()
-        .context("missing cut interval")?
-        .saturating_add(1);
+        .context("missing cut interval")?;
+    check_origin(entries, submit)?;
+    let limit = submit.saturating_add(1);
     ensure!(span <= limit, "held dispatch exceeds submission interval");
     // The IRQ observation follows the suspend acknowledgement, so
     // its remaining time to dispatch must fit after that acknowledgement.
@@ -223,6 +276,23 @@ fn bind_accepted_and_retried_suspensions() -> Result<()> {
         json!({"event":{"phase":"validation-ready"},"us":entries[commit]["us"]}),
     );
     let parts = dispatch(&entries, &budget)?;
+    let retry = entries
+        .iter()
+        .position(|r| r["event"]["phase"] == "fp-retry")
+        .unwrap();
+    let mut early = entries.clone();
+    // Still ordered, but the retry now predates the recorded drain.
+    early[retry]["us"] = early[retry - 1]["us"].clone();
+    assert!(dispatch(&early, &budget)
+        .unwrap_err()
+        .to_string()
+        .contains("inconsistent cut origin"));
+    let mut late = entries.clone();
+    late[retry]["us"] = late[irq[1]]["us"].clone();
+    assert!(dispatch(&late, &budget).is_err());
+    let mut overflow = entries.clone();
+    overflow[retry]["event"]["drain"]["end_us"] = json!(u64::MAX);
+    assert!(dispatch(&overflow, &budget).is_err());
     let total: u64 = parts
         .as_object()
         .unwrap()
