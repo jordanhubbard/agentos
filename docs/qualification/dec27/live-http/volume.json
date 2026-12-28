@@ -1,0 +1,30 @@
+{
+  "cleanup": {
+    "children_remaining": 0,
+    "owner_lost": false,
+    "reaped": [],
+    "scratch_removed": true,
+    "worker_status": "exit status: 0"
+  },
+  "elapsed_ms": 26185,
+  "error": null,
+  "evidence": {
+    "admission": "local directory lock",
+    "cold_boot": true,
+    "http_sha256": "396f3563f3549c30014a88532262fa2bac2b86e415738cf7c039001efb4e0591",
+    "read_generation": 1,
+    "records_sha256": "9483eaae16baa7be5f0a95dd599481a409b75412f18a1bea4d05a960a42ebd5b",
+    "running_writers": 0,
+    "volume": {
+      "disk_sha256": "b6ac98ea9471d459a074be950a77a58d09b9fdbe062da547da43adf5144782d3",
+      "generation": 2,
+      "instance": "18f54af2867c4086",
+      "manifest_sha256": "a3fa08c8db5577320c99e2a64fc904e379535dad2727a440b834b8ef2fda5ef0",
+      "parent": "82a25bf5a170658e530d599dc83d7c83bb376bc22d491f03a96111eefcf2ea75",
+      "records": 22
+    }
+  },
+  "passed": true,
+  "schema": 1,
+  "suite": "checkpoint-volume"
+}

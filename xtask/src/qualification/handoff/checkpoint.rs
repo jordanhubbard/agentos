@@ -2341,21 +2341,10 @@ fn fresh_request(
         format!("(wget -q -O /tmp/new-data http://10.0.2.100/{path} && touch /tmp/new-done) &")
             .as_bytes(),
     )?;
-    let mut request = Vec::new();
-    let deadline = Instant::now() + Duration::from_secs(15);
-    while !request.ends_with(b"\r\n\r\n") {
-        ensure!(
-            request.len() < 4096 && Instant::now() < deadline,
-            "replacement request deadline"
-        );
-        let mut byte = [0];
-        peer.read_exact(&mut byte)?;
-        request.push(byte[0]);
-    }
-    ensure!(
-        request.starts_with(format!("GET /{path} HTTP/").as_bytes()),
-        "wrong recovery request"
-    );
+    let (request, _) =
+        download::receive(peer, path, "10.0.2.100", Duration::from_secs(15), || {
+            Ok(true)
+        })?;
     fs::write(run.dir.join("replacement.http"), &request)?;
     write!(
         peer,

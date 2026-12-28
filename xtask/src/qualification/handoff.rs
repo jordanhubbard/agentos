@@ -8,6 +8,7 @@ use super::*;
 use sha2::{Digest, Sha256};
 use std::io::Read;
 mod checkpoint;
+mod download;
 pub(super) use checkpoint::{check_period, source_services};
 pub(super) use checkpoint::{guest36_records, source_records};
 #[cfg(target_os = "linux")]
@@ -903,21 +904,13 @@ pub(super) fn supervise(
         )
         .as_bytes(),
     )?;
-    let mut request = Vec::new();
-    let start = Instant::now();
-    while !request.ends_with(b"\r\n\r\n") {
-        ensure!(
-            request.len() < 4096 && start.elapsed() < Duration::from_secs(15),
-            "HTTP request deadline"
-        );
-        let mut b = [0];
-        peer.read_exact(&mut b)?;
-        request.push(b[0]);
-    }
-    ensure!(
-        request.starts_with(format!("GET /{id} HTTP/").as_bytes()),
-        "wrong HTTP request"
-    );
+    let (request, _) = download::receive(
+        &mut peer,
+        &id,
+        "10.0.2.100",
+        Duration::from_secs(15),
+        || Ok(true),
+    )?;
     fs::write(run.dir.join("request.http"), request)?;
     write!(
         peer,

@@ -333,22 +333,13 @@ pub(super) fn start(
         0,
         format!("wget -q -O /tmp/fppkg http://10.0.2.100:82/{id}").as_bytes(),
     )?;
-    let mut request = Vec::new();
-    let start = Instant::now();
-    while !request.ends_with(b"\r\n\r\n") {
-        ensure!(
-            start.elapsed() < Duration::from_secs(15),
-            "FP request timeout"
-        );
-        ensure!(request.len() < 4096, "oversize FP request");
-        let mut b = [0];
-        stream.read_exact(&mut b)?;
-        request.push(b[0]);
-    }
-    ensure!(
-        request.starts_with(format!("GET /{id} HTTP/").as_bytes()),
-        "wrong FP request"
-    );
+    download::receive(
+        &mut stream,
+        id,
+        "10.0.2.100:82",
+        Duration::from_secs(15),
+        || Ok(true),
+    )?;
     write!(
         stream,
         "HTTP/1.0 200 OK\r\nContent-Length: {}\r\n\r\n",
