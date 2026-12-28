@@ -18,6 +18,7 @@ fn serve(
     listener: TcpListener,
     server: openssl::ssl::SslAcceptor,
     mut dvd: Option<fs::File>,
+    root: &std::path::Path,
 ) -> Result<()> {
     listener.set_nonblocking(true)?;
     let deadline = Instant::now() + Duration::from_secs(90);
@@ -29,6 +30,11 @@ fn serve(
     // Expected requested offset, actual response offset, bytes, stall.
     // A zero requested offset means no Range header at all.
     let small = [
+        // A declared overrun, then a range that fits in isolation but
+        // would exceed the file budget when appended to the first half.
+        (0, 0, b"guest media fixture\n!".as_slice(), false),
+        (0, 0, &MEDIA[..10], true),
+        (10, 10, b"a fixture\n!", false),
         (0, 0, b"incorrect".as_slice(), false),
         // Exhaust the attempt budget while making partial progress.
         (0, 0, &MEDIA[..3], true),
@@ -94,14 +100,24 @@ fn serve(
             },
             "transfer {attempt} expected offset {want}, got {ranges:?}"
         );
+        let overflow = start == 10 && dvd.is_none();
+        // Retain the inode outside the cache to inspect the actual downloader
+        // write bound even after a rejected transfer has been unlinked.
+        if dvd.is_none() && (attempt == 0 || overflow) {
+            let mut files = fs::read_dir(root.join("cache"))?;
+            let tmp = files.next().unwrap()?;
+            ensure!(files.next().is_none() && tmp.metadata()?.len() == start as u64);
+            fs::hard_link(tmp.path(), root.join(format!("partial-{start}")))?;
+        }
+        let end = if overflow { size + 1 } else { size };
         if start == 0 {
             write!(tls, "HTTP/1.1 200 OK\r\n")?;
         } else {
             write!(
                 tls,
                 "HTTP/1.1 206 Partial Content\r\nContent-Range: bytes {start}-{}/{}\r\n",
-                size - 1,
-                size
+                end - 1,
+                end
             )?;
         }
         let length = if stall || dvd.is_some() {
@@ -109,7 +125,14 @@ fn serve(
         } else {
             data.len()
         };
-        write!(tls, "Content-Length: {length}\r\nConnection: close\r\n\r\n")?;
+        if overflow {
+            write!(
+                tls,
+                "Transfer-Encoding: chunked\r\nConnection: close\r\n\r\n{length:x}\r\n"
+            )?;
+        } else {
+            write!(tls, "Content-Length: {length}\r\nConnection: close\r\n\r\n")?;
+        }
         let sent = if let Some(file) = dvd.as_mut() {
             ensure!(file.stream_position()? == start as u64);
             let count = if stall { split } else { length };
@@ -117,6 +140,9 @@ fn serve(
             count
         } else {
             tls.write_all(data)?;
+            if overflow {
+                tls.write_all(b"\r\n0\r\n\r\n")?;
+            }
             data.len()
         };
         tls.flush()?;
@@ -304,7 +330,13 @@ fn staging(dvd: Option<(fs::File, String)>) -> Result<()> {
         None => (None, format!("{:x}", Sha256::digest(MEDIA))),
     };
     let full = file.is_some();
-    let worker = std::thread::spawn(move || serve(listener, server, file));
+    let limit = if let Some(f) = &file {
+        f.metadata()?.len()
+    } else {
+        MEDIA.len() as u64
+    };
+    let scratch = root.to_owned();
+    let worker = std::thread::spawn(move || serve(listener, server, file, &scratch));
 
     // Limit the fixture to acquisition. Production media and hash stay untouched.
     let original = include_str!("../../guest-profiles/freebsd.toml");
@@ -316,12 +348,17 @@ fn staging(dvd: Option<(fs::File, String)>) -> Result<()> {
             r#"{prefix}
 [[host.acquire]]
 action = "stage-url"
-args = {{ cache_name = "disk.iso", output = "stage.iso", url = "https://{addr}/disk.iso", sha256 = "{hash}" }}
+args = {{ cache_name = "disk.iso", output = "stage.iso", url = "https://{addr}/disk.iso", sha256 = "{hash}", max_bytes = "{limit}" }}
 "#
         ),
     )?;
-    let run = |copy: bool, stall: bool| -> Result<bool> {
-        let result = Command::new(env!("CARGO_BIN_EXE_xtask"))
+    let fetch = |copy: bool, transfer_failure: bool, watchdog: bool| -> Result<bool> {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_xtask"));
+        cmd.env_remove("AGENTOS_MEDIA_STALL_SECONDS");
+        if watchdog {
+            cmd.env("AGENTOS_MEDIA_STALL_SECONDS", "1");
+        }
+        let result = cmd
             .current_dir(env!("CARGO_MANIFEST_DIR"))
             .args(["fetch-guest", "--profile", "fixture.toml", "--profile-root"])
             .arg(root)
@@ -329,7 +366,6 @@ args = {{ cache_name = "disk.iso", output = "stage.iso", url = "https://{addr}/d
             .arg(&output)
             .env("AGENTOS_ISO_DIR", &cache)
             .env("AGENTOS_COPY_ISOS", if copy { "1" } else { "0" })
-            .env("AGENTOS_MEDIA_STALL_SECONDS", "1")
             .env("CURL_HOME", root)
             .env("CURL_CA_BUNDLE", root.join("cert.pem"))
             .env("NO_PROXY", "127.0.0.1")
@@ -339,7 +375,7 @@ args = {{ cache_name = "disk.iso", output = "stage.iso", url = "https://{addr}/d
         if !result.status.success() {
             let err = String::from_utf8_lossy(&result.stderr);
             ensure!(
-                err.contains(if stall {
+                err.contains(if transfer_failure {
                     "ISO download failed"
                 } else {
                     "SHA-256 mismatch"
@@ -349,6 +385,7 @@ args = {{ cache_name = "disk.iso", output = "stage.iso", url = "https://{addr}/d
         }
         Ok(result.status.success())
     };
+    let run = |copy, transfer_failure| fetch(copy, transfer_failure, true);
     let stage = output.join("stage.iso");
     if full {
         let result = run(false, false);
@@ -358,6 +395,16 @@ args = {{ cache_name = "disk.iso", output = "stage.iso", url = "https://{addr}/d
         return Ok(());
     }
 
+    for offset in [0, 10] {
+        ensure!(
+            !fetch(false, true, offset != 0)?
+                && fs::read_dir(&cache)?.count() == 0
+                && fs::symlink_metadata(&stage).is_err()
+        );
+        let written = fs::metadata(root.join(format!("partial-{offset}")))?.len();
+        println!("rejected transfer from {offset} retained {written} bytes, limit {limit}");
+        ensure!((offset..=limit).contains(&written));
+    }
     ensure!(
         !run(false, false)?
             && fs::read_dir(&cache)?.count() == 0

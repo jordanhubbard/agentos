@@ -50,6 +50,17 @@ verify the winning file at staging. A bad existing cache entry fails
 verification. To retry without altering it, point `AGENTOS_ISO_DIR`
 at an empty private directory and use a fresh output directory.
 
+An optional `stage-url` argument `max_bytes` is a positive decimal
+string without leading zeros. The FreeBSD 15.0 Arm DVD uses
+`"4121202688"`. Bounded downloads ignore curl configuration files
+and set curl's transfer limit. On Linux the curl child also inherits
+a file size limit at most this large, including the prefix retained on
+resume. Other hosts rely on curl during transfer. All hosts check the
+file size before staging a local copy and again before digest validation.
+Keep local sources immutable during staging. The limit applies to each
+file individually. A copy and a cache entry can both occupy disk space.
+The full digest remains mandatory for the FreeBSD DVD.
+
 Set `AGENTOS_MEDIA_STALL_SECONDS` to enable curl's low-speed timeout
 for downloads below 65,536 bytes per second. It is off by default.
 The FreeBSD CI staging step uses 120 seconds and permits two retries

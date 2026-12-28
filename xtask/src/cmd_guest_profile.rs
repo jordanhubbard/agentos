@@ -2206,7 +2206,7 @@ fn validate_host_action(step: &RecipeStep) -> Result<()> {
     let (required_args, optional_args): (&[&str], &[&str]) = match step.action.as_str() {
         "stage-url" => (
             &["cache_name", "output", "url"],
-            &["override_env", "sha256", "sha512"],
+            &["override_env", "sha256", "sha512", "max_bytes"],
         ),
         "download-tar-member" => (&["url", "member", "output"], &[]),
         "build-static-linux-elf" => (&["source", "output", "architecture"], &[]),
@@ -2273,6 +2273,14 @@ fn validate_host_action(step: &RecipeStep) -> Result<()> {
     }
     if step.action == "stage-url" {
         validate_cache_name(&step.args["cache_name"])?;
+        if let Some(limit) = step.args.get("max_bytes") {
+            ensure!(
+                limit
+                    .parse::<i64>()
+                    .is_ok_and(|v| v > 0 && v.to_string() == *limit),
+                "media max_bytes must be a canonical positive integer"
+            );
+        }
     }
     if matches!(step.action.as_str(), "stage-url" | "download-tar-member") {
         ensure!(
@@ -3151,6 +3159,14 @@ mod tests {
             ]),
         };
         assert!(validate_host_action(&valid).is_ok());
+
+        let mut bounded = valid.clone();
+        for value in ["0", "-1", "01", "+2", "9223372036854775808", "2G", ""] {
+            bounded.args.insert("max_bytes".into(), value.into());
+            assert!(validate_host_action(&bounded).is_err());
+        }
+        bounded.args.insert("max_bytes".into(), "4121202688".into());
+        assert!(validate_host_action(&bounded).is_ok());
 
         let mut sha256 = valid.clone();
         sha256.args.insert("sha256".to_string(), "a".repeat(64));
