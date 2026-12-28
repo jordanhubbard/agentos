@@ -6838,7 +6838,7 @@ const WITHHELD_READ_FAULT: &str = "[rt] child-spawn: expected withheld-page faul
 const FIXED_PRESSURE: &str =
     "[child-spawn-parent] OK: 100 groups of 60 chunks, no 61st chunk, boundary slots revoked";
 
-const CHILD_AUTHORITY: &[&str] = &[
+const CHILD_AUTHORITY: &[&str; 7] = &[
     "[child-spawn-parent] OK: foreign slot and malformed status denied, 100 serial reply pairs under pressure",
     "[child-spawn-parent] OK: 100 pool exhaustion and revocation cycles, absent stale caps and clean pages",
     "[child-spawn-parent] OK: endowment failed, child never started, ledger empty",
@@ -6899,12 +6899,37 @@ fn check_pressure_marker(log: &str, fixed: bool, signal_marker: &str) -> anyhow:
 
 fn check_child_authority(log: &str, late_write: bool) -> anyhow::Result<()> {
     check_child_handoff(log, late_write)?;
-    for &marker in CHILD_AUTHORITY {
-        anyhow::ensure!(
-            log.lines().filter(|line| *line == marker).count() == 1,
-            "missing or duplicate child authority evidence for {marker}"
-        );
-    }
+    // The launcher lists required markers in lookup order. On the wire
+    // root confirms installation before replying to the spawn request.
+    // Its later fault can interleave with the parent's handoff or ledger.
+    let [peer, reclaimed, empty, validated, installed, entry, ledger] = *CHILD_AUTHORITY;
+    let expected = [
+        peer,
+        reclaimed,
+        empty,
+        installed,
+        GIFT_WITHDRAWN,
+        validated,
+        entry,
+        ledger,
+    ];
+    anyhow::ensure!(
+        log.lines()
+            .filter(|line| expected.contains(line))
+            .eq(expected),
+        "missing, duplicate or out-of-order child authority evidence"
+    );
+    let fault = if late_write {
+        GIFT_WRITE_FAULT
+    } else {
+        WITHHELD_READ_FAULT
+    };
+    anyhow::ensure!(
+        log.lines()
+            .filter(|&line| line == installed || line == fault)
+            .eq([installed, fault]),
+        "child fault before handler installation"
+    );
     anyhow::ensure!(
         !log.lines()
             .any(|line| line.starts_with("[child-spawn-parent] FAIL"))

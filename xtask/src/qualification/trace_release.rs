@@ -833,6 +833,21 @@ fn replay_rx(dir: &Path, profile: &str, loader: &str, image: &str) -> Result<()>
 }
 
 #[test]
+#[ignore = "requires paired loop specialization and RX captures"]
+fn replay_unswitch() -> Result<()> {
+    let loader = "3fa839c41ad70d118699033856fc48d722c683288e492c475e5459b0e8d7be0b";
+    let stock = "90026f6baa3fd403199c7668e62b05107d8675e556513060834d0ec9abd35d9b";
+    let trial = "d9df547b2165dec6dbd1d4d4b4494fbe896632605ef5997cb184cae21fd8fc1b";
+    replay_pinned([("stock", loader, stock), ("loops", loader, trial)])?;
+    replay_rx(
+        Path::new(&std::env::var("SCHED_WORK")?),
+        "stock",
+        loader,
+        "fd6440643c0ebc63d9004c161718899667b59971df4b229a36fcb5f41408bc9b",
+    )
+}
+
+#[test]
 #[ignore = "requires direct STATUS register encoding captures"]
 fn replay_status_words() -> Result<()> {
     let loader = "3fa839c41ad70d118699033856fc48d722c683288e492c475e5459b0e8d7be0b";

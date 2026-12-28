@@ -1,0 +1,2 @@
+   text	   data	    bss	    dec	    hex	filename
+  26425	    280	  10408	  37113	   90f9	_build/qemu_virt_aarch64/child_spawn_parent.o

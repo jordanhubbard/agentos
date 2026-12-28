@@ -1,0 +1,5 @@
+Exercise a real recorded boot with eight pairwise inversions, keeping
+the launcher verdict and each marker count intact. Enforce the parent's
+own reporting order and require handler installation before either
+fault. Do not require fault reporting to precede parent progress. Rerun
+both real fault modes and previous pilot, diagnostic and series readers.

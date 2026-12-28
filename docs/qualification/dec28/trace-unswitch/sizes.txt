@@ -1,0 +1,6 @@
+loops-1
+loops-2
+stock-2
+stock-3
+loops-3
+rx
