@@ -1,0 +1,5 @@
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.06s
+     Running `_build/cargo/debug/xtask fetch-guest --profile freebsd.toml --output-dir /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/release09/stamp528/bad`
+[fetch-guest] SHA-256 verified: /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/release09/stamp528/bad/.tmps1D9cE/media
+[fetch-guest] Staged /home/jkh/.cache/agentos/isos/FreeBSD-15.0-RELEASE-arm64-aarch64-dvd1.iso -> /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/release09/stamp528/bad/freebsd-15.0-aarch64.iso
+exit=124

@@ -1,0 +1,1 @@
+pkg add /packages/FreeBSD:15:aarch64/All/cmark-0.31.1.pkg; test "$(pkg query '%n-%v' cmark)" = cmark-0.31.1; test "$(printf '# agentos\n' | /usr/local/bin/cmark -t commonmark)" = '# agentos'; pkg delete -y cmark; test ! -e /usr/local/bin/cmark; ! pkg info -e cmark
