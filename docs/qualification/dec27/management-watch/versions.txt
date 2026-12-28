@@ -1,0 +1,9 @@
+3bac9fd025dfeef1f1ad03f45ee03f8a5dcc24ca
+rustc 1.98.0 (88d9e12ae 2026-08-18)
+cargo 1.98.0 (797e8a9bc 2026-08-05)
+OpenSSH_10.2p1 Ubuntu-2ubuntu3.8, OpenSSL 3.5.5 27 Jan 2026
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+Copyright (c) 2003-2025 Fabrice Bellard and the QEMU Project developers
+4d301f27b49e34744fa63f182730b0e5248c05d6fd52245d96c299c0e9e860ff  xtask/src/bin/agentos-console.rs
+bc8fdb14bbcf0800d2cf583d59f68b601a28f7ef2fa09dd09784cec69c39f915  xtask/tests/management.rs
+92105af04cfd75b2beabf1dfdbfc4c70ef102b3daf00d6026cc003565afa6693  mk/qualification.mk

@@ -1,0 +1,2 @@
+Error: expected 1 to 256 samples
+make: *** [mk/qualification.mk:429: management-watch] Error 1
