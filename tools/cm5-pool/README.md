@@ -1418,6 +1418,36 @@ must refuse map six before restarting with fresh grants. Replay the
 [archived captures](../../docs/qualification/dec28/cm5-barrier/) with
 `make GUEST_OS=none qualification-cm5-native-barrier-replay`.
 
+### Quorum recovery with finish confirmation
+
+For [wire v4](../../docs/qualification/dec28/cm5-quorum-confirm/), set
+`CM5_FINISH_ACK=1` with signed policy synchronization on the coordinator
+and all six scoped gateways. Provision fresh policy directories with a
+single `worker.quorum.v4` marker using the same three lines as v3 below.
+Use a fresh `members.quorum.v4` roster. Never rename a marker or roster
+to upgrade. The trusted issuer writes the following values without LF.
+
+| Key | Authorized value |
+| --- | --- |
+| `cm5/JOB/grant` | `new-v4-EPOCH` or `resume-v4-EPOCH` |
+| `cm5/worker/ID/grant` | `worker-v4-EPOCH-SERVER-JOB` |
+
+Keep the existing start keys and permissions. The epoch must be fresh
+across wire versions. An unscoped worker permit cannot authorize v4.
+For rollback, fence the job, restore the previous binaries and matching
+policy and checkpoint directories, and issue fresh grants for that
+version. A failed acknowledgement never renews a start.
+
+Run `make GUEST_OS=none qualification-cm5-quorum-confirm CM5_LAB="$(mktemp -d)"`
+with the native restart prerequisites. The same interruption controls
+apply. Run only one fixture with this job ID at a time. With a final-map
+cut, slots without remaining work refuse finish. The coordinator exits 3
+when any slot is unconfirmed. The harness checks that exit and the
+expected masks against the captured exchanges. A passing harness can
+therefore include an intentionally incomplete shutdown.
+
+### Quorum recovery with wire v3
+
 The native quorum and restart targets provision six
 [`worker.quorum.v3` profiles](../../docs/qualification/dec28/cm5-job-scope/).
 Follow the v2 worker provisioning procedure with a single marker named

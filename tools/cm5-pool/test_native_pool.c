@@ -45,6 +45,13 @@ static unsigned prefix_for(unsigned slot) {
   unsigned start = prior_map ? prior_map : cut_map;
   return restored ? start - 1 + (pending_tile(slot) == TILES) : 0;
 }
+static unsigned unconfirmed_slots(void) {
+  unsigned missing = withdraw ? 1u : 0u;
+  for (unsigned i = 0; i < N; ++i)
+    if (prefix_for(i) == AOS_LINK_MAPS)
+      missing |= 1u << i;
+  return missing;
+}
 static const char *resume_job;
 static int interrupt_job;
 #ifdef CM5_NATIVE_RESTART_TEST
@@ -406,9 +413,11 @@ static void verify(void) {
   TEST(matches("root.log", "\"verified\":true") == AOS_LINK_MAPS);
   TEST(matches("root.log", "\"maps\":6,\"status\":0") == 1);
   if (confirm) {
-    const char *report = withdraw
-        ? "\"finish_confirmed\":62,\"finish_unconfirmed\":1}"
-        : "\"finish_confirmed\":63,\"finish_unconfirmed\":0}";
+    char report[96];
+    unsigned missing = unconfirmed_slots();
+    snprintf(report, sizeof(report),
+             "\"finish_confirmed\":%u,\"finish_unconfirmed\":%u}",
+             ((1u << N) - 1) ^ missing, missing);
     TEST(matches("root.log", report) == 1);
   }
   TEST(matches("root.log", "lost ") == (unsigned)loss);
@@ -816,6 +825,7 @@ static unsigned saved_mask(const char *text) {
 
 int main(int argc, char **argv) {
 #ifdef CM5_NATIVE_RESTART_TEST
+  confirm = getenv("CM5_TEST_CONFIRM") != NULL;
   const char *map = getenv("CM5_RESTART_MAP");
   if (map) {
     TEST(strlen(map) == 1 && *map >= '1' && *map <= '0' + AOS_LINK_MAPS);
@@ -924,6 +934,10 @@ int main(int argc, char **argv) {
     wrong = 1;
   else
     select_case(argv[3]);
+#ifdef CM5_NATIVE_RESTART_TEST
+  if (worker_grants && getenv("CM5_TEST_CONFIRM"))
+    confirm = 1;
+#endif
   TEST(!atexit(cleanup));
   alarm(240);
   unsetenv("CM5_CHECKPOINT");
@@ -1169,8 +1183,8 @@ int main(int argc, char **argv) {
   verify_limits(1);
   return 0;
 #endif
-  if (!confirm)
-    expect(&root, 0);
+  if (!confirm || !finish_probe)
+    expect(&root, confirm && unconfirmed_slots() ? 3 : 0);
   long long end = monotonic_ms();
   if (finish_probe) {
     int status;

@@ -104,14 +104,17 @@ static void consume_start(const char *scope, const char *mode) {
   REQUIRE(RAND_bytes(nonce, sizeof(nonce)) == 1);
   char grant[192];
   int size;
+  bool confirm = getenv("CM5_FINISH_ACK") != NULL;
   if (permit.worker_job)
-    size = snprintf(grant, sizeof(grant), "worker-v3-%s-%s-%s", permit.epoch,
+    size = snprintf(grant, sizeof(grant), "worker-v%d-%s-%s-%s",
+                    confirm ? 4 : 3, permit.epoch,
                     permit.coordinator, permit.worker_job);
   else if (permit.coordinator)
     size = snprintf(grant, sizeof(grant), "worker-v2-%s-%s", permit.epoch,
                     permit.coordinator);
   else
-    size = snprintf(grant, sizeof(grant), "%s-%s", mode, permit.epoch);
+    size = snprintf(grant, sizeof(grant), "%s%s-%s", mode,
+                    confirm ? "-v4" : "", permit.epoch);
   REQUIRE(size > 0 && (size_t)size < sizeof(grant));
   fprintf(req,
           "value(\"cm5/%s/grant\") = \"%s\"\n"

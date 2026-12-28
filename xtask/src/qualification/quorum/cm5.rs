@@ -307,12 +307,22 @@ fn issue_worker(
         (None, None) => format!("worker-{epoch}"),
         _ => bail!("native grant requires coordinator"),
     };
+    put_worker_grant(store, i, id, epoch, &grant)
+}
+
+fn put_worker_grant(
+    store: &Cluster,
+    i: usize,
+    id: &str,
+    epoch: &str,
+    grant: &str,
+) -> Result<tempfile::TempDir> {
     let p = scoped_profile(store, &format!("worker-{i}"), epoch, 0, id)?;
     ensure!(
         output(
             store
                 .ctl("root")
-                .args(["put", &format!("cm5/worker/{id}/grant"), &grant])
+                .args(["put", &format!("cm5/worker/{id}/grant"), grant])
         )? == "OK"
     );
     Ok(p)
@@ -778,7 +788,12 @@ fn leaf_id(keys: &Path, name: &str) -> Result<String> {
     Ok(format!("{:x}", Sha256::digest(der.stdout)))
 }
 
-fn native_store(run: &Run, keys: &Path, name: &str) -> Result<(Cluster, Vec<String>, Vec<String>)> {
+fn native_store(
+    run: &Run,
+    keys: &Path,
+    name: &str,
+    confirm: bool,
+) -> Result<(Cluster, Vec<String>, Vec<String>)> {
     use std::os::unix::fs::PermissionsExt;
     let server = leaf_id(keys, "coordinator")?;
     let roles: Vec<_> = (0..6).map(|i| format!("worker-{i}")).collect();
@@ -795,7 +810,11 @@ fn native_store(run: &Run, keys: &Path, name: &str) -> Result<(Cluster, Vec<Stri
             fs::copy(keys.join("live.der"), state.join(file))?;
             fs::set_permissions(state.join(file), fs::Permissions::from_mode(0o600))?;
         }
-        let marker = state.join("worker.quorum.v3");
+        let marker = state.join(if confirm {
+            "worker.quorum.v4"
+        } else {
+            "worker.quorum.v3"
+        });
         fs::write(&marker, format!("{id}\n{server}\n{JOB}\n"))?;
         fs::set_permissions(marker, fs::Permissions::from_mode(0o600))?;
         ids.push(id);
@@ -1017,7 +1036,7 @@ fn native_limits() -> Result<()> {
         root,
         start: Instant::now(),
     };
-    let (store, ids, pins) = native_store(&run, &keys, "cm5-native-limits")?;
+    let (store, ids, pins) = native_store(&run, &keys, "cm5-native-limits", false)?;
     let workers = native_workers(&store, &ids, FIRST, &pins)?;
     let permit = profile(&store, "alpha", FIRST, 0)?;
     ensure!(
@@ -1073,7 +1092,7 @@ fn native_start() -> Result<()> {
         root,
         start: Instant::now(),
     };
-    let (mut store, ids, pins) = native_store(&run, &keys, "cm5-native")?;
+    let (mut store, ids, pins) = native_store(&run, &keys, "cm5-native", false)?;
     let workers = native_workers(&store, &ids, FIRST, &pins)?;
     let alpha = profile(&store, "alpha", FIRST, 0)?;
     let beta = profile(&store, "beta", FIRST, 1)?;
@@ -1410,16 +1429,108 @@ fn native_start() -> Result<()> {
 #[test]
 #[ignore = "requires make qualification-cm5-native-restart"]
 fn native_restart() -> Result<()> {
-    native_recovery(false)
+    native_recovery(false, false)
+}
+
+#[test]
+#[ignore = "requires make qualification-cm5-quorum-confirm-replay"]
+fn native_confirm_replay() -> Result<()> {
+    let lab = PathBuf::from(std::env::var("CM5_TEST_LAB")?);
+    for (trial, map, count, confirmed) in [
+        ("active", 1, 1, 63),
+        ("parked", 6, 23, 1),
+        ("cached", 6, 24, 0),
+    ] {
+        let dir = lab.join(trial);
+        let log = fs::read_to_string(dir.join("quorum.log"))?;
+        let summary = log
+            .lines()
+            .filter_map(|s| serde_json::from_str::<Value>(s).ok())
+            .find(|v| v.get("cut").is_some())
+            .context("missing cut summary")?;
+        let saved = (map - 1) * 24 + count;
+        ensure!(
+            summary["map"] == map
+                && summary["saved_count"] == saved
+                && summary["result"]["native_executions"] == 144 - saved
+                && summary["result"]["tiles"] == 144
+                && summary["early_denied"] == true
+                && summary["reuse_denied"] == true
+        );
+        let mask = summary["saved_mask"].as_str().context("missing mask")?;
+        let mut keys = std::collections::BTreeSet::new();
+        for (phase, epoch, maps, mode) in [
+            ("cut", FIRST, map, "--saved"),
+            ("resume", NEXT, 6, "--resumed"),
+        ] {
+            let path = dir.join(phase);
+            check_native_policy(&path, epoch, maps)?;
+            for i in 0..6 {
+                let bytes = fs::read(path.join(format!("public-{i}.bin")))?;
+                ensure!(
+                    bytes.len() == 64
+                        && bytes.chunks_exact(32).all(|key| keys.insert(key.to_vec()))
+                );
+            }
+            let root = fs::read_to_string(path.join("root.log"))?;
+            ensure!(root.starts_with(&format!("{{\"started_epoch\":\"{epoch}\"}}\n")));
+            let replay = || {
+                command("../../run")
+                    .current_dir(&path)
+                    .env("CM5_RESTART_MAP", map.to_string())
+                    .env("CM5_RESTART_AFTER", count.to_string())
+                    .env("CM5_TEST_CONFIRM", "1")
+                    .args([mode, mask])
+                    .output()
+            };
+            let result = replay()?;
+            ensure!(
+                result.status.success(),
+                "{trial} {phase} {}",
+                String::from_utf8_lossy(&result.stderr)
+            );
+            if phase == "resume" {
+                let receipt: Value =
+                    serde_json::from_str(root.lines().last().context("missing finish")?)?;
+                ensure!(
+                    receipt["finish_confirmed"] == confirmed
+                        && receipt["finish_unconfirmed"] == (63 ^ confirmed)
+                );
+                let other = 63 ^ confirmed;
+                let damaged = root.replace(
+                    &format!("\"finish_confirmed\":{confirmed},"),
+                    &format!("\"finish_confirmed\":{other},"),
+                );
+                let file = path.join("root.log");
+                fs::write(&file, damaged)?;
+                let rejected = replay();
+                fs::write(&file, root)?;
+                let rejected = rejected?;
+                ensure!(
+                    rejected.status.code() == Some(1)
+                        && String::from_utf8_lossy(&rejected.stderr)
+                            .contains("matches(\"root.log\", report)")
+                );
+            }
+        }
+        println!("{trial} signed recovery verified, altered confirmation rejected");
+    }
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires make qualification-cm5-quorum-confirm"]
+fn native_confirm() -> Result<()> {
+    native_recovery(false, true)
 }
 
 #[test]
 #[ignore = "requires make qualification-cm5-native-barrier"]
 fn native_barrier() -> Result<()> {
-    native_recovery(true)
+    native_recovery(true, false)
 }
 
-fn native_recovery(barrier: bool) -> Result<()> {
+fn native_recovery(barrier: bool, confirm: bool) -> Result<()> {
     let map = match std::env::var("CM5_RESTART_MAP") {
         Ok(value) => value,
         Err(std::env::VarError::NotPresent) => "1".to_owned(),
@@ -1483,7 +1594,25 @@ fn native_recovery(barrier: bool) -> Result<()> {
         root,
         start: Instant::now(),
     };
-    let (store, ids, pins) = native_store(&run, &keys, "cm5-restart")?;
+    let (store, ids, pins) = native_store(&run, &keys, "cm5-restart", confirm)?;
+    let prepare_workers = |epoch: &str| -> Result<Vec<tempfile::TempDir>> {
+        if !confirm {
+            return native_workers(&store, &ids, epoch, &pins);
+        }
+        ids.iter()
+            .enumerate()
+            .map(|(i, id)| {
+                put_worker_grant(
+                    &store,
+                    i,
+                    id,
+                    epoch,
+                    &format!("worker-v4-{epoch}-{}-{JOB}", pins[i]),
+                )
+            })
+            .collect()
+    };
+    let profile_suffix = if confirm { "-v4" } else { "" };
     let first = profile(&store, "alpha", FIRST, 0)?;
     let next = profile(&store, "beta", NEXT, 1)?;
     let last = profile(&store, "beta", LOST, 2)?;
@@ -1514,6 +1643,9 @@ fn native_recovery(barrier: bool) -> Result<()> {
             cut_map
         };
         cmd.env("CM5_RESTART_MAP", from.to_string());
+        if confirm && name != "downgrade" {
+            cmd.env("CM5_TEST_CONFIRM", "1");
+        }
         cmd.arg(&keys)
             .arg(&board)
             .env("CM5_CRL", keys.join("live.der"));
@@ -1587,7 +1719,49 @@ fn native_recovery(barrier: bool) -> Result<()> {
         ensure!(token.len() == 32 && token.bytes().all(|c| c.is_ascii_hexdigit()));
         Ok(token)
     };
-    let mut workers = native_workers(&store, &ids, FIRST, &pins)?;
+    if confirm {
+        use std::os::unix::net::UnixListener;
+        // A stale marker and a stale etcd value must each stop a worker
+        // before it spends the epoch or touches its board.
+        let old = native_workers(&store, &ids, FIRST, &pins)?;
+        for (name, v4) in [("old-wire", false), ("old-grant", true)] {
+            let socket = keys.join(name);
+            let listener = UnixListener::bind(&socket)?;
+            listener.set_nonblocking(true)?;
+            let mut cmd = command("./gateway");
+            cmd.args(["worker", "127.0.0.1", "0"])
+                .arg(keys.join("worker-0"))
+                .args(["software", "-", "0"])
+                .env("CM5_BOARD", &socket)
+                .env("CM5_CRL", keys.join("live.der"))
+                .env("CM5_CRL_SYNC", "1")
+                .env("CM5_CRL_STATE", keys.join("policy-worker-0"))
+                .env("CM5_WORKER_PERMIT_DIR", old[0].path());
+            if v4 {
+                cmd.env("CM5_FINISH_ACK", "1");
+            }
+            let status = run.launch(&mut cmd, name)?.finish_status(15)?;
+            let text = log(&run, name)?;
+            let expected = if v4 {
+                "worker rejected unconfirmed quorum start"
+            } else {
+                "checkpoint rejected absent(state, confirm ? scoped : confirmed)"
+            };
+            ensure!(
+                status.code() == Some(2)
+                    && text == format!("CM5_STATE restored local 1 received 1\n{expected}\n")
+                    && listener
+                        .accept()
+                        .is_err_and(|e| e.kind() == std::io::ErrorKind::WouldBlock),
+                "{name} {status} {text}"
+            );
+            ensure!(worker_starts(&store, &ids, FIRST)?
+                .iter()
+                .all(String::is_empty));
+            println!("{name} denied without worker start or board contact");
+        }
+    }
+    let mut workers = prepare_workers(FIRST)?;
     required_launch(&run, &keys, workers[0].path(), first.path())?;
     let mut history = Vec::new();
     let check_gateways = |name: &str, epoch: &str, maps: usize| -> Result<Vec<String>> {
@@ -1602,7 +1776,18 @@ fn native_recovery(barrier: bool) -> Result<()> {
         );
         Ok(tokens)
     };
-    issue(&format!("new-{FIRST}"))?;
+    issue(&format!("new{profile_suffix}-{FIRST}"))?;
+    if confirm {
+        denied(
+            "downgrade",
+            launch("downgrade", None, first.path(), &workers)?,
+        )?;
+        ensure!(nonce(FIRST)?.is_empty() && snapshot("downgrade")?.is_empty());
+        ensure!(worker_starts(&store, &ids, FIRST)?
+            .iter()
+            .all(String::is_empty));
+        println!("v3 coordinator denied before v4 grant consumption");
+    }
     ensure!(
         launch("cut", None, first.path(), &workers)?.success(),
         "cut launcher failed"
@@ -1620,7 +1805,11 @@ fn native_recovery(barrier: bool) -> Result<()> {
         |map: usize, slot: usize| PathBuf::from(format!("job/map-{map}-offset-{}.tile", 96 * slot));
     ensure!(
         saved.len() == saved_count + 2
-            && saved.contains_key(Path::new("job/members.quorum.v3"))
+            && saved.contains_key(Path::new(if confirm {
+                "job/members.quorum.v4"
+            } else {
+                "job/members.quorum.v3"
+            }))
             && saved.contains_key(Path::new("policy/crl.v2"))
     );
     for m in 1..cut_map {
@@ -1647,6 +1836,9 @@ fn native_recovery(barrier: bool) -> Result<()> {
                 cut_map
             };
             cmd.env("CM5_RESTART_MAP", from.to_string()).arg(mode);
+            if confirm {
+                cmd.env("CM5_TEST_CONFIRM", "1");
+            }
             if mode == "--continued" {
                 cmd.env("CM5_RESTART_AFTER", &after)
                     .arg(format!("x{mask:06x}"))
@@ -1677,8 +1869,8 @@ fn native_recovery(barrier: bool) -> Result<()> {
     ensure!(worker_starts(&store, &ids, NEXT)?
         .iter()
         .all(String::is_empty));
-    workers = native_workers(&store, &ids, NEXT, &pins)?;
-    issue(&format!("resume-{NEXT}"))?;
+    workers = prepare_workers(NEXT)?;
+    issue(&format!("resume{profile_suffix}-{NEXT}"))?;
     let mut starts = vec![(FIRST, initial)];
     let mut epochs = vec!["cut"];
     let mut second = None;
@@ -1720,8 +1912,8 @@ fn native_recovery(barrier: bool) -> Result<()> {
         ensure!(worker_starts(&store, &ids, LOST)?
             .iter()
             .all(String::is_empty));
-        workers = native_workers(&store, &ids, LOST, &pins)?;
-        issue(&format!("resume-{LOST}"))?;
+        workers = prepare_workers(LOST)?;
+        issue(&format!("resume{profile_suffix}-{LOST}"))?;
         second = Some(
             json!({"first_mask":format!("x{mask:06x}"), "first_saved":saved_count,
             "first_map":cut_map,"added":added,"spent_denied":true,"cut":cut}),
@@ -1740,6 +1932,19 @@ fn native_recovery(barrier: bool) -> Result<()> {
     history.push((epoch, check_gateways("resume", epoch, 6)?));
     epochs.push("resume");
     let result: Value = serde_json::from_str(&log(&run, "resume")?)?;
+    if confirm {
+        let text = fs::read_to_string(run.root.join("resume/root.log"))?;
+        let report: Value = serde_json::from_str(text.lines().last().context("missing result")?)?;
+        let active = (144 - saved_count).min(6);
+        let expected = (1u32 << active) - 1;
+        ensure!(
+            report["status"] == 0
+                && report["finish_confirmed"] == expected
+                && report["finish_unconfirmed"] == (63 ^ expected),
+            "{report}"
+        );
+        println!("{report}");
+    }
     ensure!(
         result["passed"] == true
             && result["boards"] == 6

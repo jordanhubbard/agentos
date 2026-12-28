@@ -2260,12 +2260,27 @@ qualification-cm5-exact-replay qualification-cm5-native-limits-replay:
 qualification-cm5-native-restart:
 	$(MAKE) qualification-cm5-native-auth CM5_NATIVE_QUORUM=restart
 
+.PHONY: qualification-cm5-quorum-confirm-replay
+qualification-cm5-quorum-confirm-replay:
+	@set -eu; work=$$(mktemp -d); trap 'rm -rf -- "$$work"' EXIT; \
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror $(CM5_REPLAY_FLAGS) -DCM5_RANGE_PROBE -DCM5_ETHERNET -DCM5_AUTH \
+		-DCM5_NATIVE_RESTART_TEST -DCM5_STENCIL_PROBE -idirafter kernel/agentos-root-task/include \
+		tools/cm5-pool/test_native_pool.c -lcrypto -o "$$work/run"; \
+	tar -xzf docs/qualification/dec28/cm5-quorum-confirm/recovery.tar.gz -C "$$work"; \
+	CM5_TEST_LAB="$$work" timeout -k 5 180 cargo test -p xtask --lib -- --exact --ignored --nocapture \
+		cmd_test::qualification::quorum::cm5::native_confirm_replay >"$$work/result" 2>&1 || { cat "$$work/result"; exit 1; }; \
+	cat "$$work/result"; grep -Fq 'test result: ok. 1 passed' "$$work/result"
+
+.PHONY: qualification-cm5-quorum-confirm
+qualification-cm5-quorum-confirm:
+	$(MAKE) qualification-cm5-native-auth CM5_NATIVE_QUORUM=confirm
+
 .PHONY: qualification-cm5-native-barrier
 qualification-cm5-native-barrier:
 	$(MAKE) qualification-cm5-native-auth CM5_NATIVE_QUORUM=barrier CM5_TEST_WRONG_RESULT=1 CM5_RESTART_MAP=5 CM5_RESTART_AFTER=24 CM5_NATIVE_BOARD="$(abspath $(CM5_LAB))/barrier-image"
 
-cm5_restart_flags = $(if $(filter restart,$(CM5_NATIVE_QUORUM)),-DCM5_NATIVE_RESTART_TEST)
-cm5_recovery_test = $(filter restart barrier,$(CM5_NATIVE_QUORUM))
+cm5_restart_flags = $(if $(filter restart confirm,$(CM5_NATIVE_QUORUM)),-DCM5_NATIVE_RESTART_TEST)
+cm5_recovery_test = $(filter restart barrier confirm,$(CM5_NATIVE_QUORUM))
 
 .PHONY: qualification-cm5-native-barrier-replay
 qualification-cm5-native-barrier-replay:
