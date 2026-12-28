@@ -1342,6 +1342,13 @@ one output byte before signing. Never use it for normal jobs. Replay
 the saved pre-fix, control and retry captures with
 `make GUEST_OS=none qualification-cm5-signed-value-replay`.
 
+To exercise the same fault with one-use grants and checkpoint recovery,
+run `make GUEST_OS=none qualification-cm5-native-barrier CM5_LAB="$(mktemp -d)"`.
+This diagnostic target requires the native quorum prerequisites. It
+must refuse map six before restarting with fresh grants. Replay the
+[archived captures](../../docs/qualification/dec28/cm5-barrier/) with
+`make GUEST_OS=none qualification-cm5-native-barrier-replay`.
+
 The native quorum and restart targets provision six
 [`worker.quorum.v3` profiles](../../docs/qualification/dec28/cm5-job-scope/).
 Follow the v2 worker provisioning procedure with a single marker named

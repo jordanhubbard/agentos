@@ -160,7 +160,7 @@ static void verify_fault(const char *serial, const char *done) {
 static unsigned reference[AOS_LINK_MAPS + 1][AOS_LINK_POINTS];
 // Compare the coordinator's per-slot accounting with independently
 // reconstructed native results. Never infer credits from a final sum.
-static void verify_credit(unsigned credit[AOS_LINK_MAPS][N]) {
+static void verify_credit(unsigned credit[AOS_LINK_MAPS][N], unsigned maps) {
   FILE *f = fopen("root.log", "r");
   TEST(f);
   unsigned map = 0;
@@ -175,7 +175,7 @@ static void verify_credit(unsigned credit[AOS_LINK_MAPS][N]) {
     snprintf(expected, sizeof(expected),
              "{\"map\":%u,\"tiles\":%u,\"retries\":%u,\"completed\":[%u,%u,%u,%"
              "u,%u,%u]}\n",
-             map, TILES, (unsigned)(loss && map == 5), c[0], c[1], c[2], c[3],
+             map, TILES, (unsigned)((loss || wrong) && map == 5), c[0], c[1], c[2], c[3],
              c[4], c[5]);
     TEST(!strcmp(line, expected));
     unsigned sum = 0;
@@ -186,7 +186,7 @@ static void verify_credit(unsigned credit[AOS_LINK_MAPS][N]) {
              AOS_LINK_POINTS, sum);
     TEST(fgets(line, sizeof(line), f) && !strcmp(line, expected));
   }
-  TEST(map == AOS_LINK_MAPS && !ferror(f) && !fclose(f));
+  TEST(map == maps && !ferror(f) && !fclose(f));
 }
 #ifdef CM5_ETHERNET
 #include "test_tile_capture.h"
@@ -497,7 +497,7 @@ static void verify(void) {
   }
   TEST(retries == (unsigned)loss);
   TEST(discarded == (unsigned)(unacked || wrong));
-  verify_credit(credit);
+  verify_credit(credit, AOS_LINK_MAPS);
   for (unsigned m = 0; m < AOS_LINK_MAPS; m++)
     for (unsigned t = 0; t < TILES; t++)
       TEST(seen[m][t] == 1);
@@ -614,7 +614,15 @@ static void next_cut(const char *text) {
 // in flight at the cut. Never count that response without a saved file.
 static void saved_prefix(unsigned mask) {
   unsigned seen[AOS_LINK_MAPS][TILES] = {0};
+  unsigned credit[AOS_LINK_MAPS][N] = {0};
   build_reference();
+  if (wrong) {
+    TEST(cut_map == 5 && cut_after == TILES && !restored);
+    TEST(matches("root.log", "lost ") == 1 &&
+         matches("root.log", "lost 2 map 5 offset 192") == 1);
+    TEST(matches("root.log", "policy distribution denied map 6 missing slot 2") == 1);
+    TEST(!matches("root.log", "\"maps\":") && !matches("root.log", "CM5_POLICY ready 6"));
+  }
   if (restored) {
     unsigned n = __builtin_popcount(restored);
     if (prior_map == cut_map)
@@ -642,24 +650,41 @@ static void saved_prefix(unsigned mask) {
       snprintf(path, sizeof(path), "worker-%u.log", i);
       FILE *log = fopen(path, "r");
       TEST(log);
+      if (wrong) {
+        TEST(matches(path, "rejected result ") == (unsigned)(i == 2));
+        TEST(matches(path, "CM5_POLICY applied ") == 5);
+      }
       while (fgets(line, sizeof(line), log)) {
+        if (wrong && !strncmp(line, "rejected result ", 16)) {
+          TEST(i == 2 && !strcmp(line, "rejected result 2 5 192 96\n"));
+          TEST(fgetc(log) == EOF && feof(log));
+          // Verify the signed wrong byte, but only the retry may supply
+          // the durable file or contribute to the coordinator's credit.
+          capture_tile(wire, seq++, 5, 192, 96);
+          break;
+        }
         if (strncmp(line, "completed ", 10))
           continue;
         unsigned worker, map, off, count, retry;
         char end;
         TEST(sscanf(line, "completed %u %u %u %u %u%c", &worker, &map, &off,
                     &count, &retry, &end) == 6 && end == '\n' && worker == i &&
-             !retry && map && map <= cut_map);
+             map && map <= cut_map);
+        TEST(retry == (unsigned)(wrong && map == 5 && off == 192));
+        TEST(!wrong || i != 2 || map < 5);
         TEST(off < AOS_LINK_POINTS && !(off % AOS_LINK_WORDS) &&
              count == (off + AOS_LINK_WORDS > AOS_LINK_POINTS
                            ? AOS_LINK_POINTS - off : AOS_LINK_WORDS));
         if (map == cut_map && !(mask & (1u << (off / AOS_LINK_WORDS))))
           break;
         TEST(!seen[map - 1][off / AOS_LINK_WORDS]++);
+        credit[map - 1][i]++;
         saved_tile(wire, seq++, map, off, count);
       }
       TEST(!ferror(log) && !fclose(log));
     }
+    if (wrong)
+      TEST(fgetc(wire) == EOF && feof(wire) && !ferror(wire));
     if (gap_case() && i == 2) {
       TEST(!(mask & (1u << 2)));
       TEST(matches("worker-2.log", "uncredited 2 5 192 96 0") == 1);
@@ -668,6 +693,8 @@ static void saved_prefix(unsigned mask) {
     }
     TEST(!fclose(wire));
   }
+  if (wrong)
+    verify_credit(credit, cut_map);
   for (unsigned m = 0; m + 1 < cut_map; m++)
     for (unsigned t = 0; t < TILES; t++)
       TEST(seen[m][t] == 1);
@@ -705,6 +732,11 @@ int main(int argc, char **argv) {
     restored = saved_mask(argv[2]);
     next_cut(argv[3]);
     saved_prefix(saved_mask(argv[4]));
+    return 0;
+  }
+  if (argc == 3 && !strcmp(argv[1], "--barrier")) {
+    wrong = 1;
+    saved_prefix(saved_mask(argv[2]));
     return 0;
   }
   if (argc == 3 &&
@@ -765,6 +797,11 @@ int main(int argc, char **argv) {
     bound_workers = 1;
   }
 #ifdef CM5_NATIVE_RESTART_TEST
+  if (argc == 5 + N && !strcmp(argv[3], "barrier")) {
+    TEST(cut_map == 5 && cut_after == TILES);
+    grant = argv[4];
+    worker_grants = argv + 5;
+  }
   if (argc == 5 + N && !strcmp(argv[3], "interrupt")) {
     grant = argv[4];
     worker_grants = argv + 5;
@@ -784,7 +821,10 @@ int main(int argc, char **argv) {
 #endif
   TEST(argc == 4 || grant);
   keys = argv[1];
-  select_case(argv[3]);
+  if (grant && !strcmp(argv[3], "barrier"))
+    wrong = 1;
+  else
+    select_case(argv[3]);
   TEST(!atexit(cleanup));
   alarm(240);
   unsetenv("CM5_CHECKPOINT");
@@ -964,6 +1004,21 @@ int main(int argc, char **argv) {
     }
   }
 #ifdef CM5_NATIVE_RESTART_TEST
+  if (wrong && grant) {
+    expect(&root, 2);
+    for (int i = 0; i < N; ++i) {
+      if (i != 2)
+        expect(worker + i, 2);
+      int status;
+      TEST(!kill(board[i], SIGKILL));
+      TEST(waitpid(board[i], &status, 0) == board[i]);
+      board[i] = 0;
+      TEST(WIFSIGNALED(status) && WTERMSIG(status) == SIGKILL);
+    }
+    saved_prefix((1u << TILES) - 1);
+    puts("{\"policy_denied\":6,\"boards_reaped\":6,\"workers_reaped\":6}");
+    return 0;
+  }
   if (interrupt_job) {
     int status;
     if (gap_case()) {
