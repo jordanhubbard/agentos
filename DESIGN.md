@@ -688,6 +688,9 @@ each Linux gateway consumes a separate one-use grant tied to its worker
 identity, coordinator certificate, job and launch epoch. The coordinator
 checks the scope digest in hello and the worker checks the coordinator's
 scope in welcome. Checkpoint identity stays stable across epochs. The
+quorum and restart targets [require grant configuration](docs/qualification/dec28/cm5-strict/)
+in the executable. Omitting launch inputs cannot select diagnostics.
+The separate diagnostic build permits unbound board access. The
 [gateway authenticates the live TLS peer](docs/qualification/dec28/cm5-native-peer/)
 and checks the first signed policy before opening its board socket.
 It probes board readiness before acknowledging that policy. All six

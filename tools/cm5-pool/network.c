@@ -61,6 +61,7 @@ struct gateway_welcome {
 };
 _Static_assert(sizeof(struct gateway_welcome) == 100, "native welcome");
 static struct gateway_welcome admission;
+#ifndef CM5_GATEWAY_DIAGNOSTIC
 static bool bind_scope(void) {
   if (!native_scope(admission.scope))
     return false;
@@ -70,6 +71,7 @@ static bool bind_scope(void) {
                    NULL, EVP_sha256(), NULL));
   return true;
 }
+#endif
 #endif
 
 // Executable pins are local operator policy, never supplied by a peer.
@@ -1320,6 +1322,30 @@ static int worker(int fd, struct sockaddr_in *addr) {
 #include "test_requests.h"
 #endif
 
+#if defined(CM5_GATEWAY) && !defined(CM5_GATEWAY_DIAGNOSTIC)
+#if !defined(CM5_AUTH) || !defined(CM5_ETHERNET)
+#error Native quorum requires authenticated Ethernet
+#endif
+static bool configured(const char *name) {
+  const char *value = getenv(name);
+  return value && *value;
+}
+
+// An empty environment must never turn a quorum launch into a board probe.
+static void require_launch(bool server) {
+  bool role = server ? configured("CM5_PERMIT_DIR") &&
+                           configured("CM5_CHECKPOINT") &&
+                           configured("CM5_CHECKPOINT_JOB") &&
+                           !getenv("CM5_WORKER_PERMIT_DIR")
+                     : configured("CM5_WORKER_PERMIT_DIR");
+  if (!role || !configured("CM5_CRL") || !configured("CM5_CRL_SYNC") ||
+      !configured("CM5_CRL_STATE")) {
+    fprintf(stderr, "native quorum launch configuration required\n");
+    exit(2);
+  }
+}
+#endif
+
 static unsigned number(const char *text, unsigned max) {
   char *end;
   unsigned long v = strtoul(text, &end, 10);
@@ -1334,6 +1360,14 @@ int main(int argc, char **argv) {
   CHECK(argc == 7 || argc == 8);
   bool server = !strcmp(argv[1], "coordinator");
   CHECK(server ? argc == 7 : argc == 8 && !strcmp(argv[1], "worker"));
+#ifdef CM5_GATEWAY
+#ifdef CM5_GATEWAY_DIAGNOSTIC
+  CHECK(!getenv("CM5_PERMIT_DIR") && !getenv("CM5_WORKER_PERMIT_DIR") &&
+        !getenv("CM5_CRL_STATE"));
+#else
+  require_launch(server);
+#endif
+#endif
   signal(SIGPIPE, SIG_IGN);
   setvbuf(stdout, NULL, _IOLBF, 0);
   setup(argv[4], argv[5], argv[6]);
@@ -1393,8 +1427,8 @@ int main(int argc, char **argv) {
     restored_roster = checkpoint_open(getenv("CM5_CHECKPOINT"), &policy.roster,
                                       crl_path ? &latest : NULL);
     checkpoint_start(restored_roster);
-#ifdef CM5_GATEWAY
-    bind_scope();
+#if defined(CM5_GATEWAY) && !defined(CM5_GATEWAY_DIAGNOSTIC)
+    CHECK(bind_scope());
 #endif
     listener = fd;
     CHECK(!bind(fd, (struct sockaddr *)&addr, sizeof(addr)) && !listen(fd, 16));
@@ -1456,10 +1490,11 @@ int main(int argc, char **argv) {
                            verify_coordinator);
     }
 #ifdef CM5_GATEWAY
-    if (coordinator_pin)
-      CHECK(bind_scope());
-    else
-      board_start();
+#ifdef CM5_GATEWAY_DIAGNOSTIC
+    board_start();
+#else
+    CHECK(coordinator_pin && bind_scope());
+#endif
 #else
     CHECK(worker_ready(identity.mode, shader, shader_bytes));
 #endif

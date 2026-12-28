@@ -1,0 +1,1 @@
+Native quorum and restart executables must deny omitted or empty grant and state inputs before listen or board contact. Keep separate diagnostics usable. Preserve real six-board QEMU dispatch, wrong-peer, scope, replay and minority denials and both restart paths.

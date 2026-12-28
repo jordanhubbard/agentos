@@ -2131,6 +2131,7 @@ qualification-cm5-native-pool:
 test-cm5-native-pool:
 	@mkdir -p "$(CM5_NATIVE_OUT)"
 	$(CC) -std=c11 -O2 -Wall -Wextra -Werror $(if $(CM5_ETHERNET),-DCM5_ETHERNET) $(if $(CM5_AUTH),-DCM5_AUTH) -idirafter kernel/agentos-root-task/include -DCM5_GATEWAY $(cm5_restart_flags) \
+		$(if $(CM5_NATIVE_QUORUM),,-DCM5_GATEWAY_DIAGNOSTIC) \
 		tools/cm5-pool/network.c tools/cm5-pool/checkpoint.c tools/cm5-pool/stencil.c \
 		-lssl -lcrypto -o "$(CM5_NATIVE_OUT)/gateway"
 	$(CC) -std=c11 -O2 -Wall -Wextra -Werror $(if $(CM5_ETHERNET),-DCM5_ETHERNET) -idirafter kernel/agentos-root-task/include \

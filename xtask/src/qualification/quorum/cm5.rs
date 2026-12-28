@@ -880,6 +880,79 @@ fn check_native_policy(path: &Path, epoch: &str, maps: usize) -> Result<()> {
     Ok(())
 }
 
+// A launcher mistake must not select the unbound diagnostic protocol.
+fn required_launch(run: &Run, keys: &Path, worker: &Path, coordinator: &Path) -> Result<()> {
+    use std::os::unix::net::UnixListener;
+    let job = private_dir().tempdir_in(&run.root)?;
+    let policy = private_dir().tempdir_in(&run.root)?;
+    let mut count = 0;
+    for server in [false, true] {
+        let role = if server { "coordinator" } else { "worker" };
+        let mut fields = vec![
+            ("CM5_CRL", keys.join("live.der")),
+            ("CM5_CRL_SYNC", "1".into()),
+        ];
+        if server {
+            fields.extend([
+                ("CM5_PERMIT_DIR", coordinator.to_owned()),
+                ("CM5_CHECKPOINT", job.path().to_owned()),
+                ("CM5_CHECKPOINT_JOB", "new".into()),
+                ("CM5_CRL_STATE", policy.path().to_owned()),
+            ]);
+        } else {
+            fields.extend([
+                ("CM5_WORKER_PERMIT_DIR", worker.to_owned()),
+                ("CM5_CRL_STATE", keys.join("policy-worker-0")),
+            ]);
+        }
+        for field in std::iter::once("all").chain(fields.iter().map(|v| v.0)) {
+            for empty in [false, true] {
+                let name = format!("required-{role}-{field}-{empty}");
+                let socket = keys.join(&name);
+                let listener = UnixListener::bind(&socket)?;
+                listener.set_nonblocking(true)?;
+                let mut cmd = command("./gateway");
+                cmd.args([role, "127.0.0.1", "0"])
+                    .arg(keys.join(if server { "coordinator" } else { "worker-0" }))
+                    .args(["software", "-"])
+                    .env("CM5_BOARD", &socket)
+                    .stdin(std::process::Stdio::null());
+                if !server {
+                    cmd.arg("0");
+                }
+                for (key, value) in &fields {
+                    if field == "all" || field == *key {
+                        if empty {
+                            cmd.env(key, "");
+                        } else {
+                            cmd.env_remove(key);
+                        }
+                    } else {
+                        cmd.env(key, value);
+                    }
+                }
+                let status = run.launch(&mut cmd, &name)?.finish_status(5)?;
+                let text = log(run, &name)?;
+                ensure!(
+                    listener
+                        .accept()
+                        .is_err_and(|e| e.kind() == std::io::ErrorKind::WouldBlock),
+                    "{name} contacted board: {text}"
+                );
+                ensure!(
+                    status.code() == Some(2)
+                        && text.trim() == "native quorum launch configuration required",
+                    "{name}: {text}"
+                );
+                count += 1;
+            }
+        }
+    }
+    ensure!(count == 24);
+    println!("{}", json!({"incomplete_launches_denied":count}));
+    Ok(())
+}
+
 #[test]
 #[ignore = "requires make qualification-cm5-native-quorum"]
 fn native_start() -> Result<()> {
@@ -898,6 +971,7 @@ fn native_start() -> Result<()> {
     let beta = profile(&store, "beta", FIRST, 1)?;
     let observer = profile(&store, "observer", FIRST, 2)?;
     let lost = profile(&store, "beta", NEXT, 0)?;
+    required_launch(&run, &keys, workers[0].path(), alpha.path())?;
     let launch = |name: &str, permit: &tempfile::TempDir| -> Result<Process> {
         let root = run.root.join(name);
         fs::create_dir(&root)?;
@@ -1080,16 +1154,16 @@ fn native_start() -> Result<()> {
     // The TLS failure must spend the new grant without opening the board.
     ensure!(leaf_id(&keys, "alternate")? != pins[0]);
     let fresh = native_workers(&store, &ids, NEXT, &pins)?;
-    let peer = |name: &str, role: &str, permit: Option<&Path>| -> Result<(Process, u16)> {
+    let peer = |name: &str, role: &str, path: &Path| -> Result<(Process, u16)> {
         let mut cmd = command("./gateway");
         cmd.args(["coordinator", "127.0.0.1", "0"])
             .arg(keys.join(role))
             .args(["software", "-"])
             .env("CM5_CRL", keys.join("live.der"))
             .env("CM5_CRL_SYNC", "1");
-        if let Some(path) = permit {
-            let job = run.root.join("partial-job");
-            let state = run.root.join("partial-state");
+        {
+            let job = run.root.join(format!("{name}-job"));
+            let state = run.root.join(format!("{name}-state"));
             for dir in [&job, &state] {
                 use std::os::unix::fs::DirBuilderExt;
                 fs::DirBuilder::new().mode(0o700).create(dir)?;
@@ -1117,7 +1191,24 @@ fn native_start() -> Result<()> {
         };
         Ok((other, port))
     };
-    let (mut other, port) = peer("alternate", "alternate", None)?;
+    // Authorize the alternate coordinator separately. NEXT remains unused
+    // by coordinators until the minority test.
+    output(store.ctl("root").args([
+        "role",
+        "grant-permission",
+        "beta",
+        "readwrite",
+        &started(STALE),
+    ]))?;
+    ensure!(
+        output(
+            store
+                .ctl("root")
+                .args(["put", &grant(), &format!("new-{STALE}")])
+        )? == "OK"
+    );
+    let alternate = profile(&store, "beta", STALE, 0)?;
+    let (mut other, port) = peer("alternate", "alternate", alternate.path())?;
     for (slot, permit) in fresh.iter().enumerate() {
         probe("mismatch", slot, permit, port)?;
     }
@@ -1154,7 +1245,7 @@ fn native_start() -> Result<()> {
         )? == "OK"
     );
     let partial_grant = profile(&store, "beta", LOST, 0)?;
-    let (mut partial, port) = peer("partial", "coordinator", Some(partial_grant.path()))?;
+    let (mut partial, port) = peer("partial", "coordinator", partial_grant.path())?;
     probe("stale", 0, &stale[0], port)?;
     worker_race::epoch_records(&store, &ids[..1], STALE)?;
     let foreign = "a".repeat(64);
@@ -1378,6 +1469,7 @@ fn native_restart() -> Result<()> {
         Ok(token)
     };
     let mut workers = native_workers(&store, &ids, FIRST, &pins)?;
+    required_launch(&run, &keys, workers[0].path(), first.path())?;
     let mut history = Vec::new();
     let check_gateways = |name: &str, epoch: &str, maps: usize| -> Result<Vec<String>> {
         check_native_policy(&run.root.join(name), epoch, maps)?;

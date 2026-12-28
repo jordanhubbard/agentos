@@ -1255,6 +1255,20 @@ Replay does not run the election or restart a job.
 
 ### Native gateway job and launch binding (v3)
 
+Use a fresh private CM5_LAB for each build. The native quorum and
+restart targets [require launch configuration](../../docs/qualification/dec28/cm5-strict/)
+for both roles. Each needs CM5_CRL, CM5_CRL_SYNC=1 and CM5_CRL_STATE.
+Workers also need CM5_WORKER_PERMIT_DIR. Coordinators require CM5_PERMIT_DIR,
+CM5_CHECKPOINT and CM5_CHECKPOINT_JOB. A missing or empty value aborts
+before socket setup. Existing content and permission checks still apply.
+
+The standalone signed diagnostic target builds a different gateway with
+CM5_GATEWAY_DIAGNOSTIC. It can access a board without enrollment and
+rejects permit and policy directory settings. Both targets write a file
+named `native-auth/gateway`. Keep separate directories, verify the executable
+against a trusted digest before launch and never supply operational
+board sockets or credentials to diagnostics.
+
 The native quorum and restart targets provision six
 [`worker.quorum.v3` profiles](../../docs/qualification/dec28/cm5-job-scope/).
 Follow the v2 worker provisioning procedure with a single marker named
