@@ -1350,9 +1350,11 @@ test-guest-scheduling-host:
 	$(CC) -DAGENTOS_SOURCE_REFILLS=1 -std=c11 -Wall -Wextra -Werror -I tests/platform/scheduling-stubs -I platform/include -iquote kernel/agentos-root-task/include tests/platform/test_guest_scheduling.c -o $(BUILD_TMP_DIR)/test_guest_scheduling_source
 	@$(BUILD_TMP_DIR)/test_guest_scheduling_source
 	$(CC) -DAGENTOS_SOURCE_VCPU50=1 -DAGENTOS_SOURCE_REFILLS=1 -std=c11 -Wall -Wextra -Werror -I tests/platform/scheduling-stubs -I platform/include -iquote kernel/agentos-root-task/include tests/platform/test_guest_scheduling.c -o $(BUILD_TMP_DIR)/test_guest_scheduling_source50
+	$(CC) -DAGENTOS_SOURCE_SHARE45=1 -DAGENTOS_SOURCE_REFILLS=1 -std=c11 -Wall -Wextra -Werror -I tests/platform/scheduling-stubs -I platform/include -iquote kernel/agentos-root-task/include tests/platform/test_guest_scheduling.c -o $(BUILD_TMP_DIR)/test_guest_scheduling_share45
 	@$(BUILD_TMP_DIR)/test_guest_scheduling_source50
+	@$(BUILD_TMP_DIR)/test_guest_scheduling_share45
 	@set -eu; log="$(BUILD_TMP_DIR)/guest-schedule-conflict.log"; \
-	for pair in 'SOURCE_VCPU50 SOURCE_SPLIT35' 'SOURCE_REFILLS CM5_WORKER_SPLIT' 'SOURCE_REFILLS RECEIVER_REFILLS' \
+	for pair in 'SOURCE_SHARE45 SOURCE_VCPU50' 'SOURCE_SHARE45 SOURCE_SPLIT35' 'SOURCE_VCPU50 SOURCE_SPLIT35' 'SOURCE_REFILLS CM5_WORKER_SPLIT' 'SOURCE_REFILLS RECEIVER_REFILLS' \
 	            'SOURCE_REFILLS RECEIVER_SHORT_VCPU' 'CM5_WORKER_SPLIT RECEIVER_REFILLS'; do \
 		set -- $$pair; \
 		if $(CC) -DAGENTOS_$$1=1 -DAGENTOS_$$2=1 -std=c11 -fsyntax-only \
@@ -1365,8 +1367,10 @@ test-guest-scheduling-host:
 	@$(BUILD_TMP_DIR)/test_guest_scheduling_refill
 	$(CC) -DAGENTOS_RECEIVER_REFILLS=1 -DAGENTOS_RECEIVER_GUEST40=1 -std=c11 -Wall -Wextra -Werror -I tests/platform/scheduling-stubs -I platform/include -iquote kernel/agentos-root-task/include tests/platform/test_guest_scheduling.c -o $(BUILD_TMP_DIR)/test_guest_scheduling_guest40
 	$(CC) -DAGENTOS_RECEIVER_REFILLS=1 -DAGENTOS_RECEIVER_GUEST40=1 -DAGENTOS_RECEIVER_GUEST10=1 -std=c11 -Wall -Wextra -Werror -I tests/platform/scheduling-stubs -I platform/include -iquote kernel/agentos-root-task/include tests/platform/test_guest_scheduling.c -o $(BUILD_TMP_DIR)/test_guest_scheduling_guest10
+	$(CC) -DAGENTOS_RECEIVER_REFILLS=1 -DAGENTOS_RECEIVER_GUEST40=1 -DAGENTOS_RECEIVER_GUEST56=1 -DAGENTOS_RECEIVER_GUEST10=1 -std=c11 -Wall -Wextra -Werror -I tests/platform/scheduling-stubs -I platform/include -iquote kernel/agentos-root-task/include tests/platform/test_guest_scheduling.c -o $(BUILD_TMP_DIR)/test_guest_scheduling_guest56
 	@$(BUILD_TMP_DIR)/test_guest_scheduling_guest40
 	@$(BUILD_TMP_DIR)/test_guest_scheduling_guest10
+	@$(BUILD_TMP_DIR)/test_guest_scheduling_guest56
 	$(CC) -DAGENTOS_RECEIVER_REFILLS=1 -DAGENTOS_RECEIVER_SHORT_VCPU=1 -std=c11 -Wall -Wextra -Werror -I tests/platform/scheduling-stubs -I platform/include -iquote kernel/agentos-root-task/include tests/platform/test_guest_scheduling.c -o $(BUILD_TMP_DIR)/test_guest_scheduling_short_refill
 	@$(BUILD_TMP_DIR)/test_guest_scheduling_short_refill
 test-host: test-x86-profile-host

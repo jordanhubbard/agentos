@@ -57,12 +57,18 @@
 #define AOS_GUEST_SCHED_PERIOD_US 10000u
 #else
 #define AOS_GUEST_SCHED_BUDGET_US 25000u
-#if defined(AGENTOS_RECEIVER_GUEST56) && !defined(AGENTOS_RECEIVER_GUEST10)
-#error Guest56 requires the 10 ms receiver
-#endif
 #define AOS_GUEST_SCHED_PERIOD_US 100000u
 #endif
 
+#if defined(AGENTOS_RECEIVER_GUEST56) && !defined(AGENTOS_RECEIVER_GUEST10)
+#error Guest56 requires the 10 ms receiver
+#endif
+#if defined(AGENTOS_SOURCE_SHARE45) && (!defined(AGENTOS_SOURCE_REFILLS) || \
+    defined(AGENTOS_SOURCE_VCPU50) || defined(AGENTOS_SOURCE_SPLIT35) || \
+    defined(AGENTOS_RECEIVER_GUEST10) || defined(AGENTOS_RECEIVER_GUEST40) || \
+    defined(AGENTOS_RECEIVER_SHORT_VMM))
+#error Conflicting guest schedules
+#endif
 #if defined(AGENTOS_SOURCE_VCPU50) && (!defined(AGENTOS_SOURCE_REFILLS) || \
     defined(AGENTOS_SOURCE_SPLIT35) || defined(AGENTOS_RECEIVER_GUEST10) || \
     defined(AGENTOS_RECEIVER_GUEST40) || defined(AGENTOS_RECEIVER_SHORT_VMM))
@@ -79,8 +85,8 @@
 #define AOS_GUEST_CLIENT_PERIOD_US(client) AOS_GUEST_SCHED_PERIOD_US
 #endif
 
-/* Private QEMU profiles redistribute only the primary pair's half core.
- * The second guest and any execution runners retain their own budgets. */
+/* Only the explicit single-active-guest profiles (share45 and guest56)
+ * reduce the secondary reservation. Never lend a running guest budget. */
 #if defined(AGENTOS_SOURCE_SPLIT35) && (!defined(AGENTOS_SOURCE_REFILLS) || \
     defined(AGENTOS_RECEIVER_GUEST10) || defined(AGENTOS_RECEIVER_SHORT_VMM))
 #error Source split requires the export refill profile
@@ -104,6 +110,9 @@
 #else
 #define AOS_GUEST_CLIENT_BUDGET_US(client) ((client) == 0u ? AOS_GUEST_CLIENT_PERIOD_US(0) * 2u / 5u : AOS_GUEST_SCHED_BUDGET_US)
 #endif
+#elif defined(AGENTOS_SOURCE_SHARE45)
+#define AOS_PRIMARY_MONITOR_BUDGET_US 2500u
+#define AOS_GUEST_CLIENT_BUDGET_US(client) ((client) == 0u ? 45000u : 5000u)
 #elif defined(AGENTOS_SOURCE_VCPU50)
 #define AOS_PRIMARY_MONITOR_BUDGET_US 2500u
 #define AOS_GUEST_CLIENT_BUDGET_US(client) ((client) == 0u ? 12500u : AOS_GUEST_SCHED_BUDGET_US)
