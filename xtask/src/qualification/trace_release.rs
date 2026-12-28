@@ -744,9 +744,20 @@ fn rx_injection_requires_ordered_host_writes() {
     }
 }
 
+fn rx_serial(rx: &str) -> Result<&str> {
+    let serial = verified_serial(rx)?;
+    ensure!(
+        !crate::cmd_test::qualification::trace_series::boot_sections(rx)?
+            .1
+            .contains(crate::cmd_test::FIXED_PRESSURE),
+        "paired verdict on RX capture"
+    );
+    Ok(serial)
+}
+
 fn replay_rx(dir: &Path, profile: &str, loader: &str, image: &str) -> Result<()> {
     let rx = read_receipt(&dir.join("paired"), "rx", 0)?;
-    let serial = verified_serial(&rx)?;
+    let serial = rx_serial(&rx)?;
     ensure!(trace_image::parse(&rx)
         .context("missing RX image")?
         .matches_pilot(loader, image));
@@ -763,6 +774,29 @@ fn replay_rx(dir: &Path, profile: &str, loader: &str, image: &str) -> Result<()>
     verify_status_receipt(serial)?;
     verify_rx_inputs(&rx)?;
     tests::replay_diagnostic(&rx, serial)?;
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires short direct and shared STATUS captures"]
+fn replay_short_call() -> Result<()> {
+    let loader = "3fa839c41ad70d118699033856fc48d722c683288e492c475e5459b0e8d7be0b";
+    let stock = "90026f6baa3fd403199c7668e62b05107d8675e556513060834d0ec9abd35d9b";
+    let trial = "aff8488ec97d9fceb21404398f3b33d1e332b3a4757dd9630a357f7da12d70a7";
+    replay_pinned([("stock", loader, stock), ("smallcall", loader, trial)])?;
+    let dir = PathBuf::from(std::env::var("SCHED_WORK")?);
+    replay_rx(
+        &dir,
+        "stock",
+        loader,
+        "6ace4e93eab3fa7bd95f867aac369a5d552cc2a4f00636c80c28a3442998581e",
+    )?;
+    let paired = read_receipt(&dir.join("paired"), "smallcall-1", 0)?;
+    let rx = read_receipt(&dir.join("paired"), "rx", 0)?;
+    let (_, direct) = crate::cmd_test::qualification::trace_series::boot_sections(&paired)?;
+    let (_, pressure) = crate::cmd_test::qualification::trace_series::boot_sections(&rx)?;
+    ensure!(verified_serial(&paired.replace(direct, pressure)).is_err());
+    ensure!(rx_serial(&rx.replace(pressure, direct)).is_err());
     Ok(())
 }
 

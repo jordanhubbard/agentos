@@ -53,9 +53,53 @@ fn serial_payload(log: &str) -> Result<&str> {
         "expired paired trace in passing log"
     );
     let (serial, verdict) = boot_sections(log)?;
+    use super::super::{
+        BATCH_COMPLETE, CHILD_AUTHORITY, FIXED_PRESSURE, GIFT_WITHDRAWN, SERIAL_COMPLETE,
+        SERIAL_LOSS, SERIAL_RECOVERED, WITHHELD_READ_FAULT,
+    };
+    // An RX-only verdict has the same batch count as a paired boot.
+    // Bind the complete launcher marker list to the recorded workload.
+    let mut markers = vec![
+        SERIAL_COMPLETE,
+        BATCH_COMPLETE,
+        SERIAL_LOSS,
+        SERIAL_RECOVERED,
+    ];
+    let gift = verdict.contains(GIFT_WITHDRAWN);
+    let fixed = verdict.contains(FIXED_PRESSURE);
+    // Keep incomplete serial rows measurable. The independent authority
+    // and pressure checks below still withhold their qualification credit.
     ensure!(
-        verdict.starts_with("PASS [board=qemu_virt_aarch64]:")
-            && verdict.contains("100 ordered batches of 64"),
+        (gift || !serial.lines().any(|s| s == GIFT_WITHDRAWN))
+            && (fixed || !serial.lines().any(|s| s == FIXED_PRESSURE)),
+        "launcher omitted recorded probe"
+    );
+    if verdict.contains(&format!("{SERIAL_RECOVERED} + {GIFT_WITHDRAWN}")) {
+        markers.extend([GIFT_WITHDRAWN, WITHHELD_READ_FAULT]);
+        markers.extend_from_slice(CHILD_AUTHORITY);
+    } else {
+        // The first two archive formats put the fault immediately
+        // before the ledger. Neither supported fixed pressure.
+        ensure!(!fixed, "fixed pressure in legacy verdict");
+        for &marker in CHILD_AUTHORITY {
+            if marker.starts_with("pd=") {
+                if gift {
+                    markers.push(GIFT_WITHDRAWN);
+                }
+                markers.push(WITHHELD_READ_FAULT);
+            }
+            markers.push(marker);
+        }
+    }
+    if fixed {
+        markers.push(FIXED_PRESSURE);
+    }
+    ensure!(
+        verdict
+            == format!(
+                "PASS [board=qemu_virt_aarch64]: found marker \"{}\"",
+                markers.join(" + ")
+            ),
         "missing or conflicting boot verdict"
     );
     Ok(serial)
@@ -1269,6 +1313,17 @@ mod tests {
     fn reject_crossed_outcomes_and_contradictory_verdicts() -> Result<()> {
         let raw = include_str!("../../../docs/qualification/dec24/trace-frame/1.log");
         let serial = verified_serial(raw)?;
+        let (_, verdict) = boot_sections(raw)?;
+        let pressure = crate::cmd_test::FIXED_PRESSURE;
+        for changed in [
+            verdict.replace("62500000 Hz", "62500001 Hz"),
+            verdict.replace("0x00000020", "0x00000000"),
+            format!("{} + {pressure}\"", verdict.trim_end_matches('"')),
+            String::from("PASS [board=qemu_virt_aarch64]: 100 ordered batches of 64"),
+        ] {
+            assert_ne!(changed, verdict);
+            assert!(verified_serial(&raw.replace(verdict, &changed)).is_err());
+        }
         let exchange = |a: &str, b: &str| {
             let x = serial.lines().find(|s| s.contains(a)).unwrap();
             let y = serial.lines().find(|s| s.contains(b)).unwrap();

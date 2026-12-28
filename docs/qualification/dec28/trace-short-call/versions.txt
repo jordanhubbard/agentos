@@ -1,0 +1,11 @@
+24e2a3ba712ac36c4c3fb952aa843b9a7433453e
+ ec86afdcd662b5976d11d4994acf1b11a2979882 vendor/microkit (ec86afd)
+ e60776acc31097ca063806c257f07a3ec05eacf8 vendor/sel4 (e60776a)
+rustc 1.98.0 (88d9e12ae 2026-08-18)
+cargo 1.98.0 (797e8a9bc 2026-08-05)
+clang version 23.0.0git (https://github.com/llvm/llvm-project.git f6e4e71fcdbff98cb060f87695c75f00b43bf918)
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+Copyright (c) 2003-2025 Fabrice Bellard and the QEMU Project developers
+93e5fe433083b02c1b894c77c22ee200d02428a5d11ddf3cb534abb465ff03d4  /usr/bin/qemu-system-aarch64
+39085ce13bb955dd4bf7c9541ea470245253b2870136cbb7759f7353a54e15b4  /usr/local/bin/clang
+microkit-sdk-2.3.1-agentos-e60776ac-cr2-four-board

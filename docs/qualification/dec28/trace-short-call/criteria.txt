@@ -1,0 +1,9 @@
+#492. Combine the shared full STATUS call and five-byte direct event.
+Leave the original stock image as control. Preserve all eight IPC words,
+serial output, batch decisions, one wake per pair, collector recovery,
+MCS budgets and 1 s deadline. Order stock-1 smallcall-1 smallcall-2 stock-2
+stock-3 smallcall-3 then separate RX pressure. Use fresh digests, three
+100-generation captures per arm and original cost rules on direct, batch
+and combined. Require all three smallcall boots below 5 percent median
+rate loss and 10 percent p99 increase on each comparison before
+promotion to the 30-boot campaign. Preserve misses.
