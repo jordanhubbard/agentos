@@ -56,7 +56,34 @@ static void check_padding(void) {
   assert(!aos_link_output_valid(&reply));
 }
 
+static void check_results(void) {
+  struct aos_link_request req = {0};
+  struct aos_link_response rep = {.status = AOS_LINK_OK};
+  assert(!aos_link_stencil_matches(&req, &rep));
+  for (unsigned n = 1; n <= AOS_LINK_WORDS; ++n) {
+    req.count = rep.count = n;
+    unsigned l = (n * 7) % 256, c = (n * 53) % 256, r = (n * 97) % 256;
+    req.input[n - 1] = l | (c << 8) | (r << 16);
+    rep.output[n - 1] = (l + 2 * c + r) / 4;
+    assert(aos_link_stencil_matches(&req, &rep));
+    for (unsigned i = 0; i < n; ++i) {
+      rep.output[i] ^= 1;
+      assert(aos_link_output_valid(&rep));
+      assert(!aos_link_stencil_matches(&req, &rep));
+      rep.output[i] ^= 1;
+    }
+  }
+  rep.status = AOS_LINK_REJECT;
+  assert(!aos_link_stencil_matches(&req, &rep));
+  rep.status = AOS_LINK_OK;
+  --rep.count;
+  assert(!aos_link_stencil_matches(&req, &rep));
+  req.count = rep.count = UINT32_MAX;
+  assert(!aos_link_stencil_matches(&req, &rep));
+}
+
 int main(void) {
+  check_results();
   check_padding();
   for (unsigned prior = 0; prior <= UINT8_MAX; ++prior) {
     struct aos_link_keys keys = {.slot = 5, .prior_maps = prior};

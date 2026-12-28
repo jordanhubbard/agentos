@@ -3775,9 +3775,11 @@ interval count and 24 pairs of 32-bit endpoints. The parent checks
 the private request before copying inputs or allocating a generation.
 The [fixed-frame checks](qualification/dec26/cm5-padding/) require
 zero unused input words even for session termination. The Ethernet
-gateway checks unused response bytes before copying results. These
-checks enforce the message format. Validating a signature alone says
-nothing about the sender's choice of payload.
+gateway checks unused response bytes and [recomputes active stencil
+values](qualification/dec28/cm5-signed-value/) from its private request
+before copying any output. A mismatch terminates that worker. The
+coordinator independently checks the intended map, including on retry.
+A signature alone says nothing about the sender's choice of payload.
 No additional mapping, device access or capability is granted. History
 is local to the board and boot. A valid disjoint request can still
 supply arbitrary packed samples. The coordinator checks the result

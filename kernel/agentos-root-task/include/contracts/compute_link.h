@@ -98,6 +98,22 @@ static inline int aos_link_output_valid(const struct aos_link_response *rep)
         if (rep->output[i]) return 0;
     return 1;
 }
+
+/* After checking transport, echoed fields and frame padding, compare every
+ * active sample with the private request before copying any result. */
+static inline int aos_link_stencil_matches(const struct aos_link_request *req,
+                                           const struct aos_link_response *rep)
+{
+    if (rep->status != AOS_LINK_OK || !req->count ||
+        rep->count != req->count || req->count > AOS_LINK_WORDS) return 0;
+    for (unsigned i = 0; i < req->count; ++i) {
+        uint32_t v = req->input[i];
+        if ((v >> 24) || rep->output[i] !=
+            ((v & 255u) + 2u * ((v >> 8) & 255u) + (v >> 16)) / 4u)
+            return 0;
+    }
+    return 1;
+}
 #endif
 
 #ifdef CM5_AUTH

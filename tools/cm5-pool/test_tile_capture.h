@@ -22,6 +22,12 @@ static void pair(FILE *f, const struct aos_link_request *req, unsigned status) {
   if (status == AOS_LINK_OK)
     for (unsigned i = 0; i < req->count; i++)
       rep.output[i] = reference[req->map][req->offset + i];
+#ifdef CM5_AUTH
+  // Only this negative case permits one precisely specified signed error.
+  if (wrong && capture_slot == 2 && status == AOS_LINK_OK &&
+      req->map == 5 && req->offset == 192 && req->count == AOS_LINK_WORDS)
+    rep.output[AOS_LINK_WORDS - 1] ^= 1;
+#endif
   packet(f, aos_to_board, req, sizeof(*req));
   packet(f, aos_from_nic, &rep, sizeof(rep));
 #ifdef CM5_AUTH

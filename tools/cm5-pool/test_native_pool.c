@@ -25,7 +25,7 @@ _Static_assert(AOS_LINK_POINTS == TILES * AOS_LINK_WORDS - 1,
 static pid_t board[N], worker[N], root;
 static char sock[N][108], port[8];
 static const char *keys;
-static int loss, unacked, requests, padding;
+static int loss, unacked, requests, padding, wrong;
 static unsigned restored, cut_map = 1, cut_after = 1, prior_map;
 // The queue compacts pending ranges in ascending offset order. A slot
 // with no range in the partial map starts on the next complete map.
@@ -99,7 +99,7 @@ static pid_t start(const char *log, char *const args[], int slot) {
     if (slot >= 0 && setenv("CM5_PRIOR_BOOT", loss ? "1" : "0", 1))
       _exit(125);
 #endif
-    if (loss && slot == 2 &&
+    if (loss && !wrong && slot == 2 &&
         setenv(unacked ? "CM5_CUT_GATEWAY" : "CM5_CUT_BOARD", "1", 1))
       _exit(125);
 #ifdef CM5_NATIVE_RESTART_TEST
@@ -204,6 +204,37 @@ static void build_reference(void) {
 }
 
 #ifdef CM5_RANGE_PROBE
+// Historical failing run. The old gateway forwarded the bad tile,
+// so the coordinator had to stop before publishing the fifth map.
+static void verify_before_value(void) {
+  build_reference();
+  wrong = 1;
+  FILE *wire = capture_open(2);
+  FILE *log = fopen("worker-2.log", "r");
+  TEST(log);
+  unsigned seq = 0, bad = 0;
+  char line[256];
+  while (fgets(line, sizeof(line), log)) {
+    if (strncmp(line, "completed ", 10))
+      continue;
+    unsigned map, off, n;
+    char end;
+    TEST(!bad && sscanf(line, "completed 2 %u %u %u 0%c", &map, &off, &n,
+                        &end) == 4 && end == '\n');
+    TEST(map && map <= 5 && off < AOS_LINK_POINTS && !(off % AOS_LINK_WORDS));
+    TEST(n == (off + AOS_LINK_WORDS > AOS_LINK_POINTS ? AOS_LINK_WORDS - 1
+                                                      : AOS_LINK_WORDS));
+    capture_tile(wire, ++seq, map, off, n);
+    bad = map == 5 && off == 192;
+  }
+  TEST(bad && !ferror(log) && !fclose(log));
+  capture_close(wire, seq, 1);
+  TEST(matches("root.log", "invalid result slot 2 map 5 offset 192 attempt 0") == 1);
+  TEST(matches("root.log", "\"verified\":true") == 4);
+  TEST(!matches("root.log", "\"maps\":6"));
+  puts("{\"forwarded_wrong_value\":true,\"verified_maps\":4}");
+}
+
 // Fault image only. Check both signatures and the exact nonzero byte.
 // The first transport replay precedes body validation, as in pair().
 static void verify_dirty_response(void) {
@@ -381,6 +412,7 @@ static void verify(void) {
            matches(log, "rejected request ") == 1);
     }
     TEST(!matches(serial, "[child-spawn-parent] FAIL"));
+    TEST(matches(log, "rejected result ") == (unsigned)(wrong && i == 2));
     FILE *f = fopen(log, "r");
     TEST(f);
     unsigned maps[AOS_LINK_MAPS] = {0}, total = 0, authorized = 0;
@@ -402,14 +434,20 @@ static void verify(void) {
       }
       if (bound_workers)
         TEST(!strstr(line, "started_epoch") && !strstr(line, "CM5_STATE"));
-      int orphan = !strncmp(line, "uncredited ", 11);
+      int rejected = !strncmp(line, "rejected result ", 16);
+      int orphan = rejected || !strncmp(line, "uncredited ", 11);
       if (!orphan && strncmp(line, "completed ", 10))
         continue;
-      unsigned slot, map, off, n, retry;
+      unsigned slot, map, off, n, retry = 0;
       char end;
-      TEST(sscanf(line + (orphan ? 11 : 10), "%u %u %u %u %u%c", &slot, &map,
-                  &off, &n, &retry, &end) == 6 &&
-           end == '\n');
+      if (rejected) {
+        TEST(wrong && i == 2 && !strcmp(line, "rejected result 2 5 192 96\n"));
+        TEST(fgetc(f) == EOF && feof(f) && !ferror(f));
+        TEST(sscanf(line + 16, "%u %u %u %u", &slot, &map, &off, &n) == 4);
+      } else {
+        TEST(sscanf(line + (orphan ? 11 : 10), "%u %u %u %u %u%c", &slot, &map,
+                    &off, &n, &retry, &end) == 6 && end == '\n');
+      }
       TEST(slot == i && map >= 1 && map <= AOS_LINK_MAPS &&
            off < AOS_LINK_POINTS);
       TEST(!bound_workers || authorized == map);
@@ -417,7 +455,7 @@ static void verify(void) {
            n == (off + AOS_LINK_WORDS > AOS_LINK_POINTS ? AOS_LINK_POINTS - off
                                                         : AOS_LINK_WORDS));
       if (orphan) {
-        TEST(unacked && i == 2 && map == 5 && off == 192 && !retry &&
+        TEST((unacked || rejected) && i == 2 && map == 5 && off == 192 && !retry &&
              !discarded);
         discarded++;
       } else {
@@ -458,7 +496,7 @@ static void verify(void) {
 #endif
   }
   TEST(retries == (unsigned)loss);
-  TEST(discarded == (unsigned)unacked);
+  TEST(discarded == (unsigned)(unacked || wrong));
   verify_credit(credit);
   for (unsigned m = 0; m < AOS_LINK_MAPS; m++)
     for (unsigned t = 0; t < TILES; t++)
@@ -475,9 +513,10 @@ static void select_case(const char *name) {
   requests = !strcmp(name, "requests");
 #ifdef CM5_RANGE_PROBE
   padding = !strcmp(name, "padding");
+  wrong = !strcmp(name, "wrong");
 #endif
 #endif
-  loss = unacked || !strcmp(name, "loss");
+  loss = wrong || unacked || !strcmp(name, "loss");
   TEST(loss || requests || padding || !strcmp(name, "normal") ||
        (interrupt_job && !strcmp(name, "interrupt")) ||
        (resume_job && !strcmp(name, "resume")));
@@ -681,6 +720,10 @@ int main(int argc, char **argv) {
   }
 #endif
 #ifdef CM5_RANGE_PROBE
+  if (argc == 2 && !strcmp(argv[1], "--verify-before-value")) {
+    verify_before_value();
+    return 0;
+  }
   if (argc == 2 && !strcmp(argv[1], "--verify-dirty-response")) {
     verify_dirty_response();
     return 0;
@@ -889,7 +932,10 @@ int main(int argc, char **argv) {
     OPENSSL_cleanse(&launch_keys[i], sizeof(launch_keys[i]));
 #endif
   }
-  if (loss) {
+  if (wrong) {
+    expect(worker + 2, 2);
+    TEST(matches("worker-2.log", "rejected result 2 5 192 96") == 1);
+  } else if (loss) {
     int status;
     TEST(waitpid(worker[2], &status, WUNTRACED) == worker[2]);
     if (!WIFSTOPPED(status)) {
@@ -978,10 +1024,10 @@ int main(int argc, char **argv) {
          "\"start_to_coordinator_exit_ms\":%lld,\"cut_to_coordinator_exit_ms\":"
          "%lld,"
          "\"passed\":true}\n",
-         argv[3], AOS_LINK_MAPS * TILES + unacked -
+         argv[3], AOS_LINK_MAPS * TILES + unacked + wrong -
                       (restored ? (cut_map - 1) * TILES + cut_after : 0), loss,
 #ifdef CM5_NET_PROBE
          CM5_NET_PROBE,
 #endif
-         end - started, loss ? end - cut : 0);
+         end - started, cut ? end - cut : 0);
 }

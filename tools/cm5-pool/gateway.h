@@ -95,6 +95,11 @@ static void exchange(const struct aos_link_request *req, unsigned status,
         aos_link_output_valid(&rep));
   if (status == AOS_LINK_OK) {
     CHECK(data && rep.count <= AOS_LINK_WORDS);
+    if (!aos_link_stencil_matches(req, &rep)) {
+      fprintf(stderr, "rejected result %u %u %u %u\n", identity.slot,
+              req->map, req->offset, req->count);
+      exit(2);
+    }
     for (unsigned i = 0; i < rep.count; i++)
       data[i] = rep.output[i];
   }
