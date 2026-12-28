@@ -160,6 +160,14 @@ static void board_start(void) {
   fclose(stdin);
   // Without authentication this would launch a child and consume sequence 1.
   test.map = credentials.prior_maps + 1;
+#ifdef CM5_BOUND_LAUNCH
+  CHECK(credentials.mode == AOS_LINK_STENCIL ||
+        credentials.mode == AOS_LINK_PARKED);
+  if (credentials.mode == AOS_LINK_STENCIL) {
+    test.count = AOS_LINK_WORDS;
+    CHECK(aos_link_stencil_words(test.map, 0, test.count, test.input));
+  }
+#endif
   test.sequence = 1;
   for (int j = 3; j <= 6; j++)
     board_frame(&test, j);
@@ -181,14 +189,40 @@ static void board_start(void) {
     // without doing work. None of these may consume sequence one.
     int early_end = credentials.prior_maps == AOS_LINK_MAPS - 1 &&
                     identity.slot == 5;
-    if (early_end)
+    if (early_end) {
       test.map = test.count = 0;
-    else
+      memset(test.input, 0, sizeof(test.input));
+    } else {
       test.map = credentials.prior_maps + (identity.slot % 2 ? 2 : 0);
+#ifdef CM5_BOUND_LAUNCH
+      // Isolate a stale or skipped map from a wrong-input rejection.
+      if (test.map <= AOS_LINK_MAPS)
+        CHECK(aos_link_stencil_words(test.map, 0, test.count, test.input));
+#endif
+    }
     expect_denial(&test);
     puts(early_end ? "early finish denied" : "wrong initial map denied");
     return;
   }
+#ifdef CM5_BOUND_LAUNCH
+  // All six signed requests pass generic range and packed-word checks.
+  // The parent must deny these before consuming application sequence 1.
+  unsigned slot = identity.slot;
+  if (slot == 3 || slot == 5) {
+    --test.count;
+    test.input[test.count] = 0;
+  }
+  if (slot >= 4) {
+    test.offset = slot == 4 ? 1 : AOS_LINK_POINTS - test.count;
+    CHECK(aos_link_stencil_words(test.map, test.offset, test.count, test.input));
+  }
+  if (slot < 3 || slot == 5) {
+    unsigned index = slot == 0 ? 0 : slot == 1 ? test.count / 2 : test.count - 1;
+    test.input[index] ^= 1u << (slot % 3 * 8);
+  }
+  expect_denial(&test);
+  return;
+#endif
   if (getenv("CM5_TEST_PADDING")) {
     // Otherwise valid one-point tile. Vary the first nonzero unused word.
     test.input[identity.slot ? AOS_LINK_WORDS - identity.slot : 1] = 1;
