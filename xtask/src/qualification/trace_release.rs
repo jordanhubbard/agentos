@@ -245,10 +245,16 @@ fn replay_captures<const N: usize>(
             println!("DIRECT_CROSSINGS {id} {crossings}");
             let rates = before::direct_rates(&key[0].0, &key[0].1, &ipc.1)?;
             println!("DIRECT_RATES {id} {rates}");
-            println!(
-                "COMBINED_CROSSINGS {id} {}",
-                combined_crossings(&key, &ipc.1)
+            let median = combined_median(&key, &ipc.1);
+            let crossings = combined_crossings(&key, &ipc.1);
+            let rate_ok = median["fails_rate"] == false;
+            let tail_ok = crossings["rows"].as_array().context("paired ranks")?.len() < 2;
+            ensure!(
+                row["combined"]["within_cost_target"] == (rate_ok && tail_ok),
+                "combined ranks disagree with qualification for {id}"
             );
+            println!("COMBINED_MEDIAN {id} {median}");
+            println!("COMBINED_CROSSINGS {id} {crossings}");
             let model = publication_sensitivity(&key, &ipc);
             println!("SENSITIVITY {id} {model}");
             let delays = long_intervals(&key, &ipc);
@@ -293,6 +299,55 @@ fn replay_captures<const N: usize>(
         }
     }
     Ok(())
+}
+
+// Rank same-generation sums before selecting either central observation.
+// A shorter direct interval can change which generations occupy those ranks.
+// This sensitivity check holds scheduling and batch intervals fixed.
+fn combined_median(key: &TimingKey, returned: &[u32]) -> Value {
+    let [(plain, direct), (control, batch)] = key;
+    let middle = |calls: &[u32], batches: &[u32]| {
+        let mut rows: Vec<_> = calls
+            .iter()
+            .zip(batches)
+            .enumerate()
+            .map(|(i, (&call, &group))| (u64::from(call) + u64::from(group), i))
+            .collect();
+        rows.sort_unstable();
+        let pair = [rows[49], rows[50]];
+        let details = pair.map(|(total, i)| {
+            json!({"generation":i+1, "direct":calls[i], "batch":batches[i], "total":total})
+        });
+        (pair[0].0 + pair[1].0, details)
+    };
+    let (base, reference) = middle(plain, control);
+    let (total, measured) = middle(direct, batch);
+    let (floor, reduced) = middle(returned, batch);
+    json!({"plain":reference, "traced":measured, "without_direct_post":reduced,
+           "fails_rate":19*total >= 20*base, "fails_without_direct_post":19*floor >= 20*base})
+}
+
+#[test]
+fn combined_median_reranks_and_rejects_exact_limit() {
+    let mut key = [
+        (vec![45; 100], vec![50; 100]),
+        (vec![50; 100], vec![50; 100]),
+    ];
+    // Preserve the sum but separate the two marginal ranks.
+    key[0].0[49] = 90;
+    key[1].0[49] = 5;
+    let mut ipc = vec![50; 100];
+    let tie = combined_median(&key, &ipc);
+    assert_eq!(tie["plain"][0]["total"], 95);
+    assert_eq!(tie["fails_rate"], true);
+    assert_eq!(tie["fails_without_direct_post"], true);
+    ipc[50..].fill(49);
+    let reduced = combined_median(&key, &ipc);
+    assert_eq!(reduced["traced"][0]["generation"], 50);
+    assert_eq!(reduced["without_direct_post"][0]["generation"], 100);
+    assert_eq!(reduced["without_direct_post"][1]["generation"], 1);
+    assert_eq!(reduced["fails_without_direct_post"], false);
+    assert_eq!(reduced["fails_rate"], true);
 }
 
 // Direct and batch can separately pass even when slow calls coincide.
@@ -775,6 +830,21 @@ fn replay_rx(dir: &Path, profile: &str, loader: &str, image: &str) -> Result<()>
     verify_rx_inputs(&rx)?;
     tests::replay_diagnostic(&rx, serial)?;
     Ok(())
+}
+
+#[test]
+#[ignore = "requires direct STATUS register encoding captures"]
+fn replay_status_words() -> Result<()> {
+    let loader = "3fa839c41ad70d118699033856fc48d722c683288e492c475e5459b0e8d7be0b";
+    let stock = "90026f6baa3fd403199c7668e62b05107d8675e556513060834d0ec9abd35d9b";
+    let trial = "3ad68ed5990957fb26d3a4ffd0da79bb051d5ae60cf233a8e0beb003b05953ca";
+    replay_pinned([("stock", loader, stock), ("words", loader, trial)])?;
+    replay_rx(
+        Path::new(&std::env::var("SCHED_WORK")?),
+        "stock",
+        loader,
+        "b60ec70ae50acd21ec24707fe180ad849e360e6a5a7761ebd24b3a8e6d9b99d6",
+    )
 }
 
 #[test]
