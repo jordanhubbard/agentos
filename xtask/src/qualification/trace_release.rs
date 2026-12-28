@@ -758,7 +758,14 @@ fn sensitivity_keeps_generation_pairs_and_original_costs() {
     assert!(report["required_post_savings"]["all_ticks"].is_null());
 }
 
+#[path = "trace_rx_adjacent.rs"]
+mod rx_adjacent;
+
 fn verify_rx_inputs(raw: &str) -> Result<()> {
+    verify_rx_writes(raw, true)
+}
+
+fn verify_rx_writes(raw: &str, pressure: bool) -> Result<()> {
     // These are host writes. Console output cannot stand in for them.
     let mut lines = raw.lines().filter(|line| {
         line.starts_with("[xtask:test] QEMU pid=")
@@ -768,9 +775,16 @@ fn verify_rx_inputs(raw: &str) -> Result<()> {
     ensure!(lines
         .next()
         .is_some_and(|s| s.starts_with("[xtask:test] QEMU pid=")));
+    if pressure {
+        ensure!(lines.next() == Some("lab RX pressure sent 40 bursts of 1024 bytes"));
+    } else {
+        ensure!(
+            lines.next() == Some("lab RX input sent 1")
+                && lines.next() == Some("lab RX input sent 2")
+        );
+    }
     ensure!(
         lines.eq([
-            "lab RX pressure sent 40 bursts of 1024 bytes",
             "lab RX overflow input sent",
             "lab RX recovery input sent",
             "=== Serial output ===",
@@ -789,6 +803,11 @@ fn rx_injection_requires_ordered_host_writes() {
     let frame = "=== Serial output ===";
     let valid = format!("{pid}\n{burst}\n{overflow}\n{recovery}\n{frame}");
     assert!(verify_rx_inputs(&valid).is_ok());
+    let ordinary = valid.replace(burst, "lab RX input sent 1\nlab RX input sent 2");
+    assert!(verify_rx_writes(&ordinary, false).is_ok());
+    assert!(verify_rx_writes(&valid, false).is_err());
+    assert!(verify_rx_inputs(&ordinary).is_err());
+    assert!(verify_rx_writes(&ordinary.replace("sent 2", "sent 1"), false).is_err());
     for bad in [
         valid.replace(overflow, ""),
         valid.replace(recovery, ""),

@@ -1959,6 +1959,13 @@ test-serial-rx:
 test-serial-rx-pressure:
 	$(MAKE) test-child-spawn AOS_TRACE_BATCH=5
 
+.PHONY: test-serial-rx-adjacent test-serial-rx-pressure-adjacent
+test-serial-rx-adjacent:
+	$(MAKE) test-child-spawn AOS_TRACE_BATCH=9
+
+test-serial-rx-pressure-adjacent:
+	$(MAKE) test-child-spawn AOS_TRACE_BATCH=10
+
 .PHONY: test-trace-early
 test-trace-early:
 	$(MAKE) test-child-spawn AOS_TRACE_BATCH=6

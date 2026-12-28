@@ -50,6 +50,8 @@ jobs:
           workspaces: ". -> _build/cargo"
       - name: Run tests
         run: cargo test --workspace --exclude health-monitor --exclude log-aggregator --exclude agentos-pd
+      - name: Replay serial receive checkpoints and paired trace deadlines
+        run: make GUEST_OS=none qualification-trace-rx-adjacent-replay
 
   # ---------------------------------------------------------------------------
   # WASM agent example builds
