@@ -3,6 +3,22 @@
 #include <stdio.h>
 
 enum { WIDTH = 512, HEIGHT = 384, COUNT = WIDTH * HEIGHT, SCALE = 4096 };
+#ifdef CM5_FLEET_SCOPE
+struct pool_profile pool_profile(uint32_t map) {
+  if (map == 1)
+    return (struct pool_profile){COUNT, CPU_ONLY, 0};
+  if (map == 2)
+    return (struct pool_profile){COUNT, CPU_THEN_COMPUTE, 1};
+  return (struct pool_profile){0};
+}
+int pool_input_valid(const uint32_t *words, uint32_t count) {
+  // Only the offload map supplies words. Every lane must use its index.
+  for (uint32_t i = 0; i < count; ++i)
+    if (words[i] != 1)
+      return 0;
+  return 1;
+}
+#endif
 
 // Q12 coordinates with division toward zero. After an iteration from
 // |z| <= 2, |z*z + c| < 7 so the shader can safely square in signed i32.

@@ -24,6 +24,19 @@ enum { N = 32771 };
 #endif
 #endif
 static uint32_t values[N], packed[N], reference[N], next[N];
+enum { STENCIL_STEPS = 6 };
+#ifdef CM5_FLEET_SCOPE
+struct pool_profile pool_profile(uint32_t map) {
+  return (struct pool_profile){map && map <= STENCIL_STEPS ? N : 0, CPU_ONLY, 1};
+}
+int pool_input_valid(const uint32_t *words, uint32_t count) {
+  // Exactly three packed eight-bit halo values.
+  for (uint32_t i = 0; i < count; ++i)
+    if (words[i] >> 24)
+      return 0;
+  return 1;
+}
+#endif
 
 #ifndef AOS_STENCIL_PARENT
 int pool_verify(enum pool_stage stage, const uint32_t *input, uint32_t offset,
@@ -40,7 +53,7 @@ int pool_verify(enum pool_stage stage, const uint32_t *input, uint32_t offset,
 int pool_main(void) {
   for (unsigned i = 0; i < N; i++)
     reference[i] = values[i] = (i * 73u + i / 11u) % 251;
-  for (unsigned step = 1; step <= 6; step++) {
+  for (unsigned step = 1; step <= STENCIL_STEPS; step++) {
     for (unsigned i = 0; i < N; i++) {
       unsigned l = i ? i - 1 : N - 1, r = i + 1 < N ? i + 1 : 0;
       packed[i] = values[l] | (values[i] << 8) | (values[r] << 16);

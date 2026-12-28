@@ -3603,7 +3603,11 @@ can spend a start. In the [bound Linux worker](qualification/dec28/cm5-fleet-rea
 scope agreement and the first signed policy precede the local compute
 probe. Session validity is checked again before acknowledgement.
 This process ordering assumes a trusted launcher and worker. It cannot establish physical
-GPU identity, correct execution, fencing or per-command authority.
+GPU identity, correct execution or fencing. The linked
+[workload profile](qualification/dec28/cm5-fleet-limits/) bounds the
+Linux supervisor's requests by map, tile, stage and input format.
+The coordinator still chooses among permitted tiles and can send
+plausible but incorrect values or duplicate work across workers.
 The test keeps the checkpoint and revocation state on one host.
 
 The [worker loss harness](qualification/dec28/cm5-fleet-cut/) controls the

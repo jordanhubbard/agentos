@@ -380,6 +380,12 @@ static void receive_list(SSL *s, const uint32_t *msg, uint32_t *map) {
   uint32_t size = msg[LENGTH], next = msg[ATTEMPT];
   CHECK(size && size <= CRL_LIMIT && next > *map &&
         msg[HEADER_WORDS] == identity.slot && !msg[HEADER_WORDS + 1]);
+#ifdef CM5_FLEET_SCOPE
+  if (!pool_profile(next).count) {
+    fprintf(stderr, "rejected policy outside workload map %u\n", next);
+    exit(2);
+  }
+#endif
   int64_t until = now() + DEADLINE;
   CHECK(transfer(s, received_list, size, false, until));
 #ifdef CM5_POOL_TEST
@@ -971,6 +977,12 @@ void pool_map(enum pool_stage stage, const uint32_t *input, uint32_t *output,
   if (generation)
     join_workers(false);
   CHECK(++generation);
+#ifdef CM5_FLEET_SCOPE
+  struct pool_profile expected = pool_profile(generation);
+  CHECK(expected.count == count && expected.stage == stage &&
+        expected.has_input == (input != NULL) &&
+        (!input || pool_input_valid(input, count)));
+#endif
   if (identity.version == SYNC_WIRE_VERSION)
     distribute_list();
   struct work_queue q;
@@ -1099,6 +1111,20 @@ static const char *admit_request(struct assignments *a, const uint32_t *msg) {
   if (n < POOL_CORES || n > POOL_MAX_CHUNK ||
       start > POOL_MAX_CHUNK * POOL_NODES - n || msg[ATTEMPT] > 1)
     return "bounds";
+#ifdef CM5_FLEET_SCOPE
+  struct pool_profile expected = pool_profile(map);
+  if (!expected.count || stage != expected.stage || input != expected.has_input)
+    return "workload profile";
+  // Use the same partition as the coordinator, including uneven tails.
+  // The attempt bit can change on reassignment, the range cannot.
+  struct work_queue canonical;
+  partition(&canonical, map, expected.count);
+  unsigned i = 0;
+  while (i < canonical.tiles && canonical.tasks[i][OFFSET] != start)
+    ++i;
+  if (i == canonical.tiles || canonical.tasks[i][LENGTH] != n)
+    return "workload range";
+#endif
   if (input > 1 ||
       (stage != CPU_ONLY && (stage != CPU_THEN_COMPUTE || !shader_bytes)))
     return "profile";
@@ -1237,6 +1263,14 @@ static int worker(int fd, struct sockaddr_in *addr) {
     until = now() + DEADLINE;
     if (has_input)
       CHECK(transfer(s, input, n * 4, false, until));
+#ifdef CM5_FLEET_SCOPE
+    if (has_input && !pool_input_valid(input, n)) {
+      fprintf(stderr, "rejected request workload input\n");
+      free(input);
+      drop(s);
+      return 2;
+    }
+#endif
 #ifdef CM5_POOL_TEST
     if (join_fault && !strcmp(join_fault, "paused-expiry") && generation == 1)
       raise(SIGSTOP);
@@ -1337,6 +1371,47 @@ static int worker(int fd, struct sockaddr_in *addr) {
 
 #ifdef CM5_POOL_TEST
 #include "test_requests.h"
+#endif
+
+#ifdef CM5_TEST_FLEET_LIMITS
+// Built only into the separate fixture coordinator. The guest workers
+// are the ordinary fleet executables. Complete signed policy exchange
+// before delivering one invalid frame per authenticated connection.
+static int test_workload_limits(void) {
+  generation = 1;
+  distribute_list();
+  if (shader_bytes) {
+    ++generation;
+    distribute_list();
+  }
+  struct pool_profile spec = pool_profile(generation);
+  struct work_queue q;
+  partition(&q, generation, spec.count);
+  uint32_t n = q.tasks[0][LENGTH];
+  uint32_t after = shader_bytes ? 3 : 7;
+  uint32_t frames[POOL_NODES][HEADER_WORDS + 2] = {
+      {0, LIST_TAG, 1, after, 0, 0},
+      {generation, 1, n, 0, spec.stage, 1},
+      {generation, 0, n - 1, 1, spec.stage, 1},
+      {generation, 0, n, 0, spec.stage, 0},
+      {generation, 0, n, 0, !spec.stage, 1},
+      {generation, 0, n, 0, spec.stage, 1},
+  };
+  int64_t until = now() + DEADLINE;
+  for (unsigned i = 0; i < POOL_NODES; ++i)
+    CHECK(transfer(peers[i].tls, frames[i], sizeof(frames[i]), true, until));
+  uint32_t words[POOL_MAX_CHUNK];
+  for (unsigned i = 0; i < n; ++i)
+    words[i] = 1;
+  words[n - 1] = shader_bytes ? 0 : (1u << 24);
+  CHECK(transfer(peers[5].tls, words, n * sizeof(*words), true, until));
+  for (unsigned i = 0; i < POOL_NODES; ++i) {
+    unsigned char byte;
+    CHECK(!transfer(peers[i].tls, &byte, 1, false, until) && now() < until);
+    printf("CM5_LIMIT denied %u\n", i);
+  }
+  return 2;
+}
 #endif
 
 #ifdef CM5_BOUND_LAUNCH
@@ -1466,6 +1541,9 @@ int main(int argc, char **argv) {
       SSL_CTX_free(context);
       return rc;
     }
+#endif
+#ifdef CM5_TEST_FLEET_LIMITS
+    return test_workload_limits();
 #endif
     rc = pool_main();
     uint32_t finish[HEADER_WORDS + 2] = {0};

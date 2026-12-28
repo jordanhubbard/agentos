@@ -995,8 +995,10 @@ build-cm5-network:
 	spirv-val --target-env vulkan1.1 "$(CM5_SHADER)"
 
 CM5_FLEET_VK := qualification-cm5-fleet-vulkan qualification-cm5-fleet-no-icd qualification-cm5-fleet-cut qualification-cm5-fleet-shader
-CM5_FLEET_VK += qualification-cm5-fleet-stale
+CM5_FLEET_VK += qualification-cm5-fleet-stale qualification-cm5-fleet-vulkan-limits
+CM5_FLEET_LIMITS := qualification-cm5-fleet-cpu-limits qualification-cm5-fleet-vulkan-limits
 CM5_FLEET_TESTS := qualification-cm5-worker-fleet qualification-cm5-fleet-cpu-cut qualification-cm5-fleet-binding qualification-cm5-fleet-scope $(CM5_FLEET_VK)
+CM5_FLEET_TESTS += qualification-cm5-fleet-cpu-limits
 $(CM5_FLEET_TESTS): private CM5_ARM_FLAGS += -DCM5_FLEET_SCOPE
 CM5_QUORUM_TESTS := qualification-cm5-quorum qualification-cm5-worker-race $(CM5_FLEET_TESTS)
 $(CM5_FLEET_TESTS): export CM5_FLEET_KERNEL = $(abspath $(CM5_ARM_KERNEL))
@@ -1041,6 +1043,9 @@ $(CM5_NET_TESTS): build-cm5-network
 		set -e; test -r "$$CM5_RACE_KERNEL"; \
 		$(CC) $(CM5_ARM_FLAGS) -static tools/cm5-pool/race_init.c -o "$(CM5_LAB)/race-init"; \
 		$(CC) $(CM5_ARM_FLAGS) -fopenmp tools/cm5-pool/network.c tools/cm5-pool/checkpoint.c $(CM5_RUNTIME) tools/cm5-pool/$(CM5_ARM_APP).c -lssl -lcrypto -lvulkan -o "$(CM5_LAB)/race-pool"; \
+		if test -n "$(filter $@,$(CM5_FLEET_LIMITS))"; then \
+			$(CC) $(CM5_ARM_FLAGS) -DCM5_TEST_FLEET_LIMITS -fopenmp tools/cm5-pool/network.c tools/cm5-pool/checkpoint.c $(CM5_RUNTIME) tools/cm5-pool/$(CM5_ARM_APP).c -lssl -lcrypto -lvulkan -o "$(CM5_LAB)/limit-coordinator"; \
+		fi; \
 	fi
 	@set -eu; cd "$(CM5_LAB)"; umask 077; keys=$$(mktemp -d); \
 	trap 'rm -rf -- "$$keys"' EXIT; \
@@ -1109,6 +1114,8 @@ $(CM5_NET_TESTS): build-cm5-network
 				qualification-cm5-fleet-vulkan) probe=worker_race::mixed_vulkan;; \
 				qualification-cm5-fleet-no-icd) probe=worker_race::missing_icd;; \
 				qualification-cm5-fleet-stale) probe=worker_race::stale_policy;; \
+				qualification-cm5-fleet-cpu-limits) probe=worker_race::cpu_limits;; \
+				qualification-cm5-fleet-vulkan-limits) probe=worker_race::vulkan_limits;; \
 				qualification-cm5-fleet-cut) probe=worker_race::cut_and_replay;; \
 				qualification-cm5-fleet-cpu-cut) probe=worker_race::cpu_cut_and_replay;; \
 				qualification-cm5-quorum) probe=single_start;; \

@@ -616,6 +616,13 @@ job ID and launch epoch. The worker checks the returned job and epoch
 before accepting policy or tile traffic. This extends admission across
 both architectures without transferring local kernel capabilities.
 
+The [bound Linux workload](docs/qualification/dec28/cm5-fleet-limits/)
+declares a finite sequence of map profiles in the linked application.
+Each supervisor checks map, stage, partition and input format before
+launching a tile. A single worker accepts at most 144 stencil tiles
+or 48 Mandelbrot tiles per session, even with a faulty coordinator.
+The coordinator still owns assignment across workers and result credit.
+
 The [mixed compute run](docs/qualification/dec28/cm5-fleet-vulkan/)
 applies the same grant check to a CPU map followed by a Vulkan map.
 The [Linux readiness barrier](docs/qualification/dec28/cm5-fleet-ready/)
