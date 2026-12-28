@@ -1,5 +1,11 @@
 # Serial IPC under pool exhaustion
 
+[Combining the shared STATUS call with short direct events](dec28/trace-short-call/)
+missed batch p99 on every candidate. Two direct throughput misses
+were visible before publication. Keep the stock implementation.
+Replay now rejects substituting a receive-pressure verdict for a
+paired boot verdict and vice versa.
+
 [A shared STATUS call with four register words](dec28/trace-mr-call/)
 missed batch throughput on all three candidate boots. Two direct
 rate misses were already present at IPC return. Replay now rejects

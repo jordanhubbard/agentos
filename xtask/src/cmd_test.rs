@@ -6852,6 +6852,12 @@ const CHILD_AUTHORITY: &[&str] = &[
 const PAIR_SIGNALS: &str = "[child-spawn-parent] paired trace publication 100 signals";
 const ADJACENT_WINDOWS: &str = "[child-spawn-parent] contiguous 65-call windows";
 const BATCH_COMPLETE: &str = "[child-spawn-parent] OK: 100 ordered batches of 64 status outcomes";
+const SERIAL_COMPLETE: &str =
+    "[child-spawn-parent] OK: 100 paired serial samples below one second at 62500000 Hz";
+const SERIAL_LOSS: &str =
+    "[child_spawn_parent]\x1b[0m producer reports incomplete writes=0x00000020";
+const SERIAL_RECOVERED: &str =
+    "[child_spawn_parent]\x1b[0m service progressed during stall and trace recovered";
 
 fn check_fixed_pressure(log: &str, fixed: bool) -> anyhow::Result<()> {
     check_pressure_marker(log, fixed, PAIR_SIGNALS)
@@ -7025,15 +7031,15 @@ fn check_child_spawn(
     let profile = if short {
         "[child-spawn-parent] short serial profile 5000/500000 us"
     } else if trace_batch_enabled() {
-        "[child-spawn-parent] OK: 100 ordered batches of 64 status outcomes"
+        BATCH_COMPLETE
     } else {
         "[child-spawn-parent] default scheduler profile"
     };
     let mut required = vec![
-        "[child-spawn-parent] OK: 100 paired serial samples below one second at 62500000 Hz",
+        SERIAL_COMPLETE,
         profile,
-        "[child_spawn_parent]\x1b[0m producer reports incomplete writes=0x00000020",
-        "[child_spawn_parent]\x1b[0m service progressed during stall and trace recovered",
+        SERIAL_LOSS,
+        SERIAL_RECOVERED,
         GIFT_WITHDRAWN,
         if late_write {
             GIFT_WRITE_FAULT
