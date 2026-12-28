@@ -1,0 +1,48 @@
+--- a/probe.c
++++ b/probe.c
+@@ -74,6 +74,7 @@
+   unsigned attempts, queued;
+ };
+ static struct sample samples[2];
++static unsigned queues[2][3];
+ static uint64_t tcb[2], sc[2];
+ static unsigned binding, active, phase, side, windows;
+ #ifdef VERIFY_RETURN
+@@ -103,14 +104,17 @@
+     active = 1;
+     side = 0;
+     memset(samples, 0, sizeof samples);
++    memset(queues, 0, sizeof queues);
+   }
+   if (!active)
+     return;
+   if (id == QUEUE) {
+     uint64_t who = read_reg(0);
+     for (unsigned j = 0; j < 2; j++)
+-      if (tcb[j] == who)
++      if (tcb[j] == who) {
+         samples[j].queued++;
++        queues[j][side]++;
++      }
+   }
+ #ifdef VERIFY_RETURN
+   if (id == TRANSFER && read_reg(0) == tcb[1]) {
+@@ -130,12 +134,13 @@
+     }
+     fprintf(out, ",%" PRIu64, b.first - a.last);
+ #ifdef VERIFY_RETURN
+-    uint64_t end = read_reg(8), elapsed = read_reg(25), returned = read_reg(26);
+-    CHECK(transferred && elapsed <= end && end - elapsed <= a.first &&
+-          b.last <= returned && returned <= end);
++    CHECK(transferred);
+     transferred = 0;
+-    fprintf(out, ",%" PRIu64 ",%" PRIu64 ",%" PRIu64, a.first - (end - elapsed),
+-            returned - b.last, end - returned);
++    fprintf(out, ",%" PRIu64 ",%" PRIu64 ",%" PRIu64 ",%" PRIu64,
++            a.first, a.last, b.first, b.last);
++    for (unsigned j = 0; j < 2; j++)
++      for (unsigned k = 0; k < 3; k++)
++        fprintf(out, ",%u", queues[j][k]);
+ #endif
+     fputc(0x0a, out);
+     CHECK(!fflush(out));

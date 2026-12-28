@@ -1,5 +1,13 @@
 # Serial IPC under pool exhaustion
 
+[Matching kernel budget checks to serial requests](dec28/trace-kernel-clock/)
+found long requester Call retries in 12 of 14 slow deliveries under
+the stock schedule. Eight extra requester refills reduced the observed
+retry count from 90 to 34 per 600 calls. All three uninstrumented
+candidates missed both batch and combined cost limits. Keep stock.
+Run `make GUEST_OS=none qualification-trace-kernel-clock-replay`
+to check the six diagnostic and six ordinary boots.
+
 [Service and requester timestamps](dec28/trace-service-clock/) located
 long delays on both sides of the STATUS handler. In the final three
 diagnostic boots the receive timestamp preceded or matched the send
