@@ -914,20 +914,57 @@ fn challenge_failure(raw: &str, expected: &str) -> Result<()> {
     Ok(())
 }
 
-#[test]
-#[ignore = "requires paired space-check pilots and sustained RX"]
-fn replay_pair_space() -> Result<()> {
+fn replay_space_pilot(name: &str, image: &str, rx: &str) -> Result<()> {
     let loader = "3fa839c41ad70d118699033856fc48d722c683288e492c475e5459b0e8d7be0b";
     let control = "2b6d9665edb0573808c9c30b557efd9ba3decfabc46faf38f89784fbfa05c378";
-    let space = "dd563dc6782f87f122862e859b6a5edbc5ec237c23fb3b3ef1175d990a037b09";
-    let rx = "c213a0957db3acc497dee6ea1cd8572d3a7e7c3b001942533c55a89ee0f46c6e";
-    replay_pinned([("stock", loader, control), ("space", loader, space)])?;
+    replay_pinned([("stock", loader, control), (name, loader, image)])?;
     replay_rx(
         Path::new(&std::env::var("SCHED_WORK")?),
         "stock",
         loader,
         rx,
     )
+}
+
+#[test]
+#[ignore = "requires paired space-check pilots and sustained RX"]
+fn replay_pair_space() -> Result<()> {
+    replay_space_pilot(
+        "space",
+        "dd563dc6782f87f122862e859b6a5edbc5ec237c23fb3b3ef1175d990a037b09",
+        "c213a0957db3acc497dee6ea1cd8572d3a7e7c3b001942533c55a89ee0f46c6e",
+    )
+}
+
+#[test]
+#[ignore = "requires paired producer and collector captures and sustained RX"]
+fn replay_endpoints() -> Result<()> {
+    use crate::cmd_test::{batch_costs, batch_record, check_pressure_order, paired_costs};
+    replay_space_pilot(
+        "ends",
+        "8828ee076509dd841d3c67407fdfb8276aac954c960cffe437f33df57d744d41",
+        "d430eb22a75cc1c587a7b39e5fb1dc831f5bb03296446b2d4363a7ba6e41d19a",
+    )?;
+    let dir = PathBuf::from(std::env::var("SCHED_WORK")?).join("paired");
+    let raw = read_receipt(&dir, "ends-1", 0)?;
+    let serial = framed_serial(&raw)?;
+    // A stale second record can have the exact same 64 decisions.
+    // Preserve record type, tag, length and FIFO order. Both readers
+    // must reject the stale generation even at the final publication.
+    for generation in 17..=100 {
+        let stale = serial.replacen(&batch_record(generation), &batch_record(generation - 16), 1);
+        ensure!(stale != serial && stale.len() == serial.len());
+        check_pressure_order(&stale)?;
+        assert_eq!(
+            batch_costs(&stale).unwrap_err().to_string(),
+            format!("missing or unordered batch trace {generation}")
+        );
+        assert_eq!(
+            paired_costs(&stale, true).unwrap_err().to_string(),
+            format!("out of order paired records or incorrect payload at generation {generation}")
+        );
+    }
+    Ok(())
 }
 
 #[test]

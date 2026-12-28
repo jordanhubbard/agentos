@@ -654,6 +654,30 @@ test-trace-pair-space:
 		tests/platform/test_log_handoff.c -o "$(BUILD_TMP_DIR)/test-pair-handoff"
 	timeout -k 2 15 "$(BUILD_TMP_DIR)/test-pair-handoff"
 
+.PHONY: test-trace-endpoints
+test-trace-endpoints: test-trace-pair-space test-log-ring-host
+	@set -eu; dir=$$(mktemp -d); trap 'rm -rf "$$dir"' EXIT; \
+	mkdir -p "$$dir/tests/platform" "$$dir/services/log-drain"; \
+	cp tests/platform/test_log_serial.c "$$dir/tests/platform/"; \
+	gzip -dc docs/qualification/dec28/trace-both-ends/experiment.patch.gz >"$$dir/all.patch"; \
+	sed '/^diff --git a\/tests\//,$$d' "$$dir/all.patch" >"$$dir/collector.patch"; \
+	patch --batch --fuzz=0 -o "$$dir/services/log-drain/log_drain.c" \
+		services/log-drain/log_drain.c <"$$dir/collector.patch"; \
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -Wno-unused-function -fno-strict-aliasing \
+		-DAGENTOS_TEST_HOST -DTEST_CONFIGURED_RINGS -DTEST_COLLECTOR_PAIR -DTEST_PAIR_SPACE \
+		-include docs/qualification/dec28/trace-pair-space/pair_space.h \
+		-iquote kernel/agentos-root-task/include -iquote tests/platform -iquote services/log-drain \
+		-I platform/include -pthread "$$dir/tests/platform/test_log_serial.c" \
+		tests/platform/log_serial_driver.c -o "$$dir/test"; \
+	timeout -k 2 30 "$$dir/test"
+
+.PHONY: qualification-trace-endpoints-replay
+qualification-trace-endpoints-replay: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec28/trace-both-ends
+qualification-trace-endpoints-replay: test-trace-endpoints
+	@set -eu; name=cmd_test::qualification::trace_series::calls::budget::residency::admission::release::replay_endpoints; \
+	report=$$(cargo test $(if $(wildcard Cargo.lock),--locked) -p xtask --lib -- --exact --ignored --nocapture "$$name") || { printf '%s\n' "$$report"; exit 1; }; \
+	printf '%s\n' "$$report"; printf '%s\n' "$$report" | grep -Fqx "test $$name ... ok"
+
 .PHONY: qualification-trace-pair-space-replay
 qualification-trace-pair-space-replay: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec28/trace-pair-space
 qualification-trace-pair-space-replay: test-trace-pair-space

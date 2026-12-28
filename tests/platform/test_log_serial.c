@@ -77,6 +77,65 @@ static void expect_output(const char *text)
     output_len = 0;
 }
 
+/* Acquire before, between or after the two releases. Even across wrap,
+ * the first turn must stop at the original snapshot boundary. */
+static void check_pair_snapshot(unsigned visible)
+{
+    static aos_log_ring_t source;
+    static const char direct[] = "peer 001 status ok\n";
+    static const char batch[] = "batch 001 "
+                                "AAAAAAAAAAAAAAAD" "AAAAAAAAAAAAAAAD"
+                                "AAAAAAAAAAAAAAAD" "AAAAAAAAAAAAAAAD\n";
+    static const char tag[] = "\033[36m[alpha]\033[0m ";
+    _Static_assert(sizeof(direct) == 20 && sizeof(batch) == 76, "trace widths");
+    char expected[160];
+    int length = snprintf(expected, sizeof(expected), "%s%s%s%s", tag, direct, tag, batch);
+    assert(length > 0 && (size_t)length < sizeof(expected));
+    unsigned bytes = visible == 2 ? 94 : visible == 1 ? 19 : 0;
+    size_t prefix = bytes + visible * (sizeof(tag) - 1);
+    setup();
+    try_serial_init();
+    assert(serial_ready);
+    source.magic = AOS_LOG_MAGIC;
+    log_drain_rings_vaddr = (uintptr_t)&source;
+    log_ring_state_t *rs = get_or_create_ring_state(0, 0);
+    assert(rs);
+    for (unsigned start = 0; start < AOS_LOG_DATA; ++start) {
+        source.head = source.tail = start;
+        write_calls = 0;
+        uint64_t before = rs->bytes_total;
+        drain_cursor_t cursor;
+        if (!visible) assert(begin_drain(0, rs, &cursor));
+#ifdef TEST_PAIR_SPACE
+        uint32_t token;
+        assert(start_pair(&source, direct, &token));
+#else
+        assert(aos_log_ring_append(&source, direct, 19) == 19);
+#endif
+        if (visible == 1) assert(begin_drain(0, rs, &cursor));
+#ifdef TEST_PAIR_SPACE
+        assert(finish_pair(&source, batch, token));
+#else
+        assert(aos_log_ring_append(&source, batch, 75) == 75);
+#endif
+        assert(source.tail == start && source.head == (start + 94) % AOS_LOG_DATA);
+        if (visible == 2) assert(begin_drain(0, rs, &cursor));
+        assert(cursor.head == (start + bytes) % AOS_LOG_DATA && cursor.tail == start);
+        assert(!drain_turn(0, rs, &cursor));
+        assert(source.tail == (start + bytes) % AOS_LOG_DATA && cursor.drained == bytes);
+        assert(output_len == prefix && !memcmp(output, expected, prefix));
+        drain_all();
+        assert(source.head == source.tail && !source.lost_writes);
+#ifdef TEST_COLLECTOR_PAIR
+        assert(write_calls == (visible == 1 ? 2 : 1));
+#else
+        assert(write_calls == 2);
+#endif
+        assert(rs->bytes_total == before + 94 && !rs->line_pos && !unconfirmed);
+        expect_output(expected);
+    }
+}
+
 // Model independent root configurations, with nonzero padding after
 // each terminator. A shorter name must not retain its predecessor's bytes.
 static void check_configured_tags(aos_log_ring_t *a, aos_log_ring_t *b)
@@ -162,6 +221,8 @@ int main(void)
     expect_output("\033[36m[alpha]\033[0m fresh\n");
     assert(a->tail == 17 && total_bytes == 29 && !unconfirmed);
     puts("PASS: empty loss, counter wrap, malformed cursor, private fragments and authority");
+    for (unsigned visible = 0; visible <= 2; ++visible) check_pair_snapshot(visible);
+    puts("PASS: collector snapshot before, between and after releases at all offsets");
     check_configured_tags(a, b);
     return 0;
 }
