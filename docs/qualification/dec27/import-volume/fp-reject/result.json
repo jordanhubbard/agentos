@@ -1,0 +1,23 @@
+{
+  "cleanup": {
+    "children_remaining": 0,
+    "owner_lost": false,
+    "reaped": [],
+    "scratch_removed": true,
+    "worker_status": "exit status: 0"
+  },
+  "elapsed_ms": 103667,
+  "error": null,
+  "evidence": {
+    "activated": false,
+    "cut": "c0613e8fa33808ae49781e4834c263cbed3914ab0ca4a3baaad6de5a4a509224",
+    "instance": "18f558ec86e985ef",
+    "owner": "staged-1",
+    "running_writers": 0,
+    "scope": "post-fence FP damage",
+    "switch_connected": false
+  },
+  "passed": true,
+  "schema": 1,
+  "suite": "checkpoint-fp-reject"
+}

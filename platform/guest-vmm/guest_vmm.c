@@ -1272,17 +1272,25 @@ static bool import_interrupts_valid(const guest_export_t *in)
     return true;
 }
 
-static bool import_volume(const guest_export_t *in)
+static bool import_volume(const guest_export_t *in, import_volume_sample_t *sample)
 {
     static uint8_t block[AOS_BLK_TRANSFER_SIZE];
+    uint64_t start, end;
+    __asm__ volatile("isb; mrs %0, cntpct_el0" : "=r"(start) :: "memory");
     if (!aos_vmm_virtio_blk_read_boot((1u << 20) / AOS_BLK_TRANSFER_SIZE, 1,
             block, sizeof(block), guest_vmm_wait_blk_event)) return false;
+    __asm__ volatile("isb; mrs %0, cntpct_el0" : "=r"(end) :: "memory");
+    if (block[sizeof(in->expected_instance)] != '\n') return false;
+    bool match = true;
     for (unsigned i = 0; i < sizeof(in->expected_instance); ++i) {
         uint8_t c = block[i];
-        if (c != in->expected_instance[i] ||
-            !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))) return false;
+        if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))) return false;
+        if (c != in->expected_instance[i]) match = false;
     }
-    return block[sizeof(in->expected_instance)] == '\n';
+    /* Publish only a well-formed lab ID, never the rest of the sector. */
+    sample->read_ticks = end - start;
+    memcpy(sample->observed, block, sizeof(sample->observed));
+    return match;
 }
 
 /* Only a fresh, never-started VMM enters this path. QEMU's trusted
@@ -1438,7 +1446,9 @@ static bool import_stopped(void)
     for (;;) {
         while (__atomic_load_n(&in->valid, __ATOMIC_ACQUIRE) != IMPORT_SUBMIT)
             seL4_Yield();
-        if (import_valid(in, devices) && import_volume(in)) break;
+        import_volume_sample_t *sample = (void *)IMPORT_VOLUME_VA;
+        memset(sample, 0, sizeof(*sample));
+        if (import_valid(in, devices) && import_volume(in, sample)) break;
         __atomic_store_n(&in->valid, IMPORT_REJECT, __ATOMIC_RELEASE);
         /* Yield forfeits the current refill. Give a new submission one
          * millisecond before yielding again in the fault-injection lab.

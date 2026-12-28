@@ -919,6 +919,38 @@ fn restore_loss(run: &Run, replacement: bool, point: &str) -> Result<()> {
     Ok(())
 }
 
+// Private IMPORT_VOLUME_VA scratch, outside all serialized checkpoints.
+const VOLUME_SAMPLE: u64 = 505 * 8;
+
+fn volume_ticks(mem: &File, page: u64, id: &str) -> Result<u64> {
+    let mut sample = [0; 24];
+    mem.read_exact_at(&mut sample, page + VOLUME_SAMPLE)?;
+    let ticks = u64::from_le_bytes(sample[..8].try_into()?);
+    ensure!(
+        ticks > 0 && sample[8..] == *id.as_bytes(),
+        "receiver did not read the staged volume instance"
+    );
+    Ok(ticks)
+}
+
+#[test]
+fn require_fresh_volume_observation() -> Result<()> {
+    let file = tempfile::tempfile()?;
+    let id = "1234567890abcdef";
+    assert!(volume_ticks(&file, 4096, id).is_err());
+    for fill in [0, 255] {
+        file.write_all_at(&[fill; 24], 4096 + VOLUME_SAMPLE)?;
+        assert!(volume_ticks(&file, 4096, id).is_err());
+    }
+    file.write_all_at(&51_u64.to_le_bytes(), 4096 + VOLUME_SAMPLE)?;
+    file.write_all_at(id.as_bytes(), 4096 + VOLUME_SAMPLE + 8)?;
+    assert_eq!(volume_ticks(&file, 4096, id)?, 51);
+    assert!(volume_ticks(&file, 4096, "1234567890abcdee").is_err());
+    file.write_all_at(&[0; 8], 4096 + VOLUME_SAMPLE)?;
+    assert!(volume_ticks(&file, 4096, id).is_err());
+    Ok(())
+}
+
 // An isolated, trusted emulator controller stages only the guest bytes.
 // The VMM page and every destination frame come from this new boot.
 pub(super) fn import_stopped(
@@ -1240,7 +1272,10 @@ pub(super) fn import_stopped(
         mem.write_all_at(&interrupts[4096..], page + 400 * 8)?;
     }
     ensure!(dst.status()? == "paused", "receiver ran during RAM import");
-    run.event(json!({"phase":"import-buffers-verified","ram_bytes":BLOCK*offsets.len() as u64}))?;
+    run.event(
+        json!({"phase":"import-buffers-verified","ram_bytes":BLOCK*offsets.len() as u64,
+        "volume_sample_bytes":24}),
+    )?;
     let negative_start = Instant::now();
     let hz = export["counter_hz"].as_u64().context("missing frequency")?;
     let ticks = export["virtual_ticks"]
@@ -1258,6 +1293,9 @@ pub(super) fn import_stopped(
             )?;
             mem.write_all_at(&frequency.to_le_bytes(), page + 392 * 8)?;
             mem.write_all_at(&ticks.to_le_bytes(), page + 393 * 8)?;
+            // Poison while stopped. Neither stale bytes nor a VMM which
+            // omitted the new diagnostic can satisfy the next check.
+            mem.write_all_at(&[0xff; 24], page + VOLUME_SAMPLE)?;
             mem.write_all_at(&3u64.to_le_bytes(), page + 48)?;
             dst.monitor.call("cont", json!({}))?;
             Ok(())
@@ -1268,7 +1306,13 @@ pub(super) fn import_stopped(
     mem.write_all_at(&wrong, page + 397 * 8)?;
     submit(&mut dst, &devices, hz)?;
     stop_at(&mut dst, 4)?;
-    run.event(json!({"wrong_volume_rejected":true}))?;
+    let rejected_ticks = volume_ticks(&mem, page, id)?;
+    let mut challenge = [0; 16];
+    mem.read_exact_at(&mut challenge, page + 397 * 8)?;
+    ensure!(challenge == wrong, "changed wrong-volume challenge");
+    let rejected = json!({"expected":std::str::from_utf8(&challenge)?,"observed":id,
+        "ticks":rejected_ticks,"hz":hz});
+    run.event(json!({"wrong_volume_rejected":true,"volume_rejection":rejected}))?;
     mem.write_all_at(id.as_bytes(), page + 397 * 8)?;
     if vectors {
         let mut invalid = cpu;
@@ -1382,7 +1426,13 @@ pub(super) fn import_stopped(
     run.event(json!({"ring_cuts":cuts}))?;
     submit(&mut dst, &devices, hz + 1)?;
     stop_at(&mut dst, 4)?;
-    run.event(json!({"frequency_mismatch_rejected":true}))?;
+    let mut cleared = [0; 24];
+    mem.read_exact_at(&mut cleared, page + VOLUME_SAMPLE)?;
+    ensure!(
+        cleared == [0; 24],
+        "unexpected volume sample on frequency rejection"
+    );
+    run.event(json!({"frequency_mismatch_rejected":true,"volume_sample_cleared":true}))?;
     let corrupt_fp = live.as_ref().is_some_and(|l| l.damage_vectors);
     if corrupt_fp {
         ensure!(
@@ -1399,6 +1449,7 @@ pub(super) fn import_stopped(
     let load_start = Instant::now();
     submit(&mut dst, &devices, hz)?;
     stop_at(&mut dst, 1)?;
+    let accepted_ticks = volume_ticks(&mem, page, id)?;
     if mode.is_some() {
         run.event(
             json!({"phase":"fp-submit","pid":dst.vm.0.id(),"negative_us":negative_us,
@@ -1411,7 +1462,8 @@ pub(super) fn import_stopped(
         ensure!(control[8..16] == 7u64.to_le_bytes(), "receiver changed ABI");
         let measured = fp::validate(run, &control, id, "receiver-page")?;
         let accepted = measured == export["fp_sha256"];
-        run.event(json!({"phase":"fp-verified","accepted":accepted}))?;
+        run.event(json!({"phase":"fp-verified","accepted":accepted,
+            "volume_accepted_ticks":accepted_ticks,"observed_volume":id}))?;
         ensure!(accepted || corrupt_fp, "unverified FP bank");
         ensure!(!corrupt_fp || !accepted, "damaged bank passed verification");
     }
@@ -2002,6 +2054,7 @@ pub(super) fn import_stopped(
         .context("disk changed during import")?;
     let verify_us = verification.elapsed().as_micros();
     let mut receipt = json!({"instance":id,"scope":"fresh stopped seL4 receiver","board_stream":false,
+        "volume_rejection":rejected,"volume_accepted_ticks":accepted_ticks,
         "wrong_volume_rejected":true,"boot_block_instance_verified":true,"ring_cuts":cuts,
         "wrong_mac_rejected":true,"carrier_mismatch_rejected":true,"bad_status_rejected":true,
         "incompatible_distributor_rejected":true,"occupied_lr_rejected":true,

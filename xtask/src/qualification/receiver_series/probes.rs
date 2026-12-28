@@ -30,7 +30,77 @@ fn queues(cuts: &Value) -> Result<()> {
     Ok(())
 }
 
+fn volume_samples(events: &[Value], receipt: &Value) -> Result<()> {
+    // Older archives have no sample fields. Do not silently downgrade a
+    // partial recording. Fresh campaigns require both samples separately.
+    let fields = [
+        "volume_sample_bytes",
+        "volume_rejection",
+        "volume_sample_cleared",
+        "volume_accepted_ticks",
+        "observed_volume",
+    ];
+    if !events
+        .iter()
+        .chain([receipt])
+        .any(|e| fields.iter().any(|k| e.get(*k).is_some()))
+    {
+        return Ok(());
+    }
+    let mut samples = events
+        .iter()
+        .filter(|e| fields.iter().any(|k| e.get(*k).is_some()));
+    let (Some(start), Some(wrong), Some(freq), Some(valid), None) = (
+        samples.next(),
+        samples.next(),
+        samples.next(),
+        samples.next(),
+        samples.next(),
+    ) else {
+        bail!("missing or duplicate volume sample event")
+    };
+    let id = receipt["instance"]
+        .as_str()
+        .context("missing volume instance")?;
+    ensure!(
+        id.len() == 16
+            && id
+                .bytes()
+                .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase()),
+        "invalid volume instance"
+    );
+    let expected = format!(
+        "{}{}",
+        if id.starts_with('0') { '1' } else { '0' },
+        &id[1..]
+    );
+    let sample = &receipt["volume_rejection"];
+    ensure!(
+        start["phase"] == "import-buffers-verified"
+            && start["volume_sample_bytes"] == 24
+            && wrong["wrong_volume_rejected"] == true
+            && wrong["volume_rejection"] == *sample
+            && sample["expected"] == expected
+            && sample["observed"] == id
+            && sample["ticks"].as_u64().is_some_and(|n| n > 0)
+            && sample["hz"].as_u64().is_some_and(|n| n > 0)
+            && sample["hz"] == receipt["export"]["counter_hz"]
+            && sample["hz"] == receipt["readback"]["counter_hz"]
+            && freq["frequency_mismatch_rejected"] == true
+            && freq["volume_sample_cleared"] == true
+            && valid["phase"] == "fp-verified"
+            && valid["observed_volume"] == id
+            && valid["volume_accepted_ticks"] == receipt["volume_accepted_ticks"]
+            && valid["volume_accepted_ticks"]
+                .as_u64()
+                .is_some_and(|n| n > 0),
+        "inconsistent receiver volume observations"
+    );
+    Ok(())
+}
+
 pub(super) fn verify(events: &[Value], receipt: &Value) -> Result<()> {
+    volume_samples(events, receipt)?;
     let cuts = &receipt["ring_cuts"];
     queues(cuts)?;
     ensure!(
@@ -81,6 +151,48 @@ pub(super) fn verify(events: &[Value], receipt: &Value) -> Result<()> {
         );
         previous = Some(index);
     }
+    Ok(())
+}
+
+#[test]
+fn volume_probes_require_the_original_instance_and_both_reads() -> Result<()> {
+    let id = "0123456789abcdef";
+    let sample = json!({"expected":"1123456789abcdef","observed":id,"ticks":90,"hz":62500000});
+    let receipt = json!({"instance":id,"volume_rejection":sample,"volume_accepted_ticks":42,
+        "export":{"counter_hz":62500000},"readback":{"counter_hz":62500000}});
+    let events = vec![
+        json!({"phase":"import-buffers-verified","volume_sample_bytes":24}),
+        json!({"wrong_volume_rejected":true,"volume_rejection":sample}),
+        json!({"frequency_mismatch_rejected":true,"volume_sample_cleared":true}),
+        json!({"phase":"fp-verified","observed_volume":id,"volume_accepted_ticks":42}),
+    ];
+    volume_samples(&events, &receipt)?;
+    for i in 0..events.len() {
+        let mut missing = events.clone();
+        missing.remove(i);
+        assert!(volume_samples(&missing, &receipt).is_err());
+        let mut duplicate = events.clone();
+        duplicate.push(events[i].clone());
+        assert!(volume_samples(&duplicate, &receipt).is_err());
+    }
+    for (key, value) in [
+        ("expected", json!(id)),
+        ("observed", json!("0123456789abcdee")),
+        ("ticks", json!(0)),
+        ("hz", json!(62500001)),
+    ] {
+        let mut forged = receipt.clone();
+        let mut rows = events.clone();
+        forged["volume_rejection"][key] = value.clone();
+        rows[1]["volume_rejection"][key] = value;
+        assert!(volume_samples(&rows, &forged).is_err());
+    }
+    let mut bad = events.clone();
+    bad[2]["volume_sample_cleared"] = json!(false);
+    assert!(volume_samples(&bad, &receipt).is_err());
+    let mut bad = events;
+    bad[3]["volume_accepted_ticks"] = json!(43);
+    assert!(volume_samples(&bad, &receipt).is_err());
     Ok(())
 }
 

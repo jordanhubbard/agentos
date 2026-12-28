@@ -841,6 +841,16 @@ byte prevents readiness. No capability is added. This checks one
 block only. Both instance checks still read the staged volume and
 the write fence remains under independent service control.
 
+The [staged volume check](qualification/dec27/import-volume/) uses
+words 505–507 of the existing private receiver page for the duration
+and 16-byte lab ID of a successful, well-formed instance read. The
+controller poisons the slot before each submission. The receiver
+clears it before validation and publishes it with the existing status.
+Only the trusted test controller inspects it while the board is stopped.
+The ID is diagnostic data. It confers no authority and cannot replace
+disk digest checks, admission or fencing. These words are outside the
+serialized checkpoint and do not extend the guest interface.
+
 The [guest36 resume experiment](qualification/dec26/resume-ring/)
 can switch the primary VMM to that ring as soon as it observes
 IMPORT_EXECUTE. The lifecycle timer snapshot then uses the existing
