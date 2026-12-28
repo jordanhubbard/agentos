@@ -2717,38 +2717,100 @@ fn read_ram(
     output: Option<&Path>,
     id: &[u8],
     expected: u64,
-    mut dump: impl FnMut(u64, u64) -> Result<File>,
+    dump: impl FnMut(u64, u64) -> Result<File>,
 ) -> Result<(String, usize)> {
     let mut out = output.map(File::create_new).transpose()?;
     let mut reader = output.map(File::open).transpose()?;
+    read_spans(extents, expected, dump, move |rx| {
+        let mut digest = RamDigest::default();
+        for (offset, size, mut span) in rx {
+            ensure!(
+                offset == digest.bytes && span.metadata()?.len() == size,
+                "RAM span mismatch"
+            );
+            if let (Some(file), Some(input)) = (&mut out, &mut reader) {
+                ensure!(std::io::copy(&mut span, file)? == size, "short RAM copy");
+                // Re-read the assembled output, not the input buffer.
+                digest.consume(input.take(size), id)?;
+            } else {
+                digest.consume(span, id)?;
+            }
+            ensure!(digest.bytes == offset + size, "short RAM readback");
+        }
+        if let Some(file) = out {
+            file.sync_all()?;
+            ensure!(
+                file.metadata()?.len() == expected,
+                "unexpected RAM file length"
+            );
+        }
+        digest.finish(expected)
+    })
+}
+
+// The paused receiver has exactly 256 whole frames. While QMP writes
+// the next span, read the current one and hash its frames in order.
+// Only the reader owns the input descriptor. The digest thread receives
+// at most two reusable frames and has no monitor access.
+fn receiver_reference(
+    extents: &[(u64, u64)],
+    id: &[u8],
+    dump: impl FnMut(u64, u64) -> Result<File>,
+) -> Result<String> {
+    const FRAME: usize = 2 << 20;
+    let frames: Vec<_> = (0..256u64).map(|n| n * FRAME as u64).collect();
+    let (hash, _) = read_spans(extents, 512 << 20, dump, |rx| {
+        hash_spans(rx, &frames, FRAME, id)
+    })?;
+    Ok(hash)
+}
+
+type Spans = std::sync::mpsc::Receiver<(u64, u64, File)>;
+
+fn hash_spans(rx: Spans, frames: &[u64], frame: usize, id: &[u8]) -> Result<String> {
+    ensure!((1..=64).contains(&id.len()), "bad instance token");
+    let mut digest = RamDigest::default();
+    let mut current = None;
+    let mut left = 0;
+    import::pipeline_frames(
+        frames,
+        frame,
+        |offset, buf| {
+            if left == 0 {
+                current = None;
+                let (start, size, file) = rx.recv().context("missing RAM span")?;
+                ensure!(
+                    start == offset
+                        && size > 0
+                        && size % frame as u64 == 0
+                        && file.metadata()?.len() == size,
+                    "RAM span mismatch"
+                );
+                current = Some(file);
+                left = size;
+            }
+            current
+                .as_mut()
+                .context("missing RAM descriptor")?
+                .read_exact(buf)?;
+            left -= frame as u64;
+            Ok(())
+        },
+        |buf| digest.update(buf, id),
+    )?;
+    ensure!(left == 0 && rx.recv().is_err(), "extra RAM data");
+    digest.finish((frame * frames.len()) as u64)
+}
+
+fn read_spans(
+    extents: &[(u64, u64)],
+    expected: u64,
+    mut dump: impl FnMut(u64, u64) -> Result<File>,
+    consume: impl FnOnce(Spans) -> Result<String> + Send,
+) -> Result<(String, usize)> {
     std::thread::scope(|scope| {
-        let (tx, rx) = std::sync::mpsc::sync_channel::<(u64, u64, File)>(0);
-        let worker =
-            std::thread::Builder::new().spawn_scoped(scope, move || -> Result<String> {
-                let mut digest = RamDigest::default();
-                for (offset, size, mut span) in rx {
-                    ensure!(
-                        offset == digest.bytes && span.metadata()?.len() == size,
-                        "RAM span mismatch"
-                    );
-                    if let (Some(file), Some(input)) = (&mut out, &mut reader) {
-                        ensure!(std::io::copy(&mut span, file)? == size, "short RAM copy");
-                        // Re-read the assembled output, not the input buffer.
-                        digest.consume(input.take(size), id)?;
-                    } else {
-                        digest.consume(span, id)?;
-                    }
-                    ensure!(digest.bytes == offset + size, "short RAM readback");
-                }
-                if let Some(file) = out {
-                    file.sync_all()?;
-                    ensure!(
-                        file.metadata()?.len() == expected,
-                        "unexpected RAM file length"
-                    );
-                }
-                digest.finish(expected)
-            })?;
+        let (tx, rx) = std::sync::mpsc::sync_channel(0);
+        let worker = std::thread::Builder::new().spawn_scoped(scope, move || consume(rx))?;
         let result = (|| -> Result<Option<usize>> {
             let mut count = 0;
             let mut offset = 0;
@@ -2778,6 +2840,78 @@ fn read_ram(
         let count = result?;
         Ok((hash?, count.context("RAM reader exited early")?))
     })
+}
+
+#[test]
+fn receiver_reference_joins_failed_reads_and_checks_boundaries() -> Result<()> {
+    use std::io::Seek;
+    let file = |data: &[u8]| -> Result<File> {
+        let mut f = tempfile::tempfile()?;
+        f.write_all(data)?;
+        f.rewind()?;
+        Ok(f)
+    };
+    // Three frames across two noncontiguous extents. The token spans
+    // the final buffer of the first file and the first of the next.
+    let scan = |first: &[u8], second: &[u8], token: &[u8]| {
+        read_spans(
+            &[(4096, 8), (0, 4)],
+            12,
+            |addr, _| file(if addr == 0 { second } else { first }),
+            |rx| hash_spans(rx, &[0, 4, 8], 4, token),
+        )
+    };
+    assert_eq!(
+        scan(b"abcdefgh", b"ijkl", b"defghij")?,
+        (format!("{:x}", Sha256::digest(b"abcdefghijkl")), 2)
+    );
+    assert!(scan(b"abcdefgh", b"ijkl", b"ijab").is_err());
+    assert!(scan(b"abcdefg", b"ijkl", b"abc").is_err());
+    assert!(scan(b"abcdefgh", b"ijklm", b"abc").is_err());
+    assert!(scan(b"abcdefgh", b"ijkl", b"").is_err());
+    for sizes in [
+        &[(0, 4)][..],
+        &[(0, 6), (8, 2)],
+        &[(0, 12)],
+        &[(0, 8), (8, 4)],
+    ] {
+        assert!(read_spans(
+            sizes,
+            12,
+            |_, size| file(&vec![1; size as usize]),
+            |rx| hash_spans(rx, &[0, 4], 4, &[1])
+        )
+        .is_err());
+    }
+    let interrupted = read_spans(
+        &[(0, 4), (4, 4)],
+        8,
+        |offset, _| {
+            ensure!(offset == 0, "lost QMP");
+            file(b"abcd")
+        },
+        |rx| hash_spans(rx, &[0, 4], 4, b"abc"),
+    );
+    assert_eq!(interrupted.unwrap_err().to_string(), "lost QMP");
+    let short = read_spans(
+        &[(0, 8)],
+        8,
+        |_, _| {
+            let mut f = file(b"abcdefgh")?;
+            f.seek(std::io::SeekFrom::Start(1))?;
+            Ok(f)
+        },
+        |rx| hash_spans(rx, &[0, 4], 4, b"abc"),
+    );
+    assert_eq!(
+        short
+            .unwrap_err()
+            .downcast_ref::<std::io::Error>()
+            .unwrap()
+            .kind(),
+        std::io::ErrorKind::UnexpectedEof
+    );
+    Ok(())
 }
 
 #[test]
@@ -3095,7 +3229,7 @@ fn export_guest(
         max_span = 2 << 20;
         let mut reference_scan = || -> Result<(String, u128)> {
             let begin = Instant::now();
-            let (hash, _) = read_ram(&extents, None, id.as_bytes(), 512 << 20, |val, size| {
+            let hash = receiver_reference(&extents, id.as_bytes(), |val, size| {
                 dump(src, val, size, &tmp)?;
                 let extent = File::open(&tmp)?;
                 fs::remove_file(&tmp)?;
