@@ -177,6 +177,7 @@ pub(super) fn receiver_services(profile: &str) -> Result<Vec<&'static str>> {
             | "seven-net20"
             | "seven-net20-guest36"
             | "seven-net20-guest56"
+            | "seven-net20-guest56-blk2"
             | "seven-net20-guest36-blk50"
             | "seven-net10-guest36"
             | "eight"
@@ -214,6 +215,7 @@ pub(in super::super::super) fn check_period(serial: &str, profile: &str) -> Resu
             | "seven-net20"
             | "seven-net20-guest36"
             | "seven-net20-guest56"
+            | "seven-net20-guest56-blk2"
             | "seven-net20-guest36-blk50"
             | "seven-net10-guest36"
     );
@@ -239,6 +241,8 @@ pub(in super::super::super) fn check_period(serial: &str, profile: &str) -> Resu
                     "seven-net20-guest36" | "seven-net20-guest36-blk50" | "seven-net10-guest36"
                 ) {
                     "56 3600/10000"
+                } else if profile == "seven-net20-guest56-blk2" {
+                    "56 5600/10000 secondary 2000/100000"
                 } else if profile == "seven-net20-guest56" {
                     "56 5600/10000 secondary 5000/100000"
                 } else if guest40 {
@@ -274,6 +278,10 @@ pub(in super::super::super) fn check_period(serial: &str, profile: &str) -> Resu
             let (share, name) = line.split_once(' ').context("missing receiver service")?;
             let expected = if io10 {
                 "100/10000"
+            } else if profile == "seven-net20-guest56-blk2"
+                && matches!(name, "block_pd" | "blk_virt" | "virtio_blk")
+            {
+                "2000/100000"
             } else if profile == "seven-net20-guest36-blk50"
                 && matches!(name, "block_pd" | "blk_virt" | "virtio_blk")
             {
@@ -281,9 +289,10 @@ pub(in super::super::super) fn check_period(serial: &str, profile: &str) -> Resu
             } else if matches!(name, "net_pd" | "net_virt") {
                 match profile {
                     "seven-net10-guest36" => "300/10000",
-                    "seven-net20-guest56" | "seven-net20-guest36" | "seven-net20-guest36-blk50" => {
-                        "600/20000"
-                    }
+                    "seven-net20-guest56"
+                    | "seven-net20-guest56-blk2"
+                    | "seven-net20-guest36"
+                    | "seven-net20-guest36-blk50" => "600/20000",
                     "seven-net20" => "200/20000",
                     _ => "1000/100000",
                 }
@@ -332,6 +341,7 @@ fn period_profile() -> Result<String> {
                 | "seven-net20"
                 | "seven-net20-guest36"
                 | "seven-net20-guest56"
+                | "seven-net20-guest56-blk2"
                 | "seven-net20-guest36-blk50"
                 | "seven-net10-guest36"
         ) || guest_clock::live(),
@@ -375,7 +385,9 @@ const SCHEDULE_OBJECTS: [(&str, u32); 4] = [
     ("vm_manager.elf", 2),
 ];
 pub(crate) fn receiver_records(dir: &Path, profile: &str) -> Result<Value> {
-    if profile == "seven-net20-guest56" {
+    if profile == "seven-net20-guest56-blk2" {
+        schedule_records(dir, "", [5600, 10000], 2000)
+    } else if profile == "seven-net20-guest56" {
         schedule_records(dir, "", [5600, 10000], 5000)
     } else {
         schedule_records(dir, "", [3600, 10000], 25000)
@@ -472,7 +484,7 @@ pub(super) fn build_receiver(run: &Run, execute: bool, version: u64) -> Result<S
                 && (profile == "seven-net20-guest36"
                     || (matches!(
                         profile.as_str(),
-                        "seven-net10-guest36" | "seven-net20-guest56"
+                        "seven-net10-guest36" | "seven-net20-guest56" | "seven-net20-guest56-blk2"
                     ) && mode == "serial"))
                 && guest_clock::live()
                 && std::env::var_os("AOS_LIVE_RUNNER_SHA256").is_some(),
@@ -508,6 +520,7 @@ pub(super) fn build_receiver(run: &Run, execute: bool, version: u64) -> Result<S
         profile.as_str(),
         "seven-net20-guest36"
             | "seven-net20-guest56"
+            | "seven-net20-guest56-blk2"
             | "seven-net20-guest36-blk50"
             | "seven-net10-guest36"
     ) {
@@ -3021,6 +3034,7 @@ pub(super) fn import_stopped(
                 | "seven-net20"
                 | "seven-net20-guest36"
                 | "seven-net20-guest56"
+                | "seven-net20-guest56-blk2"
                 | "seven-net20-guest36-blk50"
                 | "seven-net10-guest36"
         ) {
@@ -3033,6 +3047,7 @@ pub(super) fn import_stopped(
                     | "seven-net20"
                     | "seven-net20-guest36"
                     | "seven-net20-guest56"
+                    | "seven-net20-guest56-blk2"
                     | "seven-net20-guest36-blk50"
                     | "seven-net10-guest36"
             ) {
@@ -4025,6 +4040,22 @@ mod tests {
         assert!(check_period(&guest10, "seven-net20-guest36").is_ok());
         let guest56 = guest10.replace("56 3600/10000", "56 5600/10000 secondary 5000/100000");
         check_period(&guest56, "seven-net20-guest56").unwrap();
+        let profile = "seven-net20-guest56-blk2";
+        let mut boosted = guest56.replace("secondary 5000", "secondary 2000");
+        for name in ["block_pd", "blk_virt", "virtio_blk"] {
+            assert!(check_period(&boosted, profile).is_err());
+            boosted = boosted.replace(
+                &format!("1000/100000 {name}"),
+                &format!("2000/100000 {name}"),
+            );
+        }
+        check_period(&boosted, profile).unwrap();
+        assert!(check_period(&boosted, "seven-net20-guest56").is_err());
+        assert!(check_period(
+            &boosted.replace("secondary 2000", "secondary 5000"),
+            profile
+        )
+        .is_err());
         assert!(check_period(&guest10, "seven-net20-guest56").is_err());
         assert!(check_period(&guest56, "seven-net20-guest36").is_err());
         let net10 = guest10.replace("600/20000 net_", "300/10000 net_");

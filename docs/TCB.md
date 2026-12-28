@@ -753,6 +753,18 @@ but only host tests cover its configuration path in this variant.
 Less monitor time can delay boot, device service and shutdown.
 These tests establish no worst-case latency or hardware guarantee.
 
+The [seven-net20-guest56-blk2 receiver experiment](qualification/dec28/receiver-block2/README.md)
+reserves 2 ms per 100 ms each for virtio_blk, blk_virt and block_pd,
+and 2 ms per 100 ms for the secondary guest. Together these retain
+the 8% nominal share of the corresponding guest56 reservations.
+Root selects the three service budgets. Both guest schedulers use
+the revised secondary budget. The primary guest and monitor budgets,
+priorities and capability distribution stay unchanged. Only select
+this QEMU profile when the second slot is idle. No runtime admission
+check enforces this. A second guest could face substantial starvation
+and the new block service budgets may delay unrelated services.
+Serial readback assumes a trusted test controller and build host.
+
 The [live-100-share45 source experiment](qualification/dec28/source-share45/README.md)
 requires an explicit single-active-guest QEMU export configuration.
 It assigns 45 ms and 5 ms per 100 ms to the primary and secondary
