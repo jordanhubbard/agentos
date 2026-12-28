@@ -299,6 +299,12 @@ a device submission. A checkpoint can finish after acceptance.
 Run `make test-cm5-deadlines` for the
 [stopped process tests](../../docs/qualification/dec26/cm5-deadlines/).
 
+[Workers recheck credentials and policy on finish](../../docs/qualification/dec28/cm5-finish/)
+before a gateway can send the board its end command. The coordinator
+does not await a finish acknowledgement. A verified result cannot
+establish that a board shut down. Check worker exits and board logs
+independently, and fence an unconfirmed board before reuse.
+
 Workers exit after
 120 seconds without a request. Optional local checkpoints support manual
 restart. A partition can leave the old computation running. Use only

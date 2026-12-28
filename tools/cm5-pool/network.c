@@ -1246,8 +1246,22 @@ static int worker(int fd, struct sockaddr_in *addr) {
       drop(s);
       return 2;
     }
-    if (!msg[MAP])
+    if (!msg[MAP]) {
+#ifdef CM5_POOL_TEST
+      if (join_fault && !strcmp(join_fault, "pause-finish")) {
+        fprintf(stderr, "paused before finish after map %u\n", policy_map);
+        raise(SIGSTOP);
+      }
+#endif
+      // An idle TLS stream can outlive its grant. A finish frame can
+      // issue a board command even though no tile or reply follows.
+      require_current(s, "finish");
+#ifdef CM5_POOL_TEST
+      if (join_fault && !strcmp(join_fault, "pause-finish"))
+        fprintf(stderr, "accepted finish after map %u\n", policy_map);
+#endif
       break;
+    }
     const unsigned n = msg[LENGTH], has_input = msg[HEADER_WORDS + 1];
 #ifndef CM5_GATEWAY
     const unsigned stage = msg[HEADER_WORDS];
