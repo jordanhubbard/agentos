@@ -52,6 +52,8 @@ jobs:
         run: cargo test --workspace --exclude health-monitor --exclude log-aggregator --exclude agentos-pd
       - name: Replay serial receive checkpoints and paired trace deadlines
         run: make GUEST_OS=none qualification-trace-rx-adjacent-replay
+      - name: Check ring handoff and replay paired space checks
+        run: make GUEST_OS=none test-log-ring-host qualification-trace-pair-space-replay
 
   # ---------------------------------------------------------------------------
   # WASM agent example builds

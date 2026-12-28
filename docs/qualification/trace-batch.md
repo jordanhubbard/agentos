@@ -1,5 +1,13 @@
 # Serial IPC under pool exhaustion
 
+[Checking space once for two records](dec28/trace-pair-space/)
+met the direct cost limits on three paired boots. Two missed batch
+limits and the separate sustained RX boot missed direct limits.
+Keep the original writer. The host suite now exercises concurrent
+publication through loss counter wrap and 50,000 record pairs.
+Run `make GUEST_OS=none qualification-trace-pair-space-replay`
+to compare the archived images and exercise the candidate writer.
+
 The [eight serial RX boots](dec28/trace-rx-adjacent/) met the drain
 deadline. Only one met every cost limit. Replay the eight captures and
 two earlier deadline misses with
