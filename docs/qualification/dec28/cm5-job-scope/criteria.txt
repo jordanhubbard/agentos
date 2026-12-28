@@ -1,0 +1,1 @@
+One-use native worker grants must bind the TLS peer, job and epoch. Reject wrong-job, wrong-epoch and mismatched enrollment before opening a board. Preserve denial on missing policy, case-specific retries, six-board dispatch and single- and two-crash recovery. Retain v1/v2 Linux compatibility.

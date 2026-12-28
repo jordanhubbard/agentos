@@ -1,0 +1,4 @@
+CM5_STATE restored local 1 received 1
+{"started_epoch":"22222222222222222222222222222222"}
+worker rejected coordinator grant mismatch
+pool stopped at handshake(s, until)
