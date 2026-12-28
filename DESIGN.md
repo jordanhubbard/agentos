@@ -683,6 +683,13 @@ anonymous pipe. The parent authenticates the private copy of a request
 before dispatch. Each reply is bound to the same slot and transport
 number. The gateway requires a verified exchange before joining the TLS
 pool. Signatures leave synthetic inputs and results visible on the wire.
+In the [bound native admission profile](docs/qualification/dec28/cm5-native-bind/)
+each Linux gateway consumes a separate one-use grant tied to the job
+epoch, its worker identity and the coordinator certificate before
+connecting to its board. All six acknowledge the signed revocation
+policy for each map. Recovery requires fresh grants even for gateways
+with no remaining tiles. These checks run outside the seL4 boards.
+
 The [gateway loss test](docs/qualification/dec26/cm5-unacked/) cuts the
 trusted gateway after it verifies a native result and before it forwards
 that result to the coordinator. The scheduler may run the same pure tile

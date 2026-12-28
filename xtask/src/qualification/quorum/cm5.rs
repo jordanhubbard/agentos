@@ -16,10 +16,6 @@ fn started(epoch: &str) -> String {
     format!("cm5/{JOB}/start/{epoch}")
 }
 
-fn setup(store: &Cluster) -> Result<()> {
-    setup_workers(store, &[])
-}
-
 fn setup_workers(store: &Cluster, workers: &[String]) -> Result<()> {
     let admin = |args: &[&str]| output(store.ctl("root").args(args));
     for role in ["root", "alpha", "beta", "observer"] {
@@ -739,9 +735,122 @@ fn race(sync: bool) -> Result<()> {
     Ok(())
 }
 
+fn leaf_id(keys: &Path, name: &str) -> Result<String> {
+    use sha2::{Digest, Sha256};
+    let der = command("openssl")
+        .args(["x509", "-outform", "DER", "-in"])
+        .arg(keys.join(name).join("cert.pem"))
+        .output()?;
+    ensure!(der.status.success() && !der.stdout.is_empty());
+    Ok(format!("{:x}", Sha256::digest(der.stdout)))
+}
+
+fn native_store(run: &Run, keys: &Path, name: &str) -> Result<(Cluster, Vec<String>, Vec<String>)> {
+    use std::os::unix::fs::PermissionsExt;
+    let server = leaf_id(keys, "coordinator")?;
+    let roles: Vec<_> = (0..6).map(|i| format!("worker-{i}")).collect();
+    let mut principals = vec!["root", "controller", "alpha", "beta", "observer"];
+    let mut ids = Vec::new();
+    for role in &roles {
+        principals.push(role);
+        let id = leaf_id(keys, role)?;
+        ensure!(id != server && !ids.contains(&id));
+        let state = keys.join(format!("policy-{role}"));
+        fs::create_dir(&state)?;
+        fs::set_permissions(&state, fs::Permissions::from_mode(0o700))?;
+        for file in ["local.der", "received.der"] {
+            fs::copy(keys.join("live.der"), state.join(file))?;
+            fs::set_permissions(state.join(file), fs::Permissions::from_mode(0o600))?;
+        }
+        let marker = state.join("worker.quorum.v2");
+        fs::write(&marker, format!("{id}\n{server}\n"))?;
+        fs::set_permissions(marker, fs::Permissions::from_mode(0o600))?;
+        ids.push(id);
+    }
+    let store = Cluster::bootstrap(run, name, false, &principals)?;
+    setup_workers(&store, &ids)?;
+    Ok((store, ids, vec![server; 6]))
+}
+
+#[test]
+fn native_policy_recovery_replay() -> Result<()> {
+    let evidence =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/dec28/cm5-native-bind");
+    for (phase, epoch, maps) in [
+        ("single-cut", FIRST, 1),
+        ("single-resume", NEXT, 6),
+        ("cross-cut", FIRST, 1),
+        ("cross-recut", NEXT, 6),
+        ("cross-resume", LOST, 6),
+    ] {
+        let work = private_dir().tempdir()?;
+        let path = work.path();
+        ensure!(command("tar")
+            .arg("-xzf")
+            .arg(evidence.join(format!("{phase}.tar.gz")))
+            .arg("-C")
+            .arg(path)
+            .arg("root.log")
+            .args((0..6).map(|slot| format!("worker-{slot}.log")))
+            .status()?
+            .success());
+        check_native_policy(path, epoch, maps)?;
+        if phase == "cross-resume" {
+            ensure!(check_native_policy(path, NEXT, maps).is_err());
+            let mut idle = 0;
+            for slot in 0..6 {
+                let log = path.join(format!("worker-{slot}.log"));
+                let text = fs::read_to_string(&log)?;
+                if !text.lines().any(|line| line.starts_with("completed ")) {
+                    idle += 1;
+                    let ack = format!("CM5_POLICY applied 6 1 {slot}\n");
+                    fs::write(&log, text.replace(&ack, ""))?;
+                    ensure!(check_native_policy(path, epoch, maps).is_err());
+                    fs::write(log, text)?;
+                }
+            }
+            ensure!(idle == 5);
+            check_native_policy(path, epoch, maps)?;
+        }
+    }
+    Ok(())
+}
+
+fn check_native_policy(path: &Path, epoch: &str, maps: usize) -> Result<()> {
+    let coordinator = fs::read_to_string(path.join("root.log"))?;
+    ensure!(coordinator
+        .lines()
+        .filter(|s| s.starts_with("CM5_POLICY"))
+        .eq((1..=maps).map(|m| format!("CM5_POLICY ready {m} 1 6"))));
+    for slot in 0..6 {
+        let text = fs::read_to_string(path.join(format!("worker-{slot}.log")))?;
+        let mut lines = text.lines();
+        ensure!(
+            lines.next() == Some("CM5_STATE restored local 1 received 1")
+                && lines.next() == Some(format!("{{\"started_epoch\":\"{epoch}\"}}").as_str())
+        );
+        let mut current = 0;
+        for line in lines {
+            ensure!(!line.contains("started_epoch") && !line.starts_with("CM5_STATE"));
+            if line.starts_with("CM5_POLICY") {
+                current += 1;
+                ensure!(line == format!("CM5_POLICY applied {current} 1 {slot}"));
+            } else if line.starts_with("completed ") {
+                ensure!(
+                    current > 0 && line.starts_with(&format!("completed {slot} {current} ")),
+                    "tile outside current policy at slot {slot}"
+                );
+            }
+        }
+        ensure!(current == maps, "missing policy at slot {slot}");
+    }
+    Ok(())
+}
+
 #[test]
 #[ignore = "requires make qualification-cm5-native-quorum"]
 fn native_start() -> Result<()> {
+    use std::os::unix::net::UnixListener;
     let root = PathBuf::from(std::env::var("CM5_TEST_LAB")?);
     let keys = PathBuf::from(std::env::var("CM5_KEYS")?);
     let board = PathBuf::from(std::env::var("CM5_TEST_BOARD")?);
@@ -750,13 +859,8 @@ fn native_start() -> Result<()> {
         root,
         start: Instant::now(),
     };
-    let mut store = Cluster::bootstrap(
-        &run,
-        "cm5-native",
-        false,
-        &["root", "controller", "alpha", "beta", "observer"],
-    )?;
-    setup(&store)?;
+    let (mut store, ids, pins) = native_store(&run, &keys, "cm5-native")?;
+    let workers = issue_workers(&store, &ids, FIRST, &pins)?;
     let alpha = profile(&store, "alpha", FIRST, 0)?;
     let beta = profile(&store, "beta", FIRST, 1)?;
     let observer = profile(&store, "observer", FIRST, 2)?;
@@ -775,6 +879,7 @@ fn native_start() -> Result<()> {
                 .arg(&board)
                 .arg("normal")
                 .arg(permit.path())
+                .args(workers.iter().map(|p| p.path()))
                 .env("CM5_CRL", keys.join("live.der")),
             name,
         )
@@ -823,6 +928,9 @@ fn native_start() -> Result<()> {
     )?;
     ensure!(refusal.contains("permission denied"), "{refusal}");
     ensure!(read()?.is_empty());
+    ensure!(worker_starts(&store, &ids, FIRST)?
+        .iter()
+        .all(String::is_empty));
     let mut a = launch("alpha", &alpha)?;
     let mut b = launch("beta", &beta)?;
     let sa = a.finish_status(245)?;
@@ -842,7 +950,7 @@ fn native_start() -> Result<()> {
     ensure!(
         text.starts_with(&format!("{{\"started_epoch\":\"{FIRST}\"}}\n{{\"port\":"))
             && text.contains(&format!("{{\"checkpoint_job\":\"{JOB}\"}}"))
-            && path.join("job/members.quorum.v2").is_file()
+            && path.join("job/members.quorum.v3").is_file()
             && path.join("policy/crl.v2").is_file()
     );
     let job = path.join("job");
@@ -861,7 +969,43 @@ fn native_start() -> Result<()> {
             && result["tiles"] == 144
             && result["native_executions"] == 144
     );
+    let records = worker_race::start_records(&store, &ids)?;
+    check_native_policy(&path, FIRST, 6)?;
+    for (slot, permit) in workers.iter().enumerate() {
+        // Run the actual gateway against an empty listener. A stale
+        // permit must fail before board_start opens its first socket.
+        let socket = keys.join(format!("replay-{slot}"));
+        let listener = UnixListener::bind(&socket)?;
+        listener.set_nonblocking(true)?;
+        let name = format!("replay-{slot}");
+        let mut replay = run.launch(
+            command("./gateway")
+                .args(["worker", "127.0.0.1", "1"])
+                .arg(keys.join(format!("worker-{slot}")))
+                .args(["software", "-", &slot.to_string()])
+                .env("CM5_CRL", keys.join("live.der"))
+                .env("CM5_CRL_SYNC", "1")
+                .env("CM5_CRL_STATE", keys.join(format!("policy-worker-{slot}")))
+                .env("CM5_WORKER_PERMIT_DIR", permit.path())
+                .env("CM5_BOARD", &socket),
+            &name,
+        )?;
+        ensure!(replay.finish_status(15)?.code() == Some(2));
+        let denial = fs::read_to_string(run.dir.join(format!("{name}.log")))?;
+        ensure!(
+            denial.contains("worker start already consumed")
+                && !denial.contains("started_epoch")
+                && listener
+                    .accept()
+                    .is_err_and(|e| e.kind() == std::io::ErrorKind::WouldBlock)
+        );
+    }
     denied("reuse", launch("reuse", &alpha)?.finish_status(20)?)?;
+    ensure!(worker_race::start_records(&store, &ids)? == records);
+    println!(
+        "{}",
+        json!({"gateway_starts":6,"policy_acks":36,"spent_denials_before_board":6,"records_unchanged":true})
+    );
     ensure!(read()? == nonce);
     ensure!(
         output(
@@ -953,13 +1097,7 @@ fn native_restart() -> Result<()> {
         root,
         start: Instant::now(),
     };
-    let store = Cluster::bootstrap(
-        &run,
-        "cm5-restart",
-        false,
-        &["root", "controller", "alpha", "beta", "observer"],
-    )?;
-    setup(&store)?;
+    let (store, ids, pins) = native_store(&run, &keys, "cm5-restart")?;
     let first = profile(&store, "alpha", FIRST, 0)?;
     let next = profile(&store, "beta", NEXT, 1)?;
     let last = profile(&store, "beta", LOST, 2)?;
@@ -978,7 +1116,8 @@ fn native_restart() -> Result<()> {
     // teardown. Never infer fencing from a timeout or an epoch change.
     let launch = |name: &str,
                   previous: Option<(&str, u32)>,
-                  permit: &Path|
+                  permit: &Path,
+                  workers: &[tempfile::TempDir]|
      -> Result<std::process::ExitStatus> {
         let root = run.root.join(name);
         fs::create_dir(&root)?;
@@ -1009,6 +1148,8 @@ fn native_restart() -> Result<()> {
                 .arg(permit)
                 .env("CM5_RESTART_AFTER", &after);
         }
+        ensure!(workers.len() == 6);
+        cmd.args(workers.iter().map(|p| p.path()));
         let trial = Run {
             root,
             dir: run.dir.clone(),
@@ -1060,20 +1201,35 @@ fn native_restart() -> Result<()> {
         ensure!(token.len() == 32 && token.bytes().all(|c| c.is_ascii_hexdigit()));
         Ok(token)
     };
+    let mut workers = issue_workers(&store, &ids, FIRST, &pins)?;
+    let mut history = Vec::new();
+    let check_gateways = |name: &str, epoch: &str, maps: usize| -> Result<Vec<String>> {
+        check_native_policy(&run.root.join(name), epoch, maps)?;
+        let tokens = worker_starts(&store, &ids, epoch)?;
+        ensure!(tokens
+            .iter()
+            .all(|s| s.len() == 32 && s.bytes().all(|b| b.is_ascii_hexdigit())));
+        println!(
+            "{}",
+            json!({"phase":name,"gateway_starts":6,"policy_acks":6*maps})
+        );
+        Ok(tokens)
+    };
     issue(&format!("new-{FIRST}"))?;
     ensure!(
-        launch("cut", None, first.path())?.success(),
+        launch("cut", None, first.path(), &workers)?.success(),
         "cut launcher failed"
     );
     let cut: Value = serde_json::from_str(&log(&run, "cut")?)?;
     ensure!(cut == json!({"coordinator_killed":true,"boards_reaped":6,"workers_reaped":6}));
     let initial = check_start("cut", FIRST)?;
+    history.push((FIRST, check_gateways("cut", FIRST, cut_map)?));
     let saved = snapshot("cut")?;
     let tile =
         |map: usize, slot: usize| PathBuf::from(format!("job/map-{map}-offset-{}.tile", 96 * slot));
     ensure!(
         saved.len() == saved_count + 2
-            && saved.contains_key(Path::new("job/members.quorum.v2"))
+            && saved.contains_key(Path::new("job/members.quorum.v3"))
             && saved.contains_key(Path::new("policy/crl.v2"))
     );
     for m in 1..cut_map {
@@ -1116,19 +1272,27 @@ fn native_restart() -> Result<()> {
         replay("cut", "--saved", mask, count)?.success(),
         "missing signed result"
     );
-    denied("early", launch("early", Some(("cut", mask)), next.path())?)?;
+    denied(
+        "early",
+        launch("early", Some(("cut", mask)), next.path(), &workers)?,
+    )?;
     ensure!(nonce(NEXT)?.is_empty() && snapshot("early")? == saved);
+    ensure!(worker_starts(&store, &ids, NEXT)?
+        .iter()
+        .all(String::is_empty));
+    workers = issue_workers(&store, &ids, NEXT, &pins)?;
     issue(&format!("resume-{NEXT}"))?;
     let mut starts = vec![(FIRST, initial)];
     let mut epochs = vec!["cut"];
     let mut second = None;
     let (old, permit, epoch, saved, mask) = if let Some(n) = again {
         ensure!(
-            launch("recut", Some(("early", mask)), next.path())?.success(),
+            launch("recut", Some(("early", mask)), next.path(), &workers)?.success(),
             "second cut failed"
         );
         ensure!(serde_json::from_str::<Value>(&log(&run, "recut")?)? == cut);
         starts.push((NEXT, check_start("recut", NEXT)?));
+        history.push((NEXT, check_gateways("recut", NEXT, final_map)?));
         epochs.push("recut");
         let updated = snapshot("recut")?;
         let added = (final_map - cut_map) * 24 + n - count;
@@ -1153,9 +1317,13 @@ fn native_restart() -> Result<()> {
         );
         denied(
             "spent",
-            launch("spent", Some(("recut", bits)), next.path())?,
+            launch("spent", Some(("recut", bits)), next.path(), &workers)?,
         )?;
         ensure!(nonce(LOST)?.is_empty() && snapshot("spent")? == updated);
+        ensure!(worker_starts(&store, &ids, LOST)?
+            .iter()
+            .all(String::is_empty));
+        workers = issue_workers(&store, &ids, LOST, &pins)?;
         issue(&format!("resume-{LOST}"))?;
         second = Some(
             json!({"first_mask":format!("x{mask:06x}"), "first_saved":saved_count,
@@ -1168,10 +1336,11 @@ fn native_restart() -> Result<()> {
     let count = again.unwrap_or(count);
     let saved_count = (final_map - 1) * 24 + count;
     ensure!(
-        launch("resume", Some((old, mask)), permit)?.success(),
+        launch("resume", Some((old, mask)), permit, &workers)?.success(),
         "resume launcher failed"
     );
     starts.push((epoch, check_start("resume", epoch)?));
+    history.push((epoch, check_gateways("resume", epoch, 6)?));
     epochs.push("resume");
     let result: Value = serde_json::from_str(&log(&run, "resume")?)?;
     ensure!(
@@ -1207,9 +1376,18 @@ fn native_restart() -> Result<()> {
         mask ^ (1 << mask.trailing_zeros()) ^ (1 << mask.trailing_ones())
     };
     ensure!(replay("resume", "--resumed", wrong, count)?.code() == Some(1));
-    denied("reuse", launch("reuse", Some(("resume", mask)), permit)?)?;
+    denied(
+        "reuse",
+        launch("reuse", Some(("resume", mask)), permit, &workers)?,
+    )?;
     ensure!(snapshot("reuse")? == complete);
     let mut tokens = std::collections::BTreeSet::new();
+    for (id, saved) in history {
+        ensure!(worker_starts(&store, &ids, id)? == saved);
+        for value in saved {
+            ensure!(tokens.insert(value));
+        }
+    }
     for (id, token) in starts {
         ensure!(nonce(id)? == token && tokens.insert(token));
     }
