@@ -1940,6 +1940,12 @@ pub fn run(args: &TestArgs) -> anyhow::Result<()> {
                 "CHILD_SPAWN_TEST=7"
             } else if args.peer_pressure == Some(PeerPressure::Short) {
                 "CHILD_SPAWN_TEST=3"
+            } else if serial_rx_test() && trace_adjacent() {
+                if serial_rx_pressure() {
+                    "CHILD_SPAWN_TEST=16"
+                } else {
+                    "CHILD_SPAWN_TEST=15"
+                }
             } else if serial_rx_pressure() {
                 "CHILD_SPAWN_TEST=8"
             } else if serial_rx_test() {
@@ -7163,22 +7169,7 @@ fn check_child_spawn(
             );
         }
         if serial_rx_test() {
-            check_rx_pressure(&log, serial_rx_pressure())?;
-            anyhow::ensure!(
-                log.lines()
-                    .filter(|line| *line == "[child-spawn-parent] lab private serial page intact")
-                    .count()
-                    == 1,
-                "missing or duplicate serial transfer isolation evidence"
-            );
-            let phases = log.lines().filter_map(|line| {
-                line.strip_prefix("[child-spawn-parent] lab ")?
-                    .strip_suffix(" IRQ payload OK")
-            });
-            anyhow::ensure!(
-                phases.eq(["first", "second", "overflow", "recovery"]),
-                "missing, duplicate or unordered IRQ payload receipts"
-            );
+            check_rx_checkpoints(&log, serial_rx_pressure())?;
         }
         let costs = live_peer_costs(&log, trace_paired())?;
         if let Some(report) = trace_slices::live(&log, trace_slices::enabled())? {
@@ -7573,21 +7564,73 @@ fn trace_schedule(log: &str) -> anyhow::Result<()> {
 }
 
 fn serial_rx_test() -> bool {
-    matches!(std::env::var("AOS_TRACE_BATCH").as_deref(), Ok("4" | "5"))
+    matches!(
+        std::env::var("AOS_TRACE_BATCH").as_deref(),
+        Ok("4" | "5" | "9" | "10")
+    )
 }
 
 fn serial_rx_pressure() -> bool {
-    std::env::var("AOS_TRACE_BATCH").as_deref() == Ok("5")
+    matches!(std::env::var("AOS_TRACE_BATCH").as_deref(), Ok("5" | "10"))
 }
 
+// Anchor each receipt to its completed batch, before the next peer call.
+// Independent lists would accept a delayed overflow report or a TX probe
+// spliced into a different generation. Other PDs may log between records.
+fn check_rx_checkpoints(log: &str, pressure: bool) -> anyhow::Result<()> {
+    check_rx_pressure(log, pressure)?;
+    let mut events = log.lines().filter_map(|line| {
+        if let Some((kind, _)) = collector_records(line).next() {
+            return Some(kind);
+        }
+        line.trim_start()
+            .starts_with("[child-spawn-parent] lab ")
+            .then_some(line)
+    });
+    let mut index = 0;
+    for generation in 1..=100 {
+        anyhow::ensure!(
+            events.next() == Some("peer") && events.next() == Some("batch"),
+            "misplaced RX evidence at generation {generation}"
+        );
+        let phase = match generation {
+            40 => "first",
+            90 => "second",
+            95 => "overflow",
+            99 => "recovery",
+            _ => continue,
+        };
+        index += 1;
+        if pressure {
+            anyhow::ensure!(
+                events.next()
+                    == Some(format!("[child-spawn-parent] lab TX probe {index}").as_str()),
+                "wrong TX checkpoint at generation {generation}"
+            );
+        }
+        anyhow::ensure!(
+            events.next()
+                == Some(format!("[child-spawn-parent] lab {phase} IRQ payload OK").as_str()),
+            "wrong IRQ checkpoint at generation {generation}"
+        );
+    }
+    anyhow::ensure!(
+        events.next() == Some("[child-spawn-parent] lab private serial page intact")
+            && events.eq(pressure.then_some(RX_PRESSURE_RECEIPT)),
+        "missing, misplaced or conflicting serial isolation evidence"
+    );
+    Ok(())
+}
+
+const RX_PRESSURE_RECEIPT: &str =
+    "[child-spawn-parent] lab RX pressure 41608 bytes 1300 rejections 4 TX checkpoints verified";
+
 fn check_rx_pressure(log: &str, required: bool) -> anyhow::Result<()> {
-    const RECEIPT: &str =
-        "[child-spawn-parent] lab RX pressure 41608 bytes 1300 rejections 4 TX checkpoints verified";
     let reports = log
         .lines()
         .filter(|l| l.starts_with("[child-spawn-parent] lab RX pressure"));
     anyhow::ensure!(
-        reports.eq(required.then_some(RECEIPT)),
+        reports.eq(required.then_some(RX_PRESSURE_RECEIPT)),
         "missing, duplicate or unexpected RX pressure receipt"
     );
     let mut probes = log
@@ -7758,19 +7801,22 @@ fn check_native_tiles(log: &str) -> anyhow::Result<()> {
 fn trace_batch_enabled() -> bool {
     matches!(
         std::env::var("AOS_TRACE_BATCH").as_deref(),
-        Ok("1" | "2" | "3" | "4" | "5" | "6" | "7" | "8")
+        Ok("1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "10")
     )
 }
 
 fn trace_paired() -> bool {
     matches!(
         std::env::var("AOS_TRACE_BATCH").as_deref(),
-        Ok("2" | "3" | "4" | "5" | "6" | "7" | "8")
+        Ok("2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "10")
     )
 }
 
 fn trace_adjacent() -> bool {
-    std::env::var("AOS_TRACE_BATCH").as_deref() == Ok("3")
+    matches!(
+        std::env::var("AOS_TRACE_BATCH").as_deref(),
+        Ok("3" | "9" | "10")
+    )
 }
 
 fn trace_early() -> bool {
@@ -12439,6 +12485,43 @@ mod tests {
             format!("{log}native-stencil 6 944590\n"),
         ] {
             assert!(super::check_native_tiles(&bad).is_err());
+        }
+    }
+
+    #[test]
+    fn rx_checkpoints_must_follow_their_own_batch() {
+        use std::fmt::Write;
+        for pressure in [false, true] {
+            let mut log = String::new();
+            for i in 1..=100 {
+                writeln!(log, "{}\n{}", super::peer_record(i), super::batch_record(i)).unwrap();
+                let (probe, phase) = match i {
+                    40 => (1, "first"),
+                    90 => (2, "second"),
+                    95 => (3, "overflow"),
+                    99 => (4, "recovery"),
+                    _ => continue,
+                };
+                if pressure {
+                    writeln!(log, "[child-spawn-parent] lab TX probe {probe}").unwrap();
+                }
+                writeln!(log, "[child-spawn-parent] lab {phase} IRQ payload OK").unwrap();
+            }
+            writeln!(log, "[child-spawn-parent] lab private serial page intact").unwrap();
+            if pressure {
+                writeln!(log, "{}", super::RX_PRESSURE_RECEIPT).unwrap();
+            }
+            let valid = |s: &str| super::check_rx_checkpoints(s, pressure).is_ok();
+            assert!(valid(&log));
+            let first = "[child-spawn-parent] lab first IRQ payload OK\n";
+            let next = super::peer_record(42);
+            let delayed = log
+                .replace(first, "")
+                .replace(&next, &format!("{first}{next}"));
+            assert!(!valid(&delayed));
+            assert!(!valid(&log.replace(first, "")));
+            assert!(!valid(&format!("{log}{first}")));
+            assert!(!valid(&log.replace("page intact", "page intact extra")));
         }
     }
 

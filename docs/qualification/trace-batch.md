@@ -1,5 +1,11 @@
 # Serial IPC under pool exhaustion
 
+The [eight serial RX boots](dec28/trace-rx-adjacent/) met the drain
+deadline. Only one met every cost limit. Replay the eight captures and
+two earlier deadline misses with
+`make GUEST_OS=none qualification-trace-rx-adjacent-replay`.
+The live launcher also checks each IRQ against its expected batch.
+
 The [four-decision trials](dec28/trace-quad/) met the one-second
 deadline across 900 pairs. Neither four byte stores nor an aligned
 word store passed every cost limit. Keep the original requester.

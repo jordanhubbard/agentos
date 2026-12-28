@@ -147,12 +147,16 @@ fn read_receipt(dir: &Path, name: &str, status: u32) -> Result<String> {
 }
 
 pub(super) fn read_boot_log(dir: &Path, name: &str, status: u32) -> Result<String> {
-    use std::io::{BufRead, BufReader};
-
     ensure!(fs::read_to_string(dir.join(format!("{name}.rc")))? == format!("{status}\n"));
+    read_transcript(&dir.join(format!("{name}.log.gz")))
+}
+
+fn read_transcript(path: &Path) -> Result<String> {
+    use std::io::{BufRead, BufReader};
     // Each receipt is one compressed transcript. The read adapter can
     // consume bytes beyond its member, hiding appended failure records.
-    let mut input = BufReader::new(fs::File::open(dir.join(format!("{name}.log.gz")))?);
+    let mut input =
+        BufReader::new(fs::File::open(path).with_context(|| path.display().to_string())?);
     let mut raw = String::new();
     flate2::bufread::GzDecoder::new(&mut input)
         .take(8 * 1024 * 1024 + 1)
@@ -160,7 +164,8 @@ pub(super) fn read_boot_log(dir: &Path, name: &str, status: u32) -> Result<Strin
     ensure!(raw.len() <= 8 * 1024 * 1024);
     ensure!(
         input.fill_buf()?.is_empty(),
-        "trailing data after {name} log"
+        "trailing data after {}",
+        path.display()
     );
     Ok(raw)
 }
