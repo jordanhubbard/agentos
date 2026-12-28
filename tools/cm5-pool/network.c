@@ -770,9 +770,11 @@ static void progress(struct work_queue *q, unsigned i, const uint32_t *input,
                  need - header);
           checkpoint_save(s->h, output);
 #ifdef CM5_NATIVE_RESTART_TEST
-          // The first durable result is visible, but not yet credited.
+          // The selected durable result is visible, but not yet credited.
           const char *cut = getenv("CM5_KILL_AFTER_SAVE");
-          if (cut && !q->done && cut[0] == (char)('0' + generation) && !cut[1])
+          char marker[32];
+          snprintf(marker, sizeof(marker), "%u/%u", generation, q->done + 1);
+          if (cut && !strcmp(cut, marker))
             raise(SIGKILL);
 #endif
 #ifdef CM5_ARM_ROTATE

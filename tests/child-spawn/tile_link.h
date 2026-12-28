@@ -61,6 +61,9 @@ static void serve_tiles(void)
         read_request(&req);
         if (req.magic != AOS_LINK_MAGIC || req.sequence != sequence)
             goto reject;
+#ifdef CM5_AUTH
+        if (keys.mode == AOS_LINK_PARKED) goto reject;
+#endif
         if (!req.map && !req.offset && !req.count && history.map == AOS_LINK_MAPS) {
             if (!aos_link_input_valid(&req)) goto reject;
             begin_numeric_row(AOS_LINK_DONE);

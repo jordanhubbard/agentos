@@ -25,10 +25,29 @@ static pid_t board[N], worker[N], root;
 static char sock[N][108], port[8];
 static const char *keys;
 static int loss, unacked, requests, padding;
-static unsigned restored_slot = N;
-static unsigned cut_map = 1, prior_maps;
+static unsigned restored, cut_map = 1, cut_after = 1;
+// The queue compacts pending ranges in ascending offset order. A slot
+// with no range in the partial map starts on the next complete map.
+static unsigned pending_tile(unsigned slot) {
+  for (unsigned t = 0; t < TILES; ++t) {
+    if (restored & (1u << t))
+      continue;
+    if (!slot)
+      return t;
+    slot--;
+  }
+  return TILES;
+}
+static unsigned prefix_for(unsigned slot) {
+  return restored ? cut_map - 1 + (pending_tile(slot) == TILES) : 0;
+}
 static const char *resume_job;
 static int interrupt_job;
+#ifdef CM5_NATIVE_RESTART_TEST
+// The 5/12 scenario forces a real hole in the saved set. The board
+// executed offset 192, but the coordinator never received that reply.
+static int gap_case(void) { return cut_map == 5 && cut_after == 12; }
+#endif
 #define TEST(x)                                                                \
   do {                                                                         \
     if (!(x)) {                                                                \
@@ -72,6 +91,11 @@ static pid_t start(const char *log, char *const args[], int slot) {
     if (loss && slot == 2 &&
         setenv(unacked ? "CM5_CUT_GATEWAY" : "CM5_CUT_BOARD", "1", 1))
       _exit(125);
+#ifdef CM5_NATIVE_RESTART_TEST
+    if (interrupt_job && gap_case() && slot == 2 &&
+        setenv("CM5_CUT_GATEWAY", "1", 1))
+      _exit(125);
+#endif
 #ifdef CM5_AUTH
     if (slot >= 0)
       gateway_input(slot);
@@ -226,16 +250,17 @@ static void verify_before_overlap(void) {
 static void verify(void) {
   build_reference();
   unsigned seen[AOS_LINK_MAPS][TILES] = {0}, retries = 0;
-  if (restored_slot < N) {
+  if (restored) {
     for (unsigned m = 0; m < AOS_LINK_MAPS; m++) {
-      unsigned saved = m < prior_maps ? TILES : m == prior_maps;
+      unsigned saved = m + 1 < cut_map ? TILES : m + 1 == cut_map ? cut_after : 0;
       char record[96];
       snprintf(record, sizeof(record),
                "{\"resume\":%u,\"restored\":%u,\"pending\":%u}", m + 1,
                saved, TILES - saved);
       TEST(matches("root.log", record) == 1);
       for (unsigned t = 0; t < TILES; t++)
-        seen[m][t] = m < prior_maps || (m == prior_maps && t == restored_slot);
+        seen[m][t] = m + 1 < cut_map ||
+                     (m + 1 == cut_map && (restored & (1u << t)));
     }
   }
   unsigned credit[AOS_LINK_MAPS][N] = {0}, discarded = 0;
@@ -246,14 +271,16 @@ static void verify(void) {
   if (loss)
     TEST(matches("root.log", "lost 2 map 5 offset 192") == 1);
   for (unsigned i = 0; i < N; i++) {
+    unsigned prior_maps = prefix_for(i);
+    int parked = prior_maps == AOS_LINK_MAPS;
     char log[64], serial[64], done[64];
     snprintf(log, sizeof(log), "worker-%u.log", i);
     snprintf(serial, sizeof(serial), "board-%u.log", i);
     TEST(matches(serial, "agentOS boot complete") == 1);
     TEST(matches(serial, AOS_LINK_READY) == 1);
 #ifdef CM5_RANGE_PROBE
-    TEST(matches(serial, AOS_LINK_DENIED) == 4);
-    TEST(matches(log, "overlap denied") == (unsigned)!padding);
+    TEST(matches(serial, AOS_LINK_DENIED) == (parked ? 3u : 4u));
+    TEST(matches(log, "overlap denied") == (unsigned)(!padding && !parked));
     TEST(matches(log, "tile padding denied") == (unsigned)padding);
     TEST(matches(log, "end padding denied") == (unsigned)padding);
 #else
@@ -265,15 +292,17 @@ static void verify(void) {
 #ifdef CM5_AUTH
     TEST(matches(serial, "CM5_UNAUTHENTICATED") == 5u + loss);
     TEST(matches(log, "bad reply denied") == 1);
+    TEST(matches(log, "parked work denied") == (unsigned)parked);
+    TEST(matches(log, "parked finish denied") == (unsigned)parked);
     int early_end = prior_maps == AOS_LINK_MAPS - 1 && i == 5;
     TEST(matches(log, "early finish denied") == (unsigned)early_end);
     TEST(matches(log, "wrong initial map denied") ==
-         (prior_maps != 0 && !early_end));
+         (prior_maps != 0 && !early_end && !parked));
 #endif
     TEST(matches(serial, "ATTACH client=2 vmm_slot=2") == 1);
     TEST(matches(serial, "RX delivered from net_pd") == 1);
 #endif
-    TEST(matches(log, "replay denied") == 1);
+    TEST(matches(log, "replay denied") == (unsigned)!parked);
     if (requests) {
       char receipt[64];
       snprintf(receipt, sizeof(receipt), "header rejected slot %u", i);
@@ -333,8 +362,8 @@ static void verify(void) {
       TEST((maps[j] != 0) == (j >= prior_maps && (!dead || j < 4)));
     TEST(matches(serial, AOS_LINK_RESULT) == total);
     snprintf(done, sizeof(done), AOS_LINK_DONE "%u", total);
-    TEST(matches(serial, done) == (unsigned)!(dead || requests));
-    if (requests)
+    TEST(matches(serial, done) == (unsigned)!(dead || requests || parked));
+    if (requests || parked)
       TEST(!matches(serial, AOS_LINK_DONE));
 #ifdef CM5_NET_PROBE
     TEST(!dead);
@@ -387,7 +416,8 @@ static void coordinator(const char *grant) {
          !setenv("CM5_PERMIT_DIR", grant, 1));
   }
   if (interrupt_job) {
-    char map[] = {(char)('0' + cut_map), 0};
+    char map[32];
+    snprintf(map, sizeof(map), "%u/%u", cut_map, cut_after);
     TEST(!setenv("CM5_KILL_AFTER_SAVE", map, 1));
   }
   root = start("root.log", server, -1);
@@ -438,17 +468,17 @@ static void saved_tile(FILE *wire, unsigned seq, unsigned map, unsigned off,
   TEST(!memcmp(words, reference[map] + off, count * sizeof(*words)));
 }
 
-// The cut leaves other assignments in flight. Require complete signed
-// coverage of every prior map and the first durable result on this map.
-static void saved_prefix(unsigned slot) {
+// One outstanding request per worker. Its last signed response can be
+// in flight at the cut. Never count that response without a saved file.
+static void saved_prefix(unsigned mask) {
   unsigned seen[AOS_LINK_MAPS][TILES] = {0};
   build_reference();
   for (unsigned i = 0; i < N; i++) {
-    if (cut_map == 1 && i != slot)
+    if (cut_map == 1 && cut_after == 1 && !(mask & (1u << i)))
       continue;
     FILE *wire = capture_open(i);
     unsigned seq = 1;
-    if (cut_map > 1) {
+    {
       char path[64], line[256];
       snprintf(path, sizeof(path), "worker-%u.log", i);
       FILE *log = fopen(path, "r");
@@ -461,23 +491,42 @@ static void saved_prefix(unsigned slot) {
         TEST(sscanf(line, "completed %u %u %u %u %u%c", &worker, &map, &off,
                     &count, &retry, &end) == 6 && end == '\n' && worker == i &&
              !retry && map && map <= cut_map);
-        if (map == cut_map)
-          break;
         TEST(off < AOS_LINK_POINTS && !(off % AOS_LINK_WORDS) &&
              count == (off + AOS_LINK_WORDS > AOS_LINK_POINTS
                            ? AOS_LINK_POINTS - off : AOS_LINK_WORDS));
+        if (map == cut_map && !(mask & (1u << (off / AOS_LINK_WORDS))))
+          break;
         TEST(!seen[map - 1][off / AOS_LINK_WORDS]++);
         saved_tile(wire, seq++, map, off, count);
       }
       TEST(!ferror(log) && !fclose(log));
     }
-    if (i == slot)
-      saved_tile(wire, seq, cut_map, slot * AOS_LINK_WORDS, AOS_LINK_WORDS);
+    if (gap_case() && i == 2) {
+      TEST(!(mask & (1u << 2)));
+      TEST(matches("worker-2.log", "uncredited 2 5 192 96 0") == 1);
+      capture_tile(wire, seq, 5, 192, 96);
+      TEST(fgetc(wire) == EOF && feof(wire) && !ferror(wire));
+    }
     TEST(!fclose(wire));
   }
   for (unsigned m = 0; m + 1 < cut_map; m++)
     for (unsigned t = 0; t < TILES; t++)
       TEST(seen[m][t] == 1);
+  for (unsigned t = 0; t < TILES; ++t)
+    TEST(seen[cut_map - 1][t] == ((mask >> t) & 1u));
+}
+
+static unsigned saved_mask(const char *text) {
+  // The original captures name the slot of the sole durable tile.
+  if (strlen(text) == 1 && *text >= '0' && *text < '0' + N) {
+    TEST(cut_after == 1);
+    return 1u << (*text - '0');
+  }
+  TEST(strlen(text) == 7 && *text == 'x' &&
+       strspn(text + 1, "0123456789abcdef") == 6);
+  unsigned mask = strtoul(text + 1, NULL, 16);
+  TEST((unsigned)__builtin_popcount(mask) == cut_after);
+  return mask;
 }
 #endif
 
@@ -488,15 +537,20 @@ int main(int argc, char **argv) {
     TEST(strlen(map) == 1 && *map >= '1' && *map <= '0' + AOS_LINK_MAPS);
     cut_map = *map - '0';
   }
+  const char *after = getenv("CM5_RESTART_AFTER");
+  if (after) {
+    TEST(*after >= '1' && *after <= '9' && strlen(after) <= 2 &&
+         strspn(after, "0123456789") == strlen(after));
+    cut_after = strtoul(after, NULL, 10);
+    TEST(cut_after <= TILES);
+  }
   if (argc == 3 &&
       (!strcmp(argv[1], "--saved") || !strcmp(argv[1], "--resumed"))) {
-    TEST(strlen(argv[2]) == 1 && argv[2][0] >= '0' && argv[2][0] < '0' + N);
-    unsigned slot = argv[2][0] - '0';
+    unsigned mask = saved_mask(argv[2]);
     if (!strcmp(argv[1], "--saved")) {
-      saved_prefix(slot);
+      saved_prefix(mask);
     } else {
-      restored_slot = slot;
-      prior_maps = cut_map - 1;
+      restored = mask;
       verify();
     }
     return 0;
@@ -533,9 +587,7 @@ int main(int argc, char **argv) {
   if (argc == 7 && !strcmp(argv[3], "resume")) {
     grant = argv[4];
     resume_job = argv[5];
-    TEST(strlen(argv[6]) == 1 && argv[6][0] >= '0' && argv[6][0] < '0' + N);
-    restored_slot = argv[6][0] - '0';
-    prior_maps = cut_map - 1;
+    restored = saved_mask(argv[6]);
   }
 #endif
 #endif
@@ -655,7 +707,7 @@ int main(int argc, char **argv) {
     for (int j = 0; j < 3000 && !matches(serial, "CM5_BOOTSTRAP"); j++)
       usleep(10000);
     TEST(matches(serial, "CM5_BOOTSTRAP") == 1);
-    provision(i, serial, prior_maps);
+    provision(i, serial, prefix_for(i));
 #else
     for (int j = 0; j < 3000 && !matches(serial, AOS_LINK_READY); j++)
       usleep(10000);
@@ -708,6 +760,14 @@ int main(int argc, char **argv) {
 #ifdef CM5_NATIVE_RESTART_TEST
   if (interrupt_job) {
     int status;
+    if (gap_case()) {
+      TEST(waitpid(worker[2], &status, WUNTRACED) == worker[2]);
+      if (!WIFSTOPPED(status)) {
+        worker[2] = 0;
+        TEST(0);
+      }
+      TEST(WSTOPSIG(status) == SIGSTOP);
+    }
     TEST(waitpid(root, &status, 0) == root);
     root = 0;
     TEST(WIFSIGNALED(status) && WTERMSIG(status) == SIGKILL);
@@ -715,6 +775,8 @@ int main(int argc, char **argv) {
       TEST(!kill(worker[i], SIGKILL));
       TEST(waitpid(worker[i], &status, 0) == worker[i]);
       worker[i] = 0;
+      if (gap_case() && i == 2)
+        TEST(WIFSIGNALED(status) && WTERMSIG(status) == SIGKILL);
       TEST(!kill(board[i], SIGKILL));
       TEST(waitpid(board[i], &status, 0) == board[i]);
       board[i] = 0;
@@ -749,8 +811,8 @@ int main(int argc, char **argv) {
          "\"start_to_coordinator_exit_ms\":%lld,\"cut_to_coordinator_exit_ms\":"
          "%lld,"
          "\"passed\":true}\n",
-         argv[3], (AOS_LINK_MAPS - prior_maps) * TILES + unacked -
-                      (restored_slot < N), loss,
+         argv[3], AOS_LINK_MAPS * TILES + unacked -
+                      (restored ? (cut_map - 1) * TILES + cut_after : 0), loss,
 #ifdef CM5_NET_PROBE
          CM5_NET_PROBE,
 #endif

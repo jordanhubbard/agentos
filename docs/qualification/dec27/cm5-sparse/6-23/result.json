@@ -1,0 +1,1 @@
+{"cut":{"boards_reaped":6,"coordinator_killed":true,"workers_reaped":6},"early_denied":true,"fresh_public_keys":24,"map":6,"result":{"boards":6,"case":"resume","cut_to_coordinator_exit_ms":0,"native_executions":1,"passed":true,"retries":0,"start_to_coordinator_exit_ms":17322,"tiles":144},"reuse_denied":true,"saved_count":143,"saved_mask":"x7fffff"}

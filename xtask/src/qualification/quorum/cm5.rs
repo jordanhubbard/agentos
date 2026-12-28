@@ -592,7 +592,17 @@ fn native_restart() -> Result<()> {
         "invalid restart map"
     );
     let cut_map = map.parse::<usize>()?;
-    let saved_count = (cut_map - 1) * 24 + 1;
+    let after = match std::env::var("CM5_RESTART_AFTER") {
+        Ok(value) => value,
+        Err(std::env::VarError::NotPresent) => "1".to_owned(),
+        Err(e) => return Err(e.into()),
+    };
+    let count = after.parse::<usize>()?;
+    ensure!(
+        (1..=24).contains(&count) && count.to_string() == after,
+        "invalid saved tile count"
+    );
+    let saved_count = (cut_map - 1) * 24 + count;
     let root = PathBuf::from(std::env::var("CM5_TEST_LAB")?);
     let keys = PathBuf::from(std::env::var("CM5_KEYS")?);
     let board = PathBuf::from(std::env::var("CM5_TEST_BOARD")?);
@@ -623,39 +633,39 @@ fn native_restart() -> Result<()> {
     };
     // Move the same private directories only after wait has confirmed
     // teardown. Never infer fencing from a timeout or an epoch change.
-    let launch =
-        |name: &str, previous: Option<(&str, usize)>| -> Result<std::process::ExitStatus> {
-            let root = run.root.join(name);
-            fs::create_dir(&root)?;
-            let mut cmd = command("../run");
-            cmd.env("CM5_RESTART_MAP", &map);
-            cmd.arg(&keys)
-                .arg(&board)
-                .env("CM5_CRL", keys.join("live.der"));
-            if let Some((old, slot)) = previous {
-                for dir in ["job", "policy"] {
-                    fs::rename(run.root.join(old).join(dir), root.join(dir))?;
-                }
-                cmd.arg("resume")
-                    .arg(next.path())
-                    .arg(JOB)
-                    .arg(slot.to_string());
-            } else {
-                cmd.arg("interrupt").arg(first.path());
+    let launch = |name: &str, previous: Option<(&str, u32)>| -> Result<std::process::ExitStatus> {
+        let root = run.root.join(name);
+        fs::create_dir(&root)?;
+        let mut cmd = command("../run");
+        cmd.env("CM5_RESTART_MAP", &map)
+            .env("CM5_RESTART_AFTER", &after);
+        cmd.arg(&keys)
+            .arg(&board)
+            .env("CM5_CRL", keys.join("live.der"));
+        if let Some((old, mask)) = previous {
+            for dir in ["job", "policy"] {
+                fs::rename(run.root.join(old).join(dir), root.join(dir))?;
             }
-            let trial = Run {
-                root,
-                dir: run.dir.clone(),
-                start: run.start,
-            };
-            trial
-                .launch(&mut cmd, name)?
-                .finish_status(if matches!(name, "early" | "reuse") {
-                    20
-                } else {
-                    245
-                })
+            cmd.arg("resume")
+                .arg(next.path())
+                .arg(JOB)
+                .arg(format!("x{mask:06x}"));
+        } else {
+            cmd.arg("interrupt").arg(first.path());
+        }
+        let trial = Run {
+            root,
+            dir: run.dir.clone(),
+            start: run.start,
         };
+        trial
+            .launch(&mut cmd, name)?
+            .finish_status(if matches!(name, "early" | "reuse") {
+                20
+            } else {
+                245
+            })
+    };
     let snapshot = |name: &str| -> Result<std::collections::BTreeMap<PathBuf, Vec<u8>>> {
         let root = run.root.join(name);
         let mut files = std::collections::BTreeMap::new();
@@ -713,10 +723,11 @@ fn native_restart() -> Result<()> {
             "incomplete map {m}"
         );
     }
-    let slot = (0..6)
-        .find(|&s| saved.contains_key(&tile(cut_map, s)))
-        .context("missing first assignment")?;
-    let replay = |name: &str, mode: &str, slot: usize| -> Result<std::process::ExitStatus> {
+    let mask = (0..24)
+        .filter(|&s| saved.contains_key(&tile(cut_map, s)))
+        .fold(0u32, |bits, s| bits | (1 << s));
+    ensure!(mask.count_ones() as usize == count, "unexpected tile set");
+    let replay = |name: &str, mode: &str, bits: u32| -> Result<std::process::ExitStatus> {
         let trial = Run {
             root: run.root.join(name),
             dir: run.dir.clone(),
@@ -726,21 +737,22 @@ fn native_restart() -> Result<()> {
             .launch(
                 command("../run")
                     .env("CM5_RESTART_MAP", &map)
+                    .env("CM5_RESTART_AFTER", &after)
                     .arg(mode)
-                    .arg(slot.to_string()),
-                &format!("{name}-{slot}"),
+                    .arg(format!("x{bits:06x}")),
+                &format!("{name}-{bits:06x}"),
             )?
             .finish_status(15)
     };
     ensure!(
-        replay("cut", "--saved", slot)?.success(),
+        replay("cut", "--saved", mask)?.success(),
         "missing signed result"
     );
-    denied("early", launch("early", Some(("cut", slot)))?)?;
+    denied("early", launch("early", Some(("cut", mask)))?)?;
     ensure!(nonce(NEXT)?.is_empty() && snapshot("early")? == saved);
     issue(&format!("resume-{NEXT}"))?;
     ensure!(
-        launch("resume", Some(("early", slot)))?.success(),
+        launch("resume", Some(("early", mask)))?.success(),
         "resume launcher failed"
     );
     let resumed = check_start("resume", NEXT)?;
@@ -772,13 +784,18 @@ fn native_restart() -> Result<()> {
                 .is_some_and(|v| v.len() == 32 + 4 * if n == 23 { 95 } else { 96 }));
         }
     }
-    ensure!(replay("resume", "--resumed", slot)?.success());
-    ensure!(replay("resume", "--resumed", (slot + 1) % 6)?.code() == Some(1));
-    denied("reuse", launch("reuse", Some(("resume", slot)))?)?;
+    ensure!(replay("resume", "--resumed", mask)?.success());
+    let wrong = if count == 24 {
+        mask ^ 1
+    } else {
+        mask ^ (1 << mask.trailing_zeros()) ^ (1 << mask.trailing_ones())
+    };
+    ensure!(replay("resume", "--resumed", wrong)?.code() == Some(1));
+    denied("reuse", launch("reuse", Some(("resume", mask)))?)?;
     ensure!(snapshot("reuse")? == complete && nonce(FIRST)? == initial && nonce(NEXT)? == resumed);
     println!(
         "{}",
-        json!({"cut":cut,"map":cut_map,"saved_count":saved_count,"saved_offset":slot*96,"early_denied":true,"reuse_denied":true,"fresh_public_keys":public.len(),"result":result})
+        json!({"cut":cut,"map":cut_map,"saved_count":saved_count,"saved_mask":format!("x{mask:06x}"),"early_denied":true,"reuse_denied":true,"fresh_public_keys":public.len(),"result":result})
     );
     Ok(())
 }

@@ -58,9 +58,15 @@ static void generate_key(uint8_t seed[32], uint8_t pub[32]) {
 // This is the trusted launcher, prior to starting the worker. The board
 // receives a seed once via its private UART. Only public bytes go to disk.
 static void provision(unsigned i, const char *serial, unsigned prior) {
-  TEST(i < N && prior < AOS_LINK_MAPS);
-  struct aos_link_keys local = {.slot = i, .prior_maps = prior,
-                                .mode = prior ? AOS_LINK_RESUME : 0};
+  TEST(i < N && prior <= AOS_LINK_MAPS);
+  struct aos_link_keys local = {.slot = i};
+  if (prior == AOS_LINK_MAPS)
+    local.mode = AOS_LINK_PARKED;
+  else if (prior) {
+    local.prior_maps = prior;
+    local.mode = AOS_LINK_RESUME;
+  }
+  TEST(aos_link_boot_valid(&local));
   struct aos_link_keys *gateway = &launch_keys[i];
   *gateway = local;
   generate_key(local.seed, gateway->peer);
