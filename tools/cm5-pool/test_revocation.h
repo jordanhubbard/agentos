@@ -37,12 +37,14 @@ static void crl_case(const char *name, const char *initial,
   FILE *f = fopen(file, "r");
   ASSERT(f && fscanf(f, "{\"port\":%5[0-9]", port) == 1 && !fclose(f));
   int worker = !strcmp(name, "crl-worker");
+  int finish = !strncmp(name, "crl-sync-finish-", 16);
+  int deny_finish = finish && strcmp(update, "current");
   int accept = acceptance_test();
   int publish = !strncmp(name, "crl-publish-", 12);
   int resume = !strcmp(name, "crl-resume") || !strcmp(name, "crl-state-resume");
   int restore = !strcmp(name, "crl-restore") || !strcmp(name, "crl-local-live");
   int sync = !strncmp(name, "crl-sync-", 9);
-  int success = worker || resume || !strcmp(name, "crl-publish-refresh") ||
+  int success = worker || finish || resume || !strcmp(name, "crl-publish-refresh") ||
                 !strcmp(name, "crl-sync-valid") ||
                 !strcmp(name, "crl-sync-volatile") ||
                 !strcmp(name, "crl-sync-state-restart") ||
@@ -52,8 +54,8 @@ static void crl_case(const char *name, const char *initial,
                 !strcmp(name, "crl-refresh") ||
                 !strcmp(name, "crl-local-seed") || !strcmp(name, "crl-state-seed");
   unsigned slots[6];
-  slots[0] =
-      launch("0", "worker-0", "0", worker ? "paused-expiry" : NULL, shader);
+  const char *fault = worker ? "paused-expiry" : finish ? "pause-finish" : NULL;
+  slots[0] = launch("0", "worker-0", "0", fault, shader);
   int mixed = !strcmp(name, "crl-mixed") || !strcmp(name, "crl-sync-mixed");
   if (mixed || !strcmp(name, "crl-admission")) {
     expect(slots[0], 2);
@@ -63,17 +65,20 @@ static void crl_case(const char *name, const char *initial,
     goto passed;
   }
   wait_for("joined 0 after map 0");
-  if (!worker && !accept && !restore && !publish)
+  if (!worker && !finish && !accept && !restore && !publish)
     install_list(update);
   for (unsigned i = 1; i < 6; ++i) {
     char id[] = "worker-0";
     id[7] += i;
     slots[i] = launch(id + 7, id, id + 7, NULL, shader);
   }
-  if (worker || accept || restore || publish) {
-    pid_t pid = pids[worker ? slots[0] : server];
+  if (worker || finish || accept || restore || publish) {
+    pid_t pid = pids[worker || finish ? slots[0] : server];
     int status;
     ASSERT(waitpid(pid, &status, WUNTRACED) == pid && WIFSTOPPED(status));
+    if (finish)
+      ASSERT(occurrences("0", "paused before finish after map 9") == 1 &&
+             matches("\"verified\":true") == 9);
     if (publish) {
       unsigned prior = strcmp(name, "crl-publish-cpu") != 0;
       ASSERT(matches(prior ? "paused before map publication 2 tiles 6"
@@ -106,7 +111,13 @@ static void crl_case(const char *name, const char *initial,
     if (resume)
       ASSERT(matches("\"pending\":0") == 9);
     for (unsigned i = 0; i < 6; ++i)
-      expect(slots[i], worker && !i ? 2 : 0);
+      expect(slots[i], (worker || deny_finish) && !i ? 2 : 0);
+    if (finish) {
+      ASSERT(occurrences("0", "revocation policy denied before finish") ==
+             (unsigned)deny_finish);
+      ASSERT(occurrences("0", "accepted finish after map 9") ==
+             (unsigned)!deny_finish);
+    }
     ASSERT(matches("\"verified\":true") == 9 &&
            matches("\"retries\":1,") == (unsigned)worker);
     if (worker)
@@ -367,6 +378,9 @@ static void test_external_state(void) {
 }
 
 static void test_revocation(void) {
+  crl_case("crl-sync-finish-valid", "current", "current");
+  crl_case("crl-sync-finish-revoked", "current", "local");
+  crl_case("crl-sync-finish-missing", "current", "missing");
   crl_case("crl-publish-cpu", "current", "revoked");
   crl_case("crl-publish-compute", "current", "revoked");
   job_path("publication");

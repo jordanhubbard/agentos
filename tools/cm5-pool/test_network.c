@@ -114,9 +114,11 @@ static unsigned launch(const char *label, const char *id, const char *slot,
     if (!strncmp(scenario, "crl-", 4) && strcmp(scenario, "crl-downgrade") &&
         !(slot && !strcmp(scenario, "crl-mixed"))) {
       char list[4096];
-      const char *source = slot || !strcmp(scenario, "crl-worker")
+      int rotate_worker = !strcmp(scenario, "crl-worker") ||
+                          !strncmp(scenario, "crl-sync-finish-", 16);
+      const char *source = slot || rotate_worker
                                ? "current.der" : "live.der";
-      if (slot && !strcmp(slot, "0") && !strcmp(scenario, "crl-worker"))
+      if (slot && !strcmp(slot, "0") && rotate_worker)
         source = "live.der";
       if (slot && !strcmp(scenario, "crl-sync-state-local"))
         source = "revoked.der";
