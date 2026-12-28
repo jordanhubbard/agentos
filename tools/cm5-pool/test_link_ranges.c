@@ -82,7 +82,65 @@ static void check_results(void) {
   assert(!aos_link_stencil_matches(&req, &rep));
 }
 
+static void reject_stencil(struct aos_link_history *h, struct aos_link_request r) {
+  struct aos_link_history saved = *h;
+  assert(!aos_link_stencil_admit(h, &r));
+  assert(!memcmp(h, &saved, sizeof(saved)));
+}
+
+static void check_stencil(void) {
+  enum { N = AOS_LINK_POINTS };
+  uint32_t prev[N], next[N];
+  for (unsigned i = 0; i < N; ++i)
+    prev[i] = (i * 73 + i / 11) % 251;
+  struct aos_link_history h = {0};
+  struct aos_link_request r = {.count = AOS_LINK_WORDS};
+  reject_stencil(&h, r);
+  r.map = UINT32_MAX;
+  reject_stencil(&h, r);
+  for (unsigned m = 1; m <= AOS_LINK_MAPS; ++m) {
+    // Compute the entire map independently. Start with its short tail
+    // to exercise wraparound and rejected transitions with old history.
+    for (unsigned end = N; end;) {
+      unsigned off = (end - 1) / AOS_LINK_WORDS * AOS_LINK_WORDS;
+      r = (struct aos_link_request){.map = m, .offset = off, .count = end - off};
+      for (unsigned j = off; j < end; ++j) {
+        unsigned l = prev[(j + N - 1) % N], c = prev[j], u = prev[(j + 1) % N];
+        r.input[j - off] = l + 256 * c + 65536 * u;
+        next[j] = (l + 2 * c + u) / 4;
+      }
+      for (unsigned j = 0; j < r.count; ++j) {
+        for (unsigned b = 0; b < 32; b += 8) {
+          r.input[j] ^= 1u << b;
+          reject_stencil(&h, r);
+          r.input[j] ^= 1u << b;
+        }
+      }
+      struct aos_link_request short_tile = r;
+      short_tile.input[--short_tile.count] = 0;
+      reject_stencil(&h, short_tile);
+      struct aos_link_request shifted = r;
+      shifted.offset = UINT32_MAX;
+      reject_stencil(&h, shifted);
+      shifted.offset = off ? off - 1 : off + 1;
+      assert(aos_link_stencil_words(m, shifted.offset, r.count, shifted.input));
+      reject_stencil(&h, shifted);
+      if (r.count < AOS_LINK_WORDS) {
+        r.input[r.count] = 1;
+        reject_stencil(&h, r);
+        r.input[r.count] = 0;
+      }
+      assert(aos_link_stencil_admit(&h, &r));
+      reject_stencil(&h, r);
+      end = off;
+    }
+    assert(h.map == m && h.used == AOS_LINK_RANGES);
+    memcpy(prev, next, sizeof(prev));
+  }
+}
+
 int main(void) {
+  check_stencil();
   check_results();
   check_padding();
   for (unsigned prior = 0; prior <= UINT8_MAX; ++prior) {
@@ -92,7 +150,11 @@ int main(void) {
     assert(aos_link_boot_valid(&keys) == (prior && prior < AOS_LINK_MAPS));
     keys.mode = AOS_LINK_PARKED;
     assert(aos_link_boot_valid(&keys) == !prior);
+    keys.mode = AOS_LINK_STENCIL;
+    assert(aos_link_boot_valid(&keys) == (prior < AOS_LINK_MAPS));
     keys.slot = 6;
+    assert(!aos_link_boot_valid(&keys));
+    keys.mode = AOS_LINK_PARKED;
     assert(!aos_link_boot_valid(&keys));
     keys.mode = AOS_LINK_RESUME;
     assert(!aos_link_boot_valid(&keys));

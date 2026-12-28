@@ -1,0 +1,12 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.06s
+     Running unittests src/lib.rs (_build/cargo/debug/deps/xtask-4fe18c41f489513a)
+
+running 1 test
+{"incomplete_launches_denied":24}
+{"gateway_starts":6,"policy_acks":36,"records_unchanged":true,"spent_denials_before_board":6}
+test cmd_test::qualification::quorum::cm5::native_start has been running for over 60 seconds
+{"consumed_retry_denials":6,"enrollment_mismatch_unspent":true,"pin_denials_before_board":6,"welcome_without_board_contact":true,"wrong_epoch_denied":true,"wrong_job_denied":true}
+{"minority_denied":true,"observer_denied":true,"result":{"boards":6,"case":"normal","cut_to_coordinator_exit_ms":0,"native_executions":144,"passed":true,"retries":0,"start_to_coordinator_exit_ms":30410,"tiles":144},"reuse_denied":true,"winner":"alpha"}
+test cmd_test::qualification::quorum::cm5::native_start ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 691 filtered out; finished in 78.94s

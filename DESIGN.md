@@ -728,8 +728,13 @@ each map into 23 tiles of 96 words and one of 95. Only a complete
 tile matching the [periodic stencil](docs/qualification/dec28/cm5-exact/)
 can reach the board through its work request path. The Linux fleet
 uses the same check with its own map size. Both reconstruct the halo
-from the initial sequence even on retry or restart. The board's
-generic link ABI is unchanged.
+from the initial sequence even on retry or restart. On a v3 launch
+the trusted host also selects [fixed stencil admission](docs/qualification/dec28/cm5-board-scope/)
+through the board's private bootstrap. The seL4 parent reconstructs
+the complete tile before changing its range history or starting a child.
+Even a gateway with a valid signing key cannot substitute a shifted
+range or different packed samples in this mode. A compromised gateway
+can still withhold work or duplicate an allowed tile across boards.
 
 On Ethernet the gateway [checks every result byte](docs/qualification/dec28/cm5-signed-value/)
 against its private tile before forwarding. A wrong value closes that

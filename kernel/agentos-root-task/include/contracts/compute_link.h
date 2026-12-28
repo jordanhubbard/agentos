@@ -124,7 +124,10 @@ static inline int aos_link_stencil_matches(const struct aos_link_request *req,
  * the final map, so END still requires an actual accepted request. */
 /* A parked parent authenticates refusal probes only. It cannot execute
  * work, consume the final map or report completion. */
-enum { AOS_LINK_RESUME = 0x5243, AOS_LINK_PARKED = 0x5043 };
+/* The trusted launcher selects the fixed workload before any Ethernet
+ * traffic. Older receivers reject this mode. It includes fresh boots
+ * and restores with a completed prefix. */
+enum { AOS_LINK_RESUME = 0x5243, AOS_LINK_PARKED = 0x5043, AOS_LINK_STENCIL = 0x5343 };
 struct aos_link_keys {
     uint8_t slot, prior_maps;
     uint16_t mode;
@@ -133,8 +136,43 @@ struct aos_link_keys {
 static inline int aos_link_boot_valid(const struct aos_link_keys *keys)
 {
     if (keys->slot >= 6 || keys->prior_maps >= AOS_LINK_MAPS) return 0;
+    if (keys->mode == AOS_LINK_STENCIL) return 1;
     if (keys->mode == AOS_LINK_PARKED) return !keys->prior_maps;
     return keys->mode == (keys->prior_maps ? AOS_LINK_RESUME : 0);
+}
+
+/* Reconstruct a periodic tile from the initial condition, independent
+ * of work done on other boards. Shrink one halo per previous step. */
+static inline int aos_link_stencil_words(uint32_t map, uint32_t offset,
+                                         uint32_t count, uint32_t *words)
+{
+    if (!map || map > AOS_LINK_MAPS || !count || count > AOS_LINK_WORDS ||
+        offset > AOS_LINK_POINTS - count) return 0;
+    uint8_t window[AOS_LINK_WORDS + 2 * AOS_LINK_MAPS];
+    unsigned width = count + 2 * map;
+    for (unsigned j = 0; j < width; ++j) {
+        unsigned i = (offset + AOS_LINK_POINTS - map + j) % AOS_LINK_POINTS;
+        window[j] = (i * 73u + i / 11u) % 251u;
+    }
+    for (; width > count + 2; width -= 2)
+        for (unsigned j = 0; j < width - 2; ++j)
+            window[j] = (window[j] + 2 * window[j + 1] + window[j + 2]) / 4;
+    for (unsigned j = 0; j < count; ++j)
+        words[j] = window[j] | (window[j + 1] << 8) | (window[j + 2] << 16);
+    return 1;
+}
+
+static inline int aos_link_stencil_admit(struct aos_link_history *history,
+                                        const struct aos_link_request *req)
+{
+    uint32_t words[AOS_LINK_WORDS];
+    if (req->offset >= AOS_LINK_POINTS || req->offset % AOS_LINK_WORDS) return 0;
+    unsigned left = AOS_LINK_POINTS - req->offset;
+    if (req->count != (left < AOS_LINK_WORDS ? left : AOS_LINK_WORDS) ||
+        !aos_link_stencil_words(req->map, req->offset, req->count, words)) return 0;
+    for (unsigned i = 0; i < req->count; ++i)
+        if (req->input[i] != words[i]) return 0;
+    return aos_link_admit(history, req);
 }
 enum { AOS_SIGN_REQUEST = 0x31513543, AOS_SIGN_RESPONSE = 0x31523543 };
 struct aos_signed_request {

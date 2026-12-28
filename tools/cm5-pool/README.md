@@ -896,6 +896,18 @@ Run `make test-cm5-link-ranges` for the interval oracle and
 `make qualification-cm5-parent-ranges-replay` for the
 [signed captures](../../docs/qualification/dec26/cm5-parent-ranges/).
 
+For bound v3 launches the private 68-byte bootstrap uses
+`AOS_LINK_STENCIL` for both new and resumed workers. A parked board
+still accepts no work. The [board admission test](../../docs/qualification/dec28/cm5-board-scope/)
+injects six signed requests that would pass the generic range checks.
+Run `make GUEST_OS=none qualification-cm5-native-quorum CM5_LAB="$(mktemp -d)"`
+with the quorum prerequisites, or replay the captures with
+`make GUEST_OS=none qualification-cm5-board-scope-replay`.
+Upgrade the launcher, gateway and board image together. Refresh program
+pins, fence prior work and issue fresh grants. Older parents reject the
+new mode. A bound gateway refuses legacy working credentials. Keep the
+generic signed test image path and its keys isolated from bound jobs.
+
 The [padding case](../../docs/qualification/dec26/cm5-padding/) uses
 the same four-denial budget. It substitutes a one-point tile with a
 nonzero unused input word for the invalid offset, and a malformed end

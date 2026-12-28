@@ -1,0 +1,1 @@
+failed line 52: !memcmp(&p.body, body, n) && link_valid(peers.gateway, &p, sizeof(p) - 64, p.signature)

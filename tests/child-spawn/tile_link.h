@@ -72,9 +72,13 @@ static void serve_tiles(void)
             link_reply(&req, AOS_LINK_END);
             return;
         }
-        if (sequence > AOS_CHILD_GENERATIONS - AOS_TILE_PROBES ||
-            !aos_link_admit(&history, &req))
-            goto reject;
+        if (sequence > AOS_CHILD_GENERATIONS - AOS_TILE_PROBES) goto reject;
+#ifdef CM5_AUTH
+        if (keys.mode == AOS_LINK_STENCIL) {
+            if (!aos_link_stencil_admit(&history, &req)) goto reject;
+        } else
+#endif
+        if (!aos_link_admit(&history, &req)) goto reject;
         tile.offset = req.offset;
         tile.count = req.count;
         for (unsigned i = 0; i < req.count; ++i)

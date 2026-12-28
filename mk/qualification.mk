@@ -2006,6 +2006,30 @@ test-cm5-link-ranges:
 		tools/cm5-pool/test_link_ranges.c -o "$(BUILD_TMP_DIR)/test-link-ranges"
 	timeout -k 2 15 "$(BUILD_TMP_DIR)/test-link-ranges"
 
+.PHONY: qualification-cm5-board-scope-replay
+qualification-cm5-board-scope-replay: test-cm5-link-ranges
+	@set -eu; work=$$(mktemp -d); trap 'rm -rf -- "$$work"' EXIT; \
+	evidence=docs/qualification/dec28/cm5-board-scope; \
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -DCM5_RANGE_PROBE -DCM5_ETHERNET -DCM5_AUTH \
+		-DCM5_STENCIL_PROBE -DCM5_NATIVE_RESTART_TEST -DCM5_NATIVE_LIMIT_TEST -idirafter kernel/agentos-root-task/include \
+		tools/cm5-pool/test_native_pool.c -lcrypto -o "$$work/run"; \
+	for phase in dispatch limits cut resume parked; do \
+		mkdir "$$work/$$phase"; tar -xzf "$$evidence/$$phase.tar.gz" -C "$$work/$$phase"; \
+	done; \
+	(cd "$$work/dispatch"; timeout -k 2 15 ../run --verify-bound normal); \
+	(cd "$$work/limits"; timeout -k 2 15 ../run --verify-exact); \
+	export CM5_RESTART_MAP=5 CM5_RESTART_AFTER=24; \
+	(cd "$$work/cut"; timeout -k 2 15 ../run --barrier xffffff); \
+	(cd "$$work/resume"; timeout -k 2 15 ../run --resumed xffffff); \
+	(cd "$$work/parked"; CM5_RESTART_MAP=6 CM5_RESTART_AFTER=23 timeout -k 2 15 ../run --resumed xbfffff); \
+	mkdir "$$work/pilot"; tar -xzf "$$evidence/pilot/resume.tar.gz" -C "$$work/pilot"; \
+	(cd "$$work/pilot"; rc=0; timeout -k 2 15 ../run --resumed xffffff 2>denial || rc=$$?; \
+		test "$$rc" = 1; grep -F 'memcmp(&p.body, body, n)' denial); \
+	tar -xzf docs/qualification/dec28/cm5-native-bind/dispatch.tar.gz -C "$$work"; \
+	cd "$$work"; rc=0; timeout -k 2 15 ./run --verify-bound normal 2>denial || rc=$$?; \
+	test "$$rc" = 1; grep -F 'memcmp(&p.body, &admissible' denial; \
+	echo 'Verified scoped board denials and recovery. Legacy challenges rejected.'
+
 .PHONY: qualification-cm5-native-bind-replay
 qualification-cm5-native-bind-replay:
 	@set -eu; work=$$(mktemp -d); trap 'rm -rf -- "$$work"' EXIT; \
@@ -2259,7 +2283,7 @@ test-cm5-native-pool:
 		for slot in 0 1 2 3 4 5; do echo "$${digest%% *}"; done >worker-pins; \
 	fi
 	$(CC) -std=c11 -O2 -Wall -Wextra -Werror $(if $(CM5_ETHERNET),-DCM5_ETHERNET) -idirafter kernel/agentos-root-task/include \
-		$(if $(CM5_NET_PROBE),-DCM5_NET_PROBE=$(CM5_NET_PROBE)) $(if $(CM5_AUTH),-DCM5_AUTH -DCM5_RANGE_PROBE) $(if $(cm5_recovery_test),-DCM5_NATIVE_RESTART_TEST) $(cm5_limit_flags) tools/cm5-pool/test_native_pool.c $(if $(CM5_AUTH),-lcrypto) -o "$(CM5_NATIVE_OUT)/run"
+		$(if $(CM5_NET_PROBE),-DCM5_NET_PROBE=$(CM5_NET_PROBE)) $(if $(CM5_AUTH),-DCM5_AUTH -DCM5_RANGE_PROBE) $(if $(CM5_NATIVE_QUORUM),-DCM5_STENCIL_PROBE) $(if $(cm5_recovery_test),-DCM5_NATIVE_RESTART_TEST) $(cm5_limit_flags) tools/cm5-pool/test_native_pool.c $(if $(CM5_AUTH),-lcrypto) -o "$(CM5_NATIVE_OUT)/run"
 	@set -eu; cd "$(CM5_NATIVE_OUT)"; umask 077; keys=$$(mktemp -d /tmp/cm5-native.XXXXXXXX); \
 	trap 'rm -rf -- "$$keys"' EXIT; \
 	openssl req -x509 -newkey ed25519 -nodes -days 1 -subj /CN=pool-test \

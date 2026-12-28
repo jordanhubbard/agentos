@@ -3785,9 +3785,15 @@ local launcher to reap every old process before admission, the issuer
 to renew all seven grants and the host to preserve checkpoint files.
 Local process exit establishes no fencing guarantee for a remote node.
 No additional mapping, device access or capability is granted. History
-is local to the board and boot. A valid disjoint request can still
-supply arbitrary packed samples. The coordinator checks the result
-against the intended workload.
+is local to the board and boot. Generic diagnostic sessions permit
+arbitrary packed samples in a valid disjoint range. For v3 jobs the
+trusted launcher provisions [AOS_LINK_STENCIL](qualification/dec28/cm5-board-scope/)
+on each working board through the private UART. This requires the
+matching parent, launcher and gateway. The parent checks the periodic
+input and exact partition on its private copy before recording the
+interval. The coordinator still checks the result against the intended
+workload. A malicious launcher can select diagnostic mode or supply
+an incorrect prefix. No remote attestation is provided.
 
 The [Ethernet fixture](qualification/dec26/cm5-ethernet/) uses
 CHILD_SPAWN_TEST=14. Only net_pd receives IRQ 64, NIC registers and

@@ -300,6 +300,7 @@ static void limit_line(FILE *f, const char *expected) {
 }
 
 static void verify_limits(int exact) {
+  build_reference();
   if (exact) {
     TEST(matches("root.log", "CM5_LIMIT mutated ") == 1);
     TEST(matches("root.log", "CM5_LIMIT mutated word 95 value 15640157\n") == 1);
@@ -941,7 +942,7 @@ int main(int argc, char **argv) {
     for (int j = 0; j < 3000 && !matches(serial, "CM5_BOOTSTRAP"); j++)
       usleep(10000);
     TEST(matches(serial, "CM5_BOOTSTRAP") == 1);
-    provision(i, serial, prefix_for(i));
+    provision(i, serial, prefix_for(i), worker_grants != NULL);
 #else
     for (int j = 0; j < 3000 && !matches(serial, AOS_LINK_READY); j++)
       usleep(10000);
