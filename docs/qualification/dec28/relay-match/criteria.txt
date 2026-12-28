@@ -1,0 +1,8 @@
+#603. Correlate a reply to one of the first three authorized gateway
+requests by ICMP identifier and sequence, excluding unrelated and malformed
+traffic. Keep the three-ping probe, publication checks, timing gates and
+original evidence. Do not emit payloads or flow identifiers. Reject
+missing, repeated and contradictory evidence before withdrawal. Require
+the original console verdict. Replay the six earlier trials and cut.
+Run fresh QEMU transfers for both withdrawal orders with private quorum,
+record each outcome separately including deadline misses and cleanup.
