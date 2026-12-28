@@ -1,0 +1,13 @@
+ef17b96350a18d1e29d37a686d91d2a045279b78
+ ec86afdcd662b5976d11d4994acf1b11a2979882 vendor/microkit (ec86afd)
+ e60776acc31097ca063806c257f07a3ec05eacf8 vendor/sel4 (e60776a)
+rustc 1.98.0 (88d9e12ae 2026-08-18)
+clang version 23.0.0git (https://github.com/llvm/llvm-project.git f6e4e71fcdbff98cb060f87695c75f00b43bf918)
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+etcd Version: 3.5.16
+0312798655f885e41e7f88984ae753c3f989096ee1adbf0462f0539de9425656  Cargo.lock
+3575ef0bad7c9158f1afb96418fcd7b4ee40ea25a3ea73aca64aa2e249c70024  kernel/agentos-root-task/src/main.c
+6e04d8ab1b08616c29bd143947061474820a1f9e50140d2a8a0c146ce933f1cb  kernel/agentos-root-task/Makefile
+edf1b436f3753c5cbee443dde14d652b697ef12ffe3b9c9f6b5290d0730d592f  xtask/src/qualification/handoff/checkpoint.rs
+c8fc46097860566d1e04f466ab04e59081f657e95be183f57b8cc38fbc46528d  xtask/src/qualification/receiver_series.rs

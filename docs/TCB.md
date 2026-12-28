@@ -763,6 +763,15 @@ unchanged. Admit this contract explicitly before launch. A receiver
 with this profile cannot promise a previously contracted 40% guest
 share. Shorter periods may increase refill overhead.
 
+The [source block period trial](qualification/dec27/source-block50/)
+keeps the Arm QEMU v7 source's block_pd, virtio_blk and blk_virt at
+1% each. The optional live-50 setting replenishes each for 500 µs
+every 50 ms. The live-100 control uses 1 ms every 100 ms. Both use
+the same queue ownership, device capabilities and fencing protocol.
+Shorter replenishment intervals may reduce time spent waiting for a
+refill but increase scheduling overhead. Root serial and replay check
+configured reservations. Neither proves a latency bound.
+
 The [source refill trial](qualification/dec27/source-refills/) uses
 the AArch64 QEMU v7 exporter with 56 extra guest scheduling context
 refills. It expands the guest context from 128 to 1024 bytes. Both

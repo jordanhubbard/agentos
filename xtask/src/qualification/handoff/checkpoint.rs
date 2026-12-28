@@ -152,6 +152,7 @@ pub(super) enum SourceBlock {
     LiveSplit35,
     LiveVcpu50,
     Live250,
+    Live50,
 }
 
 impl SourceBlock {
@@ -163,6 +164,7 @@ impl SourceBlock {
             Self::LiveSplit35 => "GUEST_SOURCE_BLOCK_TEST=split35",
             Self::LiveVcpu50 => "GUEST_SOURCE_BLOCK_TEST=vcpu50",
             Self::Live250 => "GUEST_SOURCE_BLOCK_TEST=250",
+            Self::Live50 => "GUEST_SOURCE_BLOCK_TEST=50",
         }
     }
     fn label(self) -> &'static str {
@@ -174,6 +176,7 @@ impl SourceBlock {
             Self::LiveSplit35 => "live-100-split35",
             Self::LiveVcpu50 => "live-100-vcpu50",
             Self::Live250 => "live-250",
+            Self::Live50 => "live-50",
         }
     }
 }
@@ -188,6 +191,7 @@ pub(in super::super) fn source_services<'a>(
             Some("1000/100000")
         }
         "live-250" => Some("2500/250000"),
+        "live-50" => Some("500/50000"),
         _ => bail!("unknown source period"),
     };
     let split = profile == "live-100-split35";
@@ -512,7 +516,7 @@ pub(super) fn copy_plan(suite: Suite, run_writer: bool, custody: bool) -> Result
     }
     let source_block = match std::env::var_os("AOS_FP_SOURCE_PERIOD").as_deref() {
         None => SourceBlock::Default,
-        Some(x) if (x == "live-100" || x == "live-250" || x == "live-100-refill" || x=="live-100-split35" || x=="live-100-vcpu50") && guest_clock::live()
+        Some(x) if (x == "live-50" || x == "live-100" || x == "live-250" || x == "live-100-refill" || x=="live-100-split35" || x=="live-100-vcpu50") && guest_clock::live()
             && online_v7 && !custody && storage.as_deref() == Some("transfer")
             && (std::env::var_os("AOS_REMOTE_LANES").is_some()
                 || (x == "live-100"
@@ -527,6 +531,7 @@ pub(super) fn copy_plan(suite: Suite, run_writer: bool, custody: bool) -> Result
                 if x == "live-100-refill" { SourceBlock::LiveRefill }
                 else if x=="live-100-split35" {SourceBlock::LiveSplit35}
                 else if x=="live-100-vcpu50" {SourceBlock::LiveVcpu50}
+                else if x=="live-50" {SourceBlock::Live50}
                 else if x == "live-100" { SourceBlock::Live100 } else { SourceBlock::Live250 }
         },
         Some(x) if x == "block" && online_v7 && !custody
@@ -535,7 +540,7 @@ pub(super) fn copy_plan(suite: Suite, run_writer: bool, custody: bool) -> Result
             && std::env::var_os("AOS_FP_BACKOFF").is_none()
             && std::env::var("AOS_RECEIVER_PERIOD").as_deref() == Ok("seven")
             && std::env::var("AOS_RECEIVER_IPC").as_deref() == Ok("1") => SourceBlock::Busy,
-        _ => bail!("AOS_FP_SOURCE_PERIOD requires block on the busy trial or a live-100/live-250/live-100-refill/live-100-split35/live-100-vcpu50 reserved drain transfer"),
+        _ => bail!("AOS_FP_SOURCE_PERIOD requires block on the busy trial or a live-50/live-100/live-250/live-100-refill/live-100-split35/live-100-vcpu50 reserved drain transfer"),
     };
     if let Some(flag) = std::env::var_os("AOS_LIVE_HOLD") {
         ensure!(
@@ -544,6 +549,7 @@ pub(super) fn copy_plan(suite: Suite, run_writer: bool, custody: bool) -> Result
                     source_block,
                     SourceBlock::Live100
                         | SourceBlock::Live250
+                        | SourceBlock::Live50
                         | SourceBlock::LiveRefill
                         | SourceBlock::LiveSplit35
                         | SourceBlock::LiveVcpu50
@@ -3447,7 +3453,11 @@ pub(in super::super) fn verify_replacement(
 
 #[test]
 fn live_source_period_requires_exact_bindings() -> Result<()> {
-    for (mode, share) in [("live-250", "2500/250000"), ("live-100", "1000/100000")] {
+    for (mode, share) in [
+        ("live-250", "2500/250000"),
+        ("live-100", "1000/100000"),
+        ("live-50", "500/50000"),
+    ] {
         let log = ["block_pd", "virtio_blk", "blk_virt"]
             .map(|name| format!("[rt] source {share} {name}\r\n"))
             .join("");
@@ -3465,6 +3475,10 @@ fn live_source_period_requires_exact_bindings() -> Result<()> {
             assert!(source_services(&bad, mode).is_err());
         }
         assert!(source_services(&log, "default").is_err());
+        if mode == "live-50" {
+            assert!(source_services(&log, "live-100").is_err());
+            assert!(source_services(&log.replacen(share, "1000/100000", 1), mode).is_err());
+        }
         if mode == "live-100" {
             let monitor = "[rt] export monitor 15000/100000\n";
             let guest = "[rt] export guest extra refills 56 35000/100000\n";

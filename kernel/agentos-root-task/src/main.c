@@ -3806,6 +3806,8 @@ void root_task_main(const seL4_BootInfo *bi)
 #endif
 #if defined(AGENTOS_SOURCE_BLOCK_TEST) && AGENTOS_SOURCE_BLOCK_TEST == 250
     enum { service_budget = 2500, service_period = 250000 };
+#elif defined(AGENTOS_SOURCE_BLOCK_TEST) && AGENTOS_SOURCE_BLOCK_TEST == 50
+    enum { service_budget = 500, service_period = 50000 };
 #elif defined(AGENTOS_RECEIVER_IO10)
     enum { service_budget = 100, service_period = 10000 };
 #else
@@ -3838,6 +3840,8 @@ void root_task_main(const seL4_BootInfo *bi)
             for (unsigned j = 0; j < bound; j++) {
 #if defined(AGENTOS_SOURCE_BLOCK_TEST) && AGENTOS_SOURCE_BLOCK_TEST == 250
                 const char *prefix = "[rt] source 2500/250000 ";
+#elif defined(AGENTOS_SOURCE_BLOCK_TEST) && AGENTOS_SOURCE_BLOCK_TEST == 50
+                const char *prefix = "[rt] source 500/50000 ";
 #elif defined(AGENTOS_SOURCE_BLOCK_TEST)
                 const char *prefix = "[rt] source 1000/100000 ";
 #elif defined(AGENTOS_RECEIVER_IO10)
