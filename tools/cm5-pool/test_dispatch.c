@@ -47,8 +47,9 @@ enum { STEPS = sizeof(steps) / sizeof(steps[0]) };
 
 int main(int argc, char **argv) {
   bool timed = argc == 4 && !strcmp(argv[3], "timed");
+  bool fleet = timed && !strcmp(argv[1], "fleet") && !strcmp(argv[2], "0");
   CHECK((argc == 3 || timed) &&
-        (!strcmp(argv[1], "arm") || !strcmp(argv[1], "mixed")));
+        (fleet || !strcmp(argv[1], "arm") || !strcmp(argv[1], "mixed")));
   bool late = !strcmp(argv[2], "late");
   CHECK(late || (strlen(argv[2]) == 1 && strchr("012", argv[2][0])));
   unsigned lost = late ? 2 : argv[2][0] - '0'; // slot with no credit
@@ -56,11 +57,16 @@ int main(int argc, char **argv) {
   bool seen[TILES] = {false}, retry = false, credited = false;
   unsigned counts[WORKERS] = {0};
   for (unsigned slot = 0; slot <= WORKERS; ++slot) {
-    snprintf(file, sizeof(file), "%u.log", slot);
+    if (fleet) {
+      const char *names[] = {"arm0", "x86-1", "arm2", "x86-3",
+                             "arm4", "x86-5", "coordinator"};
+      snprintf(file, sizeof(file), "%s.log", names[slot]);
+    } else
+      snprintf(file, sizeof(file), "%u.log", slot);
     row = 0;
     FILE *f = fopen(file, "r");
     CHECK(f);
-    unsigned probes = 0, expected = slot ? 1 : (mixed ? 3 : 2);
+    unsigned probes = 0, expected = (slot || fleet) ? 1 : (mixed ? 3 : 2);
     unsigned step = 0;
     unsigned long long last = 0;
     bool stopped = false, expired = false, discarded = false;
@@ -127,9 +133,13 @@ int main(int argc, char **argv) {
         CHECK(expired && !stopped && !discarded);
         CHECK(!strcmp(line, "discarded late tile"));
         discarded = true;
+      } else if (fleet && slot == WORKERS && prefix(line, "{\"backend\":")) {
+        CHECK(!stopped && credited &&
+              !strcmp(line, "{\"backend\":\"software\",\"maps\":2,\"status\":0}"));
+        stopped = true;
       } else if (prefix(line, "CM5_EXIT") ||
                  prefix(line, "CM5_WAIT_BOARD_LOSS")) {
-        CHECK(!stopped);
+        CHECK(!stopped && (!fleet || slot < WORKERS));
         bool held = !late && lost == 2 && slot == 2;
         CHECK(discarded == (late && slot == 2));
         CHECK(!strcmp(line, held ? "CM5_WAIT_BOARD_LOSS" : "CM5_EXIT 0"));

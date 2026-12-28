@@ -5,6 +5,20 @@ use sha2::{Digest, Sha256};
 use std::net::{Shutdown, TcpStream};
 use std::os::unix::fs::PermissionsExt;
 
+#[derive(Clone, Copy, PartialEq)]
+enum Scenario {
+    Race,
+    Fleet,
+    Vulkan,
+    MissingIcd,
+}
+
+impl Scenario {
+    fn vulkan(self) -> bool {
+        matches!(self, Self::Vulkan | Self::MissingIcd)
+    }
+}
+
 fn image(
     run: &Run,
     keys: &Path,
@@ -12,12 +26,14 @@ fn image(
     id: &str,
     root: &Path,
     slot: usize,
-    arm: bool,
+    scenario: Scenario,
 ) -> Result<()> {
+    let arm = scenario != Scenario::Race && slot % 2 == 0;
     let tree = root.join("tree");
     let mut files = Vec::new();
     for dir in [
         "dev",
+        "sys",
         "proc",
         "keys",
         "state",
@@ -59,6 +75,17 @@ fn image(
         add(&keys.join("current.der"), file)?;
         fs::set_permissions(tree.join(file), fs::Permissions::from_mode(0o600))?;
     }
+    if scenario.vulkan() {
+        add(&run.root.join("field.spv"), "mandelbrot.spv")?;
+        let icd = std::env::var(if arm {
+            "CM5_FLEET_ARM_ICD"
+        } else {
+            "CM5_FLEET_X86_ICD"
+        })?;
+        if scenario != Scenario::MissingIcd || slot != 2 {
+            add(Path::new(&icd), "lvp_icd.json")?;
+        }
+    }
     if arm {
         add(Path::new(&std::env::var("CM5_ARM_CTL")?), "permit/etcdctl")?;
         let libs = PathBuf::from(std::env::var("CM5_FLEET_LIBS")?);
@@ -72,6 +99,15 @@ fn image(
     } else {
         add(&permit.join("etcdctl"), "permit/etcdctl")?;
         let mut libs = std::collections::BTreeSet::new();
+        if scenario.vulkan() {
+            let dir = PathBuf::from(std::env::var("CM5_FLEET_X86_LIBS")?);
+            for name in std::env::var("CM5_FLEET_X86_DEPS")?.split_whitespace() {
+                let dst = format!("lib/x86_64-linux-gnu/{name}");
+                if libs.insert(dst.clone()) {
+                    add(&dir.join(name), &dst)?;
+                }
+            }
+        }
         for bin in ["pool", "permit/etcdctl"] {
             let list = output(command("ldd").arg(tree.join(bin)))?;
             for lib in list.split_whitespace().filter(|s| s.starts_with('/')) {
@@ -145,7 +181,7 @@ fn port(run: &Run) -> Result<u16> {
     bail!("no coordinator port")
 }
 
-fn cpu(keys: &Path, slot: Option<usize>, port: u16) -> Command {
+fn participant(keys: &Path, slot: Option<usize>, port: u16, shader: &str) -> Command {
     let mut cmd = command("./race-pool");
     let role = slot.map_or("coordinator".into(), |i| format!("worker-{i}"));
     cmd.env("CM5_CRL_SYNC", "1")
@@ -160,7 +196,7 @@ fn cpu(keys: &Path, slot: Option<usize>, port: u16) -> Command {
             &port.to_string(),
         ])
         .arg(keys.join(role))
-        .args(["software", "-"]);
+        .args(["software", shader]);
     if let Some(i) = slot {
         cmd.arg(i.to_string());
     }
@@ -170,16 +206,32 @@ fn cpu(keys: &Path, slot: Option<usize>, port: u16) -> Command {
 #[test]
 #[ignore = "requires make qualification-cm5-worker-race"]
 fn two_kernels() -> Result<()> {
-    exercise(false)
+    exercise(Scenario::Race)
 }
 
 #[test]
 #[ignore = "requires make qualification-cm5-worker-fleet"]
 fn mixed_fleet() -> Result<()> {
-    exercise(true)
+    exercise(Scenario::Fleet)
 }
 
-fn exercise(fleet: bool) -> Result<()> {
+#[test]
+#[ignore = "requires make qualification-cm5-fleet-vulkan"]
+fn mixed_vulkan() -> Result<()> {
+    exercise(Scenario::Vulkan)
+}
+
+#[test]
+#[ignore = "requires make qualification-cm5-fleet-no-icd"]
+fn missing_icd() -> Result<()> {
+    exercise(Scenario::MissingIcd)
+}
+
+fn exercise(scenario: Scenario) -> Result<()> {
+    let fleet = scenario != Scenario::Race;
+    let vulkan = scenario.vulkan();
+    let denied = scenario == Scenario::MissingIcd;
+    let maps: usize = if vulkan { 2 } else { 6 };
     let keys = PathBuf::from(std::env::var("CM5_KEYS")?);
     let kernel = fs::canonicalize(std::env::var("CM5_RACE_KERNEL")?)?;
     let root = PathBuf::from(std::env::var("CM5_TEST_LAB")?);
@@ -209,7 +261,7 @@ fn exercise(fleet: bool) -> Result<()> {
     let permits = worker_grants(&store, &ids, FIRST)?;
     // Let the Make credential trap also cover a killed test process.
     let private = private_dir().tempdir_in(&keys)?;
-    let mut cmd = cpu(&keys, None, 0);
+    let mut cmd = participant(&keys, None, 0, if vulkan { "field.spv" } else { "-" });
     let mut pins = String::new();
     for (i, id) in ids.iter().enumerate() {
         let arm = fleet && i % 2 == 0;
@@ -220,7 +272,7 @@ fn exercise(fleet: bool) -> Result<()> {
             id,
             &private.path().join(i.to_string()),
             i,
-            arm,
+            scenario,
         )?;
         let bin = run
             .root
@@ -285,7 +337,7 @@ fn exercise(fleet: bool) -> Result<()> {
                     "-smp",
                     "4",
                     "-m",
-                    if arm { "1024M" } else { "512M" },
+                    "1024M",
                     "-kernel",
                 ])
                 .arg(boot)
@@ -372,7 +424,10 @@ fn exercise(fleet: bool) -> Result<()> {
     }
     let mut peers = Vec::new();
     for i in ids.len()..6 {
-        peers.push(run.launch(&mut cpu(&keys, Some(i), addr), &format!("worker-{i}"))?);
+        peers.push(run.launch(
+            &mut participant(&keys, Some(i), addr, "-"),
+            &format!("worker-{i}"),
+        )?);
     }
     for guest in &mut guests {
         guest.finish(45)?;
@@ -380,7 +435,11 @@ fn exercise(fleet: bool) -> Result<()> {
     for peer in &mut peers {
         peer.finish(10)?;
     }
-    owner.finish(10)?;
+    if denied {
+        ensure!(owner.finish_status(10)?.code() == Some(2));
+    } else {
+        owner.finish(10)?;
+    }
     let mut wins = 0;
     let mut boots = std::collections::BTreeSet::new();
     for (i, (label, contact)) in labels.iter().copied().zip(contacts).enumerate() {
@@ -395,12 +454,34 @@ fn exercise(fleet: bool) -> Result<()> {
             .context("boot")?;
         ensure!(id.len() == 36 && boots.insert(id.to_owned()));
         ensure!(text.contains("CM5_STATE restored local 17 received 17"));
-        if contacted {
+        if denied {
+            ensure!(
+                text.lines().any(|l| l == "CM5_EXIT 2")
+                    && text.contains(&format!("\"started_epoch\":\"{FIRST}\""))
+                    && !text.contains("CM5_POLICY")
+                    && !text.contains("CM5_DISPATCH")
+            );
+            if slot == 2 {
+                ensure!(
+                    !contacted
+                        && text.contains("compute rejected (vkCreateInstance")
+                        && text.contains("pool stopped at worker_ready")
+                        && !text.contains("CM5_SHADER_READY")
+                );
+            } else {
+                ensure!(
+                    contacted
+                        && text.contains("CM5_SHADER_READY 65535")
+                        && text.contains(&format!("worker {slot} lost request stream after map 0"))
+                );
+                wins += 1;
+            }
+        } else if contacted {
             ensure!(
                 text.lines().any(|l| l == "CM5_EXIT 0")
                     && text.contains(&format!("\"started_epoch\":\"{FIRST}\""))
-                    && text.matches("CM5_POLICY applied ").count() == 6
-                    && (1..=6).all(|m| text
+                    && text.matches("CM5_POLICY applied ").count() == maps
+                    && (1..=maps).all(|m| text
                         .lines()
                         .any(|l| l == format!("CM5_POLICY applied {m} 17 {slot}")))
             );
@@ -421,7 +502,7 @@ fn exercise(fleet: bool) -> Result<()> {
         );
     }
     ensure!(
-        wins == ids.len()
+        wins == ids.len() - usize::from(denied)
             && worker_starts(&store, &ids, FIRST)?
                 .iter()
                 .all(|s| s.len() == 32)
@@ -436,27 +517,69 @@ fn exercise(fleet: bool) -> Result<()> {
         ensure!(record["kvs"][0]["version"] == 1);
     }
     let text = log(&run, "coordinator")?;
+    if denied {
+        ensure!(
+            text.lines()
+                .any(|line| line == "initial admission denied live=5 rejected=0 map=0")
+                && !text.contains("joined 2 ")
+                && !text.contains("CM5_POLICY")
+                && !text.contains("\"map\"")
+                && !text.contains("\"field\"")
+        );
+        println!(
+            "{}",
+            json!({"starts":6,"key_version":1,"contacts":wins,"missing_icd":2,"maps":0,"denied":true})
+        );
+        return Ok(());
+    }
     let results: Vec<Value> = text
         .lines()
         .filter_map(|s| serde_json::from_str::<Value>(s).ok())
         .collect();
-    let steps: Vec<_> = results.iter().filter(|v| v.get("step").is_some()).collect();
-    ensure!(
-        (0..6).all(|slot| text
-            .lines()
-            .filter(|l| *l == format!("joined {slot} after map 0"))
-            .count()
-            == 1)
-            && steps.len() == 6
-            && steps
-                .iter()
-                .enumerate()
-                .all(|(i, v)| v["step"] == i + 1 && v["points"] == 32771 && v["verified"] == true)
-            && steps[5]["sum"] == 4031247
-    );
+
+    ensure!((0..6).all(|slot| text
+        .lines()
+        .filter(|l| *l == format!("joined {slot} after map 0"))
+        .count()
+        == 1));
+    if vulkan {
+        let fields: Vec<_> = results
+            .iter()
+            .filter(|v| v.get("field").is_some())
+            .collect();
+        ensure!(
+            fields.len() == 2
+                && fields[0]["stage"] == "cpu"
+                && fields[1]["stage"] == "compute"
+                && fields.iter().all(|v| v["field"] == "mandelbrot"
+                    && v["pixels"] == 196608
+                    && v["capped"] == 44979
+                    && v["errors"] == 0
+                    && v["verified"] == true)
+        );
+        let receipt = output(
+            Command::new(run.root.join("check-dispatch"))
+                .current_dir(&run.dir)
+                .args(["fleet", "0", "timed"]),
+        )?;
+        ensure!(
+            serde_json::from_str::<Value>(&receipt)?
+                == json!({"dispatches":24,"credited":24,"matched":true})
+        );
+        println!("{receipt}");
+    } else {
+        let steps: Vec<_> = results.iter().filter(|v| v.get("step").is_some()).collect();
+        ensure!(
+            steps.len() == 6
+                && steps.iter().enumerate().all(|(i, v)| v["step"] == i + 1
+                    && v["points"] == 32771
+                    && v["verified"] == true)
+                && steps[5]["sum"] == 4031247
+        );
+    }
     let rows: Vec<_> = results.iter().filter(|v| v.get("map").is_some()).collect();
     ensure!(
-        rows.len() == 6
+        rows.len() == maps
             && rows.iter().enumerate().all(|(i, v)| v["map"] == i + 1
                 && v["tiles"] == 24
                 && v["retries"] == 0
@@ -467,7 +590,7 @@ fn exercise(fleet: bool) -> Result<()> {
     );
     println!(
         "{}",
-        json!({"boots":boots.len(),"admitted":wins,"verified":6,"retries":0,"key_version":1,"guest_tiles":rows.iter().map(|v|&v["completed"]).collect::<Vec<_>>()})
+        json!({"boots":boots.len(),"admitted":wins,"verified":maps,"retries":0,"key_version":1,"guest_tiles":rows.iter().map(|v|&v["completed"]).collect::<Vec<_>>()})
     );
     Ok(())
 }

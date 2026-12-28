@@ -1071,10 +1071,11 @@ jobs:
           fi
           echo "All Rust tests PASSED"
 
-      - name: Replay six-VMM CPU and software Vulkan receipts
+      - name: Replay six-VMM and mixed Linux CPU and software Vulkan receipts
         timeout-minutes: 10
         run: |
           make qualification-cm5-six-replay qualification-cm5-probe-replay GUEST_OS=none
+          make qualification-cm5-fleet-replay GUEST_OS=none
           make qualification-cm5-six-integrity-replay GUEST_OS=none
           make qualification-cm5-six-schedule-replay GUEST_OS=none
           make qualification-cm5-six-deny-replay GUEST_OS=none CM5_SIX_PROOF=docs/qualification/dec26/cm5-input

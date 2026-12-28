@@ -63,6 +63,15 @@ int main(void) {
   setvbuf(stdout, NULL, _IOLBF, 0);
   CHECK(!mount("proc", "/proc", "proc", 0, NULL));
   CHECK(!mount("devtmpfs", "/dev", "devtmpfs", 0, NULL));
+  const char *shader = "-";
+#ifdef CM5_ARM_VULKAN
+  CHECK(!mount("sysfs", "/sys", "sysfs", 0, NULL));
+  shader = "/mandelbrot.spv";
+  CHECK(!setenv("VK_DRIVER_FILES", "/lvp_icd.json", 1) &&
+        !setenv("LP_NUM_THREADS", "1", 1) &&
+        !setenv("GALLIVM_PERF", "nopt", 1) &&
+        !setenv("MESA_SHADER_CACHE_DISABLE", "true", 1));
+#endif
   char id[37] = {0};
   FILE *f = fopen("/proc/sys/kernel/random/boot_id", "r");
   CHECK(f && fread(id, 1, 36, f) == 36 && !fclose(f));
@@ -111,7 +120,7 @@ int main(void) {
           !setenv("CM5_CRL_SYNC", "1", 1) &&
           !setenv("CM5_WORKER_PERMIT_DIR", "/permit", 1));
     execl("/pool", "pool", "worker", "10.0.2.100", "5306", "/keys", "software",
-          "-", slot, (char *)NULL);
+          shader, slot, (char *)NULL);
     halt(99);
   }
   int status;
