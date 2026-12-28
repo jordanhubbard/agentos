@@ -1,0 +1,1 @@
+With a second CA-valid coordinator.cm5 leaf, each pinned native gateway must spend one grant, fail TLS, leave the board socket untouched and reject a retry. Retain six-board dispatch, fresh and interrupted recovery, ordinary signed gateway operation and historical replay.

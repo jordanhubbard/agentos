@@ -971,16 +971,14 @@ fn native_start() -> Result<()> {
     );
     let records = worker_race::start_records(&store, &ids)?;
     check_native_policy(&path, FIRST, 6)?;
-    for (slot, permit) in workers.iter().enumerate() {
-        // Run the actual gateway against an empty listener. A stale
-        // permit must fail before board_start opens its first socket.
-        let socket = keys.join(format!("replay-{slot}"));
+    let probe = |kind: &str, slot: usize, permit: &tempfile::TempDir, port: u16| -> Result<()> {
+        let name = format!("{kind}-{slot}");
+        let socket = keys.join(&name);
         let listener = UnixListener::bind(&socket)?;
         listener.set_nonblocking(true)?;
-        let name = format!("replay-{slot}");
         let mut replay = run.launch(
             command("./gateway")
-                .args(["worker", "127.0.0.1", "1"])
+                .args(["worker", "127.0.0.1", &port.to_string()])
                 .arg(keys.join(format!("worker-{slot}")))
                 .args(["software", "-", &slot.to_string()])
                 .env("CM5_CRL", keys.join("live.der"))
@@ -990,15 +988,39 @@ fn native_start() -> Result<()> {
                 .env("CM5_BOARD", &socket),
             &name,
         )?;
-        ensure!(replay.finish_status(15)?.code() == Some(2));
+        let timeout = if kind == "no-policy" { 45 } else { 15 };
+        ensure!(replay.finish_status(timeout)?.code() == Some(2));
         let denial = fs::read_to_string(run.dir.join(format!("{name}.log")))?;
         ensure!(
-            denial.contains("worker start already consumed")
-                && !denial.contains("started_epoch")
-                && listener
-                    .accept()
-                    .is_err_and(|e| e.kind() == std::io::ErrorKind::WouldBlock)
+            listener
+                .accept()
+                .is_err_and(|e| e.kind() == std::io::ErrorKind::WouldBlock),
+            "{name} contacted board before authorization: {denial}"
         );
+        if kind == "no-policy" {
+            ensure!(
+                denial.contains(&format!("\"started_epoch\":\"{LOST}\""))
+                    && denial.contains("lost request stream after map 0")
+                    && !denial.contains("CM5_POLICY"),
+                "{denial}"
+            );
+        } else if kind == "mismatch" {
+            ensure!(
+                denial.contains("worker rejected coordinator grant mismatch")
+                    && denial.contains(&format!("\"started_epoch\":\"{NEXT}\"")),
+                "{denial}"
+            );
+        } else {
+            ensure!(
+                denial.contains("worker start already consumed")
+                    && !denial.contains("started_epoch"),
+                "{denial}"
+            );
+        }
+        Ok(())
+    };
+    for (slot, permit) in workers.iter().enumerate() {
+        probe("replay", slot, permit, 1)?;
     }
     denied("reuse", launch("reuse", &alpha)?.finish_status(20)?)?;
     ensure!(worker_race::start_records(&store, &ids)? == records);
@@ -1007,6 +1029,74 @@ fn native_start() -> Result<()> {
         json!({"gateway_starts":6,"policy_acks":36,"spent_denials_before_board":6,"records_unchanged":true})
     );
     ensure!(read()? == nonce);
+    // A second valid server under the same CA has the same DNS role.
+    // The TLS failure must spend the new grant without opening the board.
+    ensure!(leaf_id(&keys, "alternate")? != pins[0]);
+    let fresh = issue_workers(&store, &ids, NEXT, &pins)?;
+    let peer = |name: &str, role: &str| -> Result<(Process, u16)> {
+        let mut other = run.launch(
+            command("./gateway")
+                .args(["coordinator", "127.0.0.1", "0"])
+                .arg(keys.join(role))
+                .args(["software", "-"])
+                .env("CM5_CRL", keys.join("live.der"))
+                .env("CM5_CRL_SYNC", "1"),
+            name,
+        )?;
+        let start = Instant::now();
+        let port = loop {
+            let text = log(&run, name)?;
+            if let Some(port) = text
+                .lines()
+                .find_map(|l| serde_json::from_str::<Value>(l).ok()?.get("port")?.as_u64())
+            {
+                break u16::try_from(port)?;
+            }
+            ensure!(
+                start.elapsed() < Duration::from_secs(5) && other.0.try_wait()?.is_none(),
+                "{text}"
+            );
+            sleep(Duration::from_millis(10));
+        };
+        Ok((other, port))
+    };
+    let (mut other, port) = peer("alternate", "alternate")?;
+    for (slot, permit) in fresh.iter().enumerate() {
+        probe("mismatch", slot, permit, port)?;
+    }
+    let spent = worker_race::epoch_records(&store, &ids, NEXT)?;
+    for (slot, permit) in fresh.iter().enumerate() {
+        probe("retry", slot, permit, port)?;
+    }
+    ensure!(worker_race::epoch_records(&store, &ids, NEXT)? == spent);
+    ensure!(worker_race::start_records(&store, &ids)? == records);
+    other.0.kill()?;
+    other.0.wait()?;
+    ensure!(
+        log(&run, "alternate")?
+            .lines()
+            .filter(|s| *s == "reject authentication")
+            .count()
+            == 6
+    );
+    // A valid TLS welcome alone cannot authorize a board. With only
+    // one worker the real coordinator expires before sending policy.
+    let lone = issue_workers(&store, &ids[..1], LOST, &pins[..1])?;
+    let (mut partial, port) = peer("partial", "coordinator")?;
+    probe("no-policy", 0, &lone[0], port)?;
+    ensure!(partial.finish_status(5)?.code() == Some(2));
+    let text = log(&run, "partial")?;
+    ensure!(
+        text.contains("joined 0 after map 0")
+            && text.contains("initial admission denied live=1")
+            && !text.contains("CM5_POLICY"),
+        "{text}"
+    );
+    worker_race::epoch_records(&store, &ids[..1], LOST)?;
+    println!(
+        "{}",
+        json!({"pin_denials_before_board":6,"consumed_retry_denials":6,"welcome_without_board_contact":true})
+    );
     ensure!(
         output(
             store

@@ -1254,9 +1254,15 @@ check the recorded signed tile exchange and a substituted public key.
 Replay does not run the election or restart a job.
 
 The current native quorum and restart targets also provision six
-`worker.quorum.v2` profiles. Each gateway consumes its own grant before
-contacting a board, checks the coordinator leaf and synchronizes signed
-revocation lists. The checkpoint includes `members.quorum.v3`. Resume
+`worker.quorum.v2` profiles. Each gateway consumes its own grant,
+authenticates the pinned coordinator over TLS and exchanges its hello.
+After verifying the first signed policy, the gateway probes the board
+and rechecks the session before acknowledging readiness. The three-second
+hello and 30-second policy deadlines are unchanged. A
+[pin mismatch](../../docs/qualification/dec28/cm5-native-peer/)
+spends the grant without opening a board socket. Fence the failed
+worker and issue a fresh epoch before retrying. Workers synchronize
+signed revocation lists. The checkpoint includes `members.quorum.v3`. Resume
 uses new grants for all six workers after local teardown. Run these
 targets sequentially on one host because the fixture uses a fixed job
 ID even with separate lab directories. Concurrent runs can fail with

@@ -341,6 +341,11 @@ static void distribute_list(void) {
          (unsigned long long)snapshot.number, POOL_NODES);
 }
 
+static const char *coordinator_pin;
+#ifdef CM5_GATEWAY
+static void board_start(void);
+#endif
+
 static void receive_list(SSL *s, const uint32_t *msg, uint32_t *map) {
   uint32_t size = msg[LENGTH], next = msg[ATTEMPT];
   CHECK(size && size <= CRL_LIMIT && next > *map &&
@@ -358,6 +363,15 @@ static void receive_list(SSL *s, const uint32_t *msg, uint32_t *map) {
             (unsigned long long)received_revision.number);
     exit(2);
   }
+#ifdef CM5_GATEWAY
+  // A bound gateway must authenticate the peer and its first signed
+  // policy before touching the board. Readiness is part of the policy
+  // barrier, not the short TLS hello. Never acknowledge a failed probe.
+  if (coordinator_pin && !*map) {
+    board_start();
+    require_current(s, "board readiness");
+  }
+#endif
   struct list_ack ack = {.tag = LIST_TAG, .map = next, .slot = identity.slot};
   memcpy(ack.digest, received_revision.hash, sizeof(ack.digest));
 #ifdef CM5_POOL_TEST
@@ -386,7 +400,6 @@ static void drop(SSL *s) {
 }
 // A worker handles one coordinator connection per process. Check the
 // issuer-selected leaf during TLS verification, before sending the hello.
-static const char *coordinator_pin;
 static int verify_coordinator(int ok, X509_STORE_CTX *chain) {
   if (!ok || X509_STORE_CTX_get_error_depth(chain) != 0)
     return ok;
@@ -1142,6 +1155,10 @@ static int worker(int fd, struct sockaddr_in *addr) {
         continue;
       }
       CHECK(!msg[MAP] || msg[MAP] == policy_map);
+#ifdef CM5_GATEWAY
+      // Even a finish frame would access the board.
+      CHECK(!coordinator_pin || policy_map);
+#endif
     }
     const char *reason = admit_request(&accepted, msg);
     if (reason) {
@@ -1402,7 +1419,8 @@ int main(int argc, char **argv) {
                            verify_coordinator);
     }
 #ifdef CM5_GATEWAY
-    board_start();
+    if (!coordinator_pin)
+      board_start();
 #else
     CHECK(worker_ready(identity.mode, shader, shader_bytes));
 #endif

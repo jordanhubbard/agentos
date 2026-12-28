@@ -685,8 +685,11 @@ number. The gateway requires a verified exchange before joining the TLS
 pool. Signatures leave synthetic inputs and results visible on the wire.
 In the [bound native admission profile](docs/qualification/dec28/cm5-native-bind/)
 each Linux gateway consumes a separate one-use grant tied to the job
-epoch, its worker identity and the coordinator certificate before
-connecting to its board. All six acknowledge the signed revocation
+epoch, its worker identity and the coordinator certificate. The
+[gateway authenticates the live TLS peer](docs/qualification/dec28/cm5-native-peer/)
+and checks the first signed policy before opening its board socket.
+It probes board readiness before acknowledging that policy. All six
+acknowledge the signed revocation
 policy for each map. Recovery requires fresh grants even for gateways
 with no remaining tiles. These checks run outside the seL4 boards.
 
