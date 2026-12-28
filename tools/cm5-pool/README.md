@@ -989,6 +989,17 @@ the [captured pair](../../docs/qualification/dec26/cm5-rotate/).
 Only the test coordinator receives the staged replacement. Deployment
 still requires trusted list delivery to each participant.
 
+To exercise withdrawal **after the last verified Vulkan tile**, run
+`make -j6 qualification-cm5-six-publish` with the same prerequisites
+and an empty private CM5_LAB. The coordinator replaces its signed list
+after staging all 24 tiles of the second map. In six-publish-deny the
+list revokes worker 2. The job must exit without changing the caller's
+196,608 output words. In six-publish-allow the new list keeps worker 2
+and both maps must verify. The two jobs use identical pool, init and
+shader binaries. The injection is compiled only into these lab images.
+Run `make GUEST_OS=none qualification-cm5-six-publish-replay` to check
+the [recorded pair](../../docs/qualification/dec28/cm5-arm-publication/).
+
 For reproducible host placement set CM5_QEMU_CPUS to seven
 space-separated CPU lists accepted by taskset. The first six entries
 apply to workers 0–5 and the last to the coordinator. For example,

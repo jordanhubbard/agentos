@@ -179,6 +179,9 @@ static void authorize_results(const char *operation, const struct work_queue *q)
   CHECK(count);
   if (!revocation_allowed_set(SSL_CTX_get_cert_store(context), local,
                               contributors, count)) {
+#ifdef CM5_ARM_PUBLISH
+    fprintf(stderr, "CM5_PUBLISH denied %llu\n", (unsigned long long)latest.number);
+#endif
     fprintf(stderr, "revocation policy denied before %s\n", operation);
     exit(2);
   }
@@ -914,7 +917,24 @@ void pool_map(enum pool_stage stage, const uint32_t *input, uint32_t *output,
     raise(SIGSTOP);
   }
 #endif
+#ifdef CM5_ARM_PUBLISH
+  // Only the lab coordinator receives the second signed list.
+  if (generation == 2) {
+    CHECK(!restored && latest.number == 16 && q.done == 24 && q.tail == q.tiles);
+    printf("CM5_STAGED %u %u", generation, q.done);
+    for (unsigned i = 0; i < POOL_NODES; ++i)
+      printf(" %u", q.slots[i].completed);
+    puts("");
+    CHECK(!rename("/keys/next.der", crl_path));
+  }
+#endif
   authorize_results("publication", restored ? NULL : &q);
+#ifdef CM5_ARM_PUBLISH
+  if (generation == 2) {
+    CHECK(latest.number == 17);
+    puts("CM5_PUBLISH allowed 17");
+  }
+#endif
   memcpy(output, staged, bytes);
   free(staged);
   printf("{\"map\":%u,\"tiles\":%u,\"retries\":%u,\"completed\":[", generation,
