@@ -753,6 +753,18 @@ but only host tests cover its configuration path in this variant.
 Less monitor time can delay boot, device service and shutdown.
 These tests establish no worst-case latency or hardware guarantee.
 
+The [live-100-share45 source experiment](qualification/dec28/source-share45/README.md)
+requires an explicit single-active-guest QEMU export configuration.
+It assigns 45 ms and 5 ms per 100 ms to the primary and secondary
+guest respectively. The source monitor reservations, three block
+service budgets and capability distribution stay unchanged. Like
+live-100-refill it uses 56 extra guest refills. Root and the VM
+manager share the client budget rule. The controller checks both
+objects, both executables and root serial output. These checks trust
+the build host and do not measure guest service under contention.
+The operator must exclude workloads needing the former secondary
+share. The experiment cannot reclaim CPU from a running tenant.
+
 The [seven-net20-guest56 experiment](qualification/dec27/receiver-share56/README.md)
 is for a QEMU receiver with one active guest. Root and vm_manager
 reserve 5.6 ms per 10 ms for the primary guest and 5 ms per 100 ms

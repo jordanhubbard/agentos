@@ -385,6 +385,7 @@ pub(crate) fn receiver_records(dir: &Path, profile: &str) -> Result<Value> {
 pub(crate) fn source_records(dir: &Path, period: &str) -> Result<Value> {
     let primary = match period {
         "live-100-refill" => [25000, 100000],
+        "live-100-share45" => return schedule_records(dir, "source-", [45000, 100000], 5000),
         "live-100-split35" => [35000, 100000],
         "live-100-vcpu50" => [12500, 50000],
         _ => bail!("unknown compiled source reservation"),
@@ -3924,15 +3925,16 @@ mod tests {
 
     #[test]
     fn source_refills_require_both_schedulers() -> Result<()> {
-        for (period, budget, interval, other) in [
-            ("live-100-refill", 25000, 100000, "live-100-split35"),
-            ("live-100-split35", 35000, 100000, "live-100-refill"),
-            ("live-100-vcpu50", 12500, 50000, "live-100-refill"),
+        for (period, budget, interval, secondary, other) in [
+            ("live-100-share45", 45000, 100000, 5000, "live-100-refill"),
+            ("live-100-refill", 25000, 100000, 25000, "live-100-split35"),
+            ("live-100-split35", 35000, 100000, 25000, "live-100-refill"),
+            ("live-100-vcpu50", 12500, 50000, 25000, "live-100-refill"),
         ] {
             let dir = tempfile::tempdir()?;
             for (name, role) in SCHEDULE_OBJECTS {
                 assert!(source_records(dir.path(), period).is_err());
-                let raw: Vec<_> = [role, budget, interval, 25000, 100000, 10, 150]
+                let raw: Vec<_> = [role, budget, interval, secondary, 100000, 10, 150]
                     .into_iter()
                     .flat_map(u32::to_le_bytes)
                     .collect();

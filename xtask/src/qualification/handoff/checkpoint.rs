@@ -150,6 +150,7 @@ pub(super) enum SourceBlock {
     Live100,
     LiveRefill,
     LiveSplit35,
+    LiveShare45,
     LiveVcpu50,
     Live250,
     Live50,
@@ -162,6 +163,7 @@ impl SourceBlock {
             Self::Busy | Self::Live100 => "GUEST_SOURCE_BLOCK_TEST=1",
             Self::LiveRefill => "GUEST_SOURCE_BLOCK_TEST=refill",
             Self::LiveSplit35 => "GUEST_SOURCE_BLOCK_TEST=split35",
+            Self::LiveShare45 => "GUEST_SOURCE_BLOCK_TEST=share45",
             Self::LiveVcpu50 => "GUEST_SOURCE_BLOCK_TEST=vcpu50",
             Self::Live250 => "GUEST_SOURCE_BLOCK_TEST=250",
             Self::Live50 => "GUEST_SOURCE_BLOCK_TEST=50",
@@ -174,6 +176,7 @@ impl SourceBlock {
             Self::Live100 => "live-100",
             Self::LiveRefill => "live-100-refill",
             Self::LiveSplit35 => "live-100-split35",
+            Self::LiveShare45 => "live-100-share45",
             Self::LiveVcpu50 => "live-100-vcpu50",
             Self::Live250 => "live-250",
             Self::Live50 => "live-50",
@@ -187,9 +190,8 @@ pub(in super::super) fn source_services<'a>(
 ) -> Result<Vec<&'a str>> {
     let share = match profile {
         "default" => None,
-        "block" | "live-100" | "live-100-refill" | "live-100-split35" | "live-100-vcpu50" => {
-            Some("1000/100000")
-        }
+        "block" | "live-100" | "live-100-refill" | "live-100-share45" | "live-100-split35"
+        | "live-100-vcpu50" => Some("1000/100000"),
         "live-250" => Some("2500/250000"),
         "live-50" => Some("500/50000"),
         _ => bail!("unknown source period"),
@@ -204,6 +206,9 @@ pub(in super::super) fn source_services<'a>(
         "unexpected source monitor reservation"
     );
     let expected = match profile {
+        "live-100-share45" => {
+            Some("[rt] export guest extra refills 56 45000/100000 secondary 5000/100000")
+        }
         "live-100-split35" => Some("[rt] export guest extra refills 56 35000/100000"),
         "live-100-vcpu50" => Some("[rt] export guest extra refills 56 12500/50000"),
         "live-100-refill" => Some("[rt] export guest extra refills 56 25000/100000"),
@@ -517,7 +522,7 @@ pub(super) fn copy_plan(suite: Suite, run_writer: bool, custody: bool) -> Result
     }
     let source_block = match std::env::var_os("AOS_FP_SOURCE_PERIOD").as_deref() {
         None => SourceBlock::Default,
-        Some(x) if (x == "live-50" || x == "live-100" || x == "live-250" || x == "live-100-refill" || x=="live-100-split35" || x=="live-100-vcpu50") && guest_clock::live()
+        Some(x) if (x == "live-50" || x == "live-100" || x == "live-250" || x == "live-100-refill" || x=="live-100-share45" || x=="live-100-split35" || x=="live-100-vcpu50") && guest_clock::live()
             && online_v7 && !custody && storage.as_deref() == Some("transfer")
             && (std::env::var_os("AOS_REMOTE_LANES").is_some()
                 || (x == "live-100"
@@ -530,6 +535,7 @@ pub(super) fn copy_plan(suite: Suite, run_writer: bool, custody: bool) -> Result
             && matches!(std::env::var("AOS_RECEIVER_PERIOD").as_deref(), Ok("seven-net20" | "seven-net20-guest36" | "seven-net20-guest56" | "seven-net20-guest36-blk50" | "seven-net10-guest36"))
             && std::env::var("AOS_RECEIVER_IPC").as_deref() == Ok("1") => {
                 if x == "live-100-refill" { SourceBlock::LiveRefill }
+                else if x=="live-100-share45" {SourceBlock::LiveShare45}
                 else if x=="live-100-split35" {SourceBlock::LiveSplit35}
                 else if x=="live-100-vcpu50" {SourceBlock::LiveVcpu50}
                 else if x=="live-50" {SourceBlock::Live50}
@@ -541,7 +547,7 @@ pub(super) fn copy_plan(suite: Suite, run_writer: bool, custody: bool) -> Result
             && std::env::var_os("AOS_FP_BACKOFF").is_none()
             && std::env::var("AOS_RECEIVER_PERIOD").as_deref() == Ok("seven")
             && std::env::var("AOS_RECEIVER_IPC").as_deref() == Ok("1") => SourceBlock::Busy,
-        _ => bail!("AOS_FP_SOURCE_PERIOD requires block on the busy trial or a live-50/live-100/live-250/live-100-refill/live-100-split35/live-100-vcpu50 reserved drain transfer"),
+        _ => bail!("AOS_FP_SOURCE_PERIOD requires block on the busy trial or a live-50/live-100/live-250/live-100-refill/live-100-share45/live-100-split35/live-100-vcpu50 reserved drain transfer"),
     };
     if let Some(flag) = std::env::var_os("AOS_LIVE_HOLD") {
         ensure!(
@@ -552,6 +558,7 @@ pub(super) fn copy_plan(suite: Suite, run_writer: bool, custody: bool) -> Result
                         | SourceBlock::Live250
                         | SourceBlock::Live50
                         | SourceBlock::LiveRefill
+                        | SourceBlock::LiveShare45
                         | SourceBlock::LiveSplit35
                         | SourceBlock::LiveVcpu50
                 ),
@@ -716,7 +723,10 @@ pub(super) fn test(
             let mut event = json!({"source_period":period,"source_services":bound});
             if matches!(
                 source_block,
-                SourceBlock::LiveRefill | SourceBlock::LiveSplit35 | SourceBlock::LiveVcpu50
+                SourceBlock::LiveRefill
+                    | SourceBlock::LiveShare45
+                    | SourceBlock::LiveSplit35
+                    | SourceBlock::LiveVcpu50
             ) {
                 event["source_schedule"] = import::inspect_source(run, period)?;
             }
@@ -3489,6 +3499,16 @@ fn live_source_period_requires_exact_bindings() -> Result<()> {
             assert!(source_services(&short, "live-100-refill").is_err());
             assert!(source_services(&split, "live-100-vcpu50").is_err());
             source_services(&split, "live-100-split35")?;
+            let share = format!(
+                "{log}[rt] export guest extra refills 56 45000/100000 secondary 5000/100000\n"
+            );
+            source_services(&share, "live-100-share45")?;
+            assert!(source_services(
+                &share.replace("secondary 5000", "secondary 25000"),
+                "live-100-share45"
+            )
+            .is_err());
+            assert!(source_services(&share, "live-100-refill").is_err());
             assert!(source_services(&split, "live-100-refill").is_err());
             for bad in [
                 split.replace("15000", "25000"),

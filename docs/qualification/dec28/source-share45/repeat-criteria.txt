@@ -1,0 +1,5 @@
+First candidate finished with all three callbacks in time and zero
+shortened retries. While the control runs, predeclare one additional
+full candidate series. Use unchanged code, parameters, order and gates.
+Report independently, preserve all results and do not select individual
+transfers across series. Do not change the retry coverage requirement.
