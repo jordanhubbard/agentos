@@ -1,0 +1,15 @@
+parent 6cba803785182de5c78d58e0a5700524d088ddc0
+ ec86afdcd662b5976d11d4994acf1b11a2979882 vendor/microkit (ec86afd)
+ e60776acc31097ca063806c257f07a3ec05eacf8 vendor/sel4 (e60776a)
+rustc 1.98.0 (88d9e12ae 2026-08-18)
+clang version 23.0.0git (https://github.com/llvm/llvm-project.git f6e4e71fcdbff98cb060f87695c75f00b43bf918)
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+etcd Version: 3.5.16
+nbdkit 1.46.2
+microkit-sdk-2.3.1-agentos-e60776ac-cr2-four-board
+0312798655f885e41e7f88984ae753c3f989096ee1adbf0462f0539de9425656  Cargo.lock
+c929f19d4a9fd1f7f6de4ada60c80d61aa54539bc6619d370f6ef9249503c7d5  xtask/src/qualification/handoff/checkpoint/import.rs
+89571b49bc8de0b464caa0039224f6c39ca337186ceaf10a7344c68d0e63c889  xtask/src/qualification/receiver_series.rs
+00798bbf8f6c442fbe472f95b2dd52799b4da95039ae22ff633971fa20a5e473  xtask/src/qualification/receiver_series/fence.rs
+b542b96f7b49a132d750fa8e3510960267156c96c21978472839450f39297a0b  xtask/src/qualification/receiver_series/probes.rs

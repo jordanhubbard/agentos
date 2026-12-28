@@ -506,7 +506,33 @@ pub(super) fn build_receiver(run: &Run, execute: bool, version: u64) -> Result<S
 }
 
 fn wait_state(dst: &mut Node, mem: &File, page: u64, expected: u64) -> Result<()> {
+    wait_paused(dst, mem, page, expected, false).map(|_| ())
+}
+
+// The test VMM waits at most one counter millisecond after a rejection
+// before yielding its MCS refill. Never spin throughout a slow operation.
+fn reread(fast: bool, elapsed: Duration, reads: u32) -> bool {
+    fast && elapsed < Duration::from_millis(1) && reads < 1024
+}
+
+#[test]
+fn rejection_reread_has_two_independent_limits() {
+    assert!(reread(true, Duration::from_micros(999), 1023));
+    assert!(!reread(true, Duration::from_millis(1), 0));
+    assert!(!reread(true, Duration::ZERO, 1024));
+    assert!(!reread(false, Duration::ZERO, 0));
+}
+
+fn wait_paused(
+    dst: &mut Node,
+    mem: &File,
+    page: u64,
+    expected: u64,
+    fast: bool,
+) -> Result<[u64; 4]> {
     let start = Instant::now();
+    let mut immediate = 0;
+    let mut sleeps = 0;
     loop {
         let mut b = [0; 8];
         mem.read_exact_at(&mut b, page + 48)?;
@@ -519,11 +545,22 @@ fn wait_state(dst: &mut Node, mem: &File, page: u64, expected: u64) -> Result<()
             start.elapsed() < Duration::from_secs(20) && dst.vm.0.try_wait()?.is_none(),
             "receiver status {status}, expected {expected}"
         );
-        sleep(Duration::from_micros(250));
+        if reread(fast, start.elapsed(), immediate) {
+            immediate += 1;
+        } else {
+            sleep(Duration::from_micros(250));
+            sleeps += 1;
+        }
     }
+    let observed = Instant::now();
     dst.monitor.call("stop", json!({}))?;
     ensure!(dst.status()? == "paused", "receiver not stopped");
-    Ok(())
+    Ok([
+        immediate.into(),
+        sleeps,
+        observed.duration_since(start).as_micros() as u64,
+        observed.elapsed().as_micros() as u64,
+    ])
 }
 
 pub(super) fn receiver(
@@ -984,6 +1021,11 @@ pub(super) fn import_stopped(
         && matches!(seed_stage, Some(SeedStage::Verified(_)))
         && live.as_ref().is_some_and(|l| l.standby.is_some());
     let mut image_times = None;
+    let fast_reject = match std::env::var_os("AOS_LIVE_REJECT_POLL") {
+        None => false,
+        Some(v) if v == "bounded" && pair_image && wanted == 7 => true,
+        Some(_) => bail!("AOS_LIVE_REJECT_POLL requires bounded and a fenced v7 standby"),
+    };
     let check_image = |expected: &str| -> Result<()> {
         ensure!(
             sha256_file(&run.root.join("_build/qemu_virt_aarch64/agentos.img"))? == expected,
@@ -1314,6 +1356,18 @@ pub(super) fn import_stopped(
         "ticks":rejected_ticks,"hz":hz});
     run.event(json!({"wrong_volume_rejected":true,"volume_rejection":rejected}))?;
     mem.write_all_at(id.as_bytes(), page + 397 * 8)?;
+    let mut samples = Vec::new();
+    let mut rejected_state = |dst: &mut Node| -> Result<()> {
+        let sample = wait_paused(dst, &mem, page, 4, fast_reject)?;
+        let mut cleared = [0; 24];
+        mem.read_exact_at(&mut cleared, page + VOLUME_SAMPLE)?;
+        ensure!(
+            cleared == [0; 24],
+            "unexpected volume sample on structural rejection"
+        );
+        samples.push(sample);
+        Ok(())
+    };
     if vectors {
         let mut invalid = cpu;
         if wanted == 7 {
@@ -1322,36 +1376,36 @@ pub(super) fn import_stopped(
             invalid[..8].copy_from_slice(&0x41010cu64.to_le_bytes());
         }
         submit_cpu(&mut dst, &devices, hz, &invalid)?;
-        stop_at(&mut dst, 4)?;
+        rejected_state(&mut dst)?;
         run.event(json!({"phase":"fp-pc-rejected"}))?;
         if wanted == 7 {
             let mut kernel = cpu;
             kernel[16] = (kernel[16] & !31) | 5;
             submit_cpu(&mut dst, &devices, hz, &kernel)?;
-            stop_at(&mut dst, 4)?;
+            rejected_state(&mut dst)?;
             run.event(json!({"phase":"fp-kernel-rejected"}))?;
         }
     }
     mem.write_all_at(&[interrupts[4] ^ 1], dist - BASE + 4)?;
     submit(&mut dst, &devices, hz)?;
-    stop_at(&mut dst, 4)?;
+    rejected_state(&mut dst)?;
     mem.write_all_at(&interrupts[4..5], dist - BASE + 4)?;
     mem.write_all_at(&28u64.to_le_bytes(), page + 401 * 8)?;
     submit(&mut dst, &devices, hz)?;
-    stop_at(&mut dst, 4)?;
+    rejected_state(&mut dst)?;
     mem.write_all_at(&0u64.to_le_bytes(), page + 401 * 8)?;
     run.event(json!({"incompatible_distributor_rejected":true,"occupied_lr_rejected":true}))?;
     // Reuse the block descriptor address as the first network descriptor.
     let mut bad = devices.clone();
     bad.copy_within(14 * 8..15 * 8, (23 + 14) * 8);
     submit(&mut dst, &bad, hz)?;
-    stop_at(&mut dst, 4)?;
+    rejected_state(&mut dst)?;
     run.event(json!({"overlap_rejected":true}))?;
     for (offset, mask) in [(557, 1), (558, 1), (559, 2)] {
         let mut bad = devices.clone();
         bad[offset] ^= mask;
         submit(&mut dst, &bad, hz)?;
-        stop_at(&mut dst, 4)?;
+        rejected_state(&mut dst)?;
     }
     run.event(json!({"wrong_mac_rejected":true,"carrier_mismatch_rejected":true,"bad_status_rejected":true}))?;
     // Fault the staged RAM itself. Derive addresses only after validating
@@ -1385,7 +1439,7 @@ pub(super) fn import_stopped(
             ensure!(indices[field] != corrupt, "already inconsistent ring {idx}");
             mem.write_all_at(&corrupt.to_le_bytes(), at)?;
             submit(&mut dst, &devices, hz)?;
-            stop_at(&mut dst, 4)?;
+            rejected_state(&mut dst)?;
             mem.write_all_at(&original, at)?;
         }
         let pending = indices[1].wrapping_sub(indices[0]);
@@ -1407,7 +1461,7 @@ pub(super) fn import_stopped(
                 ensure!(saved != bytes, "ineffective {name} fault");
                 mem.write_all_at(bytes, at)?;
                 submit(&mut dst, &devices, hz)?;
-                stop_at(&mut dst, 4)?;
+                rejected_state(&mut dst)?;
                 mem.write_all_at(&saved, at)?;
                 rejected.push(name);
                 Ok(())
@@ -1425,14 +1479,12 @@ pub(super) fn import_stopped(
     }
     run.event(json!({"ring_cuts":cuts}))?;
     submit(&mut dst, &devices, hz + 1)?;
-    stop_at(&mut dst, 4)?;
-    let mut cleared = [0; 24];
-    mem.read_exact_at(&mut cleared, page + VOLUME_SAMPLE)?;
-    ensure!(
-        cleared == [0; 24],
-        "unexpected volume sample on frequency rejection"
-    );
-    run.event(json!({"frequency_mismatch_rejected":true,"volume_sample_cleared":true}))?;
+    rejected_state(&mut dst)?;
+    let reject_poll = json!({"bounded":fast_reject,"samples":samples});
+    run.event(
+        json!({"frequency_mismatch_rejected":true,"volume_sample_cleared":true,
+        "reject_poll":reject_poll}),
+    )?;
     let corrupt_fp = live.as_ref().is_some_and(|l| l.damage_vectors);
     if corrupt_fp {
         ensure!(
@@ -2054,6 +2106,7 @@ pub(super) fn import_stopped(
         .context("disk changed during import")?;
     let verify_us = verification.elapsed().as_micros();
     let mut receipt = json!({"instance":id,"scope":"fresh stopped seL4 receiver","board_stream":false,
+        "reject_poll":reject_poll,
         "volume_rejection":rejected,"volume_accepted_ticks":accepted_ticks,
         "wrong_volume_rejected":true,"boot_block_instance_verified":true,"ring_cuts":cuts,
         "wrong_mac_rejected":true,"carrier_mismatch_rejected":true,"bad_status_rejected":true,

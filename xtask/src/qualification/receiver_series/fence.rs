@@ -1396,6 +1396,10 @@ pub(crate) fn live_campaign(run: &Run) -> Result<Value> {
             row["volume_rejection"].is_object() && row["volume_accepted_ticks"].is_u64(),
             "fresh transfer lacks receiver volume observations"
         );
+        ensure!(
+            row["reject_poll"]["bounded"] == (std::env::var_os("AOS_LIVE_REJECT_POLL").is_some()),
+            "fresh transfer used unexpected rejection polling"
+        );
         let (id, first) = check(&outer, &inner, &row)?;
         let timely = row["under_limit"] == true && row["live"]["under_limit"] == true;
         ensure!(

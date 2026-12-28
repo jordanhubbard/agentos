@@ -2323,6 +2323,9 @@ fn trial_and_events(dir: &Path, dirty: bool) -> Result<(Value, Vec<Value>)> {
             row["vcpu_pair"] = mode.clone();
         }
         row["live"] = live_report(dir, &entries, e, &row)?;
+        if let Some(stats) = probes::reject_poll(&entries, e)? {
+            row["reject_poll"] = stats;
+        }
         if let Some(sample) = e.get("volume_rejection") {
             row["volume_rejection"] = sample.clone();
             row["volume_accepted_ticks"] = e["volume_accepted_ticks"].clone();
@@ -2631,6 +2634,10 @@ fn replay_series(
                 "mixed scheduling periods"
             );
             ensure!(first["pressure"] == row["pressure"], "mixed IPC pressure");
+            ensure!(
+                first["reject_poll"]["bounded"] == row["reject_poll"]["bounded"],
+                "mixed receiver rejection polling"
+            );
             ensure!(
                 first["live_hold"] == row["live_hold"]
                     && first["busy_retry"]["io"] == row["busy_retry"]["io"],
