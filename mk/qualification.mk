@@ -986,8 +986,9 @@ build-cm5-network:
 	spirv-as --target-env vulkan1.1 tools/cm5-pool/affine.spvasm -o "$(CM5_SHADER)"
 	spirv-val --target-env vulkan1.1 "$(CM5_SHADER)"
 
-CM5_FLEET_VK := qualification-cm5-fleet-vulkan qualification-cm5-fleet-no-icd qualification-cm5-fleet-cut
-CM5_FLEET_TESTS := qualification-cm5-worker-fleet qualification-cm5-fleet-cpu-cut qualification-cm5-fleet-binding $(CM5_FLEET_VK)
+CM5_FLEET_VK := qualification-cm5-fleet-vulkan qualification-cm5-fleet-no-icd qualification-cm5-fleet-cut qualification-cm5-fleet-shader
+CM5_FLEET_TESTS := qualification-cm5-worker-fleet qualification-cm5-fleet-cpu-cut qualification-cm5-fleet-binding qualification-cm5-fleet-scope $(CM5_FLEET_VK)
+$(CM5_FLEET_TESTS): private CM5_ARM_FLAGS += -DCM5_FLEET_SCOPE
 CM5_QUORUM_TESTS := qualification-cm5-quorum qualification-cm5-worker-race $(CM5_FLEET_TESTS)
 $(CM5_FLEET_TESTS): export CM5_FLEET_KERNEL = $(abspath $(CM5_ARM_KERNEL))
 $(CM5_FLEET_TESTS): export CM5_FLEET_LIBS = $(abspath $(CM5_ARM_SYSROOT))/usr/lib/aarch64-linux-gnu
@@ -1014,6 +1015,12 @@ $(CM5_NET_TESTS): build-cm5-network
 		grep -Fxq "OpExecutionMode %main LocalSize $(CM5_FIELD_WIDTH) 1 1" "$(CM5_LAB)/field.spvasm"; \
 		spirv-as --target-env vulkan1.1 "$(CM5_LAB)/field.spvasm" -o "$(CM5_LAB)/field.spv"; \
 		spirv-val --target-env vulkan1.1 "$(CM5_LAB)/field.spv"; \
+		if test "$@" = qualification-cm5-fleet-shader; then \
+			sed '/^OpExecutionMode /a OpName %main "alternate"' "$(CM5_LAB)/field.spvasm" >"$(CM5_LAB)/alternate.spvasm"; \
+			spirv-as --target-env vulkan1.1 "$(CM5_LAB)/alternate.spvasm" -o "$(CM5_LAB)/alternate.spv"; \
+			spirv-val --target-env vulkan1.1 "$(CM5_LAB)/alternate.spv"; \
+			(cd "$(CM5_LAB)" && sha256sum field.spv alternate.spv); \
+		fi; \
 	fi
 	@if test -n "$(filter $@,$(CM5_FLEET_TESTS))"; then \
 		set -eu; \
@@ -1088,6 +1095,8 @@ $(CM5_NET_TESTS): build-cm5-network
 				qualification-cm5-worker-race) probe=worker_race::two_kernels;; \
 				qualification-cm5-worker-fleet) probe=worker_race::mixed_fleet;; \
 				qualification-cm5-fleet-binding) probe=worker_race::coordinator_binding;; \
+				qualification-cm5-fleet-scope) probe=worker_race::launch_binding;; \
+				qualification-cm5-fleet-shader) probe=worker_race::shader_binding;; \
 				qualification-cm5-fleet-vulkan) probe=worker_race::mixed_vulkan;; \
 				qualification-cm5-fleet-no-icd) probe=worker_race::missing_icd;; \
 				qualification-cm5-fleet-cut) probe=worker_race::cut_and_replay;; \

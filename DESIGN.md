@@ -603,6 +603,13 @@ x86-64 worker binaries by slot and checks one distributed stencil
 against a serial reference. Jobs exchange tiles over TLS. Each worker
 keeps its own address space and executes its native instruction set.
 
+The [v3 Linux fleet](docs/qualification/dec28/cm5-fleet-scope/)
+consumes one coordinator start before listening and one start per
+worker before device probes. The TLS hello binds the shader digest,
+job ID and launch epoch. The worker checks the returned job and epoch
+before accepting policy or tile traffic. This extends admission across
+both architectures without transferring local kernel capabilities.
+
 The [mixed compute run](docs/qualification/dec28/cm5-fleet-vulkan/)
 applies the same grant check to a CPU map followed by a Vulkan map.
 Each worker consumes a start before testing its driver and shader.

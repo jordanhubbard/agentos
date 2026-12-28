@@ -82,7 +82,7 @@ const char *worker_start(int state, const char *path, const unsigned char leaf[3
   const char *marker = "worker.quorum.v1";
   const char *bound = "worker.quorum.v2";
   const char *scoped = "worker.quorum.v3";
-#ifdef CM5_GATEWAY
+#if defined(CM5_GATEWAY) || defined(CM5_FLEET_SCOPE)
   REQUIRE(absent(state, marker) && absent(state, bound));
   bound = scoped;
   const size_t extra = 65;
@@ -96,7 +96,7 @@ const char *worker_start(int state, const char *path, const unsigned char leaf[3
     return NULL;
   }
   bool pinned = !absent(state, bound);
-#ifdef CM5_GATEWAY
+#if defined(CM5_GATEWAY) || defined(CM5_FLEET_SCOPE)
   REQUIRE(pinned);
 #endif
   if (pinned)
@@ -110,12 +110,12 @@ const char *worker_start(int state, const char *path, const unsigned char leaf[3
   REQUIRE(private_record(fd, sizeof(row) + (pinned ? sizeof(coordinator) : 0) + extra) &&
           read(fd, row, sizeof(row)) == sizeof(row) &&
           (!pinned || read(fd, coordinator, sizeof(coordinator)) == sizeof(coordinator)));
-#ifdef CM5_GATEWAY
+#if defined(CM5_GATEWAY) || defined(CM5_FLEET_SCOPE)
   static char job[65];
   REQUIRE(read(fd, job, sizeof(job)) == sizeof(job) && job[64] == '\n');
   job[64] = 0;
   REQUIRE(strspn(job, "0123456789abcdef") == 64);
-  permit.native_job = job;
+  permit.worker_job = job;
 #endif
   REQUIRE(!close(fd));
   REQUIRE(!memcmp(row, id, 64) && row[64] == '\n');
@@ -132,13 +132,13 @@ const char *worker_start(int state, const char *path, const unsigned char leaf[3
   return permit.coordinator;
 }
 
-#ifdef CM5_GATEWAY
-bool native_scope(unsigned char scope[NATIVE_SCOPE_BYTES]) {
+#if defined(CM5_GATEWAY) || defined(CM5_FLEET_SCOPE)
+bool launch_scope(unsigned char scope[LAUNCH_SCOPE_BYTES]) {
   if (!permit.consumed)
     return false;
   // Worker permit.job identifies its leaf. Only the separate, pinned
   // third enrollment line names the job it is allowed to serve.
-  memcpy(scope, permit.native_job ? permit.native_job : permit.job, 64);
+  memcpy(scope, permit.worker_job ? permit.worker_job : permit.job, 64);
   memcpy(scope + 64, permit.epoch, 32);
   return true;
 }

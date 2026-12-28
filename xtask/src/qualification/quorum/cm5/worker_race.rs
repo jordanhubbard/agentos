@@ -14,9 +14,22 @@ enum Scenario {
     Cut,
     CpuCut,
     Binding,
+    Scope,
+    Shader,
 }
 
 impl Scenario {
+    fn scope(self, slot: usize) -> (&'static str, &'static str) {
+        match (self, slot) {
+            (Self::Scope, 2 | 3) => (JOB, NEXT),
+            (Self::Scope, 4 | 5) => (
+                "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                FIRST,
+            ),
+            _ => (JOB, FIRST),
+        }
+    }
+
     fn arm(self, slot: usize) -> bool {
         // The last partial tile belongs to slot 2. With all other
         // workers idle, slot 0 takes the retry across the ISA boundary.
@@ -28,7 +41,10 @@ impl Scenario {
     }
 
     fn vulkan(self) -> bool {
-        matches!(self, Self::Vulkan | Self::MissingIcd | Self::Cut)
+        matches!(
+            self,
+            Self::Vulkan | Self::MissingIcd | Self::Cut | Self::Shader
+        )
     }
 }
 
@@ -90,7 +106,12 @@ fn image(
         fs::set_permissions(tree.join(file), fs::Permissions::from_mode(0o600))?;
     }
     if scenario.vulkan() {
-        add(&run.root.join("field.spv"), "mandelbrot.spv")?;
+        let shader = if scenario == Scenario::Shader && slot >= 2 {
+            "alternate.spv"
+        } else {
+            "field.spv"
+        };
+        add(&run.root.join(shader), "mandelbrot.spv")?;
         let icd = std::env::var(if arm {
             "CM5_FLEET_ARM_ICD"
         } else {
@@ -141,6 +162,7 @@ fn image(
             }
         }
     }
+    let (job, epoch) = scenario.scope(slot);
     for (file, value) in [
         ("slot", slot.to_string()),
         (
@@ -151,10 +173,10 @@ fn image(
                 .to_string(),
         ),
         match coordinator {
-            Some(pin) => ("state/worker.quorum.v2", format!("{id}\n{pin}\n")),
+            Some(pin) => ("state/worker.quorum.v3", format!("{id}\n{pin}\n{job}\n")),
             None => ("state/worker.quorum.v1", format!("{id}\n")),
         },
-        ("permit/grant", format!("{id} {FIRST} 127.0.0.1:2379\n")),
+        ("permit/grant", format!("{id} {epoch} 127.0.0.1:2379\n")),
     ] {
         fs::write(tree.join(file), value)?;
         fs::set_permissions(tree.join(file), fs::Permissions::from_mode(0o600))?;
@@ -236,6 +258,20 @@ fn mixed_fleet() -> Result<()> {
 #[ignore = "requires make qualification-cm5-fleet-binding"]
 fn coordinator_binding() -> Result<()> {
     exercise(Scenario::Binding)
+}
+
+#[test]
+#[ignore = "requires make qualification-cm5-fleet-scope"]
+fn launch_binding() -> Result<()> {
+    exercise(Scenario::Scope)
+}
+
+#[test]
+#[ignore = "requires make qualification-cm5-fleet-shader"]
+fn shader_binding() -> Result<()> {
+    let lab = PathBuf::from(std::env::var("CM5_TEST_LAB")?);
+    ensure!(fs::read(lab.join("field.spv"))? != fs::read(lab.join("alternate.spv"))?);
+    exercise(Scenario::Shader)
 }
 
 #[test]
@@ -507,7 +543,8 @@ fn exercise(scenario: Scenario) -> Result<()> {
     let cpu_cut = scenario == Scenario::CpuCut;
     let cut = scenario == Scenario::Cut || cpu_cut;
     let binding = scenario == Scenario::Binding;
-    let denied = scenario == Scenario::MissingIcd || binding;
+    let scoped_denial = matches!(scenario, Scenario::Scope | Scenario::Shader);
+    let denied = scenario == Scenario::MissingIcd || binding || scoped_denial;
     let maps: usize = if vulkan {
         2
     } else if cpu_cut {
@@ -550,7 +587,17 @@ fn exercise(scenario: Scenario) -> Result<()> {
         grants[2..4].fill(other.clone());
         markers[2..].fill(other);
     }
-    let permits = issue_workers(&store, &ids, FIRST, &grants)?;
+    let permits = if fleet {
+        ids.iter()
+            .enumerate()
+            .map(|(i, id)| {
+                let (job, epoch) = scenario.scope(i);
+                issue_worker(&store, i, id, epoch, Some(&grants[i]), Some(job))
+            })
+            .collect::<Result<Vec<_>>>()?
+    } else {
+        issue_workers(&store, &ids, FIRST, &grants)?
+    };
     // Let the Make credential trap also cover a killed test process.
     let private = private_dir().tempdir_in(&keys)?;
     let mut cmd = participant(&keys, None, 0, if vulkan { "field.spv" } else { "-" });
@@ -572,13 +619,49 @@ fn exercise(scenario: Scenario) -> Result<()> {
             .join(if arm { "race-pool-arm" } else { "race-pool" });
         pins.push_str(&format!("{:x}\n", Sha256::digest(fs::read(bin)?)));
     }
+    let coordinator;
     if fleet {
+        coordinator = profile(&store, "alpha", FIRST, 0)?;
+        ensure!(
+            output(
+                store
+                    .ctl("root")
+                    .args(["put", &grant(), &format!("new-{FIRST}")])
+            )? == "OK"
+        );
+        let job = run.dir.join("checkpoint");
+        let policy = run.dir.join("policy");
+        for path in [&job, &policy] {
+            use std::os::unix::fs::DirBuilderExt;
+            fs::DirBuilder::new().mode(0o700).create(path)?;
+        }
+        cmd.env("CM5_PERMIT_DIR", coordinator.path())
+            .env("CM5_CRL_STATE", policy)
+            .env("CM5_CHECKPOINT", job)
+            .env("CM5_CHECKPOINT_JOB", "new");
         let file = private.path().join("pins");
         fs::write(&file, pins)?;
         cmd.env("CM5_WORKER_DIGESTS", file);
     }
     let mut owner = run.launch(&mut cmd, "coordinator")?;
     let addr = port(&run)?;
+    if fleet {
+        let nonce = output(
+            store
+                .ctl("root")
+                .args(["get", &started(FIRST), "--print-value-only"]),
+        )?;
+        ensure!(
+            nonce.len() == 32
+                && nonce.bytes().all(|b| b.is_ascii_hexdigit())
+                && log(&run, "coordinator")?
+                    .starts_with(&format!("{{\"started_epoch\":\"{FIRST}\"}}\n"))
+        );
+        println!(
+            "{}",
+            json!({"coordinator_grant":true,"job":JOB,"epoch":FIRST})
+        );
+    }
     let mut guests = Vec::new();
     let mut voters = Vec::new();
     let mut jobs = Vec::new();
@@ -695,7 +778,26 @@ fn exercise(scenario: Scenario) -> Result<()> {
             .filter(|l| l.starts_with("CM5_ARCH"))
             .eq([format!("CM5_ARCH {arch}")]));
         ensure!(text.contains("CM5_STATE restored local 17 received 17"));
-        if binding {
+        if scoped_denial {
+            let (_, epoch) = scenario.scope(slot);
+            ensure!(
+                !vulkan || text.contains("CM5_SHADER_READY 65535"),
+                "{label}: {text}"
+            );
+            ensure!(
+                contacted
+                    && text.lines().any(|l| l == "CM5_EXIT 2")
+                    && text.contains(&format!("\"started_epoch\":\"{epoch}\""))
+                    && !text.contains("CM5_POLICY")
+                    && !text.contains("CM5_DISPATCH")
+                    && if slot < 2 {
+                        text.contains(&format!("worker {slot} lost request stream after map 0"))
+                    } else {
+                        text.contains("pool stopped at transfer(s, &welcome")
+                    },
+                "{label}: {text}"
+            );
+        } else if binding {
             ensure!(
                 text.lines().any(|l| l == "CM5_EXIT 2")
                     && !text.contains("CM5_POLICY")
@@ -861,6 +963,38 @@ fn exercise(scenario: Scenario) -> Result<()> {
             "{}",
             json!({"reboot":id,"coordinator_contact":false,"records_unchanged":true})
         );
+    }
+    if scoped_denial {
+        let text = log(&run, "coordinator")?;
+        ensure!(
+            text.contains("initial admission denied live=2 rejected=4 map=0")
+                && text.matches("reject profile").count() == 4
+                && (0..6)
+                    .all(|slot| text.contains(&format!("joined {slot} after map 0")) == (slot < 2))
+                && !text.contains("CM5_POLICY")
+                && !text.contains("\"map\"")
+                && fs::read_dir(run.dir.join("checkpoint"))?.next().is_none(),
+            "{text}"
+        );
+        if vulkan {
+            start_records(&store, &ids)?;
+            println!(
+                "{}",
+                json!({"starts":6,"wrong_shader":4,"joined":2,"maps":0})
+            );
+            return Ok(());
+        }
+        epoch_records(&store, &ids[..2], FIRST)?;
+        epoch_records(&store, &ids[2..4], NEXT)?;
+        epoch_records(&store, &ids[4..], FIRST)?;
+        ensure!(worker_starts(&store, &ids[2..4], FIRST)?
+            .iter()
+            .all(String::is_empty));
+        println!(
+            "{}",
+            json!({"starts":6,"wrong_epoch":2,"foreign_job":2,"joined":2,"maps":0})
+        );
+        return Ok(());
     }
     if binding {
         let text = log(&run, "coordinator")?;

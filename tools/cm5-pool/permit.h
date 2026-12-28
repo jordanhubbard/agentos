@@ -10,7 +10,7 @@
 
 struct start_permit {
   const char *coordinator;
-  const char *native_job;
+  const char *worker_job;
   bool consumed;
   char job[JOB_TEXT_SIZE], epoch[33], endpoint[24];
   int directory;
@@ -104,9 +104,9 @@ static void consume_start(const char *scope, const char *mode) {
   REQUIRE(RAND_bytes(nonce, sizeof(nonce)) == 1);
   char grant[192];
   int size;
-  if (permit.native_job)
+  if (permit.worker_job)
     size = snprintf(grant, sizeof(grant), "worker-v3-%s-%s-%s", permit.epoch,
-                    permit.coordinator, permit.native_job);
+                    permit.coordinator, permit.worker_job);
   else if (permit.coordinator)
     size = snprintf(grant, sizeof(grant), "worker-v2-%s-%s", permit.epoch,
                     permit.coordinator);

@@ -3596,6 +3596,14 @@ supplied by the trusted initramfs builder. Binary pins rely on
 cooperative worker reporting. A hostile guest can lie about its
 binary or copy credentials. The single host can inspect every key.
 
+The [v3 mixed fleet](qualification/dec28/cm5-fleet-scope/) also trusts
+the issuer to choose consistent job IDs, epochs and certificate pins.
+The worker and coordinator consume separate starts. A profile mismatch
+can spend a start and the worker may already have probed a local GPU.
+Scope agreement precedes map admission. It cannot establish physical
+GPU identity, correct execution, fencing or per-command authority.
+The test keeps the checkpoint and revocation state on one host.
+
 The [worker loss harness](qualification/dec28/cm5-fleet-cut/) controls the
 VM processes, serial logs and network relays. Its partial reply hook belongs
 to the test build. Killing a local process establishes termination only
