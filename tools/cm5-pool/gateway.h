@@ -89,10 +89,16 @@ static void exchange(const struct aos_link_request *req, unsigned status,
         !memcmp(header, aos_from_nic, sizeof(header)));
   CHECK(fread(&rep, sizeof(rep), 1, board) == 1);
 #endif
-  CHECK(rep.magic == AOS_LINK_MAGIC && rep.status == status &&
+  CHECK(rep.magic == AOS_LINK_MAGIC &&
         rep.sequence == req->sequence && rep.map == req->map &&
         rep.offset == req->offset && rep.count == req->count &&
         aos_link_output_valid(&rep));
+  if (status == AOS_LINK_OK && rep.status == AOS_LINK_FAILED) {
+    fprintf(stderr, "failed child %u %u %u %u\n", identity.slot,
+            req->map, req->offset, req->count);
+    exit(2);
+  }
+  CHECK(rep.status == status);
   if (status == AOS_LINK_OK) {
     CHECK(data && rep.count <= AOS_LINK_WORDS);
     if (!aos_link_stencil_matches(req, &rep)) {

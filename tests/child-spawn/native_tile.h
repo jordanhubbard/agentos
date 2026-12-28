@@ -8,6 +8,7 @@ static void run_generation(uint64_t generation);
 static struct {
     const uint32_t *input;
     uint32_t *output;
+    const char *failure;
     uint32_t offset, count, generation, steps;
 } tile;
 
@@ -34,24 +35,26 @@ static void prepare_tile(uint32_t generation)
 
 /* Called only after revoking the child mapping and deleting its slot.
  * Never trust the response as an offset, length or pointer. */
-static void accept_tile(uint32_t generation)
+static const char *accept_tile(uint32_t generation)
 {
     const volatile struct aos_tile *reply =
         (const volatile void *)(AOS_CHILD_SPAWN_PARENT_SCRATCH_VA + AOS_TILE_REPLY);
     if (reply->generation != generation)
-        fail("[child-spawn-parent] FAIL tile generation\n");
+        return "[child-spawn-parent] FAIL tile generation\n";
     if (generation <= AOS_TILE_PROBES) {
         if (reply->status != AOS_TILE_DENIED || reply->count || reply->offset)
-            fail("[child-spawn-parent] FAIL tile admitted\n");
+            return "[child-spawn-parent] FAIL tile admitted\n";
         for (unsigned i = 0; i < AOS_TILE_WORDS; i++)
-            if (reply->words[i]) fail("[child-spawn-parent] FAIL denial payload\n");
-        return;
+            if (reply->words[i]) return "[child-spawn-parent] FAIL denial payload\n";
+        return 0;
     }
     if (reply->status != AOS_TILE_OK || reply->offset != tile.offset ||
         reply->count != tile.count)
-        fail("[child-spawn-parent] FAIL tile identity\n");
-    for (unsigned i = 0; i < tile.count; i++)
-        tile.output[tile.offset + i] = reply->words[i];
+        return "[child-spawn-parent] FAIL tile identity\n";
+    if (!aos_tile_copy_stencil(reply, tile.input + tile.offset,
+                               tile.output + tile.offset, tile.count))
+        return "[child-spawn-parent] FAIL tile payload\n";
+    return 0;
 }
 
 #ifdef AGENTOS_TILE_LINK

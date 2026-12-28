@@ -75,7 +75,9 @@ static inline int aos_link_admit(struct aos_link_history *history,
 static const uint8_t aos_to_board[14] = {2,0,0,0,0,3, 2,0,0,0,0,4, 0x88,0xb5};
 static const uint8_t aos_to_gateway[14] = {2,0,0,0,0,4, 2,0,0,0,0,3, 0x88,0xb5};
 static const uint8_t aos_from_nic[14] = {2,0,0,0,0,4, 2,0,0,0,0,1, 0x88,0xb5};
-enum { AOS_LINK_REJECT = 1, AOS_LINK_OK, AOS_LINK_END };
+/* FAILED terminates a session after a dispatched child was torn down.
+ * Unlike REJECT, the work was admitted. Never reuse this session. */
+enum { AOS_LINK_REJECT = 1, AOS_LINK_OK, AOS_LINK_END, AOS_LINK_FAILED };
 struct aos_link_response {
     uint32_t magic, status, sequence, map, offset, count;
     uint8_t output[AOS_LINK_WORDS];
@@ -87,9 +89,9 @@ _Static_assert(sizeof(struct aos_link_response) == 120, "compute reply ABI");
 static inline int aos_link_output_valid(const struct aos_link_response *rep)
 {
     unsigned used = 0;
-    if (rep->status == AOS_LINK_OK) {
+    if (rep->status == AOS_LINK_OK || rep->status == AOS_LINK_FAILED) {
         if (!rep->count || rep->count > AOS_LINK_WORDS) return 0;
-        used = rep->count;
+        if (rep->status == AOS_LINK_OK) used = rep->count;
     } else if (rep->status != AOS_LINK_REJECT &&
                (rep->status != AOS_LINK_END || rep->count)) {
         return 0;

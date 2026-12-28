@@ -84,6 +84,14 @@ static void serve_tiles(void)
         for (unsigned i = 0; i < req.count; ++i)
             link_input[req.offset + i] = req.input[i];
         run_generation(AOS_TILE_PROBES + sequence);
+        if (tile.failure) {
+            serial_log_puts(&log_channel, "CM5_FAILED_TILE_REVOKED\n");
+#ifdef AGENTOS_TILE_NET
+            link_reply(&req, AOS_LINK_FAILED);
+#endif
+            fail(tile.failure);
+            return;
+        }
         /* Only publish after the generation's allocation pool is revoked. */
         begin_numeric_row(AOS_LINK_RESULT);
         decimal(sequence++);

@@ -2012,6 +2012,53 @@ test-cm5-link-ranges:
 	$(CC) -std=c11 -Wall -Wextra -Werror -O2 -UNDEBUG -idirafter kernel/agentos-root-task/include \
 		tools/cm5-pool/test_link_ranges.c -o "$(BUILD_TMP_DIR)/test-link-ranges"
 	timeout -k 2 15 "$(BUILD_TMP_DIR)/test-link-ranges"
+	$(CC) -std=c11 -Wall -Wextra -Werror -O2 -UNDEBUG -idirafter kernel/agentos-root-task/include -idirafter platform/include \
+		tools/cm5-pool/test_tile_reply.c -o "$(BUILD_TMP_DIR)/test-tile-reply"
+	timeout -k 2 15 "$(BUILD_TMP_DIR)/test-tile-reply"
+
+# Apply each child fault only in a private copy. Take tracked working
+# files (including initialized submodules), not stale objects or just HEAD.
+cm5_private_tree = set -eu; umask 077; mkdir -p "$(CM5_LAB)"; \
+	out=$$(mktemp -d "$(abspath $(CM5_LAB))/tile-reply.XXXXXXXX"); \
+	echo "CM5 reply evidence $$out"; \
+	work=$$(mktemp -d); trap 'rm -rf -- "$$work"' EXIT; \
+	unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE; \
+	git clone --quiet --shared --no-checkout . "$$work/src"; \
+	git ls-files -z --recurse-submodules >"$$work/files"; \
+	tar -cf "$$work/tree" --no-recursion --null -T "$$work/files"; \
+	tar -xf "$$work/tree" -C "$$work/src"; cd "$$work/src"; git read-tree HEAD
+
+.PHONY: qualification-cm5-tile-retry qualification-cm5-tile-reply
+qualification-cm5-tile-retry: test-cm5-link-ranges
+	@$(cm5_private_tree); \
+	timeout -k 15 300 $(MAKE) build BOARD=qemu_virt_aarch64 GUEST_OS=none CHILD_SPAWN_TEST=14 CM5_AUTH=1 BUILD_DIR="$$out/control"; \
+	git apply docs/qualification/dec28/cm5-tile-reply/child.patch; \
+	timeout -k 15 300 $(MAKE) build BOARD=qemu_virt_aarch64 GUEST_OS=none CHILD_SPAWN_TEST=14 CM5_AUTH=1 BUILD_DIR="$$out/fault"; \
+	timeout -k 15 520 $(MAKE) test-cm5-native-pool CM5_LAB="$$out" CM5_AUTH=1 CM5_ETHERNET=1 \
+		CM5_NATIVE_BOARD="$$out/control" CM5_CHILD_BOARD="$$out/fault" cm5_native_modes="normal child"
+
+qualification-cm5-tile-reply: test-cm5-link-ranges
+	@$(cm5_private_tree); \
+	for mode in padding value control; do \
+		patch="docs/qualification/dec28/cm5-tile-reply/$$mode.patch"; \
+		if test "$$mode" != control; then git apply "$$patch"; fi; \
+		log="$$out/$$mode.log"; serial="$$out/$$mode.serial"; rc=0; \
+		timeout -k 15 600 $(MAKE) GUEST_OS=none qualification-cm5-native >"$$log" 2>&1 || rc=$$?; \
+		echo "$$rc" >"$$out/$$mode.rc"; \
+		cp "$$(sed -n 's/^.*QEMU stderr: \(.*\)\.qemu\.stderr$$/\1.log/p' "$$log")" "$$serial"; \
+		sha256sum _build/qemu_virt_aarch64/agentos.img >"$$out/$$mode.sha256"; \
+		if test "$$mode" = control; then \
+			test "$$rc" = 0; grep -Fxq '[child-spawn-parent] native 4 denied 96 tiles verified' "$$serial"; \
+		else \
+			test "$$rc" = 2; grep -Fq 'peer 020 status ok' "$$serial"; \
+			test "$$(grep -Fxc '[child-spawn-parent] FAIL tile payload' "$$serial")" = 1; \
+			! grep -Eq 'native-stencil |native 4 denied|peer 021 ' "$$serial" || exit 1; \
+			grep -Fq 'FAIL [board=qemu_virt_aarch64]: [child-spawn-parent] FAIL tile payload' "$$log"; \
+			git apply -R "$$patch"; \
+		fi; \
+		printf '{"case":"%s","make_rc":%s,"passed":true}\n' "$$mode" "$$rc" >>"$$out/results.jsonl"; \
+	done; \
+	test "$$(cut -d' ' -f1 "$$out"/*.sha256 | sort -u | wc -l)" = 3; cat "$$out/results.jsonl"
 
 .PHONY: qualification-cm5-board-scope-replay
 qualification-cm5-board-scope-replay: test-cm5-link-ranges
@@ -2324,6 +2371,9 @@ test-cm5-native-pool:
 	if test -n "$(CM5_WRONG_BOARD)"; then \
 		sha256sum "$(CM5_WRONG_BOARD)/loader.elf" "$(CM5_WRONG_BOARD)/agentos.img" >>images.sha256; \
 	fi; \
+	if test -n "$(CM5_CHILD_BOARD)"; then \
+		sha256sum "$(CM5_CHILD_BOARD)/loader.elf" "$(CM5_CHILD_BOARD)/agentos.img" >>images.sha256; \
+	fi; \
 	for mode in $(cm5_native_modes); do \
 		image="$(CM5_NATIVE_BOARD)"; test "$$mode" != wrong || image="$(CM5_WRONG_BOARD)"; \
 		mkdir -p "$$mode"; printf '{"case":"%s","passed":false}\n' "$$mode" >"$$mode/result.json"; \
@@ -2334,6 +2384,48 @@ test-cm5-native-pool:
 	done
 
 # Replay the public signed captures without boot credentials or QEMU.
+.PHONY: qualification-cm5-tile-retry-replay
+qualification-cm5-tile-retry-replay: test-cm5-link-ranges
+	@set -eu; work=$$(mktemp -d); trap 'rm -rf -- "$$work"' EXIT; \
+	dir=docs/qualification/dec28/cm5-tile-reply; \
+	tar -xzf "$$dir/repeats.tar.gz" -C "$$work"; \
+	for mode in normal child; do \
+		mkdir -p "$$work/silent/$$mode"; tar -xzf "$$dir/silent-$$mode.tar.gz" -C "$$work/silent/$$mode"; \
+	done; \
+	for mode in normal child quorum; do \
+		mkdir "$$work/$$mode"; tar -xzf "$$dir/$$mode.tar.gz" -C "$$work/$$mode"; \
+	done; \
+	for variant in diagnostic bound; do \
+		flags=; test "$$variant" != bound || flags=-DCM5_STENCIL_PROBE; \
+		$(CC) -std=c11 -O2 -Wall -Wextra -Werror -DCM5_RANGE_PROBE -DCM5_ETHERNET -DCM5_AUTH $$flags \
+			-idirafter kernel/agentos-root-task/include tools/cm5-pool/test_native_pool.c -lcrypto -o "$$work/$$variant"; \
+	done; \
+	cd "$$work"; (cd quorum && timeout -k 2 15 ../bound --verify-bound normal); \
+	for trial in 3 4 5 6 7; do \
+		(cd "trial-$$trial/normal" && timeout -k 2 15 ../../diagnostic --verify normal); \
+		(cd "trial-$$trial/child" && timeout -k 2 15 ../../diagnostic --verify child); \
+	done; \
+	(cd silent/normal && timeout -k 2 15 ../../diagnostic --verify normal); \
+	(cd silent/child; timeout -k 2 15 ../../diagnostic --verify silent; \
+		rc=0; timeout -k 2 15 ../../diagnostic --verify child 2>error || rc=$$?; \
+		test "$$rc" = 1; grep -Fq CM5_FAILED_TILE_REVOKED error); \
+	(cd normal && timeout -k 2 15 ../diagnostic --verify normal); \
+	cd child; timeout -k 2 15 ../diagnostic --verify child; \
+	rc=0; timeout -k 2 15 ../diagnostic --verify silent 2>error || rc=$$?; \
+	test "$$rc" = 1; grep -Fq CM5_FAILED_TILE_REVOKED error; \
+	for change in short extra missing suffix signature; do \
+		case "$$change" in \
+			short) file=link-2.pcap; cp "$$file" saved; truncate -s -1 "$$file"; reason='fread(body';; \
+			extra) file=link-2.pcap; cp "$$file" saved; tail -c 1 saved >>"$$file"; reason='fgetc(f)';; \
+			missing) file=board-2.log; cp "$$file" saved; sed '/FAIL tile payload/d' saved >"$$file"; reason='== failed';; \
+			suffix) file=board-2.log; cp "$$file" saved; sed 's/FAIL tile payload/FAIL tile payloadX/' saved >"$$file"; reason='fgetc(f)';; \
+			signature) file=link-2.pcap; cp "$$file" saved; truncate -s -64 "$$file"; \
+				tail -c 64 link-0.pcap >>"$$file"; reason='link_valid(peers.board';; \
+		esac; \
+		rc=0; timeout -k 2 15 ../diagnostic --verify child 2>error || rc=$$?; \
+		test "$$rc" = 1; cat error; grep -Fq "$$reason" error; mv saved "$$file"; \
+	done; echo 'Verified signed retry, silent timeout, controls, mode separation and five altered captures.'
+
 .PHONY: qualification-cm5-signed-value-replay
 qualification-cm5-signed-value-replay:
 	@set -eu; work=$$(mktemp -d); trap 'rm -rf -- "$$work"' EXIT; \
