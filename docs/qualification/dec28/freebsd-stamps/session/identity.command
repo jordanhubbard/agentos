@@ -1,0 +1,1 @@
+test "$(id -un)" = 'root'; test "$(uname -s)" = 'FreeBSD'; id; uname -a

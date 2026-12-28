@@ -1,0 +1,1 @@
+ping -c 3 -W 5000 10.0.2.2; for attempt in 1 2 3 4 5; do getent hosts pkg.FreeBSD.org && exit 0; sleep 2; done; exit 1

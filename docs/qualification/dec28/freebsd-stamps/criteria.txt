@@ -1,0 +1,7 @@
+#528. Use the real FreeBSD 15.0 arm64 DVD and a private kernel copy.
+Reproduce a blocked source stamp with a reader-only FIFO and bounded
+timeout. Reject special files and links without opening the target or
+changing the kernel. Bound regular reads by expected identity length.
+Check stale and missing stamp rebuilds, corrupt kernel rejection and
+working cache reuse. Cover the same readers in other guest recipes.
+Retain the ISO URL, SHA-256, test timeouts and isolation probes.

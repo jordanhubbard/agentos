@@ -1,0 +1,1 @@
+test -t 0; test -t 1; tty; stty -a

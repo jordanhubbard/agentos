@@ -466,7 +466,7 @@ fn extract_gpt_partition(
     let source_stamp = PathBuf::from(format!("{}.source", dest.display()));
     if dest.is_file()
         && fs::metadata(dest).map(|meta| meta.len()).unwrap_or(0) == length
-        && fs::read_to_string(&source_stamp).unwrap_or_default() == source_id
+        && stamp_matches(&source_stamp, &source_id)?
     {
         return Ok(());
     }
@@ -551,7 +551,7 @@ fn install_gpt_ext4_file(
     let stamp = PathBuf::from(format!("{}.source", dest.display()));
     if dest.is_file()
         && fs::metadata(dest)?.len() == fs::metadata(source)?.len()
-        && fs::read_to_string(&stamp).unwrap_or_default() == identity
+        && stamp_matches(&stamp, &identity)?
     {
         return Ok(());
     }
@@ -644,7 +644,7 @@ fn extract_ext4_file(source: &Path, dest: &Path, filesystem_path: &str) -> anyho
     let source_stamp = PathBuf::from(format!("{}.source", dest.display()));
     if dest.is_file()
         && fs::metadata(dest).map(|meta| meta.len()).unwrap_or(0) > 0
-        && fs::read_to_string(&source_stamp).unwrap_or_default() == source_id
+        && stamp_matches(&source_stamp, &source_id)?
     {
         println!(
             "[fetch-guest] ext4 file already extracted: {}",
@@ -708,7 +708,7 @@ fn convert_qcow2_to_raw(source: &Path, dest: &Path) -> anyhow::Result<()> {
     let source_stamp = PathBuf::from(format!("{}.source", dest.display()));
     if dest.is_file()
         && fs::metadata(dest).map(|meta| meta.len()).unwrap_or(0) > 0
-        && fs::read_to_string(&source_stamp).unwrap_or_default() == source_id
+        && stamp_matches(&source_stamp, &source_id)?
     {
         println!(
             "[fetch-guest] raw image already converted: {}",
@@ -998,7 +998,7 @@ fn filter_initramfs_modules(source: &Path, dest: &Path, modules: &str) -> anyhow
             .map(|metadata| metadata.len())
             .unwrap_or(0)
             > 0
-        && fs::read_to_string(&source_stamp).unwrap_or_default() == recipe_identity
+        && stamp_matches(&source_stamp, &recipe_identity)?
     {
         println!(
             "[fetch-guest] Filtered initramfs already staged: {}",
@@ -1619,9 +1619,7 @@ fn extract_arm64_elf_image(
 ) -> anyhow::Result<()> {
     let source_id = source_file_identity(iso)?;
     let source_stamp = PathBuf::from(format!("{}.source", kernel_dest.display()));
-    if kernel_dest.try_exists()?
-        && fs::read_to_string(&source_stamp).unwrap_or_default() == source_id
-    {
+    if kernel_dest.try_exists()? && stamp_matches(&source_stamp, &source_id)? {
         let meta = fs::symlink_metadata(kernel_dest)?;
         anyhow::ensure!(
             meta.is_file() && (1..=max_bytes).contains(&meta.len()),
@@ -1786,6 +1784,43 @@ fn source_override(staged: &Path, variables: Option<&str>) -> anyhow::Result<Opt
     Ok(None)
 }
 
+// Stamps are cache hints. A stale regular file is a miss, but a pipe can
+// stall the entire staging deadline and a link can point outside the cache.
+fn stamp_matches(path: &Path, expected: &str) -> anyhow::Result<bool> {
+    let meta = match fs::symlink_metadata(path) {
+        Ok(meta) => meta,
+        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(false),
+        Err(e) => return Err(e.into()),
+    };
+    let regular = |meta: &fs::Metadata| {
+        anyhow::ensure!(
+            meta.is_file(),
+            "invalid guest source stamp: {}",
+            path.display()
+        );
+        Ok(meta.len() == expected.len() as u64)
+    };
+    if !regular(&meta)? {
+        return Ok(false);
+    }
+    let mut options = OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(libc::O_NONBLOCK | libc::O_NOFOLLOW);
+    }
+    let file = options.open(path)?;
+    if !regular(&file.metadata()?)? {
+        return Ok(false);
+    }
+    // Read at most one extra byte even if another writer extends the file.
+    let mut bytes = Vec::new();
+    file.take(expected.len() as u64 + 1)
+        .read_to_end(&mut bytes)?;
+    Ok(bytes == expected.as_bytes())
+}
+
 fn source_file_identity(path: &Path) -> anyhow::Result<String> {
     let resolved = path
         .canonicalize()
@@ -1816,6 +1851,31 @@ fn symlink_file(src: &Path, dest: &Path) -> std::io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn guest_stamp_is_bounded_and_exact() -> anyhow::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let stamp = dir.path().join("image.source");
+        assert!(!stamp_matches(&stamp, "id")?);
+        fs::write(&stamp, b"id")?;
+        assert!(stamp_matches(&stamp, "id")?);
+        assert!(!stamp_matches(&stamp, "ID")?);
+        fs::write(&stamp, [0xff, 0xfe])?;
+        assert!(!stamp_matches(&stamp, "id")?);
+        fs::File::create(&stamp)?.set_len(1 << 30)?;
+        assert!(!stamp_matches(&stamp, "id")?);
+        assert!(stamp_matches(dir.path(), "id").is_err());
+        #[cfg(unix)]
+        {
+            let link = dir.path().join("link");
+            fs::write(&stamp, b"id")?;
+            std::os::unix::fs::symlink(&stamp, &link)?;
+            assert!(stamp_matches(&link, "id").is_err());
+            fs::remove_file(&stamp)?;
+            assert!(stamp_matches(&link, "id").is_err());
+        }
+        Ok(())
+    }
 
     fn media_step() -> RecipeStep {
         RecipeStep {
@@ -2382,7 +2442,7 @@ fn normalize_arm64_linux_image(source: &Path, kernel_dest: &Path) -> anyhow::Res
             .map(|meta| meta.len())
             .unwrap_or(0)
             > 0
-        && fs::read_to_string(&source_stamp).unwrap_or_default() == source_id
+        && stamp_matches(&source_stamp, &source_id)?
     {
         println!(
             "[fetch-guest] arm64 Linux Image already normalized: {}",
