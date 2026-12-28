@@ -1,0 +1,16 @@
+--- affine.spvasm
++++ bad-width.spvasm
+@@ -26,2 +26,4 @@
+ %seven = OpConstant %u 7
++%bool = OpTypeBool
++%bad = OpConstant %u 4
+ %main = OpFunction %void None %fn
+@@ -34,3 +36,7 @@
+ %result = OpIAdd %u %mul %seven
+-OpStore %address %result
++%length = OpArrayLength %u %data 0
++%hit = OpIEqual %bool %length %bad
++%wrong = OpIAdd %u %result %three
++%out = OpSelect %u %hit %wrong %result
++OpStore %address %out
+ OpReturn

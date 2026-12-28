@@ -423,9 +423,13 @@ static void run(const char *name, int rejoin, int stale) {
     cleanup();
     goto passed;
   }
-  if (!strcmp(name, "shader-admission")) {
+  if (!strcmp(name, "shader-admission") || !strcmp(name, "bad-four") ||
+      !strcmp(name, "bad-five")) {
     expect(launch("mismatch", "worker-0", "0", NULL, shader), 2);
-    ASSERT(occurrences("mismatch", "compute rejected !memcmp") == 1 &&
+    const char *reason = !strcmp(name, "bad-five")
+                             ? "compute rejected shader probe width 5"
+                             : "compute rejected shader probe width 4";
+    ASSERT(occurrences("mismatch", reason) == 1 &&
            occurrences("mismatch", "worker_ready") == 1 &&
            !matches("joined ") && !matches("\"map\":"));
     cleanup();
@@ -1042,6 +1046,14 @@ int main(int argc, char **argv) {
     }
     run(argv[4], 0, 0);
     return 0;
+  }
+  if (argc == 4 || !strcmp(argv[4], "members")) {
+    bin = "./pool-net";
+    shader = "./bad-four.spv";
+    run("bad-four", 0, 0);
+    shader = "./bad-five.spv";
+    run("bad-five", 0, 0);
+    shader = argv[2];
   }
   if (argc == 5 && !strcmp(argv[4], "members")) {
     bin = "./pool-net";

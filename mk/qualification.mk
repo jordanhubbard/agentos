@@ -1061,6 +1061,12 @@ $(CM5_NET_TESTS): build-cm5-network
 	patch --batch --fuzz=0 -o "$(CM5_LAB)/bad-pixel.spvasm" tools/cm5-pool/mandelbrot.spvasm < tools/cm5-pool/bad-pixel.patch
 	spirv-as --target-env vulkan1.1 "$(CM5_LAB)/bad-pixel.spvasm" -o "$(CM5_LAB)/bad-pixel.spv"
 	spirv-val --target-env vulkan1.1 "$(CM5_LAB)/bad-pixel.spv"
+	patch --batch --fuzz=0 -o "$(CM5_LAB)/bad-four.spvasm" tools/cm5-pool/affine.spvasm < tools/cm5-pool/bad-width.patch
+	sed 's/^%bad = OpConstant %u 4$$/%bad = OpConstant %u 5/' "$(CM5_LAB)/bad-four.spvasm" >"$(CM5_LAB)/bad-five.spvasm"
+	@set -e; cd "$(CM5_LAB)"; for name in bad-four bad-five; do \
+		spirv-as --target-env vulkan1.1 "$$name.spvasm" -o "$$name.spv"; \
+		spirv-val --target-env vulkan1.1 "$$name.spv"; \
+	done; ! cmp -s bad-four.spv bad-five.spv
 	$(CM5_NET_CC) -DCM5_POOL_TEST $(CM5_NETWORK) -lssl -lcrypto -lvulkan -o "$(CM5_LAB)/pool-net-inject"
 	$(CM5_NET_CC) tools/cm5-pool/test_network.c -o "$(CM5_LAB)/test-network"
 	@if test -n "$(filter $@,$(CM5_FLEET_VK))"; then \
