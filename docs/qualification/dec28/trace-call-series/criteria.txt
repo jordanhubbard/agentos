@@ -1,0 +1,7 @@
+#492. Repeat the common STATUS call pilot for 30 consecutive boots on
+one QEMU AArch64 vCPU. Require every launch, 100 paired generations,
+original pressure, authority, ordered loss and recovery and the 1 s
+deadline. No extra markers, scheduling changes, omitted boots or retries.
+Each boot must stay strictly below 5% median rate loss and 10% p99
+latency increase on direct, batch and combined arms. Replay all logs.
+Keep stock on any miss. Do not claim hardware performance.
