@@ -1755,7 +1755,7 @@ qualification-cm5-native-restart-replay qualification-cm5-native-later-replay:
 	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -DCM5_RANGE_PROBE -DCM5_ETHERNET -DCM5_AUTH \
 		-DCM5_NATIVE_RESTART_TEST -idirafter kernel/agentos-root-task/include tools/cm5-pool/test_native_pool.c -lcrypto -o "$$work/run"; \
 	for map in $(if $(filter qualification-cm5-native-later-replay,$@),1 2 3 4 5 6,1); do ( \
-	export CM5_RESTART_MAP="$$map"; mkdir "$$work/$$map"; cp "$$work/run" "$$work/$$map/"; \
+	export CM5_RESTART_MAP="$$map" CM5_RESTART_AFTER=1; mkdir "$$work/$$map"; cp "$$work/run" "$$work/$$map/"; \
 	tar -xzf "docs/qualification/dec27/$(if $(filter qualification-cm5-native-later-replay,$@),cm5-later/map$$map,cm5-native-restart)/restart.tar.gz" -C "$$work/$$map"; \
 	cd "$$work/$$map"; slot=$$(cat slot); \
 	(cd cut; timeout -k 2 15 ../run --saved "$$slot"); \
@@ -1769,6 +1769,26 @@ qualification-cm5-native-restart-replay qualification-cm5-native-later-replay:
 		test "$$rc" = 1; cat denial; grep -Fq 'memcmp(words' denial); \
 	saved=$$(((map-1)*24+1)); \
 	printf '{"map":%d,"saved":%d,"fresh":%d,"wrong_map_denied":true,"wrong_slot_denied":true,"damaged_tile_denied":true}\n' "$$map" "$$saved" "$$((144-saved))"; \
+	); done
+
+.PHONY: qualification-cm5-native-sparse-replay
+qualification-cm5-native-sparse-replay:
+	@set -eu; work=$$(mktemp -d); trap 'rm -rf -- "$$work"' EXIT; \
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -DCM5_RANGE_PROBE -DCM5_ETHERNET -DCM5_AUTH \
+		-DCM5_NATIVE_RESTART_TEST -idirafter kernel/agentos-root-task/include tools/cm5-pool/test_native_pool.c -lcrypto -o "$$work/run"; \
+	for trial in 5-12 6-24 6-23 4-21 5-24 1-1; do ( \
+		export CM5_RESTART_MAP="$${trial%-*}" CM5_RESTART_AFTER="$${trial#*-}"; \
+		mkdir "$$work/$$trial"; tar -xzf "docs/qualification/dec27/cm5-sparse/$$trial/restart.tar.gz" -C "$$work/$$trial"; \
+		cd "$$work/$$trial"; mask=$$(cat mask); \
+		(cd cut; timeout -k 2 15 ../../run --saved "$$mask"); \
+		(cd resume; timeout -k 2 15 ../../run --resumed "$$mask"); \
+		(cd resume; rc=0; timeout -k 2 15 ../../run --resumed "$$(cat ../wrong)" 2>denial || rc=$$?; \
+			test "$$rc" = 1; cat denial; grep -Eq 'popcount|seen\[|off == tile' denial); \
+		(cd cut; set -- job/map-$$CM5_RESTART_MAP-*.tile; test "$$#" = "$$CM5_RESTART_AFTER"; \
+			printf '\377' | dd of="$$1" bs=1 seek=35 conv=notrunc status=none; \
+			rc=0; timeout -k 2 15 ../../run --saved "$$mask" 2>denial || rc=$$?; \
+			test "$$rc" = 1; cat denial; grep -Fq 'memcmp(words' denial); \
+		printf '{"trial":"%s","signed_replay":true,"wrong_mask_denied":true,"damaged_tile_denied":true}\n' "$$trial"; \
 	); done
 
 .PHONY: qualification-cm5-native-auth

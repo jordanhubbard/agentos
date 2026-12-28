@@ -1,0 +1,30 @@
+304cde2a6a71e085047def2c6504e6b4f58b970b
+ ec86afdcd662b5976d11d4994acf1b11a2979882 vendor/microkit (ec86afd)
+ e60776acc31097ca063806c257f07a3ec05eacf8 vendor/sel4 (e60776a)
+Linux 7.0.0-48-generic x86_64 GNU/Linux
+cc (Ubuntu 15.2.0-16ubuntu1) 15.2.0
+rustc 1.98.0 (88d9e12ae 2026-08-18)
+OpenSSL 3.5.5 27 Jan 2026 (Library: OpenSSL 3.5.5 27 Jan 2026)
+etcdctl version: 3.5.16
+API version: 3.5
+etcd Version: 3.5.16
+Git SHA: Not provided (use ./build instead of go build)
+Go Version: go1.25.0
+Go OS/Arch: linux/amd64
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+microkit-sdk-2.3.1-agentos-e60776ac-cr2-four-board
+daec9aba3f431de3b3532c5f97c4da224273779a7a121d0b4a36aa763855f5b1  tools/cm5-pool/test_native_pool.c
+2a9ffbf269f7ab9b45288463131e8bf3669a83b0c63ace43f32e939bf5e9afed  tools/cm5-pool/network.c
+e62861272f4f19a74f66ffcfc53ca5016595e531cb045310828eb07f7094ffa3  tools/cm5-pool/checkpoint.c
+d634b42e119316dfb72d69d0016fcda34b4cf619ad38955ab43eecfa2b384913  tools/cm5-pool/test_tile_capture.h
+c95cd1fe2ef54334aa9cccd3a508209170805319ae36d9d17a118f6fa8d05d7a  tools/cm5-pool/test_link_auth.h
+8d0016a9a7bb25e43f494a6e9049020b28e5b595be39fe78c5b21790081ff7d4  tools/cm5-pool/permit.h
+b913972fb815369e591a2e213458ed3aad4f1aceafc586e3d6e3b47a302ddf6c  tools/cm5-pool/link_auth.h
+9db9b0bcc901bd597f59401787279665405618b0cba07eac3790cd1fcf4837fc  tools/cm5-pool/gateway.h
+165d86847aa8b9d01b89591a6ff00e657168e3c270e4217bdf4d8f65fc0039ac  tools/cm5-pool/test_link_ranges.c
+ed3f1af602717777411dae7609693f50abb90c23f952f8cf055740fc3ec8a0da  kernel/agentos-root-task/include/contracts/compute_link.h
+cc02cdcf54df23444d53807513f4fa3bf698c6411fd6adc1c3cc73863ecaf7ec  tests/child-spawn/tile_link.h
+39dbf2472e7dff76aaff9424ecb17c5d2e5aaa144b5165e0cf843f61e05512e0  tests/child-spawn/tile_net.h
+414f86772796af75a1c3547574d7510a57458d82526c563573da607df79d1e05  xtask/src/qualification/quorum/cm5.rs
+16fece21be1ba36f11a4b58795bdf067a33a85e59ebace6f98a398970b9211a0  mk/qualification.mk
+58a1d8ad3d4e80d656c497b7a0371b1d88fcace8337acbc5e3ab41773eec622a  .github/workflows/ci.yml

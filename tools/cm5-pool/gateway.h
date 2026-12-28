@@ -166,6 +166,11 @@ static void board_start(void) {
   expect_denial(&test);
   test.sequence = sequence;
 #ifdef CM5_AUTH
+  if (credentials.mode == AOS_LINK_PARKED) {
+    expect_denial(&test);
+    puts("parked work denied");
+    return;
+  }
   if (credentials.prior_maps) {
     // Keep the four-refusal limit. Before the final map, also try END
     // without doing work. None of these may consume sequence one.
@@ -245,9 +250,13 @@ static void board_tile(uint32_t *msg, uint32_t *data) {
       // Fresh transport number and next application sequence. Reuse the
       // whole first range on slot zero and cross an edge on each other slot.
       req.sequence++;
-      if (identity.slot) {
-        unsigned shift = AOS_LINK_WORDS - identity.slot;
-        req.offset = identity.slot & 1 ? req.offset - shift : req.offset + shift;
+      if (identity.slot && n > identity.slot) {
+        unsigned shift = n - identity.slot;
+        if (req.offset >= shift &&
+            (identity.slot & 1 || req.offset + n + shift > AOS_LINK_POINTS))
+          req.offset -= shift;
+        else
+          req.offset += shift;
       }
       expect_denial(&req);
       puts("overlap denied");
@@ -270,7 +279,14 @@ static void board_finish(void) {
     puts("end padding denied");
   }
 #endif
-  exchange(&end, AOS_LINK_END, NULL);
+#ifdef CM5_AUTH
+  if (credentials.mode == AOS_LINK_PARKED) {
+    CHECK(sequence == 1);
+    expect_denial(&end);
+    puts("parked finish denied");
+  } else
+#endif
+    exchange(&end, AOS_LINK_END, NULL);
 #else
   board_send(&end);
   char count[16];

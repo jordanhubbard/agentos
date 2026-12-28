@@ -63,7 +63,11 @@ int main(void) {
     assert(aos_link_boot_valid(&keys) == !prior);
     keys.mode = AOS_LINK_RESUME;
     assert(aos_link_boot_valid(&keys) == (prior && prior < AOS_LINK_MAPS));
+    keys.mode = AOS_LINK_PARKED;
+    assert(aos_link_boot_valid(&keys) == !prior);
     keys.slot = 6;
+    assert(!aos_link_boot_valid(&keys));
+    keys.mode = AOS_LINK_RESUME;
     assert(!aos_link_boot_valid(&keys));
     if (prior >= AOS_LINK_MAPS)
       continue;

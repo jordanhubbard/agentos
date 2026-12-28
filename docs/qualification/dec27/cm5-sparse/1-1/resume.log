@@ -1,0 +1,28 @@
+{"started_epoch":"22222222222222222222222222222222"}
+{"port":53615}
+joined 2 after map 0
+joined 0 after map 0
+joined 5 after map 0
+joined 4 after map 0
+joined 3 after map 0
+joined 1 after map 0
+{"checkpoint_job":"8fc20638453b146b0dd7a4bbec285eb56c59070cdcba04a22d6f000000000001"}
+{"resume":1,"restored":1,"pending":23}
+{"map":1,"tiles":24,"retries":0,"completed":[3,4,4,4,4,4]}
+{"step":1,"points":2303,"sum":286957,"verified":true}
+{"resume":2,"restored":0,"pending":24}
+{"map":2,"tiles":24,"retries":0,"completed":[4,4,4,4,4,4]}
+{"step":2,"points":2303,"sum":286257,"verified":true}
+{"resume":3,"restored":0,"pending":24}
+{"map":3,"tiles":24,"retries":0,"completed":[4,4,3,3,4,6]}
+{"step":3,"points":2303,"sum":285692,"verified":true}
+{"resume":4,"restored":0,"pending":24}
+{"map":4,"tiles":24,"retries":0,"completed":[4,4,3,4,5,4]}
+{"step":4,"points":2303,"sum":284996,"verified":true}
+{"resume":5,"restored":0,"pending":24}
+{"map":5,"tiles":24,"retries":0,"completed":[4,4,4,4,4,4]}
+{"step":5,"points":2303,"sum":284053,"verified":true}
+{"resume":6,"restored":0,"pending":24}
+{"map":6,"tiles":24,"retries":0,"completed":[3,4,4,4,4,5]}
+{"step":6,"points":2303,"sum":283081,"verified":true}
+{"backend":"software","maps":6,"status":0}

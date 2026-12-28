@@ -619,7 +619,12 @@ each fresh board with new keys and the number of complete maps. That
 board accepts its first assignment only for the next map. The coordinator
 revalidates checkpoint contents and dispatches the missing tiles. The
 exercise covers a cut after the first saved tile of each of six maps
-on one host. Physical fencing and independent storage remain separate.
+on one host. The [partial-map tests](docs/qualification/dec27/cm5-sparse/)
+also check a noncontiguous checkpoint and a fully saved job. When
+there are fewer remaining tiles than boards, the launcher determines
+each board's starting map separately. A board with no work remaining
+rejects both tile requests and completion. Physical fencing and
+independent storage remain separate.
 
 The VNET routing fixtures are two Linux kernels booted into initramfs shells.
 Their routing proof is separate from Debian/FreeBSD multi-user acceptance and

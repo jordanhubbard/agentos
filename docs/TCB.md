@@ -3497,6 +3497,19 @@ starts with no ranges and requires the exact next map. It never starts
 with map six completed. Ordinary boots retain the old slot word. An
 old parent rejects a tagged bootstrap as an out-of-range slot.
 
+The [partial-map lab](qualification/dec27/cm5-sparse/) derives the
+remaining tile positions from the checkpoint directory. The local
+issuer checks every saved payload against signed worker exchanges
+and an independent stencil calculation before granting restart.
+The trusted launcher uses the coordinator's ascending offset order
+to choose each slot's first map. A slot with no assignment in the
+partial map can start on the following map. A slot with no work left
+receives mode 0x5043 and a zero prefix through the private channel.
+This parked parent rejects both work and END. No completion credit
+or child dispatch is permitted on that link. The Linux launcher
+must reap the parked board. A refusal is not proof of process death.
+The six TLS participants and the QEMU host remain trusted as above.
+
 The [Arm cold boot test](qualification/dec26/cm5-arm-disk/) gives
 each worker guest write access to one disposable ext4 volume through
 the existing blk_virt and VMM path. The host creates, assigns and reads

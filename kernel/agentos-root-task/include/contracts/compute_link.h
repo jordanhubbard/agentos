@@ -106,7 +106,9 @@ static inline int aos_link_output_valid(const struct aos_link_response *rep)
 /* The old little-endian slot word is unchanged for ordinary boots.
  * Only the private launcher may seed a completed prefix. It cannot seed
  * the final map, so END still requires an actual accepted request. */
-enum { AOS_LINK_RESUME = 0x5243 };
+/* A parked parent authenticates refusal probes only. It cannot execute
+ * work, consume the final map or report completion. */
+enum { AOS_LINK_RESUME = 0x5243, AOS_LINK_PARKED = 0x5043 };
 struct aos_link_keys {
     uint8_t slot, prior_maps;
     uint16_t mode;
@@ -114,8 +116,9 @@ struct aos_link_keys {
 };
 static inline int aos_link_boot_valid(const struct aos_link_keys *keys)
 {
-    return keys->slot < 6 && keys->prior_maps < AOS_LINK_MAPS &&
-           keys->mode == (keys->prior_maps ? AOS_LINK_RESUME : 0);
+    if (keys->slot >= 6 || keys->prior_maps >= AOS_LINK_MAPS) return 0;
+    if (keys->mode == AOS_LINK_PARKED) return !keys->prior_maps;
+    return keys->mode == (keys->prior_maps ? AOS_LINK_RESUME : 0);
 }
 enum { AOS_SIGN_REQUEST = 0x31513543, AOS_SIGN_RESPONSE = 0x31523543 };
 struct aos_signed_request {

@@ -1,0 +1,18 @@
+failed line 341: !seen[map - 1][off / AOS_LINK_WORDS]++
+failed line 468: !memcmp(words, reference[map] + off, count * sizeof(*words))
+{"trial":"5-12","signed_replay":true,"wrong_mask_denied":true,"damaged_tile_denied":true}
+failed line 528: (unsigned)__builtin_popcount(mask) == cut_after
+failed line 468: !memcmp(words, reference[map] + off, count * sizeof(*words))
+{"trial":"6-24","signed_replay":true,"wrong_mask_denied":true,"damaged_tile_denied":true}
+failed line 341: !seen[map - 1][off / AOS_LINK_WORDS]++
+failed line 468: !memcmp(words, reference[map] + off, count * sizeof(*words))
+{"trial":"6-23","signed_replay":true,"wrong_mask_denied":true,"damaged_tile_denied":true}
+failed line 341: !seen[map - 1][off / AOS_LINK_WORDS]++
+failed line 468: !memcmp(words, reference[map] + off, count * sizeof(*words))
+{"trial":"4-21","signed_replay":true,"wrong_mask_denied":true,"damaged_tile_denied":true}
+failed line 528: (unsigned)__builtin_popcount(mask) == cut_after
+failed line 468: !memcmp(words, reference[map] + off, count * sizeof(*words))
+{"trial":"5-24","signed_replay":true,"wrong_mask_denied":true,"damaged_tile_denied":true}
+failed line 341: !seen[map - 1][off / AOS_LINK_WORDS]++
+failed line 468: !memcmp(words, reference[map] + off, count * sizeof(*words))
+{"trial":"1-1","signed_replay":true,"wrong_mask_denied":true,"damaged_tile_denied":true}

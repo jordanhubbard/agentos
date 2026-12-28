@@ -43,8 +43,9 @@ static FILE *capture_stream(unsigned slot) {
 
 static FILE *capture_prefix(unsigned slot) {
   FILE *f = capture_stream(slot);
+  unsigned prior = prefix_for(slot);
   struct aos_link_request probe = {
-      .magic = AOS_LINK_MAGIC, .map = prior_maps + 1, .count = 1};
+      .magic = AOS_LINK_MAGIC, .map = prior == AOS_LINK_MAPS ? 1 : prior + 1, .count = 1};
 #ifdef CM5_AUTH
   verify_challenges(f, slot, &probe);
 #else
@@ -60,9 +61,12 @@ static FILE *capture_prefix(unsigned slot) {
 
 static FILE *capture_open(unsigned slot) {
   FILE *f = capture_prefix(slot);
+  unsigned prior_maps = prefix_for(slot);
   struct aos_link_request probe = {
       .magic = AOS_LINK_MAGIC, .sequence = 1, .map = prior_maps + 1, .count = 1};
-  if (prior_maps == AOS_LINK_MAPS - 1 && slot == 5)
+  if (prior_maps == AOS_LINK_MAPS)
+    probe.map = 1;
+  else if (prior_maps == AOS_LINK_MAPS - 1 && slot == 5)
     probe.map = probe.count = 0;
   else if (prior_maps)
     probe.map = slot % 2 ? prior_maps + 2 : prior_maps;
@@ -91,11 +95,14 @@ static void capture_tile(FILE *f, unsigned seq, unsigned map, unsigned off,
       return;
     // Independently reconstruct the first tile and its fresh-sequence
     // overlap. The probe retains the first request's entire input.
-    unsigned tile = capture_slot + (capture_slot >= restored_slot);
-    TEST(map == prior_maps + 1 && off == tile * AOS_LINK_WORDS &&
-         n == AOS_LINK_WORDS);
+    unsigned tile = pending_tile(capture_slot);
+    if (tile == TILES)
+      tile = capture_slot;
+    TEST(map == prefix_for(capture_slot) + 1 && off == tile * AOS_LINK_WORDS &&
+         n == (tile + 1 == TILES ? AOS_LINK_WORDS - 1 : AOS_LINK_WORDS));
     req.sequence = 2;
-    if (capture_slot & 1)
+    if ((capture_slot & 1) ||
+        (capture_slot && off + 2 * n - capture_slot > AOS_LINK_POINTS))
       req.offset = off - n + capture_slot;
     else if (capture_slot)
       req.offset = off + n - capture_slot;
@@ -115,7 +122,12 @@ static void capture_close(FILE *f, unsigned total, int dead) {
       end.input[capture_slot] = 0;
     }
 #endif
-    pair(f, &end, AOS_LINK_END);
+#ifdef CM5_AUTH
+    if (prefix_for(capture_slot) == AOS_LINK_MAPS)
+      pair(f, &end, AOS_LINK_REJECT);
+    else
+#endif
+      pair(f, &end, AOS_LINK_END);
   }
   TEST(fgetc(f) == EOF && feof(f) && !ferror(f));
   TEST(!fclose(f));

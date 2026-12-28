@@ -1090,9 +1090,10 @@ covers the default map-one interruption. Use
 `make GUEST_OS=none qualification-cm5-native-restart-replay` to check
 that trial offline.
 
-Select `CM5_RESTART_MAP=1` through `6` on the live Make command to kill
-the coordinator after its first durable tile in that map. The number
-of tiles left to compute is 143 minus 24 per completed map. The local
+Select `CM5_RESTART_MAP=1` through `6` and `CM5_RESTART_AFTER=1` through
+`24` on the live Make command. Both default to 1. The coordinator
+dies immediately after syncing that many tiles in the selected map.
+The cut counts completed saves in arrival order. The local
 test issuer checks every saved payload and its signed exchange before
 granting restart. The launcher provisions the completed map count on
 the private bootstrap UART. The worker still uses absolute signed map
@@ -1101,5 +1102,16 @@ numbers. Build launcher, gateways and board image together.
 Run `make GUEST_OS=none qualification-cm5-native-later-replay` to
 verify [all six captures](../../docs/qualification/dec27/cm5-later/)
 and the wrong-map, wrong-slot and damaged-tile controls. This lab
-exercises the first durable tile of each map. It does not establish
-arbitrary interruption coverage or physical fencing.
+exercises the first durable tile of each map.
+
+To force a gap, use `CM5_RESTART_MAP=5 CM5_RESTART_AFTER=12`.
+This case stops gateway 2 after a signed reply for offset 192 and
+before TLS delivery. The replacement must compute that range again.
+On map six, setting the count to 23 leaves one assignment. Setting
+it to 24 leaves none. Unassigned boards in the final map are parked
+and refuse a signed work probe and a finish probe. A fully saved job
+still verifies all six maps before the coordinator reports success.
+Use `make GUEST_OS=none qualification-cm5-native-sparse-replay` to check
+the [partial and complete checkpoints](../../docs/qualification/dec27/cm5-sparse/).
+These tests do not establish arbitrary interruption coverage or
+physical fencing.
