@@ -1076,6 +1076,9 @@ build-cm5-network:
 
 CM5_FLEET_VK := qualification-cm5-fleet-vulkan qualification-cm5-fleet-no-icd qualification-cm5-fleet-cut qualification-cm5-fleet-shader
 CM5_FLEET_VK += qualification-cm5-fleet-stale qualification-cm5-fleet-vulkan-limits
+CM5_CONFIRM_FLEET := qualification-cm5-fleet-confirm qualification-cm5-fleet-confirm-cut
+CM5_FLEET_VK += $(CM5_CONFIRM_FLEET)
+$(CM5_CONFIRM_FLEET): private CM5_ARM_FLAGS += -DCM5_FLEET_CONFIRM
 CM5_FLEET_LIMITS := qualification-cm5-fleet-cpu-limits qualification-cm5-fleet-vulkan-limits
 CM5_FLEET_TESTS := qualification-cm5-worker-fleet qualification-cm5-fleet-cpu-cut qualification-cm5-fleet-binding qualification-cm5-fleet-scope $(CM5_FLEET_VK)
 CM5_FLEET_TESTS += qualification-cm5-fleet-cpu-limits
@@ -1206,6 +1209,8 @@ $(CM5_NET_TESTS): build-cm5-network
 				qualification-cm5-fleet-scope) probe=worker_race::launch_binding;; \
 				qualification-cm5-fleet-shader) probe=worker_race::shader_binding;; \
 				qualification-cm5-fleet-vulkan) probe=worker_race::mixed_vulkan;; \
+				qualification-cm5-fleet-confirm) probe=worker_race::confirmed_vulkan;; \
+				qualification-cm5-fleet-confirm-cut) probe=worker_race::confirmed_cut;; \
 				qualification-cm5-fleet-no-icd) probe=worker_race::missing_icd;; \
 				qualification-cm5-fleet-stale) probe=worker_race::stale_policy;; \
 				qualification-cm5-fleet-cpu-limits) probe=worker_race::cpu_limits;; \
@@ -1289,7 +1294,7 @@ override CM5_FIELD_WIDTH := 64
 CM5_ARM_FLAGS += $(if $(CM5_ARM_FIELD),-DCM5_ARM_VULKAN -DCM5_FIELD_WIDTH=$(CM5_FIELD_WIDTH))
 CM5_ARM_FLAGS += $(if $(CM5_SEL4),-DCM5_SEL4) $(if $(CM5_SIX),-DCM5_SIX)
 CM5_ARM_FLAGS += $(if $(CM5_BOARD_LOSS),-DCM5_POOL_TEST -DCM5_BOARD_LOSS)
-qualification-cm5-fleet-cut qualification-cm5-fleet-cpu-cut: private CM5_ARM_FLAGS += -DCM5_POOL_TEST -DCM5_BOARD_LOSS
+qualification-cm5-fleet-cut qualification-cm5-fleet-confirm-cut qualification-cm5-fleet-cpu-cut: private CM5_ARM_FLAGS += -DCM5_POOL_TEST -DCM5_BOARD_LOSS
 CM5_ARM_FLAGS += $(if $(filter $(CM5_SIX_FIELD_TESTS),$(CM5_ARM_CASE)),-DCM5_POOL_TEST)
 CM5_ARM_FLAGS += $(if $(CM5_MIXED),-DCM5_MIXED)
 CM5_ARM_FLAGS += $(if $(filter capacity,$(CM5_ARM_CASE)),-DCM5_ARM_CAPACITY)
@@ -1310,6 +1315,30 @@ qualification-cm5-arm-vulkan:
 build-cm5-dispatch:
 	@mkdir -p "$(CM5_ARM_OUT)"
 	$(CC) -std=c11 -Wall -Wextra -Werror -O2 tools/cm5-pool/test_dispatch.c -o "$(CM5_ARM_OUT)/check-dispatch"
+
+.PHONY: qualification-cm5-fleet-confirm-replay
+qualification-cm5-fleet-confirm-replay: build-cm5-dispatch
+	@set -eu; checker="$(abspath $(CM5_ARM_OUT))/check-dispatch"; \
+	tmp=$$(mktemp -d); trap 'rm -rf -- "$$tmp"' EXIT; \
+	tar -xzf docs/qualification/dec28/cm5-mixed-confirm/workers.tar.gz -C "$$tmp"; \
+	for trial in healthy loss; do ( \
+		cd "$$tmp/$$trial"; slot=0; test "$$trial" != loss || slot=2; \
+		"$$checker" fleet "$$slot" confirmed; \
+		for fault in legacy mask order cpu field policy; do \
+			file=coordinator.log; \
+			case $$fault in \
+				legacy) edit='s/,"finish_confirmed".*/}/';; \
+				mask) edit='s/"finish_unconfirmed":[04]/"finish_unconfirmed":1/';; \
+				order) edit='/^CM5_POLICY ready 1/d';; \
+				cpu) edit='/^{"map":1,/s/"completed":\[./"completed":[0/';; \
+				field) edit='s/"errors":0/"errors":1/';; \
+				policy) file=arm0.log; edit='s/CM5_POLICY applied 2 17 0/CM5_POLICY applied 2 17 1/';; \
+			esac; \
+			mv "$$file" original; sed "$$edit" original >"$$file"; \
+			if "$$checker" fleet "$$slot" confirmed; then echo "accepted $$fault"; exit 1; fi; \
+			mv original "$$file"; echo "rejected $$trial $$fault"; \
+		done; "$$checker" fleet "$$slot" confirmed; \
+	); done
 
 .PHONY: qualification-cm5-fleet-cut-replay
 qualification-cm5-fleet-cut-replay: build-cm5-dispatch

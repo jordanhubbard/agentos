@@ -1211,6 +1211,16 @@ The test uses two KVM guests with identical disposable worker credentials
 and restricted user networking. Only the winner may contact the pool
 coordinator. Never reuse the test identity or distribute the initramfs.
 
+### Mixed Linux finish checks (v4)
+
+Use [the v4 fleet procedure](../../docs/qualification/dec28/cm5-mixed-confirm/)
+for healthy and interrupted runs. The harness sets `CM5_FINISH_ACK=1`
+on the coordinator and in each Linux initramfs, with fresh v4 grants
+and a separate checkpoint directory. Check both the process exit and
+the terminal masks. A zero map status with exit 3 leaves the slots in
+`finish_unconfirmed` unresolved. Fence those workers before reuse.
+Replaying the original initramfs cannot obtain a fresh start.
+
 ### Job-bound Linux fleet (v3)
 
 The [mixed fleet targets](../../docs/qualification/dec28/cm5-fleet-scope/)

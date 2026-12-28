@@ -10,6 +10,8 @@ enum Scenario {
     Race,
     Fleet,
     Vulkan,
+    Confirm,
+    ConfirmCut,
     MissingIcd,
     Stale,
     CpuLimits,
@@ -22,6 +24,10 @@ enum Scenario {
 }
 
 impl Scenario {
+    fn confirm(self) -> bool {
+        matches!(self, Self::Confirm | Self::ConfirmCut)
+    }
+
     fn scope(self, slot: usize) -> (&'static str, &'static str) {
         match (self, slot) {
             (Self::Scope, 2 | 3) => (JOB, NEXT),
@@ -38,7 +44,7 @@ impl Scenario {
         // workers idle, slot 0 takes the retry across the ISA boundary.
         match self {
             Self::Race => false,
-            Self::Cut | Self::CpuCut => matches!(slot, 0 | 3 | 4),
+            Self::Cut | Self::ConfirmCut | Self::CpuCut => matches!(slot, 0 | 3 | 4),
             _ => slot % 2 == 0,
         }
     }
@@ -47,6 +53,8 @@ impl Scenario {
         matches!(
             self,
             Self::Vulkan
+                | Self::Confirm
+                | Self::ConfirmCut
                 | Self::VulkanLimits
                 | Self::MissingIcd
                 | Self::Stale
@@ -185,6 +193,9 @@ fn image(
                 .to_string(),
         ),
         match coordinator {
+            Some(pin) if scenario.confirm() => {
+                ("state/worker.quorum.v4", format!("{id}\n{pin}\n{job}\n"))
+            }
             Some(pin) => ("state/worker.quorum.v3", format!("{id}\n{pin}\n{job}\n")),
             None => ("state/worker.quorum.v1", format!("{id}\n")),
         },
@@ -294,6 +305,18 @@ fn shader_binding() -> Result<()> {
 #[ignore = "requires make qualification-cm5-fleet-vulkan"]
 fn mixed_vulkan() -> Result<()> {
     exercise(Scenario::Vulkan)
+}
+
+#[test]
+#[ignore = "requires make qualification-cm5-fleet-confirm"]
+fn confirmed_vulkan() -> Result<()> {
+    exercise(Scenario::Confirm)
+}
+
+#[test]
+#[ignore = "requires make qualification-cm5-fleet-confirm-cut"]
+fn confirmed_cut() -> Result<()> {
+    exercise(Scenario::ConfirmCut)
 }
 
 #[test]
@@ -575,7 +598,8 @@ fn exercise(scenario: Scenario) -> Result<()> {
     let fleet = scenario != Scenario::Race;
     let vulkan = scenario.vulkan();
     let cpu_cut = scenario == Scenario::CpuCut;
-    let cut = scenario == Scenario::Cut || cpu_cut;
+    let cut = matches!(scenario, Scenario::Cut | Scenario::ConfirmCut) || cpu_cut;
+    let confirm = scenario.confirm();
     let binding = scenario == Scenario::Binding;
     let scoped_denial = matches!(scenario, Scenario::Scope | Scenario::Shader);
     let stale = scenario == Scenario::Stale;
@@ -628,6 +652,15 @@ fn exercise(scenario: Scenario) -> Result<()> {
             .enumerate()
             .map(|(i, id)| {
                 let (job, epoch) = scenario.scope(i);
+                if confirm {
+                    return put_worker_grant(
+                        &store,
+                        i,
+                        id,
+                        epoch,
+                        &format!("worker-v4-{epoch}-{}-{job}", grants[i]),
+                    );
+                }
                 issue_worker(&store, i, id, epoch, Some(&grants[i]), Some(job))
             })
             .collect::<Result<Vec<_>>>()?
@@ -664,11 +697,17 @@ fn exercise(scenario: Scenario) -> Result<()> {
     let coordinator;
     if fleet {
         coordinator = profile(&store, "alpha", FIRST, 0)?;
+        let mode = if confirm {
+            cmd.env("CM5_FINISH_ACK", "1");
+            "new-v4"
+        } else {
+            "new"
+        };
         ensure!(
             output(
                 store
                     .ctl("root")
-                    .args(["put", &grant(), &format!("new-{FIRST}")])
+                    .args(["put", &grant(), &format!("{mode}-{FIRST}")])
             )? == "OK"
         );
         let job = run.dir.join("checkpoint");
@@ -788,8 +827,24 @@ fn exercise(scenario: Scenario) -> Result<()> {
     }
     if denied || cpu_cut || limits {
         ensure!(owner.finish_status(10)?.code() == Some(2));
+    } else if confirm && cut {
+        ensure!(owner.finish_status(10)?.code() == Some(3));
     } else {
         owner.finish(10)?;
+    }
+    if confirm {
+        ensure!(run.dir.join("checkpoint/members.quorum.v4").is_file());
+        let transcript = log(&run, "coordinator")?;
+        let report: Value =
+            serde_json::from_str(transcript.lines().last().context("missing finish report")?)?;
+        let missing = if cut { 1u32 << 2 } else { 0 };
+        ensure!(
+            report["status"] == 0
+                && report["finish_unconfirmed"] == missing
+                && report["finish_confirmed"] == (63 ^ missing),
+            "{report}"
+        );
+        println!("{report}");
     }
     if let Some(sent) = cut_at {
         println!(
@@ -1193,7 +1248,11 @@ fn exercise(scenario: Scenario) -> Result<()> {
         let receipt = output(
             Command::new(run.root.join("check-dispatch"))
                 .current_dir(&run.dir)
-                .args(["fleet", if cut { "2" } else { "0" }, "timed"]),
+                .args([
+                    "fleet",
+                    if cut { "2" } else { "0" },
+                    if confirm { "confirmed" } else { "timed" },
+                ]),
         )?;
         ensure!(
             serde_json::from_str::<Value>(&receipt)?

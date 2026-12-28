@@ -46,9 +46,11 @@ static const char *const steps[] = {"begin ", "reference ", "instance ",
 enum { STEPS = sizeof(steps) / sizeof(steps[0]) };
 
 int main(int argc, char **argv) {
-  bool timed = argc == 4 && !strcmp(argv[3], "timed");
+  bool confirmed = argc == 4 && !strcmp(argv[3], "confirmed");
+  bool timed = confirmed || (argc == 4 && !strcmp(argv[3], "timed"));
   bool cut = timed && !strcmp(argv[1], "fleet") && !strcmp(argv[2], "2");
   bool fleet = cut || (timed && !strcmp(argv[1], "fleet") && !strcmp(argv[2], "0"));
+  CHECK(!confirmed || fleet);
   CHECK((argc == 3 || timed) &&
         (fleet || !strcmp(argv[1], "arm") || !strcmp(argv[1], "mixed")));
   bool late = !strcmp(argv[2], "late");
@@ -75,8 +77,9 @@ int main(int argc, char **argv) {
     unsigned probes = 0, expected = (slot || fleet) ? 1 : (mixed ? 3 : 2);
     unsigned step = 0;
     bool arch = false;
+    unsigned policies = 0, fields = 0;
     unsigned long long last = 0;
-    bool stopped = false, expired = false, discarded = false;
+    bool stopped = false, expired = false, discarded = false, cpu = false;
     char line[1024];
     while (fgets(line, sizeof(line), f)) {
       ++row;
@@ -85,13 +88,51 @@ int main(int argc, char **argv) {
       line[--n] = 0;
       if (n && line[n - 1] == '\r')
         line[--n] = 0;
-      if (cut && prefix(line, "CM5_ARCH")) {
-        bool arm = slot == 0 || slot == 3 || slot == 4;
+      if ((cut || confirmed) && prefix(line, "CM5_ARCH")) {
+        bool arm = cut ? (slot == 0 || slot == 3 || slot == 4) : slot % 2 == 0;
         CHECK(slot < WORKERS && !arch && !probes && !step &&
               !strcmp(line, arm ? "CM5_ARCH aarch64" : "CM5_ARCH x86_64"));
         arch = true;
+      } else if (confirmed && prefix(line, "CM5_POLICY")) {
+        char policy[64];
+        CHECK(!stopped && policies < 2);
+        if (slot == WORKERS) {
+          CHECK(fields == policies);
+          snprintf(policy, sizeof(policy), "CM5_POLICY ready %u 17 6", policies + 1);
+        } else {
+          CHECK(arch && probes == 1 && !step && !counts[slot]);
+          snprintf(policy, sizeof(policy), "CM5_POLICY applied %u 17 %u", policies + 1, slot);
+        }
+        CHECK(!strcmp(line, policy));
+        ++policies;
+      } else if (confirmed && prefix(line, "{\"map\":1,")) {
+        CHECK(slot == WORKERS && policies == 1 && !cpu && !fields && !stopped);
+        const char header[] = "{\"map\":1,\"tiles\":24,\"retries\":0,\"completed\":[";
+        CHECK(prefix(line, header));
+        const char *p = line + sizeof(header) - 1;
+        unsigned total = 0;
+        for (unsigned i = 0; i < WORKERS; ++i) {
+          CHECK(*p >= '1' && *p <= '9');
+          unsigned tiles = *p++ - '0';
+          if (*p >= '0' && *p <= '9')
+            tiles = tiles * 10 + (*p++ - '0');
+          total += tiles;
+          CHECK(*p++ == (i + 1 == WORKERS ? ']' : ','));
+        }
+        CHECK(total == TILES && !strcmp(p, "}"));
+        cpu = true;
+      } else if (confirmed && prefix(line, "{\"field\":")) {
+        CHECK(slot == WORKERS && !stopped && fields < 2 && policies == fields + 1);
+        CHECK(cpu && credited == (fields == 1));
+        char field[160];
+        snprintf(field, sizeof(field),
+                 "{\"field\":\"mandelbrot\",\"stage\":\"%s\",\"pixels\":196608,"
+                 "\"capped\":44979,\"errors\":0,\"verified\":true}",
+                 fields ? "compute" : "cpu");
+        CHECK(!strcmp(line, field));
+        ++fields;
       } else if (timed && prefix(line, "CM5_PROBE_")) {
-        CHECK(!cut || arch);
+        CHECK(!(cut || confirmed) || arch);
         CHECK(slot < WORKERS && !stopped && !counts[slot]);
         if (step == STEPS + 1) {
           const char *tag = "CM5_PROBE_REAP_MS ";
@@ -118,6 +159,7 @@ int main(int argc, char **argv) {
         CHECK(slot < WORKERS && !stopped && !counts[slot]);
         CHECK(!strcmp(line, "CM5_SHADER_READY 65535") && ++probes <= expected);
       } else if (prefix(line, "CM5_DISPATCH")) {
+        CHECK(!confirmed || policies == 2);
         CHECK(!step && slot < WORKERS && !stopped && probes == expected);
         if (!counts[slot])
           CHECK(dispatch(line, slot, 0));
@@ -163,8 +205,13 @@ int main(int argc, char **argv) {
         CHECK(!strcmp(line, "discarded late tile"));
         discarded = true;
       } else if (fleet && slot == WORKERS && prefix(line, "{\"backend\":")) {
-        CHECK(!stopped && credited &&
-              !strcmp(line, "{\"backend\":\"software\",\"maps\":2,\"status\":0}"));
+        CHECK(!confirmed || fields == 2);
+        const char *expected = "{\"backend\":\"software\",\"maps\":2,\"status\":0}";
+        if (confirmed)
+          expected = cut
+              ? "{\"backend\":\"software\",\"maps\":2,\"status\":0,\"finish_confirmed\":59,\"finish_unconfirmed\":4}"
+              : "{\"backend\":\"software\",\"maps\":2,\"status\":0,\"finish_confirmed\":63,\"finish_unconfirmed\":0}";
+        CHECK(!stopped && credited && !strcmp(line, expected));
         stopped = true;
       } else if (prefix(line, "CM5_EXIT") ||
                  prefix(line, "CM5_WAIT_BOARD_LOSS")) {
