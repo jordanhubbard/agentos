@@ -661,3 +661,9 @@ The [framed requester campaign](dec24/trace-snapshot/README.md#ordinary-30-boot-
 passed protocol checks and scheduling validation in all 30 boots.
 Only nine passed all three cost comparisons. Offline replay matched
 every sample and retained the failing cost verdict.
+
+The [shared STATUS requester campaign](dec28/trace-call-series/)
+passed all 30 functional checks. Three boots met every cost limit.
+Only seven boots met both batch limits.
+Keep the stock requester. Run `make GUEST_OS=none qualification-trace-call-series-replay`
+to reproduce the cost failure and compare its supporting reports.

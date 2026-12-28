@@ -119,6 +119,29 @@ qualification-trace-adjacent:
 qualification-trace-paired:
 	AOS_TRACE_PAIRED=1 cargo xtask qualify trace-series
 
+# Reproduce a failed cost campaign. Only the replay flag and the run's
+# wall time may differ. A different failure must fail this check.
+.PHONY: qualification-trace-call-series-replay
+qualification-trace-call-series-replay: private TRACE_CALL_SERIES := $(CURDIR)/docs/qualification/dec28/trace-call-series/series
+qualification-trace-call-series-replay:
+	@set -eu; src="$(TRACE_CALL_SERIES)"; tmp=$$(mktemp -d); trap 'rm -rf -- "$$tmp"' EXIT; \
+	for n in $$(seq 1 30); do \
+		cp "$$src/$$n.rc" "$$tmp/"; \
+		gzip -dc "$$src/$$n.log.gz" >"$$tmp/$$n.log"; \
+	done; \
+	rc=0; AOS_TRACE_REPLAY="$$tmp" AOS_TRACE_PAIRED=1 cargo xtask qualify trace-series >"$$tmp/run.log" 2>&1 || rc=$$?; \
+	cat "$$tmp/run.log"; test "$$rc" = 1; \
+	grep -Fxq 'Error: M3 cost exceeded, see timings.json' "$$tmp/run.log"; \
+	run=$$(sed -n 's/^Qualification evidence: //p' "$$tmp/run.log"); test -d "$$run"; \
+	for report in authority summaries images before-publication post-return ipc-ceiling; do \
+		cmp "$$src/$$report.json" "$$run/$$report.json"; \
+	done; \
+	sed 's/^  "replay": false,/  "replay": true,/' "$$src/timings.json" >"$$tmp/expected"; \
+	cmp "$$tmp/expected" "$$run/timings.json"; \
+	sed '/^  "elapsed_ms":/d' "$$src/result.json" >"$$tmp/result"; \
+	sed '/^  "elapsed_ms":/d' "$$run/result.json" | cmp "$$tmp/result" -; \
+	echo 'Matched 30 archived boots including the M3 cost failure'
+
 .PHONY: qualification-cluster-claim-revision
 qualification-cluster-claim-revision:
 	cargo xtask qualify cluster-claim-revision
