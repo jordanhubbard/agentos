@@ -555,6 +555,16 @@ fn run_stage(repo: &Path, out: &Path, dir: &Path, stage: &str, other: &str) -> R
     ensure!(initial.starts_with(&snapshot));
     let next = archive_read(&client, Some(&first), &archive.path().join("second"))?;
     ensure!(next.is_empty(), "console changed after {stage} completion");
+    let watch = archive.path().join("watch");
+    let child = watch_start(&client, None, &watch, &client.pin)?;
+    let rows = watch_finish(child, &watch, &[&initial, &[]])?;
+    ensure!(
+        rows[0]["boot_id"] == boot
+            && rows[1]["boot_id"] == boot
+            && rows[0]["next"] == initial.len()
+            && rows[1]["next"] == initial.len()
+    );
+    println!("watch {stage} initial {} subsequent 0", initial.len());
     println!(
         "resume {stage} offset {from} returned {} subsequent {}",
         suffix.len(),
@@ -917,6 +927,62 @@ fn resume_console(
     Ok(body.to_vec())
 }
 
+// Wait for atomic publication before changing the console or the pin.
+fn watch_start(client: &Client, previous: Option<&Path>, dir: &Path, pin: &Path) -> Result<Vm> {
+    let mut child = Vm(reader(client, previous, dir)
+        .arg("--watch")
+        .env("MGMT_SAMPLES", "2")
+        .env("MGMT_INTERVAL_SECONDS", "2")
+        .env("MGMT_KNOWN_HOSTS", pin)
+        .stdout(Stdio::piped())
+        .spawn()?);
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while !dir.join("000").try_exists()? {
+        ensure!(
+            child.0.try_wait()?.is_none() && Instant::now() < deadline,
+            "watch did not publish"
+        );
+        sleep(Duration::from_millis(10));
+    }
+    Ok(child)
+}
+
+fn watch_finish(mut child: Vm, dir: &Path, expected: &[&[u8]]) -> Result<Vec<serde_json::Value>> {
+    use std::os::unix::fs::PermissionsExt;
+    ensure!(child.0.wait()?.success() == (expected.len() == 2));
+    let rows = std::io::read_to_string(child.0.stdout.take().unwrap())?
+        .lines()
+        .map(serde_json::from_str)
+        .collect::<serde_json::Result<Vec<serde_json::Value>>>()?;
+    ensure!(rows.len() == expected.len() && fs::read_dir(dir)?.count() == expected.len());
+    ensure!(dir.metadata()?.permissions().mode() & 0o777 == 0o700);
+    for (i, bytes) in expected.iter().enumerate() {
+        let file = dir.join(format!("{i:03}"));
+        ensure!(file.metadata()?.permissions().mode() & 0o777 == 0o600);
+        let frame = fs::read(file)?;
+        let mut parts = frame.splitn(2, |b| *b == b'\n');
+        let header: serde_json::Value = serde_json::from_slice(parts.next().unwrap())?;
+        ensure!(parts.next() == Some(*bytes) && rows[i]["length"] == bytes.len());
+        if header["schema"] == 1 {
+            ensure!(i == 0);
+            ensure!(
+                rows[i]["offset"] == header["capture"]["discarded_bytes"]
+                    && rows[i]["skipped"] == rows[i]["offset"]
+            );
+        } else {
+            ensure!(
+                header["schema"] == 2
+                    && rows[i]["offset"] == header["offset"]
+                    && rows[i]["skipped"] == header["skipped"]
+            );
+        }
+        for field in ["boot_id", "length"] {
+            ensure!(rows[i][field] == header[field]);
+        }
+    }
+    Ok(rows)
+}
+
 // Send opaque diagnostic bytes to the same virtio port used by the
 // installer. Read back without a PTY so CR, NUL and escapes survive.
 fn exercise_capture(client: &Client, image: &Path) -> Result<()> {
@@ -985,7 +1051,18 @@ fn exercise_capture(client: &Client, image: &Path) -> Result<()> {
     let mut socket = connect()?;
     socket.write_all(&data[..SEGMENT])?;
     verify(SEGMENT)?;
+    let watch = archive.path().join("watch");
+    let child = watch_start(client, Some(&first), &watch, &client.pin)?;
     socket.write_all(&data[SEGMENT..SEGMENT + 1])?;
+    let rows = watch_finish(
+        child,
+        &watch,
+        &[&data[..SEGMENT], &data[SEGMENT..SEGMENT + 1]],
+    )?;
+    ensure!(
+        rows[0]["next"] == SEGMENT && rows[1]["next"] == SEGMENT + 1 && rows[1]["skipped"] == 0
+    );
+    println!("watch followed rotation with a one-byte increment");
     verify(SEGMENT + 1)?;
     drop(socket);
     let mut socket = connect()?;
@@ -995,6 +1072,22 @@ fn exercise_capture(client: &Client, image: &Path) -> Result<()> {
     verify(data.len())?;
     drop(socket);
     let gap = archive.path().join("gap");
+    let interrupted = archive.path().join("interrupted");
+    let pin = archive.path().join("pin");
+    fs::copy(&client.pin, &pin)?;
+    let child = watch_start(client, Some(&first), &interrupted, &pin)?;
+    fs::write(&pin, b"")?;
+    let rows = watch_finish(child, &interrupted, &[&data[2 * SEGMENT..]])?;
+    ensure!(rows[0]["skipped"] == 2 * SEGMENT);
+    ensure!(archive_read(
+        client,
+        Some(&interrupted.join("000")),
+        &archive.path().join("recovered")
+    )?
+    .is_empty());
+    println!(
+        "watch reported 2097152 lost bytes, stopped on missing pin and resumed from last frame"
+    );
     ensure!(archive_read(client, Some(&first), &gap)? == data[2 * SEGMENT..]);
     let original = fs::read(&gap)?;
     ensure!(!reader(client, None, &gap).status()?.success() && fs::read(&gap)? == original);

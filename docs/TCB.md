@@ -3023,6 +3023,10 @@ the provisioned host key, the management kernel and administrator,
 and its private local archive directory. Boot IDs scope byte offsets
 to one manager instance. They do not authenticate the target, detect
 loss before the collector, or protect against forged console history.
+The [bounded watch](qualification/dec27/management-watch/) reconnects
+with that same administrator key for each sample. Each successful poll
+can persist up to 2 MiB plus a header. Protect the archive and its
+parent directory from other users for the entire collection.
 
 Only the ARM virt runtime profile adds a second UART to the existing
 admission controller. A root operator can send arbitrary frames, exhaust
