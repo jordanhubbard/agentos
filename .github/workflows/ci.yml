@@ -1236,7 +1236,7 @@ jobs:
       - name: Replay signed native CPU results across coordinator loss
         run: make GUEST_OS=none qualification-cm5-native-bind-replay qualification-cm5-native-restart-replay qualification-cm5-native-later-replay qualification-cm5-native-sparse-replay
       - name: Replay quorum recovery after a signed wrong result
-        run: make GUEST_OS=none qualification-cm5-native-barrier-replay
+        run: make GUEST_OS=none qualification-cm5-native-barrier-replay qualification-cm5-quorum-confirm-replay
       - name: Check board admission of signed stencil requests
         run: make GUEST_OS=none qualification-cm5-board-scope-replay
       - name: Replay child teardown and signed tile retries

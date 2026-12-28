@@ -649,6 +649,14 @@ The coordinator trusts that gateway. A missing acknowledgement leaves
 the slot unconfirmed even when every tile is correct. Operators remain
 responsible for fencing before reuse.
 
+[Native v4 quorum recovery](docs/qualification/dec28/cm5-quorum-confirm/)
+binds the selected wire profile to the worker enrollment, grant values
+and saved roster. Start keys remain shared across versions to prevent
+epoch reuse. Recovery can verify every saved tile while returning
+unconfirmed slots. A parked board has no assigned work and rejects the
+end command. The local test launcher reaps each old process before
+moving checkpoint state to the next launch.
+
 On [loss of the voter majority](docs/qualification/dec28/cm5-fleet-store/),
 a worker cannot infer the outcome of its start transaction from a local
 copy of the key. It must stop on timeout. Only a confirmed comparison

@@ -82,12 +82,17 @@ const char *worker_start(int state, const char *path, const unsigned char leaf[3
   const char *marker = "worker.quorum.v1";
   const char *bound = "worker.quorum.v2";
   const char *scoped = "worker.quorum.v3";
+  const char *confirmed = "worker.quorum.v4";
 #if defined(CM5_GATEWAY) || defined(CM5_FLEET_SCOPE)
   REQUIRE(absent(state, marker) && absent(state, bound));
-  bound = scoped;
+  bool confirm = getenv("CM5_FINISH_ACK") != NULL;
+  REQUIRE(absent(state, confirm ? scoped : confirmed));
+  bound = confirm ? confirmed : scoped;
   const size_t extra = 65;
 #else
-  REQUIRE(absent(state, scoped));
+  REQUIRE(absent(state, scoped) && absent(state, confirmed));
+  // Unscoped worker permits do not name a v4 job.
+  REQUIRE(!path || !getenv("CM5_FINISH_ACK"));
   const size_t extra = 0;
 #endif
   if (!path) {
