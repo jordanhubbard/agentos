@@ -1173,7 +1173,21 @@ probes compute readiness once, after validating the first signed policy
 from the authenticated coordinator. It checks the session again before
 acknowledging that policy. Allow for the probe within the existing
 policy deadline. A TLS join alone gives no evidence of device readiness.
-Launch scope does not attest a peer or constrain individual requests.
+Launch scope does not attest a peer. The linked application also
+[limits requests](../../docs/qualification/dec28/cm5-fleet-limits/)
+in the Linux v3 supervisor. Implement `pool_profile` and
+`pool_input_valid` from [pool.h](pool.h) for each new fleet app.
+Return a zero count outside the finite map sequence. Each map must
+use the declared stage, input presence, word format and exact ranges
+from `partition`. Keep callbacks pure and independent of coordinator
+state. A retry may move to another worker with the original range.
+Skipped maps remain possible on restore. Old executables lack this
+enforcement, so refresh both pins and fence old sessions before use.
+
+Run `qualification-cm5-fleet-cpu-limits` and
+`qualification-cm5-fleet-vulkan-limits` with the matching fleet setup.
+Only the separate `limit-coordinator` sends malformed requests.
+Keep its credentials and executable confined to the test lab.
 
 Run `qualification-cm5-fleet-scope` to reject mismatched jobs and
 epochs and `qualification-cm5-fleet-shader` to reject a different

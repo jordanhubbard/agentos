@@ -12,6 +12,8 @@ enum Scenario {
     Vulkan,
     MissingIcd,
     Stale,
+    CpuLimits,
+    VulkanLimits,
     Cut,
     CpuCut,
     Binding,
@@ -44,7 +46,12 @@ impl Scenario {
     fn vulkan(self) -> bool {
         matches!(
             self,
-            Self::Vulkan | Self::MissingIcd | Self::Stale | Self::Cut | Self::Shader
+            Self::Vulkan
+                | Self::VulkanLimits
+                | Self::MissingIcd
+                | Self::Stale
+                | Self::Cut
+                | Self::Shader
         )
     }
 }
@@ -225,8 +232,12 @@ fn port(run: &Run) -> Result<u16> {
     bail!("no coordinator port")
 }
 
-fn participant(keys: &Path, slot: Option<usize>, port: u16, shader: &str) -> Command {
-    let mut cmd = command("./race-pool");
+fn participant(keys: &Path, slot: Option<usize>, port: u16, shader: &str, limits: bool) -> Command {
+    let mut cmd = command(if limits {
+        "./limit-coordinator"
+    } else {
+        "./race-pool"
+    });
     let role = slot.map_or("coordinator".into(), |i| format!("worker-{i}"));
     cmd.env("CM5_CRL_SYNC", "1")
         .env("CM5_CRL", keys.join("current.der"))
@@ -295,6 +306,18 @@ fn missing_icd() -> Result<()> {
 #[ignore = "requires make qualification-cm5-fleet-stale"]
 fn stale_policy() -> Result<()> {
     exercise(Scenario::Stale)
+}
+
+#[test]
+#[ignore = "requires make qualification-cm5-fleet-cpu-limits"]
+fn cpu_limits() -> Result<()> {
+    exercise(Scenario::CpuLimits)
+}
+
+#[test]
+#[ignore = "requires make qualification-cm5-fleet-vulkan-limits"]
+fn vulkan_limits() -> Result<()> {
+    exercise(Scenario::VulkanLimits)
 }
 
 #[test]
@@ -556,6 +579,7 @@ fn exercise(scenario: Scenario) -> Result<()> {
     let binding = scenario == Scenario::Binding;
     let scoped_denial = matches!(scenario, Scenario::Scope | Scenario::Shader);
     let stale = scenario == Scenario::Stale;
+    let limits = matches!(scenario, Scenario::CpuLimits | Scenario::VulkanLimits);
     let denied = stale || scenario == Scenario::MissingIcd || binding || scoped_denial;
     let maps: usize = if vulkan {
         2
@@ -612,7 +636,13 @@ fn exercise(scenario: Scenario) -> Result<()> {
     };
     // Let the Make credential trap also cover a killed test process.
     let private = private_dir().tempdir_in(&keys)?;
-    let mut cmd = participant(&keys, None, 0, if vulkan { "field.spv" } else { "-" });
+    let mut cmd = participant(
+        &keys,
+        None,
+        0,
+        if vulkan { "field.spv" } else { "-" },
+        limits,
+    );
     let mut pins = String::new();
     for (i, id) in ids.iter().enumerate() {
         let arm = scenario.arm(i);
@@ -739,7 +769,7 @@ fn exercise(scenario: Scenario) -> Result<()> {
     let mut peers = Vec::new();
     for i in ids.len()..6 {
         peers.push(run.launch(
-            &mut participant(&keys, Some(i), addr, "-"),
+            &mut participant(&keys, Some(i), addr, "-", false),
             &format!("worker-{i}"),
         )?);
     }
@@ -756,7 +786,7 @@ fn exercise(scenario: Scenario) -> Result<()> {
     for peer in &mut peers {
         peer.finish(10)?;
     }
-    if denied || cpu_cut {
+    if denied || cpu_cut || limits {
         ensure!(owner.finish_status(10)?.code() == Some(2));
     } else {
         owner.finish(10)?;
@@ -825,7 +855,29 @@ fn exercise(scenario: Scenario) -> Result<()> {
                 }
             }
         }
-        if scoped_denial {
+        if limits {
+            let reason = match slot {
+                0 if vulkan => "rejected policy outside workload map 3",
+                0 => "rejected policy outside workload map 7",
+                1 | 2 => "rejected request workload range",
+                3 | 4 => "rejected request workload profile",
+                5 => "rejected request workload input",
+                _ => unreachable!(),
+            };
+            ensure!(
+                contacted
+                    && text.lines().any(|l| l == "CM5_EXIT 2")
+                    && text.lines().any(|l| l == reason)
+                    && !text.contains("CM5_DISPATCH")
+                    && text
+                        .lines()
+                        .filter(|l| l.starts_with("CM5_POLICY"))
+                        .eq((1..=if vulkan { 2 } else { 1 })
+                            .map(|m| format!("CM5_POLICY applied {m} 17 {slot}"))),
+                "{label}: {text}"
+            );
+            wins += 1;
+        } else if scoped_denial {
             let (_, epoch) = scenario.scope(slot);
             ensure!(
                 contacted
@@ -1077,6 +1129,21 @@ fn exercise(scenario: Scenario) -> Result<()> {
         start_records(&store, &ids)?;
     }
     let text = log(&run, "coordinator")?;
+    if limits {
+        ensure!(
+            text.lines()
+                .filter(|l| l.starts_with("CM5_LIMIT"))
+                .eq((0..6).map(|i| format!("CM5_LIMIT denied {i}")))
+                && !text.contains("\"map\"")
+                && !text.contains("\"field\""),
+            "{text}"
+        );
+        println!(
+            "{}",
+            json!({"starts":6,"contacts":wins,"rejections":6,"maps":0,"vulkan":vulkan})
+        );
+        return Ok(());
+    }
     if denied {
         ensure!(
             text.lines()
