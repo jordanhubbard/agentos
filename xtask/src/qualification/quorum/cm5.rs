@@ -849,6 +849,55 @@ fn native_policy_recovery_replay() -> Result<()> {
     Ok(())
 }
 
+#[test]
+fn native_barrier_policy_replay() -> Result<()> {
+    let evidence =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/dec28/cm5-barrier");
+    let mut keys = std::collections::BTreeSet::new();
+    for (phase, epoch, maps) in [("cut", FIRST, 5), ("resume", NEXT, 6)] {
+        let work = private_dir().tempdir()?;
+        let path = work.path();
+        ensure!(command("tar")
+            .arg("-xzf")
+            .arg(evidence.join(format!("{phase}.tar.gz")))
+            .arg("-C")
+            .arg(path)
+            .arg("root.log")
+            .args((0..6).map(|slot| format!("worker-{slot}.log")))
+            .args((0..6).map(|slot| format!("public-{slot}.bin")))
+            .status()?
+            .success());
+        check_native_policy(path, epoch, maps)?;
+        ensure!(fs::read_to_string(path.join("root.log"))?
+            .starts_with(&format!("{{\"started_epoch\":\"{epoch}\"}}\n")));
+        for slot in 0..6 {
+            let bytes = fs::read(path.join(format!("public-{slot}.bin")))?;
+            ensure!(bytes.len() == 64 && bytes.chunks_exact(32).all(|k| keys.insert(k.to_vec())));
+        }
+        let file = path.join("worker-2.log");
+        let original = fs::read_to_string(&file)?;
+        if phase == "cut" {
+            ensure!(fs::read_to_string(path.join("root.log"))?
+                .ends_with("policy distribution denied map 6 missing slot 2\n"));
+            let denial = "rejected result 2 5 192 96\n";
+            ensure!(original.ends_with(denial));
+            let ack = "CM5_POLICY applied 5 1 2\n";
+            fs::write(
+                &file,
+                original
+                    .replace(denial, "")
+                    .replace(ack, &format!("{denial}{ack}")),
+            )?;
+            ensure!(check_native_policy(path, epoch, maps).is_err());
+            fs::write(&file, format!("{original}CM5_POLICY applied 6 1 2\n"))?;
+        } else {
+            fs::write(&file, original.replace("CM5_POLICY applied 6 1 2\n", ""))?;
+        }
+        ensure!(check_native_policy(path, epoch, maps).is_err());
+    }
+    Ok(())
+}
+
 fn check_native_policy(path: &Path, epoch: &str, maps: usize) -> Result<()> {
     let coordinator = fs::read_to_string(path.join("root.log"))?;
     ensure!(coordinator
@@ -868,6 +917,11 @@ fn check_native_policy(path: &Path, epoch: &str, maps: usize) -> Result<()> {
             if line.starts_with("CM5_POLICY") {
                 current += 1;
                 ensure!(line == format!("CM5_POLICY applied {current} 1 {slot}"));
+            } else if line.starts_with("rejected result ") {
+                ensure!(
+                    current > 0 && line.starts_with(&format!("rejected result {slot} {current} ")),
+                    "rejected tile outside current policy at slot {slot}"
+                );
             } else if line.starts_with("completed ") {
                 ensure!(
                     current > 0 && line.starts_with(&format!("completed {slot} {current} ")),
@@ -1356,6 +1410,16 @@ fn native_start() -> Result<()> {
 #[test]
 #[ignore = "requires make qualification-cm5-native-restart"]
 fn native_restart() -> Result<()> {
+    native_recovery(false)
+}
+
+#[test]
+#[ignore = "requires make qualification-cm5-native-barrier"]
+fn native_barrier() -> Result<()> {
+    native_recovery(true)
+}
+
+fn native_recovery(barrier: bool) -> Result<()> {
     let map = match std::env::var("CM5_RESTART_MAP") {
         Ok(value) => value,
         Err(std::env::VarError::NotPresent) => "1".to_owned(),
@@ -1402,6 +1466,7 @@ fn native_restart() -> Result<()> {
         Err(std::env::VarError::NotPresent) => None,
         Err(e) => return Err(e.into()),
     };
+    ensure!(!barrier || (cut_map == 5 && count == 24 && again.is_none()));
     let saved_count = (cut_map - 1) * 24 + count;
     let second_arg = |n: usize| {
         if final_map == cut_map {
@@ -1465,7 +1530,7 @@ fn native_restart() -> Result<()> {
                 cmd.arg(second_arg(again.context("missing second cut")?));
             }
         } else {
-            cmd.arg("interrupt")
+            cmd.arg(if barrier { "barrier" } else { "interrupt" })
                 .arg(permit)
                 .env("CM5_RESTART_AFTER", &after);
         }
@@ -1543,7 +1608,11 @@ fn native_restart() -> Result<()> {
         "cut launcher failed"
     );
     let cut: Value = serde_json::from_str(&log(&run, "cut")?)?;
-    ensure!(cut == json!({"coordinator_killed":true,"boards_reaped":6,"workers_reaped":6}));
+    if barrier {
+        ensure!(cut == json!({"policy_denied":6,"boards_reaped":6,"workers_reaped":6}));
+    } else {
+        ensure!(cut == json!({"coordinator_killed":true,"boards_reaped":6,"workers_reaped":6}));
+    }
     let initial = check_start("cut", FIRST)?;
     history.push((FIRST, check_gateways("cut", FIRST, cut_map)?));
     let saved = snapshot("cut")?;
@@ -1591,7 +1660,13 @@ fn native_restart() -> Result<()> {
                 .finish_status(15)
         };
     ensure!(
-        replay("cut", "--saved", mask, count)?.success(),
+        replay(
+            "cut",
+            if barrier { "--barrier" } else { "--saved" },
+            mask,
+            count
+        )?
+        .success(),
         "missing signed result"
     );
     denied(

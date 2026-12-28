@@ -1230,6 +1230,8 @@ jobs:
         run: make GUEST_OS=none qualification-cm5-exact-replay qualification-cm5-signed-value-replay CM5_LAB="$RUNNER_TEMP/cm5-input"
       - name: Replay signed native CPU results across coordinator loss
         run: make GUEST_OS=none qualification-cm5-native-bind-replay qualification-cm5-native-restart-replay qualification-cm5-native-later-replay qualification-cm5-native-sparse-replay
+      - name: Replay quorum recovery after a signed wrong result
+        run: make GUEST_OS=none qualification-cm5-native-barrier-replay
       - name: Preserve recovery diagnostics
         if: always()
         uses: actions/upload-artifact@v4

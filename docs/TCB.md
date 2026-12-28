@@ -3780,6 +3780,10 @@ values](qualification/dec28/cm5-signed-value/) from its private request
 before copying any output. A mismatch terminates that worker. The
 coordinator independently checks the intended map, including on retry.
 A signature alone says nothing about the sender's choice of payload.
+The [policy recovery test](qualification/dec28/cm5-barrier/) trusts the
+local launcher to reap every old process before admission, the issuer
+to renew all seven grants and the host to preserve checkpoint files.
+Local process exit establishes no fencing guarantee for a remote node.
 No additional mapping, device access or capability is granted. History
 is local to the board and boot. A valid disjoint request can still
 supply arbitrary packed samples. The coordinator checks the result

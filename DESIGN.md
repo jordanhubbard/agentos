@@ -735,6 +735,9 @@ On Ethernet the gateway [checks every result byte](docs/qualification/dec28/cm5-
 against its private tile before forwarding. A wrong value closes that
 worker's stream. The coordinator can retry a pure tile once on a different
 worker. A missing member still blocks the next synchronized policy round.
+In the [six-board recovery test](docs/qualification/dec28/cm5-barrier/)
+all five completed maps survive this refusal. After local teardown a
+freshly authorized cohort restores them and runs only the sixth map.
 
 The [gateway loss test](docs/qualification/dec26/cm5-unacked/) cuts the
 trusted gateway after it verifies a native result and before it forwards
