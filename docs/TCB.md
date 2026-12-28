@@ -3595,6 +3595,12 @@ for that VM. A spent grant prevents another cooperative start but cannot
 fence a running partitioned worker. Require independent fencing before
 provisioning a replacement. Retry is limited to pure computation.
 
+The [voter restart test](qualification/dec28/cm5-fleet-store/) trusts the
+host filesystem to retain the current data directories through process
+death. It checks member identities, election term and worker key records.
+An administrator who can replace the store with an earlier snapshot can
+still invalidate the one-use property.
+
 The [Vulkan variant](qualification/dec28/cm5-fleet-vulkan/) also trusts
 the lab shader build, guest Vulkan loader, Mesa lavapipe, LLVM and
 serial dispatch checker. The coordinator compares the returned field
