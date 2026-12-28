@@ -259,6 +259,7 @@ fn replay_captures<const N: usize>(
             println!("SENSITIVITY {id} {model}");
             println!("BATCH_SAVINGS {id} {}", post::batch_report(&key));
             let delays = long_intervals(&key, &ipc);
+            println!("WINDOWS {id} {}", period_windows(&key, &ipc));
             println!("INTERVALS {id} {delays}");
             let delivery =
                 crate::cmd_test::qualification::trace_series::delivery::breakdown(serial, &key)?;
@@ -1272,6 +1273,73 @@ fn wait_savings_follow_the_generation_across_rank_changes() {
 }
 
 #[test]
+#[ignore = "requires paired requester period, RX and STATUS span captures"]
+fn replay_request40() -> Result<()> {
+    let dir = PathBuf::from(std::env::var("SCHED_WORK")?);
+    let mut seen = BTreeSet::new();
+    let mut unique = BTreeSet::new();
+    let loader = "3fa839c41ad70d118699033856fc48d722c683288e492c475e5459b0e8d7be0b";
+    let stock = "1d67a89a78cd37cb82a5ea798f963b6cf062f5203c2009f8194a168d3cad5f01";
+    let trial = "5fe799f32309fc84a6980a8480c1770e6c9f95295ec13b07a51c5f917422d644";
+    replay_captures(
+        &dir,
+        [
+            ("stock", Some((loader, stock))),
+            ("req40", Some((loader, trial))),
+        ],
+        &mut seen,
+        &mut unique,
+    )?;
+    replay_rx(
+        &dir,
+        "req40",
+        loader,
+        "6c7f115b81f77a3462dc615c8ef602f4427f144f82bf9ca9fcc4c1c444fedb4d",
+    )?;
+    for (profile, hash) in [
+        (
+            "stock",
+            "06ca37f0557c3b8ad64401c948e0c567c29eda974f772a5bbc9ed8b1a93f67bf",
+        ),
+        (
+            "req40",
+            "3cf1b0070ff022978bf5adf61bb189565ed2d88f502ef225cca183ffa9b68429",
+        ),
+    ] {
+        let raw = read_receipt(&dir.join("paired"), &format!("slice-{profile}"), 0)?;
+        let serial = framed_serial(&raw)?;
+        let image = trace_image::parse(&raw).context("diagnostic image")?;
+        ensure!(image.matches_pilot(loader, hash) && unique.insert(hash.to_owned()));
+        check_pilot_schedule(serial, profile)?;
+        verify_idle_slot(serial, true)?;
+        verify_status_receipt(serial)?;
+        let (_, key) = tests::replay_diagnostic(&raw, serial)?;
+        let (split, phases) = trace_slices::call_phases(serial)?;
+        check_slice_report(&raw, &split)?;
+        println!(
+            "REQUESTER {profile} {}",
+            json!({"arms":split,"removed":wake_bounds(&key,&phases)})
+        );
+        remember_capture(&mut seen, key, serial)?;
+    }
+    let raw = read_receipt(&dir.join("paired"), "req40-1", 0)?;
+    let serial = framed_serial(&raw)?;
+    ensure!(check_pilot_schedule(serial, "stock").is_err());
+    for bad in [
+        "1600/40001 2000/50000 2000/50000",
+        "2000/50000 1600/40000 2000/50000",
+        "2000/50000 2000/50000 1600/40000",
+    ] {
+        ensure!(check_pilot_schedule(
+            &serial.replace("1600/40000 2000/50000 2000/50000", bad),
+            "req40"
+        )
+        .is_err());
+    }
+    Ok(())
+}
+
+#[test]
 #[ignore = "requires three live STATUS span captures"]
 fn replay_call_spans() -> Result<()> {
     use crate::cmd_test::summarize_ticks;
@@ -1406,7 +1474,16 @@ fn replay_slices(
 fn check_pilot_schedule(serial: &str, profile: &str) -> Result<()> {
     if !matches!(
         profile,
-        "pilot" | "quick" | "mid" | "duo" | "joint" | "blend" | "split" | "window" | "both"
+        "pilot"
+            | "quick"
+            | "mid"
+            | "duo"
+            | "joint"
+            | "blend"
+            | "split"
+            | "window"
+            | "both"
+            | "req40"
     ) {
         return checked_schedule(serial, "normal");
     }
@@ -1416,6 +1493,10 @@ fn check_pilot_schedule(serial: &str, profile: &str) -> Result<()> {
 fn normalize_pilot(serial: &str, profile: &str) -> Result<String> {
     use crate::cmd_test::TRACE_REFILLS;
     let (bound, refills) = match profile {
+        "req40" => (
+            TRACE_BOUND.replace("2000/50000", "1600/40000 2000/50000 2000/50000"),
+            TRACE_REFILLS.to_owned(),
+        ),
         "pilot" => (
             format!("{TRACE_BOUND} serial IRQ bound"),
             TRACE_REFILLS.replace("56/56/56 flags 0/0/0", "120/56/56 flags 1/0/0"),
@@ -1461,6 +1542,57 @@ fn normalize_pilot(serial: &str, profile: &str) -> Result<String> {
     Ok(serial
         .replace(&bound, TRACE_BOUND)
         .replace(&refills, TRACE_REFILLS))
+}
+
+// Disjoint elapsed-time windows around the two requester periods.
+// Include both tails of the paired batch difference. A difference of
+// medians need not occur in any individual generation.
+fn period_windows(key: &TimingKey, ipc: &(Vec<u32>, Vec<u32>)) -> Value {
+    let [(plain, traced), (baseline, batch)] = key;
+    let bins = |values: &[u32]| {
+        let mut counts = [0usize; 4];
+        for &ticks in values {
+            let bin = [35, 45, 55].partition_point(|ms| ticks >= ms * 62_500);
+            counts[bin] += 1;
+        }
+        counts
+    };
+    let mut slower = Vec::new();
+    let mut faster = Vec::new();
+    let mut equal = 0;
+    for (&a, &b) in baseline.iter().zip(batch) {
+        match b.cmp(&a) {
+            std::cmp::Ordering::Greater => slower.push(b - a),
+            std::cmp::Ordering::Less => faster.push(a - b),
+            std::cmp::Ordering::Equal => equal += 1,
+        }
+    }
+    json!({"lower_ms":[0,35,45,55],
+        "plain":{"direct":bins(plain),"ipc":bins(&ipc.0),"batch":bins(baseline)},
+        "traced":{"direct":bins(traced),"ipc":bins(&ipc.1),"batch":bins(batch)},
+        "batch_difference":{"traced_slower":bins(&slower),"traced_faster":bins(&faster),"equal":equal}})
+}
+
+#[test]
+fn period_windows_keep_sign_ties_and_exact_boundaries() {
+    let ms = 62_500;
+    let key = [
+        (
+            vec![35 * ms - 1, 35 * ms, 45 * ms, 55 * ms],
+            vec![1, 1, 1, 1],
+        ),
+        (
+            vec![1, 45 * ms + 1, 5, 1],
+            vec![35 * ms + 1, 1, 5, 55 * ms + 1],
+        ),
+    ];
+    let row = period_windows(&key, &key[0]);
+    assert_eq!(row["plain"]["ipc"], json!([1, 1, 1, 1]));
+    assert_eq!(row["traced"]["direct"], json!([4, 0, 0, 0]));
+    assert_eq!(
+        row["batch_difference"],
+        json!({"traced_slower":[0,1,0,1],"traced_faster":[0,0,1,0],"equal":1})
+    );
 }
 
 // Both time series use the same 62.5 MHz counter. Count elapsed intervals,

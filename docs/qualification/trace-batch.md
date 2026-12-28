@@ -1,5 +1,12 @@
 # Serial IPC under pool exhaustion
 
+The [40 ms requester](dec28/trace-request40/) kept the same CPU share
+and passed all three p99 limits on each of three boots. Batch throughput
+loss ranged from 10.19% to 35.55%, above the 5% limit throughout. None
+of the three stock controls passed every limit either. Keep stock.
+Replay now separates elapsed times around both periods and reports
+positive and negative paired differences by generation.
+
 The [v3 batch diagnostic](dec28/trace-call-spans/) separates STATUS
 wrapper time by outcome from the rest of the decision loop. In boot 2
 removing the complete publication tail in replay still left combined
