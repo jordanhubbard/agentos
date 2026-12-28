@@ -313,6 +313,8 @@ fn execute_acquire_step(step: &RecipeStep, output_dir: &Path) -> anyhow::Result<
             &recipe_path(output_dir, recipe_arg(step, "source")?)?,
             recipe_arg(step, "member")?,
             &recipe_path(output_dir, recipe_arg(step, "output")?)?,
+            recipe_arg(step, "sha256")?,
+            recipe_arg(step, "max_bytes")?.parse()?,
         )?,
         "build-initramfs-file" => build_initramfs_file(
             &recipe_path(output_dir, recipe_arg(step, "output")?)?,
@@ -1608,13 +1610,24 @@ fn archive_entries(archive: &Path) -> anyhow::Result<Vec<String>> {
     Ok(stdout.lines().map(|line| line.to_string()).collect())
 }
 
-fn extract_arm64_elf_image(iso: &Path, member: &str, kernel_dest: &Path) -> anyhow::Result<()> {
+fn extract_arm64_elf_image(
+    iso: &Path,
+    member: &str,
+    kernel_dest: &Path,
+    pin: &str,
+    max_bytes: u64,
+) -> anyhow::Result<()> {
     let source_id = source_file_identity(iso)?;
     let source_stamp = PathBuf::from(format!("{}.source", kernel_dest.display()));
-    if kernel_dest.exists()
-        && fs::metadata(kernel_dest).map(|m| m.len()).unwrap_or(0) > 0
+    if kernel_dest.try_exists()?
         && fs::read_to_string(&source_stamp).unwrap_or_default() == source_id
     {
+        let meta = fs::symlink_metadata(kernel_dest)?;
+        anyhow::ensure!(
+            meta.is_file() && (1..=max_bytes).contains(&meta.len()),
+            "invalid cached ELF image type or size"
+        );
+        verify_sha256(kernel_dest, pin)?;
         println!(
             "[fetch-guest] arm64 ELF image already extracted: {}",
             kernel_dest.display()
@@ -1648,6 +1661,13 @@ fn extract_arm64_elf_image(iso: &Path, member: &str, kernel_dest: &Path) -> anyh
     anyhow::ensure!(status.success(), "{} failed", objcopy.display());
 
     let image_size = arm64_elf_image_size(&elf)?;
+    anyhow::ensure!(
+        fs::metadata(&payload)?
+            .len()
+            .checked_add(0x800)
+            .is_some_and(|n| n <= max_bytes),
+        "ELF image exceeds kernel limit"
+    );
     let payload =
         fs::read(&payload).with_context(|| format!("failed to read {}", payload.display()))?;
     let mut image = vec![0u8; 0x800];
@@ -1658,8 +1678,17 @@ fn extract_arm64_elf_image(iso: &Path, member: &str, kernel_dest: &Path) -> anyh
     wr64(&mut image, 0x18, 0x8); /* arm64 Image flags: little-endian, 4 KiB pages */
     image[0x38..0x3c].copy_from_slice(b"ARMd");
     image.extend_from_slice(&payload);
-    write_output(kernel_dest, &image)?;
-    write_output(&source_stamp, source_id.as_bytes())?;
+    // Check the written bytes before publishing either name. An interrupted
+    // publication still has to pass the full hash check on the next hit.
+    let parent = kernel_dest.parent().context("missing kernel directory")?;
+    fs::create_dir_all(parent)?;
+    let mut kernel = tempfile::NamedTempFile::new_in(parent)?;
+    kernel.write_all(&image)?;
+    verify_sha256(kernel.path(), pin)?;
+    let mut stamp = tempfile::NamedTempFile::new_in(parent)?;
+    stamp.write_all(source_id.as_bytes())?;
+    kernel.persist(kernel_dest)?;
+    stamp.persist(source_stamp)?;
     println!(
         "[fetch-guest] Built arm64 Image wrapper from ELF -> {}",
         kernel_dest.display()
