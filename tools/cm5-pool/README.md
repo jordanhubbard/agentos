@@ -1363,6 +1363,16 @@ named `native-auth/gateway`. Keep separate directories, verify the executable
 against a trusted digest before launch and never supply operational
 board sockets or credentials to diagnostics.
 
+The [finish authorization test](../../docs/qualification/dec28/cm5-board-finish/)
+pauses diagnostic gateway zero after receiving finish, then changes
+its local policy. Run
+`make GUEST_OS=none qualification-cm5-board-finish CM5_LAB="$(mktemp -d)"`
+with the authenticated Arm QEMU prerequisites. The packet checker
+expects the revoked link to end at the last tile reply. The other
+five links must include a signed finish exchange. Use
+`make GUEST_OS=none qualification-cm5-board-finish-replay` for the
+archived comparison. Keep the pause-enabled binary in its private lab.
+
 The Ethernet gateway recomputes each stencil result before copying any
 reply data. A mismatch ends that worker's session. Refresh gateway pins
 after rebuilding. The [signed value test](../../docs/qualification/dec28/cm5-signed-value/)

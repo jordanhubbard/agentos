@@ -1247,6 +1247,12 @@ static int worker(int fd, struct sockaddr_in *addr) {
       return 2;
     }
     if (!msg[MAP]) {
+#ifdef CM5_FINISH_PROBE
+      if (!identity.slot) {
+        fprintf(stderr, "gateway paused before finish after map %u\n", policy_map);
+        raise(SIGSTOP);
+      }
+#endif
 #ifdef CM5_POOL_TEST
       if (join_fault && !strcmp(join_fault, "pause-finish")) {
         fprintf(stderr, "paused before finish after map %u\n", policy_map);

@@ -27,6 +27,7 @@ static char sock[N][108], port[8];
 static const char *keys;
 static int loss, unacked, requests, padding, wrong, child_fault;
 static int silent_replay;
+static int finish_probe, withdraw;
 static unsigned restored, cut_map = 1, cut_after = 1, prior_map;
 // The queue compacts pending ranges in ascending offset order. A slot
 // with no range in the partial map starts on the next complete map.
@@ -95,6 +96,9 @@ static pid_t start(const char *log, char *const args[], int slot) {
         !freopen(log, "w", stdout) || dup2(1, 2) < 0)
       _exit(125);
     if (slot >= 0 && setenv("CM5_BOARD", sock[slot], 1))
+      _exit(125);
+    // Slot zero alone reads the replaceable copy of the operator list.
+    if (finish_probe && !slot && setenv("CM5_CRL", "local.der", 1))
       _exit(125);
 #ifdef CM5_AUTH
     if (slot >= 0 && setenv("CM5_PRIOR_BOOT", loss ? "1" : "0", 1))
@@ -402,6 +406,8 @@ static void verify(void) {
   TEST(matches("root.log", "\"verified\":true") == AOS_LINK_MAPS);
   TEST(matches("root.log", "\"maps\":6,\"status\":0") == 1);
   TEST(matches("root.log", "lost ") == (unsigned)loss);
+  if (finish_probe)
+    TEST(matches("root.log", "CM5_POLICY ready ") == AOS_LINK_MAPS);
   if (loss)
     TEST(matches("root.log", "lost 2 map 5 offset 192") == 1);
   for (unsigned i = 0; i < N; i++) {
@@ -412,6 +418,12 @@ static void verify(void) {
     snprintf(serial, sizeof(serial), "board-%u.log", i);
     TEST(matches(serial, "agentOS boot complete") == 1);
     TEST(matches(serial, AOS_LINK_READY) == 1);
+    int denied = withdraw && !i;
+    if (finish_probe) {
+      TEST(matches(log, "gateway paused before finish after map 6") == !i);
+      TEST(matches(log, "revocation policy denied before finish") ==
+           (unsigned)denied);
+    }
 #ifdef CM5_RANGE_PROBE
     TEST(matches(serial, AOS_LINK_DENIED) == (parked ? 3u : 4u));
     TEST(matches(log, "overlap denied") == (unsigned)(!padding && !parked));
@@ -476,7 +488,7 @@ static void verify(void) {
            !strcmp(line, "{\"started_epoch\":\"11111111111111111111111111111111\"}\n"));
     }
     while (fgets(line, sizeof(line), f)) {
-      if (bound_workers && !strncmp(line, "CM5_POLICY", 10)) {
+      if ((bound_workers || finish_probe) && !strncmp(line, "CM5_POLICY", 10)) {
         char expected[80];
         TEST(authorized < AOS_LINK_MAPS);
         snprintf(expected, sizeof(expected), "CM5_POLICY applied %u 1 %u\n",
@@ -502,7 +514,7 @@ static void verify(void) {
       }
       TEST(slot == i && map >= 1 && map <= AOS_LINK_MAPS &&
            off < AOS_LINK_POINTS);
-      TEST(!bound_workers || authorized == map);
+      TEST(!(bound_workers || finish_probe) || authorized == map);
       TEST(!(off % AOS_LINK_WORDS) &&
            n == (off + AOS_LINK_WORDS > AOS_LINK_POINTS ? AOS_LINK_POINTS - off
                                                         : AOS_LINK_WORDS));
@@ -541,15 +553,15 @@ static void verify(void) {
     uart_result(echo, NULL);
     TEST(!fclose(uart) && !fclose(echo));
 #endif
-    TEST(!bound_workers || authorized == AOS_LINK_MAPS);
+    TEST(!(bound_workers || finish_probe) || authorized == AOS_LINK_MAPS);
     int dead = loss && i == 2;
     for (unsigned j = 0; j < AOS_LINK_MAPS; j++)
       TEST((maps[j] != 0) == (j >= prior_maps && (!dead || j < 4)));
     TEST(matches(serial, AOS_LINK_RESULT) == total);
     snprintf(done, sizeof(done), AOS_LINK_DONE "%u", total);
-    TEST(matches(serial, done) == (unsigned)!(dead || requests || parked));
-    if (requests || parked)
-      TEST(!matches(serial, AOS_LINK_DONE));
+    unsigned finished = !(dead || requests || parked || denied);
+    TEST(matches(serial, done) == finished);
+    TEST(matches(serial, AOS_LINK_DONE) == finished);
 #ifdef CM5_NET_PROBE
     TEST(!dead);
     verify_fault(serial, done);
@@ -565,7 +577,7 @@ static void verify(void) {
       else
         pair(wire, &req, AOS_LINK_FAILED);
     }
-    capture_close(wire, total, dead || requests);
+    capture_close(wire, total, dead || requests || denied);
 #endif
   }
   TEST(retries == (unsigned)loss);
@@ -582,6 +594,8 @@ static long long monotonic_ms(void) {
 }
 static void select_case(const char *name) {
 #ifdef CM5_AUTH
+  withdraw = !strcmp(name, "finish-denied");
+  finish_probe = withdraw || !strcmp(name, "finish-current");
   unacked = !strcmp(name, "unacked");
   requests = !strcmp(name, "requests");
 #ifdef CM5_RANGE_PROBE
@@ -594,7 +608,7 @@ static void select_case(const char *name) {
   wrong = !strcmp(name, "wrong");
 #endif
   loss = wrong || child_fault || unacked || !strcmp(name, "loss");
-  TEST(loss || requests || padding || !strcmp(name, "normal") ||
+  TEST(loss || requests || padding || finish_probe || !strcmp(name, "normal") ||
        (interrupt_job && !strcmp(name, "interrupt")) ||
        (resume_job && !strcmp(name, "resume")));
 }
@@ -910,7 +924,7 @@ int main(int argc, char **argv) {
   unsetenv("CM5_CRL_STATE");
   unsetenv("CM5_CRL_SYNC");
   unsetenv("CM5_WORKER_PERMIT_DIR");
-  if (worker_grants)
+  if (worker_grants || finish_probe)
     TEST(!setenv("CM5_CRL_SYNC", "1", 1));
   unsetenv("CM5_PERMIT_DIR");
   unsetenv("CM5_WORKER_DIGESTS");
@@ -1147,9 +1161,18 @@ int main(int argc, char **argv) {
 #endif
   expect(&root, 0);
   long long end = monotonic_ms();
+  if (finish_probe) {
+    int status;
+    TEST(waitpid(worker[0], &status, WUNTRACED) == worker[0] &&
+         WIFSTOPPED(status) && WSTOPSIG(status) == SIGSTOP);
+    TEST(matches("worker-0.log", "gateway paused before finish after map 6") == 1);
+    if (withdraw)
+      TEST(!rename("withdraw.der", "local.der"));
+    TEST(!kill(worker[0], SIGCONT));
+  }
   for (int i = 0; i < N; i++)
     if (worker[i])
-      expect(worker + i, requests ? 2 : 0);
+      expect(worker + i, requests || (withdraw && !i) ? 2 : 0);
 #ifdef CM5_NET_PROBE
   for (int i = 0; i < N; i++) {
     char serial[64];
