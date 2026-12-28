@@ -36,7 +36,11 @@ seL4_Error seL4_SchedControl_ConfigureFlags(seL4_CPtr control, seL4_CPtr sc,
     assert(budget == period / 4u);
 #elif defined(AGENTOS_RECEIVER_GUEST56)
     assert(period == (client == 0 ? 10000u : 100000u) && !badge && !flags);
+#ifdef AGENTOS_RECEIVER_BLOCK2
+    assert(budget == (client == 0 ? 5600u : 2000u));
+#else
     assert(budget == (client == 0 ? 5600u : 5000u));
+#endif
     assert(AOS_PRIMARY_MONITOR_BUDGET_US == 1000u);
 #elif defined(AGENTOS_RECEIVER_GUEST40)
 #ifdef AGENTOS_RECEIVER_GUEST10

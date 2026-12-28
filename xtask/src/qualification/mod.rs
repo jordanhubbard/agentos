@@ -754,6 +754,7 @@ fn scenario(run: Run, suite: Suite, receipt: &str) -> Result<()> {
                     std::env::var("AOS_RECEIVER_PERIOD").as_deref(),
                     Ok("seven-net20-guest36"
                         | "seven-net20-guest56"
+                        | "seven-net20-guest56-blk2"
                         | "seven-net20-guest36-blk50"
                         | "seven-net10-guest36")
                 )

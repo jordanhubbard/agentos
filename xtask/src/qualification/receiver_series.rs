@@ -1738,6 +1738,7 @@ fn trial_and_events(dir: &Path, dirty: bool) -> Result<(Value, Vec<Value>)> {
                     "seven-net20"
                         | "seven-net20-guest36"
                         | "seven-net20-guest56"
+                        | "seven-net20-guest56-blk2"
                         | "seven-net20-guest36-blk50"
                         | "seven-net10-guest36"
                 )
@@ -2357,7 +2358,12 @@ fn trial_and_events(dir: &Path, dirty: bool) -> Result<(Value, Vec<Value>)> {
         schedule
             || !matches!(
                 row["receiver_period"].as_str(),
-                Some("seven-net20-guest56" | "seven-net20-guest36-blk50" | "seven-net10-guest36")
+                Some(
+                    "seven-net20-guest56"
+                        | "seven-net20-guest56-blk2"
+                        | "seven-net20-guest36-blk50"
+                        | "seven-net10-guest36"
+                )
             ),
         "missing receiver compiled guest schedule"
     );
@@ -2368,6 +2374,7 @@ fn trial_and_events(dir: &Path, dirty: bool) -> Result<(Value, Vec<Value>)> {
                 Some(
                     "seven-net20-guest36"
                         | "seven-net20-guest56"
+                        | "seven-net20-guest56-blk2"
                         | "seven-net20-guest36-blk50"
                         | "seven-net10-guest36"
                 )
@@ -2421,6 +2428,7 @@ fn trial_and_events(dir: &Path, dirty: bool) -> Result<(Value, Vec<Value>)> {
                     "seven-net20"
                         | "seven-net20-guest36"
                         | "seven-net20-guest56"
+                        | "seven-net20-guest56-blk2"
                         | "seven-net20-guest36-blk50"
                         | "seven-net10-guest36"
                 )

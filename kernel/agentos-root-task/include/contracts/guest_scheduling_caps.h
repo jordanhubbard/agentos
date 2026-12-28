@@ -60,6 +60,9 @@
 #define AOS_GUEST_SCHED_PERIOD_US 100000u
 #endif
 
+#if defined(AGENTOS_RECEIVER_BLOCK2) && (!defined(AGENTOS_RECEIVER_GUEST56) || defined(AGENTOS_RECEIVER_BLOCK50))
+#error Conflicting guest schedules
+#endif
 #if defined(AGENTOS_RECEIVER_GUEST56) && !defined(AGENTOS_RECEIVER_GUEST10)
 #error Guest56 requires the 10 ms receiver
 #endif
@@ -103,7 +106,9 @@
 #error Invalid guest share experiment
 #endif
 #define AOS_PRIMARY_MONITOR_BUDGET_US 1000u
-#ifdef AGENTOS_RECEIVER_GUEST56
+#ifdef AGENTOS_RECEIVER_BLOCK2
+#define AOS_GUEST_CLIENT_BUDGET_US(client) ((client) == 0u ? 5600u : 2000u)
+#elif defined(AGENTOS_RECEIVER_GUEST56)
 #define AOS_GUEST_CLIENT_BUDGET_US(client) ((client) == 0u ? 5600u : 5000u)
 #elif defined(AGENTOS_RECEIVER_GUEST10)
 #define AOS_GUEST_CLIENT_BUDGET_US(client) ((client) == 0u ? 3600u : AOS_GUEST_SCHED_BUDGET_US)

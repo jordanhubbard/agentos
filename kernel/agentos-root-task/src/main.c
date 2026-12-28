@@ -3790,10 +3790,14 @@ void root_task_main(const seL4_BootInfo *bi)
     const char *bindings[SYSTEM_MAX_PDS];
 #ifdef AGENTOS_RECEIVER_NET_PERIOD_US
     bool net_binding[SYSTEM_MAX_PDS];
-#ifdef AGENTOS_RECEIVER_BLOCK50
+#if defined(AGENTOS_RECEIVER_BLOCK50) || defined(AGENTOS_RECEIVER_BLOCK2)
     bool block_binding[SYSTEM_MAX_PDS];
+#ifdef AGENTOS_RECEIVER_BLOCK2
+    enum { block_budget = 2000, block_period = 100000 };
+#else
     enum { block_budget = 500, block_period = 50000 };
     _Static_assert(block_budget * 100u == block_period, "block share changed");
+#endif
 #endif
 #ifdef AGENTOS_RECEIVER_GUEST10
     enum { net_period = AGENTOS_RECEIVER_NET_PERIOD_US, net_budget = 3u * net_period / 100u };
@@ -3851,8 +3855,12 @@ void root_task_main(const seL4_BootInfo *bi)
                 const char *prefix = net_binding[j] ?
                                      (net_period == 10000u ? "[rt] receiver 300/10000 " :
                                                             "[rt] receiver 600/20000 ") :
+#ifdef AGENTOS_RECEIVER_BLOCK2
+                                     block_binding[j] ? "[rt] receiver 2000/100000 " :
+#else
 #ifdef AGENTOS_RECEIVER_BLOCK50
                                      block_binding[j] ? "[rt] receiver 500/50000 " :
+#endif
 #endif
 #else
                 const char *prefix = net_binding[j] ? "[rt] receiver 200/20000 " :
@@ -4130,7 +4138,7 @@ void root_task_main(const seL4_BootInfo *bi)
             }
             const bool short_period = (group & AGENTOS_RECEIVER_GROUPS) != 0u;
 #ifdef AGENTOS_RECEIVER_NET_PERIOD_US
-#ifdef AGENTOS_RECEIVER_BLOCK50
+#if defined(AGENTOS_RECEIVER_BLOCK50) || defined(AGENTOS_RECEIVER_BLOCK2)
             const seL4_Word selected_budget = group == 4u ? block_budget :
                                               group == 1u ? net_budget : service_budget;
             const seL4_Word selected_period = group == 4u ? block_period :
@@ -4373,9 +4381,16 @@ void root_task_main(const seL4_BootInfo *bi)
                 _Static_assert(AOS_PRIMARY_MONITOR_BUDGET_US == 1000u &&
 #ifdef AGENTOS_RECEIVER_GUEST56
                                AOS_GUEST_CLIENT_PERIOD_US(1) == 100000u &&
+#ifdef AGENTOS_RECEIVER_BLOCK2
+                               AOS_GUEST_CLIENT_BUDGET_US(1) == 2000u && block_period == 100000u &&
+                               AOS_GUEST_CLIENT_BUDGET_US(0) * 10u + AOS_GUEST_CLIENT_BUDGET_US(1) +
+                               net_budget * 2u * (100000u / net_period) + block_budget * 3u == 70000u,
+                               "receiver guest, network and block shares changed");
+#else
                                AOS_GUEST_CLIENT_BUDGET_US(1) == 5000u &&
                                AOS_GUEST_CLIENT_BUDGET_US(0) * 10u + AOS_GUEST_CLIENT_BUDGET_US(1) +
                                net_budget * 2u * (100000u / net_period) == 67000u, "receiver CPU contract changed");
+#endif
 #else
 #ifdef AGENTOS_RECEIVER_GUEST10
                                AOS_GUEST_CLIENT_BUDGET_US(0) * 2u + net_budget * 2u * (20000u / net_period) == 8400u &&
@@ -4394,7 +4409,7 @@ void root_task_main(const seL4_BootInfo *bi)
             if (short_period && sc_budget == selected_budget && sc_period == selected_period) {
 #ifdef AGENTOS_RECEIVER_NET_PERIOD_US
                 net_binding[bound] = group == 1u;
-#ifdef AGENTOS_RECEIVER_BLOCK50
+#if defined(AGENTOS_RECEIVER_BLOCK50) || defined(AGENTOS_RECEIVER_BLOCK2)
                 block_binding[bound] = group == 4u;
 #endif
 #endif
@@ -5885,7 +5900,11 @@ void root_task_main(const seL4_BootInfo *bi)
 #ifdef AGENTOS_RECEIVER_GUEST10
                 _Static_assert(AOS_GUEST_CLIENT_PERIOD_US(0) == 10000u, "invalid primary period");
 #ifdef AGENTOS_RECEIVER_GUEST56
+#ifdef AGENTOS_RECEIVER_BLOCK2
+                serial_log_puts(log, "[rt] receiver guest extra refills 56 5600/10000 secondary 2000/100000\n");
+#else
                 serial_log_puts(log, "[rt] receiver guest extra refills 56 5600/10000 secondary 5000/100000\n");
+#endif
 #else
                 serial_log_puts(log, "[rt] receiver guest extra refills 56 3600/10000\n");
 #endif
