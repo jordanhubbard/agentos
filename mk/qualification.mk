@@ -970,7 +970,8 @@ build-cm5-network:
 	spirv-as --target-env vulkan1.1 tools/cm5-pool/affine.spvasm -o "$(CM5_SHADER)"
 	spirv-val --target-env vulkan1.1 "$(CM5_SHADER)"
 
-CM5_NET_TESTS := test-cm5-jobs test-cm5-buffers qualification-cm5-network test-cm5-same-boot test-cm5-timeouts test-cm5-requests test-cm5-members test-cm5-expiry test-cm5-revoke test-cm5-deadlines qualification-cm5-quorum
+CM5_QUORUM_TESTS := qualification-cm5-quorum qualification-cm5-worker-race
+CM5_NET_TESTS := test-cm5-jobs test-cm5-buffers qualification-cm5-network test-cm5-same-boot test-cm5-timeouts test-cm5-requests test-cm5-members test-cm5-expiry test-cm5-revoke test-cm5-deadlines $(CM5_QUORUM_TESTS)
 .PHONY: $(CM5_NET_TESTS)
 $(CM5_NET_TESTS): export LP_NUM_THREADS := 1
 $(CM5_NET_TESTS): export OMP_DYNAMIC := FALSE
@@ -980,6 +981,11 @@ $(CM5_NET_TESTS): build-cm5-network
 	spirv-val --target-env vulkan1.1 "$(CM5_LAB)/bad-pixel.spv"
 	$(CM5_NET_CC) -DCM5_POOL_TEST $(CM5_NETWORK) -lssl -lcrypto -lvulkan -o "$(CM5_LAB)/pool-net-inject"
 	$(CM5_NET_CC) tools/cm5-pool/test_network.c -o "$(CM5_LAB)/test-network"
+	@if test "$@" = qualification-cm5-worker-race; then \
+		set -e; test -r "$$CM5_RACE_KERNEL"; \
+		$(CC) -std=c11 -Wall -Wextra -Werror -O2 -static tools/cm5-pool/race_init.c -o "$(CM5_LAB)/race-init"; \
+		$(CM5_NET_CC) tools/cm5-pool/network.c tools/cm5-pool/checkpoint.c $(CM5_RUNTIME) tools/cm5-pool/stencil.c -lssl -lcrypto -lvulkan -o "$(CM5_LAB)/race-pool"; \
+	fi
 	@set -eu; cd "$(CM5_LAB)"; umask 077; keys=$$(mktemp -d); \
 	trap 'rm -rf -- "$$keys"' EXIT; \
 	openssl req -x509 -newkey ed25519 -nodes -days 1 -subj /CN=pool-test \
@@ -1011,7 +1017,7 @@ $(CM5_NET_TESTS): build-cm5-network
 	head -n 5 "$$keys/repinned" >"$$keys/short"; \
 	cat "$$keys/repinned" "$$keys/repinned" >"$$keys/long"; \
 	sed "1s/^./z/" "$$keys/repinned" >"$$keys/nonhex"; \
-	if test "$@" = test-cm5-revoke || test "$@" = qualification-cm5-quorum || test "$@" = test-cm5-expiry; then \
+	if test -n "$(filter $@,test-cm5-revoke $(CM5_QUORUM_TESTS) test-cm5-expiry)"; then \
 		( cd "$$keys"; : > index; echo 10 > number; \
 		  printf '%s\n' '[ca]' 'default_ca=job' '[job]' 'database=index' 'certificate=ca.pem' \
 		    'private_key=ca.key' 'crlnumber=number' 'default_md=default' 'default_crl_days=1' > ca.cnf; \
@@ -1033,11 +1039,12 @@ $(CM5_NET_TESTS): build-cm5-network
 		  openssl crl -in list.pem -noout -verify -CAfile ca.pem; \
 		); \
 	fi; \
-	if test "$@" = test-cm5-revoke || test "$@" = qualification-cm5-quorum; then \
-		if test "$@" = qualification-cm5-quorum; then \
+	if test -n "$(filter $@,test-cm5-revoke $(CM5_QUORUM_TESTS))"; then \
+		if test -n "$(filter $@,$(CM5_QUORUM_TESTS))"; then \
 			cd "$(CURDIR)"; export CM5_KEYS="$$keys" CM5_TEST_LAB="$(abspath $(CM5_LAB))"; \
 			export CM5_TEST_CTL=$$(command -v etcdctl); \
-			timeout -k 10 240 cargo test -p xtask --lib -- --exact --ignored --nocapture cmd_test::qualification::quorum::cm5::single_start >"$$CM5_TEST_LAB/quorum.log" 2>&1 || { cat "$$CM5_TEST_LAB/quorum.log"; exit 1; }; \
+			case "$@" in qualification-cm5-worker-race) probe=worker_race::two_kernels;; *) probe=single_start;; esac; \
+			timeout -k 10 240 cargo test -p xtask --lib -- --exact --ignored --nocapture "cmd_test::qualification::quorum::cm5::$$probe" >"$$CM5_TEST_LAB/quorum.log" 2>&1 || { cat "$$CM5_TEST_LAB/quorum.log"; exit 1; }; \
 			cat "$$CM5_TEST_LAB/quorum.log"; grep -Fq "test result: ok. 1 passed; 0 failed" "$$CM5_TEST_LAB/quorum.log"; \
 		else timeout -k 5 165 ./test-network ./pool-net-inject ./affine.spv "$$keys" revoke; fi; \
 	elif test "$@" = test-cm5-expiry; then \

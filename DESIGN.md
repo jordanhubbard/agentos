@@ -567,6 +567,12 @@ etcd epoch under that fingerprint before probing devices or connecting.
 The coordinator's grant remains independent. A stopped participant can
 retain authority after consumption. No expiry or automatic takeover
 follows a lost response. The operator must fence before regrant.
+The [two-kernel race](docs/qualification/dec28/cm5-worker-race/)
+exercises that start transaction from two independent x86 Linux
+guests with the same certificate. Their local locks are independent.
+The losing guest must see an already consumed grant before any
+coordinator traffic. The winning guest supplies one slot in a six-worker
+CPU job. All machines and voters in this regression share a host.
 
 The [mixed Vulkan experiment](docs/qualification/dec26/cm5-sel4-vulkan/)
 uses a one-vCPU Linux guest as one of six workers. Mesa executes the

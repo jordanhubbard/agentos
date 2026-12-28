@@ -1,0 +1,4 @@
+CM5_STATE restored local 17 received 18
+{"level":"warn","ts":"2026-12-28T06:32:14.734488-0800","logger":"etcd-client","caller":"v3/retry_interceptor.go:63","msg":"retrying of unary invoker failed","target":"etcd-endpoints://0xc00023d680/127.0.0.1:36851","attempt":0,"error":"rpc error: code = DeadlineExceeded desc = context deadline exceeded"}
+quorum client timed out and reaped
+worker rejected unconfirmed quorum start
