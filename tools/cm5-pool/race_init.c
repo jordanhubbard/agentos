@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-2-Clause
-// Disposable x86 Linux PID 1. Only two private QEMU guest forwards exist.
+// Disposable Linux PID 1. Only two private QEMU guest forwards exist.
 #define _GNU_SOURCE
 #include <arpa/inet.h>
 #include <net/if.h>
@@ -10,6 +10,7 @@
 #include <sys/mount.h>
 #include <sys/reboot.h>
 #include <sys/wait.h>
+#include <time.h>
 #include <unistd.h>
 
 static void halt(int rc) {
@@ -66,6 +67,17 @@ int main(void) {
   FILE *f = fopen("/proc/sys/kernel/random/boot_id", "r");
   CHECK(f && fread(id, 1, 36, f) == 36 && !fclose(f));
   printf("CM5_BOOT %s\n", id);
+  char slot[2] = {0};
+  f = fopen("/slot", "r");
+  CHECK(f && fread(slot, 1, 1, f) == 1 && slot[0] >= '0' && slot[0] <= '5' &&
+        !fclose(f));
+#ifdef __aarch64__
+  // QEMU virt can start at the Unix epoch. Seed from the trusted lab host.
+  struct timespec issued = {0};
+  f = fopen("/epoch", "r");
+  CHECK(f && fscanf(f, "%ld", &issued.tv_sec) == 1 && !fclose(f));
+  CHECK(!clock_settime(CLOCK_REALTIME, &issued));
+#endif
   int fd = socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);
   CHECK(fd >= 0);
   interface(fd, "lo", "127.0.0.1");
@@ -99,7 +111,7 @@ int main(void) {
           !setenv("CM5_CRL_SYNC", "1", 1) &&
           !setenv("CM5_WORKER_PERMIT_DIR", "/permit", 1));
     execl("/pool", "pool", "worker", "10.0.2.100", "5306", "/keys", "software",
-          "-", "0", (char *)NULL);
+          "-", slot, (char *)NULL);
     halt(99);
   }
   int status;

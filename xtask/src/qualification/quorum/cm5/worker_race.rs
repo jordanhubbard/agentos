@@ -1,12 +1,19 @@
 // SPDX-License-Identifier: BSD-2-Clause
-//! Two separate kernels race one certificate. Neither sees the other's
-//! directory lock or abstract socket. All credentials are disposable.
+//! Independent Linux kernels with disposable one-use worker credentials.
 use super::*;
 use sha2::{Digest, Sha256};
 use std::net::{Shutdown, TcpStream};
 use std::os::unix::fs::PermissionsExt;
 
-fn image(run: &Run, keys: &Path, permit: &Path, id: &str, root: &Path) -> Result<()> {
+fn image(
+    run: &Run,
+    keys: &Path,
+    permit: &Path,
+    id: &str,
+    root: &Path,
+    slot: usize,
+    arm: bool,
+) -> Result<()> {
     let tree = root.join("tree");
     let mut files = Vec::new();
     for dir in [
@@ -17,6 +24,7 @@ fn image(run: &Run, keys: &Path, permit: &Path, id: &str, root: &Path) -> Result
         "permit",
         "lib",
         "lib64",
+        "lib/aarch64-linux-gnu",
         "lib/x86_64-linux-gnu",
     ] {
         fs::create_dir_all(tree.join(dir))?;
@@ -28,38 +36,70 @@ fn image(run: &Run, keys: &Path, permit: &Path, id: &str, root: &Path) -> Result
         files.push(dst.into());
         Ok(())
     };
-    add(&run.root.join("race-init"), "init")?;
-    add(&run.root.join("race-pool"), "pool")?;
+    add(
+        &run.root
+            .join(if arm { "race-init-arm" } else { "race-init" }),
+        "init",
+    )?;
+    add(
+        &run.root
+            .join(if arm { "race-pool-arm" } else { "race-pool" }),
+        "pool",
+    )?;
     for file in ["cert.pem", "key.pem", "ca.pem"] {
-        add(&keys.join("worker-0").join(file), &format!("keys/{file}"))?;
+        add(
+            &keys.join(format!("worker-{slot}")).join(file),
+            &format!("keys/{file}"),
+        )?;
     }
-    for file in ["member.crt", "client.crt", "client.key", "etcdctl"] {
+    for file in ["member.crt", "client.crt", "client.key"] {
         add(&permit.join(file), &format!("permit/{file}"))?;
     }
     for file in ["current.der", "state/local.der", "state/received.der"] {
         add(&keys.join("current.der"), file)?;
         fs::set_permissions(tree.join(file), fs::Permissions::from_mode(0o600))?;
     }
-    let mut libs = std::collections::BTreeSet::new();
-    for bin in ["pool", "permit/etcdctl"] {
-        let list = output(command("ldd").arg(tree.join(bin)))?;
-        for lib in list.split_whitespace().filter(|s| s.starts_with('/')) {
-            let name = Path::new(lib)
-                .file_name()
-                .context("library")?
-                .to_str()
-                .context("UTF-8")?;
-            let dst = if name == "ld-linux-x86-64.so.2" {
-                format!("lib64/{name}")
-            } else {
-                format!("lib/x86_64-linux-gnu/{name}")
-            };
-            if libs.insert(dst.clone()) {
-                add(Path::new(lib), &dst)?;
+    if arm {
+        add(Path::new(&std::env::var("CM5_ARM_CTL")?), "permit/etcdctl")?;
+        let libs = PathBuf::from(std::env::var("CM5_FLEET_LIBS")?);
+        add(
+            &libs.join("ld-linux-aarch64.so.1"),
+            "lib/ld-linux-aarch64.so.1",
+        )?;
+        for name in std::env::var("CM5_FLEET_DEPS")?.split_whitespace() {
+            add(&libs.join(name), &format!("lib/aarch64-linux-gnu/{name}"))?;
+        }
+    } else {
+        add(&permit.join("etcdctl"), "permit/etcdctl")?;
+        let mut libs = std::collections::BTreeSet::new();
+        for bin in ["pool", "permit/etcdctl"] {
+            let list = output(command("ldd").arg(tree.join(bin)))?;
+            for lib in list.split_whitespace().filter(|s| s.starts_with('/')) {
+                let name = Path::new(lib)
+                    .file_name()
+                    .context("library")?
+                    .to_str()
+                    .context("UTF-8")?;
+                let dst = if name == "ld-linux-x86-64.so.2" {
+                    format!("lib64/{name}")
+                } else {
+                    format!("lib/x86_64-linux-gnu/{name}")
+                };
+                if libs.insert(dst.clone()) {
+                    add(Path::new(lib), &dst)?;
+                }
             }
         }
     }
     for (file, value) in [
+        ("slot", slot.to_string()),
+        (
+            "epoch",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)?
+                .as_secs()
+                .to_string(),
+        ),
         ("state/worker.quorum.v1", format!("{id}\n")),
         ("permit/grant", format!("{id} {FIRST} 127.0.0.1:2379\n")),
     ] {
@@ -130,6 +170,16 @@ fn cpu(keys: &Path, slot: Option<usize>, port: u16) -> Command {
 #[test]
 #[ignore = "requires make qualification-cm5-worker-race"]
 fn two_kernels() -> Result<()> {
+    exercise(false)
+}
+
+#[test]
+#[ignore = "requires make qualification-cm5-worker-fleet"]
+fn mixed_fleet() -> Result<()> {
+    exercise(true)
+}
+
+fn exercise(fleet: bool) -> Result<()> {
     let keys = PathBuf::from(std::env::var("CM5_KEYS")?);
     let kernel = fs::canonicalize(std::env::var("CM5_RACE_KERNEL")?)?;
     let root = PathBuf::from(std::env::var("CM5_TEST_LAB")?);
@@ -140,36 +190,66 @@ fn two_kernels() -> Result<()> {
         dir,
         start: Instant::now(),
     };
-    let der = command("openssl")
-        .args(["x509", "-outform", "DER", "-in"])
-        .arg(keys.join("worker-0/cert.pem"))
-        .output()?;
-    ensure!(der.status.success() && !der.stdout.is_empty());
-    let ids = [format!("{:x}", Sha256::digest(der.stdout))];
-    let store = Cluster::bootstrap(
-        &run,
-        "cm5-race",
-        false,
-        &[
-            "root",
-            "controller",
-            "alpha",
-            "beta",
-            "observer",
-            "worker-0",
-        ],
-    )?;
+    let roles: Vec<_> = (0..if fleet { 6 } else { 1 })
+        .map(|i| format!("worker-{i}"))
+        .collect();
+    let mut principals = vec!["root", "controller", "alpha", "beta", "observer"];
+    let mut ids = Vec::new();
+    for role in &roles {
+        principals.push(role);
+        let der = command("openssl")
+            .args(["x509", "-outform", "DER", "-in"])
+            .arg(keys.join(role).join("cert.pem"))
+            .output()?;
+        ensure!(der.status.success() && !der.stdout.is_empty());
+        ids.push(format!("{:x}", Sha256::digest(der.stdout)));
+    }
+    let store = Cluster::bootstrap(&run, "cm5-race", false, &principals)?;
     setup_workers(&store, &ids)?;
     let permits = worker_grants(&store, &ids, FIRST)?;
     // Let the Make credential trap also cover a killed test process.
     let private = private_dir().tempdir_in(&keys)?;
-    image(&run, &keys, permits[0].path(), &ids[0], private.path())?;
-    let mut owner = run.launch(&mut cpu(&keys, None, 0), "coordinator")?;
+    let mut cmd = cpu(&keys, None, 0);
+    let mut pins = String::new();
+    for (i, id) in ids.iter().enumerate() {
+        let arm = fleet && i % 2 == 0;
+        image(
+            &run,
+            &keys,
+            permits[i].path(),
+            id,
+            &private.path().join(i.to_string()),
+            i,
+            arm,
+        )?;
+        let bin = run
+            .root
+            .join(if arm { "race-pool-arm" } else { "race-pool" });
+        pins.push_str(&format!("{:x}\n", Sha256::digest(fs::read(bin)?)));
+    }
+    if fleet {
+        let file = private.path().join("pins");
+        fs::write(&file, pins)?;
+        cmd.env("CM5_WORKER_DIGESTS", file);
+    }
+    let mut owner = run.launch(&mut cmd, "coordinator")?;
     let addr = port(&run)?;
     let mut guests = Vec::new();
     let mut voters = Vec::new();
     let mut jobs = Vec::new();
-    for label in ["a", "b"] {
+    let labels: &[&str] = if fleet {
+        &["arm0", "x86-1", "arm2", "x86-3", "arm4", "x86-5"]
+    } else {
+        &["a", "b"]
+    };
+    for (i, &label) in labels.iter().enumerate() {
+        let slot = if fleet { i } else { 0 };
+        let arm = fleet && slot % 2 == 0;
+        let boot = if arm {
+            PathBuf::from(std::env::var("CM5_FLEET_KERNEL")?)
+        } else {
+            kernel.clone()
+        };
         let voter = TcpListener::bind("127.0.0.1:0")?;
         let job = TcpListener::bind("127.0.0.1:0")?;
         let net = format!(
@@ -182,35 +262,51 @@ fn two_kernels() -> Result<()> {
         jobs.push(job);
         guests.push(
             run.launch(
-                command("qemu-system-x86_64")
-                    .args([
-                        "-nodefaults",
-                        "-no-reboot",
-                        "-display",
-                        "none",
-                        "-serial",
-                        "stdio",
-                        "-machine",
-                        "q35,accel=kvm",
-                        "-cpu",
-                        "host",
-                        "-smp",
-                        "4",
-                        "-m",
-                        "512M",
-                        "-kernel",
-                    ])
-                    .arg(&kernel)
-                    .arg("-initrd")
-                    .arg(private.path().join("initrd"))
-                    .args([
-                        "-append",
-                        "console=ttyS0 quiet panic=1 net.ifnames=0",
-                        "-netdev",
-                        &net,
-                        "-device",
-                        "virtio-net-pci,netdev=net",
-                    ]),
+                command(if arm {
+                    "qemu-system-aarch64"
+                } else {
+                    "qemu-system-x86_64"
+                })
+                .args([
+                    "-nodefaults",
+                    "-no-reboot",
+                    "-display",
+                    "none",
+                    "-serial",
+                    "stdio",
+                    "-machine",
+                    if arm {
+                        "virt,accel=tcg"
+                    } else {
+                        "q35,accel=kvm"
+                    },
+                    "-cpu",
+                    if arm { "cortex-a57" } else { "host" },
+                    "-smp",
+                    "4",
+                    "-m",
+                    if arm { "1024M" } else { "512M" },
+                    "-kernel",
+                ])
+                .arg(boot)
+                .arg("-initrd")
+                .arg(private.path().join(slot.to_string()).join("initrd"))
+                .args([
+                    "-append",
+                    if arm {
+                        "console=ttyAMA0 quiet panic=1 net.ifnames=0"
+                    } else {
+                        "console=ttyS0 quiet panic=1 net.ifnames=0"
+                    },
+                    "-netdev",
+                    &net,
+                    "-device",
+                    if arm {
+                        "virtio-net-device,netdev=net"
+                    } else {
+                        "virtio-net-pci,netdev=net"
+                    },
+                ]),
                 label,
             )?,
         );
@@ -231,17 +327,21 @@ fn two_kernels() -> Result<()> {
             );
             sleep(Duration::from_millis(5));
         };
-        s.set_read_timeout(Some(Duration::from_secs(8)))?;
-        let mut hello = [0; 1];
-        ensure!(
-            s.peek(&mut hello)? == 1 && hello[0] == 22,
-            "missing TLS handshake"
-        );
-        s.set_read_timeout(None)?;
+        if !fleet {
+            s.set_read_timeout(Some(Duration::from_secs(8)))?;
+            let mut hello = [0; 1];
+            ensure!(
+                s.peek(&mut hello)? == 1 && hello[0] == 22,
+                "missing TLS handshake"
+            );
+            s.set_read_timeout(None)?;
+        }
         streams.push(s);
     }
-    ensure!(worker_starts(&store, &ids, FIRST)?[0].is_empty());
-    println!("two guest TLS handshakes pending before grant");
+    if !fleet {
+        ensure!(worker_starts(&store, &ids, FIRST)?[0].is_empty());
+        println!("two guest TLS handshakes pending before grant");
+    }
     for s in streams {
         relay(
             s,
@@ -271,7 +371,7 @@ fn two_kernels() -> Result<()> {
         }));
     }
     let mut peers = Vec::new();
-    for i in 1..6 {
+    for i in ids.len()..6 {
         peers.push(run.launch(&mut cpu(&keys, Some(i), addr), &format!("worker-{i}"))?);
     }
     for guest in &mut guests {
@@ -283,7 +383,8 @@ fn two_kernels() -> Result<()> {
     owner.finish(10)?;
     let mut wins = 0;
     let mut boots = std::collections::BTreeSet::new();
-    for (label, contact) in ["a", "b"].into_iter().zip(contacts) {
+    for (i, (label, contact)) in labels.iter().copied().zip(contacts).enumerate() {
+        let slot = if fleet { i } else { 0 };
         let contacted = contact
             .join()
             .map_err(|_| anyhow::anyhow!("relay panic"))??;
@@ -301,7 +402,7 @@ fn two_kernels() -> Result<()> {
                     && text.matches("CM5_POLICY applied ").count() == 6
                     && (1..=6).all(|m| text
                         .lines()
-                        .any(|l| l == format!("CM5_POLICY applied {m} 17 0")))
+                        .any(|l| l == format!("CM5_POLICY applied {m} 17 {slot}")))
             );
             wins += 1;
         } else {
@@ -319,35 +420,54 @@ fn two_kernels() -> Result<()> {
             json!({"guest":label,"boot":id,"coordinator_contact":contacted})
         );
     }
-    ensure!(wins == 1 && worker_starts(&store, &ids, FIRST)?[0].len() == 32);
-    let record: Value = serde_json::from_str(&output(store.ctl("root").args([
-        "get",
-        &format!("cm5/worker/{}/start/{FIRST}", ids[0]),
-        "-w",
-        "json",
-    ]))?)?;
-    ensure!(record["kvs"][0]["version"] == 1);
-    let text = log(&run, "coordinator")?;
     ensure!(
-        text.matches("joined 0 after map 0").count() == 1
-            && text.matches("\"verified\":true").count() == 6
-            && text.contains("\"sum\":4031247")
+        wins == ids.len()
+            && worker_starts(&store, &ids, FIRST)?
+                .iter()
+                .all(|s| s.len() == 32)
     );
-    let rows: Vec<Value> = text
+    for id in &ids {
+        let record: Value = serde_json::from_str(&output(store.ctl("root").args([
+            "get",
+            &format!("cm5/worker/{id}/start/{FIRST}"),
+            "-w",
+            "json",
+        ]))?)?;
+        ensure!(record["kvs"][0]["version"] == 1);
+    }
+    let text = log(&run, "coordinator")?;
+    let results: Vec<Value> = text
         .lines()
         .filter_map(|s| serde_json::from_str::<Value>(s).ok())
-        .filter(|v| v.get("map").is_some())
         .collect();
+    let steps: Vec<_> = results.iter().filter(|v| v.get("step").is_some()).collect();
+    ensure!(
+        (0..6).all(|slot| text
+            .lines()
+            .filter(|l| *l == format!("joined {slot} after map 0"))
+            .count()
+            == 1)
+            && steps.len() == 6
+            && steps
+                .iter()
+                .enumerate()
+                .all(|(i, v)| v["step"] == i + 1 && v["points"] == 32771 && v["verified"] == true)
+            && steps[5]["sum"] == 4031247
+    );
+    let rows: Vec<_> = results.iter().filter(|v| v.get("map").is_some()).collect();
     ensure!(
         rows.len() == 6
             && rows.iter().enumerate().all(|(i, v)| v["map"] == i + 1
                 && v["tiles"] == 24
                 && v["retries"] == 0
-                && v["completed"][0].as_u64().is_some_and(|n| n > 0))
+                && (0..ids.len()).all(|slot| v["completed"][slot].as_u64().is_some_and(|n| n > 0))
+                && v["completed"].as_array().is_some_and(
+                    |a| a.len() == 6 && a.iter().filter_map(Value::as_u64).sum::<u64>() == 24
+                ))
     );
     println!(
         "{}",
-        json!({"boots":2,"admitted":wins,"verified":6,"retries":0,"key_version":record["kvs"][0]["version"],"guest_tiles":rows.iter().map(|v|&v["completed"][0]).collect::<Vec<_>>()})
+        json!({"boots":boots.len(),"admitted":wins,"verified":6,"retries":0,"key_version":1,"guest_tiles":rows.iter().map(|v|&v["completed"]).collect::<Vec<_>>()})
     );
     Ok(())
 }

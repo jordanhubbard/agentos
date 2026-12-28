@@ -974,7 +974,10 @@ build-cm5-network:
 	spirv-as --target-env vulkan1.1 tools/cm5-pool/affine.spvasm -o "$(CM5_SHADER)"
 	spirv-val --target-env vulkan1.1 "$(CM5_SHADER)"
 
-CM5_QUORUM_TESTS := qualification-cm5-quorum qualification-cm5-worker-race
+CM5_QUORUM_TESTS := qualification-cm5-quorum qualification-cm5-worker-race qualification-cm5-worker-fleet
+qualification-cm5-worker-fleet: export CM5_FLEET_KERNEL = $(abspath $(CM5_ARM_KERNEL))
+qualification-cm5-worker-fleet: export CM5_FLEET_LIBS = $(abspath $(CM5_ARM_SYSROOT))/usr/lib/aarch64-linux-gnu
+qualification-cm5-worker-fleet: export CM5_FLEET_DEPS = $(CM5_GUEST_LIBS)
 CM5_NET_TESTS := test-cm5-jobs test-cm5-buffers qualification-cm5-network test-cm5-same-boot test-cm5-timeouts test-cm5-requests test-cm5-members test-cm5-expiry test-cm5-revoke test-cm5-deadlines $(CM5_QUORUM_TESTS)
 .PHONY: $(CM5_NET_TESTS)
 $(CM5_NET_TESTS): export LP_NUM_THREADS := 1
@@ -985,7 +988,13 @@ $(CM5_NET_TESTS): build-cm5-network
 	spirv-val --target-env vulkan1.1 "$(CM5_LAB)/bad-pixel.spv"
 	$(CM5_NET_CC) -DCM5_POOL_TEST $(CM5_NETWORK) -lssl -lcrypto -lvulkan -o "$(CM5_LAB)/pool-net-inject"
 	$(CM5_NET_CC) tools/cm5-pool/test_network.c -o "$(CM5_LAB)/test-network"
-	@if test "$@" = qualification-cm5-worker-race; then \
+	@if test "$@" = qualification-cm5-worker-fleet; then \
+		set -eu; \
+		printf '%s  %s\n' 94e37ccd7694d894e0d21f3f7c2e964046c77ce1c9208e11aa62fc98eb621696 "$$CM5_FLEET_KERNEL" 3674bf7d21210ecf4832d172c4173d3c25d96a940a019ed1f3f39ee093ccaa61 "$$CM5_ARM_CTL" | sha256sum -c -; \
+		$(CM5_ARM_CC) $(CM5_ARM_FLAGS) tools/cm5-pool/race_init.c -o "$(CM5_LAB)/race-init-arm"; \
+		$(CM5_ARM_CC) $(CM5_ARM_FLAGS) -fopenmp tools/cm5-pool/network.c tools/cm5-pool/checkpoint.c $(CM5_RUNTIME) tools/cm5-pool/stencil.c -lssl -lcrypto -lvulkan -o "$(CM5_LAB)/race-pool-arm"; \
+	fi
+	@if test -n "$(filter $@,qualification-cm5-worker-race qualification-cm5-worker-fleet)"; then \
 		set -e; test -r "$$CM5_RACE_KERNEL"; \
 		$(CC) -std=c11 -Wall -Wextra -Werror -O2 -static tools/cm5-pool/race_init.c -o "$(CM5_LAB)/race-init"; \
 		$(CM5_NET_CC) tools/cm5-pool/network.c tools/cm5-pool/checkpoint.c $(CM5_RUNTIME) tools/cm5-pool/stencil.c -lssl -lcrypto -lvulkan -o "$(CM5_LAB)/race-pool"; \
@@ -1047,7 +1056,7 @@ $(CM5_NET_TESTS): build-cm5-network
 		if test -n "$(filter $@,$(CM5_QUORUM_TESTS))"; then \
 			cd "$(CURDIR)"; export CM5_KEYS="$$keys" CM5_TEST_LAB="$(abspath $(CM5_LAB))"; \
 			export CM5_TEST_CTL=$$(command -v etcdctl); \
-			case "$@" in qualification-cm5-worker-race) probe=worker_race::two_kernels;; *) probe=single_start;; esac; \
+			case "$@" in qualification-cm5-worker-race) probe=worker_race::two_kernels;; qualification-cm5-worker-fleet) probe=worker_race::mixed_fleet;; *) probe=single_start;; esac; \
 			timeout -k 10 240 cargo test -p xtask --lib -- --exact --ignored --nocapture "cmd_test::qualification::quorum::cm5::$$probe" >"$$CM5_TEST_LAB/quorum.log" 2>&1 || { cat "$$CM5_TEST_LAB/quorum.log"; exit 1; }; \
 			cat "$$CM5_TEST_LAB/quorum.log"; grep -Fq "test result: ok. 1 passed; 0 failed" "$$CM5_TEST_LAB/quorum.log"; \
 		else timeout -k 5 165 ./test-network ./pool-net-inject ./affine.spv "$$keys" revoke; fi; \
