@@ -3569,6 +3569,18 @@ supervisor launch under a leaf certificate across cooperating clients.
 It does not bind a particular job, attest a device or revoke running
 work. Membership and map policy checks still apply.
 
+The [worker race harness](qualification/dec28/cm5-worker-race/)
+deliberately makes two copies of a disposable identity. Its test TCB
+includes the host, KVM, QEMU, guest Linux kernels, initramfs builder,
+guest PID 1, TCP relays, issuer, voters and pool binaries. The relays
+see timing, endpoints and encrypted bytes and can stall either client.
+The guests receive their worker key and a scoped etcd client key.
+They receive no issuer, voter or coordinator private keys. The harness
+trusts serial logs and checks the start record independently through
+the lab administrator. This tests cooperative admission across separate
+kernel instances. It provides no evidence of hostile guest containment
+or physical device isolation.
+
 The [native start test](qualification/dec27/cm5-native-permit/) also
 trusts the Linux launcher, its coordinator executable, private working
 directory and local logs. Only the coordinator receives the grant

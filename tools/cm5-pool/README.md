@@ -1110,6 +1110,18 @@ then issue a fresh epoch and update permissions and the local grant.
 Never delete the old start key to make a retry succeed. No lease expiry
 or change to the grant can stop a running supervisor.
 
+The diagnostic `worker start already consumed` requires a complete
+failed comparison with the requested grant still current. A client
+timeout or ambiguous response remains an unconfirmed start. Either
+outcome denies launch and requires operator reconciliation.
+
+Run `make GUEST_OS=none qualification-cm5-worker-race` with an empty
+private CM5_LAB and CM5_RACE_KERNEL pointing to a readable x86-64
+Linux kernel. See the [prerequisites and logs](../../docs/qualification/dec28/cm5-worker-race/).
+The test uses two KVM guests with identical disposable worker credentials
+and restricted user networking. Only the winner may contact the pool
+coordinator. Never reuse the test identity or distribute the initramfs.
+
 ## One start per issuer epoch on Linux
 
 Use this optional profile when trusted coordinators with independent

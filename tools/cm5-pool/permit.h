@@ -112,12 +112,26 @@ static void consume_start(const char *scope, const char *mode) {
     sent = 0;
   bool finished = permit_finished(child, until);
   REQUIRE(!fcntl(out[0], F_SETFL, O_NONBLOCK));
-  char answer[128];
+  char answer[192];
   size_t n = fread(answer, 1, sizeof(answer), resp);
   int complete = feof(resp) && !ferror(resp);
   fclose(resp);
   if (!sent || !finished || !complete || n != sizeof("SUCCESS\n\nOK\n") - 1 ||
       memcmp(answer, "SUCCESS\n\nOK\n", n)) {
+    // A failed compare with the requested grant still current means the
+    // other compare (unused start key) failed in that same transaction.
+    // An incomplete response or a transport error cannot prove contention.
+    if (sent && finished && complete && !strcmp(mode, "worker")) {
+      char denied[192];
+      int len = snprintf(denied, sizeof(denied),
+                         "FAILURE\n\ncm5/%s/grant\nworker-%s\n", scope,
+                         permit.epoch);
+      if (len > 0 && (size_t)len < sizeof(denied) && n == (size_t)len &&
+          !memcmp(answer, denied, n)) {
+        fprintf(stderr, "worker start already consumed\n");
+        exit(2);
+      }
+    }
     fprintf(stderr, "%s rejected unconfirmed quorum start\n",
             !strcmp(mode, "worker") ? "worker" : "checkpoint");
     exit(2);

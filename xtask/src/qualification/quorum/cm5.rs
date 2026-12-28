@@ -2,6 +2,7 @@
 //! One-use starts for cooperating pool coordinators. All voters, clients
 //! and job certificates are disposable. No operator endpoints are read.
 use super::*;
+mod worker_race;
 
 const JOB: &str = "8fc20638453b146b0dd7a4bbec285eb56c59070cdcba04a22d6f000000000001";
 const FIRST: &str = "11111111111111111111111111111111";
@@ -347,6 +348,7 @@ fn worker_denied(run: &Run, name: &str, p: Option<&tempfile::TempDir>, reason: &
     ensure!(
         status.code() == Some(2)
             && text.contains(reason)
+            && text.contains("worker start already consumed") == (name == "worker-replay")
             && !text.contains("started_epoch")
             && listener
                 .accept()
@@ -534,7 +536,7 @@ fn race(sync: bool) -> Result<()> {
             &run,
             "worker-replay",
             Some(&permits[0]),
-            "worker rejected unconfirmed quorum start",
+            "worker start already consumed",
         )?;
     }
     ensure!(starts.iter().all(|n| n.len() == 32));
