@@ -768,6 +768,21 @@ fn replay_rx(dir: &Path, profile: &str, loader: &str, image: &str) -> Result<()>
 }
 
 #[test]
+#[ignore = "requires common STATUS call captures"]
+fn replay_call() -> Result<()> {
+    let loader = "3fa839c41ad70d118699033856fc48d722c683288e492c475e5459b0e8d7be0b";
+    let stock = "a9613745d2a93829e1316df662571446eee0173c96be407a14b3e614a0e9999b";
+    let trial = "025813f83646efe8ec9da6c29efbae31ca23f7d7ebbbddb7a1b26f368eb61f51";
+    replay_pinned([("stock", loader, stock), ("call", loader, trial)])?;
+    replay_rx(
+        Path::new(&std::env::var("SCHED_WORK")?),
+        "stock",
+        loader,
+        "6d731a002073d7438e39fa6e14529e59862e50f8656d2e4bcda350795324ca80",
+    )
+}
+
+#[test]
 #[ignore = "requires separate requester probe captures"]
 fn replay_outline() -> Result<()> {
     let loader = "ec5ffda2ca88b1f56f79fffe9f8341dc4273361be6427addfa422aa0dfb4526e";
