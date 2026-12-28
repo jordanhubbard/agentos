@@ -30,6 +30,57 @@ fn queues(cuts: &Value) -> Result<()> {
     Ok(())
 }
 
+// The wrong-ID probe reads the disk and is outside the structural waits.
+pub(super) fn reject_poll(entries: &[Value], receipt: &Value) -> Result<Option<Value>> {
+    let mut samples = entries
+        .iter()
+        .filter(|e| e["event"].get("reject_poll").is_some());
+    let Some(poll) = receipt.get("reject_poll") else {
+        ensure!(samples.next().is_none(), "lost receiver polling receipt");
+        return Ok(None);
+    };
+    let end = samples.next().context("missing refusal timings")?;
+    ensure!(
+        samples.next().is_none()
+            && end["event"]["frequency_mismatch_rejected"] == true
+            && end["event"]["reject_poll"] == *poll,
+        "inconsistent refusal timings"
+    );
+    let start = entries
+        .iter()
+        .find(|e| e["event"]["wrong_volume_rejected"] == true)
+        .context("missing volume refusal")?;
+    let span = end["us"]
+        .as_u64()
+        .context("missing frequency time")?
+        .checked_sub(start["us"].as_u64().context("missing volume time")?)
+        .context("reversed refusals")?;
+    let bounded = poll["bounded"].as_bool().context("missing polling mode")?;
+    let rows: Vec<[u64; 4]> = serde_json::from_value(poll["samples"].clone())?;
+    // Two CPU, two interrupt, overlap, three link and one frequency fault.
+    let mut count = 9;
+    for cut in receipt["ring_cuts"].as_array().context("missing rings")? {
+        count += 2 + cut["chain_rejections"]
+            .as_array()
+            .context("missing chain probes")?
+            .len();
+    }
+    ensure!(rows.len() == count, "wrong structural refusal count");
+    let mut total = 0u64;
+    for [immediate, sleeps, wait, pause] in rows {
+        ensure!(
+            immediate <= if bounded { 1024 } else { 0 } && sleeps <= wait / 250,
+            "impossible refusal polling counts"
+        );
+        total = total
+            .checked_add(wait)
+            .and_then(|n| n.checked_add(pause))
+            .context("refusal time overflow")?;
+    }
+    ensure!(total <= span, "refusal waits exceed controller span");
+    Ok(Some(poll.clone()))
+}
+
 fn volume_samples(events: &[Value], receipt: &Value) -> Result<()> {
     // Older archives have no sample fields. Do not silently downgrade a
     // partial recording. Fresh campaigns require both samples separately.
@@ -150,6 +201,38 @@ pub(super) fn verify(events: &[Value], receipt: &Value) -> Result<()> {
             "invalid import probe {probe}"
         );
         previous = Some(index);
+    }
+    Ok(())
+}
+
+#[test]
+fn refusal_timings_fit_the_controller_and_match_each_ring() -> Result<()> {
+    let cuts = json!([{"chain_rejections":["head","cycle"]}]);
+    let check = |rows: Vec<[u64; 4]>, fast: bool| {
+        let poll = json!({"samples":rows,"bounded":fast});
+        let receipt = json!({"ring_cuts":cuts,"reject_poll":poll});
+        let entries = [
+            json!({"us":100,"event":{"wrong_volume_rejected":true}}),
+            json!({"us":4000,"event":{"frequency_mismatch_rejected":true,"reject_poll":poll}}),
+        ];
+        reject_poll(&entries, &receipt)
+    };
+    let rows = vec![[0, 1, 250, 50]; 13];
+    check(rows.clone(), false)?;
+    assert!(check(rows[1..].to_vec(), false).is_err());
+    let mut fast = rows.clone();
+    fast[0][0] = 1024;
+    check(fast.clone(), true)?;
+    assert!(check(fast, false).is_err());
+    for invalid in [
+        [1025, 1, 250, 50],
+        [0, 2, 250, 50],
+        [0, 1, 250, 51],
+        [0, 0, u64::MAX, 50],
+    ] {
+        let mut changed = rows.clone();
+        changed[0] = invalid;
+        assert!(check(changed, true).is_err());
     }
     Ok(())
 }

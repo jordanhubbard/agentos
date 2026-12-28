@@ -240,6 +240,12 @@ A generic rejection alone cannot establish that the receiver read the
 staged volume. Preserve both read samples with the original guest and
 resource records when evaluating live campaigns.
 
+The [structural refusal experiment](dec27/reject-poll/) times the
+remaining invalid submissions separately. Each now requires a cleared
+volume sample after the receiver is paused. Keep the default 250 µs
+controller sleep. Bounded immediate polling did not consistently reduce
+this part of the handoff.
+
 [Independent stopped import](dec20/checkpoint-import-B8ev6j.json)
 matched both RAM digests and left activation disabled. A separate
 [retained export](dec20/checkpoint-TxCOHG.json) loaded on a
