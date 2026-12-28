@@ -1,5 +1,13 @@
 # Serial IPC under pool exhaustion
 
+[Service and requester timestamps](dec28/trace-service-clock/) located
+long delays on both sides of the STATUS handler. In the final three
+diagnostic boots the receive timestamp preceded or matched the send
+timestamp for 596 of 600 requests. Five deliveries still took at least
+25 ms after both timestamps. Replay all nine diagnostic boots with
+`make GUEST_OS=none qualification-trace-service-clock-replay`.
+The qualification reader excludes these instrumented runs.
+
 The [joint producer and collector trial](dec28/trace-both-ends/)
 missed the direct rate limit on all three candidate boots. In two
 the cost already exceeded the limit at IPC return. Keep stock.

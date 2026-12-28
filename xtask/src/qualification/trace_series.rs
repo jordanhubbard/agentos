@@ -7,8 +7,21 @@ use std::collections::BTreeSet;
 mod bounds;
 
 const BOOTS: usize = 30;
+const SERVICE_CLOCK_IMAGE: &str =
+    "b7bad08ebc17d846e186afea34446b20b4bb41d8efbf725414d6b9ca109d147b";
+const SERVICE_EDGES_IMAGE: &str =
+    "e2c013698d7b4fdb33f555f3c414ed7966fa8d0dd1041e6ea2e1bc5500c8a09a";
+const SERVICE_WAIT_IMAGE: &str = "d0588ebd3500defe46fd5c4dce25c4102aee34921805dec497822956a0d73576";
+const SERVICE_MARKERS: [&str; 3] = ["lab-service", "lab-start ", "lab-edges "];
 
 fn verified_serial(log: &str) -> Result<&str> {
+    ensure!(
+        !log.contains(SERVICE_CLOCK_IMAGE)
+            && !log.contains(SERVICE_EDGES_IMAGE)
+            && !log.contains(SERVICE_WAIT_IMAGE)
+            && !SERVICE_MARKERS.iter().any(|marker| log.contains(marker)),
+        "serial service clock diagnostic excluded from qualification"
+    );
     ensure!(
         !ring_capture(log),
         "diagnostic serial capture excluded from qualification"

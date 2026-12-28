@@ -1,0 +1,11 @@
+Measure 200 direct calls on each of three diagnostic Arm QEMU boots. Keep service ABI, pressure, order, authority, loss, recovery, counter, schedule and deadlines. Timestamp requester start, service entry after receive, pre-ReplyRecv and requester return. Require strict binding to each generation and position, nested intervals, no stale or missing rows. Preserve failures. Attribute 25ms intervals, p99 and rate misses without subtracting delays from acceptance costs. Exclude diagnostic images from qualification. No production or 30-boot claim.
+
+Follow up the observed long delivery intervals with three separate boots.
+Bracket the requester seL4_Call as well. Split preparation and decode from
+the two transport intervals. Require six nested phases, same activation and
+deadline checks. No attribution to a particular scheduler without evidence.
+
+Separate third group of three boots. Record the last service pre-Recv
+or pre-ReplyRecv stamp for the same call. Split send-to-entry at that
+point if later than send. Test for preparation overlap, with no claim
+of actual blocked state, kernel entry time or specific budget exhaustion.
