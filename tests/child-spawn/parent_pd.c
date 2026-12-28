@@ -242,7 +242,7 @@ static uint64_t ticks(void)
 
 /* serial_log_puts flushes even without a newline. A separate prefix
  * request lets another writer split the row. The longest row contains
- * at most five u64 fields, four spaces and the final newline. */
+ * at most five u64 fields or eight u32 fields including separators. */
 static void begin_numeric_row(const char *prefix)
 {
     enum { suffix_max = 5u * 20u + 5u };
@@ -328,6 +328,8 @@ static void stalled_drain(sel4_msg_t *req)
 _Static_assert(AOS_CHILD_BATCH_SIZE == 64, "four groups of sixteen");
 static uint64_t slices[AOS_CHILD_GENERATIONS][2][4];
 static uint32_t signal_slices[AOS_CHILD_GENERATIONS][2];
+struct status_spans { uint64_t total, maximum; unsigned slow; };
+static struct status_spans spans[AOS_CHILD_GENERATIONS][2][2];
 
 static void report_slices(unsigned generation, unsigned traced)
 {
@@ -415,7 +417,19 @@ static void batch_probe(unsigned generation, sel4_msg_t *req, unsigned first, un
             unsigned deny = (i + generation) % 16 == 0;
             serial_log_wr32(req->data, 0, deny ? 0u : log_channel.slot);
             sel4_msg_t rep = {0};
+#ifdef AGENTOS_TRACE_SLICES
+            uint64_t entry = ticks();
+#endif
             status_call(req, &rep);
+#ifdef AGENTOS_TRACE_SLICES
+            uint64_t duration = ticks() - entry;
+            struct status_spans *s = &spans[generation - 1][traced][deny];
+            if (!duration || duration >= AOS_CHILD_PEER_HZ)
+                fail("[child-spawn-parent] FAIL batch STATUS clock\n");
+            s->total += duration;
+            if (duration > s->maximum) s->maximum = duration;
+            s->slow += duration >= AOS_CHILD_PEER_HZ / 40u;
+#endif
             if (deny) {
                 if (rep.opcode != SEL4_ERR_BAD_ARG || rep.length != 4u ||
                     serial_log_rd32(rep.data, 0) != SERIAL_ERR_BAD_SLOT)
@@ -1346,6 +1360,22 @@ void pd_main(seL4_CPtr endpoint, seL4_CPtr nameserver)
             decimal(signal_slices[i][k]);
         }
         serial_log_putc(&log_channel, '\n');
+        for (unsigned mode = 0; mode < 2; ++mode) {
+            begin_numeric_row(AOS_CHILD_CALL_SLICES);
+            decimal(i + 1u);
+            serial_log_putc(&log_channel, ' ');
+            decimal(mode);
+            for (unsigned deny = 0; deny < 2; ++deny) {
+                const struct status_spans *s = &spans[i][mode][deny];
+                serial_log_putc(&log_channel, ' ');
+                decimal(s->total);
+                serial_log_putc(&log_channel, ' ');
+                decimal(s->maximum);
+                serial_log_putc(&log_channel, ' ');
+                decimal(s->slow);
+            }
+            serial_log_putc(&log_channel, '\n');
+        }
 #endif
 #ifdef AGENTOS_TRACE_PAIRED
 #ifdef AGENTOS_TRACE_EARLY

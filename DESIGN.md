@@ -303,6 +303,12 @@ many ticks would need to disappear from each traced batch if direct
 measurements stayed fixed. It recomputes combined ranks by generation.
 Only the unmodified observations determine the cost verdict.
 
+The [STATUS diagnostic](docs/qualification/dec28/trace-call-spans/)
+times allowed and denied calls separately within each batch. The
+requester records only local counter differences and publishes totals
+after generation 100. No service counters or new capabilities cross
+the boundary. Its extra clock reads exclude it from cost qualification.
+
 The label “short” refers to the original one-second scheduling period.
 The [paired trace experiment](docs/qualification/dec24/trace-paired/README.md)
 uses one notification for two records in a finite producer. The existing

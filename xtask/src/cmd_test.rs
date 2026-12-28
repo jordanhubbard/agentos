@@ -7181,7 +7181,7 @@ fn check_child_spawn(
             );
         }
         let costs = live_peer_costs(&log, trace_paired())?;
-        if let Some(report) = trace_slices::check(&log, trace_slices::enabled())? {
+        if let Some(report) = trace_slices::live(&log, trace_slices::enabled())? {
             println!("[xtask:test] diagnostic batch slices {report}");
         }
         if let Some(report) = trace_equal_work::check(&log, trace_equal_work::enabled())? {

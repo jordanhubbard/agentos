@@ -1,5 +1,13 @@
 # Serial IPC under pool exhaustion
 
+The [v3 batch diagnostic](dec28/trace-call-spans/) separates STATUS
+wrapper time by outcome from the rest of the decision loop. In boot 2
+removing the complete publication tail in replay still left combined
+p99 19.83% above baseline. One of the two slowest generations spent
+2,756,037 ticks outside the wrappers before append. The other included
+a 2,981,766-tick direct call and its publication. The ordinary paired
+boot missed direct p99. No qualification change.
+
 The [two-record collector](dec28/trace-twin/) and shared STATUS
 requester passed all three batch throughput checks but missed batch
 p99 on every boot. Keep the stock collector. The host bridge now
