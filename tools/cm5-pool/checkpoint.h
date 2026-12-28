@@ -32,7 +32,8 @@ bool checkpoint_open(const char *path, struct member_roster *roster,
 void checkpoint_start(bool restored);
 // Check the persistent worker's enrollment and consume its one-use start
 // before probing hardware or connecting to a coordinator.
-void worker_start(int state, const char *path, const unsigned char leaf[32]);
+// Return the immutable coordinator DER fingerprint for v2, NULL for v1.
+const char *worker_start(int state, const char *path, const unsigned char leaf[32]);
 void checkpoint_advance(const struct crl_revision *revision);
 void checkpoint_enroll(struct member_roster *roster);
 // staged is caller-owned private scratch for count words. Publish only

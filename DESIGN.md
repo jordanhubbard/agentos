@@ -581,6 +581,14 @@ etcd epoch under that fingerprint before probing devices or connecting.
 The coordinator's grant remains independent. A stopped participant can
 retain authority after consumption. No expiry or automatic takeover
 follows a lost response. The operator must fence before regrant.
+
+The [v2 worker profile](docs/qualification/dec28/cm5-bind/) binds the
+start transaction to a specific coordinator leaf and checks that leaf
+during TLS verification. A supervisor cannot spend a different
+coordinator's grant with its current enrollment. A TLS mismatch after
+consumption leaves the epoch spent. The same coordinator can still
+request different jobs within its existing service authority.
+
 The [two-kernel race](docs/qualification/dec28/cm5-worker-race/)
 exercises that start transaction from two independent x86 Linux
 guests with the same certificate. Their local locks are independent.

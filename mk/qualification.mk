@@ -983,7 +983,7 @@ build-cm5-network:
 	spirv-val --target-env vulkan1.1 "$(CM5_SHADER)"
 
 CM5_FLEET_VK := qualification-cm5-fleet-vulkan qualification-cm5-fleet-no-icd qualification-cm5-fleet-cut
-CM5_FLEET_TESTS := qualification-cm5-worker-fleet qualification-cm5-fleet-cpu-cut $(CM5_FLEET_VK)
+CM5_FLEET_TESTS := qualification-cm5-worker-fleet qualification-cm5-fleet-cpu-cut qualification-cm5-fleet-binding $(CM5_FLEET_VK)
 CM5_QUORUM_TESTS := qualification-cm5-quorum qualification-cm5-worker-race $(CM5_FLEET_TESTS)
 $(CM5_FLEET_TESTS): export CM5_FLEET_KERNEL = $(abspath $(CM5_ARM_KERNEL))
 $(CM5_FLEET_TESTS): export CM5_FLEET_LIBS = $(abspath $(CM5_ARM_SYSROOT))/usr/lib/aarch64-linux-gnu
@@ -1028,6 +1028,7 @@ $(CM5_NET_TESTS): build-cm5-network
 		-keyout "$$keys/ca.key" -out "$$keys/ca.pem"; \
 	extras=''; if test "$@" = test-cm5-members; then \
 		extras='many-worker many-server alias server-key renewed alternate new-server'; \
+	elif test "$@" = qualification-cm5-fleet-binding; then extras=new-server; \
 	fi; \
 	for id in coordinator worker-0 worker-1 worker-2 worker-3 worker-4 worker-5 stranger $$extras; do \
 		dir="$$keys/$$id"; mkdir "$$dir"; cp "$$keys/ca.pem" "$$dir/"; \
@@ -1082,6 +1083,7 @@ $(CM5_NET_TESTS): build-cm5-network
 			case "$@" in \
 				qualification-cm5-worker-race) probe=worker_race::two_kernels;; \
 				qualification-cm5-worker-fleet) probe=worker_race::mixed_fleet;; \
+				qualification-cm5-fleet-binding) probe=worker_race::coordinator_binding;; \
 				qualification-cm5-fleet-vulkan) probe=worker_race::mixed_vulkan;; \
 				qualification-cm5-fleet-no-icd) probe=worker_race::missing_icd;; \
 				qualification-cm5-fleet-cut) probe=worker_race::cut_and_replay;; \

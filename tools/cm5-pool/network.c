@@ -384,6 +384,25 @@ static void drop(SSL *s) {
   SSL_free(s);
   close(fd);
 }
+// A worker handles one coordinator connection per process. Check the
+// issuer-selected leaf during TLS verification, before sending the hello.
+static const char *coordinator_pin;
+static int verify_coordinator(int ok, X509_STORE_CTX *chain) {
+  if (!ok || X509_STORE_CTX_get_error_depth(chain) != 0)
+    return ok;
+  unsigned char hash[32];
+  char text[65];
+  if (fingerprint(X509_STORE_CTX_get_current_cert(chain), hash)) {
+    for (unsigned i = 0; i < sizeof(hash); ++i)
+      snprintf(text + 2 * i, 3, "%02x", (unsigned)hash[i]);
+    if (!strcmp(text, coordinator_pin))
+      return 1;
+  }
+  fprintf(stderr, "worker rejected coordinator grant mismatch\n");
+  X509_STORE_CTX_set_error(chain, X509_V_ERR_APPLICATION_VERIFICATION);
+  return 0;
+}
+
 static bool handshake(SSL *s, int64_t until) {
   int on = 1;
   CHECK(!setsockopt(SSL_get_fd(s), IPPROTO_TCP, TCP_NODELAY, &on, sizeof(on)));
@@ -1376,8 +1395,12 @@ int main(int argc, char **argv) {
            generation, rc);
   } else {
     identity.slot = number(argv[7], POOL_NODES - 1);
-    if (state)
-      worker_start(policy_dir, worker_permit, leaf);
+    if (state) {
+      coordinator_pin = worker_start(policy_dir, worker_permit, leaf);
+      if (coordinator_pin)
+        SSL_CTX_set_verify(context, SSL_CTX_get_verify_mode(context),
+                           verify_coordinator);
+    }
 #ifdef CM5_GATEWAY
     board_start();
 #else

@@ -1,0 +1,1 @@
+Use signed persistent worker state and scoped etcd grant to pin the TLS coordinator leaf. Test 6 Linux VMs including both ISAs for correct pin, valid same-role wrong leaf, and mismatched marker vs etcd. Require only two joins, four consumed, two unspent, zero maps. Exercise CPU, software Vulkan, reboot, minority and legacy admission.
