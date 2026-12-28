@@ -46,7 +46,16 @@ static int interrupt_job;
 #ifdef CM5_NATIVE_RESTART_TEST
 // The 5/12 scenario forces a real hole in the saved set. The board
 // executed offset 192, but the coordinator never received that reply.
-static int gap_case(void) { return cut_map == 5 && cut_after == 12; }
+static int gap_case(void) { return !restored && cut_map == 5 && cut_after == 12; }
+static unsigned save_count(const char *text) {
+  if (*text >= '1' && *text <= '9' && strlen(text) <= 2 &&
+      strspn(text, "0123456789") == strlen(text)) {
+    unsigned n = strtoul(text, NULL, 10);
+    if (n <= TILES)
+      return n;
+  }
+  return 0;
+}
 #endif
 #define TEST(x)                                                                \
   do {                                                                         \
@@ -473,6 +482,19 @@ static void saved_tile(FILE *wire, unsigned seq, unsigned map, unsigned off,
 static void saved_prefix(unsigned mask) {
   unsigned seen[AOS_LINK_MAPS][TILES] = {0};
   build_reference();
+  if (restored) {
+    unsigned n = __builtin_popcount(restored);
+    TEST((mask & restored) == restored && mask != restored);
+    char record[96];
+    snprintf(record, sizeof(record),
+             "{\"resume\":%u,\"restored\":%u,\"pending\":%u}", cut_map, n,
+             TILES - n);
+    TEST(matches("root.log", record) == 1);
+    // Only the preceding epoch's signed replay can credit these ranges.
+    for (unsigned m = 0; m < cut_map; m++)
+      for (unsigned t = 0; t < TILES; t++)
+        seen[m][t] = m + 1 < cut_map || (restored & (1u << t));
+  }
   for (unsigned i = 0; i < N; i++) {
     if (cut_map == 1 && cut_after == 1 && !(mask & (1u << i)))
       continue;
@@ -539,10 +561,16 @@ int main(int argc, char **argv) {
   }
   const char *after = getenv("CM5_RESTART_AFTER");
   if (after) {
-    TEST(*after >= '1' && *after <= '9' && strlen(after) <= 2 &&
-         strspn(after, "0123456789") == strlen(after));
-    cut_after = strtoul(after, NULL, 10);
-    TEST(cut_after <= TILES);
+    cut_after = save_count(after);
+    TEST(cut_after);
+  }
+  if (argc == 5 && !strcmp(argv[1], "--continued")) {
+    restored = saved_mask(argv[2]);
+    unsigned next = save_count(argv[3]);
+    TEST(next > cut_after);
+    cut_after = next;
+    saved_prefix(saved_mask(argv[4]));
+    return 0;
   }
   if (argc == 3 &&
       (!strcmp(argv[1], "--saved") || !strcmp(argv[1], "--resumed"))) {
@@ -584,10 +612,16 @@ int main(int argc, char **argv) {
     grant = argv[4];
     interrupt_job = 1;
   }
-  if (argc == 7 && !strcmp(argv[3], "resume")) {
+  if ((argc == 7 || argc == 8) && !strcmp(argv[3], "resume")) {
     grant = argv[4];
     resume_job = argv[5];
     restored = saved_mask(argv[6]);
+    if (argc == 8) {
+      unsigned next = save_count(argv[7]);
+      TEST(next > cut_after);
+      cut_after = next;
+      interrupt_job = 1;
+    }
   }
 #endif
 #endif

@@ -602,6 +602,18 @@ fn native_restart() -> Result<()> {
         (1..=24).contains(&count) && count.to_string() == after,
         "invalid saved tile count"
     );
+    let again = match std::env::var("CM5_RESTART_AGAIN") {
+        Ok(s) => {
+            let n = s.parse::<usize>()?;
+            ensure!(
+                n > count && n <= 24 && n.to_string() == s,
+                "invalid second cut"
+            );
+            Some(n)
+        }
+        Err(std::env::VarError::NotPresent) => None,
+        Err(e) => return Err(e.into()),
+    };
     let saved_count = (cut_map - 1) * 24 + count;
     let root = PathBuf::from(std::env::var("CM5_TEST_LAB")?);
     let keys = PathBuf::from(std::env::var("CM5_KEYS")?);
@@ -620,6 +632,7 @@ fn native_restart() -> Result<()> {
     setup(&store)?;
     let first = profile(&store, "alpha", FIRST, 0)?;
     let next = profile(&store, "beta", NEXT, 1)?;
+    let last = profile(&store, "beta", LOST, 2)?;
     let issue = |value: &str| -> Result<()> {
         ensure!(output(store.ctl("root").args(["put", &grant(), value]))? == "OK");
         Ok(())
@@ -633,12 +646,14 @@ fn native_restart() -> Result<()> {
     };
     // Move the same private directories only after wait has confirmed
     // teardown. Never infer fencing from a timeout or an epoch change.
-    let launch = |name: &str, previous: Option<(&str, u32)>| -> Result<std::process::ExitStatus> {
+    let launch = |name: &str,
+                  previous: Option<(&str, u32)>,
+                  permit: &Path|
+     -> Result<std::process::ExitStatus> {
         let root = run.root.join(name);
         fs::create_dir(&root)?;
         let mut cmd = command("../run");
-        cmd.env("CM5_RESTART_MAP", &map)
-            .env("CM5_RESTART_AFTER", &after);
+        cmd.env("CM5_RESTART_MAP", &map);
         cmd.arg(&keys)
             .arg(&board)
             .env("CM5_CRL", keys.join("live.der"));
@@ -647,24 +662,30 @@ fn native_restart() -> Result<()> {
                 fs::rename(run.root.join(old).join(dir), root.join(dir))?;
             }
             cmd.arg("resume")
-                .arg(next.path())
+                .arg(permit)
                 .arg(JOB)
-                .arg(format!("x{mask:06x}"));
+                .arg(format!("x{mask:06x}"))
+                .env("CM5_RESTART_AFTER", mask.count_ones().to_string());
+            if name == "recut" {
+                cmd.arg(again.context("missing second cut")?.to_string());
+            }
         } else {
-            cmd.arg("interrupt").arg(first.path());
+            cmd.arg("interrupt")
+                .arg(permit)
+                .env("CM5_RESTART_AFTER", &after);
         }
         let trial = Run {
             root,
             dir: run.dir.clone(),
             start: run.start,
         };
-        trial
-            .launch(&mut cmd, name)?
-            .finish_status(if matches!(name, "early" | "reuse") {
+        trial.launch(&mut cmd, name)?.finish_status(
+            if matches!(name, "early" | "reuse" | "spent") {
                 20
             } else {
                 245
-            })
+            },
+        )
     };
     let snapshot = |name: &str| -> Result<std::collections::BTreeMap<PathBuf, Vec<u8>>> {
         let root = run.root.join(name);
@@ -705,7 +726,10 @@ fn native_restart() -> Result<()> {
         Ok(token)
     };
     issue(&format!("new-{FIRST}"))?;
-    ensure!(launch("cut", None)?.success(), "cut launcher failed");
+    ensure!(
+        launch("cut", None, first.path())?.success(),
+        "cut launcher failed"
+    );
     let cut: Value = serde_json::from_str(&log(&run, "cut")?)?;
     ensure!(cut == json!({"coordinator_killed":true,"boards_reaped":6,"workers_reaped":6}));
     let initial = check_start("cut", FIRST)?;
@@ -727,36 +751,81 @@ fn native_restart() -> Result<()> {
         .filter(|&s| saved.contains_key(&tile(cut_map, s)))
         .fold(0u32, |bits, s| bits | (1 << s));
     ensure!(mask.count_ones() as usize == count, "unexpected tile set");
-    let replay = |name: &str, mode: &str, bits: u32| -> Result<std::process::ExitStatus> {
-        let trial = Run {
-            root: run.root.join(name),
-            dir: run.dir.clone(),
-            start: run.start,
+    let replay =
+        |name: &str, mode: &str, bits: u32, expected: usize| -> Result<std::process::ExitStatus> {
+            let trial = Run {
+                root: run.root.join(name),
+                dir: run.dir.clone(),
+                start: run.start,
+            };
+            let mut cmd = command("../run");
+            cmd.env("CM5_RESTART_MAP", &map).arg(mode);
+            if mode == "--continued" {
+                cmd.env("CM5_RESTART_AFTER", &after)
+                    .arg(format!("x{mask:06x}"))
+                    .arg(expected.to_string());
+            } else {
+                cmd.env("CM5_RESTART_AFTER", expected.to_string());
+            }
+            cmd.arg(format!("x{bits:06x}"));
+            trial
+                .launch(&mut cmd, &format!("{name}-{bits:06x}"))?
+                .finish_status(15)
         };
-        trial
-            .launch(
-                command("../run")
-                    .env("CM5_RESTART_MAP", &map)
-                    .env("CM5_RESTART_AFTER", &after)
-                    .arg(mode)
-                    .arg(format!("x{bits:06x}")),
-                &format!("{name}-{bits:06x}"),
-            )?
-            .finish_status(15)
-    };
     ensure!(
-        replay("cut", "--saved", mask)?.success(),
+        replay("cut", "--saved", mask, count)?.success(),
         "missing signed result"
     );
-    denied("early", launch("early", Some(("cut", mask)))?)?;
+    denied("early", launch("early", Some(("cut", mask)), next.path())?)?;
     ensure!(nonce(NEXT)?.is_empty() && snapshot("early")? == saved);
     issue(&format!("resume-{NEXT}"))?;
+    let mut starts = vec![(FIRST, initial)];
+    let mut epochs = vec!["cut"];
+    let mut second = None;
+    let (old, permit, epoch, saved, mask) = if let Some(n) = again {
+        ensure!(
+            launch("recut", Some(("early", mask)), next.path())?.success(),
+            "second cut failed"
+        );
+        ensure!(serde_json::from_str::<Value>(&log(&run, "recut")?)? == cut);
+        starts.push((NEXT, check_start("recut", NEXT)?));
+        epochs.push("recut");
+        let updated = snapshot("recut")?;
+        ensure!(
+            updated.len() == saved.len() + n - count
+                && saved.iter().all(|(k, v)| updated.get(k) == Some(v)),
+            "prior checkpoint changed"
+        );
+        let bits = (0..24)
+            .filter(|&s| updated.contains_key(&tile(cut_map, s)))
+            .fold(0u32, |b, s| b | (1 << s));
+        ensure!(bits.count_ones() as usize == n && bits & mask == mask);
+        ensure!(
+            replay("recut", "--continued", bits, n)?.success(),
+            "missing signed recovery results"
+        );
+        denied(
+            "spent",
+            launch("spent", Some(("recut", bits)), next.path())?,
+        )?;
+        ensure!(nonce(LOST)?.is_empty() && snapshot("spent")? == updated);
+        issue(&format!("resume-{LOST}"))?;
+        second = Some(
+            json!({"first_mask":format!("x{mask:06x}"), "first_saved":saved_count,
+            "added":n-count,"spent_denied":true,"cut":cut}),
+        );
+        ("spent", last.path(), LOST, updated, bits)
+    } else {
+        ("early", next.path(), NEXT, saved, mask)
+    };
+    let count = again.unwrap_or(count);
+    let saved_count = (cut_map - 1) * 24 + count;
     ensure!(
-        launch("resume", Some(("early", mask)))?.success(),
+        launch("resume", Some((old, mask)), permit)?.success(),
         "resume launcher failed"
     );
-    let resumed = check_start("resume", NEXT)?;
-    ensure!(initial != resumed);
+    starts.push((epoch, check_start("resume", epoch)?));
+    epochs.push("resume");
     let result: Value = serde_json::from_str(&log(&run, "resume")?)?;
     ensure!(
         result["passed"] == true
@@ -766,7 +835,7 @@ fn native_restart() -> Result<()> {
             && result["retries"] == 0
     );
     let mut public = std::collections::BTreeSet::new();
-    for name in ["cut", "resume"] {
+    for name in epochs {
         for i in 0..6 {
             let bytes = fs::read(run.root.join(name).join(format!("public-{i}.bin")))?;
             ensure!(
@@ -784,18 +853,23 @@ fn native_restart() -> Result<()> {
                 .is_some_and(|v| v.len() == 32 + 4 * if n == 23 { 95 } else { 96 }));
         }
     }
-    ensure!(replay("resume", "--resumed", mask)?.success());
+    ensure!(replay("resume", "--resumed", mask, count)?.success());
     let wrong = if count == 24 {
         mask ^ 1
     } else {
         mask ^ (1 << mask.trailing_zeros()) ^ (1 << mask.trailing_ones())
     };
-    ensure!(replay("resume", "--resumed", wrong)?.code() == Some(1));
-    denied("reuse", launch("reuse", Some(("resume", mask)))?)?;
-    ensure!(snapshot("reuse")? == complete && nonce(FIRST)? == initial && nonce(NEXT)? == resumed);
-    println!(
-        "{}",
-        json!({"cut":cut,"map":cut_map,"saved_count":saved_count,"saved_mask":format!("x{mask:06x}"),"early_denied":true,"reuse_denied":true,"fresh_public_keys":public.len(),"result":result})
-    );
+    ensure!(replay("resume", "--resumed", wrong, count)?.code() == Some(1));
+    denied("reuse", launch("reuse", Some(("resume", mask)), permit)?)?;
+    ensure!(snapshot("reuse")? == complete);
+    let mut tokens = std::collections::BTreeSet::new();
+    for (id, token) in starts {
+        ensure!(nonce(id)? == token && tokens.insert(token));
+    }
+    let mut report = json!({"cut":cut,"map":cut_map,"saved_count":saved_count,"saved_mask":format!("x{mask:06x}"),"early_denied":true,"reuse_denied":true,"fresh_public_keys":public.len(),"result":result});
+    if let Some(value) = second {
+        report["second"] = value;
+    }
+    println!("{report}");
     Ok(())
 }

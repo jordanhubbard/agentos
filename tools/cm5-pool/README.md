@@ -1115,3 +1115,12 @@ Use `make GUEST_OS=none qualification-cm5-native-sparse-replay` to check
 the [partial and complete checkpoints](../../docs/qualification/dec27/cm5-sparse/).
 These tests do not establish arbitrary interruption coverage or
 physical fencing.
+
+For a second coordinator failure in the same map, set
+`CM5_RESTART_AGAIN` to a cumulative count above `CM5_RESTART_AFTER`
+and at most 24. For example, add `CM5_RESTART_AGAIN=20` to the map-five
+gap case. The second coordinator restores 12 tiles from that map,
+saves eight more and dies. A third coordinator needs a new permit.
+Run `make GUEST_OS=none qualification-cm5-native-twice-replay` with
+jq to verify the [three signed histories](../../docs/qualification/dec27/cm5-twice/).
+The live command requires a new private CM5_LAB for each run.

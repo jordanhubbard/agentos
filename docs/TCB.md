@@ -3491,6 +3491,13 @@ per-boot histories start at map one unless the trusted launcher
 provisions a verified completed prefix. Recovery of a durable tile
 does not exclude duplicate execution of uncommitted work.
 
+In the [two-crash test](qualification/dec27/cm5-twice/), the issuer
+retains the first verified checkpoint in memory and checks it byte
+for byte after the second crash. It verifies additional tiles against
+the second set of board keys before granting another restart. Both
+replacement coordinators use the same trusted beta identity with
+separate epoch records. The issuer and its storage must survive.
+
 The [later-map restart lab](qualification/dec27/cm5-later/) trusts
 the local issuer to check every prior signed result and checkpoint file
 before provisioning the count of completed maps. The bootstrap channel
