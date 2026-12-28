@@ -202,17 +202,27 @@ fn segment_costs(serial: &str, profile: Profile) -> Result<(Value, TimingKey)> {
 // without changing any guest observations. Compare both full numeric
 // sequences in generation order. Keep the file digest for provenance.
 type TimingKey = [(Vec<u32>, Vec<u32>); 2];
-type CaptureKey = (TimingKey, Option<(Vec<u32>, Vec<u32>)>);
+type CaptureKey = (TimingKey, Vec<Vec<u32>>);
 
 fn remember_capture(seen: &mut BTreeSet<CaptureKey>, key: TimingKey, serial: &str) -> Result<()> {
-    // Older images predate IPC phase reporting. Keep their four total
-    // columns comparable to all six columns in newer captures.
-    let ipc = serial
-        .lines()
-        .any(|s| s.trim_start().starts_with("peer-ipc"))
-        .then(|| super::super::timing_rows(serial, "peer-ipc "))
-        .transpose()?;
-    let current = (key, ipc);
+    // Compare only columns the image reports. Earlier images predate
+    // IPC phases and the unpaired workload has no drain interval.
+    let present = |tag: &str| serial.lines().any(|s| s.trim_start().starts_with(tag));
+    let mut extra = Vec::new();
+    if present("peer-ipc") {
+        let (plain, traced) = super::super::timing_rows(serial, "peer-ipc ")?;
+        extra.extend([plain, traced]);
+    }
+    if present("peer-drain") {
+        extra.push(super::super::drain_ticks(serial, true)?);
+    }
+    if present("window-ticks") {
+        // The traced window equals the drain by contract. Include both
+        // here since uniqueness applies across boots, never within one.
+        let (plain, traced) = super::super::timing_rows(serial, "window-ticks ")?;
+        extra.extend([plain, traced]);
+    }
+    let current = (key, extra);
     require_fresh_columns(seen, &current)?;
     seen.insert(current);
     Ok(())
@@ -220,14 +230,14 @@ fn remember_capture(seen: &mut BTreeSet<CaptureKey>, key: TimingKey, serial: &st
 
 // Compare before insertion so a rejected capture never becomes a baseline.
 // Compare complete ordered columns even when moved to another arm
-// or between IPC and total duration.
+// or between IPC, total duration, window and drain records.
 fn require_fresh_columns(seen: &BTreeSet<CaptureKey>, key: &CaptureKey) -> Result<()> {
     ensure!(
         !seen.iter().any(|prior| prior.0 == key.0),
         "duplicate guest timing series"
     );
-    fn columns((totals, ipc): &CaptureKey) -> impl Iterator<Item = &Vec<u32>> {
-        totals.iter().chain(ipc).flat_map(|(a, b)| [a, b])
+    fn columns((totals, extra): &CaptureKey) -> impl Iterator<Item = &Vec<u32>> {
+        totals.iter().flat_map(|(a, b)| [a, b]).chain(extra)
     }
     for previous in seen {
         for column in columns(previous) {
@@ -1625,6 +1635,31 @@ mod tests {
     }
 
     #[test]
+    fn adjacent_plain_window_cannot_be_reused_as_batch_ticks() -> Result<()> {
+        let mut seen = BTreeSet::new();
+        let mut windows = Vec::new();
+        for boot in 1..=3 {
+            let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../docs/qualification/dec24/trace-adjacent/adjacent")
+                .join(format!("{boot}.log"));
+            let raw = fs::read_to_string(path)?;
+            let (_, key) = measurements(&raw, Profile::Adjacent)?;
+            let serial = framed_serial(&raw)?;
+            windows.push(super::super::super::timing_rows(serial, "window-ticks ")?.0);
+            remember_capture(&mut seen, key, serial)?;
+        }
+        // An older unpaired capture supplies no auxiliary columns.
+        // Its totals still cannot recycle one of the contiguous windows.
+        for plain in windows {
+            let key = [(vec![1; 100], vec![2; 100]), (plain, vec![3; 100])];
+            let err = remember_capture(&mut seen, key, "").unwrap_err();
+            ensure!(err.to_string().contains("reused guest timing column"));
+        }
+        ensure!(seen.len() == 3);
+        Ok(())
+    }
+
+    #[test]
     fn adjacent_windows_include_both_segments_and_match_consumption() -> Result<()> {
         let raw = include_str!("../../../docs/qualification/dec24/trace-adjacent/adjacent/1.log");
         let parse = |s: &str| measurements(s, Profile::Adjacent);
@@ -1851,25 +1886,24 @@ mod tests {
     #[test]
     fn reused_timing_column_is_detected_even_after_relabeling() {
         let original = [(vec![1; 100], vec![2; 100]), (vec![3; 100], vec![4; 100])];
-        let seen = BTreeSet::from([(original, Some((vec![5; 100], vec![6; 100])))]);
-        for source in 1..=6 {
-            for target in 0..6 {
-                let mut columns = std::array::from_fn(|i| vec![7 + i as u32; 100]);
+        let seen = BTreeSet::from([(original, (5..=9).map(|i| vec![i; 100]).collect())]);
+        for source in 1..=9 {
+            for target in 0..9 {
+                let mut columns = std::array::from_fn(|i| vec![10 + i as u32; 100]);
                 columns[target].fill(source);
-                let [a, b, c, d, e, f] = columns;
-                let mut key = ([(a, b), (c, d)], Some((e, f)));
+                let [a, b, c, d, e, f, g, h, i] = columns;
+                let mut key = ([(a, b), (c, d)], vec![e, f, g, h, i]);
                 assert!(require_fresh_columns(&seen, &key).is_err());
                 // A matching prefix alone is insufficient.
-                for (plain, traced) in key.0.iter_mut().chain(&mut key.1) {
-                    plain[99] += 10;
-                    traced[99] += 10;
+                for column in key.0.iter_mut().flat_map(|(a, b)| [a, b]).chain(&mut key.1) {
+                    column[99] += 10;
                 }
                 assert!(require_fresh_columns(&seen, &key).is_ok());
             }
         }
     }
     #[test]
-    fn changed_totals_cannot_reuse_one_ipc_column() -> Result<()> {
+    fn changed_totals_cannot_reuse_one_ipc_or_drain_column() -> Result<()> {
         use std::io::Read;
         let capture = include_bytes!(
             "../../../docs/qualification/dec27/trace-compact/paired/compact-1.log.gz"
@@ -1877,7 +1911,7 @@ mod tests {
         let mut raw = String::new();
         flate2::read::GzDecoder::new(&capture[..]).read_to_string(&mut raw)?;
         // Change all four totals and one IPC column away from ranked
-        // observations. Only the traced IPC sequence remains identical.
+        // observations. Then leave exactly one column intact per variant.
         let changed = raw
             .replace("peer-ticks 3 45204 2194210", "peer-ticks 3 45203 2194209")
             .replace("peer-ipc 3 45148 2194053", "peer-ipc 3 45147 2194053")
@@ -1885,8 +1919,12 @@ mod tests {
                 "batch-ticks 3 199989 10144433",
                 "batch-ticks 3 199988 10144432",
             );
+        let ipc = changed.replace("peer-drain 3 12384320", "peer-drain 3 12384319");
+        let drain = changed.replace("peer-ipc 3 45147 2194053", "peer-ipc 3 45147 2194052");
+        let fresh = drain.replace("peer-drain 3 12384320", "peer-drain 3 12384319");
+        ensure!(changed != ipc && changed != drain && fresh != drain);
         let dir = private_dir().tempdir()?;
-        for (n, text) in [(1, &raw), (2, &changed)] {
+        for (n, text) in [(1, &raw), (2, &ipc), (3, &drain), (4, &fresh)] {
             fs::write(dir.path().join(format!("{n}.rc")), "0\n")?;
             fs::write(dir.path().join(format!("{n}.log")), text)?;
             let mut launch = Launch::default();
@@ -1901,9 +1939,17 @@ mod tests {
         }
         let mut seen = BTreeSet::new();
         read_boot(dir.path(), 1, &mut seen, Profile::Paired)?;
-        let err = read_boot(dir.path(), 2, &mut seen, Profile::Paired).unwrap_err();
-        ensure!(err.to_string().contains("reused guest timing column"));
-        ensure!(seen.len() == 1);
+        for n in [2, 3] {
+            let result = read_boot(dir.path(), n, &mut seen, Profile::Paired);
+            ensure!(result.is_err(), "accepted repeated column in variant {n}");
+            ensure!(result
+                .unwrap_err()
+                .to_string()
+                .contains("reused guest timing column"));
+            ensure!(seen.len() == 1);
+        }
+        read_boot(dir.path(), 4, &mut seen, Profile::Paired)?;
+        ensure!(seen.len() == 2);
         Ok(())
     }
 

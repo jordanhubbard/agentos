@@ -1,5 +1,11 @@
 # Serial IPC under pool exhaustion
 
+[Child Yield with a shared STATUS call](dec28/trace-yield-call/)
+missed batch p99 on two of three candidates and direct rate on two.
+Keep stock. The replay checker now compares drain and contiguous window
+columns across boots. It rejects truncated, reordered or noncanonical
+peak and p99 phase rows while retaining peak-only historical reports.
+
 [Short direct records with in-place batch decisions](dec28/trace-short-span/)
 missed the batch cost gate. Keep the original producer and collector.
 The live checker and replay now require complete delegation counters

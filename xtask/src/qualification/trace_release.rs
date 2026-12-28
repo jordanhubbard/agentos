@@ -845,6 +845,16 @@ fn replay_paired_rx(name: &str, trial: &str, rx: &str) -> Result<()> {
 }
 
 #[test]
+#[ignore = "requires paired shared STATUS, child Yield and RX captures"]
+fn replay_yield_call() -> Result<()> {
+    replay_paired_rx(
+        "yield",
+        "128864ccdc079cf707c349f236ee38375a799370982d600d5c34dd894d0a1e06",
+        "3420cf71d278f41c2b4ae01d39f77bda696685288e7ac8d06788e85fd6628963",
+    )
+}
+
+#[test]
 #[ignore = "requires short direct, in-place batch and RX captures"]
 fn replay_short_span() -> Result<()> {
     replay_paired_rx(
