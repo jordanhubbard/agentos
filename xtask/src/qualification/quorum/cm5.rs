@@ -602,11 +602,25 @@ fn native_restart() -> Result<()> {
         (1..=24).contains(&count) && count.to_string() == after,
         "invalid saved tile count"
     );
+    let mut final_map = cut_map;
     let again = match std::env::var("CM5_RESTART_AGAIN") {
         Ok(s) => {
-            let n = s.parse::<usize>()?;
+            let value = if let Some((later, value)) = s.split_once('/') {
+                ensure!(
+                    matches!(later.as_bytes(), [b'1'..=b'6']),
+                    "invalid second map"
+                );
+                final_map = later.parse()?;
+                ensure!(final_map > cut_map, "second map must advance");
+                value
+            } else {
+                &s
+            };
+            let n = value.parse::<usize>()?;
             ensure!(
-                n > count && n <= 24 && n.to_string() == s,
+                (1..=24).contains(&n)
+                    && (final_map > cut_map || n > count)
+                    && n.to_string() == value,
                 "invalid second cut"
             );
             Some(n)
@@ -615,6 +629,13 @@ fn native_restart() -> Result<()> {
         Err(e) => return Err(e.into()),
     };
     let saved_count = (cut_map - 1) * 24 + count;
+    let second_arg = |n: usize| {
+        if final_map == cut_map {
+            n.to_string()
+        } else {
+            format!("{final_map}/{n}")
+        }
+    };
     let root = PathBuf::from(std::env::var("CM5_TEST_LAB")?);
     let keys = PathBuf::from(std::env::var("CM5_KEYS")?);
     let board = PathBuf::from(std::env::var("CM5_TEST_BOARD")?);
@@ -653,7 +674,12 @@ fn native_restart() -> Result<()> {
         let root = run.root.join(name);
         fs::create_dir(&root)?;
         let mut cmd = command("../run");
-        cmd.env("CM5_RESTART_MAP", &map);
+        let from = if matches!(name, "spent" | "resume" | "reuse") {
+            final_map
+        } else {
+            cut_map
+        };
+        cmd.env("CM5_RESTART_MAP", from.to_string());
         cmd.arg(&keys)
             .arg(&board)
             .env("CM5_CRL", keys.join("live.der"));
@@ -667,7 +693,7 @@ fn native_restart() -> Result<()> {
                 .arg(format!("x{mask:06x}"))
                 .env("CM5_RESTART_AFTER", mask.count_ones().to_string());
             if name == "recut" {
-                cmd.arg(again.context("missing second cut")?.to_string());
+                cmd.arg(second_arg(again.context("missing second cut")?));
             }
         } else {
             cmd.arg("interrupt")
@@ -759,11 +785,16 @@ fn native_restart() -> Result<()> {
                 start: run.start,
             };
             let mut cmd = command("../run");
-            cmd.env("CM5_RESTART_MAP", &map).arg(mode);
+            let from = if mode == "--resumed" {
+                final_map
+            } else {
+                cut_map
+            };
+            cmd.env("CM5_RESTART_MAP", from.to_string()).arg(mode);
             if mode == "--continued" {
                 cmd.env("CM5_RESTART_AFTER", &after)
                     .arg(format!("x{mask:06x}"))
-                    .arg(expected.to_string());
+                    .arg(second_arg(expected));
             } else {
                 cmd.env("CM5_RESTART_AFTER", expected.to_string());
             }
@@ -791,15 +822,22 @@ fn native_restart() -> Result<()> {
         starts.push((NEXT, check_start("recut", NEXT)?));
         epochs.push("recut");
         let updated = snapshot("recut")?;
+        let added = (final_map - cut_map) * 24 + n - count;
         ensure!(
-            updated.len() == saved.len() + n - count
+            updated.len() == saved.len() + added
                 && saved.iter().all(|(k, v)| updated.get(k) == Some(v)),
             "prior checkpoint changed"
         );
+        for m in cut_map..final_map {
+            ensure!(
+                (0..24).all(|s| updated.contains_key(&tile(m, s))),
+                "missing intermediate map {m}"
+            );
+        }
         let bits = (0..24)
-            .filter(|&s| updated.contains_key(&tile(cut_map, s)))
+            .filter(|&s| updated.contains_key(&tile(final_map, s)))
             .fold(0u32, |b, s| b | (1 << s));
-        ensure!(bits.count_ones() as usize == n && bits & mask == mask);
+        ensure!(bits.count_ones() as usize == n && (final_map > cut_map || bits & mask == mask));
         ensure!(
             replay("recut", "--continued", bits, n)?.success(),
             "missing signed recovery results"
@@ -812,14 +850,14 @@ fn native_restart() -> Result<()> {
         issue(&format!("resume-{LOST}"))?;
         second = Some(
             json!({"first_mask":format!("x{mask:06x}"), "first_saved":saved_count,
-            "added":n-count,"spent_denied":true,"cut":cut}),
+            "first_map":cut_map,"added":added,"spent_denied":true,"cut":cut}),
         );
         ("spent", last.path(), LOST, updated, bits)
     } else {
         ("early", next.path(), NEXT, saved, mask)
     };
     let count = again.unwrap_or(count);
-    let saved_count = (cut_map - 1) * 24 + count;
+    let saved_count = (final_map - 1) * 24 + count;
     ensure!(
         launch("resume", Some((old, mask)), permit)?.success(),
         "resume launcher failed"
@@ -866,7 +904,7 @@ fn native_restart() -> Result<()> {
     for (id, token) in starts {
         ensure!(nonce(id)? == token && tokens.insert(token));
     }
-    let mut report = json!({"cut":cut,"map":cut_map,"saved_count":saved_count,"saved_mask":format!("x{mask:06x}"),"early_denied":true,"reuse_denied":true,"fresh_public_keys":public.len(),"result":result});
+    let mut report = json!({"cut":cut,"map":final_map,"saved_count":saved_count,"saved_mask":format!("x{mask:06x}"),"early_denied":true,"reuse_denied":true,"fresh_public_keys":public.len(),"result":result});
     if let Some(value) = second {
         report["second"] = value;
     }
