@@ -2123,7 +2123,7 @@ qualification-cm5-native-barrier-replay:
 		esac; rc=0; timeout -k 2 15 ../run --barrier xffffff 2>error || rc=$$?; \
 		test "$$rc" = 1; grep -F "$$reason" error; echo "rejected edited $$file"; mv original "$$file"; \
 	done; timeout -k 2 15 ../run --barrier xffffff; echo 'verified 120 saved and 24 fresh tiles'
-	@set -eu; report=$$(cargo test --locked -p xtask --lib -- --exact cmd_test::qualification::quorum::cm5::native_barrier_policy_replay); \
+	@set -eu; report=$$(cargo test -p xtask --lib -- --exact cmd_test::qualification::quorum::cm5::native_barrier_policy_replay); \
 	printf '%s\n' "$$report"; printf '%s\n' "$$report" | grep -Fq 'test result: ok. 1 passed; 0 failed'
 
 .PHONY: qualification-cm5-native-restart-replay qualification-cm5-native-later-replay

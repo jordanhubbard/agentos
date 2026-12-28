@@ -83,3 +83,9 @@ make GUEST_OS=none qualification-cm5-signed-value-replay \
     qualification-cm5-native-restart-replay qualification-cm5-native-later-replay \
     qualification-cm5-native-sparse-replay
 ```
+
+[Hosted replay](https://github.com/jordanhubbard/agentos/actions/runs/52361266344/job/161953541758)
+failed at Cargo because a new checkout has no tracked Cargo.lock.
+A fresh worktree with its own target directory [reproduced exit 2](clean-before.gz).
+Allowing Cargo to create the local lock during the exact replay
+[tested successfully](clean-after.gz) with the cached registry offline.
