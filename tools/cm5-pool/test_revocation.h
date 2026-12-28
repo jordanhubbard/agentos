@@ -185,7 +185,67 @@ static int state_enroll(const char *name) {
   return dir;
 }
 
+static unsigned claim_coordinator(const char *label) {
+  char file[100];
+  snprintf(file, sizeof(file), "%s-%s.log", scenario, label);
+  ASSERT(!unlink(file) || errno == ENOENT);
+  unsigned server = launch(label, "coordinator", NULL, NULL, shader);
+  wait_label(label, "\"port\":");
+  FILE *f = fopen(file, "r");
+  ASSERT(f && fscanf(f, "{\"port\":%5[0-9]", port) == 1 && !fclose(f));
+  return server;
+}
+
+static void test_worker_claim(void) {
+  const char *saved = bin;
+  bin = "./pool-net";
+  scenario = "crl-sync-state-claim";
+  install_list("current");
+  ASSERT(!close(state_enroll("owner")));
+  unsigned first = claim_coordinator("first");
+  unsigned owner = launch("owner", "worker-0", "0", NULL, shader);
+  wait_label("first", "joined 0 after map 0");
+  int status;
+  ASSERT(!kill(pids[owner], SIGSTOP) &&
+         waitpid(pids[owner], &status, WUNTRACED) == pids[owner] &&
+         WIFSTOPPED(status));
+
+  // Same leaf and signed state on independent inodes, another TLS listener.
+  ASSERT(!close(state_enroll("copy")));
+  unsigned second = claim_coordinator("root");
+  unsigned duplicate = launch("copy", "worker-0", "0", NULL, shader);
+  const char *denied = "worker identity already active";
+  for (int i = 0; i < 500 && !matches("joined ") &&
+                  !occurrences("copy", denied); ++i)
+    usleep(10000);
+  ASSERT(!matches("joined ") && !occurrences("copy", "CM5_STATE restored") &&
+         occurrences("copy", denied) == 1);
+  expect(duplicate, 2);
+  ASSERT(!kill(pids[owner], SIGKILL) && !kill(pids[first], SIGKILL));
+  expect(owner, 137);
+  expect(first, 137);
+
+  // A crash must release the claim. Restart from the authoritative directory.
+  ASSERT(snprintf(worker_state, sizeof(worker_state), "%s/owner", keys) <
+         (int)sizeof(worker_state));
+  unsigned slots[6];
+  for (unsigned i = 0; i < 6; ++i) {
+    char id[] = "worker-0";
+    id[7] += i;
+    slots[i] = launch(id + 7, id, id + 7, NULL, shader);
+  }
+  expect(second, 0);
+  for (unsigned i = 0; i < 6; ++i)
+    expect(slots[i], 0);
+  ASSERT(matches("joined ") == 6 && matches("\"verified\":true") == 9 &&
+         occurrences("0", "CM5_POLICY applied ") == 9);
+  children = 0;
+  bin = saved;
+  printf("{\"scenario\":\"%s\",\"passed\":true}\n", scenario);
+}
+
 static void test_worker_state(void) {
+  test_worker_claim();
   const char *denied = "worker policy state rejected before startup";
   for (unsigned i = 0; i < 6; ++i) {
     char name[] = "fleet-0";

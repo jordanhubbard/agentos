@@ -16,9 +16,11 @@
 #include <openssl/x509v3.h>
 #include <poll.h>
 #include <signal.h>
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <sys/mman.h>
+#include <sys/un.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -67,6 +69,26 @@ static X509 *members[POOL_NODES];
 static bool fingerprint(X509 *cert, unsigned char out[32]) {
   unsigned n = 0;
   return cert && X509_digest(cert, EVP_sha256(), out, &n) == 1 && n == 32;
+}
+
+// A copied policy directory has an independent flock. As with checkpoint
+// job claims, retain an unlistened Linux abstract socket until process exit.
+// Only cooperating persistent workers in this network namespace participate.
+static void claim_worker(X509 *cert) {
+  static const char prefix[] = "\0agentos.cm5.worker.";
+  struct sockaddr_un addr = {.sun_family = AF_UNIX};
+  enum { offset = sizeof(prefix) - 1, bytes = offset + 32 };
+  _Static_assert(bytes <= sizeof(addr.sun_path), "worker claim name too long");
+  memcpy(addr.sun_path, prefix, offset);
+  CHECK(fingerprint(cert, (unsigned char *)addr.sun_path + offset));
+  int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+  CHECK(fd >= 0);
+  if (bind(fd, (struct sockaddr *)&addr,
+           offsetof(struct sockaddr_un, sun_path) + bytes)) {
+    fprintf(stderr, "worker identity %s\n",
+            errno == EADDRINUSE ? "already active" : "claim failed");
+    exit(2);
+  }
 }
 
 static bool independent_keys(X509 *a, X509 *b) {
@@ -1230,6 +1252,8 @@ int main(int argc, char **argv) {
     CHECK(!getenv("CM5_CHECKPOINT") && !getenv("CM5_CHECKPOINT_JOB") &&
           !getenv("CM5_PERMIT_DIR"));
   const char *state = server ? NULL : getenv("CM5_CRL_STATE");
+  if (state)
+    claim_worker(SSL_CTX_get0_certificate(context));
   if (state && (identity.version != SYNC_WIRE_VERSION ||
                 !policy_restore(state, SSL_CTX_get_cert_store(context),
                                 SSL_CTX_get0_certificate(context)))) {
