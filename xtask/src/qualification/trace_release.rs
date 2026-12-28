@@ -856,7 +856,21 @@ fn replay_rx_capture(
     verify_trace_refills(&normalized)?;
     crate::cmd_test::check_child_authority(serial, false)?;
     crate::cmd_test::check_fixed_pressure(serial, false)?;
-    crate::cmd_test::check_rx_pressure(serial, true)?;
+    crate::cmd_test::check_rx_checkpoints(serial, true)?;
+    // A TX or IRQ receipt in a later gap can preserve the order of every
+    // other receipt. Challenge the boundary on each historical RX image.
+    let irq = "[child-spawn-parent] lab recovery IRQ payload OK\n";
+    let last = crate::cmd_test::batch_record(100);
+    let delayed =
+        serial
+            .replacen(irq, "", 1)
+            .replacen(&last, &format!("{last}\n{}", irq.trim_end()), 1);
+    ensure!(delayed.len() == serial.len() && delayed.contains(&format!("{last}\n{irq}")));
+    crate::cmd_test::check_rx_pressure(&delayed, true)?;
+    ensure!(
+        crate::cmd_test::check_rx_checkpoints(&delayed, true).is_err(),
+        "late recovery IRQ accepted"
+    );
     verify_status_receipt(serial)?;
     verify_rx_inputs(&rx)?;
     tests::replay_diagnostic(&rx, serial)?;
@@ -898,6 +912,22 @@ fn challenge_failure(raw: &str, expected: &str) -> Result<()> {
         "unexpected STATUS challenge"
     );
     Ok(())
+}
+
+#[test]
+#[ignore = "requires paired space-check pilots and sustained RX"]
+fn replay_pair_space() -> Result<()> {
+    let loader = "3fa839c41ad70d118699033856fc48d722c683288e492c475e5459b0e8d7be0b";
+    let control = "2b6d9665edb0573808c9c30b557efd9ba3decfabc46faf38f89784fbfa05c378";
+    let space = "dd563dc6782f87f122862e859b6a5edbc5ec237c23fb3b3ef1175d990a037b09";
+    let rx = "c213a0957db3acc497dee6ea1cd8572d3a7e7c3b001942533c55a89ee0f46c6e";
+    replay_pinned([("stock", loader, control), ("space", loader, space)])?;
+    replay_rx(
+        Path::new(&std::env::var("SCHED_WORK")?),
+        "stock",
+        loader,
+        rx,
+    )
 }
 
 #[test]

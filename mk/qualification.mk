@@ -643,6 +643,24 @@ qualification-trace-rx-adjacent-replay:
 	report=$$(cargo test $(if $(wildcard Cargo.lock),--locked) -p xtask --lib -- --exact --ignored --nocapture "$$name") || { printf '%s\n' "$$report"; exit 1; }; \
 	printf '%s\n' "$$report"; printf '%s\n' "$$report" | grep -Fqx "test $$name ... ok"
 
+.PHONY: test-trace-pair-space
+test-trace-pair-space:
+	@mkdir -p "$(BUILD_TMP_DIR)"
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -UNDEBUG -Iplatform/include \
+		docs/qualification/dec28/trace-pair-space/check.c -o "$(BUILD_TMP_DIR)/test-pair-space"
+	timeout -k 2 15 "$(BUILD_TMP_DIR)/test-pair-space"
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -UNDEBUG -pthread -Iplatform/include \
+		-DTEST_PAIR_SPACE -include docs/qualification/dec28/trace-pair-space/pair_space.h \
+		tests/platform/test_log_handoff.c -o "$(BUILD_TMP_DIR)/test-pair-handoff"
+	timeout -k 2 15 "$(BUILD_TMP_DIR)/test-pair-handoff"
+
+.PHONY: qualification-trace-pair-space-replay
+qualification-trace-pair-space-replay: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec28/trace-pair-space
+qualification-trace-pair-space-replay: test-trace-pair-space
+	@set -eu; name=cmd_test::qualification::trace_series::calls::budget::residency::admission::release::replay_pair_space; \
+	report=$$(cargo test $(if $(wildcard Cargo.lock),--locked) -p xtask --lib -- --exact --ignored --nocapture "$$name") || { printf '%s\n' "$$report"; exit 1; }; \
+	printf '%s\n' "$$report"; printf '%s\n' "$$report" | grep -Fqx "test $$name ... ok"
+
 .PHONY: qualification-trace-quad-replay
 qualification-trace-quad-replay: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec28/trace-quad
 qualification-trace-quad-replay:
