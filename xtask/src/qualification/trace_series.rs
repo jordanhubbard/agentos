@@ -52,28 +52,43 @@ fn serial_payload(log: &str) -> Result<&str> {
         !log.contains("peer-expired") && !log.contains("peer-cutoff"),
         "expired paired trace in passing log"
     );
-    let header = "=== Serial output ===\n";
-    let footer = "\n=====================\n";
-    let (prefix, output) = log.split_once(header).context("missing serial output")?;
-    let (serial, verdict) = output.split_once(footer).context("missing serial footer")?;
+    let (serial, verdict) = boot_sections(log)?;
     ensure!(
-        (prefix.is_empty() || prefix.ends_with('\n'))
-            && !output.contains(header)
-            && !verdict.lines().any(|line| line == footer.trim()),
-        "ambiguous serial output"
-    );
-    let mut verdicts = verdict
-        .lines()
-        .filter(|l| l.starts_with("PASS [board=") || l.starts_with("FAIL [board="));
-    ensure!(
-        verdicts
-            .next()
-            .is_some_and(|l| l.starts_with("PASS [board=qemu_virt_aarch64]:")
-                && l.contains("100 ordered batches of 64"))
-            && verdicts.next().is_none(),
+        verdict.starts_with("PASS [board=qemu_virt_aarch64]:")
+            && verdict.contains("100 ordered batches of 64"),
         "missing or conflicting boot verdict"
     );
     Ok(serial)
+}
+
+// A single boot has exactly one launcher verdict, after the serial dump.
+// Reject a prior verdict or one embedded in guest output even when the
+// trailing verdict and all timing summaries agree.
+fn boot_sections(log: &str) -> Result<(&str, &str)> {
+    let header = "=== Serial output ===\n";
+    let footer = "\n=====================\n";
+    let (prefix, output) = log.split_once(header).context("missing serial output")?;
+    let (serial, report) = output.split_once(footer).context("missing serial footer")?;
+    ensure!(
+        (prefix.is_empty() || prefix.ends_with('\n'))
+            && log.matches(header.trim()).count() == 1
+            && !report.contains(footer.trim())
+            && log
+                .lines()
+                .filter(|line| line.trim() == footer.trim())
+                .count()
+                == 1,
+        "ambiguous serial output"
+    );
+    ensure!(
+        log.matches("PASS [board=").count() + log.matches("FAIL [board=").count() == 1,
+        "missing or conflicting boot verdict"
+    );
+    let verdict = report
+        .lines()
+        .find(|line| line.starts_with("PASS [board=") || line.starts_with("FAIL [board="))
+        .context("missing or conflicting boot verdict")?;
+    Ok((serial, verdict))
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -260,16 +275,8 @@ fn long_pairs(key: &TimingKey) -> Result<Value> {
 // Failure diagnostics are untrusted. Only report the specific deadline
 // when the captured producer line and the launcher's verdict agree.
 fn failure_serial<'a>(log: &'a str, failure: &str) -> Option<&'a str> {
-    let (header, output) = log.split_once("=== Serial output ===\n")?;
-    let (serial, report) = output.split_once("\n=====================\n")?;
-    if (!header.is_empty() && !header.ends_with('\n'))
-        || output.contains("=== Serial output ===")
-        || report.contains("=====================")
-        || report.lines().any(|l| l.starts_with("PASS [board="))
-        || !report
-            .lines()
-            .filter(|l| l.starts_with("FAIL [board="))
-            .eq([format!("FAIL [board=qemu_virt_aarch64]: {failure}").as_str()])
+    let (serial, verdict) = boot_sections(log).ok()?;
+    if verdict != format!("FAIL [board=qemu_virt_aarch64]: {failure}")
         || !serial
             .lines()
             .filter(|l| l.starts_with("[child-spawn-parent] FAIL"))
@@ -1283,6 +1290,14 @@ mod tests {
             "PASS [board=other]: unrelated",
         ] {
             assert!(verified_serial(&format!("{raw}\n{verdict}\n")).is_err());
+            assert!(verified_serial(&format!("{verdict}\n{raw}")).is_err());
+            assert!(verified_serial(&raw.replacen(
+                "peer 001 ",
+                &format!("{verdict}\npeer 001 "),
+                1
+            ))
+            .is_err());
+            assert!(verified_serial(&format!("{raw}\n  {verdict}\n")).is_err());
         }
         Ok(())
     }
@@ -2134,6 +2149,15 @@ mod tests {
                 None
             );
             assert_eq!(drain_timeout(&format!("{raw}{raw}")), None);
+            for conflict in ["PASS [board=other]: stale", "FAIL [board=other]: stale"] {
+                assert!(drain_timeout(&format!("{conflict}\n{raw}")).is_none());
+                assert!(drain_timeout(&raw.replacen(
+                    "=== Serial output ===\n",
+                    &format!("=== Serial output ===\n{conflict}\n"),
+                    1
+                ))
+                .is_none());
+            }
         }
         Ok(())
     }

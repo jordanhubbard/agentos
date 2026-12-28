@@ -767,6 +767,21 @@ fn replay_rx(dir: &Path, profile: &str, loader: &str, image: &str) -> Result<()>
 }
 
 #[test]
+#[ignore = "requires shared register STATUS captures"]
+fn replay_mr_call() -> Result<()> {
+    let loader = "3fa839c41ad70d118699033856fc48d722c683288e492c475e5459b0e8d7be0b";
+    let stock = "90026f6baa3fd403199c7668e62b05107d8675e556513060834d0ec9abd35d9b";
+    let trial = "204667859f4710de1675dc4b922020a4a50812f9382a223e53f89a9eb2107d9f";
+    replay_pinned([("stock", loader, stock), ("mr", loader, trial)])?;
+    replay_rx(
+        Path::new(&std::env::var("SCHED_WORK")?),
+        "stock",
+        loader,
+        "358e6548fbe4a08cb759cd671613dc8cde9957d04650e5f113bf9ce30addc71d",
+    )
+}
+
+#[test]
 #[ignore = "requires compact STATUS captures"]
 fn replay_compact() -> Result<()> {
     let loader = "3fa839c41ad70d118699033856fc48d722c683288e492c475e5459b0e8d7be0b";
