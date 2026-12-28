@@ -307,11 +307,11 @@ struct list_ack {
 };
 _Static_assert(sizeof(struct list_ack) == 44, "policy acknowledgement layout");
 
-static void notify_incomplete_roster(void) {
+static void notify_incomplete_roster(SSL *failed) {
   // A relay may keep TCP open after exit. Send close_notify once per
   // nonblocking socket. Never wait for a peer to respond.
   for (unsigned i = 0; i < POOL_NODES; ++i)
-    if (peers[i].tls)
+    if (peers[i].tls && peers[i].tls != failed)
       (void)SSL_shutdown(peers[i].tls);
 }
 
@@ -333,7 +333,7 @@ static void distribute_list(void) {
     if (!peers[i].tls) {
       fprintf(stderr, "policy distribution denied map %u missing slot %u\n",
               generation, i);
-      notify_incomplete_roster();
+      notify_incomplete_roster(NULL);
       exit(2);
     }
   }
@@ -361,6 +361,7 @@ static void distribute_list(void) {
         memcmp(ack.digest, snapshot.hash, sizeof(ack.digest)) || SSL_pending(s)) {
       fprintf(stderr, "policy acknowledgement failed slot %u map %u\n", i,
               generation);
+      notify_incomplete_roster(s);
       exit(2);
     }
     require_current(s, "policy acknowledgement");
@@ -399,6 +400,17 @@ static void receive_list(SSL *s, const uint32_t *msg, uint32_t *map) {
   if (coordinator_pin && !*map) {
     board_start();
     require_current(s, "board readiness");
+  }
+#elif defined(CM5_FLEET_SCOPE)
+  // A spent start alone cannot authorize even a local compute probe.
+  // All peers must acknowledge readiness before the first dispatch.
+  if (!*map) {
+    CHECK(now() < until);
+    printf("CM5_PROBE begin %u %llu %u\n", next,
+           (unsigned long long)received_revision.number, identity.slot);
+    CHECK(worker_ready(identity.mode, shader, shader_bytes));
+    require_current(s, "compute readiness");
+    CHECK(now() < until);
   }
 #endif
   struct list_ack ack = {.tag = LIST_TAG, .map = next, .slot = identity.slot};
@@ -755,7 +767,7 @@ static void join_workers(bool initial) {
   if (initial && live != POOL_NODES) {
     fprintf(stderr, "initial admission denied live=%u rejected=%u map=%u\n",
             live, rejected, generation);
-    notify_incomplete_roster();
+    notify_incomplete_roster(NULL);
   }
   if (live != POOL_NODES)
     CHECK(!initial && live >= POOL_NODES - 1);
@@ -1497,7 +1509,7 @@ int main(int argc, char **argv) {
 #endif
 #ifdef CM5_GATEWAY_DIAGNOSTIC
     board_start();
-#elif !defined(CM5_GATEWAY)
+#elif !defined(CM5_GATEWAY) && !defined(CM5_FLEET_SCOPE)
     CHECK(worker_ready(identity.mode, shader, shader_bytes));
 #endif
     rc = worker(fd, &addr);

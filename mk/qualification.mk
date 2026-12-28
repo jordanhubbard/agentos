@@ -995,6 +995,7 @@ build-cm5-network:
 	spirv-val --target-env vulkan1.1 "$(CM5_SHADER)"
 
 CM5_FLEET_VK := qualification-cm5-fleet-vulkan qualification-cm5-fleet-no-icd qualification-cm5-fleet-cut qualification-cm5-fleet-shader
+CM5_FLEET_VK += qualification-cm5-fleet-stale
 CM5_FLEET_TESTS := qualification-cm5-worker-fleet qualification-cm5-fleet-cpu-cut qualification-cm5-fleet-binding qualification-cm5-fleet-scope $(CM5_FLEET_VK)
 $(CM5_FLEET_TESTS): private CM5_ARM_FLAGS += -DCM5_FLEET_SCOPE
 CM5_QUORUM_TESTS := qualification-cm5-quorum qualification-cm5-worker-race $(CM5_FLEET_TESTS)
@@ -1107,6 +1108,7 @@ $(CM5_NET_TESTS): build-cm5-network
 				qualification-cm5-fleet-shader) probe=worker_race::shader_binding;; \
 				qualification-cm5-fleet-vulkan) probe=worker_race::mixed_vulkan;; \
 				qualification-cm5-fleet-no-icd) probe=worker_race::missing_icd;; \
+				qualification-cm5-fleet-stale) probe=worker_race::stale_policy;; \
 				qualification-cm5-fleet-cut) probe=worker_race::cut_and_replay;; \
 				qualification-cm5-fleet-cpu-cut) probe=worker_race::cpu_cut_and_replay;; \
 				qualification-cm5-quorum) probe=single_start;; \

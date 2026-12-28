@@ -3599,8 +3599,10 @@ binary or copy credentials. The single host can inspect every key.
 The [v3 mixed fleet](qualification/dec28/cm5-fleet-scope/) also trusts
 the issuer to choose consistent job IDs, epochs and certificate pins.
 The worker and coordinator consume separate starts. A profile mismatch
-can spend a start and the worker may already have probed a local GPU.
-Scope agreement precedes map admission. It cannot establish physical
+can spend a start. In the [bound Linux worker](qualification/dec28/cm5-fleet-ready/),
+scope agreement and the first signed policy precede the local compute
+probe. Session validity is checked again before acknowledgement.
+This process ordering assumes a trusted launcher and worker. It cannot establish physical
 GPU identity, correct execution, fencing or per-command authority.
 The test keeps the checkpoint and revocation state on one host.
 
