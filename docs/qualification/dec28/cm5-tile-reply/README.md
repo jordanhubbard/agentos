@@ -231,3 +231,16 @@ timeout -k 30 2100 taskset -c 8,10,12,14 make -k gate
 All 23 checks in the continuation passed, ending with two-guest
 routing and durable reconciliation. This continuation does not turn
 either interrupted gate into a successful run.
+
+The [complete performance-core gate](coregate.gz) exited
+[zero](coregate.rc) with 47 successful QEMU checks, including the
+two-guest VNET proof. The implementation is [5fbcb702e](https://github.com/jordanhubbard/agentos/commit/5fbcb702e089da0366cfd9260788dfd58a3678ec).
+Its commit was recorded during the initial host phase. The source
+files were unchanged during the run. All four bounded-pl011 runs used
+the same loader and image hashes. Maximum drain in the full passing
+gate was 21,854,360 ticks (349.67 ms). Combined median rate loss was
+46.76%, outside the target. Gate success certifies neither the serial
+cost threshold nor a deadline on all host core types.
+
+The [hosted CM5 job](https://github.com/jordanhubbard/agentos/actions/runs/52376572883/job/162006029159)
+also passed the new capture replay at that implementation revision.
