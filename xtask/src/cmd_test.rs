@@ -7792,7 +7792,28 @@ fn peer_costs(log: &str) -> anyhow::Result<serde_json::Value> {
     let (plain, traced) = timing_rows(log, "peer-ticks ")?;
     let samples = [plain, traced];
     let mut costs = summarize_ticks(samples[0].clone(), samples[1].clone(), 1);
-    let paired = log.lines().any(|l| l.starts_with("peer-p99-phases "));
+    // The producer emits both peaks, then both p99 ranks (new paired
+    // images only), before the per-generation rows. A partial tag must
+    // not demote a damaged paired capture to the historical format.
+    let paired = log.contains("peer-p99-phases");
+    let phases = log.lines().filter(|line| {
+        line.contains("peer-phases")
+            || line.contains("peer-p99-phases")
+            || line.starts_with("peer-ticks ")
+    });
+    let expected = ["peer-phases"; 2]
+        .into_iter()
+        .chain(std::iter::repeat_n(
+            "peer-p99-phases",
+            if paired { 2 } else { 0 },
+        ))
+        .chain(std::iter::repeat_n("peer-ticks", samples[0].len()));
+    anyhow::ensure!(
+        phases
+            .map(|line| line.split_once(' ').map_or("", |(tag, _)| tag))
+            .eq(expected),
+        "missing, malformed or out-of-order direct phase report"
+    );
     costs["peak_phases"] = peer_phases(log, "peer-phases ", &samples, paired, 0)?;
     if paired {
         costs["p99_phases"] = peer_phases(log, "peer-p99-phases ", &samples, true, 1)?;
@@ -7872,6 +7893,10 @@ fn peer_phases(
         let &[generation, traced, ipc, producer, notify] = fields.as_slice() else {
             anyhow::bail!("bad peer phase row");
         };
+        anyhow::ensure!(
+            row == format!("{generation} {traced} {ipc} {producer} {notify}"),
+            "noncanonical peer phase row"
+        );
         anyhow::ensure!(
             traced as usize == phases.len()
                 && traced < 2
@@ -12539,8 +12564,10 @@ mod tests {
             })
             .collect();
         let samples = samples.replace("peer-ticks 5 10 11", "peer-ticks 5 10 17");
-        let legacy = format!("peer-phases 1 0 9 1 0\npeer-phases 5 1 13 4 0\n{samples}");
-        let report = format!("peer-p99-phases 2 0 8 2 0\npeer-p99-phases 1 1 9 2 0\n{legacy}");
+        let peak = "peer-phases 1 0 9 1 0\npeer-phases 5 1 13 4 0\n";
+        let p99 = "peer-p99-phases 2 0 8 2 0\npeer-p99-phases 1 1 9 2 0\n";
+        let legacy = format!("{peak}{samples}");
+        let report = format!("{peak}{p99}{samples}");
         let costs = super::live_peer_costs(&report, true).unwrap();
         assert_eq!(costs["traced_p99"], 11);
         assert_eq!(costs["p99_phases"][1]["generation"], 1);
@@ -12577,8 +12604,15 @@ mod tests {
             assert!(super::peer_costs(&bad).is_err());
         }
         assert!(super::peer_costs(&legacy).is_ok());
+        assert!(super::peer_costs(&format!("{legacy}peer-p99-phases\n")).is_err());
         assert!(super::live_peer_costs(&report, false).is_err());
         for bad in [
+            format!("{report}prefix peer-phases 1 0 9 1 0\n"),
+            format!("{report} peer-p99-phases 2 0 8 2 0\n"),
+            format!("{p99}{peak}{samples}"),
+            format!("{peak}{samples}{p99}"),
+            report.replace("2 0 8 2 0", "2 0 +8 2 0"),
+            report.replace("5 1 13 4 0", "05 1 13 4 0"),
             report.replace("2 0 8 2 0", "1 0 8 2 0"),
             report.replace("1 1 9 2 0", "5 1 13 4 0"),
             report.replace("1 1 9 2 0", "1 1 9 1 1"),
@@ -12587,7 +12621,7 @@ mod tests {
             format!("peer-p99-phases 2 0 8 2 0\n{report}"),
             format!("peer-expired 1 5 5 62500000 62500010\n{report}"),
             format!("peer-cutoff 1 5 5 1 62500000\n{report}"),
-            format!("peer-p99-phases 1 1 9 2 0\npeer-p99-phases 2 0 8 2 0\n{legacy}"),
+            format!("{peak}peer-p99-phases 1 1 9 2 0\npeer-p99-phases 2 0 8 2 0\n{samples}"),
             legacy,
         ] {
             assert!(super::live_peer_costs(&bad, true).is_err());
