@@ -1132,6 +1132,8 @@ mod tests {
         let marked = serial.replacen(mark, &format!("{STATUS_RECEIPT}\n{mark}"), 1);
         verify_status_receipt(&marked)?;
         for invalid in [
+            format!("STATUS challenge index words label op bytes 10 8 8197 4294975493 4\n{marked}"),
+            format!("{marked}\n[child-spawn-parent] FAIL malformed STATUS reply residue\n"),
             format!("{serial}\n{STATUS_RECEIPT}\n"),
             format!("{marked}\n{STATUS_RECEIPT}\n"),
             marked.replace(STATUS_RECEIPT, &format!("echo {STATUS_RECEIPT}")),

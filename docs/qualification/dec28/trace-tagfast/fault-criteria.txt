@@ -1,0 +1,6 @@
+After the paired runs, verify RX-only failure attribution. Independently
+truncate MR0 then MR1 to 32 bits on the experimental shortcut, keeping
+the ordinary decoder intact. Require challenge 10 (op 4294975493) then
+11 (length 4294967300) on generation one, followed by the matching
+serial and launcher failures and Make exit 2. Do not print returned
+bytes. Require ordinary RX and unmutated shortcut RX to pass.

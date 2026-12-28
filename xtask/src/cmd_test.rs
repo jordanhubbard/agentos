@@ -7521,6 +7521,11 @@ fn verify_status_receipt(log: &str) -> anyhow::Result<()> {
     let mut seen = false;
     let mut done = false;
     for line in log.lines() {
+        anyhow::ensure!(
+            !line.contains("STATUS challenge")
+                && !line.contains("FAIL malformed STATUS reply residue"),
+            "STATUS rejection challenge failed"
+        );
         if line.contains("PL011 status replies") {
             anyhow::ensure!(
                 !seen && !done && line == STATUS_RECEIPT,

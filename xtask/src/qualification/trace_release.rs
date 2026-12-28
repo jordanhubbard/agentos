@@ -813,7 +813,17 @@ fn rx_serial(rx: &str) -> Result<&str> {
 }
 
 fn replay_rx(dir: &Path, profile: &str, loader: &str, image: &str) -> Result<()> {
-    let rx = read_receipt(&dir.join("paired"), "rx", 0)?;
+    replay_rx_capture(dir, "rx", profile, loader, image)
+}
+
+fn replay_rx_capture(
+    dir: &Path,
+    name: &str,
+    profile: &str,
+    loader: &str,
+    image: &str,
+) -> Result<()> {
+    let rx = read_receipt(&dir.join("paired"), name, 0)?;
     let serial = rx_serial(&rx)?;
     ensure!(trace_image::parse(&rx)
         .context("missing RX image")?
@@ -844,6 +854,101 @@ fn replay_paired_rx(name: &str, trial: &str, rx: &str) -> Result<()> {
         loader,
         rx,
     )
+}
+
+// An ordinary launcher failure or a different malformed challenge must
+// never count as detection of the requested full-width register fault.
+fn challenge_failure(raw: &str, expected: &str) -> Result<()> {
+    const FAIL: &str = "[child-spawn-parent] FAIL malformed STATUS reply residue";
+    let serial = crate::cmd_test::qualification::trace_series::failure_serial(raw, FAIL)
+        .context("missing STATUS failure or conflicting launcher verdict")?;
+    let (prefix, _) = serial.split_once(FAIL).context("failure marker")?;
+    let records = crate::cmd_test::qualification::trace_series::collector_prefix(serial, FAIL)?;
+    ensure!(
+        records.before_failure == 2 && records.total == 2,
+        "wrong challenge generation"
+    );
+    ensure!(
+        serial
+            .lines()
+            .filter(|l| l.contains("STATUS challenge"))
+            .eq([expected])
+            && prefix.lines().last() == Some(expected)
+            && !serial.contains("PL011 status replies verified")
+            && !serial.contains("OK: 100 paired serial samples"),
+        "unexpected STATUS challenge"
+    );
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires packed STATUS header, RX and narrowed request captures"]
+fn replay_tagfast() -> Result<()> {
+    let dir = PathBuf::from(std::env::var("SCHED_WORK")?);
+    let loader = "3fa839c41ad70d118699033856fc48d722c683288e492c475e5459b0e8d7be0b";
+    let stock = "7213c901f2580c4927743ee9c6e59951ca990c0b5a410ef4edc5910ebeff8055";
+    let fast = "9d7ee8122a960effb5a7cf70b3ad115995cdad6f4180bc5d5d9dc96ffcb265a4";
+    replay_pinned([("stock", loader, stock), ("fast", loader, fast)])?;
+    replay_rx(
+        &dir,
+        "stock",
+        loader,
+        "44ba4a3584d14aaf2fb855235441f65e3503068dd581d7a85769dfa718823c1a",
+    )?;
+    replay_rx_capture(
+        &dir,
+        "ordinary",
+        "stock",
+        loader,
+        "498574591685a0fcb448da2247ffeb76ca034ecdf5d1b72b2d68a065793ff124",
+    )?;
+    replay_header_faults(&dir, loader)
+}
+
+#[test]
+fn detect_narrowed_status_requests() -> Result<()> {
+    let dir =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/dec28/trace-tagfast");
+    replay_header_faults(
+        &dir,
+        "3fa839c41ad70d118699033856fc48d722c683288e492c475e5459b0e8d7be0b",
+    )
+}
+
+fn replay_header_faults(dir: &Path, loader: &str) -> Result<()> {
+    for (name, image, fields) in [
+        (
+            "mr0",
+            "3009c1ee00062e3b1c73e51e2134bb1e16dd3fe9043b96a419860fe72ae052b0",
+            "10 8 8197 4294975493 4",
+        ),
+        (
+            "mr1",
+            "a37f5fd5e19ddecb72184bc026ed321f302a973747a63dcf5ce6b74bbdacfbf6",
+            "11 8 8197 8197 4294967300",
+        ),
+    ] {
+        let raw = read_receipt(&dir.join("paired"), name, 2)?;
+        ensure!(trace_image::parse(&raw)
+            .context("fault image")?
+            .matches_pilot(loader, image));
+        let expected = format!("STATUS challenge index words label op bytes {fields}");
+        challenge_failure(&raw, &expected)?;
+        for bad in [
+            raw.replace("batch 001 ", "batch 002 "),
+            raw.replace(&expected, ""),
+            raw.replace(&expected, &format!("{expected}\n{expected}")),
+            raw.replace(&expected, &expected.replace("8197", "8196")),
+            raw.replace(
+                &expected,
+                &format!("{expected}\nPL011 status replies verified"),
+            ),
+        ] {
+            ensure!(challenge_failure(&bad, &expected).is_err());
+        }
+        println!("DETECTED {name} {expected}");
+    }
+    Ok(())
 }
 
 #[test]
