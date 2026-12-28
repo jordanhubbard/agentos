@@ -1,0 +1,6 @@
+{"forwarded_wrong_value":true,"verified_maps":4}
+failed line 415: matches(log, "rejected result ") == (unsigned)(wrong && i == 2)
+rejected edited worker-2.log
+failed line 35: fread(eth, 14, 1, f) == 1 && !memcmp(eth, header, 14) && fread(body, n, 1, f) == 1
+rejected edited link-2.pcap
+signed tile retry verified

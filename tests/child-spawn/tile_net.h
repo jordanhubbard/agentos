@@ -96,6 +96,13 @@ static void link_reply(const struct aos_link_request *req, unsigned status)
         for (unsigned i = 0; i < req->count; ++i)
             body.output[i] = link_output[req->offset + i];
 #ifdef CM5_AUTH
+#ifdef CM5_TEST_WRONG_RESULT
+    /* Disposable signed fault image only. Corrupt the last active byte
+     * after computation but before signing the Ethernet response. */
+    if (status == AOS_LINK_OK && keys.slot == 2 && req->map == 5 &&
+        req->offset == 192 && req->count == AOS_LINK_WORDS)
+        body.output[AOS_LINK_WORDS - 1] ^= 1;
+#endif
     struct aos_signed_response rep = {AOS_SIGN_RESPONSE, keys.slot, transport_number, body, {0}};
     tile_sign(keys.seed, &rep, sizeof(rep) - sizeof(rep.signature), rep.signature);
     if (status == AOS_LINK_END)

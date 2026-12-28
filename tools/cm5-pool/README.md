@@ -1332,6 +1332,16 @@ named `native-auth/gateway`. Keep separate directories, verify the executable
 against a trusted digest before launch and never supply operational
 board sockets or credentials to diagnostics.
 
+The Ethernet gateway recomputes each stencil result before copying any
+reply data. A mismatch ends that worker's session. Refresh gateway pins
+after rebuilding. The [signed value test](../../docs/qualification/dec28/cm5-signed-value/)
+uses a private diagnostic lab. Run
+`make GUEST_OS=none qualification-cm5-signed-value CM5_LAB="$(mktemp -d)"`
+with the authenticated Arm QEMU prerequisites. The fault image changes
+one output byte before signing. Never use it for normal jobs. Replay
+the saved pre-fix, control and retry captures with
+`make GUEST_OS=none qualification-cm5-signed-value-replay`.
+
 The native quorum and restart targets provision six
 [`worker.quorum.v3` profiles](../../docs/qualification/dec28/cm5-job-scope/).
 Follow the v2 worker provisioning procedure with a single marker named

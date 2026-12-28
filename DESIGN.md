@@ -731,6 +731,11 @@ uses the same check with its own map size. Both reconstruct the halo
 from the initial sequence even on retry or restart. The board's
 generic link ABI is unchanged.
 
+On Ethernet the gateway [checks every result byte](docs/qualification/dec28/cm5-signed-value/)
+against its private tile before forwarding. A wrong value closes that
+worker's stream. The coordinator can retry a pure tile once on a different
+worker. A missing member still blocks the next synchronized policy round.
+
 The [gateway loss test](docs/qualification/dec26/cm5-unacked/) cuts the
 trusted gateway after it verifies a native result and before it forwards
 that result to the coordinator. The scheduler may run the same pure tile

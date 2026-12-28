@@ -1236,6 +1236,9 @@ ifdef CHILD_SPAWN_TEST
         ifdef CM5_AUTH
           CFLAGS_ROOT_TASK += -DAGENTOS_SERIAL_RX_TEST=1 -DCM5_AUTH
           CFLAGS += -DCM5_AUTH
+          ifeq ($(CM5_TEST_WRONG_RESULT),1)
+            CFLAGS += -DCM5_TEST_WRONG_RESULT
+          endif
           TILE_AUTH_LIB := $(BUILD_DIR)/libagentos_tile_auth.a
           $(TILE_AUTH_LIB): $(REPO_ROOT)/tests/child-spawn/auth/src/lib.rs $(REPO_ROOT)/tests/child-spawn/auth/Cargo.toml $(REPO_ROOT)/tests/child-spawn/auth/Cargo.lock
 	@mkdir -p $(BUILD_DIR)

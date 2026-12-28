@@ -2202,6 +2202,13 @@ qualification-cm5-parent-faults:
 			CM5_LAB="$(abspath $(CM5_LAB))/parent-faults/$$probe"; \
 	done
 CM5_NATIVE_BOARD ?= $(CM5_NATIVE_OUT)/image
+.PHONY: qualification-cm5-signed-value
+qualification-cm5-signed-value:
+	$(MAKE) build BOARD=qemu_virt_aarch64 GUEST_OS=none CHILD_SPAWN_TEST=14 CM5_AUTH=1 CM5_TEST_WRONG_RESULT=0 BUILD_DIR="$(abspath $(CM5_LAB))/control"
+	$(MAKE) build BOARD=qemu_virt_aarch64 GUEST_OS=none CHILD_SPAWN_TEST=14 CM5_AUTH=1 CM5_TEST_WRONG_RESULT=1 BUILD_DIR="$(abspath $(CM5_LAB))/fault"
+	$(MAKE) test-cm5-native-pool CM5_AUTH=1 CM5_ETHERNET=1 CM5_NATIVE_BOARD="$(abspath $(CM5_LAB))/control" CM5_WRONG_BOARD="$(abspath $(CM5_LAB))/fault"
+
+cm5_native_modes = normal $(if $(CM5_WRONG_BOARD),wrong,$(if $(CM5_NET_PROBE),,loss $(if $(CM5_AUTH),unacked requests padding)))
 .PHONY: qualification-cm5-native-pool test-cm5-native-pool
 qualification-cm5-native-pool:
 	$(MAKE) build BOARD=qemu_virt_aarch64 GUEST_OS=none CHILD_SPAWN_TEST=$(if $(CM5_ETHERNET),14,13) BUILD_DIR="$(CM5_NATIVE_BOARD)"
@@ -2253,15 +2260,48 @@ test-cm5-native-pool:
 		cat quorum.log; grep -Fq "test result: ok. 1 passed; 0 failed" quorum.log; \
 		sha256sum -c images.sha256; exit 0; \
 	fi; \
-	for mode in normal $(if $(CM5_NET_PROBE),,loss $(if $(CM5_AUTH),unacked requests padding)); do \
+	if test -n "$(CM5_WRONG_BOARD)"; then \
+		sha256sum "$(CM5_WRONG_BOARD)/loader.elf" "$(CM5_WRONG_BOARD)/agentos.img" >>images.sha256; \
+	fi; \
+	for mode in $(cm5_native_modes); do \
+		image="$(CM5_NATIVE_BOARD)"; test "$$mode" != wrong || image="$(CM5_WRONG_BOARD)"; \
 		mkdir -p "$$mode"; printf '{"case":"%s","passed":false}\n' "$$mode" >"$$mode/result.json"; \
-		(cd "$$mode"; ../run "$$keys" "$(CM5_NATIVE_BOARD)" "$$mode" >result.tmp; mv result.tmp result.json; cat result.json); \
+		(cd "$$mode"; ../run "$$keys" "$$image" "$$mode" >result.tmp; mv result.tmp result.json; cat result.json); \
 	done; sha256sum -c images.sha256; \
-	for mode in normal $(if $(CM5_NET_PROBE),,loss $(if $(CM5_AUTH),unacked requests padding)); do \
+	for mode in $(cm5_native_modes); do \
 		(cd "$$mode"; timeout -k 2 15 ../run --verify "$$mode"); \
 	done
 
 # Replay the public signed captures without boot credentials or QEMU.
+.PHONY: qualification-cm5-signed-value-replay
+qualification-cm5-signed-value-replay:
+	@set -eu; work=$$(mktemp -d); trap 'rm -rf -- "$$work"' EXIT; \
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror $(CM5_REPLAY_FLAGS) -DCM5_ETHERNET -DCM5_AUTH \
+		-DCM5_RANGE_PROBE -idirafter kernel/agentos-root-task/include \
+		tools/cm5-pool/test_native_pool.c -lcrypto -o "$$work/run"; \
+	dir=docs/qualification/dec28/cm5-signed-value; \
+	for mode in normal wrong; do \
+		mkdir -p "$$work/clean/$$mode"; tar -xzf "$$dir/clean-$$mode.tar.gz" -C "$$work/clean/$$mode"; \
+		(cd "$$work/clean/$$mode"; timeout -k 2 15 ../../run --verify "$$mode"); \
+	done; \
+	for mode in before normal wrong; do \
+		mkdir "$$work/$$mode"; tar -xzf "$$dir/$$mode.tar.gz" -C "$$work/$$mode"; \
+	done; \
+	cd "$$work"; (cd before && timeout -k 2 15 ../run --verify-before-value); \
+	(cd normal && timeout -k 2 15 ../run --verify normal); \
+	cd wrong; timeout -k 2 15 ../run --verify wrong; \
+	for file in worker-2.log link-2.pcap public-2.bin; do \
+		cp "$$file" saved; \
+		case "$$file" in \
+			*.log) reason='rejected result'; sed 's/rejected result 2 5 192 96/completed 2 5 192 96 0/' saved >"$$file";; \
+			*.pcap) reason='fread(body'; truncate -s -1 "$$file";; \
+			*.bin) reason='link_valid(peers.board'; head -c 32 saved >"$$file"; tail -c 32 ../clean/wrong/public-2.bin >>"$$file";; \
+		esac; \
+		rc=0; timeout -k 2 15 ../run --verify wrong 2>error || rc=$$?; \
+		test "$$rc" = 1; grep -F "$$reason" error; echo "rejected edited $$file"; \
+		mv saved "$$file"; \
+	done; timeout -k 2 15 ../run --verify wrong; echo 'signed tile retry verified'
+
 .PHONY: qualification-cm5-parent-probes-replay
 qualification-cm5-parent-probes-replay:
 	@set -eu; work=$$(mktemp -d); trap 'rm -rf -- "$$work"' EXIT; \
