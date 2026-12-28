@@ -1778,6 +1778,32 @@ qualification-cm5-native-restart-replay qualification-cm5-native-later-replay:
 	printf '{"map":%d,"saved":%d,"fresh":%d,"wrong_map_denied":true,"wrong_slot_denied":true,"damaged_tile_denied":true}\n' "$$map" "$$saved" "$$((144-saved))"; \
 	); done
 
+.PHONY: qualification-cm5-native-cross-replay
+qualification-cm5-native-cross-replay:
+	@set -eu; work=$$(mktemp -d); trap 'rm -rf -- "$$work"' EXIT; \
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -DCM5_RANGE_PROBE -DCM5_ETHERNET -DCM5_AUTH \
+		-DCM5_NATIVE_RESTART_TEST -idirafter kernel/agentos-root-task/include tools/cm5-pool/test_native_pool.c -lcrypto -o "$$work/run"; \
+	for trial in 5-12-6-4 2-24-3-1 1-3-6-23; do ( \
+		dir=docs/qualification/dec27/cm5-cross/$$trial; \
+		first=$${trial%%-*}; rest=$${trial#*-}; before=$${rest%%-*}; rest=$${rest#*-}; last=$${rest%-*}; after=$${rest#*-}; \
+		old=$$(jq -er .second.first_mask "$$dir/result.json"); new=$$(jq -er .saved_mask "$$dir/result.json"); \
+		mkdir "$$work/$$trial"; tar -xzf "$$dir/restart.tar.gz" -C "$$work/$$trial"; cd "$$work/$$trial"; \
+		export CM5_RESTART_MAP="$$first" CM5_RESTART_AFTER="$$before"; \
+		(cd cut; timeout -k 2 15 ../../run --saved "$$old"); \
+		for file in cut/job/*.tile; do cmp "$$file" "recut/$${file#cut/}"; done; \
+		(cd recut; timeout -k 2 15 ../../run --continued "$$old" "$$last/$$after" "$$new"); \
+		(cd resume; CM5_RESTART_MAP="$$last" CM5_RESTART_AFTER="$$after" timeout -k 2 15 ../../run --resumed "$$new"); \
+		cd recut; rc=0; wrong=$$((first == 1 ? 2 : first - 1)); \
+		CM5_RESTART_MAP=$$wrong timeout -k 2 15 ../../run --continued "$$old" "$$last/$$after" "$$new" 2>denial || rc=$$?; \
+		test "$$rc" = 1; grep -Fq 'matches("root.log", record)' denial; cat denial; \
+		if test "$$last" -gt $$((first+1)); then file=job/map-$$((first+1))-offset-0.tile; \
+		else for file in job/*.tile; do test -e "../cut/$$file" || break; done; fi; \
+		test -f "$$file"; test ! -e "../cut/$$file"; \
+		truncate -s 35 "$$file"; rc=0; timeout -k 2 15 ../../run --continued "$$old" "$$last/$$after" "$$new" 2>denial || rc=$$?; \
+		test "$$rc" = 1; grep -Fq 'fread(words' denial; cat denial; \
+		printf '{"trial":"%s","signed_replay":true,"wrong_map_denied":true,"short_tile_denied":true}\n' "$$trial"; \
+	); done
+
 .PHONY: qualification-cm5-native-twice-replay
 qualification-cm5-native-twice-replay:
 	@set -eu; work=$$(mktemp -d); trap 'rm -rf -- "$$work"' EXIT; \

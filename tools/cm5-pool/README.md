@@ -1124,3 +1124,15 @@ saves eight more and dies. A third coordinator needs a new permit.
 Run `make GUEST_OS=none qualification-cm5-native-twice-replay` with
 jq to verify the [three signed histories](../../docs/qualification/dec27/cm5-twice/).
 The live command requires a new private CM5_LAB for each run.
+
+To lose the second coordinator in a later map, use a map number and
+the number of saves in that map. For example, set `CM5_RESTART_MAP=5`,
+`CM5_RESTART_AFTER=12` and `CM5_RESTART_AGAIN=6/4`. The replacement
+must finish the other 12 tiles in map five and save four in map six
+before the next crash. The third coordinator restores 124 tiles and
+computes 20. Counts restart at one in each map. The slash form requires
+a strictly later map. A bare count still selects the original map.
+
+Run `make GUEST_OS=none qualification-cm5-native-cross-replay` to verify
+the [three cross-map runs](../../docs/qualification/dec27/cm5-cross/)
+and the wrong-map and short-tile controls offline.

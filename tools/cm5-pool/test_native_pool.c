@@ -25,7 +25,7 @@ static pid_t board[N], worker[N], root;
 static char sock[N][108], port[8];
 static const char *keys;
 static int loss, unacked, requests, padding;
-static unsigned restored, cut_map = 1, cut_after = 1;
+static unsigned restored, cut_map = 1, cut_after = 1, prior_map;
 // The queue compacts pending ranges in ascending offset order. A slot
 // with no range in the partial map starts on the next complete map.
 static unsigned pending_tile(unsigned slot) {
@@ -39,7 +39,8 @@ static unsigned pending_tile(unsigned slot) {
   return TILES;
 }
 static unsigned prefix_for(unsigned slot) {
-  return restored ? cut_map - 1 + (pending_tile(slot) == TILES) : 0;
+  unsigned start = prior_map ? prior_map : cut_map;
+  return restored ? start - 1 + (pending_tile(slot) == TILES) : 0;
 }
 static const char *resume_job;
 static int interrupt_job;
@@ -477,6 +478,20 @@ static void saved_tile(FILE *wire, unsigned seq, unsigned map, unsigned off,
   TEST(!memcmp(words, reference[map] + off, count * sizeof(*words)));
 }
 
+// The board prefix belongs to the preceding cut, even if the new
+// coordinator advances through several complete maps before it dies.
+static void next_cut(const char *text) {
+  prior_map = cut_map;
+  if (text[0] && text[1] == '/') {
+    TEST(*text > '0' + (int)cut_map && *text <= '0' + AOS_LINK_MAPS);
+    cut_map = *text - '0';
+    text += 2;
+  }
+  unsigned next = save_count(text);
+  TEST(next && (cut_map > prior_map || next > cut_after));
+  cut_after = next;
+}
+
 // One outstanding request per worker. Its last signed response can be
 // in flight at the cut. Never count that response without a saved file.
 static void saved_prefix(unsigned mask) {
@@ -484,16 +499,20 @@ static void saved_prefix(unsigned mask) {
   build_reference();
   if (restored) {
     unsigned n = __builtin_popcount(restored);
-    TEST((mask & restored) == restored && mask != restored);
-    char record[96];
-    snprintf(record, sizeof(record),
-             "{\"resume\":%u,\"restored\":%u,\"pending\":%u}", cut_map, n,
-             TILES - n);
-    TEST(matches("root.log", record) == 1);
+    if (prior_map == cut_map)
+      TEST((mask & restored) == restored && mask != restored);
+    for (unsigned m = 1; m <= cut_map; m++) {
+      unsigned saved = m < prior_map ? TILES : m == prior_map ? n : 0;
+      char record[96];
+      snprintf(record, sizeof(record),
+               "{\"resume\":%u,\"restored\":%u,\"pending\":%u}", m, saved,
+               TILES - saved);
+      TEST(matches("root.log", record) == 1);
+    }
     // Only the preceding epoch's signed replay can credit these ranges.
-    for (unsigned m = 0; m < cut_map; m++)
+    for (unsigned m = 0; m < prior_map; m++)
       for (unsigned t = 0; t < TILES; t++)
-        seen[m][t] = m + 1 < cut_map || (restored & (1u << t));
+        seen[m][t] = m + 1 < prior_map || (restored & (1u << t));
   }
   for (unsigned i = 0; i < N; i++) {
     if (cut_map == 1 && cut_after == 1 && !(mask & (1u << i)))
@@ -566,9 +585,7 @@ int main(int argc, char **argv) {
   }
   if (argc == 5 && !strcmp(argv[1], "--continued")) {
     restored = saved_mask(argv[2]);
-    unsigned next = save_count(argv[3]);
-    TEST(next > cut_after);
-    cut_after = next;
+    next_cut(argv[3]);
     saved_prefix(saved_mask(argv[4]));
     return 0;
   }
@@ -617,9 +634,7 @@ int main(int argc, char **argv) {
     resume_job = argv[5];
     restored = saved_mask(argv[6]);
     if (argc == 8) {
-      unsigned next = save_count(argv[7]);
-      TEST(next > cut_after);
-      cut_after = next;
+      next_cut(argv[7]);
       interrupt_job = 1;
     }
   }
