@@ -10,6 +10,8 @@
 
 struct start_permit {
   const char *coordinator;
+  const char *native_job;
+  bool consumed;
   char job[JOB_TEXT_SIZE], epoch[33], endpoint[24];
   int directory;
 };
@@ -100,11 +102,16 @@ static void consume_start(const char *scope, const char *mode) {
   REQUIRE(req && resp);
   unsigned char nonce[16];
   REQUIRE(RAND_bytes(nonce, sizeof(nonce)) == 1);
-  char grant[128];
-  int size = permit.coordinator
-                 ? snprintf(grant, sizeof(grant), "worker-v2-%s-%s", permit.epoch,
-                            permit.coordinator)
-                 : snprintf(grant, sizeof(grant), "%s-%s", mode, permit.epoch);
+  char grant[192];
+  int size;
+  if (permit.native_job)
+    size = snprintf(grant, sizeof(grant), "worker-v3-%s-%s-%s", permit.epoch,
+                    permit.coordinator, permit.native_job);
+  else if (permit.coordinator)
+    size = snprintf(grant, sizeof(grant), "worker-v2-%s-%s", permit.epoch,
+                    permit.coordinator);
+  else
+    size = snprintf(grant, sizeof(grant), "%s-%s", mode, permit.epoch);
   REQUIRE(size > 0 && (size_t)size < sizeof(grant));
   fprintf(req,
           "value(\"cm5/%s/grant\") = \"%s\"\n"
@@ -119,7 +126,7 @@ static void consume_start(const char *scope, const char *mode) {
     sent = 0;
   bool finished = permit_finished(child, until);
   REQUIRE(!fcntl(out[0], F_SETFL, O_NONBLOCK));
-  char answer[256];
+  char answer[320];
   size_t n = fread(answer, 1, sizeof(answer), resp);
   int complete = feof(resp) && !ferror(resp);
   fclose(resp);
@@ -142,6 +149,7 @@ static void consume_start(const char *scope, const char *mode) {
             !strcmp(mode, "worker") ? "worker" : "checkpoint");
     exit(2);
   }
+  permit.consumed = true;
   printf("{\"started_epoch\":\"%s\"}\n", permit.epoch);
 }
 

@@ -3635,8 +3635,12 @@ Board boot and UART provisioning remain trusted launcher operations.
 The [v2 gateway](qualification/dec28/cm5-native-peer/) requires a
 consumed grant, TLS with the pinned coordinator and a validated first
 policy list before opening the board socket or reading the private boot
-pipe. The certificate authenticates the peer. It does not bind a
-particular process, job or subsequent request. Unpinned diagnostics
+pipe. The certificate authenticates the peer. The
+[v3 gateway](qualification/dec28/cm5-job-scope/) additionally requires
+agreement on the enrolled job and launch epoch inside TLS. The issuer,
+launcher, credential storage and both programs remain trusted. A holder
+of the private keys can fabricate scope fields. They provide neither
+remote attestation nor per-request authorization. Unpinned diagnostics
 retain their earlier board start order. The worker grant
 cannot enforce board isolation against a compromised launcher, prove
 remote process death or constrain physical DMA.

@@ -683,9 +683,11 @@ anonymous pipe. The parent authenticates the private copy of a request
 before dispatch. Each reply is bound to the same slot and transport
 number. The gateway requires a verified exchange before joining the TLS
 pool. Signatures leave synthetic inputs and results visible on the wire.
-In the [bound native admission profile](docs/qualification/dec28/cm5-native-bind/)
-each Linux gateway consumes a separate one-use grant tied to the job
-epoch, its worker identity and the coordinator certificate. The
+In the [v3 native profile](docs/qualification/dec28/cm5-job-scope/)
+each Linux gateway consumes a separate one-use grant tied to its worker
+identity, coordinator certificate, job and launch epoch. The coordinator
+checks the scope digest in hello and the worker checks the coordinator's
+scope in welcome. Checkpoint identity stays stable across epochs. The
 [gateway authenticates the live TLS peer](docs/qualification/dec28/cm5-native-peer/)
 and checks the first signed policy before opening its board socket.
 It probes board readiness before acknowledging that policy. All six

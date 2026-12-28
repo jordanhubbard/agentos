@@ -51,6 +51,26 @@ struct peer {
   uint32_t reply[HEADER_WORDS + 1 + POOL_MAX_CHUNK];
 };
 static struct hello identity;
+#ifdef CM5_GATEWAY
+// Native gateways have no shader. Use their program field for the
+// admitted scope and return the server's independently acquired scope
+// in the TLS welcome. Keep the per-epoch value out of saved tile keys.
+struct gateway_welcome {
+  uint32_t version;
+  unsigned char scope[NATIVE_SCOPE_BYTES];
+};
+_Static_assert(sizeof(struct gateway_welcome) == 100, "native welcome");
+static struct gateway_welcome admission;
+static bool bind_scope(void) {
+  if (!native_scope(admission.scope))
+    return false;
+  CHECK(identity.version == SYNC_WIRE_VERSION);
+  admission.version = identity.version;
+  CHECK(EVP_Digest(admission.scope, sizeof(admission.scope), identity.program,
+                   NULL, EVP_sha256(), NULL));
+  return true;
+}
+#endif
 
 // Executable pins are local operator policy, never supplied by a peer.
 // Each line is exactly one lowercase SHA-256 digest in slot order.
@@ -535,7 +555,14 @@ struct pending_join {
 static const char *advance_join(struct pending_join *j, struct pollfd *p) {
   SSL *s = j->tls;
   const struct hello *h = &j->hello;
-  const uint32_t *welcome = &identity.version;
+  const void *welcome = &identity.version;
+  int welcome_bytes = sizeof(identity.version);
+#ifdef CM5_GATEWAY
+  if (admission.version) {
+    welcome = &admission;
+    welcome_bytes = sizeof(admission);
+  }
+#endif
   int rc;
   while (j->used < sizeof(*h)) {
     if (now() >= j->expires)
@@ -567,10 +594,10 @@ static const char *advance_join(struct pending_join *j, struct pollfd *p) {
   if (now() >= j->expires)
     return "timeout";
   ERR_clear_error();
-  rc = SSL_write(s, welcome, sizeof(*welcome));
+  rc = SSL_write(s, welcome, welcome_bytes);
   if (rc <= 0)
     goto retry;
-  if (rc != sizeof(*welcome))
+  if (rc != welcome_bytes)
     return "welcome";
   STACK_OF(X509) *chain = X509_chain_up_ref(SSL_get0_verified_chain(s));
   CHECK(chain && sk_X509_num(chain) > 0 &&
@@ -1131,6 +1158,13 @@ static int worker(int fd, struct sockaddr_in *addr) {
                  true, until));
   uint32_t welcome = 0;
   CHECK(transfer(s, &welcome, 4, false, until) && welcome == identity.version);
+#ifdef CM5_GATEWAY
+  if (coordinator_pin) {
+    unsigned char scope[NATIVE_SCOPE_BYTES];
+    CHECK(transfer(s, scope, sizeof(scope), false, until) &&
+          !memcmp(scope, admission.scope, sizeof(scope)));
+  }
+#endif
 #ifdef CM5_POOL_TEST
   if (join_fault && !strcmp(join_fault, "idle-input"))
     CHECK(transfer(s, &welcome, 1, true, until));
@@ -1359,6 +1393,9 @@ int main(int argc, char **argv) {
     restored_roster = checkpoint_open(getenv("CM5_CHECKPOINT"), &policy.roster,
                                       crl_path ? &latest : NULL);
     checkpoint_start(restored_roster);
+#ifdef CM5_GATEWAY
+    bind_scope();
+#endif
     listener = fd;
     CHECK(!bind(fd, (struct sockaddr *)&addr, sizeof(addr)) && !listen(fd, 16));
     socklen_t len = sizeof(addr);
@@ -1419,7 +1456,9 @@ int main(int argc, char **argv) {
                            verify_coordinator);
     }
 #ifdef CM5_GATEWAY
-    if (!coordinator_pin)
+    if (coordinator_pin)
+      CHECK(bind_scope());
+    else
       board_start();
 #else
     CHECK(worker_ready(identity.mode, shader, shader_bytes));

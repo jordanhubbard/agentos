@@ -8,6 +8,7 @@ const JOB: &str = "8fc20638453b146b0dd7a4bbec285eb56c59070cdcba04a22d6f000000000
 const FIRST: &str = "11111111111111111111111111111111";
 const NEXT: &str = "22222222222222222222222222222222";
 const LOST: &str = "33333333333333333333333333333333";
+const STALE: &str = "44444444444444444444444444444444";
 
 fn grant() -> String {
     format!("cm5/{JOB}/grant")
@@ -265,24 +266,56 @@ fn issue_workers(
     epoch: &str,
     pins: &[String],
 ) -> Result<Vec<tempfile::TempDir>> {
+    issue_profiles(store, ids, epoch, pins, None)
+}
+
+fn native_workers(
+    store: &Cluster,
+    ids: &[String],
+    epoch: &str,
+    pins: &[String],
+) -> Result<Vec<tempfile::TempDir>> {
+    ensure!(ids.len() == pins.len());
+    issue_profiles(store, ids, epoch, pins, Some(JOB))
+}
+
+fn issue_profiles(
+    store: &Cluster,
+    ids: &[String],
+    epoch: &str,
+    pins: &[String],
+    job: Option<&str>,
+) -> Result<Vec<tempfile::TempDir>> {
     ensure!(pins.is_empty() || pins.len() == ids.len());
-    let mut permits = Vec::new();
-    for (i, id) in ids.iter().enumerate() {
-        let grant = match pins.get(i) {
-            Some(pin) => format!("worker-v2-{epoch}-{pin}"),
-            None => format!("worker-{epoch}"),
-        };
-        let p = scoped_profile(store, &format!("worker-{i}"), epoch, 0, id)?;
-        ensure!(
-            output(
-                store
-                    .ctl("root")
-                    .args(["put", &format!("cm5/worker/{id}/grant"), &grant])
-            )? == "OK"
-        );
-        permits.push(p);
-    }
-    Ok(permits)
+    ids.iter()
+        .enumerate()
+        .map(|(i, id)| issue_worker(store, i, id, epoch, pins.get(i).map(String::as_str), job))
+        .collect()
+}
+
+fn issue_worker(
+    store: &Cluster,
+    i: usize,
+    id: &str,
+    epoch: &str,
+    pin: Option<&str>,
+    job: Option<&str>,
+) -> Result<tempfile::TempDir> {
+    let grant = match (pin, job) {
+        (Some(pin), Some(job)) => format!("worker-v3-{epoch}-{pin}-{job}"),
+        (Some(pin), None) => format!("worker-v2-{epoch}-{pin}"),
+        (None, None) => format!("worker-{epoch}"),
+        _ => bail!("native grant requires coordinator"),
+    };
+    let p = scoped_profile(store, &format!("worker-{i}"), epoch, 0, id)?;
+    ensure!(
+        output(
+            store
+                .ctl("root")
+                .args(["put", &format!("cm5/worker/{id}/grant"), &grant])
+        )? == "OK"
+    );
+    Ok(p)
 }
 
 fn worker_starts(store: &Cluster, ids: &[String], epoch: &str) -> Result<Vec<String>> {
@@ -762,8 +795,8 @@ fn native_store(run: &Run, keys: &Path, name: &str) -> Result<(Cluster, Vec<Stri
             fs::copy(keys.join("live.der"), state.join(file))?;
             fs::set_permissions(state.join(file), fs::Permissions::from_mode(0o600))?;
         }
-        let marker = state.join("worker.quorum.v2");
-        fs::write(&marker, format!("{id}\n{server}\n"))?;
+        let marker = state.join("worker.quorum.v3");
+        fs::write(&marker, format!("{id}\n{server}\n{JOB}\n"))?;
         fs::set_permissions(marker, fs::Permissions::from_mode(0o600))?;
         ids.push(id);
     }
@@ -860,11 +893,11 @@ fn native_start() -> Result<()> {
         start: Instant::now(),
     };
     let (mut store, ids, pins) = native_store(&run, &keys, "cm5-native")?;
-    let workers = issue_workers(&store, &ids, FIRST, &pins)?;
+    let workers = native_workers(&store, &ids, FIRST, &pins)?;
     let alpha = profile(&store, "alpha", FIRST, 0)?;
     let beta = profile(&store, "beta", FIRST, 1)?;
     let observer = profile(&store, "observer", FIRST, 2)?;
-    let lost = profile(&store, "beta", LOST, 0)?;
+    let lost = profile(&store, "beta", NEXT, 0)?;
     let launch = |name: &str, permit: &tempfile::TempDir| -> Result<Process> {
         let root = run.root.join(name);
         fs::create_dir(&root)?;
@@ -997,7 +1030,21 @@ fn native_start() -> Result<()> {
                 .is_err_and(|e| e.kind() == std::io::ErrorKind::WouldBlock),
             "{name} contacted board before authorization: {denial}"
         );
-        if kind == "no-policy" {
+        if kind == "stale" || kind == "foreign" {
+            let epoch = if kind == "stale" { STALE } else { LOST };
+            ensure!(
+                denial.contains(&format!("\"started_epoch\":\"{epoch}\""))
+                    && denial.contains("pool stopped at transfer(s, &welcome")
+                    && !denial.contains("CM5_POLICY"),
+                "{denial}"
+            );
+        } else if kind == "enrollment" {
+            ensure!(
+                denial.contains("worker rejected unconfirmed quorum start")
+                    && !denial.contains("started_epoch"),
+                "{denial}"
+            );
+        } else if kind == "no-policy" {
             ensure!(
                 denial.contains(&format!("\"started_epoch\":\"{LOST}\""))
                     && denial.contains("lost request stream after map 0")
@@ -1032,17 +1079,27 @@ fn native_start() -> Result<()> {
     // A second valid server under the same CA has the same DNS role.
     // The TLS failure must spend the new grant without opening the board.
     ensure!(leaf_id(&keys, "alternate")? != pins[0]);
-    let fresh = issue_workers(&store, &ids, NEXT, &pins)?;
-    let peer = |name: &str, role: &str| -> Result<(Process, u16)> {
-        let mut other = run.launch(
-            command("./gateway")
-                .args(["coordinator", "127.0.0.1", "0"])
-                .arg(keys.join(role))
-                .args(["software", "-"])
-                .env("CM5_CRL", keys.join("live.der"))
-                .env("CM5_CRL_SYNC", "1"),
-            name,
-        )?;
+    let fresh = native_workers(&store, &ids, NEXT, &pins)?;
+    let peer = |name: &str, role: &str, permit: Option<&Path>| -> Result<(Process, u16)> {
+        let mut cmd = command("./gateway");
+        cmd.args(["coordinator", "127.0.0.1", "0"])
+            .arg(keys.join(role))
+            .args(["software", "-"])
+            .env("CM5_CRL", keys.join("live.der"))
+            .env("CM5_CRL_SYNC", "1");
+        if let Some(path) = permit {
+            let job = run.root.join("partial-job");
+            let state = run.root.join("partial-state");
+            for dir in [&job, &state] {
+                use std::os::unix::fs::DirBuilderExt;
+                fs::DirBuilder::new().mode(0o700).create(dir)?;
+            }
+            cmd.env("CM5_PERMIT_DIR", path)
+                .env("CM5_CHECKPOINT", job)
+                .env("CM5_CHECKPOINT_JOB", "new")
+                .env("CM5_CRL_STATE", state);
+        }
+        let mut other = run.launch(&mut cmd, name)?;
         let start = Instant::now();
         let port = loop {
             let text = log(&run, name)?;
@@ -1060,7 +1117,7 @@ fn native_start() -> Result<()> {
         };
         Ok((other, port))
     };
-    let (mut other, port) = peer("alternate", "alternate")?;
+    let (mut other, port) = peer("alternate", "alternate", None)?;
     for (slot, permit) in fresh.iter().enumerate() {
         probe("mismatch", slot, permit, port)?;
     }
@@ -1081,27 +1138,56 @@ fn native_start() -> Result<()> {
     );
     // A valid TLS welcome alone cannot authorize a board. With only
     // one worker the real coordinator expires before sending policy.
-    let lone = issue_workers(&store, &ids[..1], LOST, &pins[..1])?;
-    let (mut partial, port) = peer("partial", "coordinator")?;
-    probe("no-policy", 0, &lone[0], port)?;
-    ensure!(partial.finish_status(5)?.code() == Some(2));
-    let text = log(&run, "partial")?;
-    ensure!(
-        text.contains("joined 0 after map 0")
-            && text.contains("initial admission denied live=1")
-            && !text.contains("CM5_POLICY"),
-        "{text}"
-    );
-    worker_race::epoch_records(&store, &ids[..1], LOST)?;
-    println!(
-        "{}",
-        json!({"pin_denials_before_board":6,"consumed_retry_denials":6,"welcome_without_board_contact":true})
-    );
+    output(store.ctl("root").args([
+        "role",
+        "grant-permission",
+        "worker-0",
+        "readwrite",
+        &format!("cm5/worker/{}/start/{STALE}", ids[0]),
+    ]))?;
+    let stale = native_workers(&store, &ids[..1], STALE, &pins[..1])?;
     ensure!(
         output(
             store
                 .ctl("root")
                 .args(["put", &grant(), &format!("new-{LOST}")])
+        )? == "OK"
+    );
+    let partial_grant = profile(&store, "beta", LOST, 0)?;
+    let (mut partial, port) = peer("partial", "coordinator", Some(partial_grant.path()))?;
+    probe("stale", 0, &stale[0], port)?;
+    worker_race::epoch_records(&store, &ids[..1], STALE)?;
+    let foreign = "a".repeat(64);
+    let wrong = issue_profiles(&store, &ids[..1], LOST, &pins[..1], Some(&foreign))?;
+    probe("enrollment", 0, &wrong[0], port)?;
+    ensure!(worker_starts(&store, &ids[..1], LOST)?[0].is_empty());
+    let marker = keys.join("policy-worker-0/worker.quorum.v3");
+    fs::write(&marker, format!("{}\n{}\n{foreign}\n", ids[0], pins[0]))?;
+    probe("foreign", 0, &wrong[0], port)?;
+    worker_race::epoch_records(&store, &ids[..1], LOST)?;
+    let lone = issue_worker(&store, 1, &ids[1], LOST, Some(&pins[1]), Some(JOB))?;
+    probe("no-policy", 1, &lone, port)?;
+    ensure!(partial.finish_status(5)?.code() == Some(2));
+    let text = log(&run, "partial")?;
+    ensure!(
+        text.contains("joined 1 after map 0")
+            && text.matches("reject profile").count() == 2
+            && !text.contains("joined 0")
+            && text.contains("initial admission denied live=1")
+            && !text.contains("CM5_POLICY"),
+        "{text}"
+    );
+    worker_race::epoch_records(&store, &ids[..2], LOST)?;
+    println!(
+        "{}",
+        json!({"pin_denials_before_board":6,"consumed_retry_denials":6,"welcome_without_board_contact":true,
+               "wrong_epoch_denied":true,"wrong_job_denied":true,"enrollment_mismatch_unspent":true})
+    );
+    ensure!(
+        output(
+            store
+                .ctl("root")
+                .args(["put", &grant(), &format!("new-{NEXT}")])
         )? == "OK"
     );
     for i in [1, 2] {
@@ -1291,7 +1377,7 @@ fn native_restart() -> Result<()> {
         ensure!(token.len() == 32 && token.bytes().all(|c| c.is_ascii_hexdigit()));
         Ok(token)
     };
-    let mut workers = issue_workers(&store, &ids, FIRST, &pins)?;
+    let mut workers = native_workers(&store, &ids, FIRST, &pins)?;
     let mut history = Vec::new();
     let check_gateways = |name: &str, epoch: &str, maps: usize| -> Result<Vec<String>> {
         check_native_policy(&run.root.join(name), epoch, maps)?;
@@ -1370,7 +1456,7 @@ fn native_restart() -> Result<()> {
     ensure!(worker_starts(&store, &ids, NEXT)?
         .iter()
         .all(String::is_empty));
-    workers = issue_workers(&store, &ids, NEXT, &pins)?;
+    workers = native_workers(&store, &ids, NEXT, &pins)?;
     issue(&format!("resume-{NEXT}"))?;
     let mut starts = vec![(FIRST, initial)];
     let mut epochs = vec!["cut"];
@@ -1413,7 +1499,7 @@ fn native_restart() -> Result<()> {
         ensure!(worker_starts(&store, &ids, LOST)?
             .iter()
             .all(String::is_empty));
-        workers = issue_workers(&store, &ids, LOST, &pins)?;
+        workers = native_workers(&store, &ids, LOST, &pins)?;
         issue(&format!("resume-{LOST}"))?;
         second = Some(
             json!({"first_mask":format!("x{mask:06x}"), "first_saved":saved_count,

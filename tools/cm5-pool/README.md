@@ -1253,8 +1253,29 @@ Use `make GUEST_OS=none qualification-cm5-native-quorum-replay` to
 check the recorded signed tile exchange and a substituted public key.
 Replay does not run the election or restart a job.
 
-The current native quorum and restart targets also provision six
-`worker.quorum.v2` profiles. Each gateway consumes its own grant,
+### Native gateway job and launch binding (v3)
+
+The native quorum and restart targets provision six
+[`worker.quorum.v3` profiles](../../docs/qualification/dec28/cm5-job-scope/).
+Follow the v2 worker provisioning procedure with a single marker named
+`$CM5_CRL_STATE/worker.quorum.v3`. Write ID, SERVER and JOB in order,
+each exactly 64 lowercase hex digits followed by LF. JOB is the trusted
+coordinator job ID. Issue `worker-v3-EPOCH-SERVER-JOB` without LF at
+`cm5/worker/ID/grant`. Use the coordinator's 32-hex-digit epoch for all
+six workers. Retain the existing per-worker start keys and permissions.
+Fence old launches before upgrading, keep revocation state, replace old
+markers, refresh executable pins and start a new epoch. Native one-use
+starts reject v1 and v2 markers. Linux fleet workers still use v1 or v2.
+
+The TLS hello program field carries SHA-256 of the concatenated ASCII
+JOB and EPOCH without separators. The gateway has no shader. The
+coordinator independently derives the same scope from its own grant,
+checks the digest and returns its 96 scope bytes after the four-byte
+welcome version. The worker requires an exact match. A mismatch after
+grant consumption requires a fresh epoch. Scope stays out of saved tile
+identities so a freshly authorized restart can reuse completed work.
+
+Each gateway consumes its own grant,
 authenticates the pinned coordinator over TLS and exchanges its hello.
 After verifying the first signed policy, the gateway probes the board
 and rechecks the session before acknowledging readiness. The three-second

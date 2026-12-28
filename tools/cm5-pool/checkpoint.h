@@ -32,8 +32,14 @@ bool checkpoint_open(const char *path, struct member_roster *roster,
 void checkpoint_start(bool restored);
 // Check the persistent worker's enrollment and consume its one-use start
 // before probing hardware or connecting to a coordinator.
-// Return the immutable coordinator DER fingerprint for v2, NULL for v1.
+// Return the immutable coordinator DER fingerprint for v2/v3, NULL for v1.
 const char *worker_start(int state, const char *path, const unsigned char leaf[32]);
+#ifdef CM5_GATEWAY
+// Native quorum scope is 64 job hex bytes followed by 32 epoch hex
+// bytes. Read only after successful one-use admission in this process.
+#define NATIVE_SCOPE_BYTES 96
+bool native_scope(unsigned char scope[NATIVE_SCOPE_BYTES]);
+#endif
 void checkpoint_advance(const struct crl_revision *revision);
 void checkpoint_enroll(struct member_roster *roster);
 // staged is caller-owned private scratch for count words. Publish only
