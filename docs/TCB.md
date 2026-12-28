@@ -3771,6 +3771,10 @@ parent can read all input on the board's private simulated UART. Never
 mix this channel with a management console. The child receives no
 serial endpoint. The parent checks the fixed request and current
 sequence before dispatch and the reply fields after frame withdrawal.
+The [UART gateway](qualification/dec28/cm5-uart/) checks all decoded
+result bytes against the private request before forwarding them over
+TLS. A mismatch terminates the gateway and allows reassignment of the
+pure tile. This detects corruption but provides no proof of execution.
 The local gateway and QEMU control the input bytes and can see or
 forge results. Linux holds the slot certificate and is trusted to bind
 that identity to the correct board. The reported digest identifies the

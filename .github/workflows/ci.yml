@@ -1238,6 +1238,8 @@ jobs:
         run: make GUEST_OS=none qualification-cm5-board-scope-replay
       - name: Replay child teardown and signed tile retries
         run: make GUEST_OS=none qualification-cm5-tile-retry-replay
+      - name: Replay UART tile rejection and reassignment
+        run: make GUEST_OS=none qualification-cm5-uart-replay
       - name: Preserve recovery diagnostics
         if: always()
         uses: actions/upload-artifact@v4

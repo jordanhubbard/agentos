@@ -820,11 +820,18 @@ QEMU AArch64, the Arm SDK, OpenSSL headers and CLI, and room for six
 2 GiB virtual machines. The host schedules one 2,303-word periodic
 stencil across six independent kernels. Each gateway forwards tile
 inputs over a private simulated UART and returns the native child's
-result over TLS. The gateway binary omits the CPU transform.
+result over TLS. Before sending a result the gateway recomputes
+every expected byte from its private request. It has no fallback
+worker that can substitute a local tile for a missing board reply.
 The second scenario cuts one board during step five and checks the
 retry on another board. Results and transcripts are in
 `$(CM5_LAB)/native-pool/{normal,loss}`. The fixture assumes a trusted
 host and private links. See [protocol and evidence](../../docs/qualification/dec26/cm5-native-pool/).
+
+`make qualification-cm5-uart-retry` also builds a disposable fault
+image for slot 2. It corrupts one byte after native execution. Run
+`make GUEST_OS=none qualification-cm5-uart-replay` for the
+[archived rejection and retry](../../docs/qualification/dec28/cm5-uart/).
 
 ## Linux worker under the agentOS VMM
 
