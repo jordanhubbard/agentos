@@ -575,8 +575,22 @@ static void malformed_status(unsigned words, uint64_t label, uint64_t op, uint64
     for (unsigned i = 0; i < 8; ++i) mr[i] = seL4_GetMR(i);
     if (!serial_status_rejected(seL4_MessageInfo_get_label(info),
             seL4_MessageInfo_get_length(info), seL4_MessageInfo_get_extraCaps(info),
-            seL4_MessageInfo_get_capsUnwrapped(info), mr))
+            seL4_MessageInfo_get_capsUnwrapped(info), mr)) {
+        /* Report only the synthetic challenge. Never copy a malformed
+         * reply or uninitialized IPC buffer bytes into the serial log. */
+        begin_numeric_row("STATUS challenge index words label op bytes ");
+        decimal(rejected_frames + 1u);
+        serial_log_putc(&log_channel, ' ');
+        decimal(words);
+        serial_log_putc(&log_channel, ' ');
+        decimal(label);
+        serial_log_putc(&log_channel, ' ');
+        decimal(op);
+        serial_log_putc(&log_channel, ' ');
+        decimal(bytes);
+        serial_log_putc(&log_channel, '\n');
         fail("[child-spawn-parent] FAIL malformed STATUS reply residue\n");
+    }
     ++rejected_frames;
 }
 #endif

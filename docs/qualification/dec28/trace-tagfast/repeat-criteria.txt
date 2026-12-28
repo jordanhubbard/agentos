@@ -1,0 +1,7 @@
+The RX diagnostic changed parent_pd.c during the first campaign. Despite
+the RX-only guard, the first and second paired image digests differ
+within both arms. Retain all initial logs under initial/. Do not pool or
+select them for qualification. Repeat the full ABBAAB order in paired/
+after RX and both mutation checks, with no further target changes.
+Require a single image digest per arm, one loader across arms, and a
+distinct image for each RX build. Original performance gates unchanged.

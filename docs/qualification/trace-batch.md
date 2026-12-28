@@ -1,5 +1,11 @@
 # Serial IPC under pool exhaustion
 
+The [packed STATUS header](dec28/trace-tagfast/) failed the direct
+cost gate in all three repeat boots. One stock control passed all
+limits. Keep the original service. The test parent now identifies
+the exact malformed request on failure. Separate MR0 and MR1
+narrowing faults stopped at challenges 10 and 11 respectively.
+
 The [40 ms requester](dec28/trace-request40/) kept the same CPU share
 and passed all three p99 limits on each of three boots. Batch throughput
 loss ranged from 10.19% to 35.55%, above the 5% limit throughout. None
