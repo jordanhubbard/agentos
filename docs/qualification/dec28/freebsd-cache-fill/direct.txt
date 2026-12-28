@@ -1,0 +1,28 @@
+Mon Dec 28 21:27:34 UTC 2026
+https://ftpmirror.your.org/pub/FreeBSD-Archive/old-releases/ISO-IMAGES/15.0/FreeBSD-15.0-RELEASE-arm64-aarch64-dvd1.iso
+curl: (28) Operation timed out after 1800000 milliseconds with 3240345465 out of 4121202688 bytes received
+200 3240345465 1800.000394
+Mon Dec 28 21:57:38 UTC 2026
+206 880857223 491.514287
+/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/release09/mirror528/dvd: OK
+byte comparison passed
+Mon Dec 28 22:05:53 UTC 2026
+HTTP/2 200
+server: nginx
+date: Mon, 28 Dec 2026 21:27:34 GMT
+content-type: application/octet-stream
+content-length: 4121202688
+last-modified: Fri, 28 Nov 2025 06:19:28 GMT
+etag: "69293ef0-f5a49000"
+accept-ranges: bytes
+
+HTTP/2 206
+server: nginx
+date: Mon, 28 Dec 2026 21:57:38 GMT
+content-type: application/octet-stream
+content-length: 880857223
+last-modified: Fri, 28 Nov 2025 06:19:28 GMT
+etag: "69293ef0-f5a49000"
+content-range: bytes 3240345465-4121202687/4121202688
+
+e9888362093d7d78911773340b39880657199cc69d955c59a0dfff40447d50d4  /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/release09/mirror528/cache/FreeBSD-15.0-RELEASE-arm64-aarch64-dvd1.iso

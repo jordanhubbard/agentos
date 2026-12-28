@@ -204,6 +204,7 @@ jobs:
         timeout-minutes: 60
         env:
           AGENTOS_MEDIA_STALL_SECONDS: "120"
+          AGENTOS_FREEBSD_CACHE_MIRROR: "1"
         run: make fetch-guest GUEST_OS=freebsd
 
       # Avoid a separate multi-GiB cache for every PR merge ref.
