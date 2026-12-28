@@ -3654,7 +3654,12 @@ pipe. The certificate authenticates the peer. The
 agreement on the enrolled job and launch epoch inside TLS. The issuer,
 launcher, credential storage and both programs remain trusted. A holder
 of the private keys can fabricate scope fields. They provide neither
-remote attestation nor per-request authorization. The
+remote attestation nor per-request authorization. The separate
+[stencil checks](qualification/dec28/cm5-native-limits/) run at the
+trusted gateway before board submission. They bound the map, stage,
+input representation and tile geometry. They cannot detect plausible
+but incorrect stencil values, duplicate assignments across workers or
+a gateway bypassing its own checks. The
 [quorum executable](qualification/dec28/cm5-strict/) rejects missing
 launch configuration before opening sockets. Keep the separate
 diagnostic executable away from operational board endpoints and keys.

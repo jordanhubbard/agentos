@@ -1311,6 +1311,16 @@ Workers also need CM5_WORKER_PERMIT_DIR. Coordinators require CM5_PERMIT_DIR,
 CM5_CHECKPOINT and CM5_CHECKPOINT_JOB. A missing or empty value aborts
 before socket setup. Existing content and permission checks still apply.
 
+The [bound gateway](../../docs/qualification/dec28/cm5-native-limits/)
+uses the same workload contract as the Linux fleet with the smaller
+native stencil dimensions. Refresh gateway pins before use. Run
+`make GUEST_OS=none qualification-cm5-native-limits CM5_LAB="$(mktemp -d)"`
+with the native quorum prerequisites in a private lab. Only the
+separate limit-coordinator issues invalid requests. Keep this binary
+and its credentials confined to that lab. Run
+`make GUEST_OS=none qualification-cm5-native-limits-replay` to check
+the recorded signed startup exchanges, refusals and corrupted copies.
+
 The standalone signed diagnostic target builds a different gateway with
 CM5_GATEWAY_DIAGNOSTIC. It can access a board without enrollment and
 rejects permit and policy directory settings. Both targets write a file

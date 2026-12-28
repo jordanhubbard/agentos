@@ -954,6 +954,60 @@ fn required_launch(run: &Run, keys: &Path, worker: &Path, coordinator: &Path) ->
 }
 
 #[test]
+#[ignore = "requires make qualification-cm5-native-limits"]
+fn native_limits() -> Result<()> {
+    let root = PathBuf::from(std::env::var("CM5_TEST_LAB")?);
+    let keys = PathBuf::from(std::env::var("CM5_KEYS")?);
+    let run = Run {
+        dir: private_dir().tempdir_in(&root)?.keep(),
+        root,
+        start: Instant::now(),
+    };
+    let (store, ids, pins) = native_store(&run, &keys, "cm5-native-limits")?;
+    let workers = native_workers(&store, &ids, FIRST, &pins)?;
+    let permit = profile(&store, "alpha", FIRST, 0)?;
+    ensure!(
+        output(
+            store
+                .ctl("root")
+                .args(["put", &grant(), &format!("new-{FIRST}")])
+        )? == "OK"
+    );
+    let trial = Run {
+        root: run.root.join("limits"),
+        dir: run.dir.clone(),
+        start: run.start,
+    };
+    fs::create_dir(&trial.root)?;
+    trial
+        .launch(
+            command("../run")
+                .arg(&keys)
+                .arg(std::env::var("CM5_TEST_BOARD")?)
+                .arg("normal")
+                .arg(permit.path())
+                .args(workers.iter().map(|p| p.path()))
+                .env("CM5_CRL", keys.join("live.der")),
+            "limits",
+        )?
+        .finish(250)?;
+    let result: Value = serde_json::from_str(&log(&run, "limits")?)?;
+    ensure!(result == json!({"boards":6,"rejections":6,"native_executions":0,"passed":true}));
+    let nonce = output(
+        store
+            .ctl("root")
+            .args(["get", &started(FIRST), "--print-value-only"]),
+    )?;
+    ensure!(nonce.len() == 32 && nonce.bytes().all(|b| b.is_ascii_hexdigit()));
+    worker_race::start_records(&store, &ids)?;
+    check_native_policy(&trial.root, FIRST, 1)?;
+    let job = trial.root.join("job");
+    ensure!(job.join("members.quorum.v3").is_file() && fs::read_dir(job)?.count() == 1);
+    println!("{result}");
+    Ok(())
+}
+
+#[test]
 #[ignore = "requires make qualification-cm5-native-quorum"]
 fn native_start() -> Result<()> {
     use std::os::unix::net::UnixListener;

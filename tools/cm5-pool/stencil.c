@@ -25,7 +25,10 @@ enum { N = 32771 };
 #endif
 static uint32_t values[N], packed[N], reference[N], next[N];
 enum { STENCIL_STEPS = 6 };
-#ifdef CM5_FLEET_SCOPE
+#ifdef CM5_WORKLOAD_LIMITS
+#ifdef CM5_GATEWAY
+_Static_assert((unsigned)STENCIL_STEPS == AOS_LINK_MAPS, "native map count");
+#endif
 struct pool_profile pool_profile(uint32_t map) {
   return (struct pool_profile){map && map <= STENCIL_STEPS ? N : 0, CPU_ONLY, 1};
 }

@@ -51,7 +51,7 @@ struct peer {
   uint32_t reply[HEADER_WORDS + 1 + POOL_MAX_CHUNK];
 };
 static struct hello identity;
-#if defined(CM5_FLEET_SCOPE) || (defined(CM5_GATEWAY) && !defined(CM5_GATEWAY_DIAGNOSTIC))
+#ifdef CM5_WORKLOAD_LIMITS
 #define CM5_BOUND_LAUNCH
 // Return the independently acquired scope inside TLS. Only the wire
 // identity changes. The saved tile profile retains the program digest.
@@ -380,7 +380,7 @@ static void receive_list(SSL *s, const uint32_t *msg, uint32_t *map) {
   uint32_t size = msg[LENGTH], next = msg[ATTEMPT];
   CHECK(size && size <= CRL_LIMIT && next > *map &&
         msg[HEADER_WORDS] == identity.slot && !msg[HEADER_WORDS + 1]);
-#ifdef CM5_FLEET_SCOPE
+#ifdef CM5_WORKLOAD_LIMITS
   if (!pool_profile(next).count) {
     fprintf(stderr, "rejected policy outside workload map %u\n", next);
     exit(2);
@@ -977,7 +977,7 @@ void pool_map(enum pool_stage stage, const uint32_t *input, uint32_t *output,
   if (generation)
     join_workers(false);
   CHECK(++generation);
-#ifdef CM5_FLEET_SCOPE
+#ifdef CM5_WORKLOAD_LIMITS
   struct pool_profile expected = pool_profile(generation);
   CHECK(expected.count == count && expected.stage == stage &&
         expected.has_input == (input != NULL) &&
@@ -1111,7 +1111,7 @@ static const char *admit_request(struct assignments *a, const uint32_t *msg) {
   if (n < POOL_CORES || n > POOL_MAX_CHUNK ||
       start > POOL_MAX_CHUNK * POOL_NODES - n || msg[ATTEMPT] > 1)
     return "bounds";
-#ifdef CM5_FLEET_SCOPE
+#ifdef CM5_WORKLOAD_LIMITS
   struct pool_profile expected = pool_profile(map);
   if (!expected.count || stage != expected.stage || input != expected.has_input)
     return "workload profile";
@@ -1263,7 +1263,7 @@ static int worker(int fd, struct sockaddr_in *addr) {
     until = now() + DEADLINE;
     if (has_input)
       CHECK(transfer(s, input, n * 4, false, until));
-#ifdef CM5_FLEET_SCOPE
+#ifdef CM5_WORKLOAD_LIMITS
     if (has_input && !pool_input_valid(input, n)) {
       fprintf(stderr, "rejected request workload input\n");
       free(input);
