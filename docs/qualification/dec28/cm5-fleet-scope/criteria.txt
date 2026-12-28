@@ -1,0 +1,1 @@
+Bind mixed Linux fleet launches to coordinator, job and epoch. Require real etcd transactions, correct software Vulkan and CPU maps on three Arm and three x86 VMs, stale epoch and foreign job rejection before map 1. Retain grant/pin mismatch, device denial, retry, loss and minority tests plus Linux legacy and native compatibility.

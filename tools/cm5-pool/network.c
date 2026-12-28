@@ -51,27 +51,34 @@ struct peer {
   uint32_t reply[HEADER_WORDS + 1 + POOL_MAX_CHUNK];
 };
 static struct hello identity;
-#ifdef CM5_GATEWAY
-// Native gateways have no shader. Use their program field for the
-// admitted scope and return the server's independently acquired scope
-// in the TLS welcome. Keep the per-epoch value out of saved tile keys.
-struct gateway_welcome {
+#if defined(CM5_FLEET_SCOPE) || (defined(CM5_GATEWAY) && !defined(CM5_GATEWAY_DIAGNOSTIC))
+#define CM5_BOUND_LAUNCH
+// Return the independently acquired scope inside TLS. Only the wire
+// identity changes. The saved tile profile retains the program digest.
+struct scoped_welcome {
   uint32_t version;
-  unsigned char scope[NATIVE_SCOPE_BYTES];
+  unsigned char scope[LAUNCH_SCOPE_BYTES];
 };
-_Static_assert(sizeof(struct gateway_welcome) == 100, "native welcome");
-static struct gateway_welcome admission;
-#ifndef CM5_GATEWAY_DIAGNOSTIC
+_Static_assert(sizeof(struct scoped_welcome) == 100, "scope welcome");
+static struct scoped_welcome admission;
 static bool bind_scope(void) {
-  if (!native_scope(admission.scope))
+  if (!launch_scope(admission.scope))
     return false;
   CHECK(identity.version == SYNC_WIRE_VERSION);
   admission.version = identity.version;
+#ifdef CM5_FLEET_SCOPE
+  // Linux workers may carry a shader. Bind its digest even in CPU mode.
+  unsigned char profile[sizeof(identity.program) + LAUNCH_SCOPE_BYTES];
+  memcpy(profile, identity.program, sizeof(identity.program));
+  memcpy(profile + sizeof(identity.program), admission.scope, LAUNCH_SCOPE_BYTES);
+  CHECK(EVP_Digest(profile, sizeof(profile), identity.program, NULL,
+                   EVP_sha256(), NULL));
+#else
   CHECK(EVP_Digest(admission.scope, sizeof(admission.scope), identity.program,
                    NULL, EVP_sha256(), NULL));
+#endif
   return true;
 }
-#endif
 #endif
 
 // Executable pins are local operator policy, never supplied by a peer.
@@ -559,11 +566,9 @@ static const char *advance_join(struct pending_join *j, struct pollfd *p) {
   const struct hello *h = &j->hello;
   const void *welcome = &identity.version;
   int welcome_bytes = sizeof(identity.version);
-#ifdef CM5_GATEWAY
-  if (admission.version) {
-    welcome = &admission;
-    welcome_bytes = sizeof(admission);
-  }
+#ifdef CM5_BOUND_LAUNCH
+  welcome = &admission;
+  welcome_bytes = sizeof(admission);
 #endif
   int rc;
   while (j->used < sizeof(*h)) {
@@ -1160,9 +1165,9 @@ static int worker(int fd, struct sockaddr_in *addr) {
                  true, until));
   uint32_t welcome = 0;
   CHECK(transfer(s, &welcome, 4, false, until) && welcome == identity.version);
-#ifdef CM5_GATEWAY
-  if (coordinator_pin) {
-    unsigned char scope[NATIVE_SCOPE_BYTES];
+#ifdef CM5_BOUND_LAUNCH
+  {
+    unsigned char scope[LAUNCH_SCOPE_BYTES];
     CHECK(transfer(s, scope, sizeof(scope), false, until) &&
           !memcmp(scope, admission.scope, sizeof(scope)));
   }
@@ -1322,8 +1327,8 @@ static int worker(int fd, struct sockaddr_in *addr) {
 #include "test_requests.h"
 #endif
 
-#if defined(CM5_GATEWAY) && !defined(CM5_GATEWAY_DIAGNOSTIC)
-#if !defined(CM5_AUTH) || !defined(CM5_ETHERNET)
+#ifdef CM5_BOUND_LAUNCH
+#if defined(CM5_GATEWAY) && (!defined(CM5_AUTH) || !defined(CM5_ETHERNET))
 #error Native quorum requires authenticated Ethernet
 #endif
 static bool configured(const char *name) {
@@ -1360,13 +1365,11 @@ int main(int argc, char **argv) {
   CHECK(argc == 7 || argc == 8);
   bool server = !strcmp(argv[1], "coordinator");
   CHECK(server ? argc == 7 : argc == 8 && !strcmp(argv[1], "worker"));
-#ifdef CM5_GATEWAY
-#ifdef CM5_GATEWAY_DIAGNOSTIC
+#ifdef CM5_BOUND_LAUNCH
+  require_launch(server);
+#elif defined(CM5_GATEWAY_DIAGNOSTIC)
   CHECK(!getenv("CM5_PERMIT_DIR") && !getenv("CM5_WORKER_PERMIT_DIR") &&
         !getenv("CM5_CRL_STATE"));
-#else
-  require_launch(server);
-#endif
 #endif
   signal(SIGPIPE, SIG_IGN);
   setvbuf(stdout, NULL, _IOLBF, 0);
@@ -1427,7 +1430,7 @@ int main(int argc, char **argv) {
     restored_roster = checkpoint_open(getenv("CM5_CHECKPOINT"), &policy.roster,
                                       crl_path ? &latest : NULL);
     checkpoint_start(restored_roster);
-#if defined(CM5_GATEWAY) && !defined(CM5_GATEWAY_DIAGNOSTIC)
+#ifdef CM5_BOUND_LAUNCH
     CHECK(bind_scope());
 #endif
     listener = fd;
@@ -1489,13 +1492,12 @@ int main(int argc, char **argv) {
         SSL_CTX_set_verify(context, SSL_CTX_get_verify_mode(context),
                            verify_coordinator);
     }
-#ifdef CM5_GATEWAY
-#ifdef CM5_GATEWAY_DIAGNOSTIC
-    board_start();
-#else
+#ifdef CM5_BOUND_LAUNCH
     CHECK(coordinator_pin && bind_scope());
 #endif
-#else
+#ifdef CM5_GATEWAY_DIAGNOSTIC
+    board_start();
+#elif !defined(CM5_GATEWAY)
     CHECK(worker_ready(identity.mode, shader, shader_bytes));
 #endif
     rc = worker(fd, &addr);

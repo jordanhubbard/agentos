@@ -1075,7 +1075,7 @@ executable under operator control.
 
 ### Coordinator-bound starts (v2)
 
-Use v2 for the six-worker Linux fleet. Each supervisor verifies the
+Legacy v2 Linux workers verify the
 coordinator leaf selected by the issuer. The two-kernel race and
 legacy host scenarios below retain v1 for compatibility.
 
@@ -1089,8 +1089,8 @@ legacy host scenarios below retain v1 for compatibility.
    `worker-v2-EPOCH-SERVER` without a newline. Keep the local permit
    file and etcd permissions unchanged. Both versions compare and
    consume the same worker start key for a given epoch.
-3. Check the [coordinator binding run](../../docs/qualification/dec28/cm5-bind/)
-   with `make GUEST_OS=none qualification-cm5-fleet-binding CM5_LAB="$(mktemp -d)"`.
+3. See the [v2 coordinator binding run](../../docs/qualification/dec28/cm5-bind/).
+   The current fleet binding target repeats this test with v3 grants.
 
 The worker compares the full grant in etcd before probing. A subsequent
 TLS pin mismatch spends the grant and prevents a worker hello. The
@@ -1151,6 +1151,29 @@ Linux kernel. See the [prerequisites and logs](../../docs/qualification/dec28/cm
 The test uses two KVM guests with identical disposable worker credentials
 and restricted user networking. Only the winner may contact the pool
 coordinator. Never reuse the test identity or distribute the initramfs.
+
+### Job-bound Linux fleet (v3)
+
+The [mixed fleet targets](../../docs/qualification/dec28/cm5-fleet-scope/)
+build both architectures with `CM5_FLEET_SCOPE`. Use the three-line
+marker, launch settings and grant format in the [native v3 procedure](#native-gateway-job-and-launch-binding-v3).
+Replace both binaries, refresh pins, issue new grants and start with
+fresh job and policy directories provisioned at the current signed
+revision. Fence prior participants first. Ordinary v1/v2 builds reject
+the v3 marker. Never use the native gateway binary as a Linux compute
+worker.
+
+For Linux the hello program field is SHA-256 of the 32 raw bytes of
+the shader digest followed by JOB and EPOCH in ASCII. Without a shader,
+use the SHA-256 digest of the empty string as the first 32 bytes.
+The worker verifies the 96-byte scope returned after the welcome
+version. The coordinator saves the original program identity for
+checkpoint comparison. A device probe can precede TLS admission.
+Launch scope does not attest a peer or constrain individual requests.
+
+Run `qualification-cm5-fleet-scope` to reject mismatched jobs and
+epochs and `qualification-cm5-fleet-shader` to reject a different
+valid shader with the right scope. Both must stop before the first map.
 
 Use `make GUEST_OS=none qualification-cm5-worker-fleet` to run the
 CPU stencil with three AArch64 and three x86-64 Linux workers. Each
@@ -1279,7 +1302,7 @@ coordinator job ID. Issue `worker-v3-EPOCH-SERVER-JOB` without LF at
 six workers. Retain the existing per-worker start keys and permissions.
 Fence old launches before upgrading, keep revocation state, replace old
 markers, refresh executable pins and start a new epoch. Native one-use
-starts reject v1 and v2 markers. Linux fleet workers still use v1 or v2.
+starts reject v1 and v2 markers. The mixed Linux fleet also requires v3.
 
 The TLS hello program field carries SHA-256 of the concatenated ASCII
 JOB and EPOCH without separators. The gateway has no shader. The
