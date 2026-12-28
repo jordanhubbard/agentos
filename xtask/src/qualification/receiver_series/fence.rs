@@ -438,6 +438,9 @@ fn replay_voter_settlement() -> Result<()> {
 
 fn admission(rows: &[Value]) -> Result<()> {
     let replay = one(rows, "remote-replay", None)?;
+    if let Some(matched) = replay.get("matched_echo") {
+        ensure!(matched == true && replay["source_admission"] == true);
+    }
     let stages = rows
         .iter()
         .filter(|r| {
@@ -485,6 +488,7 @@ fn admission(rows: &[Value]) -> Result<()> {
     }
     ensure!(
         stages[7]["phase"] == "source-echo"
+            && stages[7].get("matched") == replay.get("matched_echo")
             && stages[7]["outbound"] == true
             && stages[7]["inbound"] == true
             && stages[8]["phase"] == "remote-cut"
@@ -781,6 +785,15 @@ pub(super) fn check(dir: &Path, guest: &Path, row: &Value) -> Result<(String, St
     ensure!(&saved == row, "resource copy differs from replay");
     let rows = events(dir)?;
     publication(dir, &rows)?;
+    if one(&rows, "remote-replay", None)?
+        .get("matched_echo")
+        .is_some()
+    {
+        // Raw runs contain the worker transcript. The published fixture
+        // retains only the console and gateway lines under the same name.
+        let trace = fs::read_to_string(dir.join("transfer.log"))?;
+        crate::cmd_test::qualification::handoff::source_probe(&trace, true)?;
+    }
     validate(&rows, &events(guest)?, row, &result)
 }
 

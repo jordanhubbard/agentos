@@ -14,6 +14,8 @@ pub(super) use checkpoint::{receiver_records, source_records};
 #[cfg(target_os = "linux")]
 pub(super) mod gateway;
 mod lanes;
+#[cfg(target_os = "linux")]
+pub(super) use lanes::source_probe;
 mod resident;
 #[cfg(target_os = "linux")]
 pub(super) use checkpoint::volume;

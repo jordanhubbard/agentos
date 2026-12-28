@@ -3421,9 +3421,14 @@ election timeout on all three loopback voters. Control runs retain
 100 ms and 1000 ms. This setting applies only to the outer lab.
 Physical deployments need independent network and storage latency
 measurements. A shorter election timeout can increase leader churn.
-The trusted host records the first approved gateway echo per direction
-after forwarding. These markers supplement the guest console check.
-They do not independently prove delivery or inspect other guests.
+The [source gateway check](qualification/dec28/relay-match/) keeps
+ICMP identifiers and sequence numbers for up to three approved requests
+within one source relay. It reports the first outbound request and
+first matching reply after forwarding. The controller requires both
+and guest console completion before starting withdrawal. Only the
+direction and match result leave the relay through this diagnostic.
+These are trusted lab observations. Echo fields are guest controlled
+and provide no independent authentication or delivery guarantee.
 
 Only after guest replay may the
 trusted host request [paired readiness](qualification/dec27/live-pair-settlement/).

@@ -196,14 +196,8 @@ pub(super) fn transfer(
     }
     let cut = Instant::now();
     let trace = fs::read_to_string(run.dir.join("transfer.log"))?;
-    for direction in ["outbound", "inbound"] {
-        let marker = format!("source gateway echo forwarded {direction}");
-        ensure!(
-            trace.lines().filter(|s| *s == marker).count() == 1,
-            "missing authorized source echo {direction}"
-        );
-    }
-    run.event(json!({"phase":"source-echo","outbound":true,"inbound":true}))?;
+    crate::cmd_test::qualification::handoff::source_probe(&trace, true)?;
+    run.event(json!({"phase":"source-echo","outbound":true,"inbound":true,"matched":true}))?;
     run.event(json!({"phase":"remote-cut","instance":links.id}))?;
     let (a, b) = if first == "storage" {
         (&mut disk, &mut net)
@@ -781,7 +775,7 @@ pub(super) fn replay(run: &Run) -> Result<Value> {
         run.dir.join("transfer.json"),
         serde_json::to_vec_pretty(&row)?,
     )?;
-    run.event(json!({"phase":"remote-replay","validator_retired":true,"source_admission":true,"voter_watch":true,"paired_settlement":true,"peer_watch":true,"instance":row["instance"],"evidence":path.file_name(),"cut":row["cut"],
+    run.event(json!({"phase":"remote-replay","validator_retired":true,"source_admission":true,"matched_echo":true,"voter_watch":true,"paired_settlement":true,"peer_watch":true,"instance":row["instance"],"evidence":path.file_name(),"cut":row["cut"],
         "transfer_us":row["live"]["transfer_us"],"stop_us":row["final_stop"]["through_dispatch_max_us"],
         "application_us":row["application_us"],"deadline":row["live"]["under_limit"]==true && row["under_limit"]==true}))?;
     Ok(row)
