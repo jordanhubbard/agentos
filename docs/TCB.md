@@ -3538,6 +3538,13 @@ service environment, storage, locking, clock and exclusive operator
 control of the path. Restoring old files or omitting the variable can
 undo rollback protection. Operators own freshness and offline recovery.
 Synchronous writes can stall the worker or prevent acknowledgement.
+The [local worker claim](qualification/dec28/cm5-worker-claim/) relies
+on Linux abstract socket binding in one network namespace. Its name
+exposes a certificate fingerprint to local socket inspection. A process
+in that namespace can reserve the name first and deny service. The
+socket never listens or authenticates a worker. Only updated supervisors
+with persistence enabled take the claim. Another host, namespace or
+leaf certificate can bypass this local exclusion.
 
 The [combined admission tests](qualification/dec27/cm5-combined/)
 use a separate policy directory for the coordinator and each worker.

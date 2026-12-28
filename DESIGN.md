@@ -555,6 +555,12 @@ Policy refresh and application verification can block. The TLS runtime
 before dispatch, execution and result acceptance. A retry can overlap
 with work that already started on a disconnected worker.
 
+The [persistent worker profile](docs/qualification/dec28/cm5-worker-claim/)
+claims its TLS leaf certificate before restoring policy. Linux prevents
+two participating supervisors in one network namespace from holding
+the same claim, even with separate state directories and coordinators.
+Other hosts and network namespaces need independent fencing.
+
 The [mixed Vulkan experiment](docs/qualification/dec26/cm5-sel4-vulkan/)
 uses a one-vCPU Linux guest as one of six workers. Mesa executes the
 shader on its CPU. Each VM logs its own tile ranges and attempts. A

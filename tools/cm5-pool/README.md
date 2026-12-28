@@ -421,6 +421,20 @@ restored numbers before checking the current operator file. Each advance
 is staged as policy.pending, synced, renamed and synced before proceeding.
 Authenticated withdrawals are recorded even when they deny execution.
 
+Before restoring state, each persistent supervisor binds a Linux abstract
+Unix socket named with the SHA-256 fingerprint of its leaf certificate.
+Two such supervisors in the same network namespace cannot use the same
+certificate concurrently, even with separate directories and coordinators.
+The socket never listens. Suspension retains the claim. Closing the last
+descriptor releases it. On `worker identity already active`, locate the
+owner and check for a conflicting socket before attempting a restart.
+Use one certificate per worker, upgrade all supervisors and refresh binary
+pins together. Volatile workers, older binaries, other network namespaces
+and other hosts do not participate in this local check. Fence the old
+owner and reconcile state before relocating or rotating credentials.
+An old directory remains stale even after the claim is released.
+See the [duplicate and restart test](../../docs/qualification/dec28/cm5-worker-claim/).
+
 On a storage error, pending file, stale snapshot or mismatch, stop the
 service and preserve the directory. Check lock ownership and clock,
 reconcile both revisions and any partial publication with the issuer's
