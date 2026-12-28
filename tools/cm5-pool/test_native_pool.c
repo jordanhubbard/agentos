@@ -13,6 +13,7 @@
 #include <unistd.h>
 
 enum { N = 6, TILES = AOS_LINK_RANGES };
+static int bound_workers;
 #ifdef CM5_NET_PROBE
 #if !defined(CM5_ETHERNET) || CM5_NET_PROBE < 1 || CM5_NET_PROBE > 10
 #error "parent fault probes require Ethernet and a mode in 1..10"
@@ -327,9 +328,25 @@ static void verify(void) {
     TEST(!matches(serial, "[child-spawn-parent] FAIL"));
     FILE *f = fopen(log, "r");
     TEST(f);
-    unsigned maps[AOS_LINK_MAPS] = {0}, total = 0;
+    unsigned maps[AOS_LINK_MAPS] = {0}, total = 0, authorized = 0;
     char line[2048];
+    if (bound_workers) {
+      TEST(fgets(line, sizeof(line), f) &&
+           !strcmp(line, "CM5_STATE restored local 1 received 1\n"));
+      TEST(fgets(line, sizeof(line), f) &&
+           !strcmp(line, "{\"started_epoch\":\"11111111111111111111111111111111\"}\n"));
+    }
     while (fgets(line, sizeof(line), f)) {
+      if (bound_workers && !strncmp(line, "CM5_POLICY", 10)) {
+        char expected[80];
+        TEST(authorized < AOS_LINK_MAPS);
+        snprintf(expected, sizeof(expected), "CM5_POLICY applied %u 1 %u\n",
+                 ++authorized, i);
+        TEST(!strcmp(line, expected));
+        continue;
+      }
+      if (bound_workers)
+        TEST(!strstr(line, "started_epoch") && !strstr(line, "CM5_STATE"));
       int orphan = !strncmp(line, "uncredited ", 11);
       if (!orphan && strncmp(line, "completed ", 10))
         continue;
@@ -340,6 +357,7 @@ static void verify(void) {
            end == '\n');
       TEST(slot == i && map >= 1 && map <= AOS_LINK_MAPS &&
            off < AOS_LINK_POINTS);
+      TEST(!bound_workers || authorized == map);
       TEST(!(off % AOS_LINK_WORDS) &&
            n == (off + AOS_LINK_WORDS > AOS_LINK_POINTS ? AOS_LINK_POINTS - off
                                                         : AOS_LINK_WORDS));
@@ -367,6 +385,7 @@ static void verify(void) {
 #endif
     }
     fclose(f);
+    TEST(!bound_workers || authorized == AOS_LINK_MAPS);
     int dead = loss && i == 2;
     for (unsigned j = 0; j < AOS_LINK_MAPS; j++)
       TEST((maps[j] != 0) == (j >= prior_maps && (!dead || j < 4)));
@@ -615,25 +634,38 @@ int main(int argc, char **argv) {
     return 0;
   }
 #endif
+  if (argc == 3 && !strcmp(argv[1], "--verify-bound")) {
+    TEST(!strcmp(argv[2], "normal"));
+    bound_workers = 1;
+    select_case(argv[2]);
+    verify();
+    return 0;
+  }
   if (argc == 3 && !strcmp(argv[1], "--verify")) {
     select_case(argv[2]);
     verify();
     return 0;
   }
   const char *grant = NULL;
+  char **worker_grants = NULL;
 #ifdef CM5_AUTH
-  if (argc == 5 && !strcmp(argv[3], "normal"))
+  if (argc == 5 + N && !strcmp(argv[3], "normal")) {
     grant = argv[4];
+    worker_grants = argv + 5;
+    bound_workers = 1;
+  }
 #ifdef CM5_NATIVE_RESTART_TEST
-  if (argc == 5 && !strcmp(argv[3], "interrupt")) {
+  if (argc == 5 + N && !strcmp(argv[3], "interrupt")) {
     grant = argv[4];
+    worker_grants = argv + 5;
     interrupt_job = 1;
   }
-  if ((argc == 7 || argc == 8) && !strcmp(argv[3], "resume")) {
+  if ((argc == 7 + N || argc == 8 + N) && !strcmp(argv[3], "resume")) {
     grant = argv[4];
+    worker_grants = argv + argc - N;
     resume_job = argv[5];
     restored = saved_mask(argv[6]);
-    if (argc == 8) {
+    if (argc == 8 + N) {
       next_cut(argv[7]);
       interrupt_job = 1;
     }
@@ -649,6 +681,9 @@ int main(int argc, char **argv) {
   unsetenv("CM5_CHECKPOINT_JOB");
   unsetenv("CM5_CRL_STATE");
   unsetenv("CM5_CRL_SYNC");
+  unsetenv("CM5_WORKER_PERMIT_DIR");
+  if (worker_grants)
+    TEST(!setenv("CM5_CRL_SYNC", "1", 1));
   unsetenv("CM5_PERMIT_DIR");
   unsetenv("CM5_WORKER_DIGESTS");
   unsetenv("CM5_CUT_BOARD");
@@ -773,7 +808,16 @@ int main(int argc, char **argv) {
     snprintf(log, sizeof(log), "worker-%d.log", i);
     char *args[] = {"../gateway", "worker", "127.0.0.1", port, cert,
                     "software",   "-",      slot,        NULL};
+    if (worker_grants) {
+      char state[512];
+      TEST(snprintf(state, sizeof(state), "%s/policy-worker-%d", keys, i) <
+           (int)sizeof(state));
+      TEST(!setenv("CM5_CRL_STATE", state, 1) &&
+           !setenv("CM5_WORKER_PERMIT_DIR", worker_grants[i], 1));
+    }
     worker[i] = start(log, args, i);
+    unsetenv("CM5_CRL_STATE");
+    unsetenv("CM5_WORKER_PERMIT_DIR");
 #ifdef CM5_AUTH
     OPENSSL_cleanse(&launch_keys[i], sizeof(launch_keys[i]));
 #endif

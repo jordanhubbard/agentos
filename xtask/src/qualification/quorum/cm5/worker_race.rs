@@ -354,7 +354,7 @@ fn accept(listener: &TcpListener, guest: &mut Process) -> Result<TcpStream> {
     Ok(s)
 }
 
-fn start_records(store: &Cluster, ids: &[String]) -> Result<Vec<Value>> {
+pub(super) fn start_records(store: &Cluster, ids: &[String]) -> Result<Vec<Value>> {
     ids.iter()
         .map(|id| {
             let record: Value = serde_json::from_str(&output(store.ctl("root").args([
@@ -526,22 +526,14 @@ fn exercise(scenario: Scenario) -> Result<()> {
         .collect();
     let mut principals = vec!["root", "controller", "alpha", "beta", "observer"];
     let mut ids = Vec::new();
-    let fingerprint = |role: &str| -> Result<String> {
-        let der = command("openssl")
-            .args(["x509", "-outform", "DER", "-in"])
-            .arg(keys.join(role).join("cert.pem"))
-            .output()?;
-        ensure!(der.status.success() && !der.stdout.is_empty());
-        Ok(format!("{:x}", Sha256::digest(der.stdout)))
-    };
     for role in &roles {
         principals.push(role);
-        ids.push(fingerprint(role)?);
+        ids.push(leaf_id(&keys, role)?);
     }
     let mut store = Cluster::bootstrap(&run, "cm5-race", false, &principals)?;
     setup_workers(&store, &ids)?;
     let mut grants = if fleet {
-        vec![fingerprint("coordinator")?; 6]
+        vec![leaf_id(&keys, "coordinator")?; 6]
     } else {
         vec![]
     };
@@ -549,7 +541,7 @@ fn exercise(scenario: Scenario) -> Result<()> {
     if binding {
         // One ARM and one x86 per case. The second leaf has the same
         // role and CA, but only slots 2 and 3 are authorized for it.
-        let other = fingerprint("new-server")?;
+        let other = leaf_id(&keys, "new-server")?;
         ensure!(other != grants[0]);
         grants[2..4].fill(other.clone());
         markers[2..].fill(other);

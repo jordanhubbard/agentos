@@ -3616,7 +3616,7 @@ with its local integer reference. Matching pixels establish output
 correctness for this input. A worker could compute those values on
 another backend. The consoles cannot attest to physical GPU use.
 
-The [native start test](qualification/dec27/cm5-native-permit/) also
+The original [native start test](qualification/dec27/cm5-native-permit/) also
 trusts the Linux launcher, its coordinator executable, private working
 directory and local logs. Only the coordinator receives the grant
 profile path. The launcher waits for its confirmed start and listening
@@ -3625,6 +3625,16 @@ processes run under one UID. Removing environment variables does not
 prevent that UID from reading files. The seL4 children receive work
 through their existing local gateway path. They cannot independently
 validate an etcd decision or fence a prior launcher.
+
+The [bound start and recovery tests](qualification/dec28/cm5-native-bind/)
+extend this trust boundary to six gateway clients of etcd. The issuer
+pins both TLS leaves for each worker and provisions separate worker roles,
+policy directories and grant paths. The launcher supplies each gateway
+its own path. The shared host UID can still read all six credentials.
+Board boot and UART provisioning remain trusted launcher operations.
+The worker grant protects the gateway connection to that board. It
+cannot enforce board isolation against a compromised launcher, prove
+remote process death or constrain physical DMA.
 
 The [native restart test](qualification/dec27/cm5-native-restart/) uses
 the same trust boundary. Its test-only coordinator dies after syncing

@@ -1253,6 +1253,18 @@ Use `make GUEST_OS=none qualification-cm5-native-quorum-replay` to
 check the recorded signed tile exchange and a substituted public key.
 Replay does not run the election or restart a job.
 
+The current native quorum and restart targets also provision six
+`worker.quorum.v2` profiles. Each gateway consumes its own grant before
+contacting a board, checks the coordinator leaf and synchronizes signed
+revocation lists. The checkpoint includes `members.quorum.v3`. Resume
+uses new grants for all six workers after local teardown. Run these
+targets sequentially on one host because the fixture uses a fixed job
+ID even with separate lab directories. Concurrent runs can fail with
+an active job conflict. Use
+`make GUEST_OS=none qualification-cm5-native-bind-replay` to check the
+[bound capture](../../docs/qualification/dec28/cm5-native-bind/) and
+mutations of epoch, slot and policy acknowledgements offline.
+
 ### Restart after a native tile save
 
 With the same prerequisites and a fresh lab directory, run

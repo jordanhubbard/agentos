@@ -1964,6 +1964,34 @@ test-cm5-link-ranges:
 		tools/cm5-pool/test_link_ranges.c -o "$(BUILD_TMP_DIR)/test-link-ranges"
 	timeout -k 2 15 "$(BUILD_TMP_DIR)/test-link-ranges"
 
+.PHONY: qualification-cm5-native-bind-replay
+qualification-cm5-native-bind-replay:
+	@set -eu; work=$$(mktemp -d); trap 'rm -rf -- "$$work"' EXIT; \
+	evidence=docs/qualification/dec28/cm5-native-bind; \
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror $(CM5_REPLAY_FLAGS) -DCM5_RANGE_PROBE -DCM5_ETHERNET -DCM5_AUTH \
+		-DCM5_NATIVE_RESTART_TEST -idirafter kernel/agentos-root-task/include tools/cm5-pool/test_native_pool.c -lcrypto -o "$$work/resume"; \
+	for trial in single cross; do \
+		mkdir "$$work/$$trial"; tar -xzf "$$evidence/$$trial-resume.tar.gz" -C "$$work/$$trial"; \
+	done; \
+	(cd "$$work/single"; CM5_RESTART_MAP=1 CM5_RESTART_AFTER=1 timeout -k 2 15 ../resume --resumed x000002); \
+	(cd "$$work/cross"; CM5_RESTART_MAP=6 CM5_RESTART_AFTER=23 timeout -k 2 15 ../resume --resumed xfbffff); \
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror $(CM5_REPLAY_FLAGS) -DCM5_RANGE_PROBE -DCM5_ETHERNET -DCM5_AUTH \
+		-idirafter kernel/agentos-root-task/include tools/cm5-pool/test_native_pool.c -lcrypto -o "$$work/run"; \
+	tar -xzf docs/qualification/dec28/cm5-native-bind/dispatch.tar.gz -C "$$work"; \
+	cd "$$work"; timeout -k 2 15 ./run --verify-bound normal; \
+	mv worker-0.log original; \
+	for fault in epoch slot missing duplicate; do \
+		case $$fault in \
+			epoch) edit='s/11111111111111111111111111111111/22222222222222222222222222222222/'; reason=started_epoch;; \
+			slot) edit='s/^CM5_POLICY applied 2 1 0$$/CM5_POLICY applied 2 1 1/'; reason='strcmp(line, expected)';; \
+			missing) edit='/^CM5_POLICY applied 3 /d'; reason='authorized == map';; \
+			duplicate) edit='/^CM5_POLICY applied 4 /p'; reason='strcmp(line, expected)';; \
+		esac; \
+		sed "$$edit" original >worker-0.log; rc=0; \
+		timeout -k 2 15 ./run --verify-bound normal 2>denial || rc=$$?; \
+		test "$$rc" = 1; grep -F "$$reason" denial; echo "rejected $$fault"; \
+	done; mv original worker-0.log; timeout -k 2 15 ./run --verify-bound normal
+
 .PHONY: qualification-cm5-native-quorum-replay
 qualification-cm5-native-quorum-replay:
 	@set -eu; work=$$(mktemp -d); trap 'rm -rf -- "$$work"' EXIT; \
