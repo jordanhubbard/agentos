@@ -1269,6 +1269,35 @@ mod tests {
                 .replacen("SWAP_RECEIPT", b, 1)
         };
         let [peer, reclaimed, empty, validated, installed, entry, ledger] = *CHILD_AUTHORITY;
+        let heading = "[child-spawn-parent] endowment delta (report, not proof; seL4 has no cap enumeration):";
+        let mut contradictions = Vec::new();
+        for (name, edited) in [
+            ("missing heading", raw.replacen(heading, "", 1)),
+            ("missing total", raw.replacen("total=2", "", 1)),
+            ("wrong total", raw.replacen("total=2", "total=3", 1)),
+            (
+                "truncated",
+                raw.replacen("truncated_adds=0", "truncated_adds=1", 1),
+            ),
+            ("saturated", raw.replacen("saturated=0", "saturated=1", 1)),
+            ("duplicate", raw.replacen("total=2", "total=2\ntotal=2", 1)),
+            (
+                "second PD",
+                raw.replacen(entry, &format!("{entry}\npd=other index=2 frame=1"), 1),
+            ),
+            ("swapped counters", swap("total=2", "saturated=0")),
+            ("late counter", swap("saturated=0", ledger)),
+            ("early total", swap(entry, "total=2")),
+        ] {
+            assert_ne!(raw, edited);
+            if check(&edited)? {
+                contradictions.push(name);
+            }
+        }
+        ensure!(
+            contradictions.is_empty(),
+            "accepted inconsistent ledgers: {contradictions:?}"
+        );
         for (a, b) in [
             (peer, reclaimed),
             (reclaimed, empty),
