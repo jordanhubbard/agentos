@@ -1,0 +1,6 @@
+b58437a3f7bb9ac8bc962f449e5ce1decd6b0448
+gcc (Ubuntu 15.2.0-16ubuntu1) 15.2.0
+OpenSSL 3.5.5 27 Jan 2026 (Library: OpenSSL 3.5.5 27 Jan 2026)
+SPIRV-Tools v2026.1 unknown hash, 2026-02-06T09:16:33+00:00
+Target: SPIR-V 1.6
+Mon Dec 28 14:09:26 UTC 2026

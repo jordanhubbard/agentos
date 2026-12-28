@@ -1,0 +1,8 @@
+#516. Six Linux workers with mutual TLS and a real signed local CRL.
+Pause worker 0 inside the execution check after validating its own
+leaf. Confirm time is before expiry and resume after expiry. Require
+exit 2 before starting a tile, exactly one retry by a different worker
+and nine correct maps. Preserve the original stale, expired, revoked,
+checkpoint, request, deadline and worker-loss checks. No certificate
+material in evidence. Single-host software Vulkan only.
+Arm regression: require six-stale denial and six-sync success using the existing six-board live test and paired reader.

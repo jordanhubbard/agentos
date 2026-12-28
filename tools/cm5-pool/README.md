@@ -307,7 +307,11 @@ pure tasks, never writes to shared external resources.
 Keep clocks synchronized and provision certificates for the full job
 including recovery. At admission and work boundaries the Linux TLS
 process checks the dates of its own leaf and OpenSSL's verified peer
-chain. An invalid date during dispatch or result acceptance stops
+chain. With signed lists, the session checks those dates again after
+the entire policy refresh. A local certificate can expire while the
+supervisor persists a revision or validates its peer. Run
+`make test-cm5-expiry` for the [mid-refresh expiry test](../../docs/qualification/dec28/cm5-policy-expiry/).
+An invalid date during dispatch or result acceptance stops
 the coordinator. Discard partial output. A worker that discovers expiry
 before running a tile or sending its reply exits. Its lost connection
 uses the ordinary pure-task retry budget. Already submitted work can

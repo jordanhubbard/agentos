@@ -1011,7 +1011,7 @@ $(CM5_NET_TESTS): build-cm5-network
 	head -n 5 "$$keys/repinned" >"$$keys/short"; \
 	cat "$$keys/repinned" "$$keys/repinned" >"$$keys/long"; \
 	sed "1s/^./z/" "$$keys/repinned" >"$$keys/nonhex"; \
-	if test "$@" = test-cm5-revoke || test "$@" = qualification-cm5-quorum; then \
+	if test "$@" = test-cm5-revoke || test "$@" = qualification-cm5-quorum || test "$@" = test-cm5-expiry; then \
 		( cd "$$keys"; : > index; echo 10 > number; \
 		  printf '%s\n' '[ca]' 'default_ca=job' '[job]' 'database=index' 'certificate=ca.pem' \
 		    'private_key=ca.key' 'crlnumber=number' 'default_md=default' 'default_crl_days=1' > ca.cnf; \
@@ -1028,9 +1028,12 @@ $(CM5_NET_TESTS): build-cm5-network
 		    openssl ca -config ca.cnf -gencrl "$$@" -out list.pem; \
 		    openssl crl -in list.pem -outform DER -out "$$name.der"; \
 		    openssl crl -in list.pem -noout -crlnumber -lastupdate -nextupdate; \
-		  done; cat fresh.der current.der > trailing.der; \
+		    if test "$@" = test-cm5-expiry && test "$$name" = current; then cp current.der live.der; break; fi; \
+		  done; if test "$@" != test-cm5-expiry; then cat fresh.der current.der > trailing.der; fi; \
 		  openssl crl -in list.pem -noout -verify -CAfile ca.pem; \
 		); \
+	fi; \
+	if test "$@" = test-cm5-revoke || test "$@" = qualification-cm5-quorum; then \
 		if test "$@" = qualification-cm5-quorum; then \
 			cd "$(CURDIR)"; export CM5_KEYS="$$keys" CM5_TEST_LAB="$(abspath $(CM5_LAB))"; \
 			export CM5_TEST_CTL=$$(command -v etcdctl); \
@@ -1038,7 +1041,7 @@ $(CM5_NET_TESTS): build-cm5-network
 			cat "$$CM5_TEST_LAB/quorum.log"; grep -Fq "test result: ok. 1 passed; 0 failed" "$$CM5_TEST_LAB/quorum.log"; \
 		else timeout -k 5 165 ./test-network ./pool-net-inject ./affine.spv "$$keys" revoke; fi; \
 	elif test "$@" = test-cm5-expiry; then \
-		dir="$$keys/worker-0"; for mode in expiry paused-expiry acceptance-expiry publication-expiry restore-expiry issuer-expiry; do \
+		dir="$$keys/worker-0"; for mode in crl-expiry expiry paused-expiry acceptance-expiry publication-expiry restore-expiry issuer-expiry; do \
 			end=$$(date -u -d '+7 seconds' +%s); \
 			until_date=$$(date -u -d "@$$end" +%Y%m%d%H%M%SZ); \
 			set -- -not_after "$$until_date"; \

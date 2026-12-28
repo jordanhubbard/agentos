@@ -14,6 +14,11 @@
 // DER file. Never fall back to cached policy after a failed refresh.
 static const char *crl_path;
 static struct crl_revision latest;
+#ifdef CM5_POOL_TEST
+#include <signal.h>
+#include <stdio.h>
+static bool pause_after_leaf;
+#endif
 
 static bool verify_leaf(X509_STORE *store, STACK_OF(X509_CRL) * lists,
                         X509 *leaf, bool *revoked) {
@@ -104,6 +109,14 @@ static bool verify_list(X509_STORE *store, X509 *local, X509 *const *peers,
           policy_save(delivered_list, data, size);
       }
     }
+#ifdef CM5_POOL_TEST
+    if (pause_after_leaf && valid && count) {
+      pause_after_leaf = false;
+      fprintf(stderr, "paused after local CRL check %llu\n",
+              (unsigned long long)serial);
+      raise(SIGSTOP);
+    }
+#endif
     for (unsigned i = 0; valid && i < count; ++i)
       valid = verify_leaf(store, lists, peers[i], NULL);
   }

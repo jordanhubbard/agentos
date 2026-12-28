@@ -354,7 +354,8 @@ static void run(const char *name, int rejoin, int stale) {
   fclose(f);
   unsigned workers[6];
   if (strstr(name, "expiry")) {
-    int stopped = !strcmp(name, "paused-expiry");
+    int during_policy = !strcmp(name, "crl-expiry");
+    int stopped = !strcmp(name, "paused-expiry") || during_policy;
     int acceptance = acceptance_test();
     int restore = !strcmp(name, "restore-expiry");
     int publish = !strcmp(name, "publication-expiry");
@@ -386,6 +387,11 @@ static void run(const char *name, int rejoin, int stale) {
     ASSERT(matches("joined ") == 6);
     if (stopped) {
       expect(workers[0], 2);
+      if (during_policy) {
+        ASSERT(occurrences("0", "paused after local CRL check 17") == 1 &&
+               !occurrences("0", "executed expired tile"));
+        ASSERT(matches("\"map\":1,\"tiles\":6,\"retries\":1,\"completed\":[0,") == 1);
+      }
       ASSERT(occurrences("0", "credential expired before execution") == 1 &&
              matches("\"retries\":1,") == 1 && matches("\"verified\":true") == 9);
       for (int i = 1; i < 6; ++i)
@@ -912,6 +918,7 @@ int main(int argc, char **argv) {
   ASSERT(argc == 4 ||
          (argc == 5 &&
           (!strcmp(argv[4], "expiry") || !strcmp(argv[4], "paused-expiry") ||
+           !strcmp(argv[4], "crl-expiry") ||
            !strcmp(argv[4], "acceptance-expiry") || !strcmp(argv[4], "issuer-expiry") ||
            !strcmp(argv[4], "restore-expiry") || !strcmp(argv[4], "publication-expiry") ||
            !strcmp(argv[4], "revoke") || !strcmp(argv[4], "members") ||
