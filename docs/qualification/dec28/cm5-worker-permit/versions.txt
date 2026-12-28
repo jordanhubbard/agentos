@@ -1,0 +1,12 @@
+a7ca9aac8e92326249742e1b1b0853a474781550
+Linux 7.0.0-48-generic
+gcc (Ubuntu 15.2.0-16ubuntu1) 15.2.0
+OpenSSL 3.5.5 27 Jan 2026 (Library: OpenSSL 3.5.5 27 Jan 2026)
+etcdctl version: 3.5.16
+API version: 3.5
+etcd Version: 3.5.16
+Git SHA: Not provided (use ./build instead of go build)
+Go Version: go1.25.0
+Go OS/Arch: linux/amd64
+cargo 1.98.0 (797e8a9bc 2026-08-05)
+Mon Dec 28 14:23:45 UTC 2026

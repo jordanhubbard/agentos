@@ -16,6 +16,10 @@ fn started(epoch: &str) -> String {
 }
 
 fn setup(store: &Cluster) -> Result<()> {
+    setup_workers(store, &[])
+}
+
+fn setup_workers(store: &Cluster, workers: &[String]) -> Result<()> {
     let admin = |args: &[&str]| output(store.ctl("root").args(args));
     for role in ["root", "alpha", "beta", "observer"] {
         admin(&["user", "add", role, "--no-password"])?;
@@ -39,11 +43,44 @@ fn setup(store: &Cluster) -> Result<()> {
         }
         admin(&["user", "grant-role", role, role])?;
     }
+    for (i, id) in workers.iter().enumerate() {
+        let role = format!("worker-{i}");
+        let base = format!("cm5/worker/{id}");
+        admin(&["user", "add", &role, "--no-password"])?;
+        admin(&["role", "add", &role])?;
+        admin(&[
+            "role",
+            "grant-permission",
+            &role,
+            "read",
+            &format!("{base}/grant"),
+        ])?;
+        for epoch in [FIRST, NEXT, LOST] {
+            admin(&[
+                "role",
+                "grant-permission",
+                &role,
+                "readwrite",
+                &format!("{base}/start/{epoch}"),
+            ])?;
+        }
+        admin(&["user", "grant-role", &role, &role])?;
+    }
     admin(&["auth", "enable"])?;
     Ok(())
 }
 
 fn profile(store: &Cluster, role: &str, epoch: &str, voter: usize) -> Result<tempfile::TempDir> {
+    scoped_profile(store, role, epoch, voter, JOB)
+}
+
+fn scoped_profile(
+    store: &Cluster,
+    role: &str,
+    epoch: &str,
+    voter: usize,
+    subject: &str,
+) -> Result<tempfile::TempDir> {
     let dir = private_dir().tempdir()?;
     for (from, to) in [
         ("member.crt".to_owned(), "member.crt"),
@@ -59,7 +96,10 @@ fn profile(store: &Cluster, role: &str, epoch: &str, voter: usize) -> Result<tem
     let addr = store.endpoints[voter]
         .strip_prefix("https://")
         .context("mTLS endpoint")?;
-    fs::write(dir.path().join("grant"), format!("{JOB} {epoch} {addr}\n"))?;
+    fs::write(
+        dir.path().join("grant"),
+        format!("{subject} {epoch} {addr}\n"),
+    )?;
     Ok(dir)
 }
 
@@ -126,7 +166,15 @@ fn rejected(run: &Run, name: &str, mut child: Process) -> Result<()> {
     Ok(())
 }
 
-fn exercise(run: &Run, name: &str, epoch: &str, mut owner: Process, sync: bool) -> Result<()> {
+fn exercise(
+    run: &Run,
+    name: &str,
+    epoch: &str,
+    mut owner: Process,
+    permits: &[tempfile::TempDir],
+) -> Result<()> {
+    let sync = !permits.is_empty();
+    ensure!(!sync || permits.len() == 6);
     let start = Instant::now();
     let port = loop {
         let text = log(run, name)?;
@@ -145,10 +193,11 @@ fn exercise(run: &Run, name: &str, epoch: &str, mut owner: Process, sync: bool) 
     };
     let mut workers = Vec::new();
     for i in 0..6 {
-        workers.push(run.launch(
-            node(&format!("worker-{i}"), port, sync)?.arg(i.to_string()),
-            &format!("{name}-{i}"),
-        )?);
+        let mut cmd = node(&format!("worker-{i}"), port, sync)?;
+        if let Some(p) = permits.get(i) {
+            cmd.env("CM5_WORKER_PERMIT_DIR", p.path());
+        }
+        workers.push(run.launch(cmd.arg(i.to_string()), &format!("{name}-{i}"))?);
     }
     owner.finish(60)?;
     for mut worker in workers {
@@ -166,6 +215,10 @@ fn exercise(run: &Run, name: &str, epoch: &str, mut owner: Process, sync: bool) 
         ensure!(text.matches("CM5_POLICY ready ").count() == 9);
         for i in 0..6 {
             let worker = log(run, &format!("{name}-{i}"))?;
+            ensure!(
+                worker.lines().nth(1)
+                    == Some(format!("{{\"started_epoch\":\"{epoch}\"}}").as_str())
+            );
             ensure!(
                 worker.lines().next()
                     == Some(format!("CM5_STATE restored local 17 received {expected}").as_str())
@@ -205,12 +258,126 @@ fn single_start() -> Result<()> {
     race(true)
 }
 
+fn worker_grants(store: &Cluster, ids: &[String], epoch: &str) -> Result<Vec<tempfile::TempDir>> {
+    let mut permits = Vec::new();
+    for (i, id) in ids.iter().enumerate() {
+        let p = scoped_profile(store, &format!("worker-{i}"), epoch, 0, id)?;
+        ensure!(
+            output(store.ctl("root").args([
+                "put",
+                &format!("cm5/worker/{id}/grant"),
+                &format!("worker-{epoch}")
+            ]))? == "OK"
+        );
+        permits.push(p);
+    }
+    Ok(permits)
+}
+
+fn worker_starts(store: &Cluster, ids: &[String], epoch: &str) -> Result<Vec<String>> {
+    ids.iter()
+        .map(|id| {
+            output(store.ctl("root").args([
+                "get",
+                &format!("cm5/worker/{id}/start/{epoch}"),
+                "--print-value-only",
+            ]))
+        })
+        .collect()
+}
+
+// Only stop the verified direct child of our test worker. Pin it across
+// inspection and signalling so PID reuse cannot redirect the fault.
+fn stop_client(worker: &Process) -> Result<()> {
+    use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
+    let parent = worker.0.id();
+    let children = format!("/proc/{parent}/task/{parent}/children");
+    let exe = fs::canonicalize(std::env::var("CM5_TEST_CTL")?)?;
+    let start = Instant::now();
+    loop {
+        ensure!(start.elapsed() < Duration::from_secs(3), "no etcdctl child");
+        if let Ok(pid) = fs::read_to_string(&children)?.trim().parse::<i32>() {
+            let raw = unsafe { libc::syscall(libc::SYS_pidfd_open, pid, 0) };
+            ensure!(raw >= 0);
+            let fd = unsafe { OwnedFd::from_raw_fd(raw as i32) };
+            if fs::read_link(format!("/proc/{pid}/exe")).ok().as_ref() == Some(&exe)
+                && fs::read_to_string(&children)?.trim() == pid.to_string()
+            {
+                ensure!(
+                    unsafe {
+                        libc::syscall(
+                            libc::SYS_pidfd_send_signal,
+                            fd.as_raw_fd(),
+                            libc::SIGSTOP,
+                            0usize,
+                            0,
+                        )
+                    } == 0
+                );
+                while start.elapsed() < Duration::from_secs(3) {
+                    if fs::read_to_string(format!("/proc/{pid}/status"))?
+                        .lines()
+                        .any(|s| s.starts_with("State:\tT"))
+                    {
+                        println!("worker quorum client stopped");
+                        return Ok(());
+                    }
+                    sleep(Duration::from_millis(5));
+                }
+                bail!("client did not stop");
+            }
+        }
+        sleep(Duration::from_millis(5));
+    }
+}
+
+fn worker_denied(run: &Run, name: &str, p: Option<&tempfile::TempDir>, reason: &str) -> Result<()> {
+    let listener = TcpListener::bind("127.0.0.1:0")?;
+    listener.set_nonblocking(true)?;
+    let mut cmd = node("worker-0", listener.local_addr()?.port(), true)?;
+    if let Some(p) = p {
+        cmd.env("CM5_WORKER_PERMIT_DIR", p.path());
+    }
+    let mut child = run.launch(cmd.arg("0"), name)?;
+    if name == "worker-stopped" {
+        stop_client(&child)?;
+    }
+    let status = child.finish_status(12)?;
+    let text = log(run, name)?;
+    ensure!(
+        status.code() == Some(2)
+            && text.contains(reason)
+            && !text.contains("started_epoch")
+            && listener
+                .accept()
+                .is_err_and(|e| e.kind() == std::io::ErrorKind::WouldBlock),
+        "{name}: {text}"
+    );
+    Ok(())
+}
+
 fn race(sync: bool) -> Result<()> {
+    let mut ids = Vec::new();
+    let mut principals = vec!["root", "controller", "alpha", "beta", "observer"];
+    let roles: Vec<_> = (0..6).map(|i| format!("worker-{i}")).collect();
     if sync {
         let keys = PathBuf::from(std::env::var("CM5_KEYS")?);
         for i in 0..6 {
             let state = keys.join(format!("policy-worker-{i}"));
             fs::create_dir(&state)?;
+            let der = command("openssl")
+                .args(["x509", "-outform", "DER", "-in"])
+                .arg(keys.join(&roles[i]).join("cert.pem"))
+                .output()?;
+            ensure!(der.status.success() && !der.stdout.is_empty());
+            use sha2::Digest;
+            let id = format!("{:x}", sha2::Sha256::digest(&der.stdout));
+            use std::os::unix::fs::PermissionsExt;
+            let marker = state.join("worker.quorum.v1");
+            fs::write(&marker, format!("{id}\n"))?;
+            fs::set_permissions(marker, fs::Permissions::from_mode(0o600))?;
+            ids.push(id);
+            principals.push(roles[i].as_str());
             for file in ["local.der", "received.der"] {
                 fs::write(state.join(file), fs::read(keys.join("current.der"))?)?;
             }
@@ -239,13 +406,54 @@ fn race(sync: bool) -> Result<()> {
             );
         }
     }
-    let mut store = Cluster::bootstrap(
-        &run,
-        "cm5-permit",
-        false,
-        &["root", "controller", "alpha", "beta", "observer"],
-    )?;
-    setup(&store)?;
+    let mut store = Cluster::bootstrap(&run, "cm5-permit", false, &principals)?;
+    setup_workers(&store, &ids)?;
+    let permits = worker_grants(&store, &ids, FIRST)?;
+    if sync {
+        worker_denied(&run, "worker-omitted", None, "absent(state, marker)")?;
+        let marker =
+            PathBuf::from(std::env::var("CM5_KEYS")?).join("policy-worker-0/worker.quorum.v1");
+        fs::write(&marker, format!("{}\n", ids[1]))?;
+        worker_denied(
+            &run,
+            "worker-wrong-marker",
+            Some(&permits[0]),
+            "!memcmp(row, id, 64)",
+        )?;
+        fs::write(&marker, format!("{}\n", ids[0]))?;
+        let future = scoped_profile(&store, "worker-0", NEXT, 0, &ids[0])?;
+        worker_denied(
+            &run,
+            "worker-future",
+            Some(&future),
+            "worker rejected unconfirmed quorum start",
+        )?;
+        ensure!(worker_starts(&store, &ids, FIRST)?
+            .iter()
+            .all(String::is_empty));
+        worker_denied(
+            &run,
+            "worker-substituted",
+            Some(&permits[1]),
+            "!strcmp(permit.job, id)",
+        )?;
+        roles::deny(
+            &run,
+            &store,
+            "worker-0",
+            &["put", &format!("cm5/worker/{}/grant", ids[0]), "forged"],
+        )?;
+        roles::deny(
+            &run,
+            &store,
+            "worker-0",
+            &[
+                "put",
+                &format!("cm5/worker/{}/start/{FIRST}", ids[1]),
+                "forged",
+            ],
+        )?;
+    }
     let issue = |epoch: &str, mode: &str| -> Result<()> {
         ensure!(
             output(
@@ -286,12 +494,12 @@ fn race(sync: bool) -> Result<()> {
     let (job, state, winner) = loop {
         if log(&run, "left")?.contains("\"port\"") {
             rejected(&run, "right", right)?;
-            exercise(&run, "left", FIRST, left, sync)?;
+            exercise(&run, "left", FIRST, left, &permits)?;
             break (a, sa, "left");
         }
         if log(&run, "right")?.contains("\"port\"") {
             rejected(&run, "left", left)?;
-            exercise(&run, "right", FIRST, right, sync)?;
+            exercise(&run, "right", FIRST, right, &permits)?;
             break (b, sb, "right");
         }
         ensure!(
@@ -320,6 +528,20 @@ fn race(sync: bool) -> Result<()> {
     rejected(&run, "future", resume("future", &next)?)?;
     ensure!(read(NEXT)?.is_empty());
     // All original processes have exited and been reaped before regrant.
+    let starts = worker_starts(&store, &ids, FIRST)?;
+    if sync {
+        worker_denied(
+            &run,
+            "worker-replay",
+            Some(&permits[0]),
+            "worker rejected unconfirmed quorum start",
+        )?;
+    }
+    ensure!(starts.iter().all(|n| n.len() == 32));
+    ensure!(worker_starts(&store, &ids, NEXT)?
+        .iter()
+        .all(String::is_empty));
+    let renewed = worker_grants(&store, &ids, NEXT)?;
     issue(NEXT, "resume")?;
     if sync {
         let mut old = run.launch(
@@ -407,15 +629,49 @@ fn race(sync: bool) -> Result<()> {
     );
     fs::rename(new_name, old_name)?;
     rejected(&run, "stale", resume("stale", &alpha)?)?;
-    exercise(&run, "resume", NEXT, resume("resume", &next)?, sync)?;
+    exercise(&run, "resume", NEXT, resume("resume", &next)?, &renewed)?;
+    if sync {
+        ensure!(worker_starts(&store, &ids, FIRST)? == starts);
+        let next_starts = worker_starts(&store, &ids, NEXT)?;
+        ensure!(next_starts
+            .iter()
+            .zip(&starts)
+            .all(|(a, b)| a.len() == 32 && a != b));
+        println!(
+            "{}",
+            json!({"phase":"worker-starts","workers":ids.len(),"epochs":2,"prior_records_unchanged":true})
+        );
+    }
     rejected(&run, "reuse", resume("reuse", &next)?)?;
     ensure!(read(FIRST)? == nonce && read(NEXT)?.len() == 32 && read(NEXT)? != nonce);
     issue(LOST, "resume")?;
+    let unavailable = worker_grants(&store, &ids, LOST)?;
     for i in [1, 2] {
         store.members[i].0.kill()?;
         store.members[i].0.wait()?;
     }
     rejected(&run, "minority", resume("minority", &lost)?)?;
+    if sync {
+        worker_denied(
+            &run,
+            "worker-minority",
+            Some(&unavailable[0]),
+            "worker rejected unconfirmed quorum start",
+        )?;
+        let text = log(&run, "worker-minority")?;
+        ensure!(
+            ["timed out", "deadline exceeded", "no leader"]
+                .iter()
+                .any(|s| text.contains(s)),
+            "{text}"
+        );
+        worker_denied(
+            &run,
+            "worker-stopped",
+            Some(&unavailable[0]),
+            "quorum client timed out and reaped",
+        )?;
+    }
     let failure = log(&run, "minority")?;
     ensure!(
         ["timed out", "deadline exceeded", "no leader"]

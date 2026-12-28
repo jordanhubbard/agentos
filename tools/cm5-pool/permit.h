@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: BSD-2-Clause
-// Linux coordinators only. The trusted issuer gives each contender a
+// Linux pool supervisors. The trusted issuer gives each contender a
 // private directory. Never renew a grant automatically on timeout.
 #pragma once
 #include <arpa/inet.h>
+#include <signal.h>
+#include <sys/prctl.h>
 #include <sys/wait.h>
+#include <time.h>
 
 struct start_permit {
   char job[JOB_TEXT_SIZE], epoch[33], endpoint[24];
@@ -38,21 +41,50 @@ static void read_permit(const char *path) {
   snprintf(permit.endpoint, sizeof(permit.endpoint), "%s:%s", address, port);
 }
 
+static int64_t permit_ms(void) {
+  struct timespec ts;
+  REQUIRE(!clock_gettime(CLOCK_MONOTONIC, &ts));
+  return (int64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+}
+
+// The expected response fits in an empty pipe. Wait for exit before
+// parsing it. A stopped client cannot enforce its own alarm or timeout.
+static bool permit_finished(pid_t child, int64_t until) {
+  int status;
+  for (;;) {
+    pid_t rc = waitpid(child, &status, WNOHANG);
+    if (rc == child)
+      return !status && permit_ms() < until;
+    REQUIRE(!rc || errno == EINTR);
+    if (permit_ms() >= until)
+      break;
+    usleep(10000);
+  }
+  REQUIRE(!kill(child, SIGKILL) || errno == ESRCH);
+  pid_t rc;
+  do {
+    rc = waitpid(child, &status, 0);
+  } while (rc < 0 && errno == EINTR);
+  REQUIRE(rc == child);
+  fprintf(stderr, "quorum client timed out and reaped\n");
+  return false;
+}
+
 // An uncertain response consumes the attempt. A new issuer decision
 // requires an independent fence, even after a crash before TCP listen.
-void checkpoint_start(bool restored) {
-  if (permit.directory < 0)
-    return;
+static void consume_start(const char *scope, const char *mode) {
   char endpoint[64];
   snprintf(endpoint, sizeof(endpoint), "--endpoints=https://%s",
            permit.endpoint);
   int in[2], out[2];
   REQUIRE(!pipe2(in, O_CLOEXEC) && !pipe2(out, O_CLOEXEC));
+  pid_t parent = getpid();
+  int64_t until = permit_ms() + 10000;
   pid_t child = fork();
   REQUIRE(child >= 0);
   if (!child) {
-    alarm(10);
-    if (fchdir(permit.directory) || dup2(in[0], 0) < 0 || dup2(out[1], 1) < 0 ||
+    if (prctl(PR_SET_PDEATHSIG, SIGKILL) || getppid() != parent ||
+        fchdir(permit.directory) || dup2(in[0], 0) < 0 || dup2(out[1], 1) < 0 ||
         close_range(3, ~0U, 0))
       _exit(126);
     char *env[] = {"ETCDCTL_API=3", NULL};
@@ -71,24 +103,29 @@ void checkpoint_start(bool restored) {
           "value(\"cm5/%s/grant\") = \"%s-%s\"\n"
           "version(\"cm5/%s/start/%s\") = \"0\"\n\n"
           "put cm5/%s/start/%s ",
-          permit.job, restored ? "resume" : "new", permit.epoch, permit.job,
-          permit.epoch, permit.job, permit.epoch);
+          scope, mode, permit.epoch, scope, permit.epoch, scope, permit.epoch);
   for (size_t i = 0; i < sizeof(nonce); ++i)
     fprintf(req, "%02x", (unsigned)nonce[i]);
-  fprintf(req, "\n\nget cm5/%s/grant\n\n", permit.job);
+  fprintf(req, "\n\nget cm5/%s/grant\n\n", scope);
   int sent = !ferror(req);
   if (fclose(req))
     sent = 0;
+  bool finished = permit_finished(child, until);
+  REQUIRE(!fcntl(out[0], F_SETFL, O_NONBLOCK));
   char answer[128];
   size_t n = fread(answer, 1, sizeof(answer), resp);
   int complete = feof(resp) && !ferror(resp);
   fclose(resp);
-  int status;
-  REQUIRE(waitpid(child, &status, 0) == child);
-  if (!sent || !complete || status || n != sizeof("SUCCESS\n\nOK\n") - 1 ||
+  if (!sent || !finished || !complete || n != sizeof("SUCCESS\n\nOK\n") - 1 ||
       memcmp(answer, "SUCCESS\n\nOK\n", n)) {
-    fprintf(stderr, "checkpoint rejected unconfirmed quorum start\n");
+    fprintf(stderr, "%s rejected unconfirmed quorum start\n",
+            !strcmp(mode, "worker") ? "worker" : "checkpoint");
     exit(2);
   }
   printf("{\"started_epoch\":\"%s\"}\n", permit.epoch);
+}
+
+void checkpoint_start(bool restored) {
+  if (permit.directory >= 0)
+    consume_start(permit.job, restored ? "resume" : "new");
 }

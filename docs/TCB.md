@@ -3557,6 +3557,18 @@ cannot stop an old owner. Fence all old processes and device access
 before regrant. Neither a timeout nor a worker acknowledgement proves
 fencing. The Linux quorum test and Arm cold boots are separate labs.
 
+The [worker grant profile](qualification/dec28/cm5-worker-permit/)
+extends this trust to each persistent worker, its enrollment marker,
+launcher, private etcd client credentials and client binary. A worker
+role can read its grant and write its exact start key. etcd read/write
+permission includes deletion. A hostile supervisor can erase its own
+record or ignore the profile. The issuer must retain trustworthy history,
+scope each role separately and prevent rollback. Supervisor death or
+client timeout can leave a consumed start. A grant authorizes one
+supervisor launch under a leaf certificate across cooperating clients.
+It does not bind a particular job, attest a device or revoke running
+work. Membership and map policy checks still apply.
+
 The [native start test](qualification/dec27/cm5-native-permit/) also
 trusts the Linux launcher, its coordinator executable, private working
 directory and local logs. Only the coordinator receives the grant
