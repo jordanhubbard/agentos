@@ -1,5 +1,11 @@
 # Serial IPC under pool exhaustion
 
+[A shared STATUS call with four register words](dec28/trace-mr-call/)
+missed batch throughput on all three candidate boots. Two direct
+rate misses were already present at IPC return. Replay now rejects
+conflicting launcher verdicts anywhere in a boot transcript, including
+before the serial dump and in guest output.
+
 [Compact STATUS returns](dec27/trace-compact/) passed functional checks
 but missed combined p99 on all three candidate boots. Stock remains.
 Replay checks for reuse of either IPC timing column even when all four
