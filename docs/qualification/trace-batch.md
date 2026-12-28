@@ -1,5 +1,12 @@
 # Serial IPC under pool exhaustion
 
+The [joint producer and collector trial](dec28/trace-both-ends/)
+missed the direct rate limit on all three candidate boots. In two
+the cost already exceeded the limit at IPC return. Keep stock.
+`make GUEST_OS=none qualification-trace-endpoints-replay` checks the
+seven captures, stale generations and collector snapshots before,
+between and after two publications at all 4,080 offsets.
+
 [Checking space once for two records](dec28/trace-pair-space/)
 met the direct cost limits on three paired boots. Two missed batch
 limits and the separate sustained RX boot missed direct limits.
