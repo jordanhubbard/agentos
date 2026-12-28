@@ -79,13 +79,28 @@ fn cached_media(
     Ok(cached)
 }
 
-fn fetch_media(url: &str, tmp: &Path) -> anyhow::Result<()> {
+fn fetch_media(url: &str, tmp: &Path, pinned: bool) -> anyhow::Result<()> {
     let curl = find_tool(&["curl", "/opt/homebrew/bin/curl", "/usr/bin/curl"])?;
     println!("[fetch-guest] Downloading {url}");
     let mut command = std::process::Command::new(&curl);
+    let watchdog = std::env::var_os("AGENTOS_MEDIA_STALL_SECONDS");
+    if pinned && watchdog.is_some() {
+        // A local curl config must not add retries or change the output
+        // format used for range negotiation.
+        command.arg("--disable");
+    }
+    command.args([
+        "--fail",
+        "--location",
+        "--progress-bar",
+        "--proto",
+        "=https",
+        "--connect-timeout",
+        "30",
+    ]);
     // Optional CI watchdog. Keep ordinary slow links usable and let the
     // workflow's separate wall-clock deadline bound all attempts together.
-    if let Some(value) = std::env::var_os("AGENTOS_MEDIA_STALL_SECONDS") {
+    if let Some(value) = watchdog {
         let seconds = value
             .to_str()
             .and_then(|s| s.parse::<u32>().ok())
@@ -94,26 +109,58 @@ fn fetch_media(url: &str, tmp: &Path) -> anyhow::Result<()> {
         command
             .args(["--speed-limit", "65536", "--speed-time"])
             .arg(seconds.to_string());
+        if pinned {
+            return resume_media(command, url, tmp);
+        }
     }
     let status = command
-        .args([
-            "--fail",
-            "--location",
-            "--progress-bar",
-            "--proto",
-            "=https",
-            "--connect-timeout",
-            "30",
-            "--retry",
-            "2",
-            "--output",
-        ])
+        .args(["--retry", "2", "--output"])
         .arg(tmp)
         .arg(url)
         .status()
         .with_context(|| format!("failed to run {}", curl.display()))?;
     anyhow::ensure!(status.success(), "ISO download failed: {url}");
     Ok(())
+}
+
+// curl's built-in retries discard the bytes from an interrupted attempt.
+// Reuse only this acquisition's private file. cached_media verifies the
+// complete digest before publishing, including after a changed response.
+fn resume_media(mut curl: std::process::Command, url: &str, tmp: &Path) -> anyhow::Result<()> {
+    curl.args([
+        "--continue-at",
+        "-",
+        "--write-out",
+        "%{http_code}",
+        "--output",
+    ])
+    .arg(tmp)
+    .arg("--url")
+    .arg(url)
+    .stderr(Stdio::inherit());
+    for attempt in 1..=3 {
+        let offset = fs::metadata(tmp)?.len();
+        println!("[fetch-guest] attempt {attempt}/3 from byte {offset}");
+        let result = curl.output().context("failed to launch curl")?;
+        let http = std::str::from_utf8(&result.stdout)?;
+        let code = result.status.code();
+        if result.status.success() && (offset == 0 || http == "206") {
+            return Ok(());
+        }
+        if attempt == 3 {
+            break;
+        }
+        if offset > 0 && (code == Some(33) || matches!(http, "200" | "416")) {
+            // No usable range response. Spend the next attempt on a full GET.
+            OpenOptions::new().write(true).truncate(true).open(tmp)?;
+        } else if !matches!(code, Some(18 | 28 | 52 | 55 | 56 | 92))
+            && !matches!(http, "408" | "429" | "500" | "502" | "503" | "504")
+        {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_secs(attempt));
+    }
+    anyhow::bail!("ISO download failed: {url}")
 }
 
 fn download_tar_member(url: &str, member: &str, dest: &Path) -> anyhow::Result<()> {
@@ -230,7 +277,8 @@ fn execute_acquire_step(step: &RecipeStep, output_dir: &Path) -> anyhow::Result<
                 return verify_media(&dest, step);
             } else {
                 let url = recipe_arg(step, "url")?;
-                cached_media(&iso_dir(), step, |tmp| fetch_media(url, tmp))?
+                let pinned = step.args.contains_key("sha256") || step.args.contains_key("sha512");
+                cached_media(&iso_dir(), step, |tmp| fetch_media(url, tmp, pinned))?
             };
             let copy = std::env::var(COPY_ISOS_ENV).as_deref() == Ok("1");
             stage_media(&source, &dest, step, copy)?;

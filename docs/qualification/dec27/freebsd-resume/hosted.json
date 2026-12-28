@@ -1,0 +1,80 @@
+{
+  "head_sha": "3bac9fd025dfeef1f1ad03f45ee03f8a5dcc24ca",
+  "html_url": "https://github.com/jordanhubbard/agentos/actions/runs/52201629117/job/161455445377",
+  "status": "completed",
+  "conclusion": "failure",
+  "steps": [
+    {
+      "name": "Prove guest I/O through emulated virtio-blk",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 7,
+      "started_at": "2026-12-28T03:07:13Z",
+      "completed_at": "2026-12-28T03:08:33Z"
+    },
+    {
+      "name": "Exercise verified guest staging over loopback TLS",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 8,
+      "started_at": "2026-12-28T03:08:33Z",
+      "completed_at": "2026-12-28T03:09:24Z"
+    },
+    {
+      "name": "Restore pinned FreeBSD guest media",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 9,
+      "started_at": "2026-12-28T03:09:24Z",
+      "completed_at": "2026-12-28T03:09:25Z"
+    },
+    {
+      "name": "Stage and verify FreeBSD guest media",
+      "status": "completed",
+      "conclusion": "failure",
+      "number": 10,
+      "started_at": "2026-12-28T03:09:25Z",
+      "completed_at": "2026-12-28T03:10:58Z"
+    },
+    {
+      "name": "Save verified DVD from the default branch",
+      "status": "completed",
+      "conclusion": "skipped",
+      "number": 11,
+      "started_at": "2026-12-28T03:10:58Z",
+      "completed_at": "2026-12-28T03:10:58Z"
+    },
+    {
+      "name": "Exercise Buildroot isolation after FreeBSD staging failure",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 12,
+      "started_at": "2026-12-28T03:10:58Z",
+      "completed_at": "2026-12-28T03:15:48Z"
+    },
+    {
+      "name": "Prove VMM block mapping isolation with seL4 faults",
+      "status": "completed",
+      "conclusion": "skipped",
+      "number": 13,
+      "started_at": "2026-12-28T03:15:48Z",
+      "completed_at": "2026-12-28T03:15:48Z"
+    },
+    {
+      "name": "Prove VMM network mapping isolation with seL4 faults",
+      "status": "completed",
+      "conclusion": "skipped",
+      "number": 14,
+      "started_at": "2026-12-28T03:15:48Z",
+      "completed_at": "2026-12-28T03:15:48Z"
+    },
+    {
+      "name": "Reject spoofed virtualizer attachments through seL4 IPC",
+      "status": "completed",
+      "conclusion": "skipped",
+      "number": 15,
+      "started_at": "2026-12-28T03:15:48Z",
+      "completed_at": "2026-12-28T03:15:48Z"
+    }
+  ]
+}

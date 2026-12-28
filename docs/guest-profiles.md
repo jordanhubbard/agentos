@@ -54,6 +54,19 @@ Set `AGENTOS_MEDIA_STALL_SECONDS` to enable curl's low-speed timeout
 for downloads below 65,536 bytes per second. It is off by default.
 The FreeBSD CI staging step uses 120 seconds and permits two retries
 within the existing 60-minute deadline. A slow mirror can still fail.
+With that watchdog and a pinned SHA-256 or SHA-512, interrupted
+downloads request the remaining bytes from the same URL. The downloader
+ignores local curl configuration files in this mode. If the server
+ignores or refuses a range, the next attempt starts from zero when
+budget remains. A changed response must still pass the original full
+digest. No partial file is reused between invocations. An unavailable
+origin still blocks a cold cache.
+
+Run `make GUEST_OS=none test-guest-media-stage` for the small TLS
+fixtures. With the pinned FreeBSD DVD in `AGENTOS_ISO_DIR` (default
+for this test is `~/.cache/agentos/isos`) and 4 GiB of free scratch,
+`make GUEST_OS=none test-freebsd-dvd-resume` exercises a disconnect
+after 3 GiB over loopback without modifying the original DVD.
 
 Staging checks the candidate before replacing the previous path.
 The default symlink depends on the host keeping its source intact.

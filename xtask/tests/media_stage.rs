@@ -5,7 +5,7 @@ use anyhow::{ensure, Result};
 use sha2::{Digest, Sha256};
 use std::{
     fs,
-    io::{BufRead, BufReader, Write},
+    io::{BufRead, BufReader, Read, Seek, Write},
     net::TcpListener,
     process::{Command, Stdio},
     thread::sleep,
@@ -14,22 +14,50 @@ use std::{
 
 // Serve a deliberately incomplete body until curl closes the connection.
 // Waiting for the client instead of sleeping avoids relying on retry timing.
-fn serve(listener: TcpListener, server: openssl::ssl::SslAcceptor) -> Result<()> {
+fn serve(
+    listener: TcpListener,
+    server: openssl::ssl::SslAcceptor,
+    mut dvd: Option<fs::File>,
+) -> Result<()> {
     listener.set_nonblocking(true)?;
-    let deadline = Instant::now() + Duration::from_secs(45);
-    // One corrupt reply, an exhausted three-attempt transfer, then a
-    // transient stall and successful retry. Never serve the fixture keys.
-    for (attempt, body) in [
-        Some(b"incorrect".as_slice()),
-        None,
-        None,
-        None,
-        None,
-        Some(MEDIA),
-    ]
-    .into_iter()
-    .enumerate()
-    {
+    let deadline = Instant::now() + Duration::from_secs(90);
+    let split = 3usize << 30;
+    let size = match &dvd {
+        Some(f) => usize::try_from(f.metadata()?.len())?,
+        None => MEDIA.len(),
+    };
+    // Expected requested offset, actual response offset, bytes, stall.
+    // A zero requested offset means no Range header at all.
+    let small = [
+        (0, 0, b"incorrect".as_slice(), false),
+        // Exhaust the attempt budget while making partial progress.
+        (0, 0, &MEDIA[..3], true),
+        (3, 3, &MEDIA[3..6], true),
+        (6, 6, &MEDIA[6..9], true),
+        // A changed suffix must fail the complete digest check.
+        (0, 0, &MEDIA[..7], true),
+        (7, 7, &[b'!'; MEDIA.len() - 7], false),
+        // A server that ignores Range requires one fresh full GET.
+        (0, 0, &MEDIA[..8], true),
+        (8, 0, MEDIA, false),
+        (0, 0, MEDIA, false),
+        // Two interrupted responses, then just the final byte.
+        (0, 0, &MEDIA[..5], true),
+        (5, 5, &MEDIA[5..MEDIA.len() - 1], true),
+        (
+            MEDIA.len() - 1,
+            MEDIA.len() - 1,
+            &MEDIA[MEDIA.len() - 1..],
+            false,
+        ),
+    ];
+    let large = [(0, 0, &[][..], true), (split, split, &[][..], false)];
+    let transfers = if dvd.is_some() {
+        &large[..]
+    } else {
+        &small[..]
+    };
+    for (attempt, &(want, start, data, stall)) in transfers.iter().enumerate() {
         let tcp = loop {
             ensure!(Instant::now() < deadline, "missing transfer {attempt}");
             match listener.accept() {
@@ -48,25 +76,61 @@ fn serve(listener: TcpListener, server: openssl::ssl::SslAcceptor) -> Result<()>
         let mut line = String::new();
         request.read_line(&mut line)?;
         ensure!(line.starts_with("GET /disk.iso HTTP/"));
+        let mut ranges = Vec::new();
         while line != "\r\n" {
             line.clear();
             ensure!(request.read_line(&mut line)? > 0);
+            if let Some((key, value)) = line.split_once(':') {
+                if key.eq_ignore_ascii_case("range") {
+                    ranges.push(value.trim().to_owned());
+                }
+            }
         }
-        let data = body.unwrap_or(b"partial");
-        let length = body.map_or(65536, <[u8]>::len);
-        write!(
-            tls,
-            "HTTP/1.1 200 OK\r\nContent-Length: {length}\r\nConnection: close\r\n\r\n"
-        )?;
-        tls.write_all(data)?;
+        ensure!(
+            if want == 0 {
+                ranges.is_empty()
+            } else {
+                ranges == [format!("bytes={want}-")]
+            },
+            "transfer {attempt} expected offset {want}, got {ranges:?}"
+        );
+        if start == 0 {
+            write!(tls, "HTTP/1.1 200 OK\r\n")?;
+        } else {
+            write!(
+                tls,
+                "HTTP/1.1 206 Partial Content\r\nContent-Range: bytes {start}-{}/{}\r\n",
+                size - 1,
+                size
+            )?;
+        }
+        let length = if stall || dvd.is_some() {
+            size - start
+        } else {
+            data.len()
+        };
+        write!(tls, "Content-Length: {length}\r\nConnection: close\r\n\r\n")?;
+        let sent = if let Some(file) = dvd.as_mut() {
+            ensure!(file.stream_position()? == start as u64);
+            let count = if stall { split } else { length };
+            ensure!(std::io::copy(&mut file.take(count as u64), &mut tls)? == count as u64);
+            count
+        } else {
+            tls.write_all(data)?;
+            data.len()
+        };
         tls.flush()?;
         println!(
-            "transfer {} sent {} of {} bytes",
+            "transfer {} requested {want}, served from {start}, sent {} of {} bytes",
             attempt + 1,
-            data.len(),
+            sent,
             length
         );
-        if body.is_none() {
+        if stall && dvd.is_some() {
+            // A fast multi-GiB burst can keep curl's moving average high
+            // beyond the server timeout. Close this short response explicitly.
+            tls.shutdown()?;
+        } else if stall {
             let mut buf = [0; 1];
             match tls.ssl_read(&mut buf) {
                 Err(e)
@@ -91,6 +155,29 @@ const MEDIA: &[u8] = b"guest media fixture\n";
 #[test]
 #[ignore = "requires OpenSSL and curl"]
 fn verified_guest_media() -> Result<()> {
+    staging(None)
+}
+
+#[test]
+#[ignore = "requires cached FreeBSD DVD and 4 GiB scratch"]
+fn resume_freebsd_dvd() -> Result<()> {
+    let profile: toml::Value = toml::from_str(include_str!("../../guest-profiles/freebsd.toml"))?;
+    let args = &profile["host"]["acquire"][0]["args"];
+    let cache = std::env::var_os("AGENTOS_ISO_DIR")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| {
+            std::path::PathBuf::from(std::env::var_os("HOME").unwrap()).join(".cache/agentos/isos")
+        });
+    let mut file = fs::File::open(cache.join(args["cache_name"].as_str().unwrap()))?;
+    let mut digest = Sha256::new();
+    ensure!(std::io::copy(&mut file, &mut digest)? > 3u64 << 30);
+    let hash = format!("{:x}", digest.finalize());
+    ensure!(args["sha256"].as_str() == Some(hash.as_str()));
+    file.rewind()?;
+    staging(Some((file, hash)))
+}
+
+fn staging(dvd: Option<(fs::File, String)>) -> Result<()> {
     let lab = tempfile::tempdir()?;
     let root = lab.path();
     let cache = root.join("cache");
@@ -124,13 +211,17 @@ fn verified_guest_media() -> Result<()> {
     tls.set_private_key_file(root.join("key.pem"), SslFiletype::PEM)?;
     tls.set_certificate_file(root.join("cert.pem"), SslFiletype::PEM)?;
     let server = tls.build();
-    let worker = std::thread::spawn(move || serve(listener, server));
+    let (file, hash) = match dvd {
+        Some((file, hash)) => (Some(file), hash),
+        None => (None, format!("{:x}", Sha256::digest(MEDIA))),
+    };
+    let full = file.is_some();
+    let worker = std::thread::spawn(move || serve(listener, server, file));
 
     // Limit the fixture to acquisition. Production media and hash stay untouched.
     let original = include_str!("../../guest-profiles/freebsd.toml");
     let (prefix, _) = original.split_once("[[host.acquire]]").unwrap();
     let bytes = MEDIA;
-    let hash = format!("{:x}", Sha256::digest(bytes));
     fs::write(
         root.join("fixture.toml"),
         format!(
@@ -171,6 +262,13 @@ args = {{ cache_name = "disk.iso", output = "stage.iso", url = "https://{addr}/d
         Ok(result.status.success())
     };
     let stage = output.join("stage.iso");
+    if full {
+        let result = run(false, false);
+        worker.join().unwrap()?;
+        ensure!(result?);
+        ensure!(fs::canonicalize(stage)? == fs::canonicalize(cache.join("disk.iso"))?);
+        return Ok(());
+    }
 
     ensure!(
         !run(false, false)?
@@ -182,6 +280,14 @@ args = {{ cache_name = "disk.iso", output = "stage.iso", url = "https://{addr}/d
             && fs::read_dir(&cache)?.count() == 0
             && fs::symlink_metadata(&stage).is_err()
     );
+    ensure!(
+        !run(false, false)?
+            && fs::read_dir(&cache)?.count() == 0
+            && fs::symlink_metadata(&stage).is_err()
+    );
+    ensure!(run(false, false)? && fs::read(&stage)? == bytes && fs::read_dir(&cache)?.count() == 1);
+    fs::remove_file(&stage)?;
+    fs::remove_file(cache.join("disk.iso"))?;
     ensure!(run(false, false)? && fs::read(&stage)? == bytes && fs::read_dir(&cache)?.count() == 1);
     worker.join().unwrap()?;
     fs::remove_file(&stage)?;
