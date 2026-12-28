@@ -209,6 +209,12 @@ the block probes, after a write/read check on the caller's own page.
 The probe images never start a guest kernel. Network I/O remains separately
 qualified by `make test-guest-net` and `make test-ubuntu-virtio`.
 
+If the pinned FreeBSD DVD fails staging, CI keeps the job failed and runs
+the independent Buildroot subset serially. Reproduce it with
+`make -j1 test-block-isolation-buildroot test-network-isolation-buildroot test-virtualizer-authority-buildroot QEMU_TEST_TIMEOUT=120`.
+The full block, network and authority targets include these prerequisites.
+Only the complete targets exercise both guest slots.
+
 `make test-virtualizer-authority` exercises actual net/block ATTACH calls from
 both VMM slots. Each attempts spoofed client/slot/media values (including
 out-of-range identifiers), requires BAD_CLIENT, then requires successful
