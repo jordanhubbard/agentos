@@ -13,7 +13,15 @@ pub(super) fn enabled() -> bool {
 }
 
 pub(super) fn check(log: &str, required: bool) -> Result<Option<Value>> {
-    parse(log, required, MARKER)
+    parse(log, required, MARKER, |_, _| {})
+}
+
+#[cfg(test)]
+pub(super) fn wake_phases(log: &str) -> Result<(Value, [[u32; 3]; 100])> {
+    let mut phases = [[0; 3]; 100];
+    let report =
+        parse(log, true, MARKER, |i, parts| phases[i] = parts)?.context("missing timing rows")?;
+    Ok((report, phases))
 }
 
 #[cfg(test)]
@@ -26,6 +34,7 @@ pub(super) fn replay(log: &str) -> Result<Option<Value>> {
         } else {
             MARKER
         },
+        |_, _| {},
     )
 }
 
@@ -47,7 +56,12 @@ pub(super) fn slice_fields<const N: usize>(row: &str) -> Result<[u32; N]> {
     Ok(values)
 }
 
-fn parse(log: &str, required: bool, marker: &str) -> Result<Option<Value>> {
+fn parse(
+    log: &str,
+    required: bool,
+    marker: &str,
+    mut observe: impl FnMut(usize, [u32; 3]),
+) -> Result<Option<Value>> {
     let mut rows = log.lines().filter(|l| {
         l.contains("batch slices")
             || l.contains("plain-slices")
@@ -108,10 +122,9 @@ fn parse(log: &str, required: bool, marker: &str) -> Result<Option<Value>> {
                         && exit <= total,
                     "invalid Signal timing"
                 );
-                for (k, ticks) in [entry - fields[4], exit - entry, total - exit]
-                    .into_iter()
-                    .enumerate()
-                {
+                let parts = [entry - fields[4], exit - entry, total - exit];
+                observe(i, parts);
+                for (k, ticks) in parts.into_iter().enumerate() {
                     tail[k] += u64::from(ticks);
                     peak[k] = peak[k].max(ticks);
                     stalls[k] += u32::from(ticks >= 1_562_500);
@@ -154,6 +167,11 @@ mod tests {
             json!([300, 156249500, 200])
         );
         assert_eq!(split[1]["tail"]["max_ticks"], json!([3, 1562495, 2]));
+        let changed = rows.replace("signal-slices 51 15 1562510", "signal-slices 51 12 1562512");
+        let (_, phases) = wake_phases(&changed)?;
+        assert_eq!(phases[49], [3, 1562495, 2]);
+        assert_eq!(phases[50], [0, 1562500, 0]);
+        assert_eq!(phases[51], phases[49]);
         for (good, bad) in [
             ("signal-slices 1 15", "signal-slices 1 +15"),
             ("signal-slices 1 15", "signal-slices 01 15"),

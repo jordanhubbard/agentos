@@ -1,0 +1,8 @@
+#492. Run three consecutive diagnostic slice images, 100 generations
+each. Preserve the eight-word protocol, pair ordering, loss, recovery,
+authority, 1 s deadline and original counts. Recompute batch and combined
+order statistics separately after removing just the final append interval,
+Signal through requester resumption, subsequent wait, and all three.
+Keep plain and direct samples fixed. Require strict <5% median rate loss
+and <10% p99 increase. Reject malformed slices and retain all failures.
+These bounds cannot qualify a build or substitute for 30 ordinary boots.
