@@ -196,17 +196,27 @@ static void authorize_results(const char *operation, const struct work_queue *q)
   }
 }
 static void authorize_restore(void) { authorize_results("restore", NULL); }
-static bool allowed_session(SSL *s) {
+enum session_status { SESSION_VALID, SESSION_EXPIRED, SESSION_DENIED };
+static enum session_status check_session(SSL *s) {
+  if (!credentials_current(s))
+    return SESSION_EXPIRED;
   X509 *peer = SSL_get0_peer_certificate(s);
-  return peer && revocation_allowed(SSL_CTX_get_cert_store(context),
-                                    SSL_get_certificate(s), peer);
+  if (!peer || !revocation_allowed(SSL_CTX_get_cert_store(context),
+                                   SSL_get_certificate(s), peer))
+    return SESSION_DENIED;
+  // A signed list can require durable writes between checking our leaf
+  // and checking the peer. Sample the clock again after the entire refresh.
+  if (crl_path && !credentials_current(s))
+    return SESSION_EXPIRED;
+  return SESSION_VALID;
 }
 static void require_current(SSL *s, const char *operation) {
-  if (!credentials_current(s)) {
+  enum session_status status = check_session(s);
+  if (status == SESSION_EXPIRED) {
     fprintf(stderr, "credential expired before %s\n", operation);
     exit(2);
   }
-  if (!allowed_session(s)) {
+  if (status != SESSION_VALID) {
 #ifdef CM5_ARM_ROTATE
     fprintf(stderr, "CM5_REFRESH denied %llu\n", (unsigned long long)latest.number);
 #endif
@@ -301,7 +311,7 @@ static void receive_list(SSL *s, const uint32_t *msg, uint32_t *map) {
     received_list[size - 1] ^= 1;
 #endif
   received_size = size;
-  if (!credentials_current(s) || !allowed_session(s)) {
+  if (check_session(s) != SESSION_VALID) {
     fprintf(stderr, "policy rejected slot %u map %u local %llu received %llu\n",
             identity.slot, next, (unsigned long long)latest.number,
             (unsigned long long)received_revision.number);
@@ -476,9 +486,10 @@ static const char *advance_join(struct pending_join *j, struct pollfd *p) {
   const char *reason = validate_hello(s, h);
   if (reason)
     return reason;
-  if (!credentials_current(s))
+  enum session_status status = check_session(s);
+  if (status == SESSION_EXPIRED)
     return "expiry";
-  if (!allowed_session(s))
+  if (status != SESSION_VALID)
     return "revocation";
   if (now() >= j->expires)
     return "timeout";
@@ -1097,6 +1108,8 @@ static int worker(int fd, struct sockaddr_in *addr) {
 #ifdef CM5_POOL_TEST
     if (join_fault && !strcmp(join_fault, "paused-expiry") && generation == 1)
       raise(SIGSTOP);
+    pause_after_leaf = join_fault && !strcmp(join_fault, "crl-expiry") &&
+                       generation == 1;
 #endif
     require_current(s, "execution");
     if (now() >= until) {
@@ -1126,6 +1139,8 @@ static int worker(int fd, struct sockaddr_in *addr) {
 #endif
 #ifdef CM5_POOL_TEST
     const char *fault = getenv("CM5_SUPERVISOR_FAULT");
+    if (fault && !strcmp(fault, "crl-expiry"))
+      fprintf(stderr, "executed expired tile status %u\n", msg[HEADER_WORDS]);
     if (fault && !strcmp(fault, "wrong-field") && generation == 2) {
       CHECK(stage == CPU_THEN_COMPUTE && !msg[HEADER_WORDS] && n);
       c.page->data[n - 1] ^= 1;

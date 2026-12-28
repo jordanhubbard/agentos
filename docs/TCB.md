@@ -3512,7 +3512,10 @@ local filesystem and management delivery of updates. A stale host may
 accept an unexpired list until its next update deadline. An operator
 who can roll back both a checkpoint directory and the list can undo
 local rollback protection. Policy file reads and checkpoint syncs can
-block the event loop. No kernel capability is minted or withdrawn by
+block the event loop. At a [TLS session boundary](qualification/dec28/cm5-policy-expiry/)
+the supervisor checks credential dates again after signed policy
+processing. This cannot prevent expiry immediately after the check.
+No kernel capability is minted or withdrawn by
 these credential checks.
 
 The hosted TLS coordinator [stages a complete map](qualification/dec28/cm5-publication/)

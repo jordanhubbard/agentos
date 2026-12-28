@@ -543,7 +543,8 @@ the coordinator checks its own certificate before listening and each
 worker's credential before sending a welcome. Initial enrollment trusts
 the job CA. The roster cannot determine how many physical boards hold keys.
 The Linux TLS pool [checks certificate dates](docs/qualification/dec26/cm5-expiry/)
-again at work boundaries. A stopped worker can lose authority during an
+again at work boundaries and [after signed policy refresh](docs/qualification/dec28/cm5-policy-expiry/).
+A stopped worker can lose authority during an
 assignment. Only pure work can be retried after its connection closes.
 The [signed list profile](docs/qualification/dec26/cm5-revoke/) adds
 local revocation checks to both sides of TLS. A checkpointed coordinator
