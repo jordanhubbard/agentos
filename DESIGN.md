@@ -297,6 +297,12 @@ for each mode’s slowest sample. These intervals include time off CPU.
 The [paired image](docs/qualification/dec24/trace-rank/README.md) also reports the phases of the individual request that sets p99 in each mode. The host checks generation order and ties against all 100 samples. This diagnostic adds no authority or new clock reads.
 The [short-period stress image](docs/qualification/dec24/peer-pressure/README.md)
 uses 5 ms per 500 ms for both the test parent and serial service.
+The [collector scan trial](docs/qualification/dec28/trace-chunk/) keeps
+the original guest code in production. Paired replay now reports how
+many ticks would need to disappear from each traced batch if direct
+measurements stayed fixed. It recomputes combined ranks by generation.
+Only the unmodified observations determine the cost verdict.
+
 The label “short” refers to the original one-second scheduling period.
 The [paired trace experiment](docs/qualification/dec24/trace-paired/README.md)
 uses one notification for two records in a finite producer. The existing

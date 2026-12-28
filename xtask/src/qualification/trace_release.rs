@@ -257,6 +257,7 @@ fn replay_captures<const N: usize>(
             println!("COMBINED_CROSSINGS {id} {crossings}");
             let model = publication_sensitivity(&key, &ipc);
             println!("SENSITIVITY {id} {model}");
+            println!("BATCH_SAVINGS {id} {}", post::batch_report(&key));
             let delays = long_intervals(&key, &ipc);
             println!("INTERVALS {id} {delays}");
             let delivery =
@@ -841,6 +842,16 @@ fn replay_paired_rx(name: &str, trial: &str, rx: &str) -> Result<()> {
         "stock",
         loader,
         rx,
+    )
+}
+
+#[test]
+#[ignore = "requires paired contiguous collector, shared STATUS and RX captures"]
+fn replay_chunk() -> Result<()> {
+    replay_paired_rx(
+        "chunk",
+        "34cfd434ff8e714f177f79e8527aa283c3d4bedf7a52977a7e9af10e6e25b168",
+        "dca36316b7004bbadd9e600ad621f481a80cc3ce2413a1260bce0fd2b7e4b6ca",
     )
 }
 
