@@ -284,7 +284,7 @@ void checkpoint_save(const uint32_t *h, const uint32_t *output) {
 }
 
 void checkpoint_restore(struct work_queue *q, uint32_t stage, uint32_t count,
-                        const uint32_t *input, uint32_t *output,
+                        const uint32_t *input, uint32_t *staged,
                         const void *profile, size_t profile_bytes,
                         void (*authorize)(void)) {
   if (dir < 0)
@@ -292,9 +292,7 @@ void checkpoint_restore(struct work_queue *q, uint32_t stage, uint32_t count,
   const uint32_t fields[] = {2, stage, count, input != NULL};
   digest(map_key, profile, profile_bytes, fields, sizeof(fields), input,
          input ? count * 4 : 0);
-  // Keep restored bytes private through the last verifier callback. Only
-  // allocate staging space if this map actually has a checkpoint.
-  uint32_t *staged = NULL;
+  bool restored = false;
   bool present[POOL_TILES] = {false};
   uint32_t map = q->tasks[0][MAP];
   q->next = q->tiles;
@@ -307,10 +305,6 @@ void checkpoint_restore(struct work_queue *q, uint32_t stage, uint32_t count,
       continue;
     unsigned char stored[32], actual[32];
     REQUIRE(private_record(fd, sizeof(stored) + 4 * h[LENGTH]));
-    if (!staged) {
-      staged = malloc(count * sizeof(*staged));
-      REQUIRE(staged);
-    }
     uint32_t *words = staged + h[OFFSET];
     FILE *fp = fdopen(fd, "rb");
     REQUIRE(fp && fread(stored, 1, sizeof(stored), fp) == sizeof(stored) &&
@@ -319,18 +313,16 @@ void checkpoint_restore(struct work_queue *q, uint32_t stage, uint32_t count,
     REQUIRE(!memcmp(actual, stored, sizeof(actual)));
     REQUIRE(pool_verify(stage, input, h[OFFSET], words, h[LENGTH]));
     present[i] = true;
+    restored = true;
   }
-  if (staged)
+  if (restored)
     authorize();
   // Compact pending tasks backwards so retries can still append at tail.
   for (unsigned i = q->tiles; i-- > 0;) {
     const uint32_t *h = q->tasks[i];
-    if (present[i])
-      memcpy(output + h[OFFSET], staged + h[OFFSET], h[LENGTH] * sizeof(*staged));
-    else if (--q->next != i)
+    if (!present[i] && --q->next != i)
       memcpy(q->tasks[q->next], h, sizeof(q->tasks[i]));
   }
-  free(staged);
   q->done = q->next;
   printf("{\"resume\":%u,\"restored\":%u,\"pending\":%u}\n", map, q->done,
          q->tiles - q->done);

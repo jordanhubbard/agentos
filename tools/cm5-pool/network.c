@@ -167,24 +167,32 @@ static bool credentials_current(SSL *s) {
          chain_current(SSL_get0_verified_chain(s), at);
 }
 
-// A restored tile is bound to the job roster, not an individual worker.
-// Even a completely cached map must cross an authorization boundary.
-static void authorize_restore(void) {
+// Cached tiles bind the roster, without per-tile attribution. For fresh
+// maps retain every contributor, including those that later disconnected.
+static void authorize_results(const char *operation, const struct work_queue *q) {
   X509 *local = SSL_CTX_get0_certificate(context);
-  if (!revocation_allowed_set(SSL_CTX_get_cert_store(context), local, members,
-                              POOL_NODES)) {
-    fprintf(stderr, "revocation policy denied before restore\n");
+  X509 *contributors[POOL_NODES];
+  unsigned count = 0;
+  for (unsigned i = 0; i < POOL_NODES; ++i)
+    if (!q || q->slots[i].completed)
+      contributors[count++] = members[i];
+  CHECK(count);
+  if (!revocation_allowed_set(SSL_CTX_get_cert_store(context), local,
+                              contributors, count)) {
+    fprintf(stderr, "revocation policy denied before %s\n", operation);
     exit(2);
   }
   time_t at = time(NULL);
   bool valid = at != (time_t)-1 && current_cert(local, at);
   for (unsigned i = 0; valid && i < POOL_NODES; ++i)
-    valid = chain_current(member_chains[i], at);
+    if (!q || q->slots[i].completed)
+      valid = chain_current(member_chains[i], at);
   if (!valid) {
-    fprintf(stderr, "credential expired before restore\n");
+    fprintf(stderr, "credential expired before %s\n", operation);
     exit(2);
   }
 }
+static void authorize_restore(void) { authorize_results("restore", NULL); }
 static bool allowed_session(SSL *s) {
   X509 *peer = SSL_get0_peer_certificate(s);
   return peer && revocation_allowed(SSL_CTX_get_cert_store(context),
@@ -832,8 +840,13 @@ void pool_map(enum pool_stage stage, const uint32_t *input, uint32_t *output,
     distribute_list();
   struct work_queue q;
   partition(&q, generation, count);
-  checkpoint_restore(&q, stage, count, input, output, &policy, sizeof(policy),
+  // Keep both cached and newly computed tiles private until publication.
+  size_t bytes = count * sizeof(*output);
+  uint32_t *staged = malloc(bytes);
+  CHECK(staged);
+  checkpoint_restore(&q, stage, count, input, staged, &policy, sizeof(policy),
                      authorize_restore);
+  bool restored = q.done != 0;
 #ifdef CM5_BOARD_LOSS
   bool reported = false;
 #endif
@@ -875,7 +888,7 @@ void pool_map(enum pool_stage stage, const uint32_t *input, uint32_t *output,
                 i, generation, q.done);
         lost(&q, i);
       } else if (!p->write_until)
-        progress(&q, i, input, output);
+        progress(&q, i, input, staged);
     }
 #ifdef CM5_POOL_TEST
     if (generation == 5 && peers[1].tls && peers[1].write_until && q.done == 23)
@@ -893,6 +906,17 @@ void pool_map(enum pool_stage stage, const uint32_t *input, uint32_t *output,
     }
 #endif
   }
+#ifdef CM5_POOL_TEST
+  const char *stop = getenv("CM5_STOP_MAP");
+  if (stop && generation == strtoul(stop, NULL, 10)) {
+    fprintf(stderr, "paused before map publication %u tiles %u\n", generation,
+            q.done);
+    raise(SIGSTOP);
+  }
+#endif
+  authorize_results("publication", restored ? NULL : &q);
+  memcpy(output, staged, bytes);
+  free(staged);
   printf("{\"map\":%u,\"tiles\":%u,\"retries\":%u,\"completed\":[", generation,
          q.tiles, q.tail - q.tiles);
   for (int i = 0; i < POOL_NODES; i++)
