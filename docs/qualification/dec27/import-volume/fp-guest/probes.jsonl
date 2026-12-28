@@ -1,0 +1,7 @@
+{"event":{"matched":true,"phase":"fp-bank","sha256":"71bf3318242497b1994e00227d695e1e7415f640c8b2235f8e5831185e6e8371","stage":"source-cut"},"us":101176384}
+{"event":{"matched":true,"phase":"fp-bank","sha256":"71bf3318242497b1994e00227d695e1e7415f640c8b2235f8e5831185e6e8371","stage":"source"},"us":101750392}
+{"event":{"cut":"ea854b6deff9a0859e04e22dec37e7685c946ab9bdb53d1f6be202feb9ea667f","phase":"staged"},"us":102454176}
+{"event":{"phase":"import-buffers-verified","ram_bytes":536870912,"volume_sample_bytes":24},"us":102904813}
+{"event":{"volume_rejection":{"expected":"08f558ce8f8e83f6","hz":62500000,"observed":"18f558ce8f8e83f6","ticks":1025187},"wrong_volume_rejected":true},"us":103029712}
+{"event":{"frequency_mismatch_rejected":true,"volume_sample_cleared":true},"us":103202821}
+{"event":{"matched":true,"phase":"fp-bank","sha256":"71bf3318242497b1994e00227d695e1e7415f640c8b2235f8e5831185e6e8371","stage":"target"},"us":103492820}

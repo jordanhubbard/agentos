@@ -1392,6 +1392,10 @@ pub(crate) fn live_campaign(run: &Run) -> Result<Value> {
         let inner = child_path(parent, &outer.join("transfer.log"), "checkpoint-fp-move-")?;
         run.event(json!({"phase":"pair","trial":i+1,"resource":outer,"guest":inner,"order":order,"exit":status.code()}))?;
         let row = fp_trial(&inner, false)?;
+        ensure!(
+            row["volume_rejection"].is_object() && row["volume_accepted_ticks"].is_u64(),
+            "fresh transfer lacks receiver volume observations"
+        );
         let (id, first) = check(&outer, &inner, &row)?;
         let timely = row["under_limit"] == true && row["live"]["under_limit"] == true;
         ensure!(

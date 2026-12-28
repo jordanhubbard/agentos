@@ -2323,6 +2323,10 @@ fn trial_and_events(dir: &Path, dirty: bool) -> Result<(Value, Vec<Value>)> {
             row["vcpu_pair"] = mode.clone();
         }
         row["live"] = live_report(dir, &entries, e, &row)?;
+        if let Some(sample) = e.get("volume_rejection") {
+            row["volume_rejection"] = sample.clone();
+            row["volume_accepted_ticks"] = e["volume_accepted_ticks"].clone();
+        }
         if let Some(mode) = e.get("source_tcg") {
             row["source_tcg"] = mode.clone();
         }

@@ -235,6 +235,11 @@ snapshots were discarded after validation. Reproduce with a new instance.
 
 ### December 20 streamed receiver checks
 
+For current builds see [receiver volume observations](dec27/import-volume/).
+A generic rejection alone cannot establish that the receiver read the
+staged volume. Preserve both read samples with the original guest and
+resource records when evaluating live campaigns.
+
 [Independent stopped import](dec20/checkpoint-import-B8ev6j.json)
 matched both RAM digests and left activation disabled. A separate
 [retained export](dec20/checkpoint-TxCOHG.json) loaded on a
