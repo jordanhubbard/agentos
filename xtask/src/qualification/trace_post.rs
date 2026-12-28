@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: BSD-2-Clause
-//! Optimistic limit for changes confined to direct work after STATUS.
+//! Optimistic limits for changes confined to direct work after STATUS
+//! or to a traced batch with its corresponding direct call held fixed.
 //! The original verdict always uses the actual unmodified durations.
 use super::super::super::summarize_ticks;
 use super::{json, TimingKey, Value};
 
 fn minimum(plain: &[u32], traced: &[u32], floor: &[u32], calls: u32) -> Option<u32> {
     // Inputs come from checked 100-row series. Combined observations
-    // include the same generation's unmodified batch in both bounds.
+    // include the same generation's frozen component in both bounds.
     let passes = |cut: u32| {
         let reduced = traced
             .iter()
@@ -32,9 +33,12 @@ fn minimum(plain: &[u32], traced: &[u32], floor: &[u32], calls: u32) -> Option<u
     Some(lo)
 }
 
+fn sum(a: &[u32], b: &[u32]) -> Vec<u32> {
+    a.iter().zip(b).map(|(x, y)| x + y).collect()
+}
+
 pub(super) fn report(key: &TimingKey, ipc: &[u32]) -> Value {
     let [(plain, traced), (control, batch)] = key;
-    let sum = |a: &[u32], b: &[u32]| a.iter().zip(b).map(|(x, y)| x + y).collect::<Vec<_>>();
     let direct = minimum(plain, traced, ipc, 1);
     let combined = minimum(
         &sum(plain, control),
@@ -51,9 +55,53 @@ pub(super) fn report(key: &TimingKey, ipc: &[u32]) -> Value {
     json!({"direct_ticks":direct,"combined_ticks":combined,"batch_pass":batch_ok,"all_ticks":all})
 }
 
+// Give a batch optimization every tick down to one, even time spent
+// off CPU. This lower bound cannot identify a source of real savings.
+pub(super) fn batch_report(key: &TimingKey) -> Value {
+    let [(plain, direct), (control, batch)] = key;
+    let batch_cut = minimum(control, batch, &[1; 100], 64);
+    let combined = minimum(
+        &sum(plain, control),
+        &sum(direct, batch),
+        &sum(direct, &[1; 100]),
+        65,
+    );
+    let direct_ok = summarize_ticks(plain.clone(), direct.clone(), 1)["within_cost_target"] == true;
+    let all = batch_cut
+        .zip(combined)
+        .filter(|_| direct_ok)
+        .map(|(a, b)| a.max(b));
+    json!({"batch_ticks":batch_cut,"combined_ticks":combined,"direct_pass":direct_ok,"all_ticks":all})
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn batch_cut_keeps_direct_outliers_and_strict_limits() {
+        let mut key = [
+            (vec![100; 100], vec![100; 100]),
+            (vec![100; 100], vec![100; 100]),
+        ];
+        assert_eq!(batch_report(&key)["all_ticks"], 0);
+        // Separate outliers pass each individual p99 but their paired
+        // totals both hit the strict limit of 220.
+        key[0].1[0] = 120;
+        key[1].1[1] = 120;
+        assert_eq!(batch_report(&key)["all_ticks"], 1);
+        key[1].1[0] = 120;
+        key[1].1[1] = 100;
+        assert_eq!(batch_report(&key)["all_ticks"], 0);
+        key[1].1.fill(106);
+        assert_eq!(batch_report(&key)["all_ticks"], 1);
+        key[0].1[1] = 219;
+        let report = batch_report(&key);
+        assert_eq!(report["batch_ticks"], 1);
+        assert!(report["all_ticks"].is_null());
+        key[0].1[0] = 219;
+        assert!(batch_report(&key)["combined_ticks"].is_null());
+    }
 
     #[test]
     fn exhaustive_cuts_match_sorted_integer_limits() {

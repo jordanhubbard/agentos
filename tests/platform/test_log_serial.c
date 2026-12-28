@@ -295,6 +295,62 @@ static void check_snapshot_wrap(void)
     puts("PASS: private drain cursor at every ring offset across hostile header changes");
 }
 
+/* Cross every private fragment boundary with every ring wrap in a
+ * maximum-size line. Three following records fill the rest
+ * of the turn when the delimiter arrives in the second snapshot. */
+static void check_fragment_wrap(void)
+{
+    static const char tag[] = "\033[36m[log_drain]\033[0m ";
+    setup();
+    log_serial_driver_reserve(0);
+    try_serial_init();
+    log_ring_state_t *rs = get_or_create_ring_state(13, 0);
+    assert(rs && serial_ready);
+    ld_ring_header_t *hdr = (ld_ring_header_t *)rings;
+    char payload[254], expected[512];
+    size_t used = 0;
+    for (unsigned i = 0; i < sizeof(payload); ++i)
+        payload[i] = i % 7 ? 'a' + i % 26 : 127;
+    memcpy(expected, tag, sizeof(tag) - 1);
+    used += sizeof(tag) - 1;
+    for (unsigned i = 0; i < sizeof(payload); ++i)
+        expected[used++] = payload[i] == 127 ? '?' : payload[i];
+    expected[used++] = '\n';
+    for (unsigned i = 0; i < 4; ++i) {
+        memcpy(expected + used, tag, sizeof(tag) - 1);
+        used += sizeof(tag) - 1;
+        expected[used++] = '0' + i;
+        expected[used++] = '\n';
+    }
+    hdr->magic = LOG_RING_MAGIC;
+    for (uint32_t split = 1; split <= sizeof(payload); ++split) {
+        for (uint32_t wrap = 1; wrap <= sizeof(payload) + 1; ++wrap) {
+            output_len = write_calls = 0;
+            hdr->head = hdr->tail = RING_BUF_SIZE - wrap;
+            uint64_t before = rs->bytes_total;
+            for (unsigned i = 0; i < sizeof(payload); ++i) {
+                rings[RING_HEADER_SIZE + hdr->head] = payload[i];
+                hdr->head = (hdr->head + 1) % RING_BUF_SIZE;
+                if (i + 1 == split) {
+                    assert(drain_ring(0, rs) == split && rs->line_pos == split);
+                    assert(hdr->head == hdr->tail && !write_calls && !output_len);
+                }
+            }
+            append_ring(0, "\n0\n1\n2\n3\n");
+            uint32_t prior = hdr->tail;
+            drain_cursor_t cursor;
+            assert(begin_drain(0, rs, &cursor));
+            assert(drain_turn(0, rs, &cursor));
+            assert(write_calls == 4 && hdr->tail == prior && cursor.drained == 261 - split);
+            assert(!drain_turn(0, rs, &cursor));
+            assert(rs->bytes_total - before == 263 && cursor.drained == 263 - split);
+            assert(!rs->line_pos && hdr->tail == hdr->head && !unconfirmed);
+            assert(write_calls == 5 && output_len == used && !memcmp(output, expected, used));
+        }
+    }
+    puts("PASS: 64770 maximum-line fragment and wrap pairs across collector turns");
+}
+
 /* Exercise every possible byte in every lane, including newline inside
  * a word that crosses the four-record turn boundary. */
 static void check_byte_lanes(void)
@@ -532,6 +588,7 @@ int main(void)
 {
     check_port_labels();
     check_interleaved_turns();
+    check_fragment_wrap();
     check_byte_lanes();
     check_fragment_handoff();
     check_concurrent_drain();
