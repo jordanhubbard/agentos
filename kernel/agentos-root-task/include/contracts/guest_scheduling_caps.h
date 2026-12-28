@@ -57,6 +57,9 @@
 #define AOS_GUEST_SCHED_PERIOD_US 10000u
 #else
 #define AOS_GUEST_SCHED_BUDGET_US 25000u
+#if defined(AGENTOS_RECEIVER_GUEST56) && !defined(AGENTOS_RECEIVER_GUEST10)
+#error Guest56 requires the 10 ms receiver
+#endif
 #define AOS_GUEST_SCHED_PERIOD_US 100000u
 #endif
 
@@ -94,7 +97,9 @@
 #error Invalid guest share experiment
 #endif
 #define AOS_PRIMARY_MONITOR_BUDGET_US 1000u
-#ifdef AGENTOS_RECEIVER_GUEST10
+#ifdef AGENTOS_RECEIVER_GUEST56
+#define AOS_GUEST_CLIENT_BUDGET_US(client) ((client) == 0u ? 5600u : 5000u)
+#elif defined(AGENTOS_RECEIVER_GUEST10)
 #define AOS_GUEST_CLIENT_BUDGET_US(client) ((client) == 0u ? 3600u : AOS_GUEST_SCHED_BUDGET_US)
 #else
 #define AOS_GUEST_CLIENT_BUDGET_US(client) ((client) == 0u ? AOS_GUEST_CLIENT_PERIOD_US(0) * 2u / 5u : AOS_GUEST_SCHED_BUDGET_US)

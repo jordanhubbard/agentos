@@ -176,6 +176,7 @@ pub(super) fn receiver_services(profile: &str) -> Result<Vec<&'static str>> {
             | "seven-path"
             | "seven-net20"
             | "seven-net20-guest36"
+            | "seven-net20-guest56"
             | "seven-net20-guest36-blk50"
             | "seven-net10-guest36"
             | "eight"
@@ -212,6 +213,7 @@ pub(in super::super::super) fn check_period(serial: &str, profile: &str) -> Resu
             | "seven-path"
             | "seven-net20"
             | "seven-net20-guest36"
+            | "seven-net20-guest56"
             | "seven-net20-guest36-blk50"
             | "seven-net10-guest36"
     );
@@ -237,6 +239,8 @@ pub(in super::super::super) fn check_period(serial: &str, profile: &str) -> Resu
                     "seven-net20-guest36" | "seven-net20-guest36-blk50" | "seven-net10-guest36"
                 ) {
                     "56 3600/10000"
+                } else if profile == "seven-net20-guest56" {
+                    "56 5600/10000 secondary 5000/100000"
                 } else if guest40 {
                     "56 40000/100000"
                 } else if fast {
@@ -277,7 +281,9 @@ pub(in super::super::super) fn check_period(serial: &str, profile: &str) -> Resu
             } else if matches!(name, "net_pd" | "net_virt") {
                 match profile {
                     "seven-net10-guest36" => "300/10000",
-                    "seven-net20-guest36" | "seven-net20-guest36-blk50" => "600/20000",
+                    "seven-net20-guest56" | "seven-net20-guest36" | "seven-net20-guest36-blk50" => {
+                        "600/20000"
+                    }
                     "seven-net20" => "200/20000",
                     _ => "1000/100000",
                 }
@@ -325,6 +331,7 @@ fn period_profile() -> Result<String> {
                 | "seven-path"
                 | "seven-net20"
                 | "seven-net20-guest36"
+                | "seven-net20-guest56"
                 | "seven-net20-guest36-blk50"
                 | "seven-net10-guest36"
         ) || guest_clock::live(),
@@ -367,11 +374,12 @@ const SCHEDULE_OBJECTS: [(&str, u32); 4] = [
     ("root_task.elf", 1),
     ("vm_manager.elf", 2),
 ];
-
-// QEMU AArch64 only. Check each build product against the
-// requested contract, including when both components are equally stale.
-pub(crate) fn guest36_records(dir: &Path) -> Result<Value> {
-    schedule_records(dir, "", [3600, 10000])
+pub(crate) fn receiver_records(dir: &Path, profile: &str) -> Result<Value> {
+    if profile == "seven-net20-guest56" {
+        schedule_records(dir, "", [5600, 10000], 5000)
+    } else {
+        schedule_records(dir, "", [3600, 10000], 25000)
+    }
 }
 
 pub(crate) fn source_records(dir: &Path, period: &str) -> Result<Value> {
@@ -381,27 +389,24 @@ pub(crate) fn source_records(dir: &Path, period: &str) -> Result<Value> {
         "live-100-vcpu50" => [12500, 50000],
         _ => bail!("unknown compiled source reservation"),
     };
-    schedule_records(dir, "source-", primary)
+    schedule_records(dir, "source-", primary, 25000)
 }
 
-fn schedule_records(dir: &Path, prefix: &str, primary: [u32; 2]) -> Result<Value> {
+fn schedule_records(dir: &Path, prefix: &str, primary: [u32; 2], secondary: u32) -> Result<Value> {
     for (name, role) in SCHEDULE_OBJECTS {
         let raw = fs::read(dir.join(format!("{prefix}{name}.schedule")))
             .with_context(|| format!("missing schedule for {prefix}{name}"))?;
-        let expected = [role, primary[0], primary[1], 25000, 100000, 10, 150];
+        let expected = [role, primary[0], primary[1], secondary, 100000, 10, 150];
         ensure!(
             raw.into_iter()
                 .eq(expected.into_iter().flat_map(u32::to_le_bytes)),
             "wrong compiled schedule for {prefix}{name}"
         );
     }
-    Ok(json!({"primary_us":primary,"secondary_us":[25000,100000],
-        "sc_bits":10,"priority":150}))
-}
-
-fn inspect_guest36(run: &Run, build: &Path) -> Result<Value> {
-    extract_schedule(run, build, "")?;
-    guest36_records(&run.dir)
+    Ok(
+        json!({"primary_us":primary,"secondary_us":[secondary,100000],
+        "sc_bits":10,"priority":150}),
+    )
 }
 
 pub(super) fn inspect_source(run: &Run, period: &str) -> Result<Value> {
@@ -464,7 +469,10 @@ pub(super) fn build_receiver(run: &Run, execute: bool, version: u64) -> Result<S
             execute
                 && version == 7
                 && (profile == "seven-net20-guest36"
-                    || (profile == "seven-net10-guest36" && mode == "serial"))
+                    || (matches!(
+                        profile.as_str(),
+                        "seven-net10-guest36" | "seven-net20-guest56"
+                    ) && mode == "serial"))
                 && guest_clock::live()
                 && std::env::var_os("AOS_LIVE_RUNNER_SHA256").is_some(),
             "resume logging requires fenced live guest36"
@@ -497,9 +505,13 @@ pub(super) fn build_receiver(run: &Run, execute: bool, version: u64) -> Result<S
     }
     if matches!(
         profile.as_str(),
-        "seven-net20-guest36" | "seven-net20-guest36-blk50" | "seven-net10-guest36"
+        "seven-net20-guest36"
+            | "seven-net20-guest56"
+            | "seven-net20-guest36-blk50"
+            | "seven-net10-guest36"
     ) {
-        event["compiled_schedule"] = inspect_guest36(run, &build)?;
+        extract_schedule(run, &build, "")?;
+        event["compiled_schedule"] = receiver_records(&run.dir, &profile)?;
     }
     run.event(event)?;
     Ok(image)
@@ -3007,6 +3019,7 @@ pub(super) fn import_stopped(
                 | "seven-path"
                 | "seven-net20"
                 | "seven-net20-guest36"
+                | "seven-net20-guest56"
                 | "seven-net20-guest36-blk50"
                 | "seven-net10-guest36"
         ) {
@@ -3018,6 +3031,7 @@ pub(super) fn import_stopped(
                 "seven-path"
                     | "seven-net20"
                     | "seven-net20-guest36"
+                    | "seven-net20-guest56"
                     | "seven-net20-guest36-blk50"
                     | "seven-net10-guest36"
             ) {
@@ -3951,21 +3965,21 @@ mod tests {
                 .collect::<Vec<_>>()
         };
         for (name, role) in SCHEDULE_OBJECTS {
-            assert!(guest36_records(dir.path()).is_err());
+            assert!(receiver_records(dir.path(), "seven-net20-guest36").is_err());
             fs::write(dir.path().join(format!("{name}.schedule")), record(role))?;
         }
-        guest36_records(dir.path())?;
+        receiver_records(dir.path(), "seven-net20-guest36")?;
         for (name, role) in SCHEDULE_OBJECTS {
             let path = dir.path().join(format!("{name}.schedule"));
             let mut raw = record(role);
             for i in (0..raw.len()).step_by(4) {
                 raw[i] ^= 1;
                 fs::write(&path, &raw)?;
-                assert!(guest36_records(dir.path()).is_err());
+                assert!(receiver_records(dir.path(), "seven-net20-guest36").is_err());
                 raw[i] ^= 1;
             }
             fs::write(&path, raw.repeat(2))?;
-            assert!(guest36_records(dir.path()).is_err());
+            assert!(receiver_records(dir.path(), "seven-net20-guest36").is_err());
             fs::write(&path, raw)?;
         }
         Ok(())
@@ -4007,6 +4021,10 @@ mod tests {
             .replace("200/20000 net_", "600/20000 net_")
             .replace("56 40000/100000", "56 3600/10000");
         assert!(check_period(&guest10, "seven-net20-guest36").is_ok());
+        let guest56 = guest10.replace("56 3600/10000", "56 5600/10000 secondary 5000/100000");
+        check_period(&guest56, "seven-net20-guest56").unwrap();
+        assert!(check_period(&guest10, "seven-net20-guest56").is_err());
+        assert!(check_period(&guest56, "seven-net20-guest36").is_err());
         let net10 = guest10.replace("600/20000 net_", "300/10000 net_");
         check_period(&net10, "seven-net10-guest36").unwrap();
         assert!(check_period(&net10, "seven-net20-guest36").is_err());

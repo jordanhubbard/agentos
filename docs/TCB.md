@@ -753,6 +753,17 @@ but only host tests cover its configuration path in this variant.
 Less monitor time can delay boot, device service and shutdown.
 These tests establish no worst-case latency or hardware guarantee.
 
+The [seven-net20-guest56 experiment](qualification/dec27/receiver-share56/README.md)
+is for a QEMU receiver with one active guest. Root and vm_manager
+reserve 5.6 ms per 10 ms for the primary guest and 5 ms per 100 ms
+for the secondary. Select this split explicitly at build time only
+when no second workload needs the former 25% share. No runtime
+admission check enforces that prerequisite. The two network services
+and both guest reservations still sum to 67% of one core. This
+arithmetic excludes the monitors and other services. No capability
+distribution changes. A second guest could suffer severe delays.
+Serial and compiled schedule checks assume a trusted test host.
+
 The [seven-net20-guest36 profile](qualification/dec24/guest-period/README.md)
 reserves 3.6 ms per 10 ms for primary guest execution. Each of net_pd
 and net_virt gets 0.6 ms per 20 ms. Their combined share with the
