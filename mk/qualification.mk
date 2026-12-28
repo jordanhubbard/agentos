@@ -1774,6 +1774,31 @@ qualification-cm5-native-restart-replay qualification-cm5-native-later-replay:
 	printf '{"map":%d,"saved":%d,"fresh":%d,"wrong_map_denied":true,"wrong_slot_denied":true,"damaged_tile_denied":true}\n' "$$map" "$$saved" "$$((144-saved))"; \
 	); done
 
+.PHONY: qualification-cm5-native-twice-replay
+qualification-cm5-native-twice-replay:
+	@set -eu; work=$$(mktemp -d); trap 'rm -rf -- "$$work"' EXIT; \
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -DCM5_RANGE_PROBE -DCM5_ETHERNET -DCM5_AUTH \
+		-DCM5_NATIVE_RESTART_TEST -idirafter kernel/agentos-root-task/include tools/cm5-pool/test_native_pool.c -lcrypto -o "$$work/run"; \
+	for trial in 5-12-20 6-23-24 1-1-7; do ( \
+		dir=docs/qualification/dec27/cm5-twice/$$trial; \
+		map=$${trial%%-*}; counts=$${trial#*-}; before=$${counts%-*}; after=$${counts#*-}; \
+		old=$$(jq -er .second.first_mask "$$dir/result.json"); new=$$(jq -er .saved_mask "$$dir/result.json"); \
+		mkdir "$$work/$$trial"; tar -xzf "$$dir/restart.tar.gz" -C "$$work/$$trial"; cd "$$work/$$trial"; \
+		export CM5_RESTART_MAP="$$map" CM5_RESTART_AFTER="$$before"; \
+		(cd cut; timeout -k 2 15 ../../run --saved "$$old"); \
+		(cd recut; timeout -k 2 15 ../../run --continued "$$old" "$$after" "$$new"); \
+		(cd resume; CM5_RESTART_AFTER="$$after" timeout -k 2 15 ../../run --resumed "$$new"); \
+		cd recut; a=$$((0$$old)); b=$$((0$$new ^ a)); added=$$((b & -b)); \
+		wrong=$$(printf 'x%06x' "$$((a ^ (a & -a) ^ added))"); \
+		rc=0; timeout -k 2 15 ../../run --continued "$$wrong" "$$after" "$$new" 2>denial || rc=$$?; \
+		test "$$rc" = 1; cat denial; grep -Fq '!seen[' denial; \
+		off=0; while test "$$added" -gt 1; do added=$$((added / 2)); off=$$((off + 96)); done; \
+		printf '\377' | dd of="job/map-$$map-offset-$$off.tile" bs=1 seek=35 conv=notrunc status=none; \
+		rc=0; timeout -k 2 15 ../../run --continued "$$old" "$$after" "$$new" 2>denial || rc=$$?; \
+		test "$$rc" = 1; cat denial; grep -Fq 'memcmp(words' denial; \
+		printf '{"trial":"%s","signed_replay":true,"wrong_predecessor_denied":true,"damaged_tile_denied":true}\n' "$$trial"; \
+	); done
+
 .PHONY: qualification-cm5-native-sparse-replay
 qualification-cm5-native-sparse-replay:
 	@set -eu; work=$$(mktemp -d); trap 'rm -rf -- "$$work"' EXIT; \
