@@ -847,9 +847,40 @@ build-cm5-pool:
 	spirv-as --target-env vulkan1.1 tools/cm5-pool/affine.spvasm -o "$(CM5_SHADER)"
 	spirv-val --target-env vulkan1.1 "$(CM5_SHADER)"
 
+.PHONY: test-cm5-mpi-output
+test-cm5-mpi-output: export LP_NUM_THREADS := 1
+test-cm5-mpi-output: export OMP_DYNAMIC := FALSE
+test-cm5-mpi-output: build-cm5-pool
+	$(CM5_CC) -std=c11 -O2 -Wall -Wextra -Werror -fopenmp $(CM5_CFLAGS) \
+		tools/cm5-pool/pool.c $(CM5_RUNTIME) tools/cm5-pool/test_mpi_output.c $(CM5_LIBS) -o "$(CM5_BIN)-output"
+	@set -eu; dir=$$(mktemp -d "$(CM5_LAB)/publication.XXXXXXXX"); \
+	truncate -s 1572840 "$$dir/zero"; \
+	unset CM5_USE_SHADER CM5_DENY_LAST; \
+	for stage in cpu compute; do \
+		if test "$$stage" = compute; then export CM5_USE_SHADER=1; fi; \
+		for action in publish deny; do \
+			if test "$$action" = deny; then export CM5_DENY_LAST=1; else unset CM5_DENY_LAST; fi; \
+			rc=0; log="$$dir/$$stage-$$action.log"; \
+			export CM5_OUTPUT_FILE="$$dir/$$stage-$$action.bin"; \
+			cp "$$dir/zero" "$$CM5_OUTPUT_FILE"; \
+			$(CM5_RUN) -n 6 "$(CM5_BIN)-output" software "$(CM5_SHADER)" >"$$log" 2>&1 || rc=$$?; \
+			echo "$$rc" >"$$log.rc"; \
+			if test "$$action" = deny; then \
+				test "$$rc" = 2; grep -Fxq 'denied final verified tile 24' "$$log"; \
+				grep -Fq 'pool rejected invalid tile' "$$log"; \
+				if grep -Eq '"map":|published' "$$log"; then exit 1; fi; \
+				cmp "$$dir/zero" "$$CM5_OUTPUT_FILE"; \
+			else \
+				test "$$rc" = 0; grep -Fxq 'published 393210 words after 24 checks' "$$log"; \
+				grep -Fq '"cpu_workers":24,"status":0' "$$log"; \
+			fi; \
+			printf '{"stage":"%s","publication":"%s","passed":true}\n' "$$stage" "$$action"; \
+		done; \
+	done
+
 qualification-cm5-pool: export LP_NUM_THREADS := 1
 qualification-cm5-pool: export OMP_DYNAMIC := FALSE
-qualification-cm5-pool: build-cm5-pool
+qualification-cm5-pool: test-cm5-mpi-output
 	$(CM5_CC) -std=c11 -O2 -Wall -Wextra -Werror -fopenmp $(CM5_CFLAGS) \
 		tools/cm5-pool/pool.c $(CM5_RUNTIME) tools/cm5-pool/stencil.c $(CM5_LIBS) -o "$(CM5_BIN)-cpu"
 	@set -eu; dir="$(CM5_LAB)"; rc=0; log="$$dir/no-probe.log"; \

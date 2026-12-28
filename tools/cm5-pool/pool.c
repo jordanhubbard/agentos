@@ -77,6 +77,11 @@ static void schedule(const uint32_t control[3], const uint32_t *input,
                      uint32_t *output) {
   struct work_queue q;
   partition(&q, generation, control[0]);
+  // Keep the caller's array intact even if the final receipt is rejected.
+  // Verify the same private bytes that will be published on success.
+  size_t bytes = control[0] * sizeof(*output);
+  uint32_t *staged = malloc(bytes);
+  REQUIRE(staged);
   struct slot *slots = q.slots;
   struct child local = {0};
   while (q.done < q.tiles) {
@@ -121,16 +126,16 @@ static void schedule(const uint32_t control[3], const uint32_t *input,
     }
     struct slot *s = &slots[rank];
     if (!status) {
-      static uint32_t remote[POOL_MAX_CHUNK];
+      uint32_t *tile = staged + s->h[OFFSET];
       if (rank)
-        receive(remote, s->h[LENGTH], rank, RESULT);
-      const uint32_t *tile = rank ? remote : local.page->data;
+        receive(tile, s->h[LENGTH], rank, RESULT);
+      else
+        memcpy(tile, local.page->data, s->h[LENGTH] * sizeof(*tile));
       if (!pool_verify(control[1], input, s->h[OFFSET], tile, s->h[LENGTH])) {
         fprintf(stderr, "invalid result rank %d map %u offset %u attempt %u\n",
                 rank, generation, s->h[OFFSET], s->h[ATTEMPT]);
         stop("invalid tile");
       }
-      memcpy(output + s->h[OFFSET], tile, s->h[LENGTH] * sizeof(*tile));
     } else {
       fprintf(stderr, "map %u offset %u rank %d exit %d attempt %u\n",
               generation, s->h[OFFSET], rank, status, s->h[ATTEMPT]);
@@ -145,6 +150,8 @@ static void schedule(const uint32_t control[3], const uint32_t *input,
   uint32_t finish[HEADER_WORDS] = {generation};
   for (int i = 1; i < POOL_NODES; ++i)
     MPI_Send(finish, HEADER_WORDS, MPI_UINT32_T, i, REQUEST, group);
+  memcpy(output, staged, bytes);
+  free(staged);
   printf("{\"map\":%u,\"tiles\":%u,\"retries\":%u,\"completed\":[", generation,
          q.tiles, q.tail - q.tiles);
   for (int i = 0; i < POOL_NODES; i++)

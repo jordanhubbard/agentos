@@ -524,6 +524,14 @@ a disposable slot credential. The guest kernel retains access to that key.
 TLS membership conveys no seL4 capability. Native compute admission and
 accelerator isolation remain outside this test.
 
+Hosted coordinators verify a full map in private storage before copying
+it to the caller. [MPI rank zero](docs/qualification/dec28/cm5-mpi-output/)
+trusts the MPI group and checks both local and remote tiles.
+The [TLS coordinator](docs/qualification/dec28/cm5-publication/) also
+rechecks contributor authority before publication. A rejected map leaves
+the caller's array untouched. The final copy requires exclusive access
+and can be interrupted by a crash.
+
 The [TLS coordinator](docs/qualification/dec26/cm5-members/) requires
 one DNS role per leaf and a different public key per role. It keeps each
 successful enrollment across socket loss. A checkpointed job publishes

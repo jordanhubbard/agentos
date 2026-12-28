@@ -1,0 +1,9 @@
+#516. Before changing MPI publication, reproduce partial output after
+the coordinator rejects the last verified tile. Six real MPICH ranks
+on one host, CPU and Mesa software Vulkan, maximum 393210 words. Check
+all bytes via a shared file after process exit. Require exactly 24 tile
+verifications, intentional last rejection, abort status 2, no successful
+map report and unchanged output on rejection. Controls must publish
+all words correctly. Repeat the full MPI qualification including retry,
+malformed completions and worker loss. Run host regressions. No native
+device, distributed trust or crash-atomic publication claim.

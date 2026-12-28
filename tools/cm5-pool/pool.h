@@ -17,6 +17,8 @@ uint32_t pool_shader_probe(uint32_t lane, uint32_t *word);
 // Keep input immutable and disjoint from output until pool_map returns.
 // Separate arrays, 24..393210 words. A signaled tile may be retried once
 // on another worker. Both stages must be deterministic and side-effect free.
+// Hosted MPI and TLS stage a full map before copying verified output.
+// Give the caller exclusive access until return. The copy is not atomic.
 enum pool_stage { CPU_ONLY, CPU_THEN_COMPUTE };
 // Hosted coordinator callback. Validate the complete candidate tile against
 // the original map input (possibly NULL) or trusted reference state.

@@ -59,9 +59,14 @@ Policy denial before publication terminates the job without copying
 the staged map into the caller array. The final copy is synchronous.
 It cannot protect concurrent readers, survive process loss atomically
 or recall output after a later policy change. Prior verified tiles may
-remain on disk. MPI rank zero checks local and remote results before
-copying individual tiles. Discard partial MPI output on failure. The
-examples retain whole-map checks to catch assembly errors. See the
+remain on disk.
+
+MPI rank zero also reserves four bytes per output word. It receives
+remote results and snapshots local child results into private storage,
+checks those bytes and copies the whole map only after all tiles pass.
+The same final-copy limitations apply. MPI assumes a trusted group and
+does not provide the TLS membership checks. The examples retain
+whole-map checks to catch assembly errors. See the
 [corruption experiments](../../docs/qualification/dec26/cm5-verify/).
 
 ## Architectural boundary
@@ -171,6 +176,12 @@ under a timeout. Missing ranks, co-located hardware ranks and a corrupted
 output must fail. A separate check-inject executable delays or kills
 compute children and corrupts a completion header. A timeout is never
 a passing denial. Keep fault injection out of hardware measurements.
+
+Run `make test-cm5-mpi-output` to isolate the
+[publication test](../../docs/qualification/dec28/cm5-mpi-output/).
+It uses a shared output file so the harness can check the complete
+array after MPI aborts. Each CPU and software Vulkan pair includes
+successful publication and a verifier rejecting the final tile.
 
 ## Independent workers over mutual TLS
 
