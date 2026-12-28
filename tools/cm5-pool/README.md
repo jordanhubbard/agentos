@@ -300,13 +300,12 @@ Run `make test-cm5-deadlines` for the
 [stopped process tests](../../docs/qualification/dec26/cm5-deadlines/).
 
 [Workers recheck credentials and policy on finish](../../docs/qualification/dec28/cm5-finish/)
-before a gateway can send the board its end command. The coordinator
-does not await a finish acknowledgement. A verified result cannot
+before a gateway can send the board its end command. Protocol versions
+1 through 3 do not await a finish acknowledgement. A verified result cannot
 establish that a board shut down. Check worker exits and board logs
 independently, and fence an unconfirmed board before reuse.
 
-Workers exit after
-120 seconds without a request. Optional local checkpoints support manual
+Workers exit after 120 seconds without a request. Optional local checkpoints support manual
 restart. A partition can leave the old computation running. Use only
 pure tasks, never writes to shared external resources.
 
@@ -368,10 +367,39 @@ Roll out supporting binaries before enabling this profile. Workers and
 coordinator use version 2 in their hello and welcome. Mixed profiles fail.
 The default version 1 remains available with CM5_CRL unset.
 
+### Optional finish confirmation
+
+To [collect finish acknowledgements](../../docs/qualification/dec28/cm5-confirm/),
+enable map-boundary distribution below and set `CM5_FINISH_ACK=1`
+on **every** participant before starting a fresh job. This selects
+wire version 4. Mixed versions fail admission. Rebuild and re-pin
+participants together. Use fresh checkpoint directories. The roster
+names are `members.crl.v4`, `members.external.v4` and `members.quorum.v4`
+for local, external and quorum profiles respectively. Prior job
+directories retain their original protocol. To roll back, unset the
+option everywhere and restore the corresponding binaries and job state.
+Never rename a roster to convert it.
+
+The final JSON preserves computation `status` and adds two integer
+bit masks. Bit 0 represents slot zero. A value of 63 for
+`finish_confirmed` means all six workers acknowledged the final request.
+`finish_unconfirmed` identifies every remaining slot. After successful
+computation any missing confirmation yields process exit 3. An earlier
+failure can exit without a report. Treat missing evidence as unknown.
+Keep verified output separate from the decision to reuse a worker.
+
+The coordinator allows 30 seconds total for final exchanges, including
+credential refresh. It cannot preempt a blocked local policy read.
+Hosted workers acknowledge after leaving the tile loop. A signed Ethernet
+gateway waits for its board's end reply. A parked board that refuses
+finish remains unconfirmed. A lost reply may follow a successful end.
+Do not infer power state, erasure, or fencing from an acknowledgement.
+
 ### Optional map-boundary distribution
 
 Set `CM5_CRL_SYNC=1` **and** `CM5_CRL` on the coordinator and every
-worker to select protocol version 3. Rebuild and re-pin all executables
+worker to select protocol version 3 with finish confirmation unset.
+Rebuild and re-pin all executables
 and start a new job. Provision a trusted local list on each participant
 before startup. Keep every local list current and unexpired. The worker
 never overwrites that file. Use the update procedure above on the

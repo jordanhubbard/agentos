@@ -27,7 +27,7 @@ static char sock[N][108], port[8];
 static const char *keys;
 static int loss, unacked, requests, padding, wrong, child_fault;
 static int silent_replay;
-static int finish_probe, withdraw;
+static int finish_probe, withdraw, confirm;
 static unsigned restored, cut_map = 1, cut_after = 1, prior_map;
 // The queue compacts pending ranges in ascending offset order. A slot
 // with no range in the partial map starts on the next complete map.
@@ -405,6 +405,12 @@ static void verify(void) {
   TEST(matches("root.log", "joined ") == N);
   TEST(matches("root.log", "\"verified\":true") == AOS_LINK_MAPS);
   TEST(matches("root.log", "\"maps\":6,\"status\":0") == 1);
+  if (confirm) {
+    const char *report = withdraw
+        ? "\"finish_confirmed\":62,\"finish_unconfirmed\":1}"
+        : "\"finish_confirmed\":63,\"finish_unconfirmed\":0}";
+    TEST(matches("root.log", report) == 1);
+  }
   TEST(matches("root.log", "lost ") == (unsigned)loss);
   if (finish_probe)
     TEST(matches("root.log", "CM5_POLICY ready ") == AOS_LINK_MAPS);
@@ -594,8 +600,9 @@ static long long monotonic_ms(void) {
 }
 static void select_case(const char *name) {
 #ifdef CM5_AUTH
-  withdraw = !strcmp(name, "finish-denied");
-  finish_probe = withdraw || !strcmp(name, "finish-current");
+  confirm = !strcmp(name, "confirm-denied") || !strcmp(name, "confirm-current");
+  withdraw = !strcmp(name, "finish-denied") || !strcmp(name, "confirm-denied");
+  finish_probe = confirm || withdraw || !strcmp(name, "finish-current");
   unacked = !strcmp(name, "unacked");
   requests = !strcmp(name, "requests");
 #ifdef CM5_RANGE_PROBE
@@ -923,6 +930,9 @@ int main(int argc, char **argv) {
   unsetenv("CM5_CHECKPOINT_JOB");
   unsetenv("CM5_CRL_STATE");
   unsetenv("CM5_CRL_SYNC");
+  unsetenv("CM5_FINISH_ACK");
+  if (confirm)
+    TEST(!setenv("CM5_FINISH_ACK", "1", 1));
   unsetenv("CM5_WORKER_PERMIT_DIR");
   if (worker_grants || finish_probe)
     TEST(!setenv("CM5_CRL_SYNC", "1", 1));
@@ -1159,16 +1169,25 @@ int main(int argc, char **argv) {
   verify_limits(1);
   return 0;
 #endif
-  expect(&root, 0);
+  if (!confirm)
+    expect(&root, 0);
   long long end = monotonic_ms();
   if (finish_probe) {
     int status;
     TEST(waitpid(worker[0], &status, WUNTRACED) == worker[0] &&
          WIFSTOPPED(status) && WSTOPSIG(status) == SIGSTOP);
     TEST(matches("worker-0.log", "gateway paused before finish after map 6") == 1);
+    if (confirm)
+      TEST(matches("root.log", "\"verified\":true") == AOS_LINK_MAPS &&
+           !matches("root.log", "finish_confirmed") &&
+           waitpid(root, &status, WNOHANG) == 0);
     if (withdraw)
       TEST(!rename("withdraw.der", "local.der"));
     TEST(!kill(worker[0], SIGCONT));
+    if (confirm) {
+      expect(&root, withdraw ? 3 : 0);
+      end = monotonic_ms();
+    }
   }
   for (int i = 0; i < N; i++)
     if (worker[i])

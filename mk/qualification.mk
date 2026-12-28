@@ -1216,7 +1216,8 @@ $(CM5_NET_TESTS): build-cm5-network
 				*) exit 1;; esac; \
 			timeout -k 10 240 cargo test -p xtask --lib -- --exact --ignored --nocapture "cmd_test::qualification::quorum::cm5::$$probe" >"$$CM5_TEST_LAB/quorum.log" 2>&1 || { cat "$$CM5_TEST_LAB/quorum.log"; exit 1; }; \
 			cat "$$CM5_TEST_LAB/quorum.log"; grep -Fq "test result: ok. 1 passed; 0 failed" "$$CM5_TEST_LAB/quorum.log"; \
-		else timeout -k 5 165 ./test-network ./pool-net-inject ./affine.spv "$$keys" revoke; fi; \
+		else timeout -k 5 100 ./test-network ./pool-net-inject ./affine.spv "$$keys" confirm; \
+		     timeout -k 5 165 ./test-network ./pool-net-inject ./affine.spv "$$keys" revoke; fi; \
 	elif test "$@" = test-cm5-expiry; then \
 		dir="$$keys/worker-0"; for mode in crl-expiry expiry paused-expiry acceptance-expiry publication-expiry restore-expiry issuer-expiry; do \
 			end=$$(date -u -d '+7 seconds' +%s); \
@@ -2415,6 +2416,31 @@ qualification-cm5-board-finish-replay:
 		test "$$rc" = 1; grep -F "$$reason" failure; mv saved "$$file"; \
 	done
 
+.PHONY: qualification-cm5-confirm-replay
+qualification-cm5-confirm-replay:
+	@set -eu; work=$$(mktemp -d); trap 'rm -rf -- "$$work"' EXIT; \
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror $(CM5_REPLAY_FLAGS) -DCM5_ETHERNET -DCM5_AUTH \
+		-DCM5_RANGE_PROBE -idirafter kernel/agentos-root-task/include \
+		tools/cm5-pool/test_native_pool.c -lcrypto -o "$$work/run"; \
+	tar -xzf docs/qualification/dec28/cm5-confirm/boards.tar.gz -C "$$work"; \
+	cd "$$work"; cmp confirm-current/cert.pem confirm-denied/cert.pem; \
+	cmp confirm-current/ca.pem confirm-denied/ca.pem; \
+	for mode in confirm-current confirm-denied; do ( \
+		cd "$$mode"; rc=0; \
+		openssl verify -no_check_time -verify_hostname coordinator.cm5 -CAfile ca.pem \
+			-crl_check -CRLfile local.der cert.pem >verdict 2>&1 || rc=$$?; \
+		if test "$$mode" = confirm-current; then test "$$rc" = 0; \
+		else test "$$rc" = 2; grep -Fq 'error 23 at 0 depth lookup: certificate revoked' verdict; fi; \
+		timeout -k 2 15 ../run --verify "$$mode"; tail -1 root.log; \
+	); done; \
+	cd confirm-denied; sed -i 's/"finish_confirmed":62,"finish_unconfirmed":1/"finish_confirmed":63,"finish_unconfirmed":0/' root.log; \
+	rc=0; timeout -k 2 15 ../run --verify confirm-denied 2>failure || rc=$$?; \
+	test "$$rc" = 1; grep -F 'matches("root.log", report)' failure
+
+.PHONY: qualification-cm5-confirm
+qualification-cm5-confirm:
+	$(MAKE) qualification-cm5-native-auth cm5_native_modes="confirm-current confirm-denied"
+
 .PHONY: qualification-cm5-board-finish
 qualification-cm5-board-finish:
 	$(MAKE) qualification-cm5-native-auth cm5_native_modes="finish-current finish-denied"
@@ -2448,7 +2474,7 @@ test-cm5-native-pool:
 	@mkdir -p "$(CM5_NATIVE_OUT)"
 	$(CC) -std=c11 -O2 -Wall -Wextra -Werror $(if $(CM5_ETHERNET),-DCM5_ETHERNET) $(if $(CM5_AUTH),-DCM5_AUTH) -idirafter kernel/agentos-root-task/include -DCM5_GATEWAY $(cm5_restart_flags) \
 		$(if $(CM5_NATIVE_QUORUM),,-DCM5_GATEWAY_DIAGNOSTIC) \
-		$(if $(filter finish-current finish-denied,$(cm5_native_modes)),-DCM5_FINISH_PROBE) \
+		$(if $(filter finish-% confirm-%,$(cm5_native_modes)),-DCM5_FINISH_PROBE) \
 		tools/cm5-pool/network.c tools/cm5-pool/checkpoint.c tools/cm5-pool/stencil.c \
 		-lssl -lcrypto -o "$(CM5_NATIVE_OUT)/gateway"
 	@if test -n "$(cm5_limit_flags)"; then \
@@ -2481,7 +2507,7 @@ test-cm5-native-pool:
 		  openssl ca -config ca.cnf -gencrl -out list.pem; \
 		  openssl crl -in list.pem -outform DER -out live.der; \
 		  openssl crl -in live.der -inform DER -noout -verify -CAfile ca.pem -crlnumber -nextupdate; \
-		  if test -n "$(filter finish-denied,$(cm5_native_modes))"; then \
+		  if test -n "$(filter finish-denied confirm-denied,$(cm5_native_modes))"; then \
 		    openssl ca -config ca.cnf -revoke coordinator/cert.pem; \
 		    openssl ca -config ca.cnf -gencrl -out withdrawn.pem; \
 		    openssl crl -in withdrawn.pem -outform DER -out withdraw.der; \
@@ -2506,9 +2532,9 @@ test-cm5-native-pool:
 	for mode in $(cm5_native_modes); do \
 		image="$(CM5_NATIVE_BOARD)"; test "$$mode" != wrong || image="$(CM5_WRONG_BOARD)"; \
 		mkdir -p "$$mode"; printf '{"case":"%s","passed":false}\n' "$$mode" >"$$mode/result.json"; \
-		case "$$mode" in finish-*) cp "$$keys/live.der" "$$mode/local.der"; \
+		case "$$mode" in finish-*|confirm-*) cp "$$keys/live.der" "$$mode/local.der"; \
 			cp "$$keys/ca.pem" "$$keys/coordinator/cert.pem" "$$mode/";; esac; \
-		if test "$$mode" = finish-denied; then cp "$$keys/withdraw.der" "$$mode/"; fi; \
+		case "$$mode" in finish-denied|confirm-denied) cp "$$keys/withdraw.der" "$$mode/";; esac; \
 		(cd "$$mode"; ../run "$$keys" "$$image" "$$mode" >result.tmp; mv result.tmp result.json; cat result.json); \
 	done; sha256sum -c images.sha256; \
 	for mode in $(cm5_native_modes); do \

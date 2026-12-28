@@ -25,6 +25,7 @@ void checkpoint_id(char text[JOB_TEXT_SIZE], const struct member_roster *roster)
 // CM5_CRL_STATE selects a separate locked policy directory for signed
 // jobs. Retain it independently when restoring the checkpoint directory.
 // CM5_CRL_SYNC selects a distinct v3 roster for each signed job mode.
+// CM5_FINISH_ACK additionally requires synchronization and v4 enrollment.
 // Protocol changes require fresh enrollment, never an in-place restart.
 bool checkpoint_open(const char *path, struct member_roster *roster,
                      const struct crl_revision *revision);

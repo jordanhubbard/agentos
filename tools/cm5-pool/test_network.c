@@ -67,6 +67,15 @@ static unsigned launch(const char *label, const char *id, const char *slot,
     unsetenv("CM5_SUPERVISOR_FAULT");
     unsetenv("CM5_CRL");
     unsetenv("CM5_CRL_SYNC");
+    unsetenv("CM5_FINISH_ACK");
+    if (!strncmp(scenario, "crl-sync-confirm-", 17) &&
+        !(slot && !strcmp(scenario, "crl-sync-confirm-mixed")))
+      ASSERT(!setenv("CM5_FINISH_ACK", "1", 1));
+    if ((!strncmp(scenario, "crl-sync-confirm-", 17) &&
+         strcmp(scenario, "crl-sync-confirm-damage") &&
+         strcmp(scenario, "crl-sync-confirm-stall")) ||
+        !strcmp(scenario, "crl-sync-downgrade"))
+      bin = "./pool-net";
     unsetenv("CM5_CRL_STATE");
     unsetenv("CM5_STOP_STAGED");
     unsetenv("CM5_STOP_PUBLISHED");
@@ -927,7 +936,8 @@ int main(int argc, char **argv) {
            !strcmp(argv[4], "crl-expiry") ||
            !strcmp(argv[4], "acceptance-expiry") || !strcmp(argv[4], "issuer-expiry") ||
            !strcmp(argv[4], "restore-expiry") || !strcmp(argv[4], "publication-expiry") ||
-           !strcmp(argv[4], "revoke") || !strcmp(argv[4], "members") ||
+           !strcmp(argv[4], "revoke") || !strcmp(argv[4], "confirm") ||
+           !strcmp(argv[4], "members") ||
            !strcmp(argv[4], "same-boot") || !strcmp(argv[4], "deadlines") ||
            !strcmp(argv[4], "buffers") || !strcmp(argv[4], "jobs") ||
            !strcmp(argv[4], "requests") ||
@@ -1031,6 +1041,11 @@ int main(int argc, char **argv) {
       ASSERT(!mkdir(checkpoint, 0700));
       run(cases[i], 0, 0);
     }
+    return 0;
+  }
+  if (argc == 5 && !strcmp(argv[4], "confirm")) {
+    bin = argv[1];
+    test_confirm();
     return 0;
   }
   if (argc == 5 && !strcmp(argv[4], "revoke")) {
