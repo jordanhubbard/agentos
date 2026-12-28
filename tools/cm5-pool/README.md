@@ -1122,6 +1122,12 @@ The test uses two KVM guests with identical disposable worker credentials
 and restricted user networking. Only the winner may contact the pool
 coordinator. Never reuse the test identity or distribute the initramfs.
 
+Use `make GUEST_OS=none qualification-cm5-worker-fleet` to run the
+CPU stencil with three AArch64 and three x86-64 Linux workers. Each
+guest uses its own certificate and consumes its own start grant.
+Follow the [mixed worker setup](../../docs/qualification/dec28/cm5-worker-fleet/)
+for the ARM dependencies, versions and topology.
+
 ## One start per issuer epoch on Linux
 
 Use this optional profile when trusted coordinators with independent

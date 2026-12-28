@@ -582,6 +582,13 @@ The losing guest must see an already consumed grant before any
 coordinator traffic. The winning guest supplies one slot in a six-worker
 CPU job. All machines and voters in this regression share a host.
 
+The [mixed worker run](docs/qualification/dec28/cm5-worker-fleet/)
+gives each of the six slots its own Linux kernel, worker certificate
+and scoped start grant. The host coordinator pins the AArch64 and
+x86-64 worker binaries by slot and checks one distributed stencil
+against a serial reference. Jobs exchange tiles over TLS. Each worker
+keeps its own address space and executes its native instruction set.
+
 The [mixed Vulkan experiment](docs/qualification/dec26/cm5-sel4-vulkan/)
 uses a one-vCPU Linux guest as one of six workers. Mesa executes the
 shader on its CPU. Each VM logs its own tile ranges and attempts. A

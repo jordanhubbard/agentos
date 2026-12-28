@@ -3581,6 +3581,13 @@ the lab administrator. This tests cooperative admission across separate
 kernel instances. It provides no evidence of hostile guest containment
 or physical device isolation.
 
+The [six-guest variant](qualification/dec28/cm5-worker-fleet/) adds
+the ARM cross toolchain, sysroot, native ARM etcd client and QEMU TCG
+to those dependencies. ARM certificate checks rely on a timestamp
+supplied by the trusted initramfs builder. Binary pins rely on
+cooperative worker reporting. A hostile guest can lie about its
+binary or copy credentials. The single host can inspect every key.
+
 The [native start test](qualification/dec27/cm5-native-permit/) also
 trusts the Linux launcher, its coordinator executable, private working
 directory and local logs. Only the coordinator receives the grant
