@@ -2037,6 +2037,43 @@ qualification-cm5-native-quorum-replay:
 qualification-cm5-native-quorum:
 	$(MAKE) qualification-cm5-native-auth CM5_NATIVE_QUORUM=1
 
+.PHONY: qualification-cm5-native-limits
+qualification-cm5-native-limits:
+	$(MAKE) qualification-cm5-native-auth CM5_NATIVE_QUORUM=limits
+
+cm5_limit_flags = $(if $(filter limits,$(CM5_NATIVE_QUORUM)),-DCM5_NATIVE_LIMIT_TEST)
+
+.PHONY: qualification-cm5-native-limits-replay
+qualification-cm5-native-limits-replay:
+	@set -eu; work=$$(mktemp -d); trap 'rm -rf -- "$$work"' EXIT; \
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror $(CM5_REPLAY_FLAGS) \
+		-DCM5_ETHERNET -DCM5_AUTH -DCM5_RANGE_PROBE -DCM5_NATIVE_LIMIT_TEST \
+		-idirafter kernel/agentos-root-task/include tools/cm5-pool/test_native_pool.c \
+		-lcrypto -o "$$work/run"; \
+	evidence=docs/qualification/dec28/cm5-native-limits; \
+	mkdir "$$work/control"; tar -xzf "$$evidence/quorum.tar.gz" -C "$$work/control"; \
+	(cd "$$work/control"; timeout -k 2 15 ../run --verify-bound normal); \
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror $(CM5_REPLAY_FLAGS) \
+		-DCM5_ETHERNET -DCM5_AUTH -DCM5_RANGE_PROBE -DCM5_NATIVE_RESTART_TEST \
+		-idirafter kernel/agentos-root-task/include tools/cm5-pool/test_native_pool.c \
+		-lcrypto -o "$$work/restart"; \
+	mkdir "$$work/resume"; tar -xzf "$$evidence/resume.tar.gz" -C "$$work/resume"; \
+	(cd "$$work/resume"; CM5_RESTART_MAP=1 CM5_RESTART_AFTER=1 timeout -k 2 15 ../restart --resumed x000010); \
+	tar -xzf "$$evidence/limits.tar.gz" -C "$$work"; \
+	cd "$$work"; timeout -k 2 15 ./run --verify-limits; \
+	for fault in epoch policy reason trailing; do \
+		file=worker-2.log; test "$$fault" != trailing || file=link-2.pcap; \
+		cp "$$file" original; reason=expected; \
+		case $$fault in \
+			epoch) sed 's/11111111/22222222/' original >"$$file";; \
+			policy) sed 's/applied 1 1 2/applied 1 1 3/' original >"$$file";; \
+			reason) sed 's/workload range/workload input/' original >"$$file";; \
+			trailing) printf X >>"$$file"; reason='fgetc(f) == EOF';; \
+		esac; rc=0; timeout -k 2 15 ./run --verify-limits 2>denial || rc=$$?; \
+		test "$$rc" = 1; grep -F "$$reason" denial; echo "rejected $$fault"; \
+		mv original "$$file"; \
+	done; timeout -k 2 15 ./run --verify-limits
+
 .PHONY: qualification-cm5-native-restart
 qualification-cm5-native-restart:
 	$(MAKE) qualification-cm5-native-auth CM5_NATIVE_QUORUM=restart
@@ -2160,8 +2197,16 @@ test-cm5-native-pool:
 		$(if $(CM5_NATIVE_QUORUM),,-DCM5_GATEWAY_DIAGNOSTIC) \
 		tools/cm5-pool/network.c tools/cm5-pool/checkpoint.c tools/cm5-pool/stencil.c \
 		-lssl -lcrypto -o "$(CM5_NATIVE_OUT)/gateway"
+	@if test -n "$(cm5_limit_flags)"; then \
+		set -e; $(CC) -std=c11 -O2 -Wall -Wextra -Werror -DCM5_ETHERNET -DCM5_AUTH \
+			-idirafter kernel/agentos-root-task/include -DCM5_GATEWAY -DCM5_TEST_FLEET_LIMITS \
+			tools/cm5-pool/network.c tools/cm5-pool/checkpoint.c tools/cm5-pool/stencil.c \
+			-lssl -lcrypto -o "$(CM5_NATIVE_OUT)/limit-coordinator"; \
+		cd "$(CM5_NATIVE_OUT)"; digest=$$(sha256sum gateway); \
+		for slot in 0 1 2 3 4 5; do echo "$${digest%% *}"; done >worker-pins; \
+	fi
 	$(CC) -std=c11 -O2 -Wall -Wextra -Werror $(if $(CM5_ETHERNET),-DCM5_ETHERNET) -idirafter kernel/agentos-root-task/include \
-		$(if $(CM5_NET_PROBE),-DCM5_NET_PROBE=$(CM5_NET_PROBE)) $(if $(CM5_AUTH),-DCM5_AUTH -DCM5_RANGE_PROBE) $(cm5_restart_flags) tools/cm5-pool/test_native_pool.c $(if $(CM5_AUTH),-lcrypto) -o "$(CM5_NATIVE_OUT)/run"
+		$(if $(CM5_NET_PROBE),-DCM5_NET_PROBE=$(CM5_NET_PROBE)) $(if $(CM5_AUTH),-DCM5_AUTH -DCM5_RANGE_PROBE) $(cm5_restart_flags) $(cm5_limit_flags) tools/cm5-pool/test_native_pool.c $(if $(CM5_AUTH),-lcrypto) -o "$(CM5_NATIVE_OUT)/run"
 	@set -eu; cd "$(CM5_NATIVE_OUT)"; umask 077; keys=$$(mktemp -d /tmp/cm5-native.XXXXXXXX); \
 	trap 'rm -rf -- "$$keys"' EXIT; \
 	openssl req -x509 -newkey ed25519 -nodes -days 1 -subj /CN=pool-test \
@@ -2184,11 +2229,11 @@ test-cm5-native-pool:
 		  openssl crl -in live.der -inform DER -noout -verify -CAfile ca.pem -crlnumber -nextupdate; \
 		); export CM5_CRL="$$keys/live.der"; \
 	fi; \
-	sha256sum gateway run "$(CM5_NATIVE_BOARD)/loader.elf" "$(CM5_NATIVE_BOARD)/agentos.img" >images.sha256; \
+	sha256sum gateway run $(if $(cm5_limit_flags),limit-coordinator worker-pins) "$(CM5_NATIVE_BOARD)/loader.elf" "$(CM5_NATIVE_BOARD)/agentos.img" >images.sha256; \
 	if test -n "$(CM5_NATIVE_QUORUM)"; then \
 		test -n "$(CM5_AUTH)"; export CM5_KEYS="$$keys" CM5_TEST_LAB="$$PWD" CM5_TEST_BOARD="$(CM5_NATIVE_BOARD)"; \
 		export CM5_TEST_CTL=$$(command -v etcdctl); \
-		(cd "$(CURDIR)"; timeout -k 10 $(if $(cm5_restart_flags),540,300) cargo test -p xtask --lib -- --exact --ignored --nocapture cmd_test::qualification::quorum::cm5::native_$(if $(cm5_restart_flags),restart,start)) >quorum.log 2>&1 || { cat quorum.log; exit 1; }; \
+		(cd "$(CURDIR)"; timeout -k 10 $(if $(cm5_restart_flags),540,300) cargo test -p xtask --lib -- --exact --ignored --nocapture cmd_test::qualification::quorum::cm5::native_$(if $(cm5_restart_flags),restart,$(if $(cm5_limit_flags),limits,start))) >quorum.log 2>&1 || { cat quorum.log; exit 1; }; \
 		cat quorum.log; grep -Fq "test result: ok. 1 passed; 0 failed" quorum.log; \
 		sha256sum -c images.sha256; exit 0; \
 	fi; \

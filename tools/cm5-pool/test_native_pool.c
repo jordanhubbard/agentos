@@ -258,6 +258,55 @@ static void verify_before_overlap(void) {
 }
 #endif
 
+#ifdef CM5_NATIVE_LIMIT_TEST
+static void limit_line(FILE *f, const char *expected) {
+  char *line = NULL;
+  size_t size = 0;
+  ssize_t n = getline(&line, &size, f);
+  TEST(n > 0 && (size_t)n == strlen(expected) + 1 &&
+       line[n - 1] == '\n' && !memcmp(line, expected, n - 1));
+  free(line);
+}
+
+static void verify_limits(void) {
+  const char *denial[N] = {
+      "rejected policy outside workload map 7",
+      "rejected request workload range", "rejected request workload range",
+      "rejected request workload profile", "rejected request workload profile",
+      "rejected request workload input"};
+  const char epoch[] = "{\"started_epoch\":\"11111111111111111111111111111111\"}";
+  TEST(matches("root.log", epoch) == 1 &&
+       matches("root.log", "CM5_POLICY ready 1 1 6") == 1 &&
+       matches("root.log", "CM5_POLICY") == 1 &&
+       matches("root.log", "CM5_LIMIT denied ") == N &&
+       !matches("root.log", "\"map\":"));
+  for (unsigned i = 0; i < N; ++i) {
+    char log[32], serial[32], line[64];
+    snprintf(log, sizeof(log), "worker-%u.log", i);
+    snprintf(serial, sizeof(serial), "board-%u.log", i);
+    snprintf(line, sizeof(line), "CM5_LIMIT denied %u", i);
+    TEST(matches("root.log", line) == 1);
+    snprintf(line, sizeof(line), "CM5_POLICY applied 1 1 %u", i);
+    FILE *worker_log = fopen(log, "r");
+    TEST(worker_log);
+    limit_line(worker_log, "CM5_STATE restored local 1 received 1");
+    limit_line(worker_log, epoch);
+    limit_line(worker_log, "bad reply denied");
+    limit_line(worker_log, line);
+    limit_line(worker_log, denial[i]);
+    TEST(fgetc(worker_log) == EOF && feof(worker_log) && !ferror(worker_log));
+    TEST(!fclose(worker_log));
+    TEST(matches(serial, AOS_LINK_READY) == 1 &&
+         matches(serial, AOS_LINK_DENIED) == 2 &&
+         !matches(serial, AOS_LINK_RESULT) && !matches(serial, AOS_LINK_DONE) &&
+         !matches(serial, "[child-spawn-parent] FAIL"));
+    // Only readiness challenges and their signed refusals may be present.
+    capture_close(capture_open(i), 0, 1);
+  }
+  puts("{\"boards\":6,\"rejections\":6,\"native_executions\":0,\"passed\":true}");
+}
+#endif
+
 static void verify(void) {
   build_reference();
   unsigned seen[AOS_LINK_MAPS][TILES] = {0}, retries = 0;
@@ -434,6 +483,10 @@ static void coordinator(const char *grant) {
   TEST(snprintf(ca, sizeof(ca), "%s/coordinator", keys) < (int)sizeof(ca));
   char *server[] = {"../gateway", "coordinator", "127.0.0.1", "0",
                     ca,           "software",    "-",         NULL};
+#ifdef CM5_NATIVE_LIMIT_TEST
+  TEST(grant && !setenv("CM5_WORKER_DIGESTS", "../worker-pins", 1));
+  server[0] = "../limit-coordinator";
+#endif
   if (requests)
     TEST(!setenv("CM5_TEST_HEADERS", "1", 1));
   if (grant) {
@@ -450,6 +503,7 @@ static void coordinator(const char *grant) {
     TEST(!setenv("CM5_KILL_AFTER_SAVE", map, 1));
   }
   root = start("root.log", server, -1);
+  unsetenv("CM5_WORKER_DIGESTS");
   unsetenv("CM5_KILL_AFTER_SAVE");
   unsetenv("CM5_TEST_HEADERS");
   unsetenv("CM5_CHECKPOINT");
@@ -631,6 +685,12 @@ int main(int argc, char **argv) {
   }
   if (argc == 2 && !strcmp(argv[1], "--verify-before-overlap")) {
     verify_before_overlap();
+    return 0;
+  }
+#endif
+#ifdef CM5_NATIVE_LIMIT_TEST
+  if (argc == 2 && !strcmp(argv[1], "--verify-limits")) {
+    verify_limits();
     return 0;
   }
 #endif
@@ -881,6 +941,13 @@ int main(int argc, char **argv) {
          "6}");
     return 0;
   }
+#endif
+#ifdef CM5_NATIVE_LIMIT_TEST
+  expect(&root, 2);
+  for (int i = 0; i < N; ++i)
+    expect(worker + i, 2);
+  verify_limits();
+  return 0;
 #endif
   expect(&root, 0);
   long long end = monotonic_ms();

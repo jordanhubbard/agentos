@@ -20,7 +20,8 @@ uint32_t pool_shader_probe(uint32_t lane, uint32_t *word);
 // Hosted MPI and TLS stage a full map before copying verified output.
 // Give the caller exclusive access until return. The copy is not atomic.
 enum pool_stage { CPU_ONLY, CPU_THEN_COMPUTE };
-#ifdef CM5_FLEET_SCOPE
+#if defined(CM5_FLEET_SCOPE) || (defined(CM5_GATEWAY) && !defined(CM5_GATEWAY_DIAGNOSTIC))
+#define CM5_WORKLOAD_LIMITS
 // The linked application defines the finite work authorized per session.
 // Map numbers start at one. Zero count denies a map, including policy.
 struct pool_profile {

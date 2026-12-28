@@ -704,8 +704,9 @@ adds per-boot Ed25519 identities to this final hop. The trusted launcher
 provisions each parent through a private UART and its gateway through an
 anonymous pipe. The parent authenticates the private copy of a request
 before dispatch. Each reply is bound to the same slot and transport
-number. The gateway requires a verified exchange before joining the TLS
-pool. Signatures leave synthetic inputs and results visible on the wire.
+number. The standalone diagnostic gateway requires a verified exchange
+before joining the TLS pool. Signatures leave synthetic inputs and
+results visible on the wire.
 In the [v3 native profile](docs/qualification/dec28/cm5-job-scope/)
 each Linux gateway consumes a separate one-use grant tied to its worker
 identity, coordinator certificate, job and launch epoch. The coordinator
@@ -720,6 +721,12 @@ It probes board readiness before acknowledging that policy. All six
 acknowledge the signed revocation
 policy for each map. Recovery requires fresh grants even for gateways
 with no remaining tiles. These checks run outside the seL4 boards.
+
+The [bound native gateway](docs/qualification/dec28/cm5-native-limits/)
+enforces six CPU maps of 2,303 points. It independently partitions
+each map into 23 tiles of 96 words and one of 95. Only a complete
+tile of packed three-byte inputs can reach the board through its
+work request path. The board's generic link ABI is unchanged.
 
 The [gateway loss test](docs/qualification/dec26/cm5-unacked/) cuts the
 trusted gateway after it verifies a native result and before it forwards
