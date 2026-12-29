@@ -168,14 +168,18 @@ static void revision_checksum(unsigned char sum[32],
 
 // The directory lock serializes updates. If interrupted after linking the
 // pending record, fail closed on restart until the operator restores policy.
-void checkpoint_advance(const struct crl_revision *revision) {
+bool checkpoint_advance(const struct crl_revision *revision) {
   if (!enrolled)
-    return;
+    return true;
   unsigned char sum[32];
   revision_checksum(sum, revision);
-  REQUIRE(!publish(policy_dir, staging, sum, revision, sizeof(*revision)));
-  REQUIRE(!renameat(policy_dir, staging, policy_dir, revision_name) &&
-          !fsync(policy_dir));
+  int error = publish(policy_dir, staging, sum, revision, sizeof(*revision));
+  if (!error && (renameat(policy_dir, staging, policy_dir, revision_name) ||
+                 fsync(policy_dir)))
+    error = errno ? errno : EIO;
+  if (error)
+    fprintf(stderr, "checkpoint rejected policy write errno %d\n", error);
+  return !error;
 }
 
 static void check_revision(void) {
@@ -192,8 +196,8 @@ static void check_revision(void) {
   REQUIRE(current->number >= saved.number);
   if (current->number == saved.number)
     REQUIRE(!memcmp(current->hash, saved.hash, sizeof(saved.hash)));
-  else
-    checkpoint_advance(current);
+  else if (!checkpoint_advance(current))
+    exit(2);
 }
 
 static void roster_checksum(unsigned char sum[32],
@@ -342,7 +346,8 @@ bool checkpoint_enroll(struct member_roster *roster) {
   roster_checksum(sum, roster);
   if (current) {
     enrolled = roster;
-    checkpoint_advance(current);
+    if (!checkpoint_advance(current))
+      return false;
   }
   int error = publish(dir, roster_name, sum, roster, sizeof(*roster));
   if (error)

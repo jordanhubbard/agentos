@@ -43,6 +43,9 @@ static void crl_case(const char *name, const char *initial,
   int stall = !strcmp(name, "crl-sync-confirm-stall");
   int deny_finish = finish && strcmp(update, "current");
   int accept = acceptance_test();
+  int obstruct = !strcmp(name, "crl-policy-write");
+  char live[4200], pending[4200];
+  unsigned char before[72];
   int publish = !strncmp(name, "crl-publish-", 12);
   int resume = !strcmp(name, "crl-resume") || !strcmp(name, "crl-state-resume");
   int restore = !strcmp(name, "crl-restore") || !strcmp(name, "crl-local-live");
@@ -91,6 +94,14 @@ static void crl_case(const char *name, const char *initial,
                            : "paused before map publication 1 tiles 6") == 1);
       ASSERT(matches("\"map\":") == prior && matches("\"verified\":true") == prior);
     }
+    if (obstruct) {
+      snprintf(live, sizeof(live), "%s/crl.v2", checkpoint);
+      snprintf(pending, sizeof(pending), "%s/crl.pending", checkpoint);
+      FILE *floor = fopen(live, "rb");
+      ASSERT(floor && fread(before, 1, sizeof(before), floor) == sizeof(before) &&
+             fgetc(floor) == EOF && feof(floor) && !fclose(floor));
+      ASSERT(!mkdir(pending, 0700));
+    }
     install_list(update);
     ASSERT(!kill(pid, SIGCONT));
   }
@@ -103,6 +114,18 @@ static void crl_case(const char *name, const char *initial,
     ASSERT(!clock_gettime(CLOCK_MONOTONIC, &started));
   }
   expect(server, damage || stall ? 3 : success ? 0 : 2);
+  if (obstruct) {
+    ASSERT(matches("checkpoint rejected policy write errno 17") == 1 &&
+           !matches("\"map\":") && !matches("\"verified\":"));
+    for (unsigned i = 0; i < 6; ++i)
+      expect(slots[i], 2);
+    unsigned char after[sizeof(before)];
+    FILE *floor = fopen(live, "rb");
+    ASSERT(floor && fread(after, 1, sizeof(after), floor) == sizeof(after) &&
+           fgetc(floor) == EOF && feof(floor) && !fclose(floor) &&
+           !memcmp(before, after, sizeof(before)) && !rmdir(pending));
+    goto passed;
+  }
   if (confirm) {
     const char *report = damage ? "\"finish_confirmed\":0,\"finish_unconfirmed\":63}"
                          : stall ? "\"finish_confirmed\":62,\"finish_unconfirmed\":1}"
@@ -427,6 +450,10 @@ static void test_revocation(void) {
   crl_case("crl-sync-finish-valid", "current", "current");
   crl_case("crl-sync-finish-revoked", "current", "local");
   crl_case("crl-sync-finish-missing", "current", "missing");
+  job_path("policy-write");
+  ASSERT(!mkdir(checkpoint, 0700));
+  crl_case("crl-policy-write", "current", "fresh");
+  checkpoint[0] = 0;
   crl_case("crl-publish-cpu", "current", "revoked");
   crl_case("crl-publish-compute", "current", "revoked");
   job_path("publication");

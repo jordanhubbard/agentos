@@ -779,6 +779,16 @@ Use `make GUEST_OS=none qualification-cm5-fleet-roster-collision CM5_LAB="$(mkte
 to check that a file appearing at the roster path after startup survives
 the failed publication and that all connected guests exit.
 
+The [revocation write tests](../../docs/qualification/dec28/cm5-policy-write/)
+exercise collisions at both policy paths during enrollment and a blocked
+refresh during execution. On a policy write error, stop other launchers,
+preserve both directories and compare the saved and pending revisions
+against the issuer's current signed list and the job identity. A failed
+directory sync leaves durability uncertain even if the rename succeeded.
+Keep the job offline until the floor is independently established and
+storage repaired. Never clear a pending record just to make startup pass.
+Use fresh start grants for a retry.
+
 The lock only coordinates cooperating processes using that directory.
 Local storage contains plaintext outputs. Checksums detect accidental
 damage and incompatible replay. A malicious writer could replace data

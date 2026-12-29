@@ -5,6 +5,7 @@
 #include "checkpoint.h"
 #include "pool.h"
 #include "queue.h"
+static _Noreturn void abort_checkpoint_session(void);
 #include "revocation.h"
 #include <arpa/inet.h>
 #include <errno.h>
@@ -329,6 +330,11 @@ static void notify_incomplete_roster(SSL *failed) {
   for (unsigned i = 0; i < POOL_NODES; ++i)
     if (peers[i].tls && peers[i].tls != failed)
       (void)SSL_shutdown(peers[i].tls);
+}
+
+static _Noreturn void abort_checkpoint_session(void) {
+  notify_incomplete_roster(NULL);
+  exit(2);
 }
 
 static void distribute_list(void) {
@@ -1806,10 +1812,8 @@ int main(int argc, char **argv) {
     CHECK(!getsockname(fd, (struct sockaddr *)&addr, &len));
     printf("{\"port\":%u}\n", ntohs(addr.sin_port));
     join_workers(true);
-    if (!restored_roster && !checkpoint_enroll(&policy.roster)) {
-      notify_incomplete_roster(NULL);
-      exit(2);
-    }
+    if (!restored_roster && !checkpoint_enroll(&policy.roster))
+      abort_checkpoint_session();
     if (getenv("CM5_CHECKPOINT")) {
       char id[JOB_TEXT_SIZE];
       checkpoint_id(id, &policy.roster);

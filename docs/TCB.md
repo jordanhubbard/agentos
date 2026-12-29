@@ -3541,8 +3541,11 @@ pending work. The host filesystem and policy store remain trusted.
 Shutdown delivery, storage availability and rollback protection are
 outside this check.
 
-During new enrollment, a failed local job claim or roster publication
-also triggers a best-effort close. The abstract socket protects one
+During new enrollment, a failed local job claim, revocation record write
+or roster publication also triggers a best-effort close. A coordinator
+that cannot persist a newer authenticated revision during work must
+[end the session](qualification/dec28/cm5-policy-write/) because its
+in-memory floor may already exceed the durable one. The abstract socket protects one
 Linux network namespace only. Workers may already have consumed start
 grants before the conflict. A losing coordinator cannot release the
 winner's claim by closing its own socket.
