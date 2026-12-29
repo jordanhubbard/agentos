@@ -21,6 +21,11 @@ const KERNEL_DUAL_IMAGE: &str = "c0f86a9a545ff81d8a042361ccffedcac5680491789429c
 const KERNEL_SHORT_IMAGE: &str = "49e3462c0c7b4b0b1c767d27a7610a0e70dbd4fa81fb83d9c674a003ff788610";
 const SERVICE_MARKERS: [&str; 3] = ["lab-service", "lab-start ", "lab-edges "];
 
+const CHILD_CPU_IMAGES: [&str; 2] = [
+    "78b77e5d19afc71c745a366fd9ba0629d4f6abaa545761b09e201d54e557ca04",
+    "70a8377230d48cc89447cafa3004c3b50d354ff88afa95b1353aa3f15bd56e20",
+];
+
 fn verified_serial(log: &str) -> Result<&str> {
     ensure!(
         !log.contains(SERVICE_CLOCK_IMAGE)
@@ -58,7 +63,18 @@ fn verified_serial(log: &str) -> Result<&str> {
             && !log.contains("[xtask:test] diagnostic status instructions"),
         "launcher experiments cannot qualify trace costs"
     );
-    framed_serial(log)
+    let serial = framed_serial(log)?;
+    // The observer queries and resets the child's MCS accounting
+    // between phases. Even a partial dump is a different workload.
+    ensure!(
+        !CHILD_CPU_IMAGES.iter().any(|image| log.contains(image))
+            && !serial.contains("child-cpu")
+            && !serial
+                .lines()
+                .any(|l| super::super::receipt_fragment(l, "lab", "child", "CPU")),
+        "child CPU diagnostic excluded from qualification"
+    );
+    Ok(serial)
 }
 
 fn ring_capture(log: &str) -> bool {

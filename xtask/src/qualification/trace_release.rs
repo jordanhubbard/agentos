@@ -786,6 +786,9 @@ mod rx_adjacent;
 #[path = "trace_service_clock.rs"]
 mod service_clock;
 
+#[path = "trace_child_budget.rs"]
+mod child_budget;
+
 fn verify_rx_inputs(raw: &str) -> Result<()> {
     verify_rx_writes(raw, true)
 }

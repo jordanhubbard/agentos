@@ -1,5 +1,12 @@
 # Serial IPC under pool exhaustion
 
+[Spawned child CPU accounting](dec28/trace-child-budget/) found 7.21%
+charged across 300 stock child lifetimes despite a nominal 1% reservation
+per fresh scheduling context. Shortening the burst reduced the observed
+share to 1.07% in a separate diagnostic series. None of the three
+ordinary candidates passed all timing limits. Keep stock and replay
+with `make GUEST_OS=none qualification-trace-child-budget-replay`.
+
 [A single pair capacity check with child Yield](dec28/trace-yield-space/)
 met batch and combined limits on all three unmarked pilots. None met
 both direct limits. Both p99 misses were already present by IPC return.

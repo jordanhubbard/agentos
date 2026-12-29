@@ -270,6 +270,16 @@ The [writer experiment](docs/qualification/writer.md) resumes a periodic guest d
 The deployed VMM cannot export an individual guest to another host.
 The [PL011 transmit path](docs/qualification/dec24/trace-uart/README.md) bounds blocked flag reads, reports partial FIFO acceptance and preserves configuration on a busy timeout. Serial enqueue does not guarantee delivery.
 The Arm serial service gets 5 ms per 500 ms. The [ordinary child test](docs/qualification/dec25/trace-ordinary/README.md) gives its requester 2.5 ms per 250 ms. Each retains 1% with a separate scheduling context. Explicit receiver and pressure profiles keep their own reservations.
+
+The [spawn helper](libs/pd-support/child_spawn.c) creates a fresh
+scheduling context for each child with 10 ms per second. The first
+budget becomes available again on replacement. Repeated creation can
+therefore spend more than 1% across a sequence of children. The
+[Arm pressure measurements](docs/qualification/dec28/trace-child-budget/)
+use the trusted test parent's existing context caps to quantify that
+effect. Aggregate tenant admission would need to account for launches
+and replenishments across generations. The parent holds scheduling
+control in this test. The child receives no such capability.
 The [Arm UART input test](docs/qualification/dec24/trace-donate/README.md) checks two interrupt-driven bursts. The driver recognizes the dedicated notification by badge before interpreting message length.
 The [PL011 virtual port label](docs/qualification/dec26/serial-labels/)
 shows the full decimal port number on nonzero ports. Port zero remains
