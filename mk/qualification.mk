@@ -690,6 +690,13 @@ test-trace-drain-credit:
 	$(MAKE) test-trace-pair-span BUILD_TMP_DIR="$(BUILD_TMP_DIR)/credit" \
 		span_flags="-std=c11 -O2 -Wall -Wextra -Werror -UNDEBUG -Iplatform/include -DTEST_PAIR_SPAN -include $(credit_dir)/host.h"
 
+.PHONY: test-trace-even-span
+test-trace-even-span:
+	$(MAKE) test-trace-pair-span BUILD_TMP_DIR="$(BUILD_TMP_DIR)/even" \
+		span_flags="-std=c11 -O2 -Wall -Wextra -Werror -UNDEBUG -Iplatform/include -DTEST_PAIR_SPAN -include docs/qualification/dec29/trace-even-span/even.h"
+	$(MAKE) test-trace-pair-span BUILD_TMP_DIR="$(BUILD_TMP_DIR)/peel" \
+		span_flags="-std=c11 -O2 -Wall -Wextra -Werror -UNDEBUG -Iplatform/include -DTEST_PAIR_SPAN -include docs/qualification/dec29/trace-even-span/peel.h"
+
 .PHONY: test-trace-pair-span
 test-trace-pair-span: private span_flags = -std=c11 -O2 -Wall -Wextra -Werror -UNDEBUG -Iplatform/include -DTEST_PAIR_SPAN -include docs/qualification/dec28/trace-pair-span/span.h
 test-trace-pair-span:
@@ -892,6 +899,11 @@ qualification-trace-unswitch-replay: BATCH_REPLAY := budget::residency::admissio
 qualification-trace-request40-replay: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec28/trace-request40
 qualification-trace-request40-replay: BATCH_REPLAY := budget::residency::admission::release::replay_request40
 
+.PHONY: qualification-trace-cursor-replay qualification-trace-cursor-screen
+qualification-trace-cursor-replay qualification-trace-cursor-screen: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec29/trace-even-span
+qualification-trace-cursor-replay: BATCH_REPLAY := budget::residency::admission::release::cursor::replay_cursor
+qualification-trace-cursor-screen: BATCH_REPLAY := budget::residency::admission::release::cursor::screen_cursor
+
 .PHONY: qualification-trace-mask-check qualification-trace-mask-replay qualification-trace-mask-screen
 qualification-trace-mask-check:
 	@set -eu; d=docs/qualification/dec28/trace-decision-mask; \
@@ -1014,6 +1026,7 @@ qualification-trace-pressure-entry-replay: BATCH_REPLAY := budget::pressure_entr
 qualification-trace-donor-replay: BATCH_REPLAY := batch_budget::batch_end::donor::new_donor
 qualification-trace-batch-end-replay: BATCH_REPLAY := batch_budget::batch_end::new_batch_end
 qualification-trace-batch-budget-replay: BATCH_REPLAY := batch_budget::new_batch_transfers
+qualification-trace-cursor-replay qualification-trace-cursor-screen \
 qualification-trace-mask-replay qualification-trace-mask-screen \
 qualification-trace-span-fit-replay \
 qualification-trace-phase-replay qualification-trace-phase-screen \
