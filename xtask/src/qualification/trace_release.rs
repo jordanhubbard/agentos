@@ -212,9 +212,21 @@ fn replay_captures<const N: usize>(
     seen: &mut BTreeSet<CaptureKey>,
     unique: &mut BTreeSet<String>,
 ) -> Result<()> {
+    screen_captures(dir, drivers, seen, unique).map(|_| ())
+}
+
+// A valid transcript can still miss the cost limits. Keep the number
+// of passing boots for each image separate from replay success.
+fn screen_captures<const N: usize>(
+    dir: &Path,
+    drivers: [(&str, Option<(&str, &str)>); N],
+    seen: &mut BTreeSet<CaptureKey>,
+    unique: &mut BTreeSet<String>,
+) -> Result<[usize; N]> {
+    let mut passes = [0; N];
     let mut controls = Vec::new();
     let mut candidates = Vec::new();
-    for (driver, expected) in drivers {
+    for (index, (driver, expected)) in drivers.into_iter().enumerate() {
         let mut images = Vec::new();
         let mut launches = Vec::new();
         let mut cost_passes = 0;
@@ -312,6 +324,7 @@ fn replay_captures<const N: usize>(
             "scopes": report["scopes"],
         });
         println!("PILOT_RANKS {driver} {ranks}");
+        passes[index] = cost_passes;
         println!("TAILS {driver} {}", recurrence::report(&launches));
     }
     // Compare control runs in both directions. Even without tracing,
@@ -330,7 +343,7 @@ fn replay_captures<const N: usize>(
             println!("STOCK_COMPARISON {id} {control} {comparison}");
         }
     }
-    Ok(())
+    Ok(passes)
 }
 
 // Rank same-generation sums before selecting either central observation.
@@ -1090,6 +1103,53 @@ fn replay_credit() -> Result<()> {
     )?;
     replay_rx(&dir, "stock", loader, rx)?;
     replay_restoration(&dir, loader, stock, &mut seen)
+}
+
+fn requester_cross() -> Result<usize> {
+    let dir = PathBuf::from(std::env::var("SCHED_WORK")?);
+    let loader = "3fa839c41ad70d118699033856fc48d722c683288e492c475e5459b0e8d7be0b";
+    let stock = "83b1d2c50a6a416042ac59396f1e4e8547a647a801a286eb421238cb29267b1b";
+    let cross = "5d466c75a85f5a9d3c67579bc3b9be0142e35ba4486e703a4eecaa3bdd199fe7";
+    let rx = "7380471b1e9502dfba4a29dc30c40e2fe4a83b7f40231f22c4beaefd280ae913";
+    let mut seen = BTreeSet::new();
+    let [control, candidate] = screen_captures(
+        &dir,
+        [
+            ("stock", Some((loader, stock))),
+            ("cross", Some((loader, cross))),
+        ],
+        &mut seen,
+        &mut BTreeSet::new(),
+    )?;
+    replay_rx_capture(&dir, "cross-rx", "cross", loader, rx)?;
+    replay_restoration(&dir, loader, stock, &mut seen)?;
+    let raw = read_receipt(&dir.join("paired"), "cross-1", 0)?;
+    let serial = framed_serial(&raw)?;
+    for other in ["stock", "req40", "refill8"] {
+        ensure!(check_pilot_schedule(serial, other).is_err());
+    }
+    println!(
+        "REQUESTER_SCREEN {}",
+        json!({
+            "stock_passes":control, "candidate_passes":candidate,
+            "eligible_for_30_boot_trial":candidate == 3
+        })
+    );
+    Ok(candidate)
+}
+
+#[test]
+#[ignore = "requires paired requester captures, sustained RX and restoration"]
+fn replay_requester_cross() -> Result<()> {
+    requester_cross().map(|_| ())
+}
+
+#[test]
+#[ignore = "requires three passing requester boots before a fresh series"]
+fn screen_requester_cross() -> Result<()> {
+    let count = requester_cross()?;
+    ensure!(count == 3, "only {count}/3 requester boots met all costs");
+    Ok(())
 }
 
 fn replay_restoration(
@@ -2118,6 +2178,7 @@ fn check_pilot_schedule(serial: &str, profile: &str) -> Result<()> {
             | "window"
             | "both"
             | "req40"
+            | "cross"
             | "req20"
     ) {
         return checked_schedule(serial, "normal");
@@ -2135,6 +2196,10 @@ fn normalize_pilot(serial: &str, profile: &str) -> Result<String> {
         "req40" => (
             TRACE_BOUND.replace("2000/50000", "1600/40000 2000/50000 2000/50000"),
             TRACE_REFILLS.to_owned(),
+        ),
+        "cross" => (
+            TRACE_BOUND.replace("2000/50000", "1600/40000 2000/50000 2000/50000"),
+            TRACE_REFILLS.replace("56/56/56", "8/56/56"),
         ),
         "pilot" => (
             format!("{TRACE_BOUND} serial IRQ bound"),
