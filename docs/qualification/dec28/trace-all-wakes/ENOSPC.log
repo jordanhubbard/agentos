@@ -1,0 +1,10 @@
+
+running 1 test
+[pid 3631982] mkdir("/tmp/agentos-cc-gCOIQa", 0700) = -1 ENOSPC (No space left on device) (INJECTED)
+[pid 3631982] mkdir("/var/tmp/agentos-cc-E2B0E9", 0700) = 0
+[pid 3631982] bind(3, {sa_family=AF_UNIX, sun_path="/var/tmp/agentos-cc-E2B0E9/cc.sock"}, 37) = 0
+[pid 3631982] unlinkat(3, "cc.sock", 0) = 0
+[pid 3631982] unlinkat(AT_FDCWD, "/var/tmp/agentos-cc-E2B0E9", AT_REMOVEDIR) = 0
+test cmd_test::private_console_socket_lifetime ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 742 filtered out; finished in 0.00s

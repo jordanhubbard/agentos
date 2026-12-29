@@ -1,0 +1,12 @@
+6c8049eacabdbe3854eeaaaad1e78da34d0fbd05
+Tue Dec 29 06:18:57 UTC 2026
+ ec86afdcd662b5976d11d4994acf1b11a2979882 vendor/microkit (ec86afd)
+ e60776acc31097ca063806c257f07a3ec05eacf8 vendor/sel4 (e60776a)
+rustc 1.98.0 (88d9e12ae 2026-08-18)
+clang version 23.0.0git (https://github.com/llvm/llvm-project.git f6e4e71fcdbff98cb060f87695c75f00b43bf918)
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+/home/jkh/.cache/agentos/microkit-sdk-2.3.1-agentos-e60776ac-cr2-four-board
+7.0.0-48-generic
+2397fe5798011b96a00afc2c944ff4018d67eedb7e867c59882943af733b7cd5  /var/tmp/all-wakes-6c8049eac/all.c
+c7bc3c1c761b53f51995da3b0123cac2f573f9ba977d51007fa03df88668c071  /var/tmp/all-wakes-6c8049eac/probe.so
+aebc639d01685893a9d71b9ef3afa7ea67e0be6a8959781c4057bd4974d05d4d  /var/tmp/all-wakes-6c8049eac/qemu-plugin.h

@@ -23,6 +23,8 @@ const KERNEL_EIGHT_IMAGE: &str = "46d6a44f965498b53b02fdb2456ef6a16f99ec7d628f35
 const KERNEL_BASE_IMAGE: &str = "88c3d1706ae1424667f19ce1f8e307582b8bce6a025f879ea6f7cfd0d5fbd472";
 const KERNEL_DUAL_IMAGE: &str = "c0f86a9a545ff81d8a042361ccffedcac5680491789429cb1e6a5382d4b40295";
 const KERNEL_SHORT_IMAGE: &str = "49e3462c0c7b4b0b1c767d27a7610a0e70dbd4fa81fb83d9c674a003ff788610";
+const ALL_WAKE_BASE: &str = "9cd893c8a19979a35899a6f0ae1c5ee9613967b0e16d682c0dd7fee1934d3b2b";
+const ALL_WAKE_CROSS: &str = "a23cd6fda85198cbe608a430e21b35b639fe926e128f8ed842ab3fb3ae20cbfe";
 const SERVICE_MARKERS: [&str; 3] = ["lab-service", "lab-start ", "lab-edges "];
 
 const CHILD_CPU_IMAGES: [&str; 2] = [
@@ -40,6 +42,8 @@ fn verified_serial(log: &str) -> Result<&str> {
             && !log.contains(KERNEL_BASE_IMAGE)
             && !log.contains(KERNEL_DUAL_IMAGE)
             && !log.contains(KERNEL_SHORT_IMAGE)
+            && !log.contains(ALL_WAKE_BASE)
+            && !log.contains(ALL_WAKE_CROSS)
             && !SERVICE_MARKERS.iter().any(|marker| log.contains(marker)),
         "serial service clock diagnostic excluded from qualification"
     );

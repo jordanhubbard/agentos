@@ -2477,11 +2477,7 @@ pub fn run(args: &TestArgs) -> anyhow::Result<()> {
     let mut cc_sock = log_path.with_extension("cc_pd.sock");
     let short_dir;
     if cc_sock.as_os_str().len() >= 104 {
-        use std::os::unix::fs::PermissionsExt;
-        short_dir = tempfile::Builder::new()
-            .prefix("agentos-cc-")
-            .permissions(std::fs::Permissions::from_mode(0o700))
-            .tempdir_in("/tmp")?;
+        short_dir = console_socket_dir()?;
         cc_sock = short_dir.path().join("cc.sock");
     }
     let timing_artifact_digests =
@@ -7313,9 +7309,40 @@ fn pressure_profile_selection_is_explicit() {
         assert!(parse(&["--peer-pressure=ordinary", flag]).is_err());
     }
 }
+
+fn console_socket_dir() -> std::io::Result<tempfile::TempDir> {
+    use std::os::unix::fs::PermissionsExt;
+    let create = |parent: &str| {
+        tempfile::Builder::new()
+            .prefix("agentos-cc-")
+            .permissions(std::fs::Permissions::from_mode(0o700))
+            .tempdir_in(parent)
+    };
+    // Long checkout paths cannot fit sockaddr_un. A tmpfs can also run
+    // out of inodes while it still has plenty of bytes available.
+    match create("/tmp") {
+        Err(e) if e.kind() == std::io::ErrorKind::StorageFull => create("/var/tmp"),
+        result => result,
+    }
+}
+
+#[test]
+fn private_console_socket_lifetime() -> anyhow::Result<()> {
+    use std::os::unix::{fs::PermissionsExt, net::UnixListener};
+    let dir = console_socket_dir()?;
+    let socket = dir.path().join("cc.sock");
+    assert!(socket.as_os_str().len() < 104);
+    assert_eq!(dir.path().metadata()?.permissions().mode() & 0o777, 0o700);
+    let listener = UnixListener::bind(&socket)?;
+    assert!(socket.try_exists()?);
+    drop(listener);
+    dir.close()?;
+    assert!(!socket.parent().unwrap().try_exists()?);
+    Ok(())
+}
+
 fn peer_pressure(root: &Path, timeout: Duration, profile: PeerPressure) -> anyhow::Result<()> {
     let short = profile == PeerPressure::Short;
-    use std::os::unix::fs::PermissionsExt;
     let evidence = root.join("_build/evidence");
     std::fs::create_dir_all(&evidence)?;
     let dir = tempfile::Builder::new()
@@ -7333,10 +7360,7 @@ fn peer_pressure(root: &Path, timeout: Duration, profile: PeerPressure) -> anyho
     let images = hashes()?;
     let mut rows = Vec::new();
     for wave in 1..=3 {
-        let sockets = tempfile::Builder::new()
-            .prefix("agentos-cc-")
-            .permissions(std::fs::Permissions::from_mode(0o700))
-            .tempdir_in("/tmp")?;
+        let sockets = console_socket_dir()?;
         let mut boards = Vec::new();
         for slot in 1..=8 {
             let log = dir.join(format!("wave-{wave}-{slot}.log"));
