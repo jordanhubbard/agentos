@@ -5,11 +5,15 @@ use sha2::{Digest, Sha256};
 use std::net::{Shutdown, TcpStream};
 use std::os::unix::fs::PermissionsExt;
 
+#[path = "fleet_restart.rs"]
+mod fleet_restart;
+
 #[derive(Clone, Copy, PartialEq)]
 enum Scenario {
     Race,
     Fleet,
     Vulkan,
+    Resume,
     Confirm,
     ConfirmCut,
     MissingIcd,
@@ -43,6 +47,7 @@ impl Scenario {
 
     fn scope(self, slot: usize) -> (&'static str, &'static str) {
         match (self, slot) {
+            (Self::Resume, _) => (JOB, NEXT),
             (Self::Scope, 2 | 3) => (JOB, NEXT),
             (Self::Scope, 4 | 5) => (
                 "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
@@ -66,6 +71,7 @@ impl Scenario {
         matches!(
             self,
             Self::Vulkan
+                | Self::Resume
                 | Self::Confirm
                 | Self::ConfirmCut
                 | Self::VulkanLimits
@@ -254,6 +260,22 @@ fn relay(a: TcpStream, b: TcpStream) -> Result<()> {
         });
     }
     Ok(())
+}
+
+// QEMU opens guestfwd before the worker boots. Do not start the
+// coordinator handshake deadline until the guest sends a TLS record.
+fn worker_relay(s: TcpStream, addr: u16) -> Result<std::thread::JoinHandle<Result<bool>>> {
+    s.set_read_timeout(Some(Duration::from_secs(15)))?;
+    Ok(std::thread::spawn(move || {
+        let mut hello = [0; 1];
+        if s.peek(&mut hello)? == 0 {
+            return Ok(false);
+        }
+        ensure!(hello[0] == 22);
+        s.set_read_timeout(None)?;
+        relay(s, TcpStream::connect(("127.0.0.1", addr))?)?;
+        Ok(true)
+    }))
 }
 
 fn port(run: &Run) -> Result<u16> {
@@ -1111,17 +1133,7 @@ fn exercise(scenario: Scenario) -> Result<()> {
     let mut contacts = Vec::new();
     for job in jobs {
         let s = accept(&job, &mut guests[contacts.len()])?;
-        s.set_read_timeout(Some(Duration::from_secs(15)))?;
-        contacts.push(std::thread::spawn(move || -> Result<bool> {
-            let mut hello = [0; 1];
-            if s.peek(&mut hello)? == 0 {
-                return Ok(false);
-            }
-            ensure!(hello[0] == 22);
-            s.set_read_timeout(None)?;
-            relay(s, TcpStream::connect(("127.0.0.1", addr))?)?;
-            Ok(true)
-        }));
+        contacts.push(worker_relay(s, addr)?);
     }
     let mut peers = Vec::new();
     for i in ids.len()..6 {

@@ -3582,6 +3582,12 @@ cover the gap on CPU and software Vulkan. A failed session check
 attempts the same shutdown. A peer leaves the shutdown list before
 its TLS handle is freed, including between individual finish messages.
 One peer may already have finished when another is denied.
+The [mixed fleet restart lab](qualification/dec29/cm5-fleet-restart/)
+trusts the local supervisor to kill and reap disposable QEMU processes,
+the issuer to provision fresh epochs only after fencing, and the same
+host filesystem to retain the roster, tiles and policy floor. A spent
+start prevents reuse of that grant. It cannot stop an already running
+owner or establish that a remote machine has failed.
 
 The [version 3 pool protocol](qualification/dec26/cm5-sync/) gives the
 coordinator authority to deliver an additional signed list to each

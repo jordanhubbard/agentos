@@ -1,0 +1,19 @@
+CM5_BOOT e47c26ad-e72e-4dc5-91f4-5f59c887f0d8
+CM5_ARCH aarch64
+CM5_STATE restored local 17 received 17
+{"started_epoch":"22222222222222222222222222222222"}
+CM5_PROBE begin 1 17 4
+CM5_PROBE_STEP begin 2285
+CM5_PROBE_STEP reference 2300
+CM5_PROBE_STEP instance 2700
+CM5_PROBE_STEP device 3148
+CM5_PROBE_STEP pipeline 3199
+CM5_PROBE_STEP fence 3529
+CM5_PROBE_STEP verified 3550
+CM5_SHADER_READY 65535
+CM5_PROBE_REAP_MS 1333
+CM5_POLICY applied 1 17 4
+CM5_POLICY applied 2 17 4
+worker 4 lost request stream after map 0
+CM5_EXIT 2
+[    3.716308] reboot: Power down
