@@ -1536,8 +1536,8 @@ including signed retirement for idle boards. See the
 
 Use the same export and fencing procedure as above. The
 [restricted receiver](../../docs/qualification/dec29/cm5-ssh/)
-accepts exactly `cm5-import-v1` as the original SSH command and no
-terminal. The destination operator supplies the expected job, digest,
+accepts `cm5-import-v1` for delivery and `cm5-verify-v1` for readback.
+Both require a session without a terminal. The destination operator supplies the expected job, digest,
 absolute new path and profile through a fixed server-side command.
 Use the existing v3 default, `--v4` or `--native-v4` consistently.
 Never substitute text from the SSH request into the forced command.
@@ -1572,9 +1572,24 @@ cmp "$expected" "$receipt"
 
 Require successful SSH exit and the exact receipt. The receiver sends
 it after importing and syncing the destination. A disconnect or missing
-receipt can follow a successful rename. Keep both copies fenced, inspect
-the destination and compare a fresh export to the trusted digest before
-making a recovery decision. Never overwrite or automatically retry a
+receipt can follow a successful rename. Keep both copies fenced. On
+the same pinned endpoint, use new private output files and an empty
+request body to [check the published data](../../docs/qualification/dec29/cm5-reconcile/).
+
+```sh
+printf 'cm5-verified-v1 %s %s\n' "$job" "$pin" >"$check_expected"
+timeout -k 2 40 ssh -T -F /dev/null -oBatchMode=yes -oIdentitiesOnly=yes \
+    -oIdentityAgent=none -i "$key" -oStrictHostKeyChecking=yes \
+    -oGlobalKnownHostsFile=/dev/null -oUserKnownHostsFile="$known" \
+    "$target" cm5-verify-v1 </dev/null >"$check_receipt" &&
+    cmp "$check_expected" "$check_receipt"
+```
+
+Require both commands to succeed. A match confirms the current export
+under the receiver's lock. It cannot establish which attempt wrote it
+or whether parent sync succeeded during import. Resolve any durability
+uncertainty locally before restart. A failure leaves the outcome unknown.
+Never overwrite or automatically retry a
 published checkpoint. Remove temporary receiver access before regrant.
 The receipt proves neither source fencing nor authority to run the job.
 

@@ -1,0 +1,18 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.06s
+     Running unittests src/lib.rs (_build/cargo/debug/deps/xtask-286be1ae77009cf3)
+
+running 1 test
+{"grant":"new-v4-11111111111111111111111111111111-crl-f94b1df132160a91843a620b900c657906fc881a631170227d62df5b8e7f9407","grant_revision":8,"policy_revision":17}
+{"denied":"malformed","epoch":"11111111111111111111111111111111","unspent":true}
+{"denied":"downgrade","epoch":"11111111111111111111111111111111","unspent":true}
+Error: missing injected crash: exit status: 2
+test cmd_test::qualification::quorum::cm5::worker_race::fleet_restart::restart_confirm ... FAILED
+
+failures:
+
+failures:
+    cmd_test::qualification::quorum::cm5::worker_race::fleet_restart::restart_confirm
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 791 filtered out; finished in 15.28s
+
+error: test failed, to rerun pass `-p xtask --lib`

@@ -213,6 +213,22 @@ mod linux {
             .sync_all()
             .context("published but durability uncertain")
     }
+    fn verify(
+        profile: Profile,
+        dst: &Path,
+        job: &str,
+        pin: &str,
+        mut input: impl Read,
+    ) -> Result<()> {
+        ensure!(input.read(&mut [0])? == 0, "unexpected verification input");
+        // Reuse export's exclusive lock and complete inventory. Do not expose
+        // the observed digest, individual files or local errors over SSH.
+        ensure!(
+            export(profile, dst, job).is_ok_and(|data| hash(&data) == pin),
+            "checkpoint unconfirmed"
+        );
+        Ok(())
+    }
     pub fn run() -> Result<()> {
         let args = std::env::args().skip(1).collect::<Vec<_>>();
         let (profile, action) = match args.as_slice() {
@@ -236,13 +252,24 @@ mod linux {
                 // Only the forced command supplies arguments. Never parse a remote
                 // path, shell fragment or digest from SSH_ORIGINAL_COMMAND.
                 ensure!(
-                    std::env::var("SSH_ORIGINAL_COMMAND").as_deref() == Ok("cm5-import-v1")
-                        && std::env::var_os("SSH_TTY").is_none()
+                    std::env::var_os("SSH_TTY").is_none()
                         && Path::new(path).is_absolute(),
                     "restricted checkpoint receiver"
                 );
-                import(profile, Path::new(path), job, pin, io::stdin().lock())?;
-                writeln!(io::stdout().lock(), "cm5-stored-v1 {job} {pin}")?;
+                let receipt = match std::env::var("SSH_ORIGINAL_COMMAND").as_deref() {
+                    Ok("cm5-import-v1") => {
+                        import(profile, Path::new(path), job, pin, io::stdin().lock())?;
+                        "cm5-stored-v1"
+                    }
+                    Ok("cm5-verify-v1") => {
+                        verify(profile, Path::new(path), job, pin, io::stdin().lock())?;
+                        "cm5-verified-v1"
+                    }
+                    _ => anyhow::bail!("restricted checkpoint receiver"),
+                };
+                let mut out = io::stdout().lock();
+                writeln!(out, "{receipt} {job} {pin}")?;
+                out.flush()?;
                 Ok(())
             }
             _ => anyhow::bail!("usage: agentos-checkpoint [--v4|--native-v4] export JOB SOURCE >stream\n       agentos-checkpoint [--v4|--native-v4] import JOB SHA256 NEW_DIR <stream\n       agentos-checkpoint [--v4|--native-v4] receive JOB SHA256 ABSOLUTE_NEW_DIR (SSH forced command)"),
@@ -308,6 +335,7 @@ mod linux {
             );
             assert_eq!(fs::read(path.join("map-2-offset-0.tile"))?, vec![24; 416]);
             assert_eq!(export(NATIVE, &path, &job)?, data);
+            verify(NATIVE, &path, &job, &hash(&data), io::empty())?;
             assert!(export(V4, &path, &job).is_err());
             fs::write(path.join("map-6-offset-2208.tile"), [0; 416])?;
             assert!(export(NATIVE, &path, &job).is_err());
@@ -333,8 +361,19 @@ mod linux {
                 assert!(!path.try_exists()?);
                 import(profile, &path, &job, &hash(&data), &data[..])?;
                 assert_eq!(export(profile, &path, &job)?, data);
+                let check = || verify(profile, &path, &job, &hash(&data), io::empty());
+                check()?;
+                assert!(verify(profile, &path, &job, &hash(&data), &[1][..]).is_err());
+                assert!(verify(profile, &path, &job, &hash(b"wrong"), io::empty()).is_err());
+                assert!(verify(other, &path, &job, &hash(&data), io::empty()).is_err());
+                let lock = private(&path, true)?;
+                lock.try_lock()?;
+                assert!(check().is_err());
+                drop(lock);
+                check()?;
                 assert!(export(other, &path, &job).is_err());
                 fs::copy(path.join(profile.roster), path.join(other.roster))?;
+                assert!(check().is_err());
                 assert!(export(profile, &path, &job).is_err());
             }
             Ok(())
