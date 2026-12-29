@@ -3608,6 +3608,14 @@ and response from each worker in the replacement epoch. A missing
 response leaves that slot unconfirmed. The test-only coordinator pause
 requires CM5_NATIVE_RESTART_TEST and is excluded from normal builds.
 
+The [six-map native format](qualification/dec29/cm5-native-transfer/)
+uses the same v4 roster with a distinct stream tag and tile layout.
+The trusted supervisor selects the workload independently of the roster.
+The Linux transfer process handles saved results only. It has no role
+in seL4 capability distribution, link key provisioning or board fencing.
+Restoring a full set still requires fresh signed retirement responses
+from parked boards.
+
 The [version 3 pool protocol](qualification/dec26/cm5-sync/) gives the
 coordinator authority to deliver an additional signed list to each
 connected worker before a map. It has no file-write authority on the

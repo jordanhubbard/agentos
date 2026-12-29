@@ -1,0 +1,1 @@
+Require v4 native transfer across devices after six boards and workers exit, byte-identical restore, wrong profile, corruption, truncation and overwrite refusals. Verify all 144 tiles from sparse and full cuts, execute only missing work and require six finish replies. Regress Linux profiles.

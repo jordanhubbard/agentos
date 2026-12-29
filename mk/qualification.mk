@@ -2596,15 +2596,24 @@ qualification-cm5-quorum-confirm-replay: private cm5_capture := cm5-quorum-confi
 qualification-cm5-quorum-confirm-replay: private cm5_verifier := native_confirm_replay
 qualification-cm5-retire-replay: private cm5_capture := cm5-retire
 qualification-cm5-retire-replay: private cm5_verifier := native_retire_replay
-qualification-cm5-quorum-confirm-replay qualification-cm5-retire-replay:
+.PHONY: qualification-cm5-native-transfer-replay
+qualification-cm5-native-transfer-replay: build-cm5-checkpoint
+qualification-cm5-native-transfer-replay: export CM5_CHECKPOINT_TOOL := $(abspath _build/cargo/debug/agentos-checkpoint)
+qualification-cm5-native-transfer-replay: private cm5_capture := cm5-native-transfer
+qualification-cm5-native-transfer-replay: private cm5_verifier := native_transfer_replay
+qualification-cm5-quorum-confirm-replay qualification-cm5-retire-replay qualification-cm5-native-transfer-replay:
 	@set -eu; work=$$(mktemp -d); trap 'rm -rf -- "$$work"' EXIT; \
 	$(CC) -std=c11 -O2 -Wall -Wextra -Werror $(CM5_REPLAY_FLAGS) -DCM5_RANGE_PROBE -DCM5_ETHERNET -DCM5_AUTH \
 		-DCM5_NATIVE_RESTART_TEST -DCM5_STENCIL_PROBE -idirafter kernel/agentos-root-task/include \
 		tools/cm5-pool/test_native_pool.c -lcrypto -o "$$work/run"; \
-	tar -xzf docs/qualification/dec28/$(cm5_capture)/recovery.tar.gz -C "$$work"; \
+	tar -xzf docs/qualification/$(if $(filter cm5-native-transfer,$(cm5_capture)),dec29,dec28)/$(cm5_capture)/recovery.tar.gz -C "$$work"; \
 	CM5_TEST_LAB="$$work" timeout -k 5 180 cargo test -p xtask --lib -- --exact --ignored --nocapture \
 		cmd_test::qualification::quorum::cm5::$(cm5_verifier) >"$$work/result" 2>&1 || { cat "$$work/result"; exit 1; }; \
 	cat "$$work/result"; grep -Fq 'test result: ok. 1 passed' "$$work/result"
+
+.PHONY: qualification-cm5-native-transfer
+qualification-cm5-native-transfer: build-cm5-checkpoint
+	$(MAKE) qualification-cm5-quorum-confirm CM5_NATIVE_TRANSFER=1 CM5_CHECKPOINT_TOOL="$(abspath _build/cargo/debug/agentos-checkpoint)"
 
 .PHONY: qualification-cm5-quorum-confirm
 qualification-cm5-quorum-confirm:
