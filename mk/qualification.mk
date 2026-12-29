@@ -2268,7 +2268,13 @@ qualification-cm5-tile-retry: private override cm5_fault_patch := cm5-tile-reply
 qualification-cm5-tile-retry: private override cm5_fault_case := child
 qualification-cm5-tile-timeout: private override cm5_fault_patch := cm5-child-deadline/silent.patch
 qualification-cm5-tile-timeout: private override cm5_fault_case := stalled
-qualification-cm5-tile-retry qualification-cm5-tile-timeout: test-cm5-link-ranges
+cm5_response_faults := early address pattern0 pattern1 stale
+cm5_response_tests := $(addprefix qualification-cm5-tile-,$(cm5_response_faults))
+.PHONY: qualification-cm5-tile-responses $(cm5_response_tests)
+qualification-cm5-tile-responses: $(cm5_response_tests)
+$(cm5_response_tests): private override cm5_fault_case = $(patsubst qualification-cm5-tile-%,%,$@)
+$(cm5_response_tests): private override cm5_fault_patch = cm5-response-revoke/$(cm5_fault_case).patch
+qualification-cm5-tile-retry qualification-cm5-tile-timeout $(cm5_response_tests): test-cm5-link-ranges
 	@$(cm5_private_tree); \
 	timeout -k 15 300 $(MAKE) build BOARD=qemu_virt_aarch64 GUEST_OS=none CHILD_SPAWN_TEST=14 CM5_AUTH=1 BUILD_DIR="$$out/control"; \
 	git apply docs/qualification/dec28/$(cm5_fault_patch); \
@@ -2798,6 +2804,31 @@ qualification-cm5-uart-replay: test-cm5-link-ranges
 	echo 'PASS six-board UART normal, loss, rejected result, retry and four transcript mutations'
 
 # Replay the public signed captures without boot credentials or QEMU.
+.PHONY: qualification-cm5-tile-responses-replay
+qualification-cm5-tile-responses-replay:
+	@set -eu; work=$$(mktemp -d); trap 'rm -rf -- "$$work"' EXIT; \
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -DCM5_RANGE_PROBE -DCM5_ETHERNET -DCM5_AUTH \
+		-idirafter kernel/agentos-root-task/include tools/cm5-pool/test_native_pool.c -lcrypto -o "$$work/run"; \
+	tar -xzf docs/qualification/dec28/cm5-response-revoke/links.tar.gz -C "$$work"; \
+	for mode in $(cm5_response_faults); do \
+		cd "$$work/$$mode/normal"; timeout -k 2 15 ../../run --verify normal; \
+		cd "../$$mode"; timeout -k 2 15 ../../run --verify "$$mode"; \
+		cp board-2.log original; cp link-2.pcap packet; \
+		for change in reason revoke timeout packet; do \
+			cp original board-2.log; cp packet link-2.pcap; \
+			case "$$change" in \
+				reason) sed -i 's/FAIL .*/FAIL tile payload/' board-2.log;; \
+				revoke) sed -i '/^CM5_FAILED_TILE_REVOKED/d' board-2.log;; \
+				timeout) sed -i '/^CM5_FAILED_TILE_REVOKED/i CM5_TIMEOUT_REAPED 125000000' board-2.log;; \
+				packet) truncate -s -1 link-2.pcap;; \
+			esac; \
+			rc=0; timeout -k 2 15 ../../run --verify "$$mode" 2>error || rc=$$?; \
+			test "$$rc" = 1; printf '%s %s ' "$$mode" "$$change"; cat error; \
+		done; \
+		cp original board-2.log; cp packet link-2.pcap; \
+		timeout -k 2 15 ../../run --verify "$$mode"; \
+	done
+
 .PHONY: qualification-cm5-tile-timeout-replay
 qualification-cm5-tile-timeout-replay:
 	@set -eu; work=$$(mktemp -d); trap 'rm -rf -- "$$work"' EXIT; \

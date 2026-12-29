@@ -1,0 +1,11 @@
+--- a/tests/child-spawn/child_pd.c
++++ b/tests/child-spawn/child_pd.c
+@@ -163,4 +163,8 @@
+ #ifdef AGENTOS_NATIVE_TILE
+     if (generation) compute(generation);
++    const volatile struct aos_tile *request =
++        (const volatile void *)(AOS_CHILD_SPAWN_GIFT_VA + AOS_TILE_REQUEST);
++    if (request->offset == 192 && request->count == 96 && request->words[0] == 0x83887fu)
++        resp[4] = ~(generation - 1u);
+ #endif
+     __atomic_thread_fence(__ATOMIC_RELEASE);

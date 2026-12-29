@@ -1262,6 +1262,7 @@ static void run_generation(uint64_t generation)
     }
     volatile const uint64_t *resp = (volatile const uint64_t *)
         (AOS_CHILD_SPAWN_PARENT_SCRATCH_VA + AOS_CHILD_SPAWN_RESP_OFF);
+    const char *response_error = 0;
 #ifdef BOUNDED_CHILD_WAIT
     if (expired) {
 #ifdef AGENTOS_TILE_LINK
@@ -1275,24 +1276,21 @@ static void run_generation(uint64_t generation)
         goto teardown;
     }
 #endif
-    if (resp[0] != AOS_CHILD_SPAWN_RESP_MAGIC) {
-        fail("[child-spawn-parent] FAIL probe1-magic\n");
-    }
-    /* The decisive check: the physical address the CHILD's own endowed
-     * frame CAPABILITY reported is the physical address THIS PD's
-     * capability to the same object reports. The child did not merely
-     * write to some page it could see -- it invoked the capability it was
-     * endowed with, and that capability names this exact frame. */
-    if (resp[1] != (uint64_t)parent_pa.paddr) {
-        fail("[child-spawn-parent] FAIL probe1-paddr-mismatch\n");
-    }
-    if (resp[2] != ~(uint64_t)AOS_CHILD_SPAWN_PATTERN0 ||
-        resp[3] != ~(uint64_t)AOS_CHILD_SPAWN_PATTERN1) {
-        fail("[child-spawn-parent] FAIL probe1-pattern\n");
-    }
-    if (resp[4] != ~generation) fail("[child-spawn-parent] FAIL generation\n");
+    /* Validate the envelope before accepting any tile. Compare the
+     * child's reported address with our own cap to the same frame.
+     * A bad response is child-controlled. Parking here would bypass
+     * pool revocation and strand the caller until gateway expiry. */
+    if (resp[0] != AOS_CHILD_SPAWN_RESP_MAGIC)
+        response_error = "[child-spawn-parent] FAIL probe1-magic\n";
+    else if (resp[1] != (uint64_t)parent_pa.paddr)
+        response_error = "[child-spawn-parent] FAIL probe1-paddr-mismatch\n";
+    else if (resp[2] != ~(uint64_t)AOS_CHILD_SPAWN_PATTERN0 ||
+             resp[3] != ~(uint64_t)AOS_CHILD_SPAWN_PATTERN1)
+        response_error = "[child-spawn-parent] FAIL probe1-pattern\n";
+    else if (resp[4] != ~generation)
+        response_error = "[child-spawn-parent] FAIL generation\n";
 #ifdef AGENTOS_NATIVE_TILE
-    if (generation) tile.failure = accept_tile(generation);
+    if (generation) tile.failure = response_error ? response_error : accept_tile(generation);
 #endif
 #ifdef BOUNDED_CHILD_WAIT
 teardown:
@@ -1343,6 +1341,8 @@ teardown:
         if (generation > AOS_TILE_PROBES) return;
 #endif
         if (tile.failure) fail(tile.failure);
+#else
+        if (response_error) fail(response_error);
 #endif
 #ifdef AGENTOS_CHILD_REUSE_SC
         if (expired) {
@@ -1358,6 +1358,8 @@ teardown:
 #endif
         return;
     }
+    /* The final fault probe deliberately keeps its child alive. */
+    if (response_error) fail(response_error);
     serial_log_puts(&log_channel, AOS_CHILD_SPAWN_HANDOFF);
     serial_log_puts(&log_channel, AOS_CHILD_SPAWN_MARKER_OK);
 

@@ -3792,6 +3792,12 @@ The [reply check](qualification/dec28/cm5-tile-reply/) also requires
 every active word to equal the stencil of the private input and all
 unused words to be zero before the first copy. This check applies
 to the linked boards too. It relies on exclusive frame ownership.
+The [five response words](qualification/dec28/cm5-response-revoke/)
+must match before tile validation. A bad magic, physical address,
+pattern or generation goes through the same teardown path as a bad
+payload. This rule covers replaceable generations. The separate
+generation-zero fault probe stops on a bad response. A correct
+response does not prove how the child obtained its values.
 After a tile validation failure, the linked Ethernet parent suspends
 the child, revokes the generation pool and checks for stale slots before
 sending a terminal FAILED response with no result data. Authenticated

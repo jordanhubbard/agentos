@@ -1,0 +1,13 @@
+--- a/tests/child-spawn/child_pd.c
++++ b/tests/child-spawn/child_pd.c
+@@ -149,4 +149,10 @@
+     volatile uint64_t *resp =
+         (volatile uint64_t *)(AOS_CHILD_SPAWN_GIFT_VA + AOS_CHILD_SPAWN_RESP_OFF);
++    const volatile struct aos_tile *request =
++        (const volatile void *)(AOS_CHILD_SPAWN_GIFT_VA + AOS_TILE_REQUEST);
++    if (request->offset == 192 && request->count == 96 && request->words[0] == 0x83887fu) {
++        seL4_Signal(ntfn_slot);
++        for (;;) resp[1] = 1;
++    }
+     resp[0] = AOS_CHILD_SPAWN_RESP_MAGIC;
+     resp[1] = (uint64_t)pa.paddr;
