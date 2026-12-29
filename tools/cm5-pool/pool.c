@@ -182,6 +182,13 @@ void pool_map(enum pool_stage stage, const uint32_t *input, uint32_t *output,
 int main(int argc, char **argv) {
   if (argc == 2 && !strcmp(argv[1], "--compute"))
     return compute_tile();
+#ifdef CM5_POOL_TEST
+  // Local fault tests must retain the rejection even if MPI_Abort
+  // terminates Hydra before its stderr forwarding pipe drains.
+  const char *diagnostic = getenv("CM5_TEST_RANK_LOG");
+  if (diagnostic && !freopen(diagnostic, "a", stderr))
+    return 3;
+#endif
   int level, rank, size;
   MPI_Init_thread(&argc, &argv, MPI_THREAD_FUNNELED, &level);
   group = MPI_COMM_WORLD;

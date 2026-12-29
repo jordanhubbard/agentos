@@ -618,6 +618,15 @@ CPU-only v3dv jobs use the same claim. Keep provisioning and worker
 versions consistent across coordinators. Decommission older workers
 before relying on exclusion. Software workers do not participate.
 
+The [claim checks](../../docs/qualification/dec29/cm5-claim-owner/)
+require Linux SO_COOKIE support. Each hardware readiness attempt and
+tile launch checks the supervisor PID and original socket cookie.
+An inherited or replaced descriptor can no longer authorize a forked
+supervisor or a second launch. A failed probe or software reprobe
+invalidates hardware dispatch even for CPU-only tiles. If the socket
+is lost, stop the affected supervisor and its descendants before
+starting a new worker. A fresh successful hardware probe is required.
+
 The launcher arms [parent-death cleanup](../../docs/qualification/dec26/cm5-supervisor/)
 before executing a tile. Use ordinary executables without set-ID bits or
 file capabilities. If a child stalls before arming, its inherited claim
