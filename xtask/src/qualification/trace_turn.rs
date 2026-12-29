@@ -107,11 +107,16 @@ fn irq_turn() -> Result<()> {
 fn phases(serial: &str, mode: &str, key: &TimingKey) -> Result<Vec<Row>> {
     let mut events = serial.lines().filter(|l| {
         l.contains("turn-ticks")
-            || l.contains("[child-spawn-parent] lab ")
+            || l.contains("lab turn ")
+            || (mode != "silent" && l.contains("[child-spawn-parent] lab "))
             || l.trim_start().starts_with("peer-ipc")
             || l.trim_start().starts_with("batch-ticks")
     });
-    let marker = format!("[child-spawn-parent] lab turn {mode}");
+    let marker = if mode == "silent" {
+        "lab turn frozen".to_owned()
+    } else {
+        format!("[child-spawn-parent] lab turn {mode}")
+    };
     ensure!(events.next() == Some(marker.as_str()), "wrong turn mode");
     let ipc = crate::cmd_test::timing_rows(serial, "peer-ipc ")?;
     ensure!(key.iter().all(|(a, b)| a.len() == 100 && b.len() == 100));
@@ -322,5 +327,127 @@ fn turn_records_cover_measured_work() -> Result<()> {
         .is_err());
     }
     ensure!(phases(&(log + "turn-ticks 101 4 2 12 3\n"), "direct", &key).is_err());
+    Ok(())
+}
+
+fn validate_reclaim(rows: &[Row], elapsed: u64) -> Result<()> {
+    // Same wait_start. Reclaim is sampled after probing and revocation,
+    // before the independent final teardown timestamp.
+    let [_, admission, probe, teardown] = *rows.get(49).context("missing silent child")?;
+    let probed = admission.checked_add(probe).context("probe overflow")?;
+    ensure!(
+        admission >= 2 * HZ && elapsed >= probed && elapsed - probed <= teardown,
+        "reclaim outside silent generation teardown"
+    );
+    Ok(())
+}
+
+#[test]
+fn silent_reclaim_covers_pre_probe_timeout() -> Result<()> {
+    let mut rows = vec![[1, 1, 1, 1]; 50];
+    rows[49] = [5, 2 * HZ, 42, 9];
+    validate_reclaim(&rows, 2 * HZ + 47)?;
+    for offset in [41, 52] {
+        ensure!(validate_reclaim(&rows, 2 * HZ + offset).is_err());
+    }
+    rows[49][1] -= 1;
+    ensure!(validate_reclaim(&rows, 2 * HZ + 47).is_err());
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires make qualification-trace-frozen-child-replay"]
+fn frozen_child() -> Result<()> {
+    use crate::cmd_test::{
+        check_child_authority, check_fixed_pressure, check_rx_checkpoints,
+        check_serial_child_timeout, live_trace_schedule,
+        qualification::trace_series::{
+            boot_sections, framed_serial, verified_serial, FROZEN_IMAGES,
+        },
+    };
+    let loader = "3fa839c41ad70d118699033856fc48d722c683288e492c475e5459b0e8d7be0b";
+    let root = PathBuf::from(std::env::var("SCHED_WORK")?);
+    ensure!(fs::read_to_string(root.join("refused.rc"))? == "2\n");
+    let refused = read_transcript(&root.join("refused.gz"))?;
+    let (serial, verdict) = boot_sections(&refused)?;
+    ensure!(trace_image::parse(&refused)
+        .context("missing refused image")?
+        .matches_pilot(loader, FROZEN_IMAGES[3]));
+    ensure!(verdict == "FAIL [board=qemu_virt_aarch64]: missing, misplaced or conflicting serial isolation evidence");
+    ensure!(check_rx_checkpoints(serial, false).is_err());
+    check_rx_checkpoints(
+        &serial.replace("[child-spawn-parent] lab turn frozen\n", ""),
+        false,
+    )?;
+    ensure!(verified_serial(&refused).is_err());
+    let mut seen = BTreeSet::new();
+    let mut turns = BTreeSet::new();
+    for (name, index) in [
+        ("frozen1", 0),
+        ("control1", 1),
+        ("control2", 1),
+        ("frozen2", 0),
+        ("silent", 2),
+        ("stock", 3),
+    ] {
+        ensure!(fs::read_to_string(root.join(format!("{name}.rc")))? == "0\n");
+        let raw = read_transcript(&root.join(format!("{name}.gz")))?;
+        let image = if index == 3 {
+            "659b03f73528e8df39b0002f99343643f7e26682f4fa60819ac9300818a64b87"
+        } else {
+            FROZEN_IMAGES[index]
+        };
+        ensure!(trace_image::parse(&raw)
+            .context("missing image")?
+            .matches_pilot(loader, image));
+        let serial = framed_serial(&raw)?;
+        if index == 3 {
+            let (cost, key) = measurements(&raw, Profile::Paired)?;
+            remember_capture(&mut seen, key, serial)?;
+            for lab in FROZEN_IMAGES {
+                ensure!(verified_serial(&raw.replace(image, lab)).is_err());
+            }
+            println!("{}", json!({"boot":name,"cost":cost}));
+            continue;
+        }
+        let silent = index == 2;
+        check_child_authority(serial, false)?;
+        check_fixed_pressure(serial, !silent)?;
+        verify_idle_slot(serial, !silent)?;
+        verify_status_receipt(serial)?;
+        live_trace_schedule(serial)?;
+        verify_trace_refills(serial)?;
+        let (cost, key) = tests::replay_diagnostic(&raw, serial)?;
+        let mode = if silent {
+            "silent"
+        } else if index == 1 {
+            "direct"
+        } else {
+            "frozen"
+        };
+        let rows = phases(serial, mode, &key)?;
+        ensure!(phases(
+            &serial.replace("turn-ticks 50 ", "turn-ticks 51 "),
+            mode,
+            &key
+        )
+        .is_err());
+        if let Some(ticks) = check_serial_child_timeout(serial, silent)? {
+            validate_reclaim(&rows, ticks)?;
+            verify_rx_writes(&raw, false)?;
+            check_rx_checkpoints(serial, false)?;
+            ensure!(
+                raw.lines()
+                    .filter(|line| *line
+                        == format!("[xtask:test] lab serial child 50 reclaimed in {ticks} ticks"))
+                    .count()
+                    == 1
+            );
+        }
+        let (_, _, times) = summarize(&rows);
+        println!("{}", json!({"boot":name,"cost":cost,"times":times}));
+        ensure!(turns.insert(rows));
+        remember_capture(&mut seen, key, serial)?;
+    }
     Ok(())
 }
