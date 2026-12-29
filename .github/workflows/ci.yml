@@ -54,6 +54,8 @@ jobs:
         run: make GUEST_OS=none qualification-trace-rx-adjacent-replay qualification-trace-rx-space-replay
       - name: Check ring handoff and replay paired space checks
         run: make GUEST_OS=none test-log-ring-host qualification-trace-pair-space-replay qualification-trace-pair-span-replay
+      - name: Verify both 30-boot STATUS campaigns and their recorded cost failures
+        run: make GUEST_OS=none qualification-trace-call-series-replay qualification-trace-span-call-series-replay
 
   # ---------------------------------------------------------------------------
   # WASM agent example builds
