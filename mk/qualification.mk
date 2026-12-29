@@ -820,6 +820,11 @@ qualification-trace-quad-replay:
 qualification-trace-turn-replay: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec28/trace-admission
 qualification-trace-turn-replay: BATCH_REPLAY := budget::residency::admission::release::turn::replay
 
+.PHONY: qualification-trace-phase-replay qualification-trace-phase-screen
+qualification-trace-phase-replay qualification-trace-phase-screen: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec28/trace-phase
+qualification-trace-phase-replay: BATCH_REPLAY := budget::residency::admission::release::phase::replay
+qualification-trace-phase-screen: BATCH_REPLAY := budget::residency::admission::release::phase::screen
+
 .PHONY: qualification-trace-requester-cross-replay qualification-trace-requester-cross-screen
 qualification-trace-requester-cross-replay qualification-trace-requester-cross-screen: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec28/trace-requester-cross
 qualification-trace-requester-cross-replay: BATCH_REPLAY := budget::residency::admission::release::replay_requester_cross
@@ -987,6 +992,7 @@ qualification-trace-pressure-entry-replay: BATCH_REPLAY := budget::pressure_entr
 qualification-trace-donor-replay: BATCH_REPLAY := batch_budget::batch_end::donor::new_donor
 qualification-trace-batch-end-replay: BATCH_REPLAY := batch_budget::batch_end::new_batch_end
 qualification-trace-batch-budget-replay: BATCH_REPLAY := batch_budget::new_batch_transfers
+qualification-trace-phase-replay qualification-trace-phase-screen \
 qualification-trace-requester-cross-replay qualification-trace-requester-cross-screen \
 qualification-trace-collector-refills-replay qualification-trace-credit-replay \
 qualification-child-timeout-replay qualification-trace-turn-replay qualification-trace-words-replay qualification-trace-context-reuse-replay qualification-trace-child-budget-replay qualification-trace-yield-space-replay qualification-trace-idle-call-replay \
