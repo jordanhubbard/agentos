@@ -1,5 +1,11 @@
 # Serial IPC under pool exhaustion
 
+[Silent child recovery](dec28/trace-child-timeout/) exercises timeout,
+teardown and replacement under the retained CPU reservation. Run
+`make test-child-budget-timeout QEMU_TEST_TIMEOUT=300` and
+`make GUEST_OS=none qualification-child-timeout-replay`. Both the fault
+and its cooperating control stay outside the ordinary cost gate.
+
 [Reusing the last drained position](dec28/trace-drain-credit/) passed
 the protocol checks but missed direct rate limits on all three pilots
 by IPC return. Keep the existing writer. Run

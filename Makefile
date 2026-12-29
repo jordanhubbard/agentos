@@ -1990,6 +1990,10 @@ test-trace-cpu-pair:
 test-child-budget-reuse:
 	$(MAKE) test-child-spawn AOS_TRACE_BATCH=11
 
+.PHONY: test-child-budget-timeout
+test-child-budget-timeout:
+	$(MAKE) test-child-spawn AOS_TRACE_BATCH=12
+
 .PHONY: test-trace-paired
 test-trace-paired:
 	$(MAKE) test-child-spawn AOS_TRACE_BATCH=2

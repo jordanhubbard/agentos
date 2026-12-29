@@ -3745,7 +3745,7 @@ uses ramfs within guest memory. Exhaustion can still kill the worker.
 
 ## Arm child-spawn test response boundary
 
-In the retained context profile (17), root allocates a separate MCS
+In retained context profiles 17 and 18, root allocates a separate MCS
 context and moves its cap into parent slot 84. Slot 48 must be empty.
 The trusted parent can bind, unbind and read consumption on this
 context. It retains its own TCB authority. The child has neither the
@@ -3754,6 +3754,16 @@ suspend the old TCB and detach it before revoking the pool. Reuse
 carries scheduling history across children. Keep the sequence within
 one trust domain. Serial measurements depend on the trusted parent
 and root, and omit CPU charged to other contexts.
+
+For generations 1–100 the parent polls for a completion for up to two
+guest seconds after the serial probes. Expiry requires suspension before
+revoking frame access. The parent discards the result, unbinds the
+context, revokes the allocation pool and checks stale slots. Profile 18
+intentionally stalls child 50 and inspects its poisoned word only as
+fault evidence. Only this expected timeout permits continuation. The
+deadline depends on the parent receiving CPU and cannot interrupt a
+blocked peer probe. [QEMU evidence](qualification/dec28/trace-child-timeout/)
+does not cover native tile workers or general sandbox supervision.
 
 The test parent controls the child CNode, page mapping and TCB. The
 notification badge identifies completion. The response remains untrusted

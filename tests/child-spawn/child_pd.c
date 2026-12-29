@@ -153,6 +153,12 @@ void pd_main(seL4_CPtr ntfn_slot, seL4_CPtr frame_slot)
     resp[2] = ~(uint64_t)AOS_CHILD_SPAWN_PATTERN0;
     resp[3] = ~(uint64_t)AOS_CHILD_SPAWN_PATTERN1;
     uint64_t generation = gift[2];
+#ifdef AGENTOS_CHILD_STALL
+    if (generation == 50u) {
+        /* Poison the result and consume every refill without signalling. */
+        for (;;) resp[0] = ~((uint64_t)AOS_CHILD_SPAWN_RESP_MAGIC);
+    }
+#endif
     resp[4] = ~generation;
 #ifdef AGENTOS_NATIVE_TILE
     if (generation) compute(generation);
