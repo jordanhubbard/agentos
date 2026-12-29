@@ -546,7 +546,7 @@ fn image_pins(dir: &Path) -> Result<[String; 2]> {
 }
 
 fn build(run: &Run) -> Result<[String; 2]> {
-    let capacity = output(Command::new(std::env::current_exe()?).args([
+    let capacity = output(Command::new(cleanup::RUNNING_EXE).args([
         "guest-profile",
         "--profile",
         "buildroot.toml",

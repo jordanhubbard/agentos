@@ -666,7 +666,7 @@ fn portable(suite: Suite) -> Result<bool> {
     if let Some(flag) = std::env::var_os("AOS_INSTALLED_COMPACT") {
         ensure!(
             flag == "1"
-                && suite_name(suite) == "cluster-nodes"
+                && matches!(suite_name(suite), "cluster-nodes" | "cluster-guest-io")
                 && std::env::var_os("AOS_PORTABLE_LAB").is_none()
                 && std::env::var_os("PC99_INSTALLED_SHA256").is_none()
                 && std::env::var_os("PAIR_INPUT").is_none()
