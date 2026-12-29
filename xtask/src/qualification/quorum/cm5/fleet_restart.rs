@@ -36,12 +36,97 @@ fn restart_policy() -> Result<()> {
     restart(2, Recovery::Pinned)
 }
 
+#[test]
+#[ignore = "requires mixed guests, independent worker lists and a three-voter quorum"]
+fn restart_lists() -> Result<()> {
+    restart(2, Recovery::Lists)
+}
+
 #[derive(PartialEq)]
 enum Recovery {
     Local,
     Damage,
     Transfer,
     Pinned,
+    Lists,
+}
+
+fn denied_worker(
+    phase: &Run,
+    store: &Cluster,
+    kernel: &Path,
+    root: &Path,
+    slot: usize,
+    label: &str,
+    scenario: Scenario,
+    spent: bool,
+) -> Result<String> {
+    let (mut guest, voter, job) = launch_vm(phase, kernel, root, scenario, slot, label)?;
+    relay(
+        accept(&voter, &mut guest)?,
+        TcpStream::connect(
+            store.endpoints[0]
+                .strip_prefix("https://")
+                .context("voter")?,
+        )?,
+    )?;
+    // guestfwd establishes a host socket at boot, even without a guest
+    // connection. Verify that no TLS byte travelled over that socket.
+    let contact = accept(&job, &mut guest)?;
+    guest.finish(20)?;
+    contact.set_read_timeout(Some(Duration::from_secs(2)))?;
+    ensure!(contact.peek(&mut [0; 1])? == 0);
+    let text = log(phase, label)?;
+    let boot = denial_boot(&text, label, slot, spent)?;
+    println!(
+        "{}",
+        json!({"denied_worker":label,"spent":spent,"slot":slot,"job_bytes":0})
+    );
+    Ok(boot)
+}
+
+fn denial_boot(text: &str, label: &str, slot: usize, spent: bool) -> Result<String> {
+    let local = if label == "old-local" { 16 } else { 17 };
+    let received = if label == "old-received" { 17 } else { 18 };
+    let arch = if slot % 2 == 0 { "aarch64" } else { "x86_64" };
+    ensure!(
+        text.lines()
+            .filter(|l| l.starts_with("CM5_STATE"))
+            .eq([format!(
+                "CM5_STATE restored local {local} received {received}"
+            )])
+            && text
+                .lines()
+                .filter(|l| l.starts_with("CM5_ARCH"))
+                .eq([format!("CM5_ARCH {arch}")])
+    );
+    let reason = if spent {
+        "worker start already consumed"
+    } else {
+        "worker rejected unconfirmed quorum start"
+    };
+    ensure!(
+        text.lines().any(|l| l == reason)
+            && text
+                .lines()
+                .filter(|l| l.starts_with("CM5_EXIT"))
+                .eq(["CM5_EXIT 2"])
+            && ![
+                "started_epoch",
+                "CM5_PROBE",
+                "CM5_SHADER_READY",
+                "CM5_DISPATCH"
+            ]
+            .iter()
+            .any(|s| text.contains(s)),
+        "{label}: {text}"
+    );
+    let boot = text
+        .lines()
+        .find_map(|l| l.strip_prefix("CM5_BOOT "))
+        .context("denial boot")?;
+    ensure!(boot.len() == 36);
+    Ok(boot.to_owned())
 }
 
 fn transfer_job(src: &Path, dst: &Path) -> Result<()> {
@@ -171,7 +256,8 @@ fn coordinator(
 fn restart(map: usize, recovery: Recovery) -> Result<()> {
     use std::os::unix::fs::DirBuilderExt;
     let damage = recovery == Recovery::Damage;
-    let pinned = recovery == Recovery::Pinned;
+    let lists = recovery == Recovery::Lists;
+    let pinned = lists || recovery == Recovery::Pinned;
     let transfer = pinned || recovery == Recovery::Transfer;
     let keys = PathBuf::from(std::env::var("CM5_KEYS")?);
     let kernel = fs::canonicalize(std::env::var("CM5_RACE_KERNEL")?)?;
@@ -207,7 +293,7 @@ fn restart(map: usize, recovery: Recovery) -> Result<()> {
     let mut fenced: Option<Instant> = None;
     let mut damaged = String::new();
     for resume in [false, true] {
-        let (name, epoch, mode, role, scenario) = if resume {
+        let (name, epoch, mode, role, mut scenario) = if resume {
             ("resume", NEXT, "resume", "beta", Scenario::Resume)
         } else {
             ("initial", FIRST, "new", "alpha", Scenario::Vulkan)
@@ -220,9 +306,73 @@ fn restart(map: usize, recovery: Recovery) -> Result<()> {
         fs::create_dir(&phase.dir)?;
         let private = private_dir().tempdir_in(&keys)?;
         let pins = private.path().join("pins");
+        let delivered = if resume { "fresh.der" } else { "current.der" };
+        if lists {
+            scenario = Scenario::Lists {
+                epoch,
+                local: "current.der",
+                received: delivered,
+                bind: true,
+            };
+        }
+        let mut challenges = BTreeSet::new();
         let mut binaries = String::new();
         for (i, id) in ids.iter().enumerate() {
-            let p = issue_worker(&store, i, id, epoch, Some(&pin), Some(JOB))?;
+            let p = if lists {
+                let local = Sha256::digest(fs::read(keys.join("current.der"))?);
+                let received = Sha256::digest(fs::read(keys.join(delivered))?);
+                let value = format!("worker-v3-{epoch}-{pin}-{JOB}-lists-{local:x}-{received:x}");
+                put_worker_grant(&store, i, id, epoch, &value)?
+            } else {
+                issue_worker(&store, i, id, epoch, Some(&pin), Some(JOB))?
+            };
+            if lists && resume && i < 5 {
+                let (label, local, received, bind) = match i {
+                    0 => ("old-local", "old.der", "fresh.der", true),
+                    1 => ("old-received", "current.der", "current.der", true),
+                    2 => ("conflict-received", "current.der", "other18.der", true),
+                    3 => ("no-selector", "current.der", "fresh.der", false),
+                    _ => ("conflict-local", "conflict.der", "fresh.der", true),
+                };
+                let probe = Scenario::Lists {
+                    epoch,
+                    local,
+                    received,
+                    bind,
+                };
+                let temp = private_dir().tempdir_in(&keys)?;
+                image(
+                    &phase,
+                    &keys,
+                    p.path(),
+                    id,
+                    Some(&pin),
+                    &temp.path().join(i.to_string()),
+                    i,
+                    probe,
+                )?;
+                let record = |suffix: &str| -> Result<Value> {
+                    let key = format!("cm5/worker/{id}/{suffix}");
+                    let reply: Value = serde_json::from_str(&output(
+                        store.ctl("root").args(["get", &key, "-w", "json"]),
+                    )?)?;
+                    ensure!(reply["header"]["revision"].as_u64().is_some_and(|r| r > 0));
+                    Ok(reply["kvs"].clone())
+                };
+                let issued = record("grant")?;
+                ensure!(issued[0]["mod_revision"].as_u64().is_some_and(|v| v > 0));
+                ensure!(challenges.insert(denied_worker(
+                    &phase,
+                    &store,
+                    &kernel,
+                    temp.path(),
+                    i,
+                    label,
+                    probe,
+                    false
+                )?));
+                ensure!(record("grant")? == issued && record(&format!("start/{epoch}"))?.is_null());
+            }
             image(
                 &phase,
                 &keys,
@@ -437,6 +587,9 @@ fn restart(map: usize, recovery: Recovery) -> Result<()> {
                 .find_map(|l| l.strip_prefix("CM5_BOOT "))
                 .context("boot")?;
             ensure!(boot.len() == 36 && boots.insert(boot.to_owned()));
+            if lists {
+                ensure!(guest.contains(&format!("CM5_STATE restored local 17 received {revision}")));
+            }
             ensure!(
                 guest.contains(&format!("\"started_epoch\":\"{epoch}\""))
                     && guest.contains(&format!("CM5_POLICY applied 1 {revision} {slot}"))
@@ -474,6 +627,23 @@ fn restart(map: usize, recovery: Recovery) -> Result<()> {
         }
         let after = snapshot(&checkpoint)?;
         let records = starts(&store, &ids, epoch)?;
+        if lists && resume {
+            ensure!(challenges.insert(denied_worker(
+                &phase,
+                &store,
+                &kernel,
+                private.path(),
+                1,
+                "spent-worker",
+                scenario,
+                true
+            )?));
+            ensure!(
+                challenges.len() == 6
+                    && challenges.is_disjoint(&boots)
+                    && starts(&store, &ids, epoch)? == records
+            );
+        }
         let hashes = after
             .iter()
             .map(|(name, digest)| {
@@ -633,6 +803,7 @@ fn archived_fleet_restart() -> Result<()> {
         ("cm5-fleet-restart/cpu", 1),
         ("cm5-checkpoint-stream/transfer", 2),
         ("cm5-start-policy/policy", 2),
+        ("cm5-worker-lists/lists", 2),
     ] {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../docs/qualification/dec29")
@@ -644,8 +815,28 @@ fn archived_fleet_restart() -> Result<()> {
         let mut counts = [0usize; 6];
         for (phase, epoch) in [("initial", FIRST), ("resume", NEXT)] {
             let path = dir.join(phase);
-            let pinned = name == "cm5-start-policy/policy";
+            let lists = name == "cm5-worker-lists/lists";
+            let pinned = lists || name == "cm5-start-policy/policy";
             let policy = if pinned && epoch == NEXT { 18 } else { 17 };
+            if lists && epoch == NEXT {
+                for (label, slot) in [
+                    ("old-local", 0),
+                    ("old-received", 1),
+                    ("conflict-received", 2),
+                    ("no-selector", 3),
+                    ("conflict-local", 4),
+                    ("spent-worker", 1),
+                ] {
+                    let log = fs::read_to_string(path.join(format!("{label}.txt")))?;
+                    let spent = label == "spent-worker";
+                    ensure!(boots.insert(denial_boot(&log, label, slot, spent)?));
+                    ensure!(denial_boot(&log, label, slot, !spent).is_err());
+                    ensure!(
+                        denial_boot(&format!("{log}\nCM5_PROBE begin\n"), label, slot, spent)
+                            .is_err()
+                    );
+                }
+            }
             if pinned {
                 let mut refusals = vec!["downgrade"];
                 if epoch == NEXT {
@@ -695,6 +886,12 @@ fn archived_fleet_restart() -> Result<()> {
             );
             for (slot, label) in LABELS.iter().enumerate() {
                 let log = fs::read_to_string(path.join(format!("{label}.txt")))?;
+                if lists {
+                    ensure!(log
+                        .lines()
+                        .filter(|line| line.starts_with("CM5_STATE"))
+                        .eq([format!("CM5_STATE restored local 17 received {policy}")]));
+                }
                 if pinned {
                     ensure!(log
                         .lines()

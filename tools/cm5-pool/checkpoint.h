@@ -36,7 +36,11 @@ void checkpoint_start(bool restored);
 // Check the persistent worker's enrollment and consume its one-use start
 // before probing hardware or connecting to a coordinator.
 // Return the immutable coordinator DER fingerprint for v2/v3, NULL for v1.
-const char *worker_start(int state, const char *path, const unsigned char leaf[32]);
+// Scoped grants ending in " lists\n" compare both verified DER snapshots,
+// operator first and previously delivered second, before spending the epoch.
+const char *worker_start(int state, const char *path, const unsigned char leaf[32],
+                         const struct crl_revision *local,
+                         const struct crl_revision *received);
 #if defined(CM5_GATEWAY) || defined(CM5_FLEET_SCOPE)
 // Quorum scope is 64 job hex bytes followed by 32 epoch hex
 // bytes. Read only after successful one-use admission in this process.

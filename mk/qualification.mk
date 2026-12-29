@@ -1317,15 +1317,18 @@ CM5_FLEET_RESTART = qualification-cm5-fleet-restart-vulkan qualification-cm5-fle
 CM5_FLEET_RESTART += qualification-cm5-fleet-restart-damage
 CM5_FLEET_RESTART += qualification-cm5-fleet-restart-transfer
 CM5_FLEET_RESTART += qualification-cm5-fleet-restart-policy
+CM5_FLEET_RESTART += qualification-cm5-fleet-restart-lists
 .PHONY: build-cm5-checkpoint
 build-cm5-checkpoint:
 	cargo build --locked -p xtask --bin agentos-checkpoint
-qualification-cm5-fleet-restart-transfer qualification-cm5-fleet-restart-policy: build-cm5-checkpoint
-qualification-cm5-fleet-restart-transfer qualification-cm5-fleet-restart-policy: export CM5_CHECKPOINT_TOOL := $(abspath _build/cargo/debug/agentos-checkpoint)
+CM5_TRANSFER_TESTS := $(addprefix qualification-cm5-fleet-restart-,transfer policy lists)
+$(CM5_TRANSFER_TESTS): build-cm5-checkpoint
+$(CM5_TRANSFER_TESTS): export CM5_CHECKPOINT_TOOL := $(abspath _build/cargo/debug/agentos-checkpoint)
 CM5_FLEET_VK += $(CM5_FLEET_RESTART)
 qualification-cm5-fleet-invalid-reply: private CM5_ARM_FLAGS += -DCM5_POOL_TEST -DCM5_DAMAGE
 qualification-cm5-fleet-device-loss: private CM5_ARM_FLAGS += -DCM5_TEST_DEVICE_LOSS
 CM5_CONFIRM_FLEET := qualification-cm5-fleet-confirm qualification-cm5-fleet-confirm-cut
+CM5_CONFIRM_FLEET += qualification-cm5-fleet-confirm-lists
 CM5_FLEET_VK += $(CM5_CONFIRM_FLEET)
 $(CM5_CONFIRM_FLEET): private CM5_ARM_FLAGS += -DCM5_FLEET_CONFIRM
 CM5_FLEET_LIMITS := qualification-cm5-fleet-cpu-limits qualification-cm5-fleet-vulkan-limits
@@ -1469,7 +1472,9 @@ $(CM5_NET_TESTS): build-cm5-network
 				qualification-cm5-fleet-restart-damage) probe=worker_race::fleet_restart::restart_damage;; \
 				qualification-cm5-fleet-restart-transfer) probe=worker_race::fleet_restart::restart_transfer;; \
 				qualification-cm5-fleet-restart-policy) probe=worker_race::fleet_restart::restart_policy;; \
+				qualification-cm5-fleet-restart-lists) probe=worker_race::fleet_restart::restart_lists;; \
 				qualification-cm5-fleet-confirm) probe=worker_race::confirmed_vulkan;; \
+				qualification-cm5-fleet-confirm-lists) probe=worker_race::confirmed_lists;; \
 				qualification-cm5-fleet-confirm-cut) probe=worker_race::confirmed_cut;; \
 				qualification-cm5-fleet-device-loss) probe=worker_race::device_loss;; \
 				qualification-cm5-fleet-invalid-reply) probe=worker_race::invalid_reply;; \

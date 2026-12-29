@@ -3651,6 +3651,16 @@ hostile coordinator holding the credentials. Local policy persistence
 precedes admission and can advance even on an unsuccessful attempt.
 Worker grants and device authority are unchanged.
 
+The [scoped worker extension](qualification/dec29/cm5-worker-lists/)
+optionally binds both locally authenticated list digests to a single
+worker start. The issuer must independently know the expected operator
+and delivered bytes. An older but internally consistent restored pair
+cannot satisfy a different digest pair in the quorum. The name of a
+list or its revision alone cannot select the grant. This decision
+covers the startup snapshots only. It neither authenticates the
+worker binary to the quorum nor protects a compromised supervisor's
+credentials. Ordinary per-map policy checks and fencing still apply.
+
 The [worker grant profile](qualification/dec28/cm5-worker-permit/)
 extends this trust to each persistent worker, its enrollment marker,
 launcher, private etcd client credentials and client binary. A worker
