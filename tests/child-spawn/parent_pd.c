@@ -808,6 +808,9 @@ static void peer_probe(uint64_t generation)
 #ifdef AGENTOS_CHILD_REUSE_SC
 static uint64_t reuse_start, reuse_elapsed[AOS_CHILD_GENERATIONS];
 static seL4_Time reuse_cpu[AOS_CHILD_GENERATIONS];
+#ifdef AGENTOS_CHILD_STALL
+static uint64_t timeout_ticks;
+#endif
 #endif
 
 static void run_generation(uint64_t generation)
@@ -1196,8 +1199,30 @@ static void run_generation(uint64_t generation)
         serial_log_puts(&log_channel, "[child-spawn-parent] spawned ok, waiting\n");
     }
     seL4_Word badge = 0u;
+#ifdef AGENTOS_CHILD_REUSE_SC
+    uint64_t wait_start = ticks();
+    int expired = 0;
+    if (generation) {
+        for (;;) {
+            (void)seL4_Poll(ntfn, &badge);
+            expired = ticks() - wait_start >= 2u * AOS_CHILD_PEER_HZ;
+            if (badge || expired) break;
+            seL4_Yield();
+        }
+        if (expired && seL4_TCB_Suspend(result.tcb) != seL4_NoError)
+            fail("[child-spawn-parent] FAIL timeout suspend\n");
+    } else
+#endif
     seL4_Wait(ntfn, &badge);
+#ifdef AGENTOS_CHILD_STALL
+    if (generation == 50u && !expired)
+        fail("[child-spawn-parent] FAIL missing child stall\n");
+#endif
+#ifdef AGENTOS_CHILD_REUSE_SC
+    if (!expired && badge != AOS_CHILD_SPAWN_BADGE) {
+#else
     if (badge != AOS_CHILD_SPAWN_BADGE) {
+#endif
         fail("[child-spawn-parent] FAIL probe1-badge\n");
     }
     /* A signal is no memory ownership barrier against a hostile writer.
@@ -1233,6 +1258,16 @@ static void run_generation(uint64_t generation)
     }
     volatile const uint64_t *resp = (volatile const uint64_t *)
         (AOS_CHILD_SPAWN_PARENT_SCRATCH_VA + AOS_CHILD_SPAWN_RESP_OFF);
+#ifdef AGENTOS_CHILD_REUSE_SC
+    if (expired) {
+#ifdef AGENTOS_CHILD_STALL
+        /* Inspect only the fault witness after withdrawing write access. */
+        if (generation == 50u && (badge || resp[0] != ~((uint64_t)AOS_CHILD_SPAWN_RESP_MAGIC)))
+            fail("[child-spawn-parent] FAIL missing poison\n");
+#endif
+        goto teardown;
+    }
+#endif
     if (resp[0] != AOS_CHILD_SPAWN_RESP_MAGIC) {
         fail("[child-spawn-parent] FAIL probe1-magic\n");
     }
@@ -1252,10 +1287,17 @@ static void run_generation(uint64_t generation)
 #ifdef AGENTOS_NATIVE_TILE
     if (generation) tile.failure = accept_tile(generation);
 #endif
+#ifdef AGENTOS_CHILD_REUSE_SC
+teardown:
+#endif
     if (generation) {
         require_absent(result.cnode, PD_CNODE_SLOT_NAMESERVER_EP, AOS_CHILD_SPAWN_CHILD_CNODE_BITS);
         require_absent(result.cnode, PD_CNODE_SLOT_SERIAL_EP, AOS_CHILD_SPAWN_CHILD_CNODE_BITS);
+#ifdef AGENTOS_CHILD_REUSE_SC
+        if ((!expired && seL4_TCB_Suspend(result.tcb) != seL4_NoError) ||
+#else
         if (seL4_TCB_Suspend(result.tcb) != seL4_NoError ||
+#endif
 #ifdef AGENTOS_CHILD_REUSE_SC
             seL4_SchedContext_UnbindObject(AOS_CHILD_REUSE_SC_SLOT, result.tcb) != seL4_NoError ||
             seL4_SchedContext_UnbindObject(AOS_CHILD_REUSE_SC_SLOT, result.tcb) != seL4_IllegalOperation ||
@@ -1289,6 +1331,18 @@ static void run_generation(uint64_t generation)
         if (generation > AOS_TILE_PROBES) return;
 #endif
         if (tile.failure) fail(tile.failure);
+#endif
+#ifdef AGENTOS_CHILD_REUSE_SC
+        if (expired) {
+#ifdef AGENTOS_CHILD_STALL
+            if (generation == 50u) {
+                timeout_ticks = ticks() - wait_start;
+                reuse_elapsed[generation - 1] = ticks() - reuse_start;
+                return;
+            }
+#endif
+            fail("[child-spawn-parent] FAIL child completion timeout\n");
+        }
 #endif
         return;
     }
@@ -1386,6 +1440,11 @@ void pd_main(seL4_CPtr endpoint, seL4_CPtr nameserver)
     report_peer("peer-phases ", 0, &slowest[0]);
 #ifdef AGENTOS_CHILD_REUSE_SC
     serial_log_puts(&log_channel, "[child-spawn-parent] lab retained context v1\n");
+#ifdef AGENTOS_CHILD_STALL
+    begin_numeric_row("retained-timeout 50 ");
+    decimal(timeout_ticks);
+    serial_log_putc(&log_channel, '\n');
+#endif
     for (unsigned i = 0; i < AOS_CHILD_GENERATIONS; ++i) {
         begin_numeric_row("retained-sc ");
         decimal(i + 1u);

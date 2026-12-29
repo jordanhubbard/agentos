@@ -1960,6 +1960,8 @@ pub fn run(args: &TestArgs) -> anyhow::Result<()> {
                 "CHILD_SPAWN_TEST=10"
             } else if trace_equal_work::enabled() {
                 "CHILD_SPAWN_TEST=11"
+            } else if stalled_child() {
+                "CHILD_SPAWN_TEST=18"
             } else if retained_child_sc() {
                 "CHILD_SPAWN_TEST=17"
             } else if trace_paired() {
@@ -7125,7 +7127,9 @@ fn check_child_spawn(
             "missing complete CC startup status line"
         );
         check_child_authority(&log, late_write)?;
-        if let Some(report) = trace_retained::check(&log, retained_child_sc())? {
+        if let Some(report) =
+            trace_retained::check_mode(&log, retained_child_sc(), stalled_child())?
+        {
             println!("[xtask:test] retained context {report}");
         }
         if native_tile_enabled() {
@@ -7847,21 +7851,25 @@ fn check_native_tiles(log: &str) -> anyhow::Result<()> {
     Ok(())
 }
 
+fn stalled_child() -> bool {
+    std::env::var("AOS_TRACE_BATCH").as_deref() == Ok("12")
+}
+
 fn retained_child_sc() -> bool {
-    std::env::var("AOS_TRACE_BATCH").as_deref() == Ok("11")
+    stalled_child() || std::env::var("AOS_TRACE_BATCH").as_deref() == Ok("11")
 }
 
 fn trace_batch_enabled() -> bool {
     matches!(
         std::env::var("AOS_TRACE_BATCH").as_deref(),
-        Ok("1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "10" | "11")
+        Ok("1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "10" | "11" | "12")
     )
 }
 
 fn trace_paired() -> bool {
     matches!(
         std::env::var("AOS_TRACE_BATCH").as_deref(),
-        Ok("2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "10" | "11")
+        Ok("2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "10" | "11" | "12")
     )
 }
 

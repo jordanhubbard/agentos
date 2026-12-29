@@ -809,22 +809,47 @@ fn replay_retained() -> Result<()> {
         check(framed_serial(&first)?, true).unwrap_err().to_string()
             == "missing or conflicting root context receipt"
     );
+    replay_replacements(
+        &root,
+        loader,
+        &[
+            ("reuse-1", IMAGES[1], false),
+            ("reuse-2", IMAGES[1], false),
+            ("reuse-3", IMAGES[1], false),
+        ],
+    )
+}
+
+#[test]
+#[ignore = "requires retained child timeout captures"]
+fn replay_timeout() -> Result<()> {
+    use crate::cmd_test::trace_retained::IMAGES;
+    let root = PathBuf::from(std::env::var("SCHED_WORK")?);
+    replay_replacements(
+        &root,
+        "3fa839c41ad70d118699033856fc48d722c683288e492c475e5459b0e8d7be0b",
+        &[("first", IMAGES[2], true), ("control", IMAGES[3], false)],
+    )
+}
+
+fn replay_replacements(root: &Path, loader: &str, cases: &[(&str, &str, bool)]) -> Result<()> {
+    use crate::cmd_test::trace_retained::check_mode;
     let mut seen = BTreeSet::new();
     let mut accounting = BTreeSet::new();
-    for n in 1..=3 {
-        let name = format!("reuse-{n}");
-        let raw = read_receipt(&root.join("paired"), &name, 0)?;
+    for &(name, image, stall) in cases {
+        let raw = read_receipt(&root.join("paired"), name, 0)?;
         ensure!(trace_image::parse(&raw)
             .context("retained launch")?
-            .matches_pilot(loader, IMAGES[1]));
+            .matches_pilot(loader, image));
         let serial = framed_serial(&raw)?;
         check_pilot_schedule(serial, "stock")?;
         verify_idle_slot(serial, true)?;
         verify_status_receipt(serial)?;
         let (_, key) = tests::replay_diagnostic(&raw, serial)?;
         remember_capture(&mut seen, key, serial)?;
-        ensure!(check(serial, false).is_err());
-        let row = check(serial, true)?.context("missing retained charges")?;
+        ensure!(check_mode(serial, false, false).is_err());
+        ensure!(check_mode(serial, true, !stall).is_err());
+        let row = check_mode(serial, true, stall)?.context("missing retained charges")?;
         let prefix = "[xtask:test] retained context ";
         let mut reports = raw.lines().filter(|l| l.contains(prefix));
         let report = reports
