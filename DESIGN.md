@@ -252,6 +252,10 @@ The portable kit bundles the two compressed disks, their receipt and a
 pinned U-Boot reader for ARM virt. It is published only after rehearsal
 from a private copy. The reader loads and checks bytes from the Pi FAT
 partition. The actual Pi firmware path is still a hardware gate.
+The [compact replica](docs/qualification/dec28/compact-rebuild/) uses
+the original GPT identifiers and enrollment receipt to reconstruct the
+exact kit accepted by the EFI verifier. Fresh measurements stay in the
+outer evidence directory. Ordinary provisioning retains independent GPT IDs.
 The [portable admission lab](docs/qualification/dec26/portable-cold/)
 can also restart local membership from its pinned PC99 disk and a separate
 empty Arm virt image. Its Linux operator retains the voter directories,

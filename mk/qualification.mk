@@ -185,6 +185,15 @@ qualification-custody-notifications:
 qualification-notification-failover:
 	cargo xtask qualify notification-failover
 
+.PHONY: qualification-compact-kit
+qualification-compact-kit:
+	AOS_PI_PROFILE=compact-admission AOS_PC99_IPC=survive AOS_PC99_DISPLAY=1080p PC99_BYTES=8000000000 PI5B_BYTES=16000000000 cargo xtask qualify boot-kit
+
+.PHONY: qualification-rebuild-compact
+qualification-rebuild-compact:
+	@test -n "$$PAIR_INPUT" || { echo 'set PAIR_INPUT to compact admission pair evidence' >&2; exit 1; }
+	AOS_PC99_IPC=survive AOS_PC99_DISPLAY=1080p PC99_BYTES=8000000000 PI5B_BYTES=16000000000 AOS_EFI_PROVISION=rebuild-compact cargo xtask qualify provision
+
 .PHONY: qualification-provision
 qualification-provision:
 	cargo xtask qualify provision

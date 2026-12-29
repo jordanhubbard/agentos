@@ -1,0 +1,6 @@
+agentos-pc99.raw.zst: OK
+agentos-pi5b.raw.zst: OK
+provision.json: OK
+virtboot.bin: OK
+18b79f73d8693d388d16e5cad86e24da93e0e5123a44e7427e8cf07041890ee0  SHA256SUMS
+diff -qr exit 0
