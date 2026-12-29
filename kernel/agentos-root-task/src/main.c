@@ -4949,7 +4949,9 @@ void root_task_main(const seL4_BootInfo *bi)
                 dbg_puts("[rt] child-spawn retained context failed; refusing PD start\n");
                 continue;
             }
+#ifdef AGENTOS_TRACE_BATCH
             ++retained_children;
+#endif
 #else
             if (seL4_CNode_Copy(pd_cnode, AOS_CHILD_SPAWN_SCHEDCONTROL_SLOT,
                     pd->cnode_size_bits, seL4_CapInitThreadCNode,

@@ -2724,7 +2724,7 @@ test-cm5-native-pool:
 		cd "$(CM5_NATIVE_OUT)"; digest=$$(sha256sum gateway); \
 		for slot in 0 1 2 3 4 5; do echo "$${digest%% *}"; done >worker-pins; \
 	fi
-	$(CC) -std=c11 -O2 -Wall -Wextra -Werror $(if $(CM5_ETHERNET),-DCM5_ETHERNET) -idirafter kernel/agentos-root-task/include \
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror $(if $(CM5_ETHERNET),-DCM5_ETHERNET -DCM5_CHECK_BUDGET -idirafter platform/include) -idirafter kernel/agentos-root-task/include \
 		$(if $(CM5_NET_PROBE),-DCM5_NET_PROBE=$(CM5_NET_PROBE)) $(if $(CM5_AUTH),-DCM5_AUTH -DCM5_RANGE_PROBE) $(if $(CM5_NATIVE_QUORUM),-DCM5_STENCIL_PROBE) $(if $(cm5_recovery_test),-DCM5_NATIVE_RESTART_TEST) $(cm5_limit_flags) tools/cm5-pool/test_native_pool.c $(if $(CM5_AUTH),-lcrypto) -o "$(CM5_NATIVE_OUT)/run"
 	@set -eu; cd "$(CM5_NATIVE_OUT)"; umask 077; keys=$$(mktemp -d /tmp/cm5-native.XXXXXXXX); \
 	trap 'rm -rf -- "$$keys"' EXIT; \
@@ -2828,6 +2828,40 @@ qualification-cm5-tile-responses-replay:
 		cp original board-2.log; cp packet link-2.pcap; \
 		timeout -k 2 15 ../../run --verify "$$mode"; \
 	done
+
+.PHONY: qualification-cm5-native-budget-replay
+qualification-cm5-native-budget-replay:
+	@set -eu; work=$$(mktemp -d); trap 'rm -rf -- "$$work"' EXIT; \
+	for reader in historical budget; do \
+		flags=; test "$$reader" = historical || flags=-DCM5_CHECK_BUDGET; \
+		$(CC) -std=c11 -O2 -Wall -Wextra -Werror -DCM5_RANGE_PROBE -DCM5_ETHERNET -DCM5_AUTH \
+			$$flags -idirafter platform/include -idirafter kernel/agentos-root-task/include \
+			tools/cm5-pool/test_native_pool.c -lcrypto -o "$$work/$$reader"; \
+	done; \
+	tar -xzf docs/qualification/dec28/cm5-native-budget/links.tar.gz -C "$$work"; \
+	cd "$$work"; \
+	(cd fresh/normal && timeout -k 2 15 ../../historical --verify normal); \
+	sed -i 's/^fresh-sc /tile-sc /' fresh/normal/board-?.log; \
+	(cd fresh/normal; rc=0; timeout -k 2 15 ../../budget --verify normal 2>error || rc=$$?; \
+		test "$$rc" = 1; grep -F 'charged <=' error); \
+	for trial in pilot yield short final; do \
+		(cd "$$trial/normal" && timeout -k 2 15 ../../budget --verify normal); \
+	done; \
+	cd final/stalled; timeout -k 2 15 ../../budget --verify stalled; cp board-2.log original; \
+	for change in missing extra order excess impossible zero; do \
+		case "$$change" in \
+			missing) edit='/^tile-sc 22 /d';; \
+			extra) edit='/^tile-sc 22 /p';; \
+			order) edit='s/^tile-sc 2 /tile-sc 3 /';; \
+			excess) edit='s/^tile-sc 22 [0-9]* /tile-sc 22 500000 /';; \
+			impossible) edit='s/^tile-sc 22 .*/tile-sc 22 1 1/';; \
+			zero) edit='s/^tile-sc 22 [0-9]* /tile-sc 22 0 /';; \
+		esac; \
+		sed "$$edit" original >board-2.log; rc=0; \
+		timeout -k 2 15 ../../budget --verify stalled 2>error || rc=$$?; test "$$rc" = 1; \
+		echo "Rejected $$change"; cat error; \
+	done; \
+	cp original board-2.log; timeout -k 2 15 ../../budget --verify stalled
 
 .PHONY: qualification-cm5-tile-timeout-replay
 qualification-cm5-tile-timeout-replay:

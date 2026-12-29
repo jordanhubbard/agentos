@@ -810,8 +810,13 @@ static void peer_probe(uint64_t generation)
 #endif
 
 #ifdef AGENTOS_CHILD_REUSE_SC
-static uint64_t reuse_start, reuse_elapsed[AOS_CHILD_GENERATIONS];
+static uint64_t reuse_start;
+#ifdef AGENTOS_TILE_NET
+static uint64_t tile_cpu_us;
+#else
+static uint64_t reuse_elapsed[AOS_CHILD_GENERATIONS];
 static seL4_Time reuse_cpu[AOS_CHILD_GENERATIONS];
+#endif
 #ifdef AGENTOS_CHILD_STALL
 static uint64_t timeout_ticks;
 #endif
@@ -1318,8 +1323,29 @@ teardown:
         seL4_SchedContext_Consumed_t reset = seL4_SchedContext_Consumed(AOS_CHILD_REUSE_SC_SLOT);
         if (used.error || reset.error || reset.consumed)
             fail("[child-spawn-parent] FAIL retained context accounting\n");
+#ifdef AGENTOS_TILE_NET
+        /* All probe and tile children share one initial burst. Check
+         * accumulated CPU before returning even a successful tile. */
+        uint64_t elapsed = ticks() - reuse_start;
+        _Static_assert(AOS_CHILD_PEER_HZ == 62500000u &&
+                       AOS_CHILD_REUSE_PERIOD_US == 1000000u &&
+                       AOS_CHILD_REUSE_BUDGET_US == 10000u, "update tile accounting");
+        uint64_t limit = AOS_CHILD_REUSE_BUDGET_US + elapsed / 6250u;
+        if (tile_cpu_us > limit || used.consumed > limit - tile_cpu_us)
+            tile.failure = "[child-spawn-parent] FAIL tile CPU allowance\n";
+        else
+            tile_cpu_us += used.consumed;
+        begin_numeric_row("tile-sc ");
+        decimal(generation);
+        serial_log_putc(&log_channel, ' ');
+        decimal(used.consumed);
+        serial_log_putc(&log_channel, ' ');
+        decimal(elapsed);
+        serial_log_putc(&log_channel, '\n');
+#else
         reuse_cpu[generation - 1] = used.consumed;
         reuse_elapsed[generation - 1] = ticks() - reuse_start;
+#endif
 #endif
         require_absent(AOS_CHILD_SPAWN_SELF_CNODE_SLOT, gift_frame, AOS_CHILD_SPAWN_PARENT_CNODE_BITS);
         require_absent(AOS_CHILD_SPAWN_SELF_CNODE_SLOT, ntfn, AOS_CHILD_SPAWN_PARENT_CNODE_BITS);
@@ -1452,7 +1478,7 @@ void pd_main(seL4_CPtr endpoint, seL4_CPtr nameserver)
 #endif
 #endif
     report_peer("peer-phases ", 0, &slowest[0]);
-#ifdef AGENTOS_CHILD_REUSE_SC
+#if defined(AGENTOS_CHILD_REUSE_SC) && !defined(AGENTOS_TILE_NET)
     serial_log_puts(&log_channel, "[child-spawn-parent] lab retained context v1\n");
 #ifdef AGENTOS_CHILD_STALL
     begin_numeric_row("retained-timeout 50 ");

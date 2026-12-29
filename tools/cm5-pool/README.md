@@ -1462,6 +1462,14 @@ to test the [signed failure and retry](../../docs/qualification/dec28/cm5-child-
 Keep the fault image private. The coordinator can retry pure work.
 Do not infer exclusive storage ownership from a timeout.
 
+The Arm virt Ethernet image now shares one 10 ms per second child
+scheduling context across probes and replacement tiles on each board.
+Keep each board in one trust domain and restrict its diagnostic serial
+stream to the operator. Rebuild and repin the image and live verifier
+together. Run `make GUEST_OS=none qualification-cm5-native-budget-replay`
+to inspect the [budget experiment](../../docs/qualification/dec28/cm5-native-budget/).
+The serial records are local evidence and carry no remote attestation.
+
 The [response checks](../../docs/qualification/dec28/cm5-response-revoke/)
 cover an early completion and four corrupt header fields. Rebuild and
 repin the Arm image. Run `make GUEST_OS=none qualification-cm5-tile-responses
