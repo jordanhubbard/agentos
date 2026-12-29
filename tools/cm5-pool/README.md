@@ -1446,6 +1446,14 @@ five links must include a signed finish exchange. Use
 `make GUEST_OS=none qualification-cm5-board-finish-replay` for the
 archived comparison. Keep the pause-enabled binary in its private lab.
 
+The Linux gateway shares each command's 30-second budget across input,
+board socket I/O, replay checks and TLS delivery. Bound startup uses
+the first policy deadline. Diagnostic startup has its own 30 seconds.
+A stalled partial response expires even when bytes keep arriving. A full
+send queue or short write ends the session immediately. Treat any lost
+reply as an unknown execution outcome. Rebuild and repin gateways.
+See the [board deadline experiment](../../docs/qualification/dec28/cm5-board-clock/).
+
 The Ethernet gateway recomputes each stencil result before copying any
 reply data. A mismatch ends that worker's session. Refresh gateway pins
 after rebuilding. The [signed value test](../../docs/qualification/dec28/cm5-signed-value/)

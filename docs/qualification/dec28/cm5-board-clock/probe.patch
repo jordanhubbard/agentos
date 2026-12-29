@@ -1,0 +1,54 @@
+diff --git a/tools/cm5-pool/test_uart.c b/tools/cm5-pool/test_uart.c
+index 8aee3cadb..9d0ced388 100644
+--- a/tools/cm5-pool/test_uart.c
++++ b/tools/cm5-pool/test_uart.c
+@@ -2,6 +2,7 @@
+ #define _GNU_SOURCE
+ #include "worker.h"
+ #include <assert.h>
++#include <poll.h>
+ #include <openssl/types.h>
+ #include <signal.h>
+ #include <stdio.h>
+@@ -49,7 +50,7 @@ static void trial(unsigned n, const char *tail, int valid) {
+     assert(board);
+     sequence = 17;
+     uint32_t msg[HEADER_WORDS] = {5, 192, n, 0};
+-    board_tile(msg, data, NULL, 0);
++    board_tile(msg, data, NULL, now() + (valid < 0 ? 300 : DEADLINE));
+     _exit(0);
+   }
+   close(fd[1]);
+@@ -62,8 +63,22 @@ static void trial(unsigned n, const char *tail, int valid) {
+   char hex[2 * AOS_LINK_WORDS + 1] = {0};
+   for (unsigned i = 0; i + 1 < n; i++)
+     memcpy(hex + 2 * i, "20", 2);
+-  assert(dprintf(fd[0], AOS_LINK_RESULT "17 5 192 %s%s\n", hex, tail) > 0);
+-  assert(!shutdown(fd[0], SHUT_WR));
++  assert(dprintf(fd[0], AOS_LINK_RESULT "17 5 192 %s", hex) > 0);
++  if (valid < 0) {
++    int64_t start = now();
++    struct pollfd p = {fd[0], POLLIN, 0};
++    int closed = poll(&p, 1, 900);
++    fprintf(stderr, "partial reply closed=%d after %lld ms\n", closed,
++            (long long)(now() - start));
++    if (!closed)
++      assert(dprintf(fd[0], "%s\n", tail) > 0);
++    assert(closed == 1 && now() - start >= 200);
++    assert(recv(fd[0], hex, 1, 0) == 0);
++    valid = 0;
++  } else {
++    assert(dprintf(fd[0], "%s\n", tail) > 0);
++    assert(!shutdown(fd[0], SHUT_WR));
++  }
+   int status;
+   assert(waitpid(pid, &status, 0) == pid && WIFEXITED(status));
+   assert(WEXITSTATUS(status) == (valid ? 0 : 2));
+@@ -78,6 +93,7 @@ int main(void) {
+   (void)board_finish;
+   unsetenv("CM5_CUT_BOARD");
+   alarm(10);
++  trial(96, "20", -1);
+   for (unsigned n = 1; n <= AOS_LINK_WORDS; n++) {
+     trial(n, n % 2 ? "20" : "20\r", 1);
+     trial(n, "21", 0);
