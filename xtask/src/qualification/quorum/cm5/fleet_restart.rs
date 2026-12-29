@@ -1,0 +1,489 @@
+// SPDX-License-Identifier: BSD-2-Clause
+//! Fenced Linux restart after a durable, uncredited tile.
+use super::*;
+use std::collections::{BTreeMap, BTreeSet};
+use std::os::unix::process::ExitStatusExt;
+
+const LABELS: [&str; 6] = ["arm0", "x86-1", "arm2", "x86-3", "arm4", "x86-5"];
+
+#[test]
+#[ignore = "requires the mixed guest lab, three voters and software Vulkan"]
+fn restart_cpu() -> Result<()> {
+    restart(1, false)
+}
+
+#[test]
+#[ignore = "requires the mixed guest lab, three voters and software Vulkan"]
+fn restart_vulkan() -> Result<()> {
+    restart(2, false)
+}
+
+#[test]
+#[ignore = "requires the mixed guest lab with a disposable checkpoint"]
+fn restart_damage() -> Result<()> {
+    restart(2, true)
+}
+
+fn starts(store: &Cluster, ids: &[String], epoch: &str) -> Result<Vec<Value>> {
+    let mut rows = epoch_records(store, ids, epoch)?;
+    let owner: Value = serde_json::from_str(&output(store.ctl("root").args([
+        "get",
+        &started(epoch),
+        "-w",
+        "json",
+    ]))?)?;
+    let row = &owner["kvs"][0];
+    ensure!(
+        row["version"] == 1
+            && row["create_revision"].as_u64().is_some_and(|v| v > 0)
+            && row["mod_revision"] == row["create_revision"]
+    );
+    rows.push(row.clone());
+    ensure!(
+        rows.iter()
+            .filter_map(|r| r["value"].as_str())
+            .collect::<BTreeSet<_>>()
+            .len()
+            == 7
+    );
+    Ok(rows)
+}
+
+fn snapshot(dir: &Path) -> Result<BTreeMap<String, [u8; 32]>> {
+    let mut saved = BTreeMap::new();
+    for entry in fs::read_dir(dir)? {
+        let entry = entry?;
+        ensure!(entry.file_type()?.is_file());
+        let name = entry
+            .file_name()
+            .into_string()
+            .map_err(|_| anyhow::anyhow!("invalid checkpoint name"))?;
+        let data = fs::read(entry.path())?;
+        if name != "members.quorum.v3" {
+            ensure!(data.len() == 32768 + 32);
+        }
+        saved.insert(name, Sha256::digest(&data).into());
+    }
+    ensure!(saved.contains_key("members.quorum.v3"));
+    Ok(saved)
+}
+
+fn coordinator(keys: &Path, dir: &Path, permit: &Path, pins: &Path, resume: bool) -> Command {
+    let mut cmd = participant(keys, None, 0, "field.spv", "./restart-coordinator");
+    cmd.env("CM5_PERMIT_DIR", permit)
+        .env("CM5_CRL_STATE", dir.join("policy"))
+        .env("CM5_CHECKPOINT", dir.join("checkpoint"))
+        .env("CM5_CHECKPOINT_JOB", if resume { JOB } else { "new" })
+        .env("CM5_WORKER_DIGESTS", pins);
+    cmd
+}
+
+fn restart(map: usize, damage: bool) -> Result<()> {
+    use std::os::unix::fs::DirBuilderExt;
+    let keys = PathBuf::from(std::env::var("CM5_KEYS")?);
+    let kernel = fs::canonicalize(std::env::var("CM5_RACE_KERNEL")?)?;
+    let root = PathBuf::from(std::env::var("CM5_TEST_LAB")?);
+    let dir = root.join("restart");
+    for path in [&dir, &dir.join("checkpoint"), &dir.join("policy")] {
+        fs::DirBuilder::new().mode(0o700).create(path)?;
+    }
+    let run = Run {
+        root,
+        dir,
+        start: Instant::now(),
+    };
+    let roles: Vec<_> = (0..6).map(|i| format!("worker-{i}")).collect();
+    let mut principals = vec!["root", "controller", "alpha", "beta", "observer"];
+    let mut ids = Vec::new();
+    for role in &roles {
+        principals.push(role);
+        ids.push(leaf_id(&keys, role)?);
+    }
+    let store = Cluster::bootstrap(&run, "cm5-restart", false, &principals)?;
+    setup_workers(&store, &ids)?;
+    let pin = leaf_id(&keys, "coordinator")?;
+    let checkpoint = run.dir.join("checkpoint");
+    let mut boots = BTreeSet::new();
+    let mut saved = BTreeMap::new();
+    let mut first = Vec::new();
+    let mut recovered = BTreeSet::new();
+    let mut dispatched = [0usize; 6];
+    let mut fenced: Option<Instant> = None;
+    let mut damaged = String::new();
+    for resume in [false, true] {
+        let (name, epoch, mode, role, scenario) = if resume {
+            ("resume", NEXT, "resume", "beta", Scenario::Resume)
+        } else {
+            ("initial", FIRST, "new", "alpha", Scenario::Vulkan)
+        };
+        let phase = Run {
+            root: run.root.clone(),
+            dir: run.dir.join(name),
+            start: Instant::now(),
+        };
+        fs::create_dir(&phase.dir)?;
+        let private = private_dir().tempdir_in(&keys)?;
+        let pins = private.path().join("pins");
+        let mut binaries = String::new();
+        for (i, id) in ids.iter().enumerate() {
+            let p = issue_worker(&store, i, id, epoch, Some(&pin), Some(JOB))?;
+            image(
+                &phase,
+                &keys,
+                p.path(),
+                id,
+                Some(&pin),
+                &private.path().join(i.to_string()),
+                i,
+                scenario,
+            )?;
+            let bin = if scenario.arm(i) {
+                "race-pool-arm"
+            } else {
+                "race-pool"
+            };
+            binaries.push_str(&format!(
+                "{:x}\n",
+                Sha256::digest(fs::read(run.root.join(bin))?)
+            ));
+        }
+        fs::write(&pins, binaries)?;
+        let profile = profile(&store, role, epoch, 0)?;
+        ensure!(
+            output(
+                store
+                    .ctl("root")
+                    .args(["put", &grant(), &format!("{mode}-{epoch}")])
+            )? == "OK"
+        );
+        let mut cmd = coordinator(&keys, &run.dir, profile.path(), &pins, resume);
+        if !resume {
+            cmd.env("CM5_KILL_AFTER_SAVE", format!("{map}/12"));
+        }
+        let mut owner = phase.launch(&mut cmd, "coordinator")?;
+        let addr = port(&phase)?;
+        let mut nodes = Vec::new();
+        for (slot, label) in LABELS.iter().enumerate() {
+            nodes.push(launch_vm(
+                &phase,
+                &kernel,
+                private.path(),
+                scenario,
+                slot,
+                label,
+            )?);
+        }
+        for (vm, voter, _) in &mut nodes {
+            relay(
+                accept(voter, vm)?,
+                TcpStream::connect(
+                    store.endpoints[0]
+                        .strip_prefix("https://")
+                        .context("voter")?,
+                )?,
+            )?;
+        }
+        let mut contacts = Vec::new();
+        for (vm, _, job) in &mut nodes {
+            contacts.push(worker_relay(accept(job, vm)?, addr)?);
+        }
+        for contact in contacts {
+            ensure!(contact
+                .join()
+                .map_err(|_| anyhow::anyhow!("relay panic"))??);
+        }
+        let status = owner.finish_status(70)?;
+        if resume {
+            println!(
+                "{}",
+                json!({"observed_crash_to_coordinator_exit_ms":fenced.context("missing crash")?.elapsed().as_millis(),"exit":status.code()})
+            );
+            ensure!(
+                status.code() == Some(if damage { 2 } else { 0 }),
+                "unexpected resume status: {status}"
+            );
+            for (guest, _, _) in &mut nodes {
+                guest.finish(20)?;
+            }
+        } else {
+            ensure!(
+                status.signal() == Some(libc::SIGKILL),
+                "missing injected crash: {status}"
+            );
+            fenced = Some(Instant::now());
+            // Reap every original VM before issuing any replacement grant.
+            for (guest, _, _) in &mut nodes {
+                if guest.0.try_wait()?.is_none() {
+                    guest.0.kill()?;
+                }
+                guest.finish_status(10)?;
+            }
+        }
+        let text = log(&phase, "coordinator")?;
+        ensure!(
+            text.starts_with(&format!("{{\"started_epoch\":\"{epoch}\"}}\n"))
+                && text.contains(&format!("\"checkpoint_job\":\"{JOB}\""))
+        );
+        for (slot, label) in LABELS.iter().enumerate() {
+            let guest = log(&phase, label)?;
+            let boot = guest
+                .lines()
+                .find_map(|l| l.strip_prefix("CM5_BOOT "))
+                .context("boot")?;
+            ensure!(boot.len() == 36 && boots.insert(boot.to_owned()));
+            ensure!(
+                guest.contains(&format!("\"started_epoch\":\"{epoch}\""))
+                    && guest.contains(&format!("CM5_POLICY applied 1 17 {slot}"))
+            );
+            if resume {
+                ensure!(
+                    guest
+                        .lines()
+                        .filter(|l| l.starts_with("CM5_EXIT"))
+                        .eq([if damage { "CM5_EXIT 2" } else { "CM5_EXIT 0" }])
+                        && guest.contains(&format!("CM5_POLICY applied 2 17 {slot}"))
+                );
+                for line in guest.lines().filter(|l| l.starts_with("CM5_DISPATCH")) {
+                    let offset = line
+                        .strip_prefix("CM5_DISPATCH 2 ")
+                        .and_then(|s| s.strip_suffix(" 8192 0"))
+                        .context("invalid dispatch")?
+                        .parse::<usize>()?;
+                    ensure!(offset % 8192 == 0 && offset < 196608 && recovered.insert(offset));
+                    dispatched[slot] += 1;
+                }
+            }
+        }
+        check_revision(
+            &fs::read(run.dir.join("policy/crl.v2"))?,
+            &fs::read(keys.join("current.der"))?,
+            17,
+        )?;
+        let after = snapshot(&checkpoint)?;
+        let records = starts(&store, &ids, epoch)?;
+        let hashes = after
+            .iter()
+            .map(|(name, digest)| {
+                (
+                    name,
+                    digest
+                        .iter()
+                        .map(|b| format!("{b:02x}"))
+                        .collect::<String>(),
+                )
+            })
+            .collect::<BTreeMap<_, _>>();
+        fs::write(
+            phase.dir.join("checkpoint.json"),
+            serde_json::to_vec_pretty(&json!({
+                "files":hashes,"epoch":epoch,
+                "start_revisions":records.iter().map(|r|&r["create_revision"]).collect::<Vec<_>>()
+            }))?,
+        )?;
+        if !resume {
+            ensure!(
+                after.len() == 1 + 24 * (map - 1) + 12
+                    && text.matches("\"verified\":true").count() == map - 1
+                    && !text.contains("\"maps\":")
+            );
+            saved = after;
+            first = records.clone();
+            println!(
+                "{}",
+                json!({"crashed_map":map,"saved":saved.len()-1,"reaped":6})
+            );
+        } else {
+            ensure!(
+                first == starts(&store, &ids, FIRST)?
+                    && first
+                        .iter()
+                        .zip(&records)
+                        .all(|(a, b)| a["value"] != b["value"])
+            );
+            if damage {
+                ensure!(
+                    text.lines().last()
+                        == Some(format!("checkpoint rejected digest {damaged}").as_str())
+                        && text.contains("\"resume\":1,\"restored\":24,\"pending\":0")
+                        && text.matches("\"verified\":true").count() == 1
+                        && !text.contains("\"map\":2")
+                        && !text.contains("\"maps\":")
+                        && after == saved
+                        && recovered.is_empty(),
+                    "{text}"
+                );
+            } else {
+                ensure!(after.len() == 49 && saved.iter().all(|(k, v)| after.get(k) == Some(v)));
+                verify_resume(&text, map, &saved, &after, &recovered, dispatched)?;
+            }
+            println!(
+                "{}",
+                json!({"boots":boots.len(),"gpu_offsets":recovered,"epoch":epoch,"dispatches":dispatched})
+            );
+        }
+        let mut replay = coordinator(&keys, &run.dir, profile.path(), &pins, true);
+        rejected(&phase, "spent", phase.launch(&mut replay, "spent")?)?;
+        ensure!(starts(&store, &ids, epoch)? == records);
+        if !resume && damage {
+            damaged = saved
+                .keys()
+                .find(|name| name.starts_with("map-2-"))
+                .context("missing saved Vulkan tile")?
+                .clone();
+            let path = checkpoint.join(&damaged);
+            let mut bytes = fs::read(&path)?;
+            bytes[32] ^= 1;
+            fs::write(path, &bytes)?;
+            saved.insert(damaged.clone(), Sha256::digest(bytes).into());
+            println!("{}", json!({"corrupted":damaged}));
+        }
+    }
+    Ok(())
+}
+
+fn verify_resume(
+    text: &str,
+    map: usize,
+    saved: &BTreeMap<String, [u8; 32]>,
+    after: &BTreeMap<String, [u8; 32]>,
+    gpu: &BTreeSet<usize>,
+    dispatched: [usize; 6],
+) -> Result<()> {
+    let rows = text
+        .lines()
+        .filter(|l| l.starts_with('{'))
+        .map(serde_json::from_str::<Value>)
+        .collect::<Result<Vec<_>, _>>()?;
+    let mut expected = BTreeSet::new();
+    for stage in 1..=2 {
+        let restored = match stage.cmp(&map) {
+            std::cmp::Ordering::Less => 24,
+            std::cmp::Ordering::Equal => 12,
+            std::cmp::Ordering::Greater => 0,
+        };
+        let mut count = 0;
+        for offset in (0..196608).step_by(8192) {
+            let name = format!("map-{stage}-offset-{offset}.tile");
+            ensure!(after.contains_key(&name));
+            if saved.contains_key(&name) {
+                count += 1;
+            } else if stage == 2 {
+                expected.insert(offset);
+            }
+        }
+        ensure!(
+            count == restored
+                && rows
+                    .contains(&json!({"resume":stage,"restored":restored,"pending":24-restored}))
+        );
+        let result = rows
+            .iter()
+            .find(|r| r["map"] == stage)
+            .context("missing map")?;
+        let counts = result["completed"].as_array().context("completed")?;
+        if stage == 2 {
+            ensure!(
+                result["completed"] == json!(dispatched),
+                "per-worker GPU credits disagree"
+            );
+        }
+        ensure!(
+            counts.len() == 6
+                && counts.iter().map(Value::as_u64).sum::<Option<u64>>() == Some(24 - restored)
+                && result["retries"] == 0
+                && result["tiles"] == 24
+        );
+        ensure!(rows.contains(&json!({"field":"mandelbrot","stage":if stage==1 {"cpu"} else {"compute"},"pixels":196608,"capped":44979,"errors":0,"verified":true})));
+    }
+    ensure!(
+        gpu == &expected && rows.last() == Some(&json!({"backend":"software","maps":2,"status":0}))
+    );
+    Ok(())
+}
+
+// Verify the archived dispatch evidence without needing KVM or private keys.
+// This checks receipt consistency only. Authentication is a live test.
+#[test]
+fn archived_fleet_restart() -> Result<()> {
+    for (name, map) in [("vulkan", 2), ("cpu", 1)] {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../docs/qualification/dec29/cm5-fleet-restart")
+            .join(name);
+        let mut starts = BTreeSet::new();
+        let mut boots = BTreeSet::new();
+        let mut saved = BTreeMap::new();
+        let mut gpu = BTreeSet::new();
+        let mut counts = [0usize; 6];
+        for (phase, epoch) in [("initial", FIRST), ("resume", NEXT)] {
+            let path = dir.join(phase);
+            let manifest: Value = serde_json::from_slice(&fs::read(path.join("checkpoint.json"))?)?;
+            ensure!(manifest["epoch"] == epoch);
+            let revisions = manifest["start_revisions"]
+                .as_array()
+                .context("start revisions")?;
+            ensure!(
+                revisions.len() == 7
+                    && revisions
+                        .iter()
+                        .all(|v| v.as_u64().is_some_and(|n| n > 0 && starts.insert(n)))
+            );
+            let mut hashes = BTreeMap::new();
+            for (file, hash) in manifest["files"].as_object().context("checkpoint files")? {
+                let hex = hash.as_str().context("digest")?;
+                ensure!(hex.len() == 64 && hex.is_ascii());
+                let mut bytes = [0u8; 32];
+                for (i, b) in bytes.iter_mut().enumerate() {
+                    *b = u8::from_str_radix(&hex[2 * i..2 * i + 2], 16)?;
+                }
+                hashes.insert(file.clone(), bytes);
+            }
+            ensure!(hashes.contains_key("members.quorum.v3"));
+            ensure!(
+                fs::read_to_string(path.join("spent.txt"))?.trim()
+                    == "checkpoint rejected unconfirmed quorum start"
+            );
+            for (slot, label) in LABELS.iter().enumerate() {
+                let log = fs::read_to_string(path.join(format!("{label}.txt")))?;
+                let boot = log
+                    .lines()
+                    .find_map(|l| l.strip_prefix("CM5_BOOT "))
+                    .context("missing boot")?;
+                ensure!(
+                    boots.insert(boot.to_owned())
+                        && log.contains(&format!("\"started_epoch\":\"{epoch}\""))
+                );
+                if epoch == NEXT {
+                    ensure!(log
+                        .lines()
+                        .filter(|l| l.starts_with("CM5_EXIT"))
+                        .eq(["CM5_EXIT 0"]));
+                    for line in log.lines().filter(|l| l.starts_with("CM5_DISPATCH")) {
+                        let offset = line
+                            .strip_prefix("CM5_DISPATCH 2 ")
+                            .and_then(|s| s.strip_suffix(" 8192 0"))
+                            .context("dispatch")?
+                            .parse::<usize>()?;
+                        ensure!(gpu.insert(offset));
+                        counts[slot] += 1;
+                    }
+                }
+            }
+            if epoch == FIRST {
+                ensure!(hashes.len() == 1 + 24 * (map - 1) + 12);
+                saved = hashes;
+            } else {
+                ensure!(
+                    hashes.len() == 49 && saved.iter().all(|(file, h)| hashes.get(file) == Some(h))
+                );
+                let log = fs::read_to_string(path.join("coordinator.txt"))?;
+                verify_resume(&log, map, &saved, &hashes, &gpu, counts)?;
+                let mut missing = gpu.clone();
+                missing.pop_first();
+                ensure!(verify_resume(&log, map, &saved, &hashes, &missing, counts).is_err());
+                counts[0] += 1;
+                ensure!(verify_resume(&log, map, &saved, &hashes, &gpu, counts).is_err());
+            }
+        }
+    }
+    Ok(())
+}

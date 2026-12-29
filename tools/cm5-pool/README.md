@@ -1418,6 +1418,16 @@ a definitive spent-grant denial. See the [recovery checks](../../docs/qualificat
 `qualification-cm5-fleet-cut-replay` checks the recorded Vulkan dispatches
 and nine corruptions offline. See the [runbook and evidence](../../docs/qualification/dec28/cm5-fleet-cut/).
 
+For a coordinator crash, use `qualification-cm5-fleet-restart-cpu`
+or `qualification-cm5-fleet-restart-vulkan` with the same mixed fleet
+setup. The lab kills the coordinator after the twelfth durable tile
+of the selected stage, reaps the original guests, checks refusal of
+the spent start and provisions six new guests under a fresh epoch.
+Use `qualification-cm5-fleet-restart-damage` for deliberate corruption
+of a disposable saved GPU tile. See the [recovery evidence](../../docs/qualification/dec29/cm5-fleet-restart/).
+In deployment, confirm fencing of the old coordinator and workers
+before issuing new grants. Never infer fencing from loss of contact.
+
 ## One start per issuer epoch on Linux
 
 Use this optional profile when trusted coordinators with independent
