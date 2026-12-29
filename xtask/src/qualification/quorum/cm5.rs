@@ -10,6 +10,87 @@ const NEXT: &str = "22222222222222222222222222222222";
 const LOST: &str = "33333333333333333333333333333333";
 const STALE: &str = "44444444444444444444444444444444";
 
+fn transfer_job(src: &Path, dst: &Path, flag: Option<&str>) -> Result<String> {
+    use sha2::{Digest, Sha256};
+    let confirm = flag.is_some();
+    use std::{io::Write, os::unix::fs::MetadataExt, process::Stdio};
+    let devices = [
+        fs::metadata(src)?.dev(),
+        fs::metadata(dst.parent().unwrap())?.dev(),
+    ];
+    ensure!(devices[0] != devices[1]);
+    let tool = std::env::var("CM5_CHECKPOINT_TOOL")?;
+
+    let out = Command::new(&tool)
+        .args(flag)
+        .args(["export", JOB])
+        .arg(src)
+        .output()?;
+    ensure!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let pin = format!("{:x}", Sha256::digest(&out.stdout));
+    ensure!(String::from_utf8(out.stderr)?.trim() == pin);
+    let import = |data: &[u8], option: Option<&str>| -> Result<std::process::Output> {
+        let mut child = Command::new(&tool)
+            .args(option)
+            .args(["import", JOB, &pin])
+            .arg(dst)
+            .stdin(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()?;
+        let sent = child.stdin.take().unwrap().write_all(data);
+        let result = child.wait_with_output()?;
+        sent?;
+        Ok(result)
+    };
+    let wrong = import(
+        &out.stdout,
+        if flag == Some("--v4") {
+            None
+        } else {
+            Some("--v4")
+        },
+    )?;
+    ensure!(
+        wrong.status.code() == Some(1)
+            && String::from_utf8(wrong.stderr)?.contains("invalid header")
+            && !dst.try_exists()?
+    );
+    let cut = import(&out.stdout[..out.stdout.len() / 2], flag)?;
+    ensure!(
+        cut.status.code() == Some(1)
+            && String::from_utf8(cut.stderr)?.contains("invalid stream length")
+            && !dst.try_exists()?
+    );
+    let mut damaged = out.stdout.clone();
+    *damaged.last_mut().context("empty export")? ^= 1;
+    let changed = import(&damaged, flag)?;
+    ensure!(
+        changed.status.code() == Some(1)
+            && String::from_utf8(changed.stderr)?.contains("digest mismatch")
+            && !dst.try_exists()?
+    );
+    let ok = import(&out.stdout, flag)?;
+    ensure!(
+        ok.status.success(),
+        "{}",
+        String::from_utf8_lossy(&ok.stderr)
+    );
+    let again = import(&out.stdout, flag)?;
+    ensure!(
+        again.status.code() == Some(1) && String::from_utf8(again.stderr)?.contains("os error 17")
+    );
+    ensure!(fs::read_dir(dst.parent().unwrap())?.count() == 1);
+    println!(
+        "{}",
+        json!({"devices":devices,"bytes":out.stdout.len(),"sha256":pin,"tamper_rejected":true,"truncated_rejected":true,"overwrite_rejected":true,"wrong_profile_rejected":true,"v4":confirm, "profile":flag})
+    );
+    Ok(pin)
+}
+
 fn grant() -> String {
     format!("cm5/{JOB}/grant")
 }
@@ -1474,6 +1555,56 @@ fn native_retire_replay() -> Result<()> {
     replay_confirmations(true)
 }
 
+#[test]
+#[ignore = "requires make qualification-cm5-native-transfer-replay"]
+fn native_transfer_replay() -> Result<()> {
+    use sha2::{Digest, Sha256};
+    let lab = PathBuf::from(std::env::var("CM5_TEST_LAB")?);
+    for trial in ["cached", "parked"] {
+        let dir = lab.join(trial);
+        let records = fs::read_to_string(dir.join("quorum.log"))?
+            .lines()
+            .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+            .filter(|v| v.get("devices").is_some())
+            .collect::<Vec<_>>();
+        ensure!(records.len() == 2);
+        let out = Command::new(std::env::var("CM5_CHECKPOINT_TOOL")?)
+            .args(["--native-v4", "export", JOB])
+            .arg(dir.join("cut/job"))
+            .output()?;
+        ensure!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let pin = format!("{:x}", Sha256::digest(&out.stdout));
+        for record in &records {
+            ensure!(
+                record["profile"] == "--native-v4"
+                    && record["sha256"] == pin
+                    && record["bytes"] == out.stdout.len()
+                    && record["v4"] == true
+            );
+            for key in [
+                "tamper_rejected",
+                "truncated_rejected",
+                "overwrite_rejected",
+                "wrong_profile_rejected",
+            ] {
+                ensure!(record[key] == true, "{trial} missing refusal {key}");
+            }
+        }
+        let devices = records[0]["devices"].as_array().context("devices")?;
+        ensure!(
+            devices.len() == 2
+                && devices.iter().all(Value::is_u64)
+                && devices[0] != devices[1]
+                && records[1]["devices"] == json!([devices[1], devices[0]])
+        );
+    }
+    replay_confirmations(true)
+}
+
 fn replay_confirmations(retire: bool) -> Result<()> {
     let lab = PathBuf::from(std::env::var("CM5_TEST_LAB")?);
     let trials = if retire {
@@ -1729,7 +1860,19 @@ fn native_recovery(barrier: bool, confirm: bool) -> Result<()> {
             .arg(&board)
             .env("CM5_CRL", keys.join("live.der"));
         if let Some((old, mask)) = previous {
+            let transfer = name == "early" && std::env::var_os("CM5_NATIVE_TRANSFER").is_some();
+            if transfer {
+                ensure!(confirm);
+                let remote = private_dir().tempdir_in("/dev/shm")?;
+                let copy = remote.path().join("job");
+                let pin =
+                    transfer_job(&run.root.join(old).join("job"), &copy, Some("--native-v4"))?;
+                ensure!(transfer_job(&copy, &root.join("job"), Some("--native-v4"))? == pin);
+            }
             for dir in ["job", "policy"] {
+                if transfer && dir == "job" {
+                    continue;
+                }
                 fs::rename(run.root.join(old).join(dir), root.join(dir))?;
             }
             cmd.arg("resume")

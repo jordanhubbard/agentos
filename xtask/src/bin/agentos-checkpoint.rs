@@ -27,22 +27,56 @@ mod linux {
     struct Profile {
         roster: &'static str,
         magic: &'static [u8; 8],
+        native: bool,
     }
     const V3: Profile = Profile {
         roster: "members.quorum.v3",
+        native: false,
         magic: b"CM5Q3V01",
     };
     const V4: Profile = Profile {
         roster: "members.quorum.v4",
+        native: false,
         magic: b"CM5Q4V01",
+    };
+    const NATIVE: Profile = Profile {
+        roster: V4.roster,
+        magic: b"CM5N4V01",
+        native: true,
     };
     const ROSTER: usize = 288;
     const TILE: usize = 32 + 8192 * 4;
+    #[cfg(test)]
     const HEADER: usize = 16 + ROSTER;
-    const MAX: usize = HEADER + 48 * TILE;
-
-    fn tile(i: usize) -> String {
-        format!("map-{}-offset-{}.tile", 1 + i / 24, (i % 24) * 8192)
+    impl Profile {
+        fn count(self) -> usize {
+            if self.native {
+                144
+            } else {
+                48
+            }
+        }
+        fn prefix(self) -> usize {
+            if self.native {
+                32
+            } else {
+                16
+            }
+        }
+        fn tile(self, i: usize) -> String {
+            let stride = if self.native { 96 } else { 8192 };
+            format!("map-{}-offset-{}.tile", 1 + i / 24, (i % 24) * stride)
+        }
+        fn size(self, i: usize) -> usize {
+            if self.native {
+                32 + 4 * (96 - usize::from(i % 24 == 23))
+            } else {
+                TILE
+            }
+        }
+        fn max(self) -> usize {
+            self.prefix() + ROSTER + (0..self.count()).map(|i| self.size(i)).sum::<usize>()
+        }
     }
     fn hash(bytes: &[u8]) -> String {
         format!("{:x}", Sha256::digest(bytes))
@@ -63,47 +97,53 @@ mod linux {
         );
         Ok(f)
     }
-    fn validate(profile: Profile, data: &[u8], job: &str) -> Result<u64> {
+    fn validate(profile: Profile, data: &[u8], job: &str) -> Result<Vec<usize>> {
+        let start = profile.prefix();
+        let header = start + ROSTER;
         ensure!(
-            data.len() >= HEADER && &data[..8] == profile.magic,
+            data.len() >= header && &data[..8] == profile.magic,
             "invalid header"
         );
-        let mask = u64::from_le_bytes(data[8..16].try_into()?);
+        let bit = |i: usize| data[8 + i / 8] & (1 << (i % 8)) != 0;
+        let tiles: Vec<_> = (0..profile.count()).filter(|&i| bit(i)).collect();
         ensure!(
-            mask >> 48 == 0 && data.len() == HEADER + mask.count_ones() as usize * TILE,
+            !(profile.count()..(start - 8) * 8).any(bit)
+                && data.len() == header + tiles.iter().map(|&i| profile.size(i)).sum::<usize>(),
             "invalid stream length or bitmap"
         );
         // checkpoint.c roster_checksum includes the terminating NUL.
         let sum = Sha256::new()
             .chain_update(profile.roster)
             .chain_update([0])
-            .chain_update(&data[48..HEADER])
+            .chain_update(&data[start + 32..header])
             .finalize();
-        ensure!(data[16..48] == sum[..], "invalid roster");
-        let id = data[HEADER - 32..HEADER]
+        ensure!(data[start..start + 32] == sum[..], "invalid roster");
+        let id = data[header - 32..header]
             .iter()
             .map(|b| format!("{b:02x}"))
             .collect::<String>();
         ensure!(job == id, "job mismatch");
-        Ok(mask)
+        Ok(tiles)
     }
     fn export(profile: Profile, src: &Path, job: &str) -> Result<Vec<u8>> {
         let lock = private(src, true)?;
         lock.try_lock().context("checkpoint busy")?;
-        let mut mask = 0u64;
+        let mut data = Vec::with_capacity(profile.max());
+        data.extend(profile.magic);
+        data.resize(profile.prefix(), 0);
         for e in fs::read_dir(src)? {
             let name = e?.file_name();
             if name == profile.roster {
                 continue;
             }
-            let i = (0..48)
-                .find(|&i| name == tile(i).as_str())
+            let i = (0..profile.count())
+                .find(|&i| name == profile.tile(i).as_str())
                 .context("unexpected checkpoint entry")?;
-            mask |= 1 << i;
+            data[8 + i / 8] |= 1 << (i % 8);
         }
-        let mut data = Vec::with_capacity(MAX);
-        data.extend(profile.magic);
-        data.extend(mask.to_le_bytes());
+        let selected: Vec<_> = (0..profile.count())
+            .filter(|&i| data[8 + i / 8] & (1 << (i % 8)) != 0)
+            .collect();
         let mut append = |name: &str, size: usize| -> Result<()> {
             let f = private(&src.join(name), false)?;
             ensure!(
@@ -113,18 +153,18 @@ mod linux {
             Ok(())
         };
         append(profile.roster, ROSTER)?;
-        for i in 0..48 {
-            if mask & (1 << i) != 0 {
-                append(&tile(i), TILE)?;
-            }
+        for i in selected {
+            append(&profile.tile(i), profile.size(i))?;
         }
         validate(profile, &data, job)?;
         Ok(data)
     }
     fn import(profile: Profile, dst: &Path, job: &str, pin: &str, input: impl Read) -> Result<()> {
         let mut data = Vec::new();
-        input.take(MAX as u64 + 1).read_to_end(&mut data)?;
-        let mask = validate(profile, &data, job)?;
+        input
+            .take(profile.max() as u64 + 1)
+            .read_to_end(&mut data)?;
+        let selected = validate(profile, &data, job)?;
         ensure!(hash(&data) == pin, "digest mismatch");
         let parent = dst
             .parent()
@@ -145,12 +185,12 @@ mod linux {
             file.sync_all()?;
             Ok(())
         };
-        save(profile.roster, &data[16..HEADER])?;
-        let mut tiles = data[HEADER..].chunks_exact(TILE);
-        for i in 0..48 {
-            if mask & (1 << i) != 0 {
-                save(&tile(i), tiles.next().context("missing tile")?)?;
-            }
+        let mut offset = profile.prefix() + ROSTER;
+        save(profile.roster, &data[profile.prefix()..offset])?;
+        for i in selected {
+            let end = offset + profile.size(i);
+            save(&profile.tile(i), &data[offset..end])?;
+            offset = end;
         }
         private(tmp.path(), true)?.sync_all()?;
         let from = CString::new(tmp.path().as_os_str().as_encoded_bytes())?;
@@ -177,6 +217,7 @@ mod linux {
         let args = std::env::args().skip(1).collect::<Vec<_>>();
         let (profile, action) = match args.as_slice() {
             [flag, rest @ ..] if flag == "--v4" => (V4, rest),
+            [flag, rest @ ..] if flag == "--native-v4" => (NATIVE, rest),
             rest => (V3, rest),
         };
         match action {
@@ -191,7 +232,7 @@ mod linux {
             [op, job, pin, path] if op == "import" => {
                 import(profile, Path::new(path), job, pin, io::stdin().lock())
             }
-            _ => anyhow::bail!("usage: agentos-checkpoint [--v4] export JOB SOURCE >stream\n       agentos-checkpoint [--v4] import JOB SHA256 NEW_DIR <stream"),
+            _ => anyhow::bail!("usage: agentos-checkpoint [--v4|--native-v4] export JOB SOURCE >stream\n       agentos-checkpoint [--v4|--native-v4] import JOB SHA256 NEW_DIR <stream"),
         }
     }
 
@@ -217,6 +258,49 @@ mod linux {
             data.extend([8; TILE]);
             Ok((base, job, data))
         }
+        #[test]
+        fn native_sparse_boundaries() -> Result<()> {
+            let (base, job, _) = fixture()?;
+            let path = base.path().join("job");
+            let mut data = NATIVE.magic.to_vec();
+            data.resize(32, 0);
+            let roster = [7; 256];
+            data.extend(
+                Sha256::new()
+                    .chain_update(b"members.quorum.v4\0")
+                    .chain_update(roster)
+                    .finalize(),
+            );
+            data.extend(roster);
+            for i in [0usize, 23, 24, 63, 64, 127, 128, 143] {
+                data[8 + i / 8] |= 1 << (i % 8);
+                data.extend(vec![i as u8; if i % 24 == 23 { 412 } else { 416 }]);
+            }
+            for pos in [26, 31] {
+                let mut bad = data.clone();
+                bad[pos] = 1;
+                assert!(import(NATIVE, &path, &job, &hash(&bad), &bad[..]).is_err());
+            }
+            for len in [data.len() - 1, data.len() + 4, NATIVE.max() + 1] {
+                let mut bad = data.clone();
+                bad.resize(len, 0);
+                assert!(import(NATIVE, &path, &job, &hash(&bad), &bad[..]).is_err());
+            }
+            assert!(import(V4, &path, &job, &hash(&data), &data[..]).is_err());
+            assert!(!path.try_exists()?);
+            import(NATIVE, &path, &job, &hash(&data), &data[..])?;
+            assert_eq!(
+                fs::read(path.join("map-6-offset-2208.tile"))?,
+                vec![143; 412]
+            );
+            assert_eq!(fs::read(path.join("map-2-offset-0.tile"))?, vec![24; 416]);
+            assert_eq!(export(NATIVE, &path, &job)?, data);
+            assert!(export(V4, &path, &job).is_err());
+            fs::write(path.join("map-6-offset-2208.tile"), [0; 416])?;
+            assert!(export(NATIVE, &path, &job).is_err());
+            Ok(())
+        }
+
         #[test]
         fn profiles_are_not_interchangeable() -> Result<()> {
             let (base, job, v3) = fixture()?;
@@ -260,7 +344,7 @@ mod linux {
                 };
                 assert!(import(V3, &dst, &job, &digest, &bad[..]).is_err());
             }
-            for len in [0, HEADER - 1, data.len() - 1, data.len() + 1, MAX + 1] {
+            for len in [0, HEADER - 1, data.len() - 1, data.len() + 1, V3.max() + 1] {
                 let mut bad = data.clone();
                 bad.resize(len, 0);
                 assert!(import(V3, &dst, &job, &hash(&bad), &bad[..]).is_err());

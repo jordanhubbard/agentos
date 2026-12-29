@@ -150,78 +150,6 @@ fn denial_boot(text: &str, label: &str, slot: usize, spent: bool) -> Result<Stri
     Ok(boot.to_owned())
 }
 
-fn transfer_job(src: &Path, dst: &Path, confirm: bool) -> Result<()> {
-    use std::{io::Write, os::unix::fs::MetadataExt, process::Stdio};
-    let devices = [
-        fs::metadata(src)?.dev(),
-        fs::metadata(dst.parent().unwrap())?.dev(),
-    ];
-    ensure!(devices[0] != devices[1]);
-    let tool = std::env::var("CM5_CHECKPOINT_TOOL")?;
-    let flag = confirm.then_some("--v4");
-    let out = Command::new(&tool)
-        .args(flag)
-        .args(["export", JOB])
-        .arg(src)
-        .output()?;
-    ensure!(
-        out.status.success(),
-        "{}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-    let pin = format!("{:x}", Sha256::digest(&out.stdout));
-    ensure!(String::from_utf8(out.stderr)?.trim() == pin);
-    let import = |data: &[u8], option: Option<&str>| -> Result<std::process::Output> {
-        let mut child = Command::new(&tool)
-            .args(option)
-            .args(["import", JOB, &pin])
-            .arg(dst)
-            .stdin(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()?;
-        let sent = child.stdin.take().unwrap().write_all(data);
-        let result = child.wait_with_output()?;
-        sent?;
-        Ok(result)
-    };
-    let wrong = import(&out.stdout, (!confirm).then_some("--v4"))?;
-    ensure!(
-        wrong.status.code() == Some(1)
-            && String::from_utf8(wrong.stderr)?.contains("invalid header")
-            && !dst.try_exists()?
-    );
-    let cut = import(&out.stdout[..out.stdout.len() / 2], flag)?;
-    ensure!(
-        cut.status.code() == Some(1)
-            && String::from_utf8(cut.stderr)?.contains("invalid stream length")
-            && !dst.try_exists()?
-    );
-    let mut damaged = out.stdout.clone();
-    *damaged.last_mut().context("empty export")? ^= 1;
-    let changed = import(&damaged, flag)?;
-    ensure!(
-        changed.status.code() == Some(1)
-            && String::from_utf8(changed.stderr)?.contains("digest mismatch")
-            && !dst.try_exists()?
-    );
-    let ok = import(&out.stdout, flag)?;
-    ensure!(
-        ok.status.success(),
-        "{}",
-        String::from_utf8_lossy(&ok.stderr)
-    );
-    let again = import(&out.stdout, flag)?;
-    ensure!(
-        again.status.code() == Some(1) && String::from_utf8(again.stderr)?.contains("os error 17")
-    );
-    ensure!(fs::read_dir(dst.parent().unwrap())?.count() == 1);
-    println!(
-        "{}",
-        json!({"devices":devices,"bytes":out.stdout.len(),"sha256":pin,"tamper_rejected":true,"truncated_rejected":true,"overwrite_rejected":true,"wrong_profile_rejected":true,"v4":confirm})
-    );
-    Ok(())
-}
-
 fn starts(store: &Cluster, ids: &[String], epoch: &str) -> Result<Vec<Value>> {
     let mut rows = epoch_records(store, ids, epoch)?;
     let owner: Value = serde_json::from_str(&output(store.ctl("root").args([
@@ -795,7 +723,7 @@ fn restart(map: usize, recovery: Recovery) -> Result<()> {
         if let Some(remote) = &remote {
             if !resume {
                 let dst = remote.path().join("restored");
-                transfer_job(&checkpoint, &dst, confirm)?;
+                transfer_job(&checkpoint, &dst, confirm.then_some("--v4"))?;
                 ensure!(snapshot(&dst, &roster)? == saved);
                 checkpoint = dst;
             }

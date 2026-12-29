@@ -1428,7 +1428,7 @@ of a disposable saved GPU tile. See the [recovery evidence](../../docs/qualifica
 
 ### Move a stopped v3 quorum job
 
-Use the Linux host tool for this two-map, six-worker profile only.
+The Linux host tool defaults to this two-map, six-worker profile.
 Fence the coordinator and every worker first. Disable independent
 restarts and confirm no other copy can be started. Retain the current
 external policy floor, issuer, identities, executable pins and shader
@@ -1493,6 +1493,30 @@ expect exit 0, `finish_confirmed=63` and `finish_unconfirmed=0`.
 With exit 3, preserve the results and reconcile the missing slots
 before any regrant. Do not infer a stopped worker from a missing reply.
 See the [v4 transfer tests](../../docs/qualification/dec29/cm5-confirm-transfer/).
+
+### Move a stopped native six-map job
+
+For the authenticated AArch64 seL4 stencil fixture, follow the same
+[fencing and storage procedure](#move-a-stopped-v3-quorum-job). Select
+`--native-v4` at **both** Linux gateway hosts for a v4 quorum job.
+
+```sh
+set -euC
+umask 077
+make GUEST_OS=none build-cm5-checkpoint
+tool=_build/cargo/debug/agentos-checkpoint
+timeout 30 "$tool" --native-v4 export "$job" "$source" >"$stream"
+# Independently authenticate the successful export pin before import.
+timeout 30 "$tool" --native-v4 import "$job" "$pin" "$destination" <"$stream"
+```
+
+Retain current policy independently. Reprovision the authenticated
+links and issue fresh v4 permits after fencing. The roster name is
+shared with two-map v4 jobs. Select the workload from trusted launch
+configuration, since a roster alone cannot identify the tile layout.
+Verify all six maps, coordinator exit and the completion masks,
+including signed retirement for idle boards. See the
+[native recovery tests](../../docs/qualification/dec29/cm5-native-transfer/).
 
 ## One start per issuer epoch on Linux
 
