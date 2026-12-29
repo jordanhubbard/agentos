@@ -56,6 +56,8 @@ jobs:
         run: make GUEST_OS=none test-log-ring-host qualification-trace-pair-space-replay qualification-trace-pair-span-replay
       - name: Verify 30-boot STATUS campaigns, recorded cost failures and authority rejection
         run: make GUEST_OS=none qualification-trace-call-series-replay qualification-trace-span-call-series-replay qualification-trace-bounded-replay
+      - name: Check early suspension and silent child recovery
+        run: make GUEST_OS=none qualification-trace-park-poll-replay
       - name: Check requester and serial refill evidence against paired calls
         run: make GUEST_OS=none qualification-trace-kernel-clock-replay qualification-trace-dual-eight-replay qualification-trace-retry-clock-replay
       - name: Check short requester budgets against release times and ordinary pressure boots

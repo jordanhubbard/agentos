@@ -5,6 +5,75 @@ use super::*;
 const INTERLEAVED: &str = "09392d5e87b39096fca651bac5a8f552bc519431d915d8103e848894c2d8e7ff";
 
 #[test]
+#[ignore = "requires make qualification-trace-park-poll-replay"]
+fn park_poll() -> Result<()> {
+    use crate::cmd_test::{
+        check_serial_child_timeout,
+        qualification::trace_series::{framed_serial, verified_serial, PARK_IMAGES},
+    };
+    let dir = PathBuf::from(std::env::var("SCHED_WORK")?);
+    let mut seen = BTreeSet::new();
+    for (name, image, counts) in [
+        ("poll1", PARK_IMAGES[0], "12"),
+        ("two1", PARK_IMAGES[1], "20 13"),
+        ("silent", PARK_IMAGES[2], "82 2"),
+        (
+            "stock",
+            "659b03f73528e8df39b0002f99343643f7e26682f4fa60819ac9300818a64b87",
+            "",
+        ),
+    ] {
+        ensure!(fs::read_to_string(dir.join(format!("{name}.rc")))? == "0\n");
+        let raw = read_transcript(&dir.join(format!("{name}.gz")))?;
+        ensure!(trace_image::parse(&raw)
+            .context("missing image")?
+            .matches_pilot(LOADER, image));
+        let serial = framed_serial(&raw)?;
+        let marker = format!("lab park-poll {counts}");
+        let mut rows = serial.lines().filter(|line| line.contains("park-poll"));
+        if counts.is_empty() {
+            ensure!(rows.next().is_none());
+            measurements(&raw, Profile::Paired)?;
+            // Challenge each exclusion separately using the normal control.
+            ensure!(verified_serial(&format!("{raw}\nlab park-poll 0")).is_err());
+            for lab in PARK_IMAGES {
+                ensure!(verified_serial(&raw.replace(image, lab)).is_err());
+            }
+        } else {
+            ensure!(rows.eq([marker.as_str()]));
+            ensure!(verified_serial(&raw).is_err());
+        }
+        let silent = name == "silent";
+        let reclaim = check_serial_child_timeout(serial, silent)?;
+        if let Some(ticks) = reclaim {
+            ensure!(
+                raw.lines()
+                    .filter(|l| *l
+                        == format!("[xtask:test] lab serial child 50 reclaimed in {ticks} ticks"))
+                    .count()
+                    == 1
+            );
+            verify_rx_writes(&raw, false)?;
+            check_rx_checkpoints(serial, false)?;
+        }
+        check_child_authority(serial, false)?;
+        check_fixed_pressure(serial, !silent)?;
+        verify_idle_slot(serial, !silent)?;
+        verify_status_receipt(serial)?;
+        live_trace_schedule(serial)?;
+        verify_trace_refills(serial)?;
+        let (row, key) = segment_costs(serial, Profile::Paired)?;
+        ensure!(summaries_match(&raw, &row));
+        remember_capture(&mut seen, key, serial)?;
+        println!(
+            "{}",
+            json!({"boot":name,"early":counts,"reclaim_ticks":reclaim,"costs":row})
+        );
+    }
+    Ok(())
+}
+
+#[test]
 #[ignore = "requires make qualification-serial-child-replay"]
 fn serial_child_recovery() -> Result<()> {
     use crate::cmd_test::check_serial_child_timeout;

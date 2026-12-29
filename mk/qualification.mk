@@ -689,6 +689,10 @@ qualification-trace-rx-adjacent-replay:
 	report=$$(cargo test $(if $(wildcard Cargo.lock),--locked) -p xtask --lib -- --exact --ignored --nocapture "$$name") || { printf '%s\n' "$$report"; exit 1; }; \
 	printf '%s\n' "$$report"; printf '%s\n' "$$report" | grep -Fqx "test $$name ... ok"
 
+.PHONY: qualification-trace-park-poll-replay
+qualification-trace-park-poll-replay: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec29/trace-park-poll
+qualification-trace-park-poll-replay: BATCH_REPLAY := budget::residency::admission::release::rx_adjacent::space::park_poll
+
 .PHONY: qualification-serial-child-replay
 qualification-serial-child-replay: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec29/serial-child
 qualification-serial-child-replay: BATCH_REPLAY := budget::residency::admission::release::rx_adjacent::space::serial_child_recovery
@@ -1056,7 +1060,7 @@ qualification-trace-pressure-entry-replay: BATCH_REPLAY := budget::pressure_entr
 qualification-trace-donor-replay: BATCH_REPLAY := batch_budget::batch_end::donor::new_donor
 qualification-trace-batch-end-replay: BATCH_REPLAY := batch_budget::batch_end::new_batch_end
 qualification-trace-batch-budget-replay: BATCH_REPLAY := batch_budget::new_batch_transfers
-qualification-serial-child-replay qualification-trace-yield-window-replay qualification-trace-yield-window-screen \
+qualification-trace-park-poll-replay qualification-serial-child-replay qualification-trace-yield-window-replay qualification-trace-yield-window-screen \
 qualification-trace-yield-peel-replay qualification-trace-yield-peel-screen \
 qualification-trace-cursor-replay qualification-trace-cursor-screen \
 qualification-trace-mask-replay qualification-trace-mask-screen \

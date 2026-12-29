@@ -33,7 +33,17 @@ const CHILD_CPU_IMAGES: [&str; 2] = [
     "70a8377230d48cc89447cafa3004c3b50d354ff88afa95b1353aa3f15bd56e20",
 ];
 
+const PARK_IMAGES: [&str; 3] = [
+    "cf13d581021a5508f3a09229ce44d5ec82e0852b67ddeaea236dceb03a937a86",
+    "bfce097e305db3da81f7cb08b2f1609fecd16a741e3500b2fb9b141a937478cb",
+    "119edb90ce42e3cf601f15b30187e33b50e1d0288dfaa266e493701044f48589",
+];
+
 fn verified_serial(log: &str) -> Result<&str> {
+    ensure!(
+        !log.contains("lab park-poll") && !PARK_IMAGES.iter().any(|image| log.contains(image)),
+        "early child suspension diagnostic"
+    );
     ensure!(!log.contains(SERIAL_STALL_IMAGE), "silent child diagnostic");
     ensure!(
         !log.contains(CURSOR_IMAGE) && !log.contains("trace cursor coverage"),
