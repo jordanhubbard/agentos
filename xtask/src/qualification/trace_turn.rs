@@ -1,0 +1,228 @@
+// SPDX-License-Identifier: BSD-2-Clause
+//! Diagnostic only. Include the admission interval and the entire
+//! lifetime so postponing work cannot masquerade as a faster call.
+use super::*;
+
+const HZ: u64 = 62_500_000;
+type Row = [u64; 4];
+
+fn phases(serial: &str, mode: &str, key: &TimingKey) -> Result<Vec<Row>> {
+    let mut events = serial.lines().filter(|l| {
+        l.contains("turn-ticks")
+            || l.contains("[child-spawn-parent] lab ")
+            || l.trim_start().starts_with("peer-ipc")
+            || l.trim_start().starts_with("batch-ticks")
+    });
+    let marker = format!("[child-spawn-parent] lab turn {mode}");
+    ensure!(events.next() == Some(marker.as_str()), "wrong turn mode");
+    let ipc = crate::cmd_test::timing_rows(serial, "peer-ipc ")?;
+    ensure!(key.iter().all(|(a, b)| a.len() == 100 && b.len() == 100));
+    let mut rows = Vec::new();
+    let mut total = 0;
+    for i in 0..100 {
+        let n = i + 1;
+        ensure!(events.next() == Some(format!("peer-ipc {n} {} {}", ipc.0[i], ipc.1[i]).as_str()));
+        let row = events.next().context("missing turn")?;
+        let mut cols = row.split(' ').skip(2);
+        let mut ticks = [0u64; 4];
+        for t in &mut ticks {
+            *t = cols.next().context("short turn")?.parse()?;
+            ensure!(*t > 0 && *t < 300 * HZ, "invalid turn interval");
+        }
+        let [setup, wait, probe, teardown] = ticks;
+        ensure!(row == format!("turn-ticks {n} {setup} {wait} {probe} {teardown}"));
+        let (a, b) = &key[1];
+        ensure!(events.next() == Some(format!("batch-ticks {n} {} {}", a[i], b[i]).as_str()));
+        let measured: u64 = key
+            .iter()
+            .map(|(a, b)| u64::from(a[i]) + u64::from(b[i]))
+            .sum();
+        ensure!(probe >= measured, "probe shorter than measured work in {n}");
+        total += setup + wait + probe + teardown;
+        ensure!(total <= 300 * HZ, "lifetime exceeds launch timeout");
+        rows.push(ticks);
+    }
+    ensure!(events.next().is_none(), "extra turn data");
+    Ok(rows)
+}
+
+fn summarize(rows: &[Row]) -> (u64, u64, Value) {
+    let sums: Row = std::array::from_fn(|k| rows.iter().map(|r| r[k]).sum());
+    let mut windows: Vec<_> = rows.iter().map(|r| r[1] + r[2]).collect();
+    windows.sort_unstable();
+    let total = sums.iter().sum();
+    let max = windows[99];
+    (
+        total,
+        max,
+        json!({"phase_totals":sums,"total":total, "admitted_probe_max":max,
+        "admitted_probe_p99":windows[98], "windows_ge_second":windows.iter().filter(|&&x| x>=HZ).count()}),
+    )
+}
+
+fn isolation(raw: &str, modes: &[usize]) -> Result<()> {
+    let starts: Vec<_> = raw
+        .match_indices("     Running `")
+        .map(|(i, _)| i)
+        .filter(|&i| {
+            raw[i..]
+                .lines()
+                .next()
+                .unwrap()
+                .contains("--log-isolation-probe ")
+        })
+        .chain([raw.len()])
+        .collect();
+    ensure!(starts.len() == modes.len() + 1 && !raw[..starts[0]].contains("=== Serial output ==="));
+    for (range, mode) in starts.windows(2).zip(modes) {
+        let boot = &raw[range[0]..range[1]];
+        ensure!(boot
+            .lines()
+            .next()
+            .unwrap()
+            .contains(&format!("--log-isolation-probe {mode} ")));
+        let (serial, verdict) = boot_sections(boot)?;
+        ensure!(verdict.starts_with("PASS [board=qemu_virt_aarch64]:"));
+        if *mode == 4 {
+            let (_, after) = serial
+                .split_once("[rt] log isolation: collector config write fault verified\n")
+                .context("missing collector fault")?;
+            ensure!(
+                after
+                    .lines()
+                    .filter(|s| *s == "[cc_pd] collector fault: retained full ring after 32 drops")
+                    .count()
+                    >= 3
+            );
+        } else {
+            ensure!(serial.contains("[rt] log isolation: expected client data fault verified"));
+            for marker in crate::cmd_test::LOG_RECOVERY_MARKERS {
+                ensure!(serial.contains(marker), "missing recovery receipt {marker}");
+            }
+        }
+    }
+    Ok(())
+}
+
+fn host_runs(root: &Path, profile: &str) -> Result<()> {
+    let read = |name: &str| read_boot_log(root, &format!("{profile}-{name}"), 0);
+    let mut fixed = Vec::new();
+    for (i, line) in read("qualification-log-cost")?.lines().enumerate() {
+        let row: Value = serde_json::from_str(line)?;
+        ensure!(row["pair"] == i && row["operations"] == 100000);
+        for key in ["counter_ns", "counter_and_ring_ns", "counter_and_fixed_ns"] {
+            ensure!(row[key].as_u64().is_some_and(|n| n > 0));
+        }
+        fixed.push(row["counter_and_fixed_ns"].as_u64().unwrap());
+    }
+    ensure!(fixed.len() == 30);
+    let mut times: [Vec<u64>; 8] = std::array::from_fn(|_| Vec::new());
+    for (i, line) in read("qualification-log-boundaries")?.lines().enumerate() {
+        let row: Value = serde_json::from_str(line)?;
+        let round = i / 8;
+        let mode = (round + i % 8) % 8;
+        ensure!(
+            row["round"] == round
+                && row["length"] == [19, 75][mode & 1]
+                && row["wrap"] == (mode >> 1) & 1
+                && row["partial"] == mode >> 2
+                && row["operations"] == 100000
+        );
+        times[mode].push(
+            row["elapsed_ns"]
+                .as_u64()
+                .filter(|n| *n > 0)
+                .context("host clock")?,
+        );
+    }
+    ensure!(times.iter().all(|v| v.len() == 32));
+    let median = |mut v: Vec<u64>| {
+        v.sort_unstable();
+        (v[v.len() / 2 - 1] as f64 + v[v.len() / 2] as f64) / 200000.0
+    };
+    println!(
+        "HOST {profile} fixed16={} boundaries={:?}",
+        median(fixed),
+        times.map(median)
+    );
+    isolation(&read("test-log-isolation")?, &[1, 2, 3])?;
+    isolation(&read("test-log-collector-fault")?, &[4])
+}
+
+#[test]
+#[ignore = "requires six instrumented requester turns"]
+fn replay() -> Result<()> {
+    let dir = PathBuf::from(std::env::var("SCHED_WORK")?);
+    for profile in ["stock", "words"] {
+        host_runs(&dir.join("boundaries"), profile)?;
+    }
+    let root = dir.join("paired");
+    let loader = "3fa839c41ad70d118699033856fc48d722c683288e492c475e5459b0e8d7be0b";
+    let mut seen = BTreeSet::new();
+    let mut turns = BTreeSet::new();
+    let mut eligible = true;
+    for n in 1..=3 {
+        let mut control = None;
+        for (mode, image) in ["direct", "yield"].into_iter().zip(TURN_IMAGES) {
+            let id = format!("{mode}-{n}");
+            let raw = read_receipt(&root, &id, 0)?;
+            ensure!(trace_image::parse(&raw)
+                .context("turn image")?
+                .matches_pilot(loader, image));
+            let serial = framed_serial(&raw)?;
+            check_pilot_schedule(serial, "stock")?;
+            verify_idle_slot(serial, true)?;
+            verify_status_receipt(serial)?;
+            let (cost, key) = tests::replay_diagnostic(&raw, serial)?;
+            let rows = phases(serial, mode, &key)?;
+            let (total, worst, times) = summarize(&rows);
+            let ipc = crate::cmd_test::timing_rows(serial, "peer-ipc ")?;
+            let budget = post::direct_budget(&key[0], &ipc.1)?;
+            let pass = ["publication", "batch", "combined"]
+                .iter()
+                .all(|k| cost[k]["within_cost_target"] == true);
+            if let Some((base, limit)) = control {
+                eligible &= pass && total <= base && worst <= limit;
+            } else {
+                control = Some((total, worst));
+            }
+            println!("TURN {id} {times} {budget} costs={pass}");
+            ensure!(turns.insert(rows), "duplicate turns");
+            remember_capture(&mut seen, key, serial)?;
+        }
+    }
+    println!("TURN_PILOT_ELIGIBLE {eligible}");
+    Ok(())
+}
+
+#[test]
+fn turn_records_cover_measured_work() -> Result<()> {
+    let mut log = String::from("[child-spawn-parent] lab turn direct\n");
+    for i in 1..=100 {
+        log.push_str(&format!(
+            "peer-ipc {i} 1 2\nturn-ticks {i} 4 2 12 3\nbatch-ticks {i} 3 4\n"
+        ));
+    }
+    let key = [(vec![2; 100], vec![3; 100]), (vec![3; 100], vec![4; 100])];
+    let valid = phases(&log, "direct", &key)?;
+    let (total, max, _) = summarize(&valid);
+    ensure!(total == 2100 && max == 14);
+    ensure!(phases(&log, "yield", &key).is_err());
+    for bad in [
+        "",
+        "turn-ticks 2 4 2 12 3\n",
+        "turn-ticks 1 4 2 11 3\n",
+        "turn-ticks 1 4 2 12 3 0\n",
+        "turn-ticks 1 4 0 12 3\n",
+        "turn-ticks 1 4 2 18446744073709551615 3\n",
+    ] {
+        ensure!(phases(
+            &log.replacen("turn-ticks 1 4 2 12 3\n", bad, 1),
+            "direct",
+            &key
+        )
+        .is_err());
+    }
+    ensure!(phases(&(log + "turn-ticks 101 4 2 12 3\n"), "direct", &key).is_err());
+    Ok(())
+}

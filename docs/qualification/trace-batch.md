@@ -1,5 +1,11 @@
 # Serial IPC under pool exhaustion
 
+[Requester Yield before the first call](dec28/trace-admission/)
+missed direct limits on all three diagnostic boots. The same replay
+checks the prior writer's host comparisons, collector fault and client
+isolation runs. Run `make GUEST_OS=none qualification-trace-turn-replay`.
+Keep the existing scheduler and writer.
+
 [Aligned word stores](dec28/trace-words/) met all cost limits on one
 of three candidate boots. Keep the existing writer. Reproduce with
 `make GUEST_OS=none qualification-trace-words-replay`. Paired series
