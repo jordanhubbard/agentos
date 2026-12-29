@@ -3561,6 +3561,17 @@ Linux network namespace only. Workers may already have consumed start
 grants before the conflict. A losing coordinator cannot release the
 winner's claim by closing its own socket.
 
+The Linux [CM5 board reservation](qualification/dec29/cm5-claim-owner/)
+is separate from the job claim. The trusted single supervisor checks
+its process ID, socket cookie and latest local readiness before
+hardware dispatch. It must serialize access to its descriptor table
+through fork. The cookie identifies a kernel socket and carries no
+remote authority. The supervisor and its descendants share one PID
+and network namespace. A forked child can delay release by retaining
+a reference. Malicious local code, PID reuse across surviving
+descendants, namespace changes, physical device admission and DMA
+containment remain outside this cooperative check.
+
 The [credential lifetime checks](qualification/dec26/cm5-expiry/) also
 trust the system wall clock on every Linux participant. Clock rollback
 can extend authority. These checks cannot recall a submitted device

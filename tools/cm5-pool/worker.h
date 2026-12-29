@@ -37,6 +37,8 @@ struct work_page {
 int compute_tile(void);
 // One trusted supervisor per job. Hardware readiness takes an exclusive
 // claim in this Linux network namespace until the last holder exits.
+// Only the acquiring supervisor may reuse it. A fork inherits a reference
+// but cannot probe or launch hardware work using that reference.
 int worker_ready(enum pool_mode mode, const uint32_t *shader,
                  uint32_t shader_bytes);
 

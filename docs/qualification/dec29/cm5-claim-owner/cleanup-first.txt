@@ -1,0 +1,7 @@
+detached 615667
+detached 615668
+detached 615669
+detached 615676
+detached 615677
+detached 615678
+reaped 13 descendants, none remain
