@@ -55,6 +55,7 @@ fn spans(serial: &str, key: &TimingKey, image: &str) -> Result<Vec<Call>> {
                 | KERNEL_EIGHT_IMAGE
                 | KERNEL_BASE_IMAGE
                 | KERNEL_DUAL_IMAGE
+                | KERNEL_SHORT_IMAGE
         ) {
             let t = stamp()?;
             // ReplyRecv can both reply to the first call and await the next.

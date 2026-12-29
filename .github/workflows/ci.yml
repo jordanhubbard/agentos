@@ -58,6 +58,8 @@ jobs:
         run: make GUEST_OS=none qualification-trace-call-series-replay qualification-trace-span-call-series-replay
       - name: Check requester and serial refill evidence against paired calls
         run: make GUEST_OS=none qualification-trace-kernel-clock-replay qualification-trace-dual-eight-replay qualification-trace-retry-clock-replay
+      - name: Check short requester budgets against release times and ordinary pressure boots
+        run: make GUEST_OS=none qualification-trace-request20-replay
 
   # ---------------------------------------------------------------------------
   # WASM agent example builds

@@ -18,6 +18,7 @@ const KERNEL_CLOCK_IMAGE: &str = "4eca2998631de2ceb316eb6b87c888f08aeab785c1273a
 const KERNEL_EIGHT_IMAGE: &str = "46d6a44f965498b53b02fdb2456ef6a16f99ec7d628f3514ac0ba62e26bd63cd";
 const KERNEL_BASE_IMAGE: &str = "88c3d1706ae1424667f19ce1f8e307582b8bce6a025f879ea6f7cfd0d5fbd472";
 const KERNEL_DUAL_IMAGE: &str = "c0f86a9a545ff81d8a042361ccffedcac5680491789429cb1e6a5382d4b40295";
+const KERNEL_SHORT_IMAGE: &str = "49e3462c0c7b4b0b1c767d27a7610a0e70dbd4fa81fb83d9c674a003ff788610";
 const SERVICE_MARKERS: [&str; 3] = ["lab-service", "lab-start ", "lab-edges "];
 
 fn verified_serial(log: &str) -> Result<&str> {
@@ -29,6 +30,7 @@ fn verified_serial(log: &str) -> Result<&str> {
             && !log.contains(KERNEL_EIGHT_IMAGE)
             && !log.contains(KERNEL_BASE_IMAGE)
             && !log.contains(KERNEL_DUAL_IMAGE)
+            && !log.contains(KERNEL_SHORT_IMAGE)
             && !SERVICE_MARKERS.iter().any(|marker| log.contains(marker)),
         "serial service clock diagnostic excluded from qualification"
     );

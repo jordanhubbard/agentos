@@ -271,6 +271,7 @@ fn replay_captures<const N: usize>(
             println!("DELIVERY {id} {delivery}");
             launches.push(Launch {
                 boot: n,
+                costs: Some(campaign::classify(&key, &row)?),
                 log_sha256: Some(format!("{:x}", Sha256::digest(raw.as_bytes()))),
                 tails: Some(recurrence::collect(&key)),
                 ..Default::default()
@@ -287,6 +288,22 @@ fn replay_captures<const N: usize>(
         require_variant(&images, unique)?;
         let costs = json!({"boots": launches.len(), "all_scopes_passed": cost_passes});
         println!("PILOT_COSTS {driver} {costs}");
+        // Use the same exact integer comparisons as the 30-boot series.
+        // Report which boots failed each test even for a rejected pilot.
+        let report = campaign::report(&launches);
+        ensure!(
+            report["within_all_costs"]
+                .as_array()
+                .context("pilot ranks")?
+                .len()
+                == cost_passes
+        );
+        let ranks = json!({
+            "boots": launches.len(),
+            "within_all_costs": report["within_all_costs"],
+            "scopes": report["scopes"],
+        });
+        println!("PILOT_RANKS {driver} {ranks}");
         println!("TAILS {driver} {}", recurrence::report(&launches));
     }
     // Compare control runs in both directions. Even without tracing,
@@ -1798,6 +1815,7 @@ fn check_pilot_schedule(serial: &str, profile: &str) -> Result<()> {
             | "window"
             | "both"
             | "req40"
+            | "req20"
     ) {
         return checked_schedule(serial, "normal");
     }
@@ -1807,6 +1825,10 @@ fn check_pilot_schedule(serial: &str, profile: &str) -> Result<()> {
 fn normalize_pilot(serial: &str, profile: &str) -> Result<String> {
     use crate::cmd_test::TRACE_REFILLS;
     let (bound, refills) = match profile {
+        "req20" => (
+            TRACE_BOUND.replace("2000/50000", "800/20000 2000/50000 2000/50000"),
+            TRACE_REFILLS.to_owned(),
+        ),
         "req40" => (
             TRACE_BOUND.replace("2000/50000", "1600/40000 2000/50000 2000/50000"),
             TRACE_REFILLS.to_owned(),
