@@ -1,0 +1,8 @@
+Three stock and three dual8 diagnostic boots in the original probe order.
+Require successful functional checks, 200 calls per boot with pinned images,
+and ordered timestamps for every failed requester budget comparison through
+the next check. Separate time to eligibility, wake lag and subsequent time
+using the first requester wake per retry. Report additional wakes and
+attempts without a wake separately. Reject mismatched streams, altered
+ordering, omitted retries and inconsistent queue counts. Keep 25 ms as
+the diagnostic threshold. No diagnostic boot enters cost qualification.

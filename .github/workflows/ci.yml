@@ -57,7 +57,7 @@ jobs:
       - name: Verify both 30-boot STATUS campaigns and their recorded cost failures
         run: make GUEST_OS=none qualification-trace-call-series-replay qualification-trace-span-call-series-replay
       - name: Check requester and serial refill evidence against paired calls
-        run: make GUEST_OS=none qualification-trace-kernel-clock-replay qualification-trace-dual-eight-replay
+        run: make GUEST_OS=none qualification-trace-kernel-clock-replay qualification-trace-dual-eight-replay qualification-trace-retry-clock-replay
 
   # ---------------------------------------------------------------------------
   # WASM agent example builds
