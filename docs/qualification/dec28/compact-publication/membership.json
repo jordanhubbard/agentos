@@ -1,0 +1,27 @@
+{
+  "cleanup": {
+    "children_remaining": 0,
+    "owner_lost": false,
+    "reaped": [],
+    "scratch_removed": true,
+    "worker_status": "exit status: 0"
+  },
+  "elapsed_ms": 86942,
+  "error": null,
+  "evidence": {
+    "boots": 5,
+    "clone_denied": true,
+    "installed_disks": true,
+    "nodes": [
+      "09c338093cf33cd1aae5176b64fc95a0d160e84c1b2d8ecc08e39cee4de019af",
+      "a2a3a187cf56928f7b3f84fdc3d79657c3502053488d88fa11c25b3db2e71747"
+    ],
+    "onboard_credentials": false,
+    "physical": false,
+    "restarts": 2,
+    "scope": "host-supervised PC99 IPC and ARM virt, local mTLS quorum"
+  },
+  "passed": true,
+  "schema": 1,
+  "suite": "cluster-nodes"
+}

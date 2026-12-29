@@ -1920,6 +1920,30 @@ recover capacity. This lab tears down the store on exit.
 
 ### Supervisor death during release
 
+The [compact publication gate](dec28/compact-publication/README.md)
+exercises intact and damaged guest records on both sides of release.
+Use the managed ARM virt archive and the compact diagnostic kit.
+It also replaces the private runner path during each trial.
+
+```sh
+unset PC99_INSTALLED PC99_INSTALLED_SHA256 PAIR_INPUT AOS_PORTABLE_LAB
+export TMPDIR=/var/tmp CARGO_NET_OFFLINE=true
+export BOOT_KIT="$PWD/_build/evidence/boot-kit-ClAkw9/boot-kit"
+export ARMVIRT_BOOT_DIR="$PWD/_build/evidence/armvirt-managed-NBWfvm"
+timeout -k 25 1430 make GUEST_OS=none qualification-compact-publication
+```
+
+Each test runs its damaged case before its intact control. Expect two
+inner disk record failures and a successful outer test result. For
+individual trials set AOS_CLUSTER_GUEST_LOSS to before-release,
+after-release, before-release-damage or after-release-damage and run
+`make GUEST_OS=none qualification-installed-compact-guest-io`. The
+individual target leaves the executable in place. Both damage cases
+must return nonzero with the specific record mismatch, successful
+post-error state comparison and no replacement boot. Preserve the
+original release and attached storage for investigation. A release
+record by itself cannot establish disk integrity.
+
 Use the installed PC99 and managed ARM virt inputs described above.
 The [standalone lab](../../boards/qemu-aarch64/LAB.md) can also run
 these with the corresponding runner build. Run each command separately.

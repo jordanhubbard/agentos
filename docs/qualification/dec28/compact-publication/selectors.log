@@ -1,0 +1,14 @@
+PC99_INSTALLED=reject
+conflicting compact media selectors
+make: *** [mk/qualification.mk:374: qualification-compact-inputs] Error 1
+PC99_INSTALLED_SHA256=reject
+conflicting compact media selectors
+make: *** [mk/qualification.mk:374: qualification-compact-inputs] Error 1
+PAIR_INPUT=reject
+conflicting compact media selectors
+make: *** [mk/qualification.mk:374: qualification-compact-inputs] Error 1
+AOS_PORTABLE_LAB=reject
+conflicting compact media selectors
+make: *** [mk/qualification.mk:374: qualification-compact-inputs] Error 1
+AOS_PORTABLE_LAB=1 AOS_INSTALLED_COMPACT=1
+Error: compact membership requires source checkout and dedicated media
