@@ -21,6 +21,9 @@ enum Scenario {
     RosterCollision,
     PolicyPending,
     PolicyRename,
+    PublishRevoke,
+    PublishRefresh,
+    DistributeRevoke,
     Stale,
     CpuLimits,
     VulkanLimits,
@@ -73,6 +76,9 @@ impl Scenario {
                 | Self::RosterCollision
                 | Self::PolicyPending
                 | Self::PolicyRename
+                | Self::PublishRevoke
+                | Self::PublishRefresh
+                | Self::DistributeRevoke
                 | Self::Stale
                 | Self::Cut
                 | Self::Shader
@@ -259,12 +265,8 @@ fn port(run: &Run) -> Result<u16> {
     bail!("no coordinator port")
 }
 
-fn participant(keys: &Path, slot: Option<usize>, port: u16, shader: &str, limits: bool) -> Command {
-    let mut cmd = command(if limits {
-        "./limit-coordinator"
-    } else {
-        "./race-pool"
-    });
+fn participant(keys: &Path, slot: Option<usize>, port: u16, shader: &str, binary: &str) -> Command {
+    let mut cmd = command(binary);
     let role = slot.map_or("coordinator".into(), |i| format!("worker-{i}"));
     cmd.env("CM5_CRL_SYNC", "1")
         .env("CM5_CRL", keys.join("current.der"))
@@ -671,8 +673,8 @@ fn policy_rename() -> Result<()> {
 }
 
 // Verify the complete on-disk record, including the NUL in the C file name.
-fn check_pending(record: &[u8], list: &[u8]) -> Result<()> {
-    let mut revision = 17u64.to_le_bytes().to_vec();
+fn check_revision(record: &[u8], list: &[u8], number: u64) -> Result<()> {
+    let mut revision = number.to_le_bytes().to_vec();
     revision.extend(Sha256::digest(list));
     let mut digest = Sha256::new();
     digest.update(b"crl.v2\0");
@@ -684,12 +686,105 @@ fn check_pending(record: &[u8], list: &[u8]) -> Result<()> {
     expected.extend(revision);
     ensure!(
         record == expected,
-        "pending policy did not match enrolled job and revision"
+        "policy did not match enrolled job and revision"
     );
     Ok(())
 }
 
+#[test]
+#[ignore = "requires the mixed guest lab and a signed withdrawal"]
+fn publish_revoke() -> Result<()> {
+    exercise(Scenario::PublishRevoke)
+}
+
+#[test]
+#[ignore = "requires the mixed guest lab and a signed refresh"]
+fn publish_refresh() -> Result<()> {
+    exercise(Scenario::PublishRefresh)
+}
+
+#[test]
+#[ignore = "requires the mixed guest lab and a signed withdrawal"]
+fn distribute_revoke() -> Result<()> {
+    exercise(Scenario::DistributeRevoke)
+}
+
+fn cpu_checkpoint(checkpoint: &Path) -> Result<[u8; 32]> {
+    let mut digest = Sha256::new();
+    digest.update(fs::read(checkpoint.join("members.quorum.v3"))?);
+    for index in 0..24 {
+        let tile = fs::read(checkpoint.join(format!("map-1-offset-{}.tile", index * 8192)))?;
+        ensure!(tile.len() == 32768 + 32);
+        digest.update(tile);
+    }
+    Ok(digest.finalize().into())
+}
+
+fn rotate_policy(
+    run: &Run,
+    owner: &mut Process,
+    keys: &Path,
+    live: &Path,
+    scenario: Scenario,
+) -> Result<[u8; 32]> {
+    let revoke = scenario != Scenario::PublishRefresh;
+    let start = Instant::now();
+    let pid = owner.0.id() as i32;
+    loop {
+        let mut status = 0;
+        // SAFETY: our direct child is still owned by the harness.
+        let result = unsafe { libc::waitpid(pid, &mut status, libc::WUNTRACED | libc::WNOHANG) };
+        if result == pid {
+            ensure!(
+                libc::WIFSTOPPED(status) && libc::WSTOPSIG(status) == libc::SIGSTOP,
+                "unexpected coordinator status {status}"
+            );
+            break;
+        }
+        ensure!(
+            result == 0 && start.elapsed() < Duration::from_secs(45),
+            "missing publication pause"
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let text = log(run, "coordinator")?;
+    if scenario == Scenario::DistributeRevoke {
+        ensure!(
+            text.lines().last() == Some("paused before policy distribution 2")
+                && text.contains("\"map\":1,")
+                && text.contains("\"stage\":\"cpu\"")
+        );
+    } else {
+        ensure!(
+            text.lines().last() == Some("paused before map publication 1 tiles 24")
+                && !text.contains("\"map\":")
+        );
+    }
+    let checkpoint = run.dir.join("checkpoint");
+    ensure!(
+        fs::read_dir(&checkpoint)?.count() == 25 && checkpoint.join("members.quorum.v3").is_file()
+    );
+    let before = cpu_checkpoint(&checkpoint)?;
+    check_revision(
+        &fs::read(run.dir.join("policy/crl.v2"))?,
+        &fs::read(keys.join("current.der"))?,
+        17,
+    )?;
+    let staged = live.with_extension("next");
+    fs::copy(
+        keys.join(if revoke { "revoked.der" } else { "fresh.der" }),
+        &staged,
+    )?;
+    fs::rename(staged, live)?;
+    // SAFETY: only resume the stopped coordinator child above.
+    ensure!(unsafe { libc::kill(pid, libc::SIGCONT) } == 0);
+    Ok(before)
+}
+
 fn exercise(scenario: Scenario) -> Result<()> {
+    let distributed_cpu = scenario == Scenario::DistributeRevoke;
+    let revoke = distributed_cpu || scenario == Scenario::PublishRevoke;
+    let rotate = revoke || scenario == Scenario::PublishRefresh;
     let policy_failure = matches!(scenario, Scenario::PolicyPending | Scenario::PolicyRename);
     let enrollment_failure =
         policy_failure || matches!(scenario, Scenario::JobBusy | Scenario::RosterCollision);
@@ -776,8 +871,27 @@ fn exercise(scenario: Scenario) -> Result<()> {
         None,
         0,
         if vulkan { "field.spv" } else { "-" },
-        limits,
+        if limits {
+            "./limit-coordinator"
+        } else if rotate {
+            "./publish-coordinator"
+        } else {
+            "./race-pool"
+        },
     );
+    let live = private.path().join("live.der");
+    if rotate {
+        fs::copy(keys.join("current.der"), &live)?;
+        cmd.env(
+            if distributed_cpu {
+                "CM5_STOP_DISTRIBUTION"
+            } else {
+                "CM5_STOP_MAP"
+            },
+            "1",
+        )
+        .env("CM5_CRL", &live);
+    }
     let mut pins = String::new();
     for (i, id) in ids.iter().enumerate() {
         let arm = scenario.arm(i);
@@ -962,10 +1076,13 @@ fn exercise(scenario: Scenario) -> Result<()> {
     let mut peers = Vec::new();
     for i in ids.len()..6 {
         peers.push(run.launch(
-            &mut participant(&keys, Some(i), addr, "-", false),
+            &mut participant(&keys, Some(i), addr, "-", "./race-pool"),
             &format!("worker-{i}"),
         )?);
     }
+    let saved = rotate
+        .then(|| rotate_policy(&run, &mut owner, &keys, &live, scenario))
+        .transpose()?;
     let cut_at = if cut {
         Some(cut_vm(&run, &mut guests[2], &mut owner, cpu_cut)?)
     } else {
@@ -979,7 +1096,16 @@ fn exercise(scenario: Scenario) -> Result<()> {
     for peer in &mut peers {
         peer.finish(10)?;
     }
-    if denied || cpu_cut || limits || loss || damage || limited || corrupt || enrollment_failure {
+    if denied
+        || cpu_cut
+        || limits
+        || loss
+        || damage
+        || limited
+        || corrupt
+        || enrollment_failure
+        || revoke
+    {
         ensure!(owner.finish_status(10)?.code() == Some(2));
     } else if confirm && cut {
         ensure!(owner.finish_status(10)?.code() == Some(3));
@@ -1078,7 +1204,7 @@ fn exercise(scenario: Scenario) -> Result<()> {
                 "{label}: {text}"
             );
             wins += 1;
-        } else if limited {
+        } else if limited || revoke {
             ensure!(
                 contacted
                     && text
@@ -1262,9 +1388,11 @@ fn exercise(scenario: Scenario) -> Result<()> {
                     text.lines().any(|l| l == "CM5_EXIT 0")
                 }) && text.contains(&format!("\"started_epoch\":\"{FIRST}\""))
                     && text.matches("CM5_POLICY applied ").count() == maps
-                    && (1..=maps).all(|m| text
-                        .lines()
-                        .any(|l| l == format!("CM5_POLICY applied {m} 17 {slot}")))
+                    && (1..=maps).all(|m| text.lines().any(|l| l
+                        == format!(
+                            "CM5_POLICY applied {m} {} {slot}",
+                            if rotate && m == 2 { 18 } else { 17 }
+                        )))
             );
             wins += 1;
         } else {
@@ -1444,7 +1572,11 @@ fn exercise(scenario: Scenario) -> Result<()> {
                         && fs::read_dir(&revision)?.next().is_none()
                         && fs::read_dir(&policy)?.count() == 2
                 );
-                check_pending(&fs::read(&pending)?, &fs::read(keys.join("current.der"))?)?;
+                check_revision(
+                    &fs::read(&pending)?,
+                    &fs::read(keys.join("current.der"))?,
+                    17,
+                )?;
                 libc::EISDIR
             };
             format!("checkpoint rejected policy write errno {error}")
@@ -1465,6 +1597,39 @@ fn exercise(scenario: Scenario) -> Result<()> {
         );
         println!("{}", json!({"starts":6,"denial":reason,"maps":0}));
         return Ok(());
+    }
+    if let Some(before) = saved {
+        ensure!(cpu_checkpoint(&run.dir.join("checkpoint"))? == before);
+        let number = if revoke { 21 } else { 18 };
+        check_revision(&fs::read(&revision)?, &fs::read(&live)?, number)?;
+        ensure!(!pending.try_exists()?);
+        if revoke {
+            let published = usize::from(distributed_cpu);
+            let reason = if distributed_cpu {
+                "revocation policy denied before distribution map 2"
+            } else {
+                "revocation policy denied before publication"
+            };
+            ensure!(
+                text.lines().last() == Some(reason)
+                    && text.matches("\"map\":").count() == published
+                    && text.matches("\"field\":").count() == published
+                    && text.matches("\"verified\":true").count() == published
+                    && !text.contains("\"stage\":\"compute\"")
+                    && text
+                        .lines()
+                        .filter(|l| l.starts_with("CM5_POLICY"))
+                        .eq(["CM5_POLICY ready 1 17 6"])
+                    && fs::read_dir(run.dir.join("checkpoint"))?.count() == 25,
+                "{text}"
+            );
+            println!(
+                "{}",
+                json!({"starts":6,"saved":24,"withdrawal":number,"maps":published})
+            );
+            return Ok(());
+        }
+        ensure!(text.contains("CM5_POLICY ready 2 18 6"));
     }
     if limited {
         let checkpoint = run.dir.join("checkpoint");

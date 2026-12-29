@@ -396,6 +396,14 @@ Roll out supporting binaries before enabling this profile. Workers and
 coordinator use version 2 in their hello and welcome. Mixed profiles fail.
 The default version 1 remains available with CM5_CRL unset.
 
+With synchronized policy, the coordinator checks contributors before
+publication and the roster again before distributing the next list.
+If it sees a withdrawal at the first check it withholds that map. A
+withdrawal at the second check leaves the earlier result visible and
+prevents the next dispatch. Checkpoint tiles may exist in either case.
+Preserve the advanced policy record and verify the status of each
+worker before granting another start. See the [mixed guest tests](../../docs/qualification/dec28/cm5-withdraw-publication/).
+
 ### Optional finish confirmation
 
 To [collect finish acknowledgements](../../docs/qualification/dec28/cm5-confirm/),

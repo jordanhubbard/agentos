@@ -99,7 +99,7 @@ static bool verify_list(X509_STORE *store, X509 *local, X509 *const *peers,
       floor->number = serial;
       memcpy(floor->hash, digest, sizeof(digest));
       if (floor == &latest && !checkpoint_advance(&latest))
-        abort_checkpoint_session();
+        abort_pool_session();
       // Save authenticated withdrawals too. A failed peer check must
       // not make an older revision usable after restarting the worker.
       if (policy_dir >= 0) {
