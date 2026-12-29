@@ -1,0 +1,8 @@
+Tue Dec 29 00:24:06 UTC 2026
+f5764eb7475e0ef1f2260027a98455ae0a0ebc73
+/home/jkh/.cache/agentos/microkit-sdk-2.3.1-agentos-e60776ac-cr2-four-board
+clang version 23.0.0git (https://github.com/llvm/llvm-project.git f6e4e71fcdbff98cb060f87695c75f00b43bf918)
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+rustc 1.98.0 (88d9e12ae 2026-08-18)
+751be98996c5898adc7f3862eb7bd4d403bde3e232bcdfb2c821f4ff0f65fec1  docs/qualification/dec28/trace-pair-space/space.patch.gz
+ec50ad5aca1e17b5f032b4158715dbe6e0b0c8e912b72773ddf65ff53be3e29e  docs/qualification/dec28/trace-pair-space/pair_space.h

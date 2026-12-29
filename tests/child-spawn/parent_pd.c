@@ -484,8 +484,20 @@ static void batch_probe(unsigned generation, sel4_msg_t *req, unsigned first, un
         uint64_t elapsed = finished - start;
 #ifdef AGENTOS_TRACE_ADJACENT
         uint64_t window = finished - pending_since;
-        if (!window || window >= AOS_CHILD_PEER_HZ)
+        if (!window || window >= AOS_CHILD_PEER_HZ) {
+            begin_numeric_row(AOS_CHILD_WINDOW_EXPIRED);
+            decimal(generation);
+            serial_log_putc(&log_channel, ' ');
+            decimal(traced);
+            serial_log_putc(&log_channel, ' ');
+            decimal(samples[generation - 1][traced]);
+            serial_log_putc(&log_channel, ' ');
+            decimal(elapsed);
+            serial_log_putc(&log_channel, ' ');
+            decimal(window);
+            serial_log_putc(&log_channel, '\n');
             fail("[child-spawn-parent] FAIL contiguous window deadline\n");
+        }
         windows[generation - 1][traced] = (uint32_t)window;
 #endif
 #ifdef AGENTOS_TRACE_PAIRED
