@@ -30,6 +30,8 @@ void checkpoint_id(char text[JOB_TEXT_SIZE], const struct member_roster *roster)
 bool checkpoint_open(const char *path, struct member_roster *roster,
                      const struct crl_revision *revision);
 // Consume a preauthorized epoch after validating recovery, before listen.
+// A coordinator grant ending in " crl\n" also compares the verified
+// startup DER digest in the same transaction. Never retry as unbound.
 void checkpoint_start(bool restored);
 // Check the persistent worker's enrollment and consume its one-use start
 // before probing hardware or connecting to a coordinator.

@@ -1485,6 +1485,7 @@ contender's client.crt and private client.key. Protect executable,
 credentials and all ancestor directories from replacement. Write one
 ASCII line to `grant` with JOB, EPOCH and IPv4:port separated by single
 spaces and terminated by LF. The endpoint must match the server cert.
+For transferred checkpoints use the optional policy binding below.
 Use the existing signed CM5_CRL, independent CM5_CRL_STATE and
 CM5_CHECKPOINT settings. Set CM5_CHECKPOINT_JOB to `new` initially
 and the exact JOB on restart. Keep the members.quorum.v2 roster
@@ -1497,6 +1498,42 @@ filename for a synchronized job lacks this distinction. Fence its
 participants and enroll a fresh job with a new ID and empty directories.
 Do not rename the old roster or reuse its tiles under a new profile.
 The independent coordinator revision file stays named crl.v2.
+
+#### Pin the signed list at coordinator admission
+
+If the issuer requires an exact startup policy, append a single space
+and the literal `crl` before LF in the coordinator's local grant file.
+No digest is supplied by that file. Worker grant files retain their
+three original fields. Compute the lowercase SHA-256 hex digest H over
+the exact signed DER bytes from the issuer's authoritative copy. Do
+not accept the job archive or a contender's disk as the authority for H.
+For the synchronized v3 profile the issuer writes `new-EPOCH-crl-H` or
+`resume-EPOCH-crl-H` to `cm5/JOB/grant` without a trailing LF. For example,
+prepare the values privately before provisioning with the existing
+authenticated issuer and supervisor.
+
+```sh
+set -euC
+umask 077
+digest=$(sha256sum <"$signed_der")
+digest=${digest%% *}
+printf '%s %s %s crl\n' "$job" "$epoch" "$endpoint" >"$private/grant"
+printf 'resume-%s-crl-%s' "$epoch" "$digest" >"$private/issuer-value"
+```
+
+These are two separate outputs for two destinations. Keep both in
+sync. The coordinator appends the digest of its verified in-memory list
+to the grant comparison in the one-use transaction. An older binary
+rejects the extra field. Removing it cannot match the pinned quorum
+value. Never issue a fallback grant for the same epoch.
+
+Each contender still needs a separate trusted policy directory. A valid
+newer signed list can advance that local floor before quorum rejects
+the start. If the CA issued conflicting lists at one number, quarantine
+that copy and obtain a higher authorized revision before retrying.
+Keep the current revocation checks during execution. The grant covers
+startup only. See the [v3 recovery test](../../docs/qualification/dec29/cm5-start-policy/).
+
 Run `make GUEST_OS=none qualification-cm5-quorum CM5_LAB="$(mktemp -d)"`
 with the [combined test prerequisites](../../docs/qualification/dec27/cm5-combined/)
 to exercise both protocols.

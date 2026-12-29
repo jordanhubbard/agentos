@@ -13,11 +13,12 @@ struct start_permit {
   const char *worker_job;
   bool consumed;
   char job[JOB_TEXT_SIZE], epoch[33], endpoint[24];
+  char policy[sizeof("-crl-") + 64];
   int directory;
 };
 static struct start_permit permit = {.directory = -1};
 
-static void read_permit(const char *path) {
+static void read_permit(const char *path, const struct crl_revision *revision) {
   struct stat st;
   permit.directory =
       open(path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
@@ -38,9 +39,19 @@ static void read_permit(const char *path) {
           strlen(permit.job) == 64 && strlen(permit.epoch) == 32 &&
           row[64] == ' ' && row[97] == ' ' &&
           end == 99 + (int)strlen(address) + (int)strlen(port) &&
-          end + 1 == st.st_size && row[end] == '\n' &&
           inet_pton(AF_INET, address, &ip) == 1 && atoi(port) > 0 &&
           atoi(port) <= 65535);
+  // The local selector contains no digest. Use only the authenticated
+  // in-memory snapshot, even if the DER file changes during startup.
+  if (end + 1 != st.st_size) {
+    REQUIRE(revision && revision->number && end + 5 == st.st_size &&
+            !memcmp(row + end, " crl\n", 5));
+    memcpy(permit.policy, "-crl-", 5);
+    for (size_t i = 0; i < sizeof(revision->hash); ++i)
+      snprintf(permit.policy + 5 + 2 * i, 3, "%02x", (unsigned)revision->hash[i]);
+  } else {
+    REQUIRE(row[end] == '\n');
+  }
   snprintf(permit.endpoint, sizeof(permit.endpoint), "%s:%s", address, port);
 }
 
@@ -113,8 +124,8 @@ static void consume_start(const char *scope, const char *mode) {
     size = snprintf(grant, sizeof(grant), "worker-v2-%s-%s", permit.epoch,
                     permit.coordinator);
   else
-    size = snprintf(grant, sizeof(grant), "%s%s-%s", mode,
-                    confirm ? "-v4" : "", permit.epoch);
+    size = snprintf(grant, sizeof(grant), "%s%s-%s%s", mode,
+                    confirm ? "-v4" : "", permit.epoch, permit.policy);
   REQUIRE(size > 0 && (size_t)size < sizeof(grant));
   fprintf(req,
           "value(\"cm5/%s/grant\") = \"%s\"\n"

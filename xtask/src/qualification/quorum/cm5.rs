@@ -514,6 +514,23 @@ fn race(sync: bool) -> Result<()> {
         fs::write(&marker, format!("{}\n", ids[0]))?;
         fs::set_permissions(&marker, std::os::unix::fs::PermissionsExt::from_mode(0o600))?;
         let future = scoped_profile(&store, "worker-0", NEXT, 0, &ids[0])?;
+        // A worker cannot opt into the coordinator's policy selector.
+        let selector = scoped_profile(&store, "worker-0", FIRST, 0, &ids[0])?;
+        let grant_file = selector.path().join("grant");
+        let line = fs::read_to_string(&grant_file)?;
+        fs::write(
+            &grant_file,
+            format!(
+                "{} crl\n",
+                line.strip_suffix('\n').context("worker permit")?
+            ),
+        )?;
+        worker_denied(
+            &run,
+            "worker-crl-selector",
+            Some(&selector),
+            "checkpoint rejected revision &&",
+        )?;
         worker_denied(
             &run,
             "worker-future",

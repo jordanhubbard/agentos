@@ -3639,6 +3639,18 @@ cannot stop an old owner. Fence all old processes and device access
 before regrant. Neither a timeout nor a worker acknowledgement proves
 fencing. The Linux quorum test and Arm cold boots are separate labs.
 
+The [coordinator policy grant](qualification/dec29/cm5-start-policy/)
+adds a startup comparison against a digest selected by the trusted
+issuer. The coordinator derives it from its locally authenticated DER
+snapshot. Grant equality and creation of the start record share one
+etcd transaction. This checks a particular signed list even when both
+local policy inputs have been rolled back. It depends on fresh issuer
+state and retained quorum history. It cannot detect rollback of those
+authorities, guarantee a current list after startup, or constrain a
+hostile coordinator holding the credentials. Local policy persistence
+precedes admission and can advance even on an unsuccessful attempt.
+Worker grants and device authority are unchanged.
+
 The [worker grant profile](qualification/dec28/cm5-worker-permit/)
 extends this trust to each persistent worker, its enrollment marker,
 launcher, private etcd client credentials and client binary. A worker

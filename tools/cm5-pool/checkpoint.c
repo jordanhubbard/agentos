@@ -141,7 +141,7 @@ const char *worker_start(int state, const char *path, const unsigned char leaf[3
     REQUIRE(strspn(coordinator, "0123456789abcdef") == 64);
     permit.coordinator = coordinator;
   }
-  read_permit(path);
+  read_permit(path, NULL);
   REQUIRE(!strcmp(permit.job, id));
   snprintf(scope, sizeof(scope), "worker/%s", id);
   consume_start(scope, "worker");
@@ -259,7 +259,7 @@ bool checkpoint_open(const char *path, struct member_roster *roster,
   const char *grant = getenv("CM5_PERMIT_DIR");
   REQUIRE(!grant || state);
   if (grant)
-    read_permit(grant);
+    read_permit(grant, revision);
   REQUIRE(!expected || path);
   REQUIRE(!state || (revision && expected && path));
   if (!path)
