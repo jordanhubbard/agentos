@@ -889,6 +889,21 @@ qualification-trace-unswitch-replay: BATCH_REPLAY := budget::residency::admissio
 qualification-trace-request40-replay: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec28/trace-request40
 qualification-trace-request40-replay: BATCH_REPLAY := budget::residency::admission::release::replay_request40
 
+.PHONY: qualification-trace-mask-check qualification-trace-mask-replay qualification-trace-mask-screen
+qualification-trace-mask-check:
+	@set -eu; d=docs/qualification/dec28/trace-decision-mask; \
+		work=$$(mktemp -d); trap 'rm -rf "$$work"' EXIT; \
+		gzip -dc "$$d/mask.patch.gz" >"$$work/mask.patch"; \
+		sed -n '/^+.*BEGIN decision mask/,/^+.*END decision mask/s/^+//p' "$$work/mask.patch" >"$$work/mask.h"; \
+		gzip -dc "$$d/aligned.patch.gz" >"$$work/aligned.patch"; \
+		sed -n '/^+.*BEGIN decision mask/,/^+.*END decision mask/s/^+//p' "$$work/aligned.patch" >"$$work/aligned.h"; \
+		cmp "$$work/mask.h" "$$work/aligned.h"; \
+		$(CC) -std=c11 -O2 -Wall -Wextra -Werror -I"$$work" "$$d/check.c" -o "$$work/check"; \
+		"$$work/check"
+qualification-trace-mask-replay qualification-trace-mask-screen: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec28/trace-decision-mask
+qualification-trace-mask-replay: BATCH_REPLAY := budget::residency::admission::release::replay_mask
+qualification-trace-mask-screen: BATCH_REPLAY := budget::residency::admission::release::screen_mask
+
 .PHONY: qualification-trace-span-fit-replay
 qualification-trace-span-fit-replay: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec28/trace-span-fit
 qualification-trace-span-fit-replay: BATCH_REPLAY := budget::residency::admission::release::replay_span_fit
@@ -996,6 +1011,7 @@ qualification-trace-pressure-entry-replay: BATCH_REPLAY := budget::pressure_entr
 qualification-trace-donor-replay: BATCH_REPLAY := batch_budget::batch_end::donor::new_donor
 qualification-trace-batch-end-replay: BATCH_REPLAY := batch_budget::batch_end::new_batch_end
 qualification-trace-batch-budget-replay: BATCH_REPLAY := batch_budget::new_batch_transfers
+qualification-trace-mask-replay qualification-trace-mask-screen \
 qualification-trace-span-fit-replay \
 qualification-trace-phase-replay qualification-trace-phase-screen \
 qualification-trace-requester-cross-replay qualification-trace-requester-cross-screen \

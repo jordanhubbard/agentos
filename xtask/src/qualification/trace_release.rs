@@ -1108,6 +1108,58 @@ fn replay_credit() -> Result<()> {
     replay_restoration(&dir, loader, stock, &mut seen)
 }
 
+fn decision_mask() -> Result<[usize; 2]> {
+    let dir = PathBuf::from(std::env::var("SCHED_WORK")?);
+    let loader = "3fa839c41ad70d118699033856fc48d722c683288e492c475e5459b0e8d7be0b";
+    let stock = "83b1d2c50a6a416042ac59396f1e4e8547a647a801a286eb421238cb29267b1b";
+    let mask = "41afa1901263f1aa71ea77d98b94111ccc0f4c7348697303ed5ddccb9b5e8b0e";
+    let aligned = "f0562ac2d452d7e22a36575ea1ffd5dae460846be49df294adf261ad685a1ca6";
+    let mut seen = BTreeSet::new();
+    let [base, packed, words] = screen_captures(
+        &dir,
+        [("stock", stock), ("mask", mask), ("aligned", aligned)]
+            .map(|(name, image)| (name, Some((loader, image)))),
+        &mut seen,
+        &mut BTreeSet::new(),
+    )?;
+    for (name, rx) in [
+        (
+            "mask-rx",
+            "786e05cf12d490243bf69be335a4ec1386389b70a9e20cedb8532ea840978905",
+        ),
+        (
+            "aligned-rx",
+            "538795489baa1e80433f44507af637598b927672995f27a5a0e1646e1a730144",
+        ),
+    ] {
+        replay_rx_capture(&dir, name, "stock", loader, rx)?;
+    }
+    replay_restoration(&dir, loader, stock, &mut seen)?;
+    check_restored_boot(&dir, "aligned-restore", loader, stock, &mut seen)?;
+    println!(
+        "MASK_SCREEN {}",
+        json!({"stock":base,"mask":packed,"aligned":words})
+    );
+    Ok([packed, words])
+}
+
+#[test]
+#[ignore = "requires paired decision mask, sustained RX and restoration captures"]
+fn replay_mask() -> Result<()> {
+    decision_mask().map(|_| ())
+}
+
+#[test]
+#[ignore = "requires one decision mask image to pass all three ordinary boots"]
+fn screen_mask() -> Result<()> {
+    let [mask, aligned] = decision_mask()?;
+    ensure!(
+        mask == 3 || aligned == 3,
+        "cost passes by image: mask {mask}/3, aligned {aligned}/3"
+    );
+    Ok(())
+}
+
 fn requester_cross() -> Result<usize> {
     let dir = PathBuf::from(std::env::var("SCHED_WORK")?);
     let loader = "3fa839c41ad70d118699033856fc48d722c683288e492c475e5459b0e8d7be0b";
@@ -1161,7 +1213,17 @@ fn replay_restoration(
     stock: &str,
     seen: &mut BTreeSet<CaptureKey>,
 ) -> Result<()> {
-    let raw = read_receipt(&dir.join("paired"), "restore", 0)?;
+    check_restored_boot(dir, "restore", loader, stock, seen)
+}
+
+fn check_restored_boot(
+    dir: &Path,
+    name: &str,
+    loader: &str,
+    stock: &str,
+    seen: &mut BTreeSet<CaptureKey>,
+) -> Result<()> {
+    let raw = read_receipt(&dir.join("paired"), name, 0)?;
     ensure!(trace_image::parse(&raw)
         .context("missing restored image")?
         .matches_pilot(loader, stock));

@@ -1,5 +1,12 @@
 # Serial IPC under pool exhaustion
 
+[Packing 64 decisions into one register](dec28/trace-decision-mask/)
+preserved ordered outcomes and sustained RX with both private layouts.
+Alignment reduced 64 byte stores to four paired stores. Neither variant
+met all cost limits in any pilot. Keep the ordinary writer. Run
+`make GUEST_OS=none qualification-trace-mask-replay` to verify 13 boots
+and `qualification-trace-mask-screen` to reproduce the cost failure.
+
 [Joint STATUS timing checks](dec28/trace-span-fit/) rejected impossible
 peak placements. On one of three fresh diagnostic boots even shortening
 the longest allowed and denied calls in every traced batch to one tick
