@@ -4,6 +4,67 @@
 //! The original verdict always uses the actual unmodified durations.
 use super::super::super::summarize_ticks;
 use super::{json, TimingKey, Value};
+use anyhow::{ensure, Result};
+
+// What if every traced call took the same number of ticks after IPC?
+// A constant keeps the IPC ranks intact. Negative values mean even a
+// zero-cost writer would miss that limit with the observed IPC samples.
+pub(super) fn direct_budget(pair: &(Vec<u32>, Vec<u32>), ipc: &[u32]) -> Result<Value> {
+    let (plain, traced) = pair;
+    ensure!(plain.len() == 100 && traced.len() == 100 && ipc.len() == 100);
+    let mut post = [Vec::new(), Vec::new()];
+    for (i, (&elapsed, &returned)) in traced.iter().zip(ipc).enumerate() {
+        ensure!(returned > 0 && returned <= elapsed);
+        post[i % 2].push(elapsed - returned);
+    }
+    let [first, second] = post.map(|mut ticks| {
+        ticks.sort_unstable();
+        (f64::from(ticks[24]) + f64::from(ticks[25])) / 2.0
+    });
+    let ranks = |samples: &[u32]| {
+        let mut sorted = samples.to_vec();
+        sorted.sort_unstable();
+        (
+            i64::from(sorted[49]) + i64::from(sorted[50]),
+            i64::from(sorted[98]),
+        )
+    };
+    let (base, tail) = ranks(plain);
+    let (calls, slow) = ranks(ipc);
+    // Strict bounds on integer ticks. Adding t to both middle samples
+    // adds 2t to their sum. Subtract one before rounding down at equality.
+    let rate = (20 * base - 19 * calls - 1).div_euclid(38);
+    let latency = (11 * tail - 10 * slow - 1).div_euclid(10);
+    Ok(json!({"rate_ticks":rate, "latency_ticks":latency,
+              "post_median_traced_first":first, "post_median_traced_second":second}))
+}
+
+#[test]
+fn constant_post_budget_preserves_strict_ranks() -> Result<()> {
+    let mut pair = (vec![190; 100], vec![200; 100]);
+    let mut ipc = vec![190; 100];
+    for i in (1..100).step_by(2) {
+        pair.1[i] += 1;
+    }
+    let report = direct_budget(&pair, &ipc)?;
+    ensure!(report["rate_ticks"] == 9 && report["latency_ticks"] == 18);
+    ensure!(report["post_median_traced_first"] == 10.0);
+    ensure!(report["post_median_traced_second"] == 11.0);
+    ipc[0] = 209;
+    ensure!(direct_budget(&pair, &ipc).is_err());
+    pair.1[0] = 209;
+    ensure!(direct_budget(&pair, &ipc)?["latency_ticks"] == 18);
+    ipc[1] = 209;
+    pair.1[1] = 209;
+    ensure!(direct_budget(&pair, &ipc)?["latency_ticks"] == -1);
+    ipc.fill(200);
+    ensure!(direct_budget(&pair, &ipc)?["rate_ticks"] == -1);
+    pair.0[0] += 1;
+    pair.0[1..50].fill(191);
+    ensure!(direct_budget(&pair, &ipc)?["rate_ticks"] == 0);
+    ensure!(direct_budget(&pair, &ipc[1..]).is_err());
+    Ok(())
+}
 
 fn minimum(plain: &[u32], traced: &[u32], floor: &[u32], calls: u32) -> Option<u32> {
     // Inputs come from checked 100-row series. Combined observations

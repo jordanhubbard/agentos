@@ -1,5 +1,14 @@
 # Serial IPC under pool exhaustion
 
+[Aligned word stores](dec28/trace-words/) met all cost limits on one
+of three candidate boots. Keep the existing writer. Reproduce with
+`make GUEST_OS=none qualification-trace-words-replay`. Paired series
+now emit `direct-budget.json` with per-boot limits on a hypothetical
+constant post-IPC cost in ticks. A negative limit means the measured
+IPC intervals already preclude that target. The ordinary verdict uses
+the measured calls. Two historical 30-boot replays check the new
+report against the archived serial captures.
+
 [Retaining a single context](dec28/trace-context-reuse/) bounded
 the observed charge at all 300 teardown checkpoints across three
 Arm QEMU boots. Run `make test-child-budget-reuse QEMU_TEST_TIMEOUT=300`

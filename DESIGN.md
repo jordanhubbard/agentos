@@ -281,6 +281,11 @@ effect. Aggregate tenant admission would need to account for launches
 and replenishments across generations. The parent holds scheduling
 control in this test. The child receives no such capability.
 
+The [serial cost report](docs/qualification/dec28/trace-words/) separates
+the time available after STATUS returns from measured publication cost.
+It preserves each boot’s original limits. Reordering stores cannot repair
+a deadline already missed by IPC return on the same schedule.
+
 In the [retained context test](docs/qualification/dec28/trace-context-reuse/),
 root configures one context outside the child pool and withholds
 scheduling control from the parent. The trusted parent suspends and

@@ -1,0 +1,101 @@
+    2180:      	cmp	w15, #0xfef
+    2184:      	b.hi	0x4184 <run_generation+0x2d88>
+    2188:      	cmp	w17, #0xfef
+    218c:      	b.hi	0x4184 <run_generation+0x2d88>
+    2190:      	add	w18, w17, #0xff0
+    2194:      	cmp	w17, w15
+    2198:      	csel	w17, w17, w18, hi
+    219c:      	mvn	w18, w15
+    21a0:      	add	w17, w17, w18
+    21a4:      	cmp	w17, #0x13
+    21a8:      	csel	w18, w17, w12, lo
+    21ac:      	cmp	w15, #0xfdd
+    21b0:      	b.hi	0x21fc <run_generation+0xe00>
+    21b4:      	cmp	w17, #0x12
+    21b8:      	b.ls	0x21fc <run_generation+0xe00>
+    21bc:      	and	w2, w15, #0x3
+    21c0:      	ldr	x1, [sp, #0x378]
+    21c4:      	ldr	x0, [sp, #0x380]
+    21c8:      	cmp	w2, #0x1
+    21cc:      	add	x18, x4, x15
+    21d0:      	b.gt	0x2228 <run_generation+0xe2c>
+    21d4:      	cbnz	w2, 0x2274 <run_generation+0xe78>
+    21d8:      	lsr	x2, x1, #32
+    21dc:      	stp	w1, w2, [x18, #0x8]
+    21e0:      	lsr	x1, x0, #32
+    21e4:      	ldrh	w2, [sp, #0x388]
+    21e8:      	stp	w0, w1, [x18, #0x10]
+    21ec:      	ldrb	w0, [sp, #0x38a]
+    21f0:      	sturh	w2, [x18, #0x18]
+    21f4:      	sturb	w0, [x18, #0x1a]
+    21f8:      	b	0x22f8 <run_generation+0xefc>
+    21fc:      	cbz	w17, 0x4180 <run_generation+0x2d84>
+    2200:      	add	x0, sp, #0x378
+    2204:      	add	w2, w15, #0x1
+    2208:      	ldrb	w1, [x0], #0x1
+    220c:      	add	x3, x4, w15, uxtw
+    2210:      	cmp	w2, #0xff0
+    2214:      	csinc	w15, wzr, w15, eq
+    2218:      	subs	x18, x18, #0x1
+    221c:      	strb	w1, [x3, #0x8]
+    2220:      	b.ne	0x2204 <run_generation+0xe08>
+    2224:      	b	0x2304 <run_generation+0xf08>
+    2228:      	cmp	w2, #0x2
+    222c:      	b.ne	0x22c0 <run_generation+0xec4>
+    2230:      	ldrh	w2, [sp, #0x388]
+    2234:      	extr	x4, x0, x1, #0x10
+    2238:      	lsr	x3, x1, #8
+    223c:      	sturb	w1, [x18, #0x8]
+    2240:      	extr	x0, x2, x0, #0x10
+    2244:      	lsr	x1, x4, #32
+    2248:      	ldrb	w2, [sp, #0x38a]
+    224c:      	stur	w4, [x18, #0xa]
+    2250:      	mov	w4, #0xb008             // =45064
+    2254:      	stur	w1, [x18, #0xe]
+    2258:      	lsr	x1, x0, #32
+    225c:      	movk	w4, #0x1000, lsl #16
+    2260:      	sturb	w3, [x18, #0x9]
+    2264:      	stur	w0, [x18, #0x12]
+    2268:      	stur	w1, [x18, #0x16]
+    226c:      	sturb	w2, [x18, #0x1a]
+    2270:      	b	0x22f8 <run_generation+0xefc>
+    2274:      	ldrb	w2, [sp, #0x38a]
+    2278:      	ldrh	w3, [sp, #0x388]
+    227c:      	lsr	x4, x1, #8
+    2280:      	sturb	w1, [x18, #0x8]
+    2284:      	orr	w2, w3, w2, lsl #16
+    2288:      	lsr	x3, x1, #16
+    228c:      	extr	x1, x0, x1, #0x18
+    2290:      	sturb	w4, [x18, #0x9]
+    2294:      	mov	w4, #0xb008             // =45064
+    2298:      	extr	x0, x2, x0, #0x18
+    229c:      	lsr	x2, x1, #32
+    22a0:      	stur	w1, [x18, #0xb]
+    22a4:      	movk	w4, #0x1000, lsl #16
+    22a8:      	sturb	w3, [x18, #0xa]
+    22ac:      	lsr	x1, x0, #32
+    22b0:      	stur	w2, [x18, #0xf]
+    22b4:      	stur	w0, [x18, #0x13]
+    22b8:      	stur	w1, [x18, #0x17]
+    22bc:      	b	0x22f8 <run_generation+0xefc>
+    22c0:      	extr	x2, x0, x1, #0x8
+    22c4:      	ldrh	w3, [sp, #0x388]
+    22c8:      	sturb	w1, [x18, #0x8]
+    22cc:      	lsr	x1, x2, #32
+    22d0:      	extr	x0, x3, x0, #0x8
+    22d4:      	stur	w2, [x18, #0x9]
+    22d8:      	lsr	w2, w3, #8
+    22dc:      	stur	w1, [x18, #0xd]
+    22e0:      	ldrb	w1, [sp, #0x38a]
+    22e4:      	stur	w0, [x18, #0x11]
+    22e8:      	lsr	x0, x0, #32
+    22ec:      	sturb	w2, [x18, #0x19]
+    22f0:      	stur	w0, [x18, #0x15]
+    22f4:      	sturb	w1, [x18, #0x1a]
+    22f8:      	add	w15, w15, #0x13
+    22fc:      	cmp	w15, #0xff0
+    2300:      	csel	w15, wzr, w15, eq
+    2304:      	cmp	w17, #0x12
+    2308:      	stlr	w15, [x4]
+    230c:      	b.ls	0x4184 <run_generation+0x2d88>
+    2310:      	adrp	x15, 0x2000 <run_generation+0xc04>

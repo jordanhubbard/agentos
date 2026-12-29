@@ -1,0 +1,8 @@
+   Compiling xtask v0.9.0 (/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/release09/measure571/xtask)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 9.96s
+     Running unittests src/lib.rs (_build/cargo/debug/deps/xtask-4fe18c41f489513a)
+
+running 1 test
+test cmd_test::qualification::trace_series::calls::budget::residency::admission::release::constant_post_budget_preserves_strict_ranks ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 727 filtered out; finished in 0.00s

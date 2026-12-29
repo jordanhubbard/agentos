@@ -44,11 +44,14 @@ static void compare_boundaries(void)
  * constant-size path. No terminator or spare byte at the source end. */
 static void compare_fixed(uint32_t len)
 {
-    for (unsigned shift = 0; shift <= 1; ++shift) {
+    /* Exercise every source alignment modulo eight against every
+     * destination cursor, including differing source and ring parity. */
+    for (unsigned shift = 0; shift < 8; ++shift) {
         char *allocation = malloc(len + shift);
         assert(allocation);
         char *src = allocation + shift;
-        for (uint32_t i = 0; i < len; ++i) src[i] = (char)(i + 1);
+        for (uint32_t i = 0; i < len; ++i)
+            src[i] = (char)(1 + (i * 73u + shift * 31u) % 255u);
         for (uint32_t h = 0; h < AOS_LOG_DATA; ++h) {
             const uint32_t spaces[] = {0, 1, len - 1, len, AOS_LOG_DATA - 1};
             for (unsigned j = 0; j < sizeof(spaces) / sizeof(spaces[0]); ++j) {
