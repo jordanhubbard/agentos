@@ -45,7 +45,7 @@ static void probe_step(unsigned probe, const char *step) {
 
 static void dispatch(enum pool_mode mode, uint32_t *words, uint32_t n,
                      const uint32_t *code, size_t bytes,
-                     const uint32_t *expected) {
+                     const uint32_t *expected, struct pool_device *admitted) {
   unsigned probe = expected != NULL;
   VkApplicationInfo app = {.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO,
                            .apiVersion = VK_API_VERSION_1_2};
@@ -59,8 +59,11 @@ static void dispatch(enum pool_mode mode, uint32_t *words, uint32_t n,
   VkPhysicalDevice devices[8], physical = VK_NULL_HANDLE;
   VK(vkEnumeratePhysicalDevices(instance, &count, devices));
   for (uint32_t i = 0; i < count; i++) {
+    VkPhysicalDeviceIDProperties ids = {
+        .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ID_PROPERTIES};
     VkPhysicalDeviceDriverProperties driver = {
-        .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRIVER_PROPERTIES};
+        .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRIVER_PROPERTIES,
+        .pNext = &ids};
     VkPhysicalDeviceProperties2 p = {
         .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2,
         .pNext = &driver};
@@ -72,8 +75,21 @@ static void dispatch(enum pool_mode mode, uint32_t *words, uint32_t n,
          p.properties.deviceType == VK_PHYSICAL_DEVICE_TYPE_CPU) ||
         (mode == POOL_V3DV && driver.driverID == VK_DRIVER_ID_MESA_V3DV &&
          p.properties.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU)) {
+      struct pool_device found = {.vendor = p.properties.vendorID,
+                                  .model = p.properties.deviceID,
+                                  .version = p.properties.driverVersion,
+                                  .api = p.properties.apiVersion};
+      _Static_assert(sizeof(found.device) == VK_UUID_SIZE, "device UUID");
+      _Static_assert(sizeof(found) == 2 * VK_UUID_SIZE + 4 * sizeof(uint32_t),
+                     "device comparison must exclude padding");
+      memcpy(found.device, ids.deviceUUID, VK_UUID_SIZE);
+      memcpy(found.driver, ids.driverUUID, VK_UUID_SIZE);
+      if (!probe && memcmp(admitted, &found, sizeof(found)))
+        continue;
       REQUIRE(p.properties.limits.maxComputeWorkGroupCount[0] >= n &&
               p.properties.limits.maxStorageBufferRange >= n * sizeof(*words));
+      if (probe)
+        *admitted = found;
       physical = devices[i];
       break;
     }
@@ -307,6 +323,10 @@ int compute_tile(void) {
           offset <= POOL_NODES * POOL_MAX_CHUNK - n);
   REQUIRE(page->stage == CPU_ONLY || page->stage == CPU_THEN_COMPUTE);
   REQUIRE(page->mode == POOL_SOFTWARE || page->mode == POOL_V3DV);
+  if (page->stage == CPU_THEN_COMPUTE)
+    REQUIRE(page->shader_bytes >= 20 &&
+            page->shader_bytes <= sizeof(page->shader) &&
+            page->shader_bytes % 4 == 0);
   // The spawn action deliberately passed this descriptor through one
   // exec. Do not let another executable retain it after the tile exits.
   if (page->mode == POOL_V3DV)
@@ -346,9 +366,6 @@ int compute_tile(void) {
   }
   REQUIRE(workers == (1u << POOL_CORES) - 1);
   if (page->stage == CPU_THEN_COMPUTE) {
-    REQUIRE(page->shader_bytes >= 20 &&
-            page->shader_bytes <= sizeof(page->shader) &&
-            page->shader_bytes % 4 == 0);
     uint32_t *expected = NULL;
     if (page->probe) {
       REQUIRE(pool_shader_probe && n == POOL_MAX_CHUNK);
@@ -359,7 +376,7 @@ int compute_tile(void) {
     }
     probe_step(page->probe, "reference");
     dispatch(page->mode, page->data, n, page->shader, page->shader_bytes,
-             expected);
+             expected, &page->device);
     if (expected) {
 #ifdef CM5_POOL_TEST
       const char *inject = getenv("CM5_SUPERVISOR_FAULT");

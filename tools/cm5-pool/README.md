@@ -614,6 +614,17 @@ reject programs that corrupt only one of the two short lengths.
 The [admission tests](../../docs/qualification/dec26/cm5-shader-admission/)
 include a shader that passes the vector and fails at a later pixel.
 Real tiles repeat resource checks and still need output verification.
+The [hosted worker](../../docs/qualification/dec28/cm5-probe-binding/)
+retains one private shader copy up to 64 KiB per supervisor. Readiness
+belongs to that process and mode. Every new probe, including CPU only,
+invalidates it. A compute tile must match the admitted shader bytes.
+Its disposable child selects a device matching the probed device and
+driver UUIDs, vendor, model, driver version and API version before GPU
+dispatch. Changes require a fresh start and successful probe. A mismatch
+can leave CPU work in a private tile. The supervisor rejects the tile
+without publishing it. Rebuild supervisors and children together and
+refresh executable pins. Network and MPI message formats are unchanged.
+
 For v3dv, including CPU-only jobs, each OpenMP thread reads its own
 Linux CPU affinity. A [bounded search](../../docs/qualification/dec26/cm5-pinning/)
 assigns a distinct eligible logical CPU to each thread. All four threads

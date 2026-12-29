@@ -1079,6 +1079,14 @@ test-cm5-buffer-ranges:
 	$(CC) -std=c11 -Wall -Wextra -Werror -O2 -UNDEBUG tools/cm5-pool/test_buffers.c -o "$(BUILD_TMP_DIR)/test-cm5-buffers"
 	timeout -k 2 15 "$(BUILD_TMP_DIR)/test-cm5-buffers"
 
+.PHONY: test-cm5-probe-binding
+test-cm5-probe-binding:
+	@mkdir -p "$(CM5_LAB)"
+	spirv-as --target-env vulkan1.1 tools/cm5-pool/affine.spvasm -o "$(CM5_LAB)/binding.spv"
+	spirv-val --target-env vulkan1.1 "$(CM5_LAB)/binding.spv"
+	$(CM5_NET_CC) -UNDEBUG -DCM5_POOL_TEST $(CM5_RUNTIME) tools/cm5-pool/test_probe_binding.c -lvulkan -o "$(CM5_LAB)/test-binding"
+	OMP_DYNAMIC=FALSE LP_NUM_THREADS=1 timeout -k 5 90 "$(CM5_LAB)/test-binding" "$(CM5_LAB)/binding.spv"
+
 .PHONY: test-cm5-affinity
 test-cm5-affinity:
 	@mkdir -p "$(CM5_LAB)"
@@ -1092,6 +1100,28 @@ build-cm5-pool:
 		$(CM5_SOURCES) $(CM5_LIBS) -o "$(CM5_BIN)"
 	spirv-as --target-env vulkan1.1 tools/cm5-pool/affine.spvasm -o "$(CM5_SHADER)"
 	spirv-val --target-env vulkan1.1 "$(CM5_SHADER)"
+
+.PHONY: test-cm5-probe-mpi
+test-cm5-probe-mpi: export LP_NUM_THREADS := 1
+test-cm5-probe-mpi: export OMP_DYNAMIC := FALSE
+test-cm5-probe-mpi: build-cm5-pool
+	$(CM5_CC) -std=c11 -O2 -Wall -Wextra -Werror -fopenmp $(CM5_CFLAGS) -DCM5_POOL_TEST \
+		tools/cm5-pool/pool.c $(CM5_RUNTIME) tools/cm5-pool/test_mpi_output.c $(CM5_LIBS) -o "$(CM5_BIN)-binding"
+	@set -eu; dir=$$(mktemp -d "$(CM5_LAB)/binding.XXXXXXXX"); \
+	truncate -s 1572840 "$$dir/zero"; unset CM5_DENY_LAST CM5_SUPERVISOR_FAULT; \
+	export CM5_USE_SHADER=1; \
+	for fault in device-change driver-change; do \
+		export CM5_OUTPUT_FILE="$$dir/$$fault.bin"; cp "$$dir/zero" "$$CM5_OUTPUT_FILE"; \
+		rc=0; log="$$dir/$$fault.log"; \
+		$(CM5_RUN) -n 5 "$(CM5_BIN)-binding" software "$(CM5_SHADER)" : \
+			-n 1 env CM5_SUPERVISOR_FAULT=$$fault "$(CM5_BIN)-binding" software "$(CM5_SHADER)" >"$$log" 2>&1 || rc=$$?; \
+		echo "$$rc" >"$$log.rc"; test "$$rc" = 2; \
+		grep -Fq 'compute rejected physical != VK_NULL_HANDLE' "$$log"; \
+		grep -Fq 'pool rejected compute rejected task' "$$log"; \
+		if grep -Eq '"map":|published' "$$log"; then exit 1; fi; \
+		cmp "$$dir/zero" "$$CM5_OUTPUT_FILE"; \
+		printf '{"fault":"%s","output_untouched":true}\n' "$$fault"; \
+	done
 
 .PHONY: test-cm5-mpi-output
 test-cm5-mpi-output: export LP_NUM_THREADS := 1
