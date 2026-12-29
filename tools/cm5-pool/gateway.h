@@ -26,7 +26,12 @@ static void accept_result(const struct aos_link_request *req,
 #include "link_auth.h"
 #endif
 // QEMU stream netdev prefixes each frame with its big-endian length.
-static void board_frame(const struct aos_link_request *req, int probe) {
+struct board_dispatch {
+  SSL *session;
+  int64_t until;
+};
+static void board_frame(const struct aos_link_request *req, int probe,
+                        const struct board_dispatch *dispatch) {
 #ifdef CM5_AUTH
   struct aos_signed_request packet = {
       AOS_SIGN_REQUEST, identity.slot, transport, *req, {0}};
@@ -68,16 +73,34 @@ static void board_frame(const struct aos_link_request *req, int probe) {
   if (probe == 1)
     wire[4 + 11] ^= 1; // foreign source
   memcpy(wire + 4 + sizeof(aos_to_board), body, bytes);
+#if defined(CM5_AUTH) && defined(CM5_GATEWAY_DIAGNOSTIC)
+  if (!probe && req->map == 5 && getenv("CM5_PAUSE_SIGNED")) {
+    fprintf(stderr, "paused signed tile %u %u %u\n", identity.slot, req->map,
+            req->offset);
+    raise(SIGSTOP);
+  }
+#endif
+  // Signing, recording the first packet and replay probes can block.
+  // Refresh the original caller's policy without renewing its deadline.
+  if (dispatch) {
+    require_current(dispatch->session, "board dispatch");
+    if (now() >= dispatch->until) {
+      fprintf(stderr, "slot %u map %u offset %u expired before board dispatch\n",
+              identity.slot, req->map, req->offset);
+      exit(2);
+    }
+  }
   CHECK(send(fileno(board), wire, size + 4, MSG_NOSIGNAL) == (ssize_t)size + 4);
 }
 static void exchange(const struct aos_link_request *req, unsigned status,
-                     uint32_t *data) {
+                     uint32_t *data, const struct board_dispatch *dispatch) {
+  CHECK((status == AOS_LINK_OK) == (dispatch != NULL));
 #ifdef CM5_AUTH
   if (transport == 3 && getenv("CM5_PRIOR_BOOT") &&
       !strcmp(getenv("CM5_PRIOR_BOOT"), "1"))
-    board_frame(req, 7);
+    board_frame(req, 7, NULL);
 #endif
-  board_frame(req, 0);
+  board_frame(req, 0, dispatch);
   uint32_t len;
   uint8_t header[14];
   struct aos_link_response rep;
@@ -94,7 +117,7 @@ static void exchange(const struct aos_link_request *req, unsigned status,
     packet.body.output[0] ^= 1;
     CHECK(!trusted_reply(&packet));
     puts("bad reply denied");
-    board_frame(req, 0); // byte-identical signed replay, no response expected
+    board_frame(req, 0, NULL); // byte-identical replay, no response expected
   }
   transport++;
 #else
@@ -118,7 +141,7 @@ static void exchange(const struct aos_link_request *req, unsigned status,
     accept_result(req, &rep, data);
 }
 static void expect_denial(const struct aos_link_request *req) {
-  exchange(req, AOS_LINK_REJECT, NULL);
+  exchange(req, AOS_LINK_REJECT, NULL, NULL);
 }
 #else
 
@@ -186,11 +209,11 @@ static void board_start(void) {
 #endif
   test.sequence = 1;
   for (int j = 3; j <= 6; j++)
-    board_frame(&test, j);
+    board_frame(&test, j, NULL);
   test.sequence = 0;
 #endif
-  board_frame(&test, 1);
-  board_frame(&test, 2);
+  board_frame(&test, 1, NULL);
+  board_frame(&test, 2, NULL);
 #endif
   expect_denial(&test);
   test.sequence = sequence;
@@ -260,7 +283,8 @@ static unsigned nibble(char c) {
 }
 
 #endif
-static void board_tile(uint32_t *msg, uint32_t *data) {
+static void board_tile(uint32_t *msg, uint32_t *data, SSL *session,
+                       int64_t until) {
   unsigned n = msg[LENGTH];
   CHECK(n <= AOS_LINK_WORDS && msg[OFFSET] <= AOS_LINK_POINTS - n);
   struct aos_link_request req = {.magic = AOS_LINK_MAGIC,
@@ -274,7 +298,8 @@ static void board_tile(uint32_t *msg, uint32_t *data) {
     raise(SIGSTOP);
   }
 #ifdef CM5_ETHERNET
-  exchange(&req, AOS_LINK_OK, data);
+  const struct board_dispatch dispatch = {session, until};
+  exchange(&req, AOS_LINK_OK, data, &dispatch);
 #ifdef CM5_AUTH
   // Test the ambiguous outcome after native execution and before TLS delivery.
   if (getenv("CM5_CUT_GATEWAY") && msg[MAP] == 5) {
@@ -287,6 +312,8 @@ static void board_tile(uint32_t *msg, uint32_t *data) {
   }
 #endif
 #else
+  (void)session;
+  (void)until;
   board_send(&req);
   char prefix[64];
   snprintf(prefix, sizeof(prefix), AOS_LINK_RESULT "%u %u %u ", sequence,
@@ -360,13 +387,13 @@ static bool board_finish(SSL *session) {
 #endif
       /* Waiting for a signed denial can outlive the caller's authority. */
       require_current(session, "retirement");
-      exchange(&end, AOS_LINK_RETIRED, NULL);
+      exchange(&end, AOS_LINK_RETIRED, NULL, NULL);
       puts("parked session retired");
       finished = true;
     }
   } else
 #endif
-    exchange(&end, AOS_LINK_END, NULL);
+    exchange(&end, AOS_LINK_END, NULL, NULL);
 #else
   board_send(&end);
   char count[16];

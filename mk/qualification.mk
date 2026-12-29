@@ -2530,6 +2530,39 @@ qualification-cm5-confirm:
 qualification-cm5-board-finish:
 	$(MAKE) qualification-cm5-native-auth cm5_native_modes="finish-current finish-denied"
 
+.PHONY: qualification-cm5-dispatch-policy-replay
+qualification-cm5-dispatch-policy-replay:
+	@set -eu; work=$$(mktemp -d); trap 'rm -rf -- "$$work"' EXIT; \
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror $(CM5_REPLAY_FLAGS) -DCM5_RANGE_PROBE -DCM5_ETHERNET -DCM5_AUTH \
+		-idirafter kernel/agentos-root-task/include tools/cm5-pool/test_native_pool.c -lcrypto -o "$$work/run"; \
+	tar -xzf docs/qualification/dec28/cm5-dispatch-policy/dispatch.tar.gz -C "$$work"; \
+	for phase in before after; do \
+		cd "$$work/$$phase/normal"; timeout -k 2 15 ../../run --verify normal; \
+		cd ../dispatch-denied; \
+		openssl verify -no_check_time -verify_hostname coordinator.cm5 -CAfile ca.pem -crl_check -CRLfile initial.der cert.pem; \
+		rc=0; openssl verify -no_check_time -verify_hostname coordinator.cm5 -CAfile ca.pem -crl_check -CRLfile local.der cert.pem >verdict 2>&1 || rc=$$?; \
+		test "$$rc" = 2; grep -F 'error 23 at 0 depth lookup: certificate revoked' verdict; \
+	done; \
+	cd "$$work/before/dispatch-denied"; rc=0; timeout -k 2 15 ../../run --verify dispatch-denied 2>denial || rc=$$?; \
+	test "$$rc" = 1; grep -F 'denied before board dispatch' denial; \
+	printf '%s\n' 'paused signed tile 2 5 192' 'completed 2 5 192 96 0' 'revocation policy denied before send' >late; \
+	tail -3 worker-2.log | cmp late -; \
+	: 'Classify the old completion as uncredited for signed replay in scratch only'; \
+	sed -i -e '/^paused signed tile 2 5 192$$/d' -e 's/^completed 2 5 192 96 0$$/uncredited 2 5 192 96 0/' worker-2.log; \
+	timeout -k 2 15 ../../run --verify unacked; \
+	for mode in dispatch-denied dispatch-expired; do \
+		cd "$$work/after/$$mode"; timeout -k 2 15 ../../run --verify "$$mode"; \
+		cp worker-2.log original; head -n -2 original >worker-2.log; tail -2 original | tac >>worker-2.log; \
+		rc=0; timeout -k 2 15 ../../run --verify "$$mode" 2>failure || rc=$$?; \
+		test "$$rc" = 1; grep -F 'memcmp(buf, suffix' failure; mv original worker-2.log; \
+		rc=0; printf X >>link-2.pcap; timeout -k 2 15 ../../run --verify "$$mode" 2>failure || rc=$$?; \
+		test "$$rc" = 1; grep -F 'fgetc(f) == EOF' failure; \
+	done
+
+.PHONY: qualification-cm5-dispatch-policy
+qualification-cm5-dispatch-policy:
+	$(MAKE) qualification-cm5-native-auth cm5_native_modes="normal dispatch-denied dispatch-expired"
+
 .PHONY: qualification-cm5-native-auth
 qualification-cm5-native-auth:
 	$(MAKE) qualification-cm5-native-ethernet CM5_AUTH=1
@@ -2592,7 +2625,7 @@ test-cm5-native-pool:
 		  openssl ca -config ca.cnf -gencrl -out list.pem; \
 		  openssl crl -in list.pem -outform DER -out live.der; \
 		  openssl crl -in live.der -inform DER -noout -verify -CAfile ca.pem -crlnumber -nextupdate; \
-		  if test -n "$(filter finish-denied confirm-denied,$(cm5_native_modes))$(filter 1,$(CM5_RETIRE_WITHDRAW))"; then \
+		  if test -n "$(filter finish-denied confirm-denied dispatch-denied,$(cm5_native_modes))$(filter 1,$(CM5_RETIRE_WITHDRAW))"; then \
 		    openssl ca -config ca.cnf -revoke coordinator/cert.pem; \
 		    openssl ca -config ca.cnf -gencrl -out withdrawn.pem; \
 		    openssl crl -in withdrawn.pem -outform DER -out withdraw.der; \
@@ -2617,9 +2650,10 @@ test-cm5-native-pool:
 	for mode in $(cm5_native_modes); do \
 		image="$(CM5_NATIVE_BOARD)"; test "$$mode" != wrong || image="$(CM5_WRONG_BOARD)"; \
 		mkdir -p "$$mode"; printf '{"case":"%s","passed":false}\n' "$$mode" >"$$mode/result.json"; \
-		case "$$mode" in finish-*|confirm-*) cp "$$keys/live.der" "$$mode/local.der"; \
+		case "$$mode" in finish-*|confirm-*|dispatch-denied) cp "$$keys/live.der" "$$mode/local.der"; \
 			cp "$$keys/ca.pem" "$$keys/coordinator/cert.pem" "$$mode/";; esac; \
-		case "$$mode" in finish-denied|confirm-denied) cp "$$keys/withdraw.der" "$$mode/";; esac; \
+		case "$$mode" in dispatch-denied) cp "$$keys/live.der" "$$mode/initial.der";; esac; \
+		case "$$mode" in finish-denied|confirm-denied|dispatch-denied) cp "$$keys/withdraw.der" "$$mode/";; esac; \
 		(cd "$$mode"; ../run "$$keys" "$$image" "$$mode" >result.tmp; mv result.tmp result.json; cat result.json); \
 	done; sha256sum -c images.sha256; \
 	for mode in $(cm5_native_modes); do \

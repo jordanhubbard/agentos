@@ -735,6 +735,12 @@ before dispatch. Each reply is bound to the same slot and transport
 number. The standalone diagnostic gateway requires a verified exchange
 before joining the TLS pool. Signatures leave synthetic inputs and
 results visible on the wire.
+
+For Ethernet work the [gateway checks authority and the tile deadline](docs/qualification/dec28/cm5-dispatch-policy/)
+again after frame preparation and before sending the execution request.
+The board still trusts its gateway. Policy changes after dispatch cannot
+cancel the child or prevent duplicate execution after a lost reply.
+
 In the [v3 native profile](docs/qualification/dec28/cm5-job-scope/)
 each Linux gateway consumes a separate one-use grant tied to its worker
 identity, coordinator certificate, job and launch epoch. The coordinator

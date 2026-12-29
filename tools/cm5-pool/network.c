@@ -1411,7 +1411,7 @@ static int worker(int fd, struct sockaddr_in *addr) {
       fprintf(stderr, "starting stopped tile\n");
 #endif
 #ifdef CM5_GATEWAY
-    board_tile(msg, input);
+    board_tile(msg, input, s, until);
     msg[HEADER_WORDS] = 0;
     CHECK(transfer(s, msg, (HEADER_WORDS + 1) * 4, true, until));
     CHECK(transfer(s, input, n * 4, true, until));
