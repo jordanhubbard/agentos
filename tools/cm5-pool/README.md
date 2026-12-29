@@ -749,6 +749,18 @@ The coordinator needs procfs. Use a trusted filesystem with space for
 four bytes per output word and 32 bytes per tile plus filesystem overhead
 across all maps. Retention and cleanup belong to the operator.
 
+If the coordinator reports `checkpoint write failed`, it stops before
+crediting the tile and attempts to close all live worker sessions.
+The numeric errno is local to the host. Check quotas, limits, free
+space and filesystem health. A failed directory sync or close can
+follow publication of a file. Retain the entire job and validate
+the checkpoint through normal restore under the original job ID.
+Confirm the old coordinator has stopped and use fresh grants where
+required. Do not remove the roster or overwrite a tile to force a retry.
+The [file limit trial](../../docs/qualification/dec28/cm5-checkpoint-limit/)
+uses `make GUEST_OS=none qualification-cm5-fleet-checkpoint-limit CM5_LAB="$(mktemp -d)"`
+with the mixed guest prerequisites.
+
 The lock only coordinates cooperating processes using that directory.
 Local storage contains plaintext outputs. Checksums detect accidental
 damage and incompatible replay. A malicious writer could replace data

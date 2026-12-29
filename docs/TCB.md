@@ -3514,6 +3514,15 @@ key and certificate from using that role. A directory writer can replace
 the roster and tiles. Treat the job owner as trusted. No new device
 authority or kernel verification follows from this check.
 
+For [tile storage failures](qualification/dec28/cm5-checkpoint-limit/),
+the hosted checkpoint coordinator ignores SIGXFSZ so a file size limit
+can return EFBIG. The limit remains in force. A failed tile write,
+sync, link or close stops acceptance before credit and triggers a
+best-effort TLS close on connected workers. An anonymous inode is
+discarded on failure before linking. Failure after linking can leave
+a complete file visible with uncertain durability. Preserve the job,
+roster, policy history and original external job ID for recovery.
+
 The [credential lifetime checks](qualification/dec26/cm5-expiry/) also
 trust the system wall clock on every Linux participant. Clock rollback
 can extend authority. These checks cannot recall a submitted device

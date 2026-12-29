@@ -202,7 +202,7 @@ static unsigned launch(const char *label, const char *id, const char *slot,
     if (!slot && checkpoint[0]) {
       if (!strcmp(scenario, "storage")) {
         struct rlimit size = {4096, 4096};
-        ASSERT(signal(SIGXFSZ, SIG_IGN) != SIG_ERR &&
+        ASSERT(signal(SIGXFSZ, SIG_DFL) != SIG_ERR &&
                !setrlimit(RLIMIT_FSIZE, &size));
       }
       ASSERT(!setenv("CM5_CHECKPOINT", checkpoint, 1));
@@ -871,7 +871,10 @@ static void run(const char *name, int rejoin, int stale) {
   }
   if (!strcmp(name, "storage")) {
     expect(server, 2);
-    ASSERT(matches("checkpoint rejected") == 1 && matches("fwrite") == 1 &&
+    char expected[64];
+    snprintf(expected, sizeof(expected), "checkpoint write failed errno %d",
+             EFBIG);
+    ASSERT(matches("checkpoint rejected slot ") == 1 && matches(expected) == 1 &&
            matches("\"verified\":true") == 3);
     cleanup();
     goto passed;

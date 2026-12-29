@@ -15,6 +15,7 @@ enum Scenario {
     MissingIcd,
     DeviceLoss,
     InvalidReply,
+    CheckpointLimit,
     Stale,
     CpuLimits,
     VulkanLimits,
@@ -61,6 +62,7 @@ impl Scenario {
                 | Self::MissingIcd
                 | Self::DeviceLoss
                 | Self::InvalidReply
+                | Self::CheckpointLimit
                 | Self::Stale
                 | Self::Cut
                 | Self::Shader
@@ -610,7 +612,14 @@ fn invalid_reply() -> Result<()> {
     exercise(Scenario::InvalidReply)
 }
 
+#[test]
+#[ignore = "requires the mixed guest lab with a coordinator file size limit"]
+fn checkpoint_limit() -> Result<()> {
+    exercise(Scenario::CheckpointLimit)
+}
+
 fn exercise(scenario: Scenario) -> Result<()> {
+    let limited = scenario == Scenario::CheckpointLimit;
     let loss = scenario == Scenario::DeviceLoss;
     let damage = scenario == Scenario::InvalidReply;
     let fleet = scenario != Scenario::Race;
@@ -742,6 +751,24 @@ fn exercise(scenario: Scenario) -> Result<()> {
         fs::write(&file, pins)?;
         cmd.env("CM5_WORKER_DIGESTS", file);
     }
+    if limited {
+        use std::os::unix::process::CommandExt;
+        // Only the coordinator inherits this limit. A tile with its digest
+        // needs 32 more bytes. Leave signal handling to the actual binary.
+        let limit = libc::rlimit {
+            rlim_cur: 32768,
+            rlim_max: 32768,
+        };
+        // SAFETY: the child only changes its own limit before exec.
+        unsafe {
+            cmd.pre_exec(move || {
+                if libc::setrlimit(libc::RLIMIT_FSIZE, &limit) != 0 {
+                    return Err(std::io::Error::last_os_error());
+                }
+                Ok(())
+            });
+        }
+    }
     let mut owner = run.launch(&mut cmd, "coordinator")?;
     let addr = port(&run)?;
     if fleet {
@@ -843,7 +870,7 @@ fn exercise(scenario: Scenario) -> Result<()> {
     for peer in &mut peers {
         peer.finish(10)?;
     }
-    if denied || cpu_cut || limits || loss || damage {
+    if denied || cpu_cut || limits || loss || damage || limited {
         ensure!(owner.finish_status(10)?.code() == Some(2));
     } else if confirm && cut {
         ensure!(owner.finish_status(10)?.code() == Some(3));
@@ -928,7 +955,23 @@ fn exercise(scenario: Scenario) -> Result<()> {
                 }
             }
         }
-        if loss || damage {
+        if limited {
+            ensure!(
+                contacted
+                    && text
+                        .lines()
+                        .filter(|l| l.starts_with("CM5_POLICY"))
+                        .eq([format!("CM5_POLICY applied 1 17 {slot}")])
+                    && text
+                        .lines()
+                        .filter(|l| l.starts_with("CM5_EXIT"))
+                        .eq(["CM5_EXIT 2"])
+                    && !text.contains("CM5_DISPATCH")
+                    && text.contains(&format!("worker {slot} lost request stream after map 1")),
+                "{label}: {text}"
+            );
+            wins += 1;
+        } else if loss || damage {
             ensure!(
                 contacted
                     && text
@@ -1257,6 +1300,56 @@ fn exercise(scenario: Scenario) -> Result<()> {
         start_records(&store, &ids)?;
     }
     let text = log(&run, "coordinator")?;
+    if limited {
+        let checkpoint = run.dir.join("checkpoint");
+        ensure!(
+            checkpoint
+                .join("members.quorum.v3")
+                .symlink_metadata()?
+                .is_file()
+                && fs::read_dir(&checkpoint)?.count() == 1
+        );
+        let rejected = text
+            .lines()
+            .filter(|l| l.starts_with("checkpoint rejected"))
+            .collect::<Vec<_>>();
+        // The first complete reply may come from any of the six slots.
+        let failed = (0..6)
+            .find(|slot| {
+                rejected
+                    == [format!(
+                        "checkpoint rejected slot {slot} map 1 offset {} attempt 0",
+                        slot * 8192
+                    )]
+            })
+            .context("expected one initial tile rejection")?;
+        let records = text
+            .lines()
+            .filter(|line| line.starts_with('{'))
+            .map(serde_json::from_str::<Value>)
+            .collect::<Result<Vec<_>, _>>()?;
+        ensure!(
+            records.len() == 4
+                && records[0] == json!({"started_epoch":FIRST})
+                && records[1] == json!({"port":addr})
+                && records[2]["checkpoint_job"] == JOB
+                && records[3] == json!({"resume":1,"restored":0,"pending":24})
+                && text
+                    .lines()
+                    .filter(|l| l.starts_with("CM5_POLICY"))
+                    .eq(["CM5_POLICY ready 1 17 6"])
+                && text
+                    .lines()
+                    .filter(|l| l.starts_with("checkpoint write failed"))
+                    .eq([format!("checkpoint write failed errno {}", libc::EFBIG)]),
+            "{text}"
+        );
+        println!(
+            "{}",
+            json!({"starts":6,"limit":32768,"failed_slot":failed,"visible_tiles":0,"maps":0})
+        );
+        return Ok(());
+    }
     if loss || damage {
         let checkpoint = run.dir.join("checkpoint");
         ensure!(checkpoint.join("map-1-offset-16384.tile").is_file());

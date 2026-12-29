@@ -44,19 +44,30 @@ static void filename(char *name, const uint32_t *h) {
   snprintf(name, 48, "map-%u-offset-%u.tile", h[MAP], h[OFFSET]);
 }
 
-static void publish(int directory, const char *name,
-                    const unsigned char sum[32],
-                    const void *data, size_t bytes) {
+static int publish(int directory, const char *name, const unsigned char sum[32],
+                   const void *data, size_t bytes) {
   int fd = openat(directory, ".", O_WRONLY | O_TMPFILE | O_CLOEXEC, 0600);
-  REQUIRE(fd >= 0);
+  if (fd < 0)
+    return errno;
   FILE *fp = fdopen(fd, "wb");
-  REQUIRE(fp && fwrite(sum, 1, 32, fp) == 32 &&
-          fwrite(data, 1, bytes, fp) == bytes && !fflush(fp) && !fsync(fd));
+  if (!fp) {
+    int error = errno;
+    close(fd);
+    return error;
+  }
   // Publish a complete, synced anonymous inode without replacing a record.
   char path[64];
   snprintf(path, sizeof(path), "/proc/self/fd/%d", fd);
-  REQUIRE(!linkat(AT_FDCWD, path, directory, name, AT_SYMLINK_FOLLOW) &&
-          !fsync(directory) && !fclose(fp));
+  int error = 0;
+  errno = 0;
+  if (fwrite(sum, 1, 32, fp) != 32 || fwrite(data, 1, bytes, fp) != bytes ||
+      fflush(fp) || ferror(fp) || fsync(fd) ||
+      linkat(AT_FDCWD, path, directory, name, AT_SYMLINK_FOLLOW) ||
+      fsync(directory))
+    error = errno ? errno : EIO;
+  if (fclose(fp) && !error)
+    error = errno ? errno : EIO;
+  return error;
 }
 
 static const char *roster_name;
@@ -162,7 +173,7 @@ void checkpoint_advance(const struct crl_revision *revision) {
     return;
   unsigned char sum[32];
   revision_checksum(sum, revision);
-  publish(policy_dir, staging, sum, revision, sizeof(*revision));
+  REQUIRE(!publish(policy_dir, staging, sum, revision, sizeof(*revision)));
   REQUIRE(!renameat(policy_dir, staging, policy_dir, revision_name) &&
           !fsync(policy_dir));
 }
@@ -328,7 +339,7 @@ void checkpoint_enroll(struct member_roster *roster) {
     enrolled = roster;
     checkpoint_advance(current);
   }
-  publish(dir, roster_name, sum, roster, sizeof(*roster));
+  REQUIRE(!publish(dir, roster_name, sum, roster, sizeof(*roster)));
 }
 
 // Attempt numbers and worker identities may change on re-execution.
@@ -339,9 +350,9 @@ static void checksum(unsigned char *sum, const uint32_t *h,
          4 * h[LENGTH]);
 }
 
-void checkpoint_save(const uint32_t *h, const uint32_t *output) {
+int checkpoint_save(const uint32_t *h, const uint32_t *output) {
   if (dir < 0)
-    return;
+    return 0;
   char name[48];
   filename(name, h);
   unsigned char sum[32];
@@ -357,7 +368,7 @@ void checkpoint_save(const uint32_t *h, const uint32_t *output) {
   }
 #endif
   checksum(sum, h, words);
-  publish(dir, name, sum, words, 4 * h[LENGTH]);
+  return publish(dir, name, sum, words, 4 * h[LENGTH]);
 }
 
 void checkpoint_restore(struct work_queue *q, uint32_t stage, uint32_t count,
