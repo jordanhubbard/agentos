@@ -34,6 +34,16 @@ enum { EXEC_MS = 15000, REAP_MS = 2000 };
 // bind is atomic, needs no writable lock directory, and has no listener.
 // Keep the name independent of job, executable version and credentials.
 static int claim = -1;
+// One supervisor per job. A fork or a new readiness attempt invalidates
+// the previous local admission. Keep the exact probed bytes off the wire.
+static struct {
+  pid_t owner;
+  enum pool_mode mode;
+  struct pool_device device;
+  uint32_t bytes, shader[16384];
+} admission;
+_Static_assert(sizeof(admission.shader) == sizeof(((struct work_page *)0)->shader),
+               "probe and tile shader capacity must match");
 static int claim_board(void) {
   if (claim >= 0)
     return 1;
@@ -78,8 +88,22 @@ static struct child launch(const uint32_t *h, uint32_t stage,
   page->probe = probe;
   page->mode = mode;
   if (stage == CPU_THEN_COMPUTE) {
-    page->shader_bytes = shader_bytes;
-    memcpy(page->shader, shader, shader_bytes);
+    REQUIRE(shader && shader_bytes >= 20 && shader_bytes <= sizeof(page->shader));
+    if (probe || (admission.owner == getpid() && admission.mode == mode &&
+                  admission.bytes == shader_bytes &&
+                  !memcmp(admission.shader, shader, shader_bytes))) {
+      page->shader_bytes = shader_bytes;
+      memcpy(page->shader, probe ? shader : admission.shader, shader_bytes);
+      if (!probe)
+        page->device = admission.device;
+    }
+#ifdef CM5_POOL_TEST
+    const char *inject = getenv("CM5_SUPERVISOR_FAULT");
+    if (!probe && inject && !strcmp(inject, "device-change"))
+      page->device.device[0] ^= 1;
+    if (!probe && inject && !strcmp(inject, "driver-change"))
+      page->device.driver[0] ^= 1;
+#endif
   }
   if (input)
     memcpy(page->data, input, h[LENGTH] * sizeof(uint32_t));
@@ -224,6 +248,7 @@ struct child start_tile_until(const uint32_t *h, uint32_t stage,
 // Only the application's dedicated probe may supply pre-admission vectors.
 int worker_ready(enum pool_mode mode, const uint32_t *shader,
                  uint32_t shader_bytes) {
+  admission.owner = 0;
   if (mode == POOL_V3DV && !claim_board()) {
     fprintf(stderr, "hardware claim unavailable\n");
     return 0;
@@ -232,6 +257,13 @@ int worker_ready(enum pool_mode mode, const uint32_t *shader,
   struct child c = launch(h, shader_bytes ? CPU_THEN_COMPUTE : CPU_ONLY, NULL,
                           mode, shader, shader_bytes, 1, INT64_MAX);
   int status = collect_tile(c, 0);
+  if (!status && shader_bytes) {
+    admission.mode = mode;
+    admission.device = c.page->device;
+    admission.bytes = shader_bytes;
+    memcpy(admission.shader, c.page->shader, shader_bytes);
+    admission.owner = getpid();
+  }
 #ifdef CM5_ARM_VULKAN
   // Report through reap. The readiness verdict above uses observed exit.
   if (shader_bytes && !status)

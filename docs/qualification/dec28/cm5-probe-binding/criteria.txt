@@ -1,0 +1,1 @@
+On Mesa software Vulkan, probe the affine module then attempt a different valid module, missing admission, altered device and driver identity, CPU-only reset and a failed reprobe. Reject before dispatch or output. Require successful original results on fresh admission, CPU-only compatibility, six MPI workers, TLS and mixed-architecture guest regression. No physical claims.

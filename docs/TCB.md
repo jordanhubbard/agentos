@@ -3644,6 +3644,12 @@ serial dispatch checker. The coordinator compares the returned field
 with its local integer reference. Matching pixels establish output
 correctness for this input. A worker could compute those values on
 another backend. The consoles cannot attest to physical GPU use.
+The [probe binding](qualification/dec28/cm5-probe-binding/) assumes
+a trusted single-job supervisor, compute child, Vulkan loader and driver.
+The worker checks shader bytes and driver-reported identity on each
+compute launch. Equal or forged identifiers cannot distinguish devices.
+The binding is local to the process. It adds no network authority, DMA
+containment or reservation of a GPU between launches.
 
 The original [native start test](qualification/dec27/cm5-native-permit/) also
 trusts the Linux launcher, its coordinator executable, private working

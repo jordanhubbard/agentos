@@ -21,10 +21,16 @@ enum { TILE_LATE = 256 };
 static inline int tile_retryable(uint32_t status) {
   return (status > 128 && status < 256) || status == TILE_LATE;
 }
+// Local continuity check only. Never use driver-reported IDs for membership.
+struct pool_device {
+  uint8_t device[16], driver[16];
+  uint32_t vendor, model, version, api;
+};
 struct work_page {
   uint32_t supervisor;
   uint32_t header[HEADER_WORDS];
   uint32_t stage, mode, shader_bytes, probe;
+  struct pool_device device;
   uint32_t shader[16384];
   uint32_t data[POOL_MAX_CHUNK];
 };
