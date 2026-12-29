@@ -14,6 +14,7 @@ enum Scenario {
     ConfirmCut,
     MissingIcd,
     DeviceLoss,
+    InvalidReply,
     Stale,
     CpuLimits,
     VulkanLimits,
@@ -59,6 +60,7 @@ impl Scenario {
                 | Self::VulkanLimits
                 | Self::MissingIcd
                 | Self::DeviceLoss
+                | Self::InvalidReply
                 | Self::Stale
                 | Self::Cut
                 | Self::Shader
@@ -602,8 +604,15 @@ fn device_loss() -> Result<()> {
     exercise(Scenario::DeviceLoss)
 }
 
+#[test]
+#[ignore = "requires the mixed guest lab with a corrupted Vulkan result"]
+fn invalid_reply() -> Result<()> {
+    exercise(Scenario::InvalidReply)
+}
+
 fn exercise(scenario: Scenario) -> Result<()> {
     let loss = scenario == Scenario::DeviceLoss;
+    let damage = scenario == Scenario::InvalidReply;
     let fleet = scenario != Scenario::Race;
     let vulkan = scenario.vulkan();
     let cpu_cut = scenario == Scenario::CpuCut;
@@ -834,7 +843,7 @@ fn exercise(scenario: Scenario) -> Result<()> {
     for peer in &mut peers {
         peer.finish(10)?;
     }
-    if denied || cpu_cut || limits || loss {
+    if denied || cpu_cut || limits || loss || damage {
         ensure!(owner.finish_status(10)?.code() == Some(2));
     } else if confirm && cut {
         ensure!(owner.finish_status(10)?.code() == Some(3));
@@ -919,7 +928,7 @@ fn exercise(scenario: Scenario) -> Result<()> {
                 }
             }
         }
-        if loss {
+        if loss || damage {
             ensure!(
                 contacted
                     && text
@@ -932,7 +941,20 @@ fn exercise(scenario: Scenario) -> Result<()> {
                         .eq((1..=2).map(|m| format!("CM5_POLICY applied {m} 17 {slot}"))),
                 "{label}: {text}"
             );
-            if slot == 2 {
+            if damage && slot == 2 {
+                ensure!(
+                    text.lines()
+                        .filter(|l| l.starts_with("CM5_DAMAGE")
+                            || l.starts_with("CM5_DISPATCH")
+                            || l.starts_with("worker 2 "))
+                        .eq([
+                            "CM5_DISPATCH 2 16384 8192 0",
+                            "CM5_DAMAGE 2 2 16384 8192 0",
+                            "worker 2 lost request stream after map 2"
+                        ]),
+                    "{text}"
+                );
+            } else if slot == 2 {
                 ensure!(
                     text.lines()
                         .filter(|l| l.starts_with("slot 2 ")
@@ -1235,7 +1257,19 @@ fn exercise(scenario: Scenario) -> Result<()> {
         start_records(&store, &ids)?;
     }
     let text = log(&run, "coordinator")?;
-    if loss {
+    if loss || damage {
+        let checkpoint = run.dir.join("checkpoint");
+        ensure!(checkpoint.join("map-1-offset-16384.tile").is_file());
+        ensure!(!checkpoint.join("map-2-offset-16384.tile").try_exists()?);
+        let mut expected = vec!["CM5_POLICY ready 1 17 6", "CM5_POLICY ready 2 17 6"];
+        if damage {
+            expected.push("invalid result slot 2 map 2 offset 16384 attempt 0");
+        } else {
+            expected.extend([
+                "slot 2 closed after refusal map 2 offset 16384",
+                "terminal rejection slot 2 map 2 offset 16384 attempt 0",
+            ]);
+        }
         let records: Vec<Value> = text
             .lines()
             .filter(|l| l.starts_with('{'))
@@ -1261,18 +1295,14 @@ fn exercise(scenario: Scenario) -> Result<()> {
                     .lines()
                     .filter(|l| l.starts_with("CM5_POLICY ready")
                         || l.contains("refusal")
+                        || l.contains("invalid result")
                         || l.contains("rejection"))
-                    .eq([
-                        "CM5_POLICY ready 1 17 6",
-                        "CM5_POLICY ready 2 17 6",
-                        "slot 2 closed after refusal map 2 offset 16384",
-                        "terminal rejection slot 2 map 2 offset 16384 attempt 0"
-                    ]),
+                    .eq(expected),
             "{text}"
         );
         println!(
             "{}",
-            json!({"starts":6,"device_loss":2,"verified":1,"compute_published":false})
+            json!({"starts":6,(if damage {"invalid_reply"} else {"device_loss"}):2,"verified":1,"compute_published":false})
         );
         return Ok(());
     }

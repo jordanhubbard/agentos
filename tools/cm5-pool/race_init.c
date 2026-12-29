@@ -122,6 +122,10 @@ int main(void) {
 #ifdef CM5_FLEET_CONFIRM
     CHECK(!setenv("CM5_FINISH_ACK", "1", 1));
 #endif
+#ifdef CM5_DAMAGE
+    if (slot[0] == '2')
+      CHECK(!setenv("CM5_SUPERVISOR_FAULT", "wrong-field", 1));
+#endif
 #ifdef CM5_BOARD_LOSS
     if (slot[0] == '2')
       CHECK(!setenv("CM5_SUPERVISOR_FAULT",

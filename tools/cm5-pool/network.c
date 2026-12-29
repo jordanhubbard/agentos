@@ -892,6 +892,16 @@ static bool transmit(struct peer *p, const uint32_t *input) {
   return true;
 }
 
+static _Noreturn void abort_reply(const char *reason, unsigned i,
+                                  const struct slot *s) {
+  fprintf(stderr, "%s slot %u map %u offset %u attempt %u\n", reason, i,
+          s->h[MAP], s->h[OFFSET], s->h[ATTEMPT]);
+  // A corrupt success reply leaves even its sender waiting for work.
+  // Only an explicit rejection retires its own sender.
+  notify_incomplete_roster(NULL);
+  exit(2);
+}
+
 // Keep partial frames private to the connection. A paused worker must not
 // block reading other completions or leave partial words in caller memory.
 static void progress(struct work_queue *q, unsigned i, const uint32_t *input,
@@ -902,7 +912,8 @@ static void progress(struct work_queue *q, unsigned i, const uint32_t *input,
   while (now() < p->expires) {
     size_t need = header;
     if (p->used >= header) {
-      CHECK(!memcmp(p->reply, s->h, sizeof(s->h)));
+      if (memcmp(p->reply, s->h, sizeof(s->h)))
+        abort_reply("mismatched reply", i, s);
       uint32_t status = p->reply[HEADER_WORDS];
 #ifdef CM5_TEST_DEVICE_LOSS
       if (status == 1 && i == 2 && generation == 2) {
@@ -932,27 +943,22 @@ static void progress(struct work_queue *q, unsigned i, const uint32_t *input,
         notify_incomplete_roster(p->tls);
         exit(2);
       }
-      CHECK(status == 0 || tile_retryable(status));
+      if (status && !tile_retryable(status))
+        abort_reply("invalid status", i, s);
       if (!status)
         need += s->h[LENGTH] * 4;
       if (p->used == need) {
         // A slot has one outstanding request. Any plaintext left in
         // this record exceeds the success payload or retry header.
-        if (SSL_pending(p->tls)) {
-          fprintf(stderr, "extra reply data slot %u map %u\n", i, generation);
-          exit(2);
-        }
+        if (SSL_pending(p->tls))
+          abort_reply("extra reply data", i, s);
         require_current(p->tls, "receipt");
         if (now() >= p->expires)
           break;
         if (!status) {
           if (!pool_verify(p->request[HEADER_WORDS], input, s->h[OFFSET],
-                           p->reply + HEADER_WORDS + 1, s->h[LENGTH])) {
-            fprintf(stderr,
-                    "invalid result slot %u map %u offset %u attempt %u\n", i,
-                    s->h[MAP], s->h[OFFSET], s->h[ATTEMPT]);
-            exit(2);
-          }
+                           p->reply + HEADER_WORDS + 1, s->h[LENGTH]))
+            abort_reply("invalid result", i, s);
 #ifdef CM5_POOL_TEST
           if (!i && generation == 1 && getenv("CM5_PAUSE_ACCEPTANCE"))
             raise(SIGSTOP);

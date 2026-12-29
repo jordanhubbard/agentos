@@ -878,8 +878,8 @@ static void run(const char *name, int rejoin, int stale) {
   }
   if (stale) {
     expect(server, 2);
-    ASSERT(matches(!strcmp(name, "bad-status") ? "pool stopped at status == 0"
-                                               : "pool stopped at !memcmp") &&
+    ASSERT(matches(!strcmp(name, "bad-status") ? "invalid status slot 1 map 5"
+                                               : "mismatched reply slot 1 map 5") &&
            matches("\"verified\":true") == 4);
     cleanup();
   } else {
