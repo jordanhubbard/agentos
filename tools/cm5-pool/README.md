@@ -1454,6 +1454,14 @@ send queue or short write ends the session immediately. Treat any lost
 reply as an unknown execution outcome. Rebuild and repin gateways.
 See the [board deadline experiment](../../docs/qualification/dec28/cm5-board-clock/).
 
+On Arm virt, the linked parent waits up to two guest seconds for its
+child to signal. A timeout ends that board's participation after local
+teardown. Rebuild the board image and update its digest. Run
+`make GUEST_OS=none qualification-cm5-tile-timeout CM5_LAB="$(mktemp -d)"`
+to test the [signed failure and retry](../../docs/qualification/dec28/cm5-child-deadline/).
+Keep the fault image private. The coordinator can retry pure work.
+Do not infer exclusive storage ownership from a timeout.
+
 The Ethernet gateway recomputes each stencil result before copying any
 reply data. A mismatch ends that worker's session. Refresh gateway pins
 after rebuilding. The [signed value test](../../docs/qualification/dec28/cm5-signed-value/)

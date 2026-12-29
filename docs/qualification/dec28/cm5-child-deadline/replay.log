@@ -1,0 +1,4 @@
+failed line 525: !fclose(f) && ticks >= 125000000 && ticks <= 187500000
+failed line 525: !fclose(f) && ticks >= 125000000 && ticks <= 187500000
+failed line 512: matches(serial, "CM5_FAILED_TILE_REVOKED") == (failed && !silent_replay)
+failed line 514: matches(serial, "CM5_TIMEOUT_REAPED") == (failed && stalled)

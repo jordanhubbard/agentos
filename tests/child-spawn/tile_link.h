@@ -46,6 +46,10 @@ static void serve_tiles(void)
     static const char digits[] = "0123456789abcdef";
     if (!serial_log_open(&log_channel) || log_channel.slot >= SERIAL_MAX_CLIENTS)
         fail("[child-spawn-parent] FAIL link slot\n");
+    uint64_t hz;
+    __asm__ volatile("mrs %0, cntfrq_el0" : "=r"(hz));
+    if (hz != AOS_CHILD_PEER_HZ)
+        fail("[child-spawn-parent] FAIL link counter frequency\n");
     for (unsigned i = 1; i <= AOS_TILE_PROBES; ++i) run_generation(i);
     tile.input = link_input;
     tile.output = link_output;

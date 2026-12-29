@@ -3763,7 +3763,14 @@ intentionally stalls child 50 and inspects its poisoned word only as
 fault evidence. Only this expected timeout permits continuation. The
 deadline depends on the parent receiving CPU and cannot interrupt a
 blocked peer probe. [QEMU evidence](qualification/dec28/trace-child-timeout/)
-does not cover native tile workers or general sandbox supervision.
+does not establish general sandbox supervision.
+
+Linked tile workers separately use the same bounded wait with fresh
+child contexts. On expiry the parent skips result acceptance and
+checks pool revocation before sending a failed tile response. The
+[signed Ethernet test](qualification/dec28/cm5-child-deadline/)
+relies on this parent to report honestly. Remote verification of a
+failure packet cannot independently establish local revocation.
 
 The test parent controls the child CNode, page mapping and TCB. The
 notification badge identifies completion. The response remains untrusted

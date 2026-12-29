@@ -2263,14 +2263,18 @@ qualification-cm5-uart-retry:
 	timeout -k 15 780 $(MAKE) test-cm5-native-pool CM5_LAB="$$out" \
 		CM5_NATIVE_BOARD="$$out/control" CM5_WRONG_BOARD="$$out/fault" cm5_native_modes="wrong normal loss"
 
-.PHONY: qualification-cm5-tile-retry qualification-cm5-tile-reply
-qualification-cm5-tile-retry: test-cm5-link-ranges
+.PHONY: qualification-cm5-tile-retry qualification-cm5-tile-reply qualification-cm5-tile-timeout
+qualification-cm5-tile-retry: private override cm5_fault_patch := cm5-tile-reply/child.patch
+qualification-cm5-tile-retry: private override cm5_fault_case := child
+qualification-cm5-tile-timeout: private override cm5_fault_patch := cm5-child-deadline/silent.patch
+qualification-cm5-tile-timeout: private override cm5_fault_case := stalled
+qualification-cm5-tile-retry qualification-cm5-tile-timeout: test-cm5-link-ranges
 	@$(cm5_private_tree); \
 	timeout -k 15 300 $(MAKE) build BOARD=qemu_virt_aarch64 GUEST_OS=none CHILD_SPAWN_TEST=14 CM5_AUTH=1 BUILD_DIR="$$out/control"; \
-	git apply docs/qualification/dec28/cm5-tile-reply/child.patch; \
+	git apply docs/qualification/dec28/$(cm5_fault_patch); \
 	timeout -k 15 300 $(MAKE) build BOARD=qemu_virt_aarch64 GUEST_OS=none CHILD_SPAWN_TEST=14 CM5_AUTH=1 BUILD_DIR="$$out/fault"; \
 	timeout -k 15 520 $(MAKE) test-cm5-native-pool CM5_LAB="$$out" CM5_AUTH=1 CM5_ETHERNET=1 \
-		CM5_NATIVE_BOARD="$$out/control" CM5_CHILD_BOARD="$$out/fault" cm5_native_modes="normal child"
+		CM5_NATIVE_BOARD="$$out/control" CM5_CHILD_BOARD="$$out/fault" cm5_native_modes="normal $(cm5_fault_case)"
 
 qualification-cm5-tile-reply: test-cm5-link-ranges
 	@$(cm5_private_tree); \
@@ -2794,6 +2798,30 @@ qualification-cm5-uart-replay: test-cm5-link-ranges
 	echo 'PASS six-board UART normal, loss, rejected result, retry and four transcript mutations'
 
 # Replay the public signed captures without boot credentials or QEMU.
+.PHONY: qualification-cm5-tile-timeout-replay
+qualification-cm5-tile-timeout-replay:
+	@set -eu; work=$$(mktemp -d); trap 'rm -rf -- "$$work"' EXIT; \
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -DCM5_RANGE_PROBE -DCM5_ETHERNET -DCM5_AUTH \
+		-idirafter kernel/agentos-root-task/include tools/cm5-pool/test_native_pool.c -lcrypto -o "$$work/run"; \
+	tar -xzf docs/qualification/dec28/cm5-child-deadline/links.tar.gz -C "$$work"; \
+	cd "$$work"; (cd normal && timeout -k 2 15 ../run --verify normal); \
+	cd stalled; timeout -k 2 15 ../run --verify stalled; \
+	cp board-2.log original; \
+	for change in early late missing replay; do \
+		case "$$change" in \
+			early) sed 's/^CM5_TIMEOUT_REAPED .*/CM5_TIMEOUT_REAPED 124999999/' original >board-2.log;; \
+			late) sed 's/^CM5_TIMEOUT_REAPED .*/CM5_TIMEOUT_REAPED 187500001/' original >board-2.log;; \
+			missing) sed '/^CM5_FAILED_TILE_REVOKED/d' original >board-2.log;; \
+			replay) sed '/^CM5_TIMEOUT_REAPED/p' original >board-2.log;; \
+		esac; \
+		rc=0; timeout -k 2 15 ../run --verify stalled 2>error || rc=$$?; test "$$rc" = 1; \
+		cat error; \
+	done; \
+	cp original board-2.log; \
+	rc=0; timeout -k 2 15 ../run --verify child 2>error || rc=$$?; test "$$rc" = 1; \
+	grep -Fq CM5_TIMEOUT_REAPED error; \
+	timeout -k 2 15 ../run --verify stalled
+
 .PHONY: qualification-cm5-tile-retry-replay
 qualification-cm5-tile-retry-replay: test-cm5-link-ranges
 	@set -eu; work=$$(mktemp -d); trap 'rm -rf -- "$$work"' EXIT; \

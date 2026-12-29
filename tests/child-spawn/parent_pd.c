@@ -805,6 +805,10 @@ static void peer_probe(uint64_t generation)
 #include "native_tile.h"
 #endif
 
+#if defined(AGENTOS_CHILD_REUSE_SC) || defined(AGENTOS_TILE_LINK)
+#define BOUNDED_CHILD_WAIT
+#endif
+
 #ifdef AGENTOS_CHILD_REUSE_SC
 static uint64_t reuse_start, reuse_elapsed[AOS_CHILD_GENERATIONS];
 static seL4_Time reuse_cpu[AOS_CHILD_GENERATIONS];
@@ -1199,7 +1203,7 @@ static void run_generation(uint64_t generation)
         serial_log_puts(&log_channel, "[child-spawn-parent] spawned ok, waiting\n");
     }
     seL4_Word badge = 0u;
-#ifdef AGENTOS_CHILD_REUSE_SC
+#ifdef BOUNDED_CHILD_WAIT
     uint64_t wait_start = ticks();
     int expired = 0;
     if (generation) {
@@ -1218,7 +1222,7 @@ static void run_generation(uint64_t generation)
     if (generation == 50u && !expired)
         fail("[child-spawn-parent] FAIL missing child stall\n");
 #endif
-#ifdef AGENTOS_CHILD_REUSE_SC
+#ifdef BOUNDED_CHILD_WAIT
     if (!expired && badge != AOS_CHILD_SPAWN_BADGE) {
 #else
     if (badge != AOS_CHILD_SPAWN_BADGE) {
@@ -1258,8 +1262,11 @@ static void run_generation(uint64_t generation)
     }
     volatile const uint64_t *resp = (volatile const uint64_t *)
         (AOS_CHILD_SPAWN_PARENT_SCRATCH_VA + AOS_CHILD_SPAWN_RESP_OFF);
-#ifdef AGENTOS_CHILD_REUSE_SC
+#ifdef BOUNDED_CHILD_WAIT
     if (expired) {
+#ifdef AGENTOS_TILE_LINK
+        tile.failure = "[child-spawn-parent] FAIL tile timeout\n";
+#endif
 #ifdef AGENTOS_CHILD_STALL
         /* Inspect only the fault witness after withdrawing write access. */
         if (generation == 50u && (badge || resp[0] != ~((uint64_t)AOS_CHILD_SPAWN_RESP_MAGIC)))
@@ -1287,13 +1294,13 @@ static void run_generation(uint64_t generation)
 #ifdef AGENTOS_NATIVE_TILE
     if (generation) tile.failure = accept_tile(generation);
 #endif
-#ifdef AGENTOS_CHILD_REUSE_SC
+#ifdef BOUNDED_CHILD_WAIT
 teardown:
 #endif
     if (generation) {
         require_absent(result.cnode, PD_CNODE_SLOT_NAMESERVER_EP, AOS_CHILD_SPAWN_CHILD_CNODE_BITS);
         require_absent(result.cnode, PD_CNODE_SLOT_SERIAL_EP, AOS_CHILD_SPAWN_CHILD_CNODE_BITS);
-#ifdef AGENTOS_CHILD_REUSE_SC
+#ifdef BOUNDED_CHILD_WAIT
         if ((!expired && seL4_TCB_Suspend(result.tcb) != seL4_NoError) ||
 #else
         if (seL4_TCB_Suspend(result.tcb) != seL4_NoError ||
@@ -1328,6 +1335,11 @@ teardown:
 #ifdef AGENTOS_NATIVE_TILE
         /* Only a linked request has a caller to notify after teardown. */
 #ifdef AGENTOS_TILE_LINK
+        if (expired) {
+            begin_numeric_row("CM5_TIMEOUT_REAPED ");
+            decimal(ticks() - wait_start);
+            serial_log_putc(&log_channel, '\n');
+        }
         if (generation > AOS_TILE_PROBES) return;
 #endif
         if (tile.failure) fail(tile.failure);

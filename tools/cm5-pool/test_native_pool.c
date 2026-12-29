@@ -25,7 +25,7 @@ _Static_assert(AOS_LINK_POINTS == TILES * AOS_LINK_WORDS - 1,
 static pid_t board[N], worker[N], root;
 static char sock[N][108], port[8];
 static const char *keys;
-static int loss, unacked, requests, padding, wrong, child_fault;
+static int loss, unacked, requests, padding, wrong, child_fault, stalled;
 static int silent_replay;
 static int finish_probe, withdraw, confirm;
 static int retire_withdraw, dispatch_withdraw, dispatch_expired;
@@ -511,10 +511,26 @@ static void verify(void) {
     TEST(matches(serial, "[child-spawn-parent] FAIL") == failed);
     TEST(matches(serial, "CM5_FAILED_TILE_REVOKED") == (failed && !silent_replay));
     TEST(matches(log, "failed child ") == (failed && !silent_replay));
+    TEST(matches(serial, "CM5_TIMEOUT_REAPED") == (failed && stalled));
     if (failed) {
-      require_terminal(serial, silent_replay ? "[child-spawn-parent] FAIL tile payload\n"
-                                             : "CM5_FAILED_TILE_REVOKED\n"
-                                               "[child-spawn-parent] FAIL tile payload\n");
+      if (stalled) {
+        static const char prefix[] = "CM5_TIMEOUT_REAPED ";
+        FILE *f = fopen(serial, "r");
+        char line[2048], suffix[160];
+        TEST(f);
+        do {
+          TEST(fgets(line, sizeof(line), f));
+        } while (strncmp(line, prefix, sizeof(prefix) - 1));
+        unsigned long ticks = strtoul(line + sizeof(prefix) - 1, NULL, 10);
+        TEST(!fclose(f) && ticks >= 125000000 && ticks <= 187500000);
+        snprintf(suffix, sizeof(suffix), "CM5_TIMEOUT_REAPED %lu\n"
+                 "CM5_FAILED_TILE_REVOKED\n[child-spawn-parent] FAIL tile timeout\n", ticks);
+        require_terminal(serial, suffix);
+      } else {
+        require_terminal(serial, silent_replay ? "[child-spawn-parent] FAIL tile payload\n"
+                                               : "CM5_FAILED_TILE_REVOKED\n"
+                                                 "[child-spawn-parent] FAIL tile payload\n");
+      }
       if (!silent_replay)
         require_terminal(log, "failed child 2 5 192 96\n");
       TEST(!matches(serial, AOS_LINK_DONE));
@@ -651,7 +667,8 @@ static void select_case(const char *name) {
 #ifdef CM5_RANGE_PROBE
   padding = !strcmp(name, "padding");
   wrong = !strcmp(name, "wrong");
-  child_fault = !strcmp(name, "child");
+  stalled = !strcmp(name, "stalled");
+  child_fault = stalled || !strcmp(name, "child");
 #endif
 #endif
 #ifndef CM5_ETHERNET
@@ -1134,7 +1151,8 @@ int main(int argc, char **argv) {
     expect(worker + 2, 2);
     for (int j = 0; j < 500 && !matches("board-2.log", "[child-spawn-parent] FAIL"); j++)
       usleep(10000);
-    TEST(matches("board-2.log", "[child-spawn-parent] FAIL tile payload") == 1);
+    TEST(matches("board-2.log", stalled ? "[child-spawn-parent] FAIL tile timeout"
+                                        : "[child-spawn-parent] FAIL tile payload") == 1);
   } else if (wrong) {
     expect(worker + 2, 2);
     TEST(matches("worker-2.log", "rejected result 2 5 192 96") == 1);
