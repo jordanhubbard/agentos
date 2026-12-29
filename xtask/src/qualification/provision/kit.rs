@@ -72,6 +72,21 @@ fn acquire(src: &Path, dest: &Path, pin: Option<&str>) -> Result<(Value, String,
     Ok((receipt, digest, pi))
 }
 
+// Authenticate both archives in private scratch before decoding even one.
+pub(super) fn compact_pc(src: &Path, disk: &Path) -> Result<String> {
+    let stage = private_dir().tempdir()?;
+    let (receipt, _, _) = acquire(src, stage.path(), Some(efi::COMPACT_KIT))?;
+    let (bytes, pin) = provision_record(&receipt, "pc99")?;
+    ensure!(bytes == 8_000_000_000, "unexpected compact disk capacity");
+    capture(
+        &stage.path().join("agentos-pc99.raw.zst"),
+        disk,
+        bytes,
+        true,
+    )?;
+    Ok(pin)
+}
+
 fn check_profile(receipt: &Value) -> Result<()> {
     let fat = receipt["evidence"]["pc99"]["fat_sha256"]
         .as_str()
@@ -279,6 +294,17 @@ mod tests {
             assert!(!dir.join("extract-admission.log").exists());
             assert!(!dir.join("raw-disks").exists());
         }
+        Ok(())
+    }
+
+    #[test]
+    fn compact_rejects_unreviewed_manifest_before_disk_creation() -> Result<()> {
+        let tmp = private_dir().tempdir()?;
+        let disk = tmp.path().join("pc99.raw");
+        fs::write(tmp.path().join("SHA256SUMS"), b"replacement")?;
+        let error = compact_pc(tmp.path(), &disk).unwrap_err();
+        assert_eq!(error.to_string(), "kit manifest pin mismatch");
+        assert!(!disk.exists());
         Ok(())
     }
 

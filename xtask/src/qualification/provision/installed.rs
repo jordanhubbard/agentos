@@ -111,15 +111,6 @@ pub(in super::super) fn prepare(
     pc: &Path,
     managed: Option<&[String; 2]>,
 ) -> Result<Disks> {
-    let pin = std::env::var("PC99_INSTALLED_SHA256")
-        .context("set PC99_INSTALLED_SHA256 from trusted build receipt")?;
-    ensure!(
-        pin.len() == 64
-            && pin
-                .bytes()
-                .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase()),
-        "invalid desktop pin"
-    );
     ensure!(
         service_media()? == PcMedia::Survive
             && std::env::var("AOS_PC99_DISPLAY").as_deref() == Ok("1080p"),
@@ -132,7 +123,23 @@ pub(in super::super) fn prepare(
         replay(run, src, dir, managed.is_some())?;
     }
     let disk = dir.join("pc99.raw");
-    capture(pc, &disk, 8_000_000_000, false)?;
+    let pin = if std::env::var_os("AOS_INSTALLED_COMPACT").is_some() {
+        let pin = kit::compact_pc(pc, &disk)?;
+        run.event(json!({"compact_manifest":efi::COMPACT_KIT,"pc99":pin}))?;
+        pin
+    } else {
+        let pin = std::env::var("PC99_INSTALLED_SHA256")
+            .context("set PC99_INSTALLED_SHA256 from trusted build receipt")?;
+        ensure!(
+            pin.len() == 64
+                && pin
+                    .bytes()
+                    .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase()),
+            "invalid desktop pin"
+        );
+        capture(pc, &disk, 8_000_000_000, false)?;
+        pin
+    };
     ensure!(
         disk_hash(run, &disk, "input")? == pin,
         "installed desktop digest mismatch"
