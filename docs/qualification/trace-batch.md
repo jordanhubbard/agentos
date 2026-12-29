@@ -1,5 +1,12 @@
 # Serial IPC under pool exhaustion
 
+[Joint STATUS timing checks](dec28/trace-span-fit/) rejected impossible
+peak placements. On one of three fresh diagnostic boots even shortening
+the longest allowed and denied calls in every traced batch to one tick
+each would leave combined p99 above the limit. The ordinary control
+missed direct p99 by IPC return. Keep the original limits and run
+`make GUEST_OS=none qualification-trace-span-fit-replay` for the captures.
+
 The [37 ms requester](dec28/trace-phase/) missed batch p99 in all
 three boots, as did both 40 ms and stock controls. Replaying elapsed
 differences showed more 40 ms than 37 ms matches in the 37 ms trial.
