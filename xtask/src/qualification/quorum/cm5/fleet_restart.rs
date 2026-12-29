@@ -9,25 +9,39 @@ const LABELS: [&str; 6] = ["arm0", "x86-1", "arm2", "x86-3", "arm4", "x86-5"];
 #[test]
 #[ignore = "requires the mixed guest lab, three voters and software Vulkan"]
 fn restart_cpu() -> Result<()> {
-    restart(1, false, false)
+    restart(1, Recovery::Local)
 }
 
 #[test]
 #[ignore = "requires the mixed guest lab, three voters and software Vulkan"]
 fn restart_vulkan() -> Result<()> {
-    restart(2, false, false)
+    restart(2, Recovery::Local)
 }
 
 #[test]
 #[ignore = "requires the mixed guest lab with a disposable checkpoint"]
 fn restart_damage() -> Result<()> {
-    restart(2, true, false)
+    restart(2, Recovery::Damage)
 }
 
 #[test]
 #[ignore = "requires the mixed guest lab and separate tmpfs"]
 fn restart_transfer() -> Result<()> {
-    restart(2, false, true)
+    restart(2, Recovery::Transfer)
+}
+
+#[test]
+#[ignore = "requires the mixed guest lab and a signed policy rotation"]
+fn restart_policy() -> Result<()> {
+    restart(2, Recovery::Pinned)
+}
+
+#[derive(PartialEq)]
+enum Recovery {
+    Local,
+    Damage,
+    Transfer,
+    Pinned,
 }
 
 fn transfer_job(src: &Path, dst: &Path) -> Result<()> {
@@ -154,8 +168,11 @@ fn coordinator(
     cmd
 }
 
-fn restart(map: usize, damage: bool, transfer: bool) -> Result<()> {
+fn restart(map: usize, recovery: Recovery) -> Result<()> {
     use std::os::unix::fs::DirBuilderExt;
+    let damage = recovery == Recovery::Damage;
+    let pinned = recovery == Recovery::Pinned;
+    let transfer = pinned || recovery == Recovery::Transfer;
     let keys = PathBuf::from(std::env::var("CM5_KEYS")?);
     let kernel = fs::canonicalize(std::env::var("CM5_RACE_KERNEL")?)?;
     let root = PathBuf::from(std::env::var("CM5_TEST_LAB")?);
@@ -228,14 +245,124 @@ fn restart(map: usize, damage: bool, transfer: bool) -> Result<()> {
         }
         fs::write(&pins, binaries)?;
         let profile = profile(&store, role, epoch, 0)?;
-        ensure!(
-            output(
-                store
-                    .ctl("root")
-                    .args(["put", &grant(), &format!("{mode}-{epoch}")])
-            )? == "OK"
-        );
-        let mut cmd = coordinator(&keys, &run.dir, &checkpoint, profile.path(), &pins, resume);
+        let rotating = pinned && resume;
+        let revision = if rotating { 18 } else { 17 };
+        let list = keys.join(if rotating { "fresh.der" } else { "current.der" });
+        let mut authorization = format!("{mode}-{epoch}");
+        if pinned {
+            authorization.push_str(&format!("-crl-{:x}", Sha256::digest(fs::read(&list)?)));
+        }
+        ensure!(output(store.ctl("root").args(["put", &grant(), &authorization]))? == "OK");
+        let active = if rotating {
+            remote.as_ref().context("transfer")?.path()
+        } else {
+            run.dir.as_path()
+        };
+        let launch = || {
+            let mut cmd = coordinator(&keys, active, &checkpoint, profile.path(), &pins, resume);
+            cmd.env("CM5_CRL", &list);
+            cmd
+        };
+        if pinned {
+            let permit = profile.path().join("grant");
+            let original = fs::read_to_string(&permit)?;
+            let prefix = original.strip_suffix('\n').context("permit line")?;
+            let bound = format!("{prefix} crl\n");
+            let lookup = |key: &str| -> Result<Value> {
+                Ok(serde_json::from_str(&output(
+                    store.ctl("root").args(["get", key, "-w", "json"]),
+                )?)?)
+            };
+            let issued = lookup(&grant())?["kvs"][0].clone();
+            ensure!(issued["mod_revision"].as_u64().is_some_and(|n| n > 0));
+            ensure!(
+                output(
+                    store
+                        .ctl("root")
+                        .args(["get", &grant(), "--print-value-only"])
+                )? == authorization
+            );
+            let unchanged = || -> Result<()> {
+                let start = lookup(&started(epoch))?;
+                ensure!(
+                    start["header"]["revision"].as_u64().is_some_and(|n| n > 0)
+                        && start["kvs"].is_null()
+                        && (start["count"].is_null() || start["count"] == 0)
+                );
+                ensure!(lookup(&grant())?["kvs"][0] == issued);
+                Ok(())
+            };
+            unchanged()?;
+            println!(
+                "{}",
+                json!({"grant":authorization,"grant_revision":issued["mod_revision"],"policy_revision":revision})
+            );
+            let deny = |label: &str, mut cmd: Command, reason: &str| -> Result<()> {
+                let status = phase.launch(&mut cmd, label)?.finish_status(12)?;
+                let text = log(&phase, label)?;
+                ensure!(
+                    status.code() == Some(2)
+                        && text.starts_with("checkpoint rejected ")
+                        && text.contains(reason)
+                        && !text.contains("started_epoch")
+                        && !text.contains("\"port\""),
+                    "{label}: {text}"
+                );
+                unchanged()?;
+                println!("{}", json!({"epoch":epoch,"denied":label,"unspent":true}));
+                Ok(())
+            };
+            let state = active.join("policy");
+            if resume {
+                fs::DirBuilder::new().mode(0o700).create(&state)?;
+                fs::write(&permit, &bound)?;
+                deny("missing", launch(), "private_record")?;
+                ensure!(fs::read_dir(&state)?.next().is_none());
+                // Supply an independent, valid but old floor, like a restored
+                // policy volume. Use a disposable copy for the conflicting CRL.
+                let old = run.dir.join("policy/crl.v2");
+                fs::copy(&old, state.join("crl.v2"))?;
+                let alternate = private_dir().tempdir_in(active)?;
+                fs::copy(&old, alternate.path().join("crl.v2"))?;
+                let mut conflict = launch();
+                conflict
+                    .env("CM5_CRL_STATE", alternate.path())
+                    .env("CM5_CRL", keys.join("other18.der"));
+                deny("conflict", conflict, "unconfirmed quorum start")?;
+                check_revision(
+                    &fs::read(alternate.path().join("crl.v2"))?,
+                    &fs::read(keys.join("other18.der"))?,
+                    18,
+                )?;
+                let mut stale = launch();
+                stale.env("CM5_CRL", keys.join("current.der"));
+                deny("stale", stale, "unconfirmed quorum start")?;
+                ensure!(
+                    fs::read(state.join("crl.v2"))? == fs::read(&old)?
+                        && snapshot(&checkpoint)? == saved
+                );
+            }
+            fs::write(&permit, format!("{prefix} crlX\n"))?;
+            deny("malformed", launch(), "revision &&")?;
+            fs::write(&permit, &original)?;
+            let mut downgrade = launch();
+            // Never use an unsuccessful contender to advance the winning volume.
+            let isolated = private_dir().tempdir_in(active)?;
+            if resume {
+                fs::copy(state.join("crl.v2"), isolated.path().join("crl.v2"))?;
+            }
+            downgrade.env("CM5_CRL_STATE", isolated.path());
+            deny("downgrade", downgrade, "unconfirmed quorum start")?;
+            fs::write(&permit, &bound)?;
+            if resume {
+                check_revision(
+                    &fs::read(state.join("crl.v2"))?,
+                    &fs::read(keys.join("current.der"))?,
+                    17,
+                )?;
+            }
+        }
+        let mut cmd = launch();
         if !resume {
             cmd.env("CM5_KILL_AFTER_SAVE", format!("{map}/12"));
         }
@@ -312,7 +439,7 @@ fn restart(map: usize, damage: bool, transfer: bool) -> Result<()> {
             ensure!(boot.len() == 36 && boots.insert(boot.to_owned()));
             ensure!(
                 guest.contains(&format!("\"started_epoch\":\"{epoch}\""))
-                    && guest.contains(&format!("CM5_POLICY applied 1 17 {slot}"))
+                    && guest.contains(&format!("CM5_POLICY applied 1 {revision} {slot}"))
             );
             if resume {
                 ensure!(
@@ -320,7 +447,7 @@ fn restart(map: usize, damage: bool, transfer: bool) -> Result<()> {
                         .lines()
                         .filter(|l| l.starts_with("CM5_EXIT"))
                         .eq([if damage { "CM5_EXIT 2" } else { "CM5_EXIT 0" }])
-                        && guest.contains(&format!("CM5_POLICY applied 2 17 {slot}"))
+                        && guest.contains(&format!("CM5_POLICY applied 2 {revision} {slot}"))
                 );
                 for line in guest.lines().filter(|l| l.starts_with("CM5_DISPATCH")) {
                     let offset = line
@@ -334,10 +461,17 @@ fn restart(map: usize, damage: bool, transfer: bool) -> Result<()> {
             }
         }
         check_revision(
-            &fs::read(run.dir.join("policy/crl.v2"))?,
-            &fs::read(keys.join("current.der"))?,
-            17,
+            &fs::read(active.join("policy/crl.v2"))?,
+            &fs::read(&list)?,
+            revision,
         )?;
+        if rotating {
+            check_revision(
+                &fs::read(run.dir.join("policy/crl.v2"))?,
+                &fs::read(keys.join("current.der"))?,
+                17,
+            )?;
+        }
         let after = snapshot(&checkpoint)?;
         let records = starts(&store, &ids, epoch)?;
         let hashes = after
@@ -400,7 +534,8 @@ fn restart(map: usize, damage: bool, transfer: bool) -> Result<()> {
                 json!({"boots":boots.len(),"gpu_offsets":recovered,"epoch":epoch,"dispatches":dispatched})
             );
         }
-        let mut replay = coordinator(&keys, &run.dir, &checkpoint, profile.path(), &pins, true);
+        let mut replay = launch();
+        replay.env("CM5_CHECKPOINT_JOB", JOB);
         rejected(&phase, "spent", phase.launch(&mut replay, "spent")?)?;
         ensure!(starts(&store, &ids, epoch)? == records);
         if let Some(remote) = &remote {
@@ -497,6 +632,7 @@ fn archived_fleet_restart() -> Result<()> {
         ("cm5-fleet-restart/vulkan", 2),
         ("cm5-fleet-restart/cpu", 1),
         ("cm5-checkpoint-stream/transfer", 2),
+        ("cm5-start-policy/policy", 2),
     ] {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../docs/qualification/dec29")
@@ -508,6 +644,29 @@ fn archived_fleet_restart() -> Result<()> {
         let mut counts = [0usize; 6];
         for (phase, epoch) in [("initial", FIRST), ("resume", NEXT)] {
             let path = dir.join(phase);
+            let pinned = name == "cm5-start-policy/policy";
+            let policy = if pinned && epoch == NEXT { 18 } else { 17 };
+            if pinned {
+                let mut refusals = vec!["downgrade"];
+                if epoch == NEXT {
+                    refusals.extend(["conflict", "stale"]);
+                    ensure!(fs::read_to_string(path.join("missing.txt"))?
+                        .starts_with("checkpoint rejected private_record"));
+                }
+                ensure!(fs::read_to_string(path.join("malformed.txt"))?
+                    .starts_with("checkpoint rejected revision &&"));
+                for label in refusals {
+                    ensure!(
+                        fs::read_to_string(path.join(format!("{label}.txt")))?.trim()
+                            == "checkpoint rejected unconfirmed quorum start"
+                    );
+                }
+                let coordinator = fs::read_to_string(path.join("coordinator.txt"))?;
+                ensure!(coordinator
+                    .lines()
+                    .filter(|line| line.starts_with("CM5_POLICY ready"))
+                    .eq([1, 2].map(|stage| format!("CM5_POLICY ready {stage} {policy} 6"))));
+            }
             let manifest: Value = serde_json::from_slice(&fs::read(path.join("checkpoint.json"))?)?;
             ensure!(manifest["epoch"] == epoch);
             let revisions = manifest["start_revisions"]
@@ -536,6 +695,13 @@ fn archived_fleet_restart() -> Result<()> {
             );
             for (slot, label) in LABELS.iter().enumerate() {
                 let log = fs::read_to_string(path.join(format!("{label}.txt")))?;
+                if pinned {
+                    ensure!(log
+                        .lines()
+                        .filter(|line| line.starts_with("CM5_POLICY applied"))
+                        .eq([1, 2]
+                            .map(|stage| format!("CM5_POLICY applied {stage} {policy} {slot}"))));
+                }
                 let boot = log
                     .lines()
                     .find_map(|l| l.strip_prefix("CM5_BOOT "))
