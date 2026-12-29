@@ -4,8 +4,13 @@ use anyhow::{ensure, Context, Result};
 use serde::Deserialize;
 use std::{
     env,
+    ffi::OsStr,
     fs::File,
     io::{Read, Write},
+    os::unix::{
+        fs::{MetadataExt, OpenOptionsExt},
+        io::AsRawFd,
+    },
     path::{Path, PathBuf},
     process::{Command, Stdio},
 };
@@ -109,6 +114,61 @@ fn watch_limits(count: &str, interval: &str) -> Result<(u16, std::time::Duration
     Ok((count, std::time::Duration::from_secs(seconds)))
 }
 
+// The operator controls the parent during admission. Keep the same directory
+// open across SSH requests, staging, publication and temporary-file cleanup.
+struct Archive<'a> {
+    path: &'a Path,
+    dir: File,
+    private: bool,
+}
+
+impl<'a> Archive<'a> {
+    fn open(path: &'a Path, private: bool) -> Result<Self> {
+        let dir = File::options()
+            .read(true)
+            .custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW)
+            .open(path)?;
+        let archive = Self { path, dir, private };
+        archive.check()?;
+        Ok(archive)
+    }
+
+    fn anchor(&self) -> PathBuf {
+        PathBuf::from(format!("/proc/self/fd/{}", self.dir.as_raw_fd()))
+    }
+
+    fn check(&self) -> Result<()> {
+        let held = self.dir.metadata()?;
+        let current = self.path.symlink_metadata()?;
+        ensure!(
+            current.is_dir() && (current.dev(), current.ino()) == (held.dev(), held.ino()),
+            "archive directory changed"
+        );
+        if self.private {
+            ensure!(
+                held.mode() & 0o077 == 0 && held.uid() == unsafe { libc::geteuid() },
+                "watch directory must remain private"
+            );
+        }
+        Ok(())
+    }
+
+    fn publish(&self, name: &OsStr, data: &[u8]) -> Result<()> {
+        ensure!(Path::new(name).file_name() == Some(name));
+        self.check()?;
+        let mut out = tempfile::NamedTempFile::new_in(self.anchor())?;
+        out.write_all(data)?;
+        out.as_file().sync_all()?;
+        self.check()?;
+        self.install(out, name)
+    }
+
+    fn install(&self, out: tempfile::NamedTempFile, name: &OsStr) -> Result<()> {
+        out.persist_noclobber(self.anchor().join(name))?;
+        self.check()
+    }
+}
+
 fn main() -> Result<()> {
     let mut args = env::args_os().skip(1);
     let watch = match args.next() {
@@ -146,23 +206,33 @@ fn main() -> Result<()> {
             dir.mode(0o700);
         }
         dir.create(&dest)?;
+        let archive = Archive::open(&dest, true)?;
         for index in 0..count {
             if index != 0 {
                 std::thread::sleep(delay);
             }
-            let path = dest.join(format!("{index:03}"));
             previous = Some(
-                fetch(&path, previous.as_ref())
-                    .with_context(|| format!("capture {index:03} failed"))?,
+                fetch(
+                    &archive,
+                    OsStr::new(&format!("{index:03}")),
+                    previous.as_ref(),
+                )
+                .with_context(|| format!("capture {index:03} failed"))?,
             );
         }
     } else {
-        fetch(&dest, previous.as_ref())?;
+        let archive = Archive::open(dest.parent().context("archive directory")?, false)?;
+        fetch(
+            &archive,
+            dest.file_name().context("archive name")?,
+            previous.as_ref(),
+        )?;
     }
     Ok(())
 }
 
-fn fetch(dest: &Path, previous: Option<&Frame>) -> Result<Frame> {
+fn fetch(archive: &Archive, name: &OsStr, previous: Option<&Frame>) -> Result<Frame> {
+    archive.check()?;
     let request = match previous {
         Some(p) => format!("aos-capture {} {}", p.boot_id, p.end()),
         None => "aos-capture".into(),
@@ -208,10 +278,7 @@ fn fetch(dest: &Path, previous: Option<&Frame>) -> Result<Frame> {
     ensure!(child.wait()?.success(), "management SSH failed");
     let data = bytes?;
     let f = validate(&data, previous)?;
-    let mut out = tempfile::NamedTempFile::new_in(dest.parent().context("archive directory")?)?;
-    out.write_all(&data)?;
-    out.as_file().sync_all()?;
-    out.persist_noclobber(dest)?;
+    archive.publish(name, &data)?;
     writeln!(
         std::io::stdout().lock(),
         "{}",
@@ -226,6 +293,44 @@ mod tests {
     use super::*;
 
     const ID: &str = "12345678-abcd-4321-8123-456789abcdef";
+    #[test]
+    fn renamed_after_final_check() -> Result<()> {
+        let root = tempfile::tempdir()?;
+        let path = root.path().join("archive");
+        let saved = root.path().join("saved");
+        std::fs::create_dir(&path)?;
+        let archive = Archive::open(&path, false)?;
+        let mut out = tempfile::NamedTempFile::new_in(archive.anchor())?;
+        out.write_all(b"private")?;
+        archive.check()?;
+        std::fs::rename(&path, &saved)?;
+        std::fs::create_dir(&path)?;
+        assert!(archive.install(out, OsStr::new("001")).is_err());
+        assert_eq!(std::fs::read(saved.join("001"))?, b"private");
+        assert_eq!(path.read_dir()?.count(), 0);
+        assert_eq!(saved.read_dir()?.count(), 1);
+        Ok(())
+    }
+
+    #[test]
+    fn private_archive_no_clobber() -> Result<()> {
+        use std::os::unix::fs::{symlink, PermissionsExt};
+        let root = tempfile::tempdir()?;
+        let path = root.path();
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o700))?;
+        let archive = Archive::open(path, true)?;
+        archive.publish(OsStr::new("000"), b"original")?;
+        symlink("000", path.join("001"))?;
+        for name in ["000", "001", "../escape", "/absolute", "."] {
+            assert!(archive.publish(OsStr::new(name), b"second").is_err());
+        }
+        assert_eq!(std::fs::read(path.join("000"))?, b"original");
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755))?;
+        assert!(archive.publish(OsStr::new("002"), b"private").is_err());
+        assert_eq!(path.read_dir()?.count(), 2);
+        Ok(())
+    }
+
     #[test]
     fn bounded_watch() {
         for (count, seconds) in [
