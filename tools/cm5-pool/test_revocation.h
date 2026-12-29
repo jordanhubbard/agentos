@@ -160,6 +160,10 @@ static void crl_case(const char *name, const char *initial,
     else if (!strcmp(name, "crl-sync-state-short")) {
       expect(slots[0], 2);
       ASSERT(occurrences("0", "worker policy staging failed") == 1);
+    } else if (!strcmp(name, "crl-sync-tail")) {
+      expect(slots[0], 2);
+      ASSERT(occurrences("0", "rejected policy trailing data") == 1);
+      ASSERT(!occurrences("0", "CM5_POLICY applied"));
     } else if (strncmp(name, "crl-sync-ack-", 13))
       ASSERT(occurrences("0", "policy rejected slot 0 map 1") == 1);
     if (!strcmp(name, "crl-sync-send-revoked"))
@@ -445,6 +449,7 @@ static void test_revocation(void) {
   crl_case("crl-sync-conflict", "conflict", "conflict");
   crl_case("crl-sync-old", "old", "old");
   crl_case("crl-sync-corrupt", "current", "fresh");
+  crl_case("crl-sync-tail", "current", "fresh");
   crl_case("crl-sync-send-revoked", "current", "fresh");
   crl_case("crl-sync-send-expired", "current", "fresh");
   crl_case("crl-sync-send-foreign", "current", "fresh");

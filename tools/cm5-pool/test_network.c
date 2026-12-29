@@ -41,7 +41,8 @@ static void cleanup(void) {
     }
 }
 static int request_test(void) {
-  return !strcmp(scenario, "requests") || !strcmp(scenario, "bad-header");
+  return !strcmp(scenario, "requests") || !strcmp(scenario, "bad-header") ||
+         !strcmp(scenario, "request-tail") || !strcmp(scenario, "welcome-tail");
 }
 static int acceptance_test(void) {
   return !strcmp(scenario, "acceptance-expiry") ||
@@ -83,6 +84,9 @@ static unsigned launch(const char *label, const char *id, const char *slot,
     unsetenv("CM5_BAD_LIST");
     unsetenv("CM5_BAD_ACK");
     unsetenv("CM5_TEST_DELIVERY");
+    unsetenv("CM5_LIST_TAIL");
+    if (!slot && !strcmp(scenario, "crl-sync-tail"))
+      ASSERT(!setenv("CM5_LIST_TAIL", "1", 1));
     if (!strncmp(scenario, "crl-sync-", 9)) {
       // Use the normal coordinator and workers together for the
       // six-directory restart sequence. Only the crash tests need hooks.
@@ -526,6 +530,12 @@ static void run(const char *name, int rejoin, int stale) {
     goto passed;
   }
   wait_for("joined 0 after map 0");
+  if (!strcmp(name, "welcome-tail")) {
+    expect(workers[0], 2);
+    ASSERT(occurrences("0", "rejected welcome trailing data") == 1);
+    cleanup();
+    goto passed;
+  }
   if (!strcmp(name, "exclusive")) {
     ASSERT(!unlink("exclusive-other.log") || errno == ENOENT);
     ASSERT(!unlink("exclusive-busy.log") || errno == ENOENT);
@@ -699,6 +709,16 @@ static void run(const char *name, int rejoin, int stale) {
       ASSERT(matches("expired before acceptance") == 1);
     printf("{\"pause_ms\":%lld,\"case\":\"%s\",\"lost_slot\":%d}\n",
            elapsed / 1000000, name, dropped);
+    goto passed;
+  }
+  if (!strcmp(name, "request-tail")) {
+    expect(server, 0);
+    ASSERT(matches("verified split tile slot") == 6 && matches("answered=0") == 6);
+    for (unsigned i = 0; i < 6; ++i) {
+      char label[] = {(char)('0' + i), 0};
+      expect(workers[i], 2);
+      ASSERT(occurrences(label, "rejected request trailing data") == 1);
+    }
     goto passed;
   }
   if (request_test()) {
@@ -1104,6 +1124,8 @@ int main(int argc, char **argv) {
     bin = argv[1];
     run("requests", 0, 0);
     run("bad-header", 0, 0);
+    run("request-tail", 0, 0);
+    run("welcome-tail", 0, 0);
     return 0;
   }
   if (argc == 5 && !strcmp(argv[4], "timeouts")) {
@@ -1145,6 +1167,8 @@ int main(int argc, char **argv) {
   run("probe-tail", 0, 0);
   run("requests", 0, 0);
   run("bad-header", 0, 0);
+  run("request-tail", 0, 0);
+  run("welcome-tail", 0, 0);
   const char *bad[] = {"wrong-compute", "wrong-cpu", "wrong-generated"};
   for (unsigned i = 0; i < 3; i++) {
     ASSERT(snprintf(checkpoint, sizeof(checkpoint), "%s/%s", keys, bad[i]) <

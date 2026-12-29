@@ -577,6 +577,12 @@ rechecks contributor authority before publication. A rejected map leaves
 the caller's array untouched. The final copy requires exclusive access
 and can be interrupted by a crash.
 
+The [TLS workers](docs/qualification/dec28/cm5-request-frame/) check
+for surplus decrypted bytes in the final record of each command before
+acting on it. This includes policy changes and gateway retirement.
+Commands can span records. This check does not establish when a peer
+sent a subsequent record.
+
 The [TLS coordinator](docs/qualification/dec26/cm5-members/) requires
 one DNS role per leaf and a different public key per role. It keeps each
 successful enrollment across socket loss. A checkpointed job publishes
