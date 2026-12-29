@@ -1,5 +1,9 @@
 # Serial IPC under pool exhaustion
 
+[Early child suspension](dec29/trace-park-poll/) reached 12 of 100 children
+with one poll and 33 with two. Both missed the cost target. The stock
+image was restored. Run `make GUEST_OS=none qualification-trace-park-poll-replay`.
+
 The [30-boot bounded wait campaign](dec29/trace-bounded/) passed all
 protocol checks. Seven boots met all cost limits. With measured IPC
 and batch times held fixed, removing direct post-return work would
