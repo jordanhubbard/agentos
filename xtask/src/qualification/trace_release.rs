@@ -267,6 +267,10 @@ fn replay_captures<const N: usize>(
             let model = publication_sensitivity(&key, &ipc);
             println!("SENSITIVITY {id} {model}");
             println!("BATCH_SAVINGS {id} {}", post::batch_report(&key));
+            println!(
+                "MINIMUM_GENERATIONS {id} {}",
+                post::minimum_generations(&key, &ipc.1)
+            );
             let delays = long_intervals(&key, &ipc);
             println!("WINDOWS {id} {}", period_windows(&key, &ipc));
             println!("INTERVALS {id} {delays}");
@@ -1039,6 +1043,34 @@ fn replay_space_pilot(name: &str, image: &str, rx: &str) -> Result<()> {
 }
 
 #[test]
+#[ignore = "requires four scheduling profiles, two sustained RX boots and a stock restoration"]
+fn replay_collector_refills() -> Result<()> {
+    let dir = PathBuf::from(std::env::var("SCHED_WORK")?);
+    let loader = "3fa839c41ad70d118699033856fc48d722c683288e492c475e5459b0e8d7be0b";
+    let stock = "83b1d2c50a6a416042ac59396f1e4e8547a647a801a286eb421238cb29267b1b";
+    let dual = "0f9447d5afff922f17caefb19a42e064d7d61a16322e78ac62d75904f91712c2";
+    let sink = "856eb3643d39cb37e7e0e2ef05b91ecad04beeaa1c3fc63dddeb7a35f62fd082";
+    let all = "86368e4cff806da8f9d66ef0586cd446d2443b1fd99330271f52d5741febb1ed";
+    let mut seen = BTreeSet::new();
+    replay_captures(
+        &dir,
+        [
+            ("stock", Some((loader, stock))),
+            ("sink8", Some((loader, sink))),
+            ("dual8", Some((loader, dual))),
+            ("all8", Some((loader, all))),
+        ],
+        &mut seen,
+        &mut BTreeSet::new(),
+    )?;
+    let sink_rx = "c0b944f65262d383e9285300ae4d7af89397dd3487ce2a5b3b6f919398704307";
+    let all_rx = "01b512e2b52f03ed85a53f79e864be4aae3960af84889167d29463fbe2905af4";
+    replay_rx_capture(&dir, "sink8-rx", "sink8", loader, sink_rx)?;
+    replay_rx_capture(&dir, "all8-rx", "all8", loader, all_rx)?;
+    replay_restoration(&dir, loader, stock, &mut seen)
+}
+
+#[test]
 #[ignore = "requires drain reuse, sustained RX and stock restoration captures"]
 fn replay_credit() -> Result<()> {
     let dir = PathBuf::from(std::env::var("SCHED_WORK")?);
@@ -1057,6 +1089,15 @@ fn replay_credit() -> Result<()> {
         &mut BTreeSet::new(),
     )?;
     replay_rx(&dir, "stock", loader, rx)?;
+    replay_restoration(&dir, loader, stock, &mut seen)
+}
+
+fn replay_restoration(
+    dir: &Path,
+    loader: &str,
+    stock: &str,
+    seen: &mut BTreeSet<CaptureKey>,
+) -> Result<()> {
     let raw = read_receipt(&dir.join("paired"), "restore", 0)?;
     ensure!(trace_image::parse(&raw)
         .context("missing restored image")?
@@ -1066,7 +1107,7 @@ fn replay_credit() -> Result<()> {
     verify_idle_slot(serial, true)?;
     verify_status_receipt(serial)?;
     let (row, key) = driver_measurements(&raw)?;
-    remember_capture(&mut seen, key, serial)?;
+    remember_capture(seen, key, serial)?;
     println!("RESTORED {row}");
     Ok(())
 }
@@ -2047,6 +2088,8 @@ fn refill_pilot(profile: &str) -> Option<&'static str> {
     match profile {
         "refill8" => Some("[rt] trace refills 8/56/56 flags 0/0/0"),
         "dual8" => Some("[rt] trace refills 8/8/56 flags 0/0/0"),
+        "sink8" => Some("[rt] trace refills 56/56/8 flags 0/0/0"),
+        "all8" => Some("[rt] trace refills 8/8/8 flags 0/0/0"),
         _ => None,
     }
 }

@@ -784,6 +784,8 @@ struct Launch {
     #[serde(skip)]
     direct_budget: Option<Value>,
     #[serde(skip)]
+    minimum_generations: Option<Value>,
+    #[serde(skip)]
     crossings: Option<Value>,
     #[serde(skip)]
     savings: Option<Value>,
@@ -979,7 +981,7 @@ fn read_capture(
     let savings = crossings
         .as_ref()
         .map(|limits| savings::report(&key, limits));
-    let (post, before, ceiling, direct_budget) =
+    let (post, before, ceiling, direct_budget, minimum_generations) =
         if profile == Profile::Paired && row["publication"].get("direct_components").is_some() {
             let (plain, ipc) = super::super::timing_rows(serial, "peer-ipc ")?;
             let mut phases = before::report(&plain, &ipc);
@@ -990,9 +992,10 @@ fn read_capture(
                 Some(phases),
                 Some(ceiling::report(&key, &ipc)),
                 Some(post::direct_budget(&key[0], &ipc)?),
+                Some(post::minimum_generations(&key, &ipc)),
             )
         } else {
-            (None, None, None, None)
+            (None, None, None, None, None)
         };
     let order = pairs.as_ref().map(|_| order::report(&key));
     let tails = pairs.as_ref().map(|_| recurrence::collect(&key));
@@ -1011,6 +1014,7 @@ fn read_capture(
     launch.before = before;
     launch.ceiling = ceiling;
     launch.direct_budget = direct_budget;
+    launch.minimum_generations = minimum_generations;
     launch.ipc = ipc;
     row["boot"] = n.into();
     row["functional"] = true.into();
@@ -1158,6 +1162,14 @@ pub(super) fn test(run: &Run) -> Result<Value> {
         fs::write(
             run.dir.join("direct-budget.json"),
             serde_json::to_vec_pretty(&budgets)?,
+        )?;
+        let changes: Vec<_> = launches
+            .iter()
+            .map(|l| json!({"boot":l.boot,"log_sha256":l.log_sha256,"minimum_generations":l.minimum_generations}))
+            .collect();
+        fs::write(
+            run.dir.join("minimum-generations.json"),
+            serde_json::to_vec_pretty(&changes)?,
         )?;
         let ceilings: Vec<_> = launches
             .iter()

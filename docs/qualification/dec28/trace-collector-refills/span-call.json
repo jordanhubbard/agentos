@@ -1,0 +1,272 @@
+[
+  {
+    "boot": 1,
+    "log_sha256": "43e54e505eb47dbb3648239d2342cbb3db4e9ef08f4821ca28ab445405beb3e6",
+    "minimum_generations": {
+      "batch_up_to_50ms": 7,
+      "combined_batch_up_to_50ms": 7,
+      "direct_to_ipc": null
+    }
+  },
+  {
+    "boot": 2,
+    "log_sha256": "59bacc449235e61e5373c8b656c1bd524bf399405b99811c6dbc67115c469a79",
+    "minimum_generations": {
+      "batch_up_to_50ms": null,
+      "combined_batch_up_to_50ms": null,
+      "direct_to_ipc": 0
+    }
+  },
+  {
+    "boot": 3,
+    "log_sha256": "ac6e3931819fc027cb50bf92943e58166692abe5a5b428e5d6f728b40e581649",
+    "minimum_generations": {
+      "batch_up_to_50ms": 2,
+      "combined_batch_up_to_50ms": 1,
+      "direct_to_ipc": null
+    }
+  },
+  {
+    "boot": 4,
+    "log_sha256": "14711fc862294f7795af42f95b5fef550f9e431b361efeb8cb58128e92804748",
+    "minimum_generations": {
+      "batch_up_to_50ms": 6,
+      "combined_batch_up_to_50ms": 2,
+      "direct_to_ipc": null
+    }
+  },
+  {
+    "boot": 5,
+    "log_sha256": "f40ed68b907c22251c4218232f680442db0f3aaacee8c847cadabc4ad72a8685",
+    "minimum_generations": {
+      "batch_up_to_50ms": 2,
+      "combined_batch_up_to_50ms": 2,
+      "direct_to_ipc": null
+    }
+  },
+  {
+    "boot": 6,
+    "log_sha256": "299aa4b389f4113441d9a13f26698f8e4ab2e52fe0e6c21e7bf3299679835aaf",
+    "minimum_generations": {
+      "batch_up_to_50ms": 6,
+      "combined_batch_up_to_50ms": 7,
+      "direct_to_ipc": 2
+    }
+  },
+  {
+    "boot": 7,
+    "log_sha256": "2ccd25f1560316b894dfe3a819066c61a83184165355b84f5b9aa8f88c94b268",
+    "minimum_generations": {
+      "batch_up_to_50ms": 6,
+      "combined_batch_up_to_50ms": 7,
+      "direct_to_ipc": 5
+    }
+  },
+  {
+    "boot": 8,
+    "log_sha256": "55c835363febe55be3f762809c8980d84dbf2813e479991f704379d4d1e854bc",
+    "minimum_generations": {
+      "batch_up_to_50ms": 2,
+      "combined_batch_up_to_50ms": 2,
+      "direct_to_ipc": null
+    }
+  },
+  {
+    "boot": 9,
+    "log_sha256": "d8ce7908348a1432f6567d3f4dad2fd51eb3db41eb1cdb411037f3d45f66e89c",
+    "minimum_generations": {
+      "batch_up_to_50ms": 1,
+      "combined_batch_up_to_50ms": 1,
+      "direct_to_ipc": 0
+    }
+  },
+  {
+    "boot": 10,
+    "log_sha256": "c60fc469f81380899889729091898b3b65ae9d7bcc6aad95bb10155ca5d25519",
+    "minimum_generations": {
+      "batch_up_to_50ms": 0,
+      "combined_batch_up_to_50ms": 0,
+      "direct_to_ipc": null
+    }
+  },
+  {
+    "boot": 11,
+    "log_sha256": "97ca4d8d0606b723447fe98a2523efe3015013e1345788a2b680ee0d2a0161f7",
+    "minimum_generations": {
+      "batch_up_to_50ms": 0,
+      "combined_batch_up_to_50ms": 0,
+      "direct_to_ipc": 2
+    }
+  },
+  {
+    "boot": 12,
+    "log_sha256": "fb469e2138eed4c3daba22ca4a27d23272dd5d9d60f9539e54e8cb3de43342db",
+    "minimum_generations": {
+      "batch_up_to_50ms": 1,
+      "combined_batch_up_to_50ms": 3,
+      "direct_to_ipc": null
+    }
+  },
+  {
+    "boot": 13,
+    "log_sha256": "b986769665b059bcd822ef6fac9fec9439f033d73653984e6e5ebd72b5399b24",
+    "minimum_generations": {
+      "batch_up_to_50ms": 6,
+      "combined_batch_up_to_50ms": 7,
+      "direct_to_ipc": null
+    }
+  },
+  {
+    "boot": 14,
+    "log_sha256": "ac274a5ecc72cb68cc61fcc773602b3afa802831ecfc1825fc3177dd3f02d1f7",
+    "minimum_generations": {
+      "batch_up_to_50ms": 0,
+      "combined_batch_up_to_50ms": 0,
+      "direct_to_ipc": 0
+    }
+  },
+  {
+    "boot": 15,
+    "log_sha256": "1b8f5642b32a5da777feb4eb0004c5f2a862b67334b097457a629d50f635b95b",
+    "minimum_generations": {
+      "batch_up_to_50ms": 6,
+      "combined_batch_up_to_50ms": 7,
+      "direct_to_ipc": 1
+    }
+  },
+  {
+    "boot": 16,
+    "log_sha256": "515874141a4f69577fe72bae8d9c5d10a56c9bfff9bfdc6d5d07acd4ba842672",
+    "minimum_generations": {
+      "batch_up_to_50ms": 0,
+      "combined_batch_up_to_50ms": 0,
+      "direct_to_ipc": null
+    }
+  },
+  {
+    "boot": 17,
+    "log_sha256": "9373ef5ad0e91c8e6f69fda632efe562c17451cb06c5efa8648b0a17196d2928",
+    "minimum_generations": {
+      "batch_up_to_50ms": 1,
+      "combined_batch_up_to_50ms": 2,
+      "direct_to_ipc": null
+    }
+  },
+  {
+    "boot": 18,
+    "log_sha256": "207fd0f912e2296ac15f4aab3951d5e53a405510ec9df4e4cc046d53cd930dbc",
+    "minimum_generations": {
+      "batch_up_to_50ms": 0,
+      "combined_batch_up_to_50ms": 0,
+      "direct_to_ipc": 0
+    }
+  },
+  {
+    "boot": 19,
+    "log_sha256": "fc7de7894a11dae84deb34e568e95fb9b9b45df3aefb7f22a16dcc5f0888f2b6",
+    "minimum_generations": {
+      "batch_up_to_50ms": 1,
+      "combined_batch_up_to_50ms": 1,
+      "direct_to_ipc": 1
+    }
+  },
+  {
+    "boot": 20,
+    "log_sha256": "5e641b35b282344ffeec46cb264d4b1700a99974ef5bee0e63967a9e6ef8f71b",
+    "minimum_generations": {
+      "batch_up_to_50ms": null,
+      "combined_batch_up_to_50ms": null,
+      "direct_to_ipc": 3
+    }
+  },
+  {
+    "boot": 21,
+    "log_sha256": "57a3730f816daf0d79f2d0fff92bf40b5f34c5366789e168994e264c28b19d14",
+    "minimum_generations": {
+      "batch_up_to_50ms": null,
+      "combined_batch_up_to_50ms": null,
+      "direct_to_ipc": 1
+    }
+  },
+  {
+    "boot": 22,
+    "log_sha256": "a07bf7add0dfcde8b28f995d014b42469560886590774d10e7fd3184b18c4034",
+    "minimum_generations": {
+      "batch_up_to_50ms": null,
+      "combined_batch_up_to_50ms": null,
+      "direct_to_ipc": 0
+    }
+  },
+  {
+    "boot": 23,
+    "log_sha256": "80896f624c8b9f5421914f479770c8521d1f7f610632b522feb2495829627ab1",
+    "minimum_generations": {
+      "batch_up_to_50ms": 7,
+      "combined_batch_up_to_50ms": 7,
+      "direct_to_ipc": null
+    }
+  },
+  {
+    "boot": 24,
+    "log_sha256": "d6d90d93500603d692707929bff149d36bf8b93be958336b9826764adc8d2f87",
+    "minimum_generations": {
+      "batch_up_to_50ms": 18,
+      "combined_batch_up_to_50ms": 15,
+      "direct_to_ipc": 0
+    }
+  },
+  {
+    "boot": 25,
+    "log_sha256": "9d27f838268b56a0a9a0bc891c2a1b01d9e7ca8868ce6b3dce1eb9f014d82133",
+    "minimum_generations": {
+      "batch_up_to_50ms": 6,
+      "combined_batch_up_to_50ms": 6,
+      "direct_to_ipc": null
+    }
+  },
+  {
+    "boot": 26,
+    "log_sha256": "7d1a47d80ece36176d2c27da761ebaa5598452b7c22a2df09a9f1591b791abe2",
+    "minimum_generations": {
+      "batch_up_to_50ms": 2,
+      "combined_batch_up_to_50ms": 3,
+      "direct_to_ipc": null
+    }
+  },
+  {
+    "boot": 27,
+    "log_sha256": "7e4b31527e44a9df70baf02928142dadfa5f4a27ea5dcd1e6ee7647dd874a336",
+    "minimum_generations": {
+      "batch_up_to_50ms": 6,
+      "combined_batch_up_to_50ms": 7,
+      "direct_to_ipc": null
+    }
+  },
+  {
+    "boot": 28,
+    "log_sha256": "8c53deb58af31f77edc2ce911bcb12b20cb18393d1f3d583da1a906a84eb8efa",
+    "minimum_generations": {
+      "batch_up_to_50ms": 0,
+      "combined_batch_up_to_50ms": 0,
+      "direct_to_ipc": null
+    }
+  },
+  {
+    "boot": 29,
+    "log_sha256": "2f1bcf1c34f9338276f50baabd318aa1133f1f9c56d95ae029e8e38635cd1f1b",
+    "minimum_generations": {
+      "batch_up_to_50ms": 6,
+      "combined_batch_up_to_50ms": 6,
+      "direct_to_ipc": 0
+    }
+  },
+  {
+    "boot": 30,
+    "log_sha256": "4c5315a7b7fad5ab4d4f6b4fd5aae04c34f6cd20a79014520a5e0b0867406559",
+    "minimum_generations": {
+      "batch_up_to_50ms": 5,
+      "combined_batch_up_to_50ms": 1,
+      "direct_to_ipc": 0
+    }
+  }
+]
