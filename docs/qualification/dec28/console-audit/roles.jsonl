@@ -1,0 +1,4 @@
+{"role":"arm-installer","marker":"AOS pi5b readback passed - persistence unverified","elapsed_ms":53379,"replay_denied":true,"reverse_forward_denied":true,"revoked":true,"snapshot_bytes":578}
+{"role":"arm-runtime","marker":"AOS node management UART ready","elapsed_ms":11827,"replay_denied":true,"reverse_forward_denied":true,"revoked":true,"snapshot_bytes":3077}
+{"role":"installer","marker":"AOS pc99 readback passed - persistence unverified","elapsed_ms":31509,"replay_denied":true,"reverse_forward_denied":true,"revoked":true,"snapshot_bytes":541}
+{"role":"runtime","marker":"[rt] parking on fault_ep","elapsed_ms":18089,"replay_denied":true,"reverse_forward_denied":true,"revoked":true,"snapshot_bytes":10253}

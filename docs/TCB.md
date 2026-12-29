@@ -3103,6 +3103,16 @@ root and other processes with the same UID can still read or change
 frames. A rename during publication can leave a complete frame in the
 original directory even when the command fails.
 
+The [offline watch audit](qualification/dec28/console-audit/) trusts
+the operator to preserve the original count and digest separately,
+select the right predecessor and prevent concurrent archive changes.
+The SHA-256 digest covers length-prefixed raw frames including the
+predecessor. It is unkeyed. A writer controlling both files and digest
+can replace the history. Matching evidence cannot establish what a
+compromised manager omitted or whether a physical UART was connected.
+The optional resume pin covers only the exact predecessor read. No
+new target access or shell authority is granted.
+
 Only the ARM virt runtime profile adds a second UART to the existing
 admission controller. A root operator can send arbitrary frames, exhaust
 the sequence space, stop a worker or disrupt console service. Its command

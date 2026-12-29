@@ -2,6 +2,7 @@
 //! Fetch private console frames from the dedicated loopback manager.
 use anyhow::{ensure, Context, Result};
 use serde::Deserialize;
+use sha2::{Digest, Sha256};
 use std::{
     env,
     ffi::OsStr,
@@ -103,10 +104,15 @@ fn bounded(reader: impl Read) -> Result<Vec<u8>> {
     Ok(bytes)
 }
 
-fn watch_limits(count: &str, interval: &str) -> Result<(u16, std::time::Duration)> {
+fn samples(count: &str) -> Result<u16> {
     let count = count.parse::<u16>()?;
-    let seconds = interval.parse::<u64>()?;
     ensure!((1..=256).contains(&count), "expected 1 to 256 samples");
+    Ok(count)
+}
+
+fn watch_limits(count: &str, interval: &str) -> Result<(u16, std::time::Duration)> {
+    let count = samples(count)?;
+    let seconds = interval.parse::<u64>()?;
     ensure!(
         (1..=60).contains(&seconds),
         "expected 1 to 60 seconds between samples"
@@ -169,36 +175,128 @@ impl<'a> Archive<'a> {
     }
 }
 
+// Bind the exact prior frame (if any) and all complete frames, including
+// binary payloads and headers. The operator retains the digest separately.
+fn extend(hash: &mut Sha256, data: &[u8]) {
+    hash.update((data.len() as u64).to_be_bytes());
+    hash.update(data);
+}
+
+fn read_frame(path: &Path) -> Result<Vec<u8>> {
+    let before = path.symlink_metadata()?;
+    ensure!(before.is_file(), "expected regular console frame");
+    let file = File::options()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(path)?;
+    let held = file.metadata()?;
+    ensure!(
+        held.is_file() && (held.dev(), held.ino()) == (before.dev(), before.ino()),
+        "console frame changed"
+    );
+    ensure!(
+        held.uid() == unsafe { libc::geteuid() } && held.mode() & 0o077 == 0 && held.nlink() == 1,
+        "expected private single-link frame"
+    );
+    bounded(file)
+}
+
+fn watch_hash(prior: Option<&[u8]>) -> Sha256 {
+    let mut hash = Sha256::new_with_prefix(b"agentos-watch-v1\0");
+    extend(&mut hash, prior.unwrap_or_default());
+    hash
+}
+
+fn audit(
+    dir: &Path,
+    count: u16,
+    prior: Option<&[u8]>,
+    pin: Option<&str>,
+) -> Result<serde_json::Value> {
+    ensure!(dir.is_absolute() && (1..=256).contains(&count));
+    let archive = Archive::open(dir, true)?;
+    let anchor = archive.anchor();
+    let mut entries = std::fs::read_dir(&anchor)?;
+    for _ in 0..count {
+        entries.next().context("missing console frame")??;
+    }
+    ensure!(entries.next().is_none(), "unexpected archive entry");
+    let mut hash = watch_hash(prior);
+    let mut last_sha256 = None;
+    let mut previous = prior.map(parse).transpose()?;
+    let start = previous.as_ref().map_or(0, Frame::end);
+    let (mut captured, mut skipped) = (0u64, 0u64);
+    for i in 0..count {
+        let bytes = read_frame(&anchor.join(format!("{i:03}")))
+            .with_context(|| format!("cannot read frame {i:03}"))?;
+        let f =
+            validate(&bytes, previous.as_ref()).with_context(|| format!("invalid frame {i:03}"))?;
+        extend(&mut hash, &bytes);
+        if i + 1 == count {
+            last_sha256 = Some(format!("{:x}", Sha256::digest(&bytes)));
+        }
+        captured += f.length;
+        skipped += f.skipped.unwrap_or(f.first());
+        previous = Some(f);
+    }
+    archive.check()?;
+    let last = previous.context("empty archive")?;
+    ensure!(last.end() - start == captured + skipped);
+    let digest = format!("{:x}", hash.finalize());
+    if let Some(expected) = pin {
+        ensure!(digest == expected, "watch digest mismatch");
+    }
+    Ok(
+        serde_json::json!({"boot_id":last.boot_id,"samples":count,"start":start,
+        "captured":captured,"skipped":skipped,"next":last.end(),"last":format!("{:03}",count-1),
+        "archive_sha256":digest,"last_sha256":last_sha256,"pin_verified":pin.is_some()}),
+    )
+}
+
 fn main() -> Result<()> {
     let mut args = env::args_os().skip(1);
+    let dest = PathBuf::from(env::var("MGMT_ARCHIVE")?);
+    let prior = env::var_os("MGMT_PREVIOUS")
+        .map(|p| read_frame(Path::new(&p)))
+        .transpose()?;
+    if let Some(pin) = env::var_os("MGMT_PREVIOUS_SHA256") {
+        let bytes = prior.as_deref().context("missing pinned prior frame")?;
+        ensure!(
+            pin == OsStr::new(&format!("{:x}", Sha256::digest(bytes))),
+            "prior frame digest mismatch"
+        );
+    }
     let watch = match args.next() {
         None => None,
+        Some(arg) if arg == "--audit" && args.next().is_none() => {
+            let pin = env::var_os("MGMT_ARCHIVE_SHA256")
+                .map(|v| {
+                    v.into_string()
+                        .map_err(|_| anyhow::anyhow!("invalid watch digest"))
+                })
+                .transpose()?;
+            let summary = audit(
+                &dest,
+                samples(&env::var("MGMT_SAMPLES")?)?,
+                prior.as_deref(),
+                pin.as_deref(),
+            )?;
+            writeln!(std::io::stdout().lock(), "{summary}")?;
+            return Ok(());
+        }
         Some(arg) if arg == "--watch" && args.next().is_none() => Some(watch_limits(
             &env::var("MGMT_SAMPLES")?,
             &env::var("MGMT_INTERVAL_SECONDS")?,
         )?),
-        _ => anyhow::bail!("usage: agentos-console [--watch]"),
+        _ => anyhow::bail!("usage: agentos-console [--watch|--audit]"),
     };
-    let dest = PathBuf::from(env::var("MGMT_ARCHIVE")?);
     ensure!(
         dest.is_absolute() && !dest.try_exists()?,
         "use a new absolute archive path"
     );
-    let mut previous = env::var_os("MGMT_PREVIOUS")
-        .map(|p| {
-            let mut opts = File::options();
-            opts.read(true);
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::OpenOptionsExt;
-                opts.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
-            }
-            let file = opts.open(p)?;
-            ensure!(file.metadata()?.is_file(), "expected a regular prior frame");
-            parse(&bounded(file)?)
-        })
-        .transpose()?;
+    let mut previous = prior.as_deref().map(parse).transpose()?;
     if let Some((count, delay)) = watch {
+        let mut hash = watch_hash(prior.as_deref());
         let mut dir = std::fs::DirBuilder::new();
         #[cfg(unix)]
         {
@@ -216,6 +314,7 @@ fn main() -> Result<()> {
                     &archive,
                     OsStr::new(&format!("{index:03}")),
                     previous.as_ref(),
+                    Some(&mut hash),
                 )
                 .with_context(|| format!("capture {index:03} failed"))?,
             );
@@ -226,12 +325,18 @@ fn main() -> Result<()> {
             &archive,
             dest.file_name().context("archive name")?,
             previous.as_ref(),
+            None,
         )?;
     }
     Ok(())
 }
 
-fn fetch(archive: &Archive, name: &OsStr, previous: Option<&Frame>) -> Result<Frame> {
+fn fetch(
+    archive: &Archive,
+    name: &OsStr,
+    previous: Option<&Frame>,
+    hash: Option<&mut Sha256>,
+) -> Result<Frame> {
     archive.check()?;
     let request = match previous {
         Some(p) => format!("aos-capture {} {}", p.boot_id, p.end()),
@@ -279,12 +384,13 @@ fn fetch(archive: &Archive, name: &OsStr, previous: Option<&Frame>) -> Result<Fr
     let data = bytes?;
     let f = validate(&data, previous)?;
     archive.publish(name, &data)?;
-    writeln!(
-        std::io::stdout().lock(),
-        "{}",
-        serde_json::json!({"boot_id":f.boot_id,"offset":f.first(),"length":f.length,
-        "skipped":f.skipped.unwrap_or(f.first()),"next":f.end()})
-    )?;
+    let mut row = serde_json::json!({"boot_id":f.boot_id,"offset":f.first(),"length":f.length,
+        "skipped":f.skipped.unwrap_or(f.first()),"next":f.end()});
+    if let Some(hash) = hash {
+        extend(hash, &data);
+        row["archive_sha256"] = format!("{:x}", hash.clone().finalize()).into();
+    }
+    writeln!(std::io::stdout().lock(), "{row}")?;
     Ok(f)
 }
 
@@ -355,6 +461,90 @@ mod tests {
         .unwrap();
         bytes.extend_from_slice(b"\n\0\xff");
         bytes
+    }
+
+    #[test]
+    fn watch_digest_covers_raw_header_and_binary_bytes() -> Result<()> {
+        // Independently framed with the v1 domain, an empty predecessor
+        // and a big-endian u64 length of 140, then hashed with sha256sum.
+        let raw = b"{\"schema\":1,\"boot_id\":\"12345678-abcd-4321-8123-456789abcdef\",\"length\":4,\"capture\":{\"rotations\":0,\"target_start\":0,\"discarded_bytes\":0}}\n\x1b\0\xffX";
+        let root = tempfile::tempdir()?;
+        std::fs::set_permissions(
+            root.path(),
+            std::os::unix::fs::PermissionsExt::from_mode(0o700),
+        )?;
+        Archive::open(root.path(), true)?.publish(OsStr::new("000"), raw)?;
+        let pin = "4efbec111371d51fbfa273f9921280f2b645d04d101e86cc227d0fabbf8a7ffa";
+        let report = audit(root.path(), 1, None, Some(pin))?;
+        ensure!(
+            report["captured"] == 4
+                && report["last_sha256"]
+                    == "09e5eac01e80e89a80ee0cc46fe78e8c35d36c02427a70f8379ba7656c8afa57"
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn audit_binds_private_numbered_frames_and_prior() -> Result<()> {
+        use std::os::unix::fs::{symlink, PermissionsExt};
+        let root = tempfile::tempdir()?;
+        let path = root.path().join("archive");
+        std::fs::create_dir(&path)?;
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o700))?;
+        let archive = Archive::open(&path, true)?;
+        let first = format!("{{\"schema\":1,\"boot_id\":\"{ID}\",\"length\":2,\"capture\":{{\"rotations\":0,\"target_start\":0,\"discarded_bytes\":0}}}}\nxy");
+        archive.publish(OsStr::new("000"), first.as_bytes())?;
+        let second = frame(ID, 2, 0, 2);
+        archive.publish(OsStr::new("001"), &second)?;
+        let report = audit(&path, 2, None, None)?;
+        ensure!(
+            report["next"] == 4
+                && report["captured"] == 4
+                && report["skipped"] == 0
+                && report["last"] == "001"
+                && report["pin_verified"] == false
+        );
+        let digest = report["archive_sha256"].as_str().unwrap();
+        ensure!(audit(&path, 2, None, Some(digest))?["pin_verified"] == true);
+        for count in [0, 1, 3, 257] {
+            ensure!(audit(&path, count, None, None).is_err());
+        }
+        let end = path.join("001");
+        for bad in [
+            frame(&ID.replace('a', "b"), 2, 0, 2),
+            frame(ID, 1, 0, 2),
+            frame(ID, 3, 0, 2),
+            frame(ID, 2, 0, 3),
+        ] {
+            std::fs::write(&end, bad)?;
+            ensure!(audit(&path, 2, None, None).is_err());
+        }
+        std::fs::write(&end, &second)?;
+        let away = root.path().join("outside");
+        std::fs::rename(&end, &away)?;
+        symlink(&away, &end)?;
+        ensure!(audit(&path, 2, None, Some(digest)).is_err());
+        std::fs::remove_file(&end)?;
+        std::fs::hard_link(&away, &end)?;
+        ensure!(audit(&path, 2, None, Some(digest)).is_err());
+        std::fs::remove_file(&away)?;
+        std::fs::set_permissions(&end, std::fs::Permissions::from_mode(0o644))?;
+        ensure!(audit(&path, 2, None, Some(digest)).is_err());
+        std::fs::set_permissions(&end, std::fs::Permissions::from_mode(0o600))?;
+        std::fs::remove_file(path.join("000"))?;
+        ensure!(audit(&path, 1, None, None).is_err());
+        std::fs::rename(&end, path.join("000"))?;
+        let report = audit(&path, 1, Some(first.as_bytes()), None)?;
+        ensure!(report["start"] == 2 && report["next"] == 4);
+        let changed = first.replace("xy", "zz");
+        ensure!(audit(
+            &path,
+            1,
+            Some(changed.as_bytes()),
+            Some(report["archive_sha256"].as_str().unwrap())
+        )
+        .is_err());
+        Ok(())
     }
 
     #[test]
