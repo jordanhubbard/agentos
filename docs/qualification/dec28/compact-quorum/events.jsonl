@@ -1,0 +1,24 @@
+{"event":{"verified_arm_archive":"zpq2Mm"},"us":136505}
+{"event":{"compact_manifest":"18b79f73d8693d388d16e5cad86e24da93e0e5123a44e7427e8cf07041890ee0","pc99":"96cf2c8abd6a48794d6fd4d7f0b8e431dead5a8825a3f7b14339cfc52f1daa9a"},"us":3298022}
+{"event":{"armvirt":"c44f68ae35fd9ade546c764b63047560846414b7b677788fe56efb52ec2b84b9","managed":false,"pc99":"96cf2c8abd6a48794d6fd4d7f0b8e431dead5a8825a3f7b14339cfc52f1daa9a","stage":"prepared","uboot":"32e8c3860a76803ce4ae69c3be5ab864eb7189887b269401512505d5e635ae33"},"us":7330657}
+{"event":{"reason":"AOS load refused","rejected":"native-missing","shutdown":"QMP quit"},"us":7531163}
+{"event":{"reason":"AOS hash refused","rejected":"native-changed","shutdown":"QMP quit"},"us":7841595}
+{"event":{"reason":"AOS size refused","rejected":"native-extended","shutdown":"QMP quit"},"us":8057481}
+{"event":{"reason":"AOS load refused","rejected":"loader-missing","shutdown":"QMP quit"},"us":8416337}
+{"event":{"reason":"AOS hash refused","rejected":"loader-changed","shutdown":"QMP quit"},"us":8721670}
+{"event":{"reason":"AOS size refused","rejected":"loader-extended","shutdown":"QMP quit"},"us":9026654}
+{"event":{"enrollment_denied":"wrong-media","node":"pc99"},"us":33362064}
+{"event":{"enrollment_denied":"wrong-certificate","node":"pc99"},"us":33441141}
+{"event":{"enrollment_denied":"withdrawn","node":"pc99"},"us":33531137}
+{"event":{"caller":"60fee0adda42c84930b5821feec12102cbd904f7b40cb0f9bb8bbf5c50b9de1a-1-8a5584312bdebfd15b765a2bdbd575e5","granted":false,"pause":"pc-cloned-command","target":"60fee0adda42c84930b5821feec12102cbd904f7b40cb0f9bb8bbf5c50b9de1a-1-abe272c2408ca3863407f50916c9ebc8"},"us":50323687}
+{"event":{"lost_leader":4075417660738535083,"new_term":4,"replacement":5533379669990967072,"term":3},"us":52624631}
+{"event":{"audit_committed":true,"dispatched":false,"minority":"pc-minority"},"us":59749355}
+{"event":{"live_retirement_denied":true,"reaped":"60fee0adda42c84930b5821feec12102cbd904f7b40cb0f9bb8bbf5c50b9de1a-1-abe272c2408ca3863407f50916c9ebc8"},"us":59793543}
+{"event":{"caller":"60fee0adda42c84930b5821feec12102cbd904f7b40cb0f9bb8bbf5c50b9de1a-1-abe272c2408ca3863407f50916c9ebc8","granted":false,"pause":"pc-second-stale","target":"60fee0adda42c84930b5821feec12102cbd904f7b40cb0f9bb8bbf5c50b9de1a-2-6983e6a28aca5961c1763fce9ffcaa49"},"us":72095380}
+{"event":{"caller":"60fee0adda42c84930b5821feec12102cbd904f7b40cb0f9bb8bbf5c50b9de1a-2-6983e6a28aca5961c1763fce9ffcaa49","granted":true,"pause":"pc-second-current","target":"60fee0adda42c84930b5821feec12102cbd904f7b40cb0f9bb8bbf5c50b9de1a-2-6983e6a28aca5961c1763fce9ffcaa49"},"us":72169208}
+{"event":{"caller":"60fee0adda42c84930b5821feec12102cbd904f7b40cb0f9bb8bbf5c50b9de1a-2-6983e6a28aca5961c1763fce9ffcaa49","granted":false,"pause":"pc-second-replay","target":"60fee0adda42c84930b5821feec12102cbd904f7b40cb0f9bb8bbf5c50b9de1a-2-6983e6a28aca5961c1763fce9ffcaa49"},"us":72245888}
+{"event":{"live_retirement_denied":true,"reaped":"eb110bdfedfe9093aca32a83421a00b43231e986eec667d4040f05b83c96cce0-1-81ddbc63833437f4c772656878abfd60"},"us":72403705}
+{"event":{"caller":"eb110bdfedfe9093aca32a83421a00b43231e986eec667d4040f05b83c96cce0-1-81ddbc63833437f4c772656878abfd60","granted":false,"pause":"arm-second-stale","target":"eb110bdfedfe9093aca32a83421a00b43231e986eec667d4040f05b83c96cce0-2-2a3ee4eba6c987e3f4f5e5ef20ccebbb"},"us":76520835}
+{"event":{"caller":"eb110bdfedfe9093aca32a83421a00b43231e986eec667d4040f05b83c96cce0-2-2a3ee4eba6c987e3f4f5e5ef20ccebbb","granted":true,"pause":"arm-second-current","target":"eb110bdfedfe9093aca32a83421a00b43231e986eec667d4040f05b83c96cce0-2-2a3ee4eba6c987e3f4f5e5ef20ccebbb"},"us":76586782}
+{"event":{"caller":"eb110bdfedfe9093aca32a83421a00b43231e986eec667d4040f05b83c96cce0-2-2a3ee4eba6c987e3f4f5e5ef20ccebbb","granted":false,"pause":"arm-second-replay","target":"eb110bdfedfe9093aca32a83421a00b43231e986eec667d4040f05b83c96cce0-2-2a3ee4eba6c987e3f4f5e5ef20ccebbb"},"us":76664181}
+{"event":{"armvirt":"c44f68ae35fd9ade546c764b63047560846414b7b677788fe56efb52ec2b84b9","pc99":"96cf2c8abd6a48794d6fd4d7f0b8e431dead5a8825a3f7b14339cfc52f1daa9a","stage":"after-restart","uboot":"32e8c3860a76803ce4ae69c3be5ab864eb7189887b269401512505d5e635ae33"},"us":80815399}

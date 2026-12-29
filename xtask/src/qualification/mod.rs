@@ -663,6 +663,17 @@ fn portable_worker(suite: Suite) -> bool {
 // A packaged lab runner has no Git checkout. Restrict that exception
 // to reviewed Linux media suites and retain the usual guardian path.
 fn portable(suite: Suite) -> Result<bool> {
+    if let Some(flag) = std::env::var_os("AOS_INSTALLED_COMPACT") {
+        ensure!(
+            flag == "1"
+                && suite_name(suite) == "cluster-nodes"
+                && std::env::var_os("AOS_PORTABLE_LAB").is_none()
+                && std::env::var_os("PC99_INSTALLED_SHA256").is_none()
+                && std::env::var_os("PAIR_INPUT").is_none()
+                && provision::installed::archive()?.is_some(),
+            "compact membership requires source checkout and dedicated media"
+        );
+    }
     let Some(flag) = std::env::var_os("AOS_PORTABLE_LAB") else {
         return Ok(false);
     };

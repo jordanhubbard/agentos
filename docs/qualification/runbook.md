@@ -1477,6 +1477,11 @@ parent-death test.
 
 ### Rehearse disk membership, gateway rotation and cold recovery
 
+For direct membership from the private compact diagnostic kit see
+[the compact rehearsal](dec28/compact-quorum/README.md). It uses the
+separate zpq2Mm ARM virt disk. The Pi 5B archive is checked but never
+booted by that target. The expanded disk workflow follows below.
+
 Use the Linux desktop rehearsal dependencies and local mTLS quorum tools
 above, with aarch64-linux-gnu-gcc, U-Boot build tools, mtools, sfdisk,
 sgdisk and fsck.fat on PATH. All suites use private copies of regular
