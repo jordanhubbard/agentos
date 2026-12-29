@@ -1587,11 +1587,45 @@ timeout -k 2 40 ssh -T -F /dev/null -oBatchMode=yes -oIdentitiesOnly=yes \
 
 Require both commands to succeed. A match confirms the current export
 under the receiver's lock. It cannot establish which attempt wrote it
-or whether parent sync succeeded during import. Resolve any durability
-uncertainty locally before restart. A failure leaves the outcome unknown.
+or whether parent sync succeeded during import. A failure leaves the outcome unknown.
 Never overwrite or automatically retry a
 published checkpoint. Remove temporary receiver access before regrant.
 The receipt proves neither source fencing nor authority to run the job.
+
+### Sync after an interrupted checkpoint publication
+
+If a connection died during publication and no storage error is known,
+the destination operator can request [a fresh sync](../../docs/qualification/dec29/cm5-sync/).
+Keep the job fenced and the directory tree private and stationary.
+Disable the sender key. On the same unprivileged receiver account use
+a separate recovery key with the same restrictions and replace the
+forced command with the following, using the original pinned values.
+
+```text
+ForceCommand /usr/bin/timeout -k 2 30 /opt/agentos/agentos-checkpoint --native-v4 sync JOB SHA256 /srv/cm5/incoming/NEW_JOB
+```
+
+Allow enough open descriptors for every checkpoint file and two
+directories in addition to stdin, stdout and stderr. Use fresh private
+output paths and the pinned host key from the transfer.
+
+```sh
+set -euC
+umask 077
+printf 'cm5-synced-v1 %s %s\n' "$job" "$pin" >"$sync_expected"
+/usr/bin/timeout -k 3 45 /usr/bin/ssh -T -F /dev/null -oBatchMode=yes \
+    -oIdentitiesOnly=yes -oIdentityAgent=none -i "$recovery_key" \
+    -oStrictHostKeyChecking=yes -oGlobalKnownHostsFile=/dev/null \
+    -oUserKnownHostsFile="$known" "$target" cm5-sync-v1 </dev/null >"$sync_receipt"
+cmp "$sync_expected" "$sync_receipt"
+```
+
+Require successful exit and exact receipt. This confirms a fresh
+digest match and successful sync calls. It cannot establish the
+outcome of the original call or repair prior writeback errors. If the
+storage system reports an error, keep both copies fenced, investigate
+the storage and recover from a known good copy on healthy media.
+Revoke recovery access before issuing any new grant.
 
 ## One start per issuer epoch on Linux
 

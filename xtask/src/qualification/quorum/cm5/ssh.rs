@@ -17,6 +17,7 @@ pub(super) struct Receiver {
     tool: PathBuf,
     dst: PathBuf,
     pin: String,
+    sync_only: bool,
 }
 
 fn plain(path: &Path) -> Result<&str> {
@@ -66,6 +67,7 @@ impl Receiver {
             tool: fs::canonicalize(tool)?,
             dst: dst.to_owned(),
             pin: pin.to_owned(),
+            sync_only: false,
         };
         for (host, user, request, code, reason) in [
             (
@@ -105,6 +107,7 @@ impl Receiver {
         let tool = plain(&self.tool)?;
         let dst = plain(&self.dst)?;
         let flag = flag.unwrap_or("");
+        let action = if self.sync_only { "sync" } else { "receive" };
         ensure!(
             matches!(flag, "" | "--native-v4" | "--v4")
                 && self.pin.len() == 64
@@ -124,7 +127,7 @@ PermitTTY no
 DisableForwarding yes
 MaxSessions 1
 LoginGraceTime 8
-ForceCommand /usr/bin/timeout -k 2 12 {tool} {flag} receive {JOB} {} {dst}
+ForceCommand /usr/bin/timeout -k 2 12 {tool} {flag} {action} {JOB} {} {dst}
 ",
                 self.pin
             ),
@@ -242,6 +245,10 @@ fn archived() -> Result<()> {
     let dst = dir.path().join("unobserved");
     let flag = Some("--native-v4");
     let receiver = Receiver::new(&tool, &dst, flag, &pin)?;
+    let mut admin = Receiver::new(&tool, &dst, flag, &pin)?;
+    admin.sync_only = true;
+    let sync =
+        |body: &[u8]| admin.attempt(body, flag, "host", "sender", "cm5-sync-v1", Stdio::piped());
     let query = |body: &[u8]| {
         receiver.attempt(
             body,
@@ -261,6 +268,15 @@ fn archived() -> Result<()> {
         Ok(())
     };
     denied(query(&[])?, "checkpoint unconfirmed")?;
+    denied(sync(&[])?, "checkpoint sync unconfirmed")?;
+    denied(
+        receiver.attempt(&[], flag, "host", "sender", "cm5-sync-v1", Stdio::piped())?,
+        "restricted checkpoint receiver",
+    )?;
+    denied(
+        admin.attempt(&[], flag, "host", "sender", "cm5-import-v1", Stdio::piped())?,
+        "restricted checkpoint receiver",
+    )?;
     ensure!(!dst.try_exists()?);
     let stream = command(&tool)
         .args(["--native-v4", "export", JOB])
@@ -276,6 +292,20 @@ fn archived() -> Result<()> {
         Stdio::null(),
     )?;
     ensure!(lost.status.success() && lost.stdout.is_empty());
+    let synced = || -> Result<()> {
+        let result = sync(&[])?;
+        ensure!(
+            result.status.success()
+                && result.stdout == format!("cm5-synced-v1 {JOB} {pin}\n").as_bytes()
+        );
+        Ok(())
+    };
+    synced()?;
+    denied(sync(&[1])?, "unexpected sync input")?;
+    let held = fs::File::open(&dst)?;
+    held.try_lock()?;
+    denied(sync(&[])?, "checkpoint sync unconfirmed")?;
+    drop(held);
     receiver.confirm(flag)?;
     denied(query(&[1])?, "unexpected verification input")?;
     denied(
@@ -291,6 +321,7 @@ fn archived() -> Result<()> {
     )?;
     let extra = dst.join("extra");
     fs::write(&extra, b"unexpected")?;
+    denied(sync(&[])?, "checkpoint sync unconfirmed")?;
     denied(query(&[])?, "checkpoint unconfirmed")?;
     fs::remove_file(extra)?;
     let tile = fs::read_dir(&dst)?
@@ -301,10 +332,13 @@ fn archived() -> Result<()> {
     let mut bytes = fs::read(&tile)?;
     bytes[0] ^= 1;
     fs::write(&tile, &bytes)?;
+    denied(sync(&[])?, "checkpoint sync unconfirmed")?;
     denied(query(&[])?, "checkpoint unconfirmed")?;
     ensure!(fs::read(&tile)? == bytes);
     bytes[0] ^= 1;
     fs::write(tile, bytes)?;
+    synced()?;
+    println!("SSH sync verified after lost receipt and repair, role crossover, missing, busy, malformed and damaged checkpoints refused");
     receiver.confirm(flag)?;
     println!("SSH readback verified after discarded receipt, absent, body, command, extra and changed tile refused");
     Ok(())

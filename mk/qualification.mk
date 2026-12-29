@@ -2635,6 +2635,33 @@ build-cm5-pinned-gateway:
 		-idirafter kernel/agentos-root-task/include tools/cm5-pool/network.c tools/cm5-pool/checkpoint.c \
 		tools/cm5-pool/stencil.c -lssl -lcrypto -o "$(CM5_NATIVE_OUT)/gateway-pinned"
 
+.PHONY: qualification-cm5-sync-faults
+qualification-cm5-sync-faults: build-cm5-checkpoint
+	@set -eu; umask 077; work=$$(mktemp -d); trap 'rm -rf -- "$$work"' EXIT; \
+	tar -xzf docs/qualification/dec29/cm5-native-lists/recovery.tar.gz -C "$$work" parked/cut/job; \
+	tool="$(abspath _build/cargo/debug/agentos-checkpoint)"; dst="$$work/published"; \
+	job=8fc20638453b146b0dd7a4bbec285eb56c59070cdcba04a22d6f000000000001; \
+	pin=1ee7dc6445f962a16a578d9e00f2d390ec61b2d6235eeea52cd2a2e9b00397cf; \
+	"$$tool" --native-v4 export "$$job" "$$work/parked/cut/job" >"$$work/source" 2>"$$work/pin"; \
+	test "$$(cat "$$work/pin")" = "$$pin"; unset SSH_TTY; \
+	for stage in receive:146 sync:1 sync:144 sync:145 sync:146; do \
+		action=$${stage%:*}; nth=$${stage#*:}; input=/dev/null; export SSH_ORIGINAL_COMMAND=cm5-sync-v1; \
+		if test "$$action" = receive; then input="$$work/source"; export SSH_ORIGINAL_COMMAND=cm5-import-v1; fi; \
+		rc=0; /usr/bin/timeout -k 2 30 strace -qq -e trace=fsync -e inject=fsync:error=EIO:when=$$nth \
+			-o "$$work/trace" "$$tool" --native-v4 "$$action" "$$job" "$$pin" "$$dst" \
+			<"$$input" >"$$work/out" 2>"$$work/error" || rc=$$?; \
+		cat "$$work/error"; test "$$rc" = 1; test ! -s "$$work/out"; test -d "$$dst"; \
+		test "$$(grep -c '^fsync(' "$$work/trace")" = "$$nth"; grep 'EIO.*INJECTED' "$$work/trace"; \
+		echo "$$stage refused without a receipt"; \
+	done; \
+	/usr/bin/timeout -k 2 30 strace -qq -y -e trace=fsync -o "$$work/trace" "$$tool" --native-v4 sync \
+		"$$job" "$$pin" "$$dst" </dev/null >"$$work/out"; \
+	printf 'cm5-synced-v1 %s %s\n' "$$job" "$$pin" | cmp - "$$work/out"; \
+	test "$$(grep -c '^fsync(' "$$work/trace")" = 146; \
+	sed -n '145p' "$$work/trace" | grep -F "<$$dst>"; tail -1 "$$work/trace" | grep -F "<$$work>"; \
+	"$$tool" --native-v4 export "$$job" "$$dst" >"$$work/after"; cmp "$$work/source" "$$work/after"; \
+	echo 'Verified unchanged checkpoint and successful sync receipt'
+
 .PHONY: qualification-cm5-ssh-replay
 qualification-cm5-ssh-replay: build-cm5-checkpoint
 	@set -eu; work=$$(mktemp -d /var/tmp/cm5-ssh.XXXXXXXX); trap 'rm -rf -- "$$work"' EXIT; \
