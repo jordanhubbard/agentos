@@ -246,7 +246,7 @@
  * tables already installed. */
 #define AOS_CHILD_SPAWN_PARENT_SCRATCH_PT_BASE 80u
 
-/* Replacement test only. Root retains scheduling control. Slot 48
+/* Replacement and Ethernet tile tests. Root retains scheduling control. Slot 48
  * stays empty and the single preconfigured context survives pool revoke. */
 #define AOS_CHILD_REUSE_SC_SLOT 84u
 #define AOS_CHILD_REUSE_BUDGET_US 10000u

@@ -86,6 +86,9 @@ static unsigned save_count(const char *text) {
     }                                                                          \
   } while (0)
 
+#ifdef CM5_CHECK_BUDGET
+#include "test_tile_budget.h"
+#endif
 #ifdef CM5_AUTH
 static unsigned matches(const char *, const char *);
 #include "link_auth.h"
@@ -628,6 +631,9 @@ static void verify(void) {
     for (unsigned j = 0; j < AOS_LINK_MAPS; j++)
       TEST((maps[j] != 0) == (j >= prior_maps && (!dead || j < 4)));
     TEST(matches(serial, AOS_LINK_RESULT) == total);
+#ifdef CM5_CHECK_BUDGET
+    verify_tile_budget(serial, total, failed);
+#endif
     snprintf(done, sizeof(done), AOS_LINK_DONE "%u", total);
     unsigned finished = !(dead || requests || parked || denied);
     TEST(matches(serial, done) == finished);
