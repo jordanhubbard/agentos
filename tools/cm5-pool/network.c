@@ -896,7 +896,7 @@ static _Noreturn void abort_reply(const char *reason, unsigned i,
                                   const struct slot *s) {
   fprintf(stderr, "%s slot %u map %u offset %u attempt %u\n", reason, i,
           s->h[MAP], s->h[OFFSET], s->h[ATTEMPT]);
-  // A corrupt success reply leaves even its sender waiting for work.
+  // A rejected success reply leaves even its sender waiting for work.
   // Only an explicit rejection retires its own sender.
   notify_incomplete_roster(NULL);
   exit(2);
@@ -990,7 +990,11 @@ static void progress(struct work_queue *q, unsigned i, const uint32_t *input,
           }
           memcpy(output + s->h[OFFSET], p->reply + HEADER_WORDS + 1,
                  need - header);
-          checkpoint_save(s->h, output);
+          int error = checkpoint_save(s->h, output);
+          if (error) {
+            fprintf(stderr, "checkpoint write failed errno %d\n", error);
+            abort_reply("checkpoint rejected", i, s);
+          }
 #ifdef CM5_NATIVE_RESTART_TEST
           // The selected durable result is visible, but not yet credited.
           const char *cut = getenv("CM5_KILL_AFTER_SAVE");
@@ -1727,6 +1731,10 @@ int main(int argc, char **argv) {
         !getenv("CM5_CRL_STATE"));
 #endif
   signal(SIGPIPE, SIG_IGN);
+  // Treat a file size limit like other storage failures so that waiting
+  // workers receive an abort before the coordinator exits.
+  if (server && getenv("CM5_CHECKPOINT"))
+    CHECK(signal(SIGXFSZ, SIG_IGN) != SIG_ERR);
   setvbuf(stdout, NULL, _IOLBF, 0);
   setup(argv[4], argv[5], argv[6]);
   // The coordinator validates its independent revision directory in

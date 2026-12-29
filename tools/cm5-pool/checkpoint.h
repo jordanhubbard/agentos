@@ -49,4 +49,6 @@ void checkpoint_restore(struct work_queue *q, uint32_t stage, uint32_t count,
                         const uint32_t *input, uint32_t *staged,
                         const void *profile, size_t profile_bytes,
                         void (*authorize)(void));
-void checkpoint_save(const uint32_t *header, const uint32_t *output);
+// Zero on success or when disabled. On storage failure return errno.
+// Terminate before credit. A directory sync failure can follow a visible link.
+int checkpoint_save(const uint32_t *header, const uint32_t *output);
