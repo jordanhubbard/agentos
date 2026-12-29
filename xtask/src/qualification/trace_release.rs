@@ -972,6 +972,100 @@ fn replay_pair_span() -> Result<()> {
 }
 
 #[test]
+#[ignore = "requires the paired capacity and child yield captures"]
+fn replay_yield_space() -> Result<()> {
+    use crate::cmd_test::{paired_costs, receipt_fragment, PAIR_SIGNALS};
+    let root = PathBuf::from(std::env::var("SCHED_WORK")?);
+    let loader = "3fa839c41ad70d118699033856fc48d722c683288e492c475e5459b0e8d7be0b";
+    let stock = "a541c5914f20b661622b4443a2a6c868948490dd7a400515780de3c8532f083b";
+    let lab = "71b7e6f23d5cfb7bbc4b1348d465c859d7a5bccc09d19c8319b00230c06b85a6";
+    let trial = "586bdd4bc7307c34fe3e844335b5caef77af267da6052a2a681f1f50314dee66";
+    let rx = "b462b2faf3082514702b262920f1e9be9815748dcfc731aee56ca7a080aaa851";
+    // RX reserves all lab records for the TX, IRQ and isolation checkpoints.
+    let failed = read_receipt(&root.join("paired"), "rx-lab", 2)?;
+    ensure!(trace_image::parse(&failed)
+        .context("missing failed RX image")?
+        .matches_pilot(
+            loader,
+            "b1727268a097948ec41e32df9196a3726f803a07f2e89de64c7db06fb0d6de55"
+        ));
+    let (serial, verdict) = crate::cmd_test::qualification::trace_series::boot_sections(&failed)?;
+    let error = "missing, misplaced or conflicting serial isolation evidence";
+    ensure!(verdict == format!("FAIL [board=qemu_virt_aarch64]: {error}"));
+    ensure!(
+        crate::cmd_test::check_rx_checkpoints(serial, true)
+            .unwrap_err()
+            .to_string()
+            == error
+    );
+    let without_lab = serial.replacen("[child-spawn-parent] lab child yield\n", "", 1);
+    crate::cmd_test::check_rx_checkpoints(&without_lab, true)?;
+    // Retain the entire first order as diagnostic evidence. The lab
+    // marker must keep the experimental image out of ordinary admission.
+    let mut seen = BTreeSet::new();
+    for n in 1..=3 {
+        for (mode, image) in [("stock", stock), ("ys", lab)] {
+            let id = format!("{mode}-{n}");
+            let raw = read_receipt(&root.join("lab"), &id, 0)?;
+            ensure!(trace_image::parse(&raw)
+                .context("missing pilot")?
+                .matches_pilot(loader, image));
+            let serial = framed_serial(&raw)?;
+            check_pilot_schedule(serial, mode)?;
+            verify_idle_slot(serial, true)?;
+            verify_status_receipt(serial)?;
+            let (row, key) = if mode == "ys" {
+                ensure!(serial
+                    .lines()
+                    .filter(|l| l.contains("[child-spawn-parent] lab "))
+                    .eq(["[child-spawn-parent] lab child yield"]));
+                tests::replay_diagnostic(&raw, serial)?
+            } else {
+                driver_measurements(&raw)?
+            };
+            remember_capture(&mut seen, key, serial)?;
+            println!("LAB {id} {row}");
+        }
+    }
+    replay_captures(
+        &root,
+        [
+            ("stock", Some((loader, stock))),
+            ("ys", Some((loader, trial))),
+        ],
+        &mut seen,
+        &mut BTreeSet::new(),
+    )?;
+    replay_rx(&root, "stock", loader, rx)?;
+    for id in [
+        "stock-1", "ys-1", "ys-2", "stock-2", "stock-3", "ys-3", "rx",
+    ] {
+        let raw = read_receipt(&root.join("paired"), id, 0)?;
+        let serial = if id == "rx" {
+            rx_serial(&raw)?
+        } else {
+            framed_serial(&raw)?
+        };
+        ensure!(
+            serial
+                .lines()
+                .all(|l| !receipt_fragment(l, "lab", "child", "yield")),
+            "wrong child parking mode for {id}"
+        );
+        // Preserve the original count alongside a conflicting second count.
+        // A reader that finds just the canonical line will miss the conflict.
+        let corrupt = serial.replacen(
+            PAIR_SIGNALS,
+            &format!("{PAIR_SIGNALS}\n[child-spawn-parent] paired\ttrace publication 99 signals"),
+            1,
+        );
+        ensure!(paired_costs(serial, true)?.is_some());
+        ensure!(paired_costs(&corrupt, true).is_err());
+    }
+    Ok(())
+}
+
+#[test]
 #[ignore = "requires paired space-check pilots and sustained RX"]
 fn replay_pair_space() -> Result<()> {
     replay_space_pilot(

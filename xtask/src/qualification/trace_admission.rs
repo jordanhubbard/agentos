@@ -250,16 +250,22 @@ fn simulator_pilots(dir: &Path) -> Result<()> {
             let id = format!("{scale}-{n}");
             let raw = read_receipt(dir, &id, 0)?;
             let serial = framed_serial(&raw)?;
-            checked_schedule(serial, "normal")?;
             verify_idle_slot(serial, true)?;
             verify_status_receipt(serial)?;
             for (source, log) in [("[rt]", serial), ("[xtask:test]", raw.as_str())] {
                 let prefix = format!("{source} lab ");
                 ensure!(log
                     .lines()
-                    .filter(|s| s.starts_with(&prefix))
+                    .filter(|s| s.contains(&prefix))
                     .eq([format!("{prefix}kernel wcet scale {scale}")]));
             }
+            // This simulator-only image must fail ordinary admission. Check
+            // the underlying reservations separately after binding the exact
+            // lab override to both the kernel config and launcher above.
+            ensure!(verify_trace_refills(serial).is_err());
+            let marker = format!("[rt] lab kernel wcet scale {scale}\n");
+            ensure!(serial.contains(&format!("{marker}[rt] trace refills ")));
+            checked_schedule(&serial.replacen(&marker, "", 1), "normal")?;
             let (row, key) = tests::replay_diagnostic(&raw, serial)?;
             ensure!(seen.insert(key));
             let image = trace_image::parse(&raw).context("WCET launch")?;

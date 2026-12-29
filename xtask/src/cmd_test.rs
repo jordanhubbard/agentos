@@ -7493,8 +7493,8 @@ const IDLE_RECEIPT: &str = "[child-spawn-parent] PL011 idle slot verified v1";
 
 // Recognize a damaged receipt for rejection. Only a byte-for-byte
 // canonical line may establish successful verification.
-fn pl011_fragment(line: &str, first: &str, second: &str) -> bool {
-    line.split("PL011").skip(1).any(|suffix| {
+fn receipt_fragment(line: &str, anchor: &str, first: &str, second: &str) -> bool {
+    line.split(anchor).skip(1).any(|suffix| {
         let mut words = suffix.split_whitespace();
         words.next() == Some(first) && words.next().is_some_and(|s| s.starts_with(second))
     })
@@ -7504,7 +7504,8 @@ fn pl011_fragment(line: &str, first: &str, second: &str) -> bool {
 // throughout the measurement. Keep the earlier framing receipt distinct.
 fn verify_idle_slot(log: &str, fixed: bool) -> anyhow::Result<()> {
     let events = log.lines().filter(|line| {
-        pl011_fragment(line, "idle", "slot") || pl011_fragment(line, "status", "replies")
+        receipt_fragment(line, "PL011", "idle", "slot")
+            || receipt_fragment(line, "PL011", "status", "replies")
     });
     anyhow::ensure!(
         events.eq(fixed
@@ -7565,7 +7566,7 @@ fn verify_status_receipt(log: &str) -> anyhow::Result<()> {
                 && !line.contains("FAIL malformed STATUS reply residue"),
             "failed parent probe or STATUS challenge"
         );
-        if pl011_fragment(line, "status", "replies") {
+        if receipt_fragment(line, "PL011", "status", "replies") {
             anyhow::ensure!(
                 !seen && !done && line == STATUS_RECEIPT,
                 "invalid status receipt"
@@ -8200,11 +8201,13 @@ fn notification_costs(
 ) -> anyhow::Result<Option<serde_json::Value>> {
     let contiguous = ADJACENT_WINDOWS;
     anyhow::ensure!(
-        log.lines().filter(|l| *l == contiguous).count() == usize::from(adjacent)
+        log.lines()
+            .filter(|l| receipt_fragment(l, "contiguous", "65-call", "windows"))
+            .eq(adjacent.then_some(contiguous))
             && (!adjacent || paired)
             && log
                 .lines()
-                .filter(|l| l.starts_with("window-ticks"))
+                .filter(|l| l.trim_start().starts_with("window-ticks"))
                 .count()
                 == if adjacent { 100 } else { 0 },
         "wrong trace window profile"
@@ -8245,12 +8248,16 @@ fn notification_costs(
     let mut delays = drain_ticks(log, paired)?;
     anyhow::ensure!(
         log.lines()
-            .filter(|l| l.starts_with("[child-spawn-parent] paired trace publication"))
+            .filter(|l| receipt_fragment(l, "paired", "trace", "publication"))
             .eq(paired.then_some(marker))
+            && log
+                .lines()
+                .filter(|l| receipt_fragment(l, "lab", "early", "notification"))
+                .eq(early.then_some(trace_wake::LAB))
             && (early
                 || !log
                     .lines()
-                    .any(|l| l.starts_with("early-wake") || l == trace_wake::LAB)),
+                    .any(|l| l.trim_start().starts_with("early-wake"))),
         "wrong trace notification profile"
     );
     if !paired {
