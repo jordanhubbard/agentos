@@ -1249,6 +1249,40 @@ fn replay_short_call() -> Result<()> {
 }
 
 #[test]
+#[ignore = "requires fixed STATUS register, fault and dynamic RX captures"]
+fn replay_idle_call() -> Result<()> {
+    use crate::cmd_test::qualification::trace_series::boot_sections;
+    let dir = PathBuf::from(std::env::var("SCHED_WORK")?);
+    let loader = "3fa839c41ad70d118699033856fc48d722c683288e492c475e5459b0e8d7be0b";
+    let stock = "a541c5914f20b661622b4443a2a6c868948490dd7a400515780de3c8532f083b";
+    let trial = "566600785aad306858d4d9c4de09b9126f67fec69f49c7efb2e962593670edd7";
+    let corrupt = "9d9cd2da2233f2a2d599807fe69e57c1cba4b567a8c852c536b11f132a0ba9cd";
+    let fault = read_boot_log(&dir, "fault", 2)?;
+    ensure!(trace_image::parse(&fault)
+        .context("fault launch")?
+        .matches_pilot(loader, corrupt));
+    let (output, verdict) = boot_sections(&fault)?;
+    let failure = "[child-spawn-parent] FAIL unexpected fixed STATUS frame";
+    ensure!(verdict == format!("FAIL [board=qemu_virt_aarch64]: {failure}"));
+    ensure!(output
+        .lines()
+        .filter(|s| s.contains("[child-spawn-parent] FAIL"))
+        .eq([failure]));
+    ensure!(output.contains("[serial_pd] PL011 UART ready") && !output.contains("PL011 idle slot"));
+    ensure!(verified_serial(&fault).is_err());
+    replay_pinned([("stock", loader, stock), ("idlecall", loader, trial)])?;
+    let pass = read_receipt(&dir.join("paired"), "idlecall-1", 0)?;
+    let serial = verified_serial(&pass)?;
+    ensure!(verify_status_receipt(&format!("{failure}\n{serial}")).is_err());
+    replay_rx(
+        &dir,
+        "stock",
+        loader,
+        "e93534297d5caaeba274dbf2b57de90b2d1e4af945be175051cdcee0aadab460",
+    )
+}
+
+#[test]
 #[ignore = "requires shared register STATUS captures"]
 fn replay_mr_call() -> Result<()> {
     let loader = "3fa839c41ad70d118699033856fc48d722c683288e492c475e5459b0e8d7be0b";
