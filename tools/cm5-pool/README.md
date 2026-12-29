@@ -2068,3 +2068,9 @@ a strictly later map. A bare count still selects the original map.
 Run `make GUEST_OS=none qualification-cm5-native-cross-replay` to verify
 the [three cross-map runs](../../docs/qualification/dec27/cm5-cross/)
 and the wrong-map and short-tile controls offline.
+
+Local Linux MPI qualification requires procfs with
+`/proc/thread-self/children` in the current PID namespace. Run
+`make GUEST_OS=none test-cm5-cleanup` to force a timeout with six
+detached children. The local subreaper checks for remaining descendants
+after launcher exit. It cannot recover remote ranks or survive SIGKILL.

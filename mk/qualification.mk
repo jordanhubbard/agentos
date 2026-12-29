@@ -1135,7 +1135,7 @@ CM5_LAB ?= $(BUILD_TMP_DIR)/cm5-pool
 CM5_MPI ?= mpiexec.hydra
 # These local ranks need compute only. Avoid X server discovery by hwloc
 # when a remote management session supplies an unusable display.
-CM5_RUN = env -u DISPLAY -u WAYLAND_DISPLAY HWLOC_COMPONENTS=-gl /usr/bin/timeout -k 5 90 $(CM5_MPI)
+CM5_RUN = env -u DISPLAY -u WAYLAND_DISPLAY HWLOC_COMPONENTS=-gl "$(CM5_LAB)/local-run" /usr/bin/timeout -k 5 90 $(CM5_MPI)
 CM5_BIN = $(CM5_LAB)/check
 CM5_SHADER = $(CM5_LAB)/affine.spv
 CM5_RUNTIME = tools/cm5-pool/launch.c tools/cm5-pool/compute.c
@@ -1164,7 +1164,7 @@ test-cm5-affinity:
 	timeout -k 5 60 "$(CM5_LAB)/test-affinity"
 
 .PHONY: build-cm5-pool qualification-cm5-pool
-build-cm5-pool:
+build-cm5-pool: build-cm5-local-run
 	@mkdir -p "$(CM5_LAB)"
 	$(CM5_CC) -std=c11 -O2 -Wall -Wextra -Werror -fopenmp $(CM5_CFLAGS) \
 		$(CM5_SOURCES) $(CM5_LIBS) -o "$(CM5_BIN)"
@@ -1226,7 +1226,7 @@ test-cm5-mpi-output: build-cm5-pool
 
 qualification-cm5-pool: export LP_NUM_THREADS := 1
 qualification-cm5-pool: export OMP_DYNAMIC := FALSE
-qualification-cm5-pool: test-cm5-mpi-output
+qualification-cm5-pool: test-cm5-mpi-output test-cm5-cleanup
 	$(CM5_CC) -std=c11 -O2 -Wall -Wextra -Werror -fopenmp $(CM5_CFLAGS) \
 		tools/cm5-pool/pool.c $(CM5_RUNTIME) tools/cm5-pool/stencil.c $(CM5_LIBS) -o "$(CM5_BIN)-cpu"
 	@set -eu; dir="$(CM5_LAB)"; rc=0; log="$$dir/no-probe.log"; \
@@ -3442,3 +3442,16 @@ $(CM5_SIGNED_REPLAYS):
 	rc=0; timeout -k 2 15 ../run --verify unacked >error 2>&1 || rc=$$?; \
 	test "$$rc" = 1 && grep -Fq 'AOS_LINK_RESULT) == total' error || exit 1; \
 	printf '{"altered_credit_rejected":true,"missing_execution_rejected":true}\n'
+
+.PHONY: build-cm5-local-run test-cm5-cleanup
+build-cm5-local-run:
+	@mkdir -p "$(CM5_LAB)"
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror tools/cm5-pool/local_run.c -o "$(CM5_LAB)/local-run"
+
+test-cm5-cleanup: build-cm5-local-run
+	@set -eu; run="$(CM5_LAB)/local-run"; log="$(CM5_LAB)/cleanup.log"; rc=0; \
+	"$$run" /usr/bin/timeout -s KILL 3 $(CM5_MPI) -n 6 "$$run" --stall >"$$log" 2>&1 || rc=$$?; \
+	cat "$$log"; echo "timeout rc=$$rc"; case $$rc in 124|137) ;; *) exit 1;; esac; test "$$(grep -c '^detached ' "$$log")" = 6; \
+	grep -Eq '^reaped ([6-9]|[1-9][0-9]+) descendants, none remain$$' "$$log"
+	@set -eu; run="$(CM5_LAB)/local-run"; rc=0; \
+	"$$run" "$$run" --orphan || rc=$$?; test "$$rc" = 125

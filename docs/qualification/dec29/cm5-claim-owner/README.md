@@ -105,3 +105,31 @@ and full pool targets, including [invalid status](restored-bad-status.txt)
 and [retry exhaustion](restored-twice.txt). The [software run](mpi-results.jsonl)
 verified nine maps on six local ranks with 24 CPU workers. This does
 not measure performance across boards.
+
+## Follow-up on launcher cleanup
+
+[Criteria](cleanup-criteria.txt). The local Linux harness now places a
+[child subreaper](../../../../tools/cm5-pool/local_run.c) outside
+the timeout group. After launcher exit it waits briefly for normal
+exit, then kills remaining direct children and reaps them, repeating
+as orphans are adopted. It reads its own thread's children from procfs
+and never searches other jobs by process name. Unexpected survivors
+requiring termination fail a normal launch with 125.
+
+The [first cleanup trial](cleanup-first.txt) reaped 13 but Make failed
+because the assertion required 137. A direct rerun reported timeout
+status 124. The test accepts either timeout status and separately
+requires six detached children and a drained process tree. A successful
+launcher deliberately leaving a child must also fail the harness.
+Reproduce with the environment above and
+`make GUEST_OS=none test-cm5-cleanup CM5_LAB="$(mktemp -d)"`.
+
+This covers local ranks only. It requires procfs in the same PID
+namespace and a surviving supervisor. A SIGKILL of the supervisor,
+an uninterruptible kernel wait or a remote process requires separate
+operator checks. No production worker uses this helper.
+
+The [integrated run](cleanup-full.gz) reported 124, reaped 13 in
+the timeout case and one in the orphan case, and passed binding and
+pool qualification. The [host rerun](cleanup-host.gz) passed with
+657 xtask tests and 135 ignored.

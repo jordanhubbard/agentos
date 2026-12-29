@@ -1,0 +1,4 @@
+Start six local Hydra ranks. Each must start a detached child.
+Force a launcher timeout. Require all six children reaped and no
+remaining descendants. Preserve normal exit codes and fail on unexpected
+survivors. Repeat binding, pool and host tests.
