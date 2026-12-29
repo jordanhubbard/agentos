@@ -8,6 +8,12 @@ observed expired boundary. Keep the failure verdict even if a breakdown
 is absent. Replay the captures with
 `make GUEST_OS=none qualification-trace-rx-space-replay`.
 
+[In-place decisions after a single reservation](dec28/trace-pair-span/)
+met batch and combined cost limits in three paired boots. Direct
+throughput missed once and direct p99 missed twice. Keep the stock
+producer. Run `make GUEST_OS=none qualification-trace-pair-span-replay`
+to replay the measurements and exercise collector visibility.
+
 [Matching kernel budget checks to serial requests](dec28/trace-kernel-clock/)
 found long requester Call retries in 12 of 14 slow deliveries under
 the stock schedule. Eight extra requester refills reduced the observed

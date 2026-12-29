@@ -650,6 +650,20 @@ qualification-trace-rx-space-replay:
 	report=$$(cargo test $(if $(wildcard Cargo.lock),--locked) -p xtask --lib -- --exact --ignored --nocapture "$$name") || { printf '%s\n' "$$report"; exit 1; }; \
 	printf '%s\n' "$$report"; printf '%s\n' "$$report" | grep -Fqx "test $$name ... ok"
 
+.PHONY: test-trace-pair-span
+test-trace-pair-span: private span_flags = -std=c11 -O2 -Wall -Wextra -Werror -UNDEBUG -Iplatform/include -DTEST_PAIR_SPAN -include docs/qualification/dec28/trace-pair-span/span.h
+test-trace-pair-span:
+	@mkdir -p "$(BUILD_TMP_DIR)"
+	$(CC) $(span_flags) docs/qualification/dec28/trace-pair-space/check.c -o "$(BUILD_TMP_DIR)/test-pair-span"
+	timeout -k 2 15 "$(BUILD_TMP_DIR)/test-pair-span"
+	$(CC) $(span_flags) -pthread -DTEST_PAIR_SPACE tests/platform/test_log_handoff.c -o "$(BUILD_TMP_DIR)/test-span-handoff"
+	timeout -k 2 15 "$(BUILD_TMP_DIR)/test-span-handoff"
+	$(CC) $(span_flags) -Wno-unused-function -fno-strict-aliasing -pthread \
+		-DAGENTOS_TEST_HOST -DTEST_CONFIGURED_RINGS -DTEST_PAIR_SPACE \
+		-iquote kernel/agentos-root-task/include -iquote tests/platform -iquote services/log-drain \
+		tests/platform/test_log_serial.c tests/platform/log_serial_driver.c -o "$(BUILD_TMP_DIR)/test-span-drain"
+	timeout -k 2 30 "$(BUILD_TMP_DIR)/test-span-drain"
+
 .PHONY: test-trace-pair-space
 test-trace-pair-space:
 	@mkdir -p "$(BUILD_TMP_DIR)"
@@ -705,10 +719,15 @@ qualification-trace-endpoints-replay: test-trace-endpoints
 	report=$$(cargo test $(if $(wildcard Cargo.lock),--locked) -p xtask --lib -- --exact --ignored --nocapture "$$name") || { printf '%s\n' "$$report"; exit 1; }; \
 	printf '%s\n' "$$report"; printf '%s\n' "$$report" | grep -Fqx "test $$name ... ok"
 
-.PHONY: qualification-trace-pair-space-replay
+.PHONY: qualification-trace-pair-space-replay qualification-trace-pair-span-replay
+qualification-trace-pair-span-replay: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec28/trace-pair-span
+qualification-trace-pair-span-replay: test-trace-pair-span
 qualification-trace-pair-space-replay: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec28/trace-pair-space
 qualification-trace-pair-space-replay: test-trace-pair-space
-	@set -eu; name=cmd_test::qualification::trace_series::calls::budget::residency::admission::release::replay_pair_space; \
+qualification-trace-pair-span-replay: private pair_reader := replay_pair_span
+qualification-trace-pair-space-replay: private pair_reader := replay_pair_space
+qualification-trace-pair-space-replay qualification-trace-pair-span-replay:
+	@set -eu; name=cmd_test::qualification::trace_series::calls::budget::residency::admission::release::$(pair_reader); \
 	report=$$(cargo test $(if $(wildcard Cargo.lock),--locked) -p xtask --lib -- --exact --ignored --nocapture "$$name") || { printf '%s\n' "$$report"; exit 1; }; \
 	printf '%s\n' "$$report"; printf '%s\n' "$$report" | grep -Fqx "test $$name ... ok"
 

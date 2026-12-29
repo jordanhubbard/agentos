@@ -25,7 +25,20 @@ static void compare(unsigned head, unsigned free_bytes, unsigned advance) {
     if (advance == 1) a.tail = b.tail = (b.tail + 1) % AOS_LOG_DATA;
     if (advance == 2) a.tail = b.tail = head;
     if (advance == 3) a.tail = b.tail = b.head;
+#ifdef TEST_PAIR_SPAN
+    char scratch[BATCH_BYTES];
+    memcpy(scratch, line, sizeof(line));
+    memset(scratch + HEADER_BYTES, 0, DECISIONS);
+    char *out = decision_span(&a, scratch, token);
+    assert(out == (token ? (char *)a.data + token : scratch) + HEADER_BYTES);
+    for (unsigned k = 0; k < DECISIONS; ++k) {
+        out[k] = line[HEADER_BYTES + k];
+        assert(__atomic_load_n(&a.head, __ATOMIC_ACQUIRE) == b.head);
+    }
+    ok = publish_span(&a, scratch, token);
+#else
     ok = finish_pair(&a, line, token);
+#endif
     assert(ok == (aos_log_ring_append(&b, line, BATCH_BYTES) == BATCH_BYTES));
     assert(!memcmp(&a, &b, sizeof(a)));
 }
