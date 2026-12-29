@@ -3616,6 +3616,17 @@ in seL4 capability distribution, link key provisioning or board fencing.
 Restoring a full set still requires fresh signed retirement responses
 from parked boards.
 
+The [pinned gateway profile](qualification/dec29/cm5-native-lists/)
+requires v4 completion, policy synchronization and a policy selector
+before consulting the start transaction. It pins the operator and
+previously delivered signed lists independently. The coordinator
+pins its outgoing list. These checks depend on trusted issuance,
+fresh policy history and an externally enforced executable selection.
+They do not protect against a hostile Linux supervisor or credential
+rollback to a different gateway. The host still sees job data, link
+credentials and first-packet captures. The crash-enabled coordinator
+is a test executable. Board authority and DMA assumptions are unchanged.
+
 The [version 3 pool protocol](qualification/dec26/cm5-sync/) gives the
 coordinator authority to deliver an additional signed list to each
 connected worker before a map. It has no file-write authority on the

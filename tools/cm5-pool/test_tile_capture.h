@@ -163,9 +163,11 @@ static void capture_close(FILE *f, unsigned total, int dead) {
       pair(f, &end, AOS_LINK_REJECT);
       if (retire_parked()) {
         end.offset = AOS_LINK_RETIRE;
-        end.input[capture_slot] = 1;
-        pair(f, &end, AOS_LINK_REJECT);
-        end.input[capture_slot] = 0;
+        if (!pinned_gateway) {
+          end.input[capture_slot] = 1;
+          pair(f, &end, AOS_LINK_REJECT);
+          end.input[capture_slot] = 0;
+        }
         if (!retire_withdraw || capture_slot != 0)
           pair(f, &end, AOS_LINK_RETIRED);
       }

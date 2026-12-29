@@ -2602,20 +2602,33 @@ qualification-cm5-quorum-confirm-replay: private cm5_capture := cm5-quorum-confi
 qualification-cm5-quorum-confirm-replay: private cm5_verifier := native_confirm_replay
 qualification-cm5-retire-replay: private cm5_capture := cm5-retire
 qualification-cm5-retire-replay: private cm5_verifier := native_retire_replay
-.PHONY: qualification-cm5-native-transfer-replay
-qualification-cm5-native-transfer-replay: build-cm5-checkpoint
-qualification-cm5-native-transfer-replay: export CM5_CHECKPOINT_TOOL := $(abspath _build/cargo/debug/agentos-checkpoint)
+.PHONY: qualification-cm5-native-transfer-replay qualification-cm5-native-lists-replay
+qualification-cm5-native-transfer-replay qualification-cm5-native-lists-replay: build-cm5-checkpoint
+qualification-cm5-native-transfer-replay qualification-cm5-native-lists-replay: export CM5_CHECKPOINT_TOOL := $(abspath _build/cargo/debug/agentos-checkpoint)
+qualification-cm5-native-lists-replay: private cm5_capture := cm5-native-lists
+qualification-cm5-native-lists-replay: private cm5_verifier := native_lists_replay
 qualification-cm5-native-transfer-replay: private cm5_capture := cm5-native-transfer
 qualification-cm5-native-transfer-replay: private cm5_verifier := native_transfer_replay
-qualification-cm5-quorum-confirm-replay qualification-cm5-retire-replay qualification-cm5-native-transfer-replay:
+qualification-cm5-quorum-confirm-replay qualification-cm5-retire-replay qualification-cm5-native-transfer-replay qualification-cm5-native-lists-replay:
 	@set -eu; work=$$(mktemp -d); trap 'rm -rf -- "$$work"' EXIT; \
 	$(CC) -std=c11 -O2 -Wall -Wextra -Werror $(CM5_REPLAY_FLAGS) -DCM5_RANGE_PROBE -DCM5_ETHERNET -DCM5_AUTH \
 		-DCM5_NATIVE_RESTART_TEST -DCM5_STENCIL_PROBE -idirafter kernel/agentos-root-task/include \
 		tools/cm5-pool/test_native_pool.c -lcrypto -o "$$work/run"; \
-	tar -xzf docs/qualification/$(if $(filter cm5-native-transfer,$(cm5_capture)),dec29,dec28)/$(cm5_capture)/recovery.tar.gz -C "$$work"; \
+	tar -xzf docs/qualification/$(if $(filter cm5-native-%,$(cm5_capture)),dec29,dec28)/$(cm5_capture)/recovery.tar.gz -C "$$work"; \
 	CM5_TEST_LAB="$$work" timeout -k 5 180 cargo test -p xtask --lib -- --exact --ignored --nocapture \
 		cmd_test::qualification::quorum::cm5::$(cm5_verifier) >"$$work/result" 2>&1 || { cat "$$work/result"; exit 1; }; \
 	cat "$$work/result"; grep -Fq 'test result: ok. 1 passed' "$$work/result"
+
+.PHONY: build-cm5-pinned-gateway
+build-cm5-pinned-gateway:
+	@mkdir -p "$(CM5_NATIVE_OUT)"
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -DCM5_ETHERNET -DCM5_AUTH -DCM5_GATEWAY -DCM5_PINNED_V4 \
+		-idirafter kernel/agentos-root-task/include tools/cm5-pool/network.c tools/cm5-pool/checkpoint.c \
+		tools/cm5-pool/stencil.c -lssl -lcrypto -o "$(CM5_NATIVE_OUT)/gateway-pinned"
+
+.PHONY: qualification-cm5-native-lists
+qualification-cm5-native-lists:
+	$(MAKE) qualification-cm5-native-transfer CM5_NATIVE_LISTS=1
 
 .PHONY: qualification-cm5-native-transfer
 qualification-cm5-native-transfer: build-cm5-checkpoint
@@ -2950,6 +2963,16 @@ qualification-cm5-native-pool:
 	$(MAKE) build BOARD=qemu_virt_aarch64 GUEST_OS=none CHILD_SPAWN_TEST=$(if $(CM5_ETHERNET),14,13) BUILD_DIR="$(CM5_NATIVE_BOARD)"
 	$(MAKE) test-cm5-native-pool
 
+ifeq ($(CM5_NATIVE_LISTS),1)
+.PHONY: cm5-test-coordinator-cut
+cm5-test-coordinator-cut: build-cm5-pinned-gateway
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -DCM5_ETHERNET -DCM5_AUTH -DCM5_GATEWAY -DCM5_PINNED_V4 \
+		-DCM5_TEST_COORDINATOR_CUT -idirafter kernel/agentos-root-task/include tools/cm5-pool/network.c \
+		tools/cm5-pool/checkpoint.c tools/cm5-pool/stencil.c -lssl -lcrypto -o "$(CM5_NATIVE_OUT)/coordinator-cut"
+	@set -eu; cd "$(CM5_NATIVE_OUT)"; pin=$$(sha256sum gateway-pinned); \
+		for i in 0 1 2 3 4 5; do printf '%s\n' "$${pin%% *}"; done >pinned-workers
+test-cm5-native-pool: cm5-test-coordinator-cut
+endif
 test-cm5-native-pool:
 	@mkdir -p "$(CM5_NATIVE_OUT)"
 	$(CC) -std=c11 -O2 -Wall -Wextra -Werror $(if $(CM5_ETHERNET),-DCM5_ETHERNET) $(if $(CM5_AUTH),-DCM5_AUTH) -idirafter kernel/agentos-root-task/include -DCM5_GATEWAY $(cm5_restart_flags) \
@@ -2987,6 +3010,13 @@ test-cm5-native-pool:
 		  openssl ca -config ca.cnf -gencrl -out list.pem; \
 		  openssl crl -in list.pem -outform DER -out live.der; \
 		  openssl crl -in live.der -inform DER -noout -verify -CAfile ca.pem -crlnumber -nextupdate; \
+		  if test "$(CM5_NATIVE_LISTS)" = 1; then \
+		    for number in 2 3 4; do \
+		      openssl ca -config ca.cnf -gencrl -out next.pem; \
+		      openssl crl -in next.pem -outform DER -out "$$number.der"; \
+		      openssl crl -in "$$number.der" -inform DER -noout -verify -CAfile ca.pem -crlnumber -nextupdate; \
+		    done; \
+		  fi; \
 		  if test -n "$(filter finish-denied confirm-denied dispatch-denied,$(cm5_native_modes))$(filter 1,$(CM5_RETIRE_WITHDRAW))"; then \
 		    openssl ca -config ca.cnf -revoke coordinator/cert.pem; \
 		    openssl ca -config ca.cnf -gencrl -out withdrawn.pem; \
@@ -2995,7 +3025,7 @@ test-cm5-native-pool:
 		  fi; \
 		); export CM5_CRL="$$keys/live.der"; \
 	fi; \
-	sha256sum gateway run $(if $(cm5_limit_flags),limit-coordinator worker-pins) "$(CM5_NATIVE_BOARD)/loader.elf" "$(CM5_NATIVE_BOARD)/agentos.img" >images.sha256; \
+	sha256sum gateway run $(if $(filter 1,$(CM5_NATIVE_LISTS)),gateway-pinned coordinator-cut pinned-workers) $(if $(cm5_limit_flags),limit-coordinator worker-pins) "$(CM5_NATIVE_BOARD)/loader.elf" "$(CM5_NATIVE_BOARD)/agentos.img" >images.sha256; \
 	if test -n "$(CM5_NATIVE_QUORUM)"; then \
 		test -n "$(CM5_AUTH)"; export CM5_KEYS="$$keys" CM5_TEST_LAB="$$PWD" CM5_TEST_BOARD="$(CM5_NATIVE_BOARD)"; \
 		export CM5_TEST_CTL=$$(command -v etcdctl); \
