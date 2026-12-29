@@ -29,7 +29,18 @@ static int loss, unacked, requests, padding, wrong, child_fault, stalled;
 static const char *response_fault;
 static int silent_replay;
 static int finish_probe, withdraw, confirm;
+static int stop_end, stop_ack, archive_end;
+static const char *pause_marker(void) {
+  return stop_end ? "gateway paused after signing END"
+       : stop_ack ? "gateway paused after board completion"
+                  : "gateway paused before finish after map 6";
+}
 static int retire_withdraw, dispatch_withdraw, dispatch_expired;
+static int signed_retire;
+static const char *retire_marker(void) {
+  return signed_retire ? "gateway paused after signing RETIRE"
+                       : "gateway paused before retirement";
+}
 static int pause_dispatch(void) { return dispatch_withdraw || dispatch_expired; }
 static int retire_parked(void) {
 #if defined(CM5_NATIVE_RESTART_TEST) && !defined(CM5_ARCHIVE_PRE_RETIRE)
@@ -128,6 +139,11 @@ static pid_t start(const char *log, char *const args[], int slot) {
     if (slot >= 0 && setenv("CM5_BOARD", sock[slot], 1))
       _exit(125);
     // Only the worker under test reads the replaceable operator list.
+    unsetenv("CM5_STOP_END");
+    unsetenv("CM5_STOP_ACK");
+    if (!slot && (stop_end || stop_ack) &&
+        setenv(stop_end ? "CM5_STOP_END" : "CM5_STOP_ACK", "1", 1))
+      _exit(125);
     if (pause_dispatch() && slot == 2 &&
         ((dispatch_withdraw && setenv("CM5_CRL", "local.der", 1)) ||
          setenv("CM5_PAUSE_SIGNED", "1", 1)))
@@ -511,11 +527,21 @@ static void verify(void) {
     snprintf(serial, sizeof(serial), "board-%u.log", i);
     TEST(matches(serial, "agentOS boot complete") == 1);
     TEST(matches(serial, AOS_LINK_READY) == 1);
-    int denied = withdraw && !i;
+    int denied = withdraw && !i && !stop_ack && !archive_end;
     if (finish_probe) {
-      TEST(matches(log, "gateway paused before finish after map 6") == !i);
-      TEST(matches(log, "revocation policy denied before finish") ==
-           (unsigned)denied);
+      const char *reason = stop_ack || archive_end
+          ? "revocation policy denied before send"
+          : stop_end ? "revocation policy denied before terminal dispatch"
+                     : "revocation policy denied before finish";
+      TEST(matches(log, pause_marker()) == !i);
+      TEST(matches(log, "revocation policy denied before ") ==
+           (unsigned)(withdraw && !i));
+      if (withdraw && !i) {
+        char suffix[160];
+        int n = snprintf(suffix, sizeof(suffix), "%s\n%s\n", pause_marker(), reason);
+        TEST(n > 0 && (size_t)n < sizeof(suffix));
+        require_terminal(log, suffix);
+      }
     }
 #ifdef CM5_RANGE_PROBE
     unsigned attempted = parked && retire_parked();
@@ -525,8 +551,12 @@ static void verify(void) {
     TEST(matches(serial, AOS_LINK_DENIED) == (parked ? 3u + dirty : 4u));
     TEST(matches(serial, "CM5_PARK_RETIRED") == retired);
     TEST(matches(log, "dirty retirement denied") == dirty);
-    TEST(matches(log, "gateway paused before retirement") == revoked);
-    TEST(matches(log, "revocation policy denied before retirement") == revoked);
+    TEST(matches(log, retire_marker()) == revoked);
+    TEST(matches(log, signed_retire ? "revocation policy denied before terminal dispatch"
+                                    : "revocation policy denied before retirement") == revoked);
+    if (revoked && signed_retire)
+      require_terminal(log, "gateway paused after signing RETIRE\n"
+                            "revocation policy denied before terminal dispatch\n");
     TEST(matches(log, "parked session retired") == retired);
     TEST(matches(log, "overlap denied") == (unsigned)(!padding && !parked));
     TEST(matches(log, "tile padding denied") == (unsigned)padding);
@@ -733,8 +763,12 @@ static long long monotonic_ms(void) {
 }
 static void select_case(const char *name) {
 #ifdef CM5_AUTH
-  confirm = !strcmp(name, "confirm-denied") || !strcmp(name, "confirm-current");
-  withdraw = !strcmp(name, "finish-denied") || !strcmp(name, "confirm-denied");
+  stop_end = !strcmp(name, "confirm-end") || !strcmp(name, "confirm-end-denied");
+  stop_ack = !strcmp(name, "confirm-ack") || !strcmp(name, "confirm-ack-denied");
+  confirm = stop_end || stop_ack || !strcmp(name, "confirm-denied") ||
+            !strcmp(name, "confirm-current");
+  withdraw = !strcmp(name, "finish-denied") || !strcmp(name, "confirm-denied") ||
+             !strcmp(name, "confirm-end-denied") || !strcmp(name, "confirm-ack-denied");
   finish_probe = confirm || withdraw || !strcmp(name, "finish-current");
   unacked = !strcmp(name, "unacked");
   dispatch_withdraw = !strcmp(name, "dispatch-denied");
@@ -988,6 +1022,8 @@ int main(int argc, char **argv) {
   pinned_gateway = getenv("CM5_TEST_PINNED") != NULL;
   TEST(!pinned_gateway || confirm);
   retire_withdraw = getenv("CM5_TEST_RETIRE_WITHDRAW") != NULL;
+  signed_retire = retire_withdraw && !strcmp(getenv("CM5_TEST_RETIRE_WITHDRAW"), "signed");
+  TEST(!retire_withdraw || signed_retire || !strcmp(getenv("CM5_TEST_RETIRE_WITHDRAW"), "1"));
   TEST(!retire_withdraw || confirm);
   const char *map = getenv("CM5_RESTART_MAP");
   if (map) {
@@ -1023,6 +1059,14 @@ int main(int argc, char **argv) {
   }
 #endif
 #ifdef CM5_RANGE_PROBE
+  if (argc == 2 && !strcmp(argv[1], "--verify-before-end")) {
+    // This archived gateway sent END despite withdrawal. Require both
+    // signed frames and the subsequent refusal at TLS send.
+    archive_end = 1;
+    select_case("confirm-end-denied");
+    verify();
+    return 0;
+  }
   if (argc == 2 && !strcmp(argv[1], "--verify-before-value")) {
     verify_before_value();
     return 0;
@@ -1424,7 +1468,7 @@ int main(int argc, char **argv) {
     TEST(confirm && prefix_for(0) == AOS_LINK_MAPS);
     TEST(waitpid(worker[0], &status, WUNTRACED) == worker[0] &&
          WIFSTOPPED(status) && WSTOPSIG(status) == SIGSTOP);
-    TEST(matches("worker-0.log", "gateway paused before retirement") == 1 &&
+    TEST(matches("worker-0.log", retire_marker()) == 1 &&
          matches("worker-0.log", "parked finish denied") == 1 &&
          matches("root.log", "\"verified\":true") == AOS_LINK_MAPS &&
          !matches("root.log", "finish_confirmed") &&
@@ -1439,7 +1483,7 @@ int main(int argc, char **argv) {
     int status;
     TEST(waitpid(worker[0], &status, WUNTRACED) == worker[0] &&
          WIFSTOPPED(status) && WSTOPSIG(status) == SIGSTOP);
-    TEST(matches("worker-0.log", "gateway paused before finish after map 6") == 1);
+    TEST(matches("worker-0.log", pause_marker()) == 1);
     if (confirm)
       TEST(matches("root.log", "\"verified\":true") == AOS_LINK_MAPS &&
            !matches("root.log", "finish_confirmed") &&

@@ -3582,6 +3582,16 @@ cover the gap on CPU and software Vulkan. A failed session check
 attempts the same shutdown. A peer leaves the shutdown list before
 its TLS handle is freed, including between individual finish messages.
 One peer may already have finished when another is denied.
+The native Ethernet gateway [refreshes authority after signing](qualification/dec29/cm5-terminal/)
+before writing END or RETIRE on the private QEMU stream. It keeps
+the original deadline. This check relies on the host's policy files,
+clock, gateway and socket routing. A policy change between the check
+and the write cannot recall a command. The TLS send path can deny
+confirmation even when the board has already finished. Preserve the
+unconfirmed slot until the launcher establishes teardown independently.
+The test-only malformed frames have no dispatch authority and rely on
+the board rejecting them.
+
 The [mixed fleet restart lab](qualification/dec29/cm5-fleet-restart/)
 trusts the local supervisor to kill and reap disposable QEMU processes,
 the issuer to provision fresh epochs only after fencing, and the same

@@ -1,0 +1,1 @@
+Stop slot zero after signing END and separately after board completion. Withdraw its coordinator locally. Expect no END for the former, one signed END exchange for the latter, no slot-zero confirmation for either. All six maps verified and remaining five confirmed. Unchanged grants must confirm all six. Keep earlier probes and original deadlines.
