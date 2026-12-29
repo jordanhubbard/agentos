@@ -126,7 +126,9 @@ qualification-trace-call-series-replay: private TRACE_CALL_SERIES := $(CURDIR)/d
 qualification-trace-call-series-replay: private TRACE_BUDGET := call
 qualification-trace-span-call-series-replay: private TRACE_BUDGET := span-call
 qualification-trace-span-call-series-replay: private TRACE_CALL_SERIES := $(CURDIR)/docs/qualification/dec28/trace-span-call-series/series
-qualification-trace-call-series-replay qualification-trace-span-call-series-replay:
+.PHONY: qualification-trace-bounded-replay
+qualification-trace-bounded-replay: private TRACE_CALL_SERIES := $(CURDIR)/docs/qualification/dec29/trace-bounded/series
+qualification-trace-call-series-replay qualification-trace-span-call-series-replay qualification-trace-bounded-replay:
 	@set -eu; src="$(TRACE_CALL_SERIES)"; tmp=$$(mktemp -d); trap 'rm -rf -- "$$tmp"' EXIT; \
 	for n in $$(seq 1 30); do \
 		cp "$$src/$$n.rc" "$$tmp/"; \
@@ -139,13 +141,27 @@ qualification-trace-call-series-replay qualification-trace-span-call-series-repl
 	for report in authority summaries images before-publication post-return ipc-ceiling costs; do \
 		cmp "$$src/$$report.json" "$$run/$$report.json"; \
 	done; \
-	cmp "docs/qualification/dec28/trace-words/$(TRACE_BUDGET).json" "$$run/direct-budget.json"; \
-	cmp "docs/qualification/dec28/trace-collector-refills/$(TRACE_BUDGET).json" "$$run/minimum-generations.json"; \
+	if test "$@" = qualification-trace-bounded-replay; then \
+		for report in direct-budget minimum-generations delivery recurrence tails order; do \
+			cmp "$$src/$$report.json" "$$run/$$report.json"; \
+		done; \
+	else \
+		cmp "docs/qualification/dec28/trace-words/$(TRACE_BUDGET).json" "$$run/direct-budget.json"; \
+		cmp "docs/qualification/dec28/trace-collector-refills/$(TRACE_BUDGET).json" "$$run/minimum-generations.json"; \
+	fi; \
 	sed 's/^  "replay": false,/  "replay": true,/' "$$src/timings.json" >"$$tmp/expected"; \
 	cmp "$$tmp/expected" "$$run/timings.json"; \
 	sed '/^  "elapsed_ms":/d' "$$src/result.json" >"$$tmp/result"; \
 	sed '/^  "elapsed_ms":/d' "$$run/result.json" | cmp "$$tmp/result" -; \
-	echo 'Matched 30 archived boots including the M3 cost failure'
+	echo 'Matched 30 archived boots including the M3 cost failure'; \
+	if test "$@" = qualification-trace-bounded-replay; then \
+		sed 's/^total=2$$/total=3/' "$$tmp/1.log" >"$$tmp/altered"; \
+		mv "$$tmp/altered" "$$tmp/1.log"; \
+		rc=0; AOS_TRACE_REPLAY="$$tmp" AOS_TRACE_PAIRED=1 timeout -k 5 300 cargo xtask qualify trace-series >"$$tmp/challenge.log" 2>&1 || rc=$$?; \
+		cat "$$tmp/challenge.log"; test "$$rc" = 1; \
+		grep -Fxq 'Error: unverified child authority or pressure, see authority.json' "$$tmp/challenge.log"; \
+		echo 'Rejected altered endowment count before cost assessment'; \
+	fi
 
 .PHONY: qualification-cluster-claim-revision
 qualification-cluster-claim-revision:

@@ -1,5 +1,12 @@
 # Serial IPC under pool exhaustion
 
+The [30-boot bounded wait campaign](dec29/trace-bounded/) passed all
+protocol checks. Seven boots met all cost limits. With measured IPC
+and batch times held fixed, removing direct post-return work would
+recover no additional complete boots. Run
+`make GUEST_OS=none qualification-trace-bounded-replay` to reproduce
+the cost failure and challenge the endowment count on a scratch copy.
+
 [Bounded waits with a fresh child context](dec29/serial-child/) cover
 the ordinary serial parent and a deliberately silent generation 50.
 The parent reaped the silent child in 2.003 guest seconds after the
