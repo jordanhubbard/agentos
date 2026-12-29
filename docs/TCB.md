@@ -3897,6 +3897,13 @@ trusted memory isolation and cannot withstand a device able to write
 parent memory. Captured keys are public. Private seeds may remain in
 trusted buffers until process or board destruction. Never expose the
 bootstrap UART or restore a snapshot containing used key material.
+The authenticated Ethernet lab launcher checks all six bootstrap
+requests and four startup charges per board before generating link
+keys. A [probe refusal](qualification/dec28/cm5-budget-refusal/) stops
+the cohort. This relies on trusted local serial logs. Provisioning after
+that check is sequential and can still fail partway through. Destroy
+the entire cohort and its temporary keys on failure. The check does
+not cover previously issued coordinator grants or TLS credentials.
 No provisioning or revocation protocol for physical machines is implied.
 
 In the [PL011 pressure test](qualification/dec25/trace-status-reply/README.md)

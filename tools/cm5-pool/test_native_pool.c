@@ -232,6 +232,28 @@ static void verify_credit(unsigned credit[AOS_LINK_MAPS][N], unsigned maps) {
 #ifdef CM5_ETHERNET
 #include "test_tile_capture.h"
 #endif
+#if defined(CM5_CHECK_BUDGET) && defined(CM5_AUTH)
+static int startup_refusal;
+
+static void verify_startup_refusal(void) {
+  TEST(access("root.log", F_OK) == -1 && errno == ENOENT);
+  for (unsigned i = 0; i < N; ++i) {
+    char name[64];
+    snprintf(name, sizeof(name), "public-%u.bin", i);
+    TEST(access(name, F_OK) == -1 && errno == ENOENT);
+    snprintf(name, sizeof(name), "worker-%u.log", i);
+    TEST(access(name, F_OK) == -1 && errno == ENOENT);
+    snprintf(name, sizeof(name), "board-%u.log", i);
+    TEST(!matches(name, AOS_LINK_READY) && !matches(name, AOS_LINK_RESULT));
+    TEST(matches(name, "CM5_BOOTSTRAP") == (i != 2));
+    TEST(matches(name, "[child-spawn-parent] FAIL") == (i == 2));
+    verify_tile_budget(name, 0, 0, i == 2, 1);
+    if (i == 2) require_terminal(name, BUDGET_FAILURE "\n");
+    FILE *wire = capture_stream(i);
+    TEST(fgetc(wire) == EOF && feof(wire) && !ferror(wire) && !fclose(wire));
+  }
+}
+#endif
 static void build_reference(void) {
   for (unsigned i = 0; i < AOS_LINK_POINTS; i++)
     reference[0][i] = (i * 73 + i / 11) % 251;
@@ -410,6 +432,12 @@ static void uart_result(FILE *f, const char *expected) {
 #endif
 
 static void verify(void) {
+#if defined(CM5_CHECK_BUDGET) && defined(CM5_AUTH)
+  if (startup_refusal) {
+    verify_startup_refusal();
+    return;
+  }
+#endif
   build_reference();
   unsigned seen[AOS_LINK_MAPS][TILES] = {0}, retries = 0;
   if (restored) {
@@ -632,7 +660,8 @@ static void verify(void) {
       TEST((maps[j] != 0) == (j >= prior_maps && (!dead || j < 4)));
     TEST(matches(serial, AOS_LINK_RESULT) == total);
 #ifdef CM5_CHECK_BUDGET
-    verify_tile_budget(serial, total, failed);
+    verify_tile_budget(serial, total, failed, failed && response_fault &&
+                       !strcmp(response_fault, BUDGET_FAILURE), 0);
 #endif
     snprintf(done, sizeof(done), AOS_LINK_DONE "%u", total);
     unsigned finished = !(dead || requests || parked || denied);
@@ -689,12 +718,19 @@ static void select_case(const char *name) {
       {"pattern0", "[child-spawn-parent] FAIL probe1-pattern"},
       {"pattern1", "[child-spawn-parent] FAIL probe1-pattern"},
       {"stale", "[child-spawn-parent] FAIL generation"},
+#ifdef CM5_CHECK_BUDGET
+      {"excess", BUDGET_FAILURE},
+      {"startup", BUDGET_FAILURE},
+#endif
   };
   response_fault = NULL;
   for (size_t i = 0; i < sizeof(faults) / sizeof(faults[0]); ++i)
     if (!strcmp(name, faults[i].name))
       response_fault = faults[i].reason;
   child_fault = response_fault || stalled || !strcmp(name, "child");
+#ifdef CM5_CHECK_BUDGET
+  startup_refusal = !strcmp(name, "startup");
+#endif
 #endif
 #endif
 #ifndef CM5_ETHERNET
@@ -1131,6 +1167,9 @@ int main(int argc, char **argv) {
                  NULL};
     board[i] = start(log, q, -1);
   }
+#if defined(CM5_ETHERNET) && defined(CM5_AUTH)
+  unsigned refused = 0;
+#endif
   for (int i = 0; i < N; i++) {
     for (int j = 0; j < 1000 && access(sock[i], F_OK); j++)
       usleep(10000);
@@ -1139,10 +1178,12 @@ int main(int argc, char **argv) {
     char serial[64];
     snprintf(serial, sizeof(serial), "board-%d.log", i);
 #ifdef CM5_AUTH
-    for (int j = 0; j < 3000 && !matches(serial, "CM5_BOOTSTRAP"); j++)
+    for (int j = 0; j < 3000 && !matches(serial, "CM5_BOOTSTRAP") &&
+                    !matches(serial, "[child-spawn-parent] FAIL"); j++)
       usleep(10000);
-    TEST(matches(serial, "CM5_BOOTSTRAP") == 1);
-    provision(i, serial, prefix_for(i), worker_grants != NULL);
+    if (matches(serial, "CM5_BOOTSTRAP") != 1 ||
+        matches(serial, "[child-spawn-parent] FAIL"))
+      refused |= 1u << i;
 #else
     for (int j = 0; j < 3000 && !matches(serial, AOS_LINK_READY); j++)
       usleep(10000);
@@ -1150,6 +1191,33 @@ int main(int argc, char **argv) {
 #endif
 #endif
   }
+#if defined(CM5_ETHERNET) && defined(CM5_AUTH)
+  if (refused) {
+    for (int i = 0; i < N; ++i) stop(board + i);
+#ifdef CM5_CHECK_BUDGET
+    TEST(startup_refusal && refused == (1u << 2));
+    verify_startup_refusal();
+    puts("{\"case\":\"startup\",\"boards\":6,\"keys_issued\":0,\"tiles\":0,\"passed\":true}");
+    return 0;
+#else
+    TEST(!refused);
+#endif
+  }
+#ifdef CM5_CHECK_BUDGET
+  TEST(!startup_refusal);
+  for (int i = 0; i < N; ++i) {
+    char serial[64];
+    snprintf(serial, sizeof(serial), "board-%d.log", i);
+    verify_tile_budget(serial, 0, 0, 0, 1);
+  }
+#endif
+  /* Finish every startup probe before generating even the first board key. */
+  for (int i = 0; i < N; ++i) {
+    char serial[64];
+    snprintf(serial, sizeof(serial), "board-%d.log", i);
+    provision(i, serial, prefix_for(i), worker_grants != NULL);
+  }
+#endif
   if (!grant)
     coordinator(NULL);
   for (int i = 0; i < N; i++) {

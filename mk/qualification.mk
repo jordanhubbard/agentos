@@ -2268,13 +2268,19 @@ qualification-cm5-tile-retry: private override cm5_fault_patch := cm5-tile-reply
 qualification-cm5-tile-retry: private override cm5_fault_case := child
 qualification-cm5-tile-timeout: private override cm5_fault_patch := cm5-child-deadline/silent.patch
 qualification-cm5-tile-timeout: private override cm5_fault_case := stalled
+.PHONY: qualification-cm5-tile-startup
+qualification-cm5-tile-startup: private override cm5_fault_patch := cm5-budget-refusal/startup.patch
+qualification-cm5-tile-startup: private override cm5_fault_case := startup
+.PHONY: qualification-cm5-tile-excess
+qualification-cm5-tile-excess: private override cm5_fault_patch := cm5-budget-refusal/excess.patch
+qualification-cm5-tile-excess: private override cm5_fault_case := excess
 cm5_response_faults := early address pattern0 pattern1 stale
 cm5_response_tests := $(addprefix qualification-cm5-tile-,$(cm5_response_faults))
 .PHONY: qualification-cm5-tile-responses $(cm5_response_tests)
 qualification-cm5-tile-responses: $(cm5_response_tests)
 $(cm5_response_tests): private override cm5_fault_case = $(patsubst qualification-cm5-tile-%,%,$@)
 $(cm5_response_tests): private override cm5_fault_patch = cm5-response-revoke/$(cm5_fault_case).patch
-qualification-cm5-tile-retry qualification-cm5-tile-timeout $(cm5_response_tests): test-cm5-link-ranges
+qualification-cm5-tile-retry qualification-cm5-tile-timeout qualification-cm5-tile-excess qualification-cm5-tile-startup $(cm5_response_tests): test-cm5-link-ranges
 	@$(cm5_private_tree); \
 	timeout -k 15 300 $(MAKE) build BOARD=qemu_virt_aarch64 GUEST_OS=none CHILD_SPAWN_TEST=14 CM5_AUTH=1 BUILD_DIR="$$out/control"; \
 	git apply docs/qualification/dec28/$(cm5_fault_patch); \
@@ -2828,6 +2834,37 @@ qualification-cm5-tile-responses-replay:
 		cp original board-2.log; cp packet link-2.pcap; \
 		timeout -k 2 15 ../../run --verify "$$mode"; \
 	done
+
+.PHONY: qualification-cm5-tile-excess-replay
+qualification-cm5-tile-excess-replay:
+	@set -eu; work=$$(mktemp -d); trap 'rm -rf -- "$$work"' EXIT; \
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -DCM5_RANGE_PROBE -DCM5_ETHERNET -DCM5_AUTH \
+		-DCM5_CHECK_BUDGET -idirafter platform/include -idirafter kernel/agentos-root-task/include \
+		tools/cm5-pool/test_native_pool.c -lcrypto -o "$$work/run"; \
+	tar -xzf docs/qualification/dec28/cm5-budget-refusal/links.tar.gz -C "$$work"; \
+	cd "$$work"; (cd normal && timeout -k 2 15 ../run --verify normal); \
+	(cd partial; rc=0; timeout -k 2 15 ../run --verify startup 2>error || rc=$$?; \
+		test "$$rc" = 1; grep -F 'access(name' error); \
+	(cd startup; timeout -k 2 15 ../run --verify startup; \
+		cp ../normal/public-0.bin public-0.bin; rc=0; \
+		timeout -k 2 15 ../run --verify startup 2>error || rc=$$?; \
+		test "$$rc" = 1; grep -F 'access(name' error; rm public-0.bin; \
+		printf x >>link-5.pcap; rc=0; timeout -k 2 15 ../run --verify startup 2>error || rc=$$?; \
+		test "$$rc" = 1; grep -F 'fgetc(wire)' error); \
+	cd excess; timeout -k 2 15 ../run --verify excess; cp board-2.log original; \
+	last=$$(grep '^tile-sc ' original | tail -1 | cut -d' ' -f2); \
+	for change in below earlier reason revoke; do \
+		case "$$change" in \
+			below) edit="s/^tile-sc $$last [0-9]* /tile-sc $$last 1 /"; check='charged >';; \
+			earlier) edit='s/^tile-sc 1 .*/tile-sc 1 100000 12500000/'; check='charged <=';; \
+			reason) edit='s/FAIL tile CPU allowance/FAIL tile RAM allowance/'; check='!memcmp(buf, suffix';; \
+			revoke) edit='/^CM5_FAILED_TILE_REVOKED/d'; check='CM5_FAILED_TILE_REVOKED';; \
+		esac; \
+		sed "$$edit" original >board-2.log; rc=0; \
+		timeout -k 2 15 ../run --verify excess 2>error || rc=$$?; test "$$rc" = 1; \
+		grep -F "$$check" error; \
+	done; \
+	cp original board-2.log; timeout -k 2 15 ../run --verify excess
 
 .PHONY: qualification-cm5-native-budget-replay
 qualification-cm5-native-budget-replay:

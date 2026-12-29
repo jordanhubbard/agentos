@@ -3,6 +3,7 @@
 #pragma once
 #include "contracts/compute_tile.h"
 #include <inttypes.h>
+#define BUDGET_FAILURE "[child-spawn-parent] FAIL tile CPU allowance"
 
 static uint64_t charge_number(char **p, char delimiter) {
   char *end;
@@ -15,7 +16,7 @@ static uint64_t charge_number(char **p, char delimiter) {
 }
 
 static void verify_tile_budget(const char *serial, unsigned results,
-                               unsigned failed) {
+                               unsigned failed, int expect_excess, int startup) {
   FILE *f = fopen(serial, "r");
   TEST(f);
   char *line = NULL;
@@ -38,7 +39,12 @@ static void verify_tile_budget(const char *serial, unsigned results,
       TEST(us && us <= (ticks - elapsed) * 2 / 125);
       charged += us;
       elapsed = ticks;
-      TEST(charged <= AOS_CHILD_REUSE_BUDGET_US + elapsed / 6250);
+      /* Only the injected fault may cross the cap, exactly on the
+       * terminal failed generation after the last credited result. */
+      if (expect_excess && generations == (startup ? 1 : AOS_TILE_PROBES + results + 1))
+        TEST(charged > AOS_CHILD_REUSE_BUDGET_US + elapsed / 6250);
+      else
+        TEST(charged <= AOS_CHILD_REUSE_BUDGET_US + elapsed / 6250);
     } else if (!strcmp(line, AOS_LINK_READY "\n")) {
       TEST(!ready && generations == AOS_TILE_PROBES);
       ready = 1;
@@ -52,6 +58,6 @@ static void verify_tile_budget(const char *serial, unsigned results,
   }
   free(line);
   TEST(!ferror(f) && feof(f) && !fclose(f));
-  TEST(ready && completed == results && rejected == failed);
-  TEST(generations == AOS_TILE_PROBES + results + failed);
+  TEST(ready == !startup && completed == results && rejected == failed);
+  TEST(generations == (startup && expect_excess ? 1 : AOS_TILE_PROBES + results + failed));
 }
