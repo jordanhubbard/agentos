@@ -126,6 +126,16 @@ mod linux {
         Ok(tiles)
     }
     fn export(profile: Profile, src: &Path, job: &str) -> Result<Vec<u8>> {
+        snapshot(profile, src, job, None)
+    }
+    // A separately authorized recovery request may sync the exact descriptors
+    // read under the directory lock. Normal export keeps one file open at a time.
+    fn snapshot(
+        profile: Profile,
+        src: &Path,
+        job: &str,
+        sync_pin: Option<&str>,
+    ) -> Result<Vec<u8>> {
         let lock = private(src, true)?;
         lock.try_lock().context("checkpoint busy")?;
         let mut data = Vec::with_capacity(profile.max());
@@ -144,12 +154,16 @@ mod linux {
         let selected: Vec<_> = (0..profile.count())
             .filter(|&i| data[8 + i / 8] & (1 << (i % 8)) != 0)
             .collect();
+        let mut files = Vec::new();
         let mut append = |name: &str, size: usize| -> Result<()> {
             let f = private(&src.join(name), false)?;
             ensure!(
-                f.take(size as u64 + 1).read_to_end(&mut data)? == size,
+                (&f).take(size as u64 + 1).read_to_end(&mut data)? == size,
                 "invalid file size"
             );
+            if sync_pin.is_some() {
+                files.push(f);
+            }
             Ok(())
         };
         append(profile.roster, ROSTER)?;
@@ -157,6 +171,15 @@ mod linux {
             append(&profile.tile(i), profile.size(i))?;
         }
         validate(profile, &data, job)?;
+        if let Some(pin) = sync_pin {
+            ensure!(hash(&data) == pin, "digest mismatch");
+            let parent = private(src.parent().context("missing parent")?, true)?;
+            for file in files {
+                file.sync_all()?;
+            }
+            lock.sync_all()?;
+            parent.sync_all()?;
+        }
         Ok(data)
     }
     fn import(profile: Profile, dst: &Path, job: &str, pin: &str, input: impl Read) -> Result<()> {
@@ -248,7 +271,7 @@ mod linux {
             [op, job, pin, path] if op == "import" => {
                 import(profile, Path::new(path), job, pin, io::stdin().lock())
             }
-            [op, job, pin, path] if op == "receive" => {
+            [op, job, pin, path] if op == "receive" || op == "sync" => {
                 // Only the forced command supplies arguments. Never parse a remote
                 // path, shell fragment or digest from SSH_ORIGINAL_COMMAND.
                 ensure!(
@@ -257,11 +280,16 @@ mod linux {
                     "restricted checkpoint receiver"
                 );
                 let receipt = match std::env::var("SSH_ORIGINAL_COMMAND").as_deref() {
-                    Ok("cm5-import-v1") => {
+                    Ok("cm5-sync-v1") if op == "sync" => {
+                        ensure!(io::stdin().lock().read(&mut [0])? == 0, "unexpected sync input");
+                        ensure!(snapshot(profile, Path::new(path), job, Some(pin)).is_ok(), "checkpoint sync unconfirmed");
+                        "cm5-synced-v1"
+                    }
+                    Ok("cm5-import-v1") if op == "receive" => {
                         import(profile, Path::new(path), job, pin, io::stdin().lock())?;
                         "cm5-stored-v1"
                     }
-                    Ok("cm5-verify-v1") => {
+                    Ok("cm5-verify-v1") if op == "receive" => {
                         verify(profile, Path::new(path), job, pin, io::stdin().lock())?;
                         "cm5-verified-v1"
                     }
@@ -272,7 +300,7 @@ mod linux {
                 out.flush()?;
                 Ok(())
             }
-            _ => anyhow::bail!("usage: agentos-checkpoint [--v4|--native-v4] export JOB SOURCE >stream\n       agentos-checkpoint [--v4|--native-v4] import JOB SHA256 NEW_DIR <stream\n       agentos-checkpoint [--v4|--native-v4] receive JOB SHA256 ABSOLUTE_NEW_DIR (SSH forced command)"),
+            _ => anyhow::bail!("usage: agentos-checkpoint [--v4|--native-v4] export JOB SOURCE >stream\n       agentos-checkpoint [--v4|--native-v4] import JOB SHA256 NEW_DIR <stream\n       agentos-checkpoint [--v4|--native-v4] receive|sync JOB SHA256 ABSOLUTE_DIR (SSH forced command)"),
         }
     }
 
@@ -362,12 +390,17 @@ mod linux {
                 import(profile, &path, &job, &hash(&data), &data[..])?;
                 assert_eq!(export(profile, &path, &job)?, data);
                 let check = || verify(profile, &path, &job, &hash(&data), io::empty());
+                let sync = || snapshot(profile, &path, &job, Some(&hash(&data)));
+                assert_eq!(sync()?, data);
+                assert!(snapshot(profile, &path, &job, Some(&hash(b"wrong"))).is_err());
+                assert!(snapshot(other, &path, &job, Some(&hash(&data))).is_err());
                 check()?;
                 assert!(verify(profile, &path, &job, &hash(&data), &[1][..]).is_err());
                 assert!(verify(profile, &path, &job, &hash(b"wrong"), io::empty()).is_err());
                 assert!(verify(other, &path, &job, &hash(&data), io::empty()).is_err());
                 let lock = private(&path, true)?;
                 lock.try_lock()?;
+                assert!(sync().is_err());
                 assert!(check().is_err());
                 drop(lock);
                 check()?;

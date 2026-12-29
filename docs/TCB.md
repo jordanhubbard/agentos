@@ -3637,6 +3637,15 @@ reads at most one bounded checkpoint. Protect the account against repeated
 requests and revoke access before regrant. A match describes current data
 only. It cannot prove durable storage or authorize restart.
 
+The [recovery command](qualification/dec29/cm5-sync/) grants a separate
+key the ability to request synchronous writeback of one pinned job.
+It holds the checkpoint lock through validation and all sync calls.
+Its file descriptors and I/O can temporarily block other work. The
+operator must fence all writers, protect every path ancestor and limit
+access to the recovery window. Trust the host filesystem and device
+to implement sync correctly. A successful response grants no execution
+authority and cannot rule out prior storage errors.
+
 The [v4 transfer profile](qualification/dec29/cm5-confirm-transfer/)
 requires explicit operator selection on export and import. The header
 and roster checksum domain must match the selection. The stream carries
