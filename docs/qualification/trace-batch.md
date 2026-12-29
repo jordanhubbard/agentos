@@ -1,5 +1,11 @@
 # Serial IPC under pool exhaustion
 
+The [fixed STATUS receiver](dec28/trace-idle-call/) rejected an
+injected counter and reduced code size, but all three candidates
+missed direct cost limits. Keep stock. After Cargo dependency setup,
+run `make GUEST_OS=none test-trace-idle-call-host qualification-trace-idle-call-replay`
+to compare the decoders and replay the fault, paired and RX boots.
+
 The [20 ms requester trial](dec28/trace-request20/) eliminated observed
 retry windows of at least 25 ms but increased cumulative retry time
 from 518 to 857 ms over 600 calls per schedule. All three ordinary

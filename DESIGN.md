@@ -336,6 +336,11 @@ kept the same 4% CPU share. Shorter waits came with more retries and
 higher total delay. The stock requester retains 2 ms every 50 ms.
 Pilot replays now check all six limits with the same integer rank
 comparisons used by the full campaign.
+The [fixed STATUS receiver experiment](docs/qualification/dec28/trace-idle-call/)
+rejected a corrupt idle counter but missed direct cost targets in
+every trial. The normal receiver stays unchanged. Qualification now
+rejects conflicting PL011 records with damaged separators and parent
+failures alongside claimed STATUS success.
 The [scheduler probe](docs/qualification/dec24/trace-scheduler/README.md) counted release queue and idle events during both plain and traced requests. Its host access is confined to disposable diagnostic runs.
 The [role-specific probe](docs/qualification/dec24/trace-identity/README.md) correlates release enqueue events with three fixed scheduling binds inside a single private QEMU process. No protection domain gains register or scheduler access.
 The [release wait probe](docs/qualification/dec24/trace-wait/README.md) pairs queue entry with wakeup and dispatch around the direct call. In three private QEMU boots, both the requester and serial service exhibited release waits over 25 ms. Host times include QEMU descheduling.

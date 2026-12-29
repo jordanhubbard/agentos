@@ -7491,12 +7491,21 @@ const STATUS_RECEIPT: &str = "[child-spawn-parent] PL011 status replies verified
 
 const IDLE_RECEIPT: &str = "[child-spawn-parent] PL011 idle slot verified v1";
 
+// Recognize a damaged receipt for rejection. Only a byte-for-byte
+// canonical line may establish successful verification.
+fn pl011_fragment(line: &str, first: &str, second: &str) -> bool {
+    line.split("PL011").skip(1).any(|suffix| {
+        let mut words = suffix.split_whitespace();
+        words.next() == Some(first) && words.next().is_some_and(|s| s.starts_with(second))
+    })
+}
+
 // Only the fixed-pressure probe owns a slot with no writes or RX grant
 // throughout the measurement. Keep the earlier framing receipt distinct.
 fn verify_idle_slot(log: &str, fixed: bool) -> anyhow::Result<()> {
-    let events = log
-        .lines()
-        .filter(|line| line.contains("PL011 idle slot") || line.contains("PL011 status replies"));
+    let events = log.lines().filter(|line| {
+        pl011_fragment(line, "idle", "slot") || pl011_fragment(line, "status", "replies")
+    });
     anyhow::ensure!(
         events.eq(fixed
             .then_some(IDLE_RECEIPT)
@@ -7519,8 +7528,28 @@ fn idle_slot_evidence_is_profile_specific() {
         format!("{IDLE_RECEIPT}\n{valid}"),
         format!("echo {valid}"),
         valid.replace("slot verified v1", "slot verified v2"),
+        format!("{valid}\n[child-spawn-parent] PL011  idle slot verified v2"),
+        format!("prefix PL011 status\treplies failed\n{valid}"),
     ] {
         assert!(verify_idle_slot(&invalid, true).is_err());
+    }
+}
+
+#[test]
+fn conflicting_status_evidence_with_damaged_separators() {
+    let done = "[child-spawn-parent] OK: 100 paired serial samples below one second at 62500000 Hz";
+    let valid = format!("{STATUS_RECEIPT}\n{done}");
+    verify_status_receipt(&valid).unwrap();
+    for extra in [
+        "PL011\tstatus replies verified v2",
+        "PL011 status  replies verified v1",
+        "[child-spawn-parent] FAIL unexpected fixed STATUS frame",
+        "[child-spawn-parent] FAIL unexpected idle slot status",
+        "[child-spawn-parent] FAIL noncanonical serial status reply",
+    ] {
+        for log in [format!("{valid}\n{extra}"), format!("{extra}\n{valid}")] {
+            assert!(verify_status_receipt(&log).is_err(), "{extra}");
+        }
     }
 }
 
@@ -7532,10 +7561,11 @@ fn verify_status_receipt(log: &str) -> anyhow::Result<()> {
     for line in log.lines() {
         anyhow::ensure!(
             !line.contains("STATUS challenge")
+                && !line.contains("[child-spawn-parent] FAIL")
                 && !line.contains("FAIL malformed STATUS reply residue"),
-            "STATUS rejection challenge failed"
+            "failed parent probe or STATUS challenge"
         );
-        if line.contains("PL011 status replies") {
+        if pl011_fragment(line, "status", "replies") {
             anyhow::ensure!(
                 !seen && !done && line == STATUS_RECEIPT,
                 "invalid status receipt"
