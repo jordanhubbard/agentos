@@ -1,0 +1,23 @@
+[root]
+{"port":51095}
+joined 0 after map 0
+joined 1 after map 0
+joined 2 after map 0
+joined 4 after map 0
+joined 3 after map 0
+joined 5 after map 0
+verified live slot 0
+verified live slot 3
+verified live slot 4
+verified live slot 5
+stopped slot 1 closed after 39016 ms
+stopped slot 2 closed after 39016 ms
+pool stopped at now() - start < DEADLINE + 5000
+[1]
+tile stopped after dispatch
+reaped expired tile after 15015 ms
+pool stopped at transfer(s, msg, (HEADER_WORDS + 1) * 4, true, until)
+[2]
+tile stopped after dispatch
+reaped expired tile after 15015 ms
+pool stopped at transfer(s, msg, (HEADER_WORDS + 1) * 4, true, until)

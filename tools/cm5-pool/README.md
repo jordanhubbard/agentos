@@ -106,10 +106,12 @@ unavailable pool aborts the job. Discard partial results.
 
 The hosted Linux supervisor requires pidfd_open and pidfd_send_signal
 in the build environment and running kernel. Each disposable child gets
-a 15-second wall-clock budget measured with CLOCK_MONOTONIC after spawn
-and handle acquisition. This includes the admission probe. Existing
-20-second child alarms cannot terminate a stopped process until it runs.
-The Vulkan fence timeout remains ten seconds within the execution budget.
+at most 15 seconds measured with CLOCK_MONOTONIC immediately before fork.
+This includes handle acquisition and applies to the admission probe.
+For TLS tiles the remaining local command budget can shorten this limit.
+The 20-second child alarm cannot terminate a stopped process until it runs.
+The Vulkan fence wait has a ten-second limit. The supervisor can
+terminate the host process sooner if its deadline expires.
 
 The supervisor polls the handle for exit. On expiry it sends SIGKILL
 through that handle and waits up to two more seconds to observe exit.
@@ -302,8 +304,14 @@ this deadline loses the connection and consumes the same single retry
 as a partial response. The worker separately checks its local 30-second
 budget from the first plaintext command byte read through tile response,
 including a check before launching computation. Splitting the header
-or payload across records consumes the same budget. Policy transfers
-and finish admission also count header time. The clocks and start
+or payload across records consumes the same budget. The hosted TLS
+worker limits the compute child to the earlier of that deadline and
+15 seconds from the pre-fork check. The child checks again before exec.
+On timeout the supervisor uses its pidfd to request termination and
+allows two seconds to observe exit. Scheduling and kernel delays can
+extend cleanup. The MPI path and readiness probes retain the separate
+15-second watchdog. See the [stopped tile trials](../../docs/qualification/dec28/cm5-execution-clock/).
+Policy transfers and finish admission also count header time. The clocks and start
 points are independent. Run `make GUEST_OS=none test-cm5-requests`
 for the [partial command tests](../../docs/qualification/dec28/cm5-command-clock/).
 These checks cannot interrupt a blocked callback, undo a send or cancel

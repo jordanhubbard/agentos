@@ -1463,8 +1463,8 @@ static int worker(int fd, struct sockaddr_in *addr) {
     CHECK(transfer(s, msg, (HEADER_WORDS + 1) * 4, true, until));
     CHECK(transfer(s, input, n * 4, true, until));
 #else
-    struct child c = start_tile(msg, stage, has_input ? input : NULL,
-                                identity.mode, shader, shader_bytes);
+    struct child c = start_tile_until(msg, stage, has_input ? input : NULL,
+                                      identity.mode, shader, shader_bytes, until);
     msg[HEADER_WORDS] = collect_tile(c, 0);
 #ifdef CM5_BOARD_LOSS
     if (msg[ATTEMPT] && !msg[HEADER_WORDS])
