@@ -2479,6 +2479,10 @@ the corresponding diagnostic link before target boot. Terminate the
 management VM and rotate credentials at the transition to runtime.
 Use [management-watch](dec27/management-watch/) for bounded SSH
 monitoring. Use a new archive and cursor for each manager boot.
+Use a private directory on the Linux management host with procfs mounted.
+The reader refuses a symlink as the archive directory. If the directory
+changes during a watch, stop and verify the original directory before
+[resuming](dec28/console-archive-pin/) from its last complete frame.
 
 ### Installed enrollment and voter restart
 

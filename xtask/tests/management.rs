@@ -1049,7 +1049,31 @@ fn exercise_capture(client: &Client, image: &Path) -> Result<()> {
     };
     ensure!(console_snapshot(client, &capture_status(client)?)?.is_empty());
     let mut socket = connect()?;
-    socket.write_all(&data[..SEGMENT])?;
+    for (i, kind) in ["symlink", "directory"].iter().enumerate() {
+        let dest = archive.path().join(kind);
+        let saved = archive.path().join(format!("{kind}-saved"));
+        let replacement = archive.path().join(format!("{kind}-replacement"));
+        let mut child = watch_start(client, Some(&first), &dest, &client.pin)?;
+        fs::rename(&dest, &saved)?;
+        fs::create_dir(&replacement)?;
+        if i == 0 {
+            std::os::unix::fs::symlink(&replacement, &dest)?;
+        } else {
+            fs::rename(&replacement, &dest)?;
+        }
+        socket.write_all(&data[i..i + 1])?;
+        let status = child.0.wait()?;
+        ensure!(
+            fs::read_dir(&dest)?.next().is_none(),
+            "{kind} replacement received a private console frame, watcher status {status}"
+        );
+        let rows = watch_finish(child, &saved, &[&data[..i]])?;
+        ensure!(rows[0]["next"] == i);
+        let resumed = archive.path().join(format!("{kind}-resumed"));
+        ensure!(archive_read(client, Some(&saved.join("000")), &resumed)? == data[i..i + 1]);
+        println!("watch refused {kind} replacement and resumed the pending byte");
+    }
+    socket.write_all(&data[2..SEGMENT])?;
     verify(SEGMENT)?;
     let watch = archive.path().join("watch");
     let child = watch_start(client, Some(&first), &watch, &client.pin)?;

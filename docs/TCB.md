@@ -3090,7 +3090,14 @@ loss before the collector, or protect against forged console history.
 The [bounded watch](qualification/dec27/management-watch/) reconnects
 with that same administrator key for each sample. Each successful poll
 can persist up to 2 MiB plus a header. Protect the archive and its
-parent directory from other users for the entire collection.
+parent directory from other users for the entire collection. On the
+Linux management host the reader [pins the archive directory](qualification/dec28/console-archive-pin/)
+before SSH and publishes through its open descriptor using trusted
+procfs. It checks directory identity again before reporting success.
+This assumes trusted path selection through initial open. The operator,
+root and other processes with the same UID can still read or change
+frames. A rename during publication can leave a complete frame in the
+original directory even when the command fails.
 
 Only the ARM virt runtime profile adds a second UART to the existing
 admission controller. A root operator can send arbitrary frames, exhaust
