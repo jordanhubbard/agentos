@@ -792,6 +792,8 @@ mod service_clock;
 
 #[path = "trace_child_budget.rs"]
 mod child_budget;
+#[path = "trace_turn.rs"]
+mod turn;
 
 #[test]
 #[ignore = "requires retained child context and exploratory captures"]

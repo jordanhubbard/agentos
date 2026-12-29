@@ -3256,15 +3256,7 @@ pub fn run(args: &TestArgs) -> anyhow::Result<()> {
     {
         result = wait_for_all_markers(
             &log_path,
-            &[
-                "[cc_pd] legacy log status and registration denied",
-                "\nTX\n[log_drain] unconfirmed serial messages=0x00000001\n[log_drain] partial TX receipt verified and output recovered\n",
-                "[log_drain] unconfirmed serial messages=0x00000001\n[log_drain] ready — waiting for PD ring registrations\n",
-                "[operator_session]\x1b[0m native log proof: first fragment + second\n",
-                "[operator_session]\x1b[0m control probe: A?B?[2KC?D\n",
-                "[operator_session]\x1b[0m producer reports incomplete writes=0x00000001\n",
-                "[operator_session]\x1b[0m clean record after loss\n",
-            ],
+            LOG_RECOVERY_MARKERS,
             Duration::from_secs(args.timeout_secs),
             &mut qemu,
         );
@@ -8370,6 +8362,16 @@ fn summarize_ticks(mut base: Vec<u32>, mut trace: Vec<u32>, calls: u32) -> serde
         "median_rate_loss":loss,"p99_latency_increase":increase,
         "within_cost_target":rate_ok && latency_ok})
 }
+
+const LOG_RECOVERY_MARKERS: &[&str] = &[
+    "[cc_pd] legacy log status and registration denied",
+    "\nTX\n[log_drain] unconfirmed serial messages=0x00000001\n[log_drain] partial TX receipt verified and output recovered\n",
+    "[log_drain] unconfirmed serial messages=0x00000001\n[log_drain] ready — waiting for PD ring registrations\n",
+    "[operator_session]\x1b[0m native log proof: first fragment + second\n",
+    "[operator_session]\x1b[0m control probe: A?B?[2KC?D\n",
+    "[operator_session]\x1b[0m producer reports incomplete writes=0x00000001\n",
+    "[operator_session]\x1b[0m clean record after loss\n",
+];
 
 fn wait_for_all_markers(
     log_path: &Path,

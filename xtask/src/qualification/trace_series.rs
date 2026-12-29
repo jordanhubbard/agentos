@@ -9,6 +9,10 @@ mod bounds;
 mod campaign;
 
 const BOOTS: usize = 30;
+const TURN_IMAGES: [&str; 2] = [
+    "2132f952ffb37a387220bc2289118d9368e41f274c55c2ea6bf6bfc9f948e182",
+    "502bba0d1871f1d20d9b2bd9dd77ba2b61523d41b495cd57be56cabcb84f5be1",
+];
 const SERVICE_CLOCK_IMAGE: &str =
     "b7bad08ebc17d846e186afea34446b20b4bb41d8efbf725414d6b9ca109d147b";
 const SERVICE_EDGES_IMAGE: &str =
@@ -64,6 +68,12 @@ fn verified_serial(log: &str) -> Result<&str> {
         "launcher experiments cannot qualify trace costs"
     );
     let serial = framed_serial(log)?;
+    ensure!(
+        !TURN_IMAGES.iter().any(|image| log.contains(image))
+            && !serial.contains("turn-ticks")
+            && !serial.contains("lab turn "),
+        "requester turn diagnostic excluded from qualification"
+    );
     ensure!(
         !super::super::trace_retained::IMAGES
             .iter()

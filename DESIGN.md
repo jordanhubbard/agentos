@@ -284,7 +284,10 @@ control in this test. The child receives no such capability.
 The [serial cost report](docs/qualification/dec28/trace-words/) separates
 the time available after STATUS returns from measured publication cost.
 It preserves each boot’s original limits. Reordering stores cannot repair
-a deadline already missed by IPC return on the same schedule.
+a latency target already missed by IPC return on the same schedule.
+The [requester handoff trial](docs/qualification/dec28/trace-admission/)
+includes the scheduling delay before STATUS and full generation time.
+Its instrumented images are excluded from ordinary qualification.
 
 In the [retained context test](docs/qualification/dec28/trace-context-reuse/),
 root configures one context outside the child pool and withholds
