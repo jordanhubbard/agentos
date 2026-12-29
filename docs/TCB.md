@@ -3523,6 +3523,20 @@ discarded on failure before linking. Failure after linking can leave
 a complete file visible with uncertain durability. Preserve the job,
 roster, policy history and original external job ID for recovery.
 
+For [tile restore failures](qualification/dec28/cm5-restore-abort/),
+an unreadable or invalid record stops the map before any restored credit
+or new dispatch. The coordinator discards its private staging buffer and
+attempts TLS shutdown on all connected workers. Missing records remain
+pending work. The host filesystem and policy store remain trusted.
+Shutdown delivery, storage availability and rollback protection are
+outside this check.
+
+During new enrollment, a failed local job claim or roster publication
+also triggers a best-effort close. The abstract socket protects one
+Linux network namespace only. Workers may already have consumed start
+grants before the conflict. A losing coordinator cannot release the
+winner's claim by closing its own socket.
+
 The [credential lifetime checks](qualification/dec26/cm5-expiry/) also
 trust the system wall clock on every Linux participant. Clock rollback
 can extend authority. These checks cannot recall a submitted device

@@ -209,7 +209,7 @@ void checkpoint_id(char text[JOB_TEXT_SIZE], const struct member_roster *roster)
 // Copies of a directory do not share flock. Hold an unlistened abstract
 // socket until process exit, including while suspended or updating policy.
 // Bind is atomic among participating coordinators in one Linux netns.
-static void claim_job(const struct member_roster *roster) {
+static bool claim_job(const struct member_roster *roster) {
   static const char prefix[] = "\0agentos.cm5.job.";
   struct sockaddr_un addr = {.sun_family = AF_UNIX};
   enum { offset = sizeof(prefix) - 1, bytes = offset + sizeof(roster->job_id) };
@@ -217,13 +217,16 @@ static void claim_job(const struct member_roster *roster) {
   memcpy(addr.sun_path, prefix, offset);
   memcpy(addr.sun_path + offset, roster->job_id, sizeof(roster->job_id));
   int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
-  REQUIRE(fd >= 0);
-  if (bind(fd, (struct sockaddr *)&addr,
+  if (fd < 0 || bind(fd, (struct sockaddr *)&addr,
            offsetof(struct sockaddr_un, sun_path) + bytes)) {
     fprintf(stderr, "checkpoint rejected job %s\n",
             errno == EADDRINUSE ? "already active" : "claim failed");
-    exit(2);
+    if (fd >= 0)
+      close(fd);
+    return false;
   }
+  // Retain the abstract name until the coordinator exits.
+  return true;
 }
 
 static int lock_directory(const char *path) {
@@ -314,7 +317,8 @@ bool checkpoint_open(const char *path, struct member_roster *roster,
     REQUIRE(!strcmp(expected, id));
     REQUIRE(!grant || !strcmp(permit.job, id));
   }
-  claim_job(&saved);
+  if (!claim_job(&saved))
+    exit(2);
   *roster = saved;
   if (current) {
     enrolled = roster;
@@ -323,9 +327,9 @@ bool checkpoint_open(const char *path, struct member_roster *roster,
   return true;
 }
 
-void checkpoint_enroll(struct member_roster *roster) {
+bool checkpoint_enroll(struct member_roster *roster) {
   if (dir < 0)
-    return;
+    return true;
   unsigned char sum[32];
   if (permit.directory >= 0) {
     for (size_t i = 0; i < sizeof(roster->job_id); ++i)
@@ -333,13 +337,17 @@ void checkpoint_enroll(struct member_roster *roster) {
   } else {
     REQUIRE(RAND_bytes(roster->job_id, sizeof(roster->job_id)) == 1);
   }
-  claim_job(roster);
+  if (!claim_job(roster))
+    return false;
   roster_checksum(sum, roster);
   if (current) {
     enrolled = roster;
     checkpoint_advance(current);
   }
-  REQUIRE(!publish(dir, roster_name, sum, roster, sizeof(*roster)));
+  int error = publish(dir, roster_name, sum, roster, sizeof(*roster));
+  if (error)
+    fprintf(stderr, "checkpoint rejected roster write errno %d\n", error);
+  return !error;
 }
 
 // Attempt numbers and worker identities may change on re-execution.
@@ -371,12 +379,12 @@ int checkpoint_save(const uint32_t *h, const uint32_t *output) {
   return publish(dir, name, sum, words, 4 * h[LENGTH]);
 }
 
-void checkpoint_restore(struct work_queue *q, uint32_t stage, uint32_t count,
+bool checkpoint_restore(struct work_queue *q, uint32_t stage, uint32_t count,
                         const uint32_t *input, uint32_t *staged,
                         const void *profile, size_t profile_bytes,
                         void (*authorize)(void)) {
   if (dir < 0)
-    return;
+    return true;
   const uint32_t fields[] = {2, stage, count, input != NULL};
   digest(map_key, profile, profile_bytes, fields, sizeof(fields), input,
          input ? count * 4 : 0);
@@ -392,14 +400,34 @@ void checkpoint_restore(struct work_queue *q, uint32_t stage, uint32_t count,
     if (fd < 0 && errno == ENOENT)
       continue;
     unsigned char stored[32], actual[32];
-    REQUIRE(private_record(fd, sizeof(stored) + 4 * h[LENGTH]));
+    if (!private_record(fd, sizeof(stored) + 4 * h[LENGTH])) {
+      if (fd >= 0)
+        close(fd);
+      fprintf(stderr, "checkpoint rejected private_record %s\n", name);
+      return false;
+    }
     uint32_t *words = staged + h[OFFSET];
     FILE *fp = fdopen(fd, "rb");
-    REQUIRE(fp && fread(stored, 1, sizeof(stored), fp) == sizeof(stored) &&
-            fread(words, 4, h[LENGTH], fp) == h[LENGTH] && !fclose(fp));
+    if (!fp) {
+      close(fd);
+      fprintf(stderr, "checkpoint rejected fdopen %s\n", name);
+      return false;
+    }
+    bool complete = fread(stored, 1, sizeof(stored), fp) == sizeof(stored) &&
+                    fread(words, 4, h[LENGTH], fp) == h[LENGTH] && !ferror(fp);
+    if (fclose(fp) || !complete) {
+      fprintf(stderr, "checkpoint rejected read %s\n", name);
+      return false;
+    }
     checksum(actual, h, words);
-    REQUIRE(!memcmp(actual, stored, sizeof(actual)));
-    REQUIRE(pool_verify(stage, input, h[OFFSET], words, h[LENGTH]));
+    if (memcmp(actual, stored, sizeof(actual))) {
+      fprintf(stderr, "checkpoint rejected digest %s\n", name);
+      return false;
+    }
+    if (!pool_verify(stage, input, h[OFFSET], words, h[LENGTH])) {
+      fprintf(stderr, "checkpoint rejected computation %s\n", name);
+      return false;
+    }
     present[i] = true;
     restored = true;
   }
@@ -414,4 +442,5 @@ void checkpoint_restore(struct work_queue *q, uint32_t stage, uint32_t count,
   q->done = q->next;
   printf("{\"resume\":%u,\"restored\":%u,\"pending\":%u}\n", map, q->done,
          q->tiles - q->done);
+  return true;
 }

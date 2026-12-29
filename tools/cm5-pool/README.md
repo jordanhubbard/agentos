@@ -761,6 +761,24 @@ The [file limit trial](../../docs/qualification/dec28/cm5-checkpoint-limit/)
 uses `make GUEST_OS=none qualification-cm5-fleet-checkpoint-limit CM5_LAB="$(mktemp -d)"`
 with the mixed guest prerequisites.
 
+Run `make GUEST_OS=none qualification-cm5-fleet-restore-abort CM5_LAB="$(mktemp -d)"`
+with the same setup to inject a [damaged compute record](../../docs/qualification/dec28/cm5-restore-abort/).
+The coordinator names the rejected tile and attempts to close each
+worker stream before exiting with status 2. A missing tile can be
+recomputed. A present but invalid tile stops the job. Keep the original
+directory for diagnosis and use a known good checkpoint for the same
+job and independent current policy state when resuming.
+
+Run `make GUEST_OS=none qualification-cm5-fleet-job-busy CM5_LAB="$(mktemp -d)"`
+to reserve the job name in the Linux network namespace while six guests
+join. The coordinator rejects enrollment before distributing policy.
+The mixed labs reuse a job ID, so run them sequentially even with
+distinct lab directories. A conflict consumes start grants. Confirm
+the prior owner has stopped before issuing fresh grants.
+Use `make GUEST_OS=none qualification-cm5-fleet-roster-collision CM5_LAB="$(mktemp -d)"`
+to check that a file appearing at the roster path after startup survives
+the failed publication and that all connected guests exit.
+
 The lock only coordinates cooperating processes using that directory.
 Local storage contains plaintext outputs. Checksums detect accidental
 damage and incompatible replay. A malicious writer could replace data

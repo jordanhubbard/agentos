@@ -1068,8 +1068,12 @@ void pool_map(enum pool_stage stage, const uint32_t *input, uint32_t *output,
   size_t bytes = count * sizeof(*output);
   uint32_t *staged = malloc(bytes);
   CHECK(staged);
-  checkpoint_restore(&q, stage, count, input, staged, &policy, sizeof(policy),
-                     authorize_restore);
+  if (!checkpoint_restore(&q, stage, count, input, staged, &policy,
+                          sizeof(policy), authorize_restore)) {
+    free(staged);
+    notify_incomplete_roster(NULL);
+    exit(2);
+  }
   bool restored = q.done != 0;
 #ifdef CM5_BOARD_LOSS
   bool reported = false;
@@ -1802,8 +1806,10 @@ int main(int argc, char **argv) {
     CHECK(!getsockname(fd, (struct sockaddr *)&addr, &len));
     printf("{\"port\":%u}\n", ntohs(addr.sin_port));
     join_workers(true);
-    if (!restored_roster)
-      checkpoint_enroll(&policy.roster);
+    if (!restored_roster && !checkpoint_enroll(&policy.roster)) {
+      notify_incomplete_roster(NULL);
+      exit(2);
+    }
     if (getenv("CM5_CHECKPOINT")) {
       char id[JOB_TEXT_SIZE];
       checkpoint_id(id, &policy.roster);
