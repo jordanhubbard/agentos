@@ -13,7 +13,7 @@
 #include <unistd.h>
 
 enum { N = 6, TILES = AOS_LINK_RANGES };
-static int bound_workers;
+static int bound_workers, pinned_gateway;
 #ifdef CM5_NET_PROBE
 #if !defined(CM5_ETHERNET) || CM5_NET_PROBE < 1 || CM5_NET_PROBE > 10
 #error "parent fault probes require Ethernet and a mode in 1..10"
@@ -521,9 +521,10 @@ static void verify(void) {
     unsigned attempted = parked && retire_parked();
     unsigned revoked = retire_withdraw && !i;
     unsigned retired = attempted && !revoked;
-    TEST(matches(serial, AOS_LINK_DENIED) == (parked ? 3u + attempted : 4u));
+    unsigned dirty = attempted && !pinned_gateway;
+    TEST(matches(serial, AOS_LINK_DENIED) == (parked ? 3u + dirty : 4u));
     TEST(matches(serial, "CM5_PARK_RETIRED") == retired);
-    TEST(matches(log, "dirty retirement denied") == attempted);
+    TEST(matches(log, "dirty retirement denied") == dirty);
     TEST(matches(log, "gateway paused before retirement") == revoked);
     TEST(matches(log, "revocation policy denied before retirement") == revoked);
     TEST(matches(log, "parked session retired") == retired);
@@ -781,6 +782,10 @@ static void coordinator(const char *grant) {
   TEST(snprintf(ca, sizeof(ca), "%s/coordinator", keys) < (int)sizeof(ca));
   char *server[] = {"../gateway", "coordinator", "127.0.0.1", "0",
                     ca,           "software",    "-",         NULL};
+  if (pinned_gateway) {
+    server[0] = "../coordinator-cut";
+    TEST(!setenv("CM5_WORKER_DIGESTS", "../pinned-workers", 1));
+  }
 #ifdef CM5_NATIVE_LIMIT_TEST
   TEST(grant && !setenv("CM5_WORKER_DIGESTS", "../worker-pins", 1));
   server[0] = "../limit-coordinator";
@@ -814,7 +819,8 @@ static void coordinator(const char *grant) {
     if (done == root) {
       root = 0;
       TEST(grant && WIFEXITED(status) && WEXITSTATUS(status) == 2 &&
-           matches("root.log", "rejected unconfirmed quorum start") == 1);
+           (matches("root.log", "rejected unconfirmed quorum start") == 1 ||
+            (pinned_gateway && matches("root.log", "pinned list selector required") == 1)));
       exit(2);
     }
     TEST(!done);
@@ -979,6 +985,8 @@ int main(int argc, char **argv) {
 #endif
 #ifdef CM5_NATIVE_RESTART_TEST
   confirm = getenv("CM5_TEST_CONFIRM") != NULL;
+  pinned_gateway = getenv("CM5_TEST_PINNED") != NULL;
+  TEST(!pinned_gateway || confirm);
   retire_withdraw = getenv("CM5_TEST_RETIRE_WITHDRAW") != NULL;
   TEST(!retire_withdraw || confirm);
   const char *map = getenv("CM5_RESTART_MAP");
@@ -1118,6 +1126,13 @@ int main(int argc, char **argv) {
   long long started = monotonic_ms(), cut = 0;
   if (grant)
     coordinator(grant);
+#ifdef CM5_NATIVE_RESTART_TEST
+  // The coordinator already inherited its distribution list. Each
+  // gateway also checks an independently provisioned operator list.
+  const char *operator_list = getenv("CM5_TEST_OPERATOR_LIST");
+  if (operator_list)
+    TEST(grant && confirm && !setenv("CM5_CRL", operator_list, 1));
+#endif
   char loader[4096], image[4096];
   for (int i = 0; i < N; i++) {
     const char *path = child_fault && i == 2 ? getenv("CM5_CHILD_BOARD") : argv[2];
@@ -1288,6 +1303,8 @@ int main(int argc, char **argv) {
     snprintf(log, sizeof(log), "worker-%d.log", i);
     char *args[] = {"../gateway", "worker", "127.0.0.1", port, cert,
                     "software",   "-",      slot,        NULL};
+    if (pinned_gateway)
+      args[0] = "../gateway-pinned";
     if (worker_grants) {
       char state[512];
       TEST(snprintf(state, sizeof(state), "%s/policy-worker-%d", keys, i) <

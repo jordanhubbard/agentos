@@ -1029,16 +1029,26 @@ fn native_barrier_policy_replay() -> Result<()> {
 }
 
 fn check_native_policy(path: &Path, epoch: &str, maps: usize) -> Result<()> {
+    check_native_revisions(path, epoch, maps, 1, 1)
+}
+
+fn check_native_revisions(
+    path: &Path,
+    epoch: &str,
+    maps: usize,
+    prior: u8,
+    distributed: u8,
+) -> Result<()> {
     let coordinator = fs::read_to_string(path.join("root.log"))?;
     ensure!(coordinator
         .lines()
         .filter(|s| s.starts_with("CM5_POLICY"))
-        .eq((1..=maps).map(|m| format!("CM5_POLICY ready {m} 1 6"))));
+        .eq((1..=maps).map(|m| format!("CM5_POLICY ready {m} {distributed} 6"))));
     for slot in 0..6 {
         let text = fs::read_to_string(path.join(format!("worker-{slot}.log")))?;
         let mut lines = text.lines();
         ensure!(
-            lines.next() == Some("CM5_STATE restored local 1 received 1")
+            lines.next() == Some(format!("CM5_STATE restored local 1 received {prior}").as_str())
                 && lines.next() == Some(format!("{{\"started_epoch\":\"{epoch}\"}}").as_str())
         );
         let mut current = 0;
@@ -1046,7 +1056,7 @@ fn check_native_policy(path: &Path, epoch: &str, maps: usize) -> Result<()> {
             ensure!(!line.contains("started_epoch") && !line.starts_with("CM5_STATE"));
             if line.starts_with("CM5_POLICY") {
                 current += 1;
-                ensure!(line == format!("CM5_POLICY applied {current} 1 {slot}"));
+                ensure!(line == format!("CM5_POLICY applied {current} {distributed} {slot}"));
             } else if line.starts_with("rejected result ") {
                 ensure!(
                     current > 0 && line.starts_with(&format!("rejected result {slot} {current} ")),
@@ -1546,22 +1556,146 @@ fn native_restart() -> Result<()> {
 #[test]
 #[ignore = "requires make qualification-cm5-quorum-confirm-replay"]
 fn native_confirm_replay() -> Result<()> {
-    replay_confirmations(false)
+    replay_confirmations(false, false)
 }
 
 #[test]
 #[ignore = "requires make qualification-cm5-retire-replay"]
 fn native_retire_replay() -> Result<()> {
-    replay_confirmations(true)
+    replay_confirmations(true, false)
 }
 
 #[test]
 #[ignore = "requires make qualification-cm5-native-transfer-replay"]
 fn native_transfer_replay() -> Result<()> {
+    replay_transfers(false)
+}
+
+#[test]
+#[ignore = "requires make qualification-cm5-native-lists-replay"]
+fn native_lists_replay() -> Result<()> {
+    replay_transfers(true)
+}
+
+fn verify_native_lists(dir: &Path) -> Result<()> {
+    use sha2::{Digest, Sha256};
+    let images = fs::read_to_string(dir.join("images.sha256"))?;
+    let pin = |file: &str| -> Result<&str> {
+        let mut rows = images
+            .lines()
+            .filter_map(|line| line.split_once("  "))
+            .filter_map(|(digest, name)| (name == file).then_some(digest));
+        let value = rows.next().context("missing image")?;
+        ensure!(
+            rows.next().is_none()
+                && value.len() == 64
+                && value
+                    .bytes()
+                    .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+        );
+        Ok(value)
+    };
+    let worker = pin("gateway-pinned")?;
+    let pins = fs::read_to_string(dir.join("pinned-workers"))?;
+    ensure!(
+        worker != pin("coordinator-cut")?
+            && pins == format!("{worker}\n").repeat(6)
+            && pin("pinned-workers")? == format!("{:x}", Sha256::digest(pins.as_bytes())),
+        "wrong worker pins"
+    );
+    let job = (0..64)
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&JOB[i..i + 2], 16))
+        .collect::<Result<Vec<_>, _>>()?;
+    for (n, file) in [(1u64, "live.der"), (2, "2.der"), (3, "3.der"), (4, "4.der")] {
+        let verify = command("openssl")
+            .current_dir(dir)
+            .args([
+                "crl",
+                "-inform",
+                "DER",
+                "-in",
+                file,
+                "-noout",
+                "-verify",
+                "-CAfile",
+                "ca.pem",
+                "-crlnumber",
+            ])
+            .output()?;
+        ensure!(
+            verify.status.success()
+                && verify.stderr == b"verify OK\n"
+                && verify.stdout == format!("crlNumber=0x{n:02X}\n").as_bytes(),
+            "invalid signed revision {n}"
+        );
+        if n >= 3 {
+            let floor = fs::read(dir.join(format!("floor-{n}")))?;
+            ensure!(
+                floor.len() == 72
+                    && floor[32..40] == n.to_le_bytes()
+                    && floor[40..] == Sha256::digest(fs::read(dir.join(file))?)[..]
+                    && floor[..32]
+                        == Sha256::new()
+                            .chain_update(b"crl.v2\0")
+                            .chain_update(&job)
+                            .chain_update(&floor[32..])
+                            .finalize()[..],
+                "invalid floor {n}"
+            );
+        }
+    }
+    let raw = fs::read_to_string(dir.join("quorum.log"))?;
+    let refusals = raw
+        .lines()
+        .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+        .filter(|r| r.get("gateway_denied").is_some() || r.get("coordinator_denied").is_some())
+        .collect::<Vec<_>>();
+    let mut expected = Vec::new();
+    for (label, prior) in [
+        ("old-operator", "1 received 3"),
+        ("old-delivery", "2 received 2"),
+        ("no-lists", "2 received 3"),
+        ("old-protocol", ""),
+    ] {
+        let text = fs::read_to_string(dir.join(format!("{label}.log")))?;
+        let reason = if label == "no-lists" {
+            "pinned list selector required"
+        } else {
+            "worker rejected unconfirmed quorum start"
+        };
+        ensure!(
+            text == if prior.is_empty() {
+                "pinned v4 launch required\n".to_owned()
+            } else {
+                format!("CM5_STATE restored local {prior}\n{reason}\n")
+            }
+        );
+        expected.push(json!({"gateway_denied":label,"board_contact":false}));
+    }
+    for label in ["old-coordinator", "no-selector"] {
+        let text = fs::read_to_string(dir.join(format!("{label}.log")))?;
+        ensure!(
+            text == if label == "no-selector" {
+                "pinned list selector required\n"
+            } else {
+                "checkpoint rejected unconfirmed quorum start\n"
+            }
+        );
+        expected.push(json!({"coordinator_denied":label,"epoch_unspent":true}));
+    }
+    ensure!(refusals == expected);
+    Ok(())
+}
+
+fn replay_transfers(lists: bool) -> Result<()> {
     use sha2::{Digest, Sha256};
     let lab = PathBuf::from(std::env::var("CM5_TEST_LAB")?);
     for trial in ["cached", "parked"] {
         let dir = lab.join(trial);
+        if lists {
+            verify_native_lists(&dir)?;
+        }
         let records = fs::read_to_string(dir.join("quorum.log"))?
             .lines()
             .filter_map(|line| serde_json::from_str::<Value>(line).ok())
@@ -1602,10 +1736,10 @@ fn native_transfer_replay() -> Result<()> {
                 && records[1]["devices"] == json!([devices[1], devices[0]])
         );
     }
-    replay_confirmations(true)
+    replay_confirmations(true, lists)
 }
 
-fn replay_confirmations(retire: bool) -> Result<()> {
+fn replay_confirmations(retire: bool, lists: bool) -> Result<()> {
     let lab = PathBuf::from(std::env::var("CM5_TEST_LAB")?);
     let trials = if retire {
         vec![("parked", 6, 23, 63), ("cached", 6, 24, 63)]
@@ -1640,7 +1774,13 @@ fn replay_confirmations(retire: bool) -> Result<()> {
             ("resume", NEXT, 6, "--resumed"),
         ] {
             let path = dir.join(phase);
-            check_native_policy(&path, epoch, maps)?;
+            if lists {
+                let (prior, current) = if phase == "cut" { (1, 3) } else { (3, 4) };
+                check_native_revisions(&path, epoch, maps, prior, current)?;
+                ensure!(check_native_policy(&path, epoch, maps).is_err());
+            } else {
+                check_native_policy(&path, epoch, maps)?;
+            }
             for i in 0..6 {
                 let bytes = fs::read(path.join(format!("public-{i}.bin")))?;
                 ensure!(
@@ -1651,8 +1791,11 @@ fn replay_confirmations(retire: bool) -> Result<()> {
             let root = fs::read_to_string(path.join("root.log"))?;
             ensure!(root.starts_with(&format!("{{\"started_epoch\":\"{epoch}\"}}\n")));
             let replay = || {
-                command("../../run")
-                    .current_dir(&path)
+                let mut cmd = command("../../run");
+                if lists && phase == "resume" {
+                    cmd.env("CM5_TEST_PINNED", "1");
+                }
+                cmd.current_dir(&path)
                     .env("CM5_RESTART_MAP", map.to_string())
                     .env("CM5_RESTART_AFTER", count.to_string())
                     .env("CM5_TEST_CONFIRM", "1")
@@ -1726,7 +1869,79 @@ fn native_barrier() -> Result<()> {
     native_recovery(true, false)
 }
 
+fn select_policy(dir: &Path, selector: &str) -> Result<()> {
+    let file = dir.join("grant");
+    let row = fs::read_to_string(&file)?;
+    fs::write(
+        file,
+        format!(
+            "{} {selector}\n",
+            row.strip_suffix('\n').context("grant format")?
+        ),
+    )?;
+    Ok(())
+}
+
+// Each probe uses a separate copy of a valid signed history. A failed
+// launch can still advance a local floor, so never roll back a live path.
+fn probe_gateway_lists(run: &Run, keys: &Path, permit: &Path, plain: &Path) -> Result<()> {
+    use std::os::unix::net::UnixListener;
+    for (label, local, received, grant, restored) in [
+        ("old-operator", "live.der", "3.der", permit, "1 received 3"),
+        ("old-delivery", "2.der", "2.der", permit, "2 received 2"),
+        ("no-lists", "2.der", "3.der", plain, "2 received 3"),
+        ("old-protocol", "2.der", "3.der", permit, "2 received 3"),
+    ] {
+        let state = private_dir().tempdir_in(&run.root)?;
+        fs::copy(
+            keys.join("policy-worker-0/worker.quorum.v4"),
+            state.path().join("worker.quorum.v4"),
+        )?;
+        fs::copy(keys.join(local), state.path().join("local.der"))?;
+        fs::copy(keys.join(received), state.path().join("received.der"))?;
+        let socket = keys.join(label);
+        let listener = UnixListener::bind(&socket)?;
+        listener.set_nonblocking(true)?;
+        let mut cmd = command("./gateway-pinned");
+        cmd.args(["worker", "127.0.0.1", "0"])
+            .arg(keys.join("worker-0"))
+            .args(["software", "-", "0"])
+            .env("CM5_BOARD", &socket)
+            .env("CM5_FINISH_ACK", "1")
+            .env("CM5_CRL_SYNC", "1")
+            .env("CM5_CRL", keys.join(local))
+            .env("CM5_CRL_STATE", state.path())
+            .env("CM5_WORKER_PERMIT_DIR", grant);
+        if label == "old-protocol" {
+            cmd.env_remove("CM5_FINISH_ACK");
+        }
+        let status = run.launch(&mut cmd, label)?.finish_status(15)?;
+        let text = log(run, label)?;
+        let expected = match label {
+            "old-protocol" => "pinned v4 launch required\n".to_owned(),
+            "no-lists" => {
+                format!("CM5_STATE restored local {restored}\npinned list selector required\n")
+            }
+            _ => format!(
+                "CM5_STATE restored local {restored}\nworker rejected unconfirmed quorum start\n"
+            ),
+        };
+        ensure!(
+            status.code() == Some(2)
+                && text == expected
+                && listener
+                    .accept()
+                    .is_err_and(|e| e.kind() == std::io::ErrorKind::WouldBlock),
+            "{label}: {status} {text}"
+        );
+        println!("{}", json!({"gateway_denied":label,"board_contact":false}));
+    }
+    Ok(())
+}
+
 fn native_recovery(barrier: bool, confirm: bool) -> Result<()> {
+    use sha2::{Digest, Sha256};
+    let lists = std::env::var("CM5_NATIVE_LISTS").as_deref() == Ok("1");
     let map = match std::env::var("CM5_RESTART_MAP") {
         Ok(value) => value,
         Err(std::env::VarError::NotPresent) => "1".to_owned(),
@@ -1776,6 +1991,13 @@ fn native_recovery(barrier: bool, confirm: bool) -> Result<()> {
         Err(e) => return Err(e.into()),
     };
     ensure!(!barrier || (cut_map == 5 && count == 24 && again.is_none()));
+    ensure!(
+        !lists
+            || (confirm
+                && !revoke
+                && again.is_none()
+                && std::env::var("CM5_NATIVE_TRANSFER").as_deref() == Ok("1"))
+    );
     let saved_count = (cut_map - 1) * 24 + count;
     let second_arg = |n: usize| {
         if final_map == cut_map {
@@ -1793,6 +2015,14 @@ fn native_recovery(barrier: bool, confirm: bool) -> Result<()> {
         start: Instant::now(),
     };
     let (store, ids, pins) = native_store(&run, &keys, "cm5-restart", confirm)?;
+    let hash = |file: &str| -> Result<String> {
+        Ok(format!("{:x}", Sha256::digest(fs::read(keys.join(file))?)))
+    };
+    if lists {
+        for file in ["live.der", "2.der", "3.der", "4.der", "ca.pem"] {
+            fs::copy(keys.join(file), run.root.join(file))?;
+        }
+    }
     let prepare_workers = |epoch: &str| -> Result<Vec<tempfile::TempDir>> {
         if !confirm {
             return native_workers(&store, &ids, epoch, &pins);
@@ -1800,13 +2030,20 @@ fn native_recovery(barrier: bool, confirm: bool) -> Result<()> {
         ids.iter()
             .enumerate()
             .map(|(i, id)| {
-                put_worker_grant(
-                    &store,
-                    i,
-                    id,
-                    epoch,
-                    &format!("worker-v4-{epoch}-{}-{JOB}", pins[i]),
-                )
+                let mut value = format!("worker-v4-{epoch}-{}-{JOB}", pins[i]);
+                if lists {
+                    let (local, received) = if epoch == FIRST {
+                        ("live.der", "live.der")
+                    } else {
+                        ("2.der", "3.der")
+                    };
+                    value.push_str(&format!("-lists-{}-{}", hash(local)?, hash(received)?));
+                }
+                let p = put_worker_grant(&store, i, id, epoch, &value)?;
+                if lists {
+                    select_policy(p.path(), "lists")?;
+                }
+                Ok(p)
             })
             .collect()
     };
@@ -1814,8 +2051,22 @@ fn native_recovery(barrier: bool, confirm: bool) -> Result<()> {
     let first = profile(&store, "alpha", FIRST, 0)?;
     let next = profile(&store, "beta", NEXT, 1)?;
     let last = profile(&store, "beta", LOST, 2)?;
+    if lists {
+        for p in [&first, &next] {
+            select_policy(p.path(), "crl")?;
+        }
+    }
     let issue = |value: &str| -> Result<()> {
-        ensure!(output(store.ctl("root").args(["put", &grant(), value]))? == "OK");
+        let mut value = value.to_owned();
+        if lists {
+            let list = if value.starts_with("new-") {
+                "3.der"
+            } else {
+                "4.der"
+            };
+            value.push_str(&format!("-crl-{}", hash(list)?));
+        }
+        ensure!(output(store.ctl("root").args(["put", &grant(), &value]))? == "OK");
         Ok(())
     };
     let nonce = |epoch: &str| {
@@ -1859,6 +2110,20 @@ fn native_recovery(barrier: bool, confirm: bool) -> Result<()> {
         cmd.arg(&keys)
             .arg(&board)
             .env("CM5_CRL", keys.join("live.der"));
+        if lists {
+            let replacement = matches!(name, "resume" | "reuse" | "no-selector");
+            if name != "downgrade" {
+                cmd.env("CM5_TEST_PINNED", "1");
+            }
+            cmd.env(
+                "CM5_CRL",
+                keys.join(if replacement { "4.der" } else { "3.der" }),
+            )
+            .env(
+                "CM5_TEST_OPERATOR_LIST",
+                keys.join(if replacement { "2.der" } else { "live.der" }),
+            );
+        }
         if let Some((old, mask)) = previous {
             let transfer = name == "early" && std::env::var_os("CM5_NATIVE_TRANSFER").is_some();
             if transfer {
@@ -1923,7 +2188,12 @@ fn native_recovery(barrier: bool, confirm: bool) -> Result<()> {
         let text = fs::read_to_string(root.join("root.log"))?;
         ensure!(
             status.code() == Some(2)
-                && text.contains("rejected unconfirmed quorum start")
+                && text
+                    == if lists && name == "no-selector" {
+                        "pinned list selector required\n"
+                    } else {
+                        "checkpoint rejected unconfirmed quorum start\n"
+                    }
                 && !text.contains("started_epoch")
                 && !text.contains("\"port\"")
                 && fs::read_dir(root)?.count() == 3,
@@ -1987,7 +2257,23 @@ fn native_recovery(barrier: bool, confirm: bool) -> Result<()> {
     required_launch(&run, &keys, workers[0].path(), first.path())?;
     let mut history = Vec::new();
     let check_gateways = |name: &str, epoch: &str, maps: usize| -> Result<Vec<String>> {
-        check_native_policy(&run.root.join(name), epoch, maps)?;
+        if lists {
+            let (prior, distributed, local, delivered) = if epoch == FIRST {
+                (1, 3, "live.der", "3.der")
+            } else {
+                (3, 4, "2.der", "4.der")
+            };
+            check_native_revisions(&run.root.join(name), epoch, maps, prior, distributed)?;
+            for slot in 0..6 {
+                let state = keys.join(format!("policy-worker-{slot}"));
+                ensure!(
+                    fs::read(state.join("local.der"))? == fs::read(keys.join(local))?
+                        && fs::read(state.join("received.der"))? == fs::read(keys.join(delivered))?
+                );
+            }
+        } else {
+            check_native_policy(&run.root.join(name), epoch, maps)?;
+        }
         let tokens = worker_starts(&store, &ids, epoch)?;
         ensure!(tokens
             .iter()
@@ -2058,6 +2344,9 @@ fn native_recovery(barrier: bool, confirm: bool) -> Result<()> {
                 cut_map
             };
             cmd.env("CM5_RESTART_MAP", from.to_string()).arg(mode);
+            if lists && mode == "--resumed" {
+                cmd.env("CM5_TEST_PINNED", "1");
+            }
             if confirm {
                 cmd.env("CM5_TEST_CONFIRM", "1");
             }
@@ -2096,6 +2385,32 @@ fn native_recovery(barrier: bool, confirm: bool) -> Result<()> {
         .all(String::is_empty));
     workers = prepare_workers(NEXT)?;
     issue(&format!("resume{profile_suffix}-{NEXT}"))?;
+    let mut source = "early";
+    if lists {
+        let plain = scoped_profile(&store, "worker-0", NEXT, 0, &ids[0])?;
+        probe_gateway_lists(&run, &keys, workers[0].path(), plain.path())?;
+        let unbound = profile(&store, "beta", NEXT, 1)?;
+        for (name, p) in [
+            ("old-coordinator", next.path()),
+            ("no-selector", unbound.path()),
+        ] {
+            denied(name, launch(name, Some((source, mask)), p, &workers)?)?;
+            ensure!(
+                nonce(NEXT)?.is_empty()
+                    && worker_starts(&store, &ids, NEXT)?
+                        .iter()
+                        .all(String::is_empty)
+            );
+            if name == "old-coordinator" {
+                ensure!(snapshot(name)? == saved);
+            }
+            println!(
+                "{}",
+                json!({"coordinator_denied":name,"epoch_unspent":true})
+            );
+            source = name;
+        }
+    }
     let mut starts = vec![(FIRST, initial)];
     let mut epochs = vec!["cut"];
     let mut second = None;
@@ -2145,7 +2460,7 @@ fn native_recovery(barrier: bool, confirm: bool) -> Result<()> {
         );
         ("spent", last.path(), LOST, updated, bits)
     } else {
-        ("early", next.path(), NEXT, saved, mask)
+        (source, next.path(), NEXT, saved, mask)
     };
     let count = again.unwrap_or(count);
     let saved_count = (final_map - 1) * 24 + count;
@@ -2186,7 +2501,22 @@ fn native_recovery(barrier: bool, confirm: bool) -> Result<()> {
         }
     }
     let complete = snapshot("resume")?;
-    ensure!(complete.len() == 146 && saved.iter().all(|(k, v)| complete.get(k) == Some(v)));
+    let mut prior = saved;
+    if lists {
+        let policy = Path::new("policy/crl.v2");
+        for (snapshot, revision) in [(&prior, 3u64), (&complete, 4)] {
+            let record = snapshot.get(policy).context("missing policy floor")?;
+            ensure!(
+                record.len() == 72
+                    && record[32..40] == revision.to_le_bytes()
+                    && record[40..]
+                        == Sha256::digest(fs::read(keys.join(format!("{revision}.der")))?)[..]
+            );
+            fs::write(run.root.join(format!("floor-{revision}")), record)?;
+        }
+        prior.remove(policy);
+    }
+    ensure!(complete.len() == 146 && prior.iter().all(|(k, v)| complete.get(k) == Some(v)));
     for map in 1..=6 {
         for n in 0..24 {
             ensure!(complete

@@ -66,6 +66,14 @@ static void read_permit(const char *path, const struct crl_revision *revision,
   } else {
     REQUIRE(row[end] == '\n');
   }
+#ifdef CM5_PINNED_V4
+  // A backup can contain both an old selector and an old issuer grant.
+  // Reject unbound profiles locally before invoking the quorum client.
+  if (!permit.policy[0]) {
+    fprintf(stderr, "pinned list selector required\n");
+    exit(2);
+  }
+#endif
   snprintf(permit.endpoint, sizeof(permit.endpoint), "%s:%s", address, port);
 }
 

@@ -1842,6 +1842,45 @@ an active job conflict. Use
 [bound capture](../../docs/qualification/dec28/cm5-native-bind/) and
 mutations of epoch, slot and policy acknowledgements offline.
 
+### Require v4 and pinned policy on the native gateway
+
+Build the host-side authenticated Ethernet gateway in a fresh private
+directory. This profile is for the QEMU Arm virt stencil lab.
+
+```sh
+set -eu
+umask 077
+lab=$(mktemp -d)
+make GUEST_OS=none build-cm5-pinned-gateway CM5_AUTH=1 CM5_LAB="$lab"
+sha256sum "$lab/native-auth/gateway-pinned"
+```
+
+Pin the approved executable in the supervisor. The gateway requires
+`CM5_FINISH_ACK=1`, `CM5_CRL_SYNC=1` and the existing native quorum
+configuration. Follow the [coordinator](#pin-the-signed-list-at-coordinator-admission)
+and [worker](#pin-both-worker-lists) provisioning procedures. The
+coordinator requires the literal selector `crl` and workers require
+`lists`. The issuer must append the corresponding hashes to the v4
+grant values. An older unpinned backup fails locally even if the
+issuer has also been restored. Never give an older executable access
+to current credentials. Isolate each launch's private working directory.
+The gateway creates its first signed packet capture exclusively there.
+
+The worker selector binds the operator list in effect at start and
+the last successfully delivered list **before** the next distribution.
+That delivered revision must cover the operator revision. Derive both
+from independent trusted history. Do not grant an epoch using values
+read only from the recovered machine. Reconcile ambiguous delivery
+before regranting. Keep the coordinator and six executable pins stable
+across recovery, since tile digests include that profile. For upgrades,
+fence the old processes, retain authoritative policy history and start
+a new job. Do not edit checkpoint digests.
+
+Run `qualification-cm5-native-lists` with the
+[rotation and recovery procedure](../../docs/qualification/dec29/cm5-native-lists/).
+Only the lab coordinator named `coordinator-cut` injects the checkpoint
+crash in this test. Keep it separate from the pinned worker build.
+
 ### Restart after a native tile save
 
 With the same prerequisites and a fresh lab directory, run

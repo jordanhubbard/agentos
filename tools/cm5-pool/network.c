@@ -1020,7 +1020,7 @@ static void progress(struct work_queue *q, unsigned i, const uint32_t *input,
             fprintf(stderr, "checkpoint write failed errno %d\n", error);
             abort_reply("checkpoint rejected", i, s);
           }
-#ifdef CM5_NATIVE_RESTART_TEST
+#if defined(CM5_NATIVE_RESTART_TEST) || defined(CM5_TEST_COORDINATOR_CUT)
           // The selected durable result is visible, but not yet credited.
           const char *cut = getenv("CM5_KILL_AFTER_SAVE");
           char marker[32];
@@ -1715,6 +1715,9 @@ static int test_workload_limits(void) {
 }
 #endif
 
+#if defined(CM5_PINNED_V4) && (!defined(CM5_GATEWAY) || !defined(CM5_BOUND_LAUNCH) || defined(CM5_NATIVE_RESTART_TEST))
+#error Pinned v4 requires the bound native gateway without restart injection
+#endif
 #ifdef CM5_BOUND_LAUNCH
 #if defined(CM5_GATEWAY) && (!defined(CM5_AUTH) || !defined(CM5_ETHERNET))
 #error Native quorum requires authenticated Ethernet
@@ -1736,6 +1739,13 @@ static void require_launch(bool server) {
     fprintf(stderr, "native quorum launch configuration required\n");
     exit(2);
   }
+#ifdef CM5_PINNED_V4
+  if (!configured("CM5_FINISH_ACK") || strcmp(getenv("CM5_FINISH_ACK"), "1") ||
+      strcmp(getenv("CM5_CRL_SYNC"), "1")) {
+    fprintf(stderr, "pinned v4 launch required\n");
+    exit(2);
+  }
+#endif
 }
 #endif
 
@@ -1876,7 +1886,7 @@ int main(int argc, char **argv) {
     uint32_t finish[HEADER_WORDS + 2] = {0};
     for (int i = 0; i < POOL_NODES; i++)
       if (peers[i].tls) {
-#if defined(CM5_GATEWAY) && defined(CM5_AUTH)
+#if defined(CM5_GATEWAY) && defined(CM5_AUTH) && !defined(CM5_PINNED_V4)
         // Signed QEMU fixture only. Send headers without payloads so any
         // worker that starts reading data fails the rejection test.
         if (getenv("CM5_TEST_HEADERS")) {

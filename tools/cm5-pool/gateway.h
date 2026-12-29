@@ -82,6 +82,12 @@ static void board_frame(const struct aos_link_request *req, int probe,
   // Retain the first signed workload packet, never a signing key.
   // On the next boot inject it at exactly the same transport number.
   if (transport == 3) {
+#ifdef CM5_PINNED_V4
+    char path[64];
+    snprintf(path, sizeof(path), "first-%u.bin", identity.slot);
+    FILE *f = fopen(path, "wbx");
+    CHECK(f && fwrite(&packet, sizeof(packet), 1, f) == 1 && !fclose(f));
+#else
     const char *previous = getenv("CM5_PRIOR_BOOT");
     CHECK(previous);
     char path[64];
@@ -95,6 +101,7 @@ static void board_frame(const struct aos_link_request *req, int probe,
       FILE *f = fopen(path, "wb");
       CHECK(f && fwrite(&packet, sizeof(packet), 1, f) == 1 && !fclose(f));
     }
+#endif
   }
   const void *body = &packet;
   enum { bytes = sizeof(packet) };
@@ -132,7 +139,7 @@ static void board_frame(const struct aos_link_request *req, int probe,
 static void exchange(const struct aos_link_request *req, unsigned status,
                      uint32_t *data, const struct board_dispatch *dispatch) {
   CHECK((status == AOS_LINK_OK) == (dispatch != NULL));
-#ifdef CM5_AUTH
+#if defined(CM5_AUTH) && !defined(CM5_PINNED_V4)
   if (transport == 3 && getenv("CM5_PRIOR_BOOT") &&
       !strcmp(getenv("CM5_PRIOR_BOOT"), "1"))
     board_frame(req, 7, NULL);
@@ -327,14 +334,16 @@ static void board_tile(uint32_t *msg, uint32_t *data, SSL *session,
                                  .offset = msg[OFFSET],
                                  .count = n};
   memcpy(req.input, data, 4 * n);
+#ifndef CM5_PINNED_V4
   if (getenv("CM5_CUT_BOARD") && msg[MAP] == 5) {
     printf("cut before send %u %u %u\n", identity.slot, msg[MAP], msg[OFFSET]);
     raise(SIGSTOP);
   }
+#endif
 #ifdef CM5_ETHERNET
   const struct board_dispatch dispatch = {session, until};
   exchange(&req, AOS_LINK_OK, data, &dispatch);
-#ifdef CM5_AUTH
+#if defined(CM5_AUTH) && !defined(CM5_PINNED_V4)
   // Test the ambiguous outcome after native execution and before TLS delivery.
   if (getenv("CM5_CUT_GATEWAY") && msg[MAP] == 5) {
     CHECK(!msg[ATTEMPT]);
@@ -363,7 +372,10 @@ static void board_tile(uint32_t *msg, uint32_t *data, SSL *session,
     expect_denial(&req);
     puts("replay denied");
 #ifdef CM5_AUTH
-    if (!getenv("CM5_TEST_PADDING")) {
+#ifndef CM5_PINNED_V4
+    if (!getenv("CM5_TEST_PADDING"))
+#endif
+    {
       // Fresh transport number and next application sequence. Reuse the
       // whole first range on slot zero and cross an edge on each other slot.
       req.sequence++;
@@ -391,7 +403,7 @@ static bool board_finish(SSL *session, int64_t until) {
   bool finished = true;
   struct aos_link_request end = {.magic = AOS_LINK_MAGIC, .sequence = sequence};
 #ifdef CM5_ETHERNET
-#ifdef CM5_AUTH
+#if defined(CM5_AUTH) && !defined(CM5_PINNED_V4)
   if (getenv("CM5_TEST_PADDING")) {
     struct aos_link_request dirty = end;
     dirty.input[identity.slot] = UINT32_MAX;
