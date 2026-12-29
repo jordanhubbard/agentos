@@ -66,7 +66,9 @@ fn framed_serial(log: &str) -> Result<&str> {
 
 fn serial_payload(log: &str) -> Result<&str> {
     ensure!(
-        !log.contains("peer-expired") && !log.contains("peer-cutoff"),
+        !log.contains("peer-expired")
+            && !log.contains("peer-cutoff")
+            && !log.contains("window-expired"),
         "expired paired trace in passing log"
     );
     let (serial, verdict) = boot_sections(log)?;
@@ -412,6 +414,7 @@ fn crossing(before: u64, wake: u64, resumed: u64) -> &'static str {
 }
 
 const DRAIN_FAILURE: &str = "[child-spawn-parent] FAIL paired trace drain deadline";
+const WINDOW_FAILURE: &str = "[child-spawn-parent] FAIL contiguous window deadline";
 const DIRECT_FAILURE: &str = "[child-spawn-parent] FAIL peer deadline";
 
 struct CollectorPrefix {
@@ -506,10 +509,111 @@ fn direct_failure(log: &str) -> Option<Value> {
 
 fn drain_failure(log: &str) -> Option<(u32, String, Option<Value>)> {
     let serial = failure_serial(log, DRAIN_FAILURE)?;
-    let prefix = collector_prefix(serial, DRAIN_FAILURE).ok()?;
-    if ["batch overrun", "peer overrun", "peer-phases"]
+    // Older launchers printed only the raw guest counters. If a breakdown
+    // is present, it must be the launcher's and agree with every counter.
+    let marker = "[xtask:test] trace drain failure";
+    if log.contains(marker) {
+        let row = drain_diagnostic(serial, DRAIN_FAILURE)?;
+        let expected = format!("\n=====================\n\n{marker} {row}\nFAIL [board=");
+        if log.matches(marker).count() != 1 || !log.contains(&expected) {
+            return None;
+        }
+    }
+    parse_drain_failure(log, serial, false)
+}
+
+// Live launches have a final serial capture and a separate launcher error.
+// Never infer a timeout from a guest line alone or change the launch verdict.
+pub(in crate::cmd_test) fn drain_diagnostic(serial: &str, error: &str) -> Option<Value> {
+    if !matches!(error, DRAIN_FAILURE | WINDOW_FAILURE)
+        || !serial
+            .lines()
+            .filter(|l| l.starts_with("[child-spawn-parent] FAIL"))
+            .eq([error])
+        || serial.contains("PASS [board=")
+        || serial.contains("FAIL [board=")
+        || serial.contains("[xtask:test] trace drain failure")
+    {
+        return None;
+    }
+    if error == WINDOW_FAILURE {
+        return window_diagnostic(serial);
+    }
+    parse_drain_failure(serial, serial, true)?.2
+}
+
+fn window_diagnostic(serial: &str) -> Option<Value> {
+    if serial.matches("window-expired").count() != 1
+        || [
+            "peer-expired",
+            "peer-cutoff",
+            "peer overrun",
+            "batch overrun",
+        ]
         .iter()
-        .any(|marker| log.contains(marker))
+        .any(|s| serial.contains(s))
+    {
+        return None;
+    }
+    let prefix = collector_prefix(serial, WINDOW_FAILURE).ok()?;
+    let line = serial
+        .split_once(WINDOW_FAILURE)?
+        .0
+        .lines()
+        .last()?
+        .strip_prefix("window-expired ")?;
+    let [generation, traced, direct, batch, total]: [u64; 5] = line
+        .split(' ')
+        .map(str::parse)
+        .collect::<Result<Vec<_>, _>>()
+        .ok()?
+        .try_into()
+        .ok()?;
+    let hz = 62_500_000;
+    if line != format!("{generation} {traced} {direct} {batch} {total}")
+        || !(1..=100).contains(&generation)
+        || traced > 1
+        || !(1..hz).contains(&direct)
+        || batch == 0
+        || total < hz
+    {
+        return None;
+    }
+    if traced == 1 {
+        if !prefix.matches_generation(generation) {
+            return None;
+        }
+    } else {
+        // On odd generations the traced arm must already have drained.
+        let expected = 2 * (generation as usize - 1 + generation as usize % 2);
+        if prefix.before_failure != expected || prefix.total != expected {
+            return None;
+        }
+    }
+    let before = total.checked_sub(batch)?;
+    let transition = before.checked_sub(direct)?;
+    Some(
+        json!({"generation":generation, "profile":"adjacent","traced":traced==1,
+        "hz":hz, "finished":total,"batch_start":before,"overrun":total-hz,
+        "first_expired_boundary":if before>=hz {"before_batch"} else {"batch_end"},
+        "ticks":{"direct":direct,"transition":transition,"batch_with_drain":batch}}),
+    )
+}
+
+fn parse_drain_failure(
+    log: &str,
+    serial: &str,
+    diagnostic: bool,
+) -> Option<(u32, String, Option<Value>)> {
+    let prefix = collector_prefix(serial, DRAIN_FAILURE).ok()?;
+    if [
+        "batch overrun",
+        "peer overrun",
+        "peer-phases",
+        "window-expired",
+    ]
+    .iter()
+    .any(|marker| log.contains(marker))
     {
         return None;
     }
@@ -579,11 +683,26 @@ fn drain_failure(log: &str) -> Option<(u32, String, Option<Value>)> {
             }
         }
         let wake = resumed - signal;
-        breakdown = Some(json!({
+        let mut fields = json!({
             "generation":generation, "first_expired_boundary":crossing(before, wake, resumed),
             "batch_start":before, "signal_start":wake, "signal_return":resumed,
             "finished":total, "overrun":total-hz, "yields":yields
-        }));
+        });
+        if diagnostic {
+            fields["hz"] = hz.into();
+            fields["expired_poll"] = expired.into();
+            fields["control_kind"] = if generation % 2 == 1 {
+                "plain_direct"
+            } else {
+                "plain_batch"
+            }
+            .into();
+            fields["ticks"] = json!({
+                "direct":direct, "control":control, "transition":other,
+                "batch_before_signal":work, "signal":signal, "after_signal":wait
+            });
+        }
+        breakdown = Some(fields);
         detail = format!(", before_signal={work}, signal={signal}, after_signal={wait}, yields={yields}, expired_poll={expired}");
     }
     let kind = if generation % 2 == 1 {
@@ -2224,6 +2343,28 @@ mod tests {
     }
 
     #[test]
+    fn window_receipt_requires_the_correct_arm_and_complete_prior_output() {
+        let prefix = "window-expired 1 1 10 62500000 62500020";
+        let capture = format!("{prefix}\n{WINDOW_FAILURE}\n");
+        let row = drain_diagnostic(&capture, WINDOW_FAILURE).unwrap();
+        assert_eq!(row["traced"], true);
+        assert_eq!(row["ticks"]["transition"], 10);
+        assert_eq!(row["overrun"], 20);
+        assert!(drain_diagnostic(&capture, DRAIN_FAILURE).is_none());
+        for invalid in [
+            "window-expired 1 0 10 62500000 62500020",
+            "window-expired 2 1 10 62500000 62500020",
+            "window-expired 1 1 10 62499989 62499999",
+            "window-expired 1 1 10 62500000 62500009",
+            "window-expired 1 1 10 62500000 062500020",
+            "window-expired 1 1 10 62500000 62500020\nother",
+        ] {
+            assert!(drain_diagnostic(&capture.replace(prefix, invalid), WINDOW_FAILURE).is_none());
+        }
+        assert!(drain_diagnostic(&format!("{prefix}\n{capture}"), WINDOW_FAILURE).is_none());
+    }
+
+    #[test]
     fn withheld_wake_uses_original_pair_deadline() -> Result<()> {
         use flate2::read::GzDecoder;
         use std::io::Read;
@@ -2242,6 +2383,30 @@ mod tests {
         let cutoff = drain_failure(&log).unwrap().2.unwrap();
         assert_eq!(cutoff["first_expired_boundary"], "after_signal");
         assert_eq!(cutoff["signal_start"], 6356186);
+        let (serial, _) = boot_sections(&log)?;
+        let row = drain_diagnostic(serial, DRAIN_FAILURE).context("missing breakdown")?;
+        assert_eq!(row["control_kind"], "plain_batch");
+        assert_eq!(row["ticks"]["after_signal"], 56217978);
+        assert_eq!(row["expired_poll"], 62569160);
+        assert_eq!(
+            row["ticks"]
+                .as_object()
+                .unwrap()
+                .values()
+                .map(|v| v.as_u64().unwrap())
+                .sum::<u64>(),
+            62574211
+        );
+        assert!(drain_diagnostic(serial, DIRECT_FAILURE).is_none());
+        assert!(drain_diagnostic(&format!("{serial}\n{DRAIN_FAILURE}"), DRAIN_FAILURE).is_none());
+        let marker = format!("[xtask:test] trace drain failure {row}\n");
+        let updated = log.replacen("FAIL [board=", &format!("{marker}FAIL [board="), 1);
+        assert_eq!(drain_failure(&updated), drain_failure(&log));
+        assert!(drain_failure(&updated.replace(&marker, &marker.repeat(2))).is_none());
+        assert!(
+            drain_failure(&updated.replace(&marker, &marker.replace("56217978", "0"))).is_none()
+        );
+        assert!(drain_failure(&format!("{marker}{log}")).is_none());
         // The batch itself has used only 0.902 s at failure.
         assert!(detail.contains("batch_with_drain=56346127, total_ticks=62574211"));
         assert!(detail.ends_with("before_signal=128102, signal=47, after_signal=56217978, yields=174, expired_poll=62569160"));

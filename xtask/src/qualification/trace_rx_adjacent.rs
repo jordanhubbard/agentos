@@ -5,6 +5,9 @@ use crate::cmd_test::{
     check_child_authority, check_fixed_pressure, check_rx_checkpoints, verify_idle_slot,
 };
 
+#[path = "trace_rx_space.rs"]
+mod space;
+
 const LOADER: &str = "3fa839c41ad70d118699033856fc48d722c683288e492c475e5459b0e8d7be0b";
 const ORDINARY: &str = "adbe8c2b584f1f15a45e8fee53c4314f44109e5388e5e0ca3c6896fbacf84e6a";
 const BURST: &str = "b0b8233383fb477321964c8f88074f90a83a77b6951b62deeb62785620812411";

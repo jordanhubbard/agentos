@@ -1,0 +1,8 @@
+stock-1
+space-1
+space-2
+stock-2
+stock-3
+space-3
+space-pressure
+stock-pressure

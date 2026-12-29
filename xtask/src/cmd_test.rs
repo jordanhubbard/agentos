@@ -3625,6 +3625,7 @@ pub fn run(args: &TestArgs) -> anyhow::Result<()> {
         result = Err(err.context("serial capture failed"));
     }
     // Print captured serial output
+    let mut drain_diagnostic = None;
     println!("\n=== Serial output ===");
     if args.assert_child_spawn {
         match trace_capture::read(&log_path) {
@@ -3638,6 +3639,9 @@ pub fn run(args: &TestArgs) -> anyhow::Result<()> {
                     )?;
                     Ok(marker)
                 });
+                if let Err(error) = &result {
+                    drain_diagnostic = qualification::drain_diagnostic(&buf, &format!("{error:#}"));
+                }
                 print!("{}", buf);
             }
             Err(err) => {
@@ -3653,6 +3657,9 @@ pub fn run(args: &TestArgs) -> anyhow::Result<()> {
         print!("{}", buf);
     }
     println!("=====================\n");
+    if let Some(row) = drain_diagnostic {
+        println!("[xtask:test] trace drain failure {row}");
+    }
 
     match result {
         Ok(marker) => {
@@ -7836,7 +7843,9 @@ fn live_peer_costs(log: &str, paired: bool) -> anyhow::Result<serde_json::Value>
 
 fn peer_costs(log: &str) -> anyhow::Result<serde_json::Value> {
     anyhow::ensure!(
-        !log.contains("peer-expired") && !log.contains("peer-cutoff"),
+        !log.contains("peer-expired")
+            && !log.contains("peer-cutoff")
+            && !log.contains("window-expired"),
         "expired paired trace"
     );
     check_outcomes(log, "peer", |i, row| {

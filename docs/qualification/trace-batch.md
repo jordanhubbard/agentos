@@ -1,5 +1,13 @@
 # Serial IPC under pool exhaustion
 
+The [RX deadline replay](dec28/trace-rx-space/) checks three failed
+gates and the adjacent producer trial. On new paired drain failures,
+look for `[xtask:test] trace drain failure` immediately after the
+serial footer. The JSON reports six guest tick intervals and the first
+observed expired boundary. Keep the failure verdict even if a breakdown
+is absent. Replay the captures with
+`make GUEST_OS=none qualification-trace-rx-space-replay`.
+
 [Matching kernel budget checks to serial requests](dec28/trace-kernel-clock/)
 found long requester Call retries in 12 of 14 slow deliveries under
 the stock schedule. Eight extra requester refills reduced the observed

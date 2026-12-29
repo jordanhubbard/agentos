@@ -431,6 +431,9 @@ _Static_assert(AOS_CHILD_SPAWN_RESP_OFF + 48u <= 4096u, "late store inside gift"
  * wait poll (zero if the loop saw an empty ring before timing out). */
 #define AOS_CHILD_CUTOFF_PREFIX "peer-cutoff "
 #define AOS_CHILD_WINDOW_PREFIX "window-ticks "
+/* Adjacent deadline failure. Generation, traced flag, direct ticks,
+ * batch ticks (including any drain), total ticks including transition. */
+#define AOS_CHILD_WINDOW_EXPIRED "window-expired "
 #define AOS_CHILD_WINDOW_DONE "[child-spawn-parent] contiguous 65-call windows\n"
 #define AOS_CHILD_P99_PREFIX "peer-p99-phases "
 /* Generation, plain and traced ticks through checked STATUS return. */

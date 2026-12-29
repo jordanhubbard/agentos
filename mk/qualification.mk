@@ -643,6 +643,13 @@ qualification-trace-rx-adjacent-replay:
 	report=$$(cargo test $(if $(wildcard Cargo.lock),--locked) -p xtask --lib -- --exact --ignored --nocapture "$$name") || { printf '%s\n' "$$report"; exit 1; }; \
 	printf '%s\n' "$$report"; printf '%s\n' "$$report" | grep -Fqx "test $$name ... ok"
 
+.PHONY: qualification-trace-rx-space-replay
+qualification-trace-rx-space-replay: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec28/trace-rx-space
+qualification-trace-rx-space-replay:
+	@set -eu; name=cmd_test::qualification::trace_series::calls::budget::residency::admission::release::rx_adjacent::space::replay; \
+	report=$$(cargo test $(if $(wildcard Cargo.lock),--locked) -p xtask --lib -- --exact --ignored --nocapture "$$name") || { printf '%s\n' "$$report"; exit 1; }; \
+	printf '%s\n' "$$report"; printf '%s\n' "$$report" | grep -Fqx "test $$name ... ok"
+
 .PHONY: test-trace-pair-space
 test-trace-pair-space:
 	@mkdir -p "$(BUILD_TMP_DIR)"

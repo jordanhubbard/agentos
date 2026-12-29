@@ -86,6 +86,7 @@ mod ram_pressure;
 #[cfg(target_os = "linux")]
 pub use ram_pressure::check_ram_pressure;
 mod trace_series;
+pub(super) use trace_series::drain_diagnostic;
 
 fn private_dir() -> tempfile::Builder<'static, 'static> {
     use std::os::unix::fs::PermissionsExt;
