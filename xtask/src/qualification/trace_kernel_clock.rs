@@ -171,7 +171,107 @@ fn capture(dir: &Path, id: &str, seen: &mut BTreeSet<CaptureKey>) -> Result<(Str
     Ok((csv, calls))
 }
 
-fn replay_clocks(groups: [&str; 2]) -> Result<()> {
+#[derive(Default, Debug, serde::Serialize)]
+struct RetryTime {
+    failed_checks: usize,
+    extra_wakes: u64,
+    missing_wakes: usize,
+    to_due: u64,
+    wake_lag: u64,
+    after_wake: u64,
+    unknown: u64,
+}
+
+// The kernel reports the first eligible refill at awaken, not the
+// instant of queue insertion. Later wakes stay inside after_wake.
+fn retry_time(row: &[u64]) -> Result<RetryTime> {
+    ensure!(row.len() >= 23 && (row.len() - 23).is_multiple_of(5));
+    let tail = &row[23..];
+    let mut t = RetryTime::default();
+    ensure!(row[3] == 1 + (tail.len() / 5) as u64);
+    ensure!(row[13].checked_sub(row[12]) == Some(row[5]));
+    let mut queued = 0u64;
+    for (i, r) in tail.chunks_exact(5).enumerate() {
+        let [start, entries, wakes, due, now] = <[u64; 5]>::try_from(r)?;
+        let end = tail.get((i + 1) * 5).copied().unwrap_or(row[13]);
+        ensure!((i != 0 || start == row[12]) && start < end && end <= row[13]);
+        ensure!(wakes == entries && entries <= u32::MAX as u64);
+        queued = queued.checked_add(entries).context("queue overflow")?;
+        t.failed_checks += 1;
+        if wakes == 0 {
+            ensure!(due == 0 && now == 0);
+            t.missing_wakes += 1;
+            t.unknown += end - start;
+        } else {
+            ensure!(due <= now && start <= now && now <= end);
+            t.extra_wakes += wakes - 1;
+            let eligible = due.max(start);
+            t.to_due += eligible - start;
+            t.wake_lag += now - eligible;
+            t.after_wake += end - now;
+        }
+    }
+    // Earlier enqueues can precede the first comparison in the window.
+    ensure!(queued <= row[16]);
+    ensure!(t.to_due + t.wake_lag + t.after_wake + t.unknown == row[5]);
+    Ok(t)
+}
+
+fn retry_stream(csv: &str) -> Result<(String, Vec<RetryTime>)> {
+    ensure!(csv.ends_with('\n'));
+    let mut base = String::new();
+    let mut times = Vec::new();
+    for line in csv.lines() {
+        let v = line
+            .split(',')
+            .map(str::parse)
+            .collect::<Result<Vec<u64>, _>>()?;
+        times.push(retry_time(&v).with_context(|| format!("retry row {}", times.len() + 1))?);
+        base.push_str(&line.split(',').take(23).collect::<Vec<_>>().join(","));
+        base.push('\n');
+    }
+    Ok((base, times))
+}
+
+#[test]
+fn retry_boundaries_and_missing_wakes() -> Result<()> {
+    let mut row = vec![0; 23];
+    row[3] = 3;
+    row[5] = 100;
+    row[12] = 50;
+    row[13] = 150;
+    row[16] = 3;
+    row.extend([50, 1, 1, 70, 80, 90, 2, 2, 120, 125]);
+    let t = retry_time(&row)?;
+    assert_eq!(
+        (t.to_due, t.wake_lag, t.after_wake, t.extra_wakes),
+        (50, 15, 35, 1)
+    );
+    for (col, value) in [
+        (3, 2),
+        (5, 99),
+        (16, 2),
+        (23, 49),
+        (24, 2),
+        (25, 0),
+        (26, 81),
+        (27, 91),
+        (28, 50),
+        (28, u64::MAX),
+        (32, 151),
+    ] {
+        let mut bad = row.clone();
+        bad[col] = value;
+        ensure!(retry_time(&bad).is_err(), "accepted column {col}");
+    }
+    ensure!(retry_time(&row[..28]).is_err() && retry_time(&row[..32]).is_err());
+    row[29..].fill(0);
+    let t = retry_time(&row)?;
+    assert_eq!((t.unknown, t.missing_wakes), (60, 1));
+    Ok(())
+}
+
+fn replay_clocks(groups: [&str; 2], retries: bool) -> Result<()> {
     let dir = PathBuf::from(std::env::var("SCHED_WORK")?).join("paired");
     let mut seen = BTreeSet::new();
     let mut boots = Vec::new();
@@ -179,7 +279,27 @@ fn replay_clocks(groups: [&str; 2]) -> Result<()> {
         for n in 1..=3 {
             let id = format!("{group}-{n}");
             let (csv, calls) = capture(&dir, &id, &mut seen)?;
+            let (csv, times) = if retries {
+                retry_stream(&csv)?
+            } else {
+                (csv, vec![])
+            };
             let windows = align(&csv, &calls)?;
+            if retries {
+                let observations: Vec<_> = windows
+                    .iter()
+                    .zip(times)
+                    .filter(|(w, _)| w.call_retry > 0)
+                    .map(|(w, t)| {
+                        json!({
+                            "generation": w.generation, "traced": w.traced,
+                            "ticks": w.call_retry, "long": w.call_retry >= LONG,
+                            "time": t
+                        })
+                    })
+                    .collect();
+                println!("RETRY_CLOCK {id} {}", json!(observations));
+            }
             println!("KERNEL_CLOCK {id} {}", summary(&windows));
             boots.push((csv, calls));
         }
@@ -195,9 +315,15 @@ fn replay_clocks(groups: [&str; 2]) -> Result<()> {
 }
 
 #[test]
+#[ignore = "requires six boots with the requester awaken probe"]
+fn replay_retry() -> Result<()> {
+    replay_clocks(["base", "trial"], true)
+}
+
+#[test]
 #[ignore = "requires paired dual refill and kernel observer captures"]
 fn replay_dual() -> Result<()> {
-    replay_clocks(["base", "trial"])?;
+    replay_clocks(["base", "trial"], false)?;
     let control = "a541c5914f20b661622b4443a2a6c868948490dd7a400515780de3c8532f083b";
     let trial = "0581e086f184501624eb7b305c6bd66df966009131bf6e24f01905183d9f9bff";
     let rx = "e78a36db5b0d5fa20fdfac5a65b8e6a96bf3700dafb8694e0ad1870ee871310e";
@@ -213,7 +339,7 @@ fn replay_dual() -> Result<()> {
 #[test]
 #[ignore = "requires six matching kernel and user timestamp streams"]
 fn replay() -> Result<()> {
-    replay_clocks(["joint", "eight"])?;
+    replay_clocks(["joint", "eight"], false)?;
     // Evaluate the actual cost limits only on separate uninstrumented
     // builds. Their normal refill evidence must distinguish the schedules.
     replay_pinned([

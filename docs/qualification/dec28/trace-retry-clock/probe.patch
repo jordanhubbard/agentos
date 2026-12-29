@@ -1,0 +1,94 @@
+--- kernel-clock.c
++++ retry.c
+@@ -62,6 +62,7 @@
+   ACCEPT,
+   QUEUE,
+   TRANSFER,
++  WAKE,
+   BEGIN = 96,
+   END,
+   CLIENT_START,
+@@ -76,6 +77,15 @@
+ static struct sample samples[2];
+ static unsigned queues[2][3];
+ static unsigned unrelated;
++// One entry per failed requester comparison. Record the first awaken
++// after it and count any additional releases before the next attempt.
++struct interval {
++  uint64_t start, due, wake;
++  unsigned queued, wakes;
++};
++static struct interval retries[256];
++static unsigned failed;
++static struct interval *pending;
+ static uint64_t tcb[2], sc[2];
+ static unsigned binding, active, phase, side, windows;
+ #ifdef VERIFY_RETURN
+@@ -107,6 +117,8 @@
+     memset(samples, 0, sizeof samples);
+     memset(queues, 0, sizeof queues);
+     unrelated = 0;
++    failed = 0;
++    pending = NULL;
+   }
+   if (!active)
+     return;
+@@ -115,10 +127,20 @@
+     for (unsigned j = 0; j < 2; j++)
+       if (tcb[j] == who) {
+         samples[j].queued++;
++        if (!j && pending)
++          pending->queued++;
+         queues[j][transferred ? 2 : !!side]++;
+       }
+   }
+ #ifdef VERIFY_RETURN
++  if (id == WAKE && pending && read_reg(0) == tcb[0]) {
++    uint64_t due = read_reg(1), now = read_reg(3);
++    CHECK(read_reg(2) == sc[0] && due <= now && pending->wakes < pending->queued);
++    if (!pending->wakes++) {
++      pending->due = due;
++      pending->wake = now;
++    }
++  }
+   if (id == TRANSFER && read_reg(0) == tcb[1]) {
+     if (read_reg(19) != tcb[0]) {
+       /* A pending serial reply can belong to an earlier sender.
+@@ -155,6 +177,12 @@
+       for (unsigned k = 0; k < 3; k++)
+         fprintf(out, ",%u", queues[j][k]);
+     fprintf(out, ",%u", unrelated);
++    CHECK(!pending && failed + 1 == a.attempts);
++    for (unsigned j = 0; j < failed; ++j) {
++      struct interval r = retries[j];
++      fprintf(out, ",%" PRIu64 ",%u,%u,%" PRIu64 ",%" PRIu64,
++              r.start, r.queued, r.wakes, r.due, r.wake);
++    }
+ #endif
+     fputc(0x0a, out);
+     CHECK(!fflush(out));
+@@ -182,6 +210,14 @@
+     s->last = now;
+     s->attempts++;
+     phase = (head < used || head - used < 1250) ? 2 : 3;
++    if (!side) {
++      pending = NULL;
++      if (phase == 2) {
++        CHECK(failed < sizeof retries / sizeof retries[0]);
++        pending = &retries[failed++];
++        *pending = (struct interval){.start = now};
++      }
++    }
+   }
+   if ((id == CHARGE || id == ACCEPT) && phase) {
+     CHECK((phase == 2 && id == CHARGE) || (phase == 3 && id == ACCEPT));
+@@ -196,6 +232,9 @@
+     struct qemu_plugin_insn *insn = qemu_plugin_tb_get_insn(tb, i);
+     uintptr_t id;
+     switch (qemu_plugin_insn_vaddr(insn)) {
++    case 0xffc0018be4:
++      id = WAKE;
++      break;
+ #ifdef VERIFY_RETURN
+     case 0xffc001c590:
+       id = TRANSFER;

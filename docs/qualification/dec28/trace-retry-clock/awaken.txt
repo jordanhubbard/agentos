@@ -1,0 +1,33 @@
+
+/home/jkh/.cache/agentos/microkit-sdk-2.3.1-agentos-e60776ac-cr2-four-board/board/qemu_virt_aarch64/release/elf/sel4.elf:	file format elf64-littleaarch64
+
+Disassembly of section .text:
+
+000000ffc0018bb0 <awaken>:
+ffc0018bb0: f0000072   	adrp	x18, 0xffc0027000 <armKSHWASIDTable+0x468>
+ffc0018bb4: 91040252   	add	x18, x18, #0x100
+ffc0018bb8: f9421a40   	ldr	x0, [x18, #0x430]
+ffc0018bbc: b40002e0   	cbz	x0, 0xffc0018c18 <awaken+0x68>
+ffc0018bc0: f941d002   	ldr	x2, [x0, #0x3a0]
+ffc0018bc4: f9420243   	ldr	x3, [x18, #0x400]
+ffc0018bc8: f9402441   	ldr	x1, [x2, #0x48]
+ffc0018bcc: 8b011041   	add	x1, x2, x1, lsl #4
+ffc0018bd0: f9403021   	ldr	x1, [x1, #0x60]
+ffc0018bd4: eb03003f   	cmp	x1, x3
+ffc0018bd8: 54000208   	b.hi	0xffc0018c18 <awaken+0x68>
+ffc0018bdc: a9bf7bfd   	stp	x29, x30, [sp, #-0x10]!
+ffc0018be0: 910003fd   	mov	x29, sp
+ffc0018be4: 97ffffcf   	bl	0xffc0018b20 <tcbReleaseRemove>
+ffc0018be8: 97fffc92   	bl	0xffc0017e30 <possibleSwitchTo>
+ffc0018bec: f9421a40   	ldr	x0, [x18, #0x430]
+ffc0018bf0: b4000100   	cbz	x0, 0xffc0018c10 <awaken+0x60>
+ffc0018bf4: f941d002   	ldr	x2, [x0, #0x3a0]
+ffc0018bf8: f9420243   	ldr	x3, [x18, #0x400]
+ffc0018bfc: f9402441   	ldr	x1, [x2, #0x48]
+ffc0018c00: 8b011041   	add	x1, x2, x1, lsl #4
+ffc0018c04: f9403021   	ldr	x1, [x1, #0x60]
+ffc0018c08: eb03003f   	cmp	x1, x3
+ffc0018c0c: 54fffec9   	b.ls	0xffc0018be4 <awaken+0x34>
+ffc0018c10: a8c17bfd   	ldp	x29, x30, [sp], #0x10
+ffc0018c14: d65f03c0   	ret
+ffc0018c18: d65f03c0   	ret

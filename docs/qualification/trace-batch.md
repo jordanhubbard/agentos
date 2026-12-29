@@ -1,5 +1,11 @@
 # Serial IPC under pool exhaustion
 
+The [requester wake probe](dec28/trace-retry-clock/) found at least
+25 ms of refill eligibility delay in 17 of 20 long Call retry windows.
+The other three included extra wakes. Use
+`make GUEST_OS=none qualification-trace-retry-clock-replay` to inspect
+the failed checks and separate release timing from later delays.
+
 The [dual refill trial](dec28/trace-dual-eight/) halved observed Call
 retries across three diagnostic boots per profile. Deliveries taking
 at least 25 ms increased from 12 to 17. No ordinary boot met all six
