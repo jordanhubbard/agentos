@@ -3546,6 +3546,13 @@ socket never listens or authenticates a worker. Only updated supervisors
 with persistence enabled take the claim. Another host, namespace or
 leaf certificate can bypass this local exclusion.
 
+The [worker command clock](qualification/dec28/cm5-command-clock/)
+uses the local monotonic clock after reading the first plaintext byte.
+It does not measure time buffered in TCP or TLS, delay before that
+read, or the coordinator's remaining budget. Expiration closes the
+stream at the next check. The worker cannot retract a device command
+already sent or stop an in-flight callback through this check.
+
 The [combined admission tests](qualification/dec27/cm5-combined/)
 use a separate policy directory for the coordinator and each worker.
 The coordinator trusts the issuer, the etcd quorum and its history,

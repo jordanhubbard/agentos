@@ -601,6 +601,13 @@ acting on it. This includes policy changes and gateway retirement.
 Commands can span records. This check does not establish when a peer
 sent a subsequent record.
 
+An idle worker can wait 120 seconds for the first command byte.
+After reading it, the [worker deadline](docs/qualification/dec28/cm5-command-clock/)
+covers the rest of the header, the tile input and the response.
+Receiving the header no longer starts a new 30-second interval.
+Policy reception and finish admission use the same rule. The
+coordinator measures its own deadline independently.
+
 The [TLS coordinator](docs/qualification/dec26/cm5-members/) requires
 one DNS role per leaf and a different public key per role. It keeps each
 successful enrollment across socket loss. A checkpointed job publishes

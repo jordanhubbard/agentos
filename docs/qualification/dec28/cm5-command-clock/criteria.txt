@@ -1,0 +1,1 @@
+Use the ordinary six loopback TLS workers. Under a 30 s command deadline reject a header held for 32 s and an input held for 16 s after a 16 s partial header. Require no answer, no extra launch and worker exit 2. Two idle workers must still verify fresh generated tiles and finish. Keep valid split commands, policy, end-of-frame and existing deadline tests.

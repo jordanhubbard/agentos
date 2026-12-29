@@ -64,7 +64,53 @@ static int test_request_tails(void) {
   return 0;
 }
 
+// All four partial frames begin together. A new timeout at the end of
+// the header would allow both the generated and supplied tiles to run.
+static int test_request_clock(void) {
+  uint32_t header[] = {1, 0, POOL_CORES, 0, CPU_ONLY, 0};
+  uint32_t input[POOL_CORES] = {15, 16, 17, 18};
+  unsigned char *bytes = (unsigned char *)header;
+  for (unsigned i = 0; i < 4; ++i)
+    CHECK(transfer(peers[i].tls, bytes, 1, true, now() + SEND_MS));
+  int64_t started = now();
+  CHECK(!sleep(16));
+  header[HEADER_WORDS + 1] = 1;
+  for (unsigned i = 2; i < 4; ++i)
+    CHECK(transfer(peers[i].tls, bytes + 1, sizeof(header) - 1, true,
+                   now() + SEND_MS));
+  CHECK(!sleep(16));
+  int64_t elapsed = now() - started;
+  CHECK(elapsed > DEADLINE);
+  printf("partial commands held %lld ms\n", (long long)elapsed);
+  header[HEADER_WORDS + 1] = 0;
+  unsigned answered = 0;
+  for (unsigned i = 0; i < 4; ++i) {
+    SSL *s = peers[i].tls;
+    int64_t until = now() + 5000;
+    unsigned char byte;
+    bool sent = i < 2 ? transfer(s, bytes + 1, sizeof(header) - 1, true, until)
+                      : transfer(s, input, sizeof(input), true, until);
+    bool reply = sent && transfer(s, &byte, 1, false, until);
+    CHECK(now() < until);
+    printf("late slot %u answered=%u\n", i, (unsigned)reply);
+    answered += reply;
+    drop(s);
+  }
+  for (unsigned i = 4; i < POOL_NODES; ++i) {
+    SSL *s = peers[i].tls;
+    check_generated(s, 1, 0);
+    printf("verified idle slot %u\n", i);
+    memset(header, 0, sizeof(header));
+    CHECK(transfer(s, header, sizeof(header), true, now() + SEND_MS));
+    drop(s);
+  }
+  CHECK(!answered);
+  return 0;
+}
+
 static int test_requests(const char *scenario) {
+  if (!strcmp(scenario, "request-clock"))
+    return test_request_clock();
   if (!strcmp(scenario, "request-tail"))
     return test_request_tails();
   // Disjoint ranges may run in reverse order. A worker can skip a map

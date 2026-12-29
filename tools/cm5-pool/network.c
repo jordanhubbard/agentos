@@ -399,7 +399,8 @@ static const char *coordinator_pin;
 static void board_start(void);
 #endif
 
-static void receive_list(SSL *s, const uint32_t *msg, uint32_t *map) {
+static void receive_list(SSL *s, const uint32_t *msg, uint32_t *map,
+                         int64_t until) {
   uint32_t size = msg[LENGTH], next = msg[ATTEMPT];
   CHECK(size && size <= CRL_LIMIT && next > *map &&
         msg[HEADER_WORDS] == identity.slot && !msg[HEADER_WORDS + 1]);
@@ -409,7 +410,6 @@ static void receive_list(SSL *s, const uint32_t *msg, uint32_t *map) {
     exit(2);
   }
 #endif
-  int64_t until = now() + DEADLINE;
   CHECK(transfer(s, received_list, size, false, until));
   require_frame_end(s, "policy");
 #ifdef CM5_POOL_TEST
@@ -428,6 +428,7 @@ static void receive_list(SSL *s, const uint32_t *msg, uint32_t *map) {
   // policy before touching the board. Readiness is part of the policy
   // barrier, not the short TLS hello. Never acknowledge a failed probe.
   if (coordinator_pin && !*map) {
+    CHECK(now() < until);
     board_start();
     require_current(s, "board readiness");
   }
@@ -1343,9 +1344,19 @@ static int worker(int fd, struct sockaddr_in *addr) {
   struct finish_frame finish = {0};
   for (;;) {
     uint32_t msg[HEADER_WORDS + 2];
-    until = now() + 120000;
-    if (!transfer(s, msg, sizeof(msg), false, until)) {
+    // A quiet worker may wait through other workers' assignments. Once
+    // we read a command byte, charge the header and payload to the same
+    // local deadline as execution. TLS record boundaries cannot renew it.
+    if (!transfer(s, msg, 1, false, now() + 120000)) {
       fprintf(stderr, "worker %u lost request stream after map %u\n",
+              identity.slot, generation);
+      free(input);
+      drop(s);
+      return 2;
+    }
+    until = now() + DEADLINE;
+    if (!transfer(s, (unsigned char *)msg + 1, sizeof(msg) - 1, false, until)) {
+      fprintf(stderr, "worker %u lost request header after map %u\n",
               identity.slot, generation);
       free(input);
       drop(s);
@@ -1353,7 +1364,7 @@ static int worker(int fd, struct sockaddr_in *addr) {
     }
     if (synchronized_policy()) {
       if (!msg[MAP] && msg[OFFSET] == LIST_TAG) {
-        receive_list(s, msg, &policy_map);
+        receive_list(s, msg, &policy_map, until);
         continue;
       }
       CHECK(!msg[MAP] || msg[MAP] == policy_map);
@@ -1393,6 +1404,7 @@ static int worker(int fd, struct sockaddr_in *addr) {
       // An idle TLS stream can outlive its grant. A finish frame can
       // issue a board command even though no tile or reply follows.
       require_current(s, "finish");
+      CHECK(now() < until);
 #ifdef CM5_POOL_TEST
       if (join_fault && !strcmp(join_fault, "pause-finish"))
         fprintf(stderr, "accepted finish after map %u\n", policy_map);
@@ -1411,9 +1423,13 @@ static int worker(int fd, struct sockaddr_in *addr) {
       raise(SIGSTOP);
     }
 #endif
-    until = now() + DEADLINE;
-    if (has_input)
-      CHECK(transfer(s, input, n * 4, false, until));
+    if (has_input && !transfer(s, input, n * 4, false, until)) {
+      fprintf(stderr, "worker %u lost request payload for map %u\n",
+              identity.slot, generation);
+      free(input);
+      drop(s);
+      return 2;
+    }
     require_frame_end(s, "request");
 #ifdef CM5_WORKLOAD_LIMITS
     if (has_input && !pool_input_valid(generation, msg[OFFSET], input, n)) {
