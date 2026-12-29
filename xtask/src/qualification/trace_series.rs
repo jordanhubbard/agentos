@@ -2019,6 +2019,19 @@ mod tests {
         assert_eq!(report["drain_max"], 57);
         assert_eq!(report["within_cost_target"], false);
         assert!(super::super::super::paired_costs(&log, false).is_err());
+        let conflicts = [
+            " [child-spawn-parent] paired trace publication 99 signals",
+            "[child-spawn-parent] paired\ttrace  publication 100 final signals",
+            "[child-spawn-parent] contiguous 65-call windows v2",
+            " window-ticks 1 30 37",
+            " early-wake 1 0 0 0 0",
+            "[child-spawn-parent] lab early  notification v1",
+        ];
+        let accepted: Vec<_> = conflicts
+            .into_iter()
+            .filter(|extra| parse(&format!("{log}{extra}\n")).is_ok())
+            .collect();
+        assert!(accepted.is_empty(), "accepted conflicts: {accepted:?}");
         for bad in [
             log.replace("batch 032 D", "batch 032 A"),
             log.replace("batch 016 ", "batch 017 "),

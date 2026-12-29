@@ -1,5 +1,11 @@
 # Serial IPC under pool exhaustion
 
+[A single pair capacity check with child Yield](dec28/trace-yield-space/)
+met batch and combined limits on all three unmarked pilots. None met
+both direct limits. Both p99 misses were already present by IPC return.
+Keep stock. Run `make GUEST_OS=none qualification-trace-yield-space-replay`
+to replay both pilot orders, the failed RX marker and corrected RX run.
+
 The [fixed STATUS receiver](dec28/trace-idle-call/) rejected an
 injected counter and reduced code size, but all three candidates
 missed direct cost limits. Keep stock. After Cargo dependency setup,

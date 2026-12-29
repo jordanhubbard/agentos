@@ -7,7 +7,10 @@ pub(super) fn counts(serial: &str) -> Result<(usize, usize)> {
     ensure!(
         serial
             .lines()
-            .filter(|l| l.starts_with("[child-spawn-parent] lab "))
+            .filter(|l| {
+                l.starts_with("[child-spawn-parent] lab ")
+                    || super::receipt_fragment(l, "lab", "early", "notification")
+            })
             .eq([LAB]),
         "wrong early-wake marker"
     );
@@ -19,15 +22,20 @@ pub(super) fn counts(serial: &str) -> Result<(usize, usize)> {
     ensure!(ordered.eq(fields.into_iter().cycle().take(400)));
     let (_, batch) = super::timing_rows(serial, "batch-ticks ")?;
     let mut drains = serial.lines().filter_map(|l| l.strip_prefix("peer-drain "));
-    let wakes = serial.lines().filter_map(|l| l.strip_prefix("early-wake "));
+    let wakes = serial
+        .lines()
+        .filter(|l| l.trim_start().starts_with("early-wake"));
     let (mut signals, mut consumed) = (0, 0);
     for (i, line) in wakes.enumerate() {
         let [generation, next, age, resumed, observed]: [u32; 5] = line
+            .strip_prefix("early-wake ")
+            .context("malformed early wake")?
             .split(' ')
             .map(str::parse)
             .collect::<Result<Vec<_>, _>>()?
             .try_into()
             .map_err(|_| anyhow::anyhow!("bad wake width"))?;
+        ensure!(line == format!("early-wake {generation} {next} {age} {resumed} {observed}"));
         let (id, end) = drains
             .next()
             .and_then(|r| r.split_once(' '))
