@@ -343,6 +343,18 @@ static bool board_finish(void) {
     expect_denial(&end);
     puts("parked finish denied");
     finished = false;
+    if (identity.version == FINISH_VERSION) {
+      end.offset = AOS_LINK_RETIRE;
+#ifdef CM5_NATIVE_RESTART_TEST
+      end.input[identity.slot] = 1;
+      expect_denial(&end);
+      puts("dirty retirement denied");
+      end.input[identity.slot] = 0;
+#endif
+      exchange(&end, AOS_LINK_RETIRED, NULL);
+      puts("parked session retired");
+      finished = true;
+    }
   } else
 #endif
     exchange(&end, AOS_LINK_END, NULL);

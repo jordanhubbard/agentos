@@ -62,7 +62,12 @@ static void serve_tiles(void)
         if (req.magic != AOS_LINK_MAGIC || req.sequence != sequence)
             goto reject;
 #ifdef CM5_AUTH
-        if (keys.mode == AOS_LINK_PARKED) goto reject;
+        if (keys.mode == AOS_LINK_PARKED) {
+            if (!aos_link_retire_valid(keys.mode, &req)) goto reject;
+            serial_log_puts(&log_channel, "CM5_PARK_RETIRED\n");
+            link_reply(&req, AOS_LINK_RETIRED);
+            return;
+        }
 #endif
         if (!req.map && !req.offset && !req.count && history.map == AOS_LINK_MAPS) {
             if (!aos_link_input_valid(&req)) goto reject;

@@ -650,7 +650,7 @@ Connections can still fail during distribution.
 [Optional protocol v4](docs/qualification/dec28/cm5-confirm/) separates
 verified map output from worker finish confirmation. Six independently
 challenged TLS streams share one final deadline. A signed Ethernet
-gateway acknowledges only after the board returns a valid end reply.
+gateway acknowledges only after the board returns a valid terminal reply.
 The coordinator trusts that gateway. A missing acknowledgement leaves
 the slot unconfirmed even when every tile is correct. Operators remain
 responsible for fencing before reuse.
@@ -660,7 +660,10 @@ binds the selected wire profile to the worker enrollment, grant values
 and saved roster. Start keys remain shared across versions to prevent
 epoch reuse. Recovery can verify every saved tile while returning
 unconfirmed slots. A parked board has no assigned work and rejects the
-end command. The local test launcher reaps each old process before
+end command. The [retirement exchange](docs/qualification/dec28/cm5-retire/)
+lets a parked parent close its signed session without a tile dispatch.
+The distinct reply grants no computation credit. Missing or invalid
+replies leave that slot unconfirmed. The local test launcher reaps each old process before
 moving checkpoint state to the next launch.
 
 On [loss of the voter majority](docs/qualification/dec28/cm5-fleet-store/),

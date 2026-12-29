@@ -391,8 +391,9 @@ Keep verified output separate from the decision to reuse a worker.
 The coordinator allows 30 seconds total for final exchanges, including
 credential refresh. It cannot preempt a blocked local policy read.
 Hosted workers acknowledge after leaving the tile loop. A signed Ethernet
-gateway waits for its board's end reply. A parked board that refuses
-finish remains unconfirmed. A lost reply may follow a successful end.
+gateway waits for its board's signed END or parked RETIRED reply.
+An older parked board cannot confirm retirement. A lost reply may
+follow a successful end.
 Do not infer power state, erasure, or fencing from an acknowledgement.
 
 ### Optional map-boundary distribution
@@ -1532,6 +1533,13 @@ On map six, setting the count to 23 leaves one assignment. Setting
 it to 24 leaves none. Unassigned boards in the final map are parked
 and refuse a signed work probe and a finish probe. A fully saved job
 still verifies all six maps before the coordinator reports success.
+With finish confirmation enabled, the gateway follows the refused END
+with a separate signed RETIRE control. Only an idle parked parent
+can accept it. Rebuild and pin the gateway and board together, fence
+older processes and issue fresh credentials. Run
+`make GUEST_OS=none qualification-cm5-retire-replay` to check
+[signed retirements](../../docs/qualification/dec28/cm5-retire/).
+The historical v4 archive retains its original unconfirmed masks.
 Use `make GUEST_OS=none qualification-cm5-native-sparse-replay` to check
 the [partial and complete checkpoints](../../docs/qualification/dec27/cm5-sparse/).
 These tests do not establish arbitrary interruption coverage or

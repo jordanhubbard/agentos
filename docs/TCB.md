@@ -3705,7 +3705,12 @@ partial map can start on the following map. A slot with no work left
 receives mode 0x5043 and a zero prefix through the private channel.
 This parked parent rejects both work and END. No completion credit
 or child dispatch is permitted on that link. The Linux launcher
-must reap the parked board. A refusal is not proof of process death.
+must reap the parked board. On a [v4 recovery](qualification/dec28/cm5-retire/)
+the signed RETIRE request terminates only this parked link. Its
+response attests acceptance by the parent. The parent clears the
+in-memory signing seed before enqueueing that response and returns
+to park. Neither response nor refusal proves process death, complete
+key erasure or fencing.
 The six TLS participants and the QEMU host remain trusted as above.
 
 The [Arm cold boot test](qualification/dec26/cm5-arm-disk/) gives

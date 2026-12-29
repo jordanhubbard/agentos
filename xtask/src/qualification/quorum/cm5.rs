@@ -1435,12 +1435,27 @@ fn native_restart() -> Result<()> {
 #[test]
 #[ignore = "requires make qualification-cm5-quorum-confirm-replay"]
 fn native_confirm_replay() -> Result<()> {
+    replay_confirmations(false)
+}
+
+#[test]
+#[ignore = "requires make qualification-cm5-retire-replay"]
+fn native_retire_replay() -> Result<()> {
+    replay_confirmations(true)
+}
+
+fn replay_confirmations(retire: bool) -> Result<()> {
     let lab = PathBuf::from(std::env::var("CM5_TEST_LAB")?);
-    for (trial, map, count, confirmed) in [
-        ("active", 1, 1, 63),
-        ("parked", 6, 23, 1),
-        ("cached", 6, 24, 0),
-    ] {
+    let trials = if retire {
+        vec![("parked", 6, 23, 63), ("cached", 6, 24, 63)]
+    } else {
+        vec![
+            ("active", 1, 1, 63),
+            ("parked", 6, 23, 1),
+            ("cached", 6, 24, 0),
+        ]
+    };
+    for (trial, map, count, confirmed) in trials {
         let dir = lab.join(trial);
         let log = fs::read_to_string(dir.join("quorum.log"))?;
         let summary = log
@@ -1511,6 +1526,26 @@ fn native_confirm_replay() -> Result<()> {
                         && String::from_utf8_lossy(&rejected.stderr)
                             .contains("matches(\"root.log\", report)")
                 );
+                if retire {
+                    // Slot five is parked in both cuts. Corrupt the last
+                    // signed response while leaving every console intact.
+                    let file = path.join("link-5.pcap");
+                    let mut packet = fs::read(&file)?;
+                    let last = packet.len().checked_sub(1).context("empty link")?;
+                    packet[last] ^= 1;
+                    fs::write(&file, &packet)?;
+                    let rejected = replay();
+                    packet[last] ^= 1;
+                    fs::write(&file, packet)?;
+                    let rejected = rejected?;
+                    ensure!(
+                        rejected.status.code() == Some(1)
+                            && String::from_utf8_lossy(&rejected.stderr)
+                                .contains("link_valid(peers.board")
+                    );
+                    ensure!(replay()?.status.success());
+                    println!("{trial} altered retirement rejected");
+                }
             }
         }
         println!("{trial} signed recovery verified, altered confirmation rejected");
@@ -1935,12 +1970,10 @@ fn native_recovery(barrier: bool, confirm: bool) -> Result<()> {
     if confirm {
         let text = fs::read_to_string(run.root.join("resume/root.log"))?;
         let report: Value = serde_json::from_str(text.lines().last().context("missing result")?)?;
-        let active = (144 - saved_count).min(6);
-        let expected = (1u32 << active) - 1;
         ensure!(
             report["status"] == 0
-                && report["finish_confirmed"] == expected
-                && report["finish_unconfirmed"] == (63 ^ expected),
+                && report["finish_confirmed"] == 63
+                && report["finish_unconfirmed"] == 0,
             "{report}"
         );
         println!("{report}");

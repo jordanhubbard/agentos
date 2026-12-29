@@ -159,9 +159,16 @@ static void capture_close(FILE *f, unsigned total, int dead) {
     }
 #endif
 #ifdef CM5_AUTH
-    if (prefix_for(capture_slot) == AOS_LINK_MAPS)
+    if (prefix_for(capture_slot) == AOS_LINK_MAPS) {
       pair(f, &end, AOS_LINK_REJECT);
-    else
+      if (retire_parked()) {
+        end.offset = AOS_LINK_RETIRE;
+        end.input[capture_slot] = 1;
+        pair(f, &end, AOS_LINK_REJECT);
+        end.input[capture_slot] = 0;
+        pair(f, &end, AOS_LINK_RETIRED);
+      }
+    } else
 #endif
       pair(f, &end, AOS_LINK_END);
   }
