@@ -1054,6 +1054,13 @@ boundaries. They establish no common address space or hardware GPU pool.
 
 ### Rejection of a complete incorrect Vulkan result
 
+For three Arm and three x86 guests with independent one-use starts,
+run `make GUEST_OS=none qualification-cm5-fleet-invalid-reply CM5_LAB="$(mktemp -d)"`.
+The test flips one bit of the last word after a software Vulkan
+dispatch on Arm slot 2. It requires rejection of that exact range,
+an absent checkpoint for that tile and all six workers exiting with
+status 2. See the [mixed guest reproduction](../../docs/qualification/dec28/cm5-invalid-reply/).
+
 Run `make -j6 qualification-cm5-six-integrity CM5_ARM_SYSROOT="$SYSROOT" CM5_LAB="$(mktemp -d)"`
 with the same prerequisites. The first job injects a one-bit error after
 slot 2 completes its Vulkan tile. A full invalid result must abort the map.

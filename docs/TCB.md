@@ -3657,6 +3657,14 @@ receipt can still be treated as connection loss and a compromised
 coordinator can continue assigning work to other admitted workers.
 This change does not fence the whole job or erase prior checkpoints.
 
+On a [corrupt TLS result](qualification/dec28/cm5-invalid-reply/),
+the hosted coordinator attempts one nonblocking TLS shutdown per
+connected worker, including the sender. The same response applies to
+a mismatched header, an unknown status or surplus plaintext detected
+in the record. Rejection precedes checkpointing that tile. Other
+verified tiles can already be durable. A relay can lose the notification
+and a hostile worker can ignore it. No new worker authority is issued.
+
 The original [native start test](qualification/dec27/cm5-native-permit/) also
 trusts the Linux launcher, its coordinator executable, private working
 directory and local logs. Only the coordinator receives the grant
