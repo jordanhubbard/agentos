@@ -232,7 +232,20 @@ mod linux {
             [op, job, pin, path] if op == "import" => {
                 import(profile, Path::new(path), job, pin, io::stdin().lock())
             }
-            _ => anyhow::bail!("usage: agentos-checkpoint [--v4|--native-v4] export JOB SOURCE >stream\n       agentos-checkpoint [--v4|--native-v4] import JOB SHA256 NEW_DIR <stream"),
+            [op, job, pin, path] if op == "receive" => {
+                // Only the forced command supplies arguments. Never parse a remote
+                // path, shell fragment or digest from SSH_ORIGINAL_COMMAND.
+                ensure!(
+                    std::env::var("SSH_ORIGINAL_COMMAND").as_deref() == Ok("cm5-import-v1")
+                        && std::env::var_os("SSH_TTY").is_none()
+                        && Path::new(path).is_absolute(),
+                    "restricted checkpoint receiver"
+                );
+                import(profile, Path::new(path), job, pin, io::stdin().lock())?;
+                writeln!(io::stdout().lock(), "cm5-stored-v1 {job} {pin}")?;
+                Ok(())
+            }
+            _ => anyhow::bail!("usage: agentos-checkpoint [--v4|--native-v4] export JOB SOURCE >stream\n       agentos-checkpoint [--v4|--native-v4] import JOB SHA256 NEW_DIR <stream\n       agentos-checkpoint [--v4|--native-v4] receive JOB SHA256 ABSOLUTE_NEW_DIR (SSH forced command)"),
         }
     }
 

@@ -3621,6 +3621,16 @@ still validates tile checksums and the execution profile. The format
 has no fields for launch permits, credentials or policy state. A malicious
 source can disclose data through payloads or omit work.
 
+The [SSH delivery test](qualification/dec29/cm5-ssh/) adds OpenSSH,
+the receiver account, its login shell and trusted forced command to
+the data transfer boundary. The remote key holder supplies only bytes
+and a fixed request name. The receiver chooses the job, profile, digest
+and destination independently. File ownership and authentication rely
+on the Linux hosts. A valid receipt is an authenticated channel response.
+It confers no grant and cannot establish exclusive ownership. A malicious host
+can forge its own receipt. The loopback test shares one administrator,
+including credential creation and both storage endpoints.
+
 The [v4 transfer profile](qualification/dec29/cm5-confirm-transfer/)
 requires explicit operator selection on export and import. The header
 and roster checksum domain must match the selection. The stream carries
