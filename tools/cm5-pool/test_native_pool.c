@@ -26,6 +26,7 @@ static pid_t board[N], worker[N], root;
 static char sock[N][108], port[8];
 static const char *keys;
 static int loss, unacked, requests, padding, wrong, child_fault, stalled;
+static const char *response_fault;
 static int silent_replay;
 static int finish_probe, withdraw, confirm;
 static int retire_withdraw, dispatch_withdraw, dispatch_expired;
@@ -526,6 +527,12 @@ static void verify(void) {
         snprintf(suffix, sizeof(suffix), "CM5_TIMEOUT_REAPED %lu\n"
                  "CM5_FAILED_TILE_REVOKED\n[child-spawn-parent] FAIL tile timeout\n", ticks);
         require_terminal(serial, suffix);
+      } else if (response_fault) {
+        char suffix[160];
+        int n = snprintf(suffix, sizeof(suffix), "CM5_FAILED_TILE_REVOKED\n%s\n",
+                         response_fault);
+        TEST(n > 0 && (size_t)n < sizeof(suffix));
+        require_terminal(serial, suffix);
       } else {
         require_terminal(serial, silent_replay ? "[child-spawn-parent] FAIL tile payload\n"
                                                : "CM5_FAILED_TILE_REVOKED\n"
@@ -668,7 +675,20 @@ static void select_case(const char *name) {
   padding = !strcmp(name, "padding");
   wrong = !strcmp(name, "wrong");
   stalled = !strcmp(name, "stalled");
-  child_fault = stalled || !strcmp(name, "child");
+  static const struct {
+    const char *name, *reason;
+  } faults[] = {
+      {"early", "[child-spawn-parent] FAIL probe1-magic"},
+      {"address", "[child-spawn-parent] FAIL probe1-paddr-mismatch"},
+      {"pattern0", "[child-spawn-parent] FAIL probe1-pattern"},
+      {"pattern1", "[child-spawn-parent] FAIL probe1-pattern"},
+      {"stale", "[child-spawn-parent] FAIL generation"},
+  };
+  response_fault = NULL;
+  for (size_t i = 0; i < sizeof(faults) / sizeof(faults[0]); ++i)
+    if (!strcmp(name, faults[i].name))
+      response_fault = faults[i].reason;
+  child_fault = response_fault || stalled || !strcmp(name, "child");
 #endif
 #endif
 #ifndef CM5_ETHERNET
@@ -1151,7 +1171,8 @@ int main(int argc, char **argv) {
     expect(worker + 2, 2);
     for (int j = 0; j < 500 && !matches("board-2.log", "[child-spawn-parent] FAIL"); j++)
       usleep(10000);
-    TEST(matches("board-2.log", stalled ? "[child-spawn-parent] FAIL tile timeout"
+    TEST(matches("board-2.log", response_fault ? response_fault
+                                : stalled ? "[child-spawn-parent] FAIL tile timeout"
                                         : "[child-spawn-parent] FAIL tile payload") == 1);
   } else if (wrong) {
     expect(worker + 2, 2);

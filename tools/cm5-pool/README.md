@@ -1462,6 +1462,14 @@ to test the [signed failure and retry](../../docs/qualification/dec28/cm5-child-
 Keep the fault image private. The coordinator can retry pure work.
 Do not infer exclusive storage ownership from a timeout.
 
+The [response checks](../../docs/qualification/dec28/cm5-response-revoke/)
+cover an early completion and four corrupt header fields. Rebuild and
+repin the Arm image. Run `make GUEST_OS=none qualification-cm5-tile-responses
+CM5_LAB="$(mktemp -d)"` for five independent pairs of six-board jobs.
+Use `make GUEST_OS=none qualification-cm5-tile-responses-replay` for
+the public signed captures. Each failure stops the affected board
+after revocation. The coordinator retries the pure tile on a peer.
+
 The Ethernet gateway recomputes each stencil result before copying any
 reply data. A mismatch ends that worker's session. Refresh gateway pins
 after rebuilding. The [signed value test](../../docs/qualification/dec28/cm5-signed-value/)

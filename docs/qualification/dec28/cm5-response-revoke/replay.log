@@ -1,0 +1,20 @@
+early reason failed line 171: !memcmp(buf, suffix, n) && fgetc(f) == EOF && !ferror(f)
+early revoke failed line 513: matches(serial, "CM5_FAILED_TILE_REVOKED") == (failed && !silent_replay)
+early timeout failed line 515: matches(serial, "CM5_TIMEOUT_REAPED") == (failed && stalled)
+early packet failed line 35: fread(eth, 14, 1, f) == 1 && !memcmp(eth, header, 14) && fread(body, n, 1, f) == 1
+address reason failed line 170: fgetc(f) == '\n' && fread(buf, n, 1, f) == 1
+address revoke failed line 513: matches(serial, "CM5_FAILED_TILE_REVOKED") == (failed && !silent_replay)
+address timeout failed line 515: matches(serial, "CM5_TIMEOUT_REAPED") == (failed && stalled)
+address packet failed line 35: fread(eth, 14, 1, f) == 1 && !memcmp(eth, header, 14) && fread(body, n, 1, f) == 1
+pattern0 reason failed line 170: fgetc(f) == '\n' && fread(buf, n, 1, f) == 1
+pattern0 revoke failed line 513: matches(serial, "CM5_FAILED_TILE_REVOKED") == (failed && !silent_replay)
+pattern0 timeout failed line 515: matches(serial, "CM5_TIMEOUT_REAPED") == (failed && stalled)
+pattern0 packet failed line 35: fread(eth, 14, 1, f) == 1 && !memcmp(eth, header, 14) && fread(body, n, 1, f) == 1
+pattern1 reason failed line 170: fgetc(f) == '\n' && fread(buf, n, 1, f) == 1
+pattern1 revoke failed line 513: matches(serial, "CM5_FAILED_TILE_REVOKED") == (failed && !silent_replay)
+pattern1 timeout failed line 515: matches(serial, "CM5_TIMEOUT_REAPED") == (failed && stalled)
+pattern1 packet failed line 35: fread(eth, 14, 1, f) == 1 && !memcmp(eth, header, 14) && fread(body, n, 1, f) == 1
+stale reason failed line 170: fgetc(f) == '\n' && fread(buf, n, 1, f) == 1
+stale revoke failed line 513: matches(serial, "CM5_FAILED_TILE_REVOKED") == (failed && !silent_replay)
+stale timeout failed line 515: matches(serial, "CM5_TIMEOUT_REAPED") == (failed && stalled)
+stale packet failed line 35: fread(eth, 14, 1, f) == 1 && !memcmp(eth, header, 14) && fread(body, n, 1, f) == 1
