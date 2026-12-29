@@ -1,0 +1,24 @@
+1119254 openat(AT_FDCWD, "request-tail-0.log", O_WRONLY|O_CREAT|O_TRUNC, 0666) = 3
+1119254 memfd_create("cm5-tile", MFD_CLOEXEC) = 4
+1119254 memfd_create("cm5-tile", MFD_CLOEXEC) = 4
+1119254 memfd_create("cm5-tile", MFD_CLOEXEC) = 4
+1119393 openat(AT_FDCWD, "request-tail-1.log", O_WRONLY|O_CREAT|O_TRUNC, 0666) = 3
+1119393 memfd_create("cm5-tile", MFD_CLOEXEC) = 4
+1119393 memfd_create("cm5-tile", MFD_CLOEXEC) = 4
+1119393 memfd_create("cm5-tile", MFD_CLOEXEC) = 4
+1119394 openat(AT_FDCWD, "request-tail-2.log", O_WRONLY|O_CREAT|O_TRUNC, 0666) = 3
+1119394 memfd_create("cm5-tile", MFD_CLOEXEC) = 4
+1119394 memfd_create("cm5-tile", MFD_CLOEXEC) = 4
+1119394 memfd_create("cm5-tile", MFD_CLOEXEC) = 4
+1119395 openat(AT_FDCWD, "request-tail-3.log", O_WRONLY|O_CREAT|O_TRUNC, 0666) = 3
+1119395 memfd_create("cm5-tile", MFD_CLOEXEC) = 4
+1119395 memfd_create("cm5-tile", MFD_CLOEXEC) = 4
+1119395 memfd_create("cm5-tile", MFD_CLOEXEC) = 4
+1119396 openat(AT_FDCWD, "request-tail-4.log", O_WRONLY|O_CREAT|O_TRUNC, 0666 <unfinished ...>
+1119396 memfd_create("cm5-tile", MFD_CLOEXEC <unfinished ...>
+1119396 <... memfd_create resumed>)     = 4
+1119396 memfd_create("cm5-tile", MFD_CLOEXEC) = 4
+1119400 openat(AT_FDCWD, "request-tail-5.log", O_WRONLY|O_CREAT|O_TRUNC, 0666) = 3
+1119400 memfd_create("cm5-tile", MFD_CLOEXEC <unfinished ...>
+1119400 <... memfd_create resumed>)     = 4
+1119400 memfd_create("cm5-tile", MFD_CLOEXEC) = 4

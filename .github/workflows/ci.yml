@@ -1034,6 +1034,7 @@ jobs:
           export VK_DRIVER_FILES="${drivers[0]}"
           export CM5_LAB="$RUNNER_TEMP/cm5-members"
           timeout -k 10 240 make test-cm5-members GUEST_OS=none
+          timeout -k 10 240 make test-cm5-requests GUEST_OS=none
       - name: Preserve coordinator and worker output on failure
         if: failure()
         uses: actions/upload-artifact@v4

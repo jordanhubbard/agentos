@@ -241,6 +241,14 @@ At admission and map boundaries, readable application data from an
 idle worker releases the slot and preserves the existing credential pin.
 These checks cannot detect bytes still in flight. See the
 [framing tests](../../docs/qualification/dec26/cm5-input/).
+
+Workers enforce the same rule on the welcome, policy list, tile and
+finish commands. Send exactly one command at a time. The header and
+payload may share a record or span several. Extra plaintext in the
+last record terminates the worker before it applies the list, starts
+the tile or forwards the finish. A command in a later record is
+outside this check. See the [worker tests](../../docs/qualification/dec28/cm5-request-frame/).
+
 A disconnected worker releases its slot before
 pending replacements are checked. Replacements must authenticate within
 the original window. The coordinator also checks for disconnects at each

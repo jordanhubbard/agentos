@@ -1,0 +1,8 @@
+7346480a4a5259c9828ffc6933ef59951b1dabaa
+Tue Dec 29 02:21:03 UTC 2026
+cc (Ubuntu 15.2.0-16ubuntu1) 15.2.0
+OpenSSL 3.5.5 27 Jan 2026 (Library: OpenSSL 3.5.5 27 Jan 2026)
+SPIRV-Tools v2026.1 unknown hash, 2026-02-06T09:16:33+00:00
+/usr/share/vulkan/icd.d/lvp_icd.json
+strace -- version 6.19
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)

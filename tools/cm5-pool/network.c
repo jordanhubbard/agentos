@@ -303,6 +303,17 @@ static bool transfer(SSL *s, void *buf, size_t bytes, bool send,
   }
   return now() < until;
 }
+
+// Commands may span records. Only check after the complete frame,
+// including any payload, before acting on a valid prefix. Like the
+// coordinator's reply checks this covers already decrypted plaintext.
+static void require_frame_end(SSL *s, const char *kind) {
+  if (SSL_pending(s)) {
+    fprintf(stderr, "rejected %s trailing data\n", kind);
+    exit(2);
+  }
+}
+
 // Version 3 reserves a nonzero control tag on map zero. Like the tile
 // protocol these six words use the little-endian Linux lab ABI.
 enum { LIST_TAG = 0x43524c33 };
@@ -355,8 +366,15 @@ static void distribute_list(void) {
   for (unsigned i = 0; i < POOL_NODES; ++i) {
     SSL *s = peers[i].tls;
     uint32_t msg[] = {0, LIST_TAG, (uint32_t)size, generation, i, 0};
+    size_t bytes = size;
+#ifdef CM5_POOL_TEST
+    if (!i && getenv("CM5_LIST_TAIL")) {
+      CHECK(size < sizeof(data));
+      data[bytes++] = 0;
+    }
+#endif
     CHECK(s && transfer(s, msg, sizeof(msg), true, until) &&
-          transfer(s, data, size, true, until));
+          transfer(s, data, bytes, true, until));
   }
   for (unsigned i = 0; i < POOL_NODES; ++i) {
     SSL *s = peers[i].tls;
@@ -393,6 +411,7 @@ static void receive_list(SSL *s, const uint32_t *msg, uint32_t *map) {
 #endif
   int64_t until = now() + DEADLINE;
   CHECK(transfer(s, received_list, size, false, until));
+  require_frame_end(s, "policy");
 #ifdef CM5_POOL_TEST
   if (!identity.slot && getenv("CM5_BAD_LIST"))
     received_list[size - 1] ^= 1;
@@ -597,6 +616,15 @@ static const char *advance_join(struct pending_join *j, struct pollfd *p) {
 #ifdef CM5_BOUND_LAUNCH
   welcome = &admission;
   welcome_bytes = sizeof(admission);
+#endif
+#ifdef CM5_POOL_TEST
+  const char *scenario = getenv("CM5_INVALID_REQUESTS");
+  if (scenario && !strcmp(scenario, "welcome-tail")) {
+    static uint32_t padded[2];
+    padded[0] = identity.version;
+    welcome = padded;
+    welcome_bytes = sizeof(identity.version) + 1;
+  }
 #endif
   int rc;
   while (j->used < sizeof(*h)) {
@@ -1303,6 +1331,7 @@ static int worker(int fd, struct sockaddr_in *addr) {
           !memcmp(scope, admission.scope, sizeof(scope)));
   }
 #endif
+  require_frame_end(s, "welcome");
 #ifdef CM5_POOL_TEST
   if (join_fault && !strcmp(join_fault, "idle-input"))
     CHECK(transfer(s, &welcome, 1, true, until));
@@ -1348,6 +1377,7 @@ static int worker(int fd, struct sockaddr_in *addr) {
       return 2;
     }
     if (!msg[MAP]) {
+      require_frame_end(s, "request");
 #ifdef CM5_FINISH_PROBE
       if (!identity.slot) {
         fprintf(stderr, "gateway paused before finish after map %u\n", policy_map);
@@ -1384,6 +1414,7 @@ static int worker(int fd, struct sockaddr_in *addr) {
     until = now() + DEADLINE;
     if (has_input)
       CHECK(transfer(s, input, n * 4, false, until));
+    require_frame_end(s, "request");
 #ifdef CM5_WORKLOAD_LIMITS
     if (has_input && !pool_input_valid(generation, msg[OFFSET], input, n)) {
       fprintf(stderr, "rejected request workload input\n");
