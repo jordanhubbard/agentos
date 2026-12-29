@@ -2490,7 +2490,11 @@ The [host installer](../xtask/src/qualification/provision.rs) trusts the
 checkout, checked-in pins, private build directory, host tools and QEMU.
 Only private copies with the expected size and digest reach the disk
 parsers or virtual machines. The host has full access to both boot images.
-Fresh PC GPT IDs carry no authority. The preserved Pi disk signature
+Fresh PC GPT IDs carry no authority. The [compact rebuild](qualification/dec28/compact-rebuild/)
+deliberately clones both enrolled PC GUIDs for isolated QEMU runs.
+It compares fresh disk and archive measurements with the historical
+receipt and checks the unchanged manifest pin during rehearsal. Neither
+the GUIDs nor the copied receipt identify a unique machine. The preserved Pi disk signature
 and FAT serials are shared across copies. Local verification cannot
 establish firmware trust after deployment. Installation adds no runtime
 PD, MMIO grant or IRQ.

@@ -2402,6 +2402,16 @@ standalone board tools against a conflicting SDK path. SEL4_SDK
 selects the outer agentOS build. The Pi tools obtain their own
 Microkit SDK from the verified archive.
 
+For the exact enrolled compact diagnostic kit use the same prerequisites
+and run `make GUEST_OS=none qualification-compact-kit`. To repeat just
+the disk and archive stages from an existing compact admission build,
+use `PAIR_INPUT="$build/pair" make GUEST_OS=none qualification-rebuild-compact`.
+Both commands publish `boot-kit` under a new evidence directory only
+after pinned rehearsal. Check the new result.json for this run's timing.
+The transported provision.json retains the original enrollment timing.
+These replicas share disk identifiers. Keep them in separate disposable
+QEMU environments. See [checks and EFI commands](dec28/compact-rebuild/).
+
 Use the Linux x86-64 desktop build environment and pinned ARM_INPUTS
 from the earlier kits. Allow at least 60 GB free on local scratch.
 Build from the repository root. Keep the evidence directory printed

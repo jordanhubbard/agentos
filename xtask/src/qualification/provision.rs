@@ -350,7 +350,13 @@ fn layout(table: &Value, pc: bool, bytes: u64) -> Result<()> {
     Ok(())
 }
 
-fn install(run: &Run, stage: &Path, input: &Path, pc: bool) -> Result<Value> {
+fn install(
+    run: &Run,
+    stage: &Path,
+    input: &Path,
+    pc: bool,
+    enrolled: Option<&Value>,
+) -> Result<Value> {
     let (name, key, original, fat) = if pc {
         ("pc99", "PC99_BYTES", 66 * MIB, 64 * MIB)
     } else {
@@ -367,6 +373,12 @@ fn install(run: &Run, stage: &Path, input: &Path, pc: bool) -> Result<Value> {
         &source,
         original,
     )?;
+    if let Some(record) = enrolled {
+        ensure!(
+            record["bytes"] == bytes && record["source_sha256"] == pin,
+            "wrong compact {name} source or capacity"
+        );
+    }
     let expected_fat = if pc {
         let profile = service_media()?;
         provision_pins()
@@ -387,13 +399,15 @@ fn install(run: &Run, stage: &Path, input: &Path, pc: bool) -> Result<Value> {
     if pc {
         // Build both headers in place. Copying the old GPT and padding
         // would leave a stale backup table at the former end of disk.
-        run.step(
-            "gpt",
-            Command::new("sgdisk")
-                .args(["-n", "1:2048:+64M", "-t", "1:ef00"])
-                .arg(&disk),
-            30,
-        )?;
+        let mut gpt = Command::new("sgdisk");
+        gpt.args(["-n", "1:2048:+64M", "-t", "1:ef00"]);
+        if let Some(record) = enrolled {
+            // Only the private compact replica uses the historical GPT IDs.
+            gpt.arg("-U")
+                .arg(record["disk_id"].as_str().context("compact GPT")?)
+                .args(["-u", "1:68044938-BD2A-4DE1-A5E6-42D52835A383"]);
+        }
+        run.step("gpt", gpt.arg(&disk), 30)?;
         out.seek(SeekFrom::Start(MIB))?;
         partition(&source, fat, &mut out)?;
     } else {
@@ -606,6 +620,7 @@ pub(super) fn test(run: &Run) -> Result<Value> {
     match std::env::var_os("AOS_EFI_PROVISION") {
         None => provision_pair(run, &input),
         Some(mode) if mode == "1" => efi::sized(run, &input),
+        Some(mode) if mode == "rebuild-compact" => kit::rebuild(run, &input),
         _ => bail!("invalid EFI provision mode"),
     }
 }
@@ -613,8 +628,8 @@ pub(super) fn test(run: &Run) -> Result<Value> {
 fn provision_pair(run: &Run, input: &Path) -> Result<Value> {
     let stage = run.dir.join("incomplete");
     fs::create_dir(&stage)?;
-    let pc = install(run, &stage, input, true)?;
-    let pi = install(run, &stage, input, false)?;
+    let pc = install(run, &stage, input, true, None)?;
+    let pi = install(run, &stage, input, false, None)?;
     let mut sums = File::create_new(stage.join("SHA256SUMS"))?;
     let mut archives = File::create_new(stage.join("SHA256SUMS.zst-files"))?;
     for d in [&pc, &pi] {
