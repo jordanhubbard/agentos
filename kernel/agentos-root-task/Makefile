@@ -1262,17 +1262,17 @@ ifdef CHILD_SPAWN_TEST
     CFLAGS_ROOT_TASK += -DAGENTOS_CHILD_LATE_WRITE=1
     CFLAGS += -DAGENTOS_CHILD_LATE_WRITE=1
   endif
-  ifeq ($(CHILD_SPAWN_TEST),18)
+  ifneq ($(filter 18 19,$(CHILD_SPAWN_TEST)),)
     CFLAGS += -DAGENTOS_CHILD_STALL=1
   endif
   ifneq ($(filter 14 17 18,$(CHILD_SPAWN_TEST)),)
     CFLAGS_ROOT_TASK += -DAGENTOS_CHILD_REUSE_SC=1
     CFLAGS += -DAGENTOS_CHILD_REUSE_SC=1
   endif
-  ifneq ($(filter 2 4 5 6 8 9 10 11 15 16 17 18,$(CHILD_SPAWN_TEST)),)
+  ifneq ($(filter 2 4 5 6 8 9 10 11 15 16 17 18 19,$(CHILD_SPAWN_TEST)),)
     CFLAGS_ROOT_TASK += -DAGENTOS_TRACE_BATCH=1
     CFLAGS += -DAGENTOS_TRACE_BATCH=1
-    ifneq ($(filter 4 5 6 8 9 10 11 15 16 17 18,$(CHILD_SPAWN_TEST)),)
+    ifneq ($(filter 4 5 6 8 9 10 11 15 16 17 18 19,$(CHILD_SPAWN_TEST)),)
       CFLAGS += -DAGENTOS_TRACE_PAIRED=1
     endif
     ifneq ($(filter 4 5 9 10 11 17 18,$(CHILD_SPAWN_TEST)),)
@@ -1284,7 +1284,7 @@ ifdef CHILD_SPAWN_TEST
     ifeq ($(CHILD_SPAWN_TEST),11)
       CFLAGS += -DAGENTOS_TRACE_EQUAL=1
     endif
-    ifneq ($(filter 6 8 15 16,$(CHILD_SPAWN_TEST)),)
+    ifneq ($(filter 6 8 15 16 19,$(CHILD_SPAWN_TEST)),)
       CFLAGS += -DAGENTOS_SERIAL_RX_TEST=1
       CFLAGS_ROOT_TASK += -DAGENTOS_SERIAL_RX_TEST=1
     endif

@@ -805,10 +805,6 @@ static void peer_probe(uint64_t generation)
 #include "native_tile.h"
 #endif
 
-#if defined(AGENTOS_CHILD_REUSE_SC) || defined(AGENTOS_TILE_LINK)
-#define BOUNDED_CHILD_WAIT
-#endif
-
 #ifdef AGENTOS_CHILD_REUSE_SC
 static uint64_t reuse_start;
 #ifdef AGENTOS_TILE_NET
@@ -1208,7 +1204,8 @@ static void run_generation(uint64_t generation)
         serial_log_puts(&log_channel, "[child-spawn-parent] spawned ok, waiting\n");
     }
     seL4_Word badge = 0u;
-#ifdef BOUNDED_CHILD_WAIT
+    /* Only the final fault oracle uses a blocking wait. All replaceable
+     * children can withhold their signal, even with a fresh context. */
     uint64_t wait_start = ticks();
     int expired = 0;
     if (generation) {
@@ -1220,18 +1217,14 @@ static void run_generation(uint64_t generation)
         }
         if (expired && seL4_TCB_Suspend(result.tcb) != seL4_NoError)
             fail("[child-spawn-parent] FAIL timeout suspend\n");
-    } else
-#endif
-    seL4_Wait(ntfn, &badge);
+    } else {
+        seL4_Wait(ntfn, &badge);
+    }
 #ifdef AGENTOS_CHILD_STALL
     if (generation == 50u && !expired)
         fail("[child-spawn-parent] FAIL missing child stall\n");
 #endif
-#ifdef BOUNDED_CHILD_WAIT
     if (!expired && badge != AOS_CHILD_SPAWN_BADGE) {
-#else
-    if (badge != AOS_CHILD_SPAWN_BADGE) {
-#endif
         fail("[child-spawn-parent] FAIL probe1-badge\n");
     }
     /* A signal is no memory ownership barrier against a hostile writer.
@@ -1268,7 +1261,6 @@ static void run_generation(uint64_t generation)
     volatile const uint64_t *resp = (volatile const uint64_t *)
         (AOS_CHILD_SPAWN_PARENT_SCRATCH_VA + AOS_CHILD_SPAWN_RESP_OFF);
     const char *response_error = 0;
-#ifdef BOUNDED_CHILD_WAIT
     if (expired) {
 #ifdef AGENTOS_TILE_LINK
         tile.failure = "[child-spawn-parent] FAIL tile timeout\n";
@@ -1280,7 +1272,6 @@ static void run_generation(uint64_t generation)
 #endif
         goto teardown;
     }
-#endif
     /* Validate the envelope before accepting any tile. Compare the
      * child's reported address with our own cap to the same frame.
      * A bad response is child-controlled. Parking here would bypass
@@ -1297,17 +1288,11 @@ static void run_generation(uint64_t generation)
 #ifdef AGENTOS_NATIVE_TILE
     if (generation) tile.failure = response_error ? response_error : accept_tile(generation);
 #endif
-#ifdef BOUNDED_CHILD_WAIT
 teardown:
-#endif
     if (generation) {
         require_absent(result.cnode, PD_CNODE_SLOT_NAMESERVER_EP, AOS_CHILD_SPAWN_CHILD_CNODE_BITS);
         require_absent(result.cnode, PD_CNODE_SLOT_SERIAL_EP, AOS_CHILD_SPAWN_CHILD_CNODE_BITS);
-#ifdef BOUNDED_CHILD_WAIT
         if ((!expired && seL4_TCB_Suspend(result.tcb) != seL4_NoError) ||
-#else
-        if (seL4_TCB_Suspend(result.tcb) != seL4_NoError ||
-#endif
 #ifdef AGENTOS_CHILD_REUSE_SC
             seL4_SchedContext_UnbindObject(AOS_CHILD_REUSE_SC_SLOT, result.tcb) != seL4_NoError ||
             seL4_SchedContext_UnbindObject(AOS_CHILD_REUSE_SC_SLOT, result.tcb) != seL4_IllegalOperation ||
@@ -1370,18 +1355,23 @@ teardown:
 #else
         if (response_error) fail(response_error);
 #endif
-#ifdef AGENTOS_CHILD_REUSE_SC
         if (expired) {
 #ifdef AGENTOS_CHILD_STALL
             if (generation == 50u) {
+#ifdef AGENTOS_CHILD_REUSE_SC
                 timeout_ticks = ticks() - wait_start;
                 reuse_elapsed[generation - 1] = ticks() - reuse_start;
+#else
+                uint64_t reclaimed = ticks() - wait_start;
+                begin_numeric_row("serial-timeout 50 ");
+                decimal(reclaimed);
+                serial_log_putc(&log_channel, '\n');
+#endif
                 return;
             }
 #endif
             fail("[child-spawn-parent] FAIL child completion timeout\n");
         }
-#endif
         return;
     }
     /* The final fault probe deliberately keeps its child alive. */

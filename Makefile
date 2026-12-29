@@ -1958,6 +1958,10 @@ test-trace-adjacent:
 test-serial-rx:
 	$(MAKE) test-child-spawn AOS_TRACE_BATCH=4
 
+.PHONY: test-serial-rx-timeout
+test-serial-rx-timeout:
+	$(MAKE) test-child-spawn AOS_TRACE_BATCH=13
+
 .PHONY: test-serial-rx-pressure
 test-serial-rx-pressure:
 	$(MAKE) test-child-spawn AOS_TRACE_BATCH=5

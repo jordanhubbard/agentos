@@ -1,5 +1,13 @@
 # Serial IPC under pool exhaustion
 
+[Bounded waits with a fresh child context](dec29/serial-child/) cover
+the ordinary serial parent and a deliberately silent generation 50.
+The parent reaped the silent child in 2.003 guest seconds after the
+probes and finished all 50 replacements. The ordinary RX control missed
+batch and combined throughput limits. The diagnostic boot is excluded
+from the 30-boot cost gate. Run `make test-serial-rx-timeout` and
+`make GUEST_OS=none qualification-serial-child-replay`.
+
 The [cursor probe](dec29/trace-even-span/) observed odd addresses on
 all 100 direct records. The first trial's even-only stores never ran
 on that trajectory. A revised writer copied one leading byte before
