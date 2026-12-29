@@ -64,6 +64,13 @@ fn verified_serial(log: &str) -> Result<&str> {
         "launcher experiments cannot qualify trace costs"
     );
     let serial = framed_serial(log)?;
+    ensure!(
+        !super::super::trace_retained::IMAGES
+            .iter()
+            .any(|image| log.contains(image))
+            && !serial.lines().any(super::super::trace_retained::observed),
+        "retained child context excluded from trace qualification"
+    );
     // The observer queries and resets the child's MCS accounting
     // between phases. Even a partial dump is a different workload.
     ensure!(

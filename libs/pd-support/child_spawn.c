@@ -483,6 +483,11 @@ int aos_child_spawn(const aos_child_spawn_req_t *req, aos_child_spawn_result_t *
         }
     }
 
+#ifdef AGENTOS_CHILD_REUSE_SC
+    /* A failed bind must never fall back to creating a fresh budget.
+     * This external context is outside the scratch teardown range. */
+    seL4_CPtr sc = req->retained_sc;
+#else
     seL4_CPtr sc;
     if (retype_one(&st, seL4_SchedContextObject, seL4_MinSchedContextBits, &sc) != seL4_NoError) {
         out->error = AOS_CHILD_SPAWN_ERR_RETYPE;
@@ -499,6 +504,7 @@ int aos_child_spawn(const aos_child_spawn_req_t *req, aos_child_spawn_result_t *
         fail_teardown(&st, content_mapped, req->content_frame, req->extra_maps, extra_mapped);
         goto done_fail;
     }
+#endif
     if (req->fault_install_ep != seL4_CapNull) {
         /* Bind ONLY the SchedContext. seL4_TCB_SetSchedParams would also
          * rewrite the fault handler -- thread_control_sched_update_fault

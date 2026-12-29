@@ -11,6 +11,8 @@ mod trace_equal_work;
 pub(crate) use trace_cpu::ArmTcg;
 #[path = "trace_image.rs"]
 mod trace_image;
+#[path = "trace_retained.rs"]
+mod trace_retained;
 #[path = "trace_slices.rs"]
 mod trace_slices;
 #[path = "trace_wake.rs"]
@@ -1958,6 +1960,8 @@ pub fn run(args: &TestArgs) -> anyhow::Result<()> {
                 "CHILD_SPAWN_TEST=10"
             } else if trace_equal_work::enabled() {
                 "CHILD_SPAWN_TEST=11"
+            } else if retained_child_sc() {
+                "CHILD_SPAWN_TEST=17"
             } else if trace_paired() {
                 "CHILD_SPAWN_TEST=4"
             } else if trace_batch_enabled() {
@@ -7107,6 +7111,7 @@ fn check_child_spawn(
     }
     let early = trace_early();
     let fixed_pressure = early
+        || retained_child_sc()
         || trace_slices::enabled()
         || trace_equal_work::enabled()
         || matches!(std::env::var("AOS_TRACE_BATCH").as_deref(), Ok("2" | "3"));
@@ -7128,6 +7133,9 @@ fn check_child_spawn(
             "missing complete CC startup status line"
         );
         check_child_authority(&log, late_write)?;
+        if let Some(report) = trace_retained::check(&log, retained_child_sc())? {
+            println!("[xtask:test] retained context {report}");
+        }
         if native_tile_enabled() {
             check_native_tiles(&log)?;
         }
@@ -7847,17 +7855,21 @@ fn check_native_tiles(log: &str) -> anyhow::Result<()> {
     Ok(())
 }
 
+fn retained_child_sc() -> bool {
+    std::env::var("AOS_TRACE_BATCH").as_deref() == Ok("11")
+}
+
 fn trace_batch_enabled() -> bool {
     matches!(
         std::env::var("AOS_TRACE_BATCH").as_deref(),
-        Ok("1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "10")
+        Ok("1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "10" | "11")
     )
 }
 
 fn trace_paired() -> bool {
     matches!(
         std::env::var("AOS_TRACE_BATCH").as_deref(),
-        Ok("2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "10")
+        Ok("2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "10" | "11")
     )
 }
 

@@ -789,6 +789,55 @@ mod service_clock;
 #[path = "trace_child_budget.rs"]
 mod child_budget;
 
+#[test]
+#[ignore = "requires retained child context and exploratory captures"]
+fn replay_retained() -> Result<()> {
+    use crate::cmd_test::trace_retained::{check, IMAGES};
+    let root = PathBuf::from(std::env::var("SCHED_WORK")?);
+    let loader = "3fa839c41ad70d118699033856fc48d722c683288e492c475e5459b0e8d7be0b";
+    let first = read_boot_log(&root, "first", 0)?;
+    ensure!(trace_image::parse(&first)
+        .context("exploratory launch")?
+        .matches_pilot(loader, IMAGES[0]));
+    ensure!(
+        check(framed_serial(&first)?, true).unwrap_err().to_string()
+            == "missing or conflicting root context receipt"
+    );
+    let mut seen = BTreeSet::new();
+    let mut accounting = BTreeSet::new();
+    for n in 1..=3 {
+        let name = format!("reuse-{n}");
+        let raw = read_receipt(&root.join("paired"), &name, 0)?;
+        ensure!(trace_image::parse(&raw)
+            .context("retained launch")?
+            .matches_pilot(loader, IMAGES[1]));
+        let serial = framed_serial(&raw)?;
+        check_pilot_schedule(serial, "stock")?;
+        verify_idle_slot(serial, true)?;
+        verify_status_receipt(serial)?;
+        let (_, key) = tests::replay_diagnostic(&raw, serial)?;
+        remember_capture(&mut seen, key, serial)?;
+        ensure!(check(serial, false).is_err());
+        let row = check(serial, true)?.context("missing retained charges")?;
+        let prefix = "[xtask:test] retained context ";
+        let mut reports = raw.lines().filter(|l| l.contains(prefix));
+        let report = reports
+            .next()
+            .and_then(|l| l.strip_prefix(prefix))
+            .context("missing report")?;
+        ensure!(reports.next().is_none() && report == row.to_string());
+        ensure!(accounting.insert(
+            serial
+                .lines()
+                .filter(|l| l.starts_with("retained-sc "))
+                .collect::<Vec<_>>()
+                .join("\n")
+        ));
+        println!("RETAINED {name} {row}");
+    }
+    Ok(())
+}
+
 fn verify_rx_inputs(raw: &str) -> Result<()> {
     verify_rx_writes(raw, true)
 }

@@ -1,5 +1,11 @@
 # Serial IPC under pool exhaustion
 
+[Retaining a single context](dec28/trace-context-reuse/) bounded
+the observed charge at all 300 teardown checkpoints across three
+Arm QEMU boots. Run `make test-child-budget-reuse QEMU_TEST_TIMEOUT=300`
+or `make GUEST_OS=none qualification-trace-context-reuse-replay`.
+This separate profile does not count toward ordinary latency acceptance.
+
 [Spawned child CPU accounting](dec28/trace-child-budget/) found 7.21%
 charged across 300 stock child lifetimes despite a nominal 1% reservation
 per fresh scheduling context. Shortening the burst reduced the observed
