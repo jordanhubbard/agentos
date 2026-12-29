@@ -8,6 +8,11 @@ use std::process::ExitStatus;
 mod exercise;
 pub(super) use exercise::test;
 
+// Linux resolves this in the forked child before exec. A concurrent rebuild
+// can unlink the pathname returned by current_exe or install a different
+// runner there. Keep the original executable for the whole recovery chain.
+pub(super) const RUNNING_EXE: &str = "/proc/self/exe";
+
 // Retain kernel process identities across the injected death, not just
 // numerical PIDs that might be reused before the final checks.
 pub(super) fn pin(pid: i32) -> Result<OwnedFd> {
@@ -58,7 +63,7 @@ pub(super) fn protected(suite: Suite) -> bool {
 }
 
 pub(super) fn child(run: &Run, suite: Suite, mode: &str) -> Result<Command> {
-    let mut cmd = Command::new(std::env::current_exe()?);
+    let mut cmd = Command::new(RUNNING_EXE);
     cmd.arg(mode)
         .arg(suite.to_possible_value().context("suite name")?.get_name())
         .env("AOS_LAB_PARENT", std::process::id().to_string())

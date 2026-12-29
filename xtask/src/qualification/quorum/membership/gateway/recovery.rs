@@ -163,7 +163,7 @@ impl Client {
     }
 
     fn command(&self) -> Result<Command> {
-        let mut cmd = command(std::env::current_exe()?.to_str().context("xtask path")?);
+        let mut cmd = command(cleanup::RUNNING_EXE);
         cmd.arg("qualification-recovery-client")
             .arg(serde_json::to_string(&self.config)?);
         Ok(cmd)
