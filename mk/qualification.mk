@@ -2690,6 +2690,59 @@ qualification-cm5-dispatch-policy-replay:
 qualification-cm5-dispatch-policy:
 	$(MAKE) qualification-cm5-native-auth cm5_native_modes="normal dispatch-denied dispatch-expired"
 
+.PHONY: qualification-cm5-uart-identity test-cm5-uart-identity
+qualification-cm5-uart-identity:
+	$(MAKE) build BOARD=qemu_virt_aarch64 GUEST_OS=none CHILD_SPAWN_TEST=14 CM5_AUTH=1 BUILD_DIR="$(abspath $(CM5_LAB))/image"
+	$(MAKE) test-cm5-uart-identity CM5_NATIVE_BOARD="$(abspath $(CM5_LAB))/image"
+
+test-cm5-uart-identity:
+	@set -eu; umask 077; mkdir -p "$(CM5_LAB)"; \
+	out=$$(mktemp -d "$(abspath $(CM5_LAB))/identity.XXXXXXXX"); echo "UART evidence $$out"; \
+	for fault in 1 2 3 4; do \
+		dir="$$out/$$fault"; mkdir "$$dir"; log="$$dir/run.log"; rc=0; \
+		timeout -k 10 300 $(MAKE) test-cm5-native-pool CM5_AUTH=1 CM5_ETHERNET=1 \
+			CM5_NATIVE_BOARD="$(abspath $(CM5_NATIVE_BOARD))" CM5_LAB="$$dir" \
+			cm5_native_modes=normal cm5_uart_fault="$$fault" >"$$log" 2>&1 || rc=$$?; \
+		echo "$$rc" >"$$dir/run.rc"; mode=none; \
+		case "$$fault" in \
+			1) check='peer.pid == expected';; \
+			2) check='!connect(fd, (struct sockaddr *)&addr';; \
+			3) check='sent == sizeof(local)'; mode=partial;; \
+			4) test "$$rc" = 0 || { tail "$$log"; exit 1; }; \
+			   cat "$$dir/native-auth/normal/result.json"; continue;; \
+		esac; \
+		test "$$rc" = 2 && grep -F "$$check" "$$log" || { tail "$$log"; exit 1; }; \
+		for slot in 0 1 2 3 4 5; do test "$$(grep -Fxc "UART reaped board $$slot" "$$log")" = 1; done; \
+		(cd "$$dir/native-auth/normal" && timeout -k 2 15 ../run --verify-uart-abort "$$mode"); \
+		printf '{"fault":%s,"reaped":6,"delivery":"%s","passed":true}\n' "$$fault" "$$mode" | tee "$$dir/abort.json"; \
+	done; \
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror tools/cm5-pool/test_uart_recovery.c -o "$$out/keys"; \
+	"$$out/keys" "$$out/3/native-auth/normal" "$$out/4/native-auth/normal"
+
+.PHONY: qualification-cm5-uart-identity-replay
+qualification-cm5-uart-identity-replay:
+	@set -eu; work=$$(mktemp -d); trap 'rm -rf -- "$$work"' EXIT; \
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror tools/cm5-pool/test_uart_recovery.c -o "$$work/keys"; \
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -DCM5_RANGE_PROBE -DCM5_ETHERNET -DCM5_AUTH \
+		-DCM5_CHECK_BUDGET -idirafter platform/include -idirafter kernel/agentos-root-task/include \
+		tools/cm5-pool/test_native_pool.c -lcrypto -o "$$work/run"; \
+	tar -xzf docs/qualification/dec28/cm5-uart-identity/links.tar.gz -C "$$work"; \
+	cd "$$work"; \
+	(cd 1 && timeout -k 2 15 ../run --verify-uart-abort none); \
+	(cd 2 && timeout -k 2 15 ../run --verify-uart-abort none); \
+	(cd 3 && timeout -k 2 15 ../run --verify-uart-abort partial); \
+	(cd 4 && timeout -k 2 15 ../run --verify normal); \
+	./keys 3 4; \
+	for dir in baseline 1 2 3; do \
+		mode=none; case "$$dir" in \
+			1) touch 1/worker-0.log;; \
+			2) printf x >>2/link-2.pcap;; \
+			3) mode=partial; sed -i '/^CM5_READY /d' 3/board-1.log;; \
+		esac; \
+		(cd "$$dir"; rc=0; timeout -k 2 15 ../run --verify-uart-abort "$$mode" || rc=$$?; test "$$rc" = 1); \
+	done; \
+	cp 3/public-0.bin 4/public-5.bin; rc=0; ./keys 3 4 || rc=$$?; test "$$rc" = 1
+
 .PHONY: qualification-cm5-native-auth
 qualification-cm5-native-auth:
 	$(MAKE) qualification-cm5-native-ethernet CM5_AUTH=1
@@ -2730,7 +2783,7 @@ test-cm5-native-pool:
 		cd "$(CM5_NATIVE_OUT)"; digest=$$(sha256sum gateway); \
 		for slot in 0 1 2 3 4 5; do echo "$${digest%% *}"; done >worker-pins; \
 	fi
-	$(CC) -std=c11 -O2 -Wall -Wextra -Werror $(if $(CM5_ETHERNET),-DCM5_ETHERNET -DCM5_CHECK_BUDGET -idirafter platform/include) -idirafter kernel/agentos-root-task/include \
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror $(if $(cm5_uart_fault),-DCM5_UART_FAULT=$(cm5_uart_fault)) $(if $(CM5_ETHERNET),-DCM5_ETHERNET -DCM5_CHECK_BUDGET -idirafter platform/include) -idirafter kernel/agentos-root-task/include \
 		$(if $(CM5_NET_PROBE),-DCM5_NET_PROBE=$(CM5_NET_PROBE)) $(if $(CM5_AUTH),-DCM5_AUTH -DCM5_RANGE_PROBE) $(if $(CM5_NATIVE_QUORUM),-DCM5_STENCIL_PROBE) $(if $(cm5_recovery_test),-DCM5_NATIVE_RESTART_TEST) $(cm5_limit_flags) tools/cm5-pool/test_native_pool.c $(if $(CM5_AUTH),-lcrypto) -o "$(CM5_NATIVE_OUT)/run"
 	@set -eu; cd "$(CM5_NATIVE_OUT)"; umask 077; keys=$$(mktemp -d /tmp/cm5-native.XXXXXXXX); \
 	trap 'rm -rf -- "$$keys"' EXIT; \

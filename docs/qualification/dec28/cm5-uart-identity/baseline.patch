@@ -1,0 +1,23 @@
+diff --git a/tools/cm5-pool/test_native_pool.c b/tools/cm5-pool/test_native_pool.c
+index 4ab3a0e67..b6f1ec8d6 100644
+--- a/tools/cm5-pool/test_native_pool.c
++++ b/tools/cm5-pool/test_native_pool.c
+@@ -1212,6 +1212,18 @@ int main(int argc, char **argv) {
+   }
+ #endif
+   /* Finish every startup probe before generating even the first board key. */
++#if defined(CM5_UART_FAULT) && CM5_UART_FAULT != 3
++  char a[108], b[108];
++  TEST(snprintf(a, sizeof(a), "%s.uart", sock[2]) < (int)sizeof(a));
++  TEST(snprintf(b, sizeof(b), "%s.uart", sock[3]) < (int)sizeof(b));
++#if CM5_UART_FAULT == 1
++  TEST(!renameat2(AT_FDCWD, a, AT_FDCWD, b, RENAME_EXCHANGE));
++#elif CM5_UART_FAULT == 2
++  TEST(!unlink(a));
++#else
++#error "unknown UART fault"
++#endif
++#endif
+   for (int i = 0; i < N; ++i) {
+     char serial[64];
+     snprintf(serial, sizeof(serial), "board-%d.log", i);
