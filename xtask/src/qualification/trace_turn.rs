@@ -6,6 +6,104 @@ use super::*;
 const HZ: u64 = 62_500_000;
 type Row = [u64; 4];
 
+// Only inspect the documented refusal. Never convert a failed launcher
+// verdict into a qualifying capture, even if every timing row is present.
+fn irq_sample(raw: &str, mode: &str) -> Result<(Value, TimingKey, Vec<Row>)> {
+    use crate::cmd_test::qualification::trace_series::boot_sections;
+    use crate::cmd_test::{
+        check_pressure_order, BATCH_COMPLETE, SERIAL_COMPLETE, SERIAL_LOSS, SERIAL_RECOVERED,
+        TRACE_BOUND, TRACE_REFILLS,
+    };
+    const REFUSED: &str = "FAIL [board=qemu_virt_aarch64]: missing, conflicting or misplaced pressure refill evidence";
+    const IRQ: &str = "[rt] lab serial IRQ budget bound";
+    let (serial, verdict) = boot_sections(raw)?;
+    ensure!(verdict == REFUSED && measurements(raw, Profile::Paired).is_err());
+    ensure!(!serial.contains("FAIL") && !serial.contains("expired"));
+    ensure!(serial
+        .lines()
+        .filter(|line| line.contains("[rt] lab "))
+        .eq([IRQ]));
+    let binding = format!("{IRQ}\n{TRACE_REFILLS}\n{TRACE_BOUND}\n");
+    ensure!(serial.contains(&binding) && verify_trace_refills(serial).is_err());
+    // Check the original reservation evidence separately from the exact
+    // additional notification binding rejected by ordinary qualification.
+    check_pilot_schedule(&serial.replacen(&format!("{IRQ}\n"), "", 1), "stock")?;
+    check_pressure_order(serial)?;
+    verify_idle_slot(serial, true)?;
+    verify_status_receipt(serial)?;
+    for marker in [
+        SERIAL_LOSS,
+        SERIAL_RECOVERED,
+        SERIAL_COMPLETE,
+        BATCH_COMPLETE,
+    ] {
+        ensure!(
+            serial.matches(marker).count() == 1,
+            "missing or duplicate {marker}"
+        );
+    }
+    let (row, key) = segment_costs(serial, Profile::Paired)?;
+    let report = format!("[xtask:test] peer timing {}", row["publication"]);
+    ensure!(raw
+        .lines()
+        .filter(|line| line.starts_with("[xtask:test] peer timing "))
+        .eq([report.as_str()]));
+    let rows = phases(serial, mode, &key)?;
+    Ok((row, key, rows))
+}
+
+#[test]
+#[ignore = "requires make qualification-trace-irq-turn-replay"]
+fn irq_turn() -> Result<()> {
+    use crate::cmd_test::qualification::trace_series::boot_sections;
+    let dir = PathBuf::from(std::env::var("SCHED_WORK")?);
+    let mut seen = BTreeSet::new();
+    let mut turns = BTreeSet::new();
+    let loader = "3fa839c41ad70d118699033856fc48d722c683288e492c475e5459b0e8d7be0b";
+    for (mode, image, other) in [
+        (
+            "direct",
+            "be7483d9728e863a3702cfd050690cfdde0ba5195eceeaf7bbf1b71efe8a5007",
+            "yield",
+        ),
+        (
+            "yield",
+            "a69e9271bbd2c0d1c9bda0e8f2345b2de38fbd54cd3280df3751e77643758714",
+            "direct",
+        ),
+    ] {
+        for n in 1..=3 {
+            let name = format!("{mode}{n}");
+            ensure!(fs::read_to_string(dir.join(format!("{name}.rc")))? == "2\n");
+            let raw = read_transcript(&dir.join(format!("{name}.gz")))?;
+            ensure!(trace_image::parse(&raw)
+                .context("missing image")?
+                .matches_pilot(loader, image));
+            let (cost, key, rows) = irq_sample(&raw, mode).with_context(|| name.clone())?;
+            ensure!(irq_sample(&raw, other).is_err());
+            for field in [
+                "[rt] lab serial IRQ budget bound",
+                "turn-ticks 50 ",
+                "misplaced pressure refill evidence",
+                "total=2",
+            ] {
+                ensure!(
+                    irq_sample(&raw.replacen(field, "", 1), mode).is_err(),
+                    "accepted missing {field}"
+                );
+            }
+            remember_capture(&mut seen, key, boot_sections(&raw)?.0)?;
+            let (_, _, times) = summarize(&rows);
+            ensure!(turns.insert(rows));
+            println!(
+                "{}",
+                json!({"boot":name, "cost":cost, "times":times,"launcher_rejected":true})
+            );
+        }
+    }
+    Ok(())
+}
+
 fn phases(serial: &str, mode: &str, key: &TimingKey) -> Result<Vec<Row>> {
     let mut events = serial.lines().filter(|l| {
         l.contains("turn-ticks")

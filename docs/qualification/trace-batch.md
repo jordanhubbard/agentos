@@ -1,5 +1,9 @@
 # Serial IPC under pool exhaustion
 
+[IRQ binding and requester yield](dec29/trace-irq-turn/) missed costs in
+four of six diagnostics. The schedule checker rejected all six as expected.
+Run `make GUEST_OS=none qualification-trace-irq-turn-replay`.
+
 [Early child suspension](dec29/trace-park-poll/) reached 12 of 100 children
 with one poll and 33 with two. Both missed the cost target. The stock
 image was restored. Run `make GUEST_OS=none qualification-trace-park-poll-replay`.
