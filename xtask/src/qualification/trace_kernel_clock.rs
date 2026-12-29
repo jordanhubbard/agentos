@@ -130,14 +130,21 @@ fn summary(rows: &[Window]) -> Value {
     })
 }
 
-fn capture(dir: &Path, id: &str, seen: &mut BTreeSet<CaptureKey>) -> Result<(String, Vec<Call>)> {
+fn capture(
+    dir: &Path,
+    id: &str,
+    probe: Probe,
+    seen: &mut BTreeSet<CaptureKey>,
+) -> Result<(String, Vec<Call>)> {
     let raw = read_receipt(dir, id, 0)?;
     let (image, schedule) = match id.split_once('-').context("missing boot number")?.0 {
         "joint" => (KERNEL_CLOCK_IMAGE, "stock"),
         "eight" => (KERNEL_EIGHT_IMAGE, "refill8"),
+        "base" if matches!(probe, Probe::EveryWake) => (ALL_WAKE_BASE, "stock"),
         "base" => (KERNEL_BASE_IMAGE, "stock"),
         "trial" => (KERNEL_DUAL_IMAGE, "dual8"),
         "short" => (KERNEL_SHORT_IMAGE, "req20"),
+        "cross" if matches!(probe, Probe::EveryWake) => (ALL_WAKE_CROSS, "cross"),
         _ => anyhow::bail!("unknown kernel clock experiment"),
     };
     ensure!(trace_image::parse(&raw)
@@ -151,7 +158,7 @@ fn capture(dir: &Path, id: &str, seen: &mut BTreeSet<CaptureKey>) -> Result<(Str
         .join("\n");
     ensure!(framed_serial(&stripped).is_ok() && verified_serial(&stripped).is_err());
     check_pilot_schedule(serial, schedule)?;
-    for other in ["stock", "refill8", "dual8", "req20", "req40"] {
+    for other in ["stock", "refill8", "dual8", "req20", "req40", "cross"] {
         if other != schedule {
             ensure!(check_pilot_schedule(serial, other).is_err());
         }
@@ -181,6 +188,14 @@ struct RetryTime {
     wake_lag: u64,
     after_wake: u64,
     unknown: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    later: Option<LaterWakes>,
+}
+
+#[derive(Default, Debug, serde::Serialize)]
+struct LaterWakes {
+    to_due: u64,
+    wake_lag: u64,
 }
 
 // The kernel reports the first eligible refill at awaken, not the
@@ -218,7 +233,52 @@ fn retry_time(row: &[u64]) -> Result<RetryTime> {
     Ok(t)
 }
 
-fn retry_stream(csv: &str, requester_budget: u64) -> Result<(String, Vec<RetryTime>)> {
+// For the extended observer, retain the original first-wake row and append
+// a count plus (due, observed) pairs for later releases in encounter order.
+// Partition each interval at the previous wake. The queue insertion itself
+// is not timestamped, so even time to eligibility can include running time.
+fn all_wakes(row: &[u64]) -> Result<RetryTime> {
+    ensure!(row.len() >= 24 && (1..=257).contains(&row[3]));
+    let split = 23 + (row[3] as usize - 1) * 5;
+    ensure!(split < row.len());
+    let mut t = retry_time(&row[..split])?;
+    ensure!(t.extra_wakes <= 256 && row[split] == t.extra_wakes);
+    let mut extra = row[split + 1..].chunks_exact(2);
+    ensure!(extra.remainder().is_empty() && extra.len() == t.extra_wakes as usize);
+    let mut later = LaterWakes::default();
+    let intervals = &row[23..split];
+    for (i, r) in intervals.chunks_exact(5).enumerate() {
+        let end = intervals.get((i + 1) * 5).copied().unwrap_or(row[13]);
+        let mut prev = r[4];
+        for _ in 1..r[2] {
+            let pair = extra.next().context("missing wake")?;
+            let eligible = pair[0].max(prev);
+            ensure!(
+                eligible <= pair[1] && pair[1] <= end,
+                "wake outside retry interval"
+            );
+            later.to_due += eligible - prev;
+            later.wake_lag += pair[1] - eligible;
+            prev = pair[1];
+        }
+    }
+    ensure!(extra.next().is_none());
+    t.after_wake = t
+        .after_wake
+        .checked_sub(later.to_due + later.wake_lag)
+        .context("later releases exceed first-wake remainder")?;
+    t.to_due += later.to_due;
+    t.wake_lag += later.wake_lag;
+    t.later = Some(later);
+    ensure!(t.to_due + t.wake_lag + t.after_wake + t.unknown == row[5]);
+    Ok(t)
+}
+
+fn retry_stream(
+    csv: &str,
+    requester_budget: u64,
+    decode: fn(&[u64]) -> Result<RetryTime>,
+) -> Result<(String, Vec<RetryTime>)> {
     ensure!(csv.ends_with('\n'));
     let mut base = String::new();
     let mut times = Vec::new();
@@ -227,7 +287,7 @@ fn retry_stream(csv: &str, requester_budget: u64) -> Result<(String, Vec<RetryTi
             .split(',')
             .map(str::parse)
             .collect::<Result<Vec<u64>, _>>()?;
-        times.push(retry_time(&v).with_context(|| format!("retry row {}", times.len() + 1))?);
+        times.push(decode(&v).with_context(|| format!("retry row {}", times.len() + 1))?);
         // The first comparison reads the current refill, which cannot
         // exceed the entire reservation. Serial keeps its 2 ms budget.
         ensure!(
@@ -335,34 +395,131 @@ fn retry_boundaries_and_missing_wakes() -> Result<()> {
 }
 
 #[test]
+fn later_wakes_stay_in_their_own_interval() -> Result<()> {
+    let mut row = vec![0; 23];
+    row[3] = 3;
+    row[5] = 100;
+    row[12] = 50;
+    row[13] = 150;
+    row[16] = 5;
+    row.extend([50, 3, 3, 60, 65, 100, 2, 2, 110, 120]);
+    let first = retry_time(&row)?;
+    assert_eq!(
+        (first.to_due, first.wake_lag, first.after_wake),
+        (20, 15, 65)
+    );
+    // Due before previous release, exactly on the endpoint, and later.
+    row.extend([3, 60, 75, 90, 100, 135, 140]);
+    let t = all_wakes(&row)?;
+    assert_eq!((t.to_due, t.wake_lag, t.after_wake), (50, 40, 10));
+    let later = t.later.unwrap();
+    assert_eq!((later.to_due, later.wake_lag), (30, 25));
+    for (index, value) in [
+        (3, u64::MAX),
+        (3, 0),
+        (33, 2),
+        (33, 257),
+        (34, 76),
+        (35, 64),
+        (37, 101),
+        (38, 141),
+        (39, 151),
+    ] {
+        let mut bad = row.clone();
+        bad[index] = value;
+        ensure!(all_wakes(&bad).is_err(), "accepted column {index}");
+    }
+    for len in 0..row.len() {
+        ensure!(all_wakes(&row[..len]).is_err());
+    }
+    row.extend([140, 141]);
+    ensure!(all_wakes(&row).is_err());
+    Ok(())
+}
+
+#[test]
 fn shorter_reservation_rejects_stock_head() {
     let mut row = [0; 23];
     row[1] = 50_000;
     row[3] = 1;
     row[6] = 125_000;
     let encode = |r: &[u64]| r.iter().map(u64::to_string).collect::<Vec<_>>().join(",") + "\n";
-    assert!(retry_stream(&encode(&row), 50_000).is_ok());
+    assert!(retry_stream(&encode(&row), 50_000, retry_time).is_ok());
     row[1] += 1;
-    assert!(retry_stream(&encode(&row), 50_000).is_err());
-    assert!(retry_stream(&encode(&row), 125_000).is_ok());
+    assert!(retry_stream(&encode(&row), 50_000, retry_time).is_err());
+    assert!(retry_stream(&encode(&row), 125_000, retry_time).is_ok());
 }
 
-fn replay_clocks(groups: [&str; 2], retries: bool) -> Result<()> {
+// Re-rank both arms after removing the same class of observed time.
+// This is sensitivity analysis only. A different schedule would change
+// the timestamps of later calls as well.
+fn retry_ranks(windows: &[Window], times: &[RetryTime]) -> Result<Value> {
+    ensure!(windows.len() == 200 && times.len() == 200);
+    let mut scopes = [const { [Vec::new(), Vec::new()] }; 4];
+    for (w, t) in windows.iter().zip(times) {
+        let later = t.later.as_ref().context("missing wake extension")?;
+        let first = t.to_due.checked_sub(later.to_due).context("due ticks")?;
+        ensure!(t.to_due <= w.call_retry && w.call_retry < w.total);
+        for (arms, cut) in scopes.iter_mut().zip([0, first, t.to_due, w.call_retry]) {
+            arms[usize::from(w.traced)].push(u32::try_from(w.total - cut)?);
+        }
+    }
+    let mut report = serde_json::Map::new();
+    for (name, [plain, traced]) in [
+        "observed",
+        "without_first_due",
+        "without_all_due",
+        "without_retry",
+    ]
+    .into_iter()
+    .zip(scopes)
+    {
+        ensure!(plain.len() == 100 && traced.len() == 100);
+        report.insert(
+            name.into(),
+            crate::cmd_test::summarize_ticks(plain, traced, 1),
+        );
+    }
+    Ok(Value::Object(report))
+}
+
+#[derive(Clone, Copy)]
+enum Probe {
+    Budget,
+    FirstWake,
+    EveryWake,
+}
+
+fn replay_clocks(groups: [&str; 2], probe: Probe) -> Result<()> {
+    let retries = !matches!(probe, Probe::Budget);
     let dir = PathBuf::from(std::env::var("SCHED_WORK")?).join("paired");
     let mut seen = BTreeSet::new();
     let mut boots = Vec::new();
     for group in groups {
         for n in 1..=3 {
             let id = format!("{group}-{n}");
-            let (csv, calls) = capture(&dir, &id, &mut seen)?;
+            let (csv, calls) = capture(&dir, &id, probe, &mut seen)?;
             let (csv, times) = if retries {
                 // capture() has already checked both the image and the
                 // role-specific binding. The Arm counter runs at 62.5 MHz.
-                retry_stream(&csv, if group == "short" { 50_000 } else { 125_000 })?
+                let budget = match group {
+                    "short" => 50_000,
+                    "cross" => 100_000,
+                    _ => 125_000,
+                };
+                let decode = if matches!(probe, Probe::EveryWake) {
+                    all_wakes
+                } else {
+                    retry_time
+                };
+                retry_stream(&csv, budget, decode)?
             } else {
                 (csv, vec![])
             };
             let windows = align(&csv, &calls)?;
+            if matches!(probe, Probe::EveryWake) {
+                println!("RETRY_RANKS {id} {}", retry_ranks(&windows, &times)?);
+            }
             if retries {
                 let mut arms = [RetryTotals::default(), RetryTotals::default()];
                 for (w, t) in windows.iter().zip(&times) {
@@ -404,7 +561,7 @@ fn replay_clocks(groups: [&str; 2], retries: bool) -> Result<()> {
 #[test]
 #[ignore = "requires ordinary, RX and retry clock captures for the 20 ms requester"]
 fn replay_request20() -> Result<()> {
-    replay_clocks(["base", "short"], true)?;
+    replay_clocks(["base", "short"], Probe::FirstWake)?;
     let dir = PathBuf::from(std::env::var("SCHED_WORK")?);
     replay_pinned([
         (
@@ -443,13 +600,19 @@ fn replay_request20() -> Result<()> {
 #[test]
 #[ignore = "requires six boots with the requester awaken probe"]
 fn replay_retry() -> Result<()> {
-    replay_clocks(["base", "trial"], true)
+    replay_clocks(["base", "trial"], Probe::FirstWake)
+}
+
+#[test]
+#[ignore = "requires six all-wake observer captures"]
+fn replay_all_wakes() -> Result<()> {
+    replay_clocks(["base", "cross"], Probe::EveryWake)
 }
 
 #[test]
 #[ignore = "requires paired dual refill and kernel observer captures"]
 fn replay_dual() -> Result<()> {
-    replay_clocks(["base", "trial"], false)?;
+    replay_clocks(["base", "trial"], Probe::Budget)?;
     let control = "a541c5914f20b661622b4443a2a6c868948490dd7a400515780de3c8532f083b";
     let trial = "0581e086f184501624eb7b305c6bd66df966009131bf6e24f01905183d9f9bff";
     let rx = "e78a36db5b0d5fa20fdfac5a65b8e6a96bf3700dafb8694e0ad1870ee871310e";
@@ -465,7 +628,7 @@ fn replay_dual() -> Result<()> {
 #[test]
 #[ignore = "requires six matching kernel and user timestamp streams"]
 fn replay() -> Result<()> {
-    replay_clocks(["joint", "eight"], false)?;
+    replay_clocks(["joint", "eight"], Probe::Budget)?;
     // Evaluate the actual cost limits only on separate uninstrumented
     // builds. Their normal refill evidence must distinguish the schedules.
     replay_pinned([
@@ -486,7 +649,7 @@ fn replay() -> Result<()> {
 fn reject_clock_and_release_splices() -> Result<()> {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../docs/qualification/dec28/trace-kernel-clock/paired");
-    let (csv, calls) = capture(&dir, "joint-1", &mut BTreeSet::new())?;
+    let (csv, calls) = capture(&dir, "joint-1", Probe::Budget, &mut BTreeSet::new())?;
     let windows = align(&csv, &calls)?;
     for w in &windows {
         ensure!(w.delivery == w.before_call + w.call_retry + w.dispatch);

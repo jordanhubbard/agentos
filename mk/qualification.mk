@@ -710,6 +710,12 @@ qualification-trace-kernel-clock-probe:
 		<docs/qualification/dec28/trace-kernel-clock/probe.patch
 	$(MAKE) qualification-trace-wait-probe TRACE_PROBE_SOURCE="$$SCHED_WORK/kernel-clock.c" TRACE_PROBE_FLAGS=-DVERIFY_RETURN
 
+.PHONY: qualification-trace-all-wakes-probe qualification-trace-all-wakes-replay
+qualification-trace-all-wakes-probe: qualification-trace-retry-clock-probe
+	patch --batch --fuzz=0 -o "$$SCHED_WORK/all.c" "$$SCHED_WORK/retry.c" \
+		<docs/qualification/dec28/trace-all-wakes/probe.patch
+	$(MAKE) qualification-trace-wait-probe TRACE_PROBE_SOURCE="$$SCHED_WORK/all.c" TRACE_PROBE_FLAGS=-DVERIFY_RETURN
+
 .PHONY: qualification-trace-retry-clock-probe qualification-trace-retry-clock-replay
 qualification-trace-retry-clock-probe:
 	@test -n "$$SCHED_WORK"
@@ -742,6 +748,9 @@ qualification-trace-dual-eight-replay: export SCHED_WORK ?= $(CURDIR)/docs/quali
 qualification-trace-dual-eight-replay: private clock_reader := replay_dual
 qualification-trace-kernel-clock-replay: private clock_reader := replay
 qualification-trace-kernel-clock-replay: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec28/trace-kernel-clock
+qualification-trace-all-wakes-replay: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec28/trace-all-wakes
+qualification-trace-all-wakes-replay: private clock_reader := replay_all_wakes
+qualification-trace-all-wakes-replay \
 qualification-trace-kernel-clock-replay qualification-trace-dual-eight-replay \
 qualification-trace-retry-clock-replay qualification-trace-request20-replay:
 	@set -eu; name=cmd_test::qualification::trace_series::calls::budget::residency::admission::release::service_clock::kernel_clock::$(clock_reader); \

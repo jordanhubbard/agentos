@@ -1,0 +1,15 @@
+
+running 1 test
+[pid 3632012] mkdir("/tmp/agentos-cc-c8fqZI", 0700) = -1 EACCES (Permission denied) (INJECTED)
+test cmd_test::private_console_socket_lifetime ... FAILED
+
+failures:
+
+---- cmd_test::private_console_socket_lifetime stdout ----
+Error: Permission denied (os error 13) at path "/tmp/agentos-cc-c8fqZI"
+
+
+failures:
+    cmd_test::private_console_socket_lifetime
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 742 filtered out; finished in 0.00s
