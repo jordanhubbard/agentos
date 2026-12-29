@@ -117,6 +117,21 @@ static void board_frame(const struct aos_link_request *req, int probe,
   if (probe == 1)
     wire[4 + 11] ^= 1; // foreign source
   memcpy(wire + 4 + sizeof(aos_to_board), body, bytes);
+#if defined(CM5_AUTH) && defined(CM5_NATIVE_RESTART_TEST)
+  if (!identity.slot && dispatch && req->offset == AOS_LINK_RETIRE &&
+      getenv("CM5_TEST_RETIRE_WITHDRAW") &&
+      !strcmp(getenv("CM5_TEST_RETIRE_WITHDRAW"), "signed")) {
+    fprintf(stderr, "gateway paused after signing RETIRE\n");
+    raise(SIGSTOP);
+  }
+#endif
+#ifdef CM5_FINISH_PROBE
+  if (!identity.slot && !probe && !req->map && !req->count &&
+      getenv("CM5_STOP_END")) {
+    fprintf(stderr, "gateway paused after signing END\n");
+    raise(SIGSTOP);
+  }
+#endif
 #if defined(CM5_AUTH) && defined(CM5_GATEWAY_DIAGNOSTIC)
   if (!probe && req->map == 5 && getenv("CM5_PAUSE_SIGNED")) {
     fprintf(stderr, "paused signed tile %u %u %u\n", identity.slot, req->map,
@@ -127,7 +142,8 @@ static void board_frame(const struct aos_link_request *req, int probe,
   // Signing, recording the first packet and replay probes can block.
   // Refresh the original caller's policy without renewing its deadline.
   if (dispatch) {
-    require_current(dispatch->session, "board dispatch");
+    require_current(dispatch->session, req->map ? "board dispatch"
+                                                : "terminal dispatch");
     if (now() >= dispatch->until) {
       fprintf(stderr, "slot %u map %u offset %u expired before board dispatch\n",
               identity.slot, req->map, req->offset);
@@ -138,7 +154,8 @@ static void board_frame(const struct aos_link_request *req, int probe,
 }
 static void exchange(const struct aos_link_request *req, unsigned status,
                      uint32_t *data, const struct board_dispatch *dispatch) {
-  CHECK((status == AOS_LINK_OK) == (dispatch != NULL));
+  // Only intentional negative probes may bypass the final policy refresh.
+  CHECK((status == AOS_LINK_REJECT) == (dispatch == NULL));
 #if defined(CM5_AUTH) && !defined(CM5_PINNED_V4)
   if (transport == 3 && getenv("CM5_PRIOR_BOOT") &&
       !strcmp(getenv("CM5_PRIOR_BOOT"), "1"))
@@ -403,6 +420,7 @@ static bool board_finish(SSL *session, int64_t until) {
   bool finished = true;
   struct aos_link_request end = {.magic = AOS_LINK_MAGIC, .sequence = sequence};
 #ifdef CM5_ETHERNET
+  const struct board_dispatch dispatch = {session, until};
 #if defined(CM5_AUTH) && !defined(CM5_PINNED_V4)
   if (getenv("CM5_TEST_PADDING")) {
     struct aos_link_request dirty = end;
@@ -426,20 +444,21 @@ static bool board_finish(SSL *session, int64_t until) {
       expect_denial(&end);
       puts("dirty retirement denied");
       end.input[identity.slot] = 0;
-      if (!identity.slot && getenv("CM5_TEST_RETIRE_WITHDRAW")) {
+      if (!identity.slot && getenv("CM5_TEST_RETIRE_WITHDRAW") &&
+          !strcmp(getenv("CM5_TEST_RETIRE_WITHDRAW"), "1")) {
         fprintf(stderr, "gateway paused before retirement\n");
         raise(SIGSTOP);
       }
 #endif
       /* Waiting for a signed denial can outlive the caller's authority. */
       require_current(session, "retirement");
-      exchange(&end, AOS_LINK_RETIRED, NULL, NULL);
+      exchange(&end, AOS_LINK_RETIRED, NULL, &dispatch);
       puts("parked session retired");
       finished = true;
     }
   } else
 #endif
-    exchange(&end, AOS_LINK_END, NULL, NULL);
+    exchange(&end, AOS_LINK_END, NULL, &dispatch);
 #else
   board_send(&end);
   char count[16];

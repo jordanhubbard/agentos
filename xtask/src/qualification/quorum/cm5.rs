@@ -1958,7 +1958,13 @@ fn native_recovery(barrier: bool, confirm: bool) -> Result<()> {
         Err(e) => return Err(e.into()),
     };
     let count = after.parse::<usize>()?;
-    let revoke = std::env::var("CM5_RETIRE_WITHDRAW").as_deref() == Ok("1");
+    let withdrawal = match std::env::var("CM5_RETIRE_WITHDRAW") {
+        Ok(value) => value,
+        Err(std::env::VarError::NotPresent) => String::new(),
+        Err(e) => return Err(e.into()),
+    };
+    ensure!(matches!(withdrawal.as_str(), "" | "1" | "signed"));
+    let revoke = !withdrawal.is_empty();
     ensure!(!revoke || (confirm && cut_map == 6 && count == 24));
     ensure!(
         (1..=24).contains(&count) && count.to_string() == after,
@@ -2096,7 +2102,7 @@ fn native_recovery(barrier: bool, confirm: bool) -> Result<()> {
             cmd.env("CM5_TEST_CONFIRM", "1");
         }
         if revoke && name == "resume" {
-            cmd.env("CM5_TEST_RETIRE_WITHDRAW", "1");
+            cmd.env("CM5_TEST_RETIRE_WITHDRAW", &withdrawal);
             for (src, dst) in [
                 ("live.der", "local.der"),
                 ("live.der", "initial.der"),
@@ -2351,7 +2357,7 @@ fn native_recovery(barrier: bool, confirm: bool) -> Result<()> {
                 cmd.env("CM5_TEST_CONFIRM", "1");
             }
             if revoke && name == "resume" {
-                cmd.env("CM5_TEST_RETIRE_WITHDRAW", "1");
+                cmd.env("CM5_TEST_RETIRE_WITHDRAW", &withdrawal);
             }
             if mode == "--continued" {
                 cmd.env("CM5_RESTART_AFTER", &after)

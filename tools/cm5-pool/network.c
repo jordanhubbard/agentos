@@ -1457,7 +1457,7 @@ static int worker(int fd, struct sockaddr_in *addr) {
     if (!msg[MAP]) {
       require_frame_end(s, "request");
 #ifdef CM5_FINISH_PROBE
-      if (!identity.slot) {
+      if (!identity.slot && !getenv("CM5_STOP_END") && !getenv("CM5_STOP_ACK")) {
         fprintf(stderr, "gateway paused before finish after map %u\n", policy_map);
         raise(SIGSTOP);
       }
@@ -1627,6 +1627,12 @@ static int worker(int fd, struct sockaddr_in *addr) {
 #endif
   if (identity.version == FINISH_VERSION && finished) {
     finish.tag = FINISHED_TAG;
+#ifdef CM5_FINISH_PROBE
+    if (!identity.slot && getenv("CM5_STOP_ACK")) {
+      fprintf(stderr, "gateway paused after board completion\n");
+      raise(SIGSTOP);
+    }
+#endif
 #ifdef CM5_POOL_TEST
     if (join_fault && !strcmp(join_fault, "stall-finish")) {
       CHECK(transfer(s, &finish, sizeof(finish) / 2, true, now() + SEND_MS));

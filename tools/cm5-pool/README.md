@@ -448,6 +448,20 @@ An older parked board cannot confirm retirement. A lost reply may
 follow a successful end.
 Do not infer power state, erasure, or fencing from an acknowledgement.
 
+The [terminal command tests](../../docs/qualification/dec29/cm5-terminal/)
+pause the gateway after signing END or RETIRE and after END succeeds.
+The final policy check before the board write and the one before the TLS
+reply can produce the same missing confirmation with different board
+states. Reap or fence the old board before replacement. Rebuild and
+reissue binary pins for a new job when upgrading. Keep the original
+binaries for existing checkpoint profiles.
+
+```sh
+make GUEST_OS=none qualification-cm5-terminal CM5_LAB="$(mktemp -d)"
+make GUEST_OS=none qualification-cm5-retire-signed CM5_LAB="$(mktemp -d)"
+make GUEST_OS=none qualification-cm5-terminal-replay
+```
+
 ### Optional map-boundary distribution
 
 Set `CM5_CRL_SYNC=1` **and** `CM5_CRL` on the coordinator and every
