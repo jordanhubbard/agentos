@@ -1425,6 +1425,41 @@ of the selected stage, reaps the original guests, checks refusal of
 the spent start and provisions six new guests under a fresh epoch.
 Use `qualification-cm5-fleet-restart-damage` for deliberate corruption
 of a disposable saved GPU tile. See the [recovery evidence](../../docs/qualification/dec29/cm5-fleet-restart/).
+
+### Move a stopped v3 quorum job
+
+Use the Linux host tool for this two-map, six-worker profile only.
+Fence the coordinator and every worker first. Disable independent
+restarts and confirm no other copy can be started. Retain the current
+external policy floor, issuer, identities, executable pins and shader
+separately. Use trusted, private paths owned by the operator. The
+destination parent must already exist with mode 0700. Choose fresh
+paths for the stream and destination outside the source directory.
+
+```sh
+set -euC
+umask 077
+make GUEST_OS=none build-cm5-checkpoint
+tool=_build/cargo/debug/agentos-checkpoint
+/usr/bin/timeout 30 "$tool" export "$job" "$source" >"$stream"
+# Record the digest printed on stderr after a successful export.
+# On the receiving end use that independently authenticated pin.
+/usr/bin/timeout 30 "$tool" import "$job" "$pin" "$destination" <"$stream"
+```
+
+Use the enrolled 64-character lowercase hex job ID. Protect the stream
+as workload data in transit and at rest. Bind the pin to this job and
+recovery attempt via a trusted channel. A digest supplied alongside
+untrusted bytes cannot authenticate their origin or freshness. Point
+`CM5_CHECKPOINT` at the new directory, retain `CM5_CHECKPOINT_JOB` and
+the latest independent `CM5_CRL_STATE`, and obtain fresh one-use grants
+only after confirming fencing. Keep the original offline. If interrupted,
+check for publication before retrying. Quarantine any abandoned hidden
+staging directory. On an uncertain sync or start, keep both copies fenced
+until storage and quorum records have been reconciled.
+
+See [the cross-filesystem test](../../docs/qualification/dec29/cm5-checkpoint-stream/)
+for the wire layout, limits and reproduction.
 In deployment, confirm fencing of the old coordinator and workers
 before issuing new grants. Never infer fencing from loss of contact.
 
