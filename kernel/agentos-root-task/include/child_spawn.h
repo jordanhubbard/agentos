@@ -400,8 +400,13 @@ typedef struct {
     seL4_CPtr   asid_pool;          /* ASID-pool slice for the child's new
                                       * VSpace; not Untyped-derived. */
 #ifdef CONFIG_KERNEL_MCS
+#ifdef AGENTOS_CHILD_REUSE_SC
+    seL4_CPtr   retained_sc;        /* Parent-owned, configured once by root.
+                                     * Unbind after suspension, before revoke. */
+#else
     seL4_CPtr   sched_control;      /* SchedControl cap (this core); not
                                       * Untyped-derived, MCS kernels only. */
+#endif
 #endif
     seL4_Word   scratch_slot;       /* first of >= AOS_CHILD_SPAWN_SCRATCH_SLOTS
                                       * contiguous FREE slots in self_cnode

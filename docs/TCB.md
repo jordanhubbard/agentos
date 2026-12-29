@@ -3738,6 +3738,16 @@ uses ramfs within guest memory. Exhaustion can still kill the worker.
 
 ## Arm child-spawn test response boundary
 
+In the retained context profile (17), root allocates a separate MCS
+context and moves its cap into parent slot 84. Slot 48 must be empty.
+The trusted parent can bind, unbind and read consumption on this
+context. It retains its own TCB authority. The child has neither the
+context cap nor scheduling control. The parent must serialize reuse,
+suspend the old TCB and detach it before revoking the pool. Reuse
+carries scheduling history across children. Keep the sequence within
+one trust domain. Serial measurements depend on the trusted parent
+and root, and omit CPU charged to other contexts.
+
 The test parent controls the child CNode, page mapping and TCB. The
 notification badge identifies completion. The response remains untrusted
 and mutable until the parent unmaps its child mapping and removes the

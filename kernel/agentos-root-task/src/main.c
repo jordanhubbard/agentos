@@ -3403,6 +3403,9 @@ void root_task_main(const seL4_BootInfo *bi)
     unsigned short_serial_count = 0u, short_parent_count = 0u;
 #elif defined(AGENTOS_TRACE_BATCH)
     unsigned bound_parent = 0, bound_serial = 0, bound_collector = 0;
+#ifdef AGENTOS_CHILD_REUSE_SC
+    unsigned retained_children = 0;
+#endif
 #else
     unsigned normal_serial_count = 0u, normal_parent_count = 0u;
 #endif
@@ -4932,6 +4935,22 @@ void root_task_main(const seL4_BootInfo *bi)
                 continue;
             }
 #ifdef CONFIG_KERNEL_MCS
+#ifdef AGENTOS_CHILD_REUSE_SC
+            /* Exception to the ordinary delegation above. Allocate outside
+             * the revocable pool and configure exactly once, before launch. */
+            seL4_CPtr child_sc = seL4_CapNull;
+            if (ut_alloc_cap(seL4_SchedContextObject, seL4_MinSchedContextBits,
+                             &child_sc) != seL4_NoError ||
+                seL4_SchedControl_ConfigureFlags(schedcontrol_for_node(bi, sched_node_for_pd(pd)),
+                    child_sc, AOS_CHILD_REUSE_BUDGET_US, AOS_CHILD_REUSE_PERIOD_US,
+                    0u, 0u, 0u) != seL4_NoError ||
+                seL4_CNode_Move(pd_cnode, AOS_CHILD_REUSE_SC_SLOT, pd->cnode_size_bits,
+                    seL4_CapInitThreadCNode, child_sc, 64u) != seL4_NoError) {
+                dbg_puts("[rt] child-spawn retained context failed; refusing PD start\n");
+                continue;
+            }
+            ++retained_children;
+#else
             if (seL4_CNode_Copy(pd_cnode, AOS_CHILD_SPAWN_SCHEDCONTROL_SLOT,
                     pd->cnode_size_bits, seL4_CapInitThreadCNode,
                     schedcontrol_for_node(bi, sched_node_for_pd(pd)), 64u,
@@ -4939,6 +4958,7 @@ void root_task_main(const seL4_BootInfo *bi)
                 dbg_puts("[rt] child-spawn SchedControl grant failed; refusing PD start\n");
                 continue;
             }
+#endif
 #endif
 
             /*
@@ -6642,6 +6662,11 @@ void root_task_main(const seL4_BootInfo *bi)
             serial_log_puts(&probe_log, "[rt] short parent SC configured\n");
 #elif defined(AGENTOS_TRACE_BATCH)
         if (bound_parent == 1 && bound_serial == 1 && bound_collector == 1) {
+#ifdef AGENTOS_CHILD_REUSE_SC
+            if (retained_children == 1 && AOS_CHILD_REUSE_BUDGET_US == 10000u &&
+                AOS_CHILD_REUSE_PERIOD_US == 1000000u)
+                serial_log_puts(&probe_log, "[rt] retained child SC 10000/1000000 us without SchedControl\n");
+#endif
             serial_log_puts(&probe_log, AOS_CHILD_REFILL_BOUND);
             serial_log_puts(&probe_log, AOS_CHILD_SCHEDULE_BOUND);
         }

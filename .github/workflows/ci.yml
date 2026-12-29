@@ -646,6 +646,9 @@ jobs:
       - name: GATE — make test-child-spawn
         timeout-minutes: 10
         run: make test-child-spawn
+      - name: Replay retained child scheduling context measurements
+        timeout-minutes: 5
+        run: make GUEST_OS=none qualification-trace-context-reuse-replay
       # fault_handler liveness and a usable fault ring. This PD has no service
       # endpoint and no device, so nothing else in this job moves if it never
       # starts -- and it never started, on any architecture, for the whole life

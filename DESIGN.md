@@ -280,6 +280,14 @@ use the trusted test parent's existing context caps to quantify that
 effect. Aggregate tenant admission would need to account for launches
 and replenishments across generations. The parent holds scheduling
 control in this test. The child receives no such capability.
+
+In the [retained context test](docs/qualification/dec28/trace-context-reuse/),
+root configures one context outside the child pool and withholds
+scheduling control from the parent. The trusted parent suspends and
+unbinds each child before revocation. The next child inherits the
+remaining scheduling budget on that context. This profile covers
+sequential replacement only. Ordinary launch policy is unchanged.
+
 The [Arm UART input test](docs/qualification/dec24/trace-donate/README.md) checks two interrupt-driven bursts. The driver recognizes the dedicated notification by badge before interpreting message length.
 The [PL011 virtual port label](docs/qualification/dec26/serial-labels/)
 shows the full decimal port number on nonzero ports. Port zero remains

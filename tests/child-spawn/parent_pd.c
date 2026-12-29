@@ -805,8 +805,18 @@ static void peer_probe(uint64_t generation)
 #include "native_tile.h"
 #endif
 
+#ifdef AGENTOS_CHILD_REUSE_SC
+static uint64_t reuse_start, reuse_elapsed[AOS_CHILD_GENERATIONS];
+static seL4_Time reuse_cpu[AOS_CHILD_GENERATIONS];
+#endif
+
 static void run_generation(uint64_t generation)
 {
+#ifdef AGENTOS_CHILD_REUSE_SC
+    if (generation == 1) reuse_start = ticks();
+    require_absent(AOS_CHILD_SPAWN_SELF_CNODE_SLOT, AOS_CHILD_SPAWN_SCHEDCONTROL_SLOT,
+                   AOS_CHILD_SPAWN_PARENT_CNODE_BITS);
+#endif
     aos_endow_ledger_init(&g_ledger);
 
     /* ── Step 1: retype the two objects this PD endows. Both are fresh,
@@ -976,7 +986,11 @@ static void run_generation(uint64_t generation)
             .self_tcb           = AOS_CHILD_SPAWN_SELF_TCB_SLOT,
             .asid_pool          = AOS_CHILD_SPAWN_ASID_POOL_SLOT,
 #ifdef CONFIG_KERNEL_MCS
+#ifdef AGENTOS_CHILD_REUSE_SC
+            .retained_sc        = AOS_CHILD_REUSE_SC_SLOT,
+#else
             .sched_control      = AOS_CHILD_SPAWN_SCHEDCONTROL_SLOT,
+#endif
 #endif
             .scratch_slot       = AOS_CHILD_SPAWN_SCRATCH_BASE,
             .scratch_count      = AOS_CHILD_SPAWN_SCRATCH_COUNT,
@@ -1103,7 +1117,11 @@ static void run_generation(uint64_t generation)
         .self_tcb           = AOS_CHILD_SPAWN_SELF_TCB_SLOT,
         .asid_pool          = AOS_CHILD_SPAWN_ASID_POOL_SLOT,
 #ifdef CONFIG_KERNEL_MCS
+#ifdef AGENTOS_CHILD_REUSE_SC
+        .retained_sc        = AOS_CHILD_REUSE_SC_SLOT,
+#else
         .sched_control      = AOS_CHILD_SPAWN_SCHEDCONTROL_SLOT,
+#endif
 #endif
         .scratch_slot       = AOS_CHILD_SPAWN_SCRATCH_BASE,
         .scratch_count      = AOS_CHILD_SPAWN_SCRATCH_COUNT,
@@ -1238,11 +1256,24 @@ static void run_generation(uint64_t generation)
         require_absent(result.cnode, PD_CNODE_SLOT_NAMESERVER_EP, AOS_CHILD_SPAWN_CHILD_CNODE_BITS);
         require_absent(result.cnode, PD_CNODE_SLOT_SERIAL_EP, AOS_CHILD_SPAWN_CHILD_CNODE_BITS);
         if (seL4_TCB_Suspend(result.tcb) != seL4_NoError ||
+#ifdef AGENTOS_CHILD_REUSE_SC
+            seL4_SchedContext_UnbindObject(AOS_CHILD_REUSE_SC_SLOT, result.tcb) != seL4_NoError ||
+            seL4_SchedContext_UnbindObject(AOS_CHILD_REUSE_SC_SLOT, result.tcb) != seL4_IllegalOperation ||
+#endif
             seL4_ARM_Page_Unmap(gift_frame) != seL4_NoError ||
             seL4_CNode_Revoke(AOS_CHILD_SPAWN_SELF_CNODE_SLOT,
                 AOS_CHILD_SPAWN_POOL_SLOT, AOS_CHILD_SPAWN_PARENT_CNODE_BITS) != seL4_NoError)
             fail("[child-spawn-parent] FAIL pool teardown\n");
         require_absent(AOS_CHILD_SPAWN_SELF_CNODE_SLOT, result.tcb, AOS_CHILD_SPAWN_PARENT_CNODE_BITS);
+#ifdef AGENTOS_CHILD_REUSE_SC
+        /* Read after revoke. Consumed clears accounting, not the refill queue. */
+        seL4_SchedContext_Consumed_t used = seL4_SchedContext_Consumed(AOS_CHILD_REUSE_SC_SLOT);
+        seL4_SchedContext_Consumed_t reset = seL4_SchedContext_Consumed(AOS_CHILD_REUSE_SC_SLOT);
+        if (used.error || reset.error || reset.consumed)
+            fail("[child-spawn-parent] FAIL retained context accounting\n");
+        reuse_cpu[generation - 1] = used.consumed;
+        reuse_elapsed[generation - 1] = ticks() - reuse_start;
+#endif
         require_absent(AOS_CHILD_SPAWN_SELF_CNODE_SLOT, gift_frame, AOS_CHILD_SPAWN_PARENT_CNODE_BITS);
         require_absent(AOS_CHILD_SPAWN_SELF_CNODE_SLOT, ntfn, AOS_CHILD_SPAWN_PARENT_CNODE_BITS);
         require_absent(AOS_CHILD_SPAWN_SELF_CNODE_SLOT, AOS_CHILD_PRESSURE_BASE,
@@ -1353,6 +1384,18 @@ void pd_main(seL4_CPtr endpoint, seL4_CPtr nameserver)
 #endif
 #endif
     report_peer("peer-phases ", 0, &slowest[0]);
+#ifdef AGENTOS_CHILD_REUSE_SC
+    serial_log_puts(&log_channel, "[child-spawn-parent] lab retained context v1\n");
+    for (unsigned i = 0; i < AOS_CHILD_GENERATIONS; ++i) {
+        begin_numeric_row("retained-sc ");
+        decimal(i + 1u);
+        serial_log_putc(&log_channel, ' ');
+        decimal(reuse_cpu[i]);
+        serial_log_putc(&log_channel, ' ');
+        decimal(reuse_elapsed[i]);
+        serial_log_putc(&log_channel, '\n');
+    }
+#endif
     report_peer("peer-phases ", 1, &slowest[1]);
 #ifdef AGENTOS_TRACE_PAIRED
     report_peer(AOS_CHILD_P99_PREFIX, 0, &second[0]);

@@ -246,6 +246,12 @@
  * tables already installed. */
 #define AOS_CHILD_SPAWN_PARENT_SCRATCH_PT_BASE 80u
 
+/* Replacement test only. Root retains scheduling control. Slot 48
+ * stays empty and the single preconfigured context survives pool revoke. */
+#define AOS_CHILD_REUSE_SC_SLOT 84u
+#define AOS_CHILD_REUSE_BUDGET_US 10000u
+#define AOS_CHILD_REUSE_PERIOD_US 1000000u
+
 /*
  * Pin the whole fixed-slot layout at compile time, same style
  * system_desc.h:305 already uses for its own slot ordering. This is
@@ -475,6 +481,8 @@ _Static_assert(AOS_CHILD_SPAWN_RESP_OFF + 48u <= 4096u, "late store inside gift"
     "[child-spawn-parent] OK: foreign slot and malformed status denied, 100 serial reply pairs under pressure\n"
 /* Dedicated test-only slots. Exhaust 16 KiB chunks after spawn, before IPC. */
 #define AOS_CHILD_PRESSURE_BASE 160u
+_Static_assert(AOS_CHILD_REUSE_SC_SLOT >= AOS_CHILD_SPAWN_PARENT_SCRATCH_PT_BASE + 4u &&
+               AOS_CHILD_REUSE_SC_SLOT < AOS_CHILD_PRESSURE_BASE, "retained context slot");
 #define AOS_CHILD_CHUNK_BITS 14u
 #define AOS_CHILD_CHUNKS (1u << (AOS_CHILD_SPAWN_POOL_BITS - AOS_CHILD_CHUNK_BITS))
 #define AOS_CHILD_PAIRED_CHUNKS 60u
