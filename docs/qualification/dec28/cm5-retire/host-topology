@@ -1,0 +1,11 @@
+Tue Dec 29 00:19:58 UTC 2026
+Linux 7.0.0-48-generic
+Model name:                              Intel(R) Core(TM) i9-14900KF
+cpu8 siblings=8-9 max_khz=6000000
+cpu10 siblings=10-11 max_khz=6000000
+cpu12 siblings=12-13 max_khz=5700000
+cpu14 siblings=14-15 max_khz=5700000
+cpu24 siblings=24 max_khz=4400000
+cpu26 siblings=26 max_khz=4400000
+cpu28 siblings=28 max_khz=4400000
+cpu30 siblings=30 max_khz=4400000

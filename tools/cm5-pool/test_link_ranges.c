@@ -3,6 +3,7 @@
 #define CM5_AUTH 1
 #include "contracts/compute_link.h"
 #include <assert.h>
+#include <stddef.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -151,7 +152,32 @@ static void check_stencil(void) {
   }
 }
 
+static void check_retirement(void) {
+  struct aos_link_request r = {.magic = AOS_LINK_MAGIC, .sequence = 1,
+                               .offset = AOS_LINK_RETIRE};
+  struct aos_link_response reply = {.magic = AOS_LINK_MAGIC,
+                                    .status = AOS_LINK_RETIRED,
+                                    .sequence = 1, .offset = AOS_LINK_RETIRE};
+  assert(aos_link_retire_valid(AOS_LINK_PARKED, &r));
+  assert(aos_link_output_valid(&reply));
+  assert(!aos_link_retire_valid(AOS_LINK_STENCIL, &r));
+  assert(!aos_link_retire_valid(AOS_LINK_RESUME, &r));
+  assert(!aos_link_retire_valid(0, &r));
+  for (unsigned i = 0; i < sizeof(r); ++i) {
+    struct aos_link_request bad = r;
+    ((unsigned char *)&bad)[i] ^= 1;
+    assert(!aos_link_retire_valid(AOS_LINK_PARKED, &bad));
+  }
+  for (unsigned i = offsetof(struct aos_link_response, sequence);
+       i < sizeof(reply); ++i) {
+    struct aos_link_response bad = reply;
+    ((unsigned char *)&bad)[i] ^= 1;
+    assert(!aos_link_output_valid(&bad));
+  }
+}
+
 int main(void) {
+  check_retirement();
   check_stencil();
   check_results();
   check_padding();

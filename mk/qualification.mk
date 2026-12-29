@@ -2289,15 +2289,20 @@ qualification-cm5-exact-replay qualification-cm5-native-limits-replay:
 qualification-cm5-native-restart:
 	$(MAKE) qualification-cm5-native-auth CM5_NATIVE_QUORUM=restart
 
-.PHONY: qualification-cm5-quorum-confirm-replay
-qualification-cm5-quorum-confirm-replay:
+.PHONY: qualification-cm5-quorum-confirm-replay qualification-cm5-retire-replay
+qualification-cm5-quorum-confirm-replay: private override CM5_REPLAY_FLAGS += -DCM5_ARCHIVE_PRE_RETIRE
+qualification-cm5-quorum-confirm-replay: private cm5_capture := cm5-quorum-confirm
+qualification-cm5-quorum-confirm-replay: private cm5_verifier := native_confirm_replay
+qualification-cm5-retire-replay: private cm5_capture := cm5-retire
+qualification-cm5-retire-replay: private cm5_verifier := native_retire_replay
+qualification-cm5-quorum-confirm-replay qualification-cm5-retire-replay:
 	@set -eu; work=$$(mktemp -d); trap 'rm -rf -- "$$work"' EXIT; \
 	$(CC) -std=c11 -O2 -Wall -Wextra -Werror $(CM5_REPLAY_FLAGS) -DCM5_RANGE_PROBE -DCM5_ETHERNET -DCM5_AUTH \
 		-DCM5_NATIVE_RESTART_TEST -DCM5_STENCIL_PROBE -idirafter kernel/agentos-root-task/include \
 		tools/cm5-pool/test_native_pool.c -lcrypto -o "$$work/run"; \
-	tar -xzf docs/qualification/dec28/cm5-quorum-confirm/recovery.tar.gz -C "$$work"; \
+	tar -xzf docs/qualification/dec28/$(cm5_capture)/recovery.tar.gz -C "$$work"; \
 	CM5_TEST_LAB="$$work" timeout -k 5 180 cargo test -p xtask --lib -- --exact --ignored --nocapture \
-		cmd_test::qualification::quorum::cm5::native_confirm_replay >"$$work/result" 2>&1 || { cat "$$work/result"; exit 1; }; \
+		cmd_test::qualification::quorum::cm5::$(cm5_verifier) >"$$work/result" 2>&1 || { cat "$$work/result"; exit 1; }; \
 	cat "$$work/result"; grep -Fq 'test result: ok. 1 passed' "$$work/result"
 
 .PHONY: qualification-cm5-quorum-confirm

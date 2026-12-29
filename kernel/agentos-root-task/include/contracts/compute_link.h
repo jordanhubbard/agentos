@@ -10,6 +10,8 @@ enum {
     AOS_LINK_MAPS = 6,
     AOS_LINK_RANGES = 24,
     AOS_LINK_MAGIC = 0x314d3543,
+    /* Reserved offset on a zero-map, zero-count signed control request. */
+    AOS_LINK_RETIRE = 0x49544552,
 };
 struct aos_link_request {
     uint32_t magic, sequence, map, offset, count;
@@ -81,7 +83,8 @@ static const uint8_t aos_from_nic[14] = {2,0,0,0,0,4, 2,0,0,0,0,1, 0x88,0xb5};
  * representation for validation. No binary header is sent on UART. */
 /* FAILED terminates a session after a dispatched child was torn down.
  * Unlike REJECT, the work was admitted. Never reuse this session. */
-enum { AOS_LINK_REJECT = 1, AOS_LINK_OK, AOS_LINK_END, AOS_LINK_FAILED };
+enum { AOS_LINK_REJECT = 1, AOS_LINK_OK, AOS_LINK_END, AOS_LINK_FAILED,
+       AOS_LINK_RETIRED };
 struct aos_link_response {
     uint32_t magic, status, sequence, map, offset, count;
     uint8_t output[AOS_LINK_WORDS];
@@ -96,6 +99,9 @@ static inline int aos_link_output_valid(const struct aos_link_response *rep)
     if (rep->status == AOS_LINK_OK || rep->status == AOS_LINK_FAILED) {
         if (!rep->count || rep->count > AOS_LINK_WORDS) return 0;
         if (rep->status == AOS_LINK_OK) used = rep->count;
+    } else if (rep->status == AOS_LINK_RETIRED) {
+        if (rep->sequence != 1 || rep->map || rep->offset != AOS_LINK_RETIRE ||
+            rep->count) return 0;
     } else if (rep->status != AOS_LINK_REJECT &&
                (rep->status != AOS_LINK_END || rep->count)) {
         return 0;
@@ -132,6 +138,12 @@ static inline int aos_link_stencil_matches(const struct aos_link_request *req,
  * traffic. Older receivers reject this mode. It includes fresh boots
  * and restores with a completed prefix. */
 enum { AOS_LINK_RESUME = 0x5243, AOS_LINK_PARKED = 0x5043, AOS_LINK_STENCIL = 0x5343 };
+static inline int aos_link_retire_valid(unsigned mode, const struct aos_link_request *r)
+{
+    return mode == AOS_LINK_PARKED && r->magic == AOS_LINK_MAGIC &&
+           r->sequence == 1 && !r->map && r->offset == AOS_LINK_RETIRE &&
+           !r->count && aos_link_input_valid(r);
+}
 struct aos_link_keys {
     uint8_t slot, prior_maps;
     uint16_t mode;

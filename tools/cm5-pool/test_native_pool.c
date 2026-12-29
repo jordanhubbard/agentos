@@ -28,6 +28,13 @@ static const char *keys;
 static int loss, unacked, requests, padding, wrong, child_fault;
 static int silent_replay;
 static int finish_probe, withdraw, confirm;
+static int retire_parked(void) {
+#if defined(CM5_NATIVE_RESTART_TEST) && !defined(CM5_ARCHIVE_PRE_RETIRE)
+  return confirm;
+#else
+  return 0;
+#endif
+}
 static unsigned restored, cut_map = 1, cut_after = 1, prior_map;
 // The queue compacts pending ranges in ascending offset order. A slot
 // with no range in the partial map starts on the next complete map.
@@ -48,7 +55,7 @@ static unsigned prefix_for(unsigned slot) {
 static unsigned unconfirmed_slots(void) {
   unsigned missing = withdraw ? 1u : 0u;
   for (unsigned i = 0; i < N; ++i)
-    if (prefix_for(i) == AOS_LINK_MAPS)
+    if (!retire_parked() && prefix_for(i) == AOS_LINK_MAPS)
       missing |= 1u << i;
   return missing;
 }
@@ -440,7 +447,11 @@ static void verify(void) {
            (unsigned)denied);
     }
 #ifdef CM5_RANGE_PROBE
-    TEST(matches(serial, AOS_LINK_DENIED) == (parked ? 3u : 4u));
+    unsigned retired = parked && retire_parked();
+    TEST(matches(serial, AOS_LINK_DENIED) == (parked ? 3u + retired : 4u));
+    TEST(matches(serial, "CM5_PARK_RETIRED") == retired);
+    TEST(matches(log, "dirty retirement denied") == retired);
+    TEST(matches(log, "parked session retired") == retired);
     TEST(matches(log, "overlap denied") == (unsigned)(!padding && !parked));
     TEST(matches(log, "tile padding denied") == (unsigned)padding);
     TEST(matches(log, "end padding denied") == (unsigned)padding);
