@@ -1470,6 +1470,15 @@ together. Run `make GUEST_OS=none qualification-cm5-native-budget-replay`
 to inspect the [budget experiment](../../docs/qualification/dec28/cm5-native-budget/).
 The serial records are local evidence and carry no remote attestation.
 
+The authenticated lab launcher waits for all six boards to finish
+their probes before issuing any board link keys. Two private QEMU
+fixtures deliberately give board 2 too much CPU. Run
+`make GUEST_OS=none qualification-cm5-tile-startup CM5_LAB="$(mktemp -d)"`
+to check refusal before provisioning. Use `qualification-cm5-tile-excess`
+with a fresh lab to check a signed failure and retry during a job.
+Never deploy either fault image. The [captures and replay](../../docs/qualification/dec28/cm5-budget-refusal/)
+include the original partially provisioned run.
+
 The [response checks](../../docs/qualification/dec28/cm5-response-revoke/)
 cover an early completion and four corrupt header fields. Rebuild and
 repin the Arm image. Run `make GUEST_OS=none qualification-cm5-tile-responses
