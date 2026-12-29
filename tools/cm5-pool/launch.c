@@ -66,7 +66,7 @@ static int64_t monotonic_ms(void) {
 static struct child launch(const uint32_t *h, uint32_t stage,
                            const uint32_t *input, enum pool_mode mode,
                            const uint32_t *shader, uint32_t shader_bytes,
-                           unsigned probe) {
+                           unsigned probe, int64_t until) {
   int fd = memfd_create("cm5-tile", MFD_CLOEXEC);
   REQUIRE(fd >= 0 && ftruncate(fd, sizeof(struct work_page)) == 0);
   struct work_page *page =
@@ -87,6 +87,13 @@ static struct child launch(const uint32_t *h, uint32_t stage,
   REQUIRE(!hardware || claim > CLAIM_FD);
   const pid_t supervisor = getpid();
   char *const args[] = {"cm5-tile", "--compute", NULL};
+  // Staging and policy checks may have consumed most of the command.
+  // Neither fork nor pidfd setup may renew either clock.
+  int64_t started = monotonic_ms();
+  REQUIRE(started < until);
+  int64_t deadline = started + EXEC_MS;
+  if (until < deadline)
+    deadline = until;
   // Arm before the loader or OpenMP can stall. Skip library atfork hooks
   // in the threaded supervisor. No allocation, logging or MPI before exec.
   pid_t pid = _Fork();
@@ -99,6 +106,10 @@ static struct child launch(const uint32_t *h, uint32_t stage,
         (hardware && dup2(claim, CLAIM_FD) < 0) ||
         close_range(hardware ? CLAIM_FD + 1 : WORK_FD + 1, ~0U, 0))
       _exit(3);
+    struct timespec ts;
+    if (clock_gettime(CLOCK_MONOTONIC, &ts) ||
+        (int64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000 >= deadline)
+      _exit(3);
     execve("/proc/self/exe", args, environ);
     _exit(3);
   }
@@ -109,7 +120,8 @@ static struct child launch(const uint32_t *h, uint32_t stage,
   REQUIRE(pidfd >= 0);
   return (struct child){.pid = pid,
                         .pidfd = pidfd,
-                        .deadline_ms = monotonic_ms() + EXEC_MS,
+                        .started_ms = started,
+                        .deadline_ms = deadline,
                         .page = page};
 }
 
@@ -181,7 +193,7 @@ int collect_tile(struct child child, int flags) {
   if (!ready) {
     fprintf(stderr, "reaped expired %s after %lld ms\n",
             child.page->probe ? "probe" : "tile",
-            (long long)(monotonic_ms() - child.deadline_ms + EXEC_MS));
+            (long long)(monotonic_ms() - child.started_ms));
     // A zombie can already have a final status when the kill is sent.
     // Never publish that value or report a signal that did not occur.
     if (WIFEXITED(status) && WEXITSTATUS(status) == 0) {
@@ -198,7 +210,14 @@ int collect_tile(struct child child, int flags) {
 struct child start_tile(const uint32_t *h, uint32_t stage,
                         const uint32_t *input, enum pool_mode mode,
                         const uint32_t *shader, uint32_t shader_bytes) {
-  return launch(h, stage, input, mode, shader, shader_bytes, 0);
+  return start_tile_until(h, stage, input, mode, shader, shader_bytes, INT64_MAX);
+}
+
+struct child start_tile_until(const uint32_t *h, uint32_t stage,
+                              const uint32_t *input, enum pool_mode mode,
+                              const uint32_t *shader, uint32_t shader_bytes,
+                              int64_t until) {
+  return launch(h, stage, input, mode, shader, shader_bytes, 0, until);
 }
 
 // Exercise the same executable and device setup in a disposable child.
@@ -211,13 +230,13 @@ int worker_ready(enum pool_mode mode, const uint32_t *shader,
   }
   uint32_t h[HEADER_WORDS] = {[LENGTH] = POOL_MAX_CHUNK};
   struct child c = launch(h, shader_bytes ? CPU_THEN_COMPUTE : CPU_ONLY, NULL,
-                          mode, shader, shader_bytes, 1);
+                          mode, shader, shader_bytes, 1, INT64_MAX);
   int status = collect_tile(c, 0);
 #ifdef CM5_ARM_VULKAN
   // Report through reap. The readiness verdict above uses observed exit.
   if (shader_bytes && !status)
     fprintf(stderr, "CM5_PROBE_REAP_MS %lld\n",
-            (long long)(monotonic_ms() - c.deadline_ms + EXEC_MS));
+            (long long)(monotonic_ms() - c.started_ms));
 #endif
   REQUIRE(munmap(c.page, sizeof(*c.page)) == 0);
   return status == 0;

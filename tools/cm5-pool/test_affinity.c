@@ -3,6 +3,7 @@
 #define _GNU_SOURCE
 #include "pool.h"
 #include "worker.h"
+#include <errno.h>
 #include <fcntl.h>
 #include <poll.h>
 #include <sys/pidfd.h>
@@ -14,6 +15,7 @@
 #include <sys/mman.h>
 #include <sys/prctl.h>
 #include <sys/wait.h>
+#include <time.h>
 #include <unistd.h>
 
 #define CHECK(x)                                                               \
@@ -77,6 +79,38 @@ static void supervisor_loss(void) {
   puts("{\"scenario\":\"supervisor-loss\",\"passed\":true}");
 }
 
+// supervisor_loss has enabled adoption of any orphaned tile. A command
+// already out of time must fail before fork, leaving no child to adopt.
+static void execution_budget(void) {
+  uint32_t header[HEADER_WORDS] = {[LENGTH] = POOL_CORES};
+  pid_t owner = fork();
+  CHECK(owner >= 0);
+  if (!owner) {
+    start_tile_until(header, CPU_ONLY, NULL, POOL_SOFTWARE, NULL, 0, 0);
+    _exit(1);
+  }
+  int status;
+  CHECK(waitpid(owner, &status, 0) == owner && WIFEXITED(status) &&
+        WEXITSTATUS(status) == 2);
+  CHECK(waitpid(-1, &status, WNOHANG) == -1 && errno == ECHILD);
+  // The software fixture's transform checks for a single allowed CPU.
+  cpu_set_t saved, single;
+  CHECK(!sched_getaffinity(0, sizeof(saved), &saved));
+  CPU_ZERO(&single);
+  CPU_SET(cpu[0], &single);
+  CHECK(!sched_setaffinity(0, sizeof(single), &single));
+  struct timespec ts;
+  CHECK(!clock_gettime(CLOCK_MONOTONIC, &ts));
+  int64_t until = (int64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000 + 5000;
+  struct child c =
+      start_tile_until(header, CPU_ONLY, NULL, POOL_SOFTWARE, NULL, 0, until);
+  CHECK(c.deadline_ms == until && c.started_ms < until);
+  CHECK(!collect_tile(c, 0));
+  CHECK(!munmap(c.page, sizeof(*c.page)));
+  CHECK(!sched_setaffinity(0, sizeof(saved), &saved));
+  puts("{\"scenario\":\"execution-budget\",\"passed\":true}");
+}
+
 static void scenario(const char *name, enum pool_mode mode, unsigned count,
                      const char *places, int accepted) {
   cpu_set_t mask;
@@ -97,6 +131,7 @@ static void scenario(const char *name, enum pool_mode mode, unsigned count,
   int ready = worker_ready(mode, NULL, 0);
   uint32_t header[HEADER_WORDS] = {[LENGTH] = POOL_CORES * 2};
   struct child c = start_tile(header, CPU_ONLY, NULL, mode, NULL, 0);
+  CHECK(c.deadline_ms - c.started_ms == 15000);
   int status = collect_tile(c, 0);
   printf("{\"scenario\":\"%s\",\"ready\":%d,\"collect_status\":%d}\n", name, ready,
          status);
@@ -149,6 +184,7 @@ int main(int argc, char **argv) {
   CHECK(!setenv("OMP_PROC_BIND", "false", 1));
   CHECK(!unsetenv("OMP_PLACES"));
   supervisor_loss();
+  execution_budget();
   scenario("four", POOL_V3DV, 4, NULL, 1);
   scenario("reduced", POOL_V3DV, 3, NULL, 0);
   scenario("one", POOL_V3DV, 1, NULL, 0);

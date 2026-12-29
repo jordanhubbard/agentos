@@ -108,7 +108,46 @@ static int test_request_clock(void) {
   return 0;
 }
 
+// Deliver the last bytes late enough that a fresh execution watchdog
+// would outlive the command. Both children stop inside compute_tile.
+static int test_execution_clock(void) {
+  uint32_t request[] = {5, 8193, POOL_CORES, 0, CPU_ONLY, 0};
+  uint32_t input[POOL_CORES] = {15, 16, 17, 18};
+  unsigned char *bytes = (unsigned char *)request;
+  int64_t start = now();
+  CHECK(transfer(peers[1].tls, bytes, 1, true, start + SEND_MS));
+  request[HEADER_WORDS + 1] = 1;
+  CHECK(transfer(peers[2].tls, request, sizeof(request), true, start + SEND_MS));
+  CHECK(!sleep(24));
+  request[HEADER_WORDS + 1] = 0;
+  CHECK(transfer(peers[1].tls, bytes + 1, sizeof(request) - 1, true,
+                 now() + SEND_MS));
+  CHECK(transfer(peers[2].tls, input, sizeof(input), true, now() + SEND_MS));
+  for (unsigned i = 0; i < POOL_NODES; ++i) {
+    if (i == 1 || i == 2)
+      continue;
+    SSL *s = peers[i].tls;
+    check_generated(s, 1, 0);
+    printf("verified live slot %u\n", i);
+    uint32_t finish[HEADER_WORDS + 2] = {0};
+    CHECK(transfer(s, finish, sizeof(finish), true, now() + SEND_MS));
+    drop(s);
+  }
+  for (unsigned i = 1; i <= 2; ++i) {
+    unsigned char byte;
+    CHECK(!transfer(peers[i].tls, &byte, 1, false, start + 44000));
+    int64_t elapsed = now() - start;
+    printf("stopped slot %u closed after %lld ms\n", i, (long long)elapsed);
+    CHECK(elapsed >= DEADLINE);
+    drop(peers[i].tls);
+  }
+  CHECK(now() - start < DEADLINE + 5000);
+  return 0;
+}
+
 static int test_requests(const char *scenario) {
+  if (!strcmp(scenario, "execution-clock"))
+    return test_execution_clock();
   if (!strcmp(scenario, "request-clock"))
     return test_request_clock();
   if (!strcmp(scenario, "request-tail"))

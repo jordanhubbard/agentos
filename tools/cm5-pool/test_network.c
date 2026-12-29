@@ -157,7 +157,7 @@ static unsigned launch(const char *label, const char *id, const char *slot,
     if (!slot && acceptance_test())
       ASSERT(!setenv("CM5_PAUSE_ACCEPTANCE", "1", 1));
     unsetenv("CM5_INVALID_REQUESTS");
-    if (!slot && request_test())
+    if (!slot && (request_test() || !strcmp(scenario, "execution-clock")))
       ASSERT(!setenv("CM5_INVALID_REQUESTS", scenario, 1));
     unsetenv("CM5_CHECKPOINT");
     unsetenv("CM5_CHECKPOINT_JOB");
@@ -657,6 +657,8 @@ static void run(const char *name, int rejoin, int stale) {
       else if (failed)
         fault = "partial";
     }
+    if (!strcmp(name, "execution-clock") && i <= 2)
+      fault = "stop-tile";
     workers[i] = launch(id + 7, id, id + 7, fault, shader);
   }
   if (overlong) {
@@ -710,6 +712,19 @@ static void run(const char *name, int rejoin, int stale) {
       ASSERT(matches("expired before acceptance") == 1);
     printf("{\"pause_ms\":%lld,\"case\":\"%s\",\"lost_slot\":%d}\n",
            elapsed / 1000000, name, dropped);
+    goto passed;
+  }
+  if (!strcmp(name, "execution-clock")) {
+    expect(server, 0);
+    ASSERT(matches("verified live slot") == 4 && matches("closed after") == 2);
+    for (unsigned i = 0; i < 6; ++i) {
+      char label[] = {(char)('0' + i), 0};
+      int stopped = i == 1 || i == 2;
+      expect(workers[i], stopped ? 2 : 0);
+      if (stopped)
+        ASSERT(occurrences(label, "tile stopped after dispatch") == 1 &&
+               occurrences(label, "reaped expired tile") == 1);
+    }
     goto passed;
   }
   if (!strcmp(name, "request-clock")) {
@@ -1140,6 +1155,7 @@ int main(int argc, char **argv) {
     run("request-tail", 0, 0);
     run("welcome-tail", 0, 0);
     run("request-clock", 0, 0);
+    run("execution-clock", 0, 0);
     return 0;
   }
   if (argc == 5 && !strcmp(argv[4], "timeouts")) {
