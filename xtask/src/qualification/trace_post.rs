@@ -98,6 +98,60 @@ fn sum(a: &[u32], b: &[u32]) -> Vec<u32> {
     a.iter().zip(b).map(|(x, y)| x + y).collect()
 }
 
+// Fewest generations whose traced time would have to improve to meet
+// BOTH strict limits. A change can go all the way to that generation's
+// floor. Shorter is always better, so some optimum uses only endpoints.
+fn changed_generations(plain: &[u32], traced: &[u32], floor: &[u32]) -> Option<usize> {
+    let mut base = plain.to_vec();
+    base.sort_unstable();
+    let middle = (20 * (u64::from(base[49]) + u64::from(base[50])) - 1) / 19;
+    let tail = (11 * u64::from(base[98]) - 1) / 10;
+    let mut rows: Vec<_> = traced.iter().copied().zip(floor.iter().copied()).collect();
+    rows.sort_unstable_by(|a, b| b.0.cmp(&a.0));
+    let mut candidates: Vec<_> = traced.iter().chain(floor).copied().collect();
+    candidates.sort_unstable();
+    candidates.dedup();
+    let mut best = None;
+    for first in candidates.into_iter().map(u64::from) {
+        if first > tail || first * 2 > middle {
+            break;
+        }
+        // Rank 50 <= first, rank 51 <= middle - first, rank 99 <= tail.
+        // Process nested thresholds in increasing order. Of the available
+        // crossings prefer the largest original duration: replacing a
+        // smaller crossing with it cannot reduce coverage at a later bound.
+        let mut selected = [false; 100];
+        let mut count = 0;
+        for (bound, rank) in [(first, 50), (tail.min(middle - first), 51), (tail, 99)] {
+            let mut covered = rows
+                .iter()
+                .enumerate()
+                .filter(|(i, (t, _))| selected[*i] || u64::from(*t) <= bound)
+                .count();
+            for (i, &(t, low)) in rows.iter().enumerate() {
+                if covered >= rank {
+                    break;
+                }
+                if !selected[i] && u64::from(t) > bound && u64::from(low) <= bound {
+                    selected[i] = true;
+                    covered += 1;
+                    count += 1;
+                }
+            }
+            if covered < rank {
+                break;
+            }
+            if rank == 99 {
+                best = Some(best.map_or(count, |old: usize| old.min(count)));
+            }
+        }
+        if best == Some(0) {
+            break;
+        }
+    }
+    best
+}
+
 pub(super) fn report(key: &TimingKey, ipc: &[u32]) -> Value {
     let [(plain, traced), (control, batch)] = key;
     let direct = minimum(plain, traced, ipc, 1);
@@ -114,6 +168,22 @@ pub(super) fn report(key: &TimingKey, ipc: &[u32]) -> Value {
         .filter(|_| batch_ok)
         .map(|(a, b)| a.max(b));
     json!({"direct_ticks":direct,"combined_ticks":combined,"batch_pass":batch_ok,"all_ticks":all})
+}
+
+// Three independent sensitivity questions. The 50 ms allowance is a
+// hypothetical saving, not an attribution to refill waits or the writer.
+pub(super) fn minimum_generations(key: &TimingKey, ipc: &[u32]) -> Value {
+    let [(plain, traced), (control, batch)] = key;
+    let one_period: Vec<_> = batch
+        .iter()
+        .map(|t| t.saturating_sub(3_125_000).max(1))
+        .collect();
+    json!({
+        "direct_to_ipc":changed_generations(plain, traced, ipc),
+        "batch_up_to_50ms":changed_generations(control, batch, &one_period),
+        "combined_batch_up_to_50ms":changed_generations(
+            &sum(plain, control), &sum(traced, batch), &sum(traced, &one_period)),
+    })
 }
 
 // Give a batch optimization every tick down to one, even time spent
@@ -139,6 +209,98 @@ pub(super) fn batch_report(key: &TimingKey) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn one_period_respects_remaining_work_and_generation_pairing() {
+        let mut key = [
+            (vec![100; 100], vec![100; 100]),
+            (vec![100; 100], vec![100; 100]),
+        ];
+        key[0].1[0] = 120;
+        key[1].1[1] = 120;
+        let counts = minimum_generations(&key, &[100; 100]);
+        assert_eq!(counts["direct_to_ipc"], 0);
+        assert_eq!(counts["batch_up_to_50ms"], 0);
+        assert_eq!(counts["combined_batch_up_to_50ms"], 1);
+        key[1].1.swap(0, 1);
+        assert_eq!(
+            minimum_generations(&key, &[100; 100])["combined_batch_up_to_50ms"],
+            0
+        );
+        key[1].1[0..2].fill(3_125_110);
+        key[0].1[0..2].fill(110);
+        let counts = minimum_generations(&key, &key[0].1);
+        assert!(counts["direct_to_ipc"].is_null());
+        assert!(counts["batch_up_to_50ms"].is_null());
+        assert!(counts["combined_batch_up_to_50ms"].is_null());
+        key[1].1[0] -= 1;
+        let counts = minimum_generations(&key, &[100; 100]);
+        assert_eq!(counts["direct_to_ipc"], 1);
+        assert_eq!(counts["batch_up_to_50ms"], 1);
+        assert_eq!(counts["combined_batch_up_to_50ms"], 1);
+    }
+
+    #[test]
+    fn changed_generations_preserve_joint_ranks() {
+        let mut measured = [100; 100];
+        measured[49..].fill(106);
+        measured[98..].fill(110);
+        // A single change can repair the median and the second-largest
+        // observation together. Changing only a central value cannot.
+        assert_eq!(
+            changed_generations(&[100; 100], &measured, &[100; 100]),
+            Some(1)
+        );
+        let mut floor = [100; 100];
+        floor[98..].fill(109);
+        assert_eq!(changed_generations(&[100; 100], &measured, &floor), Some(2));
+        floor[98..].fill(110);
+        assert_eq!(changed_generations(&[100; 100], &measured, &floor), None);
+        // Equality at 5% loss fails. One central value must move by one.
+        assert_eq!(
+            changed_generations(&[190; 100], &[200; 100], &[199; 100]),
+            Some(50)
+        );
+        assert_eq!(
+            changed_generations(&[u32::MAX; 100], &[u32::MAX; 100], &[1; 100]),
+            Some(0)
+        );
+    }
+
+    #[test]
+    fn changed_generations_match_exhaustive_subsets() {
+        // Only eight samples are editable. Try every subset, retaining
+        // the original 100-sample denominator and strict tick tests.
+        for seed in 0..80u32 {
+            let mut measured = [106; 100];
+            measured[..(44 + seed as usize % 9)].fill(100);
+            let mut low = measured;
+            for i in 0..8 {
+                let high = 102 + (seed * 11 + i as u32 * 7) % 12;
+                measured[92 + i] = high;
+                low[92 + i] = high - (seed * 3 + i as u32 * 5) % 14;
+            }
+            let mut expected = None;
+            for mask in 0..256u32 {
+                let mut trial = measured;
+                for i in 0..8 {
+                    if mask & (1 << i) != 0 {
+                        trial[92 + i] = low[92 + i];
+                    }
+                }
+                trial.sort_unstable();
+                if 19 * (trial[49] + trial[50]) < 4000 && trial[98] < 110 {
+                    let edits = mask.count_ones() as usize;
+                    expected = Some(expected.map_or(edits, |old: usize| old.min(edits)));
+                }
+            }
+            assert_eq!(
+                changed_generations(&[100; 100], &measured, &low),
+                expected,
+                "seed {seed}"
+            );
+        }
+    }
 
     #[test]
     fn batch_cut_keeps_direct_outliers_and_strict_limits() {

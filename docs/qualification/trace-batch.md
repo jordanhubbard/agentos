@@ -1,5 +1,13 @@
 # Serial IPC under pool exhaustion
 
+[Varying collector refills independently](dec28/trace-collector-refills/)
+left all 12 paired pilots outside at least one cost limit. Both sustained
+RX boots passed and the original image was restored. Run
+`make GUEST_OS=none qualification-trace-collector-refills-replay`.
+Paired series now include `minimum-generations.json` with the fewest
+samples that would need to improve in each of three separate scenarios.
+The measured verdict remains unchanged.
+
 [Silent child recovery](dec28/trace-child-timeout/) exercises timeout,
 teardown and replacement under the retained CPU reservation. Run
 `make test-child-budget-timeout QEMU_TEST_TIMEOUT=300` and

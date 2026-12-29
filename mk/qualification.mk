@@ -140,6 +140,7 @@ qualification-trace-call-series-replay qualification-trace-span-call-series-repl
 		cmp "$$src/$$report.json" "$$run/$$report.json"; \
 	done; \
 	cmp "docs/qualification/dec28/trace-words/$(TRACE_BUDGET).json" "$$run/direct-budget.json"; \
+	cmp "docs/qualification/dec28/trace-collector-refills/$(TRACE_BUDGET).json" "$$run/minimum-generations.json"; \
 	sed 's/^  "replay": false,/  "replay": true,/' "$$src/timings.json" >"$$tmp/expected"; \
 	cmp "$$tmp/expected" "$$run/timings.json"; \
 	sed '/^  "elapsed_ms":/d' "$$src/result.json" >"$$tmp/result"; \
@@ -801,6 +802,10 @@ qualification-trace-quad-replay:
 qualification-trace-turn-replay: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec28/trace-admission
 qualification-trace-turn-replay: BATCH_REPLAY := budget::residency::admission::release::turn::replay
 
+.PHONY: qualification-trace-collector-refills-replay
+qualification-trace-collector-refills-replay: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec28/trace-collector-refills
+qualification-trace-collector-refills-replay: BATCH_REPLAY := budget::residency::admission::release::replay_collector_refills
+
 .PHONY: qualification-trace-credit-replay
 qualification-trace-credit-replay: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec28/trace-drain-credit
 qualification-trace-credit-replay: BATCH_REPLAY := budget::residency::admission::release::replay_credit
@@ -959,7 +964,7 @@ qualification-trace-pressure-entry-replay: BATCH_REPLAY := budget::pressure_entr
 qualification-trace-donor-replay: BATCH_REPLAY := batch_budget::batch_end::donor::new_donor
 qualification-trace-batch-end-replay: BATCH_REPLAY := batch_budget::batch_end::new_batch_end
 qualification-trace-batch-budget-replay: BATCH_REPLAY := batch_budget::new_batch_transfers
-qualification-trace-credit-replay \
+qualification-trace-collector-refills-replay qualification-trace-credit-replay \
 qualification-child-timeout-replay qualification-trace-turn-replay qualification-trace-words-replay qualification-trace-context-reuse-replay qualification-trace-child-budget-replay qualification-trace-yield-space-replay qualification-trace-idle-call-replay \
 qualification-trace-tagfast-replay qualification-trace-request40-replay qualification-trace-call-spans-replay qualification-trace-twin-replay qualification-trace-chunk-replay qualification-trace-yield-call-replay qualification-trace-short-span-replay qualification-trace-unswitch-replay qualification-trace-wake-bounds-replay qualification-trace-status-words-replay qualification-trace-batch-budget-replay qualification-trace-batch-end-replay qualification-trace-donor-replay qualification-trace-pressure-entry-replay qualification-trace-residency-replay qualification-trace-admission-replay qualification-trace-service-period-replay qualification-trace-release-replay qualification-trace-reset-replay qualification-trace-tune-replay qualification-trace-blocks-replay qualification-trace-pack-replay qualification-trace-edges-replay qualification-trace-joint-replay qualification-trace-scan-replay qualification-trace-tags-replay qualification-trace-blend-replay qualification-trace-duo-replay qualification-trace-mid-replay qualification-trace-quick-replay qualification-trace-encoded-replay qualification-trace-window-replay qualification-trace-compact-replay qualification-trace-mr-call-replay qualification-trace-short-call-replay qualification-trace-call-replay qualification-trace-outline-replay qualification-trace-split-replay qualification-trace-short-direct-replay qualification-trace-sporadic-irq-replay qualification-trace-exact-replay qualification-trace-merged-replay qualification-trace-dense-replay qualification-trace-idle-replay qualification-trace-fixed-replay:
 	@test -n "$$SCHED_WORK"
