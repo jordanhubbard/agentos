@@ -3630,6 +3630,12 @@ on the Linux hosts. A valid receipt is an authenticated channel response.
 It confers no grant and cannot establish exclusive ownership. A malicious host
 can forge its own receipt. The loopback test shares one administrator,
 including credential creation and both storage endpoints.
+The same key can [verify a fenced copy](qualification/dec29/cm5-reconcile/)
+using an empty request. This reveals whether the configured job matches
+its fixed digest and can briefly contend for its export lock. Each check
+reads at most one bounded checkpoint. Protect the account against repeated
+requests and revoke access before regrant. A match describes current data
+only. It cannot prove durable storage or authorize restart.
 
 The [v4 transfer profile](qualification/dec29/cm5-confirm-transfer/)
 requires explicit operator selection on export and import. The header

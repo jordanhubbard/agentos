@@ -1334,7 +1334,7 @@ CM5_FLEET_RESTART += qualification-cm5-fleet-restart-unconfirmed
 $(addprefix qualification-cm5-fleet-restart-,confirm complete unconfirmed): private CM5_ARM_FLAGS += -DCM5_FLEET_CONFIRM
 .PHONY: build-cm5-checkpoint
 build-cm5-checkpoint:
-	cargo build --locked -p xtask --bin agentos-checkpoint
+	cargo build $(if $(wildcard Cargo.lock),--locked) -p xtask --bin agentos-checkpoint
 CM5_TRANSFER_TESTS := $(addprefix qualification-cm5-fleet-restart-,transfer policy lists confirm complete unconfirmed)
 $(CM5_TRANSFER_TESTS): build-cm5-checkpoint
 $(CM5_TRANSFER_TESTS): export CM5_CHECKPOINT_TOOL := $(abspath _build/cargo/debug/agentos-checkpoint)
