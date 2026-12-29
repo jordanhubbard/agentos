@@ -1471,7 +1471,15 @@ to inspect the [budget experiment](../../docs/qualification/dec28/cm5-native-bud
 The serial records are local evidence and carry no remote attestation.
 
 The authenticated lab launcher waits for all six boards to finish
-their probes before issuing any board link keys. Two private QEMU
+their probes and checks the owning QEMU process on each private
+UART connection before issuing any board link keys. Keep QEMU in
+the foreground as a direct child of the launcher. A supervisor that
+forks a different listener will fail this Linux peer check.
+Run `make GUEST_OS=none qualification-cm5-uart-identity CM5_LAB="$(mktemp -d)"`
+to exercise [socket substitution, disappearance and interrupted delivery](../../docs/qualification/dec28/cm5-uart-identity/).
+Discard the entire cohort after any provisioning failure.
+
+Two private QEMU
 fixtures deliberately give board 2 too much CPU. Run
 `make GUEST_OS=none qualification-cm5-tile-startup CM5_LAB="$(mktemp -d)"`
 to check refusal before provisioning. Use `qualification-cm5-tile-excess`

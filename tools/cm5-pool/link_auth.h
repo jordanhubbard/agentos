@@ -55,9 +55,25 @@ static void generate_key(uint8_t seed[32], uint8_t pub[32]) {
   TEST(p && EVP_PKEY_get_raw_public_key(p, pub, &n) == 1 && n == 32);
   EVP_PKEY_free(p);
 }
+// Hold this exact connection through delivery. A pathname alone cannot
+// identify which of the six QEMU children will receive the seed.
+static int board_uart(unsigned i, pid_t expected) {
+  struct sockaddr_un addr = {.sun_family = AF_UNIX};
+  TEST(i < N && expected > 0);
+  TEST(snprintf(addr.sun_path, sizeof(addr.sun_path), "%s.uart", sock[i]) <
+       (int)sizeof(addr.sun_path));
+  int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+  TEST(fd >= 0);
+  TEST(!connect(fd, (struct sockaddr *)&addr, sizeof(addr)));
+  struct ucred peer;
+  socklen_t size = sizeof(peer);
+  TEST(!getsockopt(fd, SOL_SOCKET, SO_PEERCRED, &peer, &size) && size == sizeof(peer));
+  TEST(peer.pid == expected && peer.uid == geteuid());
+  return fd;
+}
 // This is the trusted launcher, prior to starting the worker. The board
 // receives a seed once via its private UART. Only public bytes go to disk.
-static void provision(unsigned i, const char *serial, unsigned prior, int bound) {
+static void provision(unsigned i, int fd, const char *serial, unsigned prior, int bound) {
   TEST(i < N && prior <= AOS_LINK_MAPS);
   struct aos_link_keys local = {.slot = i};
   if (prior == AOS_LINK_MAPS)
@@ -74,27 +90,24 @@ static void provision(unsigned i, const char *serial, unsigned prior, int bound)
   struct link_public pub;
   memcpy(pub.board, gateway->peer, 32);
   memcpy(pub.gateway, local.peer, 32);
-  char path[64];
-  snprintf(path, sizeof(path), "public-%u.bin", i);
-  FILE *f = fopen(path, "wb");
-  TEST(f && fwrite(&pub, sizeof(pub), 1, f) == 1 && !fclose(f));
-  struct sockaddr_un addr = {.sun_family = AF_UNIX};
-  TEST(snprintf(addr.sun_path, sizeof(addr.sun_path), "%s.uart", sock[i]) <
-       (int)sizeof(addr.sun_path));
-  int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
-  TEST(fd >= 0 && !connect(fd, (struct sockaddr *)&addr, sizeof(addr)));
-  TEST(send(fd, &local, sizeof(local), MSG_NOSIGNAL) == sizeof(local));
+  ssize_t sent = send(fd, &local, sizeof(local), MSG_NOSIGNAL);
+  if (sent != sizeof(local)) OPENSSL_cleanse(&local, sizeof(local));
+  TEST(sent == sizeof(local));
   for (unsigned j = 0; j < 1000 && !matches(serial, AOS_LINK_READY); j++)
     usleep(10000);
   TEST(matches(serial, AOS_LINK_READY) == 1);
   close(fd);
-  f = fopen(serial, "rb");
+  FILE *f = fopen(serial, "rb");
   unsigned char log[65536];
   TEST(f);
   size_t used = fread(log, 1, sizeof(log), f);
   TEST(feof(f) && !ferror(f) && !memmem(log, used, local.seed, 32));
   fclose(f);
   OPENSSL_cleanse(&local, sizeof(local));
+  char path[64];
+  snprintf(path, sizeof(path), "public-%u.bin", i);
+  f = fopen(path, "wb");
+  TEST(f && fwrite(&pub, sizeof(pub), 1, f) == 1 && !fclose(f));
 }
 // Pass a single slot to exec via stdin, never via argv, files or environment.
 static void gateway_input(int slot) {

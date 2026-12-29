@@ -96,12 +96,22 @@ static unsigned matches(const char *, const char *);
 static void stop(pid_t *pid) {
   if (*pid > 0) {
     kill(*pid, SIGKILL);
-    while (waitpid(*pid, NULL, 0) < 0 && errno == EINTR) {
-    }
+    pid_t ended;
+    do {
+      ended = waitpid(*pid, NULL, 0);
+    } while (ended < 0 && errno == EINTR);
+#ifdef CM5_UART_FAULT
+    if (ended == *pid)
+      for (int i = 0; i < N; ++i)
+        if (pid == board + i) fprintf(stderr, "UART reaped board %d\n", i);
+#endif
     *pid = 0;
   }
 }
 static void cleanup(void) {
+#ifdef CM5_AUTH
+  OPENSSL_cleanse(launch_keys, sizeof(launch_keys));
+#endif
   stop(&root);
   for (int i = 0; i < N; i++) {
     stop(worker + i);
@@ -139,6 +149,7 @@ static pid_t start(const char *log, char *const args[], int slot) {
 #ifdef CM5_AUTH
     if (slot >= 0)
       gateway_input(slot);
+    OPENSSL_cleanse(launch_keys, sizeof(launch_keys));
 #endif
     execvp(args[0], args);
     _exit(126);
@@ -234,6 +245,28 @@ static void verify_credit(unsigned credit[AOS_LINK_MAPS][N], unsigned maps) {
 #endif
 #if defined(CM5_CHECK_BUDGET) && defined(CM5_AUTH)
 static int startup_refusal;
+
+static void verify_uart_abort(unsigned provisioned) {
+  TEST(access("root.log", F_OK) == -1 && errno == ENOENT);
+  for (unsigned i = 0; i < N; ++i) {
+    char path[64];
+    snprintf(path, sizeof(path), "worker-%u.log", i);
+    TEST(access(path, F_OK) == -1 && errno == ENOENT);
+    snprintf(path, sizeof(path), "public-%u.bin", i);
+    if (i < provisioned) {
+      struct stat st;
+      TEST(!stat(path, &st) && st.st_size == sizeof(struct link_public));
+    } else {
+      TEST(access(path, F_OK) == -1 && errno == ENOENT);
+    }
+    snprintf(path, sizeof(path), "board-%u.log", i);
+    TEST(matches(path, "CM5_BOOTSTRAP") == 1);
+    TEST(!matches(path, "[child-spawn-parent] FAIL") && !matches(path, AOS_LINK_RESULT));
+    verify_tile_budget(path, 0, 0, 0, i >= provisioned);
+    FILE *wire = capture_stream(i);
+    TEST(fgetc(wire) == EOF && feof(wire) && !ferror(wire) && !fclose(wire));
+  }
+}
 
 static void verify_startup_refusal(void) {
   TEST(access("root.log", F_OK) == -1 && errno == ENOENT);
@@ -937,6 +970,13 @@ static unsigned saved_mask(const char *text) {
 #endif
 
 int main(int argc, char **argv) {
+#if defined(CM5_CHECK_BUDGET) && defined(CM5_AUTH)
+  if (argc == 3 && !strcmp(argv[1], "--verify-uart-abort")) {
+    TEST(!strcmp(argv[2], "none") || !strcmp(argv[2], "partial"));
+    verify_uart_abort(!strcmp(argv[2], "partial") ? 2 : 0);
+    return 0;
+  }
+#endif
 #ifdef CM5_NATIVE_RESTART_TEST
   confirm = getenv("CM5_TEST_CONFIRM") != NULL;
   retire_withdraw = getenv("CM5_TEST_RETIRE_WITHDRAW") != NULL;
@@ -1212,10 +1252,31 @@ int main(int argc, char **argv) {
   }
 #endif
   /* Finish every startup probe before generating even the first board key. */
+#if defined(CM5_UART_FAULT) && CM5_UART_FAULT != 3
+  char a[108], b[108];
+  TEST(snprintf(a, sizeof(a), "%s.uart", sock[2]) < (int)sizeof(a));
+  TEST(snprintf(b, sizeof(b), "%s.uart", sock[3]) < (int)sizeof(b));
+#if CM5_UART_FAULT == 1
+  TEST(!renameat2(AT_FDCWD, a, AT_FDCWD, b, RENAME_EXCHANGE));
+#elif CM5_UART_FAULT == 2
+  TEST(!unlink(a));
+#elif CM5_UART_FAULT != 4
+#error "unknown UART fault"
+#endif
+#endif
+  int uart_fd[N];
+  for (int i = 0; i < N; ++i)
+    uart_fd[i] = board_uart(i, board[i]);
+#if CM5_UART_FAULT == 4
+  TEST(!renameat2(AT_FDCWD, a, AT_FDCWD, b, RENAME_EXCHANGE));
+#endif
   for (int i = 0; i < N; ++i) {
+#if CM5_UART_FAULT == 3
+    if (i == 2) stop(board + i);
+#endif
     char serial[64];
     snprintf(serial, sizeof(serial), "board-%d.log", i);
-    provision(i, serial, prefix_for(i), worker_grants != NULL);
+    provision(i, uart_fd[i], serial, prefix_for(i), worker_grants != NULL);
   }
 #endif
   if (!grant)
