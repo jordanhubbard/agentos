@@ -1503,12 +1503,13 @@ The independent coordinator revision file stays named crl.v2.
 
 If the issuer requires an exact startup policy, append a single space
 and the literal `crl` before LF in the coordinator's local grant file.
-No digest is supplied by that file. Worker grant files retain their
-three original fields. Compute the lowercase SHA-256 hex digest H over
+No digest is supplied by that file. Worker grants use a separate
+[optional selector](#pin-both-worker-lists). Compute the lowercase SHA-256 hex digest H over
 the exact signed DER bytes from the issuer's authoritative copy. Do
 not accept the job archive or a contender's disk as the authority for H.
 For the synchronized v3 profile the issuer writes `new-EPOCH-crl-H` or
-`resume-EPOCH-crl-H` to `cm5/JOB/grant` without a trailing LF. For example,
+`resume-EPOCH-crl-H` to `cm5/JOB/grant` without a trailing LF. For v4
+append the same `-crl-H` suffix to the versioned coordinator value. For example,
 prepare the values privately before provisioning with the existing
 authenticated issuer and supervisor.
 
@@ -1727,6 +1728,47 @@ checks the digest and returns its 96 scope bytes after the four-byte
 welcome version. The worker requires an exact match. A mismatch after
 grant consumption requires a fresh epoch. Scope stays out of saved tile
 identities so a freshly authorized restart can reuse completed work.
+
+#### Pin both worker lists
+
+For a scoped v3 worker, append a single space and `lists` before LF
+in the local grant file. Use the enrollment ID and the endpoint from
+the trusted supervisor. Keep the three-line enrollment marker unchanged.
+At `cm5/worker/ID/grant` the issuer must require
+`worker-v3-EPOCH-SERVER-JOB-lists-LOCAL-RECEIVED` without LF.
+LOCAL and RECEIVED are 64 lowercase hex digits each. Hash the exact
+signed DER bytes, first for the operator's current list and second
+for the previously delivered list. The latter can be newer. Obtain
+both from trusted policy history independently of the worker backup.
+For a v4 enrollment use `worker-v4` in place of `worker-v3` and keep
+the v4 completion and marker requirements. Keep the literal selector
+and both digests. Use one version consistently across the job.
+
+Prepare the local file and issuer value in a new private staging directory.
+Use the existing authenticated issuer to authorize that value only
+after fencing any earlier owner. Do not grant the worker write access
+to the grant key.
+
+```sh
+set -euC
+umask 077
+local_hash=$(sha256sum <"$operator_der")
+received_hash=$(sha256sum <"$received_der")
+printf '%s %s %s lists\n' "$id" "$epoch" "$endpoint" >"$private/grant"
+printf 'worker-v3-%s-%s-%s-lists-%s-%s' "$epoch" "$server" "$job" \
+  "${local_hash%% *}" "${received_hash%% *}" >"$private/issuer-value"
+```
+
+The worker verifies the retained lists and current operator input
+before deriving both digests. The one-use transaction requires the
+exact issuer value even if someone removes the local selector. Keep
+the [coordinator pin](#pin-the-signed-list-at-coordinator-admission)
+and the per-map checks. A later list can supersede the startup snapshot.
+On a mismatch reconcile both lists with the issuer. A timeout cannot
+establish that the epoch is unused. Never retry on a weaker grant.
+See [mixed Linux v3 evidence](../../docs/qualification/dec29/cm5-worker-lists/).
+
+#### Gateway startup
 
 Each gateway consumes its own grant,
 authenticates the pinned coordinator over TLS and exchanges its hello.

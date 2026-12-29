@@ -13,12 +13,20 @@ struct start_permit {
   const char *worker_job;
   bool consumed;
   char job[JOB_TEXT_SIZE], epoch[33], endpoint[24];
-  char policy[sizeof("-crl-") + 64];
+  char policy[sizeof("-lists-") + 64 + 1 + 64];
   int directory;
 };
 static struct start_permit permit = {.directory = -1};
 
-static void read_permit(const char *path, const struct crl_revision *revision) {
+static char *policy_hex(char *out, const struct crl_revision *list) {
+  for (size_t i = 0; i < sizeof(list->hash); ++i)
+    snprintf(out + 2 * i, 3, "%02x", (unsigned)list->hash[i]);
+  return out + 2 * sizeof(list->hash);
+}
+
+static void read_permit(const char *path, const struct crl_revision *revision,
+                        const struct crl_revision *local,
+                        const struct crl_revision *received) {
   struct stat st;
   permit.directory =
       open(path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
@@ -43,12 +51,18 @@ static void read_permit(const char *path, const struct crl_revision *revision) {
           atoi(port) <= 65535);
   // The local selector contains no digest. Use only the authenticated
   // in-memory snapshot, even if the DER file changes during startup.
-  if (end + 1 != st.st_size) {
+  if (end + 7 == st.st_size && !memcmp(row + end, " lists\n", 7)) {
+    REQUIRE(permit.worker_job && local && local->number && received &&
+            received->number);
+    memcpy(permit.policy, "-lists-", 7);
+    char *separator = policy_hex(permit.policy + 7, local);
+    *separator = '-';
+    policy_hex(separator + 1, received);
+  } else if (end + 1 != st.st_size) {
     REQUIRE(revision && revision->number && end + 5 == st.st_size &&
             !memcmp(row + end, " crl\n", 5));
     memcpy(permit.policy, "-crl-", 5);
-    for (size_t i = 0; i < sizeof(revision->hash); ++i)
-      snprintf(permit.policy + 5 + 2 * i, 3, "%02x", (unsigned)revision->hash[i]);
+    policy_hex(permit.policy + 5, revision);
   } else {
     REQUIRE(row[end] == '\n');
   }
@@ -113,13 +127,13 @@ static void consume_start(const char *scope, const char *mode) {
   REQUIRE(req && resp);
   unsigned char nonce[16];
   REQUIRE(RAND_bytes(nonce, sizeof(nonce)) == 1);
-  char grant[192];
+  char grant[320];
   int size;
   bool confirm = getenv("CM5_FINISH_ACK") != NULL;
   if (permit.worker_job)
-    size = snprintf(grant, sizeof(grant), "worker-v%d-%s-%s-%s",
+    size = snprintf(grant, sizeof(grant), "worker-v%d-%s-%s-%s%s",
                     confirm ? 4 : 3, permit.epoch,
-                    permit.coordinator, permit.worker_job);
+                    permit.coordinator, permit.worker_job, permit.policy);
   else if (permit.coordinator)
     size = snprintf(grant, sizeof(grant), "worker-v2-%s-%s", permit.epoch,
                     permit.coordinator);
@@ -140,7 +154,8 @@ static void consume_start(const char *scope, const char *mode) {
     sent = 0;
   bool finished = permit_finished(child, until);
   REQUIRE(!fcntl(out[0], F_SETFL, O_NONBLOCK));
-  char answer[320];
+  // On a spent worker grant the failure branch echoes the full value.
+  char answer[512];
   size_t n = fread(answer, 1, sizeof(answer), resp);
   int complete = feof(resp) && !ferror(resp);
   fclose(resp);

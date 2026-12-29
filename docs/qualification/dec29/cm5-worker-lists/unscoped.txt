@@ -1,0 +1,2 @@
+CM5_STATE restored local 17 received 17
+checkpoint rejected permit.worker_job && local && local->number && received && received->number

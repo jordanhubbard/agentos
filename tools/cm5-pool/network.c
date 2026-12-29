@@ -1902,7 +1902,8 @@ int main(int argc, char **argv) {
   } else {
     identity.slot = number(argv[7], POOL_NODES - 1);
     if (state) {
-      coordinator_pin = worker_start(policy_dir, worker_permit, leaf);
+      coordinator_pin = worker_start(policy_dir, worker_permit, leaf, &latest,
+                                     &received_revision);
       if (coordinator_pin)
         SSL_CTX_set_verify(context, SSL_CTX_get_verify_mode(context),
                            verify_coordinator);

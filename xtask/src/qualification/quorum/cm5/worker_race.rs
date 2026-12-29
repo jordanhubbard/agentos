@@ -14,7 +14,14 @@ enum Scenario {
     Fleet,
     Vulkan,
     Resume,
+    Lists {
+        epoch: &'static str,
+        local: &'static str,
+        received: &'static str,
+        bind: bool,
+    },
     Confirm,
+    ConfirmLists,
     ConfirmCut,
     MissingIcd,
     DeviceLoss,
@@ -42,12 +49,13 @@ enum Scenario {
 
 impl Scenario {
     fn confirm(self) -> bool {
-        matches!(self, Self::Confirm | Self::ConfirmCut)
+        matches!(self, Self::Confirm | Self::ConfirmLists | Self::ConfirmCut)
     }
 
     fn scope(self, slot: usize) -> (&'static str, &'static str) {
         match (self, slot) {
             (Self::Resume, _) => (JOB, NEXT),
+            (Self::Lists { epoch, .. }, _) => (JOB, epoch),
             (Self::Scope, 2 | 3) => (JOB, NEXT),
             (Self::Scope, 4 | 5) => (
                 "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
@@ -72,7 +80,9 @@ impl Scenario {
             self,
             Self::Vulkan
                 | Self::Resume
+                | Self::Lists { .. }
                 | Self::Confirm
+                | Self::ConfirmLists
                 | Self::ConfirmCut
                 | Self::VulkanLimits
                 | Self::MissingIcd
@@ -150,11 +160,13 @@ fn image(
         add(&permit.join(file), &format!("permit/{file}"))?;
     }
     for file in ["current.der", "state/local.der", "state/received.der"] {
-        let newer = scenario == Scenario::Stale && slot == 2 && file == "state/received.der";
-        add(
-            &keys.join(if newer { "fresh.der" } else { "current.der" }),
-            file,
-        )?;
+        let list = match scenario {
+            Scenario::Lists { received, .. } if file == "state/received.der" => received,
+            Scenario::Lists { local, .. } => local,
+            Scenario::Stale if slot == 2 && file == "state/received.der" => "fresh.der",
+            _ => "current.der",
+        };
+        add(&keys.join(list), file)?;
         fs::set_permissions(tree.join(file), fs::Permissions::from_mode(0o600))?;
     }
     if scenario.vulkan() {
@@ -215,6 +227,14 @@ fn image(
         }
     }
     let (job, epoch) = scenario.scope(slot);
+    let selector = if matches!(
+        scenario,
+        Scenario::Lists { bind: true, .. } | Scenario::ConfirmLists
+    ) {
+        " lists"
+    } else {
+        ""
+    };
     for (file, value) in [
         ("slot", slot.to_string()),
         (
@@ -231,7 +251,10 @@ fn image(
             Some(pin) => ("state/worker.quorum.v3", format!("{id}\n{pin}\n{job}\n")),
             None => ("state/worker.quorum.v1", format!("{id}\n")),
         },
-        ("permit/grant", format!("{id} {epoch} 127.0.0.1:2379\n")),
+        (
+            "permit/grant",
+            format!("{id} {epoch} 127.0.0.1:2379{selector}\n"),
+        ),
     ] {
         fs::write(tree.join(file), value)?;
         fs::set_permissions(tree.join(file), fs::Permissions::from_mode(0o600))?;
@@ -355,6 +378,12 @@ fn mixed_vulkan() -> Result<()> {
 #[ignore = "requires make qualification-cm5-fleet-confirm"]
 fn confirmed_vulkan() -> Result<()> {
     exercise(Scenario::Confirm)
+}
+
+#[test]
+#[ignore = "requires make qualification-cm5-fleet-confirm-lists"]
+fn confirmed_lists() -> Result<()> {
+    exercise(Scenario::ConfirmLists)
 }
 
 #[test]
@@ -914,19 +943,25 @@ fn exercise(scenario: Scenario) -> Result<()> {
         grants[2..4].fill(other.clone());
         markers[2..].fill(other);
     }
+    let digest = if scenario == Scenario::ConfirmLists {
+        Some(format!(
+            "{:x}",
+            Sha256::digest(fs::read(keys.join("current.der"))?)
+        ))
+    } else {
+        None
+    };
     let permits = if fleet {
         ids.iter()
             .enumerate()
             .map(|(i, id)| {
                 let (job, epoch) = scenario.scope(i);
                 if confirm {
-                    return put_worker_grant(
-                        &store,
-                        i,
-                        id,
-                        epoch,
-                        &format!("worker-v4-{epoch}-{}-{job}", grants[i]),
-                    );
+                    let mut value = format!("worker-v4-{epoch}-{}-{job}", grants[i]);
+                    if let Some(hash) = &digest {
+                        value.push_str(&format!("-lists-{hash}-{hash}"));
+                    }
+                    return put_worker_grant(&store, i, id, epoch, &value);
                 }
                 issue_worker(&store, i, id, epoch, Some(&grants[i]), Some(job))
             })
@@ -991,13 +1026,17 @@ fn exercise(scenario: Scenario) -> Result<()> {
         } else {
             "new"
         };
-        ensure!(
-            output(
-                store
-                    .ctl("root")
-                    .args(["put", &grant(), &format!("{mode}-{FIRST}")])
-            )? == "OK"
-        );
+        let mut value = format!("{mode}-{FIRST}");
+        if let Some(hash) = &digest {
+            let file = coordinator.path().join("grant");
+            let line = fs::read_to_string(&file)?;
+            fs::write(
+                file,
+                format!("{} crl\n", line.strip_suffix('\n').context("grant")?),
+            )?;
+            value.push_str(&format!("-crl-{hash}"));
+        }
+        ensure!(output(store.ctl("root").args(["put", &grant(), &value]))? == "OK");
         let job = run.dir.join("checkpoint");
         let policy = run.dir.join("policy");
         for path in [&job, &policy] {

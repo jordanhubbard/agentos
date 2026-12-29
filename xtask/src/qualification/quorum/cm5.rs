@@ -531,6 +531,19 @@ fn race(sync: bool) -> Result<()> {
             Some(&selector),
             "checkpoint rejected revision &&",
         )?;
+        fs::write(
+            &grant_file,
+            format!(
+                "{} lists\n",
+                line.strip_suffix('\n').context("worker permit")?
+            ),
+        )?;
+        worker_denied(
+            &run,
+            "worker-unscoped-lists",
+            Some(&selector),
+            "checkpoint rejected permit.worker_job &&",
+        )?;
         worker_denied(
             &run,
             "worker-future",

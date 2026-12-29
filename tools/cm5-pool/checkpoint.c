@@ -89,7 +89,9 @@ static bool absent(int directory, const char *name) {
   return fstatat(directory, name, &st, AT_SYMLINK_NOFOLLOW) == -1 && errno == ENOENT;
 }
 
-const char *worker_start(int state, const char *path, const unsigned char leaf[32]) {
+const char *worker_start(int state, const char *path, const unsigned char leaf[32],
+                         const struct crl_revision *local,
+                         const struct crl_revision *received) {
   const char *marker = "worker.quorum.v1";
   const char *bound = "worker.quorum.v2";
   const char *scoped = "worker.quorum.v3";
@@ -141,7 +143,7 @@ const char *worker_start(int state, const char *path, const unsigned char leaf[3
     REQUIRE(strspn(coordinator, "0123456789abcdef") == 64);
     permit.coordinator = coordinator;
   }
-  read_permit(path, NULL);
+  read_permit(path, NULL, local, received);
   REQUIRE(!strcmp(permit.job, id));
   snprintf(scope, sizeof(scope), "worker/%s", id);
   consume_start(scope, "worker");
@@ -259,7 +261,7 @@ bool checkpoint_open(const char *path, struct member_roster *roster,
   const char *grant = getenv("CM5_PERMIT_DIR");
   REQUIRE(!grant || state);
   if (grant)
-    read_permit(grant, revision);
+    read_permit(grant, revision, NULL, NULL);
   REQUIRE(!expected || path);
   REQUIRE(!state || (revision && expected && path));
   if (!path)
