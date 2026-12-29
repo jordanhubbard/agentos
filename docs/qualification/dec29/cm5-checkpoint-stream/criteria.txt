@@ -1,0 +1,1 @@
+Reject active, ambiguous or unpinned exports/imports. Transfer a fenced 36-tile job to another filesystem, reject truncation and overwrite, verify source unchanged and only 12 remaining dispatches across six replacement guests. Regress local restart and damage.

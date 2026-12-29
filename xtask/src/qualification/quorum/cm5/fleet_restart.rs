@@ -9,19 +9,88 @@ const LABELS: [&str; 6] = ["arm0", "x86-1", "arm2", "x86-3", "arm4", "x86-5"];
 #[test]
 #[ignore = "requires the mixed guest lab, three voters and software Vulkan"]
 fn restart_cpu() -> Result<()> {
-    restart(1, false)
+    restart(1, false, false)
 }
 
 #[test]
 #[ignore = "requires the mixed guest lab, three voters and software Vulkan"]
 fn restart_vulkan() -> Result<()> {
-    restart(2, false)
+    restart(2, false, false)
 }
 
 #[test]
 #[ignore = "requires the mixed guest lab with a disposable checkpoint"]
 fn restart_damage() -> Result<()> {
-    restart(2, true)
+    restart(2, true, false)
+}
+
+#[test]
+#[ignore = "requires the mixed guest lab and separate tmpfs"]
+fn restart_transfer() -> Result<()> {
+    restart(2, false, true)
+}
+
+fn transfer_job(src: &Path, dst: &Path) -> Result<()> {
+    use std::{io::Write, os::unix::fs::MetadataExt, process::Stdio};
+    let devices = [
+        fs::metadata(src)?.dev(),
+        fs::metadata(dst.parent().unwrap())?.dev(),
+    ];
+    ensure!(devices[0] != devices[1]);
+    let tool = std::env::var("CM5_CHECKPOINT_TOOL")?;
+    let out = Command::new(&tool)
+        .args(["export", JOB])
+        .arg(src)
+        .output()?;
+    ensure!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let pin = format!("{:x}", Sha256::digest(&out.stdout));
+    ensure!(String::from_utf8(out.stderr)?.trim() == pin);
+    let import = |data: &[u8]| -> Result<std::process::Output> {
+        let mut child = Command::new(&tool)
+            .args(["import", JOB, &pin])
+            .arg(dst)
+            .stdin(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()?;
+        let sent = child.stdin.take().unwrap().write_all(data);
+        let result = child.wait_with_output()?;
+        sent?;
+        Ok(result)
+    };
+    let cut = import(&out.stdout[..out.stdout.len() / 2])?;
+    ensure!(
+        cut.status.code() == Some(1)
+            && String::from_utf8(cut.stderr)?.contains("invalid stream length")
+            && !dst.try_exists()?
+    );
+    let mut damaged = out.stdout.clone();
+    *damaged.last_mut().context("empty export")? ^= 1;
+    let changed = import(&damaged)?;
+    ensure!(
+        changed.status.code() == Some(1)
+            && String::from_utf8(changed.stderr)?.contains("digest mismatch")
+            && !dst.try_exists()?
+    );
+    let ok = import(&out.stdout)?;
+    ensure!(
+        ok.status.success(),
+        "{}",
+        String::from_utf8_lossy(&ok.stderr)
+    );
+    let again = import(&out.stdout)?;
+    ensure!(
+        again.status.code() == Some(1) && String::from_utf8(again.stderr)?.contains("os error 17")
+    );
+    ensure!(fs::read_dir(dst.parent().unwrap())?.count() == 1);
+    println!(
+        "{}",
+        json!({"devices":devices,"bytes":out.stdout.len(),"sha256":pin,"tamper_rejected":true,"truncated_rejected":true,"overwrite_rejected":true})
+    );
+    Ok(())
 }
 
 fn starts(store: &Cluster, ids: &[String], epoch: &str) -> Result<Vec<Value>> {
@@ -68,17 +137,24 @@ fn snapshot(dir: &Path) -> Result<BTreeMap<String, [u8; 32]>> {
     Ok(saved)
 }
 
-fn coordinator(keys: &Path, dir: &Path, permit: &Path, pins: &Path, resume: bool) -> Command {
+fn coordinator(
+    keys: &Path,
+    dir: &Path,
+    checkpoint: &Path,
+    permit: &Path,
+    pins: &Path,
+    resume: bool,
+) -> Command {
     let mut cmd = participant(keys, None, 0, "field.spv", "./restart-coordinator");
     cmd.env("CM5_PERMIT_DIR", permit)
         .env("CM5_CRL_STATE", dir.join("policy"))
-        .env("CM5_CHECKPOINT", dir.join("checkpoint"))
+        .env("CM5_CHECKPOINT", checkpoint)
         .env("CM5_CHECKPOINT_JOB", if resume { JOB } else { "new" })
         .env("CM5_WORKER_DIGESTS", pins);
     cmd
 }
 
-fn restart(map: usize, damage: bool) -> Result<()> {
+fn restart(map: usize, damage: bool, transfer: bool) -> Result<()> {
     use std::os::unix::fs::DirBuilderExt;
     let keys = PathBuf::from(std::env::var("CM5_KEYS")?);
     let kernel = fs::canonicalize(std::env::var("CM5_RACE_KERNEL")?)?;
@@ -102,7 +178,10 @@ fn restart(map: usize, damage: bool) -> Result<()> {
     let store = Cluster::bootstrap(&run, "cm5-restart", false, &principals)?;
     setup_workers(&store, &ids)?;
     let pin = leaf_id(&keys, "coordinator")?;
-    let checkpoint = run.dir.join("checkpoint");
+    let mut checkpoint = run.dir.join("checkpoint");
+    let remote = transfer
+        .then(|| private_dir().tempdir_in("/dev/shm"))
+        .transpose()?;
     let mut boots = BTreeSet::new();
     let mut saved = BTreeMap::new();
     let mut first = Vec::new();
@@ -156,7 +235,7 @@ fn restart(map: usize, damage: bool) -> Result<()> {
                     .args(["put", &grant(), &format!("{mode}-{epoch}")])
             )? == "OK"
         );
-        let mut cmd = coordinator(&keys, &run.dir, profile.path(), &pins, resume);
+        let mut cmd = coordinator(&keys, &run.dir, &checkpoint, profile.path(), &pins, resume);
         if !resume {
             cmd.env("CM5_KILL_AFTER_SAVE", format!("{map}/12"));
         }
@@ -321,9 +400,18 @@ fn restart(map: usize, damage: bool) -> Result<()> {
                 json!({"boots":boots.len(),"gpu_offsets":recovered,"epoch":epoch,"dispatches":dispatched})
             );
         }
-        let mut replay = coordinator(&keys, &run.dir, profile.path(), &pins, true);
+        let mut replay = coordinator(&keys, &run.dir, &checkpoint, profile.path(), &pins, true);
         rejected(&phase, "spent", phase.launch(&mut replay, "spent")?)?;
         ensure!(starts(&store, &ids, epoch)? == records);
+        if let Some(remote) = &remote {
+            if !resume {
+                let dst = remote.path().join("restored");
+                transfer_job(&checkpoint, &dst)?;
+                ensure!(snapshot(&dst)? == saved);
+                checkpoint = dst;
+            }
+            ensure!(snapshot(&run.dir.join("checkpoint"))? == saved);
+        }
         if !resume && damage {
             damaged = saved
                 .keys()
@@ -405,9 +493,13 @@ fn verify_resume(
 // This checks receipt consistency only. Authentication is a live test.
 #[test]
 fn archived_fleet_restart() -> Result<()> {
-    for (name, map) in [("vulkan", 2), ("cpu", 1)] {
+    for (name, map) in [
+        ("cm5-fleet-restart/vulkan", 2),
+        ("cm5-fleet-restart/cpu", 1),
+        ("cm5-checkpoint-stream/transfer", 2),
+    ] {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../docs/qualification/dec29/cm5-fleet-restart")
+            .join("../docs/qualification/dec29")
             .join(name);
         let mut starts = BTreeSet::new();
         let mut boots = BTreeSet::new();

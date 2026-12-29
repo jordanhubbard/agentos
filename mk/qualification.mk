@@ -1309,6 +1309,12 @@ CM5_FLEET_PUBLISH += qualification-cm5-fleet-accept-cpu qualification-cm5-fleet-
 CM5_FLEET_VK += $(CM5_FLEET_PUBLISH)
 CM5_FLEET_RESTART = qualification-cm5-fleet-restart-vulkan qualification-cm5-fleet-restart-cpu
 CM5_FLEET_RESTART += qualification-cm5-fleet-restart-damage
+CM5_FLEET_RESTART += qualification-cm5-fleet-restart-transfer
+.PHONY: build-cm5-checkpoint
+build-cm5-checkpoint:
+	cargo build --locked -p xtask --bin agentos-checkpoint
+qualification-cm5-fleet-restart-transfer: build-cm5-checkpoint
+qualification-cm5-fleet-restart-transfer: export CM5_CHECKPOINT_TOOL := $(abspath _build/cargo/debug/agentos-checkpoint)
 CM5_FLEET_VK += $(CM5_FLEET_RESTART)
 qualification-cm5-fleet-invalid-reply: private CM5_ARM_FLAGS += -DCM5_POOL_TEST -DCM5_DAMAGE
 qualification-cm5-fleet-device-loss: private CM5_ARM_FLAGS += -DCM5_TEST_DEVICE_LOSS
@@ -1454,6 +1460,7 @@ $(CM5_NET_TESTS): build-cm5-network
 				qualification-cm5-fleet-restart-vulkan) probe=worker_race::fleet_restart::restart_vulkan;; \
 				qualification-cm5-fleet-restart-cpu) probe=worker_race::fleet_restart::restart_cpu;; \
 				qualification-cm5-fleet-restart-damage) probe=worker_race::fleet_restart::restart_damage;; \
+				qualification-cm5-fleet-restart-transfer) probe=worker_race::fleet_restart::restart_transfer;; \
 				qualification-cm5-fleet-confirm) probe=worker_race::confirmed_vulkan;; \
 				qualification-cm5-fleet-confirm-cut) probe=worker_race::confirmed_cut;; \
 				qualification-cm5-fleet-device-loss) probe=worker_race::device_loss;; \

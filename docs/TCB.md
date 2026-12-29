@@ -3589,6 +3589,17 @@ host filesystem to retain the roster, tiles and policy floor. A spent
 start prevents reuse of that grant. It cannot stop an already running
 owner or establish that a remote machine has failed.
 
+The [offline checkpoint tool](qualification/dec29/cm5-checkpoint-stream/)
+has read access to job results and write access to a private destination.
+It trusts stable operator-controlled paths and cooperating local writers.
+The export lock covers the source snapshot only. The operator must fence
+all copies, protect confidentiality, authenticate the current job digest
+independently, and preserve the authoritative revocation floor. Import
+validates framing, roster checksum, job and digest. The coordinator
+still validates tile checksums and the execution profile. The format
+has no fields for launch permits, credentials or policy state. A malicious
+source can disclose data through payloads or omit work.
+
 The [version 3 pool protocol](qualification/dec26/cm5-sync/) gives the
 coordinator authority to deliver an additional signed list to each
 connected worker before a map. It has no file-write authority on the
