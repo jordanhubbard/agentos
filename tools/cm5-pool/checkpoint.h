@@ -42,10 +42,13 @@ const char *worker_start(int state, const char *path, const unsigned char leaf[3
 bool launch_scope(unsigned char scope[LAUNCH_SCOPE_BYTES]);
 #endif
 void checkpoint_advance(const struct crl_revision *revision);
-void checkpoint_enroll(struct member_roster *roster);
+// A failed ownership claim or roster write terminates the whole session.
+bool checkpoint_enroll(struct member_roster *roster);
 // staged is caller-owned private scratch for count words. Publish only
 // after filling missing ranges and checking the roster again.
-void checkpoint_restore(struct work_queue *q, uint32_t stage, uint32_t count,
+// False means a record was unreadable or invalid. Discard the entire
+// private stage and terminate all sessions before reporting failure.
+bool checkpoint_restore(struct work_queue *q, uint32_t stage, uint32_t count,
                         const uint32_t *input, uint32_t *staged,
                         const void *profile, size_t profile_bytes,
                         void (*authorize)(void));

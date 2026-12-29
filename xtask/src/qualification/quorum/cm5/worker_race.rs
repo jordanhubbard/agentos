@@ -16,6 +16,9 @@ enum Scenario {
     DeviceLoss,
     InvalidReply,
     CheckpointLimit,
+    RestoreAbort,
+    JobBusy,
+    RosterCollision,
     Stale,
     CpuLimits,
     VulkanLimits,
@@ -63,6 +66,9 @@ impl Scenario {
                 | Self::DeviceLoss
                 | Self::InvalidReply
                 | Self::CheckpointLimit
+                | Self::RestoreAbort
+                | Self::JobBusy
+                | Self::RosterCollision
                 | Self::Stale
                 | Self::Cut
                 | Self::Shader
@@ -618,7 +624,39 @@ fn checkpoint_limit() -> Result<()> {
     exercise(Scenario::CheckpointLimit)
 }
 
+#[test]
+#[ignore = "requires the mixed guest lab with a damaged compute checkpoint"]
+fn restore_abort() -> Result<()> {
+    exercise(Scenario::RestoreAbort)
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "requires the mixed guest lab and Linux abstract sockets"]
+fn job_busy() -> Result<()> {
+    use std::os::linux::net::SocketAddrExt;
+    use std::os::unix::net::{SocketAddr, UnixListener};
+    let mut name = b"agentos.cm5.job.".to_vec();
+    for i in (0..JOB.len()).step_by(2) {
+        name.push(u8::from_str_radix(&JOB[i..i + 2], 16)?);
+    }
+    let addr = SocketAddr::from_abstract_name(name)?;
+    let holder = UnixListener::bind_addr(&addr)?;
+    exercise(Scenario::JobBusy)?;
+    ensure!(UnixListener::bind_addr(&addr).unwrap_err().kind() == std::io::ErrorKind::AddrInUse);
+    drop(holder);
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires the mixed guest lab with a colliding roster name"]
+fn roster_collision() -> Result<()> {
+    exercise(Scenario::RosterCollision)
+}
+
 fn exercise(scenario: Scenario) -> Result<()> {
+    let enrollment_failure = matches!(scenario, Scenario::JobBusy | Scenario::RosterCollision);
+    let corrupt = scenario == Scenario::RestoreAbort;
     let limited = scenario == Scenario::CheckpointLimit;
     let loss = scenario == Scenario::DeviceLoss;
     let damage = scenario == Scenario::InvalidReply;
@@ -771,6 +809,31 @@ fn exercise(scenario: Scenario) -> Result<()> {
     }
     let mut owner = run.launch(&mut cmd, "coordinator")?;
     let addr = port(&run)?;
+    let damaged = run.dir.join("checkpoint/map-2-offset-0.tile");
+    let roster = run.dir.join("checkpoint/members.quorum.v3");
+    if scenario == Scenario::RosterCollision {
+        use std::io::Write;
+        use std::os::unix::fs::OpenOptionsExt;
+        let mut file = fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(&roster)?;
+        file.write_all(b"reserved")?;
+        file.sync_all()?;
+    }
+    if corrupt {
+        use std::os::unix::fs::OpenOptionsExt;
+        // Simulate storage damage after the empty-directory check, before
+        // starting any guests. Correct permissions and length, bad digest.
+        let file = fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(&damaged)?;
+        file.set_len(32 + 8192 * 4)?;
+        file.sync_all()?;
+    }
     if fleet {
         let nonce = output(
             store
@@ -870,7 +933,7 @@ fn exercise(scenario: Scenario) -> Result<()> {
     for peer in &mut peers {
         peer.finish(10)?;
     }
-    if denied || cpu_cut || limits || loss || damage || limited {
+    if denied || cpu_cut || limits || loss || damage || limited || corrupt || enrollment_failure {
         ensure!(owner.finish_status(10)?.code() == Some(2));
     } else if confirm && cut {
         ensure!(owner.finish_status(10)?.code() == Some(3));
@@ -924,7 +987,8 @@ fn exercise(scenario: Scenario) -> Result<()> {
         ensure!(text.contains(&format!("CM5_STATE restored local 17 received {received}")));
         if fleet {
             let probe = format!("CM5_PROBE begin 1 17 {slot}");
-            let admitted = !binding && !scoped_denial && !rollback && contacted;
+            let admitted =
+                !enrollment_failure && !binding && !scoped_denial && !rollback && contacted;
             ensure!(
                 text.lines()
                     .filter(|l| l.starts_with("CM5_PROBE "))
@@ -955,7 +1019,20 @@ fn exercise(scenario: Scenario) -> Result<()> {
                 }
             }
         }
-        if limited {
+        if enrollment_failure {
+            ensure!(
+                contacted
+                    && !text.contains("CM5_DISPATCH")
+                    && !text.contains("CM5_POLICY")
+                    && text
+                        .lines()
+                        .filter(|l| l.starts_with("CM5_EXIT"))
+                        .eq(["CM5_EXIT 2"])
+                    && text.contains(&format!("worker {slot} lost request stream after map 0")),
+                "{label}: {text}"
+            );
+            wins += 1;
+        } else if limited {
             ensure!(
                 contacted
                     && text
@@ -971,7 +1048,7 @@ fn exercise(scenario: Scenario) -> Result<()> {
                 "{label}: {text}"
             );
             wins += 1;
-        } else if loss || damage {
+        } else if loss || damage || corrupt {
             ensure!(
                 contacted
                     && text
@@ -984,7 +1061,15 @@ fn exercise(scenario: Scenario) -> Result<()> {
                         .eq((1..=2).map(|m| format!("CM5_POLICY applied {m} 17 {slot}"))),
                 "{label}: {text}"
             );
-            if damage && slot == 2 {
+            if corrupt {
+                // The second policy is applied before restore. The worker's
+                // generation advances only on a work request.
+                ensure!(
+                    !text.contains("CM5_DISPATCH")
+                        && text.contains(&format!("worker {slot} lost request stream after map 1")),
+                    "{label}: {text}"
+                );
+            } else if damage && slot == 2 {
                 ensure!(
                     text.lines()
                         .filter(|l| l.starts_with("CM5_DAMAGE")
@@ -1300,6 +1385,26 @@ fn exercise(scenario: Scenario) -> Result<()> {
         start_records(&store, &ids)?;
     }
     let text = log(&run, "coordinator")?;
+    if enrollment_failure {
+        let entries = fs::read_dir(run.dir.join("checkpoint"))?.count();
+        let reason = if scenario == Scenario::RosterCollision {
+            ensure!(entries == 1 && fs::read(roster)? == b"reserved");
+            format!("checkpoint rejected roster write errno {}", libc::EEXIST)
+        } else {
+            ensure!(entries == 0);
+            "checkpoint rejected job already active".to_owned()
+        };
+        ensure!(
+            (0..6).all(|i| text.contains(&format!("joined {i} after map 0")))
+                && text.lines().last() == Some(reason.as_str())
+                && !text.contains("CM5_POLICY")
+                && !text.contains("checkpoint_job")
+                && !text.contains("\"map\""),
+            "{text}"
+        );
+        println!("{}", json!({"starts":6,"denial":reason,"maps":0}));
+        return Ok(());
+    }
     if limited {
         let checkpoint = run.dir.join("checkpoint");
         ensure!(
@@ -1350,12 +1455,27 @@ fn exercise(scenario: Scenario) -> Result<()> {
         );
         return Ok(());
     }
-    if loss || damage {
+    if loss || damage || corrupt {
         let checkpoint = run.dir.join("checkpoint");
         ensure!(checkpoint.join("map-1-offset-16384.tile").is_file());
         ensure!(!checkpoint.join("map-2-offset-16384.tile").try_exists()?);
         let mut expected = vec!["CM5_POLICY ready 1 17 6", "CM5_POLICY ready 2 17 6"];
-        if damage {
+        if corrupt {
+            ensure!(
+                fs::read(&damaged)? == vec![0; 32800]
+                    && fs::read_dir(&checkpoint)?.count() == 26
+                    && checkpoint.join("members.quorum.v3").is_file()
+                    && (0..24).all(|i| checkpoint
+                        .join(format!("map-1-offset-{}.tile", i * 8192))
+                        .is_file())
+                    && text
+                        .lines()
+                        .filter(|l| l.starts_with("checkpoint rejected"))
+                        .eq(["checkpoint rejected digest map-2-offset-0.tile"])
+                    && !text.contains("\"resume\":2"),
+                "{text}"
+            );
+        } else if damage {
             expected.push("invalid result slot 2 map 2 offset 16384 attempt 0");
         } else {
             expected.extend([
@@ -1395,7 +1515,7 @@ fn exercise(scenario: Scenario) -> Result<()> {
         );
         println!(
             "{}",
-            json!({"starts":6,(if damage {"invalid_reply"} else {"device_loss"}):2,"verified":1,"compute_published":false})
+            json!({"starts":6,(if corrupt {"restore_abort"} else if damage {"invalid_reply"} else {"device_loss"}):2,"verified":1,"compute_published":false})
         );
         return Ok(());
     }

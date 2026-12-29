@@ -807,7 +807,7 @@ static void run(const char *name, int rejoin, int stale) {
     ASSERT(matches("joined ") == 6 && !matches("\"resume\":") &&
            !matches("adjacent buffers verified") &&
            matches("restore output untouched") == 1);
-    ASSERT(matches(!strcmp(name, "job-cross") ? "checkpoint rejected !memcmp"
+    ASSERT(matches(!strcmp(name, "job-cross") ? "checkpoint rejected digest map-"
                                                : "checkpoint rejected private_record") == 1);
     cleanup();
     goto passed;
@@ -831,7 +831,7 @@ static void run(const char *name, int rejoin, int stale) {
   }
   if (!strcmp(name, "wrong-restored")) {
     expect(server, 2);
-    ASSERT(matches("checkpoint rejected pool_verify(") == 1 &&
+    ASSERT(matches("checkpoint rejected computation map-") == 1 &&
            !matches("verified"));
     cleanup();
     goto passed;
@@ -865,7 +865,7 @@ static void run(const char *name, int rejoin, int stale) {
   if (!strcmp(name, "corrupt") || !strcmp(name, "changed") ||
       !strcmp(name, "repinned")) {
     expect(server, 2);
-    ASSERT(matches("checkpoint rejected !memcmp") == 1 && !matches("verified"));
+    ASSERT(matches("checkpoint rejected digest map-") == 1 && !matches("verified"));
     cleanup();
     goto passed;
   }
