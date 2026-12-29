@@ -1014,6 +1014,39 @@ fn replay_space_pilot(name: &str, image: &str, rx: &str) -> Result<()> {
 }
 
 #[test]
+#[ignore = "requires drain reuse, sustained RX and stock restoration captures"]
+fn replay_credit() -> Result<()> {
+    let dir = PathBuf::from(std::env::var("SCHED_WORK")?);
+    let loader = "3fa839c41ad70d118699033856fc48d722c683288e492c475e5459b0e8d7be0b";
+    let stock = "cd9abf10c6c08ac0374244a6e554d7e4afad7c126e3587c8cdbd6d647191e297";
+    let credit = "2448911481045b060468a44ef59ca64c6423f39bef30663080d2245e45131f1f";
+    let rx = "af1de92e3690c2b762ebf581a1a38ee673082d09639a07171ff076fc71ed0b91";
+    let mut seen = BTreeSet::new();
+    replay_captures(
+        &dir,
+        [
+            ("stock", Some((loader, stock))),
+            ("credit", Some((loader, credit))),
+        ],
+        &mut seen,
+        &mut BTreeSet::new(),
+    )?;
+    replay_rx(&dir, "stock", loader, rx)?;
+    let raw = read_receipt(&dir.join("paired"), "restore", 0)?;
+    ensure!(trace_image::parse(&raw)
+        .context("missing restored image")?
+        .matches_pilot(loader, stock));
+    let serial = framed_serial(&raw)?;
+    check_pilot_schedule(serial, "stock")?;
+    verify_idle_slot(serial, true)?;
+    verify_status_receipt(serial)?;
+    let (row, key) = driver_measurements(&raw)?;
+    remember_capture(&mut seen, key, serial)?;
+    println!("RESTORED {row}");
+    Ok(())
+}
+
+#[test]
 #[ignore = "requires paired word publication captures and sustained RX"]
 fn replay_words() -> Result<()> {
     let loader = "3fa839c41ad70d118699033856fc48d722c683288e492c475e5459b0e8d7be0b";

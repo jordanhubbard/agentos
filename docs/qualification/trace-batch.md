@@ -1,5 +1,11 @@
 # Serial IPC under pool exhaustion
 
+[Reusing the last drained position](dec28/trace-drain-credit/) passed
+the protocol checks but missed direct rate limits on all three pilots
+by IPC return. Keep the existing writer. Run
+`make GUEST_OS=none qualification-trace-credit-replay` for host
+equivalence, all six paired boots, sustained RX and stock restoration.
+
 [Requester Yield before the first call](dec28/trace-admission/)
 missed direct limits on all three diagnostic boots. The same replay
 checks the prior writer's host comparisons, collector fault and client
