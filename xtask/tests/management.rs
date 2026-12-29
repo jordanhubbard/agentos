@@ -558,6 +558,24 @@ fn run_stage(repo: &Path, out: &Path, dir: &Path, stage: &str, other: &str) -> R
     let watch = archive.path().join("watch");
     let child = watch_start(&client, None, &watch, &client.pin)?;
     let rows = watch_finish(child, &watch, &[&initial, &[]])?;
+    let report = audit_watch(
+        &watch,
+        None,
+        2,
+        rows[1]["archive_sha256"].as_str().unwrap(),
+        true,
+    )?;
+    ensure!(
+        report["boot_id"] == boot
+            && report["captured"] == initial.len()
+            && report["next"] == initial.len()
+            && report["skipped"] == 0
+            && report["start"] == 0
+    );
+    println!(
+        "offline audit {stage} verified two frames and {} bytes",
+        initial.len()
+    );
     ensure!(
         rows[0]["boot_id"] == boot
             && rows[1]["boot_id"] == boot
@@ -863,6 +881,7 @@ fn reader(client: &Client, previous: Option<&Path>, path: &Path) -> Command {
         .env("MGMT_KNOWN_HOSTS", &client.pin)
         .env("MGMT_PORT", client.port.to_string())
         .env("MGMT_ARCHIVE", path)
+        .env_remove("MGMT_PREVIOUS_SHA256")
         .env_remove("MGMT_PREVIOUS");
     if let Some(p) = previous {
         cmd.env("MGMT_PREVIOUS", p);
@@ -945,6 +964,43 @@ fn watch_start(client: &Client, previous: Option<&Path>, dir: &Path, pin: &Path)
         sleep(Duration::from_millis(10));
     }
     Ok(child)
+}
+
+// Audit offline with no SSH environment. A failed audit must not emit
+// a usable resume cursor, even after earlier frames passed.
+fn audit_watch(
+    dir: &Path,
+    prior: Option<&Path>,
+    count: usize,
+    pin: &str,
+    success: bool,
+) -> Result<serde_json::Value> {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_agentos-console"));
+    command.env_clear();
+    if let Some(path) = prior {
+        command.env("MGMT_PREVIOUS", path);
+    }
+    let result = command
+        .arg("--audit")
+        .env("MGMT_ARCHIVE", dir)
+        .env("MGMT_SAMPLES", count.to_string())
+        .env("MGMT_ARCHIVE_SHA256", pin)
+        .output()?;
+    ensure!(
+        result.status.success() == success,
+        "unexpected archive audit status"
+    );
+    if !success {
+        ensure!(result.stdout.is_empty());
+        return Ok(serde_json::Value::Null);
+    }
+    let report: serde_json::Value = serde_json::from_slice(&result.stdout)?;
+    ensure!(
+        report["pin_verified"] == true
+            && report["archive_sha256"] == pin
+            && report["samples"] == count
+    );
+    Ok(report)
 }
 
 fn watch_finish(mut child: Vm, dir: &Path, expected: &[&[u8]]) -> Result<Vec<serde_json::Value>> {
@@ -1087,6 +1143,23 @@ fn exercise_capture(client: &Client, image: &Path) -> Result<()> {
         rows[0]["next"] == SEGMENT && rows[1]["next"] == SEGMENT + 1 && rows[1]["skipped"] == 0
     );
     println!("watch followed rotation with a one-byte increment");
+    let digest = rows[1]["archive_sha256"].as_str().unwrap();
+    let audit = audit_watch(&watch, Some(&first), 2, digest, true)?;
+    ensure!(
+        audit["captured"] == SEGMENT + 1
+            && audit["skipped"] == 0
+            && audit["next"] == SEGMENT + 1
+            && audit["last"] == "001"
+    );
+    let path = watch.join("001");
+    let mut content = fs::read(&path)?;
+    *content.last_mut().unwrap() ^= 1;
+    fs::write(&path, &content)?;
+    audit_watch(&watch, Some(&first), 2, digest, false)?;
+    *content.last_mut().unwrap() ^= 1;
+    fs::write(&path, &content)?;
+    audit_watch(&watch, Some(&first), 2, digest, true)?;
+    println!("offline audit verified two SSH samples across rotation and rejected a one-bit substitution");
     verify(SEGMENT + 1)?;
     drop(socket);
     let mut socket = connect()?;
@@ -1103,6 +1176,36 @@ fn exercise_capture(client: &Client, image: &Path) -> Result<()> {
     fs::write(&pin, b"")?;
     let rows = watch_finish(child, &interrupted, &[&data[2 * SEGMENT..]])?;
     ensure!(rows[0]["skipped"] == 2 * SEGMENT);
+    let digest = rows[0]["archive_sha256"].as_str().unwrap();
+    audit_watch(&interrupted, Some(&first), 2, digest, false)?;
+    let audit = audit_watch(&interrupted, Some(&first), 1, digest, true)?;
+    ensure!(
+        audit["skipped"] == 2 * SEGMENT
+            && audit["next"] == data.len()
+            && audit["captured"] == data.len() - 2 * SEGMENT
+            && audit["last"] == "000"
+    );
+    println!("offline audit rejected incomplete watch and verified the interrupted prefix with 2097152 skipped bytes");
+    let pinned = interrupted.join("000");
+    let recovered = archive.path().join("pinned-resume");
+    let denied = reader(client, Some(&pinned), &recovered)
+        .env("MGMT_PREVIOUS_SHA256", "0".repeat(64))
+        .output()?;
+    ensure!(
+        !denied.status.success()
+            && denied.stdout.is_empty()
+            && !recovered.try_exists()?
+            && String::from_utf8_lossy(&denied.stderr).contains("prior frame digest mismatch")
+    );
+    let resumed = ok(reader(client, Some(&pinned), &recovered)
+        .env(
+            "MGMT_PREVIOUS_SHA256",
+            audit["last_sha256"].as_str().unwrap(),
+        )
+        .output()?)?;
+    let row: serde_json::Value = serde_json::from_str(&resumed)?;
+    ensure!(row["next"] == data.len() && row["length"] == 0 && row["skipped"] == 0);
+    println!("resume rejected wrong frame pin and accepted the audited final frame");
     ensure!(archive_read(
         client,
         Some(&interrupted.join("000")),

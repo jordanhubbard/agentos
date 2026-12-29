@@ -2494,6 +2494,50 @@ The reader refuses a symlink as the archive directory. If the directory
 changes during a watch, stop and verify the original directory before
 [resuming](dec28/console-archive-pin/) from its last complete frame.
 
+#### Verify a recorded watch before resuming
+
+Keep the JSON lines from `management-watch` on separately protected
+storage outside the frame directory. Each successful line includes
+`archive_sha256` covering the watch through that frame. Treat the
+metadata and digests as private. Stop recording and keep the directory
+unchanged during the [offline audit](dec28/console-audit/). The command
+needs Linux procfs and the same user, with no manager or SSH credentials.
+Use the original sample count, the archive's absolute path, and the
+same MGMT_PREVIOUS frame used at watch startup, if any.
+
+For a ten-sample watch started without a previous frame, set the
+trusted digest from the tenth saved line. Use a private work directory.
+
+```sh
+umask 077
+unset MGMT_PREVIOUS MGMT_PREVIOUS_SHA256
+export MGMT_ARCHIVE="$work/watch-a" MGMT_SAMPLES=10
+export MGMT_ARCHIVE_SHA256="$(jq -er 'select(.archive_sha256) | .archive_sha256' "$work/trusted-final.json")"
+make -s GUEST_OS=none management-audit >"$work/audit.json" || exit 1
+jq -e '.pin_verified and .skipped == 0' "$work/audit.json" || exit 1
+export MGMT_PREVIOUS="$MGMT_ARCHIVE/$(jq -er .last "$work/audit.json")"
+export MGMT_PREVIOUS_SHA256="$(jq -er .last_sha256 "$work/audit.json")"
+unset MGMT_ARCHIVE_SHA256
+MGMT_ARCHIVE="$work/watch-b" make -s GUEST_OS=none management-watch
+```
+
+The last step uses the original SSH environment and interval. The
+resume pin checks the exact bytes read before opening the connection.
+It does not revalidate earlier frames. Each input frame must be regular,
+owned by the operator, inaccessible to group and others, with one link.
+The audit checks exactly the requested files 000 onward, including
+empty samples. Extra files, missing numbers, a changed boot or an
+incorrect digest cause a nonzero exit without a cursor.
+
+After interruption, preserve the directory first. If only a prefix was
+published, use its exact length and corresponding saved digest. Record
+the incomplete watch separately. A positive `skipped` count means
+console history was lost. On a fresh watch it includes bytes discarded
+before the initial read. On a resumed watch it starts at the previous
+cursor. Without MGMT_ARCHIVE_SHA256, the command reports structural
+consistency with `pin_verified=false`. Never use a digest recomputed
+from suspect files to establish their authenticity.
+
 ### Installed enrollment and voter restart
 
 Follow the [pinned disk procedure](dec23/enrollment/README.md).

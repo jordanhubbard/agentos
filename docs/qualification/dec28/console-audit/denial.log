@@ -1,0 +1,2 @@
+Error: watch digest mismatch
+make: *** [mk/qualification.mk:476: management-audit] Error 1
