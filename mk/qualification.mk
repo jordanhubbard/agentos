@@ -1290,6 +1290,9 @@ CM5_FLEET_VK += qualification-cm5-fleet-restore-abort
 CM5_FLEET_VK += qualification-cm5-fleet-job-busy
 CM5_FLEET_VK += qualification-cm5-fleet-roster-collision
 CM5_FLEET_VK += qualification-cm5-fleet-policy-pending qualification-cm5-fleet-policy-rename
+CM5_FLEET_PUBLISH = qualification-cm5-fleet-publish-revoke qualification-cm5-fleet-publish-refresh
+CM5_FLEET_PUBLISH += qualification-cm5-fleet-distribute-revoke
+CM5_FLEET_VK += $(CM5_FLEET_PUBLISH)
 qualification-cm5-fleet-invalid-reply: private CM5_ARM_FLAGS += -DCM5_POOL_TEST -DCM5_DAMAGE
 qualification-cm5-fleet-device-loss: private CM5_ARM_FLAGS += -DCM5_TEST_DEVICE_LOSS
 CM5_CONFIRM_FLEET := qualification-cm5-fleet-confirm qualification-cm5-fleet-confirm-cut
@@ -1356,6 +1359,9 @@ $(CM5_NET_TESTS): build-cm5-network
 		set -e; test -r "$$CM5_RACE_KERNEL"; \
 		$(CC) $(CM5_ARM_FLAGS) -static tools/cm5-pool/race_init.c -o "$(CM5_LAB)/race-init"; \
 		$(CC) $(CM5_ARM_FLAGS) -fopenmp tools/cm5-pool/network.c tools/cm5-pool/checkpoint.c $(CM5_RUNTIME) tools/cm5-pool/$(CM5_ARM_APP).c -lssl -lcrypto -lvulkan -o "$(CM5_LAB)/race-pool"; \
+		if test -n "$(filter $@,$(CM5_FLEET_PUBLISH))"; then \
+			$(CC) $(CM5_ARM_FLAGS) -DCM5_POOL_TEST -fopenmp tools/cm5-pool/network.c tools/cm5-pool/checkpoint.c $(CM5_RUNTIME) tools/cm5-pool/$(CM5_ARM_APP).c -lssl -lcrypto -lvulkan -o "$(CM5_LAB)/publish-coordinator"; \
+		fi; \
 		if test -n "$(filter $@,$(CM5_FLEET_LIMITS))"; then \
 			$(CC) $(CM5_ARM_FLAGS) -DCM5_TEST_FLEET_LIMITS -fopenmp tools/cm5-pool/network.c tools/cm5-pool/checkpoint.c $(CM5_RUNTIME) tools/cm5-pool/$(CM5_ARM_APP).c -lssl -lcrypto -lvulkan -o "$(CM5_LAB)/limit-coordinator"; \
 		fi; \
@@ -1435,6 +1441,9 @@ $(CM5_NET_TESTS): build-cm5-network
 				qualification-cm5-fleet-roster-collision) probe=worker_race::roster_collision;; \
 				qualification-cm5-fleet-policy-pending) probe=worker_race::policy_pending;; \
 				qualification-cm5-fleet-policy-rename) probe=worker_race::policy_rename;; \
+				qualification-cm5-fleet-publish-revoke) probe=worker_race::publish_revoke;; \
+				qualification-cm5-fleet-publish-refresh) probe=worker_race::publish_refresh;; \
+				qualification-cm5-fleet-distribute-revoke) probe=worker_race::distribute_revoke;; \
 				qualification-cm5-fleet-no-icd) probe=worker_race::missing_icd;; \
 				qualification-cm5-fleet-stale) probe=worker_race::stale_policy;; \
 				qualification-cm5-fleet-cpu-limits) probe=worker_race::cpu_limits;; \

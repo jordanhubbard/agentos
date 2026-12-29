@@ -3571,6 +3571,11 @@ chains of all contributors. Maps containing restored tiles require the
 whole roster. The coordinator, its process memory, verifier callback and
 checkpoint storage remain trusted. Approval precedes a synchronous copy.
 It cannot fence other machines or retract previously persisted tiles.
+On denial at publication, restore authorization or policy distribution,
+the coordinator attempts one nonblocking TLS shutdown per connected
+peer before exiting. The [mixed guest withdrawal tests](qualification/dec28/cm5-withdraw-publication/)
+check both sides of the first publication. Stream closure gives no
+proof of remote termination or delivery of the new list to a worker.
 
 The [version 3 pool protocol](qualification/dec26/cm5-sync/) gives the
 coordinator authority to deliver an additional signed list to each

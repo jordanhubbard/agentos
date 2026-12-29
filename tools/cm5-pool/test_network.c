@@ -145,6 +145,7 @@ static unsigned launch(const char *label, const char *id, const char *slot,
     unsetenv("CM5_STOP_SEND");
     unsetenv("CM5_STOP_LAST");
     unsetenv("CM5_STOP_MAP");
+    unsetenv("CM5_STOP_DISTRIBUTION");
     if (!slot && !strcmp(scenario, "publication-expiry"))
       ASSERT(!setenv("CM5_STOP_MAP", "1", 1));
     if (!slot && !strncmp(scenario, "crl-publish-", 12))

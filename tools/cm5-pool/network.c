@@ -5,7 +5,7 @@
 #include "checkpoint.h"
 #include "pool.h"
 #include "queue.h"
-static _Noreturn void abort_checkpoint_session(void);
+static _Noreturn void abort_pool_session(void);
 #include "revocation.h"
 #include <arpa/inet.h>
 #include <errno.h>
@@ -240,7 +240,7 @@ static void authorize_results(const char *operation, const struct work_queue *q)
     fprintf(stderr, "CM5_PUBLISH denied %llu\n", (unsigned long long)latest.number);
 #endif
     fprintf(stderr, "revocation policy denied before %s\n", operation);
-    exit(2);
+    abort_pool_session();
   }
   time_t at = time(NULL);
   bool valid = at != (time_t)-1 && current_cert(local, at);
@@ -249,7 +249,7 @@ static void authorize_results(const char *operation, const struct work_queue *q)
       valid = chain_current(member_chains[i], at);
   if (!valid) {
     fprintf(stderr, "credential expired before %s\n", operation);
-    exit(2);
+    abort_pool_session();
   }
 }
 static void authorize_restore(void) { authorize_results("restore", NULL); }
@@ -332,21 +332,31 @@ static void notify_incomplete_roster(SSL *failed) {
       (void)SSL_shutdown(peers[i].tls);
 }
 
-static _Noreturn void abort_checkpoint_session(void) {
+static _Noreturn void abort_pool_session(void) {
   notify_incomplete_roster(NULL);
   exit(2);
 }
 
 static void distribute_list(void) {
   static unsigned char data[CRL_LIMIT];
+#ifdef CM5_POOL_TEST
+  if (generation == 2 && getenv("CM5_STOP_DISTRIBUTION")) {
+    fprintf(stderr, "paused before policy distribution 2\n");
+    raise(SIGSTOP);
+  }
+#endif
 #ifdef CM5_ARM_SYNC
   if (generation == 2)
     CHECK(!rename("/keys/next.der", crl_path));
 #endif
   size_t size = read_list(crl_path, data);
-  CHECK(verify_list(SSL_CTX_get_cert_store(context),
-                    SSL_CTX_get0_certificate(context), members, POOL_NODES,
-                    data, size, &latest));
+  if (!verify_list(SSL_CTX_get_cert_store(context),
+                   SSL_CTX_get0_certificate(context), members, POOL_NODES,
+                   data, size, &latest)) {
+    fprintf(stderr, "revocation policy denied before distribution map %u\n",
+            generation);
+    abort_pool_session();
+  }
   struct crl_revision snapshot = latest;
   // Keep authenticated revision advancement above, even on denial.
   // A missing slot is already known after the rejoin window. Do not
@@ -1813,7 +1823,7 @@ int main(int argc, char **argv) {
     printf("{\"port\":%u}\n", ntohs(addr.sin_port));
     join_workers(true);
     if (!restored_roster && !checkpoint_enroll(&policy.roster))
-      abort_checkpoint_session();
+      abort_pool_session();
     if (getenv("CM5_CHECKPOINT")) {
       char id[JOB_TEXT_SIZE];
       checkpoint_id(id, &policy.roster);
