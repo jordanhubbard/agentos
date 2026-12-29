@@ -1,0 +1,30 @@
+cc -std=c11 -Wall -Wextra -Werror -Wno-unused-function -iquote kernel/agentos-root-task/include tests/platform/test_serial_stall.c -o /var/tmp/trace-words.y6zlf02S/ring/test_serial_stall
+timeout 10 /var/tmp/trace-words.y6zlf02S/ring/test_serial_stall
+PASS: PL011 reply encoding preserves declared bytes and clears every unused byte
+PASS: PL011 status receipt header and payload mutations
+PASS: PL011 collector receipt metadata, status and zero padding
+PASS: PL011 caller-private TX/RX, invalid badges and slot reuse
+PASS: unread PL011 handoff through overflow with a live peer
+PASS: PL011 input and baud authority, RX counters, errors and reuse
+PASS: bounded RX poll, per-slot overflow, retained prefix and reset
+PASS: PL011 aggregate quota, root and collector reservations, reuse and denial tails
+PASS: PL011 status across RX/TX rollover, sticky errors, queued data and denial
+PASS: PL011 payload bounds and full FIFO after every accepted length
+PASS: PL011 reused STATUS and WRITE replies across 1280 poisoned frames
+PASS: PL011 STATUS full replies for all 128 owner, slot and open-state combinations
+PASS: PL011 busy rollback, owner denial, prefix accounting, stall and reuse
+cc -std=c11 -Wall -Wextra -Werror -I platform/include tests/platform/test_log_ring.c -o /var/tmp/trace-words.y6zlf02S/ring/test_log_ring
+/var/tmp/trace-words.y6zlf02S/ring/test_log_ring
+PASS: log producer exact bytes, wrap, full/partial drop, invalid cursors, bounded scan
+cc -std=c11 -O2 -Wall -Wextra -Werror -UNDEBUG -pthread -I platform/include \
+    tests/platform/test_log_handoff.c -o /var/tmp/trace-words.y6zlf02S/ring/test_log_handoff
+timeout -k 2 15 /var/tmp/trace-words.y6zlf02S/ring/test_log_handoff
+PASS 4704079 bytes, retained prefix, loss counter wrap, 50000 paired publications
+cc -std=c11 -Wall -Wextra -Werror -Wno-unused-function -fno-strict-aliasing \
+    -DAGENTOS_TEST_HOST -DTEST_CONFIGURED_RINGS -iquote kernel/agentos-root-task/include \
+    -I platform/include tests/platform/test_log_serial.c tests/platform/log_serial_driver.c \
+    -o /var/tmp/trace-words.y6zlf02S/ring/test_log_configured
+timeout 10 /var/tmp/trace-words.y6zlf02S/ring/test_log_configured
+PASS: empty loss, counter wrap, malformed cursor, private fragments and authority
+PASS: collector snapshot before, between and after releases at all offsets
+PASS: adjacent producer tags and loss at all name lengths and ring offsets

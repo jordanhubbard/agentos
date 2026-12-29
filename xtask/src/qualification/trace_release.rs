@@ -242,6 +242,10 @@ fn replay_captures<const N: usize>(
             }
             let ipc = crate::cmd_test::timing_rows(serial, "peer-ipc ")?;
             let crossings = before::direct_crossings(&key[0].0, &key[0].1, &ipc.1)?;
+            println!(
+                "DIRECT_BUDGET {id} {}",
+                post::direct_budget(&key[0], &ipc.1)?
+            );
             println!("DIRECT_CROSSINGS {id} {crossings}");
             let rates = before::direct_rates(&key[0].0, &key[0].1, &ipc.1)?;
             ensure!(
@@ -999,6 +1003,22 @@ fn replay_space_pilot(name: &str, image: &str, rx: &str) -> Result<()> {
     let loader = "3fa839c41ad70d118699033856fc48d722c683288e492c475e5459b0e8d7be0b";
     let control = "2b6d9665edb0573808c9c30b557efd9ba3decfabc46faf38f89784fbfa05c378";
     replay_pinned([("stock", loader, control), (name, loader, image)])?;
+    replay_rx(
+        Path::new(&std::env::var("SCHED_WORK")?),
+        "stock",
+        loader,
+        rx,
+    )
+}
+
+#[test]
+#[ignore = "requires paired word publication captures and sustained RX"]
+fn replay_words() -> Result<()> {
+    let loader = "3fa839c41ad70d118699033856fc48d722c683288e492c475e5459b0e8d7be0b";
+    let stock = "cd9abf10c6c08ac0374244a6e554d7e4afad7c126e3587c8cdbd6d647191e297";
+    let words = "92acc8e12d08f145f38a73852c153f306dd0563cf26e9704c39ecb3ed47e8ed0";
+    let rx = "8a80a2ec523188abd9ab0a370b19f24a5dfc302398f6588be6e057e3e84a52c6";
+    replay_pinned([("stock", loader, stock), ("words", loader, words)])?;
     replay_rx(
         Path::new(&std::env::var("SCHED_WORK")?),
         "stock",

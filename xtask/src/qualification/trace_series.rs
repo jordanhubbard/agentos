@@ -772,6 +772,8 @@ struct Launch {
     #[serde(skip)]
     ceiling: Option<Value>,
     #[serde(skip)]
+    direct_budget: Option<Value>,
+    #[serde(skip)]
     crossings: Option<Value>,
     #[serde(skip)]
     savings: Option<Value>,
@@ -967,7 +969,7 @@ fn read_capture(
     let savings = crossings
         .as_ref()
         .map(|limits| savings::report(&key, limits));
-    let (post, before, ceiling) =
+    let (post, before, ceiling, direct_budget) =
         if profile == Profile::Paired && row["publication"].get("direct_components").is_some() {
             let (plain, ipc) = super::super::timing_rows(serial, "peer-ipc ")?;
             let mut phases = before::report(&plain, &ipc);
@@ -977,9 +979,10 @@ fn read_capture(
                 Some(post::report(&key, &ipc)),
                 Some(phases),
                 Some(ceiling::report(&key, &ipc)),
+                Some(post::direct_budget(&key[0], &ipc)?),
             )
         } else {
-            (None, None, None)
+            (None, None, None, None)
         };
     let order = pairs.as_ref().map(|_| order::report(&key));
     let tails = pairs.as_ref().map(|_| recurrence::collect(&key));
@@ -997,6 +1000,7 @@ fn read_capture(
     launch.order = order;
     launch.before = before;
     launch.ceiling = ceiling;
+    launch.direct_budget = direct_budget;
     launch.ipc = ipc;
     row["boot"] = n.into();
     row["functional"] = true.into();
@@ -1136,6 +1140,14 @@ pub(super) fn test(run: &Run) -> Result<Value> {
         fs::write(
             run.dir.join("before-publication.json"),
             serde_json::to_vec_pretty(&before)?,
+        )?;
+        let budgets: Vec<_> = launches
+            .iter()
+            .map(|l| json!({"boot":l.boot,"log_sha256":l.log_sha256,"direct_budget":l.direct_budget}))
+            .collect();
+        fs::write(
+            run.dir.join("direct-budget.json"),
+            serde_json::to_vec_pretty(&budgets)?,
         )?;
         let ceilings: Vec<_> = launches
             .iter()
