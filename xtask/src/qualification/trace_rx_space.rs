@@ -2,7 +2,169 @@
 //! Preserve the failed RX boot even when make -k continued to other boards.
 use super::*;
 
+const INTERLEAVED: &str = "09392d5e87b39096fca651bac5a8f552bc519431d915d8103e848894c2d8e7ff";
+
+fn transfer_gate(seen: &mut BTreeSet<CaptureKey>) -> Result<()> {
+    let prior = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../docs/qualification/dec29/cm5-native-transfer");
+    for (name, generation, finished, boundary, other) in [
+        ("gate", 76, 62_705_203, "signal", "before_signal"),
+        ("rx-repeat", 22, 69_285_469, "before_signal", "signal"),
+    ] {
+        let raw = read_transcript(&prior.join(format!("{name}.gz")))?;
+        ensure!(fs::read_to_string(prior.join(format!("{name}.rc")))? == "2\n");
+        let verify = |log: &str| rx_failure(log, INTERLEAVED, generation, finished, boundary);
+        let report = verify(&raw).with_context(|| name.to_owned())?;
+        ensure!(rx_failure(&raw, INTERLEAVED, generation, finished, other).is_err());
+        for altered in [
+            raw.replacen("lab RX input sent 1\n", "", 1),
+            raw.replacen(
+                "lab RX input sent 1\n",
+                "lab RX input sent 1\nlab RX input sent 2\n",
+                1,
+            ),
+            raw.replace("\"yields\":0", "\"yields\":1"),
+            raw.replace("peer-cutoff ", "peer-cutoff 0 "),
+            raw.replace(INTERLEAVED, ORDINARY),
+            raw.replace(
+                &format!("\"first_expired_boundary\":\"{boundary}\""),
+                &format!("\"first_expired_boundary\":\"{other}\""),
+            ),
+        ] {
+            ensure!(verify(&altered).is_err(), "{name} accepted altered failure");
+        }
+        println!("{}", json!({"boot":name,"expired":report}));
+    }
+    let raw = read_transcript(&prior.join("rx-prior.gz"))?;
+    ensure!(fs::read_to_string(prior.join("rx-prior.rc"))? == "0\n");
+    record(seen, "rx-prior", &raw, INTERLEAVED, false, false)?;
+    Ok(())
+}
+
+#[test]
+fn serial_rx_expiry_boundaries() -> Result<()> {
+    transfer_gate(&mut BTreeSet::new())
+}
+
+// The two windows are disjoint in this profile. Their sum measures
+// exposure within a generation, not a prediction for another order.
+fn window_load(raw: &str) -> Result<Value> {
+    let serial = rx_serial(raw)?;
+    let (plain, traced) = crate::cmd_test::timing_rows(serial, "window-ticks ")?;
+    let (base, published) = crate::cmd_test::timing_rows(serial, "peer-ticks ")?;
+    let (_, returned) = crate::cmd_test::timing_rows(serial, "peer-ipc ")?;
+    let (plain_batch, _) = crate::cmd_test::timing_rows(serial, "batch-ticks ")?;
+    let mut joint = Vec::new();
+    let mut even = Vec::new();
+    for (i, (&p, &t)) in plain.iter().zip(&traced).enumerate() {
+        ensure!(p < 62_500_000 && t < 62_500_000);
+        joint.push(p + t);
+        // Only even generations had a 64-call intervening control.
+        if i % 2 == 1 && t + plain_batch[i] >= 62_500_000 {
+            even.push(i + 1);
+        }
+    }
+    let (index, total) = joint
+        .iter()
+        .enumerate()
+        .max_by_key(|(_, v)| *v)
+        .context("empty windows")?;
+    Ok(json!({
+        "max_generation": index + 1, "plain": plain[index], "traced": traced[index],
+        "sum": total,
+        "sum_at_least_one_second": joint.iter().filter(|&&v| v >= 62_500_000).count(),
+        "even_traced_plus_plain_batch_at_least_one_second": even,
+        "direct_rates": before::direct_rates(&base, &published, &returned)?,
+        "direct_crossings": before::direct_crossings(&base, &published, &returned)?,
+    }))
+}
+
+#[test]
+#[ignore = "requires grouped serial RX captures"]
+fn yield_window() -> Result<()> {
+    window_trials(false)
+}
+
+#[test]
+#[ignore = "requires grouped serial RX captures and all candidate costs"]
+fn yield_window_screen() -> Result<()> {
+    window_trials(true)
+}
+
+fn window_trials(screen: bool) -> Result<()> {
+    let dir = PathBuf::from(std::env::var("SCHED_WORK")?);
+    let mut seen = BTreeSet::new();
+    transfer_gate(&mut seen)?;
+    let mut passed = Vec::new();
+    let mut missed = Vec::new();
+    const STOCK: &str = "ae6590fe975744dc9f4b8870dcd97cbd06e4d95e83c05a84ea40e1e4144c3fe2";
+    const YIELD: &str = "07922e209465e396e607d7f535864b6b265cccca5c2ef61eaa8355a3ac150667";
+    for (name, image) in [
+        ("stock-1", STOCK),
+        ("yw-1", YIELD),
+        ("yw-2", YIELD),
+        ("stock-2", STOCK),
+        ("stock-3", STOCK),
+        ("yw-3", YIELD),
+        (
+            "yw-pressure",
+            "cdfc627683350f80065631ae211d3293ead8470b2b4a2c1e0b61bcba40899944",
+        ),
+        (
+            "stock-pressure",
+            "50c3dd821e3a017ecb4636ff1fe34dec10187e62ea9069bc03826560cf029b4e",
+        ),
+    ] {
+        let raw = read_boot_log(&dir, name, 0)?;
+        let row = record(
+            &mut seen,
+            name,
+            &raw,
+            image,
+            true,
+            name.ends_with("pressure"),
+        )?;
+        let ok = [
+            &row["publication"],
+            &row["batch"],
+            &row["combined"],
+            &row["combined"]["window"],
+        ]
+        .iter()
+        .all(|r| r["within_cost_target"] == true);
+        if ok {
+            passed.push(name);
+        } else if name.starts_with("yw-") {
+            missed.push(name);
+        }
+        println!(
+            "{}",
+            json!({"trial":name,"window_ticks":window_load(&raw)?,"costs_met":ok})
+        );
+    }
+    println!(
+        "{}",
+        json!({"met_all_limits":passed,"candidate_misses":missed})
+    );
+    ensure!(
+        !screen || missed.is_empty(),
+        "candidate missed cost limits on {missed:?}"
+    );
+    Ok(())
+}
+
 fn gate_failure(gate: &str, generation: u64, total: u64) -> Result<Value> {
+    ensure!((41..90).contains(&generation));
+    rx_failure(gate, ORDINARY, generation, total, "before_signal")
+}
+
+fn rx_failure(
+    gate: &str,
+    image: &str,
+    generation: u64,
+    total: u64,
+    boundary: &str,
+) -> Result<Value> {
     const LAUNCH: &str = "[xtask:test] Launching QEMU for board=qemu_virt_aarch64...\n";
     let (prior, _) = gate
         .split_once("[xtask:test] trace-images-v2 ")
@@ -26,7 +188,7 @@ fn gate_failure(gate: &str, generation: u64, total: u64) -> Result<Value> {
     );
     ensure!(trace_image::parse(boot)
         .context("RX image")?
-        .matches_pilot(LOADER, ORDINARY));
+        .matches_pilot(LOADER, image));
     let (serial, _) = boot_sections(boot)?;
     let mut sent = boot.lines().filter(|l| {
         l.starts_with("lab RX")
@@ -36,21 +198,22 @@ fn gate_failure(gate: &str, generation: u64, total: u64) -> Result<Value> {
     ensure!(sent
         .next()
         .is_some_and(|s| s.starts_with("[xtask:test] QEMU pid=")));
-    ensure!(sent.eq([
-        "lab RX input sent 1",
-        "lab RX input sent 2",
-        "=== Serial output ==="
-    ]));
+    // The host injects on batch 10 and 50. The guest checks at 40 and 90.
+    ensure!(sent.next() == Some("lab RX input sent 1"));
+    if generation >= 50 {
+        ensure!(sent.next() == Some("lab RX input sent 2"));
+    }
+    ensure!(sent.eq(["=== Serial output ==="]));
     let (last, _, Some(report)) = drain_failure(boot).context("invalid deadline record")? else {
         anyhow::bail!("missing deadline breakdown");
     };
     ensure!(
-        (41..90).contains(&generation)
+        (10..=90).contains(&generation)
             && generation % 2 == 0
             && u64::from(last) == generation
             && report["generation"] == generation
             && report["finished"] == total
-            && report["first_expired_boundary"] == "before_signal"
+            && report["first_expired_boundary"] == boundary
             && report["yields"] == 0
     );
     let mut events = serial.lines().filter_map(|line| {
@@ -286,7 +449,7 @@ fn record(
     image: &str,
     adjacent: bool,
     pressure: bool,
-) -> Result<()> {
+) -> Result<Value> {
     ensure!(
         trace_image::parse(raw)
             .context("missing image")?
@@ -300,5 +463,5 @@ fn record(
     ensure!(check(raw, adjacent, !pressure).is_err());
     remember_capture(seen, key, rx_serial(raw)?)?;
     println!("{}", json!({"boot":name,"costs":row,"longest_ticks":peak}));
-    Ok(())
+    Ok(row)
 }

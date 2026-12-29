@@ -673,6 +673,11 @@ qualification-trace-rx-adjacent-replay:
 	report=$$(cargo test $(if $(wildcard Cargo.lock),--locked) -p xtask --lib -- --exact --ignored --nocapture "$$name") || { printf '%s\n' "$$report"; exit 1; }; \
 	printf '%s\n' "$$report"; printf '%s\n' "$$report" | grep -Fqx "test $$name ... ok"
 
+.PHONY: qualification-trace-yield-window-replay qualification-trace-yield-window-screen
+qualification-trace-yield-window-replay qualification-trace-yield-window-screen: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec29/trace-yield-window
+qualification-trace-yield-window-replay: BATCH_REPLAY := budget::residency::admission::release::rx_adjacent::space::yield_window
+qualification-trace-yield-window-screen: BATCH_REPLAY := budget::residency::admission::release::rx_adjacent::space::yield_window_screen
+
 .PHONY: qualification-trace-rx-space-replay
 qualification-trace-rx-space-replay: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec28/trace-rx-space
 qualification-trace-rx-space-replay:
@@ -1031,6 +1036,7 @@ qualification-trace-pressure-entry-replay: BATCH_REPLAY := budget::pressure_entr
 qualification-trace-donor-replay: BATCH_REPLAY := batch_budget::batch_end::donor::new_donor
 qualification-trace-batch-end-replay: BATCH_REPLAY := batch_budget::batch_end::new_batch_end
 qualification-trace-batch-budget-replay: BATCH_REPLAY := batch_budget::new_batch_transfers
+qualification-trace-yield-window-replay qualification-trace-yield-window-screen \
 qualification-trace-yield-peel-replay qualification-trace-yield-peel-screen \
 qualification-trace-cursor-replay qualification-trace-cursor-screen \
 qualification-trace-mask-replay qualification-trace-mask-screen \
