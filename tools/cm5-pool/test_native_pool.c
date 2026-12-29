@@ -28,6 +28,7 @@ static const char *keys;
 static int loss, unacked, requests, padding, wrong, child_fault;
 static int silent_replay;
 static int finish_probe, withdraw, confirm;
+static int retire_withdraw;
 static int retire_parked(void) {
 #if defined(CM5_NATIVE_RESTART_TEST) && !defined(CM5_ARCHIVE_PRE_RETIRE)
   return confirm;
@@ -53,7 +54,7 @@ static unsigned prefix_for(unsigned slot) {
   return restored ? start - 1 + (pending_tile(slot) == TILES) : 0;
 }
 static unsigned unconfirmed_slots(void) {
-  unsigned missing = withdraw ? 1u : 0u;
+  unsigned missing = withdraw || retire_withdraw ? 1u : 0u;
   for (unsigned i = 0; i < N; ++i)
     if (!retire_parked() && prefix_for(i) == AOS_LINK_MAPS)
       missing |= 1u << i;
@@ -112,7 +113,7 @@ static pid_t start(const char *log, char *const args[], int slot) {
     if (slot >= 0 && setenv("CM5_BOARD", sock[slot], 1))
       _exit(125);
     // Slot zero alone reads the replaceable copy of the operator list.
-    if (finish_probe && !slot && setenv("CM5_CRL", "local.der", 1))
+    if ((finish_probe || retire_withdraw) && !slot && setenv("CM5_CRL", "local.der", 1))
       _exit(125);
 #ifdef CM5_AUTH
     if (slot >= 0 && setenv("CM5_PRIOR_BOOT", loss ? "1" : "0", 1))
@@ -447,10 +448,14 @@ static void verify(void) {
            (unsigned)denied);
     }
 #ifdef CM5_RANGE_PROBE
-    unsigned retired = parked && retire_parked();
-    TEST(matches(serial, AOS_LINK_DENIED) == (parked ? 3u + retired : 4u));
+    unsigned attempted = parked && retire_parked();
+    unsigned revoked = retire_withdraw && !i;
+    unsigned retired = attempted && !revoked;
+    TEST(matches(serial, AOS_LINK_DENIED) == (parked ? 3u + attempted : 4u));
     TEST(matches(serial, "CM5_PARK_RETIRED") == retired);
-    TEST(matches(log, "dirty retirement denied") == retired);
+    TEST(matches(log, "dirty retirement denied") == attempted);
+    TEST(matches(log, "gateway paused before retirement") == revoked);
+    TEST(matches(log, "revocation policy denied before retirement") == revoked);
     TEST(matches(log, "parked session retired") == retired);
     TEST(matches(log, "overlap denied") == (unsigned)(!padding && !parked));
     TEST(matches(log, "tile padding denied") == (unsigned)padding);
@@ -837,6 +842,8 @@ static unsigned saved_mask(const char *text) {
 int main(int argc, char **argv) {
 #ifdef CM5_NATIVE_RESTART_TEST
   confirm = getenv("CM5_TEST_CONFIRM") != NULL;
+  retire_withdraw = getenv("CM5_TEST_RETIRE_WITHDRAW") != NULL;
+  TEST(!retire_withdraw || confirm);
   const char *map = getenv("CM5_RESTART_MAP");
   if (map) {
     TEST(strlen(map) == 1 && *map >= '1' && *map <= '0' + AOS_LINK_MAPS);
@@ -1194,6 +1201,19 @@ int main(int argc, char **argv) {
   verify_limits(1);
   return 0;
 #endif
+  if (retire_withdraw) {
+    int status;
+    TEST(confirm && prefix_for(0) == AOS_LINK_MAPS);
+    TEST(waitpid(worker[0], &status, WUNTRACED) == worker[0] &&
+         WIFSTOPPED(status) && WSTOPSIG(status) == SIGSTOP);
+    TEST(matches("worker-0.log", "gateway paused before retirement") == 1 &&
+         matches("worker-0.log", "parked finish denied") == 1 &&
+         matches("root.log", "\"verified\":true") == AOS_LINK_MAPS &&
+         !matches("root.log", "finish_confirmed") &&
+         waitpid(root, &status, WNOHANG) == 0);
+    TEST(!rename("withdraw.der", "local.der"));
+    TEST(!kill(worker[0], SIGCONT));
+  }
   if (!confirm || !finish_probe)
     expect(&root, confirm && unconfirmed_slots() ? 3 : 0);
   long long end = monotonic_ms();
@@ -1216,7 +1236,7 @@ int main(int argc, char **argv) {
   }
   for (int i = 0; i < N; i++)
     if (worker[i])
-      expect(worker + i, requests || (withdraw && !i) ? 2 : 0);
+      expect(worker + i, requests || ((withdraw || retire_withdraw) && !i) ? 2 : 0);
 #ifdef CM5_NET_PROBE
   for (int i = 0; i < N; i++) {
     char serial[64];

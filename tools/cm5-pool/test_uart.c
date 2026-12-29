@@ -2,6 +2,7 @@
 #define _GNU_SOURCE
 #include "worker.h"
 #include <assert.h>
+#include <openssl/types.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>

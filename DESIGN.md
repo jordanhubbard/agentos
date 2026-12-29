@@ -662,6 +662,9 @@ epoch reuse. Recovery can verify every saved tile while returning
 unconfirmed slots. A parked board has no assigned work and rejects the
 end command. The [retirement exchange](docs/qualification/dec28/cm5-retire/)
 lets a parked parent close its signed session without a tile dispatch.
+The gateway [rechecks coordinator authority](docs/qualification/dec28/cm5-retire-policy/)
+after waiting for a denial and before sending retirement. Revocation cannot
+recall a command already sent or fence a disconnected board.
 The distinct reply grants no computation credit. Missing or invalid
 replies leave that slot unconfirmed. The local test launcher reaps each old process before
 moving checkpoint state to the next launch.

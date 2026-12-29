@@ -166,7 +166,8 @@ static void capture_close(FILE *f, unsigned total, int dead) {
         end.input[capture_slot] = 1;
         pair(f, &end, AOS_LINK_REJECT);
         end.input[capture_slot] = 0;
-        pair(f, &end, AOS_LINK_RETIRED);
+        if (!retire_withdraw || capture_slot != 0)
+          pair(f, &end, AOS_LINK_RETIRED);
       }
     } else
 #endif

@@ -325,7 +325,8 @@ static void board_tile(uint32_t *msg, uint32_t *data) {
          msg[ATTEMPT]);
 }
 
-static bool board_finish(void) {
+static bool board_finish(SSL *session) {
+  (void)session;
   bool finished = true;
   struct aos_link_request end = {.magic = AOS_LINK_MAGIC, .sequence = sequence};
 #ifdef CM5_ETHERNET
@@ -335,6 +336,7 @@ static bool board_finish(void) {
     dirty.input[identity.slot] = UINT32_MAX;
     expect_denial(&dirty);
     puts("end padding denied");
+    require_current(session, "finish");
   }
 #endif
 #ifdef CM5_AUTH
@@ -347,10 +349,17 @@ static bool board_finish(void) {
       end.offset = AOS_LINK_RETIRE;
 #ifdef CM5_NATIVE_RESTART_TEST
       end.input[identity.slot] = 1;
+      require_current(session, "malformed retirement probe");
       expect_denial(&end);
       puts("dirty retirement denied");
       end.input[identity.slot] = 0;
+      if (!identity.slot && getenv("CM5_TEST_RETIRE_WITHDRAW")) {
+        fprintf(stderr, "gateway paused before retirement\n");
+        raise(SIGSTOP);
+      }
 #endif
+      /* Waiting for a signed denial can outlive the caller's authority. */
+      require_current(session, "retirement");
       exchange(&end, AOS_LINK_RETIRED, NULL);
       puts("parked session retired");
       finished = true;

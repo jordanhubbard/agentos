@@ -2316,6 +2316,35 @@ qualification-cm5-quorum-confirm-replay qualification-cm5-retire-replay:
 qualification-cm5-quorum-confirm:
 	$(MAKE) qualification-cm5-native-auth CM5_NATIVE_QUORUM=confirm
 
+.PHONY: qualification-cm5-retire-policy-replay
+qualification-cm5-retire-policy-replay:
+	@set -eu; work=$$(mktemp -d); trap 'rm -rf -- "$$work"' EXIT; \
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror $(CM5_REPLAY_FLAGS) -DCM5_RANGE_PROBE -DCM5_ETHERNET -DCM5_AUTH \
+		-DCM5_NATIVE_RESTART_TEST -DCM5_STENCIL_PROBE -idirafter kernel/agentos-root-task/include \
+		tools/cm5-pool/test_native_pool.c -lcrypto -o "$$work/run"; \
+	tar -xzf docs/qualification/dec28/cm5-retire-policy/recovery.tar.gz -C "$$work"; \
+	cd "$$work/after/resume"; \
+	openssl verify -no_check_time -verify_hostname coordinator.cm5 -CAfile ca.pem -crl_check -CRLfile initial.der cert.pem; \
+	rc=0; openssl verify -no_check_time -verify_hostname coordinator.cm5 -CAfile ca.pem -crl_check -CRLfile local.der cert.pem >verdict 2>&1 || rc=$$?; \
+	test "$$rc" = 2; grep -F 'error 23 at 0 depth lookup: certificate revoked' verdict; \
+	export CM5_RESTART_MAP=6 CM5_RESTART_AFTER=24 CM5_TEST_CONFIRM=1 CM5_TEST_RETIRE_WITHDRAW=1; \
+	(cd ../../before/resume; rc=0; timeout -k 2 15 ../../run --resumed xffffff 2>failure || rc=$$?; \
+		test "$$rc" = 1; grep -F CM5_PARK_RETIRED failure); \
+	timeout -k 2 15 ../../run --resumed xffffff; \
+	for file in board-0.log link-0.pcap worker-0.log root.log; do \
+		cp "$$file" original; case $$file in \
+			board*) echo CM5_PARK_RETIRED >>"$$file"; reason=CM5_PARK_RETIRED;; \
+			link*) printf X >>"$$file"; reason='fgetc(f) == EOF';; \
+			worker*) sed '/denied before retirement/d' original >"$$file"; reason='denied before retirement';; \
+			root*) sed 's/finish_confirmed":62/finish_confirmed":63/' original >"$$file"; reason=report;; \
+		esac; rc=0; timeout -k 2 15 ../../run --resumed xffffff 2>denial || rc=$$?; \
+		test "$$rc" = 1; grep -F "$$reason" denial; mv original "$$file"; \
+	done; timeout -k 2 15 ../../run --resumed xffffff
+
+.PHONY: qualification-cm5-retire-withdraw
+qualification-cm5-retire-withdraw:
+	$(MAKE) qualification-cm5-quorum-confirm CM5_RETIRE_WITHDRAW=1 CM5_RESTART_MAP=6 CM5_RESTART_AFTER=24
+
 .PHONY: qualification-cm5-native-barrier
 qualification-cm5-native-barrier:
 	$(MAKE) qualification-cm5-native-auth CM5_NATIVE_QUORUM=barrier CM5_TEST_WRONG_RESULT=1 CM5_RESTART_MAP=5 CM5_RESTART_AFTER=24 CM5_NATIVE_BOARD="$(abspath $(CM5_LAB))/barrier-image"
@@ -2563,7 +2592,7 @@ test-cm5-native-pool:
 		  openssl ca -config ca.cnf -gencrl -out list.pem; \
 		  openssl crl -in list.pem -outform DER -out live.der; \
 		  openssl crl -in live.der -inform DER -noout -verify -CAfile ca.pem -crlnumber -nextupdate; \
-		  if test -n "$(filter finish-denied confirm-denied,$(cm5_native_modes))"; then \
+		  if test -n "$(filter finish-denied confirm-denied,$(cm5_native_modes))$(filter 1,$(CM5_RETIRE_WITHDRAW))"; then \
 		    openssl ca -config ca.cnf -revoke coordinator/cert.pem; \
 		    openssl ca -config ca.cnf -gencrl -out withdrawn.pem; \
 		    openssl crl -in withdrawn.pem -outform DER -out withdraw.der; \
