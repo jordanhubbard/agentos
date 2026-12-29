@@ -50,7 +50,11 @@ fn spans(serial: &str, key: &TimingKey, image: &str) -> Result<Vec<Call>> {
         let mut expected = format!("lab-service {i:03} {entry:016x} {exit:016x}");
         let wait = if matches!(
             image,
-            SERVICE_WAIT_IMAGE | KERNEL_CLOCK_IMAGE | KERNEL_EIGHT_IMAGE
+            SERVICE_WAIT_IMAGE
+                | KERNEL_CLOCK_IMAGE
+                | KERNEL_EIGHT_IMAGE
+                | KERNEL_BASE_IMAGE
+                | KERNEL_DUAL_IMAGE
         ) {
             let t = stamp()?;
             // ReplyRecv can both reply to the first call and await the next.

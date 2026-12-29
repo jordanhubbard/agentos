@@ -1,5 +1,11 @@
 # Serial IPC under pool exhaustion
 
+The [dual refill trial](dec28/trace-dual-eight/) halved observed Call
+retries across three diagnostic boots per profile. Deliveries taking
+at least 25 ms increased from 12 to 17. No ordinary boot met all six
+limits. Keep stock and replay with
+`make GUEST_OS=none qualification-trace-dual-eight-replay`.
+
 The [shared STATUS call and in-place decisions](dec28/trace-span-call-series/)
 passed all 30 functional checks. Only boots 14 and 18 met every cost
 limit. Keep the stock implementation. Reproduce both recorded failures

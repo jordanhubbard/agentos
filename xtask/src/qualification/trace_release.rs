@@ -855,13 +855,17 @@ fn replay_rx_capture(
     ensure!(trace_image::parse(&rx)
         .context("missing RX image")?
         .matches_pilot(loader, image));
-    let normalized = if profile == "stock" {
-        serial.to_owned()
+    if let Some(marker) = refill_pilot(profile) {
+        check_refill_pilot(serial, marker)?;
     } else {
-        normalize_pilot(serial, profile)?
-    };
-    live_trace_schedule(&normalized)?;
-    verify_trace_refills(&normalized)?;
+        let normalized = if profile == "stock" {
+            serial.to_owned()
+        } else {
+            normalize_pilot(serial, profile)?
+        };
+        live_trace_schedule(&normalized)?;
+        verify_trace_refills(&normalized)?;
+    }
     crate::cmd_test::check_child_authority(serial, false)?;
     crate::cmd_test::check_fixed_pressure(serial, false)?;
     crate::cmd_test::check_rx_checkpoints(serial, true)?;
@@ -1762,18 +1766,25 @@ fn replay_slices(
     Ok(())
 }
 
+fn refill_pilot(profile: &str) -> Option<&'static str> {
+    match profile {
+        "refill8" => Some("[rt] trace refills 8/56/56 flags 0/0/0"),
+        "dual8" => Some("[rt] trace refills 8/8/56 flags 0/0/0"),
+        _ => None,
+    }
+}
+
+fn check_refill_pilot(serial: &str, marker: &str) -> Result<()> {
+    live_trace_schedule(serial)?;
+    ensure!(verify_trace_refills(serial).is_err());
+    crate::cmd_test::verify_refill_record(serial, marker)
+}
+
 fn check_pilot_schedule(serial: &str, profile: &str) -> Result<()> {
-    if profile == "refill8" {
-        // Only the refill count changes. The time and priority marker
-        // must still match the normal service schedule without editing.
-        use crate::cmd_test::TRACE_REFILLS;
-        let trial = "[rt] trace refills 8/56/56 flags 0/0/0";
-        ensure!(serial
-            .lines()
-            .filter(|s| s.contains("trace refills"))
-            .eq([trial]));
-        ensure!(verify_trace_refills(serial).is_err());
-        return checked_schedule(&serial.replace(trial, TRACE_REFILLS), "normal");
+    if let Some(marker) = refill_pilot(profile) {
+        crate::cmd_test::check_child_authority(serial, false)?;
+        crate::cmd_test::check_fixed_pressure(serial, true)?;
+        return check_refill_pilot(serial, marker);
     }
     if !matches!(
         profile,

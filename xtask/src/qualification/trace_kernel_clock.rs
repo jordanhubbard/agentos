@@ -132,10 +132,12 @@ fn summary(rows: &[Window]) -> Value {
 
 fn capture(dir: &Path, id: &str, seen: &mut BTreeSet<CaptureKey>) -> Result<(String, Vec<Call>)> {
     let raw = read_receipt(dir, id, 0)?;
-    let (image, schedule, other) = if id.starts_with("eight-") {
-        (KERNEL_EIGHT_IMAGE, "refill8", "stock")
-    } else {
-        (KERNEL_CLOCK_IMAGE, "stock", "refill8")
+    let (image, schedule) = match id.split_once('-').context("missing boot number")?.0 {
+        "joint" => (KERNEL_CLOCK_IMAGE, "stock"),
+        "eight" => (KERNEL_EIGHT_IMAGE, "refill8"),
+        "base" => (KERNEL_BASE_IMAGE, "stock"),
+        "trial" => (KERNEL_DUAL_IMAGE, "dual8"),
+        _ => anyhow::bail!("unknown kernel clock experiment"),
     };
     ensure!(trace_image::parse(&raw)
         .context("launch")?
@@ -148,7 +150,11 @@ fn capture(dir: &Path, id: &str, seen: &mut BTreeSet<CaptureKey>) -> Result<(Str
         .join("\n");
     ensure!(framed_serial(&stripped).is_ok() && verified_serial(&stripped).is_err());
     check_pilot_schedule(serial, schedule)?;
-    ensure!(check_pilot_schedule(serial, other).is_err());
+    for other in ["stock", "refill8", "dual8"] {
+        if other != schedule {
+            ensure!(check_pilot_schedule(serial, other).is_err());
+        }
+    }
     verify_idle_slot(serial, true)?;
     verify_status_receipt(serial)?;
     let (_, key) = tests::replay_diagnostic(&raw, serial)?;
@@ -165,13 +171,11 @@ fn capture(dir: &Path, id: &str, seen: &mut BTreeSet<CaptureKey>) -> Result<(Str
     Ok((csv, calls))
 }
 
-#[test]
-#[ignore = "requires six matching kernel and user timestamp streams"]
-fn replay() -> Result<()> {
+fn replay_clocks(groups: [&str; 2]) -> Result<()> {
     let dir = PathBuf::from(std::env::var("SCHED_WORK")?).join("paired");
     let mut seen = BTreeSet::new();
     let mut boots = Vec::new();
-    for group in ["joint", "eight"] {
+    for group in groups {
         for n in 1..=3 {
             let id = format!("{group}-{n}");
             let (csv, calls) = capture(&dir, &id, &mut seen)?;
@@ -187,6 +191,29 @@ fn replay() -> Result<()> {
             }
         }
     }
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires paired dual refill and kernel observer captures"]
+fn replay_dual() -> Result<()> {
+    replay_clocks(["base", "trial"])?;
+    let control = "a541c5914f20b661622b4443a2a6c868948490dd7a400515780de3c8532f083b";
+    let trial = "0581e086f184501624eb7b305c6bd66df966009131bf6e24f01905183d9f9bff";
+    let rx = "e78a36db5b0d5fa20fdfac5a65b8e6a96bf3700dafb8694e0ad1870ee871310e";
+    replay_pinned([("stock", LOADER, control), ("dual8", LOADER, trial)])?;
+    replay_rx(
+        Path::new(&std::env::var("SCHED_WORK")?),
+        "dual8",
+        LOADER,
+        rx,
+    )
+}
+
+#[test]
+#[ignore = "requires six matching kernel and user timestamp streams"]
+fn replay() -> Result<()> {
+    replay_clocks(["joint", "eight"])?;
     // Evaluate the actual cost limits only on separate uninstrumented
     // builds. Their normal refill evidence must distinguish the schedules.
     replay_pinned([

@@ -322,6 +322,11 @@ boots. Direct costs failed in each. The writer remains experimental.
 The [30-boot combination with a shared STATUS call](docs/qualification/dec28/trace-span-call-series/)
 met every cost limit in two boots. The qualification tool now reports
 which boots missed each limit, retaining failed launches separately.
+The [paired requester and serial refill trial](docs/qualification/dec28/trace-dual-eight/)
+reduced the number of retried calls in the observed sample, yet more
+deliveries exceeded 25 ms. The stock schedule remains in use. Replay
+requires exact scheduling records and rejects conflicting records with
+extra whitespace.
 The [scheduler probe](docs/qualification/dec24/trace-scheduler/README.md) counted release queue and idle events during both plain and traced requests. Its host access is confined to disposable diagnostic runs.
 The [role-specific probe](docs/qualification/dec24/trace-identity/README.md) correlates release enqueue events with three fixed scheduling binds inside a single private QEMU process. No protection domain gains register or scheduler access.
 The [release wait probe](docs/qualification/dec24/trace-wait/README.md) pairs queue entry with wakeup and dispatch around the direct call. In three private QEMU boots, both the requester and serial service exhibited release waits over 25 ms. Host times include QEMU descheduling.
