@@ -404,6 +404,15 @@ prevents the next dispatch. Checkpoint tiles may exist in either case.
 Preserve the advanced policy record and verify the status of each
 worker before granting another start. See the [mixed guest tests](../../docs/qualification/dec28/cm5-withdraw-publication/).
 
+The coordinator checks policy again between verifying a tile and
+crediting it. A withdrawal observed there ends the session and excludes
+that tile from the checkpoint. Other slots may already have saved
+results. [Run the CPU and Vulkan acceptance tests](../../docs/qualification/dec29/cm5-withdraw-acceptance/)
+to exercise this boundary. A policy interruption during finish can
+leave some workers finished and others disconnected. Account for each
+worker before retrying. Keep the previous checkpoint and check the
+latest signed list before authorizing a resume.
+
 ### Optional finish confirmation
 
 To [collect finish acknowledgements](../../docs/qualification/dec28/cm5-confirm/),

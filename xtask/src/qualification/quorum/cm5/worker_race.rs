@@ -24,6 +24,8 @@ enum Scenario {
     PublishRevoke,
     PublishRefresh,
     DistributeRevoke,
+    AcceptCpu,
+    AcceptVulkan,
     Stale,
     CpuLimits,
     VulkanLimits,
@@ -79,6 +81,8 @@ impl Scenario {
                 | Self::PublishRevoke
                 | Self::PublishRefresh
                 | Self::DistributeRevoke
+                | Self::AcceptCpu
+                | Self::AcceptVulkan
                 | Self::Stale
                 | Self::Cut
                 | Self::Shader
@@ -709,13 +713,51 @@ fn distribute_revoke() -> Result<()> {
     exercise(Scenario::DistributeRevoke)
 }
 
-fn cpu_checkpoint(checkpoint: &Path) -> Result<[u8; 32]> {
+#[test]
+#[ignore = "requires the mixed guest lab and a signed withdrawal"]
+fn accept_cpu() -> Result<()> {
+    exercise(Scenario::AcceptCpu)
+}
+
+#[test]
+#[ignore = "requires the mixed guest lab and a signed withdrawal"]
+fn accept_vulkan() -> Result<()> {
+    exercise(Scenario::AcceptVulkan)
+}
+
+fn acceptance_map(scenario: Scenario) -> Option<u32> {
+    match scenario {
+        Scenario::AcceptCpu => Some(1),
+        Scenario::AcceptVulkan => Some(2),
+        _ => None,
+    }
+}
+
+// Before acceptance the other workers may have saved a variable subset.
+// Bind every digest to its map and offset and reject unexpected entries.
+fn checkpoint_snapshot(checkpoint: &Path, active: Option<u32>) -> Result<[u8; 32]> {
     let mut digest = Sha256::new();
     digest.update(fs::read(checkpoint.join("members.quorum.v3"))?);
-    for index in 0..24 {
-        let tile = fs::read(checkpoint.join(format!("map-1-offset-{}.tile", index * 8192)))?;
-        ensure!(tile.len() == 32768 + 32);
-        digest.update(tile);
+    let mut count = 1;
+    for map in 1..=active.unwrap_or(1) {
+        for index in 0u32..24 {
+            let path = checkpoint.join(format!("map-{map}-offset-{}.tile", index * 8192));
+            if Some(map) == active {
+                if !path.try_exists()? {
+                    continue;
+                }
+                ensure!(index != 0, "slot zero tile saved before acceptance");
+            }
+            let tile = fs::read(path)?;
+            ensure!(tile.len() == 32768 + 32);
+            digest.update(map.to_le_bytes());
+            digest.update(index.to_le_bytes());
+            digest.update(tile);
+            count += 1;
+        }
+    }
+    if active.is_some() {
+        ensure!(fs::read_dir(checkpoint)?.count() == count);
     }
     Ok(digest.finalize().into())
 }
@@ -743,12 +785,19 @@ fn rotate_policy(
         }
         ensure!(
             result == 0 && start.elapsed() < Duration::from_secs(45),
-            "missing publication pause"
+            "missing policy rotation pause"
         );
         std::thread::sleep(Duration::from_millis(10));
     }
     let text = log(run, "coordinator")?;
-    if scenario == Scenario::DistributeRevoke {
+    let active = acceptance_map(scenario);
+    if let Some(map) = active {
+        ensure!(
+            text.lines().last()
+                == Some(format!("verified slot 0 map {map} offset 0 before acceptance").as_str()),
+            "{text}"
+        );
+    } else if scenario == Scenario::DistributeRevoke {
         ensure!(
             text.lines().last() == Some("paused before policy distribution 2")
                 && text.contains("\"map\":1,")
@@ -761,10 +810,8 @@ fn rotate_policy(
         );
     }
     let checkpoint = run.dir.join("checkpoint");
-    ensure!(
-        fs::read_dir(&checkpoint)?.count() == 25 && checkpoint.join("members.quorum.v3").is_file()
-    );
-    let before = cpu_checkpoint(&checkpoint)?;
+    ensure!(active.is_some() || fs::read_dir(&checkpoint)?.count() == 25);
+    let before = checkpoint_snapshot(&checkpoint, active)?;
     check_revision(
         &fs::read(run.dir.join("policy/crl.v2"))?,
         &fs::read(keys.join("current.der"))?,
@@ -782,8 +829,9 @@ fn rotate_policy(
 }
 
 fn exercise(scenario: Scenario) -> Result<()> {
+    let active = acceptance_map(scenario);
     let distributed_cpu = scenario == Scenario::DistributeRevoke;
-    let revoke = distributed_cpu || scenario == Scenario::PublishRevoke;
+    let revoke = active.is_some() || distributed_cpu || scenario == Scenario::PublishRevoke;
     let rotate = revoke || scenario == Scenario::PublishRefresh;
     let policy_failure = matches!(scenario, Scenario::PolicyPending | Scenario::PolicyRename);
     let enrollment_failure =
@@ -883,12 +931,14 @@ fn exercise(scenario: Scenario) -> Result<()> {
     if rotate {
         fs::copy(keys.join("current.der"), &live)?;
         cmd.env(
-            if distributed_cpu {
+            if active.is_some() {
+                "CM5_PAUSE_ACCEPTANCE"
+            } else if distributed_cpu {
                 "CM5_STOP_DISTRIBUTION"
             } else {
                 "CM5_STOP_MAP"
             },
-            "1",
+            if active == Some(2) { "2" } else { "1" },
         )
         .env("CM5_CRL", &live);
     }
@@ -1203,6 +1253,30 @@ fn exercise(scenario: Scenario) -> Result<()> {
                     && text.contains(&format!("worker {slot} lost request stream after map 0")),
                 "{label}: {text}"
             );
+            wins += 1;
+        } else if let Some(map) = active {
+            ensure!(
+                contacted
+                    && text
+                        .lines()
+                        .filter(|l| l.starts_with("CM5_POLICY"))
+                        .eq((1..=map).map(|m| format!("CM5_POLICY applied {m} 17 {slot}")))
+                    && text
+                        .lines()
+                        .filter(|l| l.starts_with("CM5_EXIT"))
+                        .eq(["CM5_EXIT 2"])
+                    && (map == 2 || !text.contains("CM5_DISPATCH")),
+                "{label}: {text}"
+            );
+            if slot == 0 {
+                ensure!(text.contains(&format!("worker 0 lost request stream after map {map}")));
+                if map == 2 {
+                    ensure!(text
+                        .lines()
+                        .filter(|l| l.starts_with("CM5_DISPATCH"))
+                        .eq(["CM5_DISPATCH 2 0 8192 0"]));
+                }
+            }
             wins += 1;
         } else if limited || revoke {
             ensure!(
@@ -1599,13 +1673,15 @@ fn exercise(scenario: Scenario) -> Result<()> {
         return Ok(());
     }
     if let Some(before) = saved {
-        ensure!(cpu_checkpoint(&run.dir.join("checkpoint"))? == before);
+        ensure!(checkpoint_snapshot(&run.dir.join("checkpoint"), active)? == before);
         let number = if revoke { 21 } else { 18 };
         check_revision(&fs::read(&revision)?, &fs::read(&live)?, number)?;
         ensure!(!pending.try_exists()?);
         if revoke {
-            let published = usize::from(distributed_cpu);
-            let reason = if distributed_cpu {
+            let published = usize::from(distributed_cpu || active == Some(2));
+            let reason = if active.is_some() {
+                "revocation policy denied before acceptance"
+            } else if distributed_cpu {
                 "revocation policy denied before distribution map 2"
             } else {
                 "revocation policy denied before publication"
@@ -1619,13 +1695,14 @@ fn exercise(scenario: Scenario) -> Result<()> {
                     && text
                         .lines()
                         .filter(|l| l.starts_with("CM5_POLICY"))
-                        .eq(["CM5_POLICY ready 1 17 6"])
-                    && fs::read_dir(run.dir.join("checkpoint"))?.count() == 25,
+                        .eq((1..=active.unwrap_or(1)).map(|m| format!("CM5_POLICY ready {m} 17 6")))
+                    && (active.is_some()
+                        || fs::read_dir(run.dir.join("checkpoint"))?.count() == 25),
                 "{text}"
             );
             println!(
                 "{}",
-                json!({"starts":6,"saved":24,"withdrawal":number,"maps":published})
+                json!({"starts":6,"saved":fs::read_dir(run.dir.join("checkpoint"))?.count()-1,"withdrawal":number,"maps":published})
             );
             return Ok(());
         }

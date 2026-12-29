@@ -1305,6 +1305,7 @@ CM5_FLEET_VK += qualification-cm5-fleet-roster-collision
 CM5_FLEET_VK += qualification-cm5-fleet-policy-pending qualification-cm5-fleet-policy-rename
 CM5_FLEET_PUBLISH = qualification-cm5-fleet-publish-revoke qualification-cm5-fleet-publish-refresh
 CM5_FLEET_PUBLISH += qualification-cm5-fleet-distribute-revoke
+CM5_FLEET_PUBLISH += qualification-cm5-fleet-accept-cpu qualification-cm5-fleet-accept-vulkan
 CM5_FLEET_VK += $(CM5_FLEET_PUBLISH)
 qualification-cm5-fleet-invalid-reply: private CM5_ARM_FLAGS += -DCM5_POOL_TEST -DCM5_DAMAGE
 qualification-cm5-fleet-device-loss: private CM5_ARM_FLAGS += -DCM5_TEST_DEVICE_LOSS
@@ -1455,6 +1456,8 @@ $(CM5_NET_TESTS): build-cm5-network
 				qualification-cm5-fleet-policy-pending) probe=worker_race::policy_pending;; \
 				qualification-cm5-fleet-policy-rename) probe=worker_race::policy_rename;; \
 				qualification-cm5-fleet-publish-revoke) probe=worker_race::publish_revoke;; \
+				qualification-cm5-fleet-accept-cpu) probe=worker_race::accept_cpu;; \
+				qualification-cm5-fleet-accept-vulkan) probe=worker_race::accept_vulkan;; \
 				qualification-cm5-fleet-publish-refresh) probe=worker_race::publish_refresh;; \
 				qualification-cm5-fleet-distribute-revoke) probe=worker_race::distribute_revoke;; \
 				qualification-cm5-fleet-no-icd) probe=worker_race::missing_icd;; \

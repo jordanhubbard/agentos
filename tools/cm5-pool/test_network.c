@@ -146,6 +146,9 @@ static unsigned launch(const char *label, const char *id, const char *slot,
     unsetenv("CM5_STOP_LAST");
     unsetenv("CM5_STOP_MAP");
     unsetenv("CM5_STOP_DISTRIBUTION");
+    unsetenv("CM5_STOP_BETWEEN_FINISH");
+    if (!slot && !strncmp(scenario, "crl-between-", 12))
+      ASSERT(!setenv("CM5_STOP_BETWEEN_FINISH", "1", 1));
     if (!slot && !strcmp(scenario, "publication-expiry"))
       ASSERT(!setenv("CM5_STOP_MAP", "1", 1));
     if (!slot && !strncmp(scenario, "crl-publish-", 12))

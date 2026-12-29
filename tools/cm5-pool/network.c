@@ -271,14 +271,14 @@ static void require_current(SSL *s, const char *operation) {
   enum session_status status = check_session(s);
   if (status == SESSION_EXPIRED) {
     fprintf(stderr, "credential expired before %s\n", operation);
-    exit(2);
+    abort_pool_session();
   }
   if (status != SESSION_VALID) {
 #ifdef CM5_ARM_ROTATE
     fprintf(stderr, "CM5_REFRESH denied %llu\n", (unsigned long long)latest.number);
 #endif
     fprintf(stderr, "revocation policy denied before %s\n", operation);
-    exit(2);
+    abort_pool_session();
   }
 }
 static bool transfer(SSL *s, void *buf, size_t bytes, bool send,
@@ -485,6 +485,13 @@ static void drop(SSL *s) {
   int fd = SSL_get_fd(s);
   SSL_free(s);
   close(fd);
+}
+// Authorization of a later finish frame may abort the entire session.
+// Remove this connection from the shutdown walk before releasing it.
+static void drop_peer(unsigned i) {
+  SSL *s = peers[i].tls;
+  peers[i].tls = NULL;
+  drop(s);
 }
 // A worker handles one coordinator connection per process. Check the
 // issuer-selected leaf during TLS verification, before sending the hello.
@@ -762,8 +769,7 @@ static void join_workers(bool initial) {
       if (closed || unexpected) {
         fprintf(stderr, "%s %u after map %u\n",
                 unexpected ? "unexpected input" : "disconnected", i, generation);
-        drop(peers[i].tls);
-        peers[i].tls = NULL;
+        drop_peer(i);
         --live;
       }
     }
@@ -837,8 +843,7 @@ static void join_workers(bool initial) {
 static void lost(struct work_queue *q, unsigned i) {
   fprintf(stderr, "lost %u map %u offset %u\n", i, generation,
           q->slots[i].h[OFFSET]);
-  drop(peers[i].tls);
-  peers[i].tls = NULL;
+  drop_peer(i);
   CHECK(retire_tile(q, &q->slots[i], false));
 }
 static void request(struct peer *p, struct slot *s, enum pool_stage stage,
@@ -976,8 +981,12 @@ static void progress(struct work_queue *q, unsigned i, const uint32_t *input,
                            p->reply + HEADER_WORDS + 1, s->h[LENGTH]))
             abort_reply("invalid result", i, s);
 #ifdef CM5_POOL_TEST
-          if (!i && generation == 1 && getenv("CM5_PAUSE_ACCEPTANCE"))
+          const char *pause = getenv("CM5_PAUSE_ACCEPTANCE");
+          if (!i && pause && generation == strtoul(pause, NULL, 10)) {
+            fprintf(stderr, "verified slot 0 map %u offset %u before acceptance\n",
+                    generation, s->h[OFFSET]);
             raise(SIGSTOP);
+          }
           if (generation == 1 && !s->h[ATTEMPT] && q->done + 1 == q->tiles &&
               getenv("CM5_STOP_LAST")) {
             fprintf(stderr, "paused after verifying slot %u offset %u\n", i,
@@ -1847,7 +1856,7 @@ int main(int argc, char **argv) {
       unsigned missing = ((1u << POOL_NODES) - 1) ^ confirmed;
       for (unsigned i = 0; i < POOL_NODES; ++i)
         if (peers[i].tls)
-          drop(peers[i].tls);
+          drop_peer(i);
       close(fd);
       printf("{\"backend\":\"%s\",\"maps\":%u,\"status\":%d,"
              "\"finish_confirmed\":%u,\"finish_unconfirmed\":%u}\n",
@@ -1878,7 +1887,14 @@ int main(int argc, char **argv) {
         } else
 #endif
           transfer(peers[i].tls, finish, sizeof(finish), true, now() + 1000);
-        drop(peers[i].tls);
+        drop_peer(i);
+#ifdef CM5_POOL_TEST
+        if (!i && getenv("CM5_STOP_BETWEEN_FINISH")) {
+          CHECK(!peers[i].tls);
+          fprintf(stderr, "paused after releasing slot zero\n");
+          raise(SIGSTOP);
+        }
+#endif
       }
     close(fd);
     printf("{\"backend\":\"%s\",\"maps\":%u,\"status\":%d}\n", argv[5],
