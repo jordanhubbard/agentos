@@ -367,11 +367,11 @@ qualification-admission-kit:
 qualification-desktop-write:
 	cargo test --offline -p xtask identical_sata_write -- --ignored --nocapture
 
-.PHONY: qualification-installed-compact
-qualification-installed-compact:
+.PHONY: qualification-installed-compact qualification-installed-compact-guest-io
+qualification-installed-compact qualification-installed-compact-guest-io:
 	@test -n "$$BOOT_KIT" && test -n "$$ARMVIRT_BOOT_DIR" || { echo "set BOOT_KIT and ARMVIRT_BOOT_DIR"; exit 1; }
 	@test -z "$${PC99_INSTALLED+x}$${PC99_INSTALLED_SHA256+x}$${PAIR_INPUT+x}$${AOS_PORTABLE_LAB+x}" || { echo "conflicting compact media selectors"; exit 1; }
-	AOS_PC99_IPC=survive AOS_PC99_DISPLAY=1080p AOS_INSTALLED_COMPACT=1 PC99_INSTALLED="$$BOOT_KIT" cargo xtask qualify cluster-nodes
+	AOS_PC99_IPC=survive AOS_PC99_DISPLAY=1080p AOS_INSTALLED_COMPACT=1 PC99_INSTALLED="$$BOOT_KIT" cargo xtask qualify $(if $(filter qualification-installed-compact,$@),cluster-nodes,cluster-guest-io)
 
 installed_suites := qualification-installed-cold qualification-installed-service qualification-installed-agents \
     qualification-installed-nodes qualification-installed-gateways \

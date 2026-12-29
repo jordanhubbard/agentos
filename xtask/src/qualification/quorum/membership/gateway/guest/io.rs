@@ -4,6 +4,7 @@ use super::*;
 const HALF: usize = 16384;
 const BYTES: usize = 64 << 20;
 const SECTOR: usize = 16384;
+pub(super) const RECORD_OFFSET: u64 = (SECTOR * 512) as u64;
 
 fn content(id: &str, complete: bool) -> Vec<u8> {
     let mut data = id.repeat(HALF / 32).into_bytes();
@@ -142,7 +143,7 @@ pub(super) fn verify_disk(
     for i in 0..BYTES / buf.len() {
         file.read_exact(&mut buf)?;
         hash.update(buf);
-        if i == SECTOR * 512 / buf.len() {
+        if i == RECORD_OFFSET as usize / buf.len() {
             if let Some(parent) = recovery {
                 let record = format!("{}-{}\n", parent.id, digest(&parent.id, false));
                 ensure!(
