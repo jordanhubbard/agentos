@@ -1532,6 +1532,52 @@ Verify all six maps, coordinator exit and the completion masks,
 including signed retirement for idle boards. See the
 [native recovery tests](../../docs/qualification/dec29/cm5-native-transfer/).
 
+### Deliver a fenced checkpoint over SSH
+
+Use the same export and fencing procedure as above. The
+[restricted receiver](../../docs/qualification/dec29/cm5-ssh/)
+accepts exactly `cm5-import-v1` as the original SSH command and no
+terminal. The destination operator supplies the expected job, digest,
+absolute new path and profile through a fixed server-side command.
+Use the existing v3 default, `--v4` or `--native-v4` consistently.
+Never substitute text from the SSH request into the forced command.
+
+For example, in an isolated lab use an unprivileged account with one
+restricted sender key, public-key authentication only, forwarding,
+PTY and user rc disabled, and a private 0700 parent directory. Keep
+this account independent of administrative SSH and cluster credentials.
+Set the following forced command with literal, independently checked
+values for JOB, SHA256 and the new destination. Use shell-safe absolute
+paths. The receiver must already have the binary from
+`make GUEST_OS=none build-cm5-checkpoint`.
+
+```text
+ForceCommand /usr/bin/timeout -k 2 30 /opt/agentos/agentos-checkpoint --native-v4 receive JOB SHA256 /srv/cm5/incoming/NEW_JOB
+```
+
+On the sender use a private key and a dedicated known-hosts file with
+the destination public key verified independently. Set target to the
+trusted account and host. Set receipt and expected to new private files.
+
+```sh
+set -euC
+umask 077
+printf 'cm5-stored-v1 %s %s\n' "$job" "$pin" >"$expected"
+/usr/bin/timeout -k 3 45 /usr/bin/ssh -F /dev/null -T -oBatchMode=yes \
+    -oIdentityAgent=none -oIdentitiesOnly=yes -i "$key" \
+    -oStrictHostKeyChecking=yes -oGlobalKnownHostsFile=/dev/null \
+    -oUserKnownHostsFile="$known" "$target" cm5-import-v1 <"$stream" >"$receipt"
+cmp "$expected" "$receipt"
+```
+
+Require successful SSH exit and the exact receipt. The receiver sends
+it after importing and syncing the destination. A disconnect or missing
+receipt can follow a successful rename. Keep both copies fenced, inspect
+the destination and compare a fresh export to the trusted digest before
+making a recovery decision. Never overwrite or automatically retry a
+published checkpoint. Remove temporary receiver access before regrant.
+The receipt proves neither source fencing nor authority to run the job.
+
 ## One start per issuer epoch on Linux
 
 Use this optional profile when trusted coordinators with independent

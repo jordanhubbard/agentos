@@ -2606,19 +2606,24 @@ qualification-cm5-quorum-confirm-replay: private cm5_capture := cm5-quorum-confi
 qualification-cm5-quorum-confirm-replay: private cm5_verifier := native_confirm_replay
 qualification-cm5-retire-replay: private cm5_capture := cm5-retire
 qualification-cm5-retire-replay: private cm5_verifier := native_retire_replay
-.PHONY: qualification-cm5-native-transfer-replay qualification-cm5-native-lists-replay
-qualification-cm5-native-transfer-replay qualification-cm5-native-lists-replay: build-cm5-checkpoint
-qualification-cm5-native-transfer-replay qualification-cm5-native-lists-replay: export CM5_CHECKPOINT_TOOL := $(abspath _build/cargo/debug/agentos-checkpoint)
+CM5_NATIVE_REPLAYS := qualification-cm5-native-transfer-replay qualification-cm5-native-lists-replay qualification-cm5-native-ssh-replay
+.PHONY: $(CM5_NATIVE_REPLAYS)
+$(CM5_NATIVE_REPLAYS): build-cm5-checkpoint
+$(CM5_NATIVE_REPLAYS): export CM5_CHECKPOINT_TOOL := $(abspath _build/cargo/debug/agentos-checkpoint)
+qualification-cm5-native-ssh-replay: private cm5_capture := cm5-ssh
+qualification-cm5-native-ssh-replay: private cm5_verifier := ssh::native
+qualification-cm5-native-ssh-replay: export CM5_SSH_TRANSFER := 1
+qualification-cm5-native-ssh-replay: export TMPDIR := /var/tmp
 qualification-cm5-native-lists-replay: private cm5_capture := cm5-native-lists
 qualification-cm5-native-lists-replay: private cm5_verifier := native_lists_replay
 qualification-cm5-native-transfer-replay: private cm5_capture := cm5-native-transfer
 qualification-cm5-native-transfer-replay: private cm5_verifier := native_transfer_replay
-qualification-cm5-quorum-confirm-replay qualification-cm5-retire-replay qualification-cm5-native-transfer-replay qualification-cm5-native-lists-replay:
+qualification-cm5-quorum-confirm-replay qualification-cm5-retire-replay $(CM5_NATIVE_REPLAYS):
 	@set -eu; work=$$(mktemp -d); trap 'rm -rf -- "$$work"' EXIT; \
 	$(CC) -std=c11 -O2 -Wall -Wextra -Werror $(CM5_REPLAY_FLAGS) -DCM5_RANGE_PROBE -DCM5_ETHERNET -DCM5_AUTH \
 		-DCM5_NATIVE_RESTART_TEST -DCM5_STENCIL_PROBE -idirafter kernel/agentos-root-task/include \
 		tools/cm5-pool/test_native_pool.c -lcrypto -o "$$work/run"; \
-	tar -xzf docs/qualification/$(if $(filter cm5-native-%,$(cm5_capture)),dec29,dec28)/$(cm5_capture)/recovery.tar.gz -C "$$work"; \
+	tar -xzf docs/qualification/$(if $(filter cm5-native-% cm5-ssh,$(cm5_capture)),dec29,dec28)/$(cm5_capture)/recovery.tar.gz -C "$$work"; \
 	CM5_TEST_LAB="$$work" timeout -k 5 180 cargo test -p xtask --lib -- --exact --ignored --nocapture \
 		cmd_test::qualification::quorum::cm5::$(cm5_verifier) >"$$work/result" 2>&1 || { cat "$$work/result"; exit 1; }; \
 	cat "$$work/result"; grep -Fq 'test result: ok. 1 passed' "$$work/result"
@@ -2629,6 +2634,28 @@ build-cm5-pinned-gateway:
 	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -DCM5_ETHERNET -DCM5_AUTH -DCM5_GATEWAY -DCM5_PINNED_V4 \
 		-idirafter kernel/agentos-root-task/include tools/cm5-pool/network.c tools/cm5-pool/checkpoint.c \
 		tools/cm5-pool/stencil.c -lssl -lcrypto -o "$(CM5_NATIVE_OUT)/gateway-pinned"
+
+.PHONY: qualification-cm5-ssh-replay
+qualification-cm5-ssh-replay: build-cm5-checkpoint
+	@set -eu; work=$$(mktemp -d /var/tmp/cm5-ssh.XXXXXXXX); trap 'rm -rf -- "$$work"' EXIT; \
+	tar -xzf docs/qualification/dec29/cm5-native-lists/recovery.tar.gz -C "$$work" parked/cut/job; \
+	export CM5_SSH_TRANSFER=1 CM5_TEST_LAB="$$work" CM5_CHECKPOINT_TOOL="$(abspath _build/cargo/debug/agentos-checkpoint)"; \
+	name=cmd_test::qualification::quorum::cm5::ssh::archived; \
+	report=$$(timeout -k 5 240 cargo test --locked --offline -p xtask --lib -- --exact --ignored --nocapture "$$name") || { printf '%s\n' "$$report"; exit 1; }; \
+	printf '%s\n' "$$report"; printf '%s\n' "$$report" | grep -Fqx "test $$name ... ok"
+
+.PHONY: qualification-cm5-fleet-ssh
+qualification-cm5-fleet-ssh:
+	@set -eu; umask 077; for scenario in transfer confirm; do \
+		dir="$(abspath $(CM5_LAB))/ssh-$$scenario"; \
+		$(MAKE) "qualification-cm5-fleet-restart-$$scenario" CM5_LAB="$$dir" CM5_SSH_TRANSFER=1; \
+		test "$$(grep -c '^SSH checkpoint receipt verified,' "$$dir/quorum.log")" = 1; \
+	done
+
+.PHONY: qualification-cm5-native-ssh
+qualification-cm5-native-ssh:
+	$(MAKE) qualification-cm5-native-lists CM5_SSH_TRANSFER=1
+	@test "$$(grep -c '^SSH checkpoint receipt verified,' "$(CM5_LAB)/native-auth/quorum.log")" = 2
 
 .PHONY: qualification-cm5-native-lists
 qualification-cm5-native-lists:

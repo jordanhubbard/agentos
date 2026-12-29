@@ -2,6 +2,7 @@
 //! One-use starts for cooperating pool coordinators. All voters, clients
 //! and job certificates are disposable. No operator endpoints are read.
 use super::*;
+mod ssh;
 mod worker_race;
 
 const JOB: &str = "8fc20638453b146b0dd7a4bbec285eb56c59070cdcba04a22d6f000000000001";
@@ -33,7 +34,15 @@ fn transfer_job(src: &Path, dst: &Path, flag: Option<&str>) -> Result<String> {
     );
     let pin = format!("{:x}", Sha256::digest(&out.stdout));
     ensure!(String::from_utf8(out.stderr)?.trim() == pin);
+    let transport = match std::env::var("CM5_SSH_TRANSFER") {
+        Err(std::env::VarError::NotPresent) => None,
+        Ok(value) if value == "1" => Some(ssh::Receiver::new(&tool, dst, flag, &pin)?),
+        _ => anyhow::bail!("invalid CM5_SSH_TRANSFER"),
+    };
     let import = |data: &[u8], option: Option<&str>| -> Result<std::process::Output> {
+        if let Some(receiver) = &transport {
+            return receiver.send(data, option);
+        }
         let mut child = Command::new(&tool)
             .args(option)
             .args(["import", JOB, &pin])
