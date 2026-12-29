@@ -49,6 +49,7 @@ static int acceptance_test(void) {
   return !strcmp(scenario, "acceptance-expiry") ||
          !strcmp(scenario, "issuer-expiry") ||
          !strcmp(scenario, "crl-accept") || !strcmp(scenario, "crl-refresh") ||
+         !strcmp(scenario, "crl-policy-write") ||
          !strcmp(scenario, "crl-rollback") ||
          !strcmp(scenario, "crl-conflict") || !strcmp(scenario, "crl-missing");
 }

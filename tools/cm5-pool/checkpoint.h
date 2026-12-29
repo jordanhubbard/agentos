@@ -41,8 +41,9 @@ const char *worker_start(int state, const char *path, const unsigned char leaf[3
 #define LAUNCH_SCOPE_BYTES 96
 bool launch_scope(unsigned char scope[LAUNCH_SCOPE_BYTES]);
 #endif
-void checkpoint_advance(const struct crl_revision *revision);
-// A failed ownership claim or roster write terminates the whole session.
+// Failure is terminal. The in-memory revision may be ahead of disk.
+bool checkpoint_advance(const struct crl_revision *revision);
+// A failed ownership claim, policy or roster write terminates the session.
 bool checkpoint_enroll(struct member_roster *roster);
 // staged is caller-owned private scratch for count words. Publish only
 // after filling missing ranges and checking the roster again.

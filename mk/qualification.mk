@@ -1289,6 +1289,7 @@ CM5_FLEET_VK += qualification-cm5-fleet-checkpoint-limit
 CM5_FLEET_VK += qualification-cm5-fleet-restore-abort
 CM5_FLEET_VK += qualification-cm5-fleet-job-busy
 CM5_FLEET_VK += qualification-cm5-fleet-roster-collision
+CM5_FLEET_VK += qualification-cm5-fleet-policy-pending qualification-cm5-fleet-policy-rename
 qualification-cm5-fleet-invalid-reply: private CM5_ARM_FLAGS += -DCM5_POOL_TEST -DCM5_DAMAGE
 qualification-cm5-fleet-device-loss: private CM5_ARM_FLAGS += -DCM5_TEST_DEVICE_LOSS
 CM5_CONFIRM_FLEET := qualification-cm5-fleet-confirm qualification-cm5-fleet-confirm-cut
@@ -1432,6 +1433,8 @@ $(CM5_NET_TESTS): build-cm5-network
 				qualification-cm5-fleet-restore-abort) probe=worker_race::restore_abort;; \
 				qualification-cm5-fleet-job-busy) probe=worker_race::job_busy;; \
 				qualification-cm5-fleet-roster-collision) probe=worker_race::roster_collision;; \
+				qualification-cm5-fleet-policy-pending) probe=worker_race::policy_pending;; \
+				qualification-cm5-fleet-policy-rename) probe=worker_race::policy_rename;; \
 				qualification-cm5-fleet-no-icd) probe=worker_race::missing_icd;; \
 				qualification-cm5-fleet-stale) probe=worker_race::stale_policy;; \
 				qualification-cm5-fleet-cpu-limits) probe=worker_race::cpu_limits;; \

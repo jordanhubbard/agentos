@@ -19,6 +19,8 @@ enum Scenario {
     RestoreAbort,
     JobBusy,
     RosterCollision,
+    PolicyPending,
+    PolicyRename,
     Stale,
     CpuLimits,
     VulkanLimits,
@@ -69,6 +71,8 @@ impl Scenario {
                 | Self::RestoreAbort
                 | Self::JobBusy
                 | Self::RosterCollision
+                | Self::PolicyPending
+                | Self::PolicyRename
                 | Self::Stale
                 | Self::Cut
                 | Self::Shader
@@ -654,8 +658,41 @@ fn roster_collision() -> Result<()> {
     exercise(Scenario::RosterCollision)
 }
 
+#[test]
+#[ignore = "requires the mixed guest lab and a conflicting pending policy"]
+fn policy_pending() -> Result<()> {
+    exercise(Scenario::PolicyPending)
+}
+
+#[test]
+#[ignore = "requires the mixed guest lab and an obstructed policy rename"]
+fn policy_rename() -> Result<()> {
+    exercise(Scenario::PolicyRename)
+}
+
+// Verify the complete on-disk record, including the NUL in the C file name.
+fn check_pending(record: &[u8], list: &[u8]) -> Result<()> {
+    let mut revision = 17u64.to_le_bytes().to_vec();
+    revision.extend(Sha256::digest(list));
+    let mut digest = Sha256::new();
+    digest.update(b"crl.v2\0");
+    for i in (0..JOB.len()).step_by(2) {
+        digest.update([u8::from_str_radix(&JOB[i..i + 2], 16)?]);
+    }
+    digest.update(&revision);
+    let mut expected = digest.finalize().to_vec();
+    expected.extend(revision);
+    ensure!(
+        record == expected,
+        "pending policy did not match enrolled job and revision"
+    );
+    Ok(())
+}
+
 fn exercise(scenario: Scenario) -> Result<()> {
-    let enrollment_failure = matches!(scenario, Scenario::JobBusy | Scenario::RosterCollision);
+    let policy_failure = matches!(scenario, Scenario::PolicyPending | Scenario::PolicyRename);
+    let enrollment_failure =
+        policy_failure || matches!(scenario, Scenario::JobBusy | Scenario::RosterCollision);
     let corrupt = scenario == Scenario::RestoreAbort;
     let limited = scenario == Scenario::CheckpointLimit;
     let loss = scenario == Scenario::DeviceLoss;
@@ -811,14 +848,23 @@ fn exercise(scenario: Scenario) -> Result<()> {
     let addr = port(&run)?;
     let damaged = run.dir.join("checkpoint/map-2-offset-0.tile");
     let roster = run.dir.join("checkpoint/members.quorum.v3");
-    if scenario == Scenario::RosterCollision {
+    let policy = run.dir.join("policy");
+    let pending = policy.join("crl.pending");
+    let revision = policy.join("crl.v2");
+    if scenario == Scenario::PolicyRename {
+        fs::create_dir(&revision)?;
+    }
+    if matches!(
+        scenario,
+        Scenario::RosterCollision | Scenario::PolicyPending
+    ) {
         use std::io::Write;
         use std::os::unix::fs::OpenOptionsExt;
         let mut file = fs::OpenOptions::new()
             .write(true)
             .create_new(true)
             .mode(0o600)
-            .open(&roster)?;
+            .open(if policy_failure { &pending } else { &roster })?;
         file.write_all(b"reserved")?;
         file.sync_all()?;
     }
@@ -1387,7 +1433,22 @@ fn exercise(scenario: Scenario) -> Result<()> {
     let text = log(&run, "coordinator")?;
     if enrollment_failure {
         let entries = fs::read_dir(run.dir.join("checkpoint"))?.count();
-        let reason = if scenario == Scenario::RosterCollision {
+        let reason = if policy_failure {
+            ensure!(entries == 0);
+            let error = if scenario == Scenario::PolicyPending {
+                ensure!(fs::read(&pending)? == b"reserved" && fs::read_dir(&policy)?.count() == 1);
+                libc::EEXIST
+            } else {
+                ensure!(
+                    revision.symlink_metadata()?.is_dir()
+                        && fs::read_dir(&revision)?.next().is_none()
+                        && fs::read_dir(&policy)?.count() == 2
+                );
+                check_pending(&fs::read(&pending)?, &fs::read(keys.join("current.der"))?)?;
+                libc::EISDIR
+            };
+            format!("checkpoint rejected policy write errno {error}")
+        } else if scenario == Scenario::RosterCollision {
             ensure!(entries == 1 && fs::read(roster)? == b"reserved");
             format!("checkpoint rejected roster write errno {}", libc::EEXIST)
         } else {
