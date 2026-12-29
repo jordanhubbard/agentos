@@ -1,0 +1,2059 @@
+{
+  "boots": [
+    {
+      "boot": 1,
+      "log_sha256": "c12275fc4985d0bbd154abe9fbad31e4f43c3c6f22ac6de1f7f0cc370329b458",
+      "tails": {
+        "plain_batch": {
+          "generations": [
+            6,
+            18
+          ],
+          "threshold": 12443844
+        },
+        "plain_combined": {
+          "generations": [
+            6,
+            18
+          ],
+          "threshold": 12507337
+        },
+        "plain_direct": {
+          "generations": [
+            1,
+            54
+          ],
+          "threshold": 2790799
+        },
+        "traced_batch": {
+          "generations": [
+            9,
+            51
+          ],
+          "threshold": 15494686
+        },
+        "traced_combined": {
+          "generations": [
+            9,
+            51
+          ],
+          "threshold": 15531090
+        },
+        "traced_direct": {
+          "generations": [
+            1,
+            49
+          ],
+          "threshold": 2884016
+        }
+      }
+    },
+    {
+      "boot": 2,
+      "log_sha256": "290408127ac4d3bb86a50ae877ec74323bfc3e6e5f856ea62443b20a1e4d131d",
+      "tails": {
+        "plain_batch": {
+          "generations": [
+            25,
+            65
+          ],
+          "threshold": 3039090
+        },
+        "plain_combined": {
+          "generations": [
+            25,
+            65
+          ],
+          "threshold": 3040865
+        },
+        "plain_direct": {
+          "generations": [
+            41,
+            51
+          ],
+          "threshold": 151327
+        },
+        "traced_batch": {
+          "generations": [
+            22,
+            28
+          ],
+          "threshold": 3041790
+        },
+        "traced_combined": {
+          "generations": [
+            22,
+            28
+          ],
+          "threshold": 3043771
+        },
+        "traced_direct": {
+          "generations": [
+            31,
+            78
+          ],
+          "threshold": 182772
+        }
+      }
+    },
+    {
+      "boot": 3,
+      "log_sha256": "c921f7c367419379d765451774e4e0abc6e0f425b799789fd8290a34ebf1b858",
+      "tails": {
+        "plain_batch": {
+          "generations": [
+            1,
+            2
+          ],
+          "threshold": 3042047
+        },
+        "plain_combined": {
+          "generations": [
+            2,
+            89
+          ],
+          "threshold": 3061460
+        },
+        "plain_direct": {
+          "generations": [
+            80,
+            89
+          ],
+          "threshold": 286884
+        },
+        "traced_batch": {
+          "generations": [
+            68,
+            76
+          ],
+          "threshold": 3027006
+        },
+        "traced_combined": {
+          "generations": [
+            64,
+            68
+          ],
+          "threshold": 3124931
+        },
+        "traced_direct": {
+          "generations": [
+            68,
+            72
+          ],
+          "threshold": 231432
+        }
+      }
+    },
+    {
+      "boot": 4,
+      "log_sha256": "77df87a59801082fdad7b7e901ca69c7080e152ea2a48d10e839d27bf3ee3daa",
+      "tails": {
+        "plain_batch": {
+          "generations": [
+            58,
+            86
+          ],
+          "threshold": 3022861
+        },
+        "plain_combined": {
+          "generations": [
+            58,
+            86
+          ],
+          "threshold": 3026805
+        },
+        "plain_direct": {
+          "generations": [
+            54,
+            72
+          ],
+          "threshold": 73270
+        },
+        "traced_batch": {
+          "generations": [
+            65,
+            94
+          ],
+          "threshold": 3087669
+        },
+        "traced_combined": {
+          "generations": [
+            65,
+            94
+          ],
+          "threshold": 3090881
+        },
+        "traced_direct": {
+          "generations": [
+            4,
+            59
+          ],
+          "threshold": 2668251
+        }
+      }
+    },
+    {
+      "boot": 5,
+      "log_sha256": "40f713edc1d264512306dc67ec3a594302f219617d5f7907ac633278ab51551e",
+      "tails": {
+        "plain_batch": {
+          "generations": [
+            1,
+            87
+          ],
+          "threshold": 3029772
+        },
+        "plain_combined": {
+          "generations": [
+            1,
+            87
+          ],
+          "threshold": 3050986
+        },
+        "plain_direct": {
+          "generations": [
+            2,
+            55
+          ],
+          "threshold": 855412
+        },
+        "traced_batch": {
+          "generations": [
+            3,
+            59
+          ],
+          "threshold": 2994532
+        },
+        "traced_combined": {
+          "generations": [
+            60,
+            70
+          ],
+          "threshold": 4681266
+        },
+        "traced_direct": {
+          "generations": [
+            60,
+            70
+          ],
+          "threshold": 2040028
+        }
+      }
+    },
+    {
+      "boot": 6,
+      "log_sha256": "d97b8db39eda3e5db9b0b68ea217d3dda547915399e7d85444d84c1ff896ce19",
+      "tails": {
+        "plain_batch": {
+          "generations": [
+            1,
+            63
+          ],
+          "threshold": 3034460
+        },
+        "plain_combined": {
+          "generations": [
+            59,
+            63
+          ],
+          "threshold": 3278245
+        },
+        "plain_direct": {
+          "generations": [
+            3,
+            59
+          ],
+          "threshold": 2268324
+        },
+        "traced_batch": {
+          "generations": [
+            8,
+            62
+          ],
+          "threshold": 3085422
+        },
+        "traced_combined": {
+          "generations": [
+            46,
+            62
+          ],
+          "threshold": 3109103
+        },
+        "traced_direct": {
+          "generations": [
+            5,
+            46
+          ],
+          "threshold": 2172835
+        }
+      }
+    },
+    {
+      "boot": 7,
+      "log_sha256": "f8177030de93ef4e5e8dafcf0042bfc9e4bf2ee5add6115237e247e0318186ce",
+      "tails": {
+        "plain_batch": {
+          "generations": [
+            60,
+            62
+          ],
+          "threshold": 3025101
+        },
+        "plain_combined": {
+          "generations": [
+            60,
+            75
+          ],
+          "threshold": 3072895
+        },
+        "plain_direct": {
+          "generations": [
+            75,
+            95
+          ],
+          "threshold": 1151642
+        },
+        "traced_batch": {
+          "generations": [
+            30,
+            57
+          ],
+          "threshold": 3381620
+        },
+        "traced_combined": {
+          "generations": [
+            14,
+            30
+          ],
+          "threshold": 5112973
+        },
+        "traced_direct": {
+          "generations": [
+            14,
+            82
+          ],
+          "threshold": 1137175
+        }
+      }
+    },
+    {
+      "boot": 8,
+      "log_sha256": "d7e9f93a19fab17527491e90b156a60b36910c68cdcf3afb92af7d6e84974956",
+      "tails": {
+        "plain_batch": {
+          "generations": [
+            2,
+            12
+          ],
+          "threshold": 3059731
+        },
+        "plain_combined": {
+          "generations": [
+            2,
+            12
+          ],
+          "threshold": 3065384
+        },
+        "plain_direct": {
+          "generations": [
+            52,
+            71
+          ],
+          "threshold": 40959
+        },
+        "traced_batch": {
+          "generations": [
+            1,
+            17
+          ],
+          "threshold": 3042163
+        },
+        "traced_combined": {
+          "generations": [
+            1,
+            92
+          ],
+          "threshold": 3102033
+        },
+        "traced_direct": {
+          "generations": [
+            44,
+            92
+          ],
+          "threshold": 21151
+        }
+      }
+    },
+    {
+      "boot": 9,
+      "log_sha256": "ea0c99ac6c79875832558a4bd11a29b612523b32f34678390096b0fddd7f3027",
+      "tails": {
+        "plain_batch": {
+          "generations": [
+            39,
+            96
+          ],
+          "threshold": 3050696
+        },
+        "plain_combined": {
+          "generations": [
+            39,
+            96
+          ],
+          "threshold": 3055578
+        },
+        "plain_direct": {
+          "generations": [
+            6,
+            64
+          ],
+          "threshold": 187158
+        },
+        "traced_batch": {
+          "generations": [
+            40,
+            65
+          ],
+          "threshold": 3143750
+        },
+        "traced_combined": {
+          "generations": [
+            40,
+            65
+          ],
+          "threshold": 3145677
+        },
+        "traced_direct": {
+          "generations": [
+            44,
+            84
+          ],
+          "threshold": 81880
+        }
+      }
+    },
+    {
+      "boot": 10,
+      "log_sha256": "9f77bf4011b5594b5216c165826e5b49abe74603c15da44d8e45cb15a4be6ae2",
+      "tails": {
+        "plain_batch": {
+          "generations": [
+            2,
+            43
+          ],
+          "threshold": 3173773
+        },
+        "plain_combined": {
+          "generations": [
+            2,
+            43
+          ],
+          "threshold": 3182339
+        },
+        "plain_direct": {
+          "generations": [
+            34,
+            37
+          ],
+          "threshold": 63547
+        },
+        "traced_batch": {
+          "generations": [
+            23,
+            80
+          ],
+          "threshold": 3265505
+        },
+        "traced_combined": {
+          "generations": [
+            64,
+            80
+          ],
+          "threshold": 4046325
+        },
+        "traced_direct": {
+          "generations": [
+            64,
+            74
+          ],
+          "threshold": 972918
+        }
+      }
+    },
+    {
+      "boot": 11,
+      "log_sha256": "dac66ec51a98a9bfc552df66f62a83e0b67e3bd52cd32e4492e50f334c89effc",
+      "tails": {
+        "plain_batch": {
+          "generations": [
+            5,
+            6
+          ],
+          "threshold": 3188543
+        },
+        "plain_combined": {
+          "generations": [
+            5,
+            6
+          ],
+          "threshold": 3192008
+        },
+        "plain_direct": {
+          "generations": [
+            48,
+            79
+          ],
+          "threshold": 2435251
+        },
+        "traced_batch": {
+          "generations": [
+            6,
+            100
+          ],
+          "threshold": 3179572
+        },
+        "traced_combined": {
+          "generations": [
+            6,
+            100
+          ],
+          "threshold": 3181572
+        },
+        "traced_direct": {
+          "generations": [
+            68,
+            73
+          ],
+          "threshold": 220301
+        }
+      }
+    },
+    {
+      "boot": 12,
+      "log_sha256": "cddb2f62c6f8affcd003e2b0d032910409a8517723c6538e6f693d6dfee27d5f",
+      "tails": {
+        "plain_batch": {
+          "generations": [
+            35,
+            46
+          ],
+          "threshold": 3077733
+        },
+        "plain_combined": {
+          "generations": [
+            35,
+            43
+          ],
+          "threshold": 3162694
+        },
+        "plain_direct": {
+          "generations": [
+            42,
+            43
+          ],
+          "threshold": 59236
+        },
+        "traced_batch": {
+          "generations": [
+            17,
+            38
+          ],
+          "threshold": 6156603
+        },
+        "traced_combined": {
+          "generations": [
+            17,
+            38
+          ],
+          "threshold": 6160526
+        },
+        "traced_direct": {
+          "generations": [
+            72,
+            100
+          ],
+          "threshold": 138824
+        }
+      }
+    },
+    {
+      "boot": 13,
+      "log_sha256": "469e03eb1a895b8fd12577e23ce73d6b4b5241e5f143df9463c932417facf269",
+      "tails": {
+        "plain_batch": {
+          "generations": [
+            3,
+            67
+          ],
+          "threshold": 3106865
+        },
+        "plain_combined": {
+          "generations": [
+            3,
+            67
+          ],
+          "threshold": 3108780
+        },
+        "plain_direct": {
+          "generations": [
+            14,
+            58
+          ],
+          "threshold": 2413267
+        },
+        "traced_batch": {
+          "generations": [
+            26,
+            76
+          ],
+          "threshold": 3808530
+        },
+        "traced_combined": {
+          "generations": [
+            1,
+            26
+          ],
+          "threshold": 6182023
+        },
+        "traced_direct": {
+          "generations": [
+            1,
+            59
+          ],
+          "threshold": 2422572
+        }
+      }
+    },
+    {
+      "boot": 14,
+      "log_sha256": "af90753eae0ce4cc012023b43bf67352959f241864826cdc4ce774a877b3a869",
+      "tails": {
+        "plain_batch": {
+          "generations": [
+            29,
+            62
+          ],
+          "threshold": 5596498
+        },
+        "plain_combined": {
+          "generations": [
+            29,
+            62
+          ],
+          "threshold": 5598337
+        },
+        "plain_direct": {
+          "generations": [
+            7,
+            99
+          ],
+          "threshold": 72646
+        },
+        "traced_batch": {
+          "generations": [
+            9,
+            95
+          ],
+          "threshold": 3152826
+        },
+        "traced_combined": {
+          "generations": [
+            18,
+            56
+          ],
+          "threshold": 3338489
+        },
+        "traced_direct": {
+          "generations": [
+            18,
+            56
+          ],
+          "threshold": 230559
+        }
+      }
+    },
+    {
+      "boot": 15,
+      "log_sha256": "2767d9d1c2984016fb519a6c9af25d341a3dbb52b77a6944dc322143342bd258",
+      "tails": {
+        "plain_batch": {
+          "generations": [
+            87,
+            97
+          ],
+          "threshold": 12459585
+        },
+        "plain_combined": {
+          "generations": [
+            87,
+            97
+          ],
+          "threshold": 12469322
+        },
+        "plain_direct": {
+          "generations": [
+            79,
+            98
+          ],
+          "threshold": 80212
+        },
+        "traced_batch": {
+          "generations": [
+            86,
+            92
+          ],
+          "threshold": 9576596
+        },
+        "traced_combined": {
+          "generations": [
+            87,
+            92
+          ],
+          "threshold": 9588871
+        },
+        "traced_direct": {
+          "generations": [
+            32,
+            95
+          ],
+          "threshold": 205977
+        }
+      }
+    },
+    {
+      "boot": 16,
+      "log_sha256": "4fd167f020b6d8f8bad294e460de9885f4f9e1a3c39e25d84620e72a8e8ae493",
+      "tails": {
+        "plain_batch": {
+          "generations": [
+            19,
+            20
+          ],
+          "threshold": 15775651
+        },
+        "plain_combined": {
+          "generations": [
+            19,
+            20
+          ],
+          "threshold": 17413120
+        },
+        "plain_direct": {
+          "generations": [
+            20,
+            62
+          ],
+          "threshold": 1637469
+        },
+        "traced_batch": {
+          "generations": [
+            25,
+            40
+          ],
+          "threshold": 17083786
+        },
+        "traced_combined": {
+          "generations": [
+            25,
+            40
+          ],
+          "threshold": 17095089
+        },
+        "traced_direct": {
+          "generations": [
+            38,
+            39
+          ],
+          "threshold": 93619
+        }
+      }
+    },
+    {
+      "boot": 17,
+      "log_sha256": "8a0e091e3e6efe813de25bf68240d491b038e3c08ffea989d5ae2e80491291b9",
+      "tails": {
+        "plain_batch": {
+          "generations": [
+            32,
+            36
+          ],
+          "threshold": 9365185
+        },
+        "plain_combined": {
+          "generations": [
+            32,
+            36
+          ],
+          "threshold": 9372054
+        },
+        "plain_direct": {
+          "generations": [
+            29,
+            30
+          ],
+          "threshold": 232710
+        },
+        "traced_batch": {
+          "generations": [
+            39,
+            45
+          ],
+          "threshold": 12358499
+        },
+        "traced_combined": {
+          "generations": [
+            39,
+            45
+          ],
+          "threshold": 12370737
+        },
+        "traced_direct": {
+          "generations": [
+            6,
+            45
+          ],
+          "threshold": 87384
+        }
+      }
+    },
+    {
+      "boot": 18,
+      "log_sha256": "dda469173b74d0e9b6e5b49b3d1ee38e89ba216d46f4e261e16887deaea86f79",
+      "tails": {
+        "plain_batch": {
+          "generations": [
+            2,
+            31
+          ],
+          "threshold": 3100736
+        },
+        "plain_combined": {
+          "generations": [
+            2,
+            31
+          ],
+          "threshold": 3104247
+        },
+        "plain_direct": {
+          "generations": [
+            62,
+            91
+          ],
+          "threshold": 92721
+        },
+        "traced_batch": {
+          "generations": [
+            53,
+            54
+          ],
+          "threshold": 6095221
+        },
+        "traced_combined": {
+          "generations": [
+            53,
+            54
+          ],
+          "threshold": 6103900
+        },
+        "traced_direct": {
+          "generations": [
+            14,
+            47
+          ],
+          "threshold": 1546365
+        }
+      }
+    },
+    {
+      "boot": 19,
+      "log_sha256": "887bd83c01621ee26743e84c9f866c9c473d7f9ecf445dac3b6762ab308bd004",
+      "tails": {
+        "plain_batch": {
+          "generations": [
+            84,
+            89
+          ],
+          "threshold": 9293375
+        },
+        "plain_combined": {
+          "generations": [
+            84,
+            89
+          ],
+          "threshold": 9296661
+        },
+        "plain_direct": {
+          "generations": [
+            20,
+            23
+          ],
+          "threshold": 2750637
+        },
+        "traced_batch": {
+          "generations": [
+            10,
+            32
+          ],
+          "threshold": 12603418
+        },
+        "traced_combined": {
+          "generations": [
+            10,
+            32
+          ],
+          "threshold": 12607240
+        },
+        "traced_direct": {
+          "generations": [
+            11,
+            76
+          ],
+          "threshold": 2540489
+        }
+      }
+    },
+    {
+      "boot": 20,
+      "log_sha256": "21b50ee7f3b7cc99bb2cae72cc8766f762c202a6666f95aa62d44c67a54769fa",
+      "tails": {
+        "plain_batch": {
+          "generations": [
+            28,
+            72
+          ],
+          "threshold": 5996505
+        },
+        "plain_combined": {
+          "generations": [
+            28,
+            72
+          ],
+          "threshold": 6000466
+        },
+        "plain_direct": {
+          "generations": [
+            8,
+            13
+          ],
+          "threshold": 2724955
+        },
+        "traced_batch": {
+          "generations": [
+            24,
+            73
+          ],
+          "threshold": 6222721
+        },
+        "traced_combined": {
+          "generations": [
+            24,
+            73
+          ],
+          "threshold": 6224690
+        },
+        "traced_direct": {
+          "generations": [
+            1,
+            72
+          ],
+          "threshold": 2045957
+        }
+      }
+    },
+    {
+      "boot": 21,
+      "log_sha256": "409b0b0e159f42c0ad93bc2df9133565366671f3aecb7fbb1869a397a0ff4a0b",
+      "tails": {
+        "plain_batch": {
+          "generations": [
+            8,
+            88
+          ],
+          "threshold": 15385082
+        },
+        "plain_combined": {
+          "generations": [
+            8,
+            88
+          ],
+          "threshold": 15387674
+        },
+        "plain_direct": {
+          "generations": [
+            17,
+            62
+          ],
+          "threshold": 2917643
+        },
+        "traced_batch": {
+          "generations": [
+            44,
+            60
+          ],
+          "threshold": 18801275
+        },
+        "traced_combined": {
+          "generations": [
+            44,
+            60
+          ],
+          "threshold": 18805648
+        },
+        "traced_direct": {
+          "generations": [
+            18,
+            76
+          ],
+          "threshold": 2891917
+        }
+      }
+    },
+    {
+      "boot": 22,
+      "log_sha256": "02f5cbd727c17ec7631500d3d4e305a7a04e54ec0e4c09eaf88d490219bd94e7",
+      "tails": {
+        "plain_batch": {
+          "generations": [
+            11,
+            55
+          ],
+          "threshold": 12699033
+        },
+        "plain_combined": {
+          "generations": [
+            11,
+            55
+          ],
+          "threshold": 12719428
+        },
+        "plain_direct": {
+          "generations": [
+            3,
+            83
+          ],
+          "threshold": 2952876
+        },
+        "traced_batch": {
+          "generations": [
+            56,
+            74
+          ],
+          "threshold": 18641413
+        },
+        "traced_combined": {
+          "generations": [
+            56,
+            74
+          ],
+          "threshold": 18644541
+        },
+        "traced_direct": {
+          "generations": [
+            1,
+            82
+          ],
+          "threshold": 3005767
+        }
+      }
+    },
+    {
+      "boot": 23,
+      "log_sha256": "cd00b7ed77056cc2320c39b3c56f52b1ce6892e825ee96a2537555fbe4ac4af0",
+      "tails": {
+        "plain_batch": {
+          "generations": [
+            4,
+            99
+          ],
+          "threshold": 9282415
+        },
+        "plain_combined": {
+          "generations": [
+            4,
+            99
+          ],
+          "threshold": 9285470
+        },
+        "plain_direct": {
+          "generations": [
+            26,
+            78
+          ],
+          "threshold": 200290
+        },
+        "traced_batch": {
+          "generations": [
+            77,
+            100
+          ],
+          "threshold": 3422995
+        },
+        "traced_combined": {
+          "generations": [
+            1,
+            100
+          ],
+          "threshold": 3445243
+        },
+        "traced_direct": {
+          "generations": [
+            1,
+            16
+          ],
+          "threshold": 2550732
+        }
+      }
+    },
+    {
+      "boot": 24,
+      "log_sha256": "6fee3bfecf747cd151c6816b070e16dce17fec0bd0557b46d8e8c1bc1606626d",
+      "tails": {
+        "plain_batch": {
+          "generations": [
+            3,
+            15
+          ],
+          "threshold": 9429475
+        },
+        "plain_combined": {
+          "generations": [
+            3,
+            15
+          ],
+          "threshold": 9431267
+        },
+        "plain_direct": {
+          "generations": [
+            1,
+            10
+          ],
+          "threshold": 2949131
+        },
+        "traced_batch": {
+          "generations": [
+            5,
+            10
+          ],
+          "threshold": 12592258
+        },
+        "traced_combined": {
+          "generations": [
+            5,
+            10
+          ],
+          "threshold": 15607087
+        },
+        "traced_direct": {
+          "generations": [
+            5,
+            66
+          ],
+          "threshold": 2747067
+        }
+      }
+    },
+    {
+      "boot": 25,
+      "log_sha256": "23b7fe9c2a2dc5d4b245673e5c9ecacaf30b201193772175e3f5748e99784da7",
+      "tails": {
+        "plain_batch": {
+          "generations": [
+            91,
+            92
+          ],
+          "threshold": 15683984
+        },
+        "plain_combined": {
+          "generations": [
+            91,
+            92
+          ],
+          "threshold": 15691346
+        },
+        "plain_direct": {
+          "generations": [
+            34,
+            68
+          ],
+          "threshold": 271690
+        },
+        "traced_batch": {
+          "generations": [
+            40,
+            84
+          ],
+          "threshold": 16035828
+        },
+        "traced_combined": {
+          "generations": [
+            40,
+            84
+          ],
+          "threshold": 16039716
+        },
+        "traced_direct": {
+          "generations": [
+            59,
+            62
+          ],
+          "threshold": 2795968
+        }
+      }
+    },
+    {
+      "boot": 26,
+      "log_sha256": "66f3d3299fa934a45e2cd2ef9cb36a01490de401c524c915e3e271480a76cb9f",
+      "tails": {
+        "plain_batch": {
+          "generations": [
+            37,
+            89
+          ],
+          "threshold": 15734647
+        },
+        "plain_combined": {
+          "generations": [
+            37,
+            89
+          ],
+          "threshold": 15738018
+        },
+        "plain_direct": {
+          "generations": [
+            3,
+            17
+          ],
+          "threshold": 2813438
+        },
+        "traced_batch": {
+          "generations": [
+            27,
+            52
+          ],
+          "threshold": 18554173
+        },
+        "traced_combined": {
+          "generations": [
+            27,
+            52
+          ],
+          "threshold": 18565354
+        },
+        "traced_direct": {
+          "generations": [
+            12,
+            44
+          ],
+          "threshold": 2919589
+        }
+      }
+    },
+    {
+      "boot": 27,
+      "log_sha256": "387a417201eaec3016b41f22582c1f4c7903c547fbc342c54a091bc7eb6ee203",
+      "tails": {
+        "plain_batch": {
+          "generations": [
+            23,
+            88
+          ],
+          "threshold": 15706189
+        },
+        "plain_combined": {
+          "generations": [
+            23,
+            88
+          ],
+          "threshold": 15737702
+        },
+        "plain_direct": {
+          "generations": [
+            10,
+            99
+          ],
+          "threshold": 2895169
+        },
+        "traced_batch": {
+          "generations": [
+            27,
+            93
+          ],
+          "threshold": 12651857
+        },
+        "traced_combined": {
+          "generations": [
+            27,
+            93
+          ],
+          "threshold": 12670325
+        },
+        "traced_direct": {
+          "generations": [
+            15,
+            51
+          ],
+          "threshold": 2896907
+        }
+      }
+    },
+    {
+      "boot": 28,
+      "log_sha256": "8de373173a6090bf3f40295e068ad6a9344095f16a1000d7156262ab47ab2663",
+      "tails": {
+        "plain_batch": {
+          "generations": [
+            15,
+            93
+          ],
+          "threshold": 15502370
+        },
+        "plain_combined": {
+          "generations": [
+            27,
+            93
+          ],
+          "threshold": 15621481
+        },
+        "plain_direct": {
+          "generations": [
+            38,
+            49
+          ],
+          "threshold": 2997080
+        },
+        "traced_batch": {
+          "generations": [
+            1,
+            86
+          ],
+          "threshold": 15520692
+        },
+        "traced_combined": {
+          "generations": [
+            1,
+            79
+          ],
+          "threshold": 15653833
+        },
+        "traced_direct": {
+          "generations": [
+            58,
+            79
+          ],
+          "threshold": 2652107
+        }
+      }
+    },
+    {
+      "boot": 29,
+      "log_sha256": "7d4dc1a7f0d05b331453e5c6ca003e1837d989e35a624a1d260c11f1cbec3517",
+      "tails": {
+        "plain_batch": {
+          "generations": [
+            3,
+            42
+          ],
+          "threshold": 17208655
+        },
+        "plain_combined": {
+          "generations": [
+            3,
+            42
+          ],
+          "threshold": 17219171
+        },
+        "plain_direct": {
+          "generations": [
+            10,
+            80
+          ],
+          "threshold": 2862039
+        },
+        "traced_batch": {
+          "generations": [
+            36,
+            99
+          ],
+          "threshold": 16389376
+        },
+        "traced_combined": {
+          "generations": [
+            36,
+            99
+          ],
+          "threshold": 16392339
+        },
+        "traced_direct": {
+          "generations": [
+            12,
+            51
+          ],
+          "threshold": 2921362
+        }
+      }
+    },
+    {
+      "boot": 30,
+      "log_sha256": "900d5d628b76754558af2c8454be3b4985bba96b3c93d928b83fce65389f8948",
+      "tails": {
+        "plain_batch": {
+          "generations": [
+            19,
+            35
+          ],
+          "threshold": 15280109
+        },
+        "plain_combined": {
+          "generations": [
+            19,
+            35
+          ],
+          "threshold": 15288815
+        },
+        "plain_direct": {
+          "generations": [
+            71,
+            81
+          ],
+          "threshold": 2954555
+        },
+        "traced_batch": {
+          "generations": [
+            56,
+            67
+          ],
+          "threshold": 15496547
+        },
+        "traced_combined": {
+          "generations": [
+            56,
+            67
+          ],
+          "threshold": 15546653
+        },
+        "traced_direct": {
+          "generations": [
+            67,
+            95
+          ],
+          "threshold": 50106
+        }
+      }
+    }
+  ],
+  "counts_by_generation": {
+    "plain_batch": [
+      3,
+      4,
+      3,
+      1,
+      1,
+      2,
+      0,
+      1,
+      0,
+      0,
+      1,
+      1,
+      0,
+      0,
+      2,
+      0,
+      0,
+      1,
+      2,
+      1,
+      0,
+      0,
+      1,
+      0,
+      1,
+      0,
+      0,
+      1,
+      1,
+      0,
+      1,
+      1,
+      0,
+      0,
+      2,
+      1,
+      1,
+      0,
+      1,
+      0,
+      0,
+      1,
+      1,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      1,
+      0,
+      1,
+      0,
+      2,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      1,
+      2,
+      2,
+      2,
+      0,
+      1,
+      1,
+      1,
+      0,
+      0,
+      1,
+      1,
+      0,
+      1,
+      0
+    ],
+    "plain_combined": [
+      1,
+      4,
+      3,
+      1,
+      1,
+      2,
+      0,
+      1,
+      0,
+      0,
+      1,
+      1,
+      0,
+      0,
+      1,
+      0,
+      0,
+      1,
+      2,
+      1,
+      0,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      1,
+      1,
+      0,
+      1,
+      1,
+      0,
+      0,
+      2,
+      1,
+      1,
+      0,
+      1,
+      0,
+      0,
+      1,
+      2,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      1,
+      1,
+      1,
+      0,
+      1,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      1,
+      2,
+      2,
+      3,
+      0,
+      1,
+      1,
+      1,
+      0,
+      0,
+      1,
+      1,
+      0,
+      1,
+      0
+    ],
+    "plain_direct": [
+      2,
+      1,
+      3,
+      0,
+      0,
+      1,
+      1,
+      1,
+      0,
+      3,
+      0,
+      0,
+      1,
+      1,
+      0,
+      0,
+      2,
+      0,
+      0,
+      2,
+      0,
+      0,
+      1,
+      0,
+      0,
+      1,
+      0,
+      0,
+      1,
+      1,
+      0,
+      0,
+      0,
+      2,
+      0,
+      0,
+      1,
+      1,
+      0,
+      0,
+      1,
+      1,
+      1,
+      0,
+      0,
+      0,
+      0,
+      1,
+      1,
+      0,
+      1,
+      1,
+      0,
+      2,
+      1,
+      0,
+      0,
+      1,
+      1,
+      0,
+      0,
+      3,
+      0,
+      1,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      2,
+      1,
+      0,
+      0,
+      1,
+      0,
+      0,
+      1,
+      2,
+      2,
+      1,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      1,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      1,
+      2,
+      0
+    ],
+    "traced_batch": [
+      2,
+      0,
+      1,
+      0,
+      1,
+      1,
+      0,
+      1,
+      2,
+      2,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      2,
+      0,
+      0,
+      0,
+      0,
+      1,
+      1,
+      1,
+      1,
+      1,
+      2,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      0,
+      0,
+      1,
+      0,
+      1,
+      1,
+      3,
+      0,
+      0,
+      0,
+      1,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      1,
+      1,
+      1,
+      0,
+      2,
+      1,
+      0,
+      1,
+      1,
+      0,
+      1,
+      0,
+      0,
+      2,
+      0,
+      1,
+      1,
+      0,
+      0,
+      0,
+      0,
+      1,
+      1,
+      0,
+      2,
+      1,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      1,
+      0,
+      2,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      1,
+      1,
+      1,
+      0,
+      0,
+      0,
+      1,
+      2
+    ],
+    "traced_combined": [
+      4,
+      0,
+      0,
+      0,
+      1,
+      1,
+      0,
+      0,
+      1,
+      2,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      1,
+      1,
+      0,
+      0,
+      0,
+      1,
+      0,
+      1,
+      1,
+      1,
+      2,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      0,
+      0,
+      1,
+      0,
+      1,
+      1,
+      3,
+      0,
+      0,
+      0,
+      1,
+      1,
+      1,
+      0,
+      0,
+      0,
+      0,
+      1,
+      1,
+      1,
+      1,
+      0,
+      3,
+      0,
+      0,
+      0,
+      2,
+      0,
+      1,
+      0,
+      2,
+      2,
+      0,
+      1,
+      1,
+      0,
+      1,
+      0,
+      0,
+      1,
+      1,
+      0,
+      0,
+      0,
+      0,
+      1,
+      1,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      2,
+      1,
+      1,
+      0,
+      0,
+      0,
+      0,
+      1,
+      2
+    ],
+    "traced_direct": [
+      5,
+      0,
+      0,
+      1,
+      2,
+      1,
+      0,
+      0,
+      0,
+      0,
+      1,
+      2,
+      0,
+      2,
+      1,
+      1,
+      0,
+      2,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      1,
+      0,
+      0,
+      0,
+      0,
+      3,
+      1,
+      1,
+      1,
+      0,
+      1,
+      0,
+      2,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      1,
+      3,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      1,
+      2,
+      0,
+      1,
+      0,
+      3,
+      1,
+      1,
+      0,
+      2,
+      0,
+      1,
+      1,
+      0,
+      0,
+      2,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      2,
+      0,
+      0,
+      0,
+      0,
+      1
+    ]
+  },
+  "sampled": 30
+}

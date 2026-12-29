@@ -1308,18 +1308,20 @@ pub(super) fn test(run: &Run) -> Result<Value> {
         );
         bounds::require_complete(&launches)?;
     }
+    // Missing authority or pressure evidence invalidates a cost comparison.
+    // Keep the timing reports for diagnosis, but surface this failure first.
+    ensure!(
+        authority
+            .iter()
+            .all(|row| row["verified"] == true && row["pressure"] == true),
+        "unverified child authority or pressure, see authority.json"
+    );
     ensure!(
         pass(primary) == BOOTS
             && pass("batch") == BOOTS
             && (!paired || pass("combined") == BOOTS)
             && (profile != Profile::Adjacent || windows == BOOTS),
         "M3 cost exceeded, see timings.json"
-    );
-    ensure!(
-        authority
-            .iter()
-            .all(|row| row["verified"] == true && row["pressure"] == true),
-        "unverified child authority or pressure, see authority.json"
     );
     Ok(summary)
 }
