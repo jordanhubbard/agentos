@@ -13,6 +13,7 @@ enum Scenario {
     Confirm,
     ConfirmCut,
     MissingIcd,
+    DeviceLoss,
     Stale,
     CpuLimits,
     VulkanLimits,
@@ -57,6 +58,7 @@ impl Scenario {
                 | Self::ConfirmCut
                 | Self::VulkanLimits
                 | Self::MissingIcd
+                | Self::DeviceLoss
                 | Self::Stale
                 | Self::Cut
                 | Self::Shader
@@ -594,7 +596,14 @@ fn minority_timeout_evidence() {
     assert!(!minority_timeout("quorum client timed out"));
 }
 
+#[test]
+#[ignore = "requires the mixed guest lab with post-admission device loss"]
+fn device_loss() -> Result<()> {
+    exercise(Scenario::DeviceLoss)
+}
+
 fn exercise(scenario: Scenario) -> Result<()> {
+    let loss = scenario == Scenario::DeviceLoss;
     let fleet = scenario != Scenario::Race;
     let vulkan = scenario.vulkan();
     let cpu_cut = scenario == Scenario::CpuCut;
@@ -825,7 +834,7 @@ fn exercise(scenario: Scenario) -> Result<()> {
     for peer in &mut peers {
         peer.finish(10)?;
     }
-    if denied || cpu_cut || limits {
+    if denied || cpu_cut || limits || loss {
         ensure!(owner.finish_status(10)?.code() == Some(2));
     } else if confirm && cut {
         ensure!(owner.finish_status(10)?.code() == Some(3));
@@ -910,7 +919,49 @@ fn exercise(scenario: Scenario) -> Result<()> {
                 }
             }
         }
-        if limits {
+        if loss {
+            ensure!(
+                contacted
+                    && text
+                        .lines()
+                        .filter(|l| l.starts_with("CM5_EXIT"))
+                        .eq(["CM5_EXIT 2"])
+                    && text
+                        .lines()
+                        .filter(|l| l.starts_with("CM5_POLICY"))
+                        .eq((1..=2).map(|m| format!("CM5_POLICY applied {m} 17 {slot}"))),
+                "{label}: {text}"
+            );
+            if slot == 2 {
+                ensure!(
+                    text.lines()
+                        .filter(|l| l.starts_with("slot 2 ")
+                            || l.starts_with("compute rejected")
+                            || l.starts_with("worker 2 ")
+                            || l.starts_with("CM5_DISPATCH"))
+                        .map(
+                            |l| if l.starts_with("compute rejected (vkCreateInstance(") {
+                                "instance failed"
+                            } else {
+                                l
+                            }
+                        )
+                        .eq([
+                            "slot 2 disabled ICD for offset 16384",
+                            "instance failed",
+                            "slot 2 restored ICD before refusal",
+                            "worker 2 retired after rejection map 2 offset 16384"
+                        ]),
+                    "worker still active after rejection: {text}"
+                );
+            } else {
+                ensure!(
+                    text.contains(&format!("worker {slot} lost request stream after map 2")),
+                    "{label}: {text}"
+                );
+            }
+            wins += 1;
+        } else if limits {
             let reason = match slot {
                 0 if vulkan => "rejected policy outside workload map 3",
                 0 => "rejected policy outside workload map 7",
@@ -1184,6 +1235,47 @@ fn exercise(scenario: Scenario) -> Result<()> {
         start_records(&store, &ids)?;
     }
     let text = log(&run, "coordinator")?;
+    if loss {
+        let records: Vec<Value> = text
+            .lines()
+            .filter(|l| l.starts_with('{'))
+            .map(serde_json::from_str)
+            .collect::<Result<_, _>>()?;
+        let maps: Vec<_> = records.iter().filter(|v| v.get("map").is_some()).collect();
+        let fields: Vec<_> = records
+            .iter()
+            .filter(|v| v.get("field").is_some())
+            .collect();
+        ensure!(
+            maps.len() == 1
+                && maps[0]["map"] == 1
+                && maps[0]["tiles"] == 24
+                && fields.len() == 1
+                && fields[0]["stage"] == "cpu"
+                && fields[0]["verified"] == true
+                && fields[0]["pixels"] == 196608
+                && fields[0]["errors"] == 0
+                && !text.contains("second receipt")
+                && !text.contains("\"backend\"")
+                && text
+                    .lines()
+                    .filter(|l| l.starts_with("CM5_POLICY ready")
+                        || l.contains("refusal")
+                        || l.contains("rejection"))
+                    .eq([
+                        "CM5_POLICY ready 1 17 6",
+                        "CM5_POLICY ready 2 17 6",
+                        "slot 2 closed after refusal map 2 offset 16384",
+                        "terminal rejection slot 2 map 2 offset 16384 attempt 0"
+                    ]),
+            "{text}"
+        );
+        println!(
+            "{}",
+            json!({"starts":6,"device_loss":2,"verified":1,"compute_published":false})
+        );
+        return Ok(());
+    }
     if limits {
         let mutation = if vulkan {
             "CM5_LIMIT mutated word 8191 value 0"

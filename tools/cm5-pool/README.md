@@ -129,6 +129,15 @@ and 256 for late success. Update coordinators before workers and refresh
 the executable pins together. Older TLS coordinators reject 256. Drain
 active jobs first and keep matched binaries with the old pins for rollback.
 
+On a [terminal compute rejection](../../docs/qualification/dec28/cm5-terminal-rejection/)
+the TLS worker sends status 1 without data and exits even if another
+assignment arrives. The coordinator aborts the map and attempts one
+nonblocking TLS close notification to each remaining peer. Discard
+unpublished output. Check the device and driver locally, then use a new
+authorized start and readiness probe. A transient link failure can hide
+the status from the coordinator. Normal loss and retry policy still
+applies to a missing receipt. Never infer remote shutdown from a send.
+
 The budget applies to observed completion. Scheduling delays can cause
 a completed child to miss it. Enforcement requires a running supervisor.
 It cannot bound a stuck spawn, MPI transport or an uninterruptible driver

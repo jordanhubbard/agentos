@@ -3650,6 +3650,12 @@ The worker checks shader bytes and driver-reported identity on each
 compute launch. Equal or forged identifiers cannot distinguish devices.
 The binding is local to the process. It adds no network authority, DMA
 containment or reservation of a GPU between launches.
+Following a [terminal rejection](qualification/dec28/cm5-terminal-rejection/),
+the TLS worker retires locally even if the coordinator ignores the error.
+Shutdown notifications to other workers are best effort. A lost error
+receipt can still be treated as connection loss and a compromised
+coordinator can continue assigning work to other admitted workers.
+This change does not fence the whole job or erase prior checkpoints.
 
 The original [native start test](qualification/dec27/cm5-native-permit/) also
 trusts the Linux launcher, its coordinator executable, private working
