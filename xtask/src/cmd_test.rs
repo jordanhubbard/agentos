@@ -7233,7 +7233,12 @@ fn serial_parent_schedule(line: &str) -> bool {
 // A damaged line boundary can leave an override behind another prefix.
 // Detect fragments anywhere, but accept only whole canonical records.
 fn trace_binding_fragment(line: &str) -> bool {
-    line.contains("trace refills") || line.contains("trace SC")
+    // Detect damaged separators for rejection only. The actual receipt
+    // must still match the complete canonical line byte for byte.
+    line.split("trace").skip(1).any(|suffix| {
+        let field = suffix.trim_start_matches(char::is_whitespace);
+        field.len() < suffix.len() && (field.starts_with("refills") || field.starts_with("SC"))
+    })
 }
 
 fn normal_child_binding(log: &str) -> bool {
@@ -7411,11 +7416,15 @@ const TRACE_REFILLS: &str = "[rt] trace refills 56/56/56 flags 0/0/0";
 // Older scheduling records reported priorities without the configured
 // refill counts. Keep that evidence distinct when replaying old captures.
 fn verify_trace_refills(log: &str) -> anyhow::Result<()> {
+    verify_refill_record(log, TRACE_REFILLS)
+}
+
+fn verify_refill_record(log: &str, expected: &str) -> anyhow::Result<()> {
     let mut lines = log.lines();
     anyhow::ensure!(
         !log.lines()
             .any(|line| alternate_child_schedule(line) || serial_parent_schedule(line))
-            && lines.find(|line| trace_binding_fragment(line)) == Some(TRACE_REFILLS)
+            && lines.find(|line| trace_binding_fragment(line)) == Some(expected)
             && lines.next() == Some(TRACE_BOUND)
             && !lines.any(trace_binding_fragment),
         "missing, conflicting or misplaced pressure refill evidence"
@@ -7467,6 +7476,8 @@ fn pressure_refills_must_match_the_bound_profile() {
         format!("{valid}\n{TRACE_BOUND}"),
         format!("echo {TRACE_BOUND}\n{valid}"),
         format!("{valid}\n[guest] {TRACE_BOUND}"),
+        format!("{valid}\n[rt] trace  refills 8/8/56 flags 0/0/0"),
+        format!("prefix[rt] trace\tSC bound conflicting\n{valid}"),
         format!("echo {valid}"),
         valid.replace("56/56/56", "8/32/56"),
         valid.replace("0/0/0", "0/1/0"),
