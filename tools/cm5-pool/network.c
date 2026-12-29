@@ -904,6 +904,34 @@ static void progress(struct work_queue *q, unsigned i, const uint32_t *input,
     if (p->used >= header) {
       CHECK(!memcmp(p->reply, s->h, sizeof(s->h)));
       uint32_t status = p->reply[HEADER_WORDS];
+#ifdef CM5_TEST_DEVICE_LOSS
+      if (status == 1 && i == 2 && generation == 2) {
+        // Use another canonical range to avoid the overlap guard.
+        CHECK(input && s->h[OFFSET] == 16384 && s->h[LENGTH] == 8192);
+        uint32_t next[HEADER_WORDS + 2], response[HEADER_WORDS + 1];
+        memcpy(next, p->request, sizeof(next));
+        next[OFFSET] = 0;
+        int64_t end = now() + 10000;
+        bool replied =
+            transfer(p->tls, next, sizeof(next), true, end) &&
+            transfer(p->tls, (void *)input, 8192 * sizeof(*input), true, end) &&
+            transfer(p->tls, response, sizeof(response), false, end);
+        CHECK(now() < end);
+        if (replied) {
+          CHECK(!memcmp(response, next, sizeof(s->h)));
+          fprintf(stderr, "second receipt after rejection status %u\n",
+                  response[HEADER_WORDS]);
+        } else {
+          fprintf(stderr, "slot 2 closed after refusal map 2 offset 16384\n");
+        }
+      }
+#endif
+      if (status == 1) {
+        fprintf(stderr, "terminal rejection slot %u map %u offset %u attempt %u\n",
+                i, generation, s->h[OFFSET], s->h[ATTEMPT]);
+        notify_incomplete_roster(p->tls);
+        exit(2);
+      }
       CHECK(status == 0 || tile_retryable(status));
       if (!status)
         need += s->h[LENGTH] * 4;
@@ -1463,9 +1491,23 @@ static int worker(int fd, struct sockaddr_in *addr) {
     CHECK(transfer(s, msg, (HEADER_WORDS + 1) * 4, true, until));
     CHECK(transfer(s, input, n * 4, true, until));
 #else
+#ifdef CM5_TEST_DEVICE_LOSS
+    bool lose = identity.slot == 2 && generation == 2 && msg[OFFSET] == 16384;
+    if (lose) {
+      CHECK(!setenv("VK_DRIVER_FILES", "/absent-test-icd.json", 1));
+      fprintf(stderr, "slot 2 disabled ICD for offset 16384\n");
+    }
+#endif
     struct child c = start_tile_until(msg, stage, has_input ? input : NULL,
                                       identity.mode, shader, shader_bytes, until);
     msg[HEADER_WORDS] = collect_tile(c, 0);
+#ifdef CM5_TEST_DEVICE_LOSS
+    if (lose) {
+      CHECK(msg[HEADER_WORDS] == 1 &&
+            !setenv("VK_DRIVER_FILES", "/lvp_icd.json", 1));
+      fprintf(stderr, "slot 2 restored ICD before refusal\n");
+    }
+#endif
 #ifdef CM5_BOARD_LOSS
     if (msg[ATTEMPT] && !msg[HEADER_WORDS])
       printf("CM5_RETRY %u %u %u %u\n", identity.slot, generation, msg[OFFSET],
@@ -1527,6 +1569,16 @@ static int worker(int fd, struct sockaddr_in *addr) {
     if (!msg[HEADER_WORDS])
       CHECK(transfer(s, c.page->data, n * 4, true, until));
     munmap(c.page, sizeof(*c.page));
+    // A hard compute rejection ends this worker's admission even if the
+    // coordinator keeps sending valid, nonoverlapping assignments.
+    if (msg[HEADER_WORDS] == 1) {
+      fprintf(stderr, "worker %u retired after rejection map %u offset %u\n",
+              identity.slot, generation, msg[OFFSET]);
+      (void)SSL_shutdown(s);
+      free(input);
+      drop(s);
+      return 2;
+    }
 #endif
   }
 #ifdef CM5_GATEWAY
