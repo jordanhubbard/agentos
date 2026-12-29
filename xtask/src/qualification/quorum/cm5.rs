@@ -1582,6 +1582,8 @@ fn native_recovery(barrier: bool, confirm: bool) -> Result<()> {
         Err(e) => return Err(e.into()),
     };
     let count = after.parse::<usize>()?;
+    let revoke = std::env::var("CM5_RETIRE_WITHDRAW").as_deref() == Ok("1");
+    ensure!(!revoke || (confirm && cut_map == 6 && count == 24));
     ensure!(
         (1..=24).contains(&count) && count.to_string() == after,
         "invalid saved tile count"
@@ -1680,6 +1682,18 @@ fn native_recovery(barrier: bool, confirm: bool) -> Result<()> {
         cmd.env("CM5_RESTART_MAP", from.to_string());
         if confirm && name != "downgrade" {
             cmd.env("CM5_TEST_CONFIRM", "1");
+        }
+        if revoke && name == "resume" {
+            cmd.env("CM5_TEST_RETIRE_WITHDRAW", "1");
+            for (src, dst) in [
+                ("live.der", "local.der"),
+                ("live.der", "initial.der"),
+                ("withdraw.der", "withdraw.der"),
+                ("ca.pem", "ca.pem"),
+                ("coordinator/cert.pem", "cert.pem"),
+            ] {
+                fs::copy(keys.join(src), root.join(dst))?;
+            }
         }
         cmd.arg(&keys)
             .arg(&board)
@@ -1874,6 +1888,9 @@ fn native_recovery(barrier: bool, confirm: bool) -> Result<()> {
             if confirm {
                 cmd.env("CM5_TEST_CONFIRM", "1");
             }
+            if revoke && name == "resume" {
+                cmd.env("CM5_TEST_RETIRE_WITHDRAW", "1");
+            }
             if mode == "--continued" {
                 cmd.env("CM5_RESTART_AFTER", &after)
                     .arg(format!("x{mask:06x}"))
@@ -1972,8 +1989,8 @@ fn native_recovery(barrier: bool, confirm: bool) -> Result<()> {
         let report: Value = serde_json::from_str(text.lines().last().context("missing result")?)?;
         ensure!(
             report["status"] == 0
-                && report["finish_confirmed"] == 63
-                && report["finish_unconfirmed"] == 0,
+                && report["finish_confirmed"] == (63 ^ u32::from(revoke))
+                && report["finish_unconfirmed"] == u32::from(revoke),
             "{report}"
         );
         println!("{report}");

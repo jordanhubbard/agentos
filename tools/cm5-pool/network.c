@@ -1483,7 +1483,7 @@ static int worker(int fd, struct sockaddr_in *addr) {
 #endif
   }
 #ifdef CM5_GATEWAY
-  bool finished = board_finish();
+  bool finished = board_finish(s);
 #else
   bool finished = true;
 #endif

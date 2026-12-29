@@ -392,6 +392,12 @@ The coordinator allows 30 seconds total for final exchanges, including
 credential refresh. It cannot preempt a blocked local policy read.
 Hosted workers acknowledge after leaving the tile loop. A signed Ethernet
 gateway waits for its board's signed END or parked RETIRED reply.
+The gateway refreshes the TLS caller's authorization after a blocking
+denial before issuing the next finish command. Run
+`make GUEST_OS=none qualification-cm5-retire-withdraw CM5_LAB="$(mktemp -d)"`
+to revoke the coordinator locally between denial and retirement on slot
+zero. [Replay and evidence](../../docs/qualification/dec28/cm5-retire-policy/)
+include the pre-fix failure and the signed link captures.
 An older parked board cannot confirm retirement. A lost reply may
 follow a successful end.
 Do not infer power state, erasure, or fencing from an acknowledgement.
