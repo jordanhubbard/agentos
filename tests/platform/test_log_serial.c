@@ -114,7 +114,35 @@ static void check_pair_snapshot(unsigned visible)
 #endif
         if (visible == 1) assert(begin_drain(0, rs, &cursor));
 #ifdef TEST_PAIR_SPACE
+#ifdef TEST_PAIR_SPAN
+        char pending[sizeof(batch)] = "batch 001 ";
+        pending[BATCH_BYTES - 1] = '\n';
+        char *out = decision_span(&source, pending, token);
+        for (unsigned i = 0; i <= DECISIONS; ++i) {
+            // A reader can wake on a different producer while this batch
+            // is unfinished, even after all decisions have been written.
+            if (visible == 1) {
+                if (i) assert(begin_drain(0, rs, &cursor));
+                assert(!drain_turn(0, rs, &cursor));
+                assert(cursor.drained == (i ? 0u : DIRECT_BYTES));
+                assert(source.tail == (start + DIRECT_BYTES) % AOS_LOG_DATA);
+                assert(output_len == prefix && !memcmp(output, expected, prefix));
+                assert(write_calls == 1 && !rs->line_pos && !unconfirmed);
+            }
+            if (i < DECISIONS) out[i] = batch[HEADER_BYTES + i];
+        }
+        assert(publish_span(&source, pending, token));
+        if (visible == 1) {
+            drain_all();
+            assert(source.head == (start + PAIR_BYTES) % AOS_LOG_DATA);
+            assert(source.head == source.tail && !source.lost_writes);
+            assert(write_calls == 2 && rs->bytes_total == before + PAIR_BYTES);
+            expect_output(expected);
+            continue;
+        }
+#else
         assert(finish_pair(&source, batch, token));
+#endif
 #else
         assert(aos_log_ring_append(&source, batch, 75) == 75);
 #endif

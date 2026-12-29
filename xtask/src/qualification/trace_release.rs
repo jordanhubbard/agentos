@@ -244,6 +244,11 @@ fn replay_captures<const N: usize>(
             let crossings = before::direct_crossings(&key[0].0, &key[0].1, &ipc.1)?;
             println!("DIRECT_CROSSINGS {id} {crossings}");
             let rates = before::direct_rates(&key[0].0, &key[0].1, &ipc.1)?;
+            ensure!(
+                row["publication"]["within_cost_target"]
+                    == (rates["fails_rate"] == false && crossings["fails_latency"] == false),
+                "direct ranks disagree with qualification for {id}"
+            );
             println!("DIRECT_RATES {id} {rates}");
             let median = combined_median(&key, &ipc.1);
             let crossings = combined_crossings(&key, &ipc.1);
@@ -921,6 +926,22 @@ fn replay_space_pilot(name: &str, image: &str, rx: &str) -> Result<()> {
     let loader = "3fa839c41ad70d118699033856fc48d722c683288e492c475e5459b0e8d7be0b";
     let control = "2b6d9665edb0573808c9c30b557efd9ba3decfabc46faf38f89784fbfa05c378";
     replay_pinned([("stock", loader, control), (name, loader, image)])?;
+    replay_rx(
+        Path::new(&std::env::var("SCHED_WORK")?),
+        "stock",
+        loader,
+        rx,
+    )
+}
+
+#[test]
+#[ignore = "requires paired in-place decisions and sustained RX"]
+fn replay_pair_span() -> Result<()> {
+    let loader = "3fa839c41ad70d118699033856fc48d722c683288e492c475e5459b0e8d7be0b";
+    let stock = "a541c5914f20b661622b4443a2a6c868948490dd7a400515780de3c8532f083b";
+    let span = "f8820e957c048838eda97e901f2413f6d180ef4cf20bb15bc92ddebd57ba2e1c";
+    let rx = "4b1cacd1d161e19d01e8c90cb09907e1c22e2f8622b388f3b95de72953834f7e";
+    replay_pinned([("stock", loader, stock), ("span", loader, span)])?;
     replay_rx(
         Path::new(&std::env::var("SCHED_WORK")?),
         "stock",

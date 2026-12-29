@@ -74,7 +74,14 @@ int main(void)
 #ifdef TEST_PAIR_SPACE
         uint32_t token;
         assert(start_pair(&ring, peer, &token));
+#ifdef TEST_PAIR_SPAN
+        char *out = decision_span(&ring, batch, token);
+        for (unsigned i = 0; i < DECISIONS; ++i)
+            out[i] = batch[HEADER_BYTES + i];
+        assert(publish_span(&ring, batch, token));
+#else
         assert(finish_pair(&ring, batch, token));
+#endif
 #else
         assert(aos_log_ring_append(&ring, peer, PEER) == PEER);
         assert(aos_log_ring_append(&ring, batch, BATCH) == BATCH);
