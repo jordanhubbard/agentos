@@ -396,7 +396,7 @@ static void distribute_list(void) {
 
 static const char *coordinator_pin;
 #ifdef CM5_GATEWAY
-static void board_start(void);
+static void board_start(int64_t until);
 #endif
 
 static void receive_list(SSL *s, const uint32_t *msg, uint32_t *map,
@@ -429,7 +429,7 @@ static void receive_list(SSL *s, const uint32_t *msg, uint32_t *map,
   // barrier, not the short TLS hello. Never acknowledge a failed probe.
   if (coordinator_pin && !*map) {
     CHECK(now() < until);
-    board_start();
+    board_start(until);
     require_current(s, "board readiness");
   }
 #elif defined(CM5_FLEET_SCOPE)
@@ -1530,7 +1530,7 @@ static int worker(int fd, struct sockaddr_in *addr) {
 #endif
   }
 #ifdef CM5_GATEWAY
-  bool finished = board_finish(s);
+  bool finished = board_finish(s, until);
 #else
   bool finished = true;
 #endif
@@ -1561,7 +1561,9 @@ static int worker(int fd, struct sockaddr_in *addr) {
       }
     }
 #endif
-    CHECK(transfer(s, &finish, sizeof(finish), true, now() + SEND_MS));
+    int64_t send_until = now() + SEND_MS;
+    CHECK(transfer(s, &finish, sizeof(finish), true,
+                   until < send_until ? until : send_until));
   }
   free(input);
   drop(s);
@@ -1807,7 +1809,7 @@ int main(int argc, char **argv) {
     CHECK(coordinator_pin && bind_scope());
 #endif
 #ifdef CM5_GATEWAY_DIAGNOSTIC
-    board_start();
+    board_start(now() + DEADLINE);
 #elif !defined(CM5_GATEWAY) && !defined(CM5_FLEET_SCOPE)
     CHECK(worker_ready(identity.mode, shader, shader_bytes));
 #endif

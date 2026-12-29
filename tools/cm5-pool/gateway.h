@@ -2,11 +2,48 @@
 // Host-only bridge for the private Arm virt qualification fixture.
 #pragma once
 #include "contracts/compute_link.h"
+#include <errno.h>
+#include <poll.h>
 #include <stdbool.h>
 #include <sys/un.h>
 
 static FILE *board;
+static int board_fd;
+static int64_t board_until;
 static unsigned sequence = 1;
+
+// One board per gateway process. Limit each stdio refill, including those
+// inside a single fgets/fread, to the original command's remaining time.
+static ssize_t board_read(void *cookie, char *buf, size_t bytes) {
+  (void)cookie;
+  struct pollfd p = {board_fd, POLLIN, 0};
+  for (;;) {
+    int64_t left = board_until - now();
+    CHECK(left > 0);
+    int ready = poll(&p, 1, left);
+    if (ready < 0 && errno == EINTR)
+      continue;
+    CHECK(ready > 0 && now() < board_until);
+    ssize_t n = recv(board_fd, buf, bytes, MSG_DONTWAIT);
+    if (n < 0 && (errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK))
+      continue;
+    return n;
+  }
+}
+
+static void board_open(int fd, int64_t until) {
+  board_fd = fd;
+  board_until = until;
+  board = fopencookie(NULL, "r", (cookie_io_functions_t){.read = board_read});
+  CHECK(board);
+}
+
+// A partial frame is fatal. Never block or replay an ambiguous write.
+static void board_write(const void *data, size_t bytes) {
+  CHECK(now() < board_until);
+  CHECK(send(board_fd, data, bytes, MSG_NOSIGNAL | MSG_DONTWAIT) ==
+        (ssize_t)bytes);
+}
 
 /* Validate the entire tile before replacing even one private input word. */
 static void accept_result(const struct aos_link_request *req,
@@ -90,7 +127,7 @@ static void board_frame(const struct aos_link_request *req, int probe,
       exit(2);
     }
   }
-  CHECK(send(fileno(board), wire, size + 4, MSG_NOSIGNAL) == (ssize_t)size + 4);
+  board_write(wire, size + 4);
 }
 static void exchange(const struct aos_link_request *req, unsigned status,
                      uint32_t *data, const struct board_dispatch *dispatch) {
@@ -127,7 +164,7 @@ static void exchange(const struct aos_link_request *req, unsigned status,
         !memcmp(header, aos_from_nic, sizeof(header)));
   CHECK(fread(&rep, sizeof(rep), 1, board) == 1);
 #endif
-  CHECK(rep.magic == AOS_LINK_MAGIC &&
+  CHECK(now() < board_until && rep.magic == AOS_LINK_MAGIC &&
         rep.sequence == req->sequence && rep.map == req->map &&
         rep.offset == req->offset && rep.count == req->count &&
         aos_link_output_valid(&rep));
@@ -146,13 +183,12 @@ static void expect_denial(const struct aos_link_request *req) {
 #else
 
 static void board_send(const struct aos_link_request *req) {
-  CHECK(send(fileno(board), req, sizeof(*req), MSG_NOSIGNAL) == sizeof(*req));
+  board_write(req, sizeof(*req));
 }
 
 static const char *board_reply(const char *prefix) {
   static char line[2048];
-  int64_t deadline = now() + DEADLINE;
-  while (now() < deadline && fgets(line, sizeof(line), board)) {
+  while (now() < board_until && fgets(line, sizeof(line), board)) {
     fputs(line, stdout);
     CHECK(!strstr(line, "[child-spawn-parent] FAIL"));
     size_t n = strlen(line);
@@ -162,7 +198,7 @@ static const char *board_reply(const char *prefix) {
       line[--n] = 0;
     if (!strncmp(line, "CM5_", 4)) {
       CHECK(!strchr(line, '\r'));
-      CHECK(!strncmp(line, prefix, strlen(prefix)));
+      CHECK(now() < board_until && !strncmp(line, prefix, strlen(prefix)));
       return line + strlen(prefix);
     }
   }
@@ -175,18 +211,15 @@ static void expect_denial(const struct aos_link_request *req) {
   CHECK(!*board_reply(AOS_LINK_DENIED));
 }
 #endif
-static void board_start(void) {
+static void board_start(int64_t until) {
   const char *path = getenv("CM5_BOARD");
   struct sockaddr_un addr = {.sun_family = AF_UNIX};
   CHECK(path && strlen(path) < sizeof(addr.sun_path));
   strcpy(addr.sun_path, path);
-  int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
-  struct timeval timeout = {.tv_sec = DEADLINE / 1000};
-  CHECK(fd >= 0 && !connect(fd, (struct sockaddr *)&addr, sizeof(addr)));
-  CHECK(!setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout)));
-  CHECK(!setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof(timeout)));
-  board = fdopen(fd, "r");
-  CHECK(board);
+  int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);
+  CHECK(fd >= 0 && now() < until &&
+        !connect(fd, (struct sockaddr *)&addr, sizeof(addr)));
+  board_open(fd, until);
 #ifndef CM5_ETHERNET
   CHECK(!*board_reply(AOS_LINK_READY));
 #endif
@@ -285,6 +318,7 @@ static unsigned nibble(char c) {
 #endif
 static void board_tile(uint32_t *msg, uint32_t *data, SSL *session,
                        int64_t until) {
+  board_until = until;
   unsigned n = msg[LENGTH];
   CHECK(n <= AOS_LINK_WORDS && msg[OFFSET] <= AOS_LINK_POINTS - n);
   struct aos_link_request req = {.magic = AOS_LINK_MAGIC,
@@ -313,7 +347,6 @@ static void board_tile(uint32_t *msg, uint32_t *data, SSL *session,
 #endif
 #else
   (void)session;
-  (void)until;
   board_send(&req);
   char prefix[64];
   snprintf(prefix, sizeof(prefix), AOS_LINK_RESULT "%u %u %u ", sequence,
@@ -352,7 +385,8 @@ static void board_tile(uint32_t *msg, uint32_t *data, SSL *session,
          msg[ATTEMPT]);
 }
 
-static bool board_finish(SSL *session) {
+static bool board_finish(SSL *session, int64_t until) {
+  board_until = until;
   (void)session;
   bool finished = true;
   struct aos_link_request end = {.magic = AOS_LINK_MAGIC, .sequence = sequence};
@@ -401,6 +435,7 @@ static bool board_finish(SSL *session) {
   CHECK(!strcmp(board_reply(AOS_LINK_DONE), count));
 #endif
   fclose(board);
+  close(board_fd);
 #ifdef CM5_AUTH
   OPENSSL_cleanse(&credentials, sizeof(credentials));
 #endif
