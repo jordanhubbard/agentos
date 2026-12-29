@@ -10,6 +10,12 @@ mod campaign;
 
 const BOOTS: usize = 30;
 const CURSOR_IMAGE: &str = "705099fc02dd576b5b16532356bb91b696621f009bf952448386c2d1fd2c3b07";
+const FROZEN_IMAGES: [&str; 4] = [
+    "305fc2ac47b9f21b80b23b6097d99e95a9270f86eee8c81f38c23c338e2ea6c8",
+    "75a3414caab978a1875381e7ac526459fae0261e5af04bf088b670788316ed97",
+    "d4c10b1e194e6200735213afa39cb64529f10b7796b99bda747fd56822f4e455",
+    "91ea29b1960ddc8f0401ddee5abd0a7bd3548e964d2d20305738dc1dec464cf6",
+];
 const TURN_IMAGES: [&str; 2] = [
     "2132f952ffb37a387220bc2289118d9368e41f274c55c2ea6bf6bfc9f948e182",
     "502bba0d1871f1d20d9b2bd9dd77ba2b61523d41b495cd57be56cabcb84f5be1",
@@ -90,7 +96,8 @@ fn verified_serial(log: &str) -> Result<&str> {
     let serial = framed_serial(log)?;
     super::super::check_serial_child_timeout(serial, false)?;
     ensure!(
-        !TURN_IMAGES.iter().any(|image| log.contains(image))
+        !FROZEN_IMAGES.iter().any(|image| log.contains(image))
+            && !TURN_IMAGES.iter().any(|image| log.contains(image))
             && !serial.contains("turn-ticks")
             && !serial.contains("lab turn "),
         "requester turn diagnostic excluded from qualification"
