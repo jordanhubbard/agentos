@@ -5,6 +5,8 @@ use std::collections::BTreeSet;
 
 #[path = "trace_bounds.rs"]
 mod bounds;
+#[path = "trace_campaign.rs"]
+mod campaign;
 
 const BOOTS: usize = 30;
 const SERVICE_CLOCK_IMAGE: &str =
@@ -717,6 +719,8 @@ use super::super::trace_image;
 #[derive(Default, serde::Serialize)]
 struct Launch {
     #[serde(skip)]
+    costs: Option<[campaign::Miss; 3]>,
+    #[serde(skip)]
     post: Option<Value>,
     #[serde(skip)]
     delivery: Option<Value>,
@@ -950,7 +954,11 @@ fn read_capture(
         };
     let order = pairs.as_ref().map(|_| order::report(&key));
     let tails = pairs.as_ref().map(|_| recurrence::collect(&key));
+    let costs = (profile == Profile::Paired)
+        .then(|| campaign::classify(&key, &row))
+        .transpose()?;
     remember_capture(seen, key, serial)?;
+    launch.costs = costs;
     launch.tails = tails;
     launch.post = post;
     launch.delivery = delivery;
@@ -1042,6 +1050,10 @@ pub(super) fn test(run: &Run) -> Result<Value> {
     )?;
     let require_ranks = matches!(profile, Profile::Paired | Profile::Adjacent);
     if profile == Profile::Paired {
+        fs::write(
+            run.dir.join("costs.json"),
+            serde_json::to_vec_pretty(&campaign::report(&launches))?,
+        )?;
         fs::write(
             run.dir.join("recurrence.json"),
             serde_json::to_vec_pretty(&recurrence::report(&launches))?,

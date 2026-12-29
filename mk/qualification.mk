@@ -121,19 +121,20 @@ qualification-trace-paired:
 
 # Reproduce a failed cost campaign. Only the replay flag and the run's
 # wall time may differ. A different failure must fail this check.
-.PHONY: qualification-trace-call-series-replay
+.PHONY: qualification-trace-call-series-replay qualification-trace-span-call-series-replay
 qualification-trace-call-series-replay: private TRACE_CALL_SERIES := $(CURDIR)/docs/qualification/dec28/trace-call-series/series
-qualification-trace-call-series-replay:
+qualification-trace-span-call-series-replay: private TRACE_CALL_SERIES := $(CURDIR)/docs/qualification/dec28/trace-span-call-series/series
+qualification-trace-call-series-replay qualification-trace-span-call-series-replay:
 	@set -eu; src="$(TRACE_CALL_SERIES)"; tmp=$$(mktemp -d); trap 'rm -rf -- "$$tmp"' EXIT; \
 	for n in $$(seq 1 30); do \
 		cp "$$src/$$n.rc" "$$tmp/"; \
 		gzip -dc "$$src/$$n.log.gz" >"$$tmp/$$n.log"; \
 	done; \
-	rc=0; AOS_TRACE_REPLAY="$$tmp" AOS_TRACE_PAIRED=1 cargo xtask qualify trace-series >"$$tmp/run.log" 2>&1 || rc=$$?; \
+	rc=0; AOS_TRACE_REPLAY="$$tmp" AOS_TRACE_PAIRED=1 timeout -k 5 300 cargo xtask qualify trace-series >"$$tmp/run.log" 2>&1 || rc=$$?; \
 	cat "$$tmp/run.log"; test "$$rc" = 1; \
 	grep -Fxq 'Error: M3 cost exceeded, see timings.json' "$$tmp/run.log"; \
 	run=$$(sed -n 's/^Qualification evidence: //p' "$$tmp/run.log"); test -d "$$run"; \
-	for report in authority summaries images before-publication post-return ipc-ceiling; do \
+	for report in authority summaries images before-publication post-return ipc-ceiling costs; do \
 		cmp "$$src/$$report.json" "$$run/$$report.json"; \
 	done; \
 	sed 's/^  "replay": false,/  "replay": true,/' "$$src/timings.json" >"$$tmp/expected"; \

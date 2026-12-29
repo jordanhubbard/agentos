@@ -1,5 +1,13 @@
 # Serial IPC under pool exhaustion
 
+The [shared STATUS call and in-place decisions](dec28/trace-span-call-series/)
+passed all 30 functional checks. Only boots 14 and 18 met every cost
+limit. Keep the stock implementation. Reproduce both recorded failures
+with `make GUEST_OS=none qualification-trace-call-series-replay qualification-trace-span-call-series-replay`.
+For ordinary paired runs, costs.json lists the boot numbers missing
+measurements, exceeding each limit or satisfying all six. The full
+qualification verdict remains in result.json.
+
 The [RX deadline replay](dec28/trace-rx-space/) checks three failed
 gates and the adjacent producer trial. On new paired drain failures,
 look for `[xtask:test] trace drain failure` immediately after the
