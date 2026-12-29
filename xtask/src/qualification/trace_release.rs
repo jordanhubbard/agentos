@@ -285,6 +285,7 @@ fn screen_captures<const N: usize>(
             );
             let delays = long_intervals(&key, &ipc);
             println!("WINDOWS {id} {}", period_windows(&key, &ipc));
+            println!("PERIOD_OFFSETS {id} {}", phase::report(&key, &ipc));
             println!("INTERVALS {id} {delays}");
             let delivery =
                 crate::cmd_test::qualification::trace_series::delivery::breakdown(serial, &key)?;
@@ -809,6 +810,8 @@ mod service_clock;
 
 #[path = "trace_child_budget.rs"]
 mod child_budget;
+#[path = "trace_phase.rs"]
+mod phase;
 #[path = "trace_turn.rs"]
 mod turn;
 
@@ -2179,6 +2182,7 @@ fn check_pilot_schedule(serial: &str, profile: &str) -> Result<()> {
             | "both"
             | "req40"
             | "cross"
+            | "phase"
             | "req20"
     ) {
         return checked_schedule(serial, "normal");
@@ -2189,6 +2193,10 @@ fn check_pilot_schedule(serial: &str, profile: &str) -> Result<()> {
 fn normalize_pilot(serial: &str, profile: &str) -> Result<String> {
     use crate::cmd_test::TRACE_REFILLS;
     let (bound, refills) = match profile {
+        "phase" => (
+            TRACE_BOUND.replace("2000/50000", "1480/37000 2000/50000 2000/50000"),
+            TRACE_REFILLS.replace("56/56/56", "8/56/56"),
+        ),
         "req20" => (
             TRACE_BOUND.replace("2000/50000", "800/20000 2000/50000 2000/50000"),
             TRACE_REFILLS.to_owned(),

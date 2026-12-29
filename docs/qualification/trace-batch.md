@@ -1,5 +1,12 @@
 # Serial IPC under pool exhaustion
 
+The [37 ms requester](dec28/trace-phase/) missed batch p99 in all
+three boots, as did both 40 ms and stock controls. Replaying elapsed
+differences showed more 40 ms than 37 ms matches in the 37 ms trial.
+Retain the stock schedule. Use `make GUEST_OS=none qualification-trace-phase-replay`
+to check all 11 captures and `qualification-trace-phase-screen` to
+reproduce the rejected performance verdict.
+
 [Varying collector refills independently](dec28/trace-collector-refills/)
 left all 12 paired pilots outside at least one cost limit. Both sustained
 RX boots passed and the original image was restored. Run
