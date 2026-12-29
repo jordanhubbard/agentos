@@ -1463,6 +1463,37 @@ for the wire layout, limits and reproduction.
 In deployment, confirm fencing of the old coordinator and workers
 before issuing new grants. Never infer fencing from loss of contact.
 
+### Move a stopped v4 quorum job
+
+Follow the same fencing, pin delivery and private storage procedure as
+[v3](#move-a-stopped-v3-quorum-job). Use the v4 option on **both** ends
+for an existing two-map `members.quorum.v4` job.
+
+```sh
+set -euC
+umask 077
+make GUEST_OS=none build-cm5-checkpoint
+tool=_build/cargo/debug/agentos-checkpoint
+/usr/bin/timeout 30 "$tool" --v4 export "$job" "$source" >"$stream"
+# Obtain the pin independently from the successful export.
+/usr/bin/timeout 30 "$tool" --v4 import "$job" "$pin" "$destination" <"$stream"
+```
+
+The tool preserves the enrolled wire profile. A mismatched profile,
+mixed directory or renamed roster fails closed. Do not use transfer
+to upgrade or downgrade a job. Keep `CM5_FINISH_ACK=1` and
+`CM5_CRL_SYNC=1` on the coordinator and workers and use fresh v4
+grants for the same job. Retain the issuer's
+[coordinator policy](#pin-the-signed-list-at-coordinator-admission)
+and [worker policy](#pin-both-worker-lists) requirements.
+
+Even when every tile is present, require a new completion exchange.
+Check the coordinator process exit and masks. For six confirmed slots
+expect exit 0, `finish_confirmed=63` and `finish_unconfirmed=0`.
+With exit 3, preserve the results and reconcile the missing slots
+before any regrant. Do not infer a stopped worker from a missing reply.
+See the [v4 transfer tests](../../docs/qualification/dec29/cm5-confirm-transfer/).
+
 ## One start per issuer epoch on Linux
 
 Use this optional profile when trusted coordinators with independent

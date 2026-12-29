@@ -3600,6 +3600,14 @@ still validates tile checksums and the execution profile. The format
 has no fields for launch permits, credentials or policy state. A malicious
 source can disclose data through payloads or omit work.
 
+The [v4 transfer profile](qualification/dec29/cm5-confirm-transfer/)
+requires explicit operator selection on export and import. The header
+and roster checksum domain must match the selection. The stream carries
+no completion evidence. Even a fully restored job needs a new challenge
+and response from each worker in the replacement epoch. A missing
+response leaves that slot unconfirmed. The test-only coordinator pause
+requires CM5_NATIVE_RESTART_TEST and is excluded from normal builds.
+
 The [version 3 pool protocol](qualification/dec26/cm5-sync/) gives the
 coordinator authority to deliver an additional signed list to each
 connected worker before a map. It has no file-write authority on the

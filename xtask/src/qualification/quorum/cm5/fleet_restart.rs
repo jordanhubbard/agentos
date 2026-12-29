@@ -42,6 +42,24 @@ fn restart_lists() -> Result<()> {
     restart(2, Recovery::Lists)
 }
 
+#[test]
+#[ignore = "requires mixed guests and confirmed v4 checkpoint transfer"]
+fn restart_confirm() -> Result<()> {
+    restart(2, Recovery::Confirm)
+}
+
+#[test]
+#[ignore = "requires confirmed v4 transfer after the last durable tile"]
+fn restart_complete() -> Result<()> {
+    restart(2, Recovery::Complete)
+}
+
+#[test]
+#[ignore = "requires confirmed v4 transfer and a guest power cut before finish"]
+fn restart_unconfirmed() -> Result<()> {
+    restart(2, Recovery::Unconfirmed)
+}
+
 #[derive(PartialEq)]
 enum Recovery {
     Local,
@@ -49,6 +67,9 @@ enum Recovery {
     Transfer,
     Pinned,
     Lists,
+    Confirm,
+    Complete,
+    Unconfirmed,
 }
 
 fn denied_worker(
@@ -129,7 +150,7 @@ fn denial_boot(text: &str, label: &str, slot: usize, spent: bool) -> Result<Stri
     Ok(boot.to_owned())
 }
 
-fn transfer_job(src: &Path, dst: &Path) -> Result<()> {
+fn transfer_job(src: &Path, dst: &Path, confirm: bool) -> Result<()> {
     use std::{io::Write, os::unix::fs::MetadataExt, process::Stdio};
     let devices = [
         fs::metadata(src)?.dev(),
@@ -137,7 +158,9 @@ fn transfer_job(src: &Path, dst: &Path) -> Result<()> {
     ];
     ensure!(devices[0] != devices[1]);
     let tool = std::env::var("CM5_CHECKPOINT_TOOL")?;
+    let flag = confirm.then_some("--v4");
     let out = Command::new(&tool)
+        .args(flag)
         .args(["export", JOB])
         .arg(src)
         .output()?;
@@ -148,8 +171,9 @@ fn transfer_job(src: &Path, dst: &Path) -> Result<()> {
     );
     let pin = format!("{:x}", Sha256::digest(&out.stdout));
     ensure!(String::from_utf8(out.stderr)?.trim() == pin);
-    let import = |data: &[u8]| -> Result<std::process::Output> {
+    let import = |data: &[u8], option: Option<&str>| -> Result<std::process::Output> {
         let mut child = Command::new(&tool)
+            .args(option)
             .args(["import", JOB, &pin])
             .arg(dst)
             .stdin(Stdio::piped())
@@ -160,7 +184,13 @@ fn transfer_job(src: &Path, dst: &Path) -> Result<()> {
         sent?;
         Ok(result)
     };
-    let cut = import(&out.stdout[..out.stdout.len() / 2])?;
+    let wrong = import(&out.stdout, (!confirm).then_some("--v4"))?;
+    ensure!(
+        wrong.status.code() == Some(1)
+            && String::from_utf8(wrong.stderr)?.contains("invalid header")
+            && !dst.try_exists()?
+    );
+    let cut = import(&out.stdout[..out.stdout.len() / 2], flag)?;
     ensure!(
         cut.status.code() == Some(1)
             && String::from_utf8(cut.stderr)?.contains("invalid stream length")
@@ -168,26 +198,26 @@ fn transfer_job(src: &Path, dst: &Path) -> Result<()> {
     );
     let mut damaged = out.stdout.clone();
     *damaged.last_mut().context("empty export")? ^= 1;
-    let changed = import(&damaged)?;
+    let changed = import(&damaged, flag)?;
     ensure!(
         changed.status.code() == Some(1)
             && String::from_utf8(changed.stderr)?.contains("digest mismatch")
             && !dst.try_exists()?
     );
-    let ok = import(&out.stdout)?;
+    let ok = import(&out.stdout, flag)?;
     ensure!(
         ok.status.success(),
         "{}",
         String::from_utf8_lossy(&ok.stderr)
     );
-    let again = import(&out.stdout)?;
+    let again = import(&out.stdout, flag)?;
     ensure!(
         again.status.code() == Some(1) && String::from_utf8(again.stderr)?.contains("os error 17")
     );
     ensure!(fs::read_dir(dst.parent().unwrap())?.count() == 1);
     println!(
         "{}",
-        json!({"devices":devices,"bytes":out.stdout.len(),"sha256":pin,"tamper_rejected":true,"truncated_rejected":true,"overwrite_rejected":true})
+        json!({"devices":devices,"bytes":out.stdout.len(),"sha256":pin,"tamper_rejected":true,"truncated_rejected":true,"overwrite_rejected":true,"wrong_profile_rejected":true,"v4":confirm})
     );
     Ok(())
 }
@@ -217,7 +247,7 @@ fn starts(store: &Cluster, ids: &[String], epoch: &str) -> Result<Vec<Value>> {
     Ok(rows)
 }
 
-fn snapshot(dir: &Path) -> Result<BTreeMap<String, [u8; 32]>> {
+fn snapshot(dir: &Path, roster: &str) -> Result<BTreeMap<String, [u8; 32]>> {
     let mut saved = BTreeMap::new();
     for entry in fs::read_dir(dir)? {
         let entry = entry?;
@@ -227,12 +257,12 @@ fn snapshot(dir: &Path) -> Result<BTreeMap<String, [u8; 32]>> {
             .into_string()
             .map_err(|_| anyhow::anyhow!("invalid checkpoint name"))?;
         let data = fs::read(entry.path())?;
-        if name != "members.quorum.v3" {
+        if name != roster {
             ensure!(data.len() == 32768 + 32);
         }
         saved.insert(name, Sha256::digest(&data).into());
     }
-    ensure!(saved.contains_key("members.quorum.v3"));
+    ensure!(saved.contains_key(roster));
     Ok(saved)
 }
 
@@ -256,7 +286,16 @@ fn coordinator(
 fn restart(map: usize, recovery: Recovery) -> Result<()> {
     use std::os::unix::fs::DirBuilderExt;
     let damage = recovery == Recovery::Damage;
-    let lists = recovery == Recovery::Lists;
+    let loss = recovery == Recovery::Unconfirmed;
+    let confirm = loss || matches!(recovery, Recovery::Confirm | Recovery::Complete);
+    let cut = if loss || recovery == Recovery::Complete {
+        24
+    } else {
+        12
+    };
+    let version = if confirm { 4 } else { 3 };
+    let roster = format!("members.quorum.v{version}");
+    let lists = confirm || recovery == Recovery::Lists;
     let pinned = lists || recovery == Recovery::Pinned;
     let transfer = pinned || recovery == Recovery::Transfer;
     let keys = PathBuf::from(std::env::var("CM5_KEYS")?);
@@ -313,6 +352,7 @@ fn restart(map: usize, recovery: Recovery) -> Result<()> {
                 local: "current.der",
                 received: delivered,
                 bind: true,
+                confirm,
             };
         }
         let mut challenges = BTreeSet::new();
@@ -321,7 +361,8 @@ fn restart(map: usize, recovery: Recovery) -> Result<()> {
             let p = if lists {
                 let local = Sha256::digest(fs::read(keys.join("current.der"))?);
                 let received = Sha256::digest(fs::read(keys.join(delivered))?);
-                let value = format!("worker-v3-{epoch}-{pin}-{JOB}-lists-{local:x}-{received:x}");
+                let value =
+                    format!("worker-v{version}-{epoch}-{pin}-{JOB}-lists-{local:x}-{received:x}");
                 put_worker_grant(&store, i, id, epoch, &value)?
             } else {
                 issue_worker(&store, i, id, epoch, Some(&pin), Some(JOB))?
@@ -339,6 +380,7 @@ fn restart(map: usize, recovery: Recovery) -> Result<()> {
                     local,
                     received,
                     bind,
+                    confirm,
                 };
                 let temp = private_dir().tempdir_in(&keys)?;
                 image(
@@ -398,7 +440,8 @@ fn restart(map: usize, recovery: Recovery) -> Result<()> {
         let rotating = pinned && resume;
         let revision = if rotating { 18 } else { 17 };
         let list = keys.join(if rotating { "fresh.der" } else { "current.der" });
-        let mut authorization = format!("{mode}-{epoch}");
+        let suffix = if confirm { "-v4" } else { "" };
+        let mut authorization = format!("{mode}{suffix}-{epoch}");
         if pinned {
             authorization.push_str(&format!("-crl-{:x}", Sha256::digest(fs::read(&list)?)));
         }
@@ -411,6 +454,9 @@ fn restart(map: usize, recovery: Recovery) -> Result<()> {
         let launch = || {
             let mut cmd = coordinator(&keys, active, &checkpoint, profile.path(), &pins, resume);
             cmd.env("CM5_CRL", &list);
+            if confirm {
+                cmd.env("CM5_FINISH_ACK", "1");
+            }
             cmd
         };
         if pinned {
@@ -467,6 +513,11 @@ fn restart(map: usize, recovery: Recovery) -> Result<()> {
                 fs::DirBuilder::new().mode(0o700).create(&state)?;
                 fs::write(&permit, &bound)?;
                 deny("missing", launch(), "private_record")?;
+                if confirm {
+                    let mut downgraded = launch();
+                    downgraded.env_remove("CM5_FINISH_ACK");
+                    deny("wire-downgrade", downgraded, "absent(dir, formats[i])")?;
+                }
                 ensure!(fs::read_dir(&state)?.next().is_none());
                 // Supply an independent, valid but old floor, like a restored
                 // policy volume. Use a disposable copy for the conflicting CRL.
@@ -489,7 +540,7 @@ fn restart(map: usize, recovery: Recovery) -> Result<()> {
                 deny("stale", stale, "unconfirmed quorum start")?;
                 ensure!(
                     fs::read(state.join("crl.v2"))? == fs::read(&old)?
-                        && snapshot(&checkpoint)? == saved
+                        && snapshot(&checkpoint, &roster)? == saved
                 );
             }
             fs::write(&permit, format!("{prefix} crlX\n"))?;
@@ -514,7 +565,9 @@ fn restart(map: usize, recovery: Recovery) -> Result<()> {
         }
         let mut cmd = launch();
         if !resume {
-            cmd.env("CM5_KILL_AFTER_SAVE", format!("{map}/12"));
+            cmd.env("CM5_KILL_AFTER_SAVE", format!("{map}/{cut}"));
+        } else if loss {
+            cmd.env("CM5_STOP_BEFORE_FINISH", "1");
         }
         let mut owner = phase.launch(&mut cmd, "coordinator")?;
         let addr = port(&phase)?;
@@ -548,6 +601,20 @@ fn restart(map: usize, recovery: Recovery) -> Result<()> {
                 .join()
                 .map_err(|_| anyhow::anyhow!("relay panic"))??);
         }
+        if resume && loss {
+            let pid = wait_stopped(&mut owner)?;
+            let output = log(&phase, "coordinator")?;
+            ensure!(
+                output.lines().last() == Some("CM5_BEFORE_FINISH")
+                    && output.matches("\"verified\":true").count() == 2
+            );
+            let victim = &mut nodes[2].0;
+            victim.0.kill()?;
+            ensure!(victim.finish_status(5)?.signal() == Some(libc::SIGKILL));
+            println!("{}", json!({"killed_slot":2,"after_verified_maps":2}));
+            // SAFETY: wait_stopped checked our direct coordinator child.
+            ensure!(unsafe { libc::kill(pid, libc::SIGCONT) } == 0);
+        }
         let status = owner.finish_status(70)?;
         if resume {
             println!(
@@ -555,11 +622,20 @@ fn restart(map: usize, recovery: Recovery) -> Result<()> {
                 json!({"observed_crash_to_coordinator_exit_ms":fenced.context("missing crash")?.elapsed().as_millis(),"exit":status.code()})
             );
             ensure!(
-                status.code() == Some(if damage { 2 } else { 0 }),
+                status.code()
+                    == Some(if damage {
+                        2
+                    } else if loss {
+                        3
+                    } else {
+                        0
+                    }),
                 "unexpected resume status: {status}"
             );
-            for (guest, _, _) in &mut nodes {
-                guest.finish(20)?;
+            for (slot, (guest, _, _)) in nodes.iter_mut().enumerate() {
+                if !loss || slot != 2 {
+                    guest.finish(20)?;
+                }
             }
         } else {
             ensure!(
@@ -595,6 +671,14 @@ fn restart(map: usize, recovery: Recovery) -> Result<()> {
                     && guest.contains(&format!("CM5_POLICY applied 1 {revision} {slot}"))
             );
             if resume {
+                if loss && slot == 2 {
+                    ensure!(
+                        guest.contains("CM5_POLICY applied 2 18 2")
+                            && !guest.contains("CM5_EXIT")
+                            && !guest.contains("CM5_DISPATCH")
+                    );
+                    continue;
+                }
                 ensure!(
                     guest
                         .lines()
@@ -625,7 +709,7 @@ fn restart(map: usize, recovery: Recovery) -> Result<()> {
                 17,
             )?;
         }
-        let after = snapshot(&checkpoint)?;
+        let after = snapshot(&checkpoint, &roster)?;
         let records = starts(&store, &ids, epoch)?;
         if lists && resume {
             ensure!(challenges.insert(denied_worker(
@@ -665,7 +749,7 @@ fn restart(map: usize, recovery: Recovery) -> Result<()> {
         )?;
         if !resume {
             ensure!(
-                after.len() == 1 + 24 * (map - 1) + 12
+                after.len() == 1 + 24 * (map - 1) + cut
                     && text.matches("\"verified\":true").count() == map - 1
                     && !text.contains("\"maps\":")
             );
@@ -697,7 +781,7 @@ fn restart(map: usize, recovery: Recovery) -> Result<()> {
                 );
             } else {
                 ensure!(after.len() == 49 && saved.iter().all(|(k, v)| after.get(k) == Some(v)));
-                verify_resume(&text, map, &saved, &after, &recovered, dispatched)?;
+                verify_resume(&text, map, &saved, &after, &recovered, dispatched, loss)?;
             }
             println!(
                 "{}",
@@ -711,11 +795,11 @@ fn restart(map: usize, recovery: Recovery) -> Result<()> {
         if let Some(remote) = &remote {
             if !resume {
                 let dst = remote.path().join("restored");
-                transfer_job(&checkpoint, &dst)?;
-                ensure!(snapshot(&dst)? == saved);
+                transfer_job(&checkpoint, &dst, confirm)?;
+                ensure!(snapshot(&dst, &roster)? == saved);
                 checkpoint = dst;
             }
-            ensure!(snapshot(&run.dir.join("checkpoint"))? == saved);
+            ensure!(snapshot(&run.dir.join("checkpoint"), &roster)? == saved);
         }
         if !resume && damage {
             damaged = saved
@@ -741,6 +825,7 @@ fn verify_resume(
     after: &BTreeMap<String, [u8; 32]>,
     gpu: &BTreeSet<usize>,
     dispatched: [usize; 6],
+    loss: bool,
 ) -> Result<()> {
     let rows = text
         .lines()
@@ -751,6 +836,7 @@ fn verify_resume(
     for stage in 1..=2 {
         let restored = match stage.cmp(&map) {
             std::cmp::Ordering::Less => 24,
+            std::cmp::Ordering::Equal if saved.len() == 49 => 24,
             std::cmp::Ordering::Equal => 12,
             std::cmp::Ordering::Greater => 0,
         };
@@ -788,8 +874,16 @@ fn verify_resume(
         );
         ensure!(rows.contains(&json!({"field":"mandelbrot","stage":if stage==1 {"cpu"} else {"compute"},"pixels":196608,"capped":44979,"errors":0,"verified":true})));
     }
+    let mut report = json!({"backend":"software","maps":2,"status":0});
+    if saved.contains_key("members.quorum.v4") {
+        let missing = if loss { 4 } else { 0 };
+        report["finish_confirmed"] = json!(63 ^ missing);
+        report["finish_unconfirmed"] = json!(missing);
+    }
     ensure!(
-        gpu == &expected && rows.last() == Some(&json!({"backend":"software","maps":2,"status":0}))
+        gpu == &expected
+            && rows.last() == Some(&report)
+            && rows.iter().filter(|row| row.get("maps").is_some()).count() == 1
     );
     Ok(())
 }
@@ -804,6 +898,9 @@ fn archived_fleet_restart() -> Result<()> {
         ("cm5-checkpoint-stream/transfer", 2),
         ("cm5-start-policy/policy", 2),
         ("cm5-worker-lists/lists", 2),
+        ("cm5-confirm-transfer/confirm", 2),
+        ("cm5-confirm-transfer/complete", 2),
+        ("cm5-confirm-transfer/unconfirmed", 2),
     ] {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../docs/qualification/dec29")
@@ -815,7 +912,10 @@ fn archived_fleet_restart() -> Result<()> {
         let mut counts = [0usize; 6];
         for (phase, epoch) in [("initial", FIRST), ("resume", NEXT)] {
             let path = dir.join(phase);
-            let lists = name == "cm5-worker-lists/lists";
+            let confirm = name.starts_with("cm5-confirm-transfer/");
+            let loss = name.ends_with("/unconfirmed");
+            let complete = loss || name.ends_with("/complete");
+            let lists = confirm || name == "cm5-worker-lists/lists";
             let pinned = lists || name == "cm5-start-policy/policy";
             let policy = if pinned && epoch == NEXT { 18 } else { 17 };
             if lists && epoch == NEXT {
@@ -840,6 +940,10 @@ fn archived_fleet_restart() -> Result<()> {
             if pinned {
                 let mut refusals = vec!["downgrade"];
                 if epoch == NEXT {
+                    if confirm {
+                        ensure!(fs::read_to_string(path.join("wire-downgrade.txt"))?
+                            .contains("absent(dir, formats[i])"));
+                    }
                     refusals.extend(["conflict", "stale"]);
                     ensure!(fs::read_to_string(path.join("missing.txt"))?
                         .starts_with("checkpoint rejected private_record"));
@@ -879,7 +983,10 @@ fn archived_fleet_restart() -> Result<()> {
                 }
                 hashes.insert(file.clone(), bytes);
             }
-            ensure!(hashes.contains_key("members.quorum.v3"));
+            ensure!(
+                hashes.contains_key("members.quorum.v3") == !confirm
+                    && hashes.contains_key("members.quorum.v4") == confirm
+            );
             ensure!(
                 fs::read_to_string(path.join("spent.txt"))?.trim()
                     == "checkpoint rejected unconfirmed quorum start"
@@ -908,6 +1015,10 @@ fn archived_fleet_restart() -> Result<()> {
                         && log.contains(&format!("\"started_epoch\":\"{epoch}\""))
                 );
                 if epoch == NEXT {
+                    if loss && slot == 2 {
+                        ensure!(!log.contains("CM5_EXIT") && !log.contains("CM5_DISPATCH"));
+                        continue;
+                    }
                     ensure!(log
                         .lines()
                         .filter(|l| l.starts_with("CM5_EXIT"))
@@ -924,19 +1035,27 @@ fn archived_fleet_restart() -> Result<()> {
                 }
             }
             if epoch == FIRST {
-                ensure!(hashes.len() == 1 + 24 * (map - 1) + 12);
+                ensure!(hashes.len() == 1 + 24 * (map - 1) + if complete { 24 } else { 12 });
                 saved = hashes;
             } else {
                 ensure!(
                     hashes.len() == 49 && saved.iter().all(|(file, h)| hashes.get(file) == Some(h))
                 );
                 let log = fs::read_to_string(path.join("coordinator.txt"))?;
-                verify_resume(&log, map, &saved, &hashes, &gpu, counts)?;
-                let mut missing = gpu.clone();
-                missing.pop_first();
-                ensure!(verify_resume(&log, map, &saved, &hashes, &missing, counts).is_err());
+                verify_resume(&log, map, &saved, &hashes, &gpu, counts, loss)?;
+                if confirm {
+                    ensure!(
+                        verify_resume(&log, map, &saved, &hashes, &gpu, counts, !loss).is_err()
+                    );
+                    ensure!(log.contains("CM5_BEFORE_FINISH") == loss);
+                }
+                let mut wrong = gpu.clone();
+                if wrong.pop_first().is_none() {
+                    wrong.insert(0);
+                }
+                ensure!(verify_resume(&log, map, &saved, &hashes, &wrong, counts, loss).is_err());
                 counts[0] += 1;
-                ensure!(verify_resume(&log, map, &saved, &hashes, &gpu, counts).is_err());
+                ensure!(verify_resume(&log, map, &saved, &hashes, &gpu, counts, loss).is_err());
             }
         }
     }

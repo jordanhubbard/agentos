@@ -1,0 +1,6 @@
+CM5_BOOT b5e04242-ac0a-4da0-9c3b-55e6b82700d5
+CM5_ARCH x86_64
+CM5_STATE restored local 17 received 18
+worker start already consumed
+CM5_EXIT 2
+[    0.345796] reboot: Power down
