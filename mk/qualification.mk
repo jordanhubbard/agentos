@@ -899,6 +899,11 @@ qualification-trace-unswitch-replay: BATCH_REPLAY := budget::residency::admissio
 qualification-trace-request40-replay: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec28/trace-request40
 qualification-trace-request40-replay: BATCH_REPLAY := budget::residency::admission::release::replay_request40
 
+.PHONY: qualification-trace-yield-peel-replay qualification-trace-yield-peel-screen
+qualification-trace-yield-peel-replay qualification-trace-yield-peel-screen: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec29/trace-yield-peel
+qualification-trace-yield-peel-replay: BATCH_REPLAY := budget::residency::admission::release::cursor::replay_yield_peel
+qualification-trace-yield-peel-screen: BATCH_REPLAY := budget::residency::admission::release::cursor::screen_yield_peel
+
 .PHONY: qualification-trace-cursor-replay qualification-trace-cursor-screen
 qualification-trace-cursor-replay qualification-trace-cursor-screen: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec29/trace-even-span
 qualification-trace-cursor-replay: BATCH_REPLAY := budget::residency::admission::release::cursor::replay_cursor
@@ -1026,6 +1031,7 @@ qualification-trace-pressure-entry-replay: BATCH_REPLAY := budget::pressure_entr
 qualification-trace-donor-replay: BATCH_REPLAY := batch_budget::batch_end::donor::new_donor
 qualification-trace-batch-end-replay: BATCH_REPLAY := batch_budget::batch_end::new_batch_end
 qualification-trace-batch-budget-replay: BATCH_REPLAY := batch_budget::new_batch_transfers
+qualification-trace-yield-peel-replay qualification-trace-yield-peel-screen \
 qualification-trace-cursor-replay qualification-trace-cursor-screen \
 qualification-trace-mask-replay qualification-trace-mask-screen \
 qualification-trace-span-fit-replay \

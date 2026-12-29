@@ -66,8 +66,8 @@ fn cursor_receipts() -> Result<()> {
 
 fn evaluate() -> Result<usize> {
     let dir = PathBuf::from(std::env::var("SCHED_WORK")?);
-    let loader = "3fa839c41ad70d118699033856fc48d722c683288e492c475e5459b0e8d7be0b";
-    let stock = "83b1d2c50a6a416042ac59396f1e4e8547a647a801a286eb421238cb29267b1b";
+    let loader = LOADER;
+    let stock = STOCK;
     let even = "ad4353a66321f1bb0896a4b68d653454d8e63575b8efa429182c25ef60678a8b";
     let peel = "b53699d122ec7d96b4ef7b642044dd8e74936ad395e2f9767d8fd14896788140";
     let mut seen = BTreeSet::new();
@@ -145,5 +145,216 @@ fn replay_cursor() -> Result<()> {
 fn screen_cursor() -> Result<()> {
     let passed = evaluate()?;
     ensure!(passed == 3, "odd-address cost passes {passed}/3");
+    Ok(())
+}
+
+// Largest minimum eligible IPC duration for a direct-only intervention.
+// Affected calls keep all post-return work and at least one IPC tick.
+// Shortening more calls cannot increase any traced order statistic.
+fn cutoff(pair: &(Vec<u32>, Vec<u32>), calls: &[u32]) -> Value {
+    let passes = |limit: u32| {
+        let reduced = pair
+            .1
+            .iter()
+            .zip(calls)
+            .map(|(&total, &call)| {
+                if call >= limit {
+                    total - call + 1
+                } else {
+                    total
+                }
+            })
+            .collect();
+        crate::cmd_test::summarize_ticks(pair.0.clone(), reduced, 1)["within_cost_target"] == true
+    };
+    if passes(u32::MAX) {
+        return json!({"needed": false});
+    }
+    if !passes(1) {
+        return json!({"needed": true, "possible": false});
+    }
+    let (mut low, mut high) = (1, u32::MAX);
+    while high - low > 1 {
+        let mid = low + (high - low) / 2;
+        if passes(mid) {
+            low = mid;
+        } else {
+            high = mid;
+        }
+    }
+    json!({"needed":true,"possible":true,"ticks":low,"long_only":low>=1_562_500,
+        "eligible":calls.iter().filter(|&&c|c>=low).count()})
+}
+
+#[test]
+fn cutoff_keeps_post_and_includes_equal_durations() {
+    let mut pair = (vec![100; 100], vec![100; 100]);
+    let mut calls = vec![90; 100];
+    assert_eq!(cutoff(&pair, &calls), json!({"needed":false}));
+    calls[..2].fill(1_562_500);
+    pair.1[..2].fill(1_562_609);
+    assert_eq!(cutoff(&pair, &calls)["possible"], false);
+    pair.1[0] -= 1;
+    assert_eq!(
+        cutoff(&pair, &calls),
+        json!({"needed":true,"possible":true,
+        "ticks":1_562_500,"long_only":true,"eligible":2})
+    );
+    pair.1[2..].fill(110);
+    assert_eq!(cutoff(&pair, &calls)["ticks"], 90);
+}
+
+// The first pair follows channel setup and denial probes. Hold batch,
+// post-return work and all later generations fixed. Do not drop a sample
+// or change the cost verdict. The separate cutoff considers all calls.
+fn startup(pair: &(Vec<u32>, Vec<u32>), ipc: &(Vec<u32>, Vec<u32>)) -> Result<Value> {
+    let arm = |total: &[u32], calls: &[u32]| -> Result<(Vec<u32>, u32)> {
+        ensure!(total.len() == 100 && calls.len() == 100);
+        ensure!(calls
+            .iter()
+            .zip(total)
+            .all(|(&c, &t)| c > 0 && c <= t && t < 62_500_000));
+        // Odd generations are traced first, giving 49 same-order peers.
+        let mut later: Vec<_> = calls.iter().copied().skip(2).step_by(2).collect();
+        later.sort_unstable();
+        let mut capped = total.to_vec();
+        capped[0] -= calls[0].saturating_sub(later[24]);
+        Ok((capped, later[24]))
+    };
+    let (plain, base) = arm(&pair.0, &ipc.0)?;
+    let (traced, cost) = arm(&pair.1, &ipc.1)?;
+    let mut best = pair.1.clone();
+    best[0] -= ipc.1[0] - 1;
+    let summary = |a: Vec<u32>, b: Vec<u32>| {
+        let row = crate::cmd_test::summarize_ticks(a, b, 1);
+        let p = row["baseline_p99"].as_u64().unwrap();
+        let t = row["traced_p99"].as_u64().unwrap();
+        json!({"plain":p,"traced":t,"tail_ok":10*t<11*p,"both_ok":row["within_cost_target"]})
+    };
+    Ok(json!({
+        "first_ipc":[ipc.0[0],ipc.1[0]], "later_odd_medians":[base,cost],
+        "observed":summary(pair.0.clone(),pair.1.clone()),
+        "paired_cap":summary(plain,traced),
+        "one_tick_traced":summary(pair.0.clone(),best),
+        "cutoff":cutoff(pair,&ipc.1)
+    }))
+}
+
+#[test]
+fn first_ipc_keeps_pair_order_and_post_work() -> Result<()> {
+    let mut ipc = (vec![100; 100], vec![100; 100]);
+    for i in (1..100).step_by(2) {
+        ipc.1[i] = 70;
+    }
+    ipc.1[0] = 200;
+    ipc.1[2] = 210;
+    let mut totals = ipc.clone();
+    totals.1[0] += 10;
+    let report = startup(&totals, &ipc)?;
+    ensure!(report["later_odd_medians"] == json!([100, 100]));
+    ensure!(report["observed"]["traced"] == 210);
+    ensure!(report["paired_cap"]["traced"] == 110 && report["paired_cap"]["tail_ok"] == false);
+    ensure!(report["one_tick_traced"]["tail_ok"] == true);
+    // Faster baseline IPC can also tighten the comparison.
+    ipc.0[0] = 300;
+    ipc.0[4] = 300;
+    totals.0.clone_from(&ipc.0);
+    let report = startup(&totals, &ipc)?;
+    ensure!(report["observed"]["tail_ok"] == true && report["paired_cap"]["tail_ok"] == false);
+    ipc.1[8] = 101;
+    ensure!(startup(&totals, &ipc).is_err());
+    ipc.1.pop();
+    ensure!(startup(&totals, &ipc).is_err());
+    Ok(())
+}
+
+const LOADER: &str = "3fa839c41ad70d118699033856fc48d722c683288e492c475e5459b0e8d7be0b";
+const STOCK: &str = "83b1d2c50a6a416042ac59396f1e4e8547a647a801a286eb421238cb29267b1b";
+const YIELD_PEEL: &str = "d43836ede552a8fc085889d8a93add52489c41caf546c6a2d3454bb5c0c2cb1d";
+
+fn study(
+    dir: &Path,
+    group: &str,
+    name: &str,
+    image: &str,
+    seen: &mut BTreeSet<CaptureKey>,
+) -> Result<()> {
+    for n in 1..=3 {
+        let raw = read_receipt(&dir.join("paired"), &format!("{name}-{n}"), 0)?;
+        ensure!(trace_image::parse(&raw)
+            .context("startup image")?
+            .matches_pilot(LOADER, image));
+        let serial = framed_serial(&raw)?;
+        check_pilot_schedule(serial, "stock")?;
+        verify_idle_slot(serial, true)?;
+        verify_status_receipt(serial)?;
+        cursor_profile(serial)?;
+        let (row, key) = driver_measurements(&raw)?;
+        let ipc = crate::cmd_test::timing_rows(serial, "peer-ipc ")?;
+        let report = startup(&key[0], &ipc)?;
+        ensure!(report["observed"]["both_ok"] == row["publication"]["within_cost_target"]);
+        remember_capture(seen, key, serial)?;
+        println!("STARTUP {group}/{name}-{n} {report}");
+    }
+    Ok(())
+}
+
+fn history() -> Result<BTreeSet<CaptureKey>> {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification");
+    let mut seen = BTreeSet::new();
+    for group in [
+        "dec28/trace-phase",
+        "dec28/trace-collector-refills",
+        "dec28/trace-requester-cross",
+        "dec28/trace-decision-mask",
+        "dec29/trace-even-span",
+    ] {
+        study(&root.join(group), group, "stock", STOCK, &mut seen).with_context(|| group)?;
+    }
+    Ok(seen)
+}
+
+#[test]
+fn same_image_startup_controls() -> Result<()> {
+    history().map(|_| ())
+}
+
+fn evaluate_yield_peel() -> Result<usize> {
+    let dir = PathBuf::from(std::env::var("SCHED_WORK")?);
+    let mut all = history()?;
+    study(&dir, "current", "stock", STOCK, &mut all)?;
+    study(&dir, "current", "yp", YIELD_PEEL, &mut all)?;
+    replay_restoration(&dir, LOADER, STOCK, &mut all)?;
+    let [controls, trials] = screen_captures(
+        &dir,
+        [
+            ("stock", Some((LOADER, STOCK))),
+            ("yp", Some((LOADER, YIELD_PEEL))),
+        ],
+        &mut BTreeSet::new(),
+        &mut BTreeSet::new(),
+    )?;
+    replay_rx_capture(
+        &dir,
+        "yp-rx",
+        "stock",
+        LOADER,
+        "ffeef14d201eddf76f03a26857c1c0ae5695ab17a76ef83b27888f241f06df40",
+    )?;
+    println!("YIELD_PEEL_SCREEN stock={controls}/3 candidate={trials}/3");
+    Ok(trials)
+}
+
+#[test]
+#[ignore = "requires paired Yield, RX and restored Arm captures"]
+fn replay_yield_peel() -> Result<()> {
+    evaluate_yield_peel().map(|_| ())
+}
+
+#[test]
+#[ignore = "requires all three aligned Yield trials within cost"]
+fn screen_yield_peel() -> Result<()> {
+    let passed = evaluate_yield_peel()?;
+    ensure!(passed == 3, "aligned Yield cost passes {passed}/3");
     Ok(())
 }
