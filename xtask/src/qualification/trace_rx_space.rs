@@ -4,6 +4,65 @@ use super::*;
 
 const INTERLEAVED: &str = "09392d5e87b39096fca651bac5a8f552bc519431d915d8103e848894c2d8e7ff";
 
+#[test]
+#[ignore = "requires make qualification-serial-child-replay"]
+fn serial_child_recovery() -> Result<()> {
+    use crate::cmd_test::check_serial_child_timeout;
+    use crate::cmd_test::qualification::trace_series::{framed_serial, SERIAL_STALL_IMAGE};
+    let dir = PathBuf::from(std::env::var("SCHED_WORK")?);
+    let read = |name: &str| -> Result<String> {
+        ensure!(fs::read_to_string(dir.join(format!("{name}.rc")))? == "0\n");
+        read_transcript(&dir.join(format!("{name}.gz")))
+    };
+    let ordinary = read("ordinary")?;
+    record(
+        &mut BTreeSet::new(),
+        "ordinary",
+        &ordinary,
+        "f81caf59cb2fba01175179e1b7110969b090191b3d01b6e28c9cc1e63f3553de",
+        false,
+        false,
+    )?;
+    let raw = read("silent")?;
+    ensure!(trace_image::parse(&raw)
+        .context("missing image")?
+        .matches_pilot(LOADER, SERIAL_STALL_IMAGE));
+    let serial = framed_serial(&raw)?;
+    let ticks = check_serial_child_timeout(serial, true)?.context("missing reclaim")?;
+    let marker = format!("serial-timeout 50 {ticks}");
+    let host = format!("[xtask:test] lab serial child 50 reclaimed in {ticks} ticks");
+    ensure!(raw.lines().filter(|line| *line == host).count() == 1);
+    ensure!(rx_serial(&raw).is_err());
+    ensure!(check_serial_child_timeout(serial, false).is_err());
+    ensure!(check_serial_child_timeout(rx_serial(&ordinary)?, true).is_err());
+    for changed in [
+        serial.replace(&marker, ""),
+        serial.replace(&marker, &format!("{marker}\n{marker}")),
+        serial.replace(&marker, "serial-timeout 51 125000000"),
+        serial.replace(&marker, "serial-timeout 50 124999999"),
+        serial.replace(&marker, "serial-timeout 50 187500001"),
+        serial.replace(&marker, &format!("{marker} extra")),
+        format!("{marker}\n{}", serial.replace(&marker, "")),
+    ] {
+        ensure!(check_serial_child_timeout(&changed, true).is_err());
+    }
+    verify_rx_writes(&raw, false)?;
+    check_rx_checkpoints(serial, false)?;
+    check_child_authority(serial, false)?;
+    check_fixed_pressure(serial, false)?;
+    verify_idle_slot(serial, false)?;
+    verify_status_receipt(serial)?;
+    live_trace_schedule(serial)?;
+    verify_trace_refills(serial)?;
+    let (row, _) = segment_costs(serial, Profile::Paired)?;
+    ensure!(summaries_match(&raw, &row));
+    println!(
+        "{}",
+        json!({"boot":"silent","reclaim_ticks":ticks,"costs":row})
+    );
+    Ok(())
+}
+
 fn transfer_gate(seen: &mut BTreeSet<CaptureKey>) -> Result<()> {
     let prior = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../docs/qualification/dec29/cm5-native-transfer");

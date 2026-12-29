@@ -34,6 +34,7 @@ const CHILD_CPU_IMAGES: [&str; 2] = [
 ];
 
 fn verified_serial(log: &str) -> Result<&str> {
+    ensure!(!log.contains(SERIAL_STALL_IMAGE), "silent child diagnostic");
     ensure!(
         !log.contains(CURSOR_IMAGE) && !log.contains("trace cursor coverage"),
         "cursor probe excluded from qualification"
@@ -77,6 +78,7 @@ fn verified_serial(log: &str) -> Result<&str> {
         "launcher experiments cannot qualify trace costs"
     );
     let serial = framed_serial(log)?;
+    super::super::check_serial_child_timeout(serial, false)?;
     ensure!(
         !TURN_IMAGES.iter().any(|image| log.contains(image))
             && !serial.contains("turn-ticks")
@@ -113,6 +115,8 @@ fn framed_serial(log: &str) -> Result<&str> {
     super::super::check_pressure_order(serial)?;
     Ok(serial)
 }
+
+const SERIAL_STALL_IMAGE: &str = "8bffcfe3c6fa687a2a54c4eaa30e6f13786a0331006c54c8df5c87e274bbdd10";
 
 fn serial_payload(log: &str) -> Result<&str> {
     ensure!(

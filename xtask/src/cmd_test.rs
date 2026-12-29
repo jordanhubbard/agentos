@@ -1942,6 +1942,8 @@ pub fn run(args: &TestArgs) -> anyhow::Result<()> {
                 "CHILD_SPAWN_TEST=7"
             } else if args.peer_pressure == Some(PeerPressure::Short) {
                 "CHILD_SPAWN_TEST=3"
+            } else if serial_child_stall() {
+                "CHILD_SPAWN_TEST=19"
             } else if serial_rx_test() && trace_adjacent() {
                 if serial_rx_pressure() {
                     "CHILD_SPAWN_TEST=16"
@@ -7123,6 +7125,9 @@ fn check_child_spawn(
             "missing complete CC startup status line"
         );
         check_child_authority(&log, late_write)?;
+        if let Some(ticks) = check_serial_child_timeout(&log, serial_child_stall())? {
+            println!("[xtask:test] lab serial child 50 reclaimed in {ticks} ticks");
+        }
         if let Some(report) =
             trace_retained::check_mode(&log, retained_child_sc(), stalled_child())?
         {
@@ -7640,10 +7645,43 @@ fn trace_schedule(log: &str) -> anyhow::Result<()> {
     Ok(())
 }
 
+fn serial_child_stall() -> bool {
+    std::env::var("AOS_TRACE_BATCH").as_deref() == Ok("13")
+}
+
+fn check_serial_child_timeout(log: &str, expected: bool) -> anyhow::Result<Option<u64>> {
+    let mut records = 0;
+    let mut observed = None;
+    for line in log.lines() {
+        if line.contains("serial-timeout") {
+            anyhow::ensure!(
+                expected && observed.is_none() && records == 100,
+                "unexpected or misplaced serial child timeout"
+            );
+            let ticks: u64 = line
+                .strip_prefix("serial-timeout 50 ")
+                .context("wrong serial timeout generation")?
+                .parse()?;
+            anyhow::ensure!(
+                (125_000_000..=187_500_000).contains(&ticks)
+                    && line == format!("serial-timeout 50 {ticks}"),
+                "invalid serial timeout"
+            );
+            observed = Some(ticks);
+        }
+        records += collector_records(line).count();
+    }
+    anyhow::ensure!(
+        !expected || (observed.is_some() && records == 200),
+        "missing serial timeout or recovery"
+    );
+    Ok(observed)
+}
+
 fn serial_rx_test() -> bool {
     matches!(
         std::env::var("AOS_TRACE_BATCH").as_deref(),
-        Ok("4" | "5" | "9" | "10")
+        Ok("4" | "5" | "9" | "10" | "13")
     )
 }
 
@@ -7886,14 +7924,14 @@ fn retained_child_sc() -> bool {
 fn trace_batch_enabled() -> bool {
     matches!(
         std::env::var("AOS_TRACE_BATCH").as_deref(),
-        Ok("1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "10" | "11" | "12")
+        Ok("1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "10" | "11" | "12" | "13")
     )
 }
 
 fn trace_paired() -> bool {
     matches!(
         std::env::var("AOS_TRACE_BATCH").as_deref(),
-        Ok("2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "10" | "11" | "12")
+        Ok("2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "10" | "11" | "12" | "13")
     )
 }
 

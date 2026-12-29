@@ -2410,6 +2410,17 @@ child uses an endowed capability, faults on one the parent withheld, does not
 start at all when an endowment fails, and is named with the endowed kinds in the
 delegating domain's own endowment report.
 
+The [serial exhaustion test](qualification/dec29/serial-child/) bounds
+notification waits for replaceable children even with a fresh scheduling
+context. After serial probes the trusted parent polls its existing
+notification and yields. At two guest seconds it suspends an unresponsive
+child, withdraws the shared frame, skips result acceptance and revokes the
+pool before reporting failure. Only an expected injection permits the
+serial test to continue after timeout. This requires parent scheduling
+and progress in the preceding service calls. Generation zero deliberately
+uses a blocking wait for the final fault experiment. Fresh scheduling
+contexts can each supply an initial burst across replacements.
+
 That report is delegator-side, not root-side. The parent keeps an
 endowment-delta ledger in its own memory (`platform/endow_ledger.h`), appends to
 it on each successful mint, renders it with T4's authority formatter and writes
