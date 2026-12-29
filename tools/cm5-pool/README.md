@@ -300,8 +300,12 @@ completion. A complete result must still be timely after the application
 verifier and policy checks, before copying or checkpointing it. Missing
 this deadline loses the connection and consumes the same single retry
 as a partial response. The worker separately checks its local 30-second
-budget from payload reception through response, including a check before
-launching computation. The clocks and start points are independent.
+budget from the first plaintext command byte read through tile response,
+including a check before launching computation. Splitting the header
+or payload across records consumes the same budget. Policy transfers
+and finish admission also count header time. The clocks and start
+points are independent. Run `make GUEST_OS=none test-cm5-requests`
+for the [partial command tests](../../docs/qualification/dec28/cm5-command-clock/).
 These checks cannot interrupt a blocked callback, undo a send or cancel
 a device submission. A checkpoint can finish after acceptance.
 Run `make test-cm5-deadlines` for the
@@ -313,7 +317,7 @@ before a gateway can send the board its end command. Protocol versions
 establish that a board shut down. Check worker exits and board logs
 independently, and fence an unconfirmed board before reuse.
 
-Workers exit after 120 seconds without a request. Optional local checkpoints support manual
+Workers exit after 120 seconds without a first command byte. Optional local checkpoints support manual
 restart. A partition can leave the old computation running. Use only
 pure tasks, never writes to shared external resources.
 

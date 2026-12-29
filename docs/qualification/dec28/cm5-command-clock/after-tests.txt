@@ -1,0 +1,6 @@
+subject=CN=stranger.cm5
+{"scenario":"requests","passed":true}
+{"scenario":"bad-header","passed":true}
+{"scenario":"request-tail","passed":true}
+{"scenario":"welcome-tail","passed":true}
+{"scenario":"request-clock","passed":true}

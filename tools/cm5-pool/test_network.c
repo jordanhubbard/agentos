@@ -42,6 +42,7 @@ static void cleanup(void) {
 }
 static int request_test(void) {
   return !strcmp(scenario, "requests") || !strcmp(scenario, "bad-header") ||
+         !strcmp(scenario, "request-clock") ||
          !strcmp(scenario, "request-tail") || !strcmp(scenario, "welcome-tail");
 }
 static int acceptance_test(void) {
@@ -711,6 +712,18 @@ static void run(const char *name, int rejoin, int stale) {
            elapsed / 1000000, name, dropped);
     goto passed;
   }
+  if (!strcmp(name, "request-clock")) {
+    expect(server, 0);
+    ASSERT(matches("answered=0") == 4 && matches("verified idle slot") == 2);
+    for (unsigned i = 0; i < 6; ++i) {
+      char label[] = {(char)('0' + i), 0};
+      expect(workers[i], i < 4 ? 2 : 0);
+      if (i < 4)
+        ASSERT(occurrences(label, i < 2 ? "lost request header" :
+                                          "lost request payload") == 1);
+    }
+    goto passed;
+  }
   if (!strcmp(name, "request-tail")) {
     expect(server, 0);
     ASSERT(matches("verified split tile slot") == 6 && matches("answered=0") == 6);
@@ -1126,6 +1139,7 @@ int main(int argc, char **argv) {
     run("bad-header", 0, 0);
     run("request-tail", 0, 0);
     run("welcome-tail", 0, 0);
+    run("request-clock", 0, 0);
     return 0;
   }
   if (argc == 5 && !strcmp(argv[4], "timeouts")) {

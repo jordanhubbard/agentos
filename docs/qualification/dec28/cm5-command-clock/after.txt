@@ -1,0 +1,25 @@
+== request-clock-0.log ==
+worker 0 lost request header after map 0
+== request-clock-1.log ==
+worker 1 lost request header after map 0
+== request-clock-2.log ==
+worker 2 lost request payload for map 1
+== request-clock-3.log ==
+worker 3 lost request payload for map 1
+== request-clock-4.log ==
+== request-clock-5.log ==
+== request-clock-root.log ==
+{"port":56331}
+joined 0 after map 0
+joined 5 after map 0
+joined 3 after map 0
+joined 2 after map 0
+joined 4 after map 0
+joined 1 after map 0
+partial commands held 32000 ms
+late slot 0 answered=0
+late slot 1 answered=0
+late slot 2 answered=0
+late slot 3 answered=0
+verified idle slot 4
+verified idle slot 5

@@ -1,0 +1,6 @@
+{"pause_ms":31000,"case":"deadline-accept","lost_slot":2}
+{"scenario":"deadline-accept","passed":true}
+{"pause_ms":4000,"case":"deadline-send","lost_slot":5}
+{"scenario":"deadline-send","passed":true}
+{"pause_ms":31000,"case":"deadline-execute","lost_slot":1}
+{"scenario":"deadline-execute","passed":true}
