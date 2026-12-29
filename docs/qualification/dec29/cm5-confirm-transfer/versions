@@ -1,0 +1,19 @@
+Tue Dec 29 08:58:38 UTC 2026
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+gcc (Ubuntu 15.2.0-16ubuntu1) 15.2.0
+aarch64-linux-gnu-gcc-15 (Ubuntu 15.2.0-16ubuntu1) 15.2.0
+etcd Version: 3.5.16
+rustc 1.98.0 (88d9e12ae 2026-08-18)
+OpenSSL 3.5.5 27 Jan 2026 (Library: OpenSSL 3.5.5 27 Jan 2026)
+f913bd9c704ac8a5fc7f06603d8edc5f93714e9ebadade2a846c4cb0beb410a3  boot/vmlinuz-7.0.0-48-generic
+94e37ccd7694d894e0d21f3f7c2e964046c77ce1c9208e11aa62fc98eb621696  guest-images/ubuntu-26.04-aarch64-Image
+3674bf7d21210ecf4832d172c4173d3c25d96a940a019ed1f3f39ee093ccaa61  bin/etcdctl
+1d1e0b72e31fa1c59a8797cc876c5c90f3fb2b67ed812116ab06c812824465d7  restart-confirm-final/race-pool
+73a87ce67051bdf5d3518f00e52fb405dccfcad6b0f79fc2ffb851ccb42224cb  restart-confirm-final/race-pool-arm
+0df3e3e68f4431ccc2076bc5e6d24d02b68d67dbb7d0fbdb4a960f41dc9decb8  restart-confirm-final/field.spv
+5268b7d1cf45875a0c86dd45b16972cc7764c30a34fd5b86b8525fffe0c793a7  restart-complete-final/restart-coordinator
+5268b7d1cf45875a0c86dd45b16972cc7764c30a34fd5b86b8525fffe0c793a7  restart-confirm-final/restart-coordinator
+5268b7d1cf45875a0c86dd45b16972cc7764c30a34fd5b86b8525fffe0c793a7  restart-transfer-final/restart-coordinator
+5268b7d1cf45875a0c86dd45b16972cc7764c30a34fd5b86b8525fffe0c793a7  restart-unconfirmed-final/restart-coordinator
+1b6c344bf2bffd37eebbb1eac8ce226c6904ae0c562ae2abb9cae1f8d258b940  debug/agentos-checkpoint

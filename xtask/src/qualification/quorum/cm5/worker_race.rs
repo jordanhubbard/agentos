@@ -19,6 +19,7 @@ enum Scenario {
         local: &'static str,
         received: &'static str,
         bind: bool,
+        confirm: bool,
     },
     Confirm,
     ConfirmLists,
@@ -49,7 +50,13 @@ enum Scenario {
 
 impl Scenario {
     fn confirm(self) -> bool {
-        matches!(self, Self::Confirm | Self::ConfirmLists | Self::ConfirmCut)
+        matches!(
+            self,
+            Self::Confirm
+                | Self::ConfirmLists
+                | Self::ConfirmCut
+                | Self::Lists { confirm: true, .. }
+        )
     }
 
     fn scope(self, slot: usize) -> (&'static str, &'static str) {
@@ -813,14 +820,7 @@ fn checkpoint_snapshot(checkpoint: &Path, active: Option<u32>) -> Result<[u8; 32
     Ok(digest.finalize().into())
 }
 
-fn rotate_policy(
-    run: &Run,
-    owner: &mut Process,
-    keys: &Path,
-    live: &Path,
-    scenario: Scenario,
-) -> Result<[u8; 32]> {
-    let revoke = scenario != Scenario::PublishRefresh;
+fn wait_stopped(owner: &mut Process) -> Result<i32> {
     let start = Instant::now();
     let pid = owner.0.id() as i32;
     loop {
@@ -836,10 +836,22 @@ fn rotate_policy(
         }
         ensure!(
             result == 0 && start.elapsed() < Duration::from_secs(45),
-            "missing policy rotation pause"
+            "missing coordinator pause"
         );
         std::thread::sleep(Duration::from_millis(10));
     }
+    Ok(pid)
+}
+
+fn rotate_policy(
+    run: &Run,
+    owner: &mut Process,
+    keys: &Path,
+    live: &Path,
+    scenario: Scenario,
+) -> Result<[u8; 32]> {
+    let revoke = scenario != Scenario::PublishRefresh;
+    let pid = wait_stopped(owner)?;
     let text = log(run, "coordinator")?;
     let active = acceptance_map(scenario);
     if let Some(map) = active {

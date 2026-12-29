@@ -1,0 +1,1 @@
+checkpoint rejected revision && revision->number && end + 5 == st.st_size && !memcmp(row + end, " crl\n", 5)

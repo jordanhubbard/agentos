@@ -1852,6 +1852,15 @@ int main(int argc, char **argv) {
 #endif
     rc = pool_main();
     if (identity.version == FINISH_VERSION) {
+#ifdef CM5_NATIVE_RESTART_TEST
+      // Let the recovery lab remove one real guest after both maps verify
+      // but before any fresh finish challenge leaves the coordinator.
+      if (getenv("CM5_STOP_BEFORE_FINISH")) {
+        CHECK(restored_roster && !rc);
+        puts("CM5_BEFORE_FINISH");
+        raise(SIGSTOP);
+      }
+#endif
       unsigned confirmed = finish_workers();
       unsigned missing = ((1u << POOL_NODES) - 1) ^ confirmed;
       for (unsigned i = 0; i < POOL_NODES; ++i)
