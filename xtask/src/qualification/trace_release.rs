@@ -2015,9 +2015,128 @@ fn replay_request40() -> Result<()> {
     Ok(())
 }
 
+// Optimistic sensitivity only. Keep the plain control, all post-call
+// work and the direct observation paired with this generation. A wrapper
+// takes at least one tick. Do not subtract separately sorted percentiles.
+fn peak_bounds(key: &TimingKey, peaks: &[[u32; 2]]) -> Result<Value> {
+    use crate::cmd_test::summarize_ticks;
+    let [(plain, direct), (control, batch)] = key;
+    ensure!(peaks.len() == 100 && batch.len() == 100);
+    let mut result = json!({});
+    for label in ["allowed", "denied", "either", "both"] {
+        let mut adjusted = Vec::with_capacity(100);
+        for (&total, &[a, d]) in batch.iter().zip(peaks) {
+            ensure!(a > 0 && d > 0 && u64::from(a) + u64::from(d) + 62 <= u64::from(total));
+            let saved = match label {
+                "allowed" => a - 1,
+                "denied" => d - 1,
+                "either" => a.max(d) - 1,
+                _ => a + d - 2,
+            };
+            adjusted.push(total - saved);
+        }
+        let combine = |a: &[u32], b: &[u32]| a.iter().zip(b).map(|(x, y)| x + y).collect();
+        result[label] = json!({
+            "batch":summarize_ticks(control.clone(),adjusted.clone(),64),
+            "combined":summarize_ticks(combine(plain,control),combine(direct,&adjusted),65),
+        });
+    }
+    // At most one intervention per generation. Shorten the single
+    // longest wrapper by up to S ticks, never below one tick. Both
+    // ranks are monotone in S even when their generations change.
+    let savings: Vec<_> = peaks.iter().map(|&[a, d]| a.max(d) - 1).collect();
+    let passes = |limit: u32| {
+        let adjusted: Vec<_> = batch
+            .iter()
+            .zip(&savings)
+            .map(|(&t, &s)| t - s.min(limit))
+            .collect();
+        let combine = |a: &[u32], b: &[u32]| a.iter().zip(b).map(|(x, y)| x + y).collect();
+        summarize_ticks(control.clone(), adjusted.clone(), 64)["within_cost_target"] == true
+            && summarize_ticks(combine(plain, control), combine(direct, &adjusted), 65)
+                ["within_cost_target"]
+                == true
+    };
+    let mut hi = *savings.iter().max().unwrap();
+    result["minimum_savings_limit_ticks"] = if passes(hi) {
+        let mut lo = 0;
+        while lo < hi {
+            let mid = lo + (hi - lo) / 2;
+            if passes(mid) {
+                hi = mid;
+            } else {
+                lo = mid + 1;
+            }
+        }
+        json!(hi)
+    } else {
+        Value::Null
+    };
+    Ok(result)
+}
+
+#[test]
+fn peak_savings_preserve_generation_and_one_tick_per_wrapper() -> Result<()> {
+    let mut direct = vec![1; 100];
+    direct[..50].fill(101);
+    let key = [(vec![51; 100], direct), (vec![100; 100], vec![200; 100])];
+    let mut peaks = [[2, 1]; 100];
+    peaks[..50].fill([10, 101]);
+    let bounds = peak_bounds(&key, &peaks)?;
+    ensure!(bounds["minimum_savings_limit_ticks"].is_null());
+    let uniform = [
+        (vec![1; 100], vec![1; 100]),
+        (vec![100; 100], vec![110; 100]),
+    ];
+    for (peak, limit) in [(5, Value::Null), (6, json!(5)), (45, json!(5))] {
+        ensure!(peak_bounds(&uniform, &[[peak, 1]; 100])?["minimum_savings_limit_ticks"] == limit);
+    }
+    let equal = [
+        (vec![1; 100], vec![1; 100]),
+        (vec![100; 100], vec![100; 100]),
+    ];
+    ensure!(peak_bounds(&equal, &[[1, 1]; 100])?["minimum_savings_limit_ticks"] == 0);
+    ensure!(bounds["either"]["batch"]["traced_median"] == 149.5);
+    ensure!(bounds["either"]["combined"]["traced_p99"] == 201);
+    ensure!(bounds["both"]["combined"]["traced_p99"] == 200);
+    ensure!(bounds["allowed"]["combined"]["traced_p99"] == 292);
+    ensure!(bounds["denied"]["combined"]["traced_median"] == 201.0);
+    for bad in [[0, 1], [137, 2], [u32::MAX, u32::MAX]] {
+        peaks[0] = bad;
+        ensure!(peak_bounds(&key, &peaks).is_err());
+    }
+    Ok(())
+}
+
 #[test]
 #[ignore = "requires three live STATUS span captures"]
 fn replay_call_spans() -> Result<()> {
+    replay_span_set("06ca37f0557c3b8ad64401c948e0c567c29eda974f772a5bbc9ed8b1a93f67bf")
+}
+
+#[test]
+#[ignore = "requires three v3 captures and an ordinary boot"]
+fn replay_span_fit() -> Result<()> {
+    replay_span_set("b623266e610515ff49d860032a1043a3fc96ddc0ab34acaa417dc4b98681010a")?;
+    let dir = PathBuf::from(std::env::var("SCHED_WORK")?).join("paired");
+    let raw = read_receipt(&dir, "stock", 0)?;
+    let serial = framed_serial(&raw)?;
+    check_pilot_schedule(serial, "stock")?;
+    verify_idle_slot(serial, true)?;
+    verify_status_receipt(serial)?;
+    ensure!(trace_image::parse(&raw)
+        .context("ordinary image")?
+        .matches_pilot(
+            "3fa839c41ad70d118699033856fc48d722c683288e492c475e5459b0e8d7be0b",
+            "83b1d2c50a6a416042ac59396f1e4e8547a647a801a286eb421238cb29267b1b"
+        ));
+    ensure!(trace_slices::call_phases(serial).is_err());
+    let (row, _) = driver_measurements(&raw)?;
+    println!("ORDINARY {row}");
+    Ok(())
+}
+
+fn replay_span_set(hash: &str) -> Result<()> {
     use crate::cmd_test::summarize_ticks;
     let dir = PathBuf::from(std::env::var("SCHED_WORK")?).join("paired");
     let mut seen = BTreeSet::new();
@@ -2031,26 +2150,30 @@ fn replay_call_spans() -> Result<()> {
         let image = trace_image::parse(&raw).context("missing diagnostic identity")?;
         ensure!(image.matches_pilot(
             "3fa839c41ad70d118699033856fc48d722c683288e492c475e5459b0e8d7be0b",
-            "06ca37f0557c3b8ad64401c948e0c567c29eda974f772a5bbc9ed8b1a93f67bf"
+            hash
         ));
+        ensure!(driver_measurements(&raw).is_err());
         let (split, phases) = trace_slices::call_phases(serial)?;
         check_slice_report(&raw, &split)?;
         // Lower bound with all non-wrapper time removed from traced
         // batches only. Preserve the full plain control and rerank.
         let mut calls = Vec::new();
+        let mut peaks = Vec::new();
         for line in serial
             .lines()
             .filter_map(|s| s.strip_prefix("call-slices "))
         {
-            let [_, mode, allowed, _, _, denied, _, _] = trace_slices::slice_fields(line)?;
+            let [_, mode, allowed, ap, _, denied, dp, _] = trace_slices::slice_fields(line)?;
             if mode == 1 {
                 calls.push(allowed + denied);
+                peaks.push([ap, dp]);
             }
         }
         ensure!(calls.len() == 100);
         let [(plain, direct), (control, batch)] = &key;
         let combine = |a: &[u32], b: &[u32]| a.iter().zip(b).map(|(x, y)| x + y).collect();
         let result = json!({"boot":n,"plain":split[0],"traced":split[1],
+            "peak_floor":peak_bounds(&key,&peaks)?,
             "observed":summarize_ticks(control.clone(),batch.clone(),64),
             "removed":wake_bounds(&key,&phases),
             "calls_only":summarize_ticks(control.clone(),calls.clone(),64),

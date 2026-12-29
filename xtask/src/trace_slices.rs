@@ -41,6 +41,78 @@ fn check_class(n: u64, sum: u64, peak: u64, slow: u64) -> Result<()> {
     Ok(())
 }
 
+// Each group has 15 allowed calls and one denial. Enumerate counts of
+// long calls, never individual ticks. Pin one occurrence of each class
+// maximum to a group, allowing other calls to tie it.
+#[derive(Clone, Copy)]
+struct Calls {
+    peak: u64,
+    slow: u64,
+}
+
+impl Calls {
+    fn bounds(self, n: u64, count: u64, pin: bool) -> Option<(u64, u64)> {
+        let mut low = n - count + count * LONG;
+        if pin {
+            if self.peak >= LONG {
+                if count == 0 {
+                    return None;
+                }
+                low += self.peak - LONG;
+            } else {
+                low += self.peak - 1;
+            }
+        }
+        let high = (n - count) * self.peak.min(LONG - 1) + count * self.peak;
+        Some((low, high))
+    }
+}
+
+// check_class already establishes that the two sums cover their minima.
+// After allocating those minima, each group has two independent upper
+// limits and a shared capacity. With two classes the only cuts are the
+// two individual totals and their union. Accumulate remaining demand
+// against all three limits with exact integer arithmetic.
+fn fits(groups: &[u64], [a, d]: [Calls; 2], peaks: [usize; 2], need: [u64; 3]) -> bool {
+    let Some((&room, rest)) = groups.split_first() else {
+        return need == [0; 3] && a.slow == 0 && d.slow == 0;
+    };
+    let left = rest.len() as u64;
+    for dc in d.slow.saturating_sub(left)..=d.slow.min(1) {
+        let Some((dl, dh)) = d.bounds(1, dc, peaks[1] == rest.len()) else {
+            continue;
+        };
+        for ac in a.slow.saturating_sub(15 * left)..=a.slow.min(15) {
+            let Some((al, ah)) = a.bounds(15, ac, peaks[0] == rest.len()) else {
+                continue;
+            };
+            if al + dl > room {
+                continue;
+            }
+            let capacity = [ah.min(room - dl), dh.min(room - al), (ah + dh).min(room)];
+            let remaining = std::array::from_fn(|i| need[i].saturating_sub(capacity[i]));
+            if fits(
+                rest,
+                [
+                    Calls {
+                        slow: a.slow - ac,
+                        ..a
+                    },
+                    Calls {
+                        slow: d.slow - dc,
+                        ..d
+                    },
+                ],
+                peaks,
+                remaining,
+            ) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
 #[cfg(test)]
 pub(super) fn wake_phases(log: &str) -> Result<(Value, [[u32; 3]; 100])> {
     diagnostic_phases(log, MARKER)
@@ -190,25 +262,20 @@ fn parse(
                 );
                 check_class(60, a, ap, al)?;
                 check_class(4, d, dp, dl)?;
-                // Each group contains 15 allowed and one denied call.
-                // Reserve at least one tick for every other wrapper.
-                let mut room = 0;
-                let mut denied_room = 0;
-                for group in groups[mode] {
-                    ensure!(group >= 16, "short STATUS group");
-                    let capacity = ((group - 16) / (LONG - 1)).min(16);
-                    room += capacity;
-                    denied_room += capacity.min(1);
-                }
-                ensure!(
-                    groups[mode].iter().any(|g| *g >= ap.max(dp) + 15)
-                        && room >= al + dl
-                        && denied_room >= dl,
-                    "STATUS spans cannot fit groups"
-                );
                 let rest = decisions[mode]
                     .checked_sub(a + d)
                     .context("STATUS exceeds decision time")?;
+                let classes = [Calls { peak: ap, slow: al }, Calls { peak: dp, slow: dl }];
+                ensure!(
+                    (0..4).any(|x| (0..4).any(|y| fits(
+                        &groups[mode],
+                        classes,
+                        [x, y],
+                        [a, d, a + d]
+                    ))),
+                    "STATUS spans cannot fit groups at generation {} arm {mode}",
+                    i + 1
+                );
                 for (k, (sum, peak, long)) in [
                     (a, ap, al),
                     (d, dp, dl),
@@ -273,6 +340,12 @@ mod tests {
             ("1600059 1600000 1", "1600059 1600000 2"),
             ("1800003 1800000 1", "1800003 1800000 5"),
             ("31 62 93 3900000", "975000 1950000 2925000 3900000"),
+            // Only the last group can fit either peak. Its 3.2M ticks
+            // fit two threshold calls but cannot fit both actual peaks.
+            ("31 62 93 3900000", "200000 500000 700000 3900000"),
+            // One denial per group. Four 1,000-tick denials cannot
+            // all be placed in the last group despite spare total time.
+            ("60 1 0 4 1 0", "60 1 0 4000 1000 0"),
             ("30 60 90 1900000", "15 60 90 1900000"),
             ("1800003 1800000 1", "2500003 2500000 1"),
             ("1800003 1800000 1", "4294967295 4294967292 1"),
@@ -280,6 +353,53 @@ mod tests {
             assert!(live(&rows.replacen(good, bad, 1), true).is_err(), "{bad}");
         }
         Ok(())
+    }
+
+    // Independent two-group oracle. With only 1 and 2 ticks available,
+    // or with sums at the exact minimum for threshold calls, enumerate
+    // every possible split of the expensive calls between groups.
+    #[test]
+    fn joint_bounds_match_integer_splits() {
+        for peak in [2, LONG] {
+            let step = peak - 1;
+            let class = |n| Calls {
+                peak,
+                slow: if peak == LONG { n } else { 0 },
+            };
+            for allowed in 1..=30u64 {
+                for denied in 1..=2u64 {
+                    let a = 30 + allowed * step;
+                    let d = 2 + denied * step;
+                    for first in 0..=16u64 {
+                        for slack in [0, 1, 4] {
+                            let second = (allowed + denied + slack).saturating_sub(first);
+                            let rooms = [16 + first * step, 16 + second * step];
+                            let expected = (0..=allowed).any(|x| {
+                                (0..=denied).any(|y| {
+                                    x <= 15
+                                        && allowed - x <= 15
+                                        && y <= 1
+                                        && denied - y <= 1
+                                        && x + y <= first
+                                        && allowed - x + denied - y <= second
+                                })
+                            });
+                            let actual = (0..2).any(|x| {
+                                (0..2).any(|y| {
+                                    fits(
+                                        &rooms,
+                                        [class(allowed), class(denied)],
+                                        [x, y],
+                                        [a, d, a + d],
+                                    )
+                                })
+                            });
+                            assert_eq!(actual, expected, "{peak} {allowed} {denied} {rooms:?}");
+                        }
+                    }
+                }
+            }
+        }
     }
 
     #[test]
