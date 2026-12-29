@@ -43,7 +43,8 @@ static void crl_case(const char *name, const char *initial,
   int stall = !strcmp(name, "crl-sync-confirm-stall");
   int deny_finish = finish && strcmp(update, "current");
   int accept = acceptance_test();
-  int obstruct = !strcmp(name, "crl-policy-write");
+  int between = !strncmp(name, "crl-between-", 12);
+  int obstruct = !strcmp(name, "crl-policy-write") || !strcmp(name, "crl-between-write");
   char live[4200], pending[4200];
   unsigned char before[72];
   int publish = !strncmp(name, "crl-publish-", 12);
@@ -74,14 +75,14 @@ static void crl_case(const char *name, const char *initial,
     goto passed;
   }
   wait_for("joined 0 after map 0");
-  if (!worker && !finish && !accept && !restore && !publish)
+  if (!worker && !finish && !accept && !restore && !publish && !between)
     install_list(update);
   for (unsigned i = 1; i < 6; ++i) {
     char id[] = "worker-0";
     id[7] += i;
     slots[i] = launch(id + 7, id, id + 7, damage ? fault : NULL, shader);
   }
-  if (worker || finish || accept || restore || publish) {
+  if (worker || finish || accept || restore || publish || between) {
     pid_t pid = pids[worker || finish ? slots[0] : server];
     int status;
     ASSERT(waitpid(pid, &status, WUNTRACED) == pid && WIFSTOPPED(status));
@@ -94,6 +95,9 @@ static void crl_case(const char *name, const char *initial,
                            : "paused before map publication 1 tiles 6") == 1);
       ASSERT(matches("\"map\":") == prior && matches("\"verified\":true") == prior);
     }
+    if (between)
+      ASSERT(matches("paused after releasing slot zero") == 1 &&
+             matches("\"verified\":true") == 9);
     if (obstruct) {
       snprintf(live, sizeof(live), "%s/crl.v2", checkpoint);
       snprintf(pending, sizeof(pending), "%s/crl.pending", checkpoint);
@@ -114,11 +118,23 @@ static void crl_case(const char *name, const char *initial,
     ASSERT(!clock_gettime(CLOCK_MONOTONIC, &started));
   }
   expect(server, damage || stall ? 3 : success ? 0 : 2);
-  if (obstruct) {
-    ASSERT(matches("checkpoint rejected policy write errno 17") == 1 &&
-           !matches("\"map\":") && !matches("\"verified\":"));
-    for (unsigned i = 0; i < 6; ++i)
+  if (between) {
+    ASSERT(!matches("\"maps\":") && matches("\"map\":") == 9);
+    expect(slots[0], 0);
+    for (unsigned i = 1; i < 6; ++i)
       expect(slots[i], 2);
+    if (!obstruct) {
+      ASSERT(matches("revocation policy denied before send") == 1);
+      goto passed;
+    }
+  }
+  if (obstruct) {
+    ASSERT(matches("checkpoint rejected policy write errno 17") == 1);
+    if (!between) {
+      ASSERT(!matches("\"map\":") && !matches("\"verified\":"));
+      for (unsigned i = 0; i < 6; ++i)
+        expect(slots[i], 2);
+    }
     unsigned char after[sizeof(before)];
     FILE *floor = fopen(live, "rb");
     ASSERT(floor && fread(after, 1, sizeof(after), floor) == sizeof(after) &&
@@ -447,6 +463,13 @@ static void test_confirm(void) {
 }
 
 static void test_revocation(void) {
+  job_path("between-write");
+  ASSERT(!mkdir(checkpoint, 0700));
+  crl_case("crl-between-write", "current", "fresh");
+  job_path("between-revoke");
+  ASSERT(!mkdir(checkpoint, 0700));
+  crl_case("crl-between-revoke", "current", "local");
+  checkpoint[0] = 0;
   crl_case("crl-sync-finish-valid", "current", "current");
   crl_case("crl-sync-finish-revoked", "current", "local");
   crl_case("crl-sync-finish-missing", "current", "missing");

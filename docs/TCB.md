@@ -3576,6 +3576,12 @@ the coordinator attempts one nonblocking TLS shutdown per connected
 peer before exiting. The [mixed guest withdrawal tests](qualification/dec28/cm5-withdraw-publication/)
 check both sides of the first publication. Stream closure gives no
 proof of remote termination or delivery of the new list to a worker.
+During work, the coordinator rechecks the peer after verifying a tile
+and before accepting it. [Active withdrawal tests](qualification/dec29/cm5-withdraw-acceptance/)
+cover the gap on CPU and software Vulkan. A failed session check
+attempts the same shutdown. A peer leaves the shutdown list before
+its TLS handle is freed, including between individual finish messages.
+One peer may already have finished when another is denied.
 
 The [version 3 pool protocol](qualification/dec26/cm5-sync/) gives the
 coordinator authority to deliver an additional signed list to each
