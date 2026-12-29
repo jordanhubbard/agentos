@@ -861,6 +861,14 @@ sequentially. See [authority and fault evidence](../../docs/qualification/dec26/
 
 ## Six native seL4 boards
 
+The Ethernet gateway checks the TLS caller and the worker's original
+tile deadline after preparing the frame, immediately before sending it.
+Run `make GUEST_OS=none qualification-cm5-dispatch-policy CM5_LAB="$(mktemp -d)"`
+to pause a signed tile, revoke the coordinator at one gateway and test
+timeout separately with a valid certificate. The coordinator may retry
+pure work elsewhere. No global cancellation is implied. See the
+[signed traces and offline replay](../../docs/qualification/dec28/cm5-dispatch-policy/).
+
 Run `make qualification-cm5-native-pool` on a Linux build host with
 QEMU AArch64, the Arm SDK, OpenSSL headers and CLI, and room for six
 2 GiB virtual machines. The host schedules one 2,303-word periodic

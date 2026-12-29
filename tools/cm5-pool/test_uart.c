@@ -49,7 +49,7 @@ static void trial(unsigned n, const char *tail, int valid) {
     assert(board);
     sequence = 17;
     uint32_t msg[HEADER_WORDS] = {5, 192, n, 0};
-    board_tile(msg, data);
+    board_tile(msg, data, NULL, 0);
     _exit(0);
   }
   close(fd[1]);

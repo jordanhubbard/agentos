@@ -28,7 +28,8 @@ static const char *keys;
 static int loss, unacked, requests, padding, wrong, child_fault;
 static int silent_replay;
 static int finish_probe, withdraw, confirm;
-static int retire_withdraw;
+static int retire_withdraw, dispatch_withdraw, dispatch_expired;
+static int pause_dispatch(void) { return dispatch_withdraw || dispatch_expired; }
 static int retire_parked(void) {
 #if defined(CM5_NATIVE_RESTART_TEST) && !defined(CM5_ARCHIVE_PRE_RETIRE)
   return confirm;
@@ -112,14 +113,18 @@ static pid_t start(const char *log, char *const args[], int slot) {
       _exit(125);
     if (slot >= 0 && setenv("CM5_BOARD", sock[slot], 1))
       _exit(125);
-    // Slot zero alone reads the replaceable copy of the operator list.
+    // Only the worker under test reads the replaceable operator list.
+    if (pause_dispatch() && slot == 2 &&
+        ((dispatch_withdraw && setenv("CM5_CRL", "local.der", 1)) ||
+         setenv("CM5_PAUSE_SIGNED", "1", 1)))
+      _exit(125);
     if ((finish_probe || retire_withdraw) && !slot && setenv("CM5_CRL", "local.der", 1))
       _exit(125);
 #ifdef CM5_AUTH
     if (slot >= 0 && setenv("CM5_PRIOR_BOOT", loss ? "1" : "0", 1))
       _exit(125);
 #endif
-    if (loss && !wrong && !child_fault && slot == 2 &&
+    if (loss && !wrong && !child_fault && !pause_dispatch() && slot == 2 &&
         setenv(unacked ? "CM5_CUT_GATEWAY" : "CM5_CUT_BOARD", "1", 1))
       _exit(125);
 #ifdef CM5_NATIVE_RESTART_TEST
@@ -154,7 +159,7 @@ static unsigned matches(const char *log, const char *part) {
   return n;
 }
 
-// A failed board must stop after the ordered teardown and failure records.
+// No further activity is allowed after the expected terminal records.
 static void require_terminal(const char *log, const char *suffix) {
   FILE *f = fopen(log, "rb");
   size_t n = strlen(suffix);
@@ -469,6 +474,17 @@ static void verify(void) {
 #ifdef CM5_AUTH
     TEST(matches(serial, "CM5_UNAUTHENTICATED") == 5u + loss);
     TEST(matches(log, "bad reply denied") == 1);
+    TEST(matches(log, "paused signed tile 2 5 192") == (pause_dispatch() && i == 2));
+    TEST(matches(log, "slot 2 map 5 offset 192 expired before board dispatch") ==
+         (dispatch_expired && i == 2));
+    TEST(matches(log, "revocation policy denied before board dispatch") ==
+         (dispatch_withdraw && i == 2));
+    if (pause_dispatch() && i == 2)
+      require_terminal(log, dispatch_withdraw
+          ? "paused signed tile 2 5 192\n"
+            "revocation policy denied before board dispatch\n"
+          : "paused signed tile 2 5 192\n"
+            "slot 2 map 5 offset 192 expired before board dispatch\n");
     TEST(matches(log, "parked work denied") == (unsigned)parked);
     TEST(matches(log, "parked finish denied") == (unsigned)parked);
     int early_end = prior_maps == AOS_LINK_MAPS - 1 && i == 5;
@@ -629,6 +645,8 @@ static void select_case(const char *name) {
   withdraw = !strcmp(name, "finish-denied") || !strcmp(name, "confirm-denied");
   finish_probe = confirm || withdraw || !strcmp(name, "finish-current");
   unacked = !strcmp(name, "unacked");
+  dispatch_withdraw = !strcmp(name, "dispatch-denied");
+  dispatch_expired = !strcmp(name, "dispatch-expired");
   requests = !strcmp(name, "requests");
 #ifdef CM5_RANGE_PROBE
   padding = !strcmp(name, "padding");
@@ -639,7 +657,7 @@ static void select_case(const char *name) {
 #ifndef CM5_ETHERNET
   wrong = !strcmp(name, "wrong");
 #endif
-  loss = wrong || child_fault || unacked || !strcmp(name, "loss");
+  loss = wrong || child_fault || unacked || pause_dispatch() || !strcmp(name, "loss");
   TEST(loss || requests || padding || finish_probe || !strcmp(name, "normal") ||
        (interrupt_job && !strcmp(name, "interrupt")) ||
        (resume_job && !strcmp(name, "resume")));
@@ -971,6 +989,7 @@ int main(int argc, char **argv) {
   unsetenv("CM5_PERMIT_DIR");
   unsetenv("CM5_WORKER_DIGESTS");
   unsetenv("CM5_CUT_BOARD");
+  unsetenv("CM5_PAUSE_SIGNED");
   unsetenv("CM5_CUT_GATEWAY");
   unsetenv("CM5_KILL_AFTER_SAVE");
   unsetenv("CM5_TEST_HEADERS");
@@ -1127,10 +1146,18 @@ int main(int argc, char **argv) {
       TEST(0);
     }
     TEST(WSTOPSIG(status) == SIGSTOP &&
-         matches("worker-2.log", unacked ? "uncredited 2 5 192 96 0"
+         matches("worker-2.log", pause_dispatch() ? "paused signed tile 2 5 192"
+                                 : unacked ? "uncredited 2 5 192 96 0"
                                          : "cut before send 2 5 192") == 1);
     cut = monotonic_ms();
-    if (unacked) {
+    if (pause_dispatch()) {
+      if (dispatch_withdraw)
+        TEST(!rename("withdraw.der", "local.der"));
+      else
+        TEST(!sleep(31)); // exceed the unmodified 30 s tile deadline
+      TEST(!kill(worker[2], SIGCONT));
+      expect(worker + 2, 2);
+    } else if (unacked) {
       TEST(!kill(worker[2], SIGKILL));
       TEST(waitpid(worker[2], &status, 0) == worker[2]);
       worker[2] = 0;
