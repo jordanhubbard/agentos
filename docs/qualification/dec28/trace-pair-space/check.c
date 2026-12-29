@@ -4,9 +4,11 @@
 #include <stdio.h>
 #include <string.h>
 
-static void compare(unsigned head, unsigned free_bytes, unsigned advance) {
+static void compare(unsigned head, unsigned free_bytes, unsigned advance, unsigned offset) {
     aos_log_ring_t a, b;
-    char event[DIRECT_BYTES], line[BATCH_BYTES];
+    _Alignas(2) char storage[DIRECT_BYTES + 1];
+    char *event = storage + offset;
+    char line[BATCH_BYTES];
     for (unsigned i = 0; i < DIRECT_BYTES; ++i) event[i] = 'a' + i;
     for (unsigned i = 0; i < BATCH_BYTES; ++i) line[i] = '0' + i;
     memset(&a, 0x5a, sizeof(a));
@@ -48,6 +50,7 @@ int main(void) {
     for (unsigned i = 0; i < AOS_LOG_DATA; ++i)
         for (unsigned k = 0; k < sizeof(sizes) / sizeof(*sizes); ++k)
             for (unsigned j = 0; j < 4; ++j)
-                compare(i, sizes[k], j);
-    puts("PASS 4080 offsets, 8 capacities, independent releases and consumer progress");
+                for (unsigned offset = 0; offset < 2; ++offset)
+                    compare(i, sizes[k], j, offset);
+    puts("PASS 4080 offsets, 8 capacities, both source parities, independent releases and consumer progress");
 }

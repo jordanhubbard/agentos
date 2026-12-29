@@ -4,6 +4,9 @@
 use super::*;
 use crate::cmd_test::trace_slices;
 
+#[path = "trace_cursor.rs"]
+mod cursor;
+
 #[derive(Default, serde::Serialize)]
 struct Delays {
     yielded: u32,

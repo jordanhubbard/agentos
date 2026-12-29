@@ -1,5 +1,13 @@
 # Serial IPC under pool exhaustion
 
+The [cursor probe](dec29/trace-even-span/) observed odd addresses on
+all 100 direct records. The first trial's even-only stores never ran
+on that trajectory. A revised writer copied one leading byte before
+nine aligned pairs and used in-place decisions where space permitted.
+Two boots met both direct limits. All three failed batch and combined
+costs. Retain stock. Use `make GUEST_OS=none qualification-trace-cursor-replay`
+for functional checks and `qualification-trace-cursor-screen` for cost.
+
 [Packing 64 decisions into one register](dec28/trace-decision-mask/)
 preserved ordered outcomes and sustained RX with both private layouts.
 Alignment reduced 64 byte stores to four paired stores. Neither variant
