@@ -137,6 +137,7 @@ fn capture(dir: &Path, id: &str, seen: &mut BTreeSet<CaptureKey>) -> Result<(Str
         "eight" => (KERNEL_EIGHT_IMAGE, "refill8"),
         "base" => (KERNEL_BASE_IMAGE, "stock"),
         "trial" => (KERNEL_DUAL_IMAGE, "dual8"),
+        "short" => (KERNEL_SHORT_IMAGE, "req20"),
         _ => anyhow::bail!("unknown kernel clock experiment"),
     };
     ensure!(trace_image::parse(&raw)
@@ -150,7 +151,7 @@ fn capture(dir: &Path, id: &str, seen: &mut BTreeSet<CaptureKey>) -> Result<(Str
         .join("\n");
     ensure!(framed_serial(&stripped).is_ok() && verified_serial(&stripped).is_err());
     check_pilot_schedule(serial, schedule)?;
-    for other in ["stock", "refill8", "dual8"] {
+    for other in ["stock", "refill8", "dual8", "req20", "req40"] {
         if other != schedule {
             ensure!(check_pilot_schedule(serial, other).is_err());
         }
@@ -217,7 +218,7 @@ fn retry_time(row: &[u64]) -> Result<RetryTime> {
     Ok(t)
 }
 
-fn retry_stream(csv: &str) -> Result<(String, Vec<RetryTime>)> {
+fn retry_stream(csv: &str, requester_budget: u64) -> Result<(String, Vec<RetryTime>)> {
     ensure!(csv.ends_with('\n'));
     let mut base = String::new();
     let mut times = Vec::new();
@@ -227,10 +228,72 @@ fn retry_stream(csv: &str) -> Result<(String, Vec<RetryTime>)> {
             .map(str::parse)
             .collect::<Result<Vec<u64>, _>>()?;
         times.push(retry_time(&v).with_context(|| format!("retry row {}", times.len() + 1))?);
+        // The first comparison reads the current refill, which cannot
+        // exceed the entire reservation. Serial keeps its 2 ms budget.
+        ensure!(
+            (1..=requester_budget).contains(&v[1]),
+            "requester head in row {}",
+            times.len()
+        );
         base.push_str(&line.split(',').take(23).collect::<Vec<_>>().join(","));
         base.push('\n');
     }
     Ok((base, times))
+}
+
+// A shorter period can move a stall below the 25 ms cutoff while
+// increasing both its frequency and total cost. Keep the denominator,
+// elapsed ticks and both modes visible even for boots without retries.
+#[derive(Default, serde::Serialize)]
+struct RetryTotals {
+    calls: u64,
+    retried: u64,
+    failed_checks: usize,
+    extra_wakes: u64,
+    missing_wakes: usize,
+    retry_ticks: u64,
+    to_due_ticks: u64,
+    long_retry: u64,
+    long_eligibility_wait: u64,
+}
+
+impl RetryTotals {
+    fn observe(&mut self, ticks: u64, time: &RetryTime) {
+        self.calls += 1;
+        self.retried += u64::from(ticks > 0);
+        self.failed_checks += time.failed_checks;
+        self.extra_wakes += time.extra_wakes;
+        self.missing_wakes += time.missing_wakes;
+        self.retry_ticks += ticks;
+        self.to_due_ticks += time.to_due;
+        self.long_retry += u64::from(ticks >= LONG);
+        self.long_eligibility_wait += u64::from(time.to_due >= LONG);
+    }
+}
+
+#[test]
+fn count_subthreshold_retries_and_uninterrupted_calls() {
+    let mut totals = RetryTotals::default();
+    totals.observe(0, &RetryTime::default());
+    for ticks in [LONG - 1, LONG, LONG + 1] {
+        totals.observe(
+            ticks,
+            &RetryTime {
+                failed_checks: 2,
+                to_due: ticks - 1,
+                ..Default::default()
+            },
+        );
+    }
+    assert_eq!(
+        (totals.calls, totals.retried, totals.failed_checks),
+        (4, 3, 6)
+    );
+    assert_eq!((totals.long_retry, totals.long_eligibility_wait), (2, 1));
+    assert_eq!(
+        (totals.retry_ticks, totals.to_due_ticks),
+        (3 * LONG, 3 * LONG - 3)
+    );
 }
 
 #[test]
@@ -271,6 +334,19 @@ fn retry_boundaries_and_missing_wakes() -> Result<()> {
     Ok(())
 }
 
+#[test]
+fn shorter_reservation_rejects_stock_head() {
+    let mut row = [0; 23];
+    row[1] = 50_000;
+    row[3] = 1;
+    row[6] = 125_000;
+    let encode = |r: &[u64]| r.iter().map(u64::to_string).collect::<Vec<_>>().join(",") + "\n";
+    assert!(retry_stream(&encode(&row), 50_000).is_ok());
+    row[1] += 1;
+    assert!(retry_stream(&encode(&row), 50_000).is_err());
+    assert!(retry_stream(&encode(&row), 125_000).is_ok());
+}
+
 fn replay_clocks(groups: [&str; 2], retries: bool) -> Result<()> {
     let dir = PathBuf::from(std::env::var("SCHED_WORK")?).join("paired");
     let mut seen = BTreeSet::new();
@@ -280,12 +356,23 @@ fn replay_clocks(groups: [&str; 2], retries: bool) -> Result<()> {
             let id = format!("{group}-{n}");
             let (csv, calls) = capture(&dir, &id, &mut seen)?;
             let (csv, times) = if retries {
-                retry_stream(&csv)?
+                // capture() has already checked both the image and the
+                // role-specific binding. The Arm counter runs at 62.5 MHz.
+                retry_stream(&csv, if group == "short" { 50_000 } else { 125_000 })?
             } else {
                 (csv, vec![])
             };
             let windows = align(&csv, &calls)?;
             if retries {
+                let mut arms = [RetryTotals::default(), RetryTotals::default()];
+                for (w, t) in windows.iter().zip(&times) {
+                    arms[usize::from(w.traced)].observe(w.call_retry, t);
+                }
+                ensure!(arms.iter().all(|a| a.calls == 100));
+                println!(
+                    "RETRY_TOTALS {id} {}",
+                    json!({"plain":arms[0], "traced":arms[1]})
+                );
                 let observations: Vec<_> = windows
                     .iter()
                     .zip(times)
@@ -310,6 +397,45 @@ fn replay_clocks(groups: [&str; 2], retries: bool) -> Result<()> {
                 ensure!(align(csv, calls).is_err(), "accepted swapped boot {i}/{j}");
             }
         }
+    }
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires ordinary, RX and retry clock captures for the 20 ms requester"]
+fn replay_request20() -> Result<()> {
+    replay_clocks(["base", "short"], true)?;
+    let dir = PathBuf::from(std::env::var("SCHED_WORK")?);
+    replay_pinned([
+        (
+            "stock",
+            LOADER,
+            "a541c5914f20b661622b4443a2a6c868948490dd7a400515780de3c8532f083b",
+        ),
+        (
+            "req20",
+            LOADER,
+            "c39239fead70cf73300a85c2b64898bc359d42dd5998c696476a7b21155b214d",
+        ),
+    ])?;
+    replay_rx(
+        &dir,
+        "req20",
+        LOADER,
+        "cd8f355003c0d9e42e220c891c6f966daa3625c629f965cd74275d28cf2c7b00",
+    )?;
+    let raw = read_receipt(&dir.join("paired"), "req20-1", 0)?;
+    let serial = framed_serial(&raw)?;
+    for other in ["stock", "req40", "dual8"] {
+        ensure!(check_pilot_schedule(serial, other).is_err());
+    }
+    let binding = "800/20000 2000/50000 2000/50000";
+    for wrong in [
+        "800/20001 2000/50000 2000/50000",
+        "2000/50000 800/20000 2000/50000",
+        "2000/50000 2000/50000 800/20000",
+    ] {
+        ensure!(check_pilot_schedule(&serial.replace(binding, wrong), "req20").is_err());
     }
     Ok(())
 }

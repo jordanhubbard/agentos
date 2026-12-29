@@ -1,5 +1,12 @@
 # Serial IPC under pool exhaustion
 
+The [20 ms requester trial](dec28/trace-request20/) eliminated observed
+retry windows of at least 25 ms but increased cumulative retry time
+from 518 to 857 ms over 600 calls per schedule. All three ordinary
+candidates missed cost limits. Keep stock. Use
+`make GUEST_OS=none qualification-trace-request20-replay` to see
+RETRY_TOTALS by arm and PILOT_RANKS by boot and scope.
+
 The [requester wake probe](dec28/trace-retry-clock/) found at least
 25 ms of refill eligibility delay in 17 of 20 long Call retry windows.
 The other three included extra wakes. Use
