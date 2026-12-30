@@ -104,8 +104,9 @@ static struct child launch(const uint32_t *h, uint32_t stage,
     REQUIRE(owns_board());
     REQUIRE(probe || (admission.owner == getpid() && admission.mode == mode));
   }
-  int fd = memfd_create("cm5-tile", MFD_CLOEXEC);
+  int fd = memfd_create("cm5-tile", MFD_CLOEXEC | MFD_ALLOW_SEALING);
   REQUIRE(fd >= 0 && ftruncate(fd, sizeof(struct work_page)) == 0);
+  REQUIRE(fcntl(fd, F_ADD_SEALS, WORK_PAGE_SEALS) == 0);
   struct work_page *page =
       mmap(NULL, sizeof(*page), PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
   REQUIRE(page != MAP_FAILED);

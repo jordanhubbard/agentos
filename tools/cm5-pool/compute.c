@@ -309,8 +309,11 @@ static int assign_cpus(const cpu_set_t masks[POOL_CORES], int assignment[],
 int compute_tile(void) {
   // A process-local timeout bounds the trusted callback and GPU wait.
   alarm(20);
+  // Check the immutable seal set before sampling the length.
+  int seals = fcntl(WORK_FD, F_GET_SEALS);
+  REQUIRE(seals >= 0 && (seals & WORK_PAGE_SEALS) == WORK_PAGE_SEALS);
   struct stat st;
-  REQUIRE(fstat(WORK_FD, &st) == 0 &&
+  REQUIRE(fstat(WORK_FD, &st) == 0 && S_ISREG(st.st_mode) &&
           st.st_size == (off_t)sizeof(struct work_page));
   struct work_page *page =
       mmap(NULL, sizeof(*page), PROT_READ | PROT_WRITE, MAP_SHARED, WORK_FD, 0);
