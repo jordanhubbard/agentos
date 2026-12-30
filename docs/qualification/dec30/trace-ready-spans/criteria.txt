@@ -1,0 +1,10 @@
+#492 diagnostic only. Repeat active56 vs irq8 after checked OPEN using
+the same base and full frames. Order A B / B A / A B then paired stock.
+Expect exact launcher refill refusal on each diagnostic. Restore stock.
+Require complete protocol, all 100 generations and both arms, per-call
+agreement with slice group budgets, denial pattern, maxima, sums and
+25 ms counts. Check queue snapshots before append, before notify and
+after return. Rerank the 100 batches after retaining just STATUS time
+on the traced side, keeping control unchanged. If p99 still fails,
+collector-only improvements outside calls cannot suffice at fixed
+observed timings. No qualification or causal inference from probes.
