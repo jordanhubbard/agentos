@@ -1502,6 +1502,29 @@ qualification-cm5-pool: test-cm5-mpi-output test-cm5-cleanup test-cm5-page-size 
 CM5_NETWORK = tools/cm5-pool/network.c tools/cm5-pool/checkpoint.c $(CM5_COMMON)
 CM5_NET_CC = $(CC) -std=c11 -Wall -Wextra -Werror -O2 -fopenmp
 .PHONY: build-cm5-network qualification-cm5-network
+.PHONY: test-cm5-key-prompt
+qualification-cm5-network: test-cm5-key-prompt
+test-cm5-key-prompt: build-cm5-network
+	@set -eu; cd "$(CM5_LAB)"; umask 077; \
+	dir=$$(mktemp -d ./key-prompt.XXXXXXXX); trap 'rm -rf "$$dir"' EXIT; \
+	failed=0; mkfifo "$$dir/silent"; \
+	for pass in fixture ""; do \
+		openssl req -new -x509 -newkey ed25519 -passout "pass:$$pass" \
+			-subj /CN=fixture -keyout "$$dir/key.pem" -out "$$dir/cert.pem"; \
+		cp "$$dir/cert.pem" "$$dir/ca.pem"; \
+		for role in coordinator worker; do \
+			slot=; if test "$$role" = worker; then slot=1; fi; \
+			rc=0; timeout -k 4 5 script -qec \
+				"./pool-net $$role 127.0.0.1 0 $$dir software - $$slot" \
+				/dev/null <>"$$dir/silent" >"$$dir/out" 2>&1 || rc=$$?; \
+			echo "$$role encrypted key (length $${#pass}) exit $$rc"; cat "$$dir/out"; \
+			if test "$$rc" != 2 || grep -Ei 'pass ?phrase|"port":' "$$dir/out" || \
+				! grep -qF 'pool stopped at SSL_CTX_use_PrivateKey_file' "$$dir/out"; then \
+				failed=1; \
+			fi; \
+		done; \
+	done; exit "$$failed"
+
 build-cm5-network:
 	@mkdir -p "$(CM5_LAB)"
 	$(CM5_NET_CC) $(CM5_NETWORK) -lssl -lcrypto -lvulkan -o "$(CM5_LAB)/pool-net"

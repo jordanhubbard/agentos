@@ -239,6 +239,12 @@ checked file through Linux `/proc/self/fd`. Keep that mount available,
 protect the parent directories and replace the set between jobs. Opening
 each file separately provides no atomic snapshot of the whole set.
 
+Both roles run unattended. Provision a service-private, unencrypted PEM
+key in protected storage. Encrypted PEM keys are unsupported, including
+keys encrypted with an empty passphrase. There is no terminal password
+fallback. Run `make GUEST_OS=none test-cm5-key-prompt` with util-linux
+`script` installed to check both roles under a silent pseudoterminal.
+
 The first successful welcome fixes that slot's SHA-256 leaf fingerprint
 for this coordinator process. Even after disconnect, a different slot
 cannot reuse its key. A new certificate for the original key also fails

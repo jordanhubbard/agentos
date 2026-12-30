@@ -554,6 +554,16 @@ static FILE *credential_path(const char *directory, const char *leaf,
   return file;
 }
 
+// The service has no interactive credential channel. Refuse password
+// requests even when a management terminal is attached.
+static int refuse_password(char *buf, int size, int writing, void *userdata) {
+  (void)buf;
+  (void)size;
+  (void)writing;
+  (void)userdata;
+  return -1;
+}
+
 static void setup(const char *directory, const char *mode,
                   const char *program) {
   crl_path = getenv("CM5_CRL");
@@ -598,6 +608,7 @@ static void setup(const char *directory, const char *mode,
                    NULL));
   context = SSL_CTX_new(TLS_method());
   CHECK(context && SSL_CTX_set_min_proto_version(context, TLS1_3_VERSION));
+  SSL_CTX_set_default_passwd_cb(context, refuse_password);
   SSL_CTX_set_verify(context, SSL_VERIFY_PEER | SSL_VERIFY_FAIL_IF_NO_PEER_CERT,
                      NULL);
   CHECK(SSL_CTX_set_num_tickets(context, 0));
