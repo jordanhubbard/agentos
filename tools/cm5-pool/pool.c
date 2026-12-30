@@ -3,11 +3,13 @@
 #include "pool.h"
 #include "queue.h"
 #include "worker.h"
+#include <fcntl.h>
 #include <mpi.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
+#include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
@@ -227,7 +229,13 @@ int main(int argc, char **argv) {
     }
   }
   if (!rank && strcmp(argv[2], "-")) {
-    FILE *fp = fopen(argv[2], "rb");
+    // A blocking open here can strand every other rank in MPI_Bcast.
+    int fd = open(argv[2], O_RDONLY | O_CLOEXEC | O_NONBLOCK | O_NOFOLLOW |
+                              O_NOCTTY);
+    REQUIRE(fd >= 0);
+    struct stat st;
+    REQUIRE(!fstat(fd, &st) && S_ISREG(st.st_mode));
+    FILE *fp = fdopen(fd, "rb");
     REQUIRE(fp);
     shader_bytes = fread(shader, 1, sizeof(shader), fp);
     REQUIRE(!ferror(fp) && feof(fp) && shader_bytes >= 20 &&

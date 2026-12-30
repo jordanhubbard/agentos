@@ -1196,6 +1196,21 @@ test-cm5-probe-mpi: build-cm5-pool
 		printf '{"fault":"%s","output_untouched":true}\n' "$$fault"; \
 	done
 
+.PHONY: test-cm5-mpi-input
+qualification-cm5-pool: test-cm5-mpi-input
+test-cm5-mpi-input: build-cm5-pool
+	@set -eu; dir=$$(mktemp -d "$(CM5_LAB)/input.XXXXXXXX"); \
+	mkfifo "$$dir/fifo"; ln -s "$(abspath $(CM5_SHADER))" "$$dir/link"; mkdir "$$dir/directory"; \
+	for kind in fifo link directory; do \
+		log="$$dir/$$kind.log"; rc=0; \
+		$(CM5_RUN) -n 6 "$(CM5_BIN)" software "$$dir/$$kind" >"$$log" 2>&1 || rc=$$?; \
+		echo "$$rc" >"$$log.rc"; cat "$$log"; test "$$rc" = 2; \
+		if test "$$kind" = link; then grep -Fxq 'pool rejected fd >= 0' "$$log"; \
+		else grep -Fq 'pool rejected !fstat(fd, &st) && S_ISREG(st.st_mode)' "$$log"; fi; \
+		if grep -Fq '"map":' "$$log"; then exit 1; fi; \
+		printf '{"mpi_shader_rejected":"%s","passed":true}\n' "$$kind"; \
+	done
+
 .PHONY: test-cm5-mpi-output
 test-cm5-mpi-output: export LP_NUM_THREADS := 1
 test-cm5-mpi-output: export OMP_DYNAMIC := FALSE

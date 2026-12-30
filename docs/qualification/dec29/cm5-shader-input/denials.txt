@@ -1,0 +1,6 @@
+shader-input-shader-0-0.log:pool stopped at !fstat(fd, &st) && S_ISREG(st.st_mode)
+shader-input-shader-0-1.log:pool stopped at fd >= 0
+shader-input-shader-0-2.log:pool stopped at !fstat(fd, &st) && S_ISREG(st.st_mode)
+shader-input-shader-1-0.log:pool stopped at !fstat(fd, &st) && S_ISREG(st.st_mode)
+shader-input-shader-1-1.log:pool stopped at fd >= 0
+shader-input-shader-1-2.log:pool stopped at !fstat(fd, &st) && S_ISREG(st.st_mode)

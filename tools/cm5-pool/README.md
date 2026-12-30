@@ -15,6 +15,11 @@ appears in application code.
 NULL input generates work locally from the global index with zero input
 value. The second form runs the CPU transform followed by a local compute
 dispatch before gathering. The intermediate array stays on the worker.
+
+MPI rank zero requires a regular local shader file. A FIFO, directory or
+final symlink aborts the group before broadcasting shader bytes. Run
+`make test-cm5-mpi-input` with the same MPI setup to check all three.
+
 The example shader reads and writes a storage buffer at set 0 binding 0,
 one unsigned 32-bit word per invocation, local size one. Input and output
 are disjoint. One call takes 24 to 393210 words. A pure callback must use
@@ -207,6 +212,8 @@ successful publication and a verifier rejecting the final tile.
 The [network backend](network.c) runs the same public API and trusted
 transform without MPI. Six supervisors connect to a coordinator that can
 share one of the machines. Each supervisor has its own process lifetime.
+Supply the local SPIR-V module as a regular file on both roles. A final
+symlink, directory or FIFO fails startup. Use `-` for CPU-only work.
 No commands, paths or shader binaries arrive from the network. By default, peers
 need the same executable and shader bytes. A dedicated private CA signs
 one coordinator certificate and six unique worker certificates. Each
