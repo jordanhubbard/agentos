@@ -1572,7 +1572,8 @@ CM5_BOARD_LOSS = $(filter six-cut six-vulkan-cut sel4-board-loss sel4-vulkan-boa
 CM5_LATE_TILE = $(filter sel4-vulkan-late six-vulkan-late,$(CM5_ARM_CASE))
 CM5_SEL4 = $(filter six six-deny six-revoked six-current six-withdraw six-refresh six-stale six-sync six-disk $(CM5_SIX_FIELD_TESTS) six-vulkan sel4 sel4-loss sel4-vulkan sel4-vulkan-loss,$(CM5_ARM_CASE))$(CM5_BOARD_LOSS)$(CM5_LATE_TILE)
 CM5_ARM_LOSS = $(filter sel4-loss loss vulkan-loss mixed-loss mixed-vulkan-loss sel4-vulkan-loss,$(CM5_ARM_CASE))
-CM5_MIXED = $(if $(CM5_SIX),,$(CM5_SEL4))$(filter mixed mixed-loss mixed-vulkan mixed-vulkan-loss,$(CM5_ARM_CASE))
+CM5_MIXED = $(if $(CM5_SIX),,$(CM5_SEL4))$(CM5_DIRECT_MIXED)
+CM5_DIRECT_MIXED = $(filter mixed mixed-loss mixed-vulkan mixed-vulkan-loss,$(CM5_ARM_CASE))
 CM5_X86_KERNEL ?= _build/guest-images/vmlinuz-7.0.0-14-generic
 CM5_X86_LIB ?= /usr/lib/x86_64-linux-gnu
 CM5_GUEST_LIBS = libc.so.6 libssl.so.3 libcrypto.so.3 libvulkan.so.1 libgomp.so.1 libgcc_s.so.1 libz.so.1 libzstd.so.1
@@ -2235,7 +2236,7 @@ test-cm5-arm: build-cm5-arm $(if $(CM5_ARM_FIELD),build-cm5-dispatch)
 			-append "console=$$console rdinit=/init panic=-1 quiet softlockup_all_cpu_backtrace=1 cm5_epoch=$$epoch" "$$@" >"$$dir/$$i.log" 2>&1 & \
 		pid=$$!; jobs="$$jobs $$pid"; \
 		if test $$i = 6; then \
-			ticks=0; while ! grep -q '"port":5306' "$$dir/6.log"; do \
+			ticks=0; while ! grep -q '$(if $(CM5_DIRECT_MIXED),^CM5_LINKS_LISTENING,"port":5306)' "$$dir/6.log"; do \
 				ticks=$$((ticks+1)); test $$ticks -lt 600; kill -0 "$$pid" || exit 1; sleep .1; \
 			done; \
 			if test -n "$(and $(CM5_MIXED),$(CM5_SEL4),$(CM5_ARM_FIELD))"; then \
@@ -2325,7 +2326,7 @@ test-cm5-arm: build-cm5-arm $(if $(CM5_ARM_FIELD),build-cm5-dispatch)
 	fi; \
 	cd "$$dir"; for i in 0 1 2 3 4 5 6; do \
 		grep -q "^CM5_BOOT $$i " "$$i.log"; \
-		if test -n "$(CM5_SIX)"; then test "$$(grep -c '^CM5_LINKS_READY' "$$i.log")" = 1; fi; \
+		if test -n "$(CM5_SIX)$(CM5_DIRECT_MIXED)"; then test "$$(grep -c '^CM5_LINKS_READY' "$$i.log")" = 1; fi; \
 		if test -n "$(CM5_BOARD_LOSS)" && test "$$i" = 2; then \
 			if grep -q '^CM5_EXIT' 2.log; then exit 1; fi; \
 		else grep -Eq '^CM5_EXIT 0[[:space:]]*$$' "$$i.log"; fi; \

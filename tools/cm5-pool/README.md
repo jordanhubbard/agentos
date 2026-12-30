@@ -946,9 +946,11 @@ By default the coordinator requires each worker to report the coordinator
 executable's SHA-256. For different architectures build the same pure
 application for each platform. The operator must verify that both builds
 implement the same transform, numeric behavior and little-endian wire
-contract. Supply the coordinator with a protected local file containing
+contract. Supply the coordinator with a protected local regular file containing
 exactly six lowercase SHA-256 digests, one per line in slot order, each
-terminated by LF. For example, with trusted copies of both builds
+terminated by LF. Keep the parent directories trusted. The final component
+may not be a symlink. Publish updates by renaming a complete file into
+place before coordinator startup. For example, with trusted copies of both builds
 
     sha256sum arm x86 arm x86 arm x86 | cut -d' ' -f1 >pins
     CM5_WORKER_DIGESTS="$PWD/pins" ./x86 coordinator "$ADDRESS" "$PORT" "$KEYDIR" software -
@@ -973,6 +975,11 @@ independently. Retain the same trust boundary as the homogeneous pool.
 
 See [setup and results](../../docs/qualification/dec26/cm5-mixed/).
 These targets use an x86-64 coordinator and three workers of each ISA.
+The direct mixed Linux QEMU initrds check all six private TCP links on
+port 5307 before starting the pool. The coordinator accepts one connection
+per worker subnet. Workers wait two seconds after release for coordinator
+startup. This test-only exchange grants no authority. The timed TLS joins
+on port 5306 still check the slot, certificate and binary digest.
 The compute failure case explicitly checks that AArch64 worker zero
 recomputes a range previously dispatched on x86-64 worker one. This
 works for deterministic tasks that can restart from their inputs.
