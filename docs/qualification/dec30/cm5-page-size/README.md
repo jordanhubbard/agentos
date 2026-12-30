@@ -96,3 +96,20 @@ matched the same pixel counts. In the latter run 24 of 25 dispatches
 received credit. Per-slot executable hashes and serial logs are retained.
 This exercises a shared job protocol across ISAs. Each ISA runs its own
 executable.
+
+## OS regression
+
+The [gate](gate.gz) [exited zero](gate.rc) in a clean clone of
+768147aae8fbf3ce5c65a0cefde301c8e487bb7a with the pinned submodules
+and guest inputs from the [paired setup](../../dec29/paired-software/).
+
+    timeout -k 10 3600 taskset -c 24-31 make gate QEMU_TEST_TIMEOUT=300
+
+47 QEMU PASS records cover 27 Arm, ten x86-64 and ten RISC-V cases,
+including the two-guest VNET routing and durable reconciliation check
+on Arm. The hosted runtime and page regression sources matched the
+clone byte for byte. The subsequent pool change added the resize
+regression as a prerequisite to qualification-cm5-pool. The final
+pool and host runs above cover that Make change. The gate overlapped
+separate QEMU experiments on disjoint CPU affinities. It establishes
+no physical or trace cost qualification.
