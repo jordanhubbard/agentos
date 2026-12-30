@@ -1,0 +1,6 @@
+#516. After full Vulkan probe and completion flag, before process exit,
+replace the validated shader constant in shared memory. Require no
+admission, no old or substituted shader dispatch, successful fresh probe.
+Reject altered probe identity, stage, header, mode and byte count. Retain
+CPU only, GPU continuity, partial completion and seal tests. Run pool,
+network and host regressions. Scope is trusted hosted worker integrity.

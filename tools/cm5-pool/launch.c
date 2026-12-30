@@ -285,17 +285,34 @@ int worker_ready(enum pool_mode mode, const uint32_t *shader,
     fprintf(stderr, "hardware claim unavailable\n");
     return 0;
   }
-  uint32_t h[HEADER_WORDS] = {[LENGTH] = POOL_MAX_CHUNK};
-  struct child c = launch(h, shader_bytes ? CPU_THEN_COMPUTE : CPU_ONLY, NULL,
-                          mode, shader, shader_bytes, 1, INT64_MAX);
+  // The completion word and length seals do not freeze mapped bytes.
+  // Keep the exact requested program in private storage while owner is
+  // invalid. Never install executable input from a returned work page.
+  if (shader_bytes) {
+    if (!shader || shader_bytes < 20 || shader_bytes > sizeof(admission.shader) ||
+        shader_bytes % sizeof(uint32_t))
+      return 0;
+    memcpy(admission.shader, shader, shader_bytes);
+  }
+  const uint32_t h[HEADER_WORDS] = {[LENGTH] = POOL_MAX_CHUNK};
+  const uint32_t stage = shader_bytes ? CPU_THEN_COMPUTE : CPU_ONLY;
+  struct child c = launch(h, stage, NULL, mode, admission.shader, shader_bytes,
+                          1, INT64_MAX);
   int status = collect_tile(c, 0);
+  if (!status &&
+      (c.page->supervisor != (uint32_t)getpid() || c.page->probe != 1 ||
+       c.page->mode != (uint32_t)mode || c.page->stage != stage ||
+       memcmp(c.page->header, h, sizeof(h)) ||
+       c.page->shader_bytes != shader_bytes ||
+       memcmp(c.page->shader, admission.shader, shader_bytes))) {
+    fprintf(stderr, "probe request changed before reap\n");
+    status = 1;
+  }
   if (!status) {
     admission.mode = mode;
     admission.bytes = shader_bytes;
-    if (shader_bytes) {
+    if (shader_bytes)
       admission.device = c.page->device;
-      memcpy(admission.shader, c.page->shader, shader_bytes);
-    }
     admission.owner = getpid();
   }
 #ifdef CM5_ARM_VULKAN
