@@ -4011,6 +4011,22 @@ The [reply check](qualification/dec28/cm5-tile-reply/) also requires
 every active word to equal the stencil of the private input and all
 unused words to be zero before the first copy. This check applies
 to the linked boards too. It relies on exclusive frame ownership.
+
+The [standalone CPU map](qualification/dec29/cm5-native-publication/)
+uses 30,716 bytes of private parent staging for all 16 replies. No child
+has a mapping of that array. The parent copies to the application only
+after the last successful teardown. The application shares the parent
+domain and must supply distinct, non-aliased storage and exclude concurrent
+readers during the final copy. Range checks cover virtual overlap and
+wraparound. They cannot detect a second mapping of the same frames.
+The linked boards still return a single tile to their gateway.
+The terminal child fault tests check a read at the first staging address
+and a write at the last word. They do not enumerate other mappings.
+A separate test image invokes the nameserver, serial and log-drain
+slots from each replaceable child. Parent checks for absent slots are
+independent of the child-reported syscall results. Neither mechanism
+can establish the full contents of an arbitrary child CSpace.
+
 The [five response words](qualification/dec28/cm5-response-revoke/)
 must match before tile validation. A bad magic, physical address,
 pattern or generation goes through the same teardown path as a bad

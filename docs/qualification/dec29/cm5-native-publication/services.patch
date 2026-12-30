@@ -1,0 +1,63 @@
+diff --git a/tests/child-spawn/child_pd.c b/tests/child-spawn/child_pd.c
+index bdf20e5d0..92906d6d1 100644
+--- a/tests/child-spawn/child_pd.c
++++ b/tests/child-spawn/child_pd.c
+@@ -87,6 +87,7 @@
+ #include "contracts/child_spawn_contract.h"
+ #ifdef AGENTOS_NATIVE_TILE
+ #include "contracts/compute_tile.h"
++#include "system_desc.h"
+ #include "pool.h"
+
+ static void compute(uint64_t generation)
+@@ -160,6 +161,19 @@ void pd_main(seL4_CPtr ntfn_slot, seL4_CPtr frame_slot)
+     }
+ #endif
+     resp[4] = ~generation;
++    if (generation) {
++        const seL4_CPtr slots[] = {PD_CNODE_SLOT_NAMESERVER_EP,
++            PD_CNODE_SLOT_SERIAL_EP, PD_CNODE_SLOT_LOG_DRAIN_EP};
++        _Static_assert(AOS_CHILD_SPAWN_RESP_OFF + 8 * sizeof(*resp) <= AOS_TILE_REPLY,
++                       "diagnostic receipts overlap tile");
++        for (unsigned i = 0; i < 3; ++i) {
++            seL4_SetMR(0, 0xbad);
++            seL4_MessageInfo_t tag = seL4_Call(slots[i], seL4_MessageInfo_new(0, 0, 0, 1));
++            resp[5 + i] = seL4_MessageInfo_get_label(tag) == seL4_InvalidCapability &&
++                seL4_MessageInfo_get_length(tag) == 1 && !seL4_GetMR(0)
++                ? (generation << 8) | slots[i] : 0;
++        }
++    }
+ #ifdef AGENTOS_NATIVE_TILE
+     if (generation) compute(generation);
+ #endif
+diff --git a/tests/child-spawn/parent_pd.c b/tests/child-spawn/parent_pd.c
+index a0bd573bd..9d7982a32 100644
+--- a/tests/child-spawn/parent_pd.c
++++ b/tests/child-spawn/parent_pd.c
+@@ -1285,6 +1285,10 @@ static void run_generation(uint64_t generation)
+         response_error = "[child-spawn-parent] FAIL probe1-pattern\n";
+     else if (resp[4] != ~generation)
+         response_error = "[child-spawn-parent] FAIL generation\n";
++    else if (generation && (resp[5] != ((generation << 8) | PD_CNODE_SLOT_NAMESERVER_EP) ||
++             resp[6] != ((generation << 8) | PD_CNODE_SLOT_SERIAL_EP) ||
++             resp[7] != ((generation << 8) | PD_CNODE_SLOT_LOG_DRAIN_EP)))
++        response_error = "[child-spawn-parent] FAIL service receipt\n";
+ #ifdef AGENTOS_NATIVE_TILE
+     if (generation) tile.failure = response_error ? response_error : accept_tile(generation);
+ #endif
+@@ -1292,6 +1296,7 @@ teardown:
+     if (generation) {
+         require_absent(result.cnode, PD_CNODE_SLOT_NAMESERVER_EP, AOS_CHILD_SPAWN_CHILD_CNODE_BITS);
+         require_absent(result.cnode, PD_CNODE_SLOT_SERIAL_EP, AOS_CHILD_SPAWN_CHILD_CNODE_BITS);
++        require_absent(result.cnode, PD_CNODE_SLOT_LOG_DRAIN_EP, AOS_CHILD_SPAWN_CHILD_CNODE_BITS);
+         if ((!expired && seL4_TCB_Suspend(result.tcb) != seL4_NoError) ||
+ #ifdef AGENTOS_CHILD_REUSE_SC
+             seL4_SchedContext_UnbindObject(AOS_CHILD_REUSE_SC_SLOT, result.tcb) != seL4_NoError ||
+@@ -1352,6 +1357,7 @@ teardown:
+         if (generation > AOS_TILE_PROBES) return;
+ #endif
+         if (tile.failure) fail(tile.failure);
++        if (generation == 100u) serial_log_puts(&log_channel, "[child-spawn-parent] 300 service invocations denied\n");
+ #else
+         if (response_error) fail(response_error);
+ #endif

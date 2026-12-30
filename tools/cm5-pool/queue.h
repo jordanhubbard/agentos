@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #pragma once
+#include "map_ranges.h"
 #include "worker.h"
 #include <stdbool.h>
 #include <string.h>
@@ -11,15 +12,7 @@ static inline bool pool_buffers_valid(const uint32_t *input, uint32_t *output,
   if (!output || count < POOL_NODES * POOL_CORES ||
       count > POOL_NODES * POOL_MAX_CHUNK)
     return false;
-  uintptr_t bytes = count * sizeof(*output);
-  uintptr_t src = (uintptr_t)input, dst = (uintptr_t)output;
-  if (dst > UINTPTR_MAX - (bytes - 1))
-    return false;
-  if (!input)
-    return true;
-  if (src > UINTPTR_MAX - (bytes - 1))
-    return false;
-  return (src < dst ? dst - src : src - dst) >= bytes;
+  return pool_ranges_valid(input, output, count);
 }
 
 // One coordinator and one outstanding assignment per supervisor.
