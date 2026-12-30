@@ -1107,6 +1107,14 @@ qualification-trace-tagfast-replay qualification-trace-request40-replay qualific
 	printf "%s\n" "$$report"; \
 	printf "%s\n" "$$report" | grep -Fq "test result: ok. 1 passed; 0 failed"
 
+.PHONY: qualification-trace-host-wait-replay
+qualification-trace-host-wait-replay: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec29/trace-host-wait
+qualification-trace-host-wait-replay:
+	@test -n "$$SCHED_WORK"
+	@report=$$(cargo test --locked --offline -p xtask --lib -- --exact --ignored --nocapture cmd_test::qualification::trace_series::host_wait::replay_host_wait) || { printf "%s\n" "$$report"; exit 1; }; \
+	printf "%s\n" "$$report"; \
+	printf "%s\n" "$$report" | grep -Fq "test result: ok. 1 passed; 0 failed"
+
 .PHONY: qualification-trace-wait-replay
 qualification-trace-wait-replay:
 	@test -n "$$SCHED_WORK"

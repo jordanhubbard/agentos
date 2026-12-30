@@ -2671,5 +2671,9 @@ mod trace_icount;
 mod trace_placement;
 
 #[cfg(test)]
+#[path = "trace_host_wait.rs"]
+mod host_wait;
+
+#[cfg(test)]
 #[path = "trace_joint.rs"]
 mod joint;
