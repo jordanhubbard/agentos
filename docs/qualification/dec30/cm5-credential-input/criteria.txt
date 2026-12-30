@@ -1,0 +1,6 @@
+#516 Linux TLS startup. Each role must reject a writerless FIFO, directory
+and final symlink for each of ca.pem, cert.pem and key.pem. Require status
+2 before listen or connect, no alarm expiry, and the specific file guard.
+Keep CA chain and private-key checks, valid membership, identity rejection,
+CRL policy, ordinary and loss mixed-ISA Linux workers. No bound claimed
+for blocked filesystems. No physical qualification.

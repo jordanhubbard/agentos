@@ -1,0 +1,1 @@
+pool stopped at !fstat(fd, &st) && S_ISREG(st.st_mode)

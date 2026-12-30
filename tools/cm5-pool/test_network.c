@@ -229,7 +229,8 @@ static unsigned launch(const char *label, const char *id, const char *slot,
       ASSERT(!setenv("OMP_THREAD_LIMIT", "1", 1));
     int hardware = !strcmp(label, "gpu") || !strcmp(scenario, "same-boot") ||
                    !strcmp(scenario, "exclusive");
-    if (!strcmp(scenario, "malformed") || !strcmp(scenario, "shader-input"))
+    if (!strcmp(scenario, "malformed") || !strcmp(scenario, "shader-input") ||
+        !strcmp(scenario, "credential-input"))
       alarm(5);
     execl(bin, bin, slot ? "worker" : "coordinator", "127.0.0.1",
           slot ? port : "0", path, hardware ? "v3dv" : "software", program,
@@ -1006,6 +1007,54 @@ static void read_job_id(char id[65]) {
   ASSERT(length && strlen(id) == 64 && line[length] == '\n' && !fclose(f));
 }
 
+// Only mutate disposable fixtures in a fresh subdirectory. Use ordinary
+// files for the preceding credentials so each loader reaches its own guard.
+static void credential_inputs(void) {
+  const char *leaf[] = {"ca.pem", "cert.pem", "key.pem"};
+  const char *reason[] = {"S_ISREG", "fd >= 0", "S_ISREG"};
+  char dir[4096];
+  ASSERT(snprintf(dir, sizeof(dir), "%s/invalid-tls", keys) < (int)sizeof(dir));
+  ASSERT(!mkdir(dir, 0700));
+  scenario = "credential-input";
+  for (unsigned role = 0; role < 2; ++role) {
+    const char *id = role ? "worker-1" : "coordinator";
+    for (unsigned field = 0; field < 3; ++field) {
+      char path[4096], source[4096], target[80];
+      ASSERT(snprintf(path, sizeof(path), "%s/%s", dir, leaf[field]) <
+             (int)sizeof(path));
+      ASSERT(snprintf(source, sizeof(source), "%s/%s/%s", keys, id,
+                      leaf[field]) < (int)sizeof(source));
+      snprintf(target, sizeof(target), "../%s/%s", id, leaf[field]);
+      for (unsigned kind = 0; kind < 3; ++kind) {
+        if (!kind)
+          ASSERT(!mkfifo(path, 0600));
+        else if (kind == 1)
+          ASSERT(!symlink(target, path));
+        else
+          ASSERT(!mkdir(path, 0700));
+        char label[64];
+        snprintf(label, sizeof(label), "%s-%s-%u", id, leaf[field], kind);
+        expect(launch(label, "invalid-tls", role ? "1" : NULL, NULL, "-"), 2);
+        ASSERT(!occurrences(label, "\"port\":") &&
+               occurrences(label, reason[kind]) == 1);
+        ASSERT(!remove(path));
+        printf("{\"credential_rejected\":\"%s\",\"before_socket\":true}\n", label);
+      }
+      if (field < 2)
+        ASSERT(!link(source, path));
+    }
+    for (unsigned field = 0; field < 2; ++field) {
+      char path[4096];
+      ASSERT(snprintf(path, sizeof(path), "%s/%s", dir, leaf[field]) <
+             (int)sizeof(path));
+      ASSERT(!unlink(path));
+    }
+  }
+  ASSERT(!rmdir(dir));
+  children = 0;
+  puts("{\"scenario\":\"credential-input\",\"passed\":true}");
+}
+
 int main(int argc, char **argv) {
   ASSERT(argc == 4 ||
          (argc == 5 &&
@@ -1236,6 +1285,7 @@ int main(int argc, char **argv) {
   ASSERT(!unlink("shader-link"));
   children = 0;
   puts("{\"scenario\":\"shader-input\",\"passed\":true}");
+  credential_inputs();
   scenario = "malformed";
   const char *invalid[] = {"short", "long", "nonhex", "absent",
                            "fifo", "link", "coordinator"};
