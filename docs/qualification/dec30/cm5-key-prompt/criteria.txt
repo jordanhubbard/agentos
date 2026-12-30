@@ -1,0 +1,4 @@
+#516. Both unattended roles must refuse an encrypted private key before
+networking without printing a passphrase prompt or reading a terminal.
+Provide an open silent PTY and require exit 2 at key loading, no timeout.
+Retain regular file guards and mutual TLS tests with unencrypted keys.

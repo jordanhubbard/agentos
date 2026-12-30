@@ -1,0 +1,8 @@
+{"port":40491}
+joined 0 after map 0
+joined 2 after map 0
+joined 4 after map 0
+joined 1 after map 0
+joined 3 after map 0
+initial admission denied live=5 rejected=0 map=0
+pool stopped at !initial && live >= POOL_NODES - 1
