@@ -229,7 +229,7 @@ static unsigned launch(const char *label, const char *id, const char *slot,
       ASSERT(!setenv("OMP_THREAD_LIMIT", "1", 1));
     int hardware = !strcmp(label, "gpu") || !strcmp(scenario, "same-boot") ||
                    !strcmp(scenario, "exclusive");
-    if (!strcmp(scenario, "malformed"))
+    if (!strcmp(scenario, "malformed") || !strcmp(scenario, "shader-input"))
       alarm(5);
     execl(bin, bin, slot ? "worker" : "coordinator", "127.0.0.1",
           slot ? port : "0", path, hardware ? "v3dv" : "software", program,
@@ -244,6 +244,8 @@ static void expect(unsigned i, int code) {
   int status;
   ASSERT(pids[i] > 0 && waitpid(pids[i], &status, 0) == pids[i]);
   pids[i] = 0;
+  if (code != 137 && WIFSIGNALED(status))
+    fprintf(stderr, "%s child %u signal %d\n", scenario, i, WTERMSIG(status));
   if (code == 137)
     ASSERT(WIFSIGNALED(status) && WTERMSIG(status) == SIGKILL);
   else
@@ -1210,11 +1212,31 @@ int main(int argc, char **argv) {
   run("field", 0, 0);
   shader = argv[2];
   bin = "./pool-net";
-  scenario = "malformed";
   char fifo[4096], link[4096];
   ASSERT(snprintf(fifo, sizeof(fifo), "%s/fifo", keys) < (int)sizeof(fifo));
   ASSERT(snprintf(link, sizeof(link), "%s/link", keys) < (int)sizeof(link));
   ASSERT(!mkfifo(fifo, 0600) && !symlink("ordinary", link));
+  scenario = "shader-input";
+  char *absolute = realpath(shader, NULL);
+  ASSERT(absolute && !symlink(absolute, "shader-link"));
+  free(absolute);
+  const char *input[] = {fifo, "shader-link", "."};
+  const char *reason[] = {"S_ISREG", "fd >= 0", "S_ISREG"};
+  for (unsigned role = 0; role < 2; ++role) {
+    for (unsigned i = 0; i < sizeof(input) / sizeof(*input); ++i) {
+      char label[32];
+      snprintf(label, sizeof(label), "shader-%u-%u", role, i);
+      expect(launch(label, role ? "worker-1" : "coordinator", role ? "1" : NULL,
+                    NULL, input[i]), 2);
+      ASSERT(!occurrences(label, "\"port\":") &&
+             occurrences(label, reason[i]) == 1);
+      printf("{\"shader_rejected\":\"%s\",\"before_socket\":true}\n", label);
+    }
+  }
+  ASSERT(!unlink("shader-link"));
+  children = 0;
+  puts("{\"scenario\":\"shader-input\",\"passed\":true}");
+  scenario = "malformed";
   const char *invalid[] = {"short", "long", "nonhex", "absent",
                            "fifo", "link", "coordinator"};
   const char *errors[] = {"a > 0", "fgetc(file) == EOF", "hi && lo",

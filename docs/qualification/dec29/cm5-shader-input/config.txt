@@ -1,0 +1,12 @@
+Linux 7.0.0-56-generic x86_64
+gcc (Ubuntu 15.2.0-16ubuntu1) 15.2.0
+OpenSSL 3.5.5 27 Jan 2026 (Library: OpenSSL 3.5.5 27 Jan 2026)
+HYDRA build details:
+    Version:                                 4.3.2
+    Release Date:                            Mon Oct  6 11:14:20 AM CDT 2025
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+4a11da2001018166c376a14373cecd971711b66ea0f7cd3138375426957cbc7f  tools/cm5-pool/network.c
+a4d57fba94c4f86f82f45ee26f63f981b59ae24d486cd67612acd0dbf44edb6f  tools/cm5-pool/pool.c
+8e4a3a1da8ea51912495fe1334aba7af31152003d6e24eb5cc277b109a35068e  tools/cm5-pool/test_network.c
+06c14f6098297d38ab27c7ae75535d4eef6ec51b7d4bc7a251695be2b3e34cbb  mk/qualification.mk
