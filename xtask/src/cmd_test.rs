@@ -2508,7 +2508,7 @@ pub fn run(args: &TestArgs) -> anyhow::Result<()> {
         );
         let (dir, identity) = trace_image::stage(&repo_root)?;
         println!("{}", identity.marker());
-        Some(dir)
+        Some((dir, identity))
     } else {
         None
     };
@@ -2520,7 +2520,7 @@ pub fn run(args: &TestArgs) -> anyhow::Result<()> {
         &args.board,
         trace_files
             .as_ref()
-            .map_or(repo_root.as_path(), |dir| dir.path()),
+            .map_or(repo_root.as_path(), |(dir, _)| dir.path()),
         &log_path,
         &cc_sock,
         profile_plan.as_ref(),
@@ -3553,6 +3553,17 @@ pub fn run(args: &TestArgs) -> anyhow::Result<()> {
     }
     let _ = qemu.kill();
     let _ = qemu.wait();
+    if let Some((dir, identity)) = &trace_files {
+        result = result.and_then(|marker| {
+            anyhow::ensure!(
+                identity
+                    .unchanged(dir.path())
+                    .context("recheck trace inputs")?,
+                "staged trace inputs changed during boot"
+            );
+            Ok(marker)
+        });
+    }
     if result.is_ok() && (args.assert_log_rings || matches!(args.log_isolation_probe, Some(1..=3)))
     {
         result = result.and_then(|marker| {

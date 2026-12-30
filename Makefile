@@ -1998,6 +1998,10 @@ test-child-budget-reuse:
 test-child-budget-timeout:
 	$(MAKE) test-child-spawn AOS_TRACE_BATCH=12
 
+.PHONY: test-trace-inputs
+test-trace-inputs: test-trace-paired
+	cargo test --locked --offline -p xtask --test trace_inputs -- --ignored --nocapture
+
 .PHONY: test-trace-paired
 test-trace-paired:
 	$(MAKE) test-child-spawn AOS_TRACE_BATCH=2

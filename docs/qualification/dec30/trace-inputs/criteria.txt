@@ -1,0 +1,5 @@
+#492. Challenge both trace inputs in an isolated TMPDIR after a real QEMU
+launch. Require changed bytes, missing files, symlink and FIFO substitutions
+to fail before a success verdict without losing the serial transcript.
+Verify an ordinary paired boot and older campaign replays. Preserve original
+timing criteria. No claim of anti-tampering against the account owner.
