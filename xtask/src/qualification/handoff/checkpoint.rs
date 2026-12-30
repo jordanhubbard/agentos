@@ -1071,6 +1071,9 @@ pub(super) fn test(
         if policy == fp::ContextWait::Drain11 {
             event["context_step_ms"] = json!(11);
         }
+        if policy == fp::ContextWait::DeferredDrain {
+            event["first_busy_wait_ms"] = json!(69);
+        }
         run.event(event)?;
     }
     if limit_fault {
@@ -1237,6 +1240,8 @@ pub(super) fn test(
         let running = start.elapsed().as_micros();
         if busy {
             run.event(json!({"phase":"busy-source-resumed","attempt":attempt}))?;
+            // The VMM advances the drain generation even on an unpolled refusal.
+            blocked += 1;
         }
         let last = attempt >= if vectors { 12 } else { 4 };
         let mut drain = None;
@@ -1264,8 +1269,7 @@ pub(super) fn test(
                 }
             }
             0
-        } else if busy && plan.context.is_some_and(fp::ContextWait::polls) {
-            blocked += 1;
+        } else if busy && plan.context.is_some_and(|policy| policy.poll_busy(blocked)) {
             let sample = src
                 .source_ram
                 .as_ref()
@@ -1917,6 +1921,9 @@ pub(super) fn test(
             result["context_paced"] = json!(policy == fp::ContextWait::Paced);
             result["context_split"] = json!(policy == fp::ContextWait::Split);
             result["context_drain"] = json!(policy.polls());
+            if policy == fp::ContextWait::DeferredDrain {
+                result["first_busy_wait_ms"] = json!(69);
+            }
             if policy == fp::ContextWait::Drain11 {
                 result["context_step_ms"] = json!(11);
             }

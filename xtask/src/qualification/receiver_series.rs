@@ -2293,6 +2293,17 @@ fn trial_and_events(dir: &Path, dirty: bool) -> Result<(Value, Vec<Value>)> {
             "context step requires a held live-100 transfer"
         );
     }
+    if e.get("first_busy_wait_ms").is_some() {
+        ensure!(
+            context_mode
+                && live
+                && source.as_deref() == Some("default")
+                && profile
+                    .as_ref()
+                    .is_some_and(|p| p["receiver_period"] == "seven-net20"),
+            "deferred drain requires a default-source seven-net20 transfer"
+        );
+    }
     if context_mode {
         row["context_retry"] = retry.finish(e)?;
         row["transactions"] = txns.finish()?;
@@ -2630,6 +2641,8 @@ fn replay_series(
                     && first["context_retry"]["drain"] == row["context_retry"]["drain"]
                     && first["context_retry"].get("context_step_ms")
                         == row["context_retry"].get("context_step_ms")
+                    && first["context_retry"].get("first_busy_wait_ms")
+                        == row["context_retry"].get("first_busy_wait_ms")
                     && first["clock_sampled"] == row["clock_sampled"],
                 "mixed workload series"
             );
