@@ -6,8 +6,8 @@ use crate::cmd_test::{summarize_ticks, timing_rows};
 
 type Rows = [[u64; 13]; 400];
 
-fn decode(raw: &str) -> Result<Rows> {
-    let mut rows = [[0; 13]; 400];
+fn decode<const N: usize>(raw: &str) -> Result<[[u64; N]; 400]> {
+    let mut rows = [[0; N]; 400];
     let mut lines = raw.lines();
     for row in &mut rows {
         let mut fields = lines.next().context("short interval capture")?.split(' ');
@@ -108,26 +108,14 @@ fn replay_intervals() -> Result<()> {
     let mut seen = BTreeSet::new();
     for id in ["sample1", "sample2", "sample3"] {
         let raw = calls::read_boot_log(&dir, id, 0)?;
-        let header = raw
-            .split_once("=== Serial output ===\n")
-            .context("serial")?
-            .0;
-        ensure!(header
-            .lines()
-            .filter(|s| s.contains("diagnostic TCG placement"))
-            .eq(["[xtask:test] diagnostic TCG placement interval"]));
-        let mut pids = header
-            .lines()
-            .filter_map(|s| s.strip_prefix("[xtask:test] QEMU pid="));
-        let pid = pids.next().context("QEMU pid")?.parse::<u32>()? as u64;
-        ensure!(pids.next().is_none());
+        let pid = launch_pid(&raw, "interval")?;
         let (serial, costs, key) = host_wait::stock_diagnostic(&raw)?;
         let ipc = timing_rows(serial, "peer-ipc ")?;
         let data = calls::read_transcript(&dir.join(format!("{id}.rows.gz")))?;
         let mut rows = decode(&data)?;
         let waits = correlate(pid, &rows, &key, &ipc).with_context(|| id)?;
-        ensure!(decode(&data.repeat(2)).is_err());
-        ensure!(decode(data.split_once('\n').unwrap().1).is_err());
+        ensure!(decode::<13>(&data.repeat(2)).is_err());
+        ensure!(decode::<13>(data.split_once('\n').unwrap().1).is_err());
         ensure!(correlate(pid + 1, &rows, &key, &ipc).is_err());
         for i in 0..400 {
             let saved = rows[i];
@@ -166,4 +154,157 @@ fn optimistic_wait_is_local_and_preserves_plain_samples() {
     }
     assert_eq!(key[0].1[0], 120);
     assert_eq!(key[1].1[0], 240);
+}
+fn launch_pid(raw: &str, mode: &str) -> Result<u64> {
+    let header = raw
+        .split_once("=== Serial output ===\n")
+        .context("serial")?
+        .0;
+    ensure!(header
+        .lines()
+        .filter(|s| s.contains("diagnostic TCG placement"))
+        .eq([format!("[xtask:test] diagnostic TCG placement {mode}").as_str()]));
+    let mut pids = header
+        .lines()
+        .filter_map(|s| s.strip_prefix("[xtask:test] QEMU pid="));
+    let pid = pids.next().context("QEMU pid")?.parse::<u32>()? as u64;
+    ensure!(pids.next().is_none());
+    Ok(pid)
+}
+
+type CpuRows = [[u64; 21]; 400];
+
+// Thread CPU clock and elapsed time are distinct. Idle callbacks mark
+// QEMU idle/resume pairs, which may themselves overlap host wait.
+// A WFI with an interrupt pending need not result in a host sleep.
+fn cpu_report(rows: &CpuRows, key: &TimingKey) -> Result<Value> {
+    let mut previous = 0;
+    let mut arms = [vec![], vec![], vec![], vec![]];
+    let mut idle = [[0; 100]; 4];
+    for (i, r) in rows.iter().enumerate() {
+        let [cpu0, cpu1, sleep, wfi, release, irq, expiry, resumes]: [u64; 8] =
+            r[13..].try_into()?;
+        ensure!(previous <= cpu0 && cpu0 < cpu1 && cpu1 - cpu0 <= r[12] - r[7]);
+        ensure!(sleep <= r[10] - r[9] && (sleep > 0) == (resumes > 0) && resumes <= wfi);
+        ensure!([wfi, release, irq, expiry, resumes]
+            .iter()
+            .all(|&x| x <= u32::MAX.into()));
+        previous = cpu1;
+        let generation = i / 4;
+        let arm = i % 4 / 2 * 2 + (generation + 1 + i) % 2;
+        idle[arm][generation] = sleep;
+        arms[arm].push([
+            r[6] - r[4],
+            generation as u64 + 1,
+            r[5],
+            cpu1 - cpu0,
+            sleep,
+            r[11] - r[8],
+            wfi,
+            release,
+            irq,
+            expiry,
+            resumes,
+        ]);
+    }
+    let stats = arms.map(|mut arm| {
+        arm.sort_unstable();
+        let slow: Vec<_> = arm.iter().filter(|r| r[0] >= 1_562_500).collect();
+        let sum = |index: usize| slow.iter().map(|r| r[index]).sum::<u64>();
+        json!({"middle":[arm[49],arm[50]],"p99":arm[98],
+        "long":slow.len(),"long_wfi":slow.iter().filter(|r|r[6]>0).count(),
+        "long_release":slow.iter().filter(|r|r[7]>0).count(),
+        "long_idle":slow.iter().filter(|r|r[4]>0).count(),
+        "long_guest_ns":16*sum(0),"long_cpu_ns":sum(3),"long_idle_ns":sum(4),
+        "long_wait_ns":sum(5)})
+    });
+    Ok(json!({"arms":stats,"without_idle":report(key,&idle)["optimistic"]}))
+}
+
+#[test]
+#[ignore = "requires make qualification-trace-interval-cpu-replay"]
+fn replay_cpu_intervals() -> Result<()> {
+    let dir = PathBuf::from(std::env::var("SCHED_WORK")?);
+    let mut seen = BTreeSet::new();
+    for id in ["run1", "run2", "run3", "park1", "park2", "park3"] {
+        let raw = calls::read_boot_log(&dir, id, 0)?;
+        let park = id.starts_with("park");
+        let pid = launch_pid(&raw, if park { "park" } else { "cpu" })?;
+        ensure!(launch_pid(&raw, if park { "cpu" } else { "park" }).is_err());
+        let (serial, costs, key) = host_wait::stock_diagnostic(&raw)?;
+        let ipc = timing_rows(serial, "peer-ipc ")?;
+        let data = calls::read_transcript(&dir.join(format!("{id}.rows.gz")))?;
+        let spans = if park {
+            Some(decode::<23>(&data)?)
+        } else {
+            None
+        };
+        let mut rows: CpuRows = if let Some(full) = &spans {
+            ensure!(decode::<21>(&data).is_err());
+            std::array::from_fn(|i| full[i][..21].try_into().unwrap())
+        } else {
+            ensure!(decode::<23>(&data).is_err());
+            decode(&data)?
+        };
+        let timing: Rows = std::array::from_fn(|i| rows[i][..13].try_into().unwrap());
+        correlate(pid, &timing, &key, &ipc).with_context(|| id)?;
+        let model = cpu_report(&rows, &key).with_context(|| id)?;
+        ensure!(decode::<13>(&data).is_err());
+        for i in 0..400 {
+            let saved = rows[i];
+            for col in 13..21 {
+                rows[i][col] = u64::MAX;
+                ensure!(cpu_report(&rows, &key).is_err());
+                rows[i] = saved;
+            }
+        }
+        if let Some(mut full) = spans {
+            let detail = park_report(&full, &key).with_context(|| id)?;
+            for i in 0..400 {
+                let saved = full[i];
+                for col in [21, 22] {
+                    full[i][col] = u64::MAX;
+                    ensure!(park_report(&full, &key).is_err());
+                    full[i] = saved;
+                }
+            }
+            println!("PARK {id} {detail}");
+        }
+        remember_capture(&mut seen, key, serial)?;
+        println!("OBSERVED {id} {costs}");
+        println!("RESIDENCY {id} {model}");
+    }
+    Ok(())
+}
+
+fn park_report(rows: &[[u64; 23]; 400], key: &TimingKey) -> Result<Value> {
+    let mut saved = [[0; 100]; 4];
+    let mut totals = [[0u64; 6]; 4];
+    let mut ranks = [vec![], vec![], vec![], vec![]];
+    for (i, r) in rows.iter().enumerate() {
+        let (spans, park) = (r[21], r[22]);
+        let cpu = r[14] - r[13];
+        ensure!(spans <= r[18] && park <= cpu && (spans > 0) == (park > 0));
+        let generation = i / 4;
+        let arm = i % 4 / 2 * 2 + (generation + 1 + i) % 2;
+        saved[arm][generation] = r[15].checked_add(park).context("duration overflow")?;
+        let ticks = r[6] - r[4];
+        let row = &mut totals[arm];
+        row[0] += u64::from(spans > 0);
+        row[1] += park;
+        if ticks >= 1_562_500 {
+            row[2] += u64::from(spans > 0);
+            row[3] += park;
+            row[4] += cpu;
+            row[5] += 1;
+        }
+        ranks[arm].push([ticks, generation as u64 + 1, spans, park]);
+    }
+    let tails = ranks.map(|mut arm| {
+        arm.sort_unstable();
+        [arm[49], arm[50], arm[98]]
+    });
+    Ok(
+        json!({"totals":totals,"ranks":tails,"without_idle_or_park":report(key,&saved)["optimistic"]}),
+    )
 }
