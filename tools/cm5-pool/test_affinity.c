@@ -41,6 +41,32 @@ uint32_t pool_transform(uint32_t value, uint32_t index) {
 
 static int cpu[POOL_CORES];
 
+// Malformed local headers must fail before copying even one input word.
+// A signal from the inaccessible mapping is a test failure.
+static void reject_ranges(void) {
+  const uint32_t invalid[][HEADER_WORDS] = {
+      {[LENGTH] = POOL_CORES - 1},
+      {[LENGTH] = POOL_MAX_CHUNK + 1},
+      {[LENGTH] = POOL_CORES, [OFFSET] = UINT32_MAX},
+      {[LENGTH] = POOL_MAX_CHUNK,
+       [OFFSET] = (POOL_NODES - 1) * POOL_MAX_CHUNK + 1}};
+  void *guard = mmap(NULL, 4096, PROT_NONE, MAP_ANONYMOUS | MAP_PRIVATE, -1, 0);
+  CHECK(guard != MAP_FAILED);
+  for (size_t i = 0; i < sizeof(invalid) / sizeof(invalid[0]); ++i) {
+    pid_t child = fork();
+    CHECK(child >= 0);
+    if (!child) {
+      start_tile(invalid[i], CPU_ONLY, guard, POOL_SOFTWARE, NULL, 0);
+      _exit(3);
+    }
+    int status;
+    CHECK(waitpid(child, &status, 0) == child);
+    CHECK(WIFEXITED(status) && WEXITSTATUS(status) == 2);
+  }
+  CHECK(!munmap(guard, 4096));
+  puts("four malformed ranges rejected before input access");
+}
+
 // Run before supervisor_loss, with no claim in the test parent. Each
 // scenario owns a fresh board reservation and uses real CPU-only tiles.
 static void claim_identity(void) {
@@ -264,6 +290,7 @@ int main(int argc, char **argv) {
   CHECK(!unsetenv("CM5_TEST_HOLD_EXEC"));
   CHECK(!setenv("OMP_PROC_BIND", "false", 1));
   CHECK(!unsetenv("OMP_PLACES"));
+  reject_ranges();
   claim_identity();
   supervisor_loss();
   execution_budget();

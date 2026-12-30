@@ -186,7 +186,8 @@ int main(int argc, char **argv) {
   // Local fault tests must retain the rejection even if MPI_Abort
   // terminates Hydra before its stderr forwarding pipe drains.
   const char *diagnostic = getenv("CM5_TEST_RANK_LOG");
-  if (diagnostic && !freopen(diagnostic, "a", stderr))
+  if (diagnostic && (!freopen(diagnostic, "a", stderr) ||
+                     setvbuf(stderr, NULL, _IONBF, 0)))
     return 3;
 #endif
   int level, rank, size;

@@ -98,6 +98,7 @@ static struct child launch(const uint32_t *h, uint32_t stage,
                            const uint32_t *input, enum pool_mode mode,
                            const uint32_t *shader, uint32_t shader_bytes,
                            unsigned probe, int64_t until) {
+  REQUIRE(tile_range_valid(h[OFFSET], h[LENGTH]));
   const int hardware = mode == POOL_V3DV;
   if (hardware) {
     REQUIRE(owns_board());
@@ -194,7 +195,7 @@ static int exited(struct child child, int64_t until, int nonblocking) {
   }
 }
 
-// Negative means still running. Only a timely clean exit authorizes
+// Negative means still running. Require completion and timely clean exit for
 // publication.
 int collect_tile(struct child child, int flags) {
   REQUIRE(flags == 0 || flags == WNOHANG);
@@ -250,6 +251,12 @@ int collect_tile(struct child child, int flags) {
       return TILE_LATE;
     }
     REQUIRE(WIFSIGNALED(status) && WTERMSIG(status) == SIGKILL);
+  }
+  if (WIFEXITED(status) && WEXITSTATUS(status) == 0 &&
+      __atomic_load_n(&child.page->completed, __ATOMIC_ACQUIRE) != 1) {
+    fprintf(stderr, "incomplete %s exited zero\n",
+            child.page->probe ? "probe" : "tile");
+    return 1;
   }
   return WIFEXITED(status) ? (WEXITSTATUS(status) != 0)
                            : 128 + WTERMSIG(status);

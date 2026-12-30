@@ -1180,13 +1180,16 @@ test-cm5-probe-mpi: build-cm5-pool
 	@set -eu; dir=$$(mktemp -d "$(CM5_LAB)/binding.XXXXXXXX"); \
 	truncate -s 1572840 "$$dir/zero"; unset CM5_DENY_LAST CM5_SUPERVISOR_FAULT; \
 	export CM5_USE_SHADER=1; \
-	for fault in device-change driver-change; do \
+	for fault in device-change driver-change empty-tile; do \
 		export CM5_OUTPUT_FILE="$$dir/$$fault.bin"; cp "$$dir/zero" "$$CM5_OUTPUT_FILE"; \
 		rc=0; log="$$dir/$$fault.log"; \
 		: >"$$log"; CM5_TEST_RANK_LOG="$$log" $(CM5_RUN) -n 5 "$(CM5_BIN)-binding" software "$(CM5_SHADER)" : \
 			-n 1 env CM5_SUPERVISOR_FAULT=$$fault "$(CM5_BIN)-binding" software "$(CM5_SHADER)" >>"$$log" 2>&1 || rc=$$?; \
 		echo "$$rc" >"$$log.rc"; test "$$rc" = 2; \
-		grep -Fq 'compute rejected physical != VK_NULL_HANDLE' "$$log"; \
+		case $$fault in \
+		empty-tile) grep -Fq 'incomplete tile exited zero' "$$log";; \
+		*) grep -Fq 'compute rejected physical != VK_NULL_HANDLE' "$$log";; \
+		esac; \
 		grep -Fq 'pool rejected compute rejected task' "$$log"; \
 		if grep -Eq '"map":|published' "$$log"; then exit 1; fi; \
 		cmp "$$dir/zero" "$$CM5_OUTPUT_FILE"; \
@@ -1541,6 +1544,7 @@ $(CM5_NET_TESTS): build-cm5-network
 CM5_ARM_CC ?= aarch64-linux-gnu-gcc --sysroot=$(abspath $(CM5_ARM_SYSROOT))
 CM5_ARM_SYSROOT ?= /usr/aarch64-linux-gnu
 CM5_ARM_KERNEL ?= _build/guest-images/ubuntu-26.04-aarch64-Image
+CM5_ARM_MEDIA ?= $(CURDIR)/_build/guest-images/ubuntu-26.04-aarch64.iso
 CM5_ARM_CASE ?= ordinary
 CM5_ARM_OUT = $(CM5_LAB)/arm/$(CM5_ARM_CASE)
 CM5_PUBLICATION_CASES := six-publish-deny six-publish-allow
@@ -2036,6 +2040,10 @@ test-cm5-six-deny-pair:
 
 test-cm5-arm: build-cm5-arm $(if $(CM5_ARM_FIELD),build-cm5-dispatch)
 	@set -eu; umask 077; dir="$(abspath $(CM5_ARM_OUT))"; kernel="$(abspath $(CM5_ARM_KERNEL))"; \
+	if test -n "$(CM5_SEL4)" && test -z "$(CM5_ARM_DISK)"; then \
+		test -f "$(CM5_ARM_MEDIA)" && test -r "$(CM5_ARM_MEDIA)" && test -s "$(CM5_ARM_MEDIA)" || { \
+			echo "missing, unreadable or empty CM5 guest media: $(CM5_ARM_MEDIA)" >&2; exit 1; }; \
+	fi; \
 	printf '%s  %s\n' 94e37ccd7694d894e0d21f3f7c2e964046c77ce1c9208e11aa62fc98eb621696 "$$kernel" | sha256sum -c -; \
 	tmp=$$(mktemp -d /tmp/cm5-arm.XXXXXXXX); jobs=""; selpid=""; b=""; profile=""; \
 	trap 'for p in $$jobs; do kill "$$p" 2>/dev/null || :; done; wait; rm -rf -- "$$tmp"; if test -n "$$b"; then rm -rf -- "$$b"; fi; if test -n "$$profile"; then rm -f -- "$$profile"; fi' EXIT; \
@@ -2184,7 +2192,7 @@ test-cm5-arm: build-cm5-arm $(if $(CM5_ARM_FIELD),build-cm5-dispatch)
 		fi; \
 		emu=qemu-system-aarch64; machine=virt,gic-version=3; cpu=cortex-a76; console=ttyAMA0; k=$$kernel; card=virtio-net-device; \
 		if is_vmm "$$i"; then \
-			disk="file=$(CURDIR)/_build/guest-images/ubuntu-26.04-aarch64.iso,if=none,readonly=on,format=raw,id=blk"; \
+			disk="file=$(CM5_ARM_MEDIA),if=none,readonly=on,format=raw,id=blk"; \
 			if test -n "$(CM5_ARM_DISK)"; then disk="file=$$tmp/worker-$$i.raw,if=none,format=raw,id=blk"; fi; \
 			$$pin qemu-system-aarch64 -accel tcg -machine virt,virtualization=on,highmem=off,secure=off -cpu cortex-a57 -m 2G -smp 1 -display none -monitor none -serial stdio -global virtio-mmio.force-legacy=off \
 				-chardev socket,id=cc,path=$$tmp/cc$$i,server=on,wait=off -device virtio-serial-device,bus=virtio-mmio-bus.2,id=vser0 -device virtserialport,bus=vser0.0,chardev=cc,name=cc.0,nr=1 \
