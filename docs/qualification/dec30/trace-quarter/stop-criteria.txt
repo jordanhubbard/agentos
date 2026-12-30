@@ -1,0 +1,8 @@
+Independent follow-up to the quarter burst screen. After the original eight
+boots, use the same retained 250 us per 25 ms reservation. Compare a
+cooperative post-signal UDF with Yield in order stop1, yield1, yield2,
+stop2, stop3, yield3. Require the same protocol, prefix, cost and lifetime
+checks against these new controls. Keep generation zero unchanged, test
+stall at 50 separately, and restore stock. No privileged endpoint or new
+capability. Inspect linked code. A parent may suspend before the child
+reaches the instruction. Do not infer a trap count from completions.
