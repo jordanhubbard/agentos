@@ -191,3 +191,44 @@ evidence and cannot establish authenticity.
     tar -xzf docs/qualification/dec29/paired-software/default.tar.gz -C "$dir"
     p="$dir/proof"
     FENCE_PAIRS="$p/t1 $p/t1/guest $p/t2 $p/t2/guest $p/t3 $p/t3/guest" make GUEST_OS=none qualification-check-live-fence
+
+### Opt-in single-active-guest repeat
+
+The [previously qualified profile](../../dec28/receiver-block2/)
+uses live-100-share45 and seven-net20-guest56-blk2. It draws on
+idle secondary guest capacity. Keep it opt-in and do not generalize
+these timings to a multi-guest configuration. The three measurements
+ran sequentially after the default trials. Publishing the preceding
+documentation commit changed the revision recorded during the series
+from e3712e163 to e91ec8b7e. No executable source changed. Both series
+used the same shared machine. They are not a controlled comparison.
+
+| Withdrawal order | Application s | Stop through dispatch upper s | Transfer s | Max guest clock gap s | Max disk gap s |
+|---|---:|---:|---:|---:|---:|
+| storage | 4.704467 | 2.488376 | 23.667771 | 1.161 | 4.623 |
+| network | 4.587043 | 2.582543 | 23.802631 | 1.384 | 4.817 |
+| storage | 4.356593 | 2.473607 | 27.165703 | 0.910 | 4.377 |
+
+The [series](candidate-result.json) failed. All callbacks, dispatch
+bounds and transfer times passed. None of the three runs exercised
+a shortened floating-point context retry. A busy operation retry is
+a different path. The [online verdict](online.gz) and [offline
+replay](candidate-replay.gz) agree on [all three trials](candidate.json).
+No sample was replaced. The failures do not establish a cause.
+
+Use a fresh shell with the same toolchain and MGMT_DEPS. Clear any
+other AOS overrides. The Linux host provided CPUs 0–31, KVM for
+management and TCG for Arm. Use the same task affinity for reproduction.
+
+    export TMPDIR=/var/tmp CARGO_NET_OFFLINE=true
+    export AOS_RESERVED_EVENTS=1 AOS_LIVE_BACKOFF=drain AOS_LIVE_HOLD=1
+    export AOS_RECEIVER_CPU=1 AOS_LIVE_VCPU_PAIR=8,10 AOS_LIVE_RESUME_LOG=serial
+    export AOS_FP_SOURCE_PERIOD=live-100-share45 AOS_LIVE_PERIOD=seven-net20-guest56-blk2
+    cargo xtask fetch-guest --profile buildroot.toml
+    timeout -k 10 3400 taskset -c 0-15 make qualification-live-fence-series BUILD_TMP_DIR="$(mktemp -d)"
+
+For offline checks substitute [candidate.tar.gz](candidate.tar.gz)
+in the default replay command. Fresh extraction of [each](default-archive.gz)
+[archive](candidate-archive.gz) reproduced its own sorted JSON with
+Make exit 2. [Issue 782](https://github.com/jordanhubbard/agentos/issues/782)
+tracks the default timing and retry gap.
