@@ -1,5 +1,14 @@
 # Serial IPC under pool exhaustion
 
+[Same-turn label reuse](dec29/trace-turn-tag/) cut formatting from two
+to one for paired records drained together in host tests. Only one boot
+per build met all timing limits. The stock collector remains in use.
+Run `make GUEST_OS=none qualification-trace-turn-tag-replay`.
+
+[Bounded suspension before probing](dec29/trace-frozen-child/) moved
+work into admission. Neither trial met costs and both had longer
+lifetimes than the controls. Run `make GUEST_OS=none qualification-trace-frozen-child-replay`.
+
 [IRQ binding and requester yield](dec29/trace-irq-turn/) missed costs in
 four of six diagnostics. The schedule checker rejected all six as expected.
 Run `make GUEST_OS=none qualification-trace-irq-turn-replay`.
