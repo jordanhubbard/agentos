@@ -855,6 +855,30 @@ qualification-trace-quad-replay:
 	report=$$(cargo test $(if $(wildcard Cargo.lock),--locked) -p xtask --lib -- --exact --ignored --nocapture "$$name") || { printf '%s\n' "$$report"; exit 1; }; \
 	printf '%s\n' "$$report"; printf '%s\n' "$$report" | grep -Fqx "test $$name ... ok"
 
+.PHONY: test-trace-turn-tag qualification-trace-turn-tag-replay
+test-trace-turn-tag:
+	@set -eu; dir=$$(mktemp -d); trap 'rm -rf "$$dir"' EXIT; \
+	mkdir -p "$$dir/tests/platform" "$$dir/services/log-drain"; \
+	cp tests/platform/test_log_serial.c "$$dir/tests/platform/"; \
+	src=services/log-drain/log_drain.c; \
+	gzip -dc docs/qualification/dec29/trace-turn-tag/collector.patch.gz >"$$dir/trial.patch"; \
+	patch --batch --fuzz=0 -o "$$dir/trial.c" "$$src" <"$$dir/trial.patch"; \
+	for variant in STOCK TRIAL; do \
+		if test "$$variant" = TRIAL; then src="$$dir/trial.c"; fi; \
+		sed '/^static uint32_t uart_tag(/i static unsigned label_calls;' "$$src" | \
+			sed '/^static uint32_t uart_tag(/{n;s/^{/{ ++label_calls;/;}' >"$$dir/services/log-drain/log_drain.c"; \
+		$(CC) -std=c11 -O2 -Wall -Wextra -Werror -Wno-unused-function -UNDEBUG -fno-strict-aliasing \
+			-DAGENTOS_TEST_HOST -DTEST_CONFIGURED_RINGS -DTEST_LABEL_$$variant \
+			-iquote kernel/agentos-root-task/include -iquote tests/platform -iquote services/log-drain \
+			-I platform/include -pthread "$$dir/tests/platform/test_log_serial.c" \
+			tests/platform/log_serial_driver.c -o "$$dir/test"; \
+		echo "$$variant"; timeout -k 2 30 "$$dir/test"; \
+	done
+
+qualification-trace-turn-tag-replay: test-trace-turn-tag
+qualification-trace-turn-tag-replay: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec29/trace-turn-tag
+qualification-trace-turn-tag-replay: BATCH_REPLAY := budget::residency::admission::release::turn::replay_turn_tag
+
 .PHONY: qualification-trace-frozen-child-replay
 qualification-trace-frozen-child-replay: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec29/trace-frozen-child
 qualification-trace-frozen-child-replay: BATCH_REPLAY := budget::residency::admission::release::turn::frozen_child
@@ -1076,7 +1100,7 @@ qualification-trace-span-fit-replay \
 qualification-trace-phase-replay qualification-trace-phase-screen \
 qualification-trace-requester-cross-replay qualification-trace-requester-cross-screen \
 qualification-trace-collector-refills-replay qualification-trace-credit-replay \
-qualification-trace-frozen-child-replay qualification-trace-irq-turn-replay qualification-child-timeout-replay qualification-trace-turn-replay qualification-trace-words-replay qualification-trace-context-reuse-replay qualification-trace-child-budget-replay qualification-trace-yield-space-replay qualification-trace-idle-call-replay \
+qualification-trace-turn-tag-replay qualification-trace-frozen-child-replay qualification-trace-irq-turn-replay qualification-child-timeout-replay qualification-trace-turn-replay qualification-trace-words-replay qualification-trace-context-reuse-replay qualification-trace-child-budget-replay qualification-trace-yield-space-replay qualification-trace-idle-call-replay \
 qualification-trace-tagfast-replay qualification-trace-request40-replay qualification-trace-call-spans-replay qualification-trace-twin-replay qualification-trace-chunk-replay qualification-trace-yield-call-replay qualification-trace-short-span-replay qualification-trace-unswitch-replay qualification-trace-wake-bounds-replay qualification-trace-status-words-replay qualification-trace-batch-budget-replay qualification-trace-batch-end-replay qualification-trace-donor-replay qualification-trace-pressure-entry-replay qualification-trace-residency-replay qualification-trace-admission-replay qualification-trace-service-period-replay qualification-trace-release-replay qualification-trace-reset-replay qualification-trace-tune-replay qualification-trace-blocks-replay qualification-trace-pack-replay qualification-trace-edges-replay qualification-trace-joint-replay qualification-trace-scan-replay qualification-trace-tags-replay qualification-trace-blend-replay qualification-trace-duo-replay qualification-trace-mid-replay qualification-trace-quick-replay qualification-trace-encoded-replay qualification-trace-window-replay qualification-trace-compact-replay qualification-trace-mr-call-replay qualification-trace-short-call-replay qualification-trace-call-replay qualification-trace-outline-replay qualification-trace-split-replay qualification-trace-short-direct-replay qualification-trace-sporadic-irq-replay qualification-trace-exact-replay qualification-trace-merged-replay qualification-trace-dense-replay qualification-trace-idle-replay qualification-trace-fixed-replay:
 	@test -n "$$SCHED_WORK"
 	@report=$$(cargo test --locked --offline -p xtask --lib -- --exact --ignored --nocapture cmd_test::qualification::trace_series::calls::$(BATCH_REPLAY)) || { printf "%s\n" "$$report"; exit 1; }; \

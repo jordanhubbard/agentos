@@ -451,3 +451,61 @@ fn frozen_child() -> Result<()> {
     }
     Ok(())
 }
+
+#[test]
+#[ignore = "requires make qualification-trace-turn-tag-replay"]
+fn replay_turn_tag() -> Result<()> {
+    use crate::cmd_test::{batch_record, check_pressure_order, LOG_RECOVERY_MARKERS};
+    let dir = PathBuf::from(std::env::var("SCHED_WORK")?);
+    let loader = "3fa839c41ad70d118699033856fc48d722c683288e492c475e5459b0e8d7be0b";
+    let stock = "659b03f73528e8df39b0002f99343643f7e26682f4fa60819ac9300818a64b87";
+    let trial = "607a3cafb1e8aedb4e857bf905dd144edc50062066618b30d26eb2d837b4561f";
+    let mut seen = BTreeSet::new();
+    let counts = screen_captures(
+        &dir,
+        [
+            ("stock", Some((loader, stock))),
+            ("trial", Some((loader, trial))),
+        ],
+        &mut seen,
+        &mut BTreeSet::new(),
+    )?;
+    ensure!(counts == [1, 1], "unexpected archived cost counts");
+    let read = |name: &str| -> Result<String> {
+        ensure!(fs::read_to_string(dir.join(format!("{name}.rc")))? == "0\n");
+        read_transcript(&dir.join(format!("{name}.gz")))
+    };
+    let raw = read("restored")?;
+    ensure!(trace_image::parse(&raw)
+        .context("missing restored image")?
+        .matches_pilot(loader, stock));
+    let serial = framed_serial(&raw)?;
+    let (cost, key) = driver_measurements(&raw)?;
+    remember_capture(&mut seen, key, serial)?;
+    println!("RESTORED {cost}");
+    isolation(&read("isolation")?, &[1, 2, 3])?;
+    let raw = read("recovery")?;
+    let (serial, verdict) = boot_sections(&raw)?;
+    ensure!(verdict.starts_with("PASS [board=qemu_virt_aarch64]:"));
+    // boot_sections consumes the newline immediately before the footer.
+    // Preserve it when the final recovery record ends at that boundary.
+    let serial = format!("{serial}\n");
+    for marker in LOG_RECOVERY_MARKERS {
+        ensure!(
+            serial.contains(marker),
+            "missing recovery evidence {marker}"
+        );
+    }
+    // All decisions and clock values survive. Change only the producer
+    // label of the second record in a pair, including the final pair.
+    let raw = read_receipt(&dir.join("paired"), "trial-1", 0)?;
+    let serial = framed_serial(&raw)?;
+    check_pressure_order(serial)?;
+    for generation in 1..=100 {
+        let record = batch_record(generation);
+        let other = record.replace("child_spawn_parent", "operator_session");
+        let wrong = serial.replacen(&record, &other, 1);
+        ensure!(wrong != serial && check_pressure_order(&wrong).is_err());
+    }
+    Ok(())
+}

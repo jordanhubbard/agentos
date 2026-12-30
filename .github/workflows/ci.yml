@@ -57,7 +57,7 @@ jobs:
       - name: Verify 30-boot STATUS campaigns, recorded cost failures and authority rejection
         run: make GUEST_OS=none qualification-trace-call-series-replay qualification-trace-span-call-series-replay qualification-trace-bounded-replay
       - name: Check early suspension and silent child recovery
-        run: make GUEST_OS=none qualification-trace-park-poll-replay qualification-trace-frozen-child-replay
+        run: make GUEST_OS=none qualification-trace-park-poll-replay qualification-trace-frozen-child-replay qualification-trace-turn-tag-replay
       - name: Verify rejection of notification-bound serial schedules
         run: make GUEST_OS=none qualification-trace-irq-turn-replay
       - name: Check requester and serial refill evidence against paired calls

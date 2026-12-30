@@ -26,6 +26,7 @@ static char output[3 * AOS_LOG_PAGE];
 static size_t output_len;
 static unsigned write_calls;
 static bool truncate_ack;
+static unsigned drop_ack_at;
 static size_t stall_after;
 static bool stall_active;
 
@@ -54,7 +55,8 @@ void log_serial_call(seL4_CPtr ep, const sel4_msg_t *req, sel4_msg_t *rep)
     if (stall_active && req->opcode == MSG_SERIAL_WRITE &&
         output_len - before < data_rd32(req->data, 4))
         log_serial_driver_check_busy(rep->opcode, rep->length, rep->data, output_len - before);
-    if (truncate_ack && req->opcode == MSG_SERIAL_WRITE) rep->length = 4;
+    if (req->opcode == MSG_SERIAL_WRITE &&
+        (truncate_ack || (drop_ack_at && write_calls == drop_ack_at))) rep->length = 4;
 }
 
 static void setup(void)
@@ -102,6 +104,9 @@ static void check_pair_snapshot(unsigned visible)
     assert(rs);
     for (unsigned start = 0; start < AOS_LOG_DATA; ++start) {
         source.head = source.tail = start;
+#if defined(TEST_LABEL_STOCK) || defined(TEST_LABEL_TRIAL)
+        label_calls = 0;
+#endif
         write_calls = 0;
         uint64_t before = rs->bytes_total;
         drain_cursor_t cursor;
@@ -160,8 +165,66 @@ static void check_pair_snapshot(unsigned visible)
         assert(write_calls == 2);
 #endif
         assert(rs->bytes_total == before + 94 && !rs->line_pos && !unconfirmed);
+#if defined(TEST_LABEL_STOCK)
+        assert(label_calls == 2);
+#elif defined(TEST_LABEL_TRIAL)
+        assert(label_calls == (visible == 1 ? 2u : 1u));
+#endif
         expect_output(expected);
     }
+}
+
+// A confirmed prefix cannot survive another producer's turn. Even when
+// no other producer is ready the transfer slot may have been reused.
+// Lose one acknowledgement at each WRITE of the first turn. The
+// UART has already accepted the bytes, so none may be replayed.
+static void check_turn_boundary(void)
+{
+    static aos_log_ring_t source;
+    static const char lines[] = "1\n2\n3\n4\n5\n";
+    const char tag[] = "\033[36m[alpha]\033[0m ";
+#ifdef TEST_COLLECTOR_PAIR
+    // The archived lookahead collector acknowledges pairs in this turn.
+    // An ambiguous first pair forces record three down the private path.
+    const unsigned group = 2;
+    const unsigned writes[] = {3, 5, 4};
+    const char loss[] = "\n[log_drain] unconfirmed serial messages=0x00000002\n";
+#else
+    const unsigned group = 1;
+    const unsigned writes[] = {5, 6, 6, 6, 6};
+    const char loss[] = "\n[log_drain] unconfirmed serial messages=0x00000001\n";
+#endif
+    for (unsigned missing = 0; missing <= RECORDS_PER_TURN / group; ++missing) {
+        setup();
+        try_serial_init();
+        assert(serial_ready && RECORDS_PER_TURN == 4);
+        log_drain_rings_vaddr = (uintptr_t)&source;
+        log_ring_state_t *rs = get_or_create_ring_state(0, 0);
+        assert(rs);
+        source.magic = AOS_LOG_MAGIC;
+        source.head = source.tail = AOS_LOG_DATA - 3;
+        assert(aos_log_ring_append(&source, lines, sizeof(lines) - 1) == sizeof(lines) - 1);
+        drop_ack_at = missing;
+        drain_cursor_t cursor;
+        assert(begin_drain(0, rs, &cursor));
+        assert(drain_turn(0, rs, &cursor));
+        assert(cursor.drained == 8 && source.tail == AOS_LOG_DATA - 3);
+        memset(uart_tx_slot(), '!', SERIAL_COLLECTOR_WRITE_BYTES);
+        assert(!drain_turn(0, rs, &cursor));
+        drop_ack_at = 0;
+        assert(!unconfirmed && source.tail == source.head);
+        assert(write_calls == writes[missing]);
+        char expected[256];
+        size_t used = 0;
+        for (unsigned record = 1; record <= 5; ++record) {
+            int n = snprintf(expected + used, sizeof(expected) - used, "%s%s%u\n",
+                missing && record == group * missing + 1 ? loss : "", tag, record);
+            assert(n > 0 && (size_t)n < sizeof(expected) - used);
+            used += n;
+        }
+        expect_output(expected);
+    }
+    puts("PASS: turn boundary slot reuse and each missing acknowledgement");
 }
 
 // Model independent root configurations, with nonzero padding after
@@ -249,6 +312,7 @@ int main(void)
     expect_output("\033[36m[alpha]\033[0m fresh\n");
     assert(a->tail == 17 && total_bytes == 29 && !unconfirmed);
     puts("PASS: empty loss, counter wrap, malformed cursor, private fragments and authority");
+    check_turn_boundary();
     for (unsigned visible = 0; visible <= 2; ++visible) check_pair_snapshot(visible);
     puts("PASS: collector snapshot before, between and after releases at all offsets");
     check_configured_tags(a, b);
