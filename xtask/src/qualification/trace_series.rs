@@ -110,6 +110,7 @@ fn verified_serial(log: &str) -> Result<&str> {
     ensure!(
         !super::super::trace_retained::IMAGES
             .iter()
+            .chain(super::super::trace_retained::SHORT_IMAGES.iter())
             .any(|image| log.contains(image))
             && !serial.lines().any(super::super::trace_retained::observed),
         "retained child context excluded from trace qualification"
