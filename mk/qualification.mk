@@ -913,8 +913,11 @@ test-trace-yield-words test-trace-carry test-trace-scalar:
 		tests/platform/test_log_ring.c -o "$$dir/count"; \
 	timeout -k 2 45 "$$dir/count"
 
+.PHONY: qualification-trace-ready-drain-replay
 .PHONY: qualification-trace-ready-spans-replay
+qualification-trace-ready-drain-replay: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec30/trace-ready-drain
 qualification-trace-ready-spans-replay: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec30/trace-ready-spans
+qualification-trace-ready-drain-replay: BATCH_REPLAY := budget::residency::admission::release::turn::ready_drain::replay
 qualification-trace-ready-spans-replay: BATCH_REPLAY := budget::residency::admission::release::turn::ready_spans::replay
 
 .PHONY: qualification-trace-ready-irq-replay qualification-trace-ready-irq-screen
@@ -1194,6 +1197,7 @@ qualification-trace-requester-cross-replay qualification-trace-requester-cross-s
 qualification-trace-collector-refills-replay qualification-trace-credit-replay \
 qualification-trace-quarter-replay qualification-trace-quarter-screen \
 qualification-trace-retained-burst-replay qualification-trace-retained-burst-screen \
+qualification-trace-ready-drain-replay \
 qualification-trace-ready-spans-replay \
 qualification-trace-ready-irq-replay qualification-trace-ready-irq-screen \
 qualification-trace-irq-eight-replay qualification-trace-irq-eight-screen \

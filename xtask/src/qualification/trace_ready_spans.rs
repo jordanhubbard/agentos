@@ -112,15 +112,24 @@ fn report(serial: &str, key: &TimingKey) -> Result<Value> {
 #[test]
 #[ignore = "requires make qualification-trace-ready-spans-replay"]
 fn replay() -> Result<()> {
+    run(false)
+}
+
+pub(super) fn run(drain: bool) -> Result<()> {
     use crate::cmd_test::qualification::trace_series::{
-        boot_sections, verified_serial, READY_SPAN_IMAGES,
+        boot_sections, verified_serial, READY_DRAIN_IMAGES, READY_SPAN_IMAGES,
     };
     let dir = PathBuf::from(std::env::var("SCHED_WORK")?);
     let loader = "45f6a3938286ca7ce0ecc119789acaf3aa05ce868faf5a344f5ba15d272f690e";
     let stock = "dcc9bbde24811781970ea071217900c43b4e16d253f48d025c632f8039f57adf";
     let mut seen = BTreeSet::new();
     let mut lives = BTreeSet::new();
-    for (arm, image) in ["active56", "irq8"].into_iter().zip(READY_SPAN_IMAGES) {
+    let images = if drain {
+        READY_DRAIN_IMAGES
+    } else {
+        READY_SPAN_IMAGES
+    };
+    for (arm, image) in ["active56", "irq8"].into_iter().zip(images) {
         for n in 1..=3 {
             let name = format!("{arm}-{n}");
             ensure!(fs::read_to_string(dir.join(format!("{name}.rc")))? == "2\n");
@@ -131,7 +140,14 @@ fn replay() -> Result<()> {
             let (serial, _) = boot_sections(&raw)?;
             let lab = format!("[rt] lab serial OPEN {arm}");
             let (cost, key, rows) = refused_schedule(&raw, "spans", Some(&lab), arm == "irq8")?;
-            let result = report(serial, &key)?;
+            let mut result = report(serial, &key)?;
+            if drain {
+                result["drain"] = super::ready_drain::report(serial, &key)?;
+                let bad = serial.replacen("drain-brackets 1 ", "drain-brackets 2 ", 1);
+                ensure!(super::ready_drain::report(&bad, &key).is_err());
+            } else {
+                ensure!(!serial.contains("drain-brackets"));
+            }
             for (from, to) in [
                 ("turn-queue 1 ", "turn-queue 2 "),
                 ("turn-calls 2 0 1 ", "turn-calls 2 1 1 "),
@@ -166,7 +182,7 @@ fn replay() -> Result<()> {
         .matches_pilot(loader, stock));
     let (_, key) = measurements(&raw, Profile::Paired)?;
     remember_capture(&mut seen, key, verified_serial(&raw)?)?;
-    for image in READY_SPAN_IMAGES {
+    for image in images {
         ensure!(verified_serial(&raw.replace(stock, image)).is_err());
     }
     Ok(())

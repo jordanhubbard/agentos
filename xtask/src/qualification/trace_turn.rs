@@ -6,6 +6,8 @@ use super::*;
 const HZ: u64 = 62_500_000;
 type Row = [u64; 4];
 
+#[path = "trace_ready_drain.rs"]
+mod ready_drain;
 #[path = "trace_ready_spans.rs"]
 mod ready_spans;
 
