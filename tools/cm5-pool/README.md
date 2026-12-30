@@ -233,6 +233,12 @@ throughout. A key comparison must return unequal in OpenSSL. Unsupported
 comparisons, including some mixed key types, fail admission. Restrict key
 permissions to the owning service account.
 
+Use regular files for all three credentials. Both roles reject a final
+symlink, directory or FIFO before socket setup. OpenSSL reads each
+checked file through Linux `/proc/self/fd`. Keep that mount available,
+protect the parent directories and replace the set between jobs. Opening
+each file separately provides no atomic snapshot of the whole set.
+
 The first successful welcome fixes that slot's SHA-256 leaf fingerprint
 for this coordinator process. Even after disconnect, a different slot
 cannot reuse its key. A new certificate for the original key also fails

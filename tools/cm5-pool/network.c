@@ -541,6 +541,19 @@ static bool handshake(SSL *s, int64_t until) {
       return false;
   }
 }
+// Keep the checked regular file open while OpenSSL's file APIs reopen
+// that inode. A path swap cannot redirect parsing to a pipe or new file.
+// Linux procfs is already required for the executable and boot identity.
+static FILE *credential_path(const char *directory, const char *leaf,
+                             char path[PATH_MAX]) {
+  int n = snprintf(path, PATH_MAX, "%s/%s", directory, leaf);
+  CHECK(n > 0 && n < PATH_MAX);
+  FILE *file = open_regular_input(path);
+  n = snprintf(path, PATH_MAX, "/proc/self/fd/%d", fileno(file));
+  CHECK(n > 0 && n < PATH_MAX);
+  return file;
+}
+
 static void setup(const char *directory, const char *mode,
                   const char *program) {
   crl_path = getenv("CM5_CRL");
@@ -589,14 +602,16 @@ static void setup(const char *directory, const char *mode,
                      NULL);
   CHECK(SSL_CTX_set_num_tickets(context, 0));
   char path[PATH_MAX];
-  CHECK(strlen(directory) + 16 < sizeof(path));
-  snprintf(path, sizeof(path), "%s/ca.pem", directory);
+  f = credential_path(directory, "ca.pem", path);
   CHECK(SSL_CTX_load_verify_locations(context, path, NULL));
-  snprintf(path, sizeof(path), "%s/cert.pem", directory);
+  CHECK(!fclose(f));
+  f = credential_path(directory, "cert.pem", path);
   CHECK(SSL_CTX_use_certificate_chain_file(context, path) == 1);
-  snprintf(path, sizeof(path), "%s/key.pem", directory);
+  CHECK(!fclose(f));
+  f = credential_path(directory, "key.pem", path);
   CHECK(SSL_CTX_use_PrivateKey_file(context, path, SSL_FILETYPE_PEM) == 1 &&
         SSL_CTX_check_private_key(context));
+  CHECK(!fclose(f));
 }
 
 static const char *validate_hello(SSL *s, const struct hello *h) {
