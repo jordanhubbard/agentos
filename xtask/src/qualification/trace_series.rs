@@ -16,6 +16,13 @@ const FROZEN_IMAGES: [&str; 4] = [
     "d4c10b1e194e6200735213afa39cb64529f10b7796b99bda747fd56822f4e455",
     "91ea29b1960ddc8f0401ddee5abd0a7bd3548e964d2d20305738dc1dec464cf6",
 ];
+const CARRY_IMAGES: [&str; 5] = [
+    "bafac902017727eb4445d0c19f38997e16eba87218b0e4a203714bab529fcf97",
+    "896ccbb617c9fe553dc249d802d72fe1a8e7a4dc27a326c4b89dbd0c574f38e2",
+    "9cedf01718e00b7b21d4a1d1620068e70d0c6a809aaf3b55ec180f496ad4e4e4",
+    "e039c5c19101f0e99b7b54c0832f7dd6cc1ac45ccb2132f51cb95ff635239ec4",
+    "05c6f7497ad917f5164255bab439cb853a2af911b9981ab4de9d4615feb5250c",
+];
 const WORD_TURN_IMAGES: [&str; 2] = [
     "d0d96d36d214f9bfe49adc2622b12cac7b5a1a9de9888bf7d1955121dc5ed1c2",
     "ab2439242d02e3e92391d684dbb491c9a3fa790d0734d0fde4e5881fb622da27",
@@ -102,6 +109,7 @@ fn verified_serial(log: &str) -> Result<&str> {
     ensure!(
         !FROZEN_IMAGES.iter().any(|image| log.contains(image))
             && !WORD_TURN_IMAGES.iter().any(|image| log.contains(image))
+            && !CARRY_IMAGES.iter().any(|image| log.contains(image))
             && !TURN_IMAGES.iter().any(|image| log.contains(image))
             && !serial.contains("turn-ticks")
             && !serial.contains("lab turn "),

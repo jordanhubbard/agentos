@@ -1,0 +1,8 @@
+#492. Compare ordinary requester versus aligned word carry for 19- and
+75-byte records. Keep both releases, authority, full real IPC load, ordered
+decisions and 1 s deadline. Run trial/control/control/trial/trial/control,
+then trial with silent 50 and RX, then restore stock. Measure complete
+lifetimes and direct, batch and combined costs. Keep every miss. Require
+all three trials below 5% median throughput loss and 10% p99 growth on
+every scope, no longer summed lifetimes than controls and silent recovery
+before advancing. Independent 30 fresh boots required for qualification.
