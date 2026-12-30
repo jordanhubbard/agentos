@@ -391,13 +391,13 @@ fn run_stage(repo: &Path, out: &Path, dir: &Path, stage: &str, other: &str) -> R
             if pi {
                 "if=pflash,format=raw,readonly=on,file=AAVMF_CODE.fd"
             } else {
-                "if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd"
+                "if=pflash,format=raw,readonly=on,file=OVMF_CODE_4M.fd"
             },
             "-drive",
             if pi {
                 "if=pflash,format=raw,snapshot=on,file=AAVMF_VARS.fd"
             } else {
-                "if=pflash,format=raw,snapshot=on,file=/usr/share/OVMF/OVMF_VARS_4M.fd"
+                "if=pflash,format=raw,snapshot=on,file=OVMF_VARS_4M.fd"
             },
             "-chardev",
             &format!("socket,id=tap,path={stage}/channel"),
@@ -681,23 +681,30 @@ fn profile(name: Option<&std::ffi::OsStr>) -> Result<Profile> {
 }
 
 // Only consume the private bytes we checked, even if the caller replaces the input.
-fn stage_writer(dir: &Path, writer: &Path, profile: &Profile) -> Result<()> {
+fn copy_input(input: &Path, staged: &Path, limit: u64) -> Result<()> {
     use std::io::Read;
     use std::os::unix::fs::OpenOptionsExt;
-    const LIMIT: u64 = 64 * 1024 * 1024;
     let source = File::options()
         .read(true)
         .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
-        .open(writer)?;
+        .open(input)?;
     let meta = source.metadata()?;
     ensure!(
-        meta.is_file() && (1..=LIMIT).contains(&meta.len()),
-        "invalid writer input"
+        meta.is_file() && (1..=limit).contains(&meta.len()),
+        "invalid management input {input:?}"
     );
+    let size = std::io::copy(
+        &mut source.take(meta.len() + 1),
+        &mut File::create_new(staged)?,
+    )?;
+    ensure!(size == meta.len(), "management input changed length");
+    Ok(())
+}
+
+fn stage_writer(dir: &Path, writer: &Path, profile: &Profile) -> Result<()> {
     let staged = dir.join("input");
     let raw = dir.join("verified.raw");
-    let size = std::io::copy(&mut source.take(LIMIT + 1), &mut File::create_new(&staged)?)?;
-    ensure!(size == meta.len(), "writer changed length");
+    copy_input(writer, &staged, 64 * 1024 * 1024)?;
     if let Some(pin) = profile.compressed {
         check(&staged, pin)?;
         ok(Command::new("zstd")
@@ -711,6 +718,24 @@ fn stage_writer(dir: &Path, writer: &Path, profile: &Profile) -> Result<()> {
     }
     check(&raw, profile.writer)?;
     fs::rename(raw, dir.join("writer.img"))?;
+    Ok(())
+}
+
+#[test]
+fn management_inputs() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let source = tmp.path().join("source");
+    let staged = tmp.path().join("snapshot");
+    let fifo = tmp.path().join("fifo");
+    ensure!(Command::new("mkfifo").arg(&fifo).status()?.success());
+    fs::write(&source, b"firmware")?;
+    assert!(copy_input(&fifo, &staged, 8).is_err());
+    assert!(copy_input(&source, &staged, 7).is_err());
+    assert!(!staged.exists());
+    copy_input(&source, &staged, 8)?;
+    fs::write(&source, b"replaced")?;
+    assert!(copy_input(&source, &staged, 8).is_err());
+    assert_eq!(fs::read(staged)?, b"firmware");
     Ok(())
 }
 
@@ -776,13 +801,13 @@ fn qualify(out: &Path) -> Result<()> {
     let deps = PathBuf::from(env::var("MGMT_DEPS")?);
     for line in include_str!("../../docs/qualification/dec21/installer/firmware.sha256").lines() {
         let (hash, name) = line.split_once("  ").unwrap();
-        if let Some(rel) = name.strip_prefix("dep/") {
-            let file = dir.join(Path::new(name).file_name().unwrap());
-            fs::copy(deps.join(rel), &file)?;
-            check(&file, hash)?;
-        } else {
-            check(Path::new(name), hash)?;
-        }
+        // Distribution firmware can be a symlink. QEMU uses only the pinned copy.
+        let source = name
+            .strip_prefix("dep/")
+            .map_or_else(|| PathBuf::from(name), |rel| deps.join(rel));
+        let file = dir.join(Path::new(name).file_name().unwrap());
+        copy_input(&source.canonicalize()?, &file, 64 * 1024 * 1024)?;
+        check(&file, hash)?;
     }
     for stage in ["installer", "runtime", "arm-installer", "arm-runtime"] {
         ok(Command::new("ssh-keygen")
@@ -801,7 +826,7 @@ fn qualify(out: &Path) -> Result<()> {
     let arm = PathBuf::from(env::var("MGMT_ARM")?);
     for line in include_str!("../../boards/qemu-aarch64/admission.sha256").lines() {
         let (hash, name) = line.split_once("  admission/").unwrap();
-        fs::copy(arm.join(name), dir.join(name))?;
+        copy_input(&arm.join(name), &dir.join(name), 96 * 1024 * 1024)?;
         check(&dir.join(name), hash)?;
     }
     run_stage(repo, out, dir, "arm-installer", "arm-runtime")?;
