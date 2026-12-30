@@ -16,6 +16,10 @@ const FROZEN_IMAGES: [&str; 4] = [
     "d4c10b1e194e6200735213afa39cb64529f10b7796b99bda747fd56822f4e455",
     "91ea29b1960ddc8f0401ddee5abd0a7bd3548e964d2d20305738dc1dec464cf6",
 ];
+const WORD_TURN_IMAGES: [&str; 2] = [
+    "d0d96d36d214f9bfe49adc2622b12cac7b5a1a9de9888bf7d1955121dc5ed1c2",
+    "ab2439242d02e3e92391d684dbb491c9a3fa790d0734d0fde4e5881fb622da27",
+];
 const TURN_IMAGES: [&str; 2] = [
     "2132f952ffb37a387220bc2289118d9368e41f274c55c2ea6bf6bfc9f948e182",
     "502bba0d1871f1d20d9b2bd9dd77ba2b61523d41b495cd57be56cabcb84f5be1",
@@ -97,6 +101,7 @@ fn verified_serial(log: &str) -> Result<&str> {
     super::super::check_serial_child_timeout(serial, false)?;
     ensure!(
         !FROZEN_IMAGES.iter().any(|image| log.contains(image))
+            && !WORD_TURN_IMAGES.iter().any(|image| log.contains(image))
             && !TURN_IMAGES.iter().any(|image| log.contains(image))
             && !serial.contains("turn-ticks")
             && !serial.contains("lab turn "),

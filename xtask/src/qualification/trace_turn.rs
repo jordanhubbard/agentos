@@ -108,12 +108,14 @@ fn phases(serial: &str, mode: &str, key: &TimingKey) -> Result<Vec<Row>> {
     let mut events = serial.lines().filter(|l| {
         l.contains("turn-ticks")
             || l.contains("lab turn ")
-            || (mode != "silent" && l.contains("[child-spawn-parent] lab "))
+            || (!matches!(mode, "silent" | "quiet") && l.contains("[child-spawn-parent] lab "))
             || l.trim_start().starts_with("peer-ipc")
             || l.trim_start().starts_with("batch-ticks")
     });
     let marker = if mode == "silent" {
         "lab turn frozen".to_owned()
+    } else if mode == "quiet" {
+        "lab turn words".to_owned()
     } else {
         format!("[child-spawn-parent] lab turn {mode}")
     };
@@ -506,6 +508,88 @@ fn replay_turn_tag() -> Result<()> {
         let other = record.replace("child_spawn_parent", "operator_session");
         let wrong = serial.replacen(&record, &other, 1);
         ensure!(wrong != serial && check_pressure_order(&wrong).is_err());
+    }
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires make qualification-trace-yield-words-replay"]
+fn yield_words() -> Result<()> {
+    use crate::cmd_test::{
+        check_child_authority, check_fixed_pressure, check_rx_checkpoints,
+        check_serial_child_timeout, live_trace_schedule,
+        qualification::trace_series::{
+            framed_serial, verified_serial, FROZEN_IMAGES, WORD_TURN_IMAGES,
+        },
+    };
+    let loader = "3fa839c41ad70d118699033856fc48d722c683288e492c475e5459b0e8d7be0b";
+    let root = PathBuf::from(std::env::var("SCHED_WORK")?);
+    let mut seen = BTreeSet::new();
+    let mut lifetimes = BTreeSet::new();
+    for name in [
+        "trial1", "control1", "control2", "trial2", "trial3", "control3", "silent", "stock",
+    ] {
+        ensure!(fs::read_to_string(root.join(format!("{name}.rc")))? == "0\n");
+        let raw = read_transcript(&root.join(format!("{name}.gz")))?;
+        let (mode, image) = match name {
+            "silent" => ("quiet", WORD_TURN_IMAGES[1]),
+            "stock" => (
+                "stock",
+                "659b03f73528e8df39b0002f99343643f7e26682f4fa60819ac9300818a64b87",
+            ),
+            n if n.starts_with("control") => ("direct", FROZEN_IMAGES[1]),
+            _ => ("words", WORD_TURN_IMAGES[0]),
+        };
+        ensure!(trace_image::parse(&raw)
+            .context("missing image")?
+            .matches_pilot(loader, image));
+        let serial = framed_serial(&raw)?;
+        if mode == "stock" {
+            let (cost, key) = measurements(&raw, Profile::Paired)?;
+            remember_capture(&mut seen, key, serial)?;
+            for lab in WORD_TURN_IMAGES {
+                ensure!(verified_serial(&raw.replace(image, lab)).is_err());
+            }
+            println!("TURN {name} {cost}");
+            continue;
+        }
+        let silent = name == "silent";
+        check_child_authority(serial, false)?;
+        check_fixed_pressure(serial, !silent)?;
+        verify_idle_slot(serial, !silent)?;
+        verify_status_receipt(serial)?;
+        live_trace_schedule(serial)?;
+        verify_trace_refills(serial)?;
+        let (cost, key) = tests::replay_diagnostic(&raw, serial)?;
+        let rows = phases(serial, mode, &key)?;
+        ensure!(phases(
+            &serial.replace("turn-ticks 50 ", "turn-ticks 49 "),
+            mode,
+            &key
+        )
+        .is_err());
+        if let Some(ticks) = check_serial_child_timeout(serial, silent)? {
+            // This trial waits AFTER both arms. Wait start and reclaim
+            // are both inside teardown. Earlier freeze trials differ.
+            ensure!(ticks >= 2 * HZ && ticks <= rows[49][3]);
+            verify_rx_writes(&raw, false)?;
+            check_rx_checkpoints(serial, false)?;
+            ensure!(
+                raw.lines()
+                    .filter(|line| *line
+                        == format!("[xtask:test] lab serial child 50 reclaimed in {ticks} ticks"))
+                    .count()
+                    == 1
+            );
+        }
+        let (_, _, times) = summarize(&rows);
+        let max = rows.iter().map(|r| r.iter().sum::<u64>()).max().unwrap();
+        println!(
+            "TURN {name} {}",
+            json!({"cost":cost,"times":times,"max":max})
+        );
+        ensure!(lifetimes.insert(rows));
+        remember_capture(&mut seen, key, serial)?;
     }
     Ok(())
 }
