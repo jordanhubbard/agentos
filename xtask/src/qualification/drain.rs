@@ -12,7 +12,18 @@ pub(super) struct Polls {
 
 impl Polls {
     pub(super) fn observe(&mut self, hint: &Value, resume: u64, held: bool) -> Result<u64> {
-        let index = self.count + 1;
+        self.observe_next(hint, resume, held, false)
+    }
+
+    pub(super) fn observe_next(
+        &mut self,
+        hint: &Value,
+        resume: u64,
+        held: bool,
+        deferred: bool,
+    ) -> Result<u64> {
+        // Count the unpolled generation for validation, never as a wait.
+        let index = self.count + 1 + u64::from(deferred);
         ensure!(index <= 11, "too many drain waits");
         let generation = index * 2;
         let limit = if index == 1 { 1500 } else { 200 };
@@ -44,7 +55,7 @@ impl Polls {
             .elapsed_us
             .checked_add(elapsed)
             .context("drain time overflow")?;
-        self.count = index;
+        self.count += 1;
         self.completed += u64::from(seen == generation);
         self.reads += polls;
         Ok(end)

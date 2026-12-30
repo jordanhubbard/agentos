@@ -57,12 +57,17 @@ pub(super) enum ContextWait {
     Paced,
     Split,
     Drain,
+    DeferredDrain,
     Drain11,
 }
 
 impl ContextWait {
     pub(super) fn polls(self) -> bool {
-        matches!(self, Self::Drain | Self::Drain11)
+        matches!(self, Self::Drain | Self::DeferredDrain | Self::Drain11)
+    }
+
+    pub fn poll_busy(self, blocked: u64) -> bool {
+        self.polls() && (self != Self::DeferredDrain || blocked > 1)
     }
 }
 
@@ -89,7 +94,12 @@ impl Refusals {
     pub fn delay(&mut self, plan: &CutPlan, attempt: u64, busy: bool, code: u64) -> u64 {
         if matches!(
             plan.context,
-            Some(ContextWait::Split | ContextWait::Drain | ContextWait::Drain11)
+            Some(
+                ContextWait::Split
+                    | ContextWait::Drain
+                    | ContextWait::DeferredDrain
+                    | ContextWait::Drain11
+            )
         ) {
             if busy {
                 self.block += 1;
@@ -125,6 +135,17 @@ impl CutPlan {
         let context = match backoff.as_deref() {
             Some(x) if direct_fence && x == "context" => Some(ContextWait::Early),
             Some(x) if direct_fence && x == "paced" => Some(ContextWait::Paced),
+            Some(x)
+                if x == "deferred-drain"
+                    && std::env::var("AOS_FP_STORAGE").as_deref() == Ok("transfer")
+                    && direct_fence
+                    && job::direct_clock()
+                    && guest_clock::live()
+                    && std::env::var_os("AOS_FP_SOURCE_PERIOD").is_none()
+                    && std::env::var("AOS_RECEIVER_PERIOD").as_deref() == Ok("seven-net20") =>
+            {
+                Some(ContextWait::DeferredDrain)
+            }
             Some(x)
                 if busy_trial
                     && (x == "split" || x == "drain")
@@ -170,7 +191,7 @@ impl CutPlan {
             Some(x) if busy_trial && x == "io" => (false, true),
             Some(_) if context.is_some() => (false,false),
             _ => bail!(
-                "AOS_FP_BACKOFF requires short or legacy on a spare, io on direct busy pre-copy, split or drain on a direct stop-read clock transfer or file-backed busy-cancel, or context or paced on a fenced direct transfer"
+                "AOS_FP_BACKOFF requires short or legacy on a spare, io on direct busy pre-copy, split or drain on a direct stop-read clock transfer or file-backed busy-cancel, deferred-drain on a default-source seven-net20 live fence, or context or paced on a fenced direct transfer"
             ),
         };
         Ok(Self {
@@ -1525,4 +1546,23 @@ fn drain_requires_matching_generation_and_backing() -> Result<()> {
     assert_eq!(completed["polls"], 1);
     assert_eq!(completed["budget_ms"], 200);
     Ok(())
+}
+
+#[test]
+fn deferred_drain_only_skips_the_first_busy_generation() {
+    let policy = ContextWait::DeferredDrain;
+    let plan = CutPlan {
+        earliest: 2,
+        short: false,
+        busy_only: false,
+        context: Some(policy),
+    };
+    let mut counts = Refusals::default();
+    assert_eq!(counts.delay(&plan, 1, false, 11), 23);
+    assert!(!policy.poll_busy(1));
+    assert_eq!(counts.delay(&plan, 2, true, 5), 69);
+    assert!(policy.poll_busy(2));
+    assert_eq!(counts.delay(&plan, 4, false, 11), 46);
+    assert!(ContextWait::Drain.poll_busy(1));
+    assert!(!ContextWait::Split.poll_busy(2));
 }
