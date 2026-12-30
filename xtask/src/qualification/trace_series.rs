@@ -16,6 +16,11 @@ const FROZEN_IMAGES: [&str; 4] = [
     "d4c10b1e194e6200735213afa39cb64529f10b7796b99bda747fd56822f4e455",
     "91ea29b1960ddc8f0401ddee5abd0a7bd3548e964d2d20305738dc1dec464cf6",
 ];
+const IRQ_EIGHT_IMAGES: [&str; 3] = [
+    "5cc64c97878dd83349d90404720f14587260a1b99c8a48e97a0332e0499ca7cf",
+    "6f9a7ca43dd43be1a1351b74c75ad7ab6f466bf48ead288d3652060eb6f14e9b",
+    "7be7d3b2c9f21a79a594a656bb2073ff932250113f6e644e422db5866ec0fb34",
+];
 const CARRY_IMAGES: [&str; 5] = [
     "bafac902017727eb4445d0c19f38997e16eba87218b0e4a203714bab529fcf97",
     "896ccbb617c9fe553dc249d802d72fe1a8e7a4dc27a326c4b89dbd0c574f38e2",
@@ -109,6 +114,7 @@ fn verified_serial(log: &str) -> Result<&str> {
     ensure!(
         !FROZEN_IMAGES.iter().any(|image| log.contains(image))
             && !WORD_TURN_IMAGES.iter().any(|image| log.contains(image))
+            && !IRQ_EIGHT_IMAGES.iter().any(|image| log.contains(image))
             && !CARRY_IMAGES.iter().any(|image| log.contains(image))
             && !TURN_IMAGES.iter().any(|image| log.contains(image))
             && !serial.contains("turn-ticks")

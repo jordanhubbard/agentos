@@ -1,0 +1,14 @@
+#492. Four matched active-startup arms, two factors. Stock reservations
+2 ms per 50 ms, priorities 150/225/235, zero flags. Vary only requester
+extra refill entries 56 vs 8 and serial scheduling context binding to IRQ
+after startup. Use identical phase markers and full 8-word frames in
+every case. Interleave three rounds, then restore stock. Require unique
+guest captures, original authority, pressure, loss and recovery, strict
+deadlines and four complete lifetime intervals per generation. Preserve
+all launcher refusals as failures. Compare diagnostic guest costs only
+on complete data. No promotion unless all three repetitions meet all
+six strict costs (<5% median rate loss, <10% p99 growth for direct,
+batch and combined) and lifetime does not regress vs that round's
+control. Even then require RX, adversarial and 30 ordinary boot gates.
+Order A B D C / C D B A / D A C B / stock.
+A=active56 B=active8 C=irq56 D=irq8.
