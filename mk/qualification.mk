@@ -913,6 +913,11 @@ test-trace-yield-words test-trace-carry test-trace-scalar:
 		tests/platform/test_log_ring.c -o "$$dir/count"; \
 	timeout -k 2 45 "$$dir/count"
 
+.PHONY: qualification-trace-ready-irq-replay qualification-trace-ready-irq-screen
+qualification-trace-ready-irq-screen: export TRACE_IRQ_EIGHT_SCREEN := 1
+qualification-trace-ready-irq-replay qualification-trace-ready-irq-screen: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec30/trace-ready-irq
+qualification-trace-ready-irq-replay qualification-trace-ready-irq-screen: BATCH_REPLAY := budget::residency::admission::release::turn::ready_irq
+
 .PHONY: qualification-trace-irq-eight-replay qualification-trace-irq-eight-screen
 qualification-trace-irq-eight-screen: export TRACE_IRQ_EIGHT_SCREEN := 1
 qualification-trace-irq-eight-replay qualification-trace-irq-eight-screen: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec30/trace-irq-eight
@@ -1185,6 +1190,7 @@ qualification-trace-requester-cross-replay qualification-trace-requester-cross-s
 qualification-trace-collector-refills-replay qualification-trace-credit-replay \
 qualification-trace-quarter-replay qualification-trace-quarter-screen \
 qualification-trace-retained-burst-replay qualification-trace-retained-burst-screen \
+qualification-trace-ready-irq-replay qualification-trace-ready-irq-screen \
 qualification-trace-irq-eight-replay qualification-trace-irq-eight-screen \
 qualification-trace-carry-replay qualification-trace-carry-screen \
 qualification-trace-yield-words-replay qualification-trace-turn-tag-replay qualification-trace-frozen-child-replay qualification-trace-irq-turn-replay qualification-child-timeout-replay qualification-trace-turn-replay qualification-trace-words-replay qualification-trace-context-reuse-replay qualification-trace-child-budget-replay qualification-trace-yield-space-replay qualification-trace-idle-call-replay \

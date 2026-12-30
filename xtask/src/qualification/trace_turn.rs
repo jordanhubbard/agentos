@@ -8,43 +8,38 @@ type Row = [u64; 4];
 
 // Only inspect the documented refusal. Never convert a failed launcher
 // verdict into a qualifying capture, even if every timing row is present.
+const IRQ_BOUND: &str = "[rt] lab serial IRQ budget bound";
 fn irq_sample(raw: &str, mode: &str) -> Result<(Value, TimingKey, Vec<Row>)> {
-    refused_schedule(raw, mode, true, false)
+    refused_schedule(raw, mode, Some(IRQ_BOUND), false)
 }
 
 fn refused_schedule(
     raw: &str,
     mode: &str,
-    irq: bool,
+    lab: Option<&str>,
     reduced: bool,
 ) -> Result<(Value, TimingKey, Vec<Row>)> {
-    ensure!(irq || reduced);
+    ensure!(lab.is_some() || reduced);
     use crate::cmd_test::qualification::trace_series::boot_sections;
     use crate::cmd_test::{
         check_pressure_order, BATCH_COMPLETE, SERIAL_COMPLETE, SERIAL_LOSS, SERIAL_RECOVERED,
         TRACE_BOUND, TRACE_REFILLS,
     };
     const REFUSED: &str = "FAIL [board=qemu_virt_aarch64]: missing, conflicting or misplaced pressure refill evidence";
-    const IRQ: &str = "[rt] lab serial IRQ budget bound";
     let (serial, verdict) = boot_sections(raw)?;
     ensure!(verdict == REFUSED && measurements(raw, Profile::Paired).is_err());
     ensure!(!serial.contains("FAIL") && !serial.contains("expired"));
     ensure!(serial
         .lines()
         .filter(|line| line.contains("[rt] lab "))
-        .eq(irq.then_some(IRQ)));
+        .eq(lab));
     let profile = if reduced { "refill8" } else { "stock" };
     let marker = refill_pilot(profile).unwrap_or(TRACE_REFILLS);
-    let prefix = if irq {
-        format!("{IRQ}\n")
-    } else {
-        String::new()
-    };
+    let prefix = lab.map(|line| format!("{line}\n")).unwrap_or_default();
     let binding = format!("{prefix}{marker}\n{TRACE_BOUND}\n");
     ensure!(serial.contains(&binding) && verify_trace_refills(serial).is_err());
-    // Check the original reservation evidence separately from the exact
-    // additional notification binding rejected by ordinary qualification.
-    check_pilot_schedule(&serial.replacen(&format!("{IRQ}\n"), "", 1), profile)?;
+    // Remove only the exact additional lab record for reservation checks.
+    check_pilot_schedule(&serial.replacen(&prefix, "", 1), profile)?;
     check_pressure_order(serial)?;
     verify_idle_slot(serial, true)?;
     verify_status_receipt(serial)?;
@@ -672,8 +667,18 @@ fn writer_series(
 #[test]
 #[ignore = "requires make qualification-trace-irq-eight-replay"]
 fn irq_eight() -> Result<()> {
+    factor_series(false)
+}
+
+#[test]
+#[ignore = "requires make qualification-trace-ready-irq-replay"]
+fn ready_irq() -> Result<()> {
+    factor_series(true)
+}
+
+fn factor_series(ready: bool) -> Result<()> {
     use crate::cmd_test::qualification::trace_series::{
-        boot_sections, verified_serial, CARRY_IMAGES, IRQ_EIGHT_IMAGES,
+        boot_sections, verified_serial, CARRY_IMAGES, IRQ_EIGHT_IMAGES, READY_IRQ_IMAGES,
     };
     let root = PathBuf::from(std::env::var("SCHED_WORK")?);
     let loader = "45f6a3938286ca7ce0ecc119789acaf3aa05ce868faf5a344f5ba15d272f690e";
@@ -681,15 +686,21 @@ fn irq_eight() -> Result<()> {
     let mut seen = BTreeSet::new();
     let mut lifetimes = BTreeSet::new();
     let mut eligible = [true; 4];
+    let [eight, irq, both] = IRQ_EIGHT_IMAGES;
+    let images = if ready {
+        READY_IRQ_IMAGES
+    } else {
+        [CARRY_IMAGES[0], eight, irq, both]
+    };
     for round in 1..=3 {
         let mut control = None;
         for (index, (arm, image)) in ["active56", "active8", "irq56", "irq8"]
             .into_iter()
-            .zip(std::iter::once(CARRY_IMAGES[0]).chain(IRQ_EIGHT_IMAGES))
+            .zip(images)
             .enumerate()
         {
             let name = format!("{arm}-{round}");
-            let refused = index != 0;
+            let refused = ready || index != 0;
             ensure!(
                 fs::read_to_string(root.join(format!("{name}.rc")))?
                     == if refused { "2\n" } else { "0\n" }
@@ -703,25 +714,38 @@ fn irq_eight() -> Result<()> {
             );
             let (serial, verdict) = boot_sections(&raw)?;
             let (cost, key, rows) = if refused {
-                let irq = arm.starts_with("irq");
-                ensure!(refused_schedule(
-                    &format!("{raw}\n[xtask:test] batch timing invalid"),
-                    "direct",
-                    irq,
-                    arm.ends_with('8')
-                )
-                .is_err());
+                let receipt = format!("[rt] lab serial OPEN {arm}");
+                let lab = if ready {
+                    Some(receipt.as_str())
+                } else {
+                    arm.starts_with("irq").then_some(IRQ_BOUND)
+                };
                 let reduced = arm.ends_with('8');
-                ensure!(refused_schedule(&raw, "direct", !irq, reduced).is_err());
-                ensure!(refused_schedule(&raw, "direct", irq, !reduced).is_err());
-                ensure!(refused_schedule(
-                    &raw.replace(verdict, "FAIL [board=qemu_virt_aarch64]: other"),
-                    "direct",
-                    irq,
-                    reduced
-                )
-                .is_err());
-                refused_schedule(&raw, "direct", irq, reduced).with_context(|| name.clone())?
+                let parse = |log: &str| refused_schedule(log, "direct", lab, reduced);
+                if ready {
+                    let wrong = if arm.starts_with("irq") {
+                        arm.replace("irq", "active")
+                    } else {
+                        arm.replace("active", "irq")
+                    };
+                    ensure!(parse(
+                        &raw.replace(&receipt, &format!("[rt] lab serial OPEN {wrong}"))
+                    )
+                    .is_err());
+                    ensure!(parse(&raw.replace(&format!("{receipt}\n"), "")).is_err());
+                }
+                ensure!(parse(&format!("{raw}\n[xtask:test] batch timing invalid")).is_err());
+                let other = if lab == Some(IRQ_BOUND) {
+                    None
+                } else {
+                    Some(IRQ_BOUND)
+                };
+                ensure!(refused_schedule(&raw, "direct", other, reduced).is_err());
+                ensure!(refused_schedule(&raw, "direct", lab, !reduced).is_err());
+                ensure!(
+                    parse(&raw.replace(verdict, "FAIL [board=qemu_virt_aarch64]: other")).is_err()
+                );
+                parse(&raw).with_context(|| name.clone())?
             } else {
                 ensure!(verdict.starts_with("PASS [board=qemu_virt_aarch64]:"));
                 check_pilot_schedule(serial, "stock")?;
@@ -758,7 +782,7 @@ fn irq_eight() -> Result<()> {
         .matches_pilot(loader, stock));
     let (_, key) = measurements(&raw, Profile::Paired)?;
     remember_capture(&mut seen, key, verified_serial(&raw)?)?;
-    for lab in IRQ_EIGHT_IMAGES {
+    for lab in images {
         ensure!(verified_serial(&raw.replace(stock, lab)).is_err());
     }
     if std::env::var_os("TRACE_IRQ_EIGHT_SCREEN").is_some() {
