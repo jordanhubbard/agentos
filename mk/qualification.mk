@@ -1373,7 +1373,7 @@ test-cm5-mpi-output: build-cm5-pool
 
 qualification-cm5-pool: export LP_NUM_THREADS := 1
 qualification-cm5-pool: export OMP_DYNAMIC := FALSE
-qualification-cm5-pool: test-cm5-mpi-output test-cm5-cleanup
+qualification-cm5-pool: test-cm5-mpi-output test-cm5-cleanup test-cm5-page-size
 	$(CM5_CC) -std=c11 -O2 -Wall -Wextra -Werror -fopenmp $(CM5_CFLAGS) \
 		tools/cm5-pool/pool.c $(CM5_RUNTIME) tools/cm5-pool/stencil.c $(CM5_LIBS) -o "$(CM5_BIN)-cpu"
 	@set -eu; dir="$(CM5_LAB)"; rc=0; log="$$dir/no-probe.log"; \

@@ -185,10 +185,18 @@ and driver memory, local scratch, output and coordinator headroom.
 
 Install GCC with OpenMP, MPICH and development headers, Vulkan loader and
 headers, Mesa software Vulkan and SPIRV-Tools. MPICH supplies the Hydra
-launcher. The Linux worker needs procfs, memfd, pidfds, close_range
+launcher. The Linux worker needs procfs, memfd with file sealing, pidfds, close_range
 and glibc with _Fork. On the tested x86-64 Ubuntu host run
 
     VK_DRIVER_FILES=/usr/share/vulkan/icd.d/lvp_icd.json make qualification-cm5-pool
+
+Run `make test-cm5-page-size` for the [shared page regression](../../docs/qualification/dec30/cm5-page-size/).
+Both hosted backends lock the length and seal set before launching a
+probe or tile. The consumer checks those seals before mapping. Missing
+support aborts launch. A writer can still change mapped data. Trust the
+local compute executable and verify each result before publication.
+Rebuild the supervisor and compute binary together and update executable
+pins. The native seL4 tile protocol is unchanged.
 
 The loader manifest location varies by distribution. Use the local
 llvmpipe manifest. The software test accepts only Mesa llvmpipe on a CPU
