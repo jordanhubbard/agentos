@@ -108,14 +108,16 @@ fn phases(serial: &str, mode: &str, key: &TimingKey) -> Result<Vec<Row>> {
     let mut events = serial.lines().filter(|l| {
         l.contains("turn-ticks")
             || l.contains("lab turn ")
-            || (!matches!(mode, "silent" | "quiet") && l.contains("[child-spawn-parent] lab "))
+            || (mode != "silent"
+                && !mode.starts_with("quiet-")
+                && l.contains("[child-spawn-parent] lab "))
             || l.trim_start().starts_with("peer-ipc")
             || l.trim_start().starts_with("batch-ticks")
     });
     let marker = if mode == "silent" {
         "lab turn frozen".to_owned()
-    } else if mode == "quiet" {
-        "lab turn words".to_owned()
+    } else if let Some(writer) = mode.strip_prefix("quiet-") {
+        format!("lab turn {writer}")
     } else {
         format!("[child-spawn-parent] lab turn {mode}")
     };
@@ -515,16 +517,65 @@ fn replay_turn_tag() -> Result<()> {
 #[test]
 #[ignore = "requires make qualification-trace-yield-words-replay"]
 fn yield_words() -> Result<()> {
+    use crate::cmd_test::qualification::trace_series::{FROZEN_IMAGES, WORD_TURN_IMAGES};
+    let root = PathBuf::from(std::env::var("SCHED_WORK")?);
+    writer_series(
+        &root,
+        "3fa839c41ad70d118699033856fc48d722c683288e492c475e5459b0e8d7be0b",
+        "659b03f73528e8df39b0002f99343643f7e26682f4fa60819ac9300818a64b87",
+        [FROZEN_IMAGES[1], WORD_TURN_IMAGES[0], WORD_TURN_IMAGES[1]],
+        "words",
+        &mut BTreeSet::new(),
+    )?;
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires make qualification-trace-carry-replay"]
+fn carry() -> Result<()> {
+    use crate::cmd_test::qualification::trace_series::CARRY_IMAGES;
+    let root = PathBuf::from(std::env::var("SCHED_WORK")?);
+    let [control, first, silent, scalar, quiet] = CARRY_IMAGES;
+    let mut seen = BTreeSet::new();
+    let mut eligible = false;
+    for (dir, mode, images) in [
+        (root.clone(), "carry", [control, first, silent]),
+        (root.join("scalar"), "scalar", [control, scalar, quiet]),
+    ] {
+        eligible |= writer_series(
+            &dir,
+            "45f6a3938286ca7ce0ecc119789acaf3aa05ce868faf5a344f5ba15d272f690e",
+            "dcc9bbde24811781970ea071217900c43b4e16d253f48d025c632f8039f57adf",
+            images,
+            mode,
+            &mut seen,
+        )?;
+    }
+    if std::env::var_os("CARRY_SCREEN").is_some() {
+        ensure!(
+            eligible,
+            "neither writer passed all paired costs and lifetime checks"
+        );
+    }
+    Ok(())
+}
+
+fn writer_series(
+    root: &std::path::Path,
+    loader: &str,
+    stock: &str,
+    images: [&str; 3],
+    writer: &str,
+    seen: &mut BTreeSet<crate::cmd_test::qualification::trace_series::CaptureKey>,
+) -> Result<bool> {
     use crate::cmd_test::{
         check_child_authority, check_fixed_pressure, check_rx_checkpoints,
         check_serial_child_timeout, live_trace_schedule,
-        qualification::trace_series::{
-            framed_serial, verified_serial, FROZEN_IMAGES, WORD_TURN_IMAGES,
-        },
+        qualification::trace_series::{framed_serial, verified_serial},
     };
-    let loader = "3fa839c41ad70d118699033856fc48d722c683288e492c475e5459b0e8d7be0b";
-    let root = PathBuf::from(std::env::var("SCHED_WORK")?);
-    let mut seen = BTreeSet::new();
+    let mut totals = std::collections::BTreeMap::new();
+    let mut costs_pass = true;
+    let quiet = format!("quiet-{writer}");
     let mut lifetimes = BTreeSet::new();
     for name in [
         "trial1", "control1", "control2", "trial2", "trial3", "control3", "silent", "stock",
@@ -532,13 +583,10 @@ fn yield_words() -> Result<()> {
         ensure!(fs::read_to_string(root.join(format!("{name}.rc")))? == "0\n");
         let raw = read_transcript(&root.join(format!("{name}.gz")))?;
         let (mode, image) = match name {
-            "silent" => ("quiet", WORD_TURN_IMAGES[1]),
-            "stock" => (
-                "stock",
-                "659b03f73528e8df39b0002f99343643f7e26682f4fa60819ac9300818a64b87",
-            ),
-            n if n.starts_with("control") => ("direct", FROZEN_IMAGES[1]),
-            _ => ("words", WORD_TURN_IMAGES[0]),
+            "silent" => (quiet.as_str(), images[2]),
+            "stock" => ("stock", stock),
+            n if n.starts_with("control") => ("direct", images[0]),
+            _ => (writer, images[1]),
         };
         ensure!(trace_image::parse(&raw)
             .context("missing image")?
@@ -546,8 +594,8 @@ fn yield_words() -> Result<()> {
         let serial = framed_serial(&raw)?;
         if mode == "stock" {
             let (cost, key) = measurements(&raw, Profile::Paired)?;
-            remember_capture(&mut seen, key, serial)?;
-            for lab in WORD_TURN_IMAGES {
+            remember_capture(seen, key, serial)?;
+            for lab in images {
                 ensure!(verified_serial(&raw.replace(image, lab)).is_err());
             }
             println!("TURN {name} {cost}");
@@ -582,14 +630,23 @@ fn yield_words() -> Result<()> {
                     == 1
             );
         }
-        let (_, _, times) = summarize(&rows);
+        let (total, _, times) = summarize(&rows);
+        totals.insert(name, total);
+        if name.starts_with("trial") {
+            costs_pass &= ["publication", "batch", "combined"]
+                .iter()
+                .all(|k| cost[*k]["within_cost_target"] == true);
+        }
         let max = rows.iter().map(|r| r.iter().sum::<u64>()).max().unwrap();
         println!(
             "TURN {name} {}",
             json!({"cost":cost,"times":times,"max":max})
         );
         ensure!(lifetimes.insert(rows));
-        remember_capture(&mut seen, key, serial)?;
+        remember_capture(seen, key, serial)?;
     }
-    Ok(())
+    let lifetime = (1..=3)
+        .all(|i| totals[format!("trial{i}").as_str()] <= totals[format!("control{i}").as_str()]);
+    println!("WRITER {writer} costs={costs_pass} lifetime={lifetime}");
+    Ok(costs_pass && lifetime)
 }

@@ -85,7 +85,14 @@ int main(void)
     printf("PASS %u aligned direct writes\n", word_copies);
 #endif
     compare_fixed(32);
+#ifdef COUNT_CARRY
+    word_copies = 0;
+#endif
     compare_fixed(75);
+#ifdef COUNT_CARRY
+    assert(word_copies == 8u * (AOS_LOG_DATA - 75u + 1u) * 2u);
+    printf("PASS %u aligned batch writes\n", word_copies);
+#endif
     compare_boundaries();
     memory.before = memory.after = UINT64_C(0x1122334455667788);
     aos_log_ring_t *r = &memory.ring;

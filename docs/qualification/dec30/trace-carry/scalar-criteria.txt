@@ -1,0 +1,7 @@
+#492 follow-up prompted by trial1 assembly at 4025dc–402640 and 402b18.
+Test fixed-size body and final loads with scalar output registers. Keep
+the initial series intact. After stock restoration use fresh controls
+and the same trial/control/control/trial/trial/control order, silent 50
+and clean restoration. Apply all earlier checks separately, including
+full lifetime, 1 s deadline, unchanged pressure and six strict costs.
+No 30-boot promotion on mixed results.
