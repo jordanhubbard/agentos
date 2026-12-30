@@ -140,3 +140,10 @@ guard. The full host run includes the guard.
     cargo test --offline -p xtask --test live_migration
     cargo test --locked --offline -p xtask --test live_fence
     timeout -k 10 3600 taskset -c 24-31 make gate QEMU_TEST_TIMEOUT=300
+
+The [full gate](gate.gz) ran from a separate clean clone of 338b1c893
+with the same pinned submodules and the Ubuntu guest inputs from the
+[paired lab](../paired-software/). It [exited zero](gate.rc) with
+47 board PASS records, 27 Arm virt, 10 RISC-V virt and 10 x86 generic,
+including two-guest VNET routing and reconciliation. It overlapped
+the interruption drills after the timed series had finished.
