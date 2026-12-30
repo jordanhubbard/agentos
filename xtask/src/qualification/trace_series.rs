@@ -10,6 +10,10 @@ mod campaign;
 
 const BOOTS: usize = 30;
 const CURSOR_IMAGE: &str = "705099fc02dd576b5b16532356bb91b696621f009bf952448386c2d1fd2c3b07";
+const READY_SPAN_IMAGES: [&str; 2] = [
+    "ef7dab34bd7f71d85cea10bf642ecacdd51978eae005dc29a0551978e9b5a9d8",
+    "bfbe1811e7783d626f770130dfbdf572acb0a87efbe3a9800382c6186c9be06d",
+];
 const READY_IRQ_IMAGES: [&str; 4] = [
     "684e844d87e7746c612a0a0a498243e8b7b96fe2503437c11999a4065c2bf15b",
     "5b5dbc79460415050597e5d8c456fc39b228579f7df5efad2755ff460a0e8d1f",
@@ -120,6 +124,9 @@ fn verified_serial(log: &str) -> Result<&str> {
     ensure!(
         !FROZEN_IMAGES.iter().any(|image| log.contains(image))
             && !WORD_TURN_IMAGES.iter().any(|image| log.contains(image))
+            && !READY_SPAN_IMAGES.iter().any(|image| log.contains(image))
+            && !log.contains("turn-calls ")
+            && !log.contains("turn-queue ")
             && !READY_IRQ_IMAGES.iter().any(|image| log.contains(image))
             && !IRQ_EIGHT_IMAGES.iter().any(|image| log.contains(image))
             && !CARRY_IMAGES.iter().any(|image| log.contains(image))

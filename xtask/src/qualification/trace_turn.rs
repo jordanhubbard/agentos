@@ -6,6 +6,9 @@ use super::*;
 const HZ: u64 = 62_500_000;
 type Row = [u64; 4];
 
+#[path = "trace_ready_spans.rs"]
+mod ready_spans;
+
 // Only inspect the documented refusal. Never convert a failed launcher
 // verdict into a qualifying capture, even if every timing row is present.
 const IRQ_BOUND: &str = "[rt] lab serial IRQ budget bound";
@@ -61,7 +64,17 @@ fn refused_schedule(
             &json!({"direct":row["publication"]})
         )
     );
-    let rows = phases(serial, mode, &key)?;
+    let rows = if mode == "spans" {
+        let (split, _) = trace_slices::call_phases(serial)?;
+        check_slice_report(raw, &split)?;
+        phases(
+            &serial.replacen("[child-spawn-parent] lab batch slices v3\n", "", 1),
+            "direct",
+            &key,
+        )?
+    } else {
+        phases(serial, mode, &key)?
+    };
     Ok((row, key, rows))
 }
 
