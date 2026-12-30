@@ -64,7 +64,8 @@ static void configure(int fd, unsigned i, int server, char *remote,
   CHECK(!ioctl(fd, SIOCSIFFLAGS, &nic));
   printf("CM5_LINK %s %s\n", nic.ifr_name, local);
 }
-#ifdef CM5_SIX
+#if defined(CM5_SIX) || (defined(CM5_MIXED) && !defined(CM5_SEL4))
+#define CM5_LINK_BARRIER
 // Test-only rendezvous. The coordinator starts its admission clock only
 // after all six isolated links carry traffic. No work or credentials
 // cross this port. The pool still authenticates every participant.
@@ -77,6 +78,9 @@ static void rendezvous(int server, const char *address) {
     CHECK(listener >= 0);
     CHECK(!bind(listener, (struct sockaddr *)&addr, sizeof(addr)));
     CHECK(!listen(listener, 6));
+#ifndef CM5_SIX
+    puts("CM5_LINKS_LISTENING");
+#endif
     int peers[6] = {0};
     for (int i = 0; i < 6; ++i) {
       socklen_t len = sizeof(addr);
@@ -104,7 +108,12 @@ static void rendezvous(int server, const char *address) {
       usleep(200000);
     }
     char ready;
-    CHECK(read(fd, &ready, 1) == 1 && ready == 'R');
+    ssize_t n = read(fd, &ready, 1);
+    CHECK(n >= 0);
+    if (n != 1 || ready != 'R') {
+      puts("CM5_LINKS_REFUSED");
+      halt(99);
+    }
     close(fd);
   }
   alarm(0);
@@ -211,9 +220,10 @@ int main(void) {
   for (unsigned i = 0; i < (server ? 6u : 1u); i++)
     configure(fd, i, server, address, slot[0] - '0');
   close(fd);
-#ifdef CM5_SEL4
+#ifdef CM5_LINK_BARRIER
 #ifdef CM5_SIX
   CHECK((stamp == epoch) == !server);
+#endif
   // PID 1 ignores default-fatal signals. Run the alarm-bounded check
   // in a child and require its successful exit before launching the pool.
   pid_t link = fork();
@@ -223,8 +233,13 @@ int main(void) {
     _exit(0);
   }
   int status;
-  CHECK(waitpid(link, &status, 0) == link && WIFEXITED(status) &&
-        WEXITSTATUS(status) == 0);
+  CHECK(waitpid(link, &status, 0) == link);
+  if (!WIFEXITED(status) || WEXITSTATUS(status) != 0) {
+    printf("CM5_LINKS_FAILED signal=%d exit=%d\n",
+           WIFSIGNALED(status) ? WTERMSIG(status) : 0,
+           WIFEXITED(status) ? WEXITSTATUS(status) : -1);
+    halt(99);
+  }
 #ifdef CM5_ARM_CRL
   CHECK(!setenv("CM5_CRL", "/keys/current.der", 1));
 #endif
@@ -233,6 +248,10 @@ int main(void) {
 #endif
   puts("CM5_LINKS_READY");
 #endif
+#if defined(CM5_LINK_BARRIER) && !defined(CM5_SEL4)
+  if (!server)
+    sleep(2);
+#elif defined(CM5_SEL4)
   // Let the emulated link settle before starting the timed TLS exchange.
   if (stamp == epoch) {
 #ifndef CM5_SIX

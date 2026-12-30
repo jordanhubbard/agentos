@@ -34,6 +34,23 @@ enum { EXEC_MS = 15000, REAP_MS = 2000 };
 // bind is atomic, needs no writable lock directory, and has no listener.
 // Keep the name independent of job, executable version and credentials.
 static int claim = -1;
+static pid_t claim_owner;
+static uint64_t claim_cookie;
+
+// A fork preserves the socket but not the supervisor. A close followed
+// by descriptor reuse preserves the integer but not the bound socket.
+static int socket_cookie(int fd, uint64_t *cookie) {
+  socklen_t len = sizeof(*cookie);
+  return !getsockopt(fd, SOL_SOCKET, SO_COOKIE, cookie, &len) &&
+         len == sizeof(*cookie);
+}
+
+static int owns_board(void) {
+  uint64_t cookie;
+  return claim > CLAIM_FD && claim_owner == getpid() &&
+         socket_cookie(claim, &cookie) && cookie == claim_cookie;
+}
+
 // One supervisor per job. A fork or a new readiness attempt invalidates
 // the previous local admission. Keep the exact probed bytes off the wire.
 static struct {
@@ -46,7 +63,7 @@ _Static_assert(sizeof(admission.shader) == sizeof(((struct work_page *)0)->shade
                "probe and tile shader capacity must match");
 static int claim_board(void) {
   if (claim >= 0)
-    return 1;
+    return owns_board();
   static const char name[] = "\0agentos.cm5.compute";
   struct sockaddr_un addr = {.sun_family = AF_UNIX};
   memcpy(addr.sun_path, name, sizeof(name) - 1);
@@ -61,8 +78,12 @@ static int claim_board(void) {
   if (fd < 0)
     return 0;
   if (!bind(fd, (struct sockaddr *)&addr,
-            offsetof(struct sockaddr_un, sun_path) + sizeof(name) - 1))
+            offsetof(struct sockaddr_un, sun_path) + sizeof(name) - 1) &&
+      socket_cookie(fd, &claim_cookie)) {
     claim = fcntl(fd, F_DUPFD_CLOEXEC, CLAIM_FD + 1);
+    if (claim >= 0)
+      claim_owner = getpid();
+  }
   close(fd);
   return claim >= 0;
 }
@@ -77,6 +98,12 @@ static struct child launch(const uint32_t *h, uint32_t stage,
                            const uint32_t *input, enum pool_mode mode,
                            const uint32_t *shader, uint32_t shader_bytes,
                            unsigned probe, int64_t until) {
+  REQUIRE(tile_range_valid(h[OFFSET], h[LENGTH]));
+  const int hardware = mode == POOL_V3DV;
+  if (hardware) {
+    REQUIRE(owns_board());
+    REQUIRE(probe || (admission.owner == getpid() && admission.mode == mode));
+  }
   int fd = memfd_create("cm5-tile", MFD_CLOEXEC);
   REQUIRE(fd >= 0 && ftruncate(fd, sizeof(struct work_page)) == 0);
   struct work_page *page =
@@ -107,8 +134,6 @@ static struct child launch(const uint32_t *h, uint32_t stage,
   }
   if (input)
     memcpy(page->data, input, h[LENGTH] * sizeof(uint32_t));
-  const int hardware = mode == POOL_V3DV;
-  REQUIRE(!hardware || claim > CLAIM_FD);
   const pid_t supervisor = getpid();
   char *const args[] = {"cm5-tile", "--compute", NULL};
   // Staging and policy checks may have consumed most of the command.
@@ -170,7 +195,7 @@ static int exited(struct child child, int64_t until, int nonblocking) {
   }
 }
 
-// Negative means still running. Only a timely clean exit authorizes
+// Negative means still running. Require completion and timely clean exit for
 // publication.
 int collect_tile(struct child child, int flags) {
   REQUIRE(flags == 0 || flags == WNOHANG);
@@ -227,6 +252,12 @@ int collect_tile(struct child child, int flags) {
     }
     REQUIRE(WIFSIGNALED(status) && WTERMSIG(status) == SIGKILL);
   }
+  if (WIFEXITED(status) && WEXITSTATUS(status) == 0 &&
+      __atomic_load_n(&child.page->completed, __ATOMIC_ACQUIRE) != 1) {
+    fprintf(stderr, "incomplete %s exited zero\n",
+            child.page->probe ? "probe" : "tile");
+    return 1;
+  }
   return WIFEXITED(status) ? (WEXITSTATUS(status) != 0)
                            : 128 + WTERMSIG(status);
 }
@@ -257,11 +288,13 @@ int worker_ready(enum pool_mode mode, const uint32_t *shader,
   struct child c = launch(h, shader_bytes ? CPU_THEN_COMPUTE : CPU_ONLY, NULL,
                           mode, shader, shader_bytes, 1, INT64_MAX);
   int status = collect_tile(c, 0);
-  if (!status && shader_bytes) {
+  if (!status) {
     admission.mode = mode;
-    admission.device = c.page->device;
     admission.bytes = shader_bytes;
-    memcpy(admission.shader, c.page->shader, shader_bytes);
+    if (shader_bytes) {
+      admission.device = c.page->device;
+      memcpy(admission.shader, c.page->shader, shader_bytes);
+    }
     admission.owner = getpid();
   }
 #ifdef CM5_ARM_VULKAN

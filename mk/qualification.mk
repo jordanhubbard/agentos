@@ -1256,7 +1256,9 @@ CM5_CC ?= mpicc.mpich
 CM5_LIBS ?= -lvulkan
 CM5_LAB ?= $(BUILD_TMP_DIR)/cm5-pool
 CM5_MPI ?= mpiexec.hydra
-CM5_RUN = timeout -k 5 90 $(CM5_MPI)
+# These local ranks need compute only. Avoid X server discovery by hwloc
+# when a remote management session supplies an unusable display.
+CM5_RUN = env -u DISPLAY -u WAYLAND_DISPLAY HWLOC_COMPONENTS=-gl "$(CM5_LAB)/local-run" /usr/bin/timeout -k 5 90 $(CM5_MPI)
 CM5_BIN = $(CM5_LAB)/check
 CM5_SHADER = $(CM5_LAB)/affine.spv
 CM5_RUNTIME = tools/cm5-pool/launch.c tools/cm5-pool/compute.c
@@ -1285,7 +1287,7 @@ test-cm5-affinity:
 	timeout -k 5 60 "$(CM5_LAB)/test-affinity"
 
 .PHONY: build-cm5-pool qualification-cm5-pool
-build-cm5-pool:
+build-cm5-pool: build-cm5-local-run
 	@mkdir -p "$(CM5_LAB)"
 	$(CM5_CC) -std=c11 -O2 -Wall -Wextra -Werror -fopenmp $(CM5_CFLAGS) \
 		$(CM5_SOURCES) $(CM5_LIBS) -o "$(CM5_BIN)"
@@ -1301,17 +1303,35 @@ test-cm5-probe-mpi: build-cm5-pool
 	@set -eu; dir=$$(mktemp -d "$(CM5_LAB)/binding.XXXXXXXX"); \
 	truncate -s 1572840 "$$dir/zero"; unset CM5_DENY_LAST CM5_SUPERVISOR_FAULT; \
 	export CM5_USE_SHADER=1; \
-	for fault in device-change driver-change; do \
+	for fault in device-change driver-change empty-tile; do \
 		export CM5_OUTPUT_FILE="$$dir/$$fault.bin"; cp "$$dir/zero" "$$CM5_OUTPUT_FILE"; \
 		rc=0; log="$$dir/$$fault.log"; \
-		$(CM5_RUN) -n 5 "$(CM5_BIN)-binding" software "$(CM5_SHADER)" : \
-			-n 1 env CM5_SUPERVISOR_FAULT=$$fault "$(CM5_BIN)-binding" software "$(CM5_SHADER)" >"$$log" 2>&1 || rc=$$?; \
+		: >"$$log"; CM5_TEST_RANK_LOG="$$log" $(CM5_RUN) -n 5 "$(CM5_BIN)-binding" software "$(CM5_SHADER)" : \
+			-n 1 env CM5_SUPERVISOR_FAULT=$$fault "$(CM5_BIN)-binding" software "$(CM5_SHADER)" >>"$$log" 2>&1 || rc=$$?; \
 		echo "$$rc" >"$$log.rc"; test "$$rc" = 2; \
-		grep -Fq 'compute rejected physical != VK_NULL_HANDLE' "$$log"; \
+		case $$fault in \
+		empty-tile) grep -Fq 'incomplete tile exited zero' "$$log";; \
+		*) grep -Fq 'compute rejected physical != VK_NULL_HANDLE' "$$log";; \
+		esac; \
 		grep -Fq 'pool rejected compute rejected task' "$$log"; \
 		if grep -Eq '"map":|published' "$$log"; then exit 1; fi; \
 		cmp "$$dir/zero" "$$CM5_OUTPUT_FILE"; \
 		printf '{"fault":"%s","output_untouched":true}\n' "$$fault"; \
+	done
+
+.PHONY: test-cm5-mpi-input
+qualification-cm5-pool: test-cm5-mpi-input
+test-cm5-mpi-input: build-cm5-pool
+	@set -eu; dir=$$(mktemp -d "$(CM5_LAB)/input.XXXXXXXX"); \
+	mkfifo "$$dir/fifo"; ln -s "$(abspath $(CM5_SHADER))" "$$dir/link"; mkdir "$$dir/directory"; \
+	for kind in fifo link directory; do \
+		log="$$dir/$$kind.log"; rc=0; \
+		$(CM5_RUN) -n 6 "$(CM5_BIN)" software "$$dir/$$kind" >"$$log" 2>&1 || rc=$$?; \
+		echo "$$rc" >"$$log.rc"; cat "$$log"; test "$$rc" = 2; \
+		if test "$$kind" = link; then grep -Fxq 'pool rejected fd >= 0' "$$log"; \
+		else grep -Fq 'pool rejected !fstat(fd, &st) && S_ISREG(st.st_mode)' "$$log"; fi; \
+		if grep -Fq '"map":' "$$log"; then exit 1; fi; \
+		printf '{"mpi_shader_rejected":"%s","passed":true}\n' "$$kind"; \
 	done
 
 .PHONY: test-cm5-mpi-output
@@ -1347,7 +1367,7 @@ test-cm5-mpi-output: build-cm5-pool
 
 qualification-cm5-pool: export LP_NUM_THREADS := 1
 qualification-cm5-pool: export OMP_DYNAMIC := FALSE
-qualification-cm5-pool: test-cm5-mpi-output
+qualification-cm5-pool: test-cm5-mpi-output test-cm5-cleanup
 	$(CM5_CC) -std=c11 -O2 -Wall -Wextra -Werror -fopenmp $(CM5_CFLAGS) \
 		tools/cm5-pool/pool.c $(CM5_RUNTIME) tools/cm5-pool/stencil.c $(CM5_LIBS) -o "$(CM5_BIN)-cpu"
 	@set -eu; dir="$(CM5_LAB)"; rc=0; log="$$dir/no-probe.log"; \
@@ -1383,7 +1403,7 @@ qualification-cm5-pool: test-cm5-mpi-output
 		-DCM5_POOL_TEST $(CM5_SOURCES) $(CM5_LIBS) -o "$(CM5_BIN)-inject"
 	@set -eu; for shift in 24 -24 1 -1 23 -23 0; do \
 		rc=0; log="$(CM5_LAB)/shift$$shift.log"; \
-		CM5_BUFFER_SHIFT=$$shift $(CM5_RUN) -n 6 "$(CM5_BIN)-inject" software - >"$$log" 2>&1 || rc=$$?; \
+		: >"$$log"; CM5_TEST_RANK_LOG="$$log" CM5_BUFFER_SHIFT=$$shift $(CM5_RUN) -n 6 "$(CM5_BIN)-inject" software - >>"$$log" 2>&1 || rc=$$?; \
 		case $$shift in \
 		24|-24) test "$$rc" = 0; grep -Fxq 'adjacent buffers verified' "$$log";; \
 		*) test "$$rc" = 2; grep -Fq 'pool rejected pool_buffers_valid(' "$$log"; \
@@ -1394,7 +1414,7 @@ qualification-cm5-pool: test-cm5-mpi-output
 	@set -eu; dir="$(CM5_LAB)"; \
 	for fault in once remote slow twice stale bad-status wrong stopped late; do \
 		rc=0; log="$$dir/$$fault.log"; result="$$dir/$$fault.out"; \
-		CM5_TILE_FAULT=$$fault $(CM5_RUN) -n 6 "$(CM5_BIN)-inject" software "$(CM5_SHADER)" >"$$result" 2>"$$log" || rc=$$?; \
+		: >"$$log"; CM5_TEST_RANK_LOG="$$log" CM5_TILE_FAULT=$$fault $(CM5_RUN) -n 6 "$(CM5_BIN)-inject" software "$(CM5_SHADER)" >"$$result" 2>>"$$log" || rc=$$?; \
 		case $$fault in \
 		once|remote|slow|stopped|late) \
 			test "$$rc" = 0; test "$$(grep -c '"verified":true' "$$result")" -eq 9; \
@@ -1457,7 +1477,7 @@ CM5_FLEET_RESTART += qualification-cm5-fleet-restart-unconfirmed
 $(addprefix qualification-cm5-fleet-restart-,confirm complete unconfirmed): private CM5_ARM_FLAGS += -DCM5_FLEET_CONFIRM
 .PHONY: build-cm5-checkpoint
 build-cm5-checkpoint:
-	cargo build --locked -p xtask --bin agentos-checkpoint
+	cargo build $(if $(wildcard Cargo.lock),--locked) -p xtask --bin agentos-checkpoint
 CM5_TRANSFER_TESTS := $(addprefix qualification-cm5-fleet-restart-,transfer policy lists confirm complete unconfirmed)
 $(CM5_TRANSFER_TESTS): build-cm5-checkpoint
 $(CM5_TRANSFER_TESTS): export CM5_CHECKPOINT_TOOL := $(abspath _build/cargo/debug/agentos-checkpoint)
@@ -1662,6 +1682,7 @@ $(CM5_NET_TESTS): build-cm5-network
 CM5_ARM_CC ?= aarch64-linux-gnu-gcc --sysroot=$(abspath $(CM5_ARM_SYSROOT))
 CM5_ARM_SYSROOT ?= /usr/aarch64-linux-gnu
 CM5_ARM_KERNEL ?= _build/guest-images/ubuntu-26.04-aarch64-Image
+CM5_ARM_MEDIA ?= $(CURDIR)/_build/guest-images/ubuntu-26.04-aarch64.iso
 CM5_ARM_CASE ?= ordinary
 CM5_ARM_OUT = $(CM5_LAB)/arm/$(CM5_ARM_CASE)
 CM5_PUBLICATION_CASES := six-publish-deny six-publish-allow
@@ -1689,7 +1710,8 @@ CM5_BOARD_LOSS = $(filter six-cut six-vulkan-cut sel4-board-loss sel4-vulkan-boa
 CM5_LATE_TILE = $(filter sel4-vulkan-late six-vulkan-late,$(CM5_ARM_CASE))
 CM5_SEL4 = $(filter six six-deny six-revoked six-current six-withdraw six-refresh six-stale six-sync six-disk $(CM5_SIX_FIELD_TESTS) six-vulkan sel4 sel4-loss sel4-vulkan sel4-vulkan-loss,$(CM5_ARM_CASE))$(CM5_BOARD_LOSS)$(CM5_LATE_TILE)
 CM5_ARM_LOSS = $(filter sel4-loss loss vulkan-loss mixed-loss mixed-vulkan-loss sel4-vulkan-loss,$(CM5_ARM_CASE))
-CM5_MIXED = $(if $(CM5_SIX),,$(CM5_SEL4))$(filter mixed mixed-loss mixed-vulkan mixed-vulkan-loss,$(CM5_ARM_CASE))
+CM5_MIXED = $(if $(CM5_SIX),,$(CM5_SEL4))$(CM5_DIRECT_MIXED)
+CM5_DIRECT_MIXED = $(filter mixed mixed-loss mixed-vulkan mixed-vulkan-loss,$(CM5_ARM_CASE))
 CM5_X86_KERNEL ?= _build/guest-images/vmlinuz-7.0.0-14-generic
 CM5_X86_LIB ?= /usr/lib/x86_64-linux-gnu
 CM5_GUEST_LIBS = libc.so.6 libssl.so.3 libcrypto.so.3 libvulkan.so.1 libgomp.so.1 libgcc_s.so.1 libz.so.1 libzstd.so.1
@@ -2157,6 +2179,10 @@ test-cm5-six-deny-pair:
 
 test-cm5-arm: build-cm5-arm $(if $(CM5_ARM_FIELD),build-cm5-dispatch)
 	@set -eu; umask 077; dir="$(abspath $(CM5_ARM_OUT))"; kernel="$(abspath $(CM5_ARM_KERNEL))"; \
+	if test -n "$(CM5_SEL4)" && test -z "$(CM5_ARM_DISK)"; then \
+		test -f "$(CM5_ARM_MEDIA)" && test -r "$(CM5_ARM_MEDIA)" && test -s "$(CM5_ARM_MEDIA)" || { \
+			echo "missing, unreadable or empty CM5 guest media: $(CM5_ARM_MEDIA)" >&2; exit 1; }; \
+	fi; \
 	printf '%s  %s\n' 94e37ccd7694d894e0d21f3f7c2e964046c77ce1c9208e11aa62fc98eb621696 "$$kernel" | sha256sum -c -; \
 	tmp=$$(mktemp -d /tmp/cm5-arm.XXXXXXXX); jobs=""; selpid=""; b=""; profile=""; \
 	trap 'for p in $$jobs; do kill "$$p" 2>/dev/null || :; done; wait; rm -rf -- "$$tmp"; if test -n "$$b"; then rm -rf -- "$$b"; fi; if test -n "$$profile"; then rm -f -- "$$profile"; fi' EXIT; \
@@ -2305,7 +2331,7 @@ test-cm5-arm: build-cm5-arm $(if $(CM5_ARM_FIELD),build-cm5-dispatch)
 		fi; \
 		emu=qemu-system-aarch64; machine=virt,gic-version=3; cpu=cortex-a76; console=ttyAMA0; k=$$kernel; card=virtio-net-device; \
 		if is_vmm "$$i"; then \
-			disk="file=$(CURDIR)/_build/guest-images/ubuntu-26.04-aarch64.iso,if=none,readonly=on,format=raw,id=blk"; \
+			disk="file=$(CM5_ARM_MEDIA),if=none,readonly=on,format=raw,id=blk"; \
 			if test -n "$(CM5_ARM_DISK)"; then disk="file=$$tmp/worker-$$i.raw,if=none,format=raw,id=blk"; fi; \
 			$$pin qemu-system-aarch64 -accel tcg -machine virt,virtualization=on,highmem=off,secure=off -cpu cortex-a57 -m 2G -smp 1 -display none -monitor none -serial stdio -global virtio-mmio.force-legacy=off \
 				-chardev socket,id=cc,path=$$tmp/cc$$i,server=on,wait=off -device virtio-serial-device,bus=virtio-mmio-bus.2,id=vser0 -device virtserialport,bus=vser0.0,chardev=cc,name=cc.0,nr=1 \
@@ -2348,7 +2374,7 @@ test-cm5-arm: build-cm5-arm $(if $(CM5_ARM_FIELD),build-cm5-dispatch)
 			-append "console=$$console rdinit=/init panic=-1 quiet softlockup_all_cpu_backtrace=1 cm5_epoch=$$epoch" "$$@" >"$$dir/$$i.log" 2>&1 & \
 		pid=$$!; jobs="$$jobs $$pid"; \
 		if test $$i = 6; then \
-			ticks=0; while ! grep -q '"port":5306' "$$dir/6.log"; do \
+			ticks=0; while ! grep -q '$(if $(CM5_DIRECT_MIXED),^CM5_LINKS_LISTENING,"port":5306)' "$$dir/6.log"; do \
 				ticks=$$((ticks+1)); test $$ticks -lt 600; kill -0 "$$pid" || exit 1; sleep .1; \
 			done; \
 			if test -n "$(and $(CM5_MIXED),$(CM5_SEL4),$(CM5_ARM_FIELD))"; then \
@@ -2438,7 +2464,7 @@ test-cm5-arm: build-cm5-arm $(if $(CM5_ARM_FIELD),build-cm5-dispatch)
 	fi; \
 	cd "$$dir"; for i in 0 1 2 3 4 5 6; do \
 		grep -q "^CM5_BOOT $$i " "$$i.log"; \
-		if test -n "$(CM5_SIX)"; then test "$$(grep -c '^CM5_LINKS_READY' "$$i.log")" = 1; fi; \
+		if test -n "$(CM5_SIX)$(CM5_DIRECT_MIXED)"; then test "$$(grep -c '^CM5_LINKS_READY' "$$i.log")" = 1; fi; \
 		if test -n "$(CM5_BOARD_LOSS)" && test "$$i" = 2; then \
 			if grep -q '^CM5_EXIT' 2.log; then exit 1; fi; \
 		else grep -Eq '^CM5_EXIT 0[[:space:]]*$$' "$$i.log"; fi; \
@@ -2588,10 +2614,15 @@ qualification-cm5-tile-retry qualification-cm5-tile-timeout qualification-cm5-ti
 	timeout -k 15 520 $(MAKE) test-cm5-native-pool CM5_LAB="$$out" CM5_AUTH=1 CM5_ETHERNET=1 \
 		CM5_NATIVE_BOARD="$$out/control" CM5_CHILD_BOARD="$$out/fault" cm5_native_modes="normal $(cm5_fault_case)"
 
-qualification-cm5-tile-reply: test-cm5-link-ranges
+qualification-cm5-tile-reply: test-cm5-link-ranges test-cm5-buffer-ranges
 	@$(cm5_private_tree); \
-	for mode in padding value control; do \
-		patch="docs/qualification/dec28/cm5-tile-reply/$$mode.patch"; \
+	probes=docs/qualification/dec29/cm5-native-publication; \
+	for mode in overlap value padding last control; do \
+		case $$mode in \
+			overlap|last) patch="$$probes/$$mode.patch";; \
+			*) patch="docs/qualification/dec28/cm5-tile-reply/$$mode.patch";; \
+		esac; \
+		case $$mode in value|padding|last) git apply "$$probes/observer.patch";; esac; \
 		if test "$$mode" != control; then git apply "$$patch"; fi; \
 		log="$$out/$$mode.log"; serial="$$out/$$mode.serial"; rc=0; \
 		timeout -k 15 600 $(MAKE) GUEST_OS=none qualification-cm5-native >"$$log" 2>&1 || rc=$$?; \
@@ -2600,14 +2631,88 @@ qualification-cm5-tile-reply: test-cm5-link-ranges
 		sha256sum _build/qemu_virt_aarch64/agentos.img >"$$out/$$mode.sha256"; \
 		if test "$$mode" = control; then \
 			test "$$rc" = 0; grep -Fxq '[child-spawn-parent] native 4 denied 96 tiles verified' "$$serial"; \
+			test "$$(grep -c 'native-stencil ' "$$serial")" = 6; \
 		else \
-			test "$$rc" = 2; grep -Fq 'peer 020 status ok' "$$serial"; \
-			test "$$(grep -Fxc '[child-spawn-parent] FAIL tile payload' "$$serial")" = 1; \
-			! grep -Eq 'native-stencil |native 4 denied|peer 021 ' "$$serial" || exit 1; \
-			grep -Fq 'FAIL [board=qemu_virt_aarch64]: [child-spawn-parent] FAIL tile payload' "$$log"; \
+			test "$$rc" = 2; steps=0; \
+			if test "$$mode" = overlap; then \
+				error='native map shape'; grep -Fq 'peer 004 status ok' "$$serial"; \
+				! grep -Fq 'peer 005 ' "$$serial" || exit 1; \
+			else \
+				error='tile payload'; \
+				if test "$$mode" = last; then steps=5; grep -Fq 'peer 100 status ok' "$$serial"; \
+				else grep -Fq 'peer 020 status ok' "$$serial"; ! grep -Fq 'peer 021 ' "$$serial" || exit 1; fi; \
+				test "$$(grep -Fxc '[child-spawn-parent] native output intact after teardown' "$$serial")" = 1; \
+				git apply -R "$$probes/observer.patch"; \
+			fi; \
+			test "$$(grep -c 'native-stencil ' "$$serial")" = "$$steps"; \
+			test "$$(grep -Fxc "[child-spawn-parent] FAIL $$error" "$$serial")" = 1; \
+			! grep -Fq 'native 4 denied' "$$serial" || exit 1; \
+			grep -Fq "FAIL [board=qemu_virt_aarch64]: [child-spawn-parent] FAIL $$error" "$$log"; \
 			git apply -R "$$patch"; \
 		fi; \
 		printf '{"case":"%s","make_rc":%s,"passed":true}\n' "$$mode" "$$rc" >>"$$out/results.jsonl"; \
+	done; \
+	test "$$(cut -d' ' -f1 "$$out"/*.sha256 | sort -u | wc -l)" = 5; cat "$$out/results.jsonl"
+
+.PHONY: qualification-cm5-native-services
+qualification-cm5-native-services:
+	@$(cm5_private_tree); \
+	git apply docs/qualification/dec29/cm5-native-publication/services.patch; \
+	for mode in services damaged; do \
+		if test "$$mode" = damaged; then \
+			sed -i '/if (generation) compute(generation);/a\    if (generation == 5) resp[7] ^= 1u;' tests/child-spawn/child_pd.c; \
+		fi; \
+		log="$$out/$$mode.log"; serial="$$out/$$mode.serial"; rc=0; \
+		timeout -k 15 600 $(MAKE) GUEST_OS=none qualification-cm5-native >"$$log" 2>&1 || rc=$$?; \
+		echo "$$rc" >"$$out/$$mode.rc"; \
+		cp "$$(sed -n 's/^.*QEMU stderr: \(.*\)\.qemu\.stderr$$/\1.log/p' "$$log")" "$$serial"; \
+		sha256sum _build/qemu_virt_aarch64/agentos.img >"$$out/$$mode.sha256"; \
+		llvm-objdump -d _build/qemu_virt_aarch64/child_spawn_child.elf >"$$out/$$mode.asm"; \
+		if test "$$mode" = services; then \
+			test "$$rc" = 0; grep -Fxq '[child-spawn-parent] native 4 denied 96 tiles verified' "$$serial"; \
+			test "$$(grep -Fxc '[child-spawn-parent] 300 service invocations denied' "$$serial")" = 1; \
+		else \
+			test "$$rc" = 2; grep -Fq 'peer 005 status ok' "$$serial"; \
+			grep -Fxq '[child-spawn-parent] FAIL service receipt' "$$serial"; \
+			! grep -Eq '300 service invocations|native-stencil |peer 006 ' "$$serial" || exit 1; \
+		fi; \
+		printf '{"case":"%s","make_rc":%s,"passed":true}\n' "$$mode" "$$rc" >>"$$out/results.jsonl"; \
+	done; \
+	! cmp -s "$$out/services.sha256" "$$out/damaged.sha256" || exit 1; cat "$$out/results.jsonl"
+
+.PHONY: qualification-cm5-native-staging
+qualification-cm5-native-staging:
+	@$(cm5_private_tree); \
+	board=_build/qemu_virt_aarch64; child=tests/child-spawn/child_pd.c; root=kernel/agentos-root-task/src/main.c; \
+	cp "$$child" "$$work/orig-child"; cp "$$root" "$$work/orig-root"; \
+	for mode in control read write; do \
+		if test "$$mode" != control; then \
+			if test "$$mode" = read; then address=$$base; wr=0; op="(void)*(volatile uint32_t *)$$address;"; \
+			else address=$$(printf '0x%x' $$((base + 30716 - 4))); wr=1; op="*(volatile uint32_t *)$$address = 1u;"; fi; \
+			marker="[rt] native staging $$mode $$address fault verified"; \
+			sed -e "/seL4_Word withheld = .*AOS_CHILD_SPAWN_WITHHELD_VA;/c\\    $$op" \
+				-e '/(void)withheld;/d' "$$work/orig-child" >"$$child"; \
+			sed "/^#define ROOT_PROBE_ADDRESS AOS_CHILD_SPAWN_WITHHELD_VA$$/,/^#define ROOT_PROBE_MESSAGE /c\\#define ROOT_PROBE_ADDRESS $$address\\n#define ROOT_PROBE_WRITE $$wr\\n#define ROOT_PROBE_MESSAGE \"$$marker\\\\n\" AOS_CHILD_SPAWN_MARKER_ROOT_FAULT_VERIFIED" \
+				"$$work/orig-root" >"$$root"; \
+			git diff -- "$$root" "$$child" >"$$out/$$mode.patch"; \
+		fi; \
+		log="$$out/$$mode.log"; serial="$$out/$$mode.serial"; rc=0; \
+		timeout -k 15 600 $(MAKE) GUEST_OS=none qualification-cm5-native >"$$log" 2>&1 || rc=$$?; \
+		echo "$$rc" >"$$out/$$mode.rc"; \
+		cp "$$(sed -n 's/^.*QEMU stderr: \(.*\)\.qemu\.stderr$$/\1.log/p' "$$log")" "$$serial"; \
+		sha256sum "$$board/agentos.img" >"$$out/$$mode.sha256"; \
+		nm -S "$$board/child_spawn_parent.elf" | grep -E ' b pool_map\.staged$$' >"$$out/$$mode.symbol"; \
+		llvm-objdump -d "$$board/child_spawn_child.elf" >"$$out/$$mode.asm"; \
+		test "$$rc" = 0; grep -Fxq '[child-spawn-parent] native 4 denied 96 tiles verified' "$$serial"; \
+		if test "$$mode" = control; then \
+			test "$$(wc -l <"$$out/$$mode.symbol")" = 1; read addr size rest <"$$out/$$mode.symbol"; \
+			test "$$((0x$$size))" = 30716; base=$$(printf '0x%x' "0x$$addr"); \
+			! grep -Fq 'native staging' "$$serial" || exit 1; \
+		else \
+			cmp "$$out/control.symbol" "$$out/$$mode.symbol"; \
+			test "$$(grep -Fxc "$$marker" "$$serial")" = 1; \
+		fi; \
+		printf '{"case":"%s","passed":true}\n' "$$mode" >>"$$out/results.jsonl"; \
 	done; \
 	test "$$(cut -d' ' -f1 "$$out"/*.sha256 | sort -u | wc -l)" = 3; cat "$$out/results.jsonl"
 
@@ -2757,6 +2862,33 @@ build-cm5-pinned-gateway:
 	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -DCM5_ETHERNET -DCM5_AUTH -DCM5_GATEWAY -DCM5_PINNED_V4 \
 		-idirafter kernel/agentos-root-task/include tools/cm5-pool/network.c tools/cm5-pool/checkpoint.c \
 		tools/cm5-pool/stencil.c -lssl -lcrypto -o "$(CM5_NATIVE_OUT)/gateway-pinned"
+
+.PHONY: qualification-cm5-sync-faults
+qualification-cm5-sync-faults: build-cm5-checkpoint
+	@set -eu; umask 077; work=$$(mktemp -d); trap 'rm -rf -- "$$work"' EXIT; \
+	tar -xzf docs/qualification/dec29/cm5-native-lists/recovery.tar.gz -C "$$work" parked/cut/job; \
+	tool="$(abspath _build/cargo/debug/agentos-checkpoint)"; dst="$$work/published"; \
+	job=8fc20638453b146b0dd7a4bbec285eb56c59070cdcba04a22d6f000000000001; \
+	pin=1ee7dc6445f962a16a578d9e00f2d390ec61b2d6235eeea52cd2a2e9b00397cf; \
+	"$$tool" --native-v4 export "$$job" "$$work/parked/cut/job" >"$$work/source" 2>"$$work/pin"; \
+	test "$$(cat "$$work/pin")" = "$$pin"; unset SSH_TTY; \
+	for stage in receive:146 sync:1 sync:144 sync:145 sync:146; do \
+		action=$${stage%:*}; nth=$${stage#*:}; input=/dev/null; export SSH_ORIGINAL_COMMAND=cm5-sync-v1; \
+		if test "$$action" = receive; then input="$$work/source"; export SSH_ORIGINAL_COMMAND=cm5-import-v1; fi; \
+		rc=0; /usr/bin/timeout -k 2 30 strace -qq -e trace=fsync -e inject=fsync:error=EIO:when=$$nth \
+			-o "$$work/trace" "$$tool" --native-v4 "$$action" "$$job" "$$pin" "$$dst" \
+			<"$$input" >"$$work/out" 2>"$$work/error" || rc=$$?; \
+		cat "$$work/error"; test "$$rc" = 1; test ! -s "$$work/out"; test -d "$$dst"; \
+		test "$$(grep -c '^fsync(' "$$work/trace")" = "$$nth"; grep 'EIO.*INJECTED' "$$work/trace"; \
+		echo "$$stage refused without a receipt"; \
+	done; \
+	/usr/bin/timeout -k 2 30 strace -qq -y -e trace=fsync -o "$$work/trace" "$$tool" --native-v4 sync \
+		"$$job" "$$pin" "$$dst" </dev/null >"$$work/out"; \
+	printf 'cm5-synced-v1 %s %s\n' "$$job" "$$pin" | cmp - "$$work/out"; \
+	test "$$(grep -c '^fsync(' "$$work/trace")" = 146; \
+	sed -n '145p' "$$work/trace" | grep -F "<$$dst>"; tail -1 "$$work/trace" | grep -F "<$$work>"; \
+	"$$tool" --native-v4 export "$$job" "$$dst" >"$$work/after"; cmp "$$work/source" "$$work/after"; \
+	echo 'Verified unchanged checkpoint and successful sync receipt'
 
 .PHONY: qualification-cm5-ssh-replay
 qualification-cm5-ssh-replay: build-cm5-checkpoint
@@ -3536,3 +3668,16 @@ $(CM5_SIGNED_REPLAYS):
 	rc=0; timeout -k 2 15 ../run --verify unacked >error 2>&1 || rc=$$?; \
 	test "$$rc" = 1 && grep -Fq 'AOS_LINK_RESULT) == total' error || exit 1; \
 	printf '{"altered_credit_rejected":true,"missing_execution_rejected":true}\n'
+
+.PHONY: build-cm5-local-run test-cm5-cleanup
+build-cm5-local-run:
+	@mkdir -p "$(CM5_LAB)"
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror tools/cm5-pool/local_run.c -o "$(CM5_LAB)/local-run"
+
+test-cm5-cleanup: build-cm5-local-run
+	@set -eu; run="$(CM5_LAB)/local-run"; log="$(CM5_LAB)/cleanup.log"; rc=0; \
+	"$$run" /usr/bin/timeout -s KILL 3 $(CM5_MPI) -n 6 "$$run" --stall >"$$log" 2>&1 || rc=$$?; \
+	cat "$$log"; echo "timeout rc=$$rc"; case $$rc in 124|137) ;; *) exit 1;; esac; test "$$(grep -c '^detached ' "$$log")" = 6; \
+	grep -Eq '^reaped ([6-9]|[1-9][0-9]+) descendants, none remain$$' "$$log"
+	@set -eu; run="$(CM5_LAB)/local-run"; rc=0; \
+	"$$run" "$$run" --orphan || rc=$$?; test "$$rc" = 125

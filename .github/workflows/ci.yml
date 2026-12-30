@@ -1097,6 +1097,7 @@ jobs:
         timeout-minutes: 10
         run: |
           make qualification-cm5-six-replay qualification-cm5-probe-replay GUEST_OS=none
+          make qualification-cm5-six-replay GUEST_OS=none CM5_SIX_PROOF=docs/qualification/dec29/cm5-completion
           make qualification-cm5-fleet-replay qualification-cm5-fleet-cut-replay qualification-cm5-fleet-confirm-replay GUEST_OS=none
           make qualification-cm5-six-integrity-replay GUEST_OS=none
           make qualification-cm5-six-schedule-replay GUEST_OS=none
@@ -1248,6 +1249,10 @@ jobs:
           export VK_DRIVER_FILES="${icds[0]}"
           vulkaninfo --summary
           make test-cm5-jobs test-cm5-revoke GUEST_OS=none CM5_LAB="$RUNNER_TEMP/cm5-recovery"
+      - name: Inject checkpoint file and directory sync failures
+        run: |
+          sudo apt-get install -y strace
+          make GUEST_OS=none qualification-cm5-sync-faults
       - name: Check both stencil profiles and replay signed gateway denials
         run: make GUEST_OS=none qualification-cm5-exact-replay qualification-cm5-signed-value-replay qualification-cm5-confirm-replay qualification-cm5-dispatch-policy-replay CM5_LAB="$RUNNER_TEMP/cm5-input"
       - name: Replay signed native CPU results across coordinator loss

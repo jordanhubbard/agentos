@@ -1,0 +1,28 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.08s
+     Running unittests src/lib.rs (_build/cargo/debug/deps/xtask-286be1ae77009cf3)
+
+running 1 test
+old-wire denied without worker start or board contact
+old-grant denied without worker start or board contact
+{"incomplete_launches_denied":24}
+v3 coordinator denied before v4 grant consumption
+{"gateway_starts":6,"phase":"cut","policy_acks":36}
+SSH checkpoint readback verified on a new connection
+SSH checkpoint receipt verified, wrong host, sender and command refused
+{"bytes":59788,"devices":[66307,26],"overwrite_rejected":true,"profile":"--native-v4","sha256":"d2e922e870236f6d4ab15b7305cc595a9809dd03c7c663bd96302109463db940","tamper_rejected":true,"truncated_rejected":true,"v4":true,"wrong_profile_rejected":true}
+SSH checkpoint readback verified on a new connection
+SSH checkpoint receipt verified, wrong host, sender and command refused
+{"bytes":59788,"devices":[26,66307],"overwrite_rejected":true,"profile":"--native-v4","sha256":"d2e922e870236f6d4ab15b7305cc595a9809dd03c7c663bd96302109463db940","tamper_rejected":true,"truncated_rejected":true,"v4":true,"wrong_profile_rejected":true}
+{"board_contact":false,"gateway_denied":"old-operator"}
+{"board_contact":false,"gateway_denied":"old-delivery"}
+{"board_contact":false,"gateway_denied":"no-lists"}
+{"board_contact":false,"gateway_denied":"old-protocol"}
+{"coordinator_denied":"old-coordinator","epoch_unspent":true}
+{"coordinator_denied":"no-selector","epoch_unspent":true}
+test cmd_test::qualification::quorum::cm5::native_confirm has been running for over 60 seconds
+{"gateway_starts":6,"phase":"resume","policy_acks":36}
+{"backend":"software","finish_confirmed":63,"finish_unconfirmed":0,"maps":6,"status":0}
+{"cut":{"boards_reaped":6,"coordinator_killed":true,"workers_reaped":6},"early_denied":true,"fresh_public_keys":24,"map":6,"result":{"boards":6,"case":"resume","cut_to_coordinator_exit_ms":0,"native_executions":1,"passed":true,"retries":0,"start_to_coordinator_exit_ms":16579,"tiles":144},"reuse_denied":true,"saved_count":143,"saved_mask":"x7fffff"}
+test cmd_test::qualification::quorum::cm5::native_confirm ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 791 filtered out; finished in 63.60s

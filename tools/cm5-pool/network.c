@@ -154,10 +154,21 @@ static void release_members(void) {
     sk_X509_pop_free(member_chains[i], X509_free);
 }
 
+static FILE *open_regular_input(const char *path) {
+  // Reject pipes without waiting for a writer. Validate the descriptor
+  // we parse so a path replacement cannot change the object afterward.
+  int fd = open(path, O_RDONLY | O_CLOEXEC | O_NONBLOCK | O_NOFOLLOW | O_NOCTTY);
+  CHECK(fd >= 0);
+  struct stat st;
+  CHECK(!fstat(fd, &st) && S_ISREG(st.st_mode));
+  FILE *file = fdopen(fd, "rb");
+  CHECK(file);
+  return file;
+}
+
 static void configure_workers(const char *path) {
   policy.coordinator = identity;
-  FILE *file = path ? fopen(path, "rb") : NULL;
-  CHECK(!path || file);
+  FILE *file = path ? open_regular_input(path) : NULL;
   for (unsigned slot = 0; slot < POOL_NODES; slot++) {
     unsigned char *pin = policy.binaries[slot];
     if (!file) {
@@ -563,8 +574,7 @@ static void setup(const char *directory, const char *mode,
   EVP_MD_CTX_free(digest);
   fclose(f);
   if (strcmp(program, "-")) {
-    f = fopen(program, "rb");
-    CHECK(f);
+    f = open_regular_input(program);
     shader_bytes = fread(shader, 1, sizeof(shader), f);
     CHECK(feof(f) && !ferror(f) && shader_bytes >= 20 &&
           shader_bytes <= 65536 && !(shader_bytes % 4) &&

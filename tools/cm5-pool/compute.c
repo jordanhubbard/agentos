@@ -319,8 +319,7 @@ int compute_tile(void) {
   REQUIRE(prctl(PR_SET_PDEATHSIG, SIGKILL) == 0 &&
           (uint32_t)getppid() == page->supervisor);
   const uint32_t offset = page->header[OFFSET], n = page->header[LENGTH];
-  REQUIRE(n >= POOL_CORES && n <= POOL_MAX_CHUNK &&
-          offset <= POOL_NODES * POOL_MAX_CHUNK - n);
+  REQUIRE(tile_range_valid(offset, n));
   REQUIRE(page->stage == CPU_ONLY || page->stage == CPU_THEN_COMPUTE);
   REQUIRE(page->mode == POOL_SOFTWARE || page->mode == POOL_V3DV);
   if (page->stage == CPU_THEN_COMPUTE)
@@ -331,6 +330,11 @@ int compute_tile(void) {
   // exec. Do not let another executable retain it after the tile exits.
   if (page->mode == POOL_V3DV)
     REQUIRE(fcntl(CLAIM_FD, F_SETFD, FD_CLOEXEC) == 0);
+#ifdef CM5_POOL_TEST
+  const char *early = getenv("CM5_SUPERVISOR_FAULT");
+  if (page->probe && early && !strcmp(early, "empty-probe"))
+    _exit(0);
+#endif
   probe_step(page->probe && page->stage == CPU_THEN_COMPUTE, "begin");
   cpu_set_t masks[POOL_CORES];
   int assignment[POOL_CORES];
@@ -417,6 +421,11 @@ int compute_tile(void) {
         (!strcmp(fault, "once") && !page->header[ATTEMPT]))
       raise(SIGKILL);
   }
+
+  // A valid result buffer alone cannot certify a successful return.
+  if (!page->probe && early && !strcmp(early, "empty-tile"))
+    _exit(0);
 #endif
+  __atomic_store_n(&page->completed, 1, __ATOMIC_RELEASE);
   return 0;
 }

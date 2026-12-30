@@ -3561,6 +3561,26 @@ Linux network namespace only. Workers may already have consumed start
 grants before the conflict. A losing coordinator cannot release the
 winner's claim by closing its own socket.
 
+The [hosted tile completion check](qualification/dec29/cm5-completion/)
+assumes a trusted executable, callbacks and driver libraries. A new local
+shared work page belongs to one child and its supervisor. The supervisor
+checks the range before staging input and requires both a timely zero
+exit and the child's final release store before accepting success.
+A compromised child could forge this store. Result verification and
+independent admission policy remain necessary. No new remote authority
+or native device mapping follows.
+
+The Linux [CM5 board reservation](qualification/dec29/cm5-claim-owner/)
+is separate from the job claim. The trusted single supervisor checks
+its process ID, socket cookie and latest local readiness before
+hardware dispatch. It must serialize access to its descriptor table
+through fork. The cookie identifies a kernel socket and carries no
+remote authority. The supervisor and its descendants share one PID
+and network namespace. A forked child can delay release by retaining
+a reference. Malicious local code, PID reuse across surviving
+descendants, namespace changes, physical device admission and DMA
+containment remain outside this cooperative check.
+
 The [credential lifetime checks](qualification/dec26/cm5-expiry/) also
 trust the system wall clock on every Linux participant. Clock rollback
 can extend authority. These checks cannot recall a submitted device
@@ -3630,6 +3650,21 @@ on the Linux hosts. A valid receipt is an authenticated channel response.
 It confers no grant and cannot establish exclusive ownership. A malicious host
 can forge its own receipt. The loopback test shares one administrator,
 including credential creation and both storage endpoints.
+The same key can [verify a fenced copy](qualification/dec29/cm5-reconcile/)
+using an empty request. This reveals whether the configured job matches
+its fixed digest and can briefly contend for its export lock. Each check
+reads at most one bounded checkpoint. Protect the account against repeated
+requests and revoke access before regrant. A match describes current data
+only. It cannot prove durable storage or authorize restart.
+
+The [recovery command](qualification/dec29/cm5-sync/) grants a separate
+key the ability to request synchronous writeback of one pinned job.
+It holds the checkpoint lock through validation and all sync calls.
+Its file descriptors and I/O can temporarily block other work. The
+operator must fence all writers, protect every path ancestor and limit
+access to the recovery window. Trust the host filesystem and device
+to implement sync correctly. A successful response grants no execution
+authority and cannot rule out prior storage errors.
 
 The [v4 transfer profile](qualification/dec29/cm5-confirm-transfer/)
 requires explicit operator selection on export and import. The header
@@ -3976,6 +4011,22 @@ The [reply check](qualification/dec28/cm5-tile-reply/) also requires
 every active word to equal the stencil of the private input and all
 unused words to be zero before the first copy. This check applies
 to the linked boards too. It relies on exclusive frame ownership.
+
+The [standalone CPU map](qualification/dec29/cm5-native-publication/)
+uses 30,716 bytes of private parent staging for all 16 replies. No child
+has a mapping of that array. The parent copies to the application only
+after the last successful teardown. The application shares the parent
+domain and must supply distinct, non-aliased storage and exclude concurrent
+readers during the final copy. Range checks cover virtual overlap and
+wraparound. They cannot detect a second mapping of the same frames.
+The linked boards still return a single tile to their gateway.
+The terminal child fault tests check a read at the first staging address
+and a write at the last word. They do not enumerate other mappings.
+A separate test image invokes the nameserver, serial and log-drain
+slots from each replaceable child. Parent checks for absent slots are
+independent of the child-reported syscall results. Neither mechanism
+can establish the full contents of an arbitrary child CSpace.
+
 The [five response words](qualification/dec28/cm5-response-revoke/)
 must match before tile validation. A bad magic, physical address,
 pattern or generation goes through the same teardown path as a bad

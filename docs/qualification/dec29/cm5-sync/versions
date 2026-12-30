@@ -1,0 +1,10 @@
+Tue Dec 29 23:31:14 UTC 2026
+Linux 7.0.0-56-generic x86_64
+rustc 1.98.0 (88d9e12ae 2026-08-18)
+cargo 1.98.0 (797e8a9bc 2026-08-05)
+OpenSSH_10.2p1 Ubuntu-2ubuntu3.8, OpenSSL 3.5.5 27 Jan 2026
+strace -- version 6.19
+47beefa421d351d49fc0d9ec87c8d97d7888068fab4aa1fcd590217ef8a6ae6a  Cargo.lock
+06edd34feba2b5899e14ad3fff7017b947162fda32b56c9862c81e8d82bec083  _build/cargo/debug/agentos-checkpoint
+ext2/ext3
+tmpfs

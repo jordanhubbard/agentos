@@ -15,6 +15,11 @@ appears in application code.
 NULL input generates work locally from the global index with zero input
 value. The second form runs the CPU transform followed by a local compute
 dispatch before gathering. The intermediate array stays on the worker.
+
+MPI rank zero requires a regular local shader file. A FIFO, directory or
+final symlink aborts the group before broadcasting shader bytes. Run
+`make test-cm5-mpi-input` with the same MPI setup to check all three.
+
 The example shader reads and writes a storage buffer at set 0 binding 0,
 one unsigned 32-bit word per invocation, local size one. Input and output
 are disjoint. One call takes 24 to 393210 words. A pure callback must use
@@ -123,6 +128,14 @@ late errors still fail the supervisor closed. See the
 [stopped-child tests](../../docs/qualification/dec26/cm5-watch/) and
 [late completion tests](../../docs/qualification/dec26/cm5-late/).
 
+A [local completion flag](../../docs/qualification/dec29/cm5-completion/)
+is required even when the process exits zero. Each fresh work page starts
+clear. The child publishes the flag after the last check. A timely zero
+exit without it fails readiness or returns status 1 without result data.
+This detects premature exits in trusted code. It cannot authenticate a
+child with write access to the page. Rebuild the supervisor and tile as
+one executable and refresh executable pins. The wire format is unchanged.
+
 The completion word is unsigned. Only zero carries data. A computation
 rejection is fatal. Both transports accept 129 through 255 for signals
 and 256 for late success. Update coordinators before workers and refresh
@@ -199,6 +212,8 @@ successful publication and a verifier rejecting the final tile.
 The [network backend](network.c) runs the same public API and trusted
 transform without MPI. Six supervisors connect to a coordinator that can
 share one of the machines. Each supervisor has its own process lifetime.
+Supply the local SPIR-V module as a regular file on both roles. A final
+symlink, directory or FIFO fails startup. Use `-` for CPU-only work.
 No commands, paths or shader binaries arrive from the network. By default, peers
 need the same executable and shader bytes. A dedicated private CA signs
 one coordinator certificate and six unique worker certificates. Each
@@ -618,6 +633,15 @@ CPU-only v3dv jobs use the same claim. Keep provisioning and worker
 versions consistent across coordinators. Decommission older workers
 before relying on exclusion. Software workers do not participate.
 
+The [claim checks](../../docs/qualification/dec29/cm5-claim-owner/)
+require Linux SO_COOKIE support. Each hardware readiness attempt and
+tile launch checks the supervisor PID and original socket cookie.
+An inherited or replaced descriptor can no longer authorize a forked
+supervisor or a second launch. A failed probe or software reprobe
+invalidates hardware dispatch even for CPU-only tiles. If the socket
+is lost, stop the affected supervisor and its descendants before
+starting a new worker. A fresh successful hardware probe is required.
+
 The launcher arms [parent-death cleanup](../../docs/qualification/dec26/cm5-supervisor/)
 before executing a tile. Use ordinary executables without set-ID bits or
 file capabilities. If a child stalls before arming, its inherited claim
@@ -929,9 +953,11 @@ By default the coordinator requires each worker to report the coordinator
 executable's SHA-256. For different architectures build the same pure
 application for each platform. The operator must verify that both builds
 implement the same transform, numeric behavior and little-endian wire
-contract. Supply the coordinator with a protected local file containing
+contract. Supply the coordinator with a protected local regular file containing
 exactly six lowercase SHA-256 digests, one per line in slot order, each
-terminated by LF. For example, with trusted copies of both builds
+terminated by LF. Keep the parent directories trusted. The final component
+may not be a symlink. Publish updates by renaming a complete file into
+place before coordinator startup. For example, with trusted copies of both builds
 
     sha256sum arm x86 arm x86 arm x86 | cut -d' ' -f1 >pins
     CM5_WORKER_DIGESTS="$PWD/pins" ./x86 coordinator "$ADDRESS" "$PORT" "$KEYDIR" software -
@@ -956,6 +982,11 @@ independently. Retain the same trust boundary as the homogeneous pool.
 
 See [setup and results](../../docs/qualification/dec26/cm5-mixed/).
 These targets use an x86-64 coordinator and three workers of each ISA.
+The direct mixed Linux QEMU initrds check all six private TCP links on
+port 5307 before starting the pool. The coordinator accepts one connection
+per worker subnet. Workers wait two seconds after release for coordinator
+startup. This test-only exchange grants no authority. The timed TLS joins
+on port 5306 still check the slot, certificate and binary digest.
 The compute failure case explicitly checks that AArch64 worker zero
 recomputes a range previously dispatched on x86-64 worker one. This
 works for deterministic tasks that can restart from their inputs.
@@ -969,6 +1000,16 @@ configuration the application calls `pool_map` six times on arrays of
 7,679 words. A new child executes each tile. The local backend supports
 this fixed CPU workload only. Its 96 successful tile invocations execute
 sequentially. See [authority and fault evidence](../../docs/qualification/dec26/cm5-native/).
+
+The standalone backend stages the 16 verified tiles in 30,716 bytes
+of private parent memory. On a bad final tile the parent stops with the
+previous map intact. The final copy assumes exclusive caller access.
+Run `make -j4 GUEST_OS=none qualification-cm5-tile-reply QEMU_TEST_TIMEOUT=300`
+for the [overlap, corruption and control runs](../../docs/qualification/dec29/cm5-native-publication/).
+Run `make -j4 GUEST_OS=none qualification-cm5-native-staging QEMU_TEST_TIMEOUT=300`
+to check terminal child read and write faults against the parent ELF.
+Run `make -j4 GUEST_OS=none qualification-cm5-native-services QEMU_TEST_TIMEOUT=300`
+for service invocation denials and a damaged child receipt.
 
 ## Six native seL4 boards
 
@@ -1104,6 +1145,11 @@ memory plus space for QEMU, parallel compilation and six independent
 build directories. All links are private Unix sockets. Keep the lab and
 build trees private. Each guest image contains an ephemeral worker key.
 A forced stop can leave key material in /tmp/cm5-arm.* and _build/cm5-*.
+
+The default read-only medium is `_build/guest-images/ubuntu-26.04-aarch64.iso`.
+For an existing cache use `CM5_ARM_MEDIA=/absolute/path/to/ubuntu-26.04-desktop-arm64.iso`.
+The fixture checks availability before building the boards. Verify the ISO
+identity separately. The six-disk profile supplies its own writable media.
 
 The seventh machine boots Linux directly as the test coordinator.
 Each worker boots its own seL4 system, net_pd, net_virt, VMM and
@@ -1536,8 +1582,8 @@ including signed retirement for idle boards. See the
 
 Use the same export and fencing procedure as above. The
 [restricted receiver](../../docs/qualification/dec29/cm5-ssh/)
-accepts exactly `cm5-import-v1` as the original SSH command and no
-terminal. The destination operator supplies the expected job, digest,
+accepts `cm5-import-v1` for delivery and `cm5-verify-v1` for readback.
+Both require a session without a terminal. The destination operator supplies the expected job, digest,
 absolute new path and profile through a fixed server-side command.
 Use the existing v3 default, `--v4` or `--native-v4` consistently.
 Never substitute text from the SSH request into the forced command.
@@ -1572,11 +1618,60 @@ cmp "$expected" "$receipt"
 
 Require successful SSH exit and the exact receipt. The receiver sends
 it after importing and syncing the destination. A disconnect or missing
-receipt can follow a successful rename. Keep both copies fenced, inspect
-the destination and compare a fresh export to the trusted digest before
-making a recovery decision. Never overwrite or automatically retry a
+receipt can follow a successful rename. Keep both copies fenced. On
+the same pinned endpoint, use new private output files and an empty
+request body to [check the published data](../../docs/qualification/dec29/cm5-reconcile/).
+
+```sh
+printf 'cm5-verified-v1 %s %s\n' "$job" "$pin" >"$check_expected"
+timeout -k 2 40 ssh -T -F /dev/null -oBatchMode=yes -oIdentitiesOnly=yes \
+    -oIdentityAgent=none -i "$key" -oStrictHostKeyChecking=yes \
+    -oGlobalKnownHostsFile=/dev/null -oUserKnownHostsFile="$known" \
+    "$target" cm5-verify-v1 </dev/null >"$check_receipt" &&
+    cmp "$check_expected" "$check_receipt"
+```
+
+Require both commands to succeed. A match confirms the current export
+under the receiver's lock. It cannot establish which attempt wrote it
+or whether parent sync succeeded during import. A failure leaves the outcome unknown.
+Never overwrite or automatically retry a
 published checkpoint. Remove temporary receiver access before regrant.
 The receipt proves neither source fencing nor authority to run the job.
+
+### Sync after an interrupted checkpoint publication
+
+If a connection died during publication and no storage error is known,
+the destination operator can request [a fresh sync](../../docs/qualification/dec29/cm5-sync/).
+Keep the job fenced and the directory tree private and stationary.
+Disable the sender key. On the same unprivileged receiver account use
+a separate recovery key with the same restrictions and replace the
+forced command with the following, using the original pinned values.
+
+```text
+ForceCommand /usr/bin/timeout -k 2 30 /opt/agentos/agentos-checkpoint --native-v4 sync JOB SHA256 /srv/cm5/incoming/NEW_JOB
+```
+
+Allow enough open descriptors for every checkpoint file and two
+directories in addition to stdin, stdout and stderr. Use fresh private
+output paths and the pinned host key from the transfer.
+
+```sh
+set -euC
+umask 077
+printf 'cm5-synced-v1 %s %s\n' "$job" "$pin" >"$sync_expected"
+/usr/bin/timeout -k 3 45 /usr/bin/ssh -T -F /dev/null -oBatchMode=yes \
+    -oIdentitiesOnly=yes -oIdentityAgent=none -i "$recovery_key" \
+    -oStrictHostKeyChecking=yes -oGlobalKnownHostsFile=/dev/null \
+    -oUserKnownHostsFile="$known" "$target" cm5-sync-v1 </dev/null >"$sync_receipt"
+cmp "$sync_expected" "$sync_receipt"
+```
+
+Require successful exit and exact receipt. This confirms a fresh
+digest match and successful sync calls. It cannot establish the
+outcome of the original call or repair prior writeback errors. If the
+storage system reports an error, keep both copies fenced, investigate
+the storage and recover from a known good copy on healthy media.
+Revoke recovery access before issuing any new grant.
 
 ## One start per issuer epoch on Linux
 
@@ -2010,3 +2105,9 @@ a strictly later map. A bare count still selects the original map.
 Run `make GUEST_OS=none qualification-cm5-native-cross-replay` to verify
 the [three cross-map runs](../../docs/qualification/dec27/cm5-cross/)
 and the wrong-map and short-tile controls offline.
+
+Local Linux MPI qualification requires procfs with
+`/proc/thread-self/children` in the current PID namespace. Run
+`make GUEST_OS=none test-cm5-cleanup` to force a timeout with six
+detached children. The local subreaper checks for remaining descendants
+after launcher exit. It cannot recover remote ranks or survive SIGKILL.
