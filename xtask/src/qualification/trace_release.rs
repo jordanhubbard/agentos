@@ -2696,3 +2696,57 @@ fn elapsed_thresholds_include_exact_boundary_and_keep_modes_separate() {
         json!({"ipc":[2,2,1],"post":[0,0,0],"batch":[2,2,1]})
     );
 }
+
+#[test]
+#[ignore = "requires make qualification-trace-repeat-status-replay"]
+fn repeat_status() -> Result<()> {
+    use crate::cmd_test::qualification::trace_series::failure_serial;
+    let root = PathBuf::from(std::env::var("SCHED_WORK")?);
+    let paired = root.join("paired");
+    let loader = "45f6a3938286ca7ce0ecc119789acaf3aa05ce868faf5a344f5ba15d272f690e";
+    let stock = "dcc9bbde24811781970ea071217900c43b4e16d253f48d025c632f8039f57adf";
+    let trial = "09dcca2abd91cd2feae9fd0b1cac28811170cb66b9c2b18472750717b50d3185";
+    let rx = "c3f6da4942c6509d974d6d8ada637b744c63a3af88d36abaa28c81e0785cfd95";
+    let fault = "b3fb1f19d8abc5db45c973cf50949c3ee99b9ab78ba7e0a40cd33d36c05a652f";
+    let mut seen = BTreeSet::new();
+    let passes = screen_captures(
+        &root,
+        [
+            ("stock", Some((loader, stock))),
+            ("trial", Some((loader, trial))),
+        ],
+        &mut seen,
+        &mut BTreeSet::new(),
+    )?;
+    replay_rx(&root, "stock", loader, rx)?;
+    let raw = read_receipt(&paired, "fault", 2)?;
+    ensure!(trace_image::parse(&raw)
+        .context("missing fault identity")?
+        .matches_pilot(loader, fault));
+    const FAIL: &str = "[child-spawn-parent] FAIL unexpected idle slot status";
+    ensure!(failure_serial(&raw, FAIL).is_some());
+    ensure!(failure_serial(
+        &raw.replacen(FAIL, "[child-spawn-parent] FAIL other", 1),
+        FAIL
+    )
+    .is_none());
+    ensure!(measurements(&raw, Profile::Paired).is_err());
+    let raw = read_receipt(&paired, "restored", 0)?;
+    ensure!(trace_image::parse(&raw)
+        .context("missing restored identity")?
+        .matches_pilot(loader, stock));
+    let serial = framed_serial(&raw)?;
+    check_pilot_schedule(serial, "stock")?;
+    verify_idle_slot(serial, true)?;
+    verify_status_receipt(serial)?;
+    let (_, key) = driver_measurements(&raw)?;
+    remember_capture(&mut seen, key, serial)?;
+    if std::env::var_os("REPEAT_STATUS_SCREEN").is_some() {
+        ensure!(
+            passes[1] == 3,
+            "repeat STATUS passed {} of 3 full cost checks",
+            passes[1]
+        );
+    }
+    Ok(())
+}
