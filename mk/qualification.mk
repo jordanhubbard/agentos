@@ -1272,6 +1272,12 @@ test-cm5-buffer-ranges:
 	$(CC) -std=c11 -Wall -Wextra -Werror -O2 -UNDEBUG tools/cm5-pool/test_buffers.c -o "$(BUILD_TMP_DIR)/test-cm5-buffers"
 	timeout -k 2 15 "$(BUILD_TMP_DIR)/test-cm5-buffers"
 
+.PHONY: test-cm5-page-size
+test-cm5-page-size:
+	@mkdir -p "$(CM5_LAB)"
+	$(CM5_NET_CC) -UNDEBUG $(CM5_RUNTIME) tools/cm5-pool/test_page_size.c -lvulkan -o "$(CM5_LAB)/test-page-size"
+	@ulimit -c 0; OMP_DYNAMIC=FALSE timeout -k 5 60 "$(CM5_LAB)/test-page-size"
+
 .PHONY: test-cm5-probe-binding
 test-cm5-probe-binding:
 	@mkdir -p "$(CM5_LAB)"

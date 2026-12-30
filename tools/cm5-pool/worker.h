@@ -30,6 +30,9 @@ struct pool_device {
   uint8_t device[16], driver[16];
   uint32_t vendor, model, version, api;
 };
+// The supervisor keeps its mapping through reap. Freeze the extent and
+// seal set before sharing the fd, while allowing writes to the result.
+#define WORK_PAGE_SEALS (F_SEAL_GROW | F_SEAL_SHRINK | F_SEAL_SEAL)
 struct work_page {
   uint32_t supervisor;
   uint32_t header[HEADER_WORDS];
