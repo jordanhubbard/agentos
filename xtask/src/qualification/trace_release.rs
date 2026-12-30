@@ -855,8 +855,85 @@ fn replay_timeout() -> Result<()> {
     )
 }
 
+#[test]
+#[ignore = "requires make qualification-trace-retained-burst-replay"]
+fn replay_retained_burst() -> Result<()> {
+    use crate::cmd_test::qualification::trace_series::{measurements, verified_serial, Profile};
+    use crate::cmd_test::trace_retained::{IMAGES, SHORT_IMAGES};
+    let root = PathBuf::from(std::env::var("SCHED_WORK")?);
+    let loader = "3fa839c41ad70d118699033856fc48d722c683288e492c475e5459b0e8d7be0b";
+    let long = IMAGES[4];
+    let [short, cooperative, stalled] = SHORT_IMAGES;
+    let results = replacement_measurements(
+        &root,
+        loader,
+        &[
+            ("long1", long, false),
+            ("short1", short, false),
+            ("yield1", cooperative, false),
+            ("yield2", cooperative, false),
+            ("short2", short, false),
+            ("long2", long, false),
+            ("long3", long, false),
+            ("short3", short, false),
+            ("yield3", cooperative, false),
+            ("stall", stalled, true),
+        ],
+    )?;
+    let raw = read_receipt(&root.join("paired"), "stock", 0)?;
+    let stock = "659b03f73528e8df39b0002f99343643f7e26682f4fa60819ac9300818a64b87";
+    ensure!(trace_image::parse(&raw)
+        .context("missing stock image")?
+        .matches_pilot(loader, stock));
+    let (cost, _) = measurements(&raw, Profile::Paired)?;
+    println!("RET_COST stock {cost}");
+    for image in [long, short, cooperative, stalled] {
+        ensure!(verified_serial(&raw.replace(stock, image)).is_err());
+    }
+    // ABCCBAABC interleaves three repetitions of each policy. The
+    // deliberately stalled case is validated above and excluded here.
+    let mut eligible = false;
+    for (name, indices) in [
+        ("long", [0, 5, 6]),
+        ("short", [1, 4, 7]),
+        ("yield", [2, 3, 8]),
+    ] {
+        let pass = indices.iter().filter(|&&i| results[i].0).count();
+        let ticks = indices.map(|i| results[i].1);
+        let charged_us = indices.map(|i| results[i].2);
+        let no_regression = indices
+            .into_iter()
+            .zip([0, 5, 6])
+            .all(|(i, control)| results[i].1 <= results[control].1);
+        let candidate = name != "long" && pass == 3 && no_regression;
+        eligible |= candidate;
+        println!(
+            "BURST {}",
+            serde_json::json!({"policy":name,"elapsed_ticks":ticks,
+            "charged_us":charged_us,"cost_passes":pass,"no_lifetime_regression":no_regression,
+            "eligible_for_campaign":candidate})
+        );
+    }
+    if std::env::var_os("RETAINED_BURST_SCREEN").is_some() {
+        ensure!(
+            eligible,
+            "no short reservation passed all three paired cost and lifetime checks"
+        );
+    }
+    Ok(())
+}
+
 fn replay_replacements(root: &Path, loader: &str, cases: &[(&str, &str, bool)]) -> Result<()> {
-    use crate::cmd_test::trace_retained::check_mode;
+    replacement_measurements(root, loader, cases).map(|_| ())
+}
+
+fn replacement_measurements(
+    root: &Path,
+    loader: &str,
+    cases: &[(&str, &str, bool)],
+) -> Result<Vec<(bool, u64, u64)>> {
+    let mut results = Vec::new();
+    use crate::cmd_test::trace_retained::{check_mode, check_short, SHORT_IMAGES};
     let mut seen = BTreeSet::new();
     let mut accounting = BTreeSet::new();
     for &(name, image, stall) in cases {
@@ -868,11 +945,18 @@ fn replay_replacements(root: &Path, loader: &str, cases: &[(&str, &str, bool)]) 
         check_pilot_schedule(serial, "stock")?;
         verify_idle_slot(serial, true)?;
         verify_status_receipt(serial)?;
-        let (_, key) = tests::replay_diagnostic(&raw, serial)?;
+        let (cost, key) = tests::replay_diagnostic(&raw, serial)?;
         remember_capture(&mut seen, key, serial)?;
         ensure!(check_mode(serial, false, false).is_err());
         ensure!(check_mode(serial, true, !stall).is_err());
-        let row = check_mode(serial, true, stall)?.context("missing retained charges")?;
+        let row = if SHORT_IMAGES.contains(&image) {
+            ensure!(check_mode(serial, true, stall).is_err());
+            ensure!(check_short(serial, !stall).is_err());
+            check_short(serial, stall)?
+        } else {
+            ensure!(check_short(serial, stall).is_err());
+            check_mode(serial, true, stall)?.context("missing retained charges")?
+        };
         let prefix = "[xtask:test] retained context ";
         let mut reports = raw.lines().filter(|l| l.contains(prefix));
         let report = reports
@@ -888,8 +972,17 @@ fn replay_replacements(root: &Path, loader: &str, cases: &[(&str, &str, bool)]) 
                 .join("\n")
         ));
         println!("RETAINED {name} {row}");
+        println!("RET_COST {name} {cost}");
+        let passed = ["publication", "batch", "combined"]
+            .iter()
+            .all(|k| cost[*k]["within_cost_target"] == true);
+        results.push((
+            passed,
+            row["elapsed_ticks"].as_u64().context("elapsed ticks")?,
+            row["charged_us"].as_u64().context("child charge")?,
+        ));
     }
-    Ok(())
+    Ok(results)
 }
 
 fn verify_rx_inputs(raw: &str) -> Result<()> {

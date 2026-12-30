@@ -1,5 +1,11 @@
 # Serial IPC under pool exhaustion
 
+[Short retained child budgets](dec29/trace-retained-burst/) shortened
+100 replacements to 11.45–11.94 guest seconds with cooperative Yield.
+One of three met every cost limit. Both direct tail misses already
+exceeded the threshold by IPC return. Reproduce with
+`make GUEST_OS=none qualification-trace-retained-burst-replay`.
+
 [Same-turn label reuse](dec29/trace-turn-tag/) cut formatting from two
 to one for paired records drained together in host tests. Only one boot
 per build met all timing limits. The stock collector remains in use.

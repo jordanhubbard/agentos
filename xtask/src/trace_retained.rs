@@ -3,17 +3,26 @@
 use anyhow::{ensure, Context, Result};
 
 // Exploratory, original retained, stalled and bounded control images.
-pub(super) const IMAGES: [&str; 4] = [
+// All retained profiles stay outside the fresh-context cost campaign.
+pub(super) const IMAGES: [&str; 5] = [
     "620c967f8be486bb6976ded02049d3a7d432d90af17835fcd05b40dd4ba32e39",
     "846115bfbe0d2bed57a8792cea7eadf8946ffff43c90b3800272d55b50b24301",
     "3d069bbd5cfe95a0729ecbbb0a49a25758456c35c80bf3f41be44eb0e1d1dccb",
     "6edc992cd2051c1b8219eca190065c253aaa11b04a1ae2595e7a03ccc4f967bd",
+    "2922ec8e45a212753be356e90380c8f8e08c69a8b9459a0fe17420f1e9e2e352",
+];
+pub(super) const SHORT_IMAGES: [&str; 3] = [
+    "b280944b7716468be97bdbd97715360389b895608efb60eaaeb43e17aceb7158",
+    "f92988fe694a0fcfd818b5af2a058572fe05e6e3727909aae37a73fac7affd92",
+    "1be3c3bb0defe905131eaedb61f55970b5feb36bc67c6d0f2f1a20eb82600018",
 ];
 
 const ROOT: &str = "[rt] retained child SC 10000/1000000 us without SchedControl";
 const CHILD: &str = "[child-spawn-parent] lab retained context v1";
 const HZ: u64 = 62_500_000;
 const BURST_US: u64 = 10_000;
+#[cfg(test)]
+const SHORT_ROOT: &str = "[rt] retained child SC 1000/100000 us without SchedControl";
 
 pub(super) fn observed(line: &str) -> bool {
     line.contains("retained-sc")
@@ -31,6 +40,22 @@ pub(super) fn check_mode(
     serial: &str,
     expected: bool,
     stalled: bool,
+) -> Result<Option<serde_json::Value>> {
+    check_reservation(serial, expected, stalled, ROOT, BURST_US)
+}
+
+#[cfg(test)]
+pub(super) fn check_short(serial: &str, stalled: bool) -> Result<serde_json::Value> {
+    check_reservation(serial, true, stalled, SHORT_ROOT, 1_000)?
+        .context("missing short reservation")
+}
+
+fn check_reservation(
+    serial: &str,
+    expected: bool,
+    stalled: bool,
+    root: &str,
+    burst: u64,
 ) -> Result<Option<serde_json::Value>> {
     ensure!(!stalled || expected);
     let mut events = serial.lines().filter(|l| observed(l));
@@ -93,16 +118,17 @@ pub(super) fn check_mode(
         total = total.checked_add(us).context("child charge overflow")?;
         // One initial burst for the entire sequence. A recreated context
         // must not receive independent headroom in this comparison.
-        let earned = ticks / (HZ / BURST_US);
+        // The burst changes, but both reservations earn 10,000 us per second.
+        let earned = ticks / (HZ / 10_000);
         high = high.max(total.saturating_sub(earned));
-        ensure!(high <= BURST_US, "child charge exceeds reservation at {id}");
+        ensure!(high <= burst, "child charge exceeds reservation at {id}");
         elapsed = ticks;
     }
-    ensure!(total > BURST_US, "no evidence of replenishment");
+    ensure!(total > burst, "no evidence of replenishment");
     ensure!(
-        events.eq([ROOT])
+        events.eq([root])
             && serial.contains(&format!(
-                "{}\n{ROOT}\n{}",
+                "{}\n{root}\n{}",
                 super::CHILD_AUTHORITY[2],
                 super::TRACE_REFILLS
             )),
@@ -136,6 +162,11 @@ fn replacement_cannot_renew_initial_allowance() -> Result<()> {
         super::CHILD_AUTHORITY[2],
         super::TRACE_REFILLS
     ));
+    let short = valid.replace(ROOT, SHORT_ROOT).replace(" 10000 ", " 1200 ");
+    // First prefix earns 200 us in 20 ms. Later prefixes cannot rescue a miss.
+    ensure!(check_short(&short, false)?["max_excess_over_rate_us"] == 1_000);
+    ensure!(check_short(&short.replacen(" 1200 ", " 1201 ", 1), false).is_err());
+    ensure!(check_short(&valid, false).is_err() && check(&short, true).is_err());
     let report = check(&valid, true)?.unwrap();
     ensure!(check_mode(&valid, true, true).is_err());
     let marker = "retained-timeout 50 125000000";
