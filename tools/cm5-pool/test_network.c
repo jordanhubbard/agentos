@@ -229,6 +229,8 @@ static unsigned launch(const char *label, const char *id, const char *slot,
       ASSERT(!setenv("OMP_THREAD_LIMIT", "1", 1));
     int hardware = !strcmp(label, "gpu") || !strcmp(scenario, "same-boot") ||
                    !strcmp(scenario, "exclusive");
+    if (!strcmp(scenario, "malformed"))
+      alarm(5);
     execl(bin, bin, slot ? "worker" : "coordinator", "127.0.0.1",
           slot ? port : "0", path, hardware ? "v3dv" : "software", program,
           slot, (char *)NULL);
@@ -1209,13 +1211,19 @@ int main(int argc, char **argv) {
   shader = argv[2];
   bin = "./pool-net";
   scenario = "malformed";
-  const char *invalid[] = {"short", "long", "nonhex", "absent"};
+  char fifo[4096], link[4096];
+  ASSERT(snprintf(fifo, sizeof(fifo), "%s/fifo", keys) < (int)sizeof(fifo));
+  ASSERT(snprintf(link, sizeof(link), "%s/link", keys) < (int)sizeof(link));
+  ASSERT(!mkfifo(fifo, 0600) && !symlink("ordinary", link));
+  const char *invalid[] = {"short", "long", "nonhex", "absent",
+                           "fifo", "link", "coordinator"};
   const char *errors[] = {"a > 0", "fgetc(file) == EOF", "hi && lo",
-                          "!path || file"};
-  for (unsigned i = 0; i < 4; i++) {
+                          "fd >= 0", "S_ISREG", "fd >= 0", "S_ISREG"};
+  for (unsigned i = 0; i < sizeof(invalid) / sizeof(*invalid); i++) {
     expect(launch(invalid[i], "coordinator", NULL, NULL, shader), 2);
     ASSERT(!occurrences(invalid[i], "\"port\":") &&
            occurrences(invalid[i], errors[i]) == 1);
+    printf("{\"pin_rejected\":\"%s\",\"before_listen\":true}\n", invalid[i]);
   }
   children = 0;
   puts("{\"scenario\":\"malformed\",\"passed\":true}");

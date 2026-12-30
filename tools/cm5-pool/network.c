@@ -156,8 +156,17 @@ static void release_members(void) {
 
 static void configure_workers(const char *path) {
   policy.coordinator = identity;
-  FILE *file = path ? fopen(path, "rb") : NULL;
-  CHECK(!path || file);
+  FILE *file = NULL;
+  if (path) {
+    // Reject pipes without waiting for a writer. Check the same descriptor
+    // we parse so a path replacement cannot change the object after validation.
+    int fd = open(path, O_RDONLY | O_CLOEXEC | O_NONBLOCK | O_NOFOLLOW | O_NOCTTY);
+    CHECK(fd >= 0);
+    struct stat st;
+    CHECK(!fstat(fd, &st) && S_ISREG(st.st_mode));
+    file = fdopen(fd, "rb");
+    CHECK(file);
+  }
   for (unsigned slot = 0; slot < POOL_NODES; slot++) {
     unsigned char *pin = policy.binaries[slot];
     if (!file) {
