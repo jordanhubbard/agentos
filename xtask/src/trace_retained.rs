@@ -17,12 +17,22 @@ pub(super) const SHORT_IMAGES: [&str; 3] = [
     "1be3c3bb0defe905131eaedb61f55970b5feb36bc67c6d0f2f1a20eb82600018",
 ];
 
+pub(super) const QUARTER_IMAGES: [&str; 5] = [
+    "2500aedb59d99a29e8b1a3874a5e23db93dfdc650c0d65e6f0ccce9a5220f46b",
+    "2c78a96640d03119474947371fb76e4375905c2ae863794c269a3ddaf3120034",
+    "c21595b87c58ebcf23bdb69f0e083ffef77f81472cf6cb96a597e46974302670",
+    "a735f05fe61023b3115d4900b82cf04e70da9ee236dd9da16f933974e4b7c9fc",
+    "de937b52de907d27552befbe4703f5cd9734d8c48d7046524495b5a8c7162d6a",
+];
+
 const ROOT: &str = "[rt] retained child SC 10000/1000000 us without SchedControl";
 const CHILD: &str = "[child-spawn-parent] lab retained context v1";
 const HZ: u64 = 62_500_000;
 const BURST_US: u64 = 10_000;
 #[cfg(test)]
 const SHORT_ROOT: &str = "[rt] retained child SC 1000/100000 us without SchedControl";
+#[cfg(test)]
+const QUARTER_ROOT: &str = "[rt] retained child SC 250/25000 us without SchedControl";
 
 pub(super) fn observed(line: &str) -> bool {
     line.contains("retained-sc")
@@ -48,6 +58,12 @@ pub(super) fn check_mode(
 pub(super) fn check_short(serial: &str, stalled: bool) -> Result<serde_json::Value> {
     check_reservation(serial, true, stalled, SHORT_ROOT, 1_000)?
         .context("missing short reservation")
+}
+
+#[cfg(test)]
+pub(super) fn check_quarter(serial: &str, stalled: bool) -> Result<serde_json::Value> {
+    check_reservation(serial, true, stalled, QUARTER_ROOT, 250)?
+        .context("missing quarter reservation")
 }
 
 fn check_reservation(
@@ -167,6 +183,12 @@ fn replacement_cannot_renew_initial_allowance() -> Result<()> {
     ensure!(check_short(&short, false)?["max_excess_over_rate_us"] == 1_000);
     ensure!(check_short(&short.replacen(" 1200 ", " 1201 ", 1), false).is_err());
     ensure!(check_short(&valid, false).is_err() && check(&short, true).is_err());
+    let quarter = short
+        .replace(SHORT_ROOT, QUARTER_ROOT)
+        .replace(" 1200 ", " 450 ");
+    ensure!(check_quarter(&quarter, false)?["max_excess_over_rate_us"] == 250);
+    ensure!(check_quarter(&quarter.replacen(" 450 ", " 451 ", 1), false).is_err());
+    ensure!(check_quarter(&short, false).is_err() && check_short(&quarter, false).is_err());
     let report = check(&valid, true)?.unwrap();
     ensure!(check_mode(&valid, true, true).is_err());
     let marker = "retained-timeout 50 125000000";

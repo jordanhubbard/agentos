@@ -856,6 +856,69 @@ fn replay_timeout() -> Result<()> {
 }
 
 #[test]
+#[ignore = "requires make qualification-trace-quarter-replay"]
+fn replay_quarter() -> Result<()> {
+    use crate::cmd_test::qualification::trace_series::{measurements, verified_serial, Profile};
+    use crate::cmd_test::trace_retained::QUARTER_IMAGES;
+    let root = PathBuf::from(std::env::var("SCHED_WORK")?);
+    let loader = "45f6a3938286ca7ce0ecc119789acaf3aa05ce868faf5a344f5ba15d272f690e";
+    let [control, trial, stalled, stop, silent] = QUARTER_IMAGES;
+    let results = replacement_measurements(
+        &root,
+        loader,
+        &[
+            ("control1", control, false),
+            ("trial1", trial, false),
+            ("trial2", trial, false),
+            ("control2", control, false),
+            ("control3", control, false),
+            ("trial3", trial, false),
+            ("stall", stalled, true),
+            ("stop1", stop, false),
+            ("yield1", trial, false),
+            ("yield2", trial, false),
+            ("stop2", stop, false),
+            ("stop3", stop, false),
+            ("yield3", trial, false),
+            ("silent", silent, true),
+        ],
+    )?;
+    for name in ["stock", "restored"] {
+        let raw = read_receipt(&root.join("paired"), name, 0)?;
+        let stock = "dcc9bbde24811781970ea071217900c43b4e16d253f48d025c632f8039f57adf";
+        ensure!(trace_image::parse(&raw)
+            .context("missing stock image")?
+            .matches_pilot(loader, stock));
+        let (cost, _) = measurements(&raw, Profile::Paired)?;
+        println!("RET_COST {name} {cost}");
+        for image in QUARTER_IMAGES {
+            ensure!(verified_serial(&raw.replace(stock, image)).is_err());
+        }
+    }
+    let mut eligible = false;
+    for (policy, pairs) in [
+        ("quarter", [(0, 1), (3, 2), (4, 5)]),
+        ("stop", [(8, 7), (9, 10), (12, 11)]),
+    ] {
+        let mut all = true;
+        for (i, (a, b)) in pairs.into_iter().enumerate() {
+            let (pass, ticks, _) = results[b];
+            let no_regression = ticks <= results[a].1;
+            all &= pass && no_regression;
+            println!(
+                "SCREEN {policy} pair={} costs={pass} lifetime={no_regression}",
+                i + 1
+            );
+        }
+        eligible |= all;
+    }
+    if std::env::var_os("QUARTER_SCREEN").is_some() {
+        ensure!(eligible, "both policies missed cost or lifetime checks");
+    }
+    Ok(())
+}
+
+#[test]
 #[ignore = "requires make qualification-trace-retained-burst-replay"]
 fn replay_retained_burst() -> Result<()> {
     use crate::cmd_test::qualification::trace_series::{measurements, verified_serial, Profile};
@@ -933,7 +996,9 @@ fn replacement_measurements(
     cases: &[(&str, &str, bool)],
 ) -> Result<Vec<(bool, u64, u64)>> {
     let mut results = Vec::new();
-    use crate::cmd_test::trace_retained::{check_mode, check_short, SHORT_IMAGES};
+    use crate::cmd_test::trace_retained::{
+        check_mode, check_quarter, check_short, QUARTER_IMAGES, SHORT_IMAGES,
+    };
     let mut seen = BTreeSet::new();
     let mut accounting = BTreeSet::new();
     for &(name, image, stall) in cases {
@@ -949,7 +1014,12 @@ fn replacement_measurements(
         remember_capture(&mut seen, key, serial)?;
         ensure!(check_mode(serial, false, false).is_err());
         ensure!(check_mode(serial, true, !stall).is_err());
-        let row = if SHORT_IMAGES.contains(&image) {
+        let row = if QUARTER_IMAGES[1..].contains(&image) {
+            ensure!(check_mode(serial, true, stall).is_err());
+            ensure!(check_short(serial, stall).is_err());
+            ensure!(check_quarter(serial, !stall).is_err());
+            check_quarter(serial, stall)?
+        } else if SHORT_IMAGES.contains(&image) || image == QUARTER_IMAGES[0] {
             ensure!(check_mode(serial, true, stall).is_err());
             ensure!(check_short(serial, !stall).is_err());
             check_short(serial, stall)?
