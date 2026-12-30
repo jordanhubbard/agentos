@@ -1323,7 +1323,14 @@ test-cm5-probe-binding:
 	spirv-as --target-env vulkan1.1 tools/cm5-pool/affine.spvasm -o "$(CM5_LAB)/binding.spv"
 	spirv-val --target-env vulkan1.1 "$(CM5_LAB)/binding.spv"
 	$(CM5_NET_CC) -UNDEBUG -DCM5_POOL_TEST $(CM5_RUNTIME) tools/cm5-pool/test_probe_binding.c -lvulkan -o "$(CM5_LAB)/test-binding"
-	OMP_DYNAMIC=FALSE LP_NUM_THREADS=1 timeout -k 5 90 "$(CM5_LAB)/test-binding" "$(CM5_LAB)/binding.spv"
+	@set -eu; log="$(CM5_LAB)/binding.log"; \
+	OMP_DYNAMIC=FALSE LP_NUM_THREADS=1 timeout -k 5 90 "$(CM5_LAB)/test-binding" "$(CM5_LAB)/binding.spv" >"$$log" 2>&1 || { rc=$$?; cat "$$log"; exit $$rc; }; \
+	cat "$$log"; \
+	for field in shader length mode stage probe supervisor header; do \
+		test "$$(grep -Fxc "injected completed probe change $$field" "$$log")" = 1; \
+		test "$$(grep -Fxc "damaged $$field admission 0" "$$log")" = 1; \
+	done; \
+	test "$$(grep -Fxc 'probe request changed before reap' "$$log")" = 7
 
 .PHONY: test-cm5-affinity
 test-cm5-affinity:
@@ -1412,7 +1419,7 @@ test-cm5-mpi-output: build-cm5-pool
 
 qualification-cm5-pool: export LP_NUM_THREADS := 1
 qualification-cm5-pool: export OMP_DYNAMIC := FALSE
-qualification-cm5-pool: test-cm5-mpi-output test-cm5-cleanup test-cm5-page-size
+qualification-cm5-pool: test-cm5-mpi-output test-cm5-cleanup test-cm5-page-size test-cm5-probe-binding
 	$(CM5_CC) -std=c11 -O2 -Wall -Wextra -Werror -fopenmp $(CM5_CFLAGS) \
 		tools/cm5-pool/pool.c $(CM5_RUNTIME) tools/cm5-pool/stencil.c $(CM5_LIBS) -o "$(CM5_BIN)-cpu"
 	@set -eu; dir="$(CM5_LAB)"; rc=0; log="$$dir/no-probe.log"; \

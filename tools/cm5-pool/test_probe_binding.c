@@ -26,6 +26,49 @@ uint32_t pool_transform(uint32_t word, uint32_t index) {
 static uint32_t shader[16384];
 static uint32_t bytes;
 
+static unsigned constant_index(const uint32_t *shader, unsigned bytes) {
+  unsigned changed = 0;
+  for (unsigned i = 5; i < bytes / 4;) {
+    unsigned size = shader[i] >> 16;
+    assert(size && size <= bytes / 4 - i);
+    if (size == 4 && (shader[i] & 65535) == 43 && shader[i + 3] == 7) {
+      assert(!changed);
+      changed = i + 3;
+    }
+    i += size;
+  }
+  assert(changed);
+  return changed;
+}
+
+// Keep a second mapping across the real compute path. Corrupt the returned
+// page after successful dispatch and completion, before the supervisor reaps.
+static int damaged_probe(const char *fault) {
+  struct work_page *p = mmap(NULL, sizeof(*p), PROT_READ | PROT_WRITE,
+                             MAP_SHARED, WORK_FD, 0);
+  assert(p != MAP_FAILED && p->probe);
+  assert(compute_tile() == 0 && p->completed == 1);
+  if (!strcmp(fault, "shader"))
+    p->shader[constant_index(p->shader, p->shader_bytes)] = 8;
+  else if (!strcmp(fault, "length"))
+    p->shader_bytes = UINT32_MAX;
+  else if (!strcmp(fault, "mode"))
+    p->mode = POOL_V3DV;
+  else if (!strcmp(fault, "stage"))
+    p->stage = CPU_ONLY;
+  else if (!strcmp(fault, "probe"))
+    p->probe = 0;
+  else if (!strcmp(fault, "supervisor"))
+    p->supervisor = 0;
+  else {
+    assert(!strcmp(fault, "header"));
+    p->header[LENGTH]--;
+  }
+  assert(!munmap(p, sizeof(*p)));
+  fprintf(stderr, "injected completed probe change %s\n", fault);
+  return 0;
+}
+
 enum result { REFUSED, CPU_DONE, DISPATCHED };
 static void tile(const char *name, enum result result) {
   const uint32_t request[HEADER_WORDS] = {[MAP] = 1, [LENGTH] = 5};
@@ -42,6 +85,8 @@ static void tile(const char *name, enum result result) {
 }
 
 int main(int argc, char **argv) {
+  if (argc == 2 && !strcmp(argv[1], "--compute") && getenv("CM5_DAMAGED_PROBE"))
+    return damaged_probe(getenv("CM5_DAMAGED_PROBE"));
   if (argc == 2 && !strcmp(argv[1], "--compute"))
     return compute_tile();
   assert(argc == 2);
@@ -76,21 +121,42 @@ int main(int argc, char **argv) {
   assert(waitpid(copy, &status, 0) == copy);
   assert(WIFEXITED(status) && WEXITSTATUS(status) == 0);
   // Replace the literal 7 in the only matching SPIR-V OpConstant.
-  unsigned changed = 0;
-  for (unsigned i = 5; i < bytes / 4;) {
-    unsigned size = shader[i] >> 16;
-    assert(size && size <= bytes / 4 - i);
-    if (size == 4 && (shader[i] & 65535) == 43 && shader[i + 3] == 7) {
-      assert(!changed);
-      changed = i + 3;
-      shader[changed] = 8;
-    }
-    i += size;
-  }
-  assert(changed);
+  unsigned changed = constant_index(shader, bytes);
+  shader[changed] = 8;
   tile("changed shader", REFUSED);
   shader[changed] = 7;
   tile("restored shader", DISPATCHED);
+  const char *faults[] = {"shader", "length", "mode", "stage",
+                          "probe", "supervisor", "header"};
+  for (unsigned i = 0; i < sizeof(faults) / sizeof(faults[0]); ++i) {
+    assert(worker_ready(POOL_SOFTWARE, shader, bytes));
+    assert(!setenv("CM5_DAMAGED_PROBE", faults[i], 1));
+    int accepted = worker_ready(POOL_SOFTWARE, shader, bytes);
+    assert(!unsetenv("CM5_DAMAGED_PROBE"));
+    fprintf(stderr, "damaged %s admission %d\n", faults[i], accepted);
+    if (accepted && !i) {
+      shader[changed] = 8;
+      struct child c = start_tile(request, CPU_THEN_COMPUTE, NULL,
+                                  POOL_SOFTWARE, shader, bytes);
+      int result = collect_tile(c, 0);
+      fprintf(stderr, "substituted shader status %d word 0 %u\n", result,
+              c.page->data[0]);
+      assert(!munmap(c.page, sizeof(*c.page)));
+    }
+    assert(!accepted);
+    tile("invalidated", REFUSED);
+    shader[changed] = 8;
+    tile("substitution", REFUSED);
+    shader[changed] = 7;
+  }
+  assert(worker_ready(POOL_SOFTWARE, shader, bytes));
+  tile("recovered", DISPATCHED);
+  assert(!worker_ready(POOL_SOFTWARE, NULL, bytes));
+  tile("missing shader", REFUSED);
+  assert(!worker_ready(POOL_SOFTWARE, shader, 16));
+  assert(!worker_ready(POOL_SOFTWARE, shader, bytes - 1));
+  assert(!worker_ready(POOL_SOFTWARE, shader, sizeof(shader) + 4));
+  assert(worker_ready(POOL_SOFTWARE, shader, bytes));
   assert(!setenv("CM5_SUPERVISOR_FAULT", "device-change", 1));
   tile("device mismatch", CPU_DONE);
   assert(!setenv("CM5_SUPERVISOR_FAULT", "driver-change", 1));

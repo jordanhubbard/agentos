@@ -687,7 +687,12 @@ The [admission tests](../../docs/qualification/dec26/cm5-shader-admission/)
 include a shader that passes the vector and fails at a later pixel.
 Real tiles repeat resource checks and still need output verification.
 The [hosted worker](../../docs/qualification/dec28/cm5-probe-binding/)
-retains one private shader copy up to 64 KiB per supervisor. Readiness
+retains one private shader copy up to 64 KiB per supervisor. It copies
+the requested program before launching the probe, then checks the returned
+program, byte count, process identity, mode, stage, probe flag and header
+after reap. [A changed work page](../../docs/qualification/dec30/cm5-probe-receipt/)
+cannot supply replacement shader bytes for subsequent dispatch. A trusted
+child is still required for device reporting and actual execution. Readiness
 belongs to that process and mode. Every new probe, including CPU only,
 invalidates it. A compute tile must match the admitted shader bytes.
 Its disposable child selects a device matching the probed device and
