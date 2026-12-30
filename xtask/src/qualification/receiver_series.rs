@@ -2780,16 +2780,52 @@ fn verdict(rows: &[Value], fenced: bool) -> Result<()> {
         "retry_coverage":shortened && changed && drained && exercised,
         "all_callbacks_under_limit":met,"trials":rows})
     );
-    ensure!(shortened, "no shortened context retry exercised");
-    ensure!(changed, "no changed retry wait exercised");
-    ensure!(drained, "no completed drain observed");
-    ensure!(exercised, "no stepped context wait exercised");
-    ensure!(met, "application deadline missed");
-    ensure!(
-        rows.iter()
-            .all(|r| r["live"].is_null() || r["live"]["under_limit"] == true),
-        "live deadline missed"
-    );
+    // Report every failed gate. A coverage failure must not mask a missed
+    // deadline, and a shortened block wait is not an FP refusal.
+    let mut failures = Vec::new();
+    if !shortened {
+        failures.push("no shortened context retry exercised".to_owned());
+    }
+    if !changed {
+        failures.push("no changed retry wait exercised".to_owned());
+    }
+    if !drained {
+        failures.push("no completed drain observed".to_owned());
+    }
+    if !exercised {
+        failures.push("no stepped context wait exercised".to_owned());
+    }
+    for (i, row) in rows.iter().enumerate() {
+        let trial = i + 1;
+        if row["under_limit"] != true {
+            failures.push(format!(
+                "trial {trial} application deadline missed ({} us, requires < {LIMIT_US})",
+                row["application_us"]
+            ));
+        }
+        if !row["live"].is_null() && row["live"]["under_limit"] != true {
+            failures.push(format!(
+                "trial {trial} live deadline missed (stop through dispatch {} us, transfer {} us)",
+                row["final_stop"]["through_dispatch_max_us"], row["live"]["transfer_us"]
+            ));
+        }
+    }
+    if !failures.is_empty() {
+        for (i, row) in rows.iter().enumerate() {
+            let retry = &row["context_retry"];
+            if retry.is_object() {
+                eprintln!(
+                    "trial {} retries (block-busy {}, fp-context {}, shortened {}, changed {})",
+                    i + 1,
+                    retry["busy_count"],
+                    retry["context_count"],
+                    retry["shortened"],
+                    retry["changed_waits"]
+                );
+            }
+        }
+        bail!("{}", failures.join("\n"));
+    }
     Ok(())
 }
 
