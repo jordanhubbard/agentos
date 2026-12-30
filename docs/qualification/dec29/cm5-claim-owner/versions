@@ -1,0 +1,11 @@
+Tue Dec 29 23:41:14 UTC 2026
+Linux 7.0.0-56-generic x86_64
+gcc (Ubuntu 15.2.0-16ubuntu1) 15.2.0
+OpenSSL 3.5.5 27 Jan 2026 (Library: OpenSSL 3.5.5 27 Jan 2026)
+SPIRV-Tools v2026.1 unknown hash, 2026-02-06T09:16:33+00:00
+HYDRA build details:
+    Version:                                 4.3.2
+027f423b5a520142db7e9d91533b170cbb562d5365ab9117393b8adbec707abe  /var/tmp/cm5-owner-2492b8d/reserved/test-affinity
+a442dbf8c81fa1396626fff6ac3a69cd058c1f5a1622187c714c0ee2319d2e32  /var/tmp/cm5-owner-2492b8d/reserved/test-binding
+ab16387c9499177ea24f5497ccba27d088ca1354338cead65145abfc2f055a55  /var/tmp/cm5-owner-2492b8d/final/pool-net
+8468db31369dbd0140b68783f1a7943e6158cadcf5314e949e6be31f42068e13  /usr/share/vulkan/icd.d/lvp_icd.json

@@ -60,19 +60,24 @@ static const char *accept_tile(uint32_t generation)
 #ifdef AGENTOS_TILE_LINK
 #include "tile_link.h"
 #else
+#include "map_ranges.h"
 void pool_map(enum pool_stage stage, const uint32_t *input, uint32_t *output,
               uint32_t count)
 {
-    if (stage != CPU_ONLY || !input || !output || input == output ||
-        count != AOS_TILE_POINTS || tile.steps >= 6)
+    /* The caller sees a complete map only after every child has been
+     * checked and its generation pool revoked. This parent is single-threaded. */
+    static uint32_t staged[AOS_TILE_POINTS];
+    if (stage != CPU_ONLY || !input || count != AOS_TILE_POINTS ||
+        !pool_ranges_valid(input, output, count) || tile.steps >= 6)
         fail("[child-spawn-parent] FAIL native map shape\n");
     tile.input = input;
-    tile.output = output;
+    tile.output = staged;
     for (tile.offset = 0; tile.offset < count; tile.offset += tile.count) {
         tile.count = count - tile.offset;
         if (tile.count > AOS_TILE_WORDS) tile.count = AOS_TILE_WORDS;
         run_generation(++tile.generation);
     }
+    for (unsigned i = 0; i < count; ++i) output[i] = staged[i];
 }
 
 void native_step(unsigned step, unsigned sum)

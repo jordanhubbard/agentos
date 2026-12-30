@@ -1,0 +1,2 @@
+Reproduce claim inheritance after fork in a real Linux supervisor. Require forked readiness and direct hardware-mode tile attempts to fail before a child starts. Detect a replaced claim descriptor. Preserve original owner service, release on death, fresh owner admission, affinity checks and software Vulkan probe binding. No physical GPU claims.
+Also invalidate CPU-only hardware dispatch when a later readiness probe fails or selects software. After fresh hardware admission still reject a tile whose CPU affinity becomes inadequate.

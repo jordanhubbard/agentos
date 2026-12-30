@@ -14,6 +14,8 @@
 #include <string.h>
 #include <sys/mman.h>
 #include <sys/prctl.h>
+#include <sys/socket.h>
+#include <sys/un.h>
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
@@ -38,6 +40,98 @@ uint32_t pool_transform(uint32_t value, uint32_t index) {
 }
 
 static int cpu[POOL_CORES];
+
+// Malformed local headers must fail before copying even one input word.
+// A signal from the inaccessible mapping is a test failure.
+static void reject_ranges(void) {
+  const uint32_t invalid[][HEADER_WORDS] = {
+      {[LENGTH] = POOL_CORES - 1},
+      {[LENGTH] = POOL_MAX_CHUNK + 1},
+      {[LENGTH] = POOL_CORES, [OFFSET] = UINT32_MAX},
+      {[LENGTH] = POOL_MAX_CHUNK,
+       [OFFSET] = (POOL_NODES - 1) * POOL_MAX_CHUNK + 1}};
+  void *guard = mmap(NULL, 4096, PROT_NONE, MAP_ANONYMOUS | MAP_PRIVATE, -1, 0);
+  CHECK(guard != MAP_FAILED);
+  for (size_t i = 0; i < sizeof(invalid) / sizeof(invalid[0]); ++i) {
+    pid_t child = fork();
+    CHECK(child >= 0);
+    if (!child) {
+      start_tile(invalid[i], CPU_ONLY, guard, POOL_SOFTWARE, NULL, 0);
+      _exit(3);
+    }
+    int status;
+    CHECK(waitpid(child, &status, 0) == child);
+    CHECK(WIFEXITED(status) && WEXITSTATUS(status) == 2);
+  }
+  CHECK(!munmap(guard, 4096));
+  puts("four malformed ranges rejected before input access");
+}
+
+// Run before supervisor_loss, with no claim in the test parent. Each
+// scenario owns a fresh board reservation and uses real CPU-only tiles.
+static void claim_identity(void) {
+  CHECK(!prctl(PR_SET_CHILD_SUBREAPER, 1));
+  unsigned failures = 0;
+  const char *cases[] = {"fork readiness", "fork tile", "replaced-fd readiness",
+                         "replaced-fd tile", "failed reprobe", "software reprobe"};
+  for (unsigned attempt = 0; attempt < sizeof(cases) / sizeof(cases[0]); ++attempt) {
+    pid_t owner = fork();
+    CHECK(owner >= 0);
+    if (!owner) {
+      CHECK(worker_ready(POOL_V3DV, NULL, 0));
+      if (attempt < 2) {
+        pid_t copy = fork();
+        CHECK(copy >= 0);
+        if (copy) {
+          int status;
+          CHECK(waitpid(copy, &status, 0) == copy && WIFEXITED(status));
+          CHECK(worker_ready(POOL_V3DV, NULL, 0));
+          _exit(WEXITSTATUS(status));
+        }
+      } else if (attempt < 4) {
+        // Substitute a valid but unrelated socket at the same fd number.
+        int fd;
+        for (fd = CLAIM_FD + 1; fd < 1024; ++fd) {
+          struct sockaddr_un addr = {0};
+          socklen_t len = sizeof(addr);
+          if (!getsockname(fd, (struct sockaddr *)&addr, &len) &&
+              addr.sun_family == AF_UNIX && !addr.sun_path[0] &&
+              !memcmp(addr.sun_path + 1, "agentos.cm5.compute",
+                      sizeof("agentos.cm5.compute") - 1))
+            break;
+        }
+        CHECK(fd < 1024);
+        int other = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+        CHECK(other >= 0 && dup3(other, fd, O_CLOEXEC) == fd);
+        close(other);
+      } else if (attempt == 4) {
+        cpu_set_t saved, single;
+        CHECK(!sched_getaffinity(0, sizeof(saved), &saved));
+        CPU_ZERO(&single);
+        CPU_SET(cpu[0], &single);
+        CHECK(!sched_setaffinity(0, sizeof(single), &single));
+        CHECK(!worker_ready(POOL_V3DV, NULL, 0));
+        CHECK(!sched_setaffinity(0, sizeof(saved), &saved));
+      } else {
+        CHECK(worker_ready(POOL_SOFTWARE, NULL, 0));
+      }
+      if (attempt == 0 || attempt == 2)
+        _exit(worker_ready(POOL_V3DV, NULL, 0) ? 3 : 0);
+      uint32_t h[HEADER_WORDS] = {[LENGTH] = POOL_CORES};
+      struct child c = start_tile(h, CPU_ONLY, NULL, POOL_V3DV, NULL, 0);
+      int result = collect_tile(c, 0);
+      _exit(result ? 4 : 3);
+    }
+    int status;
+    CHECK(waitpid(owner, &status, 0) == owner && WIFEXITED(status));
+    int expected = (attempt == 0 || attempt == 2) ? 0 : 2;
+    printf("claim %s exit=%d expected=%d\n", cases[attempt],
+           WEXITSTATUS(status), expected);
+    failures += WEXITSTATUS(status) != expected;
+    CHECK(waitpid(-1, &status, WNOHANG) == -1 && errno == ECHILD);
+  }
+  CHECK(!failures);
+}
 
 // Hold the real exec'd tile before compute_tile or any callback.
 // Closing the test's pipe releases it even if the fixture exits early.
@@ -117,6 +211,17 @@ static void scenario(const char *name, enum pool_mode mode, unsigned count,
   CPU_ZERO(&mask);
   for (unsigned i = 0; i < count; i++)
     CPU_SET(cpu[i], &mask);
+  if (!accepted) {
+    // Restore admission under a valid mask, then narrow the tile itself.
+    // Keep checking independent per-tile affinity enforcement.
+    cpu_set_t full;
+    CPU_ZERO(&full);
+    for (unsigned i = 0; i < POOL_CORES; ++i)
+      CPU_SET(cpu[i], &full);
+    CHECK(!sched_setaffinity(0, sizeof(full), &full));
+    CHECK(!setenv("OMP_PROC_BIND", "false", 1) && !unsetenv("OMP_PLACES"));
+    CHECK(worker_ready(mode, NULL, 0));
+  }
   CHECK(!sched_setaffinity(0, sizeof(mask), &mask));
   CHECK(!setenv("OMP_PROC_BIND", places ? "close" : "false", 1));
   if (places)
@@ -128,11 +233,13 @@ static void scenario(const char *name, enum pool_mode mode, unsigned count,
     CHECK(!setenv("CM5_TEST_HARDWARE", "1", 1));
   else
     CHECK(!unsetenv("CM5_TEST_HARDWARE"));
-  int ready = worker_ready(mode, NULL, 0);
+  int ready = accepted ? worker_ready(mode, NULL, 0) : -1;
   uint32_t header[HEADER_WORDS] = {[LENGTH] = POOL_CORES * 2};
   struct child c = start_tile(header, CPU_ONLY, NULL, mode, NULL, 0);
   CHECK(c.deadline_ms - c.started_ms == 15000);
   int status = collect_tile(c, 0);
+  if (!accepted)
+    ready = worker_ready(mode, NULL, 0);
   printf("{\"scenario\":\"%s\",\"ready\":%d,\"collect_status\":%d}\n", name, ready,
          status);
   CHECK(ready == accepted);
@@ -183,6 +290,8 @@ int main(int argc, char **argv) {
   CHECK(!unsetenv("CM5_TEST_HOLD_EXEC"));
   CHECK(!setenv("OMP_PROC_BIND", "false", 1));
   CHECK(!unsetenv("OMP_PLACES"));
+  reject_ranges();
+  claim_identity();
   supervisor_loss();
   execution_budget();
   scenario("four", POOL_V3DV, 4, NULL, 1);

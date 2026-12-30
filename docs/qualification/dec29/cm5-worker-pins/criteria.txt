@@ -1,0 +1,2 @@
+Reject FIFO without a writer, directory and final symlink to valid pins with exit 2 before port publication within 5 seconds. Preserve malformed input checks, regular six-pin admission, per-slot TLS denial, checkpoint refusal after repinning and successful resume. Run host suite.
+After the slot 2 connect failure, require all seven direct mixed QEMU guests to complete private link preflight before local authentication attempts. Require two mixed-loss passes, normal mixed execution, failed-link refusal and unchanged TLS and map checks.

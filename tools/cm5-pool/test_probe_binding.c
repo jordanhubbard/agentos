@@ -11,11 +11,17 @@
 #include <unistd.h>
 
 uint32_t pool_shader_probe(uint32_t lane, uint32_t *word) {
+  if (getenv("CM5_TEST_EXIT_ZERO"))
+    _exit(0);
   *word = lane + 2;
   return *word * 3 + 7;
 }
 
-uint32_t pool_transform(uint32_t word, uint32_t index) { return word + index; }
+uint32_t pool_transform(uint32_t word, uint32_t index) {
+  if (getenv("CM5_TEST_EXIT_ZERO"))
+    _exit(0);
+  return word + index;
+}
 
 static uint32_t shader[16384];
 static uint32_t bytes;
@@ -44,6 +50,18 @@ int main(int argc, char **argv) {
   bytes = fread(shader, 1, sizeof(shader), f);
   assert(bytes >= 20 && !(bytes % 4) && feof(f) && !ferror(f));
   assert(!fclose(f));
+  // Exit while preparing the probe, before Vulkan runs. For a CPU tile
+  // even the untouched input must not be accepted as a completed result.
+  assert(!setenv("CM5_TEST_EXIT_ZERO", "1", 1));
+  int admitted = worker_ready(POOL_SOFTWARE, shader, bytes);
+  const uint32_t request[HEADER_WORDS] = {[MAP] = 1, [LENGTH] = 4};
+  struct child early = start_tile(request, CPU_ONLY, NULL, POOL_SOFTWARE, NULL, 0);
+  int completed = collect_tile(early, 0);
+  fprintf(stderr, "premature exit admitted %d tile status %d\n", admitted,
+          completed);
+  assert(!munmap(early.page, sizeof(*early.page)));
+  assert(!admitted && completed == 1);
+  assert(!unsetenv("CM5_TEST_EXIT_ZERO"));
   assert(!unsetenv("CM5_SUPERVISOR_FAULT"));
   tile("unprobed", REFUSED);
   assert(worker_ready(POOL_SOFTWARE, shader, bytes));

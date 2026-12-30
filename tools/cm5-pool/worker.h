@@ -14,6 +14,10 @@ enum {
   CLAIM_FD = 4
 };
 enum { MAP, OFFSET, LENGTH, ATTEMPT, HEADER_WORDS };
+static inline int tile_range_valid(uint32_t offset, uint32_t n) {
+  return n >= POOL_CORES && n <= POOL_MAX_CHUNK &&
+         offset <= POOL_NODES * POOL_MAX_CHUNK - n;
+}
 // Completion word after the header. Only zero carries result words.
 // 1 is a rejected computation. 129..255 encode signals. A clean exit
 // first observed after expiry is distinct from death by signal.
@@ -31,12 +35,19 @@ struct work_page {
   uint32_t header[HEADER_WORDS];
   uint32_t stage, mode, shader_bytes, probe;
   struct pool_device device;
+  // Fresh zero-filled memfd per launch. Only compute_tile publishes this
+  // after all callbacks, dispatches and probe checks return successfully.
+  uint32_t completed;
   uint32_t shader[16384];
   uint32_t data[POOL_MAX_CHUNK];
 };
+_Static_assert(__atomic_always_lock_free(sizeof(uint32_t), 0),
+               "work page completion must be process shared");
 int compute_tile(void);
 // One trusted supervisor per job. Hardware readiness takes an exclusive
 // claim in this Linux network namespace until the last holder exits.
+// Only the acquiring supervisor may reuse it. A fork inherits a reference
+// but cannot probe or launch hardware work using that reference.
 int worker_ready(enum pool_mode mode, const uint32_t *shader,
                  uint32_t shader_bytes);
 

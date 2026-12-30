@@ -1,0 +1,10 @@
+Linux 7.0.0-56-generic x86_64 GNU/Linux
+gcc (Ubuntu 15.2.0-16ubuntu1) 15.2.0
+OpenSSL 3.5.5 27 Jan 2026 (Library: OpenSSL 3.5.5 27 Jan 2026)
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+17cfcf0334e708c25caef7796414c9750a11617005f42b4ab09416a87cc0cf9f  tools/cm5-pool/network.c
+419e6fade47858cff94bd4f6fcceb10bc591e37af3731e69bab2bc7a4fe14a78  tools/cm5-pool/test_network.c
+24230c48949ccf86e053a7e7021a7e75686d894e8e07fc72324997f90bb8bf79  tools/cm5-pool/arm_init.c
+7835a1f64b2b137b586d36fa6c6c636d27d59f8923d8d2c70118cad0d67a8e73  mk/qualification.mk
+81db74608ff135999e06474e2da67e6cfdbc7d3779d645ad34e5152a682926da  tools/cm5-pool/arm_init.c

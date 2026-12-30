@@ -7,6 +7,9 @@ enum { MAX_WORDS = POOL_NODES * POOL_MAX_CHUNK };
 static uint32_t arena[2 * MAX_WORDS];
 
 int main(void) {
+  assert(!pool_ranges_valid(NULL, arena, 0));
+  assert(!pool_ranges_valid(arena, arena + 1, 7679));
+  assert(!pool_ranges_valid(arena + 1, arena, 7679));
   assert(!pool_buffers_valid(NULL, arena, 0));
   assert(!pool_buffers_valid(NULL, arena, 23));
   assert(!pool_buffers_valid(NULL, arena, MAX_WORDS + 1));
