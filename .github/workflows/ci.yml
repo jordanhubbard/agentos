@@ -1093,6 +1093,7 @@ jobs:
         timeout-minutes: 10
         run: |
           make qualification-cm5-six-replay qualification-cm5-probe-replay GUEST_OS=none
+          make qualification-cm5-six-replay GUEST_OS=none CM5_SIX_PROOF=docs/qualification/dec29/cm5-completion
           make qualification-cm5-fleet-replay qualification-cm5-fleet-cut-replay qualification-cm5-fleet-confirm-replay GUEST_OS=none
           make qualification-cm5-six-integrity-replay GUEST_OS=none
           make qualification-cm5-six-schedule-replay GUEST_OS=none

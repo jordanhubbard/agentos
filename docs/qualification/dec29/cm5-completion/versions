@@ -1,0 +1,16 @@
+Tue Dec 29 23:55:58 UTC 2026
+Linux 7.0.0-56-generic x86_64 unknown
+gcc (Ubuntu 15.2.0-16ubuntu1) 15.2.0
+HYDRA build details:
+    Version:                                 4.3.2
+SPIRV-Tools v2026.1 unknown hash, 2026-02-06T09:16:33+00:00
+8468db31369dbd0140b68783f1a7943e6158cadcf5314e949e6be31f42068e13  /usr/share/vulkan/icd.d/lvp_icd.json
+c2afd538d66fdd77377d03f1ed2ac76a34f1c116baecc9a8170d68f833121f57  /home/jkh/.cache/agentos/isos/ubuntu-26.04-desktop-arm64.iso
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+clang version 23.0.0git (https://github.com/llvm/llvm-project.git f6e4e71fcdbff98cb060f87695c75f00b43bf918)
+rustc 1.98.0 (88d9e12ae 2026-08-18)
+aarch64-linux-gnu-gcc-15 (Ubuntu 15.2.0-16ubuntu1) 15.2.0
+94e37ccd7694d894e0d21f3f7c2e964046c77ce1c9208e11aa62fc98eb621696  _build/guest-images/ubuntu-26.04-aarch64-Image
+a9248cc642afa357d2ef8dfdd73d4fec31afec513581685ce219141824eeaaa1  /home/jkh/.cache/agentos/microkit-sdk-2.3.1-agentos-e60776ac-cr2-four-board/board/qemu_virt_aarch64/release/elf/sel4.elf
+ ec86afdcd662b5976d11d4994acf1b11a2979882 vendor/microkit (ec86afd)
+ e60776acc31097ca063806c257f07a3ec05eacf8 vendor/sel4 (e60776a)

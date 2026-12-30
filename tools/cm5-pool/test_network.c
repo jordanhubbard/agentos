@@ -437,6 +437,13 @@ static void run(const char *name, int rejoin, int stale) {
     }
     goto passed;
   }
+  if (!strcmp(name, "empty-probe")) {
+    expect(launch("early", "worker-0", "0", name, shader), 2);
+    ASSERT(occurrences("early", "incomplete probe exited zero") == 1 &&
+           occurrences("early", "worker_ready") == 1 && !matches("joined "));
+    cleanup();
+    goto passed;
+  }
   if (!strcmp(name, "probe-tail")) {
     expect(launch("tail", "worker-0", "0", "probe-tail", shader), 2);
     ASSERT(occurrences("tail", "compute rejected !memcmp") == 1 &&
@@ -651,7 +658,7 @@ static void run(const char *name, int rejoin, int stale) {
         fault = late ? "late-tile" : "stop-tile";
       else if (stalled)
         fault = "split-hello";
-      else if (bad_map)
+      else if (bad_map || !strcmp(name, "empty-tile"))
         fault = name;
       else if (backpressure || resume_send)
         fault = "blocked-send";
@@ -665,6 +672,16 @@ static void run(const char *name, int rejoin, int stale) {
     if (!strcmp(name, "execution-clock") && i <= 2)
       fault = "stop-tile";
     workers[i] = launch(id + 7, id, id + 7, fault, shader);
+  }
+  if (!strcmp(name, "empty-tile")) {
+    expect(workers[1], 2);
+    expect(server, 2);
+    ASSERT(occurrences("1", "incomplete tile exited zero") == 1 &&
+           occurrences("1", "worker 1 retired after rejection map 1 offset 4") == 1 &&
+           matches("terminal rejection slot 1 map 1 offset 4 attempt 0") == 1 &&
+           !matches("\"map\":") && !matches("\"verified\":"));
+    cleanup();
+    goto passed;
   }
   if (overlong) {
     expect(server, 2);
@@ -1158,6 +1175,8 @@ int main(int argc, char **argv) {
   }
   if (argc == 5 && !strcmp(argv[4], "requests")) {
     bin = argv[1];
+    run("empty-probe", 0, 0);
+    run("empty-tile", 0, 0);
     run("requests", 0, 0);
     run("bad-header", 0, 0);
     run("request-tail", 0, 0);
@@ -1168,6 +1187,7 @@ int main(int argc, char **argv) {
   }
   if (argc == 5 && !strcmp(argv[4], "timeouts")) {
     bin = argv[1];
+    run("empty-probe", 0, 0);
     run("late", 0, 0);
     run("timeouts", 0, 0);
     return 0;

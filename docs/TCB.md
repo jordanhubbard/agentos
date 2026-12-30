@@ -3561,6 +3561,15 @@ Linux network namespace only. Workers may already have consumed start
 grants before the conflict. A losing coordinator cannot release the
 winner's claim by closing its own socket.
 
+The [hosted tile completion check](qualification/dec29/cm5-completion/)
+assumes a trusted executable, callbacks and driver libraries. A new local
+shared work page belongs to one child and its supervisor. The supervisor
+checks the range before staging input and requires both a timely zero
+exit and the child's final release store before accepting success.
+A compromised child could forge this store. Result verification and
+independent admission policy remain necessary. No new remote authority
+or native device mapping follows.
+
 The Linux [CM5 board reservation](qualification/dec29/cm5-claim-owner/)
 is separate from the job claim. The trusted single supervisor checks
 its process ID, socket cookie and latest local readiness before

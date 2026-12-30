@@ -123,6 +123,14 @@ late errors still fail the supervisor closed. See the
 [stopped-child tests](../../docs/qualification/dec26/cm5-watch/) and
 [late completion tests](../../docs/qualification/dec26/cm5-late/).
 
+A [local completion flag](../../docs/qualification/dec29/cm5-completion/)
+is required even when the process exits zero. Each fresh work page starts
+clear. The child publishes the flag after the last check. A timely zero
+exit without it fails readiness or returns status 1 without result data.
+This detects premature exits in trusted code. It cannot authenticate a
+child with write access to the page. Rebuild the supervisor and tile as
+one executable and refresh executable pins. The wire format is unchanged.
+
 The completion word is unsigned. Only zero carries data. A computation
 rejection is fatal. Both transports accept 129 through 255 for signals
 and 256 for late success. Update coordinators before workers and refresh
@@ -1113,6 +1121,11 @@ memory plus space for QEMU, parallel compilation and six independent
 build directories. All links are private Unix sockets. Keep the lab and
 build trees private. Each guest image contains an ephemeral worker key.
 A forced stop can leave key material in /tmp/cm5-arm.* and _build/cm5-*.
+
+The default read-only medium is `_build/guest-images/ubuntu-26.04-aarch64.iso`.
+For an existing cache use `CM5_ARM_MEDIA=/absolute/path/to/ubuntu-26.04-desktop-arm64.iso`.
+The fixture checks availability before building the boards. Verify the ISO
+identity separately. The six-disk profile supplies its own writable media.
 
 The seventh machine boots Linux directly as the test coordinator.
 Each worker boots its own seL4 system, net_pd, net_virt, VMM and
