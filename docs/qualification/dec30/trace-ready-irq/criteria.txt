@@ -1,0 +1,11 @@
+Follow-up to #789. Same base, stock restoration, 4 arms, 3 rounds
+A B D C / C D B A / D A C B. A active56 B active8 C irq56 D irq8.
+Every arm requires successful serial OPEN by root after TCB starts
+and before fault install wait. In IRQ arms bind only after that reply.
+Confirm binding and readiness with a distinct receipt. Require all
+12 to be refused as lab configurations and stock to pass. Require all
+protocol and lifetime checks from #789. Screen variants only if direct,
+batch and combined median loss below 5%, p99 growth below 10% and
+total lifetime no higher than same-round A in all three repetitions.
+No production promotion. No assertion that the first child waits for
+root without evidence. Test OPEN placement relative to parent work.

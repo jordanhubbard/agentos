@@ -10,6 +10,12 @@ mod campaign;
 
 const BOOTS: usize = 30;
 const CURSOR_IMAGE: &str = "705099fc02dd576b5b16532356bb91b696621f009bf952448386c2d1fd2c3b07";
+const READY_IRQ_IMAGES: [&str; 4] = [
+    "684e844d87e7746c612a0a0a498243e8b7b96fe2503437c11999a4065c2bf15b",
+    "5b5dbc79460415050597e5d8c456fc39b228579f7df5efad2755ff460a0e8d1f",
+    "f27508ef2d1bdb795e602a4446e019fd965548edf8213dcb975bf44c61f8550f",
+    "fa299157cd40d47b7c89b0323fb207af754337f2e4b413b44b47c81d0dbf3332",
+];
 const FROZEN_IMAGES: [&str; 4] = [
     "305fc2ac47b9f21b80b23b6097d99e95a9270f86eee8c81f38c23c338e2ea6c8",
     "75a3414caab978a1875381e7ac526459fae0261e5af04bf088b670788316ed97",
@@ -114,6 +120,7 @@ fn verified_serial(log: &str) -> Result<&str> {
     ensure!(
         !FROZEN_IMAGES.iter().any(|image| log.contains(image))
             && !WORD_TURN_IMAGES.iter().any(|image| log.contains(image))
+            && !READY_IRQ_IMAGES.iter().any(|image| log.contains(image))
             && !IRQ_EIGHT_IMAGES.iter().any(|image| log.contains(image))
             && !CARRY_IMAGES.iter().any(|image| log.contains(image))
             && !TURN_IMAGES.iter().any(|image| log.contains(image))
