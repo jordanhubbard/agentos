@@ -2675,5 +2675,9 @@ mod trace_placement;
 mod host_wait;
 
 #[cfg(test)]
+#[path = "trace_interval_wait.rs"]
+mod interval_wait;
+
+#[cfg(test)]
 #[path = "trace_joint.rs"]
 mod joint;
