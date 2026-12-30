@@ -1001,6 +1001,16 @@ configuration the application calls `pool_map` six times on arrays of
 this fixed CPU workload only. Its 96 successful tile invocations execute
 sequentially. See [authority and fault evidence](../../docs/qualification/dec26/cm5-native/).
 
+The standalone backend stages the 16 verified tiles in 30,716 bytes
+of private parent memory. On a bad final tile the parent stops with the
+previous map intact. The final copy assumes exclusive caller access.
+Run `make -j4 GUEST_OS=none qualification-cm5-tile-reply QEMU_TEST_TIMEOUT=300`
+for the [overlap, corruption and control runs](../../docs/qualification/dec29/cm5-native-publication/).
+Run `make -j4 GUEST_OS=none qualification-cm5-native-staging QEMU_TEST_TIMEOUT=300`
+to check terminal child read and write faults against the parent ELF.
+Run `make -j4 GUEST_OS=none qualification-cm5-native-services QEMU_TEST_TIMEOUT=300`
+for service invocation denials and a damaged child receipt.
+
 ## Six native seL4 boards
 
 The Ethernet gateway checks the TLS caller and the worker's original

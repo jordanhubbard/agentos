@@ -1822,6 +1822,7 @@ $(BUILD_DIR)/child_spawn_payload.o: $(BUILD_DIR)/child_spawn_payload.bin
 		child_spawn_payload.bin child_spawn_payload.o
 
 $(BUILD_DIR)/child_spawn_parent.o: $(REPO_ROOT)/tests/child-spawn/parent_pd.c \
+    $(REPO_ROOT)/tools/cm5-pool/map_ranges.h \
     $(addprefix $(REPO_ROOT)/tests/child-spawn/,native_tile.h tile_link.h tile_net.h) \
     include/contracts/compute_link.h include/contracts/compute_tile.h $(GUEST_CONFIG_STAMP)
 	@mkdir -p $(BUILD_DIR)

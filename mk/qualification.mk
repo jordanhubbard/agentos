@@ -2491,10 +2491,15 @@ qualification-cm5-tile-retry qualification-cm5-tile-timeout qualification-cm5-ti
 	timeout -k 15 520 $(MAKE) test-cm5-native-pool CM5_LAB="$$out" CM5_AUTH=1 CM5_ETHERNET=1 \
 		CM5_NATIVE_BOARD="$$out/control" CM5_CHILD_BOARD="$$out/fault" cm5_native_modes="normal $(cm5_fault_case)"
 
-qualification-cm5-tile-reply: test-cm5-link-ranges
+qualification-cm5-tile-reply: test-cm5-link-ranges test-cm5-buffer-ranges
 	@$(cm5_private_tree); \
-	for mode in padding value control; do \
-		patch="docs/qualification/dec28/cm5-tile-reply/$$mode.patch"; \
+	probes=docs/qualification/dec29/cm5-native-publication; \
+	for mode in overlap value padding last control; do \
+		case $$mode in \
+			overlap|last) patch="$$probes/$$mode.patch";; \
+			*) patch="docs/qualification/dec28/cm5-tile-reply/$$mode.patch";; \
+		esac; \
+		case $$mode in value|padding|last) git apply "$$probes/observer.patch";; esac; \
 		if test "$$mode" != control; then git apply "$$patch"; fi; \
 		log="$$out/$$mode.log"; serial="$$out/$$mode.serial"; rc=0; \
 		timeout -k 15 600 $(MAKE) GUEST_OS=none qualification-cm5-native >"$$log" 2>&1 || rc=$$?; \
@@ -2503,14 +2508,88 @@ qualification-cm5-tile-reply: test-cm5-link-ranges
 		sha256sum _build/qemu_virt_aarch64/agentos.img >"$$out/$$mode.sha256"; \
 		if test "$$mode" = control; then \
 			test "$$rc" = 0; grep -Fxq '[child-spawn-parent] native 4 denied 96 tiles verified' "$$serial"; \
+			test "$$(grep -c 'native-stencil ' "$$serial")" = 6; \
 		else \
-			test "$$rc" = 2; grep -Fq 'peer 020 status ok' "$$serial"; \
-			test "$$(grep -Fxc '[child-spawn-parent] FAIL tile payload' "$$serial")" = 1; \
-			! grep -Eq 'native-stencil |native 4 denied|peer 021 ' "$$serial" || exit 1; \
-			grep -Fq 'FAIL [board=qemu_virt_aarch64]: [child-spawn-parent] FAIL tile payload' "$$log"; \
+			test "$$rc" = 2; steps=0; \
+			if test "$$mode" = overlap; then \
+				error='native map shape'; grep -Fq 'peer 004 status ok' "$$serial"; \
+				! grep -Fq 'peer 005 ' "$$serial" || exit 1; \
+			else \
+				error='tile payload'; \
+				if test "$$mode" = last; then steps=5; grep -Fq 'peer 100 status ok' "$$serial"; \
+				else grep -Fq 'peer 020 status ok' "$$serial"; ! grep -Fq 'peer 021 ' "$$serial" || exit 1; fi; \
+				test "$$(grep -Fxc '[child-spawn-parent] native output intact after teardown' "$$serial")" = 1; \
+				git apply -R "$$probes/observer.patch"; \
+			fi; \
+			test "$$(grep -c 'native-stencil ' "$$serial")" = "$$steps"; \
+			test "$$(grep -Fxc "[child-spawn-parent] FAIL $$error" "$$serial")" = 1; \
+			! grep -Fq 'native 4 denied' "$$serial" || exit 1; \
+			grep -Fq "FAIL [board=qemu_virt_aarch64]: [child-spawn-parent] FAIL $$error" "$$log"; \
 			git apply -R "$$patch"; \
 		fi; \
 		printf '{"case":"%s","make_rc":%s,"passed":true}\n' "$$mode" "$$rc" >>"$$out/results.jsonl"; \
+	done; \
+	test "$$(cut -d' ' -f1 "$$out"/*.sha256 | sort -u | wc -l)" = 5; cat "$$out/results.jsonl"
+
+.PHONY: qualification-cm5-native-services
+qualification-cm5-native-services:
+	@$(cm5_private_tree); \
+	git apply docs/qualification/dec29/cm5-native-publication/services.patch; \
+	for mode in services damaged; do \
+		if test "$$mode" = damaged; then \
+			sed -i '/if (generation) compute(generation);/a\    if (generation == 5) resp[7] ^= 1u;' tests/child-spawn/child_pd.c; \
+		fi; \
+		log="$$out/$$mode.log"; serial="$$out/$$mode.serial"; rc=0; \
+		timeout -k 15 600 $(MAKE) GUEST_OS=none qualification-cm5-native >"$$log" 2>&1 || rc=$$?; \
+		echo "$$rc" >"$$out/$$mode.rc"; \
+		cp "$$(sed -n 's/^.*QEMU stderr: \(.*\)\.qemu\.stderr$$/\1.log/p' "$$log")" "$$serial"; \
+		sha256sum _build/qemu_virt_aarch64/agentos.img >"$$out/$$mode.sha256"; \
+		llvm-objdump -d _build/qemu_virt_aarch64/child_spawn_child.elf >"$$out/$$mode.asm"; \
+		if test "$$mode" = services; then \
+			test "$$rc" = 0; grep -Fxq '[child-spawn-parent] native 4 denied 96 tiles verified' "$$serial"; \
+			test "$$(grep -Fxc '[child-spawn-parent] 300 service invocations denied' "$$serial")" = 1; \
+		else \
+			test "$$rc" = 2; grep -Fq 'peer 005 status ok' "$$serial"; \
+			grep -Fxq '[child-spawn-parent] FAIL service receipt' "$$serial"; \
+			! grep -Eq '300 service invocations|native-stencil |peer 006 ' "$$serial" || exit 1; \
+		fi; \
+		printf '{"case":"%s","make_rc":%s,"passed":true}\n' "$$mode" "$$rc" >>"$$out/results.jsonl"; \
+	done; \
+	! cmp -s "$$out/services.sha256" "$$out/damaged.sha256" || exit 1; cat "$$out/results.jsonl"
+
+.PHONY: qualification-cm5-native-staging
+qualification-cm5-native-staging:
+	@$(cm5_private_tree); \
+	board=_build/qemu_virt_aarch64; child=tests/child-spawn/child_pd.c; root=kernel/agentos-root-task/src/main.c; \
+	cp "$$child" "$$work/orig-child"; cp "$$root" "$$work/orig-root"; \
+	for mode in control read write; do \
+		if test "$$mode" != control; then \
+			if test "$$mode" = read; then address=$$base; wr=0; op="(void)*(volatile uint32_t *)$$address;"; \
+			else address=$$(printf '0x%x' $$((base + 30716 - 4))); wr=1; op="*(volatile uint32_t *)$$address = 1u;"; fi; \
+			marker="[rt] native staging $$mode $$address fault verified"; \
+			sed -e "/seL4_Word withheld = .*AOS_CHILD_SPAWN_WITHHELD_VA;/c\\    $$op" \
+				-e '/(void)withheld;/d' "$$work/orig-child" >"$$child"; \
+			sed "/^#define ROOT_PROBE_ADDRESS AOS_CHILD_SPAWN_WITHHELD_VA$$/,/^#define ROOT_PROBE_MESSAGE /c\\#define ROOT_PROBE_ADDRESS $$address\\n#define ROOT_PROBE_WRITE $$wr\\n#define ROOT_PROBE_MESSAGE \"$$marker\\\\n\" AOS_CHILD_SPAWN_MARKER_ROOT_FAULT_VERIFIED" \
+				"$$work/orig-root" >"$$root"; \
+			git diff -- "$$root" "$$child" >"$$out/$$mode.patch"; \
+		fi; \
+		log="$$out/$$mode.log"; serial="$$out/$$mode.serial"; rc=0; \
+		timeout -k 15 600 $(MAKE) GUEST_OS=none qualification-cm5-native >"$$log" 2>&1 || rc=$$?; \
+		echo "$$rc" >"$$out/$$mode.rc"; \
+		cp "$$(sed -n 's/^.*QEMU stderr: \(.*\)\.qemu\.stderr$$/\1.log/p' "$$log")" "$$serial"; \
+		sha256sum "$$board/agentos.img" >"$$out/$$mode.sha256"; \
+		nm -S "$$board/child_spawn_parent.elf" | grep -E ' b pool_map\.staged$$' >"$$out/$$mode.symbol"; \
+		llvm-objdump -d "$$board/child_spawn_child.elf" >"$$out/$$mode.asm"; \
+		test "$$rc" = 0; grep -Fxq '[child-spawn-parent] native 4 denied 96 tiles verified' "$$serial"; \
+		if test "$$mode" = control; then \
+			test "$$(wc -l <"$$out/$$mode.symbol")" = 1; read addr size rest <"$$out/$$mode.symbol"; \
+			test "$$((0x$$size))" = 30716; base=$$(printf '0x%x' "0x$$addr"); \
+			! grep -Fq 'native staging' "$$serial" || exit 1; \
+		else \
+			cmp "$$out/control.symbol" "$$out/$$mode.symbol"; \
+			test "$$(grep -Fxc "$$marker" "$$serial")" = 1; \
+		fi; \
+		printf '{"case":"%s","passed":true}\n' "$$mode" >>"$$out/results.jsonl"; \
 	done; \
 	test "$$(cut -d' ' -f1 "$$out"/*.sha256 | sort -u | wc -l)" = 3; cat "$$out/results.jsonl"
 

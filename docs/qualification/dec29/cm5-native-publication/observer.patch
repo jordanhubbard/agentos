@@ -1,0 +1,37 @@
+diff --git a/tests/child-spawn/parent_pd.c b/tests/child-spawn/parent_pd.c
+index a0bd573bd..170d8f475 100644
+--- a/tests/child-spawn/parent_pd.c
++++ b/tests/child-spawn/parent_pd.c
+@@ -1350,6 +1350,13 @@ teardown:
+             serial_log_putc(&log_channel, '\n');
+         }
+         if (generation > AOS_TILE_PROBES) return;
++#endif
++#ifndef AGENTOS_TILE_LINK
++        if (tile.failure && (generation == 20 || generation == 100)) {
++            extern int native_output_intact(void);
++            if (!native_output_intact()) fail("[child-spawn-parent] FAIL partial native map\n");
++            serial_log_puts(&log_channel, "[child-spawn-parent] native output intact after teardown\n");
++        }
+ #endif
+         if (tile.failure) fail(tile.failure);
+ #else
+diff --git a/tools/cm5-pool/stencil.c b/tools/cm5-pool/stencil.c
+index 8495828df..27182e3e5 100644
+--- a/tools/cm5-pool/stencil.c
++++ b/tools/cm5-pool/stencil.c
+@@ -75,6 +75,14 @@ int pool_verify(enum pool_stage stage, const uint32_t *input, uint32_t offset,
+ }
+ #endif
+
++#ifdef AOS_STENCIL_PARENT
++int native_output_intact(void) {
++  for (unsigned i = 0; i < N; ++i)
++    if (values[i] != reference[i]) return 0;
++  return 1;
++}
++#endif
++
+ int pool_main(void) {
+   for (unsigned i = 0; i < N; i++)
+     reference[i] = values[i] = (i * 73u + i / 11u) % 251;
