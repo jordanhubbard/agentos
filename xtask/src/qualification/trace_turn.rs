@@ -9,6 +9,16 @@ type Row = [u64; 4];
 // Only inspect the documented refusal. Never convert a failed launcher
 // verdict into a qualifying capture, even if every timing row is present.
 fn irq_sample(raw: &str, mode: &str) -> Result<(Value, TimingKey, Vec<Row>)> {
+    refused_schedule(raw, mode, true, false)
+}
+
+fn refused_schedule(
+    raw: &str,
+    mode: &str,
+    irq: bool,
+    reduced: bool,
+) -> Result<(Value, TimingKey, Vec<Row>)> {
+    ensure!(irq || reduced);
     use crate::cmd_test::qualification::trace_series::boot_sections;
     use crate::cmd_test::{
         check_pressure_order, BATCH_COMPLETE, SERIAL_COMPLETE, SERIAL_LOSS, SERIAL_RECOVERED,
@@ -22,12 +32,19 @@ fn irq_sample(raw: &str, mode: &str) -> Result<(Value, TimingKey, Vec<Row>)> {
     ensure!(serial
         .lines()
         .filter(|line| line.contains("[rt] lab "))
-        .eq([IRQ]));
-    let binding = format!("{IRQ}\n{TRACE_REFILLS}\n{TRACE_BOUND}\n");
+        .eq(irq.then_some(IRQ)));
+    let profile = if reduced { "refill8" } else { "stock" };
+    let marker = refill_pilot(profile).unwrap_or(TRACE_REFILLS);
+    let prefix = if irq {
+        format!("{IRQ}\n")
+    } else {
+        String::new()
+    };
+    let binding = format!("{prefix}{marker}\n{TRACE_BOUND}\n");
     ensure!(serial.contains(&binding) && verify_trace_refills(serial).is_err());
     // Check the original reservation evidence separately from the exact
     // additional notification binding rejected by ordinary qualification.
-    check_pilot_schedule(&serial.replacen(&format!("{IRQ}\n"), "", 1), "stock")?;
+    check_pilot_schedule(&serial.replacen(&format!("{IRQ}\n"), "", 1), profile)?;
     check_pressure_order(serial)?;
     verify_idle_slot(serial, true)?;
     verify_status_receipt(serial)?;
@@ -43,11 +60,12 @@ fn irq_sample(raw: &str, mode: &str) -> Result<(Value, TimingKey, Vec<Row>)> {
         );
     }
     let (row, key) = segment_costs(serial, Profile::Paired)?;
-    let report = format!("[xtask:test] peer timing {}", row["publication"]);
-    ensure!(raw
-        .lines()
-        .filter(|line| line.starts_with("[xtask:test] peer timing "))
-        .eq([report.as_str()]));
+    ensure!(
+        crate::cmd_test::qualification::trace_series::summaries_match(
+            raw,
+            &json!({"direct":row["publication"]})
+        )
+    );
     let rows = phases(serial, mode, &key)?;
     Ok((row, key, rows))
 }
@@ -649,4 +667,105 @@ fn writer_series(
         .all(|i| totals[format!("trial{i}").as_str()] <= totals[format!("control{i}").as_str()]);
     println!("WRITER {writer} costs={costs_pass} lifetime={lifetime}");
     Ok(costs_pass && lifetime)
+}
+
+#[test]
+#[ignore = "requires make qualification-trace-irq-eight-replay"]
+fn irq_eight() -> Result<()> {
+    use crate::cmd_test::qualification::trace_series::{
+        boot_sections, verified_serial, CARRY_IMAGES, IRQ_EIGHT_IMAGES,
+    };
+    let root = PathBuf::from(std::env::var("SCHED_WORK")?);
+    let loader = "45f6a3938286ca7ce0ecc119789acaf3aa05ce868faf5a344f5ba15d272f690e";
+    let stock = "dcc9bbde24811781970ea071217900c43b4e16d253f48d025c632f8039f57adf";
+    let mut seen = BTreeSet::new();
+    let mut lifetimes = BTreeSet::new();
+    let mut eligible = [true; 4];
+    for round in 1..=3 {
+        let mut control = None;
+        for (index, (arm, image)) in ["active56", "active8", "irq56", "irq8"]
+            .into_iter()
+            .zip(std::iter::once(CARRY_IMAGES[0]).chain(IRQ_EIGHT_IMAGES))
+            .enumerate()
+        {
+            let name = format!("{arm}-{round}");
+            let refused = index != 0;
+            ensure!(
+                fs::read_to_string(root.join(format!("{name}.rc")))?
+                    == if refused { "2\n" } else { "0\n" }
+            );
+            let raw = read_transcript(&root.join(format!("{name}.gz")))?;
+            ensure!(
+                trace_image::parse(&raw)
+                    .context("missing image")?
+                    .matches_pilot(loader, image),
+                "{name} image"
+            );
+            let (serial, verdict) = boot_sections(&raw)?;
+            let (cost, key, rows) = if refused {
+                let irq = arm.starts_with("irq");
+                ensure!(refused_schedule(
+                    &format!("{raw}\n[xtask:test] batch timing invalid"),
+                    "direct",
+                    irq,
+                    arm.ends_with('8')
+                )
+                .is_err());
+                let reduced = arm.ends_with('8');
+                ensure!(refused_schedule(&raw, "direct", !irq, reduced).is_err());
+                ensure!(refused_schedule(&raw, "direct", irq, !reduced).is_err());
+                ensure!(refused_schedule(
+                    &raw.replace(verdict, "FAIL [board=qemu_virt_aarch64]: other"),
+                    "direct",
+                    irq,
+                    reduced
+                )
+                .is_err());
+                refused_schedule(&raw, "direct", irq, reduced).with_context(|| name.clone())?
+            } else {
+                ensure!(verdict.starts_with("PASS [board=qemu_virt_aarch64]:"));
+                check_pilot_schedule(serial, "stock")?;
+                verify_idle_slot(serial, true)?;
+                verify_status_receipt(serial)?;
+                let (cost, key) = tests::replay_diagnostic(&raw, serial)?;
+                let rows = phases(serial, "direct", &key)?;
+                (cost, key, rows)
+            };
+            ensure!(phases(
+                &serial.replace("turn-ticks 50 ", "turn-ticks 49 "),
+                "direct",
+                &key
+            )
+            .is_err());
+            remember_capture(&mut seen, key, serial)?;
+            let (total, _, times) = summarize(&rows);
+            ensure!(lifetimes.insert(rows));
+            let lifetime_ok = total <= *control.get_or_insert(total);
+            let costs_ok = ["publication", "batch", "combined"]
+                .iter()
+                .all(|k| cost[*k]["within_cost_target"] == true);
+            eligible[index] &= costs_ok && lifetime_ok;
+            println!(
+                "FACTOR {}",
+                json!({"name":name,"refused":refused,"cost":cost,"times":times,"ticks":total,"costs_ok":costs_ok,"lifetime_ok":lifetime_ok})
+            );
+        }
+    }
+    ensure!(fs::read_to_string(root.join("stock.rc"))? == "0\n");
+    let raw = read_transcript(&root.join("stock.gz"))?;
+    ensure!(trace_image::parse(&raw)
+        .context("missing stock")?
+        .matches_pilot(loader, stock));
+    let (_, key) = measurements(&raw, Profile::Paired)?;
+    remember_capture(&mut seen, key, verified_serial(&raw)?)?;
+    for lab in IRQ_EIGHT_IMAGES {
+        ensure!(verified_serial(&raw.replace(stock, lab)).is_err());
+    }
+    if std::env::var_os("TRACE_IRQ_EIGHT_SCREEN").is_some() {
+        ensure!(
+            eligible[1..].contains(&true),
+            "no variant meets all paired cost and lifetime limits across three rounds"
+        );
+    }
+    Ok(())
 }
