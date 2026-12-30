@@ -151,7 +151,7 @@ pub(super) fn read_boot_log(dir: &Path, name: &str, status: u32) -> Result<Strin
     read_transcript(&dir.join(format!("{name}.log.gz")))
 }
 
-fn read_transcript(path: &Path) -> Result<String> {
+pub(super) fn read_transcript(path: &Path) -> Result<String> {
     use std::io::{BufRead, BufReader};
     // Each receipt is one compressed transcript. The read adapter can
     // consume bytes beyond its member, hiding appended failure records.

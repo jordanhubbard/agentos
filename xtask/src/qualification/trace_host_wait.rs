@@ -165,20 +165,7 @@ fn replay_host_wait() -> Result<()> {
                     .context("no thread")?,
             );
             ensure!(wait_ns(&repeat, mask).is_err());
-            ensure!(trace_image::parse(&raw)
-                .context("missing trace images")?
-                .matches_pilot(
-                    "3fa839c41ad70d118699033856fc48d722c683288e492c475e5459b0e8d7be0b",
-                    "659b03f73528e8df39b0002f99343643f7e26682f4fa60819ac9300818a64b87"
-                ));
-            let serial = framed_serial(&raw)?;
-            live_trace_schedule(serial)?;
-            check_child_authority(serial, false)?;
-            check_fixed_pressure(serial, true)?;
-            crate::cmd_test::verify_idle_slot(serial, true)?;
-            verify_status_receipt(serial)?;
-            let (costs, key) = tests::replay_diagnostic(&raw, serial)?;
-            campaign::classify(&key, &costs)?;
+            let (serial, costs, key) = stock_diagnostic(&raw)?;
             let bounds = minimum(&key, ns, &costs)?;
             remember_capture(&mut seen, key, serial)?;
             println!("WAIT {id} {bounds}");
@@ -186,4 +173,22 @@ fn replay_host_wait() -> Result<()> {
         }
     }
     Ok(())
+}
+
+pub(super) fn stock_diagnostic(raw: &str) -> Result<(&str, Value, TimingKey)> {
+    ensure!(trace_image::parse(raw)
+        .context("missing trace images")?
+        .matches_pilot(
+            "3fa839c41ad70d118699033856fc48d722c683288e492c475e5459b0e8d7be0b",
+            "659b03f73528e8df39b0002f99343643f7e26682f4fa60819ac9300818a64b87"
+        ));
+    let serial = framed_serial(raw)?;
+    live_trace_schedule(serial)?;
+    check_child_authority(serial, false)?;
+    check_fixed_pressure(serial, true)?;
+    crate::cmd_test::verify_idle_slot(serial, true)?;
+    verify_status_receipt(serial)?;
+    let (costs, key) = tests::replay_diagnostic(raw, serial)?;
+    campaign::classify(&key, &costs)?;
+    Ok((serial, costs, key))
 }
