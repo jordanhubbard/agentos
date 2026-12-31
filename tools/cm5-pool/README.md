@@ -674,6 +674,19 @@ invalidates hardware dispatch even for CPU-only tiles. If the socket
 is lost, stop the affected supervisor and its descendants before
 starting a new worker. A fresh successful hardware probe is required.
 
+A [completion check](../../docs/qualification/dec31/cm5-collect/)
+also verifies the hardware socket at reap, including for readiness.
+Drain or discard all hardware and compute tiles before probing again.
+Each readiness attempt supersedes their private launch generation,
+even when an identical probe succeeds or the new request is invalid.
+An old completed tile then returns status 1. Discard its output.
+Do not interpret rejection as cancellation of work already submitted.
+Software CPU-only tiles need no prior probe. The supervisor must
+serialize calls to the launcher and protect its descriptor table.
+Rebuild all consumers of worker.h together and refresh executable pins.
+Use test-cm5-affinity on a Linux host with at least four allowed CPUs
+and GNU ld wrapping support. Use test-cm5-probe-binding for llvmpipe.
+
 The launcher arms [parent-death cleanup](../../docs/qualification/dec26/cm5-supervisor/)
 before executing a tile. Use ordinary executables without set-ID bits or
 file capabilities. If a child stalls before arming, its inherited claim
