@@ -1,0 +1,13 @@
+#492. Private test only. Complete the requester x serial 2x2 comparison
+at 2/50 or 4/100 ms and collector fixed 2/50 ms. All active scheduling
+contexts, same role priorities, 56 extra refills, flags 0, each 4%.
+Paired workload, authority checks, loss semantics, 1 s deadline and
+same guest clock. Order by round, no retries or discarded launches.
+serialonly deep stock tandem
+deep tandem serialonly stock
+tandem stock deep serialonly
+Then serialonly RX pressure, then stock paired restoration.
+Require all protocol checks, restoration and all three serialonly boots
+passing direct, batch and combined median loss <5% and p99 increase
+<10% before considering 30 pairs. No production change. Compare
+guest IPC delay >=25ms, median and rank 99, no causal inference.
