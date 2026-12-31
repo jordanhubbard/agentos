@@ -5,6 +5,8 @@
 mod inputs;
 #[path = "management/installed_arm.rs"]
 mod installed_arm;
+#[path = "management/installed_pair.rs"]
+mod installed_pair;
 #[path = "management/reboot.rs"]
 mod reboot;
 #[path = "management/uart.rs"]
@@ -313,6 +315,18 @@ fn run_stage(
     other: &str,
     media: Media,
 ) -> Result<()> {
+    run_with_ready(repo, out, dir, stage, other, media, |_, _| Ok(()))
+}
+
+fn run_with_ready(
+    repo: &Path,
+    out: &Path,
+    dir: &Path,
+    stage: &str,
+    other: &str,
+    media: Media,
+    ready: impl FnOnce(&Client, &mut Vm) -> Result<()>,
+) -> Result<()> {
     let arm_installer = stage == "arm-installer";
     let virt_install = media != Media::Standard;
     ensure!(!virt_install || arm_installer);
@@ -583,6 +597,7 @@ fn run_stage(
         );
         if serial.contains(marker) {
             ensure!(target.0.try_wait()?.is_none(), "offline observation");
+            ready(&client, &mut target)?;
             if arm {
                 ensure!(serial.contains("AOS payload matched"), "wrong ARM boot");
                 exercise_arm(&client, out)?;

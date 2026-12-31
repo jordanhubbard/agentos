@@ -146,7 +146,7 @@ fn refuse_pi_tag(repo: &Path, out: &Path, parent: &Path, writer_hash: &str) -> R
     Ok(())
 }
 
-fn verify(held: &File, path: &Path, pin: &str) -> Result<()> {
+pub(super) fn verify(held: &File, path: &Path, pin: &str) -> Result<()> {
     let a = held.metadata()?;
     let b = fs::symlink_metadata(path)?;
     ensure!(
@@ -156,12 +156,7 @@ fn verify(held: &File, path: &Path, pin: &str) -> Result<()> {
     check(path, pin)
 }
 
-pub(super) fn qualify(out: &Path) -> Result<()> {
-    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
-    let scratch = tempfile::Builder::new()
-        .prefix("aos-arm-install-")
-        .tempdir_in("/var/tmp")?;
-    let dir = scratch.path();
+pub(super) fn install(repo: &Path, out: &Path, dir: &Path) -> Result<(File, &'static str, String)> {
     prepare_inputs(dir)?;
     let pin = include_str!("../../../boards/qemu-aarch64/admission.sha256")
         .lines()
@@ -185,6 +180,17 @@ pub(super) fn qualify(out: &Path) -> Result<()> {
     )?;
     verify(&held, &disk, pin)?;
     fs::remove_file(dir.join("writer.img"))?;
+    Ok((held, pin, writer_hash))
+}
+
+pub(super) fn qualify(out: &Path) -> Result<()> {
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+    let scratch = tempfile::Builder::new()
+        .prefix("aos-arm-install-")
+        .tempdir_in("/var/tmp")?;
+    let dir = scratch.path();
+    let (held, pin, writer_hash) = install(repo, out, dir)?;
+    let disk = dir.join("port.raw");
     run_stage(
         repo,
         out,

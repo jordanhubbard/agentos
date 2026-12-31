@@ -238,11 +238,15 @@ pub(super) fn exercise(
 // cannot establish that an SSH session or the recorded processes lived.
 #[test]
 fn replay() -> Result<()> {
-    use std::io::Read;
-    use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
     let evidence =
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/dec31/managed-reboot");
-    for profile in ["pc99", "arm", "installed"] {
+    replay_profiles(&evidence, &["pc99", "arm", "installed"])
+}
+
+pub(super) fn replay_profiles(evidence: &Path, profiles: &[&str]) -> Result<()> {
+    use std::io::Read;
+    use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+    for profile in profiles {
         let case = evidence.join(profile);
         let expected: serde_json::Value =
             serde_json::from_slice(&fs::read(case.join("audit.json"))?)?;

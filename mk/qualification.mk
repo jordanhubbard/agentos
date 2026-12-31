@@ -502,7 +502,7 @@ test-management-reboot:
 
 qualification-management qualification-arm-installed: test-management-reboot
 qualification-management: test-management-uart test-management-node
-	timeout -k 10 650 cargo test --offline -p xtask --test management -- --ignored --nocapture --skip arm_same_disk
+	timeout -k 10 650 cargo test --offline -p xtask --test management -- --ignored --nocapture --skip arm_same_disk --skip installed_pair::concurrent
 .PHONY: management-uart test-management-uart
 management-uart:
 	@cargo run --locked --offline -q -p xtask --bin agentos-uart
@@ -4640,3 +4640,12 @@ qualification-arm-installed: test-management-uart test-management-node
 .PHONY: qualification-management-reboot-replay
 qualification-management-reboot-replay:
 	/usr/bin/timeout -k 5 90 cargo test --locked --offline -p xtask --test management reboot::replay -- --exact --nocapture
+
+.PHONY: qualification-installed-pair
+qualification-installed-pair: test-management-uart test-management-node
+	cargo test --locked --offline -p xtask --test management -- --exact installed_arm::disk_identity
+	INSTALLED_PAIR_RESULT="$${MGMT_RESULT:?set MGMT_RESULT}" timeout -k 10 900 cargo test --locked --offline -p xtask --test management -- --ignored --exact installed_pair::concurrent --nocapture
+
+.PHONY: qualification-installed-pair-replay
+qualification-installed-pair-replay:
+	timeout -k 5 90 cargo test --locked --offline -p xtask --test management installed_pair::replay -- --exact --nocapture
