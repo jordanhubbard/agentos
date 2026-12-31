@@ -1934,6 +1934,22 @@ endif
 endif
 endif
 CM5_X86_KERNEL ?= _build/guest-images/vmlinuz-7.0.0-14-generic
+# KVM is an explicit alternative for the x86 Linux lab nodes only.
+# No accelerator fallback or nested hardware virtualization.
+CM5_X86_ACCEL ?= tcg
+ifneq ($(CM5_X86_ACCEL),tcg)
+ifneq ($(CM5_X86_ACCEL),kvm)
+$(error CM5_X86_ACCEL must be tcg or kvm)
+endif
+ifneq ($(CM5_X86_TCG)/$(CM5_BOOT_WATCH)/$(CM5_X86_TICKS),stock/0/stock)
+$(error KVM requires default TCG options, no boot watcher and stock ticks)
+endif
+ifeq ($(CM5_DIRECT_MIXED),)
+ifneq ($(filter build-cm5-arm test-cm5-arm,$(MAKECMDGOALS)),)
+$(error KVM requires a direct mixed Linux deployment)
+endif
+endif
+endif
 CM5_X86_LIB ?= /usr/lib/x86_64-linux-gnu
 CM5_GUEST_LIBS = libc.so.6 libssl.so.3 libcrypto.so.3 libvulkan.so.1 libgomp.so.1 libgcc_s.so.1 libz.so.1 libzstd.so.1
 CM5_ARM_FLAGS = -std=c11 -O2 -Wall -Wextra -Werror $(if $(CM5_ARM_LOSS),-DCM5_POOL_TEST -DCM5_ARM_LOSS)
@@ -2149,7 +2165,51 @@ test-cm5-ticks:
 	sed '/Unknown kernel command line parameters/s/cm5_epoch=/nohz=off cm5_epoch=/' saved >1.log; expect 1 periodic "$$epoch"; \
 	echo 'PASS: mixed Linux tick profiles, launch epochs, boot IDs and spliced consoles'
 
-.PHONY: test-cm5-boot-span test-cm5-boot-watch
+.PHONY: test-cm5-kvm
+test-host: test-cm5-kvm
+# Replay only. Live deployments explicitly select CM5_X86_ACCEL=kvm.
+test-cm5-kvm:
+	@set -eu; tmp=$$(mktemp -d); trap 'rm -rf -- "$$tmp"' EXIT; \
+	forbid() { rc=0; make -n GUEST_OS=none test-cm5-arm "$$@" >"$$tmp/out" 2>&1 || rc=$$?; \
+		test "$$rc" = 2; grep -Eq 'KVM requires|CM5_X86_ACCEL must be' "$$tmp/out"; }; \
+	forbid CM5_ARM_CASE=mixed CM5_X86_ACCEL=auto; \
+	forbid CM5_ARM_CASE=sel4 CM5_X86_ACCEL=kvm; \
+	for option in CM5_BOOT_WATCH=1 CM5_X86_TCG=single CM5_X86_TICKS=periodic; do \
+		forbid CM5_ARM_CASE=mixed CM5_X86_ACCEL=kvm "$$option"; \
+	done; \
+	$(CC) -std=c11 -Wall -Wextra -Werror -O2 tools/cm5-pool/test_startup.c -o "$$tmp/check"; \
+	root="$(CURDIR)/docs/qualification/dec31"; cd "$$tmp"; \
+	load() { src="$$root/$$1"; epoch=$$(cat "$$src/launch.epoch"); \
+		for f in "$$src"/[0-6].log.gz "$$src"/[1356].kernel.gz; do gzip -dc "$$f" >"$$(basename "$$f" .gz)"; done; }; \
+	reject() { rc=0; timeout 3 ./check stock "$$epoch" "$$1" >actual || rc=$$?; test "$$rc" = 1; \
+		grep -q '^{"slot":3,.*"startup":false}' actual; }; \
+	load cm5-console/cpu/mixed; reject kvm; \
+	rc=0; timeout 3 ./check periodic "$$epoch" kvm >actual || rc=$$?; test "$$rc" = 2; \
+	for round in 1 2; do \
+		for case in cpu$$round/mixed cpu$$round/mixed-loss vk$$round/mixed-vulkan vk$$round/mixed-vulkan-loss; do \
+			load "cm5-kvm/$$case"; timeout 3 ./check stock "$$epoch" kvm >actual; cmp actual "$$src/startup.jsonl"; \
+			test "$$(grep -c '"kvm_detected":[1-9].*"kvm_boot":[1-9].*"startup":true' actual)" = 4; \
+			reject split; \
+		done; \
+	done; \
+	cp 3.kernel original; \
+	for marker in 'Hypervisor detected:' 'Booting paravirtualized kernel on'; do \
+		sed "/$$marker/d" original >3.kernel; reject kvm; \
+		sed "/$$marker/p" original >3.kernel; reject kvm; \
+		sed "/$$marker/s/KVM/other/" original >3.kernel; reject kvm; \
+	done; \
+	sed '/Hypervisor detected:/h; /Hypervisor detected:/d; /Booting paravirtualized kernel on/G' original >3.kernel; reject kvm; \
+	for mode in stock single; do \
+		load "cm5-kvm/$$mode/mixed"; timeout 3 ./check stock "$$epoch" split >actual; cmp actual "$$src/startup.jsonl"; reject kvm; \
+	done; \
+	load cm5-kvm/drop/mixed; rc=0; timeout 3 ./check stock "$$epoch" kvm >actual || rc=$$?; \
+	test "$$rc" = 1; cmp actual "$$src/startup.jsonl"; \
+	grep -q '^CM5_TEST_DROP socket' 5.log; grep -Eq '^CM5_LINKS_RESULT [0-9]+ [0-9]+ 110' 5.log; \
+	grep -q '^CM5_LINKS_FAILED signal=14 exit=-1' 6.log; \
+	test "$$(grep -c '^CM5_LINKS_ACCEPT ' 6.log)" = 5; \
+	if grep -Eq '^CM5_LINKS_RELEASE|^CM5_LINKS_READY|^joined |^\{"map":' 6.log; then exit 1; fi; \
+	echo 'PASS: mixed KVM startup and TCG cross-profile, missing, duplicate, replaced and reordered marker refusals'
+
 .PHONY: test-cm5-console
 test-host: test-cm5-console
 test-cm5-console:
@@ -2186,6 +2246,7 @@ test-cm5-console:
 	timeout 3 ./span --split 3 kernel 3.sched user bad >out 2>err || rc=$$?; test "$$rc" = 1; grep -q "unpaired schedule" err; \
 	echo 'PASS: paired x86 console captures, forced overlap and invalid stream refusals'
 
+.PHONY: test-cm5-boot-span test-cm5-boot-watch
 test-host: test-cm5-boot-span
 test-cm5-boot-span:
 	@set -eu; tmp=$$(mktemp -d); trap 'rm -rf -- "$$tmp"' EXIT; \
@@ -2620,7 +2681,7 @@ test-cm5-arm: build-cm5-arm $(if $(CM5_ARM_FIELD),build-cm5-dispatch)
 	fi; \
 	printf '%s  %s\n' 94e37ccd7694d894e0d21f3f7c2e964046c77ce1c9208e11aa62fc98eb621696 "$$kernel" | sha256sum -c -; \
 	tmp=$$(mktemp -d /tmp/cm5-arm.XXXXXXXX); jobs=""; selpid=""; b=""; profile=""; \
-	epoch=0; startup_pending=0; startup_report() { (cd "$$dir" && ./check-startup "$(CM5_X86_TICKS)" "$$epoch" split >startup.jsonl); }; \
+	epoch=0; startup_pending=0; startup_report() { (cd "$$dir" && ./check-startup "$(CM5_X86_TICKS)" "$$epoch" $(if $(filter kvm,$(CM5_X86_ACCEL)),kvm,split) >startup.jsonl); }; \
 	trap 'for p in $$jobs; do kill "$$p" 2>/dev/null || :; done; wait; if test "$$startup_pending" = 1; then startup_report || :; fi; rm -rf -- "$$tmp"; if test -n "$$b"; then rm -rf -- "$$b"; fi; if test -n "$$profile"; then rm -f -- "$$profile"; fi' EXIT; \
 	trap 'exit 1' INT TERM; \
 	if test -n "$(CM5_SEL4)"; then \
@@ -2809,6 +2870,7 @@ test-cm5-arm: build-cm5-arm $(if $(CM5_ARM_FIELD),build-cm5-dispatch)
 		capture="$$dir/$$i.log"; extra=; accel=tcg; detail=quiet; if test -n "$(CM5_DIRECT_MIXED)" && test "$$console" = ttyS0; then \
 			capture="$$dir/$$i.kernel"; extra=" cm5_slot=$$i"; set -- -serial "file:$$dir/$$i.log" "$$@"; \
 			if test "$(CM5_X86_TCG)" = single; then accel=tcg,thread=single; fi; \
+			if test "$(CM5_X86_ACCEL)" = kvm; then accel=kvm; cpu=host,vmx=off,svm=off; fi; \
 			detail="earlycon=uart8250,io,0x3f8,115200n8 loglevel=7$(if $(filter periodic,$(CM5_X86_TICKS)), nohz=off)"; \
 		fi; \
 		if test -n "$(CM5_DIRECT_MIXED)"; then echo "CM5 emulator $$i $$emu -accel $$accel"; fi; \
