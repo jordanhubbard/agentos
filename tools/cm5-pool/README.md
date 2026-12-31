@@ -795,11 +795,31 @@ directory. For recovery, set `job_id` from that trusted record and run
 
     CM5_CHECKPOINT="$job" CM5_CHECKPOINT_JOB="$job_id" ./pool-net coordinator "$ADDRESS" "$PORT" "$KEYDIR" software affine.spv
 
+For [cold Linux recovery](../../docs/qualification/dec31/cm5-cold/)
+set `CM5_CHECKPOINT_SCOPE=job` **on the coordinator only**, on both
+commands above. Use this for fresh deterministic jobs under the basic
+mutual TLS profile. Require the same binaries and leaf certificates
+throughout. Record the selector separately. Stop and fence the old
+coordinator and its workers before restoring. The local directory and
+network namespace locks cannot exclude another host with a copied
+volume. Protect the disk and selector from replacement and rollback.
+An unkeyed checksum cannot authenticate storage. If any of those
+conditions is uncertain, withhold restart.
+
+This opt-in format uses `members.job.v1` with its own roster checksum
+domain. In the saved map profile only, the coordinator boot field holds
+the format tag padded with zeros. The random job ID, ordered certificate
+fingerprints, executable pins and program digest remain bound. Live
+worker boot checks are unchanged. A missing selector, a different format
+or a mismatched job ID stops startup. Existing boot-bound jobs cannot
+convert in place. CRL, quorum, native gateway and scoped launch profiles
+do not support this option.
+
 With the updated coordinator, `new` requires an empty directory and a
 64-character lowercase hexadecimal ID requires the matching existing
 roster. Missing paths, empty selectors and mismatches stop startup before
 listening or updating the stored revocation revision. An unset selector
-preserves automatic enrollment or recovery by directory alone. The
+preserves automatic enrollment or recovery by directory alone in the default format. The
 v0.9.0 binary ignores the selector. Use the same updated build throughout
 a pinned job. If enrollment was interrupted before you recorded the ID,
 keep the directory for investigation and submit the pure job afresh.
@@ -856,7 +876,7 @@ Policy changes after this decision cannot recall published results.
 
 The [checkpoint implementation](checkpoint.c) takes an exclusive advisory
 directory lock. Each complete reply gets a SHA-256 checksum covering the
-coordinator profile (boot ID, executable, shader and ordered roster), input,
+coordinator profile (boot ID or job format tag, executable, shader and ordered roster), input,
 stage, map sequence, tile range and result. A temporary anonymous inode
 is synced, linked without replacement and the directory synced before
 retiring the tile. A missing tile runs again. Invalid tiles abort the job.
@@ -1044,6 +1064,8 @@ independently. Retain the same trust boundary as the homogeneous pool.
     make qualification-cm5-mixed-rejoin
     make qualification-cm5-mixed-resume
     make test-cm5-mixed-resume-replay
+    make test-cm5-arm CM5_ARM_CASE=mixed-cold
+    make test-cm5-mixed-cold-replay
 
 The [silent worker cases](../../docs/qualification/dec31/cm5-silent/) keep
 a TLS peer connected after a damaged half-result until the coordinator

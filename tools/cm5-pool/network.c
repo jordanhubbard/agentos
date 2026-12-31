@@ -168,6 +168,12 @@ static FILE *open_regular_input(const char *path) {
 
 static void configure_workers(const char *path) {
   policy.coordinator = identity;
+  // Only the persisted profile changes. Live peer boot checks keep
+  // using the real identity. The random job ID is in policy.roster.
+  if (getenv("CM5_CHECKPOINT_SCOPE")) {
+    memset(policy.coordinator.boot, 0, sizeof(policy.coordinator.boot));
+    memcpy(policy.coordinator.boot, "members.job.v1", sizeof("members.job.v1"));
+  }
   FILE *file = path ? open_regular_input(path) : NULL;
   for (unsigned slot = 0; slot < POOL_NODES; slot++) {
     unsigned char *pin = policy.binaries[slot];
@@ -1854,6 +1860,11 @@ int main(int argc, char **argv) {
 #endif
   CHECK(argc == 7 || argc == 8);
   bool server = !strcmp(argv[1], "coordinator");
+#if defined(CM5_GATEWAY) || defined(CM5_BOUND_LAUNCH)
+  CHECK(!getenv("CM5_CHECKPOINT_SCOPE"));
+#else
+  CHECK(server || !getenv("CM5_CHECKPOINT_SCOPE"));
+#endif
   CHECK(server ? argc == 7 : argc == 8 && !strcmp(argv[1], "worker"));
 #ifdef CM5_BOUND_LAUNCH
   require_launch(server);
@@ -1938,7 +1949,7 @@ int main(int argc, char **argv) {
     if (getenv("CM5_CHECKPOINT")) {
       char id[JOB_TEXT_SIZE];
       checkpoint_id(id, &policy.roster);
-#ifdef CM5_MIXED_RESUME
+#if defined(CM5_MIXED_RESUME) && !defined(CM5_COLD)
       // PID 1 keeps the original selector outside the recovery directory.
       if (!restored_roster) {
         FILE *selector = fopen("/selector", "wx");

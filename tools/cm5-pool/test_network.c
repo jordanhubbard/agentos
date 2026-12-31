@@ -23,7 +23,7 @@ static const char *bin, *shader, *keys, *scenario;
 static char port[12];
 static char checkpoint[4096];
 static char worker_state[4096];
-static const char *expected_job;
+static const char *expected_job, *checkpoint_scope;
 static const char *policy_state;
 #define ASSERT(x)                                                              \
   do {                                                                         \
@@ -169,6 +169,9 @@ static unsigned launch(const char *label, const char *id, const char *slot,
       ASSERT(!setenv("CM5_INVALID_REQUESTS", scenario, 1));
     unsetenv("CM5_CHECKPOINT");
     unsetenv("CM5_CHECKPOINT_JOB");
+    unsetenv("CM5_CHECKPOINT_SCOPE");
+    if (!slot && checkpoint_scope)
+      ASSERT(!setenv("CM5_CHECKPOINT_SCOPE", checkpoint_scope, 1));
     unsetenv("CM5_PERMIT_DIR");
     if (!slot && policy_state)
       ASSERT(!setenv("CM5_CRL_STATE", policy_state, 1));
@@ -1115,6 +1118,10 @@ int main(int argc, char **argv) {
     read_job_id(second_id);
     ASSERT(strcmp(first_id, second_id));
     ASSERT(matches("\"restored\":0,\"pending\":6") == 1);
+    expected_job = second_id;
+    checkpoint_scope = "job";
+    run("roster-boot-to-job", 0, 0);
+    checkpoint_scope = NULL;
     expected_job = first_id;
     run("roster-other-job", 0, 0);
     expected_job = "new";
@@ -1134,6 +1141,14 @@ int main(int argc, char **argv) {
            (int)sizeof(checkpoint));
     ASSERT(!mkdir(checkpoint, 0700));
     run("roster-empty", 0, 0);
+    checkpoint_scope = "job";
+    expected_job = NULL;
+    run("roster-scope-unpinned", 0, 0);
+    checkpoint_scope = "unknown";
+    expected_job = "new";
+    run("roster-scope-unknown", 0, 0);
+    expected_job = second_id;
+    checkpoint_scope = NULL;
     ASSERT(!rmdir(checkpoint));
     ASSERT(snprintf(checkpoint, sizeof(checkpoint), "%s/second", keys) <
            (int)sizeof(checkpoint));
