@@ -3081,6 +3081,13 @@ command sequence without changing that ID. Require an independent
 power or process witness before treating a console suffix as a new
 boot. A fresh sequence alone cannot exclude replay across target boots.
 
+The [Arm helper](qualification/dec31/control-loss/) serializes requests
+and leaves a nonempty lock file on an interrupted exchange. This
+requires the same trusted manager, private filesystem and single
+operator path. Root can bypass the helper. Loss of the manager loses
+the marker. A successful local flush cannot establish delivery to the
+remote administrator. The marker supplies no cross-boot freshness.
+
 The [Arm virt installation test](qualification/dec31/arm-installed/)
 trusts the private staging directory, EFI toolchain and host filesystem.
 A separate enrollment tag prevents selecting Pi media in that build.

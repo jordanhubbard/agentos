@@ -493,7 +493,7 @@ qualification-compact-preflight:
 test-management-node:
 	@set -eu; dir=$$(mktemp -d); trap 'rm -f "$$dir/test-node"; rmdir "$$dir"' EXIT; \
 	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -Ikernel/agentos-root-task/include/contracts tools/management/test_node.c -o "$$dir/test-node"; \
-	"$$dir/test-node"
+	(cd "$$dir" && ./test-node)
 
 .PHONY: test-management-reboot
 test-management-reboot:

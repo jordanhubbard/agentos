@@ -218,6 +218,9 @@ pub(super) fn exercise(
     fs::write(out.join("audit.json"), serde_json::to_vec_pretty(&report)?)?;
     ensure!(management_boot(client)? == boot && target.0.try_wait()?.is_none());
     shell.check("verified", &boot, role)?;
+    if arm {
+        interrupted_status(client, target, out)?;
+    }
     writeln!(
         events,
         "{}",
@@ -296,6 +299,113 @@ fn replay() -> Result<()> {
         audit_watch(frames, None, 4, pin, false)?;
         println!(
             "{profile} pinned four-frame audit passed, changed byte and stale first frame refused"
+        );
+    }
+    Ok(())
+}
+
+// Terminal fault injection only, on a disposable target after both
+// workers have retired. Never resend commands in the operational path.
+fn interrupted_status(client: &Client, target: &mut Vm, out: &Path) -> Result<()> {
+    let pid = target.0.id() as libc::pid_t;
+    ensure!(target.0.try_wait()?.is_none());
+    // SAFETY: an owned, unreaped child. Vm also kills stopped children on error.
+    unsafe {
+        ensure!(libc::kill(pid, libc::SIGSTOP) == 0);
+        let mut status = 0;
+        ensure!(libc::waitpid(pid, &mut status, libc::WUNTRACED) == pid);
+        ensure!(libc::WIFSTOPPED(status) && libc::WSTOPSIG(status) == libc::SIGSTOP);
+    }
+    let lost = client.noninteractive(
+        &client.key,
+        "aos-node 14 status; rc=$?; echo exit=$rc; exit $rc",
+        &[],
+    )?;
+    ensure!(unsafe { libc::kill(pid, libc::SIGCONT) } == 0);
+    fs::write(
+        out.join("timeout.txt"),
+        [&lost.stdout[..], &lost.stderr].concat(),
+    )?;
+    ensure!(
+        lost.status.code() == Some(142) && lost.stdout == b"exit=142\n",
+        "{lost:?}"
+    );
+    sleep(Duration::from_millis(400));
+    let retry = client.noninteractive(&client.key, "aos-node 14 status", &[])?;
+    let report = json!({"timeout":lost.status.code(),"retry":retry.status.code(),
+        "stdout":String::from_utf8_lossy(&retry.stdout),"stderr":String::from_utf8_lossy(&retry.stderr)});
+    fs::write(
+        out.join("control-loss.json"),
+        serde_json::to_vec_pretty(&report)?,
+    )?;
+    ensure!(
+        retry.status.code() == Some(1)
+            && retry.stdout.is_empty()
+            && String::from_utf8_lossy(&retry.stderr).contains("previous exchange uncertain"),
+        "{report}"
+    );
+    // Independent root inspection of the abandoned frame, never clear the lock.
+    let raw = client.noninteractive(
+        &client.key,
+        "timeout 3 dd if=/dev/aos-control bs=1 count=39 2>/dev/null",
+        &[],
+    )?;
+    fs::write(out.join("late.bin"), &raw.stdout)?;
+    ensure!(
+        raw.status.success()
+            && raw.stdout.len() == 39
+            && raw.stdout[..6] == [1, 14, 4, 0, 3, 3]
+            && raw.stdout.iter().fold(0, |a, b| a ^ b) == 0,
+        "{raw:?}"
+    );
+    Ok(())
+}
+
+// The two workers are retired. A delayed STATUS must still carry
+// exactly the counters last seen on this link, even with a valid XOR.
+#[test]
+fn delayed_status_archive() -> Result<()> {
+    let evidence =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/dec31/control-loss");
+    for case in ["before", "installed", "full"] {
+        let last: serde_json::Value =
+            serde_json::from_slice(&fs::read(evidence.join(format!("{case}-last.json")))?)?;
+        let event: serde_json::Value =
+            serde_json::from_slice(&fs::read(evidence.join(format!("{case}.json")))?)?;
+        let mut reply = last["reply"].clone();
+        ensure!(
+            last["request"] == "13 status"
+                && reply["seq"] == 13
+                && reply["active"] == 0
+                && reply["retired"] == 3
+                && reply["epoch"] == 3
+                && reply["result"] == 4
+        );
+        ensure!(event["timeout"] == 142);
+        reply["seq"] = json!(14);
+        if case == "before" {
+            ensure!(
+                event["retry"] == 0
+                    && event["stderr"] == ""
+                    && serde_json::from_str::<serde_json::Value>(
+                        event["stdout"].as_str().unwrap()
+                    )? == reply
+            );
+            continue;
+        }
+        ensure!(
+            event["retry"] == 1
+                && event["stdout"] == ""
+                && event["stderr"]
+                    == "aos-node: previous exchange uncertain, fence target before recovery\n"
+        );
+        let mut expected = vec![1u8, 14, 4, 0, 3, 3];
+        for n in reply["counters"].as_array().unwrap() {
+            expected.extend(n.as_u64().unwrap().to_le_bytes());
+        }
+        expected.push(expected.iter().fold(0, |a, b| a ^ b));
+        ensure!(
+            expected.len() == 39 && expected == fs::read(evidence.join(format!("{case}.bin")))?
         );
     }
     Ok(())

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-2-Clause
+#define _POSIX_C_SOURCE 200809L
 // A single request on the private ARM diagnostic port. Never retry an
 // uncertain command or guess a sequence after a lost response.
 #include <arm_port.h>
@@ -9,6 +10,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/file.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 static uint8_t number(const char *s)
@@ -56,7 +58,7 @@ static int valid_reply(const arm_request_t *req, const arm_reply_t *r)
            r->epoch == req->epoch + 1;
 }
 
-int main(int argc, char **argv)
+static int run_node(int argc, char **argv, const char *guard, const char *port)
 {
     arm_request_t req = {.version = PORT_VERSION};
     if (argc == 3 && !strcmp(argv[2], "status")) {
@@ -69,10 +71,17 @@ int main(int argc, char **argv)
     req.seq = number(argv[1]);
     req.check = checksum(&req, sizeof req);
     alarm(4);
-    int lock = open("/run/node.lock", O_CREAT | O_RDWR, 0600);
+    int lock = open(guard, O_NOFOLLOW | O_NONBLOCK | O_CREAT | O_RDWR, 0600);
     if (lock < 0 || flock(lock, LOCK_EX | LOCK_NB)) err(1, "operator busy");
-    int fd = open("/dev/aos-control", O_RDWR);
-    if (fd < 0 || write(fd, &req, sizeof req) != sizeof req) err(1, "control");
+    struct stat st;
+    if (fstat(lock, &st) || !S_ISREG(st.st_mode)) errx(1, "invalid control lock");
+    if (st.st_size) errx(1, "previous exchange uncertain, fence target before recovery");
+    int fd = open(port, O_RDWR);
+    if (fd < 0) err(1, "control");
+    // While holding flock, arm before any byte can reach the target.
+    // Alarm, kill, short I/O and failed validation leave the marker set.
+    if (ftruncate(lock, 1)) err(1, "arm control lock");
+    if (write(fd, &req, sizeof req) != sizeof req) errx(1, "control write uncertain");
     arm_reply_t reply;
     for (size_t pos = 0; pos < sizeof reply;) {
         ssize_t n = read(fd, (char *)&reply + pos, sizeof reply - pos);
@@ -88,10 +97,15 @@ int main(int argc, char **argv)
         for (int j = 7; j >= 0; j--) n = (n << 8) | reply.counters[i][j];
         printf("%s%" PRIu64, i ? "," : "", n);
     }
-    if (req.op == START && reply.result == GRANTED && !reply.active) {
-        puts("],\"retired_on_start\":true}");
-        return 4;
-    }
-    puts("]}");
+    int retired = req.op == START && reply.result == GRANTED && !reply.active;
+    puts(retired ? "],\"retired_on_start\":true}" : "]}");
+    if (fflush(stdout) || ferror(stdout)) errx(1, "control output uncertain");
+    if (ftruncate(lock, 0)) err(1, "clear control lock");
+    if (retired) return 4;
     return reply.result == GRANTED ? 0 : 3;
+}
+
+int main(int argc, char **argv)
+{
+    return run_node(argc, argv, "/run/node.lock", "/dev/aos-control");
 }
