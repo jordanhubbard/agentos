@@ -294,6 +294,13 @@ fn screen_captures<const N: usize>(
                 "IPC_EXPOSURE {id} {}",
                 json!({"plain":ipc_exposure(&ipc.0),"traced":ipc_exposure(&ipc.1)})
             );
+            println!(
+                "MEASURED_WINDOWS {id} {}",
+                json!({
+                    "plain":measured_windows(&key[0].0,&ipc.0,&key[1].0)?,
+                    "traced":measured_windows(&key[0].1,&ipc.1,&key[1].1)?
+                })
+            );
             let delivery =
                 crate::cmd_test::qualification::trace_series::delivery::breakdown(serial, &key)?;
             println!("DELIVERY {id} {delivery}");
@@ -2537,6 +2544,7 @@ fn check_pilot_schedule(serial: &str, profile: &str) -> Result<()> {
             | "both"
             | "req40"
             | "req100"
+            | "deep"
             | "cross"
             | "phase"
             | "req20"
@@ -2549,6 +2557,10 @@ fn check_pilot_schedule(serial: &str, profile: &str) -> Result<()> {
 fn normalize_pilot(serial: &str, profile: &str) -> Result<String> {
     use crate::cmd_test::TRACE_REFILLS;
     let (bound, refills) = match profile {
+        "deep" => (
+            TRACE_BOUND.replace("2000/50000", "4000/100000 2000/50000 2000/50000"),
+            TRACE_REFILLS.to_owned(),
+        ),
         "req100" => (
             TRACE_BOUND.replace("2000/50000", "4000/100000 2000/50000 2000/50000"),
             TRACE_REFILLS.replace("56/56/56", "8/56/56"),
@@ -2830,6 +2842,81 @@ fn request100() -> Result<()> {
         ensure!(
             candidate == 3,
             "100 ms requester passed {candidate} of 3 full cost checks"
+        );
+    }
+    Ok(())
+}
+
+// Guest elapsed time, including descheduling. Keep the complete batch
+// beside the direct interval so an apparent saving through IPC return
+// can be compared with the rest of the measured work.
+fn measured_windows(direct: &[u32], through: &[u32], batch: &[u32]) -> Result<Value> {
+    ensure!(direct.len() == through.len() && direct.len() == batch.len());
+    let mut post = 0u64;
+    let mut total = 0u64;
+    for ((&call, &ipc), &group) in direct.iter().zip(through).zip(batch) {
+        post += u64::from(call.checked_sub(ipc).context("IPC exceeds direct window")?);
+        total += u64::from(call) + u64::from(group);
+    }
+    Ok(json!({"ipc":ipc_exposure(through),"post_ticks":post,
+              "batch":ipc_exposure(batch),"measured_ticks":total}))
+}
+
+#[test]
+fn measured_windows_account_for_direct_and_batch_without_wrap() -> Result<()> {
+    let windows = measured_windows(&[60_000_000; 100], &[59_000_000; 100], &[62_000_000; 100])?;
+    assert_eq!(windows["measured_ticks"], 12_200_000_000u64);
+    assert_eq!(windows["post_ticks"], 100_000_000u64);
+    assert_eq!(windows["ipc"]["long_ticks"], 5_900_000_000u64);
+    assert_eq!(windows["batch"]["long_ticks"], 6_200_000_000u64);
+    assert!(measured_windows(&[1], &[2], &[3]).is_err());
+    assert!(measured_windows(&[1], &[1], &[]).is_err());
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires make qualification-trace-request-depth-replay"]
+fn request_depth() -> Result<()> {
+    let root = PathBuf::from(std::env::var("SCHED_WORK")?);
+    let loader = "87714e37f26aeb716ca0a014d3b32660863b104b0ca2907687c0cfe8882d95e5";
+    let stock = "23276acd51d18d2aa53ed63053278f908eee445d68661246d45bf7c5cbd07f92";
+    let deep = "63b1980098ed644ae1e35a00cf635a32e3fee783841a476f930646435aa77900";
+    let shallow = "7248b41181533ee3a8cc0c5a0d439f4e8911f35deff789e0daed809e33549970";
+    let rx = "e02fa058a75092b29549e7bfdd3edaab9d99c97000d6cc5dd63e6d3fa3824ee5";
+    let mut seen = BTreeSet::new();
+    let [control, candidate, comparison] = screen_captures(
+        &root,
+        [
+            ("stock", Some((loader, stock))),
+            ("deep", Some((loader, deep))),
+            ("req100", Some((loader, shallow))),
+        ],
+        &mut seen,
+        &mut BTreeSet::new(),
+    )?;
+    replay_rx(&root, "deep", loader, rx)?;
+    check_restored_boot(&root, "restored", loader, stock, &mut seen)?;
+    let raw = read_receipt(&root.join("paired"), "deep-1", 0)?;
+    let serial = framed_serial(&raw)?;
+    for other in ["stock", "phase", "cross", "req100"] {
+        ensure!(check_pilot_schedule(serial, other).is_err());
+    }
+    for bad in [
+        serial.replace("56/56/56 flags", "8/56/56 flags"),
+        serial.replace("4000/100000", "4001/100000"),
+        serial.replace("4000/100000 2000/50000", "2000/50000 4000/100000"),
+        serial.replace("4000/100000", "4000/99999"),
+    ] {
+        ensure!(bad != serial && check_pilot_schedule(&bad, "deep").is_err());
+    }
+    println!(
+        "REQUEST_DEPTH_SCREEN {}",
+        json!({"stock":control,"deep":candidate,"req100":comparison})
+    );
+    if std::env::var_os("REQUEST_DEPTH_SCREEN").is_some() {
+        ensure!(
+            candidate == 3,
+            "100 ms requester with 56 extra refills passed {candidate} of 3 full cost checks"
         );
     }
     Ok(())
