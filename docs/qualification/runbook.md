@@ -2503,6 +2503,15 @@ storage. This test deliberately stops the PC99 emulator while the Arm
 worker tests run. Use the paired replay target to verify the archived
 session and restart records. No physical disks may be supplied.
 
+For [placement of one diagnostic progress job](dec31/arm-placement/)
+use `make management-place` with the enrolled private manager inventory
+in MGMT_POOL. Require exclusive control of a fresh target and manager.
+A successful job retires worker 1 and consumes sequences 1 through 6.
+Never retry an uncertain dispatch or redirect it to another member.
+The progress claim is local to one manager boot. Never clear it to
+recover capacity. Fence the target, preserve receipts, reconcile state
+and enroll a new manager for a fresh target boot.
+
 Within a runtime role, follow the [target restart procedure](dec31/managed-reboot/).
 Stop control traffic and preserve the management cursor. Confirm the
 old instance is fenced before accepting a new boot. Never retransmit an

@@ -127,6 +127,10 @@ impl Client {
     }
 }
 fn exercise_arm(client: &Client, out: &Path) -> Result<()> {
+    arm_lifecycle(client, out, None)
+}
+
+fn arm_lifecycle(client: &Client, out: &Path, placed: Option<[u64; 4]>) -> Result<()> {
     let mut log = File::create_new(out.join("node.jsonl"))?;
     // Invalid spellings must fail locally without consuming the first sequence.
     for request in ["+1 status", "01 status", "1 start +1 1", "1 start 1 01"] {
@@ -140,7 +144,7 @@ fn exercise_arm(client: &Client, out: &Path) -> Result<()> {
         writeln!(log, "{}", json!({"request":request,"local_refusal":true}))?;
     }
     let mut previous = 0;
-    let mut stopped = serde_json::Value::Null;
+    let mut stopped = json!(placed);
     for (request, result, active, epoch, retired) in [
         ("1 status", 4, 0, 1, 0),
         ("2 start 1 2", 5, 0, 1, 0),
@@ -157,6 +161,14 @@ fn exercise_arm(client: &Client, out: &Path) -> Result<()> {
         ("12 start 2 3", 5, 0, 3, 3),
         ("13 status", 4, 0, 3, 3),
     ] {
+        if placed.is_some()
+            && matches!(
+                request,
+                "1 status" | "2 start 1 2" | "3 start 1 1" | "4 status" | "5 status" | "6 stop 1 1"
+            )
+        {
+            continue;
+        }
         let output = client.ssh(&client.key, &format!("aos-node {request}"))?;
         let v: serde_json::Value = serde_json::from_slice(&output.stdout)
             .map_err(|e| anyhow::anyhow!("{request}: {e} {output:?}"))?;
@@ -315,7 +327,7 @@ fn run_stage(
     other: &str,
     media: Media,
 ) -> Result<()> {
-    run_with_ready(repo, out, dir, stage, other, media, |_, _| Ok(()))
+    run_with_ready(repo, out, dir, stage, other, media, |_, _| Ok(None))
 }
 
 fn run_with_ready(
@@ -325,7 +337,7 @@ fn run_with_ready(
     stage: &str,
     other: &str,
     media: Media,
-    ready: impl FnOnce(&Client, &mut Vm) -> Result<()>,
+    ready: impl FnOnce(&Client, &mut Vm) -> Result<Option<[u64; 4]>>,
 ) -> Result<()> {
     let arm_installer = stage == "arm-installer";
     let virt_install = media != Media::Standard;
@@ -597,10 +609,13 @@ fn run_with_ready(
         );
         if serial.contains(marker) {
             ensure!(target.0.try_wait()?.is_none(), "offline observation");
-            ready(&client, &mut target)?;
             if arm {
                 ensure!(serial.contains("AOS payload matched"), "wrong ARM boot");
-                exercise_arm(&client, out)?;
+            }
+            let placed = ready(&client, &mut target)?;
+            ensure!(arm || placed.is_none());
+            if arm {
+                arm_lifecycle(&client, out, placed)?;
                 let after = client.command("cat /run/target")?;
                 fs::write(&capture, &after)?;
                 ensure!(
