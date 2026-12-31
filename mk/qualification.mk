@@ -1908,6 +1908,17 @@ $(error Periodic x86 ticks require a direct mixed Linux deployment)
 endif
 endif
 endif
+CM5_X86_TCG ?= stock
+ifneq ($(CM5_X86_TCG),stock)
+ifneq ($(CM5_X86_TCG),single)
+$(error CM5_X86_TCG must be stock or single)
+endif
+ifeq ($(CM5_DIRECT_MIXED),)
+ifneq ($(filter build-cm5-arm test-cm5-arm,$(MAKECMDGOALS)),)
+$(error Single-threaded x86 TCG requires a direct mixed Linux deployment)
+endif
+endif
+endif
 CM5_X86_KERNEL ?= _build/guest-images/vmlinuz-7.0.0-14-generic
 CM5_X86_LIB ?= /usr/lib/x86_64-linux-gnu
 CM5_GUEST_LIBS = libc.so.6 libssl.so.3 libcrypto.so.3 libvulkan.so.1 libgomp.so.1 libgcc_s.so.1 libz.so.1 libzstd.so.1
@@ -2078,17 +2089,18 @@ qualification-cm5-probe-replay: build-cm5-dispatch
 	for i in 0 1 2 3 4 5 6; do gzip -dc "$$proof/six-vulkan-cut/$$i.log.gz" >"$$i.log"; done; \
 	"$$checker" arm 2 timed
 
+CM5_FIXTURE_INIT ?= tools/cm5-pool/arm_init.c
 .PHONY: build-cm5-arm qualification-cm5-arm
 build-cm5-arm:
 	@if test -n "$(CM5_ARM_DISK)"; then \
 		mkdir -p "$(dir $(CM5_ARM_OUT))" && mkdir "$(CM5_ARM_OUT)"; \
 	else mkdir -p "$(CM5_ARM_OUT)"; fi
 	@printf '{"scenario":"arm-$(CM5_ARM_APP)-$(CM5_ARM_CASE)","passed":false}\n' >"$(CM5_ARM_OUT)/result.json"
-	$(CM5_ARM_CC) $(CM5_ARM_FLAGS) $(if $(filter six-damage,$(CM5_ARM_CASE)),-DCM5_DAMAGE) tools/cm5-pool/arm_init.c -o "$(CM5_ARM_OUT)/init"
+	$(CM5_ARM_CC) $(CM5_ARM_FLAGS) $(if $(filter six-damage,$(CM5_ARM_CASE)),-DCM5_DAMAGE) "$(CM5_FIXTURE_INIT)" -o "$(CM5_ARM_OUT)/init"
 	$(CM5_ARM_CC) $(CM5_ARM_FLAGS) -fopenmp tools/cm5-pool/network.c tools/cm5-pool/checkpoint.c \
 		$(CM5_RUNTIME) tools/cm5-pool/$(CM5_ARM_APP).c -lssl -lcrypto -lvulkan -o "$(CM5_ARM_OUT)/pool"
 ifneq ($(CM5_MIXED),)
-	$(CC) $(CM5_ARM_FLAGS) tools/cm5-pool/arm_init.c -o "$(CM5_ARM_OUT)/init-x86"
+	$(CC) $(CM5_ARM_FLAGS) "$(CM5_FIXTURE_INIT)" -o "$(CM5_ARM_OUT)/init-x86"
 	$(CC) $(CM5_ARM_FLAGS) -fopenmp tools/cm5-pool/network.c tools/cm5-pool/checkpoint.c \
 		$(CM5_RUNTIME) tools/cm5-pool/$(CM5_ARM_APP).c -lssl -lcrypto -lvulkan -o "$(CM5_ARM_OUT)/pool-x86"
 endif
@@ -2122,6 +2134,41 @@ test-cm5-ticks:
 	sed '/Kernel command line:/s/cm5_epoch=/cm5_epoch=1/' saved >1.log; expect 1 periodic "$$epoch"; \
 	sed '/Unknown kernel command line parameters/s/cm5_epoch=/nohz=off cm5_epoch=/' saved >1.log; expect 1 periodic "$$epoch"; \
 	echo 'PASS: mixed Linux tick profiles, launch epochs, boot IDs and spliced consoles'
+
+.PHONY: test-cm5-links
+test-host: test-cm5-links
+test-cm5-links:
+	@set -eu; tmp=$$(mktemp -d); trap 'rm -rf -- "$$tmp"' EXIT; \
+	$(CC) -std=c11 -Wall -Wextra -Werror -O2 tools/cm5-pool/test_startup.c -o "$$tmp/check"; \
+	root="$(CURDIR)/docs/qualification/dec31/cm5-links"; cd "$$tmp"; \
+	expect() { rc=0; /usr/bin/timeout -k 2 5 ./check stock "$$epoch" links >actual || rc=$$?; test "$$rc" = "$$1"; }; \
+	for case in hold/mixed-vulkan-loss hold-single/mixed-vulkan-loss guests/mixed-vulkan guests/mixed-vulkan-loss \
+		single/mixed single/mixed-loss single/mixed-vulkan single/mixed-vulkan-loss; do \
+		src="$$root/$$case"; \
+		for i in 0 1 2 3 4 5 6; do gzip -dc "$$src/$$i.log.gz" >"$$i.log"; done; \
+		epoch=$$(cat "$$src/launch.epoch"); \
+		case "$$case" in hold*|guests/mixed-vulkan-loss) expect 1;; *) expect 0;; esac; \
+		cmp actual "$$src/startup.jsonl"; \
+	done; \
+	cp 6.log server; cp 1.log worker; \
+	for i in 0 1 2 3 4 5; do \
+		sed "/^CM5_LINKS_ACCEPT $$i/d" server >6.log; expect 1; \
+		sed "/^CM5_LINKS_ACCEPT $$i/p" server >6.log; expect 1; \
+		sed "/^CM5_LINKS_RELEASE $$i/d" server >6.log; expect 1; \
+	done; \
+	sed 's/CM5_LINKS_ACCEPT 1/CM5_LINKS_ACCEPT 7/' server >6.log; expect 1; \
+	sed 's/CM5_LINKS_RELEASE 1/CM5_LINKS_RELEASE 0/' server >6.log; expect 1; \
+	sed '/^CM5_LINKS_LISTENING/d' server >6.log; expect 1; \
+	sed '/^CM5_LINK eth1/d' server >6.log; expect 1; \
+	sed 's/^CM5_LINK eth1 /CM5_LINK eth0 /' server >6.log; expect 1; \
+	cp server 6.log; \
+	sed 's/^CM5_LINK eth0 10.90.2.2/CM5_LINK eth0 10.90.1.2/' worker >1.log; expect 1; \
+	sed '/^CM5_LINKS_CONNECTED/d' worker >1.log; expect 1; \
+	sed '/^CM5_LINKS_ACK/p' worker >1.log; expect 1; \
+	sed 's/^CM5_LINKS_ACK/CM5_LINKS_REFUSED/' worker >1.log; expect 1; \
+	sed 's/^CM5_LINKS_CONNECTED/TMP/;s/^CM5_LINKS_ACK/CM5_LINKS_CONNECTED/;s/^TMP/CM5_LINKS_ACK/' worker >1.log; expect 1; \
+	cp worker 1.log; expect 0; \
+	echo 'PASS: direct mixed Linux barrier receipts and rejected console mutations'
 
 .PHONY: test-cm5-startup
 test-host: test-cm5-startup
@@ -2447,7 +2494,7 @@ test-cm5-arm: build-cm5-arm $(if $(CM5_ARM_FIELD),build-cm5-dispatch)
 	fi; \
 	printf '%s  %s\n' 94e37ccd7694d894e0d21f3f7c2e964046c77ce1c9208e11aa62fc98eb621696 "$$kernel" | sha256sum -c -; \
 	tmp=$$(mktemp -d /tmp/cm5-arm.XXXXXXXX); jobs=""; selpid=""; b=""; profile=""; \
-	epoch=0; startup_pending=0; startup_report() { (cd "$$dir" && ./check-startup "$(CM5_X86_TICKS)" "$$epoch" >startup.jsonl); }; \
+	epoch=0; startup_pending=0; startup_report() { (cd "$$dir" && ./check-startup "$(CM5_X86_TICKS)" "$$epoch" links >startup.jsonl); }; \
 	trap 'for p in $$jobs; do kill "$$p" 2>/dev/null || :; done; wait; if test "$$startup_pending" = 1; then startup_report || :; fi; rm -rf -- "$$tmp"; if test -n "$$b"; then rm -rf -- "$$b"; fi; if test -n "$$profile"; then rm -f -- "$$profile"; fi' EXIT; \
 	trap 'exit 1' INT TERM; \
 	if test -n "$(CM5_SEL4)"; then \
@@ -2633,10 +2680,12 @@ test-cm5-arm: build-cm5-arm $(if $(CM5_ARM_FIELD),build-cm5-dispatch)
 			emu=qemu-system-x86_64; machine=q35; cpu=max; console=ttyS0; k=$$xkernel; card=virtio-net-pci;; esac; fi; \
 		if test $$i != 6; then set -- -netdev stream,id=w,server=off,addr.type=unix,addr.path=$$tmp/n$$i \
 			-device $$card,netdev=w,mac=52:54:00:22:00:0$$((i+1)); fi; \
-		detail=quiet; if test -n "$(CM5_DIRECT_MIXED)" && test "$$console" = ttyS0; then \
+		accel=tcg; detail=quiet; if test -n "$(CM5_DIRECT_MIXED)" && test "$$console" = ttyS0; then \
+			if test "$(CM5_X86_TCG)" = single; then accel=tcg,thread=single; fi; \
 			detail="earlycon=uart8250,io,0x3f8,115200n8 loglevel=7$(if $(filter periodic,$(CM5_X86_TICKS)), nohz=off)"; \
 		fi; \
-		timeout -k 5 $(if $(CM5_SIX),210,120) $$pin $$emu -machine $$machine -cpu $$cpu -accel tcg \
+		if test -n "$(CM5_DIRECT_MIXED)"; then echo "CM5 emulator $$i $$emu -accel $$accel"; fi; \
+		timeout -k 5 $(if $(CM5_SIX),210,120) $$pin $$emu -machine $$machine -cpu $$cpu -accel "$$accel" \
 			-smp 4 -m $(if $(CM5_ARM_FIELD),1024M,512M) -nodefaults -display none -serial stdio -no-reboot -kernel "$$k" -initrd "$$i.cpio" \
 			-append "console=$$console rdinit=/init panic=-1 $$detail softlockup_all_cpu_backtrace=1 cm5_epoch=$$epoch" "$$@" >"$$dir/$$i.log" 2>&1 & \
 		pid=$$!; jobs="$$jobs $$pid"; \

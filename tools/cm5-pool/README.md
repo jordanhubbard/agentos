@@ -1053,6 +1053,16 @@ distinct boot IDs. To request periodic Linux ticks on x86 only, add
 with `make GUEST_OS=none test-cm5-ticks`. These consistency checks assume
 a private lab directory and cannot authenticate the consoles.
 
+The [link replay](../../docs/qualification/dec31/cm5-links/) checks
+interface and subnet assignments, per-slot accepts, release order
+and worker acknowledgements. Run `make GUEST_OS=none test-cm5-links`.
+To diagnose emulator scheduling, `CM5_X86_TCG=single` selects a single
+TCG thread per x86 process in these two direct mixed targets. Each guest
+still sees four vCPUs. The default `stock` leaves the TCG thread choice
+to QEMU. Keep these measurements separate. Record the Make output for
+the actual accelerator arguments. Guest console logs cannot prove the
+host thread mode.
+
 These targets use an x86-64 coordinator and three workers of each ISA.
 The direct mixed Linux QEMU initrds check all six private TCP links on
 port 5307 before starting the pool. The coordinator accepts one connection

@@ -91,14 +91,23 @@ static void rendezvous(int server, const char *address) {
       CHECK((ip & 0xffff00ffu) == 0x0a5a0002u && link >= 1 && link <= 6);
       CHECK(!peers[link - 1]);
       peers[link - 1] = fd;
+#ifndef CM5_SIX
+      printf("CM5_LINKS_ACCEPT %u\n", link - 1);
+#endif
     }
     close(listener);
     for (int i = 0; i < 6; ++i) {
       CHECK(write(peers[i], "R", 1) == 1);
+#ifndef CM5_SIX
+      printf("CM5_LINKS_RELEASE %d\n", i);
+#endif
       close(peers[i]);
     }
   } else {
     int fd;
+#ifndef CM5_SIX
+    puts("CM5_LINKS_CONNECT");
+#endif
     for (;;) {
       fd = socket(AF_INET, SOCK_STREAM, 0);
       CHECK(fd >= 0);
@@ -107,6 +116,9 @@ static void rendezvous(int server, const char *address) {
       close(fd);
       usleep(200000);
     }
+#ifndef CM5_SIX
+    puts("CM5_LINKS_CONNECTED");
+#endif
     char ready;
     ssize_t n = read(fd, &ready, 1);
     CHECK(n >= 0);
@@ -114,6 +126,9 @@ static void rendezvous(int server, const char *address) {
       puts("CM5_LINKS_REFUSED");
       halt(99);
     }
+#ifndef CM5_SIX
+    puts("CM5_LINKS_ACK");
+#endif
     close(fd);
   }
   alarm(0);
