@@ -1,0 +1,5 @@
+Exploratory after inspecting short8 boots 1 and 2. Their plain batch
+medians were near 25 ms and traced medians near 50 ms. Count paired
+generations on either side of the midpoint 37.5 ms in every boot.
+Use same threshold for every profile. This is not a cost criterion
+or a measurement of scheduler refill events.

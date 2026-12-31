@@ -1020,6 +1020,11 @@ qualification-trace-short-pair-screen: export SHORT_PAIR_SCREEN := 1
 qualification-trace-short-pair-replay qualification-trace-short-pair-screen: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec31/trace-short-pair
 qualification-trace-short-pair-replay qualification-trace-short-pair-screen: BATCH_REPLAY := budget::residency::admission::release::short_pair
 
+.PHONY: qualification-trace-short-refill-replay qualification-trace-short-refill-screen
+qualification-trace-short-refill-screen: export SHORT_REFILL_SCREEN := 1
+qualification-trace-short-refill-replay qualification-trace-short-refill-screen: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec31/trace-short-refill
+qualification-trace-short-refill-replay qualification-trace-short-refill-screen: BATCH_REPLAY := budget::residency::admission::release::short_refill::replay
+
 .PHONY: qualification-trace-host-placement-replay qualification-trace-host-placement-screen
 qualification-trace-host-placement-screen: export HOST_PLACEMENT_SCREEN := 1
 qualification-trace-host-placement-replay qualification-trace-host-placement-screen: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec31/trace-host-placement
@@ -1330,6 +1335,7 @@ qualification-trace-invert-replay \
 qualification-trace-oneway-replay qualification-trace-oneway-screen \
 qualification-trace-deep-irq-replay qualification-trace-deep-irq-screen \
 qualification-trace-short-pair-replay qualification-trace-short-pair-screen \
+qualification-trace-short-refill-replay qualification-trace-short-refill-screen \
 qualification-trace-serial-period-replay qualification-trace-serial-period-screen \
 qualification-trace-host-placement-replay qualification-trace-host-placement-screen \
 qualification-trace-dual-period-replay qualification-trace-dual-period-screen \

@@ -16,6 +16,8 @@ mod invert;
 mod joint_tail;
 #[path = "trace_oneway.rs"]
 mod oneway;
+#[path = "trace_short_refill.rs"]
+mod short_refill;
 
 #[derive(Default, serde::Serialize)]
 struct Delays {
@@ -241,7 +243,7 @@ fn screen_captures<const N: usize>(
     let alternating = drivers.iter().any(|(name, _)| {
         matches!(
             *name,
-            "deepirq" | "serialonly" | "shortpair" | "sender" | "tandem" | "sporadic"
+            "short8" | "deepirq" | "serialonly" | "shortpair" | "sender" | "tandem" | "sporadic"
         )
     }) && drivers.iter().all(|(_, pins)| pins.is_some());
     let mut controls = Vec::new();
@@ -2609,6 +2611,7 @@ fn check_pilot_schedule(serial: &str, profile: &str) -> Result<()> {
             | "tandem"
             | "serialonly"
             | "shortpair"
+            | "short8"
             | "sporadic"
             | "sender"
             | "server"
@@ -2635,6 +2638,10 @@ fn normalize_pilot(serial: &str, profile: &str) -> Result<String> {
         "sporadic" => (
             TRACE_BOUND.replace("2000/50000", "4000/100000 2000/50000 2000/50000"),
             TRACE_REFILLS.replace("flags 0/0/0", "flags 1/0/0"),
+        ),
+        "short8" => (
+            TRACE_BOUND.replace("2000/50000", "1000/25000 1000/25000 2000/50000"),
+            TRACE_REFILLS.replace("56/56/56", "8/8/56"),
         ),
         "shortpair" => (
             TRACE_BOUND.replace("2000/50000", "1000/25000 1000/25000 2000/50000"),
