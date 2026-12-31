@@ -440,6 +440,9 @@ bool checkpoint_restore(struct work_queue *q, uint32_t stage, uint32_t count,
       fprintf(stderr, "checkpoint rejected computation %s\n", name);
       return false;
     }
+#ifdef CM5_FIELD_RECOVERY
+    printf("CM5_RESTORED %u %u\n", map, h[OFFSET]);
+#endif
     present[i] = true;
     restored = true;
   }

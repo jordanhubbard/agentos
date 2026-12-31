@@ -1,0 +1,11 @@
+#516. Three seven-guest mixed Linux deployments per trial. Kill the
+coordinator after three software Vulkan saves in map two. Keep the
+source image. Corrupt the lowest saved compute tile payload on a copy,
+leaving its digest unchanged. Require two earlier valid restores before
+refusal, zero new compute dispatches, all 196608 poisoned output words
+intact at exit, unchanged damaged records. Restart from an intact copy
+with the original selector and credentials. Require 24 CPU and 3 compute
+restores, exactly 21 complementary dispatches, verified CPU and compute
+images with 44979 capped pixels, 49 final records and original 28 intact.
+Require 21 distinct boot IDs and independent startup checks. Two trials.
+No GPU hardware, hostile-host, seL4 or physical power loss claim.

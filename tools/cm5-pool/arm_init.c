@@ -467,6 +467,13 @@ int main(void) {
       CHECK(!setenv("CM5_CHECKPOINT_SCOPE", "job", 1));
       select_job(address, shader, pinned);
       int recovered = execute("/pool", address, NULL, shader);
+#ifdef CM5_FIELD_RECOVERY
+      if (!access("/damaged", F_OK)) {
+        CHECK(recovered == 2 && !umount("/volume"));
+        puts("CM5_FIELD damaged rejected");
+        halt(0);
+      }
+#endif
       CHECK(!umount("/volume"));
       puts("CM5_COLD recovered unmounted");
       halt(recovered);
@@ -478,7 +485,11 @@ int main(void) {
     CHECK(!setenv("CM5_CHECKPOINT", "/job", 1));
 #endif
     CHECK(!setenv("CM5_CHECKPOINT_JOB", "new", 1));
+#ifdef CM5_FIELD_RECOVERY
+    CHECK(!setenv("CM5_KILL_AFTER_SAVE", "2/3", 1));
+#else
     CHECK(!setenv("CM5_KILL_AFTER_SAVE", "5/3", 1));
+#endif
     pid_t first = launch("/pool", address, NULL, shader);
     int result;
     CHECK(waitpid(first, &result, 0) == first && WIFSIGNALED(result) &&
@@ -503,6 +514,13 @@ int main(void) {
     CHECK(input && fscanf(input, "%5s", round) == 1 && !fclose(input));
     if (!strcmp(round, "cold"))
       halt(execute("/pool", address, slot, shader));
+#ifdef CM5_FIELD_RECOVERY
+    if (!strcmp(round, "bad")) {
+      CHECK(execute("/pool", address, slot, shader) == 2);
+      puts("CM5_FIELD damaged disconnect");
+      halt(0);
+    }
+#endif
     CHECK(!strcmp(round, "first"));
 #endif
     CHECK(execute("/pool", address, slot, shader) == 2);
