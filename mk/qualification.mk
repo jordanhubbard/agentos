@@ -946,6 +946,13 @@ qualification-trace-request-depth-screen: export REQUEST_DEPTH_SCREEN := 1
 qualification-trace-request-depth-replay qualification-trace-request-depth-screen: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec31/trace-request-depth
 qualification-trace-request-depth-replay qualification-trace-request-depth-screen: BATCH_REPLAY := budget::residency::admission::release::request_depth
 
+.PHONY: qualification-trace-endpoint-replay qualification-trace-endpoint-sender qualification-trace-endpoint-server qualification-trace-endpoint-phases
+qualification-trace-endpoint-sender: export ENDPOINT_SCREEN := sender
+qualification-trace-endpoint-server: export ENDPOINT_SCREEN := server
+qualification-trace-endpoint-replay qualification-trace-endpoint-sender qualification-trace-endpoint-server qualification-trace-endpoint-phases: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec31/trace-endpoint-share
+qualification-trace-endpoint-replay qualification-trace-endpoint-sender qualification-trace-endpoint-server: BATCH_REPLAY := budget::residency::admission::release::endpoint::comparison
+qualification-trace-endpoint-phases: BATCH_REPLAY := budget::residency::admission::release::endpoint::phases
+
 .PHONY: qualification-trace-deep-sporadic-replay qualification-trace-deep-sporadic-screen
 qualification-trace-deep-sporadic-screen: export DEEP_SPORADIC_SCREEN := 1
 qualification-trace-deep-sporadic-replay qualification-trace-deep-sporadic-screen: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec31/trace-deep-sporadic
@@ -1249,6 +1256,7 @@ qualification-trace-request100-replay qualification-trace-request100-screen \
 qualification-trace-request-depth-replay qualification-trace-request-depth-screen \
 qualification-trace-dual-period-replay qualification-trace-dual-period-screen \
 qualification-trace-deep-sporadic-replay qualification-trace-deep-sporadic-screen \
+qualification-trace-endpoint-replay qualification-trace-endpoint-sender qualification-trace-endpoint-server qualification-trace-endpoint-phases \
 qualification-trace-repeat-status-replay qualification-trace-repeat-status-screen \
 qualification-trace-ready-drain-replay \
 qualification-trace-ready-spans-replay \

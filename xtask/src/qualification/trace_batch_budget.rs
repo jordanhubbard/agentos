@@ -73,6 +73,8 @@ struct Totals {
     long_batches: u32,
     p99_generation: usize,
     p99_ticks: [u64; 5],
+    #[serde(skip)]
+    intervals: Vec<[u64; 5]>,
 }
 
 pub(super) fn fields<const N: usize>(line: Option<&str>) -> Result<[u64; N]> {
@@ -144,6 +146,7 @@ fn reconcile(csv: &str, batches: &(Vec<u32>, Vec<u32>)) -> Result<[Totals; 2]> {
             span.iter().sum::<u64>() == u64::from(ticks),
             "window {window} tick mismatch"
         );
+        summary.intervals.push(span);
         if i / 2 == ranks[mode] {
             summary.p99_generation = i / 2 + 1;
             summary.p99_ticks = span;
@@ -227,3 +230,11 @@ fn replay_profiles(dir: &Path, profiles: [&str; 2]) -> Result<()> {
 
 #[path = "trace_batch_end.rs"]
 mod batch_end;
+
+// Preserve the generation pairing for the endpoint sweep. Keep the
+// historical aggregate report format for all existing diagnostics.
+pub(super) fn matched_intervals(csv: &str, key: &TimingKey) -> Result<(Value, Vec<[u64; 5]>)> {
+    let [plain, traced] = reconcile(csv, &key[1])?;
+    ensure!(plain.groups.count == 400 && traced.groups.count == 400);
+    Ok((json!([plain, traced]), traced.intervals))
+}

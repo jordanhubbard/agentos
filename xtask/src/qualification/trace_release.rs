@@ -6,6 +6,8 @@ use crate::cmd_test::trace_slices;
 
 #[path = "trace_cursor.rs"]
 mod cursor;
+#[path = "trace_endpoint.rs"]
+mod endpoint;
 #[path = "trace_joint_tail.rs"]
 mod joint_tail;
 
@@ -1418,7 +1420,17 @@ fn check_restored_boot(
     stock: &str,
     seen: &mut BTreeSet<CaptureKey>,
 ) -> Result<()> {
-    let raw = read_receipt(&dir.join("paired"), name, 0)?;
+    check_restored_capture(&dir.join("paired"), name, loader, stock, seen)
+}
+
+fn check_restored_capture(
+    dir: &Path,
+    name: &str,
+    loader: &str,
+    stock: &str,
+    seen: &mut BTreeSet<CaptureKey>,
+) -> Result<()> {
+    let raw = read_receipt(dir, name, 0)?;
     ensure!(trace_image::parse(&raw)
         .context("missing restored image")?
         .matches_pilot(loader, stock));
@@ -2565,6 +2577,8 @@ fn check_pilot_schedule(serial: &str, profile: &str) -> Result<()> {
             | "deep"
             | "tandem"
             | "sporadic"
+            | "sender"
+            | "server"
             | "cross"
             | "phase"
             | "req20"
@@ -2577,6 +2591,14 @@ fn check_pilot_schedule(serial: &str, profile: &str) -> Result<()> {
 fn normalize_pilot(serial: &str, profile: &str) -> Result<String> {
     use crate::cmd_test::TRACE_REFILLS;
     let (bound, refills) = match profile {
+        "sender" => (
+            TRACE_BOUND.replace("2000/50000", "6000/100000 2000/50000 1000/50000"),
+            TRACE_REFILLS.to_owned(),
+        ),
+        "server" => (
+            TRACE_BOUND.replace("2000/50000", "4000/100000 3000/50000 1000/50000"),
+            TRACE_REFILLS.to_owned(),
+        ),
         "sporadic" => (
             TRACE_BOUND.replace("2000/50000", "4000/100000 2000/50000 2000/50000"),
             TRACE_REFILLS.replace("flags 0/0/0", "flags 1/0/0"),
