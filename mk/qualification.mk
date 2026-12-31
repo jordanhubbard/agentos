@@ -4649,3 +4649,16 @@ qualification-installed-pair: test-management-uart test-management-node
 .PHONY: qualification-installed-pair-replay
 qualification-installed-pair-replay:
 	timeout -k 5 90 cargo test --locked --offline -p xtask --test management installed_pair::replay -- --exact --nocapture
+
+.PHONY: management-place test-management-place
+management-place:
+	cargo run --locked --offline -q -p xtask --bin agentos-place -- arm-progress
+
+test-management-place:
+	cargo test --locked --offline -p xtask --bin agentos-place
+
+qualification-installed-pair: test-management-place
+
+.PHONY: qualification-placement-replay
+qualification-placement-replay:
+	timeout -k 5 90 cargo test --locked --offline -p xtask --test management installed_pair::placement_replay -- --exact --nocapture

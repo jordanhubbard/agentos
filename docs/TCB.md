@@ -3087,6 +3087,14 @@ command sequence without changing that ID. Require an independent
 power or process witness before treating a console suffix as a new
 boot. A fresh sequence alone cannot exclude replay across target boots.
 
+The [diagnostic dispatcher](qualification/dec31/arm-placement/) trusts
+the host inventory, OpenSSH configuration inputs and manager root.
+Authenticated management boot IDs identify managers only. The private
+Arm protocol has no target boot identity. The local manager claim and
+exclusive control lock do not extend to another manager, a reboot or
+an administrator bypassing the helper. Loss of control can leave a
+worker active. Require independent fencing before reuse.
+
 The [Arm helper](qualification/dec31/control-loss/) serializes requests
 and leaves a nonempty lock file on an interrupted exchange. This
 requires the same trusted manager, private filesystem and single

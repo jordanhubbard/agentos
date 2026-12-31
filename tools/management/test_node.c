@@ -5,6 +5,7 @@
 #undef main
 #include <assert.h>
 #include <sys/wait.h>
+#include <sys/socket.h>
 
 static void invoke(int expected, const char *output)
 {
@@ -67,9 +68,66 @@ static int accepts(arm_request_t q, arm_reply_t r)
     return valid_reply(&q, &r);
 }
 
+// Wire-level component test. The paired QEMU test supplies real responses.
+enum scenario { CLEAN, STALE, FLAT, REGRESS, FOREIGN, UNSTABLE, SHORT };
+static void job_exchange(enum scenario mode)
+{
+    int wire[2], output[2];
+    assert(!socketpair(AF_UNIX, SOCK_SEQPACKET, 0, wire) && !pipe(output));
+    assert(!fflush(stdout));
+    pid_t child = fork();
+    assert(child >= 0);
+    if (!child) {
+        close(wire[0]);
+        close(output[0]);
+        assert(dup2(output[1], STDOUT_FILENO) == STDOUT_FILENO);
+        close(output[1]);
+        alarm(5);
+        progress(wire[1]);
+        exit(0);
+    }
+    close(output[1]);
+    close(wire[1]);
+    for (unsigned seq = 1; seq <= 6; ++seq) {
+        arm_request_t req;
+        assert(read(wire[0], &req, sizeof req) == sizeof req);
+        unsigned op = seq == 2 ? START : seq == 5 ? STOP : STATUS;
+        assert(req.version == 1 && req.seq == seq && req.op == op &&
+               req.worker == (op != STATUS) && req.epoch == (op != STATUS) &&
+               !req.reserved[0] && !req.reserved[1] && !checksum(&req, sizeof req));
+        arm_reply_t r = {.version=1, .seq=seq, .result=GRANTED,
+            .epoch=1 + (seq >= 5), .active=seq >= 2 && seq <= 4, .retired=seq >= 5};
+        if (seq >= 4) r.counters[0][1] = 16;
+        if (mode == STALE && seq == 1) r.counters[0][0] = 1;
+        if (mode == FLAT && seq == 3) r.counters[0][1] = 16;
+        if (mode == REGRESS && seq == 2) r.counters[0][0] = 1;
+        if (mode == FOREIGN && seq >= 4) r.counters[1][0] = 1;
+        if (mode == UNSTABLE && seq == 6) r.counters[0][0] = 1;
+        if (mode == SHORT && seq == 4) r.counters[0][1] = 15;
+        r.check = checksum(&r, sizeof r);
+        assert(write(wire[0], &r, sizeof r) == sizeof r);
+        if (mode == STALE) break;
+    }
+    int status;
+    assert(waitpid(child, &status, 0) == child && WIFEXITED(status));
+    assert(WEXITSTATUS(status) == (mode == CLEAN ? 0 : 1));
+    char receipt[256] = {0};
+    ssize_t n = read(output[0], receipt, sizeof receipt);
+    if (mode == CLEAN) {
+        assert(n > 0 && n < (ssize_t)sizeof receipt);
+        assert(!strcmp(receipt, "{\"before\":0,\"after\":4096,\"stopped\":[4096,0,0,0],"
+                                "\"seq\":6,\"epoch\":2,\"retired\":1}\n"));
+    } else assert(n == 0);
+    close(wire[0]);
+    close(output[0]);
+}
 int main(void)
 {
     exchanges();
+    alarm(30);
+    for (int mode = CLEAN; mode <= SHORT; ++mode) job_exchange(mode);
+    alarm(0);
+    puts("PASS: progress sequence, stale state, flat, regressing, foreign, unstable and short counts");
     arm_request_t q = {.version = 1, .seq = 1, .op = STATUS};
     arm_reply_t r = {.version = 1, .seq = 1, .result = GRANTED, .epoch = 1};
     // Enumerate exactly the snapshots reachable in either retirement order.
