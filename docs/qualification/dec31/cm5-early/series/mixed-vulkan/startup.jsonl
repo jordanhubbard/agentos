@@ -1,0 +1,7 @@
+{"slot":0,"source":"read","panic":0,"link_failure":0,"rcu_stall":0,"linux":0,"early_uart":0,"four_cpus":0,"init":0,"clock":1,"arch":2,"boot":3,"links":5,"startup":true}
+{"slot":1,"source":"read","panic":0,"link_failure":0,"rcu_stall":0,"linux":1,"early_uart":25,"four_cpus":180,"init":413,"clock":414,"arch":415,"boot":416,"links":418,"startup":true}
+{"slot":2,"source":"read","panic":0,"link_failure":0,"rcu_stall":0,"linux":0,"early_uart":0,"four_cpus":0,"init":0,"clock":1,"arch":2,"boot":3,"links":5,"startup":true}
+{"slot":3,"source":"read","panic":0,"link_failure":0,"rcu_stall":0,"linux":1,"early_uart":25,"four_cpus":179,"init":412,"clock":413,"arch":414,"boot":415,"links":417,"startup":true}
+{"slot":4,"source":"read","panic":0,"link_failure":0,"rcu_stall":0,"linux":0,"early_uart":0,"four_cpus":0,"init":0,"clock":1,"arch":2,"boot":3,"links":5,"startup":true}
+{"slot":5,"source":"read","panic":0,"link_failure":0,"rcu_stall":0,"linux":1,"early_uart":25,"four_cpus":177,"init":410,"clock":411,"arch":412,"boot":413,"links":415,"startup":true}
+{"slot":6,"source":"read","panic":0,"link_failure":0,"rcu_stall":0,"linux":1,"early_uart":25,"four_cpus":175,"init":436,"clock":437,"arch":438,"boot":439,"links":447,"startup":true}

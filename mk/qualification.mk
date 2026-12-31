@@ -2032,6 +2032,36 @@ endif
 
 CM5_X86_MESA ?= $(filter-out libLLVM.so.21.1,$(CM5_ARM_MESA)) libLLVM.so.22.1 libz3.so.4
 CM5_X86_ICD ?= /usr/share/vulkan/icd.d/lvp_icd.json
+.PHONY: test-cm5-startup
+test-host: test-cm5-startup
+test-cm5-startup:
+	@set -eu; tmp=$$(mktemp -d); trap 'rm -rf -- "$$tmp"' EXIT; \
+	$(CC) -std=c11 -Wall -Wextra -Werror -O2 tools/cm5-pool/test_startup.c -o "$$tmp/check"; \
+	root="$(CURDIR)/docs/qualification/dec31"; cd "$$tmp"; \
+	expect() { rc=0; /usr/bin/timeout -k 2 5 ./check >actual || rc=$$?; test "$$rc" = "$$1"; }; \
+	for case in silent negative slot series/mixed-loss series/mixed-vulkan series/mixed-vulkan-loss series/mixed repeat/mixed-loss repeat/mixed \
+		wide/mixed-vulkan wide/mixed-vulkan-loss wide/mixed-loss wide/mixed; do \
+		src="$$root/cm5-early/$$case"; logs="$$src"; \
+		if test "$$case" = silent; then logs="$$root/cm5-collect/guests/mixed"; fi; \
+		for i in 0 1 2 3 4 5 6; do gzip -dc "$$logs/$$i.log.gz" >"$$i.log"; done; \
+		case "$$case" in silent|negative|slot|series/mixed-loss) expect 1;; *) expect 0;; esac; \
+		cmp actual "$$src/startup.jsonl"; \
+	done; \
+	mv 3.log saved; \
+	sed '/bootconsole .* enabled/d' saved >3.log; expect 1; \
+	sed 's/^CM5_BOOT 3 /CM5_BOOT 5 /' saved >3.log; expect 1; \
+	sed 's/^CM5_BOOT 3 ./CM5_BOOT 3 Z/' saved >3.log; expect 1; \
+	sed 's/^CM5_CLOCK rtc=/CM5_CLOCK rtc=X/' saved >3.log; expect 1; \
+	sed 's/^CM5_ARCH x86_64/CM5_ARCH aarch64/' saved >3.log; expect 1; \
+	{ grep '^CM5_LINKS_READY' saved; sed '/^CM5_LINKS_READY/d' saved; } >3.log; expect 1; \
+	cat saved saved >3.log; expect 1; \
+	cp saved 3.log; printf 'partial' >>3.log; expect 1; \
+	cp saved 3.log; printf 'bad\000line\n' >>3.log; expect 1; \
+	cp saved 3.log; printf '[    9.123456] Kernel panic - injected\n' >>3.log; expect 1; \
+	cp saved 3.log; printf '[    9.123456] rcu: INFO: rcu_preempt detected stalls on CPUs/tasks:\n' >>3.log; expect 1; \
+	rm 3.log; ln -s saved 3.log; expect 1; rm 3.log; mkfifo 3.log; expect 1; \
+	echo 'PASS: mixed Linux startup receipts, archived failures and malformed captures'
+
 .PHONY: qualification-cm5-mixed-vulkan
 qualification-cm5-mixed-vulkan:
 	$(MAKE) test-cm5-arm CM5_ARM_CASE=mixed-vulkan
@@ -2310,6 +2340,14 @@ test-cm5-six-deny-pair:
 	@set -eu; report=$$(cargo test --locked --offline -p xtask --test cm5_six -- --ignored --exact replay_denial_pair) || { printf '%s\n' "$$report"; exit 1; }; \
 	printf '%s\n' "$$report"; printf '%s\n' "$$report" | grep -Fqx 'test replay_denial_pair ... ok'
 
+ifneq ($(CM5_DIRECT_MIXED),)
+build-cm5-arm: build-cm5-startup
+.PHONY: build-cm5-startup
+build-cm5-startup:
+	@mkdir -p "$(CM5_ARM_OUT)"
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror tools/cm5-pool/test_startup.c -o "$(CM5_ARM_OUT)/check-startup"
+endif
+
 test-cm5-arm: build-cm5-arm $(if $(CM5_ARM_FIELD),build-cm5-dispatch)
 	@set -eu; umask 077; dir="$(abspath $(CM5_ARM_OUT))"; kernel="$(abspath $(CM5_ARM_KERNEL))"; \
 	if test -n "$(CM5_SEL4)" && test -z "$(CM5_ARM_DISK)"; then \
@@ -2318,7 +2356,8 @@ test-cm5-arm: build-cm5-arm $(if $(CM5_ARM_FIELD),build-cm5-dispatch)
 	fi; \
 	printf '%s  %s\n' 94e37ccd7694d894e0d21f3f7c2e964046c77ce1c9208e11aa62fc98eb621696 "$$kernel" | sha256sum -c -; \
 	tmp=$$(mktemp -d /tmp/cm5-arm.XXXXXXXX); jobs=""; selpid=""; b=""; profile=""; \
-	trap 'for p in $$jobs; do kill "$$p" 2>/dev/null || :; done; wait; rm -rf -- "$$tmp"; if test -n "$$b"; then rm -rf -- "$$b"; fi; if test -n "$$profile"; then rm -f -- "$$profile"; fi' EXIT; \
+	startup_pending=0; startup_report() { (cd "$$dir" && ./check-startup >startup.jsonl); }; \
+	trap 'for p in $$jobs; do kill "$$p" 2>/dev/null || :; done; wait; if test "$$startup_pending" = 1; then startup_report || :; fi; rm -rf -- "$$tmp"; if test -n "$$b"; then rm -rf -- "$$b"; fi; if test -n "$$profile"; then rm -f -- "$$profile"; fi' EXIT; \
 	trap 'exit 1' INT TERM; \
 	if test -n "$(CM5_SEL4)"; then \
 		$(MAKE) -C tools/agentctl; \
@@ -2502,9 +2541,12 @@ test-cm5-arm: build-cm5-arm $(if $(CM5_ARM_FIELD),build-cm5-dispatch)
 			emu=qemu-system-x86_64; machine=q35; cpu=max; console=ttyS0; k=$$xkernel; card=virtio-net-pci;; esac; fi; \
 		if test $$i != 6; then set -- -netdev stream,id=w,server=off,addr.type=unix,addr.path=$$tmp/n$$i \
 			-device $$card,netdev=w,mac=52:54:00:22:00:0$$((i+1)); fi; \
+		detail=quiet; if test -n "$(CM5_DIRECT_MIXED)" && test "$$console" = ttyS0; then \
+			detail="earlycon=uart8250,io,0x3f8,115200n8 loglevel=7"; \
+		fi; \
 		timeout -k 5 $(if $(CM5_SIX),210,120) $$pin $$emu -machine $$machine -cpu $$cpu -accel tcg \
 			-smp 4 -m $(if $(CM5_ARM_FIELD),1024M,512M) -nodefaults -display none -serial stdio -no-reboot -kernel "$$k" -initrd "$$i.cpio" \
-			-append "console=$$console rdinit=/init panic=-1 quiet softlockup_all_cpu_backtrace=1 cm5_epoch=$$epoch" "$$@" >"$$dir/$$i.log" 2>&1 & \
+			-append "console=$$console rdinit=/init panic=-1 $$detail softlockup_all_cpu_backtrace=1 cm5_epoch=$$epoch" "$$@" >"$$dir/$$i.log" 2>&1 & \
 		pid=$$!; jobs="$$jobs $$pid"; \
 		if test $$i = 6; then \
 			ticks=0; while ! grep -q '$(if $(CM5_DIRECT_MIXED),^CM5_LINKS_LISTENING,"port":5306)' "$$dir/6.log"; do \
@@ -2554,7 +2596,12 @@ test-cm5-arm: build-cm5-arm $(if $(CM5_ARM_FIELD),build-cm5-dispatch)
 		else jobs="$$*"; wait "$$pid"; fi; \
 	done; \
 	}; \
+	if test -n "$(CM5_DIRECT_MIXED)"; then \
+		for i in 0 1 2 3 4 5 6; do : >"$$dir/$$i.log"; done; \
+		: >"$$dir/startup.jsonl"; startup_pending=1; \
+	fi; \
 	phase=first; launch_pool "$$@"; \
+	if test "$$startup_pending" = 1; then startup_pending=0; startup_report; fi; \
 	if test -n "$(CM5_ARM_DISK)"; then \
 		verify_volumes() { \
 			for i in 0 1 2 3 4 5; do \
