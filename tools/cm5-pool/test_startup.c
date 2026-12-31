@@ -194,7 +194,7 @@ struct launch {
   bool dial;
   bool split;
   bool kvm;
-  bool cut;
+  const char *cut;
   const char *profile, *epoch;
   char ids[7][37];
 };
@@ -266,8 +266,9 @@ static bool inspect(unsigned slot, struct launch *run) {
           }
         } else {
           invalid |= text != NULL || exited || cut;
-          if (!strcmp(line, "CM5_CRASH saved 5/3")) {
-            invalid |= !run->cut || slot != 6 || !stage[READY];
+          if (!strncmp(line, "CM5_CRASH", 9)) {
+            invalid |= !run->cut || strcmp(line, run->cut) || slot != 6 ||
+                       !stage[READY];
             cut = true;
           }
           if (!strncmp(line, "CM5_EXIT", 8)) {
@@ -415,13 +416,17 @@ int main(int argc, char **argv) {
     if ((argc != 3 &&
          (argc != 4 || (strcmp(argv[3], "links") && strcmp(argv[3], "dial") &&
                         strcmp(argv[3], "split") && strcmp(argv[3], "kvm") &&
-                        strcmp(argv[3], "kvm-cut")))) ||
+                        strcmp(argv[3], "kvm-cut") &&
+                        strcmp(argv[3], "kvm-field-cut")))) ||
         (strcmp(argv[1], "stock") && strcmp(argv[1], "periodic")) ||
         *argv[2] < '1' || *argv[2] > '9' ||
         argv[2][strspn(argv[2], "0123456789")])
       return 2;
     run.links = argc == 4;
-    run.cut = run.links && !strcmp(argv[3], "kvm-cut");
+    if (run.links && !strcmp(argv[3], "kvm-cut"))
+      run.cut = "CM5_CRASH saved 5/3";
+    if (run.links && !strcmp(argv[3], "kvm-field-cut"))
+      run.cut = "CM5_CRASH saved 2/3";
     run.kvm = run.cut || (run.links && !strcmp(argv[3], "kvm"));
     if (run.kvm && strcmp(argv[1], "stock"))
       return 2;

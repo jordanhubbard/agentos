@@ -1069,7 +1069,8 @@ static void progress(struct work_queue *q, unsigned i, const uint32_t *input,
           snprintf(marker, sizeof(marker), "%u/%u", generation, q->done + 1);
           if (cut && !strcmp(cut, marker)) {
 #ifdef CM5_CRASH
-            puts("CM5_CRASH saved 5/3");
+            printf("CM5_CRASH saved %s\n", marker);
+            CHECK(!fflush(stdout));
             raise(SIGSTOP);
             abort();
 #else

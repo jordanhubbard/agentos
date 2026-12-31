@@ -1,0 +1,13 @@
+#516. Require the existing mixed-field-recovery workload with abrupt
+coordinator VM loss after the third saved map-2 tile, before its credit.
+Only slot 6 in the first deployment may lack ordinary shutdown.
+Require QEMU signal 9, dirty ext4, journal replay on a disposable copy,
+stable volume ID, clean filesystem and original disk unchanged.
+Use all three original admission challenges, fresh boot identities and
+cold job pin. Reject one corrupted tile without publishing output, then
+recover from the journal-replayed intact copy. Restore all 24 CPU tiles
+and exactly three Vulkan results and execute the exact complement on
+six mixed Linux workers. Verify the full field, all 49 records and
+retention of the original 28. Repeat with new disks and boot IDs.
+Reject mismatched cut modes, job, volume and restoration evidence.
+Retain failures. No physical power-loss, cross-host fencing or GPU claim.

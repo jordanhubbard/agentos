@@ -19,6 +19,9 @@ fn main() {
     let dir = std::path::PathBuf::from(args.next().unwrap());
     let log = dir.join("6.log");
     assert_eq!(fs::symlink_metadata(&log).unwrap().len(), 0);
+    let save = args.next().unwrap().into_string().unwrap();
+    assert!(matches!(save.as_str(), "2/3" | "5/3"));
+    let marker = format!("\nCM5_CRASH saved {save}\n");
     let exe = args.next().unwrap();
     assert_eq!(exe, "qemu-system-x86_64");
     let mut guest = Guest(Command::new(exe).args(args).spawn().unwrap());
@@ -29,7 +32,7 @@ fn main() {
         assert!(guest.0.try_wait().unwrap().is_none(), "early QEMU exit");
         serial.read_to_end(&mut data).unwrap();
         assert_ne!(serial.limit(), 0);
-        if data.ends_with(b"\nCM5_CRASH saved 5/3\n") {
+        if data.ends_with(marker.as_bytes()) {
             break;
         }
         assert!(start.elapsed() < Duration::from_secs(105), "missing save");
@@ -39,7 +42,7 @@ fn main() {
     assert_eq!(guest.0.wait().unwrap().signal(), Some(9));
     fs::write(
         dir.join("cut.json"),
-        "{\"slot\":6,\"signal\":9,\"after_save\":\"5/3\"}\n",
+        format!("{{\"slot\":6,\"signal\":9,\"after_save\":\"{save}\"}}\n"),
     )
     .unwrap();
 }
