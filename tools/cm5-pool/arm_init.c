@@ -512,8 +512,23 @@ int main(void) {
     char round[6] = {0};
     FILE *input = fopen("/round", "r");
     CHECK(input && fscanf(input, "%5s", round) == 1 && !fclose(input));
-    if (!strcmp(round, "cold"))
+    if (!strcmp(round, "cold")) {
+#ifdef CM5_FIELD_RETRY
+      if (!strcmp(slot, "2")) {
+        CHECK(!setenv("CM5_SUPERVISOR_FAULT", "pause-compute", 1));
+        pid_t victim = launch("/pool", address, slot, shader);
+        int status;
+        CHECK(waitpid(victim, &status, WUNTRACED) == victim &&
+              WIFSTOPPED(status) && WSTOPSIG(status) == SIGSTOP);
+        CHECK(!kill(victim, SIGKILL));
+        CHECK(waitpid(victim, &status, 0) == victim && WIFSIGNALED(status) &&
+              WTERMSIG(status) == SIGKILL);
+        puts("CM5_FIELD killed partial supervisor 2");
+        halt(0);
+      }
+#endif
       halt(execute("/pool", address, slot, shader));
+    }
 #ifdef CM5_FIELD_RECOVERY
     if (!strcmp(round, "bad")) {
       CHECK(execute("/pool", address, slot, shader) == 2);

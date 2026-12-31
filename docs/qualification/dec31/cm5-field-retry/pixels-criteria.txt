@@ -1,0 +1,6 @@
+For fresh runs with host readback enabled, verify both maps from files
+extracted by debugfs after the final unmount. Recompute all 196608 pixels
+per map using the Q12 specification and require 44979 capped per map.
+Challenge the checker on the exact retried tile in a throwaway copy,
+preserving original data. Require offset, map and value diagnostics.
+The first two launches predate this check. Retain them separately.

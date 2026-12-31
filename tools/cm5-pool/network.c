@@ -897,6 +897,11 @@ static void request(struct peer *p, struct slot *s, enum pool_stage stage,
                       sizeof(size)));
   }
 #endif
+#ifdef CM5_FIELD_RETRY
+  if (s->h[ATTEMPT])
+    printf("CM5_FIELD retry %td %u %u %u\n", p - peers, s->h[MAP],
+           s->h[OFFSET], s->h[ATTEMPT]);
+#endif
   memcpy(p->request, s->h, sizeof(s->h));
   p->request[HEADER_WORDS] = stage;
   p->request[HEADER_WORDS + 1] = input != NULL;

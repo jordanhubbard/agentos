@@ -43,11 +43,69 @@ fn check_crash(volume: &str, kernel: &str) {
         }
     }
 }
+// Separate host implementation of the fixed-point field. Use signed
+// division (truncating toward zero), not a shift on negative values.
+fn reference(index: usize) -> u32 {
+    let col = (index % 512) as i64;
+    let row = (index / 512) as i64;
+    let (mut x, mut y) = (0i64, 0i64);
+    for n in 0..128 {
+        if x * x + y * y > 8192 * 8192 {
+            return n;
+        }
+        (x, y) = (
+            24 * col - 8192 + (x * x - y * y) / 4096,
+            24 * row - 4608 + (x * y) / 2048,
+        );
+    }
+    128
+}
+
+// Check all output bytes from the offline disk, independent of the live
+// program's verification, accounting and terminal success message.
+fn pixels(dir: &str) {
+    for map in 1..=2 {
+        let mut capped = 0;
+        for off in (0..196608).step_by(8192) {
+            let tile = fs::read(format!("{dir}/map-{map}-offset-{off}.tile")).unwrap();
+            assert_eq!(tile.len(), 32 + 8192 * 4);
+            for (i, bytes) in tile[32..].chunks_exact(4).enumerate() {
+                let value = u32::from_le_bytes(bytes.try_into().unwrap());
+                let index = off + i;
+                let expected = reference(index);
+                assert!(
+                    value == expected,
+                    "map {map} pixel {index} got {value} expected {expected}"
+                );
+                capped += usize::from(value == 128);
+            }
+        }
+        assert_eq!(capped, 44979);
+        println!("PASS: offline map {map} verified 196608 pixels, {capped} capped");
+    }
+}
 fn main() {
-    let crash = match std::env::args().skip(1).collect::<Vec<_>>().as_slice() {
-        [] => false,
-        [s] if s == "crash" => true,
-        _ => panic!("expected optional crash"),
+    let (crash, retry) = match std::env::args().skip(1).collect::<Vec<_>>().as_slice() {
+        [] => (false, false),
+        [s] if s == "crash" => (true, false),
+        [s] if s == "retry" => (true, true),
+        [s, dir] if s == "pixels" => return pixels(dir),
+        [s, offset] if s == "challenge" => {
+            let index = offset.parse::<usize>().unwrap();
+            assert!(index < 196608 && index % 8192 == 0);
+            let expected = format!("map 2 pixel {index} got 255 expected {}", reference(index));
+            let challenge = read(".", "challenge");
+            assert!(challenge
+                .lines()
+                .filter(|s| s.starts_with("map "))
+                .eq([expected.as_str()]));
+            assert!(challenge
+                .lines()
+                .filter(|s| s.starts_with("PASS: offline"))
+                .eq(["PASS: offline map 1 verified 196608 pixels, 44979 capped"]));
+            return;
+        }
+        _ => panic!("expected optional crash or retry"),
     };
     let original = records(".");
     let mut damaged = records("bad");
@@ -106,6 +164,14 @@ fn main() {
         let bad = dir == "bad";
         let mut work = BTreeSet::new();
         let mut credits = [0; 6];
+        let retrying = retry && dir == "cold";
+        // First assignments to slots 0, 1 and 2 follow the pending queue.
+        let lost = *offsets
+            .iter()
+            .filter(|o| !saved.contains(o))
+            .nth(2)
+            .unwrap();
+        let mut replacement = None;
         for i in 0..=6 {
             let log = read(dir, &format!("{i}.log"));
             let id = log
@@ -130,20 +196,39 @@ fn main() {
                 let mut probes = 0;
                 let required = if i == 0 { 3 } else { 1 };
                 let mut events = vec![];
+                let victim = retrying && i == 2;
+                let original = format!("CM5_DISPATCH 2 {lost} 8192 0");
+                let partial = format!("cut slot 2 map 2 offset {lost} after 16384 of 32768 bytes");
+                let mut retried = false;
                 for s in log.lines() {
                     if s.starts_with("CM5_SHADER_READY") {
                         assert_eq!(s, "CM5_SHADER_READY 65535");
                         probes += 1;
                         events.push(s);
                     }
+                    if s.starts_with("cut slot") {
+                        assert!(victim);
+                        events.push(s);
+                    }
                     if s.starts_with("CM5_DISPATCH") {
-                        let offset = s
+                        if victim {
+                            events.push(s);
+                            continue;
+                        }
+                        let (tile, attempt) = s
                             .strip_prefix("CM5_DISPATCH 2 ")
                             .unwrap()
-                            .strip_suffix(" 8192 0")
-                            .unwrap()
-                            .parse::<usize>()
+                            .split_once(" 8192 ")
                             .unwrap();
+                        let offset = tile.parse::<usize>().unwrap();
+                        assert!(!retried, "retry must be the last queued dispatch");
+                        if retrying && offset == lost {
+                            assert_eq!(attempt, "1");
+                            assert!(replacement.replace(i).is_none());
+                            retried = true;
+                        } else {
+                            assert_eq!(attempt, "0");
+                        }
                         assert!(
                             probes == required && offsets.contains(&offset) && work.insert(offset)
                         );
@@ -178,6 +263,13 @@ fn main() {
                         [format!("worker {i} lost request stream after map 0")]
                     );
                     expected.push("CM5_FIELD damaged disconnect");
+                }
+                if victim {
+                    expected.extend([
+                        original.as_str(),
+                        partial.as_str(),
+                        "CM5_FIELD killed partial supervisor 2",
+                    ]);
                 }
                 expected.push("CM5_EXIT 0");
                 assert_eq!(events, expected);
@@ -270,10 +362,26 @@ fn main() {
                         .collect()
                 );
                 assert_eq!(next(), r#"{"resume":2,"restored":3,"pending":21}"#);
+                if retrying {
+                    let slot = replacement.unwrap();
+                    assert_ne!(slot, 2);
+                    assert_eq!(credits[2], 0);
+                    let done = next()
+                        .strip_prefix("discarded 16404 partial bytes at ")
+                        .unwrap()
+                        .strip_suffix(" completed tiles")
+                        .unwrap()
+                        .parse::<usize>()
+                        .unwrap();
+                    assert!((3..24).contains(&done));
+                    assert_eq!(next(), format!("lost 2 map 2 offset {lost}"));
+                    assert_eq!(next(), format!("CM5_FIELD retry {slot} 2 {lost} 1"));
+                }
+                let retries = usize::from(retrying);
                 let list = credits.map(|c| c.to_string()).join(",");
                 assert_eq!(
                     next(),
-                    format!(r#"{{"map":2,"tiles":24,"retries":0,"completed":[{list}]}}"#)
+                    format!(r#"{{"map":2,"tiles":24,"retries":{retries},"completed":[{list}]}}"#)
                 );
                 assert_eq!(
                     next(),
