@@ -102,7 +102,16 @@ fn marker(text: &str, suffix: &str) -> Result<Option<(u64, u64)>> {
 }
 
 fn main() -> Result<()> {
-    let args: Vec<_> = env::args().collect();
+    let mut args: Vec<_> = env::args().collect();
+    let split = args.get(1).is_some_and(|s| s == "--split");
+    let mut fixture = None;
+    if split {
+        if !matches!(args.len(), 7 | 9) {
+            return Err("expected --split slot kernel samples fixture fixture-samples [server server-samples]".into());
+        }
+        args.remove(1);
+        fixture = Some((args.remove(4), args.remove(4)));
+    }
     if !matches!(args.len(), 4 | 6) || !matches!(args[1].as_str(), "1" | "3" | "5" | "6") {
         return Err("expected slot, serial, samples".into());
     }
@@ -131,6 +140,21 @@ fn main() -> Result<()> {
         window.len()
     );
     report(&window);
+    let (log, samples) = if let Some((path, trace)) = fixture {
+        let user = read(&path)?;
+        let paired = rows(&read(&trace)?, slot, user.len() as u64)?;
+        if samples.len() != paired.len()
+            || samples
+                .iter()
+                .zip(&paired)
+                .any(|(a, b)| a[..4] != b[..4] || a[6..] != b[6..])
+        {
+            return Err("unpaired schedule".into());
+        }
+        (user, paired)
+    } else {
+        (log, samples)
+    };
     if args.len() == 6 {
         if slot == 6 {
             return Err("expected worker".into());
@@ -147,7 +171,7 @@ fn main() -> Result<()> {
                 continue;
             }
             if line.starts_with("CM5_LINKS_DIAL 1 ") {
-                if dial.is_some() || init.is_none_or(|m| m.1 > first) {
+                if dial.is_some() || init.is_none_or(|m| !split && m.1 > first) {
                     return Err("invalid dial boundary".into());
                 }
                 dial = Some(offset);

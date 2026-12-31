@@ -90,18 +90,19 @@ static bool snapshot(pid_t pid, struct thread t[5]) {
   return ok;
 }
 
-static bool sample(FILE *out, pid_t pid, int slot, unsigned *rows,
-                   struct thread last[5]) {
+static bool sample(FILE *out, FILE *user, int fd, pid_t pid, int slot,
+                   unsigned *rows, struct thread last[5]) {
   struct thread t[5] = {0};
-  struct stat a, b;
+  struct stat a, b, u, v;
   count start = now();
-  if (!start || fstat(1, &a) || !S_ISREG(a.st_mode))
+  if (!start || fstat(1, &a) || !S_ISREG(a.st_mode) || (user && fstat(fd, &u)))
     return false;
   // Exclude incomplete sets during thread creation and teardown. The
   // retained intervals have explicit boundaries and may contain gaps.
   if (!snapshot(pid, t))
     return true;
-  if (fstat(1, &b) || a.st_size > b.st_size)
+  if (fstat(1, &b) || a.st_size > b.st_size ||
+      (user && (fstat(fd, &v) || u.st_size > v.st_size)))
     return false;
   count end = now();
   if (end < start)
@@ -110,14 +111,24 @@ static bool sample(FILE *out, pid_t pid, int slot, unsigned *rows,
     if (*rows && (t[i].tid != last[i].tid || t[i].cpu < last[i].cpu ||
                   t[i].wait < last[i].wait || t[i].runs < last[i].runs))
       return false;
-  fprintf(out, "%d %u %llu %llu %lld %lld", slot, ++*rows, start, end,
-          (long long)a.st_size, (long long)b.st_size);
-  for (int i = 0; i < 5; i++)
-    fprintf(out, " %d %llu %llu %llu", t[i].tid, t[i].cpu, t[i].wait,
-            t[i].runs);
-  fputc('\n', out);
+  ++*rows;
+  for (int j = 0; j <= (user != NULL); ++j) {
+    if (j) {
+      out = user;
+      a = u;
+      b = v;
+    }
+    fprintf(out, "%d %u %llu %llu %lld %lld", slot, *rows, start, end,
+            (long long)a.st_size, (long long)b.st_size);
+    for (int i = 0; i < 5; i++)
+      fprintf(out, " %d %llu %llu %llu", t[i].tid, t[i].cpu, t[i].wait,
+              t[i].runs);
+    fputc('\n', out);
+    if (fflush(out) || ferror(out))
+      return false;
+  }
   memcpy(last, t, sizeof t);
-  return !fflush(out) && !ferror(out);
+  return true;
 }
 
 int main(int argc, char **argv) {
@@ -126,6 +137,17 @@ int main(int argc, char **argv) {
   FILE *out = fopen(argv[2], "wex");
   if (!out)
     return 125;
+  int fd = -1;
+  FILE *user = NULL;
+  if (!strcmp(argv[3], "--fixture")) {
+    struct stat st;
+    if (argc < 7 ||
+        (fd = open(argv[4], O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)) <
+            0 ||
+        fstat(fd, &st) || !S_ISREG(st.st_mode) || st.st_size ||
+        !(user = fopen(argv[5], "wex")))
+      return 125;
+  }
   pid_t parent = getpid();
   signal(SIGCHLD, SIG_DFL);
   pid_t pid = fork();
@@ -134,7 +156,8 @@ int main(int argc, char **argv) {
   if (!pid) {
     if (prctl(PR_SET_PDEATHSIG, SIGKILL) || getppid() != parent)
       _exit(125);
-    execvp(argv[3], argv + 3);
+    int at = user ? 6 : 3;
+    execvp(argv[at], argv + at);
     _exit(127);
   }
   struct sigaction action = {.sa_handler = cancel};
@@ -153,7 +176,7 @@ int main(int argc, char **argv) {
       ok = false;
       break;
     }
-    ok = sample(out, pid, argv[1][0] - '0', &rows, last);
+    ok = sample(out, user, fd, pid, argv[1][0] - '0', &rows, last);
   }
   if (rows >= 1500)
     ok = false;
@@ -166,6 +189,8 @@ int main(int argc, char **argv) {
   while (result < 0 && errno == EINTR);
   if (p.fd >= 0)
     close(p.fd);
+  if (user && (fclose(user) || close(fd)))
+    ok = false;
   if (fclose(out) || result != pid)
     return 125;
   if (stop)

@@ -1,0 +1,20 @@
+--- arm_init.c
++++ arm_init.c
+@@ -163,8 +163,17 @@
+       usleep(200000);
+     }
+ #ifndef CM5_SIX
++#ifdef FIXTURE_UART
++    fputs("CM5_LINKS_CONNEC",stdout);
++    CHECK(!tcdrain(1));
++    int noise = open("/dev/kmsg",O_WRONLY);
++    CHECK(noise >= 0 && dprintf(noise,"<5>forced console overlap\n") > 0);
++    close(noise);
++    puts("TED");
++#else
+     puts("CM5_LINKS_CONNECTED");
+ #endif
++#endif
+     char ready;
+     ssize_t n = read(fd, &ready, 1);
+     CHECK(n >= 0);
