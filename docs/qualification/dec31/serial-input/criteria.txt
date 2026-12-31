@@ -1,0 +1,8 @@
+#468. Linux service processor diagnostic input only. Refuse writable
+stdin and non-raw terminals before connection. Bind to the named private
+channel and expected same-UID QEMU PID. Refuse mismatched peer, close on
+reverse traffic or disconnect, never forward socket input to the tty.
+Exercise binary data with all byte values across a real PTY, through
+management QEMU and virtio, then verify the exact SSH archive increment
+after rotation. Preserve existing tests and capture failures. No USB,
+physical console, firmware or serial delivery guarantee.

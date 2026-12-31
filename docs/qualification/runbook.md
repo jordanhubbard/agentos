@@ -2497,6 +2497,10 @@ The reader refuses a symlink as the archive directory. If the directory
 changes during a watch, stop and verify the original directory before
 [resuming](dec28/console-archive-pin/) from its last complete frame.
 
+For a separate serial source see [receive-only input](dec31/serial-input/).
+Use a dedicated management instance and private channel. The tested
+source is a Linux PTY. No firmware console path has been qualified.
+
 #### Verify a recorded watch before resuming
 
 Keep the JSON lines from `management-watch` on separately protected

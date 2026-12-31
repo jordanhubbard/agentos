@@ -3084,6 +3084,15 @@ rehearsal checks one reviewed kit manifest. Management profile
 only. This profile does not authorize a physical write or grant cluster
 membership. Keep the automatic writer inside the disposable QEMU lab.
 
+The [optional serial input](qualification/dec31/serial-input/) trusts
+the Linux management host, terminal configuration, exclusive access,
+private directory and the supervisor tracking the live QEMU PID. The
+relay checks peer PID and effective UID on the diagnostic socket. A
+reused PID or compromised local supervisor defeats that identification.
+No socket bytes are forwarded back to the terminal. This confers no
+seL4 authority. Serial bytes cannot establish identity or authorize
+control actions. Count gaps separately when the relay exits.
+
 The [management collector](qualification/dec26/management-capture/)
 counts locally overwritten diagnostic bytes within one VM boot.
 It cannot see data lost before capture or authenticate the target.
