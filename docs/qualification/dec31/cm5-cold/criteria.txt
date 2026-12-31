@@ -1,0 +1,7 @@
+#516. Two full mixed Linux deployments with seven new QEMU processes
+after each cut. Original coordinator killed after verified save 5/3.
+Unmount private ext4, check disk offline. Carry externally recorded
+job selector into replacement boot. Require wrong selector refused
+before listener, matching ID and fresh joins, distinct boot IDs,
+99 restored and 45 fresh credits, exact six sums. Check disk again.
+Preserve the RAM restart regression. No physical or power-loss claim.

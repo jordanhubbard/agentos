@@ -2,17 +2,120 @@
 //! Exact coordinator transcript after the disposable Linux link barrier.
 use std::fs;
 
+fn cold_boots() -> String {
+    let mut boots = std::collections::HashSet::new();
+    let mut transcript = String::new();
+    let mut volume = String::new();
+    let mut originals = std::collections::HashSet::new();
+    for dir in [".", "cold"] {
+        let kernel = fs::read_to_string(format!("{dir}/6.kernel")).unwrap();
+        let mounts: Vec<_> = kernel
+            .lines()
+            .filter_map(|s| {
+                s.split_once("EXT4-fs (vda): mounted filesystem ")?
+                    .1
+                    .split_whitespace()
+                    .next()
+            })
+            .collect();
+        assert_eq!(mounts.len(), 1);
+        assert_eq!(mounts[0].len(), 36);
+        assert!(kernel.contains(&format!(
+            "EXT4-fs (vda): unmounting filesystem {}.",
+            mounts[0]
+        )));
+        let records = fs::read_to_string(format!("{dir}/records.sha256")).unwrap();
+        let hashes: std::collections::HashSet<_> = records.lines().map(str::to_owned).collect();
+        assert_eq!(hashes.len(), records.lines().count());
+        assert!(hashes.iter().any(|line| line.ends_with("  members.job.v1")));
+        if dir == "." {
+            volume = mounts[0].to_owned();
+            assert_eq!(hashes.len(), 100);
+            originals = hashes;
+        } else {
+            assert_eq!(mounts[0], volume);
+            assert_eq!(hashes.len(), 145);
+            assert!(originals.is_subset(&hashes));
+        }
+        for i in 0..=6 {
+            let raw = fs::read_to_string(format!("{dir}/{i}.log")).unwrap();
+            let arch = if [0, 2, 4].contains(&i) {
+                "aarch64"
+            } else {
+                "x86_64"
+            };
+            assert!(raw.lines().any(|s| s == format!("CM5_ARCH {arch}")));
+            let ids: Vec<_> = raw
+                .lines()
+                .filter_map(|s| s.strip_prefix(&format!("CM5_BOOT {i} ")))
+                .collect();
+            assert_eq!(ids.len(), 1);
+            assert_eq!(ids[0].len(), 36);
+            assert!(boots.insert(ids[0].to_owned()));
+            let mut lines = raw.lines().skip_while(|s| *s != "CM5_LINKS_READY");
+            assert_eq!(lines.next(), Some("CM5_LINKS_READY"));
+            if i < 6 {
+                let events: Vec<_> = lines
+                    .filter(|s| {
+                        s.starts_with("CM5_RESUME")
+                            || s.starts_with("CM5_EXIT")
+                            || s.starts_with("CM5_ATTEMPT")
+                    })
+                    .collect();
+                let mut expected = vec![];
+                if i == 0 {
+                    expected.extend(["CM5_ATTEMPT wrong-binary", "CM5_ATTEMPT wrong-slot"]);
+                }
+                if dir == "." {
+                    expected.push("CM5_RESUME disconnected");
+                }
+                expected.push("CM5_EXIT 0");
+                assert_eq!(events, expected);
+                if i % 2 == 0 {
+                    assert!(raw.lines().last().unwrap().ends_with("reboot: Power down"));
+                    assert!(
+                        !raw.contains("Kernel panic")
+                            && !raw.contains("Oops:")
+                            && !raw.contains("BUG: soft lockup")
+                    );
+                }
+            } else {
+                let mut rows: Vec<_> = lines.collect();
+                assert_eq!(rows.pop(), Some("CM5_EXIT 0"));
+                let end = if dir == "." {
+                    "CM5_COLD cut unmounted"
+                } else {
+                    "CM5_COLD recovered unmounted"
+                };
+                assert_eq!(rows.pop(), Some(end));
+                if dir == "." {
+                    transcript.push_str("CM5_LINKS_READY\n");
+                }
+                transcript.push_str(&rows.join("\n"));
+                transcript.push('\n');
+            }
+        }
+    }
+    transcript.push_str("CM5_EXIT 0\n");
+    transcript
+}
+
 fn main() {
-    let raw = fs::read_to_string("6.log").unwrap();
+    let cold = matches!(std::env::args().nth(1).as_deref(), Some("cold"));
+    let raw = if cold {
+        cold_boots()
+    } else {
+        fs::read_to_string("6.log").unwrap()
+    };
     let mut lines = raw.lines().skip_while(|s| *s != "CM5_LINKS_READY");
     assert_eq!(lines.next(), Some("CM5_LINKS_READY"));
     let mut next = || lines.next().expect("truncated recovery receipt");
     let mut job = "";
     for replay in [false, true] {
-        let port = if replay { 5308 } else { 5306 };
+        let port = if replay && !cold { 5308 } else { 5306 };
         assert_eq!(next(), format!(r#"{{"port":{port}}}"#));
         let mut expected: Vec<_> = (0..6).map(|i| format!("joined {i} after map 0")).collect();
-        if !replay {
+        if !replay || cold {
             expected.extend(["reject binary".into(), "reject identity".into()]);
         }
         let mut actual: Vec<_> = (0..expected.len()).map(|_| next()).collect();
@@ -43,6 +146,10 @@ fn main() {
             );
             if !replay && step == 5 {
                 assert_eq!(next(), "CM5_RESUME coordinator killed");
+                if cold {
+                    assert_eq!(next(), "checkpoint rejected !strcmp(formats[i], roster_name) || absent(dir, formats[i])");
+                    assert_eq!(next(), "CM5_COLD default scope denied");
+                }
                 assert_eq!(next(), "checkpoint rejected !strcmp(expected, id)");
                 assert_eq!(next(), "CM5_RESUME wrong job denied");
                 break;
@@ -71,6 +178,10 @@ fn main() {
     assert_eq!(next(), r#"{"backend":"software","maps":6,"status":0}"#);
     assert_eq!(next(), "CM5_EXIT 0");
     assert_eq!(lines.next(), None);
+    if cold {
+        println!("PASS: 14 distinct boots, pinned job, 99 restored, 45 fresh credits");
+        return;
+    }
     for i in 0..6 {
         let log = fs::read_to_string(format!("{i}.log")).unwrap();
         let events: Vec<_> = log

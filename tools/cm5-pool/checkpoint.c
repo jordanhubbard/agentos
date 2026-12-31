@@ -257,6 +257,11 @@ static void require_empty(int directory) {
 bool checkpoint_open(const char *path, struct member_roster *roster,
                      const struct crl_revision *revision) {
   const char *expected = getenv("CM5_CHECKPOINT_JOB");
+  const char *scope = getenv("CM5_CHECKPOINT_SCOPE");
+  // Fresh, explicitly selected TLS jobs only. Keep policy-bound formats
+  // boot-local until their independent launch authorities support reboot.
+  REQUIRE(!scope || (!strcmp(scope, "job") && path && expected && *expected &&
+                     !revision && !getenv("CM5_CRL")));
   const char *state = getenv("CM5_CRL_STATE");
   const char *grant = getenv("CM5_PERMIT_DIR");
   REQUIRE(!grant || state);
@@ -286,8 +291,8 @@ bool checkpoint_open(const char *path, struct member_roster *roster,
   else if (current)
     roster_name = sync_policy ? "members.crl.v3" : "members.crl.v2";
   else
-    roster_name = "members.v2";
-  const char *formats[] = {"members.v1", "members.crl.v1", "crl.v1",
+    roster_name = scope ? "members.job.v1" : "members.v2";
+  const char *formats[] = {"members.job.v1", "members.v1", "members.crl.v1", "crl.v1",
                            "members.v2", "members.crl.v2", "members.external.v2",
                            "members.quorum.v2", "members.crl.v3",
                            "members.external.v3", "members.quorum.v3",

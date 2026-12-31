@@ -259,6 +259,18 @@ static int execute(const char *exe, const char *address, const char *slot,
   CHECK(WIFEXITED(status));
   return WEXITSTATUS(status);
 }
+#ifdef CM5_MIXED_RESUME
+static void select_job(const char *address, const char *shader, char job[65]) {
+  char original = job[0];
+  job[0] = original == '0' ? '1' : '0';
+  CHECK(!setenv("CM5_CHECKPOINT_JOB", job, 1));
+  CHECK(execute("/pool", address, NULL, shader) == 2);
+  puts("CM5_RESUME wrong job denied");
+  job[0] = original;
+  CHECK(!setenv("CM5_CHECKPOINT_JOB", job, 1));
+}
+#endif
+
 int main(void) {
   if (getpid() != 1)
     return 1;
@@ -436,8 +448,35 @@ int main(void) {
 #endif
 #ifdef CM5_MIXED_RESUME
   if (server) {
+#ifdef CM5_COLD
+    CHECK(!mkdir("/volume", 0700));
+    for (unsigned n = 0; n < 100 && access("/dev/vda", F_OK); n++)
+      usleep(100000);
+    CHECK(!mount("/dev/vda", "/volume", "ext4", MS_NODEV | MS_NOSUID | MS_NOEXEC, NULL));
+    CHECK(!setenv("CM5_CHECKPOINT", "/volume/job", 1));
+    char selector[65] = {0};
+    FILE *input = fopen("/round", "r");
+    CHECK(input && fscanf(input, "%64s", selector) == 1 && !fclose(input));
+    if (strcmp(selector, "new")) {
+      CHECK(strlen(selector) == 64 && strspn(selector, "0123456789abcdef") == 64);
+      char pinned[65];
+      memcpy(pinned, selector, sizeof(pinned));
+      CHECK(!setenv("CM5_CHECKPOINT_JOB", pinned, 1));
+      CHECK(execute("/pool", address, NULL, shader) == 2);
+      puts("CM5_COLD default scope denied");
+      CHECK(!setenv("CM5_CHECKPOINT_SCOPE", "job", 1));
+      select_job(address, shader, pinned);
+      int recovered = execute("/pool", address, NULL, shader);
+      CHECK(!umount("/volume"));
+      puts("CM5_COLD recovered unmounted");
+      halt(recovered);
+    }
+    CHECK(!setenv("CM5_CHECKPOINT_SCOPE", "job", 1));
+    CHECK(!mkdir("/volume/job", 0700));
+#else
     CHECK(!mkdir("/job", 0700));
     CHECK(!setenv("CM5_CHECKPOINT", "/job", 1));
+#endif
     CHECK(!setenv("CM5_CHECKPOINT_JOB", "new", 1));
     CHECK(!setenv("CM5_KILL_AFTER_SAVE", "5/3", 1));
     pid_t first = launch("/pool", address, NULL, shader);
@@ -445,21 +484,32 @@ int main(void) {
     CHECK(waitpid(first, &result, 0) == first && WIFSIGNALED(result) &&
           WTERMSIG(result) == SIGKILL);
     puts("CM5_RESUME coordinator killed");
+#ifdef CM5_COLD
+    CHECK(!umount("/volume"));
+    puts("CM5_COLD cut unmounted");
+    halt(0);
+#else
     CHECK(!unsetenv("CM5_KILL_AFTER_SAVE"));
     char job[65] = {0};
     FILE *saved = fopen("/selector", "r");
     CHECK(saved && fread(job, 1, 64, saved) == 64 && fgetc(saved) == EOF &&
           !ferror(saved) && !fclose(saved));
-    char original = job[0];
-    job[0] = original == '0' ? '1' : '0';
-    CHECK(!setenv("CM5_CHECKPOINT_JOB", job, 1));
-    CHECK(execute("/pool", address, NULL, shader) == 2);
-    puts("CM5_RESUME wrong job denied");
-    job[0] = original;
-    CHECK(!setenv("CM5_CHECKPOINT_JOB", job, 1));
+    select_job(address, shader, job);
+#endif
   } else {
+#ifdef CM5_COLD
+    char round[6] = {0};
+    FILE *input = fopen("/round", "r");
+    CHECK(input && fscanf(input, "%5s", round) == 1 && !fclose(input));
+    if (!strcmp(round, "cold"))
+      halt(execute("/pool", address, slot, shader));
+    CHECK(!strcmp(round, "first"));
+#endif
     CHECK(execute("/pool", address, slot, shader) == 2);
     puts("CM5_RESUME disconnected");
+#ifdef CM5_COLD
+    halt(0);
+#endif
     sleep(2);
   }
   pool_port = "5308";
