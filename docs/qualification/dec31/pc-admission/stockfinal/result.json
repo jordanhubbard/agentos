@@ -1,0 +1,19 @@
+{
+  "elapsed_ms": 49528,
+  "error": null,
+  "evidence": {
+    "disk": "/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/release09/paired-software/_build/evidence/pc99-survive-VxWOz8/agentos-pc99.raw",
+    "disk_sha256": "a267b2c9e86adad9cde8188ca662770cd40cdec187319c074175cb78d959e1fb",
+    "image": "/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/release09/paired-software/_build/evidence/pc99-survive-VxWOz8/agentos-pc99.iso",
+    "recycle": false,
+    "rejected_pd": "nameserver",
+    "scope": "PC99 QEMU UEFI DVD, USB and GPT disk diagnostic",
+    "service_ipc": true,
+    "sha256": "d411d4df4ecbd750fd62a5de0cd18849622bed099481ff7a7a17811fc54b9f3d",
+    "slot_and_write_denial": true,
+    "survivor": true
+  },
+  "passed": true,
+  "schema": 1,
+  "suite": "pc99-survive"
+}

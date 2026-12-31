@@ -1,0 +1,13 @@
+{
+  "elapsed_ms": 20700,
+  "error": null,
+  "evidence": {
+    "disk": "/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/release09/paired-software/_build/evidence/pc99-admit-cgfp3q/agentos-pc99.raw",
+    "disk_sha256": "5e096707c37edab764b58df685dddf26e910124f6cf65255440a4ad2af9519d1",
+    "physical_boot": false,
+    "trials": 5
+  },
+  "passed": true,
+  "schema": 1,
+  "suite": "pc99-admit"
+}
