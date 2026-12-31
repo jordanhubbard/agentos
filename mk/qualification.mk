@@ -1044,6 +1044,56 @@ qualification-trace-dual-period-screen: export DUAL_PERIOD_SCREEN := 1
 qualification-trace-dual-period-replay qualification-trace-dual-period-screen: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec31/trace-dual-period
 qualification-trace-dual-period-replay qualification-trace-dual-period-screen: BATCH_REPLAY := budget::residency::admission::release::dual_period
 
+# Private QEMU experiments only. Refuse any dirty lab or reused output.
+.PHONY: qualification-trace-status-frame-live qualification-trace-status-scalar-live
+qualification-trace-status-frame-live qualification-trace-status-scalar-live:
+	@set -eu; umask 077; test -n "$(TRACE_FRAME_LAB)" && test -n "$(SCHED_WORK)" || exit 2; \
+	src="$(CURDIR)/docs/qualification/dec31/trace-status-frame"; \
+	base=$$(cat "$$src/base"); out=$$(realpath -m "$(SCHED_WORK)"); \
+	case "$@" in \
+	*-scalar-live) src="$$src/scalar"; runs='trial-1 stock-1 stock-2 trial-2 trial-3 stock-3';; \
+	*) runs='trial-1 stock-1 chain-1 stock-2 chain-2 trial-2 chain-3 trial-3 stock-3';; esac; \
+	cd "$(TRACE_FRAME_LAB)"; exec 9<.; flock -n 9; \
+	test "$$(git rev-parse HEAD)" = "$$base"; test -z "$$(git status --porcelain)"; \
+	test "$$(pwd -P)" = "$$(git rev-parse --show-toplevel)"; \
+	mkdir "$$out"; mkdir "$$out/paired"; applied=; \
+	restore() { if test -n "$$applied"; then git apply -R "$$applied" || exit 2; applied=; fi; }; \
+	trap restore EXIT; trap 'exit 130' INT TERM HUP; \
+	unset SCHED_WORK MAKEFLAGS MAKELEVEL MFLAGS MAKEOVERRIDES; \
+	for n in $$runs rx fault dirty restored; do \
+		test -z "$$(git status --porcelain)"; target=test-trace-paired; expected=0; \
+		case "$$n" in stock-*|restored) v=;; chain-*) v=chain;; rx) v=trial; target=test-serial-rx-pressure;; \
+		fault|dirty) v=$$n; expected=2;; *) v=trial;; esac; \
+		if test -n "$$v"; then \
+			gzip -dc "$$src/$$v.patch.gz" >"$$out/$$v.patch"; \
+			git apply "$$out/$$v.patch"; applied="$$out/$$v.patch"; \
+		fi; \
+		echo "$$n $$(date -u +%FT%TZ)" | tee -a "$$out/order"; f="$$out/paired/$$n"; rc=0; \
+		timeout -k 10 580 make -j4 "$$target" QEMU_TEST_TIMEOUT=300 >"$$f.log" 2>&1 || rc=$$?; \
+		restore; echo "$$rc" >"$$f.rc"; gzip -n "$$f.log"; \
+		test -z "$$(git status --porcelain)"; test "$$rc" = "$$expected"; \
+		if test "$$expected" = 2; then \
+			case "$$n" in dirty) reason='noncanonical serial status reply';; *) reason='unexpected idle slot status';; esac; \
+			zgrep -Fxq "FAIL [board=qemu_virt_aarch64]: [child-spawn-parent] FAIL $$reason" "$$f.log.gz"; \
+		fi; \
+		sha256sum _build/qemu_virt_aarch64/agentos.img >"$$f.sha256"; \
+		if test "$$n" = trial-1; then \
+			llvm-objdump -d --disassemble-symbols=serial_pd_main _build/qemu_virt_aarch64/serial_pd.elf >"$$out/service.asm"; \
+			llvm-objdump -d --disassemble-symbols=run_generation _build/qemu_virt_aarch64/child_spawn_parent.elf >"$$out/requester.asm"; \
+			gzip -n "$$out/"*.asm; \
+		fi; \
+	done
+
+.PHONY: qualification-trace-status-scalar-replay qualification-trace-status-scalar-screen
+qualification-trace-status-scalar-screen: export STATUS_SCALAR_SCREEN := 1
+qualification-trace-status-scalar-replay qualification-trace-status-scalar-screen: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec31/trace-status-frame/scalar
+qualification-trace-status-scalar-replay qualification-trace-status-scalar-screen: BATCH_REPLAY := budget::residency::admission::release::status_scalar
+
+.PHONY: qualification-trace-status-frame-replay qualification-trace-status-frame-screen
+qualification-trace-status-frame-screen: export STATUS_FRAME_SCREEN := 1
+qualification-trace-status-frame-replay qualification-trace-status-frame-screen: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec31/trace-status-frame
+qualification-trace-status-frame-replay qualification-trace-status-frame-screen: BATCH_REPLAY := budget::residency::admission::release::status_frame
+
 .PHONY: qualification-trace-status-chain-replay qualification-trace-status-chain-screen
 qualification-trace-status-chain-screen: export STATUS_CHAIN_SCREEN := 1
 qualification-trace-status-chain-replay qualification-trace-status-chain-screen: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec31/trace-status-chain
@@ -1351,6 +1401,8 @@ qualification-trace-host-placement-replay qualification-trace-host-placement-scr
 qualification-trace-dual-period-replay qualification-trace-dual-period-screen \
 qualification-trace-deep-sporadic-replay qualification-trace-deep-sporadic-screen \
 qualification-trace-endpoint-replay qualification-trace-endpoint-sender qualification-trace-endpoint-server qualification-trace-endpoint-phases \
+qualification-trace-status-scalar-replay qualification-trace-status-scalar-screen \
+qualification-trace-status-frame-replay qualification-trace-status-frame-screen \
 qualification-trace-status-chain-replay qualification-trace-status-chain-screen \
 qualification-trace-repeat-status-replay qualification-trace-repeat-status-screen \
 qualification-trace-ready-drain-replay \
