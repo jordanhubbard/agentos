@@ -4662,3 +4662,7 @@ qualification-installed-pair: test-management-place
 .PHONY: qualification-placement-replay
 qualification-placement-replay:
 	timeout -k 5 90 cargo test --locked --offline -p xtask --test management installed_pair::placement_replay -- --exact --nocapture
+
+.PHONY: qualification-pc99-admit
+qualification-pc99-admit:
+	cargo xtask qualify pc99-admit

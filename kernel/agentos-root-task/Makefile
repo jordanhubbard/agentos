@@ -2468,3 +2468,15 @@ CFLAGS_ROOT_TASK += -DAGENTOS_PC99_RECYCLE
 PC99_CLIENT_FLAGS += -DAGENTOS_PC99_RECYCLE
 $(BUILD_DIR)/rt_main.o: src/pc99_recycle.h
 endif
+
+# Only the private QEMU one-shot diagnostic has a bidirectional UART.
+ifeq ($(PC99_ADMIT),1)
+ifneq ($(PC99_IPC)/$(PC99_REVOKE)/$(PC99_SURVIVE),1/1/1)
+$(error PC99_ADMIT requires the survivor profile)
+endif
+ifeq ($(PC99_RECYCLE),1)
+$(error PC99_ADMIT cannot run the recycle profile)
+endif
+CFLAGS_ROOT_TASK += -DAGENTOS_PC99_ADMIT
+$(BUILD_DIR)/rt_main.o: src/pc99_admit.h include/contracts/pc99_admit.h
+endif

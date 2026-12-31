@@ -2968,6 +2968,9 @@ static seL4_Error setup_x86_vtx_proof(const pd_desc_t *pd, uint32_t pd_index,
 #define AOS_PC99_MARKER_COUNT PC99_DOMAIN_COUNT
 #ifdef AGENTOS_PC99_SURVIVE
 #include "pc99_survivor.h"
+#ifdef AGENTOS_PC99_ADMIT
+#include "pc99_admit.h"
+#endif
 #ifdef AGENTOS_PC99_RECYCLE
 #include "pc99_recycle.h"
 #define PC99_BAR_WIDTH 4u
@@ -6119,6 +6122,16 @@ void root_task_main(const seL4_BootInfo *bi)
                 dbg_hex((seL4_Word)reg_err);
                 dbg_puts("\n");
             }
+#ifdef AGENTOS_PC99_ADMIT
+            if (i == PC99_CLIENT_INDEX) {
+                if (!pc99_signature_verified || sys->pd_count != PC99_DOMAIN_COUNT ||
+                    started != PC99_CLIENT_INDEX || reg_err != seL4_NoError || !pc99_admit()) {
+                    dbg_puts("[rt] PC99 admission refused\n");
+                    for (;;) (void)seL4_TCB_Suspend(seL4_CapInitThreadTCB);
+                }
+                dbg_puts("[rt] PC99 admission granted\n");
+            }
+#endif
             seL4_Error start_err = pd_tcb_start(tr.tcb_cap);
             if (start_err != seL4_NoError) {
                 dbg_puts("[rt] pd tcb_start fail err=");
