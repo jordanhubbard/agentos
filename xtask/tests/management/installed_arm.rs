@@ -6,8 +6,12 @@ use std::{
     os::unix::fs::MetadataExt,
 };
 const SIZE: u64 = 96 * 1024 * 1024;
+pub(super) const PC_BYTES: u64 = 66 << 20;
 
-fn writer(repo: &Path, dir: &Path, disk: &Path, pin: &str) -> Result<String> {
+pub(super) fn writer(repo: &Path, dir: &Path, disk: &Path, pin: &str, pc: bool) -> Result<String> {
+    let size = if pc { PC_BYTES } else { SIZE };
+    ensure!(fs::metadata(disk)?.len() == size);
+    check(disk, pin)?;
     let staging = tempfile::tempdir_in(dir)?;
     let build = staging.path();
     let archive = build.join("headers.tar.gz");
@@ -29,7 +33,7 @@ fn writer(repo: &Path, dir: &Path, disk: &Path, pin: &str) -> Result<String> {
     {
         let mut raw = BufReader::new(File::open(disk)?);
         let mut payload = BufWriter::new(File::create_new(build.join("payload.bin"))?);
-        for offset in (0..SIZE).step_by(4096) {
+        for offset in (0..size).step_by(4096) {
             let mut block = [0; 4096];
             raw.read_exact(&mut block)?;
             if block != [0; 4096] {
@@ -39,41 +43,57 @@ fn writer(repo: &Path, dir: &Path, disk: &Path, pin: &str) -> Result<String> {
         }
         payload.flush()?;
     }
+    let (target, inc, loader, defs, payload) = if pc {
+        (
+            "--target=x86_64-windows-gnu",
+            "-Iinc/x86_64",
+            "BOOTX64.EFI",
+            [
+                format!("-DPC_SIZE={size}ULL"),
+                "-DPI_SIZE=0ULL".into(),
+                format!("-DPC_SHA=\"{pin}\""),
+                "-DPI_SHA=\"unused\"".into(),
+            ],
+            "pc:\n.incbin \"payload.bin\"\npc_end:\npi:\npi_end:\n",
+        )
+    } else {
+        (
+            "--target=aarch64-windows-gnu",
+            "-Iinc/aarch64",
+            "BOOTAA64.EFI",
+            [
+                "-DPC_SIZE=0ULL".into(),
+                format!("-DPI_SIZE={size}ULL"),
+                "-DPC_SHA=\"unused\"".into(),
+                format!("-DPI_SHA=\"{pin}\""),
+            ],
+            "pc:\npc_end:\npi:\n.incbin \"payload.bin\"\npi_end:\n",
+        )
+    };
     fs::write(
         build.join("payload.s"),
-        r#".section .rdata,"dr"
-.balign 8
-.global pc,pc_end,pi,pi_end
-pc:
-pc_end:
-pi:
-.incbin "payload.bin"
-pi_end:
-"#,
+        format!(".section .rdata,\"dr\"\n.balign 8\n.global pc,pc_end,pi,pi_end\n{payload}"),
     )?;
-    let target = "--target=aarch64-windows-gnu";
-    run(
-        "clang",
-        &[
-            target,
-            "-DAOS_ARM_VIRT_ONLY",
-            "-DPC_SIZE=0ULL",
-            &format!("-DPI_SIZE={SIZE}ULL"),
-            "-DPC_SHA=\"unused\"",
-            &format!("-DPI_SHA=\"{pin}\""),
-            "-ffreestanding",
-            "-fshort-wchar",
-            "-Wall",
-            "-Werror",
-            "-O2",
-            "-Iinc",
-            "-Iinc/aarch64",
-            "-c",
-            repo.join("boards/installer/install.c").to_str().unwrap(),
-            "-o",
-            "boot.obj",
-        ],
-    )?;
+    let source = repo.join("boards/installer/install.c");
+    let mut flags = vec![target];
+    if !pc {
+        flags.push("-DAOS_ARM_VIRT_ONLY");
+    }
+    flags.extend(defs.iter().map(String::as_str));
+    flags.extend([
+        "-ffreestanding",
+        "-fshort-wchar",
+        "-Wall",
+        "-Werror",
+        "-O2",
+        "-Iinc",
+        inc,
+        "-c",
+        source.to_str().unwrap(),
+        "-o",
+        "boot.obj",
+    ]);
+    run("clang", &flags)?;
     run("clang", &[target, "-c", "payload.s", "-o", "data.obj"])?;
     run(
         "lld-link",
@@ -82,7 +102,7 @@ pi_end:
             "/entry:efi_main",
             "/nodefaultlib",
             "/timestamp:0",
-            "/out:BOOTAA64.EFI",
+            &format!("/out:{loader}"),
             "boot.obj",
             "data.obj",
         ],
@@ -93,10 +113,7 @@ pi_end:
         &["-i", "writer.img", "-F", "-N", "42424242", "::"],
     )?;
     run("mmd", &["-i", "writer.img", "::EFI", "::EFI/BOOT"])?;
-    run(
-        "mcopy",
-        &["-i", "writer.img", "BOOTAA64.EFI", "::EFI/BOOT/"],
-    )?;
+    run("mcopy", &["-i", "writer.img", loader, "::EFI/BOOT/"])?;
     let image = dir.join("writer.img");
     fs::rename(build.join("writer.img"), &image)?;
     staging.close()?;
@@ -163,7 +180,7 @@ pub(super) fn install(repo: &Path, out: &Path, dir: &Path) -> Result<(File, &'st
         .find_map(|l| l.strip_suffix("  admission/port.raw"))
         .unwrap();
     let disk = dir.join("port.raw");
-    let writer_hash = writer(repo, dir, &disk, pin)?;
+    let writer_hash = writer(repo, dir, &disk, pin, false)?;
     refuse_pi_tag(repo, out, dir, &writer_hash)?;
     check(&dir.join("writer.img"), &writer_hash)?;
     let mut held = File::create_new(&disk)?;

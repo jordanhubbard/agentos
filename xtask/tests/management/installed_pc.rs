@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-2-Clause
-//! Bidirectional PC99 diagnostic paired with installed Arm virt.
+//! EFI-installed PC99 and Arm virt with bidirectional management.
 use super::*;
 use anyhow::Context;
 
@@ -18,10 +18,23 @@ fn qualify(out: &Path) -> Result<()> {
         .tempdir_in("/var/tmp")?;
     let dir = scratch.path();
     let disk = dir.join("pc.raw");
-    copy_input(Path::new(&env::var("PC99_ADMIT_DISK")?), &disk, 66 << 20)?;
-    let held = File::open(&disk)?;
-    installed_arm::verify(&held, &disk, DISK)?;
+    copy_input(
+        Path::new(&env::var("PC99_ADMIT_DISK")?),
+        &disk,
+        installed_arm::PC_BYTES,
+    )?;
+    check(&disk, DISK)?;
     let (arm, pin, writer) = installed_arm::install(repo, out, dir)?;
+    let pc_writer = installed_arm::writer(repo, dir, &disk, DISK, true)?;
+    let disk = dir.join("installed.raw");
+    let mut held = File::create_new(&disk)?;
+    held.set_len(installed_arm::PC_BYTES)?;
+    write!(held, "agentOS blank v1 pc99 {DISK}")?;
+    held.sync_all()?;
+    run_stage(repo, out, dir, "installer", "runtime", Media::Standard)?;
+    installed_arm::verify(&held, &disk, DISK)?;
+    check(&dir.join("writer.img"), &pc_writer)?;
+    fs::remove_file(dir.join("writer.img"))?;
     run_with_ready(
         repo,
         out,
@@ -39,7 +52,7 @@ fn qualify(out: &Path) -> Result<()> {
         out.join("result.json"),
         serde_json::to_vec_pretty(&json!({
             "passed":true,"pc99_sha256":DISK,"arm_virt_sha256":pin,
-            "arm_writer_sha256":writer,"pc_efi_installed":false,
+            "arm_writer_sha256":writer,"pc_efi_installed":true,"pc_writer_sha256":pc_writer,
             "same_inodes":true,"scratch_removed":true,"physical_boot_tested":false
         }))?,
     )?;
@@ -140,7 +153,7 @@ fn run_pc(
             "-drive",
             "if=pflash,format=raw,snapshot=on,file=OVMF_VARS_4M.fd",
             "-drive",
-            "if=ide,format=raw,snapshot=on,file=pc.raw",
+            "if=ide,format=raw,snapshot=on,file=installed.raw",
         ]),
         &out.join("pc.qemu"),
     )?;
@@ -181,4 +194,18 @@ fn run_pc(
         "launch_to_reply_us":elapsed,"revoked":true,"duplicate_refused":true}))?,
     )?;
     Ok(counters)
+}
+
+#[test]
+fn replacement_is_not_an_install() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let disk = dir.path().join("installed.raw");
+    let held = File::create_new(&disk)?;
+    let empty = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+    installed_arm::verify(&held, &disk, empty)?;
+    assert!(installed_arm::verify(&held, &disk, DISK).is_err());
+    fs::rename(&disk, dir.path().join("original"))?;
+    File::create_new(&disk)?;
+    assert!(installed_arm::verify(&held, &disk, empty).is_err());
+    Ok(())
 }

@@ -4672,6 +4672,7 @@ management-place-pc:
 	cargo run --locked --offline -q -p xtask --bin agentos-place -- pc99-survivor
 
 qualification-management-pc: test-management-pc test-management-node test-management-place
+	timeout -k 5 90 cargo test --locked --offline -p xtask --test management installed_pc::replacement_is_not_an_install -- --exact
 	PC_PAIR_RESULT="$${MGMT_RESULT:?set MGMT_RESULT}" timeout -k 10 650 cargo test --locked --offline -p xtask --test management -- --ignored --exact installed_pc::both --nocapture
 
 .PHONY: qualification-pc99-admit-skip

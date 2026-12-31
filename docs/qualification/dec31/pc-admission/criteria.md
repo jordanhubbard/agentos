@@ -19,3 +19,12 @@ work through the same two-member inventory. Observe both jobs and
 teardown, duplicate refusal, cross-key and host refusal, key revocation,
 unchanged disks and continued Arm restart operation. This test uses the
 directly packed PC disk. It does not qualify physical installation.
+
+## EFI pair follow-up
+
+Require the same pinned PC disk from a clean build. Install via OVMF
+into a newly created, tagged 66 MiB file, compare the entire opened
+file and its path before and after paired placement, and remove the
+writer before runtime. Preserve the Arm writer identity and refusal
+test. A substituted destination or wrong pin must fail. Repeat the
+same live SSH checks from the direct-disk trial. No physical targets.

@@ -2536,6 +2536,27 @@ during this check and cannot process other faults on its normal endpoint.
 QEMU timeout and operator power-off are external recovery mechanisms.
 No untrusted workload belongs in this composition.
 
+### PC99 opt-in boot admission
+
+The [diagnostic admission build](qualification/dec31/pc-admission/)
+trusts the signed seven-PD configuration, root, its existing COM1 I/O
+capability, the private QEMU socket and the entire dedicated Linux
+management VM including administrator, SSH keys and capture process.
+Only the pc-runtime role opens that console for transmission. It adds
+no device capability to a client. The management root shell can bypass
+its local single-use helper and forge observations. Socket writers
+can grant, deny or replay a predictable tick. Never share the link.
+
+Root waits after five starts and before client setup. It checks the
+prefix again before survivor setup. Registration failure, bad input
+and timeout stop progress in this diagnostic. Foundation PDs may keep
+running. Suspending root does not reclaim the boot or fence storage.
+Polling costs CPU until the TSC budget expires and depends on TSC
+progress and returning port operations. There is no wall-time guarantee.
+The negative setup-test build deliberately discards a newly created
+VSpace until VM destruction. Never provision that build. No formal
+assurance extends to these components or the QEMU platform.
+
 ### PC99 revocation diagnostic
 
 With PC99_IPC=1 and PC99_REVOKE=1 the reporter also gets GrantReply
