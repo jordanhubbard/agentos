@@ -142,6 +142,7 @@ qualification-trace-call-series-replay qualification-trace-span-call-series-repl
 		cmp "$$src/$$report.json" "$$run/$$report.json"; \
 	done; \
 	if test "$@" = qualification-trace-bounded-replay; then \
+		cmp docs/qualification/dec31/trace-deep-sporadic/bounded.json "$$run/service-cut.json"; \
 		for report in direct-budget minimum-generations delivery recurrence tails order; do \
 			cmp "$$src/$$report.json" "$$run/$$report.json"; \
 		done; \
@@ -945,6 +946,11 @@ qualification-trace-request-depth-screen: export REQUEST_DEPTH_SCREEN := 1
 qualification-trace-request-depth-replay qualification-trace-request-depth-screen: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec31/trace-request-depth
 qualification-trace-request-depth-replay qualification-trace-request-depth-screen: BATCH_REPLAY := budget::residency::admission::release::request_depth
 
+.PHONY: qualification-trace-deep-sporadic-replay qualification-trace-deep-sporadic-screen
+qualification-trace-deep-sporadic-screen: export DEEP_SPORADIC_SCREEN := 1
+qualification-trace-deep-sporadic-replay qualification-trace-deep-sporadic-screen: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec31/trace-deep-sporadic
+qualification-trace-deep-sporadic-replay qualification-trace-deep-sporadic-screen: BATCH_REPLAY := budget::residency::admission::release::deep_sporadic
+
 .PHONY: qualification-trace-dual-period-replay qualification-trace-dual-period-screen
 qualification-trace-dual-period-screen: export DUAL_PERIOD_SCREEN := 1
 qualification-trace-dual-period-replay qualification-trace-dual-period-screen: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec31/trace-dual-period
@@ -1242,6 +1248,7 @@ qualification-trace-retained-burst-replay qualification-trace-retained-burst-scr
 qualification-trace-request100-replay qualification-trace-request100-screen \
 qualification-trace-request-depth-replay qualification-trace-request-depth-screen \
 qualification-trace-dual-period-replay qualification-trace-dual-period-screen \
+qualification-trace-deep-sporadic-replay qualification-trace-deep-sporadic-screen \
 qualification-trace-repeat-status-replay qualification-trace-repeat-status-screen \
 qualification-trace-ready-drain-replay \
 qualification-trace-ready-spans-replay \
