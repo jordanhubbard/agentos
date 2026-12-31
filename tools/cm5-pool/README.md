@@ -1042,6 +1042,8 @@ independently. Retain the same trust boundary as the homogeneous pool.
     make qualification-cm5-mixed-vulkan
     make qualification-cm5-mixed-silent
     make qualification-cm5-mixed-rejoin
+    make qualification-cm5-mixed-resume
+    make test-cm5-mixed-resume-replay
 
 The [silent worker cases](../../docs/qualification/dec31/cm5-silent/) keep
 a TLS peer connected after a damaged half-result until the coordinator
@@ -1051,6 +1053,10 @@ the retired CPU worker alive until its replacement receives a new map.
 It attempts the missing suffix on the old connection. A separate
 `make GUEST_OS=none test-cm5-requests` case sends an old map number
 on the replacement connection and checks the entire caller buffer.
+The [mixed coordinator restart](../../docs/qualification/dec31/cm5-resume/)
+kills the coordinator after a tile save, checks a wrong job refusal, then
+starts seven new processes on the same seven Linux guests. The checkpoint
+is in guest RAM and cannot survive a machine reboot.
 
 See [setup and results](../../docs/qualification/dec26/cm5-mixed/).
 Direct mixed Linux runs also write startup.jsonl beside the seven serial

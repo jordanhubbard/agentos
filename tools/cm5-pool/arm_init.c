@@ -181,6 +181,8 @@ static void rendezvous(int server, const char *address) {
 }
 #endif
 
+static const char *pool_port = "5306";
+
 static pid_t launch(const char *exe, const char *address, const char *slot,
                     const char *shader) {
   pid_t p = fork();
@@ -191,7 +193,7 @@ static pid_t launch(const char *exe, const char *address, const char *slot,
 #else
     const char *mode = "software";
 #endif
-    execl(exe, "pool", slot ? "worker" : "coordinator", address, "5306",
+    execl(exe, "pool", slot ? "worker" : "coordinator", address, pool_port,
           "/keys", mode, shader, slot, (char *)NULL);
     perror("exec");
     _exit(98);
@@ -431,6 +433,36 @@ int main(void) {
     const char *fault = !strcmp(shader, "-") ? "pause" : "pause-compute";
     CHECK(!setenv("CM5_SUPERVISOR_FAULT", fault, 1));
   }
+#endif
+#ifdef CM5_MIXED_RESUME
+  if (server) {
+    CHECK(!mkdir("/job", 0700));
+    CHECK(!setenv("CM5_CHECKPOINT", "/job", 1));
+    CHECK(!setenv("CM5_CHECKPOINT_JOB", "new", 1));
+    CHECK(!setenv("CM5_KILL_AFTER_SAVE", "5/3", 1));
+    pid_t first = launch("/pool", address, NULL, shader);
+    int result;
+    CHECK(waitpid(first, &result, 0) == first && WIFSIGNALED(result) &&
+          WTERMSIG(result) == SIGKILL);
+    puts("CM5_RESUME coordinator killed");
+    CHECK(!unsetenv("CM5_KILL_AFTER_SAVE"));
+    char job[65] = {0};
+    FILE *saved = fopen("/selector", "r");
+    CHECK(saved && fread(job, 1, 64, saved) == 64 && fgetc(saved) == EOF &&
+          !ferror(saved) && !fclose(saved));
+    char original = job[0];
+    job[0] = original == '0' ? '1' : '0';
+    CHECK(!setenv("CM5_CHECKPOINT_JOB", job, 1));
+    CHECK(execute("/pool", address, NULL, shader) == 2);
+    puts("CM5_RESUME wrong job denied");
+    job[0] = original;
+    CHECK(!setenv("CM5_CHECKPOINT_JOB", job, 1));
+  } else {
+    CHECK(execute("/pool", address, slot, shader) == 2);
+    puts("CM5_RESUME disconnected");
+    sleep(2);
+  }
+  pool_port = "5308";
 #endif
   int rc = execute("/pool", address, server ? NULL : slot, shader);
 #ifdef CM5_ARM_DISK

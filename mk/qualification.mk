@@ -1927,7 +1927,7 @@ CM5_ARM_OUT = $(CM5_LAB)/arm/$(CM5_ARM_CASE)
 CM5_PUBLICATION_CASES := six-publish-deny six-publish-allow
 CM5_SIX_FIELD_TESTS := six-damage six-control six-no-icd six-vulkan-late $(CM5_PUBLICATION_CASES)
 CM5_ARM_CASES := ordinary loss capacity shutdown-panic vulkan vulkan-loss \
-	mixed mixed-loss mixed-vulkan mixed-vulkan-loss mixed-rejoin mixed-silent mixed-vulkan-silent sel4 sel4-loss sel4-board-loss \
+	mixed mixed-resume mixed-loss mixed-vulkan mixed-vulkan-loss mixed-rejoin mixed-silent mixed-vulkan-silent sel4 sel4-loss sel4-board-loss \
 	sel4-vulkan sel4-vulkan-loss sel4-vulkan-board-loss sel4-vulkan-late \
 	six six-cut six-vulkan six-vulkan-cut six-deny six-revoked six-current six-withdraw six-refresh six-stale six-sync six-disk $(CM5_SIX_FIELD_TESTS)
 ifneq ($(words $(CM5_ARM_CASE)),1)
@@ -1950,7 +1950,7 @@ CM5_LATE_TILE = $(filter sel4-vulkan-late six-vulkan-late,$(CM5_ARM_CASE))
 CM5_SEL4 = $(filter six six-deny six-revoked six-current six-withdraw six-refresh six-stale six-sync six-disk $(CM5_SIX_FIELD_TESTS) six-vulkan sel4 sel4-loss sel4-vulkan sel4-vulkan-loss,$(CM5_ARM_CASE))$(CM5_BOARD_LOSS)$(CM5_LATE_TILE)
 CM5_ARM_LOSS = $(filter sel4-loss loss vulkan-loss mixed-loss mixed-vulkan-loss mixed-rejoin mixed-silent mixed-vulkan-silent sel4-vulkan-loss,$(CM5_ARM_CASE))
 CM5_MIXED = $(if $(CM5_SIX),,$(CM5_SEL4))$(CM5_DIRECT_MIXED)
-CM5_DIRECT_MIXED = $(filter mixed mixed-loss mixed-vulkan mixed-vulkan-loss mixed-rejoin mixed-silent mixed-vulkan-silent,$(CM5_ARM_CASE))
+CM5_DIRECT_MIXED = $(filter mixed mixed-resume mixed-loss mixed-vulkan mixed-vulkan-loss mixed-rejoin mixed-silent mixed-vulkan-silent,$(CM5_ARM_CASE))
 CM5_X86_TICKS ?= stock
 ifneq ($(CM5_X86_TICKS),stock)
 ifneq ($(CM5_X86_TICKS),periodic)
@@ -2012,6 +2012,8 @@ CM5_SILENT = $(filter mixed-rejoin mixed-silent mixed-vulkan-silent,$(CM5_ARM_CA
 CM5_ARM_FLAGS += $(if $(CM5_SILENT),-DCM5_SILENT)
 CM5_REJOIN = $(filter mixed-rejoin,$(CM5_ARM_CASE))
 CM5_ARM_FLAGS += $(if $(CM5_REJOIN),-DCM5_REJOIN)
+CM5_RESUME = $(filter mixed-resume,$(CM5_ARM_CASE))
+CM5_ARM_FLAGS += $(if $(CM5_RESUME),-DCM5_MIXED_RESUME -DCM5_TEST_COORDINATOR_CUT)
 CM5_ARM_ROTATE = $(filter six-withdraw six-refresh,$(CM5_ARM_CASE))
 CM5_ARM_PUBLISH = $(filter $(CM5_PUBLICATION_CASES),$(CM5_ARM_CASE))
 CM5_ARM_FLAGS += $(if $(CM5_ARM_PUBLISH),-DCM5_ARM_PUBLISH)
@@ -2442,6 +2444,30 @@ test-cm5-startup:
 	rm 3.log; ln -s saved 3.log; expect 1; rm 3.log; mkfifo 3.log; expect 1; \
 	echo 'PASS: mixed Linux startup receipts, archived failures and malformed captures'
 
+.PHONY: qualification-cm5-mixed-resume
+qualification-cm5-mixed-resume:
+	$(MAKE) test-cm5-arm CM5_ARM_CASE=mixed-resume
+
+.PHONY: test-cm5-mixed-resume-replay
+test-cm5-mixed-resume-replay:
+	@set -eu; tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; \
+	rustc --edition 2021 -Dwarnings tools/cm5-pool/test_mixed_resume.rs -o "$$tmp/check"; \
+	base="$(CURDIR)/docs/qualification/dec31/cm5-resume"; cd "$$tmp"; \
+	for run in pilot first repeat; do \
+		for i in 0 1 2 3 4 5 6; do gzip -dc "$$base/$$run/mixed-resume/$$i.log.gz" >"$$i.log"; done; \
+		./check; \
+	done; \
+	cp 6.log original; \
+	for change in '/^{"port":5308/,$$s/[0-9a-f]\{64\}/0000000000000000000000000000000000000000000000000000000000000000/' \
+		's/"restored":3,/"restored":2,/' '/^checkpoint rejected/d' \
+		'/"map":5,/s/"completed":\[[0-9]*/"completed":[25/' \
+		's/4031247/4031248/' '/^CM5_RESUME coordinator killed/d'; do \
+		sed "$$change" original >6.log; rc=0; ./check 2>denied || rc=$$?; test "$$rc" = 101; \
+	done; \
+	cp original 6.log; sed -i '/^CM5_RESUME disconnected/d' 2.log; \
+	rc=0; ./check 2>denied || rc=$$?; test "$$rc" = 101; \
+	echo 'PASS: seven malformed mixed recovery transcripts rejected'
+
 .PHONY: qualification-cm5-mixed-rejoin
 qualification-cm5-mixed-rejoin:
 	$(MAKE) test-cm5-arm CM5_ARM_CASE=mixed-rejoin
@@ -2738,6 +2764,9 @@ ifeq ($(CM5_BOOT_WATCH),1)
 	$(CC) -std=c11 -O2 -Wall -Wextra -Werror tools/cm5-pool/boot_watch.c -o "$(CM5_ARM_OUT)/watch"
 endif
 	$(CC) -std=c11 -O2 -Wall -Wextra -Werror tools/cm5-pool/test_startup.c -o "$(CM5_ARM_OUT)/check-startup"
+ifneq ($(CM5_RESUME),)
+	rustc --edition 2021 -Dwarnings tools/cm5-pool/test_mixed_resume.rs -o "$(CM5_ARM_OUT)/check-resume"
+endif
 endif
 
 test-cm5-arm: build-cm5-arm $(if $(CM5_ARM_FIELD),build-cm5-dispatch)
@@ -3060,7 +3089,7 @@ test-cm5-arm: build-cm5-arm $(if $(CM5_ARM_FIELD),build-cm5-dispatch)
 	done; \
 	test "$$(grep -h '^CM5_BOOT ' [0-6].log | cut -d' ' -f3 | sort -u | wc -l)" = 7; \
 	grep -q '^CM5_ATTEMPT wrong-slot' 0.log; test "$$(grep -c '^reject identity' 6.log)" = 1; \
-	test "$$(grep -c '^joined ' 6.log)" = $(if $(CM5_REJOIN),7,6); \
+	test "$$(grep -c '^joined ' 6.log)" = $(if $(CM5_REJOIN),7,$(if $(CM5_RESUME),12,6)); \
 	if test "$(CM5_ARM_CASE)" = capacity; then \
 		for i in 0 1 2 3 4 5; do \
 			test "$$(grep -c '^compute rejected assign_cpus(masks, assignment, 0)' "$$i.log")" = 1; \
@@ -3129,7 +3158,7 @@ test-cm5-arm: build-cm5-arm $(if $(CM5_ARM_FIELD),build-cm5-dispatch)
 			done; \
 		fi; \
 		grep -q '"step":6,"points":32771,"sum":4031247,"verified":true' 6.log; \
-		test "$$(grep -c '"points":32771,.*"verified":true' 6.log)" = 6; grep -q '"maps":6,"status":0' 6.log; \
+		test "$$(grep -c '"points":32771,.*"verified":true' 6.log)" = $(if $(CM5_RESUME),10,6); grep -q '"maps":6,"status":0' 6.log; \
 	fi; \
 	if test -n "$(CM5_REJOIN)"; then \
 		full=5; \
@@ -3148,7 +3177,7 @@ test-cm5-arm: build-cm5-arm $(if $(CM5_ARM_FIELD),build-cm5-dispatch)
 		grep -Eq "^CM5_SILENT_EOF 1 $$key [0-9]+ ms[[:space:]]*$$" 1.log; \
 	elif test -n "$(CM5_ARM_LOSS)"; then grep -q '^CM5_POWER_OFF partial' 1.log; fi; \
 	test "$$(grep -c "^reject " 6.log)" = "$$expected"; \
-	test "$$(grep -Ec '"tiles":24,"retries":0,"completed":\[([1-9][0-9]*,){5}[1-9][0-9]*\]' 6.log)" = "$$full"; \
+	if test -n "$(CM5_RESUME)"; then ./check-resume; else test "$$(grep -Ec '"tiles":24,"retries":0,"completed":\[([1-9][0-9]*,){5}[1-9][0-9]*\]' 6.log)" = "$$full"; fi; \
 	printf '{"scenario":"arm-$(CM5_ARM_APP)-$(CM5_ARM_CASE)","boots":7,"workers":6,"passed":true}\n' | tee result.json
 
 # Six private one-vCPU seL4 boards. The Linux TLS gateways cannot run tiles.
