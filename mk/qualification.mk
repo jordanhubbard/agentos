@@ -1919,6 +1919,20 @@ $(error Single-threaded x86 TCG requires a direct mixed Linux deployment)
 endif
 endif
 endif
+CM5_BOOT_WATCH ?= 0
+ifneq ($(CM5_BOOT_WATCH),0)
+ifneq ($(CM5_BOOT_WATCH),1)
+$(error CM5_BOOT_WATCH must be 0 or 1)
+endif
+ifneq ($(CM5_X86_TCG),stock)
+$(error CM5_BOOT_WATCH requires stock x86 TCG)
+endif
+ifeq ($(CM5_DIRECT_MIXED),)
+ifneq ($(filter build-cm5-arm test-cm5-arm,$(MAKECMDGOALS)),)
+$(error CM5_BOOT_WATCH requires a direct mixed Linux deployment)
+endif
+endif
+endif
 CM5_X86_KERNEL ?= _build/guest-images/vmlinuz-7.0.0-14-generic
 CM5_X86_LIB ?= /usr/lib/x86_64-linux-gnu
 CM5_GUEST_LIBS = libc.so.6 libssl.so.3 libcrypto.so.3 libvulkan.so.1 libgomp.so.1 libgcc_s.so.1 libz.so.1 libzstd.so.1
@@ -2134,6 +2148,47 @@ test-cm5-ticks:
 	sed '/Kernel command line:/s/cm5_epoch=/cm5_epoch=1/' saved >1.log; expect 1 periodic "$$epoch"; \
 	sed '/Unknown kernel command line parameters/s/cm5_epoch=/nohz=off cm5_epoch=/' saved >1.log; expect 1 periodic "$$epoch"; \
 	echo 'PASS: mixed Linux tick profiles, launch epochs, boot IDs and spliced consoles'
+
+.PHONY: test-cm5-boot-span test-cm5-boot-watch
+test-host: test-cm5-boot-span
+test-cm5-boot-span:
+	@set -eu; tmp=$$(mktemp -d); trap 'rm -rf -- "$$tmp"' EXIT; \
+	rustc --edition 2021 -Dwarnings tools/cm5-pool/boot_span.rs -o "$$tmp/span"; \
+	root="$(CURDIR)/docs/qualification/dec31/cm5-boot"; cd "$$tmp"; \
+	for case in named/mixed named/mixed-loss vulkan/mixed-vulkan vulkan/mixed-vulkan-loss \
+		r1/mixed r2/mixed r3/mixed r4/mixed r5/mixed r6/mixed; do \
+		src="$$root/$$case"; \
+		gzip -dc "$$src/6.log.gz" >server; gzip -dc "$$src/6.sched.gz" >threads; \
+		for i in 1 3 5 6; do \
+			gzip -dc "$$src/$$i.log.gz" >serial; gzip -dc "$$src/$$i.sched.gz" >samples; \
+			set --; if test "$$i" != 6; then set -- server threads; fi; \
+			/usr/bin/timeout 5 ./span "$$i" serial samples "$$@"; \
+		done >actual; cmp actual "$$src/spans"; \
+	done; \
+	gzip -dc "$$root/r4/mixed/5.log.gz" >worker; gzip -dc "$$root/r4/mixed/5.sched.gz" >w; \
+	gzip -dc "$$root/named/mixed/6.log.gz" >serial; gzip -dc "$$root/named/mixed/6.sched.gz" >samples; \
+	rc=0; /usr/bin/timeout 3 ./span 5 worker w serial samples >out 2>err || rc=$$?; \
+	test "$$rc" = 1; grep -q 'unrelated host times' err; \
+	reject() { rc=0; /usr/bin/timeout 3 ./span 6 serial bad >/dev/null 2>&1 || rc=$$?; test "$$rc" = 1; }; \
+	sed '1s/^6 /1 /' samples >bad; reject; sed '2d' samples >bad; reject; \
+	sed '2s/^6 2 [0-9]*/6 2 1/' samples >bad; reject; \
+	sed '2s/ [0-9]*$$/ 0/' samples >bad; reject; \
+	sed -E '2s/^(([^ ]+ ){6})[^ ]+ /\11 /' samples >bad; reject; \
+	head -c -1 samples >bad; reject; rm bad; ln -s samples bad; reject; rm bad; mkfifo bad; reject; rm bad; \
+	cp samples bad; sed -i '/Run \/init as init process/p' serial; reject; \
+	echo 'PASS: mixed boot schedule replay and invalid captures'
+
+test-cm5-boot-watch:
+	@set -eu; tmp=$$(mktemp -d); trap 'rm -rf -- "$$tmp"' EXIT; \
+	$(CC) -std=c11 -Wall -Wextra -Werror -O2 tools/cm5-pool/boot_watch.c -o "$$tmp/watch"; \
+	cd "$$tmp"; \
+	expect() { want="$$1"; shift; rc=0; /usr/bin/timeout -k 2 2 ./watch 1 "$$@" >serial 2>&1 || rc=$$?; test "$$rc" = "$$want"; }; \
+	expect 23 nonzero /bin/sh -c 'exit 23'; expect 125 short /usr/bin/true; \
+	echo saved >prior; expect 125 prior /usr/bin/false; grep -Fxq saved prior; \
+	expect 124 frozen qemu-system-x86_64 -machine q35 -cpu max -smp 4 -accel tcg -S -nodefaults -display none -name debug-threads=on; \
+	test "$$(wc -l <frozen)" -ge 2; pid=$$(cut -d' ' -f7 frozen | sort -u); \
+	test -n "$$pid" && test ! -e "/proc/$$pid"; \
+	echo 'PASS: stopped QEMU reaped, nonzero status and prior file preserved'
 
 .PHONY: test-cm5-connect
 test-host: test-cm5-connect
@@ -2515,6 +2570,9 @@ build-cm5-arm: build-cm5-startup
 .PHONY: build-cm5-startup
 build-cm5-startup:
 	@mkdir -p "$(CM5_ARM_OUT)"
+ifeq ($(CM5_BOOT_WATCH),1)
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror tools/cm5-pool/boot_watch.c -o "$(CM5_ARM_OUT)/watch"
+endif
 	$(CC) -std=c11 -O2 -Wall -Wextra -Werror tools/cm5-pool/test_startup.c -o "$(CM5_ARM_OUT)/check-startup"
 endif
 
@@ -2717,9 +2775,13 @@ test-cm5-arm: build-cm5-arm $(if $(CM5_ARM_FIELD),build-cm5-dispatch)
 			detail="earlycon=uart8250,io,0x3f8,115200n8 loglevel=7$(if $(filter periodic,$(CM5_X86_TICKS)), nohz=off)"; \
 		fi; \
 		if test -n "$(CM5_DIRECT_MIXED)"; then echo "CM5 emulator $$i $$emu -accel $$accel"; fi; \
-		timeout -k 5 $(if $(CM5_SIX),210,120) $$pin $$emu -machine $$machine -cpu $$cpu -accel "$$accel" \
+		set -- "$$emu" -machine "$$machine" -cpu "$$cpu" -accel "$$accel" \
 			-smp 4 -m $(if $(CM5_ARM_FIELD),1024M,512M) -nodefaults -display none -serial stdio -no-reboot -kernel "$$k" -initrd "$$i.cpio" \
-			-append "console=$$console rdinit=/init panic=-1 $$detail softlockup_all_cpu_backtrace=1 cm5_epoch=$$epoch" "$$@" >"$$dir/$$i.log" 2>&1 & \
+			-append "console=$$console rdinit=/init panic=-1 $$detail softlockup_all_cpu_backtrace=1 cm5_epoch=$$epoch" "$$@"; \
+		if test "$(CM5_BOOT_WATCH)" = 1 && test -n "$(CM5_DIRECT_MIXED)" && test "$$console" = ttyS0; then \
+			set -- "$$dir/watch" "$$i" "$$dir/$$i.sched" "$$@" -name debug-threads=on; \
+		fi; \
+		timeout -k 5 $(if $(CM5_SIX),210,120) $$pin "$$@" >"$$dir/$$i.log" 2>&1 & \
 		pid=$$!; jobs="$$jobs $$pid"; \
 		if test $$i = 6; then \
 			ticks=0; while ! grep -q '$(if $(CM5_DIRECT_MIXED),^CM5_LINKS_LISTENING,"port":5306)' "$$dir/6.log"; do \

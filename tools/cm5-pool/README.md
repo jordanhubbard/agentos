@@ -1063,6 +1063,15 @@ to QEMU. Keep these measurements separate. Record the Make output for
 the actual accelerator arguments. Guest console logs cannot prove the
 host thread mode.
 
+Set `CM5_BOOT_WATCH=1` on a direct mixed target with stock x86 TCG
+to [observe the four x86 processes](../../docs/qualification/dec31/cm5-boot/).
+This requires Linux pidfds, procfs schedstat and QEMU debug thread labels.
+Use a fresh private lab. Each observer adds a host process on the same
+CPU set. The scheduling files contain host task IDs and timing. Keep
+them with the trusted operator. No monitor or remote debugging socket
+is opened. Run `make GUEST_OS=none test-cm5-boot-watch` to exercise
+observer cleanup and `make GUEST_OS=none test-cm5-boot-span` to replay.
+
 The [mixed Linux connect test](../../docs/qualification/dec31/cm5-connect/)
 sets TCP_SYNCNT to 1 on each worker's port 5307 socket. A failed connect
 closes that socket before a 200 ms backoff. The same 90 s alarm covers
