@@ -2497,6 +2497,11 @@ The reader refuses a symlink as the archive directory. If the directory
 changes during a watch, stop and verify the original directory before
 [resuming](dec28/console-archive-pin/) from its last complete frame.
 
+The [Arm control helper](dec31/arm-control/) checks receipts against the
+two-worker admission state machine. Exit 4 means START was granted but
+the worker was already retired at observation. Treat inconsistent
+replies as uncertain execution. Do not replay or guess the next sequence.
+
 For a separate serial source see [receive-only input](dec31/serial-input/).
 Use a dedicated management instance and private channel. The tested
 source is a Linux PTY. No firmware console path has been qualified.

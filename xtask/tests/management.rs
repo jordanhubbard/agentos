@@ -118,6 +118,17 @@ impl Client {
 }
 fn exercise_arm(client: &Client, out: &Path) -> Result<()> {
     let mut log = File::create_new(out.join("node.jsonl"))?;
+    // Invalid spellings must fail locally without consuming the first sequence.
+    for request in ["+1 status", "01 status", "1 start +1 1", "1 start 1 01"] {
+        let output = client.noninteractive(&client.key, &format!("aos-node {request}"), &[])?;
+        ensure!(
+            output.status.code() == Some(2)
+                && output.stdout.is_empty()
+                && String::from_utf8_lossy(&output.stderr).contains("expected 1..255"),
+            "invalid command reached control port: {request} {output:?}"
+        );
+        writeln!(log, "{}", json!({"request":request,"local_refusal":true}))?;
+    }
     let mut previous = 0;
     let mut stopped = serde_json::Value::Null;
     for (request, result, active, epoch, retired) in [
@@ -129,13 +140,33 @@ fn exercise_arm(client: &Client, out: &Path) -> Result<()> {
         ("6 stop 1 1", 4, 0, 2, 1),
         ("6 start 2 2", 129, 0, 0, 0),
         ("7 status", 4, 0, 2, 1),
+        ("8 start 1 2", 5, 0, 2, 1),
+        ("9 start 2 2", 4, 2, 2, 1),
+        ("10 status", 4, 0, 3, 3),
+        ("11 stop 2 2", 5, 0, 3, 3),
+        ("12 start 2 3", 5, 0, 3, 3),
+        ("13 status", 4, 0, 3, 3),
     ] {
         let output = client.ssh(&client.key, &format!("aos-node {request}"))?;
         let v: serde_json::Value = serde_json::from_slice(&output.stdout)
             .map_err(|e| anyhow::anyhow!("{request}: {e} {output:?}"))?;
         writeln!(log, "{}", json!({"request":request,"reply":v}))?;
+        let immediate = request == "9 start 2 2" && v["active"] == 0;
+        let (active, epoch, retired) = if immediate {
+            (0, 3, 3)
+        } else {
+            (active, epoch, retired)
+        };
         ensure!(
-            output.status.code() == Some(if result == 4 { 0 } else { 3 })
+            output.status.code()
+                == Some(if immediate {
+                    4
+                } else if result == 4 {
+                    0
+                } else {
+                    3
+                })
+                && (v["retired_on_start"] == true) == immediate
                 && v["seq"] == request.split_whitespace().next().unwrap().parse::<u64>()?
                 && v["result"] == result
                 && v["active"] == active
@@ -143,6 +174,22 @@ fn exercise_arm(client: &Client, out: &Path) -> Result<()> {
                 && v["retired"] == retired,
             "unexpected response {v}"
         );
+        if request == "9 start 2 2" {
+            let deadline = Instant::now() + Duration::from_secs(5);
+            while !client
+                .command("cat /run/target")?
+                .contains("AOS node cross-write fault retired=2")
+            {
+                ensure!(Instant::now() < deadline, "missing second worker fault");
+                sleep(Duration::from_millis(100));
+            }
+        }
+        if retired == 3 {
+            ensure!(
+                v["counters"] == json!([stopped[0], 1, stopped[2], 3]),
+                "invalid counters after fault {v}"
+            );
+        }
         let progress = v["counters"][0].as_u64().unwrap();
         if request == "4 status" {
             previous = progress;
