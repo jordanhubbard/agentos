@@ -12,6 +12,8 @@ mod endpoint;
 mod invert;
 #[path = "trace_joint_tail.rs"]
 mod joint_tail;
+#[path = "trace_oneway.rs"]
+mod oneway;
 
 #[derive(Default, serde::Serialize)]
 struct Delays {
@@ -234,10 +236,12 @@ fn screen_captures<const N: usize>(
 ) -> Result<[usize; N]> {
     let mut passes = [0; N];
     // Limit execution-order attribution to pinned images with this pairing loop.
-    let alternating = drivers
-        .iter()
-        .any(|(name, _)| matches!(*name, "shortpair" | "sender" | "tandem" | "sporadic"))
-        && drivers.iter().all(|(_, pins)| pins.is_some());
+    let alternating = drivers.iter().any(|(name, _)| {
+        matches!(
+            *name,
+            "deepirq" | "shortpair" | "sender" | "tandem" | "sporadic"
+        )
+    }) && drivers.iter().all(|(_, pins)| pins.is_some());
     let mut controls = Vec::new();
     let mut candidates = Vec::new();
     for (index, (driver, expected)) in drivers.into_iter().enumerate() {
@@ -2599,6 +2603,7 @@ fn check_pilot_schedule(serial: &str, profile: &str) -> Result<()> {
             | "req40"
             | "req100"
             | "deep"
+            | "deepirq"
             | "tandem"
             | "shortpair"
             | "sporadic"
@@ -2634,6 +2639,11 @@ fn normalize_pilot(serial: &str, profile: &str) -> Result<String> {
         ),
         "tandem" => (
             TRACE_BOUND.replace("2000/50000", "4000/100000 4000/100000 2000/50000"),
+            TRACE_REFILLS.to_owned(),
+        ),
+        "deepirq" => (
+            TRACE_BOUND.replace("2000/50000", "4000/100000 2000/50000 2000/50000")
+                + " serial IRQ bound",
             TRACE_REFILLS.to_owned(),
         ),
         "deep" => (
@@ -3116,6 +3126,17 @@ fn short_pair() -> Result<()> {
     )
 }
 
+#[test]
+#[ignore = "requires make qualification-trace-deep-irq-replay"]
+fn deep_irq() -> Result<()> {
+    replay_deep_comparison(
+        "deepirq",
+        "c5b2bf3f10a3c5ffa42a779370a3f281f2d77e564bc3b5a7fe04e0f1d8bd74f0",
+        "b1967b78c32153de67a2c118a3e73a9153641215e306f489d289626b2939b819",
+        "DEEP_IRQ_SCREEN",
+    )
+}
+
 fn replay_deep_comparison(profile: &str, image: &str, rx: &str, screen: &str) -> Result<()> {
     let root = PathBuf::from(std::env::var("SCHED_WORK")?);
     let loader = "45f6a3938286ca7ce0ecc119789acaf3aa05ce868faf5a344f5ba15d272f690e";
@@ -3136,6 +3157,13 @@ fn replay_deep_comparison(profile: &str, image: &str, rx: &str, screen: &str) ->
     check_restored_boot(&root, "restored", loader, stock, &mut seen)?;
     let raw = read_receipt(&root.join("paired"), &format!("{profile}-1"), 0)?;
     let serial = framed_serial(&raw)?;
+    if profile == "deepirq" {
+        let stripped = serial.replace(" serial IRQ bound", "");
+        ensure!(stripped != serial && check_pilot_schedule(&stripped, profile).is_err());
+        check_pilot_schedule(&stripped, "deep")?;
+        let duplicate = serial.replace(" serial IRQ bound", " serial IRQ bound serial IRQ bound");
+        ensure!(check_pilot_schedule(&duplicate, profile).is_err());
+    }
     for other in ["stock", "deep", "joint", "req100"] {
         ensure!(check_pilot_schedule(serial, other).is_err());
     }

@@ -694,6 +694,10 @@ qualification-trace-path-probe: TRACE_PROBE_SOURCE := docs/qualification/dec24/t
 qualification-trace-path-probe: qualification-trace-wait-probe
 
 TRACE_PROBE_SOURCE := docs/qualification/dec24/trace-wait/probe.c
+.PHONY: qualification-trace-oneway-probe
+qualification-trace-oneway-probe: TRACE_PROBE_SOURCE := docs/qualification/dec31/trace-deep-irq/oneway/final/probe.c
+qualification-trace-oneway-probe: qualification-trace-wait-probe
+
 .PHONY: qualification-trace-wait-probe
 qualification-trace-wait-probe:
 	@test -n "$$SCHED_WORK" && test -n "$$SEL4_SDK"
@@ -958,6 +962,16 @@ qualification-trace-endpoint-phases: BATCH_REPLAY := budget::residency::admissio
 
 .PHONY: qualification-trace-deep-sporadic-replay qualification-trace-deep-sporadic-screen
 qualification-trace-deep-sporadic-screen: export DEEP_SPORADIC_SCREEN := 1
+.PHONY: qualification-trace-oneway-replay qualification-trace-oneway-screen
+qualification-trace-oneway-screen: export ONEWAY_SCREEN := 1
+qualification-trace-oneway-replay qualification-trace-oneway-screen: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec31/trace-deep-irq
+qualification-trace-oneway-replay qualification-trace-oneway-screen: BATCH_REPLAY := budget::residency::admission::release::oneway::replay
+
+.PHONY: qualification-trace-deep-irq-replay qualification-trace-deep-irq-screen
+qualification-trace-deep-irq-screen: export DEEP_IRQ_SCREEN := 1
+qualification-trace-deep-irq-replay qualification-trace-deep-irq-screen: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec31/trace-deep-irq
+qualification-trace-deep-irq-replay qualification-trace-deep-irq-screen: BATCH_REPLAY := budget::residency::admission::release::deep_irq
+
 qualification-trace-deep-sporadic-replay qualification-trace-deep-sporadic-screen: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec31/trace-deep-sporadic
 qualification-trace-deep-sporadic-replay qualification-trace-deep-sporadic-screen: BATCH_REPLAY := budget::residency::admission::release::deep_sporadic
 
@@ -1267,6 +1281,8 @@ qualification-trace-retained-burst-replay qualification-trace-retained-burst-scr
 qualification-trace-request100-replay qualification-trace-request100-screen \
 qualification-trace-request-depth-replay qualification-trace-request-depth-screen \
 qualification-trace-invert-replay \
+qualification-trace-oneway-replay qualification-trace-oneway-screen \
+qualification-trace-deep-irq-replay qualification-trace-deep-irq-screen \
 qualification-trace-short-pair-replay qualification-trace-short-pair-screen \
 qualification-trace-dual-period-replay qualification-trace-dual-period-screen \
 qualification-trace-deep-sporadic-replay qualification-trace-deep-sporadic-screen \
