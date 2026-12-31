@@ -1,0 +1,32 @@
+[
+  {
+    "profile": "deep",
+    "samples": 600,
+    "long_count": 10,
+    "long_ipc_ticks": 27189245,
+    "ipc_ticks": 33941041,
+    "post_ticks": 6055764,
+    "batch_ticks": 1820013776,
+    "total_ticks": 1860010581
+  },
+  {
+    "profile": "req100",
+    "samples": 600,
+    "long_count": 11,
+    "long_ipc_ticks": 31961640,
+    "ipc_ticks": 35224019,
+    "post_ticks": 132710,
+    "batch_ticks": 1726215663,
+    "total_ticks": 1761572392
+  },
+  {
+    "profile": "stock",
+    "samples": 600,
+    "long_count": 9,
+    "long_ipc_ticks": 23913914,
+    "ipc_ticks": 27899766,
+    "post_ticks": 3162405,
+    "batch_ticks": 1591911753,
+    "total_ticks": 1622973924
+  }
+]
