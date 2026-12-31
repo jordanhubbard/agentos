@@ -496,7 +496,7 @@ test-management-node:
 	"$$dir/test-node"
 
 qualification-management: test-management-uart test-management-node
-	timeout -k 10 650 cargo test --offline -p xtask --test management -- --ignored --nocapture
+	timeout -k 10 650 cargo test --offline -p xtask --test management -- --ignored --nocapture --skip arm_same_disk
 .PHONY: management-uart test-management-uart
 management-uart:
 	@cargo run --locked --offline -q -p xtask --bin agentos-uart
@@ -3786,3 +3786,8 @@ test-cm5-cleanup: build-cm5-local-run
 	grep -Eq '^reaped ([6-9]|[1-9][0-9]+) descendants, none remain$$' "$$log"
 	@set -eu; run="$(CM5_LAB)/local-run"; rc=0; \
 	"$$run" "$$run" --orphan || rc=$$?; test "$$rc" = 125
+
+.PHONY: qualification-arm-installed
+qualification-arm-installed: test-management-uart test-management-node
+	cargo test --locked --offline -p xtask --test management -- --exact installed_arm::disk_identity
+	ARM_INSTALLED_RESULT="$${MGMT_RESULT:?set MGMT_RESULT}" timeout -k 10 650 cargo test --locked --offline -p xtask --test management -- --ignored --exact arm_same_disk --nocapture

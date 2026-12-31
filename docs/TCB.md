@@ -3074,6 +3074,13 @@ contain secrets or control sequences and must never authorize a grant.
 Use a separate management instance for each machine and stage. Never
 connect a tenant serial console or the cluster quorum to this instance.
 
+The [Arm virt installation test](qualification/dec31/arm-installed/)
+trusts the private staging directory, EFI toolchain and host filesystem.
+A separate enrollment tag prevents selecting Pi media in that build.
+The harness checks the held file identity and full disk digest at each
+handoff. Firmware and bus identity change at reboot. This provides no
+attestation against a hostile host or proof of physical persistence.
+
 The [integrated QEMU diagnostics](qualification/dec27/integration/)
 trust llvm-objcopy to remove debug information from the staged PC99
 Full HD survivor module. The original developer ELF stays local. Boot

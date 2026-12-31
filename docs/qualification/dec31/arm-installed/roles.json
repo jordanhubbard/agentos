@@ -1,0 +1,53 @@
+[
+  {
+    "capture": {
+      "discarded_bytes": 0,
+      "rotations": 0,
+      "target_start": 0
+    },
+    "elapsed_ms": 22414,
+    "marker": "AOS no enrollment",
+    "replay_denied": true,
+    "reverse_forward_denied": true,
+    "revoked": true,
+    "role": "arm-installer",
+    "snapshot_bytes": 473,
+    "wrong_host_denied": true,
+    "wrong_key_denied": true,
+    "root_shell": true
+  },
+  {
+    "capture": {
+      "discarded_bytes": 0,
+      "rotations": 0,
+      "target_start": 0
+    },
+    "elapsed_ms": 22569,
+    "marker": "AOS arm-virt readback passed - persistence unverified",
+    "replay_denied": true,
+    "reverse_forward_denied": true,
+    "revoked": true,
+    "role": "arm-installer",
+    "snapshot_bytes": 582,
+    "wrong_host_denied": true,
+    "wrong_key_denied": true,
+    "root_shell": true
+  },
+  {
+    "capture": {
+      "discarded_bytes": 0,
+      "rotations": 0,
+      "target_start": 0
+    },
+    "elapsed_ms": 13353,
+    "marker": "AOS node management UART ready",
+    "replay_denied": true,
+    "reverse_forward_denied": true,
+    "revoked": true,
+    "role": "arm-runtime",
+    "snapshot_bytes": 3135,
+    "wrong_host_denied": true,
+    "wrong_key_denied": true,
+    "root_shell": true
+  }
+]
