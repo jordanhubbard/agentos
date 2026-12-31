@@ -59,7 +59,7 @@ int pool_verify(enum pool_stage stage, const uint32_t *input, uint32_t offset,
   return 1;
 }
 
-#ifdef CM5_ARM_PUBLISH
+#if defined(CM5_ARM_PUBLISH) || defined(CM5_FIELD_RECOVERY)
 #include <stdlib.h>
 static const uint32_t *pending;
 static void check_pending(void) {
@@ -82,7 +82,7 @@ int pool_main(void) {
       reference[192 * WIDTH + 341] != 128)
     return 1;
   for (unsigned gpu = 0; gpu < 2; gpu++) {
-#ifdef CM5_ARM_PUBLISH
+#if defined(CM5_ARM_PUBLISH) || defined(CM5_FIELD_RECOVERY)
     // Both maps have identical pixels, so poison the previous CPU output.
     if (gpu) {
       for (unsigned i = 0; i < COUNT; ++i)
@@ -94,7 +94,7 @@ int pool_main(void) {
 #endif
     pool_map(gpu ? CPU_THEN_COMPUTE : CPU_ONLY, gpu ? offload : NULL, result,
              COUNT);
-#ifdef CM5_ARM_PUBLISH
+#if defined(CM5_ARM_PUBLISH) || defined(CM5_FIELD_RECOVERY)
     pending = NULL;
 #endif
     unsigned errors = 0, capped = 0;

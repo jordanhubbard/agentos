@@ -1068,6 +1068,8 @@ independently. Retain the same trust boundary as the homogeneous pool.
     make test-cm5-mixed-cold-replay
     make test-cm5-arm CM5_ARM_CASE=mixed-crash CM5_X86_ACCEL=kvm
     make test-cm5-mixed-crash-replay
+    make test-cm5-arm CM5_ARM_CASE=mixed-field-recovery CM5_X86_ACCEL=kvm
+    make test-cm5-mixed-field-recovery-replay
 
 The [silent worker cases](../../docs/qualification/dec31/cm5-silent/) keep
 a TLS peer connected after a damaged half-result until the coordinator
@@ -1090,6 +1092,15 @@ Linux procfs and e2fsprogs. Keep the captured lost.raw.gz private. It
 contains job inputs or results and enrollment metadata. Use only the
 disposable fixture for recovery rehearsal. The host keeps its cache and
 storage online throughout. A real takeover requires independent fencing.
+
+The [software Vulkan recovery scenario](../../docs/qualification/dec31/cm5-field-recovery/)
+keeps the disconnected source disk in private scratch while testing a
+damaged clone. The coordinator must reject a bad tile before modifying
+the application output or assigning more work. A fresh deployment uses
+a copy of the intact disk. It must compute exactly the missing offsets.
+If restore reports corruption, preserve the volume, stop the job and
+recover from an independently trusted copy. Do not edit the digest,
+discard the failed tile or silently start a new job.
 
 See [setup and results](../../docs/qualification/dec26/cm5-mixed/).
 Direct mixed Linux runs also write startup.jsonl beside the seven serial
