@@ -1063,6 +1063,20 @@ to QEMU. Keep these measurements separate. Record the Make output for
 the actual accelerator arguments. Guest console logs cannot prove the
 host thread mode.
 
+For [accelerated mixed Linux tests](../../docs/qualification/dec31/cm5-kvm/),
+append `CM5_X86_ACCEL=kvm` to either target on an x86-64 Linux host
+with usable /dev/kvm. Slots 1, 3, 5 and 6 use QEMU KVM with the host
+CPU and nested VMX and SVM disabled. Slots 0, 2 and 4 retain Arm TCG.
+This lab mode exposes host-specific CPU features. It provides no
+portable CPU or live migration contract. Keep stock ticks and leave
+the TCG watcher off. The default accelerator is `tcg`.
+
+The x86 kernel console and QEMU diagnostics go to N.kernel. The
+fixture writes N.log on ttyS1. Keep both files with launch.epoch and
+startup.jsonl. The checker pairs them by slot, epoch and boot ID and
+verifies the requested Linux hypervisor markers. Replay the two profiles
+without /dev/kvm with `make GUEST_OS=none test-cm5-kvm test-cm5-console`.
+
 Set `CM5_BOOT_WATCH=1` on a direct mixed target with stock x86 TCG
 to [observe the four x86 processes](../../docs/qualification/dec31/cm5-boot/).
 This requires Linux pidfds, procfs schedstat and QEMU debug thread labels.

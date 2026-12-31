@@ -193,6 +193,7 @@ struct launch {
   bool links;
   bool dial;
   bool split;
+  bool kvm;
   const char *profile, *epoch;
   char ids[7][37];
 };
@@ -207,6 +208,9 @@ static bool inspect(unsigned slot, struct launch *run) {
   unsigned stage[STAGES] = {0}, row = 0, panic = 0, link_failure = 0;
   unsigned stall = 0;
   unsigned command = 0;
+  unsigned hypervisor = 0, platform = 0;
+  static const char detection[] = "Hypervisor detected:";
+  static const char boot_mode[] = "Booting paravirtualized kernel on ";
   bool invalid = false;
   bool split = x86 && run->split, opened = true;
   unsigned drained = 0, poweroff = 0, exited = 0;
@@ -268,6 +272,16 @@ static bool inspect(unsigned slot, struct launch *run) {
         }
       }
       if (text) {
+        if (split && !strncmp(text, detection, sizeof(detection) - 1)) {
+          invalid |= !run->kvm || hypervisor ||
+                     strcmp(text, "Hypervisor detected: KVM");
+          hypervisor = row;
+        }
+        if (split && !strncmp(text, boot_mode, sizeof(boot_mode) - 1)) {
+          invalid |= platform || strcmp(text + sizeof(boot_mode) - 1,
+                                        run->kvm ? "KVM" : "bare hardware");
+          platform = row;
+        }
         if (profile && x86 && !strncmp(text, "Kernel command line:", 20)) {
           invalid |= command != 0 ||
                      !command_matches(text, !strcmp(profile, "periodic"),
@@ -348,6 +362,11 @@ static bool inspect(unsigned slot, struct launch *run) {
   }
   if (profile && x86)
     ordered &= stage[UART] < command && command < stage[SMP];
+  if (split) {
+    ordered &= stage[UART] < platform && platform < command;
+    if (run->kvm)
+      ordered &= stage[UART] < hypervisor && hypervisor < platform;
+  }
   bool ok = opened && !invalid && ordered && !stall && !panic && !link_failure;
   printf("{\"slot\":%u,\"source\":\"%s\",\"panic\":%u,\"link_failure\":%u",
          slot,
@@ -358,6 +377,8 @@ static bool inspect(unsigned slot, struct launch *run) {
   if (split)
     printf(",\"drained\":%u,\"poweroff\":%u,\"exit\":%u", drained, poweroff,
            exited);
+  if (split && run->kvm)
+    printf(",\"kvm_detected\":%u,\"kvm_boot\":%u", hypervisor, platform);
   printf(",\"rcu_stall\":%u", stall);
   if (profile)
     printf(",\"requested_ticks\":\"%s\",\"command\":%u",
@@ -385,13 +406,16 @@ int main(int argc, char **argv) {
   if (argc != 1) {
     if ((argc != 3 &&
          (argc != 4 || (strcmp(argv[3], "links") && strcmp(argv[3], "dial") &&
-                        strcmp(argv[3], "split")))) ||
+                        strcmp(argv[3], "split") && strcmp(argv[3], "kvm")))) ||
         (strcmp(argv[1], "stock") && strcmp(argv[1], "periodic")) ||
         *argv[2] < '1' || *argv[2] > '9' ||
         argv[2][strspn(argv[2], "0123456789")])
       return 2;
     run.links = argc == 4;
-    run.split = run.links && !strcmp(argv[3], "split");
+    run.kvm = run.links && !strcmp(argv[3], "kvm");
+    if (run.kvm && strcmp(argv[1], "stock"))
+      return 2;
+    run.split = run.kvm || (run.links && !strcmp(argv[3], "split"));
     run.dial = run.split || (run.links && !strcmp(argv[3], "dial"));
     run.profile = argv[1];
     run.epoch = argv[2];

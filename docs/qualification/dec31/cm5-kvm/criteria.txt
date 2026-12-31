@@ -1,0 +1,9 @@
+#516. Test a distinct opt-in direct Linux deployment on the local
+x86 KVM host. Leave Arm on TCG and existing default and single TCG
+profiles intact. Bind startup evidence to requested execution mode,
+reject substitution, exclude unavailable KVM rather than falling back,
+keep six workers, four CPUs per guest, pinning, protocols, security,
+integrity, poweroff and all existing deadlines. Run two complete
+CPU and software Vulkan ordinary and loss rounds with host affinity
+swapped. Include a persistent connection failure. Report each failure.
+No change to seL4 or actual CM5, DMA, GPU or migration claims.
