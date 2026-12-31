@@ -857,6 +857,8 @@ struct Launch {
     #[serde(skip)]
     minimum_generations: Option<Value>,
     #[serde(skip)]
+    service_cut: Option<Value>,
+    #[serde(skip)]
     crossings: Option<Value>,
     #[serde(skip)]
     savings: Option<Value>,
@@ -1052,7 +1054,7 @@ fn read_capture(
     let savings = crossings
         .as_ref()
         .map(|limits| savings::report(&key, limits));
-    let (post, before, ceiling, direct_budget, minimum_generations) =
+    let (post, before, ceiling, direct_budget, minimum_generations, service_cut) =
         if profile == Profile::Paired && row["publication"].get("direct_components").is_some() {
             let (plain, ipc) = super::super::timing_rows(serial, "peer-ipc ")?;
             let mut phases = before::report(&plain, &ipc);
@@ -1064,9 +1066,10 @@ fn read_capture(
                 Some(ceiling::report(&key, &ipc)),
                 Some(post::direct_budget(&key[0], &ipc)?),
                 Some(post::minimum_generations(&key, &ipc)),
+                Some(post::service_cut(&key, &ipc)?),
             )
         } else {
-            (None, None, None, None, None)
+            (None, None, None, None, None, None)
         };
     let order = pairs.as_ref().map(|_| order::report(&key));
     let tails = pairs.as_ref().map(|_| recurrence::collect(&key));
@@ -1086,6 +1089,7 @@ fn read_capture(
     launch.ceiling = ceiling;
     launch.direct_budget = direct_budget;
     launch.minimum_generations = minimum_generations;
+    launch.service_cut = service_cut;
     launch.ipc = ipc;
     row["boot"] = n.into();
     row["functional"] = true.into();
@@ -1233,6 +1237,14 @@ pub(super) fn test(run: &Run) -> Result<Value> {
         fs::write(
             run.dir.join("direct-budget.json"),
             serde_json::to_vec_pretty(&budgets)?,
+        )?;
+        let cuts: Vec<_> = launches
+            .iter()
+            .map(|l| json!({"boot":l.boot,"log_sha256":l.log_sha256,"service_cut":l.service_cut}))
+            .collect();
+        fs::write(
+            run.dir.join("service-cut.json"),
+            serde_json::to_vec_pretty(&cuts)?,
         )?;
         let changes: Vec<_> = launches
             .iter()

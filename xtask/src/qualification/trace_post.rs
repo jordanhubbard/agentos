@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-2-Clause
 //! Optimistic limits for changes confined to direct work after STATUS
-//! or to a traced batch with its corresponding direct call held fixed.
+//! and batch work, including shared per-call savings across both.
 //! The original verdict always uses the actual unmodified durations.
 use super::super::super::summarize_ticks;
 use super::{json, TimingKey, Value};
@@ -77,7 +77,10 @@ fn minimum(plain: &[u32], traced: &[u32], floor: &[u32], calls: u32) -> Option<u
             .collect();
         summarize_ticks(plain.to_vec(), reduced, calls)["within_cost_target"] == true
     };
-    let mut hi = traced.iter().zip(floor).map(|(a, b)| a - b).max()?;
+    first_pass(traced.iter().zip(floor).map(|(a, b)| a - b).max()?, passes)
+}
+
+fn first_pass(mut hi: u32, passes: impl Fn(u32) -> bool) -> Option<u32> {
     if !passes(hi) {
         return None;
     }
@@ -368,4 +371,95 @@ mod tests {
         key[0].1.fill(100);
         assert_eq!(report(&key, &ipc)["all_ticks"], 0);
     }
+}
+
+// A fixed per-STATUS saving can affect only the through-return part of
+// direct. Optimistically give the entire batch (even drain) to 64 calls.
+// Keep each observed plain sample and both traced components together.
+// The least passing cap is a lower bound for work removed without changing
+// scheduling. It cannot predict the effect of a new schedule.
+pub(super) fn service_cut(key: &TimingKey, ipc: &[u32]) -> Result<Value> {
+    let [(plain, direct), (control, batch)] = key;
+    for ticks in [plain.as_slice(), direct, control, batch, ipc] {
+        ensure!(ticks.len() == 100 && ticks.iter().all(|&v| v > 0 && v < 62_500_000));
+    }
+    ensure!(ipc.iter().zip(direct).all(|(a, b)| a <= b));
+    let reduce = |i: usize, cap: u32| {
+        let single = direct[i] - cap.min(ipc[i] - 1);
+        let group = batch[i].saturating_sub(cap.saturating_mul(64)).max(1);
+        [single, group, single + group]
+    };
+    let minimum_for = |index: usize, base: &[u32], calls: u32| {
+        first_pass(62_500_000, |cap| {
+            let samples = (0..100).map(|i| reduce(i, cap)[index]).collect();
+            summarize_ticks(base.to_vec(), samples, calls)["within_cost_target"] == true
+        })
+    };
+    let one = minimum_for(0, plain, 1);
+    let many = minimum_for(1, control, 64);
+    let both = minimum_for(2, &sum(plain, control), 65);
+    // All six constraints are monotone in the same cap.
+    let all = one.zip(many).zip(both).map(|((a, b), c)| a.max(b).max(c));
+    Ok(json!({"direct":one,"batch":many,"combined":both,"all":all}))
+}
+
+#[test]
+fn service_cut_respects_ranks_and_post_return_floor() -> Result<()> {
+    let mut key = [
+        (vec![190; 100], vec![200; 100]),
+        (vec![190; 100], vec![264; 100]),
+    ];
+    let mut ipc = vec![200; 100];
+    // 200 is exactly the excluded rate limit. 264-64 is too. The sum drops by 65 to 399.
+    let r = service_cut(&key, &ipc)?;
+    assert_eq!(r, json!({"direct":1,"batch":2,"combined":1,"all":2}));
+    ipc.fill(1);
+    assert!(service_cut(&key, &ipc)?["all"].is_null());
+    key[0].1.fill(190);
+    key[1].1.fill(190);
+    // Two exempt maxima on different generations make the sum fail.
+    // IPC is already at the one-tick floor.
+    // A cap of one leaves both sums above 418.
+    key[0].1[0] = 300;
+    key[1].1[1] = 300;
+    let r = service_cut(&key, &ipc)?;
+    assert_eq!(r, json!({"direct":0,"batch":0,"combined":2,"all":2}));
+    key[1].1.swap(0, 1);
+    assert_eq!(service_cut(&key, &ipc)?["all"], 0);
+    ipc[2] = 191;
+    assert!(service_cut(&key, &ipc).is_err());
+    assert!(service_cut(&key, &ipc[..99]).is_err());
+    ipc[2] = 0;
+    assert!(service_cut(&key, &ipc).is_err());
+    Ok(())
+}
+
+#[test]
+fn service_cut_matches_integer_enumeration() -> Result<()> {
+    // Enumerate caps directly on nonuniform data with different direct,
+    // batch and combined rank orders. Include an unreachable IPC floor.
+    for seed in 0..24u32 {
+        let mut key = [(vec![100; 100], Vec::new()), (vec![200; 100], Vec::new())];
+        let mut ipc = Vec::new();
+        for i in 0..100 {
+            let call = 1 + (i * 7 + seed) % 23;
+            ipc.push(call);
+            key[0].1.push(77 + seed + call);
+            key[1].1.push(130 + (i * 17 + seed) % 140);
+        }
+        let expected = (0..=23).find(|&cap| {
+            let mut samples = [[0u32; 100]; 3];
+            for i in 0..100 {
+                samples[0][i] = key[0].1[i] - ipc[i] + ipc[i].saturating_sub(cap).max(1);
+                samples[1][i] = key[1].1[i].saturating_sub(64 * cap).max(1);
+                samples[2][i] = samples[0][i] + samples[1][i];
+            }
+            samples.iter_mut().zip([100, 200, 300]).all(|(row, base)| {
+                row.sort_unstable();
+                19 * (row[49] + row[50]) < 40 * base && 10 * row[98] < 11 * base
+            })
+        });
+        assert_eq!(service_cut(&key, &ipc)?["all"], json!(expected));
+    }
+    Ok(())
 }

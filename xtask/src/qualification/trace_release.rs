@@ -288,6 +288,18 @@ fn screen_captures<const N: usize>(
             let model = publication_sensitivity(&key, &ipc);
             println!("SENSITIVITY {id} {model}");
             println!("BATCH_SAVINGS {id} {}", post::batch_report(&key));
+            let cut = post::service_cut(&key, &ipc.1)?;
+            for (scope, name) in [
+                ("direct", "publication"),
+                ("batch", "batch"),
+                ("combined", "combined"),
+            ] {
+                ensure!(
+                    (cut[scope] == 0) == (row[name]["within_cost_target"] == true),
+                    "service cut and measured verdict disagree for {id} {scope}"
+                );
+            }
+            println!("SERVICE_CUT {id} {cut}");
             println!(
                 "MINIMUM_GENERATIONS {id} {}",
                 post::minimum_generations(&key, &ipc.1)
@@ -2552,6 +2564,7 @@ fn check_pilot_schedule(serial: &str, profile: &str) -> Result<()> {
             | "req100"
             | "deep"
             | "tandem"
+            | "sporadic"
             | "cross"
             | "phase"
             | "req20"
@@ -2564,6 +2577,10 @@ fn check_pilot_schedule(serial: &str, profile: &str) -> Result<()> {
 fn normalize_pilot(serial: &str, profile: &str) -> Result<String> {
     use crate::cmd_test::TRACE_REFILLS;
     let (bound, refills) = match profile {
+        "sporadic" => (
+            TRACE_BOUND.replace("2000/50000", "4000/100000 2000/50000 2000/50000"),
+            TRACE_REFILLS.replace("flags 0/0/0", "flags 1/0/0"),
+        ),
         "tandem" => (
             TRACE_BOUND.replace("2000/50000", "4000/100000 4000/100000 2000/50000"),
             TRACE_REFILLS.to_owned(),
@@ -2936,29 +2953,58 @@ fn request_depth() -> Result<()> {
 #[test]
 #[ignore = "requires make qualification-trace-dual-period-replay"]
 fn dual_period() -> Result<()> {
+    replay_deep_comparison(
+        "tandem",
+        "916bf467f58fc5e850a2d566304fa0a167f9160abf296af0e744373401d39592",
+        "8f9c51746c5790af1f4389272b51687570ef360ee37c78255039302b311bef4a",
+        "DUAL_PERIOD_SCREEN",
+    )
+}
+
+#[test]
+#[ignore = "requires make qualification-trace-deep-sporadic-replay"]
+fn deep_sporadic() -> Result<()> {
+    replay_deep_comparison(
+        "sporadic",
+        "1568498833ba350d412f54c4ea82f79c701bc2d533a3f5dafca104c744babed1",
+        "2fbab2bf892942274a7125f68ec3643a8545710466719d797a5124342735b04a",
+        "DEEP_SPORADIC_SCREEN",
+    )
+}
+
+fn replay_deep_comparison(profile: &str, image: &str, rx: &str, screen: &str) -> Result<()> {
     let root = PathBuf::from(std::env::var("SCHED_WORK")?);
     let loader = "45f6a3938286ca7ce0ecc119789acaf3aa05ce868faf5a344f5ba15d272f690e";
     let stock = "dcc9bbde24811781970ea071217900c43b4e16d253f48d025c632f8039f57adf";
     let deep = "55f710a71d9fbc9ec061c93f749a9ce44f811b5dc524d91fb34df7f32d47b26a";
-    let tandem = "916bf467f58fc5e850a2d566304fa0a167f9160abf296af0e744373401d39592";
-    let rx = "8f9c51746c5790af1f4389272b51687570ef360ee37c78255039302b311bef4a";
     let mut seen = BTreeSet::new();
     let [control, requester, candidate] = screen_captures(
         &root,
         [
             ("stock", Some((loader, stock))),
             ("deep", Some((loader, deep))),
-            ("tandem", Some((loader, tandem))),
+            (profile, Some((loader, image))),
         ],
         &mut seen,
         &mut BTreeSet::new(),
     )?;
-    replay_rx(&root, "tandem", loader, rx)?;
+    replay_rx(&root, profile, loader, rx)?;
     check_restored_boot(&root, "restored", loader, stock, &mut seen)?;
-    let raw = read_receipt(&root.join("paired"), "tandem-1", 0)?;
+    let raw = read_receipt(&root.join("paired"), &format!("{profile}-1"), 0)?;
     let serial = framed_serial(&raw)?;
     for other in ["stock", "deep", "joint", "req100"] {
         ensure!(check_pilot_schedule(serial, other).is_err());
+    }
+    let flags = if profile == "sporadic" {
+        "flags 1/0/0"
+    } else {
+        "flags 0/0/0"
+    };
+    for other in ["flags 1/0/0", "flags 0/0/0", "flags 0/1/0", "flags 1/0/1"] {
+        if other != flags {
+            let bad = serial.replace(flags, other);
+            ensure!(bad != serial && check_pilot_schedule(&bad, profile).is_err());
+        }
     }
     for bad in [
         serial.replace("56/56/56 flags", "56/8/56 flags"),
@@ -2966,16 +3012,16 @@ fn dual_period() -> Result<()> {
         serial.replace("4000/100000 2000/50000", "2000/50000 4000/100000"),
         serial.replace("4000/100000 2000/50000", "4000/99999 2000/50000"),
     ] {
-        ensure!(bad != serial && check_pilot_schedule(&bad, "tandem").is_err());
+        ensure!(bad != serial && check_pilot_schedule(&bad, profile).is_err());
     }
     println!(
-        "DUAL_PERIOD_SCREEN {}",
-        json!({"stock":control,"deep":requester,"tandem":candidate})
+        "{screen} {}",
+        json!({"stock":control,"deep":requester,(profile):candidate})
     );
-    if std::env::var_os("DUAL_PERIOD_SCREEN").is_some() {
+    if std::env::var_os(screen).is_some() {
         ensure!(
             candidate == 3,
-            "100 ms requester and serial service passed {candidate} of 3 full cost checks"
+            "{profile} passed {candidate} of 3 full cost checks"
         );
     }
     Ok(())
