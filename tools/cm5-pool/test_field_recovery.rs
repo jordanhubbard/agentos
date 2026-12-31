@@ -17,7 +17,38 @@ fn records(dir: &str) -> BTreeMap<String, String> {
     }
     files
 }
+fn check_crash(volume: &str, kernel: &str) {
+    assert_eq!(
+        read(".", "cut.json"),
+        "{\"slot\":6,\"signal\":9,\"after_save\":\"2/3\"}\n"
+    );
+    assert!(!kernel.contains("EXT4-fs (vda): unmounting filesystem"));
+    for (name, dirty) in [("before.ext4", true), ("after.ext4", false)] {
+        let info = read(".", name);
+        let feature = |prefix| {
+            let mut lines = info.lines().filter_map(|s| s.strip_prefix(prefix));
+            let value = lines.next().unwrap().trim();
+            assert_eq!(lines.next(), None);
+            value
+        };
+        assert_eq!(feature("Filesystem UUID:"), volume);
+        let features = feature("Filesystem features:");
+        assert!(features.split_whitespace().any(|s| s == "has_journal"));
+        assert_eq!(
+            features.split_whitespace().any(|s| s == "needs_recovery"),
+            dirty
+        );
+        if !dirty {
+            assert_eq!(feature("Filesystem state:"), "clean");
+        }
+    }
+}
 fn main() {
+    let crash = match std::env::args().skip(1).collect::<Vec<_>>().as_slice() {
+        [] => false,
+        [s] if s == "crash" => true,
+        _ => panic!("expected optional crash"),
+    };
     let original = records(".");
     let mut damaged = records("bad");
     let recovered = records("cold");
@@ -67,7 +98,11 @@ fn main() {
             volume = mounts[0].to_owned();
         }
         assert_eq!(volume, mounts[0]);
-        assert!(kernel.contains(&format!("EXT4-fs (vda): unmounting filesystem {volume}.")));
+        if first && crash {
+            check_crash(&volume, &kernel);
+        } else {
+            assert!(kernel.contains(&format!("EXT4-fs (vda): unmounting filesystem {volume}.")));
+        }
         let bad = dir == "bad";
         let mut work = BTreeSet::new();
         let mut credits = [0; 6];
@@ -209,6 +244,11 @@ fn main() {
         if first {
             assert!(saved.iter().all(|off| work.contains(off)));
             assert_eq!(next(), r#"{"resume":2,"restored":0,"pending":24}"#);
+            if crash {
+                assert_eq!(next(), "CM5_CRASH saved 2/3");
+                assert_eq!(rows.next(), None);
+                continue;
+            }
             assert_eq!(next(), "CM5_RESUME coordinator killed");
             assert_eq!(next(), "CM5_COLD cut unmounted");
         } else {

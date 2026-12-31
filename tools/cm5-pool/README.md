@@ -1070,6 +1070,8 @@ independently. Retain the same trust boundary as the homogeneous pool.
     make test-cm5-mixed-crash-replay
     make test-cm5-arm CM5_ARM_CASE=mixed-field-recovery CM5_X86_ACCEL=kvm
     make test-cm5-mixed-field-recovery-replay
+    make test-cm5-arm CM5_ARM_CASE=mixed-field-crash CM5_X86_ACCEL=kvm
+    make test-cm5-mixed-field-crash-replay
 
 The [silent worker cases](../../docs/qualification/dec31/cm5-silent/) keep
 a TLS peer connected after a damaged half-result until the coordinator
@@ -1101,6 +1103,20 @@ a copy of the intact disk. It must compute exactly the missing offsets.
 If restore reports corruption, preserve the volume, stop the job and
 recover from an independently trusted copy. Do not edit the digest,
 discard the failed tile or silently start a new job.
+
+The [Vulkan VM-loss case](../../docs/qualification/dec31/cm5-field-crash/)
+cuts the coordinator QEMU process after the third compute save. Both
+restarts use disposable copies after ext4 journal recovery. To verify
+the original disk against the console job ID and every surviving file,
+use a private, trusted local capture from a successful live run.
+
+    make GUEST_OS=none test-cm5-field-journal CM5_FIELD_CAPTURE="$CM5_LAB/arm/mixed-field-crash"
+
+This extracts the disk into private scratch and replays a separate
+copy. Never publish lost.raw.gz or give this filesystem tool untrusted
+captures. The public replay checks transcripts, hashes and startup
+modes. It has no disk bytes. Neither check demonstrates physical media
+durability, remote fencing or real VideoCore execution.
 
 See [setup and results](../../docs/qualification/dec26/cm5-mixed/).
 Direct mixed Linux runs also write startup.jsonl beside the seven serial
