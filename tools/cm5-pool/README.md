@@ -1063,6 +1063,16 @@ to QEMU. Keep these measurements separate. Record the Make output for
 the actual accelerator arguments. Guest console logs cannot prove the
 host thread mode.
 
+The [mixed Linux connect test](../../docs/qualification/dec31/cm5-connect/)
+sets TCP_SYNCNT to 1 on each worker's port 5307 socket. A failed connect
+closes that socket before a 200 ms backoff. The same 90 s alarm covers
+all attempts and the final release. There is no retry after release.
+Each worker records the attempt number, elapsed guest milliseconds
+and Linux error code. A pending attempt has no recorded result.
+Run `make GUEST_OS=none test-cm5-connect` for the fault replays.
+These settings apply only to the direct mixed Linux test barrier.
+They do not change TLS, seL4 links, job retry policy or physical hosts.
+
 These targets use an x86-64 coordinator and three workers of each ISA.
 The direct mixed Linux QEMU initrds check all six private TCP links on
 port 5307 before starting the pool. The coordinator accepts one connection

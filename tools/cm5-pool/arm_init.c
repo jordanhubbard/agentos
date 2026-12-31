@@ -2,8 +2,10 @@
 // PID 1 for the disposable QEMU Linux test fixture only.
 #define _GNU_SOURCE
 #include <arpa/inet.h>
+#include <errno.h>
 #include <fcntl.h>
 #include <net/if.h>
+#include <netinet/tcp.h>
 #include <sched.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -14,12 +16,21 @@
 #include <sys/stat.h>
 #include <sys/utsname.h>
 #include <sys/wait.h>
+#include <termios.h>
 #include <time.h>
 #include <unistd.h>
 static void halt(int rc) {
   if (getpid() != 1)
     _exit(rc);
   printf("CM5_EXIT %d\n", rc);
+#if defined(CM5_MIXED) && !defined(CM5_SEL4)
+  // A console write can return with the newline still queued. Keep the
+  // following kernel shutdown messages from overtaking our exit record.
+  if (!rc && tcdrain(STDOUT_FILENO)) {
+    perror("drain exit record");
+    puts("CM5_EXIT 99"); // A second exit record fails the host check.
+  }
+#endif
   reboot(RB_POWER_OFF);
   _exit(1);
 }
@@ -66,6 +77,13 @@ static void configure(int fd, unsigned i, int server, char *remote,
 }
 #if defined(CM5_SIX) || (defined(CM5_MIXED) && !defined(CM5_SEL4))
 #define CM5_LINK_BARRIER
+#ifndef CM5_SIX
+static unsigned long long link_ms(void) {
+  struct timespec now;
+  CHECK(!clock_gettime(CLOCK_MONOTONIC, &now));
+  return (unsigned long long)now.tv_sec * 1000 + now.tv_nsec / 1000000;
+}
+#endif
 // Test-only rendezvous. The coordinator starts its admission clock only
 // after all six isolated links carry traffic. No work or credentials
 // cross this port. The pool still authenticates every participant.
@@ -107,11 +125,27 @@ static void rendezvous(int server, const char *address) {
     int fd;
 #ifndef CM5_SIX
     puts("CM5_LINKS_CONNECT");
+    unsigned attempt = 0;
+    unsigned long long origin = link_ms();
 #endif
     for (;;) {
       fd = socket(AF_INET, SOCK_STREAM, 0);
       CHECK(fd >= 0);
-      if (!connect(fd, (struct sockaddr *)&addr, sizeof(addr)))
+#ifndef CM5_SIX
+      // Limit SYN retransmission on this test-only rendezvous socket.
+      // Retry only after the kernel reports failure. Abandoning a live
+      // handshake on a poll timeout could duplicate a peer at accept.
+      int retries = 1;
+      CHECK(!setsockopt(fd, IPPROTO_TCP, TCP_SYNCNT, &retries, sizeof(retries)));
+      printf("CM5_LINKS_DIAL %u %llu\n", ++attempt, link_ms() - origin);
+#endif
+      int rc = connect(fd, (struct sockaddr *)&addr, sizeof(addr));
+#ifndef CM5_SIX
+      int error = rc ? errno : 0;
+      printf("CM5_LINKS_RESULT %u %llu %d\n", attempt, link_ms() - origin,
+             error);
+#endif
+      if (!rc)
         break;
       close(fd);
       usleep(200000);
