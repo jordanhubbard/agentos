@@ -93,7 +93,7 @@ fn trial(run: &Run, disk: &Path, name: &str) -> Result<u64> {
             let mut frame = b"AOS1".to_vec();
             frame.extend_from_slice(&id.to_le_bytes());
             match name {
-                "grant" => {}
+                "grant" | "skip" => {}
                 "opcode" => frame[3] = b'2',
                 "mismatch" => frame[11] ^= 1,
                 "partial" => frame.truncate(11),
@@ -106,6 +106,18 @@ fn trial(run: &Run, disk: &Path, name: &str) -> Result<u64> {
             stream.write_all(b"AOS1")?;
             stream.write_all(&tick.context("missing prompt")?.to_le_bytes())?;
             duplicate = true;
+        }
+        if name == "skip" && text.contains("[rt] PC99 incomplete prefix") {
+            ensure!(
+                text.matches(CHALLENGE).count() == 1
+                    && text.matches(GRANTED).count() == 1
+                    && text.contains("[rt] pd vspace_create fail err=")
+                    && text.matches("[rt] pd started ok").count() == 5
+                    && !text.contains("] pc99_survivor: vspace...")
+                    && !text.contains(DONE)
+                    && !text.contains(PARK)
+            );
+            break;
         }
         if text.contains(PARK) || text.contains(REFUSED) {
             ensure!(
@@ -151,14 +163,19 @@ fn trial(run: &Run, disk: &Path, name: &str) -> Result<u64> {
     }
     monitor.quit(&mut child)?;
     let id = tick.context("no prompt")?;
-    run.event(json!({"case":name,"challenge":id,"granted":allowed,"elapsed_ms":start.elapsed().as_millis(),"shutdown":"QMP quit"}))?;
+    run.event(json!({"case":name,"challenge":id,"granted":allowed || name=="skip","completed":allowed,"elapsed_ms":start.elapsed().as_millis(),"shutdown":"QMP quit"}))?;
     Ok(id)
 }
 
-pub(super) fn exercise(run: &Run, disk: &Path) -> Result<Value> {
+pub(super) fn exercise(run: &Run, disk: &Path, skip: bool) -> Result<Value> {
     let pin = sha256_file(disk)?;
     let mut ids = std::collections::BTreeSet::new();
-    for name in ["grant", "mismatch", "opcode", "partial", "silent"] {
+    let cases: &[&str] = if skip {
+        &["skip"]
+    } else {
+        &["grant", "mismatch", "opcode", "partial", "silent"]
+    };
+    for &name in cases {
         ensure!(ids.insert(trial(run, disk, name)?), "repeated challenge");
         ensure!(sha256_file(disk)? == pin);
     }

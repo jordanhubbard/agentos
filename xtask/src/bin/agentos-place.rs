@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-2-Clause
-//! Private loopback SSH managers. A single diagnostic job, no failover.
+//! Private loopback SSH managers. Fixed diagnostic jobs, no failover.
 use anyhow::{ensure, Context, Result};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -92,13 +92,13 @@ impl Member {
         Ok(output)
     }
 
-    fn eligible(&self) -> Result<bool> {
+    fn eligible(&self, expected: &str) -> Result<bool> {
         let reply = self.ssh("cat /proc/sys/kernel/random/boot_id /etc/stage")?;
         let (boot, role) = reply.split_once('\n').context("missing role")?;
         ensure!(boot == self.boot, "stale manager boot");
         match role {
             "runtime\n" => Ok(false),
-            "arm-runtime\n" => Ok(true),
+            "arm-runtime\n" | "pc-runtime\n" => Ok(role.strip_suffix('\n') == Some(expected)),
             _ => anyhow::bail!("unexpected management role"),
         }
     }
@@ -130,32 +130,64 @@ fn receipt(text: &str) -> Result<Receipt> {
     Ok(r)
 }
 
-fn main() -> Result<()> {
+fn pc_receipt(text: &str) -> Result<serde_json::Value> {
+    #[derive(Deserialize, Serialize)]
+    #[serde(deny_unknown_fields)]
+    struct Pc {
+        challenge: u64,
+        calls: u32,
+        retired: bool,
+    }
+    let r: Pc = serde_json::from_str(text)?;
     ensure!(
-        env::args().skip(1).eq(["arm-progress"]),
-        "expected arm-progress"
+        r.challenge > 0 && r.calls == 32 && r.retired,
+        "invalid PC receipt"
     );
+    Ok(serde_json::to_value(r)?)
+}
+
+fn main() -> Result<()> {
+    let job = env::args()
+        .nth(1)
+        .context("expected arm-progress or pc99-survivor")?;
+    ensure!(env::args().count() == 2, "expected a single job");
+    let (role, helper) = match job.as_str() {
+        "arm-progress" => ("arm-runtime", "aos-node progress"),
+        "pc99-survivor" => ("pc-runtime", "aos-pc"),
+        _ => anyhow::bail!("unsupported job"),
+    };
+    let pc = job == "pc99-survivor";
     let pool = inventory(&env::var("MGMT_POOL")?)?;
     let mut selected = None;
     for node in &pool {
-        if node.eligible()? && selected.is_none() {
+        if node.eligible(role)? && selected.is_none() {
             selected = Some(node);
         }
     }
-    let node = selected.context("no eligible Arm runtime")?;
+    let node = selected.context(if pc {
+        "no eligible PC runtime"
+    } else {
+        "no eligible Arm runtime"
+    })?;
     // boot has already passed the UUID syntax check. Recheck in the same
     // pinned session as dispatch. Never retry or redirect on any failure.
     let command = format!(
-        r#"test "$(cat /proc/sys/kernel/random/boot_id)" = '{}' && test "$(cat /etc/stage)" = arm-runtime && exec /bin/aos-node progress"#,
+        r#"test "$(cat /proc/sys/kernel/random/boot_id)" = '{}' && test "$(cat /etc/stage)" = {role} && exec /bin/{helper}"#,
         node.boot
     );
     let result = node
         .ssh(&command)
-        .and_then(|s| receipt(&s))
+        .and_then(|s| {
+            if pc {
+                pc_receipt(&s)
+            } else {
+                Ok(serde_json::to_value(receipt(&s)?)?)
+            }
+        })
         .context("placement unconfirmed, fence and reconcile before reuse")?;
     println!(
         "{}",
-        serde_json::json!({"job":"arm-progress","manager":node.boot,"members":pool.len(),"receipt":result})
+        serde_json::json!({"job":job,"manager":node.boot,"members":pool.len(),"receipt":result})
     );
     Ok(())
 }
@@ -196,6 +228,23 @@ mod tests {
             let mut bad = good.clone();
             bad[field] = value;
             assert!(receipt(&bad.to_string()).is_err());
+        }
+    }
+    #[test]
+    fn reject_incomplete_pc_receipts() {
+        let good = json!({"challenge":42,"calls":32,"retired":true});
+        assert_eq!(pc_receipt(&good.to_string()).unwrap(), good);
+        for (field, value) in [
+            ("challenge", json!(0)),
+            ("calls", json!(31)),
+            ("retired", json!(false)),
+            ("unexpected", json!(true)),
+        ] {
+            let mut bad = good.clone();
+            bad[field] = value;
+            assert!(pc_receipt(&bad.to_string()).is_err());
+            bad.as_object_mut().unwrap().remove("challenge");
+            assert!(pc_receipt(&bad.to_string()).is_err());
         }
     }
 }

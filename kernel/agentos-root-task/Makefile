@@ -2478,5 +2478,8 @@ ifeq ($(PC99_RECYCLE),1)
 $(error PC99_ADMIT cannot run the recycle profile)
 endif
 CFLAGS_ROOT_TASK += -DAGENTOS_PC99_ADMIT
+ifeq ($(PC99_ADMIT_SKIP),1)
+CFLAGS_ROOT_TASK += -DAGENTOS_PC99_ADMIT_SKIP
+endif
 $(BUILD_DIR)/rt_main.o: src/pc99_admit.h include/contracts/pc99_admit.h
 endif

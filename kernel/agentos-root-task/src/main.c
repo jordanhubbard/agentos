@@ -3840,6 +3840,23 @@ void root_task_main(const seL4_BootInfo *bi)
 #else
     for (uint32_t i = 0u; i < sys->pd_count; i++) {
 #endif
+#ifdef AGENTOS_PC99_ADMIT
+        // A failed setup can continue the loop without starting a TCB.
+        // Check the entire prefix before preparing either client.
+        if (i >= PC99_CLIENT_INDEX) {
+            if (!pc99_signature_verified || sys->pd_count != PC99_DOMAIN_COUNT || started != i) {
+                dbg_puts("[rt] PC99 incomplete prefix\n");
+                pc99_park();
+            }
+            if (i == PC99_CLIENT_INDEX) {
+                if (!pc99_admit()) {
+                    dbg_puts("[rt] PC99 admission refused\n");
+                    pc99_park();
+                }
+                dbg_puts("[rt] PC99 admission granted\n");
+            }
+        }
+#endif
         const pd_desc_t *pd = &sys->pds[i];
 #ifdef AGENTOS_RECEIVER_GROUPS
         /* The UART belongs to serial_pd by now. Flush complete lines via
@@ -3906,6 +3923,9 @@ void root_task_main(const seL4_BootInfo *bi)
         pd_vspace_result_t vr_create =
             pd_vspace_create(seL4_CapInitThreadCNode,
                              seL4_CapInitThreadASIDPool);
+#ifdef AGENTOS_PC99_ADMIT_SKIP
+        if (i == PC99_CLIENT_INDEX) vr_create.error = seL4_NotEnoughMemory;
+#endif
         if (vr_create.error != 0) {
             dbg_puts("[rt] pd vspace_create fail err=");
             dbg_hex((seL4_Word)vr_create.error);
@@ -6123,14 +6143,7 @@ void root_task_main(const seL4_BootInfo *bi)
                 dbg_puts("\n");
             }
 #ifdef AGENTOS_PC99_ADMIT
-            if (i == PC99_CLIENT_INDEX) {
-                if (!pc99_signature_verified || sys->pd_count != PC99_DOMAIN_COUNT ||
-                    started != PC99_CLIENT_INDEX || reg_err != seL4_NoError || !pc99_admit()) {
-                    dbg_puts("[rt] PC99 admission refused\n");
-                    for (;;) (void)seL4_TCB_Suspend(seL4_CapInitThreadTCB);
-                }
-                dbg_puts("[rt] PC99 admission granted\n");
-            }
+            if (reg_err != seL4_NoError) pc99_park();
 #endif
             seL4_Error start_err = pd_tcb_start(tr.tcb_cap);
             if (start_err != seL4_NoError) {
@@ -6794,6 +6807,9 @@ void __attribute__((noreturn)) _rt_start(seL4_BootInfo *bi)
 void __attribute__((noreturn)) _rt_start_x86_64(seL4_BootInfo *bi)
 {
     root_task_main(bi);
+#ifdef AGENTOS_PC99_ADMIT
+    pc99_park();
+#endif
     __builtin_unreachable();
 }
 #else

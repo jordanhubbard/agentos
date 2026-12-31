@@ -94,11 +94,30 @@ static int capture_listener(void)
     return fd;
 }
 
+#ifdef AOS_PC_ADMIT
+#include <pc99_admit.h>
+static int request_fd = -1;
+static void forward_once(int port)
+{
+    unsigned char frame[PC99_ADMIT_BYTES];
+    if (read(request_fd, frame, sizeof frame) != sizeof frame ||
+        memcmp(frame, PC99_ADMIT_PREFIX, 4) ||
+        write(port, frame, sizeof frame) != sizeof frame)
+        errx(1, "PC admission write uncertain");
+    close(request_fd);
+    request_fd = -1;
+}
+#endif
+
 static void wait_for_input(int input, int listener)
 {
-    struct pollfd fds[] = {{input, POLLIN, 0}, {listener, POLLIN, 0}};
+    struct pollfd fds[] = {{input, POLLIN, 0}, {listener, POLLIN, 0},
+#ifdef AOS_PC_ADMIT
+        {request_fd, POLLIN, 0},
+#endif
+    };
     for (;;) {
-        if (poll(fds, 2, -1) < 0) {
+        if (poll(fds, sizeof fds / sizeof fds[0], -1) < 0) {
             if (errno == EINTR) continue;
             err(1, "capture poll");
         }
@@ -114,6 +133,12 @@ static void wait_for_input(int input, int listener)
             } else if (errno != EINTR && errno != EAGAIN && errno != ECONNABORTED)
                 err(1, "capture accept");
         }
+#ifdef AOS_PC_ADMIT
+        if (fds[2].revents) {
+            forward_once(input);
+            fds[2].fd = -1;
+        }
+#endif
         if (fds[0].revents) return;
     }
 }
@@ -131,9 +156,18 @@ static void collect(void)
     int output = start_segment(start);
 #ifndef AOS_FENCE_LAB
     int listener = capture_listener();
+#ifdef AOS_PC_ADMIT
+    if (mkfifo("/run/pc.request", 0600) ||
+        (request_fd = open("/run/pc.request", O_RDWR | O_NONBLOCK)) < 0)
+        err(1, "PC request channel");
+#endif
 #endif
     for (;;) {
+#ifdef AOS_PC_ADMIT
+        int input = open(path, O_RDWR | O_NONBLOCK);
+#else
         int input = open(path, O_RDONLY);
+#endif
         if (input < 0) { sleep(1); continue; }
         for (;;) {
 #ifndef AOS_FENCE_LAB

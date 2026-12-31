@@ -9,3 +9,13 @@ challenge and wrong opcode. Confirm no worker starts or survivor success
 on refusal. Require the original full survivor checks after grant and
 no second grant on repeated input. Run stock before and after, test-host
 and gate. No physical or adversarial authentication claim.
+
+## SSH integration
+
+Use a separate pc-runtime manager with a single-use request path.
+Keep every other diagnostic console read-only. Require pinned manager
+identity and boot checks before granting the PC job. Place PC and Arm
+work through the same two-member inventory. Observe both jobs and
+teardown, duplicate refusal, cross-key and host refusal, key revocation,
+unchanged disks and continued Arm restart operation. This test uses the
+directly packed PC disk. It does not qualify physical installation.

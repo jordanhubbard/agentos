@@ -8,7 +8,7 @@ fn concurrent() -> Result<()> {
     report("INSTALLED_PAIR_RESULT", qualify)
 }
 
-fn reject_peer(local: &Client, peer: &Client) -> Result<()> {
+pub(super) fn reject_peer(local: &Client, peer: &Client) -> Result<()> {
     local.deny(&peer.key, "Permission denied")?;
     // Bind the peer's actual host key to the local port. A missing entry
     // would exercise an unknown host instead of a substituted host.
@@ -34,7 +34,7 @@ fn stopped(pid: u32) -> Result<bool> {
     Ok(status.lines().any(|s| s == "State:\tT (stopped)"))
 }
 
-fn placement(
+pub(super) fn placement(
     out: &Path,
     pc: &Client,
     arm: &Client,

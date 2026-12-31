@@ -502,7 +502,7 @@ test-management-reboot:
 
 qualification-management qualification-arm-installed: test-management-reboot
 qualification-management: test-management-uart test-management-node
-	timeout -k 10 650 cargo test --offline -p xtask --test management -- --ignored --nocapture --skip arm_same_disk --skip installed_pair::concurrent
+	timeout -k 10 650 cargo test --offline -p xtask --test management -- --ignored --nocapture --skip arm_same_disk --skip installed_pair::concurrent --skip installed_pc::both
 .PHONY: management-uart test-management-uart
 management-uart:
 	@cargo run --locked --offline -q -p xtask --bin agentos-uart
@@ -4666,3 +4666,20 @@ qualification-placement-replay:
 .PHONY: qualification-pc99-admit
 qualification-pc99-admit:
 	cargo xtask qualify pc99-admit
+
+.PHONY: management-place-pc qualification-management-pc
+management-place-pc:
+	cargo run --locked --offline -q -p xtask --bin agentos-place -- pc99-survivor
+
+qualification-management-pc: test-management-pc test-management-node test-management-place
+	PC_PAIR_RESULT="$${MGMT_RESULT:?set MGMT_RESULT}" timeout -k 10 650 cargo test --locked --offline -p xtask --test management -- --ignored --exact installed_pc::both --nocapture
+
+.PHONY: qualification-pc99-admit-skip
+qualification-pc99-admit-skip:
+	cargo xtask qualify pc99-admit-skip
+
+.PHONY: test-management-pc
+test-management-pc:
+	@set -eu; dir=$$(mktemp -d); trap 'rm -f "$$dir/test-pc"; rmdir "$$dir"' EXIT; \
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -Ikernel/agentos-root-task/include/contracts tools/management/test_pc.c -o "$$dir/test-pc"; \
+	(cd "$$dir" && ./test-pc)

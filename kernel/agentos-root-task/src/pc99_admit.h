@@ -24,3 +24,8 @@ static bool pc99_admit(void)
     dbg_puts("[rt] PC99 admission expired\n");
     return false;
 }
+
+static __attribute__((noreturn)) void pc99_park(void)
+{
+    for (;;) (void)seL4_TCB_Suspend(seL4_CapInitThreadTCB);
+}
