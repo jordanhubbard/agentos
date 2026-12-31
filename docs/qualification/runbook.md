@@ -2400,6 +2400,12 @@ against the specific enrollment before the EFI steps. Leave the profile
 unset for the legacy compressed writer. All automatic writers are for
 disposable QEMU files only.
 
+For an [Arm virt cold boot from the disk just written](dec31/arm-installed/),
+run `MGMT_RESULT="$(mktemp -d)/result" make GUEST_OS=none qualification-arm-installed`
+with the pinned Arm payload, EFI headers and management dependencies.
+The private writer has a separate tag. Keep the Pi disk readback and
+physical Pi boot as independent checks.
+
 With ARM_INPUTS set, run `make qualification-pi-sdk` to check the
 standalone board tools against a conflicting SDK path. SEL4_SDK
 selects the outer agentOS build. The Pi tools obtain their own

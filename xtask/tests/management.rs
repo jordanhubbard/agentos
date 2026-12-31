@@ -3,6 +3,8 @@
 #![cfg(target_os = "linux")]
 #[path = "management/inputs.rs"]
 mod inputs;
+#[path = "management/installed_arm.rs"]
+mod installed_arm;
 #[path = "management/uart.rs"]
 mod uart;
 use anyhow::{ensure, Result};
@@ -284,9 +286,25 @@ fn installer_state(dir: &Path) -> Result<serde_json::Value> {
     )
 }
 
-fn run_stage(repo: &Path, out: &Path, dir: &Path, stage: &str, other: &str) -> Result<()> {
-    let pi = stage == "arm-installer";
-    let installer = stage == "installer" || pi;
+#[derive(Clone, Copy, PartialEq)]
+enum Media {
+    Standard,
+    VirtInstall,
+    ForeignTag,
+}
+
+fn run_stage(
+    repo: &Path,
+    out: &Path,
+    dir: &Path,
+    stage: &str,
+    other: &str,
+    media: Media,
+) -> Result<()> {
+    let arm_installer = stage == "arm-installer";
+    let virt_install = media != Media::Standard;
+    ensure!(!virt_install || arm_installer);
+    let installer = stage == "installer" || arm_installer;
     let image = dir.join(stage);
     let key = dir.join(format!("{stage}.key"));
     let wrong = dir.join(format!("{other}.key"));
@@ -367,7 +385,7 @@ fn run_stage(repo: &Path, out: &Path, dir: &Path, stage: &str, other: &str) -> R
     client.deny(&client.key, "HOST IDENTIFICATION HAS CHANGED")?;
     pin(&image.join("host.pub"))?;
     let arm = stage == "arm-runtime";
-    let mut cmd = Command::new(if arm || pi {
+    let mut cmd = Command::new(if arm || arm_installer {
         "qemu-system-aarch64"
     } else {
         "qemu-system-x86_64"
@@ -403,13 +421,17 @@ fn run_stage(repo: &Path, out: &Path, dir: &Path, stage: &str, other: &str) -> R
     } else {
         cmd.current_dir(dir).args([
             "-machine",
-            if pi {
+            if arm_installer {
                 "virt,accel=tcg"
             } else {
                 "q35,accel=tcg"
             },
             "-cpu",
-            if pi { "cortex-a57" } else { "EPYC-Milan-v2" },
+            if arm_installer {
+                "cortex-a57"
+            } else {
+                "EPYC-Milan-v2"
+            },
             "-m",
             "1024",
             "-display",
@@ -420,13 +442,13 @@ fn run_stage(repo: &Path, out: &Path, dir: &Path, stage: &str, other: &str) -> R
             "none",
             "-no-reboot",
             "-drive",
-            if pi {
+            if arm_installer {
                 "if=pflash,format=raw,readonly=on,file=AAVMF_CODE.fd"
             } else {
                 "if=pflash,format=raw,readonly=on,file=OVMF_CODE_4M.fd"
             },
             "-drive",
-            if pi {
+            if arm_installer {
                 "if=pflash,format=raw,snapshot=on,file=AAVMF_VARS.fd"
             } else {
                 "if=pflash,format=raw,snapshot=on,file=OVMF_VARS_4M.fd"
@@ -445,7 +467,9 @@ fn run_stage(repo: &Path, out: &Path, dir: &Path, stage: &str, other: &str) -> R
                 "-device",
                 "usb-storage,bus=xhci.0,drive=boot,bootindex=1",
                 "-drive",
-                if pi {
+                if virt_install {
+                    "if=none,id=disk,format=raw,file=port.raw"
+                } else if arm_installer {
                     "if=none,id=disk,format=raw,file=pi.raw"
                 } else {
                     "if=none,id=disk,format=raw,file=installed.raw"
@@ -468,8 +492,8 @@ fn run_stage(repo: &Path, out: &Path, dir: &Path, stage: &str, other: &str) -> R
             ]);
         }
     }
-    let paused = pi && env::var_os("AOS_TEST_MGMT_PAUSE").is_some();
-    if pi {
+    let paused = arm_installer && env::var_os("AOS_TEST_MGMT_PAUSE").is_some();
+    if arm_installer {
         xtask::arm_efi::select_poll_backend(&mut cmd);
         cmd.args([
             "-qmp",
@@ -486,7 +510,11 @@ fn run_stage(repo: &Path, out: &Path, dir: &Path, stage: &str, other: &str) -> R
     let mut next_sample = Duration::from_secs(2);
     let marker = if arm {
         "AOS node management UART ready"
-    } else if pi {
+    } else if media == Media::ForeignTag {
+        "AOS no enrollment"
+    } else if virt_install {
+        "AOS arm-virt readback passed - persistence unverified"
+    } else if arm_installer {
         "AOS pi5b readback passed - persistence unverified"
     } else if installer {
         "AOS pc99 readback passed - persistence unverified"
@@ -503,7 +531,7 @@ fn run_stage(repo: &Path, out: &Path, dir: &Path, stage: &str, other: &str) -> R
         let serial = client.command("if test -f /run/target; then cat /run/target; fi")?;
         fs::write(&capture, &serial)?;
         let expired = start.elapsed() >= Duration::from_secs(430);
-        if pi && (expired || boot.elapsed() >= next_sample) {
+        if arm_installer && (expired || boot.elapsed() >= next_sample) {
             // A monitor request can wake QEMU's event loop. Successful
             // runs must reach readback without any such intervention.
             let timer_bytes = fs::metadata(dir.join("timer.trace")).ok().map(|m| m.len());
@@ -553,6 +581,13 @@ fn run_stage(repo: &Path, out: &Path, dir: &Path, stage: &str, other: &str) -> R
                         && after.contains("AOS node eviction complete")
                         && !after.contains("FAILED"),
                     "control did not reach node"
+                );
+            } else if media == Media::ForeignTag {
+                ensure!(
+                    !serial.contains("AOS scanning")
+                        && !serial.contains("AOS writing")
+                        && !serial.contains("readback passed"),
+                    "foreign tag selected"
                 );
             } else if installer {
                 ensure!(
@@ -667,7 +702,15 @@ fn run_stage(repo: &Path, out: &Path, dir: &Path, stage: &str, other: &str) -> R
 #[test]
 #[ignore = "boots isolated Linux management and PC99 VMs"]
 fn management() -> Result<()> {
-    let out = PathBuf::from(env::var("MGMT_RESULT")?);
+    report("MGMT_RESULT", qualify)
+}
+#[test]
+#[ignore = "cold boot the installed Arm virt disk"]
+fn arm_same_disk() -> Result<()> {
+    report("ARM_INSTALLED_RESULT", installed_arm::qualify)
+}
+fn report(variable: &str, qualify: fn(&Path) -> Result<()>) -> Result<()> {
+    let out = PathBuf::from(env::var(variable)?);
     use std::os::unix::fs::DirBuilderExt;
     fs::DirBuilder::new().mode(0o700).create(&out)?;
     let result = out.join("result.json");
@@ -734,31 +777,7 @@ fn writer_admission() -> Result<()> {
     Ok(())
 }
 
-fn qualify(out: &Path) -> Result<()> {
-    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
-    let scratch = tempfile::Builder::new()
-        .prefix("aos-ssh-")
-        .tempdir_in("/var/tmp")?;
-    let dir = scratch.path();
-    let writer = PathBuf::from(env::var("MGMT_WRITER")?);
-    let selected = profile(env::var_os("MGMT_PROFILE").as_deref())?;
-    stage_writer(dir, &writer, &selected)?;
-    let pin = selected.pc99;
-    let disk = dir.join("installed.raw");
-    {
-        let mut file = File::create_new(&disk)?;
-        file.set_len(8_000_000_000)?;
-        write!(file, "agentOS blank v1 pc99 {pin}")?;
-        file.sync_all()?;
-    }
-    let pi_pin = PI_PIN;
-    let pi = dir.join("pi.raw");
-    {
-        let mut file = File::create_new(&pi)?;
-        file.set_len(16_000_000_000)?;
-        write!(file, "agentOS blank v1 pi5b {pi_pin}")?;
-        file.sync_all()?;
-    }
+fn prepare_inputs(dir: &Path) -> Result<()> {
     let deps = PathBuf::from(env::var("MGMT_DEPS")?);
     for line in include_str!("../../docs/qualification/dec21/installer/firmware.sha256").lines() {
         let (hash, name) = line.split_once("  ").unwrap();
@@ -790,12 +809,54 @@ fn qualify(out: &Path) -> Result<()> {
         copy_input(&arm.join(name), &dir.join(name), 96 * 1024 * 1024)?;
         check(&dir.join(name), hash)?;
     }
-    run_stage(repo, out, dir, "arm-installer", "arm-runtime")?;
+    Ok(())
+}
+fn qualify(out: &Path) -> Result<()> {
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+    let scratch = tempfile::Builder::new()
+        .prefix("aos-ssh-")
+        .tempdir_in("/var/tmp")?;
+    let dir = scratch.path();
+    let writer = PathBuf::from(env::var("MGMT_WRITER")?);
+    let selected = profile(env::var_os("MGMT_PROFILE").as_deref())?;
+    stage_writer(dir, &writer, &selected)?;
+    let pin = selected.pc99;
+    let disk = dir.join("installed.raw");
+    {
+        let mut file = File::create_new(&disk)?;
+        file.set_len(8_000_000_000)?;
+        write!(file, "agentOS blank v1 pc99 {pin}")?;
+        file.sync_all()?;
+    }
+    let pi_pin = PI_PIN;
+    let pi = dir.join("pi.raw");
+    {
+        let mut file = File::create_new(&pi)?;
+        file.set_len(16_000_000_000)?;
+        write!(file, "agentOS blank v1 pi5b {pi_pin}")?;
+        file.sync_all()?;
+    }
+    prepare_inputs(dir)?;
+    run_stage(
+        repo,
+        out,
+        dir,
+        "arm-installer",
+        "arm-runtime",
+        Media::Standard,
+    )?;
     check(&pi, pi_pin)?;
-    run_stage(repo, out, dir, "arm-runtime", "arm-installer")?;
-    run_stage(repo, out, dir, "installer", "runtime")?;
+    run_stage(
+        repo,
+        out,
+        dir,
+        "arm-runtime",
+        "arm-installer",
+        Media::Standard,
+    )?;
+    run_stage(repo, out, dir, "installer", "runtime", Media::Standard)?;
     check(&disk, pin)?;
-    run_stage(repo, out, dir, "runtime", "installer")?;
+    run_stage(repo, out, dir, "runtime", "installer", Media::Standard)?;
     check(&disk, pin)?;
     scratch.close()?;
     fs::write(
