@@ -173,6 +173,7 @@ fn aggregate(rows: &[Value], cohort: &str) -> Result<Value> {
 #[test]
 #[ignore = "requires make qualification-trace-position-phases-replay"]
 fn replay() -> Result<()> {
+    let mut direct = serde_json::Map::new();
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
     let evidence = root.join("docs/qualification/dec31/trace-position-phases");
     let mut seen = BTreeSet::new();
@@ -192,7 +193,8 @@ fn replay() -> Result<()> {
             groups,
             probe,
             &mut seen,
-            |id, digest, row| {
+            |id, digest, row, windows| {
+                direct.insert(format!("{archive}/{id}"), costs::profile(windows)?);
                 ensure!(digests.insert(digest.to_owned()), "duplicate kernel CSV");
                 manifest.push(format!("{digest}  {path}/{id}.csv"));
                 rows.push(row);
@@ -218,5 +220,15 @@ fn replay() -> Result<()> {
     println!("POSITION_SUMMARY {result}");
     let expected: Value = serde_json::from_slice(&std::fs::read(evidence.join("summary.json"))?)?;
     ensure!(result == expected, "position summary drift");
+    let path = evidence
+        .with_file_name("trace-direct-cost")
+        .join("ranks.json");
+    let ranks = Value::Object(direct);
+    println!("DIRECT_COST {ranks}");
+    let expected: Value = serde_json::from_slice(&std::fs::read(path)?)?;
+    ensure!(ranks == expected, "direct cost drift");
     Ok(())
 }
+
+#[path = "trace_direct_cost.rs"]
+mod costs;

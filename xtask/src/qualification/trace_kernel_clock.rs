@@ -494,7 +494,9 @@ enum Probe {
 
 fn replay_clocks(groups: [&str; 2], probe: Probe) -> Result<()> {
     let dir = PathBuf::from(std::env::var("SCHED_WORK")?).join("paired");
-    replay_archive(&dir, groups, probe, &mut BTreeSet::new(), |_, _, _| Ok(()))
+    replay_archive(&dir, groups, probe, &mut BTreeSet::new(), |_, _, _, _| {
+        Ok(())
+    })
 }
 
 fn replay_archive(
@@ -502,7 +504,7 @@ fn replay_archive(
     groups: [&str; 2],
     probe: Probe,
     seen: &mut BTreeSet<CaptureKey>,
-    mut observe: impl FnMut(&str, &str, Value) -> Result<()>,
+    mut observe: impl FnMut(&str, &str, Value, &[Window]) -> Result<()>,
 ) -> Result<()> {
     let retries = !matches!(probe, Probe::Budget);
     let mut boots = Vec::new();
@@ -531,7 +533,7 @@ fn replay_archive(
             let windows = align(&csv, &calls)?;
             let positions = position_phases::report(&windows)?;
             println!("POSITION_PHASES {id} {digest} {positions}");
-            observe(&id, &digest, positions)?;
+            observe(&id, &digest, positions, &windows)?;
             if matches!(probe, Probe::EveryWake) {
                 println!("RETRY_RANKS {id} {}", retry_ranks(&windows, &times)?);
             }
