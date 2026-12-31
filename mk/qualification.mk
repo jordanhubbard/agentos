@@ -913,6 +913,11 @@ test-trace-yield-words test-trace-carry test-trace-scalar:
 		tests/platform/test_log_ring.c -o "$$dir/count"; \
 	timeout -k 2 45 "$$dir/count"
 
+.PHONY: qualification-trace-request100-replay qualification-trace-request100-screen
+qualification-trace-request100-screen: export REQUEST100_SCREEN := 1
+qualification-trace-request100-replay qualification-trace-request100-screen: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec30/trace-request100
+qualification-trace-request100-replay qualification-trace-request100-screen: BATCH_REPLAY := budget::residency::admission::release::request100
+
 .PHONY: qualification-trace-repeat-status-replay qualification-trace-repeat-status-screen
 qualification-trace-repeat-status-screen: export REPEAT_STATUS_SCREEN := 1
 qualification-trace-repeat-status-replay qualification-trace-repeat-status-screen: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec30/trace-repeat-status
@@ -1202,6 +1207,7 @@ qualification-trace-requester-cross-replay qualification-trace-requester-cross-s
 qualification-trace-collector-refills-replay qualification-trace-credit-replay \
 qualification-trace-quarter-replay qualification-trace-quarter-screen \
 qualification-trace-retained-burst-replay qualification-trace-retained-burst-screen \
+qualification-trace-request100-replay qualification-trace-request100-screen \
 qualification-trace-repeat-status-replay qualification-trace-repeat-status-screen \
 qualification-trace-ready-drain-replay \
 qualification-trace-ready-spans-replay \
