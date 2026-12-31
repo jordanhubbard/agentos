@@ -8,6 +8,8 @@ use crate::cmd_test::trace_slices;
 mod cursor;
 #[path = "trace_endpoint.rs"]
 mod endpoint;
+#[path = "trace_host_placement.rs"]
+mod host_placement;
 #[path = "trace_invert.rs"]
 mod invert;
 #[path = "trace_joint_tail.rs"]
