@@ -145,8 +145,8 @@ static bool observe_link(struct barrier *b, unsigned slot, const char *line) {
       for (unsigned j = 0; j < 6; j++) {
         if (!server && j != slot)
           continue;
-        snprintf(expected, sizeof(expected), "CM5_LINK eth%u 10.90.%u.%u",
-                 i, j + 1, server ? 1 : 2);
+        snprintf(expected, sizeof(expected), "CM5_LINK eth%u 10.90.%u.%u", i,
+                 j + 1, server ? 1 : 2);
         if (strcmp(line, expected))
           continue;
         if ((b->nics & (1u << i)) || (b->subnets & (1u << j)))
@@ -192,6 +192,7 @@ static bool observe_link(struct barrier *b, unsigned slot, const char *line) {
 struct launch {
   bool links;
   bool dial;
+  bool split;
   const char *profile, *epoch;
   char ids[7][37];
 };
@@ -200,7 +201,6 @@ static bool inspect(unsigned slot, struct launch *run) {
   struct barrier barrier = {0};
   struct dial dial = {0};
   char path[16], boot[32], line[4096];
-  snprintf(path, sizeof(path), "%u.log", slot);
   snprintf(boot, sizeof(boot), "CM5_BOOT %u ", slot);
   bool x86 = slot == 6 || slot % 2;
   const char *arch = x86 ? "CM5_ARCH x86_64" : "CM5_ARCH aarch64";
@@ -208,98 +208,141 @@ static bool inspect(unsigned slot, struct launch *run) {
   unsigned stall = 0;
   unsigned command = 0;
   bool invalid = false;
-  int fd = open(path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
-  struct stat st;
-  FILE *f = NULL;
-  if (fd >= 0 && !fstat(fd, &st) && S_ISREG(st.st_mode) &&
-      st.st_size <= 4 * 1024 * 1024)
-    f = fdopen(fd, "r");
-  bool opened = f != NULL;
-  if (!opened && fd >= 0)
-    close(fd);
-  // Retain complete lines preceding a truncated or malformed record.
-  long bytes = 0;
-  while (f && fgets(line, sizeof(line), f)) {
-    long end = ftell(f);
-    size_t len = strlen(line);
-    if (!len || line[len - 1] != '\n' || end - bytes != (long)len ||
-        end > st.st_size) {
-      invalid = true;
-      break;
-    }
-    bytes = end;
-    ++row;
-    line[--len] = 0;
-    if (len && line[len - 1] == '\r')
+  bool split = x86 && run->split, opened = true;
+  unsigned drained = 0, poweroff = 0, exited = 0;
+  char args[64], receipt[80] = {0};
+  if (split && snprintf(args, sizeof(args), "%s cm5_slot=%u", run->epoch,
+                        slot) >= (int)sizeof(args))
+    invalid = true;
+  for (int kernel = split; kernel >= 0; --kernel) {
+    row = 0;
+    snprintf(path, sizeof(path), "%u.%s", slot, kernel ? "kernel" : "log");
+    int fd = open(path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
+    struct stat st;
+    FILE *f = NULL;
+    if (fd >= 0 && !fstat(fd, &st) && S_ISREG(st.st_mode) &&
+        st.st_size <= 4 * 1024 * 1024)
+      f = fdopen(fd, "r");
+    opened &= f != NULL;
+    if (!f && fd >= 0)
+      close(fd);
+    // Retain complete lines preceding a truncated or malformed record.
+    long bytes = 0;
+    while (f && fgets(line, sizeof(line), f)) {
+      long end = ftell(f);
+      size_t len = strlen(line);
+      if (!len || line[len - 1] != '\n' || end - bytes != (long)len ||
+          end > st.st_size) {
+        invalid = true;
+        break;
+      }
+      bytes = end;
+      ++row;
       line[--len] = 0;
-    const char *text = kernel_text(line);
-    int step = -1;
-    if (text) {
-      if (profile && x86 && !strncmp(text, "Kernel command line:", 20)) {
+      if (len && line[len - 1] == '\r')
+        line[--len] = 0;
+      const char *text = kernel_text(line);
+      int step = -1;
+      if (split) {
+        invalid |= strstr(line, "Kernel panic") ||
+                   strstr(line, "BUG: soft lockup") || strstr(line, "Oops:");
+        if (kernel) {
+          invalid |= !strncmp(line, "CM5_", 4);
+          if (text && !strncmp(text, "CM5_DRAINED", 11)) {
+            invalid |=
+                drained || !stage[INIT] || strlen(text) >= sizeof(receipt);
+            if (strlen(text) < sizeof(receipt))
+              strcpy(receipt, text);
+            drained = row;
+          }
+          if (text && !strcmp(text, "reboot: Power down")) {
+            invalid |= !drained || poweroff;
+            poweroff = row;
+          }
+        } else {
+          invalid |= text != NULL || exited;
+          if (!strncmp(line, "CM5_EXIT", 8)) {
+            invalid |= !stage[READY] || strcmp(line, "CM5_EXIT 0");
+            exited = row;
+          }
+        }
+      }
+      if (text) {
+        if (profile && x86 && !strncmp(text, "Kernel command line:", 20)) {
+          invalid |= command != 0 ||
+                     !command_matches(text, !strcmp(profile, "periodic"),
+                                      split ? args : run->epoch);
+          command = row;
+        }
+        if (profile && x86 &&
+            !strncmp(text, "Unknown kernel command line parameters", 38) &&
+            strstr(text, "nohz"))
+          invalid = true;
+        if (strstr(text, "Kernel panic"))
+          panic = row;
+        if (!stall && !strncmp(text, "rcu:", 4) &&
+            (strstr(text, "detected stall") ||
+             strstr(text, "kthread starved") ||
+             strstr(text, "kthread timer wakeup")))
+          stall = row;
+        for (int i = KERNEL; x86 && i <= INIT; ++i)
+          if (i == KERNEL ? !strncmp(text, markers[i], strlen(markers[i]))
+                          : !strcmp(text, markers[i]))
+            step = i;
+      } else if (!strncmp(line, "CM5_CLOCK ", 10)) {
+        invalid |= strncmp(line, "CM5_CLOCK rtc=", 14) ||
+                   !clock_fields(line + 14, run->epoch);
+        step = CLOCK;
+      } else if (!strncmp(line, "CM5_ARCH ", 9)) {
+        invalid |= strcmp(line, arch) != 0;
+        step = ARCH;
+      } else if (!strncmp(line, "CM5_BOOT ", 9)) {
         invalid |=
-            command != 0 ||
-            !command_matches(text, !strcmp(profile, "periodic"), run->epoch);
-        command = row;
+            strncmp(line, boot, strlen(boot)) || !boot_id(line + strlen(boot));
+        if (profile && !invalid) {
+          const char *uuid = line + strlen(boot);
+          for (unsigned i = 0; i < slot; i++)
+            invalid |= !strcmp(run->ids[i], uuid);
+          memcpy(run->ids[slot], uuid, 37);
+        }
+        step = BOOT;
+      } else if (!strcmp(line, "CM5_LINKS_READY")) {
+        if (run->links)
+          invalid |= slot == 6 ? barrier.released != 63 : !barrier.ack;
+        step = READY;
+      } else if (!strncmp(line, "CM5_LINKS_FAILED ", 17)) {
+        link_failure = row;
+      } else if (run->links && !strcmp(line, "CM5_LINKS_REFUSED")) {
+        link_failure = row;
+      } else if (run->links && !strncmp(line, "CM5_LINK", 8)) {
+        invalid |= !stage[BOOT] || stage[READY] || link_failure ||
+                   (run->dial && slot != 6 && barrier.started && !dial.success
+                        ? !observe_dial(&dial, line)
+                        : !observe_link(&barrier, slot, line));
       }
-      if (profile && x86 &&
-          !strncmp(text, "Unknown kernel command line parameters", 38) &&
-          strstr(text, "nohz"))
-        invalid = true;
-      if (strstr(text, "Kernel panic"))
-        panic = row;
-      if (!stall && !strncmp(text, "rcu:", 4) &&
-          (strstr(text, "detected stall") || strstr(text, "kthread starved") ||
-           strstr(text, "kthread timer wakeup")))
-        stall = row;
-      for (int i = KERNEL; x86 && i <= INIT; ++i)
-        if (i == KERNEL ? !strncmp(text, markers[i], strlen(markers[i]))
-                        : !strcmp(text, markers[i]))
-          step = i;
-    } else if (!strncmp(line, "CM5_CLOCK ", 10)) {
-      invalid |= strncmp(line, "CM5_CLOCK rtc=", 14) ||
-                 !clock_fields(line + 14, run->epoch);
-      step = CLOCK;
-    } else if (!strncmp(line, "CM5_ARCH ", 9)) {
-      invalid |= strcmp(line, arch) != 0;
-      step = ARCH;
-    } else if (!strncmp(line, "CM5_BOOT ", 9)) {
-      invalid |=
-          strncmp(line, boot, strlen(boot)) || !boot_id(line + strlen(boot));
-      if (profile && !invalid) {
-        const char *uuid = line + strlen(boot);
-        for (unsigned i = 0; i < slot; i++)
-          invalid |= !strcmp(run->ids[i], uuid);
-        memcpy(run->ids[slot], uuid, 37);
+      if (step >= 0) {
+        if (stage[step])
+          invalid = true;
+        else
+          stage[step] = row;
       }
-      step = BOOT;
-    } else if (!strcmp(line, "CM5_LINKS_READY")) {
-      if (run->links)
-        invalid |= slot == 6 ? barrier.released != 63 : !barrier.ack;
-      step = READY;
-    } else if (!strncmp(line, "CM5_LINKS_FAILED ", 17)) {
-      link_failure = row;
-    } else if (run->links && !strcmp(line, "CM5_LINKS_REFUSED")) {
-      link_failure = row;
-    } else if (run->links && !strncmp(line, "CM5_LINK", 8)) {
-      invalid |= !stage[BOOT] || stage[READY] || link_failure ||
-                 (run->dial && slot != 6 && barrier.started && !dial.success
-                      ? !observe_dial(&dial, line)
-                      : !observe_link(&barrier, slot, line));
     }
-    if (step >= 0) {
-      if (stage[step])
-        invalid = true;
-      else
-        stage[step] = row;
+    if (f) {
+      invalid |= ferror(f) || bytes != st.st_size;
+      invalid |= fclose(f) != 0;
     }
   }
-  if (f) {
-    invalid |= ferror(f) || bytes != st.st_size;
-    invalid |= fclose(f) != 0;
+  if (split) {
+    char expected[80];
+    snprintf(expected, sizeof(expected), "CM5_DRAINED %u %s", slot,
+             run->ids[slot]);
+    invalid |= !exited || !poweroff || strcmp(receipt, expected);
   }
   bool ordered = true;
   unsigned previous = 0;
   for (int i = x86 ? KERNEL : CLOCK; i < STAGES; ++i) {
+    if (split && i == CLOCK)
+      previous = 0;
     ordered &= stage[i] > previous;
     previous = stage[i];
   }
@@ -312,6 +355,9 @@ static bool inspect(unsigned slot, struct launch *run) {
          : invalid ? "invalid"
                    : "read",
          panic, link_failure);
+  if (split)
+    printf(",\"drained\":%u,\"poweroff\":%u,\"exit\":%u", drained, poweroff,
+           exited);
   printf(",\"rcu_stall\":%u", stall);
   if (profile)
     printf(",\"requested_ticks\":\"%s\",\"command\":%u",
@@ -319,8 +365,9 @@ static bool inspect(unsigned slot, struct launch *run) {
   if (run->links)
     printf(",\"subnets\":%u,\"started\":%u,\"connected\":%u,\"ack\":%u,"
            "\"accepted\":%u,\"released\":%u",
-           barrier.subnets, (unsigned)barrier.started, (unsigned)barrier.connected,
-           (unsigned)barrier.ack, barrier.accepted, barrier.released);
+           barrier.subnets, (unsigned)barrier.started,
+           (unsigned)barrier.connected, (unsigned)barrier.ack, barrier.accepted,
+           barrier.released);
   if (run->dial && slot != 6)
     printf(",\"attempts\":%u,\"timeouts\":%u,\"elapsed_ms\":%u,"
            "\"last_errno\":%u,\"pending\":%u",
@@ -336,14 +383,16 @@ int main(int argc, char **argv) {
   // No arguments replay the original cm5-early records.
   struct launch run = {0};
   if (argc != 1) {
-    if ((argc != 3 && (argc != 4 || (strcmp(argv[3], "links") &&
-                                     strcmp(argv[3], "dial")))) ||
+    if ((argc != 3 &&
+         (argc != 4 || (strcmp(argv[3], "links") && strcmp(argv[3], "dial") &&
+                        strcmp(argv[3], "split")))) ||
         (strcmp(argv[1], "stock") && strcmp(argv[1], "periodic")) ||
         *argv[2] < '1' || *argv[2] > '9' ||
         argv[2][strspn(argv[2], "0123456789")])
       return 2;
     run.links = argc == 4;
-    run.dial = run.links && !strcmp(argv[3], "dial");
+    run.split = run.links && !strcmp(argv[3], "split");
+    run.dial = run.split || (run.links && !strcmp(argv[3], "dial"));
     run.profile = argv[1];
     run.epoch = argv[2];
   }

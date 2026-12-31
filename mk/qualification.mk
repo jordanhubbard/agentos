@@ -2114,7 +2114,7 @@ build-cm5-arm:
 	$(CM5_ARM_CC) $(CM5_ARM_FLAGS) -fopenmp tools/cm5-pool/network.c tools/cm5-pool/checkpoint.c \
 		$(CM5_RUNTIME) tools/cm5-pool/$(CM5_ARM_APP).c -lssl -lcrypto -lvulkan -o "$(CM5_ARM_OUT)/pool"
 ifneq ($(CM5_MIXED),)
-	$(CC) $(CM5_ARM_FLAGS) "$(CM5_FIXTURE_INIT)" -o "$(CM5_ARM_OUT)/init-x86"
+	$(CC) $(CM5_ARM_FLAGS) $(if $(CM5_DIRECT_MIXED),-DCM5_SPLIT_UART) "$(CM5_FIXTURE_INIT)" -o "$(CM5_ARM_OUT)/init-x86"
 	$(CC) $(CM5_ARM_FLAGS) -fopenmp tools/cm5-pool/network.c tools/cm5-pool/checkpoint.c \
 		$(CM5_RUNTIME) tools/cm5-pool/$(CM5_ARM_APP).c -lssl -lcrypto -lvulkan -o "$(CM5_ARM_OUT)/pool-x86"
 endif
@@ -2150,6 +2150,42 @@ test-cm5-ticks:
 	echo 'PASS: mixed Linux tick profiles, launch epochs, boot IDs and spliced consoles'
 
 .PHONY: test-cm5-boot-span test-cm5-boot-watch
+.PHONY: test-cm5-console
+test-host: test-cm5-console
+test-cm5-console:
+	@set -eu; tmp=$$(mktemp -d); trap 'rm -rf -- "$$tmp"' EXIT; \
+	$(CC) -std=c11 -Wall -Wextra -Werror -O2 tools/cm5-pool/test_startup.c -o "$$tmp/check"; \
+	rustc --edition 2021 -Dwarnings tools/cm5-pool/boot_span.rs -o "$$tmp/span"; \
+	root="$(CURDIR)/docs/qualification/dec31/cm5-console"; cd "$$tmp"; \
+	for case in cpu/mixed cpu/mixed-loss vulkan/mixed-vulkan vulkan/mixed-vulkan-loss noise/mixed; do \
+		src="$$root/$$case"; epoch=$$(cat "$$src/launch.epoch"); \
+		for file in "$$src"/[0-6].*.gz; do gzip -dc "$$file" >"$$(basename "$$file" .gz)"; done; \
+		timeout 5 ./check stock "$$epoch" split >actual; cmp actual "$$src/startup.jsonl"; \
+		if test -f "$$src/spans"; then \
+			for i in 1 3 5 6; do \
+				set --; if test "$$i" != 6; then set -- 6.kernel 6.sched; fi; \
+				timeout 5 ./span --split "$$i" "$$i.kernel" "$$i.sched" "$$i.log" "$$i.user.sched" "$$@"; \
+			done >actual; cmp actual "$$src/spans"; \
+		fi; \
+	done; \
+	for i in 1 3 5; do grep -q 'forced console overlap' "$$i.kernel"; grep -Fxq CM5_LINKS_CONNECTED "$$i.log"; done; \
+	cp 3.kernel kernel; cp 3.log user; \
+	reject() { rc=0; timeout 3 ./check stock "$$epoch" split >actual || rc=$$?; test "$$rc" = 1; \
+		grep -q '^{"slot":3,.*"startup":false}' actual; cp kernel 3.kernel; cp user 3.log; }; \
+	rm 3.kernel; reject; rm 3.log; reject; cp 1.kernel 3.kernel; reject; cp 1.log 3.log; reject; \
+	sed 's/cm5_slot=3/cm5_slot=1/' kernel >3.kernel; reject; sed 's/cm5_epoch=/cm5_epoch=0/' kernel >3.kernel; reject; \
+	sed '/CM5_DRAINED/d' kernel >3.kernel; reject; sed '/CM5_DRAINED/p' kernel >3.kernel; reject; \
+	sed 's/CM5_DRAINED 3 /CM5_DRAINED 3 x/' kernel >3.kernel; reject; \
+	sed '/reboot: Power down/d' kernel >3.kernel; reject; head -c -1 kernel >3.kernel; reject; \
+	sed '/CM5_LINKS_CONNECTED/d' user >3.log; reject; head -c -1 user >3.log; reject; \
+	echo CM5_EXIT 0 >>3.log; reject; cat user >>3.kernel; reject; cat kernel user >3.log; reject; \
+	for reason in 'Kernel panic' 'Oops:' 'BUG: soft lockup' 'rcu: detected stall'; do \
+		echo "[    2.012345] $$reason" >>3.kernel; reject; \
+	done; \
+	sed -E 's/^(3 [0-9]+ [0-9]+ [0-9]+ [0-9]+ [0-9]+ )([0-9]+)/\19999999/' 3.user.sched >bad; rc=0; \
+	timeout 3 ./span --split 3 kernel 3.sched user bad >out 2>err || rc=$$?; test "$$rc" = 1; grep -q "unpaired schedule" err; \
+	echo 'PASS: paired x86 console captures, forced overlap and invalid stream refusals'
+
 test-host: test-cm5-boot-span
 test-cm5-boot-span:
 	@set -eu; tmp=$$(mktemp -d); trap 'rm -rf -- "$$tmp"' EXIT; \
@@ -2584,7 +2620,7 @@ test-cm5-arm: build-cm5-arm $(if $(CM5_ARM_FIELD),build-cm5-dispatch)
 	fi; \
 	printf '%s  %s\n' 94e37ccd7694d894e0d21f3f7c2e964046c77ce1c9208e11aa62fc98eb621696 "$$kernel" | sha256sum -c -; \
 	tmp=$$(mktemp -d /tmp/cm5-arm.XXXXXXXX); jobs=""; selpid=""; b=""; profile=""; \
-	epoch=0; startup_pending=0; startup_report() { (cd "$$dir" && ./check-startup "$(CM5_X86_TICKS)" "$$epoch" dial >startup.jsonl); }; \
+	epoch=0; startup_pending=0; startup_report() { (cd "$$dir" && ./check-startup "$(CM5_X86_TICKS)" "$$epoch" split >startup.jsonl); }; \
 	trap 'for p in $$jobs; do kill "$$p" 2>/dev/null || :; done; wait; if test "$$startup_pending" = 1; then startup_report || :; fi; rm -rf -- "$$tmp"; if test -n "$$b"; then rm -rf -- "$$b"; fi; if test -n "$$profile"; then rm -f -- "$$profile"; fi' EXIT; \
 	trap 'exit 1' INT TERM; \
 	if test -n "$(CM5_SEL4)"; then \
@@ -2770,18 +2806,19 @@ test-cm5-arm: build-cm5-arm $(if $(CM5_ARM_FIELD),build-cm5-dispatch)
 			emu=qemu-system-x86_64; machine=q35; cpu=max; console=ttyS0; k=$$xkernel; card=virtio-net-pci;; esac; fi; \
 		if test $$i != 6; then set -- -netdev stream,id=w,server=off,addr.type=unix,addr.path=$$tmp/n$$i \
 			-device $$card,netdev=w,mac=52:54:00:22:00:0$$((i+1)); fi; \
-		accel=tcg; detail=quiet; if test -n "$(CM5_DIRECT_MIXED)" && test "$$console" = ttyS0; then \
+		capture="$$dir/$$i.log"; extra=; accel=tcg; detail=quiet; if test -n "$(CM5_DIRECT_MIXED)" && test "$$console" = ttyS0; then \
+			capture="$$dir/$$i.kernel"; extra=" cm5_slot=$$i"; set -- -serial "file:$$dir/$$i.log" "$$@"; \
 			if test "$(CM5_X86_TCG)" = single; then accel=tcg,thread=single; fi; \
 			detail="earlycon=uart8250,io,0x3f8,115200n8 loglevel=7$(if $(filter periodic,$(CM5_X86_TICKS)), nohz=off)"; \
 		fi; \
 		if test -n "$(CM5_DIRECT_MIXED)"; then echo "CM5 emulator $$i $$emu -accel $$accel"; fi; \
 		set -- "$$emu" -machine "$$machine" -cpu "$$cpu" -accel "$$accel" \
 			-smp 4 -m $(if $(CM5_ARM_FIELD),1024M,512M) -nodefaults -display none -serial stdio -no-reboot -kernel "$$k" -initrd "$$i.cpio" \
-			-append "console=$$console rdinit=/init panic=-1 $$detail softlockup_all_cpu_backtrace=1 cm5_epoch=$$epoch" "$$@"; \
+			-append "console=$$console rdinit=/init panic=-1 $$detail softlockup_all_cpu_backtrace=1 cm5_epoch=$$epoch$$extra" "$$@"; \
 		if test "$(CM5_BOOT_WATCH)" = 1 && test -n "$(CM5_DIRECT_MIXED)" && test "$$console" = ttyS0; then \
-			set -- "$$dir/watch" "$$i" "$$dir/$$i.sched" "$$@" -name debug-threads=on; \
+			set -- "$$dir/watch" "$$i" "$$dir/$$i.sched" --fixture "$$dir/$$i.log" "$$dir/$$i.user.sched" "$$@" -name debug-threads=on; \
 		fi; \
-		timeout -k 5 $(if $(CM5_SIX),210,120) $$pin "$$@" >"$$dir/$$i.log" 2>&1 & \
+		timeout -k 5 $(if $(CM5_SIX),210,120) $$pin "$$@" >"$$capture" 2>&1 & \
 		pid=$$!; jobs="$$jobs $$pid"; \
 		if test $$i = 6; then \
 			ticks=0; while ! grep -q '$(if $(CM5_DIRECT_MIXED),^CM5_LINKS_LISTENING,"port":5306)' "$$dir/6.log"; do \
@@ -2834,6 +2871,7 @@ test-cm5-arm: build-cm5-arm $(if $(CM5_ARM_FIELD),build-cm5-dispatch)
 	if test -n "$(CM5_DIRECT_MIXED)"; then \
 		for i in 0 1 2 3 4 5 6; do : >"$$dir/$$i.log"; done; \
 		: >"$$dir/startup.jsonl"; startup_pending=1; \
+		for i in 1 3 5 6; do : >"$$dir/$$i.kernel"; done; \
 	fi; \
 	phase=first; launch_pool "$$@"; \
 	if test "$$startup_pending" = 1; then startup_pending=0; startup_report; fi; \
@@ -2884,6 +2922,7 @@ test-cm5-arm: build-cm5-arm $(if $(CM5_ARM_FIELD),build-cm5-dispatch)
 			if grep -q '^CM5_EXIT' 2.log; then exit 1; fi; \
 		else grep -Eq '^CM5_EXIT 0[[:space:]]*$$' "$$i.log"; fi; \
 		if is_vmm "$$i"; then grep -q '^CM5_ARCH aarch64' "$$i.log"; grep -Fq "CM5_LINK eth0 10.90.$$((i+1)).2" "$$i.log"; continue; fi; \
+		if test -n "$(CM5_DIRECT_MIXED)"; then case $$i in 1|3|5|6) continue;; esac; fi; \
 		if grep -Eq 'Kernel panic|BUG: soft lockup|Oops:' "$$i.log" || \
 		   test "$$(grep -c '^CM5_EXIT ' "$$i.log")" != 1 || \
 		   ! sed -n '/^CM5_EXIT 0/,$$p' "$$i.log" | grep -Eq '^\[[ 0-9.]+\] reboot: Power down[[:space:]]*$$'; then \

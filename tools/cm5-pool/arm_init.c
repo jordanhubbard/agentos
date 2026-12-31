@@ -19,6 +19,10 @@
 #include <termios.h>
 #include <time.h>
 #include <unistd.h>
+#if defined(CM5_SPLIT_UART) && defined(__x86_64__)
+#define FIXTURE_UART
+static char receipt[80];
+#endif
 static void halt(int rc) {
   if (getpid() != 1)
     _exit(rc);
@@ -29,6 +33,14 @@ static void halt(int rc) {
   if (!rc && tcdrain(STDOUT_FILENO)) {
     perror("drain exit record");
     puts("CM5_EXIT 99"); // A second exit record fails the host check.
+#ifdef FIXTURE_UART
+  } else if (!rc) {
+    int fd = open("/dev/kmsg", O_WRONLY | O_CLOEXEC);
+    if (fd < 0 || write(fd, receipt, strlen(receipt)) != (ssize_t)strlen(receipt))
+      puts("CM5_EXIT 99");
+    if (fd >= 0)
+      close(fd);
+#endif
   }
 #endif
   reboot(RB_POWER_OFF);
@@ -210,8 +222,18 @@ int main(void) {
   setbuf(stdout, NULL);
   CHECK(!mount("proc", "/proc", "proc", 0, NULL));
   CHECK(!mount("devtmpfs", "/dev", "devtmpfs", 0, NULL));
+#ifdef FIXTURE_UART
+  int console = open("/dev/ttyS1", O_RDWR | O_NOCTTY);
+  struct termios tty;
+  CHECK(console >= 0 && !tcgetattr(console, &tty));
+  cfmakeraw(&tty);
+  tty.c_cflag |= CLOCAL | CREAD;
+  CHECK(!cfsetispeed(&tty, B115200) && !cfsetospeed(&tty, B115200));
+  CHECK(!tcsetattr(console, TCSANOW, &tty));
+#else
   int console = open("/dev/console", O_RDWR);
   CHECK(console >= 0);
+#endif
   for (int i = 0; i < 3; i++)
     CHECK(dup2(console, i) == i);
   if (console > 2)
@@ -243,6 +265,10 @@ int main(void) {
   f = fopen("/proc/sys/kernel/random/boot_id", "r");
   CHECK(f && fscanf(f, "%36s", id) == 1);
   fclose(f);
+#ifdef FIXTURE_UART
+  CHECK(getenv("cm5_slot") && !strcmp(getenv("cm5_slot"), slot));
+  snprintf(receipt, sizeof(receipt), "<5>CM5_DRAINED %s %s\n", slot, id);
+#endif
   struct utsname machine;
   CHECK(!uname(&machine));
   printf("CM5_ARCH %s\n", machine.machine);
