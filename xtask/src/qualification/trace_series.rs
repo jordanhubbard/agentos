@@ -80,6 +80,17 @@ const INVERT_SUFFIX: &str = " lab reversed order v1";
 
 fn verified_serial(log: &str) -> Result<&str> {
     ensure!(
+        !log.lines()
+            .any(|line| line.trim_start().starts_with("PLACEMENT ")),
+        "host affinity diagnostic excluded from qualification"
+    );
+    serial_with_host_placement(log)
+}
+
+// Only the placement replay may enter here directly, after binding the
+// four host observations to the launcher PID and selected CPU masks.
+fn serial_with_host_placement(log: &str) -> Result<&str> {
+    ensure!(
         !log.contains(INVERT_IMAGE) && !log.contains(INVERT_SUFFIX),
         "reversed order cannot qualify"
     );

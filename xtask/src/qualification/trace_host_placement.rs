@@ -98,12 +98,16 @@ fn replay() -> Result<()> {
             ensure!(trace_image::parse(&raw)
                 .context("missing identity")?
                 .matches_pilot(loader, stock));
-            let serial = framed_serial(&raw)?;
+            ensure!(measurements(&raw, Profile::Paired).is_err());
+            let serial = serial_with_host_placement(&raw)?;
+            check_extra_work(serial, Profile::Paired)?;
             check_pilot_schedule(serial, "stock")?;
             verify_idle_slot(serial, true)?;
             verify_status_receipt(serial)?;
             ensure!(!serial.contains("release-edge"));
-            let (row, key) = driver_measurements(&raw)?;
+            let (row, key) = segment_costs(serial, Profile::Paired)?;
+            ensure!(row["publication"].get("direct_components").is_some());
+            let (row, key) = tests::reported_metrics(&raw, row, key)?;
             campaign::classify(&key, &row)?;
             // Optimistically attribute even overlapping host runnable waits
             // from both threads to traced work. Never change a measured rank.
@@ -137,6 +141,22 @@ fn replay() -> Result<()> {
         ensure!(
             passes.contains(&3),
             "no placement met all six limits three times"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn placement_cannot_qualify_as_stock() -> Result<()> {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../docs/qualification/dec31/trace-host-placement/paired");
+    let stock = read_receipt(&dir, "restored", 0)?;
+    measurements(&stock, Profile::Paired)?;
+    for id in ["shared-1", "split-1", "reverse-1"] {
+        let raw = read_receipt(&dir, id, 0)?;
+        ensure!(
+            measurements(&raw, Profile::Paired).is_err(),
+            "accepted {id}"
         );
     }
     Ok(())

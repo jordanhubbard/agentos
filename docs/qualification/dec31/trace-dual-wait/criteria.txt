@@ -1,0 +1,11 @@
+#492 diagnostic only. Stock dcc9bbde image, 62.5 MHz counter, 1 vCPU.
+Three paired QEMU boots under the same 8,10,12,14 host affinity.
+Record Linux main and vCPU schedstat around every direct and batch
+window and vCPU idle intervals. Require all 400 windows and 200 IPC
+durations per boot, launch and image binding, both time series monotone,
+normal protocol and unchanged 1s deadline. Restore launcher and run stock.
+Report measured strict median loss <5% and p99 increase <10% for all
+scopes. Rerank with plain fixed, subtracting vCPU wait, then both waits,
+then both waits plus idle from each traced sample, at least one tick.
+No transfer between samples, no qualification by adjusted results.
+Keep every launch. No production change.
