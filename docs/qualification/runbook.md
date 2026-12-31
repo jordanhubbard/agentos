@@ -2513,6 +2513,13 @@ The [Arm control helper](dec31/arm-control/) checks receipts against the
 two-worker admission state machine. Exit 4 means START was granted but
 the worker was already retired at observation. Treat inconsistent
 replies as uncertain execution. Do not replay or guess the next sequence.
+The [interrupted exchange guard](dec31/control-loss/) blocks further
+helper commands on that manager. Preserve the console and operator
+logs. Never remove or truncate /run/node.lock to resume. Fence the
+target independently, reconcile possible side effects, discard the
+old channel and enroll a fresh manager for a confirmed fresh target
+boot. Apply this procedure for an ambiguous SSH disconnect even
+when the manager has no marker. Obtain approval before physical actions.
 
 For a separate serial source see [receive-only input](dec31/serial-input/).
 Use a dedicated management instance and private channel. The tested
