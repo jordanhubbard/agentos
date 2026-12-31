@@ -4684,3 +4684,7 @@ test-management-pc:
 	@set -eu; dir=$$(mktemp -d); trap 'rm -f "$$dir/test-pc"; rmdir "$$dir"' EXIT; \
 	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -Ikernel/agentos-root-task/include/contracts tools/management/test_pc.c -o "$$dir/test-pc"; \
 	(cd "$$dir" && ./test-pc)
+
+.PHONY: qualification-management-pc-replay
+qualification-management-pc-replay:
+	timeout -k 5 90 cargo test --locked --offline -p xtask --test management installed_pc::paired_admission_replay -- --exact --nocapture

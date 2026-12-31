@@ -209,3 +209,142 @@ fn replacement_is_not_an_install() -> Result<()> {
     assert!(installed_arm::verify(&held, &disk, empty).is_err());
     Ok(())
 }
+
+// Trusted offline receipts. This cannot reestablish a live SSH session.
+#[test]
+fn paired_admission_replay() -> Result<()> {
+    use serde_json::Value;
+    use std::io::Read;
+    let root =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/dec31/pc-admission");
+    let mut identities = std::collections::BTreeSet::new();
+    let mut challenges = std::collections::BTreeSet::new();
+    for run in ["efi", "installed"] {
+        let dir = root.join(run);
+        let read = |name: &str| -> Result<Value> {
+            Ok(serde_json::from_slice(&fs::read(dir.join(name))?)?)
+        };
+        let data = read("result.json")?;
+        ensure!(
+            data["passed"] == true
+                && data["pc_efi_installed"] == true
+                && data["physical_boot_tested"] == false
+                && data["same_inodes"] == true
+                && data["scratch_removed"] == true
+                && data["pc99_sha256"] == DISK
+                && data["arm_virt_sha256"]
+                    == "0dfd270ec15293ca1a2e65cc8a67cad64c17e9f449438d54f4b9b03cd0b55fc7"
+                && data["pc_writer_sha256"]
+                    == "fa7423bcd8e260a2aa6d0751bebbd4e4a91993f950d17e789a243665a1444f17"
+                && data["arm_writer_sha256"]
+                    == "66d723ce555b35a983cab3f9af29d927313c5252628c71d3a264007aa254499f"
+        );
+        for role in ["installer", "arm-installer", "arm-runtime"] {
+            let receipt = read(&format!("{role}.json"))?;
+            ensure!(
+                receipt["role"] == role
+                    && [
+                        "wrong_host_denied",
+                        "wrong_key_denied",
+                        "revoked",
+                        "replay_denied",
+                        "reverse_forward_denied"
+                    ]
+                    .iter()
+                    .all(|k| receipt[*k] == true)
+            );
+        }
+        reboot::replay_profiles(&dir, &["arm-runtime-restart"])?;
+        let arm = read("placement.json")?;
+        let pc = read("pc.json")?;
+        let records = |name: &str| -> Result<Vec<Value>> {
+            Ok(fs::read_to_string(dir.join(name))?
+                .lines()
+                .map(serde_json::from_str)
+                .collect::<Result<_, _>>()?)
+        };
+        let restart = records("arm-runtime-restart/events.jsonl")?;
+        let rows = records("node.jsonl")?;
+        ensure!(rows.len() >= 6);
+        let raw = fs::read(dir.join("pc.serial.gz"))?;
+        let mut serial = Vec::new();
+        let mut stream = flate2::bufread::GzDecoder::new(&raw[..]);
+        (&mut stream).take(65537).read_to_end(&mut serial)?;
+        ensure!(stream.get_ref().is_empty() && serial.len() <= 65536);
+        let text = String::from_utf8_lossy(&serial).replace('\r', "");
+        for manager in [&pc["placement"]["manager"], &arm["manager"]] {
+            let id = manager.as_str().context("manager id")?;
+            ensure!(id.len() == 36 && identities.insert(id.to_owned()));
+        }
+        let check = |p: &Value, a: &Value, t: &str| -> Result<()> {
+            ensure!(
+                p["arm_manager"] == a["manager"]
+                    && p["arm_pid"] == restart[0]["prior_pid"]
+                    && a["manager"] == restart[0]["boot_id"]
+                    && p["pc_pid"].as_u64().is_some_and(|v| v > 1)
+                    && p["pc_pid"] != p["arm_pid"]
+                    && p["revoked"] == true
+                    && p["duplicate_refused"] == true
+            );
+            let job = &p["placement"];
+            let tick = job["receipt"]["challenge"].as_u64().context("challenge")?;
+            ensure!(
+                tick != 0
+                    && job["manager"] != a["manager"]
+                    && job["members"] == 2
+                    && job["job"] == "pc99-survivor"
+                    && job["receipt"] == json!({"calls":32,"retired":true,"challenge":tick})
+            );
+            let (before, after) = t
+                .split_once(&format!("[rt] PC99 admission challenge=0x{tick:016x}\n"))
+                .context("missing prompt")?;
+            ensure!(
+                t.matches("PC99 admission challenge=").count() == 1
+                    && t.matches("PC99 admission granted").count() == 1
+                    && !t.contains("admission refused")
+                    && before.matches("[rt] pd started ok").count() == 5
+                    && after.starts_with("[rt] PC99 admission granted\n")
+                    && after.matches("[rt] pd started ok").count() == 2
+                    && after.contains(
+                        "PC99 survivor calls=32 page intact suspended slots removed unmapped"
+                    )
+                    && after.ends_with("[rt] parking on fault_ep\n")
+            );
+            let r = &a["receipt"];
+            let stopped: [u64; 4] = serde_json::from_value(r["stopped"].clone())?;
+            let start = r["before"].as_u64().context("before")?;
+            let end = r["after"].as_u64().context("after")?;
+            ensure!(
+                a["members"] == 2
+                    && a["job"] == "arm-progress"
+                    && start < end
+                    && end >= 4096
+                    && stopped[0] >= end
+                    && stopped[1] == 0
+                    && stopped[3] == 0
+                    && r["retired"] == 1
+                    && r["seq"] == 6
+                    && r["epoch"] == 2
+                    && rows[5]
+                        == json!({"request":"7 status","reply":{"seq":7,"active":0,"epoch":2,"retired":1,"result":4,"counters":stopped}})
+            );
+            Ok(())
+        };
+        check(&pc, &arm, &text)?;
+        ensure!(challenges.insert(pc["placement"]["receipt"]["challenge"].as_u64().unwrap()));
+        let mut changed = pc.clone();
+        changed["placement"]["manager"] = arm["manager"].clone();
+        ensure!(check(&changed, &arm, &text).is_err());
+        ensure!(check(
+            &pc,
+            &arm,
+            &text.replace("admission granted", "admission refused")
+        )
+        .is_err());
+        let mut stale = arm.clone();
+        stale["receipt"]["stopped"][2] = json!(u64::MAX);
+        ensure!(check(&pc, &stale, &text).is_err());
+        println!("{run}: paired receipts verified, swapped manager, refused grant and stale counters rejected");
+    }
+    Ok(())
+}
