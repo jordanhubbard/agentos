@@ -74,12 +74,79 @@ static bool command_matches(const char *text, bool periodic,
   return !strcmp(text, epoch);
 }
 
+// Direct QEMU fixtures only. A bit identifies a zero-based worker slot,
+// independent of Linux interface enumeration and TCP arrival order.
+struct barrier {
+  unsigned nics, subnets, accepted, released;
+  bool started, connected, ack;
+};
+
+static bool observe_link(struct barrier *b, unsigned slot, const char *line) {
+  bool server = slot == 6;
+  if (!b->started) {
+    if (!strcmp(line, server ? "CM5_LINKS_LISTENING" : "CM5_LINKS_CONNECT")) {
+      if (b->subnets != (server ? 63u : 1u << slot))
+        return false;
+      b->started = true;
+      return true;
+    }
+    char expected[40];
+    for (unsigned i = 0; i < (server ? 6u : 1u); i++)
+      for (unsigned j = 0; j < 6; j++) {
+        if (!server && j != slot)
+          continue;
+        snprintf(expected, sizeof(expected), "CM5_LINK eth%u 10.90.%u.%u",
+                 i, j + 1, server ? 1 : 2);
+        if (strcmp(line, expected))
+          continue;
+        if ((b->nics & (1u << i)) || (b->subnets & (1u << j)))
+          return false;
+        b->nics |= 1u << i;
+        b->subnets |= 1u << j;
+        return true;
+      }
+    return false;
+  }
+  if (!server) {
+    if (!b->connected && !strcmp(line, "CM5_LINKS_CONNECTED")) {
+      b->connected = true;
+      return true;
+    }
+    if (b->connected && !b->ack && !strcmp(line, "CM5_LINKS_ACK")) {
+      b->ack = true;
+      return true;
+    }
+    return false;
+  }
+  for (unsigned i = 0; i < 6; i++) {
+    char expected[32];
+    unsigned bit = 1u << i;
+    if (b->accepted != 63) {
+      snprintf(expected, sizeof(expected), "CM5_LINKS_ACCEPT %u", i);
+      if (!(b->accepted & bit) && !strcmp(line, expected)) {
+        b->accepted |= bit;
+        return true;
+      }
+    } else {
+      // The sender walks the array in slot order after all six accepts.
+      snprintf(expected, sizeof(expected), "CM5_LINKS_RELEASE %u", i);
+      if (b->released == bit - 1 && !strcmp(line, expected)) {
+        b->released |= bit;
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 struct launch {
+  bool links;
   const char *profile, *epoch;
   char ids[7][37];
 };
 static bool inspect(unsigned slot, struct launch *run) {
   const char *profile = run->profile;
+  struct barrier barrier = {0};
   char path[16], boot[32], line[4096];
   snprintf(path, sizeof(path), "%u.log", slot);
   snprintf(boot, sizeof(boot), "CM5_BOOT %u ", slot);
@@ -154,9 +221,16 @@ static bool inspect(unsigned slot, struct launch *run) {
       }
       step = BOOT;
     } else if (!strcmp(line, "CM5_LINKS_READY")) {
+      if (run->links)
+        invalid |= slot == 6 ? barrier.released != 63 : !barrier.ack;
       step = READY;
     } else if (!strncmp(line, "CM5_LINKS_FAILED ", 17)) {
       link_failure = row;
+    } else if (run->links && !strcmp(line, "CM5_LINKS_REFUSED")) {
+      link_failure = row;
+    } else if (run->links && !strncmp(line, "CM5_LINK", 8)) {
+      invalid |= !stage[BOOT] || stage[READY] || link_failure ||
+                 !observe_link(&barrier, slot, line);
     }
     if (step >= 0) {
       if (stage[step])
@@ -188,6 +262,11 @@ static bool inspect(unsigned slot, struct launch *run) {
   if (profile)
     printf(",\"requested_ticks\":\"%s\",\"command\":%u",
            x86 ? profile : "unchanged", command);
+  if (run->links)
+    printf(",\"subnets\":%u,\"started\":%u,\"connected\":%u,\"ack\":%u,"
+           "\"accepted\":%u,\"released\":%u",
+           barrier.subnets, (unsigned)barrier.started, (unsigned)barrier.connected,
+           (unsigned)barrier.ack, barrier.accepted, barrier.released);
   for (int i = 0; i < STAGES; ++i)
     printf(",\"%s\":%u", names[i], stage[i]);
   printf(",\"startup\":%s}\n", ok ? "true" : "false");
@@ -198,11 +277,12 @@ int main(int argc, char **argv) {
   // No arguments replay the original cm5-early records.
   struct launch run = {0};
   if (argc != 1) {
-    if (argc != 3 ||
+    if ((argc != 3 && (argc != 4 || strcmp(argv[3], "links"))) ||
         (strcmp(argv[1], "stock") && strcmp(argv[1], "periodic")) ||
         *argv[2] < '1' || *argv[2] > '9' ||
         argv[2][strspn(argv[2], "0123456789")])
       return 2;
+    run.links = argc == 4;
     run.profile = argv[1];
     run.epoch = argv[2];
   }

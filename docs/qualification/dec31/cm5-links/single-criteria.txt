@@ -1,0 +1,7 @@
+After the concurrent hold run reached only four accepts and the ordinary
+loss run showed CONNECT without CONNECTED on slot 5, test an opt-in
+single TCG thread on each x86 QEMU process. Retain four guest CPUs,
+stock kernel ticks, original loader, timeouts and mixed placement.
+Require all four mixed cases including losses and repeat the held slot
+test. Count as a separate emulator configuration. Never substitute for
+concurrent execution, promote to default or infer a cause from this.
