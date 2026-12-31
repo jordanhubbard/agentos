@@ -1104,6 +1104,14 @@ static void progress(struct work_queue *q, unsigned i, const uint32_t *input,
     p->events = e == SSL_ERROR_WANT_READ ? POLLIN : POLLOUT;
     return;
   }
+#ifdef CM5_SILENT
+  if (i == 1) {
+    int64_t elapsed = now() - (p->expires - DEADLINE);
+    CHECK(elapsed >= DEADLINE);
+    fprintf(stderr, "CM5_READ_TIMEOUT %u %u %u %lld ms\n", i, generation,
+            s->h[OFFSET], (long long)elapsed);
+  }
+#endif
   fprintf(stderr, "discarded %zu partial bytes at %u completed tiles\n",
           p->used, q->done);
   lost(q, i);
@@ -1636,9 +1644,25 @@ static int worker(int fd, struct sockaddr_in *addr) {
       CHECK(transfer(s, c.page->data, n * 2, true, until));
       fprintf(stderr, "cut slot %u map %u offset %u after %u of %u bytes\n",
               identity.slot, generation, msg[OFFSET], n * 2, n * 4);
+#ifdef CM5_SILENT
+      // Withhold the suffix until the coordinator retires the stream.
+      // A new dispatch, socket error or local timeout fails the fixture.
+      struct pollfd fd = {.fd = SSL_get_fd(s), .events = POLLIN};
+      int64_t start = now();
+      unsigned char byte;
+      CHECK(!SSL_has_pending(s) && poll(&fd, 1, DEADLINE + 15000) == 1);
+      CHECK(recv(fd.fd, &byte, 1, MSG_PEEK) == 0);
+      printf("CM5_SILENT_EOF %u %u %u %lld ms\n", identity.slot, generation,
+             msg[OFFSET], (long long)(now() - start));
+      munmap(c.page, sizeof(*c.page));
+      free(input);
+      drop(s);
+      return 0;
+#else
       if (pause_compute || !strcmp(fault, "pause"))
         raise(SIGSTOP);
       raise(SIGKILL);
+#endif
     }
 #endif
     if (!msg[HEADER_WORDS])

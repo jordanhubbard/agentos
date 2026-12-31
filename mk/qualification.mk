@@ -1897,7 +1897,7 @@ CM5_ARM_OUT = $(CM5_LAB)/arm/$(CM5_ARM_CASE)
 CM5_PUBLICATION_CASES := six-publish-deny six-publish-allow
 CM5_SIX_FIELD_TESTS := six-damage six-control six-no-icd six-vulkan-late $(CM5_PUBLICATION_CASES)
 CM5_ARM_CASES := ordinary loss capacity shutdown-panic vulkan vulkan-loss \
-	mixed mixed-loss mixed-vulkan mixed-vulkan-loss sel4 sel4-loss sel4-board-loss \
+	mixed mixed-loss mixed-vulkan mixed-vulkan-loss mixed-silent mixed-vulkan-silent sel4 sel4-loss sel4-board-loss \
 	sel4-vulkan sel4-vulkan-loss sel4-vulkan-board-loss sel4-vulkan-late \
 	six six-cut six-vulkan six-vulkan-cut six-deny six-revoked six-current six-withdraw six-refresh six-stale six-sync six-disk $(CM5_SIX_FIELD_TESTS)
 ifneq ($(words $(CM5_ARM_CASE)),1)
@@ -1918,9 +1918,9 @@ endif
 CM5_BOARD_LOSS = $(filter six-cut six-vulkan-cut sel4-board-loss sel4-vulkan-board-loss,$(CM5_ARM_CASE))
 CM5_LATE_TILE = $(filter sel4-vulkan-late six-vulkan-late,$(CM5_ARM_CASE))
 CM5_SEL4 = $(filter six six-deny six-revoked six-current six-withdraw six-refresh six-stale six-sync six-disk $(CM5_SIX_FIELD_TESTS) six-vulkan sel4 sel4-loss sel4-vulkan sel4-vulkan-loss,$(CM5_ARM_CASE))$(CM5_BOARD_LOSS)$(CM5_LATE_TILE)
-CM5_ARM_LOSS = $(filter sel4-loss loss vulkan-loss mixed-loss mixed-vulkan-loss sel4-vulkan-loss,$(CM5_ARM_CASE))
+CM5_ARM_LOSS = $(filter sel4-loss loss vulkan-loss mixed-loss mixed-vulkan-loss mixed-silent mixed-vulkan-silent sel4-vulkan-loss,$(CM5_ARM_CASE))
 CM5_MIXED = $(if $(CM5_SIX),,$(CM5_SEL4))$(CM5_DIRECT_MIXED)
-CM5_DIRECT_MIXED = $(filter mixed mixed-loss mixed-vulkan mixed-vulkan-loss,$(CM5_ARM_CASE))
+CM5_DIRECT_MIXED = $(filter mixed mixed-loss mixed-vulkan mixed-vulkan-loss mixed-silent mixed-vulkan-silent,$(CM5_ARM_CASE))
 CM5_X86_TICKS ?= stock
 ifneq ($(CM5_X86_TICKS),stock)
 ifneq ($(CM5_X86_TICKS),periodic)
@@ -1977,7 +1977,9 @@ endif
 CM5_X86_LIB ?= /usr/lib/x86_64-linux-gnu
 CM5_GUEST_LIBS = libc.so.6 libssl.so.3 libcrypto.so.3 libvulkan.so.1 libgomp.so.1 libgcc_s.so.1 libz.so.1 libzstd.so.1
 CM5_ARM_FLAGS = -std=c11 -O2 -Wall -Wextra -Werror $(if $(CM5_ARM_LOSS),-DCM5_POOL_TEST -DCM5_ARM_LOSS)
-CM5_ARM_FIELD = $(filter $(CM5_SIX_FIELD_TESTS) six-vulkan six-vulkan-cut vulkan vulkan-loss mixed-vulkan mixed-vulkan-loss sel4-vulkan sel4-vulkan-loss sel4-vulkan-board-loss,$(CM5_ARM_CASE))$(CM5_LATE_TILE)
+CM5_ARM_FIELD = $(filter $(CM5_SIX_FIELD_TESTS) six-vulkan six-vulkan-cut vulkan vulkan-loss mixed-vulkan mixed-vulkan-loss mixed-vulkan-silent sel4-vulkan sel4-vulkan-loss sel4-vulkan-board-loss,$(CM5_ARM_CASE))$(CM5_LATE_TILE)
+CM5_SILENT = $(filter mixed-silent mixed-vulkan-silent,$(CM5_ARM_CASE))
+CM5_ARM_FLAGS += $(if $(CM5_SILENT),-DCM5_SILENT)
 CM5_ARM_ROTATE = $(filter six-withdraw six-refresh,$(CM5_ARM_CASE))
 CM5_ARM_PUBLISH = $(filter $(CM5_PUBLICATION_CASES),$(CM5_ARM_CASE))
 CM5_ARM_FLAGS += $(if $(CM5_ARM_PUBLISH),-DCM5_ARM_PUBLISH)
@@ -2407,6 +2409,11 @@ test-cm5-startup:
 	cp saved 3.log; printf '[    9.123456] rcu: INFO: rcu_preempt detected stalls on CPUs/tasks:\n' >>3.log; expect 1; \
 	rm 3.log; ln -s saved 3.log; expect 1; rm 3.log; mkfifo 3.log; expect 1; \
 	echo 'PASS: mixed Linux startup receipts, archived failures and malformed captures'
+
+.PHONY: qualification-cm5-mixed-silent
+qualification-cm5-mixed-silent:
+	$(MAKE) test-cm5-arm CM5_ARM_CASE=mixed-silent
+	$(MAKE) test-cm5-arm CM5_ARM_CASE=mixed-vulkan-silent
 
 .PHONY: qualification-cm5-mixed-vulkan
 qualification-cm5-mixed-vulkan:
@@ -3062,7 +3069,7 @@ test-cm5-arm: build-cm5-arm $(if $(CM5_ARM_FIELD),build-cm5-dispatch)
 				grep -q "^CM5_DISPATCH 2 8192 8192 1" 0.log; \
 			fi; \
 			full=1; grep -q '^cut slot 1 map 2 offset 8192 after 16384 of 32768 bytes' 1.log; \
-			grep -q '^CM5_POWER_OFF partial' 1.log; grep -q '^lost 1 map 2 offset 8192' 6.log; \
+			grep -q '^lost 1 map 2 offset 8192' 6.log; \
 			grep -q '^discarded 16404 partial bytes at 23 completed tiles' 6.log; \
 			grep -Eq '"map":2,"tiles":24,"retries":1,"completed":\[[1-9][0-9]*,0(,[1-9][0-9]*){4}\]' 6.log; \
 		fi; \
@@ -3079,7 +3086,7 @@ test-cm5-arm: build-cm5-arm $(if $(CM5_ARM_FIELD),build-cm5-dispatch)
 		fi; \
 		if test -n "$(CM5_ARM_LOSS)"; then \
 			full=4; grep -q '^cut slot 1 map 5 offset 1366 after 2732 of 5464 bytes' 1.log; \
-			grep -q '^CM5_POWER_OFF partial' 1.log; grep -q '^lost 1 map 5 offset 1366' 6.log; \
+			grep -q '^lost 1 map 5 offset 1366' 6.log; \
 			grep -q '^discarded 2752 partial bytes at 23 completed tiles' 6.log; \
 			for pair in 5:1 6:0; do \
 				grep -Eq '"map":'$${pair%:*}',"tiles":24,"retries":'$${pair#*:}',"completed":\[[1-9][0-9]*,0(,[1-9][0-9]*){4}\]' 6.log; \
@@ -3088,6 +3095,11 @@ test-cm5-arm: build-cm5-arm $(if $(CM5_ARM_FIELD),build-cm5-dispatch)
 		grep -q '"step":6,"points":32771,"sum":4031247,"verified":true' 6.log; \
 		test "$$(grep -c '"points":32771,.*"verified":true' 6.log)" = 6; grep -q '"maps":6,"status":0' 6.log; \
 	fi; \
+	if test -n "$(CM5_SILENT)"; then \
+		key="$(if $(CM5_ARM_FIELD),2 8192,5 1366)"; \
+		grep -Eq "^CM5_READ_TIMEOUT 1 $$key [0-9]+ ms[[:space:]]*$$" 6.log; \
+		grep -Eq "^CM5_SILENT_EOF 1 $$key [0-9]+ ms[[:space:]]*$$" 1.log; \
+	elif test -n "$(CM5_ARM_LOSS)"; then grep -q '^CM5_POWER_OFF partial' 1.log; fi; \
 	test "$$(grep -c "^reject " 6.log)" = "$$expected"; \
 	test "$$(grep -Ec '"tiles":24,"retries":0,"completed":\[([1-9][0-9]*,){5}[1-9][0-9]*\]' 6.log)" = "$$full"; \
 	printf '{"scenario":"arm-$(CM5_ARM_APP)-$(CM5_ARM_CASE)","boots":7,"workers":6,"passed":true}\n' | tee result.json
