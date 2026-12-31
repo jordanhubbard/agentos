@@ -8284,6 +8284,18 @@ fn notification_costs(
     adjacent: bool,
     early: bool,
 ) -> anyhow::Result<Option<serde_json::Value>> {
+    ordered_notification_costs::<false>(log, paired, adjacent, early)
+}
+
+// Live and ordinary replay always use the original generation order.
+// Only the pinned offline inversion test instantiates REVERSED=true.
+fn ordered_notification_costs<const REVERSED: bool>(
+    log: &str,
+    paired: bool,
+    adjacent: bool,
+    early: bool,
+) -> anyhow::Result<Option<serde_json::Value>> {
+    anyhow::ensure!(!REVERSED || (paired && !adjacent && !early));
     let contiguous = ADJACENT_WINDOWS;
     anyhow::ensure!(
         log.lines()
@@ -8368,7 +8380,7 @@ fn notification_costs(
                 );
                 0
             }
-            None if i % 2 == 0 => base[i],
+            None if i % 2 == usize::from(REVERSED) => base[i],
             None => plain[i],
         };
         base[i] += plain[i];

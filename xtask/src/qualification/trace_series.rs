@@ -75,7 +75,18 @@ const PARK_IMAGES: [&str; 3] = [
     "119edb90ce42e3cf601f15b30187e33b50e1d0288dfaa266e493701044f48589",
 ];
 
+const INVERT_IMAGE: &str = "d0f12754f7f095f35844d3f7ff174fe93d632936c4187f776c3fc866c5008d30";
+const INVERT_SUFFIX: &str = " lab reversed order v1";
+
 fn verified_serial(log: &str) -> Result<&str> {
+    ensure!(
+        !log.contains(INVERT_IMAGE) && !log.contains(INVERT_SUFFIX),
+        "reversed order cannot qualify"
+    );
+    checked_serial_body(log)
+}
+
+fn checked_serial_body(log: &str) -> Result<&str> {
     ensure!(
         !log.contains("lab park-poll") && !PARK_IMAGES.iter().any(|image| log.contains(image)),
         "early child suspension diagnostic"
@@ -276,6 +287,11 @@ enum Profile {
 
 fn measurements(log: &str, profile: Profile) -> Result<(Value, TimingKey)> {
     let serial = verified_serial(log)?;
+    check_extra_work(serial, profile)?;
+    segment_costs(serial, profile)
+}
+
+fn check_extra_work(serial: &str, profile: Profile) -> Result<()> {
     super::super::trace_equal_work::check(serial, false)?;
     ensure!(
         !serial.lines().any(|line| {
@@ -304,7 +320,7 @@ fn measurements(log: &str, profile: Profile) -> Result<(Value, TimingKey)> {
             "experimental transport excluded from qualification"
         );
     }
-    segment_costs(serial, profile)
+    Ok(())
 }
 
 fn segment_costs(serial: &str, profile: Profile) -> Result<(Value, TimingKey)> {
@@ -2163,6 +2179,27 @@ mod tests {
         assert_eq!(report["drain_max"], 57);
         assert_eq!(report["within_cost_target"], false);
         assert!(super::super::super::paired_costs(&log, false).is_err());
+        // The diagnostic reverses both pairs. The earlier direct call
+        // is traced on even generations, so only those have a 5-tick
+        // direct control instead of the 25-tick intervening batch.
+        let reversed = log
+            .lines()
+            .map(|line| match line.strip_prefix("peer-drain ") {
+                Some(row) => {
+                    let (i, ticks) = row.split_once(' ').unwrap();
+                    format!("peer-drain {i} {}", if ticks == "37" { 57 } else { 37 })
+                }
+                None => line.to_owned(),
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+        let reverse = |s: &str| {
+            super::super::super::ordered_notification_costs::<true>(s, true, false, false)
+        };
+        assert_eq!(reverse(&reversed).unwrap().unwrap(), report);
+        assert!(reverse(&log).is_err() && parse(&reversed).is_err());
+        assert!(reverse(&reversed.replace("peer-drain 3 57", "peer-drain 3 56")).is_err());
+        assert!(reverse(&reversed.replace("peer-drain 4 37", "peer-drain 4 36")).is_err());
         let conflicts = [
             " [child-spawn-parent] paired trace publication 99 signals",
             "[child-spawn-parent] paired\ttrace  publication 100 final signals",

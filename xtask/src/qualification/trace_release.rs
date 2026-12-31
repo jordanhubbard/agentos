@@ -8,6 +8,8 @@ use crate::cmd_test::trace_slices;
 mod cursor;
 #[path = "trace_endpoint.rs"]
 mod endpoint;
+#[path = "trace_invert.rs"]
+mod invert;
 #[path = "trace_joint_tail.rs"]
 mod joint_tail;
 
@@ -2760,6 +2762,10 @@ fn period_windows_keep_sign_ties_and_exact_boundaries() {
 // Each bucket has 50 samples. Use the original 100-sample baseline
 // for every p99 comparison, never a separate limit per bucket.
 fn by_position(plain: &[u32], traced: &[u32]) -> Result<Value> {
+    positions(plain, traced, false)
+}
+
+fn positions(plain: &[u32], traced: &[u32], reversed: bool) -> Result<Value> {
     ensure!(plain.len() == 100 && traced.len() == 100);
     let mut sorted = plain.to_vec();
     sorted.sort_unstable();
@@ -2791,9 +2797,10 @@ fn by_position(plain: &[u32], traced: &[u32]) -> Result<Value> {
             })
         })
     };
+    let traced_first = usize::from(reversed);
     Ok(
-        json!({"plain_p99":baseline, "plain":split(plain,1), "traced":split(traced,0),
-        "plain_middle":middle(plain,1),"traced_middle":middle(traced,0)}),
+        json!({"plain_p99":baseline, "plain":split(plain,1 ^ traced_first), "traced":split(traced,traced_first),
+        "plain_middle":middle(plain,1 ^ traced_first),"traced_middle":middle(traced,traced_first)}),
     )
 }
 
