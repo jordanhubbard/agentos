@@ -15,6 +15,12 @@ compact regressions. The new pair creates both ephemeral writers privately.
 Use matching GNU EFI, GRUB, OVMF, AAVMF, mtools, clang/lld, SDK and
 QEMU. Leave AOS_PC99_DISPLAY unset. Use a populated offline Cargo cache.
 
+Run `make GUEST_OS=none qualification-pc-arm` to build the PC disk,
+exercise grants, refusals and the setup fault, rerun stock, then install
+and launch both targets. It prints a fresh private output directory.
+Check pair/result.json and retain the referenced build evidence.
+The individual steps and additional regressions follow.
+
 ```sh
 set -eu
 export TMPDIR=/var/tmp CARGO_NET_OFFLINE=true MGMT_PROFILE=compact
