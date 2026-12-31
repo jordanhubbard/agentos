@@ -290,6 +290,10 @@ fn screen_captures<const N: usize>(
             println!("WINDOWS {id} {}", period_windows(&key, &ipc));
             println!("PERIOD_OFFSETS {id} {}", phase::report(&key, &ipc));
             println!("INTERVALS {id} {delays}");
+            println!(
+                "IPC_EXPOSURE {id} {}",
+                json!({"plain":ipc_exposure(&ipc.0),"traced":ipc_exposure(&ipc.1)})
+            );
             let delivery =
                 crate::cmd_test::qualification::trace_series::delivery::breakdown(serial, &key)?;
             println!("DELIVERY {id} {delivery}");
@@ -2532,6 +2536,7 @@ fn check_pilot_schedule(serial: &str, profile: &str) -> Result<()> {
             | "window"
             | "both"
             | "req40"
+            | "req100"
             | "cross"
             | "phase"
             | "req20"
@@ -2544,6 +2549,10 @@ fn check_pilot_schedule(serial: &str, profile: &str) -> Result<()> {
 fn normalize_pilot(serial: &str, profile: &str) -> Result<String> {
     use crate::cmd_test::TRACE_REFILLS;
     let (bound, refills) = match profile {
+        "req100" => (
+            TRACE_BOUND.replace("2000/50000", "4000/100000 2000/50000 2000/50000"),
+            TRACE_REFILLS.replace("56/56/56", "8/56/56"),
+        ),
         "phase" => (
             TRACE_BOUND.replace("2000/50000", "1480/37000 2000/50000 2000/50000"),
             TRACE_REFILLS.replace("56/56/56", "8/56/56"),
@@ -2746,6 +2755,81 @@ fn repeat_status() -> Result<()> {
             passes[1] == 3,
             "repeat STATUS passed {} of 3 full cost checks",
             passes[1]
+        );
+    }
+    Ok(())
+}
+
+// Guest elapsed ticks through STATUS return include descheduling. Count the
+// entire long interval, not just its excess over the diagnostic threshold.
+fn ipc_exposure(samples: &[u32]) -> Value {
+    let mut total = 0u64;
+    let mut long_ticks = 0u64;
+    let mut long_count = 0;
+    for &ticks in samples {
+        total += u64::from(ticks);
+        if ticks >= 1_562_500 {
+            long_count += 1;
+            long_ticks += u64::from(ticks);
+        }
+    }
+    json!({"samples":samples.len(), "total_ticks":total,
+           "long_ticks":long_ticks, "long_count":long_count})
+}
+
+#[test]
+fn ipc_exposure_keeps_boundary_and_wide_sums() {
+    assert_eq!(
+        ipc_exposure(&[1_562_499, 1_562_500, 1_562_501]),
+        json!({"samples":3,"total_ticks":4_687_500,"long_ticks":3_125_001,"long_count":2})
+    );
+    assert_eq!(
+        ipc_exposure(&[60_000_000; 100])["long_ticks"],
+        6_000_000_000u64
+    );
+}
+
+#[test]
+#[ignore = "requires make qualification-trace-request100-replay"]
+fn request100() -> Result<()> {
+    let root = PathBuf::from(std::env::var("SCHED_WORK")?);
+    let loader = "45f6a3938286ca7ce0ecc119789acaf3aa05ce868faf5a344f5ba15d272f690e";
+    let stock = "dcc9bbde24811781970ea071217900c43b4e16d253f48d025c632f8039f57adf";
+    let trial = "515efd4f528f3a43668fec8e68094cb5957760dc2d896ae4d96edcd1633d8865";
+    let rx = "89f2866c24a5006b91fd5c56383f4312d7af9de5ae56dfa75932a0159f0e589c";
+    let mut seen = BTreeSet::new();
+    let [control, candidate] = screen_captures(
+        &root,
+        [
+            ("stock", Some((loader, stock))),
+            ("req100", Some((loader, trial))),
+        ],
+        &mut seen,
+        &mut BTreeSet::new(),
+    )?;
+    replay_rx(&root, "req100", loader, rx)?;
+    check_restored_boot(&root, "restored", loader, stock, &mut seen)?;
+    let raw = read_receipt(&root.join("paired"), "req100-1", 0)?;
+    let serial = framed_serial(&raw)?;
+    for other in ["stock", "phase", "cross", "refill8"] {
+        ensure!(check_pilot_schedule(serial, other).is_err());
+    }
+    for bad in [
+        serial.replace("8/56/56 flags", "56/8/56 flags"),
+        serial.replace("4000/100000", "4001/100000"),
+        serial.replace("4000/100000 2000/50000", "2000/50000 4000/100000"),
+        serial.replace("4000/100000", "4000/99999"),
+    ] {
+        ensure!(check_pilot_schedule(&bad, "req100").is_err());
+    }
+    println!(
+        "REQUEST100_SCREEN {}",
+        json!({"control":control,"candidate":candidate})
+    );
+    if std::env::var_os("REQUEST100_SCREEN").is_some() {
+        ensure!(
+            candidate == 3,
+            "100 ms requester passed {candidate} of 3 full cost checks"
         );
     }
     Ok(())
