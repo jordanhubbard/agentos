@@ -145,6 +145,9 @@ static unsigned launch(const char *label, const char *id, const char *slot,
     unsetenv("CM5_STOP_SEND");
     unsetenv("CM5_STOP_LAST");
     unsetenv("CM5_STOP_MAP");
+    unsetenv("CM5_WATCH_REJOIN");
+    if (!slot && !strcmp(scenario, "stale-rejoin"))
+      ASSERT(!setenv("CM5_WATCH_REJOIN", "1", 1));
     unsetenv("CM5_STOP_DISTRIBUTION");
     unsetenv("CM5_STOP_BETWEEN_FINISH");
     if (!slot && !strncmp(scenario, "crl-between-", 12))
@@ -930,8 +933,23 @@ static void run(const char *name, int rejoin, int stale) {
     } else if (failed)
       expect(workers[1], 137);
     int blocked = !strcmp(name, "stalled-rejoin") ? silent_client() : -1;
-    if (rejoin)
-      workers[1] = launch("replacement", "worker-1", "1", NULL, shader);
+    if (rejoin) {
+      int replay = !strcmp(name, "stale-rejoin");
+      workers[1] = launch("replacement", "worker-1", "1", replay ? name : NULL,
+                          shader);
+      if (replay) {
+        expect(server, 2);
+        ASSERT(matches("lost 1 map 5 offset 8193") == 1 &&
+               matches("\"map\":5,\"tiles\":24,\"retries\":1,") == 1 &&
+               matches("joined 1 after map 5") == 1 &&
+               occurrences("replacement", "replacement replies as map 5") == 1 &&
+               matches("mismatched reply slot 1 map 6 offset 8193 attempt 0") == 1 &&
+               matches("pending map output untouched") == 1 &&
+               matches("\"verified\":true") == 5 && !matches("\"map\":6,"));
+        cleanup();
+        goto passed;
+      }
+    }
     if (blocked >= 0) {
       wait_for("joined 1 after map 5");
       expect_eof(blocked, 1000);
@@ -1236,6 +1254,7 @@ int main(int argc, char **argv) {
     run("empty-probe", 0, 0);
     run("empty-tile", 0, 0);
     run("receipt-attempt", 0, 0);
+    run("stale-rejoin", 1, 0);
     run("requests", 0, 0);
     run("bad-header", 0, 0);
     run("request-tail", 0, 0);

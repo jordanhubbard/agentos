@@ -1526,6 +1526,10 @@ static int worker(int fd, struct sockaddr_in *addr) {
 #ifndef CM5_GATEWAY
     const unsigned stage = msg[HEADER_WORDS];
 #endif
+#ifdef CM5_REJOIN
+    bool replacement = identity.slot == 1 && !generation &&
+                       !getenv("CM5_SUPERVISOR_FAULT");
+#endif
     generation = msg[MAP];
 #ifdef CM5_POOL_TEST
     if (stop_input && generation == 5) {
@@ -1555,6 +1559,13 @@ static int worker(int fd, struct sockaddr_in *addr) {
       raise(SIGSTOP);
     pause_after_leaf = join_fault && !strcmp(join_fault, "crl-expiry") &&
                        generation == 1;
+#endif
+#ifdef CM5_REJOIN
+    if (replacement) {
+      CHECK(generation == 6 && msg[OFFSET] == 1366 && !msg[ATTEMPT]);
+      puts("CM5_REJOIN dispatch 6 1366 0");
+      CHECK(!raise(SIGSTOP));
+    }
 #endif
     require_current(s, "execution");
     if (now() >= until) {
@@ -1629,6 +1640,12 @@ static int worker(int fd, struct sockaddr_in *addr) {
     }
     if (fault && generation == 5 && !strcmp(fault, "stale"))
       --msg[MAP];
+    if (fault && generation == 6 && !strcmp(fault, "stale-rejoin")) {
+      CHECK(!msg[HEADER_WORDS] && identity.slot == 1 && !msg[ATTEMPT] &&
+            msg[OFFSET] == 8193);
+      --msg[MAP];
+      fprintf(stderr, "replacement replies as map %u\n", msg[MAP]);
+    }
     if (fault && generation == 5 && !strcmp(fault, "bad-status"))
       msg[HEADER_WORDS] = TILE_LATE + 1;
 #endif
@@ -1654,6 +1671,15 @@ static int worker(int fd, struct sockaddr_in *addr) {
       CHECK(recv(fd.fd, &byte, 1, MSG_PEEK) == 0);
       printf("CM5_SILENT_EOF %u %u %u %lld ms\n", identity.slot, generation,
              msg[OFFSET], (long long)(now() - start));
+#ifdef CM5_REJOIN
+      CHECK(identity.slot == 1 && generation == 5 && msg[OFFSET] == 1366 &&
+            n == 1366 && !raise(SIGSTOP));
+      // Deliberately violate the old deadline on this retired stream only.
+      // Local success does not mean that the coordinator received anything.
+      ERR_clear_error();
+      int written = SSL_write(s, (unsigned char *)c.page->data + n * 2, n * 2);
+      printf("CM5_REJOIN old-suffix %u local-write %d\n", n * 2, written);
+#endif
       munmap(c.page, sizeof(*c.page));
       free(input);
       drop(s);

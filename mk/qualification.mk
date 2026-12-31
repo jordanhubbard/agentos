@@ -1903,7 +1903,7 @@ CM5_ARM_OUT = $(CM5_LAB)/arm/$(CM5_ARM_CASE)
 CM5_PUBLICATION_CASES := six-publish-deny six-publish-allow
 CM5_SIX_FIELD_TESTS := six-damage six-control six-no-icd six-vulkan-late $(CM5_PUBLICATION_CASES)
 CM5_ARM_CASES := ordinary loss capacity shutdown-panic vulkan vulkan-loss \
-	mixed mixed-loss mixed-vulkan mixed-vulkan-loss mixed-silent mixed-vulkan-silent sel4 sel4-loss sel4-board-loss \
+	mixed mixed-loss mixed-vulkan mixed-vulkan-loss mixed-rejoin mixed-silent mixed-vulkan-silent sel4 sel4-loss sel4-board-loss \
 	sel4-vulkan sel4-vulkan-loss sel4-vulkan-board-loss sel4-vulkan-late \
 	six six-cut six-vulkan six-vulkan-cut six-deny six-revoked six-current six-withdraw six-refresh six-stale six-sync six-disk $(CM5_SIX_FIELD_TESTS)
 ifneq ($(words $(CM5_ARM_CASE)),1)
@@ -1924,9 +1924,9 @@ endif
 CM5_BOARD_LOSS = $(filter six-cut six-vulkan-cut sel4-board-loss sel4-vulkan-board-loss,$(CM5_ARM_CASE))
 CM5_LATE_TILE = $(filter sel4-vulkan-late six-vulkan-late,$(CM5_ARM_CASE))
 CM5_SEL4 = $(filter six six-deny six-revoked six-current six-withdraw six-refresh six-stale six-sync six-disk $(CM5_SIX_FIELD_TESTS) six-vulkan sel4 sel4-loss sel4-vulkan sel4-vulkan-loss,$(CM5_ARM_CASE))$(CM5_BOARD_LOSS)$(CM5_LATE_TILE)
-CM5_ARM_LOSS = $(filter sel4-loss loss vulkan-loss mixed-loss mixed-vulkan-loss mixed-silent mixed-vulkan-silent sel4-vulkan-loss,$(CM5_ARM_CASE))
+CM5_ARM_LOSS = $(filter sel4-loss loss vulkan-loss mixed-loss mixed-vulkan-loss mixed-rejoin mixed-silent mixed-vulkan-silent sel4-vulkan-loss,$(CM5_ARM_CASE))
 CM5_MIXED = $(if $(CM5_SIX),,$(CM5_SEL4))$(CM5_DIRECT_MIXED)
-CM5_DIRECT_MIXED = $(filter mixed mixed-loss mixed-vulkan mixed-vulkan-loss mixed-silent mixed-vulkan-silent,$(CM5_ARM_CASE))
+CM5_DIRECT_MIXED = $(filter mixed mixed-loss mixed-vulkan mixed-vulkan-loss mixed-rejoin mixed-silent mixed-vulkan-silent,$(CM5_ARM_CASE))
 CM5_X86_TICKS ?= stock
 ifneq ($(CM5_X86_TICKS),stock)
 ifneq ($(CM5_X86_TICKS),periodic)
@@ -1984,8 +1984,10 @@ CM5_X86_LIB ?= /usr/lib/x86_64-linux-gnu
 CM5_GUEST_LIBS = libc.so.6 libssl.so.3 libcrypto.so.3 libvulkan.so.1 libgomp.so.1 libgcc_s.so.1 libz.so.1 libzstd.so.1
 CM5_ARM_FLAGS = -std=c11 -O2 -Wall -Wextra -Werror $(if $(CM5_ARM_LOSS),-DCM5_POOL_TEST -DCM5_ARM_LOSS)
 CM5_ARM_FIELD = $(filter $(CM5_SIX_FIELD_TESTS) six-vulkan six-vulkan-cut vulkan vulkan-loss mixed-vulkan mixed-vulkan-loss mixed-vulkan-silent sel4-vulkan sel4-vulkan-loss sel4-vulkan-board-loss,$(CM5_ARM_CASE))$(CM5_LATE_TILE)
-CM5_SILENT = $(filter mixed-silent mixed-vulkan-silent,$(CM5_ARM_CASE))
+CM5_SILENT = $(filter mixed-rejoin mixed-silent mixed-vulkan-silent,$(CM5_ARM_CASE))
 CM5_ARM_FLAGS += $(if $(CM5_SILENT),-DCM5_SILENT)
+CM5_REJOIN = $(filter mixed-rejoin,$(CM5_ARM_CASE))
+CM5_ARM_FLAGS += $(if $(CM5_REJOIN),-DCM5_REJOIN)
 CM5_ARM_ROTATE = $(filter six-withdraw six-refresh,$(CM5_ARM_CASE))
 CM5_ARM_PUBLISH = $(filter $(CM5_PUBLICATION_CASES),$(CM5_ARM_CASE))
 CM5_ARM_FLAGS += $(if $(CM5_ARM_PUBLISH),-DCM5_ARM_PUBLISH)
@@ -2416,6 +2418,10 @@ test-cm5-startup:
 	rm 3.log; ln -s saved 3.log; expect 1; rm 3.log; mkfifo 3.log; expect 1; \
 	echo 'PASS: mixed Linux startup receipts, archived failures and malformed captures'
 
+.PHONY: qualification-cm5-mixed-rejoin
+qualification-cm5-mixed-rejoin:
+	$(MAKE) test-cm5-arm CM5_ARM_CASE=mixed-rejoin
+
 .PHONY: qualification-cm5-mixed-silent
 qualification-cm5-mixed-silent:
 	$(MAKE) test-cm5-arm CM5_ARM_CASE=mixed-silent
@@ -2796,7 +2802,7 @@ test-cm5-arm: build-cm5-arm $(if $(CM5_ARM_FIELD),build-cm5-dispatch)
 		if test -n "$(CM5_MIXED)"; then \
 			case $$i in 1|3|5|6) image=x86; cp -r root/keys root/role root/dev root/proc root/sys x86/;; esac; \
 			if test $$i = 6; then cp "$$dir/pins" x86/; fi; \
-			if test $$i = 0; then cp root/pool root/wrong; printf X >>root/wrong; fi; \
+			if test $$i = 0 || { test -n "$(CM5_REJOIN)" && test $$i = 1; }; then cp $$image/pool $$image/wrong; printf X >>$$image/wrong; fi; \
 		fi; \
 		if is_vmm "$$i"; then \
 			date +%s >root/epoch; \
@@ -2833,7 +2839,7 @@ test-cm5-arm: build-cm5-arm $(if $(CM5_ARM_FIELD),build-cm5-dispatch)
 			cp "$$profile" "$$dir/worker$(if $(CM5_SIX),-$$i).toml"; \
 			$(MAKE) -C "$(CURDIR)" build BOARD=qemu_virt_aarch64 BUILD_DIR="$$b/$$i" GUEST_PROFILE="$${profile##*/}"; \
 		fi; \
-		rm -f root/wrong; \
+		rm -f $$image/wrong; \
 		listen=on; if is_vmm "$$i"; then listen=off; fi; \
 		if test $$i != 6; then set -- "$$@" -netdev stream,id=n$$i,server=$$listen,addr.type=unix,addr.path=$$tmp/n$$i \
 			-device $$nic,netdev=n$$i,mac=52:54:00:21:00:0$$((i+1)); fi; \
@@ -3030,7 +3036,7 @@ test-cm5-arm: build-cm5-arm $(if $(CM5_ARM_FIELD),build-cm5-dispatch)
 	done; \
 	test "$$(grep -h '^CM5_BOOT ' [0-6].log | cut -d' ' -f3 | sort -u | wc -l)" = 7; \
 	grep -q '^CM5_ATTEMPT wrong-slot' 0.log; test "$$(grep -c '^reject identity' 6.log)" = 1; \
-	test "$$(grep -c '^joined ' 6.log)" = 6; \
+	test "$$(grep -c '^joined ' 6.log)" = $(if $(CM5_REJOIN),7,6); \
 	if test "$(CM5_ARM_CASE)" = capacity; then \
 		for i in 0 1 2 3 4 5; do \
 			test "$$(grep -c '^compute rejected assign_cpus(masks, assignment, 0)' "$$i.log")" = 1; \
@@ -3042,7 +3048,7 @@ test-cm5-arm: build-cm5-arm $(if $(CM5_ARM_FIELD),build-cm5-dispatch)
 	expected=1; if test -n "$(CM5_MIXED)"; then \
 		for i in 1 3 5 6; do grep -q "^CM5_ARCH x86_64" "$$i.log"; done; \
 		for i in 0 2 4; do grep -q "^CM5_ARCH aarch64" "$$i.log"; done; \
-		grep -q "^CM5_ATTEMPT wrong-binary" 0.log; test "$$(grep -c "^reject binary" 6.log)" = 1; expected=2; \
+		grep -q "^CM5_ATTEMPT wrong-binary" 0.log; test "$$(grep -c "^reject binary" 6.log)" = $(if $(CM5_REJOIN),2,1); expected=$(if $(CM5_REJOIN),3,2); \
 	fi; \
 	if test -n "$(CM5_ARM_FIELD)"; then \
 		./check-dispatch $(if $(CM5_MIXED),mixed,arm) $(CM5_DISPATCH_CASE) timed; \
@@ -3094,12 +3100,23 @@ test-cm5-arm: build-cm5-arm $(if $(CM5_ARM_FIELD),build-cm5-dispatch)
 			full=4; grep -q '^cut slot 1 map 5 offset 1366 after 2732 of 5464 bytes' 1.log; \
 			grep -q '^lost 1 map 5 offset 1366' 6.log; \
 			grep -q '^discarded 2752 partial bytes at 23 completed tiles' 6.log; \
-			for pair in 5:1 6:0; do \
+			for pair in 5:1 $(if $(CM5_REJOIN),,6:0); do \
 				grep -Eq '"map":'$${pair%:*}',"tiles":24,"retries":'$${pair#*:}',"completed":\[[1-9][0-9]*,0(,[1-9][0-9]*){4}\]' 6.log; \
 			done; \
 		fi; \
 		grep -q '"step":6,"points":32771,"sum":4031247,"verified":true' 6.log; \
 		test "$$(grep -c '"points":32771,.*"verified":true' 6.log)" = 6; grep -q '"maps":6,"status":0' 6.log; \
+	fi; \
+	if test -n "$(CM5_REJOIN)"; then \
+		full=5; \
+		grep -q '^joined 1 after map 0' 6.log; \
+		grep -Eq '^\{"map":6,"tiles":24,"retries":0,"completed":\[([1-9][0-9]*,){5}[1-9][0-9]*\]' 6.log; \
+		sed -n '/^{"map":5,/,/^{"map":6,/p' 6.log | tr -d '\r' | grep -E '^(reject |joined )' >rejoin.log; \
+		printf '%s\n' 'reject binary' 'joined 1 after map 5' | cmp - rejoin.log; \
+		grep '^CM5_REJOIN ' 1.log | tr -d '\r' | sed -E \
+			-e 's/^CM5_REJOIN overlap [1-9][0-9]* [1-9][0-9]*$$/CM5_REJOIN overlap/' \
+			-e 's/^CM5_REJOIN old-suffix 2732 local-write (-1|0|2732)$$/CM5_REJOIN old-suffix/' >overlap.log; \
+		printf 'CM5_REJOIN %s\n' 'wrong-binary rejected' 'dispatch 6 1366 0' overlap old-suffix retired finished | cmp - overlap.log; \
 	fi; \
 	if test -n "$(CM5_SILENT)"; then \
 		key="$(if $(CM5_ARM_FIELD),2 8192,5 1366)"; \

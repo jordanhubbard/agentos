@@ -1,0 +1,11 @@
+#516 mixed-rejoin. Seven QEMU Linux guests, three Arm and four x86.
+Use existing CPU stencil and silent damaged map 5 prefix. Require all 23
+other tiles, 30s expiry, EOF, no slot 1 credit and exactly one retry.
+After map 5, reject a modified executable and admit the pinned replacement
+as slot 1 within the unchanged window. Keep old process alive through
+replacement dispatch. Attempt old suffix on retired TLS stream only while
+replacement waits. Require distinct PIDs, old exit before new result,
+24 credits and no retries with every slot participating in map 6,
+six verified outputs, sum 4031247 and normal boot and teardown checks.
+Keep mixed-silent, mixed-loss, mixed-vulkan-silent and test-host passing.
+No production policy changes. A local send is not proof of receipt.

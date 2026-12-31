@@ -5,10 +5,11 @@
 #include <signal.h>
 static uint32_t arena[72];
 static const uint32_t *pending;
+static unsigned pending_words;
 static void check_pending(void) {
   if (!pending)
     return;
-  for (unsigned i = 0; i < 24; ++i)
+  for (unsigned i = 0; i < pending_words; ++i)
     if (pending[i] != UINT32_MAX)
       return;
   fprintf(stderr, "pending map output untouched\n");
@@ -96,9 +97,11 @@ int pool_main(void) {
     for (unsigned step = 0; step < 3; ++step) {
 #ifdef CM5_POOL_TEST
       const char *stop = getenv("CM5_STOP_MAP");
-      if (!j && stop && step + 1 == strtoul(stop, NULL, 10)) {
+      if ((!j && stop && step + 1 == strtoul(stop, NULL, 10)) ||
+          (j == 1 && step == 2 && getenv("CM5_WATCH_REJOIN"))) {
         for (unsigned i = 0; i < n; ++i)
           output[i] = UINT32_MAX;
+        pending_words = n;
         pending = output;
         if (atexit(check_pending))
           return 1;
