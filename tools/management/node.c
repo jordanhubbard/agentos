@@ -15,7 +15,7 @@ static uint8_t number(const char *s)
 {
     char *end;
     unsigned long n = strtoul(s, &end, 10);
-    if (!*s || *end || n < 1 || n > 255) errx(2, "expected 1..255");
+    if (*s < '1' || *s > '9' || *end || n < 1 || n > 255) errx(2, "expected 1..255");
     return n;
 }
 
@@ -24,6 +24,36 @@ static uint8_t checksum(const void *bytes, size_t len)
     uint8_t result = 0;
     for (size_t i = 0; i < len; i++) result ^= ((const uint8_t *)bytes)[i];
     return result;
+}
+
+// The port takes a fresh STATUS snapshot after dispatch. A successful
+// START followed by immediate fault retirement cannot confirm a live
+// worker. Report that snapshot separately without retrying START.
+static int valid_reply(const arm_request_t *req, const arm_reply_t *r)
+{
+    if (checksum(r, sizeof *r) || r->version != PORT_VERSION || r->seq != req->seq)
+        return 0;
+    int last_start = req->seq == UINT8_MAX && req->op == START;
+    if (r->result != GRANTED && r->result != REFUSED &&
+        r->result != INVALID_FRAME && r->result != WRONG_SEQUENCE) return 0;
+    if (r->result == INVALID_FRAME || r->result == WRONG_SEQUENCE || last_start) {
+        static const uint8_t zero[4][8] = {{0}};
+        return r->result != GRANTED &&
+               !r->active && !r->epoch && !r->retired &&
+               !memcmp(r->counters, zero, sizeof zero);
+    }
+    if (r->active > SECOND || r->retired > (FIRST | SECOND) ||
+        (r->active & r->retired) ||
+        r->epoch != 1 + !!(r->retired & FIRST) + !!(r->retired & SECOND))
+        return 0;
+    if (r->result == REFUSED) return req->op == START || req->op == STOP;
+    if (r->result != GRANTED) return 0;
+    if (req->op == STATUS) return 1;
+    if (req->worker != FIRST && req->worker != SECOND) return 0;
+    if (req->op == START && r->active)
+        return r->active == req->worker && r->epoch == req->epoch;
+    return (req->op == START || req->op == STOP) && !r->active && (r->retired & req->worker) &&
+           r->epoch == req->epoch + 1;
 }
 
 int main(int argc, char **argv)
@@ -49,14 +79,18 @@ int main(int argc, char **argv)
         if (n <= 0) errx(1, "incomplete response");
         pos += n;
     }
-    if (checksum(&reply, sizeof reply) || reply.version != PORT_VERSION ||
-        reply.seq != req.seq) errx(1, "invalid response");
+    if (!valid_reply(&req, &reply))
+        errx(1, "invalid response, execution uncertain");
     printf("{\"seq\":%u,\"result\":%u,\"active\":%u,\"epoch\":%u,\"retired\":%u,\"counters\":[",
            reply.seq, reply.result, reply.active, reply.epoch, reply.retired);
     for (unsigned i = 0; i < 4; i++) {
         uint64_t n = 0;
         for (int j = 7; j >= 0; j--) n = (n << 8) | reply.counters[i][j];
         printf("%s%" PRIu64, i ? "," : "", n);
+    }
+    if (req.op == START && reply.result == GRANTED && !reply.active) {
+        puts("],\"retired_on_start\":true}");
+        return 4;
     }
     puts("]}");
     return reply.result == GRANTED ? 0 : 3;

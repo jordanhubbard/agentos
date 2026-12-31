@@ -1,0 +1,7 @@
+#468 management evidence. Refuse inconsistent grants and malformed
+reply states even with matching XOR, sequence and version. Do not emit
+an authoritative JSON record or retry on ambiguous results. Retain
+canonical refusals, including final-sequence rules. Reject noncanonical
+numbers locally before sending. Check ordinary start, stale epoch,
+stop, replay, second worker, exhaustion and counters via SSH into an
+isolated real QEMU ARM virt boot. No physical identity claim.

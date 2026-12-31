@@ -489,7 +489,13 @@ management-image:
 qualification-compact-preflight:
 	timeout -k 10 300 cargo test --locked --offline -p xtask --test compact_media -- --include-ignored --nocapture
 
-qualification-management: test-management-uart
+.PHONY: test-management-node
+test-management-node:
+	@set -eu; dir=$$(mktemp -d); trap 'rm -f "$$dir/test-node"; rmdir "$$dir"' EXIT; \
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -Ikernel/agentos-root-task/include/contracts tools/management/test_node.c -o "$$dir/test-node"; \
+	"$$dir/test-node"
+
+qualification-management: test-management-uart test-management-node
 	timeout -k 10 650 cargo test --offline -p xtask --test management -- --ignored --nocapture
 .PHONY: management-uart test-management-uart
 management-uart:
