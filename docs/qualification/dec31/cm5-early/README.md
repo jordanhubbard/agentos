@@ -74,7 +74,8 @@ The [missing init](negative/live.jsonl) override panicked the coordinator
 at line 444 before any worker launched. The [worker override](slot/live.jsonl)
 panicked slot 3 at line 417 and the coordinator failed the link barrier
 at line 446. Both commands exited 2. The exit trap reported all seven
-slots, including empty preinitialized logs. To reproduce, use the
+slots, including empty preinitialized logs. To reproduce these historical patches, use commit
+`536787cc99a68c402a20fc0aeb72ba14d6b6eb06` and the
 first CPU masks above for fault, or CPUs 16-31 in consecutive pairs
 for workers and 28-31 for the coordinator for slot. Expect a Make
 override warning and failure. These patches only change a temporary recipe.
