@@ -239,7 +239,7 @@ fn screen_captures<const N: usize>(
     let alternating = drivers.iter().any(|(name, _)| {
         matches!(
             *name,
-            "deepirq" | "shortpair" | "sender" | "tandem" | "sporadic"
+            "deepirq" | "serialonly" | "shortpair" | "sender" | "tandem" | "sporadic"
         )
     }) && drivers.iter().all(|(_, pins)| pins.is_some());
     let mut controls = Vec::new();
@@ -2605,6 +2605,7 @@ fn check_pilot_schedule(serial: &str, profile: &str) -> Result<()> {
             | "deep"
             | "deepirq"
             | "tandem"
+            | "serialonly"
             | "shortpair"
             | "sporadic"
             | "sender"
@@ -2635,6 +2636,10 @@ fn normalize_pilot(serial: &str, profile: &str) -> Result<String> {
         ),
         "shortpair" => (
             TRACE_BOUND.replace("2000/50000", "1000/25000 1000/25000 2000/50000"),
+            TRACE_REFILLS.to_owned(),
+        ),
+        "serialonly" => (
+            TRACE_BOUND.replace("2000/50000", "2000/50000 4000/100000 2000/50000"),
             TRACE_REFILLS.to_owned(),
         ),
         "tandem" => (
@@ -3205,6 +3210,74 @@ fn replay_deep_comparison(profile: &str, image: &str, rx: &str, screen: &str) ->
         ensure!(
             candidate == 3,
             "{profile} passed {candidate} of 3 full cost checks"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn serial_period_binding() -> Result<()> {
+    // The serial-only trial must never be accepted as a live schedule.
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../docs/qualification/dec31/trace-serial-period/paired");
+    let raw = read_receipt(&dir, "serialonly-1", 0)?;
+    let serial = framed_serial(&raw)?;
+    check_pilot_schedule(serial, "serialonly")?;
+    for other in ["stock", "deep", "tandem", "shortpair", "deepirq", "server"] {
+        ensure!(check_pilot_schedule(serial, other).is_err());
+    }
+    let schedule = "2000/50000 4000/100000 2000/50000";
+    for (from, to) in [
+        (schedule, "4000/100000 2000/50000 2000/50000"),
+        (schedule, "2000/50000 2000/50000 4000/100000"),
+        ("4000/100000", "4001/100000"),
+        ("4000/100000", "4000/99999"),
+        ("150/225/235", "150/235/225"),
+        ("56/56/56 flags", "56/8/56 flags"),
+        ("flags 0/0/0", "flags 0/1/0"),
+    ] {
+        let bad = serial.replace(from, to);
+        ensure!(bad != serial && check_pilot_schedule(&bad, "serialonly").is_err());
+    }
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires make qualification-trace-serial-period-replay"]
+fn serial_period() -> Result<()> {
+    let root = PathBuf::from(std::env::var("SCHED_WORK")?);
+    let loader = "45f6a3938286ca7ce0ecc119789acaf3aa05ce868faf5a344f5ba15d272f690e";
+    let stock = "dcc9bbde24811781970ea071217900c43b4e16d253f48d025c632f8039f57adf";
+    let deep = "55f710a71d9fbc9ec061c93f749a9ce44f811b5dc524d91fb34df7f32d47b26a";
+    let tandem = "916bf467f58fc5e850a2d566304fa0a167f9160abf296af0e744373401d39592";
+    let serial = "5ec3361048246d93070f2dc4034e603149474d771c1c1ced223eeaa94f65b97f";
+    let mut seen = BTreeSet::new();
+    let [control, requester, service, both] = screen_captures(
+        &root,
+        [
+            ("stock", Some((loader, stock))),
+            ("deep", Some((loader, deep))),
+            ("serialonly", Some((loader, serial))),
+            ("tandem", Some((loader, tandem))),
+        ],
+        &mut seen,
+        &mut BTreeSet::new(),
+    )?;
+    replay_rx(
+        &root,
+        "serialonly",
+        loader,
+        "763dc7236163fccdb70c8bf7807cc3138c2d97d06f792f2d6f4671367faea5f9",
+    )?;
+    check_restored_boot(&root, "restored", loader, stock, &mut seen)?;
+    println!(
+        "SERIAL_PERIOD_SCREEN {}",
+        json!({"stock":control,"deep":requester,"serialonly":service,"tandem":both})
+    );
+    if std::env::var_os("SERIAL_PERIOD_SCREEN").is_some() {
+        ensure!(
+            service == 3,
+            "serial-only reservation passed {service} of 3 full cost checks"
         );
     }
     Ok(())
