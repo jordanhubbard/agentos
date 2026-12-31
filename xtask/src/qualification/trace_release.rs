@@ -6,6 +6,8 @@ use crate::cmd_test::trace_slices;
 
 #[path = "trace_cursor.rs"]
 mod cursor;
+#[path = "trace_joint_tail.rs"]
+mod joint_tail;
 
 #[derive(Default, serde::Serialize)]
 struct Delays {
@@ -256,6 +258,10 @@ fn screen_captures<const N: usize>(
                 cost_passes += 1;
             }
             let ipc = crate::cmd_test::timing_rows(serial, "peer-ipc ")?;
+            println!(
+                "JOINT_TAIL {id} {}",
+                joint_tail::report(&key, &ipc.1, &row)?
+            );
             let crossings = before::direct_crossings(&key[0].0, &key[0].1, &ipc.1)?;
             println!(
                 "DIRECT_BUDGET {id} {}",
@@ -2545,6 +2551,7 @@ fn check_pilot_schedule(serial: &str, profile: &str) -> Result<()> {
             | "req40"
             | "req100"
             | "deep"
+            | "tandem"
             | "cross"
             | "phase"
             | "req20"
@@ -2557,6 +2564,10 @@ fn check_pilot_schedule(serial: &str, profile: &str) -> Result<()> {
 fn normalize_pilot(serial: &str, profile: &str) -> Result<String> {
     use crate::cmd_test::TRACE_REFILLS;
     let (bound, refills) = match profile {
+        "tandem" => (
+            TRACE_BOUND.replace("2000/50000", "4000/100000 4000/100000 2000/50000"),
+            TRACE_REFILLS.to_owned(),
+        ),
         "deep" => (
             TRACE_BOUND.replace("2000/50000", "4000/100000 2000/50000 2000/50000"),
             TRACE_REFILLS.to_owned(),
@@ -2917,6 +2928,54 @@ fn request_depth() -> Result<()> {
         ensure!(
             candidate == 3,
             "100 ms requester with 56 extra refills passed {candidate} of 3 full cost checks"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires make qualification-trace-dual-period-replay"]
+fn dual_period() -> Result<()> {
+    let root = PathBuf::from(std::env::var("SCHED_WORK")?);
+    let loader = "45f6a3938286ca7ce0ecc119789acaf3aa05ce868faf5a344f5ba15d272f690e";
+    let stock = "dcc9bbde24811781970ea071217900c43b4e16d253f48d025c632f8039f57adf";
+    let deep = "55f710a71d9fbc9ec061c93f749a9ce44f811b5dc524d91fb34df7f32d47b26a";
+    let tandem = "916bf467f58fc5e850a2d566304fa0a167f9160abf296af0e744373401d39592";
+    let rx = "8f9c51746c5790af1f4389272b51687570ef360ee37c78255039302b311bef4a";
+    let mut seen = BTreeSet::new();
+    let [control, requester, candidate] = screen_captures(
+        &root,
+        [
+            ("stock", Some((loader, stock))),
+            ("deep", Some((loader, deep))),
+            ("tandem", Some((loader, tandem))),
+        ],
+        &mut seen,
+        &mut BTreeSet::new(),
+    )?;
+    replay_rx(&root, "tandem", loader, rx)?;
+    check_restored_boot(&root, "restored", loader, stock, &mut seen)?;
+    let raw = read_receipt(&root.join("paired"), "tandem-1", 0)?;
+    let serial = framed_serial(&raw)?;
+    for other in ["stock", "deep", "joint", "req100"] {
+        ensure!(check_pilot_schedule(serial, other).is_err());
+    }
+    for bad in [
+        serial.replace("56/56/56 flags", "56/8/56 flags"),
+        serial.replace("4000/100000 2000/50000", "4001/100000 2000/50000"),
+        serial.replace("4000/100000 2000/50000", "2000/50000 4000/100000"),
+        serial.replace("4000/100000 2000/50000", "4000/99999 2000/50000"),
+    ] {
+        ensure!(bad != serial && check_pilot_schedule(&bad, "tandem").is_err());
+    }
+    println!(
+        "DUAL_PERIOD_SCREEN {}",
+        json!({"stock":control,"deep":requester,"tandem":candidate})
+    );
+    if std::env::var_os("DUAL_PERIOD_SCREEN").is_some() {
+        ensure!(
+            candidate == 3,
+            "100 ms requester and serial service passed {candidate} of 3 full cost checks"
         );
     }
     Ok(())

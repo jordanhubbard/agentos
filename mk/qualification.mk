@@ -945,6 +945,11 @@ qualification-trace-request-depth-screen: export REQUEST_DEPTH_SCREEN := 1
 qualification-trace-request-depth-replay qualification-trace-request-depth-screen: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec31/trace-request-depth
 qualification-trace-request-depth-replay qualification-trace-request-depth-screen: BATCH_REPLAY := budget::residency::admission::release::request_depth
 
+.PHONY: qualification-trace-dual-period-replay qualification-trace-dual-period-screen
+qualification-trace-dual-period-screen: export DUAL_PERIOD_SCREEN := 1
+qualification-trace-dual-period-replay qualification-trace-dual-period-screen: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec31/trace-dual-period
+qualification-trace-dual-period-replay qualification-trace-dual-period-screen: BATCH_REPLAY := budget::residency::admission::release::dual_period
+
 .PHONY: qualification-trace-repeat-status-replay qualification-trace-repeat-status-screen
 qualification-trace-repeat-status-screen: export REPEAT_STATUS_SCREEN := 1
 qualification-trace-repeat-status-replay qualification-trace-repeat-status-screen: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec30/trace-repeat-status
@@ -1236,6 +1241,7 @@ qualification-trace-quarter-replay qualification-trace-quarter-screen \
 qualification-trace-retained-burst-replay qualification-trace-retained-burst-screen \
 qualification-trace-request100-replay qualification-trace-request100-screen \
 qualification-trace-request-depth-replay qualification-trace-request-depth-screen \
+qualification-trace-dual-period-replay qualification-trace-dual-period-screen \
 qualification-trace-repeat-status-replay qualification-trace-repeat-status-screen \
 qualification-trace-ready-drain-replay \
 qualification-trace-ready-spans-replay \
