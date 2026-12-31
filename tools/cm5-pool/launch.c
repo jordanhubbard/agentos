@@ -15,6 +15,8 @@
 #include <sys/mman.h>
 #include <sys/pidfd.h>
 #include <sys/socket.h>
+#include <sys/stat.h>
+#include <sys/sysmacros.h>
 #include <sys/un.h>
 #include <sys/wait.h>
 #include <time.h>
@@ -95,6 +97,21 @@ static int64_t monotonic_ms(void) {
   return (int64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
 }
 
+// Run only after installing the work and claim descriptors. Either source
+// could occupy a closed standard stream. Keep stderr for worker diagnostics.
+static int private_streams(void) {
+  int fd = open("/dev/null",
+                O_RDWR | O_CLOEXEC | O_NOFOLLOW | O_NOCTTY | O_NONBLOCK);
+  struct stat st;
+  if (fd < 0 || fstat(fd, &st) || !S_ISCHR(st.st_mode) ||
+      major(st.st_rdev) != 1 || minor(st.st_rdev) != 3)
+    return 0;
+  // dup2 onto the same fd preserves CLOEXEC.
+  return dup2(fd, STDIN_FILENO) == STDIN_FILENO &&
+         dup2(fd, STDOUT_FILENO) == STDOUT_FILENO &&
+         !fcntl(STDIN_FILENO, F_SETFD, 0) && !fcntl(STDOUT_FILENO, F_SETFD, 0);
+}
+
 static struct child launch(const uint32_t *h, uint32_t stage,
                            const uint32_t *input, enum pool_mode mode,
                            const uint32_t *shader, uint32_t shader_bytes,
@@ -169,6 +186,7 @@ static struct child launch(const uint32_t *h, uint32_t stage,
         // dup2(fd, fd) leaves MFD_CLOEXEC in place.
         fcntl(WORK_FD, F_SETFD, 0) ||
         (hardware && dup2(claim, CLAIM_FD) < 0) ||
+        !private_streams() ||
         close_range(hardware ? CLAIM_FD + 1 : WORK_FD + 1, ~0U, 0))
       _exit(3);
     struct timespec ts;

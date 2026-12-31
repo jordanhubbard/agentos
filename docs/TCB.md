@@ -3610,6 +3610,13 @@ A compromised child could forge this store. Result verification and
 independent admission policy remain necessary. No new remote authority
 or native device mapping follows.
 
+The [Linux probe and tile launcher](qualification/dec31/cm5-streams/)
+replaces descriptors 0 and 1 with a checked null device after installing
+the work page and optional board claim. It trusts the local device
+namespace. Descriptor 2 remains a diagnostic channel. Keep it separate
+from inputs and results. Trusted callbacks and libraries can still
+access the supervisor account's other resources.
+
 The Linux [CM5 board reservation](qualification/dec29/cm5-claim-owner/)
 is separate from the job claim. The trusted single supervisor checks
 its process ID, socket cookie and latest local readiness before

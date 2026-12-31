@@ -136,6 +136,17 @@ This detects premature exits in trusted code. It cannot authenticate a
 child with write access to the page. Rebuild the supervisor and tile as
 one executable and refresh executable pins. The wire format is unchanged.
 
+[Compute streams](../../docs/qualification/dec31/cm5-streams/) on hosted
+Linux use a fresh open of /dev/null for stdin and stdout on every probe
+and tile. Supply a trusted /dev with the Linux null character device
+(1,3). Leave stderr on a dedicated diagnostic sink. A child can still
+write to that sink, so merging stderr into the supervisor's results
+or giving it a duplex control connection defeats stream separation.
+Use the work page for results. This limits accidental descriptor
+inheritance within a trusted job. It does not sandbox hostile callbacks
+or prevent access through the environment, procfs or other OS resources.
+Run `make GUEST_OS=none test-cm5-streams` on the pool host.
+
 The [tile request check](../../docs/qualification/dec31/cm5-tile-receipts/)
 also compares the returned metadata, device identity and active shader
 bytes with a private pre-fork copy. Each outstanding ordinary tile holds
