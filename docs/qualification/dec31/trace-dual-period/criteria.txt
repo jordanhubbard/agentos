@@ -1,0 +1,9 @@
+#492. Private QEMU screen. Test whether extending just serial from
+2/50 to 4/100 ms alongside the deep requester reduces batch tails.
+All 56 refills, active priorities, 4% shares, collector 2/50, unchanged
+paired workload, authority and one-second delivery. Compare stock and
+deep in three rotating orders: tandem deep stock, deep stock tandem,
+stock tandem deep. Then tandem RX and stock restoration. Retain all
+attempts. Require all three tandem boots to meet all six strict costs
+(median throughput loss <5%, p99 increase <10%, direct/batch/combined)
+before a new 30-boot campaign. No production change.
