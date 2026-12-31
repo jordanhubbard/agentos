@@ -2,6 +2,8 @@
 //! Join the pinned MCS kernel's budget checks to the two guest clocks.
 //! No pointer or message payload is retained by the observer.
 use super::*;
+#[path = "trace_position_phases.rs"]
+mod position_phases;
 
 #[derive(Debug, serde::Serialize)]
 struct Window {
@@ -491,14 +493,24 @@ enum Probe {
 }
 
 fn replay_clocks(groups: [&str; 2], probe: Probe) -> Result<()> {
-    let retries = !matches!(probe, Probe::Budget);
     let dir = PathBuf::from(std::env::var("SCHED_WORK")?).join("paired");
-    let mut seen = BTreeSet::new();
+    replay_archive(&dir, groups, probe, &mut BTreeSet::new(), |_, _, _| Ok(()))
+}
+
+fn replay_archive(
+    dir: &Path,
+    groups: [&str; 2],
+    probe: Probe,
+    seen: &mut BTreeSet<CaptureKey>,
+    mut observe: impl FnMut(&str, &str, Value) -> Result<()>,
+) -> Result<()> {
+    let retries = !matches!(probe, Probe::Budget);
     let mut boots = Vec::new();
     for group in groups {
         for n in 1..=3 {
             let id = format!("{group}-{n}");
-            let (csv, calls) = capture(&dir, &id, probe, &mut seen)?;
+            let (csv, calls) = capture(dir, &id, probe, seen)?;
+            let digest = format!("{:x}", Sha256::digest(csv.as_bytes()));
             let (csv, times) = if retries {
                 // capture() has already checked both the image and the
                 // role-specific binding. The Arm counter runs at 62.5 MHz.
@@ -517,6 +529,9 @@ fn replay_clocks(groups: [&str; 2], probe: Probe) -> Result<()> {
                 (csv, vec![])
             };
             let windows = align(&csv, &calls)?;
+            let positions = position_phases::report(&windows)?;
+            println!("POSITION_PHASES {id} {digest} {positions}");
+            observe(&id, &digest, positions)?;
             if matches!(probe, Probe::EveryWake) {
                 println!("RETRY_RANKS {id} {}", retry_ranks(&windows, &times)?);
             }
@@ -650,7 +665,18 @@ fn reject_clock_and_release_splices() -> Result<()> {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../docs/qualification/dec28/trace-kernel-clock/paired");
     let (csv, calls) = capture(&dir, "joint-1", Probe::Budget, &mut BTreeSet::new())?;
-    let windows = align(&csv, &calls)?;
+    let mut windows = align(&csv, &calls)?;
+    position_phases::report(&windows)?;
+    ensure!(position_phases::report(&windows[..199]).is_err());
+    windows.swap(0, 1);
+    ensure!(position_phases::report(&windows).is_err());
+    windows.swap(0, 1);
+    windows[1].generation = 2;
+    ensure!(position_phases::report(&windows).is_err());
+    windows[1].generation = 1;
+    windows[0].resume += 1;
+    ensure!(position_phases::report(&windows).is_err());
+    windows[0].resume -= 1;
     for w in &windows {
         ensure!(w.delivery == w.before_call + w.call_retry + w.dispatch);
         ensure!(w.reply == w.before_reply + w.reply_retry + w.resume);
