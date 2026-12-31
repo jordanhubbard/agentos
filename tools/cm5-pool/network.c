@@ -1938,6 +1938,13 @@ int main(int argc, char **argv) {
     if (getenv("CM5_CHECKPOINT")) {
       char id[JOB_TEXT_SIZE];
       checkpoint_id(id, &policy.roster);
+#ifdef CM5_MIXED_RESUME
+      // PID 1 keeps the original selector outside the recovery directory.
+      if (!restored_roster) {
+        FILE *selector = fopen("/selector", "wx");
+        CHECK(selector && fputs(id, selector) >= 0 && !fclose(selector));
+      }
+#endif
       printf("{\"checkpoint_job\":\"%s\"}\n", id);
     }
 #ifdef CM5_POOL_TEST
