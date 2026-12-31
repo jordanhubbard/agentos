@@ -1938,7 +1938,7 @@ CM5_ARM_OUT = $(CM5_LAB)/arm/$(CM5_ARM_CASE)
 CM5_PUBLICATION_CASES := six-publish-deny six-publish-allow
 CM5_SIX_FIELD_TESTS := six-damage six-control six-no-icd six-vulkan-late $(CM5_PUBLICATION_CASES)
 CM5_ARM_CASES := ordinary loss capacity shutdown-panic vulkan vulkan-loss \
-	mixed mixed-field-crash mixed-field-recovery mixed-crash mixed-cold mixed-resume mixed-loss mixed-vulkan mixed-vulkan-loss mixed-rejoin mixed-silent mixed-vulkan-silent sel4 sel4-loss sel4-board-loss \
+	mixed mixed-field-retry mixed-field-crash mixed-field-recovery mixed-crash mixed-cold mixed-resume mixed-loss mixed-vulkan mixed-vulkan-loss mixed-rejoin mixed-silent mixed-vulkan-silent sel4 sel4-loss sel4-board-loss \
 	sel4-vulkan sel4-vulkan-loss sel4-vulkan-board-loss sel4-vulkan-late \
 	six six-cut six-vulkan six-vulkan-cut six-deny six-revoked six-current six-withdraw six-refresh six-stale six-sync six-disk $(CM5_SIX_FIELD_TESTS)
 ifneq ($(words $(CM5_ARM_CASE)),1)
@@ -1961,7 +1961,7 @@ CM5_LATE_TILE = $(filter sel4-vulkan-late six-vulkan-late,$(CM5_ARM_CASE))
 CM5_SEL4 = $(filter six six-deny six-revoked six-current six-withdraw six-refresh six-stale six-sync six-disk $(CM5_SIX_FIELD_TESTS) six-vulkan sel4 sel4-loss sel4-vulkan sel4-vulkan-loss,$(CM5_ARM_CASE))$(CM5_BOARD_LOSS)$(CM5_LATE_TILE)
 CM5_ARM_LOSS = $(filter sel4-loss loss vulkan-loss mixed-loss mixed-vulkan-loss mixed-rejoin mixed-silent mixed-vulkan-silent sel4-vulkan-loss,$(CM5_ARM_CASE))
 CM5_MIXED = $(if $(CM5_SIX),,$(CM5_SEL4))$(CM5_DIRECT_MIXED)
-CM5_DIRECT_MIXED = $(filter mixed mixed-field-crash mixed-field-recovery mixed-crash mixed-cold mixed-resume mixed-loss mixed-vulkan mixed-vulkan-loss mixed-rejoin mixed-silent mixed-vulkan-silent,$(CM5_ARM_CASE))
+CM5_DIRECT_MIXED = $(filter mixed mixed-field-retry mixed-field-crash mixed-field-recovery mixed-crash mixed-cold mixed-resume mixed-loss mixed-vulkan mixed-vulkan-loss mixed-rejoin mixed-silent mixed-vulkan-silent,$(CM5_ARM_CASE))
 CM5_X86_TICKS ?= stock
 ifneq ($(CM5_X86_TICKS),stock)
 ifneq ($(CM5_X86_TICKS),periodic)
@@ -2018,19 +2018,21 @@ endif
 CM5_X86_LIB ?= /usr/lib/x86_64-linux-gnu
 CM5_GUEST_LIBS = libc.so.6 libssl.so.3 libcrypto.so.3 libvulkan.so.1 libgomp.so.1 libgcc_s.so.1 libz.so.1 libzstd.so.1
 CM5_ARM_FLAGS = -std=c11 -O2 -Wall -Wextra -Werror $(if $(CM5_ARM_LOSS),-DCM5_POOL_TEST -DCM5_ARM_LOSS)
-CM5_ARM_FIELD = $(filter $(CM5_SIX_FIELD_TESTS) six-vulkan six-vulkan-cut vulkan vulkan-loss mixed-field-crash mixed-field-recovery mixed-vulkan mixed-vulkan-loss mixed-vulkan-silent sel4-vulkan sel4-vulkan-loss sel4-vulkan-board-loss,$(CM5_ARM_CASE))$(CM5_LATE_TILE)
+CM5_ARM_FIELD = $(filter $(CM5_SIX_FIELD_TESTS) six-vulkan six-vulkan-cut vulkan vulkan-loss mixed-field-retry mixed-field-crash mixed-field-recovery mixed-vulkan mixed-vulkan-loss mixed-vulkan-silent sel4-vulkan sel4-vulkan-loss sel4-vulkan-board-loss,$(CM5_ARM_CASE))$(CM5_LATE_TILE)
 CM5_SILENT = $(filter mixed-rejoin mixed-silent mixed-vulkan-silent,$(CM5_ARM_CASE))
 CM5_ARM_FLAGS += $(if $(CM5_SILENT),-DCM5_SILENT)
 CM5_REJOIN = $(filter mixed-rejoin,$(CM5_ARM_CASE))
 CM5_ARM_FLAGS += $(if $(CM5_REJOIN),-DCM5_REJOIN)
-CM5_RESUME = $(filter mixed-field-crash mixed-field-recovery mixed-crash mixed-cold mixed-resume,$(CM5_ARM_CASE))
+CM5_RESUME = $(filter mixed-field-retry mixed-field-crash mixed-field-recovery mixed-crash mixed-cold mixed-resume,$(CM5_ARM_CASE))
 CM5_ARM_FLAGS += $(if $(CM5_RESUME),-DCM5_MIXED_RESUME -DCM5_TEST_COORDINATOR_CUT)
-CM5_COLD = $(filter mixed-field-crash mixed-field-recovery mixed-crash mixed-cold,$(CM5_ARM_CASE))
+CM5_COLD = $(filter mixed-field-retry mixed-field-crash mixed-field-recovery mixed-crash mixed-cold,$(CM5_ARM_CASE))
 CM5_ARM_FLAGS += $(if $(CM5_COLD),-DCM5_COLD)
-CM5_FIELD_RECOVERY = $(filter mixed-field-crash mixed-field-recovery,$(CM5_ARM_CASE))
+CM5_FIELD_RECOVERY = $(filter mixed-field-retry mixed-field-crash mixed-field-recovery,$(CM5_ARM_CASE))
 CM5_ARM_FLAGS += $(if $(CM5_FIELD_RECOVERY),-DCM5_FIELD_RECOVERY)
-CM5_CRASH = $(filter mixed-field-crash mixed-crash,$(CM5_ARM_CASE))
+CM5_CRASH = $(filter mixed-field-retry mixed-field-crash mixed-crash,$(CM5_ARM_CASE))
 CM5_ARM_FLAGS += $(if $(CM5_CRASH),-DCM5_CRASH)
+CM5_FIELD_RETRY = $(filter mixed-field-retry,$(CM5_ARM_CASE))
+CM5_ARM_FLAGS += $(if $(CM5_FIELD_RETRY),-DCM5_FIELD_RETRY -DCM5_POOL_TEST)
 CM5_ARM_ROTATE = $(filter six-withdraw six-refresh,$(CM5_ARM_CASE))
 CM5_ARM_PUBLISH = $(filter $(CM5_PUBLICATION_CASES),$(CM5_ARM_CASE))
 CM5_ARM_FLAGS += $(if $(CM5_ARM_PUBLISH),-DCM5_ARM_PUBLISH)
@@ -2462,12 +2464,12 @@ test-cm5-startup:
 	echo 'PASS: mixed Linux startup receipts, archived failures and malformed captures'
 
 # Only for trusted private captures. Never package the lost volume.
-.PHONY: test-cm5-field-journal
-test-cm5-field-journal:
+.PHONY: test-cm5-field-journal test-cm5-field-retry-journal
+test-cm5-field-journal test-cm5-field-retry-journal:
 	@set -eu; test -n "$(CM5_FIELD_CAPTURE)"; src=$$(realpath "$(CM5_FIELD_CAPTURE)"); \
 	tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; \
 	rustc --edition 2021 -Dwarnings tools/cm5-pool/test_field_recovery.rs -o "$$tmp/check"; \
-	(cd "$$src"; "$$tmp/check" crash); cd "$$tmp"; \
+	(cd "$$src"; "$$tmp/check" $(if $(findstring retry,$@),retry,crash)); cd "$$tmp"; \
 	cp "$$src/records.sha256" "$$src/lost.sha256" "$$src/before.ext4" .; \
 	gzip -dc "$$src/lost.raw.gz" >lost.raw; sha256sum -c lost.sha256; \
 	LC_ALL=C dumpe2fs -h lost.raw >actual; \
@@ -2481,14 +2483,17 @@ test-cm5-field-journal:
 	test "$$job" = "$$(grep '^{"checkpoint_job":' "$$src/6.log" | jq -er .checkpoint_job)"; \
 	echo 'PASS: private journal replay recovered all 28 records and exact selected job'
 
-.PHONY: test-cm5-mixed-field-recovery-replay test-cm5-mixed-field-crash-replay
-test-cm5-mixed-field-recovery-replay test-cm5-mixed-field-crash-replay:
+CM5_FIELD_REPLAYS := $(addprefix test-cm5-mixed-field-,recovery-replay crash-replay retry-replay)
+.PHONY: $(CM5_FIELD_REPLAYS)
+$(CM5_FIELD_REPLAYS): private FIELD_MODE = $(patsubst test-cm5-mixed-field-%,%,$(patsubst %-replay,%,$@))
+$(CM5_FIELD_REPLAYS):
 	@set -eu; tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; \
 	rustc --edition 2021 -Dwarnings tools/cm5-pool/test_field_recovery.rs -o "$$tmp/check"; \
 	$(CC) -std=c11 -Wall -Wextra -Werror -O2 tools/cm5-pool/test_startup.c -o "$$tmp/start"; \
-	base="$(CURDIR)/docs/qualification/dec31/cm5-field-$(if $(findstring crash,$@),crash,recovery)"; \
-	cd "$$tmp"; mkdir bad cold; how=$(findstring crash,$@); \
-	for run in $(if $(findstring crash,$@),,pilot) first repeat; do \
+	base="$(CURDIR)/docs/qualification/dec31/cm5-field-$(FIELD_MODE)"; \
+	cd "$$tmp"; mkdir bad cold; how=$(filter-out recovery,$(FIELD_MODE)); \
+	set -- $(if $(filter recovery,$(FIELD_MODE)),pilot) first repeat $(if $(filter retry,$(FIELD_MODE)),readback final); \
+	total=$$#; for run do \
 		if test -n "$$how"; then \
 			cp "$$base/$$run/"*.ext4 "$$base/$$run/cut.json" "$$base/$$run/lost.sha256" .; \
 		fi; \
@@ -2506,6 +2511,15 @@ test-cm5-mixed-field-recovery-replay test-cm5-mixed-field-crash-replay:
 				done); \
 		done; ./check $$how; \
 		if test -n "$$how"; then \
+			case "$$run" in readback|final) \
+				offset=$$(awk '/^CM5_FIELD retry / {print $$5}' cold/6.log); \
+				for map in 1 2; do echo "PASS: offline map $$map verified 196608 pixels, 44979 capped"; done >expected; \
+				gzip -dc "$$base/$$run/pixels.log.gz" >actual; cmp expected actual; \
+				gzip -dc "$$base/$$run/challenge.log.gz" >challenge; \
+				./check challenge "$$offset"; \
+				sed -i 's/got 255/got 254/' challenge; \
+				rc=0; ./check challenge "$$offset" 2>denied || rc=$$?; test "$$rc" = 101; \
+				;; esac; \
 			job=$$(grep '^{"checkpoint_job":' 6.log | jq -er .checkpoint_job); \
 			echo "$$job" >>jobs; grep '^Filesystem UUID:' before.ext4 >>volumes; \
 			cat [0-6].log bad/[0-6].log cold/[0-6].log | sed -n 's/^CM5_BOOT [0-6] //p' | tr -d '\r' >>boots; \
@@ -2513,8 +2527,8 @@ test-cm5-mixed-field-recovery-replay test-cm5-mixed-field-crash-replay:
 	done; \
 	deny() { rc=0; ./check $$how 2>denied || rc=$$?; test "$$rc" = 101; }; \
 	if test -n "$$how"; then \
-		test "$$(sort -u jobs | wc -l)" = 2; test "$$(sort -u volumes | wc -l)" = 2; \
-		test "$$(sort -u boots | wc -l)" = 42; \
+		test "$$(sort -u jobs | wc -l)" = "$$total"; test "$$(sort -u volumes | wc -l)" = "$$total"; \
+		test "$$(sort -u boots | wc -l)" = "$$((21 * total))"; \
 		cp cold/6.log original; sed -i "s/$$job/$$(head -1 jobs)/" cold/6.log; deny; cp original cold/6.log; \
 		for f in cut.json before.ext4 after.ext4 6.kernel 6.log; do \
 			cp "$$f" original; \
@@ -2526,6 +2540,18 @@ test-cm5-mixed-field-recovery-replay test-cm5-mixed-field-crash-replay:
 			6.log) sed -i 's|saved 2/3|saved 5/3|' "$$f";; \
 			esac; deny; cp original "$$f"; \
 		done; echo 'PASS: wrong job and five invalid Vulkan VM loss receipts rejected'; \
+	fi; \
+	if test "$$how" = retry; then \
+		for change in '/^discarded/d' 's/16404 partial/16403 partial/' '/^lost /d' \
+			's/^CM5_FIELD retry [0-5]/CM5_FIELD retry 2/' 's/"retries":1/"retries":0/'; do \
+			cp cold/6.log original; sed -i "$$change" cold/6.log; deny; cp original cold/6.log; \
+		done; \
+		for change in '/^cut slot/d' '/^CM5_FIELD killed/d' '/^CM5_DISPATCH/p'; do \
+			cp cold/2.log original; sed -i "$$change" cold/2.log; deny; cp original cold/2.log; \
+		done; \
+		slot=$$(grep -l '^CM5_DISPATCH .* 8192 1' cold/[0-5].log); cp "$$slot" original; \
+		sed -i 's/ 8192 1/ 8192 0/' "$$slot"; deny; cp original "$$slot"; \
+		echo 'PASS: nine invalid retry receipts rejected'; \
 	fi; \
 	for change in '/CM5_UNTOUCHED/d' '/CM5_RESTORED 2/d' 's/rejected digest/rejected computation/'; do \
 		cp bad/6.log original; sed -i "$$change" bad/6.log; deny; cp original bad/6.log; \
@@ -3261,7 +3287,16 @@ test-cm5-arm: build-cm5-arm $(if $(CM5_ARM_FIELD),build-cm5-dispatch)
 		phase=cold; startup_pending=1; launch_pool "$$@"; startup_pending=0; startup_report; \
 		if test -n "$(CM5_FIELD_RECOVERY)"; then \
 			readback 49; (cd "$$tmp/cold/job"; sha256sum --quiet -c "$$first/records.sha256"); \
-			cd "$$first"; ./check-field-recovery $(if $(CM5_CRASH),crash); \
+			cd "$$first"; ./check-field-recovery $(if $(CM5_FIELD_RETRY),retry,$(if $(CM5_CRASH),crash)); \
+			if test -n "$(CM5_FIELD_RETRY)"; then \
+				./check-field-recovery pixels "$$tmp/cold/job" >pixels.log; cat pixels.log; \
+				offset=$$(awk '/^CM5_FIELD retry / {print $$5}' cold/6.log); \
+				cp -r "$$tmp/cold/job" "$$tmp/challenge"; \
+				printf '\377' | dd of="$$tmp/challenge/map-2-offset-$$offset.tile" bs=1 seek=32 conv=notrunc status=none; \
+				rc=0; ./check-field-recovery pixels "$$tmp/challenge" >challenge.log 2>&1 || rc=$$?; \
+				test "$$rc" = 101; grep -F "map 2 pixel $$offset got 255 expected " challenge.log; \
+				(cd "$$tmp/cold/job"; sha256sum --quiet -c "$$first/cold/records.sha256"); \
+			fi; \
 			printf '{"scenario":"$(CM5_ARM_CASE)","boots":21,"restored":27,"fresh":21,"passed":true}\n' | tee result.json; exit 0; \
 		fi; \
 		readback 145; (cd "$$tmp/cold/job"; sha256sum --quiet -c "$$first/records.sha256"); \

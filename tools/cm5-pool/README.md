@@ -1072,6 +1072,8 @@ independently. Retain the same trust boundary as the homogeneous pool.
     make test-cm5-mixed-field-recovery-replay
     make test-cm5-arm CM5_ARM_CASE=mixed-field-crash CM5_X86_ACCEL=kvm
     make test-cm5-mixed-field-crash-replay
+    make test-cm5-arm CM5_ARM_CASE=mixed-field-retry CM5_X86_ACCEL=kvm
+    make test-cm5-mixed-field-retry-replay
 
 The [silent worker cases](../../docs/qualification/dec31/cm5-silent/) keep
 a TLS peer connected after a damaged half-result until the coordinator
@@ -1117,6 +1119,15 @@ copy. Never publish lost.raw.gz or give this filesystem tool untrusted
 captures. The public replay checks transcripts, hashes and startup
 modes. It has no disk bytes. Neither check demonstrates physical media
 durability, remote fencing or real VideoCore execution.
+
+The [combined failure scenario](../../docs/qualification/dec31/cm5-field-retry/)
+adds loss of the slot 2 Arm supervisor during intact recovery. It sends
+a corrupted half-result before PID 1 kills it. Require exactly one retry
+on a surviving member and verify both maps again from the unmounted
+disk. Only the fault-injection builds enable this path. Check the original
+private journal from that scenario with its matching reader.
+
+    make GUEST_OS=none test-cm5-field-retry-journal CM5_FIELD_CAPTURE="$CM5_LAB/arm/mixed-field-retry"
 
 See [setup and results](../../docs/qualification/dec26/cm5-mixed/).
 Direct mixed Linux runs also write startup.jsonl beside the seven serial
