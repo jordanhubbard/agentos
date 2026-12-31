@@ -1040,6 +1040,11 @@ independently. Retain the same trust boundary as the homogeneous pool.
 
     make qualification-cm5-mixed
     make qualification-cm5-mixed-vulkan
+    make qualification-cm5-mixed-silent
+
+The [silent worker cases](../../docs/qualification/dec31/cm5-silent/) keep
+a TLS peer connected after a damaged half-result until the coordinator
+closes the stream. Both CPU and software Vulkan must recover one tile.
 
 See [setup and results](../../docs/qualification/dec26/cm5-mixed/).
 Direct mixed Linux runs also write startup.jsonl beside the seven serial
