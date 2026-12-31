@@ -1031,6 +1031,10 @@ independently. Retain the same trust boundary as the homogeneous pool.
     make qualification-cm5-mixed-vulkan
 
 See [setup and results](../../docs/qualification/dec26/cm5-mixed/).
+Direct mixed Linux runs also write startup.jsonl beside the seven serial
+logs. See [startup evidence](../../docs/qualification/dec31/cm5-early/)
+for per-slot stage numbers, RCU failures and panic injection. Replay
+with `make GUEST_OS=none test-cm5-startup`.
 These targets use an x86-64 coordinator and three workers of each ISA.
 The direct mixed Linux QEMU initrds check all six private TCP links on
 port 5307 before starting the pool. The coordinator accepts one connection
