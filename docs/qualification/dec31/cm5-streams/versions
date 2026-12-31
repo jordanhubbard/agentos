@@ -1,0 +1,10 @@
+Linux 7.0.0-56-generic x86_64 GNU/Linux
+gcc (Ubuntu 15.2.0-16ubuntu1) 15.2.0
+GNU Make 4.4.1
+HYDRA build details:
+    Version:                                 4.3.2
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+a68886f57f0529f839430472db308218960dd8b88ddad66b1b114f04ef7d1827  tools/cm5-pool/launch.c
+a2497adf5fd6030986110382251d13d0c352753d30e831013b25bddc126e380e  tools/cm5-pool/test_streams.c
+e00c78d132d592c31e8c77293d1e56b4e9eaf61b6452bb098d9f28279eea1e37  tools/cm5-pool/compute.c
