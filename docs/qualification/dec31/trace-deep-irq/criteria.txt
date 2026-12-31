@@ -1,0 +1,12 @@
+#492. Private test of serial scheduling context binding to its IRQ
+notification before startup with the 4/100 ms requester. Compare the
+same requester without binding and stock 2/50 ms roles. Preserve 56
+extra refills, flags zero, priorities 150/225/235 and 4% per context.
+deepirq-1 deep-1 stock-1 deep-2 stock-2 deepirq-2 stock-3 deepirq-3 deep-3 rx restored
+Keep original 100 generations, pressure, authority, delivery under one
+second, three scopes, 5% rate and 10% p99 strict limits, RX overflow
+and recovery, restored stock and every attempt. Require three successful
+candidate boots before considering 30. Binding changes accounting and
+needs independent IRQ storm, depleted caller and blocked reply proof.
+No change to production, no assertion about which SC funded each call.
+Reject stripped binding marker, changed refill, duplicate or mixed image.

@@ -1,0 +1,13 @@
+#492. After all ordinary trials, use the same private test caller and
+full STATUS message to probe one-way progress. Issue Send or Call once
+after startup rejection checks, then a regular Call and verify its full
+STATUS reply. Before timing. Require all four observed stages, the
+100-generation protocol and exit 0. If Send returns without subsequent
+service progress, retain timeout and last stage as liveness failure.
+No schedule promotion from any probe. QEMU timeout 60 s, outer 150 s.
+deep-send irq-call irq-send restored
+
+Before any launches insert stock-send (unmodified stock schedule with
+the same Send test) immediately before restored. This checks the exact
+production reservation alongside the deep requester control. Keep
+the restored boot on its original 300 s timeout and 390 s outer bound.

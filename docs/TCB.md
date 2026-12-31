@@ -3355,6 +3355,16 @@ The [short write trial](qualification/dec24/trace-short/README.md) adds a public
 
 The [pressure profile check](qualification/dec24/trace-asym/README.md) counts bindings only in the child-spawn batch and paired images. It trusts the root task, serial service and capture path. The receipt records successful configuration and binding, without authenticating logs or proving CPU usage.
 
+The Arm PL011 endpoint accepts messages from holders of send authority.
+Do not assume a client uses Call merely because the protocol expects a
+reply. In the [IRQ binding trial](qualification/dec31/trace-deep-irq/)
+a valid one-way Send returned but the following STATUS transaction
+failed to reach its return marker before the 60-second test timeout.
+Both active scheduling controls completed. Keep the separate active
+serial context. Any caller-funded replacement needs a progress argument
+and tests for non-donating clients, exhausted budgets and IRQ recovery.
+This result concerns the experimental notification binding on Arm virt.
+
 The [contiguous pressure profile](qualification/dec24/trace-adjacent/README.md) runs both segments of one mode before switching modes. Elapsed windows remain private to the test requester until serial reporting. The test adds no authority and trusts the producer, collector, counter and serial path like the original paired profile.
 
 The [status transport trial](qualification/dec24/trace-register/README.md) retains the serial driver scheduling context and badge checks. Only lab images add a public request label. The private observer runs with QEMU process authority and records kernel code locations. Windows spanning additional calls cannot establish individual attribution.
