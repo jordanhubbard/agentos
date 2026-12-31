@@ -1,0 +1,10 @@
+Linux 7.0.0-56-generic x86_64 GNU/Linux
+rustc 1.98.0 (88d9e12ae 2026-08-18)
+cc (Ubuntu 15.2.0-16ubuntu1) 15.2.0
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+OpenSSH_10.2p1 Ubuntu-2ubuntu3.8, OpenSSL 3.5.5 27 Jan 2026
+c34bed3beaee5222fc501449fdd8b8d7ea22be81898bf123589746235a9742ca  tools/management/init.c
+b575e679c9a15d3c6889bfcdb9149a379cf7f99e3c424d73b8db415566871d83  tools/management/capture.c
+da082da95472edc4bb191ec23ed311964ba8b5abe8d0032f5ca2d08653f18501  tools/management/capture.h
+50e6aa8532e480dd3ea98461dd42108ab62baa5dff248427b1f0c0fc94513b73  xtask/tests/management.rs

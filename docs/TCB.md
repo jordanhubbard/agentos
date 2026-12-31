@@ -3074,6 +3074,12 @@ contain secrets or control sequences and must never authorize a grant.
 Use a separate management instance for each machine and stage. Never
 connect a tenant serial console or the cluster quorum to this instance.
 
+A [console snapshot](qualification/dec31/collector-stop/) depends on
+the diagnostic collector responding over a fresh local socket before
+the helper writes its header. Root can impersonate either process.
+The response establishes activity during the request only. It says
+nothing about target health, unread data or physical link continuity.
+
 A [runtime restart](qualification/dec31/managed-reboot/) preserves
 the independent manager and its SSH shell. Its boot ID identifies
 the manager only. The target can reset its admission counters and

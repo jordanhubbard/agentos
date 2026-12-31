@@ -10,6 +10,24 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#include <poll.h>
+#include <sys/socket.h>
+#include <sys/un.h>
+
+// Each snapshot needs a response on its own connection. A past reply or
+// a successful connect to the backlog cannot authorize a new snapshot.
+static void check_collector(void)
+{
+    int fd = socket(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);
+    struct sockaddr_un addr = { .sun_family = AF_UNIX, .sun_path = CAPTURE_SOCKET };
+    struct pollfd p = {fd, POLLIN, 0};
+    char reply;
+    if (fd < 0 || connect(fd, (struct sockaddr *)&addr, sizeof addr) ||
+        poll(&p, 1, 1500) != 1 || !(p.revents & POLLIN) ||
+        recv(fd, &reply, 1, MSG_TRUNC) != 1 || reply != '!')
+        errx(1, "collector unavailable");
+    close(fd);
+}
 
 static unsigned char data[2 * SEGMENT];
 
@@ -60,6 +78,7 @@ static int snapshot(int fd, const char *boot, const uint64_t *cursor)
     if (lstat("/run/capture.json", &after) || before.st_dev != after.st_dev ||
         before.st_ino != after.st_ino) return -1;
 
+    check_collector();
     canonical[size - 1] = 0;
     uint64_t first = start - previous;
     uint64_t end = start + length;
