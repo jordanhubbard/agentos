@@ -495,6 +495,11 @@ test-management-node:
 	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -Ikernel/agentos-root-task/include/contracts tools/management/test_node.c -o "$$dir/test-node"; \
 	"$$dir/test-node"
 
+.PHONY: test-management-reboot
+test-management-reboot:
+	/usr/bin/timeout -k 5 90 cargo test --locked --offline -p xtask --test management reboot::restart_boundary -- --exact
+
+qualification-management qualification-arm-installed: test-management-reboot
 qualification-management: test-management-uart test-management-node
 	timeout -k 10 650 cargo test --offline -p xtask --test management -- --ignored --nocapture --skip arm_same_disk
 .PHONY: management-uart test-management-uart
@@ -3808,3 +3813,7 @@ test-cm5-cleanup: build-cm5-local-run
 qualification-arm-installed: test-management-uart test-management-node
 	cargo test --locked --offline -p xtask --test management -- --exact installed_arm::disk_identity
 	ARM_INSTALLED_RESULT="$${MGMT_RESULT:?set MGMT_RESULT}" timeout -k 10 650 cargo test --locked --offline -p xtask --test management -- --ignored --exact arm_same_disk --nocapture
+
+.PHONY: qualification-management-reboot-replay
+qualification-management-reboot-replay:
+	/usr/bin/timeout -k 5 90 cargo test --locked --offline -p xtask --test management reboot::replay -- --exact --nocapture

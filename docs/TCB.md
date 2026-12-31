@@ -3074,6 +3074,13 @@ contain secrets or control sequences and must never authorize a grant.
 Use a separate management instance for each machine and stage. Never
 connect a tenant serial console or the cluster quorum to this instance.
 
+A [runtime restart](qualification/dec31/managed-reboot/) preserves
+the independent manager and its SSH shell. Its boot ID identifies
+the manager only. The target can reset its admission counters and
+command sequence without changing that ID. Require an independent
+power or process witness before treating a console suffix as a new
+boot. A fresh sequence alone cannot exclude replay across target boots.
+
 The [Arm virt installation test](qualification/dec31/arm-installed/)
 trusts the private staging directory, EFI toolchain and host filesystem.
 A separate enrollment tag prevents selecting Pi media in that build.
