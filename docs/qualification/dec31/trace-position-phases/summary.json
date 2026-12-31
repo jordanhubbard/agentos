@@ -1,0 +1,100 @@
+{
+  "all": {
+    "n": 3000,
+    "positive": 2516,
+    "min": 1395.0,
+    "max": 3035.0,
+    "dispatch_largest": 30,
+    "dispatch": [
+      741.0,
+      1754.0
+    ],
+    "resume": [
+      387.5,
+      852.5
+    ],
+    "service": [
+      13.5,
+      182.0
+    ],
+    "residual": [
+      5.0,
+      343.5
+    ]
+  },
+  "clean": {
+    "n": 2335,
+    "positive": 2249,
+    "min": 1457.0,
+    "max": 3067.0,
+    "dispatch_largest": 30,
+    "dispatch": [
+      816.0,
+      1864.5
+    ],
+    "resume": [
+      403.5,
+      859.0
+    ],
+    "service": [
+      -3.0,
+      188.5
+    ],
+    "residual": [
+      56.0,
+      362.5
+    ]
+  },
+  "odd": {
+    "n": 1173,
+    "positive": 1135,
+    "min": 1413.0,
+    "max": 3256.0,
+    "dispatch_largest": 30,
+    "dispatch": [
+      809.0,
+      1760.5
+    ],
+    "resume": [
+      427.0,
+      1075.0
+    ],
+    "service": [
+      -7.5,
+      188.5
+    ],
+    "residual": [
+      70.0,
+      357.5
+    ]
+  },
+  "even": {
+    "n": 1162,
+    "positive": 1114,
+    "min": 1430.0,
+    "max": 3439.5,
+    "dispatch_largest": 30,
+    "dispatch": [
+      794.0,
+      2061.0
+    ],
+    "resume": [
+      387.0,
+      1100.5
+    ],
+    "service": [
+      2.5,
+      184.5
+    ],
+    "residual": [
+      40.0,
+      402.0
+    ]
+  },
+  "masks": [
+    2335,
+    202,
+    374,
+    89
+  ]
+}

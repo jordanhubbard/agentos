@@ -1,0 +1,9 @@
+#492. Reuse all five pinned direct kernel-clock archives. Compare first
+and second IPC within every generation. Split at user send, first and
+accepted kernel Call checks, serial entry/exit, first and accepted
+ReplyRecv checks, user receive and end of decode. Confirm the sum with
+the guest total excluding post-IPC work. Report first minus second in
+ticks per phase, and the same after removing one phase from both calls.
+Use all pairs and a secondary subset where neither side retried in either
+call. Keep odd and even cohorts distinct as a check on the arm effect.
+Do not discard outliers or change the original qualification verdict.

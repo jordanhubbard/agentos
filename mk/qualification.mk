@@ -849,10 +849,13 @@ qualification-trace-retry-clock-replay: private clock_reader := replay_retry
 .PHONY: qualification-trace-dual-eight-replay
 qualification-trace-dual-eight-replay: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec28/trace-dual-eight
 qualification-trace-dual-eight-replay: private clock_reader := replay_dual
+.PHONY: qualification-trace-position-phases-replay
+qualification-trace-position-phases-replay: private clock_reader := position_phases::replay
 qualification-trace-kernel-clock-replay: private clock_reader := replay
 qualification-trace-kernel-clock-replay: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec28/trace-kernel-clock
 qualification-trace-all-wakes-replay: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec28/trace-all-wakes
 qualification-trace-all-wakes-replay: private clock_reader := replay_all_wakes
+qualification-trace-position-phases-replay \
 qualification-trace-all-wakes-replay \
 qualification-trace-kernel-clock-replay qualification-trace-dual-eight-replay \
 qualification-trace-retry-clock-replay qualification-trace-request20-replay:
