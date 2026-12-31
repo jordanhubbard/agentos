@@ -138,6 +138,10 @@ cannot distinguish a hung board from a disconnected cable.
 To export the retained bytes and offsets in one SSH command, use
 [`aos-capture`](../../dec26/management-snapshot/) from a build with
 snapshot support. Disable the PTY and redirect output to a private file.
+Builds with the [collector check](../../dec31/collector-stop/) require
+a fresh local reply before returning a snapshot. On a refusal retain the
+previous cursor and follow the [recovery procedure](../../runbook.md#ssh-during-installation-and-after-boot).
+Direct reads of /run/target bypass that check.
 For repeated reads, [management-read](../../dec26/management-resume/)
 can resume from a saved frame and report gaps after rotation.
 

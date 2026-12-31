@@ -1111,6 +1111,70 @@ fn watch_finish(mut child: Vm, dir: &Path, expected: &[&[u8]]) -> Result<Vec<ser
 
 // Send opaque diagnostic bytes to the same virtio port used by the
 // installer. Read back without a PTY so CR, NUL and escapes survive.
+fn stopped_collector(client: &Client, image: &Path) -> Result<()> {
+    let boot = management_boot(client)?;
+    let status = capture_status(client)?;
+    ensure!(console_snapshot(client, &status)?.is_empty());
+    // Identify the writer by its open segment inside this private VM.
+    let pid = client
+        .command(
+            r#"
+        for p in $(cat /proc/1/task/1/children); do
+            for f in /proc/$p/fd/*; do
+                if [ "$(readlink "$f")" = /run/target ]; then
+                    kill -STOP "$p" || exit 1
+                    for i in 1 2 3; do
+                        grep -q '^State:.*T (stopped)' /proc/$p/status && echo "$p" && exit 0
+                        sleep 1
+                    done
+                fi
+            done
+        done
+        exit 1
+    "#,
+        )?
+        .trim()
+        .parse::<u32>()?;
+    ensure!(pid > 1);
+    let mut channel = std::os::unix::net::UnixStream::connect(image.join("channel"))?;
+    channel.set_write_timeout(Some(Duration::from_secs(5)))?;
+    let payload = b"collector pause\0\xff\n";
+    channel.write_all(payload)?;
+    let mut rejected = 0;
+    for command in ["aos-capture".to_string(), format!("aos-capture {boot} 0")] {
+        let start = Instant::now();
+        let result = client.noninteractive(&client.key, &command, &[])?;
+        println!(
+            "paused collector exit={:?} stdout={} elapsed_ms={}",
+            result.status.code(),
+            result.stdout.len(),
+            start.elapsed().as_millis()
+        );
+        if result.status.code() == Some(1)
+            && result.stdout.is_empty()
+            && String::from_utf8_lossy(&result.stderr).contains("collector unavailable")
+        {
+            rejected += 1;
+        }
+    }
+    client.command(&format!(
+        "grep -q '^State:.*T (stopped)' /proc/{pid}/status && kill -CONT {pid}"
+    ))?;
+    let until = Instant::now() + Duration::from_secs(6);
+    while console_snapshot(client, &status)? != payload {
+        ensure!(Instant::now() < until, "queued bytes missing");
+        sleep(Duration::from_millis(100));
+    }
+    ensure!(management_boot(client)? == boot);
+    println!(
+        "recovered {} queued bytes on same management boot",
+        payload.len()
+    );
+    drop(channel);
+    ensure!(rejected == 2, "paused collector refusals {rejected}/2");
+    Ok(())
+}
+
 fn exercise_capture(client: &Client, image: &Path, pid: u32) -> Result<()> {
     use std::os::unix::net::UnixStream;
     const SEGMENT: usize = 1 << 20;
@@ -1461,6 +1525,7 @@ fn management_reenrollment() -> Result<()> {
         let mut admin = login(boot("admin")?)?;
         if instance == "new" {
             client.deny(&dir.join("old.key"), "Permission denied")?;
+            stopped_collector(&client, &image)?;
             // Stop the next offsets publication in this disposable VM.
             capture_status(&client)?;
             client.command("mkdir /run/capture.next")?;

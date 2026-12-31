@@ -2502,6 +2502,15 @@ Stop control traffic and preserve the management cursor. Confirm the
 old instance is fenced before accepting a new boot. Never retransmit an
 unconfirmed command or infer target continuity from the SSH connection.
 
+If a [snapshot reports collector unavailable](dec31/collector-stop/),
+keep the last verified cursor. Treat the interval as unknown. Check
+the independent management shell, logger process state and private
+diagnostic link. Do not use an empty file as evidence of idle time.
+After recovery resume from the last verified frame on the same
+management boot and inspect skipped bytes. Preserve the old archive
+if the manager rebooted and start a fresh one. Never replay control
+commands to test whether the console is working.
+
 Use [management-watch](dec27/management-watch/) for bounded SSH
 monitoring. Use a new archive and cursor for each manager boot.
 Use a private directory on the Linux management host with procfs mounted.

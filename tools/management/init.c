@@ -13,6 +13,9 @@
 #include <sys/reboot.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#include <poll.h>
+#include <sys/socket.h>
+#include <sys/un.h>
 #include "capture.h"
 
 static void mount_fs(const char *type, const char *path)
@@ -78,6 +81,44 @@ static int start_segment(uint64_t start)
     return output;
 }
 
+#ifndef AOS_FENCE_LAB
+// The collector itself answers once per connection. An open listener alone
+// is insufficient evidence of progress if the collector has been stopped.
+static int capture_listener(void)
+{
+    int fd = socket(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);
+    struct sockaddr_un addr = { .sun_family = AF_UNIX, .sun_path = CAPTURE_SOCKET };
+    if (fd < 0 || bind(fd, (struct sockaddr *)&addr, sizeof addr) ||
+        chmod(CAPTURE_SOCKET, 0600) || listen(fd, 8))
+        err(1, "capture listener");
+    return fd;
+}
+
+static void wait_for_input(int input, int listener)
+{
+    struct pollfd fds[] = {{input, POLLIN, 0}, {listener, POLLIN, 0}};
+    for (;;) {
+        if (poll(fds, 2, -1) < 0) {
+            if (errno == EINTR) continue;
+            err(1, "capture poll");
+        }
+        if (fds[1].revents & (POLLERR | POLLHUP | POLLNVAL))
+            errx(1, "capture listener failed");
+        // At most one reader per turn. Never block the diagnostic stream
+        // on a snapshot client, even one that disconnects before the reply.
+        if (fds[1].revents & POLLIN) {
+            int peer = accept4(listener, NULL, NULL, SOCK_CLOEXEC | SOCK_NONBLOCK);
+            if (peer >= 0) {
+                (void)send(peer, "!", 1, MSG_NOSIGNAL);
+                close(peer);
+            } else if (errno != EINTR && errno != EAGAIN && errno != ECONNABORTED)
+                err(1, "capture accept");
+        }
+        if (fds[0].revents) return;
+    }
+}
+#endif
+
 // Keep draining the channel even when the operator is absent. Never
 // interpret terminal escape sequences or commands from the target.
 static void collect(void)
@@ -88,10 +129,16 @@ static void collect(void)
     uint64_t start = 0;
     size_t used = 0;
     int output = start_segment(start);
+#ifndef AOS_FENCE_LAB
+    int listener = capture_listener();
+#endif
     for (;;) {
         int input = open(path, O_RDONLY);
         if (input < 0) { sleep(1); continue; }
         for (;;) {
+#ifndef AOS_FENCE_LAB
+            wait_for_input(input, listener);
+#endif
             ssize_t n = read(input, data, sizeof data);
             if (n < 0 && errno == EINTR) continue;
             // A host disconnect returns EOF on a still-present virtio port.
