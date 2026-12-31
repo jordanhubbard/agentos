@@ -194,6 +194,7 @@ struct launch {
   bool dial;
   bool split;
   bool kvm;
+  bool cut;
   const char *profile, *epoch;
   char ids[7][37];
 };
@@ -212,7 +213,7 @@ static bool inspect(unsigned slot, struct launch *run) {
   static const char detection[] = "Hypervisor detected:";
   static const char boot_mode[] = "Booting paravirtualized kernel on ";
   bool invalid = false;
-  bool split = x86 && run->split, opened = true;
+  bool split = x86 && run->split, opened = true, cut = false;
   unsigned drained = 0, poweroff = 0, exited = 0;
   char args[64], receipt[80] = {0};
   if (split && snprintf(args, sizeof(args), "%s cm5_slot=%u", run->epoch,
@@ -264,7 +265,11 @@ static bool inspect(unsigned slot, struct launch *run) {
             poweroff = row;
           }
         } else {
-          invalid |= text != NULL || exited;
+          invalid |= text != NULL || exited || cut;
+          if (!strcmp(line, "CM5_CRASH saved 5/3")) {
+            invalid |= !run->cut || slot != 6 || !stage[READY];
+            cut = true;
+          }
           if (!strncmp(line, "CM5_EXIT", 8)) {
             invalid |= !stage[READY] || strcmp(line, "CM5_EXIT 0");
             exited = row;
@@ -350,7 +355,10 @@ static bool inspect(unsigned slot, struct launch *run) {
     char expected[80];
     snprintf(expected, sizeof(expected), "CM5_DRAINED %u %s", slot,
              run->ids[slot]);
-    invalid |= !exited || !poweroff || strcmp(receipt, expected);
+    if (run->cut && slot == 6)
+      invalid |= exited || poweroff || drained || !cut;
+    else
+      invalid |= !exited || !poweroff || strcmp(receipt, expected);
   }
   bool ordered = true;
   unsigned previous = 0;
@@ -406,13 +414,15 @@ int main(int argc, char **argv) {
   if (argc != 1) {
     if ((argc != 3 &&
          (argc != 4 || (strcmp(argv[3], "links") && strcmp(argv[3], "dial") &&
-                        strcmp(argv[3], "split") && strcmp(argv[3], "kvm")))) ||
+                        strcmp(argv[3], "split") && strcmp(argv[3], "kvm") &&
+                        strcmp(argv[3], "kvm-cut")))) ||
         (strcmp(argv[1], "stock") && strcmp(argv[1], "periodic")) ||
         *argv[2] < '1' || *argv[2] > '9' ||
         argv[2][strspn(argv[2], "0123456789")])
       return 2;
     run.links = argc == 4;
-    run.kvm = run.links && !strcmp(argv[3], "kvm");
+    run.cut = run.links && !strcmp(argv[3], "kvm-cut");
+    run.kvm = run.cut || (run.links && !strcmp(argv[3], "kvm"));
     if (run.kvm && strcmp(argv[1], "stock"))
       return 2;
     run.split = run.kvm || (run.links && !strcmp(argv[3], "split"));

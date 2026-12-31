@@ -1,0 +1,26 @@
+trial2.raw: recovering journal
+-p -E journal_only rc=0
+e2fsck 1.47.2 (1-Jan-2025)
+Pass 1: Checking inodes, blocks, and sizes
+Pass 2: Checking directory structure
+Pass 3: Checking directory connectivity
+Pass 4: Checking reference counts
+Pass 5: Checking group summary information
+Free blocks count wrong (6611, counted=6411).
+Fix? no
+
+Free inodes count wrong (8180, counted=8079).
+Fix? no
+
+trial2.raw: 12/8192 files (8.3% non-contiguous), 1581/8192 blocks
+-fn rc=0
+trial2.raw: 113/8192 files (0.9% non-contiguous), 1781/8192 blocks
+-fp rc=1
+e2fsck 1.47.2 (1-Jan-2025)
+Pass 1: Checking inodes, blocks, and sizes
+Pass 2: Checking directory structure
+Pass 3: Checking directory connectivity
+Pass 4: Checking reference counts
+Pass 5: Checking group summary information
+trial2.raw: 113/8192 files (0.9% non-contiguous), 1781/8192 blocks
+-fn rc=0

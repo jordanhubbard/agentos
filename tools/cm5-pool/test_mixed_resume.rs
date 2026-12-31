@@ -2,7 +2,24 @@
 //! Exact coordinator transcript after the disposable Linux link barrier.
 use std::fs;
 
-fn cold_boots() -> String {
+fn cold_boots(crash: bool) -> String {
+    if crash {
+        assert_eq!(
+            fs::read_to_string("cut.json").unwrap().trim(),
+            r#"{"slot":6,"signal":9,"after_save":"5/3"}"#
+        );
+        for (phase, dirty) in [("before", true), ("after", false)] {
+            let info = fs::read_to_string(format!("{phase}.ext4")).unwrap();
+            let flags = info
+                .lines()
+                .find(|s| s.starts_with("Filesystem features:"))
+                .unwrap();
+            assert_eq!(
+                flags.split_whitespace().any(|s| s == "needs_recovery"),
+                dirty
+            );
+        }
+    }
     let mut boots = std::collections::HashSet::new();
     let mut transcript = String::new();
     let mut volume = String::new();
@@ -20,10 +37,25 @@ fn cold_boots() -> String {
             .collect();
         assert_eq!(mounts.len(), 1);
         assert_eq!(mounts[0].len(), 36);
-        assert!(kernel.contains(&format!(
-            "EXT4-fs (vda): unmounting filesystem {}.",
-            mounts[0]
-        )));
+        let killed = crash && dir == ".";
+        if killed {
+            for phase in ["before", "after"] {
+                let info = fs::read_to_string(format!("{phase}.ext4")).unwrap();
+                let uuid = info
+                    .lines()
+                    .find_map(|s| s.strip_prefix("Filesystem UUID:"))
+                    .unwrap();
+                assert_eq!(uuid.trim(), mounts[0]);
+            }
+            assert!(!kernel.contains("unmounting filesystem"));
+        }
+        assert_eq!(
+            kernel.contains(&format!(
+                "EXT4-fs (vda): unmounting filesystem {}.",
+                mounts[0]
+            )),
+            !killed
+        );
         let records = fs::read_to_string(format!("{dir}/records.sha256")).unwrap();
         let hashes: std::collections::HashSet<_> = records.lines().map(str::to_owned).collect();
         assert_eq!(hashes.len(), records.lines().count());
@@ -81,13 +113,15 @@ fn cold_boots() -> String {
                 }
             } else {
                 let mut rows: Vec<_> = lines.collect();
-                assert_eq!(rows.pop(), Some("CM5_EXIT 0"));
-                let end = if dir == "." {
-                    "CM5_COLD cut unmounted"
-                } else {
-                    "CM5_COLD recovered unmounted"
-                };
-                assert_eq!(rows.pop(), Some(end));
+                if !killed {
+                    assert_eq!(rows.pop(), Some("CM5_EXIT 0"));
+                    let end = if dir == "." {
+                        "CM5_COLD cut unmounted"
+                    } else {
+                        "CM5_COLD recovered unmounted"
+                    };
+                    assert_eq!(rows.pop(), Some(end));
+                }
                 if dir == "." {
                     transcript.push_str("CM5_LINKS_READY\n");
                 }
@@ -101,9 +135,11 @@ fn cold_boots() -> String {
 }
 
 fn main() {
-    let cold = matches!(std::env::args().nth(1).as_deref(), Some("cold"));
+    let mode = std::env::args().nth(1);
+    let crash = mode.as_deref() == Some("crash");
+    let cold = crash || mode.as_deref() == Some("cold");
     let raw = if cold {
-        cold_boots()
+        cold_boots(crash)
     } else {
         fs::read_to_string("6.log").unwrap()
     };
@@ -145,7 +181,14 @@ fn main() {
                 format!(r#"{{"resume":{step},"restored":{restored},"pending":{pending}}}"#)
             );
             if !replay && step == 5 {
-                assert_eq!(next(), "CM5_RESUME coordinator killed");
+                assert_eq!(
+                    next(),
+                    if crash {
+                        "CM5_CRASH saved 5/3"
+                    } else {
+                        "CM5_RESUME coordinator killed"
+                    }
+                );
                 if cold {
                     assert_eq!(next(), "checkpoint rejected !strcmp(formats[i], roster_name) || absent(dir, formats[i])");
                     assert_eq!(next(), "CM5_COLD default scope denied");

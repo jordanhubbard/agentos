@@ -1067,8 +1067,15 @@ static void progress(struct work_queue *q, unsigned i, const uint32_t *input,
           const char *cut = getenv("CM5_KILL_AFTER_SAVE");
           char marker[32];
           snprintf(marker, sizeof(marker), "%u/%u", generation, q->done + 1);
-          if (cut && !strcmp(cut, marker))
+          if (cut && !strcmp(cut, marker)) {
+#ifdef CM5_CRASH
+            puts("CM5_CRASH saved 5/3");
+            raise(SIGSTOP);
+            abort();
+#else
             raise(SIGKILL);
+#endif
+          }
 #endif
 #ifdef CM5_ARM_ROTATE
           if (rotate) {

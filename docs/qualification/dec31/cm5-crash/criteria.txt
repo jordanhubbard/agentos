@@ -1,0 +1,15 @@
+#516. Stop the coordinator immediately after successful save 5/3 before
+credit, SIGKILL its owned QEMU process while mounted, prove signal 9
+and absence of shutdown. Keep strict startup and shutdown checks for
+other guests. Require ext4 needs_recovery before offline journal replay
+on a disposable copy. Check original digest, recovered disk and all
+100 records before resume. Fresh seven-guest deployment must pass
+default and wrong job refusal, 99 restored, 45 fresh, all six sums,
+145 final records, no prior record changed. Two runs, cold regression.
+This is emulator process loss while the host and its caches survive.
+
+Following the pilot's pending worker waits and offline inspection,
+keep the 120 s worker receive bound. Give the first phase worker VMs
+180 s overall to include boot, five maps and shutdown. Preserve all
+other VM limits. Allow offline correction of stale ext4 block/inode
+counts only on the recovery copy. Require clean repeat check.
