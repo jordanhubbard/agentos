@@ -1,0 +1,16 @@
+#492. Test allocation of two CPU percentage points taken from the
+collector (4% to 2%, 1/50 ms) in the previous deep requester lab.
+sender: requester 6/100 ms, serial 2/50 ms. server: requester 4/100 ms,
+serial 3/50 ms. Both 12% total, distinct role-specific burst and
+availability risks. Same active startup, kernel, 56 extra refills,
+flags zero, priorities, authority, paired workload and deadlines.
+No production schedule change. Compare with stock and deep.
+sender-1 deep-1 server-1 stock-1 stock-2 server-2 deep-2 sender-2 deep-3 stock-3 sender-3 server-3 rx-sender rx-server restored
+Retain all attempts. Require correctly identified boots, 100 generations
+and all protocol checks including collector recovery in every paired run,
+RX pressure on both variants and stock restoration. Evaluate each
+candidate independently. Require all three of its ordinary boots to
+pass all six strict limits before another 30-boot campaign (direct,
+batch and same-generation combined throughput loss <5%, p99 growth <10%).
+Check exchanged reservations, missing and duplicate evidence. No
+promotion or extension of a 4% per-role guarantee to either candidate.

@@ -139,15 +139,22 @@ fn read_receipt(dir: &Path, name: &str, status: u32) -> Result<String> {
     let raw = read_boot_log(dir, name, status)?;
     let image = trace_image::parse(&raw).context("launch receipt")?.marker();
     let hash = image.split_whitespace().last().context("image")?;
+    let path = dir.join(format!("{name}.sha256"));
     ensure!(
-        fs::read_to_string(dir.join(format!("{name}.sha256")))?
-            == format!("{hash}  _build/qemu_virt_aarch64/agentos.img\n")
+        fs::read_to_string(&path).with_context(|| path.display().to_string())?
+            == format!("{hash}  _build/qemu_virt_aarch64/agentos.img\n"),
+        "image receipt mismatch for {name}"
     );
     Ok(raw)
 }
 
 pub(super) fn read_boot_log(dir: &Path, name: &str, status: u32) -> Result<String> {
-    ensure!(fs::read_to_string(dir.join(format!("{name}.rc")))? == format!("{status}\n"));
+    let path = dir.join(format!("{name}.rc"));
+    ensure!(
+        fs::read_to_string(&path).with_context(|| path.display().to_string())?
+            == format!("{status}\n"),
+        "unexpected exit status for {name}, expected {status}"
+    );
     read_transcript(&dir.join(format!("{name}.log.gz")))
 }
 
