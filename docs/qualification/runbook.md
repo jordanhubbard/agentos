@@ -2497,6 +2497,12 @@ The SSH session lands in a private Linux VM with root privileges. Open
 the corresponding diagnostic link before target boot. Terminate the
 management VM and rotate credentials at the transition to runtime.
 
+For a [two-target installation rehearsal](dec31/installed-pair/), use
+`make GUEST_OS=none qualification-installed-pair` with private QEMU
+storage. This test deliberately stops the PC99 emulator while the Arm
+worker tests run. Use the paired replay target to verify the archived
+session and restart records. No physical disks may be supplied.
+
 Within a runtime role, follow the [target restart procedure](dec31/managed-reboot/).
 Stop control traffic and preserve the management cursor. Confirm the
 old instance is fenced before accepting a new boot. Never retransmit an

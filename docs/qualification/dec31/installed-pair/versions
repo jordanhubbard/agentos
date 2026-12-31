@@ -1,0 +1,9 @@
+Linux 7.0.0-56-generic x86_64 GNU/Linux
+rustc 1.98.0 (88d9e12ae 2026-08-18)
+cc (Ubuntu 15.2.0-16ubuntu1) 15.2.0
+clang version 23.0.0git (https://github.com/llvm/llvm-project.git f6e4e71fcdbff98cb060f87695c75f00b43bf918)
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+OpenSSH_10.2p1 Ubuntu-2ubuntu3.8, OpenSSL 3.5.5 27 Jan 2026
+831944365d3cb6050afa56a0200eac77ef84acdb17e82b702ffa704263552ede  install.img
+b03f559d7c9f21d2bf5fb1bc6e84da1e98345abe49f062a80d81255e73f280f8  gnu-efi_4.0.0.orig.tar.gz
