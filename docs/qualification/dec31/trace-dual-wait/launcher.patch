@@ -1,0 +1,15 @@
+diff --git a/xtask/src/cmd_test.rs b/xtask/src/cmd_test.rs
+index e7cdec815..d4ec256a7 100644
+--- a/xtask/src/cmd_test.rs
++++ b/xtask/src/cmd_test.rs
+@@ -4472,6 +4472,10 @@ pub(crate) fn spawn_qemu_with_guest(
+                     "loader,file={},addr=0x48000000",
+                     build_image.display()
+                 ));
++            if trace_paired() {
++                eprintln!("[xtask:test] diagnostic TCG placement dualwait");
++                c.arg("-plugin").arg(std::env::var("AOS_SCHED_PROBE")?);
++            }
+             if use_kvm {
+                 c.arg("-enable-kvm");
+             } else if let Some(accelerator) = arm_tcg.accelerator() {

@@ -1,0 +1,40 @@
+diff --git a/docs/qualification/dec29/trace-interval-wait/probe.c b/docs/qualification/dec29/trace-interval-wait/probe.c
+index 3fe07a206..eb2a6ac4b 100644
+--- a/docs/qualification/dec29/trace-interval-wait/probe.c
++++ b/docs/qualification/dec29/trace-interval-wait/probe.c
+@@ -36 +36,6 @@ static uint64_t ns(void)
+-static struct stamp sample(void)
++#ifdef AOS_INTERVAL_DUAL
++static int leader = -1;
++static struct stamp main_start;
++#endif
++
++static struct stamp sample(int task)
+@@ -40 +45 @@ static struct stamp sample(void)
+-    ssize_t n = pread(fd, line, sizeof(line)-1, 0);
++    ssize_t n = pread(task, line, sizeof(line)-1, 0);
+@@ -83,0 +89,6 @@ static void edge(unsigned cpu, void *arg)
++#ifdef AOS_INTERVAL_DUAL
++        char path[80];
++        snprintf(path, sizeof(path), "/proc/self/task/%d/schedstat", getpid());
++        leader = open(path, O_RDONLY | O_CLOEXEC);
++        if (tid == getpid() || leader < 0) abort();
++#endif
+@@ -89 +100,4 @@ static void edge(unsigned cpu, void *arg)
+-        start = sample();
++#ifdef AOS_INTERVAL_DUAL
++        main_start = sample(leader);
++#endif
++        start = sample(fd);
+@@ -105 +119,4 @@ static void edge(unsigned cpu, void *arg)
+-    struct stamp end = sample();
++    struct stamp end = sample(fd);
++#ifdef AOS_INTERVAL_DUAL
++    struct stamp main_end = sample(leader);
++#endif
+@@ -119,0 +137,5 @@ static void edge(unsigned cpu, void *arg)
++#endif
++#ifdef AOS_INTERVAL_DUAL
++    if (fprintf(out, " %d %"PRIu64" %"PRIu64" %"PRIu64" %"PRIu64" %"PRIu64" %"PRIu64,
++                getpid(), main_start.before, main_start.wait, main_start.after,
++                main_end.before, main_end.wait, main_end.after) < 0) abort();

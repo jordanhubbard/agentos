@@ -4,6 +4,9 @@
 use super::*;
 use crate::cmd_test::{summarize_ticks, timing_rows};
 
+#[path = "trace_dual_wait.rs"]
+mod dual_wait;
+
 type Rows = [[u64; 13]; 400];
 
 fn decode<const N: usize>(raw: &str) -> Result<[[u64; N]; 400]> {

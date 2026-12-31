@@ -1,0 +1,5 @@
+  402080: d53be02d     	mrs	x13, CNTPCT_EL0
+  402350: cb0d020f     	sub	x15, x16, x13
+  402430: d53be032     	mrs	x18, CNTPCT_EL0
+  4025e0: cb120109     	sub	x9, x8, x18
+  4027a0: cb120109     	sub	x9, x8, x18
