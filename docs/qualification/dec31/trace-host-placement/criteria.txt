@@ -1,0 +1,13 @@
+#492 private diagnostic, no guest changes, no promotion by replay.
+Arm TCG single vCPU, fixed stock image, 100 generations alternating arms.
+Launch paused. Compare both threads eligible on 8,10,12,14 (shared),
+main on 8 and vCPU on 10 (split), then reverse roles (reverse).
+Check thread identities, masks and monotone Linux schedstat before cont
+and after protocol. Leave helper threads on inherited mask.
+shared split reverse
+split reverse shared
+reverse shared split
+Restore original launcher then stock paired boot. No discarded boots.
+Report all strict direct/batch/combined median loss <5%, p99 growth <10%
+and original protocol including 1s deadline. Require 3/3 per placement
+and restoration before follow-up. No claim of dedicated host or causality.

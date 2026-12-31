@@ -67,7 +67,7 @@ fn savings(mut plain: [u64; 100], mut traced: [u64; 100]) -> (u64, u64) {
     (p99, original - sum(&traced))
 }
 
-fn minimum(key: &TimingKey, ns: u64, costs: &Value) -> Result<Value> {
+pub(super) fn minimum(key: &TimingKey, ns: u64, costs: &Value) -> Result<Value> {
     let [(a, b), (c, d)] = key;
     ensure!([a, b, c, d]
         .iter()
