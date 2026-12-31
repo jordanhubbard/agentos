@@ -430,5 +430,31 @@ int compute_tile(void) {
     _exit(0);
 #endif
   __atomic_store_n(&page->completed, 1, __ATOMIC_RELEASE);
+#ifdef CM5_POOL_TEST
+  // Damage only the completed request. Keep every computed word intact.
+  if (!page->probe && worker_fault && !strncmp(worker_fault, "receipt-", 8)) {
+    const char *field = worker_fault + 8;
+    if (!strcmp(field, "shader")) {
+      REQUIRE(page->shader_bytes >= 20);
+      page->shader[page->shader_bytes / 4 - 1] ^= 1;
+    } else if (!strcmp(field, "length"))
+      page->shader_bytes = UINT32_MAX;
+    else if (!strcmp(field, "device"))
+      page->device.device[15] ^= 1;
+    else if (!strcmp(field, "mode"))
+      page->mode ^= 1;
+    else if (!strcmp(field, "stage"))
+      page->stage ^= 1;
+    else if (!strcmp(field, "supervisor"))
+      page->supervisor = 0;
+    else if (!strcmp(field, "probe"))
+      page->probe = 1;
+    else if (!strcmp(field, "attempt"))
+      page->header[ATTEMPT] ^= 1;
+    else
+      REQUIRE(0);
+    fprintf(stderr, "changed completed tile %s at %u\n", field, offset);
+  }
+#endif
   return 0;
 }

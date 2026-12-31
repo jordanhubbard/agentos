@@ -136,6 +136,18 @@ This detects premature exits in trusted code. It cannot authenticate a
 child with write access to the page. Rebuild the supervisor and tile as
 one executable and refresh executable pins. The wire format is unchanged.
 
+The [tile request check](../../docs/qualification/dec31/cm5-tile-receipts/)
+also compares the returned metadata, device identity and active shader
+bytes with a private pre-fork copy. Each outstanding ordinary tile holds
+the header through the device field plus up to 64 KiB of shader bytes.
+A changed request with a successful completion returns status 1 without
+results. A pending nonblocking poll keeps the copy until reap. Probe
+device information remains an output and uses its separate admission
+check. Run `make test-cm5-probe-mpi` and `make test-cm5-requests` for
+the MPI and TLS cases. The shared data doubles as input and output,
+so the coordinator must still verify answers against the original input.
+A hostile child could restore changed metadata before inspection.
+
 The completion word is unsigned. Only zero carries data. A computation
 rejection is fatal. Both transports accept 129 through 255 for signals
 and 256 for late success. Update coordinators before workers and refresh

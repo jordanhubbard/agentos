@@ -1,0 +1,8 @@
+#516. Prove or refute ordinary tile request drift after successful work.
+Change request fields only after the real CPU or software Vulkan path
+has reported completion. Preserve correct result words. A changed
+request must return rejection, never success or retry. Check rank zero
+and a remote rank, including rejection before caller output publication.
+Keep deadlines, missing completion, stopped/crashed workers, probes,
+device binding and normal output checks intact. Run the hosted pool,
+TLS, mixed Linux guests and host regressions. No hardware claim.

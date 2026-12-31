@@ -60,6 +60,9 @@ struct child {
   int pidfd;
   int64_t started_ms, deadline_ms;
   struct work_page *page;
+  // Private until the final collect. A pending WNOHANG keeps ownership.
+  unsigned char *request;
+  uint32_t program_bytes;
 };
 struct child start_tile(const uint32_t *header, uint32_t stage,
                         const uint32_t *input, enum pool_mode mode,
