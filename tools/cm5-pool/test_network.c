@@ -663,7 +663,8 @@ static void run(const char *name, int rejoin, int stale) {
         fault = late ? "late-tile" : "stop-tile";
       else if (stalled)
         fault = "split-hello";
-      else if (bad_map || !strcmp(name, "empty-tile"))
+      else if (bad_map || !strcmp(name, "empty-tile") ||
+               !strcmp(name, "receipt-attempt"))
         fault = name;
       else if (backpressure || resume_send)
         fault = "blocked-send";
@@ -678,11 +679,15 @@ static void run(const char *name, int rejoin, int stale) {
       fault = "stop-tile";
     workers[i] = launch(id + 7, id, id + 7, fault, shader);
   }
-  if (!strcmp(name, "empty-tile")) {
+  if (!strcmp(name, "empty-tile") || !strcmp(name, "receipt-attempt")) {
     expect(workers[1], 2);
     expect(server, 2);
-    ASSERT(occurrences("1", "incomplete tile exited zero") == 1 &&
-           occurrences("1", "worker 1 retired after rejection map 1 offset 4") == 1 &&
+    if (!strcmp(name, "receipt-attempt")) {
+      ASSERT(occurrences("1", "changed completed tile attempt at 4") == 1);
+      ASSERT(occurrences("1", "tile request changed before reap") == 1);
+    } else
+      ASSERT(occurrences("1", "incomplete tile exited zero") == 1);
+    ASSERT(occurrences("1", "worker 1 retired after rejection map 1 offset 4") == 1 &&
            matches("terminal rejection slot 1 map 1 offset 4 attempt 0") == 1 &&
            !matches("\"map\":") && !matches("\"verified\":"));
     cleanup();
@@ -1230,6 +1235,7 @@ int main(int argc, char **argv) {
     bin = argv[1];
     run("empty-probe", 0, 0);
     run("empty-tile", 0, 0);
+    run("receipt-attempt", 0, 0);
     run("requests", 0, 0);
     run("bad-header", 0, 0);
     run("request-tail", 0, 0);

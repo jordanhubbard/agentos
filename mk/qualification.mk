@@ -1390,13 +1390,25 @@ test-cm5-probe-mpi: build-cm5-pool
 	@set -eu; dir=$$(mktemp -d "$(CM5_LAB)/binding.XXXXXXXX"); \
 	truncate -s 1572840 "$$dir/zero"; unset CM5_DENY_LAST CM5_SUPERVISOR_FAULT; \
 	export CM5_USE_SHADER=1; \
-	for fault in device-change driver-change empty-tile; do \
+	for fault in receipt-attempt receipt-shader receipt-length receipt-mode receipt-stage receipt-probe receipt-supervisor receipt-device local-attempt device-change driver-change empty-tile; do \
 		export CM5_OUTPUT_FILE="$$dir/$$fault.bin"; cp "$$dir/zero" "$$CM5_OUTPUT_FILE"; \
 		rc=0; log="$$dir/$$fault.log"; \
-		: >"$$log"; CM5_TEST_RANK_LOG="$$log" $(CM5_RUN) -n 5 "$(CM5_BIN)-binding" software "$(CM5_SHADER)" : \
-			-n 1 env CM5_SUPERVISOR_FAULT=$$fault "$(CM5_BIN)-binding" software "$(CM5_SHADER)" >>"$$log" 2>&1 || rc=$$?; \
+		: >"$$log"; set -- "$(CM5_BIN)-binding" software "$(CM5_SHADER)"; \
+		if test "$$fault" = local-attempt; then \
+			CM5_TEST_RANK_LOG="$$log" $(CM5_RUN) -n 1 env CM5_SUPERVISOR_FAULT=receipt-attempt "$$@" : -n 5 "$$@" >>"$$log" 2>&1 || rc=$$?; \
+		else \
+			CM5_TEST_RANK_LOG="$$log" $(CM5_RUN) -n 5 "$$@" : -n 1 env CM5_SUPERVISOR_FAULT=$$fault "$$@" >>"$$log" 2>&1 || rc=$$?; \
+		fi; \
 		echo "$$rc" >"$$log.rc"; test "$$rc" = 2; \
 		case $$fault in \
+		local-attempt) \
+			grep -Fqx "changed completed tile attempt at 0" "$$log"; \
+			grep -Fqx "tile request changed before reap" "$$log"; \
+			grep -Fqx "map 1 offset 0 rank 0 exit 1 attempt 0" "$$log";; \
+		receipt-*) \
+			grep -Fqx "changed completed tile $${fault#receipt-} at 81920" "$$log"; \
+			grep -Fqx "tile request changed before reap" "$$log"; \
+			grep -Fqx "map 1 offset 81920 rank 5 exit 1 attempt 0" "$$log";; \
 		empty-tile) grep -Fq 'incomplete tile exited zero' "$$log";; \
 		*) grep -Fq 'compute rejected physical != VK_NULL_HANDLE' "$$log";; \
 		esac; \
@@ -1407,7 +1419,7 @@ test-cm5-probe-mpi: build-cm5-pool
 	done
 
 .PHONY: test-cm5-mpi-input
-qualification-cm5-pool: test-cm5-mpi-input
+qualification-cm5-pool: test-cm5-mpi-input test-cm5-probe-mpi
 test-cm5-mpi-input: build-cm5-pool
 	@set -eu; dir=$$(mktemp -d "$(CM5_LAB)/input.XXXXXXXX"); \
 	mkfifo "$$dir/fifo"; ln -s "$(abspath $(CM5_SHADER))" "$$dir/link"; mkdir "$$dir/directory"; \

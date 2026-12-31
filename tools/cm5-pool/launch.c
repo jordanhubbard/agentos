@@ -135,6 +135,18 @@ static struct child launch(const uint32_t *h, uint32_t stage,
   }
   if (input)
     memcpy(page->data, input, h[LENGTH] * sizeof(uint32_t));
+  // A tile must return the original request, including the admitted device
+  // and program. The shared length is untrusted after fork. Readiness probes
+  // return a new device and have a separate check in worker_ready().
+  uint32_t program_bytes = page->shader_bytes;
+  unsigned char *request = NULL;
+  if (!probe) {
+    request = malloc(offsetof(struct work_page, completed) + program_bytes);
+    REQUIRE(request);
+    memcpy(request, page, offsetof(struct work_page, completed));
+    memcpy(request + offsetof(struct work_page, completed), page->shader,
+           program_bytes);
+  }
   const pid_t supervisor = getpid();
   char *const args[] = {"cm5-tile", "--compute", NULL};
   // Staging and policy checks may have consumed most of the command.
@@ -171,6 +183,8 @@ static struct child launch(const uint32_t *h, uint32_t stage,
   return (struct child){.pid = pid,
                         .pidfd = pidfd,
                         .started_ms = started,
+                        .request = request,
+                        .program_bytes = program_bytes,
                         .deadline_ms = deadline,
                         .page = page};
 }
@@ -240,6 +254,18 @@ int collect_tile(struct child child, int flags) {
   while (result < 0 && errno == EINTR);
   REQUIRE(result == child.pid);
   close(child.pidfd);
+  // Only a timely clean exit can publish. Never inspect or release the
+  // snapshot on a pending poll. Compare with the private size even if the
+  // worker has changed shader_bytes or marked its tile as a probe.
+  int accepted = ready && WIFEXITED(status) && WEXITSTATUS(status) == 0;
+  int complete = accepted &&
+                 __atomic_load_n(&child.page->completed, __ATOMIC_ACQUIRE) == 1;
+  size_t prefix = offsetof(struct work_page, completed);
+  int changed = complete && child.request &&
+                (memcmp(child.request, child.page, prefix) ||
+                 memcmp(child.request + prefix, child.page->shader,
+                        child.program_bytes));
+  free(child.request);
   if (!ready) {
     fprintf(stderr, "reaped expired %s after %lld ms\n",
             child.page->probe ? "probe" : "tile",
@@ -253,8 +279,11 @@ int collect_tile(struct child child, int flags) {
     }
     REQUIRE(WIFSIGNALED(status) && WTERMSIG(status) == SIGKILL);
   }
-  if (WIFEXITED(status) && WEXITSTATUS(status) == 0 &&
-      __atomic_load_n(&child.page->completed, __ATOMIC_ACQUIRE) != 1) {
+  if (changed) {
+    fprintf(stderr, "tile request changed before reap\n");
+    return 1;
+  }
+  if (accepted && !complete) {
     fprintf(stderr, "incomplete %s exited zero\n",
             child.page->probe ? "probe" : "tile");
     return 1;
