@@ -1066,6 +1066,8 @@ independently. Retain the same trust boundary as the homogeneous pool.
     make test-cm5-mixed-resume-replay
     make test-cm5-arm CM5_ARM_CASE=mixed-cold
     make test-cm5-mixed-cold-replay
+    make test-cm5-arm CM5_ARM_CASE=mixed-crash CM5_X86_ACCEL=kvm
+    make test-cm5-mixed-crash-replay
 
 The [silent worker cases](../../docs/qualification/dec31/cm5-silent/) keep
 a TLS peer connected after a damaged half-result until the coordinator
@@ -1079,6 +1081,15 @@ The [mixed coordinator restart](../../docs/qualification/dec31/cm5-resume/)
 kills the coordinator after a tile save, checks a wrong job refusal, then
 starts seven new processes on the same seven Linux guests. The checkpoint
 is in guest RAM and cannot survive a machine reboot.
+
+The [cold deployment](../../docs/qualification/dec31/cm5-cold/) uses a
+job-scoped disk across clean unmounts. The [abrupt deployment](../../docs/qualification/dec31/cm5-crash/)
+kills a private coordinator QEMU process after a tile save. Allow time
+for the 120 s worker receive timeout. This fixture requires KVM on x86,
+Linux procfs and e2fsprogs. Keep the captured lost.raw.gz private. It
+contains job inputs or results and enrollment metadata. Use only the
+disposable fixture for recovery rehearsal. The host keeps its cache and
+storage online throughout. A real takeover requires independent fencing.
 
 See [setup and results](../../docs/qualification/dec26/cm5-mixed/).
 Direct mixed Linux runs also write startup.jsonl beside the seven serial
