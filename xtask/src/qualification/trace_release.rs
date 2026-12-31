@@ -231,6 +231,11 @@ fn screen_captures<const N: usize>(
     unique: &mut BTreeSet<String>,
 ) -> Result<[usize; N]> {
     let mut passes = [0; N];
+    // Limit execution-order attribution to pinned images with this pairing loop.
+    let alternating = drivers
+        .iter()
+        .any(|(name, _)| matches!(*name, "shortpair" | "sender" | "tandem" | "sporadic"))
+        && drivers.iter().all(|(_, pins)| pins.is_some());
     let mut controls = Vec::new();
     let mut candidates = Vec::new();
     for (index, (driver, expected)) in drivers.into_iter().enumerate() {
@@ -307,6 +312,23 @@ fn screen_captures<const N: usize>(
                 post::minimum_generations(&key, &ipc.1)
             );
             let delays = long_intervals(&key, &ipc);
+            if alternating {
+                let direct = by_position(&key[0].0, &key[0].1)?;
+                let batch = by_position(&key[1].0, &key[1].1)?;
+                for (name, report) in [("publication", &direct), ("batch", &batch)] {
+                    let first = report["traced"][0]["crossings"]
+                        .as_u64()
+                        .context("first count")?;
+                    let second = report["traced"][1]["crossings"]
+                        .as_u64()
+                        .context("second count")?;
+                    let base = row[name]["baseline_p99"].as_u64().context("plain p99")?;
+                    let trace = row[name]["traced_p99"].as_u64().context("traced p99")?;
+                    ensure!(report["plain_p99"] == base);
+                    ensure!((first + second <= 1) == (10 * trace < 11 * base));
+                }
+                println!("POSITIONS {id} {}", json!({"direct":direct,"batch":batch}));
+            }
             println!("WINDOWS {id} {}", period_windows(&key, &ipc));
             println!("PERIOD_OFFSETS {id} {}", phase::report(&key, &ipc));
             println!("INTERVALS {id} {delays}");
@@ -2576,6 +2598,7 @@ fn check_pilot_schedule(serial: &str, profile: &str) -> Result<()> {
             | "req100"
             | "deep"
             | "tandem"
+            | "shortpair"
             | "sporadic"
             | "sender"
             | "server"
@@ -2602,6 +2625,10 @@ fn normalize_pilot(serial: &str, profile: &str) -> Result<String> {
         "sporadic" => (
             TRACE_BOUND.replace("2000/50000", "4000/100000 2000/50000 2000/50000"),
             TRACE_REFILLS.replace("flags 0/0/0", "flags 1/0/0"),
+        ),
+        "shortpair" => (
+            TRACE_BOUND.replace("2000/50000", "1000/25000 1000/25000 2000/50000"),
+            TRACE_REFILLS.to_owned(),
         ),
         "tandem" => (
             TRACE_BOUND.replace("2000/50000", "4000/100000 4000/100000 2000/50000"),
@@ -2727,6 +2754,83 @@ fn period_windows_keep_sign_ties_and_exact_boundaries() {
         row["batch_difference"],
         json!({"traced_slower":[0,1,0,1],"traced_faster":[0,0,1,0],"equal":1})
     );
+}
+
+// peer_probe and batch_probe both run traced first in odd generations.
+// Each bucket has 50 samples. Use the original 100-sample baseline
+// for every p99 comparison, never a separate limit per bucket.
+fn by_position(plain: &[u32], traced: &[u32]) -> Result<Value> {
+    ensure!(plain.len() == 100 && traced.len() == 100);
+    let mut sorted = plain.to_vec();
+    sorted.sort_unstable();
+    let baseline = sorted[98];
+    let split = |samples: &[u32], first: usize| {
+        [first, first ^ 1].map(|start| {
+            let mut ticks: Vec<_> = samples.iter().copied().skip(start).step_by(2).collect();
+            ticks.sort_unstable();
+            let crossings = ticks
+                .iter()
+                .filter(|&&t| u64::from(t) * 10 >= u64::from(baseline) * 11)
+                .count();
+            json!({
+                "median": (f64::from(ticks[24]) + f64::from(ticks[25])) / 2.0,
+                "crossings": crossings,
+                "max": ticks[49]
+            })
+        })
+    };
+    // Use generation as the tie break. A tied sample does not uniquely
+    // identify which position determined the median.
+    let middle = |samples: &[u32], first: usize| {
+        let mut order = (0..100).collect::<Vec<usize>>();
+        order.sort_unstable_by_key(|&i| (samples[i], i));
+        [order[49], order[50]].map(|i| {
+            json!({
+                "generation":i+1, "position":1+((i & 1)^first), "ticks":samples[i],
+                "tied":samples.iter().filter(|&&x| x == samples[i]).count() > 1
+            })
+        })
+    };
+    Ok(
+        json!({"plain_p99":baseline, "plain":split(plain,1), "traced":split(traced,0),
+        "plain_middle":middle(plain,1),"traced_middle":middle(traced,0)}),
+    )
+}
+
+#[test]
+fn alternating_positions_keep_original_p99_and_strict_boundary() -> Result<()> {
+    let mut plain = vec![10; 100];
+    let mut traced = (0..100)
+        .map(|i| if i % 2 == 0 { 8 } else { 9 })
+        .collect::<Vec<_>>();
+    plain[99] = u32::MAX;
+    traced[0] = 11;
+    traced[1] = 10;
+    traced[98] = u32::MAX;
+    traced[99] = 12;
+    let row = by_position(&plain, &traced)?;
+    assert_eq!(row["plain_p99"], 10);
+    assert_eq!(
+        row["plain_middle"][0],
+        json!({"generation":50,"position":1,"ticks":10,"tied":true})
+    );
+    assert_eq!(
+        row["traced_middle"][0],
+        json!({"generation":6,"position":2,"ticks":9,"tied":true})
+    );
+    assert_eq!(row["plain"][0]["crossings"], 1);
+    assert_eq!(row["plain"][1]["crossings"], 0);
+    assert_eq!(
+        row["traced"][0],
+        json!({"crossings":2,"median":8.0,"max":u32::MAX})
+    );
+    assert_eq!(
+        row["traced"][1],
+        json!({"crossings":1,"median":9.0,"max":12})
+    );
+    assert!(by_position(&plain[..99], &traced).is_err());
+    assert!(by_position(&plain, &traced[..99]).is_err());
+    Ok(())
 }
 
 // Both time series use the same 62.5 MHz counter. Count elapsed intervals,
@@ -2994,6 +3098,17 @@ fn deep_sporadic() -> Result<()> {
     )
 }
 
+#[test]
+#[ignore = "requires make qualification-trace-short-pair-replay"]
+fn short_pair() -> Result<()> {
+    replay_deep_comparison(
+        "shortpair",
+        "3837879c3f89abc8ccd85913f5cf643d74c91c959315083730571d306d2820be",
+        "435e2f0d29f1d7cf80a483d5a89ec95da17695901d5525c59856bfd7d9adffb7",
+        "SHORT_PAIR_SCREEN",
+    )
+}
+
 fn replay_deep_comparison(profile: &str, image: &str, rx: &str, screen: &str) -> Result<()> {
     let root = PathBuf::from(std::env::var("SCHED_WORK")?);
     let loader = "45f6a3938286ca7ce0ecc119789acaf3aa05ce868faf5a344f5ba15d272f690e";
@@ -3028,11 +3143,22 @@ fn replay_deep_comparison(profile: &str, image: &str, rx: &str, screen: &str) ->
             ensure!(bad != serial && check_pilot_schedule(&bad, profile).is_err());
         }
     }
+    let (endpoint, wrong_budget, wrong_period) = if profile == "shortpair" {
+        ("1000/25000", "1001/25000", "1000/24999")
+    } else {
+        ("4000/100000", "4001/100000", "4000/99999")
+    };
     for bad in [
         serial.replace("56/56/56 flags", "56/8/56 flags"),
-        serial.replace("4000/100000 2000/50000", "4001/100000 2000/50000"),
-        serial.replace("4000/100000 2000/50000", "2000/50000 4000/100000"),
-        serial.replace("4000/100000 2000/50000", "4000/99999 2000/50000"),
+        serial.replacen(endpoint, wrong_budget, 1),
+        serial.replace(
+            &format!("{endpoint} 2000/50000"),
+            &format!("2000/50000 {endpoint}"),
+        ),
+        serial.replace(
+            &format!("{endpoint} 2000/50000"),
+            &format!("{wrong_period} 2000/50000"),
+        ),
     ] {
         ensure!(bad != serial && check_pilot_schedule(&bad, profile).is_err());
     }

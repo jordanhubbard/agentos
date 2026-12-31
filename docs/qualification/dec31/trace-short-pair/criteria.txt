@@ -1,0 +1,10 @@
+#492. Test shortening both active endpoints from 2/50 to 1/25 ms.
+Keep collector 2/50, all nominal shares 4%, flags 0, extra refills 56,
+priorities and authority unchanged. Match the deep and stock controls
+from the endpoint share experiment. Preserve every attempt in order.
+shortpair-1 deep-1 stock-1 deep-2 stock-2 shortpair-2 stock-3 shortpair-3 deep-3 rx restored
+Require correct schedule, image, protocol, original one-second deadline,
+100 generations on paired boots, receive pressure and restored stock.
+Require all three shortpair trials strictly below 5% rate loss and 10%
+p99 growth on each direct, batch and combined before 30 new pairs.
+Reject mismatched service periods, flags and duplicate samples.

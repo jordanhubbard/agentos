@@ -958,6 +958,11 @@ qualification-trace-deep-sporadic-screen: export DEEP_SPORADIC_SCREEN := 1
 qualification-trace-deep-sporadic-replay qualification-trace-deep-sporadic-screen: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec31/trace-deep-sporadic
 qualification-trace-deep-sporadic-replay qualification-trace-deep-sporadic-screen: BATCH_REPLAY := budget::residency::admission::release::deep_sporadic
 
+.PHONY: qualification-trace-short-pair-replay qualification-trace-short-pair-screen
+qualification-trace-short-pair-screen: export SHORT_PAIR_SCREEN := 1
+qualification-trace-short-pair-replay qualification-trace-short-pair-screen: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec31/trace-short-pair
+qualification-trace-short-pair-replay qualification-trace-short-pair-screen: BATCH_REPLAY := budget::residency::admission::release::short_pair
+
 .PHONY: qualification-trace-dual-period-replay qualification-trace-dual-period-screen
 qualification-trace-dual-period-screen: export DUAL_PERIOD_SCREEN := 1
 qualification-trace-dual-period-replay qualification-trace-dual-period-screen: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec31/trace-dual-period
@@ -1254,6 +1259,7 @@ qualification-trace-quarter-replay qualification-trace-quarter-screen \
 qualification-trace-retained-burst-replay qualification-trace-retained-burst-screen \
 qualification-trace-request100-replay qualification-trace-request100-screen \
 qualification-trace-request-depth-replay qualification-trace-request-depth-screen \
+qualification-trace-short-pair-replay qualification-trace-short-pair-screen \
 qualification-trace-dual-period-replay qualification-trace-dual-period-screen \
 qualification-trace-deep-sporadic-replay qualification-trace-deep-sporadic-screen \
 qualification-trace-endpoint-replay qualification-trace-endpoint-sender qualification-trace-endpoint-server qualification-trace-endpoint-phases \
