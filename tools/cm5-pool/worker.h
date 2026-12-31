@@ -63,6 +63,9 @@ struct child {
   // Private until the final collect. A pending WNOHANG keeps ownership.
   unsigned char *request;
   uint32_t program_bytes;
+  // Private launch authority. Zero generation means no prior probe required.
+  uint64_t generation;
+  int hardware;
 };
 struct child start_tile(const uint32_t *header, uint32_t stage,
                         const uint32_t *input, enum pool_mode mode,

@@ -41,6 +41,103 @@ uint32_t pool_transform(uint32_t value, uint32_t index) {
 
 static int cpu[POOL_CORES];
 
+static void replace_claim(void) {
+  int fd;
+  for (fd = CLAIM_FD + 1; fd < 1024; ++fd) {
+    struct sockaddr_un addr = {0};
+    socklen_t len = sizeof(addr);
+    if (!getsockname(fd, (struct sockaddr *)&addr, &len) &&
+        addr.sun_family == AF_UNIX && !addr.sun_path[0] &&
+        !memcmp(addr.sun_path + 1, "agentos.cm5.compute",
+                sizeof("agentos.cm5.compute") - 1))
+      break;
+  }
+  CHECK(fd < 1024);
+  int other = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+  CHECK(other >= 0 && dup3(other, fd, O_CLOEXEC) == fd);
+  close(other);
+}
+
+// The affinity fixture alone links this fault injector. Perform the real
+// reap, then replace the supervisor socket before worker_ready returns.
+static int displace;
+pid_t __real_waitpid(pid_t, int *, int);
+pid_t __wrap_waitpid(pid_t pid, int *status, int flags) {
+  pid_t result = __real_waitpid(pid, status, flags);
+  if (displace && result > 0) {
+    CHECK(result == pid && status && WIFEXITED(*status) && !WEXITSTATUS(*status));
+    displace = 0;
+    replace_claim();
+  }
+  return result;
+}
+
+static void claim_at_probe(void) {
+  pid_t owner = fork();
+  CHECK(owner >= 0);
+  if (!owner) {
+    displace = 1;
+    int ready = worker_ready(POOL_V3DV, NULL, 0);
+    CHECK(!displace);
+    fprintf(stderr, "probe replaced socket ready=%d expected=0\n", ready);
+    _exit(ready ? 3 : 0);
+  }
+  int status;
+  CHECK(waitpid(owner, &status, 0) == owner && WIFEXITED(status) &&
+        !WEXITSTATUS(status));
+}
+
+// Leave an exited tile available for the real collector. Its work must
+// have succeeded before any change of admission or board ownership.
+static void claim_at_collect(void) {
+  const char *cases[] = {"current", "replaced socket", "failed probe",
+                         "software probe", "identical probe"};
+  unsigned failures = 0;
+  for (unsigned i = 0; i < sizeof(cases) / sizeof(*cases); ++i) {
+    pid_t owner = fork();
+    CHECK(owner >= 0);
+    if (!owner) {
+      CHECK(worker_ready(POOL_V3DV, NULL, 0));
+      uint32_t h[HEADER_WORDS] = {[LENGTH] = POOL_CORES};
+      int gate[2];
+      CHECK(!pipe2(gate, O_CLOEXEC));
+      CHECK(dup2(gate[0], STDIN_FILENO) == STDIN_FILENO);
+      CHECK(!fcntl(STDIN_FILENO, F_SETFD, 0));
+      if (gate[0] != STDIN_FILENO)
+        close(gate[0]);
+      CHECK(!setenv("CM5_TEST_HOLD_TILE", "1", 1));
+      struct child c = start_tile(h, CPU_ONLY, NULL, POOL_V3DV, NULL, 0);
+      CHECK(collect_tile(c, WNOHANG) == -1);
+      CHECK(!unsetenv("CM5_TEST_HOLD_TILE"));
+      close(gate[1]);
+      siginfo_t info = {0};
+      CHECK(!waitid(P_PID, c.pid, &info, WEXITED | WNOWAIT));
+      CHECK(info.si_code == CLD_EXITED && !info.si_status &&
+            __atomic_load_n(&c.page->completed, __ATOMIC_ACQUIRE) == 1);
+      for (unsigned j = 0; j < POOL_CORES; ++j)
+        CHECK((c.page->data[j] & 255) == j + 1);
+      if (i == 1)
+        replace_claim();
+      if (i == 2)
+        CHECK(!worker_ready(POOL_V3DV, NULL, 20));
+      if (i == 3)
+        CHECK(worker_ready(POOL_SOFTWARE, NULL, 0));
+      if (i == 4)
+        CHECK(worker_ready(POOL_V3DV, NULL, 0));
+      int status = collect_tile(c, WNOHANG);
+      CHECK(!munmap(c.page, sizeof(*c.page)));
+      fprintf(stderr, "collect %s status=%d expected=%d\n", cases[i], status,
+              i != 0);
+      _exit(status == (i != 0) ? 0 : 3);
+    }
+    int status;
+    CHECK(waitpid(owner, &status, 0) == owner && WIFEXITED(status));
+    failures += WEXITSTATUS(status) != 0;
+    CHECK(waitpid(-1, &status, WNOHANG) == -1 && errno == ECHILD);
+  }
+  CHECK(!failures);
+}
+
 // Malformed local headers must fail before copying even one input word.
 // A signal from the inaccessible mapping is a test failure.
 static void reject_ranges(void) {
@@ -90,20 +187,7 @@ static void claim_identity(void) {
         }
       } else if (attempt < 4) {
         // Substitute a valid but unrelated socket at the same fd number.
-        int fd;
-        for (fd = CLAIM_FD + 1; fd < 1024; ++fd) {
-          struct sockaddr_un addr = {0};
-          socklen_t len = sizeof(addr);
-          if (!getsockname(fd, (struct sockaddr *)&addr, &len) &&
-              addr.sun_family == AF_UNIX && !addr.sun_path[0] &&
-              !memcmp(addr.sun_path + 1, "agentos.cm5.compute",
-                      sizeof("agentos.cm5.compute") - 1))
-            break;
-        }
-        CHECK(fd < 1024);
-        int other = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
-        CHECK(other >= 0 && dup3(other, fd, O_CLOEXEC) == fd);
-        close(other);
+        replace_claim();
       } else if (attempt == 4) {
         cpu_set_t saved, single;
         CHECK(!sched_getaffinity(0, sizeof(saved), &saved));
@@ -263,6 +347,10 @@ static void scenario(const char *name, enum pool_mode mode, unsigned count,
 
 int main(int argc, char **argv) {
   if (argc == 2 && !strcmp(argv[1], "--compute")) {
+    if (getenv("CM5_TEST_HOLD_TILE")) {
+      char byte;
+      CHECK(read(STDIN_FILENO, &byte, 1) == 0);
+    }
     if (getenv("CM5_TEST_HOLD_EXEC")) {
       pid_t pid = getpid();
       CHECK(write(STDOUT_FILENO, &pid, sizeof(pid)) == sizeof(pid));
@@ -288,10 +376,13 @@ int main(int argc, char **argv) {
   CHECK(!setenv("OMP_THREAD_LIMIT", "4", 1));
   CHECK(!setenv("OMP_DYNAMIC", "FALSE", 1));
   CHECK(!unsetenv("CM5_TEST_HOLD_EXEC"));
+  CHECK(!unsetenv("CM5_TEST_HOLD_TILE"));
   CHECK(!setenv("OMP_PROC_BIND", "false", 1));
   CHECK(!unsetenv("OMP_PLACES"));
   reject_ranges();
   claim_identity();
+  claim_at_collect();
+  claim_at_probe();
   supervisor_loss();
   execution_budget();
   scenario("four", POOL_V3DV, 4, NULL, 1);

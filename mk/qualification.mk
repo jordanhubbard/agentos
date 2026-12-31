@@ -1381,7 +1381,7 @@ test-cm5-probe-binding:
 .PHONY: test-cm5-affinity
 test-cm5-affinity:
 	@mkdir -p "$(CM5_LAB)"
-	$(CM5_NET_CC) $(CM5_RUNTIME) tools/cm5-pool/test_affinity.c -lvulkan -o "$(CM5_LAB)/test-affinity"
+	$(CM5_NET_CC) $(CM5_RUNTIME) tools/cm5-pool/test_affinity.c -Wl,--wrap=waitpid -lvulkan -o "$(CM5_LAB)/test-affinity"
 	timeout -k 5 60 "$(CM5_LAB)/test-affinity"
 
 .PHONY: build-cm5-pool qualification-cm5-pool
@@ -1448,7 +1448,7 @@ test-cm5-mpi-input: build-cm5-pool
 test-cm5-mpi-output: export LP_NUM_THREADS := 1
 test-cm5-mpi-output: export OMP_DYNAMIC := FALSE
 test-cm5-mpi-output: build-cm5-pool
-	$(CM5_CC) -std=c11 -O2 -Wall -Wextra -Werror -fopenmp $(CM5_CFLAGS) \
+	$(CM5_CC) -std=c11 -O2 -Wall -Wextra -Werror -fopenmp -DCM5_RANK_LOG_TEST $(CM5_CFLAGS) \
 		tools/cm5-pool/pool.c $(CM5_RUNTIME) tools/cm5-pool/test_mpi_output.c $(CM5_LIBS) -o "$(CM5_BIN)-output"
 	@set -eu; dir=$$(mktemp -d "$(CM5_LAB)/publication.XXXXXXXX"); \
 	truncate -s 1572840 "$$dir/zero"; \
@@ -1460,7 +1460,7 @@ test-cm5-mpi-output: build-cm5-pool
 			rc=0; log="$$dir/$$stage-$$action.log"; \
 			export CM5_OUTPUT_FILE="$$dir/$$stage-$$action.bin"; \
 			cp "$$dir/zero" "$$CM5_OUTPUT_FILE"; \
-			$(CM5_RUN) -n 6 "$(CM5_BIN)-output" software "$(CM5_SHADER)" >"$$log" 2>&1 || rc=$$?; \
+			: >"$$log"; CM5_TEST_RANK_LOG="$$log" $(CM5_RUN) -n 6 "$(CM5_BIN)-output" software "$(CM5_SHADER)" >>"$$log" 2>&1 || rc=$$?; \
 			echo "$$rc" >"$$log.rc"; \
 			if test "$$action" = deny; then \
 				test "$$rc" = 2; grep -Fxq 'denied final verified tile 24' "$$log"; \

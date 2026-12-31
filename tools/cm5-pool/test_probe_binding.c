@@ -111,6 +111,22 @@ int main(int argc, char **argv) {
   tile("unprobed", REFUSED);
   assert(worker_ready(POOL_SOFTWARE, shader, bytes));
   tile("original", DISPATCHED);
+  // An identical successful probe must not revive an old dispatch.
+  const uint32_t prior[HEADER_WORDS] = {[MAP] = 1, [LENGTH] = 5};
+  struct child old =
+      start_tile(prior, CPU_THEN_COMPUTE, NULL, POOL_SOFTWARE, shader, bytes);
+  siginfo_t info = {0};
+  assert(!waitid(P_PID, old.pid, &info, WEXITED | WNOWAIT));
+  assert(info.si_code == CLD_EXITED && !info.si_status &&
+         __atomic_load_n(&old.page->completed, __ATOMIC_ACQUIRE) == 1);
+  for (unsigned i = 0; i < 5; ++i)
+    assert(old.page->data[i] == i * 3 + 7);
+  assert(worker_ready(POOL_SOFTWARE, shader, bytes));
+  int stale = collect_tile(old, 0);
+  fprintf(stderr, "replaced Vulkan admission status %d\n", stale);
+  assert(stale == 1);
+  assert(!munmap(old.page, sizeof(*old.page)));
+  tile("fresh after replacement", DISPATCHED);
   pid_t copy = fork();
   assert(copy >= 0);
   if (!copy) {

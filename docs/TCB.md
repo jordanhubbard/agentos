@@ -3611,6 +3611,14 @@ a reference. Malicious local code, PID reuse across surviving
 descendants, namespace changes, physical device admission and DMA
 containment remain outside this cooperative check.
 
+At [collection](qualification/dec31/cm5-collect/), a timely complete
+hardware probe or tile must still have the supervisor's board claim.
+Hardware and Vulkan tiles also depend on the original local readiness
+generation. The supervisor serializes readiness, launch and collection.
+These checks do not detect transient replacement restored before reap,
+revoke a submitted operation or provide distributed fencing. The
+generation is private to one process. It carries no network authority.
+
 The [credential lifetime checks](qualification/dec26/cm5-expiry/) also
 trust the system wall clock on every Linux participant. Clock rollback
 can extend authority. These checks cannot recall a submitted device

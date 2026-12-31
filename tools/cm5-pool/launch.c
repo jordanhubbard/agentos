@@ -55,10 +55,11 @@ static int owns_board(void) {
 // the previous local admission. Keep the exact probed bytes off the wire.
 static struct {
   pid_t owner;
+  uint64_t generation;
   enum pool_mode mode;
   struct pool_device device;
   uint32_t bytes, shader[16384];
-} admission;
+} admission = {.generation = 1}; // Zero is reserved for unbound launches.
 _Static_assert(sizeof(admission.shader) == sizeof(((struct work_page *)0)->shader),
                "probe and tile shader capacity must match");
 static int claim_board(void) {
@@ -100,6 +101,8 @@ static struct child launch(const uint32_t *h, uint32_t stage,
                            unsigned probe, int64_t until) {
   REQUIRE(tile_range_valid(h[OFFSET], h[LENGTH]));
   const int hardware = mode == POOL_V3DV;
+  const uint64_t generation =
+      !probe && (hardware || stage == CPU_THEN_COMPUTE) ? admission.generation : 0;
   if (hardware) {
     REQUIRE(owns_board());
     REQUIRE(probe || (admission.owner == getpid() && admission.mode == mode));
@@ -185,6 +188,8 @@ static struct child launch(const uint32_t *h, uint32_t stage,
                         .started_ms = started,
                         .request = request,
                         .program_bytes = program_bytes,
+                        .generation = generation,
+                        .hardware = hardware,
                         .deadline_ms = deadline,
                         .page = page};
 }
@@ -288,6 +293,15 @@ int collect_tile(struct child child, int flags) {
             child.page->probe ? "probe" : "tile");
     return 1;
   }
+  // Check only after a timely, complete result. This also verifies the
+  // board claim for a hardware probe before it can install readiness.
+  bool superseded = child.generation &&
+                    (child.generation != admission.generation ||
+                     admission.owner != getpid());
+  if (complete && ((child.hardware && !owns_board()) || superseded)) {
+    fprintf(stderr, "local admission changed before reap\n");
+    return 1;
+  }
   return WIFEXITED(status) ? (WEXITSTATUS(status) != 0)
                            : 128 + WTERMSIG(status);
 }
@@ -310,6 +324,10 @@ struct child start_tile_until(const uint32_t *h, uint32_t stage,
 int worker_ready(enum pool_mode mode, const uint32_t *shader,
                  uint32_t shader_bytes) {
   admission.owner = 0;
+  // Never let replacement, including a failed or identical probe,
+  // authorize publication from a previous admission. No wraparound.
+  REQUIRE(admission.generation != UINT64_MAX);
+  ++admission.generation;
   if (mode == POOL_V3DV && !claim_board()) {
     fprintf(stderr, "hardware claim unavailable\n");
     return 0;
