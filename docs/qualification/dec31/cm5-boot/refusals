@@ -1,0 +1,6 @@
+mk/qualification.mk:1925: *** CM5_BOOT_WATCH must be 0 or 1.  Stop.
+CM5_BOOT_WATCH=2 CM5_ARM_CASE=mixed rc=2
+mk/qualification.mk:1928: *** CM5_BOOT_WATCH requires stock x86 TCG.  Stop.
+CM5_BOOT_WATCH=1 CM5_X86_TCG=single CM5_ARM_CASE=mixed rc=2
+mk/qualification.mk:1932: *** CM5_BOOT_WATCH requires a direct mixed Linux deployment.  Stop.
+CM5_BOOT_WATCH=1 CM5_ARM_CASE=ordinary rc=2
