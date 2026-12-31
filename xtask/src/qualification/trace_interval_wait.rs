@@ -308,3 +308,109 @@ fn park_report(rows: &[[u64; 23]; 400], key: &TimingKey) -> Result<Value> {
         json!({"totals":totals,"ranks":tails,"without_idle_or_park":report(key,&saved)["optimistic"]}),
     )
 }
+
+// Decode is a host interval inside the guest IPC interval. The first
+// user instruction may have waited after kernel return before this
+// observer starts. The bracket cannot measure that delay.
+fn decode_edge(r: &[u64; 29]) -> Result<u64> {
+    let [start, end, sleep, wfi, release, irq, expiry, resume]: [u64; 8] = r[21..].try_into()?;
+    if r[3] != 1 {
+        ensure!(r[21..].iter().all(|&v| v == 0));
+        return Ok(0);
+    }
+    ensure!(r[9] <= start && start < end && end <= r[10]);
+    let elapsed = end - start;
+    ensure!(
+        elapsed <= (r[5] + 1) * 16
+            && sleep <= elapsed
+            && (sleep > 0) == (resume > 0)
+            && resume <= wfi
+    );
+    // These are subsets, not separate time to add to the outer interval.
+    for (inner, outer) in [sleep, wfi, release, irq, expiry, resume]
+        .iter()
+        .zip(&r[15..21])
+    {
+        ensure!(inner <= outer);
+    }
+    Ok(elapsed)
+}
+
+#[test]
+fn decode_requires_nested_times_and_events() {
+    let mut row = [0; 29];
+    row[3] = 1;
+    row[5] = 9;
+    row[9] = 80;
+    row[10] = 300;
+    row[15..21].copy_from_slice(&[40, 1, 1, 1, 1, 1]);
+    row[21..].copy_from_slice(&[90, 250, 40, 1, 1, 1, 1, 1]);
+    assert_eq!(decode_edge(&row).unwrap(), 160);
+    for (col, bad) in [
+        (3, 3),
+        (21, 79),
+        (21, 250),
+        (22, 251),
+        (10, 249),
+        (23, 41),
+        (23, 0),
+        (24, 0),
+        (25, 2),
+        (26, 2),
+        (27, 2),
+        (28, 2),
+    ] {
+        let mut changed = row;
+        changed[col] = bad;
+        assert!(decode_edge(&changed).is_err());
+    }
+}
+
+#[test]
+#[ignore = "requires make qualification-trace-return-replay"]
+fn replay_return_irq() -> Result<()> {
+    let dir = PathBuf::from(std::env::var("SCHED_WORK")?);
+    let mut seen = BTreeSet::new();
+    for id in ["run1", "run2", "run3", "restored"] {
+        let raw = calls::read_boot_log(&dir, id, 0)?;
+        ensure!(trace_image::parse(&raw)
+            .context("missing images")?
+            .matches_pilot(
+                "45f6a3938286ca7ce0ecc119789acaf3aa05ce868faf5a344f5ba15d272f690e",
+                "dcc9bbde24811781970ea071217900c43b4e16d253f48d025c632f8039f57adf"
+            ));
+        if id == "restored" {
+            let (_, key) = measurements(&raw, Profile::Paired)?;
+            remember_capture(&mut seen, key, framed_serial(&raw)?)?;
+            continue;
+        }
+        let pid = launch_pid(&raw, "decode")?;
+        let (serial, costs, key) = host_wait::verified_diagnostic(&raw)?;
+        let rows = decode::<29>(&calls::read_transcript(&dir.join(format!("{id}.rows.gz")))?)?;
+        let times: Rows = std::array::from_fn(|i| rows[i][..13].try_into().unwrap());
+        let cpu: CpuRows = std::array::from_fn(|i| rows[i][..21].try_into().unwrap());
+        correlate(pid, &times, &key, &timing_rows(serial, "peer-ipc ")?)?;
+        cpu_report(&cpu, &key)?;
+        let mut arms = [Vec::new(), Vec::new()];
+        for (i, r) in rows.iter().enumerate() {
+            let ns = decode_edge(r)?;
+            if r[3] != 1 {
+                continue;
+            }
+            let generation = i / 4 + 1;
+            arms[(generation + i) % 2].push([ns, generation as u64, r[5], r[26], r[23], r[18]]);
+        }
+        for (arm, mut values) in arms.into_iter().enumerate() {
+            ensure!(values.len() == 100);
+            values.sort_unstable();
+            let report = json!({"max":values[99],"p99":values[98],
+                "decode_irq":values.iter().filter(|r|r[3]>0).count(),
+                "slow_decode":values.iter().filter(|r|r[0]>=1_000_000).collect::<Vec<_>>(),
+                "slow_ipc":values.iter().filter(|r|r[2]>=62500).collect::<Vec<_>>()});
+            println!("RETURN {id} {arm} {report}");
+        }
+        println!("OBSERVED {id} {costs}");
+        remember_capture(&mut seen, key, serial)?;
+    }
+    Ok(())
+}

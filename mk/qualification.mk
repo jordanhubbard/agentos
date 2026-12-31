@@ -550,6 +550,24 @@ qualification-trace-interval-cpu-replay:
 	printf "%s\n" "$$report"; \
 	printf "%s\n" "$$report" | grep -Fq "test result: ok. 1 passed; 0 failed"
 
+.PHONY: qualification-trace-return-replay
+qualification-trace-return-replay: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec31/trace-return-irq
+qualification-trace-return-replay:
+	@test -n "$$SCHED_WORK"
+	@report=$$(cargo test --locked --offline -p xtask --lib -- --exact --ignored --nocapture cmd_test::qualification::trace_series::interval_wait::replay_return_irq) || { printf "%s\n" "$$report"; exit 1; }; \
+	printf "%s\n" "$$report"; \
+	printf "%s\n" "$$report" | grep -Fq "test result: ok. 1 passed; 0 failed"
+
+.PHONY: qualification-trace-return-probe
+qualification-trace-return-probe:
+	@test -n "$$SCHED_WORK"
+	(cd "$$SCHED_WORK" && sha256sum --strict -c "$(CURDIR)/docs/qualification/dec24/trace-scheduler/header.sha256")
+	(cd "$$SEL4_SDK" && sha256sum --strict -c "$(CURDIR)/docs/qualification/dec24/trace-scheduler/kernel.sha256")
+	patch --batch --fuzz=0 -o "$$SCHED_WORK/return.c" docs/qualification/dec29/trace-interval-wait/probe.c <docs/qualification/dec31/trace-return-irq/probe.patch
+	$(CC) -DAOS_INTERVAL_CPU -std=c11 -O2 -Wall -Wextra -Werror -shared -fPIC -I"$$SCHED_WORK" \
+		-Idocs/qualification/dec29/trace-interval-wait -Idocs/qualification/dec31/trace-return-irq \
+		$$(pkg-config --cflags glib-2.0) "$$SCHED_WORK/return.c" -o "$$SCHED_WORK/return.so"
+
 .PHONY: qualification-trace-interval-cpu-probe qualification-trace-interval-park-probe
 qualification-trace-interval-cpu-probe qualification-trace-interval-park-probe:
 	@test -n "$$SCHED_WORK"

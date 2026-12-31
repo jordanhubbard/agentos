@@ -182,6 +182,10 @@ pub(super) fn stock_diagnostic(raw: &str) -> Result<(&str, Value, TimingKey)> {
             "3fa839c41ad70d118699033856fc48d722c683288e492c475e5459b0e8d7be0b",
             "659b03f73528e8df39b0002f99343643f7e26682f4fa60819ac9300818a64b87"
         ));
+    verified_diagnostic(raw)
+}
+
+pub(super) fn verified_diagnostic(raw: &str) -> Result<(&str, Value, TimingKey)> {
     let serial = framed_serial(raw)?;
     live_trace_schedule(serial)?;
     check_child_authority(serial, false)?;

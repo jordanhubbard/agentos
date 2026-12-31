@@ -1,0 +1,14 @@
+--- probe.c
++++ probe.c
+@@ -33,2 +33,3 @@
+ #include "../trace-interval-cpu/cpu.h"
++#include "decode.h"
+ #endif
+@@ -120,2 +121,3 @@
+ #endif
++    emit_decode(site);
+     if (fputc('\n', out) == EOF) abort();
+@@ -134,2 +136,3 @@
+         observe_kernel(insn, addr);
++        observe_decode(insn, addr);
+ #ifdef AOS_INTERVAL_PARK
