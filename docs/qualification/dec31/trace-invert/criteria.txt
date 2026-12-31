@@ -1,0 +1,12 @@
+#492 diagnostic only. Compare identical stock reservations and protocol
+with plain first on odd generations for both the direct and batch loops.
+Keep generation IDs, rotating denials, pressure, IPC rights and original
+one-second delivery bound including the actual intervening segment.
+invert-1 stock-1 stock-2 invert-2 invert-3 stock-3 restored
+Retain all attempts. Require pinned images, 100 generations, protocol
+checks and restored stock. Exclude reversed captures from qualification.
+Report first/second medians and original p99 crossings by arm and scope.
+If first direct median exceeds second in both arms of every comparison,
+the direction follows position across this sample despite parity reversal.
+Report exceptions. No causal or qualification inference. Keep original
+strict six costs and 30-boot acceptance unchanged.
