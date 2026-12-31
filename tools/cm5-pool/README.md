@@ -1035,6 +1035,13 @@ Direct mixed Linux runs also write startup.jsonl beside the seven serial
 logs. See [startup evidence](../../docs/qualification/dec31/cm5-early/)
 for per-slot stage numbers, RCU failures and panic injection. Replay
 with `make GUEST_OS=none test-cm5-startup`.
+The live checker matches each issued time to launch.epoch and requires
+distinct boot IDs. To request periodic Linux ticks on x86 only, add
+`CM5_X86_TICKS=periodic` to either mixed target. The default is
+`stock`. Replay the [profile and console substitution tests](../../docs/qualification/dec31/cm5-periodic/)
+with `make GUEST_OS=none test-cm5-ticks`. These consistency checks assume
+a private lab directory and cannot authenticate the consoles.
+
 These targets use an x86-64 coordinator and three workers of each ISA.
 The direct mixed Linux QEMU initrds check all six private TCP links on
 port 5307 before starting the pool. The coordinator accepts one connection

@@ -1,0 +1,9 @@
+A real slot 2 console substitution from stock1 into periodic1 passed
+the pilot reader. Bind command and all clock records to the launcher
+epoch. Require distinct UUIDs in the seven records. Reject the original
+splice, duplicate UUID, unknown/profile mismatch, duplicate, missing
+or conflicting kernel argument and invalid CLI. Keep the original
+replay ABI for cm5-early. After the fixed series, repeat stock then
+periodic normal CPU using the final launcher and checker. Retain
+failures and verify the saved launch epochs. No cryptographic or
+same-second substitution claim.

@@ -31,11 +31,13 @@ static const char *kernel_text(const char *s) {
   return s + 8;
 }
 
-static bool clock_fields(const char *s) {
+static bool clock_fields(const char *s, const char *epoch) {
   size_t digits = strspn(s, "0123456789");
   if (!digits || strncmp(s + digits, " issued=", 8))
     return false;
   s += digits + 8;
+  if (epoch)
+    return !strcmp(s, epoch);
   return *s >= '1' && *s <= '9' && !s[strspn(s, "0123456789")];
 }
 
@@ -50,7 +52,34 @@ static bool boot_id(const char *s) {
   return true;
 }
 
-static bool inspect(unsigned slot) {
+// Bind the reported Linux boot arguments to the requested test.
+// Match the entire line so a second override cannot hide after nohz=off.
+static bool command_matches(const char *text, bool periodic,
+                            const char *epoch) {
+  const char *prefix =
+      "Kernel command line: console=ttyS0 rdinit=/init panic=-1 "
+      "earlycon=uart8250,io,0x3f8,115200n8 loglevel=7 ";
+  const char *suffix = "softlockup_all_cpu_backtrace=1 cm5_epoch=";
+  if (strncmp(text, prefix, strlen(prefix)))
+    return false;
+  text += strlen(prefix);
+  if (periodic) {
+    if (strncmp(text, "nohz=off ", 9))
+      return false;
+    text += 9;
+  }
+  if (strncmp(text, suffix, strlen(suffix)))
+    return false;
+  text += strlen(suffix);
+  return !strcmp(text, epoch);
+}
+
+struct launch {
+  const char *profile, *epoch;
+  char ids[7][37];
+};
+static bool inspect(unsigned slot, struct launch *run) {
+  const char *profile = run->profile;
   char path[16], boot[32], line[4096];
   snprintf(path, sizeof(path), "%u.log", slot);
   snprintf(boot, sizeof(boot), "CM5_BOOT %u ", slot);
@@ -58,6 +87,7 @@ static bool inspect(unsigned slot) {
   const char *arch = x86 ? "CM5_ARCH x86_64" : "CM5_ARCH aarch64";
   unsigned stage[STAGES] = {0}, row = 0, panic = 0, link_failure = 0;
   unsigned stall = 0;
+  unsigned command = 0;
   bool invalid = false;
   int fd = open(path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
   struct stat st;
@@ -86,6 +116,16 @@ static bool inspect(unsigned slot) {
     const char *text = kernel_text(line);
     int step = -1;
     if (text) {
+      if (profile && x86 && !strncmp(text, "Kernel command line:", 20)) {
+        invalid |=
+            command != 0 ||
+            !command_matches(text, !strcmp(profile, "periodic"), run->epoch);
+        command = row;
+      }
+      if (profile && x86 &&
+          !strncmp(text, "Unknown kernel command line parameters", 38) &&
+          strstr(text, "nohz"))
+        invalid = true;
       if (strstr(text, "Kernel panic"))
         panic = row;
       if (!stall && !strncmp(text, "rcu:", 4) &&
@@ -97,8 +137,8 @@ static bool inspect(unsigned slot) {
                         : !strcmp(text, markers[i]))
           step = i;
     } else if (!strncmp(line, "CM5_CLOCK ", 10)) {
-      invalid |=
-          strncmp(line, "CM5_CLOCK rtc=", 14) || !clock_fields(line + 14);
+      invalid |= strncmp(line, "CM5_CLOCK rtc=", 14) ||
+                 !clock_fields(line + 14, run->epoch);
       step = CLOCK;
     } else if (!strncmp(line, "CM5_ARCH ", 9)) {
       invalid |= strcmp(line, arch) != 0;
@@ -106,6 +146,12 @@ static bool inspect(unsigned slot) {
     } else if (!strncmp(line, "CM5_BOOT ", 9)) {
       invalid |=
           strncmp(line, boot, strlen(boot)) || !boot_id(line + strlen(boot));
+      if (profile && !invalid) {
+        const char *uuid = line + strlen(boot);
+        for (unsigned i = 0; i < slot; i++)
+          invalid |= !strcmp(run->ids[i], uuid);
+        memcpy(run->ids[slot], uuid, 37);
+      }
       step = BOOT;
     } else if (!strcmp(line, "CM5_LINKS_READY")) {
       step = READY;
@@ -129,6 +175,8 @@ static bool inspect(unsigned slot) {
     ordered &= stage[i] > previous;
     previous = stage[i];
   }
+  if (profile && x86)
+    ordered &= stage[UART] < command && command < stage[SMP];
   bool ok = opened && !invalid && ordered && !stall && !panic && !link_failure;
   printf("{\"slot\":%u,\"source\":\"%s\",\"panic\":%u,\"link_failure\":%u",
          slot,
@@ -137,15 +185,29 @@ static bool inspect(unsigned slot) {
                    : "read",
          panic, link_failure);
   printf(",\"rcu_stall\":%u", stall);
+  if (profile)
+    printf(",\"requested_ticks\":\"%s\",\"command\":%u",
+           x86 ? profile : "unchanged", command);
   for (int i = 0; i < STAGES; ++i)
     printf(",\"%s\":%u", names[i], stage[i]);
   printf(",\"startup\":%s}\n", ok ? "true" : "false");
   return ok;
 }
 
-int main(void) {
+int main(int argc, char **argv) {
+  // No arguments replay the original cm5-early records.
+  struct launch run = {0};
+  if (argc != 1) {
+    if (argc != 3 ||
+        (strcmp(argv[1], "stock") && strcmp(argv[1], "periodic")) ||
+        *argv[2] < '1' || *argv[2] > '9' ||
+        argv[2][strspn(argv[2], "0123456789")])
+      return 2;
+    run.profile = argv[1];
+    run.epoch = argv[2];
+  }
   bool ok = true;
   for (unsigned i = 0; i < 7; ++i)
-    ok &= inspect(i);
+    ok &= inspect(i, &run);
   return fflush(stdout) || ferror(stdout) || !ok;
 }

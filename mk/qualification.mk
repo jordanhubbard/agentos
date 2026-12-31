@@ -1845,6 +1845,17 @@ CM5_SEL4 = $(filter six six-deny six-revoked six-current six-withdraw six-refres
 CM5_ARM_LOSS = $(filter sel4-loss loss vulkan-loss mixed-loss mixed-vulkan-loss sel4-vulkan-loss,$(CM5_ARM_CASE))
 CM5_MIXED = $(if $(CM5_SIX),,$(CM5_SEL4))$(CM5_DIRECT_MIXED)
 CM5_DIRECT_MIXED = $(filter mixed mixed-loss mixed-vulkan mixed-vulkan-loss,$(CM5_ARM_CASE))
+CM5_X86_TICKS ?= stock
+ifneq ($(CM5_X86_TICKS),stock)
+ifneq ($(CM5_X86_TICKS),periodic)
+$(error CM5_X86_TICKS must be stock or periodic)
+endif
+ifeq ($(CM5_DIRECT_MIXED),)
+ifneq ($(filter build-cm5-arm test-cm5-arm,$(MAKECMDGOALS)),)
+$(error Periodic x86 ticks require a direct mixed Linux deployment)
+endif
+endif
+endif
 CM5_X86_KERNEL ?= _build/guest-images/vmlinuz-7.0.0-14-generic
 CM5_X86_LIB ?= /usr/lib/x86_64-linux-gnu
 CM5_GUEST_LIBS = libc.so.6 libssl.so.3 libcrypto.so.3 libvulkan.so.1 libgomp.so.1 libgcc_s.so.1 libz.so.1 libzstd.so.1
@@ -2032,6 +2043,34 @@ endif
 
 CM5_X86_MESA ?= $(filter-out libLLVM.so.21.1,$(CM5_ARM_MESA)) libLLVM.so.22.1 libz3.so.4
 CM5_X86_ICD ?= /usr/share/vulkan/icd.d/lvp_icd.json
+.PHONY: test-cm5-ticks
+test-host: test-cm5-ticks
+test-cm5-ticks:
+	@set -eu; tmp=$$(mktemp -d); tmp=$$(realpath "$$tmp"); trap 'rm -rf -- "$$tmp"' EXIT; \
+	$(CC) -std=c11 -Wall -Wextra -Werror -O2 tools/cm5-pool/test_startup.c -o "$$tmp/check"; \
+	root="$(CURDIR)/docs/qualification/dec31/cm5-periodic"; cd "$$tmp"; \
+	expect() { rc=0; /usr/bin/timeout -k 2 5 ./check "$$2" "$$3" >actual || rc=$$?; test "$$rc" = "$$1"; }; \
+	src="$$root/slot"; for i in 0 1 2 3 4 5 6; do gzip -dc "$$src/$$i.log.gz" >"$$i.log"; done; \
+	expect 1 periodic "$$(cat "$$src/launch.epoch")"; cmp actual "$$src/startup.jsonl"; \
+	for name in stock1 periodic2 stock2 cpu gpu cut finalstock finalperiodic periodic1; do \
+		src="$$root/$$name"; epoch=$$(cat "$$src/launch.epoch"); \
+		case "$$name" in stock*|finalstock) good=stock; bad=periodic;; *) good=periodic; bad=stock;; esac; \
+		for i in 0 1 2 3 4 5 6; do gzip -dc "$$src/$$i.log.gz" >"$$i.log"; done; \
+		expect 0 "$$good" "$$epoch"; cmp actual "$$src/startup.jsonl"; \
+		expect 1 "$$bad" "$$epoch"; expect 1 "$$good" "1$$epoch"; \
+	done; \
+	expect 2 invalid "$$epoch"; expect 2 periodic "0"; \
+	mv 2.log original; gzip -dc "$$root/stock1/2.log.gz" >2.log; \
+	expect 1 periodic "$$epoch"; cmp actual "$$root/splice-after.jsonl"; mv original 2.log; \
+	mv 1.log saved; id=$$(sed -n 's/^CM5_BOOT 0 //p' 0.log | tr -d '\r'); test "$${#id}" = 36; \
+	sed "s/^CM5_BOOT 1 .*/CM5_BOOT 1 $$id/" saved >1.log; expect 1 periodic "$$epoch"; \
+	sed '/Kernel command line:/d' saved >1.log; expect 1 periodic "$$epoch"; \
+	sed '/Kernel command line:/p' saved >1.log; expect 1 periodic "$$epoch"; \
+	sed '/Kernel command line:/s/nohz=off/nohz=off nohz=on/' saved >1.log; expect 1 periodic "$$epoch"; \
+	sed '/Kernel command line:/s/cm5_epoch=/cm5_epoch=1/' saved >1.log; expect 1 periodic "$$epoch"; \
+	sed '/Unknown kernel command line parameters/s/cm5_epoch=/nohz=off cm5_epoch=/' saved >1.log; expect 1 periodic "$$epoch"; \
+	echo 'PASS: mixed Linux tick profiles, launch epochs, boot IDs and spliced consoles'
+
 .PHONY: test-cm5-startup
 test-host: test-cm5-startup
 test-cm5-startup:
@@ -2356,7 +2395,7 @@ test-cm5-arm: build-cm5-arm $(if $(CM5_ARM_FIELD),build-cm5-dispatch)
 	fi; \
 	printf '%s  %s\n' 94e37ccd7694d894e0d21f3f7c2e964046c77ce1c9208e11aa62fc98eb621696 "$$kernel" | sha256sum -c -; \
 	tmp=$$(mktemp -d /tmp/cm5-arm.XXXXXXXX); jobs=""; selpid=""; b=""; profile=""; \
-	startup_pending=0; startup_report() { (cd "$$dir" && ./check-startup >startup.jsonl); }; \
+	epoch=0; startup_pending=0; startup_report() { (cd "$$dir" && ./check-startup "$(CM5_X86_TICKS)" "$$epoch" >startup.jsonl); }; \
 	trap 'for p in $$jobs; do kill "$$p" 2>/dev/null || :; done; wait; if test "$$startup_pending" = 1; then startup_report || :; fi; rm -rf -- "$$tmp"; if test -n "$$b"; then rm -rf -- "$$b"; fi; if test -n "$$profile"; then rm -f -- "$$profile"; fi' EXIT; \
 	trap 'exit 1' INT TERM; \
 	if test -n "$(CM5_SEL4)"; then \
@@ -2492,6 +2531,7 @@ test-cm5-arm: build-cm5-arm $(if $(CM5_ARM_FIELD),build-cm5-dispatch)
 		sha256sum 6.cpio old.der new.der final.der >>"$$dir/inputs.sha256"; \
 	fi; \
 	epoch=$$(date +%s); : >"$$dir/6.log"; \
+	if test -n "$(CM5_DIRECT_MIXED)"; then printf "%s\n" "$$epoch" >"$$dir/launch.epoch"; fi; \
 	if test -n "$(strip $(CM5_QEMU_CPUS))"; then \
 		slot=0; for mask in $(CM5_QEMU_CPUS); do \
 			taskset -c "$$mask" true; echo "$$mask" >"$$tmp/cpus-$$slot"; slot=$$((slot+1)); \
@@ -2542,7 +2582,7 @@ test-cm5-arm: build-cm5-arm $(if $(CM5_ARM_FIELD),build-cm5-dispatch)
 		if test $$i != 6; then set -- -netdev stream,id=w,server=off,addr.type=unix,addr.path=$$tmp/n$$i \
 			-device $$card,netdev=w,mac=52:54:00:22:00:0$$((i+1)); fi; \
 		detail=quiet; if test -n "$(CM5_DIRECT_MIXED)" && test "$$console" = ttyS0; then \
-			detail="earlycon=uart8250,io,0x3f8,115200n8 loglevel=7"; \
+			detail="earlycon=uart8250,io,0x3f8,115200n8 loglevel=7$(if $(filter periodic,$(CM5_X86_TICKS)), nohz=off)"; \
 		fi; \
 		timeout -k 5 $(if $(CM5_SIX),210,120) $$pin $$emu -machine $$machine -cpu $$cpu -accel tcg \
 			-smp 4 -m $(if $(CM5_ARM_FIELD),1024M,512M) -nodefaults -display none -serial stdio -no-reboot -kernel "$$k" -initrd "$$i.cpio" \
