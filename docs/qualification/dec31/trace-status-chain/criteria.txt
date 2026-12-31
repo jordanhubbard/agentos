@@ -1,0 +1,11 @@
+#492. Sustain adjacent authorized STATUS in a register reply/receive loop
+using fresh badge, slot, baud, counts and flags on every call. Preserve
+eight words, generic fallback and IRQ dispatch. No requester change,
+caching, schedule change or dropped calls. Three paired Arm boots per
+image, trial stock stock trial trial stock, then trial RX pressure,
+deliberate fast-path baud corruption and stock restoration. Keep all
+launches. Require full paired protocol, pressure, authority, loss and
+recovery, one second through drain, matching RX counters, exact rejection
+of corruption and restored stock hashes. Require all three trial boots
+below 5% median rate loss and 10% p99 growth in direct, batch and combined
+before any fresh 30-boot campaign. No promotion from this screen.

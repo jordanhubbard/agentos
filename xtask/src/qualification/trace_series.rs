@@ -505,6 +505,7 @@ fn long_pairs(key: &TimingKey) -> Result<Value> {
 // Failure diagnostics are untrusted. Only report the specific deadline
 // when the captured producer line and the launcher's verdict agree.
 fn failure_serial<'a>(log: &'a str, failure: &str) -> Option<&'a str> {
+    reject_placement(log).ok()?;
     let (serial, verdict) = boot_sections(log).ok()?;
     if verdict != format!("FAIL [board=qemu_virt_aarch64]: {failure}")
         || !serial

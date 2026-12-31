@@ -1044,6 +1044,11 @@ qualification-trace-dual-period-screen: export DUAL_PERIOD_SCREEN := 1
 qualification-trace-dual-period-replay qualification-trace-dual-period-screen: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec31/trace-dual-period
 qualification-trace-dual-period-replay qualification-trace-dual-period-screen: BATCH_REPLAY := budget::residency::admission::release::dual_period
 
+.PHONY: qualification-trace-status-chain-replay qualification-trace-status-chain-screen
+qualification-trace-status-chain-screen: export STATUS_CHAIN_SCREEN := 1
+qualification-trace-status-chain-replay qualification-trace-status-chain-screen: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec31/trace-status-chain
+qualification-trace-status-chain-replay qualification-trace-status-chain-screen: BATCH_REPLAY := budget::residency::admission::release::status_chain
+
 .PHONY: qualification-trace-repeat-status-replay qualification-trace-repeat-status-screen
 qualification-trace-repeat-status-screen: export REPEAT_STATUS_SCREEN := 1
 qualification-trace-repeat-status-replay qualification-trace-repeat-status-screen: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec30/trace-repeat-status
@@ -1346,6 +1351,7 @@ qualification-trace-host-placement-replay qualification-trace-host-placement-scr
 qualification-trace-dual-period-replay qualification-trace-dual-period-screen \
 qualification-trace-deep-sporadic-replay qualification-trace-deep-sporadic-screen \
 qualification-trace-endpoint-replay qualification-trace-endpoint-sender qualification-trace-endpoint-server qualification-trace-endpoint-phases \
+qualification-trace-status-chain-replay qualification-trace-status-chain-screen \
 qualification-trace-repeat-status-replay qualification-trace-repeat-status-screen \
 qualification-trace-ready-drain-replay \
 qualification-trace-ready-spans-replay \
