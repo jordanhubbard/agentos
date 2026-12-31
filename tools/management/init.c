@@ -94,7 +94,11 @@ static void collect(void)
         for (;;) {
             ssize_t n = read(input, data, sizeof data);
             if (n < 0 && errno == EINTR) continue;
-            if (n <= 0) break;
+            // A host disconnect returns EOF on a still-present virtio port.
+            // Closing the guest end can discard buffers from a fast reconnect.
+            // Back off while disconnected and reopen only on a read error.
+            if (n == 0) { usleep(50000); continue; }
+            if (n < 0) break;
             for (size_t offset = 0; offset < (size_t)n;) {
                 if (used == SEGMENT) {
                     if (start > UINT64_MAX - SEGMENT) errx(1, "capture overflow");

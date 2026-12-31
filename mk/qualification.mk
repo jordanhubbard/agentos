@@ -485,6 +485,10 @@ qualification-efi-body:
 .PHONY: management-image qualification-management
 management-image:
 	$(MAKE) -C tools/management image
+.PHONY: qualification-compact-preflight
+qualification-compact-preflight:
+	timeout -k 10 300 cargo test --locked --offline -p xtask --test compact_media -- --include-ignored --nocapture
+
 qualification-management:
 	timeout -k 10 650 cargo test --offline -p xtask --test management -- --ignored --nocapture
 .PHONY: management-run management-read management-watch management-audit

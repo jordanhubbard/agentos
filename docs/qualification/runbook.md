@@ -2379,6 +2379,8 @@ deployment and cluster membership remain separate gates.
 
 ### HP and Pi admission media
 
+For the frozen compact diagnostic kit, run the [read-only input preflight](dec31/compact-media/) before QEMU rehearsal. Keep the automatic EFI writer off physical machines.
+
 For the [v0.9.0 diagnostic payloads](dec26/boot-media/), use the
 host tooling containing the Pi SDK selection and PC99 provisioning
 updates from issues #533 and #534. The original tag predates these
