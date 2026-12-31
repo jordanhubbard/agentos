@@ -2496,6 +2496,12 @@ Follow the [management build and operator procedure](dec21/management/README.md)
 The SSH session lands in a private Linux VM with root privileges. Open
 the corresponding diagnostic link before target boot. Terminate the
 management VM and rotate credentials at the transition to runtime.
+
+Within a runtime role, follow the [target restart procedure](dec31/managed-reboot/).
+Stop control traffic and preserve the management cursor. Confirm the
+old instance is fenced before accepting a new boot. Never retransmit an
+unconfirmed command or infer target continuity from the SSH connection.
+
 Use [management-watch](dec27/management-watch/) for bounded SSH
 monitoring. Use a new archive and cursor for each manager boot.
 Use a private directory on the Linux management host with procfs mounted.

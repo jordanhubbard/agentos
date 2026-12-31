@@ -5,6 +5,8 @@
 mod inputs;
 #[path = "management/installed_arm.rs"]
 mod installed_arm;
+#[path = "management/reboot.rs"]
+mod reboot;
 #[path = "management/uart.rs"]
 mod uart;
 use anyhow::{ensure, Result};
@@ -67,11 +69,9 @@ impl Client {
         }
         self.noninteractive(key, script, &[])
     }
-    fn noninteractive(&self, key: &Path, script: &str, options: &[&str]) -> Result<Output> {
-        let child = Command::new("timeout")
+    fn pinned(&self, command: &mut Command, key: &Path, options: &[&str]) {
+        command
             .args([
-                "8",
-                "ssh",
                 "-T",
                 "-F",
                 "/dev/null",
@@ -96,7 +96,13 @@ impl Client {
             .args(options)
             .arg("-p")
             .arg(self.port.to_string())
-            .arg("root@127.0.0.1")
+            .arg("root@127.0.0.1");
+    }
+    fn noninteractive(&self, key: &Path, script: &str, options: &[&str]) -> Result<Output> {
+        let mut command = Command::new("timeout");
+        command.args(["8", "ssh"]);
+        self.pinned(&mut command, key, options);
+        let child = command
             .arg(script)
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
@@ -193,6 +199,12 @@ fn exercise_arm(client: &Client, out: &Path) -> Result<()> {
             );
         }
         let progress = v["counters"][0].as_u64().unwrap();
+        if request == "1 status" {
+            ensure!(
+                v["counters"] == json!([0, 0, 0, 0]),
+                "nonzero initial counters"
+            );
+        }
         if request == "4 status" {
             previous = progress;
             // Observe a fixed amount of work time independent of SSH handshake latency.
@@ -663,6 +675,17 @@ fn run_stage(
         capture == json!({"rotations":0,"target_start":0,"discarded_bytes":0}),
         "unexpected rotation in short {stage} session"
     );
+    if !installer {
+        reboot::exercise(
+            &client,
+            &mut cmd,
+            &mut target,
+            &out.join(format!("{stage}-restart")),
+            arm,
+            archive.path(),
+            &initial,
+        )?;
+    }
     client.command("rm /root/.ssh/authorized_keys")?;
     client.deny(&client.key, "Permission denied")?;
     if installer {

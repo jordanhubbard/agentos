@@ -1,0 +1,302 @@
+// SPDX-License-Identifier: BSD-2-Clause
+//! A target reboot must not require re-enrolling the management VM.
+use super::*;
+use std::io::{BufRead, BufReader};
+use std::os::fd::OwnedFd;
+use std::os::unix::net::UnixStream;
+use std::os::unix::process::ExitStatusExt;
+
+// One direct OpenSSH child, one remote shell, no reconnection. Never
+// interpolate target output into the privileged command stream.
+struct Shell {
+    process: Vm,
+    remote_pid: Option<u32>,
+    channel: BufReader<UnixStream>,
+}
+
+impl Shell {
+    fn open(client: &Client, out: &Path) -> Result<Self> {
+        let (local, remote) = UnixStream::pair()?;
+        local.set_read_timeout(Some(Duration::from_secs(8)))?;
+        local.set_write_timeout(Some(Duration::from_secs(8)))?;
+        let mut cmd = Command::new("ssh");
+        client.pinned(&mut cmd, &client.key, &[]);
+        let process = Vm(cmd
+            .arg("exec sh -s")
+            .stdin(OwnedFd::from(remote.try_clone()?))
+            .stdout(OwnedFd::from(remote))
+            .stderr(File::create_new(out.join("shell.log"))?)
+            .spawn()?);
+        Ok(Self {
+            process,
+            remote_pid: None,
+            channel: BufReader::new(local),
+        })
+    }
+    fn check(&mut self, phase: &'static str, boot: &str, role: &str) -> Result<()> {
+        ensure!(self.process.0.try_wait()?.is_none(), "SSH session exited");
+        writeln!(
+            self.channel.get_mut(),
+            "echo {phase}; id -u; cat /etc/stage; cat /proc/sys/kernel/random/boot_id; echo $$"
+        )?;
+        for expected in [phase, "0", role, boot] {
+            let mut line = String::new();
+            self.channel.read_line(&mut line)?;
+            ensure!(
+                line == format!("{expected}\n"),
+                "unexpected SSH response {phase} {line:?}"
+            );
+        }
+        let mut pid = String::new();
+        self.channel.read_line(&mut pid)?;
+        let pid = pid.trim().parse::<u32>()?;
+        ensure!(
+            pid > 1 && *self.remote_pid.get_or_insert(pid) == pid,
+            "remote shell changed"
+        );
+        Ok(())
+    }
+}
+
+// A marker from boot one is never evidence of boot two.
+fn suffix<'a>(all: &'a [u8], prefix: &[u8]) -> Result<&'a [u8]> {
+    let fresh = all
+        .strip_prefix(prefix)
+        .ok_or_else(|| anyhow::anyhow!("lost console prefix"))?;
+    Ok(fresh)
+}
+
+#[test]
+fn restart_boundary() -> Result<()> {
+    let old = b"ready\n";
+    assert_eq!(suffix(old, old)?, b"");
+    assert_eq!(suffix(b"ready\nnew", old)?, b"new");
+    assert!(suffix(b"stale\nnew", old).is_err());
+    assert!(suffix(b"ready", old).is_err());
+    Ok(())
+}
+
+pub(super) fn exercise(
+    client: &Client,
+    cmd: &mut Command,
+    target: &mut Vm,
+    out: &Path,
+    arm: bool,
+    archive: &Path,
+    initial: &[u8],
+) -> Result<()> {
+    fs::create_dir(out)?;
+    let mut events = File::create_new(out.join("events.jsonl"))?;
+    let boot = management_boot(client)?;
+    let mut shell = Shell::open(client, out)?;
+    let role = if arm { "arm-runtime" } else { "runtime" };
+    shell.check("before", &boot, role)?;
+    let prior = target.0.id();
+    let t = Instant::now();
+    target.0.kill()?;
+    ensure!(
+        target.0.wait()?.signal() == Some(libc::SIGKILL),
+        "target was not killed"
+    );
+    let reaped = t.elapsed().as_micros();
+    shell.check("absent", &boot, role)?;
+    let absent = t.elapsed().as_micros();
+    let snapshot = capture_status(client)?;
+    ensure!(snapshot == json!({"rotations":0,"target_start":0,"discarded_bytes":0}));
+    ensure!(
+        console_snapshot(client, &snapshot)? == initial,
+        "unexpected console during outage"
+    );
+    use std::os::unix::fs::DirBuilderExt;
+    let frames = out.join("frames");
+    fs::DirBuilder::new().mode(0o700).create(&frames)?;
+    fs::copy(archive.join("first"), frames.join("000"))?;
+    fs::copy(archive.join("second"), frames.join("001"))?;
+    let gap = frames.join("002");
+    ensure!(
+        archive_read(client, Some(&frames.join("001")), &gap)?.is_empty(),
+        "unexpected bytes in outage"
+    );
+    writeln!(
+        events,
+        "{}",
+        json!({"prior_pid":prior,"reaped_us":reaped,"absent_shell_us":absent,"ssh_pid":shell.process.0.id(),"remote_shell_pid":shell.remote_pid,"boot_id":boot,"prefix":initial.len()})
+    )?;
+    let launched = t.elapsed().as_micros();
+    *target = vm(cmd, &out.join("target.qemu"))?;
+    let marker = if arm {
+        "AOS node management UART ready"
+    } else {
+        "[rt] parking on fault_ep"
+    };
+    let deadline = Instant::now() + Duration::from_secs(90);
+    loop {
+        ensure!(
+            Instant::now() < deadline && target.0.try_wait()?.is_none(),
+            "no new target boot"
+        );
+        let all = console_snapshot(client, &snapshot)?;
+        fs::write(out.join("console"), &all)?;
+        let fresh = suffix(&all, initial)?;
+        if fresh.windows(marker.len()).any(|w| w == marker.as_bytes()) {
+            let fresh = std::str::from_utf8(fresh)?;
+            if arm {
+                ensure!(
+                    fresh.contains("AOS payload matched")
+                        && fresh.contains("AOS node admission ready")
+                        && !fresh.contains("AOS node resumed="),
+                    "unexpected admission at restart"
+                );
+            } else {
+                ensure!(
+                    fresh.contains("[rt] root_task_main:")
+                        && fresh.contains("[rt] display marker written")
+                        && fresh.contains("PC99 survivor calls=32 page intact"),
+                    "missing PC99 lifecycle"
+                );
+            }
+            break;
+        }
+        sleep(Duration::from_millis(250));
+    }
+    let observed = t.elapsed().as_micros();
+    shell.check("after", &boot, role)?;
+    if arm {
+        // The old session ended at sequence 13. A fresh boot must reject
+        // its continuation before any new lifecycle command is sent.
+        let stale = client.ssh(&client.key, "aos-node 14 status")?;
+        fs::write(out.join("stale.json"), &stale.stdout)?;
+        ensure!(
+            stale.status.code() == Some(3)
+                && serde_json::from_slice::<serde_json::Value>(&stale.stdout)?
+                    == json!({"seq":14,"result":129,"active":0,"epoch":0,"retired":0,"counters":[0,0,0,0]}),
+            "prior sequence continued across restart"
+        );
+        exercise_arm(client, out)?;
+    }
+    let all = console_snapshot(client, &snapshot)?;
+    let fresh = suffix(&all, initial)?;
+    fs::write(out.join("console"), &all)?;
+    let fresh = std::str::from_utf8(fresh)?;
+    ensure!(fresh.matches(marker).count() == 1 && !fresh.contains("FAILED"));
+    if arm {
+        for event in [
+            "AOS node resumed=1",
+            "AOS node eviction complete",
+            "AOS node resumed=2",
+            "AOS node cross-write fault retired=2",
+        ] {
+            ensure!(
+                fresh.matches(event).count() == 1,
+                "missing or duplicate {event}"
+            );
+        }
+    }
+    let second = archive_read(client, Some(&gap), &frames.join("003"))?;
+    ensure!(
+        second == fresh.as_bytes(),
+        "archive disagrees with restart snapshot"
+    );
+    // Independently bind the four raw records before offline cursor audit.
+    use sha2::{Digest, Sha256};
+    let mut digest = Sha256::new_with_prefix(b"agentos-watch-v1\0");
+    digest.update(0u64.to_be_bytes());
+    for index in 0..4 {
+        let bytes = fs::read(frames.join(format!("{index:03}")))?;
+        digest.update((bytes.len() as u64).to_be_bytes());
+        digest.update(bytes);
+    }
+    let pin = format!("{:x}", digest.finalize());
+    let report = audit_watch(&frames, None, 4, &pin, true)?;
+    ensure!(
+        report["start"] == 0
+            && report["next"] == all.len()
+            && report["captured"] == all.len()
+            && report["skipped"] == 0
+            && report["boot_id"] == boot
+    );
+    fs::write(out.join("audit.json"), serde_json::to_vec_pretty(&report)?)?;
+    ensure!(management_boot(client)? == boot && target.0.try_wait()?.is_none());
+    shell.check("verified", &boot, role)?;
+    writeln!(
+        events,
+        "{}",
+        json!({"pid":target.0.id(),"spawn_start_us":launched,"ready_observed_us":observed,"ssh_pid":shell.process.0.id(),"remote_shell_pid":shell.remote_pid,"boot_id":boot,"suffix":second.len(),"skipped":0})
+    )?;
+    println!(
+        "restart {role} held SSH intact, {}+{} bytes, observed at {observed} us",
+        initial.len(),
+        second.len()
+    );
+    Ok(())
+}
+
+// Replay checks recorded console continuity only. An offline archive
+// cannot establish that an SSH session or the recorded processes lived.
+#[test]
+fn replay() -> Result<()> {
+    use std::io::Read;
+    use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+    let evidence =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/dec31/managed-reboot");
+    for profile in ["pc99", "arm", "installed"] {
+        let case = evidence.join(profile);
+        let expected: serde_json::Value =
+            serde_json::from_slice(&fs::read(case.join("audit.json"))?)?;
+        let pin = expected["archive_sha256"].as_str().unwrap();
+        let events = fs::read_to_string(case.join("events.jsonl"))?
+            .lines()
+            .map(serde_json::from_str::<serde_json::Value>)
+            .collect::<Result<Vec<_>, _>>()?;
+        ensure!(events.len() == 2);
+        let [before, after] = [&events[0], &events[1]];
+        ensure!(
+            before["boot_id"] == expected["boot_id"] && after["boot_id"] == expected["boot_id"]
+        );
+        for field in ["ssh_pid", "remote_shell_pid"] {
+            ensure!(before[field].as_u64().is_some_and(|p| p > 1) && before[field] == after[field]);
+        }
+        let times = [
+            before["reaped_us"].as_u64().unwrap(),
+            before["absent_shell_us"].as_u64().unwrap(),
+            after["spawn_start_us"].as_u64().unwrap(),
+            after["ready_observed_us"].as_u64().unwrap(),
+        ];
+        ensure!(times.windows(2).all(|t| t[0] <= t[1]));
+        let tmp = tempfile::tempdir()?;
+        let frames = tmp.path();
+        fs::set_permissions(frames, fs::Permissions::from_mode(0o700))?;
+        for index in 0..4 {
+            let name = format!("{index:03}");
+            let raw = fs::read(case.join(format!("{name}.gz")))?;
+            let mut stream = flate2::bufread::GzDecoder::new(raw.as_slice());
+            let mut frame = Vec::new();
+            (&mut stream).take(3 << 20).read_to_end(&mut frame)?;
+            ensure!(stream.get_ref().is_empty() && frame.len() < (3 << 20));
+            let payload = frame.splitn(2, |b| *b == b'\n').nth(1).unwrap();
+            match index {
+                0 => ensure!(!payload.is_empty() && before["prefix"] == payload.len()),
+                3 => ensure!(!payload.is_empty() && after["suffix"] == payload.len()),
+                _ => ensure!(payload.is_empty()),
+            }
+            File::options()
+                .create_new(true)
+                .write(true)
+                .mode(0o600)
+                .open(frames.join(name))?
+                .write_all(&frame)?;
+        }
+        ensure!(audit_watch(frames, None, 4, pin, true)? == expected && expected["skipped"] == 0);
+        let last = frames.join("003");
+        let mut altered = fs::read(&last)?;
+        *altered.last_mut().unwrap() ^= 1;
+        fs::write(&last, altered)?;
+        audit_watch(frames, None, 4, pin, false)?;
+        fs::copy(frames.join("000"), &last)?;
+        audit_watch(frames, None, 4, pin, false)?;
+        println!(
+            "{profile} pinned four-frame audit passed, changed byte and stale first frame refused"
+        );
+    }
+    Ok(())
+}
