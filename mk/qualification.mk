@@ -2135,6 +2135,38 @@ test-cm5-ticks:
 	sed '/Unknown kernel command line parameters/s/cm5_epoch=/nohz=off cm5_epoch=/' saved >1.log; expect 1 periodic "$$epoch"; \
 	echo 'PASS: mixed Linux tick profiles, launch epochs, boot IDs and spliced consoles'
 
+.PHONY: test-cm5-connect
+test-host: test-cm5-connect
+test-cm5-connect:
+	@set -eu; tmp=$$(mktemp -d); trap 'rm -rf -- "$$tmp"' EXIT; \
+	$(CC) -std=c11 -Wall -Wextra -Werror -O2 tools/cm5-pool/test_startup.c -o "$$tmp/check"; \
+	root="$(CURDIR)/docs/qualification/dec31/cm5-connect"; cd "$$tmp"; \
+	expect() { rc=0; /usr/bin/timeout -k 2 5 ./check stock "$$epoch" "$$mode" >actual || rc=$$?; test "$$rc" = "$$1"; }; \
+	for case in before/mixed-loss persistent/mixed-loss cpu/mixed vulkan/mixed-vulkan badfd/mixed \
+		cpu-final/mixed cpu-final/mixed-loss vk-final/mixed-vulkan vk-final/mixed-vulkan-loss recover/mixed-loss after/mixed-loss; do \
+		src="$$root/$$case"; mode=dial; \
+		for i in 0 1 2 3 4 5 6; do gzip -dc "$$src/$$i.log.gz" >"$$i.log"; done; \
+		epoch=$$(cat "$$src/launch.epoch"); \
+		if test "$$case" = before/mixed-loss; then mode=links; fi; \
+		case "$$case" in before/*|persistent/*|cpu/*) expect 1;; *) expect 0;; esac; \
+		cmp actual "$$src/startup.jsonl"; \
+	done; \
+	mv 5.log saved; \
+	sed '/^CM5_LINKS_RESULT 1 /d' saved >5.log; expect 1; \
+	sed '/^CM5_LINKS_DIAL 2 /d' saved >5.log; expect 1; \
+	sed '/^CM5_LINKS_DIAL 1 /p' saved >5.log; expect 1; \
+	sed 's/^CM5_LINKS_DIAL 2 .*/CM5_LINKS_DIAL 2 1/' saved >5.log; expect 1; \
+	sed 's/^CM5_LINKS_DIAL 2 3328/CM5_LINKS_DIAL 2 3324/' saved >5.log; expect 1; \
+	sed 's/^CM5_LINKS_DIAL 2 3328/CM5_LINKS_DIAL 2 3325/' saved >5.log; expect 0; \
+	sed 's/^CM5_LINKS_RESULT 1 .*/CM5_LINKS_RESULT 1 90000 110/' saved >5.log; expect 1; \
+	sed 's/^CM5_LINKS_RESULT 2 /CM5_LINKS_RESULT 02 /' saved >5.log; expect 1; \
+	sed '/^CM5_LINKS_RESULT 1 /s/ 110\r*$$/ 0/' saved >5.log; expect 1; \
+	sed '/^CM5_LINKS_RESULT 2 /s/ 0\r*$$/ 110/' saved >5.log; expect 1; \
+	sed '/^CM5_LINKS_RESULT 2 /s/ 0\r*$$/ 4096/' saved >5.log; expect 1; \
+	sed '/^CM5_LINKS_RESULT 2 /s/ 0\r*$$/ 0 extra/' saved >5.log; expect 1; \
+	cp saved 5.log; expect 0; \
+	echo 'PASS: mixed Linux connection retry, persistent drop and malformed receipts'
+
 .PHONY: test-cm5-links
 test-host: test-cm5-links
 test-cm5-links:
@@ -2494,7 +2526,7 @@ test-cm5-arm: build-cm5-arm $(if $(CM5_ARM_FIELD),build-cm5-dispatch)
 	fi; \
 	printf '%s  %s\n' 94e37ccd7694d894e0d21f3f7c2e964046c77ce1c9208e11aa62fc98eb621696 "$$kernel" | sha256sum -c -; \
 	tmp=$$(mktemp -d /tmp/cm5-arm.XXXXXXXX); jobs=""; selpid=""; b=""; profile=""; \
-	epoch=0; startup_pending=0; startup_report() { (cd "$$dir" && ./check-startup "$(CM5_X86_TICKS)" "$$epoch" links >startup.jsonl); }; \
+	epoch=0; startup_pending=0; startup_report() { (cd "$$dir" && ./check-startup "$(CM5_X86_TICKS)" "$$epoch" dial >startup.jsonl); }; \
 	trap 'for p in $$jobs; do kill "$$p" 2>/dev/null || :; done; wait; if test "$$startup_pending" = 1; then startup_report || :; fi; rm -rf -- "$$tmp"; if test -n "$$b"; then rm -rf -- "$$b"; fi; if test -n "$$profile"; then rm -f -- "$$profile"; fi' EXIT; \
 	trap 'exit 1' INT TERM; \
 	if test -n "$(CM5_SEL4)"; then \

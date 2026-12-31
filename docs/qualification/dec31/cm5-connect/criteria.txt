@@ -1,0 +1,9 @@
+#516. Direct mixed Linux TCG fixture only. Drop incoming packets on the
+first TCP barrier socket for x86 slot 5 and compare old and new launchers
+on the same mixed CPU loss case with single-thread x86 emulation. Require
+old failure and new kernel timeout before retry on a fresh socket, then
+six distinct accepts, releases, acknowledgements, TLS and verified work.
+Record guest monotonic progress and failures. A persistent drop must not
+admit, release or run work. No extension to 90 s alarm or 120 s emulator
+timeout. Keep stock mixed Linux CPU and software Vulkan cases, previous
+archive readers, and host suite. No timing or physical qualification.

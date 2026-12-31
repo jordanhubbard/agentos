@@ -2,6 +2,7 @@
 // Direct mixed Linux QEMU only. Console observations are not identities.
 // Report every slot even when the first one lacks evidence.
 #define _GNU_SOURCE
+#include <errno.h>
 #include <fcntl.h>
 #include <stdbool.h>
 #include <stdio.h>
@@ -74,6 +75,55 @@ static bool command_matches(const char *text, bool periodic,
   return !strcmp(text, epoch);
 }
 
+struct dial {
+  unsigned attempts, timeouts, ms, error;
+  bool pending, success;
+};
+
+static bool number(const char **p, unsigned *out, char end) {
+  const char *s = *p;
+  unsigned n = 0;
+  if (*s < '0' || *s > '9' || (*s == '0' && s[1] != end))
+    return false;
+  while (*s >= '0' && *s <= '9') {
+    n = n * 10 + (*s++ - '0');
+    if (n >= 90000) // All fields fit within the fixture's 90 s horizon.
+      return false;
+  }
+  if (*s != end)
+    return false;
+  *out = n;
+  *p = s + (end != 0);
+  return true;
+}
+
+// Elapsed milliseconds are local to the worker. Never compare clocks
+// between guests. Preserve a pending attempt when the guest stops.
+static bool observe_dial(struct dial *d, const char *line) {
+  const char *prefix = d->pending ? "CM5_LINKS_RESULT " : "CM5_LINKS_DIAL ";
+  if (d->success || strncmp(line, prefix, strlen(prefix)))
+    return false;
+  line += strlen(prefix);
+  unsigned seq, ms, error;
+  if (!number(&line, &seq, ' ') || !number(&line, &ms, d->pending ? ' ' : 0) ||
+      ms < d->ms)
+    return false;
+  if (d->pending) {
+    if (seq != d->attempts || !number(&line, &error, 0) || error > 4095)
+      return false;
+    d->error = error;
+    d->timeouts += error == ETIMEDOUT;
+    d->success = error == 0;
+  } else {
+    if (seq != d->attempts + 1 || (d->attempts && ms - d->ms < 200))
+      return false;
+    d->attempts = seq;
+  }
+  d->pending = !d->pending;
+  d->ms = ms;
+  return true;
+}
+
 // Direct QEMU fixtures only. A bit identifies a zero-based worker slot,
 // independent of Linux interface enumeration and TCP arrival order.
 struct barrier {
@@ -141,12 +191,14 @@ static bool observe_link(struct barrier *b, unsigned slot, const char *line) {
 
 struct launch {
   bool links;
+  bool dial;
   const char *profile, *epoch;
   char ids[7][37];
 };
 static bool inspect(unsigned slot, struct launch *run) {
   const char *profile = run->profile;
   struct barrier barrier = {0};
+  struct dial dial = {0};
   char path[16], boot[32], line[4096];
   snprintf(path, sizeof(path), "%u.log", slot);
   snprintf(boot, sizeof(boot), "CM5_BOOT %u ", slot);
@@ -230,7 +282,9 @@ static bool inspect(unsigned slot, struct launch *run) {
       link_failure = row;
     } else if (run->links && !strncmp(line, "CM5_LINK", 8)) {
       invalid |= !stage[BOOT] || stage[READY] || link_failure ||
-                 !observe_link(&barrier, slot, line);
+                 (run->dial && slot != 6 && barrier.started && !dial.success
+                      ? !observe_dial(&dial, line)
+                      : !observe_link(&barrier, slot, line));
     }
     if (step >= 0) {
       if (stage[step])
@@ -267,6 +321,11 @@ static bool inspect(unsigned slot, struct launch *run) {
            "\"accepted\":%u,\"released\":%u",
            barrier.subnets, (unsigned)barrier.started, (unsigned)barrier.connected,
            (unsigned)barrier.ack, barrier.accepted, barrier.released);
+  if (run->dial && slot != 6)
+    printf(",\"attempts\":%u,\"timeouts\":%u,\"elapsed_ms\":%u,"
+           "\"last_errno\":%u,\"pending\":%u",
+           dial.attempts, dial.timeouts, dial.ms, dial.error,
+           (unsigned)dial.pending);
   for (int i = 0; i < STAGES; ++i)
     printf(",\"%s\":%u", names[i], stage[i]);
   printf(",\"startup\":%s}\n", ok ? "true" : "false");
@@ -277,12 +336,14 @@ int main(int argc, char **argv) {
   // No arguments replay the original cm5-early records.
   struct launch run = {0};
   if (argc != 1) {
-    if ((argc != 3 && (argc != 4 || strcmp(argv[3], "links"))) ||
+    if ((argc != 3 && (argc != 4 || (strcmp(argv[3], "links") &&
+                                     strcmp(argv[3], "dial")))) ||
         (strcmp(argv[1], "stock") && strcmp(argv[1], "periodic")) ||
         *argv[2] < '1' || *argv[2] > '9' ||
         argv[2][strspn(argv[2], "0123456789")])
       return 2;
     run.links = argc == 4;
+    run.dial = run.links && !strcmp(argv[3], "dial");
     run.profile = argv[1];
     run.epoch = argv[2];
   }
