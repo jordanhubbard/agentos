@@ -181,8 +181,8 @@ static void rendezvous(int server, const char *address) {
 }
 #endif
 
-static int execute(const char *exe, const char *address, const char *slot,
-                   const char *shader) {
+static pid_t launch(const char *exe, const char *address, const char *slot,
+                    const char *shader) {
   pid_t p = fork();
   CHECK(p >= 0);
   if (!p) {
@@ -196,6 +196,47 @@ static int execute(const char *exe, const char *address, const char *slot,
     perror("exec");
     _exit(98);
   }
+  return p;
+}
+
+#ifdef CM5_REJOIN
+static void stopped(pid_t p) {
+  int status;
+  CHECK(waitpid(p, &status, WUNTRACED) == p && WIFSTOPPED(status) &&
+        WSTOPSIG(status) == SIGSTOP);
+}
+
+static void exited(pid_t p, int code) {
+  int status;
+  CHECK(waitpid(p, &status, WUNTRACED) == p && WIFEXITED(status) &&
+        WEXITSTATUS(status) == code);
+}
+#endif
+
+static int execute(const char *exe, const char *address, const char *slot,
+                   const char *shader) {
+  pid_t p = launch(exe, address, slot, shader);
+#ifdef CM5_REJOIN
+  if (slot && slot[0] == '1') {
+    // Keep the old process and its retired TLS stream until the new
+    // process has received the first assignment on a fresh connection.
+    stopped(p);
+    CHECK(!unsetenv("CM5_SUPERVISOR_FAULT"));
+    exited(launch("/wrong", address, slot, shader), 2);
+    puts("CM5_REJOIN wrong-binary rejected");
+    pid_t replacement = launch(exe, address, slot, shader);
+    CHECK(p != replacement);
+    stopped(replacement);
+    printf("CM5_REJOIN overlap %d %d\n", p, replacement);
+    CHECK(!kill(p, SIGCONT));
+    exited(p, 0);
+    puts("CM5_REJOIN retired");
+    CHECK(!kill(replacement, SIGCONT));
+    exited(replacement, 0);
+    puts("CM5_REJOIN finished");
+    return 0;
+  }
+#endif
   int status;
   CHECK(waitpid(p, &status, WUNTRACED) == p);
 #ifdef CM5_BOARD_LOSS
