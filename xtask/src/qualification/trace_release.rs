@@ -2903,15 +2903,30 @@ fn elapsed_thresholds_include_exact_boundary_and_keep_modes_separate() {
     );
 }
 
+const STOCK: &str = "dcc9bbde24811781970ea071217900c43b4e16d253f48d025c632f8039f57adf";
+const CHAIN: &str = "9e8206c308e1807e3cd1e0a7d5c154df674ba5e7a92e6608da300646620618a2";
+const BAUD_FAILURE: &str = "[child-spawn-parent] FAIL unexpected idle slot status";
+const BAD_FRAME: &str = "[child-spawn-parent] FAIL noncanonical serial status reply";
+
 #[test]
 #[ignore = "requires make qualification-trace-repeat-status-replay"]
 fn repeat_status() -> Result<()> {
     status_service_screen(
         "repeat STATUS",
         "REPEAT_STATUS_SCREEN",
-        "09dcca2abd91cd2feae9fd0b1cac28811170cb66b9c2b18472750717b50d3185",
+        [
+            ("stock", STOCK),
+            (
+                "trial",
+                "09dcca2abd91cd2feae9fd0b1cac28811170cb66b9c2b18472750717b50d3185",
+            ),
+        ],
         "c3f6da4942c6509d974d6d8ada637b744c63a3af88d36abaa28c81e0785cfd95",
-        "b3fb1f19d8abc5db45c973cf50949c3ee99b9ab78ba7e0a40cd33d36c05a652f",
+        &[(
+            "fault",
+            "b3fb1f19d8abc5db45c973cf50949c3ee99b9ab78ba7e0a40cd33d36c05a652f",
+            BAUD_FAILURE,
+        )],
     )
 }
 
@@ -2921,56 +2936,133 @@ fn status_chain() -> Result<()> {
     status_service_screen(
         "STATUS chain",
         "STATUS_CHAIN_SCREEN",
-        "9e8206c308e1807e3cd1e0a7d5c154df674ba5e7a92e6608da300646620618a2",
+        [("stock", STOCK), ("trial", CHAIN)],
         "f4acddf2ae32b1ee7290a55b867108f8a719fb24be96b9ddf198c1cdddebf718",
-        "07502c62f82f50e89807cec6a7194b8624c6343b06ed9b595e9add73a082c0d1",
+        &[(
+            "fault",
+            "07502c62f82f50e89807cec6a7194b8624c6343b06ed9b595e9add73a082c0d1",
+            BAUD_FAILURE,
+        )],
     )
 }
 
-fn status_service_screen(
+#[test]
+#[ignore = "requires make qualification-trace-status-frame-replay"]
+fn status_frame() -> Result<()> {
+    status_service_screen(
+        "STATUS frame",
+        "STATUS_FRAME_SCREEN",
+        [
+            ("stock", STOCK),
+            ("chain", CHAIN),
+            (
+                "trial",
+                "570cf0291b76526a4f04897a973a90faf9eed5bc301239a388c4f09733ade20a",
+            ),
+        ],
+        "10dab9b1597c7571bd01dab4dede414fc1e26af5a52f12adae2eb8e523ad9abe",
+        &[
+            (
+                "fault",
+                "5fefbcac09d44bdc59d8e785ed9a7bb4cd5ed7aa216fb3a6c3254b11f1d9b8b2",
+                BAUD_FAILURE,
+            ),
+            (
+                "dirty",
+                "21215b3c7c9c9e73fe3f09439fb6571f3ee4916ed6baaafcbb31c815be707d81",
+                BAD_FRAME,
+            ),
+        ],
+    )
+}
+
+#[test]
+#[ignore = "requires make qualification-trace-status-scalar-replay"]
+fn status_scalar() -> Result<()> {
+    status_service_screen(
+        "STATUS scalar",
+        "STATUS_SCALAR_SCREEN",
+        [
+            ("stock", STOCK),
+            (
+                "trial",
+                "95c9014a1918f3e4ab5f5375e8241a656b1e1d8d931274be7c6817eff5834167",
+            ),
+        ],
+        "df780a3e04a7b62198c46899cfe11d6023aace4305d4b4eb784697f190e19c8e",
+        &[
+            (
+                "fault",
+                "562afc647bb8dcf8d1f5ea3330b754d8b0c123d5d93fdd94dd692c7b16c08760",
+                BAUD_FAILURE,
+            ),
+            (
+                "dirty",
+                "f03ba07a6074441535db1938de6ae4641a878df7ecf05a7a138817c5359069d7",
+                BAD_FRAME,
+            ),
+        ],
+    )
+}
+
+fn status_service_screen<const N: usize>(
     description: &str,
     screen: &str,
-    trial: &str,
+    drivers: [(&str, &str); N],
     rx: &str,
-    fault: &str,
+    faults: &[(&str, &str, &str)],
 ) -> Result<()> {
-    use crate::cmd_test::qualification::trace_series::failure_serial;
+    use crate::cmd_test::qualification::trace_series::qualification_failure_serial;
     let root = PathBuf::from(std::env::var("SCHED_WORK")?);
     let paired = root.join("paired");
     let loader = "45f6a3938286ca7ce0ecc119789acaf3aa05ce868faf5a344f5ba15d272f690e";
-    let stock = "dcc9bbde24811781970ea071217900c43b4e16d253f48d025c632f8039f57adf";
     let mut seen = BTreeSet::new();
+    let trial = drivers
+        .iter()
+        .position(|(name, _)| *name == "trial")
+        .context("missing trial")?;
     let passes = screen_captures(
         &root,
-        [
-            ("stock", Some((loader, stock))),
-            ("trial", Some((loader, trial))),
-        ],
+        drivers.map(|(name, image)| (name, Some((loader, image)))),
         &mut seen,
         &mut BTreeSet::new(),
     )?;
     replay_rx(&root, "stock", loader, rx)?;
-    let raw = read_receipt(&paired, "fault", 2)?;
-    ensure!(trace_image::parse(&raw)
-        .context("missing fault identity")?
-        .matches_pilot(loader, fault));
-    const FAIL: &str = "[child-spawn-parent] FAIL unexpected idle slot status";
-    ensure!(failure_serial(&raw, FAIL).is_some());
-    ensure!(failure_serial(
-        &format!("PLACEMENT reverse paused main 1 10 0 0 12\n{raw}"),
-        FAIL
-    )
-    .is_none());
-    ensure!(failure_serial(
-        &raw.replacen(FAIL, "[child-spawn-parent] FAIL other", 1),
-        FAIL
-    )
-    .is_none());
-    ensure!(measurements(&raw, Profile::Paired).is_err());
+    for &(name, image, expected) in faults {
+        let raw = read_receipt(&paired, name, 2)?;
+        ensure!(
+            trace_image::parse(&raw)
+                .context("missing fault identity")?
+                .matches_pilot(loader, image),
+            "wrong image for {name}"
+        );
+        qualification_failure_serial(&raw, expected)
+            .with_context(|| format!("missing exact {name} failure"))?;
+        for marker in [
+            "PLACEMENT reverse paused main 1 10 0 0 12",
+            "[xtask:test] diagnostic icount shift=4",
+            "[xtask:test] timer slack 1",
+            "[xtask:test] paired TCG",
+            "[rt] lab priorities",
+        ] {
+            ensure!(qualification_failure_serial(&format!("{marker}\n{raw}"), expected).is_none());
+        }
+        ensure!(qualification_failure_serial(
+            &raw.replacen(expected, "[child-spawn-parent] FAIL other", 1),
+            expected
+        )
+        .is_none());
+        for &(_, _, other) in faults {
+            if other != expected {
+                ensure!(qualification_failure_serial(&raw, other).is_none());
+            }
+        }
+        ensure!(measurements(&raw, Profile::Paired).is_err());
+    }
     let raw = read_receipt(&paired, "restored", 0)?;
     ensure!(trace_image::parse(&raw)
         .context("missing restored identity")?
-        .matches_pilot(loader, stock));
+        .matches_pilot(loader, STOCK));
     let serial = framed_serial(&raw)?;
     check_pilot_schedule(serial, "stock")?;
     verify_idle_slot(serial, true)?;
@@ -2979,9 +3071,9 @@ fn status_service_screen(
     remember_capture(&mut seen, key, serial)?;
     if std::env::var_os(screen).is_some() {
         ensure!(
-            passes[1] == 3,
+            passes[trial] == 3,
             "{description} passed {} of 3 full cost checks",
-            passes[1]
+            passes[trial]
         );
     }
     Ok(())

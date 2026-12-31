@@ -115,6 +115,31 @@ fn serial_with_host_placement(log: &str) -> Result<&str> {
     checked_serial_body(log)
 }
 
+// Failure evidence can establish that an injected fault was detected.
+// It needs the same clock and launcher exclusions as a successful boot.
+fn check_trace_environment(log: &str) -> Result<()> {
+    ensure!(
+        !log.contains("[xtask:test] timer slack"),
+        "host timer diagnostics cannot qualify trace costs"
+    );
+    ensure!(
+        !log.contains("[rt] lab priorities") && !log.contains("lab-yields"),
+        "priority diagnostics cannot qualify trace costs"
+    );
+    ensure!(
+        !log.contains("[xtask:test] diagnostic icount"),
+        "instruction-clock diagnostics cannot qualify wall-time costs"
+    );
+    ensure!(
+        !log.contains("[xtask:test] lab ")
+            && !log.contains("[xtask:test] paired TCG")
+            && !log.contains("[xtask:test] diagnostic TCG placement")
+            && !log.contains("[xtask:test] diagnostic status instructions"),
+        "launcher experiments cannot qualify trace costs"
+    );
+    Ok(())
+}
+
 fn checked_serial_body(log: &str) -> Result<&str> {
     ensure!(
         !log.contains("lab park-poll") && !PARK_IMAGES.iter().any(|image| log.contains(image)),
@@ -144,25 +169,7 @@ fn checked_serial_body(log: &str) -> Result<&str> {
         "diagnostic serial capture excluded from qualification"
     );
     super::super::trace_slices::check(log, false)?;
-    ensure!(
-        !log.contains("[xtask:test] timer slack"),
-        "host timer diagnostics cannot qualify trace costs"
-    );
-    ensure!(
-        !log.contains("[rt] lab priorities") && !log.contains("lab-yields"),
-        "priority diagnostics cannot qualify trace costs"
-    );
-    ensure!(
-        !log.contains("[xtask:test] diagnostic icount"),
-        "instruction-clock diagnostics cannot qualify wall-time costs"
-    );
-    ensure!(
-        !log.contains("[xtask:test] lab ")
-            && !log.contains("[xtask:test] paired TCG")
-            && !log.contains("[xtask:test] diagnostic TCG placement")
-            && !log.contains("[xtask:test] diagnostic status instructions"),
-        "launcher experiments cannot qualify trace costs"
-    );
+    check_trace_environment(log)?;
     let serial = framed_serial(log)?;
     super::super::check_serial_child_timeout(serial, false)?;
     ensure!(
@@ -504,6 +511,13 @@ fn long_pairs(key: &TimingKey) -> Result<Value> {
 
 // Failure diagnostics are untrusted. Only report the specific deadline
 // when the captured producer line and the launcher's verdict agree.
+// Diagnostic replays still need to classify real deadline failures. Only
+// apply launcher exclusions when accepting a fault as qualification evidence.
+fn qualification_failure_serial<'a>(log: &'a str, failure: &str) -> Option<&'a str> {
+    check_trace_environment(log).ok()?;
+    failure_serial(log, failure)
+}
+
 fn failure_serial<'a>(log: &'a str, failure: &str) -> Option<&'a str> {
     reject_placement(log).ok()?;
     let (serial, verdict) = boot_sections(log).ok()?;
