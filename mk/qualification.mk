@@ -489,8 +489,16 @@ management-image:
 qualification-compact-preflight:
 	timeout -k 10 300 cargo test --locked --offline -p xtask --test compact_media -- --include-ignored --nocapture
 
-qualification-management:
+qualification-management: test-management-uart
 	timeout -k 10 650 cargo test --offline -p xtask --test management -- --ignored --nocapture
+.PHONY: management-uart test-management-uart
+management-uart:
+	@cargo run --locked --offline -q -p xtask --bin agentos-uart
+
+test-management-uart:
+	/usr/bin/timeout -k 5 90 cargo test --locked --offline -p xtask --test management uart::serial_input_guards -- --exact
+
+
 .PHONY: management-run management-read management-watch management-audit
 management-audit:
 	@cargo run --locked --offline -q -p xtask --bin agentos-console -- --audit

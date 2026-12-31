@@ -3,6 +3,8 @@
 #![cfg(target_os = "linux")]
 #[path = "management/inputs.rs"]
 mod inputs;
+#[path = "management/uart.rs"]
+mod uart;
 use anyhow::{ensure, Result};
 use inputs::*;
 use serde_json::json;
@@ -978,7 +980,7 @@ fn watch_finish(mut child: Vm, dir: &Path, expected: &[&[u8]]) -> Result<Vec<ser
 
 // Send opaque diagnostic bytes to the same virtio port used by the
 // installer. Read back without a PTY so CR, NUL and escapes survive.
-fn exercise_capture(client: &Client, image: &Path) -> Result<()> {
+fn exercise_capture(client: &Client, image: &Path, pid: u32) -> Result<()> {
     use std::os::unix::net::UnixStream;
     const SEGMENT: usize = 1 << 20;
     let data: Vec<_> = (0..3 * SEGMENT + 173)
@@ -1236,7 +1238,8 @@ fn exercise_capture(client: &Client, image: &Path) -> Result<()> {
         client.command(restore)?;
     }
     println!("six invalid snapshots refused without output");
-    verify(data.len())
+    verify(data.len())?;
+    uart::exercise(client, image, pid, &gap, data.len())
 }
 
 #[test]
@@ -1331,7 +1334,7 @@ fn management_reenrollment() -> Result<()> {
             capture_status(&client)?;
             client.command("mkdir /run/capture.next")?;
         } else {
-            exercise_capture(&client, &image)?;
+            exercise_capture(&client, &image, admin.0.id())?;
         }
         client.command("rm /root/.ssh/authorized_keys")?;
         client.deny(&client.key, "Permission denied")?;
