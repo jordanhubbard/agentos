@@ -1,0 +1,11 @@
+#492. Private order diagnostic only. Stock and reversed both couple
+direct-first and batch-first. Reverse one loop at a time with no other
+changes to 100 paired generations, pressure, capabilities, priorities,
+2/50 ms reservations or 56 extra refills. One-second deadline includes
+both plain segments or neither according to the actual position.
+batch-1 stock-1 direct-1 invert-1 invert-2 direct-2 stock-2 batch-2 stock-3 batch-3 invert-3 direct-3 restored
+Check schedule, protocol, pinned images, timing uniqueness, mismatched
+markers and restoration. Report first vs second direct IPC medians by
+arm. Does the first position remain slower in every boot under each
+batch order? Report direct, batch and combined cost and deadline with
+all misses. No promotion or baseline change regardless of results.

@@ -77,13 +77,22 @@ const PARK_IMAGES: [&str; 3] = [
 
 const INVERT_IMAGE: &str = "d0f12754f7f095f35844d3f7ff174fe93d632936c4187f776c3fc866c5008d30";
 const INVERT_SUFFIX: &str = " lab reversed order v1";
+const FLIP_BATCH_IMAGE: &str = "7fdf021bb5c9cbd831056aefb47f292f1086b43976911fceef718560a50b7380";
+const FLIP_DIRECT_IMAGE: &str = "307585590b77640d63237051c8a4020bcaf7d48d2d602f9e5419da47f1a80dee";
+const FLIP_BATCH_SUFFIX: &str = " lab batch flip v1";
+const FLIP_DIRECT_SUFFIX: &str = " lab direct flip v1";
 
-fn verified_serial(log: &str) -> Result<&str> {
+fn reject_placement(log: &str) -> Result<()> {
     ensure!(
         !log.lines()
             .any(|line| line.trim_start().starts_with("PLACEMENT ")),
         "host affinity diagnostic excluded from qualification"
     );
+    Ok(())
+}
+
+fn verified_serial(log: &str) -> Result<&str> {
+    reject_placement(log)?;
     serial_with_host_placement(log)
 }
 
@@ -91,7 +100,16 @@ fn verified_serial(log: &str) -> Result<&str> {
 // four host observations to the launcher PID and selected CPU masks.
 fn serial_with_host_placement(log: &str) -> Result<&str> {
     ensure!(
-        !log.contains(INVERT_IMAGE) && !log.contains(INVERT_SUFFIX),
+        ![
+            INVERT_IMAGE,
+            INVERT_SUFFIX,
+            FLIP_BATCH_IMAGE,
+            FLIP_BATCH_SUFFIX,
+            FLIP_DIRECT_IMAGE,
+            FLIP_DIRECT_SUFFIX
+        ]
+        .iter()
+        .any(|s| log.contains(s)),
         "reversed order cannot qualify"
     );
     checked_serial_body(log)
@@ -2205,12 +2223,46 @@ mod tests {
             .collect::<Vec<_>>()
             .join("\n");
         let reverse = |s: &str| {
-            super::super::super::ordered_notification_costs::<true>(s, true, false, false)
+            super::super::super::ordered_notification_costs::<true, true>(s, true, false, false)
         };
         assert_eq!(reverse(&reversed).unwrap().unwrap(), report);
         assert!(reverse(&log).is_err() && parse(&reversed).is_err());
         assert!(reverse(&reversed.replace("peer-drain 3 57", "peer-drain 3 56")).is_err());
         assert!(reverse(&reversed.replace("peer-drain 4 37", "peer-drain 4 36")).is_err());
+        // Crossed orders put both control segments (5 + 25 ticks) or
+        // neither inside the traced window. Test both parity boundaries.
+        for direct in [true, false] {
+            let mut crossed = log.clone();
+            for i in 1..=100 {
+                let old = if i % 2 == 1 { 37 } else { 57 };
+                let delay = if (i % 2 == 0) == direct { 62 } else { 32 };
+                crossed = crossed.replace(
+                    &format!("peer-drain {i} {old}\n"),
+                    &format!("peer-drain {i} {delay}\n"),
+                );
+            }
+            let check = |s: &str| {
+                if direct {
+                    super::super::super::ordered_notification_costs::<true, false>(
+                        s, true, false, false,
+                    )
+                } else {
+                    super::super::super::ordered_notification_costs::<false, true>(
+                        s, true, false, false,
+                    )
+                }
+            };
+            assert_eq!(check(&crossed).unwrap().unwrap()["drain_max"], 62);
+            assert!(parse(&crossed).is_err() && reverse(&crossed).is_err());
+            for (value, short) in [(62, 61), (32, 31)] {
+                assert!(check(&crossed.replacen(
+                    &format!(" {value}\n"),
+                    &format!(" {short}\n"),
+                    1
+                ))
+                .is_err());
+            }
+        }
         let conflicts = [
             " [child-spawn-parent] paired trace publication 99 signals",
             "[child-spawn-parent] paired\ttrace  publication 100 final signals",

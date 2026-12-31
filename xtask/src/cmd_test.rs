@@ -8284,18 +8284,18 @@ fn notification_costs(
     adjacent: bool,
     early: bool,
 ) -> anyhow::Result<Option<serde_json::Value>> {
-    ordered_notification_costs::<false>(log, paired, adjacent, early)
+    ordered_notification_costs::<false, false>(log, paired, adjacent, early)
 }
 
 // Live and ordinary replay always use the original generation order.
-// Only the pinned offline inversion test instantiates REVERSED=true.
-fn ordered_notification_costs<const REVERSED: bool>(
+// Only pinned offline order diagnostics invert either pair.
+fn ordered_notification_costs<const DIRECT_FLIP: bool, const BATCH_FLIP: bool>(
     log: &str,
     paired: bool,
     adjacent: bool,
     early: bool,
 ) -> anyhow::Result<Option<serde_json::Value>> {
-    anyhow::ensure!(!REVERSED || (paired && !adjacent && !early));
+    anyhow::ensure!(!(DIRECT_FLIP || BATCH_FLIP) || (paired && !adjacent && !early));
     let contiguous = ADJACENT_WINDOWS;
     anyhow::ensure!(
         log.lines()
@@ -8370,8 +8370,8 @@ fn ordered_notification_costs<const REVERSED: bool>(
             "out of order paired records or incorrect payload at generation {}",
             i + 1
         );
-        // Only the original interleaved profile includes a plain
-        // transaction segment between publication and consumption.
+        // When traced direct runs first, the plain direct intervenes.
+        // When traced batch runs second, its plain batch intervenes too.
         let intervening = match &windows {
             Some((control, instrumented)) => {
                 anyhow::ensure!(
@@ -8380,8 +8380,20 @@ fn ordered_notification_costs<const REVERSED: bool>(
                 );
                 0
             }
-            None if i % 2 == usize::from(REVERSED) => base[i],
-            None => plain[i],
+            None => {
+                let odd_generation = i % 2 == 0;
+                let peer_gap = if odd_generation != DIRECT_FLIP {
+                    base[i]
+                } else {
+                    0
+                };
+                let batch_gap = if odd_generation == BATCH_FLIP {
+                    plain[i]
+                } else {
+                    0
+                };
+                peer_gap + batch_gap
+            }
         };
         base[i] += plain[i];
         trace[i] += charged[i];

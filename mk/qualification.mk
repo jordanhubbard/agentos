@@ -1011,6 +1011,10 @@ qualification-trace-deep-irq-replay qualification-trace-deep-irq-screen: BATCH_R
 qualification-trace-deep-sporadic-replay qualification-trace-deep-sporadic-screen: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec31/trace-deep-sporadic
 qualification-trace-deep-sporadic-replay qualification-trace-deep-sporadic-screen: BATCH_REPLAY := budget::residency::admission::release::deep_sporadic
 
+.PHONY: qualification-trace-cross-order-replay
+qualification-trace-cross-order-replay: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec31/trace-cross-order
+qualification-trace-cross-order-replay: BATCH_REPLAY := budget::residency::admission::release::invert::cross_order
+
 .PHONY: qualification-trace-invert-replay
 qualification-trace-invert-replay: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec31/trace-invert
 qualification-trace-invert-replay: BATCH_REPLAY := budget::residency::admission::release::invert::replay
@@ -1331,6 +1335,7 @@ qualification-trace-quarter-replay qualification-trace-quarter-screen \
 qualification-trace-retained-burst-replay qualification-trace-retained-burst-screen \
 qualification-trace-request100-replay qualification-trace-request100-screen \
 qualification-trace-request-depth-replay qualification-trace-request-depth-screen \
+qualification-trace-cross-order-replay \
 qualification-trace-invert-replay \
 qualification-trace-oneway-replay qualification-trace-oneway-screen \
 qualification-trace-deep-irq-replay qualification-trace-deep-irq-screen \
