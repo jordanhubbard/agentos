@@ -82,68 +82,119 @@ static uint64_t count(const arm_reply_t *reply, unsigned i)
     return n;
 }
 
-// One local operation holds the control lock across all six exchanges.
-// Never wait on the SSH reader while the worker is running.
-static void progress(int fd)
+enum { REQUEST_LEN = 32 };
+typedef struct {
+    char id[REQUEST_LEN];
+    arm_reply_t replies[6];
+} progress_claim_t;
+_Static_assert(sizeof(progress_claim_t) == REQUEST_LEN + 6 * sizeof(arm_reply_t), "claim layout");
+
+static arm_request_t progress_request(unsigned i)
 {
-    arm_reply_t r[6];
+    arm_request_t request = {.version = PORT_VERSION, .seq = i + 1, .op = STATUS};
+    if (i == 1 || i == 4) {
+        request.op = i == 1 ? START : STOP;
+        request.worker = FIRST;
+        request.epoch = 1;
+    }
+    return request;
+}
+
+static int progress_state(unsigned i, const arm_reply_t *r)
+{
+    unsigned active = i >= 1 && i <= 3 ? FIRST : 0;
+    unsigned done = i >= 4;
+    return r->result == GRANTED && r->active == active &&
+           r->epoch == 1 + done && r->retired == done &&
+           (i || !memcmp(r->counters, (uint8_t[4][8]){{0}}, sizeof r->counters));
+}
+
+static int valid_progress(const arm_reply_t *r)
+{
     for (unsigned i = 0; i < 6; ++i) {
-        arm_request_t request = {.version = PORT_VERSION, .seq = i + 1, .op = STATUS};
-        if (i == 1 || i == 4) {
-            request.op = i == 1 ? START : STOP;
-            request.worker = FIRST;
-            request.epoch = 1;
-        }
-        r[i] = exchange(fd, request);
-        unsigned active = i >= 1 && i <= 3 ? FIRST : 0;
-        unsigned done = i >= 4;
-        if (r[i].result != GRANTED || r[i].active != active ||
-            r[i].epoch != 1 + done || r[i].retired != done ||
-            (!i && memcmp(r[i].counters, (uint8_t[4][8]){{0}}, sizeof r[i].counters)))
+        arm_request_t req = progress_request(i);
+        if (!valid_reply(&req, &r[i]) || !progress_state(i, &r[i])) return 0;
+        if (i && (count(&r[i], 1) || count(&r[i], 3) ||
+                  count(&r[i], 0) < count(&r[i-1], 0) ||
+                  count(&r[i], 2) < count(&r[i-1], 2))) return 0;
+    }
+    return !memcmp(r[4].counters, r[5].counters, sizeof r[4].counters) &&
+           count(&r[3], 0) > count(&r[2], 0) && count(&r[3], 0) >= FLOOD_MIN;
+}
+
+static void report_progress(const char *id, const arm_reply_t *r)
+{
+    printf("{\"request\":\"%s\",\"before\":%" PRIu64 ",\"after\":%" PRIu64
+           ",\"stopped\":[%" PRIu64 ",0,%" PRIu64 ",0],\"seq\":6,\"epoch\":2,\"retired\":1}\n",
+           id, count(&r[2], 0), count(&r[3], 0), count(&r[5], 0), count(&r[5], 2));
+}
+
+// The caller holds the manager control lock. Inspect only past evidence,
+// without opening the control port, consuming a sequence or clearing a fault.
+static int inspect_progress(const char *path, const char *id)
+{
+    int fd = open(path, O_RDONLY | O_NONBLOCK | O_NOFOLLOW);
+    struct stat st;
+    progress_claim_t saved;
+    if (fd < 0 || fstat(fd, &st) || !S_ISREG(st.st_mode) || st.st_size != sizeof saved ||
+        read(fd, &saved, sizeof saved) != sizeof saved || memcmp(saved.id, id, REQUEST_LEN) ||
+        !valid_progress(saved.replies))
+        errx(1, "Arm claim unconfirmed");
+    close(fd);
+    report_progress(id, saved.replies);
+    return fflush(stdout) || ferror(stdout);
+}
+
+// Never wait on the SSH reader while the worker is running.
+static void progress(int fd, int claim, const char *id)
+{
+    progress_claim_t saved;
+    memcpy(saved.id, id, REQUEST_LEN);
+    for (unsigned i = 0; i < 6; ++i) {
+        saved.replies[i] = exchange(fd, progress_request(i));
+        if (!progress_state(i, &saved.replies[i]))
             errx(1, "unexpected progress state, fence target");
         if (i == 2) {
             struct timespec delay = {.tv_nsec = 500000000};
-            // Even an interrupted observation must proceed to STOP.
             (void)nanosleep(&delay, NULL);
         }
     }
-    if (memcmp(r[4].counters, r[5].counters, sizeof r[4].counters))
-        errx(1, "progress continued after stop");
-    for (unsigned i = 1; i < 6; i++)
-        if (count(&r[i], 1) || count(&r[i], 3) ||
-            count(&r[i], 0) < count(&r[i-1], 0) || count(&r[i], 2) < count(&r[i-1], 2))
-            errx(1, "inconsistent progress counters");
-    if (count(&r[3], 0) <= count(&r[2], 0) || count(&r[3], 0) < FLOOD_MIN)
-        errx(1, "insufficient progress");
-    printf("{\"before\":%" PRIu64 ",\"after\":%" PRIu64 ",\"stopped\":[%" PRIu64
-           ",0,%" PRIu64 ",0],\"seq\":6,\"epoch\":2,\"retired\":1}\n",
-           count(&r[2], 0), count(&r[3], 0), count(&r[5], 0), count(&r[5], 2));
+    if (!valid_progress(saved.replies)) errx(1, "invalid progress evidence, fence target");
+    if (write(claim, &saved, sizeof saved) != sizeof saved || close(claim))
+        errx(1, "progress record uncertain");
+    report_progress(id, saved.replies);
 }
 
-static int run_node(int argc, char **argv, const char *guard, const char *port)
+static int run_node(int argc, char **argv, const char *guard, const char *port, const char *claim_path)
 {
     arm_request_t req = {.version = PORT_VERSION};
-    int job = argc == 2 && !strcmp(argv[1], "progress");
-    if (!job) {
+    int job = argc == 3 && !strcmp(argv[1], "progress");
+    int inspect = argc == 3 && !strcmp(argv[1], "inspect");
+    if (job || inspect) {
+        if (strlen(argv[2]) != REQUEST_LEN || strspn(argv[2], "0123456789abcdef") != REQUEST_LEN)
+            errx(2, "invalid Arm request ID");
+    } else {
         if (argc == 3 && !strcmp(argv[2], "status")) {
             req.op = STATUS;
         } else if (argc == 5 && (!strcmp(argv[2], "start") || !strcmp(argv[2], "stop"))) {
             req.op = !strcmp(argv[2], "start") ? START : STOP;
             req.worker = number(argv[3]);
             req.epoch = number(argv[4]);
-        } else errx(2, "aos-node progress | SEQ status | SEQ start|stop WORKER EPOCH");
+        } else errx(2, "aos-node progress|inspect REQUEST | SEQ status | SEQ start|stop WORKER EPOCH");
         req.seq = number(argv[1]);
     }
     alarm(job ? 10 : 4);
-    int lock = open(guard, O_NOFOLLOW | O_NONBLOCK | O_CREAT | O_RDWR, 0600);
-    if (lock < 0 || flock(lock, LOCK_EX | LOCK_NB)) err(1, "operator busy");
+    int lock = open(guard, O_NOFOLLOW | O_NONBLOCK | (inspect ? O_RDONLY : O_CREAT | O_RDWR), 0600);
+    if (inspect && lock < 0) errx(1, "Arm claim unconfirmed");
+    if (lock < 0 || flock(lock, (inspect ? LOCK_SH : LOCK_EX) | LOCK_NB)) err(1, "operator busy");
     struct stat st;
     if (fstat(lock, &st) || !S_ISREG(st.st_mode)) errx(1, "invalid control lock");
     if (st.st_size) errx(1, "previous exchange uncertain, fence target before recovery");
+    if (inspect) return inspect_progress(claim_path, argv[2]);
+    int claim = -1;
     if (job) {
-        int claim = open("/run/progress.claim", O_CREAT | O_EXCL | O_WRONLY, 0600);
+        claim = open(claim_path, O_CREAT | O_EXCL | O_WRONLY, 0600);
         if (claim < 0) err(1, "progress admission unavailable");
-        close(claim);
     }
     int fd = open(port, O_RDWR);
     if (fd < 0) err(1, "control");
@@ -151,7 +202,7 @@ static int run_node(int argc, char **argv, const char *guard, const char *port)
     // Alarm, kill, short I/O and failed validation leave the marker set.
     if (ftruncate(lock, 1)) err(1, "arm control lock");
     if (job) {
-        progress(fd);
+        progress(fd, claim, argv[2]);
         if (fflush(stdout) || ferror(stdout)) err(1, "progress output uncertain");
         if (ftruncate(lock, 0)) err(1, "clear control lock");
         return 0;
@@ -170,5 +221,5 @@ static int run_node(int argc, char **argv, const char *guard, const char *port)
 
 int main(int argc, char **argv)
 {
-    return run_node(argc, argv, "/run/node.lock", "/dev/aos-control");
+    return run_node(argc, argv, "/run/node.lock", "/dev/aos-control", "/run/progress.claim");
 }

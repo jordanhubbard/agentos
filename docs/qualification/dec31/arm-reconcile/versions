@@ -1,0 +1,14 @@
+Fri Jan  1 00:38:12 UTC 2027
+Linux 7.0.0-56-generic x86_64
+clang version 23.0.0git (https://github.com/llvm/llvm-project.git f6e4e71fcdbff98cb060f87695c75f00b43bf918)
+cc (Ubuntu 15.2.0-16ubuntu1) 15.2.0
+rustc 1.98.0 (88d9e12ae 2026-08-18)
+OpenSSH_10.2p1 Ubuntu-2ubuntu3.8, OpenSSL 3.5.5 27 Jan 2026
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+ ec86afdcd662b5976d11d4994acf1b11a2979882 vendor/microkit (ec86afd)
+ e60776acc31097ca063806c257f07a3ec05eacf8 vendor/sel4 (e60776a)
+b03f559d7c9f21d2bf5fb1bc6e84da1e98345abe49f062a80d81255e73f280f8  /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/release09/current-efi/deps/gnu-efi_4.0.0.orig.tar.gz
+f913bd9c704ac8a5fc7f06603d8edc5f93714e9ebadade2a846c4cb0beb410a3  /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/release09/current-efi/dep/boot/vmlinuz-7.0.0-48-generic
+37d7313c184fbb7ac673c4223cc3b1c00ab8ac74bf63f19f3e854b1144ba0a27  /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/release09/paired-software/_build/evidence/pc99-admit-gpkNrN/agentos-pc99.raw
+831944365d3cb6050afa56a0200eac77ef84acdb17e82b702ffa704263552ede  /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/release09/paired-software/_build/evidence/rehearse-mzOPvS/install.img

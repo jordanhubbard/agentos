@@ -2512,6 +2512,17 @@ The progress claim is local to one manager boot. Never clear it to
 recover capacity. Fence the target, preserve receipts, reconcile state
 and enroll a new manager for a fresh target boot.
 
+For a missing SSH receipt on the updated diagnostic managers, preserve
+the original MGMT_POOL and the MGMT_MANAGER and MGMT_REQUEST printed on
+stderr before submission. Fence against additional work. Set those exact
+values and run [`make management-reconcile-arm`](dec31/arm-reconcile/)
+or [`make management-reconcile-pc`](dec31/pc-reconcile/) for the original
+job. These operations inspect historical evidence without dispatch.
+An unavailable manager, uncertain channel, missing receipt or validation
+failure leaves the outcome unresolved. Success cannot establish current
+liveness or grant permission to reuse a worker. Keep the control lock
+and claim intact and never guess a new command sequence.
+
 Within a runtime role, follow the [target restart procedure](dec31/managed-reboot/).
 Stop control traffic and preserve the management cursor. Confirm the
 old instance is fenced before accepting a new boot. Never retransmit an

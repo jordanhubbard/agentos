@@ -4688,6 +4688,10 @@ qualification-pc99-admit:
 qualification-management-pc-reconcile: test-management-pc test-management-node test-management-place
 	PC_PAIR_RESULT="$${MGMT_RESULT:?set MGMT_RESULT}" timeout -k 10 650 cargo test --locked --offline -p xtask --test management -- --ignored --exact installed_pc::discarded --nocapture
 
+.PHONY: management-reconcile-arm
+management-reconcile-arm:
+	cargo run --locked --offline -q -p xtask --bin agentos-place -- arm-reconcile
+
 .PHONY: management-reconcile-pc
 management-reconcile-pc:
 	cargo run --locked --offline -q -p xtask --bin agentos-place -- pc99-reconcile

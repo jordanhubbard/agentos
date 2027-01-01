@@ -14,7 +14,7 @@ static void invoke(int expected, const char *output)
     if (!child) {
         assert(freopen(output, "w", stdout));
         char *args[] = {"aos-node", "1", "status", NULL};
-        exit(run_node(3, args, "lock", "wire"));
+        exit(run_node(3, args, "lock", "wire", "claim"));
     }
     int status;
     assert(waitpid(child, &status, 0) == child);
@@ -70,8 +70,71 @@ static int accepts(arm_request_t q, arm_reply_t r)
 
 // Wire-level component test. The paired QEMU test supplies real responses.
 enum scenario { CLEAN, STALE, FLAT, REGRESS, FOREIGN, UNSTABLE, SHORT };
+#define JOB_ID "fedcba9876543210fedcba9876543210"
+static void inspect_case(char *id, int expected, const char *receipt)
+{
+    int output[2];
+    assert(!pipe(output) && !fflush(stdout));
+    pid_t pid = fork();
+    assert(pid >= 0);
+    if (!pid) {
+        close(output[0]);
+        assert(dup2(output[1], STDOUT_FILENO) == STDOUT_FILENO);
+        close(output[1]);
+        char *args[] = {"aos-node", "inspect", id, NULL};
+        exit(run_node(3, args, "guard", "absent-port", "claim"));
+    }
+    close(output[1]);
+    int status;
+    assert(waitpid(pid, &status, 0) == pid && WIFEXITED(status) && WEXITSTATUS(status) == expected);
+    char data[256];
+    ssize_t size = read(output[0], data, sizeof data);
+    assert(size == (ssize_t)strlen(receipt) && !memcmp(data, receipt, size));
+    close(output[0]);
+}
+
+static void inspect_cases(int fd, const char *receipt)
+{
+    progress_claim_t saved;
+    assert(pread(fd, &saved, sizeof saved, 0) == sizeof saved && valid_progress(saved.replies));
+    inspect_case(JOB_ID, 1, "");
+    int guard = open("guard", O_CREAT | O_EXCL | O_RDWR, 0600);
+    assert(guard >= 0);
+    inspect_case(JOB_ID, 0, receipt);
+    inspect_case(JOB_ID, 0, receipt);
+    inspect_case("eedcba9876543210fedcba9876543210", 1, "");
+    inspect_case("bad", 2, "");
+    assert(!flock(guard, LOCK_EX));
+    inspect_case(JOB_ID, 1, "");
+    assert(!flock(guard, LOCK_UN) && !ftruncate(guard, 1));
+    inspect_case(JOB_ID, 1, "");
+    assert(lseek(guard, 0, SEEK_END) == 1 && !ftruncate(guard, 0));
+    for (unsigned i = 0; i < 6; ++i) {
+        progress_claim_t bad = saved;
+        bad.replies[i].check ^= 1;
+        assert(!valid_progress(bad.replies));
+        bad.replies[i].active ^= 1;
+        assert(!checksum(&bad.replies[i], sizeof(arm_reply_t)));
+        assert(!valid_progress(bad.replies));
+        assert(pwrite(fd, &bad, sizeof bad, 0) == sizeof bad);
+        inspect_case(JOB_ID, 1, "");
+    }
+    assert(pwrite(fd, &saved, sizeof saved, 0) == sizeof saved);
+    assert(!ftruncate(fd, sizeof saved + 1));
+    inspect_case(JOB_ID, 1, "");
+    assert(!ftruncate(fd, sizeof saved - 1));
+    inspect_case(JOB_ID, 1, "");
+    assert(!unlink("claim") && !mkfifo("claim", 0600));
+    inspect_case(JOB_ID, 1, "");
+    close(guard);
+    assert(!unlink("guard"));
+    puts("PASS: read-only Arm recovery, lock, lengths, ID and six altered replies");
+}
+
 static void job_exchange(enum scenario mode)
 {
+    int claim = open("claim", O_CREAT | O_EXCL | O_RDWR, 0600);
+    assert(claim >= 0);
     int wire[2], output[2];
     assert(!socketpair(AF_UNIX, SOCK_SEQPACKET, 0, wire) && !pipe(output));
     assert(!fflush(stdout));
@@ -83,7 +146,7 @@ static void job_exchange(enum scenario mode)
         assert(dup2(output[1], STDOUT_FILENO) == STDOUT_FILENO);
         close(output[1]);
         alarm(5);
-        progress(wire[1]);
+        progress(wire[1], claim, JOB_ID);
         exit(0);
     }
     close(output[1]);
@@ -115,9 +178,12 @@ static void job_exchange(enum scenario mode)
     ssize_t n = read(output[0], receipt, sizeof receipt);
     if (mode == CLEAN) {
         assert(n > 0 && n < (ssize_t)sizeof receipt);
-        assert(!strcmp(receipt, "{\"before\":0,\"after\":4096,\"stopped\":[4096,0,0,0],"
+        assert(!strcmp(receipt, "{\"request\":\"" JOB_ID "\",\"before\":0,\"after\":4096,\"stopped\":[4096,0,0,0],"
                                 "\"seq\":6,\"epoch\":2,\"retired\":1}\n"));
-    } else assert(n == 0);
+        inspect_cases(claim, receipt);
+    } else assert(n == 0 && lseek(claim, 0, SEEK_END) == 0);
+    close(claim);
+    assert(!unlink("claim"));
     close(wire[0]);
     close(output[0]);
 }

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 //! Two freshly installed diagnostic targets with independent SSH managers.
 use super::*;
+use anyhow::Context;
 
 #[test]
 #[ignore = "requires private KVM management VMs, both EFI toolchains and compact media"]
@@ -40,6 +41,7 @@ pub(super) fn placement(
     arm: &Client,
     boot: &str,
     arm_boot: &str,
+    discard: bool,
 ) -> Result<[u64; 4]> {
     let member = |client: &Client, id: &str| json!({"boot":id,"port":client.port,"identity":client.key,"known_hosts":client.pin});
     let x = member(pc, boot);
@@ -47,6 +49,7 @@ pub(super) fn placement(
     let run = |inventory: serde_json::Value| -> Result<Output> {
         Ok(Command::new(env!("CARGO_BIN_EXE_agentos-place"))
             .arg("arm-progress")
+            .env_remove("MGMT_REQUEST")
             .env("MGMT_POOL", inventory.to_string())
             .output()?)
     };
@@ -71,9 +74,56 @@ pub(super) fn placement(
     wrong["known_hosts"] = json!(arm.pin.with_file_name("peer.pin"));
     refuse(json!([x, wrong]), "HOST IDENTIFICATION HAS CHANGED")?;
     let pool = json!([x, a]);
-    let raw = ok(run(pool.clone())?)?;
+    let inspect = |members: &serde_json::Value, manager: &str, id: &str| -> Result<Output> {
+        Ok(Command::new(env!("CARGO_BIN_EXE_agentos-place"))
+            .arg("arm-reconcile")
+            .env("MGMT_POOL", members.to_string())
+            .env("MGMT_MANAGER", manager)
+            .env("MGMT_REQUEST", id)
+            .output()?)
+    };
+    let reject = |reply: Output, why: &str| -> Result<()> {
+        ensure!(
+            reply.status.code() == Some(1)
+                && reply.stdout.is_empty()
+                && String::from_utf8_lossy(&reply.stderr).contains(why),
+            "expected {why}: {reply:?}"
+        );
+        println!("Arm inspection refused: {why}");
+        Ok(())
+    };
+    let id = "139451ae37076e6225743166e90128b5";
+    reject(inspect(&pool, arm_boot, id)?, "Arm claim unconfirmed")?;
+    reject(inspect(&pool, boot, id)?, "wrong manager role")?;
+    let retired_boot = "00000000-0000-0000-0000-000000000000";
+    reject(
+        inspect(&json!([member(arm, retired_boot)]), retired_boot, id)?,
+        "stale manager boot",
+    )?;
+    let raw = if discard {
+        let command = format!(
+            r#"test "$(cat /proc/sys/kernel/random/boot_id)" = '{arm_boot}' && test "$(cat /etc/stage)" = arm-runtime && exec /bin/aos-node progress {id} >/dev/null"#
+        );
+        let lost = arm.ssh(&arm.key, &command)?;
+        ensure!(
+            lost.status.success() && lost.stdout.is_empty(),
+            "discard failed: {lost:?}"
+        );
+        ok(inspect(&pool, arm_boot, id)?)?
+    } else {
+        ok(run(pool.clone())?)?
+    };
     let v: serde_json::Value = serde_json::from_str(&raw)?;
-    ensure!(v["manager"] == arm_boot && v["job"] == "arm-progress" && v["members"] == 2);
+    ensure!(
+        v["manager"] == arm_boot
+            && v["job"]
+                == (if discard {
+                    "arm-reconcile"
+                } else {
+                    "arm-progress"
+                })
+            && v["members"] == 2
+    );
     let r = &v["receipt"];
     let stopped: [u64; 4] = serde_json::from_value(r["stopped"].clone())?;
     let before = r["before"].as_u64().unwrap();
@@ -89,6 +139,25 @@ pub(super) fn placement(
             && stopped[3] == 0
     );
     fs::write(out.join("placement.json"), raw)?;
+    let token = r["request"].as_str().context("missing Arm request ID")?;
+    ensure!(token.len() == 32 && (!discard || token == id));
+    let wrong = if token.starts_with('0') { "1" } else { "0" }.to_owned() + &token[1..];
+    reject(inspect(&pool, arm_boot, &wrong)?, "Arm claim unconfirmed")?;
+    let mut unrelated = pool.clone();
+    unrelated[0]["boot"] = json!(retired_boot);
+    let recovered: serde_json::Value =
+        serde_json::from_str(&ok(inspect(&unrelated, arm_boot, token)?)?)?;
+    ensure!(recovered == json!({"manager":arm_boot,"job":"arm-reconcile","members":2,"receipt":r}));
+    let repeat: serde_json::Value = serde_json::from_str(&ok(inspect(&pool, arm_boot, token)?)?)?;
+    ensure!(repeat == recovered);
+    fs::write(
+        out.join("arm-reconciled.json"),
+        serde_json::to_vec_pretty(&recovered)?,
+    )?;
+    if discard {
+        arm.command(": > /run/progress.claim")?;
+        reject(inspect(&pool, arm_boot, token)?, "Arm claim unconfirmed")?;
+    }
     refuse(pool, "progress admission unavailable")?;
     Ok(stopped)
 }
@@ -138,7 +207,7 @@ fn peers(repo: &Path, out: &Path, dir: &Path, pc: &Client, target: &mut Vm) -> R
                 "{}",
                 json!({"phase":"pc_stopped","console_bytes":first.len(),"elapsed_us":start.elapsed().as_micros()})
             )?;
-            Ok(Some(placement(out, pc, arm, &boot, &arm_boot)?))
+            Ok(Some(placement(out, pc, arm, &boot, &arm_boot, false)?))
         },
     )?;
     // Arm worker control and its full reboot test ran inside run_with_ready.
@@ -292,8 +361,12 @@ fn placement_replay() -> Result<()> {
     let root =
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/dec31/arm-placement");
     let mut seen = std::collections::BTreeSet::new();
-    for run in ["first", "final"] {
-        let dir = root.join(run);
+    for run in ["first", "final", "legacy"] {
+        let dir = if run == "legacy" {
+            root.with_file_name("arm-reconcile").join(run)
+        } else {
+            root.join(run)
+        };
         reboot::replay_profiles(&dir, &["runtime-restart", "arm-runtime-restart"])?;
         let rows = records(&dir.join("overlap.jsonl"))?;
         let pc = records(&dir.join("runtime-restart/events.jsonl"))?;
@@ -303,6 +376,13 @@ fn placement_replay() -> Result<()> {
         let job: serde_json::Value =
             serde_json::from_slice(&fs::read(dir.join("placement.json"))?)?;
         ensure!(seen.insert(arm[0]["boot_id"].as_str().unwrap().to_owned()));
+        let observed = (run == "legacy")
+            .then(|| -> Result<serde_json::Value> {
+                Ok(serde_json::from_slice(&fs::read(
+                    dir.join("arm-reconciled.json"),
+                )?)?)
+            })
+            .transpose()?;
         let check = |job: &serde_json::Value| -> Result<()> {
             ensure!(
                 job["manager"] == arm[0]["boot_id"]
@@ -310,6 +390,19 @@ fn placement_replay() -> Result<()> {
                     && job["members"] == 2
             );
             let r = &job["receipt"];
+            if let Some(recovery) = &observed {
+                let id = r["request"].as_str().context("missing request ID")?;
+                ensure!(
+                    id.len() == 32
+                        && id
+                            .bytes()
+                            .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+                );
+                ensure!(
+                    *recovery
+                        == json!({"job":"arm-reconcile","manager":job["manager"],"members":2,"receipt":r})
+                );
+            }
             let before = serde_json::from_value::<u64>(r["before"].clone())?;
             let after = serde_json::from_value::<u64>(r["after"].clone())?;
             let stopped = serde_json::from_value::<[u64; 4]>(r["stopped"].clone())?;

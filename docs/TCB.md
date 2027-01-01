@@ -2553,6 +2553,16 @@ SSH. It never writes the console. Trust the operator to use a fresh ID
 and protect both files. Loss of the claim or manager leaves dispatch
 uncertain. The ID cannot authorize work or fence another machine.
 
+[Arm reconciliation](qualification/dec31/arm-reconcile/) relies on
+the dedicated manager to protect a volatile, exclusive record of the
+request ID and six control replies. A shared lock permits inspection
+only while the control channel is clean and idle. The helper checks
+reply consistency without a target round trip. Trust the enrolled
+SSH manager, its control link and its files. Root can forge a receipt.
+The protocol checksum detects some accidental changes and provides no
+authentication. The record describes a past job even if the target
+has since restarted.
+
 Root waits after five starts and before client setup. It checks the
 prefix again before survivor setup. Registration failure, bad input
 and timeout stop progress in this diagnostic. Foundation PDs may keep

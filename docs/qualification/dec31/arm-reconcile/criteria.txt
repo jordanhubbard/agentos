@@ -1,0 +1,14 @@
+#468. Use pinned installed PC99 and Arm virt QEMU pairs with two Linux SSH
+managers. Complete ordinary Arm submission and one with the helper output
+discarded at the manager. Match request, manager, retirement and stopped
+counters across repeated reads. Preserve independent sequence 7, PC job,
+operator revocation, restart, disk checks and cleanup. No alternate node.
+Refuse stale boot, wrong role, wrong ID, incomplete claims, bad replies,
+busy or uncertain lock. No implicit clearing, retry or port write on read.
+No cross-boot durability, distributed fencing or physical acceptance.
+
+Follow-up after the ordinary run returned zero bytes for delayed STATUS 14.
+Open an independent reader after timeout while target is stopped. Preserve
+the 4s helper alarm, guard refusal, 400 ms wait and 3s dd limit. Do not
+consume a byte until refusal. Require all 39 bytes to match STATUS 13
+counters and STATUS 14 header/checksum on both installed deployments.
