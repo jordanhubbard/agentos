@@ -1108,12 +1108,13 @@ qualification-trace-dual-period-replay qualification-trace-dual-period-screen: e
 qualification-trace-dual-period-replay qualification-trace-dual-period-screen: BATCH_REPLAY := budget::residency::admission::release::dual_period
 
 # Private QEMU experiments only. Refuse any dirty lab or reused output.
-.PHONY: qualification-trace-prefix-live qualification-trace-pair-words-live qualification-trace-status-frame-live qualification-trace-status-scalar-live
-qualification-trace-prefix-live qualification-trace-pair-words-live qualification-trace-status-frame-live qualification-trace-status-scalar-live:
+.PHONY: qualification-trace-inline-live qualification-trace-prefix-live qualification-trace-pair-words-live qualification-trace-status-frame-live qualification-trace-status-scalar-live
+qualification-trace-inline-live qualification-trace-prefix-live qualification-trace-pair-words-live qualification-trace-status-frame-live qualification-trace-status-scalar-live:
 	@set -eu; umask 077; test -n "$(TRACE_FRAME_LAB)" && test -n "$(SCHED_WORK)" || exit 2; \
 	src="$(CURDIR)/docs/qualification/dec31/trace-status-frame"; \
 	base=$$(cat "$$src/base"); out=$$(realpath -m "$(SCHED_WORK)"); faults="fault dirty"; links=0; \
 	case "$@" in \
+	*-inline-live) src="$(CURDIR)/docs/qualification/dec31/trace-inline"; base=$$(cat "$$src/base"); runs="inline-1 prefix-1 stock-1 prefix-2 stock-2 inline-2 stock-3 inline-3 prefix-3"; faults=; links=1;; \
 	*-prefix-live) src="$(CURDIR)/docs/qualification/dec31/trace-prefix"; base=$$(cat "$$src/base"); runs="prefix-1 group-1 stock-1 group-2 stock-2 prefix-2 stock-3 prefix-3 group-3"; faults=; links=1;; \
 	*-pair-words-live) src="$(CURDIR)/docs/qualification/dec31/trace-pair-words"; base=$$(cat "$$src/base"); runs='trial-1 stock-1 scalar-1 stock-2 scalar-2 trial-2 scalar-3 trial-3 stock-3';; \
 	*-scalar-live) src="$$src/scalar"; runs='trial-1 stock-1 stock-2 trial-2 trial-3 stock-3';; \
@@ -1131,6 +1132,7 @@ qualification-trace-prefix-live qualification-trace-pair-words-live qualificatio
 		fault|dirty) v=$$n; expected=2;; *) v=trial;; esac; \
 		if test -n "$$v"; then \
 			archive="$$src/$$v.patch.gz"; if test "$$v" = group; then archive="$$src/../trace-group/trial.patch.gz"; fi; \
+			if test "$@" = qualification-trace-inline-live; then case "$$n" in prefix-*) archive="$$src/../trace-prefix/trial.patch.gz";; esac; fi; \
 			gzip -dc "$$archive" >"$$out/$$v.patch"; \
 			git apply "$$out/$$v.patch"; applied="$$out/$$v.patch"; \
 		fi; \
@@ -1144,7 +1146,7 @@ qualification-trace-prefix-live qualification-trace-pair-words-live qualificatio
 		fi; \
 		sha256sum _build/qemu_virt_aarch64/agentos.img >"$$f.sha256"; \
 		if test "$$links" = 1; then sha256sum _build/qemu_virt_aarch64/child_spawn_parent.elf _build/qemu_virt_aarch64/log_drain.elf >"$$f.elf"; fi; \
-		if test "$$n" = trial-1 || test "$$n" = prefix-1; then \
+		if test "$$n" = "$${runs%% *}"; then \
 			llvm-objdump -d --disassemble-symbols=serial_pd_main _build/qemu_virt_aarch64/serial_pd.elf >"$$out/service.asm"; \
 			llvm-objdump -d --disassemble-symbols=run_generation _build/qemu_virt_aarch64/child_spawn_parent.elf >"$$out/requester.asm"; \
 			gzip -n "$$out/"*.asm; \
@@ -1470,6 +1472,7 @@ qualification-trace-lanes-replay qualification-trace-lanes-screen \
 qualification-trace-group-replay qualification-trace-group-screen \
 qualification-trace-joined-replay qualification-trace-joined-screen \
 qualification-trace-prefix-replay qualification-trace-prefix-screen \
+qualification-trace-inline-replay qualification-trace-inline-screen \
 qualification-trace-deep-group-replay qualification-trace-deep-group-screen \
 qualification-trace-serial20-replay qualification-trace-serial20-screen \
 qualification-trace-unblock-replay qualification-trace-unblock-screen \
@@ -4883,11 +4886,13 @@ test-cm5-reserve: build-cm5-reserve
 	cargo test --locked --offline -p xtask --test cm5_reserve
 
 .PHONY: test-trace-prefix qualification-trace-prefix-replay qualification-trace-prefix-screen
-test-trace-prefix:
+test-trace-prefix: private PEER_VARIANT := prefix
+test-trace-inline: private PEER_VARIANT := inline
+test-trace-prefix test-trace-inline:
 	@set -eu; dir=$$(mktemp -d); trap 'rm -rf "$$dir"' EXIT; \
-	src=docs/qualification/dec31/trace-prefix; \
+	src=docs/qualification/dec31/trace-$(PEER_VARIANT); \
 	gzip -dc "$$src/trial.patch.gz" >"$$dir/change"; \
-	sed -n '/^+\/\/ SPDX-License-Identifier: BSD-2-Clause/,+35s/^+//p' "$$dir/change" >"$$dir/peer_append.h"; \
+	sed -n '/^+\/\/ SPDX-License-Identifier: BSD-2-Clause/,/^ /s/^+//p' "$$dir/change" >"$$dir/peer_append.h"; \
 	cmp "$$src/peer_append.h" "$$dir/peer_append.h"; \
 	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -UNDEBUG $(PEER_CHECK_FLAGS) \
 		-idirafter kernel/agentos-root-task/include -I platform/include -I "$$dir" tests/platform/test_peer_append.c -o "$$dir/test"; \
@@ -4896,3 +4901,9 @@ qualification-trace-prefix-screen: export PREFIX_SCREEN := 1
 qualification-trace-prefix-replay qualification-trace-prefix-screen: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec31/trace-prefix
 qualification-trace-prefix-replay qualification-trace-prefix-screen: BATCH_REPLAY := budget::residency::admission::release::prefix
 qualification-trace-prefix-replay qualification-trace-prefix-screen: test-trace-group test-trace-prefix
+
+.PHONY: test-trace-inline qualification-trace-inline-replay qualification-trace-inline-screen
+qualification-trace-inline-screen: export INLINE_SCREEN := 1
+qualification-trace-inline-replay qualification-trace-inline-screen: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec31/trace-inline
+qualification-trace-inline-replay qualification-trace-inline-screen: BATCH_REPLAY := budget::residency::admission::release::inline_writer
+qualification-trace-inline-replay qualification-trace-inline-screen: test-trace-group test-trace-prefix test-trace-inline
