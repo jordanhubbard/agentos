@@ -254,7 +254,7 @@ fn screen_captures<const N: usize>(
     // Hold the plain framegroup control fixed for additional cross-boot
     // comparisons only. Qualification always uses the paired arm in each boot.
     let names = drivers.iter().map(|(name, _)| *name);
-    let five_control = names.clone().eq(["five", "trio"]);
+    let five_control = names.clone().eq(["five", "trio"]) || names.clone().eq(["five", "half"]);
     let trio_control = names.clone().eq(["trio", "fifo16"]);
     let frame_control = names.clone().eq(["framegroup", "deepgroup", "serial20"])
         || names.clone().eq(["framegroup", "five"])
@@ -2755,6 +2755,7 @@ fn check_pilot_schedule(serial: &str, profile: &str) -> Result<()> {
             | "serial20"
             | "five"
             | "trio"
+            | "half"
             | "fifo16"
             | "unblock"
             | "ratio"
@@ -2847,6 +2848,10 @@ fn normalize_pilot(serial: &str, profile: &str) -> Result<String> {
         ),
         "trio" | "fifo16" => (
             TRACE_BOUND.replace("2000/50000", "200/5000 200/5000 200/5000"),
+            TRACE_REFILLS.to_owned(),
+        ),
+        "half" => (
+            TRACE_BOUND.replace("2000/50000", "200/5000 100/2500 2000/50000"),
             TRACE_REFILLS.to_owned(),
         ),
         "five" => (

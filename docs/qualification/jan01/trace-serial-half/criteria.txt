@@ -1,0 +1,12 @@
+Compare five with half. Change only serial budget and period from
+200/5000 to 100/2500 us. Requester stays 200/5000, collector 2000/50000.
+Test the hypothesis that a shorter serial replenishment window at fixed
+requester period limits batch tail exposure. Do not infer
+phase lock or attribute a result to either factor alone.
+Order half1 five1 five2 half2 half3 five3 RX-half stock.
+Same three timed PD binaries. 100 generations each. Preserve exhaustion,
+register STATUS, grouped writes, 56 extra refills, flags, priorities,
+protocol, loss and authority checks, direct-to-drain <1s. Require
+median throughput loss <5% and p99 growth <10% independently in direct,
+batch and paired total per boot. Only 3/3 candidates permit considering
+the separate 30-boot gate. Preserve misses and restore stock.
