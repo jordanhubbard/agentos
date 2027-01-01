@@ -1,0 +1,1 @@
+{"error":"exit status: 2 Generating 256 bit ed25519 key, this may take a while...\n41539 blocks\nWarning: block count mismatch: found 130048 but assuming 129024.\n/bin/sh: 7: mmd: not found\nmake[1]: *** [mk/qualification.mk:5080: installer-usb] Error 127\n","passed":false}

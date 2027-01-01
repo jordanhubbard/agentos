@@ -171,6 +171,26 @@ fn qualify(out: &Path, scenario: Option<installed_pc::Scenario>) -> Result<()> {
     let menu = screen("Select a board")?;
     fs::write(out.join("menu"), &menu)?;
     let ready = start.elapsed().as_millis();
+    let modules = c.command("cat /proc/modules")?;
+    fs::write(out.join("modules"), &modules)?;
+    for name in ["e1000", "phylink", "realtek", "r8169"] {
+        ensure!(
+            modules.lines().any(|row| {
+                let mut fields = row.split_whitespace();
+                fields.next() == Some(name) && fields.nth(3) == Some("Live")
+            }),
+            "missing live module {name}"
+        );
+    }
+    let firmware = c.command("cd /lib/firmware && LC_ALL=C sha256sum rtl_nic/*.fw")?;
+    let notice = c.command("cat /lib/firmware/LICENCE.r8169")?;
+    fs::write(out.join("notice"), &notice)?;
+    ensure!(notice.trim() == include_str!("../../../tools/management/LICENCE.r8169").trim());
+    fs::write(out.join("firmware"), &firmware)?;
+    ensure!(
+        firmware.trim() == include_str!("../../../tools/management/menu-firmware.sha256").trim(),
+        "incorrect firmware"
+    );
     let serial = fs::read_to_string(image.join("serial"))?;
     fs::write(out.join("serial"), &serial)?;
     ensure!(

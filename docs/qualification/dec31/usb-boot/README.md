@@ -1,5 +1,9 @@
 # Boot the diagnostic installer from x86 UEFI USB
 
+For current builds also see the [wired network prerequisites and
+offline rules](../usb-realtek/). The original captures below predate
+the addition of the HP Ethernet driver.
+
 [Acceptance](criteria.txt) · [Trust boundary](../../../TCB.md) ·
 [Archive checks and writer constraints](../usb-full/) ·
 [Physical gate](https://github.com/jordanhubbard/agentos/issues/468)

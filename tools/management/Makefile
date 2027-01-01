@@ -58,6 +58,12 @@ image:
 	  while read -r sha path; do
 	    zstd -dc "$$drivers/$$path" >"$$tree/etc/$$(basename "$$path" .zst)"
 	  done <menu-modules.sha256
+	  mkdir -p "$$tree/lib/firmware/rtl_nic"
+	  install -m644 LICENCE.r8169 "$$tree/lib/firmware/"
+	  while read -r sha path; do
+	    zstd -dc "/lib/firmware/$$path.zst" >"$$tree/lib/firmware/$$path"
+	  done <menu-firmware.sha256
+	  (cd "$$tree/lib/firmware" && sha256sum -c -) <menu-firmware.sha256
 	  if [[ "$$MGMT_STAGE" = usb-admission ]]; then
 	    for board in pc99 arm-virt; do
 	      file="$$USB_ADMISSION_INPUT/$$board.raw"

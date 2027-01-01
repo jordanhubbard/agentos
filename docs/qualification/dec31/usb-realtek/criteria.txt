@@ -1,0 +1,8 @@
+#468. Private x86 UEFI Linux USB installer. Preserve the isolated LAN and key assumptions.
+Pin all r8169 dependencies and advertised firmware. Check PCI alias 10ec:8168.
+Verify live guest modules and all firmware digests via pinned SSH in QEMU.
+One e1000 must retain authenticated root, bad-key refusal, cancellation, both
+full USB writes and read-back. Zero and two e1000 must display offline operation
+and allow local menu use and shutdown. Reject invalid pins before image creation.
+Repeat the QEMU-only installed pair, management unit tests and host suite.
+No Realtek hardware, seL4 NIC handoff or shared-network claim.

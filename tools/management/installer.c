@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 // Private x86 UEFI service media only. PID 1 and the local/SSH installer.
 #define _GNU_SOURCE
+#include <dirent.h>
 #include <err.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -129,6 +130,46 @@ static int menu(void) {
   err(1, "writer");
 }
 
+static int pci_value(const char *path, unsigned expected) {
+  FILE *f = fopen(path, "r");
+  if (!f)
+    return 0;
+  unsigned actual;
+  int ok = fscanf(f, "%x", &actual) == 1 && actual == expected;
+  fclose(f);
+  return ok;
+}
+
+// Never choose a management segment by probe order. The lab still requires
+// a dedicated cable or isolated switch and an independently pinned host key.
+static int management_port(void) {
+  DIR *net = opendir("/sys/class/net");
+  if (!net)
+    return 0;
+  int found = 0;
+  struct dirent *entry;
+  errno = 0;
+  while ((entry = readdir(net))) {
+    const char *name = entry->d_name;
+    if (!strcmp(name, ".") || !strcmp(name, "..") || !strcmp(name, "lo"))
+      continue;
+    if (strcmp(name, "eth0") || found) {
+      closedir(net);
+      puts("Ambiguous network. Connect only one management adapter.");
+      return 0;
+    }
+    found = 1;
+  }
+  int ok = !errno && found;
+  closedir(net);
+  if (!ok)
+    return 0;
+  const char *vendor = "/sys/class/net/eth0/device/vendor";
+  const char *device = "/sys/class/net/eth0/device/device";
+  return (pci_value(vendor, 0x8086) && pci_value(device, 0x100e)) ||
+         (pci_value(vendor, 0x10ec) && pci_value(device, 0x8168));
+}
+
 int main(void) {
   setbuf(stdout, NULL);
   if (getpid() != 1)
@@ -142,15 +183,19 @@ int main(void) {
   setenv("PATH", "/bin", 1);
   if (run((char *[]){"/bin/busybox", "--install", "-s", "/bin", NULL}))
     errx(1, "busybox");
-  const char *mods[] = {"hid", "hid-generic", "usbhid", "usb", "e1000"};
+  const char *mods[] = {"hid", "hid-generic", "usbhid", "usb", "e1000",
+                        "phylink", "realtek", "r8169"};
+  int drivers_ready = 1;
   for (size_t i = 0; i < sizeof mods / sizeof mods[0]; ++i) {
     char path[64];
     snprintf(path, sizeof path, "/etc/%s.ko", mods[i]);
-    if (run((char *[]){"/bin/insmod", path, NULL}))
+    if (run((char *[]){"/bin/insmod", path, NULL})) {
       warnx("driver unavailable: %s", mods[i]);
+      drivers_ready = 0;
+    }
   }
   pid_t ssh = -1;
-  if (!access("/sys/class/net/eth0", F_OK) &&
+  if (drivers_ready && management_port() &&
       !run((char *[]){"/bin/ifconfig", "eth0", "10.0.2.15", "netmask",
                       "255.255.255.0", "up", NULL})) {
     if (run((char *[]){"/bin/syslogd", "-C128", NULL}))
