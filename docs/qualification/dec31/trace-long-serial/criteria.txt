@@ -1,0 +1,11 @@
+#492. Arm virt single vCPU. Active SCs, flags zero, 56 extra refills,
+priorities 150/225/235. Test a short requester (1/25 ms) with long
+serial (4/100 ms) and unchanged collector (2/50 ms). Compare with
+shortpair (1/25,1/25,2/50) and stock (2/50 each). Preserve paired
+100 generations, both arms, pool pressure, authority, output and loss
+checks, one wake and 1 s deadline. Guest ticks. Require exact schedule,
+image identities, unique captures, RX recovery and unmodified restoration.
+longserial-1 shortpair-1 stock-1 shortpair-2 stock-2 longserial-2 stock-3 longserial-3 shortpair-3 rx restored
+All three longserial must meet strict <5% median rate loss and <10%
+p99 growth for direct, batch and combined to attempt the full 30 boots.
+Keep all failures and exclude private images from ordinary qualification.

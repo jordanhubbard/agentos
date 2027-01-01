@@ -244,6 +244,7 @@ fn screen_captures<const N: usize>(
         matches!(
             *name,
             "asym"
+                | "longserial"
                 | "short8"
                 | "deepirq"
                 | "serialonly"
@@ -2615,6 +2616,7 @@ fn check_pilot_schedule(serial: &str, profile: &str) -> Result<()> {
             | "req100"
             | "deep"
             | "asym"
+            | "longserial"
             | "deepirq"
             | "tandem"
             | "serialonly"
@@ -2661,6 +2663,10 @@ fn normalize_pilot(serial: &str, profile: &str) -> Result<String> {
         ),
         "tandem" => (
             TRACE_BOUND.replace("2000/50000", "4000/100000 4000/100000 2000/50000"),
+            TRACE_REFILLS.to_owned(),
+        ),
+        "longserial" => (
+            TRACE_BOUND.replace("2000/50000", "1000/25000 4000/100000 2000/50000"),
             TRACE_REFILLS.to_owned(),
         ),
         "asym" => (
@@ -3272,6 +3278,64 @@ fn short_pair() -> Result<()> {
         "435e2f0d29f1d7cf80a483d5a89ec95da17695901d5525c59856bfd7d9adffb7",
         "SHORT_PAIR_SCREEN",
     )
+}
+
+#[test]
+#[ignore = "requires make qualification-trace-long-serial-replay"]
+fn long_serial() -> Result<()> {
+    use crate::cmd_test::qualification::trace_series::{
+        LONG_SERIAL_IMAGE, LONG_SERIAL_RX, SHORT_CONTROL_IMAGE,
+    };
+    let root = PathBuf::from(std::env::var("SCHED_WORK")?);
+    let loader = "c25ccce5c1b8a04026e0d660be6fdc3f25cd184b061796e9328c2b4a2216cb8d";
+    let stock = "91f126040337117c82eae287cfbb7ce94688067da884f1ddd70292213139cb1e";
+    let mut seen = BTreeSet::new();
+    let [control, short, candidate] = screen_captures(
+        &root,
+        [
+            ("stock", Some((loader, stock))),
+            ("shortpair", Some((loader, SHORT_CONTROL_IMAGE))),
+            ("longserial", Some((loader, LONG_SERIAL_IMAGE))),
+        ],
+        &mut seen,
+        &mut BTreeSet::new(),
+    )?;
+    replay_rx(&root, "longserial", loader, LONG_SERIAL_RX)?;
+    check_restored_boot(&root, "restored", loader, stock, &mut seen)?;
+    let raw = read_receipt(&root.join("paired"), "longserial-1", 0)?;
+    let serial = framed_serial(&raw)?;
+    for other in [
+        "stock",
+        "asym",
+        "shortpair",
+        "short8",
+        "serialonly",
+        "tandem",
+    ] {
+        ensure!(check_pilot_schedule(serial, other).is_err());
+    }
+    for (field, replacement) in [
+        ("1000/25000 4000/100000", "4000/100000 1000/25000"),
+        ("1000/25000", "1001/25000"),
+        ("4000/100000", "4000/99999"),
+        ("2000/50000", "4000/100000"),
+        ("56/56/56 flags", "8/56/56 flags"),
+        ("flags 0/0/0", "flags 0/1/0"),
+    ] {
+        let altered = serial.replace(field, replacement);
+        ensure!(altered != serial && check_pilot_schedule(&altered, "longserial").is_err());
+    }
+    println!(
+        "LONG_SERIAL_SCREEN {}",
+        json!({"stock":control,"shortpair":short,"longserial":candidate})
+    );
+    if std::env::var_os("LONG_SERIAL_SCREEN").is_some() {
+        ensure!(
+            candidate == 3,
+            "longserial passed {candidate} of 3 full cost checks"
+        );
+    }
+    Ok(())
 }
 
 #[test]

@@ -1039,6 +1039,32 @@ const ASYMMETRIC_IMAGE: &str = "4c083c9b858df8336d110998d0049f2ed7c0e4d75ecbb31e
 const DEEP_CONTROL_IMAGE: &str = "bc3ebff04e824bb5125a90add5081cff794e1b36b0e032d33035f488be5af4a4";
 const ASYMMETRIC_RX: &str = "7e8546a0b33c9a7254bf08d6cbe1b06c7aa7e09aad98ef0199986eed2baf47c9";
 const ASYMMETRIC_SPANS: &str = "65890b9f7850da5e6460394690a004446d9e4668d23b4fe38829b44b88acfb27";
+const LONG_SERIAL_IMAGE: &str = "b2605758988bf06bcd9f32384ba7101ac296a397f477d31ef5e1dc18299266ef";
+const LONG_SERIAL_RX: &str = "1c081e2efdf10548ebd7e11e20e9f7bab2787e7bb5b910ef69a3a03dc70580ea";
+const SHORT_CONTROL_IMAGE: &str =
+    "8cd9bce7253537794ac830334c592abc17f1e8b58940ddb9876dc11fada0aff5";
+
+// Schedule text is not an image identity. Cover earlier builds of the same
+// profile too. Each tuple points to a real capture exercised below.
+#[rustfmt::skip]
+const PRIVATE_SCHEDULES: &[(&str, &str, &str)] = &[
+    ("long-serial", "longserial", LONG_SERIAL_IMAGE),
+    ("long-serial", "shortpair", SHORT_CONTROL_IMAGE),
+    ("asymmetric", "asym", ASYMMETRIC_IMAGE),
+    ("asymmetric", "deep", DEEP_CONTROL_IMAGE),
+    ("short-pair", "shortpair", "3837879c3f89abc8ccd85913f5cf643d74c91c959315083730571d306d2820be"),
+    ("short-refill", "short8", "82db464c55232b1d8b4288e87e68de58e3a12e95aff7299da70bc8d24146576d"),
+    ("short-refill", "dual8", "079e0986fafd4ea9fb2a120007232abf31f9f49671fb7f733c552addf24217d0"),
+    ("deep-irq", "deep", "55f710a71d9fbc9ec061c93f749a9ce44f811b5dc524d91fb34df7f32d47b26a"),
+    ("deep-irq", "deepirq", "c5b2bf3f10a3c5ffa42a779370a3f281f2d77e564bc3b5a7fe04e0f1d8bd74f0"),
+    ("request-depth", "deep", "63b1980098ed644ae1e35a00cf635a32e3fee783841a476f930646435aa77900"),
+    ("request-depth", "req100", "7248b41181533ee3a8cc0c5a0d439f4e8911f35deff789e0daed809e33549970"),
+    ("deep-sporadic", "sporadic", "1568498833ba350d412f54c4ea82f79c701bc2d533a3f5dafca104c744babed1"),
+    ("endpoint-share", "sender", "731468f66b8e1447fe711c779567b85361f2d83391a44747c3d0f0b1eb96f405"),
+    ("endpoint-share", "server", "1417fd8130ca69a39d409a6d19727ebc6b52997eb79b6ffedc4de9af2f15fd2d"),
+    ("serial-period", "serialonly", "5ec3361048246d93070f2dc4034e603149474d771c1c1ced223eeaa94f65b97f"),
+    ("dual-period", "tandem", "916bf467f58fc5e850a2d566304fa0a167f9160abf296af0e744373401d39592"),
+];
 
 fn read_capture(
     dir: &Path,
@@ -1059,14 +1085,12 @@ fn read_capture(
     launch.log_sha256 = Some(hash.clone());
     launch.images = trace_image::parse(&log);
     ensure!(
-        ![
-            ASYMMETRIC_IMAGE,
-            DEEP_CONTROL_IMAGE,
-            ASYMMETRIC_RX,
-            ASYMMETRIC_SPANS
-        ]
-        .iter()
-        .any(|image| log.contains(image)),
+        !PRIVATE_SCHEDULES
+            .iter()
+            .any(|&(_, _, digest)| log.contains(digest))
+            && ![ASYMMETRIC_RX, ASYMMETRIC_SPANS, LONG_SERIAL_RX]
+                .iter()
+                .any(|image| log.contains(image)),
         "private period image excluded, log_sha256={hash}"
     );
     ensure!(
@@ -1494,28 +1518,53 @@ mod register_fields;
 #[cfg(test)]
 mod tests {
     #[test]
-    fn private_period_image_cannot_claim_stock_schedule() -> Result<()> {
-        let archive = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../docs/qualification/dec31/trace-asymmetric/paired");
+    fn exchanged_endpoint_periods_cannot_claim_stock() -> Result<()> {
+        use crate::cmd_test::{
+            live_trace_schedule, verify_trace_refills, TRACE_BOUND, TRACE_REFILLS,
+        };
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/dec31");
         let tmp = private_dir().tempdir()?;
         fs::write(tmp.path().join("1.rc"), "0\n")?;
-        for (name, periods) in [
-            ("asym-1", "4000/100000 1000/25000 2000/50000"),
-            ("deep-1", "4000/100000 2000/50000 2000/50000"),
-        ] {
-            let raw = calls::read_boot_log(&archive, name, 0)?;
-            let changed = raw.replace(periods, "2000/50000");
-            ensure!(changed != raw);
+        let mut images = BTreeSet::new();
+        for &(dir, profile, digest) in PRIVATE_SCHEDULES {
+            let archive = root.join(format!("trace-{dir}/paired"));
+            let raw = calls::read_boot_log(&archive, &format!("{profile}-1"), 0)?;
+            ensure!(images.insert(digest));
+            ensure!(
+                trace_image::parse(&raw)
+                    .context("pilot image")?
+                    .image_digest()
+                    == digest
+            );
+            let mut changed = raw.clone();
+            for line in framed_serial(&raw)?.lines() {
+                if line.starts_with("[rt] trace SC bound ") {
+                    changed = changed.replace(line, TRACE_BOUND);
+                } else if line.starts_with("[rt] trace refills ") {
+                    changed = changed.replace(line, TRACE_REFILLS);
+                }
+            }
+            ensure!(changed != raw, "{dir}/{profile} already stock");
             let serial = verified_serial(&changed)?;
-            super::super::super::live_trace_schedule(serial)?;
+            live_trace_schedule(serial)?;
+            verify_trace_refills(serial)?;
             fs::write(tmp.path().join("1.log"), changed)?;
             let row = read_boot(tmp.path(), 1, &mut BTreeSet::new(), Profile::Paired);
-            ensure!(row.is_err(), "{name} accepted after replacing the schedule");
+            ensure!(row.is_err(), "{dir}/{profile} admitted with stock labels");
             ensure!(row
                 .unwrap_err()
                 .to_string()
                 .contains("private period image"));
         }
+        Ok(())
+    }
+
+    #[test]
+    fn private_period_image_cannot_claim_stock_schedule() -> Result<()> {
+        let archive = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../docs/qualification/dec31/trace-asymmetric/paired");
+        let tmp = private_dir().tempdir()?;
+        fs::write(tmp.path().join("1.rc"), "0\n")?;
         let stock = calls::read_boot_log(&archive, "stock-1", 0)?;
         fs::write(tmp.path().join("1.log"), &stock)?;
         let mut launch = Launch::default();
@@ -1535,7 +1584,7 @@ mod tests {
         }
         ensure!(launch.priorities_verified && launch.refills_verified);
         let stock_image = launch.images.context("stock image")?;
-        for private in [ASYMMETRIC_RX, ASYMMETRIC_SPANS] {
+        for private in [ASYMMETRIC_RX, ASYMMETRIC_SPANS, LONG_SERIAL_RX] {
             let changed = stock.replace(stock_image.image_digest(), private);
             ensure!(changed != stock);
             fs::write(tmp.path().join("1.log"), changed)?;

@@ -1003,6 +1003,11 @@ qualification-trace-oneway-screen: export ONEWAY_SCREEN := 1
 qualification-trace-oneway-replay qualification-trace-oneway-screen: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec31/trace-deep-irq
 qualification-trace-oneway-replay qualification-trace-oneway-screen: BATCH_REPLAY := budget::residency::admission::release::oneway::replay
 
+.PHONY: qualification-trace-long-serial-replay qualification-trace-long-serial-screen
+qualification-trace-long-serial-screen: export LONG_SERIAL_SCREEN := 1
+qualification-trace-long-serial-replay qualification-trace-long-serial-screen: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec31/trace-long-serial
+qualification-trace-long-serial-replay qualification-trace-long-serial-screen: BATCH_REPLAY := budget::residency::admission::release::long_serial
+
 .PHONY: qualification-trace-asymmetric-replay qualification-trace-asymmetric-screen
 qualification-trace-asymmetric-screen: export ASYMMETRIC_SCREEN := 1
 qualification-trace-asymmetric-replay qualification-trace-asymmetric-screen: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec31/trace-asymmetric
@@ -1402,6 +1407,7 @@ qualification-trace-request-depth-replay qualification-trace-request-depth-scree
 qualification-trace-cross-order-replay \
 qualification-trace-invert-replay \
 qualification-trace-oneway-replay qualification-trace-oneway-screen \
+qualification-trace-long-serial-replay qualification-trace-long-serial-screen \
 qualification-trace-asymmetric-replay qualification-trace-asymmetric-screen \
 qualification-trace-deep-irq-replay qualification-trace-deep-irq-screen \
 qualification-trace-short-pair-replay qualification-trace-short-pair-screen \
