@@ -2208,7 +2208,59 @@ fn replay_joint() -> Result<()> {
     replay_slices(&dir, "joint", &mut seen, &mut unique, None)
 }
 
-// Hold the actual replies and direct samples fixed. Re-rank each scope
+#[test]
+fn phase_caps_match_exhaustive_strict_ranks() {
+    // Independent integer test, including equality at both thresholds,
+    // disjoint direct outliers and changes of the limiting scope.
+    let passes = |mut rows: Vec<u32>, base: u32| {
+        rows.sort_unstable();
+        19 * (rows[49] + rows[50]) < 40 * base && 10 * rows[98] < 11 * base
+    };
+    for outliers in [0, 1, 2, 49, 51] {
+        for offset in [0, 1, 7, 12] {
+            let mut t = vec![200; 100];
+            t[..outliers].fill(209);
+            let mut d = vec![10 + offset; 100];
+            d[98] = 39;
+            let key = [(vec![10; 100], d.clone()), (vec![190; 100], t.clone())];
+            let parts =
+                std::array::from_fn(|i| [1, (i % 4) as u32, if i % 2 == 0 { 10 } else { 2 }]);
+            let bounds = wake_bounds(&key, &parts);
+            for (label, mask) in [
+                ("observed", 0),
+                ("append", 1),
+                ("signal", 2),
+                ("wait", 4),
+                ("all", 7),
+            ] {
+                let found = (0..=14).find(|&cap| {
+                    let rows: Vec<_> = t
+                        .iter()
+                        .zip(parts)
+                        .map(|(&v, [a, b, c])| {
+                            let saving = if mask == 7 {
+                                a + b + c
+                            } else {
+                                match mask {
+                                    1 => a,
+                                    2 => b,
+                                    4 => c,
+                                    _ => 0,
+                                }
+                            };
+                            v - saving.min(cap)
+                        })
+                        .collect();
+                    let sums = rows.iter().zip(&d).map(|(a, b)| a + b).collect();
+                    passes(rows, 190) && passes(sums, 200)
+                });
+                assert_eq!(bounds[label]["minimum_cap_ticks"]["both"], json!(found));
+            }
+        }
+    }
+}
+
+// Hold actual replies and direct samples fixed. Re-rank both scopes
 // after subtracting intervals within a generation, never across ranks.
 fn wake_bounds(key: &TimingKey, phases: &[[u32; 3]; 100]) -> Value {
     use crate::cmd_test::summarize_ticks;
@@ -2241,7 +2293,10 @@ fn wake_bounds(key: &TimingKey, phases: &[[u32; 3]; 100]) -> Value {
                 ticks
             })
             .collect();
+        let (batch_min, combined_min) = post::batch_minima(key, &adjusted);
+        let joint = batch_min.zip(combined_min).map(|(a, b)| a.max(b));
         bounds[label] = json!({
+            "minimum_cap_ticks":{"batch":batch_min,"combined":combined_min,"both":joint},
             "batch": summarize_ticks(control.clone(), adjusted.clone(), 64),
             "combined": summarize_ticks(combine(plain, control), combine(direct, &adjusted), 65)
         });
@@ -3425,6 +3480,58 @@ fn deep_group() -> Result<()> {
     )
 }
 
+#[test]
+#[ignore = "requires make qualification-trace-deep-phases-replay"]
+fn deep_phases() -> Result<()> {
+    use crate::cmd_test::qualification::trace_series::{DEEP_GROUP_PHASES, DEEP_PHASES};
+    let root = PathBuf::from(std::env::var("SCHED_WORK")?);
+    ensure!(check_group_links(&root, "phases")?);
+    let mut seen = prior_writer_controls("deepgroup")?;
+    let previous = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../docs/qualification/dec31/trace-deep-group/paired");
+    for name in ["stock-1", "stock-2", "stock-3", "restored"] {
+        check_restored_capture(&previous, name, SERIAL_LOADER, SERIAL_STOCK, &mut seen)?;
+    }
+    for (profile, image) in [("deep", DEEP_PHASES), ("deepgroup", DEEP_GROUP_PHASES)] {
+        for n in 1..=3 {
+            let id = format!("{profile}-{n}");
+            let raw = read_receipt(&root.join("paired"), &id, 0)?;
+            ensure!(
+                trace_image::parse(&raw)
+                    .context("diagnostic identity")?
+                    .matches_pilot(SERIAL_LOADER, image),
+                "unexpected image for {id}"
+            );
+            let serial = framed_serial(&raw)?;
+            check_pilot_schedule(serial, profile)?;
+            verify_idle_slot(serial, true)?;
+            verify_status_receipt(serial)?;
+            let (row, key) = tests::replay_diagnostic(&raw, serial)?;
+            let (split, phases) = trace_slices::call_phases(serial)?;
+            check_slice_report(&raw, &split)?;
+            let bounds = wake_bounds(&key, &phases);
+            for scope in ["batch", "combined"] {
+                ensure!(
+                    bounds["observed"][scope]["within_cost_target"]
+                        == row[scope]["within_cost_target"]
+                );
+            }
+            for case in bounds.as_object().context("phase masks")?.values() {
+                let possible = ["batch", "combined"]
+                    .iter()
+                    .all(|s| case[*s]["within_cost_target"] == true);
+                ensure!(possible == case["minimum_cap_ticks"]["both"].is_number());
+            }
+            println!(
+                "DEEP_PHASES {id} {}",
+                json!({"direct":row["publication"],"arms":split,"removed":bounds})
+            );
+            remember_capture(&mut seen, key, serial)?;
+        }
+    }
+    check_restored_boot(&root, "restored", SERIAL_LOADER, SERIAL_STOCK, &mut seen)
+}
+
 // Stock and grouped runs share a requester. Verify each exact link
 // receipt even when the joined collector fails the raw identity check.
 fn check_group_links(root: &Path, profile: &str) -> Result<bool> {
@@ -3436,7 +3543,10 @@ fn check_group_links(root: &Path, profile: &str) -> Result<bool> {
         "stock-1", "stock-2", "stock-3", "group-1", "group-2", "group-3", "restored", "rx",
     ];
     let joined = profile == "joined";
-    if profile == "deepgroup" {
+    if profile == "phases" {
+        names = vec!["restored"];
+    }
+    if matches!(profile, "deepgroup" | "phases") {
         names.extend([
             "deep-1",
             "deep-2",
@@ -3451,7 +3561,9 @@ fn check_group_links(root: &Path, profile: &str) -> Result<bool> {
     let mut collectors = BTreeSet::new();
     for name in names {
         let combined = name.starts_with("joined-") || (joined && name == "rx");
-        let requester = if combined && name == "rx" {
+        let requester = if profile == "phases" && name != "restored" {
+            "e374d9127aab7bcbf9cab9ad06fbbbe921b7909268718a0b67b0edd6e772ecd7"
+        } else if combined && name == "rx" {
             "ec6bcca1f26f21e0c3c7f101638a45f8b021a3ffc3584f97f291b2bcdcebc406"
         } else if combined {
             "735bd1af4c1859583ec58c8f1e5142f82cedf223993e60427e6f37ac42f88527"

@@ -1075,6 +1075,8 @@ const PRIVATE_CODE_IMAGES: &[&str] = &[
 // not admit these images into a normal series. Offline pilot replay
 // checks the exact alternative schedule and image independently.
 const ASYMMETRIC_IMAGE: &str = "4c083c9b858df8336d110998d0049f2ed7c0e4d75ecbb31e6746a16a748a5979";
+const DEEP_PHASES: &str = "274cb4ab9fdc021ca075fa20da99495189473656d16d936932bd906fda5833b8";
+const DEEP_GROUP_PHASES: &str = "520f427d16474f142202e605e81c6d3e907e95dc5e8b430f8b01512ce1293a3a";
 const DEEP_GROUP_IMAGE: &str = "ec437b9c4a2dd17cabfd99a956c5eb84c0c1a557efeccdea9bab625debcb8905";
 const DEEP_GROUP_RX: &str = "844244b3a6d48c2c94eddc997dbbd79ce4dc0164a3359461b1cb923befffad92";
 const DEEP_CONTROL_IMAGE: &str = "bc3ebff04e824bb5125a90add5081cff794e1b36b0e032d33035f488be5af4a4";
@@ -1094,6 +1096,8 @@ const PRIVATE_AUXILIARY: &[(&str, &str, &str)] = &[
     ("long-serial", "rx", LONG_SERIAL_RX),
     ("offset", "rx", OFFSET_RX),
     ("deep-group", "rx", DEEP_GROUP_RX),
+    ("deep-phases", "deep-1", DEEP_PHASES),
+    ("deep-phases", "deepgroup-1", DEEP_GROUP_PHASES),
 ];
 
 // Schedule text is not an image identity. Cover earlier builds of the same

@@ -189,18 +189,33 @@ pub(super) fn minimum_generations(key: &TimingKey, ipc: &[u32]) -> Value {
     })
 }
 
+// Each traced batch may save min(cap, measured removable time).
+// The same saving applies to its combined sample. Each rank is
+// monotone in cap, so the larger finite minimum satisfies both.
+pub(super) fn batch_minima(key: &TimingKey, floor: &[u32]) -> (Option<u32>, Option<u32>) {
+    let [(plain, direct), (control, batch)] = key;
+    assert_eq!(floor.len(), 100);
+    assert!(floor
+        .iter()
+        .zip(batch)
+        .all(|(&low, &ticks)| low > 0 && low <= ticks));
+    (
+        minimum(control, batch, floor, 64),
+        minimum(
+            &sum(plain, control),
+            &sum(direct, batch),
+            &sum(direct, floor),
+            65,
+        ),
+    )
+}
+
 // Give a batch optimization every tick down to one, even time spent
 // off CPU. This lower bound cannot identify a source of real savings.
 #[cfg(test)]
 pub(super) fn batch_report(key: &TimingKey) -> Value {
-    let [(plain, direct), (control, batch)] = key;
-    let batch_cut = minimum(control, batch, &[1; 100], 64);
-    let combined = minimum(
-        &sum(plain, control),
-        &sum(direct, batch),
-        &sum(direct, &[1; 100]),
-        65,
-    );
+    let (plain, direct) = &key[0];
+    let (batch_cut, combined) = batch_minima(key, &[1; 100]);
     let direct_ok = summarize_ticks(plain.clone(), direct.clone(), 1)["within_cost_target"] == true;
     let all = batch_cut
         .zip(combined)
