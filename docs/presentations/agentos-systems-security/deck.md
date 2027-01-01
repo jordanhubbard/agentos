@@ -407,20 +407,19 @@ remain outside these claims.
 
 ## 18. A transfer has a visible pause
 
-**Six Arm trials with a writing Buildroot guest**
+**Three planned Arm transfers under QEMU**
 
-The source copied memory while the workload ran. At a supported stop,
-the controller checked the device state and transferred ownership.
+The controller waited briefly on busy storage, then polled if needed.
+Each retry still required a fresh cut and exclusive ownership.
 
-Upper bounds on the pause through dispatch ranged from 2.978 to 3.115 seconds
-across the six runs. A retained connection could still stall.
+Upper bounds through dispatch ranged from 2.52 to 2.73 seconds.
+The application replied after 4.20 to 4.64 seconds from the first cut.
+The longest sampled disk gap reached 6.11 seconds.
 
-The controller, storage providers and QEMU host were trusted. Arbitrary
-guest state, cross-ISA migration and host crash recovery need separate tests.
+> Speaker notes: This opt-in trial retained trusted storage and network
+> fencing. Earlier timing misses stand. These are observations on three
+> transfers, with no crash continuity or cross-ISA migration guarantee.
 
-> Speaker notes: The numbers are upper bounds per run. Dispatch is earlier
-> than application recovery. The guest workload checked clocks and storage.
-> The controller selected a compatible user context with idle devices.
 
 ---
 
@@ -434,7 +433,7 @@ input order. Each worker keeps its own CPU and GPU memory.
 A fresh job ID binds checkpoint records to one run. Recovery checks
 the roster and rejects an otherwise valid tile from another job.
 
-Mixed Arm and x86 tests used emulation. Vulkan ran on a software driver.
+Arm used TCG and x86 used KVM. Vulkan ran on a software driver.
 Physical VideoCore performance and DMA containment remain open.
 
 > Speaker notes: Retrying a pure tile can repeat computation. The runtime

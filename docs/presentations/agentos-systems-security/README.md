@@ -16,7 +16,7 @@ all slide text and notes after exporting the native deck back to PDF and PPTX,
 then visually reviewed every page and the dense evidence slides. The native
 edition retains its source revision in each slide footer. It is a historical
 edition. The [v0.8.0 release PDF](https://github.com/jordanhubbard/agentos/releases/download/v0.8.0/agentos-systems-security-0.8.0.pdf)
-remains available for the historical release. The v0.9.0 edition covers
+remains available for the historical release. The v0.10.0 edition updates transfer and mixed-worker evidence. The historical v0.9.0 edition covers
 checkpoint identity, transfer pauses and qualification failures. [DESIGN.md](../../../DESIGN.md) is the
 authoritative current system design and is reviewed with every release.
 

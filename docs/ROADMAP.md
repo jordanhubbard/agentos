@@ -5,9 +5,13 @@ acceptance. GitHub Issues and Projects record task state, ownership and
 dependencies. Releases are integration boundaries, not date
 promises, and close only when their runtime evidence matches their claims.
 
-The current release line is `v0.9.x`. New work lands on the default branch
+The current release line is `v0.10.x`. New work lands on the default branch
 first. Patch releases may carry bounded correctness and security fixes without
 changing the dependency order below.
+
+The v0.10.0 line adds paired image preparation, mixed-worker recovery and
+opt-in Arm transfer measurements. Physical deployment, native GPU isolation
+and the full tracing cost campaign remain open in #468, #516 and #492.
 
 The v0.9.0 line adds managed execution, recovery experiments and a
 six-worker compute interface. Hardware acceptance and serial performance
