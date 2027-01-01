@@ -1,8 +1,31 @@
 // SPDX-License-Identifier: BSD-2-Clause
 // Exercise the same decoder used by the statically linked SSH helper.
+#define _POSIX_C_SOURCE 200809L
+#include <errno.h>
+#include <signal.h>
+#include <time.h>
+static volatile sig_atomic_t caught;
+static void interrupt(int sig) { caught = sig; }
+static int reject_clock;
+static int premature, interrupted;
+static struct timespec original;
+static inline int test_sleep(clockid_t clock, int flags, const struct timespec *t, struct timespec *left)
+{
+    if (reject_clock) return EINVAL;
+    if (premature) return 0;
+    if (clock != CLOCK_MONOTONIC || flags != TIMER_ABSTIME) return EINVAL;
+    if (interrupted && (original.tv_sec != t->tv_sec || original.tv_nsec != t->tv_nsec))
+        return EINVAL;
+    original = *t;
+    int rc = clock_nanosleep(clock, flags, t, left);
+    if (rc == EINTR) interrupted++;
+    return rc;
+}
+#define clock_nanosleep test_sleep
 #define main node_cli_main
 #include "node.c"
 #undef main
+#undef clock_nanosleep
 #include <assert.h>
 #include <sys/wait.h>
 #include <sys/socket.h>
@@ -69,7 +92,7 @@ static int accepts(arm_request_t q, arm_reply_t r)
 }
 
 // Wire-level component test. The paired QEMU test supplies real responses.
-enum scenario { CLEAN, STALE, FLAT, REGRESS, FOREIGN, UNSTABLE, SHORT };
+enum scenario { CLEAN, STALE, FLAT, REGRESS, FOREIGN, UNSTABLE, SHORT, INTERRUPT, CLOCK_ERROR, EARLY };
 #define JOB_ID "fedcba9876543210fedcba9876543210"
 static void inspect_case(char *id, int expected, const char *receipt)
 {
@@ -149,13 +172,22 @@ static void job_exchange(enum scenario mode)
         close(output[0]);
         assert(dup2(output[1], STDOUT_FILENO) == STDOUT_FILENO);
         close(output[1]);
+        if (mode == INTERRUPT) {
+            assert(!setenv("AOS_PROGRESS_TIMING", "1", 1));
+            struct sigaction action = { .sa_handler = interrupt };
+            assert(!sigemptyset(&action.sa_mask) && !sigaction(SIGUSR1, &action, NULL));
+        }
+        reject_clock = mode == CLOCK_ERROR;
+        premature = mode == EARLY;
         alarm(5);
         progress(wire[1], claim, JOB_ID);
+        if (mode == INTERRUPT) assert(caught == SIGUSR1 && interrupted == 1);
         exit(0);
     }
     close(output[1]);
     close(errors[1]);
     close(wire[1]);
+    struct timespec begin = {0}, end;
     for (unsigned seq = 1; seq <= 6; ++seq) {
         arm_request_t req;
         assert(read(wire[0], &req, sizeof req) == sizeof req);
@@ -173,22 +205,37 @@ static void job_exchange(enum scenario mode)
         if (mode == UNSTABLE && seq == 6) r.counters[0][0] = 1;
         if (mode == SHORT && seq == 4) r.counters[0][1] = 15;
         r.check = checksum(&r, sizeof r);
+        if (mode == INTERRUPT && seq == 3) assert(!clock_gettime(CLOCK_MONOTONIC, &begin));
+        if (mode == INTERRUPT && seq == 4) {
+            assert(!clock_gettime(CLOCK_MONOTONIC, &end));
+            long long ns = (end.tv_sec - begin.tv_sec) * 1000000000LL + end.tv_nsec - begin.tv_nsec;
+            fprintf(stderr, "interrupted STATUS spacing: %lld ns\n", ns);
+            assert(ns >= 500000000LL);
+        }
         assert(write(wire[0], &r, sizeof r) == sizeof r);
+        if (mode == INTERRUPT && seq == 3) {
+            struct timespec pause = {.tv_nsec = 100000000};
+            assert(!nanosleep(&pause, NULL) && !kill(child, SIGUSR1));
+        }
         if (mode == STALE) break;
     }
     int status;
     assert(waitpid(child, &status, 0) == child && WIFEXITED(status));
-    assert(WEXITSTATUS(status) == (mode == CLEAN ? 0 : 1));
+    assert(WEXITSTATUS(status) == (mode == CLEAN || mode == INTERRUPT ? 0 : 1));
     char message[256] = {0};
     ssize_t bytes = read(errors[0], message, sizeof message);
     close(errors[0]);
     assert(bytes >= 0 && bytes < (ssize_t)sizeof message);
     static const char *const reasons[] = {NULL, "unexpected progress state", "(flat ",
-        "(regression ", "(foreign ", "(unstable ", "(short before=0 after=3840)"};
-    assert(mode == CLEAN ? !bytes : strstr(message, reasons[mode]) != NULL);
+        "(regression ", "(foreign ", "(unstable ", "(short before=0 after=3840)", NULL, "progress clock", "progress clock"};
+    if (mode == INTERRUPT) {
+        uint64_t ns;
+        assert(sscanf(message, "interval_ns=%" SCNu64, &ns) == 1 && ns >= 500000000);
+    } else assert(mode == CLEAN ? !bytes : strstr(message, reasons[mode]) != NULL);
+    if (mode == SHORT) assert(strstr(message, "interval_ns="));
     char receipt[256] = {0};
     ssize_t n = read(output[0], receipt, sizeof receipt);
-    if (mode == CLEAN) {
+    if (mode == CLEAN || mode == INTERRUPT) {
         assert(n > 0 && n < (ssize_t)sizeof receipt);
         assert(!strcmp(receipt, "{\"request\":\"" JOB_ID "\",\"before\":0,\"after\":4096,\"stopped\":[4096,0,0,0],"
                                 "\"seq\":6,\"epoch\":2,\"retired\":1}\n"));
@@ -201,10 +248,12 @@ static void job_exchange(enum scenario mode)
 }
 int main(void)
 {
+    assert(!unsetenv("AOS_PROGRESS_TIMING"));
     exchanges();
     alarm(30);
-    for (int mode = CLEAN; mode <= SHORT; ++mode) job_exchange(mode);
+    for (int mode = CLEAN; mode <= EARLY; ++mode) job_exchange(mode);
     alarm(0);
+    puts("PASS: interrupted deadline preserved, clock error and early return stopped without receipt");
     puts("PASS: progress sequence, stale state, flat, regressing, foreign, unstable and short counts");
     arm_request_t q = {.version = 1, .seq = 1, .op = STATUS};
     arm_reply_t r = {.version = 1, .seq = 1, .result = GRANTED, .epoch = 1};

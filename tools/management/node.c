@@ -4,6 +4,7 @@
 // uncertain command or guess a sequence after a lost response.
 #include <arm_port.h>
 #include <err.h>
+#include <errno.h>
 #include <fcntl.h>
 #include <inttypes.h>
 #include <stdio.h>
@@ -148,26 +149,56 @@ static int inspect_progress(const char *path, const char *id)
     return fflush(stdout) || ferror(stdout);
 }
 
+// One absolute deadline survives caught signals without restarting the
+// interval. Keep the original alarm as the bound for the entire job.
+static int progress_interval(uint64_t *ns)
+{
+    struct timespec start, end;
+    if (clock_gettime(CLOCK_MONOTONIC, &start)) return errno;
+    struct timespec deadline = start;
+    deadline.tv_nsec += 500000000;
+    if (deadline.tv_nsec >= 1000000000) {
+        deadline.tv_sec++;
+        deadline.tv_nsec -= 1000000000;
+    }
+    int rc;
+    do {
+        rc = clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &deadline, NULL);
+    } while (rc == EINTR);
+    if (rc) return rc;
+    if (clock_gettime(CLOCK_MONOTONIC, &end)) return errno;
+    if (end.tv_sec < deadline.tv_sec ||
+        (end.tv_sec == deadline.tv_sec && end.tv_nsec < deadline.tv_nsec)) return EIO;
+    *ns = (uint64_t)(end.tv_sec - start.tv_sec) * UINT64_C(1000000000)
+          + end.tv_nsec - start.tv_nsec;
+    return 0;
+}
+
 // Never wait on the SSH reader while the worker is running.
 static void progress(int fd, int claim, const char *id)
 {
     progress_claim_t saved;
+    uint64_t interval_ns = 0;
+    int clock_error = 0;
     memcpy(saved.id, id, REQUEST_LEN);
     for (unsigned i = 0; i < 6; ++i) {
         saved.replies[i] = exchange(fd, progress_request(i));
         if (!progress_state(i, &saved.replies[i]))
             errx(1, "unexpected progress state, fence target");
-        if (i == 2) {
-            struct timespec delay = {.tv_nsec = 500000000};
-            (void)nanosleep(&delay, NULL);
-        }
+        // On clock failure finish the normal STOP and verification
+        // sequence before refusing the claim. Never repeat an exchange.
+        if (i == 2) clock_error = progress_interval(&interval_ns);
     }
+    if (clock_error) errx(1, "progress clock failed, fence target (%d)", clock_error);
     const char *reason = progress_error(saved.replies);
     if (reason) errx(1, "invalid progress evidence, fence target (%s before=%" PRIu64
-                     " after=%" PRIu64 ")", reason, count(&saved.replies[2], 0),
-                     count(&saved.replies[3], 0));
+                     " after=%" PRIu64 ") interval_ns=%" PRIu64, reason, count(&saved.replies[2], 0),
+                     count(&saved.replies[3], 0), interval_ns);
     if (write(claim, &saved, sizeof saved) != sizeof saved || close(claim))
         errx(1, "progress record uncertain");
+    const char *timing = getenv("AOS_PROGRESS_TIMING");
+    if (timing && !strcmp(timing, "1"))
+        fprintf(stderr, "interval_ns=%" PRIu64 "\n", interval_ns);
     report_progress(id, saved.replies);
 }
 

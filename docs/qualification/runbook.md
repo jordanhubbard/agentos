@@ -2554,6 +2554,13 @@ The progress claim is local to one manager boot. Never clear it to
 recover capacity. Fence the target, preserve receipts, reconcile state
 and enroll a new manager for a fresh target boot.
 
+Rebuild the arm-runtime management initrd for the [monotonic
+progress interval](dec31/arm-interval/). The manager waits at least
+500 ms between the first progress reply and the next STATUS. A clock
+error or insufficient progress requires fencing even when STOP was
+sent. Preserve stderr, the manager ID and request ID. Reconciliation
+does not repeat the timed operation.
+
 For a missing SSH receipt on the updated diagnostic managers, preserve
 the original MGMT_POOL and the MGMT_MANAGER and MGMT_REQUEST printed on
 stderr before submission. Fence against additional work. Set those exact

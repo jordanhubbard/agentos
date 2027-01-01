@@ -3163,6 +3163,12 @@ exclusive control lock do not extend to another manager, a reboot or
 an administrator bypassing the helper. Loss of control can leave a
 worker active. Require independent fencing before reuse.
 
+The [Arm progress interval](qualification/dec31/arm-interval/) trusts
+the dedicated Linux manager clock. It bounds elapsed time between
+requests. Only the target counters establish observed progress. Root
+can alter the helper or misreport timing. Optional host scheduling
+samples cover the SSH operation and supply no authority or CPU grant.
+
 The [Arm helper](qualification/dec31/control-loss/) serializes requests
 and leaves a nonempty lock file on an interrupted exchange. This
 requires the same trusted manager, private filesystem and single

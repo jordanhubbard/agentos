@@ -450,6 +450,8 @@ fn run_with_ready(
         cmd.current_dir(dir).args([
             "-machine",
             "virt,virtualization=on,secure=off,highmem=off",
+            "-name",
+            "debug-threads=on",
             "-cpu",
             "cortex-a57",
             "-accel",
