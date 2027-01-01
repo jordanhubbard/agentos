@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-2-Clause
 use super::*;
+use std::os::unix::fs::PermissionsExt;
 use std::os::{
     fd::{AsRawFd, FromRawFd},
     unix::{fs::OpenOptionsExt, net::UnixListener},
@@ -68,6 +69,7 @@ fn denied(output: Output, reason: &str) -> Result<()> {
 #[test]
 fn serial_input_guards() -> Result<()> {
     let dir = tempfile::tempdir_in("/var/tmp")?;
+    fs::set_permissions(dir.path(), fs::Permissions::from_mode(0o700))?;
     let listener = UnixListener::bind(dir.path().join("channel"))?;
     listener.set_nonblocking(true)?;
     let pid = std::process::id();
