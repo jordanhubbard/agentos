@@ -1,5 +1,14 @@
 # Serial IPC under pool exhaustion
 
+[Requester period and paired writes](dec31/trace-deep-group/) compares
+all four combinations with the same requester binary. The first two
+combined boots met direct limits and missed batch p99. The
+[aligned requester with paired writes](dec31/trace-joined/) missed
+direct p99 on all three boots. In two, even zero cost after IPC return
+would have left a direct miss at fixed timings. Keep the current
+implementation. Reproduce the two comparisons with
+`make GUEST_OS=none qualification-trace-deep-group-replay qualification-trace-joined-replay`.
+
 [Short retained child budgets](dec29/trace-retained-burst/) shortened
 100 replacements to 11.45–11.94 guest seconds with cooperative Yield.
 One of three met every cost limit. Both direct tail misses already

@@ -1075,6 +1075,8 @@ const PRIVATE_CODE_IMAGES: &[&str] = &[
 // not admit these images into a normal series. Offline pilot replay
 // checks the exact alternative schedule and image independently.
 const ASYMMETRIC_IMAGE: &str = "4c083c9b858df8336d110998d0049f2ed7c0e4d75ecbb31e6746a16a748a5979";
+const DEEP_GROUP_IMAGE: &str = "ec437b9c4a2dd17cabfd99a956c5eb84c0c1a557efeccdea9bab625debcb8905";
+const DEEP_GROUP_RX: &str = "844244b3a6d48c2c94eddc997dbbd79ce4dc0164a3359461b1cb923befffad92";
 const DEEP_CONTROL_IMAGE: &str = "bc3ebff04e824bb5125a90add5081cff794e1b36b0e032d33035f488be5af4a4";
 const ASYMMETRIC_RX: &str = "7e8546a0b33c9a7254bf08d6cbe1b06c7aa7e09aad98ef0199986eed2baf47c9";
 const ASYMMETRIC_SPANS: &str = "65890b9f7850da5e6460394690a004446d9e4668d23b4fe38829b44b88acfb27";
@@ -1085,6 +1087,15 @@ const LONG_SERIAL_RX: &str = "1c081e2efdf10548ebd7e11e20e9f7bab2787e7bb5b910ef69
 const SHORT_CONTROL_IMAGE: &str =
     "8cd9bce7253537794ac830334c592abc17f1e8b58940ddb9876dc11fada0aff5";
 
+// Pin auxiliary builds too, even when a qualification transcript is relabelled.
+const PRIVATE_AUXILIARY: &[(&str, &str, &str)] = &[
+    ("asymmetric", "rx", ASYMMETRIC_RX),
+    ("asymmetric", "spans-1", ASYMMETRIC_SPANS),
+    ("long-serial", "rx", LONG_SERIAL_RX),
+    ("offset", "rx", OFFSET_RX),
+    ("deep-group", "rx", DEEP_GROUP_RX),
+];
+
 // Schedule text is not an image identity. Cover earlier builds of the same
 // profile too. Each tuple points to a real capture exercised below.
 #[rustfmt::skip]
@@ -1094,6 +1105,7 @@ const PRIVATE_SCHEDULES: &[(&str, &str, &str)] = &[
     ("long-serial", "shortpair", SHORT_CONTROL_IMAGE),
     ("asymmetric", "asym", ASYMMETRIC_IMAGE),
     ("asymmetric", "deep", DEEP_CONTROL_IMAGE),
+    ("deep-group", "deepgroup", DEEP_GROUP_IMAGE),
     ("short-pair", "shortpair", "3837879c3f89abc8ccd85913f5cf643d74c91c959315083730571d306d2820be"),
     ("short-refill", "short8", "82db464c55232b1d8b4288e87e68de58e3a12e95aff7299da70bc8d24146576d"),
     ("short-refill", "dual8", "079e0986fafd4ea9fb2a120007232abf31f9f49671fb7f733c552addf24217d0"),
@@ -1134,9 +1146,9 @@ fn read_capture(
         !PRIVATE_SCHEDULES
             .iter()
             .any(|&(_, _, digest)| log.contains(digest))
-            && ![ASYMMETRIC_RX, ASYMMETRIC_SPANS, LONG_SERIAL_RX, OFFSET_RX]
+            && !PRIVATE_AUXILIARY
                 .iter()
-                .any(|image| log.contains(image)),
+                .any(|&(_, _, digest)| log.contains(digest)),
         "private period image excluded, log_sha256={hash}"
     );
     ensure!(
@@ -1658,8 +1670,8 @@ mod tests {
 
     #[test]
     fn private_period_image_cannot_claim_stock_schedule() -> Result<()> {
-        let archive = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../docs/qualification/dec31/trace-asymmetric/paired");
+        let base = Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/dec31");
+        let archive = base.join("trace-asymmetric/paired");
         let tmp = private_dir().tempdir()?;
         fs::write(tmp.path().join("1.rc"), "0\n")?;
         let stock = calls::read_boot_log(&archive, "stock-1", 0)?;
@@ -1681,7 +1693,15 @@ mod tests {
         }
         ensure!(launch.priorities_verified && launch.refills_verified);
         let stock_image = launch.images.context("stock image")?;
-        for private in [ASYMMETRIC_RX, ASYMMETRIC_SPANS, LONG_SERIAL_RX, OFFSET_RX] {
+        for &(suite, name, private) in PRIVATE_AUXILIARY {
+            let raw = calls::read_boot_log(&base.join(format!("trace-{suite}/paired")), name, 0)?;
+            ensure!(
+                trace_image::parse(&raw)
+                    .context("auxiliary image")?
+                    .image_digest()
+                    == private,
+                "{suite}/{name} image"
+            );
             let changed = stock.replace(stock_image.image_digest(), private);
             ensure!(changed != stock);
             fs::write(tmp.path().join("1.log"), changed)?;
