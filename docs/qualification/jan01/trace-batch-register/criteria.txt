@@ -1,0 +1,16 @@
+Compare five with regbatch. Isolate a one-word request and four-word
+reply in the 64-call batch only, using the paired register loop on
+both endpoints. Keep direct exchange full length. Slot, badge, live
+response, denial, idle counters and residue checks remain mandatory.
+Preserve one synchronous IPC per decision, both arms, all generations,
+all notifications, grouped UART, child pressure and teardown. No claim
+of kernel fast path. Require parity against legacy, ten malformed frames,
+RX pressure and a corrupted compact reply rejection. Preserve the
+five schedule and loader. Order regbatch1 five1 five2 regbatch2
+regbatch3 five3 RX-regbatch stock. Stop rotation on protocol failure,
+restore stock separately if necessary. Keep all misses. <1s to drain,
+<5% median rate loss and <10% p99 growth on direct, batch and combined
+within each boot. Require three complete passes before considering 30.
+After the first post-measurement parity failure require live nonzero TX
+and byte equality after report output. Keep idle checks during every
+fixed-pressure measurement. Start a new series retaining the first failure.
