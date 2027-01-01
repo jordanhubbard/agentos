@@ -1,0 +1,11 @@
+make: Entering directory '/var/tmp/release010.STNIHMGO/main/docs/qualification/jan01/sdk-display'
+g++ (Ubuntu 15.2.0-16ubuntu1) 15.2.0
+clang version 23.0.0git (https://github.com/llvm/llvm-project.git f6e4e71fcdbff98cb060f87695c75f00b43bf918)
+sample_host.cpp:(.text._ZN6sample5Hello6updateEdRN8davisual7ContextERKSt6vectorISsSaISsEE[_ZN6sample5Hello6updateEdRN8davisual7ContextERKSt6vectorISsSaISsEE]+0x21f): undefined reference to `davisual::Audio::cue(std::string const&)'
+davisual_test: all passed
+gfx_test: all passed
+Run this in a color terminal to see the animation.
+davisual_test: all passed
+gfx_test: all passed
+bytes=2491 sent=1 status=0 restored=1
+make: Leaving directory '/var/tmp/release010.STNIHMGO/main/docs/qualification/jan01/sdk-display'
