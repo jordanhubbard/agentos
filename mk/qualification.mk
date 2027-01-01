@@ -5095,13 +5095,13 @@ test-writer-archive:
 test-management-usb-full: test-writer-archive
 
 # Local or private x86 UEFI installer. Never write a physical device or publish keys.
-.PHONY: installer-usb installer-usb-admission installer-usb-local
-installer-usb installer-usb-admission installer-usb-local:
+.PHONY: installer-usb installer-usb-admission installer-usb-local installer-usb-admission-local
+installer-usb installer-usb-admission installer-usb-local installer-usb-admission-local:
 	@test -n "$$INSTALLER_OUT" && test ! -e "$$INSTALLER_OUT"
-	@if test "$@" = installer-usb-local; then test -z "$${MGMT_PUB:-}"; else test -n "$$MGMT_PUB"; fi
-	MGMT_STAGE=$(if $(filter installer-usb-local,$@),usb-local,$(if $(filter installer-usb-admission,$@),usb-admission,usb-menu)) MGMT_OUT="$$INSTALLER_OUT" $(MAKE) -C tools/management image
+	@if test -n "$(filter %-local,$@)"; then test -z "$${MGMT_PUB:-}"; else test -n "$$MGMT_PUB"; fi
+	MGMT_STAGE=$(if $(filter installer-usb,$@),usb-menu,$(patsubst installer-%,%,$@)) MGMT_OUT="$$INSTALLER_OUT" $(MAKE) -C tools/management image
 	@set -eu; umask 077; cfg="$$PWD/tools/management/menu.cfg"; cd "$$INSTALLER_OUT"; \
-	grub-mkstandalone $(if $(filter installer-usb-local,$@),--compress=no,) -O x86_64-efi --locales="" --themes="" --fonts="" \
+	grub-mkstandalone $(if $(filter %-local,$@),--compress=no,) -O x86_64-efi --locales="" --themes="" --fonts="" \
 	  --modules="linux memdisk tar normal" -o BOOTX64.EFI "boot/grub/grub.cfg=$$cfg" linux initrd; \
 	truncate -s 128M installer.partial; \
 	sgdisk -n 1:2048:260095 -t 1:ef00 installer.partial; \
@@ -5109,11 +5109,14 @@ installer-usb installer-usb-admission installer-usb-local:
 	mmd -i installer.partial@@1048576 ::EFI ::EFI/BOOT; \
 	mcopy -i installer.partial@@1048576 BOOTX64.EFI ::EFI/BOOT/; \
 	sgdisk -v installer.partial; mv installer.partial installer.raw; \
-	sha256sum installer.raw $(if $(filter installer-usb-local,$@),,host.pub) >SHA256SUMS
+	sha256sum installer.raw $(if $(filter %-local,$@),,host.pub) >SHA256SUMS
+	@if test "$@" = installer-usb-admission-local; then \
+	  INSTALLER_SHA256=$$(cut -d" " -f1 "$$INSTALLER_OUT/SHA256SUMS") $(MAKE) GUEST_OS=none check-installer-admission-local; \
+	fi
 
-.PHONY: test-installer-local check-installer-local installer-local-kit
-check-installer-local:
-	@set -eu; manifest="$$PWD/tools/management/local.files"; cd "$$INSTALLER_OUT"; \
+.PHONY: test-installer-local check-installer-local check-installer-admission-local installer-local-kit
+check-installer-local check-installer-admission-local:
+	@set -eu; manifest="$$PWD/tools/management/$(if $(filter check-installer-admission-local,$@),admission-local,local).files"; cd "$$INSTALLER_OUT"; \
 	for file in host.pub key.info; do test ! -e "$$file"; test ! -L "$$file"; done; \
 	for file in installer.raw BOOTX64.EFI initrd; do test -f "$$file"; test ! -L "$$file"; done; \
 	test "$$(sha256sum installer.raw | cut -c1-64)" = "$$INSTALLER_SHA256"; \
@@ -5193,11 +5196,11 @@ boot-qemu-pair check-qemu-pair fence-qemu-pair recover-qemu-pair:
 	  /usr/bin/timeout -k 10 600 cargo test --locked --offline -p xtask --test management -- --ignored --exact saved::$$scenario --nocapture >"$$log" 2>&1 || { cat "$$log"; exit 1; }; \
 	cat "$$log"; grep -qF "test saved::$$scenario ... ok" "$$log"
 
-.PHONY: install-qemu-pair
-install-qemu-pair:
+.PHONY: install-qemu-pair install-qemu-pair-local
+install-qemu-pair install-qemu-pair-local:
 	@test -n "$$PAIR_STATE" && test ! -e "$$PAIR_STATE"
-	umask 077; MGMT_RESULT="$$PAIR_STATE" /usr/bin/timeout -k 10 900 cargo test --locked --offline -p xtask --test management -- --ignored --exact usb_boot::persist --nocapture
-	@jq -e '.passed and .persistent_pair and .offline_history' "$$PAIR_STATE/result.json"
+	umask 077; MGMT_RESULT="$$PAIR_STATE" /usr/bin/timeout -k 10 900 cargo test --locked --offline -p xtask --test management -- --ignored --exact usb_boot::persist$(if $(filter %-local,$@),_local,) --nocapture
+	@jq -e '.passed and .persistent_pair and .offline_history$(if $(filter %-local,$@), and .keyboard,)' "$$PAIR_STATE/result.json"
 	@test -s "$$PAIR_STATE/media/installed.raw" && test -s "$$PAIR_STATE/media/port.raw" && test -s "$$PAIR_STATE/media/port-boot.bin"
 
 .PHONY: test-usb-placement-uart test-usb-placement-uart-replay

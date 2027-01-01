@@ -8,6 +8,12 @@ LIB := /usr/lib/x86_64-linux-gnu
 image:
 	umask 077
 	test -n "$$MGMT_OUT" && test -n "$$MGMT_DEPS"
+	# Reuse the local image's no-SSH policy for QEMU admission payloads.
+	admission=0
+	case "$$MGMT_STAGE" in
+	  usb-admission-local) admission=1; MGMT_STAGE=usb-local ;;
+	  usb-admission) admission=1 ;;
+	esac
 	case "$$MGMT_STAGE" in installer|arm-installer|runtime|arm-runtime|pc-runtime|pc-usb-lab|pi-usb-lab|pc-usb-full|pi-usb-full|usb-menu|usb-local|usb-admission|fence-lab) ;; *) exit 1 ;; esac
 	if [[ "$$MGMT_STAGE" != usb-local ]]; then
 	  mapfile -t keys < "$$MGMT_PUB"
@@ -56,7 +62,7 @@ image:
 	$(CC) -static -Os -Wall -Wextra -Werror "$${flags[@]}" init.c -o "$$tree/init"
 	if [[ "$$MGMT_STAGE" = usb-local || "$$MGMT_STAGE" = usb-menu || "$$MGMT_STAGE" = usb-admission ]]; then
 	  echo "f913bd9c704ac8a5fc7f06603d8edc5f93714e9ebadade2a846c4cb0beb410a3  $$out/linux" | sha256sum -c -
-	  if [[ "$$MGMT_STAGE" = usb-admission ]]; then flags+=(-DAOS_USB_ADMISSION); fi
+	  if (( admission )); then flags+=(-DAOS_USB_ADMISSION); fi
 	  if [[ "$$MGMT_STAGE" = usb-local ]]; then flags+=(-DAOS_USB_LOCAL); fi
 	  $(CC) -static -Os -Wall -Wextra -Werror "$${flags[@]}" installer.c -o "$$tree/init"
 	  if [[ "$$MGMT_STAGE" != usb-local ]]; then
@@ -82,7 +88,7 @@ image:
 	    done <menu-firmware.sha256
 	    (cd "$$tree/lib/firmware" && sha256sum -c -) <menu-firmware.sha256
 	  fi
-	  if [[ "$$MGMT_STAGE" = usb-admission ]]; then
+	  if (( admission )); then
 	    for board in pc99 arm-virt; do
 	      file="$$USB_ADMISSION_INPUT/$$board.raw"
 	      test -f "$$file" && test ! -L "$$file"

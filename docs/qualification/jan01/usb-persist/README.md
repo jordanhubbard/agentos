@@ -22,6 +22,10 @@ general cluster membership or new seL4 isolation claim follows here.
 
 ## Commands
 
+For a local keyboard installation without setup SSH use the
+[QEMU admission keyboard workflow](../pair-keyboard/). Both setup
+paths produce the same saved disk formats.
+
 Use the [USB pair prerequisites](../../dec31/usb-pair/) including KVM,
 OVMF, loopback SSH, the offline Cargo dependencies, MGMT_DEPS, USB_MODULE,
 PC99_ADMIT_DISK, MGMT_ARM and MGMT_PROFILE=compact. Choose private local
