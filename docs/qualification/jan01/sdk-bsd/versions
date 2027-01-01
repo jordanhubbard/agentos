@@ -1,0 +1,9 @@
+clang version 23.0.0git (https://github.com/llvm/llvm-project.git f6e4e71fcdbff98cb060f87695c75f00b43bf918)
+LLD 23.0.0 (https://github.com/llvm/llvm-project.git f6e4e71fcdbff98cb060f87695c75f00b43bf918) (compatible with GNU linkers)
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+mformat (GNU mtools) 4.0.49
+xorriso 1.5.6 : RockRidge filesystem manipulator, libburnia project.
+GNU Make 4.4.1
+8551bcd0176bbf01a0bd7570aa87b802d61cd2076931719a6f43647f397c174a  /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/release09/current-efi/dep/usr/share/AAVMF/AAVMF_CODE.fd
+b3b855c5a80310168051164986855692d1bdb06e67619856177965cd87c6774f  /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/release09/current-efi/dep/usr/share/AAVMF/AAVMF_VARS.fd
+e9888362093d7d78911773340b39880657199cc69d955c59a0dfff40447d50d4  /home/jkh/.cache/agentos/isos/FreeBSD-15.0-RELEASE-arm64-aarch64-dvd1.iso

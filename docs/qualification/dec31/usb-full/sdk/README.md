@@ -73,3 +73,5 @@ from a partially typed response.
     cc -Wall -Werror /absolute/path/to/interrupted.c -lutil -o interrupted
     /usr/bin/timeout 10 ./interrupted /absolute/path/to/x86/sample_host
     /usr/bin/timeout 10 ./interrupted usr/bin/qemu-aarch64 ./sample_host
+
+The [FreeBSD system test](../../../jan01/sdk-bsd/) extends this assessment to a second kernel.
