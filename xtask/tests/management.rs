@@ -822,7 +822,7 @@ fn run_with_tcg(
         "unexpected rotation in short {stage} session"
     );
     if !installer {
-        reboot::exercise(
+        let outcome = reboot::exercise(
             &client,
             &mut cmd,
             &mut target,
@@ -831,7 +831,15 @@ fn run_with_tcg(
             archive.path(),
             &initial,
             late,
-        )?;
+        );
+        if outcome
+            .as_ref()
+            .is_err_and(|err| err.is::<saved::NoReply>())
+        {
+            history::kill_manager(&mut target, &out.join(format!("{stage}-restart")), "target")?;
+            history::kill_manager(&mut admin, out, stage)?;
+        }
+        outcome?;
     }
     client.command("rm /root/.ssh/authorized_keys")?;
     client.deny(&client.key, "Permission denied")?;

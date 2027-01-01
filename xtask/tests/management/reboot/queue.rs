@@ -12,7 +12,7 @@ fn owned(rc: libc::c_long) -> std::io::Result<OwnedFd> {
     Ok(unsafe { OwnedFd::from_raw_fd(rc as i32) })
 }
 
-pub(super) const STATUS: &[u8] = &[1, 14, 3, 0, 0, 0, 0, 12];
+pub(crate) const STATUS: &[u8] = &[1, 14, 3, 0, 0, 0, 0, 12];
 
 pub(super) struct Probe {
     socket: UnixStream,
