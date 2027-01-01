@@ -2565,6 +2565,15 @@ failure leaves the outcome unresolved. Success cannot establish current
 liveness or grant permission to reuse a worker. Keep the control lock
 and claim intact and never guess a new command sequence.
 
+A [PC SSH timeout](dec31/pc-timeout/) can occur before a grant or
+after the entire job has finished. A timeout alone cannot distinguish
+them. Keep the original manager alive and preserve its console. On
+the same pinned boot, repeat only the read-only inspection with the
+same request ID. Compare the returned challenge with the single grant
+and terminal survivor log. An empty claim can also result from a
+crash between sending and recording, so even an empty claim requires
+fencing. A later confirmation cannot erase a missed deadline.
+
 For [operator-side history](dec31/manager-history/), create a persistent
 private directory (0700) and export its absolute path as MGMT_JOURNAL
 **before** submission. Use a local Linux filesystem supporting O_TMPFILE

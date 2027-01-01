@@ -4978,3 +4978,11 @@ qualification-management-display-install:
 .PHONY: test-management-display
 test-management-display:
 	timeout -k 5 90 cargo test --locked --offline -p xtask --bin agentos-console --test management display
+
+.PHONY: qualification-management-pc-timeout
+qualification-management-pc-timeout: test-management-pc test-management-node test-management-place
+	PC_PAIR_RESULT="$${MGMT_RESULT:?set MGMT_RESULT}" timeout -k 10 650 cargo test --locked --offline -p xtask --test management -- --ignored --exact installed_pc::timeout --nocapture
+
+.PHONY: qualification-management-pc-absent
+qualification-management-pc-absent: test-management-pc test-management-place
+	PC_PAIR_RESULT="$${MGMT_RESULT:?set MGMT_RESULT}" timeout -k 10 100 cargo test --locked --offline -p xtask --test management -- --ignored --exact installed_pc::absent --nocapture

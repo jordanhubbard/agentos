@@ -1,0 +1,16 @@
+{
+  "capture": {
+    "discarded_bytes": 0,
+    "rotations": 0,
+    "target_start": 0
+  },
+  "elapsed_ms": 46179,
+  "marker": "AOS node management UART ready",
+  "replay_denied": true,
+  "reverse_forward_denied": true,
+  "revoked": true,
+  "role": "arm-runtime",
+  "snapshot_bytes": 3135,
+  "wrong_host_denied": true,
+  "wrong_key_denied": true
+}
