@@ -240,6 +240,9 @@ fn restart(map: usize, recovery: Recovery) -> Result<()> {
     };
     let roles: Vec<_> = (0..6).map(|i| format!("worker-{i}")).collect();
     let mut principals = vec!["root", "controller", "alpha", "beta", "observer"];
+    if recovery == Recovery::Confirm {
+        principals.extend(["issuer", "fencer"]);
+    }
     let mut ids = Vec::new();
     for role in &roles {
         principals.push(role);
@@ -248,6 +251,18 @@ fn restart(map: usize, recovery: Recovery) -> Result<()> {
     let store = Cluster::bootstrap(&run, "cm5-restart", false, &principals)?;
     setup_workers(&store, &ids)?;
     let pin = leaf_id(&keys, "coordinator")?;
+    let reservation = if recovery == Recovery::Confirm {
+        Some(atomic::issue(
+            &run,
+            &store,
+            &ids,
+            &pin,
+            &format!("{:x}", Sha256::digest(fs::read(keys.join("current.der"))?)),
+        )?)
+    } else {
+        None
+    };
+    let mut resumed = None;
     let mut checkpoint = run.dir.join("checkpoint");
     let remote = transfer
         .then(|| private_dir().tempdir_in("/dev/shm"))
@@ -286,7 +301,9 @@ fn restart(map: usize, recovery: Recovery) -> Result<()> {
         let mut challenges = BTreeSet::new();
         let mut binaries = String::new();
         for (i, id) in ids.iter().enumerate() {
-            let p = if lists {
+            let p = if reservation.is_some() {
+                scoped_profile(&store, &format!("worker-{i}"), epoch, 0, id)?
+            } else if lists {
                 let local = Sha256::digest(fs::read(keys.join("current.der"))?);
                 let received = Sha256::digest(fs::read(keys.join(delivered))?);
                 let value =
@@ -373,7 +390,17 @@ fn restart(map: usize, recovery: Recovery) -> Result<()> {
         if pinned {
             authorization.push_str(&format!("-crl-{:x}", Sha256::digest(fs::read(&list)?)));
         }
-        ensure!(output(store.ctl("root").args(["put", &grant(), &authorization]))? == "OK");
+        if reservation.is_some() {
+            ensure!(
+                output(
+                    store
+                        .ctl("root")
+                        .args(["get", &grant(), "--print-value-only"])
+                )? == authorization
+            );
+        } else {
+            ensure!(output(store.ctl("root").args(["put", &grant(), &authorization]))? == "OK");
+        }
         let active = if rotating {
             remote.as_ref().context("transfer")?.path()
         } else {
@@ -723,8 +750,17 @@ fn restart(map: usize, recovery: Recovery) -> Result<()> {
         if let Some(remote) = &remote {
             if !resume {
                 let dst = remote.path().join("restored");
-                transfer_job(&checkpoint, &dst, confirm.then_some("--v4"))?;
+                let digest = transfer_job(&checkpoint, &dst, confirm.then_some("--v4"))?;
                 ensure!(snapshot(&dst, &roster)? == saved);
+                if let Some(r) = &reservation {
+                    resumed = Some(atomic::handoff(
+                        &run,
+                        &store,
+                        r,
+                        digest,
+                        format!("{:x}", Sha256::digest(fs::read(keys.join("fresh.der"))?)),
+                    )?);
+                }
                 checkpoint = dst;
             }
             ensure!(snapshot(&run.dir.join("checkpoint"), &roster)? == saved);
@@ -742,6 +778,9 @@ fn restart(map: usize, recovery: Recovery) -> Result<()> {
             saved.insert(damaged.clone(), Sha256::digest(bytes).into());
             println!("{}", json!({"corrupted":damaged}));
         }
+    }
+    if let Some(h) = resumed {
+        atomic::finish_handoff(&run, &store, &h)?;
     }
     Ok(())
 }

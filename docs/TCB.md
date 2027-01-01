@@ -3636,6 +3636,12 @@ to use a transaction, or prove that a fence assertion is true. This path
 requires intact quorum history, unique inventory identities and no
 competing legacy grant writers. No seL4 authority or DMA policy changes.
 
+The [confirmed restart](qualification/dec31/cm5-handoff/) also trusts
+the issuer to authenticate the imported checkpoint and maintain source
+exclusion. Its digest is bound into the new allocation ID. Participants
+verify existing v4 grants and do not read this ID or attest the import.
+The old fence cannot retire the replacements.
+
 The [membership tests](qualification/dec26/cm5-members/) rely on the
 job CA, OpenSSL, Linux credential isolation and the coordinator's private
 checkpoint directory. A CA-authorized client can claim its role first

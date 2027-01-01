@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 //! Exercise the issuer against the same disposable quorum as all seven roles.
 use super::*;
-use crate::cm5_reservation::{Action, Reservation, Slot};
+use crate::cm5_reservation::{Action, Handoff, Reservation, Slot};
 use std::io::{Seek, Write};
 
 fn launch(
@@ -11,8 +11,10 @@ fn launch(
     action: Action,
     name: &str,
 ) -> Result<Process> {
+    launch_txn(run, store, &r.transaction(action)?, name)
+}
+fn launch_txn(run: &Run, store: &Cluster, txn: &str, name: &str) -> Result<Process> {
     let mut input = tempfile::tempfile()?;
-    let txn = r.transaction(action)?;
     fs::write(run.dir.join(format!("{name}.txn")), &txn)?;
     input.write_all(txn.as_bytes())?;
     input.rewind()?;
@@ -289,5 +291,87 @@ fn configure_roles(store: &Cluster, ids: &[String]) -> Result<()> {
 
 fn fence_as_operator(store: &Cluster, key: &str, id: &str) -> Result<()> {
     ensure!(output(store.ctl("fencer").args(["put", key, id]))? == "OK");
+    Ok(())
+}
+
+fn submit(run: &Run, store: &Cluster, txn: &str, name: &str, expected: bool) -> Result<()> {
+    let before = state(store)?;
+    ensure!(
+        verdict(run, name, launch_txn(run, store, txn, name)?)? == expected,
+        "unexpected verdict {name}"
+    );
+    if !expected {
+        ensure!(state(store)? == before, "state changed after {name}");
+    }
+    println!("{}", json!({"operation":name,"accepted":expected}));
+    Ok(())
+}
+
+pub(super) fn handoff(
+    run: &Run,
+    store: &Cluster,
+    source: &Reservation,
+    checkpoint: String,
+    crl: String,
+) -> Result<Handoff> {
+    let h = Handoff {
+        source: source.clone(),
+        epoch: NEXT.into(),
+        checkpoint,
+        crl,
+    };
+    fs::write(run.dir.join("handoff.json"), serde_json::to_vec_pretty(&h)?)?;
+    let txn = h.resume()?;
+    let fence = format!("cm5/pool/fence/{JOB}");
+    submit(run, store, &txn, "missing-fence", false)?;
+    fence_as_operator(store, &fence, &"0".repeat(64))?;
+    submit(run, store, &txn, "wrong-fence", false)?;
+    fence_as_operator(store, &fence, &source.id()?)?;
+    let quota = format!("cm5/pool/quota/{}", source.tenant);
+    put(store, &quota, "paused")?;
+    submit(run, store, &txn, "paused", false)?;
+    put(store, &quota, "six-v4")?;
+    let inventory = format!("cm5/pool/inventory/{}", source.slots[5].board);
+    put(store, &inventory, "rotated")?;
+    submit(run, store, &txn, "rotated", false)?;
+    put(store, &inventory, &source.slots[5].leaf)?;
+    submit(run, store, &txn, "resume-job", true)?;
+    let held = state(store)?;
+    ensure!(
+        held.matches("/start/").count() == 7
+            && held.matches("/grant\n").count() == 7
+            && held.matches(&h.id()?).count() == 8
+    );
+    submit(run, store, &txn, "repeated", false)?;
+    submit(
+        run,
+        store,
+        &source.transaction(Action::Retire)?,
+        "old-release",
+        false,
+    )?;
+    submit(run, store, &h.retire()?, "early-release", false)?;
+    println!(
+        "{}",
+        json!({"handoff":h.id()?,"checkpoint":h.checkpoint,"boards":6})
+    );
+    Ok(h)
+}
+
+pub(super) fn finish_handoff(run: &Run, store: &Cluster, h: &Handoff) -> Result<()> {
+    let txn = h.retire()?;
+    submit(run, store, &txn, "stale-fence", false)?;
+    fence_as_operator(store, &format!("cm5/pool/fence/{JOB}"), &h.id()?)?;
+    submit(run, store, &txn, "retire-resumed", true)?;
+    submit(run, store, &txn, "retire-replay", false)?;
+    let after = state(store)?;
+    ensure!(
+        after.contains(&format!("retired-{}", h.id()?))
+            && !after.contains("/grant\n")
+            && !after.contains("cm5/pool/board/")
+            && !after.contains("cm5/pool/tenant/")
+            && after.matches("/start/").count() == 14
+    );
+    println!("{}", json!({"retired":h.id()?,"starts":14,"holds":0}));
     Ok(())
 }

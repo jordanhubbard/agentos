@@ -63,3 +63,51 @@ fn refuses_before_output() {
         assert!(!result.status.success() && result.stdout.is_empty() && !result.stderr.is_empty());
     }
 }
+
+#[test]
+fn matches_confirmed_handoff() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../docs/qualification/dec31/cm5-handoff/fixture");
+    let input = std::fs::read(dir.join("handoff.json")).unwrap();
+    for (action, file) in [
+        ("resume", "resume-job"),
+        ("retire-resumed", "retire-resumed"),
+    ] {
+        let result = run(action, &input);
+        assert!(result.status.success());
+        let mut expected = Vec::new();
+        flate2::read::GzDecoder::new(
+            std::fs::File::open(dir.join(format!("{file}.txn.gz"))).unwrap(),
+        )
+        .read_to_end(&mut expected)
+        .unwrap();
+        assert_eq!(result.stdout, expected);
+    }
+    let id = run("handoff-id", &input);
+    assert!(id.status.success());
+    let mut h: serde_json::Value = serde_json::from_slice(&input).unwrap();
+    let txn = String::from_utf8(run("resume", &input).stdout).unwrap();
+    assert!(txn.contains(&format!(
+        "active-{}",
+        std::str::from_utf8(&id.stdout).unwrap()
+    )));
+    assert_eq!(txn.matches("put ").count(), 15);
+    assert!(!txn.contains("del "));
+    assert_eq!(txn.matches("/start/").count(), 14);
+    h["checkpoint"] = "0".repeat(64).into();
+    let changed = run("handoff-id", &serde_json::to_vec(&h).unwrap());
+    assert!(changed.status.success() && changed.stdout != id.stdout);
+    for (key, value) in [
+        ("epoch", h["source"]["epoch"].clone()),
+        ("checkpoint", "f".repeat(63).into()),
+        ("crl", "\nput evil".into()),
+        ("override", true.into()),
+    ] {
+        let mut bad = h.clone();
+        bad[key] = value;
+        for op in ["handoff-id", "resume", "retire-resumed"] {
+            let result = run(op, &serde_json::to_vec(&bad).unwrap());
+            assert!(!result.status.success() && result.stdout.is_empty());
+        }
+    }
+}
