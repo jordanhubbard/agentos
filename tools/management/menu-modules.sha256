@@ -1,0 +1,4 @@
+ddf3461d3566256143f281c97c6442111e83400aae3499d5dcd6f7a9ee4abff5  hid/hid.ko.zst
+f73852f6cb428f2eded6f9c9fedfdd49d000cf013f5f8de2ff24c98d65b7145f  hid/hid-generic.ko.zst
+255eaa3f8bf992153fc045cf6683a68ac8eba7ffdc301e82e375ef24a5ad43ec  hid/usbhid/usbhid.ko.zst
+2a1ca222b3cc4e1ca1b0ff56fef932766c79e0f9f4fc908edec6139232de06cd  net/ethernet/intel/e1000/e1000.ko.zst

@@ -21,6 +21,8 @@ mod tcg;
 mod uart;
 #[path = "management/usb.rs"]
 mod usb;
+#[path = "management/usb_boot.rs"]
+mod usb_boot;
 use anyhow::{ensure, Result};
 use inputs::*;
 use serde_json::json;
