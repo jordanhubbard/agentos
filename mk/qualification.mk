@@ -5183,3 +5183,16 @@ test-usb-placement-ip: test-usb-placement
 test-usb-placement-ip-restart: export AOS_TEST_ADDRESS := 1
 test-usb-placement-ip-restart: test-usb-placement-restart
 	@test -s "$$MGMT_RESULT/addresses.json" && test -s "$$MGMT_RESULT/restart/addresses.json"
+
+.PHONY: test-installer-debug-tap
+test-installer-debug-tap: export AOS_EXPORT_TAP := 1
+test-installer-debug-tap: test-installer-debug-export
+	@test -s "$$MGMT_RESULT/link.json"
+
+.PHONY: test-installer-enrolled-write
+test-installer-enrolled-write:
+	@test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
+	@test -n "$$INSTALLER_OUT" && test -n "$$INSTALLER_SHA256" && test -n "$$INSTALLER_HOST_SHA256"
+	@test -n "$$PC99_SHA256" && test -n "$$PI5B_SHA256"
+	/usr/bin/timeout -k 10 3000 cargo test --locked --offline -p xtask --test management -- --ignored --exact usb_boot::enrolled_write --nocapture
+	@test -s "$$MGMT_RESULT/link.json" && test -s "$$MGMT_RESULT/pi5b" && test -s "$$MGMT_RESULT/result.json"

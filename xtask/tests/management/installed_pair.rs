@@ -23,6 +23,7 @@ pub(super) fn reject_peer(local: &Client, peer: &Client) -> Result<()> {
         ),
     )?;
     Client {
+        address: local.address,
         port: local.port,
         key: local.key.clone(),
         pin,

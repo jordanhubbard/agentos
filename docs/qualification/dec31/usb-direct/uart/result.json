@@ -1,0 +1,1 @@
+{"error":"Condition failed: `env::var_os(\"AOS_LATE_UART\").is_none() && tcg == Tcg::Default`","passed":false}
