@@ -1467,6 +1467,7 @@ qualification-trace-group-replay qualification-trace-group-screen \
 qualification-trace-joined-replay qualification-trace-joined-screen \
 qualification-trace-deep-group-replay qualification-trace-deep-group-screen \
 qualification-trace-serial20-replay qualification-trace-serial20-screen \
+qualification-trace-status-edges-replay \
 qualification-trace-deep-phases-replay \
 qualification-trace-asymmetric-replay qualification-trace-asymmetric-screen \
 qualification-trace-deep-irq-replay qualification-trace-deep-irq-screen \
@@ -4807,3 +4808,15 @@ qualification-pc-arm:
 	PC99_ADMIT_DISK="$$source_dir/agentos-pc99.raw" MGMT_RESULT="$$out/pair" \
 		timeout -k 15 900 $(MAKE) GUEST_OS=none qualification-management-pc >"$$out/pair.log" 2>&1 || rc=$$?; \
 	echo "$$rc" >"$$out/pair.rc"; cat "$$out/pair.log"; exit "$$rc"
+
+.PHONY: qualification-trace-status-edges-probe
+qualification-trace-status-edges-probe:
+	@test -n "$$SCHED_WORK"
+	(cd "$$SCHED_WORK" && sha256sum --strict -c "$(CURDIR)/docs/qualification/dec24/trace-scheduler/header.sha256")
+	(cd "$$SEL4_SDK" && sha256sum --strict -c "$(CURDIR)/docs/qualification/dec24/trace-scheduler/kernel.sha256")
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -shared -fPIC -I"$$SCHED_WORK" $$(pkg-config --cflags glib-2.0) \
+		docs/qualification/dec31/trace-status-edges/probe.c -o "$$SCHED_WORK/edges.so"
+
+.PHONY: qualification-trace-status-edges-replay
+qualification-trace-status-edges-replay: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec31/trace-status-edges
+qualification-trace-status-edges-replay: BATCH_REPLAY := budget::residency::admission::release::status_edges::replay
