@@ -83,6 +83,22 @@ fn match_board(initrd: &Files, board: &str, packed: &[u8], raw: &str, size: u64)
 }
 
 fn inventory(out: &Path, manifest: &[u8], components: &str) -> Result<()> {
+    inventory_sized(
+        out,
+        manifest,
+        components,
+        (8_000_000_000, 16_000_000_000),
+        None,
+    )
+}
+
+fn inventory_sized(
+    out: &Path,
+    manifest: &[u8],
+    components: &str,
+    sizes: (u64, u64),
+    programs: Option<&str>,
+) -> Result<()> {
     let pin = env::var("TRANSFER_SHA256")?;
     ensure!(
         pin == digest(manifest),
@@ -90,7 +106,6 @@ fn inventory(out: &Path, manifest: &[u8], components: &str) -> Result<()> {
     );
     let tmp = tempfile::tempdir()?;
     let root = tmp.path();
-    let sizes = (8_000_000_000, 16_000_000_000);
     let pins = transfer(root, &PathBuf::from(env::var("TRANSFER_DIR")?), &pin, sizes)?;
     let mut rows = BTreeMap::new();
     let mut record = |stage: &str, files: &Files| {
@@ -112,6 +127,9 @@ fn inventory(out: &Path, manifest: &[u8], components: &str) -> Result<()> {
     let ram = initrd_files(file(&grub, "initrd")?)?;
     ensure!(ram.len() == 23);
     record("setup/initrd", &ram);
+    if let Some(pins) = programs {
+        check_programs(&ram, pins)?;
+    }
     for line in components.lines() {
         let (sum, name) = line.split_once("  ").context("pin")?;
         let bytes = match name {
@@ -188,6 +206,20 @@ fn inventory(out: &Path, manifest: &[u8], components: &str) -> Result<()> {
             ensure!(loader.windows(cmd.len()).any(|w| w == cmd.as_bytes()));
         }
     }
+    if programs.is_some() {
+        // Export only the four already-verified files from private staging.
+        // Never reopen a caller-controlled transfer path after validation.
+        let transfer = out.join("transfer");
+        fs::create_dir(&transfer)?;
+        for name in [
+            "media.json",
+            "agentos-setup-x86_64.raw.zst",
+            "agentos-pc99.raw.zst",
+            "agentos-pi5b.raw.zst",
+        ] {
+            fs::copy(root.join(name), transfer.join(name))?;
+        }
+    }
     tmp.close()?;
     fs::write(
         out.join("result.json"),
@@ -222,6 +254,70 @@ fn terminal() -> Result<()> {
     const COMPONENTS: &str =
         include_str!("../../../docs/qualification/jan01/writer-display/embedded.sha256");
     report("MGMT_RESULT", |out| inventory(out, MEDIA, COMPONENTS))
+}
+
+// Use the same pins as the independent source rebuild. The operator
+// readback binary must stay off the keyboard installer.
+fn check_programs(ram: &Files, pins: &str) -> Result<()> {
+    let mut lines = pins.lines();
+    for name in [
+        "bin/agentos-install",
+        "bin/agentos-write",
+        "bin/agentos-readback",
+    ] {
+        let (hash, label) = lines
+            .next()
+            .context("missing program")?
+            .split_once("  ")
+            .context("program pin")?;
+        ensure!(label == name && hash.len() == 64 && hash.bytes().all(|c| c.is_ascii_hexdigit()));
+        if name == "bin/agentos-readback" {
+            ensure!(!ram.contains_key(name), "unexpected readback on setup");
+        } else {
+            ensure!(digest(file(ram, name)?) == hash, "rebuild mismatch {name}");
+        }
+    }
+    ensure!(lines.next().is_none());
+    Ok(())
+}
+
+#[test]
+fn source_rebuild_requires_both_embedded_programs() -> Result<()> {
+    let mut ram = Files::from([
+        ("bin/agentos-install".into(), vec![1]),
+        ("bin/agentos-write".into(), vec![2]),
+    ]);
+    let pins = format!(
+        "{}  bin/agentos-install\n{}  bin/agentos-write\n{}  bin/agentos-readback\n",
+        digest(&[1]),
+        digest(&[2]),
+        digest(&[3])
+    );
+    check_programs(&ram, &pins)?;
+    ensure!(check_programs(&ram, &pins.replacen(&digest(&[2]), &digest(&[1]), 1)).is_err());
+    ensure!(check_programs(&ram, &format!("{pins}{pins}")).is_err());
+    ram.insert("bin/agentos-readback".into(), vec![3]);
+    ensure!(check_programs(&ram, &pins).is_err());
+    ram.remove("bin/agentos-readback");
+    ram.remove("bin/agentos-install");
+    ensure!(check_programs(&ram, &pins).is_err());
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires pinned compact writer transfer and mtools, GNU tar"]
+fn writer() -> Result<()> {
+    report("MGMT_RESULT", |out| {
+        inventory_sized(
+            out,
+            include_bytes!("../../../docs/qualification/jan01/writer-source/media.json"),
+            include_str!("../../../docs/qualification/jan01/writer-rebuild/embedded.sha256"),
+            (136_315_392, 251_659_776),
+            Some(include_str!(
+                "../../../boards/installer/local-rebuild.sha256"
+            )),
+        )
+    })
 }
 
 fn tar_members(efi: &Path, start: usize) -> Result<Files> {

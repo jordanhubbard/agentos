@@ -7,6 +7,13 @@ HP or a blank card in a USB reader for the Pi 5B. Only the
 The resulting disks run board diagnostics. They do not install a resident
 management OS, provide SSH by themselves or join a cluster.
 
+For the private compact QEMU kit, [rebuild and compare the three C
+programs](../../docs/qualification/jan01/writer-rebuild/) with
+`make GUEST_OS=none export-writer-rehearsal`. Use that exact transfer
+and the independent manifest pin in the procedure. The older fitted
+readback archive is version-specific to ad50ff93c. Do not combine
+its setup disk with newer source pins.
+
 Build as an ordinary user with Linux headers, OpenSSL and libzstd development files
 using `make GUEST_OS=none media-writer`. Use the
 [image menu](../../docs/qualification/dec31/install-menu/) to generate a
