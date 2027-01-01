@@ -1,5 +1,12 @@
 # Serial IPC under pool exhaustion
 
+[Service timing](dec31/trace-status-edges/) put 2.45% of elapsed
+traced STATUS ticks for 15–25 ms batch calls inside the measured
+handler interval. [Sporadic serial replenishment](dec31/trace-unblock/)
+at the same 20 ms period missed batch p99 on all three ordinary trials.
+Keep the unchanged gate. Replay both checks with
+`make GUEST_OS=none qualification-trace-status-edges-replay qualification-trace-unblock-replay`.
+
 [20 ms serial scheduling](dec31/trace-serial20/) reduced the number of
 traced STATUS intervals reaching 25 ms in diagnostic runs. Their summed
 elapsed time stayed near 9.6 s. All three ordinary candidates missed

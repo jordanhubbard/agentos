@@ -22,6 +22,8 @@ mod serial20;
 mod short_refill;
 #[path = "trace_status_edges.rs"]
 mod status_edges;
+#[path = "trace_unblock.rs"]
+mod unblock;
 
 #[derive(Default, serde::Serialize)]
 struct Delays {
@@ -243,6 +245,7 @@ fn screen_captures<const N: usize>(
     unique: &mut BTreeSet<String>,
 ) -> Result<[usize; N]> {
     let mut passes = [0; N];
+    let compare_plain = drivers.iter().any(|(name, _)| *name == "unblock");
     // Limit execution-order attribution to pinned images with this pairing loop.
     let alternating = drivers.iter().any(|(name, _)| {
         matches!(
@@ -255,6 +258,7 @@ fn screen_captures<const N: usize>(
                 | "joined"
                 | "deepgroup"
                 | "serial20"
+                | "unblock"
                 | "short8"
                 | "deepirq"
                 | "serialonly"
@@ -270,6 +274,7 @@ fn screen_captures<const N: usize>(
         let mut images = Vec::new();
         let mut launches = Vec::new();
         let mut cost_passes = 0;
+        let mut repeat_keys = Vec::new();
         for n in 1..=3 {
             let id = format!("{driver}-{n}");
             let raw = read_receipt(&dir.join("paired"), &id, 0)?;
@@ -388,6 +393,9 @@ fn screen_captures<const N: usize>(
                 ..Default::default()
             });
             remember_capture(seen, key.clone(), serial)?;
+            if compare_plain {
+                repeat_keys.push(key.clone());
+            }
             images.push(Some(identity));
             println!("PILOT {id} {row}");
             if driver == "stock" {
@@ -397,6 +405,12 @@ fn screen_captures<const N: usize>(
             }
         }
         require_variant(&images, unique)?;
+        if compare_plain {
+            let keys = repeat_keys
+                .try_into()
+                .map_err(|_| anyhow::anyhow!("need three plain arms"))?;
+            println!("PLAIN_REPEATS {driver} {}", unblock::repeats(&keys));
+        }
         let costs = json!({"boots": launches.len(), "all_scopes_passed": cost_passes});
         println!("PILOT_COSTS {driver} {costs}");
         // Use the same exact integer comparisons as the 30-boot series.
@@ -2688,6 +2702,7 @@ fn check_pilot_schedule(serial: &str, profile: &str) -> Result<()> {
             | "deep"
             | "deepgroup"
             | "serial20"
+            | "unblock"
             | "asym"
             | "longserial"
             | "offset"
@@ -2755,6 +2770,10 @@ fn normalize_pilot(serial: &str, profile: &str) -> Result<String> {
             TRACE_BOUND.replace("2000/50000", "4000/100000 2000/50000 2000/50000")
                 + " serial IRQ bound",
             TRACE_REFILLS.to_owned(),
+        ),
+        "unblock" => (
+            TRACE_BOUND.replace("2000/50000", "4000/100000 800/20000 2000/50000"),
+            TRACE_REFILLS.replace("flags 0/0/0", "flags 0/1/0"),
         ),
         "serial20" => (
             TRACE_BOUND.replace("2000/50000", "4000/100000 800/20000 2000/50000"),
@@ -3555,6 +3574,8 @@ fn check_group_links(root: &Path, profile: &str) -> Result<bool> {
     let joined = profile == "joined";
     if profile == "serial20" {
         names = serial20::LAUNCHES.to_vec();
+    } else if profile == "unblock" {
+        names = unblock::ORDER.to_vec();
     }
     if profile == "phases" {
         names = vec!["restored"];
@@ -3588,7 +3609,7 @@ fn check_group_links(root: &Path, profile: &str) -> Result<bool> {
         };
         let drain = if combined {
             JOINED_DRAIN
-        } else if (profile == "serial20" && name != "restored")
+        } else if (matches!(profile, "serial20" | "unblock") && name != "restored")
             || name == "rx"
             || name.starts_with("group-")
             || name.starts_with("deepgroup-")
@@ -3598,10 +3619,16 @@ fn check_group_links(root: &Path, profile: &str) -> Result<bool> {
             STOCK_DRAIN
         };
         let record = fs::read_to_string(root.join("paired").join(format!("{name}.elf")))?;
-        let expected = format!(
+        let mut expected = format!(
             "{requester}  _build/qemu_virt_aarch64/child_spawn_parent.elf\n\
              {drain}  _build/qemu_virt_aarch64/log_drain.elf\n"
         );
+        if profile == "unblock" {
+            expected.push_str(&format!(
+                "{}  _build/qemu_virt_aarch64/serial_pd.elf\n",
+                serial20::SERVICE
+            ));
+        }
         ensure!(record == expected, "linked image mismatch for {name}");
         if drain != STOCK_DRAIN {
             collectors.insert(

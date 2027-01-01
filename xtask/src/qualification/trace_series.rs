@@ -1075,6 +1075,8 @@ const PRIVATE_CODE_IMAGES: &[&str] = &[
 // not admit these images into a normal series. Offline pilot replay
 // checks the exact alternative schedule and image independently.
 const ASYMMETRIC_IMAGE: &str = "4c083c9b858df8336d110998d0049f2ed7c0e4d75ecbb31e6746a16a748a5979";
+const UNBLOCK_RX: &str = "720251226beb12c415035b8406cdf683816f300d4efc34929a7f0d10bef57299";
+const UNBLOCK_IMAGE: &str = "2e91e0f7426b3b60418b45335dc378eb3d58f7d0a9105701f70393ea91d06c9f";
 const SERIAL20_IMAGE: &str = "780c3c8634244e1842fd6e09d382223f47ee029bb48ea7e90b7e793644872c25";
 const SERIAL20_RX: &str = "10d3e600e2c2231fc7405c72284935f3071f8a86e1bb20ae095f170ae4673a6f";
 const STATUS_EDGES: &str = "c5176bbce3c0f8dbef672a6a2fffc97ca542184906ae7c7b7f2b07f9ff06ebb5";
@@ -1101,6 +1103,7 @@ const PRIVATE_AUXILIARY: &[(&str, &str, &str)] = &[
     ("offset", "rx", OFFSET_RX),
     ("deep-group", "rx", DEEP_GROUP_RX),
     ("serial20", "rx", SERIAL20_RX),
+    ("unblock", "rx", UNBLOCK_RX),
     ("serial20", "spans-1", SERIAL20_PHASES),
     ("status-edges", "edge1", STATUS_EDGES),
     ("deep-phases", "deep-1", DEEP_PHASES),
@@ -1118,6 +1121,7 @@ const PRIVATE_SCHEDULES: &[(&str, &str, &str)] = &[
     ("asymmetric", "deep", DEEP_CONTROL_IMAGE),
     ("deep-group", "deepgroup", DEEP_GROUP_IMAGE),
     ("serial20", "serial20", SERIAL20_IMAGE),
+    ("unblock", "unblock", UNBLOCK_IMAGE),
     ("short-pair", "shortpair", "3837879c3f89abc8ccd85913f5cf643d74c91c959315083730571d306d2820be"),
     ("short-refill", "short8", "82db464c55232b1d8b4288e87e68de58e3a12e95aff7299da70bc8d24146576d"),
     ("short-refill", "dual8", "079e0986fafd4ea9fb2a120007232abf31f9f49671fb7f733c552addf24217d0"),

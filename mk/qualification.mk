@@ -1467,6 +1467,7 @@ qualification-trace-group-replay qualification-trace-group-screen \
 qualification-trace-joined-replay qualification-trace-joined-screen \
 qualification-trace-deep-group-replay qualification-trace-deep-group-screen \
 qualification-trace-serial20-replay qualification-trace-serial20-screen \
+qualification-trace-unblock-replay qualification-trace-unblock-screen \
 qualification-trace-status-edges-replay \
 qualification-trace-deep-phases-replay \
 qualification-trace-asymmetric-replay qualification-trace-asymmetric-screen \
@@ -4820,3 +4821,9 @@ qualification-trace-status-edges-probe:
 .PHONY: qualification-trace-status-edges-replay
 qualification-trace-status-edges-replay: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec31/trace-status-edges
 qualification-trace-status-edges-replay: BATCH_REPLAY := budget::residency::admission::release::status_edges::replay
+
+.PHONY: qualification-trace-unblock-replay qualification-trace-unblock-screen
+qualification-trace-unblock-screen: export UNBLOCK_SCREEN := 1
+qualification-trace-unblock-replay qualification-trace-unblock-screen: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec31/trace-unblock
+qualification-trace-unblock-replay qualification-trace-unblock-screen: BATCH_REPLAY := budget::residency::admission::release::unblock::replay
+qualification-trace-unblock-replay qualification-trace-unblock-screen: test-trace-group

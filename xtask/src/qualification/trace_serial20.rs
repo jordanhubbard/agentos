@@ -181,6 +181,8 @@ fn phases(
     Ok(())
 }
 
+pub(super) const SERVICE: &str = "961f4408f81009d2e1fd5fdd123082aba66b83a64711b3ddcaa335fc8208fe08";
+
 pub(super) const LAUNCHES: [&str; 11] = [
     "serial20-1",
     "serial20-2",
@@ -198,7 +200,6 @@ pub(super) const LAUNCHES: [&str; 11] = [
 // A second image receipt was collected during each QEMU run, together
 // with the serial service. Tie it to the same boot's post-run receipt.
 fn services(dir: &Path) -> Result<()> {
-    const SERVICE: &str = "961f4408f81009d2e1fd5fdd123082aba66b83a64711b3ddcaa335fc8208fe08";
     for name in LAUNCHES {
         let image = fs::read_to_string(dir.join(format!("{name}.sha256")))?;
         let service = fs::read_to_string(dir.join(format!("{name}.service")))?;
