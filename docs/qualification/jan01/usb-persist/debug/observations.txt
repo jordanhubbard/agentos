@@ -1,0 +1,12 @@
+Manual observations, two live PTYs. Each make pair-shell exited 0.
+id, cat /etc/stage, cat /proc/sys/kernel/random/boot_id, wc -c /run/*.claim
+
+uid=0(root) gid=0(root) groups=0(root)
+arm-runtime
+0bb3adcc-602d-41dc-8f47-f8b912aa6fea
+266 /run/progress.claim
+
+uid=0(root) gid=0(root) groups=0(root)
+pc-runtime
+f974219a-053d-44bc-88c1-97c287a1e89e
+48 /run/pc.claim

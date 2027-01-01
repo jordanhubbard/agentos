@@ -1,0 +1,96 @@
+[
+  {
+    "historical": true,
+    "intent": {
+      "job": "arm-progress",
+      "manager": "4711dda4-9605-474b-8f97-a87ae931c8a3",
+      "request": "139451ae37076e6225743166e90128b5",
+      "version": 1
+    },
+    "receipt": {
+      "after": 8328,
+      "before": 526,
+      "epoch": 2,
+      "request": "139451ae37076e6225743166e90128b5",
+      "retired": 1,
+      "seq": 6,
+      "stopped": [
+        9178,
+        0,
+        9182,
+        0
+      ]
+    }
+  },
+  {
+    "historical": true,
+    "intent": {
+      "job": "pc99-survivor",
+      "manager": "2977a4be-94ff-4337-84ae-5e4be3b67a1f",
+      "request": "4fd7097c825c0d50248e33f349c939ff",
+      "version": 1
+    },
+    "receipt": {
+      "calls": 32,
+      "challenge": 4788607122,
+      "request": "4fd7097c825c0d50248e33f349c939ff",
+      "retired": true
+    }
+  },
+  {
+    "intent": {
+      "job": "arm-progress",
+      "manager": "4711dda4-9605-474b-8f97-a87ae931c8a3",
+      "request": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "version": 1
+    },
+    "unconfirmed": true
+  },
+  {
+    "historical": true,
+    "intent": {
+      "job": "arm-progress",
+      "manager": "398f7224-182b-4db2-aded-c67555b25c7c",
+      "request": "b0b1c699d18ec04813aab8ff62231563",
+      "version": 1
+    },
+    "receipt": {
+      "after": 8414,
+      "before": 177,
+      "epoch": 2,
+      "request": "b0b1c699d18ec04813aab8ff62231563",
+      "retired": 1,
+      "seq": 6,
+      "stopped": [
+        8973,
+        0,
+        8976,
+        0
+      ]
+    }
+  },
+  {
+    "intent": {
+      "job": "pc99-survivor",
+      "manager": "1acac8b1-df88-4192-a9bc-60c13ab36771",
+      "request": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "version": 1
+    },
+    "unconfirmed": true
+  },
+  {
+    "historical": true,
+    "intent": {
+      "job": "pc99-survivor",
+      "manager": "1acac8b1-df88-4192-a9bc-60c13ab36771",
+      "request": "fccdffde9447719937e79fec8864b6af",
+      "version": 1
+    },
+    "receipt": {
+      "calls": 32,
+      "challenge": 9929941458,
+      "request": "fccdffde9447719937e79fec8864b6af",
+      "retired": true
+    }
+  }
+]

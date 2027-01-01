@@ -1,4 +1,6 @@
 # Cold restart of the installed QEMU pair
+For separate installer and runtime processes, saved media, preflight and
+bounded SSH access see [Persistent QEMU pair](../../jan01/usb-persist/).
 
 [Criteria](criteria.txt) · [Versions and disk pins](versions) ·
 [USB pair setup](../usb-pair/) · [Issue 468](https://github.com/jordanhubbard/agentos/issues/468)

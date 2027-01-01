@@ -213,9 +213,12 @@ pub(super) fn run_pc(
         absent.as_array_mut().unwrap().swap(0, 1);
         deny(&absent, "management SSH failed")?;
         if let Some(previous) = prior {
+            let restart::Previous::InProcess { keys } = previous.source else {
+                anyhow::bail!("saved pair requires loopback")
+            };
             for (index, stage) in [(0, "arm-runtime"), (1, "pc-runtime")] {
                 let mut stale = pool.clone();
-                stale[index]["known_hosts"] = json!(previous.keys.join(stage).join("address.pin"));
+                stale[index]["known_hosts"] = json!(keys.join(stage).join("address.pin"));
                 deny(&stale, "HOST IDENTIFICATION HAS CHANGED")?;
                 println!("refused prior {stage} host pin on reused address");
             }
@@ -454,6 +457,14 @@ pub(super) fn run_pc(
     )?;
     ensure!(target.0.try_wait()?.is_none() && arm_target.0.try_wait()?.is_none());
     ensure!(management_boot(&pc)? == boot && management_boot(arm)? == other);
+    if let Some(restart::Prior {
+        root,
+        source: restart::Previous::Saved { .. },
+    }) = prior
+    {
+        saved::window(root, &pool, &mut target, arm_target)?;
+        ensure!(management_boot(&pc)? == boot && management_boot(arm)? == other);
+    }
     if let Some(pair) = addressed.as_mut() {
         pair.capture(&pc, arm, &boot, &other, out)?;
     }

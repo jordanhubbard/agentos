@@ -5149,6 +5149,40 @@ test-installer-console test-installer-multiple-nics:
 	test -s menu.png && test -s selection.png; sha256sum -c SHA256SUMS; \
 	printf '%s\n' '{"passed":true,"screen_review_required":true}' >result.json
 
+.PHONY: debug-qemu-pair pair-shell
+debug-qemu-pair: export PAIR_DEBUG_SECONDS := $(or $(PAIR_SECONDS),120)
+debug-qemu-pair: boot-qemu-pair
+# The manifest refers to short-lived credentials in private manager scratch.
+pair-shell:
+	@set -eu; file="$${PAIR_STATE:?}/session.json"; \
+	case "$${PAIR_ROLE:-}" in arm-runtime) i=0 ;; pc-runtime) i=1 ;; *) echo 'Set PAIR_ROLE to arm-runtime or pc-runtime' >&2; exit 2 ;; esac; \
+	row=$$(jq -ce ".[$$i]" "$$file"); \
+	field() { printf '%s\n' "$$row" | jq -er "$$1"; }; \
+	boot=$$(field '.boot | select(test("^[0-9a-f-]{36}\\z"))'); \
+	port=$$(field '.port | select(type=="number" and .>=1 and .<=65535)'); \
+	key=$$(field '.identity'); pin=$$(field '.known_hosts'); \
+	exec ssh -tt -F /dev/null -o BatchMode=yes -o ConnectTimeout=3 -o IdentitiesOnly=yes -o IdentityAgent=none \
+	  -o ClearAllForwardings=yes -o ForwardAgent=no -o GlobalKnownHostsFile=/dev/null \
+	  -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$$pin" -i "$$key" -p "$$port" root@127.0.0.1 \
+	  "test \"\$$(cat /proc/sys/kernel/random/boot_id)\" = '$$boot' && test \"\$$(cat /etc/stage)\" = '$$PAIR_ROLE' && exec /bin/sh -i"
+
+
+.PHONY: boot-qemu-pair check-qemu-pair
+boot-qemu-pair check-qemu-pair:
+	@test -n "$$PAIR_STATE"
+	@set -eu; umask 077; log=$$(mktemp); trap 'rm -f "$$log"' EXIT; \
+	case "$@" in boot-qemu-pair) scenario=boot ;; *) scenario=preflight ;; esac; \
+	env -u MGMT_ARM -u PC99_ADMIT_DISK -u USB_MODULE -u BOOT_RECEIPT -u BOOT_DISKS \
+	  /usr/bin/timeout -k 10 600 cargo test --locked --offline -p xtask --test management -- --ignored --exact saved::$$scenario --nocapture >"$$log" 2>&1 || { cat "$$log"; exit 1; }; \
+	cat "$$log"; grep -qF "test saved::$$scenario ... ok" "$$log"
+
+.PHONY: install-qemu-pair
+install-qemu-pair:
+	@test -n "$$PAIR_STATE" && test ! -e "$$PAIR_STATE"
+	umask 077; MGMT_RESULT="$$PAIR_STATE" /usr/bin/timeout -k 10 900 cargo test --locked --offline -p xtask --test management -- --ignored --exact usb_boot::persist --nocapture
+	@jq -e '.passed and .persistent_pair and .offline_history' "$$PAIR_STATE/result.json"
+	@test -s "$$PAIR_STATE/media/installed.raw" && test -s "$$PAIR_STATE/media/port.raw" && test -s "$$PAIR_STATE/media/port-boot.bin"
+
 .PHONY: test-usb-placement-uart test-usb-placement-uart-replay
 .PHONY: test-usb-placement-tx
 test-usb-placement-tx: export AOS_LATE_TX := 1
