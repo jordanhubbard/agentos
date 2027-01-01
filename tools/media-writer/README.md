@@ -34,6 +34,13 @@ the adapter. Do not hot-swap cards or depend on serials as authentication.
 A remote administrator with root already has unrestricted write access.
 Use a dedicated, authenticated management connection with a PTY.
 
+Wait for the writer to display the target, digest and confirmation prompt.
+It discards input already queued on the terminal before that prompt.
+Do not paste multiple responses together. Delayed input can still arrive
+after the queue is cleared. This check cannot prove a person saw the
+prompt or defend against a malicious terminal or administrator.
+See the [SSH and console tests](../../docs/qualification/dec31/usb-fresh/).
+
 Press Enter to cancel or explicitly confirm the displayed USB serial.
 After confirmation the writer checks the entire disk for zeros, copies
 nonzero chunks, flushes and reads the body back with a prospective header,
