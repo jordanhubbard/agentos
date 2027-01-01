@@ -5338,16 +5338,20 @@ test-installer-com-control:
 	/usr/bin/timeout -k 10 300 cargo test --locked --offline -p xtask --test management -- --ignored --exact usb_boot::com_control --nocapture
 	@jq -e --arg pin "$$SSH_SETUP_SHA256" '.passed and .installer == $$pin and (.refusal | startswith("unexpected UART: 0: uart:16550A "))' "$$MGMT_RESULT/result.json"
 
-.PHONY: test-installer-stay
-test-installer-stay: export SSH_RECHECK_FIT := 1
-test-installer-stay:
+.PHONY: test-installer-stay test-installer-combined
+test-installer-stay test-installer-combined: export SSH_RECHECK_FIT := 1
+test-installer-stay test-installer-combined:
 	@test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
-	/usr/bin/timeout -k 10 3000 cargo test --locked --offline -p xtask --test management -- --ignored --exact usb_boot::stay::installed --nocapture
+	/usr/bin/timeout -k 10 3000 cargo test --locked --offline -p xtask --test management -- --ignored --exact usb_boot::stay::$(if $(filter test-installer-combined,$@),combined,installed) --nocapture
 	@grep -Fx -- "$$SSH_SETUP_SHA256  installer.raw" "$$MGMT_RESULT/SHA256SUMS"
-	@$(MAKE) GUEST_OS=none check-installer-stay
+	@$(MAKE) GUEST_OS=none $(if $(filter test-installer-combined,$@),check-installer-combined,check-installer-stay)
 
 .PHONY: check-installer-stay
 check-installer-stay:
 	@test -n "$$MGMT_RESULT"
 	@cd "$$MGMT_RESULT" && jq -es '.[0].passed and .[0].direct and .[1].released and .[1].root_before_after and .[1].revoked_new_login and .[1].manager == .[2].boot and .[1].collector != .[1].manager and .[0].disks.pc99.sha256 == .[4].pc_sha256 and .[4].bars == 64 and (.[3]|length)==2 and (.[1].collector as $$id | all(.[3][]; .received.boot_id == $$id and .sent.ppm_sha256 == .received.ppm_sha256)) and .[3][0].sent.packet_sha256 != .[3][1].sent.packet_sha256' result.json observer.json link.json frames.json display.json
 	@/usr/bin/timeout -k 5 90 cargo test --locked --offline -p xtask --test management -- --ignored --exact usb_boot::stay::replay
+
+.PHONY: check-installer-combined
+check-installer-combined: check-installer-stay
+	@/usr/bin/timeout -k 5 90 cargo test --locked --offline -p xtask --test management -- --ignored --exact usb_boot::stay::arm_archive

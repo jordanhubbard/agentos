@@ -92,6 +92,7 @@ enum UsbMode {
     Enrolled,
     NoCom,
     Stay,
+    Combined,
 }
 fn qualify_inner(
     out: &Path,
@@ -116,7 +117,8 @@ fn qualify_inner(
     let persist = matches!(mode, UsbMode::Persist);
     let replace = matches!(mode, UsbMode::Replace);
     let gateway = matches!(mode, UsbMode::Gateway);
-    let stay = matches!(mode, UsbMode::Stay);
+    let combined = matches!(mode, UsbMode::Combined);
+    let stay = combined || matches!(mode, UsbMode::Stay);
     let no_com = stay || matches!(mode, UsbMode::NoCom);
     let direct = no_com || matches!(mode, UsbMode::Enrolled);
     let pair = scenario.is_some();
@@ -211,8 +213,11 @@ fn qualify_inner(
             "-chardev",
             "socket,id=display,path=channel,server=on,wait=off",
             "-device",
-            "usb-serial,always-plugged=on,chardev=display,serial=AOS-DISPLAY",
+            "usb-serial,id=screenbridge,always-plugged=on,chardev=display,serial=AOS-DISPLAY",
         ]);
+    }
+    if combined {
+        q.args(["-chardev", "socket,id=probe,path=probe,server=on,wait=off"]);
     }
     let mut held = Vec::new();
     let boards = if pair {
@@ -371,6 +376,7 @@ fn qualify_inner(
     fs::write(out.join("audit"), c.command("logread")?)?;
     if let Some(boot) = observer {
         stay::observe(
+            combined,
             out,
             &image,
             &held[0],

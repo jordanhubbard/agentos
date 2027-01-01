@@ -1,0 +1,4 @@
+# Preserve exact console payloads, including literal CRLF and escape bytes.
+live/a[012] binary
+live/*.uart binary
+live/*.frame binary

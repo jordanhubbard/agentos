@@ -44,6 +44,8 @@ keeps the manager running during PC boot and tests a display capture
 path over SSH. It requires a separate trusted display source. The
 [first-screen check](../../docs/qualification/jan01/usb-first/) compares
 both snapshots to the independent initial PC diagnostic screen.
+The [combined rehearsal](../../docs/qualification/jan01/usb-combined/)
+keeps the Arm serial collector alive across PC display removal.
 
 On the setup menu, press **i** to [inspect removable USB disks](../../docs/qualification/jan01/usb-inventory/)
 and obtain exact byte counts even without a matching archive. Each board

@@ -3,7 +3,7 @@
 use super::*;
 use serde_json::Value;
 
-fn deny(c: &Client, cmd: &str, reason: &str) -> Result<()> {
+pub(super) fn deny(c: &Client, cmd: &str, reason: &str) -> Result<()> {
     let o = c.noninteractive(&c.key, cmd, &[])?;
     ensure!(
         o.status.code() == Some(1)
@@ -14,7 +14,7 @@ fn deny(c: &Client, cmd: &str, reason: &str) -> Result<()> {
     Ok(())
 }
 
-fn frame(
+pub(super) fn frame(
     c: &Client,
     out: &Path,
     selector: &str,
@@ -38,7 +38,7 @@ fn frame(
     Ok((info["boot_id"].as_str().unwrap().to_owned(), body.to_vec()))
 }
 
-fn wait_uart(uart: &Path, marker: &str, vm: &mut Vm) -> Result<Vec<u8>> {
+pub(super) fn wait_uart(uart: &Path, marker: &str, vm: &mut Vm) -> Result<Vec<u8>> {
     let start = Instant::now();
     loop {
         ensure!(vm.0.try_wait()?.is_none(), "target exited");
