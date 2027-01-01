@@ -88,6 +88,7 @@ enum UsbMode {
     Build,
     Gateway,
     Enrolled,
+    NoCom,
 }
 fn qualify_inner(
     out: &Path,
@@ -112,7 +113,8 @@ fn qualify_inner(
     let persist = matches!(mode, UsbMode::Persist);
     let replace = matches!(mode, UsbMode::Replace);
     let gateway = matches!(mode, UsbMode::Gateway);
-    let direct = matches!(mode, UsbMode::Enrolled);
+    let no_com = matches!(mode, UsbMode::NoCom);
+    let direct = no_com || matches!(mode, UsbMode::Enrolled);
     let pair = scenario.is_some();
     let history = scenario == Some(installed_pc::Scenario::Journal);
     if persist {
@@ -199,7 +201,7 @@ fn qualify_inner(
             evidence = receipt["evidence"].clone();
         }
     }
-    let (c, mut q) = manager_vm(root, &image, gateway, direct)?;
+    let (c, mut q) = manager_with_console(root, &image, gateway, direct, no_com)?;
     let mut held = Vec::new();
     let boards = if pair {
         [
@@ -265,16 +267,29 @@ fn qualify_inner(
         firmware.trim() == include_str!("../../../tools/management/menu-firmware.sha256").trim(),
         "incorrect firmware"
     );
-    let serial = fs::read_to_string(image.join("serial"))?;
-    fs::write(out.join("serial"), &serial)?;
+    if no_com {
+        let ports = c.command("cat /proc/tty/driver/serial")?;
+        fs::write(out.join("ports"), &ports)?;
+        require_no_com(&ports)?;
+        ensure!(!image.join("serial").try_exists()?);
+        let inventory =
+            c.command("cat /sys/block/sda/ro && cat /sys/block/sda/device/../../../../serial")?;
+        fs::write(out.join("usb"), &inventory)?;
+        ensure!(
+            inventory == "1\nAOS-SETUP\n",
+            "wrong boot drive: {inventory:?}"
+        );
+    } else {
+        let serial = fs::read_to_string(image.join("serial"))?;
+        fs::write(out.join("serial"), &serial)?;
+        ensure!(serial.contains("AOS-SETUP"));
+    }
     ensure!(
-        serial.contains("AOS-SETUP")
-            && menu.contains(if pair {
-                "Arm virt admission"
-            } else {
-                "Raspberry Pi 5B"
-            })
-            && menu.contains("QEMU ONLY") == pair
+        menu.contains(if pair {
+            "Arm virt admission"
+        } else {
+            "Raspberry Pi 5B"
+        }) && menu.contains("QEMU ONLY") == pair
             && menu.contains("Raspberry Pi") == !pair
     );
     let mut monitor = UnixStream::connect(image.join("monitor"))?;
@@ -347,6 +362,14 @@ fn qualify_inner(
         .args(["-c", "SHA256SUMS"])
         .output()?)?;
     fs::copy(image.join("SHA256SUMS"), out.join("SHA256SUMS"))?;
+    if no_com {
+        display::boot_usb(
+            out,
+            &image.join("pc99"),
+            &held[0],
+            evidence["pc99"]["sha256"].as_str().unwrap(),
+        )?;
+    }
     if let Some(mode) = scenario {
         // Remove all staging sources before either runtime starts. Only the
         // virtual USB outputs can provide the two systems' backing disks.
@@ -1138,6 +1161,15 @@ fn wait_usb_end(c: &Client, end: usize) -> Result<serde_json::Value> {
     Ok(expected)
 }
 fn manager_vm(root: &Path, image: &Path, gateway: bool, direct: bool) -> Result<(Client, Command)> {
+    manager_with_console(root, image, gateway, direct, false)
+}
+fn manager_with_console(
+    root: &Path,
+    image: &Path,
+    gateway: bool,
+    direct: bool,
+    no_com: bool,
+) -> Result<(Client, Command)> {
     let (port, address, host, nic) = if direct {
         direct_link()?
     } else {
@@ -1161,7 +1193,7 @@ fn manager_vm(root: &Path, image: &Path, gateway: bool, direct: bool) -> Result<
     )?;
     let mut q = Command::new("qemu-system-x86_64");
     q.current_dir(image).args("-machine q35,accel=kvm -cpu host -m 1536 -bios /usr/share/ovmf/OVMF.fd -display none -no-reboot -device qemu-xhci -device usb-kbd -drive if=none,id=boot,file=installer.raw,format=raw,readonly=on -device usb-storage,drive=boot,bootindex=1,serial=AOS-SETUP,removable=on".split_whitespace())
-        .args(["-serial","file:serial","-monitor","unix:monitor,server=on,wait=off","-nic",&nic]);
+        .args(["-serial",if no_com { "none" } else { "file:serial" },"-monitor","unix:monitor,server=on,wait=off","-nic",&nic]);
     if gateway {
         q.args([
             "-chardev",
@@ -1387,5 +1419,81 @@ fn enrolled_write() -> Result<()> {
             false,
             reboot::LateStatus::Resume,
         )
+    })
+}
+
+fn require_no_com(ports: &str) -> Result<()> {
+    let mut rows = ports.lines();
+    ensure!(
+        rows.next().is_some_and(|h| h.starts_with("serinfo:")),
+        "missing serial inventory"
+    );
+    let mut count = 0;
+    for row in rows {
+        let mut fields = row.split_whitespace();
+        ensure!(
+            fields.next() == Some(format!("{count}:").as_str())
+                && fields.next() == Some("uart:unknown"),
+            "unexpected UART: {row}"
+        );
+        count += 1;
+    }
+    ensure!(count == 32, "expected 32 serial slots in the pinned kernel");
+    Ok(())
+}
+
+#[test]
+fn no_com_inventory() {
+    let ports = include_str!("../../../docs/qualification/jan01/usb-no-com/first/ports");
+    require_no_com(ports).unwrap();
+    for bad in [
+        String::new(),
+        "serinfo:1.0\n".to_owned(),
+        ports.lines().take(32).collect::<Vec<_>>().join("\n"),
+        ports.replace("1: uart:unknown", "1: uart:16550A"),
+        ports.replace("1: uart", "2: uart"),
+    ] {
+        assert!(require_no_com(&bad).is_err());
+    }
+}
+
+#[test]
+#[ignore = "fitted installer on isolated TAP without a COM port"]
+fn no_com_write() -> Result<()> {
+    report("MGMT_RESULT", |out| {
+        qualify_inner(out, UsbMode::NoCom, None, false, reboot::LateStatus::Resume)
+    })
+}
+
+#[test]
+#[ignore = "fitted USB with COM1 enabled as a negative control"]
+fn com_control() -> Result<()> {
+    report("MGMT_RESULT", |out| {
+        let scratch = tempfile::tempdir()?;
+        let root = scratch.path();
+        let image = root.join("image");
+        let (pin, _) = stage_enrolled(root, &image)?;
+        let (client, mut q) = manager_vm(root, &image, false, false)?;
+        let mut machine = vm(&mut q, &out.join("qemu.log"))?;
+        wait_screen(&client, "Select a board")?;
+        let ports = client.command("cat /proc/tty/driver/serial")?;
+        fs::write(out.join("ports"), &ports)?;
+        let serial = fs::read_to_string(image.join("serial"))?;
+        fs::write(out.join("serial"), &serial)?;
+        ensure!(serial.contains("AOS-SETUP"));
+        ensure!(ports.lines().any(|row| row.starts_with("0: uart:16550A ")));
+        let refusal = require_no_com(&ports).unwrap_err().to_string();
+        ensure!(refusal.starts_with("unexpected UART: 0: uart:16550A "));
+        let mut monitor = UnixStream::connect(image.join("monitor"))?;
+        poweroff(&mut machine, &mut monitor)?;
+        check(&image.join("installer.raw"), &pin)?;
+        scratch.close()?;
+        fs::write(
+            out.join("result.json"),
+            serde_json::to_vec_pretty(&json!({
+                "passed":true, "physical":false, "installer":pin, "refusal":refusal
+            }))?,
+        )?;
+        Ok(())
     })
 }

@@ -5316,3 +5316,20 @@ test-installer-dual-console:
 	@test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
 	/usr/bin/timeout -k 10 300 cargo test --locked --offline -p xtask --test management -- --ignored --exact usb_boot::dual_console::paired --nocapture
 	@jq -e '.passed and .arm_bytes > 0 and .pc_bytes > 0 and .survivor_bytes > 0' "$$MGMT_RESULT/result.json"
+
+.PHONY: test-installer-no-com
+test-installer-no-com: export SSH_RECHECK_FIT := 1
+test-installer-no-com:
+	@test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
+	/usr/bin/timeout -k 10 3000 cargo test --locked --offline -p xtask --test management -- --ignored --exact usb_boot::no_com_write --nocapture
+	@test -s "$$MGMT_RESULT/ports" && test -s "$$MGMT_RESULT/usb" && test -s "$$MGMT_RESULT/link.json" && test ! -e "$$MGMT_RESULT/serial"
+	@grep -Fx -- "$$SSH_SETUP_SHA256  installer.raw" "$$MGMT_RESULT/SHA256SUMS"
+	@jq -e '.passed and .direct and (.physical == false)' "$$MGMT_RESULT/result.json"
+	@test -s "$$MGMT_RESULT/pc.ppm" && test -s "$$MGMT_RESULT/display.json"
+
+.PHONY: test-installer-com-control
+test-installer-com-control: export SSH_RECHECK_FIT := 1
+test-installer-com-control:
+	@test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
+	/usr/bin/timeout -k 10 300 cargo test --locked --offline -p xtask --test management -- --ignored --exact usb_boot::com_control --nocapture
+	@jq -e --arg pin "$$SSH_SETUP_SHA256" '.passed and .installer == $$pin and (.refusal | startswith("unexpected UART: 0: uart:16550A "))' "$$MGMT_RESULT/result.json"

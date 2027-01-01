@@ -958,7 +958,7 @@ fn writer_admission() -> Result<()> {
     Ok(())
 }
 
-fn prepare_manager_inputs(dir: &Path) -> Result<()> {
+fn prepare_firmware(dir: &Path) -> Result<()> {
     let deps = PathBuf::from(env::var("MGMT_DEPS")?);
     for line in include_str!("../../docs/qualification/dec21/installer/firmware.sha256").lines() {
         let (hash, name) = line.split_once("  ").unwrap();
@@ -970,6 +970,11 @@ fn prepare_manager_inputs(dir: &Path) -> Result<()> {
         copy_input(&source.canonicalize()?, &file, 64 * 1024 * 1024)?;
         check(&file, hash)?;
     }
+    Ok(())
+}
+
+fn prepare_manager_inputs(dir: &Path) -> Result<()> {
+    prepare_firmware(dir)?;
     for stage in ["installer", "runtime", "arm-installer", "arm-runtime"] {
         ok(Command::new("ssh-keygen")
             .current_dir(dir)
