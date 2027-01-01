@@ -1,5 +1,10 @@
 # Serial IPC under pool exhaustion
 
+[Four STATUS calls per iteration](dec31/trace-four/) retained the same
+64 synchronous requests per batch. All three candidates missed batch and
+combined p99. Two also missed direct p99 by IPC return. Keep stock. Run
+`make GUEST_OS=none qualification-trace-four-replay`.
+
 Removing measured [guest budget retry intervals](dec31/trace-retry-ranks/)
 from traced batches alone would put all nine diagnostic boots inside both
 longer-scope limits. Symmetric removal would leave all nine outside at least

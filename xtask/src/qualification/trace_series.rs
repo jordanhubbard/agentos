@@ -1042,6 +1042,8 @@ const PREFIX_IMAGE: &str = "cafdd6f1c4d4329a06020e5cc392833686c5dc00f8f1dc1ff14f
 const PREFIX_RX: &str = "b8efc69b4369b95406154f8b61d3cf9f580c008249645df7aff94205ecab1e1a";
 const INLINE_IMAGE: &str = "8395c682f9e2f456a51c67654897bbb86b414bbb27e35aff4aae9b860539f7d8";
 const INLINE_RX: &str = "f809eb3148bdfd1f765bfca6f35c09616a79dd195591c4b42b55da3978ee553e";
+const FOUR_IMAGE: &str = "3e551dea3d3e8997b0ca1f11ec98d074f7fb9716c6d675e71da33cc1b578acec";
+const FOUR_RX: &str = "b6778bcde3667eb342c9fe246a163edc390f17a7e15ca1ce9f46c220584427a8";
 const LANES_IMAGE: &str = "1503de369c56423ff36165ee18150e5f9369f17189502b2cd14f2ad6c6e9214e";
 const LANES_RX: &str = "d6b6704a05742fe0aa6e045f5a73105f2e36ac70b614155c9edf99d8e9467ea4";
 const PAIR_TRIAL: &str = "c3d11f3d8ad70141925324e8664f414e89b80d32dec8268c3f18ba9abf3b75e1";
@@ -1065,6 +1067,8 @@ const PRIVATE_CODE_IMAGES: &[&str] = &[
     PREFIX_RX,
     INLINE_IMAGE,
     INLINE_RX,
+    FOUR_IMAGE,
+    FOUR_RX,
     // Earlier paired collector experiments with requester changes.
     "ae6c2fa5f50449cdaae9bec9d3b98ef527ba4ec0ae881d6bce4a3fa3bd9cd797",
     "4e3054d06a944f86f2e37b6eb855d5bcbd83698393dc366aa0f3054bee49305e",
@@ -1650,6 +1654,7 @@ mod tests {
             ("dec31/trace-joined", &["joined-1", "rx"]),
             ("dec31/trace-prefix", &["prefix-1", "rx"]),
             ("dec31/trace-inline", &["inline-1", "rx"]),
+            ("dec31/trace-four", &["four-1", "rx"]),
         ] {
             for &name in roles {
                 let rc = if matches!(name, "fault" | "dirty") {
