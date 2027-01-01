@@ -214,6 +214,16 @@ fn rebuilt() -> Result<()> {
     report("MGMT_RESULT", |out| inventory(out, MEDIA, COMPONENTS))
 }
 
+#[test]
+#[ignore = "requires pinned same-terminal transfer and mtools, GNU tar"]
+fn terminal() -> Result<()> {
+    const MEDIA: &[u8] =
+        include_bytes!("../../../docs/qualification/jan01/writer-display/media.json");
+    const COMPONENTS: &str =
+        include_str!("../../../docs/qualification/jan01/writer-display/embedded.sha256");
+    report("MGMT_RESULT", |out| inventory(out, MEDIA, COMPONENTS))
+}
+
 fn tar_members(efi: &Path, start: usize) -> Result<Files> {
     // Give tar a zero-based stream so its record seeks stay aligned.
     let path = efi.with_extension("tar");

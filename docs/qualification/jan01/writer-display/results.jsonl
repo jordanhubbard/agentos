@@ -1,0 +1,10 @@
+{"scenario":"hidden","passed":true}
+{"scenario":"split","passed":true}
+{"scenario":"cancel","passed":true}
+{"scenario":"fixed","passed":true}
+{"scenario":"nonblank","passed":true}
+{"scenario":"digest","passed":true}
+{"scenario":"capacity","passed":true}
+{"scenario":"io","passed":true}
+{"scenario":"pc99","passed":true}
+{"scenario":"pi5b","passed":true}
