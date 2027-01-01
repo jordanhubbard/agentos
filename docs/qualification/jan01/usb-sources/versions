@@ -1,0 +1,6 @@
+rustc 1.98.0 (88d9e12ae 2026-08-18)
+Debian dpkg-source version 1.23.7.
+curl 8.18.0 (x86_64-pc-linux-gnu) libcurl/8.18.0 OpenSSL/3.5.5 zlib/1.3.1 brotli/1.2.0 zstd/1.5.7 libidn2/2.3.8 libpsl/0.21.2 libssh2/1.11.1 nghttp2/1.68.0 librtmp/2.3 mit-krb5/1.22.1 OpenLDAP/2.6.13
+gpgv (GnuPG) 2.4.8
+xz (XZ Utils) 5.8.3
+80a36b0a6de2f69f49d2df75ef473ccde121e9e190b9ea01d20a4f63778d5c31  /usr/share/keyrings/ubuntu-archive-keyring.gpg

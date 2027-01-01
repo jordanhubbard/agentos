@@ -5361,3 +5361,9 @@ inventory-installer-transfer:
 	@test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
 	@/usr/bin/timeout -k 10 600 cargo test --locked --offline -p xtask --test management -- --ignored --exact local::inventory::standard --nocapture
 	@jq -e '.passed == true and .embedded_match == true and .physical == false' "$$MGMT_RESULT/result.json"
+
+.PHONY: fetch-installer-sources verify-installer-sources unpack-installer-sources
+fetch-installer-sources verify-installer-sources unpack-installer-sources:
+	@test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
+	@/usr/bin/timeout -k 10 3600 cargo test --locked --offline -p xtask --test management -- --ignored --exact local::sources::$(firstword $(subst -, ,$@)) --nocapture
+	@jq -e '.passed == true and (.packages|length)==9 and (.files|length)==35' "$$MGMT_RESULT/result.json"
