@@ -1618,11 +1618,13 @@ test-cm5-probe-binding:
 	@set -eu; log="$(CM5_LAB)/binding.log"; \
 	OMP_DYNAMIC=FALSE LP_NUM_THREADS=1 timeout -k 5 90 "$(CM5_LAB)/test-binding" "$(CM5_LAB)/binding.spv" >"$$log" 2>&1 || { rc=$$?; cat "$$log"; exit $$rc; }; \
 	cat "$$log"; \
-	for field in shader length mode stage probe supervisor header; do \
+	for field in shader length mode stage probe supervisor header cookie; do \
 		test "$$(grep -Fxc "injected completed probe change $$field" "$$log")" = 1; \
 		test "$$(grep -Fxc "damaged $$field admission 0" "$$log")" = 1; \
 	done; \
-	test "$$(grep -Fxc 'probe request changed before reap' "$$log")" = 7
+	test "$$(grep -Fxc 'probe request changed before reap' "$$log")" = 8
+
+test-cm5-same-boot: test-cm5-affinity
 
 .PHONY: test-cm5-affinity
 test-cm5-affinity:

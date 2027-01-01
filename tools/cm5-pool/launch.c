@@ -135,6 +135,7 @@ static struct child launch(const uint32_t *h, uint32_t stage,
   page->stage = stage;
   page->probe = probe;
   page->mode = mode;
+  page->board_cookie = hardware ? claim_cookie : 0;
   if (stage == CPU_THEN_COMPUTE) {
     REQUIRE(shader && shader_bytes >= 20 && shader_bytes <= sizeof(page->shader));
     if (probe || (admission.owner == getpid() && admission.mode == mode &&
@@ -367,6 +368,7 @@ int worker_ready(enum pool_mode mode, const uint32_t *shader,
   if (!status &&
       (c.page->supervisor != (uint32_t)getpid() || c.page->probe != 1 ||
        c.page->mode != (uint32_t)mode || c.page->stage != stage ||
+       c.page->board_cookie != (mode == POOL_V3DV ? claim_cookie : 0) ||
        memcmp(c.page->header, h, sizeof(h)) ||
        c.page->shader_bytes != shader_bytes ||
        memcmp(c.page->shader, admission.shader, shader_bytes))) {
