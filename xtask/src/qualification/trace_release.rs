@@ -245,6 +245,7 @@ fn screen_captures<const N: usize>(
             *name,
             "asym"
                 | "longserial"
+                | "offset"
                 | "short8"
                 | "deepirq"
                 | "serialonly"
@@ -349,6 +350,12 @@ fn screen_captures<const N: usize>(
             }
             println!("WINDOWS {id} {}", period_windows(&key, &ipc));
             println!("PERIOD_OFFSETS {id} {}", phase::report(&key, &ipc));
+            if matches!(driver, "stock" | "longserial" | "offset") {
+                println!(
+                    "SERIAL_OFFSETS {id} {}",
+                    phase::with_periods([25, 97, 100], &key, &ipc)
+                );
+            }
             println!("INTERVALS {id} {delays}");
             println!(
                 "IPC_EXPOSURE {id} {}",
@@ -2617,6 +2624,7 @@ fn check_pilot_schedule(serial: &str, profile: &str) -> Result<()> {
             | "deep"
             | "asym"
             | "longserial"
+            | "offset"
             | "deepirq"
             | "tandem"
             | "serialonly"
@@ -2663,6 +2671,10 @@ fn normalize_pilot(serial: &str, profile: &str) -> Result<String> {
         ),
         "tandem" => (
             TRACE_BOUND.replace("2000/50000", "4000/100000 4000/100000 2000/50000"),
+            TRACE_REFILLS.to_owned(),
+        ),
+        "offset" => (
+            TRACE_BOUND.replace("2000/50000", "1000/25000 3880/97000 2000/50000"),
             TRACE_REFILLS.to_owned(),
         ),
         "longserial" => (
@@ -3286,23 +3298,120 @@ fn long_serial() -> Result<()> {
     use crate::cmd_test::qualification::trace_series::{
         LONG_SERIAL_IMAGE, LONG_SERIAL_RX, SHORT_CONTROL_IMAGE,
     };
-    let root = PathBuf::from(std::env::var("SCHED_WORK")?);
-    let loader = "c25ccce5c1b8a04026e0d660be6fdc3f25cd184b061796e9328c2b4a2216cb8d";
-    let stock = "91f126040337117c82eae287cfbb7ce94688067da884f1ddd70292213139cb1e";
+    compare_serial_period(
+        ("shortpair", SHORT_CONTROL_IMAGE),
+        ("longserial", LONG_SERIAL_IMAGE, LONG_SERIAL_RX),
+        "4000/100000",
+        "LONG_SERIAL_SCREEN",
+    )
+}
+
+#[test]
+#[ignore = "requires make qualification-trace-offset-replay"]
+fn offset_serial() -> Result<()> {
+    use crate::cmd_test::qualification::trace_series::{
+        LONG_SERIAL_IMAGE, OFFSET_IMAGE, OFFSET_RX,
+    };
+    compare_serial_period(
+        ("longserial", LONG_SERIAL_IMAGE),
+        ("offset", OFFSET_IMAGE, OFFSET_RX),
+        "3880/97000",
+        "OFFSET_SCREEN",
+    )
+}
+
+// These campaigns deliberately reuse the same binaries. A valid digest
+// and fresh filename alone cannot distinguish a newly measured control.
+// Seed only the uniqueness set, never the current ranks or pass counts.
+fn prior_serial_controls(
+    seen: &mut BTreeSet<CaptureKey>,
+    loader: &str,
+    stock: &str,
+    include_long: bool,
+) -> Result<()> {
+    use crate::cmd_test::qualification::trace_series::LONG_SERIAL_IMAGE;
+    let base = Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/dec31");
+    let mut reserve = |suite: &str, name: &str, profile: &str, image: &str| -> Result<()> {
+        let raw = read_receipt(&base.join(suite).join("paired"), name, 0)?;
+        ensure!(trace_image::parse(&raw)
+            .context("prior launch")?
+            .matches_pilot(loader, image));
+        let serial = framed_serial(&raw)?;
+        check_pilot_schedule(serial, profile)?;
+        let (_, key) = driver_measurements(&raw)?;
+        remember_capture(seen, key, serial)
+    };
+    for name in ["stock-1", "stock-2", "stock-3", "restored", "final"] {
+        reserve("trace-asymmetric", name, "stock", stock)?;
+    }
+    reserve("trace-asym-drain", "restored", "stock", stock)?;
+    if include_long {
+        for name in ["stock-1", "stock-2", "stock-3", "restored"] {
+            reserve("trace-long-serial", name, "stock", stock)?;
+        }
+        for name in ["longserial-1", "longserial-2", "longserial-3"] {
+            reserve("trace-long-serial", name, "longserial", LONG_SERIAL_IMAGE)?;
+        }
+    }
+    Ok(())
+}
+const SERIAL_LOADER: &str = "c25ccce5c1b8a04026e0d660be6fdc3f25cd184b061796e9328c2b4a2216cb8d";
+const SERIAL_STOCK: &str = "91f126040337117c82eae287cfbb7ce94688067da884f1ddd70292213139cb1e";
+
+#[test]
+fn historical_serial_controls_are_not_fresh_samples() -> Result<()> {
+    let base = Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/dec31");
     let mut seen = BTreeSet::new();
-    let [control, short, candidate] = screen_captures(
+    prior_serial_controls(&mut seen, SERIAL_LOADER, SERIAL_STOCK, true)?;
+    ensure!(seen.len() == 13);
+    for (suite, id) in [
+        ("trace-asymmetric", "stock-1"),
+        ("trace-asym-drain", "restored"),
+        ("trace-long-serial", "longserial-2"),
+        ("trace-long-serial", "restored"),
+    ] {
+        let raw = read_receipt(&base.join(suite).join("paired"), id, 0)?;
+        let serial = framed_serial(&raw)?;
+        let (_, key) = driver_measurements(&raw)?;
+        let err = remember_capture(&mut seen, key.clone(), serial).unwrap_err();
+        ensure!(err.to_string() == "duplicate guest timing series");
+        let mut changed = key;
+        changed[0].0[0] += 1;
+        let err = remember_capture(&mut seen, changed, serial).unwrap_err();
+        ensure!(err.to_string() == "reused guest timing column");
+    }
+    ensure!(seen.len() == 13);
+    let raw = read_receipt(&base.join("trace-offset/paired"), "stock-1", 0)?;
+    let (_, key) = driver_measurements(&raw)?;
+    remember_capture(&mut seen, key, framed_serial(&raw)?)?;
+    ensure!(seen.len() == 14);
+    Ok(())
+}
+
+fn compare_serial_period(
+    (reference, reference_image): (&str, &str),
+    (trial, image, rx): (&str, &str, &str),
+    service: &str,
+    screen: &str,
+) -> Result<()> {
+    let root = PathBuf::from(std::env::var("SCHED_WORK")?);
+    let loader = SERIAL_LOADER;
+    let stock = SERIAL_STOCK;
+    let mut seen = BTreeSet::new();
+    prior_serial_controls(&mut seen, loader, stock, trial == "offset")?;
+    let [control, comparison, candidate] = screen_captures(
         &root,
         [
             ("stock", Some((loader, stock))),
-            ("shortpair", Some((loader, SHORT_CONTROL_IMAGE))),
-            ("longserial", Some((loader, LONG_SERIAL_IMAGE))),
+            (reference, Some((loader, reference_image))),
+            (trial, Some((loader, image))),
         ],
         &mut seen,
         &mut BTreeSet::new(),
     )?;
-    replay_rx(&root, "longserial", loader, LONG_SERIAL_RX)?;
+    replay_rx(&root, trial, loader, rx)?;
     check_restored_boot(&root, "restored", loader, stock, &mut seen)?;
-    let raw = read_receipt(&root.join("paired"), "longserial-1", 0)?;
+    let raw = read_receipt(&root.join("paired"), &format!("{trial}-1"), 0)?;
     let serial = framed_serial(&raw)?;
     for other in [
         "stock",
@@ -3310,29 +3419,36 @@ fn long_serial() -> Result<()> {
         "shortpair",
         "short8",
         "serialonly",
+        if trial == "offset" {
+            "longserial"
+        } else {
+            "offset"
+        },
         "tandem",
     ] {
         ensure!(check_pilot_schedule(serial, other).is_err());
     }
+    let pair = format!("1000/25000 {service}");
+    let reversed = format!("{service} 1000/25000");
     for (field, replacement) in [
-        ("1000/25000 4000/100000", "4000/100000 1000/25000"),
+        (pair.as_str(), reversed.as_str()),
         ("1000/25000", "1001/25000"),
-        ("4000/100000", "4000/99999"),
+        (service, "4000/99999"),
         ("2000/50000", "4000/100000"),
         ("56/56/56 flags", "8/56/56 flags"),
         ("flags 0/0/0", "flags 0/1/0"),
     ] {
         let altered = serial.replace(field, replacement);
-        ensure!(altered != serial && check_pilot_schedule(&altered, "longserial").is_err());
+        ensure!(altered != serial && check_pilot_schedule(&altered, trial).is_err());
     }
     println!(
-        "LONG_SERIAL_SCREEN {}",
-        json!({"stock":control,"shortpair":short,"longserial":candidate})
+        "{screen} {}",
+        json!({"stock":control,(reference):comparison,(trial):candidate})
     );
-    if std::env::var_os("LONG_SERIAL_SCREEN").is_some() {
+    if std::env::var_os(screen).is_some() {
         ensure!(
             candidate == 3,
-            "longserial passed {candidate} of 3 full cost checks"
+            "{trial} passed {candidate} of 3 full cost checks"
         );
     }
     Ok(())
