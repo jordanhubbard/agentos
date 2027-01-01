@@ -1,0 +1,7 @@
+agentos-media: OK
+transfer/agentos-pc99.raw.zst: OK
+transfer/agentos-pi5b.raw.zst: OK
+transfer/agentos-setup-x86_64.raw.zst: OK
+transfer/media.json: OK
+OPERATOR.md: OK
+capacities.json: OK

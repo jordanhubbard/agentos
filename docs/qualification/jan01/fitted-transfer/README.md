@@ -87,3 +87,30 @@ output. Host tests passed with [742 xtask library tests and 209 ignored](hostfin
 [Management](management.gz) passed 38 with 63 ignored. The ignored live
 transfer boot was run separately. Four [menu tests](menufinal.gz) passed.
 This change does not modify OS or installer runtime code.
+
+## 8 GB setup, 8 GB PC, 16 GB Pi
+
+The [larger build](full/full.gz) used the final menu code with
+TRANSFER_SETUP_BYTES=8000000000 already in the environment, [these
+answers](full-answers), and a 3600 second GNU timeout in place of 700.
+The base verifier still used the 128 MiB profile. The [fitted PC
+selection](full/select-pc99.png) listed the 8 GB setup disk as read-only
+and showed the distinct PC target of equal size. QEMU imposes that
+read-only property. Physical media could be writable. Both [base](full/base-boot.json)
+and [fitted](full/fitted-boot.json) reports had identical target rows,
+including zero cancellation writes, [PC](full/verified-pc99.png) and
+[Pi](full/verified-pi5b.png) readbacks. Sizes are decimal test values,
+not hardware inventory.
+
+On a fresh extraction of the [private archive](full/kit.sha256) all
+[checksums](full/received) matched. The following command ran from
+that extraction with output in an owned private directory.
+
+    env -i PATH=/nonexistent TMPDIR=/var/tmp ./agentos-media --setup-bytes 8000000000 unpack \
+        transfer "$TRANSFER_SHA256" 8000000000 16000000000 setup "$work/installer.raw"
+
+The [receiver](full/fullreceive.gz) matched the [menu pin](full/result.json).
+[Full cmp](full/fullcmp.rc) against the fitted QEMU disk, [GPT verification](full/fullgpt.gz)
+and [layout inspection](full/fulllayout.gz) passed. The third boot from
+extracted media was performed on the small run only. No real device
+was written. SSH enrollment and public distribution are excluded.
