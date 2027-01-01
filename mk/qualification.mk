@@ -1469,6 +1469,7 @@ qualification-trace-deep-group-replay qualification-trace-deep-group-screen \
 qualification-trace-serial20-replay qualification-trace-serial20-screen \
 qualification-trace-unblock-replay qualification-trace-unblock-screen \
 qualification-trace-refill-pair-replay qualification-trace-refill-pair-screen \
+qualification-trace-serial10-replay qualification-trace-serial10-screen \
 qualification-trace-status-edges-replay \
 qualification-trace-queue-edges-replay \
 qualification-trace-budget-edges-replay \
@@ -4858,3 +4859,8 @@ qualification-trace-refill-pair-screen: export RATIO_SCREEN := 1
 qualification-trace-refill-pair-replay qualification-trace-refill-pair-screen: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec31/trace-refill-pair
 qualification-trace-refill-pair-replay qualification-trace-refill-pair-screen: BATCH_REPLAY := budget::residency::admission::release::status_edges::queue::budget::refill_pair::replay
 qualification-trace-refill-pair-replay qualification-trace-refill-pair-screen: test-trace-group
+.PHONY: qualification-trace-serial10-replay qualification-trace-serial10-screen
+qualification-trace-serial10-screen: export SERIAL10_SCREEN := 1
+qualification-trace-serial10-replay qualification-trace-serial10-screen: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec31/trace-serial10
+qualification-trace-serial10-replay qualification-trace-serial10-screen: BATCH_REPLAY := budget::residency::admission::release::status_edges::queue::budget::refill_pair::serial10
+qualification-trace-serial10-replay qualification-trace-serial10-screen: test-trace-group

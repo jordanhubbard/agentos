@@ -1,5 +1,10 @@
 # Serial IPC under pool exhaustion
 
+[Halving the serial period](dec31/trace-serial10/) cut long traced
+ReplyRecv waits from 155 to 9. More frequent refusals doubled the total
+serial retry time. No candidate passed all costs. Reproduce with
+`make GUEST_OS=none qualification-trace-serial10-replay`.
+
 [Proportional refill capacity](dec31/trace-refill-pair/) preserved the
 three active reservations. Both control and candidate missed at least
 one cost limit in all three boots. Keep stock. Run
