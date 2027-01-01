@@ -1,0 +1,10 @@
+#492. Alternate serial 680/17000 us with mid 1000/25000 us to test
+a shorter burst and a period that does not divide the 25 and 50 ms
+requester and collector periods. Keep each at 4%, 56 extra refills,
+zero flags, priorities 150/225/235 and identical timed application ELFs.
+Keep paired order, all 100 generations, guest clock, one second deadline,
+authority, pressure, loss, collector recovery and ordered decisions.
+Order serial17-1 mid-1 mid-2 serial17-2 serial17-3 mid-3 rx restored.
+Require RX and stock protocol passes, <5% median rate loss and <10%
+p99 growth for direct, batch and combined on each of three candidate
+boots. Preserve misses. No promotion without the separate 30 boot gate.

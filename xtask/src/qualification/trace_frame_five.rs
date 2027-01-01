@@ -125,7 +125,19 @@ const MID_RUNS: [&str; 8] = [
     "restored",
 ];
 
-use crate::cmd_test::qualification::trace_series::{ALL25_IMAGE, ALL25_RX};
+use crate::cmd_test::qualification::trace_series::{
+    ALL25_IMAGE, ALL25_RX, SERIAL17_IMAGE, SERIAL17_RX,
+};
+const SERIAL17_RUNS: [&str; 8] = [
+    "serial17-1",
+    "mid-1",
+    "mid-2",
+    "serial17-2",
+    "serial17-3",
+    "mid-3",
+    "rx",
+    "restored",
+];
 const ALL25_RUNS: [&str; 8] = [
     "all25-1", "mid-1", "mid-2", "all25-2", "all25-3", "mid-3", "rx", "restored",
 ];
@@ -144,6 +156,7 @@ fn check_rotation(root: &Path, order: [&str; 8], rx_image: &str) -> Result<()> {
     for name in order {
         let (image, parts) = match name {
             "rx" => (rx_image, rx),
+            _ if name.starts_with("serial17-") => (SERIAL17_IMAGE, TIMED),
             _ if name.starts_with("all25-") => (ALL25_IMAGE, TIMED),
             "restored" => (STOCK, UNTREATED),
             _ if name.starts_with("mid-") => (FRAME_MID_IMAGE, TIMED),
@@ -269,37 +282,65 @@ fn pending_windows(ticks: &[u32]) -> Result<Value> {
 #[test]
 #[ignore = "requires all25 rotation"]
 fn all25_rotation() -> Result<()> {
+    compare_mid("all25", ALL25_RUNS, ALL25_IMAGE, ALL25_RX, "ALL25_SCREEN")
+}
+
+#[test]
+#[ignore = "requires serial17 rotation"]
+fn serial17_rotation() -> Result<()> {
+    compare_mid(
+        "serial17",
+        SERIAL17_RUNS,
+        SERIAL17_IMAGE,
+        SERIAL17_RX,
+        "SERIAL17_SCREEN",
+    )
+}
+
+fn compare_mid(profile: &str, order: [&str; 8], image: &str, rx: &str, gate: &str) -> Result<()> {
     let root = PathBuf::from(std::env::var("SCHED_WORK")?);
-    check_rotation(&root, ALL25_RUNS, ALL25_RX)?;
+    check_rotation(&root, order, rx)?;
     let mut seen = after_five()?;
     let prior =
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/jan01/trace-frame-mid");
     mid_builds(&prior)?;
     remember_rotation(&prior, &MID_RUNS, &mut seen)?;
+    if profile == "serial17" {
+        let earlier = prior.with_file_name("trace-all25");
+        check_rotation(&earlier, ALL25_RUNS, ALL25_RX)?;
+        remember_rotation(&earlier, &ALL25_RUNS, &mut seen)?;
+    }
     let [control, candidate] = screen_captures(
         &root,
         [
             ("frame25", Some((LOADER, FRAME_MID_IMAGE))),
-            ("all25", Some((LOADER, ALL25_IMAGE))),
+            (profile, Some((LOADER, image))),
         ],
         &mut seen,
         &mut BTreeSet::new(),
     )?;
-    replay_rx(&root, "all25", LOADER, ALL25_RX)?;
+    replay_rx(&root, profile, LOADER, rx)?;
     check_restored_boot(&root, "restored", LOADER, STOCK, &mut seen)?;
-    for name in &ALL25_RUNS[..6] {
+    for name in &order[..6] {
         let raw = read_receipt(&root.join("paired"), name, 0)?;
-        let ticks = crate::cmd_test::drain_ticks(framed_serial(&raw)?, true)?;
+        let serial = framed_serial(&raw)?;
+        let ticks = crate::cmd_test::drain_ticks(serial, true)?;
+        let (plain, traced) = crate::cmd_test::timing_rows(serial, "peer-ipc ")?;
+        ensure!(plain.len() == 100);
+        println!(
+            "IPC_PAIRS {name} {}",
+            json!({
+                "ms17":crossings(&plain,&traced,1_062_500)?,
+                "ms25":crossings(&plain,&traced,1_562_500)?
+            })
+        );
         println!("PENDING_WINDOWS {name} {}", pending_windows(&ticks)?);
     }
-    println!(
-        "ALL25_SCREEN {}",
-        json!({"frame25": control,"all25":candidate})
-    );
-    if std::env::var_os("ALL25_SCREEN").is_some() {
+    println!("{gate} {}", json!({"frame25": control,(profile):candidate}));
+    if std::env::var_os(gate).is_some() {
         ensure!(
             candidate == 3,
-            "all25 passed {candidate}/3 full cost checks"
+            "{profile} passed {candidate}/3 full cost checks"
         );
     }
     Ok(())
@@ -336,6 +377,27 @@ fn collector_period_and_order() -> Result<()> {
             let changed = serial.replace(from, to);
             ensure!(changed != serial && check_pilot_schedule(&changed, right).is_err());
         }
+    }
+    Ok(())
+}
+
+#[test]
+fn serial17_requires_exact_reservations() -> Result<()> {
+    let root =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/jan01/trace-serial17");
+    check_rotation(&root, SERIAL17_RUNS, SERIAL17_RX)?;
+    let raw = read_receipt(&root.join("paired"), "serial17-1", 0)?;
+    let serial = framed_serial(&raw)?;
+    check_pilot_schedule(serial, "serial17")?;
+    ensure!(check_pilot_schedule(serial, "frame25").is_err());
+    for wrong in [
+        "1000/25000 680/17001 2000/50000",
+        "1000/25000 681/17000 2000/50000",
+        "680/17000 1000/25000 2000/50000",
+        "1000/25000 680/17000 1000/25000",
+    ] {
+        let changed = serial.replace("1000/25000 680/17000 2000/50000", wrong);
+        ensure!(changed != serial && check_pilot_schedule(&changed, "serial17").is_err());
     }
     Ok(())
 }
