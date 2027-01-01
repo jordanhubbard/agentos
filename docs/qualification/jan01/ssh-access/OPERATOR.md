@@ -1,6 +1,6 @@
 # Connect to the dedicated setup manager
 
-Use [menu option 4](../ssh-menu/) to enroll a private management image.
+Use [menu option 4](../ssh-menu/) for diagnostics or [option 5](../control-menu/) for unauthenticated Pi UART control on a trusted cable. Both enroll a private management image.
 The login grants **full root on the manager**. It can bypass installer
 checks. The PC and Pi diagnostic disks contain no SSH server. Keep this
 machine online separately when observing a reboot. No physical deployment

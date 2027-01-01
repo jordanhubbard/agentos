@@ -160,6 +160,7 @@ enum UsbMode {
     Enrolled,
     FittedLoopback,
     MonitoredLoopback,
+    MonitoredControl,
     NoCom,
     Stay,
     Combined,
@@ -224,12 +225,15 @@ fn qualify_inner(
     }
     let replace = matches!(mode, UsbMode::Replace);
     let gateway = matches!(mode, UsbMode::Gateway);
-    let monitored = matches!(mode, UsbMode::MonitoredLoopback);
+    let monitored = matches!(mode, UsbMode::MonitoredLoopback | UsbMode::MonitoredControl);
     let combined = monitored || matches!(mode, UsbMode::Combined);
     let stay = combined || matches!(mode, UsbMode::Stay);
     let control = matches!(
         mode,
-        UsbMode::PiControl | UsbMode::ExportControl | UsbMode::FittedControl
+        UsbMode::PiControl
+            | UsbMode::ExportControl
+            | UsbMode::FittedControl
+            | UsbMode::MonitoredControl
     );
     if control {
         ensure!(
@@ -238,7 +242,7 @@ fn qualify_inner(
                     == matches!(mode, UsbMode::ExportControl),
             "Pi control export requires a dedicated private enrollment"
         );
-        if matches!(mode, UsbMode::FittedControl) {
+        if matches!(mode, UsbMode::FittedControl | UsbMode::MonitoredControl) {
             ensure!(env::var("SSH_RECHECK_FIT")? == "1");
         }
         ensure!(
@@ -568,7 +572,8 @@ fn qualify_inner(
                 evidence["pc99"]["sha256"].as_str().unwrap(),
             )?;
         }
-        if control {
+        // The monitored path already revokes the operator after its last capture.
+        if control && !monitored {
             use sha2::{Digest, Sha256};
             let pin = format!("{:x}", Sha256::digest(fs::read(image.join("host.pub"))?));
             let boot = access::check_and_revoke(&c, root, &image, &pin, true)?;
@@ -763,7 +768,7 @@ fn qualify_inner(
     fs::write(
         out.join("result.json"),
         serde_json::to_vec_pretty(
-            &json!({"passed":true,"persistent_pair":persist,"keyboard":keyboard,"received_media":received,"replacement_checked":replace,"direct":direct,"cold_restart":cold,"fenced_pending_status":fence,"ready_ms":ready,"elapsed_ms":start.elapsed().as_millis(),"disks":evidence,"placement":pair,"same_inodes_checked":pair,"offline_history":history,"discarded_replies":scenario==Some(installed_pc::Scenario::Discard),"physical":false,"pi_executed":false}),
+            &json!({"passed":true,"pi_uart_control":control,"persistent_pair":persist,"keyboard":keyboard,"received_media":received,"replacement_checked":replace,"direct":direct,"cold_restart":cold,"fenced_pending_status":fence,"ready_ms":ready,"elapsed_ms":start.elapsed().as_millis(),"disks":evidence,"placement":pair,"same_inodes_checked":pair,"offline_history":history,"discarded_replies":scenario==Some(installed_pc::Scenario::Discard),"physical":false,"pi_executed":false}),
         )?,
     )?;
     Ok(())
@@ -1503,33 +1508,42 @@ fn poweroff(machine: &mut Vm, monitor: &mut UnixStream) -> Result<()> {
 #[test]
 #[ignore = "requires a private enrolled Linux USB export and two trusted digests"]
 fn exported_gateway() -> Result<()> {
-    report("MGMT_RESULT", |out| {
-        let dir = tempfile::tempdir()?;
-        let root = dir.path();
-        let image = root.join("image");
-        let (raw, host) = stage_enrolled(root, &image)?;
-        let direct = env::var_os("AOS_EXPORT_TAP").is_some();
-        let (c, mut q) = manager_vm(root, &image, true, direct)?;
-        let mut machine = vm(&mut q, &out.join("qemu.log"))?;
-        let menu = wait_screen(&c, "Select a board")?;
-        ensure!(menu.contains("Raspberry Pi 5B") && !menu.contains("QEMU ONLY"));
-        fs::write(out.join("menu"), menu)?;
-        let mut monitor = UnixStream::connect(image.join("monitor"))?;
-        if direct {
-            exercise_link(&c, out, &mut monitor)?;
-        }
-        debug_console(&c, &image, out, &mut monitor)?;
-        poweroff(&mut machine, &mut monitor)?;
-        check(&image.join("installer.raw"), &raw)?;
-        dir.close()?;
-        fs::write(
-            out.join("result.json"),
-            serde_json::to_vec(
-                &json!({"passed":true,"direct":direct,"installer_sha256":raw,"host_pub_sha256":host,"scratch_removed":true,"physical":false,"writable_disks":0}),
-            )?,
-        )?;
-        Ok(())
-    })
+    report("MGMT_RESULT", |out| gateway_profile(out, false))
+}
+
+#[test]
+#[ignore = "fitted private control setup with independent Arm console"]
+fn control_gateway() -> Result<()> {
+    ensure!(env::var("SSH_RECHECK_FIT")? == "1" && env::var_os("AOS_EXPORT_TAP").is_none());
+    report("MGMT_RESULT", |out| gateway_profile(out, true))
+}
+
+fn gateway_profile(out: &Path, control: bool) -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let root = dir.path();
+    let image = root.join("image");
+    let (raw, host) = stage_enrolled(root, &image)?;
+    let direct = env::var_os("AOS_EXPORT_TAP").is_some();
+    let (c, mut q) = manager_vm(root, &image, true, direct)?;
+    let mut machine = vm(&mut q, &out.join("qemu.log"))?;
+    let menu = wait_screen(&c, "Select a board")?;
+    ensure!(menu_matches(&menu, control, false), "wrong gateway profile");
+    fs::write(out.join("menu"), menu)?;
+    let mut monitor = UnixStream::connect(image.join("monitor"))?;
+    if direct {
+        exercise_link(&c, out, &mut monitor)?;
+    }
+    debug_console(&c, &image, out, &mut monitor)?;
+    poweroff(&mut machine, &mut monitor)?;
+    check(&image.join("installer.raw"), &raw)?;
+    dir.close()?;
+    fs::write(
+        out.join("result.json"),
+        serde_json::to_vec(
+            &json!({"passed":true,"pi_uart_control":control,"direct":direct,"installer_sha256":raw,"host_pub_sha256":host,"scratch_removed":true,"physical":false,"writable_disks":0}),
+        )?,
+    )?;
+    Ok(())
 }
 
 #[test]
@@ -1862,6 +1876,20 @@ fn fitted_control() -> Result<()> {
         qualify_inner(
             out,
             UsbMode::FittedControl,
+            None,
+            false,
+            reboot::LateStatus::Resume,
+        )
+    })
+}
+
+#[test]
+#[ignore = "fitted UART control installer with monitored PC and Arm virt"]
+fn monitored_control() -> Result<()> {
+    report("MGMT_RESULT", |out| {
+        qualify_inner(
+            out,
+            UsbMode::MonitoredControl,
             None,
             false,
             reboot::LateStatus::Resume,

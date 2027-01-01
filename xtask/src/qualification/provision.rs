@@ -325,13 +325,14 @@ pub(super) fn snapshot(src: &Path, dest: &Path, len: u64, pin: &str) -> Result<(
 
 // Bridge the two standalone builds to the existing provision layout. Pin
 // both private copies before starting either potentially large disk build.
-pub(super) fn rebuilt_pair(pc: &Path, pi: &Path) -> Result<tempfile::TempDir> {
+pub(super) fn rebuilt_pair(pc: &Path, pi: &Path, control: bool) -> Result<tempfile::TempDir> {
+    let profile = if control { PI_CONTROL } else { ADMISSION };
     let pair = private_dir().tempdir()?;
     let dir = pair.path().join("diagnostics");
     fs::create_dir(&dir)?;
     for (name, source, mib, expected) in [
         ("pc99", pc, 66, COMPACT_DESKTOP.disk),
-        ("pi5b", pi, 96, ADMISSION.disk),
+        ("pi5b", pi, 96, profile.disk),
     ] {
         let dest = dir.join(format!("agentos-{name}.raw"));
         ensure!(
@@ -348,7 +349,7 @@ pub(super) fn rebuilt_pair(pc: &Path, pi: &Path) -> Result<tempfile::TempDir> {
         .context("missing Pi build directory")?
         .join("virtboot/u-boot.bin");
     ensure!(
-        copy_source(&reader, &arm.join("virtboot.bin"), 1058456)? == ADMISSION.reader,
+        copy_source(&reader, &arm.join("virtboot.bin"), 1058456)? == profile.reader,
         "unexpected Pi reader digest"
     );
     Ok(pair)
@@ -1123,6 +1124,19 @@ fn verify_read(output: &str, pin: &PiPin) -> Result<()> {
 
 // Never take paths, executables or firmware pins from the transported bundle.
 pub(super) fn provision_record(receipt: &Value, board: &str) -> Result<(u64, String)> {
+    reviewed_record(
+        receipt,
+        board,
+        std::env::var_os("AOS_PI_CONTROL").as_deref(),
+    )
+}
+
+// Menu callers must use the reviewed profile for both the child and receipt.
+pub(super) fn reviewed_record(
+    receipt: &Value,
+    board: &str,
+    mode: Option<&std::ffi::OsStr>,
+) -> Result<(u64, String)> {
     ensure!(
         receipt["schema"] == 1
             && receipt["suite"] == "provision"
@@ -1149,7 +1163,7 @@ pub(super) fn provision_record(receipt: &Value, board: &str) -> Result<(u64, Str
             record["source_sha256"]
                 .as_str()
                 .context("missing Pi source")?,
-            std::env::var_os("AOS_PI_CONTROL").as_deref(),
+            mode,
         )?;
         ensure!(
             PI_PINS

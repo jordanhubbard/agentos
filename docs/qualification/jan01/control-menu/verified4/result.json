@@ -1,0 +1,19 @@
+{
+  "base_sha256": "4a5e5d20d721616cd3bad8515cda4f71dce2ba8305f5baf02ba2821ffebd0cce",
+  "diagnostic_only": true,
+  "host_pub_sha256": "aed1308ab7558c4889ff6693658a2f2e425e901261057f946d5dbd4187956456",
+  "installed_ssh": false,
+  "installer": "/var/tmp/aos-cmenu.4OVXh7uS/verified4/ssh-setup.raw",
+  "operator_check": "/var/tmp/aos-cmenu.4OVXh7uS/verified4/write/operator.json",
+  "passed": true,
+  "pc99_sha256": "95fb1fe82e031d54aa3744f5334bdad14dd55a1ac39ed61ca318e25904d7ed1f",
+  "pc_observer": "/var/tmp/aos-cmenu.4OVXh7uS/verified4/write/observer.json",
+  "physical": false,
+  "pi5b_sha256": "8a492489c14806156e14aa7cf7300dd5d6c93a95c741b0b0efa1d401849debe6",
+  "pi_executed": false,
+  "pi_uart_control": false,
+  "provision": "/var/tmp/release010.STNIHMGO/main/_build/evidence/provision-FxRUCa/result.json",
+  "schema": 1,
+  "setup_bytes": 201327104,
+  "sha256": "f538ce0d328e8e6d5b4d3e43c8f68e08d600885a99871b917d646ae98feee296"
+}
