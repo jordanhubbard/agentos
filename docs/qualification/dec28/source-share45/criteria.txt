@@ -1,0 +1,9 @@
+#556. Single active guest per QEMU board. Compare live-100-share45 with
+live-100-refill. Keep receiver seven-net20-guest56, source monitors,
+refills, block budgets, live workload, ownership gates, retries and
+strict deadline fixed. Require both guest budget fields from both
+source objects and ELFs, source serial and rejection of mismatches.
+Require three fresh storage/network/storage transfers per arm with
+full fence, disk, TCP, clock and application checks and identical offline
+replay. Keep every miss. Compare write hold latency, drain and cut to
+submission. No default change, second workload or board qualification.

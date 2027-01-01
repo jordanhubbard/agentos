@@ -1,0 +1,35 @@
+{
+  "cut": {
+    "boards_reaped": 6,
+    "coordinator_killed": true,
+    "workers_reaped": 6
+  },
+  "early_denied": true,
+  "fresh_public_keys": 36,
+  "map": 6,
+  "result": {
+    "boards": 6,
+    "case": "resume",
+    "cut_to_coordinator_exit_ms": 0,
+    "native_executions": 20,
+    "passed": true,
+    "retries": 0,
+    "start_to_coordinator_exit_ms": 7700,
+    "tiles": 144
+  },
+  "reuse_denied": true,
+  "saved_count": 124,
+  "saved_mask": "x00001e",
+  "second": {
+    "added": 16,
+    "cut": {
+      "boards_reaped": 6,
+      "coordinator_killed": true,
+      "workers_reaped": 6
+    },
+    "first_map": 5,
+    "first_mask": "x001ffb",
+    "first_saved": 108,
+    "spent_denied": true
+  }
+}

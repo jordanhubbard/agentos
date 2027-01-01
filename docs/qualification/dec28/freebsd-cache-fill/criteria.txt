@@ -1,0 +1,1 @@
+Retain the pinned profile URL, mandatory DVD and kernel digests, same staging deadline, original failure propagation and every probe. Seed only missing cache entries via bounded HTTPS and validate on real media. Reject corrupt, oversize or unsafe inputs. Confirm hosted job runs all probes before closure.

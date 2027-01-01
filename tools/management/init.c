@@ -4,6 +4,7 @@
 #include <err.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <inttypes.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -12,6 +13,10 @@
 #include <sys/reboot.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#include <poll.h>
+#include <sys/socket.h>
+#include <sys/un.h>
+#include "capture.h"
 
 static void mount_fs(const char *type, const char *path)
 {
@@ -57,6 +62,88 @@ static void port(char path[80], int nr, const char *role)
     errx(1, "missing %s port", role);
 }
 
+// No published offset while the segment names are changing. A reader
+// spanning a rotation must retry if the before and after reports differ.
+static int start_segment(uint64_t start)
+{
+    if (start) {
+        if (unlink("/run/capture.json")) err(1, "withdraw offsets");
+        if (rename("/run/target", "/run/previous")) err(1, "rotate");
+    }
+    int output = open("/run/target", O_WRONLY | O_CREAT | O_EXCL, 0600);
+    if (output < 0) err(1, "capture");
+    int status = open("/run/capture.next", O_WRONLY | O_CREAT | O_EXCL, 0600);
+    if (status < 0) err(1, "capture report");
+    if (dprintf(status, CAPTURE_FORMAT "\n",
+                start / SEGMENT, start, start ? start - SEGMENT : 0) < 0 ||
+        close(status) || rename("/run/capture.next", "/run/capture.json"))
+        err(1, "publish offsets");
+    return output;
+}
+
+#ifndef AOS_FENCE_LAB
+// The collector itself answers once per connection. An open listener alone
+// is insufficient evidence of progress if the collector has been stopped.
+static int capture_listener(void)
+{
+    int fd = socket(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);
+    struct sockaddr_un addr = { .sun_family = AF_UNIX, .sun_path = CAPTURE_SOCKET };
+    if (fd < 0 || bind(fd, (struct sockaddr *)&addr, sizeof addr) ||
+        chmod(CAPTURE_SOCKET, 0600) || listen(fd, 8))
+        err(1, "capture listener");
+    return fd;
+}
+
+#ifdef AOS_PC_ADMIT
+#include <pc99_admit.h>
+static int request_fd = -1;
+static void forward_once(int port)
+{
+    unsigned char frame[PC99_ADMIT_BYTES];
+    if (read(request_fd, frame, sizeof frame) != sizeof frame ||
+        memcmp(frame, PC99_ADMIT_PREFIX, 4) ||
+        write(port, frame, sizeof frame) != sizeof frame)
+        errx(1, "PC admission write uncertain");
+    close(request_fd);
+    request_fd = -1;
+}
+#endif
+
+static void wait_for_input(int input, int listener)
+{
+    struct pollfd fds[] = {{input, POLLIN, 0}, {listener, POLLIN, 0},
+#ifdef AOS_PC_ADMIT
+        {request_fd, POLLIN, 0},
+#endif
+    };
+    for (;;) {
+        if (poll(fds, sizeof fds / sizeof fds[0], -1) < 0) {
+            if (errno == EINTR) continue;
+            err(1, "capture poll");
+        }
+        if (fds[1].revents & (POLLERR | POLLHUP | POLLNVAL))
+            errx(1, "capture listener failed");
+        // At most one reader per turn. Never block the diagnostic stream
+        // on a snapshot client, even one that disconnects before the reply.
+        if (fds[1].revents & POLLIN) {
+            int peer = accept4(listener, NULL, NULL, SOCK_CLOEXEC | SOCK_NONBLOCK);
+            if (peer >= 0) {
+                (void)send(peer, "!", 1, MSG_NOSIGNAL);
+                close(peer);
+            } else if (errno != EINTR && errno != EAGAIN && errno != ECONNABORTED)
+                err(1, "capture accept");
+        }
+#ifdef AOS_PC_ADMIT
+        if (fds[2].revents) {
+            forward_once(input);
+            fds[2].fd = -1;
+        }
+#endif
+        if (fds[0].revents) return;
+    }
+}
+#endif
+
 // Keep draining the channel even when the operator is absent. Never
 // interpret terminal escape sequences or commands from the target.
 static void collect(void)
@@ -64,22 +151,54 @@ static void collect(void)
     char data[4096];
     char path[80];
     port(path, 1, "diagnostic");
+    uint64_t start = 0;
+    size_t used = 0;
+    int output = start_segment(start);
+#ifndef AOS_FENCE_LAB
+    int listener = capture_listener();
+#ifdef AOS_PC_ADMIT
+    if (mkfifo("/run/pc.request", 0600) ||
+        (request_fd = open("/run/pc.request", O_RDWR | O_NONBLOCK)) < 0)
+        err(1, "PC request channel");
+#endif
+#endif
     for (;;) {
+#ifdef AOS_PC_ADMIT
+        int input = open(path, O_RDWR | O_NONBLOCK);
+#else
         int input = open(path, O_RDONLY);
+#endif
         if (input < 0) { sleep(1); continue; }
-        int output = open("/run/target", O_WRONLY | O_CREAT | O_APPEND, 0600);
-        if (output < 0) err(1, "capture");
-        ssize_t n;
-        while ((n = read(input, data, sizeof data)) > 0) {
-            if (lseek(output, 0, SEEK_END) + n > 1048576) {
-                close(output);
-                if (rename("/run/target", "/run/previous")) err(1, "rotate");
-                output = open("/run/target", O_WRONLY | O_CREAT | O_EXCL, 0600);
+        for (;;) {
+#ifndef AOS_FENCE_LAB
+            wait_for_input(input, listener);
+#endif
+            ssize_t n = read(input, data, sizeof data);
+            if (n < 0 && errno == EINTR) continue;
+            // A host disconnect returns EOF on a still-present virtio port.
+            // Closing the guest end can discard buffers from a fast reconnect.
+            // Back off while disconnected and reopen only on a read error.
+            if (n == 0) { usleep(50000); continue; }
+            if (n < 0) break;
+            for (size_t offset = 0; offset < (size_t)n;) {
+                if (used == SEGMENT) {
+                    if (start > UINT64_MAX - SEGMENT) errx(1, "capture overflow");
+                    if (close(output)) err(1, "close capture");
+                    start += SEGMENT;
+                    output = start_segment(start);
+                    used = 0;
+                }
+                size_t len = (size_t)n - offset;
+                if (len > SEGMENT - used) len = SEGMENT - used;
+                ssize_t written = write(output, data + offset, len);
+                if (written < 0 && errno == EINTR) continue;
+                if (written < 0) err(1, "capture write");
+                if (!written) errx(1, "capture stalled");
+                offset += written;
+                used += written;
             }
-            if (write(output, data, n) != n) err(1, "capture write");
         }
         close(input);
-        close(output);
         sleep(1);
     }
 }

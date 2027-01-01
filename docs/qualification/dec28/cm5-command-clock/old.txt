@@ -1,0 +1,2 @@
+/bin/sh: 1: spirv-as: not found
+make: *** [mk/qualification.mk:1147: build-cm5-network] Error 127

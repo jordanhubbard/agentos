@@ -139,20 +139,31 @@ fn read_receipt(dir: &Path, name: &str, status: u32) -> Result<String> {
     let raw = read_boot_log(dir, name, status)?;
     let image = trace_image::parse(&raw).context("launch receipt")?.marker();
     let hash = image.split_whitespace().last().context("image")?;
+    let path = dir.join(format!("{name}.sha256"));
     ensure!(
-        fs::read_to_string(dir.join(format!("{name}.sha256")))?
-            == format!("{hash}  _build/qemu_virt_aarch64/agentos.img\n")
+        fs::read_to_string(&path).with_context(|| path.display().to_string())?
+            == format!("{hash}  _build/qemu_virt_aarch64/agentos.img\n"),
+        "image receipt mismatch for {name}"
     );
     Ok(raw)
 }
 
 pub(super) fn read_boot_log(dir: &Path, name: &str, status: u32) -> Result<String> {
-    use std::io::{BufRead, BufReader};
+    let path = dir.join(format!("{name}.rc"));
+    ensure!(
+        fs::read_to_string(&path).with_context(|| path.display().to_string())?
+            == format!("{status}\n"),
+        "unexpected exit status for {name}, expected {status}"
+    );
+    read_transcript(&dir.join(format!("{name}.log.gz")))
+}
 
-    ensure!(fs::read_to_string(dir.join(format!("{name}.rc")))? == format!("{status}\n"));
+pub(super) fn read_transcript(path: &Path) -> Result<String> {
+    use std::io::{BufRead, BufReader};
     // Each receipt is one compressed transcript. The read adapter can
     // consume bytes beyond its member, hiding appended failure records.
-    let mut input = BufReader::new(fs::File::open(dir.join(format!("{name}.log.gz")))?);
+    let mut input =
+        BufReader::new(fs::File::open(path).with_context(|| path.display().to_string())?);
     let mut raw = String::new();
     flate2::bufread::GzDecoder::new(&mut input)
         .take(8 * 1024 * 1024 + 1)
@@ -160,7 +171,8 @@ pub(super) fn read_boot_log(dir: &Path, name: &str, status: u32) -> Result<Strin
     ensure!(raw.len() <= 8 * 1024 * 1024);
     ensure!(
         input.fill_buf()?.is_empty(),
-        "trailing data after {name} log"
+        "trailing data after {}",
+        path.display()
     );
     Ok(raw)
 }
@@ -438,7 +450,7 @@ fn caller_funded_single_thread() -> Result<()> {
 
 #[derive(Default)]
 struct Pilots {
-    seen: BTreeSet<TimingKey>,
+    seen: BTreeSet<CaptureKey>,
     images: Vec<Option<trace_image::Identity>>,
     rows: Vec<Value>,
 }
@@ -448,7 +460,7 @@ impl Pilots {
         self.images.push(trace_image::parse(raw));
         let (mut row, key) = tests::replay_diagnostic(raw, serial)?;
         let ipc = bounds::estimate(&row["publication"], &key[0].1)?;
-        ensure!(self.seen.insert(key));
+        remember_capture(&mut self.seen, key, serial)?;
         for metric in ["publication", "batch", "combined"] {
             row[metric]["run"] = json!(name);
             self.rows.push(row[metric].take());
@@ -1066,11 +1078,11 @@ fn split_decision_loops() -> Result<()> {
     budget::verify_schedule(&serial, false)?;
     assert_eq!(
         batch_costs(&serial).unwrap_err().to_string(),
-        "missing or unordered batch trace 32"
+        "batch trace 32 decision 1 expected D got A"
     );
     assert_eq!(
         paired_costs(&serial, true).unwrap_err().to_string(),
-        "out of order paired records or incorrect payload at generation 32"
+        "batch trace 32 decision 1 expected D got A"
     );
     Ok(())
 }

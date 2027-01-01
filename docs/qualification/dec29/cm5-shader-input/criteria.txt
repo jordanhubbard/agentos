@@ -1,0 +1,2 @@
+Both Linux roles must reject a shader FIFO with no writer, a final symlink to valid SPIR-V, and a directory with a descriptor check and exit 2 before network startup under a five-second alarm. Preserve valid field, CPU-only and admission tests. Run full network and host regressions.
+On MPI rank zero reject the same three inputs before shader broadcast, abort six ranks with exit 2, produce no map and retain normal verified CPU and compute outputs.

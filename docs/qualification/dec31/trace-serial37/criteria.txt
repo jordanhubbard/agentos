@@ -1,0 +1,10 @@
+#492. Compare serial 1480/37000 to 1000/25000 us with requester
+4000/100000 and collector 2000/50000. Third arm uses unmodified stock.
+Three rotations: serial37 asym stock, asym stock serial37, stock serial37 asym.
+Then candidate serial RX pressure and stock restoration. Keep 56 extra
+refills, zero flags, authority, pressure, alternating order, all 100 turns,
+direct and 64 batch decisions per arm and 1 s bound. Preserve every run.
+Require distinct receipts, exact image and schedule, successful protocol,
+median rate loss <5% and p99 increase <10% independently for direct,
+batch and combined every candidate boot. A pass permits further testing
+only. No replacement for the full 30-boot campaign.

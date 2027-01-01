@@ -1,0 +1,9 @@
+#492. Isolate only the two-record collector from the earlier combined
+trial. Require byte-identical stock requester, same caps, schedules,
+serial calls per requester, pressure, one notification, 100 generations,
+1s through drain. Verify collector WRITE counts with the real dispatcher
+and all UART cut positions. Malformed acknowledgements must never confirm
+either record. Require all three candidate boots strictly below 5% median
+loss and 10% p99 growth on direct, batch and combined before 30 boots.
+group-1 stock-1 stock-2 group-2 group-3 stock-3 rx restored
+Preserve failures. Check RX recovery, uniqueness and restoration.

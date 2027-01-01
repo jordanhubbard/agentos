@@ -1,0 +1,8 @@
+{"port":60325}
+joined 0 after map 0
+joined 3 after map 0
+joined 4 after map 0
+joined 5 after map 0
+joined 1 after map 0
+joined 2 after map 0
+terminal rejection slot 1 map 1 offset 4 attempt 0

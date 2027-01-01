@@ -1,0 +1,12 @@
+{
+  "archive_sha256": "2cff3e4d7ce8a2f6d5f40930ab73131a781017bdd55685f6c3cbf30293a350cd",
+  "boot_id": "1a729b36-a271-4427-83ca-72c49acfcf0a",
+  "captured": 6270,
+  "last": "003",
+  "last_sha256": "b61a89ffff63496020d1decfd02a2006fca1855cb1f522deed8cbce5395c65d4",
+  "next": 6270,
+  "pin_verified": true,
+  "samples": 4,
+  "skipped": 0,
+  "start": 0
+}

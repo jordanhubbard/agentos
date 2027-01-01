@@ -1,0 +1,6 @@
+Linux 7.0.0-56-generic x86_64
+cc (Ubuntu 15.2.0-16ubuntu1) 15.2.0
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+model name	: Intel(R) Core(TM) i9-14900KF
+6f11cd68fc0d181bb4f9a72e2d0ec6a1c2a69a59f7b9bd6bf9538630d1102456  ../../cm5lab/arm/x86/boot/vmlinuz-7.0.0-14-generic

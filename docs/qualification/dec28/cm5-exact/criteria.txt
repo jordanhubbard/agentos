@@ -1,0 +1,5 @@
+#516. Before dispatch, require exact periodic samples at every map and offset.
+Reject a one-bit error in the final populated byte of an otherwise valid tile
+in both Linux fleet and native gateway limits tests. Require all six steps
+in normal mixed Linux and native runs. Retain Vulkan bounds and successful
+offload, Linux loss retry and native restart. QEMU only, no physical claims.

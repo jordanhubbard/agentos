@@ -11,6 +11,8 @@ mod trace_equal_work;
 pub(crate) use trace_cpu::ArmTcg;
 #[path = "trace_image.rs"]
 mod trace_image;
+#[path = "trace_retained.rs"]
+mod trace_retained;
 #[path = "trace_slices.rs"]
 mod trace_slices;
 #[path = "trace_wake.rs"]
@@ -1940,6 +1942,14 @@ pub fn run(args: &TestArgs) -> anyhow::Result<()> {
                 "CHILD_SPAWN_TEST=7"
             } else if args.peer_pressure == Some(PeerPressure::Short) {
                 "CHILD_SPAWN_TEST=3"
+            } else if serial_child_stall() {
+                "CHILD_SPAWN_TEST=19"
+            } else if serial_rx_test() && trace_adjacent() {
+                if serial_rx_pressure() {
+                    "CHILD_SPAWN_TEST=16"
+                } else {
+                    "CHILD_SPAWN_TEST=15"
+                }
             } else if serial_rx_pressure() {
                 "CHILD_SPAWN_TEST=8"
             } else if serial_rx_test() {
@@ -1952,6 +1962,10 @@ pub fn run(args: &TestArgs) -> anyhow::Result<()> {
                 "CHILD_SPAWN_TEST=10"
             } else if trace_equal_work::enabled() {
                 "CHILD_SPAWN_TEST=11"
+            } else if stalled_child() {
+                "CHILD_SPAWN_TEST=18"
+            } else if retained_child_sc() {
+                "CHILD_SPAWN_TEST=17"
             } else if trace_paired() {
                 "CHILD_SPAWN_TEST=4"
             } else if trace_batch_enabled() {
@@ -2465,11 +2479,7 @@ pub fn run(args: &TestArgs) -> anyhow::Result<()> {
     let mut cc_sock = log_path.with_extension("cc_pd.sock");
     let short_dir;
     if cc_sock.as_os_str().len() >= 104 {
-        use std::os::unix::fs::PermissionsExt;
-        short_dir = tempfile::Builder::new()
-            .prefix("agentos-cc-")
-            .permissions(std::fs::Permissions::from_mode(0o700))
-            .tempdir_in("/tmp")?;
+        short_dir = console_socket_dir()?;
         cc_sock = short_dir.path().join("cc.sock");
     }
     let timing_artifact_digests =
@@ -2498,7 +2508,7 @@ pub fn run(args: &TestArgs) -> anyhow::Result<()> {
         );
         let (dir, identity) = trace_image::stage(&repo_root)?;
         println!("{}", identity.marker());
-        Some(dir)
+        Some((dir, identity))
     } else {
         None
     };
@@ -2510,14 +2520,20 @@ pub fn run(args: &TestArgs) -> anyhow::Result<()> {
         &args.board,
         trace_files
             .as_ref()
-            .map_or(repo_root.as_path(), |dir| dir.path()),
+            .map_or(repo_root.as_path(), |(dir, _)| dir.path()),
         &log_path,
         &cc_sock,
         profile_plan.as_ref(),
         scenario_plan.as_ref(),
         ssh_port,
         large_guest,
-        (args.guest_os == "both" || args.assert_desktop) && !args.keep_running,
+        (args.guest_os == "both"
+            || args.assert_desktop
+            || (args.board == "qemu_virt_aarch64"
+                && args.guest_os == "freebsd"
+                && args.assert_live
+                && std::env::var("AOS_FREEBSD_ECHO").as_deref() == Ok("1")))
+            && !args.keep_running,
         if args.assert_child_spawn {
             SerialMode::ChildProbe(&mut serial_pump)
         } else {
@@ -3240,15 +3256,7 @@ pub fn run(args: &TestArgs) -> anyhow::Result<()> {
     {
         result = wait_for_all_markers(
             &log_path,
-            &[
-                "[cc_pd] legacy log status and registration denied",
-                "\nTX\n[log_drain] unconfirmed serial messages=0x00000001\n[log_drain] partial TX receipt verified and output recovered\n",
-                "[log_drain] unconfirmed serial messages=0x00000001\n[log_drain] ready — waiting for PD ring registrations\n",
-                "[operator_session]\x1b[0m native log proof: first fragment + second\n",
-                "[operator_session]\x1b[0m control probe: A?B?[2KC?D\n",
-                "[operator_session]\x1b[0m producer reports incomplete writes=0x00000001\n",
-                "[operator_session]\x1b[0m clean record after loss\n",
-            ],
+            LOG_RECOVERY_MARKERS,
             Duration::from_secs(args.timeout_secs),
             &mut qemu,
         );
@@ -3545,6 +3553,17 @@ pub fn run(args: &TestArgs) -> anyhow::Result<()> {
     }
     let _ = qemu.kill();
     let _ = qemu.wait();
+    if let Some((dir, identity)) = &trace_files {
+        result = result.and_then(|marker| {
+            anyhow::ensure!(
+                identity
+                    .unchanged(dir.path())
+                    .context("recheck trace inputs")?,
+                "staged trace inputs changed during boot"
+            );
+            Ok(marker)
+        });
+    }
     if result.is_ok() && (args.assert_log_rings || matches!(args.log_isolation_probe, Some(1..=3)))
     {
         result = result.and_then(|marker| {
@@ -3613,6 +3632,7 @@ pub fn run(args: &TestArgs) -> anyhow::Result<()> {
         result = Err(err.context("serial capture failed"));
     }
     // Print captured serial output
+    let mut drain_diagnostic = None;
     println!("\n=== Serial output ===");
     if args.assert_child_spawn {
         match trace_capture::read(&log_path) {
@@ -3626,6 +3646,9 @@ pub fn run(args: &TestArgs) -> anyhow::Result<()> {
                     )?;
                     Ok(marker)
                 });
+                if let Err(error) = &result {
+                    drain_diagnostic = qualification::drain_diagnostic(&buf, &format!("{error:#}"));
+                }
                 print!("{}", buf);
             }
             Err(err) => {
@@ -3641,6 +3664,9 @@ pub fn run(args: &TestArgs) -> anyhow::Result<()> {
         print!("{}", buf);
     }
     println!("=====================\n");
+    if let Some(row) = drain_diagnostic {
+        println!("[xtask:test] trace drain failure {row}");
+    }
 
     match result {
         Ok(marker) => {
@@ -6832,7 +6858,7 @@ const WITHHELD_READ_FAULT: &str = "[rt] child-spawn: expected withheld-page faul
 const FIXED_PRESSURE: &str =
     "[child-spawn-parent] OK: 100 groups of 60 chunks, no 61st chunk, boundary slots revoked";
 
-const CHILD_AUTHORITY: &[&str] = &[
+const CHILD_AUTHORITY: &[&str; 7] = &[
     "[child-spawn-parent] OK: foreign slot and malformed status denied, 100 serial reply pairs under pressure",
     "[child-spawn-parent] OK: 100 pool exhaustion and revocation cycles, absent stale caps and clean pages",
     "[child-spawn-parent] OK: endowment failed, child never started, ledger empty",
@@ -6846,6 +6872,12 @@ const CHILD_AUTHORITY: &[&str] = &[
 const PAIR_SIGNALS: &str = "[child-spawn-parent] paired trace publication 100 signals";
 const ADJACENT_WINDOWS: &str = "[child-spawn-parent] contiguous 65-call windows";
 const BATCH_COMPLETE: &str = "[child-spawn-parent] OK: 100 ordered batches of 64 status outcomes";
+const SERIAL_COMPLETE: &str =
+    "[child-spawn-parent] OK: 100 paired serial samples below one second at 62500000 Hz";
+const SERIAL_LOSS: &str =
+    "[child_spawn_parent]\x1b[0m producer reports incomplete writes=0x00000020";
+const SERIAL_RECOVERED: &str =
+    "[child_spawn_parent]\x1b[0m service progressed during stall and trace recovered";
 
 fn check_fixed_pressure(log: &str, fixed: bool) -> anyhow::Result<()> {
     check_pressure_marker(log, fixed, PAIR_SIGNALS)
@@ -6887,20 +6919,61 @@ fn check_pressure_marker(log: &str, fixed: bool, signal_marker: &str) -> anyhow:
 
 fn check_child_authority(log: &str, late_write: bool) -> anyhow::Result<()> {
     check_child_handoff(log, late_write)?;
-    for &marker in CHILD_AUTHORITY {
-        anyhow::ensure!(
-            log.lines().filter(|line| *line == marker).count() == 1,
-            "missing or duplicate child authority evidence for {marker}"
-        );
-    }
+    // The launcher lists required markers in lookup order. On the wire
+    // root confirms installation before replying to the spawn request.
+    // Its later fault can interleave with the parent's handoff or ledger.
+    let [peer, reclaimed, empty, validated, installed, entry, ledger] = *CHILD_AUTHORITY;
+    // Require the complete formatted snapshot, including the counters
+    // that disclose dropped or saturated entries. Root's independent
+    // fault report can arrive between any two lines of the snapshot.
+    let heading =
+        "[child-spawn-parent] endowment delta (report, not proof; seL4 has no cap enumeration):";
+    let expected = [
+        peer,
+        reclaimed,
+        empty,
+        installed,
+        GIFT_WITHDRAWN,
+        validated,
+        heading,
+        entry,
+        "total=2",
+        "truncated_adds=0",
+        "saturated=0",
+        ledger,
+    ];
+    anyhow::ensure!(
+        log.lines()
+            .filter(|line| {
+                expected.contains(line)
+                    || [
+                        "[child-spawn-parent] endowment delta",
+                        "[child-spawn-parent] OK: ledger reports",
+                        "pd=",
+                        "total=",
+                        "truncated_adds=",
+                        "saturated=",
+                    ]
+                    .iter()
+                    .any(|prefix| line.starts_with(prefix))
+            })
+            .eq(expected),
+        "missing, duplicate or out-of-order child authority evidence"
+    );
+    let fault = if late_write {
+        GIFT_WRITE_FAULT
+    } else {
+        WITHHELD_READ_FAULT
+    };
+    anyhow::ensure!(
+        log.lines()
+            .filter(|&line| line == installed || line == fault)
+            .eq([installed, fault]),
+        "child fault before handler installation"
+    );
     anyhow::ensure!(
         !log.lines()
-            .any(|line| line.starts_with("[child-spawn-parent] FAIL"))
-            && log
-                .lines()
-                .filter(|line| line.starts_with("pd=child_spawn_child "))
-                .count()
-                == 1,
+            .any(|line| line.starts_with("[child-spawn-parent] FAIL")),
         "conflicting child authority evidence"
     );
     Ok(())
@@ -7019,15 +7092,15 @@ fn check_child_spawn(
     let profile = if short {
         "[child-spawn-parent] short serial profile 5000/500000 us"
     } else if trace_batch_enabled() {
-        "[child-spawn-parent] OK: 100 ordered batches of 64 status outcomes"
+        BATCH_COMPLETE
     } else {
         "[child-spawn-parent] default scheduler profile"
     };
     let mut required = vec![
-        "[child-spawn-parent] OK: 100 paired serial samples below one second at 62500000 Hz",
+        SERIAL_COMPLETE,
         profile,
-        "[child_spawn_parent]\x1b[0m producer reports incomplete writes=0x00000020",
-        "[child_spawn_parent]\x1b[0m service progressed during stall and trace recovered",
+        SERIAL_LOSS,
+        SERIAL_RECOVERED,
         GIFT_WITHDRAWN,
         if late_write {
             GIFT_WRITE_FAULT
@@ -7041,6 +7114,7 @@ fn check_child_spawn(
     }
     let early = trace_early();
     let fixed_pressure = early
+        || retained_child_sc()
         || trace_slices::enabled()
         || trace_equal_work::enabled()
         || matches!(std::env::var("AOS_TRACE_BATCH").as_deref(), Ok("2" | "3"));
@@ -7062,6 +7136,14 @@ fn check_child_spawn(
             "missing complete CC startup status line"
         );
         check_child_authority(&log, late_write)?;
+        if let Some(ticks) = check_serial_child_timeout(&log, serial_child_stall())? {
+            println!("[xtask:test] lab serial child 50 reclaimed in {ticks} ticks");
+        }
+        if let Some(report) =
+            trace_retained::check_mode(&log, retained_child_sc(), stalled_child())?
+        {
+            println!("[xtask:test] retained context {report}");
+        }
         if native_tile_enabled() {
             check_native_tiles(&log)?;
         }
@@ -7110,25 +7192,10 @@ fn check_child_spawn(
             );
         }
         if serial_rx_test() {
-            check_rx_pressure(&log, serial_rx_pressure())?;
-            anyhow::ensure!(
-                log.lines()
-                    .filter(|line| *line == "[child-spawn-parent] lab private serial page intact")
-                    .count()
-                    == 1,
-                "missing or duplicate serial transfer isolation evidence"
-            );
-            let phases = log.lines().filter_map(|line| {
-                line.strip_prefix("[child-spawn-parent] lab ")?
-                    .strip_suffix(" IRQ payload OK")
-            });
-            anyhow::ensure!(
-                phases.eq(["first", "second", "overflow", "recovery"]),
-                "missing, duplicate or unordered IRQ payload receipts"
-            );
+            check_rx_checkpoints(&log, serial_rx_pressure())?;
         }
         let costs = live_peer_costs(&log, trace_paired())?;
-        if let Some(report) = trace_slices::check(&log, trace_slices::enabled())? {
+        if let Some(report) = trace_slices::live(&log, trace_slices::enabled())? {
             println!("[xtask:test] diagnostic batch slices {report}");
         }
         if let Some(report) = trace_equal_work::check(&log, trace_equal_work::enabled())? {
@@ -7170,13 +7237,24 @@ const NORMAL_CHILD_BINDING: &str =
 // Both current profiles must exclude independent scheduling overrides.
 // Historical experiments match their own markers in dedicated readers.
 fn alternate_child_schedule(line: &str) -> bool {
-    line.starts_with("[rt] lab ")
-        || line.starts_with("[rt] short parent SC")
-        || line.starts_with("[rt] short serial SC")
+    line.contains("[rt] lab ")
+        || line.contains("[rt] short parent SC")
+        || line.contains("[rt] short serial SC")
 }
 
 fn serial_parent_schedule(line: &str) -> bool {
-    line.starts_with("[rt] serial ") && line.contains(" parent ")
+    line.contains("[rt] serial ") && line.contains(" parent ")
+}
+
+// A damaged line boundary can leave an override behind another prefix.
+// Detect fragments anywhere, but accept only whole canonical records.
+fn trace_binding_fragment(line: &str) -> bool {
+    // Detect damaged separators for rejection only. The actual receipt
+    // must still match the complete canonical line byte for byte.
+    line.split("trace").skip(1).any(|suffix| {
+        let field = suffix.trim_start_matches(char::is_whitespace);
+        field.len() < suffix.len() && (field.starts_with("refills") || field.starts_with("SC"))
+    })
 }
 
 fn normal_child_binding(log: &str) -> bool {
@@ -7184,8 +7262,7 @@ fn normal_child_binding(log: &str) -> bool {
         .filter(|line| {
             serial_parent_schedule(line)
                 || alternate_child_schedule(line)
-                || line.starts_with("[rt] trace SC")
-                || line.contains("trace refills")
+                || trace_binding_fragment(line)
         })
         .eq([NORMAL_CHILD_BINDING])
 }
@@ -7248,9 +7325,40 @@ fn pressure_profile_selection_is_explicit() {
         assert!(parse(&["--peer-pressure=ordinary", flag]).is_err());
     }
 }
+
+fn console_socket_dir() -> std::io::Result<tempfile::TempDir> {
+    use std::os::unix::fs::PermissionsExt;
+    let create = |parent: &str| {
+        tempfile::Builder::new()
+            .prefix("agentos-cc-")
+            .permissions(std::fs::Permissions::from_mode(0o700))
+            .tempdir_in(parent)
+    };
+    // Long checkout paths cannot fit sockaddr_un. A tmpfs can also run
+    // out of inodes while it still has plenty of bytes available.
+    match create("/tmp") {
+        Err(e) if e.kind() == std::io::ErrorKind::StorageFull => create("/var/tmp"),
+        result => result,
+    }
+}
+
+#[test]
+fn private_console_socket_lifetime() -> anyhow::Result<()> {
+    use std::os::unix::{fs::PermissionsExt, net::UnixListener};
+    let dir = console_socket_dir()?;
+    let socket = dir.path().join("cc.sock");
+    assert!(socket.as_os_str().len() < 104);
+    assert_eq!(dir.path().metadata()?.permissions().mode() & 0o777, 0o700);
+    let listener = UnixListener::bind(&socket)?;
+    assert!(socket.try_exists()?);
+    drop(listener);
+    dir.close()?;
+    assert!(!socket.parent().unwrap().try_exists()?);
+    Ok(())
+}
+
 fn peer_pressure(root: &Path, timeout: Duration, profile: PeerPressure) -> anyhow::Result<()> {
     let short = profile == PeerPressure::Short;
-    use std::os::unix::fs::PermissionsExt;
     let evidence = root.join("_build/evidence");
     std::fs::create_dir_all(&evidence)?;
     let dir = tempfile::Builder::new()
@@ -7268,10 +7376,7 @@ fn peer_pressure(root: &Path, timeout: Duration, profile: PeerPressure) -> anyho
     let images = hashes()?;
     let mut rows = Vec::new();
     for wave in 1..=3 {
-        let sockets = tempfile::Builder::new()
-            .prefix("agentos-cc-")
-            .permissions(std::fs::Permissions::from_mode(0o700))
-            .tempdir_in("/tmp")?;
+        let sockets = console_socket_dir()?;
         let mut boards = Vec::new();
         for slot in 1..=8 {
             let log = dir.join(format!("wave-{wave}-{slot}.log"));
@@ -7355,13 +7460,17 @@ const TRACE_REFILLS: &str = "[rt] trace refills 56/56/56 flags 0/0/0";
 // Older scheduling records reported priorities without the configured
 // refill counts. Keep that evidence distinct when replaying old captures.
 fn verify_trace_refills(log: &str) -> anyhow::Result<()> {
+    verify_refill_record(log, TRACE_REFILLS)
+}
+
+fn verify_refill_record(log: &str, expected: &str) -> anyhow::Result<()> {
     let mut lines = log.lines();
     anyhow::ensure!(
         !log.lines()
             .any(|line| alternate_child_schedule(line) || serial_parent_schedule(line))
-            && lines.find(|line| line.contains("trace refills")) == Some(TRACE_REFILLS)
+            && lines.find(|line| trace_binding_fragment(line)) == Some(expected)
             && lines.next() == Some(TRACE_BOUND)
-            && !lines.any(|line| line.contains("trace refills")),
+            && !lines.any(trace_binding_fragment),
         "missing, conflicting or misplaced pressure refill evidence"
     );
     Ok(())
@@ -7379,6 +7488,7 @@ fn conflicting_root_schedules_cannot_qualify() {
         "[rt] lab serial IRQ budget bound sporadic",
         "[rt] lab priorities 150 155 235",
         "[rt] short parent SC configured",
+        "[rt] trace SC bound parent serial collector 3000/50000 2000/50000 1000/50000 us extra refills priorities 150/225/235",
         "[rt] serial 2000/50000 parent 2500/250000 us bound priorities 225/150",
     ] {
         let profiles: [(&str, fn(&str) -> bool); 2] = [
@@ -7386,7 +7496,12 @@ fn conflicting_root_schedules_cannot_qualify() {
             (NORMAL_CHILD_BINDING, normal_child_binding),
         ];
         for (record, check) in profiles {
-            for log in [format!("{other}\n{record}"), format!("{record}\n{other}")] {
+            for log in [
+                format!("{other}\n{record}"),
+                format!("{record}\n{other}"),
+                format!("echo {other}\n{record}"),
+                format!("{record}\n[guest] {other}"),
+            ] {
                 assert!(!check(&log), "accepted conflicting schedule {log}");
             }
         }
@@ -7402,6 +7517,11 @@ fn pressure_refills_must_match_the_bound_profile() {
         format!("{TRACE_BOUND}\n{TRACE_REFILLS}"),
         format!("{TRACE_REFILLS}\n{valid}"),
         format!("{valid}\n{TRACE_REFILLS}"),
+        format!("{valid}\n{TRACE_BOUND}"),
+        format!("echo {TRACE_BOUND}\n{valid}"),
+        format!("{valid}\n[guest] {TRACE_BOUND}"),
+        format!("{valid}\n[rt] trace  refills 8/8/56 flags 0/0/0"),
+        format!("prefix[rt] trace\tSC bound conflicting\n{valid}"),
         format!("echo {valid}"),
         valid.replace("56/56/56", "8/32/56"),
         valid.replace("0/0/0", "0/1/0"),
@@ -7415,12 +7535,22 @@ const STATUS_RECEIPT: &str = "[child-spawn-parent] PL011 status replies verified
 
 const IDLE_RECEIPT: &str = "[child-spawn-parent] PL011 idle slot verified v1";
 
+// Recognize a damaged receipt for rejection. Only a byte-for-byte
+// canonical line may establish successful verification.
+fn receipt_fragment(line: &str, anchor: &str, first: &str, second: &str) -> bool {
+    line.split(anchor).skip(1).any(|suffix| {
+        let mut words = suffix.split_whitespace();
+        words.next() == Some(first) && words.next().is_some_and(|s| s.starts_with(second))
+    })
+}
+
 // Only the fixed-pressure probe owns a slot with no writes or RX grant
 // throughout the measurement. Keep the earlier framing receipt distinct.
 fn verify_idle_slot(log: &str, fixed: bool) -> anyhow::Result<()> {
-    let events = log
-        .lines()
-        .filter(|line| line.contains("PL011 idle slot") || line.contains("PL011 status replies"));
+    let events = log.lines().filter(|line| {
+        receipt_fragment(line, "PL011", "idle", "slot")
+            || receipt_fragment(line, "PL011", "status", "replies")
+    });
     anyhow::ensure!(
         events.eq(fixed
             .then_some(IDLE_RECEIPT)
@@ -7443,8 +7573,28 @@ fn idle_slot_evidence_is_profile_specific() {
         format!("{IDLE_RECEIPT}\n{valid}"),
         format!("echo {valid}"),
         valid.replace("slot verified v1", "slot verified v2"),
+        format!("{valid}\n[child-spawn-parent] PL011  idle slot verified v2"),
+        format!("prefix PL011 status\treplies failed\n{valid}"),
     ] {
         assert!(verify_idle_slot(&invalid, true).is_err());
+    }
+}
+
+#[test]
+fn conflicting_status_evidence_with_damaged_separators() {
+    let done = "[child-spawn-parent] OK: 100 paired serial samples below one second at 62500000 Hz";
+    let valid = format!("{STATUS_RECEIPT}\n{done}");
+    verify_status_receipt(&valid).unwrap();
+    for extra in [
+        "PL011\tstatus replies verified v2",
+        "PL011 status  replies verified v1",
+        "[child-spawn-parent] FAIL unexpected fixed STATUS frame",
+        "[child-spawn-parent] FAIL unexpected idle slot status",
+        "[child-spawn-parent] FAIL noncanonical serial status reply",
+    ] {
+        for log in [format!("{valid}\n{extra}"), format!("{extra}\n{valid}")] {
+            assert!(verify_status_receipt(&log).is_err(), "{extra}");
+        }
     }
 }
 
@@ -7454,7 +7604,13 @@ fn verify_status_receipt(log: &str) -> anyhow::Result<()> {
     let mut seen = false;
     let mut done = false;
     for line in log.lines() {
-        if line.contains("PL011 status replies") {
+        anyhow::ensure!(
+            !line.contains("STATUS challenge")
+                && !line.contains("[child-spawn-parent] FAIL")
+                && !line.contains("FAIL malformed STATUS reply residue"),
+            "failed parent probe or STATUS challenge"
+        );
+        if receipt_fragment(line, "PL011", "status", "replies") {
             anyhow::ensure!(
                 !seen && !done && line == STATUS_RECEIPT,
                 "invalid status receipt"
@@ -7486,7 +7642,7 @@ fn trace_schedule(log: &str) -> anyhow::Result<()> {
     let mut events = log.lines().filter(|line| {
         *line == DONE
             || *line == INSTALLED
-            || line.starts_with("[rt] trace SC")
+            || line.contains("trace SC")
             || line.starts_with("[rt] paired ")
             || line.starts_with("[rt] short serial SC")
             || line.starts_with("[rt] serial 5000/")
@@ -7500,22 +7656,107 @@ fn trace_schedule(log: &str) -> anyhow::Result<()> {
     Ok(())
 }
 
+fn serial_child_stall() -> bool {
+    std::env::var("AOS_TRACE_BATCH").as_deref() == Ok("13")
+}
+
+fn check_serial_child_timeout(log: &str, expected: bool) -> anyhow::Result<Option<u64>> {
+    let mut records = 0;
+    let mut observed = None;
+    for line in log.lines() {
+        if line.contains("serial-timeout") {
+            anyhow::ensure!(
+                expected && observed.is_none() && records == 100,
+                "unexpected or misplaced serial child timeout"
+            );
+            let ticks: u64 = line
+                .strip_prefix("serial-timeout 50 ")
+                .context("wrong serial timeout generation")?
+                .parse()?;
+            anyhow::ensure!(
+                (125_000_000..=187_500_000).contains(&ticks)
+                    && line == format!("serial-timeout 50 {ticks}"),
+                "invalid serial timeout"
+            );
+            observed = Some(ticks);
+        }
+        records += collector_records(line).count();
+    }
+    anyhow::ensure!(
+        !expected || (observed.is_some() && records == 200),
+        "missing serial timeout or recovery"
+    );
+    Ok(observed)
+}
+
 fn serial_rx_test() -> bool {
-    matches!(std::env::var("AOS_TRACE_BATCH").as_deref(), Ok("4" | "5"))
+    matches!(
+        std::env::var("AOS_TRACE_BATCH").as_deref(),
+        Ok("4" | "5" | "9" | "10" | "13")
+    )
 }
 
 fn serial_rx_pressure() -> bool {
-    std::env::var("AOS_TRACE_BATCH").as_deref() == Ok("5")
+    matches!(std::env::var("AOS_TRACE_BATCH").as_deref(), Ok("5" | "10"))
 }
 
+// Anchor each receipt to its completed batch, before the next peer call.
+// Independent lists would accept a delayed overflow report or a TX probe
+// spliced into a different generation. Other PDs may log between records.
+fn check_rx_checkpoints(log: &str, pressure: bool) -> anyhow::Result<()> {
+    check_rx_pressure(log, pressure)?;
+    let mut events = log.lines().filter_map(|line| {
+        if let Some((kind, _)) = collector_records(line).next() {
+            return Some(kind);
+        }
+        line.trim_start()
+            .starts_with("[child-spawn-parent] lab ")
+            .then_some(line)
+    });
+    let mut index = 0;
+    for generation in 1..=100 {
+        anyhow::ensure!(
+            events.next() == Some("peer") && events.next() == Some("batch"),
+            "misplaced RX evidence at generation {generation}"
+        );
+        let phase = match generation {
+            40 => "first",
+            90 => "second",
+            95 => "overflow",
+            99 => "recovery",
+            _ => continue,
+        };
+        index += 1;
+        if pressure {
+            anyhow::ensure!(
+                events.next()
+                    == Some(format!("[child-spawn-parent] lab TX probe {index}").as_str()),
+                "wrong TX checkpoint at generation {generation}"
+            );
+        }
+        anyhow::ensure!(
+            events.next()
+                == Some(format!("[child-spawn-parent] lab {phase} IRQ payload OK").as_str()),
+            "wrong IRQ checkpoint at generation {generation}"
+        );
+    }
+    anyhow::ensure!(
+        events.next() == Some("[child-spawn-parent] lab private serial page intact")
+            && events.eq(pressure.then_some(RX_PRESSURE_RECEIPT)),
+        "missing, misplaced or conflicting serial isolation evidence"
+    );
+    Ok(())
+}
+
+const RX_PRESSURE_RECEIPT: &str =
+    "[child-spawn-parent] lab RX pressure 41608 bytes 1300 rejections 4 TX checkpoints verified";
+
 fn check_rx_pressure(log: &str, required: bool) -> anyhow::Result<()> {
-    const RECEIPT: &str =
-        "[child-spawn-parent] lab RX pressure 41608 bytes 1300 rejections 4 TX checkpoints verified";
     let reports = log
         .lines()
         .filter(|l| l.starts_with("[child-spawn-parent] lab RX pressure"));
     anyhow::ensure!(
-        reports.eq(required.then_some(RECEIPT)),
+        reports.eq(required.then_some(RX_PRESSURE_RECEIPT)),
         "missing, duplicate or unexpected RX pressure receipt"
     );
     let mut probes = log
@@ -7683,22 +7924,33 @@ fn check_native_tiles(log: &str) -> anyhow::Result<()> {
     Ok(())
 }
 
+fn stalled_child() -> bool {
+    std::env::var("AOS_TRACE_BATCH").as_deref() == Ok("12")
+}
+
+fn retained_child_sc() -> bool {
+    stalled_child() || std::env::var("AOS_TRACE_BATCH").as_deref() == Ok("11")
+}
+
 fn trace_batch_enabled() -> bool {
     matches!(
         std::env::var("AOS_TRACE_BATCH").as_deref(),
-        Ok("1" | "2" | "3" | "4" | "5" | "6" | "7" | "8")
+        Ok("1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "10" | "11" | "12" | "13")
     )
 }
 
 fn trace_paired() -> bool {
     matches!(
         std::env::var("AOS_TRACE_BATCH").as_deref(),
-        Ok("2" | "3" | "4" | "5" | "6" | "7" | "8")
+        Ok("2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "10" | "11" | "12" | "13")
     )
 }
 
 fn trace_adjacent() -> bool {
-    std::env::var("AOS_TRACE_BATCH").as_deref() == Ok("3")
+    matches!(
+        std::env::var("AOS_TRACE_BATCH").as_deref(),
+        Ok("3" | "9" | "10")
+    )
 }
 
 fn trace_early() -> bool {
@@ -7718,14 +7970,39 @@ fn live_peer_costs(log: &str, paired: bool) -> anyhow::Result<serde_json::Value>
 
 fn peer_costs(log: &str) -> anyhow::Result<serde_json::Value> {
     anyhow::ensure!(
-        !log.contains("peer-expired") && !log.contains("peer-cutoff"),
+        !log.contains("peer-expired")
+            && !log.contains("peer-cutoff")
+            && !log.contains("window-expired"),
         "expired paired trace"
     );
-    check_outcomes(log, "peer", peer_record)?;
+    check_outcomes(log, "peer", |i, row| {
+        Ok(row == Some(peer_record(i).as_str()))
+    })?;
     let (plain, traced) = timing_rows(log, "peer-ticks ")?;
     let samples = [plain, traced];
     let mut costs = summarize_ticks(samples[0].clone(), samples[1].clone(), 1);
-    let paired = log.lines().any(|l| l.starts_with("peer-p99-phases "));
+    // The producer emits both peaks, then both p99 ranks (new paired
+    // images only), before the per-generation rows. A partial tag must
+    // not demote a damaged paired capture to the historical format.
+    let paired = log.contains("peer-p99-phases");
+    let phases = log.lines().filter(|line| {
+        line.contains("peer-phases")
+            || line.contains("peer-p99-phases")
+            || line.starts_with("peer-ticks ")
+    });
+    let expected = ["peer-phases"; 2]
+        .into_iter()
+        .chain(std::iter::repeat_n(
+            "peer-p99-phases",
+            if paired { 2 } else { 0 },
+        ))
+        .chain(std::iter::repeat_n("peer-ticks", samples[0].len()));
+    anyhow::ensure!(
+        phases
+            .map(|line| line.split_once(' ').map_or("", |(tag, _)| tag))
+            .eq(expected),
+        "missing, malformed or out-of-order direct phase report"
+    );
     costs["peak_phases"] = peer_phases(log, "peer-phases ", &samples, paired, 0)?;
     if paired {
         costs["p99_phases"] = peer_phases(log, "peer-p99-phases ", &samples, true, 1)?;
@@ -7806,6 +8083,10 @@ fn peer_phases(
             anyhow::bail!("bad peer phase row");
         };
         anyhow::ensure!(
+            row == format!("{generation} {traced} {ipc} {producer} {notify}"),
+            "noncanonical peer phase row"
+        );
+        anyhow::ensure!(
             traced as usize == phases.len()
                 && traced < 2
                 && (1..=100).contains(&generation)
@@ -7839,10 +8120,18 @@ fn check_pressure_order(log: &str) -> anyhow::Result<()> {
     const FULL: &str = "full fragment";
     const LAST: &str = "last fragment";
     let mut events = log.lines().filter_map(|line| {
-        let msg = line
+        // A broken prefix or missing reset must not hide a duplicate
+        // receipt, raw producer code or loss report from the FIFO check.
+        if !line.contains("[child_spawn_parent]") {
+            return None;
+        }
+        let Some(msg) = line
             .strip_prefix("\x1b[36m")
             .unwrap_or(line)
-            .strip_prefix("[child_spawn_parent]\x1b[0m ")?;
+            .strip_prefix("[child_spawn_parent]\x1b[0m ")
+        else {
+            return Some("malformed producer tag");
+        };
         match msg {
             "pressure collector ready" => Some("ready"),
             "producer reports incomplete writes=0x00000020" => Some("loss"),
@@ -7874,7 +8163,7 @@ fn check_pressure_order(log: &str) -> anyhow::Result<()> {
 }
 
 fn batch_costs(log: &str) -> anyhow::Result<serde_json::Value> {
-    check_outcomes(log, "batch", batch_record)?;
+    check_outcomes(log, "batch", batch_matches)?;
     timing_series(log, "batch-ticks ", 64)
 }
 
@@ -7908,11 +8197,39 @@ fn collector_records(log: &str) -> impl Iterator<Item = (&str, &str)> {
     })
 }
 
-fn check_outcomes(log: &str, kind: &str, expected: impl Fn(usize) -> String) -> anyhow::Result<()> {
+// Only diagnose a substitution inside a correctly framed decision array.
+// Never echo untrusted serial data into an operator's terminal.
+fn batch_matches(generation: usize, row: Option<&str>) -> anyhow::Result<bool> {
+    let expected = batch_record(generation);
+    if row == Some(expected.as_str()) {
+        return Ok(true);
+    }
+    let (prefix, codes) = expected.split_at(expected.len() - 64);
+    if let Some(received) = row.and_then(|s| s.strip_prefix(prefix)) {
+        if received.len() == codes.len() && received.bytes().all(|b| matches!(b, b'A' | b'D')) {
+            for (i, (want, got)) in codes.bytes().zip(received.bytes()).enumerate() {
+                anyhow::ensure!(
+                    want == got,
+                    "batch trace {generation} decision {} expected {} got {}",
+                    i + 1,
+                    char::from(want),
+                    char::from(got)
+                );
+            }
+        }
+    }
+    Ok(false)
+}
+
+fn check_outcomes(
+    log: &str,
+    kind: &str,
+    expected: impl Fn(usize, Option<&str>) -> anyhow::Result<bool>,
+) -> anyhow::Result<()> {
     let mut rows = collector_records(log).filter_map(|(k, row)| (k == kind).then_some(row));
     for i in 1..=100 {
         anyhow::ensure!(
-            rows.next() == Some(expected(i).as_str()),
+            expected(i, rows.next())?,
             "missing or unordered {kind} trace {i}"
         );
     }
@@ -7967,13 +8284,27 @@ fn notification_costs(
     adjacent: bool,
     early: bool,
 ) -> anyhow::Result<Option<serde_json::Value>> {
+    ordered_notification_costs::<false, false>(log, paired, adjacent, early)
+}
+
+// Live and ordinary replay always use the original generation order.
+// Only pinned offline order diagnostics invert either pair.
+fn ordered_notification_costs<const DIRECT_FLIP: bool, const BATCH_FLIP: bool>(
+    log: &str,
+    paired: bool,
+    adjacent: bool,
+    early: bool,
+) -> anyhow::Result<Option<serde_json::Value>> {
+    anyhow::ensure!(!(DIRECT_FLIP || BATCH_FLIP) || (paired && !adjacent && !early));
     let contiguous = ADJACENT_WINDOWS;
     anyhow::ensure!(
-        log.lines().filter(|l| *l == contiguous).count() == usize::from(adjacent)
+        log.lines()
+            .filter(|l| receipt_fragment(l, "contiguous", "65-call", "windows"))
+            .eq(adjacent.then_some(contiguous))
             && (!adjacent || paired)
             && log
                 .lines()
-                .filter(|l| l.starts_with("window-ticks"))
+                .filter(|l| l.trim_start().starts_with("window-ticks"))
                 .count()
                 == if adjacent { 100 } else { 0 },
         "wrong trace window profile"
@@ -8014,12 +8345,16 @@ fn notification_costs(
     let mut delays = drain_ticks(log, paired)?;
     anyhow::ensure!(
         log.lines()
-            .filter(|l| l.starts_with("[child-spawn-parent] paired trace publication"))
+            .filter(|l| receipt_fragment(l, "paired", "trace", "publication"))
             .eq(paired.then_some(marker))
+            && log
+                .lines()
+                .filter(|l| receipt_fragment(l, "lab", "early", "notification"))
+                .eq(early.then_some(trace_wake::LAB))
             && (early
                 || !log
                     .lines()
-                    .any(|l| l.starts_with("early-wake") || l == trace_wake::LAB)),
+                    .any(|l| l.trim_start().starts_with("early-wake"))),
         "wrong trace notification profile"
     );
     if !paired {
@@ -8031,12 +8366,12 @@ fn notification_costs(
     for (i, &delay) in delays.iter().enumerate() {
         anyhow::ensure!(
             outcomes.next() == Some(peer_record(i + 1).as_str())
-                && outcomes.next() == Some(batch_record(i + 1).as_str()),
+                && batch_matches(i + 1, outcomes.next())?,
             "out of order paired records or incorrect payload at generation {}",
             i + 1
         );
-        // Only the original interleaved profile includes a plain
-        // transaction segment between publication and consumption.
+        // When traced direct runs first, the plain direct intervenes.
+        // When traced batch runs second, its plain batch intervenes too.
         let intervening = match &windows {
             Some((control, instrumented)) => {
                 anyhow::ensure!(
@@ -8045,8 +8380,20 @@ fn notification_costs(
                 );
                 0
             }
-            None if i % 2 == 0 => base[i],
-            None => plain[i],
+            None => {
+                let odd_generation = i % 2 == 0;
+                let peer_gap = if odd_generation != DIRECT_FLIP {
+                    base[i]
+                } else {
+                    0
+                };
+                let batch_gap = if odd_generation == BATCH_FLIP {
+                    plain[i]
+                } else {
+                    0
+                };
+                peer_gap + batch_gap
+            }
         };
         base[i] += plain[i];
         trace[i] += charged[i];
@@ -8120,6 +8467,16 @@ fn summarize_ticks(mut base: Vec<u32>, mut trace: Vec<u32>, calls: u32) -> serde
         "median_rate_loss":loss,"p99_latency_increase":increase,
         "within_cost_target":rate_ok && latency_ok})
 }
+
+const LOG_RECOVERY_MARKERS: &[&str] = &[
+    "[cc_pd] legacy log status and registration denied",
+    "\nTX\n[log_drain] unconfirmed serial messages=0x00000001\n[log_drain] partial TX receipt verified and output recovered\n",
+    "[log_drain] unconfirmed serial messages=0x00000001\n[log_drain] ready — waiting for PD ring registrations\n",
+    "[operator_session]\x1b[0m native log proof: first fragment + second\n",
+    "[operator_session]\x1b[0m control probe: A?B?[2KC?D\n",
+    "[operator_session]\x1b[0m producer reports incomplete writes=0x00000001\n",
+    "[operator_session]\x1b[0m clean record after loss\n",
+];
 
 fn wait_for_all_markers(
     log_path: &Path,
@@ -12308,6 +12665,43 @@ mod tests {
     }
 
     #[test]
+    fn rx_checkpoints_must_follow_their_own_batch() {
+        use std::fmt::Write;
+        for pressure in [false, true] {
+            let mut log = String::new();
+            for i in 1..=100 {
+                writeln!(log, "{}\n{}", super::peer_record(i), super::batch_record(i)).unwrap();
+                let (probe, phase) = match i {
+                    40 => (1, "first"),
+                    90 => (2, "second"),
+                    95 => (3, "overflow"),
+                    99 => (4, "recovery"),
+                    _ => continue,
+                };
+                if pressure {
+                    writeln!(log, "[child-spawn-parent] lab TX probe {probe}").unwrap();
+                }
+                writeln!(log, "[child-spawn-parent] lab {phase} IRQ payload OK").unwrap();
+            }
+            writeln!(log, "[child-spawn-parent] lab private serial page intact").unwrap();
+            if pressure {
+                writeln!(log, "{}", super::RX_PRESSURE_RECEIPT).unwrap();
+            }
+            let valid = |s: &str| super::check_rx_checkpoints(s, pressure).is_ok();
+            assert!(valid(&log));
+            let first = "[child-spawn-parent] lab first IRQ payload OK\n";
+            let next = super::peer_record(42);
+            let delayed = log
+                .replace(first, "")
+                .replace(&next, &format!("{first}{next}"));
+            assert!(!valid(&delayed));
+            assert!(!valid(&log.replace(first, "")));
+            assert!(!valid(&format!("{log}{first}")));
+            assert!(!valid(&log.replace("page intact", "page intact extra")));
+        }
+    }
+
+    #[test]
     fn rx_pressure_requires_two_complete_windows() {
         let mut sent = 0;
         for generation in 1..=100 {
@@ -12434,6 +12828,38 @@ mod tests {
     }
 
     #[test]
+    fn identifies_first_changed_batch_decision_without_echoing_input() {
+        let rows: Vec<_> = (1..=100).map(super::batch_record).collect();
+        for generation in 1..=100 {
+            let expected = &rows[generation - 1];
+            for decision in 1..=64 {
+                let mut changed = expected.as_bytes().to_vec();
+                let offset = changed.len() - 64 + decision - 1;
+                let (want, got) = if changed[offset] == b'A' {
+                    ('A', 'D')
+                } else {
+                    ('D', 'A')
+                };
+                changed[offset] = got as u8;
+                let mut log = rows[..generation - 1].join("\n");
+                log.push('\n');
+                log.push_str(std::str::from_utf8(&changed).unwrap());
+                assert_eq!(
+                    super::batch_costs(&log).unwrap_err().to_string(),
+                    format!(
+                        "batch trace {generation} decision {decision} expected {want} got {got}"
+                    )
+                );
+            }
+        }
+        let bad = rows[0].replace("AAAA", "\x1b[2J");
+        assert_eq!(
+            super::batch_costs(&bad).unwrap_err().to_string(),
+            "missing or unordered batch trace 1"
+        );
+    }
+
+    #[test]
     fn batch_requires_exact_positions_and_collector_order() {
         let log:String=(1..=100).map(|i|{
             let mut codes = [b'A'; 64];
@@ -12464,8 +12890,10 @@ mod tests {
             })
             .collect();
         let samples = samples.replace("peer-ticks 5 10 11", "peer-ticks 5 10 17");
-        let legacy = format!("peer-phases 1 0 9 1 0\npeer-phases 5 1 13 4 0\n{samples}");
-        let report = format!("peer-p99-phases 2 0 8 2 0\npeer-p99-phases 1 1 9 2 0\n{legacy}");
+        let peak = "peer-phases 1 0 9 1 0\npeer-phases 5 1 13 4 0\n";
+        let p99 = "peer-p99-phases 2 0 8 2 0\npeer-p99-phases 1 1 9 2 0\n";
+        let legacy = format!("{peak}{samples}");
+        let report = format!("{peak}{p99}{samples}");
         let costs = super::live_peer_costs(&report, true).unwrap();
         assert_eq!(costs["traced_p99"], 11);
         assert_eq!(costs["p99_phases"][1]["generation"], 1);
@@ -12502,8 +12930,15 @@ mod tests {
             assert!(super::peer_costs(&bad).is_err());
         }
         assert!(super::peer_costs(&legacy).is_ok());
+        assert!(super::peer_costs(&format!("{legacy}peer-p99-phases\n")).is_err());
         assert!(super::live_peer_costs(&report, false).is_err());
         for bad in [
+            format!("{report}prefix peer-phases 1 0 9 1 0\n"),
+            format!("{report} peer-p99-phases 2 0 8 2 0\n"),
+            format!("{p99}{peak}{samples}"),
+            format!("{peak}{samples}{p99}"),
+            report.replace("2 0 8 2 0", "2 0 +8 2 0"),
+            report.replace("5 1 13 4 0", "05 1 13 4 0"),
             report.replace("2 0 8 2 0", "1 0 8 2 0"),
             report.replace("1 1 9 2 0", "5 1 13 4 0"),
             report.replace("1 1 9 2 0", "1 1 9 1 1"),
@@ -12512,7 +12947,7 @@ mod tests {
             format!("peer-p99-phases 2 0 8 2 0\n{report}"),
             format!("peer-expired 1 5 5 62500000 62500010\n{report}"),
             format!("peer-cutoff 1 5 5 1 62500000\n{report}"),
-            format!("peer-p99-phases 1 1 9 2 0\npeer-p99-phases 2 0 8 2 0\n{legacy}"),
+            format!("{peak}peer-p99-phases 1 1 9 2 0\npeer-p99-phases 2 0 8 2 0\n{samples}"),
             legacy,
         ] {
             assert!(super::live_peer_costs(&bad, true).is_err());

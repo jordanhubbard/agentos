@@ -1,0 +1,10 @@
+#468. Preserve dropped-reply diagnostics under the installed Arm restart
+test. Keep the target stopped for the first STATUS, real helper alarm,
+guarded denial, only one control request, independent root inspection,
+three-second remote read, eight-second SSH read limit and exact 39-byte
+comparison against the terminal counters including checksum.
+Before and after, exercise a short binary input on a real manager over
+SSH. Distinguish empty input, partial, complete and local stream error.
+No partial may count as valid. Include adversarial payload bytes.
+Check default installed pair and the previously failing single-thread
+profile independently. Private files and isolated QEMU only.

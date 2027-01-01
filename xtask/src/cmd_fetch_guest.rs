@@ -54,37 +54,245 @@ fn iso_dir() -> PathBuf {
     )
 }
 
-fn ensure_cached_iso(iso_name: &str, url: &str) -> anyhow::Result<PathBuf> {
-    let cache = iso_dir();
-    fs::create_dir_all(&cache)
-        .with_context(|| format!("failed to create ISO cache dir: {}", cache.display()))?;
-    let cached = cache.join(iso_name);
-    if cached.exists() && fs::metadata(&cached).map(|m| m.len()).unwrap_or(0) > 0 {
-        return Ok(cached);
+// Keep transfers private until the recipe's digest checks succeed. Concurrent
+// fetches may finish in either order, but cannot truncate each other's files.
+fn cached_media(
+    cache: &Path,
+    step: &RecipeStep,
+    download: impl FnOnce(&Path) -> anyhow::Result<()>,
+) -> anyhow::Result<PathBuf> {
+    let name = recipe_arg(step, "cache_name")?;
+    cmd_guest_profile::validate_cache_name(name)?;
+    let cached = cache.join(name);
+    fs::create_dir_all(cache)?;
+    if !cached.try_exists()? {
+        let transfer = tempfile::NamedTempFile::new_in(cache)?;
+        download(transfer.path())?;
+        verify_media(transfer.path(), step)?;
+        if let Err(error) = transfer.persist_noclobber(&cached) {
+            if error.error.kind() != ErrorKind::AlreadyExists {
+                return Err(error.error).context("failed to publish guest media");
+            }
+            // The winning file is independently checked when staged below.
+        }
     }
+    Ok(cached)
+}
 
+fn media_limit(step: &RecipeStep) -> anyhow::Result<Option<u64>> {
+    Ok(step.args.get("max_bytes").map(|n| n.parse()).transpose()?)
+}
+
+// The curl limit applies to a transfer. A resumed transfer can fit by
+// itself but overflow the destination. Bound the absolute file offset
+// in the Linux downloader, including when no length was advertised.
+#[cfg(target_os = "linux")]
+fn cap_download(command: &mut std::process::Command, limit: u64) -> anyhow::Result<()> {
+    use std::os::unix::process::CommandExt;
+    let mut inherited = libc::rlimit {
+        rlim_cur: 0,
+        rlim_max: 0,
+    };
+    // SAFETY: getrlimit writes one initialized rlimit to a valid pointer.
+    if unsafe { libc::getrlimit(libc::RLIMIT_FSIZE, &mut inherited) } != 0 {
+        return Err(std::io::Error::last_os_error().into());
+    }
+    let cap = inherited.rlim_cur.min(limit.try_into()?);
+    let limits = libc::rlimit {
+        rlim_cur: cap,
+        rlim_max: cap,
+    };
+    // SAFETY: the child uses only the captured limits, setrlimit and
+    // errno. No allocation, logging or locking between fork and exec.
+    unsafe {
+        command.pre_exec(move || {
+            if libc::setrlimit(libc::RLIMIT_FSIZE, &limits) != 0 {
+                return Err(std::io::Error::last_os_error());
+            }
+            Ok(())
+        });
+    }
+    Ok(())
+}
+
+// A cache miss on hosted CI must still try the recipe URL first. Never
+// accept an arbitrary second URL from the environment or send other
+// profiles to this mirror. The final digest check stays in cached_media.
+fn freebsd_mirror(url: &str, step: &RecipeStep, enabled: bool) -> Option<&'static str> {
+    const ORIGIN: &str = "https://archive.freebsd.org/old-releases/ISO-IMAGES/15.0/FreeBSD-15.0-RELEASE-arm64-aarch64-dvd1.iso";
+    const MIRROR: &str = "https://ftpmirror.your.org/pub/FreeBSD-Archive/old-releases/ISO-IMAGES/15.0/FreeBSD-15.0-RELEASE-arm64-aarch64-dvd1.iso";
+    const SHA256: &str = "e9888362093d7d78911773340b39880657199cc69d955c59a0dfff40447d50d4";
+    (enabled
+        && url == ORIGIN
+        && step.args.get("sha256")? == SHA256
+        && step.args.get("max_bytes")? == "4121202688")
+        .then_some(MIRROR)
+}
+
+fn media_command(
+    curl: &Path,
+    limit: Option<u64>,
+    pinned: bool,
+    watchdog: Option<&std::ffi::OsStr>,
+) -> anyhow::Result<std::process::Command> {
+    let mut command = std::process::Command::new(curl);
+    if limit.is_some() || (pinned && watchdog.is_some()) {
+        // A local curl config must not add retries or change the output
+        // format used for range negotiation.
+        command.arg("--disable");
+    }
+    if let Some(bytes) = limit {
+        command.arg("--max-filesize").arg(bytes.to_string());
+        #[cfg(target_os = "linux")]
+        cap_download(&mut command, bytes)?;
+    }
+    command.args([
+        "--fail",
+        "--location",
+        "--progress-bar",
+        "--proto",
+        "=https",
+        "--connect-timeout",
+        "30",
+    ]);
+    // Optional CI watchdog. Keep ordinary slow links usable and let the
+    // workflow's separate wall-clock deadline bound all attempts together.
+    if let Some(value) = watchdog {
+        let seconds = value
+            .to_str()
+            .and_then(|s| s.parse::<u32>().ok())
+            .filter(|v| *v > 0)
+            .context("invalid AGENTOS_MEDIA_STALL_SECONDS")?;
+        command
+            .args(["--speed-limit", "65536", "--speed-time"])
+            .arg(seconds.to_string());
+    }
+    Ok(command)
+}
+
+fn fetch_media(url: &str, tmp: &Path, step: &RecipeStep) -> anyhow::Result<()> {
+    let pinned = step.args.contains_key("sha256") || step.args.contains_key("sha512");
+    let limit = media_limit(step)?;
     let curl = find_tool(&["curl", "/opt/homebrew/bin/curl", "/usr/bin/curl"])?;
-    let tmp = cached.with_extension("part");
-    let _ = fs::remove_file(&tmp);
-    println!("[fetch-guest] Downloading {} -> {}", url, cached.display());
-    let status = std::process::Command::new(&curl)
-        .arg("--fail")
-        .arg("--location")
-        .arg("--progress-bar")
-        .arg("--output")
-        .arg(&tmp)
+    println!("[fetch-guest] Downloading {url}");
+    let watchdog = std::env::var_os("AGENTOS_MEDIA_STALL_SECONDS");
+    let command = || media_command(&curl, limit, pinned, watchdog.as_deref());
+    if pinned && watchdog.is_some() {
+        let enabled = std::env::var("AGENTOS_FREEBSD_CACHE_MIRROR").as_deref() == Ok("1");
+        return resume_media(command, url, tmp, limit, freebsd_mirror(url, step, enabled));
+    }
+    let mut command = command()?;
+    let status = command
+        .args(["--retry", "2", "--output"])
+        .arg(tmp)
         .arg(url)
         .status()
         .with_context(|| format!("failed to run {}", curl.display()))?;
-    anyhow::ensure!(status.success(), "ISO download failed: {}", url);
-    anyhow::ensure!(
-        fs::metadata(&tmp).map(|m| m.len()).unwrap_or(0) > 0,
-        "downloaded ISO is empty: {}",
-        url
-    );
-    fs::rename(&tmp, &cached)
-        .with_context(|| format!("failed to move {} to {}", tmp.display(), cached.display()))?;
-    Ok(cached)
+    anyhow::ensure!(status.success(), "ISO download failed: {url}");
+    Ok(())
+}
+
+// A server can cap a range even though curl received every advertised
+// byte. The end is inclusive. Never use the remote offset to seek.
+fn range_complete(header: &str, offset: u64, written: u64, limit: Option<u64>) -> Option<bool> {
+    let decimal = |s: &str| {
+        if !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()) {
+            s.parse::<u64>().ok()
+        } else {
+            None
+        }
+    };
+    let (unit, value) = header.split_once(' ')?;
+    let (span, total) = value.split_once('/')?;
+    let (start, end) = span.split_once('-')?;
+    if !unit.eq_ignore_ascii_case("bytes")
+        || decimal(start)? != offset
+        || written <= offset
+        || decimal(end)?.checked_add(1)? != written
+        || limit.is_some_and(|cap| written > cap)
+    {
+        return None;
+    }
+    // An unknown length conveys no reason to retry. The caller still
+    // requires the pinned digest before publishing any candidate.
+    if total == "*" {
+        return Some(true);
+    }
+    let total = decimal(total)?;
+    if total < written || limit.is_some_and(|cap| total > cap) {
+        return None;
+    }
+    Some(total == written)
+}
+
+// curl's built-in retries discard the bytes from an interrupted attempt.
+// Reuse only this acquisition's private file. cached_media verifies the
+// complete digest before publishing, including after a changed response.
+fn resume_media<'a>(
+    command: impl Fn() -> anyhow::Result<std::process::Command>,
+    mut url: &'a str,
+    tmp: &Path,
+    limit: Option<u64>,
+    mirror: Option<&'a str>,
+) -> anyhow::Result<()> {
+    for attempt in 1..=3 {
+        let mut curl = command()?;
+        curl.args([
+            "--continue-at",
+            "-",
+            "--write-out",
+            "%{http_code}\n%header{content-range}",
+            "--output",
+        ])
+        .arg(tmp)
+        .arg("--url")
+        .arg(url)
+        .stderr(Stdio::inherit());
+        let offset = fs::metadata(tmp)?.len();
+        println!("[fetch-guest] attempt {attempt}/3 from byte {offset}");
+        let result = curl.output().context("failed to launch curl")?;
+        let (http, range) = std::str::from_utf8(&result.stdout)?
+            .split_once('\n')
+            .context("ISO download failed: missing curl transfer status")?;
+        let code = result.status.code();
+        if result.status.success() && http == "206" {
+            let written = fs::metadata(tmp)?.len();
+            match range_complete(range, offset, written, limit) {
+                Some(true) => return Ok(()),
+                Some(false) => {
+                    println!("[fetch-guest] partial response ended at byte {written} (exclusive)");
+                    continue;
+                }
+                None => anyhow::bail!("ISO download failed: inconsistent Content-Range"),
+            }
+        }
+        if result.status.success() && offset == 0 {
+            return Ok(());
+        }
+        if attempt == 3 {
+            break;
+        }
+        // Spend only the remaining attempts on one mirror. Never switch
+        // on an HTTP error, a certificate failure or a partial transfer.
+        if let Some(next) = mirror.filter(|_| origin_unreachable(attempt, offset, http, code)) {
+            anyhow::ensure!(fs::metadata(tmp)?.len() == 0, "unexpected partial ISO");
+            println!("[fetch-guest] origin unreachable, using pinned cache mirror {next}");
+            url = next;
+        } else if offset > 0 && (code == Some(33) || matches!(http, "200" | "416")) {
+            // No usable range response. Spend the next attempt on a full GET.
+            OpenOptions::new().write(true).truncate(true).open(tmp)?;
+        } else if !matches!(code, Some(18 | 28 | 52 | 55 | 56 | 92))
+            && !matches!(http, "408" | "429" | "500" | "502" | "503" | "504")
+        {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_secs(attempt));
+    }
+    anyhow::bail!("ISO download failed: {url}")
+}
+
+fn origin_unreachable(attempt: u64, offset: u64, http: &str, code: Option<i32>) -> bool {
+    attempt == 1 && offset == 0 && http == "000" && matches!(code, Some(7 | 28))
 }
 
 fn download_tar_member(url: &str, member: &str, dest: &Path) -> anyhow::Result<()> {
@@ -195,22 +403,16 @@ fn execute_acquire_step(step: &RecipeStep, output_dir: &Path) -> anyhow::Result<
             let dest = recipe_path(output_dir, output)?;
             let override_path =
                 source_override(&dest, step.args.get("override_env").map(String::as_str))?;
-            if let Some(source) = override_path {
-                stage_existing_iso(output_dir, &source, output)?;
+            let source = if let Some(source) = override_path {
+                source
+            } else if fs::symlink_metadata(&dest).is_ok_and(|m| m.is_file() && m.len() > 0) {
+                return verify_media(&dest, step);
             } else {
-                stage_local_iso(
-                    output_dir,
-                    recipe_arg(step, "cache_name")?,
-                    output,
-                    recipe_arg(step, "url")?,
-                )?;
-            }
-            if let Some(expected) = step.args.get("sha512") {
-                verify_sha512(&dest, expected)?;
-            }
-            if let Some(expected) = step.args.get("sha256") {
-                verify_sha256(&dest, expected)?;
-            }
+                let url = recipe_arg(step, "url")?;
+                cached_media(&iso_dir(), step, |tmp| fetch_media(url, tmp, step))?
+            };
+            let copy = std::env::var(COPY_ISOS_ENV).as_deref() == Ok("1");
+            stage_media(&source, &dest, step, copy)?;
         }
         "download-tar-member" => download_tar_member(
             recipe_arg(step, "url")?,
@@ -242,6 +444,8 @@ fn execute_acquire_step(step: &RecipeStep, output_dir: &Path) -> anyhow::Result<
             &recipe_path(output_dir, recipe_arg(step, "source")?)?,
             recipe_arg(step, "member")?,
             &recipe_path(output_dir, recipe_arg(step, "output")?)?,
+            recipe_arg(step, "sha256")?,
+            recipe_arg(step, "max_bytes")?.parse()?,
         )?,
         "build-initramfs-file" => build_initramfs_file(
             &recipe_path(output_dir, recipe_arg(step, "output")?)?,
@@ -393,7 +597,7 @@ fn extract_gpt_partition(
     let source_stamp = PathBuf::from(format!("{}.source", dest.display()));
     if dest.is_file()
         && fs::metadata(dest).map(|meta| meta.len()).unwrap_or(0) == length
-        && fs::read_to_string(&source_stamp).unwrap_or_default() == source_id
+        && stamp_matches(&source_stamp, &source_id)?
     {
         return Ok(());
     }
@@ -478,7 +682,7 @@ fn install_gpt_ext4_file(
     let stamp = PathBuf::from(format!("{}.source", dest.display()));
     if dest.is_file()
         && fs::metadata(dest)?.len() == fs::metadata(source)?.len()
-        && fs::read_to_string(&stamp).unwrap_or_default() == identity
+        && stamp_matches(&stamp, &identity)?
     {
         return Ok(());
     }
@@ -571,7 +775,7 @@ fn extract_ext4_file(source: &Path, dest: &Path, filesystem_path: &str) -> anyho
     let source_stamp = PathBuf::from(format!("{}.source", dest.display()));
     if dest.is_file()
         && fs::metadata(dest).map(|meta| meta.len()).unwrap_or(0) > 0
-        && fs::read_to_string(&source_stamp).unwrap_or_default() == source_id
+        && stamp_matches(&source_stamp, &source_id)?
     {
         println!(
             "[fetch-guest] ext4 file already extracted: {}",
@@ -635,7 +839,7 @@ fn convert_qcow2_to_raw(source: &Path, dest: &Path) -> anyhow::Result<()> {
     let source_stamp = PathBuf::from(format!("{}.source", dest.display()));
     if dest.is_file()
         && fs::metadata(dest).map(|meta| meta.len()).unwrap_or(0) > 0
-        && fs::read_to_string(&source_stamp).unwrap_or_default() == source_id
+        && stamp_matches(&source_stamp, &source_id)?
     {
         println!(
             "[fetch-guest] raw image already converted: {}",
@@ -925,7 +1129,7 @@ fn filter_initramfs_modules(source: &Path, dest: &Path, modules: &str) -> anyhow
             .map(|metadata| metadata.len())
             .unwrap_or(0)
             > 0
-        && fs::read_to_string(&source_stamp).unwrap_or_default() == recipe_identity
+        && stamp_matches(&source_stamp, &recipe_identity)?
     {
         println!(
             "[fetch-guest] Filtered initramfs already staged: {}",
@@ -1537,13 +1741,22 @@ fn archive_entries(archive: &Path) -> anyhow::Result<Vec<String>> {
     Ok(stdout.lines().map(|line| line.to_string()).collect())
 }
 
-fn extract_arm64_elf_image(iso: &Path, member: &str, kernel_dest: &Path) -> anyhow::Result<()> {
+fn extract_arm64_elf_image(
+    iso: &Path,
+    member: &str,
+    kernel_dest: &Path,
+    pin: &str,
+    max_bytes: u64,
+) -> anyhow::Result<()> {
     let source_id = source_file_identity(iso)?;
     let source_stamp = PathBuf::from(format!("{}.source", kernel_dest.display()));
-    if kernel_dest.exists()
-        && fs::metadata(kernel_dest).map(|m| m.len()).unwrap_or(0) > 0
-        && fs::read_to_string(&source_stamp).unwrap_or_default() == source_id
-    {
+    if kernel_dest.try_exists()? && stamp_matches(&source_stamp, &source_id)? {
+        let meta = fs::symlink_metadata(kernel_dest)?;
+        anyhow::ensure!(
+            meta.is_file() && (1..=max_bytes).contains(&meta.len()),
+            "invalid cached ELF image type or size"
+        );
+        verify_sha256(kernel_dest, pin)?;
         println!(
             "[fetch-guest] arm64 ELF image already extracted: {}",
             kernel_dest.display()
@@ -1577,6 +1790,13 @@ fn extract_arm64_elf_image(iso: &Path, member: &str, kernel_dest: &Path) -> anyh
     anyhow::ensure!(status.success(), "{} failed", objcopy.display());
 
     let image_size = arm64_elf_image_size(&elf)?;
+    anyhow::ensure!(
+        fs::metadata(&payload)?
+            .len()
+            .checked_add(0x800)
+            .is_some_and(|n| n <= max_bytes),
+        "ELF image exceeds kernel limit"
+    );
     let payload =
         fs::read(&payload).with_context(|| format!("failed to read {}", payload.display()))?;
     let mut image = vec![0u8; 0x800];
@@ -1587,8 +1807,17 @@ fn extract_arm64_elf_image(iso: &Path, member: &str, kernel_dest: &Path) -> anyh
     wr64(&mut image, 0x18, 0x8); /* arm64 Image flags: little-endian, 4 KiB pages */
     image[0x38..0x3c].copy_from_slice(b"ARMd");
     image.extend_from_slice(&payload);
-    write_output(kernel_dest, &image)?;
-    write_output(&source_stamp, source_id.as_bytes())?;
+    // Check the written bytes before publishing either name. An interrupted
+    // publication still has to pass the full hash check on the next hit.
+    let parent = kernel_dest.parent().context("missing kernel directory")?;
+    fs::create_dir_all(parent)?;
+    let mut kernel = tempfile::NamedTempFile::new_in(parent)?;
+    kernel.write_all(&image)?;
+    verify_sha256(kernel.path(), pin)?;
+    let mut stamp = tempfile::NamedTempFile::new_in(parent)?;
+    stamp.write_all(source_id.as_bytes())?;
+    kernel.persist(kernel_dest)?;
+    stamp.persist(source_stamp)?;
     println!(
         "[fetch-guest] Built arm64 Image wrapper from ELF -> {}",
         kernel_dest.display()
@@ -1596,47 +1825,62 @@ fn extract_arm64_elf_image(iso: &Path, member: &str, kernel_dest: &Path) -> anyh
     Ok(())
 }
 
-fn stage_local_iso(
-    output_dir: &Path,
-    source_name: &str,
-    dest_name: &str,
-    source_url: &str,
-) -> anyhow::Result<PathBuf> {
-    let dest = output_dir.join(dest_name);
-    if staged_regular_iso_ready(&dest)? {
-        println!("[fetch-guest] ISO already staged: {}", dest.display());
-        return Ok(dest);
-    }
-
-    let src = ensure_cached_iso(source_name, source_url)?;
-    if staged_symlink_ready(&dest, &src)? {
-        println!("[fetch-guest] ISO already staged: {}", dest.display());
-        return Ok(dest);
-    }
-
-    fs::create_dir_all(output_dir)
-        .with_context(|| format!("failed to create {}", output_dir.display()))?;
-
-    if std::env::var(COPY_ISOS_ENV).ok().as_deref() == Some("1") {
-        println!(
-            "[fetch-guest] Copying {} -> {}",
-            src.display(),
-            dest.display()
+fn check_media_size(path: &Path, step: &RecipeStep) -> anyhow::Result<()> {
+    let meta = fs::metadata(path)?;
+    anyhow::ensure!(
+        meta.is_file() && meta.len() > 0,
+        "invalid guest medium: {}",
+        path.display()
+    );
+    if let Some(limit) = media_limit(step)? {
+        anyhow::ensure!(
+            meta.len() <= limit,
+            "guest medium exceeds max_bytes: {}",
+            path.display()
         );
-        fs::copy(&src, &dest)
-            .with_context(|| format!("failed to copy {} to {}", src.display(), dest.display()))?;
+    }
+    Ok(())
+}
+
+fn verify_media(path: &Path, step: &RecipeStep) -> anyhow::Result<()> {
+    check_media_size(path, step)?;
+    if let Some(expected) = step.args.get("sha512") {
+        verify_sha512(path, expected)?;
+    }
+    if let Some(expected) = step.args.get("sha256") {
+        verify_sha256(path, expected)?;
+    }
+    Ok(())
+}
+
+// Validate the exact copy or symlink candidate before replacing a working
+// stage. Symlinks still rely on the host keeping the source immutable.
+fn stage_media(source: &Path, dest: &Path, step: &RecipeStep, copy: bool) -> anyhow::Result<()> {
+    let source = source
+        .canonicalize()
+        .with_context(|| format!("failed to resolve {}", source.display()))?;
+    if !(copy && dest.is_symlink()) && dest.canonicalize().is_ok_and(|p| p == source) {
+        return verify_media(dest, step);
+    }
+    check_media_size(&source, step)?;
+    let parent = dest.parent().context("missing media directory")?;
+    fs::create_dir_all(parent)?;
+    let staging = tempfile::tempdir_in(parent)?;
+    let candidate = staging.path().join("media");
+    if copy {
+        fs::copy(&source, &candidate)?;
     } else {
-        println!(
-            "[fetch-guest] Staging ISO symlink {} -> {}",
-            dest.display(),
-            src.display()
-        );
-        symlink_file(&src, &dest).with_context(|| {
-            format!("failed to symlink {} to {}", dest.display(), src.display())
-        })?;
+        symlink_file(&source, &candidate)?;
     }
-
-    Ok(dest)
+    verify_media(&candidate, step)?;
+    fs::rename(&candidate, dest)
+        .with_context(|| format!("failed to publish {}", dest.display()))?;
+    println!(
+        "[fetch-guest] Staged {} -> {}",
+        source.display(),
+        dest.display()
+    );
+    Ok(())
 }
 
 fn source_override(staged: &Path, variables: Option<&str>) -> anyhow::Result<Option<PathBuf>> {
@@ -1661,17 +1905,11 @@ fn source_override(staged: &Path, variables: Option<&str>) -> anyhow::Result<Opt
         }
 
         let path = PathBuf::from(value);
-        if path == staged {
+        // A caller may point the launcher at its own not-yet-built output.
+        // Once staged, an explicit matching link must not trigger a refetch.
+        if path == staged && !path.try_exists()? {
             continue;
         }
-        if path.exists() && staged.exists() {
-            let src_canon = path.canonicalize().ok();
-            let staged_canon = staged.canonicalize().ok();
-            if src_canon.is_some() && src_canon == staged_canon {
-                continue;
-            }
-        }
-
         anyhow::ensure!(
             path.exists(),
             "{} points to missing guest image {}",
@@ -1689,46 +1927,41 @@ fn source_override(staged: &Path, variables: Option<&str>) -> anyhow::Result<Opt
     Ok(None)
 }
 
-fn stage_existing_iso(output_dir: &Path, src: &Path, dest_name: &str) -> anyhow::Result<PathBuf> {
-    let dest = output_dir.join(dest_name);
-    let src = src
-        .canonicalize()
-        .with_context(|| format!("failed to resolve {}", src.display()))?;
-
-    if fs::symlink_metadata(&dest).is_ok() {
-        if let Ok(existing) = dest.canonicalize() {
-            if existing == src && fs::metadata(&dest).map(|m| m.len()).unwrap_or(0) > 0 {
-                println!("[fetch-guest] ISO already staged: {}", dest.display());
-                return Ok(dest);
-            }
-        }
-        fs::remove_file(&dest)
-            .with_context(|| format!("failed to remove stale ISO stage {}", dest.display()))?;
-    }
-
-    fs::create_dir_all(output_dir)
-        .with_context(|| format!("failed to create {}", output_dir.display()))?;
-
-    if std::env::var(COPY_ISOS_ENV).ok().as_deref() == Some("1") {
-        println!(
-            "[fetch-guest] Copying {} -> {}",
-            src.display(),
-            dest.display()
+// Stamps are cache hints. A stale regular file is a miss, but a pipe can
+// stall the entire staging deadline and a link can point outside the cache.
+fn stamp_matches(path: &Path, expected: &str) -> anyhow::Result<bool> {
+    let meta = match fs::symlink_metadata(path) {
+        Ok(meta) => meta,
+        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(false),
+        Err(e) => return Err(e.into()),
+    };
+    let regular = |meta: &fs::Metadata| {
+        anyhow::ensure!(
+            meta.is_file(),
+            "invalid guest source stamp: {}",
+            path.display()
         );
-        fs::copy(&src, &dest)
-            .with_context(|| format!("failed to copy {} to {}", src.display(), dest.display()))?;
-    } else {
-        println!(
-            "[fetch-guest] Staging ISO symlink {} -> {}",
-            dest.display(),
-            src.display()
-        );
-        symlink_file(&src, &dest).with_context(|| {
-            format!("failed to symlink {} to {}", dest.display(), src.display())
-        })?;
+        Ok(meta.len() == expected.len() as u64)
+    };
+    if !regular(&meta)? {
+        return Ok(false);
     }
-
-    Ok(dest)
+    let mut options = OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(libc::O_NONBLOCK | libc::O_NOFOLLOW);
+    }
+    let file = options.open(path)?;
+    if !regular(&file.metadata()?)? {
+        return Ok(false);
+    }
+    // Read at most one extra byte even if another writer extends the file.
+    let mut bytes = Vec::new();
+    file.take(expected.len() as u64 + 1)
+        .read_to_end(&mut bytes)?;
+    Ok(bytes == expected.as_bytes())
 }
 
 fn source_file_identity(path: &Path) -> anyhow::Result<String> {
@@ -1748,45 +1981,6 @@ fn source_file_identity(path: &Path) -> anyhow::Result<String> {
     ))
 }
 
-fn staged_regular_iso_ready(dest: &Path) -> anyhow::Result<bool> {
-    match fs::symlink_metadata(dest) {
-        Ok(meta) if !meta.file_type().is_symlink() => {
-            if meta.len() > 0 {
-                return Ok(true);
-            }
-            fs::remove_file(dest)
-                .with_context(|| format!("failed to remove stale ISO stage {}", dest.display()))?;
-            Ok(false)
-        }
-        Ok(_) => Ok(false),
-        Err(err) if err.kind() == ErrorKind::NotFound => Ok(false),
-        Err(err) => {
-            Err(err).with_context(|| format!("failed to inspect staged ISO {}", dest.display()))
-        }
-    }
-}
-
-fn staged_symlink_ready(dest: &Path, src: &Path) -> anyhow::Result<bool> {
-    match fs::symlink_metadata(dest) {
-        Ok(meta) if meta.file_type().is_symlink() => {
-            let target = fs::read_link(dest)
-                .with_context(|| format!("failed to read staged ISO link {}", dest.display()))?;
-            if target == src && fs::metadata(dest).map(|m| m.len()).unwrap_or(0) > 0 {
-                return Ok(true);
-            }
-            fs::remove_file(dest).with_context(|| {
-                format!("failed to remove stale ISO symlink {}", dest.display())
-            })?;
-            Ok(false)
-        }
-        Ok(_) => Ok(false),
-        Err(err) if err.kind() == ErrorKind::NotFound => Ok(false),
-        Err(err) => {
-            Err(err).with_context(|| format!("failed to inspect staged ISO {}", dest.display()))
-        }
-    }
-}
-
 #[cfg(unix)]
 fn symlink_file(src: &Path, dest: &Path) -> std::io::Result<()> {
     std::os::unix::fs::symlink(src, dest)
@@ -1800,6 +1994,326 @@ fn symlink_file(src: &Path, dest: &Path) -> std::io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn mirror_requires_exact_freebsd_pin_and_no_response() -> anyhow::Result<()> {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../guest-profiles");
+        let (_, steps) = cmd_guest_profile::acquire_recipe(&root, Path::new("freebsd.toml"))?;
+        let step = &steps[0];
+        let url = recipe_arg(step, "url")?;
+        assert!(freebsd_mirror(url, step, true)
+            .unwrap()
+            .ends_with(recipe_arg(step, "cache_name")?));
+        assert!(freebsd_mirror(url, step, false).is_none());
+        assert!(freebsd_mirror("https://example.org/", step, true).is_none());
+        for arg in ["sha256", "max_bytes"] {
+            let mut changed = step.clone();
+            changed.args.remove(arg);
+            assert!(freebsd_mirror(url, &changed, true).is_none());
+            changed.args.insert(arg.into(), "1".into());
+            assert!(freebsd_mirror(url, &changed, true).is_none());
+        }
+        for code in [7, 28] {
+            assert!(origin_unreachable(1, 0, "000", Some(code)));
+            assert!(!origin_unreachable(2, 0, "000", Some(code)));
+            assert!(!origin_unreachable(1, 1, "000", Some(code)));
+            for http in ["200", "206", "403", "404", "429", "503"] {
+                assert!(!origin_unreachable(1, 0, http, Some(code)));
+            }
+        }
+        for code in [None, Some(0), Some(18), Some(22), Some(35), Some(60)] {
+            assert!(!origin_unreachable(1, 0, "000", code));
+        }
+        Ok(())
+    }
+
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn mirror_retry_uses_private_file_and_rechecks_digest() -> anyhow::Result<()> {
+        use openssl::ssl::{SslAcceptor, SslFiletype, SslMethod};
+        use std::os::unix::net::UnixListener;
+        use std::time::Duration;
+        let dir = tempfile::tempdir()?;
+        let root = dir.path();
+        let cert = root.join("cert.pem");
+        let key = root.join("key.pem");
+        let status = std::process::Command::new("openssl")
+            .args([
+                "req",
+                "-x509",
+                "-newkey",
+                "ed25519",
+                "-nodes",
+                "-days",
+                "1",
+                "-subj",
+                "/CN=localhost",
+                "-addext",
+                "subjectAltName=DNS:localhost",
+                "-keyout",
+            ])
+            .arg(&key)
+            .arg("-out")
+            .arg(&cert)
+            .status()?;
+        assert!(status.success());
+        let mut tls = SslAcceptor::mozilla_intermediate(SslMethod::tls())?;
+        tls.set_private_key_file(key, SslFiletype::PEM)?;
+        tls.set_certificate_file(&cert, SslFiletype::PEM)?;
+        let tls = tls.build();
+        let socket = root.join("mirror");
+        let listener = UnixListener::bind(&socket)?;
+        listener.set_nonblocking(true)?;
+        let server = std::thread::spawn(move || -> anyhow::Result<()> {
+            for payload in ["tampered", "expected"] {
+                let (stream, _) = (0..500)
+                    .find_map(|_| match listener.accept() {
+                        Err(e) if e.kind() == ErrorKind::WouldBlock => {
+                            std::thread::sleep(Duration::from_millis(10));
+                            None
+                        }
+                        result => Some(result),
+                    })
+                    .context("no mirror connection")??;
+                stream.set_read_timeout(Some(Duration::from_secs(3)))?;
+                stream.set_write_timeout(Some(Duration::from_secs(3)))?;
+                let mut tls = tls.accept(stream)?;
+                let mut request = Vec::new();
+                while !request.ends_with(b"\r\n\r\n") {
+                    let mut byte = [0];
+                    tls.read_exact(&mut byte)?;
+                    request.push(byte[0]);
+                    anyhow::ensure!(request.len() <= 4096);
+                }
+                anyhow::ensure!(request.starts_with(b"GET /mirror HTTP/1.1\r\n"));
+                write!(
+                    tls,
+                    "HTTP/1.1 200 OK\r\nContent-Length: 8\r\nConnection: close\r\n\r\n{payload}"
+                )?;
+            }
+            Ok(())
+        });
+        let cache = root.join("cache");
+        let mut step = media_step();
+        step.args.remove("sha512");
+        step.args.insert("max_bytes".into(), "8".into());
+        for valid in [false, true] {
+            let attempts = std::cell::Cell::new(0);
+            let command = || {
+                let n = attempts.get();
+                attempts.set(n + 1);
+                let mut cmd = media_command(Path::new("curl"), Some(8), true, Some("3".as_ref()))?;
+                // The eight-byte file limit also applies to redirected stderr.
+                cmd.args([
+                    "--stderr",
+                    "/dev/null",
+                    "--http1.1",
+                    "--noproxy",
+                    "*",
+                    "--max-time",
+                    "4",
+                    "--cacert",
+                ])
+                .arg(&cert)
+                .arg("--unix-socket")
+                .arg(if n == 0 {
+                    root.join("absent")
+                } else {
+                    socket.clone()
+                });
+                Ok(cmd)
+            };
+            let result = cached_media(&cache, &step, |tmp| {
+                resume_media(
+                    command,
+                    "https://localhost/origin",
+                    tmp,
+                    Some(8),
+                    Some("https://localhost/mirror"),
+                )
+            });
+            assert_eq!(attempts.get(), 2, "{result:?}");
+            if valid {
+                assert_eq!(fs::read(result?)?, b"expected");
+            } else {
+                assert!(result.unwrap_err().to_string().contains("SHA-256 mismatch"));
+                assert_eq!(fs::read_dir(&cache)?.count(), 0);
+            }
+        }
+        server.join().unwrap()?;
+        Ok(())
+    }
+
+    #[test]
+    fn range_completion_requires_progress_and_matching_offsets() {
+        let check = |header| range_complete(header, 4, 11, Some(20));
+        assert_eq!(check("bytes 4-10/20"), Some(false));
+        assert_eq!(check("BYTES 4-10/11"), Some(true));
+        assert_eq!(check("bytes 4-10/*"), Some(true));
+        for bad in [
+            "",
+            "bits 4-10/11",
+            "bytes 3-10/11",
+            "bytes 4-11/20",
+            "bytes 4-10/10",
+            "bytes 4-10/21",
+            "bytes +4-10/20",
+            "bytes 4-10/11 extra",
+            "bytes 4-18446744073709551615/*",
+            "bytes 4-10/18446744073709551616",
+        ] {
+            assert_eq!(check(bad), None, "{bad}");
+        }
+        assert_eq!(range_complete("bytes 4-3/11", 4, 4, None), None);
+        assert_eq!(range_complete("bytes 4-10/*", 4, 11, Some(10)), None);
+        assert_eq!(range_complete("bytes 0-9/20", 0, 10, None), Some(false));
+    }
+
+    #[test]
+    fn guest_stamp_is_bounded_and_exact() -> anyhow::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let stamp = dir.path().join("image.source");
+        assert!(!stamp_matches(&stamp, "id")?);
+        fs::write(&stamp, b"id")?;
+        assert!(stamp_matches(&stamp, "id")?);
+        assert!(!stamp_matches(&stamp, "ID")?);
+        fs::write(&stamp, [0xff, 0xfe])?;
+        assert!(!stamp_matches(&stamp, "id")?);
+        fs::File::create(&stamp)?.set_len(1 << 30)?;
+        assert!(!stamp_matches(&stamp, "id")?);
+        assert!(stamp_matches(dir.path(), "id").is_err());
+        #[cfg(unix)]
+        {
+            let link = dir.path().join("link");
+            fs::write(&stamp, b"id")?;
+            std::os::unix::fs::symlink(&stamp, &link)?;
+            assert!(stamp_matches(&link, "id").is_err());
+            fs::remove_file(&stamp)?;
+            assert!(stamp_matches(&link, "id").is_err());
+        }
+        Ok(())
+    }
+
+    fn media_step() -> RecipeStep {
+        RecipeStep {
+            action: "stage-url".into(),
+            args: [
+                ("cache_name".into(), "guest.iso".into()),
+                (
+                    "sha256".into(),
+                    format!("{:x}", Sha256::digest(b"expected")),
+                ),
+                (
+                    "sha512".into(),
+                    format!("{:x}", Sha512::digest(b"expected")),
+                ),
+            ]
+            .into_iter()
+            .collect(),
+        }
+    }
+
+    #[test]
+    fn media_transfer_failure_does_not_poison_cache() -> anyhow::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let step = media_step();
+        let fetch = |bytes: &[u8], interrupt: bool| {
+            cached_media(dir.path(), &step, |path| {
+                fs::write(path, bytes)?;
+                anyhow::ensure!(!interrupt, "interrupted");
+                Ok(())
+            })
+        };
+        for (bytes, interrupt) in [
+            (b"".as_slice(), false),
+            (b"wrong", false),
+            (b"expected", true),
+        ] {
+            assert!(fetch(bytes, interrupt).is_err());
+            assert_eq!(fs::read_dir(dir.path())?.count(), 0);
+        }
+        assert_eq!(fs::read(fetch(b"expected", false)?)?, b"expected");
+        for name in ["../guest.iso", "/guest.iso", "nested/guest.iso"] {
+            let mut bad = step.clone();
+            bad.args.insert("cache_name".into(), name.into());
+            assert!(cached_media(dir.path(), &bad, |_| panic!("unsafe download")).is_err());
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn concurrent_media_transfers_preserve_first_publication() -> anyhow::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let mut other = media_step();
+        other
+            .args
+            .insert("sha256".into(), format!("{:x}", Sha256::digest(b"winner")));
+        other
+            .args
+            .insert("sha512".into(), format!("{:x}", Sha512::digest(b"winner")));
+        let step = media_step();
+        // Force a second publisher into the first one's transfer interval.
+        let cache = cached_media(dir.path(), &step, |first| {
+            fs::write(first, b"expected")?;
+            cached_media(dir.path(), &other, |second| {
+                assert_ne!(first, second);
+                fs::write(second, b"winner")?;
+                Ok(())
+            })?;
+            Ok(())
+        })?;
+        assert_eq!(fs::read(&cache)?, b"winner");
+        assert_eq!(fs::read_dir(dir.path())?.count(), 1);
+        let stage = dir.path().join("stage");
+        assert!(stage_media(&cache, &stage, &step, true).is_err());
+        assert!(!stage.try_exists()?);
+        Ok(())
+    }
+
+    #[test]
+    fn media_limit_applies_before_copy_and_even_with_valid_digests() -> anyhow::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let dest = dir.path().join("stage");
+        let input = dir.path().join("source");
+        fs::write(&input, b"expected")?;
+        fs::write(&dest, b"previous")?;
+        let mut step = media_step();
+        step.args.insert("max_bytes".into(), "7".into());
+        for copy in [true, false] {
+            let error = stage_media(&input, &dest, &step, copy).unwrap_err();
+            assert!(error.to_string().contains("exceeds max_bytes"));
+            assert_eq!(fs::read(&dest)?, b"previous");
+            assert_eq!(fs::read_dir(dir.path())?.count(), 2);
+        }
+        assert!(verify_media(&input, &step).is_err());
+        step.args.insert("max_bytes".into(), "8".into());
+        stage_media(&input, &dest, &step, true)?;
+        assert_eq!(fs::read(&dest)?, b"expected");
+        Ok(())
+    }
+
+    #[test]
+    fn failed_media_stage_preserves_previous_file() -> anyhow::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let dest = dir.path().join("stage");
+        let input = dir.path().join("source");
+        fs::write(&input, b"expected")?;
+        for copy in [true, false] {
+            fs::write(&dest, b"previous")?;
+            for algorithm in ["sha256", "sha512"] {
+                let mut invalid = media_step();
+                invalid.args.insert(algorithm.into(), "bad".into());
+                assert!(stage_media(&input, &dest, &invalid, copy).is_err());
+                assert_eq!(fs::read(&dest)?, b"previous");
+                assert_eq!(fs::read_dir(dir.path())?.count(), 2);
+            }
+            stage_media(&input, &dest, &media_step(), copy)?;
+            assert_eq!(fs::read(&dest)?, b"expected");
+            assert_eq!(dest.is_symlink(), cfg!(unix) && !copy);
+            fs::remove_file(&dest)?;
+        }
+        Ok(())
+    }
 
     #[test]
     fn native_helper_recipe_builds_reproducible_static_elf_for_both_architectures() {
@@ -2267,7 +2781,7 @@ fn normalize_arm64_linux_image(source: &Path, kernel_dest: &Path) -> anyhow::Res
             .map(|meta| meta.len())
             .unwrap_or(0)
             > 0
-        && fs::read_to_string(&source_stamp).unwrap_or_default() == source_id
+        && stamp_matches(&source_stamp, &source_id)?
     {
         println!(
             "[fetch-guest] arm64 Linux Image already normalized: {}",

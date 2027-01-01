@@ -1,0 +1,13 @@
+#492. Private 2 x 2 diagnostic, no dropped launches. Parent and serial
+both active at 4%, flags zero, 2/50 or 1/25 ms, 56 or 8 extra refills.
+Collector fixed at 2/50 ms with 56. Same priorities, rights, workload,
+recovery, ordered trace, pressure, guest counter and 1 s deadline.
+short8 stock shortpair dual8
+dual8 shortpair stock short8
+stock short8 dual8 shortpair
+Then short8 sustained RX and stock paired restoration.
+Require unchanged protocol, distinct captures, exact bindings and
+all three short8 boots meeting each direct, batch, combined median
+rate loss <5% and p99 increase <10% before broader qualification.
+Report direct IPC intervals >=25 ms and >=50 ms in each arm.
+No direct claim about kernel retry counts without a separate probe.

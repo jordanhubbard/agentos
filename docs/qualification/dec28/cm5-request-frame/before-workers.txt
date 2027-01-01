@@ -1,0 +1,29 @@
+=== request-tail-0.log
+worker 0 lost request stream after map 2
+=== request-tail-1.log
+=== request-tail-2.log
+worker 2 lost request stream after map 2
+=== request-tail-3.log
+=== request-tail-4.log
+=== request-tail-5.log
+=== request-tail-root.log
+{"port":59983}
+joined 0 after map 0
+joined 2 after map 0
+joined 5 after map 0
+joined 3 after map 0
+joined 4 after map 0
+joined 1 after map 0
+verified split tile slot 0
+verified split tile slot 1
+verified split tile slot 2
+verified split tile slot 3
+verified split tile slot 4
+verified split tile slot 5
+overlong slot 0 answered=1
+overlong slot 1 answered=1
+overlong slot 2 answered=1
+overlong slot 3 answered=1
+overlong slot 4 answered=0
+overlong slot 5 answered=0
+pool stopped at !replies

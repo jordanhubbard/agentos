@@ -1,0 +1,10 @@
+#516. Lose the coordinator after 36 saved tiles. Fence and transfer.
+Kill its replacement after three authenticated workers join, before maps.
+Preserve every checkpoint byte, binding, policy floor and start record.
+Require a fresh independent fence, exact consumed and absent worker starts
+and the same checkpoint to replace a partial resume. Reject full or false
+start sets, changed history, changed checkpoint and stale release. Boot an
+old unspent worker after replacement and require no start and no job bytes.
+Restore 36 tiles, complete the missing 12 with all workers, verify both maps,
+no retries, six acknowledgments, 18 retained starts and no final holds.
+Regress two fully started recoveries, CLI fixtures and host checks.

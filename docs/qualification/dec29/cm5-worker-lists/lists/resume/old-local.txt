@@ -1,0 +1,6 @@
+CM5_BOOT 1af5e90b-2b77-4f61-b530-503373297fdc
+CM5_ARCH aarch64
+CM5_STATE restored local 16 received 18
+worker rejected unconfirmed quorum start
+CM5_EXIT 2
+[    2.089080] reboot: Power down

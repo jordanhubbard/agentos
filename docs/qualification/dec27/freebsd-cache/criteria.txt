@@ -1,0 +1,1 @@
+#528 Preserve the FreeBSD URL, digest, all 18 probes, deadlines and mandatory failure. Cache only the named DVD after verified staging on main. Exercise nine independent Buildroot probes with a corrupt cache and all 18 with a valid cache. Compare original Make plans byte for byte, retain live QEMU logs and check hosted CI.

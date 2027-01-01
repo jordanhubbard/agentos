@@ -1,0 +1,9 @@
+#782. Use the same default Arm source and seven-net20 receiver, host affinity,
+storage/network/storage withdrawal order and planned parallel scan as PR 783.
+Only change the opt-in busy retry schedule. The first busy response waits
+69 ms. Poll each later generation for 200 ms, then take a fresh cut.
+Require valid storage and network fencing, integrity, changed and shortened
+waits, completed drain observation, full online and offline replay agreement,
+three callbacks and stop bounds <5 s and transfers through reply <60 s.
+Reject stale generations, wrong wait budget or policy, and early reattempts.
+Keep all misses. No promotion, default change or physical performance claim.

@@ -1,0 +1,60 @@
+{
+  "cleanup": {
+    "children_remaining": 0,
+    "owner_lost": false,
+    "reaped": [],
+    "scratch_removed": true,
+    "worker_status": "exit status: 0"
+  },
+  "elapsed_ms": 159873,
+  "error": null,
+  "evidence": {
+    "audit": "staged-1-8",
+    "children_reaped": [
+      4072491,
+      4119193,
+      4131286
+    ],
+    "instance": "18f54af2867c4086",
+    "kill_to_reap_ms": 61,
+    "kill_to_verified_release_ms": 72504,
+    "phase": "restore",
+    "records": null,
+    "recovery": {
+      "cold": {
+        "cut_disk": "d3d256f489c20873cb4ad9d38a179e98333df4259aaaf9c357ba3adbea3d183c",
+        "durable_disk": "6674703994b3a82a2b75da6dacdab609cbcc78d181082f3648a5215622224a4b",
+        "epoch": 3,
+        "loss_to_service_ms": 34985,
+        "network": "fresh",
+        "recovered_disk": "b9f10d29f0c91b97f9873f595467660c787d6440a89cd023156b1e3c32d36256",
+        "running_writers": 0,
+        "volume": {
+          "disk_sha256": "b9f10d29f0c91b97f9873f595467660c787d6440a89cd023156b1e3c32d36256",
+          "generation": 1,
+          "instance": "18f54af2867c4086",
+          "manifest_sha256": "82a25bf5a170658e530d599dc83d7c83bb376bc22d491f03a96111eefcf2ea75",
+          "parent": null,
+          "records": 22
+        }
+      },
+      "connection_preserved": false,
+      "reap_ms": 40,
+      "records": {
+        "acknowledged": 22,
+        "source": 8,
+        "target": 22
+      },
+      "second_loss": "writing",
+      "volatile_state_preserved": false
+    },
+    "restarted": true,
+    "running_writers": 0,
+    "scope": "local guest service recovery",
+    "spare": true,
+    "supervisor": 4034262
+  },
+  "passed": true,
+  "schema": 1,
+  "suite": "checkpoint-supervisor"
+}

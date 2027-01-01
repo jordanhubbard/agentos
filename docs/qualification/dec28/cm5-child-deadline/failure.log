@@ -1,0 +1,2 @@
+failed line 1140: matches("board-2.log", stalled ? "[child-spawn-parent] FAIL tile timeout" : "[child-spawn-parent] FAIL tile payload") == 1
+make: *** [mk/qualification.mk:2707: test-cm5-native-pool] Error 1

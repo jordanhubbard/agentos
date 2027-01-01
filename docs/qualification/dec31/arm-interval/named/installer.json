@@ -1,0 +1,16 @@
+{
+  "capture": {
+    "discarded_bytes": 0,
+    "rotations": 0,
+    "target_start": 0
+  },
+  "elapsed_ms": 17826,
+  "marker": "AOS pc99 readback passed - persistence unverified",
+  "replay_denied": true,
+  "reverse_forward_denied": true,
+  "revoked": true,
+  "role": "installer",
+  "snapshot_bytes": 541,
+  "wrong_host_denied": true,
+  "wrong_key_denied": true
+}

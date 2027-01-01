@@ -1,0 +1,13 @@
+diff --git a/tools/cm5-pool/stencil.c b/tools/cm5-pool/stencil.c
+index 8495828df..cf0cd88c6 100644
+--- a/tools/cm5-pool/stencil.c
++++ b/tools/cm5-pool/stencil.c
+@@ -76,6 +76,8 @@ int pool_verify(enum pool_stage stage, const uint32_t *input, uint32_t offset,
+ #endif
+
+ int pool_main(void) {
++  static uint32_t overlapping[N + 1];
++  pool_map(CPU_ONLY, overlapping, overlapping + 1, N);
+   for (unsigned i = 0; i < N; i++)
+     reference[i] = values[i] = (i * 73u + i / 11u) % 251;
+   for (unsigned step = 1; step <= STENCIL_STEPS; step++) {

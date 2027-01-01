@@ -1,0 +1,9 @@
+#603. Keep the guest probe, mTLS voter reads and 2000 ms cutoff unchanged.
+Measure peak time from last credited start through a completed read and
+require a fresh read begun after election on each active source resource
+before running the workload. Stop a single voter tunnel after leader loss
+and require fail-closed admission, no guest launch, retained epoch one
+and effective denial. Compare control 100/1000 ms and candidate 50/500 ms
+on real three-voter loopback etcd. Require two fresh candidate boots per
+withdrawal order with original round trip, authorization on both relay
+directions and no hidden retry. Preserve every deadline and failure.

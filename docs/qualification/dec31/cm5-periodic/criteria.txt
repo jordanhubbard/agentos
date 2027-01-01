@@ -1,0 +1,12 @@
+#516. Direct mixed QEMU TCG only. Test nohz=off on x86 slots
+1/3/5/6 to avoid idle tick suppression after a CPU0 timer wakeup
+stall. Original masks and deadlines. In order run CPU loss stock,
+periodic, periodic, stock on separate labs, then periodic normal
+CPU, normal software Vulkan and Vulkan loss. Preserve every failure.
+Require ordered seven-slot startup reports, kernel command-line
+confirmation and no unknown nohz argument, TLS, application verification,
+real loss and retry where requested, shutdown and unchanged bounds.
+Cross-check stock vs periodic reports, mutate the profile, replay
+previous failures, run host suite. Any periodic failure rejects this
+screen. A clean screen permits an opt-in lab profile only. Do not
+silence warnings, change guest images or change default placement.

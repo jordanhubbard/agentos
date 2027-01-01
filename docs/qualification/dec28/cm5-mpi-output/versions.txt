@@ -1,0 +1,15 @@
+39485dc2c628921a6020c6a0083acab6578b42f7
+gcc (Ubuntu 15.2.0-16ubuntu1) 15.2.0
+HYDRA build details:
+    Version:                                 4.3.2
+    Release Date:                            Mon Oct  6 11:14:20 AM CDT 2025
+    CC:                              gcc -Wdate-time -D_FORTIFY_SOURCE=3 -g -O2 -Werror=implicit-function-declaration -fno-omit-frame-pointer -mno-omit-leaf-frame-pointer -flto=auto -ffat-lto-objects -fstack-protector-strong -fstack-clash-protection -Wformat -Werror=format-security -fcf-protection -fdebug-prefix-map=/build/mpich-f8z5Zh/mpich-4.3.2=/usr/src/mpich-4.3.2-2 -Wl,-Bsymbolic-functions -flto=auto -ffat-lto-objects -Wl,-z,relro -Wl,-z,now
+SPIRV-Tools v2026.1 unknown hash, 2026-02-06T09:16:33+00:00
+Target: SPIR-V 1.6
+{
+    "ICD": {
+        "api_version": "1.4.354",
+        "library_path": "libvulkan_lvp.so"
+    },
+    "file_format_version": "1.0.1"
+}Mon Dec 28 13:46:22 UTC 2026

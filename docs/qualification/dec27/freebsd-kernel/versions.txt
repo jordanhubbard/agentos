@@ -1,0 +1,15 @@
+8d909bdc0182fc353663c1ced2d920675c3afced
+ ec86afdcd662b5976d11d4994acf1b11a2979882 vendor/microkit (ec86afd)
+ e60776acc31097ca063806c257f07a3ec05eacf8 vendor/sel4 (e60776a)
+rustc 1.98.0 (88d9e12ae 2026-08-18)
+cargo 1.98.0 (797e8a9bc 2026-08-05)
+clang version 23.0.0git (https://github.com/llvm/llvm-project.git f6e4e71fcdbff98cb060f87695c75f00b43bf918)
+llvm-objcopy, compatible with GNU objcopy
+LLVM (http://llvm.org/):
+bsdtar 3.8.5 - libarchive 3.8.5 zlib/1.3.1 liblzma/5.8.3 bz2lib/1.0.8 liblz4/1.10.0 libzstd/1.5.7 nettle/3.10 libb2/bundled libacl/2.3.2 libattr/2.3.2
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+Copyright (c) 2003-2025 Fabrice Bellard and the QEMU Project developers
+1.7.12
+aa7dd1f0ef00de7ff30cb0cd3fbfa2a15edeabe4b2e12a59bd95f8e665818cb8  guest-profiles/freebsd.toml
+e9888362093d7d78911773340b39880657199cc69d955c59a0dfff40447d50d4  _build/guest-images/freebsd-15.0-aarch64.iso
+d9878f095ce43d2bd0b0c75ae3085f67ecc74ec9f6e58a0d8c3e4fa29630f597  _build/guest-images/freebsd-15.0-aarch64-kernel

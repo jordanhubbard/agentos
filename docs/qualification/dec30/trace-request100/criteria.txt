@@ -1,0 +1,10 @@
+#492. Test whether a longer 4000/100000 us requester burst with eight
+extra refills reduces long Call stalls enough to pass all costs.
+Keep requester 4%, service and collector 2000/50000 us with 56 extra
+refills, priorities, flags, protocol, pressure and one-second limit.
+Three interleaved pairs req100 stock stock req100 req100 stock, then
+req100 RX and clean stock restoration. Preserve every attempt.
+Require all authority, protocol, RX, timing and identity checks.
+Require each candidate boot below 5% median rate loss and 10% p99
+growth for direct, batch and combined before 30 fresh boots.
+Count IPC return intervals >=25 ms descriptively, no exclusion.

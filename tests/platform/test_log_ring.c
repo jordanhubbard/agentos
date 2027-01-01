@@ -44,19 +44,23 @@ static void compare_boundaries(void)
  * constant-size path. No terminator or spare byte at the source end. */
 static void compare_fixed(uint32_t len)
 {
-    for (unsigned shift = 0; shift <= 1; ++shift) {
+    /* Exercise every source alignment modulo eight against every
+     * destination cursor, including differing source and ring parity. */
+    for (unsigned shift = 0; shift < 8; ++shift) {
         char *allocation = malloc(len + shift);
         assert(allocation);
         char *src = allocation + shift;
-        for (uint32_t i = 0; i < len; ++i) src[i] = (char)(i + 1);
+        for (uint32_t i = 0; i < len; ++i)
+            src[i] = (char)(1 + (i * 73u + shift * 31u) % 255u);
         for (uint32_t h = 0; h < AOS_LOG_DATA; ++h) {
-            const uint32_t spaces[] = {0, 1, len - 1, len, AOS_LOG_DATA - 1};
-            for (unsigned j = 0; j < sizeof(spaces) / sizeof(spaces[0]); ++j) {
+            /* Every partial prefix must survive, including at page wrap. */
+            for (uint32_t j = 0; j <= len + 1; ++j) {
+                uint32_t space = j <= len ? j : AOS_LOG_DATA - 1;
                 aos_log_ring_t expected = {.magic = AOS_LOG_MAGIC, .head = h,
-                    .tail = (h + spaces[j] + 1) % AOS_LOG_DATA, .lost_writes = UINT32_MAX};
+                    .tail = (h + space + 1) % AOS_LOG_DATA, .lost_writes = UINT32_MAX};
                 memset(expected.data, 0xaa, sizeof(expected.data));
                 aos_log_ring_t actual = expected;
-                uint32_t n = spaces[j] < len ? spaces[j] : len;
+                uint32_t n = space < len ? space : len;
                 for (uint32_t i = 0; i < n; ++i)
                     expected.data[(h + i) % AOS_LOG_DATA] = (uint8_t)src[i];
                 expected.head = (h + n) % AOS_LOG_DATA;
@@ -74,8 +78,21 @@ static void compare_fixed(uint32_t len)
 int main(void)
 {
     compare_fixed(19);
+#ifdef COUNT_DIRECT_WORDS
+    /* Eight source alignments and two sufficient capacities at each
+     * contiguous destination, including an exact fit at the page end. */
+    assert(word_copies == 8u * (AOS_LOG_DATA - 19u + 1u) * 2u);
+    printf("PASS %u aligned direct writes\n", word_copies);
+#endif
     compare_fixed(32);
+#ifdef COUNT_CARRY
+    word_copies = 0;
+#endif
     compare_fixed(75);
+#ifdef COUNT_CARRY
+    assert(word_copies == 8u * (AOS_LOG_DATA - 75u + 1u) * 2u);
+    printf("PASS %u aligned batch writes\n", word_copies);
+#endif
     compare_boundaries();
     memory.before = memory.after = UINT64_C(0x1122334455667788);
     aos_log_ring_t *r = &memory.ring;

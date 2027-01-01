@@ -1,0 +1,1 @@
+Issue 556. Require one possible guest-controller cut origin for hold, all IRQ and retry observations and dispatch. Reject a time-ordered but impossible retry before generating a report. Replay six held-write transfers across both withdrawal orders without changing their reports, deadlines or outcomes. Run host, xtask and policy regressions.

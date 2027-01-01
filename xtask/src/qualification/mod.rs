@@ -53,6 +53,7 @@ mod receiver_series;
 mod recovery_integrity;
 pub(super) mod rocky_kernel;
 mod rocky_root;
+mod vcpu_placement;
 pub use arm::port::arm_operator;
 #[cfg(target_os = "linux")]
 pub use fp_cancel::check_fp_cancel;
@@ -77,7 +78,7 @@ pub use quorum::notifications::broker;
 pub use quorum::reconcile::reconcile;
 pub use quorum::supervisor::worker;
 #[cfg(target_os = "linux")]
-pub use receiver_series::{check_fp_loss, check_fp_series};
+pub use receiver_series::{check_fp_loss, check_fp_series, compare_live, Comparison};
 #[cfg(target_os = "linux")]
 pub use recovery_integrity::check_recovery_deadline;
 #[cfg(target_os = "linux")]
@@ -85,6 +86,7 @@ mod ram_pressure;
 #[cfg(target_os = "linux")]
 pub use ram_pressure::check_ram_pressure;
 mod trace_series;
+pub(super) use trace_series::drain_diagnostic;
 
 fn private_dir() -> tempfile::Builder<'static, 'static> {
     use std::os::unix::fs::PermissionsExt;
@@ -204,6 +206,8 @@ enum Suite {
     Pc99Ipc,
     Pc99Revoke,
     Pc99Survive,
+    Pc99Admit,
+    Pc99AdmitSkip,
     Pc99Recycle,
     Handoff,
     Interrupted,
@@ -605,6 +609,8 @@ fn suite_name(suite: Suite) -> &'static str {
         Suite::Pc99Ipc => "pc99-ipc",
         Suite::Pc99Revoke => "pc99-revoke",
         Suite::Pc99Survive => "pc99-survive",
+        Suite::Pc99Admit => "pc99-admit",
+        Suite::Pc99AdmitSkip => "pc99-admit-skip",
         Suite::Pc99Recycle => "pc99-recycle",
         Suite::Handoff => "handoff",
         Suite::Interrupted => "interrupted",
@@ -661,6 +667,17 @@ fn portable_worker(suite: Suite) -> bool {
 // A packaged lab runner has no Git checkout. Restrict that exception
 // to reviewed Linux media suites and retain the usual guardian path.
 fn portable(suite: Suite) -> Result<bool> {
+    if let Some(flag) = std::env::var_os("AOS_INSTALLED_COMPACT") {
+        ensure!(
+            flag == "1"
+                && matches!(suite_name(suite), "cluster-nodes" | "cluster-guest-io")
+                && std::env::var_os("AOS_PORTABLE_LAB").is_none()
+                && std::env::var_os("PC99_INSTALLED_SHA256").is_none()
+                && std::env::var_os("PAIR_INPUT").is_none()
+                && provision::installed::archive()?.is_some(),
+            "compact membership requires source checkout and dedicated media"
+        );
+    }
     let Some(flag) = std::env::var_os("AOS_PORTABLE_LAB") else {
         return Ok(false);
     };
@@ -743,13 +760,20 @@ fn scenario(run: Run, suite: Suite, receipt: &str) -> Result<()> {
         {
             let local_live = [
                 ("AOS_LIVE_MIGRATION", "pages"),
-                ("AOS_RECEIVER_PERIOD", "seven-net20-guest36"),
                 ("AOS_FP_TARGET_SCAN", "planned-parallel"),
                 ("AOS_FP_STORAGE", "transfer"),
                 ("AOS_RECEIVER_IPC", "1"),
             ]
             .iter()
             .all(|(key, value)| std::env::var(key).as_deref() == Ok(*value))
+                && matches!(
+                    std::env::var("AOS_RECEIVER_PERIOD").as_deref(),
+                    Ok("seven-net20-guest36"
+                        | "seven-net20-guest56"
+                        | "seven-net20-guest56-blk2"
+                        | "seven-net20-guest36-blk50"
+                        | "seven-net10-guest36")
+                )
                 && ["AOS_SUPERVISOR_PHASE", "AOS_FP_RECOVER", "AOS_LIVE_FAULT"]
                     .iter()
                     .all(|key| std::env::var_os(key).is_none());
@@ -760,6 +784,16 @@ fn scenario(run: Run, suite: Suite, receipt: &str) -> Result<()> {
                 "reserved event file requires live resource or local guest36 worker"
             );
             reserved_events::enable(&run)?;
+        }
+        #[cfg(target_os = "linux")]
+        if matches!(suite, Suite::CheckpointFpMove)
+            && std::env::var_os("AOS_REMOTE_LANES").is_some()
+        {
+            let expected = std::env::var("AOS_LIVE_RUNNER_SHA256")
+                .context("missing live controller digest")?;
+            let actual = sha256_file(Path::new("/proc/self/exe"))?;
+            ensure!(actual == expected, "different live migration worker");
+            run.event(json!({"phase":"live-runner","sha256":actual}))?;
         }
         if std::env::var_os("AOS_EFI_FENCE").is_some() {
             #[cfg(not(target_os = "linux"))]
@@ -837,8 +871,7 @@ fn scenario(run: Run, suite: Suite, receipt: &str) -> Result<()> {
             #[cfg(target_os = "linux")]
             Suite::ClusterRemoteFence => {
                 if std::env::var("AOS_RESOURCE_FENCE").as_deref() == Ok("live") {
-                    receiver_series::record_resource_inputs(&run)
-                        .and_then(|_| quorum::remote::test(&run))
+                    receiver_series::record_resource_inputs(&run, || quorum::remote::test(&run))
                 } else {
                     quorum::remote::test(&run)
                 }
@@ -1007,6 +1040,8 @@ fn scenario(run: Run, suite: Suite, receipt: &str) -> Result<()> {
             Suite::Pc99Ipc => media::exercise(&run, PcMedia::Service),
             Suite::Pc99Revoke => media::exercise(&run, PcMedia::Revoke),
             Suite::Pc99Survive => media::exercise(&run, PcMedia::Survive),
+            Suite::Pc99Admit => media::admit(&run, false),
+            Suite::Pc99AdmitSkip => media::admit(&run, true),
             Suite::Pc99Recycle => media::exercise(&run, PcMedia::Recycle),
             Suite::TraceSeries => trace_series::test(&run),
             Suite::Fast => {

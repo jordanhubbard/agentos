@@ -1,0 +1,3 @@
+On slot two, map five, offset 192, signal with an empty response or a correct tile and stale response generation. Require withdrawal of child write authority, pool revoke and a signed failure, no credited result on that slot and exactly one retry. Verify 144 credited tiles across six boards. Reject swapped fault markers, missing revocation, altered packets and timeout substitution. Protect prior payload and timeout replay cases.
+
+Repeat with a one-bit change in each of the three remaining response words. Require the matching address or pattern error. Each case gets a separate unmodified control.

@@ -3,9 +3,11 @@
 //! public host forward, peer key, or QMP access.
 use super::*;
 use std::process::Stdio;
+mod admission;
 mod guest;
 mod live;
 pub(super) mod loss;
+mod settlement;
 
 const ROLES: [&str; 4] = ["alpha", "beta", "storage", "network"];
 fn promote(run: &Run, links: &Links, nodes: [&Machine; 4], frozen: u32, first: u32) -> Result<u32> {
@@ -82,6 +84,7 @@ fn promote(run: &Run, links: &Links, nodes: [&Machine; 4], frozen: u32, first: u
         links,
         frozen,
         Some(Stdio::from(OwnedFd::from(trigger))),
+        false,
     )?;
     for (mut job, label, log, expected) in jobs {
         job.finish(15)?;
@@ -308,10 +311,40 @@ impl Links {
     }
 }
 
+// Echo only the single outstanding challenge through the pinned SSH
+// transport. The pipe carries no management commands or data requests.
+fn watch_resource(run: &Run, node: &Machine) -> Result<Process> {
+    let (input, output) = std::io::pipe()?;
+    let mut cmd = node.ssh();
+    cmd.arg("/bin/aos-custody watch")
+        .process_group(0)
+        .stdin(input)
+        .stdout(output)
+        .stderr(File::create(
+            run.dir.join(format!("{}-watch.stderr", node.role)),
+        )?);
+    crate::cmd_test::bind_to_launcher(&mut cmd);
+    let mut child = Process(cmd.spawn()?);
+    drop(cmd);
+    rpc_via(run, node, node.ssh(), "watch-ready", "8", "watching")?;
+    ensure!(child.0.try_wait()?.is_none(), "management watch exited");
+    Ok(child)
+}
+
 fn rpc(run: &Run, node: &Machine, label: &str, args: &str, expected: &str) -> Result<()> {
+    rpc_via(run, node, node.tunnel(), label, args, expected)
+}
+
+fn rpc_via(
+    run: &Run,
+    node: &Machine,
+    mut ssh: Command,
+    label: &str,
+    args: &str,
+    expected: &str,
+) -> Result<()> {
     let name = format!("{}-{label}", node.role);
-    let mut process =
-        run.launch_query(node.tunnel().arg(format!("/bin/aos-custody {args}")), &name)?;
+    let mut process = run.launch_query(ssh.arg(format!("/bin/aos-custody {args}")), &name)?;
     process.finish(18).with_context(|| name.clone())?;
     let response = fs::read_to_string(run.dir.join(format!("{name}.log")))?;
     ensure!(
@@ -346,6 +379,7 @@ fn observe_without_supervisor(
     links: &Links,
     after: u32,
     trigger: Option<Stdio>,
+    quarantine: bool,
 ) -> Result<u32> {
     let mut program = Command::new(links.dir.join("observer"));
     program
@@ -353,7 +387,10 @@ fn observe_without_supervisor(
         .arg(std::process::id().to_string())
         .arg(&links.id)
         .arg(links.service.to_string());
-    let phase = if trigger.is_some() {
+    let phase = if quarantine {
+        program.arg("quarantine");
+        "settlement-pause"
+    } else if trigger.is_some() {
         program.arg("barrier");
         "promotion"
     } else {
@@ -379,6 +416,11 @@ fn observe_without_supervisor(
     ensure!(unsafe { libc::raise(libc::SIGSTOP) } == 0, "worker stop");
     child.finish(15)?;
     let text = fs::read_to_string(log)?;
+    if quarantine {
+        ensure!(text == "ready\nstopped withheld\n");
+        run.event(json!({"phase":"supervisor-stopped","window":phase,"publication":false}))?;
+        return Ok(after);
+    }
     let mut words = text.split_whitespace();
     ensure!(
         words.next() == Some("ready") && words.next() == Some("stopped"),
@@ -418,17 +460,53 @@ pub(super) fn test(run: &Run, mut store: Cluster, disk: &Path, order: [&str; 2])
     }
     roles::deny(run, &store, "network", &["put", "grant/storage/1", "wrong"])?;
     roles::deny(run, &store, "storage", &["put", "grant/network/1", "wrong"])?;
+    if live_mode() {
+        for (user, peer) in [("network", "storage"), ("storage", "network")] {
+            for prefix in ["grant", "settle"] {
+                roles::deny(
+                    run,
+                    &store,
+                    user,
+                    &["put", &format!("{prefix}/{peer}/2"), "wrong"],
+                )?;
+            }
+        }
+    }
     let mut storage = links.boot(run, &store, "storage")?;
     let mut network = links.boot(run, &store, "network")?;
     let service = links.service;
     held(run, disk, service, "independent-resources")?;
+    let mut watches = Vec::new();
+    let mut voters = Vec::new();
     for node in [&storage, &network] {
+        let mut ssh = if live_mode() {
+            node.tunnel()
+        } else {
+            node.ssh()
+        };
         run.step(
             &format!("{}-serve", node.role),
-            node.ssh()
-                .arg(format!("/bin/aos-custody {} {id} {service}", node.role)),
+            ssh.arg(format!("/bin/aos-custody {} {id} {service}", node.role)),
             15,
         )?;
+        if live_mode() {
+            // Separate reverse listeners keep the linearizable read
+            // independent of both SSH echo and transaction connections.
+            let mut cmd = node.ssh();
+            cmd.args(["-o", "ExitOnForwardFailure=yes"]);
+            for (i, port) in node.voters.iter().enumerate() {
+                cmd.arg("-R").arg(format!(
+                    "{0}:{1}:{0}:{port}",
+                    transport::address(i),
+                    2479 + i
+                ));
+            }
+            voters.push(run.launch_query(
+                cmd.arg(format!("/bin/aos-custody quorum-watch {id}")),
+                &format!("{}-quorum", node.role),
+            )?);
+            watches.push(watch_resource(run, node)?);
+        }
     }
     let mut old = links.boot(run, &store, "alpha")?;
     let mut new = links.boot(run, &store, "beta")?;
@@ -524,13 +602,75 @@ pub(super) fn test(run: &Run, mut store: Cluster, disk: &Path, order: [&str; 2])
                 .ctl("root")
                 .args(["user", "revoke-role", "successor", "successor"]),
         )?;
+        let election = Instant::now();
         let retired = lose_leader(run, &mut store)?;
-        match live::transfer(run, &links, [&storage, &network, &arbiter, &new], order[0])? {
+        run.event(json!({"phase":"leader-replaced","elapsed_us":election.elapsed().as_micros()}))?;
+        if let Some(report) = admission::check(run, [&storage, &network], &mut voters, order[0])? {
+            return Ok(report);
+        }
+        match live::transfer(
+            run,
+            &links,
+            &store,
+            [&storage, &network, &new],
+            &mut arbiter,
+            order[0],
+        )? {
             live::Transfer::Granted(child, frozen, promoted) => {
                 (Some(child), frozen, promoted, Some(retired))
             }
-            live::Transfer::Interrupted(child, fault) => {
-                arbiter.crash(run)?;
+            live::Transfer::Interrupted(child, fault, delayed) => {
+                if fault == "volume" {
+                    decide(run, &arbiter, "quarantine-replay", &id, 2, service, false)?;
+                }
+                if !matches!(fault.as_str(), "observed" | "uncertain" | "unretired") {
+                    arbiter.crash(run)?;
+                }
+                if fault == "unretired" {
+                    live::check_sealed(run, &links, [&storage, &network], &new)?;
+                } else if fault == "volume" {
+                    live::check_quarantine(run, &links, &store, [&storage, &network], &new)?;
+                } else if let Some(role) = fault.strip_prefix("voter-") {
+                    let i = ROLES[2..]
+                        .iter()
+                        .position(|r| *r == role)
+                        .context("unknown voter route")?;
+                    live::voter_loss(
+                        run,
+                        &links,
+                        &store,
+                        [&storage, &network],
+                        &new,
+                        i,
+                        &mut voters[i],
+                    )?;
+                } else if let Some(role) = live::replacement_role(&fault) {
+                    live::replace(
+                        run,
+                        &links,
+                        &store,
+                        [&mut storage, &mut network],
+                        &mut old,
+                        &new,
+                        role,
+                        fault.starts_with("reboot-"),
+                    )?;
+                } else if matches!(fault.as_str(), "retire" | "observed" | "uncertain")
+                    || fault.starts_with("missing-")
+                    || fault.starts_with("partition-")
+                    || fault.starts_with("isolate-")
+                    || delayed.is_some()
+                {
+                    live::retire(
+                        run,
+                        &links,
+                        &store,
+                        [&mut storage, &mut network],
+                        &new,
+                        delayed,
+                        &fault,
+                    )?;
+                }
                 let report =
                     live::interrupted(run, &links, &store, [&storage, &network], child, &fault)?;
                 for node in [&mut old, &mut new, &mut network, &mut storage] {
@@ -543,6 +683,21 @@ pub(super) fn test(run: &Run, mut store: Cluster, disk: &Path, order: [&str; 2])
                     "guest volume changed after interruption"
                 );
                 run.event(json!({"phase":"interrupted-volume","sha256":hash}))?;
+                ensure!(
+                    fault != "uncertain",
+                    "unconfirmed grants, guest release withheld and both services closed"
+                );
+                if fault == "observed" {
+                    ensure!(
+                        std::env::var("AOS_RESOURCE_INTERRUPT").as_deref() == Ok("observe"),
+                        "unexpected arbiter exit before release, grants retired"
+                    );
+                    ensure!(
+                        arbiter.process.0.try_wait()?.and_then(|s| s.signal())
+                            == Some(libc::SIGKILL),
+                        "wrong injected arbiter exit"
+                    );
+                }
                 return Ok(report);
             }
         }
@@ -602,6 +757,13 @@ pub(super) fn test(run: &Run, mut store: Cluster, disk: &Path, order: [&str; 2])
         rpc(run, node, "duplicate-next", "2", "refused")?;
     }
     let mut migration = Value::Null;
+    let fault = if live_mode() {
+        std::env::var("AOS_RESOURCE_INTERRUPT").unwrap_or_default()
+    } else {
+        String::new()
+    };
+    let partial = matches!(fault.as_str(), "settle" | "confirm");
+    let mut peers = Vec::new();
     if let Some(child) = transfer.as_mut() {
         child
             .finish(300)
@@ -620,9 +782,13 @@ pub(super) fn test(run: &Run, mut store: Cluster, disk: &Path, order: [&str; 2])
             );
         }
         migration = live::replay(run)?;
+        peers = settlement::prepare(run, [&storage, &network], order[0], &fault)?;
     }
     let last = progress(run, service, &id, 2, promoted)?;
     arbiter.crash(run)?;
+    if partial || fault == "peer" {
+        settlement::snapshot(run, &links, &store, order[0], fault != "settle")?;
+    }
     for (index, voter) in store.members.iter_mut().enumerate() {
         if Some(index) != retired {
             voter.0.kill()?;
@@ -636,15 +802,41 @@ pub(super) fn test(run: &Run, mut store: Cluster, disk: &Path, order: [&str; 2])
     if let Some(alpha) = source.as_mut() {
         guest::exercise(run, &links, alpha, [storage.admin, network.admin])?;
     }
+    if live_mode() && !partial {
+        sleep(Duration::from_millis(2500));
+        for node in [&storage, &network] {
+            rpc_via(
+                run,
+                node,
+                node.ssh(),
+                "paired-offline",
+                "wait-pair",
+                "paired",
+            )?;
+        }
+    }
     let a = status(run, &storage, "overlap")?;
     let b = status(run, &network, "overlap")?;
-    let later = observe_without_supervisor(run, &links, last, None)?;
-    for (node, prior) in [(&storage, a), (&network, b)] {
-        let [epoch, next, denied, early, ..] = status(run, node, "continued")?;
-        ensure!(
-            epoch == 2 && next > prior[1] && denied > prior[2] && early == 2,
-            "missing accepted or refused traffic"
-        );
+    let later = observe_without_supervisor(run, &links, last, None, partial)?;
+    if partial {
+        settlement::quarantine(run, &links, [&storage, &network], &new)?;
+    } else {
+        for (node, prior) in [(&storage, a), (&network, b)] {
+            let [epoch, next, denied, early, ..] = status(run, node, "continued")?;
+            ensure!(
+                epoch == 2 && next > prior[1] && denied > prior[2] && early == 2,
+                "missing accepted or refused traffic"
+            );
+        }
+    }
+    if fault == "peer" {
+        let i = usize::from(order[0] == "network");
+        let client = &mut peers[i].0;
+        client.kill()?;
+        ensure!(client.wait()?.signal() == Some(libc::SIGKILL));
+        run.event(json!({"phase":"peer-disconnected","role":order[0]}))?;
+        observe_without_supervisor(run, &links, later, None, true)?;
+        settlement::quarantine(run, &links, [&storage, &network], &new)?;
     }
     ensure!(
         old.monitor.call("query-status", json!({}))?["running"] == true,
@@ -672,6 +864,11 @@ pub(super) fn test(run: &Run, mut store: Cluster, disk: &Path, order: [&str; 2])
     };
     let (one, two) = history(journal, &id, first, later)?;
     ensure!(one == frozen as usize, "write after seal");
+    if partial || fault == "peer" {
+        let report = json!({"phase":"settlement-quarantine","fault":format!("{fault}-{}",order[0]),"owner":2,"active":0,"unresolved":["storage","network"],"instance":id,"source":one,"destination":two,"volume":sha256_file(disk)?});
+        run.event(report.clone())?;
+        return Ok(report);
+    }
     if live_mode() {
         ensure!(
             migration["under_limit"] == true && migration["live"]["under_limit"] == true,

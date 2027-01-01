@@ -49,6 +49,9 @@
 #endif
 #if defined(__aarch64__) && defined(CONFIG_KERNEL_MCS)
 #include <platform/guest_scheduling.h>
+#if defined(AGENTOS_RECEIVER_GUEST10) || defined(AGENTOS_SOURCE_REFILLS)
+AOS_RECEIVER_SCHEDULE_RECORD(2u);
+#endif
 #include <platform/guest_gic_mapping.h>
 #endif
 /* vm_manager.h includes the guest-neutral slot multiplexer contract. */

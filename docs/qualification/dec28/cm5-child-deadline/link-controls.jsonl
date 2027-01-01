@@ -1,0 +1,4 @@
+{"case":"loss","boards":6,"tiles":144,"native_executions":144,"retries":1,"start_to_coordinator_exit_ms":44542,"cut_to_coordinator_exit_ms":14003,"passed":true,"suite":"native-pool"}
+{"case":"normal","boards":6,"tiles":144,"native_executions":144,"retries":0,"start_to_coordinator_exit_ms":37292,"cut_to_coordinator_exit_ms":0,"passed":true,"suite":"native-pool"}
+{"case":"loss","boards":6,"tiles":144,"native_executions":144,"retries":1,"start_to_coordinator_exit_ms":28423,"cut_to_coordinator_exit_ms":8513,"passed":true,"suite":"native-ethernet"}
+{"case":"normal","boards":6,"tiles":144,"native_executions":144,"retries":0,"start_to_coordinator_exit_ms":23090,"cut_to_coordinator_exit_ms":0,"passed":true,"suite":"native-ethernet"}

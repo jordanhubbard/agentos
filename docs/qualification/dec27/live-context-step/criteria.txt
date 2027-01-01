@@ -1,0 +1,7 @@
+#556. Compare 11 ms steps for the first eight FP context refusals
+with standard drain backoff on live-100. Preserve block drain hints,
+the twelve-attempt cap, timer policy, VMM eligibility, workload, storage,
+refusal checks and cut-loop origin. Run three fresh transfers per arm
+in storage/network/storage order. Require an exercised context wait,
+all functional and timing gates, and byte-identical offline replay.
+Reject altered step, delay, receipt and mixed trials. Preserve misses.

@@ -1,0 +1,1 @@
+failed line 163: WIFEXITED(status) && WEXITSTATUS(status) == rc

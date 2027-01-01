@@ -1,0 +1,13 @@
+{"us":78440538,"event":{"phase":"live-barrier","reply":"prepared","role":"storage"}}
+{"us":78577542,"event":{"phase":"live-barrier","reply":"prepared","role":"network"}}
+{"us":78717373,"event":{"phase":"live-barrier","reply":"prepared","role":"arbiter"}}
+{"us":78855143,"event":{"phase":"live-barrier","reply":"prepared","role":"beta"}}
+{"us":205022395,"event":{"instance":"18f4f3472cd93f19","phase":"remote-cut"}}
+{"us":205093618,"event":{"phase":"live-barrier","reply":"sealed","role":"storage"}}
+{"us":205110593,"event":{"phase":"live-barrier","reply":"partial refused","role":"arbiter"}}
+{"us":205148928,"event":{"phase":"live-barrier","reply":"sealed","role":"network"}}
+{"us":205168685,"event":{"phase":"live-barrier","reply":"ownership committed","role":"arbiter"}}
+{"us":205188368,"event":{"phase":"live-barrier","reply":"start permitted","role":"beta"}}
+{"us":205218275,"event":{"phase":"live-barrier","reply":"granted","role":"storage"}}
+{"us":205223716,"event":{"phase":"live-barrier","reply":"granted","role":"network"}}
+{"us":205228207,"event":{"elapsed_us":205826,"instance":"18f4f3472cd93f19","phase":"remote-ready"}}

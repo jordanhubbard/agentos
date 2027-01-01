@@ -1,0 +1,5 @@
+{"case":"normal","boards":6,"tiles":144,"native_executions":144,"retries":0,"start_to_coordinator_exit_ms":18594,"cut_to_coordinator_exit_ms":0,"passed":true}
+{"case":"loss","boards":6,"tiles":144,"native_executions":144,"retries":1,"start_to_coordinator_exit_ms":24203,"cut_to_coordinator_exit_ms":6048,"passed":true}
+{"case":"unacked","boards":6,"tiles":144,"native_executions":145,"retries":1,"start_to_coordinator_exit_ms":21864,"cut_to_coordinator_exit_ms":5799,"passed":true}
+{"case":"requests","boards":6,"tiles":144,"native_executions":144,"retries":0,"start_to_coordinator_exit_ms":22640,"cut_to_coordinator_exit_ms":0,"passed":true}
+{"case":"padding","boards":6,"tiles":144,"native_executions":144,"retries":0,"start_to_coordinator_exit_ms":22851,"cut_to_coordinator_exit_ms":0,"passed":true}

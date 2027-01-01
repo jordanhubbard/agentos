@@ -1,0 +1,13 @@
+Linux 7.0.0-56-generic x86_64 GNU/Linux
+gcc (Ubuntu 15.2.0-16ubuntu1) 15.2.0
+rustc 1.98.0 (88d9e12ae 2026-08-18)
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+-name string1[,process=string2][,debug-threads=on|off]
+                set the name of the guest
+                string1 sets the window title and string2 the process name
+                When debug-threads is enabled, individual threads are given a separate name
+                NOTE: The thread names are for debugging and not a stable API.
+f7914554dbe5493b2579c31929a6e3098e8a7abfe5997bbd682a8d025e938695  tools/cm5-pool/boot_watch.c
+6f62e902d304f4209bcf57a274502f730351020c5e1de07e3a8e2cec9771a00b  tools/cm5-pool/boot_span.rs
+7145dcff4d34dcb828e11a8001ef8361cfbb0c2a6fa2a7c30fd7666737ac6e59  tools/cm5-pool/arm_init.c
+9b87638874fa11131f103a2f64f6803c4baa6b3cdf5217df1a71c6b5913e412f  tools/cm5-pool/test_startup.c

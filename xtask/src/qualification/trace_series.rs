@@ -5,15 +5,123 @@ use std::collections::BTreeSet;
 
 #[path = "trace_bounds.rs"]
 mod bounds;
+#[path = "trace_campaign.rs"]
+mod campaign;
 
 const BOOTS: usize = 30;
+const CURSOR_IMAGE: &str = "705099fc02dd576b5b16532356bb91b696621f009bf952448386c2d1fd2c3b07";
+const ASYM_DRAIN_IMAGES: [&str; 2] = [
+    "6f0e64ce35644165c0fae602bb9db2c435eb9de76c21689d878a4bb3ce9b4a3b",
+    "a42aa5d3ea8af39b0fb5b8edd4d67c299ecac959a207d7f4031300069d08515e",
+];
+const READY_DRAIN_IMAGES: [&str; 2] = [
+    "4e30258f4f871044b6d919273b2d05ca2def07c3968ad1f024ce79e1b56dbd6e",
+    "b044a4f5897a8b1244f0075ee06f7faf0946574a8188e9423e6110a6cd080a25",
+];
+const READY_SPAN_IMAGES: [&str; 2] = [
+    "ef7dab34bd7f71d85cea10bf642ecacdd51978eae005dc29a0551978e9b5a9d8",
+    "bfbe1811e7783d626f770130dfbdf572acb0a87efbe3a9800382c6186c9be06d",
+];
+const READY_IRQ_IMAGES: [&str; 4] = [
+    "684e844d87e7746c612a0a0a498243e8b7b96fe2503437c11999a4065c2bf15b",
+    "5b5dbc79460415050597e5d8c456fc39b228579f7df5efad2755ff460a0e8d1f",
+    "f27508ef2d1bdb795e602a4446e019fd965548edf8213dcb975bf44c61f8550f",
+    "fa299157cd40d47b7c89b0323fb207af754337f2e4b413b44b47c81d0dbf3332",
+];
+const FROZEN_IMAGES: [&str; 4] = [
+    "305fc2ac47b9f21b80b23b6097d99e95a9270f86eee8c81f38c23c338e2ea6c8",
+    "75a3414caab978a1875381e7ac526459fae0261e5af04bf088b670788316ed97",
+    "d4c10b1e194e6200735213afa39cb64529f10b7796b99bda747fd56822f4e455",
+    "91ea29b1960ddc8f0401ddee5abd0a7bd3548e964d2d20305738dc1dec464cf6",
+];
+const IRQ_EIGHT_IMAGES: [&str; 3] = [
+    "5cc64c97878dd83349d90404720f14587260a1b99c8a48e97a0332e0499ca7cf",
+    "6f9a7ca43dd43be1a1351b74c75ad7ab6f466bf48ead288d3652060eb6f14e9b",
+    "7be7d3b2c9f21a79a594a656bb2073ff932250113f6e644e422db5866ec0fb34",
+];
+const CARRY_IMAGES: [&str; 5] = [
+    "bafac902017727eb4445d0c19f38997e16eba87218b0e4a203714bab529fcf97",
+    "896ccbb617c9fe553dc249d802d72fe1a8e7a4dc27a326c4b89dbd0c574f38e2",
+    "9cedf01718e00b7b21d4a1d1620068e70d0c6a809aaf3b55ec180f496ad4e4e4",
+    "e039c5c19101f0e99b7b54c0832f7dd6cc1ac45ccb2132f51cb95ff635239ec4",
+    "05c6f7497ad917f5164255bab439cb853a2af911b9981ab4de9d4615feb5250c",
+];
+const WORD_TURN_IMAGES: [&str; 2] = [
+    "d0d96d36d214f9bfe49adc2622b12cac7b5a1a9de9888bf7d1955121dc5ed1c2",
+    "ab2439242d02e3e92391d684dbb491c9a3fa790d0734d0fde4e5881fb622da27",
+];
+const TURN_IMAGES: [&str; 2] = [
+    "2132f952ffb37a387220bc2289118d9368e41f274c55c2ea6bf6bfc9f948e182",
+    "502bba0d1871f1d20d9b2bd9dd77ba2b61523d41b495cd57be56cabcb84f5be1",
+];
+const SERVICE_CLOCK_IMAGE: &str =
+    "b7bad08ebc17d846e186afea34446b20b4bb41d8efbf725414d6b9ca109d147b";
+const SERVICE_EDGES_IMAGE: &str =
+    "e2c013698d7b4fdb33f555f3c414ed7966fa8d0dd1041e6ea2e1bc5500c8a09a";
+const SERVICE_WAIT_IMAGE: &str = "d0588ebd3500defe46fd5c4dce25c4102aee34921805dec497822956a0d73576";
+const KERNEL_CLOCK_IMAGE: &str = "4eca2998631de2ceb316eb6b87c888f08aeab785c1273a1cc6faa04edd676e7b";
+const KERNEL_EIGHT_IMAGE: &str = "46d6a44f965498b53b02fdb2456ef6a16f99ec7d628f3514ac0ba62e26bd63cd";
+const KERNEL_BASE_IMAGE: &str = "88c3d1706ae1424667f19ce1f8e307582b8bce6a025f879ea6f7cfd0d5fbd472";
+const KERNEL_DUAL_IMAGE: &str = "c0f86a9a545ff81d8a042361ccffedcac5680491789429cb1e6a5382d4b40295";
+const KERNEL_SHORT_IMAGE: &str = "49e3462c0c7b4b0b1c767d27a7610a0e70dbd4fa81fb83d9c674a003ff788610";
+const ALL_WAKE_BASE: &str = "9cd893c8a19979a35899a6f0ae1c5ee9613967b0e16d682c0dd7fee1934d3b2b";
+const ALL_WAKE_CROSS: &str = "a23cd6fda85198cbe608a430e21b35b639fe926e128f8ed842ab3fb3ae20cbfe";
+const SERVICE_MARKERS: [&str; 3] = ["lab-service", "lab-start ", "lab-edges "];
+
+const CHILD_CPU_IMAGES: [&str; 2] = [
+    "78b77e5d19afc71c745a366fd9ba0629d4f6abaa545761b09e201d54e557ca04",
+    "70a8377230d48cc89447cafa3004c3b50d354ff88afa95b1353aa3f15bd56e20",
+];
+
+const PARK_IMAGES: [&str; 3] = [
+    "cf13d581021a5508f3a09229ce44d5ec82e0852b67ddeaea236dceb03a937a86",
+    "bfce097e305db3da81f7cb08b2f1609fecd16a741e3500b2fb9b141a937478cb",
+    "119edb90ce42e3cf601f15b30187e33b50e1d0288dfaa266e493701044f48589",
+];
+
+const INVERT_IMAGE: &str = "d0f12754f7f095f35844d3f7ff174fe93d632936c4187f776c3fc866c5008d30";
+const INVERT_SUFFIX: &str = " lab reversed order v1";
+const FLIP_BATCH_IMAGE: &str = "7fdf021bb5c9cbd831056aefb47f292f1086b43976911fceef718560a50b7380";
+const FLIP_DIRECT_IMAGE: &str = "307585590b77640d63237051c8a4020bcaf7d48d2d602f9e5419da47f1a80dee";
+const FLIP_BATCH_SUFFIX: &str = " lab batch flip v1";
+const FLIP_DIRECT_SUFFIX: &str = " lab direct flip v1";
+
+fn reject_placement(log: &str) -> Result<()> {
+    ensure!(
+        !log.lines()
+            .any(|line| line.trim_start().starts_with("PLACEMENT ")),
+        "host affinity diagnostic excluded from qualification"
+    );
+    Ok(())
+}
 
 fn verified_serial(log: &str) -> Result<&str> {
+    reject_placement(log)?;
+    serial_with_host_placement(log)
+}
+
+// Only the placement replay may enter here directly, after binding the
+// four host observations to the launcher PID and selected CPU masks.
+fn serial_with_host_placement(log: &str) -> Result<&str> {
     ensure!(
-        !ring_capture(log),
-        "diagnostic serial capture excluded from qualification"
+        ![
+            INVERT_IMAGE,
+            INVERT_SUFFIX,
+            FLIP_BATCH_IMAGE,
+            FLIP_BATCH_SUFFIX,
+            FLIP_DIRECT_IMAGE,
+            FLIP_DIRECT_SUFFIX
+        ]
+        .iter()
+        .any(|s| log.contains(s)),
+        "reversed order cannot qualify"
     );
-    super::super::trace_slices::check(log, false)?;
+    checked_serial_body(log)
+}
+
+// Failure evidence can establish that an injected fault was detected.
+// It needs the same clock and launcher exclusions as a successful boot.
+fn check_trace_environment(log: &str) -> Result<()> {
     ensure!(
         !log.contains("[xtask:test] timer slack"),
         "host timer diagnostics cannot qualify trace costs"
@@ -33,7 +141,78 @@ fn verified_serial(log: &str) -> Result<&str> {
             && !log.contains("[xtask:test] diagnostic status instructions"),
         "launcher experiments cannot qualify trace costs"
     );
-    framed_serial(log)
+    Ok(())
+}
+
+fn checked_serial_body(log: &str) -> Result<&str> {
+    ensure!(
+        !log.contains("lab park-poll") && !PARK_IMAGES.iter().any(|image| log.contains(image)),
+        "early child suspension diagnostic"
+    );
+    ensure!(!log.contains(SERIAL_STALL_IMAGE), "silent child diagnostic");
+    ensure!(
+        !log.contains(CURSOR_IMAGE) && !log.contains("trace cursor coverage"),
+        "cursor probe excluded from qualification"
+    );
+    ensure!(
+        !log.contains(SERVICE_CLOCK_IMAGE)
+            && !log.contains(SERVICE_EDGES_IMAGE)
+            && !log.contains(SERVICE_WAIT_IMAGE)
+            && !log.contains(KERNEL_CLOCK_IMAGE)
+            && !log.contains(KERNEL_EIGHT_IMAGE)
+            && !log.contains(KERNEL_BASE_IMAGE)
+            && !log.contains(KERNEL_DUAL_IMAGE)
+            && !log.contains(KERNEL_SHORT_IMAGE)
+            && !log.contains(ALL_WAKE_BASE)
+            && !log.contains(ALL_WAKE_CROSS)
+            && !SERVICE_MARKERS.iter().any(|marker| log.contains(marker)),
+        "serial service clock diagnostic excluded from qualification"
+    );
+    ensure!(
+        !ring_capture(log),
+        "diagnostic serial capture excluded from qualification"
+    );
+    super::super::trace_slices::check(log, false)?;
+    check_trace_environment(log)?;
+    let serial = framed_serial(log)?;
+    super::super::check_serial_child_timeout(serial, false)?;
+    ensure!(
+        !FROZEN_IMAGES.iter().any(|image| log.contains(image))
+            && !WORD_TURN_IMAGES.iter().any(|image| log.contains(image))
+            && !READY_DRAIN_IMAGES.iter().any(|image| log.contains(image))
+            && !ASYM_DRAIN_IMAGES.iter().any(|image| log.contains(image))
+            && !log.contains("drain-brackets")
+            && !READY_SPAN_IMAGES.iter().any(|image| log.contains(image))
+            && !log.contains("turn-calls ")
+            && !log.contains("turn-queue ")
+            && !READY_IRQ_IMAGES.iter().any(|image| log.contains(image))
+            && !IRQ_EIGHT_IMAGES.iter().any(|image| log.contains(image))
+            && !CARRY_IMAGES.iter().any(|image| log.contains(image))
+            && !TURN_IMAGES.iter().any(|image| log.contains(image))
+            && !serial.contains("turn-ticks")
+            && !serial.contains("lab turn "),
+        "requester turn diagnostic excluded from qualification"
+    );
+    ensure!(
+        !super::super::trace_retained::IMAGES
+            .iter()
+            .chain(super::super::trace_retained::SHORT_IMAGES.iter())
+            .chain(super::super::trace_retained::QUARTER_IMAGES.iter())
+            .any(|image| log.contains(image))
+            && !serial.lines().any(super::super::trace_retained::observed),
+        "retained child context excluded from trace qualification"
+    );
+    // The observer queries and resets the child's MCS accounting
+    // between phases. Even a partial dump is a different workload.
+    ensure!(
+        !CHILD_CPU_IMAGES.iter().any(|image| log.contains(image))
+            && !serial.contains("child-cpu")
+            && !serial
+                .lines()
+                .any(|l| super::super::receipt_fragment(l, "lab", "child", "CPU")),
+        "child CPU diagnostic excluded from qualification"
+    );
+    Ok(serial)
 }
 
 fn ring_capture(log: &str) -> bool {
@@ -47,33 +226,96 @@ fn framed_serial(log: &str) -> Result<&str> {
     Ok(serial)
 }
 
+const SERIAL_STALL_IMAGE: &str = "8bffcfe3c6fa687a2a54c4eaa30e6f13786a0331006c54c8df5c87e274bbdd10";
+
 fn serial_payload(log: &str) -> Result<&str> {
     ensure!(
-        !log.contains("peer-expired") && !log.contains("peer-cutoff"),
+        !log.contains("peer-expired")
+            && !log.contains("peer-cutoff")
+            && !log.contains("window-expired"),
         "expired paired trace in passing log"
     );
-    let header = "=== Serial output ===\n";
-    let footer = "\n=====================\n";
-    let (prefix, output) = log.split_once(header).context("missing serial output")?;
-    let (serial, verdict) = output.split_once(footer).context("missing serial footer")?;
+    let (serial, verdict) = boot_sections(log)?;
+    use super::super::{
+        BATCH_COMPLETE, CHILD_AUTHORITY, FIXED_PRESSURE, GIFT_WITHDRAWN, SERIAL_COMPLETE,
+        SERIAL_LOSS, SERIAL_RECOVERED, WITHHELD_READ_FAULT,
+    };
+    // An RX-only verdict has the same batch count as a paired boot.
+    // Bind the complete launcher marker list to the recorded workload.
+    let mut markers = vec![
+        SERIAL_COMPLETE,
+        BATCH_COMPLETE,
+        SERIAL_LOSS,
+        SERIAL_RECOVERED,
+    ];
+    let gift = verdict.contains(GIFT_WITHDRAWN);
+    let fixed = verdict.contains(FIXED_PRESSURE);
+    // Keep incomplete serial rows measurable. The independent authority
+    // and pressure checks below still withhold their qualification credit.
     ensure!(
-        (prefix.is_empty() || prefix.ends_with('\n'))
-            && !output.contains(header)
-            && !verdict.lines().any(|line| line == footer.trim()),
-        "ambiguous serial output"
+        (gift || !serial.lines().any(|s| s == GIFT_WITHDRAWN))
+            && (fixed || !serial.lines().any(|s| s == FIXED_PRESSURE)),
+        "launcher omitted recorded probe"
     );
-    let mut verdicts = verdict
-        .lines()
-        .filter(|l| l.starts_with("PASS [board=") || l.starts_with("FAIL [board="));
+    if verdict.contains(&format!("{SERIAL_RECOVERED} + {GIFT_WITHDRAWN}")) {
+        markers.extend([GIFT_WITHDRAWN, WITHHELD_READ_FAULT]);
+        markers.extend_from_slice(CHILD_AUTHORITY);
+    } else {
+        // The first two archive formats put the fault immediately
+        // before the ledger. Neither supported fixed pressure.
+        ensure!(!fixed, "fixed pressure in legacy verdict");
+        for &marker in CHILD_AUTHORITY {
+            if marker.starts_with("pd=") {
+                if gift {
+                    markers.push(GIFT_WITHDRAWN);
+                }
+                markers.push(WITHHELD_READ_FAULT);
+            }
+            markers.push(marker);
+        }
+    }
+    if fixed {
+        markers.push(FIXED_PRESSURE);
+    }
     ensure!(
-        verdicts
-            .next()
-            .is_some_and(|l| l.starts_with("PASS [board=qemu_virt_aarch64]:")
-                && l.contains("100 ordered batches of 64"))
-            && verdicts.next().is_none(),
+        verdict
+            == format!(
+                "PASS [board=qemu_virt_aarch64]: found marker \"{}\"",
+                markers.join(" + ")
+            ),
         "missing or conflicting boot verdict"
     );
     Ok(serial)
+}
+
+// A single boot has exactly one launcher verdict, after the serial dump.
+// Reject a prior verdict or one embedded in guest output even when the
+// trailing verdict and all timing summaries agree.
+fn boot_sections(log: &str) -> Result<(&str, &str)> {
+    let header = "=== Serial output ===\n";
+    let footer = "\n=====================\n";
+    let (prefix, output) = log.split_once(header).context("missing serial output")?;
+    let (serial, report) = output.split_once(footer).context("missing serial footer")?;
+    ensure!(
+        (prefix.is_empty() || prefix.ends_with('\n'))
+            && log.matches(header.trim()).count() == 1
+            && !report.contains(footer.trim())
+            && log
+                .lines()
+                .filter(|line| line.trim() == footer.trim())
+                .count()
+                == 1,
+        "ambiguous serial output"
+    );
+    ensure!(
+        log.matches("PASS [board=").count() + log.matches("FAIL [board=").count() == 1,
+        "missing or conflicting boot verdict"
+    );
+    let verdict = report
+        .lines()
+        .find(|line| line.starts_with("PASS [board=") || line.starts_with("FAIL [board="))
+        .context("missing or conflicting boot verdict")?;
+    Ok((serial, verdict))
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -86,6 +328,11 @@ enum Profile {
 
 fn measurements(log: &str, profile: Profile) -> Result<(Value, TimingKey)> {
     let serial = verified_serial(log)?;
+    check_extra_work(serial, profile)?;
+    segment_costs(serial, profile)
+}
+
+fn check_extra_work(serial: &str, profile: Profile) -> Result<()> {
     super::super::trace_equal_work::check(serial, false)?;
     ensure!(
         !serial.lines().any(|line| {
@@ -114,7 +361,7 @@ fn measurements(log: &str, profile: Profile) -> Result<(Value, TimingKey)> {
             "experimental transport excluded from qualification"
         );
     }
-    segment_costs(serial, profile)
+    Ok(())
 }
 
 fn segment_costs(serial: &str, profile: Profile) -> Result<(Value, TimingKey)> {
@@ -143,6 +390,53 @@ fn segment_costs(serial: &str, profile: Profile) -> Result<(Value, TimingKey)> {
 // without changing any guest observations. Compare both full numeric
 // sequences in generation order. Keep the file digest for provenance.
 type TimingKey = [(Vec<u32>, Vec<u32>); 2];
+type CaptureKey = (TimingKey, Vec<Vec<u32>>);
+
+fn remember_capture(seen: &mut BTreeSet<CaptureKey>, key: TimingKey, serial: &str) -> Result<()> {
+    // Compare only columns the image reports. Earlier images predate
+    // IPC phases and the unpaired workload has no drain interval.
+    let present = |tag: &str| serial.lines().any(|s| s.trim_start().starts_with(tag));
+    let mut extra = Vec::new();
+    if present("peer-ipc") {
+        let (plain, traced) = super::super::timing_rows(serial, "peer-ipc ")?;
+        extra.extend([plain, traced]);
+    }
+    if present("peer-drain") {
+        extra.push(super::super::drain_ticks(serial, true)?);
+    }
+    if present("window-ticks") {
+        // The traced window equals the drain by contract. Include both
+        // here since uniqueness applies across boots, never within one.
+        let (plain, traced) = super::super::timing_rows(serial, "window-ticks ")?;
+        extra.extend([plain, traced]);
+    }
+    let current = (key, extra);
+    require_fresh_columns(seen, &current)?;
+    seen.insert(current);
+    Ok(())
+}
+
+// Compare before insertion so a rejected capture never becomes a baseline.
+// Compare complete ordered columns even when moved to another arm
+// or between IPC, total duration, window and drain records.
+fn require_fresh_columns(seen: &BTreeSet<CaptureKey>, key: &CaptureKey) -> Result<()> {
+    ensure!(
+        !seen.iter().any(|prior| prior.0 == key.0),
+        "duplicate guest timing series"
+    );
+    fn columns((totals, extra): &CaptureKey) -> impl Iterator<Item = &Vec<u32>> {
+        totals.iter().flat_map(|(a, b)| [a, b]).chain(extra)
+    }
+    for previous in seen {
+        for column in columns(previous) {
+            ensure!(
+                !columns(key).any(|v| v == column),
+                "reused guest timing column"
+            );
+        }
+    }
+    Ok(())
+}
 
 #[path = "trace_before.rs"]
 mod before;
@@ -222,17 +516,17 @@ fn long_pairs(key: &TimingKey) -> Result<Value> {
 
 // Failure diagnostics are untrusted. Only report the specific deadline
 // when the captured producer line and the launcher's verdict agree.
+// Diagnostic replays still need to classify real deadline failures. Only
+// apply launcher exclusions when accepting a fault as qualification evidence.
+fn qualification_failure_serial<'a>(log: &'a str, failure: &str) -> Option<&'a str> {
+    check_trace_environment(log).ok()?;
+    failure_serial(log, failure)
+}
+
 fn failure_serial<'a>(log: &'a str, failure: &str) -> Option<&'a str> {
-    let (header, output) = log.split_once("=== Serial output ===\n")?;
-    let (serial, report) = output.split_once("\n=====================\n")?;
-    if (!header.is_empty() && !header.ends_with('\n'))
-        || output.contains("=== Serial output ===")
-        || report.contains("=====================")
-        || report.lines().any(|l| l.starts_with("PASS [board="))
-        || !report
-            .lines()
-            .filter(|l| l.starts_with("FAIL [board="))
-            .eq([format!("FAIL [board=qemu_virt_aarch64]: {failure}").as_str()])
+    reject_placement(log).ok()?;
+    let (serial, verdict) = boot_sections(log).ok()?;
+    if verdict != format!("FAIL [board=qemu_virt_aarch64]: {failure}")
         || !serial
             .lines()
             .filter(|l| l.starts_with("[child-spawn-parent] FAIL"))
@@ -297,6 +591,7 @@ fn crossing(before: u64, wake: u64, resumed: u64) -> &'static str {
 }
 
 const DRAIN_FAILURE: &str = "[child-spawn-parent] FAIL paired trace drain deadline";
+const WINDOW_FAILURE: &str = "[child-spawn-parent] FAIL contiguous window deadline";
 const DIRECT_FAILURE: &str = "[child-spawn-parent] FAIL peer deadline";
 
 struct CollectorPrefix {
@@ -391,7 +686,114 @@ fn direct_failure(log: &str) -> Option<Value> {
 
 fn drain_failure(log: &str) -> Option<(u32, String, Option<Value>)> {
     let serial = failure_serial(log, DRAIN_FAILURE)?;
+    // Older launchers printed only the raw guest counters. If a breakdown
+    // is present, it must be the launcher's and agree with every counter.
+    let marker = "[xtask:test] trace drain failure";
+    if log.contains(marker) {
+        let row = drain_diagnostic(serial, DRAIN_FAILURE)?;
+        let expected = format!("\n=====================\n\n{marker} {row}\nFAIL [board=");
+        if log.matches(marker).count() != 1 || !log.contains(&expected) {
+            return None;
+        }
+    }
+    parse_drain_failure(log, serial, false)
+}
+
+// Live launches have a final serial capture and a separate launcher error.
+// Never infer a timeout from a guest line alone or change the launch verdict.
+pub(in crate::cmd_test) fn drain_diagnostic(serial: &str, error: &str) -> Option<Value> {
+    if !matches!(error, DRAIN_FAILURE | WINDOW_FAILURE)
+        || !serial
+            .lines()
+            .filter(|l| l.starts_with("[child-spawn-parent] FAIL"))
+            .eq([error])
+        || serial.contains("PASS [board=")
+        || serial.contains("FAIL [board=")
+        || serial.contains("[xtask:test] trace drain failure")
+    {
+        return None;
+    }
+    if error == WINDOW_FAILURE {
+        return window_diagnostic(serial);
+    }
+    parse_drain_failure(serial, serial, true)?.2
+}
+
+fn window_diagnostic(serial: &str) -> Option<Value> {
+    if serial.matches("window-expired").count() != 1
+        || [
+            "peer-expired",
+            "peer-cutoff",
+            "peer overrun",
+            "batch overrun",
+        ]
+        .iter()
+        .any(|s| serial.contains(s))
+    {
+        return None;
+    }
+    let prefix = collector_prefix(serial, WINDOW_FAILURE).ok()?;
+    let line = serial
+        .split_once(WINDOW_FAILURE)?
+        .0
+        .lines()
+        .last()?
+        .strip_prefix("window-expired ")?;
+    let [generation, traced, direct, batch, total]: [u64; 5] = line
+        .split(' ')
+        .map(str::parse)
+        .collect::<Result<Vec<_>, _>>()
+        .ok()?
+        .try_into()
+        .ok()?;
+    let hz = 62_500_000;
+    if line != format!("{generation} {traced} {direct} {batch} {total}")
+        || !(1..=100).contains(&generation)
+        || traced > 1
+        || !(1..hz).contains(&direct)
+        || batch == 0
+        || total < hz
+    {
+        return None;
+    }
+    if traced == 1 {
+        if !prefix.matches_generation(generation) {
+            return None;
+        }
+    } else {
+        // On odd generations the traced arm must already have drained.
+        let expected = 2 * (generation as usize - 1 + generation as usize % 2);
+        if prefix.before_failure != expected || prefix.total != expected {
+            return None;
+        }
+    }
+    let before = total.checked_sub(batch)?;
+    let transition = before.checked_sub(direct)?;
+    Some(
+        json!({"generation":generation, "profile":"adjacent","traced":traced==1,
+        "hz":hz, "finished":total,"batch_start":before,"overrun":total-hz,
+        "first_expired_boundary":if before>=hz {"before_batch"} else {"batch_end"},
+        "ticks":{"direct":direct,"transition":transition,"batch_with_drain":batch}}),
+    )
+}
+
+fn parse_drain_failure(
+    log: &str,
+    serial: &str,
+    diagnostic: bool,
+) -> Option<(u32, String, Option<Value>)> {
     let prefix = collector_prefix(serial, DRAIN_FAILURE).ok()?;
+    if [
+        "batch overrun",
+        "peer overrun",
+        "peer-phases",
+        "window-expired",
+    ]
+    .iter()
+    .any(|marker| log.contains(marker))
+    {
+        return None;
+    }
     let last = prefix.before_failure.div_ceil(2) as u32;
     // Historical failures did not include a breakdown. Never attribute
     // timings from a wrapper or a second, contradictory failure.
@@ -413,7 +815,8 @@ fn drain_failure(log: &str) -> Option<(u32, String, Option<Value>)> {
         .try_into()
         .ok()?;
     let hz = 62_500_000;
-    if !prefix.matches_generation(generation)
+    if raw != format!("{generation} {direct} {control} {batch} {total}")
+        || !prefix.matches_generation(generation)
         || !(1..hz).contains(&direct)
         || !(1..hz).contains(&control)
         || batch == 0
@@ -440,18 +843,43 @@ fn drain_failure(log: &str) -> Option<(u32, String, Option<Value>)> {
             .ok()?;
         let wait = batch.checked_sub(work)?.checked_sub(signal)?;
         let resumed = total - wait;
-        if id != generation
+        if fields != format!("{id} {work} {signal} {yields} {expired}")
+            || id != generation
             || (expired != 0 && !(hz.max(resumed)..=total).contains(&expired))
             || (yields > 0 && resumed >= hz)
         {
             return None;
         }
+        // With no expired poll the producer observed tail == head.
+        // The collector issues both serial writes before releasing tail.
+        // A real polling timeout can still have either line in flight.
+        if expired == 0 {
+            let (before, _) = prior.split_once("peer-cutoff ")?;
+            if super::super::collector_records(before).count() != 2 * generation as usize {
+                return None;
+            }
+        }
         let wake = resumed - signal;
-        breakdown = Some(json!({
+        let mut fields = json!({
             "generation":generation, "first_expired_boundary":crossing(before, wake, resumed),
             "batch_start":before, "signal_start":wake, "signal_return":resumed,
             "finished":total, "overrun":total-hz, "yields":yields
-        }));
+        });
+        if diagnostic {
+            fields["hz"] = hz.into();
+            fields["expired_poll"] = expired.into();
+            fields["control_kind"] = if generation % 2 == 1 {
+                "plain_direct"
+            } else {
+                "plain_batch"
+            }
+            .into();
+            fields["ticks"] = json!({
+                "direct":direct, "control":control, "transition":other,
+                "batch_before_signal":work, "signal":signal, "after_signal":wait
+            });
+        }
+        breakdown = Some(fields);
         detail = format!(", before_signal={work}, signal={signal}, after_signal={wait}, yields={yields}, expired_poll={expired}");
     }
     let kind = if generation % 2 == 1 {
@@ -465,6 +893,8 @@ fn drain_failure(log: &str) -> Option<(u32, String, Option<Value>)> {
 use super::super::trace_image;
 #[derive(Default, serde::Serialize)]
 struct Launch {
+    #[serde(skip)]
+    costs: Option<[campaign::Miss; 3]>,
     #[serde(skip)]
     post: Option<Value>,
     #[serde(skip)]
@@ -487,6 +917,12 @@ struct Launch {
     before: Option<Value>,
     #[serde(skip)]
     ceiling: Option<Value>,
+    #[serde(skip)]
+    direct_budget: Option<Value>,
+    #[serde(skip)]
+    minimum_generations: Option<Value>,
+    #[serde(skip)]
+    service_cut: Option<Value>,
     #[serde(skip)]
     crossings: Option<Value>,
     #[serde(skip)]
@@ -532,20 +968,218 @@ fn summaries_match(log: &str, row: &Value) -> bool {
     records.next().is_none() && !rest.lines().any(|line| timing(&line))
 }
 
+#[test]
+#[ignore = "reads two archived 30-boot pressure series"]
+fn replay_direct_phases() -> Result<()> {
+    let proof = Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification");
+    for (name, complete, attributed) in [("intervals", 24, 24), ("status-reply", 29, 0)] {
+        let archive = proof.join(format!("dec25/trace-{name}/series"));
+        let expected: Vec<Value> = serde_json::from_slice(&fs::read(
+            proof.join(format!("dec26/trace-sporadic-irq/{name}.json")),
+        )?)?;
+        ensure!(expected.len() == BOOTS);
+        let mut seen = BTreeSet::new();
+        let temp = private_dir().tempdir()?;
+        let mut counted = 0;
+        for (i, record) in expected.iter().enumerate() {
+            let n = i + 1;
+            let rc = fs::read_to_string(archive.join(format!("{n}.rc")))?;
+            let status = rc.trim().parse::<u32>()?;
+            ensure!(status <= 1);
+            let log = calls::read_boot_log(&archive, &n.to_string(), status)?;
+            fs::write(temp.path().join(format!("{n}.log")), log)?;
+            fs::write(temp.path().join(format!("{n}.rc")), rc)?;
+            let mut launch = Launch::default();
+            let row = read_capture(temp.path(), n, &mut seen, Profile::Paired, &mut launch);
+            ensure!(record["boot"] == n && record["log_sha256"] == json!(launch.log_sha256));
+            if status != 0 {
+                ensure!(row.is_err() && launch.before.is_none() && record["ipc"].is_null());
+                continue;
+            }
+            let row = row?;
+            if let Some(phases) = launch.before {
+                counted += 1;
+                let rates = &phases["direct_rates"];
+                let tail = &phases["direct_crossings"];
+                ensure!(
+                    rates == &record["ipc"]["direct_rates"]
+                        && tail == &record["ipc"]["direct_crossings"]
+                );
+                ensure!(
+                    row["publication"]["within_cost_target"]
+                        == (rates["fails_rate"] == false && tail["fails_latency"] == false)
+                );
+            } else {
+                ensure!(
+                    record["ipc"].is_null()
+                        && row["publication"].get("direct_components").is_none()
+                );
+            }
+        }
+        ensure!(seen.len() == complete && counted == attributed);
+        println!("PHASES {name} complete={complete} attributed={counted}");
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 fn read_boot(
     dir: &Path,
     n: usize,
-    seen: &mut BTreeSet<TimingKey>,
+    seen: &mut BTreeSet<CaptureKey>,
     profile: Profile,
 ) -> Result<Value> {
     read_capture(dir, n, seen, profile, &mut Launch::default())
 }
 
+// These experiments retain the stock schedule. Keep their success, RX
+// and fault binaries in the dedicated pilot readers only.
+const GROUP_IMAGE: &str = "4fcf313d8a8169a5a0e5f58667276177d4ff85fe9de69de483fc8c2df09c13ae";
+const GROUP_RX: &str = "98f1bd6e90996757fabe57673c19ee67a3926444317a1bac3758bc7cc6bbcc4d";
+const JOINED_IMAGE: &str = "df5f1ddd0b80cbeac84fe17e11b51c7f7294cdb09580cd27728849432dd8b762";
+const JOINED_RX: &str = "721f5d1fae412d700bb3f28e1cd2e7d9722700f3eea985c74b567d00e76a4997";
+const PREFIX_IMAGE: &str = "cafdd6f1c4d4329a06020e5cc392833686c5dc00f8f1dc1ff14fe9baf9a912ab";
+const PREFIX_RX: &str = "b8efc69b4369b95406154f8b61d3cf9f580c008249645df7aff94205ecab1e1a";
+const INLINE_IMAGE: &str = "8395c682f9e2f456a51c67654897bbb86b414bbb27e35aff4aae9b860539f7d8";
+const INLINE_RX: &str = "f809eb3148bdfd1f765bfca6f35c09616a79dd195591c4b42b55da3978ee553e";
+const FOUR_IMAGE: &str = "3e551dea3d3e8997b0ca1f11ec98d074f7fb9716c6d675e71da33cc1b578acec";
+const FOUR_RX: &str = "b6778bcde3667eb342c9fe246a163edc390f17a7e15ca1ce9f46c220584427a8";
+const LANES_IMAGE: &str = "1503de369c56423ff36165ee18150e5f9369f17189502b2cd14f2ad6c6e9214e";
+const LANES_RX: &str = "d6b6704a05742fe0aa6e045f5a73105f2e36ac70b614155c9edf99d8e9467ea4";
+const PAIR_TRIAL: &str = "c3d11f3d8ad70141925324e8664f414e89b80d32dec8268c3f18ba9abf3b75e1";
+const PAIR_SCALAR: &str = "1a6d044ed69a2daa01323e119326788381b24aaa8bd9bbb271bafff2f35f72c8";
+const PAIR_RX: &str = "268aecca22200bd4890e2a5155387b34c031276a80d408fe50441f38e6277715";
+const PAIR_FAULT: &str = "1395992d62f63427d7d5166db738b6722041b802e4d441c248d6f02a9f077242";
+const PAIR_DIRTY: &str = "14617f18e9f2ea7d7219e5355a721dd36cbf7ee0e43e7a8327dfef7f08bfcb76";
+const PRIVATE_CODE_IMAGES: &[&str] = &[
+    PAIR_TRIAL,
+    PAIR_SCALAR,
+    PAIR_RX,
+    PAIR_FAULT,
+    PAIR_DIRTY,
+    LANES_IMAGE,
+    LANES_RX,
+    GROUP_IMAGE,
+    GROUP_RX,
+    JOINED_IMAGE,
+    JOINED_RX,
+    PREFIX_IMAGE,
+    PREFIX_RX,
+    INLINE_IMAGE,
+    INLINE_RX,
+    FOUR_IMAGE,
+    FOUR_RX,
+    // Earlier paired collector experiments with requester changes.
+    "ae6c2fa5f50449cdaae9bec9d3b98ef527ba4ec0ae881d6bce4a3fa3bd9cd797",
+    "4e3054d06a944f86f2e37b6eb855d5bcbd83698393dc366aa0f3054bee49305e",
+    "8828ee076509dd841d3c67407fdfb8276aac954c960cffe437f33df57d744d41",
+    "d430eb22a75cc1c587a7b39e5fb1dc831f5bb03296446b2d4363a7ba6e41d19a",
+    // dec30/trace-repeat-status
+    "09dcca2abd91cd2feae9fd0b1cac28811170cb66b9c2b18472750717b50d3185",
+    "c3f6da4942c6509d974d6d8ada637b744c63a3af88d36abaa28c81e0785cfd95",
+    "b3fb1f19d8abc5db45c973cf50949c3ee99b9ab78ba7e0a40cd33d36c05a652f",
+    // dec31/trace-status-chain
+    "9e8206c308e1807e3cd1e0a7d5c154df674ba5e7a92e6608da300646620618a2",
+    "f4acddf2ae32b1ee7290a55b867108f8a719fb24be96b9ddf198c1cdddebf718",
+    "07502c62f82f50e89807cec6a7194b8624c6343b06ed9b595e9add73a082c0d1",
+    // dec31/trace-status-frame
+    "570cf0291b76526a4f04897a973a90faf9eed5bc301239a388c4f09733ade20a",
+    "10dab9b1597c7571bd01dab4dede414fc1e26af5a52f12adae2eb8e523ad9abe",
+    "5fefbcac09d44bdc59d8e785ed9a7bb4cd5ed7aa216fb3a6c3254b11f1d9b8b2",
+    "21215b3c7c9c9e73fe3f09439fb6571f3ee4916ed6baaafcbb31c815be707d81",
+    // dec31/trace-status-frame/scalar
+    "95c9014a1918f3e4ab5f5375e8241a656b1e1d8d931274be7c6817eff5834167",
+    "df780a3e04a7b62198c46899cfe11d6023aace4305d4b4eb784697f190e19c8e",
+    "562afc647bb8dcf8d1f5ea3330b754d8b0c123d5d93fdd94dd692c7b16c08760",
+    "f03ba07a6074441535db1938de6ae4641a878df7ecf05a7a138817c5359069d7",
+];
+// Known private schedules. Even a rewritten stock binding line must
+// not admit these images into a normal series. Offline pilot replay
+// checks the exact alternative schedule and image independently.
+const SERIAL37_IMAGE: &str = "ae417ff6ef9c6a817b271d42256e94a2730b14771092351e9146382989009e3d";
+const SERIAL37_RX: &str = "efc6dd2c8226f6e29bb59cff45272fc37aea271ef5e6930d195b311a21ae66f3";
+const ASYMMETRIC_IMAGE: &str = "4c083c9b858df8336d110998d0049f2ed7c0e4d75ecbb31e6746a16a748a5979";
+const SERIAL10_IMAGE: &str = "2c0f46c0fb3b8211e01c32fb44fff6c99d65084cc308b56f5cd81c6a4bad4c67";
+const SERIAL10_RX: &str = "978bdddb1e7d1fb165ceb9364e08d01758f046fcb660b6ae6dc884a8a9f81f91";
+const SERIAL10_EDGES: &str = "32e57a86be3e9bd4b8c40cf193d93ec5b6275129f3d09b46503cabbd225d7413";
+const RATIO_IMAGE: &str = "914d1ee4fe1a68367bfd21ed17cde97c1ddb1ec0b5c9383dfd91a07ad99f6bc6";
+const RATIO_RX: &str = "3d314d9de265ae40611da1ca19f10536728b2e446efbf19070438adf96527ce1";
+const RATIO_EDGES: &str = "d4f3039cafb7c11d9e8661db269d48bb04106d5fce278886301d53075f3ed6db";
+const UNBLOCK_RX: &str = "720251226beb12c415035b8406cdf683816f300d4efc34929a7f0d10bef57299";
+const UNBLOCK_IMAGE: &str = "2e91e0f7426b3b60418b45335dc378eb3d58f7d0a9105701f70393ea91d06c9f";
+const SERIAL20_IMAGE: &str = "780c3c8634244e1842fd6e09d382223f47ee029bb48ea7e90b7e793644872c25";
+const SERIAL20_RX: &str = "10d3e600e2c2231fc7405c72284935f3071f8a86e1bb20ae095f170ae4673a6f";
+const QUEUE_EDGES: &str = "f876cc1780eff3e2eb41475be8ff713beb4659410a499cd0b37eb2a4b0e174ab";
+const STATUS_EDGES: &str = "c5176bbce3c0f8dbef672a6a2fffc97ca542184906ae7c7b7f2b07f9ff06ebb5";
+const SERIAL20_PHASES: &str = "d81abe96c06070827ce4cd1c31c87bffdeac3c8b9946352a0ee9ca6627b3e7bf";
+const DEEP_PHASES: &str = "274cb4ab9fdc021ca075fa20da99495189473656d16d936932bd906fda5833b8";
+const DEEP_GROUP_PHASES: &str = "520f427d16474f142202e605e81c6d3e907e95dc5e8b430f8b01512ce1293a3a";
+const DEEP_GROUP_IMAGE: &str = "ec437b9c4a2dd17cabfd99a956c5eb84c0c1a557efeccdea9bab625debcb8905";
+const DEEP_GROUP_RX: &str = "844244b3a6d48c2c94eddc997dbbd79ce4dc0164a3359461b1cb923befffad92";
+const DEEP_CONTROL_IMAGE: &str = "bc3ebff04e824bb5125a90add5081cff794e1b36b0e032d33035f488be5af4a4";
+const ASYMMETRIC_RX: &str = "7e8546a0b33c9a7254bf08d6cbe1b06c7aa7e09aad98ef0199986eed2baf47c9";
+const ASYMMETRIC_SPANS: &str = "65890b9f7850da5e6460394690a004446d9e4668d23b4fe38829b44b88acfb27";
+const OFFSET_IMAGE: &str = "63f07a3a4e220ac7b0f81c63ff602941b92136b4e0c9dbb79f90b55a775af0e1";
+const OFFSET_RX: &str = "b14abb684d4a462c90bf14ffd75248d1b324ac4828b3c4b1ab050b50399ab957";
+const LONG_SERIAL_IMAGE: &str = "b2605758988bf06bcd9f32384ba7101ac296a397f477d31ef5e1dc18299266ef";
+const LONG_SERIAL_RX: &str = "1c081e2efdf10548ebd7e11e20e9f7bab2787e7bb5b910ef69a3a03dc70580ea";
+const SHORT_CONTROL_IMAGE: &str =
+    "8cd9bce7253537794ac830334c592abc17f1e8b58940ddb9876dc11fada0aff5";
+
+// Pin auxiliary builds too, even when a qualification transcript is relabelled.
+const PRIVATE_AUXILIARY: &[(&str, &str, &str)] = &[
+    ("serial37", "rx", SERIAL37_RX),
+    ("asymmetric", "rx", ASYMMETRIC_RX),
+    ("asymmetric", "spans-1", ASYMMETRIC_SPANS),
+    ("long-serial", "rx", LONG_SERIAL_RX),
+    ("offset", "rx", OFFSET_RX),
+    ("deep-group", "rx", DEEP_GROUP_RX),
+    ("serial20", "rx", SERIAL20_RX),
+    ("unblock", "rx", UNBLOCK_RX),
+    ("refill-pair", "rx", RATIO_RX),
+    ("serial10", "rx", SERIAL10_RX),
+    ("serial10", "edge1", SERIAL10_EDGES),
+    ("refill-pair", "edge1", RATIO_EDGES),
+    ("serial20", "spans-1", SERIAL20_PHASES),
+    ("status-edges", "edge1", STATUS_EDGES),
+    ("queue-edges", "edge1", QUEUE_EDGES),
+    ("deep-phases", "deep-1", DEEP_PHASES),
+    ("deep-phases", "deepgroup-1", DEEP_GROUP_PHASES),
+];
+
+// Schedule text is not an image identity. Cover earlier builds of the same
+// profile too. Each tuple points to a real capture exercised below.
+#[rustfmt::skip]
+const PRIVATE_SCHEDULES: &[(&str, &str, &str)] = &[
+    ("serial37", "serial37", SERIAL37_IMAGE),
+    ("offset", "offset", OFFSET_IMAGE),
+    ("long-serial", "longserial", LONG_SERIAL_IMAGE),
+    ("long-serial", "shortpair", SHORT_CONTROL_IMAGE),
+    ("asymmetric", "asym", ASYMMETRIC_IMAGE),
+    ("asymmetric", "deep", DEEP_CONTROL_IMAGE),
+    ("deep-group", "deepgroup", DEEP_GROUP_IMAGE),
+    ("serial20", "serial20", SERIAL20_IMAGE),
+    ("unblock", "unblock", UNBLOCK_IMAGE),
+    ("refill-pair", "ratio", RATIO_IMAGE),
+    ("serial10", "serial10", SERIAL10_IMAGE),
+    ("short-pair", "shortpair", "3837879c3f89abc8ccd85913f5cf643d74c91c959315083730571d306d2820be"),
+    ("short-refill", "short8", "82db464c55232b1d8b4288e87e68de58e3a12e95aff7299da70bc8d24146576d"),
+    ("short-refill", "dual8", "079e0986fafd4ea9fb2a120007232abf31f9f49671fb7f733c552addf24217d0"),
+    ("deep-irq", "deep", "55f710a71d9fbc9ec061c93f749a9ce44f811b5dc524d91fb34df7f32d47b26a"),
+    ("deep-irq", "deepirq", "c5b2bf3f10a3c5ffa42a779370a3f281f2d77e564bc3b5a7fe04e0f1d8bd74f0"),
+    ("request-depth", "deep", "63b1980098ed644ae1e35a00cf635a32e3fee783841a476f930646435aa77900"),
+    ("request-depth", "req100", "7248b41181533ee3a8cc0c5a0d439f4e8911f35deff789e0daed809e33549970"),
+    ("deep-sporadic", "sporadic", "1568498833ba350d412f54c4ea82f79c701bc2d533a3f5dafca104c744babed1"),
+    ("endpoint-share", "sender", "731468f66b8e1447fe711c779567b85361f2d83391a44747c3d0f0b1eb96f405"),
+    ("endpoint-share", "server", "1417fd8130ca69a39d409a6d19727ebc6b52997eb79b6ffedc4de9af2f15fd2d"),
+    ("serial-period", "serialonly", "5ec3361048246d93070f2dc4034e603149474d771c1c1ced223eeaa94f65b97f"),
+    ("dual-period", "tandem", "916bf467f58fc5e850a2d566304fa0a167f9160abf296af0e744373401d39592"),
+];
+
 fn read_capture(
     dir: &Path,
     n: usize,
-    seen: &mut BTreeSet<TimingKey>,
+    seen: &mut BTreeSet<CaptureKey>,
     profile: Profile,
     launch: &mut Launch,
 ) -> Result<Value> {
@@ -560,6 +1194,19 @@ fn read_capture(
     let hash = format!("{:x}", Sha256::digest(log.as_bytes()));
     launch.log_sha256 = Some(hash.clone());
     launch.images = trace_image::parse(&log);
+    ensure!(
+        !PRIVATE_CODE_IMAGES.iter().any(|image| log.contains(image)),
+        "private code image excluded, log_sha256={hash}"
+    );
+    ensure!(
+        !PRIVATE_SCHEDULES
+            .iter()
+            .any(|&(_, _, digest)| log.contains(digest))
+            && !PRIVATE_AUXILIARY
+                .iter()
+                .any(|&(_, _, digest)| log.contains(digest)),
+        "private period image excluded, log_sha256={hash}"
+    );
     ensure!(
         !ring_capture(&log),
         "diagnostic serial capture excluded, log_sha256={hash}"
@@ -629,20 +1276,30 @@ fn read_capture(
     let savings = crossings
         .as_ref()
         .map(|limits| savings::report(&key, limits));
-    let (post, before, ceiling) =
+    let (post, before, ceiling, direct_budget, minimum_generations, service_cut) =
         if profile == Profile::Paired && row["publication"].get("direct_components").is_some() {
             let (plain, ipc) = super::super::timing_rows(serial, "peer-ipc ")?;
+            let mut phases = before::report(&plain, &ipc);
+            phases["direct_rates"] = before::direct_rates(&key[0].0, &key[0].1, &ipc)?;
+            phases["direct_crossings"] = before::direct_crossings(&key[0].0, &key[0].1, &ipc)?;
             (
                 Some(post::report(&key, &ipc)),
-                Some(before::report(&plain, &ipc)),
+                Some(phases),
                 Some(ceiling::report(&key, &ipc)),
+                Some(post::direct_budget(&key[0], &ipc)?),
+                Some(post::minimum_generations(&key, &ipc)),
+                Some(post::service_cut(&key, &ipc)?),
             )
         } else {
-            (None, None, None)
+            (None, None, None, None, None, None)
         };
     let order = pairs.as_ref().map(|_| order::report(&key));
     let tails = pairs.as_ref().map(|_| recurrence::collect(&key));
-    ensure!(seen.insert(key), "duplicate guest timing series");
+    let costs = (profile == Profile::Paired)
+        .then(|| campaign::classify(&key, &row))
+        .transpose()?;
+    remember_capture(seen, key, serial)?;
+    launch.costs = costs;
     launch.tails = tails;
     launch.post = post;
     launch.delivery = delivery;
@@ -652,6 +1309,9 @@ fn read_capture(
     launch.order = order;
     launch.before = before;
     launch.ceiling = ceiling;
+    launch.direct_budget = direct_budget;
+    launch.minimum_generations = minimum_generations;
+    launch.service_cut = service_cut;
     launch.ipc = ipc;
     row["boot"] = n.into();
     row["functional"] = true.into();
@@ -735,6 +1395,10 @@ pub(super) fn test(run: &Run) -> Result<Value> {
     let require_ranks = matches!(profile, Profile::Paired | Profile::Adjacent);
     if profile == Profile::Paired {
         fs::write(
+            run.dir.join("costs.json"),
+            serde_json::to_vec_pretty(&campaign::report(&launches))?,
+        )?;
+        fs::write(
             run.dir.join("recurrence.json"),
             serde_json::to_vec_pretty(&recurrence::report(&launches))?,
         )?;
@@ -787,6 +1451,30 @@ pub(super) fn test(run: &Run) -> Result<Value> {
         fs::write(
             run.dir.join("before-publication.json"),
             serde_json::to_vec_pretty(&before)?,
+        )?;
+        let budgets: Vec<_> = launches
+            .iter()
+            .map(|l| json!({"boot":l.boot,"log_sha256":l.log_sha256,"direct_budget":l.direct_budget}))
+            .collect();
+        fs::write(
+            run.dir.join("direct-budget.json"),
+            serde_json::to_vec_pretty(&budgets)?,
+        )?;
+        let cuts: Vec<_> = launches
+            .iter()
+            .map(|l| json!({"boot":l.boot,"log_sha256":l.log_sha256,"service_cut":l.service_cut}))
+            .collect();
+        fs::write(
+            run.dir.join("service-cut.json"),
+            serde_json::to_vec_pretty(&cuts)?,
+        )?;
+        let changes: Vec<_> = launches
+            .iter()
+            .map(|l| json!({"boot":l.boot,"log_sha256":l.log_sha256,"minimum_generations":l.minimum_generations}))
+            .collect();
+        fs::write(
+            run.dir.join("minimum-generations.json"),
+            serde_json::to_vec_pretty(&changes)?,
         )?;
         let ceilings: Vec<_> = launches
             .iter()
@@ -912,18 +1600,20 @@ pub(super) fn test(run: &Run) -> Result<Value> {
         );
         bounds::require_complete(&launches)?;
     }
+    // Missing authority or pressure evidence invalidates a cost comparison.
+    // Keep the timing reports for diagnosis, but surface this failure first.
+    ensure!(
+        authority
+            .iter()
+            .all(|row| row["verified"] == true && row["pressure"] == true),
+        "unverified child authority or pressure, see authority.json"
+    );
     ensure!(
         pass(primary) == BOOTS
             && pass("batch") == BOOTS
             && (!paired || pass("combined") == BOOTS)
             && (profile != Profile::Adjacent || windows == BOOTS),
         "M3 cost exceeded, see timings.json"
-    );
-    ensure!(
-        authority
-            .iter()
-            .all(|row| row["verified"] == true && row["pressure"] == true),
-        "unverified child authority or pressure, see authority.json"
     );
     Ok(summary)
 }
@@ -941,6 +1631,150 @@ mod register_fields;
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn stock_schedule_does_not_authorize_private_code() -> Result<()> {
+        let base = Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification");
+        let tmp = private_dir().tempdir()?;
+        let mut identities = BTreeSet::new();
+        for (dir, roles) in [
+            ("dec30/trace-repeat-status", &["trial-1", "rx", "fault"][..]),
+            ("dec31/trace-status-chain", &["trial-1", "rx", "fault"]),
+            (
+                "dec31/trace-status-frame",
+                &["trial-1", "rx", "fault", "dirty"],
+            ),
+            (
+                "dec31/trace-status-frame/scalar",
+                &["trial-1", "rx", "fault", "dirty"],
+            ),
+            (
+                "dec31/trace-pair-words",
+                &["trial-1", "scalar-1", "rx", "fault", "dirty"],
+            ),
+            ("dec31/trace-lanes", &["lanes-1", "rx"]),
+            ("dec28/trace-twin", &["twin-1", "rx"]),
+            ("dec28/trace-both-ends", &["ends-1", "rx"]),
+            ("dec31/trace-group", &["group-1", "rx"]),
+            ("dec31/trace-joined", &["joined-1", "rx"]),
+            ("dec31/trace-prefix", &["prefix-1", "rx"]),
+            ("dec31/trace-inline", &["inline-1", "rx"]),
+            ("dec31/trace-four", &["four-1", "rx"]),
+        ] {
+            for &name in roles {
+                let rc = if matches!(name, "fault" | "dirty") {
+                    2
+                } else {
+                    0
+                };
+                let raw = calls::read_boot_log(&base.join(dir).join("paired"), name, rc)?;
+                let image = trace_image::parse(&raw).context("private launch")?;
+                ensure!(identities.insert(image.image_digest().to_owned()));
+                if name.ends_with("-1") {
+                    let serial = verified_serial(&raw)?;
+                    crate::cmd_test::live_trace_schedule(serial)?;
+                    crate::cmd_test::verify_trace_refills(serial)?;
+                }
+                fs::write(tmp.path().join("1.rc"), format!("{rc}\n"))?;
+                fs::write(tmp.path().join("1.log"), &raw)?;
+                let err = read_boot(tmp.path(), 1, &mut BTreeSet::new(), Profile::Paired)
+                    .err()
+                    .with_context(|| format!("private image admitted {dir}/{name}"))?;
+                ensure!(
+                    err.to_string().contains("private code image"),
+                    "{dir}/{name}: {err}"
+                );
+            }
+        }
+        ensure!(identities.len() == PRIVATE_CODE_IMAGES.len());
+        Ok(())
+    }
+
+    #[test]
+    fn exchanged_endpoint_periods_cannot_claim_stock() -> Result<()> {
+        use crate::cmd_test::{
+            live_trace_schedule, verify_trace_refills, TRACE_BOUND, TRACE_REFILLS,
+        };
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/dec31");
+        let tmp = private_dir().tempdir()?;
+        fs::write(tmp.path().join("1.rc"), "0\n")?;
+        let mut images = BTreeSet::new();
+        for &(dir, profile, digest) in PRIVATE_SCHEDULES {
+            let archive = root.join(format!("trace-{dir}/paired"));
+            let raw = calls::read_boot_log(&archive, &format!("{profile}-1"), 0)?;
+            ensure!(images.insert(digest));
+            ensure!(
+                trace_image::parse(&raw)
+                    .context("pilot image")?
+                    .image_digest()
+                    == digest
+            );
+            let mut changed = raw.clone();
+            for line in framed_serial(&raw)?.lines() {
+                if line.starts_with("[rt] trace SC bound ") {
+                    changed = changed.replace(line, TRACE_BOUND);
+                } else if line.starts_with("[rt] trace refills ") {
+                    changed = changed.replace(line, TRACE_REFILLS);
+                }
+            }
+            ensure!(changed != raw, "{dir}/{profile} already stock");
+            let serial = verified_serial(&changed)?;
+            live_trace_schedule(serial)?;
+            verify_trace_refills(serial)?;
+            fs::write(tmp.path().join("1.log"), changed)?;
+            let row = read_boot(tmp.path(), 1, &mut BTreeSet::new(), Profile::Paired);
+            ensure!(row.is_err(), "{dir}/{profile} admitted with stock labels");
+            ensure!(row
+                .unwrap_err()
+                .to_string()
+                .contains("private period image"));
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn private_period_image_cannot_claim_stock_schedule() -> Result<()> {
+        let base = Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/dec31");
+        let archive = base.join("trace-asymmetric/paired");
+        let tmp = private_dir().tempdir()?;
+        fs::write(tmp.path().join("1.rc"), "0\n")?;
+        let stock = calls::read_boot_log(&archive, "stock-1", 0)?;
+        fs::write(tmp.path().join("1.log"), &stock)?;
+        let mut launch = Launch::default();
+        let row = read_capture(
+            tmp.path(),
+            1,
+            &mut BTreeSet::new(),
+            Profile::Paired,
+            &mut launch,
+        )?;
+        for field in [
+            "pressure_verified",
+            "authority_verified",
+            "schedule_verified",
+        ] {
+            ensure!(row[field] == true, "missing stock {field}");
+        }
+        ensure!(launch.priorities_verified && launch.refills_verified);
+        let stock_image = launch.images.context("stock image")?;
+        for &(suite, name, private) in PRIVATE_AUXILIARY {
+            let raw = calls::read_boot_log(&base.join(format!("trace-{suite}/paired")), name, 0)?;
+            ensure!(
+                trace_image::parse(&raw)
+                    .context("auxiliary image")?
+                    .image_digest()
+                    == private,
+                "{suite}/{name} image"
+            );
+            let changed = stock.replace(stock_image.image_digest(), private);
+            ensure!(changed != stock);
+            fs::write(tmp.path().join("1.log"), changed)?;
+            let error =
+                read_boot(tmp.path(), 1, &mut BTreeSet::new(), Profile::Paired).unwrap_err();
+            ensure!(error.to_string().contains("private period image"));
+        }
+        Ok(())
+    }
+
     #[test]
     fn reject_narrowed_status_replies() -> Result<()> {
         use super::super::super::{verify_status_receipt, STATUS_RECEIPT};
@@ -960,6 +1794,8 @@ mod tests {
         let marked = serial.replacen(mark, &format!("{STATUS_RECEIPT}\n{mark}"), 1);
         verify_status_receipt(&marked)?;
         for invalid in [
+            format!("STATUS challenge index words label op bytes 10 8 8197 4294975493 4\n{marked}"),
+            format!("{marked}\n[child-spawn-parent] FAIL malformed STATUS reply residue\n"),
             format!("{serial}\n{STATUS_RECEIPT}\n"),
             format!("{marked}\n{STATUS_RECEIPT}\n"),
             marked.replace(STATUS_RECEIPT, &format!("echo {STATUS_RECEIPT}")),
@@ -1098,6 +1934,63 @@ mod tests {
             Ok(row["authority_verified"] == true)
         };
         assert!(check(raw)?);
+        // Preserve every line and the launcher verdict. Move individual
+        // receipts across the operation they are supposed to confirm.
+        let mut accepted = Vec::new();
+        let swap = |a: &str, b: &str| {
+            raw.replacen(a, "SWAP_RECEIPT", 1)
+                .replacen(b, a, 1)
+                .replacen("SWAP_RECEIPT", b, 1)
+        };
+        let [peer, reclaimed, empty, validated, installed, entry, ledger] = *CHILD_AUTHORITY;
+        let heading = "[child-spawn-parent] endowment delta (report, not proof; seL4 has no cap enumeration):";
+        let mut contradictions = Vec::new();
+        for (name, edited) in [
+            ("missing heading", raw.replacen(heading, "", 1)),
+            ("missing total", raw.replacen("total=2", "", 1)),
+            ("wrong total", raw.replacen("total=2", "total=3", 1)),
+            (
+                "truncated",
+                raw.replacen("truncated_adds=0", "truncated_adds=1", 1),
+            ),
+            ("saturated", raw.replacen("saturated=0", "saturated=1", 1)),
+            ("duplicate", raw.replacen("total=2", "total=2\ntotal=2", 1)),
+            (
+                "second PD",
+                raw.replacen(entry, &format!("{entry}\npd=other index=2 frame=1"), 1),
+            ),
+            ("swapped counters", swap("total=2", "saturated=0")),
+            ("late counter", swap("saturated=0", ledger)),
+            ("early total", swap(entry, "total=2")),
+        ] {
+            assert_ne!(raw, edited);
+            if check(&edited)? {
+                contradictions.push(name);
+            }
+        }
+        ensure!(
+            contradictions.is_empty(),
+            "accepted inconsistent ledgers: {contradictions:?}"
+        );
+        for (a, b) in [
+            (peer, reclaimed),
+            (reclaimed, empty),
+            (empty, installed),
+            (installed, GIFT_WITHDRAWN),
+            (GIFT_WITHDRAWN, validated),
+            (validated, entry),
+            (entry, ledger),
+            (installed, WITHHELD_READ_FAULT),
+        ] {
+            if check(&swap(a, b))? {
+                accepted.push((a, b));
+            }
+        }
+        ensure!(
+            accepted.is_empty(),
+            "accepted {} receipt inversions: {accepted:?}",
+            accepted.len()
+        );
         for marker in CHILD_AUTHORITY
             .iter()
             .copied()
@@ -1134,6 +2027,8 @@ mod tests {
             format!("{raw}\n[xtask:test] lab unknown launcher option\n"),
             format!("[xtask:test] diagnostic icount shift=4\n{raw}"),
             format!("{raw}\n[xtask:test] diagnostic icount shift=3\n"),
+            format!("{raw}\ntrace cursor coverage 100 odd 98 spans 2 wraps\n"),
+            format!("{CURSOR_IMAGE}\n{raw}"),
         ] {
             assert!(measurements(&marked, Profile::Paired).is_err());
         }
@@ -1151,6 +2046,17 @@ mod tests {
     fn reject_crossed_outcomes_and_contradictory_verdicts() -> Result<()> {
         let raw = include_str!("../../../docs/qualification/dec24/trace-frame/1.log");
         let serial = verified_serial(raw)?;
+        let (_, verdict) = boot_sections(raw)?;
+        let pressure = crate::cmd_test::FIXED_PRESSURE;
+        for changed in [
+            verdict.replace("62500000 Hz", "62500001 Hz"),
+            verdict.replace("0x00000020", "0x00000000"),
+            format!("{} + {pressure}\"", verdict.trim_end_matches('"')),
+            String::from("PASS [board=qemu_virt_aarch64]: 100 ordered batches of 64"),
+        ] {
+            assert_ne!(changed, verdict);
+            assert!(verified_serial(&raw.replace(verdict, &changed)).is_err());
+        }
         let exchange = |a: &str, b: &str| {
             let x = serial.lines().find(|s| s.contains(a)).unwrap();
             let y = serial.lines().find(|s| s.contains(b)).unwrap();
@@ -1172,6 +2078,14 @@ mod tests {
             "PASS [board=other]: unrelated",
         ] {
             assert!(verified_serial(&format!("{raw}\n{verdict}\n")).is_err());
+            assert!(verified_serial(&format!("{verdict}\n{raw}")).is_err());
+            assert!(verified_serial(&raw.replacen(
+                "peer 001 ",
+                &format!("{verdict}\npeer 001 "),
+                1
+            ))
+            .is_err());
+            assert!(verified_serial(&format!("{raw}\n  {verdict}\n")).is_err());
         }
         Ok(())
     }
@@ -1387,6 +2301,31 @@ mod tests {
     }
 
     #[test]
+    fn adjacent_plain_window_cannot_be_reused_as_batch_ticks() -> Result<()> {
+        let mut seen = BTreeSet::new();
+        let mut windows = Vec::new();
+        for boot in 1..=3 {
+            let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../docs/qualification/dec24/trace-adjacent/adjacent")
+                .join(format!("{boot}.log"));
+            let raw = fs::read_to_string(path)?;
+            let (_, key) = measurements(&raw, Profile::Adjacent)?;
+            let serial = framed_serial(&raw)?;
+            windows.push(super::super::super::timing_rows(serial, "window-ticks ")?.0);
+            remember_capture(&mut seen, key, serial)?;
+        }
+        // An older unpaired capture supplies no auxiliary columns.
+        // Its totals still cannot recycle one of the contiguous windows.
+        for plain in windows {
+            let key = [(vec![1; 100], vec![2; 100]), (plain, vec![3; 100])];
+            let err = remember_capture(&mut seen, key, "").unwrap_err();
+            ensure!(err.to_string().contains("reused guest timing column"));
+        }
+        ensure!(seen.len() == 3);
+        Ok(())
+    }
+
+    #[test]
     fn adjacent_windows_include_both_segments_and_match_consumption() -> Result<()> {
         let raw = include_str!("../../../docs/qualification/dec24/trace-adjacent/adjacent/1.log");
         let parse = |s: &str| measurements(s, Profile::Adjacent);
@@ -1495,6 +2434,10 @@ mod tests {
                 .replacen(&full, loss, 1)
                 .replacen("swap", &full, 1),
             raw.replacen("pressure collector ready", "", 1),
+            raw.replacen(loss, &format!("{loss}\n[child_spawn_parent] P001"), 1),
+            raw.replacen(loss, &format!("{loss}\n {loss}"), 1),
+            raw.replacen(loss, &format!("{loss}\n\x1b[31m{loss}"), 1),
+            raw.replacen(recovery, &format!("{recovery}\n{loss}"), 1),
             raw.replacen(loss, "", 1),
             raw.replacen(recovery, "", 1),
             raw.replacen(loss, &loss.replace("parent", "child"), 1),
@@ -1586,6 +2529,74 @@ mod tests {
         assert_eq!(report["drain_max"], 57);
         assert_eq!(report["within_cost_target"], false);
         assert!(super::super::super::paired_costs(&log, false).is_err());
+        // The diagnostic reverses both pairs. The earlier direct call
+        // is traced on even generations, so only those have a 5-tick
+        // direct control instead of the 25-tick intervening batch.
+        let reversed = log
+            .lines()
+            .map(|line| match line.strip_prefix("peer-drain ") {
+                Some(row) => {
+                    let (i, ticks) = row.split_once(' ').unwrap();
+                    format!("peer-drain {i} {}", if ticks == "37" { 57 } else { 37 })
+                }
+                None => line.to_owned(),
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+        let reverse = |s: &str| {
+            super::super::super::ordered_notification_costs::<true, true>(s, true, false, false)
+        };
+        assert_eq!(reverse(&reversed).unwrap().unwrap(), report);
+        assert!(reverse(&log).is_err() && parse(&reversed).is_err());
+        assert!(reverse(&reversed.replace("peer-drain 3 57", "peer-drain 3 56")).is_err());
+        assert!(reverse(&reversed.replace("peer-drain 4 37", "peer-drain 4 36")).is_err());
+        // Crossed orders put both control segments (5 + 25 ticks) or
+        // neither inside the traced window. Test both parity boundaries.
+        for direct in [true, false] {
+            let mut crossed = log.clone();
+            for i in 1..=100 {
+                let old = if i % 2 == 1 { 37 } else { 57 };
+                let delay = if (i % 2 == 0) == direct { 62 } else { 32 };
+                crossed = crossed.replace(
+                    &format!("peer-drain {i} {old}\n"),
+                    &format!("peer-drain {i} {delay}\n"),
+                );
+            }
+            let check = |s: &str| {
+                if direct {
+                    super::super::super::ordered_notification_costs::<true, false>(
+                        s, true, false, false,
+                    )
+                } else {
+                    super::super::super::ordered_notification_costs::<false, true>(
+                        s, true, false, false,
+                    )
+                }
+            };
+            assert_eq!(check(&crossed).unwrap().unwrap()["drain_max"], 62);
+            assert!(parse(&crossed).is_err() && reverse(&crossed).is_err());
+            for (value, short) in [(62, 61), (32, 31)] {
+                assert!(check(&crossed.replacen(
+                    &format!(" {value}\n"),
+                    &format!(" {short}\n"),
+                    1
+                ))
+                .is_err());
+            }
+        }
+        let conflicts = [
+            " [child-spawn-parent] paired trace publication 99 signals",
+            "[child-spawn-parent] paired\ttrace  publication 100 final signals",
+            "[child-spawn-parent] contiguous 65-call windows v2",
+            " window-ticks 1 30 37",
+            " early-wake 1 0 0 0 0",
+            "[child-spawn-parent] lab early  notification v1",
+        ];
+        let accepted: Vec<_> = conflicts
+            .into_iter()
+            .filter(|extra| parse(&format!("{log}{extra}\n")).is_ok())
+            .collect();
+        assert!(accepted.is_empty(), "accepted conflicts: {accepted:?}");
         for bad in [
             log.replace("batch 032 D", "batch 032 A"),
             log.replace("batch 016 ", "batch 017 "),
@@ -1605,6 +2616,99 @@ mod tests {
         ] {
             assert!(parse(&bad).is_err());
         }
+    }
+    #[test]
+    fn reused_timing_column_is_detected_even_after_relabeling() {
+        let original = [(vec![1; 100], vec![2; 100]), (vec![3; 100], vec![4; 100])];
+        let seen = BTreeSet::from([(original, (5..=9).map(|i| vec![i; 100]).collect())]);
+        for source in 1..=9 {
+            for target in 0..9 {
+                let mut columns = std::array::from_fn(|i| vec![10 + i as u32; 100]);
+                columns[target].fill(source);
+                let [a, b, c, d, e, f, g, h, i] = columns;
+                let mut key = ([(a, b), (c, d)], vec![e, f, g, h, i]);
+                assert!(require_fresh_columns(&seen, &key).is_err());
+                // A matching prefix alone is insufficient.
+                for column in key.0.iter_mut().flat_map(|(a, b)| [a, b]).chain(&mut key.1) {
+                    column[99] += 10;
+                }
+                assert!(require_fresh_columns(&seen, &key).is_ok());
+            }
+        }
+    }
+    #[test]
+    fn changed_totals_cannot_reuse_one_ipc_or_drain_column() -> Result<()> {
+        use std::io::Read;
+        let capture = include_bytes!(
+            "../../../docs/qualification/dec27/trace-compact/paired/compact-1.log.gz"
+        );
+        let mut raw = String::new();
+        flate2::read::GzDecoder::new(&capture[..]).read_to_string(&mut raw)?;
+        // Change all four totals and one IPC column away from ranked
+        // observations. Then leave exactly one column intact per variant.
+        let changed = raw
+            .replace("peer-ticks 3 45204 2194210", "peer-ticks 3 45203 2194209")
+            .replace("peer-ipc 3 45148 2194053", "peer-ipc 3 45147 2194053")
+            .replace(
+                "batch-ticks 3 199989 10144433",
+                "batch-ticks 3 199988 10144432",
+            );
+        let ipc = changed.replace("peer-drain 3 12384320", "peer-drain 3 12384319");
+        let drain = changed.replace("peer-ipc 3 45147 2194053", "peer-ipc 3 45147 2194052");
+        let fresh = drain.replace("peer-drain 3 12384320", "peer-drain 3 12384319");
+        ensure!(changed != ipc && changed != drain && fresh != drain);
+        let dir = private_dir().tempdir()?;
+        for (n, text) in [(1, &raw), (2, &ipc), (3, &drain), (4, &fresh)] {
+            fs::write(dir.path().join(format!("{n}.rc")), "0\n")?;
+            fs::write(dir.path().join(format!("{n}.log")), text)?;
+            let mut launch = Launch::default();
+            read_capture(
+                dir.path(),
+                n,
+                &mut BTreeSet::new(),
+                Profile::Paired,
+                &mut launch,
+            )?;
+            ensure!(launch.summaries_match == Some(true));
+        }
+        let mut seen = BTreeSet::new();
+        read_boot(dir.path(), 1, &mut seen, Profile::Paired)?;
+        for n in [2, 3] {
+            let result = read_boot(dir.path(), n, &mut seen, Profile::Paired);
+            ensure!(result.is_err(), "accepted repeated column in variant {n}");
+            ensure!(result
+                .unwrap_err()
+                .to_string()
+                .contains("reused guest timing column"));
+            ensure!(seen.len() == 1);
+        }
+        read_boot(dir.path(), 4, &mut seen, Profile::Paired)?;
+        ensure!(seen.len() == 2);
+        Ok(())
+    }
+
+    #[test]
+    fn changing_one_batch_cannot_reuse_three_timing_columns() -> Result<()> {
+        let raw = include_str!("../../../docs/qualification/dec24/trace-burst/1.txt");
+        let changed = raw.replace("batch-ticks 1 4703274 ", "batch-ticks 1 4703275 ");
+        ensure!(raw != changed);
+        let dir = private_dir().tempdir()?;
+        let mut seen = BTreeSet::new();
+        for (n, text) in [(1, raw), (2, changed.as_str())] {
+            fs::write(dir.path().join(format!("{n}.rc")), "0\n")?;
+            fs::write(dir.path().join(format!("{n}.log")), text)?;
+            // Both are structurally valid when read alone.
+            read_boot(dir.path(), n, &mut BTreeSet::new(), Profile::Paired)?;
+        }
+        read_boot(dir.path(), 1, &mut seen, Profile::Paired)?;
+        let second = read_boot(dir.path(), 2, &mut seen, Profile::Paired);
+        ensure!(second.is_err(), "reused three of four guest timing columns");
+        ensure!(second
+            .unwrap_err()
+            .to_string()
+            .contains("reused guest timing column"));
+        ensure!(seen.len() == 1);
+        Ok(())
     }
     #[test]
     fn changed_wrapper_cannot_reuse_guest_samples() {
@@ -1781,6 +2885,82 @@ mod tests {
     }
 
     #[test]
+    fn completed_poll_requires_delivery_before_cutoff() -> Result<()> {
+        use flate2::read::GzDecoder;
+        use std::io::Read;
+        let file = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../docs/qualification/dec27/live-source35/gate-first.log.gz");
+        let mut gate = String::new();
+        GzDecoder::new(File::open(file)?).read_to_string(&mut gate)?;
+        // The gate contains other QEMU launches. Isolate only its last boot.
+        let start = gate
+            .rfind("=== Serial output ===\n")
+            .context("missing serial")?;
+        let raw = &gate[start..];
+        let (generation, _, detail) = drain_failure(raw).context("original cutoff")?;
+        assert_eq!(generation, 56);
+        assert_eq!(detail.unwrap()["first_expired_boundary"], "before_signal");
+        let batch = raw
+            .lines()
+            .find(|l| l.contains(" batch 056 "))
+            .context("batch")?;
+        let missing = raw.replace(&format!("{batch}\n"), "");
+        assert!(
+            drain_failure(&missing).is_none(),
+            "missing acknowledged batch"
+        );
+        let late = missing.replacen(DRAIN_FAILURE, &format!("{batch}\n{DRAIN_FAILURE}"), 1);
+        assert!(drain_failure(&late).is_none(), "batch after cutoff");
+        for replacement in [
+            "peer-cutoff 056 ",
+            "batch overrun\npeer-cutoff 56 ",
+            "peer overrun\npeer-cutoff 56 ",
+        ] {
+            assert!(drain_failure(&raw.replace("peer-cutoff 56 ", replacement)).is_none());
+        }
+        assert!(drain_failure(&raw.replace("peer-expired 56 ", "peer-expired +56 ")).is_none());
+
+        // This separate boot expired inside the loop. A pending final
+        // record is possible even though the original log contains it.
+        let file = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../docs/qualification/dec27/live-source35/serial-repeat.log.gz");
+        let mut repeat = String::new();
+        GzDecoder::new(File::open(file)?).read_to_string(&mut repeat)?;
+        let batch = repeat
+            .lines()
+            .find(|l| l.contains(" batch 096 "))
+            .context("repeat batch")?;
+        let pending = repeat.replace(&format!("{batch}\n"), "");
+        for log in [&repeat, &pending] {
+            let (_, _, timing) = drain_failure(log).context("expired inside poll")?;
+            assert_eq!(timing.unwrap()["first_expired_boundary"], "after_signal");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn window_receipt_requires_the_correct_arm_and_complete_prior_output() {
+        let prefix = "window-expired 1 1 10 62500000 62500020";
+        let capture = format!("{prefix}\n{WINDOW_FAILURE}\n");
+        let row = drain_diagnostic(&capture, WINDOW_FAILURE).unwrap();
+        assert_eq!(row["traced"], true);
+        assert_eq!(row["ticks"]["transition"], 10);
+        assert_eq!(row["overrun"], 20);
+        assert!(drain_diagnostic(&capture, DRAIN_FAILURE).is_none());
+        for invalid in [
+            "window-expired 1 0 10 62500000 62500020",
+            "window-expired 2 1 10 62500000 62500020",
+            "window-expired 1 1 10 62499989 62499999",
+            "window-expired 1 1 10 62500000 62500009",
+            "window-expired 1 1 10 62500000 062500020",
+            "window-expired 1 1 10 62500000 62500020\nother",
+        ] {
+            assert!(drain_diagnostic(&capture.replace(prefix, invalid), WINDOW_FAILURE).is_none());
+        }
+        assert!(drain_diagnostic(&format!("{prefix}\n{capture}"), WINDOW_FAILURE).is_none());
+    }
+
+    #[test]
     fn withheld_wake_uses_original_pair_deadline() -> Result<()> {
         use flate2::read::GzDecoder;
         use std::io::Read;
@@ -1799,6 +2979,30 @@ mod tests {
         let cutoff = drain_failure(&log).unwrap().2.unwrap();
         assert_eq!(cutoff["first_expired_boundary"], "after_signal");
         assert_eq!(cutoff["signal_start"], 6356186);
+        let (serial, _) = boot_sections(&log)?;
+        let row = drain_diagnostic(serial, DRAIN_FAILURE).context("missing breakdown")?;
+        assert_eq!(row["control_kind"], "plain_batch");
+        assert_eq!(row["ticks"]["after_signal"], 56217978);
+        assert_eq!(row["expired_poll"], 62569160);
+        assert_eq!(
+            row["ticks"]
+                .as_object()
+                .unwrap()
+                .values()
+                .map(|v| v.as_u64().unwrap())
+                .sum::<u64>(),
+            62574211
+        );
+        assert!(drain_diagnostic(serial, DIRECT_FAILURE).is_none());
+        assert!(drain_diagnostic(&format!("{serial}\n{DRAIN_FAILURE}"), DRAIN_FAILURE).is_none());
+        let marker = format!("[xtask:test] trace drain failure {row}\n");
+        let updated = log.replacen("FAIL [board=", &format!("{marker}FAIL [board="), 1);
+        assert_eq!(drain_failure(&updated), drain_failure(&log));
+        assert!(drain_failure(&updated.replace(&marker, &marker.repeat(2))).is_none());
+        assert!(
+            drain_failure(&updated.replace(&marker, &marker.replace("56217978", "0"))).is_none()
+        );
+        assert!(drain_failure(&format!("{marker}{log}")).is_none());
         // The batch itself has used only 0.902 s at failure.
         assert!(detail.contains("batch_with_drain=56346127, total_ticks=62574211"));
         assert!(detail.ends_with("before_signal=128102, signal=47, after_signal=56217978, yields=174, expired_poll=62569160"));
@@ -1883,6 +3087,15 @@ mod tests {
                 None
             );
             assert_eq!(drain_timeout(&format!("{raw}{raw}")), None);
+            for conflict in ["PASS [board=other]: stale", "FAIL [board=other]: stale"] {
+                assert!(drain_timeout(&format!("{conflict}\n{raw}")).is_none());
+                assert!(drain_timeout(&raw.replacen(
+                    "=== Serial output ===\n",
+                    &format!("=== Serial output ===\n{conflict}\n"),
+                    1
+                ))
+                .is_none());
+            }
         }
         Ok(())
     }
@@ -1930,6 +3143,14 @@ mod trace_icount;
 #[cfg(test)]
 #[path = "trace_placement.rs"]
 mod trace_placement;
+
+#[cfg(test)]
+#[path = "trace_host_wait.rs"]
+mod host_wait;
+
+#[cfg(test)]
+#[path = "trace_interval_wait.rs"]
+mod interval_wait;
 
 #[cfg(test)]
 #[path = "trace_joint.rs"]

@@ -1,0 +1,12 @@
+#492 direct time sensitivity. Use all 30 pinned position-phase inputs.
+For each boot freeze the original 100 plain totals. Reduce a selected
+group of elapsed spans in each traced sample by a common fraction,
+rounding savings down and retaining at least one tick. Rerank all
+100 totals every time. Find the least whole basis points passing both
+19 * traced median sum < 20 * plain median sum and
+10 * traced rank 99 < 11 * plain rank 99. Keep unreachable cases.
+Compare post-return, serial service, Call and ReplyRecv retry,
+dispatch and resume individually and jointly, then retry with both
+handoffs, and post-return with both handoffs. Record raw ranks and
+unreachable counts. These are optimistic intervention bounds only.
+No timing qualification, schedule selection or protocol changes.

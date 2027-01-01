@@ -14,6 +14,8 @@ mod rx;
 #[cfg(target_os = "linux")]
 mod scheduling;
 #[cfg(target_os = "linux")]
+pub(super) use scheduling::place_vcpu;
+#[cfg(target_os = "linux")]
 pub(in super::super) use scheduling::replay_cpu;
 #[cfg(target_os = "linux")]
 pub(in super::super) mod volume;
@@ -26,6 +28,7 @@ pub(super) use import::load;
 pub(in super::super) use import::{
     load_sealed, restore_sealed, stage_checkpoint, RecoveryLink, RecoverySpare,
 };
+pub(crate) use import::{receiver_records, source_records};
 pub(in super::super) use writes::fenced_records;
 #[cfg(target_os = "linux")]
 pub(in super::super) use writes::verify_journal;
@@ -36,6 +39,23 @@ pub(in super::super) fn prepare_storage_receiver(run: &Run) -> Result<String> {
 #[cfg(target_os = "linux")]
 pub(in super::super) fn frozen_records(path: &Path, id: &str) -> Result<usize> {
     writes::records(&File::open(path)?, id)
+}
+
+fn online_writes(run: &Run, receiver: &mut Replica, input: &File, id: &str) -> Result<()> {
+    ensure!(
+        receiver.update(run, input, Update::Online)? >= 3,
+        "missing online writes"
+    );
+    let before = writes::records(input, id)?;
+    let start = Instant::now();
+    while writes::records(input, id)? <= before {
+        ensure!(
+            start.elapsed() < Duration::from_secs(12),
+            "no later source write"
+        );
+        sleep(Duration::from_millis(25));
+    }
+    Ok(())
 }
 
 // Caller holds the board stopped. The worker can only stage a private
@@ -128,7 +148,12 @@ pub(super) enum SourceBlock {
     Default,
     Busy,
     Live100,
+    LiveRefill,
+    LiveSplit35,
+    LiveShare45,
+    LiveVcpu50,
     Live250,
+    Live50,
 }
 
 impl SourceBlock {
@@ -136,7 +161,12 @@ impl SourceBlock {
         match self {
             Self::Default => "GUEST_SOURCE_BLOCK_TEST=0",
             Self::Busy | Self::Live100 => "GUEST_SOURCE_BLOCK_TEST=1",
+            Self::LiveRefill => "GUEST_SOURCE_BLOCK_TEST=refill",
+            Self::LiveSplit35 => "GUEST_SOURCE_BLOCK_TEST=split35",
+            Self::LiveShare45 => "GUEST_SOURCE_BLOCK_TEST=share45",
+            Self::LiveVcpu50 => "GUEST_SOURCE_BLOCK_TEST=vcpu50",
             Self::Live250 => "GUEST_SOURCE_BLOCK_TEST=250",
+            Self::Live50 => "GUEST_SOURCE_BLOCK_TEST=50",
         }
     }
     fn label(self) -> &'static str {
@@ -144,7 +174,12 @@ impl SourceBlock {
             Self::Default => "default",
             Self::Busy => "block",
             Self::Live100 => "live-100",
+            Self::LiveRefill => "live-100-refill",
+            Self::LiveSplit35 => "live-100-split35",
+            Self::LiveShare45 => "live-100-share45",
+            Self::LiveVcpu50 => "live-100-vcpu50",
             Self::Live250 => "live-250",
+            Self::Live50 => "live-50",
         }
     }
 }
@@ -155,10 +190,37 @@ pub(in super::super) fn source_services<'a>(
 ) -> Result<Vec<&'a str>> {
     let share = match profile {
         "default" => None,
-        "block" | "live-100" => Some("1000/100000"),
+        "block" | "live-100" | "live-100-refill" | "live-100-share45" | "live-100-split35"
+        | "live-100-vcpu50" => Some("1000/100000"),
         "live-250" => Some("2500/250000"),
+        "live-50" => Some("500/50000"),
         _ => bail!("unknown source period"),
     };
+    let split = profile == "live-100-split35";
+    let mut monitor = serial
+        .lines()
+        .filter(|s| s.starts_with("[rt] export monitor"));
+    ensure!(
+        monitor.next() == split.then_some("[rt] export monitor 15000/100000")
+            && monitor.next().is_none(),
+        "unexpected source monitor reservation"
+    );
+    let expected = match profile {
+        "live-100-share45" => {
+            Some("[rt] export guest extra refills 56 45000/100000 secondary 5000/100000")
+        }
+        "live-100-split35" => Some("[rt] export guest extra refills 56 35000/100000"),
+        "live-100-vcpu50" => Some("[rt] export guest extra refills 56 12500/50000"),
+        "live-100-refill" => Some("[rt] export guest extra refills 56 25000/100000"),
+        _ => None,
+    };
+    let mut markers = serial
+        .lines()
+        .filter(|s| s.starts_with("[rt] export guest extra refills"));
+    ensure!(
+        markers.next() == expected && markers.next().is_none(),
+        "unexpected source guest refill profile"
+    );
     let mut bound = Vec::new();
     for line in serial
         .lines()
@@ -251,7 +313,11 @@ pub(super) fn copy_plan(suite: Suite, run_writer: bool, custody: bool) -> Result
                         | "seven-ring"
                         | "seven-path"
                         | "seven-net20"
-                        | "seven-net20-guest36")
+                        | "seven-net20-guest36"
+                        | "seven-net20-guest56"
+                        | "seven-net20-guest56-blk2"
+                        | "seven-net20-guest36-blk50"
+                        | "seven-net10-guest36")
                 )
                 && std::env::var("AOS_RECEIVER_IPC").as_deref() == Ok("1")
                 && std::env::var("AOS_FP_VERIFY").as_deref() == Ok("parallel")
@@ -457,19 +523,24 @@ pub(super) fn copy_plan(suite: Suite, run_writer: bool, custody: bool) -> Result
     }
     let source_block = match std::env::var_os("AOS_FP_SOURCE_PERIOD").as_deref() {
         None => SourceBlock::Default,
-        Some(x) if (x == "live-100" || x == "live-250") && guest_clock::live()
+        Some(x) if (x == "live-50" || x == "live-100" || x == "live-250" || x == "live-100-refill" || x=="live-100-share45" || x=="live-100-split35" || x=="live-100-vcpu50") && guest_clock::live()
             && online_v7 && !custody && storage.as_deref() == Some("transfer")
             && (std::env::var_os("AOS_REMOTE_LANES").is_some()
                 || (x == "live-100"
-                    && std::env::var("AOS_RECEIVER_PERIOD").as_deref() == Ok("seven-net20-guest36")
+                    && matches!(std::env::var("AOS_RECEIVER_PERIOD").as_deref(), Ok("seven-net20-guest36" | "seven-net20-guest56" | "seven-net20-guest56-blk2" | "seven-net20-guest36-blk50" | "seven-net10-guest36"))
                     && std::env::var("AOS_FP_TARGET_SCAN").as_deref() == Ok("planned-parallel")
                     && std::env::var_os("AOS_LIVE_FAULT").is_none()))
             && std::env::var("AOS_RESERVED_EVENTS").as_deref() == Ok("1")
             && std::env::var("AOS_FP_SOURCE_RAM").as_deref() == Ok("file")
             && std::env::var("AOS_FP_BACKOFF").as_deref() == Ok("drain")
-            && matches!(std::env::var("AOS_RECEIVER_PERIOD").as_deref(), Ok("seven-net20" | "seven-net20-guest36"))
+            && matches!(std::env::var("AOS_RECEIVER_PERIOD").as_deref(), Ok("seven-net20" | "seven-net20-guest36" | "seven-net20-guest56" | "seven-net20-guest56-blk2" | "seven-net20-guest36-blk50" | "seven-net10-guest36"))
             && std::env::var("AOS_RECEIVER_IPC").as_deref() == Ok("1") => {
-                if x == "live-100" { SourceBlock::Live100 } else { SourceBlock::Live250 }
+                if x == "live-100-refill" { SourceBlock::LiveRefill }
+                else if x=="live-100-share45" {SourceBlock::LiveShare45}
+                else if x=="live-100-split35" {SourceBlock::LiveSplit35}
+                else if x=="live-100-vcpu50" {SourceBlock::LiveVcpu50}
+                else if x=="live-50" {SourceBlock::Live50}
+                else if x == "live-100" { SourceBlock::Live100 } else { SourceBlock::Live250 }
         },
         Some(x) if x == "block" && online_v7 && !custody
             && matches!(storage.as_deref(), Some("busy" | "busy-cancel"))
@@ -477,11 +548,21 @@ pub(super) fn copy_plan(suite: Suite, run_writer: bool, custody: bool) -> Result
             && std::env::var_os("AOS_FP_BACKOFF").is_none()
             && std::env::var("AOS_RECEIVER_PERIOD").as_deref() == Ok("seven")
             && std::env::var("AOS_RECEIVER_IPC").as_deref() == Ok("1") => SourceBlock::Busy,
-        _ => bail!("AOS_FP_SOURCE_PERIOD requires block on the busy trial or live-100/live-250 on a reserved drain transfer"),
+        _ => bail!("AOS_FP_SOURCE_PERIOD requires block on the busy trial or a live-50/live-100/live-250/live-100-refill/live-100-share45/live-100-split35/live-100-vcpu50 reserved drain transfer"),
     };
     if let Some(flag) = std::env::var_os("AOS_LIVE_HOLD") {
         ensure!(
-            flag == "1" && matches!(source_block, SourceBlock::Live100 | SourceBlock::Live250),
+            flag == "1"
+                && matches!(
+                    source_block,
+                    SourceBlock::Live100
+                        | SourceBlock::Live250
+                        | SourceBlock::Live50
+                        | SourceBlock::LiveRefill
+                        | SourceBlock::LiveShare45
+                        | SourceBlock::LiveSplit35
+                        | SourceBlock::LiveVcpu50
+                ),
             "AOS_LIVE_HOLD=1 requires a live source block period"
         );
     }
@@ -640,7 +721,17 @@ pub(super) fn test(
             let serial = fs::read_to_string(run.dir.join("source.serial"))?;
             let period = source_block.label();
             let bound = source_services(&serial, period)?;
-            run.event(json!({"source_period":period,"source_services":bound}))?;
+            let mut event = json!({"source_period":period,"source_services":bound});
+            if matches!(
+                source_block,
+                SourceBlock::LiveRefill
+                    | SourceBlock::LiveShare45
+                    | SourceBlock::LiveSplit35
+                    | SourceBlock::LiveVcpu50
+            ) {
+                event["source_schedule"] = import::inspect_source(run, period)?;
+            }
+            run.event(event)?;
         }
         ensure!(
             fs::read_to_string(run.dir.join("source.serial"))?.contains("guest->serial_virt"),
@@ -850,6 +941,12 @@ pub(super) fn test(
         );
         run.event(json!({"phase":"disk-online-progress","copied_records":copied,"source_before":before,"source_after":writes::records(&input,id)?}))?;
     }
+    // Split setup across the two existing 20 s replica idle windows.
+    // Keep the first pass before writer startup and the seal after revocation.
+    let split_setup = matches!(
+        source_block,
+        SourceBlock::LiveRefill | SourceBlock::LiveVcpu50
+    );
     if let Some(receiver) = &mut service {
         let input = File::open(&source)?;
         if slow {
@@ -867,20 +964,8 @@ pub(super) fn test(
             }
         } else if disconnected {
             receiver.update(run, &input, Update::Cut)?;
-        } else {
-            ensure!(
-                receiver.update(run, &input, Update::Online)? >= 3,
-                "missing online writes"
-            );
-            let before = writes::records(&input, id)?;
-            let start = Instant::now();
-            while writes::records(&input, id)? <= before {
-                ensure!(
-                    start.elapsed() < Duration::from_secs(12),
-                    "no later source write"
-                );
-                sleep(Duration::from_millis(25));
-            }
+        } else if !split_setup {
+            online_writes(run, receiver, &input, id)?;
         }
     }
     if fp_retry || reserved_receiver {
@@ -948,6 +1033,13 @@ pub(super) fn test(
                 id,
                 relocated || el0,
                 pairing,
+                || {
+                    if split_setup {
+                        let receiver = service.as_mut().context("missing live replica")?;
+                        online_writes(run, receiver, &File::open(&source)?, id)?;
+                    }
+                    Ok(())
+                },
             )?;
         }
     }
@@ -974,10 +1066,15 @@ pub(super) fn test(
         )?;
     }
     if let Some(policy) = plan.context {
-        run.event(
-            json!({"phase":"context-backoff","limit":12,"paced":policy==fp::ContextWait::Paced,
-                "split":policy==fp::ContextWait::Split,"drain":policy==fp::ContextWait::Drain}),
-        )?;
+        let mut event = json!({"phase":"context-backoff","limit":12,"paced":policy==fp::ContextWait::Paced,
+                "split":policy==fp::ContextWait::Split,"drain":policy.polls()});
+        if policy == fp::ContextWait::Drain11 {
+            event["context_step_ms"] = json!(11);
+        }
+        if policy == fp::ContextWait::DeferredDrain {
+            event["first_busy_wait_ms"] = json!(69);
+        }
+        run.event(event)?;
     }
     if limit_fault {
         ensure!(
@@ -1143,6 +1240,8 @@ pub(super) fn test(
         let running = start.elapsed().as_micros();
         if busy {
             run.event(json!({"phase":"busy-source-resumed","attempt":attempt}))?;
+            // The VMM advances the drain generation even on an unpolled refusal.
+            blocked += 1;
         }
         let last = attempt >= if vectors { 12 } else { 4 };
         let mut drain = None;
@@ -1170,8 +1269,7 @@ pub(super) fn test(
                 }
             }
             0
-        } else if busy && plan.context == Some(fp::ContextWait::Drain) {
-            blocked += 1;
+        } else if busy && plan.context.is_some_and(|policy| policy.poll_busy(blocked)) {
             let sample = src
                 .source_ram
                 .as_ref()
@@ -1822,7 +1920,13 @@ pub(super) fn test(
             result["context_attempts"] = json!(attempt);
             result["context_paced"] = json!(policy == fp::ContextWait::Paced);
             result["context_split"] = json!(policy == fp::ContextWait::Split);
-            result["context_drain"] = json!(policy == fp::ContextWait::Drain);
+            result["context_drain"] = json!(policy.polls());
+            if policy == fp::ContextWait::DeferredDrain {
+                result["first_busy_wait_ms"] = json!(69);
+            }
+            if policy == fp::ContextWait::Drain11 {
+                result["context_step_ms"] = json!(11);
+            }
         }
         if let Some(manifest) = retained {
             ensure!(result["cut"] == manifest["cut"], "transfer cut changed");
@@ -2262,21 +2366,10 @@ fn fresh_request(
         format!("(wget -q -O /tmp/new-data http://10.0.2.100/{path} && touch /tmp/new-done) &")
             .as_bytes(),
     )?;
-    let mut request = Vec::new();
-    let deadline = Instant::now() + Duration::from_secs(15);
-    while !request.ends_with(b"\r\n\r\n") {
-        ensure!(
-            request.len() < 4096 && Instant::now() < deadline,
-            "replacement request deadline"
-        );
-        let mut byte = [0];
-        peer.read_exact(&mut byte)?;
-        request.push(byte[0]);
-    }
-    ensure!(
-        request.starts_with(format!("GET /{path} HTTP/").as_bytes()),
-        "wrong recovery request"
-    );
+    let (request, _) =
+        download::receive(peer, path, "10.0.2.100", Duration::from_secs(15), || {
+            Ok(true)
+        })?;
     fs::write(run.dir.join("replacement.http"), &request)?;
     write!(
         peer,
@@ -2649,38 +2742,100 @@ fn read_ram(
     output: Option<&Path>,
     id: &[u8],
     expected: u64,
-    mut dump: impl FnMut(u64, u64) -> Result<File>,
+    dump: impl FnMut(u64, u64) -> Result<File>,
 ) -> Result<(String, usize)> {
     let mut out = output.map(File::create_new).transpose()?;
     let mut reader = output.map(File::open).transpose()?;
+    read_spans(extents, expected, dump, move |rx| {
+        let mut digest = RamDigest::default();
+        for (offset, size, mut span) in rx {
+            ensure!(
+                offset == digest.bytes && span.metadata()?.len() == size,
+                "RAM span mismatch"
+            );
+            if let (Some(file), Some(input)) = (&mut out, &mut reader) {
+                ensure!(std::io::copy(&mut span, file)? == size, "short RAM copy");
+                // Re-read the assembled output, not the input buffer.
+                digest.consume(input.take(size), id)?;
+            } else {
+                digest.consume(span, id)?;
+            }
+            ensure!(digest.bytes == offset + size, "short RAM readback");
+        }
+        if let Some(file) = out {
+            file.sync_all()?;
+            ensure!(
+                file.metadata()?.len() == expected,
+                "unexpected RAM file length"
+            );
+        }
+        digest.finish(expected)
+    })
+}
+
+// The paused receiver has exactly 256 whole frames. While QMP writes
+// the next span, read the current one and hash its frames in order.
+// Only the reader owns the input descriptor. The digest thread receives
+// at most two reusable frames and has no monitor access.
+fn receiver_reference(
+    extents: &[(u64, u64)],
+    id: &[u8],
+    dump: impl FnMut(u64, u64) -> Result<File>,
+) -> Result<String> {
+    const FRAME: usize = 2 << 20;
+    let frames: Vec<_> = (0..256u64).map(|n| n * FRAME as u64).collect();
+    let (hash, _) = read_spans(extents, 512 << 20, dump, |rx| {
+        hash_spans(rx, &frames, FRAME, id)
+    })?;
+    Ok(hash)
+}
+
+type Spans = std::sync::mpsc::Receiver<(u64, u64, File)>;
+
+fn hash_spans(rx: Spans, frames: &[u64], frame: usize, id: &[u8]) -> Result<String> {
+    ensure!((1..=64).contains(&id.len()), "bad instance token");
+    let mut digest = RamDigest::default();
+    let mut current = None;
+    let mut left = 0;
+    import::pipeline_frames(
+        frames,
+        frame,
+        |offset, buf| {
+            if left == 0 {
+                current = None;
+                let (start, size, file) = rx.recv().context("missing RAM span")?;
+                ensure!(
+                    start == offset
+                        && size > 0
+                        && size % frame as u64 == 0
+                        && file.metadata()?.len() == size,
+                    "RAM span mismatch"
+                );
+                current = Some(file);
+                left = size;
+            }
+            current
+                .as_mut()
+                .context("missing RAM descriptor")?
+                .read_exact(buf)?;
+            left -= frame as u64;
+            Ok(())
+        },
+        |buf| digest.update(buf, id),
+    )?;
+    ensure!(left == 0 && rx.recv().is_err(), "extra RAM data");
+    digest.finish((frame * frames.len()) as u64)
+}
+
+fn read_spans(
+    extents: &[(u64, u64)],
+    expected: u64,
+    mut dump: impl FnMut(u64, u64) -> Result<File>,
+    consume: impl FnOnce(Spans) -> Result<String> + Send,
+) -> Result<(String, usize)> {
     std::thread::scope(|scope| {
-        let (tx, rx) = std::sync::mpsc::sync_channel::<(u64, u64, File)>(0);
-        let worker =
-            std::thread::Builder::new().spawn_scoped(scope, move || -> Result<String> {
-                let mut digest = RamDigest::default();
-                for (offset, size, mut span) in rx {
-                    ensure!(
-                        offset == digest.bytes && span.metadata()?.len() == size,
-                        "RAM span mismatch"
-                    );
-                    if let (Some(file), Some(input)) = (&mut out, &mut reader) {
-                        ensure!(std::io::copy(&mut span, file)? == size, "short RAM copy");
-                        // Re-read the assembled output, not the input buffer.
-                        digest.consume(input.take(size), id)?;
-                    } else {
-                        digest.consume(span, id)?;
-                    }
-                    ensure!(digest.bytes == offset + size, "short RAM readback");
-                }
-                if let Some(file) = out {
-                    file.sync_all()?;
-                    ensure!(
-                        file.metadata()?.len() == expected,
-                        "unexpected RAM file length"
-                    );
-                }
-                digest.finish(expected)
-            })?;
+        let (tx, rx) = std::sync::mpsc::sync_channel(0);
+        let worker = std::thread::Builder::new().spawn_scoped(scope, move || consume(rx))?;
         let result = (|| -> Result<Option<usize>> {
             let mut count = 0;
             let mut offset = 0;
@@ -2710,6 +2865,78 @@ fn read_ram(
         let count = result?;
         Ok((hash?, count.context("RAM reader exited early")?))
     })
+}
+
+#[test]
+fn receiver_reference_joins_failed_reads_and_checks_boundaries() -> Result<()> {
+    use std::io::Seek;
+    let file = |data: &[u8]| -> Result<File> {
+        let mut f = tempfile::tempfile()?;
+        f.write_all(data)?;
+        f.rewind()?;
+        Ok(f)
+    };
+    // Three frames across two noncontiguous extents. The token spans
+    // the final buffer of the first file and the first of the next.
+    let scan = |first: &[u8], second: &[u8], token: &[u8]| {
+        read_spans(
+            &[(4096, 8), (0, 4)],
+            12,
+            |addr, _| file(if addr == 0 { second } else { first }),
+            |rx| hash_spans(rx, &[0, 4, 8], 4, token),
+        )
+    };
+    assert_eq!(
+        scan(b"abcdefgh", b"ijkl", b"defghij")?,
+        (format!("{:x}", Sha256::digest(b"abcdefghijkl")), 2)
+    );
+    assert!(scan(b"abcdefgh", b"ijkl", b"ijab").is_err());
+    assert!(scan(b"abcdefg", b"ijkl", b"abc").is_err());
+    assert!(scan(b"abcdefgh", b"ijklm", b"abc").is_err());
+    assert!(scan(b"abcdefgh", b"ijkl", b"").is_err());
+    for sizes in [
+        &[(0, 4)][..],
+        &[(0, 6), (8, 2)],
+        &[(0, 12)],
+        &[(0, 8), (8, 4)],
+    ] {
+        assert!(read_spans(
+            sizes,
+            12,
+            |_, size| file(&vec![1; size as usize]),
+            |rx| hash_spans(rx, &[0, 4], 4, &[1])
+        )
+        .is_err());
+    }
+    let interrupted = read_spans(
+        &[(0, 4), (4, 4)],
+        8,
+        |offset, _| {
+            ensure!(offset == 0, "lost QMP");
+            file(b"abcd")
+        },
+        |rx| hash_spans(rx, &[0, 4], 4, b"abc"),
+    );
+    assert_eq!(interrupted.unwrap_err().to_string(), "lost QMP");
+    let short = read_spans(
+        &[(0, 8)],
+        8,
+        |_, _| {
+            let mut f = file(b"abcdefgh")?;
+            f.seek(std::io::SeekFrom::Start(1))?;
+            Ok(f)
+        },
+        |rx| hash_spans(rx, &[0, 4], 4, b"abc"),
+    );
+    assert_eq!(
+        short
+            .unwrap_err()
+            .downcast_ref::<std::io::Error>()
+            .unwrap()
+            .kind(),
+        std::io::ErrorKind::UnexpectedEof
+    );
+    Ok(())
 }
 
 #[test]
@@ -3027,7 +3254,7 @@ fn export_guest(
         max_span = 2 << 20;
         let mut reference_scan = || -> Result<(String, u128)> {
             let begin = Instant::now();
-            let (hash, _) = read_ram(&extents, None, id.as_bytes(), 512 << 20, |val, size| {
+            let hash = receiver_reference(&extents, id.as_bytes(), |val, size| {
                 dump(src, val, size, &tmp)?;
                 let extent = File::open(&tmp)?;
                 fs::remove_file(&tmp)?;
@@ -3245,7 +3472,11 @@ pub(in super::super) fn verify_replacement(
 
 #[test]
 fn live_source_period_requires_exact_bindings() -> Result<()> {
-    for (mode, share) in [("live-250", "2500/250000"), ("live-100", "1000/100000")] {
+    for (mode, share) in [
+        ("live-250", "2500/250000"),
+        ("live-100", "1000/100000"),
+        ("live-50", "500/50000"),
+    ] {
         let log = ["block_pd", "virtio_blk", "blk_virt"]
             .map(|name| format!("[rt] source {share} {name}\r\n"))
             .join("");
@@ -3263,6 +3494,40 @@ fn live_source_period_requires_exact_bindings() -> Result<()> {
             assert!(source_services(&bad, mode).is_err());
         }
         assert!(source_services(&log, "default").is_err());
+        if mode == "live-50" {
+            assert!(source_services(&log, "live-100").is_err());
+            assert!(source_services(&log.replacen(share, "1000/100000", 1), mode).is_err());
+        }
+        if mode == "live-100" {
+            let monitor = "[rt] export monitor 15000/100000\n";
+            let guest = "[rt] export guest extra refills 56 35000/100000\n";
+            let split = format!("{log}{monitor}{guest}");
+            let short = format!("{log}[rt] export guest extra refills 56 12500/50000\n");
+            source_services(&short, "live-100-vcpu50")?;
+            assert!(source_services(&short, "live-100-refill").is_err());
+            assert!(source_services(&split, "live-100-vcpu50").is_err());
+            source_services(&split, "live-100-split35")?;
+            let share = format!(
+                "{log}[rt] export guest extra refills 56 45000/100000 secondary 5000/100000\n"
+            );
+            source_services(&share, "live-100-share45")?;
+            assert!(source_services(
+                &share.replace("secondary 5000", "secondary 25000"),
+                "live-100-share45"
+            )
+            .is_err());
+            assert!(source_services(&share, "live-100-refill").is_err());
+            assert!(source_services(&split, "live-100-refill").is_err());
+            for bad in [
+                split.replace("15000", "25000"),
+                split.replace("35000", "25000"),
+                split.replace(monitor, ""),
+                split.replace(guest, ""),
+                format!("{split}{monitor}"),
+            ] {
+                assert!(source_services(&bad, "live-100-split35").is_err());
+            }
+        }
     }
     Ok(())
 }

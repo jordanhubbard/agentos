@@ -236,7 +236,7 @@ fn replay_split_placement() -> Result<()> {
         super::super::super::check_child_authority(serial, false)?;
         super::super::super::check_fixed_pressure(serial, true)?;
         let (costs, key) = tests::replay_diagnostic(&raw, serial)?;
-        ensure!(seen.insert(key));
+        remember_capture(&mut seen, key, serial)?;
         println!(
             "PLACEMENT {}",
             json!({"id":id,"runqueue_ns":wait,"costs":costs})

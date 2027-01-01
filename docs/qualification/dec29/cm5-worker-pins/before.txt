@@ -1,0 +1,5 @@
+-rw------- 1 jkh jkh 30 Dec 29 16:32 /var/tmp/cm5-pins-92c7c27/before/malformed-absent.log
+-rw------- 1 jkh jkh  0 Dec 29 16:32 /var/tmp/cm5-pins-92c7c27/before/malformed-fifo.log
+-rw------- 1 jkh jkh 69 Dec 29 16:32 /var/tmp/cm5-pins-92c7c27/before/malformed-long.log
+-rw------- 1 jkh jkh 25 Dec 29 16:32 /var/tmp/cm5-pins-92c7c27/before/malformed-nonhex.log
+-rw------- 1 jkh jkh 31 Dec 29 16:32 /var/tmp/cm5-pins-92c7c27/before/malformed-short.log

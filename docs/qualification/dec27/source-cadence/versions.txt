@@ -1,0 +1,21 @@
+6b42c6651307bbca8d4f67c44e29a0a08367459e
+ ec86afdcd662b5976d11d4994acf1b11a2979882 vendor/microkit (ec86afd)
+ e60776acc31097ca063806c257f07a3ec05eacf8 vendor/sel4 (e60776a)
+rustc 1.98.0 (88d9e12ae 2026-08-18)
+cargo 1.98.0 (797e8a9bc 2026-08-05)
+cc (Ubuntu 15.2.0-16ubuntu1) 15.2.0
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+Copyright (c) 2003-2025 Fabrice Bellard and the QEMU Project developers
+etcdctl version: 3.5.16
+API version: 3.5
+OpenSSH_10.2p1 Ubuntu-2ubuntu3.8, OpenSSL 3.5.5 27 Jan 2026
+7074c4f592e201dcd0440d0cc7cef30b30ff4e50fc01b61b8ec21bcc84671d5f  _build/cargo/debug/xtask
+892001d7f3d19b5b553d5a147e1e50b50e71087f8bf6aa941329fc323e6a6609  Makefile
+1cb90b41fe189ffeadd4c39377a28addab3836d83b2625c08b405c41915d16e0  kernel/agentos-root-task/Makefile
+f03db8dacaeca01a82185f201bbc59a75b5f74135dffe76c5caaaedf0da3f7df  kernel/agentos-root-task/include/contracts/guest_scheduling_caps.h
+5dd3dc360a6dd9d7b86e2266e720c7ec4ca674c0e724f51ccb3edee8bcc54498  kernel/agentos-root-task/src/main.c
+132e123379ae7f50bb0d2414b951f8e7a289e45e1ec901dda2907604a309a5c1  tests/platform/test_guest_scheduling.c
+7e436f329fe78a2dcc7f0cace89a20b068b6b1afb23400a676fee554c8156e2b  xtask/src/qualification/handoff/checkpoint.rs
+7cdd736ea9562b1e94878a2c93ed27911a02b458298642feec6d69f08c904f9e  xtask/src/qualification/handoff/checkpoint/fp.rs
+f91c423f084d02527939e06c040c5b7c381218a11d404323cb15935d97b153bc  xtask/src/qualification/handoff/checkpoint/import.rs
+4b13092a2c2b9525a3616e9e74658462b39aa6a66935a9f262c5282d95f8957a  xtask/src/qualification/receiver_series.rs

@@ -1,0 +1,1 @@
+Run ordinary paired pressure with the bounded child wait. Require protocol checks and 1 s drain, <5% median rate loss and <10% p99 growth for each path. Preserve misses. No aggregate claim from exploratory boots.

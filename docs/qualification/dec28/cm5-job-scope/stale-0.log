@@ -1,0 +1,3 @@
+CM5_STATE restored local 1 received 1
+{"started_epoch":"44444444444444444444444444444444"}
+pool stopped at transfer(s, &welcome, 4, false, until) && welcome == identity.version

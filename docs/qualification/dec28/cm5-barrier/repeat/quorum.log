@@ -1,0 +1,11 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.06s
+     Running unittests src/lib.rs (_build/cargo/debug/deps/xtask-4fe18c41f489513a)
+
+running 1 test
+{"incomplete_launches_denied":24}
+{"gateway_starts":6,"phase":"cut","policy_acks":30}
+{"gateway_starts":6,"phase":"resume","policy_acks":36}
+{"cut":{"boards_reaped":6,"policy_denied":6,"workers_reaped":6},"early_denied":true,"fresh_public_keys":24,"map":5,"result":{"boards":6,"case":"resume","cut_to_coordinator_exit_ms":0,"native_executions":24,"passed":true,"retries":0,"start_to_coordinator_exit_ms":9282,"tiles":144},"reuse_denied":true,"saved_count":120,"saved_mask":"xffffff"}
+test cmd_test::qualification::quorum::cm5::native_barrier ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 691 filtered out; finished in 43.88s

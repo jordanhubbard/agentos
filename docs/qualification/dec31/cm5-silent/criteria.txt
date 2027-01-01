@@ -1,0 +1,7 @@
+#516 mixed CPU and software Vulkan. Real seven Linux VM deployments.
+After successful admission, worker 1 sends a corrupted half-result then
+holds its socket open. Require coordinator read deadline expiry (30 s),
+23 other tiles complete, exact partial length discarded and one verified
+replacement with no victim credit. Require victim to observe peer closure
+without further dispatch, and all guests to terminate normally. Preserve
+original power-off cases. Run both original losses and test-host.

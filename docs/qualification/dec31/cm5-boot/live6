@@ -1,0 +1,7 @@
+    PID     LWP COMMAND         STAT WCHAN
+2366988 2366988 qemu-system-x86 Sl   poll_schedule_timeout.constprop.0
+2366988 2367008 qemu-system-x86 Sl   futex_do_wait
+2366988 2367017 CPU 0/TCG       Sl   futex_do_wait
+2366988 2367018 CPU 1/TCG       Sl   futex_do_wait
+2366988 2367019 CPU 2/TCG       Sl   futex_do_wait
+2366988 2367020 CPU 3/TCG       Sl   futex_do_wait

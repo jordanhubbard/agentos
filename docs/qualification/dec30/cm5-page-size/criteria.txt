@@ -1,0 +1,7 @@
+#516. Reproduce the impact on the hosted supervisor of an exec'd child
+truncating its own tile memfd before entering compute_tile. Use disposable
+test inputs. Require fixed size in both directions from launch through reap,
+reject unsealed and partially sealed descriptors before mapping or callbacks,
+preserve writable result sharing, and require verified CPU and Vulkan output.
+Test real subprocesses and six-worker deployments. Keep GPU and physical
+CM5 admission out of scope for these Linux software checks.

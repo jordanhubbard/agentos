@@ -1,0 +1,52 @@
+e7f36b331065c0280b4dd69827de38f5c1062f0d
+7f95dd7544199e37cf94e0f0521dbfc62136b370e2fa5d33583e7100b9282e28  kernel/agentos-root-task/Makefile
+afca3f2fa09d201663c36b3496ae95f15466e75cd08d7a6f8722e206f5ef05d2  kernel/agentos-root-task/include/contracts/guest_scheduling_caps.h
+ee03192e30069e188ffd64d9de44239b7d72944b820b6c1e1de4b2372540a083  kernel/agentos-root-task/src/main.c
+65784b94d9859f14c3eb0fe3b2cadf029f5ee64c973be7d45e74a5e056fa59f6  services/vm-manager/vm_manager.c
+708daf06edcb5731b1251052f1252b862409749dc9ad9988908f382e01c230c7  xtask/src/qualification/handoff.rs
+f628c07bbda3b67f20c0d34a0574c9bd56573301c380005bc466b6e934199f75  xtask/src/qualification/handoff/checkpoint.rs
+405b931274b036b987f4a022e9b2e049d6928c79ea056fee7424e7f08528bd0b  xtask/src/qualification/handoff/checkpoint/import.rs
+daf835b66265ae31f6448a86c01a63125100c4fc6053d4788757b7b8e896388c  xtask/src/qualification/receiver_series.rs
+2afb2799775f60a1ef0651bfffa46c8a63f12adeb5dbe86258f83f72aab921db  _build/cargo/debug/xtask
+0312798655f885e41e7f88984ae753c3f989096ee1adbf0462f0539de9425656  Cargo.lock
+Linux 7.0.0-48-generic x86_64
+rustc 1.98.0 (88d9e12ae 2026-08-18)
+clang version 23.0.0git (https://github.com/llvm/llvm-project.git f6e4e71fcdbff98cb060f87695c75f00b43bf918)
+llvm-objcopy, compatible with GNU objcopy
+LLVM (http://llvm.org/):
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+microkit-sdk-2.3.1-agentos-e60776ac-cr2-four-board
+CPU CORE SOCKET    MAXMHZ
+  0    0      0 5700.0000
+  1    0      0 5700.0000
+  2    1      0 5700.0000
+  3    1      0 5700.0000
+  4    2      0 5700.0000
+  5    2      0 5700.0000
+  6    3      0 5700.0000
+  7    3      0 5700.0000
+  8    4      0 6000.0000
+  9    4      0 6000.0000
+ 10    5      0 6000.0000
+ 11    5      0 6000.0000
+ 12    6      0 5700.0000
+ 13    6      0 5700.0000
+ 14    7      0 5700.0000
+ 15    7      0 5700.0000
+ 16    8      0 4400.0000
+ 17    9      0 4400.0000
+ 18   10      0 4400.0000
+ 19   11      0 4400.0000
+ 20   12      0 4400.0000
+ 21   13      0 4400.0000
+ 22   14      0 4400.0000
+ 23   15      0 4400.0000
+ 24   16      0 4400.0000
+ 25   17      0 4400.0000
+ 26   18      0 4400.0000
+ 27   19      0 4400.0000
+ 28   20      0 4400.0000
+ 29   21      0 4400.0000
+ 30   22      0 4400.0000
+ 31   23      0 4400.0000

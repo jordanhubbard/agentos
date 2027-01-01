@@ -1,0 +1,18 @@
+{
+  "capture": {
+    "discarded_bytes": 0,
+    "rotations": 0,
+    "target_start": 0
+  },
+  "elapsed_ms": 22118,
+  "identity": "^@ok\r\narm-installer\r\nuid=0(root) gid=0(root) groups=0(root)\r\n5f997ce8-48bf-4c42-b0d7-6d4ebfd95684\r\nConnection to 127.0.0.1 closed.\r\r\n",
+  "marker": "AOS no enrollment",
+  "port": 32911,
+  "replay_denied": true,
+  "reverse_forward_denied": true,
+  "revoked": true,
+  "role": "arm-installer",
+  "snapshot_bytes": 473,
+  "wrong_host_denied": true,
+  "wrong_key_denied": true
+}

@@ -1,6 +1,7 @@
 use super::super::{sel4_sdk_path, tamper_bundle_pd_byte, wait_for_x86_reduced_smoke};
 use super::*;
 
+mod admission;
 pub(super) mod desktop;
 
 const FIRMWARE: &str = "agentOS UEFI: loading seL4 and root module";
@@ -608,6 +609,14 @@ fn validate_serial(serial: &Path, mode: &str, denied: Option<&str>) -> Result<()
 }
 
 pub(super) fn exercise(run: &Run, profile: PcMedia) -> Result<Value> {
+    build_profile(run, profile, false, false)
+}
+
+pub(super) fn admit(run: &Run, skip: bool) -> Result<Value> {
+    build_profile(run, PcMedia::Survive, true, skip)
+}
+
+fn build_profile(run: &Run, profile: PcMedia, admit: bool, skip: bool) -> Result<Value> {
     let desktop = match std::env::var("AOS_PC99_DISPLAY") {
         Err(std::env::VarError::NotPresent) => false,
         Ok(mode) if mode == "1080p" && profile == PcMedia::Survive => true,
@@ -625,6 +634,16 @@ pub(super) fn exercise(run: &Run, profile: PcMedia) -> Result<Value> {
             "GUEST_OS=none",
             "AGENTOS_REMAP_PATHS=1",
             "AGENTOS_PC99_MARKER=1",
+            if skip {
+                "PC99_ADMIT_SKIP=1"
+            } else {
+                "PC99_ADMIT_SKIP=0"
+            },
+            if admit {
+                "PC99_ADMIT=1"
+            } else {
+                "PC99_ADMIT=0"
+            },
             if ipc { "PC99_IPC=1" } else { "PC99_IPC=0" },
             if recycle {
                 "PC99_RECYCLE=1"
@@ -648,7 +667,24 @@ pub(super) fn exercise(run: &Run, profile: PcMedia) -> Result<Value> {
     let kernel = sel4_sdk_path()?.join("board/x86_64_generic/release/elf/sel4_32.elf");
     let root = run.root.join("_build/x86_64_generic/root_task.elf");
     fs::copy(&kernel, stage.join("boot/sel4_32.elf"))?;
-    fs::copy(&root, stage.join("boot/root_task.elf"))?;
+    let module = stage.join("boot/root_task.elf");
+    let original = sha256_file(&root)?;
+    if desktop {
+        // Debug line tables change even when edits affect only Arm code.
+        // Keep the full build for symbolization and pin the shipped bytes.
+        run.step(
+            "desktop-module",
+            Command::new("llvm-objcopy")
+                .arg("--strip-debug")
+                .arg(&root)
+                .arg(&module),
+            30,
+        )?;
+        ensure!(sha256_file(&root)? == original, "developer ELF changed");
+        run.event(json!({"desktop_debug_source":original}))?;
+    } else {
+        fs::copy(&root, &module)?;
+    }
     let mut cfg = fs::read_to_string(run.root.join("boot/iso/boot/grub/grub.cfg"))?;
     if desktop {
         let original = "set gfxpayload=1024x768x32,auto";
@@ -660,12 +696,15 @@ pub(super) fn exercise(run: &Run, profile: PcMedia) -> Result<Value> {
     }
     fs::write(stage.join("boot/grub/grub.cfg"), cfg)?;
     run.event(
-        json!({"kernel":sha256_file(&kernel)?,"module":sha256_file(&root)?,
+        json!({"kernel":sha256_file(&kernel)?,"module":sha256_file(&module)?,
         "ovmf":sha256_file(Path::new("/usr/share/OVMF/OVMF_CODE_4M.fd"))?,
         "qemu":output(Command::new("qemu-system-x86_64").arg("--version"))?,
         "grub":output(Command::new("grub-mkstandalone").arg("--version"))?,
         "xorriso":output(Command::new("xorriso").arg("-version"))?}),
     )?;
+    if admit {
+        return admission::exercise(run, &install(run, &stage)?, skip);
+    }
     let image = pack(run, &stage, "agentos-pc99")?;
     if survive {
         boot(
@@ -764,7 +803,7 @@ pub(super) fn exercise(run: &Run, profile: PcMedia) -> Result<Value> {
     // Never mutate build outputs, even on interruption.
     let copy = run.dir.join("_build").join(BOARD);
     fs::create_dir_all(&copy)?;
-    fs::copy(&root, copy.join("root_task.elf"))?;
+    fs::copy(&module, copy.join("root_task.elf"))?;
     let (pd, bad) = tamper_bundle_pd_byte(&run.dir, BOARD)?;
     fs::copy(&bad.0, stage.join("boot/root_task.elf"))?;
     let tampered = pack(run, &stage, "negative-do-not-deploy")?;

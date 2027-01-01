@@ -1,0 +1,1 @@
+After CPU partial reply and denial of map six, kill elected etcd leader and another voter. Require surviving follower to serve local record but no confirmed new start or pool contact. Kill last voter and recover same three members, new term, unchanged six records. Require definitive replay denial on a distinct boot.

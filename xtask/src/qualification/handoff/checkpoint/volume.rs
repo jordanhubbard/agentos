@@ -11,6 +11,7 @@ use std::os::{
 };
 
 pub(in super::super::super) mod epoch;
+pub(crate) use epoch::destination::verify_writes as verify_destination_writes;
 pub(in super::super::super) mod journal;
 const BYTES: u64 = 64 << 20;
 #[derive(Serialize, Deserialize)]

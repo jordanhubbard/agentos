@@ -1,0 +1,2 @@
+mk/qualification.mk:1851: *** CM5_X86_TICKS must be stock or periodic.  Stop.
+mk/qualification.mk:1855: *** Periodic x86 ticks require a direct mixed Linux deployment.  Stop.

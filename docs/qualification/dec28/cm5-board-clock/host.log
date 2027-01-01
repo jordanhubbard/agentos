@@ -1,0 +1,5 @@
+partial reply closed=1 after 300 ms
+PASS expired and saturated UART tile and finish writes refused
+PASS UART lengths 1..96, wrong byte, malformed hex, truncation and suffixes
+test result: ok. 642 passed; 0 failed; 91 ignored; 0 measured; 0 filtered out; finished in 6.31s
+Integration tests complete.

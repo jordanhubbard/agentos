@@ -1,0 +1,11 @@
+#492. Test 3880/97000 serial with 1000/25000 requester vs 4000/100000
+serial with same requester and stock. Collector unchanged 2000/50000.
+All 4%, priorities 150/225/235, flags 0 and 56 extra refills. Require
+unchanged pressure, authority, denial, record and loss checks, one wake,
+one-second drain deadline, 100 generations, 1+64 calls per arm. Guest
+ticks. Screen only if all three offset boots meet strict <5% median rate
+loss and <10% p99 increase in direct, batch and combined before rounding.
+Require distinct guest captures, exact schedule, image hashes, RX test
+and stock restoration. Reject changed marker or relabelled trial.
+Keep all misses. No aggregate claim without 30 fresh pairs.
+offset-1 longserial-1 stock-1 longserial-2 stock-2 offset-2 stock-3 offset-3 longserial-3 rx restored

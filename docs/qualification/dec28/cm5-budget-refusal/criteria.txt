@@ -1,0 +1,6 @@
+Run paired six-board authenticated QEMU jobs with an unmodified parent.
+Control must credit 144 tiles and stay under budget at each teardown.
+Misconfigure only board 2 and require a measured excess on map 5 offset
+192 after compliant earlier generations, a terminal budget refusal after
+revocation, no timeout, one retry and a verified final job. Reject captures
+with no excess, earlier excess, wrong reason or missing revocation.

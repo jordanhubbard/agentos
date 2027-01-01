@@ -1,0 +1,7 @@
+[xtask:test] profile SSH forward: root@127.0.0.1:15281 -> 10.0.2.16:22
+[xtask:test] Capturing host-backed guest packets in _build/tmp/agentos-qemu-6M29ZJ.net.pcap
+[xtask:test] QEMU pid=2829294
+[xtask:test] console proof_ms=4602 total_ms=132556
+[xtask:test] freebsd-15-aarch64 functional SSH evidence: _build/evidence/guest-session-4wuvOa
+PASS [board=qemu_virt_aarch64]: found marker "CC console API saw freebsd handle 0 prompt "root@:~ # " and guest completed console probe "agentos-console-proof"; profile functional SSH session verified; profile VirtIO ["net", "block"] scope=host-backed satisfied"
+guest_vmm|INFO: emulated virtio-net: TX resumed after buffer return

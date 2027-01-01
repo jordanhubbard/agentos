@@ -1,0 +1,7 @@
+#528. Verify the original DVD size and SHA-256. Preserve the exact URL,
+digest, transfer attempt count, probes and deadlines. Bound the Linux
+download including resumed transfers and reject oversized local inputs
+before copying. Exercise declared and streamed overflows, same-length
+corruption, valid reuse, kernel rejection and full DVD resume. Require
+no cache or stage publication after failed transfers, preserve prior
+working stages, run all three isolation targets and check hosted status.

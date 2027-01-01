@@ -1,0 +1,9 @@
+#492. Compare ordinary STATUS header dispatch with an exact packed seL4 tag
+and full-width opcode and length fast path before generic decoding. Keep
+slot ownership, malformed frame handling, IRQ, eight words, validation,
+pressure, 100 generations, shared wake, loss, order, recovery and 1s
+deadline unchanged. Order stock-1 fast-1 fast-2 stock-2 stock-3 fast-3.
+Run candidate RX pressure. Require all 3 candidates to pass direct, batch
+and combined median rate loss <5% and p99 increase <10% before a fresh
+30-boot campaign. Retain misses. Compare linked code before inferring
+whether dispatch changed. No pilot alone warrants promotion.

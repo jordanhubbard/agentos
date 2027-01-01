@@ -10,7 +10,13 @@ pub(super) fn snapshot(mem: &File, offset: u64, hz: u64) -> Result<Value> {
     let mut result = decode(&header, &data, hz)?;
     if matches!(
         std::env::var("AOS_RECEIVER_PERIOD").as_deref(),
-        Ok("seven-path" | "seven-net20" | "seven-net20-guest36")
+        Ok("seven-path"
+            | "seven-net20"
+            | "seven-net20-guest36"
+            | "seven-net20-guest56"
+            | "seven-net20-guest56-blk2"
+            | "seven-net20-guest36-blk50"
+            | "seven-net10-guest36")
     ) {
         result["origin_ticks"] = json!(u64::from_le_bytes(data[..8].try_into()?));
     }

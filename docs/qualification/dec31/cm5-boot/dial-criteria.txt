@@ -1,0 +1,6 @@
+Exploratory after r4 slot 5 entered init and showed repeated TCP
+timeouts. Measure worker snapshots after the first dial line and before
+CONNECTED or FAILED. For two or more snapshots use an inner coordinator
+window on the same host monotonic clock. Include every worker with a
+dial record, main thread and all four vCPUs. No guest clock subtraction
+or claim of timer, hardware or packet cause.

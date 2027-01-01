@@ -246,6 +246,12 @@
  * tables already installed. */
 #define AOS_CHILD_SPAWN_PARENT_SCRATCH_PT_BASE 80u
 
+/* Replacement and Ethernet tile tests. Root retains scheduling control. Slot 48
+ * stays empty and the single preconfigured context survives pool revoke. */
+#define AOS_CHILD_REUSE_SC_SLOT 84u
+#define AOS_CHILD_REUSE_BUDGET_US 10000u
+#define AOS_CHILD_REUSE_PERIOD_US 1000000u
+
 /*
  * Pin the whole fixed-slot layout at compile time, same style
  * system_desc.h:305 already uses for its own slot ordering. This is
@@ -431,6 +437,9 @@ _Static_assert(AOS_CHILD_SPAWN_RESP_OFF + 48u <= 4096u, "late store inside gift"
  * wait poll (zero if the loop saw an empty ring before timing out). */
 #define AOS_CHILD_CUTOFF_PREFIX "peer-cutoff "
 #define AOS_CHILD_WINDOW_PREFIX "window-ticks "
+/* Adjacent deadline failure. Generation, traced flag, direct ticks,
+ * batch ticks (including any drain), total ticks including transition. */
+#define AOS_CHILD_WINDOW_EXPIRED "window-expired "
 #define AOS_CHILD_WINDOW_DONE "[child-spawn-parent] contiguous 65-call windows\n"
 #define AOS_CHILD_P99_PREFIX "peer-p99-phases "
 /* Generation, plain and traced ticks through checked STATUS return. */
@@ -444,7 +453,10 @@ _Static_assert(AOS_CHILD_SPAWN_RESP_OFF + 48u <= 4096u, "late store inside gift"
 /* Lab only. Generation and cumulative ticks after 16, 32, 48, 64 decisions. */
 #define AOS_CHILD_PLAIN_SLICES "plain-slices "
 #define AOS_CHILD_TRACED_SLICES "traced-slices "
-#define AOS_CHILD_SLICES_MARKER "[child-spawn-parent] lab batch slices v2\n"
+#define AOS_CHILD_SLICES_MARKER "[child-spawn-parent] lab batch slices v3\n"
+/* Generation, arm, then (sum, maximum, count >= 25 ms) for allowed
+ * and denied STATUS wrappers in that order. All durations in guest ticks. */
+#define AOS_CHILD_CALL_SLICES "call-slices "
 /* Generation, ticks to Signal entry and ticks to its return from batch start. */
 #define AOS_CHILD_SIGNAL_SLICES "signal-slices "
 #define AOS_CHILD_SERVICE_BUDGET_US 2000u
@@ -469,6 +481,8 @@ _Static_assert(AOS_CHILD_SPAWN_RESP_OFF + 48u <= 4096u, "late store inside gift"
     "[child-spawn-parent] OK: foreign slot and malformed status denied, 100 serial reply pairs under pressure\n"
 /* Dedicated test-only slots. Exhaust 16 KiB chunks after spawn, before IPC. */
 #define AOS_CHILD_PRESSURE_BASE 160u
+_Static_assert(AOS_CHILD_REUSE_SC_SLOT >= AOS_CHILD_SPAWN_PARENT_SCRATCH_PT_BASE + 4u &&
+               AOS_CHILD_REUSE_SC_SLOT < AOS_CHILD_PRESSURE_BASE, "retained context slot");
 #define AOS_CHILD_CHUNK_BITS 14u
 #define AOS_CHILD_CHUNKS (1u << (AOS_CHILD_SPAWN_POOL_BITS - AOS_CHILD_CHUNK_BITS))
 #define AOS_CHILD_PAIRED_CHUNKS 60u

@@ -1,0 +1,18 @@
+credential-input-coordinator-ca.pem-0.log:pool stopped at !fstat(fd, &st) && S_ISREG(st.st_mode)
+credential-input-coordinator-ca.pem-1.log:pool stopped at fd >= 0
+credential-input-coordinator-ca.pem-2.log:pool stopped at !fstat(fd, &st) && S_ISREG(st.st_mode)
+credential-input-coordinator-cert.pem-0.log:pool stopped at !fstat(fd, &st) && S_ISREG(st.st_mode)
+credential-input-coordinator-cert.pem-1.log:pool stopped at fd >= 0
+credential-input-coordinator-cert.pem-2.log:pool stopped at !fstat(fd, &st) && S_ISREG(st.st_mode)
+credential-input-coordinator-key.pem-0.log:pool stopped at !fstat(fd, &st) && S_ISREG(st.st_mode)
+credential-input-coordinator-key.pem-1.log:pool stopped at fd >= 0
+credential-input-coordinator-key.pem-2.log:pool stopped at !fstat(fd, &st) && S_ISREG(st.st_mode)
+credential-input-worker-1-ca.pem-0.log:pool stopped at !fstat(fd, &st) && S_ISREG(st.st_mode)
+credential-input-worker-1-ca.pem-1.log:pool stopped at fd >= 0
+credential-input-worker-1-ca.pem-2.log:pool stopped at !fstat(fd, &st) && S_ISREG(st.st_mode)
+credential-input-worker-1-cert.pem-0.log:pool stopped at !fstat(fd, &st) && S_ISREG(st.st_mode)
+credential-input-worker-1-cert.pem-1.log:pool stopped at fd >= 0
+credential-input-worker-1-cert.pem-2.log:pool stopped at !fstat(fd, &st) && S_ISREG(st.st_mode)
+credential-input-worker-1-key.pem-0.log:pool stopped at !fstat(fd, &st) && S_ISREG(st.st_mode)
+credential-input-worker-1-key.pem-1.log:pool stopped at fd >= 0
+credential-input-worker-1-key.pem-2.log:pool stopped at !fstat(fd, &st) && S_ISREG(st.st_mode)

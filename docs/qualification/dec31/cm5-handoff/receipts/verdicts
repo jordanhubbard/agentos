@@ -1,0 +1,11 @@
+missing-fence FAILURE
+wrong-fence FAILURE
+paused FAILURE
+rotated FAILURE
+resume-job SUCCESS
+repeated FAILURE
+old-release FAILURE
+early-release FAILURE
+stale-fence FAILURE
+retire-resumed SUCCESS
+retire-replay FAILURE

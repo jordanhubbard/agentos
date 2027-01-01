@@ -1,0 +1,12 @@
+b8c1ea1496f0ad312c8cfa8acae6aca7d9e7a99a
+ ec86afdcd662b5976d11d4994acf1b11a2979882 vendor/microkit (ec86afd)
+ e60776acc31097ca063806c257f07a3ec05eacf8 vendor/sel4 (e60776a)
+Linux 7.0.0-48-generic x86_64
+rustc 1.98.0 (88d9e12ae 2026-08-18)
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+etcd Version: 3.5.16
+dd08c67ce78dccb00637732b66e48c898012398c3aed163216a3c01f411552bd  xtask/src/qualification/handoff.rs
+7a1166599b56d599e613982803342bc2906a54614e483b8e6293d59d26503915  xtask/src/qualification/handoff/lanes.rs
+5c7180bc259f55470fcaa5d7a5b1203617a8a6c82a56678f6c2f5de5327e3c17  xtask/src/qualification/quorum/remote/resources/live.rs
+5619ec6ff60507d5ed9fcd0712b7ee8df5d03f13c8a5f03871bd94b8337cba97  xtask/src/qualification/receiver_series/fence.rs
+333f3f88a17ba1a2fe26849e860b899099280b76c5c9f0d0ac61e7e6ccd9dc1e  xtask/src/qualification/receiver_series/fence/election.rs

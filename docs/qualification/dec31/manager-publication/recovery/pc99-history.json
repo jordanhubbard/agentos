@@ -1,0 +1,15 @@
+{
+  "historical": true,
+  "intent": {
+    "job": "pc99-survivor",
+    "manager": "3671b57e-ffdf-4bad-ac90-8696ce9d4a2e",
+    "request": "fccdffde9447719937e79fec8864b6af",
+    "version": 1
+  },
+  "receipt": {
+    "calls": 32,
+    "challenge": 4548837122,
+    "request": "fccdffde9447719937e79fec8864b6af",
+    "retired": true
+  }
+}

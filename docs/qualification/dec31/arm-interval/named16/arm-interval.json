@@ -1,0 +1,21 @@
+{
+  "after": {
+    "cpu_ns": 3197374141,
+    "slices": 37913,
+    "tid": 2446379,
+    "wait_ns": 118471436
+  },
+  "arm_pid": 2446370,
+  "before": {
+    "cpu_ns": 2962485378,
+    "slices": 35724,
+    "tid": 2446379,
+    "wait_ns": 104961974
+  },
+  "boot": "b97ad179-a542-4ded-a3c2-69acab359072",
+  "diagnostic": "aos-node: invalid progress evidence, fence target (short before=134 after=3970) interval_ns=500067293\n",
+  "elapsed_ns": 976049727,
+  "request": "139451ae37076e6225743166e90128b5",
+  "status": 1,
+  "stdout_bytes": 0
+}

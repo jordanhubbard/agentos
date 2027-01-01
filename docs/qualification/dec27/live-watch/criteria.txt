@@ -1,0 +1,7 @@
+#563. After both Beta grants and arbiter loss, interrupt SSH packets on
+one management NIC without dropping carrier. Both withdrawal orders.
+Require independent service retirement, explicit authenticated data
+refusals, no public record, no guest release. Restoration must not
+readmit before conditional retirement. Persistent failure must name
+the live unresolved grant. Also run normal transfer and link-loss
+regressions. Keep timing separate from fencing.

@@ -1,0 +1,2 @@
+Two ordinary mTLS coordinators, separate enrolled directories and one worker certificate. SIGSTOP the joined owner. Require local duplicate rejection before restore and join. SIGKILL the owner. Require restart from its original directory and nine verified maps on six workers.
+Arm disk regression must verify 21 boots with 6/0/6 maps and matching volumes after restart and recovery.

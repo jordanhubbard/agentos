@@ -1,0 +1,2 @@
+   text	   data	    bss	    dec	    hex	filename
+  38408	    288	  12288	  50984	   c728	_build/qemu_virt_aarch64/child_spawn_parent.elf

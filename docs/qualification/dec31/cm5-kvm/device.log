@@ -1,0 +1,2 @@
+qemu-system-x86_64: -accel kvm,device=/dev/null: kvm version too old
+qemu-system-x86_64: -accel kvm,device=/dev/null: failed to initialize kvm: Inappropriate ioctl for device

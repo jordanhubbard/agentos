@@ -1,0 +1,10 @@
+#563. Disconnect the dedicated QEMU management NIC of the first
+withdrawn resource after both grants and arbiter loss. Leave its data
+path intact. Require failed SSH closure on that role, successful closure
+on its peer, exact active and retired quorum records during isolation,
+and no release. After reconnect require matching owner, start, validation,
+grant and authenticated status before one bounded conditional closure.
+Never grant, activate or dispatch on uncertainty. Fail closed on conflicting
+records. Verify both terminal grants, duplicate and retained client refusals,
+inactive publication, old guest write denial, final disk digest and cleanup.
+Test both withdrawal orders, historical receipts, component and host checks.

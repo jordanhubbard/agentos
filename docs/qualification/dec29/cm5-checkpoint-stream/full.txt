@@ -1,0 +1,10 @@
+/dev/shm/cm5-full.AkGjc7nD
+/var/tmp/cm5-stream-3243c5f1/full.bin: OK
+1574704 /var/tmp/cm5-stream-3243c5f1/full.bin
+timeout is /home/jkh/Bin/timeout
+0
+1574704
+/var/tmp/cm5-stream-3243c5f1/check.bin: OK
+700 /dev/shm/cm5-full.AkGjc7nD/second
+600 /dev/shm/cm5-full.AkGjc7nD/second/members.quorum.v3
+all 49 files identical

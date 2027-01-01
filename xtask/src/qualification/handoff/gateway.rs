@@ -120,32 +120,13 @@ impl Gateway {
             }
         };
         check_peer(&relay, child.0.id())?;
-        let mut request = Vec::new();
-        let deadline = Instant::now() + Duration::from_secs(180);
-        while !request.ends_with(b"\r\n\r\n") {
-            ensure!(
-                request.len() < 4096 && Instant::now() < deadline && child.0.try_wait()?.is_none(),
-                "missing or oversized gateway request"
-            );
-            self.peer.set_read_timeout(Some(Duration::from_secs(1)))?;
-            let mut byte = [0];
-            match self.peer.read_exact(&mut byte) {
-                Ok(()) => request.push(byte[0]),
-                Err(e)
-                    if matches!(
-                        e.kind(),
-                        std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
-                    ) =>
-                {
-                    continue
-                }
-                Err(e) => return Err(e.into()),
-            }
-        }
-        ensure!(
-            request.starts_with(format!("GET /{id} HTTP/").as_bytes()),
-            "foreign gateway request"
-        );
+        let (request, _) = download::receive(
+            &mut self.peer,
+            id,
+            "10.0.2.100",
+            Duration::from_secs(180),
+            || Ok(child.0.try_wait()?.is_none()),
+        )?;
         relay.set_write_timeout(Some(Duration::from_secs(12)))?;
         relay.set_read_timeout(Some(Duration::from_secs(12)))?;
         relay.write_all(&request)?;

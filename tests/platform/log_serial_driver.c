@@ -76,11 +76,28 @@ void log_serial_driver_check_owners(void)
     }
 }
 
+static uint32_t uart_regs[UART_FR / sizeof(uint32_t) + 1];
+
+void log_serial_driver_full(int full)
+{
+    uart_regs[UART_FR / sizeof(uint32_t)] = full ? UART_FR_TXFF : 0;
+}
+
+void log_serial_driver_check_busy(uint32_t opcode, uint32_t length,
+                                  const uint8_t data[48], uint32_t written)
+{
+    assert(opcode == SEL4_ERR_BUSY && length == 8);
+    assert(data_rd32(data, 0) == SERIAL_ERR_UNAVAILABLE);
+    assert(data_rd32(data, 4) == written);
+}
+
 void log_serial_driver_init(uint8_t *shared)
 {
     serial_pd_test_init();
+    uart_mmio_vaddr = (uintptr_t)uart_regs;
+    log_serial_driver_full(0);
     serial_shmem_vaddr = (uintptr_t)shared;
-    /* Only the UART byte sink is substituted; dispatch and TX are real. */
+    /* Substitute the UART flags and byte sink. Keep the bounded polling loop. */
     hw_ready = true;
 }
 

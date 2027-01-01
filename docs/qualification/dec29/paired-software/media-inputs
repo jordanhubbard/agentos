@@ -1,0 +1,14 @@
+armvirt.bin: OK
+armvirt.raw: OK
+armvirt.config: OK
+boot.tar.gz: OK
+native.mk: OK
+loader.elf: OK
+agentos.img: OK
+armvirt.raw: OK
+armvirt.bin: OK
+armvirt.config: OK
+boot.tar.gz: OK
+native.mk: OK
+loader.elf: OK
+agentos.img: OK

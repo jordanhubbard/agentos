@@ -1,0 +1,10 @@
+#492. Compare stock paired IPC against one shared noinline timed
+STATUS function using CallWithMRs for four register words and clearing
+MR4..7. Preserve all eight words, full reply validation, ordering,
+pressure, authority, collector loss and recovery, timing boundaries and
+the one second deadline. Order stock-1 mr-1 mr-2 stock-2 stock-3 mr-3
+then separate RX pressure on mr. Require 100 generations per paired
+boot, matching image digests, complete replay. Retain misses. Only
+advance to the 30-boot campaign for three candidate passes on all
+six costs (median rate loss <5% and p99 increase <10% for direct,
+batch and combined). No aggregate or hardware claim from pilots.

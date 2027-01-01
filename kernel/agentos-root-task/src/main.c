@@ -468,6 +468,9 @@ _Static_assert(X86_NET_SC_BUDGET_US * 10u == X86_NET_SC_PERIOD_US,
 #include "contracts/guest_queue_caps.h"
 #include "contracts/guest_graphics_caps.h"
 #include "contracts/guest_scheduling_caps.h"
+#if defined(AGENTOS_RECEIVER_GUEST10) || defined(AGENTOS_SOURCE_REFILLS)
+AOS_RECEIVER_SCHEDULE_RECORD(1u);
+#endif
 #include "contracts/guest_gic_caps.h"
 _Static_assert(VMM_GUEST_PRIORITY == AOS_GUEST_SCHED_PRIORITY &&
                VMM_SC_BUDGET_US == AOS_GUEST_SCHED_BUDGET_US &&
@@ -2965,6 +2968,9 @@ static seL4_Error setup_x86_vtx_proof(const pd_desc_t *pd, uint32_t pd_index,
 #define AOS_PC99_MARKER_COUNT PC99_DOMAIN_COUNT
 #ifdef AGENTOS_PC99_SURVIVE
 #include "pc99_survivor.h"
+#ifdef AGENTOS_PC99_ADMIT
+#include "pc99_admit.h"
+#endif
 #ifdef AGENTOS_PC99_RECYCLE
 #include "pc99_recycle.h"
 #define PC99_BAR_WIDTH 4u
@@ -3400,6 +3406,9 @@ void root_task_main(const seL4_BootInfo *bi)
     unsigned short_serial_count = 0u, short_parent_count = 0u;
 #elif defined(AGENTOS_TRACE_BATCH)
     unsigned bound_parent = 0, bound_serial = 0, bound_collector = 0;
+#ifdef AGENTOS_CHILD_REUSE_SC
+    unsigned retained_children = 0;
+#endif
 #else
     unsigned normal_serial_count = 0u, normal_parent_count = 0u;
 #endif
@@ -3785,10 +3794,20 @@ void root_task_main(const seL4_BootInfo *bi)
 
 #ifdef AGENTOS_RECEIVER_GROUPS
     const char *bindings[SYSTEM_MAX_PDS];
-#ifdef AGENTOS_RECEIVER_NET20
+#ifdef AGENTOS_RECEIVER_NET_PERIOD_US
     bool net_binding[SYSTEM_MAX_PDS];
+#if defined(AGENTOS_RECEIVER_BLOCK50) || defined(AGENTOS_RECEIVER_BLOCK2)
+    bool block_binding[SYSTEM_MAX_PDS];
+#ifdef AGENTOS_RECEIVER_BLOCK2
+    enum { block_budget = 2000, block_period = 100000 };
+#else
+    enum { block_budget = 500, block_period = 50000 };
+    _Static_assert(block_budget * 100u == block_period, "block share changed");
+#endif
+#endif
 #ifdef AGENTOS_RECEIVER_GUEST10
-    enum { net_budget = 600, net_period = 20000 };
+    enum { net_period = AGENTOS_RECEIVER_NET_PERIOD_US, net_budget = 3u * net_period / 100u };
+    _Static_assert(net_period == 10000u || net_period == 20000u, "invalid network period");
     _Static_assert(net_budget * 100u == 3u * net_period, "network share changed");
 #else
     enum { net_budget = 200, net_period = 20000 };
@@ -3797,6 +3816,8 @@ void root_task_main(const seL4_BootInfo *bi)
 #endif
 #if defined(AGENTOS_SOURCE_BLOCK_TEST) && AGENTOS_SOURCE_BLOCK_TEST == 250
     enum { service_budget = 2500, service_period = 250000 };
+#elif defined(AGENTOS_SOURCE_BLOCK_TEST) && AGENTOS_SOURCE_BLOCK_TEST == 50
+    enum { service_budget = 500, service_period = 50000 };
 #elif defined(AGENTOS_RECEIVER_IO10)
     enum { service_budget = 100, service_period = 10000 };
 #else
@@ -3819,6 +3840,23 @@ void root_task_main(const seL4_BootInfo *bi)
 #else
     for (uint32_t i = 0u; i < sys->pd_count; i++) {
 #endif
+#ifdef AGENTOS_PC99_ADMIT
+        // A failed setup can continue the loop without starting a TCB.
+        // Check the entire prefix before preparing either client.
+        if (i >= PC99_CLIENT_INDEX) {
+            if (!pc99_signature_verified || sys->pd_count != PC99_DOMAIN_COUNT || started != i) {
+                dbg_puts("[rt] PC99 incomplete prefix\n");
+                pc99_park();
+            }
+            if (i == PC99_CLIENT_INDEX) {
+                if (!pc99_admit()) {
+                    dbg_puts("[rt] PC99 admission refused\n");
+                    pc99_park();
+                }
+                dbg_puts("[rt] PC99 admission granted\n");
+            }
+        }
+#endif
         const pd_desc_t *pd = &sys->pds[i];
 #ifdef AGENTOS_RECEIVER_GROUPS
         /* The UART belongs to serial_pd by now. Flush complete lines via
@@ -3829,13 +3867,24 @@ void root_task_main(const seL4_BootInfo *bi)
             for (unsigned j = 0; j < bound; j++) {
 #if defined(AGENTOS_SOURCE_BLOCK_TEST) && AGENTOS_SOURCE_BLOCK_TEST == 250
                 const char *prefix = "[rt] source 2500/250000 ";
+#elif defined(AGENTOS_SOURCE_BLOCK_TEST) && AGENTOS_SOURCE_BLOCK_TEST == 50
+                const char *prefix = "[rt] source 500/50000 ";
 #elif defined(AGENTOS_SOURCE_BLOCK_TEST)
                 const char *prefix = "[rt] source 1000/100000 ";
 #elif defined(AGENTOS_RECEIVER_IO10)
                 const char *prefix = "[rt] receiver 100/10000 ";
-#elif defined(AGENTOS_RECEIVER_NET20)
+#elif defined(AGENTOS_RECEIVER_NET_PERIOD_US)
 #ifdef AGENTOS_RECEIVER_GUEST10
-                const char *prefix = net_binding[j] ? "[rt] receiver 600/20000 " :
+                const char *prefix = net_binding[j] ?
+                                     (net_period == 10000u ? "[rt] receiver 300/10000 " :
+                                                            "[rt] receiver 600/20000 ") :
+#ifdef AGENTOS_RECEIVER_BLOCK2
+                                     block_binding[j] ? "[rt] receiver 2000/100000 " :
+#else
+#ifdef AGENTOS_RECEIVER_BLOCK50
+                                     block_binding[j] ? "[rt] receiver 500/50000 " :
+#endif
+#endif
 #else
                 const char *prefix = net_binding[j] ? "[rt] receiver 200/20000 " :
 #endif
@@ -3874,6 +3923,9 @@ void root_task_main(const seL4_BootInfo *bi)
         pd_vspace_result_t vr_create =
             pd_vspace_create(seL4_CapInitThreadCNode,
                              seL4_CapInitThreadASIDPool);
+#ifdef AGENTOS_PC99_ADMIT_SKIP
+        if (i == PC99_CLIENT_INDEX) vr_create.error = seL4_NotEnoughMemory;
+#endif
         if (vr_create.error != 0) {
             dbg_puts("[rt] pd vspace_create fail err=");
             dbg_hex((seL4_Word)vr_create.error);
@@ -4111,9 +4163,16 @@ void root_task_main(const seL4_BootInfo *bi)
             default: break;
             }
             const bool short_period = (group & AGENTOS_RECEIVER_GROUPS) != 0u;
-#ifdef AGENTOS_RECEIVER_NET20
+#ifdef AGENTOS_RECEIVER_NET_PERIOD_US
+#if defined(AGENTOS_RECEIVER_BLOCK50) || defined(AGENTOS_RECEIVER_BLOCK2)
+            const seL4_Word selected_budget = group == 4u ? block_budget :
+                                              group == 1u ? net_budget : service_budget;
+            const seL4_Word selected_period = group == 4u ? block_period :
+                                              group == 1u ? net_period : service_period;
+#else
             const seL4_Word selected_budget = group == 1u ? net_budget : service_budget;
             const seL4_Word selected_period = group == 1u ? net_period : service_period;
+#endif
 #else
             const seL4_Word selected_budget = service_budget;
             const seL4_Word selected_period = service_period;
@@ -4203,6 +4262,10 @@ void root_task_main(const seL4_BootInfo *bi)
             if (pd_is_guest_vmm(pd) || execution_runner) {
                 sc_budget = VMM_SC_BUDGET_US;
                 sc_period = VMM_SC_PERIOD_US;
+#if defined(AGENTOS_CM5_WORKER_SPLIT) || defined(AGENTOS_SOURCE_SPLIT35)
+                if (pd_is_guest_vmm(pd) && !pd_is_secondary_guest_vmm(pd))
+                    sc_budget = AOS_PRIMARY_MONITOR_BUDGET_US;
+#endif
 #ifdef AGENTOS_RECEIVER_SHORT_VMM
                 if (short_monitor) {
                     sc_budget = AOS_PRIMARY_MONITOR_BUDGET_US;
@@ -4305,6 +4368,20 @@ void root_task_main(const seL4_BootInfo *bi)
                 dbg_puts("\n");
                 continue;
             }
+#if defined(AGENTOS_CM5_WORKER_SPLIT) || defined(AGENTOS_SOURCE_SPLIT35)
+            if (pd_is_guest_vmm(pd) && !pd_is_secondary_guest_vmm(pd)) {
+                _Static_assert(AOS_PRIMARY_MONITOR_BUDGET_US + AOS_GUEST_CLIENT_BUDGET_US(0) ==
+                               VMM_SC_PERIOD_US / 2u && AOS_GUEST_CLIENT_PERIOD_US(0) ==
+                               VMM_SC_PERIOD_US, "worker reservation changed");
+                serial_log_t *log = root_diagnostic_log();
+                if (!log || sc_budget != 15000u || sc_period != 100000u) return;
+#ifdef AGENTOS_SOURCE_SPLIT35
+                serial_log_puts(log, "[rt] export monitor 15000/100000\n");
+#else
+                serial_log_puts(log, "[rt] CM5 monitor 15000/100000\n");
+#endif
+            }
+#endif
 #ifdef AGENTOS_TRACE_BATCH
             /* Check the arguments used for the successful configuration.
              * The object size alone only bounds the number of refills. */
@@ -4328,13 +4405,27 @@ void root_task_main(const seL4_BootInfo *bi)
                 if (!log || sc_budget != AOS_PRIMARY_MONITOR_BUDGET_US || sc_period != 10000u || !frequent_refills) return;
 #ifdef AGENTOS_RECEIVER_GUEST40
                 _Static_assert(AOS_PRIMARY_MONITOR_BUDGET_US == 1000u &&
+#ifdef AGENTOS_RECEIVER_GUEST56
+                               AOS_GUEST_CLIENT_PERIOD_US(1) == 100000u &&
+#ifdef AGENTOS_RECEIVER_BLOCK2
+                               AOS_GUEST_CLIENT_BUDGET_US(1) == 2000u && block_period == 100000u &&
+                               AOS_GUEST_CLIENT_BUDGET_US(0) * 10u + AOS_GUEST_CLIENT_BUDGET_US(1) +
+                               net_budget * 2u * (100000u / net_period) + block_budget * 3u == 70000u,
+                               "receiver guest, network and block shares changed");
+#else
+                               AOS_GUEST_CLIENT_BUDGET_US(1) == 5000u &&
+                               AOS_GUEST_CLIENT_BUDGET_US(0) * 10u + AOS_GUEST_CLIENT_BUDGET_US(1) +
+                               net_budget * 2u * (100000u / net_period) == 67000u, "receiver CPU contract changed");
+#endif
+#else
 #ifdef AGENTOS_RECEIVER_GUEST10
-                               AOS_GUEST_CLIENT_BUDGET_US(0) * 2u + net_budget * 2u == 8400u &&
+                               AOS_GUEST_CLIENT_BUDGET_US(0) * 2u + net_budget * 2u * (20000u / net_period) == 8400u &&
 #else
                                AOS_GUEST_CLIENT_BUDGET_US(0) * 5u == AOS_GUEST_CLIENT_PERIOD_US(0) * 2u &&
 #endif
                                AOS_GUEST_CLIENT_PERIOD_US(1) == 100000u &&
                                AOS_GUEST_CLIENT_BUDGET_US(1) == 25000u, "pair CPU contract changed");
+#endif
                 serial_log_puts(log, "[rt] receiver primary VMM only 1000/10000\n");
 #else
                 serial_log_puts(log, "[rt] receiver primary VMM only 2500/10000\n");
@@ -4342,8 +4433,11 @@ void root_task_main(const seL4_BootInfo *bi)
             }
 #endif
             if (short_period && sc_budget == selected_budget && sc_period == selected_period) {
-#ifdef AGENTOS_RECEIVER_NET20
+#ifdef AGENTOS_RECEIVER_NET_PERIOD_US
                 net_binding[bound] = group == 1u;
+#if defined(AGENTOS_RECEIVER_BLOCK50) || defined(AGENTOS_RECEIVER_BLOCK2)
+                block_binding[bound] = group == 4u;
+#endif
 #endif
                 bindings[bound++] = pd->name;
             }
@@ -4864,6 +4958,24 @@ void root_task_main(const seL4_BootInfo *bi)
                 continue;
             }
 #ifdef CONFIG_KERNEL_MCS
+#ifdef AGENTOS_CHILD_REUSE_SC
+            /* Exception to the ordinary delegation above. Allocate outside
+             * the revocable pool and configure exactly once, before launch. */
+            seL4_CPtr child_sc = seL4_CapNull;
+            if (ut_alloc_cap(seL4_SchedContextObject, seL4_MinSchedContextBits,
+                             &child_sc) != seL4_NoError ||
+                seL4_SchedControl_ConfigureFlags(schedcontrol_for_node(bi, sched_node_for_pd(pd)),
+                    child_sc, AOS_CHILD_REUSE_BUDGET_US, AOS_CHILD_REUSE_PERIOD_US,
+                    0u, 0u, 0u) != seL4_NoError ||
+                seL4_CNode_Move(pd_cnode, AOS_CHILD_REUSE_SC_SLOT, pd->cnode_size_bits,
+                    seL4_CapInitThreadCNode, child_sc, 64u) != seL4_NoError) {
+                dbg_puts("[rt] child-spawn retained context failed; refusing PD start\n");
+                continue;
+            }
+#ifdef AGENTOS_TRACE_BATCH
+            ++retained_children;
+#endif
+#else
             if (seL4_CNode_Copy(pd_cnode, AOS_CHILD_SPAWN_SCHEDCONTROL_SLOT,
                     pd->cnode_size_bits, seL4_CapInitThreadCNode,
                     schedcontrol_for_node(bi, sched_node_for_pd(pd)), 64u,
@@ -4871,6 +4983,7 @@ void root_task_main(const seL4_BootInfo *bi)
                 dbg_puts("[rt] child-spawn SchedControl grant failed; refusing PD start\n");
                 continue;
             }
+#endif
 #endif
 
             /*
@@ -5804,7 +5917,17 @@ void root_task_main(const seL4_BootInfo *bi)
                 dbg_puts("\n");
                 return;
             }
-#ifdef AGENTOS_RECEIVER_REFILLS
+#ifdef AGENTOS_CM5_WORKER_SPLIT
+            _Static_assert(AOS_GUEST_CLIENT_BUDGET_US(0) == 35000u &&
+                           AOS_GUEST_CLIENT_PERIOD_US(0) == 100000u,
+                           "invalid worker schedule");
+            if (!pd_is_secondary_guest_vmm(pd)) {
+                serial_log_t *log = root_diagnostic_log();
+                if (!log) return;
+                serial_log_puts(log, "[rt] CM5 guest 35000/100000\n");
+            }
+#endif
+#if defined(AGENTOS_RECEIVER_REFILLS) || defined(AGENTOS_SOURCE_REFILLS)
             _Static_assert(AOS_GUEST_SC_BITS == 10u &&
                            VMM_GUEST_PRIORITY == 150u,
                            "invalid guest refill profile");
@@ -5821,13 +5944,42 @@ void root_task_main(const seL4_BootInfo *bi)
 #ifdef AGENTOS_RECEIVER_GUEST40
 #ifdef AGENTOS_RECEIVER_GUEST10
                 _Static_assert(AOS_GUEST_CLIENT_PERIOD_US(0) == 10000u, "invalid primary period");
+#ifdef AGENTOS_RECEIVER_GUEST56
+#ifdef AGENTOS_RECEIVER_BLOCK2
+                serial_log_puts(log, "[rt] receiver guest extra refills 56 5600/10000 secondary 2000/100000\n");
+#else
+                serial_log_puts(log, "[rt] receiver guest extra refills 56 5600/10000 secondary 5000/100000\n");
+#endif
+#else
                 serial_log_puts(log, "[rt] receiver guest extra refills 56 3600/10000\n");
+#endif
 #else
                 _Static_assert(AOS_GUEST_CLIENT_PERIOD_US(0) == 100000u, "invalid primary period");
                 serial_log_puts(log, "[rt] receiver guest extra refills 56 40000/100000\n");
 #endif
 #else
+#ifdef AGENTOS_SOURCE_SHARE45
+                _Static_assert(AOS_GUEST_CLIENT_BUDGET_US(0) == 45000u &&
+                               AOS_GUEST_CLIENT_BUDGET_US(1) == 5000u &&
+                               AOS_GUEST_CLIENT_PERIOD_US(0) == 100000u &&
+                               AOS_GUEST_CLIENT_PERIOD_US(1) == 100000u, "invalid source guest shares");
+                serial_log_puts(log, "[rt] export guest extra refills 56 45000/100000 secondary 5000/100000\n");
+#elif defined(AGENTOS_SOURCE_SPLIT35)
+                _Static_assert(AOS_GUEST_CLIENT_BUDGET_US(0) == 35000u &&
+                               AOS_GUEST_CLIENT_BUDGET_US(1) == 25000u &&
+                               AOS_GUEST_CLIENT_PERIOD_US(1) == 100000u, "invalid source split");
+                serial_log_puts(log, "[rt] export guest extra refills 56 35000/100000\n");
+#elif defined(AGENTOS_SOURCE_VCPU50)
+                _Static_assert(AOS_GUEST_CLIENT_BUDGET_US(0) == 12500u &&
+                               AOS_GUEST_CLIENT_PERIOD_US(0) == 50000u &&
+                               AOS_GUEST_CLIENT_BUDGET_US(1) == 25000u &&
+                               AOS_GUEST_CLIENT_PERIOD_US(1) == 100000u, "invalid export cadence");
+                serial_log_puts(log, "[rt] export guest extra refills 56 12500/50000\n");
+#elif defined(AGENTOS_SOURCE_REFILLS)
+                serial_log_puts(log, "[rt] export guest extra refills 56 25000/100000\n");
+#else
                 serial_log_puts(log, "[rt] receiver guest extra refills 56 25000/100000\n");
+#endif
 #endif
 #endif
             }
@@ -5990,6 +6142,9 @@ void root_task_main(const seL4_BootInfo *bi)
                 dbg_hex((seL4_Word)reg_err);
                 dbg_puts("\n");
             }
+#ifdef AGENTOS_PC99_ADMIT
+            if (reg_err != seL4_NoError) pc99_park();
+#endif
             seL4_Error start_err = pd_tcb_start(tr.tcb_cap);
             if (start_err != seL4_NoError) {
                 dbg_puts("[rt] pd tcb_start fail err=");
@@ -6535,6 +6690,11 @@ void root_task_main(const seL4_BootInfo *bi)
             serial_log_puts(&probe_log, "[rt] short parent SC configured\n");
 #elif defined(AGENTOS_TRACE_BATCH)
         if (bound_parent == 1 && bound_serial == 1 && bound_collector == 1) {
+#ifdef AGENTOS_CHILD_REUSE_SC
+            if (retained_children == 1 && AOS_CHILD_REUSE_BUDGET_US == 10000u &&
+                AOS_CHILD_REUSE_PERIOD_US == 1000000u)
+                serial_log_puts(&probe_log, "[rt] retained child SC 10000/1000000 us without SchedControl\n");
+#endif
             serial_log_puts(&probe_log, AOS_CHILD_REFILL_BOUND);
             serial_log_puts(&probe_log, AOS_CHILD_SCHEDULE_BOUND);
         }
@@ -6647,6 +6807,9 @@ void __attribute__((noreturn)) _rt_start(seL4_BootInfo *bi)
 void __attribute__((noreturn)) _rt_start_x86_64(seL4_BootInfo *bi)
 {
     root_task_main(bi);
+#ifdef AGENTOS_PC99_ADMIT
+    pc99_park();
+#endif
     __builtin_unreachable();
 }
 #else

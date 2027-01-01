@@ -1,0 +1,19 @@
+32d3bc622076f045384f0f04e0d0e0b05b531d3f
+5ab361f082f43873e986af2967d26a5a239ba62f
+Linux 7.0.0-48-generic x86_64
+cc (Ubuntu 15.2.0-16ubuntu1) 15.2.0
+rustc 1.98.0 (88d9e12ae 2026-08-18)
+OpenSSL 3.5.5 27 Jan 2026 (Library: OpenSSL 3.5.5 27 Jan 2026)
+etcdctl version: 3.5.16
+API version: 3.5
+SPIRV-Tools v2026.1 unknown hash, 2026-02-06T09:16:33+00:00
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+microkit-sdk-2.3.1-agentos-e60776ac-cr2-four-board
+6dd5076b38ebde9f00793ce25c18a362aa902aeb73e5a8ad497c8ce3d9c9ac0a  tools/cm5-pool/network.c
+e62861272f4f19a74f66ffcfc53ca5016595e531cb045310828eb07f7094ffa3  tools/cm5-pool/checkpoint.c
+1b5d4c86f4d655229acb09fcca6848fb847a4ce9092d420c6fc8c3e05717645e  tools/cm5-pool/checkpoint.h
+8d0016a9a7bb25e43f494a6e9049020b28e5b595be39fe78c5b21790081ff7d4  tools/cm5-pool/permit.h
+b9d483b403a7e4942a390b0356d5025d1e0a0337a1c0c7f87aea9950cf729f98  tools/cm5-pool/test_network.c
+ad96d126f09ba31ad060566eaa56d3bcb6ac62f288dbf5a3eca749d2156049af  tools/cm5-pool/test_native_pool.c
+5ae0afa99afc3ca2d1852e7d1fe08af62b17b76acd1c06e51f367043453f72bc  tools/cm5-pool/test_revocation.h
+882d44b47c2aac718ba353cf255f1a7b12584cc3ab7bd69c25841e06b8361478  xtask/src/qualification/quorum/cm5.rs

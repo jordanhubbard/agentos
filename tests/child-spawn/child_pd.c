@@ -153,6 +153,12 @@ void pd_main(seL4_CPtr ntfn_slot, seL4_CPtr frame_slot)
     resp[2] = ~(uint64_t)AOS_CHILD_SPAWN_PATTERN0;
     resp[3] = ~(uint64_t)AOS_CHILD_SPAWN_PATTERN1;
     uint64_t generation = gift[2];
+#ifdef AGENTOS_CHILD_STALL
+    if (generation == 50u) {
+        /* Poison the result and consume every refill without signalling. */
+        for (;;) resp[0] = ~((uint64_t)AOS_CHILD_SPAWN_RESP_MAGIC);
+    }
+#endif
     resp[4] = ~generation;
 #ifdef AGENTOS_NATIVE_TILE
     if (generation) compute(generation);
@@ -161,6 +167,11 @@ void pd_main(seL4_CPtr ntfn_slot, seL4_CPtr frame_slot)
 
     /* Step 3: the one way this domain can reach the outside world. */
     seL4_Signal(ntfn_slot);
+#if defined(AGENTOS_TILE_NET) && defined(AGENTOS_CHILD_REUSE_SC)
+    /* A completed tile has no more useful work. The budget survives
+     * replacement even if a hostile child ignores this hint. */
+    if (generation) for (;;) seL4_Yield();
+#endif
     if (generation != 0u) park();
 #ifdef AGENTOS_CHILD_LATE_WRITE
     /* Test image only. Keep writing until the old mapping faults.

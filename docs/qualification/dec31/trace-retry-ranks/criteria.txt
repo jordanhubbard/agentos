@@ -1,0 +1,15 @@
+#492. Replay all three instrumented boots for each of serial20, ratio
+and serial10 plus their restorations. Require existing launch, protocol,
+order, clock, queue, budget and transfer checks. Count disjoint guest
+counter spans R to next R or A for both endpoints. Check 6400 calls
+and replies per arm per boot, both first and subsequent refusal counts,
+phase conservation and generation order. For each endpoint and both,
+separate first and subsequent intervals. Keep plain fixed for optimistic
+bounds and also remove the same interval classes from both arms for
+sensitivity. Rerank all 100 per scope at strict 5/10 and retain misses.
+No qualification credit or inference about uninstrumented boot causes.
+
+Follow-up after the initial ranks. For the same generations model the
+post-decision intervals separately and after symmetric removal of Call,
+ReplyRecv or both. Require positive residual before subtraction, preserve
+all direct costs, check the rank boundary and keep the initial outcomes.

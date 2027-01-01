@@ -8,10 +8,14 @@ use super::*;
 use sha2::{Digest, Sha256};
 use std::io::Read;
 mod checkpoint;
+mod download;
 pub(super) use checkpoint::{check_period, source_services};
+pub(super) use checkpoint::{receiver_records, source_records};
 #[cfg(target_os = "linux")]
 pub(super) mod gateway;
 mod lanes;
+#[cfg(target_os = "linux")]
+pub(super) use lanes::source_probe;
 mod resident;
 #[cfg(target_os = "linux")]
 pub(super) use checkpoint::volume;
@@ -157,6 +161,22 @@ impl Node {
         let machine = "virt-10.2,virtualization=on,highmem=off,secure=off";
         let log = run.dir.join(format!("{name}.serial"));
         let mut accelerator = "tcg";
+        if let Some(mode) = std::env::var_os("AOS_LIVE_SOURCE_TCG") {
+            ensure!(
+                mode == "single"
+                    && guest_clock::live()
+                    && matches!(boot, Boot::Source | Boot::Standby)
+                    && std::env::var_os("AOS_LIVE_RECEIVER_TCG").is_none()
+                    && std::env::var_os("AOS_LIVE_RUNNER_SHA256").is_some()
+                    && std::env::var("AOS_LIVE_VCPU_PAIR").as_deref() == Ok("8,10")
+                    && std::env::var("AOS_RECEIVER_CPU").as_deref() == Ok("1")
+                    && std::env::var("AOS_LIVE_HOLD").as_deref() == Ok("1"),
+                "single source TCG requires pinned live fencing with a held write"
+            );
+            if boot == Boot::Source {
+                accelerator = "tcg,thread=single";
+            }
+        }
         if let Some(mode) = std::env::var_os("AOS_LIVE_RECEIVER_TCG") {
             ensure!(
                 guest_clock::live() && mode == "single",
@@ -297,6 +317,21 @@ impl Node {
         }
         let mut vm = run.launch(&mut cmd, name)?;
         let monitor = Monitor::open(&qmp, &mut vm)?;
+        #[cfg(target_os = "linux")]
+        let monitor = if std::env::var_os("AOS_LIVE_VCPU_PAIR").is_some() {
+            ensure!(
+                matches!(boot, Boot::Source | Boot::Standby)
+                    && (accelerator == "tcg" || boot == Boot::Source)
+                    && guest_clock::live()
+                    && std::env::var_os("AOS_LIVE_RUNNER_SHA256").is_some(),
+                "vCPU placement requires a fenced live TCG trial"
+            );
+            let mut monitor = monitor;
+            checkpoint::place_vcpu(run, &mut monitor, &mut vm, name)?;
+            monitor
+        } else {
+            monitor
+        };
         let source_ram = if let Some((file, mode, path)) = backing {
             if let Some(path) = path {
                 fs::remove_file(path)?;
@@ -871,21 +906,13 @@ pub(super) fn supervise(
         )
         .as_bytes(),
     )?;
-    let mut request = Vec::new();
-    let start = Instant::now();
-    while !request.ends_with(b"\r\n\r\n") {
-        ensure!(
-            request.len() < 4096 && start.elapsed() < Duration::from_secs(15),
-            "HTTP request deadline"
-        );
-        let mut b = [0];
-        peer.read_exact(&mut b)?;
-        request.push(b[0]);
-    }
-    ensure!(
-        request.starts_with(format!("GET /{id} HTTP/").as_bytes()),
-        "wrong HTTP request"
-    );
+    let (request, _) = download::receive(
+        &mut peer,
+        &id,
+        "10.0.2.100",
+        Duration::from_secs(15),
+        || Ok(true),
+    )?;
     fs::write(run.dir.join("request.http"), request)?;
     write!(
         peer,

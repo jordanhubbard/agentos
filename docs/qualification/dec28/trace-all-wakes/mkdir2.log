@@ -1,0 +1,20 @@
+--- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=3691074, si_uid=1000, si_status=0, si_utime=0, si_stime=0} ---
+--- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=3691075, si_uid=1000, si_status=0, si_utime=0, si_stime=0} ---
+--- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=3691076, si_uid=1000, si_status=0, si_utime=2 /* 0.02 s */, si_stime=5 /* 0.05 s */} ---
+--- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=3691279, si_uid=1000, si_status=0, si_utime=0, si_stime=0} ---
+mkdir("/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/release09/measure571/_build/tmp", 0777) = -1 EEXIST (File exists)
+mkdir("/tmp/agentos-cc-yeb2xg", 0700)   = -1 ENOSPC (No space left on device) (INJECTED)
+mkdir("/var/tmp/agentos-cc-cR0vEj", 0700) = 0
+mkdir("/var/tmp/agentos-trace-B1qAYO", 0700) = 0
+mkdir("/var/tmp/agentos-trace-B1qAYO/_build/qemu_virt_aarch64", 0777) = -1 ENOENT (No such file or directory)
+mkdir("/var/tmp/agentos-trace-B1qAYO/_build", 0777) = 0
+mkdir("/var/tmp/agentos-trace-B1qAYO/_build/qemu_virt_aarch64", 0777) = 0
+mkdir("/var/tmp/rx-TRtp7z", 0777)       = 0
+--- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_KILLED, si_pid=3695508, si_uid=1000, si_status=SIGKILL, si_utime=538 /* 5.38 s */, si_stime=55 /* 0.55 s */} ---
+unlinkat(5, "loader.elf", 0)            = 0
+unlinkat(5, "agentos.img", 0)           = 0
+unlinkat(4, "qemu_virt_aarch64", AT_REMOVEDIR) = 0
+unlinkat(3, "_build", AT_REMOVEDIR)     = 0
+unlinkat(AT_FDCWD, "/var/tmp/agentos-trace-B1qAYO", AT_REMOVEDIR) = 0
+unlinkat(3, "cc.sock", 0)               = 0
+unlinkat(AT_FDCWD, "/var/tmp/agentos-cc-cR0vEj", AT_REMOVEDIR) = 0

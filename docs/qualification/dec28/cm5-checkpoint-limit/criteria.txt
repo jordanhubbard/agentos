@@ -1,0 +1,1 @@
+Bound the coordinator alone to 32768 bytes per file before launch. A first map tile requires 32800 bytes. Require a real EFBIG refusal after admission, no visible tile, only the original roster present, no map credit or publication, all six guest exits 2 within the existing timeout, and normal and VM-loss controls passing.

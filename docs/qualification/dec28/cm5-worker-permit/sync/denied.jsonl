@@ -1,0 +1,9 @@
+{"event":{"denied":"wrong-ip","generation":"Startup","retired_peer_denied":false,"spki_sha256":"2c54f12b88bed2ef572a457450cccf23a2adecdfe6aafbccd256be7b235f9bb6","transport":"api","url":"https://127.0.0.1:35059","voter":0},"us":3410975}
+{"event":{"denied":"wrong-ip","generation":"Startup","retired_peer_denied":false,"spki_sha256":"5d1cb547ce45da1599946303f91d21f2902be7ef91bd8f170a3344544c3080c0","transport":"api","url":"https://127.0.0.2:46169","voter":1},"us":3421019}
+{"event":{"denied":"wrong-ip","generation":"Startup","retired_peer_denied":false,"spki_sha256":"15ca9c25beee79399ebf3182315912213ac2c6919fea3c0ce28c7e768b0a1238","transport":"api","url":"https://127.0.0.3:35079","voter":2},"us":3432038}
+{"event":{"denied":"controller","generation":"Startup","retired_peer_denied":false,"spki_sha256":"8e1871c0c5fad476123f77110d4ea8e49259734bee8db7d9ab3c989bc92e39ad","transport":"peer","url":"https://127.0.0.1:42197","voter":0},"us":3452991}
+{"event":{"denied":"controller","generation":"Startup","retired_peer_denied":false,"spki_sha256":"7e42fddd0b5a139d3ea1c3e0895c712c5f509a3aac396ce25d4e126ee9f506c0","transport":"peer","url":"https://127.0.0.1:45831","voter":1},"us":3470550}
+{"event":{"denied":"controller","generation":"Startup","retired_peer_denied":false,"spki_sha256":"8483c64be3e04fae87ad8dead3d01fc0a5d49f1aa39f9775550a463f383ceda0","transport":"peer","url":"https://127.0.0.1:38499","voter":2},"us":3487805}
+{"event":{"denied":["put","cm5/worker/7b259a73cae0e0299b2589083b4e25cc05add9f2d4ae9daed7d5543a80a1fae6/grant","forged"],"principal":"worker-0"},"us":10245921}
+{"event":{"denied":["put","cm5/worker/9708e68eba2e9b5ae6b1b80d8947864a5935128126eba9f708346b4b4379d757/start/11111111111111111111111111111111","forged"],"principal":"worker-0"},"us":10274346}
+{"event":{"denied":["put","cm5/8fc20638453b146b0dd7a4bbec285eb56c59070cdcba04a22d6f000000000001/grant","forged"],"principal":"alpha"},"us":10317087}

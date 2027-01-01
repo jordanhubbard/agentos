@@ -392,7 +392,7 @@ static bool pl011_init(void)
 static bool pl011_putc(char c, uint32_t *remaining)
 {
 #if defined(AGENTOS_TEST_HOST) && defined(SERIAL_PD_TEST_PUTC)
-    (void)remaining;
+    if (!pl011_wait_clear(UART_FR_TXFF, remaining)) return false;
     extern void SERIAL_PD_TEST_PUTC(char c);
     SERIAL_PD_TEST_PUTC(c);
 #else

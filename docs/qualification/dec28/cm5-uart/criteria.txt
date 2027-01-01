@@ -1,0 +1,1 @@
+Require six real seL4 QEMU boards with normal, loss and corrupt UART scenarios. Flip the last byte of slot 2 map 5 offset 192 after computation. Require rejection before TLS publication, no credit to that gateway, one retry elsewhere, 144 unique credits and six verified maps. Reject altered evidence. Keep Ethernet checks and production images unchanged.

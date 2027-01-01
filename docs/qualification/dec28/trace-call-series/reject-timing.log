@@ -1,0 +1,7 @@
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.08s
+     Running `_build/cargo/debug/xtask qualify trace-series`
+Qualification evidence: /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/release09/measure571/_build/evidence/trace-series-ANQAMq
+{"elapsed_ms":647,"error":"M3 cost exceeded, see timings.json","evidence":null,"passed":false,"schema":1,"suite":"trace-series"}
+Error: M3 cost exceeded, see timings.json
+/var/tmp/tmp.XTNgVmfKFz/expected /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/release09/measure571/_build/evidence/trace-series-ANQAMq/timings.json differ: byte 19, line 2
+make: *** [mk/qualification.mk:127: qualification-trace-call-series-replay] Error 1

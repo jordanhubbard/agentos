@@ -1,0 +1,9 @@
+#563. At epoch two after arbiter loss, disconnect the first resource's
+management NIC. Its private data lanes remain live. Require positive TLS
+denials of Beta read, write, frame, fetch and management queries on both
+services and no public bytes. Keep the link down through a second SSH
+deadline. Preserve the live grant and report unresolved authority, never
+retirement, on persistent loss. On reconnection, prove the local inhibit
+survived link restoration before conditional retirement and stale attempts.
+Both orders, no guest release, frozen disk and cleanup. Exercise ordinary
+release separately. Regress host and historical qualification readers.

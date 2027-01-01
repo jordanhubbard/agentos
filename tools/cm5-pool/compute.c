@@ -11,6 +11,7 @@
 #include <string.h>
 #include <sys/mman.h>
 #include <sys/prctl.h>
+#include <sys/socket.h>
 #include <sys/stat.h>
 #include <unistd.h>
 #include <vulkan/vulkan.h>
@@ -27,9 +28,26 @@
   } while (0)
 #define VK(call) REQUIRE((call) == VK_SUCCESS)
 
+#ifdef CM5_ARM_VULKAN
+#include <time.h>
+// One process per tile. Emit each checkpoint before the next stage so a
+// supervisor kill still leaves the last completed step in the guest log.
+static void probe_step(unsigned probe, const char *step) {
+  if (!probe)
+    return;
+  struct timespec now;
+  REQUIRE(clock_gettime(CLOCK_MONOTONIC, &now) == 0);
+  fprintf(stderr, "CM5_PROBE_STEP %s %lld\n", step,
+          (long long)now.tv_sec * 1000 + now.tv_nsec / 1000000);
+}
+#else
+#define probe_step(probe, step) ((void)0)
+#endif
+
 static void dispatch(enum pool_mode mode, uint32_t *words, uint32_t n,
-                     const uint32_t *code, size_t bytes, unsigned probe) {
-  (void)probe; // Used by the stopped-probe fault injection build.
+                     const uint32_t *code, size_t bytes,
+                     const uint32_t *expected, struct pool_device *admitted) {
+  unsigned probe = expected != NULL;
   VkApplicationInfo app = {.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO,
                            .apiVersion = VK_API_VERSION_1_2};
   VkInstanceCreateInfo create = {.sType =
@@ -37,12 +55,16 @@ static void dispatch(enum pool_mode mode, uint32_t *words, uint32_t n,
                                  .pApplicationInfo = &app};
   VkInstance instance;
   VK(vkCreateInstance(&create, NULL, &instance));
+  probe_step(probe, "instance");
   uint32_t count = 8;
   VkPhysicalDevice devices[8], physical = VK_NULL_HANDLE;
   VK(vkEnumeratePhysicalDevices(instance, &count, devices));
   for (uint32_t i = 0; i < count; i++) {
+    VkPhysicalDeviceIDProperties ids = {
+        .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ID_PROPERTIES};
     VkPhysicalDeviceDriverProperties driver = {
-        .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRIVER_PROPERTIES};
+        .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRIVER_PROPERTIES,
+        .pNext = &ids};
     VkPhysicalDeviceProperties2 p = {
         .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2,
         .pNext = &driver};
@@ -54,8 +76,21 @@ static void dispatch(enum pool_mode mode, uint32_t *words, uint32_t n,
          p.properties.deviceType == VK_PHYSICAL_DEVICE_TYPE_CPU) ||
         (mode == POOL_V3DV && driver.driverID == VK_DRIVER_ID_MESA_V3DV &&
          p.properties.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU)) {
+      struct pool_device found = {.vendor = p.properties.vendorID,
+                                  .model = p.properties.deviceID,
+                                  .version = p.properties.driverVersion,
+                                  .api = p.properties.apiVersion};
+      _Static_assert(sizeof(found.device) == VK_UUID_SIZE, "device UUID");
+      _Static_assert(sizeof(found) == 2 * VK_UUID_SIZE + 4 * sizeof(uint32_t),
+                     "device comparison must exclude padding");
+      memcpy(found.device, ids.deviceUUID, VK_UUID_SIZE);
+      memcpy(found.driver, ids.driverUUID, VK_UUID_SIZE);
+      if (!probe && memcmp(admitted, &found, sizeof(found)))
+        continue;
       REQUIRE(p.properties.limits.maxComputeWorkGroupCount[0] >= n &&
               p.properties.limits.maxStorageBufferRange >= n * sizeof(*words));
+      if (probe)
+        *admitted = found;
       physical = devices[i];
       break;
     }
@@ -79,6 +114,7 @@ static void dispatch(enum pool_mode mode, uint32_t *words, uint32_t n,
                            .pQueueCreateInfos = &qi};
   VkDevice device;
   VK(vkCreateDevice(physical, &di, NULL, &device));
+  probe_step(probe, "device");
   VkQueue queue;
   vkGetDeviceQueue(device, family, 0, &queue);
 
@@ -108,7 +144,6 @@ static void dispatch(enum pool_mode mode, uint32_t *words, uint32_t n,
   VK(vkBindBufferMemory(device, buffer, memory, 0));
   void *mapped;
   VK(vkMapMemory(device, memory, 0, size, 0, &mapped));
-  memcpy(mapped, words, size);
 
   VkDescriptorSetLayoutBinding binding = {
       .descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
@@ -142,7 +177,6 @@ static void dispatch(enum pool_mode mode, uint32_t *words, uint32_t n,
       .descriptorCount = 1,
       .descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
       .pBufferInfo = &db};
-  vkUpdateDescriptorSets(device, 1, &update, 0, NULL);
 
   VkPipelineLayoutCreateInfo pli = {
       .sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
@@ -165,6 +199,7 @@ static void dispatch(enum pool_mode mode, uint32_t *words, uint32_t n,
                 .pName = "main"}};
   VkPipeline pipeline;
   VK(vkCreateComputePipelines(device, VK_NULL_HANDLE, 1, &ci, NULL, &pipeline));
+  probe_step(probe, "pipeline");
 
 #ifdef CM5_POOL_TEST
   if (probe && getenv("CM5_SUPERVISOR_FAULT") &&
@@ -173,7 +208,17 @@ static void dispatch(enum pool_mode mode, uint32_t *words, uint32_t n,
     raise(SIGSTOP);
   }
 #endif
-  {
+  // Probe both the shortest legal tile and the first uneven partition
+  // before the full dispatch. Use the exact descriptor range even when
+  // the backing allocation is larger. Each previous command pool is
+  // destroyed after its fence before reusing the descriptor and memory.
+  const uint32_t lengths[] = {POOL_CORES, POOL_CORES + 1, n};
+  const unsigned passes = sizeof(lengths) / sizeof(*lengths);
+  for (unsigned pass = probe ? 0 : passes - 1; pass < passes; ++pass) {
+    uint32_t active = lengths[pass];
+    db.range = active * sizeof(*words);
+    memcpy(mapped, words, db.range);
+    vkUpdateDescriptorSets(device, 1, &update, 0, NULL);
     VkCommandPoolCreateInfo cpi = {
         .sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO,
         .queueFamilyIndex = family};
@@ -193,7 +238,13 @@ static void dispatch(enum pool_mode mode, uint32_t *words, uint32_t n,
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline);
     vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pl, 0, 1, &set,
                             0, NULL);
-    vkCmdDispatch(cmd, n, 1, 1);
+#ifdef CM5_FIELD_WIDTH
+    // Private Mandelbrot fixture. Its SPIR-V bounds the final group by
+    // OpArrayLength on the exact descriptor range, including probe tiles.
+    vkCmdDispatch(cmd, (active + CM5_FIELD_WIDTH - 1u) / CM5_FIELD_WIDTH, 1, 1);
+#else
+    vkCmdDispatch(cmd, active, 1, 1);
+#endif
     VkMemoryBarrier barrier = {.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER,
                                .srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT,
                                .dstAccessMask = VK_ACCESS_HOST_READ_BIT};
@@ -209,7 +260,13 @@ static void dispatch(enum pool_mode mode, uint32_t *words, uint32_t n,
     VK(vkCreateFence(device, &fi, NULL, &fence));
     VK(vkQueueSubmit(queue, 1, &submit, fence));
     VK(vkWaitForFences(device, 1, &fence, VK_TRUE, UINT64_C(10000000000)));
-    memcpy(words, mapped, size);
+    if (active == n) {
+      probe_step(probe, "fence");
+      memcpy(words, mapped, size);
+    } else if (memcmp(mapped, expected, db.range)) {
+      fprintf(stderr, "compute rejected shader probe width %u\n", active);
+      _exit(3);
+    }
     vkDestroyFence(device, fence, NULL);
     vkDestroyCommandPool(device, commands, NULL);
   }
@@ -250,11 +307,24 @@ static int assign_cpus(const cpu_set_t masks[POOL_CORES], int assignment[],
   return 0;
 }
 
+// An open descriptor is insufficient. Check the same socket the
+// supervisor selected, including after callbacks and driver activity.
+static int inherited_claim(uint64_t expected) {
+  uint64_t cookie;
+  socklen_t size = sizeof(cookie);
+  return !getsockopt(CLAIM_FD, SOL_SOCKET, SO_COOKIE, &cookie, &size) &&
+         size == sizeof(cookie) && cookie == expected &&
+         fcntl(CLAIM_FD, F_GETFD) == FD_CLOEXEC;
+}
+
 int compute_tile(void) {
   // A process-local timeout bounds the trusted callback and GPU wait.
   alarm(20);
+  // Check the immutable seal set before sampling the length.
+  int seals = fcntl(WORK_FD, F_GET_SEALS);
+  REQUIRE(seals >= 0 && (seals & WORK_PAGE_SEALS) == WORK_PAGE_SEALS);
   struct stat st;
-  REQUIRE(fstat(WORK_FD, &st) == 0 &&
+  REQUIRE(fstat(WORK_FD, &st) == 0 && S_ISREG(st.st_mode) &&
           st.st_size == (off_t)sizeof(struct work_page));
   struct work_page *page =
       mmap(NULL, sizeof(*page), PROT_READ | PROT_WRITE, MAP_SHARED, WORK_FD, 0);
@@ -263,14 +333,29 @@ int compute_tile(void) {
   REQUIRE(prctl(PR_SET_PDEATHSIG, SIGKILL) == 0 &&
           (uint32_t)getppid() == page->supervisor);
   const uint32_t offset = page->header[OFFSET], n = page->header[LENGTH];
-  REQUIRE(n >= POOL_CORES && n <= POOL_MAX_CHUNK &&
-          offset <= POOL_NODES * POOL_MAX_CHUNK - n);
+  REQUIRE(tile_range_valid(offset, n));
   REQUIRE(page->stage == CPU_ONLY || page->stage == CPU_THEN_COMPUTE);
   REQUIRE(page->mode == POOL_SOFTWARE || page->mode == POOL_V3DV);
+  if (page->stage == CPU_THEN_COMPUTE)
+    REQUIRE(page->shader_bytes >= 20 &&
+            page->shader_bytes <= sizeof(page->shader) &&
+            page->shader_bytes % 4 == 0);
   // The spawn action deliberately passed this descriptor through one
   // exec. Do not let another executable retain it after the tile exits.
-  if (page->mode == POOL_V3DV)
+  const uint64_t expected_cookie = page->board_cookie;
+  const int hardware = page->mode == POOL_V3DV;
+  if (hardware) {
     REQUIRE(fcntl(CLAIM_FD, F_SETFD, FD_CLOEXEC) == 0);
+    REQUIRE(inherited_claim(expected_cookie));
+  } else {
+    REQUIRE(!expected_cookie);
+  }
+#ifdef CM5_POOL_TEST
+  const char *early = getenv("CM5_SUPERVISOR_FAULT");
+  if (page->probe && early && !strcmp(early, "empty-probe"))
+    _exit(0);
+#endif
+  probe_step(page->probe && page->stage == CPU_THEN_COMPUTE, "begin");
   cpu_set_t masks[POOL_CORES];
   int assignment[POOL_CORES];
   unsigned workers = 0;
@@ -305,9 +390,6 @@ int compute_tile(void) {
   }
   REQUIRE(workers == (1u << POOL_CORES) - 1);
   if (page->stage == CPU_THEN_COMPUTE) {
-    REQUIRE(page->shader_bytes >= 20 &&
-            page->shader_bytes <= sizeof(page->shader) &&
-            page->shader_bytes % 4 == 0);
     uint32_t *expected = NULL;
     if (page->probe) {
       REQUIRE(pool_shader_probe && n == POOL_MAX_CHUNK);
@@ -316,8 +398,11 @@ int compute_tile(void) {
       for (uint32_t i = 0; i < n; ++i)
         expected[i] = pool_shader_probe(i, &page->data[i]);
     }
+    probe_step(page->probe, "reference");
+    if (hardware)
+      REQUIRE(inherited_claim(expected_cookie));
     dispatch(page->mode, page->data, n, page->shader, page->shader_bytes,
-             page->probe);
+             expected, &page->device);
     if (expected) {
 #ifdef CM5_POOL_TEST
       const char *inject = getenv("CM5_SUPERVISOR_FAULT");
@@ -326,6 +411,7 @@ int compute_tile(void) {
 #endif
       REQUIRE(!memcmp(page->data, expected, n * sizeof(*expected)));
       free(expected);
+      probe_step(page->probe, "verified");
     }
 #ifdef CM5_ARM_VULKAN
     // Disposable VM serial only. Keep probes separate from credited work.
@@ -356,6 +442,39 @@ int compute_tile(void) {
     if (!strcmp(fault, "twice") ||
         (!strcmp(fault, "once") && !page->header[ATTEMPT]))
       raise(SIGKILL);
+  }
+
+  // A valid result buffer alone cannot certify a successful return.
+  if (!page->probe && early && !strcmp(early, "empty-tile"))
+    _exit(0);
+#endif
+  if (hardware)
+    REQUIRE(inherited_claim(expected_cookie));
+  __atomic_store_n(&page->completed, 1, __ATOMIC_RELEASE);
+#ifdef CM5_POOL_TEST
+  // Damage only the completed request. Keep every computed word intact.
+  if (!page->probe && worker_fault && !strncmp(worker_fault, "receipt-", 8)) {
+    const char *field = worker_fault + 8;
+    if (!strcmp(field, "shader")) {
+      REQUIRE(page->shader_bytes >= 20);
+      page->shader[page->shader_bytes / 4 - 1] ^= 1;
+    } else if (!strcmp(field, "length"))
+      page->shader_bytes = UINT32_MAX;
+    else if (!strcmp(field, "device"))
+      page->device.device[15] ^= 1;
+    else if (!strcmp(field, "mode"))
+      page->mode ^= 1;
+    else if (!strcmp(field, "stage"))
+      page->stage ^= 1;
+    else if (!strcmp(field, "supervisor"))
+      page->supervisor = 0;
+    else if (!strcmp(field, "probe"))
+      page->probe = 1;
+    else if (!strcmp(field, "attempt"))
+      page->header[ATTEMPT] ^= 1;
+    else
+      REQUIRE(0);
+    fprintf(stderr, "changed completed tile %s at %u\n", field, offset);
   }
 #endif
   return 0;

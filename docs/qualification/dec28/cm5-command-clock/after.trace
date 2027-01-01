@@ -1,0 +1,14 @@
+1410927 openat(AT_FDCWD, "request-clock-0.log", O_WRONLY|O_CREAT|O_TRUNC, 0666) = 3
+1410927 memfd_create("cm5-tile", MFD_CLOEXEC) = 4
+1410937 openat(AT_FDCWD, "request-clock-1.log", O_WRONLY|O_CREAT|O_TRUNC, 0666) = 3
+1410938 openat(AT_FDCWD, "request-clock-2.log", O_WRONLY|O_CREAT|O_TRUNC, 0666) = 3
+1410939 openat(AT_FDCWD, "request-clock-3.log", O_WRONLY|O_CREAT|O_TRUNC, 0666) = 3
+1410940 openat(AT_FDCWD, "request-clock-4.log", O_WRONLY|O_CREAT|O_TRUNC, 0666) = 3
+1410941 openat(AT_FDCWD, "request-clock-5.log", O_WRONLY|O_CREAT|O_TRUNC, 0666) = 3
+1410941 memfd_create("cm5-tile", MFD_CLOEXEC) = 4
+1410940 memfd_create("cm5-tile", MFD_CLOEXEC <unfinished ...>
+1410939 memfd_create("cm5-tile", MFD_CLOEXEC <unfinished ...>
+1410938 memfd_create("cm5-tile", MFD_CLOEXEC) = 4
+1410937 memfd_create("cm5-tile", MFD_CLOEXEC) = 4
+1410940 memfd_create("cm5-tile", MFD_CLOEXEC) = 4
+1410941 memfd_create("cm5-tile", MFD_CLOEXEC) = 4

@@ -1,0 +1,12 @@
+#468 software preflight only. Verify the exact compact manifest, its four
+files, both raw disk sizes and SHA256 values, and the separate SSH test
+writer before hardware planning. Stream decompression privately without
+a target argument. Refuse altered metadata, substituted writer, symlink,
+FIFO and corrupt or wrong-size streams. Recheck all four SSH roles and
+cold EFI verification independently on QEMU. Never authorize hardware.
+
+After the observed reconnect shortfall, require four additional rapid
+reconnects carrying 4096 bytes each. Observe exact new length before
+the next close, compare the full binary stream at the original boundary
+and retain all cursor, loss, pin and rotation checks. Require three
+real reenrollment passes including the full management suite.

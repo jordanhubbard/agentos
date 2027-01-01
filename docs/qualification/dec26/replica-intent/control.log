@@ -1,0 +1,13 @@
+nbdkit: aos-epoch[1]: error: backing write failed: Bad file descriptor
+nbdkit: aos-epoch[2]: error: backing write failed: Bad file descriptor
+{"mode":"local","read_denied":0,"flush_denied":0,"write_denied":1,"open_denied":0,"remote_unchanged":0}
+{"mode":"local","blocked_restart":0,"marked":0,"pass":0}
+{"mode":"local","blocked_local_restart":0}
+withheld peer=1124718 offset=0 count=512
+nbdkit: aos-epoch[1]: error: remote write refused at 512
+nbdkit: aos-epoch[1]: error: backing write failed: Resource temporarily unavailable
+nbdkit: aos-epoch[2]: error: remote write refused at 1024
+nbdkit: aos-epoch[2]: error: backing write failed: Success
+{"mode":"remote","read_denied":0,"flush_denied":0,"write_denied":1,"open_denied":0,"remote_unchanged":1}
+{"mode":"remote","blocked_restart":0,"marked":0,"pass":0}
+{"mode":"remote","blocked_local_restart":0}

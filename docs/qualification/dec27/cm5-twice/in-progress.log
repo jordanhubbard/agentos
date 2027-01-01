@@ -1,0 +1,5 @@
+failed line 521: !seen[map - 1][off / AOS_LINK_WORDS]++
+failed line 477: !memcmp(words, reference[map] + off, count * sizeof(*words))
+{"trial":"5-12-20","signed_replay":true,"wrong_predecessor_denied":true,"damaged_tile_denied":true}
+jq: error: Could not open file docs/qualification/dec27/cm5-twice/6-23-24/result.json: No such file or directory
+make: *** [mk/qualification.mk:1779: qualification-cm5-native-twice-replay] Error 2

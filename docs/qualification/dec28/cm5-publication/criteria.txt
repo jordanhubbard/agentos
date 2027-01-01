@@ -1,0 +1,8 @@
+#516. Verify publication under a signed revocation change after all
+tiles have retired. Use real loopback TLS with six identities. Stop
+the coordinator before it reports CPU map 1 or software Vulkan map 2.
+Replace its local full list atomically. Revoking worker 0 must prevent
+map success and leave the caller array untouched. A valid refresh
+must permit all nine maps. Preserve checkpoint and retry behavior,
+check cached and fresh output and replay, test expiry and host checks.
+No new native authority, hardware or DMA claims.

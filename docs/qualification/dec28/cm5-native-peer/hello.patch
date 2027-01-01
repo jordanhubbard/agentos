@@ -1,0 +1,28 @@
+diff --git a/tools/cm5-pool/network.c b/tools/cm5-pool/network.c
+index 20a3b159e..c4fbe52e1 100644
+--- a/tools/cm5-pool/network.c
++++ b/tools/cm5-pool/network.c
+@@ -1086,6 +1086,13 @@ static int worker(int fd, struct sockaddr_in *addr) {
+   SSL *s = SSL_new(context);
+   CHECK(s && SSL_set_fd(s, fd));
+   CHECK(handshake(s, until));
++#ifdef CM5_GATEWAY
++  // A v2 grant authorizes one coordinator leaf. Authenticate that
++  // peer before opening the board or reading boot credentials. Keep
++  // the original hello deadline and require board readiness to join.
++  if (coordinator_pin)
++    board_start();
++#endif
+   size_t sent = 0;
+ #ifdef CM5_POOL_TEST
+   if (join_fault && !strcmp(join_fault, "extra-hello")) {
+@@ -1402,7 +1409,8 @@ int main(int argc, char **argv) {
+                            verify_coordinator);
+     }
+ #ifdef CM5_GATEWAY
+-    board_start();
++    if (!coordinator_pin)
++      board_start();
+ #else
+     CHECK(worker_ready(identity.mode, shader, shader_bytes));
+ #endif

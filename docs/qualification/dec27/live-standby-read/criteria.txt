@@ -1,0 +1,7 @@
+#556. Compare a single blank standby block read before IMPORT_READY
+with the same receiver without that read. Keep both staged volume reads,
+all refusal checks and resource gates. Three live trials per series in
+storage/network/storage order. Require matching offline replay and all
+functional and timing gates, including application receipt below 5 s.
+Reject changed or misplaced read markers and mixed modes. Record setup
+and first refusal times separately. Do not promote on misses.

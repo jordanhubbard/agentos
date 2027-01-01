@@ -1,0 +1,9 @@
+#492. Lift the plain/traced branch out of the 64-decision inner loop.
+Retain full STATUS IPC and validation in both arms, no plain event
+stores, identical decision sequence, direct probe, batch append, shared
+notification, ordered collector output, pressure, loss and recovery.
+Inspect linked code for distinct loops. No schedule or timing boundary
+changes. Run stock-1 loops-1 loops-2 stock-2 stock-3 loops-3 then RX.
+Require all six strict limits (median rate loss <5%, p99 increase <10%
+on direct, batch, combined) plus protocol and 1 s deadline on each of
+three candidate boots before attempting 30. Retain all misses.

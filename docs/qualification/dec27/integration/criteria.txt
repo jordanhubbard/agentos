@@ -1,0 +1,8 @@
+Combined software gate for #516, #528, #536, #543, #556 and #492.
+Preserve each active post-release PR head. Reject ambiguous CM5 worker
+and migration scheduling profiles before target execution. Verify both
+guest slots and the individual profiles. Run the Rust suite, host suite,
+OS gate, authenticated native quorum and media checks on one tree.
+Require fail-closed disk identity checks and verify enrolled media and
+SSH separately from any new build. Keep all media and credentials
+private. No device writes or changes to main.

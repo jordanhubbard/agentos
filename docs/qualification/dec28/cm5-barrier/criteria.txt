@@ -1,0 +1,11 @@
+#516. Six Arm virt seL4 QEMU boards, three etcd voters, six bound v3 Linux
+gateways and coordinator. Use ordinary bound gateway binary without the kill
+hook. Wrong signed output on slot 2 map 5 offset 192 must end that session
+and lead to one correct retry elsewhere. Require 30 policy ACKs, 120 saved
+tiles matching signed wire results, explicit map-six policy refusal without
+partial distribution or final publication. Wait for all workers, coordinator
+and QEMU processes before reuse. Reject premature and reused grants. Require
+new one-shot grants and fresh keys, 36 ACKs on restart, 24 new executions,
+144 exact credits across epochs and unchanged saved bytes. Reject corrupted
+checkpoint, worker refusal and signed wire. Regress ordinary restart and
+diagnostic signed-value replays, host checks. No physical or fencing claim.

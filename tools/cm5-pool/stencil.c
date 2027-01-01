@@ -24,6 +24,44 @@ enum { N = 32771 };
 #endif
 #endif
 static uint32_t values[N], packed[N], reference[N], next[N];
+enum { STENCIL_STEPS = 6 };
+#ifdef CM5_WORKLOAD_LIMITS
+#ifdef CM5_GATEWAY
+_Static_assert((unsigned)STENCIL_STEPS == AOS_LINK_MAPS, "native map count");
+#endif
+struct pool_profile pool_profile(uint32_t map) {
+  return (struct pool_profile){map && map <= STENCIL_STEPS ? N : 0, CPU_ONLY, 1};
+}
+int pool_input_valid(uint32_t map, uint32_t offset, const uint32_t *words,
+                     uint32_t count) {
+  if (!pool_profile(map).count || !words || !count || offset >= N ||
+      count > N - offset)
+    return 0;
+  // The input for step m needs m initial neighbors on either side.
+  // Shrink the window in place, leaving one halo for the packed words.
+  enum { BLOCK = 128 };
+  uint8_t window[BLOCK + 2 * STENCIL_STEPS];
+  while (count) {
+    uint32_t n = count > BLOCK ? BLOCK : count;
+    uint32_t width = n + 2 * map;
+    for (uint32_t j = 0; j < width; ++j) {
+      uint32_t i = (offset + N - map + j) % N;
+      window[j] = (i * 73u + i / 11u) % 251;
+    }
+    for (; width > n + 2; width -= 2)
+      for (uint32_t j = 0; j < width - 2; ++j)
+        window[j] = (window[j] + 2 * window[j + 1] + window[j + 2]) / 4;
+    for (uint32_t j = 0; j < n; ++j)
+      if (words[j] != (uint32_t)(window[j] | (window[j + 1] << 8) |
+                                 (window[j + 2] << 16)))
+        return 0;
+    words += n;
+    offset += n;
+    count -= n;
+  }
+  return 1;
+}
+#endif
 
 #ifndef AOS_STENCIL_PARENT
 int pool_verify(enum pool_stage stage, const uint32_t *input, uint32_t offset,
@@ -40,7 +78,7 @@ int pool_verify(enum pool_stage stage, const uint32_t *input, uint32_t offset,
 int pool_main(void) {
   for (unsigned i = 0; i < N; i++)
     reference[i] = values[i] = (i * 73u + i / 11u) % 251;
-  for (unsigned step = 1; step <= 6; step++) {
+  for (unsigned step = 1; step <= STENCIL_STEPS; step++) {
     for (unsigned i = 0; i < N; i++) {
       unsigned l = i ? i - 1 : N - 1, r = i + 1 < N ? i + 1 : 0;
       packed[i] = values[l] | (values[i] << 8) | (values[r] << 16);

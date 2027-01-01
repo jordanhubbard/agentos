@@ -1,0 +1,11 @@
+#492. Change only the active serial budget and period together from
+800/20000 us to 400/10000 us. Preserve 4% each, 56 extra refills each,
+priorities, zero flags, authority, pressure, ordering, loss and recovery,
+one wake and one second deadline. Keep grouped collector and requester.
+Three fresh control and candidate boots each with 100 alternating
+generations in recorded order. Require matching PD identities, RX,
+stock restoration, and all three candidates individually below 5%
+median rate loss and 10% p99 increase for direct, batch and combined.
+Separately test whether serial first refusal queue time and waits >=15 ms
+fall on both arms vs trace-budget-edges in three diagnostic boots.
+Report requester and total retry impact. No cost credit from diagnostics.

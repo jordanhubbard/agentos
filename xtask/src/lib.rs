@@ -5,6 +5,7 @@
 pub mod arm_efi;
 pub mod boot_manifest;
 mod build_paths;
+pub mod cm5_reservation;
 pub mod cmd_ci_matrix;
 pub mod cmd_extract_freebsd_file;
 pub mod cmd_fault_inject;

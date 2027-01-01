@@ -1,0 +1,12 @@
+#516. Preserve mixed-field-crash including the coordinator QEMU SIGKILL,
+journal recovery, corrupted clone refusal, authorization and intact cold
+job pin. On intact recovery only, stop the Arm slot 2 supervisor after
+sending a corrupted half-result, then require PID 1 to kill and reap
+that process. Require 16,404 discarded bytes at the coordinator, one
+loss, no credit for that slot, one attempt-1 assignment to a different
+live member for exactly the lost offset, and a matching worker dispatch.
+Check 24 CPU and three compute restores, the 21 missing Vulkan offsets,
+all per-worker credits, zero errors for every pixel and preservation of
+28 original records among 49 final files. Repeat with new disks, jobs
+and boots. Reject missing, duplicate and wrong-attempt receipts. Keep
+failed runs. No physical GPU or hardware availability inference.

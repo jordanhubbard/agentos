@@ -1,0 +1,7 @@
+#543 #536. One non-PTY SSH command must return a bounded consistent
+console snapshot containing the management boot identity, exact offsets,
+loss and raw bytes. Reject missing or malformed segments and metadata.
+Check zero bytes, the 1 MiB boundary, reconnect, overwrite and key
+revocation with the KVM manager. Exercise the same command during each
+of the four release09 management stages. Retain existing writer and
+runtime checks. Only private QEMU files. No physical operations.

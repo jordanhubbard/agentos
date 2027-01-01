@@ -1,0 +1,17 @@
+   Compiling xtask v0.9.0 (/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/release09/measure571/xtask)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 6.62s
+     Running unittests src/lib.rs (_build/cargo/debug/deps/xtask-4fe18c41f489513a)
+
+running 1 test
+Error: required-worker-all-false contacted board: pool stopped at fread(&credentials, sizeof(credentials), 1, stdin) == 1 && aos_link_boot_valid(&credentials) && credentials.slot == identity.slot
+
+test cmd_test::qualification::quorum::cm5::native_start ... FAILED
+
+failures:
+
+failures:
+    cmd_test::qualification::quorum::cm5::native_start
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 675 filtered out; finished in 9.55s
+
+error: test failed, to rerun pass `-p xtask --lib`

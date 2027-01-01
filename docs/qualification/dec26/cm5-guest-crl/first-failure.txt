@@ -1,0 +1,4 @@
+{"scenario":"arm-stencil-six-current","boots":7,"workers":6,"passed":true}
+make[1]: Leaving directory '/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/release09/labels'
+cmp: /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/release09/crl516/lab/arm/six-revoked/: Is a directory
+make: *** [mk/qualification.mk:1125: qualification-cm5-six-crl] Error 2

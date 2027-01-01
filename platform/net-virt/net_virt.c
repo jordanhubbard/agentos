@@ -408,8 +408,15 @@ static void nv_service(void)
             }
         }
 
+        /* Publish returned TX buffers before checking for a sleeping
+         * producer. A TX-only stream may never receive an RX wake. */
+        nv_fence();
         for (uint32_t i = 0u; i < AOS_NET_QUEUE_CLIENTS; i++) {
-            if (deliver[i] != 0u) {
+            const nv_client_t *c = &g_clients[i];
+            if (deliver[i] != 0u ||
+                (c->attached && i < AOS_NET_GUEST_CLIENTS &&
+                 !c->q.tx_free->consumer_signalled &&
+                 aos_net_queue_length(c->q.tx_free) != 0u)) {
                 nv_notify_vmm(&g_clients[i]);
             }
         }

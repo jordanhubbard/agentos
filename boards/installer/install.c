@@ -3,7 +3,11 @@
 #include "image.h"
 
 static const UINT8 pc_tag[PAGE] = "agentOS blank v1 pc99 " PC_SHA;
+#ifdef AOS_ARM_VIRT_ONLY
+static const UINT8 pi_tag[PAGE] = "agentOS blank v1 arm-virt " PI_SHA;
+#else
 static const UINT8 pi_tag[PAGE] = "agentOS blank v1 pi5b " PI_SHA;
+#endif
 static UINT8 expected[PAGE] __attribute__((aligned(PAGE)));
 
 static int write_record(Target t, UINTN off)
@@ -38,6 +42,9 @@ static CHAR16 *install(void)
         Target candidate = {.io = io, .id = m->MediaId};
         if (!read_at(candidate, 0, PAGE)) return L"AOS probe failed";
         int desktop = equal(pc_tag, (const UINT8 *)buffer, PAGE);
+#ifdef AOS_ARM_VIRT_ONLY
+        if (desktop) continue;
+#endif
         if (!desktop && !equal(pi_tag, (const UINT8 *)buffer, PAGE)) continue;
         EFI_GUID path_guid = EFI_DEVICE_PATH_PROTOCOL_GUID;
         EFI_DEVICE_PATH_PROTOCOL *path = NULL;
@@ -88,8 +95,12 @@ static CHAR16 *install(void)
     // EFI success alone cannot establish stable storage on every transport.
     if (!read_at(t, 0, PAGE) || !equal(t.data + 8, (const UINT8 *)buffer, PAGE))
         return L"AOS final header mismatch - disk uncertain";
+#ifdef AOS_ARM_VIRT_ONLY
+    return L"AOS arm-virt readback passed - persistence unverified";
+#else
     return t.tag == pc_tag ? L"AOS pc99 readback passed - persistence unverified"
                            : L"AOS pi5b readback passed - persistence unverified";
+#endif
 }
 
 EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *st)

@@ -1,0 +1,11 @@
+#492 follow-up after inspecting trial-1 requester at 0x40209c and
+0x402460. The compiler staged zeroes through the stack before both
+timed STATUS calls. Hold the new service and CallWithMRs exchange
+constant and write the four zero tail words through a volatile
+seL4_Word pointer to the same IPC buffer. Confirm linked code.
+Separate screen against three new stock boots. Retain full workload,
+authorization, RX, two injected failures and delivery requirements.
+trial-1 stock-1 stock-2 trial-2 trial-3 stock-3 rx fault dirty restored
+Every trial must pass all six strict costs under the original limits
+before considering 30 boots. Never pool the two series or replace
+the original failed baseline. Retain all launches.

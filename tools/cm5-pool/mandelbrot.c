@@ -3,6 +3,25 @@
 #include <stdio.h>
 
 enum { WIDTH = 512, HEIGHT = 384, COUNT = WIDTH * HEIGHT, SCALE = 4096 };
+#ifdef CM5_FLEET_SCOPE
+struct pool_profile pool_profile(uint32_t map) {
+  if (map == 1)
+    return (struct pool_profile){COUNT, CPU_ONLY, 0};
+  if (map == 2)
+    return (struct pool_profile){COUNT, CPU_THEN_COMPUTE, 1};
+  return (struct pool_profile){0};
+}
+int pool_input_valid(uint32_t map, uint32_t offset, const uint32_t *words,
+                     uint32_t count) {
+  if (map != 2 || !words || !count || offset >= COUNT || count > COUNT - offset)
+    return 0;
+  // Only the offload map supplies words. Every lane must use its index.
+  for (uint32_t i = 0; i < count; ++i)
+    if (words[i] != 1)
+      return 0;
+  return 1;
+}
+#endif
 
 // Q12 coordinates with division toward zero. After an iteration from
 // |z| <= 2, |z*z + c| < 7 so the shader can safely square in signed i32.
@@ -40,6 +59,19 @@ int pool_verify(enum pool_stage stage, const uint32_t *input, uint32_t offset,
   return 1;
 }
 
+#if defined(CM5_ARM_PUBLISH) || defined(CM5_FIELD_RECOVERY)
+#include <stdlib.h>
+static const uint32_t *pending;
+static void check_pending(void) {
+  if (!pending)
+    return;
+  for (unsigned i = 0; i < COUNT; ++i)
+    if (pending[i] != UINT32_MAX)
+      return;
+  printf("CM5_UNTOUCHED %u\n", (unsigned)COUNT);
+}
+#endif
+
 int pool_main(void) {
   static uint32_t offload[COUNT], result[COUNT];
   for (unsigned i = 0; i < COUNT; i++) {
@@ -50,8 +82,21 @@ int pool_main(void) {
       reference[192 * WIDTH + 341] != 128)
     return 1;
   for (unsigned gpu = 0; gpu < 2; gpu++) {
+#if defined(CM5_ARM_PUBLISH) || defined(CM5_FIELD_RECOVERY)
+    // Both maps have identical pixels, so poison the previous CPU output.
+    if (gpu) {
+      for (unsigned i = 0; i < COUNT; ++i)
+        result[i] = UINT32_MAX;
+      pending = result;
+      if (atexit(check_pending))
+        return 1;
+    }
+#endif
     pool_map(gpu ? CPU_THEN_COMPUTE : CPU_ONLY, gpu ? offload : NULL, result,
              COUNT);
+#if defined(CM5_ARM_PUBLISH) || defined(CM5_FIELD_RECOVERY)
+    pending = NULL;
+#endif
     unsigned errors = 0, capped = 0;
     for (unsigned i = 0; i < COUNT; i++) {
       errors += result[i] != reference[i];

@@ -1,0 +1,1 @@
+Rebuild the two diagnostic archives twice from different paired outputs without the original kit or random GPT identity. Compare the entire kit with the existing enrollment. Rehearse x86 port and USB, Arm FAT readback, reject tampered input and run the EFI verifier. Never open physical targets.

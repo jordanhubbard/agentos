@@ -1,0 +1,23 @@
+{
+  "after": {
+    "cpu_ns": 3049890981,
+    "slices": 35729,
+    "thread": "ALL CPUs/TCG",
+    "tid": 2877568,
+    "wait_ns": 124160242
+  },
+  "arm_pid": 2877513,
+  "before": {
+    "cpu_ns": 2815215710,
+    "slices": 33728,
+    "thread": "ALL CPUs/TCG",
+    "tid": 2877568,
+    "wait_ns": 119580578
+  },
+  "boot": "11c52b08-608e-42e6-98a4-7ae9dd496f2d",
+  "diagnostic": "interval_ns=500091181\n",
+  "elapsed_ns": 902246767,
+  "request": "139451ae37076e6225743166e90128b5",
+  "status": 0,
+  "stdout_bytes": 0
+}

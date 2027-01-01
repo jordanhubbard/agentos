@@ -1,0 +1,6 @@
+grep: ir/6.log: No such file or directory
+grep: ir/6.log: No such file or directory
+grep: ir/6.log: No such file or directory
+grep: ir/6.log: No such file or directory
+{"dispatches":24,"credited":24,"matched":true}
+{"scenario":"arm-mandelbrot-six-control","boots":7,"workers":6,"passed":true}

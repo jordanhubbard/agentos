@@ -1,0 +1,28 @@
+{
+  "cleanup": {
+    "children_remaining": 0,
+    "owner_lost": false,
+    "reaped": [],
+    "scratch_removed": true,
+    "worker_status": "exit status: 0"
+  },
+  "elapsed_ms": 249021,
+  "error": null,
+  "evidence": {
+    "active": 0,
+    "destination": 217,
+    "fault": "peer-network",
+    "instance": "18f527203c440a45",
+    "owner": 2,
+    "phase": "settlement-quarantine",
+    "source": 404,
+    "unresolved": [
+      "storage",
+      "network"
+    ],
+    "volume": "0855a25e42a9c4541b80064b70928e40a9a3504c6fef5a86e023e72064027449"
+  },
+  "passed": true,
+  "schema": 1,
+  "suite": "cluster-remote-fence"
+}

@@ -1,0 +1,46 @@
+{
+  "arp": [
+    {
+      "at_us": 1798463171879603,
+      "request": true
+    },
+    {
+      "at_us": 1798463171879614,
+      "request": false
+    },
+    {
+      "at_us": 1798463421038426,
+      "request": true
+    },
+    {
+      "at_us": 1798463421038433,
+      "request": false
+    }
+  ],
+  "console_id": 59908,
+  "received": 3,
+  "ssh": [
+    {
+      "guest_rtt_us": 1232059,
+      "observation": "received",
+      "reply_us": 1798463451615473,
+      "seq": 0,
+      "tx_us": 1798463451615472
+    },
+    {
+      "guest_rtt_us": 160825,
+      "observation": "received",
+      "reply_us": 1798463451615521,
+      "seq": 1,
+      "tx_us": 1798463451615520
+    },
+    {
+      "guest_rtt_us": 128836,
+      "observation": "received",
+      "reply_us": 1798463452689160,
+      "seq": 2,
+      "tx_us": 1798463452689159
+    }
+  ],
+  "ssh_id": 16645
+}

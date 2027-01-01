@@ -1,0 +1,11 @@
+{"started_epoch":"11111111111111111111111111111111"}
+{"port":43651}
+joined 1 after map 0
+joined 3 after map 0
+joined 5 after map 0
+joined 0 after map 0
+joined 2 after map 0
+joined 4 after map 0
+{"checkpoint_job":"8fc20638453b146b0dd7a4bbec285eb56c59070cdcba04a22d6f000000000001"}
+CM5_POLICY ready 1 17 6
+{"resume":1,"restored":0,"pending":24}

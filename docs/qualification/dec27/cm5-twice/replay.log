@@ -1,0 +1,9 @@
+failed line 521: !seen[map - 1][off / AOS_LINK_WORDS]++
+failed line 477: !memcmp(words, reference[map] + off, count * sizeof(*words))
+{"trial":"5-12-20","signed_replay":true,"wrong_predecessor_denied":true,"damaged_tile_denied":true}
+failed line 521: !seen[map - 1][off / AOS_LINK_WORDS]++
+failed line 477: !memcmp(words, reference[map] + off, count * sizeof(*words))
+{"trial":"6-23-24","signed_replay":true,"wrong_predecessor_denied":true,"damaged_tile_denied":true}
+failed line 521: !seen[map - 1][off / AOS_LINK_WORDS]++
+failed line 477: !memcmp(words, reference[map] + off, count * sizeof(*words))
+{"trial":"1-1-7","signed_replay":true,"wrong_predecessor_denied":true,"damaged_tile_denied":true}

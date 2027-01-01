@@ -1,0 +1,10 @@
+#492. Isolate the requester schedule change at stock refill depth.
+Stock 2/50 ms and 56 extra refills, deep 4/100 ms and 56, req100
+4/100 ms and eight. Fixed serial and collector 2/50 ms with 56 extra.
+Interleave deep stock req100, stock req100 deep, req100 deep stock.
+Then deep RX and restored stock. Record all attempts. Require exact
+image and schedule, authority, decisions, pressure, one-second bound
+and protocol. Keep all ranks. Require each deep boot to meet all six
+strict median rate loss <5% and p99 growth <10% limits across direct,
+batch and combined before a fresh 30-boot campaign. Report direct IPC
+>=25 ms exposure separately as a diagnostic. No promotion here.

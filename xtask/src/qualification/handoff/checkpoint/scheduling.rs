@@ -6,6 +6,65 @@ use std::thread::JoinHandle;
 
 const LIMIT: usize = 4096;
 
+// Only narrow the two trusted QEMU threads within the inherited lab mask.
+pub(in super::super) fn place_vcpu(
+    run: &Run,
+    monitor: &mut Monitor,
+    vm: &mut Process,
+    board: &str,
+) -> Result<()> {
+    let mode = std::env::var("AOS_LIVE_VCPU_PAIR")?;
+    let plan = super::super::super::vcpu_placement::Plan::parse(&mode)?;
+    let core = plan.core(board)?;
+    let tid = cpu_id(&monitor.call("query-cpus-fast", json!({}))?)?;
+    let pid = vm.0.id();
+    ensure!(
+        pid != tid && vm.0.try_wait()?.is_none(),
+        "need a separate live TCG thread"
+    );
+    let status = format!("/proc/{pid}/task/{tid}/status");
+    let allowed = || -> Result<String> {
+        Ok(fs::read_to_string(&status)?
+            .lines()
+            .find_map(|s| s.strip_prefix("Cpus_allowed_list:"))
+            .context("no CPU affinity")?
+            .trim()
+            .to_owned())
+    };
+    let before = allowed()?;
+    let mut event = json!({"phase":"vcpu-placement","board":board,"pid":pid,"tid":tid,"before":before,"mode":mode});
+    if plan.check_siblings {
+        let mut pairs = Vec::new();
+        for cpu in 8..=11 {
+            let path = format!("/sys/devices/system/cpu/cpu{cpu}/topology/thread_siblings_list");
+            pairs.push(fs::read_to_string(path)?.trim().to_owned());
+        }
+        event["siblings"] = json!(pairs);
+    }
+    plan.verify_pool(&event)?;
+    if let Some(index) = core {
+        let thread = libc::pid_t::try_from(tid)?;
+        // SAFETY: the initialized mask contains only a fixed in-range CPU.
+        // QMP supplied this live child's TID, checked in its task directory.
+        let rc = unsafe {
+            let mut mask: libc::cpu_set_t = std::mem::zeroed();
+            libc::CPU_SET(index, &mut mask);
+            libc::sched_setaffinity(thread, std::mem::size_of_val(&mask), &mask)
+        };
+        if rc != 0 {
+            return Err(std::io::Error::last_os_error().into());
+        }
+    }
+    let after = allowed()?;
+    ensure!(
+        after == core.map_or_else(|| before.clone(), |v| v.to_string())
+            && tid == cpu_id(&monitor.call("query-cpus-fast", json!({}))?)?,
+        "vCPU placement changed"
+    );
+    event["after"] = json!(after);
+    run.event(event)
+}
+
 fn cpu_id(cpus: &Value) -> Result<u32> {
     let [cpu] = cpus.as_array().context("expected QMP CPU list")?.as_slice() else {
         bail!("expected one receiver CPU")

@@ -1,0 +1,10 @@
+Issue 516. Six separate seL4-hosted AArch64 Linux workers must
+each use a newly created regular-file-backed private virtio volume.
+Run the six verified stencil maps, starting from signed revision 16,
+receiving 17 then 18. Reap all boards. Check all twelve policy files
+against the signed input bytes. Cold boot the same worker images with
+those disks against the original coordinator at 17. Require restored
+revision 18 and no map acceptance on rollback. Verify distinct boots,
+clean shutdown and refusal evidence. No claim about physical durability,
+rollback of a whole disk, hostile worker root or GPU isolation.
+Cold boot again at revision 18. Require all six maps to complete, 21 distinct boots and unchanged worker image and policy hashes.

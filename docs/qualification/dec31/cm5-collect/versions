@@ -1,0 +1,12 @@
+Linux 7.0.0-56-generic x86_64 GNU/Linux
+gcc (Ubuntu 15.2.0-16ubuntu1) 15.2.0
+SPIRV-Tools v2026.1 unknown hash, 2026-02-06T09:16:33+00:00
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+OpenSSL 3.5.5 27 Jan 2026 (Library: OpenSSL 3.5.5 27 Jan 2026)
+HYDRA build details:
+    Version:                                 4.3.2
+    Release Date:                            Mon Oct  6 11:14:20 AM CDT 2025
+8468db31369dbd0140b68783f1a7943e6158cadcf5314e949e6be31f42068e13  /usr/share/vulkan/icd.d/lvp_icd.json
+6f11cd68fc0d181bb4f9a72e2d0ec6a1c2a69a59f7b9bd6bf9538630d1102456  ../../cm5lab/arm/x86/boot/vmlinuz-7.0.0-14-generic
+94e37ccd7694d894e0d21f3f7c2e964046c77ce1c9208e11aa62fc98eb621696  _build/guest-images/ubuntu-26.04-aarch64-Image

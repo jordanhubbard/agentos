@@ -58,6 +58,45 @@ fn permissions(store: &Cluster, split: bool) -> Result<()> {
         }
         admin(&["user", "grant-role", user, user])?;
     }
+    if live_mode() {
+        for (role, peer) in [("storage", "network"), ("network", "storage")] {
+            admin(&[
+                "role",
+                "grant-permission",
+                role,
+                "readwrite",
+                &format!("settle/{role}/2"),
+            ])?;
+            for prefix in ["grant", "settle"] {
+                admin(&[
+                    "role",
+                    "grant-permission",
+                    role,
+                    "read",
+                    &format!("{prefix}/{peer}/2"),
+                ])?;
+            }
+        }
+        admin(&["user", "add", "validator", "--no-password"])?;
+        admin(&["role", "add", "validator"])?;
+        admin(&["user", "grant-role", "validator", "validator"])?;
+        admin(&[
+            "role",
+            "grant-permission",
+            "validator",
+            "readwrite",
+            "validation/2",
+        ])?;
+        for key in [
+            "owner", "storage", "network", "intent/2", "start/1", "start/2",
+        ] {
+            admin(&["role", "grant-permission", "validator", "read", key])?;
+        }
+        for role in ["arbiter", "beta", "storage", "network"] {
+            admin(&["role", "grant-permission", role, "read", "validation/2"])?;
+            admin(&["role", "grant-permission", role, "read", "release/2"])?;
+        }
+    }
     admin(&["auth", "enable"])?;
     Ok(())
 }
@@ -390,11 +429,12 @@ fn launch(
         )?;
     }
     let suffix = if remote { " remote" } else { "" };
-    let attempt = |label: &str, token: &str, port: u16, allowed: bool| -> Result<()> {
+    let attempt = |label: &str, attempted_instance: &str, port: u16, allowed: bool| -> Result<()> {
         let name = format!("{label}-{epoch}");
         let mut child = run.launch_query(
-            node.tunnel()
-                .arg(format!("/bin/aos-owner {token} {epoch} {port}{suffix}")),
+            node.tunnel().arg(format!(
+                "/bin/aos-owner {attempted_instance} {epoch} {port}{suffix}"
+            )),
             &name,
         )?;
         child.finish(20).with_context(|| format!("start {name}"))?;
@@ -408,7 +448,7 @@ fn launch(
                 },
             "unexpected start response {reply}"
         );
-        run.event(json!({"transaction":name,"role":node.role,"applied":allowed,"token":token,"service":port}))
+        run.event(json!({"transaction":name,"role":node.role,"applied":allowed,"attempted_instance":attempted_instance,"service":port}))
     };
     attempt("stale", "0000000000000000", service, false)?;
     if epoch == 2 {
@@ -568,6 +608,23 @@ fn inject_loss() -> bool {
 fn loss_child() -> bool {
     inject_loss() && std::env::var("AOS_FENCE_CHILD").as_deref() == Ok("1")
 }
+fn voter_service(run: &Run, cmd: &mut Command, name: &str) -> Result<Process> {
+    // Loopback lab only. Preserve the same watch deadline and avoid
+    // applying this timing to unrelated clusters or nested guest voters.
+    if live_mode() {
+        let heartbeat = match std::env::var_os("AOS_LIVE_ELECTION") {
+            None => 50,
+            Some(v) if v == "control" => 100,
+            _ => bail!("unknown live voter timing"),
+        };
+        let election = 10 * heartbeat;
+        cmd.arg(format!("--heartbeat-interval={heartbeat}"))
+            .arg(format!("--election-timeout={election}"));
+        run.event(json!({"phase":"live-voter-timing","name":name,"heartbeat_ms":heartbeat,"election_ms":election}))?;
+    }
+    service(run, cmd, name)
+}
+
 fn service(run: &Run, cmd: &mut Command, name: &str) -> Result<Process> {
     run.spawn_logged(cmd, name, std::process::Stdio::null(), false, !loss_child())
 }
@@ -582,7 +639,11 @@ pub(in super::super) fn test(run: &Run) -> Result<Value> {
             .duration_since(std::time::UNIX_EPOCH)?
             .as_nanos() as u64
     );
-    let mut store = Cluster::bootstrap_with(run, &id, false, &USERS, service)?;
+    let mut users = USERS.to_vec();
+    if live_mode() {
+        users.push("validator");
+    }
+    let mut store = Cluster::bootstrap_with(run, &id, false, &users, voter_service)?;
     let split = match std::env::var_os("AOS_RESOURCE_FENCE") {
         None => false,
         Some(value) if value == "1" => true,
@@ -590,6 +651,14 @@ pub(in super::super) fn test(run: &Run) -> Result<Value> {
         _ => bail!("unexpected resource fence mode"),
     };
     permissions(&store, split)?;
+    if live_mode() {
+        for role in &USERS[1..] {
+            roles::deny(run, &store, role, &["put", "validation/2", "forged"])?;
+            roles::deny(run, &store, role, &["put", "release/2", "forged"])?;
+        }
+        roles::deny(run, &store, "validator", &["put", "release/2", "forged"])?;
+        roles::deny(run, &store, "validator", &["put", "owner", "forged"])?;
+    }
     let first_key = std::env::var("AOS_FENCE_FIRST").unwrap_or_else(|_| "storage".to_owned());
     let order = match first_key.as_str() {
         "storage" => ["storage", "network"],

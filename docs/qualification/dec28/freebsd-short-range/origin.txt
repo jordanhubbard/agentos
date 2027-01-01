@@ -1,0 +1,8 @@
+Mon Dec 28 18:02:15 UTC 2026
+96.47.72.41     STREAM ftp-aRchiVE.freebsd.org
+2610:1c1:1:6068::369:1 STREAM
+curl: (28) Connection timed out after 30002 milliseconds
+ipv4 rc=28
+curl: (7) Failed to connect to archive.freebsd.org port 443 after 33 ms: Could not connect to server
+ipv6 rc=7
+Mon Dec 28 18:02:45 UTC 2026

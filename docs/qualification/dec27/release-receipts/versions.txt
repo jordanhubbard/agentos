@@ -1,0 +1,11 @@
+700748d202e394d31b7edef22bff63786d411aa2
+rustc 1.98.0 (88d9e12ae 2026-08-18)
+cargo 1.98.0 (797e8a9bc 2026-08-05)
+ad5ddf12851a6ca0d702b5b5ad61564a26b997d05c02f319bb39b5ba89f3ca37  xtask/src/qualification/receiver_series/fence.rs
+071626eedf11ee92ac878320729a2d25188cf8b883ad79e14378bdeb47e157e0  docs/qualification/dec27/release-receipts/../source-cadence/candidate/receipts.tar.gz
+a2a65ccad68e7fafe1a49a54c5243c50d91a5150092f5f2a3f8ba30f9bae2ed9  docs/qualification/dec27/release-receipts/../source-cadence/control/receipts.tar.gz
+20cb753326f4e1be85988e52000b58b1169e9a3712159ca97ccfa1898e4aba3c  docs/qualification/dec27/release-receipts/../source-cadence/control10/receipts.tar.gz
+e799c2a3e7a479f9ce5465fec4adc02eb8c238ab2f2a1a04f1437a14a7896b1d  docs/qualification/dec27/release-receipts/../source-cadence/control50/receipts.tar.gz
+d0a86c980e3f79a23a9bbbed0df2f6e6d8936d8ce49befd3a0ef621628c9c25a  docs/qualification/dec27/release-receipts/../source-cadence/timeout1/receipts.tar.gz
+80189a3c4f8e00c1083a2c3e2d00110bd8465b43acb7d2e5ef4f0fb7ac6f8ed5  docs/qualification/dec27/release-receipts/../source-cadence/timeout2/receipts.tar.gz
+691140f30941cb0fc5f915f35693c9e9224403e14cdbce8895702a6bec9f6086  docs/qualification/dec27/release-receipts/../source-cadence/timeout50/receipts.tar.gz

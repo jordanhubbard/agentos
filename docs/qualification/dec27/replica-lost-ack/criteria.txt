@@ -1,0 +1,10 @@
+#545 on Linux, disposable private NBD exports
+Exercise Alpha source and Beta destination independently.
+Verify a successful mirrored write and destination pre-grant denial.
+Stop the remote file server after the next file write but before its reply.
+Observe the changed remote sector and unchanged local sector under the gate.
+Kill only the local provider. Resume the same peer. Require the marker,
+released gate, unchanged divergent bytes and denial on both provider restarts.
+Run the real advance routine on those same directories and require the
+specific unresolved intent error, unchanged owner and no staged grant.
+Retain the original stall, disconnect, local failure and identity checks.

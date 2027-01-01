@@ -176,6 +176,10 @@ pub(super) fn receiver_services(profile: &str) -> Result<Vec<&'static str>> {
             | "seven-path"
             | "seven-net20"
             | "seven-net20-guest36"
+            | "seven-net20-guest56"
+            | "seven-net20-guest56-blk2"
+            | "seven-net20-guest36-blk50"
+            | "seven-net10-guest36"
             | "eight"
     );
     if combined || profile == "net" {
@@ -206,7 +210,14 @@ pub(in super::super::super) fn check_period(serial: &str, profile: &str) -> Resu
     let io10 = profile == "seven-io10";
     let ring = matches!(
         profile,
-        "seven-ring" | "seven-path" | "seven-net20" | "seven-net20-guest36"
+        "seven-ring"
+            | "seven-path"
+            | "seven-net20"
+            | "seven-net20-guest36"
+            | "seven-net20-guest56"
+            | "seven-net20-guest56-blk2"
+            | "seven-net20-guest36-blk50"
+            | "seven-net10-guest36"
     );
     ensure!(
         serial
@@ -224,15 +235,24 @@ pub(in super::super::super) fn check_period(serial: &str, profile: &str) -> Resu
         .filter_map(|s| s.strip_prefix("[rt] receiver guest extra refills "));
     ensure!(
         capacity.next()
-            == refill.then_some(if profile == "seven-net20-guest36" {
-                "56 3600/10000"
-            } else if guest40 {
-                "56 40000/100000"
-            } else if fast {
-                "56 2500/10000"
-            } else {
-                "56 25000/100000"
-            })
+            == refill.then_some(
+                if matches!(
+                    profile,
+                    "seven-net20-guest36" | "seven-net20-guest36-blk50" | "seven-net10-guest36"
+                ) {
+                    "56 3600/10000"
+                } else if profile == "seven-net20-guest56-blk2" {
+                    "56 5600/10000 secondary 2000/100000"
+                } else if profile == "seven-net20-guest56" {
+                    "56 5600/10000 secondary 5000/100000"
+                } else if guest40 {
+                    "56 40000/100000"
+                } else if fast {
+                    "56 2500/10000"
+                } else {
+                    "56 25000/100000"
+                }
+            )
             && capacity.next().is_none(),
         "unexpected receiver guest refill capacity"
     );
@@ -258,13 +278,23 @@ pub(in super::super::super) fn check_period(serial: &str, profile: &str) -> Resu
             let (share, name) = line.split_once(' ').context("missing receiver service")?;
             let expected = if io10 {
                 "100/10000"
-            } else if matches!(profile, "seven-net20" | "seven-net20-guest36")
-                && matches!(name, "net_pd" | "net_virt")
+            } else if profile == "seven-net20-guest56-blk2"
+                && matches!(name, "block_pd" | "blk_virt" | "virtio_blk")
             {
-                if profile == "seven-net20-guest36" {
-                    "600/20000"
-                } else {
-                    "200/20000"
+                "2000/100000"
+            } else if profile == "seven-net20-guest36-blk50"
+                && matches!(name, "block_pd" | "blk_virt" | "virtio_blk")
+            {
+                "500/50000"
+            } else if matches!(name, "net_pd" | "net_virt") {
+                match profile {
+                    "seven-net10-guest36" => "300/10000",
+                    "seven-net20-guest56"
+                    | "seven-net20-guest56-blk2"
+                    | "seven-net20-guest36"
+                    | "seven-net20-guest36-blk50" => "600/20000",
+                    "seven-net20" => "200/20000",
+                    _ => "1000/100000",
                 }
             } else {
                 "1000/100000"
@@ -281,9 +311,20 @@ pub(in super::super::super) fn check_period(serial: &str, profile: &str) -> Resu
         bound == receiver_services(profile)?,
         "receiver period mismatch for {profile}: {bound:?}"
     );
-    Ok(
-        json!({"receiver_period":profile,"short_services":bound,"short_vcpu":short,"short_monitor_only":monitor,"guest_extra_refills":if refill {56}else{0},"extra_sc_bytes":(bound.len() + usize::from(monitor || fast) + usize::from(refill)) * (1024 - 128)}),
-    )
+    let mut result = json!({"receiver_period":profile,"short_services":bound,"short_vcpu":short,"short_monitor_only":monitor,"guest_extra_refills":if refill {56}else{0},"extra_sc_bytes":(bound.len() + usize::from(monitor || fast) + usize::from(refill)) * (1024 - 128)});
+    let mut markers = serial.match_indices("[import] standby block");
+    if let Some((pos, _)) = markers.next() {
+        ensure!(
+            profile == "seven-net20-guest36"
+                && markers.next().is_none()
+                && serial[..pos].ends_with('\n')
+                && serial[pos..].lines().next() == Some("[import] standby block zero verified")
+                && serial[pos..].contains("[import] receiver private log ring ready"),
+            "invalid standby read marker"
+        );
+        result["standby_read"] = json!(true);
+    }
+    Ok(result)
 }
 
 fn period_profile() -> Result<String> {
@@ -295,7 +336,14 @@ fn period_profile() -> Result<String> {
     ensure!(
         !matches!(
             profile.as_str(),
-            "seven-ring" | "seven-path" | "seven-net20" | "seven-net20-guest36"
+            "seven-ring"
+                | "seven-path"
+                | "seven-net20"
+                | "seven-net20-guest36"
+                | "seven-net20-guest56"
+                | "seven-net20-guest56-blk2"
+                | "seven-net20-guest36-blk50"
+                | "seven-net10-guest36"
         ) || guest_clock::live(),
         "diagnostic logging requires live pages"
     );
@@ -330,6 +378,75 @@ fn ipc_rounds(serial: &str) -> Result<u32> {
     Ok(rounds)
 }
 
+const SCHEDULE_OBJECTS: [(&str, u32); 4] = [
+    ("rt_main.o", 1),
+    ("vm_manager.o", 2),
+    ("root_task.elf", 1),
+    ("vm_manager.elf", 2),
+];
+pub(crate) fn receiver_records(dir: &Path, profile: &str) -> Result<Value> {
+    if profile == "seven-net20-guest56-blk2" {
+        schedule_records(dir, "", [5600, 10000], 2000)
+    } else if profile == "seven-net20-guest56" {
+        schedule_records(dir, "", [5600, 10000], 5000)
+    } else {
+        schedule_records(dir, "", [3600, 10000], 25000)
+    }
+}
+
+pub(crate) fn source_records(dir: &Path, period: &str) -> Result<Value> {
+    let primary = match period {
+        "live-100-refill" => [25000, 100000],
+        "live-100-share45" => return schedule_records(dir, "source-", [45000, 100000], 5000),
+        "live-100-split35" => [35000, 100000],
+        "live-100-vcpu50" => [12500, 50000],
+        _ => bail!("unknown compiled source reservation"),
+    };
+    schedule_records(dir, "source-", primary, 25000)
+}
+
+fn schedule_records(dir: &Path, prefix: &str, primary: [u32; 2], secondary: u32) -> Result<Value> {
+    for (name, role) in SCHEDULE_OBJECTS {
+        let raw = fs::read(dir.join(format!("{prefix}{name}.schedule")))
+            .with_context(|| format!("missing schedule for {prefix}{name}"))?;
+        let expected = [role, primary[0], primary[1], secondary, 100000, 10, 150];
+        ensure!(
+            raw.into_iter()
+                .eq(expected.into_iter().flat_map(u32::to_le_bytes)),
+            "wrong compiled schedule for {prefix}{name}"
+        );
+    }
+    Ok(
+        json!({"primary_us":primary,"secondary_us":[secondary,100000],
+        "sc_bits":10,"priority":150}),
+    )
+}
+
+pub(super) fn inspect_source(run: &Run, period: &str) -> Result<Value> {
+    extract_schedule(run, &run.root.join("_build/qemu_virt_aarch64"), "source-")?;
+    source_records(&run.dir, period)
+}
+
+fn extract_schedule(run: &Run, build: &Path, prefix: &str) -> Result<()> {
+    let scratch = private_dir().tempdir_in(&run.dir)?;
+    for (name, _) in SCHEDULE_OBJECTS {
+        let record = run.dir.join(format!("{prefix}{name}.schedule"));
+        ensure!(!record.try_exists()?, "existing schedule");
+        // Always specify a separate output. Without one, objcopy can
+        // replace the input object or executable.
+        run.step(
+            &format!("schedule-{prefix}{name}"),
+            Command::new("llvm-objcopy")
+                .arg("--dump-section")
+                .arg(format!(".aos_guest_schedule={}", record.display()))
+                .arg(build.join(name))
+                .arg(scratch.path().join(name)),
+            30,
+        )?;
+    }
+    Ok(())
+}
+
 pub(super) fn build_receiver(run: &Run, execute: bool, version: u64) -> Result<String> {
     let profile = period_profile()?;
     ensure!(
@@ -359,14 +476,89 @@ pub(super) fn build_receiver(run: &Run, execute: bool, version: u64) -> Result<S
     } else if version == 6 {
         args.push("GUEST_FP_TEST=1");
     }
+    let resume = std::env::var_os("AOS_LIVE_RESUME_LOG");
+    if let Some(mode) = &resume {
+        ensure!(
+            execute
+                && version == 7
+                && (profile == "seven-net20-guest36"
+                    || (matches!(
+                        profile.as_str(),
+                        "seven-net10-guest36" | "seven-net20-guest56" | "seven-net20-guest56-blk2"
+                    ) && mode == "serial"))
+                && guest_clock::live()
+                && std::env::var_os("AOS_LIVE_RUNNER_SHA256").is_some(),
+            "resume logging requires fenced live guest36"
+        );
+        args.push(match mode.to_str() {
+            Some("ring") => "AOS_RECEIVER_RESUME_RING=1",
+            Some("serial") => "AOS_RECEIVER_RESUME_RING=0",
+            _ => bail!("expected AOS_LIVE_RESUME_LOG=serial or ring"),
+        });
+    }
+    let standby_read = std::env::var_os("AOS_LIVE_STANDBY_READ");
+    if let Some(mode) = &standby_read {
+        ensure!(
+            profile == "seven-net20-guest36" && mode == "1" && resume.is_some(),
+            "standby read requires fenced guest36 and AOS_LIVE_STANDBY_READ=1"
+        );
+        args.push("AOS_RECEIVER_STANDBY_READ=1");
+    } else {
+        args.push("AOS_RECEIVER_STANDBY_READ=0");
+    }
     run.make("receiver-build", &args)?;
-    let image = sha256_file(&run.root.join("_build/qemu_virt_aarch64/agentos.img"))?;
-    run.event(json!({"receiver_image":image,"execute":execute}))?;
+    let build = run.root.join("_build/qemu_virt_aarch64");
+    let image = sha256_file(&build.join("agentos.img"))?;
+    let mut event = json!({"receiver_image":image,"execute":execute});
+    if standby_read.is_some() {
+        event["standby_read"] = json!(true);
+    }
+    if let Some(mode) = resume {
+        event["resume_log"] = json!(mode.to_str());
+    }
+    if matches!(
+        profile.as_str(),
+        "seven-net20-guest36"
+            | "seven-net20-guest56"
+            | "seven-net20-guest56-blk2"
+            | "seven-net20-guest36-blk50"
+            | "seven-net10-guest36"
+    ) {
+        extract_schedule(run, &build, "")?;
+        event["compiled_schedule"] = receiver_records(&run.dir, &profile)?;
+    }
+    run.event(event)?;
     Ok(image)
 }
 
 fn wait_state(dst: &mut Node, mem: &File, page: u64, expected: u64) -> Result<()> {
+    wait_paused(dst, mem, page, expected, false).map(|_| ())
+}
+
+// The test VMM waits at most one counter millisecond after a rejection
+// before yielding its MCS refill. Never spin throughout a slow operation.
+fn reread(fast: bool, elapsed: Duration, reads: u32) -> bool {
+    fast && elapsed < Duration::from_millis(1) && reads < 1024
+}
+
+#[test]
+fn rejection_reread_has_two_independent_limits() {
+    assert!(reread(true, Duration::from_micros(999), 1023));
+    assert!(!reread(true, Duration::from_millis(1), 0));
+    assert!(!reread(true, Duration::ZERO, 1024));
+    assert!(!reread(false, Duration::ZERO, 0));
+}
+
+fn wait_paused(
+    dst: &mut Node,
+    mem: &File,
+    page: u64,
+    expected: u64,
+    fast: bool,
+) -> Result<[u64; 4]> {
     let start = Instant::now();
+    let mut immediate = 0;
+    let mut sleeps = 0;
     loop {
         let mut b = [0; 8];
         mem.read_exact_at(&mut b, page + 48)?;
@@ -379,11 +571,22 @@ fn wait_state(dst: &mut Node, mem: &File, page: u64, expected: u64) -> Result<()
             start.elapsed() < Duration::from_secs(20) && dst.vm.0.try_wait()?.is_none(),
             "receiver status {status}, expected {expected}"
         );
-        sleep(Duration::from_micros(250));
+        if reread(fast, start.elapsed(), immediate) {
+            immediate += 1;
+        } else {
+            sleep(Duration::from_micros(250));
+            sleeps += 1;
+        }
     }
+    let observed = Instant::now();
     dst.monitor.call("stop", json!({}))?;
     ensure!(dst.status()? == "paused", "receiver not stopped");
-    Ok(())
+    Ok([
+        immediate.into(),
+        sleeps,
+        observed.duration_since(start).as_micros() as u64,
+        observed.elapsed().as_micros() as u64,
+    ])
 }
 
 pub(super) fn receiver(
@@ -460,7 +663,12 @@ pub(super) fn receiver(
     }
     wait_state(&mut dst, &mem, page, 2)?;
     let serial = fs::read_to_string(run.dir.join("target.serial"))?;
-    run.event(check_period(&serial, &period_profile()?)?)?;
+    let period = check_period(&serial, &period_profile()?)?;
+    ensure!(
+        period.get("standby_read").is_some() == std::env::var_os("AOS_LIVE_STANDBY_READ").is_some(),
+        "standby read build mismatch"
+    );
+    run.event(period)?;
     Ok((dst, mem, page))
 }
 
@@ -699,8 +907,8 @@ fn pipelined_frames_preserve_order_and_join_on_error() -> Result<()> {
     Ok(())
 }
 
-// Only the caller owns QMP, disk, quorum and the run log. The RAM
-// worker is joined even on controller failure. No submission can race a write.
+// Only the caller controls QMP, quorum, provider probes and the run log.
+// Join the memory or volume worker even on controller failure.
 pub(super) fn stage_pair(
     parallel: bool,
     disk: impl FnOnce() -> Result<()>,
@@ -723,7 +931,7 @@ pub(super) fn stage_pair(
         let disk_us = at.elapsed().as_micros();
         let ram_us = worker
             .join()
-            .map_err(|_| anyhow::anyhow!("RAM worker panicked"))?;
+            .map_err(|_| anyhow::anyhow!("staging worker panicked"))?;
         result?;
         Ok((disk_us, ram_us?))
     })
@@ -774,6 +982,38 @@ fn restore_loss(run: &Run, replacement: bool, point: &str) -> Result<()> {
     Ok(())
 }
 
+// Private IMPORT_VOLUME_VA scratch, outside all serialized checkpoints.
+const VOLUME_SAMPLE: u64 = 505 * 8;
+
+fn volume_ticks(mem: &File, page: u64, id: &str) -> Result<u64> {
+    let mut sample = [0; 24];
+    mem.read_exact_at(&mut sample, page + VOLUME_SAMPLE)?;
+    let ticks = u64::from_le_bytes(sample[..8].try_into()?);
+    ensure!(
+        ticks > 0 && sample[8..] == *id.as_bytes(),
+        "receiver did not read the staged volume instance"
+    );
+    Ok(ticks)
+}
+
+#[test]
+fn require_fresh_volume_observation() -> Result<()> {
+    let file = tempfile::tempfile()?;
+    let id = "1234567890abcdef";
+    assert!(volume_ticks(&file, 4096, id).is_err());
+    for fill in [0, 255] {
+        file.write_all_at(&[fill; 24], 4096 + VOLUME_SAMPLE)?;
+        assert!(volume_ticks(&file, 4096, id).is_err());
+    }
+    file.write_all_at(&51_u64.to_le_bytes(), 4096 + VOLUME_SAMPLE)?;
+    file.write_all_at(id.as_bytes(), 4096 + VOLUME_SAMPLE + 8)?;
+    assert_eq!(volume_ticks(&file, 4096, id)?, 51);
+    assert!(volume_ticks(&file, 4096, "1234567890abcdee").is_err());
+    file.write_all_at(&[0; 8], 4096 + VOLUME_SAMPLE)?;
+    assert!(volume_ticks(&file, 4096, id).is_err());
+    Ok(())
+}
+
 // An isolated, trusted emulator controller stages only the guest bytes.
 // The VMM page and every destination frame come from this new boot.
 pub(super) fn import_stopped(
@@ -800,11 +1040,29 @@ pub(super) fn import_stopped(
         },
         |l| l.version,
     );
-    if let Some(trial) = &live {
+    // The fenced standby can check its still-private disk while a worker
+    // hashes the prepared image. A missing standby must never skip the pin.
+    let pair_image = guest_clock::live()
+        && std::env::var_os("AOS_REMOTE_LANES").is_some()
+        && matches!(seed_stage, Some(SeedStage::Verified(_)))
+        && live.as_ref().is_some_and(|l| l.standby.is_some());
+    let mut image_times = None;
+    let fast_reject = match std::env::var_os("AOS_LIVE_REJECT_POLL") {
+        None => false,
+        Some(v) if v == "bounded" && pair_image && wanted == 7 => true,
+        Some(_) => bail!("AOS_LIVE_REJECT_POLL requires bounded and a fenced v7 standby"),
+    };
+    let check_image = |expected: &str| -> Result<()> {
         ensure!(
-            sha256_file(&run.root.join("_build/qemu_virt_aarch64/agentos.img"))? == trial.image,
+            sha256_file(&run.root.join("_build/qemu_virt_aarch64/agentos.img"))? == expected,
             "prepared receiver changed"
         );
+        Ok(())
+    };
+    if let Some(trial) = &live {
+        if !pair_image {
+            check_image(&trial.image)?;
+        }
     } else {
         build_receiver(run, false, wanted)?;
     }
@@ -851,7 +1109,24 @@ pub(super) fn import_stopped(
                 &map.1,
                 &export["ram_sha256"],
             )?;
-            standby.stage(run, &dir.join("target.raw"), hash)?;
+            if pair_image {
+                let parallel = match std::env::var_os("AOS_LIVE_PARALLEL_IMAGE") {
+                    None => false,
+                    Some(mode) if mode == "1" => true,
+                    _ => bail!("expected AOS_LIVE_PARALLEL_IMAGE=1"),
+                };
+                let pin = &live.as_ref().context("missing live receiver")?.image;
+                let start = Instant::now();
+                let (disk_us, image_us) =
+                    stage_pair(parallel, || standby.check_ready(), || check_image(pin))?;
+                let times = json!({"disk_us":disk_us,"image_us":image_us,
+                    "total_us":start.elapsed().as_micros(),"parallel":parallel});
+                run.event(json!({"phase":"standby-checks","times":times,"image_pin":pin}))?;
+                image_times = Some(times);
+                standby.stage_checked(run, &dir.join("target.raw"), hash)?;
+            } else {
+                standby.stage(run, &dir.join("target.raw"), hash)?;
+            }
             staged = Some(map);
         } else if let Some(stage) = seed_stage {
             ensure!(
@@ -1065,7 +1340,10 @@ pub(super) fn import_stopped(
         mem.write_all_at(&interrupts[4096..], page + 400 * 8)?;
     }
     ensure!(dst.status()? == "paused", "receiver ran during RAM import");
-    run.event(json!({"phase":"import-buffers-verified","ram_bytes":BLOCK*offsets.len() as u64}))?;
+    run.event(
+        json!({"phase":"import-buffers-verified","ram_bytes":BLOCK*offsets.len() as u64,
+        "volume_sample_bytes":24}),
+    )?;
     let negative_start = Instant::now();
     let hz = export["counter_hz"].as_u64().context("missing frequency")?;
     let ticks = export["virtual_ticks"]
@@ -1083,6 +1361,9 @@ pub(super) fn import_stopped(
             )?;
             mem.write_all_at(&frequency.to_le_bytes(), page + 392 * 8)?;
             mem.write_all_at(&ticks.to_le_bytes(), page + 393 * 8)?;
+            // Poison while stopped. Neither stale bytes nor a VMM which
+            // omitted the new diagnostic can satisfy the next check.
+            mem.write_all_at(&[0xff; 24], page + VOLUME_SAMPLE)?;
             mem.write_all_at(&3u64.to_le_bytes(), page + 48)?;
             dst.monitor.call("cont", json!({}))?;
             Ok(())
@@ -1093,8 +1374,26 @@ pub(super) fn import_stopped(
     mem.write_all_at(&wrong, page + 397 * 8)?;
     submit(&mut dst, &devices, hz)?;
     stop_at(&mut dst, 4)?;
-    run.event(json!({"wrong_volume_rejected":true}))?;
+    let rejected_ticks = volume_ticks(&mem, page, id)?;
+    let mut challenge = [0; 16];
+    mem.read_exact_at(&mut challenge, page + 397 * 8)?;
+    ensure!(challenge == wrong, "changed wrong-volume challenge");
+    let rejected = json!({"expected":std::str::from_utf8(&challenge)?,"observed":id,
+        "ticks":rejected_ticks,"hz":hz});
+    run.event(json!({"wrong_volume_rejected":true,"volume_rejection":rejected}))?;
     mem.write_all_at(id.as_bytes(), page + 397 * 8)?;
+    let mut samples = Vec::new();
+    let mut rejected_state = |dst: &mut Node| -> Result<()> {
+        let sample = wait_paused(dst, &mem, page, 4, fast_reject)?;
+        let mut cleared = [0; 24];
+        mem.read_exact_at(&mut cleared, page + VOLUME_SAMPLE)?;
+        ensure!(
+            cleared == [0; 24],
+            "unexpected volume sample on structural rejection"
+        );
+        samples.push(sample);
+        Ok(())
+    };
     if vectors {
         let mut invalid = cpu;
         if wanted == 7 {
@@ -1103,36 +1402,36 @@ pub(super) fn import_stopped(
             invalid[..8].copy_from_slice(&0x41010cu64.to_le_bytes());
         }
         submit_cpu(&mut dst, &devices, hz, &invalid)?;
-        stop_at(&mut dst, 4)?;
+        rejected_state(&mut dst)?;
         run.event(json!({"phase":"fp-pc-rejected"}))?;
         if wanted == 7 {
             let mut kernel = cpu;
             kernel[16] = (kernel[16] & !31) | 5;
             submit_cpu(&mut dst, &devices, hz, &kernel)?;
-            stop_at(&mut dst, 4)?;
+            rejected_state(&mut dst)?;
             run.event(json!({"phase":"fp-kernel-rejected"}))?;
         }
     }
     mem.write_all_at(&[interrupts[4] ^ 1], dist - BASE + 4)?;
     submit(&mut dst, &devices, hz)?;
-    stop_at(&mut dst, 4)?;
+    rejected_state(&mut dst)?;
     mem.write_all_at(&interrupts[4..5], dist - BASE + 4)?;
     mem.write_all_at(&28u64.to_le_bytes(), page + 401 * 8)?;
     submit(&mut dst, &devices, hz)?;
-    stop_at(&mut dst, 4)?;
+    rejected_state(&mut dst)?;
     mem.write_all_at(&0u64.to_le_bytes(), page + 401 * 8)?;
     run.event(json!({"incompatible_distributor_rejected":true,"occupied_lr_rejected":true}))?;
     // Reuse the block descriptor address as the first network descriptor.
     let mut bad = devices.clone();
     bad.copy_within(14 * 8..15 * 8, (23 + 14) * 8);
     submit(&mut dst, &bad, hz)?;
-    stop_at(&mut dst, 4)?;
+    rejected_state(&mut dst)?;
     run.event(json!({"overlap_rejected":true}))?;
     for (offset, mask) in [(557, 1), (558, 1), (559, 2)] {
         let mut bad = devices.clone();
         bad[offset] ^= mask;
         submit(&mut dst, &bad, hz)?;
-        stop_at(&mut dst, 4)?;
+        rejected_state(&mut dst)?;
     }
     run.event(json!({"wrong_mac_rejected":true,"carrier_mismatch_rejected":true,"bad_status_rejected":true}))?;
     // Fault the staged RAM itself. Derive addresses only after validating
@@ -1166,7 +1465,7 @@ pub(super) fn import_stopped(
             ensure!(indices[field] != corrupt, "already inconsistent ring {idx}");
             mem.write_all_at(&corrupt.to_le_bytes(), at)?;
             submit(&mut dst, &devices, hz)?;
-            stop_at(&mut dst, 4)?;
+            rejected_state(&mut dst)?;
             mem.write_all_at(&original, at)?;
         }
         let pending = indices[1].wrapping_sub(indices[0]);
@@ -1188,7 +1487,7 @@ pub(super) fn import_stopped(
                 ensure!(saved != bytes, "ineffective {name} fault");
                 mem.write_all_at(bytes, at)?;
                 submit(&mut dst, &devices, hz)?;
-                stop_at(&mut dst, 4)?;
+                rejected_state(&mut dst)?;
                 mem.write_all_at(&saved, at)?;
                 rejected.push(name);
                 Ok(())
@@ -1206,8 +1505,12 @@ pub(super) fn import_stopped(
     }
     run.event(json!({"ring_cuts":cuts}))?;
     submit(&mut dst, &devices, hz + 1)?;
-    stop_at(&mut dst, 4)?;
-    run.event(json!({"frequency_mismatch_rejected":true}))?;
+    rejected_state(&mut dst)?;
+    let reject_poll = json!({"bounded":fast_reject,"samples":samples});
+    run.event(
+        json!({"frequency_mismatch_rejected":true,"volume_sample_cleared":true,
+        "reject_poll":reject_poll}),
+    )?;
     let corrupt_fp = live.as_ref().is_some_and(|l| l.damage_vectors);
     if corrupt_fp {
         ensure!(
@@ -1224,6 +1527,7 @@ pub(super) fn import_stopped(
     let load_start = Instant::now();
     submit(&mut dst, &devices, hz)?;
     stop_at(&mut dst, 1)?;
+    let accepted_ticks = volume_ticks(&mem, page, id)?;
     if mode.is_some() {
         run.event(
             json!({"phase":"fp-submit","pid":dst.vm.0.id(),"negative_us":negative_us,
@@ -1236,7 +1540,8 @@ pub(super) fn import_stopped(
         ensure!(control[8..16] == 7u64.to_le_bytes(), "receiver changed ABI");
         let measured = fp::validate(run, &control, id, "receiver-page")?;
         let accepted = measured == export["fp_sha256"];
-        run.event(json!({"phase":"fp-verified","accepted":accepted}))?;
+        run.event(json!({"phase":"fp-verified","accepted":accepted,
+            "volume_accepted_ticks":accepted_ticks,"observed_volume":id}))?;
         ensure!(accepted || corrupt_fp, "unverified FP bank");
         ensure!(!corrupt_fp || !accepted, "damaged bank passed verification");
     }
@@ -1827,6 +2132,8 @@ pub(super) fn import_stopped(
         .context("disk changed during import")?;
     let verify_us = verification.elapsed().as_micros();
     let mut receipt = json!({"instance":id,"scope":"fresh stopped seL4 receiver","board_stream":false,
+        "reject_poll":reject_poll,
+        "volume_rejection":rejected,"volume_accepted_ticks":accepted_ticks,
         "wrong_volume_rejected":true,"boot_block_instance_verified":true,"ring_cuts":cuts,
         "wrong_mac_rejected":true,"carrier_mismatch_rejected":true,"bad_status_rejected":true,
         "incompatible_distributor_rejected":true,"occupied_lr_rejected":true,
@@ -1858,6 +2165,9 @@ pub(super) fn import_stopped(
     } else if let Some(stage) = seed_stage {
         receipt["parallel_seed"] = json!(matches!(stage, SeedStage::Parallel));
     }
+    if let Some(times) = image_times {
+        receipt["standby_checks"] = times;
+    }
     if let Some(ms) = prep {
         receipt["standby_ms"] = json!(ms);
         receipt["switch_connected"] = json!(false);
@@ -1879,15 +2189,51 @@ pub(super) fn import_stopped(
                 dst.status()? == "paused" && dst.capacity()? == 2048,
                 "unready receiver"
             );
-            if let Some(fd) = &volume {
-                warm::verify_disk(&mut dst, fd, &disk, hash)?;
-            } else {
-                ensure!(sha256_file(&disk)? == hash, "unverified receiver disk");
+            #[cfg(target_os = "linux")]
+            let paired = guest_clock::live() && std::env::var_os("AOS_REMOTE_LANES").is_some();
+            #[cfg(not(target_os = "linux"))]
+            let paired = false;
+            #[cfg(target_os = "linux")]
+            if paired {
+                if std::env::var("AOS_RESOURCE_INTERRUPT").as_deref() == Ok("volume") {
+                    warm::damage(volume.as_ref().context("missing fault volume")?, &disk)?;
+                    run.event(json!({"phase":"trial-volume-damaged","offset":(64<<20)-1}))?;
+                }
+                receipt["destination_pair"] = warm::verify_before_commit(
+                    run,
+                    &mut dst,
+                    volume.as_ref().context("missing attached volume")?,
+                    &disk,
+                    hash,
+                    id,
+                )?;
+            }
+            if !paired {
+                if let Some(fd) = &volume {
+                    warm::verify_disk(&mut dst, fd, &disk, hash)?;
+                } else {
+                    ensure!(sha256_file(&disk)? == hash, "unverified receiver disk");
+                }
+                #[cfg(target_os = "linux")]
+                if let Some(target) = &mut dst.destination {
+                    target.readback(run, id, "early", hash)?;
+                }
             }
             #[cfg(target_os = "linux")]
-            if let Some(target) = &mut dst.destination {
-                target.readback(run, id, "early", hash)?;
+            if dst.destination.is_some() {
                 volume::epoch::denied_write(run, &mut dst, &disk, "target-early")?;
+            }
+            #[cfg(target_os = "linux")]
+            if paired {
+                ensure!(
+                    std::env::var("AOS_RESOURCE_INTERRUPT").as_deref() != Ok("volume"),
+                    "damaged disk passed readback"
+                );
+                warm::require_idle(port.as_ref().context("missing private NIC")?)?;
+                let lanes =
+                    PathBuf::from(std::env::var_os("AOS_REMOTE_LANES").context("missing lanes")?);
+                run.event(json!({"phase":"validation-ready","disk":hash}))?;
+                File::create_new(lanes.join("validated"))?;
             }
             let digest = cut_id(id, &live.image, &received, hash);
             if let Some(nic) = &port {
@@ -2546,7 +2892,10 @@ pub(super) fn import_stopped(
         if let Some(mut target) = dst.destination.take() {
             dst.monitor.call("stop", json!({}))?;
             ensure!(dst.status()? == "paused", "destination still running");
-            target.revoke(run, id, &disk, &dir.join("source.raw"), dst.vm.0.id())?;
+            let proof = target.revoke(run, id, &disk, &dir.join("source.raw"), dst.vm.0.id())?;
+            if guest_clock::live() && std::env::var_os("AOS_LIVE_HOLD").is_some() {
+                receipt["destination_log"] = proof;
+            }
             volume::epoch::denied_write(run, &mut dst, &disk, "target-revoked")?;
             dst.destination = Some(target);
         }
@@ -2585,6 +2934,12 @@ pub(super) fn import_stopped(
             }
             #[cfg(target_os = "linux")]
             if let Some(trace) = cpu_trace {
+                if let Ok(mode) = std::env::var("AOS_LIVE_VCPU_PAIR") {
+                    receipt["vcpu_pair"] = json!(mode);
+                }
+                if let Ok(mode) = std::env::var("AOS_LIVE_SOURCE_TCG") {
+                    receipt["source_tcg"] = json!(mode);
+                }
                 receipt["receiver_cpu"] = trace.report(
                     submit,
                     receipt["application_us"]
@@ -2674,17 +3029,34 @@ pub(super) fn import_stopped(
         let period = period_profile()?;
         if matches!(
             period.as_str(),
-            "seven-ring" | "seven-path" | "seven-net20" | "seven-net20-guest36"
+            "seven-ring"
+                | "seven-path"
+                | "seven-net20"
+                | "seven-net20-guest36"
+                | "seven-net20-guest56"
+                | "seven-net20-guest56-blk2"
+                | "seven-net20-guest36-blk50"
+                | "seven-net10-guest36"
         ) {
             use crate::cmd_test::qualification::receiver_series;
             let output = fs::read_to_string(run.dir.join("target.serial"))?;
             receiver_series::check_ring_output(&output)?;
             if matches!(
                 period.as_str(),
-                "seven-path" | "seven-net20" | "seven-net20-guest36"
+                "seven-path"
+                    | "seven-net20"
+                    | "seven-net20-guest36"
+                    | "seven-net20-guest56"
+                    | "seven-net20-guest56-blk2"
+                    | "seven-net20-guest36-blk50"
+                    | "seven-net10-guest36"
             ) {
                 receipt["receiver_path"] =
                     receiver_series::receiver_path(&output, &receipt["receiver_rx"])?;
+                if let Ok(mode) = std::env::var("AOS_LIVE_RESUME_LOG") {
+                    receipt["resume_log"] =
+                        receiver_series::resume_log(&output, &receipt["receiver_rx"], &mode)?;
+                }
             }
         }
         receipt["activated"] = json!(true);
@@ -3567,6 +3939,70 @@ mod tests {
     }
 
     #[test]
+    fn source_refills_require_both_schedulers() -> Result<()> {
+        for (period, budget, interval, secondary, other) in [
+            ("live-100-share45", 45000, 100000, 5000, "live-100-refill"),
+            ("live-100-refill", 25000, 100000, 25000, "live-100-split35"),
+            ("live-100-split35", 35000, 100000, 25000, "live-100-refill"),
+            ("live-100-vcpu50", 12500, 50000, 25000, "live-100-refill"),
+        ] {
+            let dir = tempfile::tempdir()?;
+            for (name, role) in SCHEDULE_OBJECTS {
+                assert!(source_records(dir.path(), period).is_err());
+                let raw: Vec<_> = [role, budget, interval, secondary, 100000, 10, 150]
+                    .into_iter()
+                    .flat_map(u32::to_le_bytes)
+                    .collect();
+                fs::write(dir.path().join(format!("source-{name}.schedule")), raw)?;
+            }
+            source_records(dir.path(), period)?;
+            assert!(source_records(dir.path(), other).is_err());
+            for (name, _) in SCHEDULE_OBJECTS {
+                let file = dir.path().join(format!("source-{name}.schedule"));
+                let raw = fs::read(&file)?;
+                for field in 0..7 {
+                    let mut changed = raw.clone();
+                    changed[field * 4] ^= 1;
+                    fs::write(&file, changed)?;
+                    assert!(source_records(dir.path(), period).is_err());
+                }
+                fs::write(&file, raw)?;
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn guest36_requires_both_compiled_contracts() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let record = |role: u32| {
+            [role, 3600, 10000, 25000, 100000, 10, 150]
+                .into_iter()
+                .flat_map(u32::to_le_bytes)
+                .collect::<Vec<_>>()
+        };
+        for (name, role) in SCHEDULE_OBJECTS {
+            assert!(receiver_records(dir.path(), "seven-net20-guest36").is_err());
+            fs::write(dir.path().join(format!("{name}.schedule")), record(role))?;
+        }
+        receiver_records(dir.path(), "seven-net20-guest36")?;
+        for (name, role) in SCHEDULE_OBJECTS {
+            let path = dir.path().join(format!("{name}.schedule"));
+            let mut raw = record(role);
+            for i in (0..raw.len()).step_by(4) {
+                raw[i] ^= 1;
+                fs::write(&path, &raw)?;
+                assert!(receiver_records(dir.path(), "seven-net20-guest36").is_err());
+                raw[i] ^= 1;
+            }
+            fs::write(&path, raw.repeat(2))?;
+            assert!(receiver_records(dir.path(), "seven-net20-guest36").is_err());
+            fs::write(&path, raw)?;
+        }
+        Ok(())
+    }
+
+    #[test]
     fn receiver_requires_exact_service_set() {
         let net = "[rt] receiver 1000/100000 net_virt\n[rt] receiver 1000/100000 net_pd\n";
         assert_eq!(check_period(net, "net").unwrap()["extra_sc_bytes"], 1792);
@@ -3602,11 +4038,74 @@ mod tests {
             .replace("200/20000 net_", "600/20000 net_")
             .replace("56 40000/100000", "56 3600/10000");
         assert!(check_period(&guest10, "seven-net20-guest36").is_ok());
-        assert!(check_period(&net20, "seven-net20-guest36").is_err());
+        let guest56 = guest10.replace("56 3600/10000", "56 5600/10000 secondary 5000/100000");
+        check_period(&guest56, "seven-net20-guest56").unwrap();
+        let profile = "seven-net20-guest56-blk2";
+        let mut boosted = guest56.replace("secondary 5000", "secondary 2000");
+        for name in ["block_pd", "blk_virt", "virtio_blk"] {
+            assert!(check_period(&boosted, profile).is_err());
+            boosted = boosted.replace(
+                &format!("1000/100000 {name}"),
+                &format!("2000/100000 {name}"),
+            );
+        }
+        check_period(&boosted, profile).unwrap();
+        assert!(check_period(&boosted, "seven-net20-guest56").is_err());
+        assert!(check_period(
+            &boosted.replace("secondary 2000", "secondary 5000"),
+            profile
+        )
+        .is_err());
+        assert!(check_period(&guest10, "seven-net20-guest56").is_err());
+        assert!(check_period(&guest56, "seven-net20-guest36").is_err());
+        let net10 = guest10.replace("600/20000 net_", "300/10000 net_");
+        check_period(&net10, "seven-net10-guest36").unwrap();
+        assert!(check_period(&net10, "seven-net20-guest36").is_err());
+        assert!(check_period(&guest10, "seven-net10-guest36").is_err());
+        for service in ["net_pd", "net_virt"] {
+            let wrong = net10.replace(
+                &format!("300/10000 {service}"),
+                &format!("600/20000 {service}"),
+            );
+            assert!(check_period(&wrong, "seven-net10-guest36").is_err());
+        }
+        let marker = "[import] standby block zero verified\n";
+        let read = guest10.replace("[import]", &format!("{marker}[import]"));
+        assert_eq!(
+            check_period(&read, "seven-net20-guest36").unwrap()["standby_read"],
+            true
+        );
+        for bad in [
+            format!("{guest10}{marker}"),
+            format!("{read}{marker}"),
+            read.replace("zero verified", "nonzero"),
+        ] {
+            assert!(check_period(&bad, "seven-net20-guest36").is_err());
+        }
+        assert!(check_period(&guest10, "seven-net20-guest36-blk50").is_err());
+        let mut guest10 = guest10;
+        for name in ["virtio_blk", "block_pd", "blk_virt"] {
+            guest10 = guest10.replace(&format!("1000/100000 {name}"), &format!("500/50000 {name}"));
+        }
+        for name in [
+            "virtio_blk",
+            "block_pd",
+            "blk_virt",
+            "serial_pd",
+            "serial_virt",
+            "net_pd",
+            "net_virt",
+        ] {
+            let changed = guest10.replace(&format!("00 {name}\n"), &format!("01 {name}\n"));
+            assert!(check_period(&changed, "seven-net20-guest36-blk50").is_err());
+        }
+        assert!(check_period(&guest10, "seven-net20-guest36").is_err());
+        assert!(check_period(&guest10, "seven-net20-guest36-blk50").is_ok());
+        assert!(check_period(&net20, "seven-net20-guest36-blk50").is_err());
         assert!(check_period(&guest10, "seven-net20").is_err());
         assert!(check_period(
             &guest10.replace("56 3600/", "56 3601/"),
-            "seven-net20-guest36"
+            "seven-net20-guest36-blk50"
         )
         .is_err());
         assert!(check_period(&net20, "seven-path").is_err());

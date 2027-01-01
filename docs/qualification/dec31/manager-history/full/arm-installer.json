@@ -1,0 +1,18 @@
+{
+  "capture": {
+    "discarded_bytes": 0,
+    "rotations": 0,
+    "target_start": 0
+  },
+  "elapsed_ms": 22724,
+  "identity": "^@ok\r\narm-installer\r\nuid=0(root) gid=0(root) groups=0(root)\r\ne968c8cf-7b3b-4e5a-a1ce-10de2eb3ffb6\r\nConnection to 127.0.0.1 closed.\r\r\n",
+  "marker": "AOS arm-virt readback passed - persistence unverified",
+  "port": 33957,
+  "replay_denied": true,
+  "reverse_forward_denied": true,
+  "revoked": true,
+  "role": "arm-installer",
+  "snapshot_bytes": 582,
+  "wrong_host_denied": true,
+  "wrong_key_denied": true
+}

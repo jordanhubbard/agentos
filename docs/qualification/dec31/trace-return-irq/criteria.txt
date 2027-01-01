@@ -1,0 +1,9 @@
+#492. Three stock pressure boots with a private host probe, followed
+by one stock restoration. No changes to guest or schedule. Require
+all 400 intervals, exact paired serial counts, order, ticks, stock
+image and caps. Between first user instruction following direct SVC
+and reading the IPC return clock, count kernel interrupt, enqueue,
+expiry, idle entries and QEMU resumes, with host elapsed and QEMU
+idle time. Keep both arms. Report all decode brackets >=1 ms and
+check which contain an interrupt. Retain empty cases and any failed
+capture. Exclude diagnostic launches from all cost decisions.

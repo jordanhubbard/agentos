@@ -41,7 +41,8 @@ int main(int argc, char **argv)
 {
     pid_t parent = getppid();
     int barrier = argc == 5 && !strcmp(argv[4], "barrier");
-    if ((!barrier && argc != 4) || parent <= 1 || atoi(argv[1]) != parent ||
+    int quarantine = argc == 5 && !strcmp(argv[4], "quarantine");
+    if ((!barrier && !quarantine && argc != 4) || parent <= 1 || atoi(argv[1]) != parent ||
         strlen(argv[2]) != 16 || strspn(argv[2], "0123456789abcdef") != 16)
         return 1;
     unsigned port = strtoul(argv[3], NULL, 10);
@@ -63,6 +64,8 @@ int main(int argc, char **argv)
     struct sockaddr_in addr = {
         .sin_family = AF_INET, .sin_port = htons(port), .sin_addr.s_addr = htonl(INADDR_LOOPBACK)};
     unsigned first = 0, last = 0;
+    if (quarantine)
+        sleep(3);
     do {
         int fd = socket(AF_INET, SOCK_STREAM, 0);
         if (fd < 0 || connect(fd, (void *)&addr, sizeof addr))
@@ -70,6 +73,12 @@ int main(int argc, char **argv)
         char buf[64], expected[64];
         ssize_t n = recv(fd, buf, sizeof buf - 1, MSG_WAITALL);
         close(fd);
+        if (quarantine) {
+            if (n || !stopped(path))
+                errx(1, "publication or premature resume");
+            puts("stopped withheld");
+            return 0;
+        }
         if (!n && barrier && !first) {
             usleep(100000);
             continue;

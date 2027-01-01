@@ -1,0 +1,1 @@
+pool stopped at !getenv("CM5_PERMIT_DIR") && !getenv("CM5_WORKER_PERMIT_DIR") && !getenv("CM5_CRL_STATE")

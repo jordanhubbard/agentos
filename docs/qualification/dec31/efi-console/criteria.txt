@@ -1,0 +1,7 @@
+#468 read-only UEFI media. Count firmware Serial I/O handles, indicate USB
+device path and expose console text mode. Do not open or write raw ports.
+Observe output over PC UART and Arm virt. Compare complete stable display
+frames with and without PC UART and on USB serial alone. Verify adapter
+attachment independently and report actual output. Keep drive geometry,
+unchanged sentinels, zero write counters, shutdown and cleanup checks.
+No physical use or inference of runtime console support.

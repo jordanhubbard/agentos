@@ -1,0 +1,8 @@
+Linux 7.0.0-48-generic x86_64
+rustc 1.98.0 (88d9e12ae 2026-08-18)
+cc (Ubuntu 15.2.0-16ubuntu1) 15.2.0
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+microkit-sdk-2.3.1-agentos-e60776ac-cr2-four-board
+0312798655f885e41e7f88984ae753c3f989096ee1adbf0462f0539de9425656  Cargo.lock
+68d37c22493533e12df4915b28624c3596a3eb7a91117b2fd933b4e048978665  ../labels/_build/cargo/debug/xtask
+7f42d2c4c05c1aef9525f14d24a668b1fa58b306ca9b2e91774390a7435648d7  _build/cargo/debug/xtask

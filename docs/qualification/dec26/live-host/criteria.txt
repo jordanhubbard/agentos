@@ -1,0 +1,12 @@
+Issue 556. Compare the compiled guest36 transfer at 9cb00555 to the same
+storage-first lab with opt-level 2 for the host xtask crate only. Keep
+dev assertions, overflow checks, unchanged seL4 images, management VMs,
+preallocated durable events, fault probes, source hold, workload, CPU
+mask 0-15 and admission protocol. Require application and stop through
+dispatch each below 5000000 us and total below 60000000 us plus all
+authority and integrity checks. Preserve misses. No promotion without
+three fresh matched transfers, both withdrawal orders and offline replay.
+Require matching live controller and migration worker binaries before
+new remote guest setup. Test a wrong digest at launch, mixed and
+missing or duplicate evidence, and a real matched run. Reject mixed
+campaigns without breaking historical replay.

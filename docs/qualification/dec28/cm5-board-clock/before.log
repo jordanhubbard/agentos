@@ -1,0 +1,14 @@
+cc -std=c11 -Wall -Wextra -Werror -O2 -UNDEBUG -idirafter kernel/agentos-root-task/include \
+	tools/cm5-pool/test_link_ranges.c -o "./_build/tmp/test-link-ranges"
+timeout -k 2 15 "./_build/tmp/test-link-ranges"
+{"intervals":216528,"map_transitions":true,"capacity":24,"dirty_tiles":4560}
+cc -std=c11 -Wall -Wextra -Werror -O2 -UNDEBUG -idirafter kernel/agentos-root-task/include -idirafter platform/include \
+	tools/cm5-pool/test_tile_reply.c -o "./_build/tmp/test-tile-reply"
+timeout -k 2 15 "./_build/tmp/test-tile-reply"
+PASS native stencil reply lengths 1..480, active and unused words, atomic rejection
+cc -std=c11 -Wall -Wextra -Werror -O2 -UNDEBUG -idirafter kernel/agentos-root-task/include \
+	tools/cm5-pool/test_uart.c -o "./_build/tmp/test-uart"
+timeout -k 2 15 "./_build/tmp/test-uart"
+partial reply closed=0 after 901 ms
+test-uart: tools/cm5-pool/test_uart.c:75: trial: Assertion `closed == 1 && now() - start >= 200' failed.
+make: *** [mk/qualification.mk:2237: test-cm5-link-ranges] Error 134

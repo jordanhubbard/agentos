@@ -1,0 +1,19 @@
+a6cf2dd6990f66275a14ddc612bb9fcd8e930d2a
+ ec86afdcd662b5976d11d4994acf1b11a2979882 vendor/microkit (ec86afd)
+ e60776acc31097ca063806c257f07a3ec05eacf8 vendor/sel4 (e60776a)
+Linux 7.0.0-56-generic x86_64 GNU/Linux
+gcc (Ubuntu 15.2.0-16ubuntu1) 15.2.0
+rustc 1.98.0 (88d9e12ae 2026-08-18)
+HYDRA build details:
+    Version:                                 4.3.2
+    Release Date:                            Mon Oct  6 11:14:20 AM CDT 2025
+SPIRV-Tools v2026.1 unknown hash, 2026-02-06T09:16:33+00:00
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+94e37ccd7694d894e0d21f3f7c2e964046c77ce1c9208e11aa62fc98eb621696  _build/guest-images/ubuntu-26.04-aarch64-Image
+6f11cd68fc0d181bb4f9a72e2d0ec6a1c2a69a59f7b9bd6bf9538630d1102456  ../../cm5lab/arm/x86/boot/vmlinuz-7.0.0-14-generic
+f15675493dfdf5ed791fed5643b38b62e1631edf22bd47355813bdfca78dc80a  /var/tmp/cm5-page-d38f7d6af/probe-receipt/binding.spv
+e0fc1efaea81a73d0ecf1d4b602a0e89ffa2bd46d3daddb18337224532f2de04  tools/cm5-pool/compute.c
+31a28f1ed865f8d907a11e37b64ef60d00404e52ddabf59b383455c766f2b8d0  tools/cm5-pool/launch.c
+97c5e81625342bcdadf97f618d1ea4b59948feaf23d8affe94fc03776f382186  tools/cm5-pool/test_probe_binding.c
+3eae1d914822933c99f1f47f421e254adce4a5e6752fd70dd650ecc7f4360337  mk/qualification.mk

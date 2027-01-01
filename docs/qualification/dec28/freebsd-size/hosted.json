@@ -1,0 +1,87 @@
+{
+  "conclusion": "failure",
+  "html_url": "https://github.com/jordanhubbard/agentos/actions/runs/52307657033/job/161771400235",
+  "status": "completed",
+  "steps": [
+    {
+      "conclusion": "success",
+      "name": "Set up job"
+    },
+    {
+      "conclusion": "success",
+      "name": "Checkout"
+    },
+    {
+      "conclusion": "success",
+      "name": "Install clang / lld / QEMU / dtc"
+    },
+    {
+      "conclusion": "success",
+      "name": "Run dtolnay/rust-toolchain@stable"
+    },
+    {
+      "conclusion": "success",
+      "name": "Run Swatinem/rust-cache@v2"
+    },
+    {
+      "conclusion": "success",
+      "name": "Install verified SDK artifact"
+    },
+    {
+      "conclusion": "success",
+      "name": "Prove guest I/O through emulated virtio-blk"
+    },
+    {
+      "conclusion": "success",
+      "name": "Exercise verified guest staging over loopback TLS"
+    },
+    {
+      "conclusion": "success",
+      "name": "Restore pinned FreeBSD guest media"
+    },
+    {
+      "conclusion": "failure",
+      "name": "Stage and verify FreeBSD guest media"
+    },
+    {
+      "conclusion": "skipped",
+      "name": "Save verified DVD from the default branch"
+    },
+    {
+      "conclusion": "success",
+      "name": "Exercise Buildroot isolation after FreeBSD staging failure"
+    },
+    {
+      "conclusion": "skipped",
+      "name": "Prove VMM block mapping isolation with seL4 faults"
+    },
+    {
+      "conclusion": "skipped",
+      "name": "Prove VMM network mapping isolation with seL4 faults"
+    },
+    {
+      "conclusion": "skipped",
+      "name": "Reject spoofed virtualizer attachments through seL4 IPC"
+    },
+    {
+      "conclusion": "skipped",
+      "name": "Reject altered FreeBSD kernel images on extraction and reuse"
+    },
+    {
+      "conclusion": "success",
+      "name": "Upload QEMU serial logs"
+    },
+    {
+      "conclusion": "skipped",
+      "name": "Post Run Swatinem/rust-cache@v2"
+    },
+    {
+      "conclusion": "success",
+      "name": "Post Checkout"
+    },
+    {
+      "conclusion": "success",
+      "name": "Complete job"
+    }
+  ]
+}

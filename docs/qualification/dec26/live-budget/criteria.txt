@@ -1,0 +1,9 @@
+Follow #497, #511 and #545. Two storage-first QEMU runs with seven-net20-guest36 dispatched within five seconds but returned application receipts at 6.563 s and 5.936 s from cut-loop entry. Establish matched control and candidate timing before attributing a cause. Require an unchanged live workload and storage protocol, source revocation, destination grant and revocation, duplicate denial, disk, clock and TCP evidence, and all deadline checks. Use both withdrawal orders and at least three fresh matched transfers through qualification-live-fence-series and offline replay. Preserve misses. These single-host lab checks cannot establish physical performance.
+
+Reference 64b335ac. Run storage-first with CPUs 0-15 and compare with
+0,2,4,6,8,10,12,14 in storage/network/storage order. Keep guest36,
+live-100, drain, pending source write, reserved events, sampled CPU,
+planned-parallel and the same provider and management sources.
+Require an exact startup affinity match within the candidate series.
+Each callback and final stop through dispatch must be under 5000000 us,
+each live transfer under 60000000 us. No replacement of missed trials.

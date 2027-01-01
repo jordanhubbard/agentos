@@ -1,0 +1,7 @@
+#516. Test the collection boundary with real hosted children. Hold an
+uncollected CPU tile, replace its board claim or repeat readiness
+(failed, software, same hardware). Require a timely completed result
+to be refused in each case. Include a valid unchanged control. Repeat
+replacement of an identical shader admission with a real software
+Vulkan dispatch. Preserve timeouts, signals, pending polls and cleanup.
+Run hosted pool, TLS and host regressions. No physical GPU or seL4 claim.

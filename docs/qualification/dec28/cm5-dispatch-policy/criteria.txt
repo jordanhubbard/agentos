@@ -1,0 +1,2 @@
+Six seL4 Arm virt boards. Pause gateway 2 after signing map 5 offset 192 before send. Revoke coordinator only at slot 2. Require exit 2 before sending frame, no board 2 execution, verified retry elsewhere and six correct maps. Preserve old behavior, live valid control and signed captures.
+Independent deadline trial with valid policy. Stop at the same point for 31 seconds. Require the original 30 second deadline to suppress dispatch and verified completion by another worker.

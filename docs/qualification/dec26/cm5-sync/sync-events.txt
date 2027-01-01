@@ -1,0 +1,66 @@
+crl-sync-ack-digest-root.log
+policy acknowledgement failed slot 0 map 1
+crl-sync-ack-map-root.log
+policy acknowledgement failed slot 0 map 1
+crl-sync-ack-missing-root.log
+policy acknowledgement failed slot 0 map 1
+crl-sync-ack-slot-root.log
+policy acknowledgement failed slot 0 map 1
+crl-sync-conflict-root.log
+policy acknowledgement failed slot 0 map 1
+crl-sync-corrupt-root.log
+policy acknowledgement failed slot 0 map 1
+crl-sync-mixed-root.log
+reject profile
+crl-sync-old-root.log
+policy acknowledgement failed slot 0 map 1
+crl-sync-send-expired-root.log
+policy acknowledgement failed slot 0 map 1
+crl-sync-send-foreign-root.log
+policy acknowledgement failed slot 0 map 1
+crl-sync-send-revoked-root.log
+policy acknowledgement failed slot 0 map 1
+crl-sync-send-trailing-root.log
+policy acknowledgement failed slot 0 map 1
+crl-sync-valid-root.log
+CM5_POLICY ready 1 18 6
+CM5_POLICY ready 2 18 6
+CM5_POLICY ready 3 18 6
+CM5_POLICY ready 4 18 6
+CM5_POLICY ready 5 18 6
+CM5_POLICY ready 6 18 6
+CM5_POLICY ready 7 18 6
+CM5_POLICY ready 8 18 6
+CM5_POLICY ready 9 18 6
+crl-sync-ack-digest-0.log
+CM5_POLICY applied 1 18 0
+crl-sync-ack-map-0.log
+CM5_POLICY applied 1 18 0
+crl-sync-ack-missing-0.log
+crl-sync-ack-slot-0.log
+CM5_POLICY applied 1 18 0
+crl-sync-conflict-0.log
+policy rejected slot 0 map 1 local 17 received 17
+crl-sync-corrupt-0.log
+policy rejected slot 0 map 1 local 17 received 0
+crl-sync-mixed-0.log
+crl-sync-old-0.log
+policy rejected slot 0 map 1 local 17 received 16
+crl-sync-send-expired-0.log
+policy rejected slot 0 map 1 local 17 received 0
+crl-sync-send-foreign-0.log
+policy rejected slot 0 map 1 local 17 received 0
+crl-sync-send-revoked-0.log
+policy rejected slot 0 map 1 local 17 received 21
+crl-sync-send-trailing-0.log
+policy rejected slot 0 map 1 local 17 received 0
+crl-sync-valid-0.log
+CM5_POLICY applied 1 18 0
+CM5_POLICY applied 2 18 0
+CM5_POLICY applied 3 18 0
+CM5_POLICY applied 4 18 0
+CM5_POLICY applied 5 18 0
+CM5_POLICY applied 6 18 0
+CM5_POLICY applied 7 18 0
+CM5_POLICY applied 8 18 0
+CM5_POLICY applied 9 18 0

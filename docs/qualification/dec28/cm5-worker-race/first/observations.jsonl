@@ -1,0 +1,3 @@
+{"boot":"d47cce4c-ed0c-46e6-9ab3-8a0a96841789","coordinator_contact":false,"guest":"a"}
+{"boot":"8fb83dc4-c73e-4bdc-a7dd-ac5412da3970","coordinator_contact":true,"guest":"b"}
+{"admitted":1,"boots":2,"guest_tiles":[1,1,1,1,1,1],"key_version":1,"retries":0,"verified":6}

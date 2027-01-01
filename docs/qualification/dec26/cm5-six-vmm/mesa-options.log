@@ -1,0 +1,2 @@
+debug_parse_flags_option: help for GALLIVM_PERF:
+|            nopt [0x0000000000000008] disable optimization passes to speed up shader compilation

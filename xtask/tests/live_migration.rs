@@ -11,6 +11,53 @@ use std::{
 fn proof() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/dec21/live-migration")
 }
+
+#[test]
+fn fenced_retry_miss_does_not_mask_application_deadline() {
+    let evidence =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/dec29/paired-software");
+    for (profile, timed) in [("default", false), ("candidate", true)] {
+        let dir = tempfile::tempdir().unwrap();
+        assert!(Command::new("tar")
+            .arg("-xzf")
+            .arg(evidence.join(format!("{profile}.tar.gz")))
+            .arg("-C")
+            .arg(dir.path())
+            .status()
+            .unwrap()
+            .success());
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_xtask"));
+        cmd.args(["check-live-fence", "--"]);
+        for index in 1..=3 {
+            let trial = dir.path().join(format!("proof/t{index}"));
+            cmd.arg(&trial).arg(trial.join("guest"));
+        }
+        let out = cmd.output().unwrap();
+        let err = String::from_utf8(out.stderr).unwrap();
+        assert!(
+            !out.status.success() && err.contains("no shortened context retry"),
+            "{err}"
+        );
+        assert_eq!(err.matches("fp-context 0, shortened 0").count(), 3, "{err}");
+        assert!(!err.contains("live deadline missed"), "{err}");
+        assert_eq!(
+            err.matches("application deadline missed").count(),
+            usize::from(!timed)
+        );
+        if !timed {
+            assert!(
+                err.contains("trial 1 application deadline missed (5114695 us"),
+                "{err}"
+            );
+            assert!(err.contains("trial 1 retries (block-busy 3,"), "{err}");
+        }
+        let report: Value = serde_json::from_slice(&out.stdout).unwrap();
+        let expected: Value =
+            serde_json::from_slice(&fs::read(evidence.join(format!("{profile}.json"))).unwrap())
+                .unwrap();
+        assert_eq!(report, expected);
+    }
+}
 fn replay(first: &Path) -> Output {
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_xtask"));
     cmd.env("AOS_REQUIRE_LIVE", "1")
@@ -405,7 +452,7 @@ fn live_cpu_windows_require_raw_samples_and_consistent_instrumentation() {
 }
 
 #[test]
-fn reject_mixed_or_ambiguous_live_receiver_launches() {
+fn reject_mixed_or_ambiguous_live_launches() {
     let root = repair_proof();
     let first = root.join("p40-1");
     let tmp = tempfile::tempdir().unwrap();
@@ -422,16 +469,31 @@ fn reject_mixed_or_ambiguous_live_receiver_launches() {
         .lines()
         .map(|line| serde_json::from_str(line).unwrap())
         .collect();
-    let at = events
-        .iter()
-        .position(|v| v["event"]["launch"] == "target")
-        .unwrap();
-    let original = events[at]["event"]["command"].as_str().unwrap().to_owned();
-    for (mode, reason) in [
-        ("tcg,thread=single", "mixed live receiver accelerators"),
-        ("kvm", "unexpected target accelerator"),
-        ("tcg\" \"-accel\" \"tcg", "ambiguous target accelerator"),
+    for (role, mode, reason) in [
+        ("source", "tcg,thread=single", "unexpected source TCG mode"),
+        ("source", "kvm", "unexpected source accelerator"),
+        (
+            "source",
+            "tcg\" \"-accel\" \"tcg",
+            "ambiguous source accelerator",
+        ),
+        (
+            "target",
+            "tcg,thread=single",
+            "mixed live receiver accelerators",
+        ),
+        ("target", "kvm", "unexpected target accelerator"),
+        (
+            "target",
+            "tcg\" \"-accel\" \"tcg",
+            "ambiguous target accelerator",
+        ),
     ] {
+        let at = events
+            .iter()
+            .position(|v| v["event"]["launch"] == role)
+            .unwrap();
+        let original = events[at]["event"]["command"].as_str().unwrap().to_owned();
         events[at]["event"]["command"] =
             Value::String(original.replacen("\"tcg\"", &format!("\"{mode}\""), 1));
         fs::write(
@@ -443,6 +505,7 @@ fn reject_mixed_or_ambiguous_live_receiver_launches() {
                 .join("\n"),
         )
         .unwrap();
+        events[at]["event"]["command"] = Value::String(original);
         let output = Command::new(env!("CARGO_BIN_EXE_xtask"))
             .env("AOS_REQUIRE_LIVE", "1")
             .args(["check-fp-series", "--"])
