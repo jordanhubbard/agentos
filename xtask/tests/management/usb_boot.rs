@@ -49,7 +49,7 @@ fn install(c: &Client, serial: &str, board: &str, target: &str, confirm: &str) -
 }
 
 fn qualify(out: &Path, gateway: bool, scenario: Option<installed_pc::Scenario>) -> Result<()> {
-    qualify_inner(out, gateway, scenario, false)
+    qualify_inner(out, gateway, scenario, false, reboot::LateStatus::Resume)
 }
 
 fn qualify_inner(
@@ -57,8 +57,18 @@ fn qualify_inner(
     gateway: bool,
     scenario: Option<installed_pc::Scenario>,
     cold: bool,
+    late: reboot::LateStatus,
 ) -> Result<()> {
     ensure!(!cold || scenario == Some(installed_pc::Scenario::Journal));
+    let fence = late == reboot::LateStatus::Fence;
+    ensure!(
+        !fence
+            || (cold
+                && env::var_os("AOS_QUEUE_AUDIT").is_some()
+                && env::var_os("AOS_PORT_AUDIT").is_some()
+                && env::var_os("AOS_LATE_TX").is_none()
+                && env::var_os("AOS_LATE_UART").is_none())
+    );
     let repo = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
     let dir = tempfile::tempdir()?;
     let root = dir.path();
@@ -282,13 +292,15 @@ fn qualify_inner(
         fs::rename(image.join("pc99"), inputs.join("installed.raw"))?;
         fs::rename(image.join("arm-virt"), inputs.join("port.raw"))?;
         verify(&inputs, "before")?;
-        run_with_ready(
+        run_with_tcg(
             repo,
             out,
             &inputs,
             "arm-runtime",
             "arm-installer",
             Media::Standard,
+            Tcg::Default,
+            late,
             |arm, vm| {
                 Ok(Some(installed_pc::run_pc(
                     repo,
@@ -384,7 +396,7 @@ fn qualify_inner(
     fs::write(
         out.join("result.json"),
         serde_json::to_vec_pretty(
-            &json!({"passed":true,"cold_restart":cold,"ready_ms":ready,"elapsed_ms":start.elapsed().as_millis(),"disks":evidence,"placement":pair,"same_inodes_checked":pair,"offline_history":history,"discarded_replies":scenario==Some(installed_pc::Scenario::Discard),"physical":false,"pi_executed":false}),
+            &json!({"passed":true,"cold_restart":cold,"fenced_pending_status":fence,"ready_ms":ready,"elapsed_ms":start.elapsed().as_millis(),"disks":evidence,"placement":pair,"same_inodes_checked":pair,"offline_history":history,"discarded_replies":scenario==Some(installed_pc::Scenario::Discard),"physical":false,"pi_executed":false}),
         )?,
     )?;
     Ok(())
@@ -1000,6 +1012,26 @@ fn exported_gateway() -> Result<()> {
 #[ignore = "two USB-installed targets, manager loss and a second cold boot"]
 fn restart() -> Result<()> {
     report("MGMT_RESULT", |out| {
-        qualify_inner(out, false, Some(installed_pc::Scenario::Journal), true)
+        qualify_inner(
+            out,
+            false,
+            Some(installed_pc::Scenario::Journal),
+            true,
+            reboot::LateStatus::Resume,
+        )
+    })
+}
+
+#[test]
+#[ignore = "cold recovery after fencing a stopped target with queued STATUS"]
+fn fence() -> Result<()> {
+    report("MGMT_RESULT", |out| {
+        qualify_inner(
+            out,
+            false,
+            Some(installed_pc::Scenario::Journal),
+            true,
+            reboot::LateStatus::Fence,
+        )
     })
 }

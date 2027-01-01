@@ -93,6 +93,7 @@ fn qualify(out: &Path, scenario: Scenario) -> Result<()> {
         "arm-installer",
         Media::Standard,
         scenario.tcg(),
+        reboot::LateStatus::Resume,
         |client, target| {
             Ok(Some(run_pc(
                 repo, out, dir, client, target, scenario, None, None,

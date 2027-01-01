@@ -170,7 +170,7 @@ fn replay() -> Result<()> {
     let base =
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/dec31/usb-restart");
     let mut boots = std::collections::BTreeSet::new();
-    for name in ["cold", "plain"] {
+    for name in ["cold", "plain", "../arm-control-queue/fence"] {
         let root = base.join(name);
         for stage in ["arm-runtime", "pc-runtime"] {
             ensure!(read_json(&root.join(format!("{stage}.exit")))?["signal"] == libc::SIGKILL);
@@ -225,6 +225,6 @@ fn replay() -> Result<()> {
         rows[0]["intent"]["manager"] = Value::Null;
         ensure!(validate(&root, &rows).is_err());
     }
-    ensure!(boots.len() == 8);
+    ensure!(boots.len() == 12);
     Ok(())
 }

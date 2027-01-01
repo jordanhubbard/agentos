@@ -441,7 +441,17 @@ fn run_with_ready(
     media: Media,
     ready: impl FnOnce(&Client, &mut Vm) -> Result<Option<[u64; 4]>>,
 ) -> Result<()> {
-    run_with_tcg(repo, out, dir, stage, other, media, Tcg::Default, ready)
+    run_with_tcg(
+        repo,
+        out,
+        dir,
+        stage,
+        other,
+        media,
+        Tcg::Default,
+        reboot::LateStatus::Resume,
+        ready,
+    )
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -467,9 +477,11 @@ fn run_with_tcg(
     other: &str,
     media: Media,
     tcg: Tcg,
+    late: reboot::LateStatus,
     ready: impl FnOnce(&Client, &mut Vm) -> Result<Option<[u64; 4]>>,
 ) -> Result<()> {
     ensure!(tcg == Tcg::Default || stage == "arm-runtime");
+    ensure!(late == reboot::LateStatus::Resume || stage == "arm-runtime");
     let arm_installer = stage == "arm-installer";
     let virt_install = media != Media::Standard;
     ensure!(!virt_install || arm_installer);
@@ -782,6 +794,7 @@ fn run_with_tcg(
             arm,
             archive.path(),
             &initial,
+            late,
         )?;
     }
     client.command("rm /root/.ssh/authorized_keys")?;
