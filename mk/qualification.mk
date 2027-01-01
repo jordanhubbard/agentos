@@ -5040,7 +5040,14 @@ test-media-writer: media-writer
 	  cp "$$image" root/raw; sha256sum root/raw >root/sha; \
 	  if test "$$scenario" = digest; then printf X | dd of=root/raw conv=notrunc status=none; fi; \
 	  (cd root && find . -print0 | cpio --null --quiet -o -H newc) >initrd; \
-	  (sleep 2; printf '%s\n' "$$answer") | /usr/bin/timeout -k 3 45 qemu-system-x86_64 \
+	  : >"$$scenario.log"; \
+	  (for tick in $$(seq 1 450); do \
+	    if grep -qF "Enter cancels. Type WRITE AOS-SCRATCH" "$$scenario.log"; then \
+	      printf "%s\n" "$$answer"; break; \
+	    fi; \
+	    if grep -qF "writer-exit=" "$$scenario.log"; then break; fi; \
+	    sleep 0.1; \
+	  done) | /usr/bin/timeout -k 3 45 qemu-system-x86_64 \
 	    -enable-kvm -cpu host -m 1536 -no-reboot -display none -serial stdio -monitor none -nic none \
 	    -kernel "$$kernel" -initrd initrd -append 'console=ttyS0 rootfstype=ramfs quiet panic=1' \
 	    -device qemu-xhci -drive if=none,id=target,file="$$disk",format=raw,werror=report \

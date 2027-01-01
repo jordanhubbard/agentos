@@ -14,6 +14,7 @@
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include <sys/sysmacros.h>
+#include <termios.h>
 #include <unistd.h>
 #include <zstd.h>
 
@@ -195,10 +196,14 @@ int main(int argc, char **argv) {
   printf("agentOS diagnostic installation\nDisk  %s   USB serial  %s\nBytes  "
          "%llu\nImage SHA-256  %s\n",
          target, serial, (unsigned long long)size, argv[2]);
+  // The caller may have pasted the path and an entire confirmation at once.
+  // Drop input already queued on this tty before soliciting the decision.
+  require(!fflush(stdout) && !ferror(stdout) && isatty(0) &&
+              !tcflush(STDIN_FILENO, TCIFLUSH),
+          "cannot prepare confirmation");
   snprintf(confirm, sizeof confirm, "WRITE %s\n", serial);
   printf("Entire blank disk will be written. Enter cancels. Type %s", confirm);
-  fflush(stdout);
-  require(isatty(0) && fgets(reply, sizeof reply, stdin) &&
+  require(!fflush(stdout) && !ferror(stdout) && fgets(reply, sizeof reply, stdin) &&
               !strcmp(reply, confirm),
           "cancelled");
   identify(fd, size, check);

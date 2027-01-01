@@ -213,10 +213,14 @@ fn qualify(out: &Path, full: bool) -> Result<()> {
                     "{log}"
                 );
             } else {
-                ensure!(
-                    o.status.code() == Some(1) && log.contains("Stopped: cancelled"),
-                    "{log}"
-                );
+                let refusal = if label == "no-pty" {
+                    ensure!(!log.contains("Type WRITE"), "{log}");
+                    "Stopped: cannot prepare confirmation"
+                } else {
+                    ensure!(log.contains("Type WRITE AOS-MANAGED"), "{log}");
+                    "Stopped: cancelled"
+                };
+                ensure!(o.status.code() == Some(1) && log.contains(refusal), "{log}");
                 ensure!(ok(Command::new("cmp")
                     .args(["-n", &size.to_string(), "/dev/zero"])
                     .arg(&scratch)

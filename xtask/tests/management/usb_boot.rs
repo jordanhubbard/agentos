@@ -204,6 +204,22 @@ fn qualify(out: &Path, gateway: bool, scenario: Option<installed_pc::Scenario>) 
     screen("Session ended")?;
     c.deny(&root.join("wrong"), "Permission denied")?;
     ensure!(c.command("id")?.contains("uid=0(root)"));
+    // A pasted path must not also authorize the pending disk write.
+    let queued = install(&c, "pc99", "1", "/dev/sdb\nWRITE AOS-pc99", "")?;
+    fs::write(out.join("queued"), &queued.stdout)?;
+    let transcript = String::from_utf8_lossy(&queued.stdout);
+    ensure!(
+        transcript
+            .split_once("agentOS diagnostic installation")
+            .is_some_and(|(prior, _)| prior.lines().any(|line| line == "WRITE AOS-pc99")),
+        "missing pre-prompt confirmation echo"
+    );
+    ensure!(
+        queued.status.code() == Some(1)
+            && transcript.contains("Stopped: cancelled")
+            && !transcript.contains("Checking for blank media"),
+        "queued confirmation accepted or cancellation missing"
+    );
     let cancel = install(&c, "pc99", "1", "/dev/sdb", "")?;
     fs::write(out.join("cancel"), &cancel.stdout)?;
     ensure!(
