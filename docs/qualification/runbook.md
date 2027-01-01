@@ -2549,6 +2549,20 @@ For a separate serial source see [receive-only input](dec31/serial-input/).
 Use a dedicated management instance and private channel. The tested
 source is a Linux PTY. No firmware console path has been qualified.
 
+#### Two diagnostic jobs through one inventory
+
+See the [PC99 admission procedure](dec31/pc-admission/) for the
+private QEMU scenario. Use fresh manager boot IDs and pinned keys
+in the [ordered inventory](dec31/arm-placement/). Only a pc-runtime
+manager can accept `make management-place-pc`. Launch the manager
+before PC power-on and submit during that boot. Ordinary runtime
+remains read-only. The separate arm-runtime manager accepts
+`make management-place`. Neither command transfers executable code.
+A missing receipt leaves execution uncertain. Retain both captures,
+isolate and stop the disposable VMs, then provision new boot IDs and
+keys. Do not clear a claim, reissue after reconnect, or infer fencing
+from a closed SSH session. This lab provides no HP USB console path.
+
 #### Verify a recorded watch before resuming
 
 Keep the JSON lines from `management-watch` on separately protected

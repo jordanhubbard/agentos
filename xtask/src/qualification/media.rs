@@ -1,6 +1,7 @@
 use super::super::{sel4_sdk_path, tamper_bundle_pd_byte, wait_for_x86_reduced_smoke};
 use super::*;
 
+mod admission;
 pub(super) mod desktop;
 
 const FIRMWARE: &str = "agentOS UEFI: loading seL4 and root module";
@@ -608,6 +609,14 @@ fn validate_serial(serial: &Path, mode: &str, denied: Option<&str>) -> Result<()
 }
 
 pub(super) fn exercise(run: &Run, profile: PcMedia) -> Result<Value> {
+    build_profile(run, profile, false, false)
+}
+
+pub(super) fn admit(run: &Run, skip: bool) -> Result<Value> {
+    build_profile(run, PcMedia::Survive, true, skip)
+}
+
+fn build_profile(run: &Run, profile: PcMedia, admit: bool, skip: bool) -> Result<Value> {
     let desktop = match std::env::var("AOS_PC99_DISPLAY") {
         Err(std::env::VarError::NotPresent) => false,
         Ok(mode) if mode == "1080p" && profile == PcMedia::Survive => true,
@@ -625,6 +634,16 @@ pub(super) fn exercise(run: &Run, profile: PcMedia) -> Result<Value> {
             "GUEST_OS=none",
             "AGENTOS_REMAP_PATHS=1",
             "AGENTOS_PC99_MARKER=1",
+            if skip {
+                "PC99_ADMIT_SKIP=1"
+            } else {
+                "PC99_ADMIT_SKIP=0"
+            },
+            if admit {
+                "PC99_ADMIT=1"
+            } else {
+                "PC99_ADMIT=0"
+            },
             if ipc { "PC99_IPC=1" } else { "PC99_IPC=0" },
             if recycle {
                 "PC99_RECYCLE=1"
@@ -683,6 +702,9 @@ pub(super) fn exercise(run: &Run, profile: PcMedia) -> Result<Value> {
         "grub":output(Command::new("grub-mkstandalone").arg("--version"))?,
         "xorriso":output(Command::new("xorriso").arg("-version"))?}),
     )?;
+    if admit {
+        return admission::exercise(run, &install(run, &stage)?, skip);
+    }
     let image = pack(run, &stage, "agentos-pc99")?;
     if survive {
         boot(

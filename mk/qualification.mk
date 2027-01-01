@@ -502,7 +502,7 @@ test-management-reboot:
 
 qualification-management qualification-arm-installed: test-management-reboot
 qualification-management: test-management-uart test-management-node
-	timeout -k 10 650 cargo test --offline -p xtask --test management -- --ignored --nocapture --skip arm_same_disk --skip installed_pair::concurrent
+	timeout -k 10 650 cargo test --offline -p xtask --test management -- --ignored --nocapture --skip arm_same_disk --skip installed_pair::concurrent --skip installed_pc::both
 .PHONY: management-uart test-management-uart
 management-uart:
 	@cargo run --locked --offline -q -p xtask --bin agentos-uart
@@ -4662,3 +4662,47 @@ qualification-installed-pair: test-management-place
 .PHONY: qualification-placement-replay
 qualification-placement-replay:
 	timeout -k 5 90 cargo test --locked --offline -p xtask --test management installed_pair::placement_replay -- --exact --nocapture
+
+.PHONY: qualification-pc99-admit
+qualification-pc99-admit:
+	cargo xtask qualify pc99-admit
+
+.PHONY: management-place-pc qualification-management-pc
+management-place-pc:
+	cargo run --locked --offline -q -p xtask --bin agentos-place -- pc99-survivor
+
+qualification-management-pc: test-management-pc test-management-node test-management-place
+	timeout -k 5 90 cargo test --locked --offline -p xtask --test management installed_pc::replacement_is_not_an_install -- --exact
+	PC_PAIR_RESULT="$${MGMT_RESULT:?set MGMT_RESULT}" timeout -k 10 650 cargo test --locked --offline -p xtask --test management -- --ignored --exact installed_pc::both --nocapture
+
+.PHONY: qualification-pc99-admit-skip
+qualification-pc99-admit-skip:
+	cargo xtask qualify pc99-admit-skip
+
+.PHONY: test-management-pc
+test-management-pc:
+	@set -eu; dir=$$(mktemp -d); trap 'rm -f "$$dir/test-pc"; rmdir "$$dir"' EXIT; \
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -Ikernel/agentos-root-task/include/contracts tools/management/test_pc.c -o "$$dir/test-pc"; \
+	(cd "$$dir" && ./test-pc)
+
+.PHONY: qualification-management-pc-replay
+qualification-management-pc-replay:
+	timeout -k 5 90 cargo test --locked --offline -p xtask --test management installed_pc::paired_admission_replay -- --exact --nocapture
+
+# Preserve build logs even on failure. The installed test independently
+# checks the disk pin, writer output and identity of both installed files.
+.PHONY: qualification-pc-arm
+qualification-pc-arm:
+	@set -eu; umask 077; out=$$(mktemp -d /var/tmp/agentos-pc-arm.XXXXXXXX); \
+	echo "PC and Arm evidence: $$out"; \
+	for suite in pc99-admit pc99-admit-skip pc99-survive; do \
+		log="$$out/$$suite.log"; rc=0; \
+		timeout -k 10 540 $(MAKE) GUEST_OS=none "qualification-$$suite" >"$$log" 2>&1 || rc=$$?; \
+		echo "$$rc" >"$$out/$$suite.rc"; cat "$$log"; test "$$rc" = 0 || exit "$$rc"; \
+	done; \
+	test "$$(grep -c '^Qualification evidence: ' "$$out/pc99-admit.log")" = 1; \
+	source_dir=$$(sed -n 's/^Qualification evidence: //p' "$$out/pc99-admit.log"); \
+	test -n "$$source_dir"; rc=0; \
+	PC99_ADMIT_DISK="$$source_dir/agentos-pc99.raw" MGMT_RESULT="$$out/pair" \
+		timeout -k 15 900 $(MAKE) GUEST_OS=none qualification-management-pc >"$$out/pair.log" 2>&1 || rc=$$?; \
+	echo "$$rc" >"$$out/pair.rc"; cat "$$out/pair.log"; exit "$$rc"

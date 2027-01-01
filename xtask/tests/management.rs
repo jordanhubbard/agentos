@@ -7,6 +7,8 @@ mod inputs;
 mod installed_arm;
 #[path = "management/installed_pair.rs"]
 mod installed_pair;
+#[path = "management/installed_pc.rs"]
+mod installed_pc;
 #[path = "management/reboot.rs"]
 mod reboot;
 #[path = "management/uart.rs"]
