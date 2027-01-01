@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
-//! Fetch private console frames from the dedicated loopback manager.
+//! Fetch private console frames from the dedicated SSH manager.
+#[path = "place/address.rs"]
+mod address;
 use anyhow::{ensure, Context, Result};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
@@ -354,6 +356,11 @@ fn fetch(
         Some(p) => format!("aos-capture {} {}", p.boot_id, p.end()),
         None => "aos-capture".into(),
     };
+    let address = match env::var("MGMT_ADDRESS") {
+        Ok(ip) => address::validate(ip.parse()?)?,
+        Err(env::VarError::NotPresent) => std::net::Ipv4Addr::LOCALHOST,
+        Err(e) => return Err(e.into()),
+    };
     let port = env::var("MGMT_PORT")?.parse::<u16>()?;
     ensure!(port > 0);
     let pin = env::var("MGMT_KNOWN_HOSTS")?;
@@ -386,7 +393,8 @@ fn fetch(
         .arg(env::var("MGMT_IDENTITY")?)
         .arg("-p")
         .arg(port.to_string())
-        .args(["root@127.0.0.1", &request])
+        .arg(format!("root@{address}"))
+        .arg(&request)
         .stdin(Stdio::null())
         .stderr(Stdio::null())
         .stdout(Stdio::piped())

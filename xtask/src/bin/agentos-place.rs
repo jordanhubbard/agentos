@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
-//! Private loopback SSH managers. Fixed diagnostic jobs, no failover.
+//! Private IPv4 SSH managers. Fixed diagnostic jobs, no failover.
+#[path = "place/address.rs"]
+mod address;
 #[path = "place/journal.rs"]
 mod journal;
 use anyhow::{ensure, Context, Result};
@@ -13,10 +15,16 @@ use std::{
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Member {
+    #[serde(default = "loopback")]
+    address: std::net::Ipv4Addr,
     boot: String,
     port: u16,
     identity: String,
     known_hosts: String,
+}
+
+fn loopback() -> std::net::Ipv4Addr {
+    std::net::Ipv4Addr::LOCALHOST
 }
 
 fn valid_boot(boot: &str) -> bool {
@@ -34,6 +42,7 @@ fn inventory(raw: &str) -> Result<Vec<Member>> {
     let nodes: Vec<Member> = serde_json::from_str(raw)?;
     ensure!((1..=16).contains(&nodes.len()), "expected 1..16 managers");
     for (i, node) in nodes.iter().enumerate() {
+        address::validate(node.address)?;
         ensure!(
             node.port != 0 && valid_boot(&node.boot),
             "invalid manager identity"
@@ -41,7 +50,8 @@ fn inventory(raw: &str) -> Result<Vec<Member>> {
         ensure!(
             nodes[..i]
                 .iter()
-                .all(|p| p.port != node.port && p.boot != node.boot),
+                .all(|p| (p.address, p.port) != (node.address, node.port)
+                    && !p.boot.eq_ignore_ascii_case(&node.boot)),
             "duplicate manager"
         );
         for path in [&node.identity, &node.known_hosts] {
@@ -81,7 +91,8 @@ impl Member {
             .arg(&self.identity)
             .arg("-p")
             .arg(self.port.to_string())
-            .args(["root@127.0.0.1", command])
+            .arg(format!("root@{}", self.address))
+            .arg(command)
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .spawn()?;
@@ -295,6 +306,41 @@ fn main() -> Result<()> {
 mod tests {
     use super::*;
     use serde_json::json;
+    #[test]
+    fn bind_inventory_to_address_and_port() {
+        let arm = json!({"address":"10.77.0.11","port":22,"boot":"abababab-1111-1111-1111-111111111111","identity":"/lab/key","known_hosts":"/lab/known"});
+        let mut pc = arm.clone();
+        pc["boot"] = json!("12345678-abcd-1234-aaaa-123456789abc");
+        let pair = |pc: &serde_json::Value| inventory(&json!([arm, pc]).to_string());
+        assert!(pair(&pc).is_err());
+        pc["address"] = json!("10.77.0.12");
+        let parsed = pair(&pc).unwrap();
+        assert_eq!(parsed[0].port, parsed[1].port);
+        assert_ne!(parsed[0].address, parsed[1].address);
+        pc["boot"] = json!("ABABABAB-1111-1111-1111-111111111111");
+        assert!(pair(&pc).is_err());
+        let mut single = arm.clone();
+        single.as_object_mut().unwrap().remove("address");
+        assert_eq!(
+            inventory(&json!([single]).to_string()).unwrap()[0].address,
+            loopback()
+        );
+        for value in [
+            json!(null),
+            json!("127.1"),
+            json!("localhost"),
+            json!("10.0.1.2:22"),
+            json!("10.1.2.3\n"),
+            json!("-oProxyCommand=bad"),
+            json!("::1"),
+            json!([10, 77, 0, 11]),
+            json!("8.8.8.8"),
+            json!("169.254.169.254"),
+        ] {
+            single["address"] = value;
+            assert!(inventory(&json!([single]).to_string()).is_err(), "{single}");
+        }
+    }
     #[test]
     fn validate_request_argument() {
         let valid = "0123456789abcdef0123456789abcdef";

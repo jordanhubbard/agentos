@@ -179,7 +179,8 @@ pub(super) fn run_pc(
     installed_pair::reject_peer(arm, &pc)?;
     let status = capture_status(&pc)?;
     ensure!(console_snapshot(&pc, &status)?.is_empty());
-    let member = |c: &Client, id: &str| json!({"boot":id,"port":c.port,"identity":c.key,"known_hosts":c.pin});
+    let mut addressed = addressed::Pair::start(&pc, arm, out)?;
+    let member = |c: &Client, id: &str| addressed::member(addressed.as_ref(), c, id);
     let ar = member(arm, &other);
     let pool = json!([ar, member(&pc, &boot)]);
     if let Some(previous) = prior {
@@ -205,6 +206,20 @@ pub(super) fn run_pc(
         Ok(())
     };
     deny(&json!([ar]), "no eligible PC runtime")?;
+    if addressed.is_some() {
+        let mut absent = pool.clone();
+        absent[0]["address"] = json!("10.77.0.13");
+        absent.as_array_mut().unwrap().swap(0, 1);
+        deny(&absent, "management SSH failed")?;
+        if let Some(previous) = prior {
+            for (index, stage) in [(0, "arm-runtime"), (1, "pc-runtime")] {
+                let mut stale = pool.clone();
+                stale[index]["known_hosts"] = json!(previous.keys.join(stage).join("address.pin"));
+                deny(&stale, "HOST IDENTIFICATION HAS CHANGED")?;
+                println!("refused prior {stage} host pin on reused address");
+            }
+        }
+    }
     let inspect = |members: &serde_json::Value, manager: &str, request: &str| -> Result<Output> {
         Ok(Command::new(env!("CARGO_BIN_EXE_agentos-place"))
             .env_remove("MGMT_JOURNAL")
@@ -434,9 +449,13 @@ pub(super) fn run_pc(
         discard,
         journal,
         prior.map(|p| p.root),
+        addressed.as_ref(),
     )?;
     ensure!(target.0.try_wait()?.is_none() && arm_target.0.try_wait()?.is_none());
     ensure!(management_boot(&pc)? == boot && management_boot(arm)? == other);
+    if let Some(pair) = addressed.as_mut() {
+        pair.capture(&pc, arm, &boot, &other, out)?;
+    }
     pc.command("rm /root/.ssh/authorized_keys")?;
     pc.deny(&pc.key, "Permission denied")?;
     if journal {

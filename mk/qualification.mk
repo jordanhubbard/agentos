@@ -5173,3 +5173,13 @@ test-usb-placement-fence:
 	@test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
 	AOS_QUEUE_AUDIT=1 AOS_PORT_AUDIT=1 /usr/bin/timeout -k 10 900 cargo test --locked --offline -p xtask --test management -- --ignored --exact usb_boot::fence --nocapture
 	@test -s "$$MGMT_RESULT/arm-runtime-restart/target.exit" && test -s "$$MGMT_RESULT/restart/inventory.json"
+
+.PHONY: test-usb-placement-ip
+test-usb-placement-ip: export AOS_TEST_ADDRESS := 1
+test-usb-placement-ip: test-usb-placement
+	@test -s "$$MGMT_RESULT/addresses.json"
+
+.PHONY: test-usb-placement-ip-restart
+test-usb-placement-ip-restart: export AOS_TEST_ADDRESS := 1
+test-usb-placement-ip-restart: test-usb-placement-restart
+	@test -s "$$MGMT_RESULT/addresses.json" && test -s "$$MGMT_RESULT/restart/addresses.json"

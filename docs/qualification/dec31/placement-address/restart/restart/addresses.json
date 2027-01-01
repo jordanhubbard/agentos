@@ -1,0 +1,26 @@
+[
+  {
+    "address": "10.77.0.12",
+    "frame": {
+      "boot_id": "48345629-e56d-4bac-a4cc-930f2c2bd11e",
+      "length": 10973,
+      "next": 10973,
+      "offset": 0,
+      "skipped": 0
+    },
+    "port": 22,
+    "wrong_host_denied": true
+  },
+  {
+    "address": "10.77.0.11",
+    "frame": {
+      "boot_id": "cd6390b4-c25a-4565-9380-4415c8f9dbb0",
+      "length": 3079,
+      "next": 3079,
+      "offset": 0,
+      "skipped": 0
+    },
+    "port": 22,
+    "wrong_host_denied": true
+  }
+]
