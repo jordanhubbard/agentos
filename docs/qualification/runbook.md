@@ -2513,6 +2513,9 @@ The [private UEFI preparation image](dec31/usb-boot/) boots its own
 Linux installer from virtual USB. Run `make GUEST_OS=none test-installer-usb`
 for SSH and local keyboard coverage and `test-installer-console` for a
 disconnected screen and keyboard check.
+For the emulator-only PC99 and Arm virt workload images use the separate
+[USB placement procedure](dec31/usb-pair/). It includes lost-result and
+offline journal tests. Keep the Arm virt disk off Raspberry Pi devices.
 
 For a PC with no firmware UART, the [display qualification](dec31/ssh-display/)
 uses a dedicated manager session for screen snapshots. Use installer

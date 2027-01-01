@@ -3,7 +3,7 @@
 use super::*;
 use anyhow::Context;
 
-const DISK: &str = "37d7313c184fbb7ac673c4223cc3b1c00ab8ac74bf63f19f3e854b1144ba0a27";
+pub(super) const DISK: &str = "37d7313c184fbb7ac673c4223cc3b1c00ab8ac74bf63f19f3e854b1144ba0a27";
 
 #[test]
 #[ignore = "needs pinned PC admission disk, Arm installation tools and KVM"]
@@ -30,7 +30,7 @@ fn timeout() -> Result<()> {
 }
 
 #[derive(Clone, Copy, PartialEq)]
-enum Scenario {
+pub(super) enum Scenario {
     Single,
     Both,
     Discard,
@@ -93,7 +93,11 @@ fn qualify(out: &Path, scenario: Scenario) -> Result<()> {
         "arm-installer",
         Media::Standard,
         scenario.tcg(),
-        |client, target| Ok(Some(run_pc(repo, out, dir, client, target, scenario)?)),
+        |client, target| {
+            Ok(Some(run_pc(
+                repo, out, dir, client, target, scenario, None,
+            )?))
+        },
     )?;
     installed_arm::verify(&held, &disk, DISK)?;
     installed_arm::verify(&arm, &dir.join("port.raw"), pin)?;
@@ -113,13 +117,14 @@ fn qualify(out: &Path, scenario: Scenario) -> Result<()> {
     Ok(())
 }
 
-fn run_pc(
+pub(super) fn run_pc(
     repo: &Path,
     out: &Path,
     dir: &Path,
     arm: &Client,
     arm_target: &mut Vm,
     scenario: Scenario,
+    usb_operator: Option<&Path>,
 ) -> Result<[u64; 4]> {
     let discard = scenario != Scenario::Both;
     let journal = scenario == Scenario::Journal;
@@ -161,6 +166,11 @@ fn run_pc(
         );
         sleep(Duration::from_millis(150));
     };
+    if let Some(key) = usb_operator {
+        pc.deny(key, "Permission denied")?;
+        arm.deny(key, "Permission denied")?;
+        println!("USB installer identity refused by both runtime managers");
+    }
     let other = management_boot(arm)?;
     ensure!(other != boot);
     installed_pair::reject_peer(&pc, arm)?;

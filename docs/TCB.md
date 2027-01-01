@@ -4360,3 +4360,20 @@ writer lock help prevent operator errors. They cannot authenticate a
 physical reader or exclude another root process. The writer copies only
 the selected diagnostic disk. SSH credentials and the Linux installer
 are absent from that payload. There is no new seL4 device grant.
+
+### USB-installed admission pair in QEMU
+
+[USB placement](qualification/dec31/usb-pair/) uses a separate, explicitly
+labelled emulator menu. It binds the PC99 challenge disk and Arm virt
+control disk to independent known hashes. The latter still requires the
+pinned Arm virt boot ROM. These are different machines and inputs from
+the PC and Raspberry Pi diagnostics. The temporary operator is root in
+the installer. Booting the two resulting USB backings transfers no SSH
+key to the runtime managers. Each runtime manager receives a fresh key
+and its own diagnostic channel. Both reject the installer identity.
+The test host remains privileged over QEMU, credential staging, channels,
+placement, the journal and the storage namespace. A retained descriptor
+and before/after hashes detect replacement or persistent change at those
+checks. They cannot exclude a malicious host or transient substitution.
+A journal receipt describes a previous operation. It does not grant
+permission to launch it again or demonstrate crash recovery of its state.

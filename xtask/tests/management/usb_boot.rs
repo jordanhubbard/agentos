@@ -2,7 +2,7 @@
 use super::*;
 use std::os::unix::net::UnixStream;
 
-fn install(c: &Client, board: &str, target: &str, confirm: &str) -> Result<Output> {
+fn install(c: &Client, serial: &str, board: &str, target: &str, confirm: &str) -> Result<Output> {
     use std::io::{BufRead, BufReader, Read};
     let mut ssh = Command::new("/usr/bin/timeout");
     ssh.args(["-k", "2", "900", "ssh"]);
@@ -16,17 +16,11 @@ fn install(c: &Client, board: &str, target: &str, confirm: &str) -> Result<Outpu
     let mut input = p.0.stdin.take().unwrap();
     let mut log = Vec::new();
     let mut stream = BufReader::new(p.0.stdout.take().unwrap().take(16384));
+    let expected = format!("Type WRITE AOS-{serial}");
     for (prompt, reply) in [
         ("Select a board", board),
         ("path or press Enter to cancel", target),
-        (
-            (if board == "1" {
-                "Type WRITE AOS-pc99"
-            } else {
-                "Type WRITE AOS-pi5b"
-            }),
-            confirm,
-        ),
+        (expected.as_str(), confirm),
     ] {
         loop {
             let start = log.len();
@@ -54,10 +48,44 @@ fn install(c: &Client, board: &str, target: &str, confirm: &str) -> Result<Outpu
     })
 }
 
-fn qualify(out: &Path) -> Result<()> {
+fn qualify(out: &Path, scenario: Option<installed_pc::Scenario>) -> Result<()> {
     let repo = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
     let dir = tempfile::tempdir()?;
     let root = dir.path();
+    let pair = scenario.is_some();
+    let history = scenario == Some(installed_pc::Scenario::Journal);
+    if history {
+        use std::os::unix::fs::DirBuilderExt;
+        fs::DirBuilder::new()
+            .mode(0o700)
+            .create(out.join("journal"))?;
+    }
+    let inputs = root.join("sources");
+    let mut evidence = json!({});
+    if pair {
+        ensure!(
+            env::var_os("INSTALLER_PRIVATE_EXPORT").is_none(),
+            "emulator only"
+        );
+        fs::create_dir(&inputs)?;
+        prepare_inputs(&inputs)?;
+        let pc = inputs.join("pc99.raw");
+        copy_input(
+            Path::new(&env::var("PC99_ADMIT_DISK")?),
+            &pc,
+            installed_arm::PC_BYTES,
+        )?;
+        check(&pc, installed_pc::DISK)?;
+        let pin = include_str!("../../../boards/qemu-aarch64/admission.sha256")
+            .lines()
+            .find_map(|l| l.strip_suffix("  admission/port.raw"))
+            .unwrap();
+        fs::rename(inputs.join("port.raw"), inputs.join("arm-virt.raw"))?;
+        evidence = json!({
+            "pc99":{"bytes":installed_arm::PC_BYTES,"sha256":installed_pc::DISK},
+            "arm-virt":{"bytes":installed_arm::SIZE,"sha256":pin}
+        });
+    }
     for name in ["operator", "wrong"] {
         ok(Command::new("ssh-keygen")
             .current_dir(root)
@@ -67,15 +95,26 @@ fn qualify(out: &Path) -> Result<()> {
     let image = root.join("image");
     let build = Command::new("make")
         .current_dir(repo)
-        .args(["GUEST_OS=none", "installer-usb"])
+        .args([
+            "GUEST_OS=none",
+            if pair {
+                "installer-usb-admission"
+            } else {
+                "installer-usb"
+            },
+        ])
         .env("MGMT_PUB", root.join("operator.pub"))
         .env("INSTALLER_OUT", &image)
+        .env("USB_ADMISSION_INPUT", &inputs)
         .output()?;
     fs::write(out.join("build.stdout"), &build.stdout)?;
     fs::write(out.join("build.stderr"), &build.stderr)?;
     ok(build)?;
-    let receipt: serde_json::Value =
-        serde_json::from_slice(&fs::read(image.join("provision.json"))?)?;
+    if !pair {
+        let receipt: serde_json::Value =
+            serde_json::from_slice(&fs::read(image.join("provision.json"))?)?;
+        evidence = receipt["evidence"].clone();
+    }
     let port = TcpListener::bind("127.0.0.1:0")?.local_addr()?.port();
     let c = Client {
         port,
@@ -92,13 +131,23 @@ fn qualify(out: &Path) -> Result<()> {
     let mut q = Command::new("qemu-system-x86_64");
     q.current_dir(&image).args("-machine q35,accel=kvm -cpu host -m 1536 -bios /usr/share/ovmf/OVMF.fd -display none -no-reboot -device qemu-xhci -device usb-kbd -drive if=none,id=boot,file=installer.raw,format=raw,readonly=on -device usb-storage,drive=boot,bootindex=1,serial=AOS-SETUP,removable=on".split_whitespace())
         .args(["-serial","file:serial","-monitor","unix:monitor,server=on,wait=off","-nic",&format!("user,restrict=on,hostfwd=tcp:127.0.0.1:{port}-:22,model=e1000")]);
-    let boards = [
-        ("pc99", 8_000_000_000u64, "1", "/dev/sdb"),
-        ("pi5b", 16_000_000_000, "2", "/dev/sdc"),
-    ];
+    let mut held = Vec::new();
+    let boards = if pair {
+        [
+            ("pc99", installed_arm::PC_BYTES, "1", "/dev/sdb"),
+            ("arm-virt", installed_arm::SIZE, "2", "/dev/sdc"),
+        ]
+    } else {
+        [
+            ("pc99", 8_000_000_000u64, "1", "/dev/sdb"),
+            ("pi5b", 16_000_000_000, "2", "/dev/sdc"),
+        ]
+    };
     for (b, size, _, _) in boards {
-        ensure!(receipt["evidence"][b]["bytes"] == size);
-        File::create_new(image.join(b))?.set_len(size)?;
+        ensure!(evidence[b]["bytes"] == size);
+        let handle = File::create_new(image.join(b))?;
+        handle.set_len(size)?;
+        held.push(handle);
         q.args([
             "-drive",
             &format!("if=none,id={b},file={b},format=raw"),
@@ -124,30 +173,39 @@ fn qualify(out: &Path) -> Result<()> {
     let ready = start.elapsed().as_millis();
     let serial = fs::read_to_string(image.join("serial"))?;
     fs::write(out.join("serial"), &serial)?;
-    ensure!(serial.contains("AOS-SETUP") && menu.contains("Raspberry Pi 5B"));
+    ensure!(
+        serial.contains("AOS-SETUP")
+            && menu.contains(if pair {
+                "Arm virt admission"
+            } else {
+                "Raspberry Pi 5B"
+            })
+            && menu.contains("QEMU ONLY") == pair
+            && menu.contains("Raspberry Pi") == !pair
+    );
     let mut monitor = UnixStream::connect(image.join("monitor"))?;
     monitor.write_all(b"sendkey 1\n")?;
     sleep(Duration::from_millis(300));
     monitor.write_all(b"sendkey ret\n")?;
     let selection = screen("Enter whole target path")?;
     fs::write(out.join("selection"), &selection)?;
-    ensure!(selection.contains("/dev/sdb") && selection.contains("8000000000"));
+    ensure!(selection.contains("/dev/sdb") && selection.contains(&boards[0].1.to_string()));
     monitor.write_all(b"sendkey ret\n")?;
     screen("Session ended")?;
     c.deny(&root.join("wrong"), "Permission denied")?;
     ensure!(c.command("id")?.contains("uid=0(root)"));
-    let cancel = install(&c, "1", "/dev/sdb", "")?;
+    let cancel = install(&c, "pc99", "1", "/dev/sdb", "")?;
     fs::write(out.join("cancel"), &cancel.stdout)?;
     ensure!(
         cancel.status.code() == Some(1)
             && String::from_utf8_lossy(&cancel.stdout).contains("Stopped: cancelled")
     );
     ok(Command::new("cmp")
-        .args(["-n", "8000000000", "/dev/zero"])
+        .args(["-n", &boards[0].1.to_string(), "/dev/zero"])
         .arg(image.join("pc99"))
         .output()?)?;
     for (b, _, choice, path) in boards {
-        let result = install(&c, choice, path, &format!("WRITE AOS-{b}"))?;
+        let result = install(&c, b, choice, path, &format!("WRITE AOS-{b}"))?;
         fs::write(out.join(b), &result.stdout)?;
         ensure!(ok(result)?.contains("Verified full disk SHA-256"));
     }
@@ -162,16 +220,62 @@ fn qualify(out: &Path) -> Result<()> {
     }
     ensure!(machine.0.wait()?.success());
     for (b, _, _, _) in boards {
-        check(
-            &image.join(b),
-            receipt["evidence"][b]["sha256"].as_str().unwrap(),
-        )?;
+        check(&image.join(b), evidence[b]["sha256"].as_str().unwrap())?;
     }
     ok(Command::new("sha256sum")
         .current_dir(&image)
         .args(["-c", "SHA256SUMS"])
         .output()?)?;
     fs::copy(image.join("SHA256SUMS"), out.join("SHA256SUMS"))?;
+    if let Some(mode) = scenario {
+        // Remove all staging sources before either runtime starts. Only the
+        // virtual USB outputs can provide the two systems' backing disks.
+        fs::remove_file(inputs.join("pc99.raw"))?;
+        fs::remove_file(inputs.join("arm-virt.raw"))?;
+        let mut identities = File::create_new(out.join("disk-identity.jsonl"))?;
+        let mut verify = |phase: &str| -> Result<()> {
+            use std::os::unix::fs::MetadataExt;
+            for ((b, _, _, _), handle) in boards.iter().zip(&held) {
+                let path = inputs.join(if *b == "pc99" {
+                    "installed.raw"
+                } else {
+                    "port.raw"
+                });
+                installed_arm::verify(handle, &path, evidence[*b]["sha256"].as_str().unwrap())?;
+                let stat = handle.metadata()?;
+                writeln!(
+                    identities,
+                    "{}",
+                    json!({"phase":phase,"role":b,"dev":stat.dev(),"ino":stat.ino(),"bytes":stat.len(),"sha256":evidence[*b]["sha256"]})
+                )?;
+            }
+            Ok(())
+        };
+        fs::rename(image.join("pc99"), inputs.join("installed.raw"))?;
+        fs::rename(image.join("arm-virt"), inputs.join("port.raw"))?;
+        verify("before")?;
+        run_with_ready(
+            repo,
+            out,
+            &inputs,
+            "arm-runtime",
+            "arm-installer",
+            Media::Standard,
+            |arm, vm| {
+                Ok(Some(installed_pc::run_pc(
+                    repo,
+                    out,
+                    &inputs,
+                    arm,
+                    vm,
+                    mode,
+                    Some(&c.key),
+                )?))
+            },
+        )?;
+        verify("after")?;
+    }
+    drop(held);
     // Explicit private export only after the firmware boot, disk checks
     // and shutdown. Never include either secret in qualification receipts.
     if let Some(export) = env::var_os("INSTALLER_PRIVATE_EXPORT") {
@@ -201,10 +305,13 @@ fn qualify(out: &Path) -> Result<()> {
             .output()?)?;
     }
     dir.close()?;
+    if history {
+        history::offline(out)?;
+    }
     fs::write(
         out.join("result.json"),
         serde_json::to_vec_pretty(
-            &json!({"passed":true,"ready_ms":ready,"elapsed_ms":start.elapsed().as_millis(),"disks":receipt["evidence"],"physical":false,"pi_executed":false}),
+            &json!({"passed":true,"ready_ms":ready,"elapsed_ms":start.elapsed().as_millis(),"disks":evidence,"placement":pair,"same_inodes_checked":pair,"offline_history":history,"discarded_replies":scenario==Some(installed_pc::Scenario::Discard),"physical":false,"pi_executed":false}),
         )?,
     )?;
     Ok(())
@@ -213,5 +320,94 @@ fn qualify(out: &Path) -> Result<()> {
 #[test]
 #[ignore = "private UEFI USB installer with two disposable USB disks"]
 fn boot() -> Result<()> {
-    report("MGMT_RESULT", qualify)
+    report("MGMT_RESULT", |out| qualify(out, None))
+}
+
+#[test]
+#[ignore = "requires both pinned admission disks and two independent managers"]
+fn pair() -> Result<()> {
+    report("MGMT_RESULT", |out| {
+        qualify(out, Some(installed_pc::Scenario::Both))
+    })
+}
+
+#[test]
+#[ignore = "lose placement responses on both USB-installed targets"]
+fn discard() -> Result<()> {
+    report("MGMT_RESULT", |out| {
+        qualify(out, Some(installed_pc::Scenario::Discard))
+    })
+}
+
+#[test]
+#[ignore = "lose operator output and both managers after USB installation"]
+fn journal() -> Result<()> {
+    report("MGMT_RESULT", |out| {
+        qualify(out, Some(installed_pc::Scenario::Journal))
+    })
+}
+
+// Offline checks only. The live runner holds the target files across both
+// launches and checks their actual digests before writing these observations.
+fn disk_rows(text: &str) -> Result<()> {
+    let rows: Vec<serde_json::Value> = text
+        .lines()
+        .map(serde_json::from_str)
+        .collect::<std::result::Result<_, _>>()?;
+    ensure!(rows.len() == 4);
+    let arm_pin = include_str!("../../../boards/qemu-aarch64/admission.sha256")
+        .lines()
+        .find_map(|l| l.strip_suffix("  admission/port.raw"))
+        .unwrap();
+    let mut seen = std::collections::BTreeSet::new();
+    for (i, (role, bytes, pin)) in [
+        ("pc99", installed_arm::PC_BYTES, installed_pc::DISK),
+        ("arm-virt", installed_arm::SIZE, arm_pin),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let dev = rows[i]["dev"]
+            .as_u64()
+            .ok_or_else(|| anyhow::anyhow!("missing device"))?;
+        let ino = rows[i]["ino"]
+            .as_u64()
+            .ok_or_else(|| anyhow::anyhow!("missing inode"))?;
+        ensure!(ino > 0 && seen.insert((dev, ino)));
+        for (offset, phase) in [(0, "before"), (2, "after")] {
+            ensure!(
+                rows[i + offset]
+                    == json!({"phase":phase,"role":role,"dev":dev,"ino":ino,"bytes":bytes,"sha256":pin})
+            );
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn admission_history() -> Result<()> {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/dec31/usb-pair");
+    for run in ["normal", "discard", "journal"] {
+        let text = fs::read_to_string(dir.join(run).join("disk-identity.jsonl"))?;
+        disk_rows(&text)?;
+        let mut rows: Vec<serde_json::Value> = text
+            .lines()
+            .map(serde_json::from_str)
+            .collect::<std::result::Result<_, _>>()?;
+        let encode = |rows: &[serde_json::Value]| {
+            rows.iter()
+                .map(ToString::to_string)
+                .collect::<Vec<_>>()
+                .join("\n")
+        };
+        ensure!(disk_rows(&encode(&rows[..3])).is_err());
+        let old = rows[2]["ino"].clone();
+        rows[2]["ino"] = json!(0);
+        ensure!(disk_rows(&encode(&rows)).is_err());
+        rows[2]["ino"] = old;
+        rows[1]["sha256"] = rows[0]["sha256"].clone();
+        rows[3]["sha256"] = rows[0]["sha256"].clone();
+        ensure!(disk_rows(&encode(&rows)).is_err());
+    }
+    history::replay(&dir.join("journal"), true)
 }

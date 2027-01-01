@@ -5073,10 +5073,10 @@ test-writer-archive:
 test-management-usb-full: test-writer-archive
 
 # Private x86 UEFI installer. Never write a physical device or publish keys.
-.PHONY: installer-usb
-installer-usb:
+.PHONY: installer-usb installer-usb-admission
+installer-usb installer-usb-admission:
 	@test -n "$$INSTALLER_OUT" && test ! -e "$$INSTALLER_OUT" && test -n "$$MGMT_PUB"
-	MGMT_STAGE=usb-menu MGMT_OUT="$$INSTALLER_OUT" $(MAKE) -C tools/management image
+	MGMT_STAGE=$(if $(filter installer-usb-admission,$@),usb-admission,usb-menu) MGMT_OUT="$$INSTALLER_OUT" $(MAKE) -C tools/management image
 	@set -eu; umask 077; cfg="$$PWD/tools/management/menu.cfg"; cd "$$INSTALLER_OUT"; \
 	grub-mkstandalone -O x86_64-efi --locales="" --themes="" --fonts="" \
 	  --modules="linux memdisk tar normal" -o BOOTX64.EFI "boot/grub/grub.cfg=$$cfg" linux initrd; \
@@ -5109,3 +5109,13 @@ test-installer-console:
 	  -nic none -serial none -monitor stdio >monitor.log 2>&1; \
 	test -s menu.png && test -s selection.png; sha256sum -c SHA256SUMS; \
 	printf '%s\n' '{"passed":true,"screen_review_required":true}' >result.json
+
+.PHONY: test-usb-placement test-usb-placement-discard test-usb-placement-journal
+test-usb-placement test-usb-placement-discard test-usb-placement-journal:
+	@test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
+	/usr/bin/timeout -k 10 900 cargo test --locked --offline -p xtask --test management -- --ignored --exact usb_boot::$(if $(filter test-usb-placement,$@),pair,$(patsubst test-usb-placement-%,%,$@)) --nocapture
+	@test -s "$$MGMT_RESULT/pc.json" && test -s "$$MGMT_RESULT/arm-runtime.json"
+
+.PHONY: test-usb-placement-replay
+test-usb-placement-replay:
+	/usr/bin/timeout -k 5 90 cargo test --locked --offline -p xtask --test management -- --exact usb_boot::admission_history --nocapture

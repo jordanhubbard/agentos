@@ -5,7 +5,7 @@ use std::{
     io::{BufReader, BufWriter, Read},
     os::unix::fs::MetadataExt,
 };
-const SIZE: u64 = 96 * 1024 * 1024;
+pub(super) const SIZE: u64 = 96 * 1024 * 1024;
 pub(super) const PC_BYTES: u64 = 66 << 20;
 
 pub(super) fn writer(repo: &Path, dir: &Path, disk: &Path, pin: &str, pc: bool) -> Result<String> {
