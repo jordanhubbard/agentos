@@ -12,6 +12,66 @@ use std::{
     path::{Path, PathBuf},
 };
 
+fn open_dir(root: &Path) -> Result<File> {
+    ensure!(root.is_absolute(), "expected absolute MGMT_JOURNAL");
+    let dir = OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW)
+        .open(root)?;
+    checked(&dir, true)?;
+    Ok(dir)
+}
+
+// A quiescent directory, not a snapshot of concurrent dispatch. Resolve
+// every entry relative to one held descriptor. Validate before printing.
+pub(super) fn list(root: &Path) -> Result<Value> {
+    let dir = open_dir(root)?;
+    let base = PathBuf::from(format!("/proc/self/fd/{}", dir.as_raw_fd()));
+    let mut ids = std::collections::BTreeMap::new();
+    for entry in std::fs::read_dir(&base)? {
+        let name = entry?.file_name();
+        let (id, ext) = name
+            .to_str()
+            .and_then(|s| s.split_once('.'))
+            .context("unexpected journal entry")?;
+        validate_request(id)?;
+        let bit = match ext {
+            "intent" => 1,
+            "done" => 2,
+            _ => anyhow::bail!("unexpected journal suffix"),
+        };
+        let mask = ids.entry(id.to_owned()).or_insert(0);
+        ensure!(*mask & bit == 0, "duplicate journal entry");
+        *mask |= bit;
+        ensure!(ids.len() <= 4096, "journal listing exceeds 4096 requests");
+    }
+    let mut rows = Vec::new();
+    for (id, mask) in ids {
+        ensure!(mask & 1 != 0, "orphan completion");
+        let path = base.join(&id);
+        let intent = read(&path.with_extension("intent"))?;
+        let manager = intent["manager"].as_str().context("missing manager")?;
+        ensure!(valid_boot(manager), "invalid manager identity");
+        let job = intent["job"].as_str().context("missing job")?;
+        ensure!(
+            matches!(job, "arm-progress" | "pc99-survivor")
+                && intent == json!({"version":1,"request":id,"manager":manager,"job":job}),
+            "invalid journal intent"
+        );
+        let journal = Journal {
+            dir: dir.try_clone()?,
+            path,
+            intent,
+        };
+        if mask == 3 {
+            rows.push(journal.history()?);
+        } else {
+            rows.push(json!({"intent":journal.intent,"unconfirmed":true}));
+        }
+    }
+    Ok(Value::Array(rows))
+}
+
 pub(super) struct Journal {
     dir: File,
     path: PathBuf,
@@ -54,12 +114,7 @@ fn read(path: &Path) -> Result<Value> {
 impl Journal {
     pub(super) fn open(root: &Path, manager: &str, request: &str, pc: bool) -> Result<Self> {
         validate_request(request)?;
-        ensure!(root.is_absolute(), "expected absolute MGMT_JOURNAL");
-        let dir = OpenOptions::new()
-            .read(true)
-            .custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW)
-            .open(root)?;
-        checked(&dir, true)?;
+        let dir = open_dir(root)?;
         let job = if pc { "pc99-survivor" } else { "arm-progress" };
         let intent = json!({"version":1, "manager":manager,"job":job,"request":request});
         // Keep publication, validation and directory sync on the same Linux
@@ -135,6 +190,52 @@ mod tests {
         fs,
         os::unix::fs::{symlink, PermissionsExt},
     };
+
+    #[test]
+    fn inventory_requires_bound_intents_and_private_storage() -> Result<()> {
+        let tmp = private()?;
+        let root = tmp.path();
+        ensure!(list(root)? == json!([]));
+        let boot = "12345678-1234-1234-1234-123456789abc";
+        let job = Journal::open(root, boot, ID, true)?;
+        job.reserve()?;
+        ensure!(list(root)? == json!([{"intent":job.intent,"unconfirmed":true}]));
+        let path = root.join(format!("{ID}.intent"));
+        let other = root.join(format!("{:032x}.intent", 1));
+        fs::rename(&path, &other)?;
+        ensure!(list(root)
+            .unwrap_err()
+            .to_string()
+            .contains("invalid journal intent"));
+        fs::rename(&other, &path)?;
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o644))?;
+        ensure!(list(root).is_err());
+        fs::remove_file(path)?;
+        Journal::open(root, "bad", ID, true)?.reserve()?;
+        ensure!(list(root)
+            .unwrap_err()
+            .to_string()
+            .contains("invalid manager identity"));
+        Ok(())
+    }
+
+    #[test]
+    fn inventory_refuses_stray_entries_and_overflow_before_reading() -> Result<()> {
+        let tmp = private()?;
+        let root = tmp.path();
+        let stray = root.join(format!("{ID}.tmp"));
+        File::create(&stray)?;
+        ensure!(list(root)
+            .unwrap_err()
+            .to_string()
+            .contains("unexpected journal suffix"));
+        fs::remove_file(stray)?;
+        for i in 0..4097 {
+            File::create(root.join(format!("{i:032x}.intent")))?;
+        }
+        ensure!(list(root).unwrap_err().to_string().contains("exceeds 4096"));
+        Ok(())
+    }
 
     const ID: &str = "00112233445566778899aabbccddeeff";
     fn record() -> Value {

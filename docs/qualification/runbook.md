@@ -2535,6 +2535,17 @@ Otherwise preserve the unresolved record and fence independently. Never
 delete entries to unlock work, retry under another ID or infer nonexecution
 from missing files. Monitor space and back up the directory privately.
 
+If the operator lost the IDs, stop concurrent submissions and reconciliation
+against this journal. From the trusted operator account run
+`make -s GUEST_OS=none management-journal-list` with just MGMT_JOURNAL
+set. Check success and parse the complete JSON array before using any row.
+The [offline inventory](dec31/manager-inventory/) lists the recorded job,
+manager boot ID and request ID. An `unconfirmed` row needs reconciliation
+or independent fencing even when another job on the same boot completed.
+Preserve unexpected files and inspect a private backup on errors. The
+inventory supports up to 4096 requests. Individual history lookups remain
+available for larger journals.
+
 Within a runtime role, follow the [target restart procedure](dec31/managed-reboot/).
 Stop control traffic and preserve the management cursor. Confirm the
 old instance is fenced before accepting a new boot. Never retransmit an
