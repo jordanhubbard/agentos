@@ -122,6 +122,8 @@ fn consume(root: &std::path::Path) -> anyhow::Result<Boot> {
                 | "pc-runtime\n"
                 | "pc-usb-lab\n"
                 | "pi-usb-lab\n"
+                | "pc-usb-full\n"
+                | "pi-usb-full\n"
         ),
         "invalid management stage"
     );
@@ -136,6 +138,8 @@ fn consume(root: &std::path::Path) -> anyhow::Result<Boot> {
         usb_bytes: match stage.as_str() {
             "pc-usb-lab\n" => Some(66 << 20),
             "pi-usb-lab\n" => Some(96 << 20),
+            "pc-usb-full\n" => Some(8_000_000_000),
+            "pi-usb-full\n" => Some(16_000_000_000),
             _ => None,
         },
     })

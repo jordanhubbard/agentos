@@ -2506,6 +2506,9 @@ Follow the [management build and operator procedure](dec21/management/README.md)
 The SSH session lands in a private Linux VM with root privileges. Open
 the corresponding diagnostic link before target boot. Terminate the
 management VM and rotate credentials at the transition to runtime.
+For 8 GB PC and 16 GB Pi archives use the [compressed upload procedure](dec31/usb-full/)
+and `make GUEST_OS=none test-management-usb-full`. Both tests attach
+only newly created files to QEMU. Physical installation remains separate.
 
 For a PC with no firmware UART, the [display qualification](dec31/ssh-display/)
 uses a dedicated manager session for screen snapshots. Use installer

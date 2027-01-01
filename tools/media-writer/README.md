@@ -7,7 +7,7 @@ HP or a blank card in a USB reader for the Pi 5B. Only the
 The resulting disks run board diagnostics. They do not install a resident
 management OS, provide SSH by themselves or join a cluster.
 
-Build as an ordinary user with Linux headers and OpenSSL development files
+Build as an ordinary user with Linux headers, OpenSSL and libzstd development files
 using `make GUEST_OS=none media-writer`. Use the
 [image menu](../../docs/qualification/dec31/install-menu/) to generate a
 pair sized to the exact target byte counts. Retain the trusted original
@@ -44,3 +44,19 @@ power-loss atomicity or persistence. Preserve an independent backup and a
 known-good boot device. On failure keep the target offline, save logs,
 boot from the known-good device and perform any restoration or erasure
 under a separate authorization. The tool cannot resume a partial write.
+
+## Compressed diagnostic disks
+
+The [full-size SSH lab](../../docs/qualification/dec31/usb-full/) uses
+the same command with `--zstd IMAGE.raw.zst` in place of `IMAGE.raw`.
+Supply the **raw** disk SHA-256. Check the compressed transfer separately
+against archive_sha256 in the trusted receipt. All target restrictions,
+explicit approval and confirmation still apply.
+
+Use a single frame of at most 16 MiB with an 8 MiB maximum window and
+declared, sector-aligned output from 66 MiB through 128 GiB. The Linux
+writer decodes into a sparse memfd, charges each nonzero 1 MiB chunk
+(or shorter final chunk) against a 128 MiB staging limit, seals the file
+against writes and resize, and hashes its full length before opening
+the target. This bounds stored payload, not total RAM or elapsed time.
+Budget for full-length reads even when the upload is tiny.

@@ -5006,7 +5006,7 @@ install-media:
 .PHONY: media-writer test-media-writer
 media-writer:
 	mkdir -p _build/tools
-	$(CC) -Wall -Wextra -Werror -O2 tools/media-writer/writer.c -o _build/tools/agentos-write -lcrypto
+	$(CC) -Wall -Wextra -Werror -O2 tools/media-writer/writer.c -o _build/tools/agentos-write -lcrypto -lzstd
 
 # Only a new private file is attached as a writable drive.
 test-media-writer: media-writer
@@ -5056,3 +5056,18 @@ test-management-usb:
 	cargo test --locked --offline -p xtask --test management -- --exact enrollment_validation_and_failed_exec_race
 	/usr/bin/timeout -k 10 420 cargo test --locked --offline -p xtask --test management -- --ignored --exact usb::usb_install --nocapture
 	@test -s "$$MGMT_RESULT/result.json" && test -s "$$MGMT_RESULT/cold.stdout"
+
+.PHONY: test-management-usb-full
+test-management-usb-full:
+	@test -n "$$PAIR_INPUT" && test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
+	cargo test --locked --offline -p xtask --test management -- --exact enrollment_validation_and_failed_exec_race
+	/usr/bin/timeout -k 10 3600 cargo test --locked --offline -p xtask --test management -- --ignored --exact usb::usb_full --nocapture
+	@test -s "$$MGMT_RESULT/result.json" && test -s "$$MGMT_RESULT/cold.stdout"
+
+.PHONY: test-writer-archive
+test-writer-archive:
+	mkdir -p _build/tools
+	$(CC) -Wall -Wextra -Werror -O2 -UNDEBUG tools/media-writer/test-archive.c -o _build/tools/test-writer-archive -lcrypto -lzstd
+	/usr/bin/timeout -k 2 30 _build/tools/test-writer-archive
+
+test-management-usb-full: test-writer-archive

@@ -1,0 +1,11 @@
+run colour_tests
+run drawing_tests
+run text_tests
+run quantize_tests
+run transition_tests
+run png_tests
+run replay_tests
+run cell_tests
+run sparks_tests
+run framebuffer_tests
+gfx_test: all passed

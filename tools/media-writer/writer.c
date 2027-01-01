@@ -11,9 +11,11 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/ioctl.h>
+#include <sys/mman.h>
 #include <sys/stat.h>
 #include <sys/sysmacros.h>
 #include <unistd.h>
+#include <zstd.h>
 
 enum { HEAD = 4096, STEP = 1024 * 1024 };
 static unsigned char block[STEP], zeros[STEP], header[HEAD];
@@ -27,6 +29,56 @@ static void require(bool ok, const char *message) {
 
 static void read_exact(int fd, void *out, size_t n, off_t pos) {
   require(pread(fd, out, n, pos) == (ssize_t)n, "read failed");
+}
+
+// Keep only nonzero MiB extents. The input is one complete frame with a
+// declared size. No target is opened until the sealed raw image hashes.
+static int unpack(int input, off_t bytes) {
+  require(bytes > 0 && bytes <= 16 * STEP, "invalid archive size");
+  unsigned char *packed = malloc(bytes);
+  require(packed != NULL, "archive allocation");
+  read_exact(input, packed, bytes, 0);
+  unsigned char extra;
+  require(pread(input, &extra, 1, bytes) == 0, "archive grew");
+  uint64_t size = ZSTD_getFrameContentSize(packed, bytes);
+  require(size >= 66 * STEP && size <= 128ULL * 1024 * STEP && !(size % 512),
+          "invalid archive geometry");
+  int fd = memfd_create("agentos-raw", MFD_ALLOW_SEALING | MFD_CLOEXEC);
+  require(fd >= 0 && !ftruncate(fd, size), "sparse staging unavailable");
+  ZSTD_DCtx *ctx = ZSTD_createDCtx();
+  require(ctx && !ZSTD_isError(
+                     ZSTD_DCtx_setParameter(ctx, ZSTD_d_windowLogMax, 23)),
+          "decoder init");
+  ZSTD_inBuffer src = {packed, bytes, 0};
+  ZSTD_outBuffer dst = {block, STEP, 0};
+  uint64_t offset = 0;
+  size_t resident = 0;
+  for (;;) {
+    size_t old_in = src.pos, old_out = dst.pos;
+    size_t more = ZSTD_decompressStream(ctx, &dst, &src);
+    require(!ZSTD_isError(more) && dst.pos <= size - offset &&
+                (!more || src.pos != old_in || dst.pos != old_out),
+            "invalid archive stream");
+    if (dst.pos == STEP || !more) {
+      if (memcmp(block, zeros, dst.pos)) {
+        resident += dst.pos;
+        require(resident <= 128 * STEP, "dense archive refused");
+        require(pwrite(fd, block, dst.pos, offset) == (ssize_t)dst.pos,
+                "sparse staging failed");
+      }
+      offset += dst.pos;
+      dst.pos = 0;
+    }
+    if (!more)
+      break;
+  }
+  require(src.pos == src.size && offset == size, "archive extent mismatch");
+  ZSTD_freeDCtx(ctx);
+  free(packed);
+  require(!fcntl(fd, F_ADD_SEALS,
+                 F_SEAL_GROW | F_SEAL_SHRINK | F_SEAL_WRITE | F_SEAL_SEAL),
+          "cannot seal raw image");
+  return fd;
 }
 
 static void digest(int fd, uint64_t size, const char *expected, bool staged) {
@@ -106,13 +158,26 @@ static uint64_t disk_sequence(int fd) {
 }
 
 int main(int argc, char **argv) {
-  require(argc == 4, "usage: agentos-write IMAGE.raw TRUSTED_SHA256 /dev/sdX");
+  bool compressed = argc == 5 && !strcmp(argv[1], "--zstd");
+  if (compressed) {
+    argv++;
+    argc--;
+  }
+  require(argc == 4,
+          "usage: agentos-write [--zstd] IMAGE TRUSTED_RAW_SHA256 /dev/sdX");
   const char *target = argv[3];
   require(strlen(target) == 8 && !strncmp(target, "/dev/sd", 7) &&
               target[7] >= 'a' && target[7] <= 'z',
           "use /dev/sdX");
   int in = open(argv[1], O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
   struct stat st;
+  if (compressed) {
+    require(in >= 0 && !fstat(in, &st) && S_ISREG(st.st_mode),
+            "invalid archive file");
+    int raw = unpack(in, st.st_size);
+    close(in);
+    in = raw;
+  }
   require(in >= 0 && !fstat(in, &st) && S_ISREG(st.st_mode) &&
               st.st_size >= 66 * STEP && st.st_size <= 128LL * 1024 * STEP &&
               !(st.st_size % 512),
