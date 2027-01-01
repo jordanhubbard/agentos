@@ -4423,3 +4423,16 @@ port above. The entire serial peer, cable, boot chain and launcher are
 trusted. Any sender can issue management commands. The readiness marker
 is framing only. Never expose this lab port to an untrusted link.
 No hardware deployment or exclusive physical ownership is established.
+
+[Single-UART SSH lab](qualification/jan01/primary-ssh/) adds the Linux
+agentos-primary process, its host and terminal configuration to this trust
+boundary. The dedicated arm-runtime management VM, its root operator and
+both local sockets have full control authority. The program accepts an
+already configured read/write FD, forwards boot bytes only to the diagnostic
+collector and permits one request at a time on the separate control socket
+after the boot markers. Peer credentials identify the expected local UID
+and manager PID, assuming a trusted host and fresh session. Markers and
+XOR cannot authenticate the board or protect against resets, PID reuse or
+a compromised manager. A lost response leaves execution uncertain. Never
+reuse the session after failure. The read-only agentos-uart path and
+existing two-UART profile remain separate.
