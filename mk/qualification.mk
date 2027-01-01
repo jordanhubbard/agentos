@@ -1470,6 +1470,7 @@ qualification-trace-serial20-replay qualification-trace-serial20-screen \
 qualification-trace-unblock-replay qualification-trace-unblock-screen \
 qualification-trace-status-edges-replay \
 qualification-trace-queue-edges-replay \
+qualification-trace-budget-edges-replay \
 qualification-trace-deep-phases-replay \
 qualification-trace-asymmetric-replay qualification-trace-asymmetric-screen \
 qualification-trace-deep-irq-replay qualification-trace-deep-irq-screen \
@@ -4841,3 +4842,13 @@ qualification-trace-queue-edges-probe:
 .PHONY: qualification-trace-queue-edges-replay
 qualification-trace-queue-edges-replay: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec31/trace-queue-edges
 qualification-trace-queue-edges-replay: BATCH_REPLAY := budget::residency::admission::release::status_edges::queue::replay
+
+.PHONY: qualification-trace-budget-edges-probe
+qualification-trace-budget-edges-probe: qualification-trace-queue-edges-probe
+	gzip -dc docs/qualification/dec31/trace-budget-edges/budget.patch.gz | patch -s --fuzz=0 -o "$$SCHED_WORK/budget.c" "$$SCHED_WORK/queue.c"
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -shared -fPIC -I"$$SCHED_WORK" $$(pkg-config --cflags glib-2.0) \
+		"$$SCHED_WORK/budget.c" -o "$$SCHED_WORK/budget.so"
+
+.PHONY: qualification-trace-budget-edges-replay
+qualification-trace-budget-edges-replay: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec31/trace-budget-edges
+qualification-trace-budget-edges-replay: BATCH_REPLAY := budget::residency::admission::release::status_edges::queue::budget::replay

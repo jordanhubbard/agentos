@@ -3,6 +3,9 @@
 use super::*;
 use crate::cmd_test::qualification::trace_series::QUEUE_EDGES;
 
+#[path = "trace_budget_edges.rs"]
+mod budget;
+
 #[derive(Default, serde::Serialize)]
 struct Partition {
     // Request, handler, return. Each row is neither, requester, serial, both.
@@ -64,7 +67,12 @@ impl State {
     }
 }
 
-fn partition(rows: &str, stream: &str, measured: &[[Bin; 3]; 2]) -> Result<Value> {
+fn partition(
+    rows: &str,
+    stream: &str,
+    measured: &[[Bin; 3]; 2],
+    mut decisions: Option<&mut budget::Report>,
+) -> Result<Value> {
     let mut bins: [[Partition; 3]; 2] = Default::default();
     let mut state = State::default();
     let mut events = stream.lines().peekable();
@@ -82,6 +90,7 @@ fn partition(rows: &str, stream: &str, measured: &[[Bin; 3]; 2]) -> Result<Value
         b.calls += 1;
         for edge in 0..4 {
             let mut elapsed = [0; 4];
+            let mut attempt = budget::Attempt::default();
             if edge > 0 {
                 b.carried[edge - 1][state.waiting & 3] += 1;
             }
@@ -95,10 +104,37 @@ fn partition(rows: &str, stream: &str, measured: &[[Bin; 3]; 2]) -> Result<Value
                 let code = fields.next().context("event")?;
                 let role = fields.next().context("role")?.parse()?;
                 let stamp = fields.next().context("timestamp")?.parse()?;
+                if let Some(report) = decisions.as_deref_mut() {
+                    if let Some(side) = report.side(arm, bucket(r[10] - r[1]), edge) {
+                        attempt.account(side, &state, stamp)?;
+                        if matches!(code, "S" | "R" | "A" | "T") {
+                            state.advance(stamp, &mut elapsed)?;
+                            ensure!(
+                                role == (edge + 1) / 2 && state.waiting & role == 0,
+                                "wrong syscall role or queued caller"
+                            );
+                            attempt.decision(
+                                side,
+                                code,
+                                &mut fields,
+                                r[edge * 3 - 2]..=r[edge * 3 + 1],
+                            )?;
+                            ensure!(fields.next().is_none());
+                            events.next();
+                            continue;
+                        }
+                    }
+                }
                 ensure!(fields.next().is_none());
                 state.advance(stamp, &mut elapsed)?;
                 state.transition(code, role, index)?;
                 events.next();
+            }
+            if let Some(report) = decisions.as_deref_mut() {
+                if let Some(side) = report.side(arm, bucket(r[10] - r[1]), edge) {
+                    attempt.account(side, &state, r[2 + edge * 3])?;
+                    attempt.finish(side)?;
+                }
             }
             state.advance(r[2 + edge * 3], &mut elapsed)?;
             let running = if edge == 0 || edge == 3 { 1 } else { 2 };
@@ -172,7 +208,10 @@ fn overlapping_queue_intervals_keep_one_wall_clock() -> Result<()> {
 fn replay() -> Result<()> {
     captures(QUEUE_EDGES, |dir, name, rows, output| {
         let events = read_transcript(&dir.join(format!("{name}.events.gz")))?;
-        println!("QUEUE_EDGES {name} {}", partition(rows, &events, output)?);
+        println!(
+            "QUEUE_EDGES {name} {}",
+            partition(rows, &events, output, None)?
+        );
         Ok(())
     })
 }

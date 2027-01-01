@@ -1,0 +1,8 @@
+#492. Three private queue-edges boots with the same kernel and image
+followed by restored stock. Check all 12800 batch calls per boot.
+Require endpoint identity and SC, budget decision vs actual branch,
+single matched reply, guest and host ordering, unchanged authority,
+pressure, workload, deadline, and previous queue and timing checks.
+Separate endpoint queue residence before first syscall entry, during
+rejected budget retries, and after admission. Report both arms at
+<15ms, [15,25)ms, >=25ms. No cost credit or production promotion.
