@@ -103,6 +103,11 @@ fn replay() -> Result<()> {
         |file: &str| -> Result<Value> { Ok(serde_json::from_slice(&fs::read(out.join(file))?)?) };
     let observer = read("observer.json")?;
     let frames = read("frames.json")?;
+    let display = read("display.json")?;
+    display::same_raster(
+        display["frame_sha256"].as_str().context("initial raster")?,
+        frames.as_array().context("frames")?,
+    )?;
     let collector = observer["collector"].as_str().context("collector")?;
     let manager = observer["manager"].as_str().context("manager")?;
     let pins = [
