@@ -1,0 +1,31 @@
+#468. Opt-in QEMU laboratory only. Pin the existing Arm port images.
+Retain manager counter checks, SIGSTOP, 4 s helper alarm, guard refusal,
+3 s late reader, checksum and STATUS 13 counter match. On the owned
+stopped target check the control socket peer, empty queue before submit,
+exactly the 8 bytes of STATUS 14 while stopped, empty after the attempted
+read. Use nonblocking peek without consuming data or altering fd flags.
+Retain failures with queue evidence. Four parallel repeats after pilot.
+No guest or host privilege escalation, physical or reliability claim.
+
+After normal trials, separate fault scenario. Force the first Arm target's
+restart to stay stopped after the alarm. Require exact pending command
+through the independent 0/39 timeout, locked retry, no new manager bytes,
+then SIGKILL and reap the exact target. Require both managers killed, same
+disk inodes, old credential and journal denials, second full placement,
+normal late reply on replacement and six journal rows after VM cleanup.
+This is an intentional missing response. Never accept it in normal runs.
+
+Run four additional instrumented normal trials with target transmit
+logging to compare the observed queue and the 624-byte log. Retain any
+misses, no fallback to another profile. Also rerun the unmodified
+(non-fencing) USB restart with both audit selectors unset.
+
+log4 lost 39 bytes after the request left the receive queue. Collect four
+more separate Arm launches using PL011 events in place of the tx log.
+Keep prior success criteria and require 8 pushes/8 reads/39 writes before
+interpreting a successful trace. Do not attribute these to log4.
+
+Normal USB restart without observers failed 0/39 before manager
+replacement. Repeat once on the same CPUs. Run a second PL011 group
+of four with the same trace conditions to try to catch an incomplete
+transfer. Never replace a failing result.

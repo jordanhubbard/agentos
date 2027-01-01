@@ -1,0 +1,11 @@
+bdf22d5c-8f98-499d-a59f-ad91713cab80
+319 1
+name: control
+guest_connected: 0
+host_connected: 1
+outvq_full: 0
+bytes_sent: 240
+bytes_received: 1131
+bytes_discarded: 0
+is_console: no
+console_vtermno: 0

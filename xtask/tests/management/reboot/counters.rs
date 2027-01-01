@@ -81,12 +81,20 @@ fn verify(rows: &[String; 3], boot: &str, final_replies: u32) -> Result<()> {
 }
 
 pub(super) fn verify_dir(out: &Path) -> Result<()> {
+    check_dir(out, 30)
+}
+
+pub(super) fn verify_pending(out: &Path) -> Result<()> {
+    check_dir(out, 29)
+}
+
+fn check_dir(out: &Path, replies: u32) -> Result<()> {
     let events = fs::read_to_string(out.join("events.jsonl"))?;
     let event: serde_json::Value =
         serde_json::from_str(events.lines().next().context("missing manager")?)?;
     let boot = event["boot_id"].as_str().context("missing boot")?;
     let read = |i| fs::read_to_string(out.join(format!("port-{}.stats", PHASES[i])));
-    verify(&[read(0)?, read(1)?, read(2)?], boot, 30)
+    verify(&[read(0)?, read(1)?, read(2)?], boot, replies)
 }
 
 #[test]

@@ -48,7 +48,7 @@ fn tail(trace: &str, expected: &[u8]) -> Result<(usize, usize, usize)> {
     Ok((pushed - 120, read - 120, written - 39))
 }
 
-fn compare(out: &Path, trace: &str) -> Result<()> {
+pub(super) fn compare(out: &Path, trace: &str) -> Result<()> {
     let expected = expected_late(out)?;
     let sample = tail(trace, &expected)?;
     println!(

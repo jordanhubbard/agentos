@@ -8,6 +8,8 @@ use std::os::unix::process::ExitStatusExt;
 
 #[path = "reboot/counters.rs"]
 mod counters;
+#[path = "reboot/queue.rs"]
+mod queue;
 #[path = "reboot/tx.rs"]
 mod tx;
 #[path = "reboot/uart.rs"]
@@ -83,6 +85,12 @@ fn restart_boundary() -> Result<()> {
     Ok(())
 }
 
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum LateStatus {
+    Resume,
+    Fence,
+}
+
 pub(super) fn exercise(
     client: &Client,
     cmd: &mut Command,
@@ -91,6 +99,7 @@ pub(super) fn exercise(
     arm: bool,
     archive: &Path,
     initial: &[u8],
+    late: LateStatus,
 ) -> Result<()> {
     fs::create_dir(out)?;
     let mut events = File::create_new(out.join("events.jsonl"))?;
@@ -240,7 +249,7 @@ pub(super) fn exercise(
         } else {
             None
         };
-        interrupted_status(client, target, out, &mut shell, tx)?;
+        interrupted_status(client, target, out, &mut shell, tx, late)?;
     }
     writeln!(
         events,
@@ -337,6 +346,7 @@ fn interrupted_status(
     out: &Path,
     shell: &mut Shell,
     tx: Option<PathBuf>,
+    late: LateStatus,
 ) -> Result<()> {
     let pid = target.0.id() as libc::pid_t;
     ensure!(target.0.try_wait()?.is_none());
@@ -348,6 +358,10 @@ fn interrupted_status(
         ensure!(libc::WIFSTOPPED(status) && libc::WSTOPSIG(status) == libc::SIGSTOP);
     }
     counters::snapshot(client, out, 0)?;
+    let probe = queue::Probe::attach(target)?;
+    if let Some(p) = &probe {
+        p.sample("before", out, &[])?;
+    }
     let lost = client.noninteractive(
         &client.key,
         "aos-node 14 status; rc=$?; echo exit=$rc; exit $rc",
@@ -362,11 +376,16 @@ fn interrupted_status(
         "{lost:?}"
     );
     counters::snapshot(client, out, 1)?;
+    if let Some(p) = &probe {
+        p.sample("alarm", out, queue::STATUS)?;
+    }
     // The timed-out helper closed its port. Arm the independent reader
     // before the target can send a late frame into an unopened channel.
     // Do not consume bytes until the guard has refused the second helper.
     open_late(shell)?;
-    ensure!(unsafe { libc::kill(pid, libc::SIGCONT) } == 0);
+    if late == LateStatus::Resume {
+        ensure!(unsafe { libc::kill(pid, libc::SIGCONT) } == 0);
+    }
     sleep(Duration::from_millis(400));
     let retry = client.noninteractive(&client.key, "aos-node 14 status", &[])?;
     let report = json!({"timeout":lost.status.code(),"retry":retry.status.code(),
@@ -383,6 +402,19 @@ fn interrupted_status(
     );
     // Independent root inspection of the abandoned frame, never clear the lock.
     let raw = capture_late(shell, out);
+    if late == LateStatus::Fence {
+        ensure!(raw.is_err());
+        verify_read(out, 143, &[])?;
+        counters::snapshot(client, out, 2)?;
+        counters::verify_pending(out)?;
+        let p = probe.ok_or_else(|| anyhow::anyhow!("missing queue observer"))?;
+        p.sample("fenced", out, queue::STATUS)?;
+        drop(p);
+        history::kill_manager(target, out, "target")?;
+        println!("fenced stopped target {pid} with unanswered STATUS");
+        return Ok(());
+    }
+    let drained = probe.map(|p| p.sample("after", out, &[])).transpose();
     counters::snapshot(client, out, 2)?;
     if let Some(path) = tx {
         use std::io::Read;
@@ -396,6 +428,7 @@ fn interrupted_status(
         ensure!(count == 39, "incomplete STATUS transmit log");
     }
     let raw = raw?;
+    drained?;
     check_late(out, &raw)?;
     if env::var_os("AOS_PORT_AUDIT").is_some() {
         counters::verify_dir(out)?;

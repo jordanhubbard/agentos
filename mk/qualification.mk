@@ -5147,6 +5147,7 @@ test-usb-placement test-usb-placement-discard test-usb-placement-journal test-us
 test-usb-placement-replay:
 	/usr/bin/timeout -k 5 90 cargo test --locked --offline -p xtask --test management -- --exact usb_boot::admission_history --nocapture
 	/usr/bin/timeout -k 5 90 cargo test --locked --offline -p xtask --test management -- --exact restart::replay --nocapture
+	/usr/bin/timeout -k 5 90 cargo test --locked --offline -p xtask --test management -- --exact reboot::queue::replay --nocapture
 
 .PHONY: test-installer-debug
 test-installer-debug:
@@ -5166,3 +5167,9 @@ test-arm-port-audit:
 	@test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
 	AOS_PORT_AUDIT=1 /usr/bin/timeout -k 5 180 cargo test --locked --offline -p xtask --test management -- --ignored --exact reboot::port_audit --nocapture
 	@test -s "$$MGMT_RESULT/arm-runtime-restart/port-after.stats"
+
+.PHONY: test-usb-placement-fence
+test-usb-placement-fence:
+	@test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
+	AOS_QUEUE_AUDIT=1 AOS_PORT_AUDIT=1 /usr/bin/timeout -k 10 900 cargo test --locked --offline -p xtask --test management -- --ignored --exact usb_boot::fence --nocapture
+	@test -s "$$MGMT_RESULT/arm-runtime-restart/target.exit" && test -s "$$MGMT_RESULT/restart/inventory.json"
