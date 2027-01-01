@@ -3252,7 +3252,10 @@ re-enable credentials. Keep an independent host record and terminate the
 VM on loss of trust. These instruments provide no new formal assurance.
 
 The [USB installation lab](qualification/dec31/usb-ssh/) extends only
-the explicit pc-usb-lab and pi-usb-lab management roles. The trusted
+the explicit pc-usb-lab and pi-usb-lab management roles and their
+[full-size variants](qualification/dec31/usb-full/), pc-usb-full and
+pi-usb-full. The Linux manager trusts libzstd to decode a bounded frame
+and Linux memfd seals to preserve staged bytes after verification. The trusted
 launcher creates a new regular file after consuming enrollment. QEMU
 exposes that file through a synthetic USB controller to Linux root.
 A failed launch can leave an unused or partial scratch file. The operator

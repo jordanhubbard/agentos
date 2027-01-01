@@ -8,7 +8,7 @@ LIB := /usr/lib/x86_64-linux-gnu
 image:
 	umask 077
 	test -n "$$MGMT_OUT" && test -n "$$MGMT_DEPS"
-	case "$$MGMT_STAGE" in installer|arm-installer|runtime|arm-runtime|pc-runtime|pc-usb-lab|pi-usb-lab|fence-lab) ;; *) exit 1 ;; esac
+	case "$$MGMT_STAGE" in installer|arm-installer|runtime|arm-runtime|pc-runtime|pc-usb-lab|pi-usb-lab|pc-usb-full|pi-usb-full|fence-lab) ;; *) exit 1 ;; esac
 	mapfile -t keys < "$$MGMT_PUB"
 	test "$${#keys[@]}" = 1
 	grep -Eq '^ssh-ed25519 [A-Za-z0-9+/]{68}( .*)?$$' "$$MGMT_PUB"
@@ -21,13 +21,13 @@ image:
 	printf "%s\n" "$${keys[0]}" >"$$tree/root/.ssh/authorized_keys"
 	install -m 600 "$$dep/boot/vmlinuz-$(KVERSION)" "$$out/linux"
 	flags=()
-	if [[ "$$MGMT_STAGE" = pc-usb-lab || "$$MGMT_STAGE" = pi-usb-lab ]]; then
+	if [[ "$$MGMT_STAGE" = pc-usb-lab || "$$MGMT_STAGE" = pi-usb-lab || "$$MGMT_STAGE" = pc-usb-full || "$$MGMT_STAGE" = pi-usb-full ]]; then
 	  # Keep the optional driver inside the enrollment and load only on admin request.
 	  test -f "$$USB_MODULE" && test ! -L "$$USB_MODULE"
 	  install -m600 "$$USB_MODULE" "$$out/usb.ko.zst"
 	  (cd "$$out" && echo 'e7d9a142b84e15aca303510355f852c5a60ba63f16d37048439e140ae11b7393  usb.ko.zst' | sha256sum -c -)
 	  zstd -dc "$$out/usb.ko.zst" >"$$tree/etc/usb.ko"
-	  $(CC) -O2 -Wall -Wextra -Werror ../media-writer/writer.c -o "$$tree/bin/agentos-write" -lcrypto
+	  $(CC) -O2 -Wall -Wextra -Werror ../media-writer/writer.c -o "$$tree/bin/agentos-write" -lcrypto -lzstd
 	  install $(LIB)/{libcrypto.so.3,libzstd.so.1} "$$tree/lib/x86_64-linux-gnu/"
 	fi
 	if [[ "$$MGMT_STAGE" = pc-runtime ]]; then

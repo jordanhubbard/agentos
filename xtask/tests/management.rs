@@ -1769,7 +1769,12 @@ fn enrollment_validation_and_failed_exec_race() -> Result<()> {
     // No inherited scratch authority in an ordinary management launch.
     let disk = root.join("scratch.raw");
     ensure!(!disk.exists());
-    for (stage, size) in [("pc-usb-lab\n", 66u64 << 20), ("pi-usb-lab\n", 96u64 << 20)] {
+    for (stage, size) in [
+        ("pc-usb-lab\n", 66u64 << 20),
+        ("pi-usb-lab\n", 96u64 << 20),
+        ("pc-usb-full\n", 8_000_000_000),
+        ("pi-usb-full\n", 16_000_000_000),
+    ] {
         write("rootfs/etc/stage", stage.as_bytes())?;
         for alias in [false, true] {
             if alias {

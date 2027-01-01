@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: BSD-2-Clause
 use super::*;
 
-fn request(client: &Client, cmd: &str, reply: Option<&str>) -> Result<Output> {
+fn request(client: &Client, cmd: &str, reply: Option<&str>, full: bool) -> Result<Output> {
     let mut ssh = Command::new("/usr/bin/timeout");
-    ssh.args(["-k", "2", "45", "ssh"]);
+    ssh.args(["-k", "2", if full { "900" } else { "45" }, "ssh"]);
     client.pinned(
         &mut ssh,
         &client.key,
@@ -38,7 +38,33 @@ fn request(client: &Client, cmd: &str, reply: Option<&str>) -> Result<Output> {
     Ok(result)
 }
 
-fn qualify(out: &Path) -> Result<()> {
+fn compare_disk(source: &Path, target: &Path, full: bool, size: u64) -> Result<()> {
+    use std::io::Read;
+    if !full {
+        ok(Command::new("cmp").arg(source).arg(target).output()?)?;
+        return Ok(());
+    }
+    let mut src = zstd::stream::read::Decoder::new(File::open(source)?)?;
+    src.window_log_max(23)?;
+    let mut dst = File::open(target)?;
+    let mut a = vec![0; 1 << 20];
+    let mut b = vec![0; 1 << 20];
+    let mut left = size;
+    while left != 0 {
+        let n = left.min(a.len() as u64) as usize;
+        src.read_exact(&mut a[..n])?;
+        dst.read_exact(&mut b[..n])?;
+        ensure!(
+            a[..n] == b[..n],
+            "USB mismatch at block offset {}",
+            size - left
+        );
+        left -= n as u64;
+    }
+    ensure!(src.read(&mut a)? == 0 && dst.read(&mut b)? == 0);
+    Ok(())
+}
+fn qualify(out: &Path, full: bool) -> Result<()> {
     let repo = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
     let dir = tempfile::Builder::new()
         .permissions(std::os::unix::fs::PermissionsExt::from_mode(0o700))
@@ -51,10 +77,19 @@ fn qualify(out: &Path) -> Result<()> {
     let record: serde_json::Value = serde_json::from_slice(&fs::read(&receipt)?)?;
     ensure!(record["passed"] == true && record["suite"] == "provision");
     let mut rows = Vec::new();
-    for (board, role, size) in [
-        ("pc99", "pc-usb-lab", 66u64 << 20),
-        ("pi5b", "pi-usb-lab", 96u64 << 20),
-    ] {
+    let roles = if full {
+        [
+            ("pc99", "pc-usb-full", 8_000_000_000u64),
+            ("pi5b", "pi-usb-full", 16_000_000_000),
+        ]
+    } else {
+        [
+            ("pc99", "pc-usb-lab", 66u64 << 20),
+            ("pi5b", "pi-usb-lab", 96u64 << 20),
+        ]
+    };
+    let option = if full { "--zstd " } else { "" };
+    for (board, role, size) in roles {
         let disk = &record["evidence"][board];
         let digest = disk["sha256"].as_str().unwrap_or("");
         ensure!(
@@ -62,10 +97,21 @@ fn qualify(out: &Path) -> Result<()> {
                 && digest.len() == 64
                 && digest.bytes().all(|b| b.is_ascii_hexdigit())
         );
-        let source = root.join(format!("{board}.raw"));
-        copy_input(&bundle.join(format!("agentos-{board}.raw")), &source, size)?;
-        ensure!(source.metadata()?.len() == size);
-        check(&source, digest)?;
+        let suffix = if full { ".raw.zst" } else { ".raw" };
+        let source = root.join(format!("{board}{suffix}"));
+        copy_input(
+            &bundle.join(format!("agentos-{board}{suffix}")),
+            &source,
+            if full { 16 << 20 } else { size },
+        )?;
+        let sent = source.metadata()?.len();
+        if full {
+            ensure!(disk["archive_bytes"] == sent);
+            check(&source, disk["archive_sha256"].as_str().unwrap_or(""))?;
+        } else {
+            ensure!(sent == size);
+            check(&source, digest)?;
+        }
         ok(Command::new("ssh-keygen")
             .current_dir(root)
             .args([
@@ -100,24 +146,47 @@ fn qualify(out: &Path) -> Result<()> {
         ok(client.ssh(&client.key, "head -c 1024 /run/boot.raw >/run/partial.raw")?)?;
         let bad = request(
             &client,
-            &format!("/bin/agentos-write /run/partial.raw {digest} /dev/sda"),
+            &format!("/bin/agentos-write {option}/run/partial.raw {digest} /dev/sda"),
             None,
+            full,
         )?;
         ensure!(
             bad.status.code() == Some(1)
                 && bad.stdout.is_empty()
-                && String::from_utf8_lossy(&bad.stderr).contains("Stopped: invalid raw image"),
+                && String::from_utf8_lossy(&bad.stderr).contains(if full {
+                    "Stopped: invalid archive stream"
+                } else {
+                    "Stopped: invalid raw image"
+                }),
             "{bad:?}"
         );
         fs::write(out.join(format!("{board}.partial")), bad.stderr)?;
-        let cmd = format!("/bin/agentos-write /run/boot.raw {digest} /dev/sda");
+        if full {
+            // A trusted hash of the compressed transfer is not a raw disk pin.
+            let wrong = disk["archive_sha256"].as_str().unwrap();
+            ensure!(wrong != digest);
+            let bad = request(
+                &client,
+                &format!("/bin/agentos-write --zstd /run/boot.raw {wrong} /dev/sda"),
+                None,
+                full,
+            )?;
+            ensure!(
+                bad.status.code() == Some(1)
+                    && bad.stdout.is_empty()
+                    && String::from_utf8_lossy(&bad.stderr).contains("Stopped: SHA-256 mismatch"),
+                "{bad:?}"
+            );
+            fs::write(out.join(format!("{board}.bad-digest")), bad.stderr)?;
+        }
+        let cmd = format!("/bin/agentos-write {option}/run/boot.raw {digest} /dev/sda");
         for (label, answer) in [
             ("no-pty", None),
             ("wrong", Some("WRITE OTHER")),
             ("write", Some("WRITE AOS-MANAGED")),
             ("repeat", Some("WRITE AOS-MANAGED")),
         ] {
-            let o = request(&client, &cmd, answer)?;
+            let o = request(&client, &cmd, answer, full)?;
             let mut text = o.stdout.clone();
             text.extend(&o.stderr);
             fs::write(out.join(format!("{board}.{label}")), &text)?;
@@ -159,14 +228,14 @@ fn qualify(out: &Path) -> Result<()> {
         admin.0.kill()?;
         admin.0.wait()?;
         check(&scratch, digest)?;
-        ok(Command::new("cmp").arg(&source).arg(&scratch).output()?)?;
+        compare_disk(&source, &scratch, full, size)?;
         let target = out.join(format!("agentos-{board}.raw.zst"));
         ok(Command::new("zstd")
             .args(["-q", "-3", "--single-thread", "--check", "-o"])
             .arg(&target)
             .arg(&scratch)
             .output()?)?;
-        rows.push(json!({"role":role,"boot_id":boot,"board":board,"bytes":size,"sha256":digest,"cancel_unchanged":true,"partial_refused":true,"repeat_refused":true,"pty_required":true,"returned_match":true}));
+        rows.push(json!({"role":role,"boot_id":boot,"board":board,"bytes":size,"upload_bytes":sent,"sha256":digest,"cancel_unchanged":true,"partial_refused":true,"repeat_refused":true,"pty_required":true,"returned_match":true}));
     }
     // Rehearse the returned bytes against the same private receipt. The
     // generic command also accepts kit/inventory selectors, which must not
@@ -204,8 +273,9 @@ fn qualify(out: &Path) -> Result<()> {
     // This boots under an overlay. Use a separate operator key and require
     // the installer credential to fail against the runtime SSH service.
     let installed = root.join("installed.raw");
-    fs::rename(root.join("pc-usb-lab/scratch.raw"), &installed)?;
-    run_stage(repo, out, root, "runtime", "pc-usb-lab", Media::Standard)?;
+    let pc_role = roles[0].1;
+    fs::rename(root.join(pc_role).join("scratch.raw"), &installed)?;
+    run_stage(repo, out, root, "runtime", pc_role, Media::Standard)?;
     check(
         &installed,
         record["evidence"]["pc99"]["sha256"].as_str().unwrap(),
@@ -224,5 +294,11 @@ fn qualify(out: &Path) -> Result<()> {
 #[test]
 #[ignore = "installer and runtime management VMs with synthetic USB targets"]
 fn usb_install() -> Result<()> {
-    report("MGMT_RESULT", qualify)
+    report("MGMT_RESULT", |out| qualify(out, false))
+}
+
+#[test]
+#[ignore = "8 GB and 16 GB virtual USB drives"]
+fn usb_full() -> Result<()> {
+    report("MGMT_RESULT", |out| qualify(out, true))
 }

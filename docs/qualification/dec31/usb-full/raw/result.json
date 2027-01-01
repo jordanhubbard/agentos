@@ -1,0 +1,91 @@
+{
+  "cold": {
+    "cleanup": {
+      "children_remaining": 0,
+      "owner_lost": false,
+      "reaped": [],
+      "scratch_removed": true,
+      "worker_status": "exit status: 0"
+    },
+    "elapsed_ms": 18213,
+    "error": null,
+    "evidence": {
+      "amd_usb_marker": true,
+      "cluster_installer": false,
+      "desktop_full_hd": true,
+      "pc99": {
+        "bytes": 69206016,
+        "disk_id": "FD5D3465-6B3B-44CE-879F-4F87D834F8E0",
+        "fat_sha256": "f4c25dda445182522d56bb428b625b9ba01d49c35166ec8012bddaed0e20f0f9",
+        "sha256": "5b4216de48b78e0168abda9d5a2d224759e46b79da64677d9ea37c0fec214d79",
+        "verified_disk": "pc99"
+      },
+      "pc99_serial": false,
+      "pc99_service_ipc": true,
+      "physical_boot_tested": false,
+      "physical_write": false,
+      "pi5b": {
+        "bytes": 100663296,
+        "disk_id": "0x414f5335",
+        "fat_sha256": "0e8273fa7220bd9df040dbd71be41eb56601ad424132cbf09d1ce69941e016a9",
+        "sha256": "e7c5f29e0f5cdb007ba4787d0611a824ba2072563aa3b08b0968811989d0b58f",
+        "verified_disk": "pi5b"
+      },
+      "pi_payload_executed": false,
+      "pi_payload_sha256": "1cfe15c839bd0d8676557b88561f7eff410e7e6ad4b99bdf58c8205e07b4f0d5",
+      "slot_and_write_denial": true,
+      "survivor": true
+    },
+    "passed": true,
+    "schema": 1,
+    "suite": "rehearse"
+  },
+  "passed": true,
+  "pc_runtime": {
+    "capture": {
+      "discarded_bytes": 0,
+      "rotations": 0,
+      "target_start": 0
+    },
+    "elapsed_ms": 19227,
+    "identity": "^@ok\r\nruntime\r\nuid=0(root) gid=0(root) groups=0(root)\r\n6467b03b-604b-449f-ae3b-6aee3e328bc8\r\nConnection to 127.0.0.1 closed.\r\r\n",
+    "marker": "[rt] parking on fault_ep",
+    "port": 35881,
+    "replay_denied": true,
+    "reverse_forward_denied": true,
+    "revoked": true,
+    "role": "runtime",
+    "snapshot_bytes": 10253,
+    "wrong_host_denied": true,
+    "wrong_key_denied": true
+  },
+  "physical": false,
+  "runs": [
+    {
+      "board": "pc99",
+      "boot_id": "e34823df-42d7-4203-8ada-e2d142d572a3",
+      "bytes": 69206016,
+      "cancel_unchanged": true,
+      "partial_refused": true,
+      "pty_required": true,
+      "repeat_refused": true,
+      "returned_match": true,
+      "role": "pc-usb-lab",
+      "sha256": "5b4216de48b78e0168abda9d5a2d224759e46b79da64677d9ea37c0fec214d79",
+      "upload_bytes": 69206016
+    },
+    {
+      "board": "pi5b",
+      "boot_id": "f36d6249-82e6-4843-9979-94f594f1d67d",
+      "bytes": 100663296,
+      "cancel_unchanged": true,
+      "partial_refused": true,
+      "pty_required": true,
+      "repeat_refused": true,
+      "returned_match": true,
+      "role": "pi-usb-lab",
+      "sha256": "e7c5f29e0f5cdb007ba4787d0611a824ba2072563aa3b08b0968811989d0b58f",
+      "upload_bytes": 100663296
+    }
+  ]
+}

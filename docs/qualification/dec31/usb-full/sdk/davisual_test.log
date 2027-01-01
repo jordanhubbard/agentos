@@ -1,0 +1,10 @@
+run capability_tests
+run drawing_tests
+run motion_tests
+run input_tests
+run audio_tests
+run scene_tests
+run ansi_tests
+run overlay_and_inline_tests
+run sample_host_tests
+davisual_test: all passed
