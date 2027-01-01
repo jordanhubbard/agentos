@@ -1,0 +1,11 @@
+#468. Instrument only QEMU Arm control transmit via the socket chardev
+logfile. No PL011 traces. Two fresh USB pair trials. Compare the 16
+39-byte replies on reboot with the observed commands, stale probe,
+terminal STATUS 13 counters, retry guard and independent SSH read. If
+a failure recurs, retain and identify exactly how many bytes reached
+the transmit log. Do not resend, change gates, extend deadlines or
+infer receiver delivery from writes. Repeat normal USB pair afterward.
+tx2 failed the Arm progress gate before the injection. Keep tx2 and
+run one further concurrent pair with distinct affinity (8,10,12,14
+and 16-19) to exercise the same unchanged criteria. No replacements.
+After plain failed at progress before STATUS 14, repeat once on the fast affinity without chardev logging. Keep both.

@@ -502,8 +502,19 @@ fn run_with_tcg(
             "none",
             "-serial",
             "unix:arm-runtime/channel",
-            "-serial",
-            "unix:arm-runtime/control",
+        ]);
+        if env::var_os("AOS_LATE_TX").is_some() {
+            ensure!(env::var_os("AOS_LATE_UART").is_none() && tcg == Tcg::Default);
+            cmd.args([
+                "-chardev",
+                "socket,id=ctrl,path=arm-runtime/control,logfile=control.tx",
+                "-serial",
+                "chardev:ctrl",
+            ]);
+        } else {
+            cmd.args(["-serial", "unix:arm-runtime/control"]);
+        }
+        cmd.args([
             "-bios",
             "port-boot.bin",
             "-drive",

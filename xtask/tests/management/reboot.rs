@@ -6,6 +6,8 @@ use std::os::fd::OwnedFd;
 use std::os::unix::net::UnixStream;
 use std::os::unix::process::ExitStatusExt;
 
+#[path = "reboot/tx.rs"]
+mod tx;
 #[path = "reboot/uart.rs"]
 mod uart;
 
@@ -227,7 +229,16 @@ pub(super) fn exercise(
     ensure!(management_boot(client)? == boot && target.0.try_wait()?.is_none());
     shell.check("verified", &boot, role)?;
     if arm {
-        interrupted_status(client, target, out, &mut shell)?;
+        let tx = if env::var_os("AOS_LATE_TX").is_some() {
+            Some(
+                cmd.get_current_dir()
+                    .ok_or_else(|| anyhow::anyhow!("missing target directory"))?
+                    .join("control.tx"),
+            )
+        } else {
+            None
+        };
+        interrupted_status(client, target, out, &mut shell, tx)?;
     }
     writeln!(
         events,
@@ -323,6 +334,7 @@ fn interrupted_status(
     target: &mut Vm,
     out: &Path,
     shell: &mut Shell,
+    tx: Option<PathBuf>,
 ) -> Result<()> {
     let pid = target.0.id() as libc::pid_t;
     ensure!(target.0.try_wait()?.is_none());
@@ -366,7 +378,19 @@ fn interrupted_status(
         "{report}"
     );
     // Independent root inspection of the abandoned frame, never clear the lock.
-    let raw = capture_late(shell, out)?;
+    let raw = capture_late(shell, out);
+    if let Some(path) = tx {
+        use std::io::Read;
+        // First boot reused this command. QEMU must truncate its old log.
+        // Keep one extra byte to make a stale or overlong stream fail.
+        let mut sent = Vec::new();
+        File::open(path)?.take(16 * 39 + 1).read_to_end(&mut sent)?;
+        fs::write(out.join("control.tx"), &sent)?;
+        let count = tx::compare(out, &sent)?;
+        println!("STATUS 14 chardev log {count}/39 bytes after 15 matched replies");
+        ensure!(count == 39, "incomplete STATUS transmit log");
+    }
+    let raw = raw?;
     check_late(out, &raw)?;
     fs::write(out.join("late.bin"), raw)?;
     println!("late STATUS 14 matched terminal counters after guarded refusal");
