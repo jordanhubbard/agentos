@@ -253,16 +253,14 @@ fn screen_captures<const N: usize>(
     let mut passes = [0; N];
     // Hold the plain framegroup control fixed for additional cross-boot
     // comparisons only. Qualification always uses the paired arm in each boot.
-    let frame_period =
-        drivers
-            .iter()
-            .map(|(name, _)| *name)
-            .eq(["framegroup", "deepgroup", "serial20"]);
+    let names = drivers.iter().map(|(name, _)| *name);
+    let frame_control = names.clone().eq(["framegroup", "deepgroup", "serial20"])
+        || names.eq(["framegroup", "fold"]);
     let compare_serial37 = drivers.iter().any(|(name, _)| *name == "serial37");
     let inline_trial = drivers.iter().any(|(name, _)| *name == "inline");
     let compare_plain = drivers
         .iter()
-        .any(|(name, _)| matches!(*name, "unblock" | "ratio" | "serial10"));
+        .any(|(name, _)| matches!(*name, "unblock" | "ratio" | "serial10" | "fold"));
     // Limit execution-order attribution to pinned images with this pairing loop.
     let alternating = drivers.iter().any(|(name, _)| {
         matches!(
@@ -275,6 +273,7 @@ fn screen_captures<const N: usize>(
                 | "joined"
                 | "prefix"
                 | "inline"
+                | "fold"
                 | "deepgroup"
                 | "serial20"
                 | "unblock"
@@ -429,7 +428,7 @@ fn screen_captures<const N: usize>(
             }
             images.push(Some(identity));
             println!("PILOT {id} {row}");
-            if driver == "stock" || (frame_period && driver == "framegroup") {
+            if driver == "stock" || (frame_control && driver == "framegroup") {
                 controls.push((id, key));
             } else {
                 candidates.push((id, key));
@@ -476,7 +475,7 @@ fn screen_captures<const N: usize>(
     for (id, key) in candidates {
         for (control, baseline) in &controls {
             let comparison = stock_comparison(baseline, &key);
-            let tag = if frame_period {
+            let tag = if frame_control {
                 "FRAME_COMPARISON"
             } else {
                 "STOCK_COMPARISON"

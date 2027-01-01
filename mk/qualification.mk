@@ -1518,6 +1518,7 @@ qualification-trace-ready-drain-replay \
 qualification-trace-ready-spans-replay \
 qualification-trace-ready-irq-replay qualification-trace-ready-irq-screen \
 qualification-trace-irq-eight-replay qualification-trace-irq-eight-screen \
+qualification-trace-fold-replay qualification-trace-fold-screen \
 qualification-trace-carry-replay qualification-trace-carry-screen \
 qualification-trace-yield-words-replay qualification-trace-turn-tag-replay qualification-trace-frozen-child-replay qualification-trace-irq-turn-replay qualification-child-timeout-replay qualification-trace-turn-replay qualification-trace-words-replay qualification-trace-context-reuse-replay qualification-trace-child-budget-replay qualification-trace-yield-space-replay qualification-trace-idle-call-replay \
 qualification-trace-tagfast-replay qualification-trace-request40-replay qualification-trace-call-spans-replay qualification-trace-twin-replay qualification-trace-chunk-replay qualification-trace-yield-call-replay qualification-trace-short-span-replay qualification-trace-unswitch-replay qualification-trace-wake-bounds-replay qualification-trace-status-words-replay qualification-trace-batch-budget-replay qualification-trace-batch-end-replay qualification-trace-donor-replay qualification-trace-pressure-entry-replay qualification-trace-residency-replay qualification-trace-admission-replay qualification-trace-service-period-replay qualification-trace-release-replay qualification-trace-reset-replay qualification-trace-tune-replay qualification-trace-blocks-replay qualification-trace-pack-replay qualification-trace-edges-replay qualification-trace-joint-replay qualification-trace-scan-replay qualification-trace-tags-replay qualification-trace-blend-replay qualification-trace-duo-replay qualification-trace-mid-replay qualification-trace-quick-replay qualification-trace-encoded-replay qualification-trace-window-replay qualification-trace-compact-replay qualification-trace-mr-call-replay qualification-trace-short-call-replay qualification-trace-call-replay qualification-trace-outline-replay qualification-trace-split-replay qualification-trace-short-direct-replay qualification-trace-sporadic-irq-replay qualification-trace-exact-replay qualification-trace-merged-replay qualification-trace-dense-replay qualification-trace-idle-replay qualification-trace-fixed-replay:
@@ -5157,3 +5158,50 @@ qualification-trace-frame-period-replay qualification-trace-frame-period-screen:
 qualification-trace-frame-flip-replay: export SCHED_WORK ?= $(CURDIR)/docs/qualification/jan01/trace-frame-flip
 qualification-trace-frame-flip-replay: BATCH_REPLAY := budget::residency::admission::release::frame_group::flip::rotation
 qualification-trace-frame-flip-replay: test-trace-frame-group
+
+.PHONY: qualification-trace-fold-live
+qualification-trace-fold-live: test-trace-fold
+	@set -eu; umask 077; test -n "$(TRACE_FRAME_LAB)" && test -n "$(SCHED_WORK)" || exit 2; \
+	src="$(CURDIR)/docs/qualification/jan01/trace-fold"; out=$$(realpath -m "$(SCHED_WORK)"); \
+	cd "$(TRACE_FRAME_LAB)"; exec 9<.; flock -n 9; \
+	test "$$(pwd -P)" = "$$(git rev-parse --show-toplevel)"; \
+	test "$$(git rev-parse HEAD)" = "$$(cat "$$src/base")"; \
+	mkdir "$$out"; mkdir "$$out/paired"; applied=; \
+	restore() { if test -n "$$applied"; then git apply -R "$$applied" || exit 2; applied=; fi; }; \
+	trap restore EXIT; trap 'exit 130' INT TERM HUP; \
+	unset SCHED_WORK MAKEFLAGS MAKELEVEL MFLAGS MAKEOVERRIDES; \
+	for n in fold-1 framegroup-1 framegroup-2 fold-2 fold-3 framegroup-3 rx fault dirty restored; do \
+		test -z "$$(git status --porcelain)"; target=test-trace-paired; expected=0; archive="$$src/trial.patch.gz"; \
+		case "$$n" in framegroup-*) archive="$$src/../../dec31/trace-frame-group/trial.patch.gz";; \
+		rx) target=test-serial-rx-pressure;; fault|dirty) archive="$$src/$$n.patch.gz"; expected=2;; restored) archive=;; esac; \
+		if test -n "$$archive"; then \
+			gzip -dc "$$archive" >"$$out/variant.patch"; \
+			git apply "$$out/variant.patch"; applied="$$out/variant.patch"; git apply -R --check "$$applied"; \
+		fi; \
+		echo "$$n $$(date -u +%FT%TZ)" | tee -a "$$out/order"; f="$$out/paired/$$n"; rc=0; \
+		/usr/bin/timeout -k 10 580 make -j4 "$$target" QEMU_TEST_TIMEOUT=300 >"$$f.log" 2>&1 || rc=$$?; \
+		restore; echo "$$rc" >"$$f.rc"; gzip -n "$$f.log"; \
+		test -z "$$(git status --porcelain)"; test "$$rc" = "$$expected"; \
+		sha256sum _build/qemu_virt_aarch64/agentos.img >"$$f.sha256"; \
+		sha256sum _build/qemu_virt_aarch64/child_spawn_parent.elf _build/qemu_virt_aarch64/log_drain.elf _build/qemu_virt_aarch64/serial_pd.elf >"$$f.elf"; \
+		if test "$$n" = fold-1; then llvm-objdump -d _build/qemu_virt_aarch64/child_spawn_parent.elf >"$$out/requester.asm"; fi; \
+	done
+
+.PHONY: test-trace-fold
+test-trace-fold: test-trace-frame-group
+	@set -eu; dir=docs/qualification/jan01/trace-fold; tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; \
+	for n in trial fault dirty; do \
+		gzip -dc "$$dir/$$n.patch.gz" >"$$tmp/patch"; \
+		sed -n '/^+    const seL4_MessageInfo_t ok =/,/^+        mr\[4\]/s/^+//p' "$$tmp/patch" >"$$tmp/$$n"; \
+		cmp "$$tmp/trial" "$$tmp/$$n"; \
+	done; cp "$$tmp/trial" "$$tmp/fold.inc"; \
+	sed -n '/^struct seL4_MessageInfo {/,/^}$$/p' "$(SEL4_SDK)/board/qemu_virt_aarch64/release/include/sel4/shared_types_gen.h" >"$$tmp/info.inc"; \
+	$(CC) -O2 -Wall -Werror -std=c11 \
+		-iquote kernel/agentos-root-task/include -iquote "$$tmp" "$$dir/check.c" -o "$$tmp/check"; \
+	timeout 10 "$$tmp/check"
+
+.PHONY: qualification-trace-fold-replay qualification-trace-fold-screen
+qualification-trace-fold-screen: export TRACE_FOLD_SCREEN := 1
+qualification-trace-fold-replay qualification-trace-fold-screen: export SCHED_WORK ?= $(CURDIR)/docs/qualification/jan01/trace-fold
+qualification-trace-fold-replay qualification-trace-fold-screen: BATCH_REPLAY := budget::residency::admission::release::frame_group::fold::rotation
+qualification-trace-fold-replay qualification-trace-fold-screen: test-trace-fold

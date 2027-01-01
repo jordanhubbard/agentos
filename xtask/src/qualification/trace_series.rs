@@ -1050,6 +1050,10 @@ const FRAME_GROUP: &str = "5dbb062d395a6df8842046f4b7dddab5ff905dd9c5a0b8b7f09a6
 const FRAME_GROUP_RX: &str = "319d71422b9d53170b83ece188d9821a10e13a69d49dd2ab4b7186876831ede4";
 const FRAME_GROUP_FAULT: &str = "b969536ca788fa18489ecf21d147cc370e42ff0f671e9c3b76c711f844812e11";
 const FRAME_GROUP_DIRTY: &str = "f7a2d172e5d5d6aa95ad19bc241cbcb3cb2e4a67d1ea66a27c2a4b4259a28204";
+const FOLD: &str = "2ba56003b6d5ed123ae5699eef2aef7183def43a282d155a4800afce81182134";
+const FOLD_RX: &str = "b4cec46af721fc2322360512df508bbbcc0896d3d9561d3c992f121f0bf3bab0";
+const FOLD_FAULT: &str = "de76ddc41aa01aa62c6f55b26ecebe0ffad6236fb763aab836e8fcf0e28e0c24";
+const FOLD_DIRTY: &str = "f7c288638de162ede8ec8ae19faaa39a5fcdc220a4bbeaff4925fe3f9833047e";
 const JOINED_IMAGE: &str = "df5f1ddd0b80cbeac84fe17e11b51c7f7294cdb09580cd27728849432dd8b762";
 const JOINED_RX: &str = "721f5d1fae412d700bb3f28e1cd2e7d9722700f3eea985c74b567d00e76a4997";
 const PREFIX_IMAGE: &str = "cafdd6f1c4d4329a06020e5cc392833686c5dc00f8f1dc1ff14fe9baf9a912ab";
@@ -1066,6 +1070,10 @@ const PAIR_RX: &str = "268aecca22200bd4890e2a5155387b34c031276a80d408fe50441f38e
 const PAIR_FAULT: &str = "1395992d62f63427d7d5166db738b6722041b802e4d441c248d6f02a9f077242";
 const PAIR_DIRTY: &str = "14617f18e9f2ea7d7219e5355a721dd36cbf7ee0e43e7a8327dfef7f08bfcb76";
 const PRIVATE_CODE_IMAGES: &[&str] = &[
+    FOLD,
+    FOLD_RX,
+    FOLD_FAULT,
+    FOLD_DIRTY,
     FRAME_CONTROL,
     FRAME_GROUP,
     FRAME_GROUP_RX,
@@ -1665,6 +1673,7 @@ mod tests {
         let tmp = private_dir().tempdir()?;
         let mut identities = BTreeSet::new();
         for (dir, roles) in [
+            ("jan01/trace-fold", &["fold-1", "rx", "fault", "dirty"][..]),
             ("dec30/trace-repeat-status", &["trial-1", "rx", "fault"][..]),
             ("dec31/trace-status-chain", &["trial-1", "rx", "fault"]),
             (
