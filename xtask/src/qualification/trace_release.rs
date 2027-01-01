@@ -255,14 +255,18 @@ fn screen_captures<const N: usize>(
     // comparisons only. Qualification always uses the paired arm in each boot.
     let names = drivers.iter().map(|(name, _)| *name);
     let five_control = names.clone().eq(["five", "trio"]);
+    let trio_control = names.clone().eq(["trio", "fifo16"]);
     let frame_control = names.clone().eq(["framegroup", "deepgroup", "serial20"])
         || names.clone().eq(["framegroup", "five"])
         || names.eq(["framegroup", "fold"]);
     let compare_serial37 = drivers.iter().any(|(name, _)| *name == "serial37");
     let inline_trial = drivers.iter().any(|(name, _)| *name == "inline");
-    let compare_plain = drivers
-        .iter()
-        .any(|(name, _)| matches!(*name, "unblock" | "ratio" | "serial10" | "five" | "fold"));
+    let compare_plain = drivers.iter().any(|(name, _)| {
+        matches!(
+            *name,
+            "unblock" | "ratio" | "serial10" | "five" | "fold" | "fifo16"
+        )
+    });
     // Limit execution-order attribution to pinned images with this pairing loop.
     let alternating = drivers.iter().any(|(name, _)| {
         matches!(
@@ -279,6 +283,7 @@ fn screen_captures<const N: usize>(
                 | "deepgroup"
                 | "serial20"
                 | "five"
+                | "fifo16"
                 | "unblock"
                 | "ratio"
                 | "serial10"
@@ -434,6 +439,7 @@ fn screen_captures<const N: usize>(
             if driver == "stock"
                 || (frame_control && driver == "framegroup")
                 || (five_control && driver == "five")
+                || (trio_control && driver == "trio")
             {
                 controls.push((id, key));
             } else {
@@ -481,7 +487,9 @@ fn screen_captures<const N: usize>(
     for (id, key) in candidates {
         for (control, baseline) in &controls {
             let comparison = stock_comparison(baseline, &key);
-            let tag = if five_control {
+            let tag = if trio_control {
+                "TRIO_COMPARISON"
+            } else if five_control {
                 "FIVE_COMPARISON"
             } else if frame_control {
                 "FRAME_COMPARISON"
@@ -2747,6 +2755,7 @@ fn check_pilot_schedule(serial: &str, profile: &str) -> Result<()> {
             | "serial20"
             | "five"
             | "trio"
+            | "fifo16"
             | "unblock"
             | "ratio"
             | "serial10"
@@ -2836,7 +2845,7 @@ fn normalize_pilot(serial: &str, profile: &str) -> Result<String> {
             TRACE_BOUND.replace("2000/50000", "4000/100000 800/20000 2000/50000"),
             TRACE_REFILLS.replace("flags 0/0/0", "flags 0/1/0"),
         ),
-        "trio" => (
+        "trio" | "fifo16" => (
             TRACE_BOUND.replace("2000/50000", "200/5000 200/5000 200/5000"),
             TRACE_REFILLS.to_owned(),
         ),

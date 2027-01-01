@@ -1485,6 +1485,7 @@ qualification-trace-inline-replay qualification-trace-inline-screen \
 qualification-trace-four-replay qualification-trace-four-screen \
 qualification-trace-frame-flip-replay \
 qualification-trace-frame-five-replay qualification-trace-frame-five-screen \
+qualification-trace-fifo16-replay qualification-trace-fifo16-screen \
 qualification-trace-trio-replay qualification-trace-trio-screen \
 qualification-trace-frame-period-replay qualification-trace-frame-period-screen \
 qualification-trace-frame-phases-replay \
@@ -5508,8 +5509,8 @@ qualification-trace-frame-phases-replay: export SCHED_WORK ?= $(CURDIR)/docs/qua
 qualification-trace-frame-phases-replay: BATCH_REPLAY := budget::residency::admission::release::frame_group::phases::rotation
 qualification-trace-frame-phases-replay: test-trace-frame-group
 
-.PHONY: qualification-trace-frame-period-live qualification-trace-frame-flip-live qualification-trace-frame-five-live qualification-trace-trio-live
-qualification-trace-trio-live qualification-trace-frame-five-live qualification-trace-frame-flip-live qualification-trace-frame-period-live: test-trace-frame-group
+.PHONY: qualification-trace-frame-period-live qualification-trace-frame-flip-live qualification-trace-frame-five-live qualification-trace-trio-live qualification-trace-fifo16-live
+qualification-trace-fifo16-live qualification-trace-trio-live qualification-trace-frame-five-live qualification-trace-frame-flip-live qualification-trace-frame-period-live: test-trace-frame-group
 	@set -eu; umask 077; test -n "$(TRACE_FRAME_LAB)" && test -n "$(SCHED_WORK)" || exit 2; \
 	src="$(CURDIR)/docs/qualification/dec31"; out=$$(realpath -m "$(SCHED_WORK)"); \
 	cd "$(TRACE_FRAME_LAB)"; exec 9<.; flock -n 9; \
@@ -5523,17 +5524,20 @@ qualification-trace-trio-live qualification-trace-frame-five-live qualification-
 	if test "$@" = qualification-trace-frame-flip-live; then runs="normal-1 flip-1 flip-2 normal-2 normal-3 flip-3 restored"; fi; \
 	if test "$@" = qualification-trace-frame-five-live; then runs="five-1 framegroup-1 framegroup-2 five-2 five-3 framegroup-3 rx restored"; fi; \
 	if test "$@" = qualification-trace-trio-live; then runs="trio-1 five-1 five-2 trio-2 trio-3 five-3 rx restored"; fi; \
+	if test "$@" = qualification-trace-fifo16-live; then runs="fifo16-1 trio-1 trio-2 fifo16-2 fifo16-3 trio-3 rx restored"; fi; \
 	for n in $$runs; do \
 		test -z "$$(git status --porcelain)"; target=test-trace-paired; \
-		case "$$n" in trio-*) v=trio;; five-*) v=five;; flip-*) v=flip;; normal-*) v=serial20;; framegroup-*) v=frame-group;; deepgroup-*) v=deep-group;; serial20-*) v=serial20;; rx) v=serial20; target=test-serial-rx-pressure;; restored) v=;; esac; \
+		case "$$n" in fifo16-*) v=fifo16;; trio-*) v=trio;; five-*) v=five;; flip-*) v=flip;; normal-*) v=serial20;; framegroup-*) v=frame-group;; deepgroup-*) v=deep-group;; serial20-*) v=serial20;; rx) v=serial20; target=test-serial-rx-pressure;; restored) v=;; esac; \
 		if test "$@" = qualification-trace-frame-five-live && test "$$n" = rx; then v=five; fi; \
 		if test "$@" = qualification-trace-trio-live && test "$$n" = rx; then v=trio; fi; \
+		if test "$@" = qualification-trace-fifo16-live && test "$$n" = rx; then v=fifo16; fi; \
 		if test -n "$$v"; then \
 			archive="$$src/trace-$$v/trial.patch.gz"; if test "$$v" = flip; then archive="$$src/../jan01/trace-frame-flip/flip.patch.gz"; fi; \
 			if test "$$v" = five; then archive="$$src/../jan01/trace-frame-five/trial.patch.gz"; fi; \
 			if test "$$v" = trio; then archive="$$src/../jan01/trace-trio/trial.patch.gz"; fi; \
+			if test "$$v" = fifo16; then archive="$$src/../jan01/trace-fifo16/trial.patch.gz"; fi; \
 			gzip -dc "$$archive" >"$$out/$$v.patch"; \
-			if test "$$v" != frame-group && test "$$v" != flip && test "$$v" != five && test "$$v" != trio; then gzip -dc "$$src/trace-status-frame/trial.patch.gz" >>"$$out/$$v.patch"; fi; \
+			if test "$$v" != frame-group && test "$$v" != flip && test "$$v" != five && test "$$v" != trio && test "$$v" != fifo16; then gzip -dc "$$src/trace-status-frame/trial.patch.gz" >>"$$out/$$v.patch"; fi; \
 			git apply "$$out/$$v.patch"; applied="$$out/$$v.patch"; \
 		fi; \
 		echo "$$n $$(date -u +%FT%TZ)" | tee -a "$$out/order"; f="$$out/paired/$$n"; rc=0; \
@@ -5628,3 +5632,22 @@ qualification-trace-trio-screen: export TRIO_SCREEN := 1
 qualification-trace-trio-replay qualification-trace-trio-screen: export SCHED_WORK ?= $(CURDIR)/docs/qualification/jan01/trace-trio
 qualification-trace-trio-replay qualification-trace-trio-screen: BATCH_REPLAY := budget::residency::admission::release::frame_group::trio::rotation
 qualification-trace-trio-replay qualification-trace-trio-screen: test-trace-frame-group
+
+.PHONY: test-trace-fifo16 qualification-trace-fifo16-replay qualification-trace-fifo16-screen
+test-trace-fifo16: test-trace-frame-group
+	@set -eu; umask 077; dir=docs/qualification/jan01; work=$$(mktemp -d); trap 'rm -rf "$$work"' EXIT; \
+	files='kernel/agentos-root-task/include/contracts/child_spawn_contract.h kernel/agentos-root-task/src/main.c services/log-drain/log_drain.c services/serial-mux/serial_pd.c tests/child-spawn/parent_pd.c tests/platform/test_serial_stall.c xtask/src/cmd_test.rs'; \
+	for profile in trio fifo16; do \
+		dst="$$work/$$profile"; mkdir "$$dst"; cp --parents $$files "$$dst"; \
+		gzip -dc "$$dir/trace-$$profile/trial.patch.gz" | patch -s -p1 -F0 -d "$$dst"; \
+		$(CC) -O2 -std=c11 -Wall -Wextra -Werror -Wno-unused-function -iquote kernel/agentos-root-task/include "$$dst/tests/platform/test_serial_stall.c" -o "$$dst/stall"; \
+		/usr/bin/timeout 10 "$$dst/stall"; \
+	done; \
+	gzip -dc "$$dir/trace-fifo16/extra.patch.gz" | patch -s -p1 -F0 -d "$$work/trio"; \
+	for f in $$files; do cmp "$$work/trio/$$f" "$$work/fifo16/$$f"; done; \
+	echo "PASS: FIFO16 delta over trio and bounded PL011 stalls"
+qualification-trace-fifo16-live: test-trace-fifo16
+qualification-trace-fifo16-screen: export FIFO16_SCREEN := 1
+qualification-trace-fifo16-replay qualification-trace-fifo16-screen: export SCHED_WORK ?= $(CURDIR)/docs/qualification/jan01/trace-fifo16
+qualification-trace-fifo16-replay qualification-trace-fifo16-screen: BATCH_REPLAY := budget::residency::admission::release::frame_group::trio::fifo16::rotation
+qualification-trace-fifo16-replay qualification-trace-fifo16-screen: test-trace-fifo16

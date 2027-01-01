@@ -1,0 +1,7 @@
+Order fifo16-1 trio-1 trio-2 fifo16-2 fifo16-3 trio-3 rx restored.
+Three 100-generation boots per arm. Hold all three 200/5000 us budgets,
+STATUS, grouping, pressure, one-second deadline and grants fixed.
+QEMU-only candidate may spend at most 16 FIFO credits within one WRITE
+after observing TXFE without TXFF. Preserve bounded stall and RX behavior.
+Require all six strict median rate loss <5% and p99 growth <10% comparisons
+per boot, 3/3 candidate boots before considering 30. Retain every miss.
