@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 use super::*;
+#[path = "access.rs"]
+mod access;
 #[path = "dual_console.rs"]
 mod dual_console;
 #[path = "ssh_fit.rs"]
@@ -400,6 +402,7 @@ fn qualify_inner(
             let id = management_boot(&c)?;
             if monitored {
                 fs::write(out.join("manager.id"), &id)?;
+                access::before(&c, &image, &id)?;
             }
             Some(id)
         } else {

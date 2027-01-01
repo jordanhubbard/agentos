@@ -3,7 +3,6 @@
 #[path = "place/address.rs"]
 mod address;
 use anyhow::{ensure, Context, Result};
-use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use std::{
     env,
@@ -21,68 +20,9 @@ use std::{
 #[path = "console_io/display.rs"]
 mod display;
 
-const SEG: u64 = 1 << 20;
-const LIMIT: u64 = SEG * 2 + 512;
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Capture {
-    rotations: u64,
-    target_start: u64,
-    discarded_bytes: u64,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Frame {
-    schema: u8,
-    boot_id: String,
-    capture: Capture,
-    length: u64,
-    offset: Option<u64>,
-    skipped: Option<u64>,
-}
-
-impl Frame {
-    fn first(&self) -> u64 {
-        self.offset.unwrap_or(self.capture.discarded_bytes)
-    }
-    fn end(&self) -> u64 {
-        self.first() + self.length
-    }
-}
-
-fn parse(data: &[u8]) -> Result<Frame> {
-    let split = data
-        .iter()
-        .position(|b| *b == b'\n')
-        .context("missing header")?;
-    ensure!(split < 512);
-    let f: Frame =
-        serde_json::from_slice(&data[..split]).map_err(|_| anyhow::anyhow!("bad header"))?;
-    // The ID becomes a remote shell argument. Only canonical UUIDs can pass.
-    ensure!(
-        f.boot_id.len() == 36
-            && f.boot_id.bytes().enumerate().all(|(i, b)| match i {
-                8 | 13 | 18 | 23 => b == b'-',
-                _ => matches!(b,b'0'..=b'9'|b'a'..=b'f'),
-            })
-    );
-    let c = &f.capture;
-    ensure!(c.rotations.checked_mul(SEG) == Some(c.target_start));
-    ensure!(c.discarded_bytes == c.target_start.saturating_sub(SEG));
-    ensure!(f.length == (data.len() - split - 1) as u64 && f.length <= SEG * 2);
-    match (f.schema, f.offset, f.skipped) {
-        (1, None, None) => {}
-        (2, Some(at), Some(loss)) => {
-            ensure!(at >= c.discarded_bytes && loss <= at && (loss == 0 || at == c.discarded_bytes))
-        }
-        _ => anyhow::bail!("invalid cursor fields"),
-    }
-    let end = f.first().checked_add(f.length).context("offset overflow")?;
-    ensure!(end >= c.target_start && end - c.target_start <= SEG);
-    Ok(f)
-}
+#[path = "console_io/wire.rs"]
+mod wire;
+use wire::{bounded, parse, Frame, SEG};
 
 fn validate(data: &[u8], previous: Option<&Frame>) -> Result<Frame> {
     let frame = parse(data)?;
@@ -100,13 +40,6 @@ fn validate(data: &[u8], previous: Option<&Frame>) -> Result<Frame> {
         ensure!(frame.schema == 1);
     }
     Ok(frame)
-}
-
-fn bounded(reader: impl Read) -> Result<Vec<u8>> {
-    let mut bytes = Vec::new();
-    reader.take(LIMIT + 1).read_to_end(&mut bytes)?;
-    ensure!(bytes.len() <= LIMIT as usize, "oversized frame");
-    Ok(bytes)
 }
 
 fn samples(count: &str) -> Result<u16> {

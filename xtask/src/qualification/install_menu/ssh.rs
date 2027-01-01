@@ -51,6 +51,25 @@ fn digest(sums: &str, file: &str) -> Result<String> {
     Ok(hash.into())
 }
 
+fn check_operator(dir: &Path) -> Result<PathBuf> {
+    let path = dir.join("operator.json");
+    let access: Value = serde_json::from_slice(&fs::read(&path)?)?;
+    let observer: Value = serde_json::from_slice(&fs::read(dir.join("observer.json"))?)?;
+    let boot = fs::read_to_string(dir.join("manager.id"))?;
+    ensure!(
+        boot.len() == 36
+            && observer["manager"] == boot
+            && observer["root_before_after"] == true
+            && observer["released"] == true
+            && observer["revoked_new_login"] == true
+            && observer["physical"] == false
+            && access
+                == json!({"boot":boot,"revoked":true,"display_frames":1,"uart_frames":2,"stale_denied":true,"physical":false}),
+        "wrong operator monitoring session"
+    );
+    Ok(path)
+}
+
 pub(super) fn build(
     make: impl Fn(&str) -> Command,
     source: &Path,
@@ -130,6 +149,7 @@ pub(super) fn build(
             && digest(&sums, "host.pub")? == host,
         "unexpected fitted write"
     );
+    let operator = check_operator(&proof)?;
     let observer = proof.join("observer.json");
     let proof = out.join("debug");
     step(
@@ -148,13 +168,13 @@ pub(super) fn build(
     );
     let record = json!({"schema":1,"passed":true,"physical":false,"diagnostic_only":true,"installer":raw,
         "setup_bytes":size,"sha256":pin,"host_pub_sha256":host,"provision":source,"base_sha256":base,
-        "pc99_sha256":pc,"pi5b_sha256":pi,"installed_ssh":false,"pc_observer":observer,"pi_executed":false});
+        "pc99_sha256":pc,"pi5b_sha256":pi,"installed_ssh":false,"pc_observer":observer,"operator_check":operator,"pi_executed":false});
     let pending = out.join("pending.json");
     let file = File::create_new(&pending)?;
     serde_json::to_writer_pretty(&file, &record)?;
     file.sync_all()?;
     fs::rename(pending, out.join("result.json"))?;
-    println!("Verified private installer  {:?}\nSHA-256  {pin}\nHost public key file SHA-256  {host}\nVerified PC display and Arm virt UART over setup SSH.\nKeep current/operator separate from the setup disk. Root SSH is on setup only. QEMU only.",raw);
+    println!("Verified private installer  {:?}\nSHA-256  {pin}\nHost public key file SHA-256  {host}\nVerified PC display and Arm virt UART over setup SSH.\nUse agentos-ssh with the current directory and an independently trusted host file pin.\nKeep current/operator separate from the setup disk. Root SSH is on setup only. QEMU only.",raw);
     Ok(())
 }
 
@@ -181,6 +201,35 @@ mod tests {
         assert!(validate(&alias.join("new"), &checkout).is_err());
         fs::set_permissions(&root, fs::Permissions::from_mode(0o750))?;
         assert!(validate(&root.join("other"), &checkout).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn operator_must_match_the_observed_boot() -> Result<()> {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../docs/qualification/jan01/ssh-access/observer");
+        let tmp = private_dir().tempdir()?;
+        for name in ["observer.json", "manager.id"] {
+            fs::copy(dir.join(name), tmp.path().join(name))?;
+        }
+        let target = tmp.path().join("operator.json");
+        assert!(check_operator(tmp.path()).is_err());
+        let receipt: Value = serde_json::from_slice(&fs::read(check_operator(&dir)?)?)?;
+        for (field, value) in [
+            ("boot", json!("00000000-0000-0000-0000-000000000000")),
+            ("display_frames", json!(0)),
+            ("uart_frames", json!(1)),
+            ("revoked", json!(false)),
+            ("stale_denied", json!(false)),
+            ("physical", json!(true)),
+        ] {
+            let mut changed = receipt.clone();
+            changed[field] = value;
+            fs::write(&target, serde_json::to_vec(&changed)?)?;
+            assert!(check_operator(tmp.path()).is_err(), "{field}");
+        }
+        fs::write(&target, serde_json::to_vec(&receipt)?)?;
+        assert_eq!(check_operator(tmp.path())?, target);
         Ok(())
     }
 
