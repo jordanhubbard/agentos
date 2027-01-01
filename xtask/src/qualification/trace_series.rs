@@ -1039,6 +1039,8 @@ const ASYMMETRIC_IMAGE: &str = "4c083c9b858df8336d110998d0049f2ed7c0e4d75ecbb31e
 const DEEP_CONTROL_IMAGE: &str = "bc3ebff04e824bb5125a90add5081cff794e1b36b0e032d33035f488be5af4a4";
 const ASYMMETRIC_RX: &str = "7e8546a0b33c9a7254bf08d6cbe1b06c7aa7e09aad98ef0199986eed2baf47c9";
 const ASYMMETRIC_SPANS: &str = "65890b9f7850da5e6460394690a004446d9e4668d23b4fe38829b44b88acfb27";
+const OFFSET_IMAGE: &str = "63f07a3a4e220ac7b0f81c63ff602941b92136b4e0c9dbb79f90b55a775af0e1";
+const OFFSET_RX: &str = "b14abb684d4a462c90bf14ffd75248d1b324ac4828b3c4b1ab050b50399ab957";
 const LONG_SERIAL_IMAGE: &str = "b2605758988bf06bcd9f32384ba7101ac296a397f477d31ef5e1dc18299266ef";
 const LONG_SERIAL_RX: &str = "1c081e2efdf10548ebd7e11e20e9f7bab2787e7bb5b910ef69a3a03dc70580ea";
 const SHORT_CONTROL_IMAGE: &str =
@@ -1048,6 +1050,7 @@ const SHORT_CONTROL_IMAGE: &str =
 // profile too. Each tuple points to a real capture exercised below.
 #[rustfmt::skip]
 const PRIVATE_SCHEDULES: &[(&str, &str, &str)] = &[
+    ("offset", "offset", OFFSET_IMAGE),
     ("long-serial", "longserial", LONG_SERIAL_IMAGE),
     ("long-serial", "shortpair", SHORT_CONTROL_IMAGE),
     ("asymmetric", "asym", ASYMMETRIC_IMAGE),
@@ -1088,7 +1091,7 @@ fn read_capture(
         !PRIVATE_SCHEDULES
             .iter()
             .any(|&(_, _, digest)| log.contains(digest))
-            && ![ASYMMETRIC_RX, ASYMMETRIC_SPANS, LONG_SERIAL_RX]
+            && ![ASYMMETRIC_RX, ASYMMETRIC_SPANS, LONG_SERIAL_RX, OFFSET_RX]
                 .iter()
                 .any(|image| log.contains(image)),
         "private period image excluded, log_sha256={hash}"
@@ -1584,7 +1587,7 @@ mod tests {
         }
         ensure!(launch.priorities_verified && launch.refills_verified);
         let stock_image = launch.images.context("stock image")?;
-        for private in [ASYMMETRIC_RX, ASYMMETRIC_SPANS, LONG_SERIAL_RX] {
+        for private in [ASYMMETRIC_RX, ASYMMETRIC_SPANS, LONG_SERIAL_RX, OFFSET_RX] {
             let changed = stock.replace(stock_image.image_digest(), private);
             ensure!(changed != stock);
             fs::write(tmp.path().join("1.log"), changed)?;

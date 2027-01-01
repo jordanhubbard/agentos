@@ -7,9 +7,9 @@ const PERIODS: [u32; 3] = [37, 40, 50];
 
 // One bin per subset. For example 200 ms is both 5 * 40 and 4 * 50.
 // A difference near zero is not evidence of even one period.
-fn mask(delta: u32) -> usize {
+fn mask(periods: [u32; 3], delta: u32) -> usize {
     let mut bits = 0;
-    for (i, ms) in PERIODS.iter().enumerate() {
+    for (i, ms) in periods.iter().enumerate() {
         let period = ms * MS;
         let rem = delta % period;
         if delta >= period - MS && rem.min(period - rem) <= MS {
@@ -19,15 +19,15 @@ fn mask(delta: u32) -> usize {
     bits
 }
 
-fn differences(plain: &[u32], traced: &[u32]) -> Value {
+fn differences(periods: [u32; 3], plain: &[u32], traced: &[u32]) -> Value {
     assert_eq!(plain.len(), traced.len());
     let mut slower = [0usize; 8];
     let mut faster = [0usize; 8];
     let mut ties = 0;
     for (&a, &b) in plain.iter().zip(traced) {
         match b.cmp(&a) {
-            std::cmp::Ordering::Greater => slower[mask(b - a)] += 1,
-            std::cmp::Ordering::Less => faster[mask(a - b)] += 1,
+            std::cmp::Ordering::Greater => slower[mask(periods, b - a)] += 1,
+            std::cmp::Ordering::Less => faster[mask(periods, a - b)] += 1,
             std::cmp::Ordering::Equal => ties += 1,
         }
     }
@@ -35,14 +35,23 @@ fn differences(plain: &[u32], traced: &[u32]) -> Value {
 }
 
 pub(super) fn report(key: &TimingKey, ipc: &(Vec<u32>, Vec<u32>)) -> Value {
-    json!({"periods_ms": PERIODS, "radius_ticks":MS,
-        "ipc":differences(&ipc.0,&ipc.1),
-        "direct":differences(&key[0].0,&key[0].1),
-        "batch":differences(&key[1].0,&key[1].1)})
+    with_periods(PERIODS, key, ipc)
+}
+
+pub(super) fn with_periods(
+    periods: [u32; 3],
+    key: &TimingKey,
+    ipc: &(Vec<u32>, Vec<u32>),
+) -> Value {
+    json!({"periods_ms": periods, "radius_ticks":MS,
+        "ipc":differences(periods,&ipc.0,&ipc.1),
+        "direct":differences(periods,&key[0].0,&key[0].1),
+        "batch":differences(periods,&key[1].0,&key[1].1)})
 }
 
 #[test]
 fn separate_periods_overlap_and_sign() {
+    let mask = |delta| mask(PERIODS, delta);
     assert_eq!(mask(0), 0);
     assert_eq!(mask(MS), 0);
     assert_eq!(mask(36 * MS - 1), 0);
@@ -54,6 +63,7 @@ fn separate_periods_overlap_and_sign() {
     assert_eq!(mask(201 * MS), 6);
     assert_eq!(mask(201 * MS + 1), 0);
     let d = differences(
+        PERIODS,
         &[1, 1, 1, 1, 200 * MS + 1, 4],
         &[1, 2, 37 * MS + 1, 100 * MS + 1, 1, 1],
     );
@@ -114,4 +124,22 @@ fn screen() -> Result<()> {
     let passes = compare()?;
     ensure!(passes == 3, "only {passes}/3 requester boots met all costs");
     Ok(())
+}
+
+#[test]
+fn distinguish_request_and_serial_multiples() {
+    let periods = [25, 97, 100];
+    assert_eq!(mask(periods, 0), 0);
+    assert_eq!(mask(periods, 24 * MS), 1);
+    assert_eq!(mask(periods, 96 * MS - 1), 0);
+    assert_eq!(mask(periods, 96 * MS), 2);
+    assert_eq!(mask(periods, 98 * MS), 2);
+    assert_eq!(mask(periods, 98 * MS + 1), 0);
+    assert_eq!(mask(periods, 99 * MS), 5);
+    assert_eq!(mask(periods, 776 * MS), 3);
+    assert_eq!(mask(periods, 9700 * MS), 7);
+    assert_eq!(
+        differences(periods, &[1, 100 * MS + 1, 1], &[97 * MS + 1, 1, 1]),
+        json!({"slower":[0,0,1,0,0,0,0,0],"faster":[0,0,0,0,0,1,0,0],"ties":1})
+    );
 }
