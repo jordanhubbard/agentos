@@ -2011,6 +2011,23 @@ Keep exclusion, reconcile conflicting or started jobs separately and
 never infer permission to resubmit, free boards or launch from a saved
 reply. See the [mixed fleet evidence](../../docs/qualification/dec31/cm5-inspect/).
 
+### Lost retirement reply
+
+For a lost `retire` reply, repeat the read-only procedure above with
+`inspect-retired` and `check-inspect-retired`. For `retire-resumed` use
+`inspect-retired-resumed` and `check-inspect-retired-resumed` with the
+same final handoff JSON. Use a fresh private directory every time.
+
+Only `observed-retired ID` confirms the matching retired job and fence
+with all six board holds, the tenant hold and seven grants absent at
+the inspection revision. Starts remain consumed. The check does not
+validate inventory, quota or start history. A later allocation may
+already hold a board. In that case even a matching retired ID comes
+back on the FAILURE branch. Leave the outcome unresolved, preserve
+exclusion and investigate through the operator. Never retry a release,
+clear another allocation or authorize a launch from an inspection.
+See the [quorum results](../../docs/qualification/jan01/cm5-terminal/).
+
 ### Fenced checkpoint handoff
 
 A fresh allocation can resume on the same six boards and leaf

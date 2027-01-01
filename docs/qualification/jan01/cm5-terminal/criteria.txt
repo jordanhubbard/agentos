@@ -1,0 +1,6 @@
+Withhold the retirement reply at the eighth handoff. Require fresh exact
+issuer SUCCESS with matching retired identity and fence and all seven
+holds and seven grants absent. Refuse before release, on conflicting
+reuse and on malformed replies. Preserve start history, deny duplicate
+release and compare full values before and after every inspection.
+Exercise both CLI request types and run the host regression suite.

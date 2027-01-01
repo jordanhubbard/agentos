@@ -64,12 +64,23 @@ fn inspect(
     name: &str,
     expected: Option<&str>,
 ) -> Result<()> {
+    observe(run, store, txn, name, "active", expected)
+}
+
+fn observe(
+    run: &Run,
+    store: &Cluster,
+    txn: &str,
+    name: &str,
+    prefix: &str,
+    expected: Option<&str>,
+) -> Result<()> {
     let before = state(store)?;
     launch_txn(run, store, txn, name)?.finish(12)?;
     let reply = log(run, name)?;
     if let Some(id) = expected {
         ensure!(
-            reply == format!("SUCCESS\n\ncm5/pool/job/{JOB}\nactive-{id}\n"),
+            reply == format!("SUCCESS\n\ncm5/pool/job/{JOB}\n{prefix}-{id}\n"),
             "unexpected {name}: {reply}"
         );
     } else {
@@ -81,7 +92,11 @@ fn inspect(
     ensure!(state(store)? == before, "inspection changed state: {name}");
     println!(
         "{}",
-        json!({"inspection":name,"unstarted":expected.is_some()})
+        if prefix == "active" {
+            json!({"inspection":name,"unstarted":expected.is_some()})
+        } else {
+            json!({"inspection":name,"retired":expected.is_some()})
+        }
     );
     Ok(())
 }
@@ -246,6 +261,14 @@ pub(super) fn retire(
     check(run, store, r, Action::Retire, "wrong-fence", false)?;
     fence_as_operator(store, &fence, &r.id()?)?;
     check(run, store, r, Action::Retire, "retire", true)?;
+    observe(
+        run,
+        store,
+        &r.transaction(Action::InspectRetired)?,
+        "inspect-retired",
+        "retired",
+        Some(&r.id()?),
+    )?;
     check(run, store, r, Action::Retire, "repeat-retire", false)?;
     let after = state(store)?;
     ensure!(
@@ -532,7 +555,13 @@ pub(super) fn finish_handoff(run: &Run, store: &Cluster, h: &Handoff) -> Result<
     inspect(run, store, &h.inspect()?, "inspect-resumed-started", None)?;
     submit(run, store, &txn, "stale-fence", false)?;
     fence_as_operator(store, &format!("cm5/pool/fence/{JOB}"), &h.id()?)?;
-    submit(run, store, &txn, "retire-resumed", true)?;
+    let query = h.inspect_retired()?;
+    let id = h.id()?;
+    let terminal = |name: &str, expected| observe(run, store, &query, name, "retired", expected);
+    terminal("inspect-before-retirement", None)?;
+    // Retain stdout for audit only. Reconcile via a fresh issuer transaction.
+    launch_txn(run, store, &txn, "retire-resumed")?.finish(12)?;
+    terminal("inspect-retired", Some(&id))?;
     submit(run, store, &txn, "retire-replay", false)?;
     let after = state(store)?;
     ensure!(
@@ -542,6 +571,21 @@ pub(super) fn finish_handoff(run: &Run, store: &Cluster, h: &Handoff) -> Result<
             && !after.contains("cm5/pool/tenant/")
             && after.matches("/start/").count() == starts
     );
+    // Disposable quorum only. Inject reuse after checking all keys were free.
+    for (kind, key) in [
+        (
+            "board",
+            format!("cm5/pool/board/{}", h.source.slots[0].board),
+        ),
+        ("tenant", format!("cm5/pool/tenant/{}", h.source.tenant)),
+        ("grant", format!("cm5/{JOB}/grant")),
+    ] {
+        put(store, &key, "other-allocation")?;
+        terminal(&format!("inspect-reused-{kind}"), None)?;
+        ensure!(output(store.ctl("root").args(["del", &key]))? == "1");
+    }
+    ensure!(state(store)? == after);
+    terminal("inspect-restored-retirement", Some(&id))?;
     println!("{}", json!({"retired":h.id()?,"starts":starts,"holds":0}));
     Ok(())
 }
