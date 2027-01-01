@@ -43,6 +43,8 @@ A previous binary-only filter selected zero tests.
 
 ## Daemonarchy SDK portability decision
 
+See also the [FreeBSD Arm kernel and interruption tests](../sdk-freebsd/).
+
 Inspected [davisual 2.1](https://github.com/jordanhubbard/daemonarchy/tree/18113c341a622a1105dcb52f69864b170390fdf1/system/visual)
 and its [license](https://github.com/jordanhubbard/daemonarchy/blob/18113c341a622a1105dcb52f69864b170390fdf1/LICENSE).
 Original SDK files carry BSD-2-Clause. No SDK code is linked or vendored.
