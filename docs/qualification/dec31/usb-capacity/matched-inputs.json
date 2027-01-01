@@ -1,0 +1,23 @@
+{
+  "elapsed_ms": 1148,
+  "error": null,
+  "evidence": {
+    "pc99": {
+      "bytes": 136315392,
+      "disk_id": "19023142-1003-405D-B293-14DCB4E7D24B",
+      "fat_sha256": "f4c25dda445182522d56bb428b625b9ba01d49c35166ec8012bddaed0e20f0f9",
+      "sha256": "9b01e342d022666dbee00e2739525a50c552c7f09f1badc9288e6847cadb56ed",
+      "verified_disk": "pc99"
+    },
+    "pi5b": {
+      "bytes": 251659776,
+      "disk_id": "0x414f5335",
+      "fat_sha256": "0e8273fa7220bd9df040dbd71be41eb56601ad424132cbf09d1ce69941e016a9",
+      "sha256": "8a492489c14806156e14aa7cf7300dd5d6c93a95c741b0b0efa1d401849debe6",
+      "verified_disk": "pi5b"
+    }
+  },
+  "passed": true,
+  "schema": 1,
+  "suite": "installer-inputs"
+}

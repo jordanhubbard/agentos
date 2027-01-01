@@ -1,0 +1,8 @@
+{
+  "elapsed_ms": 808,
+  "error": "pi5b disk ID mismatch",
+  "evidence": null,
+  "passed": false,
+  "schema": 1,
+  "suite": "installer-inputs"
+}

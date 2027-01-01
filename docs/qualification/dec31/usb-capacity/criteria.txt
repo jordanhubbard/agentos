@@ -1,0 +1,8 @@
+#468. Reject a one-sector discrepancy in the receipt before USB image
+production. Require one provision receipt, board-specific capacity,
+archive and raw hash checks and full frame decoding in a no-device
+path. Refuse mismatched raw hash and substituted or malformed data.
+Use real UEFI QEMU with the newly provisioned non-MiB-aligned 136315392
+and 251659776 byte pair and the existing 8 GB / 16 GB inputs. Require
+wrong key rejection, cancellation, both disk writes, independent full
+hashes and local shutdown. Keep exact physical writer checks.

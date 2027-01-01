@@ -1,0 +1,8 @@
+{
+  "elapsed_ms": 68,
+  "error": "missing size",
+  "evidence": null,
+  "passed": false,
+  "schema": 1,
+  "suite": "installer-inputs"
+}

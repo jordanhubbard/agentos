@@ -1,5 +1,8 @@
 # Boot the diagnostic installer from x86 UEFI USB
 
+For new builds, [verify and test the exact capacities](../usb-capacity/)
+using the provisioning dependencies as well as the boot tools below.
+
 For current builds also see the [wired network prerequisites and
 offline rules](../usb-realtek/). The original captures below predate
 the addition of the HP Ethernet driver.

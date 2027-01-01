@@ -76,15 +76,7 @@ image:
 	      zstd -q -3 --single-thread --check "$$file" -o "$$tree/etc/$$board.zst"
 	    done
 	  else
-	    test -f "$$BOOT_RECEIPT" && test ! -L "$$BOOT_RECEIPT"
-	    cp "$$BOOT_RECEIPT" "$$out/provision.json"
-	    for board in pc99 pi5b; do
-	      file="$$BOOT_DISKS/agentos-$$board.raw.zst"
-	      test -f "$$file" && test ! -L "$$file" && test "$$(stat -c%s "$$file")" -le 16777216
-	      cp "$$file" "$$tree/etc/$$board.zst"
-	      jq -er --arg b "$$board" 'select(.passed==true and .suite=="provision") | .evidence[$$b] | select((.sha256|test("^[0-9a-f]{64}$$")) and (.bytes|type=="number")) | [.sha256,.bytes]|@tsv' "$$out/provision.json" >"$$tree/etc/$$board.info"
-	      test "$$(sha256sum "$$tree/etc/$$board.zst" | cut -c1-64)" = "$$(jq -er --arg b "$$board" '.evidence[$$b].archive_sha256' "$$out/provision.json")"
-	    done
+	    (cd ../.. && USB_STAGE="$$out" cargo xtask qualify installer-inputs)
 	  fi
 	fi
 	if [[ "$$MGMT_STAGE" != fence-lab && "$$MGMT_STAGE" != usb-menu && "$$MGMT_STAGE" != usb-admission ]]; then

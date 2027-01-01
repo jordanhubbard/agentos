@@ -1,0 +1,8 @@
+{
+  "elapsed_ms": 67,
+  "error": "installer capacity differs from frame",
+  "evidence": null,
+  "passed": false,
+  "schema": 1,
+  "suite": "installer-inputs"
+}

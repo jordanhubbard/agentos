@@ -5088,6 +5088,10 @@ installer-usb installer-usb-admission:
 	sgdisk -v installer.partial; mv installer.partial installer.raw; \
 	sha256sum installer.raw host.pub >SHA256SUMS
 
+.PHONY: test-installer-rejections
+test-installer-rejections:
+	/usr/bin/timeout -k 10 3000 cargo test --locked --offline -p xtask --test management -- --ignored --exact usb_boot::reject_inputs --nocapture
+
 .PHONY: test-installer-usb
 test-installer-usb:
 	@test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
