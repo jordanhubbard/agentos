@@ -1,0 +1,8 @@
+#516. Exercise a committed recovery after checkpoint transfer where the
+new coordinator and six workers never started. Require all seven absent,
+a fresh independent fence, unchanged checkpoint bytes, a unique next
+epoch, unchanged old IDs and an atomic transfer. Reject forged starts,
+stale fences, changed checkpoints, replay and outdated retirement.
+Boot six mixed QEMU workers before and after the gap. Require complete
+verified maps, six acknowledgments, exactly fourteen retained starts
+and no remaining holds. Repeat the existing partial-start scenario.

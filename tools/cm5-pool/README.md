@@ -1999,8 +1999,8 @@ timeout -k 2 12 env -i ETCDCTL_API=3 "$(command -v etcdctl)" \
 Both transaction branches read the job. The success branch requires its
 active allocation ID, exact grants, board and tenant holds, enrolled
 leaves, quota, fence and absence of all seven current starts. For a
-transfer it also requires the source fence and all seven prior start
-keys at version one. A paused quota alone can cause FAILURE while the
+transfer it also requires the source fence, seven original starts and
+the exact recovery start history. A paused quota alone can cause FAILURE while the
 same active ID is returned. Check the complete reply with the tool.
 
 `observed-unstarted` reports one point in time. This check cannot
@@ -2025,8 +2025,8 @@ Workers retain the original local list and check the delivered list.
 
 Generate `handoff-id` and `resume` with the same CLI and private files.
 Submit the latter as a single issuer transaction as above. It compares
-the source fence, active record, holds, grants, inventory, quota, seven
-consumed starts per prior epoch and seven absent target starts. SUCCESS replaces the
+the source fence, active record, holds, grants, inventory, quota, all
+original starts, the recorded recovery starts and seven absent target starts. SUCCESS replaces the
 active ID, seven holds and seven grants in place. Verify the committed
 ID and all grants before launching replacements. On FAILURE or a lost
 reply inspect the quorum and preserve exclusion. Another retirement
@@ -2065,8 +2065,20 @@ checkpoint bytes and digest. Preserve the mask on all later transfers.
 The transaction requires version one for the coordinator and each observed
 worker, zero for every other worker. Never create missing starts. If the
 comparison fails, inspect the committed state and reconcile before retrying.
-An earlier release can win the race. Partial original launches or a missing
-coordinator start do not qualify for this path.
+An earlier release can win the race. Partial original launches remain unsupported.
+
+If a replacement was committed but **no participant started**, first
+exclude any delayed coordinator, workers and writable resources, and
+independently fence that allocation by its handoff ID. Verify no new
+work, retain the exact input checkpoint and record both
+`"started_coordinator": false` and `"started_workers": 0` in its
+[history entry](../../docs/qualification/jan01/cm5-unstarted/final/unstarted.json).
+Omitting the coordinator flag means true. False requires an explicit
+zero worker mask. The transfer compares all seven starts to version zero
+in the same transaction as the grant replacement. The successor ID
+distinguishes this case from a started coordinator with zero workers.
+Keep both fields on subsequent transfers. Key absence alone cannot
+prove shutdown or protect against deletion or rollback of quorum state.
 
 The issuer bounds the history at eight transfers per job to bound request
 and transaction size. The live test exercises two transfers. Deeper chains
