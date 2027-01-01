@@ -1,0 +1,16 @@
+board-held FAILURE
+cancel-replay FAILURE
+cancel-started FAILURE
+cancel SUCCESS
+duplicate FAILURE
+left SUCCESS
+missing-board FAILURE
+no-quota FAILURE
+quota-full FAILURE
+repeat-retire FAILURE
+reserve SUCCESS
+retire SUCCESS
+right FAILURE
+unfenced FAILURE
+wrong-cancel FAILURE
+wrong-fence FAILURE

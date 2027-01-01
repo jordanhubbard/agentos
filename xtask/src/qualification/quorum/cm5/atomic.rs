@@ -1,0 +1,293 @@
+// SPDX-License-Identifier: BSD-2-Clause
+//! Exercise the issuer against the same disposable quorum as all seven roles.
+use super::*;
+use crate::cm5_reservation::{Action, Reservation, Slot};
+use std::io::{Seek, Write};
+
+fn launch(
+    run: &Run,
+    store: &Cluster,
+    r: &Reservation,
+    action: Action,
+    name: &str,
+) -> Result<Process> {
+    let mut input = tempfile::tempfile()?;
+    let txn = r.transaction(action)?;
+    fs::write(run.dir.join(format!("{name}.txn")), &txn)?;
+    input.write_all(txn.as_bytes())?;
+    input.rewind()?;
+    run.launch_input(store.ctl("issuer").arg("txn"), name, input.into(), true)
+}
+
+fn verdict(run: &Run, name: &str, mut process: Process) -> Result<bool> {
+    process.finish(12)?;
+    let reply = log(run, name)?;
+    match reply.lines().next() {
+        Some("SUCCESS") => Ok(true),
+        Some("FAILURE") => Ok(false),
+        _ => bail!("no transaction verdict for {name}: {reply}"),
+    }
+}
+
+fn check(
+    run: &Run,
+    store: &Cluster,
+    r: &Reservation,
+    action: Action,
+    name: &str,
+    expected: bool,
+) -> Result<()> {
+    ensure!(
+        verdict(run, name, launch(run, store, r, action, name)?)? == expected,
+        "unexpected transaction verdict {name}"
+    );
+    Ok(())
+}
+
+fn put(store: &Cluster, key: &str, value: &str) -> Result<()> {
+    ensure!(output(store.ctl("root").args(["put", key, value]))? == "OK");
+    Ok(())
+}
+
+fn state(store: &Cluster) -> Result<String> {
+    output(store.ctl("root").args(["get", "cm5/", "--prefix"]))
+}
+
+pub(super) fn issue(
+    run: &Run,
+    store: &Cluster,
+    ids: &[String],
+    coordinator: &str,
+    crl: &str,
+) -> Result<Reservation> {
+    ensure!(ids.len() == 6);
+    let r = Reservation {
+        tenant: "b".repeat(64),
+        job: JOB.into(),
+        epoch: FIRST.into(),
+        coordinator: coordinator.into(),
+        crl: crl.into(),
+        slots: std::array::from_fn(|i| Slot {
+            board: format!("{:064x}", i + 1),
+            leaf: ids[i].clone(),
+        }),
+    };
+    fs::write(
+        run.dir.join("reservation.json"),
+        serde_json::to_vec_pretty(&r)?,
+    )?;
+    configure_roles(store, ids)?;
+    let quota = format!("cm5/pool/quota/{}", r.tenant);
+    for slot in &r.slots[..5] {
+        put(
+            store,
+            &format!("cm5/pool/inventory/{}", slot.board),
+            &slot.leaf,
+        )?;
+    }
+    put(store, &quota, "six-v4")?;
+    let incomplete = state(store)?;
+    check(run, store, &r, Action::Reserve, "missing-board", false)?;
+    ensure!(state(store)? == incomplete);
+    let last = &r.slots[5];
+    put(
+        store,
+        &format!("cm5/pool/inventory/{}", last.board),
+        &last.leaf,
+    )?;
+    let mut left = r.clone();
+    left.job = "1".repeat(64);
+    left.epoch = NEXT.into();
+    let mut right = left.clone();
+    right.job = "2".repeat(64);
+    right.epoch = LOST.into();
+    right.tenant = "c".repeat(64);
+    let before = state(store)?;
+    check(run, store, &right, Action::Reserve, "no-quota", false)?;
+    ensure!(state(store)? == before);
+    put(store, &format!("cm5/pool/quota/{}", right.tenant), "six-v4")?;
+    let a = launch(run, store, &left, Action::Reserve, "left")?;
+    let b = launch(run, store, &right, Action::Reserve, "right")?;
+    let won = verdict(run, "left", a)?;
+    ensure!(won != verdict(run, "right", b)?);
+    let (winner, loser) = if won {
+        (&left, &right)
+    } else {
+        (&right, &left)
+    };
+    let held = state(store)?;
+    ensure!(
+        !held.contains(&loser.job)
+            && held.matches("/grant\n").count() == 7
+            && held.matches("cm5/pool/board/").count() == 6
+    );
+    check(run, store, loser, Action::Cancel, "wrong-cancel", false)?;
+    // Disjoint inventory and leaves, same tenant. Only its quota conflicts.
+    let mut disjoint = loser.clone();
+    disjoint.tenant = winner.tenant.clone();
+    for (i, slot) in disjoint.slots.iter_mut().enumerate() {
+        slot.board = format!("{:064x}", i + 10);
+        slot.leaf = format!("{:064x}", i + 20);
+        put(
+            store,
+            &format!("cm5/pool/inventory/{}", slot.board),
+            &slot.leaf,
+        )?;
+    }
+    let unchanged = state(store)?;
+    check(run, store, &disjoint, Action::Reserve, "quota-full", false)?;
+    ensure!(state(store)? == unchanged);
+    // A replacement certificate cannot free a board held by another tenant.
+    disjoint.tenant = loser.tenant.clone();
+    disjoint.slots[5].board = r.slots[5].board.clone();
+    let inventory = format!("cm5/pool/inventory/{}", r.slots[5].board);
+    put(store, &inventory, &disjoint.slots[5].leaf)?;
+    let rotated = state(store)?;
+    check(run, store, &disjoint, Action::Reserve, "board-held", false)?;
+    ensure!(state(store)? == rotated);
+    put(store, &inventory, &r.slots[5].leaf)?;
+    check(run, store, winner, Action::Cancel, "cancel", true)?;
+    check(run, store, winner, Action::Reserve, "cancel-replay", false)?;
+    let released = state(store)?;
+    ensure!(
+        !released.contains("/grant\n")
+            && !released.contains("cm5/pool/board/")
+            && !released.contains("cm5/pool/tenant/")
+    );
+    check(run, store, &r, Action::Reserve, "reserve", true)?;
+    check(run, store, &r, Action::Reserve, "duplicate", false)?;
+    ensure!(state(store)?.contains(&format!("active-{}", r.id()?)));
+    println!(
+        "{}",
+        json!({"reservation":r.id()?,"race_winners":1,"boards":6,"grants":7,"cancelled":winner.job,"quota_denied":true})
+    );
+    Ok(r)
+}
+
+pub(super) fn retire(
+    run: &Run,
+    store: &mut Cluster,
+    r: &Reservation,
+    ids: &[String],
+) -> Result<()> {
+    // Only after all guest processes and the coordinator have exited.
+    let starts = worker_starts(store, ids, FIRST)?;
+    ensure!(starts.len() == 6 && starts.iter().all(|v| v.len() == 32));
+    let before = state(store)?;
+    ensure!(before.matches("/start/").count() == 7);
+    // Reap all three local voters. Recover only from the original data
+    // directories and compare every pool key before allowing release.
+    let voters = voter_status(store)?;
+    let (leader, _, _) = leader_index(&voters, &store.endpoints)?;
+    for i in 0..3 {
+        crash_member(store, (leader + i) % 3)?;
+    }
+    recover_members(run, store, &voters)?;
+    ensure!(
+        state(store)? == before,
+        "allocation changed across voter recovery"
+    );
+    println!(
+        "{}",
+        json!({"recovered_allocation":r.id()?,"all_keys_equal":true})
+    );
+    check(run, store, r, Action::Cancel, "cancel-started", false)?;
+    check(run, store, r, Action::Retire, "unfenced", false)?;
+    ensure!(state(store)? == before);
+    let fence = format!("cm5/pool/fence/{JOB}");
+    fence_as_operator(store, &fence, &"0".repeat(64))?;
+    check(run, store, r, Action::Retire, "wrong-fence", false)?;
+    fence_as_operator(store, &fence, &r.id()?)?;
+    check(run, store, r, Action::Retire, "retire", true)?;
+    check(run, store, r, Action::Retire, "repeat-retire", false)?;
+    let after = state(store)?;
+    ensure!(
+        after.contains(&format!("retired-{}", r.id()?))
+            && !after.contains("/grant\n")
+            && !after.contains("cm5/pool/board/")
+            && !after.contains("cm5/pool/tenant/")
+            && after.matches("/start/").count() == 7
+            && worker_starts(store, ids, FIRST)? == starts
+    );
+    println!(
+        "{}",
+        json!({"retired":r.id()?,"starts_retained":7,"active_boards":0,"active_grants":0})
+    );
+    Ok(())
+}
+
+fn configure_roles(store: &Cluster, ids: &[String]) -> Result<()> {
+    let admin = |args: &[&str]| output(store.ctl("root").args(args));
+    for role in ["issuer", "fencer"] {
+        admin(&["user", "add", role, "--no-password"])?;
+        admin(&["role", "add", role])?;
+        admin(&["user", "grant-role", role, role])?;
+    }
+    let fence = format!("cm5/pool/fence/{JOB}");
+    admin(&["role", "grant-permission", "fencer", "write", &fence])?;
+    admin(&[
+        "role",
+        "grant-permission",
+        "issuer",
+        "read",
+        "cm5/",
+        "--prefix",
+    ])?;
+    for scope in ["board", "tenant", "job"] {
+        admin(&[
+            "role",
+            "grant-permission",
+            "issuer",
+            "write",
+            &format!("cm5/pool/{scope}/"),
+            "--prefix",
+        ])?;
+    }
+    for job in [JOB.to_string(), "1".repeat(64), "2".repeat(64)] {
+        admin(&[
+            "role",
+            "grant-permission",
+            "issuer",
+            "write",
+            &format!("cm5/{job}/grant"),
+        ])?;
+    }
+    for leaf in ids
+        .iter()
+        .cloned()
+        .chain((20..26).map(|i| format!("{i:064x}")))
+    {
+        admin(&[
+            "role",
+            "grant-permission",
+            "issuer",
+            "write",
+            &format!("cm5/worker/{leaf}/grant"),
+        ])?;
+    }
+    for (role, key) in [
+        ("issuer", fence),
+        ("issuer", started(FIRST)),
+        ("fencer", grant()),
+        ("alpha", grant()),
+        ("worker-0", format!("cm5/pool/board/{:064x}", 1)),
+    ] {
+        let reply = store
+            .ctl(role)
+            .args(["put", &key, "unauthorized"])
+            .output()?;
+        ensure!(
+            !reply.status.success()
+                && String::from_utf8(reply.stderr)?.lines().last()
+                    == Some("Error: etcdserver: permission denied"),
+            "missing denial for {role} {key}"
+        );
+        println!("{}", json!({"denied_write":key,"role":role}));
+    }
+    Ok(())
+}
+
+fn fence_as_operator(store: &Cluster, key: &str, id: &str) -> Result<()> {
+    ensure!(output(store.ctl("fencer").args(["put", key, id]))? == "OK");
+    Ok(())
+}

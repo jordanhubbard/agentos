@@ -4870,3 +4870,10 @@ qualification-trace-serial10-replay qualification-trace-serial10-screen: test-tr
 qualification-trace-pair-words-screen: export PAIR_WORDS_SCREEN := 1
 qualification-trace-pair-words-replay qualification-trace-pair-words-screen: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec31/trace-pair-words
 qualification-trace-pair-words-replay qualification-trace-pair-words-screen: BATCH_REPLAY := budget::residency::admission::release::pair_words
+
+.PHONY: build-cm5-reserve test-cm5-reserve
+build-cm5-reserve:
+	cargo build --locked --offline -p xtask --bin agentos-cm5-reserve
+test-cm5-reserve: build-cm5-reserve
+	cargo test --locked --offline -p xtask --lib cm5_reservation::
+	cargo test --locked --offline -p xtask --test cm5_reserve
