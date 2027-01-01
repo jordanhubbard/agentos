@@ -3,10 +3,33 @@ use anyhow::{bail, ensure, Result};
 use std::io::{Read, Write};
 use xtask::cm5_reservation::{Action, Handoff, Reservation};
 
+// Require the exact 3.5.16 text reply, including blank line and final
+// newline. This checks a trusted, freshly captured response, not freshness.
+fn check_reply(path: &str, job: &str, id: String) -> Result<String> {
+    use std::os::unix::fs::OpenOptionsExt;
+    let file = std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NONBLOCK | libc::O_NOFOLLOW)
+        .open(path)?;
+    ensure!(
+        file.metadata()?.is_file(),
+        "expected regular inspection reply"
+    );
+    let expected = format!("SUCCESS\n\ncm5/pool/job/{job}\nactive-{id}\n");
+    let mut bytes = Vec::new();
+    file.take(expected.len() as u64 + 1)
+        .read_to_end(&mut bytes)?;
+    ensure!(bytes == expected.as_bytes(), "unconfirmed reservation");
+    Ok(format!("observed-unstarted {id}\n"))
+}
+
 fn main() -> Result<()> {
     let mut args = std::env::args().skip(1);
     let op = args.next();
-    ensure!(args.next().is_none(), "expected one operation");
+    let mut reply = || -> Result<String> {
+        args.next()
+            .ok_or_else(|| anyhow::anyhow!("missing inspection reply path"))
+    };
     let mut input = Vec::new();
     std::io::stdin().take(8193).read_to_end(&mut input)?;
     ensure!(input.len() <= 8192, "reservation too large");
@@ -15,11 +38,24 @@ fn main() -> Result<()> {
     let out = match op.as_deref() {
         Some("id") => format!("{}\n", request()?.id()?),
         Some("reserve") => request()?.transaction(Action::Reserve)?,
+        Some("check-inspect") => {
+            let r = request()?;
+            check_reply(&reply()?, &r.job, r.id()?)?
+        }
+        Some("check-inspect-resumed") => {
+            let h = handoff()?;
+            check_reply(&reply()?, &h.source.job, h.id()?)?
+        }
+        Some("inspect") => request()?.transaction(Action::Inspect)?,
+        Some("inspect-resumed") => handoff()?.inspect()?,
         Some("cancel") => request()?.transaction(Action::Cancel)?,
         Some("retire") => request()?.transaction(Action::Retire)?,
-        Some("handoff-id")=>format!("{}\n",handoff()?.id()?),Some("resume")=>handoff()?.resume()?,Some("retire-resumed")=>handoff()?.retire()?,
-        _ => bail!("usage: agentos-cm5-reserve id|reserve|cancel|retire|handoff-id|resume|retire-resumed < request.json"),
+        Some("handoff-id") => format!("{}\n", handoff()?.id()?),
+        Some("resume") => handoff()?.resume()?,
+        Some("retire-resumed") => handoff()?.retire()?,
+        _ => bail!("unknown or missing reservation operation"),
     };
+    ensure!(args.next().is_none(), "unexpected extra arguments");
     std::io::stdout().write_all(out.as_bytes())?;
     Ok(())
 }

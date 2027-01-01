@@ -1,0 +1,8 @@
+#516. Withhold the etcdctl reservation and handoff verdicts from the test
+decision path. Require one read-only comparison to establish the exact
+unstarted seven grants, six boards, tenant, inventory, quota, fence, job
+and prior epoch starts on three authenticated etcd voters. Require failure
+before allocation, on policy or request mismatch and after starts. No
+mutation on either read outcome. Retain both mixed Linux six-worker CPU
+and software Vulkan scenarios and existing fencing, retry and output
+checks. Exercise CLI fixtures, invalid requests and host regressions.

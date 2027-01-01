@@ -29,6 +29,7 @@ pub enum Action {
     Reserve,
     Cancel,
     Retire,
+    Inspect,
 }
 
 impl Reservation {
@@ -88,7 +89,7 @@ impl Reservation {
         let mut writes = Vec::new();
         let (holds, grants) = self.bindings(&id, mode, local);
         let mut held = holds;
-        if action == Action::Reserve {
+        if matches!(action, Action::Reserve | Action::Inspect) {
             for slot in &self.slots {
                 conditions.push(format!(
                     "value(\"cm5/pool/inventory/{}\") = \"{}\"",
@@ -101,6 +102,30 @@ impl Reservation {
                 conditions.push(format!("version(\"{scope}/start/{epoch}\") = \"0\""));
             }
             held.push((format!("{scope}/grant"), value));
+        }
+        // Read both branches. Only SUCCESS identifies this exact pre-start
+        // allocation. A matching job value by itself is insufficient.
+        if action == Action::Inspect {
+            conditions.push(format!("value(\"{record}\") = \"active-{id}\""));
+            conditions.push(format!("value(\"cm5/pool/quota/{tenant}\") = \"six-v4\""));
+            if let Some(h) = handoff {
+                conditions.push(format!("value(\"{fence}\") = \"{}\"", h.source.id()?));
+                for (scope, _) in h.source.bindings(&h.source.id()?, "new", &h.source.crl).1 {
+                    conditions.push(format!(
+                        "version(\"{scope}/start/{}\") = \"1\"",
+                        h.source.epoch
+                    ));
+                }
+            } else {
+                conditions.push(format!("version(\"{fence}\") = \"0\""));
+            }
+            for (key, value) in held {
+                conditions.push(format!("value(\"{key}\") = \"{value}\""));
+            }
+            return Ok(format!(
+                "{}\n\nget {record}\n\nget {record}\n\n",
+                conditions.join("\n")
+            ));
         }
         if action == Action::Reserve {
             conditions.push(format!("value(\"cm5/pool/quota/{tenant}\") = \"six-v4\""));
@@ -175,7 +200,12 @@ mod tests {
                 4 => s.crl.replace_range(0..1, "\n"),
                 _ => s.job.replace_range(0..1, "A"),
             }
-            for op in [Action::Reserve, Action::Cancel, Action::Retire] {
+            for op in [
+                Action::Reserve,
+                Action::Cancel,
+                Action::Retire,
+                Action::Inspect,
+            ] {
                 ensure!(s.transaction(op).is_err());
             }
         }
@@ -264,6 +294,9 @@ impl Handoff {
         Ok(())
     }
 
+    pub fn inspect(&self) -> Result<String> {
+        self.next().build(Action::Inspect, Some(self))
+    }
     pub fn resume(&self) -> Result<String> {
         self.next().build(Action::Reserve, Some(self))
     }
