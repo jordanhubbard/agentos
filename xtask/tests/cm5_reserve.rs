@@ -530,3 +530,73 @@ fn all_unstarted_transfers_match_live_quorum() {
         .unwrap()
         .contains("handoff limit reached"));
 }
+
+#[test]
+fn reconcile_retirement_only_from_the_exact_success_branch() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../docs/qualification/jan01/cm5-terminal");
+    let tmp = tempfile::tempdir().unwrap();
+    for (scenario, file, op, id_op) in [
+        ("basic", "reservation.json", "inspect-retired", "id"),
+        (
+            "eight",
+            "unstarted.json-8",
+            "inspect-retired-resumed",
+            "handoff-id",
+        ),
+    ] {
+        let dir = root.join(scenario);
+        let reply = tmp.path().join(scenario);
+        let request = std::fs::read(dir.join(file)).unwrap();
+        let id = run(id_op, &request);
+        assert!(id.status.success());
+        let result = run(op, &request);
+        assert!(result.status.success());
+        let mut expected = Vec::new();
+        flate2::read::GzDecoder::new(
+            std::fs::File::open(dir.join("inspect-retired.txn.gz")).unwrap(),
+        )
+        .read_to_end(&mut expected)
+        .unwrap();
+        assert_eq!(result.stdout, expected);
+        let txn = String::from_utf8(expected).unwrap();
+        assert_eq!(txn.matches("version(").count(), 14);
+        assert_eq!(txn.matches("/grant\"").count(), 7);
+        assert_eq!(txn.matches("get ").count(), 2);
+        assert!(!txn.contains("put ") && !txn.contains("del ") && !txn.contains("/start/"));
+        let good = dir.join("inspect-retired.log");
+        let check = || invoke(&[&format!("check-{op}"), reply.to_str().unwrap()], &request);
+        std::os::unix::fs::symlink(&good, &reply).unwrap();
+        assert!(!check().status.success());
+        std::fs::remove_file(&reply).unwrap();
+        let bytes = std::fs::read_to_string(good).unwrap();
+        std::fs::write(&reply, &bytes).unwrap();
+        let checked = check();
+        assert!(checked.status.success());
+        assert_eq!(
+            checked.stdout,
+            [&b"observed-retired "[..], &id.stdout].concat()
+        );
+        for bad in [
+            bytes.replace("SUCCESS", "FAILURE"),
+            bytes.replace("retired-", "active-"),
+            bytes.replace("retired-", "retired-0"),
+            bytes.trim_end().to_string(),
+            format!("{bytes}{}", "x".repeat(10000)),
+        ] {
+            std::fs::write(&reply, bad).unwrap();
+            let rejected = check();
+            assert!(!rejected.status.success() && rejected.stdout.is_empty());
+        }
+        if scenario == "eight" {
+            for kind in ["board", "tenant", "grant"] {
+                let conflicting =
+                    std::fs::read_to_string(dir.join(format!("inspect-reused-{kind}.log")))
+                        .unwrap();
+                assert_eq!(conflicting, bytes.replace("SUCCESS", "FAILURE"));
+                std::fs::write(&reply, conflicting).unwrap();
+                assert!(!check().status.success());
+            }
+        }
+    }
+}

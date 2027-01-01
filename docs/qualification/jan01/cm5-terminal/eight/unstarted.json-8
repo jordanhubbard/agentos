@@ -1,0 +1,89 @@
+{
+  "source": {
+    "tenant": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "job": "8fc20638453b146b0dd7a4bbec285eb56c59070cdcba04a22d6f000000000001",
+    "epoch": "11111111111111111111111111111111",
+    "coordinator": "6e4d024807396ac3a5bea621110669819668d75c3f62443a669245e85a814191",
+    "crl": "692f138170aa1ed90ae9e773943b9f5e17e8cefccf5706ed8f8ad42890befdd2",
+    "slots": [
+      {
+        "board": "0000000000000000000000000000000000000000000000000000000000000001",
+        "leaf": "32dff4f84ec049f616f29a28a660dc2667b10c65b91134c22acb2ba00ba8e7c8"
+      },
+      {
+        "board": "0000000000000000000000000000000000000000000000000000000000000002",
+        "leaf": "844ecd16c1342c22860da55c6a7ce6b0cd5ff01d85037f3e1cf642fd6ef0ac5a"
+      },
+      {
+        "board": "0000000000000000000000000000000000000000000000000000000000000003",
+        "leaf": "303c216acb6de7cdcb0eee2be18aa1537d8f693a3e5735b67b738578611a34a2"
+      },
+      {
+        "board": "0000000000000000000000000000000000000000000000000000000000000004",
+        "leaf": "4c0be5f6e8948b738b42154621e33775b934bc01f5217131225e8388d5bd2c06"
+      },
+      {
+        "board": "0000000000000000000000000000000000000000000000000000000000000005",
+        "leaf": "0258a232851e9e48cee6c6d6123ff4bc9e23f3049b253878cfe0f9922f47a6e5"
+      },
+      {
+        "board": "0000000000000000000000000000000000000000000000000000000000000006",
+        "leaf": "ed1ca7832f3aaf9d31d91e7c7e9c6ef692b5bec08a7a6d5ceb74cdaadd186486"
+      }
+    ]
+  },
+  "previous": [
+    {
+      "started_coordinator": false,
+      "started_workers": 0,
+      "epoch": "33333333333333333333333333333333",
+      "crl": "9c4dfff221f47f7079599d670dd2bab692ba9939e1ca78f56dbe633c37073c97",
+      "checkpoint": "fb5eb15f4e15de8525253872765c29dacfdfb2e035b49f3534bea1f10330a926"
+    },
+    {
+      "started_coordinator": false,
+      "started_workers": 0,
+      "epoch": "00000000000000000000000000000004",
+      "crl": "9c4dfff221f47f7079599d670dd2bab692ba9939e1ca78f56dbe633c37073c97",
+      "checkpoint": "fb5eb15f4e15de8525253872765c29dacfdfb2e035b49f3534bea1f10330a926"
+    },
+    {
+      "started_coordinator": false,
+      "started_workers": 0,
+      "epoch": "00000000000000000000000000000005",
+      "crl": "9c4dfff221f47f7079599d670dd2bab692ba9939e1ca78f56dbe633c37073c97",
+      "checkpoint": "fb5eb15f4e15de8525253872765c29dacfdfb2e035b49f3534bea1f10330a926"
+    },
+    {
+      "started_coordinator": false,
+      "started_workers": 0,
+      "epoch": "00000000000000000000000000000006",
+      "crl": "9c4dfff221f47f7079599d670dd2bab692ba9939e1ca78f56dbe633c37073c97",
+      "checkpoint": "fb5eb15f4e15de8525253872765c29dacfdfb2e035b49f3534bea1f10330a926"
+    },
+    {
+      "started_coordinator": false,
+      "started_workers": 0,
+      "epoch": "00000000000000000000000000000007",
+      "crl": "9c4dfff221f47f7079599d670dd2bab692ba9939e1ca78f56dbe633c37073c97",
+      "checkpoint": "fb5eb15f4e15de8525253872765c29dacfdfb2e035b49f3534bea1f10330a926"
+    },
+    {
+      "started_coordinator": false,
+      "started_workers": 0,
+      "epoch": "00000000000000000000000000000008",
+      "crl": "9c4dfff221f47f7079599d670dd2bab692ba9939e1ca78f56dbe633c37073c97",
+      "checkpoint": "fb5eb15f4e15de8525253872765c29dacfdfb2e035b49f3534bea1f10330a926"
+    },
+    {
+      "started_coordinator": false,
+      "started_workers": 0,
+      "epoch": "00000000000000000000000000000009",
+      "crl": "9c4dfff221f47f7079599d670dd2bab692ba9939e1ca78f56dbe633c37073c97",
+      "checkpoint": "fb5eb15f4e15de8525253872765c29dacfdfb2e035b49f3534bea1f10330a926"
+    }
+  ],
+  "epoch": "22222222222222222222222222222222",
+  "crl": "9c4dfff221f47f7079599d670dd2bab692ba9939e1ca78f56dbe633c37073c97",
+  "checkpoint": "fb5eb15f4e15de8525253872765c29dacfdfb2e035b49f3534bea1f10330a926"
+}

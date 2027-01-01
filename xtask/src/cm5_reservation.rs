@@ -30,6 +30,7 @@ pub enum Action {
     Cancel,
     Retire,
     Inspect,
+    InspectRetired,
 }
 
 impl Reservation {
@@ -98,10 +99,22 @@ impl Reservation {
             }
         }
         for (scope, value) in grants {
-            if action != Action::Retire {
+            if !matches!(action, Action::Retire | Action::InspectRetired) {
                 conditions.push(format!("version(\"{scope}/start/{epoch}\") = \"0\""));
             }
             held.push((format!("{scope}/grant"), value));
+        }
+        // Reuse makes this snapshot inconclusive, even with a matching tombstone.
+        if action == Action::InspectRetired {
+            conditions.push(format!("value(\"{record}\") = \"retired-{id}\""));
+            conditions.push(format!("value(\"{fence}\") = \"{id}\""));
+            for (key, _) in held {
+                conditions.push(format!("version(\"{key}\") = \"0\""));
+            }
+            return Ok(format!(
+                "{}\n\nget {record}\n\nget {record}\n\n",
+                conditions.join("\n")
+            ));
         }
         // Read both branches. Only SUCCESS identifies this exact pre-start
         // allocation. A matching job value by itself is insufficient.
@@ -208,6 +221,7 @@ mod tests {
                 Action::Cancel,
                 Action::Retire,
                 Action::Inspect,
+                Action::InspectRetired,
             ] {
                 ensure!(s.transaction(op).is_err());
             }
@@ -426,6 +440,9 @@ impl Handoff {
     }
     pub fn inspect(&self) -> Result<String> {
         self.next().build(Action::Inspect, Some(self))
+    }
+    pub fn inspect_retired(&self) -> Result<String> {
+        self.next().build(Action::InspectRetired, Some(self))
     }
     pub fn resume(&self) -> Result<String> {
         self.next().build(Action::Reserve, Some(self))
