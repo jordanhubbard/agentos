@@ -35,6 +35,44 @@ pub(super) fn validate_cut(wire: &[u8], console: &[u8]) -> Result<()> {
     Ok(())
 }
 
+fn survival(before: &[u8], console: &[u8], replies: &[u8]) -> Result<[[u64; 4]; 2]> {
+    validate_cut(before, console)?;
+    ensure!(replies.len() == 78);
+    let words = |r: &[u8]| -> [u64; 4] {
+        std::array::from_fn(|i| u64::from_le_bytes(r[6 + 8 * i..14 + 8 * i].try_into().unwrap()))
+    };
+    let mut last = words(&before[before.len() - 39..]);
+    let mut samples = [[0; 4]; 2];
+    for (i, r) in replies.chunks_exact(39).enumerate() {
+        ensure!(
+            r[..6] == [1, 4 + i as u8, 4, 1, 1, 0] && r.iter().fold(0, |a, b| a ^ b) == 0,
+            "unexpected post-loss reply"
+        );
+        let now = words(r);
+        ensure!(now[1] == 0 && now[3] == 0 && now[0] >= last[0] && now[2] >= last[2]);
+        if i == 1 {
+            ensure!(
+                now[0] > last[0] && now[2] > last[2],
+                "no post-loss progress: {last:?} -> {now:?}"
+            );
+        }
+        samples[i] = now;
+        last = now;
+    }
+    Ok(samples)
+}
+
+pub(super) fn verify_survival(out: &Path, wire: &[u8], console: &[u8]) -> Result<()> {
+    let before = fs::read(out.join("observed.tx"))?;
+    let replies = fs::read(out.join("post.rx"))?;
+    let samples = survival(&before, console, &replies)?;
+    ensure!(wire.strip_prefix(before.as_slice()) == Some(replies.as_slice()));
+    ensure!(
+        serde_json::from_slice::<Value>(&fs::read(out.join("progress.json"))?)? == json!(samples)
+    );
+    Ok(())
+}
+
 fn pending(root: &Path, boot: &str) -> Result<Value> {
     let rows: Vec<Value> =
         serde_json::from_str(&ok(restart::place(root, &Value::Null, "journal-list")
@@ -54,6 +92,7 @@ pub(super) fn cut(
     target: &mut Vm,
     bridge: Vm,
     console: &[u8],
+    mut port: File,
 ) -> Result<()> {
     let boot = management_boot(client)?;
     let pool = json!([addressed::member(None, client, &boot)]);
@@ -92,6 +131,40 @@ pub(super) fn cut(
     ensure!(target.0.try_wait()?.is_none());
     let state = qmp_reader(dir, true)?(Some(json!({"execute":"query-status"})))?;
     ensure!(state["running"] == true && state["status"] == "running");
+    // Both processes are reaped. No command from the manager may cross
+    // this boundary. STATUS consumes a sequence but grants no admission.
+    ensure!(fs::read(&wire)? == fs::read(out.join("observed.tx"))?);
+    let mut replies = [0u8; 78];
+    for (index, reply) in replies.chunks_exact_mut(39).enumerate() {
+        if index != 0 {
+            sleep(Duration::from_millis(300));
+        }
+        let seq = 4 + index as u8;
+        let request = [1, seq, 3, 0, 0, 0, 0, 1 ^ seq ^ 3];
+        ensure!(std::io::Write::write(&mut port, &request)? == request.len());
+        let deadline = Instant::now() + Duration::from_secs(3);
+        let mut got = 0;
+        while got < reply.len() {
+            ensure!(
+                Instant::now() < deadline,
+                "post-loss STATUS {seq} timed out"
+            );
+            match std::io::Read::read(&mut port, &mut reply[got..]) {
+                Ok(0) => anyhow::bail!("post-loss port closed"),
+                Ok(n) => got += n,
+                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                    sleep(Duration::from_millis(2))
+                }
+                Err(e) => return Err(e.into()),
+            }
+        }
+    }
+    fs::write(out.join("post.rx"), replies)?;
+    let samples = survival(&fs::read(out.join("observed.tx"))?, console, &replies)?;
+    fs::write(
+        out.join("progress.json"),
+        serde_json::to_vec_pretty(&samples)?,
+    )?;
     let intent = pending(root, &boot)?;
     fs::write(
         out.join("cut.json"),
@@ -214,9 +287,20 @@ pub(super) fn run(out: &Path, dir: &Path, held: &[File]) -> Result<usize> {
 // Validate a saved run without using the original hosts or modifying the journal.
 #[test]
 fn replay_cut() -> Result<()> {
+    replay_archive("primary-loss", false)
+}
+
+#[test]
+fn replay_survival() -> Result<()> {
+    replay_archive("primary-orphan", true)
+}
+
+fn replay_archive(case: &str, witness: bool) -> Result<()> {
     use std::io::Read;
     let root = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../docs/qualification/jan01/primary-loss/runtime");
+        .join("../docs/qualification/jan01")
+        .join(case)
+        .join("runtime");
     let read =
         |name: &str| -> Result<Value> { Ok(serde_json::from_slice(&fs::read(root.join(name))?)?) };
     let unpack = |name: &str| -> Result<Vec<u8>> {
@@ -230,7 +314,29 @@ fn replay_cut() -> Result<()> {
     let observed = fs::read(root.join("cut/observed.tx"))?;
     let wire = fs::read(root.join("cut/wire.tx"))?;
     let console = unpack("cut/console.gz")?;
-    ensure!(observed == wire);
+    if witness {
+        let dir = root.join("cut");
+        verify_survival(&dir, &wire, &console)?;
+        ensure!(verify_survival(&dir, &wire[..wire.len() - 1], &console).is_err());
+        let replies = fs::read(dir.join("post.rx"))?;
+        // Preserve the XOR while falsifying sequence, state or peer counters.
+        for field in [1, 2, 3, 4, 5, 14, 30] {
+            let mut altered = replies.clone();
+            altered[39 + field] ^= 1;
+            altered[77] ^= 1;
+            ensure!(survival(&observed, &console, &altered).is_err());
+        }
+        // An active but stalled worker is insufficient even with fresh sequences.
+        for field in [6, 22] {
+            let mut stalled = replies.clone();
+            stalled.copy_within(field..field + 8, 39 + field);
+            stalled[77] = stalled[39..77].iter().fold(0, |a, b| a ^ b);
+            ensure!(survival(&observed, &console, &stalled).is_err());
+        }
+    } else {
+        ensure!(observed == wire);
+    }
+    let wire = observed;
     validate_cut(&wire, &console)?;
     ensure!(validate_cut(&wire[..wire.len() - 39], &console).is_err());
     let mut changed = wire.clone();
@@ -356,5 +462,44 @@ fn short_run_is_not_a_completion() -> Result<()> {
         }
     }
     ensure!(arm_boots.len() == 2 && completions == 1);
+    Ok(())
+}
+
+// The ordinary pair has no manager-loss journal. The short Arm exchange
+// must stay failed even though the PC independently completed.
+#[test]
+fn paired_short_refusal() -> Result<()> {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../docs/qualification/jan01/primary-orphan/short");
+    let read =
+        |name: &str| -> Result<Value> { Ok(serde_json::from_slice(&fs::read(root.join(name))?)?) };
+    let pc = read("reconciled.json")?;
+    let job = read("arm-submission.json")?;
+    let inspect = read("arm-refusal.json")?;
+    let result = read("result.json")?;
+    let boot = inspect["boot"].as_str().unwrap().to_owned();
+    let request = inspect["request"].as_str().unwrap();
+    ensure!(
+        boot.len() == 36 && request.len() == 32 && request.bytes().all(|c| c.is_ascii_hexdigit())
+    );
+    ensure!(
+        pc["manager"] != boot && pc["receipt"]["calls"] == 32 && pc["receipt"]["retired"] == true
+    );
+    let reason = "(short before=84 after=1559) interval_ns=500161134\nError: placement unconfirmed, fence and reconcile before reuse\n\nCaused by:\n    management SSH failed\n";
+    let submission = format!("Arm submission MGMT_MANAGER={boot} MGMT_REQUEST={request}\naos-node: invalid progress evidence, fence target {reason}");
+    ensure!(
+        job["diagnostic"] == submission
+            && result["passed"] == false
+            && result["error"] == format!("exit status: 1 {submission}")
+    );
+    ensure!(
+        inspect["diagnostic"]
+            == format!(
+                "aos-node: previous exchange uncertain, fence target before recovery {reason}"
+            )
+    );
+    for row in [job, inspect] {
+        ensure!(row["boot"] == boot && row["status"] == 1 && row["stdout_bytes"] == 0);
+    }
     Ok(())
 }
