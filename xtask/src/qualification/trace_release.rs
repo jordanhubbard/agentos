@@ -8,6 +8,8 @@ use crate::cmd_test::trace_slices;
 mod cursor;
 #[path = "trace_endpoint.rs"]
 mod endpoint;
+#[path = "trace_frame_group.rs"]
+mod frame_group;
 #[path = "trace_group37.rs"]
 mod group37;
 #[path = "trace_host_placement.rs"]
@@ -3169,7 +3171,6 @@ fn status_service_screen<const N: usize>(
     rx: &str,
     faults: &[(&str, &str, &str)],
 ) -> Result<()> {
-    use crate::cmd_test::qualification::trace_series::qualification_failure_serial;
     let root = PathBuf::from(std::env::var("SCHED_WORK")?);
     let paired = root.join("paired");
     let stock = drivers
@@ -3195,37 +3196,7 @@ fn status_service_screen<const N: usize>(
         &mut BTreeSet::new(),
     )?;
     replay_rx(&root, "stock", loader, rx)?;
-    for &(name, image, expected) in faults {
-        let raw = read_receipt(&paired, name, 2)?;
-        ensure!(
-            trace_image::parse(&raw)
-                .context("missing fault identity")?
-                .matches_pilot(loader, image),
-            "wrong image for {name}"
-        );
-        qualification_failure_serial(&raw, expected)
-            .with_context(|| format!("missing exact {name} failure"))?;
-        for marker in [
-            "PLACEMENT reverse paused main 1 10 0 0 12",
-            "[xtask:test] diagnostic icount shift=4",
-            "[xtask:test] timer slack 1",
-            "[xtask:test] paired TCG",
-            "[rt] lab priorities",
-        ] {
-            ensure!(qualification_failure_serial(&format!("{marker}\n{raw}"), expected).is_none());
-        }
-        ensure!(qualification_failure_serial(
-            &raw.replacen(expected, "[child-spawn-parent] FAIL other", 1),
-            expected
-        )
-        .is_none());
-        for &(_, _, other) in faults {
-            if other != expected {
-                ensure!(qualification_failure_serial(&raw, other).is_none());
-            }
-        }
-        ensure!(measurements(&raw, Profile::Paired).is_err());
-    }
+    check_status_faults(&paired, loader, faults)?;
     let raw = read_receipt(&paired, "restored", 0)?;
     ensure!(trace_image::parse(&raw)
         .context("missing restored identity")?
@@ -4446,5 +4417,40 @@ fn four_call_groups_reject_rotated_denials() -> Result<()> {
         }
     }
     ensure!(challenged == [16; 4]);
+    Ok(())
+}
+fn check_status_faults(paired: &Path, loader: &str, faults: &[(&str, &str, &str)]) -> Result<()> {
+    use crate::cmd_test::qualification::trace_series::qualification_failure_serial;
+    for &(name, image, expected) in faults {
+        let raw = read_receipt(paired, name, 2)?;
+        ensure!(
+            trace_image::parse(&raw)
+                .context("missing fault identity")?
+                .matches_pilot(loader, image),
+            "wrong image for {name}"
+        );
+        qualification_failure_serial(&raw, expected)
+            .with_context(|| format!("missing exact {name} failure"))?;
+        for marker in [
+            "PLACEMENT reverse paused main 1 10 0 0 12",
+            "[xtask:test] diagnostic icount shift=4",
+            "[xtask:test] timer slack 1",
+            "[xtask:test] paired TCG",
+            "[rt] lab priorities",
+        ] {
+            ensure!(qualification_failure_serial(&format!("{marker}\n{raw}"), expected).is_none());
+        }
+        ensure!(qualification_failure_serial(
+            &raw.replacen(expected, "[child-spawn-parent] FAIL other", 1),
+            expected
+        )
+        .is_none());
+        for &(_, _, other) in faults {
+            if other != expected {
+                ensure!(qualification_failure_serial(&raw, other).is_none());
+            }
+        }
+        ensure!(measurements(&raw, Profile::Paired).is_err());
+    }
     Ok(())
 }

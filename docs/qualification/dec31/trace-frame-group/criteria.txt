@@ -1,0 +1,15 @@
+#492. Joint STATUS register path and grouped trace output on the
+unchanged active 2/50 ms per-role schedule, 56 refills, zero flags,
+150/225/235. Compare both components independently on the same lab.
+Order framegroup-1 frame-1 group-1 frame-2 group-2 framegroup-2
+group-3 framegroup-3 frame-3 rx fault dirty restored.
+Keep all 100 generations and pressure, alternating workload, 8-word
+envelope, one direct and 64 batch decisions per arm, four denials,
+authority, ordering, loss and collector recovery, 1 s through drain.
+Require distinct original receipts and pinned image hashes, identical
+requester and service ELFs between frame and framegroup, identical
+collector ELFs between group and framegroup. Negative images must
+reject wrong baud and denied tail residue. RX and restoration required.
+No promotion unless all three joint boots pass all six strict limits
+individually: median rate loss <5% and p99 growth <10% on direct,
+batch and combined. No replacement runs. No aggregate qualification.
