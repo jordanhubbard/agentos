@@ -1,0 +1,17 @@
+agentOS private lab media | Pi 5B single-UART control
+
+Use only in an isolated test environment. This is an x86-64 UEFI setup
+image with a local keyboard menu. It prepares PC99 diagnostic and Pi 5B
+rpi5b_2gb control images. It contains no enrolled SSH keys. The setup disk
+is not a Pi boot disk. Check the exact byte capacities in keyboard.json.
+The QEMU test sizes are synthetic. Never resize a verified disk.
+
+The Pi debug UART is an administrative interface. Anyone with access may
+start and stop agents and may have bootloader access. Use a trusted,
+isolated peer. Keep it silent through firmware startup. After the AOS-PORT-1
+handoff this is a binary protocol at 115200 8N1. It has no authentication.
+Do not send terminal input. Reboot after loss of framing. An SSH connection
+to a separate manager does not authenticate the physical UART.
+
+No physical write or boot is approved by this kit. The Pi payload has been
+checked as data. Its operation on physical hardware remains unverified.

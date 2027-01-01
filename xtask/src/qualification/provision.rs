@@ -34,6 +34,31 @@ pub(super) const ADMISSION: PiPin = PiPin {
     payload: "1cfe15c839bd0d8676557b88561f7eff410e7e6ad4b99bdf58c8205e07b4f0d5",
     bytes: 2825196,
 };
+// Release MCS image with an administrative binary protocol on serial10.
+// Never select it implicitly through a diagnostic or virt profile.
+const PI_CONTROL: PiPin = PiPin {
+    disk: "7fd07cf4b6de33e593473a3c8e9700135f4fe9512bae2d46d7708c1a7b496aef",
+    fat: "24cb4d4232d8967d91469caa14d2f975932ff6b6a419f1d167d5f8f53ab6b6e1",
+    reader: "1a3084344bdba3c26b0e862ea0baf5b4f5b6042e9321e81665aac480706e6e69",
+    sd_loader: Some("e615c1b9a64d1cd72beb338c9731c96c3fc3e6fd6fa9be6f1528c39391613925"),
+    payload: "0c201e1dab3322e34754cfec1e405ce9b661f4ffa16cf24dd59ccd8d5c40408e",
+    bytes: 2727076,
+};
+
+fn check_pi_control(source: &str, mode: Option<&std::ffi::OsStr>) -> Result<()> {
+    let control = match mode.and_then(|s| s.to_str()) {
+        None if mode.is_none() => false,
+        Some("0") => false,
+        Some("1") => true,
+        _ => bail!("invalid Pi control selection"),
+    };
+    ensure!(
+        control == (source == PI_CONTROL.disk),
+        "Pi control profile mismatch"
+    );
+    Ok(())
+}
+
 const TURNOVER: PiPin = PiPin {
     disk: "f35575affcc9f8568a8f7965e1e869328f3c9c11d50fa4062b0682367dc82d82",
     fat: "90a0ce3c7deff206f4b927adbf7bc18043f544efae62efb82116e727604ee5a4",
@@ -46,6 +71,7 @@ const PI_PINS: &[PiPin] = &[
     PI,
     TURNOVER,
     ADMISSION,
+    PI_CONTROL,
     PiPin {
         disk: "62abe8532b85806e3981af25ab88fa93e020c1cfefa72d118a6038452d57de87",
         fat: "58654760914f4b1da00aebfe98b4eeec014f6df946d590e7a7bb04b7d67ad9bb",
@@ -410,6 +436,9 @@ fn install(
             record["bytes"] == bytes && record["source_sha256"] == pin,
             "wrong compact {name} source or capacity"
         );
+    }
+    if !pc {
+        check_pi_control(&pin, std::env::var_os("AOS_PI_CONTROL").as_deref())?;
     }
     let expected_fat = if pc {
         let profile = service_media()?;
@@ -878,6 +907,31 @@ mod tests {
     }
 
     #[test]
+    fn pi_control_is_explicit_and_matches_the_release_build() -> Result<()> {
+        let pins = include_str!("../../../boards/rpi5/primary.sha256");
+        for (file, hash) in [
+            ("rpi5b_2gb.raw", PI_CONTROL.disk),
+            ("rpi5b_2gb/agentos.img", PI_CONTROL.payload),
+            ("virtboot/u-boot.bin", PI_CONTROL.reader),
+            ("u-boot-2024.07/u-boot.bin", PI_CONTROL.sd_loader.unwrap()),
+        ] {
+            ensure!(pins.lines().any(|line| line == format!("{hash}  {file}")));
+        }
+        for pin in PI_PINS {
+            let control = pin.disk == PI_CONTROL.disk;
+            for mode in [None, Some(std::ffi::OsStr::new("0"))] {
+                assert_eq!(check_pi_control(pin.disk, mode).is_err(), control);
+            }
+            assert_eq!(
+                check_pi_control(pin.disk, Some("1".as_ref())).is_ok(),
+                control
+            );
+            ensure!(check_pi_control(pin.disk, Some("01".as_ref())).is_err());
+        }
+        Ok(())
+    }
+
+    #[test]
     fn firmware_requires_complete_read_and_matching_digest() {
         for p in PI_PINS {
             let valid = format!(
@@ -1091,6 +1145,12 @@ pub(super) fn provision_record(receipt: &Value, board: &str) -> Result<(u64, Str
     )?;
     let pin = record["sha256"].as_str().context("missing disk hash")?;
     if board == "pi5b" {
+        check_pi_control(
+            record["source_sha256"]
+                .as_str()
+                .context("missing Pi source")?,
+            std::env::var_os("AOS_PI_CONTROL").as_deref(),
+        )?;
         ensure!(
             PI_PINS
                 .iter()
@@ -1207,6 +1267,13 @@ pub(super) fn local_kit(run: &Run) -> Result<Value> {
         "different provision receipt"
     );
     let original: Value = serde_json::from_slice(&receipt)?;
+    let pi_control = original["evidence"]["pi5b"]["source_sha256"] == PI_CONTROL.disk;
+    let export =
+        std::env::var_os("INSTALLER_TRANSFER").as_deref() == Some(std::ffi::OsStr::new("1"));
+    ensure!(
+        !(pi_control && export),
+        "generic transfer omits Pi control warning"
+    );
     let keyboard = receipt_bytes(&path("MGMT_RESULT")?.join("result.json"))?;
     let proof: Value = serde_json::from_slice(&keyboard)?;
     ensure!(
@@ -1260,18 +1327,23 @@ pub(super) fn local_kit(run: &Run) -> Result<Value> {
         File::create_new(&file)?.write_all(&data)?;
         sums.push_str(&format!("{}  {name}\n", sha256_file(&file)?));
     }
+    if pi_control {
+        let warning = stage.join("CONTROL.txt");
+        File::create_new(&warning)?
+            .write_all(include_bytes!("../../../boards/rpi5/CONTROL.txt"))?;
+        sums.push_str(&format!("{}  CONTROL.txt\n", sha256_file(&warning)?));
+    }
     File::create_new(stage.join("SHA256SUMS"))?.write_all(sums.as_bytes())?;
     let digest = sha256_file(&stage.join("SHA256SUMS"))?;
-    let transfer =
-        if std::env::var_os("INSTALLER_TRANSFER").as_deref() == Some(std::ffi::OsStr::new("1")) {
-            transfer::package(&image.join("initrd"), run, &stage, &original, &pin)?
-        } else {
-            Value::Null
-        };
+    let transfer = if export {
+        transfer::package(&image.join("initrd"), run, &stage, &original, &pin)?
+    } else {
+        Value::Null
+    };
     let kit = run.dir.join("local-kit");
     fs::rename(stage, &kit)?;
     Ok(
-        json!({"transfer":transfer,"kit":kit,"manifest_sha256":digest,"physical":false,"installer_arch":"x86_64","diagnostic_only":true}),
+        json!({"transfer":transfer,"kit":kit,"manifest_sha256":digest,"physical":false,"installer_arch":"x86_64","diagnostic_only":true,"pi_uart_control":pi_control}),
     )
 }
 

@@ -1,0 +1,10 @@
+#468. Use the pinned rpi5b_2gb single-UART release payload, its SD loader
+and matching Arm virt reader with the PC99 1080p diagnostic. Require
+exact capacity provisioning, refusal of swapped firmware and ordinary
+diagnostic menu use, explicit trusted-cable warning, and negative tests
+for cross-profile inputs. Exercise the UEFI keyboard installer in QEMU
+with both disposable USB drives. Require zero cancellation writes,
+whole-disk digests after completion, unchanged Pi FAT, successful PC
+rehearsal and Arm virt firmware readback without executing the Pi code.
+No hardware operations, embedded credentials, production or seL4 proof
+claims. The UART peer can control agents and must be trusted.

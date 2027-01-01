@@ -1,0 +1,7 @@
+SHA256SUMS: OK
+installer.raw: OK
+agentos-pc99.raw.zst: OK
+agentos-pi5b.raw.zst: OK
+provision.json: OK
+keyboard.json: OK
+CONTROL.txt: OK

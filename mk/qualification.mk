@@ -211,6 +211,10 @@ qualification-rebuild-compact:
 	@test -n "$$PAIR_INPUT" || { echo 'set PAIR_INPUT to compact admission pair evidence' >&2; exit 1; }
 	AOS_PC99_IPC=survive AOS_PC99_DISPLAY=1080p PC99_BYTES=8000000000 PI5B_BYTES=16000000000 AOS_EFI_PROVISION=rebuild-compact cargo xtask qualify provision
 
+.PHONY: qualification-provision-pi-control
+qualification-provision-pi-control:
+	AOS_PI_CONTROL=1 cargo xtask qualify provision
+
 .PHONY: qualification-provision
 qualification-provision:
 	cargo xtask qualify provision
@@ -5143,8 +5147,8 @@ test-writer-archive:
 test-management-usb-full: test-writer-archive
 
 # Local or private x86 UEFI installer. Never write a physical device or publish keys.
-.PHONY: installer-usb installer-usb-admission installer-usb-local installer-usb-admission-local installer-usb-primary-local
-installer-usb installer-usb-admission installer-usb-local installer-usb-admission-local installer-usb-primary-local:
+.PHONY: installer-usb installer-usb-admission installer-usb-local installer-usb-admission-local installer-usb-primary-local installer-usb-pi-control-local
+installer-usb installer-usb-admission installer-usb-local installer-usb-admission-local installer-usb-primary-local installer-usb-pi-control-local:
 	@test -n "$$INSTALLER_OUT" && test ! -e "$$INSTALLER_OUT"
 	@if test -n "$(filter %-local,$@)"; then test -z "$${MGMT_PUB:-}"; else test -n "$$MGMT_PUB"; fi
 	MGMT_STAGE=$(if $(filter installer-usb,$@),usb-menu,$(patsubst installer-%,%,$@)) MGMT_OUT="$$INSTALLER_OUT" $(MAKE) -C tools/management image
@@ -6064,3 +6068,9 @@ export-writer-rehearsal: media-unpack
 	sha256sum LICENSE START.md disks.sha256 agentos-media setup-programs.tar transfer/* >SHA256SUMS; \
 	tar --mtime=@0 --owner=0 --group=0 --numeric-owner --sort=name -cf "$$work/private.tar" .; \
 	mv "$$work/private.tar" "$$out/"; cd "$$out"; sha256sum private.tar
+
+.PHONY: installer-pi-control-kit qualification-rehearse-pi-control
+installer-pi-control-kit: check-installer-local
+	AOS_PI_CONTROL=1 cargo xtask qualify installer-local-kit
+qualification-rehearse-pi-control:
+	AOS_PI_CONTROL=1 cargo xtask qualify rehearse

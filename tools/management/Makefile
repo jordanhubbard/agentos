@@ -10,7 +10,9 @@ image:
 	test -n "$$MGMT_OUT" && test -n "$$MGMT_DEPS"
 	# Reuse the local image's no-SSH policy for QEMU admission payloads.
 	admission=0
+	pi_control=0
 	case "$$MGMT_STAGE" in
+	  usb-pi-control-local) pi_control=1; MGMT_STAGE=usb-local ;;
 	  usb-primary-local) admission=2; MGMT_STAGE=usb-local ;;
 	  usb-admission-local) admission=1; MGMT_STAGE=usb-local ;;
 	  usb-admission) admission=1 ;;
@@ -65,6 +67,7 @@ image:
 	  echo "f913bd9c704ac8a5fc7f06603d8edc5f93714e9ebadade2a846c4cb0beb410a3  $$out/linux" | sha256sum -c -
 	  if (( admission )); then flags+=(-DAOS_USB_ADMISSION); fi
 	  if (( admission == 2 )); then flags+=(-DAOS_PRIMARY_UART); fi
+	  if (( pi_control )); then flags+=(-DAOS_PI_CONTROL); fi
 	  if [[ "$$MGMT_STAGE" = usb-local ]]; then flags+=(-DAOS_USB_LOCAL); fi
 	  $(CC) -static -Os -Wall -Wextra -Werror "$${flags[@]}" installer.c -o "$$tree/init"
 	  if [[ "$$MGMT_STAGE" != usb-local ]]; then
@@ -103,7 +106,7 @@ image:
 	      zstd -q -3 --single-thread --check "$$file" -o "$$tree/etc/$$board.zst"
 	    done
 	  else
-	    (cd ../.. && USB_STAGE="$$out" cargo xtask qualify installer-inputs)
+	    (cd ../.. && AOS_PI_CONTROL="$$pi_control" USB_STAGE="$$out" cargo xtask qualify installer-inputs)
 	  fi
 	fi
 	if [[ "$$MGMT_STAGE" != fence-lab && "$$MGMT_STAGE" != usb-local && "$$MGMT_STAGE" != usb-menu && "$$MGMT_STAGE" != usb-admission ]]; then

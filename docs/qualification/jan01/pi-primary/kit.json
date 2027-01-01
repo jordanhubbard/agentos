@@ -1,0 +1,16 @@
+{
+  "elapsed_ms": 154,
+  "error": null,
+  "evidence": {
+    "diagnostic_only": true,
+    "installer_arch": "x86_64",
+    "kit": "/var/tmp/release010.STNIHMGO/main/_build/evidence/installer-local-kit-4CKNTq/local-kit",
+    "manifest_sha256": "84d198712376b97aef802169505b5a934a7152bcf2ad7ea26dfefa8624533b71",
+    "physical": false,
+    "pi_uart_control": true,
+    "transfer": null
+  },
+  "passed": true,
+  "schema": 1,
+  "suite": "installer-local-kit"
+}
