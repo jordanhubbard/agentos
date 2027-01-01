@@ -1,5 +1,10 @@
 # Serial IPC under pool exhaustion
 
+[Direct writer prefixes](dec31/trace-prefix/) kept the grouped collector
+ELF identical. Neither modeled contiguous prefix used the inline paired
+stores. All three trials missed direct costs. Keep stock. Replay with
+`make GUEST_OS=none qualification-trace-prefix-replay`.
+
 [Paired Arm STATUS transfers](dec31/trace-pair-words/) reduced the
 requester tail clear from four stores to two. All three candidate
 boots missed direct p99. Keep stock. Reproduce with

@@ -258,6 +258,7 @@ fn screen_captures<const N: usize>(
                 | "lanes"
                 | "group"
                 | "joined"
+                | "prefix"
                 | "deepgroup"
                 | "serial20"
                 | "unblock"
@@ -3619,11 +3620,17 @@ fn check_group_links(root: &Path, profile: &str) -> Result<bool> {
         ]);
     } else if joined {
         names.extend(["joined-1", "joined-2", "joined-3"]);
+    } else if profile == "prefix" {
+        names.extend(["prefix-1", "prefix-2", "prefix-3"]);
     }
     let mut collectors = BTreeSet::new();
     for name in names {
         let combined = name.starts_with("joined-") || (joined && name == "rx");
-        let requester = if name.starts_with("edge") {
+        let requester = if profile == "prefix" && name == "rx" {
+            "ccdb830ce2391331d2d1362bfff45151c6b61f66698618e6c9fb2e575b06f7db"
+        } else if name.starts_with("prefix-") {
+            "aefcb2f77ac2945bc206882962215497fd39bd90811954026d5d97ff2585b49e"
+        } else if name.starts_with("edge") {
             "583090a6bd18d566fabcf56cce934b7b74a49ce4aa46d0bf21b2cf3513953a6d"
         } else if (profile == "phases" && name != "restored") || name.starts_with("spans-") {
             "e374d9127aab7bcbf9cab9ad06fbbbe921b7909268718a0b67b0edd6e772ecd7"
@@ -3642,6 +3649,7 @@ fn check_group_links(root: &Path, profile: &str) -> Result<bool> {
             && name != "restored")
             || name == "rx"
             || name.starts_with("group-")
+            || name.starts_with("prefix-")
             || name.starts_with("deepgroup-")
         {
             GROUP_DRAIN
@@ -3739,12 +3747,16 @@ fn deeper_requester_cannot_recycle_prior_factor_controls() -> Result<()> {
 fn writer_screen(profile: &str, image: &str, rx: &str, screen: &str) -> Result<()> {
     use crate::cmd_test::qualification::trace_series::{DEEP_CONTROL_IMAGE, GROUP_IMAGE};
     let root = PathBuf::from(std::env::var("SCHED_WORK")?);
-    let mut seen = prior_writer_controls(profile)?;
-    let joined = profile == "joined";
+    let mut seen = if profile == "prefix" {
+        prior_prefix_controls()?
+    } else {
+        prior_writer_controls(profile)?
+    };
+    let joined = matches!(profile, "joined" | "prefix");
     let deep_group = profile == "deepgroup";
     let same = match profile {
         "lanes" => true,
-        "group" | "joined" | "deepgroup" => check_group_links(&root, profile)?,
+        "group" | "joined" | "prefix" | "deepgroup" => check_group_links(&root, profile)?,
         _ => anyhow::bail!("unknown writer profile {profile}"),
     };
     let stock = ("stock", Some((SERIAL_LOADER, SERIAL_STOCK)));
@@ -3779,7 +3791,7 @@ fn writer_screen(profile: &str, image: &str, rx: &str, screen: &str) -> Result<(
         )?;
         (
             trial,
-            json!({"stock":control,"group":group,"joined":trial,"same_collector_elf":same}),
+            json!({"stock":control,"group":group,(profile):trial,"same_collector_elf":same}),
         )
     } else {
         let [control, trial] = screen_captures(&root, [stock, candidate], &mut seen, &mut unique)?;
@@ -4176,4 +4188,72 @@ fn pair_words() -> Result<()> {
             ("dirty", PAIR_DIRTY, BAD_FRAME),
         ],
     )
+}
+
+// Include intervening unchanged controls as well as the original writer pilots.
+fn prior_prefix_controls() -> Result<BTreeSet<CaptureKey>> {
+    use crate::cmd_test::qualification::trace_series::GROUP_IMAGE;
+    let mut seen = prior_pair_controls()?;
+    let base = Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/dec31");
+    for suite in ["trace-deep-group", "trace-pair-words"] {
+        let dir = base.join(suite).join("paired");
+        for n in 1..=3 {
+            check_restored_capture(
+                &dir,
+                &format!("stock-{n}"),
+                SERIAL_LOADER,
+                SERIAL_STOCK,
+                &mut seen,
+            )?;
+            if suite == "trace-deep-group" {
+                check_restored_capture(
+                    &dir,
+                    &format!("group-{n}"),
+                    SERIAL_LOADER,
+                    GROUP_IMAGE,
+                    &mut seen,
+                )?;
+            }
+        }
+    }
+    check_restored_capture(
+        &base.join("trace-pair-words/paired"),
+        "restored",
+        SERIAL_LOADER,
+        SERIAL_STOCK,
+        &mut seen,
+    )?;
+    Ok(seen)
+}
+
+const PREFIX_ORDER: [&str; 11] = [
+    "prefix-1", "group-1", "stock-1", "group-2", "stock-2", "prefix-2", "stock-3", "prefix-3",
+    "group-3", "rx", "restored",
+];
+
+#[test]
+#[ignore = "requires make qualification-trace-prefix-replay"]
+fn prefix() -> Result<()> {
+    use crate::cmd_test::qualification::trace_series::{PREFIX_IMAGE, PREFIX_RX};
+    let root = PathBuf::from(std::env::var("SCHED_WORK")?);
+    unblock::check_launches(&fs::read_to_string(root.join("order"))?, &PREFIX_ORDER)?;
+    writer_screen("prefix", PREFIX_IMAGE, PREFIX_RX, "PREFIX_SCREEN")
+}
+
+#[test]
+fn prefix_retains_control_history_and_order() -> Result<()> {
+    let mut seen = prior_prefix_controls()?;
+    let base = Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/dec31");
+    for (suite, name) in [
+        ("trace-pair-words", "stock-1"),
+        ("trace-deep-group", "group-3"),
+    ] {
+        let raw = read_receipt(&base.join(suite).join("paired"), name, 0)?;
+        let (_, key) = driver_measurements(&raw)?;
+        ensure!(remember_capture(&mut seen, key, framed_serial(&raw)?).is_err());
+    }
+    let order = fs::read_to_string(base.join("trace-prefix/order"))?;
+    unblock::check_launches(&order, &PREFIX_ORDER)?;
+    ensure!(unblock::check_launches(&order.replace("prefix-1", "group-1"), &PREFIX_ORDER).is_err());
+    Ok(())
 }

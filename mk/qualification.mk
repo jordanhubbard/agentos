@@ -1108,12 +1108,13 @@ qualification-trace-dual-period-replay qualification-trace-dual-period-screen: e
 qualification-trace-dual-period-replay qualification-trace-dual-period-screen: BATCH_REPLAY := budget::residency::admission::release::dual_period
 
 # Private QEMU experiments only. Refuse any dirty lab or reused output.
-.PHONY: qualification-trace-pair-words-live qualification-trace-status-frame-live qualification-trace-status-scalar-live
-qualification-trace-pair-words-live qualification-trace-status-frame-live qualification-trace-status-scalar-live:
+.PHONY: qualification-trace-prefix-live qualification-trace-pair-words-live qualification-trace-status-frame-live qualification-trace-status-scalar-live
+qualification-trace-prefix-live qualification-trace-pair-words-live qualification-trace-status-frame-live qualification-trace-status-scalar-live:
 	@set -eu; umask 077; test -n "$(TRACE_FRAME_LAB)" && test -n "$(SCHED_WORK)" || exit 2; \
 	src="$(CURDIR)/docs/qualification/dec31/trace-status-frame"; \
-	base=$$(cat "$$src/base"); out=$$(realpath -m "$(SCHED_WORK)"); \
+	base=$$(cat "$$src/base"); out=$$(realpath -m "$(SCHED_WORK)"); faults="fault dirty"; links=0; \
 	case "$@" in \
+	*-prefix-live) src="$(CURDIR)/docs/qualification/dec31/trace-prefix"; base=$$(cat "$$src/base"); runs="prefix-1 group-1 stock-1 group-2 stock-2 prefix-2 stock-3 prefix-3 group-3"; faults=; links=1;; \
 	*-pair-words-live) src="$(CURDIR)/docs/qualification/dec31/trace-pair-words"; base=$$(cat "$$src/base"); runs='trial-1 stock-1 scalar-1 stock-2 scalar-2 trial-2 scalar-3 trial-3 stock-3';; \
 	*-scalar-live) src="$$src/scalar"; runs='trial-1 stock-1 stock-2 trial-2 trial-3 stock-3';; \
 	*) runs='trial-1 stock-1 chain-1 stock-2 chain-2 trial-2 chain-3 trial-3 stock-3';; esac; \
@@ -1124,12 +1125,13 @@ qualification-trace-pair-words-live qualification-trace-status-frame-live qualif
 	restore() { if test -n "$$applied"; then git apply -R "$$applied" || exit 2; applied=; fi; }; \
 	trap restore EXIT; trap 'exit 130' INT TERM HUP; \
 	unset SCHED_WORK MAKEFLAGS MAKELEVEL MFLAGS MAKEOVERRIDES; \
-	for n in $$runs rx fault dirty restored; do \
+	for n in $$runs rx $$faults restored; do \
 		test -z "$$(git status --porcelain)"; target=test-trace-paired; expected=0; \
-		case "$$n" in stock-*|restored) v=;; scalar-*) v=scalar;; chain-*) v=chain;; rx) v=trial; target=test-serial-rx-pressure;; \
+		case "$$n" in stock-*|restored) v=;; group-*) v=group;; scalar-*) v=scalar;; chain-*) v=chain;; rx) v=trial; target=test-serial-rx-pressure;; \
 		fault|dirty) v=$$n; expected=2;; *) v=trial;; esac; \
 		if test -n "$$v"; then \
-			gzip -dc "$$src/$$v.patch.gz" >"$$out/$$v.patch"; \
+			archive="$$src/$$v.patch.gz"; if test "$$v" = group; then archive="$$src/../trace-group/trial.patch.gz"; fi; \
+			gzip -dc "$$archive" >"$$out/$$v.patch"; \
 			git apply "$$out/$$v.patch"; applied="$$out/$$v.patch"; \
 		fi; \
 		echo "$$n $$(date -u +%FT%TZ)" | tee -a "$$out/order"; f="$$out/paired/$$n"; rc=0; \
@@ -1141,7 +1143,8 @@ qualification-trace-pair-words-live qualification-trace-status-frame-live qualif
 			zgrep -Fxq "FAIL [board=qemu_virt_aarch64]: [child-spawn-parent] FAIL $$reason" "$$f.log.gz"; \
 		fi; \
 		sha256sum _build/qemu_virt_aarch64/agentos.img >"$$f.sha256"; \
-		if test "$$n" = trial-1; then \
+		if test "$$links" = 1; then sha256sum _build/qemu_virt_aarch64/child_spawn_parent.elf _build/qemu_virt_aarch64/log_drain.elf >"$$f.elf"; fi; \
+		if test "$$n" = trial-1 || test "$$n" = prefix-1; then \
 			llvm-objdump -d --disassemble-symbols=serial_pd_main _build/qemu_virt_aarch64/serial_pd.elf >"$$out/service.asm"; \
 			llvm-objdump -d --disassemble-symbols=run_generation _build/qemu_virt_aarch64/child_spawn_parent.elf >"$$out/requester.asm"; \
 			gzip -n "$$out/"*.asm; \
@@ -1466,6 +1469,7 @@ qualification-trace-offset-replay qualification-trace-offset-screen \
 qualification-trace-lanes-replay qualification-trace-lanes-screen \
 qualification-trace-group-replay qualification-trace-group-screen \
 qualification-trace-joined-replay qualification-trace-joined-screen \
+qualification-trace-prefix-replay qualification-trace-prefix-screen \
 qualification-trace-deep-group-replay qualification-trace-deep-group-screen \
 qualification-trace-serial20-replay qualification-trace-serial20-screen \
 qualification-trace-unblock-replay qualification-trace-unblock-screen \
@@ -4877,3 +4881,18 @@ build-cm5-reserve:
 test-cm5-reserve: build-cm5-reserve
 	cargo test --locked --offline -p xtask --lib cm5_reservation::
 	cargo test --locked --offline -p xtask --test cm5_reserve
+
+.PHONY: test-trace-prefix qualification-trace-prefix-replay qualification-trace-prefix-screen
+test-trace-prefix:
+	@set -eu; dir=$$(mktemp -d); trap 'rm -rf "$$dir"' EXIT; \
+	src=docs/qualification/dec31/trace-prefix; \
+	gzip -dc "$$src/trial.patch.gz" >"$$dir/change"; \
+	sed -n '/^+\/\/ SPDX-License-Identifier: BSD-2-Clause/,+35s/^+//p' "$$dir/change" >"$$dir/peer_append.h"; \
+	cmp "$$src/peer_append.h" "$$dir/peer_append.h"; \
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -UNDEBUG $(PEER_CHECK_FLAGS) \
+		-idirafter kernel/agentos-root-task/include -I platform/include -I "$$dir" tests/platform/test_peer_append.c -o "$$dir/test"; \
+	"$$dir/test"
+qualification-trace-prefix-screen: export PREFIX_SCREEN := 1
+qualification-trace-prefix-replay qualification-trace-prefix-screen: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec31/trace-prefix
+qualification-trace-prefix-replay qualification-trace-prefix-screen: BATCH_REPLAY := budget::residency::admission::release::prefix
+qualification-trace-prefix-replay qualification-trace-prefix-screen: test-trace-group test-trace-prefix
