@@ -392,6 +392,52 @@ fn interrupted_recovery_matches_exact_workers_and_pins_the_input() {
             assert!(!out.status.success() && out.stdout.is_empty());
         }
     };
+    h["previous"][0]["started_coordinator"] = json!(true);
+    assert_eq!(good("resume", &h), full);
+    let mut absent = h.clone();
+    absent["previous"][0]["started_coordinator"] = json!(false);
+    reject(&absent);
+    absent["previous"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("started_workers");
+    reject(&absent);
+    absent["previous"][0]["started_workers"] = json!(1);
+    reject(&absent);
+    absent["previous"][0]["started_workers"] = json!(0);
+    for invalid in [json!(null), json!("false"), json!(0)] {
+        let mut bad = absent.clone();
+        bad["previous"][0]["started_coordinator"] = invalid;
+        reject(&bad);
+    }
+    let parent = good("handoff-id", &absent);
+    assert!(ids.insert(parent.clone()));
+    for action in ["resume", "inspect-resumed"] {
+        let txn = good(action, &absent);
+        assert_eq!(txn.matches(&format!("/start/{prev}\") = \"0\"")).count(), 7);
+        assert_eq!(
+            txn.matches(&format!(
+                "/start/{}\") = \"1\"",
+                h["source"]["epoch"].as_str().unwrap()
+            ))
+            .count(),
+            7
+        );
+    }
+    assert!(good("retire-resumed", &absent).contains(&format!("retired-{}", parent.trim())));
+    let mut changed = absent.clone();
+    changed["checkpoint"] = "e".repeat(64).into();
+    reject(&changed);
+    let next = json!({"epoch":h["epoch"],"crl":h["crl"],"checkpoint":h["checkpoint"]});
+    absent["previous"].as_array_mut().unwrap().push(next);
+    absent["epoch"] = "4".repeat(32).into();
+    absent["checkpoint"] = "5".repeat(64).into();
+    let txn = good("resume", &absent);
+    assert!(txn.contains(&format!("active-{}\"", parent.trim())));
+    assert_eq!(txn.matches(&format!("/start/{prev}\") = \"0\"")).count(), 7);
+    absent["previous"][1]["checkpoint"] = "9".repeat(64).into();
+    reject(&absent);
+
     for mask in [json!(64), json!(255), json!(-1), json!(null), json!("7")] {
         h["previous"][0]["started_workers"] = mask;
         reject(&h);

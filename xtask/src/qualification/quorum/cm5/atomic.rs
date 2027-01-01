@@ -358,11 +358,12 @@ pub(super) fn handoff(
     source: &Reservation,
     checkpoint: String,
     crl: String,
+    unstarted: bool,
 ) -> Result<Handoff> {
     let h = Handoff {
         previous: Vec::new(),
         source: source.clone(),
-        epoch: NEXT.into(),
+        epoch: if unstarted { LOST } else { NEXT }.into(),
         checkpoint,
         crl,
     };
@@ -417,7 +418,63 @@ pub(super) fn handoff(
         "{}",
         json!({"handoff":h.id()?,"checkpoint":h.checkpoint,"boards":6})
     );
+    if unstarted {
+        return replace_unstarted(run, store, &h);
+    }
     Ok(h)
+}
+
+// The first replacement was committed and inspected, but no launch
+// credentials were used. It must still be excluded by the fencer.
+fn replace_unstarted(run: &Run, store: &Cluster, prior: &Handoff) -> Result<Handoff> {
+    let mut next = prior.clone();
+    next.previous.push(crate::cm5_reservation::Step {
+        started_coordinator: false,
+        started_workers: 0,
+        epoch: prior.epoch.clone(),
+        checkpoint: prior.checkpoint.clone(),
+        crl: prior.crl.clone(),
+    });
+    next.epoch = NEXT.into();
+    fs::write(
+        run.dir.join("unstarted.json"),
+        serde_json::to_vec_pretty(&next)?,
+    )?;
+    let txn = next.resume()?;
+    submit(run, store, &txn, "stale-unstarted-fence", false)?;
+    fence_as_operator(store, &format!("cm5/pool/fence/{JOB}"), &prior.id()?)?;
+    let mut wrong = next.clone();
+    wrong.previous[0].started_coordinator = true;
+    ensure!(wrong.id()? != next.id()?);
+    submit(run, store, &wrong.resume()?, "invented-coordinator", false)?;
+    wrong.previous[0].started_workers = 63;
+    submit(run, store, &wrong.resume()?, "invented-fleet", false)?;
+    wrong = next.clone();
+    wrong.checkpoint = "0".repeat(64);
+    ensure!(wrong.resume().is_err());
+    wrong.previous[0].checkpoint = wrong.checkpoint.clone();
+    submit(run, store, &wrong.resume()?, "substituted-input", false)?;
+    submit(run, store, &txn, "replace-unstarted", true)?;
+    submit(run, store, &txn, "unstarted-replay", false)?;
+    submit(run, store, &prior.retire()?, "unstarted-retire", false)?;
+    inspect(
+        run,
+        store,
+        &next.inspect()?,
+        "inspect-replacement",
+        Some(&next.id()?),
+    )?;
+    let held = state(store)?;
+    ensure!(
+        held.matches("/start/").count() == 7
+            && held.matches("/grant\n").count() == 7
+            && held.matches(&next.id()?).count() == 8
+    );
+    println!(
+        "{}",
+        json!({"unstarted":prior.id()?,"successor":next.id()?,"saved":next.checkpoint,"starts":7})
+    );
+    Ok(next)
 }
 
 pub(super) fn finish_handoff(run: &Run, store: &Cluster, h: &Handoff) -> Result<()> {
@@ -425,7 +482,7 @@ pub(super) fn finish_handoff(run: &Run, store: &Cluster, h: &Handoff) -> Result<
     let starts = 14
         + h.previous
             .iter()
-            .map(|s| 1 + s.started_workers.count_ones() as usize)
+            .map(|s| usize::from(s.started_coordinator) + s.started_workers.count_ones() as usize)
             .sum::<usize>();
     inspect(run, store, &h.inspect()?, "inspect-resumed-started", None)?;
     submit(run, store, &txn, "stale-fence", false)?;
@@ -454,6 +511,7 @@ pub(super) fn repeat_handoff(
     use crate::cm5_reservation::Step;
     let mut next = prior.clone();
     next.previous.push(Step {
+        started_coordinator: true,
         started_workers: if partial { 7 } else { 63 },
         epoch: prior.epoch.clone(),
         crl: prior.crl.clone(),
@@ -470,6 +528,10 @@ pub(super) fn repeat_handoff(
     let fence = format!("cm5/pool/fence/{JOB}");
     fence_as_operator(store, &fence, &prior.id()?)?;
     if partial {
+        let mut hidden = next.clone();
+        hidden.previous[0].started_coordinator = false;
+        hidden.previous[0].started_workers = 0;
+        submit(run, store, &hidden.resume()?, "hidden-starts", false)?;
         for (mask, label) in [
             (63, "all-started"),
             (3, "missing-start"),

@@ -72,8 +72,15 @@ fn restart_partial() -> Result<()> {
     restart(2, Recovery::Partial)
 }
 
+#[test]
+#[ignore = "requires a mixed Linux fleet and an unstarted replacement"]
+fn restart_unstarted() -> Result<()> {
+    restart(2, Recovery::Unstarted)
+}
+
 #[derive(PartialEq)]
 enum Recovery {
+    Unstarted,
     Local,
     Damage,
     Transfer,
@@ -245,8 +252,13 @@ fn restart(map: usize, recovery: Recovery) -> Result<()> {
     let loss = recovery == Recovery::Unconfirmed;
     let partial = recovery == Recovery::Partial;
     let repeat = partial || recovery == Recovery::Repeat;
-    let atomic = repeat || recovery == Recovery::Confirm;
-    let confirm = repeat || loss || matches!(recovery, Recovery::Confirm | Recovery::Complete);
+    let atomic = repeat || matches!(recovery, Recovery::Confirm | Recovery::Unstarted);
+    let confirm = repeat
+        || loss
+        || matches!(
+            recovery,
+            Recovery::Confirm | Recovery::Complete | Recovery::Unstarted
+        );
     let cut = if loss || recovery == Recovery::Complete {
         24
     } else {
@@ -859,6 +871,7 @@ fn restart(map: usize, recovery: Recovery) -> Result<()> {
                             r,
                             digest,
                             format!("{:x}", Sha256::digest(fs::read(keys.join("fresh.der"))?)),
+                            recovery == Recovery::Unstarted,
                         )?
                     });
                 }

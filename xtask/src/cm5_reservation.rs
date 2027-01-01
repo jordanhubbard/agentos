@@ -243,6 +243,12 @@ impl Reservation {
     }
 }
 
+fn coordinator_default() -> bool {
+    true
+}
+fn coordinator_present(started: &bool) -> bool {
+    *started
+}
 fn all_workers() -> u8 {
     0x3f
 }
@@ -255,6 +261,11 @@ fn full_start(mask: &u8) -> bool {
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Step {
+    #[serde(
+        default = "coordinator_default",
+        skip_serializing_if = "coordinator_present"
+    )]
+    pub started_coordinator: bool,
     #[serde(default = "all_workers", skip_serializing_if = "full_start")]
     pub started_workers: u8,
     pub epoch: String,
@@ -294,9 +305,13 @@ impl Handoff {
         ensure!(epochs.len() == 2, "reused epoch");
         let mut id = self.source.id()?;
         let mut old = self.source.clone();
-        let mut mask = all_workers();
+        let mut mask = Some(all_workers());
         for (index, step) in self.previous.iter().enumerate() {
             ensure!(step.started_workers <= all_workers(), "invalid worker mask");
+            ensure!(
+                step.started_coordinator || step.started_workers == 0,
+                "worker starts require coordinator start"
+            );
             if !full_start(&step.started_workers) {
                 let successor = self
                     .previous
@@ -310,7 +325,7 @@ impl Handoff {
             ensure!(epochs.insert(&step.epoch), "reused epoch");
             old = self.at(&step.epoch, &step.crl);
             id = Self::link(id, &old, &step.checkpoint, mask)?;
-            mask = step.started_workers;
+            mask = step.started_coordinator.then_some(step.started_workers);
         }
         Ok((id, old))
     }
@@ -320,13 +335,13 @@ impl Handoff {
             self.predecessor()?.0,
             &self.next(),
             &self.checkpoint,
-            self.previous
-                .last()
-                .map_or_else(all_workers, |step| step.started_workers),
+            self.previous.last().map_or(Some(all_workers()), |step| {
+                step.started_coordinator.then_some(step.started_workers)
+            }),
         )
     }
 
-    fn link(id: String, next: &Reservation, checkpoint: &str, mask: u8) -> Result<String> {
+    fn link(id: String, next: &Reservation, checkpoint: &str, mask: Option<u8>) -> Result<String> {
         ensure!(
             checkpoint.len() == 64
                 && checkpoint
@@ -336,12 +351,16 @@ impl Handoff {
         );
         // Observed starts belong to the transition out of an allocation.
         // They cannot change the ID that was issued before its workers ran.
-        let hash = if full_start(&mask) {
-            Sha256::new().chain_update(b"agentos-cm5-v4-six-resume-v1\0")
-        } else {
-            Sha256::new()
+        // None distinguishes an unstarted coordinator from one that has
+        // consumed its grant but has no workers. Preserve existing domains.
+        let hash = match mask {
+            None => Sha256::new().chain_update(b"agentos-cm5-v4-unstarted-resume-v1\0"),
+            Some(m) if full_start(&m) => {
+                Sha256::new().chain_update(b"agentos-cm5-v4-six-resume-v1\0")
+            }
+            Some(m) => Sha256::new()
                 .chain_update(b"agentos-cm5-v4-partial-resume-v1\0")
-                .chain_update([mask])
+                .chain_update([m]),
         };
         let hash = hash
             .chain_update(id)
@@ -376,7 +395,11 @@ impl Handoff {
         conditions.push(format!("version(\"{scope}/start/{initial}\") = \"1\""));
         for step in &self.previous {
             // bindings() lists the coordinator first, then worker slots 0..5.
-            let present = participant == 0 || step.started_workers & (1 << (participant - 1)) != 0;
+            let present = if participant == 0 {
+                step.started_coordinator
+            } else {
+                step.started_workers & (1 << (participant - 1)) != 0
+            };
             conditions.push(format!(
                 "version(\"{scope}/start/{}\") = \"{}\"",
                 step.epoch,
