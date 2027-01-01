@@ -26,6 +26,7 @@ For the standard keyboard kit, [inventory the board and installer contents](../.
 The [Ubuntu source collection](../../docs/qualification/jan01/usb-sources/)
 records the exact snapshot versions and separate offline verification steps.
 For the Pi payload, [export and rebuild the private source kit](../../docs/qualification/jan01/usb-rebuild/).
+For PC99, [rebuild and boot the private diagnostic payload](../../docs/qualification/jan01/usb-pcbuild/).
 The separate `fit-installer-transfer` command makes a new regular setup
 image for a measured USB capacity and tests it with both virtual targets.
 The base setup disk is exactly 128 MiB. Padding a raw file leaves the

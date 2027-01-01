@@ -560,3 +560,28 @@ fn static_usb_requires_both_directions_and_samples() -> Result<()> {
     }
     Ok(())
 }
+
+#[test]
+#[ignore = "requires rebuilt PC99 source disk and QEMU"]
+fn rebuilt_usb() -> Result<()> {
+    const DISK: &str = "f243496e97fb36e0fbe2f80ceaa6874e8139ecb2cbe7e297a622530789dfb151";
+    const FRAME: &str = "1037428d574d77f1c386527adfc8dd163a2c5edf090c6c166d4b3e49350262ea";
+    report("MGMT_RESULT", |out| {
+        let scratch = tempfile::tempdir()?;
+        let image = scratch.path().join("disk.raw");
+        copy_input(Path::new(&env::var("PC_REBUILT")?), &image, 66 << 20)?;
+        check(&image, DISK)?;
+        let held = File::open(&image)?;
+        boot_usb(out, &image, &held, DISK, None)?;
+        check(&out.join("pc.ppm"), FRAME)?;
+        drop(held);
+        scratch.close()?;
+        fs::write(
+            out.join("result.json"),
+            serde_json::to_vec_pretty(&json!({
+                "passed":true,"physical":false,"source_disk":DISK,"frame":FRAME
+            }))?,
+        )?;
+        Ok(())
+    })
+}
