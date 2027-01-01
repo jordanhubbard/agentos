@@ -248,6 +248,7 @@ fn screen_captures<const N: usize>(
                 | "offset"
                 | "lanes"
                 | "group"
+                | "joined"
                 | "short8"
                 | "deepirq"
                 | "serialonly"
@@ -3404,21 +3405,41 @@ fn group() -> Result<()> {
     writer_screen("group", GROUP_IMAGE, GROUP_RX, "GROUP_SCREEN")
 }
 
-// Both modes must use the same linked requester. RX adds its own
-// workload, but still uses the experimental collector.
-fn check_group_links(root: &Path) -> Result<()> {
+#[test]
+#[ignore = "requires make qualification-trace-joined-replay"]
+fn joined() -> Result<()> {
+    use crate::cmd_test::qualification::trace_series::{JOINED_IMAGE, JOINED_RX};
+    writer_screen("joined", JOINED_IMAGE, JOINED_RX, "JOINED_SCREEN")
+}
+
+// Stock and grouped runs share a requester. Verify each exact link
+// receipt even when the joined collector fails the raw identity check.
+fn check_group_links(root: &Path, joined: bool) -> Result<bool> {
     const REQUESTER: &str = "44bdda264864140ddca5be7ab6d2de91a40219c642231991222bb5252b44932a";
     const STOCK_DRAIN: &str = "07110da8e1942b63149208f7cce2e36c08ee35bdee6240f175e42617efbb15d8";
     const GROUP_DRAIN: &str = "5ca77fc6b3c852c9d13eba48a03181708a084136f0a37e9c1431a68ec98c4b1d";
-    for name in [
+    const JOINED_DRAIN: &str = "b50523d8a69461732353845639461418715a44211007fda4ba5c4097c0cd3049";
+    let mut names = vec![
         "stock-1", "stock-2", "stock-3", "group-1", "group-2", "group-3", "restored", "rx",
-    ] {
-        let requester = if name == "rx" {
+    ];
+    if joined {
+        names.extend(["joined-1", "joined-2", "joined-3"]);
+    }
+    let mut collectors = BTreeSet::new();
+    for name in names {
+        let combined = name.starts_with("joined-") || (joined && name == "rx");
+        let requester = if combined && name == "rx" {
+            "ec6bcca1f26f21e0c3c7f101638a45f8b021a3ffc3584f97f291b2bcdcebc406"
+        } else if combined {
+            "735bd1af4c1859583ec58c8f1e5142f82cedf223993e60427e6f37ac42f88527"
+        } else if name == "rx" {
             "79f33b20589d40df49d51b5f0f935d8695f2c16b3fa749bf8924251992283431"
         } else {
             REQUESTER
         };
-        let drain = if name == "rx" || name.starts_with("group-") {
+        let drain = if combined {
+            JOINED_DRAIN
+        } else if name == "rx" || name.starts_with("group-") {
             GROUP_DRAIN
         } else {
             STOCK_DRAIN
@@ -3429,8 +3450,17 @@ fn check_group_links(root: &Path) -> Result<()> {
              {drain}  _build/qemu_virt_aarch64/log_drain.elf\n"
         );
         ensure!(record == expected, "linked image mismatch for {name}");
+        if drain != STOCK_DRAIN {
+            collectors.insert(
+                record
+                    .lines()
+                    .nth(1)
+                    .context("collector receipt")?
+                    .to_owned(),
+            );
+        }
     }
-    Ok(())
+    Ok(collectors.len() == 1)
 }
 
 fn writer_screen(profile: &str, image: &str, rx: &str, screen: &str) -> Result<()> {
@@ -3439,38 +3469,70 @@ fn writer_screen(profile: &str, image: &str, rx: &str, screen: &str) -> Result<(
     prior_serial_controls(&mut seen, SERIAL_LOADER, SERIAL_STOCK, true)?;
     // Offset also reused this stock binary, including its restoration.
     let mut archives = vec!["trace-offset"];
-    if profile == "group" {
-        check_group_links(&root)?;
+    let joined = profile == "joined";
+    let same = if profile == "group" || joined {
         archives.push("trace-lanes");
-    }
+        if joined {
+            archives.push("trace-group");
+        }
+        check_group_links(&root, joined)?
+    } else {
+        true
+    };
+    use crate::cmd_test::qualification::trace_series::GROUP_IMAGE;
     for archive in archives {
         let old = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../docs/qualification/dec31")
             .join(archive)
             .join("paired");
-        for name in ["stock-1", "stock-2", "stock-3", "restored"] {
+        let mut names = vec!["stock-1", "stock-2", "stock-3", "restored"];
+        if archive == "trace-group" {
+            names.extend(["group-1", "group-2", "group-3"]);
+        }
+        for name in names {
+            let pin = if name.starts_with("group-") {
+                GROUP_IMAGE
+            } else {
+                SERIAL_STOCK
+            };
             let raw = read_receipt(&old, name, 0)?;
             ensure!(trace_image::parse(&raw)
-                .context("previous stock")?
-                .matches_pilot(SERIAL_LOADER, SERIAL_STOCK));
+                .context("previous control")?
+                .matches_pilot(SERIAL_LOADER, pin));
             let (_, key) = driver_measurements(&raw)?;
             remember_capture(&mut seen, key, framed_serial(&raw)?)?;
         }
     }
-    let [control, trial] = screen_captures(
-        &root,
-        [
-            ("stock", Some((SERIAL_LOADER, SERIAL_STOCK))),
-            (profile, Some((SERIAL_LOADER, image))),
-        ],
-        &mut seen,
-        &mut BTreeSet::new(),
-    )?;
+    let stock = ("stock", Some((SERIAL_LOADER, SERIAL_STOCK)));
+    let candidate = (profile, Some((SERIAL_LOADER, image)));
+    let mut unique = BTreeSet::new();
+    let (trial, report) = if joined {
+        let [control, group, trial] = screen_captures(
+            &root,
+            [
+                stock,
+                ("group", Some((SERIAL_LOADER, GROUP_IMAGE))),
+                candidate,
+            ],
+            &mut seen,
+            &mut unique,
+        )?;
+        (
+            trial,
+            json!({"stock":control,"group":group,"joined":trial,"same_collector_elf":same}),
+        )
+    } else {
+        let [control, trial] = screen_captures(&root, [stock, candidate], &mut seen, &mut unique)?;
+        (trial, json!({"stock":control,(profile):trial}))
+    };
     replay_rx(&root, "stock", SERIAL_LOADER, rx)?;
     check_restored_boot(&root, "restored", SERIAL_LOADER, SERIAL_STOCK, &mut seen)?;
-    println!("{screen} {}", json!({"stock":control,(profile):trial}));
+    println!("{screen} {report}");
     if std::env::var_os(screen).is_some() {
-        ensure!(trial == 3, "{profile} passed {trial} of 3 full cost checks");
+        ensure!(
+            same && trial == 3,
+            "{profile} passed {trial} of 3 full cost checks, collector identity={same}"
+        );
     }
     Ok(())
 }
