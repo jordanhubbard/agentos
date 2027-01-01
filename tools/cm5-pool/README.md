@@ -1975,6 +1975,32 @@ seven processes start simultaneously.
 one software pool. Whole-board admission does not enforce local CPU or
 memory budgets, GPU isolation, board identity, or automatic recovery.
 
+### Fenced checkpoint handoff
+
+A fresh allocation can resume once on the same six boards and leaf
+identities. Keep the allocation active. Follow the exclusion procedure
+above for the source and preserve its fence. Verify the v4 signed exchanges,
+roster, tile payloads and exact export digest through import before
+issuing a new epoch. Preserve the original request under `source` in
+the [handoff request](../../docs/qualification/dec31/cm5-handoff/fixture/handoff.json).
+Supply a fresh 16-byte `epoch`, the SHA256 of the new authenticated DER
+list in `crl` and the export SHA256 in `checkpoint`, all lowercase hex.
+Workers retain the original local list and check the delivered list.
+
+Generate `handoff-id` and `resume` with the same CLI and private files.
+Submit the latter as a single issuer transaction as above. It compares
+the source fence, active record, holds, grants, inventory, quota, seven
+consumed starts and seven absent target starts. SUCCESS replaces the
+active ID, seven holds and seven grants in place. Verify the committed
+ID and all grants before launching replacements. On FAILURE or a lost
+reply inspect the quorum and preserve exclusion. Another retirement
+or resume may have won. Never issue individual grants as a fallback.
+
+After stopping and independently fencing the replacements, have the
+fencing authority update the job fence with the handoff ID. Submit
+`retire-resumed` using the same handoff request. Retain both epochs'
+start records. See [the mixed restart trial](../../docs/qualification/dec31/cm5-handoff/).
+
 ## One start per issuer epoch on Linux
 
 Use this optional profile when trusted coordinators with independent

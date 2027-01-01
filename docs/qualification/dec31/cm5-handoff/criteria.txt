@@ -1,0 +1,6 @@
+Use the real mixed six-guest v4 confirm restart on three local voters.
+After coordinator kill, full reap and verified checkpoint transfer, change all
+seven grants and seven holds together. Reject absent/wrong fence, changed
+quota, stale source release, repeated transfer and early resumed release.
+Require exact saved tiles, remaining work only, all confirmations, fourteen
+durable starts, new fence for final release. Regress fresh allocation and CLI.

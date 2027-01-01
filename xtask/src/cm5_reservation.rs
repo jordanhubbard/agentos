@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-2-Clause
-//! Trusted issuer for a fresh six-board v4 pool. The caller submits the
+//! Trusted issuer for a six-board v4 pool. The caller submits the
 //! complete transaction with its existing authenticated etcdctl client.
 use anyhow::{ensure, Result};
 use serde::{Deserialize, Serialize};
@@ -67,31 +67,34 @@ impl Reservation {
     }
 
     pub fn transaction(&self, action: Action) -> Result<String> {
-        let id = self.id()?;
+        self.build(action, None)
+    }
+
+    fn build(&self, action: Action, handoff: Option<&Handoff>) -> Result<String> {
+        let id = match handoff {
+            Some(h) => h.id()?,
+            None => self.id()?,
+        };
+        let (mode, local) = match handoff {
+            Some(h) => ("resume", &h.source.crl),
+            None => ("new", &self.crl),
+        };
         let job = &self.job;
         let epoch = &self.epoch;
-        let crl = &self.crl;
         let tenant = &self.tenant;
         let record = format!("cm5/pool/job/{job}");
         let fence = format!("cm5/pool/fence/{job}");
         let mut conditions = Vec::new();
         let mut writes = Vec::new();
-        let mut held = vec![(format!("cm5/pool/tenant/{tenant}"), id.clone())];
-        let mut grants = vec![(format!("cm5/{job}"), format!("new-v4-{epoch}-crl-{crl}"))];
-        for Slot { board, leaf } in &self.slots {
-            if action == Action::Reserve {
+        let (holds, grants) = self.bindings(&id, mode, local);
+        let mut held = holds;
+        if action == Action::Reserve {
+            for slot in &self.slots {
                 conditions.push(format!(
-                    "value(\"cm5/pool/inventory/{board}\") = \"{leaf}\""
+                    "value(\"cm5/pool/inventory/{}\") = \"{}\"",
+                    slot.board, slot.leaf
                 ));
             }
-            held.push((format!("cm5/pool/board/{board}"), id.clone()));
-            grants.push((
-                format!("cm5/worker/{leaf}"),
-                format!(
-                    "worker-v4-{epoch}-{}-{job}-lists-{crl}-{crl}",
-                    self.coordinator
-                ),
-            ));
         }
         for (scope, value) in grants {
             if action != Action::Retire {
@@ -101,11 +104,17 @@ impl Reservation {
         }
         if action == Action::Reserve {
             conditions.push(format!("value(\"cm5/pool/quota/{tenant}\") = \"six-v4\""));
-            conditions.push(format!("version(\"{record}\") = \"0\""));
-            conditions.push(format!("version(\"{fence}\") = \"0\""));
+            if let Some(h) = handoff {
+                h.compare_source(&mut conditions)?;
+            } else {
+                conditions.push(format!("version(\"{record}\") = \"0\""));
+                conditions.push(format!("version(\"{fence}\") = \"0\""));
+            }
             writes.push(format!("put {record} active-{id}"));
             for (key, value) in held {
-                conditions.push(format!("version(\"{key}\") = \"0\""));
+                if handoff.is_none() {
+                    conditions.push(format!("version(\"{key}\") = \"0\""));
+                }
                 writes.push(format!("put {key} {value}"));
             }
         } else {
@@ -174,5 +183,91 @@ mod tests {
         value["slots"].as_array_mut().unwrap().pop();
         ensure!(serde_json::from_value::<Reservation>(value).is_err());
         Ok(())
+    }
+}
+
+type Bindings = Vec<(String, String)>;
+impl Reservation {
+    fn bindings(&self, id: &str, mode: &str, local: &str) -> (Bindings, Bindings) {
+        let Self {
+            tenant,
+            epoch,
+            coordinator,
+            job,
+            crl,
+            slots,
+        } = self;
+        let mut holds = vec![(format!("cm5/pool/tenant/{tenant}"), id.into())];
+        let mut grants = vec![(format!("cm5/{job}"), format!("{mode}-v4-{epoch}-crl-{crl}"))];
+        for Slot { board, leaf } in slots {
+            holds.push((format!("cm5/pool/board/{board}"), id.into()));
+            grants.push((
+                format!("cm5/worker/{leaf}"),
+                format!("worker-v4-{epoch}-{coordinator}-{job}-lists-{local}-{crl}"),
+            ));
+        }
+        (holds, grants)
+    }
+}
+
+/// One confirmed checkpoint handoff, retaining the same board and certificate set.
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Handoff {
+    pub source: Reservation,
+    pub epoch: String,
+    pub crl: String,
+    pub checkpoint: String,
+}
+
+impl Handoff {
+    fn next(&self) -> Reservation {
+        Reservation {
+            epoch: self.epoch.clone(),
+            crl: self.crl.clone(),
+            ..self.source.clone()
+        }
+    }
+
+    pub fn id(&self) -> Result<String> {
+        ensure!(self.epoch != self.source.epoch, "reused epoch");
+        ensure!(
+            self.checkpoint.len() == 64
+                && self
+                    .checkpoint
+                    .bytes()
+                    .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)),
+            "invalid checkpoint digest"
+        );
+        let hash = Sha256::new()
+            .chain_update(b"agentos-cm5-v4-six-resume-v1\0")
+            .chain_update(self.source.id()?)
+            .chain_update(self.next().id()?)
+            .chain_update(&self.checkpoint);
+        Ok(format!("{:x}", hash.finalize()))
+    }
+
+    fn compare_source(&self, conditions: &mut Vec<String>) -> Result<()> {
+        let old = &self.source;
+        let id = old.id()?;
+        let job = &old.job;
+        conditions.push(format!("value(\"cm5/pool/job/{job}\") = \"active-{id}\""));
+        conditions.push(format!("value(\"cm5/pool/fence/{job}\") = \"{id}\""));
+        let (holds, grants) = old.bindings(&id, "new", &old.crl);
+        for (key, value) in holds {
+            conditions.push(format!("value(\"{key}\") = \"{value}\""));
+        }
+        for (scope, value) in grants {
+            conditions.push(format!("value(\"{scope}/grant\") = \"{value}\""));
+            conditions.push(format!("version(\"{scope}/start/{}\") = \"1\"", old.epoch));
+        }
+        Ok(())
+    }
+
+    pub fn resume(&self) -> Result<String> {
+        self.next().build(Action::Reserve, Some(self))
+    }
+    pub fn retire(&self) -> Result<String> {
+        self.next().build(Action::Retire, Some(self))
     }
 }
