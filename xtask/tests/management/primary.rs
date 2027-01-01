@@ -5,8 +5,13 @@ mod loss;
 #[derive(Clone, Copy)]
 enum Loss<'a> {
     None,
-    Cut(&'a Path),
+    Cut(&'a Path, Policy),
     Replace(&'a Path),
+}
+#[derive(Clone, Copy, PartialEq)]
+enum Policy {
+    Observe,
+    Fence,
 }
 use std::os::unix::{fs::OpenOptionsExt, io::AsRawFd};
 const READY: &[u8] = b"\r\nAOS-PORT-1\r\n";
@@ -208,7 +213,12 @@ fn boot(
     }
     let log = out.join("bridge.log");
     let mut bridge = Some(spawn(admin.0.id(), &log)?);
-    let witness = matches!(loss, Loss::Cut(_)).then_some(port);
+    let witness = matches!(loss, Loss::Cut(..)).then_some(port);
+    let watchdog = if matches!(loss, Loss::Cut(_, Policy::Fence)) {
+        Some(xtask::manager_fence::arm(&mut admin.0, &mut target.0)?)
+    } else {
+        None
+    };
     qmp(Some(json!({"execute":"cont"})))?;
     drop(qmp);
     let read = || -> Result<Vec<u8>> {
@@ -237,7 +247,7 @@ fn boot(
             !fs::read_to_string(&log)?.contains("primary handoff")
                 && !console.windows(READY.len()).any(|s| s == READY)
         );
-    } else if let Loss::Cut(root) = loss {
+    } else if let Loss::Cut(root, policy) = loss {
         ensure!(console.windows(19).any(|s| s == b"AOS payload matched"));
         loss::cut(
             root,
@@ -249,7 +259,12 @@ fn boot(
             bridge.take().unwrap(),
             &console,
             witness.unwrap(),
+            watchdog,
         )?;
+        if policy == Policy::Fence {
+            // Already reaped by the supervisor. No QMP quit fallback.
+            return Ok(console.len());
+        }
     } else {
         if let Loss::Replace(keys) = loss {
             loss::challenge(out, keys, &client)?;
@@ -287,13 +302,13 @@ fn boot(
         sleep(Duration::from_millis(25));
     }
     ensure!(target.0.wait()?.success());
-    if !bad && !matches!(loss, Loss::Cut(_)) {
+    if !bad && !matches!(loss, Loss::Cut(..)) {
         refused(bridge.take().unwrap(), &log, "guard disconnected")?;
     }
     let wire = fs::read(dir.join("wire.tx"))?;
     fs::write(out.join("wire.tx"), &wire)?;
     ensure!(wire.starts_with(&console));
-    if matches!(loss, Loss::Cut(_)) {
+    if matches!(loss, Loss::Cut(..)) {
         loss::verify_survival(out, &wire, &console)?;
         fs::write(
             out.join("fence.json"),
@@ -448,22 +463,31 @@ fn framing() -> Result<()> {
 #[test]
 #[ignore = "requires private setup disk and QEMU KVM"]
 fn keyboard() -> Result<()> {
-    report("MGMT_RESULT", |out| install(out, false, false))
+    report("MGMT_RESULT", |out| install(out, false, None))
 }
 
 #[test]
 #[ignore = "requires private primary installer and both runtime managers"]
 fn pair() -> Result<()> {
-    report("MGMT_RESULT", |out| install(out, true, false))
+    report("MGMT_RESULT", |out| install(out, true, None))
 }
 
 #[test]
 #[ignore = "requires private keyboard media and disposable manager VMs"]
 fn manager_loss() -> Result<()> {
-    report("MGMT_RESULT", |out| install(out, true, true))
+    report("MGMT_RESULT", |out| {
+        install(out, true, Some(Policy::Observe))
+    })
 }
 
-fn install(out: &Path, paired: bool, crash: bool) -> Result<()> {
+#[test]
+#[ignore = "local pidfd fence on private QEMU children"]
+fn auto_fence() -> Result<()> {
+    report("MGMT_RESULT", |out| install(out, true, Some(Policy::Fence)))
+}
+
+fn install(out: &Path, paired: bool, policy: Option<Policy>) -> Result<()> {
+    let crash = policy.is_some();
     let tmp = tempfile::tempdir_in("/var/tmp")?;
     let dir = tmp.path();
     let installer = env::var("INSTALLER_SHA256")?;
@@ -502,8 +526,8 @@ fn install(out: &Path, paired: bool, crash: bool) -> Result<()> {
     } else {
         dir.join("pc99")
     };
-    let bytes = if crash {
-        loss::run(&runtime, dir, &held)?
+    let bytes = if let Some(policy) = policy {
+        loss::run(&runtime, dir, &held, policy)?
     } else {
         boot(
             &runtime,
@@ -571,7 +595,7 @@ fn install(out: &Path, paired: bool, crash: bool) -> Result<()> {
     fs::write(
         out.join("result.json"),
         serde_json::to_vec_pretty(
-            &json!({"passed":true,"installer":installer,"arm":arm,"pc":installed_pc::DISK,"same_disks":true,"arm_replies":14,"console_bytes":bytes,"physical":false,"pc_boot":paired,"withheld_reconciled":paired && !crash,"manager_loss":crash,"managers":managers}),
+            &json!({"passed":true,"installer":installer,"arm":arm,"pc":installed_pc::DISK,"same_disks":true,"arm_replies":14,"console_bytes":bytes,"physical":false,"pc_boot":paired,"withheld_reconciled":paired && !crash,"automatic_fence":policy==Some(Policy::Fence),"manager_loss":crash,"managers":managers}),
         )?,
     )?;
     Ok(())

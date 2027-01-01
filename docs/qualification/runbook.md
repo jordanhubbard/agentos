@@ -2612,6 +2612,13 @@ Otherwise preserve the unresolved record and fence independently. Never
 delete entries to unlock work, retry under another ID or infer nonexecution
 from missing files. Monitor space and back up the directory privately.
 
+The [private Linux QEMU watchdog](jan01/primary-fence/) pairs one owned
+Arm process with one manager before the target runs. Use
+`make GUEST_OS=none test-primary-auto-fence` for this scenario. It stops
+the target on manager exit and requires a successful reap before
+replacement. Ordinary SSH submissions do not arm it. A lost connection,
+a hung manager or a remote machine still requires independent fencing.
+
 If the operator lost the IDs, stop concurrent submissions and reconciliation
 against this journal. From the trusted operator account run
 `make -s GUEST_OS=none management-journal-list` with just MGMT_JOURNAL

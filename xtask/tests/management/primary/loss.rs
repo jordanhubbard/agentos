@@ -93,6 +93,7 @@ pub(super) fn cut(
     bridge: Vm,
     console: &[u8],
     mut port: File,
+    watchdog: Option<std::thread::JoinHandle<Result<Option<Instant>>>>,
 ) -> Result<()> {
     let boot = management_boot(client)?;
     let pool = json!([addressed::member(None, client, &boot)]);
@@ -100,7 +101,7 @@ pub(super) fn cut(
     cmd.env("MGMT_REQUEST", INTERRUPTED);
     let wire = dir.join("wire.tx");
     let start = Instant::now();
-    let (reply, cut_us) = std::thread::scope(|scope| -> Result<_> {
+    let (reply, injected) = std::thread::scope(|scope| -> Result<_> {
         let job = scope.spawn(move || cmd.output());
         while fs::metadata(&wire)?.len() < (console.len() + 3 * 39) as u64 {
             ensure!(
@@ -112,13 +113,14 @@ pub(super) fn cut(
         let bytes = fs::read(&wire)?;
         validate_cut(&bytes, console)?;
         fs::write(out.join("observed.tx"), &bytes)?;
-        let cut_us = start.elapsed().as_micros();
+        let injected = Instant::now();
         history::kill_manager(admin, out, "arm-runtime")?;
         let reply = job
             .join()
             .map_err(|_| anyhow::anyhow!("submission panicked"))??;
-        Ok((reply, cut_us))
+        Ok((reply, injected))
     })?;
+    let cut_us = injected.duration_since(start).as_micros();
     fs::write(out.join("submission.stderr"), &reply.stderr)?;
     ensure!(
         reply.status.code() == Some(1)
@@ -127,6 +129,46 @@ pub(super) fn cut(
                 .contains("placement unconfirmed, fence and reconcile before reuse"),
         "unexpected submission: {reply:?}"
     );
+    if let Some(handle) = watchdog {
+        use std::os::unix::process::ExitStatusExt;
+        while !handle.is_finished() {
+            ensure!(
+                injected.elapsed() < Duration::from_secs(2),
+                "automatic fence timeout"
+            );
+            sleep(Duration::from_millis(2));
+        }
+        let death = handle
+            .join()
+            .map_err(|_| anyhow::anyhow!("watchdog panicked"))??
+            .ok_or_else(|| anyhow::anyhow!("target exited independently"))?;
+        let limit = death
+            .checked_duration_since(injected)
+            .ok_or_else(|| anyhow::anyhow!("early target exit"))?;
+        ensure!(limit < Duration::from_secs(2));
+        ensure!(target.0.wait()?.signal() == Some(libc::SIGKILL));
+        refused(bridge, &out.join("bridge.log"), "disconnected")?;
+        let bytes = fs::read(&wire)?;
+        fs::write(out.join("wire.tx"), &bytes)?;
+        validate_cut(&bytes, console)?;
+        ensure!(bytes == fs::read(out.join("observed.tx"))?);
+        let intent = pending(root, &boot)?;
+        fs::write(
+            out.join("cut.json"),
+            serde_json::to_vec_pretty(&json!({
+                "manager":boot,"intent":intent,"status":reply.status.code(),
+                "stdout":reply.stdout.len(),"before_kill_us":cut_us,"target_pid":target.0.id()
+            }))?,
+        )?;
+        fs::write(
+            out.join("fence.json"),
+            serde_json::to_vec_pretty(&json!({
+                "pid":target.0.id(),"manager_pid":admin.0.id(),"qmp_quit":false,
+                "pidfd":true,"signal":libc::SIGKILL,"exit_observed_us":limit.as_micros()
+            }))?,
+        )?;
+        return Ok(());
+    }
     refused(bridge, &out.join("bridge.log"), "input disconnected")?;
     ensure!(target.0.try_wait()?.is_none());
     let state = qmp_reader(dir, true)?(Some(json!({"execute":"query-status"})))?;
@@ -250,7 +292,7 @@ pub(super) fn challenge(out: &Path, keys: &Path, client: &Client) -> Result<()> 
     Ok(())
 }
 
-pub(super) fn run(out: &Path, dir: &Path, held: &[File]) -> Result<usize> {
+pub(super) fn run(out: &Path, dir: &Path, held: &[File], policy: Policy) -> Result<usize> {
     fs::DirBuilder::new()
         .mode(0o700)
         .create(out.join("journal"))?;
@@ -266,7 +308,7 @@ pub(super) fn run(out: &Path, dir: &Path, held: &[File]) -> Result<usize> {
         false,
         Some(&held[1]),
         None,
-        Loss::Cut(out),
+        Loss::Cut(out, policy),
     )?;
     installed_arm::verify(&held[1], &first, pin("qemu_virt_aarch64.raw"))?;
     fs::rename(&first, &disk)?;
@@ -287,15 +329,37 @@ pub(super) fn run(out: &Path, dir: &Path, held: &[File]) -> Result<usize> {
 // Validate a saved run without using the original hosts or modifying the journal.
 #[test]
 fn replay_cut() -> Result<()> {
-    replay_archive("primary-loss", false)
+    replay_archive("primary-loss", None)
 }
 
 #[test]
 fn replay_survival() -> Result<()> {
-    replay_archive("primary-orphan", true)
+    replay_archive("primary-orphan", Some(Policy::Observe))
 }
 
-fn replay_archive(case: &str, witness: bool) -> Result<()> {
+#[test]
+fn replay_auto_fence() -> Result<()> {
+    replay_archive("primary-fence", Some(Policy::Fence))
+}
+
+fn automatic_exit(cut: &Value, exit: &Value, fence: &Value) -> Result<()> {
+    let micros = fence["exit_observed_us"]
+        .as_u64()
+        .ok_or_else(|| anyhow::anyhow!("missing exit interval"))?;
+    ensure!(
+        micros < 2_000_000
+            && exit["pid"].as_u64().unwrap_or(0) > 0
+            && cut["target_pid"].as_u64().unwrap_or(0) > 0
+            && exit["pid"] != cut["target_pid"]
+            && exit["signal"] == libc::SIGKILL
+            && fence
+                == &json!({"pid":cut["target_pid"],"manager_pid":exit["pid"],"qmp_quit":false,
+            "pidfd":true,"signal":libc::SIGKILL,"exit_observed_us":micros})
+    );
+    Ok(())
+}
+
+fn replay_archive(case: &str, policy: Option<Policy>) -> Result<()> {
     use std::io::Read;
     let root = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../docs/qualification/jan01")
@@ -314,7 +378,7 @@ fn replay_archive(case: &str, witness: bool) -> Result<()> {
     let observed = fs::read(root.join("cut/observed.tx"))?;
     let wire = fs::read(root.join("cut/wire.tx"))?;
     let console = unpack("cut/console.gz")?;
-    if witness {
+    if policy == Some(Policy::Observe) {
         let dir = root.join("cut");
         verify_survival(&dir, &wire, &console)?;
         ensure!(verify_survival(&dir, &wire[..wire.len() - 1], &console).is_err());
@@ -353,15 +417,34 @@ fn replay_archive(case: &str, witness: bool) -> Result<()> {
     let fence = read("cut/fence.json")?;
     ensure!(
         exit["signal"] == libc::SIGKILL
-            && cut["target"]["running"] == true
-            && cut["target"]["status"] == "running"
             && cut["status"] == 1
             && cut["stdout"] == 0
             && cut["target_pid"] == fence["pid"]
             && exit["pid"] != fence["pid"]
-            && fence["exit"] == 0
-            && fence["qmp_quit"] == true
     );
+    if policy == Some(Policy::Fence) {
+        automatic_exit(&cut, &exit, &fence)?;
+        ensure!(read("result.json")?["automatic_fence"] == true);
+        for (key, bad) in [
+            ("exit_observed_us", json!(2_000_000)),
+            ("pidfd", json!(false)),
+            ("signal", json!(15)),
+            ("qmp_quit", json!(true)),
+            ("pid", exit["pid"].clone()),
+            ("manager_pid", cut["target_pid"].clone()),
+        ] {
+            let mut changed = fence.clone();
+            changed[key] = bad;
+            ensure!(automatic_exit(&cut, &exit, &changed).is_err());
+        }
+    } else {
+        ensure!(
+            cut["target"]["running"] == true
+                && cut["target"]["status"] == "running"
+                && fence["exit"] == 0
+                && fence["qmp_quit"] == true
+        );
+    }
     let boot = cut["manager"].as_str().unwrap();
     ensure!(
         boot.len() == 36

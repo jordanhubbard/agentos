@@ -6098,3 +6098,11 @@ fit-pi-control-ssh:
 	@test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT" && test -n "$$SSH_SETUP_RAW"
 	/usr/bin/timeout -k 10 900 cargo test --locked --offline -p xtask --test management -- --ignored --exact usb_boot::ssh_fit::rotate_control --nocapture
 	@jq -e '.passed and .pi_uart_control and .physical == false and (.sessions | length == 3)' "$$MGMT_RESULT/result.json"
+
+.PHONY: test-primary-auto-fence
+test-primary-auto-fence: check-installer-admission-local
+	@test -n "$$PRIMARY_OUT" && test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
+	/usr/bin/timeout -k 5 600 cargo test --locked --offline -p xtask --test management -- --ignored --exact primary::auto_fence --nocapture
+	@jq -e '.passed and .same_disks and .manager_loss and .automatic_fence and (.managers|length)==3 and .pc_boot and .physical == false' "$$MGMT_RESULT/result.json"
+	@jq -e '.pidfd and .signal == 9 and .qmp_quit == false and (.exit_observed_us | type == "number" and . >= 0 and . < 2000000)' "$$MGMT_RESULT/runtime/cut/fence.json"
+	@jq -e 'length == 5 and ([.[]|select(.unconfirmed)]|length)==3 and ([.[]|select(.historical)]|length)==2' "$$MGMT_RESULT/runtime/inventory.json"
