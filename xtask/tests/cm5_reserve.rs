@@ -600,3 +600,106 @@ fn reconcile_retirement_only_from_the_exact_success_branch() {
         }
     }
 }
+
+#[test]
+fn participant_snapshot() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../docs/qualification/jan01/cm5-starts/partial");
+    let tmp = tempfile::tempdir().unwrap();
+    let file = tmp.path().join("reply");
+    let path = file.to_str().unwrap();
+    for (name, source, expected) in [
+        ("empty", "reservation", 0),
+        ("paused", "reservation", -1),
+        ("recovery", "handoff", 7),
+        ("final", "repeat", 63),
+    ] {
+        let input = std::fs::read(dir.join(format!("{source}.json"))).unwrap();
+        let (query, id) = if source == "reservation" {
+            ("inspect-starts", "id")
+        } else {
+            ("inspect-starts-resumed", "handoff-id")
+        };
+        let check = format!("check-{query}");
+        let actual = run(query, &input);
+        assert!(actual.status.success());
+        let mut txn = String::new();
+        let saved = std::fs::File::open(dir.join(format!("snapshot-{name}.txn.gz"))).unwrap();
+        flate2::read::GzDecoder::new(saved)
+            .read_to_string(&mut txn)
+            .unwrap();
+        assert_eq!(actual.stdout, txn.as_bytes());
+        let reply = std::fs::read_to_string(dir.join(format!("snapshot-{name}.log"))).unwrap();
+        std::fs::write(&file, &reply).unwrap();
+        let verify = || invoke(&[&check, path], &input);
+        let deny = || {
+            let out = verify();
+            assert!(!out.status.success() && out.stdout.is_empty());
+        };
+        if expected < 0 {
+            deny();
+            continue;
+        }
+        let allocation = String::from_utf8(run(id, &input).stdout).unwrap();
+        let request: serde_json::Value = serde_json::from_slice(&input).unwrap();
+        let accept = |coordinator: bool, workers: i32| {
+            let result = verify();
+            assert!(
+                result.status.success(),
+                "{}",
+                String::from_utf8_lossy(&result.stderr)
+            );
+            let obs: serde_json::Value = serde_json::from_slice(&result.stdout).unwrap();
+            assert_eq!(
+                obs,
+                serde_json::json!({"allocation":allocation.trim(),"epoch":request["epoch"],
+                "started_coordinator":coordinator,"started_workers":workers})
+            );
+        };
+        accept(expected != 0, expected);
+        if name != "recovery" {
+            continue;
+        }
+        let keys: Vec<_> = txn
+            .lines()
+            .filter_map(|l| l.strip_prefix("get ")?.strip_suffix(" --keys-only"))
+            .collect();
+        assert_eq!(keys.len(), 7);
+        for key in &keys {
+            assert!(txn
+                .lines()
+                .any(|l| l == format!("version(\"{key}\") < \"2\"")));
+        }
+        let footer = &reply[reply.find("\ncm5/pool/job/").unwrap()..];
+        for mask in 0..128 {
+            let mut rows = String::from("SUCCESS\n");
+            for (i, key) in keys.iter().enumerate() {
+                rows.push('\n');
+                if mask & (1 << i) != 0 {
+                    rows.push_str(&format!("{key}\n\n"));
+                }
+            }
+            rows.push_str(footer);
+            std::fs::write(&file, rows).unwrap();
+            accept(mask & 1 != 0, mask >> 1);
+        }
+        for corrupt in [
+            reply.trim_end().to_owned(),
+            reply.clone() + "\n",
+            reply.replacen("\n\n", "\n", 1),
+            reply.replace(keys[1], keys[2]),
+            reply.replace(keys[0], "wrong"),
+            reply.replace("active-", "retired-"),
+            reply.replace(allocation.trim(), "other"),
+            reply.replace(keys[0], &format!("{}\nvalue", keys[0])),
+            "X".repeat(2049),
+        ] {
+            std::fs::write(&file, corrupt).unwrap();
+            deny();
+        }
+        std::fs::remove_file(&file).unwrap();
+        std::os::unix::fs::symlink(dir.join("snapshot-recovery.log"), &file).unwrap();
+        deny();
+        std::fs::remove_file(&file).unwrap();
+    }
+}

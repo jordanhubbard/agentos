@@ -3,9 +3,7 @@ use anyhow::{bail, ensure, Result};
 use std::io::{Read, Write};
 use xtask::cm5_reservation::{Action, Handoff, Reservation};
 
-// Require the exact 3.5.16 text reply, including blank line and final
-// newline. This checks a trusted, freshly captured response, not freshness.
-fn check_reply(path: &str, job: &str, id: String, retired: bool) -> Result<String> {
+fn read_reply(path: &str, limit: usize) -> Result<Vec<u8>> {
     use std::os::unix::fs::OpenOptionsExt;
     let file = std::fs::OpenOptions::new()
         .read(true)
@@ -15,15 +13,22 @@ fn check_reply(path: &str, job: &str, id: String, retired: bool) -> Result<Strin
         file.metadata()?.is_file(),
         "expected regular inspection reply"
     );
+    let mut bytes = Vec::new();
+    file.take(limit as u64 + 1).read_to_end(&mut bytes)?;
+    ensure!(bytes.len() <= limit, "oversized inspection reply");
+    Ok(bytes)
+}
+
+// Require the exact 3.5.16 text reply, including blank line and final
+// newline. This checks a trusted, freshly captured response, not freshness.
+fn check_reply(path: &str, job: &str, id: String, retired: bool) -> Result<String> {
     let (prefix, observation) = if retired {
         ("retired", "retired")
     } else {
         ("active", "unstarted")
     };
     let expected = format!("SUCCESS\n\ncm5/pool/job/{job}\n{prefix}-{id}\n");
-    let mut bytes = Vec::new();
-    file.take(expected.len() as u64 + 1)
-        .read_to_end(&mut bytes)?;
+    let bytes = read_reply(path, expected.len())?;
     ensure!(bytes == expected.as_bytes(), "unconfirmed reservation");
     Ok(format!("observed-{observation} {id}\n"))
 }
@@ -61,6 +66,17 @@ fn main() -> Result<()> {
                 op.as_deref() == Some("check-inspect-retired-resumed"),
             )?
         }
+        Some("check-inspect-starts" | "check-inspect-starts-resumed") => {
+            let bytes = read_reply(&reply()?, 2048)?;
+            let snapshot = if op.as_deref() == Some("check-inspect-starts") {
+                request()?.check_starts(&bytes)?
+            } else {
+                handoff()?.check_starts(&bytes)?
+            };
+            format!("{}\n", serde_json::to_string(&snapshot)?)
+        }
+        Some("inspect-starts") => request()?.transaction(Action::InspectStarts)?,
+        Some("inspect-starts-resumed") => handoff()?.inspect_starts()?,
         Some("inspect-retired") => request()?.transaction(Action::InspectRetired)?,
         Some("inspect-retired-resumed") => handoff()?.inspect_retired()?,
         Some("inspect") => request()?.transaction(Action::Inspect)?,

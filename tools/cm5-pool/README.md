@@ -2011,6 +2011,32 @@ Keep exclusion, reconcile conflicting or started jobs separately and
 never infer permission to resubmit, free boards or launch from a saved
 reply. See the [mixed fleet evidence](../../docs/qualification/dec31/cm5-inspect/).
 
+### Recover the participant mask
+
+Before moving the current fence, use the same private, authenticated
+procedure above with `inspect-starts` and `check-inspect-starts` on the
+original reservation. For a resumed allocation use `inspect-starts-resumed`
+and `check-inspect-starts-resumed` on the exact committed handoff. Keep
+the complete etcdctl 3.5.16 simple output in a fresh file. Stop on any
+command failure. Never parse a job ID from the failure branch as success.
+
+The issuer reads the seven start keys and job in one transaction. It
+checks the active allocation and the same prerequisites as inspection,
+allowing each current start to be absent or at version one. The checker
+emits JSON with `allocation`, `epoch`, `started_coordinator` and
+`started_workers`. Bit i represents slot i in the request (0 through 5).
+A set bit records consumption of a one-use grant. It says nothing about
+whether the process ran, finished or still owns anything. The query
+does not expose nonce values or validate their contents.
+
+Use the observation to prepare the prior step of a recovery request.
+A later start can invalidate the mask. Independently exclude old owners,
+verify the checkpoint and require the existing atomic transfer to match
+all starts. A mismatch requires investigation. Never clear a start to
+make a retry succeed. A saved reply cannot establish freshness or its
+own origin. This assumes trusted storage administrators and no deletion
+and recreation of start keys. See [mixed fleet results](../../docs/qualification/jan01/cm5-starts/).
+
 ### Lost retirement reply
 
 For a lost `retire` reply, repeat the read-only procedure above with

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 //! Exercise the issuer against the same disposable quorum as all seven roles.
 use super::*;
-use crate::cm5_reservation::{Action, Handoff, Reservation, Slot};
+use crate::cm5_reservation::{Action, Handoff, Reservation, Slot, StartSnapshot};
 use std::io::{Seek, Write};
 
 fn launch(
@@ -99,6 +99,29 @@ fn observe(
         }
     );
     Ok(())
+}
+
+// One read-only transaction. Independent prefix reads check for writes in
+// this quiescent fixture and never contribute to the observed mask.
+fn snapshot(
+    run: &Run,
+    store: &Cluster,
+    txn: &str,
+    name: &str,
+    decode: impl FnOnce(&[u8]) -> Result<StartSnapshot>,
+) -> Result<StartSnapshot> {
+    let before = state(store)?;
+    launch_txn(run, store, txn, name)?.finish(12)?;
+    let result = decode(&fs::read(run.dir.join(format!("{name}.log")))?)?;
+    ensure!(state(store)? == before, "snapshot changed state");
+    println!("{}", json!({"snapshot":name,"starts":result}));
+    Ok(result)
+}
+
+fn resumed_snapshot(run: &Run, store: &Cluster, h: &Handoff, name: &str) -> Result<StartSnapshot> {
+    snapshot(run, store, &h.inspect_starts()?, name, |bytes| {
+        h.check_starts(bytes)
+    })
 }
 
 pub(super) fn issue(
@@ -206,8 +229,17 @@ pub(super) fn issue(
     inspect(run, store, &query, "before-reserve", None)?;
     launch(run, store, &r, Action::Reserve, "reserve")?.finish(12)?;
     inspect(run, store, &query, "inspect", Some(&r.id()?))?;
+    let starts = r.transaction(Action::InspectStarts)?;
+    let observed = snapshot(run, store, &starts, "snapshot-empty", |bytes| {
+        r.check_starts(bytes)
+    })?;
+    ensure!(!observed.started_coordinator && observed.started_workers == 0);
     put(store, &quota, "paused")?;
     inspect(run, store, &query, "inspect-paused", None)?;
+    inspect(run, store, &starts, "snapshot-paused", None)?;
+    ensure!(r
+        .check_starts(log(run, "snapshot-paused")?.as_bytes())
+        .is_err());
     put(store, &quota, "six-v4")?;
     inspect(run, store, &query, "inspect-restored", Some(&r.id()?))?;
     check(run, store, &r, Action::Reserve, "duplicate", false)?;
@@ -226,6 +258,14 @@ pub(super) fn retire(
     ids: &[String],
 ) -> Result<()> {
     // Only after all guest processes and the coordinator have exited.
+    let full = snapshot(
+        run,
+        store,
+        &r.transaction(Action::InspectStarts)?,
+        "snapshot-full",
+        |bytes| r.check_starts(bytes),
+    )?;
+    ensure!(full.started_coordinator && full.started_workers == 63);
     let starts = worker_starts(store, ids, FIRST)?;
     inspect(
         run,
@@ -482,6 +522,8 @@ fn replace_unstarted(
         run.dir.join(&label("unstarted.json")),
         serde_json::to_vec_pretty(&next)?,
     )?;
+    let observed = resumed_snapshot(run, store, prior, &label("snapshot-unstarted"))?;
+    ensure!(!observed.started_coordinator && observed.started_workers == 0);
     let txn = next.resume()?;
     submit(run, store, &txn, &label("stale-unstarted-fence"), false)?;
     fence_as_operator(store, &format!("cm5/pool/fence/{JOB}"), &prior.id()?)?;
@@ -546,6 +588,8 @@ fn replace_unstarted(
 }
 
 pub(super) fn finish_handoff(run: &Run, store: &Cluster, h: &Handoff) -> Result<()> {
+    let full = resumed_snapshot(run, store, h, "snapshot-final")?;
+    ensure!(full.started_coordinator && full.started_workers == 63);
     let txn = h.retire()?;
     let starts = 14
         + h.previous
@@ -598,10 +642,14 @@ pub(super) fn repeat_handoff(
     partial: bool,
 ) -> Result<Handoff> {
     use crate::cm5_reservation::Step;
+    let observed = resumed_snapshot(run, store, prior, "snapshot-recovery")?;
+    ensure!(
+        observed.started_coordinator && observed.started_workers == if partial { 7 } else { 63 }
+    );
     let mut next = prior.clone();
     next.previous.push(Step {
-        started_coordinator: true,
-        started_workers: if partial { 7 } else { 63 },
+        started_coordinator: observed.started_coordinator,
+        started_workers: observed.started_workers,
         epoch: prior.epoch.clone(),
         crl: prior.crl.clone(),
         checkpoint: prior.checkpoint.clone(),
