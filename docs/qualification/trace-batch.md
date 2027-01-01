@@ -1,5 +1,10 @@
 # Serial IPC under pool exhaustion
 
+[Kernel admission](dec31/trace-budget-edges/) localized sender queue
+time in 15–25 ms calls to budget retries on both arms. Most requester
+wait time followed a positive remainder below the execution minimum.
+Run `make GUEST_OS=none qualification-trace-budget-edges-replay`.
+
 [Release queue overlap](dec31/trace-queue-edges/) covered 99.05% of
 host wall time in traced 15–25 ms batch calls in three diagnostic boots.
 Most overlap occurred on the requester before handling and on serial
