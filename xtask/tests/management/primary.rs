@@ -76,7 +76,19 @@ fn verify_wire(out: &Path, bytes: &[u8]) -> Result<()> {
 fn trial(out: &Path, bad: bool) -> Result<usize> {
     fs::create_dir(out)?;
     let tmp = tempfile::tempdir_in("/var/tmp")?;
-    let dir = tmp.path();
+    boot(out, tmp.path(), bad, None)
+}
+
+fn pin(name: &str) -> &'static str {
+    include_str!("../../../boards/rpi5/primary.sha256")
+        .lines()
+        .filter_map(|l| l.split_once("  "))
+        .find(|p| p.1 == name)
+        .unwrap()
+        .0
+}
+
+fn boot(out: &Path, dir: &Path, bad: bool, installed: Option<&File>) -> Result<usize> {
     prepare_manager_inputs(dir)?;
     let repo = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
     let images = PathBuf::from(env::var("PRIMARY_OUT")?);
@@ -86,12 +98,14 @@ fn trial(out: &Path, bad: bool) -> Result<usize> {
         "qemu_virt_aarch64.raw"
     };
     for (name, local) in [(disk, "disk.raw"), ("virtboot/u-boot.bin", "boot.bin")] {
-        let pin = include_str!("../../../boards/rpi5/primary.sha256")
-            .lines()
-            .filter_map(|l| l.split_once("  "))
-            .find(|p| p.1 == name)
-            .unwrap()
-            .0;
+        if local == "disk.raw" {
+            if let Some(held) = installed {
+                ensure!(!bad);
+                installed_arm::verify(held, &dir.join(local), pin(name))?;
+                continue;
+            }
+        }
+        let pin = pin(name);
         let staged = dir.join(local);
         copy_input(&images.join(name), &staged, 96 * 1024 * 1024)?;
         check(&staged, pin)?;
@@ -325,4 +339,54 @@ fn framing() -> Result<()> {
         );
     }
     Ok(())
+}
+
+#[test]
+#[ignore = "requires private setup disk and QEMU KVM"]
+fn keyboard() -> Result<()> {
+    report("MGMT_RESULT", |out| {
+        let tmp = tempfile::tempdir_in("/var/tmp")?;
+        let dir = tmp.path();
+        let installer = env::var("INSTALLER_SHA256")?;
+        let image = dir.join("installer.raw");
+        copy_input(
+            &PathBuf::from(env::var("INSTALLER_OUT")?).join("installer.raw"),
+            &image,
+            128 << 20,
+        )?;
+        check(&image, &installer)?;
+        let arm = pin("qemu_virt_aarch64.raw");
+        let boards = [
+            (
+                "pc99",
+                installed_arm::PC_BYTES,
+                "1",
+                "/dev/sdb",
+                installed_pc::DISK,
+            ),
+            ("arm-virt", installed_arm::SIZE, "2", "/dev/sdc", arm),
+        ];
+        let screens = out.join("keyboard");
+        fs::create_dir(&screens)?;
+        let held = local::write_by_keyboard(&screens, dir, &installer, boards)?;
+        let disk = dir.join("disk.raw");
+        installed_arm::verify(&held[0], &dir.join("pc99"), installed_pc::DISK)?;
+        installed_arm::verify(&held[1], &dir.join("arm-virt"), arm)?;
+        fs::rename(dir.join("arm-virt"), &disk)?;
+        let runtime = out.join("runtime");
+        fs::create_dir(&runtime)?;
+        let bytes = boot(&runtime, dir, false, Some(&held[1]))?;
+        installed_arm::verify(&held[1], &disk, arm)?;
+        installed_arm::verify(&held[0], &dir.join("pc99"), installed_pc::DISK)?;
+        check(&image, &installer)?;
+        drop(held);
+        tmp.close()?;
+        fs::write(
+            out.join("result.json"),
+            serde_json::to_vec_pretty(
+                &json!({"passed":true,"installer":installer,"arm":arm,"pc":installed_pc::DISK,"same_disks":true,"arm_replies":14,"console_bytes":bytes,"physical":false,"pc_boot":false}),
+            )?,
+        )?;
+        Ok(())
+    })
 }

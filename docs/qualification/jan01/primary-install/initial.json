@@ -1,0 +1,11 @@
+{
+  "arm": "98b131a691e921126ad6a2e5ff9414c4b251bffd69c4cd15a34e9c088453113e",
+  "arm_replies": 14,
+  "console_bytes": 428,
+  "installer": "3b34f72c6f3b07c7a93aff5ed13e03fcb44b8b357847e7807ec08292e77a35b4",
+  "passed": true,
+  "pc": "37d7313c184fbb7ac673c4223cc3b1c00ab8ac74bf63f19f3e854b1144ba0a27",
+  "pc_boot": false,
+  "physical": false,
+  "same_disks": true
+}

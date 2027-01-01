@@ -1,0 +1,11 @@
+#468 private emulator setup. Require a distinct opt-in keyboard-only
+admission build, previous image pin rejected and normal profile unchanged.
+Use exact sealed-by-hash Arm release and PC99 images. Cancel both targets
+with zero write counters, then keyboard install both through the menu.
+Verify setup, payload lengths, hashes and held disk identities before and
+after boot. Start the installed Arm disk directly with its pinned external
+virt firmware, require all primary UART SSH lifecycle and disconnect
+checks. Do not infer Pi, HP, Windows, PC runtime or native SSH support.
+Second build. Distinguish the new single-UART payload on the selection
+and confirmation path. Test using only setup and external virt firmware,
+without the original payloads in the supplied runtime input directory.
