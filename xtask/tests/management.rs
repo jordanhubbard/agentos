@@ -15,6 +15,8 @@ mod installed_arm;
 mod installed_pair;
 #[path = "management/installed_pc.rs"]
 mod installed_pc;
+#[path = "management/local.rs"]
+mod local;
 #[path = "management/reboot.rs"]
 mod reboot;
 #[path = "management/restart.rs"]
@@ -283,12 +285,19 @@ fn qmp_reader(
     dir: &Path,
     port: bool,
 ) -> Result<impl FnMut(Option<serde_json::Value>) -> Result<serde_json::Value>> {
+    qmp_session(dir, port, Duration::from_secs(2))
+}
+fn qmp_session(
+    dir: &Path,
+    port: bool,
+    timeout: Duration,
+) -> Result<impl FnMut(Option<serde_json::Value>) -> Result<serde_json::Value>> {
     use std::io::{BufRead, BufReader, Read};
     use std::os::unix::net::UnixStream;
     let socket = UnixStream::connect(dir.join(if port { "late.qmp" } else { "installer.qmp" }))?;
     socket.set_write_timeout(Some(Duration::from_secs(1)))?;
     let mut reader = BufReader::new(socket);
-    let deadline = Instant::now() + Duration::from_secs(2);
+    let deadline = Instant::now() + timeout;
     let mut read = move |request: Option<serde_json::Value>| -> Result<serde_json::Value> {
         if let Some(cmd) = &request {
             writeln!(reader.get_mut(), "{cmd}")?;

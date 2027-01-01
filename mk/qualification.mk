@@ -5079,13 +5079,14 @@ test-writer-archive:
 
 test-management-usb-full: test-writer-archive
 
-# Private x86 UEFI installer. Never write a physical device or publish keys.
-.PHONY: installer-usb installer-usb-admission
-installer-usb installer-usb-admission:
-	@test -n "$$INSTALLER_OUT" && test ! -e "$$INSTALLER_OUT" && test -n "$$MGMT_PUB"
-	MGMT_STAGE=$(if $(filter installer-usb-admission,$@),usb-admission,usb-menu) MGMT_OUT="$$INSTALLER_OUT" $(MAKE) -C tools/management image
+# Local or private x86 UEFI installer. Never write a physical device or publish keys.
+.PHONY: installer-usb installer-usb-admission installer-usb-local
+installer-usb installer-usb-admission installer-usb-local:
+	@test -n "$$INSTALLER_OUT" && test ! -e "$$INSTALLER_OUT"
+	@if test "$@" = installer-usb-local; then test -z "$${MGMT_PUB:-}"; else test -n "$$MGMT_PUB"; fi
+	MGMT_STAGE=$(if $(filter installer-usb-local,$@),usb-local,$(if $(filter installer-usb-admission,$@),usb-admission,usb-menu)) MGMT_OUT="$$INSTALLER_OUT" $(MAKE) -C tools/management image
 	@set -eu; umask 077; cfg="$$PWD/tools/management/menu.cfg"; cd "$$INSTALLER_OUT"; \
-	grub-mkstandalone -O x86_64-efi --locales="" --themes="" --fonts="" \
+	grub-mkstandalone $(if $(filter installer-usb-local,$@),--compress=no,) -O x86_64-efi --locales="" --themes="" --fonts="" \
 	  --modules="linux memdisk tar normal" -o BOOTX64.EFI "boot/grub/grub.cfg=$$cfg" linux initrd; \
 	truncate -s 128M installer.partial; \
 	sgdisk -n 1:2048:260095 -t 1:ef00 installer.partial; \
@@ -5093,7 +5094,22 @@ installer-usb installer-usb-admission:
 	mmd -i installer.partial@@1048576 ::EFI ::EFI/BOOT; \
 	mcopy -i installer.partial@@1048576 BOOTX64.EFI ::EFI/BOOT/; \
 	sgdisk -v installer.partial; mv installer.partial installer.raw; \
-	sha256sum installer.raw host.pub >SHA256SUMS
+	sha256sum installer.raw $(if $(filter installer-usb-local,$@),,host.pub) >SHA256SUMS
+
+.PHONY: test-installer-local
+test-installer-local:
+	@set -eu; manifest="$$PWD/tools/management/local.files"; cd "$$INSTALLER_OUT"; \
+	test ! -e host.pub && test ! -e key.info; \
+	test "$$(sha256sum installer.raw | cut -c1-64)" = "$$INSTALLER_SHA256"; \
+	work=$$(mktemp -d); trap 'rm -f "$$work/efi" "$$work/files"; rmdir "$$work"' EXIT; \
+	mcopy -i installer.raw@@1048576 ::EFI/BOOT/BOOTX64.EFI "$$work/efi"; \
+	cmp BOOTX64.EFI "$$work/efi"; \
+	test "$$(head -c6 initrd)" = 070701; \
+	offset=$$(grep -aFbo "$$(head -c32 initrd)" "$$work/efi" | cut -d: -f1); \
+	cmp -n "$$(stat -c%s initrd)" -i "$$offset:0" "$$work/efi" initrd; \
+	cpio -it <initrd >"$$work/files"; LC_ALL=C sort "$$work/files" | cmp "$$manifest" -
+	/usr/bin/timeout -k 10 600 cargo test --locked --offline -p xtask --test management -- --ignored --exact local::keyboard --nocapture
+	@test -s "$$MGMT_RESULT/result.json" && test -s "$$MGMT_RESULT/verified-pi5b.png"
 
 .PHONY: test-installer-rejections
 test-installer-rejections:

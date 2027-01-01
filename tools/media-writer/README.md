@@ -15,6 +15,11 @@ result.json separately. Match board, size, digest and actual media
 inventory before committing to an operation. The digest detects copy
 errors. It cannot authenticate an untrusted receipt.
 
+For keyboard operation from a dedicated x86-64 UEFI machine, see the
+[local USB build and QEMU rehearsal](../../docs/qualification/jan01/usb-local/).
+It prepares either diagnostic disk and contains no SSH credentials. Keep
+[SSH installer media](../../docs/qualification/dec31/usb-fresh/) private.
+
 ## Physical operation boundary
 
 **No physical operation is approved here.** Before any write, record the

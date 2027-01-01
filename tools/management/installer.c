@@ -130,6 +130,7 @@ static int menu(void) {
   err(1, "writer");
 }
 
+#ifndef AOS_USB_LOCAL
 static int pci_value(const char *path, unsigned expected) {
   FILE *f = fopen(path, "r");
   if (!f)
@@ -170,6 +171,8 @@ static int management_port(void) {
          (pci_value(vendor, 0x10ec) && pci_value(device, 0x8168));
 }
 
+#endif
+
 int main(void) {
   setbuf(stdout, NULL);
   if (getpid() != 1)
@@ -183,8 +186,12 @@ int main(void) {
   setenv("PATH", "/bin", 1);
   if (run((char *[]){"/bin/busybox", "--install", "-s", "/bin", NULL}))
     errx(1, "busybox");
+#ifdef AOS_USB_LOCAL
+  const char *mods[] = {"hid", "hid-generic", "usbhid", "usb"};
+#else
   const char *mods[] = {"hid", "hid-generic", "usbhid", "usb", "e1000",
                         "phylink", "realtek", "r8169"};
+#endif
   int drivers_ready = 1;
   for (size_t i = 0; i < sizeof mods / sizeof mods[0]; ++i) {
     char path[64];
@@ -195,6 +202,11 @@ int main(void) {
     }
   }
   pid_t ssh = -1;
+#ifdef AOS_USB_LOCAL
+  if (!drivers_ready)
+    warnx("USB driver unavailable");
+  puts("Local installer. SSH is disabled.");
+#else
   if (drivers_ready && management_port() &&
       !run((char *[]){"/bin/ifconfig", "eth0", "10.0.2.15", "netmask",
                       "255.255.255.0", "up", NULL})) {
@@ -207,6 +219,7 @@ int main(void) {
     puts("Offline mode. Use the local keyboard and display. SSH is "
          "unavailable.");
   }
+#endif
   sleep(2);
   for (;;) {
     pid_t local = spawn((char *[]){"/bin/agentos-install", NULL});

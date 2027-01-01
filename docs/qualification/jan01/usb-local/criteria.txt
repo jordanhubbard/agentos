@@ -1,0 +1,9 @@
+#468. Build a separate x86 UEFI local keyboard installer using the
+existing verified PC99 and Pi 5B archives. Reject an operator key for
+this profile, omit SSH, keys, remote console helpers and network modules.
+Keep the existing private SSH installer. Verify the actual boot image,
+confirm local operation on QEMU OVMF with USB keyboard, select each
+board, cancel before writing and complete both full-size disposable
+disk writes. Compare host SHA-256 after shutdown. Preserve screen captures.
+Never attach real devices. Regress the private enrolled path. No public
+redistribution claim, physical boot or installed runtime inference.
