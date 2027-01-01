@@ -1,0 +1,9 @@
+clang version 23.0.0git (https://github.com/llvm/llvm-project.git f6e4e71fcdbff98cb060f87695c75f00b43bf918)
+LLD 23.0.0 (https://github.com/llvm/llvm-project.git f6e4e71fcdbff98cb060f87695c75f00b43bf918) (compatible with GNU linkers)
+aarch64-linux-gnu-gcc (Ubuntu 15.2.0-16ubuntu1) 15.2.0
+GNU ld (GNU Binutils for Ubuntu) 2.46
+bison (GNU Bison) 3.8.2
+flex 2.6.4
+m4 (GNU M4) 1.4.21
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+Linux 7.0.0-56-generic x86_64

@@ -1,0 +1,5 @@
+#468. Offline rebuild of Arm virt control FAT and firmware from source
+without prior admission media. Require exact admission.sha256, reviewed
+CNodes and UART mapping, unchanged Pi hashes. Reject damaged sources
+and output reuse. Repeat export. Exercise SSH management in QEMU with
+coordinated suspension, uncertain STATUS and duplicate denial. No Pi UART claim.
