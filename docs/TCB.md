@@ -4436,3 +4436,12 @@ XOR cannot authenticate the board or protect against resets, PID reuse or
 a compromised manager. A lost response leaves execution uncertain. Never
 reuse the session after failure. The read-only agentos-uart path and
 existing two-UART profile remain separate.
+
+The [primary manager-loss test](qualification/jan01/primary-loss/)
+uses the trusted host as the independent QEMU fence. A manager exit
+or serial disconnect alone cannot establish worker termination. The
+operator journal requires cooperative current writers on one private
+Linux filesystem with directory locking and O_TMPFILE. The 4,096-request
+limit applies to both unconfirmed and completed intents. Host compromise,
+rollback, journal replacement or writers ignoring the advisory lock can
+invalidate the evidence. The lock serializes local file publication only.

@@ -1,0 +1,18 @@
+{
+  "arm": "98b131a691e921126ad6a2e5ff9414c4b251bffd69c4cd15a34e9c088453113e",
+  "arm_replies": 14,
+  "console_bytes": 426,
+  "installer": "9488b0b8a13d5d9eda28f75e2bca42f61f3aa2362c93e5ac1f6854c9d4b6cc63",
+  "manager_loss": true,
+  "managers": [
+    "5c88127f-cf6e-49eb-8704-8f2c9ab8f44f",
+    "e31c8d50-cd48-4ca0-9442-f2c40669c077",
+    "eab4e375-15d9-439a-9c3c-59ee027704dd"
+  ],
+  "passed": true,
+  "pc": "37d7313c184fbb7ac673c4223cc3b1c00ab8ac74bf63f19f3e854b1144ba0a27",
+  "pc_boot": true,
+  "physical": false,
+  "same_disks": true,
+  "withheld_reconciled": false
+}
