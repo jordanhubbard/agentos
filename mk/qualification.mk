@@ -5929,3 +5929,23 @@ export-fitted-readback: media-writer media-readback media-unpack
 	cd "$$root"; sha256sum --strict -c SHA256SUMS; \
 	tar --mtime=@0 --owner=0 --group=0 --numeric-owner --sort=name -cf ../private.tar .; \
 	cd ..; sha256sum --strict -c "$$e/kit.sha256"
+
+# Build with make -f boards/qemu-aarch64/control.mk after private extraction.
+.PHONY: export-arm-control-sources
+export-arm-control-sources:
+	@set -eu; umask 077; test -n "$$CONTROL_SOURCE_OUT"; \
+	mkdir -- "$$CONTROL_SOURCE_OUT"; dest=$$(realpath "$$CONTROL_SOURCE_OUT"); \
+	tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; \
+	$(MAKE) GUEST_OS=none PI_SOURCE_OUT="$$tmp/pi" export-pi-sources; \
+	(cd "$$tmp/pi" && sha256sum --strict -c "$(CURDIR)/docs/qualification/jan01/usb-rebuild/kit.sha256"); \
+	mkdir "$$tmp/src"; tar xf "$$tmp/pi/pi-sources.tar" -C "$$tmp/src"; \
+	set -- boards/qemu-aarch64/control.mk boards/qemu-aarch64/admission.sha256 \
+	  boards/rpi5/port.c boards/rpi5/port.caps boards/rpi5/port.xml \
+	  kernel/agentos-root-task/include/contracts/arm_port.h platform/include/platform/arm_port.h \
+	  libvmm/dep/sddf/LICENSE.md libvmm/dep/sddf/LICENSES/BSD-2-Clause.txt \
+	  libvmm/dep/sddf/include/sddf/serial/queue.h libvmm/dep/sddf/include/sddf/util/fence.h \
+	  libvmm/dep/sddf/include/sddf/util/util.h libvmm/dep/sddf/include/sddf/util/custom_libc/string.h; \
+	cp --parents "$$@" "$$tmp/src/"; cd "$$tmp/src"; \
+	sha256sum sources.sha256 "$$@" >control.sha256; \
+	tar --format=gnu --sort=name --owner=0 --group=0 --numeric-owner --mode=u=rwX,go= --mtime=@1720396800 -cf "$$dest/kit.partial" .; \
+	cd "$$dest"; mv kit.partial control-sources.tar; sha256sum control-sources.tar >SHA256SUMS; cat SHA256SUMS
