@@ -243,7 +243,14 @@ fn screen_captures<const N: usize>(
     let alternating = drivers.iter().any(|(name, _)| {
         matches!(
             *name,
-            "short8" | "deepirq" | "serialonly" | "shortpair" | "sender" | "tandem" | "sporadic"
+            "asym"
+                | "short8"
+                | "deepirq"
+                | "serialonly"
+                | "shortpair"
+                | "sender"
+                | "tandem"
+                | "sporadic"
         )
     }) && drivers.iter().all(|(_, pins)| pins.is_some());
     let mut controls = Vec::new();
@@ -2607,6 +2614,7 @@ fn check_pilot_schedule(serial: &str, profile: &str) -> Result<()> {
             | "req40"
             | "req100"
             | "deep"
+            | "asym"
             | "deepirq"
             | "tandem"
             | "serialonly"
@@ -2653,6 +2661,10 @@ fn normalize_pilot(serial: &str, profile: &str) -> Result<String> {
         ),
         "tandem" => (
             TRACE_BOUND.replace("2000/50000", "4000/100000 4000/100000 2000/50000"),
+            TRACE_REFILLS.to_owned(),
+        ),
+        "asym" => (
+            TRACE_BOUND.replace("2000/50000", "4000/100000 1000/25000 2000/50000"),
             TRACE_REFILLS.to_owned(),
         ),
         "deepirq" => (
@@ -3260,6 +3272,81 @@ fn short_pair() -> Result<()> {
         "435e2f0d29f1d7cf80a483d5a89ec95da17695901d5525c59856bfd7d9adffb7",
         "SHORT_PAIR_SCREEN",
     )
+}
+
+#[test]
+#[ignore = "requires make qualification-trace-asymmetric-replay"]
+fn asymmetric() -> Result<()> {
+    use crate::cmd_test::qualification::trace_series::{
+        ASYMMETRIC_IMAGE, ASYMMETRIC_RX, ASYMMETRIC_SPANS, DEEP_CONTROL_IMAGE,
+    };
+    let root = PathBuf::from(std::env::var("SCHED_WORK")?);
+    let loader = "c25ccce5c1b8a04026e0d660be6fdc3f25cd184b061796e9328c2b4a2216cb8d";
+    let stock = "91f126040337117c82eae287cfbb7ce94688067da884f1ddd70292213139cb1e";
+    let mut seen = BTreeSet::new();
+    let [control, requester, candidate] = screen_captures(
+        &root,
+        [
+            ("stock", Some((loader, stock))),
+            ("deep", Some((loader, DEEP_CONTROL_IMAGE))),
+            ("asym", Some((loader, ASYMMETRIC_IMAGE))),
+        ],
+        &mut seen,
+        &mut BTreeSet::new(),
+    )?;
+    replay_rx(&root, "asym", loader, ASYMMETRIC_RX)?;
+    check_restored_boot(&root, "restored", loader, stock, &mut seen)?;
+    for n in 1..=3 {
+        let raw = read_receipt(&root.join("paired"), &format!("spans-{n}"), 0)?;
+        let serial = framed_serial(&raw)?;
+        ensure!(trace_image::parse(&raw)
+            .context("diagnostic identity")?
+            .matches_pilot(loader, ASYMMETRIC_SPANS));
+        check_pilot_schedule(serial, "asym")?;
+        verify_idle_slot(serial, true)?;
+        verify_status_receipt(serial)?;
+        let (_, key) = tests::replay_diagnostic(&raw, serial)?;
+        let (split, phases) = trace_slices::call_phases(serial)?;
+        check_slice_report(&raw, &split)?;
+        println!(
+            "ASYMMETRIC_PHASES {n} {}",
+            json!({
+                "arms":split, "removed":wake_bounds(&key, &phases)
+            })
+        );
+        remember_capture(&mut seen, key, serial)?;
+    }
+    check_restored_boot(&root, "final", loader, stock, &mut seen)?;
+    let raw = read_receipt(&root.join("paired"), "asym-1", 0)?;
+    let serial = framed_serial(&raw)?;
+    for other in ["stock", "deep", "shortpair", "short8", "tandem", "deepirq"] {
+        ensure!(check_pilot_schedule(serial, other).is_err());
+    }
+    let expected = "4000/100000 1000/25000 2000/50000";
+    for wrong in [
+        "1000/25000 4000/100000 2000/50000",
+        "4000/100000 2000/50000 1000/25000",
+        "4000/100000 1001/25000 2000/50000",
+        "4000/100000 1000/25001 2000/50000",
+        "4000/99999 1000/25000 2000/50000",
+        "4000/100000 2000/50000 2000/50000",
+        "2000/50000",
+        "",
+    ] {
+        let altered = serial.replace(expected, wrong);
+        ensure!(altered != serial && check_pilot_schedule(&altered, "asym").is_err());
+    }
+    println!(
+        "ASYMMETRIC_SCREEN {}",
+        json!({"stock":control,"deep":requester,"asym":candidate})
+    );
+    if std::env::var_os("ASYMMETRIC_SCREEN").is_some() {
+        ensure!(
+            candidate == 3,
+            "asym passed {candidate} of 3 full cost checks"
+        );
+    }
+    Ok(())
 }
 
 #[test]

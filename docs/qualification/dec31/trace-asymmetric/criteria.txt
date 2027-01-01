@@ -1,0 +1,19 @@
+#492. Compare independent active contexts. Give the requester 4/100 ms
+and serial 1/25 ms with collector 2/50 ms. Deep control uses serial
+2/50 ms. Stock uses 2/50 ms everywhere. All 56 extra refills, flags
+zero, priorities 150/225/235. Preserve ordinary pressure, permissions,
+serial checks, one signal, 1 s drain, guest ticks and 100 generations.
+asym-1 deep-1 stock-1 deep-2 stock-2 asym-2 stock-3 asym-3 deep-3 rx restored
+Require RX overflow and recovery, exact images, unique captures, restored
+stock, reject transposed budgets and removed schedule. Three complete
+candidate cost passes (strict loss <5% and p99 growth <10% each on
+direct, batch and combined) required before a new 30-boot campaign.
+Keep all attempts. No change to ordinary qualification or production.
+
+Separate diagnostic follow-up after restoration. Three asym instrumented
+boots then one ordinary stock restoration. Keep every capture. Require
+100 complete phase groups per diagnostic, exact slice summaries and
+non-qualification. Rerank each batch after removing the full measured
+Signal-to-finish interval with plain samples fixed. Check whether any
+rate or tail miss remains. No attribution to service CPU or substitution
+for any uninstrumented result.
