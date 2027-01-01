@@ -192,6 +192,15 @@ fn launch(out: &Path, dir: &Path, stage: &str, install: bool) -> Result<Vm> {
             "-device",
             "usb-storage,bus=xhci.0,drive=t0,bootindex=2",
         ]);
+    } else if stage == "usb-runtime" {
+        q.args([
+            "-device",
+            "qemu-xhci,id=xhci",
+            "-drive",
+            "if=none,id=installed,format=raw,readonly=on,file=pc.raw",
+            "-device",
+            "usb-storage,bus=xhci.0,drive=installed,bootindex=1,removable=on,serial=AOS-pc99",
+        ]);
     } else {
         q.args(["-drive", "if=ide,format=raw,snapshot=on,file=pc.raw"]);
     }
@@ -367,5 +376,33 @@ fn archived_display() -> Result<()> {
             }
         }
     }
+    Ok(())
+}
+
+// Fresh firmware and one installed read-only disk. Only the test harness
+// has QMP access. The manager has powered off before this VM exists.
+pub(super) fn boot_usb(out: &Path, disk: &Path, held: &File, pin: &str) -> Result<()> {
+    let dir = tempfile::tempdir_in(disk.parent().unwrap())?;
+    prepare_firmware(dir.path())?;
+    let raw = dir.path().join("pc.raw");
+    fs::rename(disk, &raw)?;
+    installed_arm::verify(held, &raw, pin)?;
+    let start = Instant::now();
+    let mut target = launch(out, dir.path(), "usb-runtime", false)?;
+    let frame = screen(dir.path(), &mut target, "usb-runtime", 0, false)?;
+    let elapsed = start.elapsed().as_millis();
+    ensure!(target.0.try_wait()?.is_none());
+    drop(target);
+    installed_arm::verify(held, &raw, pin)?;
+    let bytes = fs::read(frame)?;
+    fs::write(out.join("pc.ppm"), &bytes)?;
+    fs::write(
+        out.join("display.json"),
+        serde_json::to_vec_pretty(&json!({
+            "pc_sha256": pin, "frame_sha256": format!("{:x}",Sha256::digest(&bytes)),
+            "elapsed_ms":elapsed, "physical":false, "bars":64, "serial":false, "network":false
+        }))?,
+    )?;
+    dir.close()?;
     Ok(())
 }

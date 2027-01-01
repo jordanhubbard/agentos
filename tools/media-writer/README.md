@@ -36,6 +36,9 @@ For a dedicated station monitoring both targets, see the
 [two-adapter procedure](../../docs/qualification/jan01/usb-two-tty/).
 Its USB serial collectors are receive-only. Physical console availability
 on the HP and Pi must still be checked.
+The [no-COM rehearsal](../../docs/qualification/jan01/usb-no-com/) covers
+keyboard and SSH setup followed by a separate USB PC boot with a VGA
+diagnostic pattern. Setup SSH ends when the installer powers down.
 
 On the setup menu, press **i** to [inspect removable USB disks](../../docs/qualification/jan01/usb-inventory/)
 and obtain exact byte counts even without a matching archive. Each board
