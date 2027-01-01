@@ -65,16 +65,18 @@ pub fn capacities(pc: u64, pi: u64) -> Result<(u64, u64)> {
 /// Keep the verified setup disk in the qualification harness's fresh private scratch.
 pub fn transfer(scratch: &Path, root: &Path, pin: &str, sizes: (u64, u64)) -> Result<[String; 3]> {
     let mut setup = File::create_new(scratch.join("installer.raw"))?;
-    let pins = decode(scratch, root, pin, sizes, Some((0, &mut setup)))?;
+    let pins = decode(scratch, root, pin, sizes, BASE, Some((0, &mut setup)))?;
     check(&scratch.join("installer.raw"), &pins[0])?;
     Ok(pins)
 }
 
+const BASE: u64 = 128 << 20;
 fn decode(
     scratch: &Path,
     root: &Path,
     pin: &str,
     capacities: (u64, u64),
+    setup: u64,
     mut selected: Option<(usize, &mut File)>,
 ) -> Result<[String; 3]> {
     ensure!(
@@ -86,7 +88,7 @@ fn decode(
     check(&manifest, pin)?;
     let m: Value = serde_json::from_slice(&fs::read(&manifest)?)?;
     ensure!(
-        m["schema"] == 1
+        m["schema"] == (if setup == BASE { 1 } else { 2 })
             && m["physical"] == false
             && m["keyboard_qemu"] == true
             && m["ssh_enrollment"] == false
@@ -96,7 +98,7 @@ fn decode(
     );
     let mut pins = [String::new(), String::new(), String::new()];
     let inputs = [
-        ("agentos-setup-x86_64.raw.zst", 128 << 20, 128 << 20),
+        ("agentos-setup-x86_64.raw.zst", setup, BASE),
         ("agentos-pc99.raw.zst", capacities.0, 16 << 20),
         ("agentos-pi5b.raw.zst", capacities.1, 16 << 20),
     ];
@@ -162,10 +164,25 @@ pub fn receive(
     sizes: (u64, u64),
     selection: Option<(&str, &Path)>,
 ) -> Result<[String; 3]> {
+    receive_sized(root, pin, sizes, BASE, selection)
+}
+
+/// A fitted transfer must be matched against an independently supplied disk capacity.
+pub fn receive_sized(
+    root: &Path,
+    pin: &str,
+    sizes: (u64, u64),
+    setup: u64,
+    selection: Option<(&str, &Path)>,
+) -> Result<[String; 3]> {
+    ensure!(
+        (BASE..=128u64 << 30).contains(&setup) && setup.is_multiple_of(512),
+        "invalid setup capacity"
+    );
     let sizes = capacities(sizes.0, sizes.1)?;
     let scratch = tempfile::tempdir()?;
     let Some((target, output)) = selection else {
-        return decode(scratch.path(), root, pin, sizes, None);
+        return decode(scratch.path(), root, pin, sizes, setup, None);
     };
     let which = match target {
         "setup" => 0,
@@ -184,6 +201,7 @@ pub fn receive(
         root,
         pin,
         sizes,
+        setup,
         Some((which, candidate.as_file_mut())),
     )?;
     candidate.as_file().sync_all()?;

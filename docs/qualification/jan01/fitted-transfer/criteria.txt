@@ -1,0 +1,6 @@
+Option 3 must deliver the exact fitted UEFI setup bytes rehearsed for
+both diagnostic targets. Preserve the base transfer separately. Require
+the independent setup size and manifest pin. Reject wrong sizes, base
+confusion, tail corruption and overwrites. Check the final standalone
+extraction against the QEMU-tested file, both GPTs and its full hash.
+Keep enrolled SSH images out of this path. No physical device access.

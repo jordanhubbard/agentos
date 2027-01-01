@@ -100,6 +100,54 @@ fn validate_before_publication() -> anyhow::Result<()> {
     assert_eq!(result["setup"], rows[0]["sha256"]);
     fs::write(&dst, b"retain")?;
     deny(&pin, pc);
-    assert_eq!(fs::read(dst)?, b"retain");
+    assert_eq!(fs::read(&dst)?, b"retain");
+    fs::remove_file(&dst)?;
+    let sized = |digest: &str, size: &str| {
+        Command::new(env!("CARGO_BIN_EXE_agentos-media"))
+            .current_dir(dir)
+            .env_clear()
+            .env("PATH", "/nonexistent")
+            .args([
+                "--setup-bytes",
+                size,
+                "unpack",
+                "kit",
+                digest,
+                pc,
+                "100663296",
+                "setup",
+            ])
+            .arg(&dst)
+            .output()
+            .unwrap()
+    };
+    let fitted = "134218240";
+    let mut larger = manifest.clone();
+    larger["media"][0]["bytes"] = json!(134218240);
+    let mut setup = vec![0; 134218240];
+    setup[134218239] = 42;
+    let data = zstd::bulk::compress(&setup, 1)?;
+    fs::write(kit.join("agentos-setup-x86_64.raw.zst"), &data)?;
+    larger["media"][0]["sha256"] = json!(sha(&setup));
+    larger["media"][0]["packed_sha256"] = json!(sha(&data));
+    // Size alone cannot upgrade a base manifest.
+    assert!(!sized(&save(&larger), fitted).status.success());
+    larger["schema"] = json!(2);
+    let pin = save(&larger);
+    deny(&pin, pc);
+    for wrong in ["134217728", "134218241", "134218752", "137438953984"] {
+        assert!(!sized(&pin, wrong).status.success());
+    }
+    let mut damaged = larger.clone();
+    damaged["media"][2]["sha256"] = json!("0".repeat(64));
+    assert!(!sized(&save(&damaged), fitted).status.success());
+    assert!(!dst.exists());
+    save(&larger);
+    let accepted = sized(&pin, fitted);
+    assert!(accepted.status.success(), "{accepted:?}");
+    let report: serde_json::Value = serde_json::from_slice(&accepted.stdout)?;
+    assert_eq!(report["setup_bytes"], 134218240);
+    assert_eq!(fs::read(&dst)?, setup);
+    assert!(!sized(&pin, fitted).status.success());
     Ok(())
 }
