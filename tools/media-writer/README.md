@@ -80,6 +80,9 @@ strings and nonblank disks are refused. A reader serial may identify only
 the adapter. Do not hot-swap cards or depend on serials as authentication.
 A remote administrator with root already has unrestricted write access.
 Use a dedicated, authenticated management connection with a PTY.
+Keep stdin and stdout on the same Linux terminal. The writer compares
+the terminal device numbers using TIOCGDEV and refuses redirected
+output and split terminals. See the [QEMU checks](../../docs/qualification/jan01/writer-display/).
 
 Wait for the writer to display the target, digest and confirmation prompt.
 It discards input already queued on the terminal before that prompt.

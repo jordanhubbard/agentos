@@ -3,6 +3,8 @@
 #define _GNU_SOURCE
 #include <fcntl.h>
 #include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 #include <sys/mount.h>
 #include <sys/reboot.h>
 #include <sys/syscall.h>
@@ -25,10 +27,41 @@ int main(void) {
   if (read(open("/sha", O_RDONLY), sha, 64) != 64)
     return 1;
   int status;
+  const char *review = getenv("REVIEW");
+  int capture = -1;
+  if (review) {
+    capture = !strcmp(review, "hidden")
+                  ? open("/review", O_CREAT | O_RDWR | O_EXCL, 0600)
+                  : open("/dev/tty1", O_WRONLY | O_NOCTTY);
+    if (capture < 0) {
+      perror("review output");
+      reboot(RB_POWER_OFF);
+      return 1;
+    }
+  }
   pid_t pid = fork();
   if (pid == 0) {
+    if (capture >= 0 && dup2(capture, STDOUT_FILENO) < 0)
+      _exit(126);
     execl("/write", "write", "/raw", sha, "/dev/sda", NULL);
     _exit(127);
+  }
+  // Expose a hidden prompt only to the disposable test driver. A vulnerable
+  // writer will receive the exact answer even though the review is invisible.
+  if (pid > 0 && review && !strcmp(review, "hidden")) {
+    for (;;) {
+      char buf[1024] = {0};
+      if (pread(capture, buf, sizeof buf - 1, 0) > 0 &&
+          strstr(buf, "Enter cancels. Type WRITE AOS-SCRATCH")) {
+        puts("Hidden prompt: Enter cancels. Type WRITE AOS-SCRATCH");
+        fflush(stdout);
+        break;
+      }
+      siginfo_t info = {0};
+      if (waitid(P_PID, pid, &info, WEXITED | WNOHANG | WNOWAIT) || info.si_pid)
+        break;
+      usleep(10000);
+    }
   }
   if (pid > 0 && waitpid(pid, &status, 0) == pid && WIFEXITED(status))
     printf("writer-exit=%d\n", WEXITSTATUS(status));

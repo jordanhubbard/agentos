@@ -1,0 +1,4 @@
+On disposable QEMU USB targets redirect the review to a regular file
+or a second terminal. Refuse before soliciting WRITE, return one and
+retain the initial disk SHA-256. Preserve the same-terminal serial,
+keyboard and SSH paths, archive checks and all prior writer cases.

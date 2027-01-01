@@ -1,0 +1,3 @@
+setup/EFI/BOOT/BOOTX64.EFI
+setup/grub/initrd
+setup/initrd/bin/agentos-write

@@ -5039,9 +5039,10 @@ test-media-writer: media-writer
 	zstd -dc "$$USB_MODULE" >"$$lab/root/usb.ko"; \
 	kernel=$$(realpath "$$USB_KERNEL"); src=$$(realpath "$$BOOT_DISKS"); \
 	cd "$$lab"; \
-	for scenario in cancel fixed nonblank digest capacity io pc99 pi5b; do \
-	  disk="$$scenario.raw"; board=pc99; removable=on; answer='WRITE AOS-SCRATCH'; want=1; \
+	for scenario in hidden split cancel fixed nonblank digest capacity io pc99 pi5b; do \
+	  disk="$$scenario.raw"; board=pc99; review=; removable=on; answer='WRITE AOS-SCRATCH'; want=1; \
 	  case $$scenario in \
+	    hidden|split) review="REVIEW=$$scenario"; marker="Stopped: confirmation requires one terminal";; \
 	    cancel) answer='WRITE OTHER'; marker='cancelled';; \
 	    fixed) removable=off; marker='fixed disk refused';; \
 	    nonblank) marker='nonblank disk';; \
@@ -5068,7 +5069,7 @@ test-media-writer: media-writer
 	    sleep 0.1; \
 	  done) | /usr/bin/timeout -k 3 45 qemu-system-x86_64 \
 	    -enable-kvm -cpu host -m 1536 -no-reboot -display none -serial stdio -monitor none -nic none \
-	    -kernel "$$kernel" -initrd initrd -append 'console=ttyS0 rootfstype=ramfs quiet panic=1' \
+	    -kernel "$$kernel" -initrd initrd -append "console=ttyS0 rootfstype=ramfs quiet panic=1 $$review" \
 	    -device qemu-xhci -drive if=none,id=target,file="$$disk",format=raw,werror=report \
 	    -device usb-storage,drive=target,serial=AOS-SCRATCH,removable=$$removable >"$$scenario.log" 2>&1; \
 	  grep -F "$$marker" "$$scenario.log";grep -F "writer-exit=$$want" "$$scenario.log"; \
@@ -5385,10 +5386,10 @@ check-installer-stay:
 check-installer-combined: check-installer-stay
 	@/usr/bin/timeout -k 5 90 cargo test --locked --offline -p xtask --test management -- --ignored --exact usb_boot::stay::arm_archive
 
-.PHONY: inventory-installer-transfer inventory-rebuilt-transfer
-inventory-installer-transfer inventory-rebuilt-transfer:
+.PHONY: inventory-installer-transfer inventory-rebuilt-transfer inventory-terminal-transfer
+inventory-installer-transfer inventory-rebuilt-transfer inventory-terminal-transfer:
 	@test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
-	@/usr/bin/timeout -k 10 600 cargo test --locked --offline -p xtask --test management -- --ignored --exact local::inventory::$(if $(filter inventory-rebuilt-transfer,$@),rebuilt,standard) --nocapture
+	@/usr/bin/timeout -k 10 600 cargo test --locked --offline -p xtask --test management -- --ignored --exact local::inventory::$(patsubst installer,standard,$(word 2,$(subst -, ,$@))) --nocapture
 	@jq -e '.passed == true and .embedded_match == true and .physical == false' "$$MGMT_RESULT/result.json"
 
 .PHONY: fetch-installer-sources verify-installer-sources unpack-installer-sources

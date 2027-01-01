@@ -241,6 +241,13 @@ int main(int argc, char **argv) {
   require(!fflush(stdout) && !ferror(stdout) && isatty(0) &&
               !tcflush(STDIN_FILENO, TCIFLUSH),
           "cannot prepare confirmation");
+  // Resolve console aliases and compare the underlying Linux tty devices.
+  // A successful flush alone also accepts a hidden file or another terminal.
+  unsigned int input_dev, output_dev;
+  require(!ioctl(STDIN_FILENO, TIOCGDEV, &input_dev) &&
+              !ioctl(STDOUT_FILENO, TIOCGDEV, &output_dev) &&
+              input_dev == output_dev,
+          "confirmation requires one terminal");
   snprintf(confirm, sizeof confirm, "WRITE %s\n", serial);
   printf("Entire blank disk will be written. Enter cancels. Type %s", confirm);
   require(!fflush(stdout) && !ferror(stdout) && fgets(reply, sizeof reply, stdin) &&
