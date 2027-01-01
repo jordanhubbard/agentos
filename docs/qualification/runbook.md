@@ -2642,6 +2642,13 @@ old channel and enroll a fresh manager for a confirmed fresh target
 boot. Apply this procedure for an ambiguous SSH disconnect even
 when the manager has no marker. Obtain approval before physical actions.
 
+In the [disposable Arm restart test](dec31/arm-late/), preserve
+`late-read.json` with `late.partial` or `late.received`. The first
+file separates the remote reader's exit status and declared size from
+the locally received byte count. A missing header leaves the remote
+outcome unknown. Only `late.bin` has passed the STATUS 14 comparison
+against STATUS 13. Even a valid late reply leaves the guard in force.
+
 For a separate serial source see [receive-only input](dec31/serial-input/).
 Use a dedicated management instance and private channel. The tested
 source is a Linux PTY. No firmware console path has been qualified.

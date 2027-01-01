@@ -498,7 +498,7 @@ test-management-node:
 
 .PHONY: test-management-reboot
 test-management-reboot:
-	/usr/bin/timeout -k 5 90 cargo test --locked --offline -p xtask --test management reboot::restart_boundary -- --exact
+	/usr/bin/timeout -k 5 90 cargo test --locked --offline -p xtask --test management reboot::restart_boundary -- --exact reboot::late_framing reboot::fragment_archive
 
 qualification-management qualification-arm-installed: test-management-reboot
 qualification-management: test-management-uart test-management-node
@@ -4994,3 +4994,7 @@ qualification-management-pc-single: test-management-pc test-management-node test
 .PHONY: qualification-management-pc-single-screen
 qualification-management-pc-single-screen:
 	timeout -k 5 90 cargo test --locked --offline -p xtask --test management -- --ignored --exact installed_pc::single_screen --nocapture
+
+.PHONY: qualification-management-late
+qualification-management-late:
+	MGMT_RESULT="$${MGMT_RESULT:?set MGMT_RESULT}" timeout -k 5 100 cargo test --locked --offline -p xtask --test management -- --ignored --exact reboot::fragments --nocapture
