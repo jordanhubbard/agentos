@@ -1109,6 +1109,10 @@ qualification-trace-repeat-status-screen: export REPEAT_STATUS_SCREEN := 1
 qualification-trace-repeat-status-replay qualification-trace-repeat-status-screen: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec30/trace-repeat-status
 qualification-trace-repeat-status-replay qualification-trace-repeat-status-screen: BATCH_REPLAY := budget::residency::admission::release::repeat_status
 
+.PHONY: qualification-trace-asym-drain-replay
+qualification-trace-asym-drain-replay: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec31/trace-asym-drain
+qualification-trace-asym-drain-replay: BATCH_REPLAY := budget::residency::admission::release::turn::ready_drain::unequal_periods
+
 .PHONY: qualification-trace-ready-drain-replay
 .PHONY: qualification-trace-ready-spans-replay
 qualification-trace-ready-drain-replay: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec30/trace-ready-drain
@@ -1411,6 +1415,7 @@ qualification-trace-status-scalar-replay qualification-trace-status-scalar-scree
 qualification-trace-status-frame-replay qualification-trace-status-frame-screen \
 qualification-trace-status-chain-replay qualification-trace-status-chain-screen \
 qualification-trace-repeat-status-replay qualification-trace-repeat-status-screen \
+qualification-trace-asym-drain-replay \
 qualification-trace-ready-drain-replay \
 qualification-trace-ready-spans-replay \
 qualification-trace-ready-irq-replay qualification-trace-ready-irq-screen \

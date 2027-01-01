@@ -1,0 +1,13 @@
+#492. Locate the interval from Signal return to batch completion in
+the 4/100,1/25,2/50 ms profile and stock with identical instrumentation.
+asym-1 stock-1 stock-2 asym-2 asym-3 stock-3 restored
+Use separate active contexts, unchanged IRQ, 4% each, original authority,
+pressure, full 100 generations, one signal and one second to drain.
+Require exact images, every serial timing row, checked signal and queue
+bounds, original workload, stock restoration and exclusion from ordinary
+measurement. Partition the time after Signal return into before collector
+scan, inside WRITE, other scan time, after final collector stamp.
+Report waits >=25 ms, rerank each arm with all traced samples after
+return shortened separately by each overlap. Keep every attempt and
+the same strict 5% and 10% limits. No cost promotion. The final stamp
+precedes publication. Do not equate its timestamp with release.
