@@ -14,6 +14,7 @@ pub(super) mod flags;
 mod pause;
 #[path = "reboot/queue.rs"]
 mod queue;
+pub(super) use queue::STATUS;
 #[path = "reboot/tx.rs"]
 mod tx;
 #[path = "reboot/uart.rs"]
@@ -92,6 +93,7 @@ fn restart_boundary() -> Result<()> {
 #[derive(Clone, Copy, PartialEq)]
 pub(super) enum LateStatus {
     Resume,
+    SavedResume,
     Fence,
 }
 
@@ -146,7 +148,7 @@ pub(super) fn exercise(
     let observe = arm && env::var_os("AOS_LATE_FLAGS").is_some();
     if observe {
         ensure!(
-            late == LateStatus::Resume
+            late != LateStatus::Fence
                 && ["AOS_LATE_TX", "AOS_PORT_AUDIT", "AOS_QUEUE_AUDIT"]
                     .iter()
                     .all(|key| env::var_os(key).is_some())
@@ -424,7 +426,7 @@ fn interrupted_status(
     // before the target can send a late frame into an unopened channel.
     // Do not consume bytes until the guard has refused the second helper.
     open_late(shell)?;
-    if late == LateStatus::Resume {
+    if late != LateStatus::Fence {
         if let Some(p) = pause.as_deref_mut() {
             p.resume = Some(Instant::now());
         }
@@ -473,6 +475,9 @@ fn interrupted_status(
         let count = tx::compare(out, &sent)?;
         println!("STATUS 14 chardev log {count}/39 bytes after 15 matched replies");
         ensure!(count == 39, "incomplete STATUS transmit log");
+    }
+    if late == LateStatus::SavedResume && raw.is_err() && verify_read(out, 143, &[]).is_ok() {
+        return Err(raw.unwrap_err().context(saved::NoReply));
     }
     let raw = raw?;
     drained?;

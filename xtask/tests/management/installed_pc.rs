@@ -470,7 +470,17 @@ pub(super) fn run_pc(
     }
     pc.command("rm /root/.ssh/authorized_keys")?;
     pc.deny(&pc.key, "Permission denied")?;
-    if journal {
+    let saved_pair = matches!(
+        prior,
+        Some(restart::Prior {
+            source: restart::Previous::Saved { .. },
+            ..
+        })
+    );
+    if saved_pair {
+        history::kill_manager(&mut target, out, "pc-target")?;
+    }
+    if journal || saved_pair {
         history::kill_manager(&mut manager, out, "pc-runtime")?;
     }
     fs::write(
