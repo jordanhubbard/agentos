@@ -1,0 +1,7 @@
+setup/EFI/BOOT/BOOTX64.EFI
+setup/grub/initrd
+setup/initrd/bin/agentos-install
+setup/initrd/bin/agentos-write
+setup/initrd/etc/pc99.info
+setup/initrd/etc/pc99.zst
+setup/initrd/init

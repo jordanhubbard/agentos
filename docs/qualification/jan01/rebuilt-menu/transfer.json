@@ -1,0 +1,18 @@
+{
+  "elapsed_ms": 546,
+  "error": null,
+  "evidence": {
+    "diagnostic_only": true,
+    "installer_arch": "x86_64",
+    "kit": "/var/tmp/release010.STNIHMGO/main/_build/evidence/installer-local-kit-7Si7Kn/local-kit",
+    "manifest_sha256": "af2769f726244ff2e4a5d984b1ecf2c7392ba1743b66caff16b3a6768c3dec40",
+    "physical": false,
+    "transfer": {
+      "directory": "/var/tmp/release010.STNIHMGO/main/_build/evidence/installer-local-kit-7Si7Kn/transfer",
+      "manifest_sha256": "f7aea68bff094d730add9871e2f1d3ecbd4837e319b36357964e689cba5c45e8"
+    }
+  },
+  "passed": true,
+  "schema": 1,
+  "suite": "installer-local-kit"
+}
