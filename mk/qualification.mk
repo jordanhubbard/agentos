@@ -5949,3 +5949,20 @@ export-arm-control-sources:
 	sha256sum sources.sha256 "$$@" >control.sha256; \
 	tar --format=gnu --sort=name --owner=0 --group=0 --numeric-owner --mode=u=rwX,go= --mtime=@1720396800 -cf "$$dest/kit.partial" .; \
 	cd "$$dest"; mv kit.partial control-sources.tar; sha256sum control-sources.tar >SHA256SUMS; cat SHA256SUMS
+
+# Offline admission builds only. No SSH identities, installer or runtime files.
+.PHONY: export-qemu-pair-sources
+export-qemu-pair-sources:
+	@set -eu; umask 077; test -n "$$PAIR_SOURCE_OUT"; \
+	mkdir -- "$$PAIR_SOURCE_OUT"; dest=$$(realpath "$$PAIR_SOURCE_OUT"); \
+	tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; \
+	$(MAKE) GUEST_OS=none PC_SOURCE_OUT="$$tmp/pc" export-pc-sources; \
+	$(MAKE) GUEST_OS=none CONTROL_SOURCE_OUT="$$tmp/arm" export-arm-control-sources; \
+	mkdir "$$tmp/files"; \
+	cp "$$tmp/pc/pc-sources.tar.zst" "$$tmp/arm/control-sources.tar" boards/installer/pc-admission.sha256 "$$tmp/files"; \
+	cp boards/installer/pair-control.mk "$$tmp/files/Makefile"; \
+	cd "$$tmp/files"; sha256sum --strict -c "$(CURDIR)/docs/qualification/jan01/usb-pcbuild/SHA256SUMS"; \
+	sha256sum --strict -c "$(CURDIR)/docs/qualification/jan01/arm-control-rebuild/kit.sha256"; \
+	sha256sum Makefile pc-admission.sha256 pc-sources.tar.zst control-sources.tar >SHA256SUMS; \
+	tar --format=gnu --sort=name --owner=0 --group=0 --numeric-owner --mode=u=rwX,go= --mtime=@1720396800 -cf "$$dest/kit.partial" .; \
+	cd "$$dest"; mv kit.partial pair-sources.tar; sha256sum pair-sources.tar >SHA256SUMS; cat SHA256SUMS

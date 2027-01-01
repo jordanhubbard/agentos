@@ -1,0 +1,6 @@
+#468. Reproduce the pinned PC admission disk, Arm virt control disk and
+firmware from one offline export. Verify both source containers and all
+six PC products. Reject damaged sources and reuse. Exercise both new
+outputs together via the existing QEMU-only keyboard installer, both
+worker placements, a later independent boot and journal validation.
+Keep all acceptance pins, coordination settings and denials unchanged.
