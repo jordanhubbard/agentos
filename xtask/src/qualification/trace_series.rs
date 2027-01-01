@@ -1038,6 +1038,8 @@ const GROUP_IMAGE: &str = "4fcf313d8a8169a5a0e5f58667276177d4ff85fe9de69de483fc8
 const GROUP_RX: &str = "98f1bd6e90996757fabe57673c19ee67a3926444317a1bac3758bc7cc6bbcc4d";
 const JOINED_IMAGE: &str = "df5f1ddd0b80cbeac84fe17e11b51c7f7294cdb09580cd27728849432dd8b762";
 const JOINED_RX: &str = "721f5d1fae412d700bb3f28e1cd2e7d9722700f3eea985c74b567d00e76a4997";
+const PREFIX_IMAGE: &str = "cafdd6f1c4d4329a06020e5cc392833686c5dc00f8f1dc1ff14fe9baf9a912ab";
+const PREFIX_RX: &str = "b8efc69b4369b95406154f8b61d3cf9f580c008249645df7aff94205ecab1e1a";
 const LANES_IMAGE: &str = "1503de369c56423ff36165ee18150e5f9369f17189502b2cd14f2ad6c6e9214e";
 const LANES_RX: &str = "d6b6704a05742fe0aa6e045f5a73105f2e36ac70b614155c9edf99d8e9467ea4";
 const PAIR_TRIAL: &str = "c3d11f3d8ad70141925324e8664f414e89b80d32dec8268c3f18ba9abf3b75e1";
@@ -1057,6 +1059,8 @@ const PRIVATE_CODE_IMAGES: &[&str] = &[
     GROUP_RX,
     JOINED_IMAGE,
     JOINED_RX,
+    PREFIX_IMAGE,
+    PREFIX_RX,
     // Earlier paired collector experiments with requester changes.
     "ae6c2fa5f50449cdaae9bec9d3b98ef527ba4ec0ae881d6bce4a3fa3bd9cd797",
     "4e3054d06a944f86f2e37b6eb855d5bcbd83698393dc366aa0f3054bee49305e",
@@ -1640,6 +1644,7 @@ mod tests {
             ("dec28/trace-both-ends", &["ends-1", "rx"]),
             ("dec31/trace-group", &["group-1", "rx"]),
             ("dec31/trace-joined", &["joined-1", "rx"]),
+            ("dec31/trace-prefix", &["prefix-1", "rx"]),
         ] {
             for &name in roles {
                 let rc = if matches!(name, "fault" | "dirty") {
