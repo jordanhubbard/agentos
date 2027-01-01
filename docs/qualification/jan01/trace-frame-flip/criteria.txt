@@ -1,0 +1,14 @@
+#492. After six odd-generation direct crossings in the preceding
+serial20 trial, vary direct execution order only. Retain 4000/100000,
+800/20000, 2000/50000, 56/56/56 refills, active priorities 150/225/235
+and flags zero. Keep register STATUS, grouped output, 100 alternating
+generations, 64 calls per batch, four denials, original batch order,
+pool pressure, authority, recovery and 1 s through drain including
+all intervening operations. Check full direct, batch and combined
+costs with strict <5% median rate loss and <10% p99 growth. Compare
+first and second direct IPC >=25 ms counts independently for plain
+and traced arms, and direct threshold crossings by IPC return.
+Launch normal-1 flip-1 flip-2 normal-2 normal-3 flip-3 restored.
+No replacement runs. Separate this diagnostic from production and
+30-boot qualification. Require identical serial and collector binaries
+and exact normal image from the preceding trial. Restore stock.

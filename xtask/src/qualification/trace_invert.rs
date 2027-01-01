@@ -6,19 +6,24 @@ use crate::cmd_test::{self as host, PAIR_SIGNALS};
 const LOADER: &str = "45f6a3938286ca7ce0ecc119789acaf3aa05ce868faf5a344f5ba15d272f690e";
 const STOCK: &str = "dcc9bbde24811781970ea071217900c43b4e16d253f48d025c632f8039f57adf";
 
-fn diagnostic(raw: &str, image: &str) -> Result<(Value, TimingKey)> {
+pub(super) fn diagnostic(raw: &str, image: &str) -> Result<(Value, TimingKey)> {
     let suffix = match image {
         INVERT_IMAGE => INVERT_SUFFIX,
-        FLIP_DIRECT_IMAGE => FLIP_DIRECT_SUFFIX,
+        FLIP_DIRECT_IMAGE | FRAME_FLIP_IMAGE => FLIP_DIRECT_SUFFIX,
         FLIP_BATCH_IMAGE => FLIP_BATCH_SUFFIX,
         _ => anyhow::bail!("unknown order image"),
     };
     for other in [INVERT_SUFFIX, FLIP_DIRECT_SUFFIX, FLIP_BATCH_SUFFIX] {
         ensure!(raw.matches(other).count() == usize::from(other == suffix));
     }
+    let (loader, schedule) = if image == FRAME_FLIP_IMAGE {
+        (SERIAL_LOADER, "serial20")
+    } else {
+        (LOADER, "stock")
+    };
     ensure!(trace_image::parse(raw)
         .context("missing image")?
-        .matches_pilot(LOADER, image));
+        .matches_pilot(loader, image));
     reject_placement(raw)?;
     let serial = checked_serial_body(raw)?;
     let marker = format!("{PAIR_SIGNALS}{suffix}");
@@ -26,13 +31,13 @@ fn diagnostic(raw: &str, image: &str) -> Result<(Value, TimingKey)> {
     // Normalize only the exact completion receipt for the common checks.
     // Keep all generations and timing fields in their original order.
     let normal = serial.replace(&marker, PAIR_SIGNALS);
-    check_pilot_schedule(&normal, "stock")?;
+    check_pilot_schedule(&normal, schedule)?;
     check_extra_work(&normal, Profile::Paired)?;
     let direct = host::peer_costs(&normal)?;
     ensure!(direct.get("direct_components").is_some());
     let batch = host::batch_costs(&normal)?;
     let combined = match image {
-        FLIP_DIRECT_IMAGE => {
+        FLIP_DIRECT_IMAGE | FRAME_FLIP_IMAGE => {
             host::ordered_notification_costs::<true, false>(&normal, true, false, false)
         }
         FLIP_BATCH_IMAGE => {
