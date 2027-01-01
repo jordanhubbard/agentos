@@ -1049,6 +1049,8 @@ const FIVE_IMAGE: &str = "4ae9e76c85fafe219791e8bb26abdd70e904f91569928a3ad88097
 const FIVE_RX: &str = "a662315ffdd513502dc312cfb9fef99b5adbf024950aeb29b9fca83ac4c35a41";
 const HALF_RX: &str = "e023eab9f954281a792584ae230aa7aa6af421e9c7f0ac547d50a63f52ec75df";
 const HALF_IMAGE: &str = "c2d9fa777b7add4cc54f511067bc2db1d1bcf6a3442c9b43f056198a93876a49";
+const REQUESTER_HALF_IMAGE: &str =
+    "ed1839355b2764aff78e61bd3b2d9f68bd3a40e9c4dc48cc260a39c7e32cb7bd";
 const SEVEN_ABORTED: &str = "5eede5a519d2dbe32e739bbe105d3a7149c633ba5277f3b36789472ceed4e049";
 const FIFO16_IMAGE: &str = "3841d05d57a4ad481a205287d7e37724ffb471633a4819e7e9aca225c279ad70";
 const FIFO16_RX: &str = "d9f51e87a73958aa0521092eaf8df958175ba67971316f3915ea5be0f424a8fe";
@@ -1205,6 +1207,7 @@ const PRIVATE_SCHEDULES: &[(&str, &str, &str)] = &[
     ("trio", "trio", TRIO_IMAGE),
     ("fifo16", "fifo16", FIFO16_IMAGE),
     ("serial-half", "half", HALF_IMAGE),
+    ("requester-half", "rqhalf", REQUESTER_HALF_IMAGE),
     ("frame-period", "deepgroup", FRAME_DEEP),
     ("frame-period", "serial20", FRAME_SERIAL20),
     ("group37", "group37", GROUP37_IMAGE),
@@ -1756,7 +1759,7 @@ mod tests {
     fn period_archive(suite: &str) -> PathBuf {
         let day = if matches!(
             suite,
-            "frame-period" | "frame-five" | "trio" | "fifo16" | "serial-half"
+            "frame-period" | "frame-five" | "trio" | "fifo16" | "serial-half" | "requester-half"
         ) {
             "jan01"
         } else {
