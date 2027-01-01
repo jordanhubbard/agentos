@@ -2523,6 +2523,18 @@ failure leaves the outcome unresolved. Success cannot establish current
 liveness or grant permission to reuse a worker. Keep the control lock
 and claim intact and never guess a new command sequence.
 
+For [operator-side history](dec31/manager-history/), create a persistent
+private directory (0700) and export its absolute path as MGMT_JOURNAL
+**before** submission. Keep it set for live reconciliation. Save the
+boot ID and request ID separately. With those MGMT_MANAGER and MGMT_REQUEST
+values, run `make GUEST_OS=none management-history-arm` or
+`make GUEST_OS=none management-history-pc`. Neither needs MGMT_POOL.
+A historical receipt confirms a recorded result only. If only the intent
+survives, use live reconciliation with the original manager if available.
+Otherwise preserve the unresolved record and fence independently. Never
+delete entries to unlock work, retry under another ID or infer nonexecution
+from missing files. Monitor space and back up the directory privately.
+
 Within a runtime role, follow the [target restart procedure](dec31/managed-reboot/).
 Stop control traffic and preserve the management cursor. Confirm the
 old instance is fenced before accepting a new boot. Never retransmit an

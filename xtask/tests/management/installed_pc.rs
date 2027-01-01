@@ -8,16 +8,28 @@ const DISK: &str = "37d7313c184fbb7ac673c4223cc3b1c00ab8ac74bf63f19f3e854b1144ba
 #[test]
 #[ignore = "needs pinned PC admission disk, Arm installation tools and KVM"]
 fn both() -> Result<()> {
-    report("PC_PAIR_RESULT", |out| qualify(out, false))
+    report("PC_PAIR_RESULT", |out| qualify(out, false, false))
 }
 
 #[test]
 #[ignore = "discard the PC reply and reconcile the installed targets over SSH"]
 fn discarded() -> Result<()> {
-    report("PC_PAIR_RESULT", |out| qualify(out, true))
+    report("PC_PAIR_RESULT", |out| qualify(out, true, false))
 }
 
-fn qualify(out: &Path, discard: bool) -> Result<()> {
+#[test]
+#[ignore = "installed pair with operator journal and abrupt manager loss"]
+fn manager_loss() -> Result<()> {
+    report("PC_PAIR_RESULT", |out| qualify(out, true, true))
+}
+
+fn qualify(out: &Path, discard: bool, journal: bool) -> Result<()> {
+    if journal {
+        use std::os::unix::fs::DirBuilderExt;
+        fs::DirBuilder::new()
+            .mode(0o700)
+            .create(out.join("journal"))?;
+    }
     let repo = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
     let scratch = tempfile::Builder::new()
         .prefix("aos-pc-")
@@ -48,12 +60,19 @@ fn qualify(out: &Path, discard: bool) -> Result<()> {
         "arm-runtime",
         "arm-installer",
         Media::Standard,
-        |client, target| Ok(Some(run_pc(repo, out, dir, client, target, discard)?)),
+        |client, target| {
+            Ok(Some(run_pc(
+                repo, out, dir, client, target, discard, journal,
+            )?))
+        },
     )?;
     installed_arm::verify(&held, &disk, DISK)?;
     installed_arm::verify(&arm, &dir.join("port.raw"), pin)?;
     drop((held, arm));
     scratch.close()?;
+    if journal {
+        history::offline(out)?;
+    }
     fs::write(
         out.join("result.json"),
         serde_json::to_vec_pretty(&json!({
@@ -72,6 +91,7 @@ fn run_pc(
     arm: &Client,
     arm_target: &mut Vm,
     discard: bool,
+    journal: bool,
 ) -> Result<[u64; 4]> {
     let image = dir.join("pc-runtime");
     ok(Command::new("make")
@@ -122,6 +142,7 @@ fn run_pc(
     let pool = json!([ar, member(&pc, &boot)]);
     let launch = |members: &serde_json::Value| -> Result<Output> {
         Ok(Command::new(env!("CARGO_BIN_EXE_agentos-place"))
+            .env_remove("MGMT_JOURNAL")
             .arg("pc99-survivor")
             .env_remove("MGMT_REQUEST")
             .env("MGMT_POOL", members.to_string())
@@ -141,6 +162,7 @@ fn run_pc(
     deny(&json!([ar]), "no eligible PC runtime")?;
     let inspect = |members: &serde_json::Value, manager: &str, request: &str| -> Result<Output> {
         Ok(Command::new(env!("CARGO_BIN_EXE_agentos-place"))
+            .env_remove("MGMT_JOURNAL")
             .arg("pc99-reconcile")
             .env("MGMT_POOL", members.to_string())
             .env("MGMT_MANAGER", manager)
@@ -192,7 +214,10 @@ fn run_pc(
         &out.join("pc.qemu"),
     )?;
     let start = Instant::now();
-    let reply = if discard {
+    let reply = if journal {
+        history::submit(out, &pool, "pc99-survivor", &boot, request)?;
+        inspect(&pool, &boot, request)?
+    } else if discard {
         // Execute the real helper but discard its entire submission receipt
         // inside the SSH manager. Never give its challenge to the reader.
         let command = format!(
@@ -262,11 +287,14 @@ fn run_pc(
         deny(&pool, "PC admission unavailable")?;
     }
     ensure!(arm_target.0.try_wait()?.is_none() && target.0.try_wait()?.is_none());
-    let counters = installed_pair::placement(out, &pc, arm, &boot, &other, discard)?;
+    let counters = installed_pair::placement(out, &pc, arm, &boot, &other, discard, journal)?;
     ensure!(target.0.try_wait()?.is_none() && arm_target.0.try_wait()?.is_none());
     ensure!(management_boot(&pc)? == boot && management_boot(arm)? == other);
     pc.command("rm /root/.ssh/authorized_keys")?;
     pc.deny(&pc.key, "Permission denied")?;
+    if journal {
+        history::kill_manager(&mut manager, out, "pc-runtime")?;
+    }
     fs::write(
         out.join("pc.json"),
         serde_json::to_vec_pretty(&json!({"placement":result,
@@ -296,6 +324,7 @@ fn paired_admission_replay() -> Result<()> {
     use serde_json::Value;
     use std::io::Read;
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/dec31");
+    history::replay_unconfirmed(&root.join("manager-history/full"))?;
     let failed = root.join("arm-reconcile/ordinary");
     let result: Value = serde_json::from_slice(&fs::read(failed.join("result.json"))?)?;
     ensure!(result["passed"] == false);
@@ -314,9 +343,17 @@ fn paired_admission_replay() -> Result<()> {
         ("arm-reconcile", "normal"),
         ("arm-reconcile", "read-discard"),
         ("arm-reconcile", "read-ordinary"),
+        ("manager-history", "repeat"),
+        ("manager-history", "recovery"),
+        ("manager-history", "baseline"),
     ] {
         let fresh = suite != "pc-admission";
         let dir = root.join(suite).join(run);
+        let journaled = suite == "manager-history" && matches!(run, "repeat" | "recovery");
+        let discarded = run.ends_with("discard") || journaled;
+        if journaled {
+            history::replay(&dir)?;
+        }
         let read = |name: &str| -> Result<Value> {
             Ok(serde_json::from_slice(&fs::read(dir.join(name))?)?)
         };
@@ -351,13 +388,13 @@ fn paired_admission_replay() -> Result<()> {
             );
         }
         reboot::replay_profiles(&dir, &["arm-runtime-restart"])?;
-        if suite == "arm-reconcile" {
+        if matches!(suite, "arm-reconcile" | "manager-history") {
             reboot::replay_late(&dir.join("arm-runtime-restart"))?;
         }
         let arm = read("placement.json")?;
         let pc = read("pc.json")?;
         let recovered = fresh.then(|| read("reconciled.json")).transpose()?;
-        let arm_recovered = (suite == "arm-reconcile")
+        let arm_recovered = (matches!(suite, "arm-reconcile" | "manager-history"))
             .then(|| read("arm-reconciled.json"))
             .transpose()?;
         let records = |name: &str| -> Result<Vec<Value>> {
@@ -394,7 +431,6 @@ fn paired_admission_replay() -> Result<()> {
             let mut expected = json!({"calls":32,"retired":true,"challenge":tick});
             let mut action = "pc99-survivor";
             if let Some(observed) = &recovered {
-                let discarded = run.ends_with("discard");
                 if discarded {
                     action = "pc99-reconcile";
                 }
@@ -440,7 +476,7 @@ fn paired_admission_replay() -> Result<()> {
             let mut arm_job = "arm-progress";
             if let Some(observed) = &arm_recovered {
                 let id = r["request"].as_str().context("Arm request ID")?;
-                if run.ends_with("discard") {
+                if discarded {
                     ensure!(id == "139451ae37076e6225743166e90128b5");
                     arm_job = "arm-reconcile";
                 }
@@ -484,7 +520,7 @@ fn paired_admission_replay() -> Result<()> {
                 json!("ffffffffffffffffffffffffffffffff");
             ensure!(check(&unrelated, &arm, &text).is_err());
             let mut mislabeled = pc.clone();
-            mislabeled["reply_discarded"] = json!(!run.ends_with("discard"));
+            mislabeled["reply_discarded"] = json!(!discarded);
             ensure!(check(&mislabeled, &arm, &text).is_err());
         }
         let mut changed = pc.clone();
@@ -501,7 +537,7 @@ fn paired_admission_replay() -> Result<()> {
             wrong["receipt"]["request"] = pc["placement"]["receipt"]["request"].clone();
             ensure!(check(&pc, &wrong, &text).is_err());
             let mut other = arm.clone();
-            other["job"] = json!(if run.ends_with("discard") {
+            other["job"] = json!(if discarded {
                 "arm-progress"
             } else {
                 "arm-reconcile"

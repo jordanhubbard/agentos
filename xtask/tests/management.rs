@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-2-Clause
 //! Only newly created regular files are eligible as target drives.
 #![cfg(target_os = "linux")]
+#[path = "management/history.rs"]
+mod history;
 #[path = "management/inputs.rs"]
 mod inputs;
 #[path = "management/installed_arm.rs"]
@@ -728,6 +730,9 @@ fn run_with_ready(
         ensure!(target.0.wait()?.success(), "writer failed");
     }
     drop(target);
+    if arm {
+        history::kill_manager(&mut admin, out, stage)?;
+    }
     drop(admin);
     // Do not let a stale socket supply an unrelated denial.
     for socket in ["channel", "control"] {

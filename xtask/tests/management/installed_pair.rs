@@ -42,12 +42,14 @@ pub(super) fn placement(
     boot: &str,
     arm_boot: &str,
     discard: bool,
+    journal: bool,
 ) -> Result<[u64; 4]> {
     let member = |client: &Client, id: &str| json!({"boot":id,"port":client.port,"identity":client.key,"known_hosts":client.pin});
     let x = member(pc, boot);
     let a = member(arm, arm_boot);
     let run = |inventory: serde_json::Value| -> Result<Output> {
         Ok(Command::new(env!("CARGO_BIN_EXE_agentos-place"))
+            .env_remove("MGMT_JOURNAL")
             .arg("arm-progress")
             .env_remove("MGMT_REQUEST")
             .env("MGMT_POOL", inventory.to_string())
@@ -76,6 +78,7 @@ pub(super) fn placement(
     let pool = json!([x, a]);
     let inspect = |members: &serde_json::Value, manager: &str, id: &str| -> Result<Output> {
         Ok(Command::new(env!("CARGO_BIN_EXE_agentos-place"))
+            .env_remove("MGMT_JOURNAL")
             .arg("arm-reconcile")
             .env("MGMT_POOL", members.to_string())
             .env("MGMT_MANAGER", manager)
@@ -100,7 +103,10 @@ pub(super) fn placement(
         inspect(&json!([member(arm, retired_boot)]), retired_boot, id)?,
         "stale manager boot",
     )?;
-    let raw = if discard {
+    let raw = if journal {
+        history::submit(out, &pool, "arm-progress", arm_boot, id)?;
+        ok(inspect(&pool, arm_boot, id)?)?
+    } else if discard {
         let command = format!(
             r#"test "$(cat /proc/sys/kernel/random/boot_id)" = '{arm_boot}' && test "$(cat /etc/stage)" = arm-runtime && exec /bin/aos-node progress {id} >/dev/null"#
         );
@@ -207,7 +213,9 @@ fn peers(repo: &Path, out: &Path, dir: &Path, pc: &Client, target: &mut Vm) -> R
                 "{}",
                 json!({"phase":"pc_stopped","console_bytes":first.len(),"elapsed_us":start.elapsed().as_micros()})
             )?;
-            Ok(Some(placement(out, pc, arm, &boot, &arm_boot, false)?))
+            Ok(Some(placement(
+                out, pc, arm, &boot, &arm_boot, false, false,
+            )?))
         },
     )?;
     // Arm worker control and its full reboot test ran inside run_with_ready.
