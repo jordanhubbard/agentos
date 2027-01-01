@@ -158,7 +158,47 @@ static uint64_t disk_sequence(int fd) {
   return seq;
 }
 
+static void whole_path(const char *target) {
+  require(strlen(target) == 8 && !strncmp(target, "/dev/sd", 7) &&
+              target[7] >= 'a' && target[7] <= 'z',
+          "use /dev/sdX");
+}
+
+static void match_number(uint64_t value, const char *expected, const char *why) {
+  char buf[32];
+  snprintf(buf, sizeof buf, "%llu", (unsigned long long)value);
+  require(!strcmp(buf, expected), why);
+}
+
+// Revalidate the menu's sysfs readings against a read-only descriptor.
+// A listing makes no blankness claim and grants no write authority.
+static int inspect(const char *target, const char *expected, const char *bytes) {
+  whole_path(target);
+  int fd = open(target, O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
+  require(fd >= 0, "cannot inspect disk");
+  uint64_t seq = disk_sequence(fd), size;
+  match_number(seq, expected, "disk changed since listing");
+  int ro;
+  require(!ioctl(fd, BLKGETSIZE64, &size) && size && !ioctl(fd, BLKROGET, &ro),
+          "disk information unavailable");
+  match_number(size, bytes, "capacity changed since listing");
+  char serial[128];
+  identify(fd, size, serial);
+  require(disk_sequence(fd) == seq && !close(fd), "disk changed during scan");
+  printf("  %s  %s bytes  USB %s  seq %s%s\n", target, bytes, serial, expected,
+         ro ? "  read-only" : "");
+  return ro ? 2 : 0;
+}
+
 int main(int argc, char **argv) {
+  if (argc == 5 && !strcmp(argv[1], "--inspect"))
+    return inspect(argv[2], argv[3], argv[4]);
+  const char *selected = NULL;
+  if (argc == 6 && !strcmp(argv[1], "--zstd-selected")) {
+    selected = argv[2];
+    argv += 2;
+    argc -= 2;
+  }
   bool compressed = argc == 5 && !strcmp(argv[1], "--zstd");
   if (compressed) {
     argv++;
@@ -167,12 +207,10 @@ int main(int argc, char **argv) {
   require(argc == 4,
           "usage: agentos-write [--zstd] IMAGE TRUSTED_RAW_SHA256 /dev/sdX");
   const char *target = argv[3];
-  require(strlen(target) == 8 && !strncmp(target, "/dev/sd", 7) &&
-              target[7] >= 'a' && target[7] <= 'z',
-          "use /dev/sdX");
+  whole_path(target);
   int in = open(argv[1], O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
   struct stat st;
-  if (compressed) {
+  if (compressed || selected) {
     require(in >= 0 && !fstat(in, &st) && S_ISREG(st.st_mode),
             "invalid archive file");
     int raw = unpack(in, st.st_size);
@@ -191,6 +229,8 @@ int main(int argc, char **argv) {
   int fd = open(target, O_RDWR | O_EXCL | O_NOFOLLOW | O_NONBLOCK);
   require(fd >= 0, "cannot claim disk exclusively");
   const uint64_t seq = disk_sequence(fd);
+  if (selected)
+    match_number(seq, selected, "disk changed since listing");
   char serial[128], check[128], confirm[160], reply[160];
   identify(fd, size, serial);
   printf("agentOS diagnostic installation\nDisk  %s   USB serial  %s\nBytes  "

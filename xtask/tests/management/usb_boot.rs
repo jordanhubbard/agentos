@@ -62,7 +62,24 @@ fn qualify(out: &Path, gateway: bool, scenario: Option<installed_pc::Scenario>) 
     )
 }
 
+pub(super) fn expected_usb_sizes() -> Result<(u64, u64)> {
+    // The virtual disks model independently supplied hardware, never
+    // derive their expected capacities from the receipt under test.
+    let (pc, pi) = match (env::var_os("PC99_BYTES"), env::var_os("PI5B_BYTES")) {
+        (None, None) => (8_000_000_000, 16_000_000_000),
+        (Some(_), Some(_)) => (
+            env::var("PC99_BYTES")?.parse::<u64>()?,
+            env::var("PI5B_BYTES")?.parse::<u64>()?,
+        ),
+        _ => anyhow::bail!("supply both expected capacities"),
+    };
+    ensure!((66 << 20..=128u64 << 30).contains(&pc) && pc.is_multiple_of(512));
+    ensure!((96 << 20..=128u64 << 30).contains(&pi) && pi.is_multiple_of(512));
+    Ok((pc, pi))
+}
+
 enum UsbMode {
+    Replace,
     Build,
     Gateway,
     Enrolled,
@@ -87,6 +104,7 @@ fn qualify_inner(
     let repo = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
     let dir = tempfile::tempdir()?;
     let root = dir.path();
+    let replace = matches!(mode, UsbMode::Replace);
     let gateway = matches!(mode, UsbMode::Gateway);
     let direct = matches!(mode, UsbMode::Enrolled);
     let pair = scenario.is_some();
@@ -180,18 +198,7 @@ fn qualify_inner(
             ("arm-virt", installed_arm::SIZE, "2", "/dev/sdc"),
         ]
     } else {
-        // The virtual disks model independently supplied hardware, never
-        // derive their expected capacities from the receipt under test.
-        let (pc, pi) = match (env::var_os("PC99_BYTES"), env::var_os("PI5B_BYTES")) {
-            (None, None) => (8_000_000_000, 16_000_000_000),
-            (Some(_), Some(_)) => (
-                env::var("PC99_BYTES")?.parse::<u64>()?,
-                env::var("PI5B_BYTES")?.parse::<u64>()?,
-            ),
-            _ => anyhow::bail!("supply both expected capacities"),
-        };
-        ensure!((66 << 20..=128u64 << 30).contains(&pc) && pc.is_multiple_of(512));
-        ensure!((96 << 20..=128u64 << 30).contains(&pi) && pi.is_multiple_of(512));
+        let (pc, pi) = expected_usb_sizes()?;
         [("pc99", pc, "1", "/dev/sdb"), ("pi5b", pi, "2", "/dev/sdc")]
     };
     for (b, size, _, _) in boards {
@@ -207,6 +214,20 @@ fn qualify_inner(
             &format!("if=none,id={b},file={b},format=raw"),
             "-device",
             &format!("usb-storage,drive={b},serial=AOS-{b},removable=on"),
+        ]);
+    }
+    if replace {
+        ensure!(!pair && env::var_os("INSTALLER_PRIVATE_EXPORT").is_none());
+        for name in ["old", "new"] {
+            File::create_new(image.join(name))?.set_len(boards[0].1)?;
+            q.args([
+                "-drive",
+                &format!("if=none,id={name},file={name},format=raw"),
+            ]);
+        }
+        q.args([
+            "-device",
+            "usb-storage,id=changing,drive=old,serial=AOS-reused,removable=on",
         ]);
     }
     let mut machine = vm(&mut q, &out.join("qemu.log"))?;
@@ -260,8 +281,12 @@ fn qualify_inner(
     let selection = screen("Enter whole target path")?;
     fs::write(out.join("selection"), &selection)?;
     ensure!(selection.contains("/dev/sdb") && selection.contains(&boards[0].1.to_string()));
-    monitor.write_all(b"sendkey ret\n")?;
-    screen("Session ended")?;
+    if replace {
+        replacement(&c, &mut monitor, &selection, boards[0].1, out)?;
+    } else {
+        monitor.write_all(b"sendkey ret\n")?;
+        screen("Session ended")?;
+    }
     c.deny(&root.join("wrong"), "Permission denied")?;
     ensure!(c.command("id")?.contains("uid=0(root)"));
     // A pasted path must not also authorize the pending disk write.
@@ -297,6 +322,14 @@ fn qualify_inner(
     }
     fs::write(out.join("audit"), c.command("logread")?)?;
     poweroff(&mut machine, &mut monitor)?;
+    if replace {
+        for name in ["old", "new"] {
+            ok(Command::new("cmp")
+                .args(["-n", &boards[0].1.to_string(), "/dev/zero"])
+                .arg(image.join(name))
+                .output()?)?;
+        }
+    }
     for (b, _, _, _) in boards {
         check(&image.join(b), evidence[b]["sha256"].as_str().unwrap())?;
     }
@@ -436,10 +469,110 @@ fn qualify_inner(
     fs::write(
         out.join("result.json"),
         serde_json::to_vec_pretty(
-            &json!({"passed":true,"direct":direct,"cold_restart":cold,"fenced_pending_status":fence,"ready_ms":ready,"elapsed_ms":start.elapsed().as_millis(),"disks":evidence,"placement":pair,"same_inodes_checked":pair,"offline_history":history,"discarded_replies":scenario==Some(installed_pc::Scenario::Discard),"physical":false,"pi_executed":false}),
+            &json!({"passed":true,"replacement_checked":replace,"direct":direct,"cold_restart":cold,"fenced_pending_status":fence,"ready_ms":ready,"elapsed_ms":start.elapsed().as_millis(),"disks":evidence,"placement":pair,"same_inodes_checked":pair,"offline_history":history,"discarded_replies":scenario==Some(installed_pc::Scenario::Discard),"physical":false,"pi_executed":false}),
         )?,
     )?;
     Ok(())
+}
+
+// Keep the old path, model, capacity and serial. Only the kernel's disk
+// sequence distinguishes the newly attached drive from the listed one.
+fn replacement(
+    c: &Client,
+    monitor: &mut UnixStream,
+    selection: &str,
+    bytes: u64,
+    out: &Path,
+) -> Result<()> {
+    let diskseq = "cat /sys/block/sdd/diskseq";
+    let old = c.command(diskseq)?.trim().parse::<u64>()?;
+    ensure!(
+        selection.contains(&format!("/dev/sdd {bytes} bytes USB AOS-reused seq {old} ")),
+        "old candidate missing: {selection}"
+    );
+    monitor.write_all(b"device_del changing\n")?;
+    let start = Instant::now();
+    while c.command("test ! -e /sys/block/sdd").is_err() {
+        ensure!(start.elapsed().as_secs() < 15, "device did not disappear");
+        sleep(Duration::from_millis(200));
+    }
+    monitor.write_all(
+        b"device_add usb-storage,id=replaced,drive=new,serial=AOS-reused,removable=on\n",
+    )?;
+    let next = loop {
+        if let Ok(value) = c.command(diskseq) {
+            break value.trim().parse::<u64>()?;
+        }
+        ensure!(start.elapsed().as_secs() < 30, "replacement missing");
+        sleep(Duration::from_millis(250));
+    };
+    ensure!(old != next);
+    let inventory = c.command(&format!("agentos-write --inspect /dev/sdd {next} {bytes}"))?;
+    fs::write(out.join("replacement"), &inventory)?;
+    ensure!(
+        inventory.split_whitespace().collect::<Vec<_>>().join(" ")
+            == format!("/dev/sdd {bytes} bytes USB AOS-reused seq {next}")
+    );
+    for key in ["slash", "d", "e", "v", "slash", "s", "d", "d", "ret"] {
+        writeln!(monitor, "sendkey {key} 40")?;
+        sleep(Duration::from_millis(140));
+    }
+    let refused = wait_screen(c, "Stopped: disk changed since listing")?;
+    fs::write(out.join("refused"), &refused)?;
+    ensure!(!refused.contains("Type WRITE") && !refused.contains("Checking for blank media"));
+    sleep(Duration::from_secs(3));
+    monitor.write_all(b"sendkey i\n")?;
+    sleep(Duration::from_millis(300));
+    monitor.write_all(b"sendkey ret\n")?;
+    let listing = wait_screen(c, "Inventory complete")?;
+    fs::write(out.join("inventory"), &listing)?;
+    ensure!(
+        listing.contains(&format!(
+            "/dev/sdd {bytes} bytes USB AOS-reused seq {next} "
+        )) && listing.contains("AOS-SETUP")
+            && listing.contains("read-only")
+            && listing.contains("AOS-pi5b")
+    );
+    for (seq, size, reason) in [
+        (old, bytes, "disk changed since listing"),
+        (next, bytes + 512, "capacity changed since listing"),
+    ] {
+        let refused = c.noninteractive(
+            &c.key,
+            &format!("agentos-write --inspect /dev/sdd {seq} {size}"),
+            &[],
+        )?;
+        ensure!(
+            refused.status.code() == Some(1)
+                && refused.stdout.is_empty()
+                && String::from_utf8_lossy(&refused.stderr).contains(reason),
+            "unexpected inspection response {refused:?}"
+        );
+    }
+    let fresh = install(c, "reused", "1", "/dev/sdd", "")?;
+    fs::write(out.join("fresh-cancel"), &fresh.stdout)?;
+    let prompt = String::from_utf8_lossy(&fresh.stdout);
+    ensure!(
+        fresh.status.code() == Some(1)
+            && prompt.contains(&format!("USB AOS-reused  seq {next}"))
+            && prompt.contains("Stopped: cancelled")
+            && !prompt.contains("Checking for blank media")
+    );
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires two extra disposable USB drives"]
+fn replace() -> Result<()> {
+    report("MGMT_RESULT", |out| {
+        qualify_inner(
+            out,
+            UsbMode::Replace,
+            None,
+            false,
+            reboot::LateStatus::Resume,
+        )
+    })
 }
 
 #[test]

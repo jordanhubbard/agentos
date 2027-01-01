@@ -22,9 +22,10 @@ fn qualify(out: &Path) -> Result<()> {
             "invalid expected disk digest"
         );
     }
+    let (pc_bytes, pi_bytes) = usb_boot::expected_usb_sizes()?;
     let boards = [
-        ("pc99", 8_000_000_000u64, "1", "/dev/sdb", pc.as_str()),
-        ("pi5b", 16_000_000_000, "2", "/dev/sdc", pi.as_str()),
+        ("pc99", pc_bytes, "1", "/dev/sdb", pc.as_str()),
+        ("pi5b", pi_bytes, "2", "/dev/sdc", pi.as_str()),
     ];
     let mut q = Command::new("qemu-system-x86_64");
     q.current_dir(dir).args("-machine q35,accel=kvm -cpu host -m 1536 -bios /usr/share/ovmf/OVMF.fd -display none -no-reboot -device qemu-xhci -device usb-kbd -drive if=none,id=boot,file=installer.raw,format=raw,readonly=on -device usb-storage,drive=boot,bootindex=1,serial=AOS-SETUP,removable=on -monitor none -qmp unix:installer.qmp,server=on,wait=off -nic none -serial null".split_whitespace());
@@ -39,7 +40,14 @@ fn qualify(out: &Path) -> Result<()> {
     }
     let mut machine = vm(&mut q, &out.join("qemu.log"))?;
     sleep(Duration::from_secs(20));
-    let mut session = qmp_session(dir, false, Duration::from_secs(480))?;
+    // Keep the original limits for the 8/16 GB pair. Large custom
+    // media need additional time for the linear scans and readback.
+    let extra = pc_bytes.saturating_sub(8_000_000_000) + pi_bytes.saturating_sub(16_000_000_000);
+    let mut session = qmp_session(
+        dir,
+        false,
+        Duration::from_secs(480 + extra.div_ceil(1_000_000_000) * 13),
+    )?;
     let mut send = |cmd| session(Some(cmd));
     let captures = out.canonicalize()?;
     let screen = |name: &str| json!({"execute":"screendump","arguments":{"filename":captures.join(format!("{name}.png")),"format":"png"}});
@@ -52,6 +60,9 @@ fn qualify(out: &Path) -> Result<()> {
     };
     let mut rows = vec![];
     send(screen("menu"))?;
+    type_keys(&mut send, "i\n")?;
+    sleep(Duration::from_secs(3));
+    send(screen("inventory"))?;
     for (board, size, key, path, hash) in boards {
         type_keys(&mut send, &format!("{key}\n"))?;
         sleep(Duration::from_secs(1));
@@ -63,7 +74,9 @@ fn qualify(out: &Path) -> Result<()> {
         type_keys(&mut send, &format!("{key}\n{path}\n"))?;
         // The writer authenticates the entire decompressed disk and
         // flushes pending terminal input before accepting confirmation.
-        sleep(Duration::from_secs(if board == "pc99" { 24 } else { 48 }));
+        sleep(Duration::from_secs(
+            (3 * size.div_ceil(1_000_000_000)).max(6),
+        ));
         send(screen(&format!("confirm-{board}")))?;
         type_keys(&mut send, &format!("WRITE AOS-{board}\n"))?;
         let start = Instant::now();
@@ -76,7 +89,8 @@ fn qualify(out: &Path) -> Result<()> {
             {
                 break after;
             }
-            if start.elapsed() > Duration::from_secs(148) {
+            let extra_reads = size.saturating_sub(16_000_000_000).div_ceil(1_000_000_000);
+            if start.elapsed() > Duration::from_secs(148 + 10 * extra_reads) {
                 send(screen("timeout"))?;
                 anyhow::bail!("{board} did not finish: {after}");
             }

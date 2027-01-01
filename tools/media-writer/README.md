@@ -20,6 +20,12 @@ For keyboard operation from a dedicated x86-64 UEFI machine, see the
 It prepares either diagnostic disk and contains no SSH credentials. Keep
 [SSH installer media](../../docs/qualification/dec31/usb-fresh/) private.
 
+On the setup menu, press **i** to [inspect removable USB disks](../../docs/qualification/jan01/usb-inventory/)
+and obtain exact byte counts even without a matching archive. Each board
+selection records the Linux disk sequence before prompting for a path.
+After unplugging a drive or changing a card, cancel and start over.
+An adapter serial or sequence cannot reliably identify the inserted card.
+
 ## Physical operation boundary
 
 **No physical operation is approved here.** Before any write, record the

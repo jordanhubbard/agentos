@@ -5096,10 +5096,11 @@ installer-usb installer-usb-admission installer-usb-local:
 	sgdisk -v installer.partial; mv installer.partial installer.raw; \
 	sha256sum installer.raw $(if $(filter installer-usb-local,$@),,host.pub) >SHA256SUMS
 
-.PHONY: test-installer-local
-test-installer-local:
+.PHONY: test-installer-local check-installer-local installer-local-kit
+check-installer-local:
 	@set -eu; manifest="$$PWD/tools/management/local.files"; cd "$$INSTALLER_OUT"; \
-	test ! -e host.pub && test ! -e key.info; \
+	for file in host.pub key.info; do test ! -e "$$file"; test ! -L "$$file"; done; \
+	for file in installer.raw BOOTX64.EFI initrd; do test -f "$$file"; test ! -L "$$file"; done; \
 	test "$$(sha256sum installer.raw | cut -c1-64)" = "$$INSTALLER_SHA256"; \
 	work=$$(mktemp -d); trap 'rm -f "$$work/efi" "$$work/files"; rmdir "$$work"' EXIT; \
 	mcopy -i installer.raw@@1048576 ::EFI/BOOT/BOOTX64.EFI "$$work/efi"; \
@@ -5108,12 +5109,22 @@ test-installer-local:
 	offset=$$(grep -aFbo "$$(head -c32 initrd)" "$$work/efi" | cut -d: -f1); \
 	cmp -n "$$(stat -c%s initrd)" -i "$$offset:0" "$$work/efi" initrd; \
 	cpio -it <initrd >"$$work/files"; LC_ALL=C sort "$$work/files" | cmp "$$manifest" -
-	/usr/bin/timeout -k 10 600 cargo test --locked --offline -p xtask --test management -- --ignored --exact local::keyboard --nocapture
+installer-local-kit: check-installer-local
+	cargo xtask qualify installer-local-kit
+
+test-installer-local: check-installer-local
+	/usr/bin/timeout -k 10 $(if $(or $(PC99_BYTES),$(PI5B_BYTES)),4500,600) cargo test --locked --offline -p xtask --test management -- --ignored --exact local::keyboard --nocapture
 	@test -s "$$MGMT_RESULT/result.json" && test -s "$$MGMT_RESULT/verified-pi5b.png"
 
 .PHONY: test-installer-rejections
 test-installer-rejections:
 	/usr/bin/timeout -k 10 3000 cargo test --locked --offline -p xtask --test management -- --ignored --exact usb_boot::reject_inputs --nocapture
+
+.PHONY: test-installer-replace
+test-installer-replace:
+	@test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
+	/usr/bin/timeout -k 10 3000 cargo test --locked --offline -p xtask --test management -- --ignored --exact usb_boot::replace --nocapture
+	@test -s "$$MGMT_RESULT/inventory" && test -s "$$MGMT_RESULT/refused"
 
 .PHONY: test-installer-usb
 test-installer-usb:
