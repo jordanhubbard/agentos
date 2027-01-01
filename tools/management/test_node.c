@@ -96,7 +96,7 @@ static void inspect_case(char *id, int expected, const char *receipt)
 static void inspect_cases(int fd, const char *receipt)
 {
     progress_claim_t saved;
-    assert(pread(fd, &saved, sizeof saved, 0) == sizeof saved && valid_progress(saved.replies));
+    assert(pread(fd, &saved, sizeof saved, 0) == sizeof saved && !progress_error(saved.replies));
     inspect_case(JOB_ID, 1, "");
     int guard = open("guard", O_CREAT | O_EXCL | O_RDWR, 0600);
     assert(guard >= 0);
@@ -112,10 +112,10 @@ static void inspect_cases(int fd, const char *receipt)
     for (unsigned i = 0; i < 6; ++i) {
         progress_claim_t bad = saved;
         bad.replies[i].check ^= 1;
-        assert(!valid_progress(bad.replies));
+        assert(progress_error(bad.replies));
         bad.replies[i].active ^= 1;
         assert(!checksum(&bad.replies[i], sizeof(arm_reply_t)));
-        assert(!valid_progress(bad.replies));
+        assert(progress_error(bad.replies));
         assert(pwrite(fd, &bad, sizeof bad, 0) == sizeof bad);
         inspect_case(JOB_ID, 1, "");
     }
@@ -135,12 +135,16 @@ static void job_exchange(enum scenario mode)
 {
     int claim = open("claim", O_CREAT | O_EXCL | O_RDWR, 0600);
     assert(claim >= 0);
-    int wire[2], output[2];
+    int wire[2], output[2], errors[2];
+    assert(!pipe(errors));
     assert(!socketpair(AF_UNIX, SOCK_SEQPACKET, 0, wire) && !pipe(output));
     assert(!fflush(stdout));
     pid_t child = fork();
     assert(child >= 0);
     if (!child) {
+        close(errors[0]);
+        assert(dup2(errors[1], STDERR_FILENO) == STDERR_FILENO);
+        close(errors[1]);
         close(wire[0]);
         close(output[0]);
         assert(dup2(output[1], STDOUT_FILENO) == STDOUT_FILENO);
@@ -150,6 +154,7 @@ static void job_exchange(enum scenario mode)
         exit(0);
     }
     close(output[1]);
+    close(errors[1]);
     close(wire[1]);
     for (unsigned seq = 1; seq <= 6; ++seq) {
         arm_request_t req;
@@ -174,6 +179,13 @@ static void job_exchange(enum scenario mode)
     int status;
     assert(waitpid(child, &status, 0) == child && WIFEXITED(status));
     assert(WEXITSTATUS(status) == (mode == CLEAN ? 0 : 1));
+    char message[256] = {0};
+    ssize_t bytes = read(errors[0], message, sizeof message);
+    close(errors[0]);
+    assert(bytes >= 0 && bytes < (ssize_t)sizeof message);
+    static const char *const reasons[] = {NULL, "unexpected progress state", "(flat ",
+        "(regression ", "(foreign ", "(unstable ", "(short before=0 after=3840)"};
+    assert(mode == CLEAN ? !bytes : strstr(message, reasons[mode]) != NULL);
     char receipt[256] = {0};
     ssize_t n = read(output[0], receipt, sizeof receipt);
     if (mode == CLEAN) {

@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: BSD-2-Clause
 //! Private loopback SSH managers. Fixed diagnostic jobs, no failover.
+#[path = "place/journal.rs"]
+mod journal;
 use anyhow::{ensure, Context, Result};
 use serde::{Deserialize, Serialize};
 use std::{
     env,
-    io::Read,
+    io::{Read, Write},
     process::{Command, Stdio},
 };
 
@@ -149,6 +151,14 @@ fn pc_receipt(text: &str, request: &str) -> Result<serde_json::Value> {
     Ok(serde_json::to_value(r)?)
 }
 
+fn parse_receipt(text: &str, request: &str, pc: bool) -> Result<serde_json::Value> {
+    if pc {
+        pc_receipt(text, request)
+    } else {
+        Ok(serde_json::to_value(receipt(text, request)?)?)
+    }
+}
+
 fn request_id() -> Result<String> {
     let id = match env::var("MGMT_REQUEST") {
         Ok(s) => s,
@@ -177,8 +187,19 @@ fn validate_request(id: &str) -> Result<()> {
 fn main() -> Result<()> {
     let job = env::args()
         .nth(1)
-        .context("expected arm-progress, arm-reconcile, pc99-survivor or pc99-reconcile")?;
+        .context("expected arm-progress, pc99-survivor, arm-reconcile, pc99-reconcile, arm-history or pc99-history")?;
     ensure!(env::args().count() == 2, "expected a single job");
+    let storage = env::var_os("MGMT_JOURNAL").map(std::path::PathBuf::from);
+    if matches!(job.as_str(), "arm-history" | "pc99-history") {
+        let journal = journal::Journal::open(
+            storage.as_deref().context("MGMT_JOURNAL required")?,
+            &env::var("MGMT_MANAGER")?,
+            &env::var("MGMT_REQUEST")?,
+            job == "pc99-history",
+        )?;
+        writeln!(std::io::stdout().lock(), "{}", journal.history()?)?;
+        return Ok(());
+    }
     let inspect = job == "pc99-reconcile" || job == "arm-reconcile";
     let role = match job.as_str() {
         "arm-progress" | "arm-reconcile" => "arm-runtime",
@@ -221,13 +242,21 @@ fn main() -> Result<()> {
     } else {
         ("Arm", "aos-node", "progress")
     };
+    let journal = storage
+        .as_deref()
+        .map(|root| journal::Journal::open(root, &node.boot, &request, pc))
+        .transpose()?;
     let operation = if inspect {
         "inspect"
     } else {
-        eprintln!(
+        writeln!(
+            std::io::stderr().lock(),
             "{name} submission MGMT_MANAGER={} MGMT_REQUEST={request}",
             node.boot
-        );
+        )?;
+        if let Some(j) = &journal {
+            j.reserve()?;
+        }
         submit
     };
     let helper = format!("{helper} {operation} {request}");
@@ -239,18 +268,18 @@ fn main() -> Result<()> {
     );
     let result = node
         .ssh(&command)
-        .and_then(|s| {
-            if pc {
-                pc_receipt(&s, &request)
-            } else {
-                Ok(serde_json::to_value(receipt(&s, &request)?)?)
-            }
-        })
+        .and_then(|s| parse_receipt(&s, &request, pc))
         .context("placement unconfirmed, fence and reconcile before reuse")?;
-    println!(
+    if let Some(j) = &journal {
+        j.complete(&result)
+            .context("journal completion unconfirmed, do not resubmit")?;
+    }
+    writeln!(
+        std::io::stdout().lock(),
         "{}",
         serde_json::json!({"job":job,"manager":node.boot,"members":pool.len(),"receipt":result})
-    );
+    )
+    .context("receipt output failed, do not resubmit")?;
     Ok(())
 }
 

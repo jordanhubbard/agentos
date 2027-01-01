@@ -2563,6 +2563,15 @@ The protocol checksum detects some accidental changes and provides no
 authentication. The record describes a past job even if the target
 has since restarted.
 
+The optional [history journal](qualification/dec31/manager-history/)
+additionally trusts the Linux operator, procfs and private local filesystem
+including ancestor paths, exclusive publication and sync semantics.
+The dispatcher holds the directory open, rejects nonprivate entries and
+checks canonical records and SHA-256 for accidental damage. An operator
+can forge, remove or roll back records. Other directories and clients
+without journaling bypass local reservations. This confers no scheduling
+authority, distributed exclusion, freshness or proof of current state.
+
 Root waits after five starts and before client setup. It checks the
 prefix again before survivor setup. Registration failure, bad input
 and timeout stop progress in this diagnostic. Foundation PDs may keep

@@ -4684,9 +4684,19 @@ qualification-placement-replay:
 qualification-pc99-admit:
 	cargo xtask qualify pc99-admit
 
+.PHONY: qualification-management-history
+qualification-management-history: test-management-pc test-management-node test-management-place
+	PC_PAIR_RESULT="$${MGMT_RESULT:?set MGMT_RESULT}" timeout -k 10 650 cargo test --locked --offline -p xtask --test management -- --ignored --exact installed_pc::manager_loss --nocapture
+
 .PHONY: qualification-management-pc-reconcile
 qualification-management-pc-reconcile: test-management-pc test-management-node test-management-place
 	PC_PAIR_RESULT="$${MGMT_RESULT:?set MGMT_RESULT}" timeout -k 10 650 cargo test --locked --offline -p xtask --test management -- --ignored --exact installed_pc::discarded --nocapture
+
+.PHONY: management-history-arm management-history-pc
+management-history-arm:
+	cargo run --locked --offline -q -p xtask --bin agentos-place -- arm-history
+management-history-pc:
+	cargo run --locked --offline -q -p xtask --bin agentos-place -- pc99-history
 
 .PHONY: management-reconcile-arm
 management-reconcile-arm:

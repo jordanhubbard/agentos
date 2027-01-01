@@ -109,17 +109,20 @@ static int progress_state(unsigned i, const arm_reply_t *r)
            (i || !memcmp(r->counters, (uint8_t[4][8]){{0}}, sizeof r->counters));
 }
 
-static int valid_progress(const arm_reply_t *r)
+static const char *progress_error(const arm_reply_t *r)
 {
     for (unsigned i = 0; i < 6; ++i) {
         arm_request_t req = progress_request(i);
-        if (!valid_reply(&req, &r[i]) || !progress_state(i, &r[i])) return 0;
-        if (i && (count(&r[i], 1) || count(&r[i], 3) ||
-                  count(&r[i], 0) < count(&r[i-1], 0) ||
-                  count(&r[i], 2) < count(&r[i-1], 2))) return 0;
+        if (!valid_reply(&req, &r[i]) || !progress_state(i, &r[i])) return "state";
+        if (!i) continue;
+        if (count(&r[i], 1) || count(&r[i], 3)) return "foreign";
+        if (count(&r[i], 0) < count(&r[i-1], 0) ||
+            count(&r[i], 2) < count(&r[i-1], 2)) return "regression";
     }
-    return !memcmp(r[4].counters, r[5].counters, sizeof r[4].counters) &&
-           count(&r[3], 0) > count(&r[2], 0) && count(&r[3], 0) >= FLOOD_MIN;
+    if (memcmp(r[4].counters, r[5].counters, sizeof r[4].counters)) return "unstable";
+    if (count(&r[3], 0) <= count(&r[2], 0)) return "flat";
+    if (count(&r[3], 0) < FLOOD_MIN) return "short";
+    return NULL;
 }
 
 static void report_progress(const char *id, const arm_reply_t *r)
@@ -138,7 +141,7 @@ static int inspect_progress(const char *path, const char *id)
     progress_claim_t saved;
     if (fd < 0 || fstat(fd, &st) || !S_ISREG(st.st_mode) || st.st_size != sizeof saved ||
         read(fd, &saved, sizeof saved) != sizeof saved || memcmp(saved.id, id, REQUEST_LEN) ||
-        !valid_progress(saved.replies))
+        progress_error(saved.replies))
         errx(1, "Arm claim unconfirmed");
     close(fd);
     report_progress(id, saved.replies);
@@ -159,7 +162,10 @@ static void progress(int fd, int claim, const char *id)
             (void)nanosleep(&delay, NULL);
         }
     }
-    if (!valid_progress(saved.replies)) errx(1, "invalid progress evidence, fence target");
+    const char *reason = progress_error(saved.replies);
+    if (reason) errx(1, "invalid progress evidence, fence target (%s before=%" PRIu64
+                     " after=%" PRIu64 ")", reason, count(&saved.replies[2], 0),
+                     count(&saved.replies[3], 0));
     if (write(claim, &saved, sizeof saved) != sizeof saved || close(claim))
         errx(1, "progress record uncertain");
     report_progress(id, saved.replies);
