@@ -1,6 +1,0 @@
-{
-  "retry": 1,
-  "stderr": "aos-node: previous exchange uncertain, fence target before recovery\n",
-  "stdout": "",
-  "timeout": 142
-}
