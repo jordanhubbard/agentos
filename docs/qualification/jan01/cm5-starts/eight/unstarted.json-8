@@ -1,0 +1,89 @@
+{
+  "source": {
+    "tenant": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "job": "8fc20638453b146b0dd7a4bbec285eb56c59070cdcba04a22d6f000000000001",
+    "epoch": "11111111111111111111111111111111",
+    "coordinator": "8fb587c8d879bc9834adbddddafe42c05449f58489e1501062cbb88e6494daba",
+    "crl": "b6a2429acdc0a8832eddea9d91ce467ac7fec5275af923d0d1ff04db6a27195e",
+    "slots": [
+      {
+        "board": "0000000000000000000000000000000000000000000000000000000000000001",
+        "leaf": "f1c102ff2320129e7df358778ef5e2525f27d547b9a326f7cc6842d1fce0346b"
+      },
+      {
+        "board": "0000000000000000000000000000000000000000000000000000000000000002",
+        "leaf": "0acb7b25ca8a984920901f55360515ba72a55ef3b5ce51d22aad4215d68d5b68"
+      },
+      {
+        "board": "0000000000000000000000000000000000000000000000000000000000000003",
+        "leaf": "ca79e293d97894418f5d8a9f8f0586c7c3bb12be23142ca3f29043067176211c"
+      },
+      {
+        "board": "0000000000000000000000000000000000000000000000000000000000000004",
+        "leaf": "d9fa10ab4a68d9a17c4e9164b80a9a129895653c3ea485b5a3cae0cd11eae8a7"
+      },
+      {
+        "board": "0000000000000000000000000000000000000000000000000000000000000005",
+        "leaf": "11e743f85cae1d6c69389ef55622792d5e626b917656a24e3a564da10b8511b2"
+      },
+      {
+        "board": "0000000000000000000000000000000000000000000000000000000000000006",
+        "leaf": "bf627e6270ea3606a846d7ac987edccfea04ec4770ca1770368c05c340a2b4de"
+      }
+    ]
+  },
+  "previous": [
+    {
+      "started_coordinator": false,
+      "started_workers": 0,
+      "epoch": "33333333333333333333333333333333",
+      "crl": "9edc49a24fba2fe950b00f1860bc2285873950ffaebda355e9c8f53e0f1d25b6",
+      "checkpoint": "0043c19a90b77d433dd6160899bb275b0c36085955af702432ccfd39e4006721"
+    },
+    {
+      "started_coordinator": false,
+      "started_workers": 0,
+      "epoch": "00000000000000000000000000000004",
+      "crl": "9edc49a24fba2fe950b00f1860bc2285873950ffaebda355e9c8f53e0f1d25b6",
+      "checkpoint": "0043c19a90b77d433dd6160899bb275b0c36085955af702432ccfd39e4006721"
+    },
+    {
+      "started_coordinator": false,
+      "started_workers": 0,
+      "epoch": "00000000000000000000000000000005",
+      "crl": "9edc49a24fba2fe950b00f1860bc2285873950ffaebda355e9c8f53e0f1d25b6",
+      "checkpoint": "0043c19a90b77d433dd6160899bb275b0c36085955af702432ccfd39e4006721"
+    },
+    {
+      "started_coordinator": false,
+      "started_workers": 0,
+      "epoch": "00000000000000000000000000000006",
+      "crl": "9edc49a24fba2fe950b00f1860bc2285873950ffaebda355e9c8f53e0f1d25b6",
+      "checkpoint": "0043c19a90b77d433dd6160899bb275b0c36085955af702432ccfd39e4006721"
+    },
+    {
+      "started_coordinator": false,
+      "started_workers": 0,
+      "epoch": "00000000000000000000000000000007",
+      "crl": "9edc49a24fba2fe950b00f1860bc2285873950ffaebda355e9c8f53e0f1d25b6",
+      "checkpoint": "0043c19a90b77d433dd6160899bb275b0c36085955af702432ccfd39e4006721"
+    },
+    {
+      "started_coordinator": false,
+      "started_workers": 0,
+      "epoch": "00000000000000000000000000000008",
+      "crl": "9edc49a24fba2fe950b00f1860bc2285873950ffaebda355e9c8f53e0f1d25b6",
+      "checkpoint": "0043c19a90b77d433dd6160899bb275b0c36085955af702432ccfd39e4006721"
+    },
+    {
+      "started_coordinator": false,
+      "started_workers": 0,
+      "epoch": "00000000000000000000000000000009",
+      "crl": "9edc49a24fba2fe950b00f1860bc2285873950ffaebda355e9c8f53e0f1d25b6",
+      "checkpoint": "0043c19a90b77d433dd6160899bb275b0c36085955af702432ccfd39e4006721"
+    }
+  ],
+  "epoch": "22222222222222222222222222222222",
+  "crl": "9edc49a24fba2fe950b00f1860bc2285873950ffaebda355e9c8f53e0f1d25b6",
+  "checkpoint": "0043c19a90b77d433dd6160899bb275b0c36085955af702432ccfd39e4006721"
+}

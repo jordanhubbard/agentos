@@ -31,6 +31,7 @@ pub enum Action {
     Retire,
     Inspect,
     InspectRetired,
+    InspectStarts,
 }
 
 impl Reservation {
@@ -90,7 +91,10 @@ impl Reservation {
         let mut writes = Vec::new();
         let (holds, grants) = self.bindings(&id, mode, local);
         let mut held = holds;
-        if matches!(action, Action::Reserve | Action::Inspect) {
+        if matches!(
+            action,
+            Action::Reserve | Action::Inspect | Action::InspectStarts
+        ) {
             for slot in &self.slots {
                 conditions.push(format!(
                     "value(\"cm5/pool/inventory/{}\") = \"{}\"",
@@ -98,8 +102,12 @@ impl Reservation {
                 ));
             }
         }
+        let mut reads = Vec::new();
         for (scope, value) in grants {
-            if !matches!(action, Action::Retire | Action::InspectRetired) {
+            if action == Action::InspectStarts {
+                conditions.push(format!("version(\"{scope}/start/{epoch}\") < \"2\""));
+                reads.push(format!("get {scope}/start/{epoch} --keys-only"));
+            } else if !matches!(action, Action::Retire | Action::InspectRetired) {
                 conditions.push(format!("version(\"{scope}/start/{epoch}\") = \"0\""));
             }
             held.push((format!("{scope}/grant"), value));
@@ -118,7 +126,7 @@ impl Reservation {
         }
         // Read both branches. Only SUCCESS identifies this exact pre-start
         // allocation. A matching job value by itself is insufficient.
-        if action == Action::Inspect {
+        if matches!(action, Action::Inspect | Action::InspectStarts) {
             conditions.push(format!("value(\"{record}\") = \"active-{id}\""));
             conditions.push(format!("value(\"cm5/pool/quota/{tenant}\") = \"six-v4\""));
             if let Some(h) = handoff {
@@ -138,9 +146,11 @@ impl Reservation {
             for (key, value) in held {
                 conditions.push(format!("value(\"{key}\") = \"{value}\""));
             }
+            reads.push(format!("get {record}"));
             return Ok(format!(
-                "{}\n\nget {record}\n\nget {record}\n\n",
-                conditions.join("\n")
+                "{}\n\n{}\n\nget {record}\n\n",
+                conditions.join("\n"),
+                reads.join("\n")
             ));
         }
         if action == Action::Reserve {
@@ -222,6 +232,7 @@ mod tests {
                 Action::Retire,
                 Action::Inspect,
                 Action::InspectRetired,
+                Action::InspectStarts,
             ] {
                 ensure!(s.transaction(op).is_err());
             }
@@ -441,6 +452,9 @@ impl Handoff {
     pub fn inspect(&self) -> Result<String> {
         self.next().build(Action::Inspect, Some(self))
     }
+    pub fn inspect_starts(&self) -> Result<String> {
+        self.next().build(Action::InspectStarts, Some(self))
+    }
     pub fn inspect_retired(&self) -> Result<String> {
         self.next().build(Action::InspectRetired, Some(self))
     }
@@ -449,5 +463,59 @@ impl Handoff {
     }
     pub fn retire(&self) -> Result<String> {
         self.next().build(Action::Retire, Some(self))
+    }
+}
+/// Consumption of one-use grants in a single active quorum snapshot.
+/// A key does not prove a live process, a completed tile or a fence.
+#[derive(Debug, Serialize)]
+pub struct StartSnapshot {
+    pub allocation: String,
+    pub epoch: String,
+    pub started_coordinator: bool,
+    pub started_workers: u8,
+}
+
+impl Reservation {
+    pub fn check_starts(&self, reply: &[u8]) -> Result<StartSnapshot> {
+        self.decode_starts(self.id()?, reply)
+    }
+
+    fn decode_starts(&self, id: String, reply: &[u8]) -> Result<StartSnapshot> {
+        use anyhow::Context;
+        // etcdctl 3.5.16 emits one separator per range, including absent
+        // keys. Fetch keys only so values cannot forge response framing.
+        let mut rows = std::str::from_utf8(reply)?
+            .strip_prefix("SUCCESS\n")
+            .context("start snapshot not confirmed")?;
+        let mut mask = 0u8;
+        for (i, (scope, _)) in self
+            .bindings(&id, "new", &self.crl)
+            .1
+            .into_iter()
+            .enumerate()
+        {
+            rows = rows.strip_prefix('\n').context("missing range separator")?;
+            let key = format!("{scope}/start/{}\n\n", self.epoch);
+            if let Some(rest) = rows.strip_prefix(&key) {
+                mask |= 1 << i;
+                rows = rest;
+            }
+        }
+        ensure!(
+            rows == format!("\ncm5/pool/job/{}\nactive-{id}\n", self.job),
+            "mismatched start snapshot"
+        );
+        Ok(StartSnapshot {
+            allocation: id,
+            epoch: self.epoch.clone(),
+            started_coordinator: mask & 1 != 0,
+            started_workers: mask >> 1,
+        })
+    }
+}
+
+impl Handoff {
+    pub fn check_starts(&self, reply: &[u8]) -> Result<StartSnapshot> {
+        self.next().decode_starts(self.id()?, reply)
     }
 }
