@@ -1047,6 +1047,9 @@ const FRAME_DEEP: &str = "7c6f4869109f2b1c302c8d2be1c7440f308add06336901ec4827a0
 const FIVE_CONTROL: &str = "965914d2a8a509603daac9456fab5d3faf194762dee7123dbc2033bec00367fb";
 const FIVE_IMAGE: &str = "4ae9e76c85fafe219791e8bb26abdd70e904f91569928a3ad88097eed1af91fc";
 const FIVE_RX: &str = "a662315ffdd513502dc312cfb9fef99b5adbf024950aeb29b9fca83ac4c35a41";
+const HALF_RX: &str = "e023eab9f954281a792584ae230aa7aa6af421e9c7f0ac547d50a63f52ec75df";
+const HALF_IMAGE: &str = "c2d9fa777b7add4cc54f511067bc2db1d1bcf6a3442c9b43f056198a93876a49";
+const SEVEN_ABORTED: &str = "5eede5a519d2dbe32e739bbe105d3a7149c633ba5277f3b36789472ceed4e049";
 const FIFO16_IMAGE: &str = "3841d05d57a4ad481a205287d7e37724ffb471633a4819e7e9aca225c279ad70";
 const FIFO16_RX: &str = "d9f51e87a73958aa0521092eaf8df958175ba67971316f3915ea5be0f424a8fe";
 const TRIO_IMAGE: &str = "0df33298734ddfa7c8a3a76e9c099027f6c50e04f1d1f96e9112bdacfb34b215";
@@ -1169,6 +1172,7 @@ const PRIVATE_AUXILIARY: &[(&str, &str, &str)] = &[
     ("frame-five", "rx", FIVE_RX),
     ("trio", "rx", TRIO_RX),
     ("fifo16", "rx", FIFO16_RX),
+    ("serial-half", "rx", HALF_RX),
     ("frame-period", "rx", FRAME_SERIAL20_RX),
     ("frame-phases", "joint-1", JOINT_PHASES),
     ("frame-phases", "frame-1", FRAME_PHASES),
@@ -1200,6 +1204,7 @@ const PRIVATE_SCHEDULES: &[(&str, &str, &str)] = &[
     ("trio", "five", TRIO_CONTROL),
     ("trio", "trio", TRIO_IMAGE),
     ("fifo16", "fifo16", FIFO16_IMAGE),
+    ("serial-half", "half", HALF_IMAGE),
     ("frame-period", "deepgroup", FRAME_DEEP),
     ("frame-period", "serial20", FRAME_SERIAL20),
     ("group37", "group37", GROUP37_IMAGE),
@@ -1251,9 +1256,10 @@ fn read_capture(
         "private code image excluded, log_sha256={hash}"
     );
     ensure!(
-        !PRIVATE_SCHEDULES
-            .iter()
-            .any(|&(_, _, digest)| log.contains(digest))
+        !log.contains(SEVEN_ABORTED)
+            && !PRIVATE_SCHEDULES
+                .iter()
+                .any(|&(_, _, digest)| log.contains(digest))
             && !PRIVATE_AUXILIARY
                 .iter()
                 .any(|&(_, _, digest)| log.contains(digest)),
@@ -1748,7 +1754,10 @@ mod tests {
     }
 
     fn period_archive(suite: &str) -> PathBuf {
-        let day = if matches!(suite, "frame-period" | "frame-five" | "trio" | "fifo16") {
+        let day = if matches!(
+            suite,
+            "frame-period" | "frame-five" | "trio" | "fifo16" | "serial-half"
+        ) {
             "jan01"
         } else {
             "dec31"
@@ -2851,6 +2860,49 @@ mod tests {
             assert_eq!(row["combined"]["within_cost_target"], true);
             assert_eq!(row["batch"]["within_cost_target"], true);
         }
+        Ok(())
+    }
+
+    #[test]
+    fn seven_ms_deadline_is_not_a_completed_boot() -> Result<()> {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../docs/qualification/jan01/trace-serial-seven");
+        let raw = calls::read_boot_log(&dir, "seven-1", 2)?;
+        ensure!(
+            trace_image::parse(&raw)
+                .context("missing pilot image")?
+                .image_digest()
+                == SEVEN_ABORTED
+        );
+        let (_, _, Some(cutoff)) = drain_failure(&raw).context("missing expiry")? else {
+            anyhow::bail!("missing counters")
+        };
+        ensure!(cutoff["generation"] == 30 && cutoff["finished"] == 63_229_329);
+        let report = drain_diagnostic(
+            failure_serial(&raw, DRAIN_FAILURE).context("missing serial")?,
+            DRAIN_FAILURE,
+        )
+        .context("missing diagnostic")?;
+        ensure!(
+            report["generation"] == 30
+                && report["first_expired_boundary"] == "before_signal"
+                && report["finished"] == 63_229_329
+                && report["overrun"] == 729_329
+                && report["control_kind"] == "plain_batch"
+        );
+        ensure!(
+            drain_failure(&raw.replace("peer-cutoff 30 22472474", "peer-cutoff 30 22472473"))
+                .is_none()
+        );
+        let tmp = private_dir().tempdir()?;
+        fs::write(tmp.path().join("1.log"), &raw)?;
+        for rc in ["2\n", "0\n"] {
+            fs::write(tmp.path().join("1.rc"), rc)?;
+            let error =
+                read_boot(tmp.path(), 1, &mut BTreeSet::new(), Profile::Paired).unwrap_err();
+            ensure!(error.to_string().contains("private period image"));
+        }
+        println!("SEVEN_EXPIRY {report}");
         Ok(())
     }
 

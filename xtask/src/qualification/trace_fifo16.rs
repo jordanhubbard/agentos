@@ -132,3 +132,6 @@ fn same_schedule_does_not_make_serial_images_interchangeable() -> Result<()> {
     .is_err());
     Ok(())
 }
+
+#[path = "trace_serial_half.rs"]
+mod half;
