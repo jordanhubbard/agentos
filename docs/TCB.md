@@ -4354,6 +4354,14 @@ are outside this test. Media contain a reusable private host key and an
 authorized public key. The single-use enrollment of the virtual management
 launcher does not apply. Rebuild with fresh keys after loss or rotation.
 
+The [wired installer](qualification/dec31/usb-realtek/) also trusts
+phylink, the Realtek PHY and r8169 modules, NIC firmware and any devices
+they probe. Drivers may bind devices before the SSH eligibility check.
+Only a sole non-loopback eth0 reporting PCI 8086:100e or 10ec:8168
+can receive the static installer address at startup. This is a one-time
+configuration check. PCI IDs cannot authenticate the management segment.
+Keep every port physically isolated throughout boot and operation.
+
 The two payloads and raw digests live inside the same initramfs. Trust
 their provenance before building. USB serial confirmation and the advisory
 writer lock help prevent operator errors. They cannot authenticate a

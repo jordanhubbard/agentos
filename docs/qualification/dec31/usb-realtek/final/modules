@@ -1,0 +1,8 @@
+r8169 155648 0 - Live 0xffffffffc064a000
+realtek 57344 0 - Live 0xffffffffc0646000
+phylink 94208 1 r8169,[permanent], Live 0xffffffffc063c000
+e1000 188416 0 - Live 0xffffffffc0624000
+usb_storage 86016 0 - Live 0xffffffffc061e000
+usbhid 86016 0 - Live 0xffffffffc0614000
+hid_generic 12288 0 - Live 0xffffffffc0613000
+hid 282624 2 usbhid,hid_generic, Live 0xffffffffc0600000

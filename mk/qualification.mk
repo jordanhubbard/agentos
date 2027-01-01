@@ -5095,8 +5095,9 @@ test-installer-usb:
 	@test -s "$$MGMT_RESULT/result.json" && test -s "$$MGMT_RESULT/selection"
 
 # No network, serial console or writable storage. Retain display evidence.
-.PHONY: test-installer-console
-test-installer-console:
+.PHONY: test-installer-console test-installer-multiple-nics
+INSTALLER_TWO_NICS := -nic user,restrict=on,model=e1000 -nic user,restrict=on,model=e1000
+test-installer-console test-installer-multiple-nics:
 	@set -eu; umask 077; test -n "$$MGMT_RESULT"; mkdir "$$MGMT_RESULT"; \
 	test -f "$$INSTALLER_OUT/installer.raw" && test ! -L "$$INSTALLER_OUT/installer.raw"; \
 	cp "$$INSTALLER_OUT/installer.raw" "$$MGMT_RESULT/installer.raw"; \
@@ -5106,7 +5107,7 @@ test-installer-console:
 	(sleep 20; echo 'screendump menu.png -f png'; sleep 1; echo 'sendkey 2'; sleep 1; echo 'sendkey ret'; sleep 1; \
 	  echo 'screendump selection.png -f png'; sleep 1; echo 'sendkey ret'; sleep 4; echo 'sendkey p'; sleep 1; echo 'sendkey ret') | \
 	/usr/bin/timeout -k 5 60 qemu-system-x86_64 -machine q35,accel=kvm -cpu host -m 1536 -bios /usr/share/ovmf/OVMF.fd -display none -no-reboot -device qemu-xhci -device usb-kbd -drive if=none,id=boot,file=installer.raw,format=raw,readonly=on -device usb-storage,drive=boot,bootindex=1,serial=AOS-SETUP,removable=on \
-	  -nic none -serial none -monitor stdio >monitor.log 2>&1; \
+	  $(if $(filter test-installer-multiple-nics,$@),$(INSTALLER_TWO_NICS),-nic none) -serial none -monitor stdio >monitor.log 2>&1; \
 	test -s menu.png && test -s selection.png; sha256sum -c SHA256SUMS; \
 	printf '%s\n' '{"passed":true,"screen_review_required":true}' >result.json
 
