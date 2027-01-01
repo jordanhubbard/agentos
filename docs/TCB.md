@@ -4339,3 +4339,24 @@ not inspect service memory or establish confidentiality of valid status
 counters. The optional lab binding uses the existing UART notification.
 It changes the scheduling context available to the driver and requires
 separate temporal isolation evidence before deployment.
+
+### Standalone UEFI preparation environment
+
+The [private installer](qualification/dec31/usb-boot/) boots a separate
+Linux administrative system from an unsigned GRUB EFI application.
+Its build host, receipt and archive selection, firmware, boot device,
+Linux drivers, initramfs, local keyboard, display, Dropbear and SSH
+operator are trusted. This environment can see real devices on a physical
+host. Neither a local administrator nor the remote root shell is confined
+by the menu. Use an isolated management machine and network. Firmware
+trust, Secure Boot, unattended revocation and tamper detection on boot
+are outside this test. Media contain a reusable private host key and an
+authorized public key. The single-use enrollment of the virtual management
+launcher does not apply. Rebuild with fresh keys after loss or rotation.
+
+The two payloads and raw digests live inside the same initramfs. Trust
+their provenance before building. USB serial confirmation and the advisory
+writer lock help prevent operator errors. They cannot authenticate a
+physical reader or exclude another root process. The writer copies only
+the selected diagnostic disk. SSH credentials and the Linux installer
+are absent from that payload. There is no new seL4 device grant.

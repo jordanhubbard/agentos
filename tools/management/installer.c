@@ -1,0 +1,173 @@
+// SPDX-License-Identifier: BSD-2-Clause
+// Private x86 UEFI service media only. PID 1 and the local/SSH installer.
+#define _GNU_SOURCE
+#include <err.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/file.h>
+#include <sys/mount.h>
+#include <sys/reboot.h>
+#include <sys/stat.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+static pid_t spawn(char *const args[]) {
+  pid_t p = fork();
+  if (p < 0)
+    err(1, "fork");
+  if (!p) {
+    execv(args[0], args);
+    _exit(127);
+  }
+  return p;
+}
+
+static int run(char *const args[]) {
+  pid_t p = spawn(args);
+  int status;
+  return waitpid(p, &status, 0) == p && WIFEXITED(status) ? WEXITSTATUS(status)
+                                                          : 1;
+}
+
+static int line(char *buf, size_t n) {
+  if (!fgets(buf, n, stdin))
+    return 0;
+  size_t end = strcspn(buf, "\n");
+  if (buf[end] != '\n')
+    return 0;
+  buf[end] = 0;
+  return 1;
+}
+
+static void claim_writer(void) {
+  int lock = open("/run/writer.lock", O_CREAT | O_RDWR, 0600);
+  if (lock < 0 || flock(lock, LOCK_EX | LOCK_NB))
+    errx(1, "Installer busy");
+}
+
+static int menu(void) {
+  if (!isatty(0) || !isatty(1))
+    errx(1, "Installer requires a terminal");
+  char answer[32];
+  puts("\nagentOS  |  Prepare a diagnostic boot disk\n"
+       "Use a separate, blank USB drive. All target bytes will be replaced.\n"
+       "  1   PC x86-64 UEFI\n  2   Raspberry Pi 5B\n"
+       "  p   Power off installer (local console only)\n"
+       "Enter cancels. Select a board");
+  if (!line(answer, sizeof answer))
+    return 2;
+  if (!strcmp(answer, "p") && getppid() == 1) {
+    claim_writer();
+    sync();
+    reboot(RB_POWER_OFF);
+    err(1, "power off");
+  }
+  if (strcmp(answer, "1") && strcmp(answer, "2"))
+    return 2;
+  const char *board = answer[0] == '1' ? "pc99" : "pi5b";
+  char image[64], digest[65];
+  unsigned long long bytes;
+  snprintf(image, sizeof image, "/etc/%s.info", board);
+  FILE *f = fopen(image, "r");
+  if (!f || fscanf(f, "%64[0-9a-f] %llu", digest, &bytes) != 2 ||
+      strlen(digest) != 64)
+    errx(1, "Missing disk identity");
+  fclose(f);
+  printf("\n%s requires %llu bytes. Removable disk candidates\n",
+         answer[0] == '1' ? "PC x86-64 UEFI" : "Raspberry Pi 5B", bytes);
+  unsigned int candidates = 0;
+  for (char c = 'a'; c <= 'z'; c++) {
+    char path[80];
+    snprintf(path, sizeof path, "/sys/block/sd%c/removable", c);
+    f = fopen(path, "r");
+    if (!f)
+      continue;
+    int removable = getc(f) == '1';
+    fclose(f);
+    if (!removable)
+      continue;
+    snprintf(path, sizeof path, "/sys/block/sd%c/size", c);
+    f = fopen(path, "r");
+    unsigned long long sectors;
+    if (f && fscanf(f, "%llu", &sectors) == 1 && sectors == bytes / 512) {
+      printf("  /dev/sd%c    %llu bytes\n", c, bytes);
+      candidates |= 1u << (c - 'a');
+    }
+    if (f)
+      fclose(f);
+  }
+  if (!candidates) {
+    puts("No matching removable disk. Connect a blank USB drive of the exact "
+         "size.\n"
+         "Press Enter to return and select a board to scan again.");
+    line(answer, sizeof answer);
+    return 2;
+  }
+  puts("Enter whole target path or press Enter to cancel");
+  if (!line(answer, sizeof answer) || !*answer)
+    return 2;
+  if (strlen(answer) != 8 || strncmp(answer, "/dev/sd", 7) || answer[7] < 'a' ||
+      answer[7] > 'z' || !(candidates & (1u << (answer[7] - 'a'))))
+    errx(1, "Choose a listed disk");
+  claim_writer();
+  snprintf(image, sizeof image, "/etc/%s.zst", board);
+  execl("/bin/agentos-write", "agentos-write", "--zstd", image, digest, answer,
+        NULL);
+  err(1, "writer");
+}
+
+int main(void) {
+  setbuf(stdout, NULL);
+  if (getpid() != 1)
+    return menu();
+  if (mount("devtmpfs", "/dev", "devtmpfs", 0, NULL) ||
+      mount("proc", "/proc", "proc", 0, NULL) ||
+      mount("sysfs", "/sys", "sysfs", 0, NULL) ||
+      (mkdir("/dev/pts", 0755) && errno != EEXIST) ||
+      mount("devpts", "/dev/pts", "devpts", 0, NULL))
+    err(1, "mount");
+  setenv("PATH", "/bin", 1);
+  if (run((char *[]){"/bin/busybox", "--install", "-s", "/bin", NULL}))
+    errx(1, "busybox");
+  const char *mods[] = {"hid", "hid-generic", "usbhid", "usb", "e1000"};
+  for (size_t i = 0; i < sizeof mods / sizeof mods[0]; ++i) {
+    char path[64];
+    snprintf(path, sizeof path, "/etc/%s.ko", mods[i]);
+    if (run((char *[]){"/bin/insmod", path, NULL}))
+      warnx("driver unavailable: %s", mods[i]);
+  }
+  pid_t ssh = -1;
+  if (!access("/sys/class/net/eth0", F_OK) &&
+      !run((char *[]){"/bin/ifconfig", "eth0", "10.0.2.15", "netmask",
+                      "255.255.255.0", "up", NULL})) {
+    if (run((char *[]){"/bin/syslogd", "-C128", NULL}))
+      warnx("SSH log unavailable");
+    ssh = spawn((char *[]){"/bin/dropbear", "-F", "-s", "-j", "-k", "-I", "300",
+                           "-p", "10.0.2.15:22", "-r", "/etc/hostkey", NULL});
+    puts("Private network SSH requested on 10.0.2.15. Run agentos-install.");
+  } else {
+    puts("Offline mode. Use the local keyboard and display. SSH is "
+         "unavailable.");
+  }
+  sleep(2);
+  for (;;) {
+    pid_t local = spawn((char *[]){"/bin/agentos-install", NULL});
+    int status;
+    for (;;) {
+      pid_t p = wait(&status);
+      if (p == local)
+        break;
+      if (p == ssh && p > 0) {
+        puts("SSH service stopped");
+        ssh = -1;
+      }
+      if (p < 0 && errno != EINTR)
+        err(1, "wait");
+    }
+    puts("Session ended. Remove verified target after write completion.");
+    sleep(2);
+  }
+}

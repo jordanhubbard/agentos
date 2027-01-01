@@ -2509,6 +2509,10 @@ management VM and rotate credentials at the transition to runtime.
 For 8 GB PC and 16 GB Pi archives use the [compressed upload procedure](dec31/usb-full/)
 and `make GUEST_OS=none test-management-usb-full`. Both tests attach
 only newly created files to QEMU. Physical installation remains separate.
+The [private UEFI preparation image](dec31/usb-boot/) boots its own
+Linux installer from virtual USB. Run `make GUEST_OS=none test-installer-usb`
+for SSH and local keyboard coverage and `test-installer-console` for a
+disconnected screen and keyboard check.
 
 For a PC with no firmware UART, the [display qualification](dec31/ssh-display/)
 uses a dedicated manager session for screen snapshots. Use installer

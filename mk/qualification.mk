@@ -5071,3 +5071,41 @@ test-writer-archive:
 	/usr/bin/timeout -k 2 30 _build/tools/test-writer-archive
 
 test-management-usb-full: test-writer-archive
+
+# Private x86 UEFI installer. Never write a physical device or publish keys.
+.PHONY: installer-usb
+installer-usb:
+	@test -n "$$INSTALLER_OUT" && test ! -e "$$INSTALLER_OUT" && test -n "$$MGMT_PUB"
+	MGMT_STAGE=usb-menu MGMT_OUT="$$INSTALLER_OUT" $(MAKE) -C tools/management image
+	@set -eu; umask 077; cfg="$$PWD/tools/management/menu.cfg"; cd "$$INSTALLER_OUT"; \
+	grub-mkstandalone -O x86_64-efi --locales="" --themes="" --fonts="" \
+	  --modules="linux memdisk tar normal" -o BOOTX64.EFI "boot/grub/grub.cfg=$$cfg" linux initrd; \
+	truncate -s 128M installer.partial; \
+	sgdisk -n 1:2048:260095 -t 1:ef00 installer.partial; \
+	mkfs.fat -F32 -n AOSSETUP --offset=2048 installer.partial 129024; \
+	mmd -i installer.partial@@1048576 ::EFI ::EFI/BOOT; \
+	mcopy -i installer.partial@@1048576 BOOTX64.EFI ::EFI/BOOT/; \
+	sgdisk -v installer.partial; mv installer.partial installer.raw; \
+	sha256sum installer.raw host.pub >SHA256SUMS
+
+.PHONY: test-installer-usb
+test-installer-usb:
+	@test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
+	/usr/bin/timeout -k 10 3000 cargo test --locked --offline -p xtask --test management -- --ignored --exact usb_boot::boot --nocapture
+	@test -s "$$MGMT_RESULT/result.json" && test -s "$$MGMT_RESULT/selection"
+
+# No network, serial console or writable storage. Retain display evidence.
+.PHONY: test-installer-console
+test-installer-console:
+	@set -eu; umask 077; test -n "$$MGMT_RESULT"; mkdir "$$MGMT_RESULT"; \
+	test -f "$$INSTALLER_OUT/installer.raw" && test ! -L "$$INSTALLER_OUT/installer.raw"; \
+	cp "$$INSTALLER_OUT/installer.raw" "$$MGMT_RESULT/installer.raw"; \
+	cd "$$MGMT_RESULT"; trap 'rm -f installer.raw' EXIT; \
+	sha256sum installer.raw >SHA256SUMS; \
+	printf '%s\n' '{"passed":false}' >result.json; \
+	(sleep 20; echo 'screendump menu.png -f png'; sleep 1; echo 'sendkey 2'; sleep 1; echo 'sendkey ret'; sleep 1; \
+	  echo 'screendump selection.png -f png'; sleep 1; echo 'sendkey ret'; sleep 4; echo 'sendkey p'; sleep 1; echo 'sendkey ret') | \
+	/usr/bin/timeout -k 5 60 qemu-system-x86_64 -machine q35,accel=kvm -cpu host -m 1536 -bios /usr/share/ovmf/OVMF.fd -display none -no-reboot -device qemu-xhci -device usb-kbd -drive if=none,id=boot,file=installer.raw,format=raw,readonly=on -device usb-storage,drive=boot,bootindex=1,serial=AOS-SETUP,removable=on \
+	  -nic none -serial none -monitor stdio >monitor.log 2>&1; \
+	test -s menu.png && test -s selection.png; sha256sum -c SHA256SUMS; \
+	printf '%s\n' '{"passed":true,"screen_review_required":true}' >result.json
