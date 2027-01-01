@@ -1034,11 +1034,20 @@ fn read_boot(
 
 // These experiments retain the stock schedule. Keep their success, RX
 // and fault binaries in the dedicated pilot readers only.
+const GROUP_IMAGE: &str = "4fcf313d8a8169a5a0e5f58667276177d4ff85fe9de69de483fc8c2df09c13ae";
+const GROUP_RX: &str = "98f1bd6e90996757fabe57673c19ee67a3926444317a1bac3758bc7cc6bbcc4d";
 const LANES_IMAGE: &str = "1503de369c56423ff36165ee18150e5f9369f17189502b2cd14f2ad6c6e9214e";
 const LANES_RX: &str = "d6b6704a05742fe0aa6e045f5a73105f2e36ac70b614155c9edf99d8e9467ea4";
 const PRIVATE_CODE_IMAGES: &[&str] = &[
     LANES_IMAGE,
     LANES_RX,
+    GROUP_IMAGE,
+    GROUP_RX,
+    // Earlier paired collector experiments with requester changes.
+    "ae6c2fa5f50449cdaae9bec9d3b98ef527ba4ec0ae881d6bce4a3fa3bd9cd797",
+    "4e3054d06a944f86f2e37b6eb855d5bcbd83698393dc366aa0f3054bee49305e",
+    "8828ee076509dd841d3c67407fdfb8276aac954c960cffe437f33df57d744d41",
+    "d430eb22a75cc1c587a7b39e5fb1dc831f5bb03296446b2d4363a7ba6e41d19a",
     // dec30/trace-repeat-status
     "09dcca2abd91cd2feae9fd0b1cac28811170cb66b9c2b18472750717b50d3185",
     "c3f6da4942c6509d974d6d8ada637b744c63a3af88d36abaa28c81e0785cfd95",
@@ -1567,6 +1576,9 @@ mod tests {
                 &["trial-1", "rx", "fault", "dirty"],
             ),
             ("dec31/trace-lanes", &["lanes-1", "rx"]),
+            ("dec28/trace-twin", &["twin-1", "rx"]),
+            ("dec28/trace-both-ends", &["ends-1", "rx"]),
+            ("dec31/trace-group", &["group-1", "rx"]),
         ] {
             for &name in roles {
                 let rc = if matches!(name, "fault" | "dirty") {
@@ -1584,8 +1596,9 @@ mod tests {
                 }
                 fs::write(tmp.path().join("1.rc"), format!("{rc}\n"))?;
                 fs::write(tmp.path().join("1.log"), &raw)?;
-                let err =
-                    read_boot(tmp.path(), 1, &mut BTreeSet::new(), Profile::Paired).unwrap_err();
+                let err = read_boot(tmp.path(), 1, &mut BTreeSet::new(), Profile::Paired)
+                    .err()
+                    .with_context(|| format!("private image admitted {dir}/{name}"))?;
                 ensure!(
                     err.to_string().contains("private code image"),
                     "{dir}/{name}: {err}"
