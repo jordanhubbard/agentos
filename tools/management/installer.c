@@ -49,6 +49,38 @@ static void claim_writer(void) {
     errx(1, "Installer busy");
 }
 
+static int attribute(char letter, const char *name, unsigned long long *value) {
+  char path[80];
+  snprintf(path, sizeof path, "/sys/block/sd%c/%s", letter, name);
+  FILE *f = fopen(path, "r");
+  if (!f)
+    return 0;
+  int ok = fscanf(f, "%llu", value) == 1;
+  fclose(f);
+  return ok;
+}
+
+static unsigned scan(unsigned long long bytes, char sequence[26][32]) {
+  unsigned candidates = 0;
+  for (char c = 'a'; c <= 'z'; c++) {
+    unsigned long long seq, removable, sectors;
+    if (!attribute(c, "diskseq", &seq) || !seq ||
+        !attribute(c, "removable", &removable) || removable != 1 ||
+        !attribute(c, "size", &sectors) || !sectors ||
+        sectors > ~0ULL / 512 || (bytes && sectors != bytes / 512))
+      continue;
+    char device[] = "/dev/sda", size[32];
+    device[7] = c;
+    snprintf(size, sizeof size, "%llu", sectors * 512);
+    char *id = sequence[c - 'a'];
+    snprintf(id, 32, "%llu", seq);
+    if (!run((char *[]){"/bin/agentos-write", "--inspect", device, id, size,
+                        NULL}))
+      candidates |= 1u << (c - 'a');
+  }
+  return candidates;
+}
+
 static int menu(void) {
   if (!isatty(0) || !isatty(1))
     errx(1, "Installer requires a terminal");
@@ -66,10 +98,19 @@ static int menu(void) {
        "Use a separate, blank USB drive. All target bytes will be replaced.\n"
        "  1   PC x86-64 UEFI\n  2   Raspberry Pi 5B\n"
 #endif
+       "  i   Inspect removable USB disks (read only)\n"
        "  p   Power off installer (local console only)\n"
        "Enter cancels. Select a board");
   if (!line(answer, sizeof answer))
     return 2;
+  char sequence[26][32];
+  if (!strcmp(answer, "i")) {
+    puts("USB inventory. Verify the reader and card separately.");
+    if (!scan(0, sequence))
+      puts("No writable candidates found.");
+    puts("Inventory complete. Blankness was not checked.");
+    return 0;
+  }
   if (!strcmp(answer, "p") && getppid() == 1) {
     claim_writer();
     sync();
@@ -89,27 +130,7 @@ static int menu(void) {
   fclose(f);
   printf("\n%s requires %llu bytes. Removable disk candidates\n",
          answer[0] == '1' ? pc_label : arm_label, bytes);
-  unsigned int candidates = 0;
-  for (char c = 'a'; c <= 'z'; c++) {
-    char path[80];
-    snprintf(path, sizeof path, "/sys/block/sd%c/removable", c);
-    f = fopen(path, "r");
-    if (!f)
-      continue;
-    int removable = getc(f) == '1';
-    fclose(f);
-    if (!removable)
-      continue;
-    snprintf(path, sizeof path, "/sys/block/sd%c/size", c);
-    f = fopen(path, "r");
-    unsigned long long sectors;
-    if (f && fscanf(f, "%llu", &sectors) == 1 && sectors == bytes / 512) {
-      printf("  /dev/sd%c    %llu bytes\n", c, bytes);
-      candidates |= 1u << (c - 'a');
-    }
-    if (f)
-      fclose(f);
-  }
+  unsigned candidates = scan(bytes, sequence);
   if (!candidates) {
     puts("No matching removable disk. Connect a blank USB drive of the exact "
          "size.\n"
@@ -125,8 +146,8 @@ static int menu(void) {
     errx(1, "Choose a listed disk");
   claim_writer();
   snprintf(image, sizeof image, "/etc/%s.zst", board);
-  execl("/bin/agentos-write", "agentos-write", "--zstd", image, digest, answer,
-        NULL);
+  execl("/bin/agentos-write", "agentos-write", "--zstd-selected",
+        sequence[answer[7] - 'a'], image, digest, answer, NULL);
   err(1, "writer");
 }
 
