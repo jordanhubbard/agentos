@@ -32,6 +32,10 @@ It exercises the old and replacement enrollments, verifies the new console
 path and checks reboot behavior before publishing a private regular file.
 Protect the raw image as a server private key. Removing authorized_keys
 from RAM lasts only until reboot.
+For a dedicated station monitoring both targets, see the
+[two-adapter procedure](../../docs/qualification/jan01/usb-two-tty/).
+Its USB serial collectors are receive-only. Physical console availability
+on the HP and Pi must still be checked.
 
 On the setup menu, press **i** to [inspect removable USB disks](../../docs/qualification/jan01/usb-inventory/)
 and obtain exact byte counts even without a matching archive. Each board

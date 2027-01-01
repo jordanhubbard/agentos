@@ -1,0 +1,14 @@
+{
+  "arm": "1:AOS-LAB",
+  "arm_bytes": 3029,
+  "arm_session": "083365f6-f893-44dc-8921-767ff979676a",
+  "host": "9cb13d391141f7ff3e92505ab59c80feb1b8434d85887b6dcaf684d1023020e2",
+  "installer": "3e79b9ad02be5cd7df4a01579090c0f49f74dc11910f3dd2c249922ec91b09b8",
+  "manager": "ee84b03b-98f7-455c-b7f6-f40725c7bf40",
+  "passed": true,
+  "pc": "0:PC-LAB",
+  "pc_bytes": 9319,
+  "pc_session": "8388c5e9-c251-4a00-9afa-5b4bfdf68567",
+  "physical": false,
+  "survivor_bytes": 3029
+}

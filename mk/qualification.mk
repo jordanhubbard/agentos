@@ -5310,3 +5310,9 @@ test-installer-fitted-write: test-installer-enrolled-write
 test-installer-fitted-debug: export SSH_RECHECK_FIT := 1
 test-installer-fitted-debug: test-installer-debug-export
 	@jq -e --arg pin "$$SSH_SETUP_SHA256" '.passed and .installer_sha256 == $$pin and .writable_disks == 0' "$$MGMT_RESULT/result.json"
+
+.PHONY: test-installer-dual-console
+test-installer-dual-console:
+	@test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
+	/usr/bin/timeout -k 10 300 cargo test --locked --offline -p xtask --test management -- --ignored --exact usb_boot::dual_console::paired --nocapture
+	@jq -e '.passed and .arm_bytes > 0 and .pc_bytes > 0 and .survivor_bytes > 0' "$$MGMT_RESULT/result.json"
