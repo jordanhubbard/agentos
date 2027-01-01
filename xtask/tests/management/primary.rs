@@ -40,10 +40,51 @@ fn refused(mut bridge: Vm, log: &Path, why: &str) -> Result<()> {
     Ok(())
 }
 
-fn verify_wire(out: &Path, bytes: &[u8]) -> Result<()> {
+fn verify_progress(out: &Path, frames: &[u8]) -> Result<()> {
+    let record: serde_json::Value = serde_json::from_slice(&fs::read(out.join("placement.json"))?)?;
+    let receipt = &record["receipt"];
+    let mut last = [0; 4];
+    for (i, r) in frames.chunks_exact(39).enumerate() {
+        let done = u8::from(i >= 4);
+        ensure!(
+            r[..6]
+                == [
+                    1,
+                    i as u8 + 1,
+                    4,
+                    u8::from((1..=3).contains(&i)),
+                    1 + done,
+                    done
+                ]
+                && r.iter().fold(0, |a, b| a ^ b) == 0,
+            "bad progress frame {i}"
+        );
+        let words: [u64; 4] = std::array::from_fn(|j| {
+            u64::from_le_bytes(r[6 + 8 * j..14 + 8 * j].try_into().unwrap())
+        });
+        ensure!(words[1] == 0 && words[3] == 0 && words[0] >= last[0] && words[2] >= last[2]);
+        match i {
+            0 => ensure!(words == [0; 4]),
+            2 => ensure!(receipt["before"] == words[0]),
+            3 => ensure!(receipt["after"] == words[0] && words[0] > last[0] && words[0] >= 4096),
+            4 | 5 => ensure!(receipt["stopped"] == json!(words)),
+            _ => {}
+        }
+        last = words;
+    }
+    Ok(())
+}
+
+fn verify_wire(out: &Path, bytes: &[u8], paired: bool) -> Result<()> {
     ensure!(bytes.len() == 14 * 39);
     let log = fs::read_to_string(out.join("node.jsonl"))?;
-    let mut replies = bytes.chunks_exact(39);
+    let tail = if paired {
+        verify_progress(out, &bytes[..6 * 39])?;
+        &bytes[6 * 39..]
+    } else {
+        bytes
+    };
+    let mut replies = tail.chunks_exact(39);
     for line in log.lines() {
         let entry: serde_json::Value = serde_json::from_str(line)?;
         if entry["local_refusal"] == true {
@@ -76,7 +117,7 @@ fn verify_wire(out: &Path, bytes: &[u8]) -> Result<()> {
 fn trial(out: &Path, bad: bool) -> Result<usize> {
     fs::create_dir(out)?;
     let tmp = tempfile::tempdir_in("/var/tmp")?;
-    boot(out, tmp.path(), bad, None)
+    boot(out, tmp.path(), bad, None, None)
 }
 
 fn pin(name: &str) -> &'static str {
@@ -88,7 +129,13 @@ fn pin(name: &str) -> &'static str {
         .0
 }
 
-fn boot(out: &Path, dir: &Path, bad: bool, installed: Option<&File>) -> Result<usize> {
+fn boot(
+    out: &Path,
+    dir: &Path,
+    bad: bool,
+    installed: Option<&File>,
+    scenario: Option<installed_pc::Scenario>,
+) -> Result<usize> {
     prepare_manager_inputs(dir)?;
     let repo = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
     let images = PathBuf::from(env::var("PRIMARY_OUT")?);
@@ -179,7 +226,21 @@ fn boot(out: &Path, dir: &Path, bad: bool, installed: Option<&File>) -> Result<u
         );
     } else {
         ensure!(console.windows(19).any(|s| s == b"AOS payload matched"));
-        lifecycle(&client, out, None, false)?;
+        let placed = if let Some(mode) = scenario {
+            Some(installed_pc::run_pc(
+                repo,
+                out,
+                dir,
+                &client,
+                &mut target,
+                mode,
+                None,
+                None,
+            )?)
+        } else {
+            None
+        };
+        lifecycle(&client, out, placed, false)?;
         ensure!(read()? == console, "binary traffic in console");
         client.command("rm /root/.ssh/authorized_keys")?;
         client.deny(&client.key, "Permission denied")?;
@@ -204,12 +265,17 @@ fn boot(out: &Path, dir: &Path, bad: bool, installed: Option<&File>) -> Result<u
     fs::write(out.join("wire.tx"), &wire)?;
     ensure!(wire.starts_with(&console));
     if !bad {
-        verify_wire(out, &wire[console.len()..])?;
+        verify_wire(out, &wire[console.len()..], scenario.is_some())?;
         let mut altered = wire[console.len()..].to_vec();
         // Change a counter with valid XOR to test the independent SSH comparison.
-        altered[6] ^= 1;
-        altered[38] ^= 1;
-        ensure!(verify_wire(out, &altered).is_err());
+        for index in [0, 2, 3, 4, 5, 13] {
+            let base = index * 39;
+            altered[base + 6] ^= 1;
+            altered[base + 38] ^= 1;
+            ensure!(verify_wire(out, &altered, scenario.is_some()).is_err());
+            altered[base + 6] ^= 1;
+            altered[base + 38] ^= 1;
+        }
     }
     Ok(console.len())
 }
@@ -344,49 +410,220 @@ fn framing() -> Result<()> {
 #[test]
 #[ignore = "requires private setup disk and QEMU KVM"]
 fn keyboard() -> Result<()> {
-    report("MGMT_RESULT", |out| {
-        let tmp = tempfile::tempdir_in("/var/tmp")?;
-        let dir = tmp.path();
-        let installer = env::var("INSTALLER_SHA256")?;
-        let image = dir.join("installer.raw");
-        copy_input(
-            &PathBuf::from(env::var("INSTALLER_OUT")?).join("installer.raw"),
-            &image,
-            128 << 20,
+    report("MGMT_RESULT", |out| install(out, false))
+}
+
+#[test]
+#[ignore = "requires private primary installer and both runtime managers"]
+fn pair() -> Result<()> {
+    report("MGMT_RESULT", |out| install(out, true))
+}
+
+fn install(out: &Path, paired: bool) -> Result<()> {
+    let tmp = tempfile::tempdir_in("/var/tmp")?;
+    let dir = tmp.path();
+    let installer = env::var("INSTALLER_SHA256")?;
+    let image = dir.join("installer.raw");
+    copy_input(
+        &PathBuf::from(env::var("INSTALLER_OUT")?).join("installer.raw"),
+        &image,
+        128 << 20,
+    )?;
+    check(&image, &installer)?;
+    let arm = pin("qemu_virt_aarch64.raw");
+    let boards = [
+        (
+            "pc99",
+            installed_arm::PC_BYTES,
+            "1",
+            "/dev/sdb",
+            installed_pc::DISK,
+        ),
+        ("arm-virt", installed_arm::SIZE, "2", "/dev/sdc", arm),
+    ];
+    let screens = out.join("keyboard");
+    fs::create_dir(&screens)?;
+    let held = local::write_by_keyboard(&screens, dir, &installer, boards)?;
+    let disk = dir.join("disk.raw");
+    installed_arm::verify(&held[0], &dir.join("pc99"), installed_pc::DISK)?;
+    installed_arm::verify(&held[1], &dir.join("arm-virt"), arm)?;
+    fs::rename(dir.join("arm-virt"), &disk)?;
+    let runtime = out.join("runtime");
+    fs::create_dir(&runtime)?;
+    let pc = if paired {
+        let path = dir.join("installed.raw");
+        fs::rename(dir.join("pc99"), &path)?;
+        installed_arm::verify(&held[0], &path, installed_pc::DISK)?;
+        path
+    } else {
+        dir.join("pc99")
+    };
+    let bytes = boot(
+        &runtime,
+        dir,
+        false,
+        Some(&held[1]),
+        paired.then_some(installed_pc::Scenario::Both),
+    )?;
+    installed_arm::verify(&held[1], &disk, arm)?;
+    installed_arm::verify(&held[0], &pc, installed_pc::DISK)?;
+    let mut managers = std::collections::BTreeSet::new();
+    if paired {
+        let cold = tempfile::tempdir_in(dir)?;
+        let cold_out = out.join("second");
+        fs::create_dir(&cold_out)?;
+        for (i, (name, path, digest)) in [
+            ("installed.raw", &pc, installed_pc::DISK),
+            ("disk.raw", &disk, arm),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let dest = cold.path().join(name);
+            fs::rename(path, &dest)?;
+            installed_arm::verify(&held[i], &dest, digest)?;
+        }
+        boot(
+            &cold_out,
+            cold.path(),
+            false,
+            Some(&held[1]),
+            Some(installed_pc::Scenario::Discard),
         )?;
-        check(&image, &installer)?;
-        let arm = pin("qemu_virt_aarch64.raw");
-        let boards = [
-            (
-                "pc99",
-                installed_arm::PC_BYTES,
-                "1",
-                "/dev/sdb",
-                installed_pc::DISK,
-            ),
-            ("arm-virt", installed_arm::SIZE, "2", "/dev/sdc", arm),
-        ];
-        let screens = out.join("keyboard");
-        fs::create_dir(&screens)?;
-        let held = local::write_by_keyboard(&screens, dir, &installer, boards)?;
-        let disk = dir.join("disk.raw");
-        installed_arm::verify(&held[0], &dir.join("pc99"), installed_pc::DISK)?;
-        installed_arm::verify(&held[1], &dir.join("arm-virt"), arm)?;
-        fs::rename(dir.join("arm-virt"), &disk)?;
-        let runtime = out.join("runtime");
-        fs::create_dir(&runtime)?;
-        let bytes = boot(&runtime, dir, false, Some(&held[1]))?;
-        installed_arm::verify(&held[1], &disk, arm)?;
-        installed_arm::verify(&held[0], &dir.join("pc99"), installed_pc::DISK)?;
-        check(&image, &installer)?;
-        drop(held);
-        tmp.close()?;
-        fs::write(
-            out.join("result.json"),
-            serde_json::to_vec_pretty(
-                &json!({"passed":true,"installer":installer,"arm":arm,"pc":installed_pc::DISK,"same_disks":true,"arm_replies":14,"console_bytes":bytes,"physical":false,"pc_boot":false}),
-            )?,
+        for run in [&runtime, &cold_out] {
+            for file in ["reconciled.json", "arm-reconciled.json"] {
+                let result: serde_json::Value = serde_json::from_slice(&fs::read(run.join(file))?)?;
+                ensure!(
+                    managers.insert(result["manager"].as_str().unwrap().to_owned()),
+                    "reused manager"
+                );
+            }
+        }
+        installed_arm::verify(
+            &held[0],
+            &cold.path().join("installed.raw"),
+            installed_pc::DISK,
         )?;
-        Ok(())
-    })
+        installed_arm::verify(&held[1], &cold.path().join("disk.raw"), arm)?;
+        cold.close()?;
+    }
+    check(&image, &installer)?;
+    drop(held);
+    tmp.close()?;
+    fs::write(
+        out.join("result.json"),
+        serde_json::to_vec_pretty(
+            &json!({"passed":true,"installer":installer,"arm":arm,"pc":installed_pc::DISK,"same_disks":true,"arm_replies":14,"console_bytes":bytes,"physical":false,"pc_boot":paired,"withheld_reconciled":paired,"managers":managers}),
+        )?,
+    )?;
+    Ok(())
+}
+
+// Cross-check the archived controller results against the two target streams.
+// This checks consistency only. It cannot authenticate a historical capture.
+#[test]
+fn placement_replay() -> Result<()> {
+    let root =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/jan01/primary-placement");
+    let mut boots = std::collections::BTreeSet::new();
+    let mut requests = std::collections::BTreeSet::new();
+    for (stage, lost) in [("runtime", false), ("second", true)] {
+        let run = root.join(stage);
+        let read = |name: &str| -> Result<serde_json::Value> {
+            Ok(serde_json::from_slice(&fs::read(run.join(name))?)?)
+        };
+        let pc = read("pc.json")?;
+        let arm = read("placement.json")?;
+        let p = &pc["placement"];
+        let unpack = |name: &str| -> Result<Vec<u8>> {
+            use std::io::Read;
+            let mut data = Vec::new();
+            flate2::read::GzDecoder::new(File::open(run.join(name))?)
+                .take(65537)
+                .read_to_end(&mut data)?;
+            ensure!(data.len() <= 65536);
+            Ok(data)
+        };
+        if lost {
+            let targets: serde_json::Value = serde_json::from_slice(&unpack("targets.json.gz")?)?;
+            let interval: serde_json::Value =
+                serde_json::from_slice(&unpack("arm-interval.json.gz")?)?;
+            for submission in [&targets, &interval] {
+                ensure!(
+                    submission["status"] == 0
+                        && submission["stdout_bytes"] == 0
+                        && submission["arm_pid"] == pc["arm_pid"]
+                );
+            }
+            ensure!(
+                targets["pc_pid"] == pc["pc_pid"]
+                    && interval["boot"] == arm["manager"]
+                    && interval["request"] == arm["receipt"]["request"]
+            );
+        }
+        ensure!(
+            pc["arm_manager"] == arm["manager"]
+                && pc["reply_discarded"] == lost
+                && pc["duplicate_refused"] == true
+                && pc["revoked"] == true
+        );
+        for (job, kind, file) in [
+            (p, "pc99", "reconciled.json"),
+            (&arm, "arm", "arm-reconciled.json"),
+        ] {
+            let manager = job["manager"]
+                .as_str()
+                .ok_or_else(|| anyhow::anyhow!("manager"))?;
+            let id = job["receipt"]["request"]
+                .as_str()
+                .ok_or_else(|| anyhow::anyhow!("request"))?;
+            ensure!(
+                manager.len() == 36
+                    && boots.insert(manager.to_string())
+                    && id.len() == 32
+                    && requests.insert(id.to_string())
+            );
+            let mut expected = read(file)?;
+            ensure!(expected["members"] == 2 && expected["job"] == format!("{kind}-reconcile"));
+            if !lost {
+                expected["job"] = json!(if kind == "pc99" {
+                    "pc99-survivor"
+                } else {
+                    "arm-progress"
+                });
+            }
+            ensure!(*job == expected);
+        }
+        let pc_tx = unpack("pc.serial.gz")?;
+        let text = String::from_utf8_lossy(&pc_tx).replace('\r', "");
+        let tick = p["receipt"]["challenge"]
+            .as_u64()
+            .ok_or_else(|| anyhow::anyhow!("challenge"))?;
+        let prompt = format!("[rt] PC99 admission challenge=0x{tick:016x}\n");
+        let (_, tail) = text
+            .split_once(&prompt)
+            .ok_or_else(|| anyhow::anyhow!("wrong challenge"))?;
+        ensure!(
+            tail.starts_with("[rt] PC99 admission granted\n")
+                && tail
+                    .matches("PC99 survivor calls=32 page intact suspended slots removed unmapped")
+                    .count()
+                    == 1
+                && p["receipt"]["calls"] == 32
+                && p["receipt"]["retired"] == true
+        );
+        let tx = fs::read(run.join("wire.tx"))?;
+        let console = unpack("console.gz")?;
+        ensure!(console.ends_with(READY) && tx.starts_with(&console));
+        let bytes = &tx[console.len()..];
+        verify_wire(&run, bytes, true)?;
+        ensure!(verify_wire(&run, &bytes[1..], true).is_err());
+        for i in [0, 2, 3, 4, 5, 13] {
+            let mut corrupt = bytes.to_vec();
+            corrupt[39 * i + 6] ^= 1;
+            corrupt[39 * i + 38] ^= 1;
+            ensure!(verify_wire(&run, &corrupt, true).is_err());
+        }
+    }
+    Ok(())
 }

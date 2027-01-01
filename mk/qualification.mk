@@ -6011,3 +6011,9 @@ test-primary-install: check-installer-admission-local
 	@test -n "$$PRIMARY_OUT" && test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
 	/usr/bin/timeout -k 5 480 cargo test --locked --offline -p xtask --test management -- --ignored --exact primary::keyboard --nocapture
 	@jq -e '.passed and .same_disks and .arm_replies == 14 and .physical == false' "$$MGMT_RESULT/result.json"
+
+.PHONY: test-primary-placement
+test-primary-placement: check-installer-admission-local
+	@test -n "$$PRIMARY_OUT" && test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
+	/usr/bin/timeout -k 5 600 cargo test --locked --offline -p xtask --test management -- --ignored --exact primary::pair --nocapture
+	@jq -e '.passed and .same_disks and .arm_replies == 14 and .pc_boot and .withheld_reconciled and (.managers|length)==4 and .physical == false' "$$MGMT_RESULT/result.json"
