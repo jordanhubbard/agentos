@@ -1,0 +1,360 @@
+// SPDX-License-Identifier: BSD-2-Clause
+//! Only SIGKILL private children still owned by this exercise.
+use super::*;
+use serde_json::Value;
+use std::os::unix::fs::DirBuilderExt;
+
+const INTERRUPTED: &str = "cccccccccccccccccccccccccccccccc";
+
+pub(super) fn validate_cut(wire: &[u8], console: &[u8]) -> Result<()> {
+    ensure!(
+        console.ends_with(READY)
+            && wire.starts_with(console)
+            && wire.len() == console.len() + 3 * 39,
+        "missed active admission window"
+    );
+    let mut last = [0; 4];
+    for (i, r) in wire[console.len()..].chunks_exact(39).enumerate() {
+        ensure!(
+            r[..6] == [1, i as u8 + 1, 4, u8::from(i > 0), 1, 0]
+                && r.iter().fold(0, |a, b| a ^ b) == 0,
+            "unexpected admission frame"
+        );
+        let words: [u64; 4] = std::array::from_fn(|j| {
+            u64::from_le_bytes(r[6 + 8 * j..14 + 8 * j].try_into().unwrap())
+        });
+        ensure!(
+            (i != 0 || words == [0; 4])
+                && words[1] == 0
+                && words[3] == 0
+                && words[0] >= last[0]
+                && words[2] >= last[2]
+        );
+        last = words;
+    }
+    Ok(())
+}
+
+fn pending(root: &Path, boot: &str) -> Result<Value> {
+    let rows: Vec<Value> =
+        serde_json::from_str(&ok(restart::place(root, &Value::Null, "journal-list")
+            .env_remove("MGMT_POOL")
+            .output()?)?)?;
+    let intent = json!({"intent":{"version":1,"job":"arm-progress","manager":boot,"request":INTERRUPTED},"unconfirmed":true});
+    ensure!(rows == [intent.clone()], "expected only interrupted intent");
+    Ok(intent)
+}
+
+pub(super) fn cut(
+    root: &Path,
+    out: &Path,
+    dir: &Path,
+    client: &Client,
+    admin: &mut Vm,
+    target: &mut Vm,
+    bridge: Vm,
+    console: &[u8],
+) -> Result<()> {
+    let boot = management_boot(client)?;
+    let pool = json!([addressed::member(None, client, &boot)]);
+    let mut cmd = restart::place(root, &pool, "arm-progress");
+    cmd.env("MGMT_REQUEST", INTERRUPTED);
+    let wire = dir.join("wire.tx");
+    let start = Instant::now();
+    let (reply, cut_us) = std::thread::scope(|scope| -> Result<_> {
+        let job = scope.spawn(move || cmd.output());
+        while fs::metadata(&wire)?.len() < (console.len() + 3 * 39) as u64 {
+            ensure!(
+                !job.is_finished() && start.elapsed().as_secs() < 15,
+                "no third Arm frame"
+            );
+            sleep(Duration::from_millis(2));
+        }
+        let bytes = fs::read(&wire)?;
+        validate_cut(&bytes, console)?;
+        fs::write(out.join("observed.tx"), &bytes)?;
+        let cut_us = start.elapsed().as_micros();
+        history::kill_manager(admin, out, "arm-runtime")?;
+        let reply = job
+            .join()
+            .map_err(|_| anyhow::anyhow!("submission panicked"))??;
+        Ok((reply, cut_us))
+    })?;
+    fs::write(out.join("submission.stderr"), &reply.stderr)?;
+    ensure!(
+        reply.status.code() == Some(1)
+            && reply.stdout.is_empty()
+            && String::from_utf8_lossy(&reply.stderr)
+                .contains("placement unconfirmed, fence and reconcile before reuse"),
+        "unexpected submission: {reply:?}"
+    );
+    refused(bridge, &out.join("bridge.log"), "input disconnected")?;
+    ensure!(target.0.try_wait()?.is_none());
+    let state = qmp_reader(dir, true)?(Some(json!({"execute":"query-status"})))?;
+    ensure!(state["running"] == true && state["status"] == "running");
+    let intent = pending(root, &boot)?;
+    fs::write(
+        out.join("cut.json"),
+        serde_json::to_vec_pretty(
+            &json!({"manager":boot,"intent":intent,"status":reply.status.code(),"stdout":reply.stdout.len(),"before_kill_us":cut_us,"target_pid":target.0.id(),"target":state}),
+        )?,
+    )?;
+    Ok(())
+}
+
+fn seed(journal: &Path, current: &str, count: usize) -> Result<()> {
+    use sha2::{Digest, Sha256};
+    use std::os::unix::fs::OpenOptionsExt;
+    for i in 0..count {
+        let id = format!("{i:032x}");
+        let record = json!({"version":1,"job":"arm-progress","manager":current,"request":id});
+        let hash = format!("{:x}", Sha256::digest(serde_json::to_vec(&record)?));
+        fs::OpenOptions::new()
+            .write(true)
+            .mode(0o600)
+            .create_new(true)
+            .open(journal.join(format!("{id}.intent")))?
+            .write_all(&serde_json::to_vec(
+                &json!({"record":record,"sha256":hash}),
+            )?)?;
+    }
+    Ok(())
+}
+
+// Fill a separate private inventory with valid test intents. A real eligible
+// manager must still accept the subsequent job at sequence one.
+fn full_inventory(out: &Path, client: &Client, current: &str) -> Result<()> {
+    let scratch = tempfile::tempdir_in("/var/tmp")?;
+    let journal = scratch.path().join("journal");
+    fs::DirBuilder::new().mode(0o700).create(&journal)?;
+    seed(&journal, current, 4096)?;
+    let pool = json!([addressed::member(None, client, current)]);
+    let reply = restart::place(scratch.path(), &pool, "arm-progress")
+        .env("MGMT_REQUEST", INTERRUPTED)
+        .output()?;
+    fs::write(out.join("full.stderr"), &reply.stderr)?;
+    ensure!(
+        reply.status.code() == Some(1)
+            && reply.stdout.is_empty()
+            && String::from_utf8_lossy(&reply.stderr).contains("journal at 4096 requests")
+    );
+    let inventory = ok(restart::place(scratch.path(), &Value::Null, "journal-list")
+        .env_remove("MGMT_POOL")
+        .output()?)?;
+    let rows: Vec<Value> = serde_json::from_str(&inventory)?;
+    ensure!(rows.len() == 4096 && rows.iter().all(|r| r["unconfirmed"] == true));
+    println!(
+        "full journal rejected dispatch and retained {} intents",
+        rows.len()
+    );
+    Ok(())
+}
+
+pub(super) fn challenge(out: &Path, keys: &Path, client: &Client) -> Result<()> {
+    let trace: Value = serde_json::from_slice(&fs::read(out.join("cut/cut.json"))?)?;
+    let old = trace["manager"].as_str().unwrap();
+    let current = management_boot(client)?;
+    ensure!(old != current);
+    client.deny(&keys.join("arm-runtime.key"), "Permission denied")?;
+    full_inventory(out, client, &current)?;
+    for (boot, reason) in [
+        (old, "stale manager boot"),
+        (&current, "request reservation unavailable"),
+    ] {
+        let pool = json!([addressed::member(None, client, boot)]);
+        let reply = restart::place(out, &pool, "arm-progress")
+            .env("MGMT_REQUEST", INTERRUPTED)
+            .output()?;
+        ensure!(
+            reply.status.code() == Some(1)
+                && reply.stdout.is_empty()
+                && String::from_utf8_lossy(&reply.stderr).contains(reason),
+            "expected {reason}: {reply:?}"
+        );
+        println!("prior Arm request refused: {reason}");
+    }
+    ensure!(pending(out, old)? == trace["intent"]);
+    Ok(())
+}
+
+pub(super) fn run(out: &Path, dir: &Path, held: &[File]) -> Result<usize> {
+    fs::DirBuilder::new()
+        .mode(0o700)
+        .create(out.join("journal"))?;
+    let old = tempfile::tempdir_in(dir)?;
+    let cutout = out.join("cut");
+    fs::create_dir(&cutout)?;
+    let disk = dir.join("disk.raw");
+    let first = old.path().join("disk.raw");
+    fs::rename(&disk, &first)?;
+    boot(
+        &cutout,
+        old.path(),
+        false,
+        Some(&held[1]),
+        None,
+        Loss::Cut(out),
+    )?;
+    installed_arm::verify(&held[1], &first, pin("qemu_virt_aarch64.raw"))?;
+    fs::rename(&first, &disk)?;
+    installed_arm::verify(&held[0], &dir.join("installed.raw"), installed_pc::DISK)?;
+    let bytes = boot(
+        out,
+        dir,
+        false,
+        Some(&held[1]),
+        Some(installed_pc::Scenario::Journal),
+        Loss::Replace(old.path()),
+    )?;
+    let trace: Value = serde_json::from_slice(&fs::read(cutout.join("cut.json"))?)?;
+    history::offline_interrupted(out, &trace["intent"])?;
+    Ok(bytes)
+}
+
+// Validate a saved run without using the original hosts or modifying the journal.
+#[test]
+fn replay_cut() -> Result<()> {
+    use std::io::Read;
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../docs/qualification/jan01/primary-loss/runtime");
+    let read =
+        |name: &str| -> Result<Value> { Ok(serde_json::from_slice(&fs::read(root.join(name))?)?) };
+    let unpack = |name: &str| -> Result<Vec<u8>> {
+        let mut bytes = Vec::new();
+        flate2::read::GzDecoder::new(File::open(root.join(name))?)
+            .take(16385)
+            .read_to_end(&mut bytes)?;
+        ensure!(bytes.len() <= 16384);
+        Ok(bytes)
+    };
+    let observed = fs::read(root.join("cut/observed.tx"))?;
+    let wire = fs::read(root.join("cut/wire.tx"))?;
+    let console = unpack("cut/console.gz")?;
+    ensure!(observed == wire);
+    validate_cut(&wire, &console)?;
+    ensure!(validate_cut(&wire[..wire.len() - 39], &console).is_err());
+    let mut changed = wire.clone();
+    changed.extend_from_slice(&wire[wire.len() - 39..]);
+    ensure!(validate_cut(&changed, &console).is_err());
+    let mut changed = wire.clone();
+    // A correctly checksummed but inactive final status does not prove the cut.
+    let n = changed.len();
+    changed[n - 36] ^= 1;
+    changed[n - 1] ^= 1;
+    ensure!(validate_cut(&changed, &console).is_err());
+    let cut = read("cut/cut.json")?;
+    let exit = read("cut/arm-runtime.exit")?;
+    let fence = read("cut/fence.json")?;
+    ensure!(
+        exit["signal"] == libc::SIGKILL
+            && cut["target"]["running"] == true
+            && cut["target"]["status"] == "running"
+            && cut["status"] == 1
+            && cut["stdout"] == 0
+            && cut["target_pid"] == fence["pid"]
+            && exit["pid"] != fence["pid"]
+            && fence["exit"] == 0
+            && fence["qmp_quit"] == true
+    );
+    let boot = cut["manager"].as_str().unwrap();
+    ensure!(
+        boot.len() == 36
+            && cut["intent"]
+                == json!({"unconfirmed":true,"intent":{"job":"arm-progress","manager":boot,"version":1,"request":INTERRUPTED}})
+    );
+    let arm = read("arm-reconciled.json")?;
+    let pc = read("reconciled.json")?;
+    ensure!(arm["manager"] != boot && pc["manager"] != boot && arm["manager"] != pc["manager"]);
+    let tx = fs::read(root.join("wire.tx"))?;
+    let prefix = unpack("console.gz")?;
+    ensure!(prefix.ends_with(READY) && tx.starts_with(&prefix));
+    verify_wire(&root, &tx[prefix.len()..], true)?;
+    ensure!(
+        read("placement.json")? == arm
+            && pc["receipt"]["calls"] == 32
+            && pc["receipt"]["retired"] == true
+    );
+    history::replay_checked(&root, true, Some(&cut["intent"]))
+}
+
+#[test]
+fn full_history_cli() -> Result<()> {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../docs/qualification/jan01/primary-loss/runtime");
+    let scratch = tempfile::tempdir()?;
+    let journal = scratch.path().join("journal");
+    fs::DirBuilder::new().mode(0o700).create(&journal)?;
+    history::copy_records(&root, &journal)?;
+    let actual: Vec<Value> = serde_json::from_slice(&fs::read(root.join("inventory.json"))?)?;
+    ensure!(actual.len() == 5);
+    seed(
+        &journal,
+        "12345678-1234-1234-1234-123456789abc",
+        4096 - actual.len(),
+    )?;
+    let output = ok(restart::place(scratch.path(), &Value::Null, "journal-list")
+        .env_remove("MGMT_POOL")
+        .output()?)?;
+    let rows: Vec<Value> = serde_json::from_str(&output)?;
+    ensure!(rows.len() == 4096 && actual.iter().all(|r| rows.contains(r)));
+    Ok(())
+}
+
+// The PC job completed before the replacement Arm worker missed its floor.
+// Preserve the PC receipt and leave both Arm attempts unresolved.
+#[test]
+fn short_run_is_not_a_completion() -> Result<()> {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../docs/qualification/jan01/primary-loss/short");
+    let scratch = tempfile::tempdir()?;
+    let journal = scratch.path().join("journal");
+    fs::DirBuilder::new().mode(0o700).create(&journal)?;
+    history::copy_records(&root, &journal)?;
+    let list = ok(restart::place(scratch.path(), &Value::Null, "journal-list")
+        .env_remove("MGMT_POOL")
+        .output()?)?;
+    let rows: Vec<Value> = serde_json::from_str(&list)?;
+    let saved: Vec<Value> = serde_json::from_slice(&fs::read(root.join("inventory.json"))?)?;
+    let failure: Value = serde_json::from_slice(&fs::read(root.join("result.json"))?)?;
+    let pc: Value = serde_json::from_slice(&fs::read(root.join("reconciled.json"))?)?;
+    ensure!(
+        failure["passed"] == false
+            && failure["error"]
+                .as_str()
+                .unwrap()
+                .contains("short before=80 after=2436")
+    );
+    ensure!(saved == rows && rows.len() == 4);
+    let mut arm_boots = std::collections::BTreeSet::new();
+    let mut completions = 0;
+    for row in rows {
+        let intent = &row["intent"];
+        if row["historical"] == true {
+            ensure!(
+                intent["job"] == "pc99-survivor"
+                    && intent["manager"] == pc["manager"]
+                    && row["receipt"] == pc["receipt"]
+            );
+            completions += 1;
+        } else {
+            ensure!(row["unconfirmed"] == true);
+            if intent["job"] == "arm-progress" {
+                let boot = intent["manager"].as_str().unwrap();
+                arm_boots.insert(boot.to_string());
+                let reply = restart::place(scratch.path(), &Value::Null, "arm-history")
+                    .env_remove("MGMT_POOL")
+                    .env("MGMT_MANAGER", boot)
+                    .env("MGMT_REQUEST", intent["request"].as_str().unwrap())
+                    .output()?;
+                ensure!(
+                    reply.status.code() == Some(1)
+                        && reply.stdout.is_empty()
+                        && String::from_utf8_lossy(&reply.stderr)
+                            .contains("completion unconfirmed")
+                );
+            }
+        }
+    }
+    ensure!(arm_boots.len() == 2 && completions == 1);
+    Ok(())
+}

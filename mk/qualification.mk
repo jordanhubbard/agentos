@@ -6017,3 +6017,10 @@ test-primary-placement: check-installer-admission-local
 	@test -n "$$PRIMARY_OUT" && test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
 	/usr/bin/timeout -k 5 600 cargo test --locked --offline -p xtask --test management -- --ignored --exact primary::pair --nocapture
 	@jq -e '.passed and .same_disks and .arm_replies == 14 and .pc_boot and .withheld_reconciled and (.managers|length)==4 and .physical == false' "$$MGMT_RESULT/result.json"
+
+.PHONY: test-primary-manager-loss
+test-primary-manager-loss: check-installer-admission-local
+	@test -n "$$PRIMARY_OUT" && test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
+	/usr/bin/timeout -k 5 600 cargo test --locked --offline -p xtask --test management -- --ignored --exact primary::manager_loss --nocapture
+	@jq -e '.passed and .same_disks and .manager_loss and (.managers|length)==3 and .pc_boot and .physical == false' "$$MGMT_RESULT/result.json"
+	@jq -e 'length == 5 and ([.[]|select(.unconfirmed)]|length)==3 and ([.[]|select(.historical)]|length)==2' "$$MGMT_RESULT/runtime/inventory.json"

@@ -1,0 +1,20 @@
+{
+  "before_kill_us": 456907,
+  "intent": {
+    "intent": {
+      "job": "arm-progress",
+      "manager": "0927f710-7d3b-415a-ae44-4af061155cb1",
+      "request": "cccccccccccccccccccccccccccccccc",
+      "version": 1
+    },
+    "unconfirmed": true
+  },
+  "manager": "0927f710-7d3b-415a-ae44-4af061155cb1",
+  "status": 1,
+  "stdout": 0,
+  "target": {
+    "running": true,
+    "status": "running"
+  },
+  "target_pid": 1541790
+}

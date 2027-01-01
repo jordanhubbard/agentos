@@ -278,6 +278,29 @@ fn freeze(file: &File) -> Result<()> {
 #[cfg(all(test, target_os = "linux"))]
 #[test]
 fn seal_excludes_shared_mappings_and_old_writers() -> Result<()> {
+    // Concurrent tests may fork while this shared writable mapping is live.
+    // A child could then retain the mapping past our munmap until exec.
+    // Keep the real seal checks in a process with no sibling tests.
+    const CHILD: &str = "AOS_ISOLATED_SEAL_CHECK";
+    if std::env::var_os(CHILD).is_none() {
+        let test = concat!(
+            module_path!(),
+            "::seal_excludes_shared_mappings_and_old_writers"
+        );
+        let (_, name) = test.split_once("::").context("test module name")?;
+        let child = std::process::Command::new("timeout")
+            .args(["-k", "2", "30"])
+            .arg(std::env::current_exe()?)
+            .args(["--exact", name, "--test-threads=1"])
+            .env(CHILD, "1")
+            .output()?;
+        ensure!(
+            child.status.success()
+                && String::from_utf8_lossy(&child.stdout).contains("test result: ok. 1 passed"),
+            "isolated seal test failed: {child:?}"
+        );
+        return Ok(());
+    }
     use std::os::fd::AsRawFd;
     let (reader, path) = anonymous()?;
     let writer = File::options().read(true).write(true).open(&path)?;

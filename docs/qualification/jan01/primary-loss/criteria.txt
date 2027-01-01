@@ -1,0 +1,11 @@
+#468 isolated QEMU and disposable disks only. Use the actual installed
+single-UART Arm disk. Terminate only the spawned manager after observing
+exactly three valid target replies (status, start, active status). Require
+no fourth reply, no success, loss of control bridge, target independently
+still running, then QMP quit and successful reap before reusing either
+disk. Hold and reverify disk identities. Fresh Arm boot must reject prior
+key, boot identity and reservation. Do not repeat the old job. Require
+fresh paired journaled placements, refusal of duplicates and offline
+history after killing both replacement managers. Distinguish two saved
+completions from three unconfirmed intents including the interrupted
+admission. No automatic physical fencing or live failover claim.

@@ -1,5 +1,13 @@
 // SPDX-License-Identifier: BSD-2-Clause
 use super::*;
+#[path = "primary/loss.rs"]
+mod loss;
+#[derive(Clone, Copy)]
+enum Loss<'a> {
+    None,
+    Cut(&'a Path),
+    Replace(&'a Path),
+}
 use std::os::unix::{fs::OpenOptionsExt, io::AsRawFd};
 const READY: &[u8] = b"\r\nAOS-PORT-1\r\n";
 
@@ -117,7 +125,7 @@ fn verify_wire(out: &Path, bytes: &[u8], paired: bool) -> Result<()> {
 fn trial(out: &Path, bad: bool) -> Result<usize> {
     fs::create_dir(out)?;
     let tmp = tempfile::tempdir_in("/var/tmp")?;
-    boot(out, tmp.path(), bad, None, None)
+    boot(out, tmp.path(), bad, None, None, Loss::None)
 }
 
 fn pin(name: &str) -> &'static str {
@@ -135,6 +143,7 @@ fn boot(
     bad: bool,
     installed: Option<&File>,
     scenario: Option<installed_pc::Scenario>,
+    loss: Loss<'_>,
 ) -> Result<usize> {
     prepare_manager_inputs(dir)?;
     let repo = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
@@ -157,7 +166,7 @@ fn boot(
         copy_input(&images.join(name), &staged, 96 * 1024 * 1024)?;
         check(&staged, pin)?;
     }
-    let (admin, client, _, _) = start_manager(repo, out, dir, "arm-runtime", "arm-installer")?;
+    let (mut admin, client, _, _) = start_manager(repo, out, dir, "arm-runtime", "arm-installer")?;
     let mut target=vm(Command::new("qemu-system-aarch64").current_dir(dir).args(
  "-machine virt,virtualization=on,secure=off,highmem=off -cpu cortex-a57 -accel tcg -m 2G -smp 1 -nodefaults -display none -monitor none -S -qmp unix:late.qmp,server=on,wait=off -chardev pty,id=primary,logfile=wire.tx -serial chardev:primary -bios boot.bin -drive if=none,id=media,format=raw,readonly=on,file=disk.raw -device virtio-blk-pci,drive=media".split_whitespace()),&out.join("target.log"))?;
     let start = Instant::now();
@@ -224,7 +233,22 @@ fn boot(
             !fs::read_to_string(&log)?.contains("primary handoff")
                 && !console.windows(READY.len()).any(|s| s == READY)
         );
+    } else if let Loss::Cut(root) = loss {
+        ensure!(console.windows(19).any(|s| s == b"AOS payload matched"));
+        loss::cut(
+            root,
+            out,
+            dir,
+            &client,
+            &mut admin,
+            &mut target,
+            bridge.take().unwrap(),
+            &console,
+        )?;
     } else {
+        if let Loss::Replace(keys) = loss {
+            loss::challenge(out, keys, &client)?;
+        }
         ensure!(console.windows(19).any(|s| s == b"AOS payload matched"));
         let placed = if let Some(mode) = scenario {
             Some(installed_pc::run_pc(
@@ -258,13 +282,20 @@ fn boot(
         sleep(Duration::from_millis(25));
     }
     ensure!(target.0.wait()?.success());
-    if !bad {
+    if !bad && !matches!(loss, Loss::Cut(_)) {
         refused(bridge.take().unwrap(), &log, "guard disconnected")?;
     }
     let wire = fs::read(dir.join("wire.tx"))?;
     fs::write(out.join("wire.tx"), &wire)?;
     ensure!(wire.starts_with(&console));
-    if !bad {
+    if matches!(loss, Loss::Cut(_)) {
+        loss::validate_cut(&wire, &console)?;
+        ensure!(fs::read(out.join("observed.tx"))? == wire);
+        fs::write(
+            out.join("fence.json"),
+            serde_json::to_vec(&json!({"pid":target.0.id(),"qmp_quit":true,"exit":0}))?,
+        )?;
+    } else if !bad {
         verify_wire(out, &wire[console.len()..], scenario.is_some())?;
         let mut altered = wire[console.len()..].to_vec();
         // Change a counter with valid XOR to test the independent SSH comparison.
@@ -276,6 +307,9 @@ fn boot(
             altered[base + 6] ^= 1;
             altered[base + 38] ^= 1;
         }
+    }
+    if matches!(loss, Loss::Replace(_)) {
+        history::kill_manager(&mut admin, out, "arm-runtime")?;
     }
     Ok(console.len())
 }
@@ -410,16 +444,22 @@ fn framing() -> Result<()> {
 #[test]
 #[ignore = "requires private setup disk and QEMU KVM"]
 fn keyboard() -> Result<()> {
-    report("MGMT_RESULT", |out| install(out, false))
+    report("MGMT_RESULT", |out| install(out, false, false))
 }
 
 #[test]
 #[ignore = "requires private primary installer and both runtime managers"]
 fn pair() -> Result<()> {
-    report("MGMT_RESULT", |out| install(out, true))
+    report("MGMT_RESULT", |out| install(out, true, false))
 }
 
-fn install(out: &Path, paired: bool) -> Result<()> {
+#[test]
+#[ignore = "requires private keyboard media and disposable manager VMs"]
+fn manager_loss() -> Result<()> {
+    report("MGMT_RESULT", |out| install(out, true, true))
+}
+
+fn install(out: &Path, paired: bool, crash: bool) -> Result<()> {
     let tmp = tempfile::tempdir_in("/var/tmp")?;
     let dir = tmp.path();
     let installer = env::var("INSTALLER_SHA256")?;
@@ -458,17 +498,30 @@ fn install(out: &Path, paired: bool) -> Result<()> {
     } else {
         dir.join("pc99")
     };
-    let bytes = boot(
-        &runtime,
-        dir,
-        false,
-        Some(&held[1]),
-        paired.then_some(installed_pc::Scenario::Both),
-    )?;
+    let bytes = if crash {
+        loss::run(&runtime, dir, &held)?
+    } else {
+        boot(
+            &runtime,
+            dir,
+            false,
+            Some(&held[1]),
+            paired.then_some(installed_pc::Scenario::Both),
+            Loss::None,
+        )?
+    };
     installed_arm::verify(&held[1], &disk, arm)?;
     installed_arm::verify(&held[0], &pc, installed_pc::DISK)?;
     let mut managers = std::collections::BTreeSet::new();
-    if paired {
+    if crash {
+        for file in ["cut/cut.json", "arm-reconciled.json", "reconciled.json"] {
+            let row: serde_json::Value = serde_json::from_slice(&fs::read(runtime.join(file))?)?;
+            ensure!(
+                managers.insert(row["manager"].as_str().unwrap().to_owned()),
+                "reused manager"
+            );
+        }
+    } else if paired {
         let cold = tempfile::tempdir_in(dir)?;
         let cold_out = out.join("second");
         fs::create_dir(&cold_out)?;
@@ -489,6 +542,7 @@ fn install(out: &Path, paired: bool) -> Result<()> {
             false,
             Some(&held[1]),
             Some(installed_pc::Scenario::Discard),
+            Loss::None,
         )?;
         for run in [&runtime, &cold_out] {
             for file in ["reconciled.json", "arm-reconciled.json"] {
@@ -513,7 +567,7 @@ fn install(out: &Path, paired: bool) -> Result<()> {
     fs::write(
         out.join("result.json"),
         serde_json::to_vec_pretty(
-            &json!({"passed":true,"installer":installer,"arm":arm,"pc":installed_pc::DISK,"same_disks":true,"arm_replies":14,"console_bytes":bytes,"physical":false,"pc_boot":paired,"withheld_reconciled":paired,"managers":managers}),
+            &json!({"passed":true,"installer":installer,"arm":arm,"pc":installed_pc::DISK,"same_disks":true,"arm_replies":14,"console_bytes":bytes,"physical":false,"pc_boot":paired,"withheld_reconciled":paired && !crash,"manager_loss":crash,"managers":managers}),
         )?,
     )?;
     Ok(())

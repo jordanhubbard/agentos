@@ -78,6 +78,12 @@ pub(super) fn submit(
 }
 
 pub(super) fn offline(out: &Path) -> Result<()> {
+    offline_check(out, None)
+}
+pub(super) fn offline_interrupted(out: &Path, interrupted: &serde_json::Value) -> Result<()> {
+    offline_check(out, Some(interrupted))
+}
+fn offline_check(out: &Path, interrupted: Option<&serde_json::Value>) -> Result<()> {
     let output = Command::new(env!("CARGO_BIN_EXE_agentos-place"))
         .arg("journal-list")
         .env_remove("MGMT_POOL")
@@ -86,7 +92,30 @@ pub(super) fn offline(out: &Path) -> Result<()> {
         .env("MGMT_JOURNAL", out.join("journal"))
         .output()?;
     let rows: Vec<serde_json::Value> = serde_json::from_str(&ok(output)?)?;
-    ensure!(rows.len() == 4);
+    ensure!(rows.len() == 4 + usize::from(interrupted.is_some()));
+    if let Some(intent) = interrupted {
+        ensure!(intent["unconfirmed"] == true && rows.contains(intent));
+        let query = Command::new(env!("CARGO_BIN_EXE_agentos-place"))
+            .arg("arm-history")
+            .env_remove("MGMT_POOL")
+            .env("MGMT_JOURNAL", out.join("journal"))
+            .env(
+                "MGMT_MANAGER",
+                intent["intent"]["manager"].as_str().context("lost boot")?,
+            )
+            .env(
+                "MGMT_REQUEST",
+                intent["intent"]["request"]
+                    .as_str()
+                    .context("lost request")?,
+            )
+            .output()?;
+        ensure!(
+            query.status.code() == Some(1)
+                && query.stdout.is_empty()
+                && String::from_utf8_lossy(&query.stderr).contains("completion unconfirmed")
+        );
+    }
     fs::write(
         out.join("inventory.json"),
         serde_json::to_vec_pretty(&rows)?,
@@ -157,6 +186,13 @@ pub(super) fn offline(out: &Path) -> Result<()> {
 
 // Recreate private permissions without ever changing committed evidence.
 pub(super) fn replay(dir: &Path, inventory: bool) -> Result<()> {
+    replay_checked(dir, inventory, None)
+}
+pub(super) fn replay_checked(
+    dir: &Path,
+    inventory: bool,
+    interrupted: Option<&serde_json::Value>,
+) -> Result<()> {
     use std::os::unix::fs::DirBuilderExt;
     let temp = tempfile::tempdir()?;
     let out = temp.path();
@@ -178,7 +214,7 @@ pub(super) fn replay(dir: &Path, inventory: bool) -> Result<()> {
         ensure!(pid > 0 && pids.insert(pid));
     }
     copy_records(dir, &journal)?;
-    offline(out)?;
+    offline_check(out, interrupted)?;
     if inventory {
         ensure!(fs::read(out.join("inventory.json"))? == fs::read(dir.join("inventory.json"))?);
     }
