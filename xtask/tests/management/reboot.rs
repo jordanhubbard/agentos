@@ -6,6 +6,9 @@ use std::os::fd::OwnedFd;
 use std::os::unix::net::UnixStream;
 use std::os::unix::process::ExitStatusExt;
 
+#[path = "reboot/uart.rs"]
+mod uart;
+
 // One direct OpenSSH child, one remote shell, no reconnection. Never
 // interpolate target output into the privileged command stream.
 struct Shell {
@@ -123,6 +126,11 @@ pub(super) fn exercise(
         json!({"prior_pid":prior,"reaped_us":reaped,"absent_shell_us":absent,"ssh_pid":shell.process.0.id(),"remote_shell_pid":shell.remote_pid,"boot_id":boot,"prefix":initial.len()})
     )?;
     let launched = t.elapsed().as_micros();
+    if arm && env::var_os("AOS_LATE_UART").is_some() {
+        for event in ["pl011_fifo_rx_put", "pl011_read_fifo", "pl011_write"] {
+            cmd.args(["-trace", event]);
+        }
+    }
     *target = vm(cmd, &out.join("target.qemu"))?;
     let marker = if arm {
         "AOS node management UART ready"
@@ -366,6 +374,14 @@ fn interrupted_status(
 }
 
 fn check_late(out: &Path, raw: &[u8]) -> Result<()> {
+    ensure!(
+        raw == expected_late(out)?,
+        "late response differs from STATUS 13"
+    );
+    Ok(())
+}
+
+fn expected_late(out: &Path) -> Result<Vec<u8>> {
     let rows = fs::read_to_string(out.join("node.jsonl"))?;
     let last: serde_json::Value = serde_json::from_str(rows.lines().last().unwrap_or(""))?;
     let reply = &last["reply"];
@@ -383,8 +399,7 @@ fn check_late(out: &Path, raw: &[u8]) -> Result<()> {
         expected.extend(n.to_le_bytes());
     }
     expected.push(expected.iter().fold(0, |a, b| a ^ b));
-    ensure!(raw == expected, "late response differs from STATUS 13");
-    Ok(())
+    Ok(expected)
 }
 
 pub(super) fn replay_late(out: &Path) -> Result<()> {

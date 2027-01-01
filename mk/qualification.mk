@@ -5111,6 +5111,15 @@ test-installer-console test-installer-multiple-nics:
 	test -s menu.png && test -s selection.png; sha256sum -c SHA256SUMS; \
 	printf '%s\n' '{"passed":true,"screen_review_required":true}' >result.json
 
+.PHONY: test-usb-placement-uart test-usb-placement-uart-replay
+test-usb-placement-uart: export AOS_LATE_UART := 1
+test-usb-placement-uart: test-usb-placement
+	$(MAKE) GUEST_OS=none test-usb-placement-uart-replay
+
+test-usb-placement-uart-replay:
+	@test -s "$$MGMT_RESULT/arm-runtime-restart/target.qemu"
+	/usr/bin/timeout -k 5 120 cargo test --locked --offline -p xtask --test management -- --ignored --exact reboot::uart::replay --nocapture
+
 .PHONY: test-usb-placement test-usb-placement-discard test-usb-placement-journal
 test-usb-placement test-usb-placement-discard test-usb-placement-journal:
 	@test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
