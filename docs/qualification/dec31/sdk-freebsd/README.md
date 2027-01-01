@@ -63,3 +63,26 @@ wrapper gave QEMU a pipe without working interactive input. GNU timeout
 in a separate process group stopped before serial output. Running it
 in the foreground allowed interactive testing. No single firmware or CPU
 cause was isolated.
+
+## Linux x86-64 sanitizer cross-check, January 1
+
+The upstream HEAD still matched 18113c341a622a1105dcb52f69864b170390fdf1.
+Fetched individual files by revision and checked every [blob](blobs.tsv)
+before compilation. Both suites and the sample returned zero under
+AddressSanitizer and UndefinedBehaviorSanitizer. The interactive sample
+received q and restored terminal settings. [Results and versions](sanitized.txt)
+cover these executions only. The previously observed forced-exit failure
+still needs an external supervisor.
+
+To repeat in a fresh directory, set src to that source root and probe
+to the absolute [PTY probe](../install-menu/terminal.c) path. Use Bash.
+
+    set -e
+    flags=(-O1 -g -std=c++17 -pthread -I"$src" -fsanitize=address,undefined -fno-sanitize-recover=all)
+    timeout 120 clang++ "${flags[@]}" -c "$src"/system/visual/{base,canvas,gfx,gfx_cells,gfx_fb,gfx_raster,gfx_replay,gfx_text,io,motion,scene}.cpp
+    for f in system/visual/davisual_test system/visual/gfx_test sdk/visual/examples/sample_host; do
+        clang++ "${flags[@]}" *.o "$src/$f.cpp" -o "${f##*/}"
+        /usr/bin/timeout 20 "./${f##*/}" </dev/null
+    done
+    cc -Wall -Werror "$probe" -lutil -o probe
+    /usr/bin/timeout 10 ./probe
