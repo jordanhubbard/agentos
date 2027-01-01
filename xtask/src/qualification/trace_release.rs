@@ -2756,6 +2756,7 @@ fn check_pilot_schedule(serial: &str, profile: &str) -> Result<()> {
             | "five"
             | "trio"
             | "half"
+            | "rqhalf"
             | "fifo16"
             | "unblock"
             | "ratio"
@@ -2848,6 +2849,10 @@ fn normalize_pilot(serial: &str, profile: &str) -> Result<String> {
         ),
         "trio" | "fifo16" => (
             TRACE_BOUND.replace("2000/50000", "200/5000 200/5000 200/5000"),
+            TRACE_REFILLS.to_owned(),
+        ),
+        "rqhalf" => (
+            TRACE_BOUND.replace("2000/50000", "100/2500 200/5000 2000/50000"),
             TRACE_REFILLS.to_owned(),
         ),
         "half" => (

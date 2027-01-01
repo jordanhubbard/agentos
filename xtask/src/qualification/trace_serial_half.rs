@@ -3,13 +3,13 @@
 use super::*;
 use crate::cmd_test::qualification::trace_series::{HALF_IMAGE, HALF_RX};
 
-const ORDERED: [&str; 8] = [
+pub(super) const ORDERED: [&str; 8] = [
     "half-1", "five-1", "five-2", "half-2", "half-3", "five-3", "rx", "restored",
 ];
 
 // The same generation contributes all three intervals. The plain direct
 // intervenes on odd generations, the plain batch on even generations.
-fn peaks(key: &TimingKey, drains: &[u32]) -> Result<Value> {
+pub(super) fn peaks(key: &TimingKey, drains: &[u32]) -> Result<Value> {
     ensure!(drains.len() == 100 && key.iter().all(|(a, b)| a.len() == 100 && b.len() == 100));
     let mut peak = [0; 2];
     let mut rows = [Value::Null, Value::Null];

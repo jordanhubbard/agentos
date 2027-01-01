@@ -135,3 +135,5 @@ fn same_schedule_does_not_make_serial_images_interchangeable() -> Result<()> {
 
 #[path = "trace_serial_half.rs"]
 mod half;
+#[path = "trace_requester_half.rs"]
+mod requester_half;

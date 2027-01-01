@@ -1487,6 +1487,7 @@ qualification-trace-frame-flip-replay \
 qualification-trace-frame-five-replay qualification-trace-frame-five-screen \
 qualification-trace-fifo16-replay qualification-trace-fifo16-screen \
 qualification-trace-serial-half-replay qualification-trace-serial-half-screen \
+qualification-trace-requester-half-replay qualification-trace-requester-half-screen \
 qualification-trace-trio-replay qualification-trace-trio-screen \
 qualification-trace-frame-period-replay qualification-trace-frame-period-screen \
 qualification-trace-frame-phases-replay \
@@ -5510,8 +5511,8 @@ qualification-trace-frame-phases-replay: export SCHED_WORK ?= $(CURDIR)/docs/qua
 qualification-trace-frame-phases-replay: BATCH_REPLAY := budget::residency::admission::release::frame_group::phases::rotation
 qualification-trace-frame-phases-replay: test-trace-frame-group
 
-.PHONY: qualification-trace-frame-period-live qualification-trace-frame-flip-live qualification-trace-frame-five-live qualification-trace-trio-live qualification-trace-fifo16-live qualification-trace-serial-seven-live qualification-trace-serial-half-live
-qualification-trace-serial-half-live qualification-trace-serial-seven-live qualification-trace-fifo16-live qualification-trace-trio-live qualification-trace-frame-five-live qualification-trace-frame-flip-live qualification-trace-frame-period-live: test-trace-frame-group
+.PHONY: qualification-trace-frame-period-live qualification-trace-frame-flip-live qualification-trace-frame-five-live qualification-trace-trio-live qualification-trace-fifo16-live qualification-trace-serial-seven-live qualification-trace-serial-half-live qualification-trace-requester-half-live
+qualification-trace-requester-half-live qualification-trace-serial-half-live qualification-trace-serial-seven-live qualification-trace-fifo16-live qualification-trace-trio-live qualification-trace-frame-five-live qualification-trace-frame-flip-live qualification-trace-frame-period-live: test-trace-frame-group
 	@set -eu; umask 077; test -n "$(TRACE_FRAME_LAB)" && test -n "$(SCHED_WORK)" || exit 2; \
 	src="$(CURDIR)/docs/qualification/dec31"; out=$$(realpath -m "$(SCHED_WORK)"); \
 	cd "$(TRACE_FRAME_LAB)"; exec 9<.; flock -n 9; \
@@ -5527,12 +5528,14 @@ qualification-trace-serial-half-live qualification-trace-serial-seven-live quali
 	if test "$@" = qualification-trace-trio-live; then runs="trio-1 five-1 five-2 trio-2 trio-3 five-3 rx restored"; fi; \
 	if test "$@" = qualification-trace-serial-seven-live; then runs="seven-1 five-1 five-2 seven-2 seven-3 five-3 rx restored"; fi; \
 	if test "$@" = qualification-trace-serial-half-live; then runs="half-1 five-1 five-2 half-2 half-3 five-3 rx restored"; fi; \
+	if test "$@" = qualification-trace-requester-half-live; then runs="rqhalf-1 five-1 five-2 rqhalf-2 rqhalf-3 five-3 rx restored"; fi; \
 	if test "$@" = qualification-trace-fifo16-live; then runs="fifo16-1 trio-1 trio-2 fifo16-2 fifo16-3 trio-3 rx restored"; fi; \
 	for n in $$runs; do \
 		test -z "$$(git status --porcelain)"; target=test-trace-paired; \
-		case "$$n" in half-*) v=half;; seven-*) v=seven;; fifo16-*) v=fifo16;; trio-*) v=trio;; five-*) v=five;; flip-*) v=flip;; normal-*) v=serial20;; framegroup-*) v=frame-group;; deepgroup-*) v=deep-group;; serial20-*) v=serial20;; rx) v=serial20; target=test-serial-rx-pressure;; restored) v=;; esac; \
+		case "$$n" in rqhalf-*) v=rqhalf;; half-*) v=half;; seven-*) v=seven;; fifo16-*) v=fifo16;; trio-*) v=trio;; five-*) v=five;; flip-*) v=flip;; normal-*) v=serial20;; framegroup-*) v=frame-group;; deepgroup-*) v=deep-group;; serial20-*) v=serial20;; rx) v=serial20; target=test-serial-rx-pressure;; restored) v=;; esac; \
 		if test "$@" = qualification-trace-frame-five-live && test "$$n" = rx; then v=five; fi; \
 		if test "$@" = qualification-trace-trio-live && test "$$n" = rx; then v=trio; fi; \
+		if test "$@" = qualification-trace-requester-half-live && test "$$n" = rx; then v=rqhalf; fi; \
 	if test "$@" = qualification-trace-serial-seven-live && test "$$n" = rx; then v=seven; fi; \
 	if test "$@" = qualification-trace-serial-half-live && test "$$n" = rx; then v=half; fi; \
 		if test "$@" = qualification-trace-fifo16-live && test "$$n" = rx; then v=fifo16; fi; \
@@ -5540,11 +5543,12 @@ qualification-trace-serial-half-live qualification-trace-serial-seven-live quali
 			archive="$$src/trace-$$v/trial.patch.gz"; if test "$$v" = flip; then archive="$$src/../jan01/trace-frame-flip/flip.patch.gz"; fi; \
 			if test "$$v" = five; then archive="$$src/../jan01/trace-frame-five/trial.patch.gz"; fi; \
 			if test "$$v" = trio; then archive="$$src/../jan01/trace-trio/trial.patch.gz"; fi; \
+			if test "$$v" = rqhalf; then archive="$$src/../jan01/trace-requester-half/trial.patch.gz"; fi; \
 		if test "$$v" = seven; then archive="$$src/../jan01/trace-serial-seven/trial.patch.gz"; fi; \
 		if test "$$v" = half; then archive="$$src/../jan01/trace-serial-half/trial.patch.gz"; fi; \
 			if test "$$v" = fifo16; then archive="$$src/../jan01/trace-fifo16/trial.patch.gz"; fi; \
 			gzip -dc "$$archive" >"$$out/$$v.patch"; \
-			if test "$$v" != frame-group && test "$$v" != flip && test "$$v" != five && test "$$v" != trio && test "$$v" != fifo16 && test "$$v" != seven && test "$$v" != half; then gzip -dc "$$src/trace-status-frame/trial.patch.gz" >>"$$out/$$v.patch"; fi; \
+			if test "$$v" != frame-group && test "$$v" != flip && test "$$v" != five && test "$$v" != trio && test "$$v" != fifo16 && test "$$v" != seven && test "$$v" != half && test "$$v" != rqhalf; then gzip -dc "$$src/trace-status-frame/trial.patch.gz" >>"$$out/$$v.patch"; fi; \
 			git apply "$$out/$$v.patch"; applied="$$out/$$v.patch"; \
 		fi; \
 		echo "$$n $$(date -u +%FT%TZ)" | tee -a "$$out/order"; f="$$out/paired/$$n"; rc=0; \
@@ -5717,3 +5721,19 @@ media-unpack:
 
 test-media-unpack:
 	cargo test --locked --offline -p xtask --test media_unpack
+
+.PHONY: test-trace-requester-period
+qualification-trace-requester-half-live: test-trace-requester-period
+test-trace-requester-period: test-trace-frame-group
+	@set -eu; dir=docs/qualification/jan01; work=$$(mktemp -d); trap 'rm -rf "$$work"' EXIT; \
+	gzip -dc "$$dir/trace-frame-five/trial.patch.gz" >"$$work/base"; \
+	sed -e 's|200/5000 200/5000 2000/50000|100/2500 200/5000 2000/50000|g' \
+	    -e '/^+ .*sc_budget/s/? 200u :/? 100u :/' -e '/^+ .*sc_period/s/? 5000u :/? 2500u :/' \
+	    "$$work/base" >"$$work/expected"; \
+	gzip -dc "$$dir/trace-requester-half/trial.patch.gz" >"$$work/trial"; \
+	cmp "$$work/expected" "$$work/trial"; echo "PASS: requester budget, period, checks and markers only"
+.PHONY: qualification-trace-requester-half-replay qualification-trace-requester-half-screen
+qualification-trace-requester-half-screen: export RQHALF_SCREEN := 1
+qualification-trace-requester-half-replay qualification-trace-requester-half-screen: export SCHED_WORK ?= $(CURDIR)/docs/qualification/jan01/trace-requester-half
+qualification-trace-requester-half-replay qualification-trace-requester-half-screen: BATCH_REPLAY := budget::residency::admission::release::frame_group::trio::fifo16::requester_half::stopped
+qualification-trace-requester-half-replay qualification-trace-requester-half-screen: test-trace-requester-period

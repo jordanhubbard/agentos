@@ -1,0 +1,12 @@
+Contrast the previous serial-only half-period experiment by changing
+only the requester from 200/5000 to 100/2500 us against five. Shorter
+requester waits after budget exhaustion could reduce the cost of
+resuming after publication. Smaller bursts may cause more depletions.
+Keep serial 200/5000, collector 2000/50000, 4% each, extra refills
+56/56/56, priorities, flags, registered STATUS, grouped collector,
+all three linked binaries, both arms, workload and authority checks.
+Order rqhalf1 five1 five2 rqhalf2 rqhalf3 five3 RX-rqhalf restored.
+100 generations, <1s direct through drain including intervening control.
+Stop on protocol failure. Strictly <5% median rate loss and <10% p99
+elapsed growth in direct, batch and combined. Require 3/3 candidate
+boots to consider the separate 30-boot gate. Keep failures. No promotion.
