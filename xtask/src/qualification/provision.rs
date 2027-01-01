@@ -1068,7 +1068,7 @@ fn verify_read(output: &str, pin: &PiPin) -> Result<()> {
 }
 
 // Never take paths, executables or firmware pins from the transported bundle.
-fn provision_record(receipt: &Value, board: &str) -> Result<(u64, String)> {
+pub(super) fn provision_record(receipt: &Value, board: &str) -> Result<(u64, String)> {
     ensure!(
         receipt["schema"] == 1
             && receipt["suite"] == "provision"

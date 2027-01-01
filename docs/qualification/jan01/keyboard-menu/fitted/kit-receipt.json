@@ -1,0 +1,18 @@
+{
+  "elapsed_ms": 519,
+  "error": null,
+  "evidence": {
+    "diagnostic_only": true,
+    "installer_arch": "x86_64",
+    "kit": "/var/tmp/release010.STNIHMGO/main/_build/evidence/installer-local-kit-S35GR8/local-kit",
+    "manifest_sha256": "bb21ac4c89aa82c5a253931b58fd4f69f5ba0f3d242324befc79e7252cac04c0",
+    "physical": false,
+    "transfer": {
+      "directory": "/var/tmp/release010.STNIHMGO/main/_build/evidence/installer-local-kit-S35GR8/transfer",
+      "manifest_sha256": "e5ef5d0d35b04c96793362a47680852566cd43aaadcf926400bd69d58cd8374e"
+    }
+  },
+  "passed": true,
+  "schema": 1,
+  "suite": "installer-local-kit"
+}

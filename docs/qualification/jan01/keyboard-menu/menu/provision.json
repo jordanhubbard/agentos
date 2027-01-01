@@ -1,0 +1,42 @@
+{
+  "cleanup": {
+    "children_remaining": 0,
+    "owner_lost": false,
+    "reaped": [],
+    "scratch_removed": true,
+    "worker_status": "exit status: 0"
+  },
+  "elapsed_ms": 20454,
+  "error": null,
+  "evidence": {
+    "bundle": "/var/tmp/release010.STNIHMGO/main/_build/evidence/provision-UsWsak/boot-disks",
+    "cluster_installer": false,
+    "pc99": {
+      "archive": "agentos-pc99.raw.zst",
+      "archive_bytes": 1458794,
+      "archive_sha256": "11c90ec1e19134204e1c4d6d77b04fa6a32205657264fe25e1339c6dccd783cb",
+      "bytes": 136315904,
+      "disk_id": "D0AF879E-DB7E-4E76-A2DC-EC48CDCA5032",
+      "fat_sha256": "f4c25dda445182522d56bb428b625b9ba01d49c35166ec8012bddaed0e20f0f9",
+      "file": "agentos-pc99.raw",
+      "sha256": "d234304171cc05b5dfe858048a39b3a4f84634742d06590d837021729d300332",
+      "source_sha256": "f243496e97fb36e0fbe2f80ceaa6874e8139ecb2cbe7e297a622530789dfb151"
+    },
+    "physical_boot_tested": false,
+    "physical_write": false,
+    "pi5b": {
+      "archive": "agentos-pi5b.raw.zst",
+      "archive_bytes": 1929033,
+      "archive_sha256": "59f05dd45464dfd8f5aa6a6179c932526b8a08e18e25e8548723a42dbb1aabe5",
+      "bytes": 251660288,
+      "disk_id": "0x414f5335",
+      "fat_sha256": "0e8273fa7220bd9df040dbd71be41eb56601ad424132cbf09d1ce69941e016a9",
+      "file": "agentos-pi5b.raw",
+      "sha256": "de28968ffd5ac0126750acdcb785d4404adb507ce32971b3c3d31665dde18c2f",
+      "source_sha256": "e7c5f29e0f5cdb007ba4787d0611a824ba2072563aa3b08b0968811989d0b58f"
+    }
+  },
+  "passed": true,
+  "schema": 1,
+  "suite": "provision"
+}

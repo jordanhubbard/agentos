@@ -1,0 +1,18 @@
+{
+  "elapsed_ms": 518,
+  "error": null,
+  "evidence": {
+    "diagnostic_only": true,
+    "installer_arch": "x86_64",
+    "kit": "/var/tmp/release010.STNIHMGO/main/_build/evidence/installer-local-kit-Csa0iq/local-kit",
+    "manifest_sha256": "0b3bde15a35d1bf1a4ab4a8974a03db1090d471181055b9f28449349c339293d",
+    "physical": false,
+    "transfer": {
+      "directory": "/var/tmp/release010.STNIHMGO/main/_build/evidence/installer-local-kit-Csa0iq/transfer",
+      "manifest_sha256": "fe92d37f6b18aac0751f281b90f7e6db2d472d8c09738a0fa678f6e906e65f20"
+    }
+  },
+  "passed": true,
+  "schema": 1,
+  "suite": "installer-local-kit"
+}

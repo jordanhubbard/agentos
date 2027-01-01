@@ -1,0 +1,23 @@
+{
+  "installer": "923c97b22ab30c97ab934d8ea21c83b7c079b73259c8790f6634cd1316a9a759",
+  "passed": true,
+  "physical": false,
+  "targets": [
+    {
+      "board": "pc99",
+      "bytes": 136315904,
+      "cancel_wr_bytes": 0,
+      "read": 408961024,
+      "sha256": "fe1553586dce80b8a26a79459bbad9d14685fd96f567dc1f7ac514542362bdf3",
+      "written": 8389632
+    },
+    {
+      "board": "pi5b",
+      "bytes": 251660288,
+      "cancel_wr_bytes": 0,
+      "read": 754994176,
+      "sha256": "de28968ffd5ac0126750acdcb785d4404adb507ce32971b3c3d31665dde18c2f",
+      "written": 7344128
+    }
+  ]
+}

@@ -1,0 +1,6 @@
+Option 2 builds private local keyboard media in one invocation. Exercise
+two nondefault decimal capacities, independent whole-disk checks after
+QEMU writes, cancellation with zero writes, no setup enrollment and
+verified transfer readback. Confirm both original selector paths, fail
+closed on stale receipts, missing prerequisites and subprocess failure.
+Retain evidence for every attempt. Do not access host block devices.
