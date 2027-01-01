@@ -268,9 +268,13 @@ fn arm_lifecycle(client: &Client, out: &Path, placed: Option<[u64; 4]>) -> Resul
 // The socket stays inside the private target directory. Never expose QMP
 // to the SSH guest or copy general-purpose registers into test evidence.
 fn installer_state(dir: &Path) -> Result<serde_json::Value> {
+    monitor_state(dir, false)
+}
+
+fn monitor_state(dir: &Path, port: bool) -> Result<serde_json::Value> {
     use std::io::{BufRead, BufReader, Read};
     use std::os::unix::net::UnixStream;
-    let socket = UnixStream::connect(dir.join("installer.qmp"))?;
+    let socket = UnixStream::connect(dir.join(if port { "late.qmp" } else { "installer.qmp" }))?;
     socket.set_write_timeout(Some(Duration::from_secs(1)))?;
     let mut reader = BufReader::new(socket);
     let deadline = Instant::now() + Duration::from_secs(2);
@@ -293,10 +297,7 @@ fn installer_state(dir: &Path) -> Result<serde_json::Value> {
                 ensure!(reply.get("QMP").is_some(), "missing QMP greeting");
                 return Ok(reply);
             }
-            ensure!(
-                reply.get("return").is_some(),
-                "installer observation failed"
-            );
+            ensure!(reply.get("return").is_some(), "QMP observation failed");
             return Ok(reply["return"].take());
         }
         anyhow::bail!("too many QMP events")
@@ -313,6 +314,9 @@ fn installer_state(dir: &Path) -> Result<serde_json::Value> {
             .ok_or_else(|| anyhow::anyhow!("missing monitor text"))?
             .to_owned())
     };
+    if port {
+        return reboot::flags::samples(&status, info);
+    }
     let registers = info("info registers")?;
     let field = |name: &str| -> Result<u64> {
         let hex = registers

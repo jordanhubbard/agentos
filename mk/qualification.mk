@@ -5196,3 +5196,10 @@ test-installer-enrolled-write:
 	@test -n "$$PC99_SHA256" && test -n "$$PI5B_SHA256"
 	/usr/bin/timeout -k 10 3000 cargo test --locked --offline -p xtask --test management -- --ignored --exact usb_boot::enrolled_write --nocapture
 	@test -s "$$MGMT_RESULT/link.json" && test -s "$$MGMT_RESULT/pi5b" && test -s "$$MGMT_RESULT/result.json"
+
+.PHONY: test-arm-uart-flags
+test-arm-uart-flags: export AOS_LATE_FLAGS := 1
+test-arm-uart-flags: export AOS_LATE_TX := 1
+test-arm-uart-flags: export AOS_QUEUE_AUDIT := 1
+test-arm-uart-flags: test-arm-port-audit
+	@test -s "$$MGMT_RESULT/arm-runtime-restart/flags.json"

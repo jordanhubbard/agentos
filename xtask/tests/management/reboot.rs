@@ -8,6 +8,8 @@ use std::os::unix::process::ExitStatusExt;
 
 #[path = "reboot/counters.rs"]
 mod counters;
+#[path = "reboot/flags.rs"]
+pub(super) mod flags;
 #[path = "reboot/queue.rs"]
 mod queue;
 #[path = "reboot/tx.rs"]
@@ -139,6 +141,16 @@ pub(super) fn exercise(
         json!({"prior_pid":prior,"reaped_us":reaped,"absent_shell_us":absent,"ssh_pid":shell.process.0.id(),"remote_shell_pid":shell.remote_pid,"boot_id":boot,"prefix":initial.len()})
     )?;
     let launched = t.elapsed().as_micros();
+    let observe = arm && env::var_os("AOS_LATE_FLAGS").is_some();
+    if observe {
+        ensure!(
+            late == LateStatus::Resume
+                && ["AOS_LATE_TX", "AOS_PORT_AUDIT", "AOS_QUEUE_AUDIT"]
+                    .iter()
+                    .all(|key| env::var_os(key).is_some())
+        );
+        cmd.args(["-qmp", "unix:late.qmp,server=on,wait=off"]);
+    }
     if arm && env::var_os("AOS_LATE_UART").is_some() {
         for event in ["pl011_fifo_rx_put", "pl011_read_fifo", "pl011_write"] {
             cmd.args(["-trace", event]);
@@ -249,7 +261,17 @@ pub(super) fn exercise(
         } else {
             None
         };
-        interrupted_status(client, target, out, &mut shell, tx, late)?;
+        let result = interrupted_status(client, target, out, &mut shell, tx, late);
+        if observe && out.join("control.tx").is_file() {
+            let sample = flags::record(cmd, out);
+            if let Err(e) = &sample {
+                eprintln!("post-verdict observation: {e}");
+            }
+            result?;
+            sample?;
+        } else {
+            result?;
+        }
     }
     writeln!(
         events,

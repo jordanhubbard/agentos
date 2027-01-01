@@ -1,0 +1,11 @@
+faa47806-d9a5-4f2a-9b8c-e7a0d86875a5
+319 0
+name: control
+guest_connected: 0
+host_connected: 1
+outvq_full: 0
+bytes_sent: 232
+bytes_received: 1131
+bytes_discarded: 0
+is_console: no
+console_vtermno: 0
