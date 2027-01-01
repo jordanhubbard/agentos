@@ -49,12 +49,27 @@ fn install(c: &Client, serial: &str, board: &str, target: &str, confirm: &str) -
 }
 
 fn qualify(out: &Path, gateway: bool, scenario: Option<installed_pc::Scenario>) -> Result<()> {
-    qualify_inner(out, gateway, scenario, false, reboot::LateStatus::Resume)
+    qualify_inner(
+        out,
+        if gateway {
+            UsbMode::Gateway
+        } else {
+            UsbMode::Build
+        },
+        scenario,
+        false,
+        reboot::LateStatus::Resume,
+    )
 }
 
+enum UsbMode {
+    Build,
+    Gateway,
+    Enrolled,
+}
 fn qualify_inner(
     out: &Path,
-    gateway: bool,
+    mode: UsbMode,
     scenario: Option<installed_pc::Scenario>,
     cold: bool,
     late: reboot::LateStatus,
@@ -72,6 +87,8 @@ fn qualify_inner(
     let repo = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
     let dir = tempfile::tempdir()?;
     let root = dir.path();
+    let gateway = matches!(mode, UsbMode::Gateway);
+    let direct = matches!(mode, UsbMode::Enrolled);
     let pair = scenario.is_some();
     let history = scenario == Some(installed_pc::Scenario::Journal);
     if history {
@@ -107,35 +124,55 @@ fn qualify_inner(
         });
     }
     for name in ["operator", "wrong"] {
+        if direct && name == "operator" {
+            continue;
+        }
         ok(Command::new("ssh-keygen")
             .current_dir(root)
             .args(["-q", "-t", "ed25519", "-N", "", "-f", name])
             .output()?)?;
     }
     let image = root.join("image");
-    let build = Command::new("make")
-        .current_dir(repo)
-        .args([
-            "GUEST_OS=none",
-            if pair {
-                "installer-usb-admission"
-            } else {
-                "installer-usb"
-            },
-        ])
-        .env("MGMT_PUB", root.join("operator.pub"))
-        .env("INSTALLER_OUT", &image)
-        .env("USB_ADMISSION_INPUT", &inputs)
-        .output()?;
-    fs::write(out.join("build.stdout"), &build.stdout)?;
-    fs::write(out.join("build.stderr"), &build.stderr)?;
-    ok(build)?;
-    if !pair {
-        let receipt: serde_json::Value =
-            serde_json::from_slice(&fs::read(image.join("provision.json"))?)?;
-        evidence = receipt["evidence"].clone();
+    if direct {
+        ensure!(!pair && env::var_os("INSTALLER_PRIVATE_EXPORT").is_none());
+        let (raw, host) = stage_enrolled(root, &image)?;
+        fs::write(
+            image.join("SHA256SUMS"),
+            format!("{raw}  installer.raw\n{host}  host.pub\n"),
+        )?;
+        for (name, bytes, key) in [
+            ("pc99", 8_000_000_000u64, "PC99_SHA256"),
+            ("pi5b", 16_000_000_000u64, "PI5B_SHA256"),
+        ] {
+            let hash = env::var(key)?;
+            ensure!(hash.len() == 64 && hash.bytes().all(|x| x.is_ascii_hexdigit()));
+            evidence[name] = json!({"bytes":bytes,"sha256":hash});
+        }
+    } else {
+        let build = Command::new("make")
+            .current_dir(repo)
+            .args([
+                "GUEST_OS=none",
+                if pair {
+                    "installer-usb-admission"
+                } else {
+                    "installer-usb"
+                },
+            ])
+            .env("MGMT_PUB", root.join("operator.pub"))
+            .env("INSTALLER_OUT", &image)
+            .env("USB_ADMISSION_INPUT", &inputs)
+            .output()?;
+        fs::write(out.join("build.stdout"), &build.stdout)?;
+        fs::write(out.join("build.stderr"), &build.stderr)?;
+        ok(build)?;
+        if !pair {
+            let receipt: serde_json::Value =
+                serde_json::from_slice(&fs::read(image.join("provision.json"))?)?;
+            evidence = receipt["evidence"].clone();
+        }
     }
-    let (c, mut q) = manager_vm(root, &image, gateway)?;
+    let (c, mut q) = manager_vm(root, &image, gateway, direct)?;
     let mut held = Vec::new();
     let boards = if pair {
         [
@@ -211,6 +248,9 @@ fn qualify_inner(
             && menu.contains("Raspberry Pi") == !pair
     );
     let mut monitor = UnixStream::connect(image.join("monitor"))?;
+    if direct {
+        exercise_link(&c, out, &mut monitor)?;
+    }
     if gateway {
         debug_console(&c, &image, out, &mut monitor)?;
     }
@@ -396,7 +436,7 @@ fn qualify_inner(
     fs::write(
         out.join("result.json"),
         serde_json::to_vec_pretty(
-            &json!({"passed":true,"cold_restart":cold,"fenced_pending_status":fence,"ready_ms":ready,"elapsed_ms":start.elapsed().as_millis(),"disks":evidence,"placement":pair,"same_inodes_checked":pair,"offline_history":history,"discarded_replies":scenario==Some(installed_pc::Scenario::Discard),"physical":false,"pi_executed":false}),
+            &json!({"passed":true,"direct":direct,"cold_restart":cold,"fenced_pending_status":fence,"ready_ms":ready,"elapsed_ms":start.elapsed().as_millis(),"disks":evidence,"placement":pair,"same_inodes_checked":pair,"offline_history":history,"discarded_replies":scenario==Some(installed_pc::Scenario::Discard),"physical":false,"pi_executed":false}),
         )?,
     )?;
     Ok(())
@@ -911,23 +951,31 @@ fn wait_usb_end(c: &Client, end: usize) -> Result<serde_json::Value> {
     }
     Ok(expected)
 }
-fn manager_vm(root: &Path, image: &Path, gateway: bool) -> Result<(Client, Command)> {
-    let port = TcpListener::bind("127.0.0.1:0")?.local_addr()?.port();
+fn manager_vm(root: &Path, image: &Path, gateway: bool, direct: bool) -> Result<(Client, Command)> {
+    let (port, address, host, nic) = if direct {
+        direct_link()?
+    } else {
+        let port = TcpListener::bind("127.0.0.1:0")?.local_addr()?.port();
+        (
+            port,
+            "127.0.0.1",
+            format!("[127.0.0.1]:{port}"),
+            format!("user,restrict=on,hostfwd=tcp:127.0.0.1:{port}-:22,model=e1000"),
+        )
+    };
     let c = Client {
+        address,
         port,
         key: root.join("operator"),
         pin: root.join("pin"),
     };
     fs::write(
         &c.pin,
-        format!(
-            "[127.0.0.1]:{port} {}",
-            fs::read_to_string(image.join("host.pub"))?
-        ),
+        format!("{host} {}", fs::read_to_string(image.join("host.pub"))?),
     )?;
     let mut q = Command::new("qemu-system-x86_64");
     q.current_dir(image).args("-machine q35,accel=kvm -cpu host -m 1536 -bios /usr/share/ovmf/OVMF.fd -display none -no-reboot -device qemu-xhci -device usb-kbd -drive if=none,id=boot,file=installer.raw,format=raw,readonly=on -device usb-storage,drive=boot,bootindex=1,serial=AOS-SETUP,removable=on".split_whitespace())
-        .args(["-serial","file:serial","-monitor","unix:monitor,server=on,wait=off","-nic",&format!("user,restrict=on,hostfwd=tcp:127.0.0.1:{port}-:22,model=e1000")]);
+        .args(["-serial","file:serial","-monitor","unix:monitor,server=on,wait=off","-nic",&nic]);
     if gateway {
         q.args([
             "-chardev",
@@ -966,34 +1014,20 @@ fn poweroff(machine: &mut Vm, monitor: &mut UnixStream) -> Result<()> {
 #[ignore = "requires a private enrolled Linux USB export and two trusted digests"]
 fn exported_gateway() -> Result<()> {
     report("MGMT_RESULT", |out| {
-        use std::os::unix::fs::PermissionsExt;
-        let source = PathBuf::from(env::var("INSTALLER_OUT")?);
-        let raw = env::var("INSTALLER_SHA256")?;
-        let host = env::var("INSTALLER_HOST_SHA256")?;
-        ensure!(source.is_absolute() && raw.len() == 64 && host.len() == 64);
-        // Never expose the export directory to QEMU or trust checksums
-        // supplied alongside it. Stage regular files under a private parent.
         let dir = tempfile::tempdir()?;
         let root = dir.path();
-        fs::set_permissions(root, fs::Permissions::from_mode(0o700))?;
         let image = root.join("image");
-        fs::create_dir(&image)?;
-        for (file, limit, pin) in [
-            ("installer.raw", 128 << 20, &raw),
-            ("host.pub", 4096, &host),
-        ] {
-            copy_input(&source.join(file), &image.join(file), limit)?;
-            check(&image.join(file), pin)?;
-        }
-        let key = root.join("operator");
-        copy_input(&source.join("operator"), &key, 16384)?;
-        fs::set_permissions(&key, fs::Permissions::from_mode(0o600))?;
-        let (c, mut q) = manager_vm(root, &image, true)?;
+        let (raw, host) = stage_enrolled(root, &image)?;
+        let direct = env::var_os("AOS_EXPORT_TAP").is_some();
+        let (c, mut q) = manager_vm(root, &image, true, direct)?;
         let mut machine = vm(&mut q, &out.join("qemu.log"))?;
         let menu = wait_screen(&c, "Select a board")?;
         ensure!(menu.contains("Raspberry Pi 5B") && !menu.contains("QEMU ONLY"));
         fs::write(out.join("menu"), menu)?;
         let mut monitor = UnixStream::connect(image.join("monitor"))?;
+        if direct {
+            exercise_link(&c, out, &mut monitor)?;
+        }
         debug_console(&c, &image, out, &mut monitor)?;
         poweroff(&mut machine, &mut monitor)?;
         check(&image.join("installer.raw"), &raw)?;
@@ -1001,7 +1035,7 @@ fn exported_gateway() -> Result<()> {
         fs::write(
             out.join("result.json"),
             serde_json::to_vec(
-                &json!({"passed":true,"installer_sha256":raw,"host_pub_sha256":host,"scratch_removed":true,"physical":false,"writable_disks":0}),
+                &json!({"passed":true,"direct":direct,"installer_sha256":raw,"host_pub_sha256":host,"scratch_removed":true,"physical":false,"writable_disks":0}),
             )?,
         )?;
         Ok(())
@@ -1014,7 +1048,7 @@ fn restart() -> Result<()> {
     report("MGMT_RESULT", |out| {
         qualify_inner(
             out,
-            false,
+            UsbMode::Build,
             Some(installed_pc::Scenario::Journal),
             true,
             reboot::LateStatus::Resume,
@@ -1028,10 +1062,127 @@ fn fence() -> Result<()> {
     report("MGMT_RESULT", |out| {
         qualify_inner(
             out,
-            false,
+            UsbMode::Build,
             Some(installed_pc::Scenario::Journal),
             true,
             reboot::LateStatus::Fence,
+        )
+    })
+}
+
+// The only non-loopback interface must be an unattached TAP in a separate
+// network namespace. Never let the enrolled image join a host bridge.
+fn direct_link() -> Result<(u16, &'static str, String, String)> {
+    ensure!(
+        env::var("AOS_PARENT_NET")?.starts_with("net:[")
+            && fs::read_link("/proc/self/ns/net")? != Path::new(&env::var("AOS_PARENT_NET")?),
+        "private network namespace required"
+    );
+    let ips = ok(Command::new("/usr/sbin/ip")
+        .args(["-j", "-d", "addr", "show"])
+        .output()?)?;
+    let links: Vec<serde_json::Value> = serde_json::from_str(&ips)?;
+    ensure!(links.len() == 2 && links[0]["ifname"] == "lo");
+    let tap = &links[1];
+    ensure!(
+        tap["ifname"] == "aoslab"
+            && tap["master"].is_null()
+            && tap["linkinfo"]["info_kind"] == "tun"
+            && tap["linkinfo"]["info_data"]["type"] == "tap"
+            && tap["linkinfo"]["info_data"]["multi_queue"] == false
+            && tap["operstate"] == "DOWN"
+            && tap["addr_info"][0]["local"] == "10.0.2.1"
+            && tap["addr_info"][0]["prefixlen"] == 24,
+        "expected isolated aoslab TAP"
+    );
+    Ok((
+        22,
+        "10.0.2.15",
+        "10.0.2.15".into(),
+        "tap,id=wire,ifname=aoslab,script=no,downscript=no,model=e1000".into(),
+    ))
+}
+
+fn exercise_link(c: &Client, out: &Path, monitor: &mut UnixStream) -> Result<()> {
+    let probe = || -> Result<(String, u64, String)> {
+        let s=c.command("echo \"$SSH_CONNECTION\"; id -u; cat /proc/sys/kernel/random/boot_id /sys/class/net/eth0/carrier /sys/class/net/eth0/carrier_down_count")?;
+        let f: Vec<_> = s.split_whitespace().collect();
+        ensure!(
+            f.len() == 8
+                && f[0] == "10.0.2.1"
+                && f[1].parse::<u16>()? > 0
+                && f[2..5] == ["10.0.2.15", "22", "0"]
+                && f[5].len() == 36
+                && f[6] == "1",
+            "direct SSH witness {s:?}"
+        );
+        Ok((f[5].to_owned(), f[7].parse()?, s))
+    };
+    let (boot, losses, before) = probe()?;
+    fs::write(out.join("before"), &before)?;
+    monitor.write_all(b"set_link wire off\n")?;
+    sleep(Duration::from_millis(800));
+    let failed = c.ssh(&c.key, "id -u")?;
+    let reason = String::from_utf8(failed.stderr)?;
+    fs::write(out.join("offline"), &reason)?;
+    ensure!(
+        failed.status.code() == Some(255)
+            && failed.stdout.is_empty()
+            && (reason.contains("Connection timed out") || reason.contains("No route to host")),
+        "unexpected outage: {reason}"
+    );
+    monitor.write_all(b"set_link wire on\n")?;
+    wait_screen(c, "Select a board")?;
+    let (next, count, after) = probe()?;
+    ensure!(
+        boot == next && count == losses + 1,
+        "carrier or boot mismatch {before:?} / {after:?}"
+    );
+    fs::write(
+        out.join("link.json"),
+        serde_json::to_vec_pretty(
+            &json!({"before":before,"offline":reason,"after":after,"boot":boot,"carrier_losses":count-losses}),
+        )?,
+    )?;
+    Ok(())
+}
+
+fn stage_enrolled(root: &Path, image: &Path) -> Result<(String, String)> {
+    use std::os::unix::fs::PermissionsExt;
+    let source = PathBuf::from(env::var("INSTALLER_OUT")?);
+    let raw = env::var("INSTALLER_SHA256")?;
+    let host = env::var("INSTALLER_HOST_SHA256")?;
+    ensure!(source.is_absolute() && raw.len() == 64 && host.len() == 64);
+    // Never expose the export directory to QEMU or trust checksums
+    // supplied alongside it. Stage regular files under a private parent.
+
+    fs::set_permissions(root, fs::Permissions::from_mode(0o700))?;
+
+    fs::create_dir(image)?;
+    for (file, limit, pin) in [
+        ("installer.raw", 128 << 20, &raw),
+        ("host.pub", 4096, &host),
+    ] {
+        copy_input(&source.join(file), &image.join(file), limit)?;
+        check(&image.join(file), pin)?;
+    }
+    let key = root.join("operator");
+    copy_input(&source.join("operator"), &key, 16384)?;
+    fs::set_permissions(&key, fs::Permissions::from_mode(0o600))?;
+
+    Ok((raw, host))
+}
+
+#[test]
+#[ignore = "isolated TAP with a pinned USB and two disposable full-size targets"]
+fn enrolled_write() -> Result<()> {
+    report("MGMT_RESULT", |out| {
+        qualify_inner(
+            out,
+            UsbMode::Enrolled,
+            None,
+            false,
+            reboot::LateStatus::Resume,
         )
     })
 }

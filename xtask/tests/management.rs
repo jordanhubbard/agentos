@@ -70,6 +70,7 @@ fn vm(cmd: &mut Command, log: &Path) -> Result<Vm> {
         .spawn()?))
 }
 struct Client {
+    address: &'static str,
     key: PathBuf,
     pin: PathBuf,
     port: u16,
@@ -79,8 +80,8 @@ impl Client {
         if script.starts_with("test -t") {
             // util-linux gives the OpenSSH client a controlling terminal.
             let mut child=Command::new("timeout").args(["8","script","-qefc",
-                r#"exec ssh -tt -F /dev/null -o BatchMode=yes -o ConnectTimeout=3 -o IdentitiesOnly=yes -o IdentityAgent=none -o GlobalKnownHostsFile=/dev/null -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$PIN" -i "$KEY" -p "$PORT" root@127.0.0.1 "$PROBE""#,"/dev/null"])
-                .env("SHELL","/bin/sh").env("PIN",&self.pin).env("KEY",key).env("PORT",self.port.to_string()).env("PROBE",script)
+                r#"exec ssh -tt -F /dev/null -o BatchMode=yes -o ConnectTimeout=3 -o IdentitiesOnly=yes -o IdentityAgent=none -o GlobalKnownHostsFile=/dev/null -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$PIN" -i "$KEY" -p "$PORT" "root@$ADDRESS" "$PROBE""#,"/dev/null"])
+                .env("SHELL","/bin/sh").env("PIN",&self.pin).env("KEY",key).env("PORT",self.port.to_string()).env("ADDRESS",self.address).env("PROBE",script)
                 .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()?;
             let _input = child.stdin.take();
             return Ok(child.wait_with_output()?);
@@ -114,7 +115,7 @@ impl Client {
             .args(options)
             .arg("-p")
             .arg(self.port.to_string())
-            .arg("root@127.0.0.1");
+            .arg(format!("root@{}", self.address));
     }
     fn noninteractive(&self, key: &Path, script: &str, options: &[&str]) -> Result<Output> {
         let mut command = Command::new("timeout");
@@ -365,6 +366,7 @@ fn start_manager(
         .output()?)?;
     let port = TcpListener::bind("127.0.0.1:0")?.local_addr()?.port();
     let client = Client {
+        address: "127.0.0.1",
         key,
         port,
         pin: image.join("pin"),
@@ -1068,7 +1070,7 @@ fn console_snapshot(client: &Client, expected: &serde_json::Value) -> Result<Vec
 fn reader(client: &Client, previous: Option<&Path>, path: &Path) -> Command {
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_agentos-console"));
     cmd.env("MGMT_IDENTITY", &client.key)
-        .env_remove("MGMT_ADDRESS")
+        .env("MGMT_ADDRESS", client.address)
         .env("MGMT_KNOWN_HOSTS", &client.pin)
         .env("MGMT_PORT", client.port.to_string())
         .env("MGMT_ARCHIVE", path)
@@ -1582,6 +1584,7 @@ fn management_reenrollment() -> Result<()> {
             .env("MGMT_PUB", key.with_extension("key.pub"))
             .output()?)?;
         let client = Client {
+            address: "127.0.0.1",
             key,
             port,
             pin: image.join("pin"),
@@ -1625,6 +1628,7 @@ fn management_reenrollment() -> Result<()> {
                 }
                 if instance == "new" {
                     let revoked = Client {
+                        address: "127.0.0.1",
                         port,
                         key: dir.join("old.key"),
                         pin: dir.join("old/pin"),

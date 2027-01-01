@@ -177,6 +177,9 @@ fn replay() -> Result<()> {
         ensure!(boots.insert(verify(&base.join(name), false, true)?));
     }
     ensure!(boots.insert(missing(&base.join("log4"))?));
+    ensure!(boots.insert(missing(
+        &base.join("../usb-direct/recheck/arm-runtime-restart")
+    )?));
     for i in 1..=8 {
         use std::io::Read;
         let dir = base.join(format!("uart{i}"));

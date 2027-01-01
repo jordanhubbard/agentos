@@ -1,0 +1,15 @@
+#468. Stage an existing independently pinned private x86 UEFI USB
+installer. Use only an isolated TAP in a fresh Linux network namespace,
+no QEMU user networking or proxy. Prove direct SSH socket endpoints,
+root and guest boot continuity. Force emulated NIC link down, require
+guest carrier loss and a failed new connection. Restore carrier and
+authenticate again with the same pin before running the existing USB
+serial capture, pressure, removal and shutdown assertions. No writable
+storage. Fail closed outside the lab. Regress ordinary forwarded access.
+
+After direct recovery observed, extend to a second boot of the same
+independently pinned export. Attach only two newly created 8/16 GB
+regular files as writable targets. Require the complete keyboard and
+SSH cancellation, blank check, fresh confirmation, guest readback and
+post-poweroff host checks for PC99 and Pi 5B against independently
+retained disk pins. No physical write. Retain no-write debug separately.

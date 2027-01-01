@@ -140,6 +140,7 @@ pub(super) fn run_pc(
         .output()?)?;
     let port = TcpListener::bind("127.0.0.1:0")?.local_addr()?.port();
     let pc = Client {
+        address: "127.0.0.1",
         key: dir.join("runtime.key"),
         pin: image.join("pin"),
         port,
