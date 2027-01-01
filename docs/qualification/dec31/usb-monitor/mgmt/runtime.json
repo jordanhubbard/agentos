@@ -1,0 +1,18 @@
+{
+  "capture": {
+    "discarded_bytes": 0,
+    "rotations": 0,
+    "target_start": 0
+  },
+  "elapsed_ms": 19184,
+  "identity": "^@ok\r\nruntime\r\nuid=0(root) gid=0(root) groups=0(root)\r\nf08ded03-49d5-4a6f-b2ad-500de0487e76\r\nConnection to 127.0.0.1 closed.\r\r\n",
+  "marker": "[rt] parking on fault_ep",
+  "port": 41561,
+  "replay_denied": true,
+  "reverse_forward_denied": true,
+  "revoked": true,
+  "role": "runtime",
+  "snapshot_bytes": 10253,
+  "wrong_host_denied": true,
+  "wrong_key_denied": true
+}

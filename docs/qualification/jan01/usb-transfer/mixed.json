@@ -1,0 +1,8 @@
+{
+  "elapsed_ms": 491,
+  "error": "embedded pc99 transfer mismatch",
+  "evidence": null,
+  "passed": false,
+  "schema": 1,
+  "suite": "installer-local-kit"
+}

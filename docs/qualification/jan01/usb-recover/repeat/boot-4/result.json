@@ -1,0 +1,9 @@
+{
+  "generation": 4,
+  "passed": true,
+  "physical": false,
+  "pi_executed": false,
+  "records": 12,
+  "recovery_of": 3,
+  "same_inodes_checked": true
+}

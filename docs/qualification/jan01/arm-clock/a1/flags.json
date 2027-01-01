@@ -1,0 +1,98 @@
+[
+  {
+    "end_us": 349,
+    "flags": 144,
+    "pc": "0x8060011410",
+    "pstate": "0x49",
+    "rx_empty": true,
+    "start_us": 0
+  },
+  {
+    "end_us": 23869,
+    "flags": 144,
+    "pc": "0x8060011410",
+    "pstate": "0x49",
+    "rx_empty": true,
+    "start_us": 23425
+  },
+  {
+    "end_us": 47618,
+    "flags": 144,
+    "pc": "0x8060011410",
+    "pstate": "0x49",
+    "rx_empty": true,
+    "start_us": 46954
+  },
+  {
+    "end_us": 71112,
+    "flags": 144,
+    "pc": "0x8060011410",
+    "pstate": "0x49",
+    "rx_empty": true,
+    "start_us": 70713
+  },
+  {
+    "end_us": 94593,
+    "flags": 144,
+    "pc": "0x8060011410",
+    "pstate": "0x49",
+    "rx_empty": true,
+    "start_us": 94191
+  },
+  {
+    "end_us": 118046,
+    "flags": 144,
+    "pc": "0x8060011410",
+    "pstate": "0x49",
+    "rx_empty": true,
+    "start_us": 117668
+  },
+  {
+    "end_us": 141496,
+    "flags": 144,
+    "pc": "0x8060011410",
+    "pstate": "0x49",
+    "rx_empty": true,
+    "start_us": 141119
+  },
+  {
+    "end_us": 164898,
+    "flags": 144,
+    "pc": "0x8060011410",
+    "pstate": "0x49",
+    "rx_empty": true,
+    "start_us": 164569
+  },
+  {
+    "end_us": 188322,
+    "flags": 144,
+    "pc": "0x8060011410",
+    "pstate": "0x49",
+    "rx_empty": true,
+    "start_us": 187971
+  },
+  {
+    "end_us": 211745,
+    "flags": 144,
+    "pc": "0x8060011410",
+    "pstate": "0x49",
+    "rx_empty": true,
+    "start_us": 211399
+  },
+  {
+    "end_us": 235164,
+    "flags": 144,
+    "pc": "0x8060011410",
+    "pstate": "0x49",
+    "rx_empty": true,
+    "start_us": 234819
+  },
+  {
+    "end_us": 258609,
+    "flags": 144,
+    "pc": "0x8060011410",
+    "pstate": "0x49",
+    "rx_empty": true,
+    "start_us": 258247
+  }
+]

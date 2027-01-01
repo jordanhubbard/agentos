@@ -1,0 +1,8 @@
+{
+  "elapsed_ms": 66,
+  "error": "trailing characters at line 42 column 2",
+  "evidence": null,
+  "passed": false,
+  "schema": 1,
+  "suite": "installer-inputs"
+}

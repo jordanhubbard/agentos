@@ -68,48 +68,16 @@ fn qualify(out: &Path, install: bool) -> Result<()> {
         let (admin, client, _, _) = start_manager(repo, out, dir, stage, other)?;
         let boot = management_boot(&client)?;
         let mut target = launch(out, dir, stage, install)?;
-        let mut previous = None;
-        let mut last = None;
-        for n in 0..2 {
-            let frame = screen(dir, &mut target, stage, n, install)?;
-            let token: Value =
-                serde_json::from_str(&ok(Command::new(env!("CARGO_BIN_EXE_agentos-console"))
-                    .arg("--send-display")
-                    .env("MGMT_OUT", dir.join(stage))
-                    .env("MGMT_PPM", &frame)
-                    .output()?)?)?;
-            let digest = token["packet_sha256"].as_str().context("send")?;
-            let capture = out.join(format!("{stage}-{n}.frame"));
-            let payload = archive_read(&client, previous.as_deref(), &capture)?;
-            ensure!(
-                format!("{:x}", Sha256::digest(&payload)) == digest,
-                "packet did not arrive intact"
-            );
-            let path = dir.join(format!("{stage}-{n}.ppm"));
-            let extract = |id: &str, pin: &str| {
-                Command::new(env!("CARGO_BIN_EXE_agentos-console"))
-                    .arg("--extract-display")
-                    .env("MGMT_PPM", &path)
-                    .env("MGMT_ARCHIVE", &capture)
-                    .env("MGMT_MANAGER", id)
-                    .env("MGMT_DISPLAY_SHA256", pin)
-                    .output()
-            };
-            for o in [
-                extract("wrong", digest)?,
-                extract(&boot, last.as_deref().unwrap_or("wrong"))?,
-            ] {
-                ensure!(o.status.code() == Some(1) && o.stdout.is_empty() && !path.try_exists()?);
-            }
-            let decoded: Value = serde_json::from_str(&ok(extract(&boot, digest)?)?)?;
-            ensure!(decoded["boot_id"] == boot && decoded["ppm_sha256"] == token["ppm_sha256"]);
-            ensure!(!extract(&boot, digest)?.status.success());
-            ensure!(fs::read(&path)? == fs::read(&frame)? && target.0.try_wait()?.is_none());
-            println!("{stage} frame {n} retrieved {}", decoded["ppm_sha256"]);
-            last = Some(digest.to_owned());
-            previous = Some(capture);
-            results.push(json!({"stage":stage,"index":n,"sent":token,"received":decoded}));
-        }
+        results.extend(frames(
+            out,
+            dir,
+            &dir.join(stage),
+            stage,
+            install,
+            &mut target,
+            &client,
+            &boot,
+        )?);
         client.command("rm /root/.ssh/authorized_keys")?;
         client.deny(&client.key, "Permission denied")?;
         if stage == "installer" {
@@ -191,6 +159,15 @@ fn launch(out: &Path, dir: &Path, stage: &str, install: bool) -> Result<Vm> {
             },
             "-device",
             "usb-storage,bus=xhci.0,drive=t0,bootindex=2",
+        ]);
+    } else if stage == "usb-runtime" {
+        q.args([
+            "-device",
+            "qemu-xhci,id=xhci",
+            "-drive",
+            "if=none,id=installed,format=raw,readonly=on,file=pc.raw",
+            "-device",
+            "usb-storage,bus=xhci.0,drive=installed,bootindex=1,removable=on,serial=AOS-pc99",
         ]);
     } else {
         q.args(["-drive", "if=ide,format=raw,snapshot=on,file=pc.raw"]);
@@ -368,4 +345,243 @@ fn archived_display() -> Result<()> {
         }
     }
     Ok(())
+}
+
+fn frames(
+    out: &Path,
+    dir: &Path,
+    channel: &Path,
+    stage: &str,
+    install: bool,
+    target: &mut Vm,
+    client: &Client,
+    boot: &str,
+) -> Result<Vec<Value>> {
+    let mut results = Vec::new();
+    let mut previous = None;
+    let mut stream = if stage == "usb-runtime" {
+        let socket = UnixStream::connect(channel.join("channel"))?;
+        socket.set_write_timeout(Some(Duration::from_secs(5)))?;
+        Some(socket)
+    } else {
+        None
+    };
+    let mut end = 0;
+    let mut last = None;
+    for n in 0..2 {
+        let frame = screen(dir, target, stage, n, install)?;
+        let mut sender = Command::new(env!("CARGO_BIN_EXE_agentos-console"));
+        let packet = dir.join(format!("packet-{n}"));
+        if stream.is_some() {
+            sender.arg("--pack-display").env("MGMT_PACKET", &packet);
+        } else {
+            sender.arg("--send-display").env("MGMT_OUT", channel);
+        }
+        sender.env("MGMT_PPM", &frame);
+        let token: Value = serde_json::from_str(&ok(sender.output()?)?)?;
+        let digest = token["packet_sha256"].as_str().context("send")?;
+        end += token["bytes"].as_u64().context("bytes")? as usize;
+        if let Some(socket) = &mut stream {
+            let wire = fs::read(&packet)?;
+            ensure!(
+                token["bytes"] == wire.len() && format!("{:x}", Sha256::digest(&wire)) == digest
+            );
+            ensure!(!sender.output()?.status.success() && fs::read(&packet)? == wire);
+            socket.write_all(&wire)?;
+            usb_boot::wait_usb_end(client, end)?;
+        }
+        let capture = out.join(format!("{stage}-{n}.frame"));
+        let payload = archive_read(client, previous.as_deref(), &capture)?;
+        ensure!(
+            format!("{:x}", Sha256::digest(&payload)) == digest,
+            "packet did not arrive intact"
+        );
+        let path = dir.join(format!("{stage}-{n}.ppm"));
+        let extract = |id: &str, pin: &str| {
+            Command::new(env!("CARGO_BIN_EXE_agentos-console"))
+                .arg("--extract-display")
+                .env("MGMT_PPM", &path)
+                .env("MGMT_ARCHIVE", &capture)
+                .env("MGMT_MANAGER", id)
+                .env("MGMT_DISPLAY_SHA256", pin)
+                .output()
+        };
+        for o in [
+            extract("wrong", digest)?,
+            extract(boot, last.as_deref().unwrap_or("wrong"))?,
+        ] {
+            ensure!(o.status.code() == Some(1) && o.stdout.is_empty() && !path.try_exists()?);
+        }
+        let decoded: Value = serde_json::from_str(&ok(extract(boot, digest)?)?)?;
+        ensure!(decoded["boot_id"] == boot && decoded["ppm_sha256"] == token["ppm_sha256"]);
+        ensure!(!extract(boot, digest)?.status.success());
+        ensure!(fs::read(&path)? == fs::read(&frame)? && target.0.try_wait()?.is_none());
+        println!("{stage} frame {n} retrieved {}", decoded["ppm_sha256"]);
+        last = Some(digest.to_owned());
+        previous = Some(capture);
+        results.push(json!({"stage":stage,"index":n,"sent":token,"received":decoded}));
+    }
+
+    Ok(results)
+}
+
+// Only the test harness has QMP access. The manager either powered off
+// or released the installed disk before this read-only boot.
+pub(super) fn boot_usb(
+    out: &Path,
+    disk: &Path,
+    held: &File,
+    pin: &str,
+    observer: Option<(&Client, &str, &Path)>,
+) -> Result<()> {
+    let dir = tempfile::tempdir_in(disk.parent().unwrap())?;
+    prepare_firmware(dir.path())?;
+    let raw = dir.path().join("pc.raw");
+    fs::rename(disk, &raw)?;
+    installed_arm::verify(held, &raw, pin)?;
+    let start = Instant::now();
+    let mut target = launch(out, dir.path(), "usb-runtime", false)?;
+    let frame = screen(dir.path(), &mut target, "usb-runtime", 2, false)?;
+    let elapsed = start.elapsed().as_millis();
+    // Keep the first matching raster independent of transport samples 0 and 1.
+    let bytes = fs::read(frame)?;
+    fs::write(out.join("pc.ppm"), &bytes)?;
+    let initial = format!("{:x}", Sha256::digest(&bytes));
+    ensure!(target.0.try_wait()?.is_none());
+    if let Some((client, session, channel)) = observer {
+        let captures = frames(
+            out,
+            dir.path(),
+            channel,
+            "usb-runtime",
+            false,
+            &mut target,
+            client,
+            session,
+        )?;
+        same_raster(&initial, &captures)?;
+        fs::write(
+            out.join("frames.json"),
+            serde_json::to_vec_pretty(&captures)?,
+        )?;
+    }
+    drop(target);
+    installed_arm::verify(held, &raw, pin)?;
+    fs::rename(&raw, disk)?;
+    fs::write(
+        out.join("display.json"),
+        serde_json::to_vec_pretty(&json!({
+            "pc_sha256": pin, "frame_sha256": initial,
+            "elapsed_ms":elapsed, "physical":false, "bars":64, "serial":false, "network":false
+        }))?,
+    )?;
+    dir.close()?;
+    Ok(())
+}
+
+#[test]
+fn pack_display() -> Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    let scratch = tempfile::tempdir()?;
+    let root = scratch.path();
+    fs::set_permissions(root, fs::Permissions::from_mode(0o700))?;
+    let ppm = root.join("source.ppm");
+    let packet = root.join("packet");
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../docs/qualification/jan01/usb-no-com/second/pc.ppm.gz");
+    let source = Command::new("gzip").arg("-dc").arg(fixture).output()?;
+    ensure!(source.status.success());
+    fs::write(&ppm, &source.stdout)?;
+    let send = |src: &Path, dest: &Path| {
+        Command::new(env!("CARGO_BIN_EXE_agentos-console"))
+            .arg("--pack-display")
+            .env("MGMT_PACKET", dest)
+            .env("MGMT_PPM", src)
+            .env_remove("MGMT_OUT")
+            .output()
+    };
+    let deny = |src: &Path, dest: &Path| -> Result<()> {
+        let result = send(src, dest)?;
+        ensure!(result.status.code() == Some(1) && result.stdout.is_empty());
+        Ok(())
+    };
+    let link = root.join("link");
+    std::os::unix::fs::symlink(&ppm, &link)?;
+    deny(&link, &packet)?;
+    deny(&ppm, Path::new("relative"))?;
+    let public = root.join("public");
+    fs::create_dir(&public)?;
+    fs::set_permissions(&public, fs::Permissions::from_mode(0o755))?;
+    deny(&ppm, &public.join("packet"))?;
+    ensure!(!packet.try_exists()? && !public.join("packet").try_exists()?);
+    let first: Value = serde_json::from_str(&ok(send(&ppm, &packet)?)?)?;
+    let bytes = fs::read(&packet)?;
+    ensure!(
+        first["packet_sha256"] == format!("{:x}", Sha256::digest(&bytes))
+            && first["ppm_sha256"] == format!("{:x}", Sha256::digest(&source.stdout))
+            && first["bytes"] == bytes.len()
+            && bytes.len() <= 1 << 20
+            && fs::metadata(&packet)?.permissions().mode() & 0o777 == 0o600
+    );
+    deny(&ppm, &packet)?;
+    ensure!(fs::read(&packet)? == bytes);
+    let second: Value = serde_json::from_str(&ok(send(&ppm, &root.join("another"))?)?)?;
+    ensure!(
+        second["packet_sha256"] != first["packet_sha256"]
+            && second["ppm_sha256"] == first["ppm_sha256"]
+    );
+    Ok(())
+}
+
+// Only the static USB survivor has this invariant. Installer screens may change.
+pub(super) fn same_raster(initial: &str, captures: &[Value]) -> Result<()> {
+    ensure!(captures.len() == 2, "expected two display packets");
+    for (index, frame) in captures.iter().enumerate() {
+        ensure!(
+            frame["sent"]["ppm_sha256"] == initial && frame["received"]["ppm_sha256"] == initial,
+            "USB snapshot {index} differs from initial diagnostic raster"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn static_usb_requires_both_directions_and_samples() -> Result<()> {
+    let captures = vec![json!({"sent":{"ppm_sha256":"a"},"received":{"ppm_sha256":"a"}}); 2];
+    let frames = &captures;
+    same_raster("a", frames)?;
+    ensure!(same_raster("b", frames).is_err() && same_raster("a", &frames[..1]).is_err());
+    for i in 0..2 {
+        for role in ["sent", "received"] {
+            let mut wrong = frames.clone();
+            wrong[i][role]["ppm_sha256"] = json!("b");
+            ensure!(same_raster("a", &wrong).is_err());
+        }
+    }
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires rebuilt PC99 source disk and QEMU"]
+fn rebuilt_usb() -> Result<()> {
+    const DISK: &str = "f243496e97fb36e0fbe2f80ceaa6874e8139ecb2cbe7e297a622530789dfb151";
+    const FRAME: &str = "1037428d574d77f1c386527adfc8dd163a2c5edf090c6c166d4b3e49350262ea";
+    report("MGMT_RESULT", |out| {
+        let scratch = tempfile::tempdir()?;
+        let image = scratch.path().join("disk.raw");
+        copy_input(Path::new(&env::var("PC_REBUILT")?), &image, 66 << 20)?;
+        check(&image, DISK)?;
+        let held = File::open(&image)?;
+        boot_usb(out, &image, &held, DISK, None)?;
+        check(&out.join("pc.ppm"), FRAME)?;
+        drop(held);
+        scratch.close()?;
+        fs::write(
+            out.join("result.json"),
+            serde_json::to_vec_pretty(&json!({
+                "passed":true,"physical":false,"source_disk":DISK,"frame":FRAME
+            }))?,
+        )?;
+        Ok(())
+    })
 }

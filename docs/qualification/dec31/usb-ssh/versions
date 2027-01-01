@@ -1,0 +1,10 @@
+3762649d801183412ce694c88408758daded73fd
+rustc 1.98.0 (88d9e12ae 2026-08-18)
+cc (Ubuntu 15.2.0-16ubuntu1) 15.2.0
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+OpenSSH_10.2p1 Ubuntu-2ubuntu3.8, OpenSSL 3.5.5 27 Jan 2026
+e7d9a142b84e15aca303510355f852c5a60ba63f16d37048439e140ae11b7393  /lib/modules/7.0.0-48-generic/kernel/drivers/usb/storage/usb-storage.ko.zst
+f913bd9c704ac8a5fc7f06603d8edc5f93714e9ebadade2a846c4cb0beb410a3  /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/release09/current-efi/dep/boot/vmlinuz-7.0.0-48-generic
+1f9bcaf8281c0ad3ba627f7b3347d6f9eab0d73f4d6d033a0cb206f7f0328947  /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/release09/current-efi/dep/usr/sbin/dropbear
+9bd7009d0aa66278126cf2de4b3656804e7eb4356de0cc97ac1fb6f708168e3e  /home/jkh/.local/share/agentos/diagnostic-media-649082993c/pair/arm/virtboot.bin

@@ -1,0 +1,6 @@
+#468. KVM, private disposable virtual disks only. Before changing the
+writer, send target path and matching WRITE line together via SSH PTY.
+After the prompt send Enter. Require cancelled and untouched disk.
+Preserve baseline. After the fix repeat and verify a fresh confirmation
+still writes and verifies both disks. Require shutdown, independent
+host hashes, no scratch target or operator key publication. No physical IO.

@@ -1,0 +1,5 @@
+Add an explicit bounded two-manager SSH inspection interval after both
+jobs on saved media. Run independent operator clients, check host pin,
+boot ID and role before shell, prove UID 0 on both and read both claims.
+Withdraw the private connection manifest at expiry. Verify subsequent
+shell refusal. No credentials in archived evidence or target images.

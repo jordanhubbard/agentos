@@ -1,0 +1,61 @@
+{
+  "frames": [
+    {
+      "index": 0,
+      "received": {
+        "boot_id": "bc53b996-2996-4941-a882-0d6acd4b5f43",
+        "ppm_sha256": "e25cf2150d030457d5673dbe91f064915079d5b7fa94d9e1ee125bdfcf6f91ab"
+      },
+      "sent": {
+        "bytes": 32365,
+        "packet_sha256": "3362127f3e99193a04c15090621d092c15a1472674db82708084f8a1c9672dfb",
+        "ppm_sha256": "e25cf2150d030457d5673dbe91f064915079d5b7fa94d9e1ee125bdfcf6f91ab"
+      },
+      "stage": "installer"
+    },
+    {
+      "index": 1,
+      "received": {
+        "boot_id": "bc53b996-2996-4941-a882-0d6acd4b5f43",
+        "ppm_sha256": "e25cf2150d030457d5673dbe91f064915079d5b7fa94d9e1ee125bdfcf6f91ab"
+      },
+      "sent": {
+        "bytes": 32365,
+        "packet_sha256": "caf327a4b69aab6a960caf9792d457de7f16453179a0ffc22f5254b5024b41e0",
+        "ppm_sha256": "e25cf2150d030457d5673dbe91f064915079d5b7fa94d9e1ee125bdfcf6f91ab"
+      },
+      "stage": "installer"
+    },
+    {
+      "index": 0,
+      "received": {
+        "boot_id": "d5bfd8a8-9c66-46d2-8676-15005d268383",
+        "ppm_sha256": "1e8ee83b822e0614bfcb889c2c0f9d80fc866d74f123391d29d02739582a8bda"
+      },
+      "sent": {
+        "bytes": 53441,
+        "packet_sha256": "dde95f7ca77ba885eb24e1a50034a671c0c83d07142c62ea4217c322e0faadcb",
+        "ppm_sha256": "1e8ee83b822e0614bfcb889c2c0f9d80fc866d74f123391d29d02739582a8bda"
+      },
+      "stage": "runtime"
+    },
+    {
+      "index": 1,
+      "received": {
+        "boot_id": "d5bfd8a8-9c66-46d2-8676-15005d268383",
+        "ppm_sha256": "1e8ee83b822e0614bfcb889c2c0f9d80fc866d74f123391d29d02739582a8bda"
+      },
+      "sent": {
+        "bytes": 53441,
+        "packet_sha256": "abb30ece92efd2e96164db8f4c198e6860e576d127daac711b94a86524671e78",
+        "ppm_sha256": "1e8ee83b822e0614bfcb889c2c0f9d80fc866d74f123391d29d02739582a8bda"
+      },
+      "stage": "runtime"
+    }
+  ],
+  "installed": true,
+  "passed": true,
+  "pc99_sha256": "96cf2c8abd6a48794d6fd4d7f0b8e431dead5a8825a3f7b14339cfc52f1daa9a",
+  "same_inode": true,
+  "scratch_removed": true
+}

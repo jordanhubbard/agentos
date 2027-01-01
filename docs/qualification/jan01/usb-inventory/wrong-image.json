@@ -1,0 +1,8 @@
+{
+  "elapsed_ms": 95,
+  "error": "expected successful local keyboard result for this installer",
+  "evidence": null,
+  "passed": false,
+  "schema": 1,
+  "suite": "installer-local-kit"
+}

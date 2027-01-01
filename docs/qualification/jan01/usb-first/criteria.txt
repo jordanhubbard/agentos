@@ -1,0 +1,7 @@
+#468. In the COM-free fitted setup handoff, save the initial diagnostic
+screen before either transport capture. Require two new captures from
+distinct files, both matching that first full raster on the static PC
+survivor. Keep separate salted packet pins, offsets, boot and SSH checks.
+Reproduce an inconsistent display receipt on the prior checker. Require
+rejection after the change and verify the real handoff and older archive.
+No physical or progress claim.

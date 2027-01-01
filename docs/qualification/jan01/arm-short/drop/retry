@@ -1,0 +1,6 @@
+Arm submission MGMT_MANAGER=a50c4d38-9b3f-4cf7-a626-f9c6348bd035 MGMT_REQUEST=0123456789abcdef0123456789abcdee
+aos-node: previous exchange uncertain, fence target before recovery
+Error: placement unconfirmed, fence and reconcile before reuse
+
+Caused by:
+    management SSH failed

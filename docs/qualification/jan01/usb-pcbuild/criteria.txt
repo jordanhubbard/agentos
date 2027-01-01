@@ -1,0 +1,6 @@
+#468. Rebuild the standard PC99 Full HD survivor diagnostic outside the
+working checkout. Require the exact stripped root task, release seL4,
+GRUB configuration, EFI executable, ESP and 66 MiB GPT source disk.
+Match the shipped PC payload, keep the unstripped symbols for debugging,
+deny altered inputs, and exercise boot over QEMU USB without COM.
+No physical write or boot claim.

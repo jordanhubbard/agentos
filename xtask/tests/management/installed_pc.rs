@@ -3,7 +3,7 @@
 use super::*;
 use anyhow::Context;
 
-const DISK: &str = "37d7313c184fbb7ac673c4223cc3b1c00ab8ac74bf63f19f3e854b1144ba0a27";
+pub(super) const DISK: &str = "37d7313c184fbb7ac673c4223cc3b1c00ab8ac74bf63f19f3e854b1144ba0a27";
 
 #[test]
 #[ignore = "needs pinned PC admission disk, Arm installation tools and KVM"]
@@ -30,7 +30,7 @@ fn timeout() -> Result<()> {
 }
 
 #[derive(Clone, Copy, PartialEq)]
-enum Scenario {
+pub(super) enum Scenario {
     Single,
     Both,
     Discard,
@@ -93,7 +93,12 @@ fn qualify(out: &Path, scenario: Scenario) -> Result<()> {
         "arm-installer",
         Media::Standard,
         scenario.tcg(),
-        |client, target| Ok(Some(run_pc(repo, out, dir, client, target, scenario)?)),
+        reboot::LateStatus::Resume,
+        |client, target| {
+            Ok(Some(run_pc(
+                repo, out, dir, client, target, scenario, None, None,
+            )?))
+        },
     )?;
     installed_arm::verify(&held, &disk, DISK)?;
     installed_arm::verify(&arm, &dir.join("port.raw"), pin)?;
@@ -113,13 +118,15 @@ fn qualify(out: &Path, scenario: Scenario) -> Result<()> {
     Ok(())
 }
 
-fn run_pc(
+pub(super) fn run_pc(
     repo: &Path,
     out: &Path,
     dir: &Path,
     arm: &Client,
     arm_target: &mut Vm,
     scenario: Scenario,
+    usb_operator: Option<&Path>,
+    prior: Option<&restart::Prior<'_>>,
 ) -> Result<[u64; 4]> {
     let discard = scenario != Scenario::Both;
     let journal = scenario == Scenario::Journal;
@@ -133,6 +140,7 @@ fn run_pc(
         .output()?)?;
     let port = TcpListener::bind("127.0.0.1:0")?.local_addr()?.port();
     let pc = Client {
+        address: "127.0.0.1",
         key: dir.join("runtime.key"),
         pin: image.join("pin"),
         port,
@@ -161,15 +169,24 @@ fn run_pc(
         );
         sleep(Duration::from_millis(150));
     };
+    if let Some(key) = usb_operator {
+        pc.deny(key, "Permission denied")?;
+        arm.deny(key, "Permission denied")?;
+        println!("USB installer identity refused by both runtime managers");
+    }
     let other = management_boot(arm)?;
     ensure!(other != boot);
     installed_pair::reject_peer(&pc, arm)?;
     installed_pair::reject_peer(arm, &pc)?;
     let status = capture_status(&pc)?;
     ensure!(console_snapshot(&pc, &status)?.is_empty());
-    let member = |c: &Client, id: &str| json!({"boot":id,"port":c.port,"identity":c.key,"known_hosts":c.pin});
+    let mut addressed = addressed::Pair::start(&pc, arm, out)?;
+    let member = |c: &Client, id: &str| addressed::member(addressed.as_ref(), c, id);
     let ar = member(arm, &other);
     let pool = json!([ar, member(&pc, &boot)]);
+    if let Some(previous) = prior {
+        previous.challenge(&pool, &pc, arm)?;
+    }
     let launch = |members: &serde_json::Value| -> Result<Output> {
         Ok(Command::new(env!("CARGO_BIN_EXE_agentos-place"))
             .env_remove("MGMT_JOURNAL")
@@ -190,6 +207,23 @@ fn run_pc(
         Ok(())
     };
     deny(&json!([ar]), "no eligible PC runtime")?;
+    if addressed.is_some() {
+        let mut absent = pool.clone();
+        absent[0]["address"] = json!("10.77.0.13");
+        absent.as_array_mut().unwrap().swap(0, 1);
+        deny(&absent, "management SSH failed")?;
+        if let Some(previous) = prior {
+            let restart::Previous::InProcess { keys } = previous.source else {
+                anyhow::bail!("saved pair requires loopback")
+            };
+            for (index, stage) in [(0, "arm-runtime"), (1, "pc-runtime")] {
+                let mut stale = pool.clone();
+                stale[index]["known_hosts"] = json!(keys.join(stage).join("address.pin"));
+                deny(&stale, "HOST IDENTIFICATION HAS CHANGED")?;
+                println!("refused prior {stage} host pin on reused address");
+            }
+        }
+    }
     let inspect = |members: &serde_json::Value, manager: &str, request: &str| -> Result<Output> {
         Ok(Command::new(env!("CARGO_BIN_EXE_agentos-place"))
             .env_remove("MGMT_JOURNAL")
@@ -348,7 +382,11 @@ fn run_pc(
         );
         inspect(&pool, &boot, request)?
     } else {
-        launch(&pool)?
+        if let Some(previous) = prior {
+            restart::place(previous.root, &pool, "pc99-survivor").output()?
+        } else {
+            launch(&pool)?
+        }
     };
     let elapsed = start.elapsed().as_micros();
     let snapshot = console_snapshot(&pc, &status)?;
@@ -414,12 +452,35 @@ fn run_pc(
         arm_target.0.id(),
         discard,
         journal,
+        prior.map(|p| p.root),
+        addressed.as_ref(),
     )?;
     ensure!(target.0.try_wait()?.is_none() && arm_target.0.try_wait()?.is_none());
     ensure!(management_boot(&pc)? == boot && management_boot(arm)? == other);
+    if let Some(restart::Prior {
+        root,
+        source: restart::Previous::Saved { .. },
+    }) = prior
+    {
+        saved::window(root, &pool, &mut target, arm_target)?;
+        ensure!(management_boot(&pc)? == boot && management_boot(arm)? == other);
+    }
+    if let Some(pair) = addressed.as_mut() {
+        pair.capture(&pc, arm, &boot, &other, out)?;
+    }
     pc.command("rm /root/.ssh/authorized_keys")?;
     pc.deny(&pc.key, "Permission denied")?;
-    if journal {
+    let saved_pair = matches!(
+        prior,
+        Some(restart::Prior {
+            source: restart::Previous::Saved { .. },
+            ..
+        })
+    );
+    if saved_pair {
+        history::kill_manager(&mut target, out, "pc-target")?;
+    }
+    if journal || saved_pair {
         history::kill_manager(&mut manager, out, "pc-runtime")?;
     }
     fs::write(

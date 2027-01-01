@@ -1,0 +1,10 @@
+#468. Exit the USB installation process after both real QEMU target
+admissions, journaled work and manager loss. Keep only verified output
+disk inodes and pinned Arm firmware in the media directory. No SSH keys.
+Boot again with source paths absent in a fresh process. Preserve the
+operator journal and pending requests. Challenge stale boots and request
+replay. Require both fresh tasks and cold history verification. Reject
+corruption, prior incomplete boots and concurrent restart before launch.
+Repeat with new credentials. Keep existing same-process restart checks.
+No physical deployment, host crash durability, live migration, or Pi
+execution claim.

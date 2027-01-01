@@ -2498,10 +2498,24 @@ its own evidence directory. Preserve it and start a fresh disposable run.
 
 ### SSH during installation and after boot
 
+Exercise the [USB installer over SSH](dec31/usb-ssh/) with
+`make GUEST_OS=none test-management-usb` on a KVM host. This creates
+new virtual disks only and requires the small diagnostic image pair.
+
 Follow the [management build and operator procedure](dec21/management/README.md).
 The SSH session lands in a private Linux VM with root privileges. Open
 the corresponding diagnostic link before target boot. Terminate the
 management VM and rotate credentials at the transition to runtime.
+For 8 GB PC and 16 GB Pi archives use the [compressed upload procedure](dec31/usb-full/)
+and `make GUEST_OS=none test-management-usb-full`. Both tests attach
+only newly created files to QEMU. Physical installation remains separate.
+The [private UEFI preparation image](dec31/usb-boot/) boots its own
+Linux installer from virtual USB. Run `make GUEST_OS=none test-installer-usb`
+for SSH and local keyboard coverage and `test-installer-console` for a
+disconnected screen and keyboard check.
+For the emulator-only PC99 and Arm virt workload images use the separate
+[USB placement procedure](dec31/usb-pair/). It includes lost-result and
+offline journal tests. Keep the Arm virt disk off Raspberry Pi devices.
 
 For a PC with no firmware UART, the [display qualification](dec31/ssh-display/)
 uses a dedicated manager session for screen snapshots. Use installer

@@ -1,0 +1,4 @@
+u_str ESTAB 0 0 * 476883416 * 476902483 users:(("qemu-system-aar",pid=3920390,fd=11))
+u_str ESTAB 0 0 control 476902483 * 476883416 users:(("qemu-system-x86",pid=3857512,fd=125))
+u_str ESTAB 0 0 * 476883415 * 476902482 users:(("qemu-system-aar",pid=3920390,fd=10))
+u_str ESTAB 0 0 channel 476902482 * 476883415 users:(("qemu-system-x86",pid=3857512,fd=93))

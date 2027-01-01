@@ -1,0 +1,9 @@
+c7283ff51f863d93a275c66e3b4cb08021a5dd4d8c1e7acc47d872fbe52d3d6b  fw/LICENCE.broadcom
+1cfe15c839bd0d8676557b88561f7eff410e7e6ad4b99bdf58c8205e07b4f0d5  fw/agentos.img
+5dc2627ac581eb9f82366bc28011e1e70a7da41a63a10ecca908ab2719766945  fw/bcm2712-rpi-5-b.dtb
+c50afb9dc3d652ca92111022b625f8461afda0bfce0d8237993581f945e5edcc  fw/config.txt
+c7ef88436750a443456256b3565341032969dfc985e141def01c87db3821beea  fw/fixup4.dat
+b9c512d0dd89c294a019e648ae9d6c7651177de151e0a72be5ffb157a6cbdcd7  fw/start4.elf
+fc417e0eb513759a7a0b3073adabb05e95dbdce6eb00b7ef27797384401a7e0e  fw/u-boot.bin
+9dced22adb663317930585f992a2f841f1c6c7f49e0e14de019cbf93139fcff7  microkit-sdk-2.3.1/board/rpi5b_2gb/debug/elf/sel4.elf
+646a412595a975fb1f6fcba812f72916673efe26a6fc758f4cb509906cc1ff5b  microkit-sdk-2.3.1/board/qemu_virt_aarch64/debug/elf/sel4.elf

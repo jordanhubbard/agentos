@@ -7,13 +7,56 @@ HP or a blank card in a USB reader for the Pi 5B. Only the
 The resulting disks run board diagnostics. They do not install a resident
 management OS, provide SSH by themselves or join a cluster.
 
-Build as an ordinary user with Linux headers and OpenSSL development files
+Build as an ordinary user with Linux headers, OpenSSL and libzstd development files
 using `make GUEST_OS=none media-writer`. Use the
 [image menu](../../docs/qualification/dec31/install-menu/) to generate a
 pair sized to the exact target byte counts. Retain the trusted original
 result.json separately. Match board, size, digest and actual media
 inventory before committing to an operation. The digest detects copy
 errors. It cannot authenticate an untrusted receipt.
+
+For keyboard operation from a dedicated x86-64 UEFI machine, see the
+[local USB build and QEMU rehearsal](../../docs/qualification/jan01/usb-local/).
+It prepares either diagnostic disk and contains no SSH credentials. Keep
+[SSH installer media](../../docs/qualification/dec31/usb-fresh/) private.
+
+For a [private portable transfer](../../docs/qualification/jan01/usb-transfer/),
+use `make GUEST_OS=none installer-transfer` after testing the local build.
+For the standard keyboard kit, [inventory the board and installer contents](../../docs/qualification/jan01/usb-board/) with `make GUEST_OS=none inventory-installer-transfer`.
+The [Ubuntu source collection](../../docs/qualification/jan01/usb-sources/)
+records the exact snapshot versions and separate offline verification steps.
+For the Pi payload, [export and rebuild the private source kit](../../docs/qualification/jan01/usb-rebuild/).
+For PC99, [rebuild and boot the private diagnostic payload](../../docs/qualification/jan01/usb-pcbuild/).
+The separate `fit-installer-transfer` command makes a new regular setup
+image for a measured USB capacity and tests it with both virtual targets.
+The base setup disk is exactly 128 MiB. Padding a raw file leaves the
+backup GPT in the wrong location. Keep setup and target sizes distinct.
+
+For private SSH management use the [separate rotation and fitting procedure](../../docs/qualification/jan01/usb-ssh-fit/).
+It exercises the old and replacement enrollments, verifies the new console
+path and checks reboot behavior before publishing a private regular file.
+Protect the raw image as a server private key. Removing authorized_keys
+from RAM lasts only until reboot.
+For a dedicated station monitoring both targets, see the
+[two-adapter procedure](../../docs/qualification/jan01/usb-two-tty/).
+Its USB serial collectors are receive-only. Physical console availability
+on the HP and Pi must still be checked.
+The [no-COM rehearsal](../../docs/qualification/jan01/usb-no-com/) covers
+keyboard and SSH setup followed by a separate USB PC boot with a VGA
+diagnostic pattern. Setup SSH ends when the installer powers down.
+The [separate station rehearsal](../../docs/qualification/jan01/usb-stay/)
+keeps the manager running during PC boot and tests a display capture
+path over SSH. It requires a separate trusted display source. The
+[first-screen check](../../docs/qualification/jan01/usb-first/) compares
+both snapshots to the independent initial PC diagnostic screen.
+The [combined rehearsal](../../docs/qualification/jan01/usb-combined/)
+keeps the Arm serial collector alive across PC display removal.
+
+On the setup menu, press **i** to [inspect removable USB disks](../../docs/qualification/jan01/usb-inventory/)
+and obtain exact byte counts even without a matching archive. Each board
+selection records the Linux disk sequence before prompting for a path.
+After unplugging a drive or changing a card, cancel and start over.
+An adapter serial or sequence cannot reliably identify the inserted card.
 
 ## Physical operation boundary
 
@@ -34,6 +77,13 @@ the adapter. Do not hot-swap cards or depend on serials as authentication.
 A remote administrator with root already has unrestricted write access.
 Use a dedicated, authenticated management connection with a PTY.
 
+Wait for the writer to display the target, digest and confirmation prompt.
+It discards input already queued on the terminal before that prompt.
+Do not paste multiple responses together. Delayed input can still arrive
+after the queue is cleared. This check cannot prove a person saw the
+prompt or defend against a malicious terminal or administrator.
+See the [SSH and console tests](../../docs/qualification/dec31/usb-fresh/).
+
 Press Enter to cancel or explicitly confirm the displayed USB serial.
 After confirmation the writer checks the entire disk for zeros, copies
 nonzero chunks, flushes and reads the body back with a prospective header,
@@ -44,3 +94,19 @@ power-loss atomicity or persistence. Preserve an independent backup and a
 known-good boot device. On failure keep the target offline, save logs,
 boot from the known-good device and perform any restoration or erasure
 under a separate authorization. The tool cannot resume a partial write.
+
+## Compressed diagnostic disks
+
+The [full-size SSH lab](../../docs/qualification/dec31/usb-full/) uses
+the same command with `--zstd IMAGE.raw.zst` in place of `IMAGE.raw`.
+Supply the **raw** disk SHA-256. Check the compressed transfer separately
+against archive_sha256 in the trusted receipt. All target restrictions,
+explicit approval and confirmation still apply.
+
+Use a single frame of at most 16 MiB with an 8 MiB maximum window and
+declared, sector-aligned output from 66 MiB through 128 GiB. The Linux
+writer decodes into a sparse memfd, charges each nonzero 1 MiB chunk
+(or shorter final chunk) against a 128 MiB staging limit, seals the file
+against writes and resize, and hashes its full length before opening
+the target. This bounds stored payload, not total RAM or elapsed time.
+Budget for full-length reads even when the upload is tiny.

@@ -1,0 +1,14 @@
+#468. Trusted inventory only, omitted address remains 127.0.0.1. Explicit
+private IPv4, integer nonzero port, strict host pins and per-boot checks.
+Refuse bad address syntax, public or link-local destinations, duplicate
+endpoint or boot. Exercise two SSH services at distinct private addresses
+and the same port inside an isolated Linux network namespace only.
+Test actual USB-installed PC99 and Arm virt jobs and reconciliation
+through these addresses and read their consoles. Refuse stale inventory,
+crossed credentials and host pins, wrong role and unavailable peer.
+Keep old loopback tests. Do not expose a manager beyond the test namespace.
+
+After first console reads, add a fresh boot cycle at the exact same
+addresses. Require previous SSH host pins refused for each replacement,
+peer unavailable after an eligible member, all normal restart checks,
+and both fresh console bodies verified. Keep unaddressed regression.

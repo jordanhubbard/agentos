@@ -11,9 +11,12 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/ioctl.h>
+#include <sys/mman.h>
 #include <sys/stat.h>
 #include <sys/sysmacros.h>
+#include <termios.h>
 #include <unistd.h>
+#include <zstd.h>
 
 enum { HEAD = 4096, STEP = 1024 * 1024 };
 static unsigned char block[STEP], zeros[STEP], header[HEAD];
@@ -27,6 +30,56 @@ static void require(bool ok, const char *message) {
 
 static void read_exact(int fd, void *out, size_t n, off_t pos) {
   require(pread(fd, out, n, pos) == (ssize_t)n, "read failed");
+}
+
+// Keep only nonzero MiB extents. The input is one complete frame with a
+// declared size. No target is opened until the sealed raw image hashes.
+static int unpack(int input, off_t bytes) {
+  require(bytes > 0 && bytes <= 16 * STEP, "invalid archive size");
+  unsigned char *packed = malloc(bytes);
+  require(packed != NULL, "archive allocation");
+  read_exact(input, packed, bytes, 0);
+  unsigned char extra;
+  require(pread(input, &extra, 1, bytes) == 0, "archive grew");
+  uint64_t size = ZSTD_getFrameContentSize(packed, bytes);
+  require(size >= 66 * STEP && size <= 128ULL * 1024 * STEP && !(size % 512),
+          "invalid archive geometry");
+  int fd = memfd_create("agentos-raw", MFD_ALLOW_SEALING | MFD_CLOEXEC);
+  require(fd >= 0 && !ftruncate(fd, size), "sparse staging unavailable");
+  ZSTD_DCtx *ctx = ZSTD_createDCtx();
+  require(ctx && !ZSTD_isError(
+                     ZSTD_DCtx_setParameter(ctx, ZSTD_d_windowLogMax, 23)),
+          "decoder init");
+  ZSTD_inBuffer src = {packed, bytes, 0};
+  ZSTD_outBuffer dst = {block, STEP, 0};
+  uint64_t offset = 0;
+  size_t resident = 0;
+  for (;;) {
+    size_t old_in = src.pos, old_out = dst.pos;
+    size_t more = ZSTD_decompressStream(ctx, &dst, &src);
+    require(!ZSTD_isError(more) && dst.pos <= size - offset &&
+                (!more || src.pos != old_in || dst.pos != old_out),
+            "invalid archive stream");
+    if (dst.pos == STEP || !more) {
+      if (memcmp(block, zeros, dst.pos)) {
+        resident += dst.pos;
+        require(resident <= 128 * STEP, "dense archive refused");
+        require(pwrite(fd, block, dst.pos, offset) == (ssize_t)dst.pos,
+                "sparse staging failed");
+      }
+      offset += dst.pos;
+      dst.pos = 0;
+    }
+    if (!more)
+      break;
+  }
+  require(src.pos == src.size && offset == size, "archive extent mismatch");
+  ZSTD_freeDCtx(ctx);
+  free(packed);
+  require(!fcntl(fd, F_ADD_SEALS,
+                 F_SEAL_GROW | F_SEAL_SHRINK | F_SEAL_WRITE | F_SEAL_SEAL),
+          "cannot seal raw image");
+  return fd;
 }
 
 static void digest(int fd, uint64_t size, const char *expected, bool staged) {
@@ -105,14 +158,65 @@ static uint64_t disk_sequence(int fd) {
   return seq;
 }
 
-int main(int argc, char **argv) {
-  require(argc == 4, "usage: agentos-write IMAGE.raw TRUSTED_SHA256 /dev/sdX");
-  const char *target = argv[3];
+static void whole_path(const char *target) {
   require(strlen(target) == 8 && !strncmp(target, "/dev/sd", 7) &&
               target[7] >= 'a' && target[7] <= 'z',
           "use /dev/sdX");
+}
+
+static void match_number(uint64_t value, const char *expected, const char *why) {
+  char buf[32];
+  snprintf(buf, sizeof buf, "%llu", (unsigned long long)value);
+  require(!strcmp(buf, expected), why);
+}
+
+// Revalidate the menu's sysfs readings against a read-only descriptor.
+// A listing makes no blankness claim and grants no write authority.
+static int inspect(const char *target, const char *expected, const char *bytes) {
+  whole_path(target);
+  int fd = open(target, O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
+  require(fd >= 0, "cannot inspect disk");
+  uint64_t seq = disk_sequence(fd), size;
+  match_number(seq, expected, "disk changed since listing");
+  int ro;
+  require(!ioctl(fd, BLKGETSIZE64, &size) && size && !ioctl(fd, BLKROGET, &ro),
+          "disk information unavailable");
+  match_number(size, bytes, "capacity changed since listing");
+  char serial[128];
+  identify(fd, size, serial);
+  require(disk_sequence(fd) == seq && !close(fd), "disk changed during scan");
+  printf("  %s  %s bytes  USB %s  seq %s%s\n", target, bytes, serial, expected,
+         ro ? "  read-only" : "");
+  return ro ? 2 : 0;
+}
+
+int main(int argc, char **argv) {
+  if (argc == 5 && !strcmp(argv[1], "--inspect"))
+    return inspect(argv[2], argv[3], argv[4]);
+  const char *selected = NULL;
+  if (argc == 6 && !strcmp(argv[1], "--zstd-selected")) {
+    selected = argv[2];
+    argv += 2;
+    argc -= 2;
+  }
+  bool compressed = argc == 5 && !strcmp(argv[1], "--zstd");
+  if (compressed) {
+    argv++;
+    argc--;
+  }
+  require(argc == 4,
+          "usage: agentos-write [--zstd] IMAGE TRUSTED_RAW_SHA256 /dev/sdX");
+  const char *target = argv[3];
+  whole_path(target);
   int in = open(argv[1], O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
   struct stat st;
+  if (compressed || selected) {
+    require(in >= 0 && !fstat(in, &st) && S_ISREG(st.st_mode),
+            "invalid archive file");
+    int raw = unpack(in, st.st_size);
+    close(in);
+    in = raw;
+  }
   require(in >= 0 && !fstat(in, &st) && S_ISREG(st.st_mode) &&
               st.st_size >= 66 * STEP && st.st_size <= 128LL * 1024 * STEP &&
               !(st.st_size % 512),
@@ -125,15 +229,21 @@ int main(int argc, char **argv) {
   int fd = open(target, O_RDWR | O_EXCL | O_NOFOLLOW | O_NONBLOCK);
   require(fd >= 0, "cannot claim disk exclusively");
   const uint64_t seq = disk_sequence(fd);
+  if (selected)
+    match_number(seq, selected, "disk changed since listing");
   char serial[128], check[128], confirm[160], reply[160];
   identify(fd, size, serial);
   printf("agentOS diagnostic installation\nDisk  %s   USB serial  %s\nBytes  "
          "%llu\nImage SHA-256  %s\n",
          target, serial, (unsigned long long)size, argv[2]);
+  // The caller may have pasted the path and an entire confirmation at once.
+  // Drop input already queued on this tty before soliciting the decision.
+  require(!fflush(stdout) && !ferror(stdout) && isatty(0) &&
+              !tcflush(STDIN_FILENO, TCIFLUSH),
+          "cannot prepare confirmation");
   snprintf(confirm, sizeof confirm, "WRITE %s\n", serial);
   printf("Entire blank disk will be written. Enter cancels. Type %s", confirm);
-  fflush(stdout);
-  require(isatty(0) && fgets(reply, sizeof reply, stdin) &&
+  require(!fflush(stdout) && !ferror(stdout) && fgets(reply, sizeof reply, stdin) &&
               !strcmp(reply, confirm),
           "cancelled");
   identify(fd, size, check);
@@ -165,5 +275,7 @@ int main(int argc, char **argv) {
   require(seq == disk_sequence(fd), "medium changed during verification");
   require(close(fd) == 0, "close failed");
   puts("Verified full disk SHA-256");
+  if (selected)
+    printf("You can now remove %s (USB serial %s).\n", target, serial);
   return 0;
 }

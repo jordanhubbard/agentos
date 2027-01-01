@@ -1,0 +1,11 @@
+db83db98-0e53-4251-b7ab-8f0d00dcbe7d
+319 0
+name: control
+guest_connected: 0
+host_connected: 1
+outvq_full: 0
+bytes_sent: 232
+bytes_received: 1131
+bytes_discarded: 0
+is_console: no
+console_vtermno: 0

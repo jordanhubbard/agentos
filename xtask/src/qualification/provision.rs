@@ -5,6 +5,7 @@ use std::os::unix::fs::OpenOptionsExt;
 mod efi;
 pub(super) mod installed;
 pub(super) mod kit;
+mod transfer;
 
 const MIB: u64 = 1 << 20;
 const ESP: &str = "C12A7328-F81F-11D2-BA4B-00A0C93EC93B";
@@ -531,6 +532,24 @@ fn disk_hash(run: &Run, disk: &Path, name: &str) -> Result<String> {
 // Decode at most one disk plus an EOF probe. Sparse holes keep a returned
 // capacity-sized image cheap to inspect on the private scratch filesystem.
 fn capture(src: &Path, dest: &Path, bytes: u64, compressed: bool) -> Result<()> {
+    let format = if compressed {
+        Capture::Archive
+    } else {
+        Capture::Raw
+    };
+    capture_limited(src, dest, bytes, format)
+}
+
+#[derive(PartialEq)]
+enum Capture {
+    Raw,
+    Archive,
+    Installer,
+}
+
+fn capture_limited(src: &Path, dest: &Path, bytes: u64, format: Capture) -> Result<()> {
+    let compressed = format != Capture::Raw;
+    let installer = format == Capture::Installer;
     ensure!(
         src.symlink_metadata()?.is_file(),
         "expected regular capture"
@@ -551,7 +570,7 @@ fn capture(src: &Path, dest: &Path, bytes: u64, compressed: bool) -> Result<()> 
     );
     let mut input: Box<dyn Read> = if compressed {
         let mut decoder = zstd::Decoder::new(file.take(meta.len()))?;
-        decoder.window_log_max(27)?;
+        decoder.window_log_max(if installer { 23 } else { 27 })?;
         Box::new(decoder)
     } else {
         Box::new(file)
@@ -561,6 +580,7 @@ fn capture(src: &Path, dest: &Path, bytes: u64, compressed: bool) -> Result<()> 
     let zero = vec![0; buf.len()];
     let start = Instant::now();
     let mut pos = 0;
+    let mut resident = 0;
     while pos < bytes {
         ensure!(
             start.elapsed() < Duration::from_secs(1200),
@@ -571,6 +591,11 @@ fn capture(src: &Path, dest: &Path, bytes: u64, compressed: bool) -> Result<()> 
             .read_exact(&mut buf[..n])
             .context("short disk capture")?;
         if buf[..n] != zero[..n] {
+            resident += n as u64;
+            ensure!(
+                !installer || resident <= 128 * MIB,
+                "dense installer archive"
+            );
             out.seek(SeekFrom::Start(pos))?;
             out.write_all(&buf[..n])?;
         }
@@ -768,6 +793,19 @@ mod tests {
         Ok(())
     }
     use super::*;
+
+    #[test]
+    fn installer_requires_one_sized_frame() -> Result<()> {
+        let data = [1; 4096];
+        let frame = zstd::bulk::compress(&data, 1)?;
+        installer_frame(&frame, 4096)?;
+        assert!(installer_frame(&frame, 4608).is_err());
+        assert!(installer_frame(&frame[..frame.len() - 1], 4096).is_err());
+        assert!(installer_frame(&[&frame[..], &frame[..]].concat(), 4096).is_err());
+        let unknown = zstd::encode_all(&data[..], 1)?;
+        assert!(installer_frame(&unknown, 4096).is_err());
+        Ok(())
+    }
 
     #[test]
     fn capture_bounds_and_sparse_round_trip() -> Result<()> {
@@ -1090,22 +1128,205 @@ pub(super) fn rehearse(run: &Run) -> Result<Value> {
             .with_context(|| format!("set {key}"))
     };
     let bundle = path("BOOT_DISKS")?;
-    let receipt = File::options()
-        .read(true)
-        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
-        .open(path("BOOT_RECEIPT")?)?;
-    ensure!(receipt.metadata()?.is_file(), "expected regular receipt");
-    let mut data = Vec::new();
-    receipt.take(MIB + 1).read_to_end(&mut data)?;
-    ensure!(data.len() <= MIB as usize, "oversized receipt");
+    let data = receipt_bytes(&path("BOOT_RECEIPT")?)?;
     let receipt: Value = serde_json::from_slice(&data)?;
     let bios = reader_firmware(run, &path("PAIR_INPUT")?)?;
     rehearse_pair(run, &bundle, &receipt, &bios)
 }
 
+fn receipt_bytes(path: &Path) -> Result<Vec<u8>> {
+    let receipt = File::options()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(path)?;
+    ensure!(receipt.metadata()?.is_file(), "expected regular receipt");
+    let mut data = Vec::new();
+    receipt.take(MIB + 1).read_to_end(&mut data)?;
+    ensure!(data.len() <= MIB as usize, "oversized receipt");
+    Ok(data)
+}
+
+// Apply the hosted writer's single-frame and declared-size requirements
+// before allocating any capacity-sized scratch file.
+fn installer_frame(packed: &[u8], bytes: u64) -> Result<()> {
+    ensure!(
+        zstd::zstd_safe::find_frame_compressed_size(packed) == Ok(packed.len()),
+        "expected one complete installer frame"
+    );
+    ensure!(
+        matches!(zstd::zstd_safe::get_frame_content_size(packed), Ok(Some(size)) if size == bytes),
+        "installer capacity differs from frame"
+    );
+    Ok(())
+}
+
+// Private staging only. The trusted operator supplies the original provision
+// receipt and the local USB test output. Neither is a signed attestation.
+pub(super) fn local_kit(run: &Run) -> Result<Value> {
+    let path = |name| {
+        std::env::var_os(name)
+            .map(PathBuf::from)
+            .with_context(|| format!("set {name}"))
+    };
+    let image = path("INSTALLER_OUT")?;
+    let pin = std::env::var("INSTALLER_SHA256")?;
+    let receipt = receipt_bytes(&path("BOOT_RECEIPT")?)?;
+    ensure!(
+        receipt == receipt_bytes(&image.join("provision.json"))?,
+        "different provision receipt"
+    );
+    let original: Value = serde_json::from_slice(&receipt)?;
+    let keyboard = receipt_bytes(&path("MGMT_RESULT")?.join("result.json"))?;
+    let proof: Value = serde_json::from_slice(&keyboard)?;
+    ensure!(
+        proof["passed"] == true
+            && proof["physical"] == false
+            && proof["installer"] == pin
+            && proof["targets"].as_array().is_some_and(|a| a.len() == 2),
+        "expected successful local keyboard result for this installer"
+    );
+    let stage = run.dir.join("incomplete");
+    fs::create_dir(&stage)?;
+    snapshot(
+        &image.join("installer.raw"),
+        &stage.join("installer.raw"),
+        128 * MIB,
+        &pin,
+    )?;
+    let mut sums = format!("{pin}  installer.raw\n");
+    for (i, board) in ["pc99", "pi5b"].into_iter().enumerate() {
+        let (bytes, raw) = provision_record(&original, board)?;
+        let row = &proof["targets"][i];
+        ensure!(
+            row["board"] == board
+                && row["bytes"] == bytes
+                && row["sha256"] == raw
+                && row["cancel_wr_bytes"] == 0
+                && row["written"].as_u64().is_some_and(|v| v > 0)
+                && row["read"].as_u64().is_some_and(|v| v >= 3 * bytes),
+            "missing verified {board} write"
+        );
+        let record = &original["evidence"][board];
+        let name = format!("agentos-{board}.raw.zst");
+        let len = record["archive_bytes"].as_u64().context("archive length")?;
+        ensure!(
+            record["archive"] == name && (1..=16 * MIB).contains(&len),
+            "invalid archive"
+        );
+        let digest = record["archive_sha256"].as_str().context("archive hash")?;
+        let target = stage.join(&name);
+        snapshot(
+            &image.join(format!("rootfs/etc/{board}.zst")),
+            &target,
+            len,
+            digest,
+        )?;
+        installer_frame(&fs::read(&target)?, bytes)?;
+        sums.push_str(&format!("{digest}  {name}\n"));
+    }
+    for (name, data) in [("provision.json", receipt), ("keyboard.json", keyboard)] {
+        let file = stage.join(name);
+        File::create_new(&file)?.write_all(&data)?;
+        sums.push_str(&format!("{}  {name}\n", sha256_file(&file)?));
+    }
+    File::create_new(stage.join("SHA256SUMS"))?.write_all(sums.as_bytes())?;
+    let digest = sha256_file(&stage.join("SHA256SUMS"))?;
+    let transfer =
+        if std::env::var_os("INSTALLER_TRANSFER").as_deref() == Some(std::ffi::OsStr::new("1")) {
+            transfer::package(&image.join("initrd"), run, &stage, &original, &pin)?
+        } else {
+            Value::Null
+        };
+    let kit = run.dir.join("local-kit");
+    fs::rename(stage, &kit)?;
+    Ok(
+        json!({"transfer":transfer,"kit":kit,"manifest_sha256":digest,"physical":false,"installer_arch":"x86_64","diagnostic_only":true}),
+    )
+}
+
+pub(super) fn installer_inputs(run: &Run) -> Result<Value> {
+    let path = |name| {
+        std::env::var_os(name)
+            .map(PathBuf::from)
+            .with_context(|| format!("set {name}"))
+    };
+    let stage = path("USB_STAGE")?;
+    let bundle = path("BOOT_DISKS")?;
+    let data = receipt_bytes(&path("BOOT_RECEIPT")?)?;
+    let receipt: Value = serde_json::from_slice(&data)?;
+    let menu = stage.join("rootfs/etc");
+    let scratch = private_dir().tempdir()?;
+    let mut proofs = json!({});
+    for board in ["pc99", "pi5b"] {
+        let (bytes, pin) = provision_record(&receipt, board)?;
+        let source = &receipt["evidence"][board];
+        let name = format!("agentos-{board}.raw.zst");
+        ensure!(source["archive"] == name, "wrong {board} archive name");
+        let length = source["archive_bytes"]
+            .as_u64()
+            .context("missing archive length")?;
+        ensure!((1..=16 * MIB).contains(&length), "invalid archive length");
+        let archive = menu.join(format!("{board}.zst"));
+        snapshot(
+            &bundle.join(name),
+            &archive,
+            length,
+            source["archive_sha256"]
+                .as_str()
+                .context("missing archive pin")?,
+        )?;
+        installer_frame(&fs::read(&archive)?, bytes)?;
+        let (_, proof) = verify_disk(run, &receipt, board, &archive, scratch.path(), true)?;
+        proofs[board] = proof;
+        writeln!(
+            File::create_new(menu.join(format!("{board}.info")))?,
+            "{pin}\t{bytes}"
+        )?;
+    }
+    File::create_new(stage.join("provision.json"))?.write_all(&data)?;
+    Ok(proofs)
+}
+
 fn rehearse_pair(run: &Run, bundle: &Path, receipt: &Value, bios: &Path) -> Result<Value> {
     let tmp = private_dir().tempdir()?;
     verify_pair(run, bundle, receipt, bios, tmp.path())
+}
+
+fn verify_disk(
+    run: &Run,
+    receipt: &Value,
+    board: &str,
+    archive: &Path,
+    dest: &Path,
+    installer: bool,
+) -> Result<(PathBuf, Value)> {
+    let (bytes, pin) = provision_record(receipt, board)?;
+    let disk = dest.join(format!("{board}.raw"));
+    capture_limited(
+        archive,
+        &disk,
+        bytes,
+        if installer {
+            Capture::Installer
+        } else {
+            Capture::Archive
+        },
+    )?;
+    let hash = disk_hash(run, &disk, board)?;
+    ensure!(hash == pin, "{board} whole disk mismatch");
+    let (id, digest) = inspect_disk(run, &disk, board == "pc99", bytes)?;
+    ensure!(
+        receipt["evidence"][board]["fat_sha256"] == digest,
+        "{board} profile mismatch"
+    );
+    ensure!(
+        receipt["evidence"][board]["disk_id"] == id,
+        "{board} disk ID mismatch"
+    );
+    let proof =
+        json!({"verified_disk":board,"bytes":bytes,"sha256":hash,"disk_id":id,"fat_sha256":digest});
+    run.event(proof.clone())?;
+    Ok((disk, proof))
 }
 
 fn verify_pair(
@@ -1115,29 +1336,15 @@ fn verify_pair(
     bios: &Path,
     dest: &Path,
 ) -> Result<Value> {
-    let verify = |board: &str| -> Result<(PathBuf, Value)> {
-        let (bytes, pin) = provision_record(receipt, board)?;
-        let disk = dest.join(format!("{board}.raw"));
-        capture(
+    let verify = |board: &str| {
+        verify_disk(
+            run,
+            receipt,
+            board,
             &bundle.join(format!("agentos-{board}.raw.zst")),
-            &disk,
-            bytes,
-            true,
-        )?;
-        let hash = disk_hash(run, &disk, board)?;
-        ensure!(hash == pin, "{board} whole disk mismatch");
-        let (id, digest) = inspect_disk(run, &disk, board == "pc99", bytes)?;
-        ensure!(
-            receipt["evidence"][board]["fat_sha256"] == digest,
-            "{board} profile mismatch"
-        );
-        ensure!(
-            receipt["evidence"][board]["disk_id"] == id,
-            "{board} disk ID mismatch"
-        );
-        let proof = json!({"verified_disk":board,"bytes":bytes,"sha256":hash,"disk_id":id,"fat_sha256":digest});
-        run.event(proof.clone())?;
-        Ok((disk, proof))
+            dest,
+            false,
+        )
     };
     let (pc, pc99) = verify("pc99")?;
     let (pi, pi5b) = verify("pi5b")?;

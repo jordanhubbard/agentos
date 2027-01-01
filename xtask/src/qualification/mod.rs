@@ -118,6 +118,8 @@ enum Suite {
     Provision,
     BootKit,
     Readback,
+    InstallerInputs,
+    InstallerLocalKit,
     Rehearse,
     ClusterNodes,
     #[cfg(target_os = "linux")]
@@ -521,6 +523,8 @@ fn suite_name(suite: Suite) -> &'static str {
         Suite::Provision => "provision",
         Suite::BootKit => "boot-kit",
         Suite::Readback => "readback",
+        Suite::InstallerInputs => "installer-inputs",
+        Suite::InstallerLocalKit => "installer-local-kit",
         Suite::Rehearse => "rehearse",
         Suite::ClusterNodes => "cluster-nodes",
         #[cfg(target_os = "linux")]
@@ -860,6 +864,8 @@ fn scenario(run: Run, suite: Suite, receipt: &str) -> Result<()> {
             Suite::Provision => provision::test(&run),
             Suite::BootKit => provision::kit::build(&run),
             Suite::Readback => provision::readback(&run),
+            Suite::InstallerInputs => provision::installer_inputs(&run),
+            Suite::InstallerLocalKit => provision::local_kit(&run),
             Suite::Rehearse => provision::rehearse(&run),
             Suite::ClusterNodes => quorum::membership::test(&run),
             #[cfg(target_os = "linux")]

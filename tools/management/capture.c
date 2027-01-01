@@ -70,15 +70,22 @@ static int snapshot(int fd, const char *boot, const uint64_t *cursor)
     int size = snprintf(canonical, sizeof canonical, CAPTURE_FORMAT "\n",
                         (uint64_t)count, start, start - previous);
     if (size != before.st_size || memcmp(report, canonical, size)) return -1;
-    if (previous && read_segment("/run/previous", data, SEGMENT) != SEGMENT) return -1;
-    int length = read_segment("/run/target", data + previous, SEGMENT);
+    if (previous && read_segment(CAPTURE_PATH("previous"), data, SEGMENT) != SEGMENT) return -1;
+    int length = read_segment(CAPTURE_PATH("target"), data + previous, SEGMENT);
     if (length < 0 || (uint64_t)length > UINT64_MAX - start) return -1;
     // PID 1 unlinks the report before rotating. Holding its descriptor
     // prevents reuse of that inode while we check the published name.
-    if (lstat("/run/capture.json", &after) || before.st_dev != after.st_dev ||
+    if (lstat(CAPTURE_PATH("capture.json"), &after) || before.st_dev != after.st_dev ||
         before.st_ino != after.st_ino) return -1;
 
     check_collector();
+#ifdef AOS_USB_CONSOLE
+    // Never label new bytes with a pre-restart cursor.
+    unsigned char current[38];
+    if (read_segment(USB_SESSION, current, sizeof current) != 37 ||
+        memcmp(current, boot, 36) || current[36] != 10)
+        errx(1, "collector changed");
+#endif
     canonical[size - 1] = 0;
     uint64_t first = start - previous;
     uint64_t end = start + length;
@@ -103,14 +110,37 @@ static int snapshot(int fd, const char *boot, const uint64_t *cursor)
 
 int main(int argc, char **argv)
 {
+#ifdef AOS_USB_CONSOLE
+    const char *serial = NULL, *directory = "/run";
+    if (argc >= 4 && !strcmp(argv[1], "--usb")) {
+        directory = usb_directory(argv[2]);
+        serial = argv[3];
+        if (!directory || !usb_serial_valid(serial)) errx(1, "invalid USB selector");
+        argc -= 3;
+        argv += 3;
+    }
+    if (chdir(directory)) err(1, "console directory");
+#endif
     if ((argc != 1 && argc != 3) || isatty(STDOUT_FILENO))
         errx(1, "use ssh -T and redirect stdout: aos-capture [BOOT_ID OFFSET]");
+#ifdef AOS_USB_CONSOLE
+    FILE *fp = fopen(USB_SESSION, "r");
+#else
     FILE *fp = fopen("/proc/sys/kernel/random/boot_id", "r");
+#endif
     char boot[38];
     if (!fp || !fgets(boot, sizeof boot, fp) || fclose(fp) ||
         strspn(boot, "0123456789abcdef-") != 36 || boot[36] != '\n')
         errx(1, "missing boot ID");
     boot[36] = 0;
+#ifdef AOS_USB_CONSOLE
+    // Read the identity after the session token. snapshot() checks the
+    // token again before publishing, including across collector restarts.
+    unsigned char label[65];
+    if (serial && (read_segment(USB_SERIAL, label, sizeof label) != (int)strlen(serial) ||
+                   memcmp(label, serial, strlen(serial))))
+        errx(1, "different USB adapter");
+#endif
     uint64_t offset = 0;
     if (argc == 3) {
         if (strcmp(argv[1], boot)) errx(1, "different management boot");
@@ -123,7 +153,7 @@ int main(int argc, char **argv)
         offset = value;
     }
     for (int attempt = 0; attempt < 8; ++attempt) {
-        int fd = open("/run/capture.json", O_RDONLY | O_NONBLOCK | O_NOFOLLOW);
+        int fd = open(CAPTURE_PATH("capture.json"), O_RDONLY | O_NONBLOCK | O_NOFOLLOW);
         if (fd >= 0) {
             int status = snapshot(fd, boot, argc == 3 ? &offset : NULL);
             close(fd);

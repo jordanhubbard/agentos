@@ -1,0 +1,7 @@
+davisual_test: ELF 64-bit LSB executable, ARM aarch64, version 1 (SYSV), statically linked, for GNU/Linux 3.7.0, not stripped
+davisual_test: all passed
+gfx_test: ELF 64-bit LSB executable, ARM aarch64, version 1 (SYSV), statically linked, for GNU/Linux 3.7.0, not stripped
+gfx_test: all passed
+sample_host: ELF 64-bit LSB executable, ARM aarch64, version 1 (SYSV), statically linked, for GNU/Linux 3.7.0, not stripped
+Run this in a color terminal to see the animation.
+bytes=2491 sent=1 status=0 restored=1
