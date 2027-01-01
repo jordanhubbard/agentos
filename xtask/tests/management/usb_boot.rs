@@ -542,6 +542,9 @@ fn debug_console(c: &Client, image: &Path, out: &Path, monitor: &mut UnixStream)
     fs::create_dir(&target)?;
     prepare_inputs(&target)?;
     for unplug in [false, true] {
+        if unplug {
+            monitor_boots(c, &target, out, monitor)?;
+        }
         let label = if unplug { "detach" } else { "capture" };
         let mut ssh = Command::new("/usr/bin/timeout");
         ssh.args(["-k", "2", "18", "ssh"]);
@@ -560,9 +563,7 @@ fn debug_console(c: &Client, image: &Path, out: &Path, monitor: &mut UnixStream)
         if unplug {
             monitor.write_all(b"device_del adapter\n")?;
         } else {
-            let mut cmd = Command::new("qemu-system-aarch64");
-            cmd.current_dir(&target).args("-machine virt,virtualization=on,secure=off,highmem=off -cpu cortex-a57 -accel tcg -m 2G -smp 1 -nodefaults -display none -monitor none -chardev socket,id=uart,path=../probe,logfile=uart -serial chardev:uart -serial null -bios port-boot.bin -drive if=none,id=media,format=raw,readonly=on,file=port.raw -device virtio-blk-pci,drive=media".split_whitespace());
-            arm = Some(vm(&mut cmd, &out.join("arm.log"))?);
+            arm = Some(console_arm(&target, &out.join("arm.log"))?);
         }
         let status = child.0.wait()?;
         reader.read_line(&mut line)?;
@@ -589,5 +590,112 @@ fn debug_console(c: &Client, image: &Path, out: &Path, monitor: &mut UnixStream)
         }
     }
     ensure!(c.command("id -u")?.trim() == "0");
+    Ok(())
+}
+fn console_arm(target: &Path, log: &Path) -> Result<Vm> {
+    let mut cmd = Command::new("qemu-system-aarch64");
+    cmd.current_dir(target).args("-machine virt,virtualization=on,secure=off,highmem=off -cpu cortex-a57 -accel tcg -m 2G -smp 1 -nodefaults -display none -monitor none -chardev socket,id=uart,path=../probe,logfile=uart -serial chardev:uart -serial null -bios port-boot.bin -drive if=none,id=media,format=raw,readonly=on,file=port.raw -device virtio-blk-pci,drive=media".split_whitespace());
+    vm(&mut cmd, log)
+}
+
+// No SSH command remains connected during either target boot.
+fn monitor_boots(c: &Client, target: &Path, out: &Path, monitor: &mut UnixStream) -> Result<()> {
+    let status = json!({"rotations":0,"target_start":0,"discarded_bytes":0});
+    let start = || -> Result<String> {
+        c.command("agentos-debug AOS-LAB --collect")?;
+        let id = c.command("cat /run/console.id")?.trim().to_string();
+        ensure!(id.len() == 36 && id.bytes().all(|x| x.is_ascii_hexdigit() || x == b'-'));
+        ensure!(resume_console(c, &id, 0, &status)?.is_empty());
+        Ok(id)
+    };
+    let denied = |cmd: &str, msg: &str, label: &str| -> Result<()> {
+        let r = c.noninteractive(&c.key, cmd, &[])?;
+        let error = String::from_utf8(r.stderr)?;
+        fs::write(out.join(label), &error)?;
+        ensure!(
+            r.status.code() == Some(1) && r.stdout.is_empty() && error.contains(msg),
+            "{cmd}: {error}"
+        );
+        Ok(())
+    };
+    let id = start()?;
+    denied("agentos-debug AOS-LAB", "console busy", "busy")?;
+    let mut combined = Vec::new();
+    let mut session = id.clone();
+    for i in 1..=3 {
+        if i == 3 {
+            c.command("kill -9 $(pidof agentos-debug)")?;
+            denied("aos-capture", "collector unavailable", "dead")?;
+            session = start()?;
+            ensure!(id != session);
+            denied(
+                &format!("aos-capture {id} 0"),
+                "different management boot",
+                "stale",
+            )?;
+            combined.clear();
+        }
+        let path = target.join("uart");
+        fs::remove_file(&path)?;
+        let mut arm = console_arm(target, &out.join(format!("arm{i}.log")))?;
+        let launched = Instant::now();
+        loop {
+            ensure!(
+                arm.0.try_wait()?.is_none() && launched.elapsed().as_secs() < 20,
+                "boot {i}"
+            );
+            if String::from_utf8_lossy(&fs::read(&path).unwrap_or_default())
+                .contains("AOS node management UART ready")
+            {
+                break;
+            }
+            sleep(Duration::from_millis(100));
+        }
+        sleep(Duration::from_millis(350));
+        drop(arm);
+        let uart = fs::read(path)?;
+        fs::write(out.join(format!("uart{i}")), &uart)?;
+        let captured = resume_console(c, &session, combined.len(), &status)?;
+        fs::write(out.join(format!("capture{i}")), &captured)?;
+        ensure!(
+            uart == captured && String::from_utf8_lossy(&uart).contains("AOS node admission ready"),
+            "boot {i}: uart {} received {}",
+            uart.len(),
+            captured.len()
+        );
+        let previous = out.join("frame1");
+        let archive = archive_read(
+            c,
+            (i == 2).then_some(previous.as_path()),
+            &out.join(format!("frame{i}")),
+        )?;
+        ensure!(archive == uart, "client archive {i}");
+        combined.extend_from_slice(&uart);
+        ensure!(resume_console(c, &session, 0, &status)? == combined);
+    }
+    // Disconnect the actual background reader, then reattach for the
+    // independent foreground unplug test. No automatic reopen on hotplug.
+    monitor.write_all(b"device_del adapter\n")?;
+    let wait_device = |cmd: &str| -> Result<()> {
+        let before = Instant::now();
+        while !c.noninteractive(&c.key, cmd, &[])?.status.success() {
+            ensure!(before.elapsed().as_secs() < 10, "{cmd}");
+            sleep(Duration::from_millis(100));
+        }
+        Ok(())
+    };
+    wait_device("test ! -e /dev/ttyUSB0")?;
+    denied("aos-capture", "collector unavailable", "unplugged")?;
+    monitor.write_all(
+        b"device_add usb-serial,id=adapter,always-plugged=on,chardev=probe,serial=AOS-LAB\n",
+    )?;
+    wait_device("test -c /dev/ttyUSB0")?;
+    denied("aos-capture", "collector unavailable", "reattached")?;
+    fs::write(
+        out.join("sessions.json"),
+        serde_json::to_vec(
+            &json!({"sessions":[id,session],"boots":[2,1],"stale_denied":true,"busy_denied":true,"loss_detected":true}),
+        )?,
+    )?;
     Ok(())
 }

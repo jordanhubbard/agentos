@@ -4379,6 +4379,13 @@ stream is untrusted and may contain private boot logs or terminal controls.
 Only a physically receive-only connection can exclude signals back to
 the target. Root can replace the reader and change tty settings.
 
+The [detached USB collector](qualification/dec31/usb-monitor/) retains up
+to two 1 MiB segments across operator disconnects. USB snapshots use a
+fresh collector UUID for the cursor namespace. The segments, listener
+and identity are under Linux root control. Readers require liveness and
+a stable session. A restart discards buffered data. Record a gap and
+start a fresh private archive after any collector or adapter loss.
+
 ### USB-installed admission pair in QEMU
 
 [USB placement](qualification/dec31/usb-pair/) uses a separate, explicitly
