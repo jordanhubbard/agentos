@@ -1,0 +1,6 @@
+#468. Lose the dispatch IDs and the output channel and kill both managers.
+Recover matching PC and Arm completed jobs from the private journal alone.
+Preserve both refused jobs as unconfirmed. Never initiate network calls or
+resubmit. Reject damaged records, orphan completions and unsafe paths without
+partial output. Replay older manager-loss archives, run a fresh installed
+QEMU pair, exercise the Make command and run host regressions.

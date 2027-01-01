@@ -19,20 +19,23 @@ struct Member {
     known_hosts: String,
 }
 
+fn valid_boot(boot: &str) -> bool {
+    boot.len() == 36
+        && boot.bytes().enumerate().all(|(j, b)| {
+            if matches!(j, 8 | 13 | 18 | 23) {
+                b == b'-'
+            } else {
+                b.is_ascii_hexdigit()
+            }
+        })
+}
+
 fn inventory(raw: &str) -> Result<Vec<Member>> {
     let nodes: Vec<Member> = serde_json::from_str(raw)?;
     ensure!((1..=16).contains(&nodes.len()), "expected 1..16 managers");
     for (i, node) in nodes.iter().enumerate() {
         ensure!(
-            node.port != 0
-                && node.boot.len() == 36
-                && node.boot.bytes().enumerate().all(|(j, b)| {
-                    if matches!(j, 8 | 13 | 18 | 23) {
-                        b == b'-'
-                    } else {
-                        b.is_ascii_hexdigit()
-                    }
-                }),
+            node.port != 0 && valid_boot(&node.boot),
             "invalid manager identity"
         );
         ensure!(
@@ -187,9 +190,14 @@ fn validate_request(id: &str) -> Result<()> {
 fn main() -> Result<()> {
     let job = env::args()
         .nth(1)
-        .context("expected arm-progress, pc99-survivor, arm-reconcile, pc99-reconcile, arm-history or pc99-history")?;
+        .context("expected journal-list, arm-progress, pc99-survivor, arm-reconcile, pc99-reconcile, arm-history or pc99-history")?;
     ensure!(env::args().count() == 2, "expected a single job");
     let storage = env::var_os("MGMT_JOURNAL").map(std::path::PathBuf::from);
+    if job == "journal-list" {
+        let rows = journal::list(storage.as_deref().context("MGMT_JOURNAL required")?)?;
+        writeln!(std::io::stdout().lock(), "{rows}")?;
+        return Ok(());
+    }
     if matches!(job.as_str(), "arm-history" | "pc99-history") {
         let journal = journal::Journal::open(
             storage.as_deref().context("MGMT_JOURNAL required")?,

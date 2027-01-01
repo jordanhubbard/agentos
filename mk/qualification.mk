@@ -4770,6 +4770,10 @@ qualification-management-history: test-management-pc test-management-node test-m
 qualification-management-pc-reconcile: test-management-pc test-management-node test-management-place
 	PC_PAIR_RESULT="$${MGMT_RESULT:?set MGMT_RESULT}" timeout -k 10 650 cargo test --locked --offline -p xtask --test management -- --ignored --exact installed_pc::discarded --nocapture
 
+.PHONY: management-journal-list
+management-journal-list:
+	cargo run --locked --offline -q -p xtask --bin agentos-place -- journal-list
+
 .PHONY: management-history-arm management-history-pc
 management-history-arm:
 	cargo run --locked --offline -q -p xtask --bin agentos-place -- arm-history

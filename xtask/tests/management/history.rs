@@ -78,6 +78,19 @@ pub(super) fn submit(
 }
 
 pub(super) fn offline(out: &Path) -> Result<()> {
+    let output = Command::new(env!("CARGO_BIN_EXE_agentos-place"))
+        .arg("journal-list")
+        .env_remove("MGMT_POOL")
+        .env_remove("MGMT_REQUEST")
+        .env_remove("MGMT_MANAGER")
+        .env("MGMT_JOURNAL", out.join("journal"))
+        .output()?;
+    let rows: Vec<serde_json::Value> = serde_json::from_str(&ok(output)?)?;
+    ensure!(rows.len() == 4);
+    fs::write(
+        out.join("inventory.json"),
+        serde_json::to_vec_pretty(&rows)?,
+    )?;
     for (stage, cmd, job, witness) in [
         (
             "pc-runtime",
@@ -127,6 +140,8 @@ pub(super) fn offline(out: &Path) -> Result<()> {
                 && String::from_utf8_lossy(&missing.stderr).contains("completion unconfirmed")
         );
         let result: serde_json::Value = serde_json::from_str(&ok(query(boot, id)?)?)?;
+        ensure!(rows.contains(&result));
+        ensure!(rows.contains(&json!({"intent":{"version":1,"job":job,"manager":boot,"request":pending},"unconfirmed":true})));
         ensure!(
             result
                 == json!({"historical":true,"intent":{"version":1,"job":job,"manager":boot,"request":id},"receipt":live["receipt"]})
@@ -141,7 +156,7 @@ pub(super) fn offline(out: &Path) -> Result<()> {
 }
 
 // Recreate private permissions without ever changing committed evidence.
-pub(super) fn replay(dir: &Path) -> Result<()> {
+pub(super) fn replay(dir: &Path, inventory: bool) -> Result<()> {
     use std::os::unix::fs::DirBuilderExt;
     let temp = tempfile::tempdir()?;
     let out = temp.path();
@@ -164,9 +179,55 @@ pub(super) fn replay(dir: &Path) -> Result<()> {
     }
     copy_records(dir, &journal)?;
     offline(out)?;
+    if inventory {
+        ensure!(fs::read(out.join("inventory.json"))? == fs::read(dir.join("inventory.json"))?);
+    }
     for name in ["pc99-history.json", "arm-history.json"] {
         ensure!(fs::read(out.join(name))? == fs::read(dir.join(name))?);
     }
+    // Damage the last completed entry so an incremental printer would
+    // have already leaked a plausible prefix before detecting the error.
+    let mut done = fs::read_dir(&journal)?
+        .map(|entry| entry.map(|e| e.path()))
+        .collect::<std::io::Result<Vec<_>>>()?;
+    done.retain(|path| path.extension().is_some_and(|ext| ext == "done"));
+    done.sort();
+    ensure!(done.len() == 2);
+    let last = &done[1];
+    let intent = last.with_extension("intent");
+    let saved = out.join("saved");
+    let reject = |why: &str| -> Result<()> {
+        let result = Command::new(env!("CARGO_BIN_EXE_agentos-place"))
+            .arg("journal-list")
+            .env_clear()
+            .env("MGMT_JOURNAL", &journal)
+            .output()?;
+        ensure!(
+            result.status.code() == Some(1)
+                && result.stdout.is_empty()
+                && String::from_utf8_lossy(&result.stderr).contains(why),
+            "{result:?}"
+        );
+        Ok(())
+    };
+    fs::rename(&intent, &saved)?;
+    reject("orphan completion")?;
+    fs::rename(&saved, &intent)?;
+    fs::rename(last, &saved)?;
+    std::os::unix::fs::symlink(&saved, last)?;
+    reject("Too many levels of symbolic links")?;
+    fs::remove_file(last)?;
+    fs::rename(&saved, last)?;
+    fs::write(last, fs::read(&done[0])?)?;
+    reject("unknown field")?;
+    let mut bytes = fs::read(last)?;
+    let offset = bytes.len() - 3;
+    bytes[offset] ^= 1;
+    fs::write(last, bytes)?;
+    reject("damaged journal entry")?;
+    println!(
+        "inventory rejected orphan, symlink, swapped receipt and damaged digest without output"
+    );
     Ok(())
 }
 
