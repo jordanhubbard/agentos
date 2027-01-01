@@ -441,8 +441,12 @@ pub(super) fn boot_usb(
     installed_arm::verify(held, &raw, pin)?;
     let start = Instant::now();
     let mut target = launch(out, dir.path(), "usb-runtime", false)?;
-    let frame = screen(dir.path(), &mut target, "usb-runtime", 0, false)?;
+    let frame = screen(dir.path(), &mut target, "usb-runtime", 2, false)?;
     let elapsed = start.elapsed().as_millis();
+    // Keep the first matching raster independent of transport samples 0 and 1.
+    let bytes = fs::read(frame)?;
+    fs::write(out.join("pc.ppm"), &bytes)?;
+    let initial = format!("{:x}", Sha256::digest(&bytes));
     ensure!(target.0.try_wait()?.is_none());
     if let Some((client, session, channel)) = observer {
         let captures = frames(
@@ -455,6 +459,7 @@ pub(super) fn boot_usb(
             client,
             session,
         )?;
+        same_raster(&initial, &captures)?;
         fs::write(
             out.join("frames.json"),
             serde_json::to_vec_pretty(&captures)?,
@@ -463,12 +468,10 @@ pub(super) fn boot_usb(
     drop(target);
     installed_arm::verify(held, &raw, pin)?;
     fs::rename(&raw, disk)?;
-    let bytes = fs::read(frame)?;
-    fs::write(out.join("pc.ppm"), &bytes)?;
     fs::write(
         out.join("display.json"),
         serde_json::to_vec_pretty(&json!({
-            "pc_sha256": pin, "frame_sha256": format!("{:x}",Sha256::digest(&bytes)),
+            "pc_sha256": pin, "frame_sha256": initial,
             "elapsed_ms":elapsed, "physical":false, "bars":64, "serial":false, "network":false
         }))?,
     )?;
@@ -527,5 +530,33 @@ fn pack_display() -> Result<()> {
         second["packet_sha256"] != first["packet_sha256"]
             && second["ppm_sha256"] == first["ppm_sha256"]
     );
+    Ok(())
+}
+
+// Only the static USB survivor has this invariant. Installer screens may change.
+pub(super) fn same_raster(initial: &str, captures: &[Value]) -> Result<()> {
+    ensure!(captures.len() == 2, "expected two display packets");
+    for (index, frame) in captures.iter().enumerate() {
+        ensure!(
+            frame["sent"]["ppm_sha256"] == initial && frame["received"]["ppm_sha256"] == initial,
+            "USB snapshot {index} differs from initial diagnostic raster"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn static_usb_requires_both_directions_and_samples() -> Result<()> {
+    let captures = vec![json!({"sent":{"ppm_sha256":"a"},"received":{"ppm_sha256":"a"}}); 2];
+    let frames = &captures;
+    same_raster("a", frames)?;
+    ensure!(same_raster("b", frames).is_err() && same_raster("a", &frames[..1]).is_err());
+    for i in 0..2 {
+        for role in ["sent", "received"] {
+            let mut wrong = frames.clone();
+            wrong[i][role]["ppm_sha256"] = json!("b");
+            ensure!(same_raster("a", &wrong).is_err());
+        }
+    }
     Ok(())
 }
