@@ -5355,3 +5355,9 @@ check-installer-stay:
 .PHONY: check-installer-combined
 check-installer-combined: check-installer-stay
 	@/usr/bin/timeout -k 5 90 cargo test --locked --offline -p xtask --test management -- --ignored --exact usb_boot::stay::arm_archive
+
+.PHONY: inventory-installer-transfer
+inventory-installer-transfer:
+	@test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
+	@/usr/bin/timeout -k 10 600 cargo test --locked --offline -p xtask --test management -- --ignored --exact local::inventory::standard --nocapture
+	@jq -e '.passed == true and .embedded_match == true and .physical == false' "$$MGMT_RESULT/result.json"

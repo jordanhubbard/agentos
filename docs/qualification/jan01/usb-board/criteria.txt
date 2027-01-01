@@ -1,0 +1,8 @@
+#468. From the standard credential-free transfer alone verify the
+independent manifest pin and all three raw streams. Identify every
+visible FAT file, every regular GRUB tar member on setup and PC and
+every regular setup initrd member with byte length and SHA-256.
+Bind both embedded images and metadata to the received archives.
+Require prior PC loader, Pi payload, loader, firmware, DTB, config,
+license and setup component pins. Refuse a different transfer before
+parsing its filesystems. No physical or public distribution claim.
