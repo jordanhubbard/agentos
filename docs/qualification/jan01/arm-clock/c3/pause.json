@@ -1,0 +1,25 @@
+{
+  "at_verdict": 39,
+  "complete_by_us": null,
+  "coordinated": true,
+  "held_us": 4500164,
+  "last_incomplete_us": null,
+  "states": [
+    {
+      "running": true,
+      "status": "running"
+    },
+    {
+      "running": false,
+      "status": "paused"
+    },
+    {
+      "running": false,
+      "status": "paused"
+    },
+    {
+      "running": true,
+      "status": "running"
+    }
+  ]
+}

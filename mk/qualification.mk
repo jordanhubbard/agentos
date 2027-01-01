@@ -5203,3 +5203,9 @@ test-arm-uart-flags: export AOS_LATE_TX := 1
 test-arm-uart-flags: export AOS_QUEUE_AUDIT := 1
 test-arm-uart-flags: test-arm-port-audit
 	@test -s "$$MGMT_RESULT/arm-runtime-restart/flags.json"
+
+.PHONY: test-arm-stall test-arm-suspend
+test-arm-stall: export AOS_PAUSE_TRIAL := abrupt
+test-arm-suspend: export AOS_PAUSE_TRIAL := coordinated
+test-arm-stall test-arm-suspend: test-arm-uart-flags
+	@test -s "$$MGMT_RESULT/arm-runtime-restart/pause.json"

@@ -279,3 +279,43 @@ fn post_verdict() -> Result<()> {
     }
     Ok(())
 }
+
+#[test]
+fn suspension_receipts() -> Result<()> {
+    let base = Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/jan01/arm-clock");
+    let mut boots = std::collections::BTreeSet::new();
+    for name in ["a1", "a2", "a3", "a4", "c1", "c2", "c3", "c4", "paired"] {
+        let dir = base.join(name);
+        let coordinated = !name.starts_with('a');
+        let incomplete = matches!(name, "a1" | "a3");
+        let expected = if incomplete { 0 } else { 39 };
+        let mut row = read(&dir.join("pause.json"))?;
+        pause::check(&row, coordinated, expected)?;
+        ensure!(pause::check(&row, !coordinated, expected).is_err());
+        ensure!(pause::check(&row, coordinated, 39 - expected).is_err());
+        let boot = if incomplete {
+            let boot = missing(&dir)?;
+            let mut delayed = fs::read(dir.join("delayed.tx"))?;
+            ensure!(tx::compare(&dir, &delayed)? == 39);
+            delayed[585 + 6] ^= 1;
+            delayed[585 + 38] ^= 1;
+            ensure!(tx::compare(&dir, &delayed).is_err());
+            row["complete_by_us"] = row["last_incomplete_us"].clone();
+            boot
+        } else {
+            ensure!(
+                read(&dir.join("result.json"))?["passed"] == true
+                    && !dir.join("delayed.tx").try_exists()?
+            );
+            if coordinated {
+                row["states"][2]["running"] = json!(true);
+            } else {
+                row["held_us"] = json!(0);
+            }
+            verify(&dir, false, true)?
+        };
+        ensure!(pause::check(&row, coordinated, expected).is_err());
+        ensure!(boots.insert(boot));
+    }
+    Ok(())
+}

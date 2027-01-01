@@ -272,13 +272,22 @@ fn installer_state(dir: &Path) -> Result<serde_json::Value> {
 }
 
 fn monitor_state(dir: &Path, port: bool) -> Result<serde_json::Value> {
+    let mut read = qmp_reader(dir, port)?;
+    let status = read(Some(json!({"execute":"query-status"})))?;
+    monitor_report(port, status, read)
+}
+
+fn qmp_reader(
+    dir: &Path,
+    port: bool,
+) -> Result<impl FnMut(Option<serde_json::Value>) -> Result<serde_json::Value>> {
     use std::io::{BufRead, BufReader, Read};
     use std::os::unix::net::UnixStream;
     let socket = UnixStream::connect(dir.join(if port { "late.qmp" } else { "installer.qmp" }))?;
     socket.set_write_timeout(Some(Duration::from_secs(1)))?;
     let mut reader = BufReader::new(socket);
     let deadline = Instant::now() + Duration::from_secs(2);
-    let mut read = |request: Option<serde_json::Value>| -> Result<serde_json::Value> {
+    let mut read = move |request: Option<serde_json::Value>| -> Result<serde_json::Value> {
         if let Some(cmd) = &request {
             writeln!(reader.get_mut(), "{cmd}")?;
         }
@@ -304,7 +313,13 @@ fn monitor_state(dir: &Path, port: bool) -> Result<serde_json::Value> {
     };
     read(None)?;
     read(Some(json!({"execute":"qmp_capabilities"})))?;
-    let status = read(Some(json!({"execute":"query-status"})))?;
+    Ok(read)
+}
+fn monitor_report(
+    port: bool,
+    status: serde_json::Value,
+    mut read: impl FnMut(Option<serde_json::Value>) -> Result<serde_json::Value>,
+) -> Result<serde_json::Value> {
     let mut info = |what: &str| -> Result<String> {
         let value = read(Some(
             json!({"execute":"human-monitor-command","arguments":{"command-line":what}}),
