@@ -3,7 +3,7 @@
 Refresh this ledger from the named authority before rendering a release
 edition. “Planned” and “under qualification” are not synonyms for shipped.
 
-Release narrative refresh: 2026-12-26 for the v0.9.0 edition. The historical
+Release narrative refresh: 2026-12-31 for the v0.10.0 edition. The historical
 receipts below qualify only their named revisions. The new edition requires
 its own clean-commit release check and published receipt.
 
@@ -86,3 +86,15 @@ the manager or enumerate dynamic queue mappings.
 | The compute interface returns verified ordered work | [Mixed ISA](../../qualification/dec26/cm5-mixed/) and [software Vulkan](../../qualification/dec26/cm5-sel4-vulkan/) use separately booted systems. Each worker owns local memory. The evidence excludes physical VideoCore acceleration. |
 | Separate pure jobs have separate checkpoint identities | [V2 adversarial restarts](../../qualification/dec26/cm5-job-records/) reject exchanged records. Trusted local storage remains necessary. |
 | Time limits and overhead have independent verdicts | [Paired serial trial](../../qualification/dec26/trace-idle/) met all deadlines and missed cost targets. [Shutdown trials](../../qualification/dec26/cm5-poweroff/) caught a panic following verified output. The earlier soft lockup remains unexplained. |
+
+## v0.10.0 evidence review
+
+- [Three deferred-drain transfers](../../qualification/dec29/live-deferred-drain/)
+  measured 2.519055 to 2.729208 seconds through dispatch and 4.196667 to
+  4.637880 seconds through application response. Maximum sampled disk gap
+  was 6.111 seconds. Opt-in on compatible Arm QEMU boards only.
+- [Mixed compute recovery](../../qualification/dec31/cm5-field-recovery/)
+  used six TLS workers and a coordinator, with Linux and software Vulkan.
+- [Diagnostic media](../../qualification/dec31/install-menu/) passed two
+  archive readbacks. Arm firmware read the Pi payload without executing it.
+  Nothing here establishes physical installation or tracing performance.
