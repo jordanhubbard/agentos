@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-2-Clause
 //! Only newly created regular files are eligible as target drives.
 #![cfg(target_os = "linux")]
+#[path = "management/display.rs"]
+mod display;
 #[path = "management/history.rs"]
 mod history;
 #[path = "management/inputs.rs"]
@@ -334,19 +336,13 @@ fn run_stage(
     run_with_ready(repo, out, dir, stage, other, media, |_, _| Ok(None))
 }
 
-fn run_with_ready(
+fn start_manager(
     repo: &Path,
     out: &Path,
     dir: &Path,
     stage: &str,
     other: &str,
-    media: Media,
-    ready: impl FnOnce(&Client, &mut Vm) -> Result<Option<[u64; 4]>>,
-) -> Result<()> {
-    let arm_installer = stage == "arm-installer";
-    let virt_install = media != Media::Standard;
-    ensure!(!virt_install || arm_installer);
-    let installer = stage == "installer" || arm_installer;
+) -> Result<(Vm, Client, Instant, String)> {
     let image = dir.join(stage);
     let key = dir.join(format!("{stage}.key"));
     let wrong = dir.join(format!("{other}.key"));
@@ -426,6 +422,24 @@ fn run_with_ready(
     pin(&dir.join(format!("{other}.key.pub")))?;
     client.deny(&client.key, "HOST IDENTIFICATION HAS CHANGED")?;
     pin(&image.join("host.pub"))?;
+    Ok((admin, client, start, identity))
+}
+fn run_with_ready(
+    repo: &Path,
+    out: &Path,
+    dir: &Path,
+    stage: &str,
+    other: &str,
+    media: Media,
+    ready: impl FnOnce(&Client, &mut Vm) -> Result<Option<[u64; 4]>>,
+) -> Result<()> {
+    let arm_installer = stage == "arm-installer";
+    let virt_install = media != Media::Standard;
+    ensure!(!virt_install || arm_installer);
+    let installer = stage == "installer" || arm_installer;
+    let (mut admin, client, start, identity) = start_manager(repo, out, dir, stage, other)?;
+    let image = dir.join(stage);
+    let port = client.port;
     let arm = stage == "arm-runtime";
     let mut cmd = Command::new(if arm || arm_installer {
         "qemu-system-aarch64"
@@ -837,7 +851,7 @@ fn writer_admission() -> Result<()> {
     Ok(())
 }
 
-fn prepare_inputs(dir: &Path) -> Result<()> {
+fn prepare_manager_inputs(dir: &Path) -> Result<()> {
     let deps = PathBuf::from(env::var("MGMT_DEPS")?);
     for line in include_str!("../../docs/qualification/dec21/installer/firmware.sha256").lines() {
         let (hash, name) = line.split_once("  ").unwrap();
@@ -863,6 +877,10 @@ fn prepare_inputs(dir: &Path) -> Result<()> {
             ])
             .output()?)?;
     }
+    Ok(())
+}
+fn prepare_inputs(dir: &Path) -> Result<()> {
+    prepare_manager_inputs(dir)?;
     let arm = PathBuf::from(env::var("MGMT_ARM")?);
     for line in include_str!("../../boards/qemu-aarch64/admission.sha256").lines() {
         let (hash, name) = line.split_once("  admission/").unwrap();

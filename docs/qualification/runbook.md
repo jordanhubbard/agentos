@@ -2503,6 +2503,42 @@ The SSH session lands in a private Linux VM with root privileges. Open
 the corresponding diagnostic link before target boot. Terminate the
 management VM and rotate credentials at the transition to runtime.
 
+For a PC with no firmware UART, the [display qualification](dec31/ssh-display/)
+uses a dedicated manager session for screen snapshots. Use installer
+or runtime only. Never attach a target UART, second producer or debugger
+to the same channel. The capture host keeps monitor authority. Supply
+a complete, trusted 1920×1080 binary PPM file on that host. An HDMI
+capture source for physical machines remains unqualified.
+
+Use a new private archive directory. Set MGMT_OUT to the running
+manager's private directory on the capture host. Set MGMT_IDENTITY,
+MGMT_KNOWN_HOSTS and MGMT_PORT as for management-read. Set MGMT_MANAGER
+to the expected manager boot UUID from the independently pinned SSH
+session. Transfer the sender receipt over a trusted path if the operator
+and capture host are separate. Both the raw file and archive expose
+all visible screen content. Restrict retention and access accordingly.
+
+```sh
+set -eu
+umask 077
+snap=$(mktemp -d /var/tmp/aos-display.XXXXXXXX)
+unset MGMT_PREVIOUS MGMT_PREVIOUS_SHA256
+MGMT_PPM="$source_ppm" make -s GUEST_OS=none management-send-display >"$snap/sent.json"
+export MGMT_DISPLAY_SHA256=$(jq -er .packet_sha256 "$snap/sent.json")
+export MGMT_ARCHIVE="$snap/first.frame"
+make -s GUEST_OS=none management-read
+MGMT_PPM="$snap/first.ppm" make -s GUEST_OS=none management-extract-display
+```
+
+Complete each read and extraction before sending again. For the next
+read set MGMT_PREVIOUS to the previous successful frame path, refresh
+the packet pin and use new output filenames. A sender receipt only
+confirms local submission. If SSH read a partial packet, preserve it
+and repeat the read to a fresh path with the same previous cursor and
+same pin, without sending again. Stop on loss, manager change or an
+uncertain send. Start a new isolated session before resuming. No image
+can establish current liveness or justify replaying a control command.
+
 For a [two-target installation rehearsal](dec31/installed-pair/), use
 `make GUEST_OS=none qualification-installed-pair` with private QEMU
 storage. This test deliberately stops the PC99 emulator while the Arm

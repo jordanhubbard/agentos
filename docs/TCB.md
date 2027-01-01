@@ -2536,6 +2536,21 @@ during this check and cannot process other faults on its normal endpoint.
 QEMU timeout and operator power-off are external recovery mechanisms.
 No untrusted workload belongs in this composition.
 
+### Display capture through a dedicated manager
+
+The [PC display experiment](qualification/dec31/ssh-display/) trusts
+the host that owns the target monitor, the capture producer, private
+socket paths, pinned management session and out-of-band packet digest.
+The Linux manager can see every pixel. Keep each session dedicated to
+one target and role. Never use a shared desktop as its input. The
+operator decoder accepts one bounded zlib stream and requires the
+expected manager boot and packet hash. A random per-send value
+distinguishes repeated identical pictures. It cannot prevent a trusted
+producer from submitting old pixels. The target can draw a false status
+screen. Disk inspection and process observations remain separate.
+No monitor or guest authority is transferred to the manager by the
+display protocol.
+
 ### PC99 opt-in boot admission
 
 The [diagnostic admission build](qualification/dec31/pc-admission/)

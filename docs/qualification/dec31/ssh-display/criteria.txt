@@ -1,0 +1,13 @@
+#468. From a trusted host deliver a bounded 1080p P6 snapshot through
+the dedicated manager channel. Recover via pinned SSH with no target
+UART, debug port, network or credentials. Check firmware and PC99
+runtime images independently, exact pixels, manager boot, fresh packet,
+wrong key and pin, revocation, truncation, stale data and no overwrite.
+Disposable disk files only. Keep QMP out of the manager.
+
+Additional installed scenario. Use only the existing pinned compact
+writer and a newly created regular file. Require two live captures of
+the reviewed EFI success frame before shutdown, full 8 GB target hash
+and inode continuity before and after a separate cold boot of that
+disk, two live runtime captures of the survivor marker, fresh managers
+and no target UART, debugcon, network or external device selection.
