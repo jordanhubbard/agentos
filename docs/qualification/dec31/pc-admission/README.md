@@ -108,15 +108,16 @@ uses its separate counter and retirement protocol.
 
 ## Installed measurements
 
-| Trial | PC launch to CLI reply | Arm progress | Arm restart observed | Total test |
+| Trial | PC launch to CLI reply | Arm progress | Arm restart observed | Paired test |
 |---|---:|---:|---:|---:|
 | [First](efi/) | 5,009,531 µs | 417 to 8351 | 1,667,623 µs | 103.04 s |
 | [Repeat](installed/) | 4,704,758 µs | 279 to 8616 | 1,525,116 µs | 102.78 s |
+| [Single command](combined/) | 4,700,316 µs | 641 to 11289 | 1,473,883 µs | 102.31 s |
 
 The PC interval starts after target process creation and includes
 firmware, boot, SSH inventory and processing. It measures neither
 migration nor a service deadline. Restart time is a host observation
-while the Arm management session stayed up. Both runs denied peer
+while the Arm management session stayed up. All three runs denied peer
 credentials and host substitutions, stale membership, wrong role and
 repeat submission. PC login was denied after removing the key.
 Each pc.json, placement.json and node.jsonl records the live responses.
@@ -124,7 +125,7 @@ The first run predated the extra early PC hash check and standalone
 inode replacement test. Both writers already verified staged input.
 The repeat uses [the EFI harness](efi-source).
 
-[Replay](replay.gz) checks both installations, the pins, PC prompt,
+[Replay](all-three.gz) checks all three installations, the pins, PC prompt,
 grant and retirement, Arm status counters and four-frame restart audit.
 It challenges a swapped manager, refused grant, stale counter, altered
 frame and reused frame. This depends on trustworthy archives. It cannot
@@ -148,3 +149,30 @@ post-install isolation. Same-ISA migration needs another compatible host.
 The two fixed jobs confer no arbitrary placement, cross-ISA migration,
 consensus, GPU or cluster ownership guarantee. The separate tracing
 cost and CM5 issues remain open.
+
+## Single command and baseline checks
+
+[Combined log](single.gz) exercised the Make entry point with
+PC99_ADMIT_DISK, MGMT_RESULT and MGMT_WRITER unset. The reported
+102.31 seconds covers the paired test only. The full command additionally
+built and booted the diagnostic and setup failure images and exercised
+the stock survivor. The initial two-run [replay](replay.gz) was extended
+to the third installation. [Compact media](compact.gz) passed three
+independent checks on the older PC99 and Pi kit. The compact preflight
+explicitly reports cluster_installer false.
+
+## Regression gate
+
+Both clean clones passed `make gate QEMU_TEST_TIMEOUT=300` with
+a 3600-second outer timeout. [Initial source](gate-source) ran on
+logical CPUs 24–31 ([log](gate.gz), [network](gate-vnet/receipt.json)).
+[Corrected source](final-source) ran on 16–23 ([log](final.gz),
+[network](final-vnet/receipt.json)). These runs overlapped on a
+shared machine. Each recorded 47 board PASS lines. The second clone
+matches the submitted kernel, platform, services, management tools
+and xtask/src. Subsequent changes cover management tests, Make
+orchestration and documentation. The stock gate exercises neither
+opt-in admission nor the new paired EFI install. Use the live tests
+above for those claims. The [final host run](checkhost.gz) passed
+including 682 focused tests, 171 ignored, after extending replay to
+three installations. No hardware or performance qualification follows.

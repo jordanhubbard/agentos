@@ -219,7 +219,7 @@ fn paired_admission_replay() -> Result<()> {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/dec31/pc-admission");
     let mut identities = std::collections::BTreeSet::new();
     let mut challenges = std::collections::BTreeSet::new();
-    for run in ["efi", "installed"] {
+    for run in ["efi", "installed", "combined"] {
         let dir = root.join(run);
         let read = |name: &str| -> Result<Value> {
             Ok(serde_json::from_slice(&fs::read(dir.join(name))?)?)
