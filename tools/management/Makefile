@@ -11,6 +11,7 @@ image:
 	# Reuse the local image's no-SSH policy for QEMU admission payloads.
 	admission=0
 	case "$$MGMT_STAGE" in
+	  usb-primary-local) admission=2; MGMT_STAGE=usb-local ;;
 	  usb-admission-local) admission=1; MGMT_STAGE=usb-local ;;
 	  usb-admission) admission=1 ;;
 	esac
@@ -63,6 +64,7 @@ image:
 	if [[ "$$MGMT_STAGE" = usb-local || "$$MGMT_STAGE" = usb-menu || "$$MGMT_STAGE" = usb-admission ]]; then
 	  echo "f913bd9c704ac8a5fc7f06603d8edc5f93714e9ebadade2a846c4cb0beb410a3  $$out/linux" | sha256sum -c -
 	  if (( admission )); then flags+=(-DAOS_USB_ADMISSION); fi
+	  if (( admission == 2 )); then flags+=(-DAOS_PRIMARY_UART); fi
 	  if [[ "$$MGMT_STAGE" = usb-local ]]; then flags+=(-DAOS_USB_LOCAL); fi
 	  $(CC) -static -Os -Wall -Wextra -Werror "$${flags[@]}" installer.c -o "$$tree/init"
 	  if [[ "$$MGMT_STAGE" != usb-local ]]; then
@@ -95,6 +97,7 @@ image:
 	      # The two fixed admission images have no interchangeable physical board profile.
 	      pin=37d7313c184fbb7ac673c4223cc3b1c00ab8ac74bf63f19f3e854b1144ba0a27
 	      if [[ "$$board" = arm-virt ]]; then pin=$$(grep "  admission/port.raw$$" ../../boards/qemu-aarch64/admission.sha256 | cut -c1-64); fi
+	      if [[ "$$board" = arm-virt && "$$admission" = 2 ]]; then pin=$$(grep "  qemu_virt_aarch64[.]raw$$" ../../boards/rpi5/primary.sha256 | cut -c1-64); fi
 	      test "$$(sha256sum "$$file" | cut -c1-64)" = "$$pin" || { echo "Invalid $$board admission disk" >&2; exit 1; }
 	      printf "%s %s\n" "$$pin" "$$(stat -c%s "$$file")" >"$$tree/etc/$$board.info"
 	      zstd -q -3 --single-thread --check "$$file" -o "$$tree/etc/$$board.zst"

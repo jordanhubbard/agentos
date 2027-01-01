@@ -86,11 +86,16 @@ static int menu(void) {
     errx(1, "Installer requires a terminal");
   char answer[32];
 #ifdef AOS_USB_ADMISSION
+#ifdef AOS_PRIMARY_UART
+#define ARM_LABEL "Arm virt admission (single UART)"
+#else
+#define ARM_LABEL "Arm virt admission"
+#endif
   const char *arm = "arm-virt", *pc_label = "PC99 admission",
-             *arm_label = "Arm virt admission";
+             *arm_label = ARM_LABEL;
   puts("\nagentOS  |  QEMU ONLY - prepare an admission disk\n"
        "Use a separate, blank virtual USB drive. All target bytes will be replaced.\n"
-       "  1   PC99 admission\n  2   Arm virt admission\n"
+       "  1   PC99 admission\n  2   " ARM_LABEL "\n"
 #else
   const char *arm = "pi5b", *pc_label = "PC x86-64 UEFI",
              *arm_label = "Raspberry Pi 5B";
