@@ -1,5 +1,10 @@
 # Serial IPC under pool exhaustion
 
+[Release queue overlap](dec31/trace-queue-edges/) covered 99.05% of
+host wall time in traced 15–25 ms batch calls in three diagnostic boots.
+Most overlap occurred on the requester before handling and on serial
+after encoding. Run `make GUEST_OS=none qualification-trace-queue-edges-replay`.
+
 [Service timing](dec31/trace-status-edges/) put 2.45% of elapsed
 traced STATUS ticks for 15–25 ms batch calls inside the measured
 handler interval. [Sporadic serial replenishment](dec31/trace-unblock/)

@@ -1469,6 +1469,7 @@ qualification-trace-deep-group-replay qualification-trace-deep-group-screen \
 qualification-trace-serial20-replay qualification-trace-serial20-screen \
 qualification-trace-unblock-replay qualification-trace-unblock-screen \
 qualification-trace-status-edges-replay \
+qualification-trace-queue-edges-replay \
 qualification-trace-deep-phases-replay \
 qualification-trace-asymmetric-replay qualification-trace-asymmetric-screen \
 qualification-trace-deep-irq-replay qualification-trace-deep-irq-screen \
@@ -4827,3 +4828,16 @@ qualification-trace-unblock-screen: export UNBLOCK_SCREEN := 1
 qualification-trace-unblock-replay qualification-trace-unblock-screen: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec31/trace-unblock
 qualification-trace-unblock-replay qualification-trace-unblock-screen: BATCH_REPLAY := budget::residency::admission::release::unblock::replay
 qualification-trace-unblock-replay qualification-trace-unblock-screen: test-trace-group
+
+.PHONY: qualification-trace-queue-edges-probe
+qualification-trace-queue-edges-probe:
+	@test -n "$$SCHED_WORK"
+	(cd "$$SCHED_WORK" && sha256sum --strict -c "$(CURDIR)/docs/qualification/dec24/trace-scheduler/header.sha256")
+	(cd "$$SEL4_SDK" && sha256sum --strict -c "$(CURDIR)/docs/qualification/dec24/trace-scheduler/kernel.sha256")
+	gzip -dc docs/qualification/dec31/trace-queue-edges/probe.patch.gz | patch -s --fuzz=0 -o "$$SCHED_WORK/queue.c" docs/qualification/dec31/trace-status-edges/probe.c
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -shared -fPIC -I"$$SCHED_WORK" $$(pkg-config --cflags glib-2.0) \
+		"$$SCHED_WORK/queue.c" -o "$$SCHED_WORK/queue.so"
+
+.PHONY: qualification-trace-queue-edges-replay
+qualification-trace-queue-edges-replay: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec31/trace-queue-edges
+qualification-trace-queue-edges-replay: BATCH_REPLAY := budget::residency::admission::release::status_edges::queue::replay
