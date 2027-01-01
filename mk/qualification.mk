@@ -1483,6 +1483,7 @@ qualification-trace-joined-replay qualification-trace-joined-screen \
 qualification-trace-prefix-replay qualification-trace-prefix-screen \
 qualification-trace-inline-replay qualification-trace-inline-screen \
 qualification-trace-four-replay qualification-trace-four-screen \
+qualification-trace-frame-phases-replay \
 qualification-trace-frame-group-replay qualification-trace-frame-group-screen \
 qualification-trace-group37-replay qualification-trace-group37-screen \
 qualification-trace-serial37-replay qualification-trace-serial37-screen \
@@ -5082,3 +5083,34 @@ test-trace-frame-group: test-trace-group
 		gzip -dc "$$dir/trace-frame-group/$$variant.patch.gz" >"$$work/joint"; \
 		cmp "$$work/expected" "$$work/joint"; \
 	done; echo "PASS: exact STATUS frame and grouped collector patches"
+
+.PHONY: qualification-trace-frame-phases-live
+qualification-trace-frame-phases-live: test-trace-frame-group
+	@set -eu; umask 077; test -n "$(TRACE_FRAME_LAB)" && test -n "$(SCHED_WORK)" || exit 2; \
+	src="$(CURDIR)/docs/qualification/dec31"; out=$$(realpath -m "$(SCHED_WORK)"); \
+	cd "$(TRACE_FRAME_LAB)"; exec 9<.; flock -n 9; \
+	test "$$(pwd -P)" = "$$(git rev-parse --show-toplevel)"; \
+	test "$$(git rev-parse HEAD)" = "$$(cat "$$src/trace-frame-phases/base")"; \
+	mkdir "$$out"; mkdir "$$out/paired"; applied=; \
+	restore() { if test -n "$$applied"; then git apply -R "$$applied" || exit 2; applied=; fi; }; \
+	trap restore EXIT; trap 'exit 130' INT TERM HUP; \
+	unset SCHED_WORK MAKEFLAGS MAKELEVEL MFLAGS MAKEOVERRIDES; \
+	for n in joint-1 frame-1 frame-2 joint-2 joint-3 frame-3 restored; do \
+		test -z "$$(git status --porcelain)"; target=test-trace-slices; \
+		case "$$n" in joint-*) v=frame-group;; frame-*) v=status-frame;; restored) v=; target=test-trace-paired;; esac; \
+		if test -n "$$v"; then \
+			gzip -dc "$$src/trace-$$v/trial.patch.gz" >"$$out/$$v.patch"; \
+			git apply "$$out/$$v.patch"; applied="$$out/$$v.patch"; \
+		fi; \
+		echo "$$n $$(date -u +%FT%TZ)" | tee -a "$$out/order"; f="$$out/paired/$$n"; rc=0; \
+		timeout -k 10 580 make -j4 "$$target" QEMU_TEST_TIMEOUT=300 >"$$f.log" 2>&1 || rc=$$?; \
+		restore; echo "$$rc" >"$$f.rc"; gzip -n "$$f.log"; \
+		test -z "$$(git status --porcelain)"; test "$$rc" = 0; \
+		sha256sum _build/qemu_virt_aarch64/agentos.img >"$$f.sha256"; \
+		sha256sum _build/qemu_virt_aarch64/child_spawn_parent.elf _build/qemu_virt_aarch64/log_drain.elf _build/qemu_virt_aarch64/serial_pd.elf >"$$f.elf"; \
+	done
+
+.PHONY: qualification-trace-frame-phases-replay
+qualification-trace-frame-phases-replay: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec31/trace-frame-phases
+qualification-trace-frame-phases-replay: BATCH_REPLAY := budget::residency::admission::release::frame_group::phases::rotation
+qualification-trace-frame-phases-replay: test-trace-frame-group
