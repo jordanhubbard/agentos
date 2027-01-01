@@ -6,12 +6,12 @@ use std::os::{
     unix::{fs::OpenOptionsExt, net::UnixListener},
 };
 
-struct Terminal {
-    master: File,
-    slave: File,
+pub(super) struct Terminal {
+    pub(super) master: File,
+    pub(super) slave: File,
 }
 impl Terminal {
-    fn open() -> Result<Self> {
+    pub(super) fn open() -> Result<Self> {
         // Allocate only disposable PTYs. No host serial-device discovery.
         let mut master = -1;
         let mut slave = -1;

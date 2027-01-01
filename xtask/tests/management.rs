@@ -17,6 +17,8 @@ mod installed_pair;
 mod installed_pc;
 #[path = "management/local.rs"]
 mod local;
+#[path = "management/primary.rs"]
+mod primary;
 #[path = "management/reboot.rs"]
 mod reboot;
 #[path = "management/restart.rs"]
@@ -55,6 +57,9 @@ impl Drop for Vm {
     }
 }
 fn vm(cmd: &mut Command, log: &Path) -> Result<Vm> {
+    vm_input(cmd, log, Stdio::null())
+}
+fn vm_input(cmd: &mut Command, log: &Path, input: Stdio) -> Result<Vm> {
     let out = File::create_new(log)?;
     // Keep both QEMUs bound to the test even if the harness times out.
     use std::os::unix::process::CommandExt;
@@ -70,7 +75,7 @@ fn vm(cmd: &mut Command, log: &Path) -> Result<Vm> {
         });
     }
     Ok(Vm(cmd
-        .stdin(Stdio::null())
+        .stdin(input)
         .stdout(out.try_clone()?)
         .stderr(out)
         .spawn()?))
@@ -154,6 +159,9 @@ fn exercise_arm(client: &Client, out: &Path) -> Result<()> {
 }
 
 fn arm_lifecycle(client: &Client, out: &Path, placed: Option<[u64; 4]>) -> Result<()> {
+    lifecycle(client, out, placed, true)
+}
+fn lifecycle(client: &Client, out: &Path, placed: Option<[u64; 4]>, debug: bool) -> Result<()> {
     let mut log = File::create_new(out.join("node.jsonl"))?;
     // Invalid spellings must fail locally without consuming the first sequence.
     for request in ["+1 status", "01 status", "1 start +1 1", "1 start 1 01"] {
@@ -219,7 +227,7 @@ fn arm_lifecycle(client: &Client, out: &Path, placed: Option<[u64; 4]>) -> Resul
                 && v["retired"] == retired,
             "unexpected response {v}"
         );
-        if request == "9 start 2 2" {
+        if debug && request == "9 start 2 2" {
             let deadline = Instant::now() + Duration::from_secs(5);
             while !client
                 .command("cat /run/target")?

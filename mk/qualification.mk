@@ -5993,3 +5993,15 @@ test-arm-primary:
 	@set -eu; test -n "$$PRIMARY_OUT"; cd "$$PRIMARY_OUT"; sha256sum --strict -c "$(CURDIR)/boards/rpi5/primary.sha256"
 	/usr/bin/timeout -k 10 180 cargo test --locked --offline -p xtask --lib -- --ignored --exact cmd_test::qualification::arm::port::primary::handoff --nocapture
 	@jq -e '.passed and .exchanges == 520 and .corrupt_refused and (.physical == false)' "$$PRIMARY_OUT/test/result.json"
+
+.PHONY: test-arm-primary-ssh
+test-arm-primary-ssh:
+	/usr/bin/timeout -k 5 90 cargo test --locked --offline -p xtask --test management -- --exact primary::framing uart::serial_input_guards
+	@test -n "$$PRIMARY_OUT" && test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
+	/usr/bin/timeout -k 5 180 cargo test --locked --offline -p xtask --test management -- --ignored --exact primary::handoff --nocapture
+	@jq -e '.passed and .revoked and .disconnect and .replies == 14 and .physical == false' "$$MGMT_RESULT/result.json"
+
+# Separate from the receive-only management-uart. FD 0 carries write authority.
+.PHONY: management-primary
+management-primary:
+	@cargo run --locked --offline -q -p xtask --bin agentos-primary
