@@ -249,6 +249,7 @@ fn screen_captures<const N: usize>(
                 | "lanes"
                 | "group"
                 | "joined"
+                | "deepgroup"
                 | "short8"
                 | "deepirq"
                 | "serialonly"
@@ -2625,6 +2626,7 @@ fn check_pilot_schedule(serial: &str, profile: &str) -> Result<()> {
             | "req40"
             | "req100"
             | "deep"
+            | "deepgroup"
             | "asym"
             | "longserial"
             | "offset"
@@ -2693,7 +2695,7 @@ fn normalize_pilot(serial: &str, profile: &str) -> Result<String> {
                 + " serial IRQ bound",
             TRACE_REFILLS.to_owned(),
         ),
-        "deep" => (
+        "deep" | "deepgroup" => (
             TRACE_BOUND.replace("2000/50000", "4000/100000 2000/50000 2000/50000"),
             TRACE_REFILLS.to_owned(),
         ),
@@ -3411,10 +3413,21 @@ fn joined() -> Result<()> {
     use crate::cmd_test::qualification::trace_series::{JOINED_IMAGE, JOINED_RX};
     writer_screen("joined", JOINED_IMAGE, JOINED_RX, "JOINED_SCREEN")
 }
+#[test]
+#[ignore = "requires make qualification-trace-deep-group-replay"]
+fn deep_group() -> Result<()> {
+    use crate::cmd_test::qualification::trace_series::{DEEP_GROUP_IMAGE, DEEP_GROUP_RX};
+    writer_screen(
+        "deepgroup",
+        DEEP_GROUP_IMAGE,
+        DEEP_GROUP_RX,
+        "DEEP_GROUP_SCREEN",
+    )
+}
 
 // Stock and grouped runs share a requester. Verify each exact link
 // receipt even when the joined collector fails the raw identity check.
-fn check_group_links(root: &Path, joined: bool) -> Result<bool> {
+fn check_group_links(root: &Path, profile: &str) -> Result<bool> {
     const REQUESTER: &str = "44bdda264864140ddca5be7ab6d2de91a40219c642231991222bb5252b44932a";
     const STOCK_DRAIN: &str = "07110da8e1942b63149208f7cce2e36c08ee35bdee6240f175e42617efbb15d8";
     const GROUP_DRAIN: &str = "5ca77fc6b3c852c9d13eba48a03181708a084136f0a37e9c1431a68ec98c4b1d";
@@ -3422,7 +3435,17 @@ fn check_group_links(root: &Path, joined: bool) -> Result<bool> {
     let mut names = vec![
         "stock-1", "stock-2", "stock-3", "group-1", "group-2", "group-3", "restored", "rx",
     ];
-    if joined {
+    let joined = profile == "joined";
+    if profile == "deepgroup" {
+        names.extend([
+            "deep-1",
+            "deep-2",
+            "deep-3",
+            "deepgroup-1",
+            "deepgroup-2",
+            "deepgroup-3",
+        ]);
+    } else if joined {
         names.extend(["joined-1", "joined-2", "joined-3"]);
     }
     let mut collectors = BTreeSet::new();
@@ -3439,7 +3462,7 @@ fn check_group_links(root: &Path, joined: bool) -> Result<bool> {
         };
         let drain = if combined {
             JOINED_DRAIN
-        } else if name == "rx" || name.starts_with("group-") {
+        } else if name == "rx" || name.starts_with("group-") || name.starts_with("deepgroup-") {
             GROUP_DRAIN
         } else {
             STOCK_DRAIN
@@ -3463,50 +3486,96 @@ fn check_group_links(root: &Path, joined: bool) -> Result<bool> {
     Ok(collectors.len() == 1)
 }
 
-fn writer_screen(profile: &str, image: &str, rx: &str, screen: &str) -> Result<()> {
-    let root = PathBuf::from(std::env::var("SCHED_WORK")?);
+// Reserve all prior captures that used the same control images. A
+// schedule change can leave both linked PDs byte-identical.
+fn prior_writer_controls(profile: &str) -> Result<BTreeSet<CaptureKey>> {
+    use crate::cmd_test::qualification::trace_series::{DEEP_CONTROL_IMAGE, GROUP_IMAGE};
     let mut seen = BTreeSet::new();
     prior_serial_controls(&mut seen, SERIAL_LOADER, SERIAL_STOCK, true)?;
-    // Offset also reused this stock binary, including its restoration.
-    let mut archives = vec!["trace-offset"];
-    let joined = profile == "joined";
-    let same = if profile == "group" || joined {
-        archives.push("trace-lanes");
-        if joined {
-            archives.push("trace-group");
-        }
-        check_group_links(&root, joined)?
-    } else {
-        true
-    };
-    use crate::cmd_test::qualification::trace_series::GROUP_IMAGE;
-    for archive in archives {
-        let old = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../docs/qualification/dec31")
-            .join(archive)
-            .join("paired");
-        let mut names = vec!["stock-1", "stock-2", "stock-3", "restored"];
-        if archive == "trace-group" {
-            names.extend(["group-1", "group-2", "group-3"]);
-        }
+    let base = Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/dec31");
+    let mut reserve = |suite: &str, names: &[&str], pin: &str| -> Result<()> {
+        let dir = base.join(suite).join("paired");
         for name in names {
-            let pin = if name.starts_with("group-") {
-                GROUP_IMAGE
-            } else {
-                SERIAL_STOCK
-            };
-            let raw = read_receipt(&old, name, 0)?;
+            let raw = read_receipt(&dir, name, 0)?;
             ensure!(trace_image::parse(&raw)
                 .context("previous control")?
                 .matches_pilot(SERIAL_LOADER, pin));
             let (_, key) = driver_measurements(&raw)?;
             remember_capture(&mut seen, key, framed_serial(&raw)?)?;
         }
+        Ok(())
+    };
+    let stocks = ["stock-1", "stock-2", "stock-3", "restored"];
+    let groups = ["group-1", "group-2", "group-3"];
+    reserve("trace-offset", &stocks, SERIAL_STOCK)?;
+    if profile != "lanes" {
+        reserve("trace-lanes", &stocks, SERIAL_STOCK)?;
     }
+    if matches!(profile, "joined" | "deepgroup") {
+        reserve("trace-group", &stocks, SERIAL_STOCK)?;
+        reserve("trace-group", &groups, GROUP_IMAGE)?;
+    }
+    if profile == "deepgroup" {
+        reserve("trace-joined", &stocks, SERIAL_STOCK)?;
+        reserve("trace-joined", &groups, GROUP_IMAGE)?;
+        reserve(
+            "trace-asymmetric",
+            &["deep-1", "deep-2", "deep-3"],
+            DEEP_CONTROL_IMAGE,
+        )?;
+    }
+    Ok(seen)
+}
+
+#[test]
+fn deeper_requester_cannot_recycle_prior_factor_controls() -> Result<()> {
+    let mut seen = prior_writer_controls("deepgroup")?;
+    ensure!(seen.len() == 38);
+    let base = Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/dec31");
+    for (archive, name) in [
+        ("trace-asymmetric", "deep-1"),
+        ("trace-joined", "group-2"),
+        ("trace-joined", "restored"),
+    ] {
+        let raw = read_receipt(&base.join(archive).join("paired"), name, 0)?;
+        let (_, key) = driver_measurements(&raw)?;
+        let err = remember_capture(&mut seen, key, framed_serial(&raw)?).unwrap_err();
+        ensure!(err.to_string() == "duplicate guest timing series", "{err}");
+    }
+    Ok(())
+}
+
+fn writer_screen(profile: &str, image: &str, rx: &str, screen: &str) -> Result<()> {
+    use crate::cmd_test::qualification::trace_series::{DEEP_CONTROL_IMAGE, GROUP_IMAGE};
+    let root = PathBuf::from(std::env::var("SCHED_WORK")?);
+    let mut seen = prior_writer_controls(profile)?;
+    let joined = profile == "joined";
+    let deep_group = profile == "deepgroup";
+    let same = match profile {
+        "lanes" => true,
+        "group" | "joined" | "deepgroup" => check_group_links(&root, profile)?,
+        _ => anyhow::bail!("unknown writer profile {profile}"),
+    };
     let stock = ("stock", Some((SERIAL_LOADER, SERIAL_STOCK)));
     let candidate = (profile, Some((SERIAL_LOADER, image)));
     let mut unique = BTreeSet::new();
-    let (trial, report) = if joined {
+    let (trial, report) = if deep_group {
+        let [control, group, requester, trial] = screen_captures(
+            &root,
+            [
+                stock,
+                ("group", Some((SERIAL_LOADER, GROUP_IMAGE))),
+                ("deep", Some((SERIAL_LOADER, DEEP_CONTROL_IMAGE))),
+                candidate,
+            ],
+            &mut seen,
+            &mut unique,
+        )?;
+        (
+            trial,
+            json!({"stock":control,"group":group,"deep":requester,"deepgroup":trial,"same_collector_elf":same}),
+        )
+    } else if joined {
         let [control, group, trial] = screen_captures(
             &root,
             [
@@ -3525,7 +3594,12 @@ fn writer_screen(profile: &str, image: &str, rx: &str, screen: &str) -> Result<(
         let [control, trial] = screen_captures(&root, [stock, candidate], &mut seen, &mut unique)?;
         (trial, json!({"stock":control,(profile):trial}))
     };
-    replay_rx(&root, "stock", SERIAL_LOADER, rx)?;
+    replay_rx(
+        &root,
+        if deep_group { "deepgroup" } else { "stock" },
+        SERIAL_LOADER,
+        rx,
+    )?;
     check_restored_boot(&root, "restored", SERIAL_LOADER, SERIAL_STOCK, &mut seen)?;
     println!("{screen} {report}");
     if std::env::var_os(screen).is_some() {
