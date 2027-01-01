@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-2-Clause
 //! Only newly created regular files are eligible as target drives.
 #![cfg(target_os = "linux")]
+#[path = "management/addressed.rs"]
+mod addressed;
 #[path = "management/display.rs"]
 mod display;
 #[path = "management/history.rs"]
@@ -1066,6 +1068,7 @@ fn console_snapshot(client: &Client, expected: &serde_json::Value) -> Result<Vec
 fn reader(client: &Client, previous: Option<&Path>, path: &Path) -> Command {
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_agentos-console"));
     cmd.env("MGMT_IDENTITY", &client.key)
+        .env_remove("MGMT_ADDRESS")
         .env("MGMT_KNOWN_HOSTS", &client.pin)
         .env("MGMT_PORT", client.port.to_string())
         .env("MGMT_ARCHIVE", path)

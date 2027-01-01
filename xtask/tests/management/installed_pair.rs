@@ -70,8 +70,9 @@ pub(super) fn placement(
     discard: bool,
     journal: bool,
     prior: Option<&Path>,
+    addressed: Option<&addressed::Pair>,
 ) -> Result<[u64; 4]> {
-    let member = |client: &Client, id: &str| json!({"boot":id,"port":client.port,"identity":client.key,"known_hosts":client.pin});
+    let member = |client: &Client, id: &str| addressed::member(addressed, client, id);
     let x = member(pc, boot);
     let a = member(arm, arm_boot);
     let run = |inventory: serde_json::Value| -> Result<Output> {
@@ -100,7 +101,11 @@ pub(super) fn placement(
     wrong["identity"] = x["identity"].clone();
     refuse(json!([x, wrong]), "Permission denied")?;
     let mut wrong = a.clone();
-    wrong["known_hosts"] = json!(arm.pin.with_file_name("peer.pin"));
+    wrong["known_hosts"] = json!(arm.pin.with_file_name(if addressed.is_some() {
+        "address-peer.pin"
+    } else {
+        "peer.pin"
+    }));
     refuse(json!([x, wrong]), "HOST IDENTIFICATION HAS CHANGED")?;
     let pool = json!([x, a]);
     let inspect = |members: &serde_json::Value, manager: &str, id: &str| -> Result<Output> {
@@ -273,6 +278,7 @@ fn peers(repo: &Path, out: &Path, dir: &Path, pc: &Client, target: &mut Vm) -> R
                 other.0.id(),
                 false,
                 false,
+                None,
                 None,
             )?))
         },
