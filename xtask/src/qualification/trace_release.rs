@@ -251,6 +251,13 @@ fn screen_captures<const N: usize>(
     unique: &mut BTreeSet<String>,
 ) -> Result<[usize; N]> {
     let mut passes = [0; N];
+    // Hold the plain framegroup control fixed for additional cross-boot
+    // comparisons only. Qualification always uses the paired arm in each boot.
+    let frame_period =
+        drivers
+            .iter()
+            .map(|(name, _)| *name)
+            .eq(["framegroup", "deepgroup", "serial20"]);
     let compare_serial37 = drivers.iter().any(|(name, _)| *name == "serial37");
     let inline_trial = drivers.iter().any(|(name, _)| *name == "inline");
     let compare_plain = drivers
@@ -422,7 +429,7 @@ fn screen_captures<const N: usize>(
             }
             images.push(Some(identity));
             println!("PILOT {id} {row}");
-            if driver == "stock" {
+            if driver == "stock" || (frame_period && driver == "framegroup") {
                 controls.push((id, key));
             } else {
                 candidates.push((id, key));
@@ -469,7 +476,12 @@ fn screen_captures<const N: usize>(
     for (id, key) in candidates {
         for (control, baseline) in &controls {
             let comparison = stock_comparison(baseline, &key);
-            println!("STOCK_COMPARISON {id} {control} {comparison}");
+            let tag = if frame_period {
+                "FRAME_COMPARISON"
+            } else {
+                "STOCK_COMPARISON"
+            };
+            println!("{tag} {id} {control} {comparison}");
         }
     }
     Ok(passes)
