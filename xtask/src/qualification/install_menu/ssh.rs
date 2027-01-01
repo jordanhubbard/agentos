@@ -64,7 +64,7 @@ fn check_operator(dir: &Path) -> Result<PathBuf> {
             && observer["revoked_new_login"] == true
             && observer["physical"] == false
             && access
-                == json!({"boot":boot,"revoked":true,"display_frames":1,"uart_frames":2,"stale_denied":true,"physical":false}),
+                == json!({"boot":boot,"revoked":true,"display_frames":1,"uart_frames":2,"text_frames":2,"stale_denied":true,"physical":false}),
         "wrong operator monitoring session"
     );
     Ok(path)
@@ -76,6 +76,7 @@ pub(super) fn build(
     size: u64,
     pc: &str,
     pi: &str,
+    control: bool,
 ) -> Result<()> {
     let out = destination()?;
     fs::DirBuilder::new().mode(0o700).create(&out)?;
@@ -88,9 +89,13 @@ pub(super) fn build(
         step(
             &out,
             label,
-            make("test-installer-usb")
-                .env("MGMT_RESULT", &proof)
-                .env("INSTALLER_PRIVATE_EXPORT", dir),
+            make(if control {
+                "enroll-pi-control"
+            } else {
+                "test-installer-usb"
+            })
+            .env("MGMT_RESULT", &proof)
+            .env("INSTALLER_PRIVATE_EXPORT", dir),
         )?;
         let report = passed(&proof)?;
         ensure!(
@@ -117,10 +122,17 @@ pub(super) fn build(
     step(
         &out,
         "rotation",
-        command("fit-installer-ssh", &proof)
-            .env("PREVIOUS_OUT", &previous)
-            .env("PREVIOUS_SHA256", old)
-            .env("PREVIOUS_HOST_SHA256", old_host),
+        command(
+            if control {
+                "fit-pi-control-ssh"
+            } else {
+                "fit-installer-ssh"
+            },
+            &proof,
+        )
+        .env("PREVIOUS_OUT", &previous)
+        .env("PREVIOUS_SHA256", old)
+        .env("PREVIOUS_HOST_SHA256", old_host),
     )?;
     temporary.close()?;
     let rotation = passed(&proof)?;
@@ -130,6 +142,7 @@ pub(super) fn build(
             && rotation["source_sha256"] == base
             && rotation["host_pub_sha256"] == host
             && rotation["bytes"] == size
+            && rotation["pi_uart_control"] == control
             && raw.metadata()?.len() == size,
         "unexpected SSH setup"
     );
@@ -137,12 +150,21 @@ pub(super) fn build(
     step(
         &out,
         "write",
-        command("test-installer-monitored", &proof).env("SSH_SETUP_SHA256", &pin),
+        command(
+            if control {
+                "test-pi-control-monitored"
+            } else {
+                "test-installer-monitored"
+            },
+            &proof,
+        )
+        .env("SSH_SETUP_SHA256", &pin),
     )?;
     let write = passed(&proof)?;
     let sums = fs::read_to_string(proof.join("SHA256SUMS"))?;
     ensure!(
         write["direct"] == false
+            && write["pi_uart_control"] == control
             && write["disks"]["pc99"]["sha256"] == pc
             && write["disks"]["pi5b"]["sha256"] == pi
             && digest(&sums, "installer.raw")? == pin
@@ -155,26 +177,38 @@ pub(super) fn build(
     step(
         &out,
         "debug",
-        command("test-installer-fitted-debug", &proof).env("SSH_SETUP_SHA256", &pin),
+        command(
+            if control {
+                "test-pi-control-debug"
+            } else {
+                "test-installer-fitted-debug"
+            },
+            &proof,
+        )
+        .env("SSH_SETUP_SHA256", &pin),
     )?;
     let debug = passed(&proof)?;
     ensure!(
         debug["installer_sha256"] == pin
             && debug["host_pub_sha256"] == host
             && debug["direct"] == false
+            && debug["pi_uart_control"] == control
             && debug["writable_disks"] == 0
             && sha256_file(&raw)? == pin,
         "wrong debug session"
     );
     let record = json!({"schema":1,"passed":true,"physical":false,"diagnostic_only":true,"installer":raw,
         "setup_bytes":size,"sha256":pin,"host_pub_sha256":host,"provision":source,"base_sha256":base,
-        "pc99_sha256":pc,"pi5b_sha256":pi,"installed_ssh":false,"pc_observer":observer,"operator_check":operator,"pi_executed":false});
+        "pc99_sha256":pc,"pi5b_sha256":pi,"pi_uart_control":control,"installed_ssh":false,"pc_observer":observer,"operator_check":operator,"pi_executed":false});
     let pending = out.join("pending.json");
     let file = File::create_new(&pending)?;
     serde_json::to_writer_pretty(&file, &record)?;
     file.sync_all()?;
     fs::rename(pending, out.join("result.json"))?;
     println!("Verified private installer  {:?}\nSHA-256  {pin}\nHost public key file SHA-256  {host}\nVerified PC display and Arm virt UART over setup SSH.\nUse agentos-ssh with the current directory and an independently trusted host file pin.\nKeep current/operator separate from the setup disk. Root SSH is on setup only. QEMU only.",raw);
+    if control {
+        println!("Pi 5B debug UART grants control without login. Keep the cable isolated.");
+    }
     Ok(())
 }
 
@@ -207,7 +241,7 @@ mod tests {
     #[test]
     fn operator_must_match_the_observed_boot() -> Result<()> {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../docs/qualification/jan01/ssh-access/observer");
+            .join("../docs/qualification/jan01/control-menu/control5");
         let tmp = private_dir().tempdir()?;
         for name in ["observer.json", "manager.id"] {
             fs::copy(dir.join(name), tmp.path().join(name))?;
@@ -215,10 +249,16 @@ mod tests {
         let target = tmp.path().join("operator.json");
         assert!(check_operator(tmp.path()).is_err());
         let receipt: Value = serde_json::from_slice(&fs::read(check_operator(&dir)?)?)?;
+        let mut incomplete = receipt.clone();
+        incomplete.as_object_mut().unwrap().remove("text_frames");
+        fs::write(&target, serde_json::to_vec(&incomplete)?)?;
+        assert!(check_operator(tmp.path()).is_err());
         for (field, value) in [
             ("boot", json!("00000000-0000-0000-0000-000000000000")),
             ("display_frames", json!(0)),
             ("uart_frames", json!(1)),
+            ("text_frames", json!(1)),
+            ("unexpected", json!(true)),
             ("revoked", json!(false)),
             ("stale_denied", json!(false)),
             ("physical", json!(true)),

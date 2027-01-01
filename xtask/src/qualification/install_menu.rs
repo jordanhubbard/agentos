@@ -12,6 +12,7 @@ struct Plan {
     pi: u64,
     setup: Option<u64>,
     ssh: bool,
+    control: bool,
 }
 
 fn ask(input: &mut impl BufRead, out: &mut impl Write, prompt: &str) -> Result<String> {
@@ -24,13 +25,14 @@ fn ask(input: &mut impl BufRead, out: &mut impl Write, prompt: &str) -> Result<S
 }
 
 fn plan(input: &mut impl BufRead, out: &mut impl Write) -> Result<Option<Plan>> {
-    writeln!(out, "agentOS  |  Diagnostic boot media\n\n  1  Prepare HP UEFI and Raspberry Pi 5B images\n  2  Include a 128 MiB x86-64 UEFI keyboard installer\n  3  Include a keyboard installer sized for a separate USB drive\n  4  Build a private x86-64 UEFI SSH installer for a separate USB drive\n  q  Quit\n\nCreates new files only. No physical write or cluster installation.")?;
+    writeln!(out, "agentOS  |  Diagnostic boot media\n\n  1  Prepare HP UEFI and Raspberry Pi 5B images\n  2  Include a 128 MiB x86-64 UEFI keyboard installer\n  3  Include a keyboard installer sized for a separate USB drive\n  4  Build a private x86-64 UEFI SSH installer for a separate USB drive\n  5  Private SSH installer with Pi 5B UART control (trusted cable only)\n  q  Quit\n\nCreates new files only. No physical write or cluster installation.")?;
     let choice = match ask(input, out, "Choice [q]:")?.as_str() {
         "" | "q" => return Ok(None),
         "1" => 1,
         "2" => 2,
         "3" => 3,
         "4" => 4,
+        "5" => 5,
         _ => anyhow::bail!("unknown choice"),
     };
     writeln!(
@@ -48,18 +50,31 @@ fn plan(input: &mut impl BufRead, out: &mut impl Write) -> Result<Option<Plan>> 
         )?),
     };
     writeln!(out, "\nReview     HP GPT {pc} bytes   |   Pi MBR {pi} bytes\nOutput     New boot-disks directory under _build/evidence\nHardware   Physical boot remains unverified")?;
-    let ssh = choice == 4;
+    let control = choice == 5;
+    let ssh = choice == 4 || control;
     if ssh {
         writeln!(out, "Setup      {} bytes, private root SSH shell on installer only\nOutput     SSH_MENU_OUT = {:?}\nWarning    Protect operator key and disk. Never publish either.", setup.unwrap(),std::env::var_os("SSH_MENU_OUT"))?;
+        let confirm = if control {
+            writeln!(out,"Pi 5B     rpi5b_2gb control. Anyone on the debug UART can start and stop agents without login.\n           Isolate the cable. SSH does not protect this port or the bootloader.")?;
+            "BUILD SSH CONTROL"
+        } else {
+            "BUILD SSH"
+        };
         if ask(
             input,
             out,
-            "Type BUILD SSH to create new credentials, anything else cancels:",
-        )? != "BUILD SSH"
+            &format!("Type {confirm} to create new credentials, anything else cancels:"),
+        )? != confirm
         {
             return Ok(None);
         }
-        return Ok(Some(Plan { pc, pi, setup, ssh }));
+        return Ok(Some(Plan {
+            pc,
+            pi,
+            setup,
+            ssh,
+            control,
+        }));
     }
     if let Some(bytes) = setup {
         writeln!(out,"Setup      {bytes} bytes, local keyboard disk, no SSH keys\nChecks     Write and read back both virtual USB disks in QEMU, then verify the transfer")?;
@@ -69,7 +84,13 @@ fn plan(input: &mut impl BufRead, out: &mut impl Write) -> Result<Option<Plan>> 
         out,
         "Type BUILD to prepare the selected images, anything else cancels:",
     )? == "BUILD")
-        .then_some(Plan { pc, pi, setup, ssh }))
+        .then_some(Plan {
+            pc,
+            pi,
+            setup,
+            ssh,
+            control,
+        }))
 }
 
 pub fn run() -> Result<()> {
@@ -77,7 +98,13 @@ pub fn run() -> Result<()> {
         println!("Cancelled. No images created.");
         return Ok(());
     };
-    let Plan { pc, pi, setup, ssh } = plan;
+    let Plan {
+        pc,
+        pi,
+        setup,
+        ssh,
+        control,
+    } = plan;
     if setup.is_some() {
         keyboard::preflight()?;
         if ssh {
@@ -93,7 +120,7 @@ pub fn run() -> Result<()> {
                 pc.is_absolute() && pi.is_absolute(),
                 "expected absolute rebuild paths"
             );
-            staged = super::provision::rebuilt_pair(&pc, &pi)?;
+            staged = super::provision::rebuilt_pair(&pc, &pi, control)?;
             staged.path().to_owned()
         }
         _ => anyhow::bail!("set either PAIR_INPUT alone or both PC_REBUILT and PI_REBUILT"),
@@ -107,6 +134,7 @@ pub fn run() -> Result<()> {
         .args(["qualify", "provision"])
         .env("PAIR_INPUT", pair)
         .env_remove("AOS_EFI_PROVISION")
+        .env("AOS_PI_CONTROL", if control { "1" } else { "0" })
         .env("AOS_PC99_IPC", "survive")
         .env("AOS_PC99_DISPLAY", "1080p")
         .env("PC99_BYTES", pc.to_string())
@@ -123,6 +151,61 @@ pub fn run() -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn control_requires_separate_review() -> Result<()> {
+        for (choice, answer, expected) in [
+            (5, "BUILD SSH", None),
+            (5, "BUILD", None),
+            (4, "BUILD SSH CONTROL", None),
+            (5, "BUILD SSH CONTROL", Some(true)),
+            (4, "BUILD SSH", Some(false)),
+        ] {
+            let mut out = Vec::new();
+            let input = format!("{choice}\n136315392\n251659776\n201327104\n{answer}\n");
+            let result = plan(&mut input.as_bytes(), &mut out)?;
+            assert_eq!(
+                result.map(|p| {
+                    assert!(p.ssh);
+                    p.control
+                }),
+                expected
+            );
+            let text = String::from_utf8(out)?;
+            if choice == 5 {
+                let warning = text.find("without login").unwrap();
+                assert!(text.find("private root SSH").unwrap() < warning);
+                assert!(warning < text.find("Type BUILD SSH CONTROL").unwrap());
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn checked_receipt_follows_review() -> Result<()> {
+        use super::super::provision::reviewed_record;
+        for (input, expected) in [
+            (
+                include_str!("../../../docs/qualification/jan01/pi-primary/provision.json"),
+                "1",
+            ),
+            (
+                include_str!("../../../docs/qualification/jan01/ssh-menu/fitted/provision.json"),
+                "0",
+            ),
+        ] {
+            let receipt = serde_json::from_str(input)?;
+            for selected in ["0", "1"] {
+                let mode = Some(std::ffi::OsStr::new(selected));
+                assert_eq!(
+                    reviewed_record(&receipt, "pi5b", mode).is_ok(),
+                    selected == expected
+                );
+                reviewed_record(&receipt, "pc99", mode)?;
+            }
+        }
+        Ok(())
+    }
+
     #[test]
     fn explicit_review_only() {
         let run = |s: &str| plan(&mut s.as_bytes(), &mut Vec::new());
@@ -153,7 +236,8 @@ mod tests {
                 pc: 8000000000,
                 pi: 16000000000,
                 setup: Some(BASE),
-                ssh: false
+                ssh: false,
+                control: false
             })
         );
         for s in [
@@ -170,7 +254,8 @@ mod tests {
                 pc: 8000000000,
                 pi: 16000000000,
                 setup: None,
-                ssh: false
+                ssh: false,
+                control: false
             })
         );
     }

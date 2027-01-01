@@ -6106,3 +6106,17 @@ test-primary-auto-fence: check-installer-admission-local
 	@jq -e '.passed and .same_disks and .manager_loss and .automatic_fence and (.managers|length)==3 and .pc_boot and .physical == false' "$$MGMT_RESULT/result.json"
 	@jq -e '.pidfd and .signal == 9 and .qmp_quit == false and (.exit_observed_us | type == "number" and . >= 0 and . < 2000000)' "$$MGMT_RESULT/runtime/cut/fence.json"
 	@jq -e 'length == 5 and ([.[]|select(.unconfirmed)]|length)==3 and ([.[]|select(.historical)]|length)==2' "$$MGMT_RESULT/runtime/inventory.json"
+
+.PHONY: test-pi-control-monitored test-pi-control-debug
+test-pi-control-monitored test-pi-control-debug: export SSH_RECHECK_FIT := 1
+test-pi-control-monitored:
+	@test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
+	/usr/bin/timeout -k 10 3000 cargo test --locked --offline -p xtask --test management -- --ignored --exact usb_boot::monitored_control --nocapture
+	@jq -e '.pi_uart_control' "$$MGMT_RESULT/result.json"
+	@$(MAKE) GUEST_OS=none check-installer-monitored
+
+test-pi-control-debug:
+	@test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
+	/usr/bin/timeout -k 10 900 cargo test --locked --offline -p xtask --test management -- --ignored --exact usb_boot::control_gateway --nocapture
+	@test -s "$$MGMT_RESULT/suffix"
+	@jq -e --arg pin "$$SSH_SETUP_SHA256" '.passed and .pi_uart_control and .installer_sha256 == $$pin and .writable_disks == 0' "$$MGMT_RESULT/result.json"

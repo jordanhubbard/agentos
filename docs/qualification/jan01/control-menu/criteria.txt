@@ -1,0 +1,7 @@
+#468. Add one explicit control profile to the existing install-media command.
+Require BUILD SSH CONTROL only after a root SSH and unauthenticated Pi
+UART warning. Refuse diagnostic substitution and inherited control for
+ordinary builds. Require pinned PC and Pi provisioning, distinct private
+enrollments, rotation, monitored writes and a separate debug session
+with the exact fitted setup image. Keep all credentials outside Git.
+Exercise cancellation and regression, no physical write or Pi execution.

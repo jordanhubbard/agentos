@@ -1,0 +1,46 @@
+{
+  "bytes": 201327104,
+  "host_pub_sha256": "aed1308ab7558c4889ff6693658a2f2e425e901261057f946d5dbd4187956456",
+  "installer_sha256": "f538ce0d328e8e6d5b4d3e43c8f68e08d600885a99871b917d646ae98feee296",
+  "passed": true,
+  "persistent_revocation": false,
+  "physical": false,
+  "pi_uart_control": false,
+  "sessions": [
+    {
+      "arm_uart_bytes": null,
+      "boot": "e4bcd828-4109-4659-b185-02cdeba62090",
+      "host_pub_sha256": "d55194a1dffd4d3475d5b35a266445251190c1ca8a3ed331ae8930e4073ecb42",
+      "installer": "f7e75b1c36e246a667ab1477f99b87f0f309abf53dabb1d1ddbb301ed4a5dfc6",
+      "other_host_denied": true,
+      "other_operator_denied": true,
+      "ram_removal_denied": true,
+      "reverse_denied": true,
+      "root_pty": true
+    },
+    {
+      "arm_uart_bytes": 3029,
+      "boot": "761d80c4-dc9a-4540-8e65-0eaef1fd8861",
+      "host_pub_sha256": "aed1308ab7558c4889ff6693658a2f2e425e901261057f946d5dbd4187956456",
+      "installer": "f538ce0d328e8e6d5b4d3e43c8f68e08d600885a99871b917d646ae98feee296",
+      "other_host_denied": true,
+      "other_operator_denied": true,
+      "ram_removal_denied": true,
+      "reverse_denied": true,
+      "root_pty": true
+    },
+    {
+      "arm_uart_bytes": 3029,
+      "boot": "e9956816-f845-4ed2-8ade-c0111070ea0d",
+      "host_pub_sha256": "aed1308ab7558c4889ff6693658a2f2e425e901261057f946d5dbd4187956456",
+      "installer": "f538ce0d328e8e6d5b4d3e43c8f68e08d600885a99871b917d646ae98feee296",
+      "other_host_denied": true,
+      "other_operator_denied": true,
+      "ram_removal_denied": true,
+      "reverse_denied": true,
+      "root_pty": true
+    }
+  ],
+  "source_sha256": "4a5e5d20d721616cd3bad8515cda4f71dce2ba8305f5baf02ba2821ffebd0cce",
+  "writable_disks": 0
+}

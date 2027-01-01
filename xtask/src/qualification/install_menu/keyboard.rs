@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-2-Clause
 //! Compose the existing qualification and Make interfaces in private storage.
-use super::super::{private_dir, provision::provision_record, repo_root, sha256_file};
+use super::super::{private_dir, provision::reviewed_record, repo_root, sha256_file};
 use super::Plan;
 use anyhow::{ensure, Context, Result};
 use serde_json::{json, Value};
@@ -168,8 +168,9 @@ pub(super) fn build(mut provision: Command, plan: &Plan, size: u64) -> Result<()
             && cleanup["owner_lost"] == false,
         "incomplete guardian cleanup"
     );
-    let (pc_bytes, pc) = provision_record(&report, "pc99")?;
-    let (pi_bytes, pi) = provision_record(&report, "pi5b")?;
+    let mode = Some(std::ffi::OsStr::new(if plan.control { "1" } else { "0" }));
+    let (pc_bytes, pc) = reviewed_record(&report, "pc99", mode)?;
+    let (pi_bytes, pi) = reviewed_record(&report, "pi5b", mode)?;
     ensure!(
         (pc_bytes, pi_bytes) == (plan.pc, plan.pi),
         "provisioned capacities differ from review"
@@ -184,6 +185,7 @@ pub(super) fn build(mut provision: Command, plan: &Plan, size: u64) -> Result<()
             .env_remove("MFLAGS")
             .env_remove("GNUMAKEFLAGS")
             .env_remove("AOS_EXPORT_TAP")
+            .env_remove("AOS_PI_CONTROL")
             .env_remove("SSH_RECHECK_FIT")
             .env_remove("MAKEOVERRIDES")
             .env_remove("USB_ADMISSION_INPUT")
@@ -200,7 +202,7 @@ pub(super) fn build(mut provision: Command, plan: &Plan, size: u64) -> Result<()
         cmd
     };
     if plan.ssh {
-        return super::ssh::build(make, &source, size, &pc, &pi);
+        return super::ssh::build(make, &source, size, &pc, &pi, plan.control);
     }
     step(
         &work,
