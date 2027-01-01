@@ -5966,3 +5966,30 @@ export-qemu-pair-sources:
 	sha256sum Makefile pc-admission.sha256 pc-sources.tar.zst control-sources.tar >SHA256SUMS; \
 	tar --format=gnu --sort=name --owner=0 --group=0 --numeric-owner --mode=u=rwX,go= --mtime=@1720396800 -cf "$$dest/kit.partial" .; \
 	cd "$$dest"; mv kit.partial pair-sources.tar; sha256sum pair-sources.tar >SHA256SUMS; cat SHA256SUMS
+
+# Separate lab profiles. Require a pristine verified Pi kit build.
+.PHONY: arm-primary-images test-arm-primary
+arm-primary-images:
+	@set -eu; umask 077; test -n "$$PRIMARY_OUT"; test -n "$$ARM_LINK_BUILD"; \
+	mkdir -m700 "$$PRIMARY_OUT"; \
+	(cd "$$ARM_LINK_BUILD" && sha256sum --strict -c "$(CURDIR)/boards/rpi5/rebuild.sha256"); \
+	cp "$$ARM_LINK_BUILD/sdk.tar.gz" "$$PRIMARY_OUT/"; \
+	(cd "$$PRIMARY_OUT" && grep "  sdk.tar.gz$$" "$(CURDIR)/boards/rpi5/inputs.sha256" | sha256sum --strict -c - && tar xf sdk.tar.gz); \
+	dtb="$$ARM_LINK_BUILD/fw/bcm2712-rpi-5-b.dtb"; uart=/soc@107c000000/serial@7d001000; \
+	test "$$(fdtget "$$dtb" /aliases serial10)" = "$$uart"; \
+	test "$$(fdtget -tx "$$dtb" /soc@107c000000 ranges)" = "0 10 0 80000000"; \
+	test "$$(fdtget -tx "$$dtb" "$$uart" reg)" = '7d001000 200'; \
+	test "$$(fdtget "$$dtb" "$$uart" status)" = okay; \
+	test "$$(fdtget -tx "$$dtb" "$$uart" clocks)" = 'e f'; \
+	test "$$(fdtget -tx "$$dtb" /clocks/clk-uart phandle)" = e; \
+	test "$$(fdtget -tu "$$dtb" /clocks/clk-uart clock-frequency)" = 9216000; \
+	for t in qemu_virt_aarch64 rpi5b_2gb; do \
+	  $(MAKE) -f boards/rpi5/primary.mk SDK_ROOT="$$PRIMARY_OUT" TARGET=$$t OUT="$$PRIMARY_OUT/$$t"; \
+	done
+	/usr/bin/timeout -k 10 600 $(MAKE) -C "$$PRIMARY_OUT" -f "$(CURDIR)/boards/rpi5/primary-media.mk" REPO="$(CURDIR)" primary-media
+	@cd "$$PRIMARY_OUT" && sha256sum --strict -c "$(CURDIR)/boards/rpi5/primary.sha256"
+
+test-arm-primary:
+	@set -eu; test -n "$$PRIMARY_OUT"; cd "$$PRIMARY_OUT"; sha256sum --strict -c "$(CURDIR)/boards/rpi5/primary.sha256"
+	/usr/bin/timeout -k 10 180 cargo test --locked --offline -p xtask --lib -- --ignored --exact cmd_test::qualification::arm::port::primary::handoff --nocapture
+	@jq -e '.passed and .exchanges == 520 and .corrupt_refused and (.physical == false)' "$$PRIMARY_OUT/test/result.json"

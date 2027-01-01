@@ -45,10 +45,21 @@ impl Operator<'_> {
         if data == request(4, START, 1, 1) && expected == OK {
             self.socket.write_all(&data[..7])?;
             sleep(Duration::from_millis(100));
-            ensure!(
-                !fs::read_to_string(&self.serial)?.contains("resumed="),
-                "partial frame admitted"
-            );
+            if cfg!(test) && self.name == "primary" {
+                // Release has no diagnostic stream. Check only that no reply escaped.
+                self.socket.set_nonblocking(true)?;
+                let result = self.socket.read(&mut [0]);
+                self.socket.set_nonblocking(false)?;
+                ensure!(
+                    matches!(result, Err(ref e) if e.kind() == std::io::ErrorKind::WouldBlock),
+                    "early primary reply"
+                );
+            } else {
+                ensure!(
+                    !fs::read_to_string(&self.serial)?.contains("resumed="),
+                    "partial frame admitted"
+                );
+            }
             self.socket.write_all(&data[7..])?;
         } else {
             self.socket.write_all(&data)?;
@@ -896,3 +907,7 @@ fn finish_board(
     source.finish(op.run, monitor)?;
     check_cut(&op.serial, true, true)
 }
+
+#[cfg(test)]
+#[path = "primary.rs"]
+mod primary;
