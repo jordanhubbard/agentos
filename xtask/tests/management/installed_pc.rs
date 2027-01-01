@@ -95,7 +95,7 @@ fn qualify(out: &Path, scenario: Scenario) -> Result<()> {
         scenario.tcg(),
         |client, target| {
             Ok(Some(run_pc(
-                repo, out, dir, client, target, scenario, None,
+                repo, out, dir, client, target, scenario, None, None,
             )?))
         },
     )?;
@@ -125,6 +125,7 @@ pub(super) fn run_pc(
     arm_target: &mut Vm,
     scenario: Scenario,
     usb_operator: Option<&Path>,
+    prior: Option<&restart::Prior<'_>>,
 ) -> Result<[u64; 4]> {
     let discard = scenario != Scenario::Both;
     let journal = scenario == Scenario::Journal;
@@ -180,6 +181,9 @@ pub(super) fn run_pc(
     let member = |c: &Client, id: &str| json!({"boot":id,"port":c.port,"identity":c.key,"known_hosts":c.pin});
     let ar = member(arm, &other);
     let pool = json!([ar, member(&pc, &boot)]);
+    if let Some(previous) = prior {
+        previous.challenge(&pool, &pc, arm)?;
+    }
     let launch = |members: &serde_json::Value| -> Result<Output> {
         Ok(Command::new(env!("CARGO_BIN_EXE_agentos-place"))
             .env_remove("MGMT_JOURNAL")
@@ -358,7 +362,11 @@ pub(super) fn run_pc(
         );
         inspect(&pool, &boot, request)?
     } else {
-        launch(&pool)?
+        if let Some(previous) = prior {
+            restart::place(previous.root, &pool, "pc99-survivor").output()?
+        } else {
+            launch(&pool)?
+        }
     };
     let elapsed = start.elapsed().as_micros();
     let snapshot = console_snapshot(&pc, &status)?;
@@ -424,6 +432,7 @@ pub(super) fn run_pc(
         arm_target.0.id(),
         discard,
         journal,
+        prior.map(|p| p.root),
     )?;
     ensure!(target.0.try_wait()?.is_none() && arm_target.0.try_wait()?.is_none());
     ensure!(management_boot(&pc)? == boot && management_boot(arm)? == other);

@@ -15,6 +15,8 @@ mod installed_pair;
 mod installed_pc;
 #[path = "management/reboot.rs"]
 mod reboot;
+#[path = "management/restart.rs"]
+mod restart;
 #[path = "management/tcg.rs"]
 mod tcg;
 #[path = "management/uart.rs"]
