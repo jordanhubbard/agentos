@@ -1,0 +1,13 @@
+#492. Joint collector and serial schedule. Keep fresh separate controls.
+Three rotations: group37 serial37 group, serial37 group group37,
+group group37 serial37. Then joint serial RX pressure and restored stock.
+The joint private patch must be the ordered concatenation of serial37
+and group. Check complete image pins, identical requester across paired
+runs and stock restoration, exact paired collector for group and group37,
+stock collector for serial37 and restoration. Require distinct captures.
+Use the same 4% per role, priority, flags and refill capacity, two direct
+calls, two batches of 64 with four slot denials each and alternating order,
+100 generations under exhaustion, all protocol, recovery and 1 s deadline
+checks. Each boot must meet strict <5% median throughput loss and <10%
+p99 increase for direct, batch and combined independently. No retries to
+replace misses. Only 3/3 permits further work toward 30-boot qualification.

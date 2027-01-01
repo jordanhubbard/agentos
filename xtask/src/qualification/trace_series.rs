@@ -1096,6 +1096,8 @@ const PRIVATE_CODE_IMAGES: &[&str] = &[
 // Known private schedules. Even a rewritten stock binding line must
 // not admit these images into a normal series. Offline pilot replay
 // checks the exact alternative schedule and image independently.
+const GROUP37_IMAGE: &str = "49c1ece5bbd94e9b5fe96a14136472980166e44f571807064eb12b883e634649";
+const GROUP37_RX: &str = "56ba221a2ab685045307378819376c870b41954c0190462158ebdc110e86ef8e";
 const SERIAL37_IMAGE: &str = "ae417ff6ef9c6a817b271d42256e94a2730b14771092351e9146382989009e3d";
 const SERIAL37_RX: &str = "efc6dd2c8226f6e29bb59cff45272fc37aea271ef5e6930d195b311a21ae66f3";
 const ASYMMETRIC_IMAGE: &str = "4c083c9b858df8336d110998d0049f2ed7c0e4d75ecbb31e6746a16a748a5979";
@@ -1128,6 +1130,7 @@ const SHORT_CONTROL_IMAGE: &str =
 
 // Pin auxiliary builds too, even when a qualification transcript is relabelled.
 const PRIVATE_AUXILIARY: &[(&str, &str, &str)] = &[
+    ("group37", "rx", GROUP37_RX),
     ("serial37", "rx", SERIAL37_RX),
     ("asymmetric", "rx", ASYMMETRIC_RX),
     ("asymmetric", "spans-1", ASYMMETRIC_SPANS),
@@ -1151,6 +1154,7 @@ const PRIVATE_AUXILIARY: &[(&str, &str, &str)] = &[
 // profile too. Each tuple points to a real capture exercised below.
 #[rustfmt::skip]
 const PRIVATE_SCHEDULES: &[(&str, &str, &str)] = &[
+    ("group37", "group37", GROUP37_IMAGE),
     ("serial37", "serial37", SERIAL37_IMAGE),
     ("offset", "offset", OFFSET_IMAGE),
     ("long-serial", "longserial", LONG_SERIAL_IMAGE),

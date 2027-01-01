@@ -48,7 +48,7 @@ const ORDER: [&str; 11] = [
     "restored",
 ];
 
-fn controls() -> Result<BTreeSet<CaptureKey>> {
+pub(super) fn controls() -> Result<BTreeSet<CaptureKey>> {
     let base = Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/dec31");
     let mut seen = prior_four_controls()?;
     let dir = base.join("trace-four/paired");

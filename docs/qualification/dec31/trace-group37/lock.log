@@ -1,0 +1,7 @@
+     Locking 291 packages to latest compatible versions
+      Adding reqwest v0.11.27 (available: v0.13.4)
+      Adding reqwest v0.12.28 (available: v0.13.4)
+      Adding sha2 v0.10.9 (available: v0.11.0)
+      Adding thiserror v1.0.69 (available: v2.0.18)
+      Adding toml v0.8.23 (available: v1.1.4+spec-1.1.0)
+      Adding zstd v0.13.6 (available: v0.14.3)
