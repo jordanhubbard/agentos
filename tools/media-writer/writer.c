@@ -85,7 +85,18 @@ static int unpack(int input, off_t bytes) {
 
 #endif
 
-static void digest(int fd, uint64_t size, const char *expected, bool staged) {
+typedef unsigned char chunk_hash[32];
+
+static void hash_chunk(size_t n, chunk_hash out) {
+  unsigned len;
+  require(EVP_Digest(block, n, out, &len, EVP_sha256(), NULL) && len == 32,
+          "chunk digest failed");
+}
+
+// Index exactly the bytes that enter the trusted whole-image check.
+// Raw files may change while the operator reviews the target.
+static void digest(int fd, uint64_t size, const char *expected, bool staged,
+                   chunk_hash *index) {
   EVP_MD_CTX *ctx = EVP_MD_CTX_new();
   unsigned char bytes[32];
   unsigned len;
@@ -94,6 +105,11 @@ static void digest(int fd, uint64_t size, const char *expected, bool staged) {
   for (uint64_t pos = 0; pos < size;) {
     size_t n = size - pos < STEP ? size - pos : STEP;
     read_exact(fd, block, n, pos);
+    if (index) {
+      hash_chunk(n, index[pos / STEP]);
+      if (!pos)
+        memcpy(header, block, HEAD);
+    }
     if (staged && pos == 0) {
       require(!memcmp(block, zeros, HEAD), "header changed");
       memcpy(block, header, HEAD);
@@ -107,6 +123,27 @@ static void digest(int fd, uint64_t size, const char *expected, bool staged) {
     snprintf(hex + 2 * i, 3, "%02x", bytes[i]);
   require(!strcmp(hex, expected), "SHA-256 mismatch");
 }
+
+#ifndef AOS_READBACK
+static void write_body(int in, int fd, uint64_t size, chunk_hash *index) {
+  for (uint64_t pos = 0; pos < size;) {
+    size_t n = size - pos < STEP ? size - pos : STEP;
+    read_exact(in, block, n, pos);
+    if (index) {
+      chunk_hash actual;
+      hash_chunk(n, actual);
+      require(!memcmp(actual, index[pos / STEP], sizeof actual),
+              "raw image changed");
+    }
+    // Only submit bytes from the checked buffer. Publish the header last.
+    size_t skip = pos ? 0 : HEAD;
+    if (memcmp(zeros, block + skip, n - skip))
+      require(pwrite(fd, block + skip, n - skip, pos + skip) == (ssize_t)(n - skip),
+              "body write failed");
+    pos += n;
+  }
+}
+#endif
 
 // Use the USB device ancestor of the open disk, not an unrelated by-id alias.
 static void identify(int fd, uint64_t size, char serial[128]) {
@@ -181,7 +218,7 @@ static int inspect(const char *target, const char *expected, const char *bytes) 
   require(fd >= 0, "cannot inspect disk");
   uint64_t seq = disk_sequence(fd), size;
   match_number(seq, expected, "disk changed since listing");
-  int ro;
+  int ro = 1;
   require(!ioctl(fd, BLKGETSIZE64, &size) && size && !ioctl(fd, BLKROGET, &ro),
           "disk information unavailable");
   match_number(size, bytes, "capacity changed since listing");
@@ -213,7 +250,7 @@ int main(int argc, char **argv) {
   char serial[128];
   identify(fd, size, serial);
   require(!strcmp(serial, argv[2]), "wrong USB serial");
-  digest(fd, size, argv[5], false);
+  digest(fd, size, argv[5], false, NULL);
   identify(fd, size, serial);
   require(!strcmp(serial, argv[2]) && disk_sequence(fd) == seq && !close(fd),
           "disk changed during readback");
@@ -252,8 +289,15 @@ int main(int argc, char **argv) {
               !(st.st_size % 512),
           "invalid raw image");
   uint64_t size = st.st_size;
-  digest(in, size, argv[2], false);
-  read_exact(in, header, HEAD, 0);
+  chunk_hash *index = NULL;
+  if (compressed || selected) {
+    // unpack sealed this descriptor against changes before returning.
+    read_exact(in, header, HEAD, 0);
+  } else {
+    index = calloc((size + STEP - 1) / STEP, sizeof *index);
+    require(index != NULL, "raw index allocation");
+  }
+  digest(in, size, argv[2], false, index);
   require(header[510] == 0x55 && header[511] == 0xaa,
           "missing partition signature");
   int fd = open(target, O_RDWR | O_EXCL | O_NOFOLLOW | O_NONBLOCK);
@@ -294,21 +338,16 @@ int main(int argc, char **argv) {
   }
   require(seq == disk_sequence(fd), "medium changed before write");
   puts("Writing body. Do not disconnect.");
-  for (uint64_t pos = HEAD; pos < size;) {
-    size_t n = size - pos < STEP ? size - pos : STEP;
-    read_exact(in, block, n, pos);
-    if (memcmp(zeros, block, n))
-      require(pwrite(fd, block, n, pos) == (ssize_t)n, "body write failed");
-    pos += n;
-  }
+  write_body(in, fd, size, index);
+  free(index);
   require(!fsync(fd), "body flush failed");
   require(!ioctl(fd, BLKFLSBUF, 0), "cannot invalidate body buffers");
-  digest(fd, size, argv[2], true);
+  digest(fd, size, argv[2], true, NULL);
   require(seq == disk_sequence(fd), "medium changed before header");
   require(pwrite(fd, header, HEAD, 0) == HEAD && !fsync(fd),
           "header or flush failed");
   require(!ioctl(fd, BLKFLSBUF, 0), "cannot invalidate disk buffers");
-  digest(fd, size, argv[2], false);
+  digest(fd, size, argv[2], false, NULL);
   require(seq == disk_sequence(fd), "medium changed during verification");
   require(close(fd) == 0, "close failed");
   puts("Verified full disk SHA-256");

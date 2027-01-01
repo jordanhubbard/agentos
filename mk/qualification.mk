@@ -5042,7 +5042,7 @@ media-writer:
 test-media-writer: media-writer media-readback
 	@set -eu; umask 077; \
 	lab=$$(mktemp -d /var/tmp/agentos-usb.XXXXXXXX); echo "Evidence: $$lab"; \
-	mkdir -p "$$lab/root/dev" "$$lab/root/sys"; \
+	mkdir -p "$$lab/root/dev" "$$lab/root/sys" "$$lab/root/proc"; \
 	cp _build/tools/agentos-write "$$lab/root/write"; \
 	cp _build/tools/agentos-readback "$$lab/root/check"; \
 	$(CC) -static -Wall -Wextra -Werror -O2 tools/media-writer/test-init.c -o "$$lab/root/init"; \
@@ -5051,9 +5051,10 @@ test-media-writer: media-writer media-readback
 	zstd -dc "$$USB_MODULE" >"$$lab/root/usb.ko"; \
 	kernel=$$(realpath "$$USB_KERNEL"); src=$$(realpath "$$BOOT_DISKS"); \
 	cd "$$lab"; \
-	for scenario in hidden split cancel fixed nonblank digest capacity io pc99 pi5b; do \
+	for scenario in changed hidden split cancel fixed nonblank digest capacity io pc99 pi5b; do \
 	  disk="$$scenario.raw"; board=pc99; review=; removable=on; answer='WRITE AOS-SCRATCH'; want=1; \
 	  case $$scenario in \
+	    changed) review=CHANGE_RAW=1; marker="raw image changed";; \
 	    hidden|split) review="REVIEW=$$scenario"; marker="Stopped: confirmation requires one terminal";; \
 	    cancel) answer='WRITE OTHER'; marker='cancelled';; \
 	    fixed) removable=off; marker='fixed disk refused';; \
@@ -5075,6 +5076,7 @@ test-media-writer: media-writer media-readback
 	  : >"$$scenario.log"; \
 	  (for tick in $$(seq 1 450); do \
 	    if grep -qF "Enter cancels. Type WRITE AOS-SCRATCH" "$$scenario.log"; then \
+	      if test "$$scenario" = changed && ! grep -qF "after target open" "$$scenario.log"; then sleep 0.1; continue; fi; \
 	      printf "%s\n" "$$answer"; break; \
 	    fi; \
 	    if grep -qF "writer-exit=" "$$scenario.log"; then break; fi; \

@@ -1,0 +1,18 @@
+{
+  "elapsed_ms": 522,
+  "error": null,
+  "evidence": {
+    "diagnostic_only": true,
+    "installer_arch": "x86_64",
+    "kit": "/var/tmp/release010.STNIHMGO/main/_build/evidence/installer-local-kit-pweNtQ/local-kit",
+    "manifest_sha256": "646b739f7a68a78ef826b10877d7d9a0357cb19f5c704e7fad4a0f4b297cd7df",
+    "physical": false,
+    "transfer": {
+      "directory": "/var/tmp/release010.STNIHMGO/main/_build/evidence/installer-local-kit-pweNtQ/transfer",
+      "manifest_sha256": "5d2f2b445c3f16d5990556411209c83b7216556baedb66b706672643f26ca7fc"
+    }
+  },
+  "passed": true,
+  "schema": 1,
+  "suite": "installer-local-kit"
+}

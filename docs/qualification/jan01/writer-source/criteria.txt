@@ -1,0 +1,9 @@
+#468. Raw input can change after SHA verification. Under QEMU KVM, hold
+confirmation until PID 1 observes the writer holding the USB target, then
+change byte 4096 in the initrd input. Require the initial writer to fail
+its body check but leave the changed byte on disk. Require the fix to
+refuse this extent before writing anything. Keep existing host inputs,
+no network or real drives, both board comparisons and all failure cases.
+Retain support through 128 GiB, with bounded extra storage independent
+of image density. Verify later extent mutation, including the short final
+chunk, separately. Recheck archive staging, readback and host tests.

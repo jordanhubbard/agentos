@@ -1,0 +1,7 @@
+5b4216de48b78e0168abda9d5a2d224759e46b79da64677d9ea37c0fec214d79  /var/tmp/release010.STNIHMGO/main/_build/evidence/provision-PsqxyI/boot-disks/agentos-pc99.raw
+fcddf259e8efe9e177e7c532607e9bf5160cff26f2367be23763acaa98c17c8f  /var/tmp/agentos-usb.UxbtwdD6/changed.raw
+b35ac189fa071fd09a069fd8b3164a06a0076e7090484b6a3ba4ffd6f33e4763  changed.raw
+/var/tmp/release010.STNIHMGO/main/_build/evidence/provision-PsqxyI/boot-disks/agentos-pc99.raw byte at 4096
+ 00
+/var/tmp/agentos-usb.UxbtwdD6/changed.raw byte at 4096
+ ff

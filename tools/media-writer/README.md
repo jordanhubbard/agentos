@@ -117,6 +117,14 @@ after the queue is cleared. This check cannot prove a person saw the
 prompt or defend against a malicious terminal or administrator.
 See the [SSH and console tests](../../docs/qualification/dec31/usb-fresh/).
 
+Keep the source image unchanged. For a raw file, the writer records the
+first 4096 bytes and SHA-256 of each MiB during the trusted digest pass.
+It checks each buffer against that index before using or skipping it.
+The index costs at most 4 MiB for a 128 GiB disk. A source mismatch
+stops before the affected block is written. Earlier blocks may already
+be on the device. See the [source change test](../../docs/qualification/jan01/writer-source/).
+Compressed inputs use a sealed sparse image instead.
+
 Press Enter to cancel or explicitly confirm the displayed USB serial.
 After confirmation the writer checks the entire disk for zeros, copies
 nonzero chunks, flushes and reads the body back with a prospective header,

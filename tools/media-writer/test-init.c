@@ -11,6 +11,33 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+// Wait until the writer holds the target, after its initial trusted digest.
+// The host withholds confirmation until the first body byte has changed.
+static int change_raw(pid_t pid) {
+  if (mount("proc", "/proc", "proc", 0, NULL))
+    return -1;
+  for (int attempt = 0; attempt < 2000; ++attempt) {
+    for (int i = 3; i < 32; ++i) {
+      char path[80], link[64] = {0};
+      snprintf(path, sizeof path, "/proc/%d/fd/%d", pid, i);
+      if (readlink(path, link, sizeof link - 1) != 8 || strcmp(link, "/dev/sda"))
+        continue;
+      unsigned char byte;
+      int fd = open("/raw", O_RDWR);
+      if (fd < 0 || pread(fd, &byte, 1, 4096) != 1)
+        return -1;
+      byte ^= 0xff;
+      if (pwrite(fd, &byte, 1, 4096) != 1 || close(fd))
+        return -1;
+      printf("Changed raw byte 4096 to %02x after target open\n", byte);
+      fflush(stdout);
+      return 0;
+    }
+    usleep(5000);
+  }
+  return -1;
+}
+
 int main(void) {
   if (getpid() != 1)
     return 1;
@@ -68,6 +95,11 @@ int main(void) {
       _exit(126);
     execl("/write", "write", "/raw", sha, "/dev/sda", NULL);
     _exit(127);
+  }
+  if (pid > 0 && getenv("CHANGE_RAW") && change_raw(pid)) {
+    fprintf(stderr, "Raw mutation failed\n");
+    reboot(RB_POWER_OFF);
+    return 1;
   }
   // Expose a hidden prompt only to the disposable test driver. A vulnerable
   // writer will receive the exact answer even though the review is invisible.
