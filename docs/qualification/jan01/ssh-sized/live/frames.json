@@ -1,0 +1,28 @@
+[
+  {
+    "index": 0,
+    "received": {
+      "boot_id": "baeda46d-fd90-439c-ae11-f57d0e3c86cd",
+      "ppm_sha256": "1037428d574d77f1c386527adfc8dd163a2c5edf090c6c166d4b3e49350262ea"
+    },
+    "sent": {
+      "bytes": 53420,
+      "packet_sha256": "4d4d2d7c43c87f9964cafbb0856e97956f154bb7c712000118230dfb7cd3508f",
+      "ppm_sha256": "1037428d574d77f1c386527adfc8dd163a2c5edf090c6c166d4b3e49350262ea"
+    },
+    "stage": "usb-runtime"
+  },
+  {
+    "index": 1,
+    "received": {
+      "boot_id": "baeda46d-fd90-439c-ae11-f57d0e3c86cd",
+      "ppm_sha256": "1037428d574d77f1c386527adfc8dd163a2c5edf090c6c166d4b3e49350262ea"
+    },
+    "sent": {
+      "bytes": 53420,
+      "packet_sha256": "28514aeb21d92e25c1676a4abbcbfd168b67736d86147e4beb7dabfba6fa1676",
+      "ppm_sha256": "1037428d574d77f1c386527adfc8dd163a2c5edf090c6c166d4b3e49350262ea"
+    },
+    "stage": "usb-runtime"
+  }
+]

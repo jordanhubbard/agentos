@@ -79,7 +79,9 @@ For the independent writer test, use the exact direct_lab function in
 network namespace with loopback and an isolated TAP. Its setup uses
 sudo, then drops privileges before starting Cargo, QEMU and SSH. Do not
 attach a bridge, a real device or a physical interface. The fitted writer
-check currently expects the standard 8 and 16 GB target capacities.
+check defaults to 8 and 16 GB. For other exact capacities, use the
+[custom target rehearsal](../ssh-sized/) and pass both sizes through
+the isolated environment at every write test.
 
     export PC99_SHA256=$(jq -er .disks.pc99.sha256 "$work/current-check/result.json")
     export PI5B_SHA256=$(jq -er .disks.pi5b.sha256 "$work/current-check/result.json")
