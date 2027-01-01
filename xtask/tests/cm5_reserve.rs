@@ -111,3 +111,109 @@ fn matches_confirmed_handoff() {
         }
     }
 }
+
+#[test]
+fn inspections_match_read_only_quorum_requests() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../docs/qualification/dec31/cm5-inspect/restart");
+    for (op, file, count) in [
+        ("inspect", "reservation", 7),
+        ("inspect-resumed", "handoff", 14),
+    ] {
+        let input = std::fs::read(dir.join(format!("{file}.json"))).unwrap();
+        let result = run(op, &input);
+        assert!(result.status.success());
+        let mut expected = Vec::new();
+        flate2::read::GzDecoder::new(
+            std::fs::File::open(dir.join(format!("{op}.txn.gz"))).unwrap(),
+        )
+        .read_to_end(&mut expected)
+        .unwrap();
+        assert_eq!(result.stdout, expected);
+        let body = std::str::from_utf8(&expected).unwrap();
+        let sections: Vec<_> = body.split("\n\n").collect();
+        assert_eq!(sections.len(), 4);
+        assert!(sections[3].is_empty());
+        assert_eq!(sections[1], sections[2]);
+        assert!(sections[1].starts_with("get cm5/pool/job/"));
+        assert!(!sections[1].contains('\n'));
+        let compares = sections[0];
+        for (key, n) in [
+            ("/grant", 7),
+            ("/start/", count),
+            ("/board/", 6),
+            ("/inventory/", 6),
+            ("/fence/", 1),
+            ("/tenant/", 1),
+            ("/job/", 1),
+            ("/quota/", 1),
+        ] {
+            assert_eq!(compares.matches(key).count(), n);
+        }
+        assert!(compares
+            .lines()
+            .all(|line| line.starts_with("value(") || line.starts_with("version(")));
+        let mut invalid: serde_json::Value = serde_json::from_slice(&input).unwrap();
+        invalid["epoch"] = "\nput unexpected value".into();
+        let refused = run(op, &serde_json::to_vec(&invalid).unwrap());
+        assert!(!refused.status.success() && refused.stdout.is_empty());
+    }
+}
+
+#[test]
+fn inspection_checks_bind_the_exact_reply() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../docs/qualification/dec31/cm5-inspect/restart");
+    let tmp = tempfile::tempdir().unwrap();
+    for (op, file, stale, id) in [
+        ("inspect", "reservation", "inspect-paused", "id"),
+        (
+            "inspect-resumed",
+            "handoff",
+            "inspect-rotated",
+            "handoff-id",
+        ),
+    ] {
+        let input = dir.join(format!("{file}.json"));
+        let path = tmp.path().join(op);
+        let invoke = || {
+            Command::new(env!("CARGO_BIN_EXE_agentos-cm5-reserve"))
+                .arg(format!("check-{op}"))
+                .arg(&path)
+                .stdin(std::fs::File::open(&input).unwrap())
+                .output()
+                .unwrap()
+        };
+        let good = dir.join(format!("{op}.log"));
+        std::os::unix::fs::symlink(&good, &path).unwrap();
+        assert!(!invoke().status.success());
+        std::fs::remove_file(&path).unwrap();
+        let bytes = std::fs::read(good).unwrap();
+        std::fs::write(&path, &bytes).unwrap();
+        let result = invoke();
+        assert!(result.status.success());
+        let hash = run(id, &std::fs::read(&input).unwrap());
+        assert_eq!(
+            result.stdout,
+            [&b"observed-unstarted "[..], &hash.stdout].concat()
+        );
+        let mut wrong = bytes.clone();
+        wrong[30] ^= 1;
+        for damaged in [
+            wrong,
+            bytes[..bytes.len() - 1].to_vec(),
+            [bytes.as_slice(), b"\n"].concat(),
+            std::fs::read(dir.join(format!("{stale}.log"))).unwrap(),
+            std::fs::read(dir.join(if op == "inspect" {
+                "inspect-resumed.log"
+            } else {
+                "inspect.log"
+            }))
+            .unwrap(),
+        ] {
+            std::fs::write(&path, damaged).unwrap();
+            let result = invoke();
+            assert!(!result.status.success() && result.stdout.is_empty());
+        }
+    }
+}

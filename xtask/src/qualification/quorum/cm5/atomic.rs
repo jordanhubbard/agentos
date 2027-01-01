@@ -55,6 +55,37 @@ fn state(store: &Cluster) -> Result<String> {
     output(store.ctl("root").args(["get", "cm5/", "--prefix"]))
 }
 
+// Deliberately never read the write verdict. Retain stdout independently
+// for audit. etcdctl exits zero even on a failed comparison.
+fn inspect(
+    run: &Run,
+    store: &Cluster,
+    txn: &str,
+    name: &str,
+    expected: Option<&str>,
+) -> Result<()> {
+    let before = state(store)?;
+    launch_txn(run, store, txn, name)?.finish(12)?;
+    let reply = log(run, name)?;
+    if let Some(id) = expected {
+        ensure!(
+            reply == format!("SUCCESS\n\ncm5/pool/job/{JOB}\nactive-{id}\n"),
+            "unexpected {name}: {reply}"
+        );
+    } else {
+        ensure!(
+            reply.lines().next() == Some("FAILURE"),
+            "unexpected {name}: {reply}"
+        );
+    }
+    ensure!(state(store)? == before, "inspection changed state: {name}");
+    println!(
+        "{}",
+        json!({"inspection":name,"unstarted":expected.is_some()})
+    );
+    Ok(())
+}
+
 pub(super) fn issue(
     run: &Run,
     store: &Cluster,
@@ -156,7 +187,14 @@ pub(super) fn issue(
             && !released.contains("cm5/pool/board/")
             && !released.contains("cm5/pool/tenant/")
     );
-    check(run, store, &r, Action::Reserve, "reserve", true)?;
+    let query = r.transaction(Action::Inspect)?;
+    inspect(run, store, &query, "before-reserve", None)?;
+    launch(run, store, &r, Action::Reserve, "reserve")?.finish(12)?;
+    inspect(run, store, &query, "inspect", Some(&r.id()?))?;
+    put(store, &quota, "paused")?;
+    inspect(run, store, &query, "inspect-paused", None)?;
+    put(store, &quota, "six-v4")?;
+    inspect(run, store, &query, "inspect-restored", Some(&r.id()?))?;
     check(run, store, &r, Action::Reserve, "duplicate", false)?;
     ensure!(state(store)?.contains(&format!("active-{}", r.id()?)));
     println!(
@@ -174,6 +212,13 @@ pub(super) fn retire(
 ) -> Result<()> {
     // Only after all guest processes and the coordinator have exited.
     let starts = worker_starts(store, ids, FIRST)?;
+    inspect(
+        run,
+        store,
+        &r.transaction(Action::Inspect)?,
+        "inspect-started",
+        None,
+    )?;
     ensure!(starts.len() == 6 && starts.iter().all(|v| v.len() == 32));
     let before = state(store)?;
     ensure!(before.matches("/start/").count() == 7);
@@ -335,7 +380,23 @@ pub(super) fn handoff(
     put(store, &inventory, "rotated")?;
     submit(run, store, &txn, "rotated", false)?;
     put(store, &inventory, &source.slots[5].leaf)?;
-    submit(run, store, &txn, "resume-job", true)?;
+    let query = h.inspect()?;
+    inspect(run, store, &query, "before-resume", None)?;
+    launch_txn(run, store, &txn, "resume-job")?.finish(12)?;
+    inspect(run, store, &query, "inspect-resumed", Some(&h.id()?))?;
+    let mut wrong = h.clone();
+    wrong.checkpoint = "0".repeat(64);
+    inspect(
+        run,
+        store,
+        &wrong.inspect()?,
+        "inspect-wrong-snapshot",
+        None,
+    )?;
+    put(store, &inventory, "rotated")?;
+    inspect(run, store, &query, "inspect-rotated", None)?;
+    put(store, &inventory, &source.slots[5].leaf)?;
+    inspect(run, store, &query, "inspect-recovered", Some(&h.id()?))?;
     let held = state(store)?;
     ensure!(
         held.matches("/start/").count() == 7
@@ -360,6 +421,7 @@ pub(super) fn handoff(
 
 pub(super) fn finish_handoff(run: &Run, store: &Cluster, h: &Handoff) -> Result<()> {
     let txn = h.retire()?;
+    inspect(run, store, &h.inspect()?, "inspect-resumed-started", None)?;
     submit(run, store, &txn, "stale-fence", false)?;
     fence_as_operator(store, &format!("cm5/pool/fence/{JOB}"), &h.id()?)?;
     submit(run, store, &txn, "retire-resumed", true)?;

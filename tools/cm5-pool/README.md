@@ -1975,6 +1975,42 @@ seven processes start simultaneously.
 one software pool. Whole-board admission does not enforce local CPU or
 memory budgets, GPU isolation, board identity, or automatic recovery.
 
+### Check an uncertain reservation before any start
+
+After a lost reply, keep dispatch stopped. Use the original immutable
+request and an authenticated, linearizable read from the same quorum.
+Use a new private directory for every attempt. The following assumes
+the same tool, endpoint and certificates as above. Leave stderr separate.
+Replace both `inspect` and `check-inspect` with `inspect-resumed` and
+`check-inspect-resumed` for a transfer, using the original handoff JSON.
+
+```sh
+set -eu
+umask 077
+attempt=$(mktemp -d)
+"$tool" inspect < request.json > "$attempt/query"
+timeout -k 2 12 env -i ETCDCTL_API=3 "$(command -v etcdctl)" \
+    --endpoints="$endpoint" --command-timeout=6s --insecure-transport=false \
+    --cacert=member.crt --cert=issuer.crt --key=issuer.key \
+    txn < "$attempt/query" > "$attempt/reply"
+"$tool" check-inspect "$attempt/reply" < request.json
+```
+
+Both transaction branches read the job. The success branch requires its
+active allocation ID, exact grants, board and tenant holds, enrolled
+leaves, quota, fence and absence of all seven current starts. For a
+transfer it also requires the source fence and all seven prior start
+keys at version one. A paused quota alone can cause FAILURE while the
+same active ID is returned. Check the complete reply with the tool.
+
+`observed-unstarted` reports one point in time. This check cannot
+authenticate a saved reply, detect replay, prevent later starts or
+establish fencing. Trust the operator, fresh files and authenticated
+etcdctl invocation together. Any failure leaves the outcome unresolved.
+Keep exclusion, reconcile conflicting or started jobs separately and
+never infer permission to resubmit, free boards or launch from a saved
+reply. See the [mixed fleet evidence](../../docs/qualification/dec31/cm5-inspect/).
+
 ### Fenced checkpoint handoff
 
 A fresh allocation can resume once on the same six boards and leaf
