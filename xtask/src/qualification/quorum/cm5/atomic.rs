@@ -360,6 +360,7 @@ pub(super) fn handoff(
     crl: String,
 ) -> Result<Handoff> {
     let h = Handoff {
+        previous: Vec::new(),
         source: source.clone(),
         epoch: NEXT.into(),
         checkpoint,
@@ -421,6 +422,7 @@ pub(super) fn handoff(
 
 pub(super) fn finish_handoff(run: &Run, store: &Cluster, h: &Handoff) -> Result<()> {
     let txn = h.retire()?;
+    let starts = 7 * (2 + h.previous.len());
     inspect(run, store, &h.inspect()?, "inspect-resumed-started", None)?;
     submit(run, store, &txn, "stale-fence", false)?;
     fence_as_operator(store, &format!("cm5/pool/fence/{JOB}"), &h.id()?)?;
@@ -432,8 +434,57 @@ pub(super) fn finish_handoff(run: &Run, store: &Cluster, h: &Handoff) -> Result<
             && !after.contains("/grant\n")
             && !after.contains("cm5/pool/board/")
             && !after.contains("cm5/pool/tenant/")
-            && after.matches("/start/").count() == 14
+            && after.matches("/start/").count() == starts
     );
-    println!("{}", json!({"retired":h.id()?,"starts":14,"holds":0}));
+    println!("{}", json!({"retired":h.id()?,"starts":starts,"holds":0}));
     Ok(())
+}
+
+pub(super) fn repeat_handoff(
+    run: &Run,
+    store: &Cluster,
+    prior: &Handoff,
+    checkpoint: String,
+) -> Result<Handoff> {
+    use crate::cm5_reservation::Step;
+    let mut next = prior.clone();
+    next.previous.push(Step {
+        epoch: prior.epoch.clone(),
+        crl: prior.crl.clone(),
+        checkpoint: prior.checkpoint.clone(),
+    });
+    next.epoch = LOST.into();
+    next.checkpoint = checkpoint;
+    fs::write(
+        run.dir.join("repeat.json"),
+        serde_json::to_vec_pretty(&next)?,
+    )?;
+    let txn = next.resume()?;
+    submit(run, store, &txn, "stale-source-fence", false)?;
+    let fence = format!("cm5/pool/fence/{JOB}");
+    fence_as_operator(store, &fence, &prior.id()?)?;
+    let mut forged = next.clone();
+    forged.previous[0].checkpoint = "0".repeat(64);
+    submit(run, store, &forged.resume()?, "wrong-parent", false)?;
+    submit(run, store, &txn, "second-transfer", true)?;
+    submit(run, store, &txn, "second-replay", false)?;
+    submit(run, store, &prior.retire()?, "obsolete-release", false)?;
+    inspect(
+        run,
+        store,
+        &next.inspect()?,
+        "inspect-second",
+        Some(&next.id()?),
+    )?;
+    let held = state(store)?;
+    ensure!(
+        held.matches("/start/").count() == 14
+            && held.matches("/grant\n").count() == 7
+            && held.matches(&next.id()?).count() == 8
+    );
+    println!(
+        "{}",
+        json!({"second_handoff":next.id()?,"checkpoint":next.checkpoint,"boards":6})
+    );
+    Ok(next)
 }

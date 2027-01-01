@@ -109,12 +109,10 @@ impl Reservation {
             conditions.push(format!("value(\"{record}\") = \"active-{id}\""));
             conditions.push(format!("value(\"cm5/pool/quota/{tenant}\") = \"six-v4\""));
             if let Some(h) = handoff {
-                conditions.push(format!("value(\"{fence}\") = \"{}\"", h.source.id()?));
-                for (scope, _) in h.source.bindings(&h.source.id()?, "new", &h.source.crl).1 {
-                    conditions.push(format!(
-                        "version(\"{scope}/start/{}\") = \"1\"",
-                        h.source.epoch
-                    ));
+                let (previous, old) = h.predecessor()?;
+                conditions.push(format!("value(\"{fence}\") = \"{previous}\""));
+                for (scope, _) in old.bindings(&previous, "resume", &h.source.crl).1 {
+                    h.compare_starts(&mut conditions, &scope);
                 }
             } else {
                 conditions.push(format!("version(\"{fence}\") = \"0\""));
@@ -240,58 +238,103 @@ impl Reservation {
     }
 }
 
-/// One confirmed checkpoint handoff, retaining the same board and certificate set.
+// Each predecessor keeps the same six boards, worker-local list and
+// identities. Only the delivered list, epoch and checkpoint may change.
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Step {
+    pub epoch: String,
+    pub crl: String,
+    pub checkpoint: String,
+}
+
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Handoff {
     pub source: Reservation,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub previous: Vec<Step>,
     pub epoch: String,
     pub crl: String,
     pub checkpoint: String,
 }
 
 impl Handoff {
-    fn next(&self) -> Reservation {
+    fn at(&self, epoch: &str, crl: &str) -> Reservation {
         Reservation {
-            epoch: self.epoch.clone(),
-            crl: self.crl.clone(),
+            epoch: epoch.into(),
+            crl: crl.into(),
             ..self.source.clone()
         }
     }
 
+    fn next(&self) -> Reservation {
+        self.at(&self.epoch, &self.crl)
+    }
+
+    // Preserve the original first-handoff digest exactly. Each later
+    // allocation commits to its predecessor, not just its launch fields.
+    fn predecessor(&self) -> Result<(String, Reservation)> {
+        ensure!(self.previous.len() < 8, "handoff limit reached");
+        let mut epochs = BTreeSet::from([&self.source.epoch, &self.epoch]);
+        ensure!(epochs.len() == 2, "reused epoch");
+        let mut id = self.source.id()?;
+        let mut old = self.source.clone();
+        for step in &self.previous {
+            ensure!(epochs.insert(&step.epoch), "reused epoch");
+            old = self.at(&step.epoch, &step.crl);
+            id = Self::link(id, &old, &step.checkpoint)?;
+        }
+        Ok((id, old))
+    }
+
     pub fn id(&self) -> Result<String> {
-        ensure!(self.epoch != self.source.epoch, "reused epoch");
+        Self::link(self.predecessor()?.0, &self.next(), &self.checkpoint)
+    }
+
+    fn link(id: String, next: &Reservation, checkpoint: &str) -> Result<String> {
         ensure!(
-            self.checkpoint.len() == 64
-                && self
-                    .checkpoint
+            checkpoint.len() == 64
+                && checkpoint
                     .bytes()
                     .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)),
             "invalid checkpoint digest"
         );
         let hash = Sha256::new()
             .chain_update(b"agentos-cm5-v4-six-resume-v1\0")
-            .chain_update(self.source.id()?)
-            .chain_update(self.next().id()?)
-            .chain_update(&self.checkpoint);
+            .chain_update(id)
+            .chain_update(next.id()?)
+            .chain_update(checkpoint);
         Ok(format!("{:x}", hash.finalize()))
     }
 
     fn compare_source(&self, conditions: &mut Vec<String>) -> Result<()> {
-        let old = &self.source;
-        let id = old.id()?;
+        let (id, old) = self.predecessor()?;
         let job = &old.job;
         conditions.push(format!("value(\"cm5/pool/job/{job}\") = \"active-{id}\""));
         conditions.push(format!("value(\"cm5/pool/fence/{job}\") = \"{id}\""));
-        let (holds, grants) = old.bindings(&id, "new", &old.crl);
+        let mode = if self.previous.is_empty() {
+            "new"
+        } else {
+            "resume"
+        };
+        let (holds, grants) = old.bindings(&id, mode, &self.source.crl);
         for (key, value) in holds {
             conditions.push(format!("value(\"{key}\") = \"{value}\""));
         }
         for (scope, value) in grants {
             conditions.push(format!("value(\"{scope}/grant\") = \"{value}\""));
-            conditions.push(format!("version(\"{scope}/start/{}\") = \"1\"", old.epoch));
+            self.compare_starts(conditions, &scope);
         }
         Ok(())
+    }
+
+    fn compare_starts(&self, conditions: &mut Vec<String>, scope: &str) {
+        for epoch in
+            std::iter::once(&self.source.epoch).chain(self.previous.iter().map(|s| &s.epoch))
+        {
+            conditions.push(format!("version(\"{scope}/start/{epoch}\") = \"1\""));
+        }
     }
 
     pub fn inspect(&self) -> Result<String> {
