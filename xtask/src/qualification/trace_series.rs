@@ -1040,7 +1040,17 @@ const JOINED_IMAGE: &str = "df5f1ddd0b80cbeac84fe17e11b51c7f7294cdb09580cd277288
 const JOINED_RX: &str = "721f5d1fae412d700bb3f28e1cd2e7d9722700f3eea985c74b567d00e76a4997";
 const LANES_IMAGE: &str = "1503de369c56423ff36165ee18150e5f9369f17189502b2cd14f2ad6c6e9214e";
 const LANES_RX: &str = "d6b6704a05742fe0aa6e045f5a73105f2e36ac70b614155c9edf99d8e9467ea4";
+const PAIR_TRIAL: &str = "c3d11f3d8ad70141925324e8664f414e89b80d32dec8268c3f18ba9abf3b75e1";
+const PAIR_SCALAR: &str = "1a6d044ed69a2daa01323e119326788381b24aaa8bd9bbb271bafff2f35f72c8";
+const PAIR_RX: &str = "268aecca22200bd4890e2a5155387b34c031276a80d408fe50441f38e6277715";
+const PAIR_FAULT: &str = "1395992d62f63427d7d5166db738b6722041b802e4d441c248d6f02a9f077242";
+const PAIR_DIRTY: &str = "14617f18e9f2ea7d7219e5355a721dd36cbf7ee0e43e7a8327dfef7f08bfcb76";
 const PRIVATE_CODE_IMAGES: &[&str] = &[
+    PAIR_TRIAL,
+    PAIR_SCALAR,
+    PAIR_RX,
+    PAIR_FAULT,
+    PAIR_DIRTY,
     LANES_IMAGE,
     LANES_RX,
     GROUP_IMAGE,
@@ -1620,6 +1630,10 @@ mod tests {
             (
                 "dec31/trace-status-frame/scalar",
                 &["trial-1", "rx", "fault", "dirty"],
+            ),
+            (
+                "dec31/trace-pair-words",
+                &["trial-1", "scalar-1", "rx", "fault", "dirty"],
             ),
             ("dec31/trace-lanes", &["lanes-1", "rx"]),
             ("dec28/trace-twin", &["twin-1", "rx"]),

@@ -57,6 +57,10 @@ pub(super) fn check_order(root: &Path, order: &[&str]) -> Result<()> {
         .lines()
         .eq(order.iter().copied()));
     let log = fs::read_to_string(root.join("launches"))?;
+    check_launches(&log, order)
+}
+
+pub(super) fn check_launches(log: &str, order: &[&str]) -> Result<()> {
     let mut rows = log.lines();
     let mut previous = "";
     for &name in order {

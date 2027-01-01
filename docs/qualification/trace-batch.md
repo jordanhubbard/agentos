@@ -1,5 +1,10 @@
 # Serial IPC under pool exhaustion
 
+[Paired Arm STATUS transfers](dec31/trace-pair-words/) reduced the
+requester tail clear from four stores to two. All three candidate
+boots missed direct p99. Keep stock. Reproduce with
+`make GUEST_OS=none qualification-trace-pair-words-replay`.
+
 [Halving the serial period](dec31/trace-serial10/) cut long traced
 ReplyRecv waits from 155 to 9. More frequent refusals doubled the total
 serial retry time. No candidate passed all costs. Reproduce with

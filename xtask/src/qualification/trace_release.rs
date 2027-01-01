@@ -3148,8 +3148,18 @@ fn status_service_screen<const N: usize>(
     use crate::cmd_test::qualification::trace_series::qualification_failure_serial;
     let root = PathBuf::from(std::env::var("SCHED_WORK")?);
     let paired = root.join("paired");
-    let loader = "45f6a3938286ca7ce0ecc119789acaf3aa05ce868faf5a344f5ba15d272f690e";
-    let mut seen = BTreeSet::new();
+    let stock = drivers
+        .iter()
+        .find_map(|(name, image)| (*name == "stock").then_some(*image))
+        .context("missing stock")?;
+    let (loader, mut seen) = match stock {
+        STOCK => (
+            "45f6a3938286ca7ce0ecc119789acaf3aa05ce868faf5a344f5ba15d272f690e",
+            BTreeSet::new(),
+        ),
+        SERIAL_STOCK => (SERIAL_LOADER, prior_pair_controls()?),
+        _ => anyhow::bail!("unknown STATUS control"),
+    };
     let trial = drivers
         .iter()
         .position(|(name, _)| *name == "trial")
@@ -3195,7 +3205,7 @@ fn status_service_screen<const N: usize>(
     let raw = read_receipt(&paired, "restored", 0)?;
     ensure!(trace_image::parse(&raw)
         .context("missing restored identity")?
-        .matches_pilot(loader, STOCK));
+        .matches_pilot(loader, stock));
     let serial = framed_serial(&raw)?;
     check_pilot_schedule(serial, "stock")?;
     verify_idle_slot(serial, true)?;
@@ -4110,3 +4120,60 @@ const SERIAL10_ORDER: [&str; 11] = [
     "edge3",
     "restored",
 ];
+
+fn prior_pair_controls() -> Result<BTreeSet<CaptureKey>> {
+    let mut seen =
+        unblock::prior_controls(&["trace-unblock", "trace-refill-pair", "trace-serial10"])?;
+    let base = Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/dec31");
+    check_restored_capture(
+        &base.join("trace-budget-edges/paired"),
+        "restored",
+        SERIAL_LOADER,
+        SERIAL_STOCK,
+        &mut seen,
+    )?;
+    Ok(seen)
+}
+
+const PAIR_WORD_ORDER: [&str; 13] = [
+    "trial-1", "stock-1", "scalar-1", "stock-2", "scalar-2", "trial-2", "scalar-3", "trial-3",
+    "stock-3", "rx", "fault", "dirty", "restored",
+];
+
+#[test]
+fn pair_words_requires_rotation() -> Result<()> {
+    let log = include_str!("../../../docs/qualification/dec31/trace-pair-words/order");
+    unblock::check_launches(log, &PAIR_WORD_ORDER)?;
+    for (from, to) in [
+        ("stock-1", "scalar-1"),
+        ("dirty", "fault"),
+        ("restored", "trial-1"),
+    ] {
+        ensure!(unblock::check_launches(&log.replace(from, to), &PAIR_WORD_ORDER).is_err());
+    }
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires make qualification-trace-pair-words-replay"]
+fn pair_words() -> Result<()> {
+    use crate::cmd_test::qualification::trace_series::{
+        PAIR_DIRTY, PAIR_FAULT, PAIR_RX, PAIR_SCALAR, PAIR_TRIAL,
+    };
+    let root = PathBuf::from(std::env::var("SCHED_WORK")?);
+    unblock::check_launches(&fs::read_to_string(root.join("order"))?, &PAIR_WORD_ORDER)?;
+    status_service_screen(
+        "paired STATUS tail",
+        "PAIR_WORDS_SCREEN",
+        [
+            ("stock", SERIAL_STOCK),
+            ("scalar", PAIR_SCALAR),
+            ("trial", PAIR_TRIAL),
+        ],
+        PAIR_RX,
+        &[
+            ("fault", PAIR_FAULT, BAUD_FAILURE),
+            ("dirty", PAIR_DIRTY, BAD_FRAME),
+        ],
+    )
+}
