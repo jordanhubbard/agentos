@@ -16,6 +16,8 @@ mod invert;
 mod joint_tail;
 #[path = "trace_oneway.rs"]
 mod oneway;
+#[path = "trace_serial20.rs"]
+mod serial20;
 #[path = "trace_short_refill.rs"]
 mod short_refill;
 
@@ -250,6 +252,7 @@ fn screen_captures<const N: usize>(
                 | "group"
                 | "joined"
                 | "deepgroup"
+                | "serial20"
                 | "short8"
                 | "deepirq"
                 | "serialonly"
@@ -2682,6 +2685,7 @@ fn check_pilot_schedule(serial: &str, profile: &str) -> Result<()> {
             | "req100"
             | "deep"
             | "deepgroup"
+            | "serial20"
             | "asym"
             | "longserial"
             | "offset"
@@ -2748,6 +2752,10 @@ fn normalize_pilot(serial: &str, profile: &str) -> Result<String> {
         "deepirq" => (
             TRACE_BOUND.replace("2000/50000", "4000/100000 2000/50000 2000/50000")
                 + " serial IRQ bound",
+            TRACE_REFILLS.to_owned(),
+        ),
+        "serial20" => (
+            TRACE_BOUND.replace("2000/50000", "4000/100000 800/20000 2000/50000"),
             TRACE_REFILLS.to_owned(),
         ),
         "deep" | "deepgroup" => (
@@ -3543,6 +3551,9 @@ fn check_group_links(root: &Path, profile: &str) -> Result<bool> {
         "stock-1", "stock-2", "stock-3", "group-1", "group-2", "group-3", "restored", "rx",
     ];
     let joined = profile == "joined";
+    if profile == "serial20" {
+        names = serial20::LAUNCHES.to_vec();
+    }
     if profile == "phases" {
         names = vec!["restored"];
     }
@@ -3561,7 +3572,8 @@ fn check_group_links(root: &Path, profile: &str) -> Result<bool> {
     let mut collectors = BTreeSet::new();
     for name in names {
         let combined = name.starts_with("joined-") || (joined && name == "rx");
-        let requester = if profile == "phases" && name != "restored" {
+        let requester = if (profile == "phases" && name != "restored") || name.starts_with("spans-")
+        {
             "e374d9127aab7bcbf9cab9ad06fbbbe921b7909268718a0b67b0edd6e772ecd7"
         } else if combined && name == "rx" {
             "ec6bcca1f26f21e0c3c7f101638a45f8b021a3ffc3584f97f291b2bcdcebc406"
@@ -3574,7 +3586,11 @@ fn check_group_links(root: &Path, profile: &str) -> Result<bool> {
         };
         let drain = if combined {
             JOINED_DRAIN
-        } else if name == "rx" || name.starts_with("group-") || name.starts_with("deepgroup-") {
+        } else if (profile == "serial20" && name != "restored")
+            || name == "rx"
+            || name.starts_with("group-")
+            || name.starts_with("deepgroup-")
+        {
             GROUP_DRAIN
         } else {
             STOCK_DRAIN

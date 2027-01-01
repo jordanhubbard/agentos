@@ -1,0 +1,12 @@
+#492. Many long calls under 50 ms serial scheduling. Test 800 us every
+20 ms for serial only, retaining nominal 4%, active 56 refills, zero
+flags, 4/100 requester and grouped 2/50 collector. Use exact grouped
+50 ms serial as control, same PD binaries. Keep 100 alternating
+generations under exhaustion, both arms, authority, one wake, one
+second through drain, ordering and loss checks. All three candidate
+boots must meet direct, batch and combined rate loss <5% and p99
+increase <10%. Require RX and restored stock. Three separate spans
+boots for comparison to trace-deep-phases grouped counts at >=25 ms,
+including clustering. Exclude diagnostics from qualification. No
+aggregate claim before the original 30 boot gate. Preserve failures.
+serial20-1 deepgroup-1 deepgroup-2 serial20-2 serial20-3 deepgroup-3 rx spans-1 spans-2 spans-3 restored

@@ -1,5 +1,10 @@
 # Serial IPC under pool exhaustion
 
+[20 ms serial scheduling](dec31/trace-serial20/) reduced the number of
+traced STATUS intervals reaching 25 ms in diagnostic runs. Their summed
+elapsed time stayed near 9.6 s. All three ordinary candidates missed
+direct rate and batch p99. Run `make GUEST_OS=none qualification-trace-serial20-replay`.
+
 [Measured batch phases](dec31/trace-deep-phases/) leave four of six
 diagnostic boots outside the cost limits even after crediting every
 tick after decision 64. Reproduce the fixed-sample bounds with
