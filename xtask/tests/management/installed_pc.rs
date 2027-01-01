@@ -8,22 +8,37 @@ const DISK: &str = "37d7313c184fbb7ac673c4223cc3b1c00ab8ac74bf63f19f3e854b1144ba
 #[test]
 #[ignore = "needs pinned PC admission disk, Arm installation tools and KVM"]
 fn both() -> Result<()> {
-    report("PC_PAIR_RESULT", |out| qualify(out, false, false))
+    report("PC_PAIR_RESULT", |out| qualify(out, Scenario::Both))
 }
 
 #[test]
 #[ignore = "discard the PC reply and reconcile the installed targets over SSH"]
 fn discarded() -> Result<()> {
-    report("PC_PAIR_RESULT", |out| qualify(out, true, false))
+    report("PC_PAIR_RESULT", |out| qualify(out, Scenario::Discard))
 }
 
 #[test]
 #[ignore = "installed pair with operator journal and abrupt manager loss"]
 fn manager_loss() -> Result<()> {
-    report("PC_PAIR_RESULT", |out| qualify(out, true, true))
+    report("PC_PAIR_RESULT", |out| qualify(out, Scenario::Journal))
 }
 
-fn qualify(out: &Path, discard: bool, journal: bool) -> Result<()> {
+#[test]
+#[ignore = "time out a pinned SSH client after PC completion and inspect on a fresh connection"]
+fn timeout() -> Result<()> {
+    report("PC_PAIR_RESULT", |out| qualify(out, Scenario::Timeout))
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Scenario {
+    Both,
+    Discard,
+    Journal,
+    Timeout,
+}
+
+fn qualify(out: &Path, scenario: Scenario) -> Result<()> {
+    let journal = scenario == Scenario::Journal;
     if journal {
         use std::os::unix::fs::DirBuilderExt;
         fs::DirBuilder::new()
@@ -60,11 +75,7 @@ fn qualify(out: &Path, discard: bool, journal: bool) -> Result<()> {
         "arm-runtime",
         "arm-installer",
         Media::Standard,
-        |client, target| {
-            Ok(Some(run_pc(
-                repo, out, dir, client, target, discard, journal,
-            )?))
-        },
+        |client, target| Ok(Some(run_pc(repo, out, dir, client, target, scenario)?)),
     )?;
     installed_arm::verify(&held, &disk, DISK)?;
     installed_arm::verify(&arm, &dir.join("port.raw"), pin)?;
@@ -90,9 +101,10 @@ fn run_pc(
     dir: &Path,
     arm: &Client,
     arm_target: &mut Vm,
-    discard: bool,
-    journal: bool,
+    scenario: Scenario,
 ) -> Result<[u64; 4]> {
+    let discard = scenario != Scenario::Both;
+    let journal = scenario == Scenario::Journal;
     let image = dir.join("pc-runtime");
     ok(Command::new("make")
         .current_dir(repo)
@@ -214,9 +226,68 @@ fn run_pc(
         &out.join("pc.qemu"),
     )?;
     let start = Instant::now();
+    // Inspect a named claim without touching the submit FIFO. Each
+    // observation covers separate SSH sessions, not an atomic snapshot.
+    let observe = |index: usize, timeout_us: u128| -> Result<(Output, Vec<u8>)> {
+        let begin = start.elapsed().as_micros();
+        let state = pc.command(concat!(
+            "if test -s /run/pc.claim; then echo nonempty; ",
+            "elif test -f /run/pc.claim; then echo empty; else echo absent; fi"
+        ))?;
+        let bytes = console_snapshot(&pc, &status)?;
+        fs::write(out.join(format!("timeout-{index}.serial")), &bytes)?;
+        let probe = inspect(&pool, &boot, request)?;
+        let observation = json!({
+            "boot":boot, "request":request, "timeout_us":timeout_us,
+            "start_us":begin, "end_us":start.elapsed().as_micros(),
+            "claim":state.trim(), "code":probe.status.code(),
+            "stdout":String::from_utf8_lossy(&probe.stdout),
+            "stderr":String::from_utf8_lossy(&probe.stderr)
+        });
+        fs::write(
+            out.join(format!("timeout-{index}.json")),
+            serde_json::to_vec_pretty(&observation)?,
+        )?;
+        Ok((probe, bytes))
+    };
     let reply = if journal {
         history::submit(out, &pool, "pc99-survivor", &boot, request)?;
         inspect(&pool, &boot, request)?
+    } else if scenario == Scenario::Timeout {
+        // Hold the actual successful reply in the remote shell until the
+        // local timeout kills ssh. The marker contains no challenge.
+        let command = format!(
+            r#"test "$(cat /proc/sys/kernel/random/boot_id)" = '{boot}' && test "$(cat /etc/stage)" = pc-runtime && reply=$(/bin/aos-pc submit {request}) && test -n "$reply" && echo held >&2 && sleep 12 && echo "$reply""#
+        );
+        let lost = pc.ssh(&pc.key, &command)?;
+        let timeout_us = start.elapsed().as_micros();
+        let event = json!({
+            "boot": boot, "request":request, "status":lost.status.code(),
+            "timeout_us":timeout_us, "stdout_bytes":lost.stdout.len(),
+            "stderr":String::from_utf8_lossy(&lost.stderr)
+        });
+        fs::write(
+            out.join("disconnect.json"),
+            serde_json::to_vec_pretty(&event)?,
+        )?;
+        ensure!(
+            lost.status.code() == Some(124)
+                && timeout_us >= 8_000_000
+                && lost.stdout.is_empty()
+                && lost.stderr == b"held\n",
+            "expected timeout after withholding a completed reply: {lost:?}"
+        );
+        let (first, bytes) = observe(0, timeout_us)?;
+        sleep(Duration::from_secs(5));
+        let (second, later) = observe(1, timeout_us)?;
+        ensure!(
+            first.status.success()
+                && second.status.success()
+                && first.stdout == second.stdout
+                && bytes == later
+                && bytes == console_snapshot(&pc, &status)?
+        );
+        first
     } else if discard {
         // Execute the real helper but discard its entire submission receipt
         // inside the SSH manager. Never give its challenge to the reader.
@@ -224,6 +295,12 @@ fn run_pc(
             r#"test "$(cat /proc/sys/kernel/random/boot_id)" = '{boot}' && test "$(cat /etc/stage)" = pc-runtime && exec /bin/aos-pc submit {request} >/dev/null"#
         );
         let lost = pc.ssh(&pc.key, &command)?;
+        if lost.status.code() == Some(124) {
+            let timeout_us = start.elapsed().as_micros();
+            observe(0, timeout_us)?;
+            sleep(Duration::from_secs(5));
+            observe(1, timeout_us)?;
+        }
         ensure!(
             lost.status.success() && lost.stdout.is_empty(),
             "discard failed: {lost:?}"
@@ -325,6 +402,30 @@ fn paired_admission_replay() -> Result<()> {
     use std::io::Read;
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/dec31");
     history::replay_unconfirmed(&root.join("manager-history/full"))?;
+    let missed = root.join("pc-timeout/repeat");
+    let failed: Value = serde_json::from_slice(&fs::read(missed.join("result.json"))?)?;
+    ensure!(
+        failed["passed"] == false
+            && failed["error"]
+                .as_str()
+                .context("deadline error")?
+                .contains("unix_wait_status(31744)")
+    );
+    replay_recovery(&missed)?;
+    // The PC completed but the Arm helper fenced a short run. An
+    // individual receipt cannot turn the combined test into a pass.
+    let partial = root.join("pc-timeout/control");
+    let failure: Value = serde_json::from_slice(&fs::read(partial.join("result.json"))?)?;
+    let recovered: Value = serde_json::from_slice(&fs::read(partial.join("reconciled.json"))?)?;
+    ensure!(
+        failure["passed"] == false
+            && failure["error"].as_str().context("Arm error")?.contains(
+                "aos-node: invalid progress evidence, fence target (short before=140 after=1644)"
+            )
+            && recovered["job"] == "pc99-reconcile"
+            && recovered["receipt"]["retired"] == true
+            && recovered["receipt"]["calls"] == 32
+    );
     let failed = root.join("arm-reconcile/ordinary");
     let result: Value = serde_json::from_slice(&fs::read(failed.join("result.json"))?)?;
     ensure!(result["passed"] == false);
@@ -348,14 +449,17 @@ fn paired_admission_replay() -> Result<()> {
         ("manager-history", "baseline"),
         ("manager-inventory", "recovery"),
         ("manager-publication", "recovery"),
+        ("pc-timeout", "cut"),
+        ("pc-timeout", "double"),
+        ("pc-timeout", "observe"),
     ] {
         let fresh = suite != "pc-admission";
         let dir = root.join(suite).join(run);
         let inventory = matches!(suite, "manager-inventory" | "manager-publication");
         let history = inventory || suite == "manager-history";
-        let arm_inspection = history || suite == "arm-reconcile";
+        let arm_inspection = history || matches!(suite, "arm-reconcile" | "pc-timeout");
         let journaled = history && matches!(run, "repeat" | "recovery");
-        let discarded = run.ends_with("discard") || journaled;
+        let discarded = run.ends_with("discard") || (suite == "pc-timeout") || journaled;
         if journaled {
             history::replay(&dir, inventory)?;
         }
@@ -518,6 +622,45 @@ fn paired_admission_replay() -> Result<()> {
             Ok(())
         };
         check(&pc, &arm, &text)?;
+        if suite == "pc-timeout" && matches!(run, "cut" | "double") {
+            let event = read("disconnect.json")?;
+            let validate = |event: &Value| -> Result<()> {
+                let elapsed = event["timeout_us"].as_u64().context("timeout time")?;
+                ensure!(
+                    event["status"] == 124
+                        && event["stdout_bytes"] == 0
+                        && event["stderr"] == "held\n"
+                        && event["boot"] == pc["placement"]["manager"]
+                        && event["request"] == pc["placement"]["receipt"]["request"]
+                        && elapsed >= 8_000_000
+                        && elapsed < pc["launch_to_reply_us"].as_u64().context("reply time")?
+                );
+                Ok(())
+            };
+            validate(&event)?;
+            if run == "double" {
+                let pair = replay_recovery(&dir)?;
+                ensure!(
+                    event["timeout_us"] == pair.timeout
+                        && pc["placement"] == pair.placement
+                        && serial == pair.serial
+                        && pair.end < pc["launch_to_reply_us"].as_u64().unwrap()
+                );
+            }
+            for (field, invalid) in [
+                ("status", json!(0)),
+                ("stdout_bytes", json!(1)),
+                ("stderr", json!("")),
+                ("boot", arm["manager"].clone()),
+                ("request", arm["receipt"]["request"].clone()),
+                ("timeout_us", json!(7_999_999)),
+                ("timeout_us", pc["launch_to_reply_us"].clone()),
+            ] {
+                let mut changed = event.clone();
+                changed[field] = invalid;
+                ensure!(validate(&changed).is_err(), "accepted altered {field}");
+            }
+        }
         ensure!(challenges.insert(pc["placement"]["receipt"]["challenge"].as_u64().unwrap()));
         if fresh {
             let mut unrelated = pc.clone();
@@ -555,4 +698,159 @@ fn paired_admission_replay() -> Result<()> {
         println!("{suite}/{run}: paired receipts verified, swapped manager, refused grant and stale counters rejected");
     }
     Ok(())
+}
+
+// A prompt never arrives. No target is connected, so this test makes
+// no assertion about a disconnected PC's state.
+#[test]
+#[ignore = "real management VM without a target"]
+fn absent() -> Result<()> {
+    report("PC_PAIR_RESULT", |out| {
+        let repo = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+        let scratch = tempfile::Builder::new()
+            .prefix("aos-absent-")
+            .tempdir_in("/var/tmp")?;
+        let dir = scratch.path();
+        prepare_manager_inputs(dir)?;
+        for suffix in ["key", "key.pub"] {
+            fs::rename(
+                dir.join(format!("runtime.{suffix}")),
+                dir.join(format!("pc-runtime.{suffix}")),
+            )?;
+        }
+        let (admin, pc, _, _) = start_manager(repo, out, dir, "pc-runtime", "installer")?;
+        let boot = management_boot(&pc)?;
+        let status = capture_status(&pc)?;
+        let request = "fccdffde9447719937e79fec8864b6af";
+        let start = Instant::now();
+        let lost = pc.ssh(&pc.key,&format!(
+            r#"test "$(cat /proc/sys/kernel/random/boot_id)" = '{boot}' && test "$(cat /etc/stage)" = pc-runtime && echo $$ >&2 && exec /bin/aos-pc submit {request}"#
+        ))?;
+        let timeout_us = start.elapsed().as_micros();
+        ensure!(
+            lost.status.code() == Some(124) && timeout_us >= 8_000_000 && lost.stdout.is_empty(),
+            "expected timeout: {lost:?}"
+        );
+        let pid: u32 = std::str::from_utf8(&lost.stderr)?.trim().parse()?;
+        ensure!(pid > 1);
+        let empty = "test -f /run/pc.claim && test ! -s /run/pc.claim";
+        pc.command(empty)?;
+        sleep(Duration::from_secs(6));
+        pc.command(&format!("{empty} && test ! -d /proc/{pid}"))?;
+        let pool = json!([{"boot":boot,"port":pc.port,"identity":pc.key,"known_hosts":pc.pin}]);
+        for (job, id, reason) in [
+            ("pc99-reconcile", request, "PC claim unconfirmed"),
+            ("pc99-survivor", request, "PC admission unavailable"),
+            (
+                "pc99-survivor",
+                "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "PC admission unavailable",
+            ),
+        ] {
+            let o = Command::new(env!("CARGO_BIN_EXE_agentos-place"))
+                .env_remove("MGMT_JOURNAL")
+                .arg(job)
+                .env("MGMT_POOL", pool.to_string())
+                .env("MGMT_MANAGER", &boot)
+                .env("MGMT_REQUEST", id)
+                .output()?;
+            ensure!(
+                o.status.code() == Some(1)
+                    && o.stdout.is_empty()
+                    && String::from_utf8_lossy(&o.stderr).contains(reason),
+                "expected {reason}: {o:?}"
+            );
+            println!("{job} {id}: {reason}");
+        }
+        pc.command(empty)?;
+        ensure!(management_boot(&pc)? == boot && console_snapshot(&pc, &status)?.is_empty());
+        drop(admin);
+        scratch.close()?;
+        fs::write(
+            out.join("result.json"),
+            serde_json::to_vec_pretty(&json!({
+                "passed":true,"boot":boot,"request":request,"helper_pid":pid,"helper_gone":true,
+                "timeout_us":timeout_us,"status":lost.status.code(),"claim_bytes":0,"refused":3,
+                "target_attached":false,"scratch_removed":true
+            }))?,
+        )?;
+        Ok(())
+    })
+}
+struct Recovery {
+    placement: serde_json::Value,
+    serial: Vec<u8>,
+    timeout: u64,
+    end: u64,
+}
+
+// Two independent reads of the original manager and the same job.
+fn replay_recovery(dir: &Path) -> Result<Recovery> {
+    use std::io::Read;
+    let read = |n| -> Result<(Recovery, u64)> {
+        let data = fs::read(dir.join(format!("timeout-{n}.json")))?;
+        let probe: serde_json::Value = serde_json::from_slice(&data)?;
+        let placement: serde_json::Value =
+            serde_json::from_str(probe["stdout"].as_str().context("probe")?)?;
+        let start = probe["start_us"].as_u64().context("begin")?;
+        let end = probe["end_us"].as_u64().context("end")?;
+        let timeout = probe["timeout_us"].as_u64().context("deadline")?;
+        ensure!(
+            timeout >= 8_000_000
+                && start >= timeout
+                && end > start
+                && probe["boot"].as_str().is_some_and(|s| s.len() == 36)
+                && placement["manager"] == probe["boot"]
+                && placement["receipt"]["request"] == probe["request"]
+                && probe["request"] == "fccdffde9447719937e79fec8864b6af"
+                && probe["claim"] == "nonempty"
+                && probe["code"] == 0
+                && probe["stderr"] == ""
+                && placement["job"] == "pc99-reconcile"
+                && placement["members"] == 2
+                && placement["receipt"]["calls"] == 32
+                && placement["receipt"]["retired"] == true
+        );
+        let tick = placement["receipt"]["challenge"]
+            .as_u64()
+            .context("challenge")?;
+        let raw = fs::read(dir.join(format!("timeout-{n}.serial.gz")))?;
+        let mut reader = flate2::bufread::GzDecoder::new(raw.as_slice());
+        let mut serial = Vec::new();
+        (&mut reader).take(65537).read_to_end(&mut serial)?;
+        ensure!(reader.get_ref().is_empty() && serial.len() <= 65536);
+        let text = String::from_utf8_lossy(&serial).replace('\r', "");
+        let marker =
+            format!("[rt] PC99 admission challenge=0x{tick:016x}\n[rt] PC99 admission granted\n");
+        let (_, after) = text.split_once(&marker).context("grant")?;
+        ensure!(
+            tick != 0
+                && text.matches("PC99 admission challenge=").count() == 1
+                && text.matches("PC99 admission granted").count() == 1
+                && after.contains(
+                    "PC99 survivor calls=32 page intact suspended slots removed unmapped"
+                )
+                && after.ends_with("[rt] parking on fault_ep\n")
+        );
+        Ok((
+            Recovery {
+                placement,
+                serial,
+                timeout,
+                end,
+            },
+            start,
+        ))
+    };
+    let (first, _) = read(0)?;
+    let (last, start) = read(1)?;
+    ensure!(
+        first.serial == last.serial
+            && first.placement == last.placement
+            && first.timeout == last.timeout
+            && start
+                .checked_sub(first.end)
+                .is_some_and(|gap| gap >= 5_000_000)
+    );
+    Ok(last)
 }
