@@ -5112,6 +5112,11 @@ test-installer-console test-installer-multiple-nics:
 	printf '%s\n' '{"passed":true,"screen_review_required":true}' >result.json
 
 .PHONY: test-usb-placement-uart test-usb-placement-uart-replay
+.PHONY: test-usb-placement-tx
+test-usb-placement-tx: export AOS_LATE_TX := 1
+test-usb-placement-tx: test-usb-placement
+	@test "$$(wc -c <"$$MGMT_RESULT/arm-runtime-restart/control.tx")" = 624
+
 test-usb-placement-uart: export AOS_LATE_UART := 1
 test-usb-placement-uart: test-usb-placement
 	$(MAKE) GUEST_OS=none test-usb-placement-uart-replay
