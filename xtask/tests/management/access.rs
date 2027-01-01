@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 //! Exercise the operator-facing executable against an enrolled management VM.
 use super::*;
+use anyhow::Context;
 use sha2::{Digest, Sha256};
 use std::os::unix::fs::PermissionsExt;
 fn tool() -> &'static str {
@@ -162,15 +163,16 @@ pub(super) fn before(c: &Client, image: &Path, boot: &str) -> Result<()> {
 
 pub(super) fn stream(c: &Client, out: &Path, index: usize, arm: &str, display: &str) -> Result<()> {
     ensure!(c.address == "127.0.0.1");
-    let run = |args: &[&str]| -> Result<Output> {
+    let request = |mode: &str, args: &[&str]| -> Result<Output> {
         Ok(Command::new("/usr/bin/timeout")
             .args(["12", tool(), "--loopback", &c.port.to_string()])
             .arg(c.key.with_file_name("client"))
             .arg(env::var("INSTALLER_HOST_SHA256")?)
-            .arg("capture")
+            .arg(mode)
             .args(args)
             .output()?)
     };
+    let run = |args: &[&str]| request("capture", args);
     if index == 1 {
         let frame = fs::read(out.join("usb-runtime-1.frame"))?;
         let header: serde_json::Value =
@@ -183,9 +185,15 @@ pub(super) fn stream(c: &Client, out: &Path, index: usize, arm: &str, display: &
         );
     } else {
         denial(run(&[])?, 1, "collector unavailable")?;
+        denial(request("text", &[])?, 1, "collector unavailable")?;
     }
     denial(
         run(&["--usb", "1", "AOS-LAB", display, "0"])?,
+        1,
+        "different management boot",
+    )?;
+    denial(
+        request("text", &["--usb", "1", "AOS-LAB", display, "0"])?,
         1,
         "different management boot",
     )?;
@@ -198,6 +206,51 @@ pub(super) fn stream(c: &Client, out: &Path, index: usize, arm: &str, display: &
         r.status.success() && r.stdout == fs::read(out.join(format!("a{index}")))?,
         "operator UART mismatch"
     );
+    let view = request("text", &["--usb", "1", "AOS-LAB", arm, &offset.to_string()])?;
+    ensure!(view.status.success());
+    let text = String::from_utf8(view.stdout)?;
+    let mut lines = text.lines();
+    let payload = r.stdout.splitn(2, |b| *b == b'\n').nth(1).unwrap();
+    ensure!(!payload.is_empty());
+    ensure!(
+        lines.next()
+            == Some(
+                format!(
+                    "collector={arm} first={offset} next={} skipped=0",
+                    offset + payload.len() as u64
+                )
+                .as_str()
+            )
+    );
+    let mut cursor = 0;
+    for line in lines {
+        let (position, encoded) = line.split_once(" | ").context("missing row separator")?;
+        ensure!(position == format!("{:016x}", offset + cursor as u64));
+        let start = cursor;
+        let mut bytes = encoded.bytes();
+        while let Some(b) = bytes.next() {
+            let decoded = match b {
+                b'\\' => match bytes.next() {
+                    Some(b'\\') => b'\\',
+                    Some(b'x') => {
+                        let digits = [
+                            bytes.next().context("missing digit")?,
+                            bytes.next().context("missing digit")?,
+                        ];
+                        u8::from_str_radix(std::str::from_utf8(&digits)?, 16)?
+                    }
+                    _ => anyhow::bail!("bad console escape"),
+                },
+                b' '..=b'~' => b,
+                _ => anyhow::bail!("unsafe terminal byte"),
+            };
+            ensure!(payload.get(cursor) == Some(&decoded));
+            cursor += 1;
+        }
+        ensure!((1..=64).contains(&(cursor - start)));
+    }
+    ensure!(cursor == payload.len());
+    fs::write(out.join(format!("a{index}.txt")), text)?;
     Ok(())
 }
 pub(super) fn after(c: &Client, out: &Path, boot: &str, revoked: bool) -> Result<()> {
@@ -213,7 +266,7 @@ pub(super) fn after(c: &Client, out: &Path, boot: &str, revoked: bool) -> Result
         fs::write(
             out.join("operator.json"),
             serde_json::to_vec_pretty(
-                &json!({"boot":boot,"revoked":true,"display_frames":1,"uart_frames":2,"stale_denied":true,"physical":false}),
+                &json!({"boot":boot,"revoked":true,"display_frames":1,"uart_frames":2,"text_frames":2,"stale_denied":true,"physical":false}),
             )?,
         )?;
     } else {

@@ -5816,7 +5816,7 @@ test-management-client: management-client
 test-management-client test-management-client-handoff: export AOS_ACCESS_INSTALLED := 1
 test-management-client-handoff: management-client
 	$(MAKE) GUEST_OS=none test-installer-monitored
-	@jq -e '.revoked and .stale_denied and .display_frames == 1 and .uart_frames == 2' "$$MGMT_RESULT/operator.json"
+	@jq -e '.revoked and .stale_denied and .display_frames == 1 and .uart_frames == 2 and .text_frames == 2' "$$MGMT_RESULT/operator.json"
 	sha256sum -c "$$MGMT_RESULT/client.sha256"
 .PHONY: qualification-trace-frame-mid-replay qualification-trace-frame-mid-screen
 qualification-trace-frame-mid-screen: export FRAME_MID_SCREEN := 1
