@@ -83,6 +83,7 @@ const INVERT_IMAGE: &str = "d0f12754f7f095f35844d3f7ff174fe93d632936c4187f776c3f
 const INVERT_SUFFIX: &str = " lab reversed order v1";
 const FLIP_BATCH_IMAGE: &str = "7fdf021bb5c9cbd831056aefb47f292f1086b43976911fceef718560a50b7380";
 const FLIP_DIRECT_IMAGE: &str = "307585590b77640d63237051c8a4020bcaf7d48d2d602f9e5419da47f1a80dee";
+const FRAME_FLIP_IMAGE: &str = "1f87797c313a38663410d7159338484b15a3ba44881a1cd524b09868e46145d8";
 const FLIP_BATCH_SUFFIX: &str = " lab batch flip v1";
 const FLIP_DIRECT_SUFFIX: &str = " lab direct flip v1";
 
@@ -110,7 +111,8 @@ fn serial_with_host_placement(log: &str) -> Result<&str> {
             FLIP_BATCH_IMAGE,
             FLIP_BATCH_SUFFIX,
             FLIP_DIRECT_IMAGE,
-            FLIP_DIRECT_SUFFIX
+            FLIP_DIRECT_SUFFIX,
+            FRAME_FLIP_IMAGE,
         ]
         .iter()
         .any(|s| log.contains(s)),
@@ -1036,6 +1038,22 @@ fn read_boot(
 // and fault binaries in the dedicated pilot readers only.
 const GROUP_IMAGE: &str = "4fcf313d8a8169a5a0e5f58667276177d4ff85fe9de69de483fc8c2df09c13ae";
 const GROUP_RX: &str = "98f1bd6e90996757fabe57673c19ee67a3926444317a1bac3758bc7cc6bbcc4d";
+// Joint STATUS register loop and grouped collector, plus the new
+// STATUS-only control linked on the same lab base.
+const FRAME_CONTROL: &str = "09f89c4b843b36e01b79d3c00575b2267cefd32696186566f719d7b0abd98ab2";
+const JOINT_PHASES: &str = "c68d65feb35c4832da46e0d09c0ccb85951c4a6d8d66e336cdd1fe78068fd147";
+const FRAME_PHASES: &str = "36e3596abdebb26e33f2b26a7f4fe0e7c5c94750543353e07704f7bfef030522";
+const FRAME_DEEP: &str = "7c6f4869109f2b1c302c8d2be1c7440f308add06336901ec4827a015fd3c90ee";
+const FRAME_SERIAL20: &str = "a41038177c9921f48dadde809e3b30d64845e3b76ecfe9c024d4444e06ccc693";
+const FRAME_SERIAL20_RX: &str = "c2ee816f1236790bd5cedd12c6921b9982059e8cc7fe701f02d30898749a336e";
+const FRAME_GROUP: &str = "5dbb062d395a6df8842046f4b7dddab5ff905dd9c5a0b8b7f09a633557019341";
+const FRAME_GROUP_RX: &str = "319d71422b9d53170b83ece188d9821a10e13a69d49dd2ab4b7186876831ede4";
+const FRAME_GROUP_FAULT: &str = "b969536ca788fa18489ecf21d147cc370e42ff0f671e9c3b76c711f844812e11";
+const FRAME_GROUP_DIRTY: &str = "f7a2d172e5d5d6aa95ad19bc241cbcb3cb2e4a67d1ea66a27c2a4b4259a28204";
+const FOLD: &str = "2ba56003b6d5ed123ae5699eef2aef7183def43a282d155a4800afce81182134";
+const FOLD_RX: &str = "b4cec46af721fc2322360512df508bbbcc0896d3d9561d3c992f121f0bf3bab0";
+const FOLD_FAULT: &str = "de76ddc41aa01aa62c6f55b26ecebe0ffad6236fb763aab836e8fcf0e28e0c24";
+const FOLD_DIRTY: &str = "f7c288638de162ede8ec8ae19faaa39a5fcdc220a4bbeaff4925fe3f9833047e";
 const JOINED_IMAGE: &str = "df5f1ddd0b80cbeac84fe17e11b51c7f7294cdb09580cd27728849432dd8b762";
 const JOINED_RX: &str = "721f5d1fae412d700bb3f28e1cd2e7d9722700f3eea985c74b567d00e76a4997";
 const PREFIX_IMAGE: &str = "cafdd6f1c4d4329a06020e5cc392833686c5dc00f8f1dc1ff14fe9baf9a912ab";
@@ -1052,6 +1070,15 @@ const PAIR_RX: &str = "268aecca22200bd4890e2a5155387b34c031276a80d408fe50441f38e
 const PAIR_FAULT: &str = "1395992d62f63427d7d5166db738b6722041b802e4d441c248d6f02a9f077242";
 const PAIR_DIRTY: &str = "14617f18e9f2ea7d7219e5355a721dd36cbf7ee0e43e7a8327dfef7f08bfcb76";
 const PRIVATE_CODE_IMAGES: &[&str] = &[
+    FOLD,
+    FOLD_RX,
+    FOLD_FAULT,
+    FOLD_DIRTY,
+    FRAME_CONTROL,
+    FRAME_GROUP,
+    FRAME_GROUP_RX,
+    FRAME_GROUP_FAULT,
+    FRAME_GROUP_DIRTY,
     PAIR_TRIAL,
     PAIR_SCALAR,
     PAIR_RX,
@@ -1096,6 +1123,8 @@ const PRIVATE_CODE_IMAGES: &[&str] = &[
 // Known private schedules. Even a rewritten stock binding line must
 // not admit these images into a normal series. Offline pilot replay
 // checks the exact alternative schedule and image independently.
+const GROUP37_IMAGE: &str = "49c1ece5bbd94e9b5fe96a14136472980166e44f571807064eb12b883e634649";
+const GROUP37_RX: &str = "56ba221a2ab685045307378819376c870b41954c0190462158ebdc110e86ef8e";
 const SERIAL37_IMAGE: &str = "ae417ff6ef9c6a817b271d42256e94a2730b14771092351e9146382989009e3d";
 const SERIAL37_RX: &str = "efc6dd2c8226f6e29bb59cff45272fc37aea271ef5e6930d195b311a21ae66f3";
 const ASYMMETRIC_IMAGE: &str = "4c083c9b858df8336d110998d0049f2ed7c0e4d75ecbb31e6746a16a748a5979";
@@ -1128,6 +1157,10 @@ const SHORT_CONTROL_IMAGE: &str =
 
 // Pin auxiliary builds too, even when a qualification transcript is relabelled.
 const PRIVATE_AUXILIARY: &[(&str, &str, &str)] = &[
+    ("frame-period", "rx", FRAME_SERIAL20_RX),
+    ("frame-phases", "joint-1", JOINT_PHASES),
+    ("frame-phases", "frame-1", FRAME_PHASES),
+    ("group37", "rx", GROUP37_RX),
     ("serial37", "rx", SERIAL37_RX),
     ("asymmetric", "rx", ASYMMETRIC_RX),
     ("asymmetric", "spans-1", ASYMMETRIC_SPANS),
@@ -1151,6 +1184,9 @@ const PRIVATE_AUXILIARY: &[(&str, &str, &str)] = &[
 // profile too. Each tuple points to a real capture exercised below.
 #[rustfmt::skip]
 const PRIVATE_SCHEDULES: &[(&str, &str, &str)] = &[
+    ("frame-period", "deepgroup", FRAME_DEEP),
+    ("frame-period", "serial20", FRAME_SERIAL20),
+    ("group37", "group37", GROUP37_IMAGE),
     ("serial37", "serial37", SERIAL37_IMAGE),
     ("offset", "offset", OFFSET_IMAGE),
     ("long-serial", "longserial", LONG_SERIAL_IMAGE),
@@ -1637,6 +1673,7 @@ mod tests {
         let tmp = private_dir().tempdir()?;
         let mut identities = BTreeSet::new();
         for (dir, roles) in [
+            ("jan01/trace-fold", &["fold-1", "rx", "fault", "dirty"][..]),
             ("dec30/trace-repeat-status", &["trial-1", "rx", "fault"][..]),
             ("dec31/trace-status-chain", &["trial-1", "rx", "fault"]),
             (
@@ -1655,6 +1692,10 @@ mod tests {
             ("dec28/trace-twin", &["twin-1", "rx"]),
             ("dec28/trace-both-ends", &["ends-1", "rx"]),
             ("dec31/trace-group", &["group-1", "rx"]),
+            (
+                "dec31/trace-frame-group",
+                &["frame-1", "framegroup-1", "rx", "fault", "dirty"],
+            ),
             ("dec31/trace-joined", &["joined-1", "rx"]),
             ("dec31/trace-prefix", &["prefix-1", "rx"]),
             ("dec31/trace-inline", &["inline-1", "rx"]),
@@ -1689,17 +1730,26 @@ mod tests {
         Ok(())
     }
 
+    fn period_archive(suite: &str) -> PathBuf {
+        let day = if suite == "frame-period" {
+            "jan01"
+        } else {
+            "dec31"
+        };
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join(format!("../docs/qualification/{day}/trace-{suite}/paired"))
+    }
+
     #[test]
     fn exchanged_endpoint_periods_cannot_claim_stock() -> Result<()> {
         use crate::cmd_test::{
             live_trace_schedule, verify_trace_refills, TRACE_BOUND, TRACE_REFILLS,
         };
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/dec31");
         let tmp = private_dir().tempdir()?;
         fs::write(tmp.path().join("1.rc"), "0\n")?;
         let mut images = BTreeSet::new();
         for &(dir, profile, digest) in PRIVATE_SCHEDULES {
-            let archive = root.join(format!("trace-{dir}/paired"));
+            let archive = period_archive(dir);
             let raw = calls::read_boot_log(&archive, &format!("{profile}-1"), 0)?;
             ensure!(images.insert(digest));
             ensure!(
@@ -1757,7 +1807,7 @@ mod tests {
         ensure!(launch.priorities_verified && launch.refills_verified);
         let stock_image = launch.images.context("stock image")?;
         for &(suite, name, private) in PRIVATE_AUXILIARY {
-            let raw = calls::read_boot_log(&base.join(format!("trace-{suite}/paired")), name, 0)?;
+            let raw = calls::read_boot_log(&period_archive(suite), name, 0)?;
             ensure!(
                 trace_image::parse(&raw)
                     .context("auxiliary image")?

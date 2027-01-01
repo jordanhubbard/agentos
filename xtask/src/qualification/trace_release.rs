@@ -8,6 +8,10 @@ use crate::cmd_test::trace_slices;
 mod cursor;
 #[path = "trace_endpoint.rs"]
 mod endpoint;
+#[path = "trace_frame_group.rs"]
+mod frame_group;
+#[path = "trace_group37.rs"]
+mod group37;
 #[path = "trace_host_placement.rs"]
 mod host_placement;
 #[path = "trace_invert.rs"]
@@ -247,11 +251,16 @@ fn screen_captures<const N: usize>(
     unique: &mut BTreeSet<String>,
 ) -> Result<[usize; N]> {
     let mut passes = [0; N];
+    // Hold the plain framegroup control fixed for additional cross-boot
+    // comparisons only. Qualification always uses the paired arm in each boot.
+    let names = drivers.iter().map(|(name, _)| *name);
+    let frame_control = names.clone().eq(["framegroup", "deepgroup", "serial20"])
+        || names.eq(["framegroup", "fold"]);
     let compare_serial37 = drivers.iter().any(|(name, _)| *name == "serial37");
     let inline_trial = drivers.iter().any(|(name, _)| *name == "inline");
     let compare_plain = drivers
         .iter()
-        .any(|(name, _)| matches!(*name, "unblock" | "ratio" | "serial10"));
+        .any(|(name, _)| matches!(*name, "unblock" | "ratio" | "serial10" | "fold"));
     // Limit execution-order attribution to pinned images with this pairing loop.
     let alternating = drivers.iter().any(|(name, _)| {
         matches!(
@@ -264,6 +273,7 @@ fn screen_captures<const N: usize>(
                 | "joined"
                 | "prefix"
                 | "inline"
+                | "fold"
                 | "deepgroup"
                 | "serial20"
                 | "unblock"
@@ -418,7 +428,7 @@ fn screen_captures<const N: usize>(
             }
             images.push(Some(identity));
             println!("PILOT {id} {row}");
-            if driver == "stock" {
+            if driver == "stock" || (frame_control && driver == "framegroup") {
                 controls.push((id, key));
             } else {
                 candidates.push((id, key));
@@ -465,7 +475,12 @@ fn screen_captures<const N: usize>(
     for (id, key) in candidates {
         for (control, baseline) in &controls {
             let comparison = stock_comparison(baseline, &key);
-            println!("STOCK_COMPARISON {id} {control} {comparison}");
+            let tag = if frame_control {
+                "FRAME_COMPARISON"
+            } else {
+                "STOCK_COMPARISON"
+            };
+            println!("{tag} {id} {control} {comparison}");
         }
     }
     Ok(passes)
@@ -2727,6 +2742,7 @@ fn check_pilot_schedule(serial: &str, profile: &str) -> Result<()> {
             | "serial10"
             | "asym"
             | "serial37"
+            | "group37"
             | "longserial"
             | "offset"
             | "deepirq"
@@ -2785,7 +2801,7 @@ fn normalize_pilot(serial: &str, profile: &str) -> Result<String> {
             TRACE_BOUND.replace("2000/50000", "1000/25000 4000/100000 2000/50000"),
             TRACE_REFILLS.to_owned(),
         ),
-        "serial37" => (
+        "serial37" | "group37" => (
             TRACE_BOUND.replace("2000/50000", "4000/100000 1480/37000 2000/50000"),
             TRACE_REFILLS.to_owned(),
         ),
@@ -3166,7 +3182,6 @@ fn status_service_screen<const N: usize>(
     rx: &str,
     faults: &[(&str, &str, &str)],
 ) -> Result<()> {
-    use crate::cmd_test::qualification::trace_series::qualification_failure_serial;
     let root = PathBuf::from(std::env::var("SCHED_WORK")?);
     let paired = root.join("paired");
     let stock = drivers
@@ -3192,37 +3207,7 @@ fn status_service_screen<const N: usize>(
         &mut BTreeSet::new(),
     )?;
     replay_rx(&root, "stock", loader, rx)?;
-    for &(name, image, expected) in faults {
-        let raw = read_receipt(&paired, name, 2)?;
-        ensure!(
-            trace_image::parse(&raw)
-                .context("missing fault identity")?
-                .matches_pilot(loader, image),
-            "wrong image for {name}"
-        );
-        qualification_failure_serial(&raw, expected)
-            .with_context(|| format!("missing exact {name} failure"))?;
-        for marker in [
-            "PLACEMENT reverse paused main 1 10 0 0 12",
-            "[xtask:test] diagnostic icount shift=4",
-            "[xtask:test] timer slack 1",
-            "[xtask:test] paired TCG",
-            "[rt] lab priorities",
-        ] {
-            ensure!(qualification_failure_serial(&format!("{marker}\n{raw}"), expected).is_none());
-        }
-        ensure!(qualification_failure_serial(
-            &raw.replacen(expected, "[child-spawn-parent] FAIL other", 1),
-            expected
-        )
-        .is_none());
-        for &(_, _, other) in faults {
-            if other != expected {
-                ensure!(qualification_failure_serial(&raw, other).is_none());
-            }
-        }
-        ensure!(measurements(&raw, Profile::Paired).is_err());
-    }
+    check_status_faults(&paired, loader, faults)?;
     let raw = read_receipt(&paired, "restored", 0)?;
     ensure!(trace_image::parse(&raw)
         .context("missing restored identity")?
@@ -3608,11 +3593,11 @@ fn deep_phases() -> Result<()> {
 
 const REQUESTER: &str = "44bdda264864140ddca5be7ab6d2de91a40219c642231991222bb5252b44932a";
 const STOCK_DRAIN: &str = "07110da8e1942b63149208f7cce2e36c08ee35bdee6240f175e42617efbb15d8";
+const GROUP_DRAIN: &str = "5ca77fc6b3c852c9d13eba48a03181708a084136f0a37e9c1431a68ec98c4b1d";
 
 // Stock and grouped runs share a requester. Verify each exact link
 // receipt even when the joined collector fails the raw identity check.
 fn check_group_links(root: &Path, profile: &str) -> Result<bool> {
-    const GROUP_DRAIN: &str = "5ca77fc6b3c852c9d13eba48a03181708a084136f0a37e9c1431a68ec98c4b1d";
     const JOINED_DRAIN: &str = "b50523d8a69461732353845639461418715a44211007fda4ba5c4097c0cd3049";
     let mut names = vec![
         "stock-1", "stock-2", "stock-3", "group-1", "group-2", "group-3", "restored", "rx",
@@ -4443,5 +4428,40 @@ fn four_call_groups_reject_rotated_denials() -> Result<()> {
         }
     }
     ensure!(challenged == [16; 4]);
+    Ok(())
+}
+fn check_status_faults(paired: &Path, loader: &str, faults: &[(&str, &str, &str)]) -> Result<()> {
+    use crate::cmd_test::qualification::trace_series::qualification_failure_serial;
+    for &(name, image, expected) in faults {
+        let raw = read_receipt(paired, name, 2)?;
+        ensure!(
+            trace_image::parse(&raw)
+                .context("missing fault identity")?
+                .matches_pilot(loader, image),
+            "wrong image for {name}"
+        );
+        qualification_failure_serial(&raw, expected)
+            .with_context(|| format!("missing exact {name} failure"))?;
+        for marker in [
+            "PLACEMENT reverse paused main 1 10 0 0 12",
+            "[xtask:test] diagnostic icount shift=4",
+            "[xtask:test] timer slack 1",
+            "[xtask:test] paired TCG",
+            "[rt] lab priorities",
+        ] {
+            ensure!(qualification_failure_serial(&format!("{marker}\n{raw}"), expected).is_none());
+        }
+        ensure!(qualification_failure_serial(
+            &raw.replacen(expected, "[child-spawn-parent] FAIL other", 1),
+            expected
+        )
+        .is_none());
+        for &(_, _, other) in faults {
+            if other != expected {
+                ensure!(qualification_failure_serial(&raw, other).is_none());
+            }
+        }
+        ensure!(measurements(&raw, Profile::Paired).is_err());
+    }
     Ok(())
 }
