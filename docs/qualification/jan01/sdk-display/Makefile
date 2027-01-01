@@ -43,3 +43,24 @@ check:
 	cc -Wall -Werror "$$here/../../dec31/install-menu/terminal.c" -lutil -o probe
 	/usr/bin/timeout 10 ./probe
 	echo '{"passed":true,"plain_match":true,"pty_restored":true,"old_abi_rejected":true}' >../result.json
+
+# Measure a self-contained Linux client, keeping the dynamic check available
+# on hosts without static glibc and libstdc++ archives.
+.PHONY: static-client
+static-client: check
+	@umask 077
+	here=$$PWD
+	cd "$$LAB"/client
+	mkdir standalone
+	cd standalone
+	echo '{"passed":false}' >result.json
+	g++ -static -Os -s -std=c++17 -pthread -I.. -I../../prefix/include \
+		../sdk/visual/examples/sample_host.cpp ../../prefix/lib/libdavisual.a -o sample_host
+	readelf -lW sample_host >segments
+	readelf -dW sample_host >dynamic
+	if grep -E 'INTERP|NEEDED' segments dynamic; then exit 1; fi
+	env -i TERM=dumb /usr/bin/timeout 5 ./sample_host </dev/null >plain
+	cmp plain "$$here/sample_host.txt"
+	env -i /usr/bin/timeout 10 ../probe
+	printf '{"passed":true,"plain_match":true,"pty_restored":true,"bytes":%s}\n' "$$(stat -c %s sample_host)" >result.json
+	cat result.json

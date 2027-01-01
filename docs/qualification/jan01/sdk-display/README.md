@@ -80,3 +80,30 @@ and repeating with a fresh LAB [failed before compilation](negative.log)
 with Make status 2 and passed=false. The [host regression](link-host.gz)
 passed with 744 focused tests and 211 ignored. No runtime or media
 change is made by this check.
+
+## Static Linux client for a management environment
+
+The [static run](static.txt) repeated the independent library and ABI
+checks. It then built the unmodified sample using GNU C++17, static
+glibc and libstdc++ with -Os -s. The library objects use the original
+check flags. The Linux x86-64 ELF had no interpreter or dynamic library
+dependencies. With an empty environment and TERM=dumb it matched the
+plain reference. On an 80 by 24 PTY it responded to q and restored
+terminal attributes. The [2,350,760 bytes](static.json) measure this
+sample file only. They exclude any installer workflow or disk backend.
+There is no initrd, firmware or freestanding execution claim.
+
+    export DAVISUAL
+    export LAB="$(mktemp -d)/check"
+    timeout 120 make -C docs/qualification/jan01/sdk-display static-client
+    cat "$LAB/client/standalone/result.json"
+
+The complete 19-entry manifest matched the LICENSE and both relevant
+GitHub directory listings at 7c713b5473e470ef45a2d7cb49f259c7f3b84a10.
+Use those listings directly since the recursive tree response was
+truncated. The old Python package in an earlier checkout is a different
+implementation. This test requires no Python, Lua, plugin or installer.
+A static binary still uses Linux system calls. The library archive
+references poll, ioctl, isatty, tcgetattr, tcsetattr and C++ threads.
+For agentOS, run a frontend on an external management machine with a
+narrow protocol. Preserve the existing line mode for recovery.
