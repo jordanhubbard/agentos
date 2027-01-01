@@ -256,6 +256,7 @@ fn screen_captures<const N: usize>(
     let names = drivers.iter().map(|(name, _)| *name);
     let five_control = names.clone().eq(["five", "trio"]) || names.clone().eq(["five", "half"]);
     let trio_control = names.clone().eq(["trio", "fifo16"]);
+    let mid_control = names.clone().eq(["frame25", "all25"]);
     let frame_control = names.clone().eq(["framegroup", "deepgroup", "serial20"])
         || names.clone().eq(["framegroup", "frame25"])
         || names.clone().eq(["framegroup", "five"])
@@ -265,7 +266,7 @@ fn screen_captures<const N: usize>(
     let compare_plain = drivers.iter().any(|(name, _)| {
         matches!(
             *name,
-            "unblock" | "ratio" | "serial10" | "five" | "frame25" | "fold" | "fifo16"
+            "unblock" | "ratio" | "serial10" | "five" | "frame25" | "all25" | "fold" | "fifo16"
         )
     });
     // Limit execution-order attribution to pinned images with this pairing loop.
@@ -285,6 +286,7 @@ fn screen_captures<const N: usize>(
                 | "serial20"
                 | "five"
                 | "frame25"
+                | "all25"
                 | "fifo16"
                 | "unblock"
                 | "ratio"
@@ -442,6 +444,7 @@ fn screen_captures<const N: usize>(
             if driver == "stock"
                 || (frame_control && driver == "framegroup")
                 || (five_control && driver == "five")
+                || (mid_control && driver == "frame25")
                 || (trio_control && driver == "trio")
             {
                 controls.push((id, key));
@@ -490,7 +493,9 @@ fn screen_captures<const N: usize>(
     for (id, key) in candidates {
         for (control, baseline) in &controls {
             let comparison = stock_comparison(baseline, &key);
-            let tag = if trio_control {
+            let tag = if mid_control {
+                "MID_COMPARISON"
+            } else if trio_control {
                 "TRIO_COMPARISON"
             } else if five_control {
                 "FIVE_COMPARISON"
@@ -2758,6 +2763,7 @@ fn check_pilot_schedule(serial: &str, profile: &str) -> Result<()> {
             | "serial20"
             | "five"
             | "frame25"
+            | "all25"
             | "trio"
             | "half"
             | "rqhalf"
@@ -2861,6 +2867,10 @@ fn normalize_pilot(serial: &str, profile: &str) -> Result<String> {
         ),
         "half" => (
             TRACE_BOUND.replace("2000/50000", "200/5000 100/2500 2000/50000"),
+            TRACE_REFILLS.to_owned(),
+        ),
+        "all25" => (
+            TRACE_BOUND.replace("2000/50000", "1000/25000 1000/25000 1000/25000"),
             TRACE_REFILLS.to_owned(),
         ),
         "frame25" => (

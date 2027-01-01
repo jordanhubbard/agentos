@@ -1,0 +1,11 @@
+#492. Compare a 1000/25000 us collector against mid 2000/50000 us
+with endpoints at 1000/25000 us in both arms. Test whether reducing
+the collector refill window alone can resolve mid's batch misses.
+Hold 4% shares, active SCs, extra refills 56, flags zero, priorities
+150/225/235, timed ELFs, full register STATUS and grouped writes fixed.
+Retain all protocol, recovery, pressure, authority, paired ordering,
+100 generations, guest clock and one second deadline checks.
+Order all25-1 mid-1 mid-2 all25-2 all25-3 mid-3 rx restored.
+Require RX and stock passes and all six strict costs on each candidate
+boot (direct, batch and combined median rate loss <5% and p99 growth
+<10%). Preserve failures. Even a pass requires separate 30 boot campaign.

@@ -125,16 +125,26 @@ const MID_RUNS: [&str; 8] = [
     "restored",
 ];
 
+use crate::cmd_test::qualification::trace_series::{ALL25_IMAGE, ALL25_RX};
+const ALL25_RUNS: [&str; 8] = [
+    "all25-1", "mid-1", "mid-2", "all25-2", "all25-3", "mid-3", "rx", "restored",
+];
+
 fn mid_builds(root: &Path) -> Result<()> {
-    unblock::check_launches(&fs::read_to_string(root.join("order"))?, &MID_RUNS)?;
+    check_rotation(root, MID_RUNS, FRAME_MID_RX)
+}
+
+fn check_rotation(root: &Path, order: [&str; 8], rx_image: &str) -> Result<()> {
+    unblock::check_launches(&fs::read_to_string(root.join("order"))?, &order)?;
     let rx = (
         "7ce57c63435ba41b6cd3d40931dbcb13114781dfbd8189c4b840782ca45035e4",
         TIMED.1,
         TIMED.2,
     );
-    for name in MID_RUNS {
+    for name in order {
         let (image, parts) = match name {
-            "rx" => (FRAME_MID_RX, rx),
+            "rx" => (rx_image, rx),
+            _ if name.starts_with("all25-") => (ALL25_IMAGE, TIMED),
             "restored" => (STOCK, UNTREATED),
             _ if name.starts_with("mid-") => (FRAME_MID_IMAGE, TIMED),
             _ => (FIVE_CONTROL, TIMED),
@@ -159,30 +169,44 @@ fn crossings(plain: &[u32], traced: &[u32], limit: u32) -> Result<[usize; 4]> {
 fn mid_rotation() -> Result<()> {
     let root = PathBuf::from(std::env::var("SCHED_WORK")?);
     mid_builds(&root)?;
+    let mut seen = after_five()?;
+    mid_screen(&root, &mut seen)
+}
+
+fn after_five() -> Result<BTreeSet<CaptureKey>> {
     let mut seen = period::previous()?;
     let prior =
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/jan01/trace-frame-five");
     builds(&prior)?;
-    for name in &RUNS[..6] {
+    remember_rotation(&prior, &RUNS, &mut seen)?;
+    Ok(seen)
+}
+
+fn remember_rotation(
+    prior: &Path,
+    order: &[&str; 8],
+    seen: &mut BTreeSet<CaptureKey>,
+) -> Result<()> {
+    for name in &order[..6] {
         let raw = read_receipt(&prior.join("paired"), name, 0)?;
-        remember_capture(
-            &mut seen,
-            driver_measurements(&raw)?.1,
-            framed_serial(&raw)?,
-        )?;
+        remember_capture(seen, driver_measurements(&raw)?.1, framed_serial(&raw)?)?;
     }
-    check_restored_capture(&prior.join("paired"), "restored", LOADER, STOCK, &mut seen)?;
+    check_restored_capture(&prior.join("paired"), "restored", LOADER, STOCK, seen)?;
+    Ok(())
+}
+
+fn mid_screen(root: &Path, seen: &mut BTreeSet<CaptureKey>) -> Result<()> {
     let [control, candidate] = screen_captures(
-        &root,
+        root,
         [
             ("framegroup", Some((LOADER, FIVE_CONTROL))),
             ("frame25", Some((LOADER, FRAME_MID_IMAGE))),
         ],
-        &mut seen,
+        seen,
         &mut BTreeSet::new(),
     )?;
-    replay_rx(&root, "frame25", LOADER, FRAME_MID_RX)?;
-    check_restored_boot(&root, "restored", LOADER, STOCK, &mut seen)?;
+    replay_rx(root, "frame25", LOADER, FRAME_MID_RX)?;
+    check_restored_boot(root, "restored", LOADER, STOCK, seen)?;
     for name in &MID_RUNS[..6] {
         let raw = read_receipt(&root.join("paired"), name, 0)?;
         let (plain, traced) = crate::cmd_test::timing_rows(framed_serial(&raw)?, "peer-ipc ")?;
@@ -225,6 +249,93 @@ fn midpoint_endpoint_and_pair_checks() -> Result<()> {
     ] {
         let bad = serial.replacen(from, to, 1);
         ensure!(bad != serial && check_pilot_schedule(&bad, "frame25").is_err());
+    }
+    Ok(())
+}
+
+// Pending time includes intervening plain work, which changes by parity.
+// Sort within each parity to avoid mixing the two control paths.
+fn pending_windows(ticks: &[u32]) -> Result<Value> {
+    ensure!(ticks.len() == 100 && ticks.iter().all(|t| (1..62_500_000).contains(t)));
+    let by_order = |offset| {
+        let mut values: Vec<_> = ticks.iter().copied().skip(offset).step_by(2).collect();
+        values.sort_unstable();
+        json!({"median_sum":values[24]+values[25],"max":values[49],
+            "ge_250ms":values.iter().filter(|&&t|t>=15_625_000).count()})
+    };
+    Ok(json!({"odd":by_order(0),"even":by_order(1)}))
+}
+
+#[test]
+#[ignore = "requires all25 rotation"]
+fn all25_rotation() -> Result<()> {
+    let root = PathBuf::from(std::env::var("SCHED_WORK")?);
+    check_rotation(&root, ALL25_RUNS, ALL25_RX)?;
+    let mut seen = after_five()?;
+    let prior =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/jan01/trace-frame-mid");
+    mid_builds(&prior)?;
+    remember_rotation(&prior, &MID_RUNS, &mut seen)?;
+    let [control, candidate] = screen_captures(
+        &root,
+        [
+            ("frame25", Some((LOADER, FRAME_MID_IMAGE))),
+            ("all25", Some((LOADER, ALL25_IMAGE))),
+        ],
+        &mut seen,
+        &mut BTreeSet::new(),
+    )?;
+    replay_rx(&root, "all25", LOADER, ALL25_RX)?;
+    check_restored_boot(&root, "restored", LOADER, STOCK, &mut seen)?;
+    for name in &ALL25_RUNS[..6] {
+        let raw = read_receipt(&root.join("paired"), name, 0)?;
+        let ticks = crate::cmd_test::drain_ticks(framed_serial(&raw)?, true)?;
+        println!("PENDING_WINDOWS {name} {}", pending_windows(&ticks)?);
+    }
+    println!(
+        "ALL25_SCREEN {}",
+        json!({"frame25": control,"all25":candidate})
+    );
+    if std::env::var_os("ALL25_SCREEN").is_some() {
+        ensure!(
+            candidate == 3,
+            "all25 passed {candidate}/3 full cost checks"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn collector_period_and_order() -> Result<()> {
+    let mut ticks = [1; 100];
+    for value in ticks.iter_mut().step_by(2) {
+        *value = 15_625_000;
+    }
+    ticks[0] = 62_499_999;
+    let row = pending_windows(&ticks)?;
+    ensure!(row["odd"] == json!({"max":62_499_999,"median_sum":31_250_000,"ge_250ms":50}));
+    ensure!(row["even"] == json!({"max":1,"median_sum":2,"ge_250ms":0}));
+    ticks[0] += 1;
+    ensure!(pending_windows(&ticks).is_err() && pending_windows(&ticks[1..]).is_err());
+    let root =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/jan01/trace-all25");
+    check_rotation(&root, ALL25_RUNS, ALL25_RX)?;
+    for (name, right, wrong) in [
+        ("all25-1", "all25", "frame25"),
+        ("mid-1", "frame25", "all25"),
+    ] {
+        let raw = read_receipt(&root.join("paired"), name, 0)?;
+        let serial = framed_serial(&raw)?;
+        check_pilot_schedule(serial, right)?;
+        ensure!(check_pilot_schedule(serial, wrong).is_err());
+        for (from, to) in [
+            ("56/56/56", "56/56/55"),
+            ("150/225/235", "150/225/234"),
+            ("flags 0/0/0", "flags 0/0/1"),
+        ] {
+            let changed = serial.replace(from, to);
+            ensure!(changed != serial && check_pilot_schedule(&changed, right).is_err());
+        }
     }
     Ok(())
 }

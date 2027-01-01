@@ -1045,6 +1045,8 @@ const JOINT_PHASES: &str = "c68d65feb35c4832da46e0d09c0ccb85951c4a6d8d66e336cdd1
 const FRAME_PHASES: &str = "36e3596abdebb26e33f2b26a7f4fe0e7c5c94750543353e07704f7bfef030522";
 const FRAME_DEEP: &str = "7c6f4869109f2b1c302c8d2be1c7440f308add06336901ec4827a015fd3c90ee";
 const FIVE_CONTROL: &str = "965914d2a8a509603daac9456fab5d3faf194762dee7123dbc2033bec00367fb";
+const ALL25_RX: &str = "5fc44ab853401e4827d6b4fd40977d8549a81aff7a1d0676c46bd3786ff8ad0a";
+const ALL25_IMAGE: &str = "a8bd56ca956dfa32226e5947e6cdbca8285e7efc85c06e4552558fd11f69ede3";
 const FRAME_MID_RX: &str = "d29cb7435c06a2f898d6560aa471b0a8d62d1041e4a45302894dcd9edc32d450";
 const FRAME_MID_IMAGE: &str = "615f4f4dbb2029df01bb3de1e19a8336db9127b31774ed2e1e1990c9296745c7";
 const FIVE_IMAGE: &str = "4ae9e76c85fafe219791e8bb26abdd70e904f91569928a3ad88097eed1af91fc";
@@ -1179,6 +1181,7 @@ const REG_INITIAL: &str = "9a71dffd53c6c54e4ececd45b137098446ad1faea868c514a0fad
 const REG_FAULT: &str = "e282f618ec14a3e5e1f1fe5599d6e3ff64850d063135ff208f3d939fdbf80497";
 const PRIVATE_AUXILIARY: &[(&str, &str, &str)] = &[
     ("batch-register", "rx", REG_RX),
+    ("all25", "rx", ALL25_RX),
     ("frame-mid", "rx", FRAME_MID_RX),
     ("frame-five", "rx", FIVE_RX),
     ("trio", "rx", TRIO_RX),
@@ -1211,6 +1214,7 @@ const PRIVATE_AUXILIARY: &[(&str, &str, &str)] = &[
 // profile too. Each tuple points to a real capture exercised below.
 #[rustfmt::skip]
 const PRIVATE_SCHEDULES: &[(&str, &str, &str)] = &[
+    ("all25", "all25", ALL25_IMAGE),
     ("frame-mid", "mid", FRAME_MID_IMAGE),
     ("frame-five", "five", FIVE_IMAGE),
     ("trio", "five", TRIO_CONTROL),
@@ -1776,6 +1780,7 @@ mod tests {
             suite,
             "frame-period"
                 | "frame-mid"
+                | "all25"
                 | "frame-five"
                 | "trio"
                 | "fifo16"
