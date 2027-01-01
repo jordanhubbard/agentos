@@ -143,7 +143,6 @@ static int menu(void) {
     puts("Selection cancelled. No write requested.");
     return 2;
   }
-    return 2;
   if (strlen(answer) != 8 || strncmp(answer, "/dev/sd", 7) || answer[7] < 'a' ||
       answer[7] > 'z' || !(candidates & (1u << (answer[7] - 'a'))))
     errx(1, "Choose a listed disk");
