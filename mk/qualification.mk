@@ -6081,3 +6081,20 @@ test-installer-pi-control-ssh:
 	/usr/bin/timeout -k 10 3000 cargo test --locked --offline -p xtask --test management -- --ignored --exact usb_boot::pi_control --nocapture
 	@jq -e '.passed and .physical == false and .pi_executed == false and (.disks.pi5b.source_sha256 == "7fd07cf4b6de33e593473a3c8e9700135f4fe9512bae2d46d7708c1a7b496aef")' "$$MGMT_RESULT/result.json"
 	@jq -e '.root_pty and .menu_cancel and .wrong_host_denied and .wrong_operator_denied and .revoked and .pi_uart_control' "$$MGMT_RESULT/access.json"
+
+.PHONY: enroll-pi-control test-fitted-pi-control
+enroll-pi-control: private_case := export_control
+test-fitted-pi-control: private_case := fitted_control
+test-fitted-pi-control: export SSH_RECHECK_FIT := 1
+enroll-pi-control test-fitted-pi-control:
+	@test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
+	/usr/bin/timeout -k 10 3000 cargo test --locked --offline -p xtask --test management -- --ignored --exact usb_boot::$(private_case) --nocapture
+	@jq -e '.passed and .physical == false and .pi_executed == false' "$$MGMT_RESULT/result.json"
+	@jq -e '.pi_uart_control and .revoked and .root_pty' "$$MGMT_RESULT/access.json"
+	@if test "$@" = test-fitted-pi-control; then grep -Fx -- "$$SSH_SETUP_SHA256  installer.raw" "$$MGMT_RESULT/SHA256SUMS"; else test -f "$$INSTALLER_PRIVATE_EXPORT/installer.raw"; fi
+
+.PHONY: fit-pi-control-ssh
+fit-pi-control-ssh:
+	@test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT" && test -n "$$SSH_SETUP_RAW"
+	/usr/bin/timeout -k 10 900 cargo test --locked --offline -p xtask --test management -- --ignored --exact usb_boot::ssh_fit::rotate_control --nocapture
+	@jq -e '.passed and .pi_uart_control and .physical == false and (.sessions | length == 3)' "$$MGMT_RESULT/result.json"

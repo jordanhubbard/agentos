@@ -155,6 +155,8 @@ enum UsbMode {
     Build,
     Gateway,
     PiControl,
+    ExportControl,
+    FittedControl,
     Enrolled,
     FittedLoopback,
     MonitoredLoopback,
@@ -225,11 +227,23 @@ fn qualify_inner(
     let monitored = matches!(mode, UsbMode::MonitoredLoopback);
     let combined = monitored || matches!(mode, UsbMode::Combined);
     let stay = combined || matches!(mode, UsbMode::Stay);
-    let control = matches!(mode, UsbMode::PiControl);
+    let control = matches!(
+        mode,
+        UsbMode::PiControl | UsbMode::ExportControl | UsbMode::FittedControl
+    );
     if control {
         ensure!(
-            scenario.is_none() && env::var_os("INSTALLER_PRIVATE_EXPORT").is_none(),
-            "Pi control SSH test uses disposable enrollment only"
+            scenario.is_none()
+                && env::var_os("INSTALLER_PRIVATE_EXPORT").is_some()
+                    == matches!(mode, UsbMode::ExportControl),
+            "Pi control export requires a dedicated private enrollment"
+        );
+        if matches!(mode, UsbMode::FittedControl) {
+            ensure!(env::var("SSH_RECHECK_FIT")? == "1");
+        }
+        ensure!(
+            env::var_os("MGMT_PUB").is_none(),
+            "control qualification uses its own operator"
         );
     }
     let no_com = control || stay || matches!(mode, UsbMode::NoCom);
@@ -237,7 +251,8 @@ fn qualify_inner(
         mode,
         UsbMode::Enrolled | UsbMode::NoCom | UsbMode::Stay | UsbMode::Combined
     );
-    let enrolled = direct || monitored || matches!(mode, UsbMode::FittedLoopback);
+    let enrolled =
+        direct || monitored || matches!(mode, UsbMode::FittedLoopback | UsbMode::FittedControl);
     let pair = scenario.is_some();
     let history = scenario == Some(installed_pc::Scenario::Journal);
     if persist {
@@ -1820,6 +1835,33 @@ fn pi_control() -> Result<()> {
         qualify_inner(
             out,
             UsbMode::PiControl,
+            None,
+            false,
+            reboot::LateStatus::Resume,
+        )
+    })
+}
+
+#[test]
+#[ignore = "explicit private enrollment with fresh credentials"]
+fn export_control() -> Result<()> {
+    report("MGMT_RESULT", |out| {
+        qualify_inner(
+            out,
+            UsbMode::ExportControl,
+            None,
+            false,
+            reboot::LateStatus::Resume,
+        )
+    })
+}
+#[test]
+#[ignore = "pinned fitted Pi control installer, loopback only"]
+fn fitted_control() -> Result<()> {
+    report("MGMT_RESULT", |out| {
+        qualify_inner(
+            out,
+            UsbMode::FittedControl,
             None,
             false,
             reboot::LateStatus::Resume,
