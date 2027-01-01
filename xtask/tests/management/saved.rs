@@ -306,6 +306,38 @@ enum Action {
     Fence,
     Recover,
 }
+
+// Check the directory entry itself, including a dangling link. A stale
+// manifest can indicate an interrupted privileged session. Never repair
+// or replace it as a side effect of preflight.
+fn require_inactive(root: &Path) -> Result<()> {
+    for name in ["session.json", ".session.pending"] {
+        match root.join(name).symlink_metadata() {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(e.into()),
+            Ok(_) => anyhow::bail!("stale SSH session requires inspection: {name}"),
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn refuse_stale_operator_files() -> Result<()> {
+    let scratch = tempfile::tempdir()?;
+    let root = scratch.path();
+    for name in ["session.json", ".session.pending"] {
+        let path = root.join(name);
+        fs::write(&path, "stale")?;
+        ensure!(require_inactive(root).is_err());
+        ensure!(text(&path)? == "stale");
+        fs::remove_file(&path)?;
+        std::os::unix::fs::symlink("absent", &path)?;
+        ensure!(require_inactive(root).is_err());
+        fs::remove_file(&path)?;
+    }
+    require_inactive(root)
+}
+
 fn session(action: Action) -> Result<()> {
     let launch = action != Action::Check;
     let inject = action == Action::Fence;
@@ -315,6 +347,7 @@ fn session(action: Action) -> Result<()> {
     private(&root)?;
     let lock = File::open(&root)?;
     lock.try_lock().context("pair already active")?;
+    require_inactive(&root)?;
     let (generation, last) = if recovery {
         inspect_for(&root, true)?
     } else {
@@ -322,11 +355,6 @@ fn session(action: Action) -> Result<()> {
     };
     if launch {
         debug_duration()?;
-        ensure!(
-            !root.join("session.json").try_exists()?
-                && !root.join(".session.pending").try_exists()?,
-            "stale SSH session requires inspection"
-        );
     }
     let scratch = tempfile::tempdir()?;
     let dir = scratch.path();
@@ -494,10 +522,158 @@ fn debug_duration() -> Result<Option<Duration>> {
     }
 }
 
-pub(super) fn window(root: &Path, pool: &Value, pc: &mut Vm, arm: &mut Vm) -> Result<()> {
+// No comments, options or shell metacharacters in the remotely installed line.
+// ssh-keygen creates the key. The manager's SSH server validates the blob.
+fn operator_line(public: &str) -> Result<&str> {
+    let line = public.strip_suffix('\n').context("missing key newline")?;
+    // OpenSSH writes a separator even when the comment is empty.
+    let line = line.strip_suffix(' ').unwrap_or(line);
+    let blob = line.strip_prefix("ssh-ed25519 ").context("key type")?;
+    ensure!(
+        blob.len() == 68
+            && blob
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'+' || b == b'/'),
+        "invalid operator identity"
+    );
+    Ok(line)
+}
+
+struct Operator<'a> {
+    manager: &'a Client,
+    role: &'static str,
+    key: PathBuf,
+    pin: PathBuf,
+    public: String,
+    boot: String,
+}
+
+impl<'a> Operator<'a> {
+    fn new(manager: &'a Client, role: &'static str, dir: &Path) -> Result<Self> {
+        let key = dir.join(role);
+        let pin = key.with_extension("pin");
+        copy_input(&manager.pin, &pin, 4096)?;
+        ok(Command::new("ssh-keygen")
+            .args(["-q", "-t", "ed25519", "-N", "", "-C", "", "-f"])
+            .arg(&key)
+            .output()?)?;
+        let public = operator_line(&text(&key.with_extension("pub"))?)?.to_owned();
+        Ok(Self {
+            manager,
+            role,
+            key,
+            pin,
+            public,
+            boot: management_boot(manager)?,
+        })
+    }
+
+    fn authorize(&self) -> Result<()> {
+        self.manager.deny(&self.key, "Permission denied")?;
+        self.manager.command(&format!(
+            "cd /root/.ssh && umask 077 && set -C && cat authorized_keys >.grant && printf '%s\\n' '{}' >>.grant && mv .grant authorized_keys",
+            self.public
+        ))?;
+        let identity = ok(self.manager.ssh(
+            &self.key,
+            r#"test -t 0 && test "$(id -u)" = 0 && printf '\nroot %s %s\n' "$(cat /etc/stage)" "$(cat /proc/sys/kernel/random/boot_id)""#,
+        )?)?;
+        let expected = format!("root {} {}", self.role, self.boot);
+        ensure!(
+            identity.lines().any(|s| s.trim() == expected),
+            "unexpected operator role {identity:?}"
+        );
+        Ok(())
+    }
+
+    fn revoke(&self) -> Result<()> {
+        self.manager.command(&format!(
+            "cd /root/.ssh && umask 077 && set -C && grep -Fvx '{}' authorized_keys >.revoke && mv .revoke authorized_keys",
+            self.public
+        ))?;
+        Ok(())
+    }
+
+    fn check_revoked(&self) -> Result<()> {
+        self.manager.deny(&self.key, "Permission denied")?;
+        ensure!(
+            management_boot(self.manager)? == self.boot,
+            "manager changed during revocation"
+        );
+        Ok(())
+    }
+
+    fn entry(&self) -> Value {
+        json!({"boot":self.boot,"identity":self.key,"port":self.manager.port,"known_hosts":self.pin})
+    }
+}
+
+#[test]
+fn strict_operator_line() -> Result<()> {
+    let valid = format!("ssh-ed25519 {}+/\n", "a".repeat(66));
+    ensure!(operator_line(&valid)? == valid.trim_end());
+    ensure!(operator_line(&valid.replace('\n', " \n"))? == valid.trim_end());
+    for invalid in [
+        valid.replace("ssh-ed25519", "ssh-rsa"),
+        valid.replace('+', "'"),
+        valid.replace('/', "\n"),
+        valid.replace('+', ""),
+        valid.repeat(2),
+        valid.replace('\n', " comment\n"),
+    ] {
+        ensure!(operator_line(&invalid).is_err());
+    }
+    Ok(())
+}
+
+pub(super) fn window(
+    root: &Path,
+    out: &Path,
+    arm_client: &Client,
+    pc_client: &Client,
+    pc: &mut Vm,
+    arm: &mut Vm,
+) -> Result<()> {
     let Some(duration) = debug_duration()? else {
         return Ok(());
     };
+    let secrets = tempfile::Builder::new()
+        .permissions(std::os::unix::fs::PermissionsExt::from_mode(0o700))
+        .tempdir()?;
+    let a = Operator::new(arm_client, "arm-runtime", secrets.path())?;
+    let b = Operator::new(pc_client, "pc-runtime", secrets.path())?;
+    ensure!(a.public != b.public && a.boot != b.boot);
+    // Always try both removals, including a lost grant acknowledgement or
+    // publication failure. A failed window tears down the disposable VMs.
+    let result = (|| -> Result<()> {
+        a.authorize()?;
+        b.authorize()?;
+        arm_client.deny(&b.key, "Permission denied")?;
+        pc_client.deny(&a.key, "Permission denied")?;
+        publish(root, &json!([a.entry(), b.entry()]), duration, pc, arm)
+    })();
+    let end = Instant::now();
+    let arm_removed = a.revoke();
+    let pc_removed = b.revoke();
+    arm_removed?;
+    pc_removed?;
+    let removed_ms = end.elapsed().as_millis();
+    a.check_revoked()?;
+    b.check_revoked()?;
+    secrets.close()?;
+    result?;
+    fs::write(
+        out.join("operator.json"),
+        serde_json::to_vec_pretty(&json!({
+            "seconds":duration.as_secs(),"removal_ms":removed_ms,"checked_ms":end.elapsed().as_millis(),
+            "arm":a.boot,"pc":b.boot,"cross_role_denied":true,"new_login_denied":true,
+            "retained_management":true,"existing_shells_terminated":false
+        }))?,
+    )?;
+    Ok(())
+}
+
+fn publish(root: &Path, pool: &Value, duration: Duration, pc: &mut Vm, arm: &mut Vm) -> Result<()> {
     struct Window(PathBuf);
     impl Drop for Window {
         fn drop(&mut self) {
@@ -525,7 +701,7 @@ pub(super) fn window(root: &Path, pool: &Value, pc: &mut Vm, arm: &mut Vm) -> Re
         sleep(Duration::from_millis(100));
     }
     drop(guard);
-    ensure!(!root.join("session.json").try_exists()?);
+    require_inactive(root)?;
     Ok(())
 }
 
