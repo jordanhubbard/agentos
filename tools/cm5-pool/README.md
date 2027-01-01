@@ -1886,6 +1886,95 @@ storage system reports an error, keep both copies fenced, investigate
 the storage and recover from a known good copy on healthy media.
 Revoke recovery access before issuing any new grant.
 
+## Reserving six boards atomically
+
+The optional [issuer tool](../../xtask/src/cm5_reservation.rs) prepares
+one etcdctl v3 transaction for a **fresh** Linux v4 job with finish
+confirmations and the same pinned CRL on all participants. Run
+`make GUEST_OS=none build-cm5-reserve`. Use the existing v4 startup,
+job scope, private credentials, worker profiles and policy checks.
+Replace the seven individual issuer grant writes with this transaction.
+All issuers sharing these resources must follow the same protocol.
+Keep legacy grant writers and independently issued recovery grants
+off this pool. An operator with direct write access can bypass it.
+
+Use a private request following [this disposable example](../../docs/qualification/dec31/cm5-atomic/fixture/reservation.json).
+Supply lowercase hex only. Use fresh issuer-generated 32-byte job and
+16-byte epoch values. Tenant and stable inventory board IDs are 32 bytes
+each. Coordinator and leaf values are SHA256 of the respective DER leaf
+certificates. The crl field is SHA256 of the exact authenticated DER list.
+Slots are ordered 0 through 5. Verify the CA, job, software, resources and
+physical inventory independently before issuance. A logical board ID
+must stay fixed through certificate rotation. The tool validates shape
+and uniqueness. It cannot discover boards, authorize a tenant or
+authenticate a manifest supplied by an untrusted scheduler.
+
+Provision the following on a durable authenticated quorum using a
+separate inventory administrator. Do not attach leases.
+
+* `cm5/pool/inventory/BOARD` holds its approved worker leaf.
+* `cm5/pool/quota/TENANT` holds the literal `six-v4` for one concurrent
+  six-board allocation. Other or missing values refuse new requests.
+
+The dedicated trusted issuer needs compare/read rights over its inputs,
+grant keys, start keys and pool metadata. Give it writes to the seven
+specific grant keys, the six `cm5/pool/board/BOARD` entries, the single
+`cm5/pool/tenant/TENANT` entry and `cm5/pool/job/JOB`. Only a separate
+fencing authority may write `cm5/pool/fence/JOB`. Never give the issuer
+write access to inventory, quotas, fences or starts. Keep the existing
+exact-key worker and coordinator permissions. Use a new private directory
+and allocation-specific credentials. On the trusted issuer host, with
+endpoint set to the approved HTTPS voter URL, run in Bash
+
+```sh
+set -euC
+umask 077
+tool=_build/cargo/debug/agentos-cm5-reserve
+"$tool" id < request.json > allocation.id
+"$tool" reserve < request.json > reserve.txn
+timeout -k 2 12 env -i ETCDCTL_API=3 "$(command -v etcdctl)" \
+    --endpoints="$endpoint" --command-timeout=6s --insecure-transport=false \
+    --cacert=member.crt --cert=issuer.crt --key=issuer.key \
+    txn < reserve.txn > reserve.reply
+```
+
+Check both exit status and the complete response. For etcdctl 3.5.16
+a successful reservation returns SUCCESS followed by fifteen OK results.
+A failed comparison can exit zero with FAILURE. Never interpret silence,
+a partial reply or a timeout as permission to launch or retry. Stop
+distribution and reconcile by a consistent quorum read of the job,
+holds, grants and starts. Preserve the request and receipts. The tool
+itself only generates text. Keep the input and transaction files immutable
+through submission. Use fresh paths even after a failed command.
+
+Reservation compares all inventory entries, quota, empty holds, grants,
+starts, fence and unused job ID before writing the active job record,
+six board holds, tenant hold and seven grants atomically. The allocation
+ID binds every field in slot order. Existing workers still check their
+own grant and consume a one-use start. An allocation does not make
+seven processes start simultaneously.
+
+* Before any start, `cancel` with the original request compares every
+  hold and grant and all seven missing starts before releasing. A racing
+  successful start blocks cancellation. An earlier cancellation removes
+  the grants and prevents starts.
+* After even one start, keep capacity occupied across timeouts, crashes
+  and partitions. Stop new launches, revoke launch access and independently
+  fence all seven participants and their writable resources. Maintain
+  exclusion through retirement. Only then may the fencing authority write
+  the exact allocation ID without a trailing newline to the job fence key.
+  Use `retire` with the original request and issuer credentials. The
+  recorded assertion cannot itself stop a process or a machine.
+* Submit either release transaction as above with fresh files. Expect
+  SUCCESS, one OK and fourteen deletion counts of one. Both operations
+  leave a terminal job record and retain any starts. Keep the ledger
+  intact. A changed hold, lost response, stale snapshot or ambiguous
+  fence requires operator reconciliation. Never clear a hold on expiry.
+
+[Mixed QEMU evidence](../../docs/qualification/dec31/cm5-atomic/) covers
+one software pool. Whole-board admission does not enforce local CPU or
+memory budgets, GPU isolation, board identity, or automatic recovery.
+
 ## One start per issuer epoch on Linux
 
 Use this optional profile when trusted coordinators with independent

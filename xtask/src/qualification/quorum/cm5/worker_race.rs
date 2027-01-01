@@ -5,6 +5,8 @@ use sha2::{Digest, Sha256};
 use std::net::{Shutdown, TcpStream};
 use std::os::unix::fs::PermissionsExt;
 
+#[path = "atomic.rs"]
+mod atomic;
 #[path = "fleet_restart.rs"]
 mod fleet_restart;
 
@@ -939,6 +941,9 @@ fn exercise(scenario: Scenario) -> Result<()> {
         principals.push(role);
         ids.push(leaf_id(&keys, role)?);
     }
+    if scenario == Scenario::ConfirmLists {
+        principals.extend(["issuer", "fencer"]);
+    }
     let mut store = Cluster::bootstrap(&run, "cm5-race", false, &principals)?;
     setup_workers(&store, &ids)?;
     let mut grants = if fleet {
@@ -963,16 +968,20 @@ fn exercise(scenario: Scenario) -> Result<()> {
     } else {
         None
     };
+    let reservation = digest
+        .as_ref()
+        .map(|crl| atomic::issue(&run, &store, &ids, &grants[0], crl))
+        .transpose()?;
     let permits = if fleet {
         ids.iter()
             .enumerate()
             .map(|(i, id)| {
                 let (job, epoch) = scenario.scope(i);
                 if confirm {
-                    let mut value = format!("worker-v4-{epoch}-{}-{job}", grants[i]);
-                    if let Some(hash) = &digest {
-                        value.push_str(&format!("-lists-{hash}-{hash}"));
+                    if reservation.is_some() {
+                        return scoped_profile(&store, &format!("worker-{i}"), epoch, 0, id);
                     }
+                    let value = format!("worker-v4-{epoch}-{}-{job}", grants[i]);
                     return put_worker_grant(&store, i, id, epoch, &value);
                 }
                 issue_worker(&store, i, id, epoch, Some(&grants[i]), Some(job))
@@ -1048,7 +1057,17 @@ fn exercise(scenario: Scenario) -> Result<()> {
             )?;
             value.push_str(&format!("-crl-{hash}"));
         }
-        ensure!(output(store.ctl("root").args(["put", &grant(), &value]))? == "OK");
+        if reservation.is_some() {
+            ensure!(
+                output(
+                    store
+                        .ctl("root")
+                        .args(["get", &grant(), "--print-value-only"])
+                )? == value
+            );
+        } else {
+            ensure!(output(store.ctl("root").args(["put", &grant(), &value]))? == "OK");
+        }
         let job = run.dir.join("checkpoint");
         let policy = run.dir.join("policy");
         for path in [&job, &policy] {
@@ -1996,5 +2015,8 @@ fn exercise(scenario: Scenario) -> Result<()> {
         "{}",
         json!({"boots":fleet_boots,"distinct_boots":boots.len(),"admitted":wins,"verified":maps,"retries":usize::from(cut),"key_version":1,"guest_tiles":rows.iter().map(|v|&v["completed"]).collect::<Vec<_>>()})
     );
+    if let Some(reservation) = reservation {
+        atomic::retire(&run, &mut store, &reservation, &ids)?;
+    }
     Ok(())
 }

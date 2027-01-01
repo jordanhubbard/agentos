@@ -3626,6 +3626,16 @@ formal assurance is claimed for these services or the configuration.
 
 ## Hosted compute validation
 
+The [six-board reservation issuer](qualification/dec31/cm5-atomic/) is
+a trusted host-side writer. Its authority covers job records, board and
+tenant holds and the seven grants. A separate inventory administrator
+controls board-to-leaf mappings and quotas. A fencing principal records
+external exclusion. The quorum authenticates these writers and serializes
+conditional updates. RBAC alone cannot force an authorized grant writer
+to use a transaction, or prove that a fence assertion is true. This path
+requires intact quorum history, unique inventory identities and no
+competing legacy grant writers. No seL4 authority or DMA policy changes.
+
 The [membership tests](qualification/dec26/cm5-members/) rely on the
 job CA, OpenSSL, Linux credential isolation and the coordinator's private
 checkpoint directory. A CA-authorized client can claim its role first
