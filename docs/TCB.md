@@ -4363,7 +4363,10 @@ configuration check. PCI IDs cannot authenticate the management segment.
 Keep every port physically isolated throughout boot and operation.
 
 The two payloads and raw digests live inside the same initramfs. Trust
-their provenance before building. USB serial confirmation and the advisory
+their provenance before building. The [packaging checks](qualification/dec31/usb-capacity/)
+use the provision verifier, zstd, GPT, partition and FAT tools on the build
+host. They bind the private staged archives to the supplied receipt.
+The receipt and build account must be trusted. USB serial confirmation and the advisory
 writer lock help prevent operator errors. They cannot authenticate a
 physical reader or exclude another root process. The writer copies only
 the selected diagnostic disk. SSH credentials and the Linux installer

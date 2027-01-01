@@ -138,13 +138,25 @@ fn qualify(out: &Path, scenario: Option<installed_pc::Scenario>) -> Result<()> {
             ("arm-virt", installed_arm::SIZE, "2", "/dev/sdc"),
         ]
     } else {
-        [
-            ("pc99", 8_000_000_000u64, "1", "/dev/sdb"),
-            ("pi5b", 16_000_000_000, "2", "/dev/sdc"),
-        ]
+        // The virtual disks model independently supplied hardware, never
+        // derive their expected capacities from the receipt under test.
+        let (pc, pi) = match (env::var_os("PC99_BYTES"), env::var_os("PI5B_BYTES")) {
+            (None, None) => (8_000_000_000, 16_000_000_000),
+            (Some(_), Some(_)) => (
+                env::var("PC99_BYTES")?.parse::<u64>()?,
+                env::var("PI5B_BYTES")?.parse::<u64>()?,
+            ),
+            _ => anyhow::bail!("supply both expected capacities"),
+        };
+        ensure!((66 << 20..=128u64 << 30).contains(&pc) && pc.is_multiple_of(512));
+        ensure!((96 << 20..=128u64 << 30).contains(&pi) && pi.is_multiple_of(512));
+        [("pc99", pc, "1", "/dev/sdb"), ("pi5b", pi, "2", "/dev/sdc")]
     };
     for (b, size, _, _) in boards {
-        ensure!(evidence[b]["bytes"] == size);
+        ensure!(
+            evidence[b]["bytes"] == size,
+            "{b} capacity differs from test disk"
+        );
         let handle = File::create_new(image.join(b))?;
         handle.set_len(size)?;
         held.push(handle);
@@ -430,4 +442,64 @@ fn admission_history() -> Result<()> {
         ensure!(disk_rows(&encode(&rows)).is_err());
     }
     history::replay(&dir.join("journal"), true)
+}
+
+#[test]
+#[ignore = "requires a valid private provision receipt and archives"]
+fn reject_inputs() -> Result<()> {
+    let lab = tempfile::tempdir()?;
+    let root = lab.path();
+    let source = root.join("original");
+    copy_input(Path::new(&env::var("BOOT_RECEIPT")?), &source, 1 << 20)?;
+    let original: serde_json::Value = serde_json::from_slice(&fs::read(source)?)?;
+    let size = original["evidence"]["pc99"]["bytes"].as_u64().unwrap();
+    let changed = if size == (128u64 << 30) {
+        size - 512
+    } else {
+        size + 512
+    };
+    for (field, value, reason) in [
+        (
+            "bytes",
+            json!(changed),
+            "installer capacity differs from frame",
+        ),
+        (
+            "archive_sha256",
+            json!("0".repeat(64)),
+            "source digest mismatch",
+        ),
+        ("archive_bytes", json!(0), "invalid archive length"),
+        ("sha256", json!("0".repeat(64)), "pc99 whole disk mismatch"),
+        ("disk_id", json!("wrong"), "pc99 disk ID mismatch"),
+        ("pipe", serde_json::Value::Null, "expected regular receipt"),
+    ] {
+        let stage = root.join(field);
+        fs::create_dir_all(stage.join("rootfs/etc"))?;
+        let input = stage.join("bad.json");
+        if field == "pipe" {
+            ok(Command::new("mkfifo").arg(&input).output()?)?;
+        } else {
+            let mut bad = original.clone();
+            bad["evidence"]["pc99"][field] = value;
+            fs::write(&input, serde_json::to_vec(&bad)?)?;
+        }
+        let result = Command::new(env!("CARGO_BIN_EXE_xtask"))
+            .args(["qualify", "installer-inputs"])
+            .env("BOOT_RECEIPT", &input)
+            .env("USB_STAGE", &stage)
+            .output()?;
+        let err = String::from_utf8_lossy(&result.stderr);
+        ensure!(
+            result.status.code() == Some(1)
+                && err.lines().any(|line| line == format!("Error: {reason}")),
+            "{field}: {err}"
+        );
+        ensure!(
+            !stage.join("provision.json").try_exists()?
+                && !stage.join("rootfs/etc/pc99.info").try_exists()?
+        );
+        println!("{}", json!({"mutation": field, "rejected":reason}));
+    }
+    Ok(())
 }

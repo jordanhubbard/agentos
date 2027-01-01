@@ -1,0 +1,8 @@
+{
+  "elapsed_ms": 59,
+  "error": "expected regular receipt",
+  "evidence": null,
+  "passed": false,
+  "schema": 1,
+  "suite": "installer-inputs"
+}
