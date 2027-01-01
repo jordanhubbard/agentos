@@ -254,6 +254,7 @@ fn screen_captures<const N: usize>(
     // Hold the plain framegroup control fixed for additional cross-boot
     // comparisons only. Qualification always uses the paired arm in each boot.
     let names = drivers.iter().map(|(name, _)| *name);
+    let five_control = names.clone().eq(["five", "trio"]);
     let frame_control = names.clone().eq(["framegroup", "deepgroup", "serial20"])
         || names.clone().eq(["framegroup", "five"])
         || names.eq(["framegroup", "fold"]);
@@ -430,7 +431,10 @@ fn screen_captures<const N: usize>(
             }
             images.push(Some(identity));
             println!("PILOT {id} {row}");
-            if driver == "stock" || (frame_control && driver == "framegroup") {
+            if driver == "stock"
+                || (frame_control && driver == "framegroup")
+                || (five_control && driver == "five")
+            {
                 controls.push((id, key));
             } else {
                 candidates.push((id, key));
@@ -477,7 +481,9 @@ fn screen_captures<const N: usize>(
     for (id, key) in candidates {
         for (control, baseline) in &controls {
             let comparison = stock_comparison(baseline, &key);
-            let tag = if frame_control {
+            let tag = if five_control {
+                "FIVE_COMPARISON"
+            } else if frame_control {
                 "FRAME_COMPARISON"
             } else {
                 "STOCK_COMPARISON"
@@ -2740,6 +2746,7 @@ fn check_pilot_schedule(serial: &str, profile: &str) -> Result<()> {
             | "deepgroup"
             | "serial20"
             | "five"
+            | "trio"
             | "unblock"
             | "ratio"
             | "serial10"
@@ -2828,6 +2835,10 @@ fn normalize_pilot(serial: &str, profile: &str) -> Result<String> {
         "unblock" => (
             TRACE_BOUND.replace("2000/50000", "4000/100000 800/20000 2000/50000"),
             TRACE_REFILLS.replace("flags 0/0/0", "flags 0/1/0"),
+        ),
+        "trio" => (
+            TRACE_BOUND.replace("2000/50000", "200/5000 200/5000 200/5000"),
+            TRACE_REFILLS.to_owned(),
         ),
         "five" => (
             TRACE_BOUND.replace("2000/50000", "200/5000 200/5000 2000/50000"),

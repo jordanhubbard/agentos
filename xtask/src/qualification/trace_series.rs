@@ -1047,6 +1047,9 @@ const FRAME_DEEP: &str = "7c6f4869109f2b1c302c8d2be1c7440f308add06336901ec4827a0
 const FIVE_CONTROL: &str = "965914d2a8a509603daac9456fab5d3faf194762dee7123dbc2033bec00367fb";
 const FIVE_IMAGE: &str = "4ae9e76c85fafe219791e8bb26abdd70e904f91569928a3ad88097eed1af91fc";
 const FIVE_RX: &str = "a662315ffdd513502dc312cfb9fef99b5adbf024950aeb29b9fca83ac4c35a41";
+const TRIO_IMAGE: &str = "0df33298734ddfa7c8a3a76e9c099027f6c50e04f1d1f96e9112bdacfb34b215";
+const TRIO_CONTROL: &str = "051388ed1c54cb39f426bdb1ce0c1219d6f684e0b58031c95d64f97524ad6138";
+const TRIO_RX: &str = "28b3316995c77e5ba12b7e1ff967d5fccf9c06ec7ea9515d8177636cabbeeb9c";
 const FRAME_SERIAL20: &str = "a41038177c9921f48dadde809e3b30d64845e3b76ecfe9c024d4444e06ccc693";
 const FRAME_SERIAL20_RX: &str = "c2ee816f1236790bd5cedd12c6921b9982059e8cc7fe701f02d30898749a336e";
 const FRAME_GROUP: &str = "5dbb062d395a6df8842046f4b7dddab5ff905dd9c5a0b8b7f09a633557019341";
@@ -1162,6 +1165,7 @@ const SHORT_CONTROL_IMAGE: &str =
 // Pin auxiliary builds too, even when a qualification transcript is relabelled.
 const PRIVATE_AUXILIARY: &[(&str, &str, &str)] = &[
     ("frame-five", "rx", FIVE_RX),
+    ("trio", "rx", TRIO_RX),
     ("frame-period", "rx", FRAME_SERIAL20_RX),
     ("frame-phases", "joint-1", JOINT_PHASES),
     ("frame-phases", "frame-1", FRAME_PHASES),
@@ -1190,6 +1194,8 @@ const PRIVATE_AUXILIARY: &[(&str, &str, &str)] = &[
 #[rustfmt::skip]
 const PRIVATE_SCHEDULES: &[(&str, &str, &str)] = &[
     ("frame-five", "five", FIVE_IMAGE),
+    ("trio", "five", TRIO_CONTROL),
+    ("trio", "trio", TRIO_IMAGE),
     ("frame-period", "deepgroup", FRAME_DEEP),
     ("frame-period", "serial20", FRAME_SERIAL20),
     ("group37", "group37", GROUP37_IMAGE),
@@ -1738,7 +1744,7 @@ mod tests {
     }
 
     fn period_archive(suite: &str) -> PathBuf {
-        let day = if matches!(suite, "frame-period" | "frame-five") {
+        let day = if matches!(suite, "frame-period" | "frame-five" | "trio") {
             "jan01"
         } else {
             "dec31"

@@ -1485,6 +1485,7 @@ qualification-trace-inline-replay qualification-trace-inline-screen \
 qualification-trace-four-replay qualification-trace-four-screen \
 qualification-trace-frame-flip-replay \
 qualification-trace-frame-five-replay qualification-trace-frame-five-screen \
+qualification-trace-trio-replay qualification-trace-trio-screen \
 qualification-trace-frame-period-replay qualification-trace-frame-period-screen \
 qualification-trace-frame-phases-replay \
 qualification-trace-frame-group-replay qualification-trace-frame-group-screen \
@@ -5505,8 +5506,8 @@ qualification-trace-frame-phases-replay: export SCHED_WORK ?= $(CURDIR)/docs/qua
 qualification-trace-frame-phases-replay: BATCH_REPLAY := budget::residency::admission::release::frame_group::phases::rotation
 qualification-trace-frame-phases-replay: test-trace-frame-group
 
-.PHONY: qualification-trace-frame-period-live qualification-trace-frame-flip-live qualification-trace-frame-five-live
-qualification-trace-frame-five-live qualification-trace-frame-flip-live qualification-trace-frame-period-live: test-trace-frame-group
+.PHONY: qualification-trace-frame-period-live qualification-trace-frame-flip-live qualification-trace-frame-five-live qualification-trace-trio-live
+qualification-trace-trio-live qualification-trace-frame-five-live qualification-trace-frame-flip-live qualification-trace-frame-period-live: test-trace-frame-group
 	@set -eu; umask 077; test -n "$(TRACE_FRAME_LAB)" && test -n "$(SCHED_WORK)" || exit 2; \
 	src="$(CURDIR)/docs/qualification/dec31"; out=$$(realpath -m "$(SCHED_WORK)"); \
 	cd "$(TRACE_FRAME_LAB)"; exec 9<.; flock -n 9; \
@@ -5519,15 +5520,18 @@ qualification-trace-frame-five-live qualification-trace-frame-flip-live qualific
 	runs="serial20-1 framegroup-1 deepgroup-1 framegroup-2 deepgroup-2 serial20-2 deepgroup-3 serial20-3 framegroup-3 rx restored"; \
 	if test "$@" = qualification-trace-frame-flip-live; then runs="normal-1 flip-1 flip-2 normal-2 normal-3 flip-3 restored"; fi; \
 	if test "$@" = qualification-trace-frame-five-live; then runs="five-1 framegroup-1 framegroup-2 five-2 five-3 framegroup-3 rx restored"; fi; \
+	if test "$@" = qualification-trace-trio-live; then runs="trio-1 five-1 five-2 trio-2 trio-3 five-3 rx restored"; fi; \
 	for n in $$runs; do \
 		test -z "$$(git status --porcelain)"; target=test-trace-paired; \
-		case "$$n" in five-*) v=five;; flip-*) v=flip;; normal-*) v=serial20;; framegroup-*) v=frame-group;; deepgroup-*) v=deep-group;; serial20-*) v=serial20;; rx) v=serial20; target=test-serial-rx-pressure;; restored) v=;; esac; \
+		case "$$n" in trio-*) v=trio;; five-*) v=five;; flip-*) v=flip;; normal-*) v=serial20;; framegroup-*) v=frame-group;; deepgroup-*) v=deep-group;; serial20-*) v=serial20;; rx) v=serial20; target=test-serial-rx-pressure;; restored) v=;; esac; \
 		if test "$@" = qualification-trace-frame-five-live && test "$$n" = rx; then v=five; fi; \
+		if test "$@" = qualification-trace-trio-live && test "$$n" = rx; then v=trio; fi; \
 		if test -n "$$v"; then \
 			archive="$$src/trace-$$v/trial.patch.gz"; if test "$$v" = flip; then archive="$$src/../jan01/trace-frame-flip/flip.patch.gz"; fi; \
 			if test "$$v" = five; then archive="$$src/../jan01/trace-frame-five/trial.patch.gz"; fi; \
+			if test "$$v" = trio; then archive="$$src/../jan01/trace-trio/trial.patch.gz"; fi; \
 			gzip -dc "$$archive" >"$$out/$$v.patch"; \
-			if test "$$v" != frame-group && test "$$v" != flip && test "$$v" != five; then gzip -dc "$$src/trace-status-frame/trial.patch.gz" >>"$$out/$$v.patch"; fi; \
+			if test "$$v" != frame-group && test "$$v" != flip && test "$$v" != five && test "$$v" != trio; then gzip -dc "$$src/trace-status-frame/trial.patch.gz" >>"$$out/$$v.patch"; fi; \
 			git apply "$$out/$$v.patch"; applied="$$out/$$v.patch"; \
 		fi; \
 		echo "$$n $$(date -u +%FT%TZ)" | tee -a "$$out/order"; f="$$out/paired/$$n"; rc=0; \
@@ -5617,3 +5621,8 @@ export-local-installer-programs:
 	  -cf "$$out/setup-programs.tar" LICENSE tools/management/installer.c tools/media-writer/writer.c \
 	    boards/installer/local-rebuild.mk boards/installer/local-rebuild.sha256; \
 	cd "$$out"; sha256sum setup-programs.tar
+.PHONY: qualification-trace-trio-replay qualification-trace-trio-screen
+qualification-trace-trio-screen: export TRIO_SCREEN := 1
+qualification-trace-trio-replay qualification-trace-trio-screen: export SCHED_WORK ?= $(CURDIR)/docs/qualification/jan01/trace-trio
+qualification-trace-trio-replay qualification-trace-trio-screen: BATCH_REPLAY := budget::residency::admission::release::frame_group::trio::rotation
+qualification-trace-trio-replay qualification-trace-trio-screen: test-trace-frame-group

@@ -1,0 +1,8 @@
+#492. Compare five (200/5000 at requester and serial, 2000/50000 at
+collector) with trio (all 200/5000). Same 4% each, 56 refills, zero
+flags, active contexts, unchanged priorities, deadlines, workload and
+ordered decisions. Alternate trio five five trio trio five then trio
+RX pressure and stock restoration. Require identical application ELFs
+across six timed boots. All three trio boots must each pass direct,
+batch and combined <5% median rate loss and <10% p99 increase. No
+promotion without the separate stock-baseline thirty-boot campaign.

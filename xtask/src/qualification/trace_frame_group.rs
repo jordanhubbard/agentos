@@ -13,6 +13,8 @@ mod flip;
 mod fold;
 #[path = "trace_frame_phases.rs"]
 mod phases;
+#[path = "trace_trio.rs"]
+mod trio;
 
 const ORDER: [&str; 13] = [
     "framegroup-1",
