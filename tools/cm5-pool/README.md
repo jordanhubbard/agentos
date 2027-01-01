@@ -2050,12 +2050,23 @@ and [failure tests](../../docs/qualification/dec31/cm5-repeat/).
 Fence the immediately preceding allocation using its own handoff ID.
 Keep every earlier epoch excluded. Preserve the coordinator policy floor
 independently of the checkpoint. Validate the delivered list against it
-and the original local worker list separately. Require all seven starts
-for every predecessor plus seven absent target starts. A partially started
-epoch requires independent reconciliation and fencing. Never synthesize a
-missing start. A premature release or altered predecessor will fail the
-comparison. An old release can still win before the handoff commits, so
-verify the actual result.
+and the original local worker list separately. Require seven absent target
+starts and all seven original starts. By default every recovery also
+requires all seven starts before the next transfer.
+
+If a replacement coordinator started but lost workers during startup,
+fence all its processes and writable resources first. Read the six worker
+start keys from the trusted quorum. Set `started_workers` on that entry
+in `previous` to the sum of 1 << i for each started slot i (0 through 5).
+Omitting the field means 63. See the [request with slots 0–2](../../docs/qualification/dec31/cm5-partial/final/repeat.json)
+and [interrupted recovery](../../docs/qualification/dec31/cm5-partial/).
+For a partial set, verify no new work and carry forward exactly the same
+checkpoint bytes and digest. Preserve the mask on all later transfers.
+The transaction requires version one for the coordinator and each observed
+worker, zero for every other worker. Never create missing starts. If the
+comparison fails, inspect the committed state and reconcile before retrying.
+An earlier release can win the race. Partial original launches or a missing
+coordinator start do not qualify for this path.
 
 The issuer bounds the history at eight transfers per job to bound request
 and transaction size. The live test exercises two transfers. Deeper chains

@@ -296,15 +296,26 @@ fn repeated_handoff_binds_every_prior_step() {
 
 #[test]
 fn second_transfer_matches_live_quorum_input() {
+    compare_transfer("cm5-repeat");
+    compare_transfer("cm5-partial");
+}
+
+fn compare_transfer(suite: &str) {
     use serde_json::Value;
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../docs/qualification/dec31/cm5-repeat/final");
+        .join("../docs/qualification/dec31")
+        .join(suite)
+        .join("final");
     let first: Value =
         serde_json::from_slice(&std::fs::read(dir.join("handoff.json")).unwrap()).unwrap();
     let input = std::fs::read(dir.join("repeat.json")).unwrap();
     let repeat: Value = serde_json::from_slice(&input).unwrap();
     assert_eq!(repeat["source"], first["source"]);
     assert_eq!(repeat["previous"].as_array().unwrap().len(), 1);
+    if suite == "cm5-partial" {
+        assert_eq!(repeat["previous"][0]["started_workers"], 7);
+        assert_eq!(repeat["checkpoint"], first["checkpoint"]);
+    }
     for key in ["epoch", "crl", "checkpoint"] {
         assert_eq!(repeat["previous"][0][key], first[key]);
     }
@@ -334,4 +345,70 @@ fn second_transfer_matches_live_quorum_input() {
             String::from_utf8(id.stdout).unwrap()
         )
     );
+}
+
+#[test]
+fn interrupted_recovery_matches_exact_workers_and_pins_the_input() {
+    use serde_json::{json, Value};
+    let mut h: Value = serde_json::from_slice(include_bytes!(
+        "../../docs/qualification/dec31/cm5-repeat/final/repeat.json"
+    ))
+    .unwrap();
+    h["checkpoint"] = h["previous"][0]["checkpoint"].clone();
+    let invoke = |action: &str, request: &Value| run(action, &serde_json::to_vec(request).unwrap());
+    let good = |action: &str, request: &Value| {
+        let reply = invoke(action, request);
+        assert!(reply.status.success(), "{reply:?}");
+        String::from_utf8(reply.stdout).unwrap()
+    };
+    let mut ids = std::collections::BTreeSet::new();
+    let full = good("resume", &h);
+    let prev = h["previous"][0]["epoch"].as_str().unwrap().to_owned();
+    let job = h["source"]["job"].as_str().unwrap().to_owned();
+    for mask in 0..64 {
+        h["previous"][0]["started_workers"] = json!(mask);
+        let id = good("handoff-id", &h);
+        assert!(ids.insert(id.clone()));
+        for op in ["inspect-resumed", "resume"] {
+            let txn = good(op, &h);
+            if mask == 63 && op == "resume" {
+                assert_eq!(txn, full);
+            }
+            assert!(txn.contains(&format!("active-{}", id.trim())));
+            assert!(txn.contains(&format!("version(\"cm5/{job}/start/{prev}\") = \"1\"")));
+            for slot in 0..6 {
+                let leaf = h["source"]["slots"][slot]["leaf"].as_str().unwrap();
+                let version = (mask >> slot) & 1;
+                assert!(txn.contains(&format!(
+                    "version(\"cm5/worker/{leaf}/start/{prev}\") = \"{version}\""
+                )));
+            }
+        }
+        assert!(good("retire-resumed", &h).contains(&format!("retired-{}", id.trim())));
+    }
+    let reject = |bad: &Value| {
+        for op in ["resume", "inspect-resumed", "retire-resumed", "handoff-id"] {
+            let out = invoke(op, bad);
+            assert!(!out.status.success() && out.stdout.is_empty());
+        }
+    };
+    for mask in [json!(64), json!(255), json!(-1), json!(null), json!("7")] {
+        h["previous"][0]["started_workers"] = mask;
+        reject(&h);
+    }
+    h["previous"][0]["started_workers"] = 7.into();
+    let mut changed = h.clone();
+    changed["checkpoint"] = "e".repeat(64).into();
+    reject(&changed);
+    // The next full transfer must use the partial successor as its source.
+    let parent = good("handoff-id", &h);
+    let next = json!({"epoch":h["epoch"],"crl":h["crl"],"checkpoint":h["checkpoint"]});
+    h["previous"].as_array_mut().unwrap().push(next);
+    h["epoch"] = "4".repeat(32).into();
+    h["checkpoint"] = "5".repeat(64).into();
+    let txn = good("resume", &h);
+    assert!(txn.contains(&format!("active-{}\"", parent.trim())));
+    assert!(txn.contains(&format!("fence/{job}\") = \"{}\"", parent.trim())));
+    h["previous"][1]["checkpoint"] = "9".repeat(64).into();
+    reject(&h);
 }

@@ -3647,6 +3647,11 @@ retain its policy floor. Each new allocation binds the prior allocation
 ID. All previous processes and writable resources must remain excluded.
 The quorum cannot independently establish either the checkpoint contents
 or the continued effectiveness of a prior fence.
+The [interrupted recovery](qualification/dec31/cm5-partial/) additionally
+trusts the issuer to establish no progress and to retain every consumed
+start. A version-zero key cannot distinguish non-use from deletion.
+The transaction checks the exact worker set and binds it into the next
+allocation. It cannot establish process death or revoke device access.
 
 The [membership tests](qualification/dec26/cm5-members/) rely on the
 job CA, OpenSSL, Linux credential isolation and the coordinator's private

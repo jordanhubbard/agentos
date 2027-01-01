@@ -111,8 +111,13 @@ impl Reservation {
             if let Some(h) = handoff {
                 let (previous, old) = h.predecessor()?;
                 conditions.push(format!("value(\"{fence}\") = \"{previous}\""));
-                for (scope, _) in old.bindings(&previous, "resume", &h.source.crl).1 {
-                    h.compare_starts(&mut conditions, &scope);
+                for (participant, (scope, _)) in old
+                    .bindings(&previous, "resume", &h.source.crl)
+                    .1
+                    .into_iter()
+                    .enumerate()
+                {
+                    h.compare_starts(&mut conditions, &scope, participant);
                 }
             } else {
                 conditions.push(format!("version(\"{fence}\") = \"0\""));
@@ -238,11 +243,20 @@ impl Reservation {
     }
 }
 
+fn all_workers() -> u8 {
+    0x3f
+}
+fn full_start(mask: &u8) -> bool {
+    *mask == all_workers()
+}
+
 // Each predecessor keeps the same six boards, worker-local list and
 // identities. Only the delivered list, epoch and checkpoint may change.
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Step {
+    #[serde(default = "all_workers", skip_serializing_if = "full_start")]
+    pub started_workers: u8,
     pub epoch: String,
     pub crl: String,
     pub checkpoint: String,
@@ -280,19 +294,39 @@ impl Handoff {
         ensure!(epochs.len() == 2, "reused epoch");
         let mut id = self.source.id()?;
         let mut old = self.source.clone();
-        for step in &self.previous {
+        let mut mask = all_workers();
+        for (index, step) in self.previous.iter().enumerate() {
+            ensure!(step.started_workers <= all_workers(), "invalid worker mask");
+            if !full_start(&step.started_workers) {
+                let successor = self
+                    .previous
+                    .get(index + 1)
+                    .map_or(&self.checkpoint, |s| &s.checkpoint);
+                ensure!(
+                    successor == &step.checkpoint,
+                    "partial recovery changed checkpoint"
+                );
+            }
             ensure!(epochs.insert(&step.epoch), "reused epoch");
             old = self.at(&step.epoch, &step.crl);
-            id = Self::link(id, &old, &step.checkpoint)?;
+            id = Self::link(id, &old, &step.checkpoint, mask)?;
+            mask = step.started_workers;
         }
         Ok((id, old))
     }
 
     pub fn id(&self) -> Result<String> {
-        Self::link(self.predecessor()?.0, &self.next(), &self.checkpoint)
+        Self::link(
+            self.predecessor()?.0,
+            &self.next(),
+            &self.checkpoint,
+            self.previous
+                .last()
+                .map_or_else(all_workers, |step| step.started_workers),
+        )
     }
 
-    fn link(id: String, next: &Reservation, checkpoint: &str) -> Result<String> {
+    fn link(id: String, next: &Reservation, checkpoint: &str, mask: u8) -> Result<String> {
         ensure!(
             checkpoint.len() == 64
                 && checkpoint
@@ -300,8 +334,16 @@ impl Handoff {
                     .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)),
             "invalid checkpoint digest"
         );
-        let hash = Sha256::new()
-            .chain_update(b"agentos-cm5-v4-six-resume-v1\0")
+        // Observed starts belong to the transition out of an allocation.
+        // They cannot change the ID that was issued before its workers ran.
+        let hash = if full_start(&mask) {
+            Sha256::new().chain_update(b"agentos-cm5-v4-six-resume-v1\0")
+        } else {
+            Sha256::new()
+                .chain_update(b"agentos-cm5-v4-partial-resume-v1\0")
+                .chain_update([mask])
+        };
+        let hash = hash
             .chain_update(id)
             .chain_update(next.id()?)
             .chain_update(checkpoint);
@@ -322,21 +364,26 @@ impl Handoff {
         for (key, value) in holds {
             conditions.push(format!("value(\"{key}\") = \"{value}\""));
         }
-        for (scope, value) in grants {
+        for (participant, (scope, value)) in grants.into_iter().enumerate() {
             conditions.push(format!("value(\"{scope}/grant\") = \"{value}\""));
-            self.compare_starts(conditions, &scope);
+            self.compare_starts(conditions, &scope, participant);
         }
         Ok(())
     }
 
-    fn compare_starts(&self, conditions: &mut Vec<String>, scope: &str) {
-        for epoch in
-            std::iter::once(&self.source.epoch).chain(self.previous.iter().map(|s| &s.epoch))
-        {
-            conditions.push(format!("version(\"{scope}/start/{epoch}\") = \"1\""));
+    fn compare_starts(&self, conditions: &mut Vec<String>, scope: &str, participant: usize) {
+        let initial = &self.source.epoch;
+        conditions.push(format!("version(\"{scope}/start/{initial}\") = \"1\""));
+        for step in &self.previous {
+            // bindings() lists the coordinator first, then worker slots 0..5.
+            let present = participant == 0 || step.started_workers & (1 << (participant - 1)) != 0;
+            conditions.push(format!(
+                "version(\"{scope}/start/{}\") = \"{}\"",
+                step.epoch,
+                u8::from(present)
+            ));
         }
     }
-
     pub fn inspect(&self) -> Result<String> {
         self.next().build(Action::Inspect, Some(self))
     }
