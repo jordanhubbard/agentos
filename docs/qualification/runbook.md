@@ -2525,7 +2525,12 @@ and claim intact and never guess a new command sequence.
 
 For [operator-side history](dec31/manager-history/), create a persistent
 private directory (0700) and export its absolute path as MGMT_JOURNAL
-**before** submission. Keep it set for live reconciliation. Save the
+**before** submission. Use a local Linux filesystem supporting O_TMPFILE
+and hard links through procfs. The [publication test](dec31/manager-publication/)
+uses ext4. Unsupported storage fails closed. Before first use, set
+TMPDIR to a private scratch directory on the same mount, outside the
+journal, and run `make GUEST_OS=none test-management-place`.
+Keep MGMT_JOURNAL set for live reconciliation. Save the
 boot ID and request ID separately. With those MGMT_MANAGER and MGMT_REQUEST
 values, run `make GUEST_OS=none management-history-arm` or
 `make GUEST_OS=none management-history-pc`. Neither needs MGMT_POOL.
