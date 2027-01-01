@@ -1,0 +1,12 @@
+#492. Compare register STATUS plus grouped collector at stock 4% (2/50)
+against the same image with a folded exact idle success check. Compare
+the packed MessageInfo and eight reply words before taking a shortcut.
+All other responses fall back to full frame and idle checks. Keep the
+original application decisions in both arms. No change to request, order,
+pressure, authority, one-second limit, loss, collector recovery or quotas.
+Order fold-1 framegroup-1 framegroup-2 fold-2 fold-3 framegroup-3 rx
+fault dirty restored. Require six paired boots, RX pressure, rejection
+of wrong baud and denial residue, then stock identity and protocol.
+Record all costs. Require median rate loss <5%, p99 increase <10% for
+direct, batch and combined in each of three fold boots for a screen pass.
+No thirty-boot claim. No promotion on a miss.

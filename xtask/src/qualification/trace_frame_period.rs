@@ -36,7 +36,7 @@ fn check_inputs(root: &Path) -> Result<()> {
     Ok(())
 }
 
-fn previous() -> Result<BTreeSet<CaptureKey>> {
+pub(super) fn previous() -> Result<BTreeSet<CaptureKey>> {
     let mut seen = prior()?;
     let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../docs/qualification/dec31/trace-frame-group/paired");

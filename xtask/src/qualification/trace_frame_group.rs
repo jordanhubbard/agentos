@@ -7,6 +7,8 @@ use crate::cmd_test::qualification::trace_series::{
 
 #[path = "trace_frame_flip.rs"]
 mod flip;
+#[path = "trace_fold.rs"]
+mod fold;
 #[path = "trace_frame_phases.rs"]
 mod phases;
 
