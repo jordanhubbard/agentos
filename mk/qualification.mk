@@ -5390,3 +5390,33 @@ export-pi-sources:
 	sha256sum --strict -c sources.sha256; (cd inputs && sha256sum --strict -c ../boards/rpi5/inputs.sha256); \
 	tar --format=gnu --sort=name --owner=0 --group=0 --numeric-owner --mode=u=rwX,go= --mtime=@1720396800 -cf "$$dest/kit.partial" .; \
 	cd "$$dest"; mv kit.partial pi-sources.tar; sha256sum pi-sources.tar >SHA256SUMS; cat SHA256SUMS
+
+# PC99 desktop survivor profile, development key only. Export the tested
+# commit instead of copying ignored build products or local signing keys.
+.PHONY: export-pc-sources
+export-pc-sources: SHELL := /bin/bash
+export-pc-sources:
+	@set -euo pipefail; umask 077; export LC_ALL=C; : "$${PC_SOURCE_OUT:?set PC_SOURCE_OUT}" "$${SEL4_SDK:?set SEL4_SDK}"; \
+	mkdir -- "$$PC_SOURCE_OUT"; dest=$$(realpath "$$PC_SOURCE_OUT"); \
+	stage=$$(mktemp -d); trap 'rm -rf "$$stage"' EXIT; \
+	mkdir "$$stage/src"; \
+	git archive -o "$$stage/src.tar" b5e3354c54a7556e016f0b9f215deb931fbbc0a8 -- . ':!docs' ':!vendor'; \
+	tar xf "$$stage/src.tar" -C "$$stage/src"; rm "$$stage/src.tar"; \
+	cp boards/installer/pc-rebuild.lock "$$stage/src/Cargo.lock"; cp -a "$$SEL4_SDK" "$$stage/sdk"; \
+	cp boards/installer/pc-rebuild.mk "$$stage/Makefile"; cp boards/installer/pc-rebuild.sha256 "$$stage"; \
+	cd "$$stage"; test -z "$$(find sdk ! -type d ! -type f -print -quit)"; \
+	(cd sdk; find . -type f -print0 | sort -z | xargs -0 sha256sum) >sdk.sha256; \
+	echo '04e3786e33a84ffcf34770a04c9159b8334b5b5ccd73dcc3abc90b64d5420881  sdk.sha256' | sha256sum -c -; \
+	cd src; echo 'ef3c26021fc280c6f2f6cf62441c435749cf9122652402928a0e53f82a53fd10  Cargo.lock' | sha256sum -c -; \
+	cargo vendor --locked --offline --versioned-dirs ../crates >/dev/null; \
+	printf '\n%s\n' '[source.crates-io]' 'replace-with = "vendored-sources"' '[source.vendored-sources]' 'directory = "../crates"' >>.cargo/config.toml; \
+	cd ..; test -z "$$(find . ! -type d ! -type f -print -quit)"; \
+	find . -type f -print0 | sort -z | xargs -0 sha256sum >"$$dest/inputs"; mv "$$dest/inputs" inputs.sha256; \
+	tar --format=gnu --sort=name --owner=0 --group=0 --numeric-owner --mode=u=rwX,go= --mtime=@1720396800 -cf "$$dest/kit.tar" .; \
+	cd "$$dest"; zstd -q -T1 -3 --rm kit.tar -o pc-sources.tar.zst; sha256sum pc-sources.tar.zst >SHA256SUMS; cat SHA256SUMS
+
+.PHONY: test-rebuilt-pc-usb
+test-rebuilt-pc-usb:
+	@set -eu; : "$${MGMT_RESULT:?set MGMT_RESULT}" "$${PC_REBUILT:?set PC_REBUILT}"; test ! -e "$$MGMT_RESULT"
+	@/usr/bin/timeout -k 10 240 cargo test --locked --offline -p xtask --test management -- --ignored --exact display::rebuilt_usb --nocapture
+	@jq -e '.passed == true and .physical == false' "$$MGMT_RESULT/result.json"
