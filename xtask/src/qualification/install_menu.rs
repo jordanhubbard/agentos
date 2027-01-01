@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 //! Text frontend only. The provision guardian owns staging and verification.
 use super::provision::capacity;
-use anyhow::{ensure, Context, Result};
+use anyhow::{ensure, Result};
 use std::io::{self, BufRead, Read, Write};
 
 fn ask(input: &mut impl BufRead, out: &mut impl Write, prompt: &str) -> Result<String> {
@@ -40,14 +40,27 @@ pub fn run() -> Result<()> {
         println!("Cancelled. No images created.");
         return Ok(());
     };
-    let pair =
-        std::env::var_os("PAIR_INPUT").context("set PAIR_INPUT to a checked pair directory")?;
+    let staged;
+    let path = |key| std::env::var_os(key).map(std::path::PathBuf::from);
+    let pair = match (path("PAIR_INPUT"), path("PC_REBUILT"), path("PI_REBUILT")) {
+        (Some(pair), None, None) => pair,
+        (None, Some(pc), Some(pi)) => {
+            ensure!(
+                pc.is_absolute() && pi.is_absolute(),
+                "expected absolute rebuild paths"
+            );
+            staged = super::provision::rebuilt_pair(&pc, &pi)?;
+            staged.path().to_owned()
+        }
+        _ => anyhow::bail!("set either PAIR_INPUT alone or both PC_REBUILT and PI_REBUILT"),
+    };
     ensure!(
         std::path::Path::new(&pair).is_absolute(),
         "expected absolute PAIR_INPUT"
     );
     let result = std::process::Command::new(std::env::current_exe()?)
         .args(["qualify", "provision"])
+        .env("PAIR_INPUT", pair)
         .env_remove("AOS_EFI_PROVISION")
         .env("AOS_PC99_IPC", "survive")
         .env("AOS_PC99_DISPLAY", "1080p")

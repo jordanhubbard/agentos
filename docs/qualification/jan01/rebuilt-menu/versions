@@ -1,0 +1,14 @@
+Linux 7.0.0-56-generic x86_64
+rustc 1.98.0 (88d9e12ae 2026-08-18)
+cargo 1.98.0 (797e8a9bc 2026-08-05)
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+grub-mkstandalone (GRUB) 2.14-2ubuntu2.1
+*** Zstandard CLI (64-bit) v1.5.7, by Yann Collet ***
+e7d9a142b84e15aca303510355f852c5a60ba63f16d37048439e140ae11b7393  /lib/modules/7.0.0-48-generic/kernel/drivers/usb/storage/usb-storage.ko.zst
+f38fb01792e502f7d9a19e878eb1b388b549011bade19e76b1b1cc48537c945d  /usr/share/ovmf/OVMF.fd
+cc (Ubuntu 15.2.0-16ubuntu1) 15.2.0
+GNU ld (GNU Binutils for Ubuntu) 2.46
+libc6-dev:amd64	2.43-2ubuntu2.9
+libssl-dev:amd64	3.5.5-1ubuntu3.8
+libzstd-dev:amd64	1.5.7+dfsg-3ubuntu0.1

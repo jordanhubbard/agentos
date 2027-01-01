@@ -27,6 +27,10 @@ The [Ubuntu source collection](../../docs/qualification/jan01/usb-sources/)
 records the exact snapshot versions and separate offline verification steps.
 For the Pi payload, [export and rebuild the private source kit](../../docs/qualification/jan01/usb-rebuild/).
 For PC99, [rebuild and boot the private diagnostic payload](../../docs/qualification/jan01/usb-pcbuild/).
+Use [both standalone rebuilds with the media menu](../../docs/qualification/jan01/rebuilt-menu/)
+by setting PC_REBUILT and PI_REBUILT instead of PAIR_INPUT. Keep
+virtboot/u-boot.bin under the Pi build directory. For this exact keyboard
+kit use `make GUEST_OS=none inventory-rebuilt-transfer`.
 The separate `fit-installer-transfer` command makes a new regular setup
 image for a measured USB capacity and tests it with both virtual targets.
 The base setup disk is exactly 128 MiB. Padding a raw file leaves the

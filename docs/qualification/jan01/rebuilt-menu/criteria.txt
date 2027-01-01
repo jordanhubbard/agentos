@@ -1,0 +1,6 @@
+#468. Use standalone PC and Pi rebuilds directly with no prior pair.
+Reject mixed selectors, missing halves, nonregular sources and changed
+payloads before provisioning. Preserve the original pair route.
+Create the 8 GB and 16 GB diagnostics, check the archive hashes, then
+boot a credential-free local USB installer and exercise keyboard writes
+to both QEMU disks with independent verification. No physical writes.

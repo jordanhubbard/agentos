@@ -5133,6 +5133,17 @@ installer-local-kit: check-installer-local
 	cargo xtask qualify installer-local-kit
 
 test-installer-local: check-installer-local
+	@set -eu; cd "$$INSTALLER_OUT"; work=$$(mktemp -d); \
+	trap 'rm -f "$$work/info"; rmdir "$$work"' EXIT; \
+	for board in pc99 pi5b; do \
+	  case "$$board" in \
+	    pc99) pin=$$PC99_SHA256; bytes=$${PC99_BYTES-8000000000};; \
+	    pi5b) pin=$$PI5B_SHA256; bytes=$${PI5B_BYTES-16000000000};; \
+	  esac; \
+	  cpio -i --quiet --to-stdout "etc/$$board.info" <initrd >"$$work/info"; \
+	  printf '%s\t%s\n' "$$pin" "$$bytes" | cmp -s - "$$work/info" || \
+	    { echo "$$board installer digest or capacity differs from the requested QEMU target" >&2; exit 1; }; \
+	done
 	/usr/bin/timeout -k 10 $(if $(or $(PC99_BYTES),$(PI5B_BYTES)),4500,600) cargo test --locked --offline -p xtask --test management -- --ignored --exact local::keyboard --nocapture
 	@test -s "$$MGMT_RESULT/result.json" && test -s "$$MGMT_RESULT/verified-pi5b.png"
 
@@ -5372,10 +5383,10 @@ check-installer-stay:
 check-installer-combined: check-installer-stay
 	@/usr/bin/timeout -k 5 90 cargo test --locked --offline -p xtask --test management -- --ignored --exact usb_boot::stay::arm_archive
 
-.PHONY: inventory-installer-transfer
-inventory-installer-transfer:
+.PHONY: inventory-installer-transfer inventory-rebuilt-transfer
+inventory-installer-transfer inventory-rebuilt-transfer:
 	@test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
-	@/usr/bin/timeout -k 10 600 cargo test --locked --offline -p xtask --test management -- --ignored --exact local::inventory::standard --nocapture
+	@/usr/bin/timeout -k 10 600 cargo test --locked --offline -p xtask --test management -- --ignored --exact local::inventory::$(if $(filter inventory-rebuilt-transfer,$@),rebuilt,standard) --nocapture
 	@jq -e '.passed == true and .embedded_match == true and .physical == false' "$$MGMT_RESULT/result.json"
 
 .PHONY: fetch-installer-sources verify-installer-sources unpack-installer-sources
@@ -5590,3 +5601,19 @@ qualification-trace-frame-five-screen: export FRAME_FIVE_SCREEN := 1
 qualification-trace-frame-five-replay qualification-trace-frame-five-screen: export SCHED_WORK ?= $(CURDIR)/docs/qualification/jan01/trace-frame-five
 qualification-trace-frame-five-replay qualification-trace-frame-five-screen: BATCH_REPLAY := budget::residency::admission::release::frame_group::five::rotation
 qualification-trace-frame-five-replay qualification-trace-frame-five-screen: test-trace-frame-group
+
+.PHONY: test-rebuilt-menu
+test-rebuilt-menu:
+	@test -n "$$PC_REBUILT" && test -n "$$PI_REBUILT"
+	/usr/bin/timeout -k 5 180 cargo test --locked --offline -p xtask --test rebuilt_menu -- --include-ignored
+
+.PHONY: export-local-installer-programs
+export-local-installer-programs:
+	@set -eu; umask 077; test -n "$$LOCAL_SOURCE_OUT"; mkdir -m 700 "$$LOCAL_SOURCE_OUT"; \
+	out=$$(realpath "$$LOCAL_SOURCE_OUT"); \
+	tar --mtime=@0 --owner=0 --group=0 --numeric-owner --mode=0644 --format=ustar \
+	  --transform='s|^boards/installer/local-rebuild.mk$$|Makefile|' \
+	  --transform='s|^boards/installer/local-rebuild.sha256$$|programs.sha256|' \
+	  -cf "$$out/setup-programs.tar" LICENSE tools/management/installer.c tools/media-writer/writer.c \
+	    boards/installer/local-rebuild.mk boards/installer/local-rebuild.sha256; \
+	cd "$$out"; sha256sum setup-programs.tar

@@ -1,0 +1,42 @@
+{
+  "cleanup": {
+    "children_remaining": 0,
+    "owner_lost": false,
+    "reaped": [],
+    "scratch_removed": true,
+    "worker_status": "exit status: 0"
+  },
+  "elapsed_ms": 20910,
+  "error": null,
+  "evidence": {
+    "bundle": "/var/tmp/release010.STNIHMGO/main/_build/evidence/provision-tUQxud/boot-disks",
+    "cluster_installer": false,
+    "pc99": {
+      "archive": "agentos-pc99.raw.zst",
+      "archive_bytes": 1456732,
+      "archive_sha256": "334be8d3983ea520ef316adf52ac5c4e463c81504a5af527750886bb1e7ad93e",
+      "bytes": 69206016,
+      "disk_id": "B8ECB870-20A9-4E20-B936-BA693D9233D9",
+      "fat_sha256": "f4c25dda445182522d56bb428b625b9ba01d49c35166ec8012bddaed0e20f0f9",
+      "file": "agentos-pc99.raw",
+      "sha256": "7618bf277f1ab4586d05fb41bd35f4b1117037230c61e68f529ce828209bdeb2",
+      "source_sha256": "f243496e97fb36e0fbe2f80ceaa6874e8139ecb2cbe7e297a622530789dfb151"
+    },
+    "physical_boot_tested": false,
+    "physical_write": false,
+    "pi5b": {
+      "archive": "agentos-pi5b.raw.zst",
+      "archive_bytes": 1924421,
+      "archive_sha256": "23bc132cfb2bff8cff0795a7151e4d024995a968bc8047b3f1d1c29e921dd2ac",
+      "bytes": 100663296,
+      "disk_id": "0x414f5335",
+      "fat_sha256": "0e8273fa7220bd9df040dbd71be41eb56601ad424132cbf09d1ce69941e016a9",
+      "file": "agentos-pi5b.raw",
+      "sha256": "e7c5f29e0f5cdb007ba4787d0611a824ba2072563aa3b08b0968811989d0b58f",
+      "source_sha256": "e7c5f29e0f5cdb007ba4787d0611a824ba2072563aa3b08b0968811989d0b58f"
+    }
+  },
+  "passed": true,
+  "schema": 1,
+  "suite": "provision"
+}

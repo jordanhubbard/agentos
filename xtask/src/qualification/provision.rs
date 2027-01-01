@@ -297,6 +297,37 @@ pub(super) fn snapshot(src: &Path, dest: &Path, len: u64, pin: &str) -> Result<(
     Ok(())
 }
 
+// Bridge the two standalone builds to the existing provision layout. Pin
+// both private copies before starting either potentially large disk build.
+pub(super) fn rebuilt_pair(pc: &Path, pi: &Path) -> Result<tempfile::TempDir> {
+    let pair = private_dir().tempdir()?;
+    let dir = pair.path().join("diagnostics");
+    fs::create_dir(&dir)?;
+    for (name, source, mib, expected) in [
+        ("pc99", pc, 66, COMPACT_DESKTOP.disk),
+        ("pi5b", pi, 96, ADMISSION.disk),
+    ] {
+        let dest = dir.join(format!("agentos-{name}.raw"));
+        ensure!(
+            copy_source(source, &dest, mib * MIB)? == expected,
+            "unexpected {name} rebuild digest"
+        );
+    }
+    // The Pi build also produces the QEMU reader. It validates the
+    // installed payload and is never installed on the Pi target.
+    let arm = pair.path().join("arm");
+    fs::create_dir(&arm)?;
+    let reader = pi
+        .parent()
+        .context("missing Pi build directory")?
+        .join("virtboot/u-boot.bin");
+    ensure!(
+        copy_source(&reader, &arm.join("virtboot.bin"), 1058456)? == ADMISSION.reader,
+        "unexpected Pi reader digest"
+    );
+    Ok(pair)
+}
+
 fn copy_source(src: &Path, dest: &Path, len: u64) -> Result<String> {
     ensure!(src.symlink_metadata()?.is_file(), "expected regular input");
     let file = File::options()

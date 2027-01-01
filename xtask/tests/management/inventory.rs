@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-2-Clause
-//! Inventory only the independently pinned standard keyboard kit. Never mount
+//! Inventory only independently pinned keyboard kits. Never mount
 //! a received disk or extract paths supplied by tar or cpio onto the host.
 use super::*;
 use anyhow::Context;
@@ -82,11 +82,11 @@ fn match_board(initrd: &Files, board: &str, packed: &[u8], raw: &str, size: u64)
     Ok(())
 }
 
-fn inventory(out: &Path) -> Result<()> {
+fn inventory(out: &Path, manifest: &[u8], components: &str) -> Result<()> {
     let pin = env::var("TRANSFER_SHA256")?;
     ensure!(
-        pin == digest(MANIFEST),
-        "inventory requires the standard keyboard kit"
+        pin == digest(manifest),
+        "inventory requires the selected keyboard kit"
     );
     let tmp = tempfile::tempdir()?;
     let root = tmp.path();
@@ -112,7 +112,7 @@ fn inventory(out: &Path) -> Result<()> {
     let ram = initrd_files(file(&grub, "initrd")?)?;
     ensure!(ram.len() == 23);
     record("setup/initrd", &ram);
-    for line in PINS.lines() {
+    for line in components.lines() {
         let (sum, name) = line.split_once("  ").context("pin")?;
         let bytes = match name {
             "BOOTX64.EFI" => file(&setup, "EFI/BOOT/BOOTX64.EFI")?,
@@ -201,7 +201,17 @@ fn inventory(out: &Path) -> Result<()> {
 #[test]
 #[ignore = "requires pinned keyboard transfer and mtools, GNU tar"]
 fn standard() -> Result<()> {
-    report("MGMT_RESULT", inventory)
+    report("MGMT_RESULT", |out| inventory(out, MANIFEST, PINS))
+}
+
+#[test]
+#[ignore = "requires pinned standalone rebuild transfer and mtools, GNU tar"]
+fn rebuilt() -> Result<()> {
+    const MEDIA: &[u8] =
+        include_bytes!("../../../docs/qualification/jan01/rebuilt-menu/media.json");
+    const COMPONENTS: &str =
+        include_str!("../../../docs/qualification/jan01/rebuilt-menu/embedded.sha256");
+    report("MGMT_RESULT", |out| inventory(out, MEDIA, COMPONENTS))
 }
 
 fn tar_members(efi: &Path, start: usize) -> Result<Files> {
