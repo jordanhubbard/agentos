@@ -1027,6 +1027,14 @@ fn read_boot(
     read_capture(dir, n, seen, profile, &mut Launch::default())
 }
 
+// Known private schedules. Even a rewritten stock binding line must
+// not admit these images into a normal series. Offline pilot replay
+// checks the exact alternative schedule and image independently.
+const ASYMMETRIC_IMAGE: &str = "4c083c9b858df8336d110998d0049f2ed7c0e4d75ecbb31e6746a16a748a5979";
+const DEEP_CONTROL_IMAGE: &str = "bc3ebff04e824bb5125a90add5081cff794e1b36b0e032d33035f488be5af4a4";
+const ASYMMETRIC_RX: &str = "7e8546a0b33c9a7254bf08d6cbe1b06c7aa7e09aad98ef0199986eed2baf47c9";
+const ASYMMETRIC_SPANS: &str = "65890b9f7850da5e6460394690a004446d9e4668d23b4fe38829b44b88acfb27";
+
 fn read_capture(
     dir: &Path,
     n: usize,
@@ -1045,6 +1053,17 @@ fn read_capture(
     let hash = format!("{:x}", Sha256::digest(log.as_bytes()));
     launch.log_sha256 = Some(hash.clone());
     launch.images = trace_image::parse(&log);
+    ensure!(
+        ![
+            ASYMMETRIC_IMAGE,
+            DEEP_CONTROL_IMAGE,
+            ASYMMETRIC_RX,
+            ASYMMETRIC_SPANS
+        ]
+        .iter()
+        .any(|image| log.contains(image)),
+        "private period image excluded, log_sha256={hash}"
+    );
     ensure!(
         !ring_capture(&log),
         "diagnostic serial capture excluded, log_sha256={hash}"
@@ -1469,6 +1488,59 @@ mod register_fields;
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn private_period_image_cannot_claim_stock_schedule() -> Result<()> {
+        let archive = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../docs/qualification/dec31/trace-asymmetric/paired");
+        let tmp = private_dir().tempdir()?;
+        fs::write(tmp.path().join("1.rc"), "0\n")?;
+        for (name, periods) in [
+            ("asym-1", "4000/100000 1000/25000 2000/50000"),
+            ("deep-1", "4000/100000 2000/50000 2000/50000"),
+        ] {
+            let raw = calls::read_boot_log(&archive, name, 0)?;
+            let changed = raw.replace(periods, "2000/50000");
+            ensure!(changed != raw);
+            let serial = verified_serial(&changed)?;
+            super::super::super::live_trace_schedule(serial)?;
+            fs::write(tmp.path().join("1.log"), changed)?;
+            let row = read_boot(tmp.path(), 1, &mut BTreeSet::new(), Profile::Paired);
+            ensure!(row.is_err(), "{name} accepted after replacing the schedule");
+            ensure!(row
+                .unwrap_err()
+                .to_string()
+                .contains("private period image"));
+        }
+        let stock = calls::read_boot_log(&archive, "stock-1", 0)?;
+        fs::write(tmp.path().join("1.log"), &stock)?;
+        let mut launch = Launch::default();
+        let row = read_capture(
+            tmp.path(),
+            1,
+            &mut BTreeSet::new(),
+            Profile::Paired,
+            &mut launch,
+        )?;
+        for field in [
+            "pressure_verified",
+            "authority_verified",
+            "schedule_verified",
+        ] {
+            ensure!(row[field] == true, "missing stock {field}");
+        }
+        ensure!(launch.priorities_verified && launch.refills_verified);
+        let stock_image = launch.images.context("stock image")?;
+        for private in [ASYMMETRIC_RX, ASYMMETRIC_SPANS] {
+            let changed = stock.replace(stock_image.image_digest(), private);
+            ensure!(changed != stock);
+            fs::write(tmp.path().join("1.log"), changed)?;
+            let error =
+                read_boot(tmp.path(), 1, &mut BTreeSet::new(), Profile::Paired).unwrap_err();
+            ensure!(error.to_string().contains("private period image"));
+        }
+        Ok(())
+    }
+
     #[test]
     fn reject_narrowed_status_replies() -> Result<()> {
         use super::super::super::{verify_status_receipt, STATUS_RECEIPT};
