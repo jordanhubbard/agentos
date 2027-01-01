@@ -1,0 +1,1 @@
+literal_escape_plain=1 literal_escape_present=1 write_failure_cleared=1
