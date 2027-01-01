@@ -84,6 +84,50 @@ pub(super) fn expected_usb_sizes() -> Result<(u64, u64)> {
     Ok((pc, pi))
 }
 
+// Preserve the exact two-line format per board, including the final newline.
+// Linux block size counters use 512-byte sectors even on 4K media.
+fn check_attached(manifest: &str, expected: &serde_json::Value) -> Result<()> {
+    use anyhow::Context;
+    let mut rows = manifest.split_inclusive('\n');
+    for board in ["pc99", "pi5b"] {
+        let pin = expected[board]["sha256"]
+            .as_str()
+            .context("target digest")?;
+        let bytes = expected[board]["bytes"].as_u64().context("target size")?;
+        ensure!(
+            rows.next() == Some(format!("{pin}\t{bytes}\n").as_str()),
+            "{board} embedded digest or capacity differs from expected target"
+        );
+        ensure!(
+            bytes.is_multiple_of(512) && rows.next() == Some(format!("{}\n", bytes / 512).as_str()),
+            "{board} attached capacity differs from expected target"
+        );
+    }
+    ensure!(rows.next().is_none(), "unexpected target metadata");
+    Ok(())
+}
+
+#[test]
+fn attached_pair() -> Result<()> {
+    let expected = json!({"pc99":{"sha256":"a","bytes":8000000000u64},
+        "pi5b":{"sha256":"b","bytes":16000000000u64}});
+    let good = "a\t8000000000\n15625000\nb\t16000000000\n31250000\n";
+    check_attached(good, &expected)?;
+    for bad in [
+        good.replace("a", "b"),
+        good.replace("b", "a"),
+        good.replace("8000000000", "8000000512"),
+        good.replace("16000000000", "16000000512"),
+        good.replace("15625000", "15625001"),
+        good.replace("31250000", "31249999"),
+        good.trim_end().to_string(),
+        format!("{good}\n"),
+    ] {
+        ensure!(check_attached(&bad, &expected).is_err());
+    }
+    Ok(())
+}
+
 enum UsbMode {
     Persist,
     PersistLocal,
@@ -183,10 +227,8 @@ fn qualify_inner(
             image.join("SHA256SUMS"),
             format!("{raw}  installer.raw\n{host}  host.pub\n"),
         )?;
-        for (name, bytes, key) in [
-            ("pc99", 8_000_000_000u64, "PC99_SHA256"),
-            ("pi5b", 16_000_000_000u64, "PI5B_SHA256"),
-        ] {
+        let (pc, pi) = expected_usb_sizes()?;
+        for (name, bytes, key) in [("pc99", pc, "PC99_SHA256"), ("pi5b", pi, "PI5B_SHA256")] {
             let hash = env::var(key)?;
             ensure!(hash.len() == 64 && hash.bytes().all(|x| x.is_ascii_hexdigit()));
             evidence[name] = json!({"bytes":bytes,"sha256":hash});
@@ -367,6 +409,14 @@ fn qualify_inner(
         );
         let mut monitor = UnixStream::connect(image.join("monitor"))?;
         if direct {
+            // Compare BOTH image declarations and attached disk sizes with
+            // independent expectations before sending any installer input.
+            let manifest = c.command(concat!(
+                "cat /etc/pc99.info && cat /sys/block/sdb/size && ",
+                "cat /etc/pi5b.info && cat /sys/block/sdc/size"
+            ))?;
+            fs::write(out.join("attached"), &manifest)?;
+            check_attached(&manifest, &evidence)?;
             exercise_link(&c, out, &mut monitor)?;
         }
         if gateway {

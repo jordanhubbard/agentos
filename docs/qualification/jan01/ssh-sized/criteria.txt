@@ -1,0 +1,6 @@
+#468. Reproduce the hardcoded 8/16 GB rejection in the direct SSH path.
+Requalify an independently fitted, pinned SSH setup disk with two exact
+nondefault target capacities. Reject either target differing by one
+sector or hash before either write. Preserve network link loss and
+recovery, local cancellation, queued input refusal, full disk readback,
+PC display without COM and Arm virt console checks. No physical claims.
