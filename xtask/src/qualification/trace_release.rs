@@ -245,7 +245,9 @@ fn screen_captures<const N: usize>(
     unique: &mut BTreeSet<String>,
 ) -> Result<[usize; N]> {
     let mut passes = [0; N];
-    let compare_plain = drivers.iter().any(|(name, _)| *name == "unblock");
+    let compare_plain = drivers
+        .iter()
+        .any(|(name, _)| matches!(*name, "unblock" | "ratio"));
     // Limit execution-order attribution to pinned images with this pairing loop.
     let alternating = drivers.iter().any(|(name, _)| {
         matches!(
@@ -259,6 +261,7 @@ fn screen_captures<const N: usize>(
                 | "deepgroup"
                 | "serial20"
                 | "unblock"
+                | "ratio"
                 | "short8"
                 | "deepirq"
                 | "serialonly"
@@ -2703,6 +2706,7 @@ fn check_pilot_schedule(serial: &str, profile: &str) -> Result<()> {
             | "deepgroup"
             | "serial20"
             | "unblock"
+            | "ratio"
             | "asym"
             | "longserial"
             | "offset"
@@ -2770,6 +2774,10 @@ fn normalize_pilot(serial: &str, profile: &str) -> Result<String> {
             TRACE_BOUND.replace("2000/50000", "4000/100000 2000/50000 2000/50000")
                 + " serial IRQ bound",
             TRACE_REFILLS.to_owned(),
+        ),
+        "ratio" => (
+            TRACE_BOUND.replace("2000/50000", "4000/100000 800/20000 2000/50000"),
+            TRACE_REFILLS.replace("56/56/56", "18/2/56"),
         ),
         "unblock" => (
             TRACE_BOUND.replace("2000/50000", "4000/100000 800/20000 2000/50000"),
@@ -3576,6 +3584,8 @@ fn check_group_links(root: &Path, profile: &str) -> Result<bool> {
         names = serial20::LAUNCHES.to_vec();
     } else if profile == "unblock" {
         names = unblock::ORDER.to_vec();
+    } else if profile == "ratio" {
+        names = RATIO_ORDER.to_vec();
     }
     if profile == "phases" {
         names = vec!["restored"];
@@ -3595,8 +3605,9 @@ fn check_group_links(root: &Path, profile: &str) -> Result<bool> {
     let mut collectors = BTreeSet::new();
     for name in names {
         let combined = name.starts_with("joined-") || (joined && name == "rx");
-        let requester = if (profile == "phases" && name != "restored") || name.starts_with("spans-")
-        {
+        let requester = if name.starts_with("edge") {
+            "583090a6bd18d566fabcf56cce934b7b74a49ce4aa46d0bf21b2cf3513953a6d"
+        } else if (profile == "phases" && name != "restored") || name.starts_with("spans-") {
             "e374d9127aab7bcbf9cab9ad06fbbbe921b7909268718a0b67b0edd6e772ecd7"
         } else if combined && name == "rx" {
             "ec6bcca1f26f21e0c3c7f101638a45f8b021a3ffc3584f97f291b2bcdcebc406"
@@ -3609,7 +3620,7 @@ fn check_group_links(root: &Path, profile: &str) -> Result<bool> {
         };
         let drain = if combined {
             JOINED_DRAIN
-        } else if (matches!(profile, "serial20" | "unblock") && name != "restored")
+        } else if (matches!(profile, "serial20" | "unblock" | "ratio") && name != "restored")
             || name == "rx"
             || name.starts_with("group-")
             || name.starts_with("deepgroup-")
@@ -3623,10 +3634,14 @@ fn check_group_links(root: &Path, profile: &str) -> Result<bool> {
             "{requester}  _build/qemu_virt_aarch64/child_spawn_parent.elf\n\
              {drain}  _build/qemu_virt_aarch64/log_drain.elf\n"
         );
-        if profile == "unblock" {
+        if matches!(profile, "unblock" | "ratio") {
             expected.push_str(&format!(
                 "{}  _build/qemu_virt_aarch64/serial_pd.elf\n",
-                serial20::SERVICE
+                if name.starts_with("edge") {
+                    "ba92de22cfd70d167d671b58865defbb522d3e86e9dc8771cdb38cdd7a040218"
+                } else {
+                    serial20::SERVICE
+                }
             ));
         }
         ensure!(record == expected, "linked image mismatch for {name}");
@@ -4060,3 +4075,16 @@ fn serial_period() -> Result<()> {
     }
     Ok(())
 }
+const RATIO_ORDER: [&str; 11] = [
+    "serial20-1",
+    "ratio-1",
+    "ratio-2",
+    "serial20-2",
+    "serial20-3",
+    "ratio-3",
+    "rx",
+    "edge1",
+    "edge2",
+    "edge3",
+    "restored",
+];

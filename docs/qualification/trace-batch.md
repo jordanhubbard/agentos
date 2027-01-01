@@ -1,5 +1,10 @@
 # Serial IPC under pool exhaustion
 
+[Proportional refill capacity](dec31/trace-refill-pair/) preserved the
+three active reservations. Both control and candidate missed at least
+one cost limit in all three boots. Keep stock. Run
+`make GUEST_OS=none qualification-trace-refill-pair-replay`.
+
 [Kernel admission](dec31/trace-budget-edges/) localized sender queue
 time in 15–25 ms calls to budget retries on both arms. Most requester
 wait time followed a positive remainder below the execution minimum.

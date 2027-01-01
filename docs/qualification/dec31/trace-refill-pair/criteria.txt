@@ -1,0 +1,11 @@
+#492. Test proportional refill capacities on the grouped 100/20/50 ms
+schedule. Change only requester and serial extra records to 18 and 2
+(total slots 20 and 4, nominal 200 us budget per slot). Collector stays
+at 56 extra. Keep 4% each, zero flags, priorities, authority, pressure,
+ordered decisions, stall and loss handling, one wake and 1 s deadline.
+Three fresh uninstrumented pairs, 100 alternating generations per boot.
+Require linked PD identity, RX and restored stock. All three candidates
+must meet direct, batch and combined median loss <5%, p99 growth <10%
+individually. Preserve failures. Three separate instrumented boots
+against trace-budget-edges archive for first-check credit, rejection
+and queued ns, both arms. No cost credit or 30-boot claim.

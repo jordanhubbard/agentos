@@ -18,6 +18,8 @@ pub(super) struct Side {
     overdrawn: u32,
     #[serde(skip)]
     first: [Vec<(u64, u64)>; 2],
+    #[serde(skip)]
+    waits: Vec<Vec<u64>>,
     // Most recent rejection before the queue interval. Zero balance
     // stays separate from overdraw and positive but insufficient credit.
     by_balance: [u32; 3],
@@ -49,10 +51,11 @@ pub(super) struct Attempt {
     rejected: u32,
     last_tick: u64,
     last_balance: Option<usize>,
+    waits: Vec<u64>,
 }
 
 impl Attempt {
-    pub(super) fn account(&self, side: &mut Side, state: &State, end: u64) -> Result<()> {
+    pub(super) fn account(&mut self, side: &mut Side, state: &State, end: u64) -> Result<()> {
         let ns = end
             .checked_sub(state.now)
             .context("budget clock reversal")?;
@@ -62,6 +65,7 @@ impl Attempt {
             ensure!(!self.pending, "queued inside uninterrupted syscall check");
             side.queued_ns[slot] += ns;
             if slot == 1 {
+                *self.waits.last_mut().context("no retry interval")? += ns;
                 side.by_balance_ns[self.last_balance.context("no prior budget refusal")?] += ns;
             }
         }
@@ -103,6 +107,7 @@ impl Attempt {
                 self.pending = false;
                 if !ok {
                     self.rejected += 1;
+                    self.waits.push(0);
                     side.overdrawn += u32::from(used > head);
                     let class = match head.cmp(&used) {
                         std::cmp::Ordering::Less => 0,
@@ -133,6 +138,9 @@ impl Attempt {
         side.calls += 1;
         side.retried += u32::from(self.rejected > 0);
         side.rejected += self.rejected;
+        if !self.waits.is_empty() {
+            side.waits.push(self.waits);
+        }
         Ok(())
     }
 }
@@ -169,49 +177,54 @@ fn minimum_and_retry_order() -> Result<()> {
 #[ignore = "requires make qualification-trace-budget-edges-replay"]
 fn replay() -> Result<()> {
     captures(QUEUE_EDGES, |dir, name, rows, output| {
-        let events = read_transcript(&dir.join(format!("{name}.events.gz")))?;
-        let mut report = Report::default();
-        let queue = partition(rows, &events, output, Some(&mut report))?;
-        for (arm, bins) in report.bins.iter().enumerate() {
-            for (class, sides) in bins.iter().enumerate() {
-                let expected = &queue["bins"][arm][class];
-                for (index, side) in sides.iter().enumerate() {
-                    let phase = index * 2;
-                    ensure!(
-                        side.first[0].len() == side.retried as usize
-                            && side.first[1].len() == (side.calls - side.retried) as usize
-                    );
-                    ensure!(side.by_balance.iter().sum::<u32>() == side.rejected);
-                    ensure!(side.by_balance_ns.iter().sum::<u64>() == side.queued_ns[1]);
-                    let wall = &expected["wall_ns"][phase];
-                    ensure!(expected["calls"] == side.calls);
-                    ensure!(side.wall_ns.iter().sum::<u64>() == output[arm][class].wall_ns[phase]);
-                    ensure!(
-                        side.queued_ns.iter().sum::<u64>()
-                            == wall[side.role].as_u64().context("sender")?
-                                + wall[3].as_u64().context("both")?
-                    );
-                }
-            }
-        }
-        for (arm, bins) in report.bins.iter().enumerate() {
-            for index in 0..2 {
-                for ok in 0..2 {
-                    let samples = bins
-                        .iter()
-                        .flat_map(|pair| pair[index].first[ok].iter())
-                        .copied()
-                        .collect::<Vec<_>>();
-                    println!(
-                        "FIRST_CHECK {name} {arm} {index} {ok} {}",
-                        first_summary(&samples)
-                    );
-                }
-            }
-        }
-        println!("BUDGET_EDGES {name} {}", serde_json::to_string(&report)?);
-        Ok(())
+        analyze_budget(dir, name, rows, output).map(drop)
     })
+}
+#[path = "trace_refill_pair.rs"]
+mod refill_pair;
+fn analyze_budget(dir: &Path, name: &str, rows: &str, output: &[[Bin; 3]; 2]) -> Result<Report> {
+    let events = read_transcript(&dir.join(format!("{name}.events.gz")))?;
+    let mut report = Report::default();
+    let queue = partition(rows, &events, output, Some(&mut report))?;
+    for (arm, bins) in report.bins.iter().enumerate() {
+        for (class, sides) in bins.iter().enumerate() {
+            let expected = &queue["bins"][arm][class];
+            for (index, side) in sides.iter().enumerate() {
+                let phase = index * 2;
+                ensure!(
+                    side.first[0].len() == side.retried as usize
+                        && side.first[1].len() == (side.calls - side.retried) as usize
+                );
+                ensure!(side.by_balance.iter().sum::<u32>() == side.rejected);
+                ensure!(side.by_balance_ns.iter().sum::<u64>() == side.queued_ns[1]);
+                let wall = &expected["wall_ns"][phase];
+                ensure!(expected["calls"] == side.calls);
+                ensure!(side.wall_ns.iter().sum::<u64>() == output[arm][class].wall_ns[phase]);
+                ensure!(
+                    side.queued_ns.iter().sum::<u64>()
+                        == wall[side.role].as_u64().context("sender")?
+                            + wall[3].as_u64().context("both")?
+                );
+            }
+        }
+    }
+    for (arm, bins) in report.bins.iter().enumerate() {
+        for index in 0..2 {
+            for ok in 0..2 {
+                let samples = bins
+                    .iter()
+                    .flat_map(|pair| pair[index].first[ok].iter())
+                    .copied()
+                    .collect::<Vec<_>>();
+                println!(
+                    "FIRST_CHECK {name} {arm} {index} {ok} {}",
+                    first_summary(&samples)
+                );
+            }
+        }
+    }
+    println!("BUDGET_EDGES {name} {}", serde_json::to_string(&report)?);
+    Ok(report)
 }
 
 #[test]
@@ -237,6 +250,7 @@ fn retry_time_uses_latest_rejection_only() -> Result<()> {
     a.finish(&mut s)?;
     assert_eq!(s.by_balance_ns, [17, 11, 23]);
     assert_eq!(s.queued_ns, [7, 51, 29]);
+    assert_eq!(s.waits, [vec![11, 17, 23]]);
     Ok(())
 }
 

@@ -1075,6 +1075,9 @@ const PRIVATE_CODE_IMAGES: &[&str] = &[
 // not admit these images into a normal series. Offline pilot replay
 // checks the exact alternative schedule and image independently.
 const ASYMMETRIC_IMAGE: &str = "4c083c9b858df8336d110998d0049f2ed7c0e4d75ecbb31e6746a16a748a5979";
+const RATIO_IMAGE: &str = "914d1ee4fe1a68367bfd21ed17cde97c1ddb1ec0b5c9383dfd91a07ad99f6bc6";
+const RATIO_RX: &str = "3d314d9de265ae40611da1ca19f10536728b2e446efbf19070438adf96527ce1";
+const RATIO_EDGES: &str = "d4f3039cafb7c11d9e8661db269d48bb04106d5fce278886301d53075f3ed6db";
 const UNBLOCK_RX: &str = "720251226beb12c415035b8406cdf683816f300d4efc34929a7f0d10bef57299";
 const UNBLOCK_IMAGE: &str = "2e91e0f7426b3b60418b45335dc378eb3d58f7d0a9105701f70393ea91d06c9f";
 const SERIAL20_IMAGE: &str = "780c3c8634244e1842fd6e09d382223f47ee029bb48ea7e90b7e793644872c25";
@@ -1105,6 +1108,8 @@ const PRIVATE_AUXILIARY: &[(&str, &str, &str)] = &[
     ("deep-group", "rx", DEEP_GROUP_RX),
     ("serial20", "rx", SERIAL20_RX),
     ("unblock", "rx", UNBLOCK_RX),
+    ("refill-pair", "rx", RATIO_RX),
+    ("refill-pair", "edge1", RATIO_EDGES),
     ("serial20", "spans-1", SERIAL20_PHASES),
     ("status-edges", "edge1", STATUS_EDGES),
     ("queue-edges", "edge1", QUEUE_EDGES),
@@ -1124,6 +1129,7 @@ const PRIVATE_SCHEDULES: &[(&str, &str, &str)] = &[
     ("deep-group", "deepgroup", DEEP_GROUP_IMAGE),
     ("serial20", "serial20", SERIAL20_IMAGE),
     ("unblock", "unblock", UNBLOCK_IMAGE),
+    ("refill-pair", "ratio", RATIO_IMAGE),
     ("short-pair", "shortpair", "3837879c3f89abc8ccd85913f5cf643d74c91c959315083730571d306d2820be"),
     ("short-refill", "short8", "82db464c55232b1d8b4288e87e68de58e3a12e95aff7299da70bc8d24146576d"),
     ("short-refill", "dual8", "079e0986fafd4ea9fb2a120007232abf31f9f49671fb7f733c552addf24217d0"),

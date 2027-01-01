@@ -128,11 +128,19 @@ fn replay() -> Result<()> {
 
 fn captures(
     image: &str,
-    mut observe: impl FnMut(&Path, &str, &str, &[[Bin; 3]; 2]) -> Result<()>,
+    observe: impl FnMut(&Path, &str, &str, &[[Bin; 3]; 2]) -> Result<()>,
 ) -> Result<()> {
     let root = PathBuf::from(std::env::var("SCHED_WORK")?);
+    captures_at(&root, image, "serial20", &mut BTreeSet::new(), observe)
+}
+fn captures_at(
+    root: &Path,
+    image: &str,
+    profile: &str,
+    seen: &mut BTreeSet<CaptureKey>,
+    mut observe: impl FnMut(&Path, &str, &str, &[[Bin; 3]; 2]) -> Result<()>,
+) -> Result<()> {
     let dir = root.join("paired");
-    let mut seen = BTreeSet::new();
     for name in ["edge1", "edge2", "edge3"] {
         let raw = read_receipt(&dir, name, 0)?;
         ensure!(
@@ -145,7 +153,7 @@ fn captures(
             .context("diagnostic image")?
             .matches_pilot(SERIAL_LOADER, image));
         let serial = framed_serial(&raw)?;
-        check_pilot_schedule(serial, "serial20")?;
+        check_pilot_schedule(serial, profile)?;
         verify_idle_slot(serial, true)?;
         verify_status_receipt(serial)?;
         let (_, key) = tests::replay_diagnostic(&raw, serial)?;
@@ -155,7 +163,7 @@ fn captures(
         let output = analyze(serial, &rows, &key)?;
         observe(&dir, name, &rows, &output)?;
         println!("STATUS_EDGES {name} {}", serde_json::to_string(&output)?);
-        remember_capture(&mut seen, key, serial)?;
+        remember_capture(seen, key, serial)?;
     }
-    check_restored_boot(&root, "restored", SERIAL_LOADER, SERIAL_STOCK, &mut seen)
+    check_restored_boot(root, "restored", SERIAL_LOADER, SERIAL_STOCK, seen)
 }
