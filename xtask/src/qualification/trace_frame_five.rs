@@ -401,3 +401,23 @@ fn serial17_requires_exact_reservations() -> Result<()> {
     }
     Ok(())
 }
+
+// A local *.elf file can satisfy check_rotation while missing from Git.
+// These are text digest reports, not the linked binaries they describe.
+#[test]
+fn serial17_reports_survive_checkout() -> Result<()> {
+    let paired = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../docs/qualification/jan01/trace-serial17/paired");
+    let reports = SERIAL17_RUNS.map(|name| format!("{name}.elf"));
+    let indexed = std::process::Command::new("git")
+        .current_dir(&paired)
+        .args(["ls-files", "--error-unmatch", "--"])
+        .args(&reports)
+        .output()?;
+    ensure!(
+        indexed.status.success(),
+        "serial17 reports missing from Git index: {}",
+        String::from_utf8_lossy(&indexed.stderr)
+    );
+    Ok(())
+}
