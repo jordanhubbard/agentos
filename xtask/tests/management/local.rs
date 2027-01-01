@@ -2,6 +2,8 @@
 //! Local keyboard only. No SSH, guest agent, or forwarded ports.
 use super::*;
 use serde_json::Value;
+#[path = "inventory.rs"]
+mod inventory;
 
 fn qualify(out: &Path) -> Result<()> {
     let scratch = tempfile::tempdir()?;

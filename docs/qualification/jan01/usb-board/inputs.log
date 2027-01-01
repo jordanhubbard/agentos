@@ -1,0 +1,6 @@
+sdk.tar.gz: OK
+boot.tar.gz: OK
+fw/LICENCE.broadcom: OK
+fw/bcm2712-rpi-5-b.dtb: OK
+fw/fixup4.dat: OK
+fw/start4.elf: OK
