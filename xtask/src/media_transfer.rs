@@ -1,0 +1,195 @@
+// SPDX-License-Identifier: BSD-2-Clause
+//! Verify a private keyboard-only transfer before exposing any raw file.
+use anyhow::{ensure, Result};
+use serde_json::Value;
+use sha2::{Digest, Sha256};
+use std::{
+    fs::{self, File},
+    io::{Read, Write},
+    path::Path,
+};
+
+fn check(path: &Path, pin: &str) -> Result<()> {
+    let mut sha = Sha256::new();
+    std::io::copy(&mut File::open(path)?, &mut sha)?;
+    ensure!(
+        format!("{:x}", sha.finalize()) == pin,
+        "hash mismatch {path:?}"
+    );
+    Ok(())
+}
+
+// Only consume the private bytes we checked, even if the caller replaces the input.
+pub fn copy_input(input: &Path, staged: &Path, limit: u64) -> Result<()> {
+    use std::io::Read;
+    use std::os::unix::fs::OpenOptionsExt;
+    let source = File::options()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(input)?;
+    let meta = source.metadata()?;
+    ensure!(
+        meta.is_file() && (1..=limit).contains(&meta.len()),
+        "invalid management input {input:?}"
+    );
+    let size = std::io::copy(
+        &mut source.take(meta.len() + 1),
+        &mut File::create_new(staged)?,
+    )?;
+    ensure!(size == meta.len(), "management input changed length");
+    Ok(())
+}
+pub fn private_parent(output: &Path) -> Result<&Path> {
+    use std::os::unix::fs::MetadataExt;
+    let parent = output
+        .parent()
+        .ok_or_else(|| anyhow::anyhow!("missing parent directory"))?;
+    let meta = parent.symlink_metadata()?;
+    // SAFETY: geteuid takes no arguments.
+    ensure!(
+        output.is_absolute()
+            && meta.is_dir()
+            && meta.mode() & 0o077 == 0
+            && meta.uid() == unsafe { libc::geteuid() },
+        "absolute destination in private directory required"
+    );
+    Ok(parent)
+}
+
+pub fn capacities(pc: u64, pi: u64) -> Result<(u64, u64)> {
+    ensure!((66 << 20..=128u64 << 30).contains(&pc) && pc.is_multiple_of(512));
+    ensure!((96 << 20..=128u64 << 30).contains(&pi) && pi.is_multiple_of(512));
+    Ok((pc, pi))
+}
+
+/// Keep the verified setup disk in the qualification harness's fresh private scratch.
+pub fn transfer(scratch: &Path, root: &Path, pin: &str, sizes: (u64, u64)) -> Result<[String; 3]> {
+    let mut setup = File::create_new(scratch.join("installer.raw"))?;
+    let pins = decode(scratch, root, pin, sizes, Some((0, &mut setup)))?;
+    check(&scratch.join("installer.raw"), &pins[0])?;
+    Ok(pins)
+}
+
+fn decode(
+    scratch: &Path,
+    root: &Path,
+    pin: &str,
+    capacities: (u64, u64),
+    mut selected: Option<(usize, &mut File)>,
+) -> Result<[String; 3]> {
+    ensure!(
+        root.symlink_metadata()?.is_dir() && fs::read_dir(root)?.count() == 4,
+        "expected exactly four transfer files"
+    );
+    let manifest = scratch.join("media.json");
+    copy_input(&root.join("media.json"), &manifest, 16384)?;
+    check(&manifest, pin)?;
+    let m: Value = serde_json::from_slice(&fs::read(&manifest)?)?;
+    ensure!(
+        m["schema"] == 1
+            && m["physical"] == false
+            && m["keyboard_qemu"] == true
+            && m["ssh_enrollment"] == false
+            && m["diagnostic_only"] == true
+            && m["media"].as_array().is_some_and(|list| list.len() == 3),
+        "unexpected transfer profile"
+    );
+    let mut pins = [String::new(), String::new(), String::new()];
+    let inputs = [
+        ("agentos-setup-x86_64.raw.zst", 128 << 20, 128 << 20),
+        ("agentos-pc99.raw.zst", capacities.0, 16 << 20),
+        ("agentos-pi5b.raw.zst", capacities.1, 16 << 20),
+    ];
+    for (index, (name, size, limit)) in inputs.into_iter().enumerate() {
+        let row = &m["media"][index];
+        ensure!(
+            row["name"] == name && row["bytes"] == size,
+            "wrong media name or capacity for {name}"
+        );
+        let hash = |field: &str| -> Result<String> {
+            let digest = row[field].as_str().unwrap_or_default();
+            ensure!(
+                digest.len() == 64 && digest.bytes().all(|b| b.is_ascii_hexdigit()),
+                "invalid digest"
+            );
+            Ok(digest.to_owned())
+        };
+        let archive = scratch.join(name);
+        copy_input(&root.join(name), &archive, limit)?;
+        check(&archive, &hash("packed_sha256")?)?;
+        pins[index] = hash("sha256")?;
+    }
+    for (index, (name, size, _)) in inputs.into_iter().enumerate() {
+        let packed = fs::read(scratch.join(name))?;
+        ensure!(
+            zstd::zstd_safe::find_frame_compressed_size(&packed) == Ok(packed.len())
+                && matches!(zstd::zstd_safe::get_frame_content_size(&packed),Ok(Some(n)) if n==size),
+            "invalid transfer frame {name}"
+        );
+        let mut decoder = zstd::Decoder::new(&packed[..])?;
+        decoder.window_log_max(23)?;
+        let mut stream = decoder.take(size + 1);
+        let mut sha = Sha256::new();
+        let mut total = 0;
+        let mut buf = vec![0; 128 << 10];
+        loop {
+            let n = stream.read(&mut buf)?;
+            if n == 0 {
+                break;
+            }
+            total += n as u64;
+            ensure!(total <= size, "oversized {name}");
+            sha.update(&buf[..n]);
+            if let Some((which, out)) = &mut selected {
+                if *which == index {
+                    out.write_all(&buf[..n])?;
+                }
+            }
+        }
+        ensure!(
+            total == size && format!("{:x}", sha.finalize()) == pins[index],
+            "decoded transfer mismatch for {name}"
+        );
+    }
+    Ok(pins)
+}
+
+/// Publish one selected regular file after validating all three images.
+/// Keep the candidate on the output filesystem for exclusive publication.
+pub fn receive(
+    root: &Path,
+    pin: &str,
+    sizes: (u64, u64),
+    selection: Option<(&str, &Path)>,
+) -> Result<[String; 3]> {
+    let sizes = capacities(sizes.0, sizes.1)?;
+    let scratch = tempfile::tempdir()?;
+    let Some((target, output)) = selection else {
+        return decode(scratch.path(), root, pin, sizes, None);
+    };
+    let which = match target {
+        "setup" => 0,
+        "pc99" => 1,
+        "pi5b" => 2,
+        _ => anyhow::bail!("unknown target"),
+    };
+    let parent = private_parent(output)?;
+    ensure!(
+        matches!(output.symlink_metadata(),Err(e) if e.kind()==std::io::ErrorKind::NotFound),
+        "destination must be absent"
+    );
+    let mut candidate = tempfile::NamedTempFile::new_in(parent)?;
+    let pins = decode(
+        scratch.path(),
+        root,
+        pin,
+        sizes,
+        Some((which, candidate.as_file_mut())),
+    )?;
+    candidate.as_file().sync_all()?;
+    check(candidate.path(), &pins[which])?;
+    scratch.close()?;
+    candidate.persist_noclobber(output)?;
+    File::open(parent)?.sync_all()?;
+    Ok(pins)
+}

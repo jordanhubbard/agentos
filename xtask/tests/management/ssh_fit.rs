@@ -108,7 +108,7 @@ fn qualify_rotation(out: &Path) -> Result<()> {
     let size = env::var("SETUP_BYTES")?.parse::<u64>()?;
     local::fit_setup::capacity(size)?;
     let output = PathBuf::from(env::var("SSH_SETUP_RAW")?);
-    let parent = local::private_parent(&output)?;
+    let parent = xtask::media_transfer::private_parent(&output)?;
     ensure!(
         !output.try_exists()? && !output.is_symlink(),
         "private output exists"

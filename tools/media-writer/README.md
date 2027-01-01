@@ -41,6 +41,13 @@ It prepares either diagnostic disk and contains no SSH credentials. Keep
 
 For a [private portable transfer](../../docs/qualification/jan01/usb-transfer/),
 use `make GUEST_OS=none installer-transfer` after testing the local build.
+
+On a second Linux operator machine, use the [standalone receiver](../../docs/qualification/jan01/media-unpack/)
+to verify or extract one image without the checkout. Build it on the
+trusted host with `make GUEST_OS=none media-unpack`. Deliver the tool and
+transfer directory privately. Authenticate the tool and manifest separately.
+This receiver handles the keyboard-only base setup, PC99 and Pi 5B files.
+It does not extract a fitted setup disk or enrolled SSH environment.
 For the standard keyboard kit, [inventory the board and installer contents](../../docs/qualification/jan01/usb-board/) with `make GUEST_OS=none inventory-installer-transfer`.
 The [Ubuntu source collection](../../docs/qualification/jan01/usb-sources/)
 records the exact snapshot versions and separate offline verification steps.

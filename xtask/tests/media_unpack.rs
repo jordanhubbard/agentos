@@ -1,0 +1,105 @@
+// SPDX-License-Identifier: BSD-2-Clause
+//! Synthetic frames exercise the standalone CLI. Boot evidence uses the actual kit.
+#![cfg(target_os = "linux")]
+use serde_json::json;
+use sha2::{Digest, Sha256};
+use std::{
+    fs,
+    os::unix::fs::{symlink, PermissionsExt},
+    process::Command,
+};
+
+fn sha(bytes: &[u8]) -> String {
+    format!("{:x}", Sha256::digest(bytes))
+}
+
+#[test]
+fn validate_before_publication() -> anyhow::Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let dir = tmp.path();
+    let kit = dir.join("kit");
+    let out = dir.join("out");
+    fs::create_dir(&kit)?;
+    fs::create_dir(&out)?;
+    fs::set_permissions(&out, fs::Permissions::from_mode(0o700))?;
+    let dst = out.join("setup.raw");
+    let mut rows = vec![];
+    for (id, (name, size)) in [
+        ("setup-x86_64", 128 << 20),
+        ("pc99", 66 << 20),
+        ("pi5b", 96 << 20),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let name = format!("agentos-{name}.raw.zst");
+        let bytes = vec![id as u8; size];
+        let data = zstd::bulk::compress(&bytes, 1)?;
+        fs::write(kit.join(&name), &data)?;
+        rows.push(
+            json!({"name":name,"bytes":size,"packed_sha256":sha(&data),"sha256":sha(&bytes)}),
+        );
+    }
+    let manifest = json!({"schema":1,"media":rows,"keyboard_qemu":true,"physical":false,"ssh_enrollment":false,"diagnostic_only":true});
+    let save = |m: &serde_json::Value| {
+        let bytes = serde_json::to_vec(m).unwrap();
+        fs::write(kit.join("media.json"), &bytes).unwrap();
+        sha(&bytes)
+    };
+    let pin = save(&manifest);
+    let run = |digest: &str, pc: &str| {
+        Command::new(env!("CARGO_BIN_EXE_agentos-media"))
+            .current_dir(dir)
+            .env_clear()
+            .env("PATH", "/nonexistent")
+            .args(["unpack", "kit", digest, pc, "100663296", "setup"])
+            .arg(&dst)
+            .output()
+            .unwrap()
+    };
+    let deny = |digest: &str, pc: &str| {
+        let result = run(digest, pc);
+        assert!(!result.status.success() && result.stdout.is_empty());
+    };
+    let pc = "69206016";
+    deny(&"0".repeat(64), pc);
+    deny(&pin, "69206528");
+    fs::set_permissions(&out, fs::Permissions::from_mode(0o755))?;
+    deny(&pin, pc);
+    fs::set_permissions(&out, fs::Permissions::from_mode(0o700))?;
+    let mut bad = manifest.clone();
+    bad["ssh_enrollment"] = json!(true);
+    deny(&save(&bad), pc);
+    bad = manifest.clone();
+    // The candidate has been written before the last target's raw digest fails.
+    bad["media"][2]["sha256"] = json!("0".repeat(64));
+    deny(&save(&bad), pc);
+    let last = kit.join("agentos-pi5b.raw.zst");
+    let data = fs::read(&last)?;
+    let extra = [&data[..], &data[..]].concat();
+    fs::write(&last, &extra)?;
+    bad = manifest.clone();
+    bad["media"][2]["packed_sha256"] = json!(sha(&extra));
+    deny(&save(&bad), pc);
+    save(&manifest);
+    fs::remove_file(&last)?;
+    fs::write(dir.join("outside"), &data)?;
+    symlink(dir.join("outside"), &last)?;
+    deny(&pin, pc);
+    fs::remove_file(&last)?;
+    fs::write(last, data)?;
+    assert_eq!(fs::read_dir(&out)?.count(), 0);
+    symlink(dir.join("missing"), &dst)?;
+    deny(&pin, pc);
+    assert!(dst.is_symlink() && !dir.join("missing").exists());
+    fs::remove_file(&dst)?;
+    let accepted = run(&pin, pc);
+    assert!(accepted.status.success(), "{:?}", accepted);
+    let result: serde_json::Value = serde_json::from_slice(&accepted.stdout)?;
+    assert_eq!(result["published"], "setup");
+    assert_eq!(result["setup"], rows[0]["sha256"]);
+    fs::write(&dst, b"retain")?;
+    deny(&pin, pc);
+    assert_eq!(fs::read(dst)?, b"retain");
+    Ok(())
+}

@@ -1,0 +1,4 @@
+	linux-vdso.so.1 (0x000077c5f6608000)
+	libgcc_s.so.1 => /usr/lib/x86_64-linux-gnu/libgcc_s.so.1 (0x000077c5f646f000)
+	libc.so.6 => /usr/lib/x86_64-linux-gnu/libc.so.6 (0x000077c5f6200000)
+	/lib64/ld-linux-x86-64.so.2 (0x000077c5f660a000)

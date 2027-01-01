@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: BSD-2-Clause
 use anyhow::{ensure, Result};
 use std::{
-    fs::{self, File},
+    fs,
     path::Path,
     process::{Command, Output},
 };
+pub(super) use xtask::media_transfer::copy_input;
 pub(super) const PI_PIN: &str = "492a97559791ea31be34d00caaf527cb798153193de69c83c4028788858b9516";
 pub(super) fn ok(o: Output) -> Result<String> {
     ensure!(
@@ -55,27 +56,6 @@ pub(super) fn profile(name: Option<&std::ffi::OsStr>) -> Result<Profile> {
         }),
         _ => anyhow::bail!("unknown MGMT_PROFILE"),
     }
-}
-
-// Only consume the private bytes we checked, even if the caller replaces the input.
-pub(super) fn copy_input(input: &Path, staged: &Path, limit: u64) -> Result<()> {
-    use std::io::Read;
-    use std::os::unix::fs::OpenOptionsExt;
-    let source = File::options()
-        .read(true)
-        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
-        .open(input)?;
-    let meta = source.metadata()?;
-    ensure!(
-        meta.is_file() && (1..=limit).contains(&meta.len()),
-        "invalid management input {input:?}"
-    );
-    let size = std::io::copy(
-        &mut source.take(meta.len() + 1),
-        &mut File::create_new(staged)?,
-    )?;
-    ensure!(size == meta.len(), "management input changed length");
-    Ok(())
 }
 
 pub(super) fn stage_writer(dir: &Path, writer: &Path, profile: &Profile) -> Result<()> {

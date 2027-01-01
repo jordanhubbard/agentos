@@ -79,9 +79,7 @@ pub(super) fn expected_usb_sizes() -> Result<(u64, u64)> {
         ),
         _ => anyhow::bail!("supply both expected capacities"),
     };
-    ensure!((66 << 20..=128u64 << 30).contains(&pc) && pc.is_multiple_of(512));
-    ensure!((96 << 20..=128u64 << 30).contains(&pi) && pi.is_multiple_of(512));
-    Ok((pc, pi))
+    xtask::media_transfer::capacities(pc, pi)
 }
 
 // Preserve the exact two-line format per board, including the final newline.
