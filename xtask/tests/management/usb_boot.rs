@@ -49,6 +49,16 @@ fn install(c: &Client, serial: &str, board: &str, target: &str, confirm: &str) -
 }
 
 fn qualify(out: &Path, gateway: bool, scenario: Option<installed_pc::Scenario>) -> Result<()> {
+    qualify_inner(out, gateway, scenario, false)
+}
+
+fn qualify_inner(
+    out: &Path,
+    gateway: bool,
+    scenario: Option<installed_pc::Scenario>,
+    cold: bool,
+) -> Result<()> {
+    ensure!(!cold || scenario == Some(installed_pc::Scenario::Journal));
     let repo = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
     let dir = tempfile::tempdir()?;
     let root = dir.path();
@@ -251,7 +261,7 @@ fn qualify(out: &Path, gateway: bool, scenario: Option<installed_pc::Scenario>) 
         fs::remove_file(inputs.join("pc99.raw"))?;
         fs::remove_file(inputs.join("arm-virt.raw"))?;
         let mut identities = File::create_new(out.join("disk-identity.jsonl"))?;
-        let mut verify = |phase: &str| -> Result<()> {
+        let mut verify = |inputs: &Path, phase: &str| -> Result<()> {
             use std::os::unix::fs::MetadataExt;
             for ((b, _, _, _), handle) in boards.iter().zip(&held) {
                 let path = inputs.join(if *b == "pc99" {
@@ -271,7 +281,7 @@ fn qualify(out: &Path, gateway: bool, scenario: Option<installed_pc::Scenario>) 
         };
         fs::rename(image.join("pc99"), inputs.join("installed.raw"))?;
         fs::rename(image.join("arm-virt"), inputs.join("port.raw"))?;
-        verify("before")?;
+        verify(&inputs, "before")?;
         run_with_ready(
             repo,
             out,
@@ -288,10 +298,53 @@ fn qualify(out: &Path, gateway: bool, scenario: Option<installed_pc::Scenario>) 
                     vm,
                     mode,
                     Some(&c.key),
+                    None,
                 )?))
             },
         )?;
-        verify("after")?;
+        verify(&inputs, "after")?;
+        if cold {
+            history::offline(out)?;
+            let next = root.join("new");
+            let results = out.join("restart");
+            fs::create_dir(&results)?;
+            fs::create_dir(&next)?;
+            prepare_manager_inputs(&next)?;
+            for file in ["installed.raw", "port.raw", "port-boot.bin"] {
+                fs::rename(inputs.join(file), next.join(file))?;
+            }
+            let pin = include_str!("../../../boards/qemu-aarch64/admission.sha256")
+                .lines()
+                .find_map(|l| l.strip_suffix("  admission/port-boot.bin"))
+                .unwrap();
+            check(&next.join("port-boot.bin"), pin)?;
+            verify(&next, "restart-before")?;
+            let prior = restart::Prior {
+                root: out,
+                keys: &inputs,
+            };
+            run_with_ready(
+                repo,
+                &results,
+                &next,
+                "arm-runtime",
+                "arm-installer",
+                Media::Standard,
+                |arm, vm| {
+                    Ok(Some(installed_pc::run_pc(
+                        repo,
+                        &results,
+                        &next,
+                        arm,
+                        vm,
+                        installed_pc::Scenario::Both,
+                        Some(&c.key),
+                        Some(&prior),
+                    )?))
+                },
+            )?;
+            verify(&next, "restart-after")?;
+        }
     }
     drop(held);
     // Explicit private export only after the firmware boot, disk checks
@@ -323,13 +376,15 @@ fn qualify(out: &Path, gateway: bool, scenario: Option<installed_pc::Scenario>) 
             .output()?)?;
     }
     dir.close()?;
-    if history {
+    if cold {
+        restart::finish(out)?;
+    } else if history {
         history::offline(out)?;
     }
     fs::write(
         out.join("result.json"),
         serde_json::to_vec_pretty(
-            &json!({"passed":true,"ready_ms":ready,"elapsed_ms":start.elapsed().as_millis(),"disks":evidence,"placement":pair,"same_inodes_checked":pair,"offline_history":history,"discarded_replies":scenario==Some(installed_pc::Scenario::Discard),"physical":false,"pi_executed":false}),
+            &json!({"passed":true,"cold_restart":cold,"ready_ms":ready,"elapsed_ms":start.elapsed().as_millis(),"disks":evidence,"placement":pair,"same_inodes_checked":pair,"offline_history":history,"discarded_replies":scenario==Some(installed_pc::Scenario::Discard),"physical":false,"pi_executed":false}),
         )?,
     )?;
     Ok(())
@@ -368,11 +423,15 @@ fn journal() -> Result<()> {
 // Offline checks only. The live runner holds the target files across both
 // launches and checks their actual digests before writing these observations.
 fn disk_rows(text: &str) -> Result<()> {
+    check_disk_phases(text, &["before", "after"])
+}
+
+pub(super) fn check_disk_phases(text: &str, phases: &[&str]) -> Result<()> {
     let rows: Vec<serde_json::Value> = text
         .lines()
         .map(serde_json::from_str)
         .collect::<std::result::Result<_, _>>()?;
-    ensure!(rows.len() == 4);
+    ensure!(rows.len() == phases.len() * 2);
     let arm_pin = include_str!("../../../boards/qemu-aarch64/admission.sha256")
         .lines()
         .find_map(|l| l.strip_suffix("  admission/port.raw"))
@@ -392,7 +451,8 @@ fn disk_rows(text: &str) -> Result<()> {
             .as_u64()
             .ok_or_else(|| anyhow::anyhow!("missing inode"))?;
         ensure!(ino > 0 && seen.insert((dev, ino)));
-        for (offset, phase) in [(0, "before"), (2, "after")] {
+        for (index, phase) in phases.iter().enumerate() {
+            let offset = index * 2;
             ensure!(
                 rows[i + offset]
                     == json!({"phase":phase,"role":role,"dev":dev,"ino":ino,"bytes":bytes,"sha256":pin})
@@ -933,5 +993,13 @@ fn exported_gateway() -> Result<()> {
             )?,
         )?;
         Ok(())
+    })
+}
+
+#[test]
+#[ignore = "two USB-installed targets, manager loss and a second cold boot"]
+fn restart() -> Result<()> {
+    report("MGMT_RESULT", |out| {
+        qualify_inner(out, false, Some(installed_pc::Scenario::Journal), true)
     })
 }

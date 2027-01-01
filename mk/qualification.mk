@@ -5136,15 +5136,17 @@ test-usb-placement-uart-replay:
 	@test -s "$$MGMT_RESULT/arm-runtime-restart/target.qemu"
 	/usr/bin/timeout -k 5 120 cargo test --locked --offline -p xtask --test management -- --ignored --exact reboot::uart::replay --nocapture
 
-.PHONY: test-usb-placement test-usb-placement-discard test-usb-placement-journal
-test-usb-placement test-usb-placement-discard test-usb-placement-journal:
+.PHONY: test-usb-placement test-usb-placement-discard test-usb-placement-journal test-usb-placement-restart
+test-usb-placement test-usb-placement-discard test-usb-placement-journal test-usb-placement-restart:
 	@test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
 	/usr/bin/timeout -k 10 900 cargo test --locked --offline -p xtask --test management -- --ignored --exact usb_boot::$(if $(filter test-usb-placement,$@),pair,$(patsubst test-usb-placement-%,%,$@)) --nocapture
 	@test -s "$$MGMT_RESULT/pc.json" && test -s "$$MGMT_RESULT/arm-runtime.json"
+	@if test "$@" = test-usb-placement-restart; then test -s "$$MGMT_RESULT/restart/inventory.json"; fi
 
 .PHONY: test-usb-placement-replay
 test-usb-placement-replay:
 	/usr/bin/timeout -k 5 90 cargo test --locked --offline -p xtask --test management -- --exact usb_boot::admission_history --nocapture
+	/usr/bin/timeout -k 5 90 cargo test --locked --offline -p xtask --test management -- --exact restart::replay --nocapture
 
 .PHONY: test-installer-debug
 test-installer-debug:

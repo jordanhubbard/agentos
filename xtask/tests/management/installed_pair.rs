@@ -69,6 +69,7 @@ pub(super) fn placement(
     arm_pid: u32,
     discard: bool,
     journal: bool,
+    prior: Option<&Path>,
 ) -> Result<[u64; 4]> {
     let member = |client: &Client, id: &str| json!({"boot":id,"port":client.port,"identity":client.key,"known_hosts":client.pin});
     let x = member(pc, boot);
@@ -163,7 +164,11 @@ pub(super) fn placement(
         println!("Arm manager interval {ns} ns, host SSH bracket {elapsed} ns");
         ok(inspect(&pool, arm_boot, id)?)?
     } else {
-        ok(run(pool.clone())?)?
+        if let Some(root) = prior {
+            ok(restart::place(root, &pool, "arm-progress").output()?)?
+        } else {
+            ok(run(pool.clone())?)?
+        }
     };
     let v: serde_json::Value = serde_json::from_str(&raw)?;
     ensure!(
@@ -268,6 +273,7 @@ fn peers(repo: &Path, out: &Path, dir: &Path, pc: &Client, target: &mut Vm) -> R
                 other.0.id(),
                 false,
                 false,
+                None,
             )?))
         },
     )?;

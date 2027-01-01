@@ -150,7 +150,7 @@ pub(super) fn offline(out: &Path) -> Result<()> {
             out.join(format!("{cmd}.json")),
             serde_json::to_vec_pretty(&result)?,
         )?;
-        println!("{cmd} matched live witness after manager SIGKILL and scratch removal");
+        println!("{cmd} matched live witness after manager SIGKILL");
     }
     Ok(())
 }
@@ -262,7 +262,7 @@ pub(super) fn replay_unconfirmed(dir: &Path) -> Result<()> {
     );
     Ok(())
 }
-fn copy_records(dir: &Path, journal: &Path) -> Result<()> {
+pub(super) fn copy_records(dir: &Path, journal: &Path) -> Result<()> {
     use std::os::unix::fs::OpenOptionsExt;
     for entry in fs::read_dir(dir.join("journal"))? {
         let entry = entry?;
