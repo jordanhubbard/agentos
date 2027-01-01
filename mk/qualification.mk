@@ -1040,6 +1040,11 @@ qualification-trace-group-screen: export GROUP_SCREEN := 1
 qualification-trace-group-replay qualification-trace-group-screen: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec31/trace-group
 qualification-trace-group-replay qualification-trace-group-screen: BATCH_REPLAY := budget::residency::admission::release::group
 qualification-trace-group-replay qualification-trace-group-screen: test-trace-group
+.PHONY: qualification-trace-joined-replay qualification-trace-joined-screen
+qualification-trace-joined-screen: export JOINED_SCREEN := 1
+qualification-trace-joined-replay qualification-trace-joined-screen: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec31/trace-joined
+qualification-trace-joined-replay qualification-trace-joined-screen: BATCH_REPLAY := budget::residency::admission::release::joined
+qualification-trace-joined-replay qualification-trace-joined-screen: test-trace-group test-trace-lanes
 
 .PHONY: qualification-trace-asymmetric-replay qualification-trace-asymmetric-screen
 qualification-trace-asymmetric-screen: export ASYMMETRIC_SCREEN := 1
@@ -1444,6 +1449,7 @@ qualification-trace-long-serial-replay qualification-trace-long-serial-screen \
 qualification-trace-offset-replay qualification-trace-offset-screen \
 qualification-trace-lanes-replay qualification-trace-lanes-screen \
 qualification-trace-group-replay qualification-trace-group-screen \
+qualification-trace-joined-replay qualification-trace-joined-screen \
 qualification-trace-asymmetric-replay qualification-trace-asymmetric-screen \
 qualification-trace-deep-irq-replay qualification-trace-deep-irq-screen \
 qualification-trace-short-pair-replay qualification-trace-short-pair-screen \
