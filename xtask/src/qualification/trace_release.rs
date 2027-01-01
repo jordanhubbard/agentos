@@ -20,6 +20,8 @@ mod oneway;
 mod serial20;
 #[path = "trace_short_refill.rs"]
 mod short_refill;
+#[path = "trace_status_edges.rs"]
+mod status_edges;
 
 #[derive(Default, serde::Serialize)]
 struct Delays {

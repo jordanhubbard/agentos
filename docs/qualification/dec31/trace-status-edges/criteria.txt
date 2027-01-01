@@ -1,0 +1,8 @@
+#492 private serial20 grouped diagnostic. Three test-trace-slices boots
+followed by clean stock test-trace-paired. Preserve pressure, scheduling,
+authority, unmodified frames and one second deadline. Count all 12800
+batch STATUS calls per boot. Compare <15ms, [15,25)ms, >=25ms by arm.
+Check ordered request, STATUS handler, encoded reply and return counters.
+Bind sums, maxima and >=25ms counts to serial per generation/arm/decision.
+Measure largest guest interval and overlapping host thread CPU and wall.
+No adjusted verdict or promotion. Uninstrumented 30 boots still required.
