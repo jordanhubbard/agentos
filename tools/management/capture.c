@@ -79,6 +79,13 @@ static int snapshot(int fd, const char *boot, const uint64_t *cursor)
         before.st_ino != after.st_ino) return -1;
 
     check_collector();
+#ifdef AOS_USB_CONSOLE
+    // Never label new bytes with a pre-restart cursor.
+    unsigned char current[38];
+    if (read_segment(USB_SESSION, current, sizeof current) != 37 ||
+        memcmp(current, boot, 36) || current[36] != 10)
+        errx(1, "collector changed");
+#endif
     canonical[size - 1] = 0;
     uint64_t first = start - previous;
     uint64_t end = start + length;
@@ -105,7 +112,11 @@ int main(int argc, char **argv)
 {
     if ((argc != 1 && argc != 3) || isatty(STDOUT_FILENO))
         errx(1, "use ssh -T and redirect stdout: aos-capture [BOOT_ID OFFSET]");
+#ifdef AOS_USB_CONSOLE
+    FILE *fp = fopen(USB_SESSION, "r");
+#else
     FILE *fp = fopen("/proc/sys/kernel/random/boot_id", "r");
+#endif
     char boot[38];
     if (!fp || !fgets(boot, sizeof boot, fp) || fclose(fp) ||
         strspn(boot, "0123456789abcdef-") != 36 || boot[36] != '\n')

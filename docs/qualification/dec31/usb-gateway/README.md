@@ -1,5 +1,7 @@
 # Capture a target console through the private installer
 
+For longer sessions see [detached collection and restart](../usb-monitor/).
+
 [Criteria](criteria.txt) · [Trust boundary](../../../TCB.md) ·
 [Reader](../../../../tools/management/debug.c) ·
 [Integration test](../../../../xtask/tests/management/usb_boot.rs) ·

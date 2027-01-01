@@ -53,6 +53,7 @@ image:
 	  if [[ "$$MGMT_STAGE" = usb-admission ]]; then flags+=(-DAOS_USB_ADMISSION); fi
 	  $(CC) -static -Os -Wall -Wextra -Werror "$${flags[@]}" installer.c -o "$$tree/init"
 	  $(CC) -static -Os -Wall -Wextra -Werror debug.c -o "$$tree/bin/agentos-debug"
+	  $(CC) -static -Os -Wall -Wextra -Werror -DAOS_USB_CONSOLE capture.c -o "$$tree/bin/aos-capture"
 	  ln "$$tree/init" "$$tree/bin/agentos-install"
 	  drivers=/lib/modules/$(KVERSION)/kernel/drivers
 	  (cd "$$drivers" && sha256sum -c -) <menu-modules.sha256
