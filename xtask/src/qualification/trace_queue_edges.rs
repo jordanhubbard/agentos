@@ -133,7 +133,10 @@ fn partition(
             if let Some(report) = decisions.as_deref_mut() {
                 if let Some(side) = report.side(arm, bucket(r[10] - r[1]), edge) {
                     attempt.account(side, &state, r[2 + edge * 3])?;
-                    attempt.finish(side)?;
+                    let ticks = attempt.finish(side)?;
+                    let intervals = &mut report.intervals[(edge - 1) / 2];
+                    ensure!(intervals.len() == seq, "misordered budget interval");
+                    intervals.push(ticks);
                 }
             }
             state.advance(r[2 + edge * 3], &mut elapsed)?;
@@ -206,7 +209,7 @@ fn overlapping_queue_intervals_keep_one_wall_clock() -> Result<()> {
 #[test]
 #[ignore = "requires make qualification-trace-queue-edges-replay"]
 fn replay() -> Result<()> {
-    captures(QUEUE_EDGES, |dir, name, rows, output| {
+    captures(QUEUE_EDGES, |dir, name, rows, output, _| {
         let events = read_transcript(&dir.join(format!("{name}.events.gz")))?;
         println!(
             "QUEUE_EDGES {name} {}",

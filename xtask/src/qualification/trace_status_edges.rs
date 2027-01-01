@@ -123,12 +123,12 @@ fn interval_limits() {
 #[test]
 #[ignore = "requires make qualification-trace-status-edges-replay"]
 fn replay() -> Result<()> {
-    captures(STATUS_EDGES, |_, _, _, _| Ok(()))
+    captures(STATUS_EDGES, |_, _, _, _, _| Ok(()))
 }
 
 fn captures(
     image: &str,
-    observe: impl FnMut(&Path, &str, &str, &[[Bin; 3]; 2]) -> Result<()>,
+    observe: impl FnMut(&Path, &str, &str, &[[Bin; 3]; 2], (&TimingKey, &[[u32; 3]; 100])) -> Result<()>,
 ) -> Result<()> {
     let root = PathBuf::from(std::env::var("SCHED_WORK")?);
     captures_at(&root, image, "serial20", &mut BTreeSet::new(), observe)
@@ -138,7 +138,13 @@ fn captures_at(
     image: &str,
     profile: &str,
     seen: &mut BTreeSet<CaptureKey>,
-    mut observe: impl FnMut(&Path, &str, &str, &[[Bin; 3]; 2]) -> Result<()>,
+    mut observe: impl FnMut(
+        &Path,
+        &str,
+        &str,
+        &[[Bin; 3]; 2],
+        (&TimingKey, &[[u32; 3]; 100]),
+    ) -> Result<()>,
 ) -> Result<()> {
     let dir = root.join("paired");
     for name in ["edge1", "edge2", "edge3"] {
@@ -157,11 +163,11 @@ fn captures_at(
         verify_idle_slot(serial, true)?;
         verify_status_receipt(serial)?;
         let (_, key) = tests::replay_diagnostic(&raw, serial)?;
-        let (split, _) = trace_slices::call_phases(serial)?;
+        let (split, phases) = trace_slices::call_phases(serial)?;
         check_slice_report(&raw, &split)?;
         let rows = read_transcript(&dir.join(format!("{name}.rows.gz")))?;
         let output = analyze(serial, &rows, &key)?;
-        observe(&dir, name, &rows, &output)?;
+        observe(&dir, name, &rows, &output, (&key, &phases))?;
         println!("STATUS_EDGES {name} {}", serde_json::to_string(&output)?);
         remember_capture(seen, key, serial)?;
     }

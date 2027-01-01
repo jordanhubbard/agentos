@@ -4,6 +4,8 @@ use super::*;
 
 #[derive(Default, serde::Serialize)]
 pub(super) struct Report {
+    #[serde(skip)]
+    pub(super) intervals: [Vec<RetryTicks>; 2],
     // Arm, duration class, Call or ReplyRecv.
     bins: [[[Side; 2]; 3]; 2],
 }
@@ -44,6 +46,7 @@ impl Report {
 
 #[derive(Default)]
 pub(super) struct Attempt {
+    ticks: [u64; 2],
     started: bool,
     pending: bool,
     admitted: bool,
@@ -95,6 +98,9 @@ impl Attempt {
                     bounds.contains(&tick) && tick >= self.last_tick,
                     "kernel counter outside phase or out of order"
                 );
+                if self.rejected != 0 {
+                    self.ticks[usize::from(self.rejected > 1)] += tick - self.last_tick;
+                }
                 self.last_tick = tick;
                 // Pinned handleSyscall first excludes underflow, then branches
                 // to chargeBudget when the remainder is at most 0x4e1.
@@ -130,7 +136,7 @@ impl Attempt {
         Ok(())
     }
 
-    pub(super) fn finish(self, side: &mut Side) -> Result<()> {
+    pub(super) fn finish(self, side: &mut Side) -> Result<RetryTicks> {
         ensure!(
             self.admitted && !self.pending && self.transferred == (side.role == 2),
             "missing admission or reply"
@@ -141,7 +147,10 @@ impl Attempt {
         if !self.waits.is_empty() {
             side.waits.push(self.waits);
         }
-        Ok(())
+        Ok(RetryTicks {
+            ticks: self.ticks,
+            refusals: self.rejected,
+        })
     }
 }
 
@@ -168,7 +177,7 @@ fn minimum_and_retry_order() -> Result<()> {
     apply("A", "200 1 1251")?;
     apply("T", "")?;
     assert!(apply("T", "").is_err());
-    attempt.finish(&mut side)?;
+    assert_eq!(attempt.finish(&mut side)?.ticks, [10, 80]);
     assert_eq!((side.retried, side.rejected, side.overdrawn), (1, 2, 1));
     Ok(())
 }
@@ -176,7 +185,7 @@ fn minimum_and_retry_order() -> Result<()> {
 #[test]
 #[ignore = "requires make qualification-trace-budget-edges-replay"]
 fn replay() -> Result<()> {
-    captures(QUEUE_EDGES, |dir, name, rows, output| {
+    captures(QUEUE_EDGES, |dir, name, rows, output, _| {
         analyze_budget(dir, name, rows, output).map(drop)
     })
 }
@@ -247,7 +256,7 @@ fn retry_time_uses_latest_rejection_only() -> Result<()> {
     a.decision(&mut s, "S", &mut std::iter::empty(), 1..=200)?;
     a.decision(&mut s, "A", &mut "110 2 1252".split(' '), 1..=200)?;
     a.account(&mut s, &queued, 29)?;
-    a.finish(&mut s)?;
+    assert_eq!(a.finish(&mut s)?.ticks, [5, 5]);
     assert_eq!(s.by_balance_ns, [17, 11, 23]);
     assert_eq!(s.queued_ns, [7, 51, 29]);
     assert_eq!(s.waits, [vec![11, 17, 23]]);
@@ -277,3 +286,13 @@ fn first_comparison_orders_fields_independently() {
         json!({"count":100,"head":[50,99],"used":[150,199]})
     );
 }
+
+// The guest counter between budget decisions is independent of the
+// host wall clock used for release-queue residence.
+#[derive(Default, Clone, Copy)]
+pub(super) struct RetryTicks {
+    ticks: [u64; 2],
+    refusals: u32,
+}
+#[path = "trace_retry_ranks.rs"]
+mod ranks;
