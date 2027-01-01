@@ -1,0 +1,2 @@
+79f33b20589d40df49d51b5f0f935d8695f2c16b3fa749bf8924251992283431  _build/qemu_virt_aarch64/child_spawn_parent.elf
+07110da8e1942b63149208f7cce2e36c08ee35bdee6240f175e42617efbb15d8  _build/qemu_virt_aarch64/log_drain.elf

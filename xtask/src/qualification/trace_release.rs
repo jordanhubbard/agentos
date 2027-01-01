@@ -18,6 +18,8 @@ mod joint_tail;
 mod oneway;
 #[path = "trace_serial20.rs"]
 mod serial20;
+#[path = "trace_serial37.rs"]
+mod serial37;
 #[path = "trace_short_refill.rs"]
 mod short_refill;
 #[path = "trace_status_edges.rs"]
@@ -245,6 +247,7 @@ fn screen_captures<const N: usize>(
     unique: &mut BTreeSet<String>,
 ) -> Result<[usize; N]> {
     let mut passes = [0; N];
+    let compare_serial37 = drivers.iter().any(|(name, _)| *name == "serial37");
     let inline_trial = drivers.iter().any(|(name, _)| *name == "inline");
     let compare_plain = drivers
         .iter()
@@ -305,6 +308,10 @@ fn screen_captures<const N: usize>(
                 cost_passes += 1;
             }
             let ipc = crate::cmd_test::timing_rows(serial, "peer-ipc ")?;
+            if compare_serial37 {
+                let delays = serial37::paired_delays(&key[1].0, &key[1].1)?;
+                println!("PAIRED_DELAYS {id} {}", json!(delays));
+            }
             if inline_trial {
                 println!(
                     "WRITER_BOUND {id} {}",
@@ -2719,6 +2726,7 @@ fn check_pilot_schedule(serial: &str, profile: &str) -> Result<()> {
             | "ratio"
             | "serial10"
             | "asym"
+            | "serial37"
             | "longserial"
             | "offset"
             | "deepirq"
@@ -2775,6 +2783,10 @@ fn normalize_pilot(serial: &str, profile: &str) -> Result<String> {
         ),
         "longserial" => (
             TRACE_BOUND.replace("2000/50000", "1000/25000 4000/100000 2000/50000"),
+            TRACE_REFILLS.to_owned(),
+        ),
+        "serial37" => (
+            TRACE_BOUND.replace("2000/50000", "4000/100000 1480/37000 2000/50000"),
             TRACE_REFILLS.to_owned(),
         ),
         "asym" => (
@@ -3594,11 +3606,12 @@ fn deep_phases() -> Result<()> {
     check_restored_boot(&root, "restored", SERIAL_LOADER, SERIAL_STOCK, &mut seen)
 }
 
+const REQUESTER: &str = "44bdda264864140ddca5be7ab6d2de91a40219c642231991222bb5252b44932a";
+const STOCK_DRAIN: &str = "07110da8e1942b63149208f7cce2e36c08ee35bdee6240f175e42617efbb15d8";
+
 // Stock and grouped runs share a requester. Verify each exact link
 // receipt even when the joined collector fails the raw identity check.
 fn check_group_links(root: &Path, profile: &str) -> Result<bool> {
-    const REQUESTER: &str = "44bdda264864140ddca5be7ab6d2de91a40219c642231991222bb5252b44932a";
-    const STOCK_DRAIN: &str = "07110da8e1942b63149208f7cce2e36c08ee35bdee6240f175e42617efbb15d8";
     const GROUP_DRAIN: &str = "5ca77fc6b3c852c9d13eba48a03181708a084136f0a37e9c1431a68ec98c4b1d";
     const JOINED_DRAIN: &str = "b50523d8a69461732353845639461418715a44211007fda4ba5c4097c0cd3049";
     let mut names = vec![
