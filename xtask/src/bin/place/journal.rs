@@ -22,13 +22,11 @@ fn open_dir(root: &Path) -> Result<File> {
     Ok(dir)
 }
 
-// A quiescent directory, not a snapshot of concurrent dispatch. Resolve
-// every entry relative to one held descriptor. Validate before printing.
-pub(super) fn list(root: &Path) -> Result<Value> {
-    let dir = open_dir(root)?;
-    let base = PathBuf::from(format!("/proc/self/fd/{}", dir.as_raw_fd()));
+const MAX_REQUESTS: usize = 4096;
+
+fn index(base: &Path) -> Result<std::collections::BTreeMap<String, u8>> {
     let mut ids = std::collections::BTreeMap::new();
-    for entry in std::fs::read_dir(&base)? {
+    for entry in std::fs::read_dir(base)? {
         let name = entry?.file_name();
         let (id, ext) = name
             .to_str()
@@ -43,11 +41,23 @@ pub(super) fn list(root: &Path) -> Result<Value> {
         let mask = ids.entry(id.to_owned()).or_insert(0);
         ensure!(*mask & bit == 0, "duplicate journal entry");
         *mask |= bit;
-        ensure!(ids.len() <= 4096, "journal listing exceeds 4096 requests");
+        ensure!(
+            ids.len() <= MAX_REQUESTS,
+            "journal listing exceeds {MAX_REQUESTS} requests"
+        );
     }
+    ensure!(ids.values().all(|mask| mask & 1 != 0), "orphan completion");
+    Ok(ids)
+}
+
+// A quiescent directory, not a snapshot of concurrent dispatch. Resolve
+// every entry relative to one held descriptor. Validate before printing.
+pub(super) fn list(root: &Path) -> Result<Value> {
+    let dir = open_dir(root)?;
+    let base = PathBuf::from(format!("/proc/self/fd/{}", dir.as_raw_fd()));
+    let ids = index(&base)?;
     let mut rows = Vec::new();
     for (id, mask) in ids {
-        ensure!(mask & 1 != 0, "orphan completion");
         let path = base.join(&id);
         let intent = read(&path.with_extension("intent"))?;
         let manager = intent["manager"].as_str().context("missing manager")?;
@@ -162,12 +172,37 @@ impl Journal {
         Ok(())
     }
 
+    // Reopen the *held* directory for an independent open-file description.
+    // Drop releases the advisory lock on every return, before any SSH.
+    // Serialize completion links too so they cannot race directory iteration.
+    fn writer(&self) -> Result<File> {
+        let lock = File::open(self.path.parent().unwrap())?;
+        let start = std::time::Instant::now();
+        loop {
+            match lock.try_lock() {
+                Ok(()) => return Ok(lock),
+                Err(std::fs::TryLockError::WouldBlock)
+                    if start.elapsed() < std::time::Duration::from_secs(1) =>
+                {
+                    std::thread::sleep(std::time::Duration::from_millis(5))
+                }
+                Err(error) => return Err(error).context("journal writer unavailable"),
+            }
+        }
+    }
+
     pub(super) fn reserve(&self) -> Result<()> {
+        let _writer = self.writer()?;
         match self.path.with_extension("done").symlink_metadata() {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => (),
             Err(e) => return Err(e.into()),
             Ok(_) => anyhow::bail!("request already completed"),
         }
+        let ids = index(self.path.parent().unwrap())?;
+        ensure!(
+            ids.len() < MAX_REQUESTS,
+            "request reservation unavailable: journal at {MAX_REQUESTS} requests"
+        );
         self.publish("intent", &self.intent, false)
             .context("request reservation unavailable")
     }
@@ -181,6 +216,7 @@ impl Journal {
     }
 
     pub(super) fn complete(&self, receipt: &Value) -> Result<()> {
+        let _writer = self.writer()?;
         self.check_intent()?;
         self.publish(
             "done",
@@ -318,6 +354,73 @@ mod tests {
         json!({"request":ID,"challenge":7,"calls":32,"retired":true})
     }
 
+    #[test]
+    fn stalled_writer_never_publishes_a_partial_reservation() -> Result<()> {
+        let tmp = private()?;
+        let boot = "12345678-1234-1234-1234-123456789abc";
+        let job = Journal::open(tmp.path(), boot, ID, true)?;
+        let held = job.writer()?;
+        ensure!(job
+            .reserve()
+            .unwrap_err()
+            .to_string()
+            .contains("journal writer unavailable"));
+        ensure!(list(tmp.path())? == json!([]));
+        drop(held);
+        job.reserve()?;
+        job.complete(&record())?;
+        ensure!(list(tmp.path())? == json!([job.history()?]));
+        Ok(())
+    }
+
+    #[test]
+    fn concurrent_last_slot_remains_recoverable() -> Result<()> {
+        use std::sync::Barrier;
+        let temp = private()?;
+        let root = temp.path();
+        let boot = "12345678-1234-1234-1234-123456789abc";
+        for i in 0..4095 {
+            let id = format!("{i:032x}");
+            let job = Journal::open(root, boot, &id, true)?;
+            let path = root.join(format!("{id}.intent"));
+            fs::write(&path, encode(&job.intent)?)?;
+            fs::set_permissions(path, fs::Permissions::from_mode(0o600))?;
+        }
+        let gate = Barrier::new(2);
+        let run = |i: usize| -> Result<_> {
+            let id = format!("{i:032x}");
+            gate.wait();
+            let job = Journal::open(root, boot, &id, true)?;
+            Ok((id, job.reserve()))
+        };
+        let mut rows = std::thread::scope(|scope| -> Result<_> {
+            let a = scope.spawn(|| run(4095));
+            let b = run(4096)?;
+            Ok([a.join().unwrap()?, b])
+        })?;
+        rows.sort_by_key(|(_, r)| r.is_err());
+        let [(id, win), (_, lose)] = rows;
+        win?;
+        ensure!(lose.is_err(), "both publishers acquired last slot");
+        let full = Journal::open(root, boot, ID, true)?;
+        ensure!(
+            full.reserve().is_err(),
+            "admission exceeded inventory limit"
+        );
+        let current = Journal::open(root, boot, &id, true)?;
+        let mut receipt = record();
+        receipt["request"] = json!(id);
+        current.complete(&receipt)?;
+        ensure!(current
+            .reserve()
+            .unwrap_err()
+            .to_string()
+            .contains("already completed"));
+        let inventory = list(root)?;
+        let rows = inventory.as_array().unwrap();
+        ensure!(rows.len() == 4096 && rows.contains(&current.history()?));
+        Ok(())
+    }
     fn private() -> Result<tempfile::TempDir> {
         let tmp = tempfile::tempdir()?;
         fs::set_permissions(tmp.path(), fs::Permissions::from_mode(0o700))?;
