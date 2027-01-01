@@ -18,6 +18,7 @@ fn owns(machine: &mut Vm, held: &File) -> Result<bool> {
 }
 
 pub(super) fn observe(
+    combined: bool,
     out: &Path,
     image: &Path,
     held: &File,
@@ -61,6 +62,9 @@ pub(super) fn observe(
         Ok(())
     };
     root()?;
+    let arm = combined
+        .then(|| Arm::attach(c, image, out, monitor, &session))
+        .transpose()?;
     display::boot_usb(
         out,
         &image.join("pc99"),
@@ -69,6 +73,9 @@ pub(super) fn observe(
         Some((c, &session, image)),
     )?;
     root()?;
+    if let Some(arm) = arm {
+        arm.survive(c, out, monitor, &session)?;
+    }
     ensure!(!owns(machine, held)?);
     c.command("rm /root/.ssh/authorized_keys")?;
     c.deny(&c.key, "Permission denied")?;
@@ -178,5 +185,183 @@ fn replay() -> Result<()> {
         }
         fs::remove_file(&ppm)?;
     }
+    Ok(())
+}
+
+const ARM: &str = "1:AOS-LAB";
+const READY: &str = "AOS node management UART ready";
+
+struct Arm {
+    dir: PathBuf,
+    session: String,
+    machine: Vm,
+}
+
+fn wait_device(c: &Client, cmd: &str) -> Result<()> {
+    let start = Instant::now();
+    while !c.noninteractive(&c.key, cmd, &[])?.status.success() {
+        ensure!(start.elapsed().as_secs() < 10, "{cmd}");
+        sleep(Duration::from_millis(100));
+    }
+    Ok(())
+}
+
+impl Arm {
+    fn attach(
+        c: &Client,
+        image: &Path,
+        out: &Path,
+        monitor: &mut UnixStream,
+        display: &str,
+    ) -> Result<Self> {
+        let dir = image.join("arm-observer");
+        fs::create_dir(&dir)?;
+        prepare_inputs(&dir)?;
+        monitor.write_all(
+            b"device_add usb-serial,id=armbridge,always-plugged=on,chardev=probe,serial=AOS-LAB\n",
+        )?;
+        wait_device(c, "test -c /dev/ttyUSB1")?;
+        dual_console::deny(
+            c,
+            "agentos-debug AOS-DISPLAY --collect 1",
+            "unexpected USB identity",
+        )?;
+        c.command("agentos-debug AOS-LAB --collect 1")?;
+        let (session, empty) = dual_console::frame(c, out, ARM, "a0", None)?;
+        ensure!(empty.is_empty() && session != display);
+        dual_console::deny(
+            c,
+            &format!("aos-capture --usb 1 AOS-LAB {display} 0"),
+            "different management boot",
+        )?;
+        dual_console::deny(
+            c,
+            &format!("aos-capture {session} 0"),
+            "different management boot",
+        )?;
+        let mut machine = console_arm(&dir, &out.join("arm.log"))?;
+        dual_console::wait_uart(&dir.join("uart"), READY, &mut machine)?;
+        Ok(Self {
+            dir,
+            session,
+            machine,
+        })
+    }
+
+    fn survive(
+        mut self,
+        c: &Client,
+        out: &Path,
+        monitor: &mut UnixStream,
+        display: &str,
+    ) -> Result<()> {
+        let uart = self.dir.join("uart");
+        let check_boot = |index: usize, vm: &mut Vm| -> Result<usize> {
+            let (id, data) = dual_console::frame(
+                c,
+                out,
+                ARM,
+                &format!("a{index}"),
+                Some(&out.join(format!("a{}", index - 1))),
+            )?;
+            let raw = fs::read(&uart)?;
+            fs::write(out.join(format!("arm-{index}.uart")), &raw)?;
+            ensure!(
+                vm.0.try_wait()?.is_none()
+                    && id == self.session
+                    && raw == data
+                    && String::from_utf8_lossy(&raw).matches(READY).count() == 1,
+                "Arm boot {index} or session mismatch"
+            );
+            Ok(raw.len())
+        };
+        let first = check_boot(1, &mut self.machine)?;
+        monitor.write_all(b"device_del screenbridge\n")?;
+        wait_device(c, "test ! -e /dev/ttyUSB0 && test -c /dev/ttyUSB1")?;
+        dual_console::deny(c, "aos-capture", "collector unavailable")?;
+        drop(self.machine);
+        fs::remove_file(&uart)?;
+        let mut second = console_arm(&self.dir, &out.join("reboot.log"))?;
+        dual_console::wait_uart(&uart, READY, &mut second)?;
+        sleep(Duration::from_secs(1));
+        let next = check_boot(2, &mut second)?;
+        fs::write(
+            out.join("combined.json"),
+            serde_json::to_vec_pretty(&json!({
+                "arm":self.session,"display":display,"arm_bytes":[first,next],
+                "display_disconnected":true,"cross_session_denied":true,"pi_executed":false
+            }))?,
+        )?;
+        Ok(())
+    }
+}
+
+#[test]
+#[ignore = "requires fitted private manager, Arm virt and separate USB display"]
+fn combined() -> Result<()> {
+    report("MGMT_RESULT", |out| {
+        qualify_inner(
+            out,
+            UsbMode::Combined,
+            None,
+            false,
+            reboot::LateStatus::Resume,
+        )
+    })
+}
+
+#[test]
+#[ignore = "requires combined USB handoff receipts"]
+fn arm_archive() -> Result<()> {
+    use anyhow::Context;
+    use serde_json::Value;
+    let dir = PathBuf::from(env::var("MGMT_RESULT")?);
+    let read =
+        |name: &str| -> Result<Value> { Ok(serde_json::from_slice(&fs::read(dir.join(name))?)?) };
+    let observer = read("observer.json")?;
+    let combined = read("combined.json")?;
+    let id = combined["arm"].as_str().context("Arm session")?;
+    ensure!(
+        id.len() == 36
+            && id != observer["collector"]
+            && id != observer["manager"]
+            && combined["display"] == observer["collector"]
+            && combined["display_disconnected"] == true
+            && combined["cross_session_denied"] == true
+            && combined["pi_executed"] == false
+            && read("result.json")?["pi_executed"] == false,
+        "invalid combined session"
+    );
+    let mut offset = 0;
+    let mut lengths = Vec::new();
+    for i in 0..=2 {
+        let frame = fs::read(dir.join(format!("a{i}")))?;
+        let mut parts = frame.splitn(2, |b| *b == b'\n');
+        let header: Value = serde_json::from_slice(parts.next().context("header")?)?;
+        let bytes = parts.next().context("missing frame boundary")?;
+        let mut expected = json!({"schema":1,"boot_id":id,"length":bytes.len(),
+            "capture":{"rotations":0,"target_start":0,"discarded_bytes":0}});
+        if i == 0 {
+            ensure!(bytes.is_empty());
+        } else {
+            expected["schema"] = json!(2);
+            expected["offset"] = json!(offset);
+            expected["skipped"] = json!(0);
+            let uart = fs::read(dir.join(format!("arm-{i}.uart")))?;
+            ensure!(bytes == uart, "Arm {i} differs from QEMU serial");
+            let text = std::str::from_utf8(bytes)?;
+            let (boot, _) = text.split_once(READY).context("missing UART readiness")?;
+            ensure!(
+                text.matches(READY).count() == 1
+                    && boot.contains("AOS node admission ready")
+                    && boot.contains("Microkit Monitor started!")
+                    && !text.contains("MON|ERROR")
+            );
+            lengths.push(bytes.len());
+        }
+        ensure!(header == expected, "Arm {i} session or continuity mismatch");
+        offset += bytes.len();
+    }
+    ensure!(combined["arm_bytes"] == json!(lengths));
     Ok(())
 }
