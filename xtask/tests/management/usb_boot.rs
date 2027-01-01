@@ -129,6 +129,7 @@ fn attached_pair() -> Result<()> {
 enum UsbMode {
     Persist,
     PersistLocal,
+    PersistMedia,
     Replace,
     Build,
     Gateway,
@@ -139,6 +140,34 @@ enum UsbMode {
     Stay,
     Combined,
 }
+// This specific offline build was checked against the admission initrd
+// allowlist. Never accept the caller's own manifest as an authority.
+fn stage_pair_media(media: &Path, image: &Path, inputs: &Path) -> Result<()> {
+    ensure!(
+        media.is_absolute()
+            && media.symlink_metadata()?.is_dir()
+            && fs::read_dir(media)?.count() == 2,
+        "expected only setup and Arm firmware"
+    );
+    let sums = include_str!("../../../docs/qualification/jan01/pair-keyboard/build.sha256");
+    let setup = sums.strip_suffix("  installer.raw\n").unwrap();
+    let firmware = include_str!("../../../boards/qemu-aarch64/admission.sha256")
+        .lines()
+        .find_map(|l| l.strip_suffix("  admission/port-boot.bin"))
+        .unwrap();
+    fs::create_dir(image)?;
+    for (name, dir, limit, pin) in [
+        ("installer.raw", image, 128 << 20, setup),
+        ("port-boot.bin", inputs, 16 << 20, firmware),
+    ] {
+        let target = dir.join(name);
+        copy_input(&media.join(name), &target, limit)?;
+        check(&target, pin)?;
+    }
+    fs::write(image.join("SHA256SUMS"), sums)?;
+    Ok(())
+}
+
 fn qualify_inner(
     out: &Path,
     mode: UsbMode,
@@ -159,7 +188,9 @@ fn qualify_inner(
     let repo = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
     let dir = tempfile::tempdir()?;
     let root = dir.path();
-    let keyboard = matches!(mode, UsbMode::PersistLocal);
+    let received = matches!(mode, UsbMode::PersistMedia);
+    let keyboard = received || matches!(mode, UsbMode::PersistLocal);
+    let image = root.join("image");
     let persist = keyboard || matches!(mode, UsbMode::Persist);
     if keyboard {
         ensure!(
@@ -197,19 +228,24 @@ fn qualify_inner(
             "emulator only"
         );
         fs::create_dir(&inputs)?;
-        prepare_inputs(&inputs)?;
-        let pc = inputs.join("pc99.raw");
-        copy_input(
-            Path::new(&env::var("PC99_ADMIT_DISK")?),
-            &pc,
-            installed_arm::PC_BYTES,
-        )?;
-        check(&pc, installed_pc::DISK)?;
+        if received {
+            stage_pair_media(Path::new(&env::var("QEMU_PAIR_MEDIA")?), &image, &inputs)?;
+            prepare_manager_inputs(&inputs)?;
+        } else {
+            prepare_inputs(&inputs)?;
+            let pc = inputs.join("pc99.raw");
+            copy_input(
+                Path::new(&env::var("PC99_ADMIT_DISK")?),
+                &pc,
+                installed_arm::PC_BYTES,
+            )?;
+            check(&pc, installed_pc::DISK)?;
+            fs::rename(inputs.join("port.raw"), inputs.join("arm-virt.raw"))?;
+        }
         let pin = include_str!("../../../boards/qemu-aarch64/admission.sha256")
             .lines()
             .find_map(|l| l.strip_suffix("  admission/port.raw"))
             .unwrap();
-        fs::rename(inputs.join("port.raw"), inputs.join("arm-virt.raw"))?;
         evidence = json!({
             "pc99":{"bytes":installed_arm::PC_BYTES,"sha256":installed_pc::DISK},
             "arm-virt":{"bytes":installed_arm::SIZE,"sha256":pin}
@@ -224,7 +260,6 @@ fn qualify_inner(
             .args(["-q", "-t", "ed25519", "-N", "", "-f", name])
             .output()?)?;
     }
-    let image = root.join("image");
     if enrolled {
         ensure!(!pair && env::var_os("INSTALLER_PRIVATE_EXPORT").is_none());
         let (raw, host) = stage_enrolled(root, &image)?;
@@ -238,7 +273,7 @@ fn qualify_inner(
             ensure!(hash.len() == 64 && hash.bytes().all(|x| x.is_ascii_hexdigit()));
             evidence[name] = json!({"bytes":bytes,"sha256":hash});
         }
-    } else {
+    } else if !received {
         let mut make = Command::new("make");
         if !keyboard {
             make.env("MGMT_PUB", root.join("operator.pub"));
@@ -523,8 +558,13 @@ fn qualify_inner(
     if let Some(mode) = scenario {
         // Remove all staging sources before either runtime starts. Only the
         // virtual USB outputs can provide the two systems' backing disks.
-        fs::remove_file(inputs.join("pc99.raw"))?;
-        fs::remove_file(inputs.join("arm-virt.raw"))?;
+        for source in ["pc99.raw", "arm-virt.raw"] {
+            let path = inputs.join(source);
+            if !received {
+                fs::remove_file(&path)?;
+            }
+            ensure!(!path.try_exists()?);
+        }
         let mut identities = File::create_new(out.join("disk-identity.jsonl"))?;
         let mut verify = |inputs: &Path, phase: &str| -> Result<()> {
             use std::os::unix::fs::MetadataExt;
@@ -669,7 +709,7 @@ fn qualify_inner(
     fs::write(
         out.join("result.json"),
         serde_json::to_vec_pretty(
-            &json!({"passed":true,"persistent_pair":persist,"keyboard":keyboard,"replacement_checked":replace,"direct":direct,"cold_restart":cold,"fenced_pending_status":fence,"ready_ms":ready,"elapsed_ms":start.elapsed().as_millis(),"disks":evidence,"placement":pair,"same_inodes_checked":pair,"offline_history":history,"discarded_replies":scenario==Some(installed_pc::Scenario::Discard),"physical":false,"pi_executed":false}),
+            &json!({"passed":true,"persistent_pair":persist,"keyboard":keyboard,"received_media":received,"replacement_checked":replace,"direct":direct,"cold_restart":cold,"fenced_pending_status":fence,"ready_ms":ready,"elapsed_ms":start.elapsed().as_millis(),"disks":evidence,"placement":pair,"same_inodes_checked":pair,"offline_history":history,"discarded_replies":scenario==Some(installed_pc::Scenario::Discard),"physical":false,"pi_executed":false}),
         )?,
     )?;
     Ok(())
@@ -759,6 +799,20 @@ fn replacement(
             && !prompt.contains("Checking for blank media")
     );
     Ok(())
+}
+
+#[test]
+#[ignore = "install from pinned offline pair media without either source disk"]
+fn persist_media() -> Result<()> {
+    report("MGMT_RESULT", |out| {
+        qualify_inner(
+            out,
+            UsbMode::PersistMedia,
+            Some(installed_pc::Scenario::Journal),
+            false,
+            reboot::LateStatus::Resume,
+        )
+    })
 }
 
 #[test]

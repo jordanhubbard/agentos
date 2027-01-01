@@ -5214,11 +5214,11 @@ boot-qemu-pair check-qemu-pair fence-qemu-pair recover-qemu-pair finish-qemu-pai
 	  /usr/bin/timeout -k 10 600 cargo test --locked --offline -p xtask --test management -- --ignored --exact saved::$$scenario --nocapture >"$$log" 2>&1 || { cat "$$log"; exit 1; }; \
 	cat "$$log"; grep -qF "test saved::$$scenario ... ok" "$$log"
 
-.PHONY: install-qemu-pair install-qemu-pair-local
-install-qemu-pair install-qemu-pair-local:
+.PHONY: install-qemu-pair install-qemu-pair-local install-qemu-pair-media
+install-qemu-pair install-qemu-pair-local install-qemu-pair-media:
 	@test -n "$$PAIR_STATE" && test ! -e "$$PAIR_STATE"
-	umask 077; MGMT_RESULT="$$PAIR_STATE" /usr/bin/timeout -k 10 900 cargo test --locked --offline -p xtask --test management -- --ignored --exact usb_boot::persist$(if $(filter %-local,$@),_local,) --nocapture
-	@jq -e '.passed and .persistent_pair and .offline_history$(if $(filter %-local,$@), and .keyboard,)' "$$PAIR_STATE/result.json"
+	umask 077; MGMT_RESULT="$$PAIR_STATE" /usr/bin/timeout -k 10 900 cargo test --locked --offline -p xtask --test management -- --ignored --exact usb_boot::persist$(if $(filter %-media,$@),_media,$(if $(filter %-local,$@),_local,)) --nocapture
+	@jq -e '.passed and .persistent_pair and .offline_history$(if $(filter %-local %-media,$@), and .keyboard,)$(if $(filter %-media,$@), and .received_media,)' "$$PAIR_STATE/result.json"
 	@test -s "$$PAIR_STATE/media/installed.raw" && test -s "$$PAIR_STATE/media/port.raw" && test -s "$$PAIR_STATE/media/port-boot.bin"
 
 .PHONY: test-usb-placement-uart test-usb-placement-uart-replay
