@@ -1481,6 +1481,7 @@ qualification-trace-serial10-replay qualification-trace-serial10-screen \
 qualification-trace-status-edges-replay \
 qualification-trace-queue-edges-replay \
 qualification-trace-budget-edges-replay \
+qualification-trace-retry-ranks-replay \
 qualification-trace-deep-phases-replay \
 qualification-trace-asymmetric-replay qualification-trace-asymmetric-screen \
 qualification-trace-deep-irq-replay qualification-trace-deep-irq-screen \
@@ -4907,3 +4908,7 @@ qualification-trace-inline-screen: export INLINE_SCREEN := 1
 qualification-trace-inline-replay qualification-trace-inline-screen: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec31/trace-inline
 qualification-trace-inline-replay qualification-trace-inline-screen: BATCH_REPLAY := budget::residency::admission::release::inline_writer
 qualification-trace-inline-replay qualification-trace-inline-screen: test-trace-group test-trace-prefix test-trace-inline
+
+.PHONY: qualification-trace-retry-ranks-replay
+qualification-trace-retry-ranks-replay: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec31
+qualification-trace-retry-ranks-replay: BATCH_REPLAY := budget::residency::admission::release::status_edges::queue::budget::ranks::replay

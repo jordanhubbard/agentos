@@ -1,5 +1,11 @@
 # Serial IPC under pool exhaustion
 
+Removing measured [guest budget retry intervals](dec31/trace-retry-ranks/)
+from traced batches alone would put all nine diagnostic boots inside both
+longer-scope limits. Symmetric removal would leave all nine outside at least
+one limit. Reproduce with
+`make GUEST_OS=none qualification-trace-retry-ranks-replay`.
+
 [Inline peer copies](dec31/trace-inline/) removed the library calls in
 both exercised direct prefixes. One of three passed. Each failing boot
 had seven batches above its p99 ceiling. Keep stock. Run

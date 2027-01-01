@@ -113,7 +113,7 @@ fn compare_profiles(
             image,
             profile,
             &mut seen,
-            |dir, name, rows, output| {
+            |dir, name, rows, output, _| {
                 reports.push(analyze_budget(dir, name, rows, output)?);
                 Ok(())
             },
