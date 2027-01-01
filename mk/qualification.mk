@@ -1108,12 +1108,13 @@ qualification-trace-dual-period-replay qualification-trace-dual-period-screen: e
 qualification-trace-dual-period-replay qualification-trace-dual-period-screen: BATCH_REPLAY := budget::residency::admission::release::dual_period
 
 # Private QEMU experiments only. Refuse any dirty lab or reused output.
-.PHONY: qualification-trace-inline-live qualification-trace-prefix-live qualification-trace-pair-words-live qualification-trace-status-frame-live qualification-trace-status-scalar-live
-qualification-trace-inline-live qualification-trace-prefix-live qualification-trace-pair-words-live qualification-trace-status-frame-live qualification-trace-status-scalar-live:
+.PHONY: qualification-trace-four-live qualification-trace-inline-live qualification-trace-prefix-live qualification-trace-pair-words-live qualification-trace-status-frame-live qualification-trace-status-scalar-live
+qualification-trace-four-live qualification-trace-inline-live qualification-trace-prefix-live qualification-trace-pair-words-live qualification-trace-status-frame-live qualification-trace-status-scalar-live:
 	@set -eu; umask 077; test -n "$(TRACE_FRAME_LAB)" && test -n "$(SCHED_WORK)" || exit 2; \
 	src="$(CURDIR)/docs/qualification/dec31/trace-status-frame"; \
 	base=$$(cat "$$src/base"); out=$$(realpath -m "$(SCHED_WORK)"); faults="fault dirty"; links=0; \
 	case "$@" in \
+	*-four-live) src="$(CURDIR)/docs/qualification/dec31/trace-four"; base=$$(cat "$$src/base"); runs="four-1 inline-1 stock-1 inline-2 stock-2 four-2 stock-3 four-3 inline-3"; faults=; links=1;; \
 	*-inline-live) src="$(CURDIR)/docs/qualification/dec31/trace-inline"; base=$$(cat "$$src/base"); runs="inline-1 prefix-1 stock-1 prefix-2 stock-2 inline-2 stock-3 inline-3 prefix-3"; faults=; links=1;; \
 	*-prefix-live) src="$(CURDIR)/docs/qualification/dec31/trace-prefix"; base=$$(cat "$$src/base"); runs="prefix-1 group-1 stock-1 group-2 stock-2 prefix-2 stock-3 prefix-3 group-3"; faults=; links=1;; \
 	*-pair-words-live) src="$(CURDIR)/docs/qualification/dec31/trace-pair-words"; base=$$(cat "$$src/base"); runs='trial-1 stock-1 scalar-1 stock-2 scalar-2 trial-2 scalar-3 trial-3 stock-3';; \
@@ -1132,6 +1133,7 @@ qualification-trace-inline-live qualification-trace-prefix-live qualification-tr
 		fault|dirty) v=$$n; expected=2;; *) v=trial;; esac; \
 		if test -n "$$v"; then \
 			archive="$$src/$$v.patch.gz"; if test "$$v" = group; then archive="$$src/../trace-group/trial.patch.gz"; fi; \
+			if test "$@" = qualification-trace-four-live; then case "$$n" in inline-*) archive="$$src/../trace-inline/trial.patch.gz";; esac; fi; \
 			if test "$@" = qualification-trace-inline-live; then case "$$n" in prefix-*) archive="$$src/../trace-prefix/trial.patch.gz";; esac; fi; \
 			gzip -dc "$$archive" >"$$out/$$v.patch"; \
 			git apply "$$out/$$v.patch"; applied="$$out/$$v.patch"; \
@@ -1473,6 +1475,7 @@ qualification-trace-group-replay qualification-trace-group-screen \
 qualification-trace-joined-replay qualification-trace-joined-screen \
 qualification-trace-prefix-replay qualification-trace-prefix-screen \
 qualification-trace-inline-replay qualification-trace-inline-screen \
+qualification-trace-four-replay qualification-trace-four-screen \
 qualification-trace-deep-group-replay qualification-trace-deep-group-screen \
 qualification-trace-serial20-replay qualification-trace-serial20-screen \
 qualification-trace-unblock-replay qualification-trace-unblock-screen \
@@ -4916,3 +4919,24 @@ qualification-trace-inline-replay qualification-trace-inline-screen: test-trace-
 .PHONY: qualification-trace-retry-ranks-replay
 qualification-trace-retry-ranks-replay: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec31
 qualification-trace-retry-ranks-replay: BATCH_REPLAY := budget::residency::admission::release::status_edges::queue::budget::ranks::replay
+
+.PHONY: qualification-trace-four-replay qualification-trace-four-screen
+qualification-trace-four-screen: export FOUR_SCREEN := 1
+qualification-trace-four-replay qualification-trace-four-screen: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec31/trace-four
+qualification-trace-four-replay qualification-trace-four-screen: BATCH_REPLAY := budget::residency::admission::release::four_calls
+qualification-trace-four-replay qualification-trace-four-screen: test-trace-group test-trace-prefix test-trace-four
+
+.PHONY: test-trace-four
+test-trace-four: test-trace-inline
+	@set -eu; dir=$$(mktemp -d); trap 'rm -rf "$$dir"' EXIT; \
+	parent=tests/child-spawn/parent_pd.c; drain=services/log-drain/log_drain.c; \
+	for v in inline four; do \
+		mkdir -p "$$dir/$$v/tests/child-spawn" "$$dir/$$v/services/log-drain"; \
+		cp "$$parent" "$$dir/$$v/$$parent"; cp "$$drain" "$$dir/$$v/$$drain"; \
+		gzip -dc "docs/qualification/dec31/trace-$$v/trial.patch.gz" >"$$dir/change"; \
+		patch --batch --fuzz=0 -s -d "$$dir/$$v" -p1 <"$$dir/change"; \
+	done; \
+	cmp "$$dir/inline/$$drain" "$$dir/four/$$drain"; \
+	test "$$(grep -Fc 'for (unsigned i = 0; i < AOS_CHILD_BATCH_SIZE; ++i) {' "$$dir/inline/$$parent")" = 1; \
+	sed '/for (unsigned i = 0; i < AOS_CHILD_BATCH_SIZE; ++i) {/i\#pragma clang loop unroll_count(4)' "$$dir/inline/$$parent" >"$$dir/expected"; \
+	cmp "$$dir/expected" "$$dir/four/$$parent"

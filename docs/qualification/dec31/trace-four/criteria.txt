@@ -1,0 +1,9 @@
+#492. Test four-way loop unrolling in the inline direct writer profile.
+Require all 64 synchronous STATUS calls and 64 validated decisions in
+order, no bypass for denied slots, both timed arms and unchanged pressure,
+authority, recovery, CPU budgets, drain and one-second deadline. Confirm
+the generated loop in the linked requester. Keep collector identical to
+inline. Rotate four/inline/stock, inline/stock/four, stock/four/inline,
+then candidate RX and stock restoration. Require median rate loss <5%
+and p99 increase <10% for direct, batch and combined on all three trials
+before considering a 30-boot run. Keep every failure. No aggregate credit.

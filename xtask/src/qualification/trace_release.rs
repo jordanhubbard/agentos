@@ -3628,6 +3628,8 @@ fn check_group_links(root: &Path, profile: &str) -> Result<bool> {
         ]);
     } else if joined {
         names.extend(["joined-1", "joined-2", "joined-3"]);
+    } else if profile == "four" {
+        names = FOUR_ORDER.to_vec();
     } else if profile == "inline" {
         names = INLINE_ORDER.to_vec();
     } else if profile == "prefix" {
@@ -3636,7 +3638,11 @@ fn check_group_links(root: &Path, profile: &str) -> Result<bool> {
     let mut collectors = BTreeSet::new();
     for name in names {
         let combined = name.starts_with("joined-") || (joined && name == "rx");
-        let requester = if profile == "inline" && name == "rx" {
+        let requester = if profile == "four" && name == "rx" {
+            "9b4eaf10aae808a3bdb3a8abe356543bf8ae8f3e5cb0b16db772c469aee1a21b"
+        } else if name.starts_with("four-") {
+            "968a3f79a0c03ee6935f34ed81d2bd8395f656d5cd2d9f29840bfb01d6e7bd76"
+        } else if profile == "inline" && name == "rx" {
             "c89c5e268fa0da9cbe2ad5d71a78a9555476fcb61de6fbe308eb64ef6c42cf84"
         } else if name.starts_with("inline-") {
             "38c18b781264923d2f78ba92f6bc9210f373ea47517e2e9ad65ccefbd3bd8d59"
@@ -3665,6 +3671,7 @@ fn check_group_links(root: &Path, profile: &str) -> Result<bool> {
             || name.starts_with("group-")
             || name.starts_with("prefix-")
             || name.starts_with("inline-")
+            || name.starts_with("four-")
             || name.starts_with("deepgroup-")
         {
             GROUP_DRAIN
@@ -3762,18 +3769,20 @@ fn deeper_requester_cannot_recycle_prior_factor_controls() -> Result<()> {
 fn writer_screen(profile: &str, image: &str, rx: &str, screen: &str) -> Result<()> {
     use crate::cmd_test::qualification::trace_series::{DEEP_CONTROL_IMAGE, GROUP_IMAGE};
     let root = PathBuf::from(std::env::var("SCHED_WORK")?);
-    let mut seen = if profile == "inline" {
+    let mut seen = if profile == "four" {
+        prior_four_controls()?
+    } else if profile == "inline" {
         prior_inline_controls()?
     } else if profile == "prefix" {
         prior_prefix_controls()?
     } else {
         prior_writer_controls(profile)?
     };
-    let joined = matches!(profile, "joined" | "prefix" | "inline");
+    let joined = matches!(profile, "joined" | "prefix" | "inline" | "four");
     let deep_group = profile == "deepgroup";
     let same = match profile {
         "lanes" => true,
-        "group" | "joined" | "prefix" | "inline" | "deepgroup" => {
+        "group" | "joined" | "prefix" | "inline" | "four" | "deepgroup" => {
             check_group_links(&root, profile)?
         }
         _ => anyhow::bail!("unknown writer profile {profile}"),
@@ -3798,7 +3807,12 @@ fn writer_screen(profile: &str, image: &str, rx: &str, screen: &str) -> Result<(
             json!({"stock":control,"group":group,"deep":requester,"deepgroup":trial,"same_collector_elf":same}),
         )
     } else if joined {
-        let (reference, pin) = if profile == "inline" {
+        let (reference, pin) = if profile == "four" {
+            (
+                "inline",
+                crate::cmd_test::qualification::trace_series::INLINE_IMAGE,
+            )
+        } else if profile == "inline" {
             (
                 "prefix",
                 crate::cmd_test::qualification::trace_series::PREFIX_IMAGE,
@@ -4330,5 +4344,91 @@ fn inline_writer_excludes_previous_controls() -> Result<()> {
     ensure!(
         unblock::check_launches(&order.replace("inline-1", "prefix-1"), &INLINE_ORDER).is_err()
     );
+    Ok(())
+}
+
+const FOUR_ORDER: [&str; 11] = [
+    "four-1", "inline-1", "stock-1", "inline-2", "stock-2", "four-2", "stock-3", "four-3",
+    "inline-3", "rx", "restored",
+];
+
+fn prior_four_controls() -> Result<BTreeSet<CaptureKey>> {
+    use crate::cmd_test::qualification::trace_series::INLINE_IMAGE;
+    let mut seen = prior_inline_controls()?;
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../docs/qualification/dec31/trace-inline/paired");
+    for name in &INLINE_ORDER {
+        let pin = if name.starts_with("inline-") {
+            INLINE_IMAGE
+        } else if name.starts_with("stock-") || *name == "restored" {
+            SERIAL_STOCK
+        } else {
+            continue;
+        };
+        check_restored_capture(&dir, name, SERIAL_LOADER, pin, &mut seen)?;
+    }
+    Ok(seen)
+}
+
+#[test]
+#[ignore = "requires make qualification-trace-four-replay"]
+fn four_calls() -> Result<()> {
+    use crate::cmd_test::qualification::trace_series::{FOUR_IMAGE, FOUR_RX};
+    let root = PathBuf::from(std::env::var("SCHED_WORK")?);
+    unblock::check_launches(&fs::read_to_string(root.join("order"))?, &FOUR_ORDER)?;
+    writer_screen("four", FOUR_IMAGE, FOUR_RX, "FOUR_SCREEN")
+}
+
+#[test]
+fn four_calls_rejects_reused_control_series_and_changed_order() -> Result<()> {
+    let mut seen = prior_four_controls()?;
+    let base = Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/dec31");
+    for name in ["inline-1", "stock-2", "restored"] {
+        let raw = read_receipt(&base.join("trace-inline/paired"), name, 0)?;
+        let (_, key) = driver_measurements(&raw)?;
+        let err = remember_capture(&mut seen, key, framed_serial(&raw)?).unwrap_err();
+        ensure!(err.to_string() == "duplicate guest timing series");
+    }
+    let order = fs::read_to_string(base.join("trace-four/order"))?;
+    unblock::check_launches(&order, &FOUR_ORDER)?;
+    ensure!(unblock::check_launches(&order.replace("four-1", "inline-1"), &FOUR_ORDER).is_err());
+    Ok(())
+}
+
+// A misplaced decision can retain the right denial count. Move each
+// denial to an adjacent position in its four-call group, including the
+// final group of generation 100. Exercise both production readers.
+#[test]
+fn four_call_groups_reject_rotated_denials() -> Result<()> {
+    use crate::cmd_test::{batch_costs, batch_record, paired_costs};
+    let dir =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/dec31/trace-four/paired");
+    let raw = read_receipt(&dir, "four-1", 0)?;
+    let serial = framed_serial(&raw)?;
+    batch_costs(serial)?;
+    paired_costs(serial, true)?;
+    let mut challenged = [0; 4];
+    for generation in 85..=100 {
+        let record = batch_record(generation);
+        let offset = record.len() - 64;
+        for (i, decision) in record.bytes().skip(offset).enumerate() {
+            if decision != b'D' {
+                continue;
+            }
+            let other = i ^ 1;
+            let mut rotated = record.clone().into_bytes();
+            ensure!(rotated[offset + other] == b'A');
+            rotated.swap(offset + i, offset + other);
+            let altered = serial.replacen(&record, &String::from_utf8(rotated)?, 1);
+            let error = batch_costs(&altered).unwrap_err();
+            ensure!(error.to_string().starts_with(&format!(
+                "batch trace {generation} decision {} ",
+                i.min(other) + 1
+            )));
+            ensure!(paired_costs(&altered, true).is_err());
+            challenged[i % 4] += 1;
+        }
+    }
+    ensure!(challenged == [16; 4]);
     Ok(())
 }
