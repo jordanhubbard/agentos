@@ -358,12 +358,12 @@ pub(super) fn handoff(
     source: &Reservation,
     checkpoint: String,
     crl: String,
-    unstarted: bool,
+    unstarted: usize,
 ) -> Result<Handoff> {
     let h = Handoff {
         previous: Vec::new(),
         source: source.clone(),
-        epoch: if unstarted { LOST } else { NEXT }.into(),
+        epoch: if unstarted != 0 { LOST } else { NEXT }.into(),
         checkpoint,
         crl,
     };
@@ -418,50 +418,95 @@ pub(super) fn handoff(
         "{}",
         json!({"handoff":h.id()?,"checkpoint":h.checkpoint,"boards":6})
     );
-    if unstarted {
-        return replace_unstarted(run, store, &h);
+    let mut current = h;
+    for i in 0..unstarted {
+        let epoch = if i + 1 == unstarted {
+            NEXT.into()
+        } else {
+            format!("{:032x}", i + 4)
+        };
+        current = replace_unstarted(run, store, &current, epoch)?;
     }
-    Ok(h)
+    if unstarted == 7 {
+        let error = current
+            .retry_unstarted("a".repeat(32))
+            .err()
+            .context("accepted ninth handoff")?;
+        ensure!(error.to_string() == "handoff limit reached");
+        println!("{}", json!({"refused":9,"reason":error.to_string()}));
+    }
+    Ok(current)
 }
 
 // The first replacement was committed and inspected, but no launch
 // credentials were used. It must still be excluded by the fencer.
-fn replace_unstarted(run: &Run, store: &Cluster, prior: &Handoff) -> Result<Handoff> {
-    let mut next = prior.clone();
-    next.previous.push(crate::cm5_reservation::Step {
-        started_coordinator: false,
-        started_workers: 0,
-        epoch: prior.epoch.clone(),
-        checkpoint: prior.checkpoint.clone(),
-        crl: prior.crl.clone(),
-    });
-    next.epoch = NEXT.into();
+fn replace_unstarted(
+    run: &Run,
+    store: &Cluster,
+    prior: &Handoff,
+    epoch: String,
+) -> Result<Handoff> {
+    let next = prior.retry_unstarted(epoch)?;
+    let index = prior.previous.len();
+    let label = |name: &str| {
+        if index == 0 {
+            name.to_owned()
+        } else {
+            format!("{name}-{}", index + 2)
+        }
+    };
     fs::write(
-        run.dir.join("unstarted.json"),
+        run.dir.join(&label("unstarted.json")),
         serde_json::to_vec_pretty(&next)?,
     )?;
     let txn = next.resume()?;
-    submit(run, store, &txn, "stale-unstarted-fence", false)?;
+    submit(run, store, &txn, &label("stale-unstarted-fence"), false)?;
     fence_as_operator(store, &format!("cm5/pool/fence/{JOB}"), &prior.id()?)?;
     let mut wrong = next.clone();
-    wrong.previous[0].started_coordinator = true;
+    wrong.previous[index].started_coordinator = true;
     ensure!(wrong.id()? != next.id()?);
-    submit(run, store, &wrong.resume()?, "invented-coordinator", false)?;
-    wrong.previous[0].started_workers = 63;
-    submit(run, store, &wrong.resume()?, "invented-fleet", false)?;
+    submit(
+        run,
+        store,
+        &wrong.resume()?,
+        &label("invented-coordinator"),
+        false,
+    )?;
+    wrong.previous[index].started_workers = 63;
+    submit(
+        run,
+        store,
+        &wrong.resume()?,
+        &label("invented-fleet"),
+        false,
+    )?;
     wrong = next.clone();
     wrong.checkpoint = "0".repeat(64);
     ensure!(wrong.resume().is_err());
-    wrong.previous[0].checkpoint = wrong.checkpoint.clone();
-    submit(run, store, &wrong.resume()?, "substituted-input", false)?;
-    submit(run, store, &txn, "replace-unstarted", true)?;
-    submit(run, store, &txn, "unstarted-replay", false)?;
-    submit(run, store, &prior.retire()?, "unstarted-retire", false)?;
+    for old in &mut wrong.previous {
+        old.checkpoint = wrong.checkpoint.clone();
+    }
+    submit(
+        run,
+        store,
+        &wrong.resume()?,
+        &label("substituted-input"),
+        false,
+    )?;
+    submit(run, store, &txn, &label("replace-unstarted"), true)?;
+    submit(run, store, &txn, &label("unstarted-replay"), false)?;
+    submit(
+        run,
+        store,
+        &prior.retire()?,
+        &label("unstarted-retire"),
+        false,
+    )?;
     inspect(
         run,
         store,
         &next.inspect()?,
-        "inspect-replacement",
+        &label("inspect-replacement"),
         Some(&next.id()?),
     )?;
     let held = state(store)?;
