@@ -341,16 +341,7 @@ fn interrupted_status(
     // The timed-out helper closed its port. Arm the independent reader
     // before the target can send a late frame into an unopened channel.
     // Do not consume bytes until the guard has refused the second helper.
-    writeln!(
-        shell.channel.get_mut(),
-        "exec 3</dev/aos-control && echo reader-ready"
-    )?;
-    let mut line = String::new();
-    shell.channel.read_line(&mut line)?;
-    ensure!(
-        line == "reader-ready\n",
-        "late reader unavailable: {line:?}"
-    );
+    open_late(shell)?;
     ensure!(unsafe { libc::kill(pid, libc::SIGCONT) } == 0);
     sleep(Duration::from_millis(400));
     let retry = client.noninteractive(&client.key, "aos-node 14 status", &[])?;
@@ -367,18 +358,9 @@ fn interrupted_status(
         "{report}"
     );
     // Independent root inspection of the abandoned frame, never clear the lock.
-    writeln!(
-        shell.channel.get_mut(),
-        "timeout 3 dd bs=1 count=39 <&3 2>/dev/null; rc=$?; exec 3<&-; echo done=$rc"
-    )?;
-    use std::io::Read;
-    let mut raw = [0u8; 39];
-    shell.channel.read_exact(&mut raw)?;
-    fs::write(out.join("late.bin"), raw)?;
-    line.clear();
-    shell.channel.read_line(&mut line)?;
-    ensure!(line == "done=0\n", "late frame read failed: {line:?}");
+    let raw = capture_late(shell, out)?;
     check_late(out, &raw)?;
+    fs::write(out.join("late.bin"), raw)?;
     println!("late STATUS 14 matched terminal counters after guarded refusal");
     Ok(())
 }
@@ -469,6 +451,227 @@ fn delayed_status_archive() -> Result<()> {
         ensure!(
             expected.len() == 39 && expected == fs::read(evidence.join(format!("{case}.bin")))?
         );
+    }
+    Ok(())
+}
+fn open_late(shell: &mut Shell) -> Result<()> {
+    writeln!(
+        shell.channel.get_mut(),
+        "exec 3</dev/aos-control && echo reader-ready"
+    )?;
+    let mut line = String::new();
+    shell.channel.read_line(&mut line)?;
+    ensure!(
+        line == "reader-ready\n",
+        "late reader unavailable: {line:?}"
+    );
+    Ok(())
+}
+
+#[test]
+#[ignore = "real SSH manager with injected binary fragments on its private control socket"]
+fn fragments() -> Result<()> {
+    report("MGMT_RESULT", |out| {
+        let repo = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+        let scratch = tempfile::Builder::new()
+            .prefix("aos-late-")
+            .tempdir_in("/var/tmp")?;
+        let dir = scratch.path();
+        prepare_manager_inputs(dir)?;
+        let (manager, client, _, _) = start_manager(repo, out, dir, "arm-runtime", "installer")?;
+        let boot = management_boot(&client)?;
+        let mut shell = Shell::open(&client, out)?;
+        let mut port = UnixStream::connect(dir.join("arm-runtime/control"))?;
+        port.set_write_timeout(Some(Duration::from_secs(3)))?;
+        let mut payload = [0xa5; 39];
+        payload[..10].copy_from_slice(b"\0\ndone=0\n\xff");
+        for count in [10, 0, 38, 39] {
+            let case = out.join(count.to_string());
+            fs::create_dir(&case)?;
+            shell.check("before", &boot, "arm-runtime")?;
+            open_late(&mut shell)?;
+            port.write_all(&payload[..count])?;
+            let result = capture_late(&mut shell, &case);
+            println!("injected {count}: {result:?}");
+            verify_read(&case, if count == 39 { 0 } else { 143 }, &payload[..count])?;
+            ensure!(!case.join("late.bin").try_exists()?);
+            if count == 39 {
+                ensure!(result? == payload);
+            } else {
+                ensure!(result.is_err());
+                ensure!(fs::read(case.join("late.partial"))? == payload[..count]);
+            }
+            shell.check("after", &boot, "arm-runtime")?;
+        }
+        drop((port, shell, manager));
+        scratch.close()?;
+        fs::write(
+            out.join("result.json"),
+            serde_json::to_vec_pretty(&json!({
+                "boot":boot,"passed":true,"lengths":[10,0,38,39],"target_attached":false,"scratch_removed":true
+            }))?,
+        )?;
+        Ok(())
+    })
+}
+// Preserve the reader's exit status even when no bytes arrive. Only the
+// trusted manager constructs the header. Never interpolate target bytes.
+fn capture_late(shell: &mut Shell, out: &Path) -> Result<[u8; 39]> {
+    shell.channel.get_mut().write_all(
+        br#"f=$(mktemp /run/late.XXXXXX) || exit 1; timeout 3 dd bs=1 count=39 <&3 >"$f" 2>/dev/null; rc=$?; exec 3<&-; n=$(wc -c <"$f") && echo "late $rc $n" && cat "$f" && rm "$f" && echo done || exit 1
+"#,
+    )?;
+    read_late(&mut shell.channel, out)
+}
+
+fn read_late(input: &mut impl BufRead, out: &Path) -> Result<[u8; 39]> {
+    use std::io::Read;
+    let mut header = Vec::new();
+    let mut payload = Vec::new();
+    let mut trailer = Vec::new();
+    let mut remote = None;
+    let mut declared = None;
+    let result = (|| -> Result<[u8; 39]> {
+        input.by_ref().take(32).read_until(b'\n', &mut header)?;
+        let line = std::str::from_utf8(&header)?;
+        let mut fields = line.split_ascii_whitespace();
+        ensure!(fields.next() == Some("late"), "invalid late header");
+        let rc = fields
+            .next()
+            .ok_or_else(|| anyhow::anyhow!("missing status"))?
+            .parse::<u8>()?;
+        let size = fields
+            .next()
+            .ok_or_else(|| anyhow::anyhow!("missing length"))?
+            .parse::<u8>()?;
+        ensure!(
+            size <= 39 && line == format!("late {rc} {size}\n"),
+            "invalid late frame length or header"
+        );
+        remote = Some(rc);
+        declared = Some(size);
+        input
+            .by_ref()
+            .take(u64::from(size))
+            .read_to_end(&mut payload)?;
+        ensure!(payload.len() == usize::from(size), "truncated late payload");
+        input.by_ref().take(5).read_to_end(&mut trailer)?;
+        ensure!(trailer == b"done\n", "missing late trailer");
+        ensure!(
+            rc == 0 && size == 39,
+            "late STATUS incomplete: remote exit {rc}, {size}/39 bytes"
+        );
+        Ok(payload.as_slice().try_into().unwrap())
+    })();
+    fs::write(
+        out.join("late-read.json"),
+        serde_json::to_vec_pretty(&json!({
+            "header":header,"remote_status":remote,"declared":declared,
+            "received":payload.len(),"trailer":trailer,
+            "error":result.as_ref().err().map(ToString::to_string)
+        }))?,
+    )?;
+    if result.is_err() {
+        fs::write(out.join("late.partial"), &payload)?;
+    } else {
+        fs::write(out.join("late.received"), &payload)?;
+    }
+    result
+}
+
+pub(super) fn verify_read(out: &Path, code: u8, bytes: &[u8]) -> Result<()> {
+    let size = bytes.len();
+    let complete = code == 0 && size == 39;
+    let error =
+        (!complete).then(|| format!("late STATUS incomplete: remote exit {code}, {size}/39 bytes"));
+    let saved: serde_json::Value = serde_json::from_slice(&fs::read(out.join("late-read.json"))?)?;
+    ensure!(
+        saved
+            == json!({
+                "header":format!("late {code} {size}\n").as_bytes(),
+                "remote_status":code, "declared":size, "received":size,
+                "trailer":b"done\n","error":error
+            })
+    );
+    let (name, other) = if complete {
+        ("late.received", "late.partial")
+    } else {
+        ("late.partial", "late.received")
+    };
+    ensure!(fs::read(out.join(name))? == bytes && !out.join(other).try_exists()?);
+    Ok(())
+}
+
+#[test]
+fn late_framing() -> Result<()> {
+    let mut good = b"late 0 39\n".to_vec();
+    let payload = [0x0a; 39];
+    good.extend(payload);
+    good.extend(b"done\n");
+    for size in 0..good.len() {
+        let tmp = tempfile::tempdir()?;
+        ensure!(read_late(&mut &good[..size], tmp.path()).is_err());
+        let received = fs::read(tmp.path().join("late.partial"))?;
+        ensure!(received == payload[..size.saturating_sub(10).min(39)]);
+    }
+    let tmp = tempfile::tempdir()?;
+    ensure!(read_late(&mut &good[..], tmp.path())? == payload);
+    verify_read(tmp.path(), 0, &payload)?;
+    for header in [
+        "late 0 40\n",
+        "late 0 039\n",
+        "late 0 39 extra\n",
+        "late 256 39\n",
+        "late 1 39\n",
+        "late 0 38\n",
+        "late 0 39                       \n",
+    ] {
+        let tmp = tempfile::tempdir()?;
+        let wire = [header.as_bytes(), &payload[..], b"done\n"].concat();
+        ensure!(read_late(&mut &wire[..], tmp.path()).is_err());
+        ensure!(!tmp.path().join("late.received").try_exists()?);
+    }
+    // A local read deadline with a live peer must retain the observed
+    // prefix without treating that prefix as a complete remote read.
+    let tmp = tempfile::tempdir()?;
+    let (local, mut peer) = UnixStream::pair()?;
+    local.set_read_timeout(Some(Duration::from_millis(80)))?;
+    peer.write_all(b"late 0 39\npart")?;
+    let err = read_late(&mut BufReader::new(local), tmp.path()).unwrap_err();
+    let kind = err.downcast_ref::<std::io::Error>().unwrap().kind();
+    ensure!(matches!(
+        kind,
+        std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
+    ));
+    ensure!(fs::read(tmp.path().join("late.partial"))? == b"part");
+    let event: serde_json::Value =
+        serde_json::from_slice(&fs::read(tmp.path().join("late-read.json"))?)?;
+    ensure!(
+        event["received"] == 4
+            && event["declared"] == 39
+            && event["remote_status"] == 0
+            && !event["error"].is_null()
+    );
+    Ok(())
+}
+
+#[test]
+fn fragment_archive() -> Result<()> {
+    let root =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/dec31/arm-late/final");
+    let result: serde_json::Value = serde_json::from_slice(&fs::read(root.join("result.json"))?)?;
+    ensure!(
+        result["passed"] == true
+            && result["scratch_removed"] == true
+            && result["target_attached"] == false
+            && result["lengths"] == json!([10, 0, 38, 39])
+    );
+    let mut bytes = [0xa5; 39];
+    bytes[..10].copy_from_slice(b"\0\ndone=0\n\xff");
+    for count in [0, 10, 38, 39] {
+        let dir = root.join(count.to_string());
+        verify_read(&dir, if count == 39 { 0 } else { 143 }, &bytes[..count])?;
+        ensure!(!dir.join("late.bin").try_exists()?);
     }
     Ok(())
 }

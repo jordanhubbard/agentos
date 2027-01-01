@@ -482,6 +482,14 @@ fn replay_pairs(screen: bool) -> Result<()> {
         let launch: Value = serde_json::from_slice(&fs::read(dir.join("targets.json"))?)?;
         ensure!(launch["submit_us"] == last.timeout);
     }
+    let missed = root.join("arm-late/single24");
+    let result: Value = serde_json::from_slice(&fs::read(missed.join("result.json"))?)?;
+    let target: Value = serde_json::from_slice(&fs::read(missed.join("targets.json"))?)?;
+    ensure!(
+        result["passed"] == false
+            && target["status"] == 124
+            && target["submit_us"] == replay_snapshots(&missed, true)?.timeout
+    );
     let delayed = root.join("arm-interval/slow");
     let outcome: Value = serde_json::from_slice(&fs::read(delayed.join("result.json"))?)?;
     ensure!(
@@ -562,6 +570,8 @@ fn replay_pairs(screen: bool) -> Result<()> {
         ("arm-interval", "ordinary"),
         ("arm-interval", "named"),
         ("arm-interval", "named0"),
+        ("arm-late", "ordinary"),
+        ("arm-late", "single"),
     ]
     .into_iter()
     .chain(crossed)
@@ -573,12 +583,12 @@ fn replay_pairs(screen: bool) -> Result<()> {
         let arm_inspection = history
             || matches!(
                 suite,
-                "arm-reconcile" | "pc-timeout" | "arm-interval" | "paired-tcg"
+                "arm-reconcile" | "pc-timeout" | "arm-interval" | "paired-tcg" | "arm-late"
             );
         let journaled = history && matches!(run, "repeat" | "recovery");
         let discarded = run.ends_with("discard")
             || matches!(suite, "pc-timeout" | "paired-tcg")
-            || (suite == "arm-interval" && run != "ordinary")
+            || (matches!(suite, "arm-interval" | "arm-late") && run != "ordinary")
             || journaled;
         if journaled {
             history::replay(&dir, inventory)?;
@@ -619,6 +629,10 @@ fn replay_pairs(screen: bool) -> Result<()> {
         reboot::replay_profiles(&dir, &["arm-runtime-restart"])?;
         if arm_inspection {
             reboot::replay_late(&dir.join("arm-runtime-restart"))?;
+            if suite == "arm-late" {
+                let restart = dir.join("arm-runtime-restart");
+                reboot::verify_read(&restart, 0, &fs::read(restart.join("late.bin"))?)?;
+            }
         }
         let arm = read("placement.json")?;
         let pc = read("pc.json")?;
@@ -742,7 +756,7 @@ fn replay_pairs(screen: bool) -> Result<()> {
             Ok(())
         };
         check(&pc, &arm, &text)?;
-        if matches!(suite, "arm-interval" | "paired-tcg") && discarded {
+        if matches!(suite, "arm-interval" | "paired-tcg" | "arm-late") && discarded {
             let sample = read("arm-interval.json")?;
             let validate = |s: &Value| -> Result<()> {
                 let interval = s["diagnostic"]
