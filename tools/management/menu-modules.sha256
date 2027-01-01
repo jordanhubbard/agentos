@@ -5,3 +5,5 @@ f73852f6cb428f2eded6f9c9fedfdd49d000cf013f5f8de2ff24c98d65b7145f  hid/hid-generi
 4ac39122e4e259810f88601f05492dea065af9959c3a2b7c12498ef1fc91383b  net/phy/phylink.ko.zst
 86d83748da91fd43905fd8d338682b59e3e42ffc7fbc656f1b6b147ed16216b3  net/phy/realtek/realtek.ko.zst
 90e8d974d7a622085431feef771ac85a8a8ce910fa4ffb6637f79dcea8146320  net/ethernet/realtek/r8169.ko.zst
+68738120b026208291df246482d8e336d69faba13c198ae7a701187beca7b4ac  usb/serial/usbserial.ko.zst
+f565f4b9ecc798b65c6870b6be92bb5205e3ee9537dd4406e55a6c32409edf42  usb/serial/ftdi_sio.ko.zst

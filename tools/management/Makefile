@@ -52,6 +52,7 @@ image:
 	  echo "f913bd9c704ac8a5fc7f06603d8edc5f93714e9ebadade2a846c4cb0beb410a3  $$out/linux" | sha256sum -c -
 	  if [[ "$$MGMT_STAGE" = usb-admission ]]; then flags+=(-DAOS_USB_ADMISSION); fi
 	  $(CC) -static -Os -Wall -Wextra -Werror "$${flags[@]}" installer.c -o "$$tree/init"
+	  $(CC) -static -Os -Wall -Wextra -Werror debug.c -o "$$tree/bin/agentos-debug"
 	  ln "$$tree/init" "$$tree/bin/agentos-install"
 	  drivers=/lib/modules/$(KVERSION)/kernel/drivers
 	  (cd "$$drivers" && sha256sum -c -) <menu-modules.sha256

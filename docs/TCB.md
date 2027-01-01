@@ -4372,6 +4372,13 @@ physical reader or exclude another root process. The writer copies only
 the selected diagnostic disk. SSH credentials and the Linux installer
 are absent from that payload. There is no new seL4 device grant.
 
+The optional [USB console reader](qualification/dec31/usb-gateway/) adds
+Linux usbserial and ftdi_sio to this management environment on root request.
+Adapter identity is operator inventory, not authentication. The console
+stream is untrusted and may contain private boot logs or terminal controls.
+Only a physically receive-only connection can exclude signals back to
+the target. Root can replace the reader and change tty settings.
+
 ### USB-installed admission pair in QEMU
 
 [USB placement](qualification/dec31/usb-pair/) uses a separate, explicitly
