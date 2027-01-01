@@ -169,49 +169,54 @@ fn minimum_and_retry_order() -> Result<()> {
 #[ignore = "requires make qualification-trace-budget-edges-replay"]
 fn replay() -> Result<()> {
     captures(QUEUE_EDGES, |dir, name, rows, output| {
-        let events = read_transcript(&dir.join(format!("{name}.events.gz")))?;
-        let mut report = Report::default();
-        let queue = partition(rows, &events, output, Some(&mut report))?;
-        for (arm, bins) in report.bins.iter().enumerate() {
-            for (class, sides) in bins.iter().enumerate() {
-                let expected = &queue["bins"][arm][class];
-                for (index, side) in sides.iter().enumerate() {
-                    let phase = index * 2;
-                    ensure!(
-                        side.first[0].len() == side.retried as usize
-                            && side.first[1].len() == (side.calls - side.retried) as usize
-                    );
-                    ensure!(side.by_balance.iter().sum::<u32>() == side.rejected);
-                    ensure!(side.by_balance_ns.iter().sum::<u64>() == side.queued_ns[1]);
-                    let wall = &expected["wall_ns"][phase];
-                    ensure!(expected["calls"] == side.calls);
-                    ensure!(side.wall_ns.iter().sum::<u64>() == output[arm][class].wall_ns[phase]);
-                    ensure!(
-                        side.queued_ns.iter().sum::<u64>()
-                            == wall[side.role].as_u64().context("sender")?
-                                + wall[3].as_u64().context("both")?
-                    );
-                }
-            }
-        }
-        for (arm, bins) in report.bins.iter().enumerate() {
-            for index in 0..2 {
-                for ok in 0..2 {
-                    let samples = bins
-                        .iter()
-                        .flat_map(|pair| pair[index].first[ok].iter())
-                        .copied()
-                        .collect::<Vec<_>>();
-                    println!(
-                        "FIRST_CHECK {name} {arm} {index} {ok} {}",
-                        first_summary(&samples)
-                    );
-                }
-            }
-        }
-        println!("BUDGET_EDGES {name} {}", serde_json::to_string(&report)?);
-        Ok(())
+        analyze_budget(dir, name, rows, output).map(drop)
     })
+}
+#[path = "trace_refill_pair.rs"]
+mod refill_pair;
+fn analyze_budget(dir: &Path, name: &str, rows: &str, output: &[[Bin; 3]; 2]) -> Result<Report> {
+    let events = read_transcript(&dir.join(format!("{name}.events.gz")))?;
+    let mut report = Report::default();
+    let queue = partition(rows, &events, output, Some(&mut report))?;
+    for (arm, bins) in report.bins.iter().enumerate() {
+        for (class, sides) in bins.iter().enumerate() {
+            let expected = &queue["bins"][arm][class];
+            for (index, side) in sides.iter().enumerate() {
+                let phase = index * 2;
+                ensure!(
+                    side.first[0].len() == side.retried as usize
+                        && side.first[1].len() == (side.calls - side.retried) as usize
+                );
+                ensure!(side.by_balance.iter().sum::<u32>() == side.rejected);
+                ensure!(side.by_balance_ns.iter().sum::<u64>() == side.queued_ns[1]);
+                let wall = &expected["wall_ns"][phase];
+                ensure!(expected["calls"] == side.calls);
+                ensure!(side.wall_ns.iter().sum::<u64>() == output[arm][class].wall_ns[phase]);
+                ensure!(
+                    side.queued_ns.iter().sum::<u64>()
+                        == wall[side.role].as_u64().context("sender")?
+                            + wall[3].as_u64().context("both")?
+                );
+            }
+        }
+    }
+    for (arm, bins) in report.bins.iter().enumerate() {
+        for index in 0..2 {
+            for ok in 0..2 {
+                let samples = bins
+                    .iter()
+                    .flat_map(|pair| pair[index].first[ok].iter())
+                    .copied()
+                    .collect::<Vec<_>>();
+                println!(
+                    "FIRST_CHECK {name} {arm} {index} {ok} {}",
+                    first_summary(&samples)
+                );
+            }
+        }
+    }
+    println!("BUDGET_EDGES {name} {}", serde_json::to_string(&report)?);
+    Ok(report)
 }
 
 #[test]

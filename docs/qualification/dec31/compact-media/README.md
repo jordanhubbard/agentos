@@ -63,7 +63,7 @@ on private scratch space. MGMT_RESULT must be a new absolute path.
 ## Criteria for entering physical testing
 
 1. Resolve [#492](https://github.com/jordanhubbard/agentos/issues/492).
-   The [latest private schedule](../../dec30/trace-request100/) missed
+   The [proportional refill trial](../trace-refill-pair/) missed
    all three screens. Require the unchanged 30-boot gate. Finish the
    software portion of [#516](https://github.com/jordanhubbard/agentos/issues/516)
    before declaring feature completion. Keep native DMA, physical
