@@ -1,0 +1,10 @@
+#492. Change only the direct contiguous writer and event alignment.
+No prepublication, no new padding, fixed 19 bytes. Keep registers,
+batch, 100 generations both arms, active stock 2/50 ms reservations,
+one wake, one-second deadline, authority, exhaustion, loss recovery.
+Before launches compare all source alignments and ring offsets, partial
+and wrapping writes, handoff, optimized and sanitized, count actual path.
+Require linked code, launch identities and distinct guest measurements.
+lanes-1 stock-1 stock-2 lanes-2 lanes-3 stock-3 rx restored
+Preserve failures. Require all three lanes boots below 5% median rate
+loss and 10% p99 growth on direct, batch and combined before 30 boots.

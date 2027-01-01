@@ -1032,6 +1032,32 @@ fn read_boot(
     read_capture(dir, n, seen, profile, &mut Launch::default())
 }
 
+// These experiments retain the stock schedule. Keep their success, RX
+// and fault binaries in the dedicated pilot readers only.
+const LANES_IMAGE: &str = "1503de369c56423ff36165ee18150e5f9369f17189502b2cd14f2ad6c6e9214e";
+const LANES_RX: &str = "d6b6704a05742fe0aa6e045f5a73105f2e36ac70b614155c9edf99d8e9467ea4";
+const PRIVATE_CODE_IMAGES: &[&str] = &[
+    LANES_IMAGE,
+    LANES_RX,
+    // dec30/trace-repeat-status
+    "09dcca2abd91cd2feae9fd0b1cac28811170cb66b9c2b18472750717b50d3185",
+    "c3f6da4942c6509d974d6d8ada637b744c63a3af88d36abaa28c81e0785cfd95",
+    "b3fb1f19d8abc5db45c973cf50949c3ee99b9ab78ba7e0a40cd33d36c05a652f",
+    // dec31/trace-status-chain
+    "9e8206c308e1807e3cd1e0a7d5c154df674ba5e7a92e6608da300646620618a2",
+    "f4acddf2ae32b1ee7290a55b867108f8a719fb24be96b9ddf198c1cdddebf718",
+    "07502c62f82f50e89807cec6a7194b8624c6343b06ed9b595e9add73a082c0d1",
+    // dec31/trace-status-frame
+    "570cf0291b76526a4f04897a973a90faf9eed5bc301239a388c4f09733ade20a",
+    "10dab9b1597c7571bd01dab4dede414fc1e26af5a52f12adae2eb8e523ad9abe",
+    "5fefbcac09d44bdc59d8e785ed9a7bb4cd5ed7aa216fb3a6c3254b11f1d9b8b2",
+    "21215b3c7c9c9e73fe3f09439fb6571f3ee4916ed6baaafcbb31c815be707d81",
+    // dec31/trace-status-frame/scalar
+    "95c9014a1918f3e4ab5f5375e8241a656b1e1d8d931274be7c6817eff5834167",
+    "df780a3e04a7b62198c46899cfe11d6023aace4305d4b4eb784697f190e19c8e",
+    "562afc647bb8dcf8d1f5ea3330b754d8b0c123d5d93fdd94dd692c7b16c08760",
+    "f03ba07a6074441535db1938de6ae4641a878df7ecf05a7a138817c5359069d7",
+];
 // Known private schedules. Even a rewritten stock binding line must
 // not admit these images into a normal series. Offline pilot replay
 // checks the exact alternative schedule and image independently.
@@ -1087,6 +1113,10 @@ fn read_capture(
     let hash = format!("{:x}", Sha256::digest(log.as_bytes()));
     launch.log_sha256 = Some(hash.clone());
     launch.images = trace_image::parse(&log);
+    ensure!(
+        !PRIVATE_CODE_IMAGES.iter().any(|image| log.contains(image)),
+        "private code image excluded, log_sha256={hash}"
+    );
     ensure!(
         !PRIVATE_SCHEDULES
             .iter()
@@ -1520,6 +1550,52 @@ mod register_fields;
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn stock_schedule_does_not_authorize_private_code() -> Result<()> {
+        let base = Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification");
+        let tmp = private_dir().tempdir()?;
+        let mut identities = BTreeSet::new();
+        for (dir, roles) in [
+            ("dec30/trace-repeat-status", &["trial-1", "rx", "fault"][..]),
+            ("dec31/trace-status-chain", &["trial-1", "rx", "fault"]),
+            (
+                "dec31/trace-status-frame",
+                &["trial-1", "rx", "fault", "dirty"],
+            ),
+            (
+                "dec31/trace-status-frame/scalar",
+                &["trial-1", "rx", "fault", "dirty"],
+            ),
+            ("dec31/trace-lanes", &["lanes-1", "rx"]),
+        ] {
+            for &name in roles {
+                let rc = if matches!(name, "fault" | "dirty") {
+                    2
+                } else {
+                    0
+                };
+                let raw = calls::read_boot_log(&base.join(dir).join("paired"), name, rc)?;
+                let image = trace_image::parse(&raw).context("private launch")?;
+                ensure!(identities.insert(image.image_digest().to_owned()));
+                if name.ends_with("-1") {
+                    let serial = verified_serial(&raw)?;
+                    crate::cmd_test::live_trace_schedule(serial)?;
+                    crate::cmd_test::verify_trace_refills(serial)?;
+                }
+                fs::write(tmp.path().join("1.rc"), format!("{rc}\n"))?;
+                fs::write(tmp.path().join("1.log"), &raw)?;
+                let err =
+                    read_boot(tmp.path(), 1, &mut BTreeSet::new(), Profile::Paired).unwrap_err();
+                ensure!(
+                    err.to_string().contains("private code image"),
+                    "{dir}/{name}: {err}"
+                );
+            }
+        }
+        ensure!(identities.len() == PRIVATE_CODE_IMAGES.len());
+        Ok(())
+    }
+
     #[test]
     fn exchanged_endpoint_periods_cannot_claim_stock() -> Result<()> {
         use crate::cmd_test::{
