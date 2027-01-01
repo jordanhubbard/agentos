@@ -1,0 +1,11 @@
+#492. Hold the full register STATUS and grouped collector binaries fixed.
+Compare 200 us per 5000 us at requester and serial with framegroup
+2000/50000 at both. Collector 2000/50000 always. Keep active scheduling,
+56 extra refills, zero flags and priorities. No changes to timing clock,
+deadline, 100 generations, paired order, pressure, authority, ordered
+decisions or loss and recovery. Require identical timed application ELFs,
+receive-pressure pass on the candidate, clean stock protocol and hashes.
+Order five-1 framegroup-1 framegroup-2 five-2 five-3 framegroup-3 rx restored.
+Require <5% median throughput loss and <10% p99 growth for direct,
+batch and combined on all three candidate boots. Do not promote on failure.
+A pass would still require the unchanged 30-boot gate.

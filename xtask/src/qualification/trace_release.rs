@@ -255,12 +255,13 @@ fn screen_captures<const N: usize>(
     // comparisons only. Qualification always uses the paired arm in each boot.
     let names = drivers.iter().map(|(name, _)| *name);
     let frame_control = names.clone().eq(["framegroup", "deepgroup", "serial20"])
+        || names.clone().eq(["framegroup", "five"])
         || names.eq(["framegroup", "fold"]);
     let compare_serial37 = drivers.iter().any(|(name, _)| *name == "serial37");
     let inline_trial = drivers.iter().any(|(name, _)| *name == "inline");
     let compare_plain = drivers
         .iter()
-        .any(|(name, _)| matches!(*name, "unblock" | "ratio" | "serial10" | "fold"));
+        .any(|(name, _)| matches!(*name, "unblock" | "ratio" | "serial10" | "five" | "fold"));
     // Limit execution-order attribution to pinned images with this pairing loop.
     let alternating = drivers.iter().any(|(name, _)| {
         matches!(
@@ -276,6 +277,7 @@ fn screen_captures<const N: usize>(
                 | "fold"
                 | "deepgroup"
                 | "serial20"
+                | "five"
                 | "unblock"
                 | "ratio"
                 | "serial10"
@@ -2737,6 +2739,7 @@ fn check_pilot_schedule(serial: &str, profile: &str) -> Result<()> {
             | "deep"
             | "deepgroup"
             | "serial20"
+            | "five"
             | "unblock"
             | "ratio"
             | "serial10"
@@ -2825,6 +2828,10 @@ fn normalize_pilot(serial: &str, profile: &str) -> Result<String> {
         "unblock" => (
             TRACE_BOUND.replace("2000/50000", "4000/100000 800/20000 2000/50000"),
             TRACE_REFILLS.replace("flags 0/0/0", "flags 0/1/0"),
+        ),
+        "five" => (
+            TRACE_BOUND.replace("2000/50000", "200/5000 200/5000 2000/50000"),
+            TRACE_REFILLS.to_owned(),
         ),
         "serial20" => (
             TRACE_BOUND.replace("2000/50000", "4000/100000 800/20000 2000/50000"),

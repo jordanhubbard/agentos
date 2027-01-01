@@ -1044,6 +1044,9 @@ const FRAME_CONTROL: &str = "09f89c4b843b36e01b79d3c00575b2267cefd32696186566f71
 const JOINT_PHASES: &str = "c68d65feb35c4832da46e0d09c0ccb85951c4a6d8d66e336cdd1fe78068fd147";
 const FRAME_PHASES: &str = "36e3596abdebb26e33f2b26a7f4fe0e7c5c94750543353e07704f7bfef030522";
 const FRAME_DEEP: &str = "7c6f4869109f2b1c302c8d2be1c7440f308add06336901ec4827a015fd3c90ee";
+const FIVE_CONTROL: &str = "965914d2a8a509603daac9456fab5d3faf194762dee7123dbc2033bec00367fb";
+const FIVE_IMAGE: &str = "4ae9e76c85fafe219791e8bb26abdd70e904f91569928a3ad88097eed1af91fc";
+const FIVE_RX: &str = "a662315ffdd513502dc312cfb9fef99b5adbf024950aeb29b9fca83ac4c35a41";
 const FRAME_SERIAL20: &str = "a41038177c9921f48dadde809e3b30d64845e3b76ecfe9c024d4444e06ccc693";
 const FRAME_SERIAL20_RX: &str = "c2ee816f1236790bd5cedd12c6921b9982059e8cc7fe701f02d30898749a336e";
 const FRAME_GROUP: &str = "5dbb062d395a6df8842046f4b7dddab5ff905dd9c5a0b8b7f09a633557019341";
@@ -1070,6 +1073,7 @@ const PAIR_RX: &str = "268aecca22200bd4890e2a5155387b34c031276a80d408fe50441f38e
 const PAIR_FAULT: &str = "1395992d62f63427d7d5166db738b6722041b802e4d441c248d6f02a9f077242";
 const PAIR_DIRTY: &str = "14617f18e9f2ea7d7219e5355a721dd36cbf7ee0e43e7a8327dfef7f08bfcb76";
 const PRIVATE_CODE_IMAGES: &[&str] = &[
+    FIVE_CONTROL,
     FOLD,
     FOLD_RX,
     FOLD_FAULT,
@@ -1157,6 +1161,7 @@ const SHORT_CONTROL_IMAGE: &str =
 
 // Pin auxiliary builds too, even when a qualification transcript is relabelled.
 const PRIVATE_AUXILIARY: &[(&str, &str, &str)] = &[
+    ("frame-five", "rx", FIVE_RX),
     ("frame-period", "rx", FRAME_SERIAL20_RX),
     ("frame-phases", "joint-1", JOINT_PHASES),
     ("frame-phases", "frame-1", FRAME_PHASES),
@@ -1184,6 +1189,7 @@ const PRIVATE_AUXILIARY: &[(&str, &str, &str)] = &[
 // profile too. Each tuple points to a real capture exercised below.
 #[rustfmt::skip]
 const PRIVATE_SCHEDULES: &[(&str, &str, &str)] = &[
+    ("frame-five", "five", FIVE_IMAGE),
     ("frame-period", "deepgroup", FRAME_DEEP),
     ("frame-period", "serial20", FRAME_SERIAL20),
     ("group37", "group37", GROUP37_IMAGE),
@@ -1674,6 +1680,7 @@ mod tests {
         let mut identities = BTreeSet::new();
         for (dir, roles) in [
             ("jan01/trace-fold", &["fold-1", "rx", "fault", "dirty"][..]),
+            ("jan01/trace-frame-five", &["framegroup-1"]),
             ("dec30/trace-repeat-status", &["trial-1", "rx", "fault"][..]),
             ("dec31/trace-status-chain", &["trial-1", "rx", "fault"]),
             (
@@ -1731,7 +1738,7 @@ mod tests {
     }
 
     fn period_archive(suite: &str) -> PathBuf {
-        let day = if suite == "frame-period" {
+        let day = if matches!(suite, "frame-period" | "frame-five") {
             "jan01"
         } else {
             "dec31"
