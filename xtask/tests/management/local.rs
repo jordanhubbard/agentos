@@ -4,6 +4,8 @@ use super::*;
 use serde_json::Value;
 #[path = "inventory.rs"]
 mod inventory;
+#[path = "sources.rs"]
+mod sources;
 
 fn qualify(out: &Path) -> Result<()> {
     let scratch = tempfile::tempdir()?;

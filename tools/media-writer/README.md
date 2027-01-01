@@ -23,6 +23,8 @@ It prepares either diagnostic disk and contains no SSH credentials. Keep
 For a [private portable transfer](../../docs/qualification/jan01/usb-transfer/),
 use `make GUEST_OS=none installer-transfer` after testing the local build.
 For the standard keyboard kit, [inventory the board and installer contents](../../docs/qualification/jan01/usb-board/) with `make GUEST_OS=none inventory-installer-transfer`.
+The [Ubuntu source collection](../../docs/qualification/jan01/usb-sources/)
+records the exact snapshot versions and separate offline verification steps.
 The separate `fit-installer-transfer` command makes a new regular setup
 image for a measured USB capacity and tests it with both virtual targets.
 The base setup disk is exactly 128 MiB. Padding a raw file leaves the
