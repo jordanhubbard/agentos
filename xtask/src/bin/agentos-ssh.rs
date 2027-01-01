@@ -13,7 +13,7 @@ use std::{
 #[path = "console_io/wire.rs"]
 mod wire;
 
-fn check_reply(data: &[u8], args: &[String]) -> Result<()> {
+fn check_reply(data: &[u8], args: &[String]) -> Result<wire::Frame> {
     let frame = wire::parse(data)?;
     let cursor = match args {
         [flag, _, _, rest @ ..] if flag == "--usb" => rest,
@@ -35,6 +35,37 @@ fn check_reply(data: &[u8], args: &[String]) -> Result<()> {
         }
         _ => bail!("unexpected capture parameters"),
     }
+    Ok(frame)
+}
+
+// Render only validated metadata. Keep a one-to-one representation of the
+// payload even when the device prints literal escapes, CR or partial lines.
+fn console_text(frame: &wire::Frame, data: &[u8], mut out: impl Write) -> Result<()> {
+    let payload = &data[data.len() - frame.length as usize..];
+    writeln!(
+        out,
+        "collector={} first={} next={} skipped={}",
+        frame.boot_id,
+        frame.first(),
+        frame.end(),
+        frame.skipped.unwrap_or(frame.capture.discarded_bytes)
+    )?;
+    let mut at = frame.first();
+    for line in payload.split_inclusive(|b| *b == b'\n') {
+        for row in line.chunks(64) {
+            write!(out, "{at:016x} | ")?;
+            for &b in row {
+                match b {
+                    b'\\' => out.write_all(b"\\\\")?,
+                    b' '..=b'~' => out.write_all(&[b])?,
+                    _ => write!(out, "\\x{b:02x}")?,
+                }
+            }
+            writeln!(out)?;
+            at += row.len() as u64;
+        }
+    }
+    out.flush()?;
     Ok(())
 }
 
@@ -106,18 +137,18 @@ fn main() -> Result<ExitCode> {
     };
     let [dir, pin, mode, extra @ ..] = args else {
         bail!(
-            "usage: agentos-ssh [--loopback PORT] PRIVATE_DIR HOST_PUB_SHA256 status|install|shell|capture [--usb SLOT SERIAL] [SESSION OFFSET]"
+            "usage: agentos-ssh [--loopback PORT] PRIVATE_DIR HOST_PUB_SHA256 status|install|shell|capture|text [--usb SLOT SERIAL] [SESSION OFFSET]"
         )
     };
     ensure!(port != 0, "invalid port");
     ensure!(
-        mode == "capture" || extra.is_empty(),
+        matches!(mode.as_str(), "capture" | "text") || extra.is_empty(),
         "unexpected arguments"
     );
     let interactive = match mode.as_str() {
-        "status" | "capture" => false,
+        "status" | "capture" | "text" => false,
         "install" | "shell" => true,
-        _ => bail!("expected status, install, shell or capture"),
+        _ => bail!("expected status, install, shell, capture or text"),
     };
     if interactive {
         ensure!(
@@ -207,9 +238,9 @@ fn main() -> Result<ExitCode> {
         .arg(if interactive { "-t" } else { "-T" })
         .arg(format!("root@{address}"));
     match mode.as_str() {
-        "capture" => {
+        "capture" | "text" => {
             ensure!(
-                !std::io::stdout().is_terminal(),
+                mode == "text" || !std::io::stdout().is_terminal(),
                 "redirect raw console frames to a private file"
             );
             ssh.stdin(Stdio::null()).arg(capture(extra)?);
@@ -223,7 +254,7 @@ fn main() -> Result<ExitCode> {
         }
         _ => {}
     }
-    if mode == "capture" {
+    if matches!(mode.as_str(), "capture" | "text") {
         let mut child = ssh.stdout(Stdio::piped()).spawn()?;
         let result = wire::bounded(child.stdout.take().expect("piped SSH stdout"));
         if result.is_err() {
@@ -234,8 +265,16 @@ fn main() -> Result<ExitCode> {
         if !status.success() {
             return Ok(ExitCode::from(status.code().unwrap_or(255) as u8));
         }
-        check_reply(&data, extra)?;
-        std::io::stdout().write_all(&data)?;
+        let frame = check_reply(&data, extra)?;
+        if mode == "text" {
+            console_text(
+                &frame,
+                &data,
+                std::io::BufWriter::new(std::io::stdout().lock()),
+            )?;
+        } else {
+            std::io::stdout().write_all(&data)?;
+        }
         return Ok(ExitCode::SUCCESS);
     }
     let status = ssh.status()?;
@@ -269,5 +308,31 @@ fn refuse_stale_or_partial_frames() -> Result<()> {
     args[3] = "00000000-0000-0000-0000-000000000000".into();
     ensure!(check_reply(&last, &args).is_err());
     ensure!(wire::bounded(std::io::repeat(0)).is_err());
+    Ok(())
+}
+
+#[test]
+fn terminal_bytes_and_loss() -> Result<()> {
+    let id = "00000000-0000-0000-0000-000000000001";
+    let mut raw=format!(r#"{{"schema":2,"boot_id":"{id}","offset":1048576,"skipped":7,"length":256,"capture":{{"rotations":2,"target_start":2097152,"discarded_bytes":1048576}}}}"#).into_bytes();
+    raw.push(b'\n');
+    // The cursor must cover the start of the current segment.
+    raw.extend(0..=255);
+    let args = [id.into(), "1048569".into()];
+    ensure!(check_reply(&raw, &args).is_err());
+    let mut data=format!(r#"{{"schema":2,"boot_id":"{id}","offset":1048576,"skipped":7,"length":1048576,"capture":{{"rotations":2,"target_start":2097152,"discarded_bytes":1048576}}}}"#).into_bytes();
+    data.push(b'\n');
+    data.extend(0..=255);
+    data.resize(data.len() + 1048576 - 256, b'a');
+    let frame = check_reply(&data, &args)?;
+    let mut out = Vec::new();
+    console_text(&frame, &data, &mut out)?;
+    ensure!(out.iter().all(|b| matches!(b, b' '..=b'~' | b'\n')));
+    let text = String::from_utf8(out)?;
+    ensure!(text.starts_with(&format!(
+        "collector={id} first=1048576 next=2097152 skipped=7\n"
+    )));
+    ensure!(text.lines().all(|line| line.len() <= 19 + 4 * 64));
+    ensure!(text.contains(r"\x1b") && text.contains(r"[\\]") && text.contains(r"\xff"));
     Ok(())
 }

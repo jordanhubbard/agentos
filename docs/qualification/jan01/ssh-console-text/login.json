@@ -1,0 +1,13 @@
+{
+  "boot": "0ed71a61-6df7-43d3-80e8-2f2702be72d0",
+  "host_pub_sha256": "514e457d5b879f9c2fb1ef7857f371a00826d48afd76977a9ec03b637a741605",
+  "installer": "955d5e15b5dba537b4d0b78c50da38c29c9a4f67836d58c9b3ec5a026c151a18",
+  "menu_cancel": true,
+  "passed": true,
+  "physical": false,
+  "revoked": true,
+  "root_pty": true,
+  "writable_disks": 0,
+  "wrong_host_denied": true,
+  "wrong_operator_denied": true
+}
