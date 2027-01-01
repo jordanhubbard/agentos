@@ -31,10 +31,27 @@ fn timeout() -> Result<()> {
 
 #[derive(Clone, Copy, PartialEq)]
 enum Scenario {
+    Single,
     Both,
     Discard,
     Journal,
     Timeout,
+}
+
+#[test]
+#[ignore = "single-thread TCG on both installed targets, with discarded receipt checks"]
+fn single_tcg() -> Result<()> {
+    report("PC_PAIR_RESULT", |out| qualify(out, Scenario::Single))
+}
+
+impl Scenario {
+    fn tcg(self) -> Tcg {
+        if self == Self::Single {
+            Tcg::Single
+        } else {
+            Tcg::Default
+        }
+    }
 }
 
 fn qualify(out: &Path, scenario: Scenario) -> Result<()> {
@@ -68,13 +85,14 @@ fn qualify(out: &Path, scenario: Scenario) -> Result<()> {
     installed_arm::verify(&held, &disk, DISK)?;
     check(&dir.join("writer.img"), &pc_writer)?;
     fs::remove_file(dir.join("writer.img"))?;
-    run_with_ready(
+    run_with_tcg(
         repo,
         out,
         dir,
         "arm-runtime",
         "arm-installer",
         Media::Standard,
+        scenario.tcg(),
         |client, target| Ok(Some(run_pc(repo, out, dir, client, target, scenario)?)),
     )?;
     installed_arm::verify(&held, &disk, DISK)?;
@@ -202,7 +220,9 @@ fn run_pc(
     let mut target = vm(
         Command::new("qemu-system-x86_64").current_dir(dir).args([
             "-machine",
-            "q35,accel=tcg",
+            "q35",
+            "-accel",
+            scenario.tcg().accel(),
             "-cpu",
             "EPYC-Milan-v2",
             "-m",
@@ -295,8 +315,29 @@ fn run_pc(
             r#"test "$(cat /proc/sys/kernel/random/boot_id)" = '{boot}' && test "$(cat /etc/stage)" = pc-runtime && exec /bin/aos-pc submit {request} >/dev/null"#
         );
         let lost = pc.ssh(&pc.key, &command)?;
+        let lost_us = start.elapsed().as_micros();
+        let cmdline = |pid| -> Result<Vec<String>> {
+            Ok(fs::read_to_string(format!("/proc/{pid}/cmdline"))?
+                .split_terminator('\0')
+                .map(str::to_owned)
+                .collect())
+        };
+        let status = fs::read_to_string("/proc/self/status")?;
+        let allowed = status
+            .lines()
+            .find_map(|s| s.strip_prefix("Cpus_allowed_list:"))
+            .context("affinity")?
+            .trim();
+        fs::write(
+            out.join("targets.json"),
+            serde_json::to_vec_pretty(&json!({
+                "accel":scenario.tcg().accel(),"affinity":allowed,"pc":cmdline(target.0.id())?,
+                "arm":cmdline(arm_target.0.id())?, "pc_pid":target.0.id(),"arm_pid":arm_target.0.id(),
+                "submit_us":lost_us,"status":lost.status.code(),"stdout_bytes":lost.stdout.len()
+            }))?,
+        )?;
         if lost.status.code() == Some(124) {
-            let timeout_us = start.elapsed().as_micros();
+            let timeout_us = lost_us;
             observe(0, timeout_us)?;
             sleep(Duration::from_secs(5));
             observe(1, timeout_us)?;
@@ -407,6 +448,16 @@ fn replacement_is_not_an_install() -> Result<()> {
 // Trusted offline receipts. This cannot reestablish a live SSH session.
 #[test]
 fn paired_admission_replay() -> Result<()> {
+    replay_pairs(false)
+}
+
+#[test]
+#[ignore = "requires all four archived single-thread pairs to pass"]
+fn single_screen() -> Result<()> {
+    replay_pairs(true)
+}
+
+fn replay_pairs(screen: bool) -> Result<()> {
     use serde_json::Value;
     use std::io::Read;
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/dec31");
@@ -421,6 +472,16 @@ fn paired_admission_replay() -> Result<()> {
                 .contains("unix_wait_status(31744)")
     );
     replay_recovery(&missed)?;
+    for name in ["single16", "reconcile16", "single28", "reconcile24"] {
+        let dir = root.join("paired-tcg").join(name);
+        let last = match name {
+            "single16" => replay_recovery(&dir)?,
+            "reconcile24" => replay_pending(&dir)?,
+            _ => replay_snapshots(&dir, true)?,
+        };
+        let launch: Value = serde_json::from_slice(&fs::read(dir.join("targets.json"))?)?;
+        ensure!(launch["submit_us"] == last.timeout);
+    }
     let delayed = root.join("arm-interval/slow");
     let outcome: Value = serde_json::from_slice(&fs::read(delayed.join("result.json"))?)?;
     ensure!(
@@ -472,6 +533,11 @@ fn paired_admission_replay() -> Result<()> {
     let failed = failed.join("arm-runtime-restart");
     ensure!(fs::read(failed.join("late.bin"))?.is_empty());
     ensure!(reboot::replay_late(&failed).is_err());
+    let crossed = tcg::crossover(&root)?;
+    let singles = crossed
+        .iter()
+        .filter(|(_, name)| name.starts_with("single"))
+        .count();
     let mut identities = std::collections::BTreeSet::new();
     let mut challenges = std::collections::BTreeSet::new();
     for (suite, run) in [
@@ -496,16 +562,22 @@ fn paired_admission_replay() -> Result<()> {
         ("arm-interval", "ordinary"),
         ("arm-interval", "named"),
         ("arm-interval", "named0"),
-    ] {
+    ]
+    .into_iter()
+    .chain(crossed)
+    {
         let fresh = suite != "pc-admission";
         let dir = root.join(suite).join(run);
         let inventory = matches!(suite, "manager-inventory" | "manager-publication");
         let history = inventory || suite == "manager-history";
-        let arm_inspection =
-            history || matches!(suite, "arm-reconcile" | "pc-timeout" | "arm-interval");
+        let arm_inspection = history
+            || matches!(
+                suite,
+                "arm-reconcile" | "pc-timeout" | "arm-interval" | "paired-tcg"
+            );
         let journaled = history && matches!(run, "repeat" | "recovery");
         let discarded = run.ends_with("discard")
-            || suite == "pc-timeout"
+            || matches!(suite, "pc-timeout" | "paired-tcg")
             || (suite == "arm-interval" && run != "ordinary")
             || journaled;
         if journaled {
@@ -670,7 +742,7 @@ fn paired_admission_replay() -> Result<()> {
             Ok(())
         };
         check(&pc, &arm, &text)?;
-        if suite == "arm-interval" && discarded {
+        if matches!(suite, "arm-interval" | "paired-tcg") && discarded {
             let sample = read("arm-interval.json")?;
             let validate = |s: &Value| -> Result<()> {
                 let interval = s["diagnostic"]
@@ -800,6 +872,11 @@ fn paired_admission_replay() -> Result<()> {
         ensure!(check(&pc, &stale, &text).is_err());
         println!("{suite}/{run}: paired receipts verified, swapped manager, refused grant and stale counters rejected");
     }
+    println!("single-thread TCG pairs passed {singles}/4");
+    ensure!(
+        !screen || singles == 4,
+        "single-thread TCG screen failed: {singles}/4 pairs passed"
+    );
     Ok(())
 }
 
@@ -893,74 +970,73 @@ fn replay_recovery(dir: &Path) -> Result<Recovery> {
 }
 
 // The console is sampled before inspection on another SSH session.
-// Only the retained failed run has a nonterminal first snapshot.
-fn replay_snapshots(dir: &Path, growing: bool) -> Result<Recovery> {
+fn read_snapshot(dir: &Path, n: usize, growing: bool) -> Result<(Recovery, u64)> {
     use std::io::Read;
-    let read = |n| -> Result<(Recovery, u64)> {
-        let data = fs::read(dir.join(format!("timeout-{n}.json")))?;
-        let probe: serde_json::Value = serde_json::from_slice(&data)?;
-        let placement: serde_json::Value =
-            serde_json::from_str(probe["stdout"].as_str().context("probe")?)?;
-        let start = probe["start_us"].as_u64().context("begin")?;
-        let end = probe["end_us"].as_u64().context("end")?;
-        let timeout = probe["timeout_us"].as_u64().context("deadline")?;
+    let data = fs::read(dir.join(format!("timeout-{n}.json")))?;
+    let probe: serde_json::Value = serde_json::from_slice(&data)?;
+    let placement: serde_json::Value =
+        serde_json::from_str(probe["stdout"].as_str().context("probe")?)?;
+    let start = probe["start_us"].as_u64().context("begin")?;
+    let end = probe["end_us"].as_u64().context("end")?;
+    let timeout = probe["timeout_us"].as_u64().context("deadline")?;
+    ensure!(
+        timeout >= 8_000_000
+            && start >= timeout
+            && end > start
+            && probe["boot"].as_str().is_some_and(|s| s.len() == 36)
+            && placement["manager"] == probe["boot"]
+            && placement["receipt"]["request"] == probe["request"]
+            && probe["request"] == "fccdffde9447719937e79fec8864b6af"
+            && probe["claim"] == "nonempty"
+            && probe["code"] == 0
+            && probe["stderr"] == ""
+            && placement["job"] == "pc99-reconcile"
+            && placement["members"] == 2
+            && placement["receipt"]["calls"] == 32
+            && placement["receipt"]["retired"] == true
+    );
+    let tick = placement["receipt"]["challenge"]
+        .as_u64()
+        .context("challenge")?;
+    let raw = fs::read(dir.join(format!("timeout-{n}.serial.gz")))?;
+    let mut reader = flate2::bufread::GzDecoder::new(raw.as_slice());
+    let mut serial = Vec::new();
+    (&mut reader).take(65537).read_to_end(&mut serial)?;
+    ensure!(reader.get_ref().is_empty() && serial.len() <= 65536);
+    let text = String::from_utf8_lossy(&serial).replace('\r', "");
+    let marker =
+        format!("[rt] PC99 admission challenge=0x{tick:016x}\n[rt] PC99 admission granted\n");
+    let (_, after) = text.split_once(&marker).context("grant")?;
+    ensure!(
+        tick != 0
+            && text.matches("PC99 admission challenge=").count() == 1
+            && text.matches("PC99 admission granted").count() == 1
+    );
+    if growing && n == 0 {
         ensure!(
-            timeout >= 8_000_000
-                && start >= timeout
-                && end > start
-                && probe["boot"].as_str().is_some_and(|s| s.len() == 36)
-                && placement["manager"] == probe["boot"]
-                && placement["receipt"]["request"] == probe["request"]
-                && probe["request"] == "fccdffde9447719937e79fec8864b6af"
-                && probe["claim"] == "nonempty"
-                && probe["code"] == 0
-                && probe["stderr"] == ""
-                && placement["job"] == "pc99-reconcile"
-                && placement["members"] == 2
-                && placement["receipt"]["calls"] == 32
-                && placement["receipt"]["retired"] == true
+            after.contains("PC99 deleted slot retry reported InvalidCapability")
+                && !after.contains("PC99 survivor calls=")
         );
-        let tick = placement["receipt"]["challenge"]
-            .as_u64()
-            .context("challenge")?;
-        let raw = fs::read(dir.join(format!("timeout-{n}.serial.gz")))?;
-        let mut reader = flate2::bufread::GzDecoder::new(raw.as_slice());
-        let mut serial = Vec::new();
-        (&mut reader).take(65537).read_to_end(&mut serial)?;
-        ensure!(reader.get_ref().is_empty() && serial.len() <= 65536);
-        let text = String::from_utf8_lossy(&serial).replace('\r', "");
-        let marker =
-            format!("[rt] PC99 admission challenge=0x{tick:016x}\n[rt] PC99 admission granted\n");
-        let (_, after) = text.split_once(&marker).context("grant")?;
+    } else {
         ensure!(
-            tick != 0
-                && text.matches("PC99 admission challenge=").count() == 1
-                && text.matches("PC99 admission granted").count() == 1
+            after.contains("PC99 survivor calls=32 page intact suspended slots removed unmapped")
+                && after.ends_with("[rt] parking on fault_ep\n")
         );
-        if growing && n == 0 {
-            ensure!(
-                after.contains("PC99 deleted slot retry reported InvalidCapability")
-                    && !after.contains("PC99 survivor calls=")
-            );
-        } else {
-            ensure!(
-                after.contains(
-                    "PC99 survivor calls=32 page intact suspended slots removed unmapped"
-                ) && after.ends_with("[rt] parking on fault_ep\n")
-            );
-        }
-        Ok((
-            Recovery {
-                placement,
-                serial,
-                timeout,
-                end,
-            },
-            start,
-        ))
-    };
-    let (first, _) = read(0)?;
-    let (last, start) = read(1)?;
+    }
+    Ok((
+        Recovery {
+            placement,
+            serial,
+            timeout,
+            end,
+        },
+        start,
+    ))
+}
+
+fn replay_snapshots(dir: &Path, growing: bool) -> Result<Recovery> {
+    let (first, _) = read_snapshot(dir, 0, growing)?;
+    let (last, start) = read_snapshot(dir, 1, growing)?;
     ensure!(
         last.serial.starts_with(&first.serial)
             && (growing == (first.serial.len() < last.serial.len()))
@@ -970,5 +1046,43 @@ fn replay_snapshots(dir: &Path, growing: bool) -> Result<Recovery> {
                 .checked_sub(first.end)
                 .is_some_and(|gap| gap >= 5_000_000)
     );
+    Ok(last)
+}
+
+// This retained failure has one refused inspection followed by a
+// positive one. Do not use the terminal receipt for the earlier read.
+fn replay_pending(dir: &Path) -> Result<Recovery> {
+    use std::io::Read;
+    let (last, start) = read_snapshot(dir, 1, false)?;
+    let probe: serde_json::Value = serde_json::from_slice(&fs::read(dir.join("timeout-0.json"))?)?;
+    let begin = probe["start_us"].as_u64().context("first start")?;
+    let end = probe["end_us"].as_u64().context("first end")?;
+    ensure!(
+        probe["boot"] == last.placement["manager"]
+            && probe["request"] == last.placement["receipt"]["request"]
+            && probe["claim"] == "nonempty"
+            && probe["timeout_us"] == last.timeout
+            && begin >= last.timeout
+            && end > begin
+            && start.checked_sub(end).is_some_and(|gap| gap >= 5_000_000)
+            && probe["code"] == 1
+            && probe["stdout"] == ""
+            && probe["stderr"]
+                .as_str()
+                .is_some_and(|s| s.starts_with("aos-pc: invalid PC completion\n"))
+    );
+    let raw = fs::read(dir.join("timeout-0.serial.gz"))?;
+    let mut reader = flate2::bufread::GzDecoder::new(raw.as_slice());
+    let mut prefix = Vec::new();
+    (&mut reader).take(65537).read_to_end(&mut prefix)?;
+    let text = String::from_utf8_lossy(&prefix);
+    ensure!(
+        reader.get_ref().is_empty()
+            && prefix.len() < last.serial.len()
+            && last.serial.starts_with(&prefix)
+            && text.contains("PC99 deleted slot retry reported InvalidCapability")
+            && !text.contains("PC99 survivor calls=")
+    );
+    ensure!(replay_snapshots(dir, true).is_err());
     Ok(last)
 }

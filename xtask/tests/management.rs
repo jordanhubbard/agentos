@@ -15,6 +15,8 @@ mod installed_pair;
 mod installed_pc;
 #[path = "management/reboot.rs"]
 mod reboot;
+#[path = "management/tcg.rs"]
+mod tcg;
 #[path = "management/uart.rs"]
 mod uart;
 use anyhow::{ensure, Result};
@@ -433,6 +435,35 @@ fn run_with_ready(
     media: Media,
     ready: impl FnOnce(&Client, &mut Vm) -> Result<Option<[u64; 4]>>,
 ) -> Result<()> {
+    run_with_tcg(repo, out, dir, stage, other, media, Tcg::Default, ready)
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Tcg {
+    Default,
+    Single,
+}
+
+impl Tcg {
+    fn accel(self) -> &'static str {
+        match self {
+            Self::Default => "tcg",
+            Self::Single => "tcg,thread=single",
+        }
+    }
+}
+
+fn run_with_tcg(
+    repo: &Path,
+    out: &Path,
+    dir: &Path,
+    stage: &str,
+    other: &str,
+    media: Media,
+    tcg: Tcg,
+    ready: impl FnOnce(&Client, &mut Vm) -> Result<Option<[u64; 4]>>,
+) -> Result<()> {
+    ensure!(tcg == Tcg::Default || stage == "arm-runtime");
     let arm_installer = stage == "arm-installer";
     let virt_install = media != Media::Standard;
     ensure!(!virt_install || arm_installer);
@@ -455,7 +486,7 @@ fn run_with_ready(
             "-cpu",
             "cortex-a57",
             "-accel",
-            "tcg",
+            tcg.accel(),
             "-m",
             "2G",
             "-smp",
