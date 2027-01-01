@@ -257,6 +257,7 @@ fn screen_captures<const N: usize>(
     let five_control = names.clone().eq(["five", "trio"]) || names.clone().eq(["five", "half"]);
     let trio_control = names.clone().eq(["trio", "fifo16"]);
     let frame_control = names.clone().eq(["framegroup", "deepgroup", "serial20"])
+        || names.clone().eq(["framegroup", "frame25"])
         || names.clone().eq(["framegroup", "five"])
         || names.eq(["framegroup", "fold"]);
     let compare_serial37 = drivers.iter().any(|(name, _)| *name == "serial37");
@@ -264,7 +265,7 @@ fn screen_captures<const N: usize>(
     let compare_plain = drivers.iter().any(|(name, _)| {
         matches!(
             *name,
-            "unblock" | "ratio" | "serial10" | "five" | "fold" | "fifo16"
+            "unblock" | "ratio" | "serial10" | "five" | "frame25" | "fold" | "fifo16"
         )
     });
     // Limit execution-order attribution to pinned images with this pairing loop.
@@ -283,6 +284,7 @@ fn screen_captures<const N: usize>(
                 | "deepgroup"
                 | "serial20"
                 | "five"
+                | "frame25"
                 | "fifo16"
                 | "unblock"
                 | "ratio"
@@ -304,7 +306,8 @@ fn screen_captures<const N: usize>(
         let mut cost_passes = 0;
         let mut repeat_keys = Vec::new();
         for n in 1..=3 {
-            let id = format!("{driver}-{n}");
+            let file = if driver == "frame25" { "mid" } else { driver };
+            let id = format!("{file}-{n}");
             let raw = read_receipt(&dir.join("paired"), &id, 0)?;
             let identity = trace_image::parse(&raw).context("pilot launch identity")?;
             if let Some((loader, image)) = expected {
@@ -2754,6 +2757,7 @@ fn check_pilot_schedule(serial: &str, profile: &str) -> Result<()> {
             | "deepgroup"
             | "serial20"
             | "five"
+            | "frame25"
             | "trio"
             | "half"
             | "rqhalf"
@@ -2857,6 +2861,10 @@ fn normalize_pilot(serial: &str, profile: &str) -> Result<String> {
         ),
         "half" => (
             TRACE_BOUND.replace("2000/50000", "200/5000 100/2500 2000/50000"),
+            TRACE_REFILLS.to_owned(),
+        ),
+        "frame25" => (
+            TRACE_BOUND.replace("2000/50000", "1000/25000 1000/25000 2000/50000"),
             TRACE_REFILLS.to_owned(),
         ),
         "five" => (
