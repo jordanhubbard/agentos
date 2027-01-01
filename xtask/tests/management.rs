@@ -19,6 +19,8 @@ mod reboot;
 mod tcg;
 #[path = "management/uart.rs"]
 mod uart;
+#[path = "management/usb.rs"]
+mod usb;
 use anyhow::{ensure, Result};
 use inputs::*;
 use serde_json::json;
@@ -1764,6 +1766,41 @@ fn enrollment_validation_and_failed_exec_race() -> Result<()> {
         }
     }
     ensure!(winners == 1 && !root.join("enrollment").exists());
+    // No inherited scratch authority in an ordinary management launch.
+    let disk = root.join("scratch.raw");
+    ensure!(!disk.exists());
+    for (stage, size) in [("pc-usb-lab\n", 66u64 << 20), ("pi-usb-lab\n", 96u64 << 20)] {
+        write("rootfs/etc/stage", stage.as_bytes())?;
+        for alias in [false, true] {
+            if alias {
+                symlink("linux", &disk)?;
+            } else {
+                write("scratch.raw", b"keep")?;
+            }
+            manifest()?;
+            let err = refusal(launch().output()?)?;
+            ensure!(
+                err.contains("cannot create fresh USB scratch disk")
+                    && !root.join("enrollment").exists(),
+                "{err}"
+            );
+            ensure!(
+                fs::read(&disk)?
+                    == if alias {
+                        b"linux".as_slice()
+                    } else {
+                        b"keep".as_slice()
+                    }
+            );
+            fs::remove_file(&disk)?;
+        }
+        manifest()?;
+        ensure!(refusal(launch().output()?)?.contains("cannot execute management QEMU"));
+        ensure!(
+            disk.metadata()?.len() == size && disk.metadata()?.permissions().mode() & 0o077 == 0
+        );
+        fs::remove_file(&disk)?;
+    }
     ensure!(refusal(launch().output()?)?.contains("enrollment unavailable"));
     Ok(())
 }

@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: BSD-2-Clause
-//! Diskless service processor on a private loopback port. No host filesystem.
+//! Loopback service processor. Only USB labs get a fresh virtual scratch disk.
 #[cfg(target_os = "linux")]
 struct Boot {
     kernel: std::fs::File,
     initrd: std::fs::File,
     arm: bool,
+    usb_bytes: Option<u64>,
 }
 
 // QEMU opens its boot files after exec. Even a retained descriptor to
@@ -114,7 +115,13 @@ fn consume(root: &std::path::Path) -> anyhow::Result<Boot> {
     ensure!(
         matches!(
             stage.as_str(),
-            "installer\n" | "arm-installer\n" | "runtime\n" | "arm-runtime\n" | "pc-runtime\n"
+            "installer\n"
+                | "arm-installer\n"
+                | "runtime\n"
+                | "arm-runtime\n"
+                | "pc-runtime\n"
+                | "pc-usb-lab\n"
+                | "pi-usb-lab\n"
         ),
         "invalid management stage"
     );
@@ -126,12 +133,17 @@ fn consume(root: &std::path::Path) -> anyhow::Result<Boot> {
         kernel,
         initrd,
         arm: stage == "arm-runtime\n",
+        usb_bytes: match stage.as_str() {
+            "pc-usb-lab\n" => Some(66 << 20),
+            "pi-usb-lab\n" => Some(96 << 20),
+            _ => None,
+        },
     })
 }
 
 #[cfg(target_os = "linux")]
 fn main() -> anyhow::Result<()> {
-    use anyhow::ensure;
+    use anyhow::{ensure, Context};
     use std::{
         env,
         os::unix::{fs::MetadataExt, io::AsRawFd, process::CommandExt},
@@ -153,6 +165,35 @@ fn main() -> anyhow::Result<()> {
     );
     let mut qemu = Command::new("qemu-system-x86_64");
     let boot = consume(&root)?;
+    // The caller cannot name or reuse a target. QEMU opens the inherited
+    // descriptor so replacing a directory entry cannot redirect writes.
+    let _scratch = if let Some(bytes) = boot.usb_bytes {
+        use std::os::unix::fs::OpenOptionsExt;
+        let file = std::fs::File::options()
+            .read(true)
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(root.join("scratch.raw"))
+            .context("cannot create fresh USB scratch disk")?;
+        file.set_len(bytes)?;
+        let fd = file.as_raw_fd();
+        ensure!(
+            fd > 2 && unsafe { libc::fcntl(fd, libc::F_SETFD, 0) } == 0,
+            "scratch fd inheritance"
+        );
+        qemu.args([
+            "-device",
+            "qemu-xhci",
+            "-drive",
+            &format!("if=none,id=usbtarget,format=raw,file=/proc/self/fd/{fd}"),
+            "-device",
+            "usb-storage,drive=usbtarget,serial=AOS-MANAGED,removable=on",
+        ]);
+        Some(file)
+    } else {
+        None
+    };
     if boot.arm {
         qemu.args(["-chardev", "socket,id=ctrl,path=control,server=on,wait=off"]);
     }

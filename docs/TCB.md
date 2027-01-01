@@ -3251,6 +3251,17 @@ firmware redirection is established. Root can change management logs and
 re-enable credentials. Keep an independent host record and terminate the
 VM on loss of trust. These instruments provide no new formal assurance.
 
+The [USB installation lab](qualification/dec31/usb-ssh/) extends only
+the explicit pc-usb-lab and pi-usb-lab management roles. The trusted
+launcher creates a new regular file after consuming enrollment. QEMU
+exposes that file through a synthetic USB controller to Linux root.
+A failed launch can leave an unused or partial scratch file. The operator
+can bypass the writer from the administrative shell. Digest checks and
+confirmation guard against mistakes by a trusted operator. They do not
+constrain that principal. The host controls QEMU, input provenance,
+SSH pin distribution and storage. No additional device authority reaches
+a seL4 protection domain. The other management roles remain diskless.
+
 The [management launcher](../xtask/src/bin/agentos-management.rs)
 consumes one local enrollment before starting the service VM.
 Linux seals private copies of the management kernel and initrd before
