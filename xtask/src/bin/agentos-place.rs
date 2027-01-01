@@ -107,6 +107,7 @@ impl Member {
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct Receipt {
+    request: String,
     before: u64,
     after: u64,
     stopped: [u64; 4],
@@ -114,10 +115,11 @@ struct Receipt {
     epoch: u8,
     retired: u8,
 }
-fn receipt(text: &str) -> Result<Receipt> {
+fn receipt(text: &str, request: &str) -> Result<Receipt> {
     let r: Receipt = serde_json::from_str(text)?;
     ensure!(
-        r.seq == 6
+        r.request == request
+            && r.seq == 6
             && r.epoch == 2
             && r.retired == 1
             && r.before < r.after
@@ -175,11 +177,11 @@ fn validate_request(id: &str) -> Result<()> {
 fn main() -> Result<()> {
     let job = env::args()
         .nth(1)
-        .context("expected arm-progress, pc99-survivor or pc99-reconcile")?;
+        .context("expected arm-progress, arm-reconcile, pc99-survivor or pc99-reconcile")?;
     ensure!(env::args().count() == 2, "expected a single job");
-    let inspect = job == "pc99-reconcile";
+    let inspect = job == "pc99-reconcile" || job == "arm-reconcile";
     let role = match job.as_str() {
-        "arm-progress" => "arm-runtime",
+        "arm-progress" | "arm-reconcile" => "arm-runtime",
         "pc99-survivor" | "pc99-reconcile" => "pc-runtime",
         _ => anyhow::bail!("unsupported job"),
     };
@@ -210,20 +212,25 @@ fn main() -> Result<()> {
     let request = if inspect {
         let id = env::var("MGMT_REQUEST")?;
         validate_request(&id)?;
-        Some(id)
-    } else if pc {
-        Some(request_id()?)
+        id
     } else {
-        None
+        request_id()?
     };
-    let helper = match &request {
-        Some(id) if inspect => format!("aos-pc inspect {id}"),
-        Some(id) => {
-            eprintln!("PC submission MGMT_MANAGER={} MGMT_REQUEST={id}", node.boot);
-            format!("aos-pc submit {id}")
-        }
-        None => "aos-node progress".to_owned(),
+    let (name, helper, submit) = if pc {
+        ("PC", "aos-pc", "submit")
+    } else {
+        ("Arm", "aos-node", "progress")
     };
+    let operation = if inspect {
+        "inspect"
+    } else {
+        eprintln!(
+            "{name} submission MGMT_MANAGER={} MGMT_REQUEST={request}",
+            node.boot
+        );
+        submit
+    };
+    let helper = format!("{helper} {operation} {request}");
     // boot has already passed the UUID syntax check. Recheck in the same
     // pinned session as dispatch. Never retry or redirect on any failure.
     let command = format!(
@@ -233,10 +240,10 @@ fn main() -> Result<()> {
     let result = node
         .ssh(&command)
         .and_then(|s| {
-            if let Some(id) = &request {
-                pc_receipt(&s, id)
+            if pc {
+                pc_receipt(&s, &request)
             } else {
-                Ok(serde_json::to_value(receipt(&s)?)?)
+                Ok(serde_json::to_value(receipt(&s, &request)?)?)
             }
         })
         .context("placement unconfirmed, fence and reconcile before reuse")?;
@@ -283,10 +290,11 @@ mod tests {
     }
     #[test]
     fn require_progress_and_retirement() {
-        let good = json!({"seq":6,"epoch":2,"retired":1,"before":4095,"after":4096,"stopped":[4900,0,4900,0]});
-        assert!(receipt(&good.to_string()).is_ok());
+        let good = json!({"request":"test","seq":6,"epoch":2,"retired":1,"before":4095,"after":4096,"stopped":[4900,0,4900,0]});
+        assert!(receipt(&good.to_string(), "test").is_ok());
         for (field, value) in [
             ("before", json!(4096)),
+            ("request", json!("other")),
             ("after", json!(4095)),
             ("seq", json!(5)),
             ("retired", json!(0)),
@@ -296,7 +304,7 @@ mod tests {
         ] {
             let mut bad = good.clone();
             bad[field] = value;
-            assert!(receipt(&bad.to_string()).is_err());
+            assert!(receipt(&bad.to_string(), "test").is_err());
         }
     }
     #[test]

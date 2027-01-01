@@ -219,7 +219,7 @@ pub(super) fn exercise(
     ensure!(management_boot(client)? == boot && target.0.try_wait()?.is_none());
     shell.check("verified", &boot, role)?;
     if arm {
-        interrupted_status(client, target, out)?;
+        interrupted_status(client, target, out, &mut shell)?;
     }
     writeln!(
         events,
@@ -310,7 +310,12 @@ pub(super) fn replay_profiles(evidence: &Path, profiles: &[&str]) -> Result<()> 
 
 // Terminal fault injection only, on a disposable target after both
 // workers have retired. Never resend commands in the operational path.
-fn interrupted_status(client: &Client, target: &mut Vm, out: &Path) -> Result<()> {
+fn interrupted_status(
+    client: &Client,
+    target: &mut Vm,
+    out: &Path,
+    shell: &mut Shell,
+) -> Result<()> {
     let pid = target.0.id() as libc::pid_t;
     ensure!(target.0.try_wait()?.is_none());
     // SAFETY: an owned, unreaped child. Vm also kills stopped children on error.
@@ -325,7 +330,6 @@ fn interrupted_status(client: &Client, target: &mut Vm, out: &Path) -> Result<()
         "aos-node 14 status; rc=$?; echo exit=$rc; exit $rc",
         &[],
     )?;
-    ensure!(unsafe { libc::kill(pid, libc::SIGCONT) } == 0);
     fs::write(
         out.join("timeout.txt"),
         [&lost.stdout[..], &lost.stderr].concat(),
@@ -334,6 +338,20 @@ fn interrupted_status(client: &Client, target: &mut Vm, out: &Path) -> Result<()
         lost.status.code() == Some(142) && lost.stdout == b"exit=142\n",
         "{lost:?}"
     );
+    // The timed-out helper closed its port. Arm the independent reader
+    // before the target can send a late frame into an unopened channel.
+    // Do not consume bytes until the guard has refused the second helper.
+    writeln!(
+        shell.channel.get_mut(),
+        "exec 3</dev/aos-control && echo reader-ready"
+    )?;
+    let mut line = String::new();
+    shell.channel.read_line(&mut line)?;
+    ensure!(
+        line == "reader-ready\n",
+        "late reader unavailable: {line:?}"
+    );
+    ensure!(unsafe { libc::kill(pid, libc::SIGCONT) } == 0);
     sleep(Duration::from_millis(400));
     let retry = client.noninteractive(&client.key, "aos-node 14 status", &[])?;
     let report = json!({"timeout":lost.status.code(),"retry":retry.status.code(),
@@ -349,19 +367,59 @@ fn interrupted_status(client: &Client, target: &mut Vm, out: &Path) -> Result<()
         "{report}"
     );
     // Independent root inspection of the abandoned frame, never clear the lock.
-    let raw = client.noninteractive(
-        &client.key,
-        "timeout 3 dd if=/dev/aos-control bs=1 count=39 2>/dev/null",
-        &[],
+    writeln!(
+        shell.channel.get_mut(),
+        "timeout 3 dd bs=1 count=39 <&3 2>/dev/null; rc=$?; exec 3<&-; echo done=$rc"
     )?;
-    fs::write(out.join("late.bin"), &raw.stdout)?;
+    use std::io::Read;
+    let mut raw = [0u8; 39];
+    shell.channel.read_exact(&mut raw)?;
+    fs::write(out.join("late.bin"), raw)?;
+    line.clear();
+    shell.channel.read_line(&mut line)?;
+    ensure!(line == "done=0\n", "late frame read failed: {line:?}");
+    check_late(out, &raw)?;
+    println!("late STATUS 14 matched terminal counters after guarded refusal");
+    Ok(())
+}
+
+fn check_late(out: &Path, raw: &[u8]) -> Result<()> {
+    let rows = fs::read_to_string(out.join("node.jsonl"))?;
+    let last: serde_json::Value = serde_json::from_str(rows.lines().last().unwrap_or(""))?;
+    let reply = &last["reply"];
     ensure!(
-        raw.status.success()
-            && raw.stdout.len() == 39
-            && raw.stdout[..6] == [1, 14, 4, 0, 3, 3]
-            && raw.stdout.iter().fold(0, |a, b| a ^ b) == 0,
-        "{raw:?}"
+        last["request"] == "13 status"
+            && reply["seq"] == 13
+            && reply["result"] == 4
+            && reply["epoch"] == 3
+            && reply["active"] == 0
+            && reply["retired"] == 3
     );
+    let counts: [u64; 4] = serde_json::from_value(reply["counters"].clone())?;
+    let mut expected = vec![1, 14, 4, 0, 3, 3];
+    for n in counts {
+        expected.extend(n.to_le_bytes());
+    }
+    expected.push(expected.iter().fold(0, |a, b| a ^ b));
+    ensure!(raw == expected, "late response differs from STATUS 13");
+    Ok(())
+}
+
+pub(super) fn replay_late(out: &Path) -> Result<()> {
+    let event: serde_json::Value =
+        serde_json::from_slice(&fs::read(out.join("control-loss.json"))?)?;
+    ensure!(
+        event
+            == json!({"timeout":142,"retry":1,"stdout":"",
+        "stderr":"aos-node: previous exchange uncertain, fence target before recovery\n"})
+    );
+    let mut bytes = fs::read(out.join("late.bin"))?;
+    check_late(out, &bytes)?;
+    ensure!(check_late(out, &bytes[..38]).is_err());
+    // A different terminal count with its checksum repaired must fail.
+    bytes[6] ^= 1;
+    bytes[38] ^= 1;
+    ensure!(check_late(out, &bytes).is_err());
     Ok(())
 }
 

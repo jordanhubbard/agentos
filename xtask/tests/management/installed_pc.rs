@@ -262,7 +262,7 @@ fn run_pc(
         deny(&pool, "PC admission unavailable")?;
     }
     ensure!(arm_target.0.try_wait()?.is_none() && target.0.try_wait()?.is_none());
-    let counters = installed_pair::placement(out, &pc, arm, &boot, &other)?;
+    let counters = installed_pair::placement(out, &pc, arm, &boot, &other, discard)?;
     ensure!(target.0.try_wait()?.is_none() && arm_target.0.try_wait()?.is_none());
     ensure!(management_boot(&pc)? == boot && management_boot(arm)? == other);
     pc.command("rm /root/.ssh/authorized_keys")?;
@@ -295,18 +295,28 @@ fn replacement_is_not_an_install() -> Result<()> {
 fn paired_admission_replay() -> Result<()> {
     use serde_json::Value;
     use std::io::Read;
-    let root =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/dec31/pc-admission");
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/dec31");
+    let failed = root.join("arm-reconcile/ordinary");
+    let result: Value = serde_json::from_slice(&fs::read(failed.join("result.json"))?)?;
+    ensure!(result["passed"] == false);
+    let failed = failed.join("arm-runtime-restart");
+    ensure!(fs::read(failed.join("late.bin"))?.is_empty());
+    ensure!(reboot::replay_late(&failed).is_err());
     let mut identities = std::collections::BTreeSet::new();
     let mut challenges = std::collections::BTreeSet::new();
-    for run in ["efi", "installed", "combined", "discard", "ordinary"] {
-        let fresh = matches!(run, "discard" | "ordinary");
-        let root = if fresh {
-            root.with_file_name("pc-reconcile")
-        } else {
-            root.clone()
-        };
-        let dir = root.join(run);
+    for (suite, run) in [
+        ("pc-admission", "efi"),
+        ("pc-admission", "installed"),
+        ("pc-admission", "combined"),
+        ("pc-reconcile", "discard"),
+        ("pc-reconcile", "ordinary"),
+        ("arm-reconcile", "discard"),
+        ("arm-reconcile", "normal"),
+        ("arm-reconcile", "read-discard"),
+        ("arm-reconcile", "read-ordinary"),
+    ] {
+        let fresh = suite != "pc-admission";
+        let dir = root.join(suite).join(run);
         let read = |name: &str| -> Result<Value> {
             Ok(serde_json::from_slice(&fs::read(dir.join(name))?)?)
         };
@@ -341,9 +351,15 @@ fn paired_admission_replay() -> Result<()> {
             );
         }
         reboot::replay_profiles(&dir, &["arm-runtime-restart"])?;
+        if suite == "arm-reconcile" {
+            reboot::replay_late(&dir.join("arm-runtime-restart"))?;
+        }
         let arm = read("placement.json")?;
         let pc = read("pc.json")?;
         let recovered = fresh.then(|| read("reconciled.json")).transpose()?;
+        let arm_recovered = (suite == "arm-reconcile")
+            .then(|| read("arm-reconciled.json"))
+            .transpose()?;
         let records = |name: &str| -> Result<Vec<Value>> {
             Ok(fs::read_to_string(dir.join(name))?
                 .lines()
@@ -378,7 +394,7 @@ fn paired_admission_replay() -> Result<()> {
             let mut expected = json!({"calls":32,"retired":true,"challenge":tick});
             let mut action = "pc99-survivor";
             if let Some(observed) = &recovered {
-                let discarded = run == "discard";
+                let discarded = run.ends_with("discard");
                 if discarded {
                     action = "pc99-reconcile";
                 }
@@ -421,12 +437,32 @@ fn paired_admission_replay() -> Result<()> {
                     && after.ends_with("[rt] parking on fault_ep\n")
             );
             let r = &a["receipt"];
+            let mut arm_job = "arm-progress";
+            if let Some(observed) = &arm_recovered {
+                let id = r["request"].as_str().context("Arm request ID")?;
+                if run.ends_with("discard") {
+                    ensure!(id == "139451ae37076e6225743166e90128b5");
+                    arm_job = "arm-reconcile";
+                }
+                ensure!(
+                    id.len() == 32
+                        && id
+                            .bytes()
+                            .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+                );
+                ensure!(r["request"] != job["receipt"]["request"]);
+                ensure!(
+                    *observed
+                        == json!({"job":"arm-reconcile","manager":a["manager"],
+                    "members":2,"receipt":r})
+                );
+            }
             let stopped: [u64; 4] = serde_json::from_value(r["stopped"].clone())?;
             let start = r["before"].as_u64().context("before")?;
             let end = r["after"].as_u64().context("after")?;
             ensure!(
                 a["members"] == 2
-                    && a["job"] == "arm-progress"
+                    && a["job"] == arm_job
                     && start < end
                     && end >= 4096
                     && stopped[0] >= end
@@ -448,7 +484,7 @@ fn paired_admission_replay() -> Result<()> {
                 json!("ffffffffffffffffffffffffffffffff");
             ensure!(check(&unrelated, &arm, &text).is_err());
             let mut mislabeled = pc.clone();
-            mislabeled["reply_discarded"] = json!(run != "discard");
+            mislabeled["reply_discarded"] = json!(!run.ends_with("discard"));
             ensure!(check(&mislabeled, &arm, &text).is_err());
         }
         let mut changed = pc.clone();
@@ -460,10 +496,22 @@ fn paired_admission_replay() -> Result<()> {
             &text.replace("admission granted", "admission refused")
         )
         .is_err());
+        if arm_recovered.is_some() {
+            let mut wrong = arm.clone();
+            wrong["receipt"]["request"] = pc["placement"]["receipt"]["request"].clone();
+            ensure!(check(&pc, &wrong, &text).is_err());
+            let mut other = arm.clone();
+            other["job"] = json!(if run.ends_with("discard") {
+                "arm-progress"
+            } else {
+                "arm-reconcile"
+            });
+            ensure!(check(&pc, &other, &text).is_err());
+        }
         let mut stale = arm.clone();
         stale["receipt"]["stopped"][2] = json!(u64::MAX);
         ensure!(check(&pc, &stale, &text).is_err());
-        println!("{run}: paired receipts verified, swapped manager, refused grant and stale counters rejected");
+        println!("{suite}/{run}: paired receipts verified, swapped manager, refused grant and stale counters rejected");
     }
     Ok(())
 }

@@ -1,0 +1,4 @@
+{"arm_manager":"247f4023-9a59-4a3c-b846-ce0a4306e3f1","arm_pid":201294,"cross_host_denials":2,"cross_key_denials":2,"elapsed_us":6900417,"pc_manager":"ef610b19-c1f6-4575-87e3-3eb166664cbe","pc_pid":174753,"phase":"both_ready"}
+{"console_bytes":10253,"elapsed_us":7588752,"phase":"pc_stopped"}
+{"console_bytes":10253,"elapsed_us":30606924,"phase":"arm_finished_pc_stopped"}
+{"elapsed_us":30607005,"phase":"pc_continued"}
