@@ -365,3 +365,51 @@ fn arm_archive() -> Result<()> {
     ensure!(combined["arm_bytes"] == json!(lengths));
     Ok(())
 }
+
+// Replay the loopback evidence separately from the TAP carrier-loss gate.
+#[test]
+#[ignore = "requires the monitored installer archive and independent disk pins"]
+fn monitored_archive() -> Result<()> {
+    use serde_json::Value;
+    let dir = PathBuf::from(env::var("MGMT_RESULT")?);
+    let read =
+        |file: &str| -> Result<Value> { Ok(serde_json::from_slice(&fs::read(dir.join(file))?)?) };
+    let result = read("result.json")?;
+    ensure!(
+        result["passed"] == true
+            && result["direct"] == false
+            && result["physical"] == false
+            && result["pi_executed"] == false
+            && !dir.join("link.json").try_exists()?,
+        "unexpected transport or scope"
+    );
+    let (pc, pi) = expected_usb_sizes()?;
+    let pin = env::var("PC99_SHA256")?;
+    let expected = json!({"pc99":{"bytes":pc,"sha256":pin},"pi5b":{"bytes":pi,"sha256":env::var("PI5B_SHA256")?}});
+    ensure!(result["disks"] == expected, "wrong disk pair");
+    check_attached(&fs::read_to_string(dir.join("attached"))?, &expected)?;
+    require_no_com(&fs::read_to_string(dir.join("ports"))?)?;
+    ensure!(fs::read(dir.join("usb"))? == b"1\nAOS-SETUP\n");
+    let observer = read("observer.json")?;
+    let manager = fs::read_to_string(dir.join("manager.id"))?;
+    ensure!(
+        manager.len() == 36
+            && observer["manager"] == manager
+            && observer["physical"] == false
+            && observer["released"] == true
+            && observer["root_before_after"] == true
+            && observer["revoked_new_login"] == true,
+        "manager continuity or disk release missing"
+    );
+    let display = read("display.json")?;
+    ensure!(
+        display["pc_sha256"] == pin
+            && display["bars"] == 64
+            && display["serial"] == false
+            && display["network"] == false
+            && display["physical"] == false,
+        "wrong PC display"
+    );
+    replay()?;
+    arm_archive()
+}

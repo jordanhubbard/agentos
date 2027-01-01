@@ -1,0 +1,7 @@
+The exact fitted setup from the menu must boot over restricted loopback,
+install both disks from pinned SSH, relinquish the PC backing file and
+remain available as root while the installed PC boots without COM.
+Recover two PC frames and two Arm virt UART boots with independent
+collector identities. Reject stale/crossed data, corrupted archive and
+new login after revocation. Keep direct TAP and carrier tests separate.
+No physical access or installed Pi execution is inferred.

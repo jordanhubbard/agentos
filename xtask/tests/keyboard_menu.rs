@@ -157,6 +157,25 @@ fn ssh_installer() {
             assert_eq!(row[key], true);
         }
     }
+    assert_eq!(summary["pi_executed"], false);
+    assert_eq!(
+        Path::new(summary["pc_observer"].as_str().unwrap()),
+        out.join("write/observer.json")
+    );
+    let observer = read("write/observer.json");
+    assert_eq!(
+        observer["manager"],
+        fs::read_to_string(out.join("write/manager.id")).unwrap()
+    );
+    assert_eq!(observer["root_before_after"], true);
+    assert_eq!(observer["revoked_new_login"], true);
+    let display = read("write/display.json");
+    assert_eq!(display["pc_sha256"], summary["pc99_sha256"]);
+    assert_eq!(display["serial"], false);
+    assert_eq!(
+        read("write/combined.json")["display"],
+        observer["collector"]
+    );
     let debug = read("debug/result.json");
     assert_eq!(debug["direct"], false);
     assert_eq!(debug["installer_sha256"], summary["sha256"]);

@@ -6,6 +6,17 @@
 
 **Status:** Authoritative architecture and implementation design
 
+### Post-release installer monitoring
+
+[Private SSH setup](docs/qualification/jan01/ssh-monitor/) now rehearses
+USB handoff in QEMU. A separate Linux manager relinquishes the PC disk,
+then collects two display snapshots during a read-only boot. The host
+controls QMP and relays pixels through a virtual USB adapter. A second
+channel observes an independent Arm virt machine. The SSH operator has
+root authority over the manager. Neither the manager nor this simulated
+capture path is a trusted measurement of physical hardware. The Pi disk
+is verified as data and has no resident SSH service.
+
 ### Release review for 0.10.0
 
 The [hosted installer](docs/qualification/dec31/install-menu/) takes line
