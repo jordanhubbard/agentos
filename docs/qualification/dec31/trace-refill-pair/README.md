@@ -76,6 +76,35 @@ credit. REFILL_COMPARISON in [replay](replay.gz) gives pooled counts,
 nanoseconds, and separate head and usage ranks under the [same
 event contract](../trace-budget-edges/#event-contract).
 
+### Which refusals account for the wait?
+
+The [follow-up replay](tail-replay.gz) groups queued time by individual
+refusal until the next syscall entry, including zero waits. It checks
+the sample count against all refusals and sums against the original
+queue totals. Later means second or subsequent refusal in the same
+operation. Long means at least 15 ms of accumulated host queue time
+after one refusal, using the lower edge of the earlier 15–25 ms
+duration class. An operation may have multiple long waits. These
+columns overlap and cannot be added.
+
+| Profile | Arm and side | Calls with repeats | Later seconds | Median / p99 ms | Long waits | Long share of seconds |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| serial20 | plain Call | 302 | 0.447 | 0.210 / 22.200 | 303 | 74.3% |
+| ratio | plain Call | 89 | 0.149 | 1.233 / 23.290 | 273 | 76.4% |
+| serial20 | plain ReplyRecv | 313 | 0.949 | 0.060 / 18.566 | 140 | 71.1% |
+| ratio | plain ReplyRecv | 86 | 0.393 | 4.056 / 19.387 | 166 | 77.0% |
+| serial20 | traced Call | 227 | 0.268 | 0.229 / 20.039 | 293 | 75.3% |
+| ratio | traced Call | 93 | 0.305 | 1.409 / 22.453 | 268 | 76.9% |
+| serial20 | traced ReplyRecv | 328 | 0.939 | 0.041 / 18.808 | 155 | 73.1% |
+| ratio | traced ReplyRecv | 78 | 0.319 | 4.269 / 19.782 | 164 | 79.3% |
+
+For traced candidate ReplyRecv, 2.945 s followed long refusals and
+only 0.319 s followed all later refusals. Even assigning all later time
+to long waits leaves at least 2.626 s after first refusals in the
+recorded intervals. Reducing repetition alone leaves the main source
+of queue time intact in this accounting. Changing the schedule could
+also change which refusals occur. No counterfactual speedup is assumed.
+
 ## Validation
 
 All eleven launches exited zero, including RX and clean stock recovery.
@@ -87,7 +116,10 @@ from trace-unblock, [swapped refill roles](swapped.gz), a [wrong requester
 link](linked.gz) and [old kernel events](wrong-events.gz) from the control.
 The [stock image guard](guard.gz), [five prior replays](regress.gz)
 and [make test-host](host.gz) passed with 699 focused tests and 186
-ignored. No default runtime changes, OS gate or hardware run here.
+ignored on the first run. The [final host suite](tail-host.gz) passed
+700 focused tests with 186 ignored. The [prior replays](tail-regress.gz)
+passed and the [cost screen](tail-screen.gz) still rejected 0/3.
+No default runtime changes, OS gate or hardware run here.
 
 ## Reproduction
 

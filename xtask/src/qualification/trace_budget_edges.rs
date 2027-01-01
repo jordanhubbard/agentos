@@ -18,6 +18,8 @@ pub(super) struct Side {
     overdrawn: u32,
     #[serde(skip)]
     first: [Vec<(u64, u64)>; 2],
+    #[serde(skip)]
+    waits: Vec<Vec<u64>>,
     // Most recent rejection before the queue interval. Zero balance
     // stays separate from overdraw and positive but insufficient credit.
     by_balance: [u32; 3],
@@ -49,10 +51,11 @@ pub(super) struct Attempt {
     rejected: u32,
     last_tick: u64,
     last_balance: Option<usize>,
+    waits: Vec<u64>,
 }
 
 impl Attempt {
-    pub(super) fn account(&self, side: &mut Side, state: &State, end: u64) -> Result<()> {
+    pub(super) fn account(&mut self, side: &mut Side, state: &State, end: u64) -> Result<()> {
         let ns = end
             .checked_sub(state.now)
             .context("budget clock reversal")?;
@@ -62,6 +65,7 @@ impl Attempt {
             ensure!(!self.pending, "queued inside uninterrupted syscall check");
             side.queued_ns[slot] += ns;
             if slot == 1 {
+                *self.waits.last_mut().context("no retry interval")? += ns;
                 side.by_balance_ns[self.last_balance.context("no prior budget refusal")?] += ns;
             }
         }
@@ -103,6 +107,7 @@ impl Attempt {
                 self.pending = false;
                 if !ok {
                     self.rejected += 1;
+                    self.waits.push(0);
                     side.overdrawn += u32::from(used > head);
                     let class = match head.cmp(&used) {
                         std::cmp::Ordering::Less => 0,
@@ -133,6 +138,9 @@ impl Attempt {
         side.calls += 1;
         side.retried += u32::from(self.rejected > 0);
         side.rejected += self.rejected;
+        if !self.waits.is_empty() {
+            side.waits.push(self.waits);
+        }
         Ok(())
     }
 }
@@ -242,6 +250,7 @@ fn retry_time_uses_latest_rejection_only() -> Result<()> {
     a.finish(&mut s)?;
     assert_eq!(s.by_balance_ns, [17, 11, 23]);
     assert_eq!(s.queued_ns, [7, 51, 29]);
+    assert_eq!(s.waits, [vec![11, 17, 23]]);
     Ok(())
 }
 
