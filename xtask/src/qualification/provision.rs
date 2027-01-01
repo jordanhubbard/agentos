@@ -5,6 +5,7 @@ use std::os::unix::fs::OpenOptionsExt;
 mod efi;
 pub(super) mod installed;
 pub(super) mod kit;
+mod transfer;
 
 const MIB: u64 = 1 << 20;
 const ESP: &str = "C12A7328-F81F-11D2-BA4B-00A0C93EC93B";
@@ -1230,10 +1231,16 @@ pub(super) fn local_kit(run: &Run) -> Result<Value> {
     }
     File::create_new(stage.join("SHA256SUMS"))?.write_all(sums.as_bytes())?;
     let digest = sha256_file(&stage.join("SHA256SUMS"))?;
+    let transfer =
+        if std::env::var_os("INSTALLER_TRANSFER").as_deref() == Some(std::ffi::OsStr::new("1")) {
+            transfer::package(&image.join("initrd"), run, &stage, &original, &pin)?
+        } else {
+            Value::Null
+        };
     let kit = run.dir.join("local-kit");
     fs::rename(stage, &kit)?;
     Ok(
-        json!({"kit":kit,"manifest_sha256":digest,"physical":false,"installer_arch":"x86_64","diagnostic_only":true}),
+        json!({"transfer":transfer,"kit":kit,"manifest_sha256":digest,"physical":false,"installer_arch":"x86_64","diagnostic_only":true}),
     )
 }
 

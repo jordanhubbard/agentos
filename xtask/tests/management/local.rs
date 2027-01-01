@@ -16,6 +16,18 @@ fn qualify(out: &Path) -> Result<()> {
     check(&image, &pin)?;
     let pc = env::var("PC99_SHA256")?;
     let pi = env::var("PI5B_SHA256")?;
+    exercise(out, scratch, pin, pc, pi)
+}
+
+fn exercise(
+    out: &Path,
+    scratch: tempfile::TempDir,
+    pin: String,
+    pc: String,
+    pi: String,
+) -> Result<()> {
+    let dir = scratch.path();
+    let image = dir.join("installer.raw");
     for digest in [&pc, &pi] {
         ensure!(
             digest.len() == 64 && digest.bytes().all(|b| b.is_ascii_hexdigit()),
@@ -146,4 +158,182 @@ fn type_keys(send: &mut impl FnMut(Value) -> Result<Value>, text: &str) -> Resul
 #[ignore]
 fn keyboard() -> Result<()> {
     report("MGMT_RESULT", qualify)
+}
+
+// Check the complete pinned transfer before starting a VM. Only the setup
+// image is materialized. The two target streams go directly to sha256sum.
+fn transfer(scratch: &Path, root: &Path, pin: &str, capacities: (u64, u64)) -> Result<[String; 3]> {
+    use std::io::{copy, Read};
+    ensure!(
+        root.symlink_metadata()?.is_dir() && fs::read_dir(root)?.count() == 4,
+        "expected exactly four transfer files"
+    );
+    let manifest = scratch.join("media.json");
+    copy_input(&root.join("media.json"), &manifest, 16384)?;
+    check(&manifest, pin)?;
+    let m: Value = serde_json::from_slice(&fs::read(&manifest)?)?;
+    ensure!(
+        m["schema"] == 1
+            && m["physical"] == false
+            && m["keyboard_qemu"] == true
+            && m["ssh_enrollment"] == false
+            && m["diagnostic_only"] == true
+            && m["media"].as_array().is_some_and(|list| list.len() == 3),
+        "unexpected transfer profile"
+    );
+    let mut pins = [String::new(), String::new(), String::new()];
+    let inputs = [
+        ("agentos-setup-x86_64.raw.zst", 128 << 20, 128 << 20),
+        ("agentos-pc99.raw.zst", capacities.0, 16 << 20),
+        ("agentos-pi5b.raw.zst", capacities.1, 16 << 20),
+    ];
+    for (index, (name, size, limit)) in inputs.into_iter().enumerate() {
+        let row = &m["media"][index];
+        ensure!(
+            row["name"] == name && row["bytes"] == size,
+            "wrong media name or capacity for {name}"
+        );
+        let hash = |field: &str| -> Result<String> {
+            let digest = row[field].as_str().unwrap_or_default();
+            ensure!(
+                digest.len() == 64 && digest.bytes().all(|b| b.is_ascii_hexdigit()),
+                "invalid digest"
+            );
+            Ok(digest.to_owned())
+        };
+        let archive = scratch.join(name);
+        copy_input(&root.join(name), &archive, limit)?;
+        check(&archive, &hash("packed_sha256")?)?;
+        pins[index] = hash("sha256")?;
+    }
+    for (index, (name, size, _)) in inputs.into_iter().enumerate() {
+        let packed = fs::read(scratch.join(name))?;
+        ensure!(
+            zstd::zstd_safe::find_frame_compressed_size(&packed) == Ok(packed.len())
+                && matches!(zstd::zstd_safe::get_frame_content_size(&packed),Ok(Some(n)) if n==size),
+            "invalid transfer frame {name}"
+        );
+        let mut decoder = zstd::Decoder::new(&packed[..])?;
+        decoder.window_log_max(23)?;
+        let mut stream = decoder.take(size + 1);
+        if index == 0 {
+            let image = scratch.join("installer.raw");
+            ensure!(copy(&mut stream, &mut File::create_new(&image)?)? == size);
+            check(&image, &pins[index])?;
+        } else {
+            let mut sha = Command::new("sha256sum")
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .spawn()?;
+            let decoded = copy(&mut stream, &mut sha.stdin.take().unwrap());
+            let digest = ok(sha.wait_with_output()?)?;
+            ensure!(
+                decoded? == size && digest.split_whitespace().next() == Some(&pins[index]),
+                "decoded transfer mismatch for {name}"
+            );
+        }
+        println!("verified {name} {size} {}", pins[index]);
+    }
+    Ok(pins)
+}
+
+fn receive(out: Option<&Path>) -> Result<()> {
+    let scratch = tempfile::tempdir()?;
+    let root = PathBuf::from(env::var("TRANSFER_DIR")?);
+    let [pin, pc, pi] = transfer(
+        scratch.path(),
+        &root,
+        &env::var("TRANSFER_SHA256")?,
+        usb_boot::expected_usb_sizes()?,
+    )?;
+    if let Some(out) = out {
+        exercise(out, scratch, pin, pc, pi)
+    } else {
+        Ok(scratch.close()?)
+    }
+}
+
+#[test]
+#[ignore = "requires private transfer directory and independent manifest pin"]
+fn verify_transfer() -> Result<()> {
+    receive(None)
+}
+
+#[test]
+#[ignore = "boots extracted setup on isolated QEMU USB"]
+fn boot_transfer() -> Result<()> {
+    report("MGMT_RESULT", |out| receive(Some(out)))
+}
+
+#[path = "fit_setup.rs"]
+mod fit_setup;
+
+fn private_parent(output: &Path) -> Result<&Path> {
+    use std::os::unix::fs::MetadataExt;
+    let parent = output
+        .parent()
+        .ok_or_else(|| anyhow::anyhow!("missing parent directory"))?;
+    let meta = parent.symlink_metadata()?;
+    // SAFETY: geteuid takes no arguments.
+    ensure!(
+        output.is_absolute()
+            && meta.is_dir()
+            && meta.mode() & 0o077 == 0
+            && meta.uid() == unsafe { libc::geteuid() },
+        "absolute destination in private directory required"
+    );
+    Ok(parent)
+}
+
+fn publish_image(source: &Path, pin: &str, output: &Path) -> Result<()> {
+    let parent = private_parent(output)?;
+    let mut file = tempfile::NamedTempFile::new_in(parent)?;
+    std::io::copy(&mut File::open(source)?, file.as_file_mut())?;
+    file.as_file().sync_all()?;
+    check(file.path(), pin)?;
+    file.persist_noclobber(output)?;
+    File::open(parent)?.sync_all()?;
+    println!("verified setup disk {output:?} sha256 {pin}");
+    Ok(())
+}
+
+#[test]
+#[ignore = "publish a fresh regular setup file, never a disk device"]
+fn unpack_transfer() -> Result<()> {
+    let output = PathBuf::from(env::var("TRANSFER_RAW")?);
+    let scratch = tempfile::tempdir()?;
+    let root = PathBuf::from(env::var("TRANSFER_DIR")?);
+    let [pin, _, _] = transfer(
+        scratch.path(),
+        &root,
+        &env::var("TRANSFER_SHA256")?,
+        usb_boot::expected_usb_sizes()?,
+    )?;
+    publish_image(&scratch.path().join("installer.raw"), &pin, &output)?;
+    scratch.close()?;
+    Ok(())
+}
+
+#[test]
+fn transfer_publication_is_exclusive() -> Result<()> {
+    use std::os::unix::fs::{symlink, PermissionsExt};
+    let private = tempfile::tempdir()?;
+    let dir = private.path();
+    fs::set_permissions(dir, fs::Permissions::from_mode(0o700))?;
+    let src = dir.join("source");
+    let dst = dir.join("setup.raw");
+    let empty = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+    fs::write(&src, b"changed")?;
+    ensure!(publish_image(&src, empty, &dst).is_err() && !dst.try_exists()?);
+    fs::write(&src, b"")?;
+    symlink(&src, &dst)?;
+    ensure!(publish_image(&src, empty, &dst).is_err() && dst.is_symlink());
+    fs::remove_file(&dst)?;
+    publish_image(&src, empty, &dst)?;
+    fs::write(&dst, b"existing")?;
+    ensure!(publish_image(&src, empty, &dst).is_err() && fs::read(&dst)? == b"existing");
+    fs::remove_file(&dst)?;
+    fs::set_permissions(dir, fs::Permissions::from_mode(0o755))?;
+    ensure!(publish_image(&src, empty, &dst).is_err() && !dst.try_exists()?);
+    Ok(())
 }
