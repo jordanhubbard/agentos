@@ -1,0 +1,7 @@
+Provision an installed x86 PC99 and Arm virt pair using only the pinned
+offline keyboard setup and Arm firmware for payloads. No original target
+files, USB module, SSH enrollment or rebuild fallback. Check the source
+pins before QEMU. Reject swapped, modified and symlinked inputs. Exercise
+both cancellation and confirmed writes. Preserve exact installed file
+identity and validate placement, journal and reboot without setup.
+No physical Pi or HP qualification.
