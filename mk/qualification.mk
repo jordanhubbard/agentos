@@ -1108,12 +1108,13 @@ qualification-trace-dual-period-replay qualification-trace-dual-period-screen: e
 qualification-trace-dual-period-replay qualification-trace-dual-period-screen: BATCH_REPLAY := budget::residency::admission::release::dual_period
 
 # Private QEMU experiments only. Refuse any dirty lab or reused output.
-.PHONY: qualification-trace-status-frame-live qualification-trace-status-scalar-live
-qualification-trace-status-frame-live qualification-trace-status-scalar-live:
+.PHONY: qualification-trace-pair-words-live qualification-trace-status-frame-live qualification-trace-status-scalar-live
+qualification-trace-pair-words-live qualification-trace-status-frame-live qualification-trace-status-scalar-live:
 	@set -eu; umask 077; test -n "$(TRACE_FRAME_LAB)" && test -n "$(SCHED_WORK)" || exit 2; \
 	src="$(CURDIR)/docs/qualification/dec31/trace-status-frame"; \
 	base=$$(cat "$$src/base"); out=$$(realpath -m "$(SCHED_WORK)"); \
 	case "$@" in \
+	*-pair-words-live) src="$(CURDIR)/docs/qualification/dec31/trace-pair-words"; base=$$(cat "$$src/base"); runs='trial-1 stock-1 scalar-1 stock-2 scalar-2 trial-2 scalar-3 trial-3 stock-3';; \
 	*-scalar-live) src="$$src/scalar"; runs='trial-1 stock-1 stock-2 trial-2 trial-3 stock-3';; \
 	*) runs='trial-1 stock-1 chain-1 stock-2 chain-2 trial-2 chain-3 trial-3 stock-3';; esac; \
 	cd "$(TRACE_FRAME_LAB)"; exec 9<.; flock -n 9; \
@@ -1125,7 +1126,7 @@ qualification-trace-status-frame-live qualification-trace-status-scalar-live:
 	unset SCHED_WORK MAKEFLAGS MAKELEVEL MFLAGS MAKEOVERRIDES; \
 	for n in $$runs rx fault dirty restored; do \
 		test -z "$$(git status --porcelain)"; target=test-trace-paired; expected=0; \
-		case "$$n" in stock-*|restored) v=;; chain-*) v=chain;; rx) v=trial; target=test-serial-rx-pressure;; \
+		case "$$n" in stock-*|restored) v=;; scalar-*) v=scalar;; chain-*) v=chain;; rx) v=trial; target=test-serial-rx-pressure;; \
 		fault|dirty) v=$$n; expected=2;; *) v=trial;; esac; \
 		if test -n "$$v"; then \
 			gzip -dc "$$src/$$v.patch.gz" >"$$out/$$v.patch"; \
@@ -1484,6 +1485,7 @@ qualification-trace-dual-period-replay qualification-trace-dual-period-screen \
 qualification-trace-deep-sporadic-replay qualification-trace-deep-sporadic-screen \
 qualification-trace-endpoint-replay qualification-trace-endpoint-sender qualification-trace-endpoint-server qualification-trace-endpoint-phases \
 qualification-trace-status-scalar-replay qualification-trace-status-scalar-screen \
+qualification-trace-pair-words-replay qualification-trace-pair-words-screen \
 qualification-trace-status-frame-replay qualification-trace-status-frame-screen \
 qualification-trace-status-chain-replay qualification-trace-status-chain-screen \
 qualification-trace-repeat-status-replay qualification-trace-repeat-status-screen \
@@ -4864,3 +4866,7 @@ qualification-trace-serial10-screen: export SERIAL10_SCREEN := 1
 qualification-trace-serial10-replay qualification-trace-serial10-screen: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec31/trace-serial10
 qualification-trace-serial10-replay qualification-trace-serial10-screen: BATCH_REPLAY := budget::residency::admission::release::status_edges::queue::budget::refill_pair::serial10
 qualification-trace-serial10-replay qualification-trace-serial10-screen: test-trace-group
+.PHONY: qualification-trace-pair-words-replay qualification-trace-pair-words-screen
+qualification-trace-pair-words-screen: export PAIR_WORDS_SCREEN := 1
+qualification-trace-pair-words-replay qualification-trace-pair-words-screen: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec31/trace-pair-words
+qualification-trace-pair-words-replay qualification-trace-pair-words-screen: BATCH_REPLAY := budget::residency::admission::release::pair_words

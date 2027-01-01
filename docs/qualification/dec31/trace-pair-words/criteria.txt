@@ -1,0 +1,9 @@
+#492. Full STATUS request and reply, one Call and one ReplyRecv,
+eight words with current badge and live state, ordinary IRQ path.
+Compare paired stores and loads of MR4-7 with scalar and stock.
+Trial stock scalar, stock scalar trial, scalar trial stock. Require
+100 alternating generations, unchanged pressure, authority, decisions,
+loss and recovery, 1 s drain, RX, rejection of bad baud and dirty
+BAD_SLOT padding, clean restoration. For each of three trial boots,
+direct, batch and combined median rate loss <5%, p99 increase <10%.
+Preserve misses. No aggregate credit.
