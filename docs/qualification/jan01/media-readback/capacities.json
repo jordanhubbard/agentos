@@ -1,0 +1,9 @@
+{
+  "setup_bytes": 8000000000,
+  "pc99_bytes": 8000000000,
+  "pi5b_bytes": 16000000000,
+  "sha256": "4660aaee12c739d97f0e11384deeafd5cca1dd2631bdc5c82b9fc03dbea45db6",
+  "manifest": "224d9304797e726594042aa96b4e4820f783f52f0ebccc21305a4b16e74f911b",
+  "physical": false,
+  "diagnostic_only": true
+}

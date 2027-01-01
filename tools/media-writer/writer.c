@@ -32,6 +32,7 @@ static void read_exact(int fd, void *out, size_t n, off_t pos) {
   require(pread(fd, out, n, pos) == (ssize_t)n, "read failed");
 }
 
+#ifndef AOS_READBACK
 // Keep only nonzero MiB extents. The input is one complete frame with a
 // declared size. No target is opened until the sealed raw image hashes.
 static int unpack(int input, off_t bytes) {
@@ -81,6 +82,8 @@ static int unpack(int input, off_t bytes) {
           "cannot seal raw image");
   return fd;
 }
+
+#endif
 
 static void digest(int fd, uint64_t size, const char *expected, bool staged) {
   EVP_MD_CTX *ctx = EVP_MD_CTX_new();
@@ -193,6 +196,33 @@ static int inspect(const char *target, const char *expected, const char *bytes) 
 int main(int argc, char **argv) {
   if (argc == 5 && !strcmp(argv[1], "--inspect"))
     return inspect(argv[2], argv[3], argv[4]);
+#ifdef AOS_READBACK
+  // Require a new inventory after reconnection. Never accept writer syntax.
+  require(argc == 6, "usage: agentos-readback /dev/sdX SERIAL SEQUENCE BYTES SHA256");
+  whole_path(argv[1]);
+  require(strlen(argv[5]) == 64 && strspn(argv[5], "0123456789abcdef") == 64,
+          "invalid SHA-256");
+  int fd = open(argv[1], O_RDONLY | O_EXCL | O_NOFOLLOW | O_NONBLOCK);
+  require(fd >= 0, "cannot claim disk for readback");
+  uint64_t seq = disk_sequence(fd), size;
+  match_number(seq, argv[3], "disk changed since listing");
+  require(!ioctl(fd, BLKGETSIZE64, &size) && size >= 66 * STEP &&
+              size <= 128ULL * 1024 * STEP && !(size % 512),
+          "invalid disk size");
+  match_number(size, argv[4], "wrong capacity");
+  char serial[128];
+  identify(fd, size, serial);
+  require(!strcmp(serial, argv[2]), "wrong USB serial");
+  digest(fd, size, argv[5], false);
+  identify(fd, size, serial);
+  require(!strcmp(serial, argv[2]) && disk_sequence(fd) == seq && !close(fd),
+          "disk changed during readback");
+  require(printf("Verified read-only %s USB %s seq %s bytes %s SHA-256 %s\n",
+                 argv[1], serial, argv[3], argv[4], argv[5]) > 0 &&
+              !fflush(stdout) && !ferror(stdout),
+          "readback receipt unavailable");
+  return 0;
+#else
   const char *selected = NULL;
   if (argc == 6 && !strcmp(argv[1], "--zstd-selected")) {
     selected = argv[2];
@@ -285,4 +315,5 @@ int main(int argc, char **argv) {
   if (selected)
     printf("You can now remove %s (USB serial %s).\n", target, serial);
   return 0;
+#endif
 }

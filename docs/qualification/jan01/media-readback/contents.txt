@@ -1,0 +1,15 @@
+agentos-media: OK
+agentos-readback: OK
+agentos-write: OK
+READBACK.md: OK
+START.md: OK
+UNPACK.md: OK
+WRITER.md: OK
+capacities.json: OK
+tested.json: OK
+LICENSE: OK
+setup-programs.tar: OK
+transfer/agentos-pc99.raw.zst: OK
+transfer/agentos-pi5b.raw.zst: OK
+transfer/agentos-setup-x86_64.raw.zst: OK
+transfer/media.json: OK

@@ -128,6 +128,14 @@ known-good boot device. On failure keep the target offline, save logs,
 boot from the known-good device and perform any restoration or erasure
 under a separate authorization. The tool cannot resume a partial write.
 
+## Recheck after reconnecting
+
+Build the separate host verifier with `make GUEST_OS=none media-readback`.
+Follow the [read-only procedure](../../docs/qualification/jan01/media-readback/OPERATOR.md)
+with the role-specific raw hash and fresh device inventory. The setup and
+PC disks can be the same size. A successful immediate readback in the
+writer does not establish that a later disk is the intended one.
+
 ## Compressed diagnostic disks
 
 The [full-size SSH lab](../../docs/qualification/dec31/usb-full/) uses

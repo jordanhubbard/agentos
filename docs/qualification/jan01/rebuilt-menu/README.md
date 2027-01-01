@@ -94,6 +94,10 @@ each command. Run after the build and before any physical operation.
     PC99_BYTES=8000000000 PI5B_BYTES=251659776 make GUEST_OS=none test-installer-local
     PI5B_SHA256="$PC99_SHA256" make GUEST_OS=none test-installer-local
 
+Current exports also include a [host readback tool](../media-readback/).
+The commands below use its updated archive pin. The original archive
+identity in sources.sha256 applies to the earlier two-program build.
+
 The keyboard PID 1 and disk writer are C programs. The Rust build menu
 runs on the Linux host. [Two exports](programs.gz) of the application
 sources were [identical](programs2.gz). The [isolated build](replay.gz)
@@ -104,7 +108,7 @@ OpenSSL and libzstd development libraries and the [tested tools](versions).
 
     work=$(mktemp -d)
     LOCAL_SOURCE_OUT="$work/apps" make GUEST_OS=none export-local-installer-programs
-    pins=$PWD/docs/qualification/jan01/rebuilt-menu/sources.sha256
+    pins=$PWD/docs/qualification/jan01/media-readback/programs.sha256
     (cd "$work/apps" && grep '  setup-programs.tar$' "$pins" | sha256sum --strict -c -)
     mkdir "$work/replay"
     tar xf "$work/apps/setup-programs.tar" -C "$work/replay"
