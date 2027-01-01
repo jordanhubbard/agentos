@@ -3,6 +3,9 @@
 use super::*;
 use crate::cmd_test::qualification::trace_series::STATUS_EDGES;
 
+#[path = "trace_queue_edges.rs"]
+mod queue;
+
 #[derive(Default, serde::Serialize)]
 struct Bin {
     largest: [u32; 3],
@@ -120,6 +123,13 @@ fn interval_limits() {
 #[test]
 #[ignore = "requires make qualification-trace-status-edges-replay"]
 fn replay() -> Result<()> {
+    captures(STATUS_EDGES, |_, _, _, _| Ok(()))
+}
+
+fn captures(
+    image: &str,
+    mut observe: impl FnMut(&Path, &str, &str, &[[Bin; 3]; 2]) -> Result<()>,
+) -> Result<()> {
     let root = PathBuf::from(std::env::var("SCHED_WORK")?);
     let dir = root.join("paired");
     let mut seen = BTreeSet::new();
@@ -133,7 +143,7 @@ fn replay() -> Result<()> {
         );
         ensure!(trace_image::parse(&raw)
             .context("diagnostic image")?
-            .matches_pilot(SERIAL_LOADER, STATUS_EDGES));
+            .matches_pilot(SERIAL_LOADER, image));
         let serial = framed_serial(&raw)?;
         check_pilot_schedule(serial, "serial20")?;
         verify_idle_slot(serial, true)?;
@@ -143,6 +153,7 @@ fn replay() -> Result<()> {
         check_slice_report(&raw, &split)?;
         let rows = read_transcript(&dir.join(format!("{name}.rows.gz")))?;
         let output = analyze(serial, &rows, &key)?;
+        observe(&dir, name, &rows, &output)?;
         println!("STATUS_EDGES {name} {}", serde_json::to_string(&output)?);
         remember_capture(&mut seen, key, serial)?;
     }

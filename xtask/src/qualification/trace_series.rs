@@ -1079,6 +1079,7 @@ const UNBLOCK_RX: &str = "720251226beb12c415035b8406cdf683816f300d4efc34929a7f0d
 const UNBLOCK_IMAGE: &str = "2e91e0f7426b3b60418b45335dc378eb3d58f7d0a9105701f70393ea91d06c9f";
 const SERIAL20_IMAGE: &str = "780c3c8634244e1842fd6e09d382223f47ee029bb48ea7e90b7e793644872c25";
 const SERIAL20_RX: &str = "10d3e600e2c2231fc7405c72284935f3071f8a86e1bb20ae095f170ae4673a6f";
+const QUEUE_EDGES: &str = "f876cc1780eff3e2eb41475be8ff713beb4659410a499cd0b37eb2a4b0e174ab";
 const STATUS_EDGES: &str = "c5176bbce3c0f8dbef672a6a2fffc97ca542184906ae7c7b7f2b07f9ff06ebb5";
 const SERIAL20_PHASES: &str = "d81abe96c06070827ce4cd1c31c87bffdeac3c8b9946352a0ee9ca6627b3e7bf";
 const DEEP_PHASES: &str = "274cb4ab9fdc021ca075fa20da99495189473656d16d936932bd906fda5833b8";
@@ -1106,6 +1107,7 @@ const PRIVATE_AUXILIARY: &[(&str, &str, &str)] = &[
     ("unblock", "rx", UNBLOCK_RX),
     ("serial20", "spans-1", SERIAL20_PHASES),
     ("status-edges", "edge1", STATUS_EDGES),
+    ("queue-edges", "edge1", QUEUE_EDGES),
     ("deep-phases", "deep-1", DEEP_PHASES),
     ("deep-phases", "deepgroup-1", DEEP_GROUP_PHASES),
 ];

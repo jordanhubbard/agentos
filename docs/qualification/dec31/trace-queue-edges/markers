@@ -1,0 +1,49 @@
+  402dd4: d5033fdf     	isb
+  402dd8: d53be02a     	mrs	x10, CNTPCT_EL0
+  402ddc: d5033fdf     	isb
+  402de0: aa0a03e9     	mov	x9, x10
+  402de4: d5032c1f     	hint	#0x60
+  402de8: 0b0b03cd     	add	w13, w30, w11
+  402dec: 528a0101     	mov	w1, #0x5008             // =20488
+--
+  402ed8: d5033fdf     	isb
+  402edc: d53be029     	mrs	x9, CNTPCT_EL0
+  402ee0: d5033fdf     	isb
+  402ee4: 710001bf     	cmp	w13, #0x0
+  402ee8: d5032c7f     	hint	#0x63
+  402eec: 1a9f17ee     	cset	w14, eq
+  402ef0: eb0a0129     	subs	x9, x9, x10
+  400790: 36000119     	tbz	w25, #0x0, 0x4007b0 <serial_pd_main+0x748>
+  400794: d5033fdf     	isb
+  400798: d53be029     	mrs	x9, CNTPCT_EL0
+  40079c: d5033fdf     	isb
+  4007a0: d5032c5f     	hint	#0x62
+  4007a4: f945b2a9     	ldr	x9, [x21, #0xb60]
+  4007a8: a9408d22     	ldp	x2, x3, [x9, #0x8]
+--
+  400968: 54000461     	b.ne	0x4009f4 <serial_pd_main+0x98c>
+  40096c: d5033fdf     	isb
+  400970: d53be029     	mrs	x9, CNTPCT_EL0
+  400974: d5033fdf     	isb
+  400978: d5032c3f     	hint	#0x61
+  40097c: f945b2a8     	ldr	x8, [x21, #0xb60]
+  400980: f9400d08     	ldr	x8, [x8, #0x18]
+68003690: 54000100     	b.eq	0x680036b0 <root_task_main+0x36a0>
+68003694: f94083e9     	ldr	x9, [sp, #0x100]
+68003698: 7100093f     	cmp	w9, #0x2
+6800369c: 540000c1     	b.ne	0x680036b4 <root_task_main+0x36a4>
+680036a0: d5032cbf     	hint	#0x65
+680036a4: 14000004     	b	0x680036b4 <root_task_main+0x36a4>
+680036a8: d5032c9f     	hint	#0x64
+680036ac: 14000002     	b	0x680036b4 <root_task_main+0x36a4>
+680036b0: d5032cdf     	hint	#0x66
+680036b4: f0000149     	adrp	x9, 0x6802e000 <stderr>
+680036b8: f9407be0     	ldr	x0, [sp, #0xf0]
+--
+680036c8: 8b0902e2     	add	x2, x23, x9
+680036cc: 940016c7     	bl	0x680091e8 <seL4_TCB_SetSchedParams>
+680036d0: b94033e8     	ldr	w8, [sp, #0x30]
+680036d4: 34000048     	cbz	w8, 0x680036dc <root_task_main+0x36cc>
+680036d8: d5032cff     	hint	#0x67
+680036dc: 34000260     	cbz	w0, 0x68003728 <root_task_main+0x3718>
+680036e0: f9420f08     	ldr	x8, [x24, #0x418]
