@@ -10,6 +10,8 @@ use std::os::unix::process::ExitStatusExt;
 mod counters;
 #[path = "reboot/flags.rs"]
 pub(super) mod flags;
+#[path = "reboot/pause.rs"]
+mod pause;
 #[path = "reboot/queue.rs"]
 mod queue;
 #[path = "reboot/tx.rs"]
@@ -261,11 +263,21 @@ pub(super) fn exercise(
         } else {
             None
         };
-        let result = interrupted_status(client, target, out, &mut shell, tx, late);
+        let mut pause = pause::Trial::new(cmd, observe)?;
+        let result = interrupted_status(client, target, out, &mut shell, tx, late, pause.as_mut());
         if observe && out.join("control.tx").is_file() {
             let sample = flags::record(cmd, out);
             if let Err(e) = &sample {
                 eprintln!("post-verdict observation: {e}");
+            }
+            if let Some(p) = &pause {
+                let observation = p.finish(out);
+                if let Err(e) = &observation {
+                    eprintln!("clock observation: {e}");
+                }
+                if result.is_ok() {
+                    observation?;
+                }
             }
             result?;
             sample?;
@@ -369,15 +381,22 @@ fn interrupted_status(
     shell: &mut Shell,
     tx: Option<PathBuf>,
     late: LateStatus,
+    mut pause: Option<&mut pause::Trial>,
 ) -> Result<()> {
     let pid = target.0.id() as libc::pid_t;
     ensure!(target.0.try_wait()?.is_none());
+    if let Some(p) = pause.as_deref_mut() {
+        p.before_stop()?;
+    }
     // SAFETY: an owned, unreaped child. Vm also kills stopped children on error.
     unsafe {
         ensure!(libc::kill(pid, libc::SIGSTOP) == 0);
         let mut status = 0;
         ensure!(libc::waitpid(pid, &mut status, libc::WUNTRACED) == pid);
         ensure!(libc::WIFSTOPPED(status) && libc::WSTOPSIG(status) == libc::SIGSTOP);
+        if let Some(p) = pause.as_deref_mut() {
+            p.stopped = Some(Instant::now());
+        }
     }
     counters::snapshot(client, out, 0)?;
     let probe = queue::Probe::attach(target)?;
@@ -406,7 +425,13 @@ fn interrupted_status(
     // Do not consume bytes until the guard has refused the second helper.
     open_late(shell)?;
     if late == LateStatus::Resume {
+        if let Some(p) = pause.as_deref_mut() {
+            p.resume = Some(Instant::now());
+        }
         ensure!(unsafe { libc::kill(pid, libc::SIGCONT) } == 0);
+        if let Some(p) = pause {
+            p.after_resume()?;
+        }
     }
     sleep(Duration::from_millis(400));
     let retry = client.noninteractive(&client.key, "aos-node 14 status", &[])?;
