@@ -1,0 +1,24 @@
+failed line 312: !seen[map - 1][off / AOS_LINK_WORDS]++
+failed line 236: matches("root.log", record) == 1
+failed line 438: !memcmp(words, reference[map] + off, count * sizeof(*words))
+{"map":1,"saved":1,"fresh":143,"wrong_map_denied":true,"wrong_slot_denied":true,"damaged_tile_denied":true}
+failed line 312: !seen[map - 1][off / AOS_LINK_WORDS]++
+failed line 236: matches("root.log", record) == 1
+failed line 438: !memcmp(words, reference[map] + off, count * sizeof(*words))
+{"map":2,"saved":25,"fresh":119,"wrong_map_denied":true,"wrong_slot_denied":true,"damaged_tile_denied":true}
+failed line 312: !seen[map - 1][off / AOS_LINK_WORDS]++
+failed line 236: matches("root.log", record) == 1
+failed line 438: !memcmp(words, reference[map] + off, count * sizeof(*words))
+{"map":3,"saved":49,"fresh":95,"wrong_map_denied":true,"wrong_slot_denied":true,"damaged_tile_denied":true}
+failed line 312: !seen[map - 1][off / AOS_LINK_WORDS]++
+failed line 236: matches("root.log", record) == 1
+failed line 438: !memcmp(words, reference[map] + off, count * sizeof(*words))
+{"map":4,"saved":73,"fresh":71,"wrong_map_denied":true,"wrong_slot_denied":true,"damaged_tile_denied":true}
+failed line 312: !seen[map - 1][off / AOS_LINK_WORDS]++
+failed line 236: matches("root.log", record) == 1
+failed line 438: !memcmp(words, reference[map] + off, count * sizeof(*words))
+{"map":5,"saved":97,"fresh":47,"wrong_map_denied":true,"wrong_slot_denied":true,"damaged_tile_denied":true}
+failed line 312: !seen[map - 1][off / AOS_LINK_WORDS]++
+failed line 236: matches("root.log", record) == 1
+failed line 438: !memcmp(words, reference[map] + off, count * sizeof(*words))
+{"map":6,"saved":121,"fresh":23,"wrong_map_denied":true,"wrong_slot_denied":true,"damaged_tile_denied":true}

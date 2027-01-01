@@ -1,0 +1,9 @@
+c73741c2c01cd82025c33e26e09952e9d76c579a
+ ec86afdcd662b5976d11d4994acf1b11a2979882 vendor/microkit (ec86afd)
+ e60776acc31097ca063806c257f07a3ec05eacf8 vendor/sel4 (e60776a)
+rustc 1.98.0 (88d9e12ae 2026-08-18)
+clang version 23.0.0git (https://github.com/llvm/llvm-project.git f6e4e71fcdbff98cb060f87695c75f00b43bf918)
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+/home/jkh/.cache/agentos/microkit-sdk-2.3.1-agentos-e60776ac-cr2-four-board
+Tue Dec 29 02:30:19 UTC 2026
+ 18:30:19 up 3 days, 15:27,  2 users,  load average: 13.61, 13.26, 13.62

@@ -1,0 +1,1 @@
+Bind both authenticated worker DER digests to a scoped one-use grant. On mixed QEMU deny stale local, stale delivered, same-number conflict and selector downgrade before any probe or job connection. Check no start key, then re-use the untouched grant with matching policy, complete both maps and reject spent replay. Preserve previous grants and coordinator checks.

@@ -1,0 +1,15 @@
+#492. Test continuous full-frame STATUS ReplyRecvWithMRs for both
+authorization outcomes with CallWithMRs in the inline requester.
+Compare with stock and the prior authorized-only server loop. Keep
+eight words, label, full validation, fresh badge and slot checks,
+denial payload, live counters, IRQ and ordinary dispatch, original
+alternation and 100 fresh generations per boot. Fixed 2/50 ms per role,
+56 extra refills. Preserve pressure, authority, loss and recovery,
+service semantics, exact decisions, original plain arm and one-second
+delivery through drain. Rotate trial stock chain, stock chain trial,
+chain trial stock. Then trial RX pressure, allowed reply bad baud,
+denied reply dirty MR7 and stock restoration. Preserve every attempt.
+Require all three trials strictly below 5% median rate loss and 10%
+p99 increase on direct, batch and combined before a fresh 30-boot
+campaign. Reject mixed identities and fault receipts. No promotion
+based on this experiment.

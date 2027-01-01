@@ -3,11 +3,13 @@
 #include "pool.h"
 #include "queue.h"
 #include "worker.h"
+#include <fcntl.h>
 #include <mpi.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
+#include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
@@ -77,6 +79,11 @@ static void schedule(const uint32_t control[3], const uint32_t *input,
                      uint32_t *output) {
   struct work_queue q;
   partition(&q, generation, control[0]);
+  // Keep the caller's array intact even if the final receipt is rejected.
+  // Verify the same private bytes that will be published on success.
+  size_t bytes = control[0] * sizeof(*output);
+  uint32_t *staged = malloc(bytes);
+  REQUIRE(staged);
   struct slot *slots = q.slots;
   struct child local = {0};
   while (q.done < q.tiles) {
@@ -121,16 +128,16 @@ static void schedule(const uint32_t control[3], const uint32_t *input,
     }
     struct slot *s = &slots[rank];
     if (!status) {
-      static uint32_t remote[POOL_MAX_CHUNK];
+      uint32_t *tile = staged + s->h[OFFSET];
       if (rank)
-        receive(remote, s->h[LENGTH], rank, RESULT);
-      const uint32_t *tile = rank ? remote : local.page->data;
+        receive(tile, s->h[LENGTH], rank, RESULT);
+      else
+        memcpy(tile, local.page->data, s->h[LENGTH] * sizeof(*tile));
       if (!pool_verify(control[1], input, s->h[OFFSET], tile, s->h[LENGTH])) {
         fprintf(stderr, "invalid result rank %d map %u offset %u attempt %u\n",
                 rank, generation, s->h[OFFSET], s->h[ATTEMPT]);
         stop("invalid tile");
       }
-      memcpy(output + s->h[OFFSET], tile, s->h[LENGTH] * sizeof(*tile));
     } else {
       fprintf(stderr, "map %u offset %u rank %d exit %d attempt %u\n",
               generation, s->h[OFFSET], rank, status, s->h[ATTEMPT]);
@@ -145,6 +152,8 @@ static void schedule(const uint32_t control[3], const uint32_t *input,
   uint32_t finish[HEADER_WORDS] = {generation};
   for (int i = 1; i < POOL_NODES; ++i)
     MPI_Send(finish, HEADER_WORDS, MPI_UINT32_T, i, REQUEST, group);
+  memcpy(output, staged, bytes);
+  free(staged);
   printf("{\"map\":%u,\"tiles\":%u,\"retries\":%u,\"completed\":[", generation,
          q.tiles, q.tail - q.tiles);
   for (int i = 0; i < POOL_NODES; i++)
@@ -175,6 +184,14 @@ void pool_map(enum pool_stage stage, const uint32_t *input, uint32_t *output,
 int main(int argc, char **argv) {
   if (argc == 2 && !strcmp(argv[1], "--compute"))
     return compute_tile();
+#if defined(CM5_POOL_TEST) || defined(CM5_RANK_LOG_TEST)
+  // Local fault tests must retain the rejection even if MPI_Abort
+  // terminates Hydra before its stderr forwarding pipe drains.
+  const char *diagnostic = getenv("CM5_TEST_RANK_LOG");
+  if (diagnostic && (!freopen(diagnostic, "a", stderr) ||
+                     setvbuf(stderr, NULL, _IONBF, 0)))
+    return 3;
+#endif
   int level, rank, size;
   MPI_Init_thread(&argc, &argv, MPI_THREAD_FUNNELED, &level);
   group = MPI_COMM_WORLD;
@@ -212,7 +229,13 @@ int main(int argc, char **argv) {
     }
   }
   if (!rank && strcmp(argv[2], "-")) {
-    FILE *fp = fopen(argv[2], "rb");
+    // A blocking open here can strand every other rank in MPI_Bcast.
+    int fd = open(argv[2], O_RDONLY | O_CLOEXEC | O_NONBLOCK | O_NOFOLLOW |
+                              O_NOCTTY);
+    REQUIRE(fd >= 0);
+    struct stat st;
+    REQUIRE(!fstat(fd, &st) && S_ISREG(st.st_mode));
+    FILE *fp = fdopen(fd, "rb");
     REQUIRE(fp);
     shader_bytes = fread(shader, 1, sizeof(shader), fp);
     REQUIRE(!ferror(fp) && feof(fp) && shader_bytes >= 20 &&

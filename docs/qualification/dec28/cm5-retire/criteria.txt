@@ -1,0 +1,1 @@
+Recover 143 and 144 saved tiles with fresh signed board keys, verify 1 and 0 new executions respectively, all six finish receipts, exit zero. Parked boards must reject work, END and malformed retirement then accept exactly one canonical retirement, clear signing seed and leave service. Check non-parked denial, old captures, v3 and full gate.

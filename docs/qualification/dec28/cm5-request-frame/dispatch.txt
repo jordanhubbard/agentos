@@ -1,0 +1,6 @@
+dispatch-denied
+paused signed tile 2 5 192
+revocation policy denied before board dispatch
+dispatch-expired
+paused signed tile 2 5 192
+slot 2 map 5 offset 192 expired before board dispatch

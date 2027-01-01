@@ -163,9 +163,22 @@ int main(int argc, char **argv)
     /* Leave a second packet waiting on the canonical RX queue when guest
      * execution stops. After quiescence, even mapped-but-inaccessible guest
      * RAM must not be touched by late RX notifications or guest queue kicks. */
+    /* Hold the whole backend pool. A free-buffer wake, without any
+     * incoming packet or second guest kick, must finish this TX. */
+    aos_net_buff_desc_t held[AOS_NET_CAPACITY];
+    for (unsigned i=0; i<AOS_NET_CAPACITY; i++)
+        assert(!aos_net_queue_dequeue(client.tx_free,client.capacity,&held[i]));
     tx_avail->ring[1]=0; tx_avail->idx=2;
     write_reg(REG_VIRTIO_MMIO_QUEUE_NOTIFY,1);
     aos_vmm_virtio_net_after_fault();
+    assert(tx_used->idx==1 && !client.tx_free->consumer_signalled);
+    assert(!aos_net_queue_length(client.tx_active));
+    for (unsigned i=0; i<AOS_NET_CAPACITY; i++)
+        assert(!aos_net_queue_enqueue(client.tx_free,client.capacity,held[i]));
+    aos_vmm_virtio_net_rx_ready();
+    assert(tx_used->idx==2 && client.tx_free->consumer_signalled);
+    aos_vmm_virtio_net_rx_ready();
+    assert(tx_used->idx==2 && aos_net_queue_length(client.tx_active)==1);
     assert(aos_net_virt_pump(&server)==1);
     assert(aos_net_queue_length(client.rx_active)==1);
     tx_avail->ring[2]=0; tx_avail->idx=3;

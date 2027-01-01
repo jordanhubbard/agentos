@@ -136,6 +136,8 @@ pub(super) fn recover(run: &Run, stage: &str) -> Result<Value> {
                 | "pending-release"
                 | "before-release"
                 | "after-release"
+                | "before-release-damage"
+                | "after-release-damage"
                 | "release-claim"
                 | "release-pin"
         ),
@@ -143,8 +145,8 @@ pub(super) fn recover(run: &Run, stage: &str) -> Result<Value> {
     );
     let cut = match stage {
         "claimed" | "pending-release" => stage,
-        "before-release" | "release-claim" => "before-release",
-        "after-release" | "release-pin" => "after-release",
+        "before-release" | "release-claim" | "before-release-damage" => "before-release",
+        "after-release" | "release-pin" | "after-release-damage" => "after-release",
         _ => "written",
     };
     let publication = cut.ends_with("-release");
@@ -310,6 +312,10 @@ pub(super) fn recover(run: &Run, stage: &str) -> Result<Value> {
         };
     let decision = publication::observe(run, &mut store, &f, stage)?;
     let committed = decision.committed.is_some();
+    let damage_record = matches!(stage, "before-release-damage" | "after-release-damage");
+    if damage_record {
+        ensure!(committed == (cut == "after-release"), "wrong damage cut");
+    }
     let held = if let Some(ref guard) = decision.committed {
         guard.clone()
     } else {
@@ -489,27 +495,43 @@ version("{PERMIT}") = "0"
             "foreign disk path"
         );
         let disk = f.media.join("guest.raw");
-        if stage == "damage" {
+        if stage == "damage" || damage_record {
             use std::os::unix::fs::{FileExt, OpenOptionsExt};
             let file = File::options()
+                .read(true)
                 .write(true)
                 .custom_flags(libc::O_NOFOLLOW)
                 .open(&disk)?;
             ensure!(file.metadata()?.len() == 64 << 20, "unexpected disk size");
-            file.write_all_at(&[1], (64 << 20) - 1)?;
+            let offset = if damage_record {
+                io::RECORD_OFFSET
+            } else {
+                (64 << 20) - 1
+            };
+            let mut byte = [0];
+            file.read_exact_at(&mut byte, offset)?;
+            ensure!(
+                byte[0] == if damage_record { id.as_bytes()[0] } else { 0 },
+                "unexpected disk before fault"
+            );
+            file.write_all_at(&[byte[0] ^ 1], offset)?;
             file.sync_all()?;
-            run.event(json!({"damaged":id,"offset":(64<<20)-1}))?;
+            run.event(json!({"damaged":id,"offset":offset,"cut":cut,"committed":committed}))?;
         }
         let digest = match io::verify_disk(run, &disk, None, id, true) {
-            Ok(digest) => digest,
+            Ok(digest) => {
+                ensure!(!damage_record && stage != "damage", "disk fault undetected");
+                digest
+            }
             Err(err) => {
                 txn(
                     &mut store,
                     "held-after-verification-error",
-                    &quarantined,
+                    &format!("{quarantined}\nversion(\"nodes/attached/{id}\") = \"0\""),
                     &format!("get {SLOT}"),
                     true,
                 )?;
+                run.event(json!({"verification_refused":id,"release_revision":decision.revision,"quarantined":!committed}))?;
                 return Err(err);
             }
         };

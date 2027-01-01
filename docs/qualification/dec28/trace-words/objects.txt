@@ -1,0 +1,5 @@
+   text	   data	    bss	    dec	    hex	filename
+  26057	    280	  10408	  36745	   8f89	stock.o
+  26205	    280	  10408	  36893	   901d	real.o
+7fe1fcd1a4530df8f8e7cc751cf7361896b2205c0a54d9e7e830051fcdca4007  stock.o
+a06c76cc5d552fe767b424b75065a7a0ef8bbc90fa95b67d61699d2029770abd  real.o

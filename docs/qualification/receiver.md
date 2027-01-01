@@ -1,5 +1,9 @@
 # Independent guest state import and durable cold recovery
 
+[Pipelined QMP receiver readback](dec27/live-qmp/) reduced final scan
+time in three matched trials. All six application receipts missed the
+five-second deadline. The report separates scan time from guest impact.
+
 See [cancellation before first resume](dec24/intent-cancel/README.md) for the surviving-controller case.
 For committed ARM receiver loss after a storage grant, follow [the cold recovery procedure](dec24/grant-recovery/README.md). A trusted local supervisor needs both process exit and verified storage revocation before it can retire a grant. Dispatch intent blocks this path.
 
@@ -230,6 +234,17 @@ metadata belong in version control. Both deliberately retained test
 snapshots were discarded after validation. Reproduce with a new instance.
 
 ### December 20 streamed receiver checks
+
+For current builds see [receiver volume observations](dec27/import-volume/).
+A generic rejection alone cannot establish that the receiver read the
+staged volume. Preserve both read samples with the original guest and
+resource records when evaluating live campaigns.
+
+The [structural refusal experiment](dec27/reject-poll/) times the
+remaining invalid submissions separately. Each now requires a cleared
+volume sample after the receiver is paused. Keep the default 250 µs
+controller sleep. Bounded immediate polling did not consistently reduce
+this part of the handoff.
 
 [Independent stopped import](dec20/checkpoint-import-B8ev6j.json)
 matched both RAM digests and left activation disabled. A separate

@@ -1,0 +1,1 @@
+{"record":{"intent":{"job":"arm-progress","manager":"feec2eb5-d622-4439-969c-3bcc46e0fca6","request":"139451ae37076e6225743166e90128b5","version":1},"receipt":{"after":10919,"before":955,"epoch":2,"request":"139451ae37076e6225743166e90128b5","retired":1,"seq":6,"stopped":[11399,0,11402,0]}},"sha256":"188aad93c1533b7f38e7a8ba3d00e90166d96334a1e31822f08080e62e7e27fc"}

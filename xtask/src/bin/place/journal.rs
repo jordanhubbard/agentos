@@ -1,0 +1,421 @@
+// SPDX-License-Identifier: BSD-2-Clause
+//! Private operator storage. Only the operator owns the directory and its
+//! ancestors. A durable intent cannot demonstrate that SSH reached a manager.
+use super::*;
+use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
+use std::{
+    fs::{File, OpenOptions},
+    io::Write,
+    os::fd::AsRawFd,
+    os::unix::fs::{MetadataExt, OpenOptionsExt},
+    path::{Path, PathBuf},
+};
+
+fn open_dir(root: &Path) -> Result<File> {
+    ensure!(root.is_absolute(), "expected absolute MGMT_JOURNAL");
+    let dir = OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW)
+        .open(root)?;
+    checked(&dir, true)?;
+    Ok(dir)
+}
+
+// A quiescent directory, not a snapshot of concurrent dispatch. Resolve
+// every entry relative to one held descriptor. Validate before printing.
+pub(super) fn list(root: &Path) -> Result<Value> {
+    let dir = open_dir(root)?;
+    let base = PathBuf::from(format!("/proc/self/fd/{}", dir.as_raw_fd()));
+    let mut ids = std::collections::BTreeMap::new();
+    for entry in std::fs::read_dir(&base)? {
+        let name = entry?.file_name();
+        let (id, ext) = name
+            .to_str()
+            .and_then(|s| s.split_once('.'))
+            .context("unexpected journal entry")?;
+        validate_request(id)?;
+        let bit = match ext {
+            "intent" => 1,
+            "done" => 2,
+            _ => anyhow::bail!("unexpected journal suffix"),
+        };
+        let mask = ids.entry(id.to_owned()).or_insert(0);
+        ensure!(*mask & bit == 0, "duplicate journal entry");
+        *mask |= bit;
+        ensure!(ids.len() <= 4096, "journal listing exceeds 4096 requests");
+    }
+    let mut rows = Vec::new();
+    for (id, mask) in ids {
+        ensure!(mask & 1 != 0, "orphan completion");
+        let path = base.join(&id);
+        let intent = read(&path.with_extension("intent"))?;
+        let manager = intent["manager"].as_str().context("missing manager")?;
+        ensure!(valid_boot(manager), "invalid manager identity");
+        let job = intent["job"].as_str().context("missing job")?;
+        ensure!(
+            matches!(job, "arm-progress" | "pc99-survivor")
+                && intent == json!({"version":1,"request":id,"manager":manager,"job":job}),
+            "invalid journal intent"
+        );
+        let journal = Journal {
+            dir: dir.try_clone()?,
+            path,
+            intent,
+        };
+        if mask == 3 {
+            rows.push(journal.history()?);
+        } else {
+            rows.push(json!({"intent":journal.intent,"unconfirmed":true}));
+        }
+    }
+    Ok(Value::Array(rows))
+}
+
+pub(super) struct Journal {
+    dir: File,
+    path: PathBuf,
+    intent: Value,
+}
+
+fn checked(file: &File, dir: bool) -> Result<()> {
+    let meta = file.metadata()?;
+    ensure!(
+        (if dir { meta.is_dir() } else { meta.is_file() })
+            && meta.uid() == unsafe { libc::geteuid() }
+            && meta.mode() & 0o077 == 0,
+        "journal requires private operator-owned storage"
+    );
+    Ok(())
+}
+
+fn encode(value: &Value) -> Result<Vec<u8>> {
+    let bytes = serde_json::to_vec(value)?;
+    Ok(serde_json::to_vec(&json!({
+        "record": value, "sha256":format!("{:x}",Sha256::digest(bytes))
+    }))?)
+}
+
+fn read(path: &Path) -> Result<Value> {
+    let file = OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(path)?;
+    checked(&file, false)?;
+    let mut bytes = Vec::new();
+    file.take(2049).read_to_end(&mut bytes)?;
+    ensure!(bytes.len() <= 2048, "oversize journal entry");
+    let envelope: Value = serde_json::from_slice(&bytes)?;
+    let value = &envelope["record"];
+    ensure!(encode(value)? == bytes, "damaged journal entry");
+    Ok(value.clone())
+}
+
+impl Journal {
+    pub(super) fn open(root: &Path, manager: &str, request: &str, pc: bool) -> Result<Self> {
+        validate_request(request)?;
+        let dir = open_dir(root)?;
+        let job = if pc { "pc99-survivor" } else { "arm-progress" };
+        let intent = json!({"version":1, "manager":manager,"job":job,"request":request});
+        // Keep publication, validation and directory sync on the same Linux
+        // directory even if its original path is renamed mid-command.
+        let path = PathBuf::from(format!("/proc/self/fd/{}/{}", dir.as_raw_fd(), request));
+        Ok(Self { dir, path, intent })
+    }
+
+    // Publish only fully written files. Never replace another process's
+    // reservation or completion. Sync the directory before returning.
+    fn publish(&self, ext: &str, value: &Value, repeat: bool) -> Result<()> {
+        let path = self.path.with_extension(ext);
+        // A named temporary file left by a killed writer would invalidate
+        // every subsequent offline inventory. Give the inode its first
+        // directory entry only after all bytes have reached the filesystem.
+        let mut staged = OpenOptions::new()
+            .write(true)
+            .custom_flags(libc::O_TMPFILE)
+            .mode(0o600)
+            .open(path.parent().unwrap())
+            .context("journal requires Linux O_TMPFILE support")?;
+        staged.write_all(&encode(value)?)?;
+        staged.sync_all()?;
+        let source = std::ffi::CString::new(format!("/proc/self/fd/{}", staged.as_raw_fd()))?;
+        let name = std::ffi::CString::new(path.file_name().unwrap().as_encoded_bytes())?;
+        // Follow only our own procfs descriptor. linkat never replaces the
+        // destination, including when another publisher wins the race.
+        let linked = unsafe {
+            libc::linkat(
+                libc::AT_FDCWD,
+                source.as_ptr(),
+                self.dir.as_raw_fd(),
+                name.as_ptr(),
+                libc::AT_SYMLINK_FOLLOW,
+            )
+        };
+        if linked != 0 {
+            let error = std::io::Error::last_os_error();
+            if !repeat || error.kind() != std::io::ErrorKind::AlreadyExists {
+                return Err(error.into());
+            }
+            ensure!(read(&path)? == *value, "conflicting completion");
+        }
+        self.dir.sync_all()?;
+        Ok(())
+    }
+
+    pub(super) fn reserve(&self) -> Result<()> {
+        match self.path.with_extension("done").symlink_metadata() {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => (),
+            Err(e) => return Err(e.into()),
+            Ok(_) => anyhow::bail!("request already completed"),
+        }
+        self.publish("intent", &self.intent, false)
+            .context("request reservation unavailable")
+    }
+
+    fn check_intent(&self) -> Result<()> {
+        ensure!(
+            read(&self.path.with_extension("intent"))? == self.intent,
+            "manager, request or job mismatch"
+        );
+        Ok(())
+    }
+
+    pub(super) fn complete(&self, receipt: &Value) -> Result<()> {
+        self.check_intent()?;
+        self.publish(
+            "done",
+            &json!({"intent":self.intent,"receipt":receipt}),
+            true,
+        )
+    }
+
+    pub(super) fn history(&self) -> Result<Value> {
+        self.check_intent()?;
+        let done = read(&self.path.with_extension("done")).context("completion unconfirmed")?;
+        let receipt = parse_receipt(
+            &done["receipt"].to_string(),
+            self.intent["request"].as_str().unwrap(),
+            self.intent["job"] == "pc99-survivor",
+        )?;
+        ensure!(
+            done == json!({"intent":self.intent,"receipt":receipt}),
+            "completion mismatch"
+        );
+        Ok(json!({"historical":true,"intent":self.intent,"receipt":receipt}))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::{
+        fs,
+        os::unix::fs::{symlink, PermissionsExt},
+    };
+
+    #[test]
+    fn inventory_requires_bound_intents_and_private_storage() -> Result<()> {
+        let tmp = private()?;
+        let root = tmp.path();
+        ensure!(list(root)? == json!([]));
+        let boot = "12345678-1234-1234-1234-123456789abc";
+        let job = Journal::open(root, boot, ID, true)?;
+        job.reserve()?;
+        ensure!(list(root)? == json!([{"intent":job.intent,"unconfirmed":true}]));
+        let path = root.join(format!("{ID}.intent"));
+        let other = root.join(format!("{:032x}.intent", 1));
+        fs::rename(&path, &other)?;
+        ensure!(list(root)
+            .unwrap_err()
+            .to_string()
+            .contains("invalid journal intent"));
+        fs::rename(&other, &path)?;
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o644))?;
+        ensure!(list(root).is_err());
+        fs::remove_file(path)?;
+        Journal::open(root, "bad", ID, true)?.reserve()?;
+        ensure!(list(root)
+            .unwrap_err()
+            .to_string()
+            .contains("invalid manager identity"));
+        Ok(())
+    }
+
+    #[test]
+    fn inventory_refuses_stray_entries_and_overflow_before_reading() -> Result<()> {
+        let tmp = private()?;
+        let root = tmp.path();
+        let stray = root.join(format!("{ID}.tmp"));
+        File::create(&stray)?;
+        ensure!(list(root)
+            .unwrap_err()
+            .to_string()
+            .contains("unexpected journal suffix"));
+        fs::remove_file(stray)?;
+        for i in 0..4097 {
+            File::create(root.join(format!("{i:032x}.intent")))?;
+        }
+        ensure!(list(root).unwrap_err().to_string().contains("exceeds 4096"));
+        Ok(())
+    }
+
+    const ID: &str = "00112233445566778899aabbccddeeff";
+
+    #[test]
+    fn interrupted_publication_preserves_inventory() -> Result<()> {
+        use std::os::unix::process::ExitStatusExt;
+        const BOOT: &str = "12345678-1234-1234-1234-123456789abc";
+        const CHILD: &str = "AOS_TEST_JOURNAL_LIMIT";
+        if let Some(root) = std::env::var_os(CHILD) {
+            let job = Journal::open(Path::new(&root), BOOT, ID, true)?;
+            let limit = libc::rlimit {
+                rlim_cur: 17,
+                rlim_max: 17,
+            };
+            unsafe {
+                ensure!(libc::signal(libc::SIGXFSZ, libc::SIG_DFL) != libc::SIG_ERR);
+                ensure!(libc::setrlimit(libc::RLIMIT_FSIZE, &limit) == 0);
+            }
+            return if std::env::var_os("AOS_TEST_DONE").is_some() {
+                job.complete(&record())
+            } else {
+                job.reserve()
+            };
+        }
+        let temp = private()?;
+        let root = temp.path();
+        let old = "112233445566778899aabbccddeeff00";
+        let prior = Journal::open(root, BOOT, old, true)?;
+        prior.reserve()?;
+        let mut receipt = record();
+        receipt["request"] = json!(old);
+        prior.complete(&receipt)?;
+        let job = Journal::open(root, BOOT, ID, true)?;
+        for done in [false, true] {
+            let mut child = std::process::Command::new(std::env::current_exe()?);
+            child
+                .args([
+                    "--exact",
+                    "journal::tests::interrupted_publication_preserves_inventory",
+                ])
+                .env(CHILD, root)
+                .env_remove("AOS_TEST_DONE");
+            if done {
+                job.reserve()?;
+                child.env("AOS_TEST_DONE", "1");
+            }
+            let before = list(root)?;
+            let result = child.output()?;
+            ensure!(result.status.signal() == Some(libc::SIGXFSZ), "{result:?}");
+            ensure!(list(root)? == before && prior.history()?["receipt"] == receipt);
+        }
+        ensure!(job.reserve().is_err() && job.history().is_err());
+        job.complete(&record())?;
+        ensure!(job.history()?["receipt"] == record());
+        Ok(())
+    }
+    fn record() -> Value {
+        json!({"request":ID,"challenge":7,"calls":32,"retired":true})
+    }
+
+    fn private() -> Result<tempfile::TempDir> {
+        let tmp = tempfile::tempdir()?;
+        fs::set_permissions(tmp.path(), fs::Permissions::from_mode(0o700))?;
+        Ok(tmp)
+    }
+
+    #[test]
+    fn incomplete_intent_survives_reopen_and_cannot_be_redirected() -> Result<()> {
+        let temp = private()?;
+        let open = |manager, pc| Journal::open(temp.path(), manager, ID, pc);
+        open("pc", true)?.reserve()?;
+        for j in [open("pc", true)?, open("other", true)?, open("pc", false)?] {
+            ensure!(j.reserve().is_err() && j.history().is_err());
+        }
+        ensure!(open("other", true)?.complete(&record()).is_err());
+        let j = open("pc", true)?;
+        j.complete(&record())?;
+        j.complete(&record())?;
+        let mut changed = record();
+        changed["challenge"] = json!(8);
+        ensure!(j.complete(&changed).is_err());
+        ensure!(open("pc", true)?.history()?["receipt"] == record());
+        ensure!(open("pc", false)?.history().is_err());
+        fs::remove_file(j.path.with_extension("intent"))?;
+        ensure!(j.reserve().is_err() && j.history().is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn only_one_concurrent_reservation() -> Result<()> {
+        let temp = private()?;
+        let barrier = std::sync::Barrier::new(8);
+        let count = std::thread::scope(|scope| {
+            let threads: Vec<_> = (0..8)
+                .map(|_| {
+                    scope.spawn(|| {
+                        barrier.wait();
+                        Journal::open(temp.path(), "pc", ID, true)
+                            .unwrap()
+                            .reserve()
+                            .is_ok()
+                    })
+                })
+                .collect();
+            threads
+                .into_iter()
+                .map(|t| usize::from(t.join().unwrap()))
+                .sum::<usize>()
+        });
+        ensure!(count == 1);
+        Ok(())
+    }
+
+    #[test]
+    fn verify_directory_and_record_on_every_read() -> Result<()> {
+        let temp = private()?;
+        let storage = temp.path().join("store");
+        let moved = temp.path().join("moved");
+        fs::create_dir(&storage)?;
+        fs::set_permissions(&storage, fs::Permissions::from_mode(0o755))?;
+        ensure!(Journal::open(&storage, "pc", ID, true).is_err());
+        fs::set_permissions(&storage, fs::Permissions::from_mode(0o700))?;
+        let j = Journal::open(&storage, "pc", ID, true)?;
+        j.reserve()?;
+        fs::rename(&storage, &moved)?;
+        fs::create_dir(&storage)?;
+        j.complete(&record())?;
+        ensure!(storage.read_dir()?.next().is_none());
+        let done = moved.join(ID).with_extension("done");
+        let good = fs::read(&done)?;
+        let mut valid_json: Value = serde_json::from_slice(&good)?;
+        valid_json["record"]["receipt"]["challenge"] = json!(8);
+        fs::write(&done, serde_json::to_vec(&valid_json)?)?;
+        ensure!(j
+            .history()
+            .unwrap_err()
+            .chain()
+            .any(|e| e.to_string() == "damaged journal entry"));
+        let mut damaged = good.clone();
+        damaged[0] ^= 1;
+        for bytes in [damaged, vec![0; 2049], good[..good.len() - 1].to_vec()] {
+            fs::write(&done, bytes)?;
+            ensure!(j.history().is_err());
+        }
+        let mut invalid = record();
+        invalid["calls"] = json!(31);
+        fs::write(
+            &done,
+            encode(&json!({"intent":j.intent,"receipt":invalid}))?,
+        )?;
+        ensure!(j.history().is_err());
+        fs::remove_file(&done)?;
+        symlink(moved.join(ID).with_extension("intent"), &done)?;
+        ensure!(j.history().is_err());
+        fs::remove_file(&done)?;
+        let path = std::ffi::CString::new(done.as_os_str().as_encoded_bytes())?;
+        ensure!(unsafe { libc::mkfifo(path.as_ptr(), 0o600) } == 0);
+        ensure!(j.history().is_err());
+        Ok(())
+    }
+}

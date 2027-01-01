@@ -1,0 +1,365 @@
+// SPDX-License-Identifier: BSD-2-Clause
+//! Private loopback SSH managers. Fixed diagnostic jobs, no failover.
+#[path = "place/journal.rs"]
+mod journal;
+use anyhow::{ensure, Context, Result};
+use serde::{Deserialize, Serialize};
+use std::{
+    env,
+    io::{Read, Write},
+    process::{Command, Stdio},
+};
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Member {
+    boot: String,
+    port: u16,
+    identity: String,
+    known_hosts: String,
+}
+
+fn valid_boot(boot: &str) -> bool {
+    boot.len() == 36
+        && boot.bytes().enumerate().all(|(j, b)| {
+            if matches!(j, 8 | 13 | 18 | 23) {
+                b == b'-'
+            } else {
+                b.is_ascii_hexdigit()
+            }
+        })
+}
+
+fn inventory(raw: &str) -> Result<Vec<Member>> {
+    let nodes: Vec<Member> = serde_json::from_str(raw)?;
+    ensure!((1..=16).contains(&nodes.len()), "expected 1..16 managers");
+    for (i, node) in nodes.iter().enumerate() {
+        ensure!(
+            node.port != 0 && valid_boot(&node.boot),
+            "invalid manager identity"
+        );
+        ensure!(
+            nodes[..i]
+                .iter()
+                .all(|p| p.port != node.port && p.boot != node.boot),
+            "duplicate manager"
+        );
+        for path in [&node.identity, &node.known_hosts] {
+            ensure!(
+                path.starts_with('/')
+                    && path
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b"/._-".contains(&b)),
+                "unsafe credential path"
+            );
+        }
+    }
+    Ok(nodes)
+}
+
+impl Member {
+    fn ssh(&self, command: &str) -> Result<String> {
+        let mut child = Command::new("timeout")
+            .args([
+                "-k",
+                "2",
+                "16",
+                "ssh",
+                "-T",
+                "-F",
+                "/dev/null",
+                "-oBatchMode=yes",
+                "-oConnectTimeout=3",
+                "-oIdentitiesOnly=yes",
+                "-oIdentityAgent=none",
+                "-oStrictHostKeyChecking=yes",
+                "-oGlobalKnownHostsFile=/dev/null",
+                "-oUpdateHostKeys=no",
+            ])
+            .arg(format!("-oUserKnownHostsFile={}", self.known_hosts))
+            .arg("-i")
+            .arg(&self.identity)
+            .arg("-p")
+            .arg(self.port.to_string())
+            .args(["root@127.0.0.1", command])
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .spawn()?;
+        let mut output = String::new();
+        let read = child
+            .stdout
+            .take()
+            .unwrap()
+            .take(1025)
+            .read_to_string(&mut output);
+        let status = child.wait()?;
+        ensure!(status.success() && read? <= 1024, "management SSH failed");
+        Ok(output)
+    }
+
+    fn eligible(&self, expected: &str) -> Result<bool> {
+        let reply = self.ssh("cat /proc/sys/kernel/random/boot_id /etc/stage")?;
+        let (boot, role) = reply.split_once('\n').context("missing role")?;
+        ensure!(boot == self.boot, "stale manager boot");
+        match role {
+            "runtime\n" => Ok(false),
+            "arm-runtime\n" | "pc-runtime\n" => Ok(role.strip_suffix('\n') == Some(expected)),
+            _ => anyhow::bail!("unexpected management role"),
+        }
+    }
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct Receipt {
+    request: String,
+    before: u64,
+    after: u64,
+    stopped: [u64; 4],
+    seq: u8,
+    epoch: u8,
+    retired: u8,
+}
+fn receipt(text: &str, request: &str) -> Result<Receipt> {
+    let r: Receipt = serde_json::from_str(text)?;
+    ensure!(
+        r.request == request
+            && r.seq == 6
+            && r.epoch == 2
+            && r.retired == 1
+            && r.before < r.after
+            && r.after >= 4096
+            && r.after <= r.stopped[0]
+            && r.stopped[1] == 0
+            && r.stopped[3] == 0,
+        "invalid progress receipt"
+    );
+    Ok(r)
+}
+
+fn pc_receipt(text: &str, request: &str) -> Result<serde_json::Value> {
+    #[derive(Deserialize, Serialize)]
+    #[serde(deny_unknown_fields)]
+    struct Pc {
+        request: String,
+        challenge: u64,
+        calls: u32,
+        retired: bool,
+    }
+    let r: Pc = serde_json::from_str(text)?;
+    ensure!(
+        r.request == request && r.challenge > 0 && r.calls == 32 && r.retired,
+        "invalid PC receipt"
+    );
+    Ok(serde_json::to_value(r)?)
+}
+
+fn parse_receipt(text: &str, request: &str, pc: bool) -> Result<serde_json::Value> {
+    if pc {
+        pc_receipt(text, request)
+    } else {
+        Ok(serde_json::to_value(receipt(text, request)?)?)
+    }
+}
+
+fn request_id() -> Result<String> {
+    let id = match env::var("MGMT_REQUEST") {
+        Ok(s) => s,
+        Err(env::VarError::NotPresent) => {
+            let mut bytes = [0u8; 16];
+            std::fs::File::open("/dev/urandom")?.read_exact(&mut bytes)?;
+            format!("{:032x}", u128::from_be_bytes(bytes))
+        }
+        Err(e) => return Err(e.into()),
+    };
+    validate_request(&id)?;
+    Ok(id)
+}
+
+fn validate_request(id: &str) -> Result<()> {
+    ensure!(
+        id.len() == 32
+            && id
+                .bytes()
+                .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase()),
+        "expected 32 lowercase hexadecimal digits in MGMT_REQUEST"
+    );
+    Ok(())
+}
+
+fn main() -> Result<()> {
+    let job = env::args()
+        .nth(1)
+        .context("expected journal-list, arm-progress, pc99-survivor, arm-reconcile, pc99-reconcile, arm-history or pc99-history")?;
+    ensure!(env::args().count() == 2, "expected a single job");
+    let storage = env::var_os("MGMT_JOURNAL").map(std::path::PathBuf::from);
+    if job == "journal-list" {
+        let rows = journal::list(storage.as_deref().context("MGMT_JOURNAL required")?)?;
+        writeln!(std::io::stdout().lock(), "{rows}")?;
+        return Ok(());
+    }
+    if matches!(job.as_str(), "arm-history" | "pc99-history") {
+        let journal = journal::Journal::open(
+            storage.as_deref().context("MGMT_JOURNAL required")?,
+            &env::var("MGMT_MANAGER")?,
+            &env::var("MGMT_REQUEST")?,
+            job == "pc99-history",
+        )?;
+        writeln!(std::io::stdout().lock(), "{}", journal.history()?)?;
+        return Ok(());
+    }
+    let inspect = job == "pc99-reconcile" || job == "arm-reconcile";
+    let role = match job.as_str() {
+        "arm-progress" | "arm-reconcile" => "arm-runtime",
+        "pc99-survivor" | "pc99-reconcile" => "pc-runtime",
+        _ => anyhow::bail!("unsupported job"),
+    };
+    let pc = role == "pc-runtime";
+    let pool = inventory(&env::var("MGMT_POOL")?)?;
+    let node = if inspect {
+        // A failed peer must neither block a read nor become a fallback.
+        let boot = env::var("MGMT_MANAGER")?;
+        let node = pool
+            .iter()
+            .find(|node| node.boot == boot)
+            .context("unknown manager")?;
+        ensure!(node.eligible(role)?, "wrong manager role");
+        node
+    } else {
+        let mut selected = None;
+        for node in &pool {
+            if node.eligible(role)? && selected.is_none() {
+                selected = Some(node);
+            }
+        }
+        selected.context(if pc {
+            "no eligible PC runtime"
+        } else {
+            "no eligible Arm runtime"
+        })?
+    };
+    let request = if inspect {
+        let id = env::var("MGMT_REQUEST")?;
+        validate_request(&id)?;
+        id
+    } else {
+        request_id()?
+    };
+    let (name, helper, submit) = if pc {
+        ("PC", "aos-pc", "submit")
+    } else {
+        ("Arm", "aos-node", "progress")
+    };
+    let journal = storage
+        .as_deref()
+        .map(|root| journal::Journal::open(root, &node.boot, &request, pc))
+        .transpose()?;
+    let operation = if inspect {
+        "inspect"
+    } else {
+        writeln!(
+            std::io::stderr().lock(),
+            "{name} submission MGMT_MANAGER={} MGMT_REQUEST={request}",
+            node.boot
+        )?;
+        if let Some(j) = &journal {
+            j.reserve()?;
+        }
+        submit
+    };
+    let helper = format!("{helper} {operation} {request}");
+    // boot has already passed the UUID syntax check. Recheck in the same
+    // pinned session as dispatch. Never retry or redirect on any failure.
+    let command = format!(
+        r#"test "$(cat /proc/sys/kernel/random/boot_id)" = '{}' && test "$(cat /etc/stage)" = {role} && exec /bin/{helper}"#,
+        node.boot
+    );
+    let result = node
+        .ssh(&command)
+        .and_then(|s| parse_receipt(&s, &request, pc))
+        .context("placement unconfirmed, fence and reconcile before reuse")?;
+    if let Some(j) = &journal {
+        j.complete(&result)
+            .context("journal completion unconfirmed, do not resubmit")?;
+    }
+    writeln!(
+        std::io::stdout().lock(),
+        "{}",
+        serde_json::json!({"job":job,"manager":node.boot,"members":pool.len(),"receipt":result})
+    )
+    .context("receipt output failed, do not resubmit")?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+    #[test]
+    fn validate_request_argument() {
+        let valid = "0123456789abcdef0123456789abcdef";
+        assert!(validate_request(valid).is_ok());
+        for bad in [
+            valid.to_uppercase(),
+            valid[1..].into(),
+            format!("{valid}0"),
+            valid.replace("a", ";"),
+            valid.replace("a", " "),
+        ] {
+            assert!(validate_request(&bad).is_err());
+        }
+    }
+    #[test]
+    fn reject_ambiguous_inventory() {
+        let member = json!({"boot":"12345678-abcd-1234-aaaa-123456789abc","port":5001,"identity":"/tmp/a","known_hosts":"/tmp/b"});
+        assert!(inventory(&json!([member]).to_string()).is_ok());
+        for (field, value) in [
+            ("boot", json!("'; echo unsafe")),
+            ("port", json!(0)),
+            ("known_hosts", json!("/a /b")),
+            ("identity", json!("/x%h")),
+        ] {
+            let mut bad = member.clone();
+            bad[field] = value;
+            assert!(inventory(&json!([bad]).to_string()).is_err());
+        }
+        assert!(inventory(&json!([member, member]).to_string()).is_err());
+    }
+    #[test]
+    fn require_progress_and_retirement() {
+        let good = json!({"request":"test","seq":6,"epoch":2,"retired":1,"before":4095,"after":4096,"stopped":[4900,0,4900,0]});
+        assert!(receipt(&good.to_string(), "test").is_ok());
+        for (field, value) in [
+            ("before", json!(4096)),
+            ("request", json!("other")),
+            ("after", json!(4095)),
+            ("seq", json!(5)),
+            ("retired", json!(0)),
+            ("epoch", json!(1)),
+            ("stopped", json!([4095, 0, 4900, 0])),
+            ("stopped", json!([4900, 1, 4900, 0])),
+        ] {
+            let mut bad = good.clone();
+            bad[field] = value;
+            assert!(receipt(&bad.to_string(), "test").is_err());
+        }
+    }
+    #[test]
+    fn reject_incomplete_pc_receipts() {
+        let good = json!({"request":"test","challenge":42,"calls":32,"retired":true});
+        assert_eq!(pc_receipt(&good.to_string(), "test").unwrap(), good);
+        for (field, value) in [
+            ("challenge", json!(0)),
+            ("request", json!("other")),
+            ("calls", json!(31)),
+            ("retired", json!(false)),
+            ("unexpected", json!(true)),
+        ] {
+            let mut bad = good.clone();
+            bad[field] = value;
+            assert!(pc_receipt(&bad.to_string(), "test").is_err());
+            bad.as_object_mut().unwrap().remove("challenge");
+            assert!(pc_receipt(&bad.to_string(), "test").is_err());
+        }
+    }
+}

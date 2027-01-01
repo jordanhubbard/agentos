@@ -1,0 +1,2 @@
+{"absent_shell_us":3572,"boot_id":"11bcdaba-655f-499e-b116-6447301a7c3e","prefix":10253,"prior_pid":172326,"reaped_us":2489,"remote_shell_pid":150,"ssh_pid":246749}
+{"boot_id":"11bcdaba-655f-499e-b116-6447301a7c3e","pid":248208,"ready_observed_us":5349847,"remote_shell_pid":150,"skipped":0,"spawn_start_us":687066,"ssh_pid":246749,"suffix":10253}

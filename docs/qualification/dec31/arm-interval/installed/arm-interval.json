@@ -1,0 +1,11 @@
+{
+  "after": null,
+  "arm_pid": 2206424,
+  "before": null,
+  "boot": "29e9b6bc-54e3-4392-b00d-1be508c4f454",
+  "diagnostic": "interval_ns=500081850\n",
+  "elapsed_ns": 841117632,
+  "request": "139451ae37076e6225743166e90128b5",
+  "status": 0,
+  "stdout_bytes": 0
+}

@@ -1,0 +1,60 @@
+{
+  "result": {
+    "passed": true,
+    "pc99_sha256": "3c62703491e451ea0ead1ef2dc7649593b985ff7595870ce07ea930571d00131",
+    "pi5b_sha256": "492a97559791ea31be34d00caaf527cb798153193de69c83c4028788858b9516",
+    "profile": "admission",
+    "scratch_removed": true,
+    "writer_sha256": "9d90b909804135997c3f15cc4f991a3cc4e19e6f7eca954ac327e5ab0914521a"
+  },
+  "stages": [
+    {
+      "elapsed_ms": 76381,
+      "identity": "^@ok\r\narm-installer\r\nuid=0(root) gid=0(root) groups=0(root)\r\n11f6fbfe-f41b-4f82-8d2a-919f3c184b9e\r\nConnection to 127.0.0.1 closed.\r\r\n",
+      "marker": "AOS pi5b readback passed - persistence unverified",
+      "port": 35599,
+      "replay_denied": true,
+      "reverse_forward_denied": true,
+      "revoked": true,
+      "role": "arm-installer",
+      "wrong_host_denied": true,
+      "wrong_key_denied": true
+    },
+    {
+      "elapsed_ms": 8171,
+      "identity": "^@ok\r\narm-runtime\r\nuid=0(root) gid=0(root) groups=0(root)\r\nbac5d7f5-bf41-4736-a6e4-b326f15dea99\r\nConnection to 127.0.0.1 closed.\r\r\n",
+      "marker": "AOS node management UART ready",
+      "port": 42393,
+      "replay_denied": true,
+      "reverse_forward_denied": true,
+      "revoked": true,
+      "role": "arm-runtime",
+      "wrong_host_denied": true,
+      "wrong_key_denied": true
+    },
+    {
+      "elapsed_ms": 42153,
+      "identity": "^@ok\r\ninstaller\r\nuid=0(root) gid=0(root) groups=0(root)\r\n8d1be42b-3cc0-49c0-9cab-8117f5436ca1\r\nConnection to 127.0.0.1 closed.\r\r\n",
+      "marker": "AOS pc99 readback passed - persistence unverified",
+      "port": 42027,
+      "replay_denied": true,
+      "reverse_forward_denied": true,
+      "revoked": true,
+      "role": "installer",
+      "wrong_host_denied": true,
+      "wrong_key_denied": true
+    },
+    {
+      "elapsed_ms": 11568,
+      "identity": "^@ok\r\nruntime\r\nuid=0(root) gid=0(root) groups=0(root)\r\n9d555670-84d2-4d7a-bb35-52786b680e08\r\nConnection to 127.0.0.1 closed.\r\r\n",
+      "marker": "[rt] parking on fault_ep",
+      "port": 35569,
+      "replay_denied": true,
+      "reverse_forward_denied": true,
+      "revoked": true,
+      "role": "runtime",
+      "wrong_host_denied": true,
+      "wrong_key_denied": true
+    }
+  ]
+}

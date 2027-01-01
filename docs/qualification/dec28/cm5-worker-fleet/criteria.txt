@@ -1,0 +1,1 @@
+Six independent QEMU Linux boots, alternating AArch64 and x86_64. Six scoped quorum starts each version one. Signed policy 17 on every step, 24 tiles on all six workers per map, six verified maps without retries, final sum 4031247. Regress duplicate starts and quorum.

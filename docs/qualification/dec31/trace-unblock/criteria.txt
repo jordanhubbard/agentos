@@ -1,0 +1,9 @@
+#492. Switch serial only to seL4_SchedContext_Sporadic at 800/20000 us.
+Compare to grouped serial20, requester 4000/100000, collector 2000/50000,
+all 56 extra refills. Preserve ELF identities of the three PDs. Three
+fresh alternating pairs on one TCG CPU, fixed pool exhaustion, 100
+generations per boot. Each arm retains direct STATUS and 64 batch calls
+with four denials. Preserve isolation, pressure, stall, loss, single wake
+and one second through drain. All three trials must pass direct, batch
+and combined median loss <5% and p99 increase <10% each. Check RX and
+restore stock. No 30-boot claim or production change on a pilot alone.

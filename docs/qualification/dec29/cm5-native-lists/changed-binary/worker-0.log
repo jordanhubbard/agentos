@@ -1,0 +1,6 @@
+CM5_STATE restored local 1 received 3
+{"started_epoch":"22222222222222222222222222222222"}
+bad reply denied
+wrong initial map denied
+CM5_POLICY applied 1 4 0
+worker 0 lost request stream after map 0

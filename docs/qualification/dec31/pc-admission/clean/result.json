@@ -1,0 +1,13 @@
+{
+  "elapsed_ms": 39786,
+  "error": null,
+  "evidence": {
+    "disk": "/var/tmp/aos-pcgate.oBf0T1St/repro/_build/evidence/pc99-admit-0a38JN/agentos-pc99.raw",
+    "disk_sha256": "37d7313c184fbb7ac673c4223cc3b1c00ab8ac74bf63f19f3e854b1144ba0a27",
+    "physical_boot": false,
+    "trials": 5
+  },
+  "passed": true,
+  "schema": 1,
+  "suite": "pc99-admit"
+}

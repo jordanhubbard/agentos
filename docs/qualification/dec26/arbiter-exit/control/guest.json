@@ -1,0 +1,19 @@
+{
+  "cleanup": {
+    "children_remaining": 0,
+    "owner_lost": false,
+    "reaped": [],
+    "scratch_removed": true,
+    "worker_status": "exit status: 0"
+  },
+  "elapsed_ms": 249863,
+  "passed": true,
+  "error": null,
+  "schema": 1,
+  "suite": "checkpoint-fp-move",
+  "evidence": {
+    "activated": true,
+    "application_us": 5802963,
+    "boot_block_instance_verified": true
+  }
+}

@@ -1,0 +1,11 @@
+diff --git a/tests/child-spawn/child_pd.c b/tests/child-spawn/child_pd.c
+--- a/tests/child-spawn/child_pd.c
++++ b/tests/child-spawn/child_pd.c
+@@ -105,6 +105,7 @@ static void compute(uint64_t generation)
+     out->count = count;
+     for (unsigned i = 0; i < count; i++)
+         out->words[i] = pool_transform(in->words[i], offset + i);
++    if (generation == 20) out->words[count] ^= 1;
+     out->status = AOS_TILE_OK;
+ }
+ #endif

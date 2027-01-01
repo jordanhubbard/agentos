@@ -1,0 +1,18 @@
+{
+  "capture": {
+    "discarded_bytes": 0,
+    "rotations": 0,
+    "target_start": 0
+  },
+  "elapsed_ms": 43118,
+  "identity": "^@ok\r\narm-runtime\r\nuid=0(root) gid=0(root) groups=0(root)\r\nfeec2eb5-d622-4439-969c-3bcc46e0fca6\r\nConnection to 127.0.0.1 closed.\r\r\n",
+  "marker": "AOS node management UART ready",
+  "port": 46693,
+  "replay_denied": true,
+  "reverse_forward_denied": true,
+  "revoked": true,
+  "role": "arm-runtime",
+  "snapshot_bytes": 3135,
+  "wrong_host_denied": true,
+  "wrong_key_denied": true
+}

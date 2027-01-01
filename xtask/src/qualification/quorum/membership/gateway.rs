@@ -342,7 +342,7 @@ impl Managed {
         let (mut link, rx) = UnixStream::pair()?;
         link.set_read_timeout(Some(Duration::from_secs(210)))?;
         link.set_write_timeout(Some(Duration::from_secs(10)))?;
-        let mut cmd = command(std::env::current_exe()?.to_str().context("xtask path")?);
+        let mut cmd = command(cleanup::RUNNING_EXE);
         cmd.arg("qualification-gateway");
         let mut private = Vec::new();
         for fd in

@@ -1,0 +1,8 @@
+#492 at da3d97b0. Keep the 8/200 ms requester from trace-duo and 2/50
+collector. Halve serial to 4/100 ms and 120 extra refills to reduce the
+delay after depletion while keeping room for bursts. All shares 4%.
+Require refill counts 248/120/56, zero flags, priorities 150/225/235.
+Alternate stock mid mid stock stock mid, 100 paired generations each,
+original clock, control, denial order, pressure and one-second deadline.
+Require <5% median rate loss and <10% p99 increase in all three scopes
+on every candidate before 30 boots. Preserve misses. Separate RX run.

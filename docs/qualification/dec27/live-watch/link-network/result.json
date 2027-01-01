@@ -1,0 +1,21 @@
+{
+  "cleanup": {
+    "children_remaining": 0,
+    "owner_lost": false,
+    "reaped": [],
+    "scratch_removed": true,
+    "worker_status": "exit status: 0"
+  },
+  "elapsed_ms": 218320,
+  "error": null,
+  "evidence": {
+    "active": 0,
+    "fault": "partition-network",
+    "owner": 2,
+    "source_sha256": "6b3e502cd880802f0fd77746019183912d13d176d381e083e3e8800c628f8d57",
+    "unresolved": null
+  },
+  "passed": true,
+  "schema": 1,
+  "suite": "cluster-remote-fence"
+}

@@ -68,8 +68,20 @@ ifneq ($(GUEST_IMPORT_TEST),1)
 $(error GUEST_EXECUTE_TEST requires the isolated importer)
 endif
 VMM_CFLAGS += -DAGENTOS_GUEST_EXECUTE_TEST=1
-ifneq ($(filter seven-ring seven-path seven-net20 seven-net20-guest36,$(AOS_RECEIVER_PERIOD)),)
+ifneq ($(filter seven-ring seven-path seven-net20 seven-net20-guest36 seven-net20-guest56 seven-net20-guest56-blk2 seven-net20-guest36-blk50 seven-net10-guest36,$(AOS_RECEIVER_PERIOD)),)
 VMM_CFLAGS += -DAGENTOS_RECEIVER_RING=1
+ifeq ($(AOS_RECEIVER_STANDBY_READ),1)
+ifneq ($(AOS_RECEIVER_PERIOD)/$(GUEST_FP_TEST),seven-net20-guest36/7)
+$(error standby read requires the guest36 FP v7 receiver)
+endif
+VMM_CFLAGS += -DAGENTOS_RECEIVER_STANDBY_READ=1
+endif
+ifeq ($(AOS_RECEIVER_RESUME_RING),1)
+ifneq ($(AOS_RECEIVER_PERIOD),seven-net20-guest36)
+$(error early resume logging requires seven-net20-guest36)
+endif
+VMM_CFLAGS += -DAGENTOS_RECEIVER_RESUME_RING=1
+endif
 endif
 ifeq ($(AOS_RECEIVER_PERIOD),seven-refill)
 VMM_CFLAGS += -DAGENTOS_RECEIVER_REFILLS=1

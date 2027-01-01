@@ -1,0 +1,1 @@
+After both policies and the CPU map, damage one bit in slot 2's first Vulkan tile. Require exact rejection before credit, no compute publication, six original starts and six workers exiting 2 within the harness deadline. Preserve VM-loss retry and normal completion.

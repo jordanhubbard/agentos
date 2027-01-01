@@ -1,0 +1,1 @@
+Require a timely clean exit and explicit completion after CPU work, shader verification and dispatch. Reproduce premature exit zero inside a readiness callback and a tile callback. Reject admission and publication, even with correct-looking words. Exercise real MPICH and TLS failure paths. Preserve nonzero statuses, stopped and late handling, normal probes and map verification.

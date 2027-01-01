@@ -1,0 +1,11 @@
+#492. Identify where the repeated batch delays remain at 4/100 ms
+requester with and without grouped writes. Use the two existing patches
+with the same slice probe. Keep all pressure, deadlines, schedules and
+authority. Require three independent diagnostics per image, matching
+requester, exact collector identities and stock restoration. Recompute
+batch and combined ranks after crediting only measured append, signal,
+wait, or combinations. Find the least uniform per-generation cap on
+these savings that meets BOTH strict cost limits in BOTH scopes, or
+report impossible. Keep plain and direct observations fixed. Preserve
+all failures. Diagnostic only, never credit this toward qualification.
+deepgroup-1 deep-1 deep-2 deepgroup-2 deepgroup-3 deep-3 restored

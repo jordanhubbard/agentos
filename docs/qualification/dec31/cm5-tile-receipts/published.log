@@ -1,0 +1,7 @@
+changed completed tile attempt at 81920
+changed completed tile attempt at 114688
+changed completed tile attempt at 262144
+changed completed tile attempt at 327678
+{"map":1,"tiles":24,"retries":0,"completed":[4,4,4,4,4,4]}
+published 393210 words after 24 checks
+{"backend":"software","ranks":6,"cpu_workers":24,"status":0}

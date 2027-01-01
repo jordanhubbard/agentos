@@ -1,0 +1,4 @@
+mk/qualification.mk:1914: *** CM5_X86_TCG must be stock or single.  Stop.
+CM5_X86_TCG=sinlge CM5_ARM_CASE=mixed rc=2
+mk/qualification.mk:1918: *** Single-threaded x86 TCG requires a direct mixed Linux deployment.  Stop.
+CM5_X86_TCG=single CM5_ARM_CASE=ordinary rc=2

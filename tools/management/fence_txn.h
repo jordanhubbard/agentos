@@ -12,6 +12,14 @@ struct fence_txn {
     pid_t pid;
     FILE *reply;
 };
+
+// The validator can replace its own decision until its role is revoked.
+// Only the independent administrator can attest that retirement completed.
+static inline void require_release(FILE *f, const char *id, unsigned port)
+{
+    fprintf(f, "version(\"release/2\") = \"1\"\n"
+               "value(\"release/2\") = \"%s-2-%u-ready\"\n", id, port);
+}
 static FILE *begin_txn(struct fence_txn *tx)
 {
     int in[2], out[2];
@@ -45,7 +53,7 @@ static FILE *begin_txn(struct fence_txn *tx)
     return input;
 }
 
-static int finish_txn(struct fence_txn *tx, FILE *input)
+static int finish_txn_expect(struct fence_txn *tx, FILE *input, const char *expected)
 {
     int status;
     FILE *output = tx->reply;
@@ -58,10 +66,15 @@ static int finish_txn(struct fence_txn *tx, FILE *input)
         status != 0)
         errx(1, "unconfirmed permit");
     answer[n] = 0;
-    if (n == strlen("SUCCESS\n\nOK\n") && !memcmp(answer, "SUCCESS\n\nOK\n", n))
+    if (n == strlen(expected) && !memcmp(answer, expected, n))
         return 1;
     if (strcmp(answer, "FAILURE\n\n") &&
         strncmp(answer, "FAILURE\n\nowner\n", strlen("FAILURE\n\nowner\n")))
         errx(1, "bad response");
     return 0;
+}
+
+static int finish_txn(struct fence_txn *tx, FILE *input)
+{
+    return finish_txn_expect(tx, input, "SUCCESS\n\nOK\n");
 }

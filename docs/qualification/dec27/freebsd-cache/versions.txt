@@ -1,0 +1,14 @@
+125a1153cfd32b5074dc21b6be679a40b5457049
+ ec86afdcd662b5976d11d4994acf1b11a2979882 vendor/microkit (ec86afd)
+ e60776acc31097ca063806c257f07a3ec05eacf8 vendor/sel4 (e60776a)
+rustc 1.98.0 (88d9e12ae 2026-08-18)
+cargo 1.98.0 (797e8a9bc 2026-08-05)
+clang version 23.0.0git (https://github.com/llvm/llvm-project.git f6e4e71fcdbff98cb060f87695c75f00b43bf918)
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+Copyright (c) 2003-2025 Fabrice Bellard and the QEMU Project developers
+1.7.12
+installed by downloading from release page
+built with go1.26.1 compiler for linux/amd64
+8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/release09/media528/actionlint_1.7.12_linux_amd64.tar.gz
+aa7dd1f0ef00de7ff30cb0cd3fbfa2a15edeabe4b2e12a59bd95f8e665818cb8  guest-profiles/freebsd.toml
+e9888362093d7d78911773340b39880657199cc69d955c59a0dfff40447d50d4  /home/jkh/.cache/agentos/isos/FreeBSD-15.0-RELEASE-arm64-aarch64-dvd1.iso

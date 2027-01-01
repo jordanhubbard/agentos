@@ -1,0 +1,6 @@
+permit     invalid live transaction permit-1
+duplicate     wrong duplicate-1 challenge
+wrong-port     wrong wrong-port-2 challenge
+mixed     mixed start schemas
+ambiguous     ambiguous or missing instance in duplicate-2
+extra     extra live transaction

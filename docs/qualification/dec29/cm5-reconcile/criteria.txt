@@ -1,0 +1,1 @@
+Recover an unobserved import result over an independent authenticated SSH session. Check the complete fenced directory against the receiver pin. Reject absent, changed and unexpected files and request bodies. Preserve no-replace and reject wrong identity, command or profile. Exercise all profiles and real loopback SSH.

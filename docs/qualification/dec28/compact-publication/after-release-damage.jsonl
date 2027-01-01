@@ -1,0 +1,21 @@
+{"event":{"verified_arm_archive":"NBWfvm"},"us":287890}
+{"event":{"compact_manifest":"18b79f73d8693d388d16e5cad86e24da93e0e5123a44e7427e8cf07041890ee0","pc99":"96cf2c8abd6a48794d6fd4d7f0b8e431dead5a8825a3f7b14339cfc52f1daa9a"},"us":5102779}
+{"event":{"armvirt":"a4857451f9a2f4a4fe61c6d95b5db5611b18eb924df77694da0c38346bdb642a","managed":true,"pc99":"96cf2c8abd6a48794d6fd4d7f0b8e431dead5a8825a3f7b14339cfc52f1daa9a","stage":"prepared","uboot":"9339af421424e45372277b0e5c62ab44dd814a13f0a0c1e63fd6185382150df2"},"us":10403788}
+{"event":{"boot":"gw-pc-1","identity":"7463cf2b9d0249617dfb95ba61de024fd70b9904e64ef25f28bf531e9835742c","instance":"7463cf2b9d0249617dfb95ba61de024fd70b9904e64ef25f28bf531e9835742c-1-7ba85ac4c8e28d9eb1911d57488a916e","node":"pc99","pid":900680},"us":25863928}
+{"event":{"boot":"gw-arm-1","identity":"fa61ff4591239197f06a72bdcc9666028aeae5539eb5a3a6b58447d4faccee78","instance":"fa61ff4591239197f06a72bdcc9666028aeae5539eb5a3a6b58447d4faccee78-1-cc9ef368df0a0f4f206dcca47049656c","node":"armvirt","pid":920714},"us":35068421}
+{"event":{"claim_revision":15,"issued_revision":14,"replay_denied":true,"supervised_create":"4977aed1f427aef30563d12137aa1d51"},"us":35738206}
+{"event":{"bytes":16384,"http_prefix":"4977aed1f427aef30563d12137aa1d51","sha256":"432ab1ad274f3b8e7dd7d9b3b338bde91cc7bfe0858207104accb894f426dcf2"},"us":53410243}
+{"event":{"bytes":67108864,"records":1,"requests":1,"sha256":"9ac2e422d1a6170f5520de9a7eb8ac34567895eb69be8b64523a2bea42476d52","verified_disk":"4977aed1f427aef30563d12137aa1d51"},"us":58421487}
+{"event":{"exit":"signal: 9 (SIGKILL)","reaped":[866463,866488,866499,900680,920671],"supervisor":864489},"us":73111037}
+{"event":{"claimed":15,"issued":14,"publication_candidate":"4977aed1f427aef30563d12137aa1d51","release_revision":17},"us":75540799}
+{"event":{"confined_role":"job-retire","key_denials":16,"other_voter_denied":true,"rpc":"get","write_denied":true},"us":75878240}
+{"event":{"confined_role":"job-retire","key_denials":16,"other_voter_denied":true,"rpc":"put","write_denied":true},"us":75941065}
+{"event":{"confined_role":"job-retire","key_denials":16,"other_voter_denied":true,"rpc":"put","write_denied":true},"us":75980416}
+{"event":{"confined_role":"job-retire","key_denials":16,"other_voter_denied":true,"rpc":"get","write_denied":true},"us":76017130}
+{"event":{"confined_role":"job-retire","key_denials":16,"other_voter_denied":true,"rpc":"txn","write_denied":true},"us":76082888}
+{"event":{"confined_role":"job-retire","key_denials":16,"other_voter_denied":true,"rpc":"txn","write_denied":true},"us":76131451}
+{"event":{"confined_role":"job-retire","key_denials":16,"other_voter_denied":true,"rpc":"get","write_denied":true},"us":76182483}
+{"event":{"confined_role":"job-retire","key_denials":16,"other_voter_denied":true,"rpc":"put","write_denied":true},"us":76221350}
+{"event":{"armvirt":"a4857451f9a2f4a4fe61c6d95b5db5611b18eb924df77694da0c38346bdb642a","pc99":"96cf2c8abd6a48794d6fd4d7f0b8e431dead5a8825a3f7b14339cfc52f1daa9a","stage":"after-fence","uboot":"9339af421424e45372277b0e5c62ab44dd814a13f0a0c1e63fd6185382150df2"},"us":80608104}
+{"event":{"committed":true,"cut":"after-release","damaged":"4977aed1f427aef30563d12137aa1d51","offset":8388608},"us":80625419}
+{"event":{"quarantined":false,"release_revision":17,"verification_refused":"4977aed1f427aef30563d12137aa1d51"},"us":80679199}

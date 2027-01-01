@@ -49,6 +49,16 @@ typedef struct {
     uint64_t fp[66]; /* Q0..31, FPCR, FPSR, little endian */
 #endif
 } guest_export_t;
+/* Receiver only. Cleared on every SUBMIT before state validation. The
+ * stopped controller may read this after REJECT or successful readback.
+ * No part of this diagnostic is a checkpoint input or authorizes import. */
+#define IMPORT_VOLUME_VA (EXPORT_VA + 505u * 8u)
+typedef struct {
+    uint64_t read_ticks;
+    uint8_t observed[16];
+} import_volume_sample_t;
+_Static_assert(sizeof(guest_export_t) <= 505 * 8 &&
+               sizeof(import_volume_sample_t) == 3 * 8, "import sample layout");
 /* Source-only diagnostics in the last word of the private page. Never
  * part of the serialized checkpoint. Zero on every admitted export. */
 enum export_reason {

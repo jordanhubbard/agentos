@@ -1,0 +1,6 @@
+{"scenario":"requests","passed":true}
+{"scenario":"bad-header","passed":true}
+{"scenario":"request-tail","passed":true}
+{"scenario":"welcome-tail","passed":true}
+test failed at 243: WIFEXITED(status) && WEXITSTATUS(status) == code
+make: *** [mk/qualification.mk:1194: test-cm5-requests] Error 1

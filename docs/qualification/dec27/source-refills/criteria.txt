@@ -1,0 +1,7 @@
+#556. Compare source guest SC refill capacity with unchanged 25000/100000
+guest budget, 1000/100000 source block service reservations, pinned vCPU
+placement, guest36 receiver and serial logging. Require the same workload,
+held write refusal and retry, three matched trials per arm in storage,
+network, storage order, fencing, disk, clock and TCP checks and byte-exact
+offline replay. Reject mixed or stale schedules. Keep every miss. Do not
+promote without all callbacks below 5000000 us, final stop and total bounds.

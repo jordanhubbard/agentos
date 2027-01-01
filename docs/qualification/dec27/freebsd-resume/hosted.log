@@ -1,0 +1,16 @@
+2026-12-28T03:08:33.3894395Z PASS [board=qemu_virt_aarch64]: found marker "emulated virtio-blk: guest configured queue + DRIVER_OK + completed request; profile VirtIO ["block"] scope=emulated satisfied"
+2026-12-28T03:09:25.2306697Z Cache not found for input keys: freebsd-dvd-v1-3a2fd5db6b22bcf5b863557c5d7b059ca2e493e7d5ae226c1f299fcaee518582
+2026-12-28T03:09:25.7046938Z [fetch-guest] Downloading https://archive.freebsd.org/old-releases/ISO-IMAGES/15.0/FreeBSD-15.0-RELEASE-arm64-aarch64-dvd1.iso
+2026-12-28T03:09:55.7091701Z curl: (28) Failed to connect to archive.freebsd.org port 443 after 30001 ms: Timeout was reached
+2026-12-28T03:10:26.7106738Z curl: (28) Failed to connect to archive.freebsd.org port 443 after 30001 ms: Timeout was reached
+2026-12-28T03:10:58.7132036Z curl: (28) Failed to connect to archive.freebsd.org port 443 after 30001 ms: Timeout was reached
+2026-12-28T03:10:58.7139851Z Error: ISO download failed: https://archive.freebsd.org/old-releases/ISO-IMAGES/15.0/FreeBSD-15.0-RELEASE-arm64-aarch64-dvd1.iso
+2026-12-28T03:11:30.8942605Z PASS [board=qemu_virt_aarch64]: found marker "[rt] block isolation: expected VMM data fault verified"
+2026-12-28T03:12:03.4347008Z PASS [board=qemu_virt_aarch64]: found marker "[rt] block isolation: expected VMM data fault verified"
+2026-12-28T03:12:35.9454168Z PASS [board=qemu_virt_aarch64]: found marker "[rt] block isolation: expected VMM data fault verified"
+2026-12-28T03:13:08.6002963Z PASS [board=qemu_virt_aarch64]: found marker "[rt] block isolation: expected VMM data fault verified"
+2026-12-28T03:13:41.2670657Z PASS [board=qemu_virt_aarch64]: found marker "[rt] network isolation: expected VMM data fault verified"
+2026-12-28T03:14:13.5066797Z PASS [board=qemu_virt_aarch64]: found marker "[rt] network isolation: expected VMM data fault verified"
+2026-12-28T03:14:45.7111990Z PASS [board=qemu_virt_aarch64]: found marker "[rt] network isolation: expected VMM data fault verified"
+2026-12-28T03:15:17.1831727Z PASS [board=qemu_virt_aarch64]: found marker "[rt] network isolation: expected VMM data fault verified"
+2026-12-28T03:15:48.7381546Z PASS [board=qemu_virt_aarch64]: found marker "[authority-test] spoofed attachments rejected; assigned net/block clients accepted"

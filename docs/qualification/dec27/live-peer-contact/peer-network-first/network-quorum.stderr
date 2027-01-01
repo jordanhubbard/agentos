@@ -1,0 +1,4 @@
+connect_to 127.0.0.2 port 42727: failed.
+connect_to 127.0.0.2 port 42727: failed.
+{"level":"warn","ts":"2026-12-27T15:48:42.107254Z","logger":"etcd-client","caller":"v3/retry_interceptor.go:63","msg":"retrying of unary invoker failed","target":"etcd-endpoints://0xc000322f00/127.0.0.1:2479","attempt":0,"error":"rpc error: code = Unavailable desc = etcdserver: leader changed"}
+aos-custody: watch expired

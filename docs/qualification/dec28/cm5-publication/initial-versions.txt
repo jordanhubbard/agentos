@@ -1,0 +1,17 @@
+971ea0d5ec6b55473720b45b5f0c50c09198f507
+ ec86afdcd662b5976d11d4994acf1b11a2979882 vendor/microkit (ec86afd)
+ e60776acc31097ca063806c257f07a3ec05eacf8 vendor/sel4 (e60776a)
+cc (Ubuntu 15.2.0-16ubuntu1) 15.2.0
+OpenSSL 3.5.5 27 Jan 2026 (Library: OpenSSL 3.5.5 27 Jan 2026)
+aarch64-linux-gnu-gcc-15 (Ubuntu 15.2.0-16ubuntu1) 15.2.0
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+SPIRV-Tools v2026.1 unknown hash, 2026-02-06T09:16:33+00:00
+rustc 1.98.0 (88d9e12ae 2026-08-18)
+microkit-sdk-2.3.1-agentos-e60776ac-cr2-four-board
+94e37ccd7694d894e0d21f3f7c2e964046c77ce1c9208e11aa62fc98eb621696  _build/guest-images/ubuntu-26.04-aarch64-Image
+9618e5c9d84ad35d6ee86556970ba886bad68e2cab2f98282b1cae983b02bf5e  tools/cm5-pool/network.c
+f61d90ff8833cc5365ca8ce9df5dcf22948ddb351342cbdfeb37e9c3a01f78e0  tools/cm5-pool/checkpoint.c
+8d51e77d43b9ac6e37e10053f5e01e93524906ff7d0d93d5205eef79f01d848b  tools/cm5-pool/checkpoint.h
+ead6d78218b441a0acbdfdb9e95da04931b1ab735db9b4b4c3e9b35bf7809663  tools/cm5-pool/test_network.c
+998a03c24ee6a11589887823b0acb3a307f8c4466627140c50f01860109f3ed8  tools/cm5-pool/test_revocation.h
+05700ddf5044e5a2fa2f5e01cf778a23501b4abccb586a929d06d76b2dfbca57  tools/cm5-pool/check.c

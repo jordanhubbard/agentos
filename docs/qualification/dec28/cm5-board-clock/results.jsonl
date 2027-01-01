@@ -1,0 +1,7 @@
+{"case":"loss","boards":6,"tiles":144,"native_executions":144,"retries":1,"start_to_coordinator_exit_ms":44700,"cut_to_coordinator_exit_ms":20236,"passed":true,"suite":"serial"}
+{"case":"normal","boards":6,"tiles":144,"native_executions":144,"retries":0,"start_to_coordinator_exit_ms":29801,"cut_to_coordinator_exit_ms":0,"passed":true,"suite":"serial"}
+{"case":"dispatch-denied","boards":6,"tiles":144,"native_executions":144,"retries":1,"start_to_coordinator_exit_ms":36095,"cut_to_coordinator_exit_ms":11823,"passed":true,"suite":"signed"}
+{"case":"dispatch-expired","boards":6,"tiles":144,"native_executions":144,"retries":1,"start_to_coordinator_exit_ms":95752,"cut_to_coordinator_exit_ms":44089,"passed":true,"suite":"signed"}
+{"case":"normal","boards":6,"tiles":144,"native_executions":144,"retries":0,"start_to_coordinator_exit_ms":35337,"cut_to_coordinator_exit_ms":0,"passed":true,"suite":"signed"}
+{"case":"confirm-current","boards":6,"tiles":144,"native_executions":144,"retries":0,"start_to_coordinator_exit_ms":29756,"cut_to_coordinator_exit_ms":0,"passed":true,"suite":"finish"}
+{"case":"confirm-denied","boards":6,"tiles":144,"native_executions":144,"retries":0,"start_to_coordinator_exit_ms":24129,"cut_to_coordinator_exit_ms":0,"passed":true,"suite":"finish"}

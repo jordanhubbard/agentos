@@ -1,0 +1,8 @@
+#516 Direct mixed Linux QEMU. Require exact slot-specific interfaces and
+addresses, all six distinct coordinator accepts before release, and each
+worker connect and acknowledgement before READY. Retain partial evidence
+on failure. Reject duplicate, omitted, misordered and misattributed
+markers. Block x86 slot 1 before connect in a private build. Expect five
+other accepts, no release, no pool launch, failed status and all console
+records. Preserve 90s alarm, 120s QEMU timeout, TLS and workload checks.
+Run the four mixed deployments, host suite and archived startup replays.

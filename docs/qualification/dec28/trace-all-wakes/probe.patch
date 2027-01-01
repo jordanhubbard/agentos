@@ -1,0 +1,40 @@
+--- retry.c
++++ all.c
+@@ -85,6 +85,8 @@
+ };
+ static struct interval retries[256];
+ static unsigned failed;
++static struct { uint64_t due, now; } extra[256];
++static unsigned n_extra;
+ static struct interval *pending;
+ static uint64_t tcb[2], sc[2];
+ static unsigned binding, active, phase, side, windows;
+@@ -118,6 +120,7 @@
+     memset(queues, 0, sizeof queues);
+     unrelated = 0;
+     failed = 0;
++    n_extra = 0;
+     pending = NULL;
+   }
+   if (!active)
+@@ -139,6 +142,10 @@
+     if (!pending->wakes++) {
+       pending->due = due;
+       pending->wake = now;
++    } else {
++      CHECK(n_extra < sizeof extra / sizeof extra[0]);
++      extra[n_extra].due = due;
++      extra[n_extra++].now = now;
+     }
+   }
+   if (id == TRANSFER && read_reg(0) == tcb[1]) {
+@@ -183,6 +190,9 @@
+       fprintf(out, ",%" PRIu64 ",%u,%u,%" PRIu64 ",%" PRIu64,
+               r.start, r.queued, r.wakes, r.due, r.wake);
+     }
++    fprintf(out, ",%u", n_extra);
++    for (unsigned j = 0; j < n_extra; ++j)
++      fprintf(out, ",%" PRIu64 ",%" PRIu64, extra[j].due, extra[j].now);
+ #endif
+     fputc(0x0a, out);
+     CHECK(!fflush(out));

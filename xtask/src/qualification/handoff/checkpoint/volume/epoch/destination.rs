@@ -10,6 +10,7 @@ pub(in super::super::super::super) struct Target {
     key: String,
     mode: String,
     retained: Option<(Process, UnixStream)>,
+    expected_log: Option<String>,
 }
 
 impl Target {
@@ -43,6 +44,7 @@ impl Target {
             key,
             mode,
             retained: None,
+            expected_log: None,
         })
     }
     pub(in super::super::super) fn provider_pid(&self) -> u32 {
@@ -174,7 +176,7 @@ impl Target {
         path: &Path,
         source: &Path,
         pid: u32,
-    ) -> Result<()> {
+    ) -> Result<Value> {
         let hash = sha256_file(path)?;
         self.readback(run, id, "final", &hash)?;
         let log = fs::read_to_string(run.dir.join("provider-destination.log"))?;
@@ -184,7 +186,9 @@ impl Target {
         if let Some(lanes) = std::env::var_os("AOS_REMOTE_LANES") {
             fs::write(PathBuf::from(lanes).join("final-volume"), &hash)?;
         }
-        self.invalidate(run, path, pid, hash, synced, before, after)
+        let proof = self.expect_denials(log, pid, true)?;
+        self.invalidate(run, path, pid, hash, synced, before, after)?;
+        Ok(proof)
     }
     pub(in super::super::super) fn revoke_paused(
         &mut self,
@@ -201,7 +205,25 @@ impl Target {
             "paused receiver wrote to disk"
         );
         let count = writes::records(&File::open(path)?, id)?;
+        self.expect_denials(log, pid, false)?;
         self.invalidate(run, path, pid, pin.to_owned(), 0, count, count)
+    }
+    // Pin the entire pre-rotation transcript while both peers are known.
+    // A paused receiver lost before dispatch has already been reaped.
+    fn expect_denials(&mut self, mut log: String, pid: u32, running: bool) -> Result<Value> {
+        let (client, _) = self.retained.as_ref().context("no retained destination")?;
+        let probe = client.0.id();
+        ensure!(
+            probe != pid && self.expected_log.is_none(),
+            "invalid destination peers"
+        );
+        log.push_str(&format!("fenced peer={probe} offset=1048576 count=512\n"));
+        if running {
+            log.push_str(&format!("fenced peer={pid} offset=1048576 count=4096\n"));
+        }
+        let hash = format!("{:x}", Sha256::digest(log.as_bytes()));
+        self.expected_log = Some(log);
+        Ok(json!({"probe":probe,"sha256":hash}))
     }
     fn invalidate(
         &mut self,
@@ -231,13 +253,20 @@ impl Target {
     }
     pub(in super::super::super) fn stop(self, run: &Run) -> Result<()> {
         ensure!(self.retained.is_none(), "unrevoked destination");
-        self.provider.stop(run)
+        self.provider.stop(run)?;
+        if let Some(expected) = self.expected_log {
+            ensure!(
+                fs::read_to_string(run.dir.join("provider-destination.log"))? == expected,
+                "destination provider history changed during revocation"
+            );
+        }
+        Ok(())
     }
 }
 
 // Records are 512 bytes. A guest writeback can cover several sectors,
 // and the first resumed sector can fall anywhere in the journal.
-fn verify_writes(log: &str, pid: u32, before: usize, after: usize) -> Result<usize> {
+pub(crate) fn verify_writes(log: &str, pid: u32, before: usize, after: usize) -> Result<usize> {
     ensure!(
         before < after && after <= 64,
         "no destination progress or invalid journal"

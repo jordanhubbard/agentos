@@ -1,0 +1,22 @@
+cargo test --offline -p xtask --test compact_publication -- --ignored --nocapture --test-threads=2
+   Compiling xtask v0.9.0 (CHECKOUT/xtask)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.43s
+     Running tests/compact_publication.rs (SCRATCH/target/debug/deps/compact_publication-175457b2d929204d)
+
+running 2 tests
+test after_release has been running for over 60 seconds
+test before_release has been running for over 60 seconds
+Error: disk record 0 differs
+Error: qualification failed, see CHECKOUT/_build/evidence/cluster-guest-io-T7TrzZ
+Error: qualification guardian exited exit status: 1
+before-release-damage Qualification evidence: CHECKOUT/_build/evidence/cluster-guest-io-T7TrzZ
+Error: disk record 0 differs
+Error: qualification failed, see CHECKOUT/_build/evidence/cluster-guest-io-40NefC
+Error: qualification guardian exited exit status: 1
+after-release-damage Qualification evidence: CHECKOUT/_build/evidence/cluster-guest-io-40NefC
+before-release Qualification evidence: CHECKOUT/_build/evidence/cluster-guest-io-0m7Kq7
+test before_release ... ok
+after-release Qualification evidence: CHECKOUT/_build/evidence/cluster-guest-io-xYYnmi
+test after_release ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 210.63s

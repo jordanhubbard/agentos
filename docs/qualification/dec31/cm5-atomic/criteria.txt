@@ -1,0 +1,8 @@
+#516. Reserve six distinct inventory-bound boards, one tenant pool,
+one new job and all seven exact v4 CRL-pinned grants in one etcd
+transaction. Reject setup gaps and concurrent or stale requests with
+zero partial grants. Require all starts absent to cancel, or a matching
+independent fence record to retire. Never erase consumed start records
+or re-enable an old job. Test with three local TLS voters, scoped
+workers, three Arm and three x86 Linux QEMU guests, CPU and software
+Vulkan maps, confirmation and full host regression. No physical claim.

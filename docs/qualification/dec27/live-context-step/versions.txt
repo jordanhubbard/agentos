@@ -1,0 +1,13 @@
+76c86d5918ad19bc3e73fdcdf9a6cd6a71f24071
+ ec86afdcd662b5976d11d4994acf1b11a2979882 vendor/microkit (ec86afd)
+ e60776acc31097ca063806c257f07a3ec05eacf8 vendor/sel4 (e60776a)
+rustc 1.98.0 (88d9e12ae 2026-08-18)
+cargo 1.98.0 (797e8a9bc 2026-08-05)
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+Copyright (c) 2003-2025 Fabrice Bellard and the QEMU Project developers
+c796dd96419455de47366cfcb9ac364bf04b102e19ed2ad6c15f83164ec8b206  _build/cargo/debug/xtask
+d2964681b8473387336a684384d84499666e32513bed38dae0ebc6eb0665937f  xtask/src/qualification/handoff/checkpoint.rs
+f4460d5ce5e79e5bffee839983d1e963e3e7706930db742eac0a6a9b9d3eef7f  xtask/src/qualification/handoff/checkpoint/fp.rs
+78cec06cd28abfc9366e2af8f959d160cf048a9151b7c8c617e048f2c31adb6e  xtask/src/qualification/receiver_series.rs
+88420857c680b9abfcb9a246230e5d6844aa1e6e34cde5ba0bba34c33014578e  xtask/src/qualification/receiver_series/context.rs
+0312798655f885e41e7f88984ae753c3f989096ee1adbf0462f0539de9425656  Cargo.lock

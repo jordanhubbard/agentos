@@ -1,0 +1,75 @@
+    2178:      	cmp	w17, #0xfef
+    217c:      	b.hi	0x22a0 <run_generation+0xea4>
+    2180:      	cmp	w18, #0xfef
+    2184:      	b.hi	0x22a0 <run_generation+0xea4>
+    2188:      	add	w15, w18, #0xff0
+    218c:      	cmp	w18, w17
+    2190:      	csel	w15, w18, w15, hi
+    2194:      	mvn	w18, w17
+    2198:      	add	w18, w15, w18
+    219c:      	cmp	w18, #0x13
+    21a0:      	csel	w15, w18, w12, lo
+    21a4:      	cmp	w17, #0xfdd
+    21a8:      	b.hi	0x2260 <run_generation+0xe64>
+    21ac:      	cmp	w18, #0x12
+    21b0:      	b.ls	0x2260 <run_generation+0xe64>
+    21b4:      	ldrb	w0, [sp, #0x388]
+    21b8:      	add	x1, x21, x17
+    21bc:      	add	w17, w17, #0x13
+    21c0:      	cmp	w17, #0xff0
+    21c4:      	strb	w0, [x1, #0x8]
+    21c8:      	csel	w17, wzr, w17, eq
+    21cc:      	ldrb	w0, [sp, #0x389]
+    21d0:      	strb	w0, [x1, #0x9]
+    21d4:      	ldrb	w0, [sp, #0x38a]
+    21d8:      	strb	w0, [x1, #0xa]
+    21dc:      	ldrb	w0, [sp, #0x38b]
+    21e0:      	strb	w0, [x1, #0xb]
+    21e4:      	ldrb	w0, [sp, #0x38c]
+    21e8:      	strb	w0, [x1, #0xc]
+    21ec:      	ldrb	w0, [sp, #0x38d]
+    21f0:      	strb	w0, [x1, #0xd]
+    21f4:      	ldrb	w0, [sp, #0x38e]
+    21f8:      	strb	w0, [x1, #0xe]
+    21fc:      	ldrb	w0, [sp, #0x38f]
+    2200:      	strb	w0, [x1, #0xf]
+    2204:      	ldrb	w0, [sp, #0x390]
+    2208:      	strb	w0, [x1, #0x10]
+    220c:      	ldrb	w0, [sp, #0x391]
+    2210:      	strb	w0, [x1, #0x11]
+    2214:      	ldrb	w0, [sp, #0x392]
+    2218:      	strb	w0, [x1, #0x12]
+    221c:      	ldrb	w0, [sp, #0x393]
+    2220:      	strb	w0, [x1, #0x13]
+    2224:      	ldrb	w0, [sp, #0x394]
+    2228:      	strb	w0, [x1, #0x14]
+    222c:      	ldrb	w0, [sp, #0x395]
+    2230:      	strb	w0, [x1, #0x15]
+    2234:      	ldrb	w0, [sp, #0x396]
+    2238:      	strb	w0, [x1, #0x16]
+    223c:      	ldrb	w0, [sp, #0x397]
+    2240:      	strb	w0, [x1, #0x17]
+    2244:      	ldrb	w0, [sp, #0x398]
+    2248:      	strb	w0, [x1, #0x18]
+    224c:      	ldrb	w0, [sp, #0x399]
+    2250:      	strb	w0, [x1, #0x19]
+    2254:      	ldrb	w0, [sp, #0x39a]
+    2258:      	strb	w0, [x1, #0x1a]
+    225c:      	b	0x228c <run_generation+0xe90>
+    2260:      	cbz	w18, 0x229c <run_generation+0xea0>
+    2264:      	add	x0, sp, #0x388
+    2268:      	mov	x1, x15
+    226c:      	add	w3, w17, #0x1
+    2270:      	ldrb	w2, [x0], #0x1
+    2274:      	add	x4, x21, w17, uxtw
+    2278:      	cmp	w3, #0xff0
+    227c:      	csinc	w17, wzr, w17, eq
+    2280:      	subs	x1, x1, #0x1
+    2284:      	strb	w2, [x4, #0x8]
+    2288:      	b.ne	0x226c <run_generation+0xe70>
+    228c:      	cmp	w18, #0x12
+    2290:      	stlr	w17, [x21]
+    2294:      	b.ls	0x22a0 <run_generation+0xea4>
+    2298:      	b	0x22b4 <run_generation+0xeb8>
+    229c:      	stlr	w17, [x21]
+    22a0:      	sub	x17, x21, #0x4

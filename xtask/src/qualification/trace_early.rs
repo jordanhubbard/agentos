@@ -61,6 +61,18 @@ fn reject_early_wake_miscounts() -> Result<()> {
     let wake = "early-wake 2 49 6273472 6291769 7035648";
     ensure!(serial.contains(wake));
     early_counts(serial)?;
+    for extra in [
+        format!(" {wake}"),
+        wake.replace(' ', "\t"),
+        "early-wake".to_owned(),
+        " [child-spawn-parent] lab early notification v2".to_owned(),
+    ] {
+        assert!(
+            early_counts(&format!("{serial}\n{extra}\n")).is_err(),
+            "{extra:?}"
+        );
+    }
+    assert!(early_counts(&serial.replace(wake, &wake.replace("2 49", "02 49"))).is_err());
     for wrong in [
         "2 49 6273472 6291769",
         "1 49 6273472 6291769 7035648",

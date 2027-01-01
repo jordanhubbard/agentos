@@ -1,0 +1,703 @@
+{
+  "all-wakes/base-1": {
+    "dispatch": 0,
+    "handoffs": 0,
+    "handoffs_post": 0,
+    "handoffs_retry": 0,
+    "plain": [
+      6415,
+      2373887
+    ],
+    "post": 0,
+    "residual_crossings": [],
+    "resume": 0,
+    "retry": 0,
+    "service": 0,
+    "traced": [
+      6617,
+      2473814
+    ],
+    "within": true
+  },
+  "all-wakes/base-2": {
+    "dispatch": null,
+    "handoffs": null,
+    "handoffs_post": null,
+    "handoffs_retry": 9665,
+    "plain": [
+      5921,
+      68118
+    ],
+    "post": null,
+    "residual_crossings": [],
+    "resume": null,
+    "retry": 9816,
+    "service": null,
+    "traced": [
+      6753,
+      2206686
+    ],
+    "within": false
+  },
+  "all-wakes/base-3": {
+    "dispatch": null,
+    "handoffs": null,
+    "handoffs_post": null,
+    "handoffs_retry": 918,
+    "plain": [
+      6527,
+      2380655
+    ],
+    "post": null,
+    "residual_crossings": [
+      {
+        "generation": 8,
+        "phases": [
+          2938232,
+          7377,
+          0,
+          5963,
+          605,
+          412,
+          0,
+          3980,
+          1030
+        ],
+        "post": 352,
+        "residual": 2948008
+      }
+    ],
+    "resume": null,
+    "retry": 920,
+    "service": null,
+    "traced": [
+      6735,
+      2883010
+    ],
+    "within": false
+  },
+  "all-wakes/cross-1": {
+    "dispatch": null,
+    "handoffs": null,
+    "handoffs_post": null,
+    "handoffs_retry": 9729,
+    "plain": [
+      6201,
+      11598
+    ],
+    "post": null,
+    "residual_crossings": [
+      {
+        "generation": 1,
+        "phases": [
+          1665,
+          968,
+          0,
+          1669,
+          6209,
+          872,
+          956971,
+          7012,
+          6711
+        ],
+        "post": 10020,
+        "residual": 26445
+      }
+    ],
+    "resume": null,
+    "retry": 9771,
+    "service": null,
+    "traced": [
+      6350,
+      457071
+    ],
+    "within": false
+  },
+  "all-wakes/cross-2": {
+    "dispatch": 0,
+    "handoffs": 0,
+    "handoffs_post": 0,
+    "handoffs_retry": 0,
+    "plain": [
+      6794,
+      656119
+    ],
+    "post": 0,
+    "residual_crossings": [],
+    "resume": 0,
+    "retry": 0,
+    "service": 0,
+    "traced": [
+      6772,
+      137948
+    ],
+    "within": true
+  },
+  "all-wakes/cross-3": {
+    "dispatch": 0,
+    "handoffs": 0,
+    "handoffs_post": 0,
+    "handoffs_retry": 0,
+    "plain": [
+      6532,
+      1556420
+    ],
+    "post": 0,
+    "residual_crossings": [],
+    "resume": 0,
+    "retry": 0,
+    "service": 0,
+    "traced": [
+      6587,
+      849413
+    ],
+    "within": true
+  },
+  "dual-eight/base-1": {
+    "dispatch": 7126,
+    "handoffs": 3558,
+    "handoffs_post": 3380,
+    "handoffs_retry": 3400,
+    "plain": [
+      6961,
+      213877
+    ],
+    "post": null,
+    "residual_crossings": [],
+    "resume": 7889,
+    "retry": 8209,
+    "service": null,
+    "traced": [
+      9764,
+      85645
+    ],
+    "within": false
+  },
+  "dual-eight/base-2": {
+    "dispatch": 0,
+    "handoffs": 0,
+    "handoffs_post": 0,
+    "handoffs_retry": 0,
+    "plain": [
+      16578,
+      2927541
+    ],
+    "post": 0,
+    "residual_crossings": [],
+    "resume": 0,
+    "retry": 0,
+    "service": 0,
+    "traced": [
+      14105,
+      2941894
+    ],
+    "within": true
+  },
+  "dual-eight/base-3": {
+    "dispatch": 0,
+    "handoffs": 0,
+    "handoffs_post": 0,
+    "handoffs_retry": 0,
+    "plain": [
+      10900,
+      2872258
+    ],
+    "post": 0,
+    "residual_crossings": [],
+    "resume": 0,
+    "retry": 0,
+    "service": 0,
+    "traced": [
+      9084,
+      3110493
+    ],
+    "within": true
+  },
+  "dual-eight/trial-1": {
+    "dispatch": 116,
+    "handoffs": 62,
+    "handoffs_post": 59,
+    "handoffs_retry": 62,
+    "plain": [
+      8050,
+      2793500
+    ],
+    "post": 1380,
+    "residual_crossings": [],
+    "resume": 134,
+    "retry": 9124,
+    "service": 947,
+    "traced": [
+      8513,
+      2818122
+    ],
+    "within": false
+  },
+  "dual-eight/trial-2": {
+    "dispatch": 0,
+    "handoffs": 0,
+    "handoffs_post": 0,
+    "handoffs_retry": 0,
+    "plain": [
+      16783,
+      2851266
+    ],
+    "post": 0,
+    "residual_crossings": [],
+    "resume": 0,
+    "retry": 0,
+    "service": 0,
+    "traced": [
+      16785,
+      2934155
+    ],
+    "within": true
+  },
+  "dual-eight/trial-3": {
+    "dispatch": 5214,
+    "handoffs": 2664,
+    "handoffs_post": 2515,
+    "handoffs_retry": 2664,
+    "plain": [
+      13886,
+      2914696
+    ],
+    "post": null,
+    "residual_crossings": [],
+    "resume": 5115,
+    "retry": null,
+    "service": null,
+    "traced": [
+      18020,
+      3026773
+    ],
+    "within": false
+  },
+  "kernel-clock/eight-1": {
+    "dispatch": null,
+    "handoffs": null,
+    "handoffs_post": null,
+    "handoffs_retry": null,
+    "plain": [
+      11223,
+      145958
+    ],
+    "post": null,
+    "residual_crossings": [
+      {
+        "generation": 1,
+        "phases": [
+          2806,
+          1607,
+          0,
+          3198,
+          10234,
+          1159,
+          0,
+          4743,
+          1577871
+        ],
+        "post": 6102,
+        "residual": 1599779
+      },
+      {
+        "generation": 50,
+        "phases": [
+          45,
+          297,
+          0,
+          3035,
+          968,
+          361,
+          0,
+          3787,
+          221919
+        ],
+        "post": 393,
+        "residual": 223983
+      }
+    ],
+    "resume": null,
+    "retry": null,
+    "service": null,
+    "traced": [
+      9870,
+      1960629
+    ],
+    "within": false
+  },
+  "kernel-clock/eight-2": {
+    "dispatch": null,
+    "handoffs": null,
+    "handoffs_post": null,
+    "handoffs_retry": 9165,
+    "plain": [
+      17354,
+      304913
+    ],
+    "post": null,
+    "residual_crossings": [
+      {
+        "generation": 1,
+        "phases": [
+          5939,
+          3811,
+          0,
+          2894892,
+          2974999,
+          6373,
+          18421,
+          44330,
+          108036
+        ],
+        "post": 32085,
+        "residual": 3131243
+      }
+    ],
+    "resume": null,
+    "retry": 9199,
+    "service": null,
+    "traced": [
+      16284,
+      2894028
+    ],
+    "within": false
+  },
+  "kernel-clock/eight-3": {
+    "dispatch": null,
+    "handoffs": 204,
+    "handoffs_post": 204,
+    "handoffs_retry": 204,
+    "plain": [
+      17419,
+      2585482
+    ],
+    "post": 798,
+    "residual_crossings": [
+      {
+        "generation": 1,
+        "phases": [
+          5817,
+          3144,
+          0,
+          5188,
+          19771,
+          2270,
+          0,
+          7028,
+          17485
+        ],
+        "post": 3024691,
+        "residual": 3073178
+      }
+    ],
+    "resume": 205,
+    "retry": null,
+    "service": null,
+    "traced": [
+      17917,
+      2902261
+    ],
+    "within": false
+  },
+  "kernel-clock/joint-1": {
+    "dispatch": 0,
+    "handoffs": 0,
+    "handoffs_post": 0,
+    "handoffs_retry": 0,
+    "plain": [
+      14730,
+      2795236
+    ],
+    "post": 0,
+    "residual_crossings": [],
+    "resume": 0,
+    "retry": 0,
+    "service": 0,
+    "traced": [
+      12045,
+      2952594
+    ],
+    "within": true
+  },
+  "kernel-clock/joint-2": {
+    "dispatch": 0,
+    "handoffs": 0,
+    "handoffs_post": 0,
+    "handoffs_retry": 0,
+    "plain": [
+      7507,
+      2822355
+    ],
+    "post": 0,
+    "residual_crossings": [],
+    "resume": 0,
+    "retry": 0,
+    "service": 0,
+    "traced": [
+      7853,
+      2961397
+    ],
+    "within": true
+  },
+  "kernel-clock/joint-3": {
+    "dispatch": 0,
+    "handoffs": 0,
+    "handoffs_post": 0,
+    "handoffs_retry": 0,
+    "plain": [
+      17228,
+      2938576
+    ],
+    "post": 0,
+    "residual_crossings": [],
+    "resume": 0,
+    "retry": 0,
+    "service": 0,
+    "traced": [
+      17506,
+      2927534
+    ],
+    "within": true
+  },
+  "request20/base-1": {
+    "dispatch": 3959,
+    "handoffs": 2322,
+    "handoffs_post": 2215,
+    "handoffs_retry": 1586,
+    "plain": [
+      6685,
+      2470235
+    ],
+    "post": null,
+    "residual_crossings": [],
+    "resume": 4727,
+    "retry": 6600,
+    "service": null,
+    "traced": [
+      8123,
+      2597788
+    ],
+    "within": false
+  },
+  "request20/base-2": {
+    "dispatch": 789,
+    "handoffs": 381,
+    "handoffs_post": 367,
+    "handoffs_retry": 381,
+    "plain": [
+      14526,
+      2969834
+    ],
+    "post": 9181,
+    "residual_crossings": [],
+    "resume": 786,
+    "retry": 3811,
+    "service": 2111,
+    "traced": [
+      15734,
+      2925469
+    ],
+    "within": false
+  },
+  "request20/base-3": {
+    "dispatch": 0,
+    "handoffs": 0,
+    "handoffs_post": 0,
+    "handoffs_retry": 0,
+    "plain": [
+      9559,
+      2874690
+    ],
+    "post": 0,
+    "residual_crossings": [],
+    "resume": 0,
+    "retry": 0,
+    "service": 0,
+    "traced": [
+      8989,
+      2744027
+    ],
+    "within": true
+  },
+  "request20/short-1": {
+    "dispatch": 0,
+    "handoffs": 0,
+    "handoffs_post": 0,
+    "handoffs_retry": 0,
+    "plain": [
+      13828,
+      1144618
+    ],
+    "post": 0,
+    "residual_crossings": [],
+    "resume": 0,
+    "retry": 0,
+    "service": 0,
+    "traced": [
+      12636,
+      1240283
+    ],
+    "within": true
+  },
+  "request20/short-2": {
+    "dispatch": 0,
+    "handoffs": 0,
+    "handoffs_post": 0,
+    "handoffs_retry": 0,
+    "plain": [
+      24446,
+      2073307
+    ],
+    "post": 0,
+    "residual_crossings": [],
+    "resume": 0,
+    "retry": 0,
+    "service": 0,
+    "traced": [
+      20173,
+      1071415
+    ],
+    "within": true
+  },
+  "request20/short-3": {
+    "dispatch": 273,
+    "handoffs": 140,
+    "handoffs_post": 136,
+    "handoffs_retry": 140,
+    "plain": [
+      12289,
+      1240065
+    ],
+    "post": 3722,
+    "residual_crossings": [],
+    "resume": 287,
+    "retry": 625,
+    "service": 1178,
+    "traced": [
+      13075,
+      1275298
+    ],
+    "within": false
+  },
+  "retry-clock/base-1": {
+    "dispatch": 102,
+    "handoffs": 56,
+    "handoffs_post": 54,
+    "handoffs_retry": 56,
+    "plain": [
+      10041,
+      2882848
+    ],
+    "post": 1608,
+    "residual_crossings": [],
+    "resume": 118,
+    "retry": 2451,
+    "service": 670,
+    "traced": [
+      10615,
+      3003284
+    ],
+    "within": false
+  },
+  "retry-clock/base-2": {
+    "dispatch": 623,
+    "handoffs": 364,
+    "handoffs_post": 354,
+    "handoffs_retry": 364,
+    "plain": [
+      5938,
+      2421402
+    ],
+    "post": 9891,
+    "residual_crossings": [],
+    "resume": 855,
+    "retry": 9677,
+    "service": 4485,
+    "traced": [
+      6438,
+      33439
+    ],
+    "within": false
+  },
+  "retry-clock/base-3": {
+    "dispatch": 0,
+    "handoffs": 0,
+    "handoffs_post": 0,
+    "handoffs_retry": 0,
+    "plain": [
+      6266,
+      2939610
+    ],
+    "post": 0,
+    "residual_crossings": [],
+    "resume": 0,
+    "retry": 0,
+    "service": 0,
+    "traced": [
+      6258,
+      39025
+    ],
+    "within": true
+  },
+  "retry-clock/trial-1": {
+    "dispatch": 0,
+    "handoffs": 0,
+    "handoffs_post": 0,
+    "handoffs_retry": 0,
+    "plain": [
+      6601,
+      2936845
+    ],
+    "post": 0,
+    "residual_crossings": [],
+    "resume": 0,
+    "retry": 0,
+    "service": 0,
+    "traced": [
+      6770,
+      3046321
+    ],
+    "within": true
+  },
+  "retry-clock/trial-2": {
+    "dispatch": 1620,
+    "handoffs": 872,
+    "handoffs_post": 827,
+    "handoffs_retry": 872,
+    "plain": [
+      5577,
+      491753
+    ],
+    "post": null,
+    "residual_crossings": [],
+    "resume": 1796,
+    "retry": null,
+    "service": 9496,
+    "traced": [
+      6290,
+      526647
+    ],
+    "within": false
+  },
+  "retry-clock/trial-3": {
+    "dispatch": 0,
+    "handoffs": 0,
+    "handoffs_post": 0,
+    "handoffs_retry": 0,
+    "plain": [
+      6376,
+      2463598
+    ],
+    "post": 0,
+    "residual_crossings": [],
+    "resume": 0,
+    "retry": 0,
+    "service": 0,
+    "traced": [
+      6594,
+      744909
+    ],
+    "within": true
+  }
+}

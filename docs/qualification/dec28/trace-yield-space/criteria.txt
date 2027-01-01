@@ -1,0 +1,2 @@
+Run stock, yield-space, yield-space, stock, stock, yield-space, then sustained RX on yield-space. Preserve every failure. Require all 100 generations with authority, ordered decisions, loss/recovery and the one-second deadlines unchanged. Compare direct, batch and combined to plain within each boot. Require median rate loss below 5% and p99 increase below 10% for all scopes on each candidate, before a separate 30-boot campaign. No pooling.
+Repeat complete paired order with the RX patch without the lab marker. Keep lab captures separate and retain every run. Same gates.

@@ -1,0 +1,12 @@
+#492. Group-2 missed direct median, fixed IPC budget 111 ticks vs
+previous 85.5-87 post medians for aligned writer. Test joint effect.
+Use only the two previous patches. Compare to fresh collector-only
+and stock boots. Require identical group/stock requester, identical
+group/joined collector, unique timing series, intact pressure, authority,
+loss and output checks, 100 alternating generations, both arms,
+single wake and one second through drain. Keep active 2/50 ms CPU
+reservations. Require all three joined boots strictly below 5% median
+rate loss and 10% p99 growth for direct, batch and combined. Require
+RX recovery, restoration and both sets of component checks. Preserve
+misses. No aggregate claim without 30 new pairs.
+joined-1 group-1 stock-1 group-2 stock-2 joined-2 stock-3 joined-3 group-3 rx restored

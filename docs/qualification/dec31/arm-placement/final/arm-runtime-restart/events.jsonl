@@ -1,0 +1,2 @@
+{"absent_shell_us":2760,"boot_id":"70ba38e0-71a8-4cdc-924c-1e4e6d5471a9","prefix":3135,"prior_pid":915852,"reaped_us":1992,"remote_shell_pid":165,"ssh_pid":938397}
+{"boot_id":"70ba38e0-71a8-4cdc-924c-1e4e6d5471a9","pid":940048,"ready_observed_us":1565740,"remote_shell_pid":165,"skipped":0,"spawn_start_us":687567,"ssh_pid":938397,"suffix":3135}

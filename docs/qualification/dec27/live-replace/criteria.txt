@@ -1,0 +1,9 @@
+#563. Kill one resource daemon after both epoch-two grants and arbiter
+loss, before guest release. Confirm process death. Require exclusive
+replacement with the same service identity, no new authority and
+denied data operations from both epochs. Reject concurrent replacement,
+fresh startup and an incorrect identity. Reconcile against the recorded
+live grant and retire conditionally. Repeat replacement after retirement
+and reject duplicate retirement without changing grant history. Check
+both withdrawal orders, guest volume, absent dispatch, cleanup, and
+ordinary and SSH loss regressions. No host or VM reboot claims.

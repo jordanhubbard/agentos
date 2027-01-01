@@ -171,6 +171,26 @@ ifeq ($(GUEST_FP_TEST),7)
 CFLAGS_ROOT_TASK += -DAGENTOS_GUEST_EL0_TEST=1
 ifeq ($(AGENTOS_BOARD)/$(GUEST_IMPORT_TEST)/$(GUEST_EXECUTE_TEST)/$(GUEST_SOURCE_BLOCK_TEST),qemu_virt_aarch64///1)
 CFLAGS_ROOT_TASK += -DAGENTOS_RECEIVER_GROUPS=4 -DAGENTOS_SOURCE_BLOCK_TEST=1
+else ifeq ($(AGENTOS_BOARD)/$(GUEST_IMPORT_TEST)/$(GUEST_EXECUTE_TEST)/$(GUEST_SOURCE_BLOCK_TEST),qemu_virt_aarch64///share45)
+CFLAGS_ROOT_TASK += -DAGENTOS_RECEIVER_GROUPS=4 -DAGENTOS_SOURCE_BLOCK_TEST=1 -DAGENTOS_SOURCE_REFILLS=1 -DAGENTOS_SOURCE_SHARE45=1
+$(BUILD_DIR)/vm_manager.o: CFLAGS += -DAGENTOS_SOURCE_REFILLS=1 -DAGENTOS_SOURCE_SHARE45=1
+else ifeq ($(AGENTOS_BOARD)/$(GUEST_IMPORT_TEST)/$(GUEST_EXECUTE_TEST)/$(GUEST_SOURCE_BLOCK_TEST),qemu_virt_aarch64///split35)
+ifneq ($(GUEST_FP_TEST),7)
+$(error source split requires the FP v7 export lab)
+endif
+CFLAGS_ROOT_TASK += -DAGENTOS_RECEIVER_GROUPS=4 -DAGENTOS_SOURCE_BLOCK_TEST=1 -DAGENTOS_SOURCE_REFILLS=1 -DAGENTOS_SOURCE_SPLIT35=1
+$(BUILD_DIR)/vm_manager.o: CFLAGS += -DAGENTOS_SOURCE_REFILLS=1 -DAGENTOS_SOURCE_SPLIT35=1
+else ifeq ($(AGENTOS_BOARD)/$(GUEST_IMPORT_TEST)/$(GUEST_EXECUTE_TEST)/$(GUEST_SOURCE_BLOCK_TEST),qemu_virt_aarch64///vcpu50)
+ifneq ($(GUEST_FP_TEST),7)
+$(error source cadence requires the FP v7 export lab)
+endif
+CFLAGS_ROOT_TASK += -DAGENTOS_RECEIVER_GROUPS=4 -DAGENTOS_SOURCE_BLOCK_TEST=1 -DAGENTOS_SOURCE_REFILLS=1 -DAGENTOS_SOURCE_VCPU50=1
+$(BUILD_DIR)/vm_manager.o: CFLAGS += -DAGENTOS_SOURCE_REFILLS=1 -DAGENTOS_SOURCE_VCPU50=1
+else ifeq ($(AGENTOS_BOARD)/$(GUEST_IMPORT_TEST)/$(GUEST_EXECUTE_TEST)/$(GUEST_SOURCE_BLOCK_TEST),qemu_virt_aarch64///refill)
+CFLAGS_ROOT_TASK += -DAGENTOS_RECEIVER_GROUPS=4 -DAGENTOS_SOURCE_BLOCK_TEST=1 -DAGENTOS_SOURCE_REFILLS=1
+$(BUILD_DIR)/vm_manager.o: CFLAGS += -DAGENTOS_SOURCE_REFILLS=1
+else ifeq ($(AGENTOS_BOARD)/$(GUEST_IMPORT_TEST)/$(GUEST_EXECUTE_TEST)/$(GUEST_SOURCE_BLOCK_TEST),qemu_virt_aarch64///50)
+CFLAGS_ROOT_TASK += -DAGENTOS_RECEIVER_GROUPS=4 -DAGENTOS_SOURCE_BLOCK_TEST=50
 else ifeq ($(AGENTOS_BOARD)/$(GUEST_IMPORT_TEST)/$(GUEST_EXECUTE_TEST)/$(GUEST_SOURCE_BLOCK_TEST),qemu_virt_aarch64///250)
 CFLAGS_ROOT_TASK += -DAGENTOS_RECEIVER_GROUPS=4 -DAGENTOS_SOURCE_BLOCK_TEST=250
 endif
@@ -194,32 +214,47 @@ receiver_groups_seven-ring := 7
 receiver_groups_seven-path := 7
 receiver_groups_seven-net20 := 7
 receiver_groups_seven-net20-guest36 := 7
-ifeq ($(AOS_RECEIVER_PERIOD),seven-net20-guest36)
+receiver_groups_seven-net20-guest56 := 7
+receiver_groups_seven-net20-guest56-blk2 := 7
+ifeq ($(AOS_RECEIVER_PERIOD),seven-net20-guest56-blk2)
+CFLAGS_ROOT_TASK += -DAGENTOS_RECEIVER_BLOCK2=1
+$(BUILD_DIR)/vm_manager.o: CFLAGS += -DAGENTOS_RECEIVER_BLOCK2=1
+endif
+ifneq ($(filter seven-net20-guest56 seven-net20-guest56-blk2,$(AOS_RECEIVER_PERIOD)),)
+CFLAGS_ROOT_TASK += -DAGENTOS_RECEIVER_GUEST56=1
+$(BUILD_DIR)/vm_manager.o: CFLAGS += -DAGENTOS_RECEIVER_GUEST56=1
+endif
+receiver_groups_seven-net10-guest36 := 7
+receiver_groups_seven-net20-guest36-blk50 := 7
+ifeq ($(AOS_RECEIVER_PERIOD),seven-net20-guest36-blk50)
+CFLAGS_ROOT_TASK += -DAGENTOS_RECEIVER_BLOCK50=1
+endif
+ifneq ($(filter seven-net20-guest36 seven-net20-guest56 seven-net20-guest56-blk2 seven-net20-guest36-blk50 seven-net10-guest36,$(AOS_RECEIVER_PERIOD)),)
 CFLAGS_ROOT_TASK += -DAGENTOS_RECEIVER_GUEST10=1
 $(BUILD_DIR)/vm_manager.o: CFLAGS += -DAGENTOS_RECEIVER_GUEST10=1
 endif
-ifneq ($(filter seven-net20 seven-net20-guest36,$(AOS_RECEIVER_PERIOD)),)
-CFLAGS_ROOT_TASK += -DAGENTOS_RECEIVER_NET20=1
+ifneq ($(filter seven-net20 seven-net20-guest36 seven-net20-guest56 seven-net20-guest56-blk2 seven-net20-guest36-blk50 seven-net10-guest36,$(AOS_RECEIVER_PERIOD)),)
+CFLAGS_ROOT_TASK += -DAGENTOS_RECEIVER_NET_PERIOD_US=$(if $(filter seven-net10-guest36,$(AOS_RECEIVER_PERIOD)),10000,20000)
 endif
-ifneq ($(filter seven-path seven-net20 seven-net20-guest36,$(AOS_RECEIVER_PERIOD)),)
+ifneq ($(filter seven-path seven-net20 seven-net20-guest36 seven-net20-guest56 seven-net20-guest56-blk2 seven-net20-guest36-blk50 seven-net10-guest36,$(AOS_RECEIVER_PERIOD)),)
 CFLAGS_ROOT_TASK += -DAGENTOS_RECEIVER_PATH=1
 $(BUILD_DIR)/net_pd.o $(BUILD_DIR)/net_virt.o: CFLAGS += -DAGENTOS_RECEIVER_PATH=1
 endif
-ifneq ($(filter seven-ring seven-path seven-net20 seven-net20-guest36,$(AOS_RECEIVER_PERIOD)),)
+ifneq ($(filter seven-ring seven-path seven-net20 seven-net20-guest36 seven-net20-guest56 seven-net20-guest56-blk2 seven-net20-guest36-blk50 seven-net10-guest36,$(AOS_RECEIVER_PERIOD)),)
 CFLAGS_ROOT_TASK += -DAGENTOS_RECEIVER_RING=1
 endif
 ifeq ($(AOS_RECEIVER_PERIOD),seven-io10)
 CFLAGS_ROOT_TASK += -DAGENTOS_RECEIVER_IO10=1
 endif
-ifneq ($(filter seven-guest40 seven-io10 seven-ring seven-path seven-net20 seven-net20-guest36,$(AOS_RECEIVER_PERIOD)),)
+ifneq ($(filter seven-guest40 seven-io10 seven-ring seven-path seven-net20 seven-net20-guest36 seven-net20-guest56 seven-net20-guest56-blk2 seven-net20-guest36-blk50 seven-net10-guest36,$(AOS_RECEIVER_PERIOD)),)
 CFLAGS_ROOT_TASK += -DAGENTOS_RECEIVER_GUEST40=1
 $(BUILD_DIR)/vm_manager.o: CFLAGS += -DAGENTOS_RECEIVER_GUEST40=1
 endif
-ifneq ($(filter seven-refill seven-refill-10ms seven-guest40 seven-io10 seven-ring seven-path seven-net20 seven-net20-guest36,$(AOS_RECEIVER_PERIOD)),)
+ifneq ($(filter seven-refill seven-refill-10ms seven-guest40 seven-io10 seven-ring seven-path seven-net20 seven-net20-guest36 seven-net20-guest56 seven-net20-guest56-blk2 seven-net20-guest36-blk50 seven-net10-guest36,$(AOS_RECEIVER_PERIOD)),)
 CFLAGS_ROOT_TASK += -DAGENTOS_RECEIVER_REFILLS=1
 $(BUILD_DIR)/vm_manager.o: CFLAGS += -DAGENTOS_RECEIVER_REFILLS=1
 endif
-ifneq ($(filter seven-vmm seven-refill seven-guest40 seven-io10 seven-ring seven-path seven-net20 seven-net20-guest36,$(AOS_RECEIVER_PERIOD)),)
+ifneq ($(filter seven-vmm seven-refill seven-guest40 seven-io10 seven-ring seven-path seven-net20 seven-net20-guest36 seven-net20-guest56 seven-net20-guest56-blk2 seven-net20-guest36-blk50 seven-net10-guest36,$(AOS_RECEIVER_PERIOD)),)
 CFLAGS_ROOT_TASK += -DAGENTOS_RECEIVER_SHORT_VMM=1
 endif
 receiver_groups_seven-vcpu := 7
@@ -1201,6 +1236,9 @@ ifdef CHILD_SPAWN_TEST
         ifdef CM5_AUTH
           CFLAGS_ROOT_TASK += -DAGENTOS_SERIAL_RX_TEST=1 -DCM5_AUTH
           CFLAGS += -DCM5_AUTH
+          ifeq ($(CM5_TEST_WRONG_RESULT),1)
+            CFLAGS += -DCM5_TEST_WRONG_RESULT
+          endif
           TILE_AUTH_LIB := $(BUILD_DIR)/libagentos_tile_auth.a
           $(TILE_AUTH_LIB): $(REPO_ROOT)/tests/child-spawn/auth/src/lib.rs $(REPO_ROOT)/tests/child-spawn/auth/Cargo.toml $(REPO_ROOT)/tests/child-spawn/auth/Cargo.lock
 	@mkdir -p $(BUILD_DIR)
@@ -1224,13 +1262,20 @@ ifdef CHILD_SPAWN_TEST
     CFLAGS_ROOT_TASK += -DAGENTOS_CHILD_LATE_WRITE=1
     CFLAGS += -DAGENTOS_CHILD_LATE_WRITE=1
   endif
-  ifneq ($(filter 2 4 5 6 8 9 10 11,$(CHILD_SPAWN_TEST)),)
+  ifneq ($(filter 18 19,$(CHILD_SPAWN_TEST)),)
+    CFLAGS += -DAGENTOS_CHILD_STALL=1
+  endif
+  ifneq ($(filter 14 17 18,$(CHILD_SPAWN_TEST)),)
+    CFLAGS_ROOT_TASK += -DAGENTOS_CHILD_REUSE_SC=1
+    CFLAGS += -DAGENTOS_CHILD_REUSE_SC=1
+  endif
+  ifneq ($(filter 2 4 5 6 8 9 10 11 15 16 17 18 19,$(CHILD_SPAWN_TEST)),)
     CFLAGS_ROOT_TASK += -DAGENTOS_TRACE_BATCH=1
     CFLAGS += -DAGENTOS_TRACE_BATCH=1
-    ifneq ($(filter 4 5 6 8 9 10 11,$(CHILD_SPAWN_TEST)),)
+    ifneq ($(filter 4 5 6 8 9 10 11 15 16 17 18 19,$(CHILD_SPAWN_TEST)),)
       CFLAGS += -DAGENTOS_TRACE_PAIRED=1
     endif
-    ifneq ($(filter 4 5 9 10 11,$(CHILD_SPAWN_TEST)),)
+    ifneq ($(filter 4 5 9 10 11 17 18,$(CHILD_SPAWN_TEST)),)
       CFLAGS += -DAGENTOS_TRACE_FIXED_PRESSURE=1
     endif
     ifeq ($(CHILD_SPAWN_TEST),10)
@@ -1239,17 +1284,17 @@ ifdef CHILD_SPAWN_TEST
     ifeq ($(CHILD_SPAWN_TEST),11)
       CFLAGS += -DAGENTOS_TRACE_EQUAL=1
     endif
-    ifneq ($(filter 6 8,$(CHILD_SPAWN_TEST)),)
+    ifneq ($(filter 6 8 15 16 19,$(CHILD_SPAWN_TEST)),)
       CFLAGS += -DAGENTOS_SERIAL_RX_TEST=1
       CFLAGS_ROOT_TASK += -DAGENTOS_SERIAL_RX_TEST=1
     endif
     ifeq ($(CHILD_SPAWN_TEST),9)
       CFLAGS += -DAGENTOS_TRACE_EARLY=1
     endif
-    ifeq ($(CHILD_SPAWN_TEST),8)
+    ifneq ($(filter 8 16,$(CHILD_SPAWN_TEST)),)
       CFLAGS += -DAGENTOS_SERIAL_RX_PRESSURE=1
     endif
-    ifeq ($(CHILD_SPAWN_TEST),5)
+    ifneq ($(filter 5 15 16,$(CHILD_SPAWN_TEST)),)
       CFLAGS += -DAGENTOS_TRACE_ADJACENT=1
     endif
   else ifeq ($(CHILD_SPAWN_TEST),3)
@@ -1276,6 +1321,17 @@ endif
 GUEST_PRIMARY_PROFILE ?=
 GUEST_SECONDARY_PROFILE ?=
 GUEST_PRIMARY_LARGE ?= 0
+# Private single-worker lab. Both configuration paths must agree.
+ifeq ($(CM5_WORKER_SPLIT),1)
+ifneq ($(AGENTOS_BOARD)/$(GUEST_SECONDARY_PROFILE)/$(GUEST_IMPORT_TEST)/$(GUEST_EXECUTE_TEST)/$(GUEST_SOURCE_BLOCK_TEST),qemu_virt_aarch64////)
+$(error CM5_WORKER_SPLIT requires one QEMU Arm worker without migration probes)
+endif
+ifeq ($(filter cm5-%.toml,$(notdir $(GUEST_PRIMARY_PROFILE))),)
+$(error CM5_WORKER_SPLIT requires a generated cm5 worker profile)
+endif
+CFLAGS_ROOT_TASK += -DAGENTOS_CM5_WORKER_SPLIT=1
+$(BUILD_DIR)/vm_manager.o: CFLAGS += -DAGENTOS_CM5_WORKER_SPLIT=1
+endif
 IMAGES += serial_virt.elf
 # The shared manifest also bundles this ELF for x86; only the AArch64
 # descriptor starts it and provisions its queue/observation capabilities.
@@ -1766,6 +1822,7 @@ $(BUILD_DIR)/child_spawn_payload.o: $(BUILD_DIR)/child_spawn_payload.bin
 		child_spawn_payload.bin child_spawn_payload.o
 
 $(BUILD_DIR)/child_spawn_parent.o: $(REPO_ROOT)/tests/child-spawn/parent_pd.c \
+    $(REPO_ROOT)/tools/cm5-pool/map_ranges.h \
     $(addprefix $(REPO_ROOT)/tests/child-spawn/,native_tile.h tile_link.h tile_net.h) \
     include/contracts/compute_link.h include/contracts/compute_tile.h $(GUEST_CONFIG_STAMP)
 	@mkdir -p $(BUILD_DIR)
@@ -2410,4 +2467,19 @@ endif
 CFLAGS_ROOT_TASK += -DAGENTOS_PC99_RECYCLE
 PC99_CLIENT_FLAGS += -DAGENTOS_PC99_RECYCLE
 $(BUILD_DIR)/rt_main.o: src/pc99_recycle.h
+endif
+
+# Only the private QEMU one-shot diagnostic has a bidirectional UART.
+ifeq ($(PC99_ADMIT),1)
+ifneq ($(PC99_IPC)/$(PC99_REVOKE)/$(PC99_SURVIVE),1/1/1)
+$(error PC99_ADMIT requires the survivor profile)
+endif
+ifeq ($(PC99_RECYCLE),1)
+$(error PC99_ADMIT cannot run the recycle profile)
+endif
+CFLAGS_ROOT_TASK += -DAGENTOS_PC99_ADMIT
+ifeq ($(PC99_ADMIT_SKIP),1)
+CFLAGS_ROOT_TASK += -DAGENTOS_PC99_ADMIT_SKIP
+endif
+$(BUILD_DIR)/rt_main.o: src/pc99_admit.h include/contracts/pc99_admit.h
 endif

@@ -1,0 +1,1 @@
+Require the UART gateway to reject a valid reply split across the caller deadline, leave input untouched, reject expired requests before sending, and accept on-time fragments. Preserve six-board signed Ethernet dispatch, revocation and deadline checks.

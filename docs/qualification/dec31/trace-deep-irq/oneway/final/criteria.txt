@@ -1,0 +1,9 @@
+The pilot's serial marker changed TX on an idle slot. Preserve it.
+Move that marker after all timed generations and keep every idle check.
+Record 104 before Send/Call, 105 on return, 106 before the subsequent
+ordinary Call, 107 after return before validation, 108 after validation.
+All five stages, 100 generations and PASS required. Retain an observed
+timeout as failure even if it matches the source-based prediction.
+deep-send irq-call irq-send stock-send restored
+Use the same schedules and deadlines as the first sequence. Restore
+unmodified stock after all cases. Do not promote based on these tests.

@@ -1,0 +1,10 @@
+#516. One Linux host, six seL4 Arm virt QEMU boards, diagnostic Ethernet
+gateways with per-boot Ed25519 keys and TLS coordinator. Keep normal
+control. Fault image only changes last used response byte on board 2
+map 5 offset 192 before signing. Reproduce coordinator rejection first.
+Require gateway rejection before copying results, one retry elsewhere,
+144 unique credits, 145 native executions, six verified maps. Replay
+must check signed wire value, direction, all other bytes, pre-fault
+serial result, no reporter credit and no extra packets. Reject altered
+capture and false rejection log. Regress normal loss, unacked, requests,
+padding, bound quorum and host suite. No claim of hardware or bound retry.

@@ -1,0 +1,10 @@
+#468. Preserve six exchanges, first-worker policy, stop and retirement,
+4096 minimum, 500 ms interval, 10 s helper alarm and all client limits.
+Exercise the actual helper with a caught signal during its delay,
+before and after the fix. Require no premature STATUS and no command
+replay. Clock failure must still permit STOP and never publish success.
+Bracket the Arm submit in installed-pair tests using host vCPU runtime
+and runqueue counters if available. Do not infer causality from a
+bracket or count host observations as guest budget. Check ordinary
+and discarded SSH replies, role, claim, restart, installation and disk
+invariants on disposable files only. Retain all failures.

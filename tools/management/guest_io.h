@@ -24,7 +24,6 @@ static int tls_data(SSL *s, void *buf, size_t size, int sending)
 // publication VM. One frame per authenticated operation. A zero length
 // reply explicitly refuses the frame, including over retained streams.
 enum { FRAME = 6, MAX_FRAME = 16384 };
-static int live_io;
 static void publish_frame(SSL *s, unsigned lane, unsigned len)
 {
     unsigned char frame[MAX_FRAME];
@@ -32,7 +31,7 @@ static void publish_frame(SSL *s, unsigned lane, unsigned len)
         !tls_data(s, frame, len, 0))
         return;
     uint32_t result = 0;
-    if (active == lane + 1) {
+    if (effective_epoch() == lane + 1) {
         ++accepted[lane];
         result = htonl(len);
     } else {
@@ -58,7 +57,7 @@ static void guest_request(SSL *s, unsigned lane, uint32_t op, uint32_t sector)
         (disk < 0 ? (op != FETCH || sector)
                   : ((op != BLOCK_READ && op != BLOCK_WRITE) || sector >= GUEST_SECTORS)))
         goto done;
-    if (active != lane + 1) {
+    if (effective_epoch() != lane + 1) {
         ++blocked[lane];
         if (op == BLOCK_WRITE)
             ++blocked_writes[lane];

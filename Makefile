@@ -646,6 +646,21 @@ build-tools:
 seed-guest-root:
 	@cargo xtask seed-guest --root-ext4 "$(SEED_ROOT_EXT4)" --public-key "$(SEED_PUBLIC_KEY)" --output "$(SEED_OUTPUT)" --instance-id "$(SEED_INSTANCE_ID)" $(if $(SEED_GUEST_ADDRESS),--guest-address "$(SEED_GUEST_ADDRESS)",) $(if $(SEED_DISK_RAW),--disk-raw "$(SEED_DISK_RAW)" --partition-offset "$(SEED_PARTITION_OFFSET)",)
 
+.PHONY: test-freebsd-kernel-stage
+test-freebsd-kernel-stage:
+	@set -eu; report=$$(timeout -k 5 300 cargo test --locked --offline -p xtask --test media_stage -- --ignored --exact pinned_freebsd_kernel --nocapture) || { printf '%s\n' "$$report"; exit 1; }; \
+	printf '%s\n' "$$report"; printf '%s\n' "$$report" | grep -Fqx 'test pinned_freebsd_kernel ... ok'
+
+.PHONY: test-freebsd-dvd-resume
+test-freebsd-dvd-resume:
+	@set -eu; report=$$(timeout -k 5 240 cargo test --locked --offline -p xtask --test media_stage -- --ignored --exact resume_freebsd_dvd --nocapture) || { printf '%s\n' "$$report"; exit 1; }; \
+	printf '%s\n' "$$report"; printf '%s\n' "$$report" | grep -Fqx 'test resume_freebsd_dvd ... ok'
+
+.PHONY: test-guest-media-stage
+test-guest-media-stage:
+	@set -eu; report=$$(timeout -k 5 120 cargo test --locked --offline -p xtask --test media_stage -- --ignored --exact verified_guest_media --nocapture) || { printf '%s\n' "$$report"; exit 1; }; \
+	printf '%s\n' "$$report"; printf '%s\n' "$$report" | grep -Fqx 'test verified_guest_media ... ok'
+
 fetch-guest:
 ifneq ($(strip $(GUEST_PRIMARY_PROFILE)),)
 	@cargo xtask fetch-guest --profile $(GUEST_PRIMARY_PROFILE)
@@ -1330,12 +1345,41 @@ test-guest-scheduling-host:
 	@mkdir -p $(BUILD_TMP_DIR)
 	$(CC) -std=c11 -Wall -Wextra -Werror -I tests/platform/scheduling-stubs -I platform/include -iquote kernel/agentos-root-task/include tests/platform/test_guest_scheduling.c -o $(BUILD_TMP_DIR)/test_guest_scheduling
 	@$(BUILD_TMP_DIR)/test_guest_scheduling
+	$(CC) -DAGENTOS_CM5_WORKER_SPLIT=1 -std=c11 -Wall -Wextra -Werror -I tests/platform/scheduling-stubs -I platform/include -iquote kernel/agentos-root-task/include tests/platform/test_guest_scheduling.c -o $(BUILD_TMP_DIR)/test_guest_scheduling_cm5
+	@$(BUILD_TMP_DIR)/test_guest_scheduling_cm5
+	$(CC) -DAGENTOS_SOURCE_REFILLS=1 -std=c11 -Wall -Wextra -Werror -I tests/platform/scheduling-stubs -I platform/include -iquote kernel/agentos-root-task/include tests/platform/test_guest_scheduling.c -o $(BUILD_TMP_DIR)/test_guest_scheduling_source
+	@$(BUILD_TMP_DIR)/test_guest_scheduling_source
+	$(CC) -DAGENTOS_SOURCE_VCPU50=1 -DAGENTOS_SOURCE_REFILLS=1 -std=c11 -Wall -Wextra -Werror -I tests/platform/scheduling-stubs -I platform/include -iquote kernel/agentos-root-task/include tests/platform/test_guest_scheduling.c -o $(BUILD_TMP_DIR)/test_guest_scheduling_source50
+	$(CC) -DAGENTOS_SOURCE_SHARE45=1 -DAGENTOS_SOURCE_REFILLS=1 -std=c11 -Wall -Wextra -Werror -I tests/platform/scheduling-stubs -I platform/include -iquote kernel/agentos-root-task/include tests/platform/test_guest_scheduling.c -o $(BUILD_TMP_DIR)/test_guest_scheduling_share45
+	@$(BUILD_TMP_DIR)/test_guest_scheduling_source50
+	@$(BUILD_TMP_DIR)/test_guest_scheduling_share45
+	@set -eu; log="$(BUILD_TMP_DIR)/guest-schedule-conflict.log"; \
+	for pair in 'SOURCE_SHARE45 SOURCE_VCPU50' 'SOURCE_SHARE45 SOURCE_SPLIT35' 'SOURCE_VCPU50 SOURCE_SPLIT35' \
+	            'SOURCE_REFILLS CM5_WORKER_SPLIT' 'SOURCE_REFILLS RECEIVER_REFILLS' 'SOURCE_REFILLS RECEIVER_SHORT_VCPU' \
+	            'CM5_WORKER_SPLIT RECEIVER_REFILLS' 'CM5_WORKER_SPLIT RECEIVER_SHORT_VMM' 'CM5_WORKER_SPLIT SOURCE_BLOCK_TEST' \
+	            'SOURCE_REFILLS RECEIVER_SHORT_VMM' 'SOURCE_REFILLS RECEIVER_BLOCK50' 'SOURCE_BLOCK_TEST RECEIVER_GROUPS' \
+	            'SOURCE_BLOCK_TEST RECEIVER_NET_PERIOD_US' 'SOURCE_BLOCK_TEST RECEIVER_IO10'; do \
+		set -- $$pair; \
+		if $(CC) -DAGENTOS_$$1=1 -DAGENTOS_$$2=1 -std=c11 -fsyntax-only \
+		    -I tests/platform/scheduling-stubs -I platform/include -iquote kernel/agentos-root-task/include \
+		    tests/platform/test_guest_scheduling.c >"$$log" 2>&1; then echo "accepted $$pair"; exit 1; fi; \
+		grep -Fq 'Conflicting guest schedules' "$$log" || { cat "$$log"; exit 1; }; \
+		echo "PASS: rejected $$pair"; \
+	done
+	$(CC) -DAGENTOS_SOURCE_REFILLS=1 -DAGENTOS_SOURCE_BLOCK_TEST=1 -DAGENTOS_RECEIVER_GROUPS=4 \
+	    -std=c11 -Wall -Wextra -Werror -I tests/platform/scheduling-stubs -I platform/include \
+	    -iquote kernel/agentos-root-task/include tests/platform/test_guest_scheduling.c -o $(BUILD_TMP_DIR)/test_guest_scheduling_export
+	@$(BUILD_TMP_DIR)/test_guest_scheduling_export
 	$(CC) -DAGENTOS_RECEIVER_REFILLS=1 -std=c11 -Wall -Wextra -Werror -I tests/platform/scheduling-stubs -I platform/include -iquote kernel/agentos-root-task/include tests/platform/test_guest_scheduling.c -o $(BUILD_TMP_DIR)/test_guest_scheduling_refill
 	@$(BUILD_TMP_DIR)/test_guest_scheduling_refill
 	$(CC) -DAGENTOS_RECEIVER_REFILLS=1 -DAGENTOS_RECEIVER_GUEST40=1 -std=c11 -Wall -Wextra -Werror -I tests/platform/scheduling-stubs -I platform/include -iquote kernel/agentos-root-task/include tests/platform/test_guest_scheduling.c -o $(BUILD_TMP_DIR)/test_guest_scheduling_guest40
 	$(CC) -DAGENTOS_RECEIVER_REFILLS=1 -DAGENTOS_RECEIVER_GUEST40=1 -DAGENTOS_RECEIVER_GUEST10=1 -std=c11 -Wall -Wextra -Werror -I tests/platform/scheduling-stubs -I platform/include -iquote kernel/agentos-root-task/include tests/platform/test_guest_scheduling.c -o $(BUILD_TMP_DIR)/test_guest_scheduling_guest10
+	$(CC) -DAGENTOS_RECEIVER_REFILLS=1 -DAGENTOS_RECEIVER_GUEST40=1 -DAGENTOS_RECEIVER_GUEST56=1 -DAGENTOS_RECEIVER_GUEST10=1 -std=c11 -Wall -Wextra -Werror -I tests/platform/scheduling-stubs -I platform/include -iquote kernel/agentos-root-task/include tests/platform/test_guest_scheduling.c -o $(BUILD_TMP_DIR)/test_guest_scheduling_guest56
+	$(CC) -DAGENTOS_RECEIVER_REFILLS=1 -DAGENTOS_RECEIVER_GUEST40=1 -DAGENTOS_RECEIVER_BLOCK2=1 -DAGENTOS_RECEIVER_GUEST56=1 -DAGENTOS_RECEIVER_GUEST10=1 -std=c11 -Wall -Wextra -Werror -I tests/platform/scheduling-stubs -I platform/include -iquote kernel/agentos-root-task/include tests/platform/test_guest_scheduling.c -o $(BUILD_TMP_DIR)/test_guest_scheduling_block2
 	@$(BUILD_TMP_DIR)/test_guest_scheduling_guest40
 	@$(BUILD_TMP_DIR)/test_guest_scheduling_guest10
+	@$(BUILD_TMP_DIR)/test_guest_scheduling_guest56
+	@$(BUILD_TMP_DIR)/test_guest_scheduling_block2
 	$(CC) -DAGENTOS_RECEIVER_REFILLS=1 -DAGENTOS_RECEIVER_SHORT_VCPU=1 -std=c11 -Wall -Wextra -Werror -I tests/platform/scheduling-stubs -I platform/include -iquote kernel/agentos-root-task/include tests/platform/test_guest_scheduling.c -o $(BUILD_TMP_DIR)/test_guest_scheduling_short_refill
 	@$(BUILD_TMP_DIR)/test_guest_scheduling_short_refill
 test-host: test-x86-profile-host
@@ -1835,6 +1879,9 @@ test-log-ring-host:
 	timeout 10 $(BUILD_TMP_DIR)/test_serial_stall
 	$(CC) -std=c11 -Wall -Wextra -Werror -I platform/include tests/platform/test_log_ring.c -o $(BUILD_TMP_DIR)/test_log_ring
 	$(BUILD_TMP_DIR)/test_log_ring
+	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -UNDEBUG -pthread -I platform/include \
+	    tests/platform/test_log_handoff.c -o $(BUILD_TMP_DIR)/test_log_handoff
+	timeout -k 2 15 $(BUILD_TMP_DIR)/test_log_handoff
 	$(CC) -std=c11 -Wall -Wextra -Werror -Wno-unused-function -fno-strict-aliasing \
 	    -DAGENTOS_TEST_HOST -DTEST_CONFIGURED_RINGS -iquote kernel/agentos-root-task/include \
 	    -I platform/include tests/platform/test_log_serial.c tests/platform/log_serial_driver.c \
@@ -1911,9 +1958,20 @@ test-trace-adjacent:
 test-serial-rx:
 	$(MAKE) test-child-spawn AOS_TRACE_BATCH=4
 
+.PHONY: test-serial-rx-timeout
+test-serial-rx-timeout:
+	$(MAKE) test-child-spawn AOS_TRACE_BATCH=13
+
 .PHONY: test-serial-rx-pressure
 test-serial-rx-pressure:
 	$(MAKE) test-child-spawn AOS_TRACE_BATCH=5
+
+.PHONY: test-serial-rx-adjacent test-serial-rx-pressure-adjacent
+test-serial-rx-adjacent:
+	$(MAKE) test-child-spawn AOS_TRACE_BATCH=9
+
+test-serial-rx-pressure-adjacent:
+	$(MAKE) test-child-spawn AOS_TRACE_BATCH=10
 
 .PHONY: test-trace-early
 test-trace-early:
@@ -1931,6 +1989,18 @@ test-trace-equal:
 TRACE_CPU_ORDER ?= a57-first
 test-trace-cpu-pair:
 	AOS_TRACE_BATCH=2 cargo xtask qemu-test --board qemu_virt_aarch64 --guest-os none --assert-child-spawn --trace-cpu-pair "$(TRACE_CPU_ORDER)" --timeout-secs $(QEMU_TEST_TIMEOUT)
+
+.PHONY: test-child-budget-reuse
+test-child-budget-reuse:
+	$(MAKE) test-child-spawn AOS_TRACE_BATCH=11
+
+.PHONY: test-child-budget-timeout
+test-child-budget-timeout:
+	$(MAKE) test-child-spawn AOS_TRACE_BATCH=12
+
+.PHONY: test-trace-inputs
+test-trace-inputs: test-trace-paired
+	cargo test --locked --offline -p xtask --test trace_inputs -- --ignored --nocapture
 
 .PHONY: test-trace-paired
 test-trace-paired:
@@ -2257,26 +2327,35 @@ test-serial-isolation:
 	@cargo xtask qemu-test --board qemu_virt_aarch64 --guest-os freebsd --timeout-secs $(QEMU_TEST_TIMEOUT) --serial-isolation-probe 8
 
 .PHONY: test-network-isolation
-test-network-isolation:
+.PHONY: test-network-isolation-buildroot
+test-network-isolation-buildroot:
 	@cargo xtask qemu-test --board qemu_virt_aarch64 --guest-os buildroot --timeout-secs $(QEMU_TEST_TIMEOUT) --network-isolation-probe 1
 	@cargo xtask qemu-test --board qemu_virt_aarch64 --guest-os buildroot --timeout-secs $(QEMU_TEST_TIMEOUT) --network-isolation-probe 2
 	@cargo xtask qemu-test --board qemu_virt_aarch64 --guest-os buildroot --timeout-secs $(QEMU_TEST_TIMEOUT) --network-isolation-probe 3
 	@cargo xtask qemu-test --board qemu_virt_aarch64 --guest-os buildroot --timeout-secs $(QEMU_TEST_TIMEOUT) --network-isolation-probe 4
+
+test-network-isolation: test-network-isolation-buildroot
 	@cargo xtask qemu-test --board qemu_virt_aarch64 --guest-os freebsd --timeout-secs $(QEMU_TEST_TIMEOUT) --network-isolation-probe 5
 	@cargo xtask qemu-test --board qemu_virt_aarch64 --guest-os freebsd --timeout-secs $(QEMU_TEST_TIMEOUT) --network-isolation-probe 6
 	@cargo xtask qemu-test --board qemu_virt_aarch64 --guest-os freebsd --timeout-secs $(QEMU_TEST_TIMEOUT) --network-isolation-probe 7
 	@cargo xtask qemu-test --board qemu_virt_aarch64 --guest-os freebsd --timeout-secs $(QEMU_TEST_TIMEOUT) --network-isolation-probe 8
 
 .PHONY: test-virtualizer-authority
-test-virtualizer-authority:
+.PHONY: test-virtualizer-authority-buildroot
+test-virtualizer-authority-buildroot:
 	@cargo xtask qemu-test --board qemu_virt_aarch64 --guest-os buildroot --timeout-secs $(QEMU_TEST_TIMEOUT) --virtualizer-authority-probe 1
+
+test-virtualizer-authority: test-virtualizer-authority-buildroot
 	@cargo xtask qemu-test --board qemu_virt_aarch64 --guest-os freebsd --timeout-secs $(QEMU_TEST_TIMEOUT) --virtualizer-authority-probe 2
 
-test-block-isolation:
+.PHONY: test-block-isolation-buildroot
+test-block-isolation-buildroot:
 	@cargo xtask qemu-test --board qemu_virt_aarch64 --guest-os buildroot --timeout-secs $(QEMU_TEST_TIMEOUT) --block-isolation-probe 1
 	@cargo xtask qemu-test --board qemu_virt_aarch64 --guest-os buildroot --timeout-secs $(QEMU_TEST_TIMEOUT) --block-isolation-probe 2
 	@cargo xtask qemu-test --board qemu_virt_aarch64 --guest-os buildroot --timeout-secs $(QEMU_TEST_TIMEOUT) --block-isolation-probe 3
 	@cargo xtask qemu-test --board qemu_virt_aarch64 --guest-os buildroot --timeout-secs $(QEMU_TEST_TIMEOUT) --block-isolation-probe 4
+
+test-block-isolation: test-block-isolation-buildroot
 	@cargo xtask qemu-test --board qemu_virt_aarch64 --guest-os freebsd --timeout-secs $(QEMU_TEST_TIMEOUT) --block-isolation-probe 5
 	@cargo xtask qemu-test --board qemu_virt_aarch64 --guest-os freebsd --timeout-secs $(QEMU_TEST_TIMEOUT) --block-isolation-probe 6
 	@cargo xtask qemu-test --board qemu_virt_aarch64 --guest-os freebsd --timeout-secs $(QEMU_TEST_TIMEOUT) --block-isolation-probe 7
@@ -2827,6 +2906,18 @@ e2e-ubuntu-arm64: test-ubuntu-live
 e2e-nixos:
 	@echo "ERROR: NixOS is not a supported agentOS guest release target."
 	@exit 1
+
+.PHONY: qualification-freebsd-echo
+# Preserve each attempt separately, including a partial SSH ping. Keep
+# the unfiltered QEMU capture and full SSH transcript private.
+qualification-freebsd-echo:
+	@set -eu; umask 077; mkdir -p _build/evidence; \
+	dir=$$(mktemp -d "$(CURDIR)/_build/evidence/freebsd-echo-XXXXXXXX"); \
+	echo "FreeBSD echo evidence: $$dir"; rc=0; \
+	AOS_FREEBSD_ECHO=1 timeout -k 25 2100 $(MAKE) e2e-freebsd15 QEMU_TEST_TIMEOUT=1800 >"$$dir/output" 2>&1 || rc=$$?; \
+	echo "$$rc" >"$$dir/rc"; tail -n 5 "$$dir/output"; \
+	report=$$(FREEBSD_ECHO_DIR="$$dir" cargo test --locked --offline -p xtask --test freebsd_echo -- --ignored --exact record_gateway_echo --nocapture) || { printf '%s\n' "$$report"; exit 1; }; \
+	printf '%s\n' "$$report"; printf '%s\n' "$$report" | grep -Fqx 'test record_gateway_echo ... ok'; test "$$rc" = 0
 
 e2e-freebsd15:
 	@cargo xtask qemu-test --board qemu_virt_aarch64 --guest-os freebsd --assert-live --timeout-secs $(QEMU_TEST_TIMEOUT) --ssh-port $(QEMU_TEST_SSH_PORT)

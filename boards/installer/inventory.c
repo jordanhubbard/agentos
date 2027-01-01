@@ -28,13 +28,49 @@ static CHAR16 *transport(EFI_BOOT_SERVICES *bs, EFI_HANDLE h)
     for (UINTN n = 0; n < 64 && !IsDevicePathEndType(p); n++) {
         if (DevicePathNodeLength(p) < sizeof(*p)) break;
         if (DevicePathType(p) == MESSAGING_DEVICE_PATH) {
-            if (p->SubType == MSG_USB_DP) return L"USB";
+            if (p->SubType == MSG_USB_DP || p->SubType == MSG_USB_CLASS_DP ||
+                p->SubType == MSG_USB_WWID_DP) return L"USB";
             if (p->SubType == MSG_SATA_DP) return L"SATA";
             if (p->SubType == 0x17) return L"NVMe";
         }
         p = NextDevicePathNode(p);
     }
     return L"other";
+}
+
+
+/* Enumerate protocols only. Console routing must be witnessed separately. */
+static void consoles(EFI_SYSTEM_TABLE *st)
+{
+    EFI_BOOT_SERVICES *bs = st->BootServices;
+    EFI_GUID serial = EFI_SERIAL_IO_PROTOCOL_GUID;
+    EFI_HANDLE *handles = NULL;
+    UINTN count = 0, cols, rows;
+    EFI_STATUS status = bs->LocateHandleBuffer(ByProtocol, &serial, NULL, &count, &handles);
+
+    print(L"Firmware Serial I/O handles=");
+    if (status == EFI_NOT_FOUND) {
+        print(L"0");
+    } else if (status != EFI_SUCCESS || !handles || !count) {
+        print(L"unknown");
+    } else {
+        decimal(count);
+        for (UINTN i = 0; i < count; i++) {
+            print(L" ");
+            print(transport(bs, handles[i]));
+        }
+        bs->FreePool(handles);
+    }
+    print(L"\r\nConsole text=");
+    if (!out->Mode || out->Mode->Mode < 0 ||
+        out->QueryMode(out, out->Mode->Mode, &cols, &rows)) {
+        print(L"unknown");
+    } else {
+        decimal(cols);
+        print(L"x");
+        decimal(rows);
+    }
+    print(L"  Check serial output separately.\r\n");
 }
 
 static void inventory(EFI_BOOT_SERVICES *bs, EFI_HANDLE image)
@@ -78,6 +114,7 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *st)
     out->EnableCursor(out, FALSE);
     out->ClearScreen(out);
     print(L"agentOS firmware disk inventory (no writes)\r\n");
+    consoles(st);
     inventory(st->BootServices, image);
     print(L"Record sizes only. This system will power off in 20 seconds.\r\n");
     for (unsigned i = 0; i < 20; i++)

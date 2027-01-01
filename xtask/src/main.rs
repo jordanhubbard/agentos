@@ -21,6 +21,9 @@ struct Cli {
 enum Cmd {
     /// Run an evidence-producing qualification scenario.
     Qualify(cmd_test::qualification::Args),
+    /// Prepare paired diagnostic boot media interactively on a Linux host.
+    #[cfg(target_os = "linux")]
+    InstallMedia,
     /// Replay a capped, nonconvergent and admitted RAM pressure trial.
     #[cfg(target_os = "linux")]
     CheckRamPressure {
@@ -53,6 +56,12 @@ enum Cmd {
     /// Alternate resource evidence and guest evidence paths for each transfer.
     #[cfg(target_os = "linux")]
     CheckLiveFence {
+        /// Compare three default receivers followed by three single-thread receivers.
+        #[arg(long)]
+        compare_tcg: bool,
+        /// Compare three guest36 receivers with three 50 ms block-service receivers.
+        #[arg(long, conflicts_with = "compare_tcg")]
+        compare_block50: bool,
         #[arg(required = true, num_args = 6..)]
         pairs: Vec<std::path::PathBuf>,
     },
@@ -186,6 +195,8 @@ fn main() -> anyhow::Result<()> {
     match cli.command {
         Cmd::Qualify(a) => cmd_test::qualification::run(a),
         #[cfg(target_os = "linux")]
+        Cmd::InstallMedia => cmd_test::qualification::install_menu::run(),
+        #[cfg(target_os = "linux")]
         Cmd::CheckRamPressure { runs } => cmd_test::qualification::check_ram_pressure(&runs),
         #[cfg(target_os = "linux")]
         Cmd::CheckFpCancel { run } => cmd_test::qualification::check_fp_cancel(&run),
@@ -199,7 +210,20 @@ fn main() -> anyhow::Result<()> {
         #[cfg(target_os = "linux")]
         Cmd::CheckFpSeries { runs } => cmd_test::qualification::check_fp_series(&runs, false),
         #[cfg(target_os = "linux")]
-        Cmd::CheckLiveFence { pairs } => cmd_test::qualification::check_fp_series(&pairs, true),
+        Cmd::CheckLiveFence {
+            pairs,
+            compare_tcg,
+            compare_block50,
+        } => {
+            use cmd_test::qualification::{compare_live, Comparison};
+            if compare_block50 {
+                compare_live(&pairs, Comparison::Block50)
+            } else if compare_tcg {
+                compare_live(&pairs, Comparison::Tcg)
+            } else {
+                cmd_test::qualification::check_fp_series(&pairs, true)
+            }
+        }
         #[cfg(target_os = "linux")]
         Cmd::QualificationGuard(a) => cmd_test::qualification::guard(a),
         #[cfg(target_os = "linux")]

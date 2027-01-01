@@ -32,7 +32,7 @@ static void link_attach(void)
 #ifdef CM5_AUTH
     serial_log_puts(&log_channel, "CM5_BOOTSTRAP\n");
     link_serial_read((uint8_t *)&keys, sizeof(keys));
-    if (keys.slot >= 6) fail("[child-spawn-parent] FAIL slot\n");
+    if (!aos_link_boot_valid(&keys)) fail("[child-spawn-parent] FAIL bootstrap\n");
 #endif
 }
 
@@ -96,9 +96,17 @@ static void link_reply(const struct aos_link_request *req, unsigned status)
         for (unsigned i = 0; i < req->count; ++i)
             body.output[i] = link_output[req->offset + i];
 #ifdef CM5_AUTH
+#ifdef CM5_TEST_WRONG_RESULT
+    /* Disposable signed fault image only. Corrupt the last active byte
+     * after computation but before signing the Ethernet response. */
+    if (status == AOS_LINK_OK && keys.slot == 2 && req->map == 5 &&
+        req->offset == 192 && req->count == AOS_LINK_WORDS)
+        body.output[AOS_LINK_WORDS - 1] ^= 1;
+#endif
     struct aos_signed_response rep = {AOS_SIGN_RESPONSE, keys.slot, transport_number, body, {0}};
     tile_sign(keys.seed, &rep, sizeof(rep) - sizeof(rep.signature), rep.signature);
-    if (status == AOS_LINK_END)
+    if (status == AOS_LINK_END || status == AOS_LINK_FAILED ||
+        status == AOS_LINK_RETIRED)
         for (unsigned i = 0; i < sizeof(keys.seed); ++i)
             ((volatile uint8_t *)keys.seed)[i] = 0;
 #else

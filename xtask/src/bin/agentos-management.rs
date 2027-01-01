@@ -114,7 +114,7 @@ fn consume(root: &std::path::Path) -> anyhow::Result<Boot> {
     ensure!(
         matches!(
             stage.as_str(),
-            "installer\n" | "arm-installer\n" | "runtime\n" | "arm-runtime\n"
+            "installer\n" | "arm-installer\n" | "runtime\n" | "arm-runtime\n" | "pc-runtime\n"
         ),
         "invalid management stage"
     );

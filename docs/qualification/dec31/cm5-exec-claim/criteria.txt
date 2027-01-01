@@ -1,0 +1,7 @@
+#516. Reproduce stale affinity fixture after stdin and stdout isolation.
+Use a real stopped child and parent-only readiness pipe, retain private
+streams and prove WNOHANG before release, supervisor death SIGKILL,
+confirmed child reap and claim reacquisition. Reject a substituted claim
+in the execed hardware CPU probe or tile before use. Reject replacement
+during callback before completion. Keep working software and CPU-only
+hardware-profile paths. No native seL4, physical GPU or DMA claim.

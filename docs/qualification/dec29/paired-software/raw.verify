@@ -1,0 +1,8 @@
+pc99.raw: OK
+pi5b.raw: OK
+
+No problems found. 15493861 free sectors (7.4 GiB) available in 2
+segments, the largest of which is 15491847 (7.4 GiB) in size.
+pi5b.raw:
+No errors detected.
+Remaining 31053392 unallocated 512-byte sectors.

@@ -1,0 +1,6 @@
+{
+  "retry": 0,
+  "stderr": "",
+  "stdout": "{\"seq\":14,\"result\":4,\"active\":0,\"epoch\":3,\"retired\":3,\"counters\":[12880,1,12883,3]}\n",
+  "timeout": 142
+}

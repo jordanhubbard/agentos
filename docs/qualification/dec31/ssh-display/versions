@@ -1,0 +1,9 @@
+Linux 7.0.0-56-generic x86_64 GNU/Linux
+rustc 1.98.0 (88d9e12ae 2026-08-18)
+cargo 1.98.0 (797e8a9bc 2026-08-05)
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+OpenSSH_10.2p1 Ubuntu-2ubuntu3.8, OpenSSL 3.5.5 27 Jan 2026
+831944365d3cb6050afa56a0200eac77ef84acdb17e82b702ffa704263552ede  /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/release09/paired-software/_build/evidence/rehearse-mzOPvS/install.img
+d3242a9be60a9f571da83159c2b3cfc7d885ac7d575a8ea233b8e339563672fe  /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/release09/paired-software/_build/evidence/rehearse-MH6JAy/inventory.img
+57d1799533961c30d4756b31adb786cf9f928827aa56fe5ccf12b6f90a91ccc6  /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/release09/paired-software/_build/evidence/boot-kit-BMn92a/boot-kit/agentos-pc99.raw.zst
+f913bd9c704ac8a5fc7f06603d8edc5f93714e9ebadade2a846c4cb0beb410a3  /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/release09/current-efi/dep/boot/vmlinuz-7.0.0-48-generic

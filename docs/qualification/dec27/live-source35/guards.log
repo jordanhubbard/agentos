@@ -1,0 +1,20 @@
+cc -E -DAGENTOS_SOURCE_SPLIT35 kernel/agentos-root-task/include/contracts/guest_scheduling_caps.h
+kernel/agentos-root-task/include/contracts/guest_scheduling_caps.h:76:2: error: #error Source split requires the export refill profile
+   76 | #error Source split requires the export refill profile
+      |  ^~~~~
+cc -E -DAGENTOS_SOURCE_SPLIT35 -DAGENTOS_SOURCE_REFILLS -DAGENTOS_CM5_WORKER_SPLIT kernel/agentos-root-task/include/contracts/guest_scheduling_caps.h
+kernel/agentos-root-task/include/contracts/guest_scheduling_caps.h:32:2: error: #error Conflicting guest schedules
+   32 | #error Conflicting guest schedules
+      |  ^~~~~
+cc -E -DAGENTOS_SOURCE_SPLIT35 -DAGENTOS_SOURCE_REFILLS -DAGENTOS_RECEIVER_SHORT_VMM kernel/agentos-root-task/include/contracts/guest_scheduling_caps.h
+kernel/agentos-root-task/include/contracts/guest_scheduling_caps.h:76:2: error: #error Source split requires the export refill profile
+   76 | #error Source split requires the export refill profile
+      |  ^~~~~
+cc -E -DAGENTOS_SOURCE_SPLIT35 -DAGENTOS_SOURCE_REFILLS -DAGENTOS_RECEIVER_REFILLS kernel/agentos-root-task/include/contracts/guest_scheduling_caps.h
+kernel/agentos-root-task/include/contracts/guest_scheduling_caps.h:32:2: error: #error Conflicting guest schedules
+   32 | #error Conflicting guest schedules
+      |  ^~~~~
+kernel/agentos-root-task/include/contracts/guest_scheduling_caps.h:81:2: error: #error Conflicting guest schedules
+   81 | #error Conflicting guest schedules
+      |  ^~~~~
+valid split accepted

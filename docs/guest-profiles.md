@@ -42,6 +42,74 @@ The binary manifest contains only:
 - profile and artifact SHA-256 identities;
 - a bounded command line and, when required, a normalized ISO initrd path.
 
+For `stage-url`, use a single filename as `cache_name`. New downloads
+go into separate temporary files. A publisher checks the recipe's
+configured digests before claiming an unused cache name. Concurrent
+fetches can duplicate transfer work. A losing publisher must still
+verify the winning file at staging. A bad existing cache entry fails
+verification. To retry without altering it, point `AGENTOS_ISO_DIR`
+at an empty private directory and use a fresh output directory.
+
+An optional `stage-url` argument `max_bytes` is a positive decimal
+string without leading zeros. The FreeBSD 15.0 Arm DVD uses
+`"4121202688"`. Bounded downloads ignore curl configuration files
+and set curl's transfer limit. On Linux the curl child also inherits
+a file size limit at most this large, including the prefix retained on
+resume. Other hosts rely on curl during transfer. All hosts check the
+file size before staging a local copy and again before digest validation.
+Keep local sources immutable during staging. The limit applies to each
+file individually. A copy and a cache entry can both occupy disk space.
+The full digest remains mandatory for the FreeBSD DVD.
+
+Set `AGENTOS_MEDIA_STALL_SECONDS` to enable curl's low-speed timeout
+for downloads below 65,536 bytes per second. It is off by default.
+The FreeBSD CI staging step uses 120 seconds and permits two retries
+within the existing 60-minute deadline. A slow mirror can still fail.
+With that watchdog and a pinned SHA-256 or SHA-512, interrupted
+downloads request the remaining bytes from the same URL. The downloader
+ignores local curl configuration files in this mode. If the server
+ignores or refuses a range, the next attempt starts from zero when
+budget remains. A changed response must still pass the original full
+digest. No partial file is reused between invocations. An unavailable
+origin still blocks a cold cache.
+
+For a [short HTTP 206 response](qualification/dec28/freebsd-short-range/),
+the watchdog checks the returned byte range against the local file
+length. If the advertised total is larger, it uses the next available
+attempt for the remaining suffix. A malformed or inconsistent range
+fails acquisition. An unknown total still requires the full digest.
+This path uses curl 7.84.0 or newer for the final response's
+[`%header{content-range}` output](https://curl.se/docs/manpage.html#-w).
+Use `make GUEST_OS=none test-guest-media-stage` to exercise it without
+an external server.
+
+For FreeBSD, acquisition also checks the extracted Arm kernel against
+`artifacts.kernel.sha256` and `max_bytes`. The source stamp only identifies
+the DVD used for extraction. Matching stamps still require a regular
+kernel file with the expected size bound and digest. If verification
+fails, preserve the suspect files and retry in a fresh directory with
+`cargo xtask fetch-guest --profile freebsd.toml --output-dir "$(mktemp -d)"`.
+With a cached DVD, run `make GUEST_OS=none test-freebsd-kernel-stage`
+to exercise [fresh and cached failures](qualification/dec27/freebsd-kernel/).
+
+Run `make qualification-freebsd-echo QEMU_TEST_SSH_PORT=15281` on an
+unused loopback port for a [strict gateway check](qualification/dec27/freebsd-icmp/).
+The ordinary full-session marker can pass with partial packet loss. Keep
+the raw link capture and SSH session logs private.
+
+Run `make GUEST_OS=none test-guest-media-stage` for the small TLS
+fixtures. With the pinned FreeBSD DVD in `AGENTOS_ISO_DIR` (default
+for this test is `~/.cache/agentos/isos`) and 4 GiB of free scratch,
+`make GUEST_OS=none test-freebsd-dvd-resume` exercises a disconnect
+after 3 GiB over loopback without modifying the original DVD.
+
+Staging checks the candidate before replacing the previous path.
+The default symlink depends on the host keeping its source intact.
+Set `AGENTOS_COPY_ISOS=1` for a separate copy, including when
+converting an existing link to the selected source. Both modes
+recheck the configured hashes even on reuse. Profiles without
+hashes still lack a content pin. See the [FreeBSD tests](qualification/dec26/freebsd-atomic/).
+
 The `fetch-guest` host tool resolves the selected profile and executes only its
 bounded `host.acquire` recipe. The interactive QEMU launcher and QEMU test
 runner resolve the same profile or scenario and consume `host.qemu`; QA also

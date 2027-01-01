@@ -1,0 +1,5 @@
+Slot 1 Vulkan exit line merged with the first ACPI log in stock TCG.
+Keep exact shutdown parser. On direct mixed Linux only, drain the
+successful exit marker before reboot. An error must refuse qualification.
+Repeat stock CPU and software Vulkan with loss and host regressions.
+Recheck first-socket loss with the final init. No claim of UART delivery.

@@ -1,0 +1,7 @@
+{"event":{"bytes":262144,"phase":"reserved-events"},"us":11552}
+{"event":{"phase":"live-runner","sha256":"66ffa49d05dbfbbcdb136bcc936ba83537f0130708091c35cbd4fb2a83fb9bc0"},"us":64408}
+{"event":{"actor":"controller","from":null,"instance":"18f526367b6c4498","launch_to_reap_us":14564,"result":"SUCCESS","to":"source-1","transaction":"txn-1","wait":"pidfd"},"us":28752677}
+{"event":{"actor":"controller","from":null,"instance":"18f526367b6c4498","launch_to_reap_us":13174,"result":"FAILURE","to":"duplicate","transaction":"txn-2","wait":"pidfd"},"us":28767121}
+{"event":{"actor":"controller","from":"source-1","instance":"18f526367b6c4498","launch_to_reap_us":16664,"result":"SUCCESS","to":"running-1","transaction":"txn-3","wait":"pidfd"},"us":29819274}
+{"event":{"actor":"controller","from":"running-1","instance":"18f526367b6c4498","launch_to_reap_us":12718,"result":"SUCCESS","to":"admitted-1","transaction":"txn-4","wait":"pidfd"},"us":34924033}
+{"event":{"live_hold":true,"mode":"transfer","phase":"source-storage"},"us":35017604}

@@ -1,0 +1,3 @@
+{"case":"normal","boards":6,"tiles":144,"native_executions":144,"retries":0,"start_to_coordinator_exit_ms":37671,"cut_to_coordinator_exit_ms":0,"passed":true}
+{"case":"dispatch-denied","boards":6,"tiles":144,"native_executions":144,"retries":1,"start_to_coordinator_exit_ms":31639,"cut_to_coordinator_exit_ms":9299,"passed":true}
+{"case":"dispatch-expired","boards":6,"tiles":144,"native_executions":144,"retries":1,"start_to_coordinator_exit_ms":62423,"cut_to_coordinator_exit_ms":39835,"passed":true}

@@ -10,6 +10,13 @@ const AUDIT_KIT: &str = "5f600a2dd5ac6321869cd33bc728bbd08340c188f138de9ac50a222
 const PRESSURE_KIT: &str = "c41ac2f44a0500533b8e76807a5730c9281905233ad661a18f2070279188c5b6";
 pub(super) const ADMISSION_KIT: &str =
     "16d2f39f609ffb6289e8291f58bc52c82435f9369f1a5f526fdb6aae6522d27c";
+// Reviewed v0.9.0 diagnostics only. This is the SHA256SUMS digest
+// of one specific kit, including its provision receipt and GPT identity.
+const RELEASE_KIT: &str = "063b4df74840c5a1fc9efc10ad1cf2e80420af86258d01728fbf9476ab1c133a";
+// Private QEMU rehearsal of the compact survivor and unchanged Pi 5B
+// disk. The manifest includes this specific pair's provision receipt.
+pub(super) const COMPACT_KIT: &str =
+    "18b79f73d8693d388d16e5cad86e24da93e0e5123a44e7427e8cf07041890ee0";
 const HEADERS: &str = "b03f559d7c9f21d2bf5fb1bc6e84da1e98345abe49f062a80d81255e73f280f8";
 struct Layout {
     pc: u64,
@@ -284,6 +291,15 @@ fn launch(
             "usb-storage,bus=xhci.0,drive=boot,bootindex=1",
         ]);
     let inventory = name.starts_with("inventory-");
+    let adapter = image.with_file_name("adapter.raw");
+    if name == "inventory-usb" {
+        q.arg("-chardev")
+            .arg(format!("file,id=usbconsole,path={}", adapter.display()))
+            .args([
+                "-device",
+                "usb-serial,id=adapter,bus=xhci.0,chardev=usbconsole,always-plugged=on",
+            ]);
+    }
     let usb = inventory
         || name.starts_with("verify-")
         || name.starts_with("write-") && name != "write-virtio"
@@ -392,6 +408,14 @@ immediately = "on"
     let log = fs::read(run.dir.join(format!("{name}.log")))?;
     let log = String::from_utf8_lossy(&log);
     if monitor::no_uart(name) {
+        if name == "inventory-usb" {
+            let bytes = adapter.symlink_metadata()?;
+            ensure!(
+                bytes.is_file() && bytes.len() == 0,
+                "unexpected USB serial data"
+            );
+            run.event(json!({"case":name,"usb_serial_bytes":bytes.len()}))?;
+        }
         ensure!(!log.contains("AOS "), "unexpected serial output");
         return Ok(());
     }
@@ -402,6 +426,8 @@ immediately = "on"
         );
     }
     if inventory {
+        let mode = console_mode(&log)?;
+        run.event(json!({"case":name,"serial_handles":1,"transport":"other","text_columns":mode.0,"text_rows":mode.1}))?;
         ensure!(
             log.contains("USB bytes=101187072 block=512"),
             "missing USB target"
@@ -565,13 +591,21 @@ pub(super) fn test(
     ensure!(
         matches!(
             digest,
-            KIT | TURNOVER_KIT | AUDIT_KIT | PRESSURE_KIT | ADMISSION_KIT
+            KIT | TURNOVER_KIT
+                | AUDIT_KIT
+                | PRESSURE_KIT
+                | ADMISSION_KIT
+                | RELEASE_KIT
+                | COMPACT_KIT
         ),
         "installer requires a reviewed diagnostic kit manifest"
     );
     if verify_only {
         ensure!(
-            matches!(digest, PRESSURE_KIT | ADMISSION_KIT),
+            matches!(
+                digest,
+                PRESSURE_KIT | ADMISSION_KIT | RELEASE_KIT | COMPACT_KIT
+            ),
             "verifier requires reviewed desktop kit"
         );
         return verify::check(run, dir, receipt);
@@ -693,7 +727,12 @@ pub(super) fn inventory(run: &Run) -> Result<Value> {
     let tmp = private_dir().tempdir()?;
     let dir = tmp.path();
     let image = build(run, dir, None)?;
-    for name in ["inventory-pc", "inventory-screen", "inventory-arm"] {
+    for name in [
+        "inventory-usb",
+        "inventory-screen",
+        "inventory-pc",
+        "inventory-arm",
+    ] {
         let target = dir.join(name);
         fresh(&target, "inventory sentinel", 101187072)?;
         launch(
@@ -720,4 +759,65 @@ pub(super) fn inventory(run: &Run) -> Result<Value> {
     Ok(
         json!({"inventory_sha256":hash,"display_match":true,"physical_boot_tested":false,"physical_write":false}),
     )
+}
+
+// Require the complete report on the actual UART. Firmware may prepend
+// console escape sequences to the title. Do not accept unrelated fragments.
+fn console_mode(log: &str) -> Result<(u32, u32)> {
+    let mut reports = log.split("agentOS firmware disk inventory (no writes)");
+    reports.next();
+    let mut lines = reports.next().context("missing inventory title")?.lines();
+    ensure!(
+        reports.next().is_none()
+            && lines.next() == Some("")
+            && lines.next() == Some("Firmware Serial I/O handles=1 other"),
+        "unexpected serial inventory"
+    );
+    let (cols, rows) = lines
+        .next()
+        .and_then(|s| s.strip_prefix("Console text="))
+        .and_then(|s| s.strip_suffix("  Check serial output separately."))
+        .and_then(|s| s.split_once('x'))
+        .context("missing console mode")?;
+    let mode = (cols.parse::<u32>()?, rows.parse::<u32>()?);
+    ensure!(
+        mode.0 > 0 && mode.1 > 0 && lines.any(|s| s == "AOS inventory complete"),
+        "incomplete console inventory"
+    );
+    Ok(mode)
+}
+
+#[test]
+fn inventory_requires_console_witness() -> Result<()> {
+    let base =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/dec31/efi-console");
+    for case in ["pc", "arm", "screen", "usb"] {
+        let raw = fs::read(base.join(format!("inventory-{case}.log.gz")))?;
+        let mut bytes = Vec::new();
+        flate2::read::GzDecoder::new(raw.as_slice()).read_to_end(&mut bytes)?;
+        let log = String::from_utf8_lossy(&bytes);
+        if matches!(case, "screen" | "usb") {
+            ensure!(console_mode(&log).is_err());
+            continue;
+        }
+        let (cols, rows) = console_mode(&log)?;
+        let text = format!("Console text={cols}x{rows}");
+        for (field, replacement) in [
+            ("handles=1 other", "handles=0"),
+            ("handles=1 other", "handles=1 USB"),
+            ("handles=1 other", "handles=unknown"),
+            (text.as_str(), "Console text=0x56"),
+            (text.as_str(), "Console text=240x0"),
+            (text.as_str(), "Console text=unknown"),
+            ("AOS inventory complete", "AOS inventory aborted"),
+        ] {
+            let changed = log.replace(field, replacement);
+            ensure!(
+                changed != log && console_mode(&changed).is_err(),
+                "{case} accepted {replacement}"
+            );
+        }
+        ensure!(console_mode(&format!("{log}{log}")).is_err());
+    }
+    Ok(())
 }

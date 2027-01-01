@@ -8,7 +8,7 @@
 
 #ifdef TEST_CONFIGURED_RINGS
 #define AGENTOS_LOG_RINGS
-static const aos_log_config_t fixture = {
+static aos_log_config_t fixture = {
     .count = 2, .clients = {{.name = "alpha"}, {.name = "beta"}}
 };
 #undef AOS_LOG_CONFIG_VA
@@ -26,11 +26,18 @@ static char output[3 * AOS_LOG_PAGE];
 static size_t output_len;
 static unsigned write_calls;
 static bool truncate_ack;
+static unsigned drop_ack_at;
+#if defined(TEST_COLLECTOR_PAIR) && !defined(TEST_CONFIGURED_RINGS)
+static unsigned bad_pair_ack;
+#endif
+static size_t stall_after;
+static bool stall_active;
 
 void log_serial_capture(char c)
 {
     assert(output_len < sizeof(output));
     output[output_len++] = c;
+    if (stall_active && output_len == stall_after) log_serial_driver_full(1);
 }
 
 void log_serial_call(seL4_CPtr ep, const sel4_msg_t *req, sel4_msg_t *rep)
@@ -45,9 +52,32 @@ void log_serial_call(seL4_CPtr ep, const sel4_msg_t *req, sel4_msg_t *rep)
         assert(data_rd32(req->data, 4) <= SERIAL_COLLECTOR_WRITE_BYTES);
         write_calls++;
     }
+    size_t before = output_len;
     rep->opcode = log_serial_driver_call(req->opcode, req->length, req->data,
                                         &rep->length, rep->data);
-    if (truncate_ack && req->opcode == MSG_SERIAL_WRITE) rep->length = 4;
+    if (stall_active && req->opcode == MSG_SERIAL_WRITE &&
+        output_len - before < data_rd32(req->data, 4))
+        log_serial_driver_check_busy(rep->opcode, rep->length, rep->data, output_len - before);
+    if (req->opcode == MSG_SERIAL_WRITE &&
+        (truncate_ack || (drop_ack_at && write_calls == drop_ack_at))) rep->length = 4;
+#if defined(TEST_COLLECTOR_PAIR) && !defined(TEST_CONFIGURED_RINGS)
+    /* The host UART sink already accepted the WRITE. Challenge only the reply. */
+    if (bad_pair_ack && req->opcode == MSG_SERIAL_WRITE) {
+        uint32_t n = data_rd32(req->data, 4);
+        assert(rep->opcode == SEL4_ERR_OK && rep->length == 8 &&
+               data_rd32(rep->data, 4) == n && n > 1);
+        enum { BUSY = 6, UNAVAILABLE = 6 }; /* Standalone host codec. */
+        switch (bad_pair_ack) {
+        case 1: rep->length = 4; break;
+        case 2: data_wr32(rep->data, 4, n - 1); break;
+        case 3: rep->opcode = BUSY; data_wr32(rep->data, 4, n - 1); break;
+        case 4: rep->opcode = BUSY; data_wr32(rep->data, 0, UNAVAILABLE); break;
+        case 5: rep->opcode = BUSY; data_wr32(rep->data, 0, UNAVAILABLE);
+                data_wr32(rep->data, 4, n + 1); break;
+        default: assert(0);
+        }
+    }
+#endif
 }
 
 static void setup(void)
@@ -68,6 +98,192 @@ static void expect_output(const char *text)
 {
     assert(output_len == strlen(text) && !memcmp(output, text, output_len));
     output_len = 0;
+}
+
+/* Acquire before, between or after the two releases. Even across wrap,
+ * the first turn must stop at the original snapshot boundary. */
+static void check_pair_snapshot(unsigned visible)
+{
+    static aos_log_ring_t source;
+    static const char direct[] = "peer 001 status ok\n";
+    static const char batch[] = "batch 001 "
+                                "AAAAAAAAAAAAAAAD" "AAAAAAAAAAAAAAAD"
+                                "AAAAAAAAAAAAAAAD" "AAAAAAAAAAAAAAAD\n";
+    static const char tag[] = "\033[36m[alpha]\033[0m ";
+    _Static_assert(sizeof(direct) == 20 && sizeof(batch) == 76, "trace widths");
+    char expected[160];
+    int length = snprintf(expected, sizeof(expected), "%s%s%s%s", tag, direct, tag, batch);
+    assert(length > 0 && (size_t)length < sizeof(expected));
+    unsigned bytes = visible == 2 ? 94 : visible == 1 ? 19 : 0;
+    size_t prefix = bytes + visible * (sizeof(tag) - 1);
+    setup();
+    try_serial_init();
+    assert(serial_ready);
+    source.magic = AOS_LOG_MAGIC;
+    log_drain_rings_vaddr = (uintptr_t)&source;
+    log_ring_state_t *rs = get_or_create_ring_state(0, 0);
+    assert(rs);
+    for (unsigned start = 0; start < AOS_LOG_DATA; ++start) {
+        source.head = source.tail = start;
+#if defined(TEST_LABEL_STOCK) || defined(TEST_LABEL_TRIAL)
+        label_calls = 0;
+#endif
+        write_calls = 0;
+        uint64_t before = rs->bytes_total;
+        drain_cursor_t cursor;
+        if (!visible) assert(begin_drain(0, rs, &cursor));
+#ifdef TEST_PAIR_SPACE
+        uint32_t token;
+        assert(start_pair(&source, direct, &token));
+#else
+        assert(aos_log_ring_append(&source, direct, 19) == 19);
+#endif
+        if (visible == 1) assert(begin_drain(0, rs, &cursor));
+#ifdef TEST_PAIR_SPACE
+#ifdef TEST_PAIR_SPAN
+        char pending[sizeof(batch)] = "batch 001 ";
+        pending[BATCH_BYTES - 1] = '\n';
+        char *out = decision_span(&source, pending, token);
+        for (unsigned i = 0; i <= DECISIONS; ++i) {
+            // A reader can wake on a different producer while this batch
+            // is unfinished, even after all decisions have been written.
+            if (visible == 1) {
+                if (i) assert(begin_drain(0, rs, &cursor));
+                assert(!drain_turn(0, rs, &cursor));
+                assert(cursor.drained == (i ? 0u : DIRECT_BYTES));
+                assert(source.tail == (start + DIRECT_BYTES) % AOS_LOG_DATA);
+                assert(output_len == prefix && !memcmp(output, expected, prefix));
+                assert(write_calls == 1 && !rs->line_pos && !unconfirmed);
+            }
+            if (i < DECISIONS) out[i] = batch[HEADER_BYTES + i];
+        }
+        assert(publish_span(&source, pending, token));
+        if (visible == 1) {
+            drain_all();
+            assert(source.head == (start + PAIR_BYTES) % AOS_LOG_DATA);
+            assert(source.head == source.tail && !source.lost_writes);
+            assert(write_calls == 2 && rs->bytes_total == before + PAIR_BYTES);
+            expect_output(expected);
+            continue;
+        }
+#else
+        assert(finish_pair(&source, batch, token));
+#endif
+#else
+        assert(aos_log_ring_append(&source, batch, 75) == 75);
+#endif
+        assert(source.tail == start && source.head == (start + 94) % AOS_LOG_DATA);
+        if (visible == 2) assert(begin_drain(0, rs, &cursor));
+        assert(cursor.head == (start + bytes) % AOS_LOG_DATA && cursor.tail == start);
+        assert(!drain_turn(0, rs, &cursor));
+        assert(source.tail == (start + bytes) % AOS_LOG_DATA && cursor.drained == bytes);
+        assert(output_len == prefix && !memcmp(output, expected, prefix));
+        drain_all();
+        assert(source.head == source.tail && !source.lost_writes);
+#ifdef TEST_COLLECTOR_PAIR
+        assert(write_calls == (visible == 1 ? 2 : 1));
+#else
+        assert(write_calls == 2);
+#endif
+        assert(rs->bytes_total == before + 94 && !rs->line_pos && !unconfirmed);
+#if defined(TEST_LABEL_STOCK)
+        assert(label_calls == 2);
+#elif defined(TEST_LABEL_TRIAL)
+        assert(label_calls == (visible == 1 ? 2u : 1u));
+#endif
+        expect_output(expected);
+    }
+}
+
+// A confirmed prefix cannot survive another producer's turn. Even when
+// no other producer is ready the transfer slot may have been reused.
+// Lose one acknowledgement at each WRITE of the first turn. The
+// UART has already accepted the bytes, so none may be replayed.
+static void check_turn_boundary(void)
+{
+    static aos_log_ring_t source;
+    static const char lines[] = "1\n2\n3\n4\n5\n";
+    const char tag[] = "\033[36m[alpha]\033[0m ";
+#ifdef TEST_COLLECTOR_PAIR
+    // The archived lookahead collector acknowledges pairs in this turn.
+    // An ambiguous first pair forces record three down the private path.
+    const unsigned group = 2;
+    const unsigned writes[] = {3, 5, 4};
+    const char loss[] = "\n[log_drain] unconfirmed serial messages=0x00000002\n";
+#else
+    const unsigned group = 1;
+    const unsigned writes[] = {5, 6, 6, 6, 6};
+    const char loss[] = "\n[log_drain] unconfirmed serial messages=0x00000001\n";
+#endif
+    for (unsigned missing = 0; missing <= RECORDS_PER_TURN / group; ++missing) {
+        setup();
+        try_serial_init();
+        assert(serial_ready && RECORDS_PER_TURN == 4);
+        log_drain_rings_vaddr = (uintptr_t)&source;
+        log_ring_state_t *rs = get_or_create_ring_state(0, 0);
+        assert(rs);
+        source.magic = AOS_LOG_MAGIC;
+        source.head = source.tail = AOS_LOG_DATA - 3;
+        assert(aos_log_ring_append(&source, lines, sizeof(lines) - 1) == sizeof(lines) - 1);
+        drop_ack_at = missing;
+        drain_cursor_t cursor;
+        assert(begin_drain(0, rs, &cursor));
+        assert(drain_turn(0, rs, &cursor));
+        assert(cursor.drained == 8 && source.tail == AOS_LOG_DATA - 3);
+        memset(uart_tx_slot(), '!', SERIAL_COLLECTOR_WRITE_BYTES);
+        assert(!drain_turn(0, rs, &cursor));
+        drop_ack_at = 0;
+        assert(!unconfirmed && source.tail == source.head);
+        assert(write_calls == writes[missing]);
+        char expected[256];
+        size_t used = 0;
+        for (unsigned record = 1; record <= 5; ++record) {
+            int n = snprintf(expected + used, sizeof(expected) - used, "%s%s%u\n",
+                missing && record == group * missing + 1 ? loss : "", tag, record);
+            assert(n > 0 && (size_t)n < sizeof(expected) - used);
+            used += n;
+        }
+        expect_output(expected);
+    }
+    puts("PASS: turn boundary slot reuse and each missing acknowledgement");
+}
+
+// Model independent root configurations, with nonzero padding after
+// each terminator. A shorter name must not retain its predecessor's bytes.
+static void check_configured_tags(aos_log_ring_t *a, aos_log_ring_t *b)
+{
+    char text[256];
+    const unsigned width = sizeof(fixture.clients[0].name);
+    for (unsigned len = 0; len < width; ++len) {
+        char *left = fixture.clients[0].name, *right = fixture.clients[1].name;
+        memset(left, 'a', width);
+        memset(right, 'Z', width);
+        left[len] = 0;
+        right[width - 1 - len] = 0;
+        setup();
+        try_serial_init();
+        log_drain_rings_vaddr = (uintptr_t)a;
+        a->lost_writes = 0;
+        assert(serial_ready && get_or_create_ring_state(0, 0));
+        assert(get_or_create_ring_state(1, 1));
+        for (unsigned start = 0; start < AOS_LOG_DATA; start++) {
+            a->head = a->tail = start;
+            b->head = b->tail = AOS_LOG_DATA - 1 - start;
+            ++a->lost_writes;
+            assert(aos_log_ring_append(a, "ok\n", 3) == 3);
+            assert(aos_log_ring_append(b, "no\n", 3) == 3);
+            write_calls = 0;
+            drain_all();
+            int n = snprintf(text, sizeof(text),
+                "\033[36m[%s]\033[0m producer reports incomplete writes=0x%08x\n"
+                "\033[36m[%s]\033[0m ok\n\033[36m[%s]\033[0m no\n",
+                left, a->lost_writes, left, right);
+            assert(n > 0 && (size_t)n < sizeof(text));
+            expect_output(text);
+            assert(write_calls == 3 && a->head == a->tail && b->head == b->tail);
+        }
+    }
+    puts("PASS: adjacent producer tags and loss at all name lengths and ring offsets");
 }
 
 int main(void)
@@ -117,6 +333,10 @@ int main(void)
     expect_output("\033[36m[alpha]\033[0m fresh\n");
     assert(a->tail == 17 && total_bytes == 29 && !unconfirmed);
     puts("PASS: empty loss, counter wrap, malformed cursor, private fragments and authority");
+    check_turn_boundary();
+    for (unsigned visible = 0; visible <= 2; ++visible) check_pair_snapshot(visible);
+    puts("PASS: collector snapshot before, between and after releases at all offsets");
+    check_configured_tags(a, b);
     return 0;
 }
 #else
@@ -180,6 +400,69 @@ static void check_line_pairs(void)
     puts("PASS: 65025 adjacent line lengths, wrapped cursors and nonzero TX slot bounds");
 }
 
+/* The direct and batch records share a wake. A full UART in either
+ * record must leave the same delivered prefix and exact loss count. */
+static void check_pair_backpressure(void)
+{
+#define PAIR_TAG "\033[36m[log_drain]\033[0m "
+#define DECISIONS "AAAAAAAAAAAAAAAD"
+#define DIRECT "peer 001 status ok\n"
+#define BATCH "batch 001 " DECISIONS DECISIONS DECISIONS DECISIONS "\n"
+    const char pair[] = PAIR_TAG DIRECT PAIR_TAG BATCH;
+    const size_t split = sizeof(PAIR_TAG DIRECT) - 1;
+#ifdef TEST_COLLECTOR_PAIR
+    for (unsigned fault = 1; fault <= 5; ++fault) {
+        setup();
+        try_serial_init();
+        append_ring(0, DIRECT BATCH);
+        bad_pair_ack = fault;
+        assert(flush_ring(0, 13) == SEL4_ERR_OK);
+        bad_pair_ack = 0;
+        assert(write_calls == 1 && unconfirmed == 2);
+        assert(output_len == sizeof(pair)-1 && !memcmp(output, pair, output_len));
+        append_ring(0, "next\n");
+        assert(flush_ring(0, 13) == SEL4_ERR_OK);
+        static const char suffix[] =
+            "\n[log_drain] unconfirmed serial messages=0x00000002\n" PAIR_TAG "next\n";
+        assert(write_calls == 3 && !unconfirmed);
+        assert(output_len == sizeof(pair) + sizeof(suffix) - 2);
+        assert(!memcmp(output, pair, sizeof(pair)-1));
+        assert(!memcmp(output + sizeof(pair)-1, suffix, sizeof(suffix)-1));
+    }
+    puts("PASS: five malformed paired WRITE replies, both records uncertain, no replay");
+#endif
+    for (size_t cut = 0; cut < sizeof(pair) - 1; ++cut) {
+        setup();
+        try_serial_init();
+        assert(serial_ready);
+        ld_ring_header_t *hdr = (ld_ring_header_t *)rings;
+        hdr->tail = hdr->head = RING_BUF_SIZE - 1 - cut;
+        append_ring(0, DIRECT BATCH);
+        stall_after = cut;
+        stall_active = true;
+        log_serial_driver_full(cut == 0);
+        assert(flush_ring(0, 13) == SEL4_ERR_OK);
+        assert(hdr->head == hdr->tail && output_len == cut);
+        assert(!memcmp(output, pair, cut));
+        unsigned lost = cut < split ? 2 : 1;
+        assert(unconfirmed == lost);
+        stall_active = false;
+        log_serial_driver_full(0);
+        append_ring(0, "next\n");
+        assert(flush_ring(0, 13) == SEL4_ERR_OK && !unconfirmed);
+        char suffix[128];
+        int n = snprintf(suffix, sizeof(suffix),
+            "\n[log_drain] unconfirmed serial messages=0x%08x\n" PAIR_TAG "next\n", lost);
+        assert(n > 0 && (size_t)n < sizeof(suffix) && output_len == cut + (size_t)n);
+        assert(!memcmp(output + cut, suffix, (size_t)n));
+    }
+#undef BATCH
+#undef DIRECT
+#undef DECISIONS
+#undef PAIR_TAG
+    puts("PASS: exact paired trace loss across every UART stall boundary");
+}
+
 static void check_tagged_receipts(void)
 {
     setup();
@@ -219,6 +502,32 @@ static void check_tagged_receipts(void)
     assert(!unconfirmed && write_calls == 6);
     assert(output_len == sizeof(recovered) - 1 && !memcmp(output, recovered, output_len));
     puts("PASS: maximum tagged transfer, slot guards and ambiguous tagged receipt recovery");
+
+    /* Stall the data register at every possible prefix. The real driver
+     * must return BUSY with that count. A second message cannot pass a
+     * stalled loss notice. After recovery neither message may be replayed. */
+    static const char suffix[] =
+        "\n[log_drain] unconfirmed serial messages=0x00000002\n"
+        "\033[36m[t]\033[0m recovered\n";
+    for (size_t cut = 0; cut < (size_t)n; ++cut) {
+        output_len = write_calls = 0;
+        stall_after = cut;
+        stall_active = true;
+        log_serial_driver_full(cut == 0);
+        uart_tagged_line(name, line);
+        assert(write_calls == 1 && unconfirmed == 1 && output_len == cut);
+        uart_tagged_line("t", "withheld");
+        assert(write_calls == 2 && unconfirmed == 2 && output_len == cut);
+        log_serial_driver_full(0);
+        stall_active = false;
+        stall_after = 0;
+        uart_tagged_line("t", "recovered");
+        assert(write_calls == 4 && unconfirmed == 0);
+        assert(output_len == cut + sizeof(suffix) - 1);
+        assert(!memcmp(output, expected, cut));
+        assert(!memcmp(output + cut, suffix, sizeof(suffix) - 1));
+    }
+    puts("PASS: every tagged UART stall prefix, blocked notice and recovery without replay");
 }
 
 /* A writer can forge both shared cursors while the collector serves a
@@ -254,6 +563,62 @@ static void check_snapshot_wrap(void)
         assert(!begin_drain(0, rs, &cursor));
     }
     puts("PASS: private drain cursor at every ring offset across hostile header changes");
+}
+
+/* Cross every private fragment boundary with every ring wrap in a
+ * maximum-size line. Three following records fill the rest
+ * of the turn when the delimiter arrives in the second snapshot. */
+static void check_fragment_wrap(void)
+{
+    static const char tag[] = "\033[36m[log_drain]\033[0m ";
+    setup();
+    log_serial_driver_reserve(0);
+    try_serial_init();
+    log_ring_state_t *rs = get_or_create_ring_state(13, 0);
+    assert(rs && serial_ready);
+    ld_ring_header_t *hdr = (ld_ring_header_t *)rings;
+    char payload[254], expected[512];
+    size_t used = 0;
+    for (unsigned i = 0; i < sizeof(payload); ++i)
+        payload[i] = i % 7 ? 'a' + i % 26 : 127;
+    memcpy(expected, tag, sizeof(tag) - 1);
+    used += sizeof(tag) - 1;
+    for (unsigned i = 0; i < sizeof(payload); ++i)
+        expected[used++] = payload[i] == 127 ? '?' : payload[i];
+    expected[used++] = '\n';
+    for (unsigned i = 0; i < 4; ++i) {
+        memcpy(expected + used, tag, sizeof(tag) - 1);
+        used += sizeof(tag) - 1;
+        expected[used++] = '0' + i;
+        expected[used++] = '\n';
+    }
+    hdr->magic = LOG_RING_MAGIC;
+    for (uint32_t split = 1; split <= sizeof(payload); ++split) {
+        for (uint32_t wrap = 1; wrap <= sizeof(payload) + 1; ++wrap) {
+            output_len = write_calls = 0;
+            hdr->head = hdr->tail = RING_BUF_SIZE - wrap;
+            uint64_t before = rs->bytes_total;
+            for (unsigned i = 0; i < sizeof(payload); ++i) {
+                rings[RING_HEADER_SIZE + hdr->head] = payload[i];
+                hdr->head = (hdr->head + 1) % RING_BUF_SIZE;
+                if (i + 1 == split) {
+                    assert(drain_ring(0, rs) == split && rs->line_pos == split);
+                    assert(hdr->head == hdr->tail && !write_calls && !output_len);
+                }
+            }
+            append_ring(0, "\n0\n1\n2\n3\n");
+            uint32_t prior = hdr->tail;
+            drain_cursor_t cursor;
+            assert(begin_drain(0, rs, &cursor));
+            assert(drain_turn(0, rs, &cursor));
+            assert(write_calls == 4 && hdr->tail == prior && cursor.drained == 261 - split);
+            assert(!drain_turn(0, rs, &cursor));
+            assert(rs->bytes_total - before == 263 && cursor.drained == 263 - split);
+            assert(!rs->line_pos && hdr->tail == hdr->head && !unconfirmed);
+            assert(write_calls == 5 && output_len == used && !memcmp(output, expected, used));
+        }
+    }
+    puts("PASS: 64770 maximum-line fragment and wrap pairs across collector turns");
 }
 
 /* Exercise every possible byte in every lane, including newline inside
@@ -493,10 +858,12 @@ int main(void)
 {
     check_port_labels();
     check_interleaved_turns();
+    check_fragment_wrap();
     check_byte_lanes();
     check_fragment_handoff();
     check_concurrent_drain();
     check_line_pairs();
+    check_pair_backpressure();
     check_tagged_receipts();
     check_snapshot_wrap();
     setup();

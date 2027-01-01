@@ -1,0 +1,8 @@
+#563. Reset one live resource VM before and after retirement following
+arbiter loss. Use the same QEMU process, disk, public port, pinned SSH
+host key and provisioned client identities. Require a new boot ID,
+loss of /run custody, read-only quorum admission, wrong-port and fresh
+startup refusals, denied client traffic, durable conditional retirement,
+rejected duplicate retirement, frozen volume and no guest dispatch.
+Run both resource orders plus process replacement and ordinary controls.
+No physical power-loss or automatic guest restart claim.

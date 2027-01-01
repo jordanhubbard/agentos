@@ -1,0 +1,2 @@
+Pause the host coordinator before publishing the first map after all 24 tiles. Replace signed revision 17 with revision 21 revoking slot zero. Require six starts, durable authenticated withdrawal, intact roster and tiles, no map output or later work, seven exits 2. Repeat with unrevoked revision 18 and verify both maps.
+Also withdraw worker zero before the second distribution. Require only the prior CPU publication, no compute dispatch and seven exits 2.

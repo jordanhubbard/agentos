@@ -1,0 +1,302 @@
+[
+  {
+    "boot": 1,
+    "direct_budget": {
+      "latency_ticks": 221763,
+      "post_median_traced_first": 132.5,
+      "post_median_traced_second": 159.0,
+      "rate_ticks": 1032
+    },
+    "log_sha256": "086f18f47c8d5290a55382cd6bbe218d60af24f970c391cc2c1aefc01f477310"
+  },
+  {
+    "boot": 2,
+    "direct_budget": {
+      "latency_ticks": 474945,
+      "post_median_traced_first": 220.0,
+      "post_median_traced_second": 155.5,
+      "rate_ticks": -1118
+    },
+    "log_sha256": "22e480c497f1ded9ab786e8fc2340f290e3e8adeaf58815ea6ac453fbe917d6a"
+  },
+  {
+    "boot": 3,
+    "direct_budget": {
+      "latency_ticks": 253817,
+      "post_median_traced_first": 300.0,
+      "post_median_traced_second": 315.0,
+      "rate_ticks": 1376
+    },
+    "log_sha256": "126a00e9711915aede3b19f35f83455d423d736b73c9deb30286dd91a5080c16"
+  },
+  {
+    "boot": 4,
+    "direct_budget": {
+      "latency_ticks": 376422,
+      "post_median_traced_first": 295.0,
+      "post_median_traced_second": 306.5,
+      "rate_ticks": 766
+    },
+    "log_sha256": "ca079fcc236a136945d2fa76a34e93e21291cdd4e47c46a9a3607d127d487a4a"
+  },
+  {
+    "boot": 5,
+    "direct_budget": {
+      "latency_ticks": 336125,
+      "post_median_traced_first": 308.0,
+      "post_median_traced_second": 230.0,
+      "rate_ticks": 810
+    },
+    "log_sha256": "f2bf390c1c1c072b052995f9c42003eff8e3c1bdbfb102eec653bd88a6051407"
+  },
+  {
+    "boot": 6,
+    "direct_budget": {
+      "latency_ticks": 249877,
+      "post_median_traced_first": 281.0,
+      "post_median_traced_second": 172.5,
+      "rate_ticks": 1214
+    },
+    "log_sha256": "1cdaed6970eb51e4f67be4ef91689adabdd6d6f139eb695a3e6434c34d426ecb"
+  },
+  {
+    "boot": 7,
+    "direct_budget": {
+      "latency_ticks": 295631,
+      "post_median_traced_first": 225.0,
+      "post_median_traced_second": 188.5,
+      "rate_ticks": 629
+    },
+    "log_sha256": "615b2868ad93d191c40957716c4d0d1608f39c75c99283ed73bc86e6dbb04fe1"
+  },
+  {
+    "boot": 8,
+    "direct_budget": {
+      "latency_ticks": 382023,
+      "post_median_traced_first": 228.0,
+      "post_median_traced_second": 233.0,
+      "rate_ticks": -253
+    },
+    "log_sha256": "006d622e31d48569248ae5e31456f46ef7468a993471a4658f189d51bee354ca"
+  },
+  {
+    "boot": 9,
+    "direct_budget": {
+      "latency_ticks": 271844,
+      "post_median_traced_first": 336.5,
+      "post_median_traced_second": 180.5,
+      "rate_ticks": 864
+    },
+    "log_sha256": "e0e5c43f0567b024116da80700bd0ef7362d509d77febe5f937b7484400ce4fc"
+  },
+  {
+    "boot": 10,
+    "direct_budget": {
+      "latency_ticks": 262179,
+      "post_median_traced_first": 301.5,
+      "post_median_traced_second": 199.0,
+      "rate_ticks": -93
+    },
+    "log_sha256": "ed83042a22759ff72b4cad75960cae570cbba39573d97e452f3065e95aeb22ba"
+  },
+  {
+    "boot": 11,
+    "direct_budget": {
+      "latency_ticks": 277263,
+      "post_median_traced_first": 241.5,
+      "post_median_traced_second": 276.0,
+      "rate_ticks": -58
+    },
+    "log_sha256": "9d7df1ecb922b00c4b5e988d7b402969723b93a50be4c18e7a053e251c123bf3"
+  },
+  {
+    "boot": 12,
+    "direct_budget": {
+      "latency_ticks": 3037956,
+      "post_median_traced_first": 226.5,
+      "post_median_traced_second": 296.5,
+      "rate_ticks": -778
+    },
+    "log_sha256": "179a14fc7e1454731add90f4771435d7d633ad62084b68e970d2b4f2ed5a7b9c"
+  },
+  {
+    "boot": 13,
+    "direct_budget": {
+      "latency_ticks": 218594,
+      "post_median_traced_first": 294.5,
+      "post_median_traced_second": 300.5,
+      "rate_ticks": 1038
+    },
+    "log_sha256": "ad0a19931ae5188de0d12a7297209af21ca262205a14bc435afd33025c1714c3"
+  },
+  {
+    "boot": 14,
+    "direct_budget": {
+      "latency_ticks": 252891,
+      "post_median_traced_first": 300.5,
+      "post_median_traced_second": 243.5,
+      "rate_ticks": 625
+    },
+    "log_sha256": "c257d4c5703d9fbbaac52e4755d93da3cb7707222bf07424c3dfe7c8cc54c9fb"
+  },
+  {
+    "boot": 15,
+    "direct_budget": {
+      "latency_ticks": 250029,
+      "post_median_traced_first": 264.5,
+      "post_median_traced_second": 259.0,
+      "rate_ticks": 664
+    },
+    "log_sha256": "6ea50484cc30ba5554b0791c3d874022ceebcd55f6948e4a251ab720e299db78"
+  },
+  {
+    "boot": 16,
+    "direct_budget": {
+      "latency_ticks": 172461,
+      "post_median_traced_first": 196.0,
+      "post_median_traced_second": 196.5,
+      "rate_ticks": -1384
+    },
+    "log_sha256": "679be7a2cbdf0e53a0aae9cba37e56ac6fcd82c1637fb8c2d4806d8b05382698"
+  },
+  {
+    "boot": 17,
+    "direct_budget": {
+      "latency_ticks": 477811,
+      "post_median_traced_first": 184.5,
+      "post_median_traced_second": 153.5,
+      "rate_ticks": -1519
+    },
+    "log_sha256": "2c71d4a37cb753ff464b62c1a84d16c5ebfce520e93f0f3a52ac00d4e5d4a23e"
+  },
+  {
+    "boot": 18,
+    "direct_budget": {
+      "latency_ticks": 3100191,
+      "post_median_traced_first": 236.0,
+      "post_median_traced_second": 185.0,
+      "rate_ticks": 19
+    },
+    "log_sha256": "a22b2b24254783e3eee464f5f6efffed3ec931ce72d95917660e8349141faf1e"
+  },
+  {
+    "boot": 19,
+    "direct_budget": {
+      "latency_ticks": 278955,
+      "post_median_traced_first": 289.5,
+      "post_median_traced_second": 187.0,
+      "rate_ticks": 1147
+    },
+    "log_sha256": "f50f1d530c24ccdc21f4e1deadde0d2b1e095b57068c5944630288b563d167ce"
+  },
+  {
+    "boot": 20,
+    "direct_budget": {
+      "latency_ticks": 352517,
+      "post_median_traced_first": 305.0,
+      "post_median_traced_second": 130.0,
+      "rate_ticks": 1318
+    },
+    "log_sha256": "4808532da3c14d56b0accff91c2669454e4c424f9fbe96d5d25fa3dedc041279"
+  },
+  {
+    "boot": 21,
+    "direct_budget": {
+      "latency_ticks": 3112630,
+      "post_median_traced_first": 168.0,
+      "post_median_traced_second": 263.5,
+      "rate_ticks": 928
+    },
+    "log_sha256": "fd987f925bed1ea873f8cb7469f5f7e9f0ef15e50a02751f906976cac323c4e6"
+  },
+  {
+    "boot": 22,
+    "direct_budget": {
+      "latency_ticks": 343887,
+      "post_median_traced_first": 306.5,
+      "post_median_traced_second": 310.5,
+      "rate_ticks": 931
+    },
+    "log_sha256": "838eea9204d639e1c500f09ad79371572ca277963c37020c8947581a88c6343a"
+  },
+  {
+    "boot": 23,
+    "direct_budget": {
+      "latency_ticks": 208686,
+      "post_median_traced_first": 277.5,
+      "post_median_traced_second": 236.0,
+      "rate_ticks": 1022
+    },
+    "log_sha256": "626d8d3545d776f4b5f8e5aac803afd3f22268742209475b7cf54d77bda89f25"
+  },
+  {
+    "boot": 24,
+    "direct_budget": {
+      "latency_ticks": 258117,
+      "post_median_traced_first": 189.5,
+      "post_median_traced_second": 153.0,
+      "rate_ticks": 512
+    },
+    "log_sha256": "aa107796d733b7c6231d75dcd58e8b0705711357342740fb9ff035402969f693"
+  },
+  {
+    "boot": 25,
+    "direct_budget": {
+      "latency_ticks": 330579,
+      "post_median_traced_first": 203.5,
+      "post_median_traced_second": 292.0,
+      "rate_ticks": 1776
+    },
+    "log_sha256": "5bc4ed05f5ae8de00f2383e6748af64ce568609f82fe9df0c858629e5b5ee383"
+  },
+  {
+    "boot": 26,
+    "direct_budget": {
+      "latency_ticks": 246444,
+      "post_median_traced_first": 209.5,
+      "post_median_traced_second": 164.0,
+      "rate_ticks": 639
+    },
+    "log_sha256": "40002a9b3bdf1433c6b7775104edac5fc0486b5d3b18d328a1c9dad7ff049717"
+  },
+  {
+    "boot": 27,
+    "direct_budget": {
+      "latency_ticks": -2740949,
+      "post_median_traced_first": 154.5,
+      "post_median_traced_second": 238.5,
+      "rate_ticks": 2269
+    },
+    "log_sha256": "e2d1958b19f80d7ea6577c235fc051a6b0d51d54b511dd867e1235964c148a02"
+  },
+  {
+    "boot": 28,
+    "direct_budget": {
+      "latency_ticks": 310960,
+      "post_median_traced_first": 243.0,
+      "post_median_traced_second": 245.0,
+      "rate_ticks": 475
+    },
+    "log_sha256": "f0ed5011674e775a6842e4e1368a58d29f88192d154406745cbc7948c607f724"
+  },
+  {
+    "boot": 29,
+    "direct_budget": {
+      "latency_ticks": 420674,
+      "post_median_traced_first": 227.5,
+      "post_median_traced_second": 170.5,
+      "rate_ticks": 2095
+    },
+    "log_sha256": "56b9ffe8116e85e508ac476ab51c2bd4da453c3a015b356943761e00baa0aea3"
+  },
+  {
+    "boot": 30,
+    "direct_budget": {
+      "latency_ticks": 274570,
+      "post_median_traced_first": 248.0,
+      "post_median_traced_second": 261.5,
+      "rate_ticks": 70
+    },
+    "log_sha256": "95eacbea70700a1cbaab466735232387af8bb026b9a34f8cdd50767d633930de"
+  }
+]

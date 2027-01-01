@@ -1,0 +1,19 @@
+192aad2a2fd068a2225dd576ad82cf9e55b63cd4
+ ec86afdcd662b5976d11d4994acf1b11a2979882 vendor/microkit (ec86afd)
+ e60776acc31097ca063806c257f07a3ec05eacf8 vendor/sel4 (e60776a)
+rustc 1.98.0 (88d9e12ae 2026-08-18)
+cargo 1.98.0 (797e8a9bc 2026-08-05)
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+Copyright (c) 2003-2025 Fabrice Bellard and the QEMU Project developers
+c0f69e37d0dc774e0850fd3bb93f07231c0b82098248eac008e0c7057daf51b5  _build/cargo/debug/xtask
+7c114e48c32eb5e9956a2cce2181e96bc5396742b0b80f163ae41cb11a1d345d  xtask/src/qualification/mod.rs
+d566920d09cec8d85af52b7f50dbf36e3f913f9f3cbd4e525d4ba0c1700cf1b7  xtask/src/qualification/receiver_series.rs
+e2d814e55d6a4754fd5d8b4577396dc18710827d9803682a42c038f4c5d4935d  xtask/src/qualification/vcpu_placement.rs
+83ea28e7159e570e9828375d6ea4801086a9ef92ed9243a101d453f728d68c5c  xtask/src/qualification/handoff/checkpoint/scheduling.rs
+Model name:                              Intel(R) Core(TM) i9-14900KF
+Thread(s) per core:                      2
+Core(s) per socket:                      24
+8 8-9
+9 8-9
+10 10-11
+11 10-11

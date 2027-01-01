@@ -1,0 +1,1 @@
+ps -p 1 -o pid,args; test "$(ps -p 1 -o comm=)" = init; test $(( $(sysctl -n debug.boothowto) & 2 )) -eq 0; who; who | awk '$1 == "root" && $2 == "ttyu0" { found=1 } END { exit !found }'

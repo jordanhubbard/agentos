@@ -1,0 +1,8 @@
+#556. Match three QEMU live transfers per profile and both withdrawal
+orders. Change only the receiver net_pd and net_virt replenishment
+from 600/20000 to 300/10000 us. Preserve 3% per service and the guest,
+monitor, secondary, storage and serial reservations. Require exact
+serial and compiled guest records, unchanged held write, revocations,
+TCP, timer, disk and retry proofs, five-second application limit and
+all other replay gates. Measure first RX/TX, TCP and response timing.
+Reject mismatched bindings and mixed series. Preserve all failures.

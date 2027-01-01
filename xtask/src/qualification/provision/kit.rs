@@ -72,6 +72,21 @@ fn acquire(src: &Path, dest: &Path, pin: Option<&str>) -> Result<(Value, String,
     Ok((receipt, digest, pi))
 }
 
+// Authenticate both archives in private scratch before decoding even one.
+pub(super) fn compact_pc(src: &Path, disk: &Path) -> Result<String> {
+    let stage = private_dir().tempdir()?;
+    let (receipt, _, _) = acquire(src, stage.path(), Some(efi::COMPACT_KIT))?;
+    let (bytes, pin) = provision_record(&receipt, "pc99")?;
+    ensure!(bytes == 8_000_000_000, "unexpected compact disk capacity");
+    capture(
+        &stage.path().join("agentos-pc99.raw.zst"),
+        disk,
+        bytes,
+        true,
+    )?;
+    Ok(pin)
+}
+
 fn check_profile(receipt: &Value) -> Result<()> {
     let fat = receipt["evidence"]["pc99"]["fat_sha256"]
         .as_str()
@@ -200,6 +215,41 @@ fn replay(
     Ok(proof)
 }
 
+// This is the original receipt, including the historical build time.
+// The current run records its own timing outside the transported kit.
+const ENROLLMENT: &[u8] = include_bytes!("compact-enrollment.json");
+
+pub(super) fn rebuild(run: &Run, input: &Path) -> Result<Value> {
+    let receipt: Value = serde_json::from_slice(ENROLLMENT)?;
+    let stage = private_dir().tempdir_in(&run.dir)?;
+    let dir = stage.path();
+    copy_reader(&input.join("arm/virtboot.bin"), &dir.join("virtboot.bin"))?;
+    for board in ["pc99", "pi5b"] {
+        let record = &receipt["evidence"][board];
+        let actual = install(
+            &run.child(board)?,
+            dir,
+            input,
+            board == "pc99",
+            Some(record),
+        )?;
+        run.event(json!({"rebuilt":board,"record":actual}))?;
+        ensure!(&actual == record, "compact {board} enrollment mismatch");
+        fs::remove_file(dir.join(format!("agentos-{board}.raw")))?;
+    }
+    fs::write(dir.join("provision.json"), ENROLLMENT)?;
+    fs::write(dir.join("SHA256SUMS"), manifest(dir)?)?;
+    let proof = rehearse(&run.child("rehearse")?, dir, Some(efi::COMPACT_KIT), None)?;
+    ensure!(proof["survivor"] == true, "missing survivor witness");
+    let kit = run.dir.join("boot-kit");
+    fs::rename(dir, &kit)?;
+    Ok(
+        json!({"kit":kit,"manifest_sha256":efi::COMPACT_KIT,"rehearsal":proof,
+        "historical_receipt":true,"physical_write":false,"physical_boot_tested":false,
+        "cluster_installer":false}),
+    )
+}
+
 pub(in super::super) fn build(run: &Run) -> Result<Value> {
     ensure!(
         service_media()? == PcMedia::Survive,
@@ -213,6 +263,12 @@ pub(in super::super) fn build(run: &Run) -> Result<Value> {
     }
     let inputs = run.child("pair")?;
     let admission = match std::env::var("AOS_PI_PROFILE") {
+        Ok(value) if value == "compact-admission" => {
+            let pair = pair(&inputs, true)?;
+            let mut proof = rebuild(run, &inputs.dir)?;
+            proof["pair"] = pair;
+            return Ok(proof);
+        }
         Ok(value) if value == "admission" => true,
         Err(std::env::VarError::NotPresent) => false,
         _ => bail!("unexpected AOS_PI_PROFILE"),
@@ -256,6 +312,31 @@ mod tests {
     use super::*;
 
     #[test]
+    fn compact_enrollment_still_matches_installer_pin() -> Result<()> {
+        let receipt: Value = serde_json::from_slice(ENROLLMENT)?;
+        check_profile(&receipt)?;
+        let mut sums = String::new();
+        for (board, size) in [("pc99", 8_000_000_000u64), ("pi5b", 16_000_000_000)] {
+            assert_eq!(provision_record(&receipt, board)?.0, size);
+            let record = &receipt["evidence"][board];
+            let hash = record["archive_sha256"].as_str().unwrap();
+            sums.push_str(&format!("{hash}  agentos-{board}.raw.zst\n"));
+        }
+        let pi = &receipt["evidence"]["pi5b"];
+        let reader = PI_PINS
+            .iter()
+            .find(|p| pi["source_sha256"] == p.disk)
+            .unwrap()
+            .reader;
+        sums.push_str(&format!(
+            "{:x}  provision.json\n{reader}  virtboot.bin\n",
+            Sha256::digest(ENROLLMENT)
+        ));
+        assert_eq!(format!("{:x}", Sha256::digest(sums)), efi::COMPACT_KIT);
+        Ok(())
+    }
+
+    #[test]
     fn reject_unreviewed_archive_before_extraction() -> Result<()> {
         let tmp = private_dir().tempdir()?;
         let dir = tmp.path();
@@ -279,6 +360,17 @@ mod tests {
             assert!(!dir.join("extract-admission.log").exists());
             assert!(!dir.join("raw-disks").exists());
         }
+        Ok(())
+    }
+
+    #[test]
+    fn compact_rejects_unreviewed_manifest_before_disk_creation() -> Result<()> {
+        let tmp = private_dir().tempdir()?;
+        let disk = tmp.path().join("pc99.raw");
+        fs::write(tmp.path().join("SHA256SUMS"), b"replacement")?;
+        let error = compact_pc(tmp.path(), &disk).unwrap_err();
+        assert_eq!(error.to_string(), "kit manifest pin mismatch");
+        assert!(!disk.exists());
         Ok(())
     }
 
@@ -316,7 +408,7 @@ mod tests {
 
     #[test]
     fn checked_receipt_requires_survivor_partition() {
-        for pin in PC_PINS {
+        for pin in provision_pins() {
             let receipt = json!({"evidence":{"pc99":{"fat_sha256":pin.fat}}});
             assert_eq!(
                 check_profile(&receipt).is_ok(),

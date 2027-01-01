@@ -1,0 +1,11 @@
+{
+  "boot": "0788c39d-b1fc-4e9d-96c1-914bbcec6c96",
+  "claim": "nonempty",
+  "code": 0,
+  "end_us": 15087888,
+  "request": "fccdffde9447719937e79fec8864b6af",
+  "start_us": 14031423,
+  "stderr": "",
+  "stdout": "{\"job\":\"pc99-reconcile\",\"manager\":\"0788c39d-b1fc-4e9d-96c1-914bbcec6c96\",\"members\":2,\"receipt\":{\"calls\":32,\"challenge\":6209816442,\"request\":\"fccdffde9447719937e79fec8864b6af\",\"retired\":true}}\n",
+  "timeout_us": 8034069
+}

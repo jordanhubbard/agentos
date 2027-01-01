@@ -29,15 +29,46 @@ static bool fault, guest, source, destination;
 static int gate_pin = -1, disk_pin = -1;
 static const char *disk_name;
 static struct stat gate_id, disk_id;
+#define INTENT "replica.pending"
 #ifdef AOS_LIVE_REPLICA
 #include <libnbd.h>
 #include <pthread.h>
+#include <time.h>
 // All clients of this provider share one authenticated worker lane.
 // Serialize the complete exchange across nbdkit connections. Never
 // acknowledge locally after a broken connection or a remote refusal.
 static struct nbd_handle *replica;
 static pthread_mutex_t lane_lock = PTHREAD_MUTEX_INITIALIZER;
 static bool failed;
+
+// The epoch controller allows three seconds for gate acquisition. Bound
+// remote progress under the same gate, including the first negotiation.
+// A timeout does not imply that the peer discarded the submitted write.
+enum { LANE_MS = 3000 };
+static int64_t now_ms(void) {
+  struct timespec ts;
+  if (clock_gettime(CLOCK_MONOTONIC, &ts))
+    return -1;
+  return ts.tv_sec * INT64_C(1000) + ts.tv_nsec / 1000000;
+}
+
+static bool await_lane(int64_t end, int64_t cookie) {
+  for (;;) {
+    int64_t now = now_ms();
+    if (now < 0 || now >= end) {
+      nbdkit_error("replica %s deadline", cookie ? "write" : "handshake");
+      return false;
+    }
+    int done = cookie ? nbd_aio_command_completed(replica, cookie)
+                      : nbd_aio_is_ready(replica);
+    if (done)
+      return done == 1;
+    if (nbd_aio_is_dead(replica) || nbd_aio_is_closed(replica) ||
+        nbd_poll(replica, (int)(end - now)) < 0)
+      return false;
+  }
+}
+
 static bool mirror(const void *data, uint32_t count, uint64_t offset) {
   const char *dir = getenv("AOS_REMOTE_LANES");
   char path[108];
@@ -47,17 +78,29 @@ static bool mirror(const void *data, uint32_t count, uint64_t offset) {
                    source ? "alpha" : "beta");
   if (n <= 0 || n >= (int)sizeof path || pthread_mutex_lock(&lane_lock))
     return false;
+  int64_t start = now_ms();
+  if (start < 0)
+    failed = true;
+  int64_t end = start + LANE_MS;
   if (!replica && !failed) {
     replica = nbd_create();
-    if (!replica || nbd_connect_unix(replica, path) ||
+    if (!replica || nbd_aio_connect_unix(replica, path) || !await_lane(end, 0) ||
         nbd_get_size(replica) != CAPACITY)
       failed = true;
   }
-  if (!failed && nbd_pwrite(replica, data, count, offset, 0))
-    failed = true;
+  if (!failed) {
+    int64_t cookie = nbd_aio_pwrite(replica, data, count, offset,
+                                    NBD_NULL_COMPLETION, 0);
+    failed = cookie <= 0 || !await_lane(end, cookie);
+  }
+  // Retire any outstanding command before returning its borrowed buffer.
+  if (failed && replica) {
+    nbd_close(replica);
+    replica = NULL;
+  }
   bool ok = !failed;
   if (!ok)
-    nbdkit_error("remote write refused at %" PRIu64, offset);
+    nbdkit_error("remote write unconfirmed at %" PRIu64, offset);
   pthread_mutex_unlock(&lane_lock);
   return ok;
 }
@@ -170,6 +213,15 @@ static void disconnect_client(void *handle) {
 static int enter(struct client *c) {
   if (flock(c->gate, LOCK_EX))
     return -1;
+  // A failed or killed replica writer can leave the two histories
+  // divergent. Refuse all clients, including a local-only restart.
+  struct stat st;
+  if (!fstatat(root, INTENT, &st, AT_SYMLINK_NOFOLLOW) || errno != ENOENT) {
+    nbdkit_error("unresolved replica write");
+    flock(c->gate, LOCK_UN);
+    nbdkit_set_error(EIO);
+    return -1;
+  }
   int fd = local("owner", O_RDONLY, KEY);
   char key[KEY];
   bool ok = resources_current() && fd >= 0 && read(fd, key, KEY) == KEY &&
@@ -280,13 +332,25 @@ static int write_block(void *handle, const void *data, uint32_t count,
       return -1;
     }
   }
-  bool ok = !(flags & ~NBDKIT_FLAG_FUA) && offset <= capacity &&
-            count <= capacity - offset &&
+  if ((flags & ~NBDKIT_FLAG_FUA) || offset > capacity || count > capacity - offset)
+    return leave(c, false);
 #ifdef AOS_LIVE_REPLICA
-            mirror(data, count, offset) &&
+  if (!count || (count | offset) % 512)
+    return leave(c, false);
+  // The shared gate serializes the marker with requests and grant
+  // changes. This lab covers process death on a running host only.
+  int intent = openat(root, INTENT, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
+  if (intent < 0 || close(intent) || !mirror(data, count, offset))
+    return leave(c, false);
 #endif
-            pwrite(c->disk, data, count, offset) == count &&
+  bool ok = pwrite(c->disk, data, count, offset) == count &&
             fdatasync(c->disk) == 0;
+#ifdef AOS_LIVE_REPLICA
+  if (ok && (!resources_current() || unlinkat(root, INTENT, 0))) {
+    nbdkit_error("cannot complete replica write");
+    return leave(c, false);
+  }
+#endif
   if (!ok)
     nbdkit_error("backing write failed: %m");
   else

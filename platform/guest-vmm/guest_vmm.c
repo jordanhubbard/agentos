@@ -1272,17 +1272,25 @@ static bool import_interrupts_valid(const guest_export_t *in)
     return true;
 }
 
-static bool import_volume(const guest_export_t *in)
+static bool import_volume(const guest_export_t *in, import_volume_sample_t *sample)
 {
     static uint8_t block[AOS_BLK_TRANSFER_SIZE];
+    uint64_t start, end;
+    __asm__ volatile("isb; mrs %0, cntpct_el0" : "=r"(start) :: "memory");
     if (!aos_vmm_virtio_blk_read_boot((1u << 20) / AOS_BLK_TRANSFER_SIZE, 1,
             block, sizeof(block), guest_vmm_wait_blk_event)) return false;
+    __asm__ volatile("isb; mrs %0, cntpct_el0" : "=r"(end) :: "memory");
+    if (block[sizeof(in->expected_instance)] != '\n') return false;
+    bool match = true;
     for (unsigned i = 0; i < sizeof(in->expected_instance); ++i) {
         uint8_t c = block[i];
-        if (c != in->expected_instance[i] ||
-            !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))) return false;
+        if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))) return false;
+        if (c != in->expected_instance[i]) match = false;
     }
-    return block[sizeof(in->expected_instance)] == '\n';
+    /* Publish only a well-formed lab ID, never the rest of the sector. */
+    sample->read_ticks = end - start;
+    memcpy(sample->observed, block, sizeof(sample->observed));
+    return match;
 }
 
 /* Only a fresh, never-started VMM enters this path. QEMU's trusted
@@ -1420,6 +1428,16 @@ static bool import_stopped(void)
     /* Root and VMM must agree before the controller sees READY. */
     if (in->version != EXPORT_VERSION) return false;
 #endif
+#ifdef AGENTOS_RECEIVER_STANDBY_READ
+    /* Exercise the existing block queues on the private blank standby.
+     * Never reuse this result for the instance check on the staged disk. */
+    static uint8_t blank[AOS_BLK_TRANSFER_SIZE];
+    if (!aos_vmm_virtio_blk_read_boot(0, 1, blank, sizeof(blank),
+            guest_vmm_wait_blk_event)) return false;
+    for (size_t i = 0; i < sizeof(blank); ++i)
+        if (blank[i] != 0) return false;
+    printf("[import] standby block zero verified\n");
+#endif
 #ifdef AGENTOS_RECEIVER_RING
     if (!receiver_ring_ready()) return false;
     printf("[import] receiver private log ring ready\n");
@@ -1428,7 +1446,9 @@ static bool import_stopped(void)
     for (;;) {
         while (__atomic_load_n(&in->valid, __ATOMIC_ACQUIRE) != IMPORT_SUBMIT)
             seL4_Yield();
-        if (import_valid(in, devices) && import_volume(in)) break;
+        import_volume_sample_t *sample = (void *)IMPORT_VOLUME_VA;
+        memset(sample, 0, sizeof(*sample));
+        if (import_valid(in, devices) && import_volume(in, sample)) break;
         __atomic_store_n(&in->valid, IMPORT_REJECT, __ATOMIC_RELEASE);
         /* Yield forfeits the current refill. Give a new submission one
          * millisecond before yielding again in the fault-injection lab.
@@ -2568,6 +2588,13 @@ void init(void)
 #endif
     while (__atomic_load_n(&result->valid, __ATOMIC_ACQUIRE) != IMPORT_EXECUTE)
         seL4_Yield();
+#ifdef AGENTOS_RECEIVER_RESUME_RING
+    /* The receiver validated this private ring before IMPORT_READY.
+     * Keep the lifecycle snapshot, but do not wait for serial IPC
+     * between rebasing virtual time and rebinding the guest's SC. */
+    serial_log_flush(&g_vmm_log);
+    receiver_ring_active = true;
+#endif
     vcpu_set_on(GUEST_BOOT_VCPU_ID, true);
     if (!guest_vmm_resume_guest_tcb() ||
         seL4_TCB_Resume(AGENTOS_VMM_TCB_CAP_BASE + GUEST_BOOT_VCPU_ID) != seL4_NoError) {
@@ -2579,7 +2606,7 @@ void init(void)
     memset((void *)EXPORT_DIST_VA, 0, sizeof(rx_trace_t));
     ((rx_trace_t *)EXPORT_DIST_VA)->magic = RX_TRACE_MAGIC;
     record_net_exit(1);
-#ifdef AGENTOS_RECEIVER_RING
+#if defined(AGENTOS_RECEIVER_RING) && !defined(AGENTOS_RECEIVER_RESUME_RING)
     serial_log_flush(&g_vmm_log);
     receiver_ring_active = true;
 #endif

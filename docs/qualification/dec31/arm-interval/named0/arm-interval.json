@@ -1,0 +1,21 @@
+{
+  "after": {
+    "cpu_ns": 2598756240,
+    "slices": 30968,
+    "tid": 2454133,
+    "wait_ns": 79082642
+  },
+  "arm_pid": 2454131,
+  "before": {
+    "cpu_ns": 2381584501,
+    "slices": 29370,
+    "tid": 2454133,
+    "wait_ns": 71111108
+  },
+  "boot": "7de783bb-bef2-47eb-8e45-07e8f94c00a5",
+  "diagnostic": "interval_ns=500138189\n",
+  "elapsed_ns": 837409818,
+  "request": "139451ae37076e6225743166e90128b5",
+  "status": 0,
+  "stdout_bytes": 0
+}

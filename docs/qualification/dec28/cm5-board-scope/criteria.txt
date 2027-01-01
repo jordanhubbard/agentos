@@ -1,0 +1,7 @@
+#516. Bind v3 Ethernet boards to the native periodic stencil at private
+bootstrap. Reject a signed noncanonical range or wrong packed word before
+range admission, child execution or output. Preserve the denial limit,
+legacy diagnostic mode and frame sizes. Verify signatures and exact inputs
+independently, then execute 144 correct tiles across six QEMU seL4 boards.
+Test invalid bootstrap, all six maps, tail, state preservation, restart
+with saved prefix, gateway limits, legacy replay, host and make gate.

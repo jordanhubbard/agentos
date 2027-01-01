@@ -57,6 +57,18 @@ pub(super) enum ContextWait {
     Paced,
     Split,
     Drain,
+    DeferredDrain,
+    Drain11,
+}
+
+impl ContextWait {
+    pub(super) fn polls(self) -> bool {
+        matches!(self, Self::Drain | Self::DeferredDrain | Self::Drain11)
+    }
+
+    pub fn poll_busy(self, blocked: u64) -> bool {
+        self.polls() && (self != Self::DeferredDrain || blocked > 1)
+    }
 }
 
 // Spread repeated IRQ probes across the 100 ms scheduling period.
@@ -80,7 +92,15 @@ pub(super) struct Refusals {
 
 impl Refusals {
     pub fn delay(&mut self, plan: &CutPlan, attempt: u64, busy: bool, code: u64) -> u64 {
-        if matches!(plan.context, Some(ContextWait::Split | ContextWait::Drain)) {
+        if matches!(
+            plan.context,
+            Some(
+                ContextWait::Split
+                    | ContextWait::Drain
+                    | ContextWait::DeferredDrain
+                    | ContextWait::Drain11
+            )
+        ) {
             if busy {
                 self.block += 1;
                 return (69 * self.block).min(411);
@@ -116,6 +136,17 @@ impl CutPlan {
             Some(x) if direct_fence && x == "context" => Some(ContextWait::Early),
             Some(x) if direct_fence && x == "paced" => Some(ContextWait::Paced),
             Some(x)
+                if x == "deferred-drain"
+                    && std::env::var("AOS_FP_STORAGE").as_deref() == Ok("transfer")
+                    && direct_fence
+                    && job::direct_clock()
+                    && guest_clock::live()
+                    && std::env::var_os("AOS_FP_SOURCE_PERIOD").is_none()
+                    && std::env::var("AOS_RECEIVER_PERIOD").as_deref() == Ok("seven-net20") =>
+            {
+                Some(ContextWait::DeferredDrain)
+            }
+            Some(x)
                 if busy_trial
                     && (x == "split" || x == "drain")
                     && std::env::var("AOS_FP_STORAGE").as_deref() == Ok("busy-cancel")
@@ -138,6 +169,21 @@ impl CutPlan {
             }
             _ => None,
         };
+        let context = if let Some(step) = std::env::var_os("AOS_LIVE_CONTEXT_STEP") {
+            ensure!(
+                step == "11"
+                    && context == Some(ContextWait::Drain)
+                    && direct_fence
+                    && guest_clock::live()
+                    && std::env::var("AOS_FP_SOURCE_PERIOD").as_deref() == Ok("live-100")
+                    && std::env::var("AOS_LIVE_HOLD").as_deref() == Ok("1")
+                    && std::env::var_os("AOS_LIVE_RUNNER_SHA256").is_some(),
+                "AOS_LIVE_CONTEXT_STEP=11 requires a held live-100 fenced drain trial"
+            );
+            Some(ContextWait::Drain11)
+        } else {
+            context
+        };
         let (short, busy_only) = match backoff.as_deref() {
             None => (false, false),
             Some(x) if spare && x == "short" => (true, false),
@@ -145,7 +191,7 @@ impl CutPlan {
             Some(x) if busy_trial && x == "io" => (false, true),
             Some(_) if context.is_some() => (false,false),
             _ => bail!(
-                "AOS_FP_BACKOFF requires short or legacy on a spare, io on direct busy pre-copy, split or drain on a direct stop-read clock transfer or file-backed busy-cancel, or context or paced on a fenced direct transfer"
+                "AOS_FP_BACKOFF requires short or legacy on a spare, io on direct busy pre-copy, split or drain on a direct stop-read clock transfer or file-backed busy-cancel, deferred-drain on a default-source seven-net20 live fence, or context or paced on a fenced direct transfer"
             ),
         };
         Ok(Self {
@@ -161,6 +207,15 @@ impl CutPlan {
         // to the full backoff on persistent refusals.
         if let Some(policy) = self.context {
             if !busy && refusal == 11 {
+                // Count only CPU refusals. Stagger the first eight retries
+                // across the 100 ms period, then restore the long waits.
+                if policy == ContextWait::Drain11 {
+                    return if attempt <= 8 {
+                        11 * attempt
+                    } else {
+                        137 * (attempt - 8).min(3)
+                    };
+                }
                 let plateau = if policy == ContextWait::Paced { 8 } else { 3 };
                 return if attempt <= plateau {
                     23 * attempt.min(3)
@@ -240,6 +295,7 @@ pub(super) fn start(
     id: &str,
     relocated: bool,
     pair: bool,
+    before_timer: impl FnOnce() -> Result<()>,
 ) -> Result<()> {
     let base = if relocated { 0x420000u64 } else { 0x410000 };
     let link = format!("-Wl,-Ttext={base:#x},--build-id=none,-z,max-page-size=4096");
@@ -298,22 +354,13 @@ pub(super) fn start(
         0,
         format!("wget -q -O /tmp/fppkg http://10.0.2.100:82/{id}").as_bytes(),
     )?;
-    let mut request = Vec::new();
-    let start = Instant::now();
-    while !request.ends_with(b"\r\n\r\n") {
-        ensure!(
-            start.elapsed() < Duration::from_secs(15),
-            "FP request timeout"
-        );
-        ensure!(request.len() < 4096, "oversize FP request");
-        let mut b = [0];
-        stream.read_exact(&mut b)?;
-        request.push(b[0]);
-    }
-    ensure!(
-        request.starts_with(format!("GET /{id} HTTP/").as_bytes()),
-        "wrong FP request"
-    );
+    download::receive(
+        &mut stream,
+        id,
+        "10.0.2.100:82",
+        Duration::from_secs(15),
+        || Ok(true),
+    )?;
     write!(
         stream,
         "HTTP/1.0 200 OK\r\nContent-Length: {}\r\n\r\n",
@@ -350,6 +397,7 @@ pub(super) fn start(
     )?;
     fs::write(run.dir.join("fp-start.console"), &setup)?;
     let (pid, born) = armed_identity(&setup)?;
+    before_timer()?;
     if timer {
         let wait = if guest_clock::pages() {
             "for n in 1 2 3 4 5 6 7 8; do sleep 1; kill -0 $tp || break; test -s /tmp/ticks && break; done"
@@ -1333,6 +1381,25 @@ fn context_backoff_preserves_other_waits() {
 }
 
 #[test]
+fn drain_step_counts_only_context_refusals() {
+    let plan = CutPlan {
+        earliest: 2,
+        short: false,
+        busy_only: false,
+        context: Some(ContextWait::Drain11),
+    };
+    let mut refusals = Refusals::default();
+    assert!(plan.context.unwrap().polls());
+    assert_eq!(refusals.delay(&plan, 1, false, 12), 137);
+    for (i, expected) in [11, 22, 33, 44, 55, 66, 77, 88, 137, 274, 411]
+        .into_iter()
+        .enumerate()
+    {
+        assert_eq!(refusals.delay(&plan, i as u64 + 2, false, 11), expected);
+    }
+}
+
+#[test]
 fn storage_pressure_does_not_age_cpu_retries() {
     let plan = CutPlan {
         earliest: 2,
@@ -1479,4 +1546,23 @@ fn drain_requires_matching_generation_and_backing() -> Result<()> {
     assert_eq!(completed["polls"], 1);
     assert_eq!(completed["budget_ms"], 200);
     Ok(())
+}
+
+#[test]
+fn deferred_drain_only_skips_the_first_busy_generation() {
+    let policy = ContextWait::DeferredDrain;
+    let plan = CutPlan {
+        earliest: 2,
+        short: false,
+        busy_only: false,
+        context: Some(policy),
+    };
+    let mut counts = Refusals::default();
+    assert_eq!(counts.delay(&plan, 1, false, 11), 23);
+    assert!(!policy.poll_busy(1));
+    assert_eq!(counts.delay(&plan, 2, true, 5), 69);
+    assert!(policy.poll_busy(2));
+    assert_eq!(counts.delay(&plan, 4, false, 11), 46);
+    assert!(ContextWait::Drain.poll_busy(1));
+    assert!(!ContextWait::Split.poll_busy(2));
 }

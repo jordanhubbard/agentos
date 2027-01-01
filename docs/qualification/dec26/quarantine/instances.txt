@@ -1,0 +1,5 @@
+storage cluster-remote-fence-wVpO2Q checkpoint-fp-move-yriaM6
+network cluster-remote-fence-4LMZra checkpoint-fp-move-A2X2rs
+before cluster-remote-fence-aEjdJE checkpoint-fp-move-4SeRQ5
+during cluster-remote-fence-YUji2W checkpoint-fp-move-jcYJUI
+after cluster-remote-fence-sRRa57 checkpoint-fp-move-i197GX

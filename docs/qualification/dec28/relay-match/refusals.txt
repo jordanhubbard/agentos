@@ -1,0 +1,38 @@
+missing
+Error: /var/tmp/tmp.qitKgMsszh/proof/t2
+
+Caused by:
+    No such file or directory (os error 2)
+make: *** [mk/qualification.mk:252: qualification-check-live-fence] Error 1
+old
+Error: /var/tmp/tmp.dc6i1L1pTT/proof/t2
+
+Caused by:
+    unexpected gateway relay evidence
+make: *** [mk/qualification.mk:252: qualification-check-live-fence] Error 1
+duplicate
+Error: /var/tmp/tmp.oQKWqEqSYn/proof/t2
+
+Caused by:
+    unexpected gateway relay evidence
+make: *** [mk/qualification.mk:252: qualification-check-live-fence] Error 1
+malformed
+Error: /var/tmp/tmp.swTetdyeNi/proof/t2
+
+Caused by:
+    invalid digit found in string
+make: *** [mk/qualification.mk:252: qualification-check-live-fence] Error 1
+failed
+Error: /var/tmp/tmp.bTSgBIl111/proof/t2
+
+Caused by:
+    conflicting gateway failure
+make: *** [mk/qualification.mk:252: qualification-check-live-fence] Error 1
+lost-event
+Error: /var/tmp/tmp.rphJjsdIUJ/proof/t2
+
+Caused by:
+    Condition failed: `stages[7]["phase"] == "source-echo" && stages[7].get("matched") ==
+    replay.get("matched_echo") && stages[7]["outbound"] == true &&
+    stages[7]["inbound"] == true && stages[8]["phase"] == "remote-cut"`
+make: *** [mk/qualification.mk:252: qualification-check-live-fence] Error 1

@@ -1,0 +1,6 @@
+After both observed CPU cases and ordinary Vulkan started normally,
+run six additional independent CPU mixed deployments with the same
+0-15 affinity. Keep every result, no early success stop. Report host
+counter deltas only for at least two complete observations between
+the final W+X line and start of the /init line. Do not classify lack
+of samples inside a short window as zero CPU cost.

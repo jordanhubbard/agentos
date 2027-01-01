@@ -1,7 +1,26 @@
 // SPDX-License-Identifier: BSD-2-Clause
 //! Only newly created regular files are eligible as target drives.
 #![cfg(target_os = "linux")]
+#[path = "management/display.rs"]
+mod display;
+#[path = "management/history.rs"]
+mod history;
+#[path = "management/inputs.rs"]
+mod inputs;
+#[path = "management/installed_arm.rs"]
+mod installed_arm;
+#[path = "management/installed_pair.rs"]
+mod installed_pair;
+#[path = "management/installed_pc.rs"]
+mod installed_pc;
+#[path = "management/reboot.rs"]
+mod reboot;
+#[path = "management/tcg.rs"]
+mod tcg;
+#[path = "management/uart.rs"]
+mod uart;
 use anyhow::{ensure, Result};
+use inputs::*;
 use serde_json::json;
 use std::{
     env,
@@ -42,26 +61,6 @@ fn vm(cmd: &mut Command, log: &Path) -> Result<Vm> {
         .stderr(out)
         .spawn()?))
 }
-fn ok(o: Output) -> Result<String> {
-    ensure!(
-        o.status.success(),
-        "{} {}",
-        o.status,
-        String::from_utf8_lossy(&o.stderr)
-    );
-    Ok(String::from_utf8(o.stdout)?)
-}
-fn check(file: &Path, pin: &str) -> Result<()> {
-    ensure!(
-        ok(Command::new("sha256sum").arg(file).output()?)?
-            .split_whitespace()
-            .next()
-            == Some(pin),
-        "hash mismatch {:?}",
-        file
-    );
-    Ok(())
-}
 struct Client {
     key: PathBuf,
     pin: PathBuf,
@@ -80,11 +79,9 @@ impl Client {
         }
         self.noninteractive(key, script, &[])
     }
-    fn noninteractive(&self, key: &Path, script: &str, options: &[&str]) -> Result<Output> {
-        let child = Command::new("timeout")
+    fn pinned(&self, command: &mut Command, key: &Path, options: &[&str]) {
+        command
             .args([
-                "8",
-                "ssh",
                 "-T",
                 "-F",
                 "/dev/null",
@@ -109,7 +106,13 @@ impl Client {
             .args(options)
             .arg("-p")
             .arg(self.port.to_string())
-            .arg("root@127.0.0.1")
+            .arg("root@127.0.0.1");
+    }
+    fn noninteractive(&self, key: &Path, script: &str, options: &[&str]) -> Result<Output> {
+        let mut command = Command::new("timeout");
+        command.args(["8", "ssh"]);
+        self.pinned(&mut command, key, options);
+        let child = command
             .arg(script)
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
@@ -132,9 +135,24 @@ impl Client {
     }
 }
 fn exercise_arm(client: &Client, out: &Path) -> Result<()> {
+    arm_lifecycle(client, out, None)
+}
+
+fn arm_lifecycle(client: &Client, out: &Path, placed: Option<[u64; 4]>) -> Result<()> {
     let mut log = File::create_new(out.join("node.jsonl"))?;
+    // Invalid spellings must fail locally without consuming the first sequence.
+    for request in ["+1 status", "01 status", "1 start +1 1", "1 start 1 01"] {
+        let output = client.noninteractive(&client.key, &format!("aos-node {request}"), &[])?;
+        ensure!(
+            output.status.code() == Some(2)
+                && output.stdout.is_empty()
+                && String::from_utf8_lossy(&output.stderr).contains("expected 1..255"),
+            "invalid command reached control port: {request} {output:?}"
+        );
+        writeln!(log, "{}", json!({"request":request,"local_refusal":true}))?;
+    }
     let mut previous = 0;
-    let mut stopped = serde_json::Value::Null;
+    let mut stopped = json!(placed);
     for (request, result, active, epoch, retired) in [
         ("1 status", 4, 0, 1, 0),
         ("2 start 1 2", 5, 0, 1, 0),
@@ -144,13 +162,41 @@ fn exercise_arm(client: &Client, out: &Path) -> Result<()> {
         ("6 stop 1 1", 4, 0, 2, 1),
         ("6 start 2 2", 129, 0, 0, 0),
         ("7 status", 4, 0, 2, 1),
+        ("8 start 1 2", 5, 0, 2, 1),
+        ("9 start 2 2", 4, 2, 2, 1),
+        ("10 status", 4, 0, 3, 3),
+        ("11 stop 2 2", 5, 0, 3, 3),
+        ("12 start 2 3", 5, 0, 3, 3),
+        ("13 status", 4, 0, 3, 3),
     ] {
+        if placed.is_some()
+            && matches!(
+                request,
+                "1 status" | "2 start 1 2" | "3 start 1 1" | "4 status" | "5 status" | "6 stop 1 1"
+            )
+        {
+            continue;
+        }
         let output = client.ssh(&client.key, &format!("aos-node {request}"))?;
         let v: serde_json::Value = serde_json::from_slice(&output.stdout)
             .map_err(|e| anyhow::anyhow!("{request}: {e} {output:?}"))?;
         writeln!(log, "{}", json!({"request":request,"reply":v}))?;
+        let immediate = request == "9 start 2 2" && v["active"] == 0;
+        let (active, epoch, retired) = if immediate {
+            (0, 3, 3)
+        } else {
+            (active, epoch, retired)
+        };
         ensure!(
-            output.status.code() == Some(if result == 4 { 0 } else { 3 })
+            output.status.code()
+                == Some(if immediate {
+                    4
+                } else if result == 4 {
+                    0
+                } else {
+                    3
+                })
+                && (v["retired_on_start"] == true) == immediate
                 && v["seq"] == request.split_whitespace().next().unwrap().parse::<u64>()?
                 && v["result"] == result
                 && v["active"] == active
@@ -158,7 +204,29 @@ fn exercise_arm(client: &Client, out: &Path) -> Result<()> {
                 && v["retired"] == retired,
             "unexpected response {v}"
         );
+        if request == "9 start 2 2" {
+            let deadline = Instant::now() + Duration::from_secs(5);
+            while !client
+                .command("cat /run/target")?
+                .contains("AOS node cross-write fault retired=2")
+            {
+                ensure!(Instant::now() < deadline, "missing second worker fault");
+                sleep(Duration::from_millis(100));
+            }
+        }
+        if retired == 3 {
+            ensure!(
+                v["counters"] == json!([stopped[0], 1, stopped[2], 3]),
+                "invalid counters after fault {v}"
+            );
+        }
         let progress = v["counters"][0].as_u64().unwrap();
+        if request == "1 status" {
+            ensure!(
+                v["counters"] == json!([0, 0, 0, 0]),
+                "nonzero initial counters"
+            );
+        }
         if request == "4 status" {
             previous = progress;
             // Observe a fixed amount of work time independent of SSH handshake latency.
@@ -252,9 +320,31 @@ fn installer_state(dir: &Path) -> Result<serde_json::Value> {
     )
 }
 
-fn run_stage(repo: &Path, out: &Path, dir: &Path, stage: &str, other: &str) -> Result<()> {
-    let pi = stage == "arm-installer";
-    let installer = stage == "installer" || pi;
+#[derive(Clone, Copy, PartialEq)]
+enum Media {
+    Standard,
+    VirtInstall,
+    ForeignTag,
+}
+
+fn run_stage(
+    repo: &Path,
+    out: &Path,
+    dir: &Path,
+    stage: &str,
+    other: &str,
+    media: Media,
+) -> Result<()> {
+    run_with_ready(repo, out, dir, stage, other, media, |_, _| Ok(None))
+}
+
+fn start_manager(
+    repo: &Path,
+    out: &Path,
+    dir: &Path,
+    stage: &str,
+    other: &str,
+) -> Result<(Vm, Client, Instant, String)> {
     let image = dir.join(stage);
     let key = dir.join(format!("{stage}.key"));
     let wrong = dir.join(format!("{other}.key"));
@@ -334,8 +424,55 @@ fn run_stage(repo: &Path, out: &Path, dir: &Path, stage: &str, other: &str) -> R
     pin(&dir.join(format!("{other}.key.pub")))?;
     client.deny(&client.key, "HOST IDENTIFICATION HAS CHANGED")?;
     pin(&image.join("host.pub"))?;
+    Ok((admin, client, start, identity))
+}
+fn run_with_ready(
+    repo: &Path,
+    out: &Path,
+    dir: &Path,
+    stage: &str,
+    other: &str,
+    media: Media,
+    ready: impl FnOnce(&Client, &mut Vm) -> Result<Option<[u64; 4]>>,
+) -> Result<()> {
+    run_with_tcg(repo, out, dir, stage, other, media, Tcg::Default, ready)
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Tcg {
+    Default,
+    Single,
+}
+
+impl Tcg {
+    fn accel(self) -> &'static str {
+        match self {
+            Self::Default => "tcg",
+            Self::Single => "tcg,thread=single",
+        }
+    }
+}
+
+fn run_with_tcg(
+    repo: &Path,
+    out: &Path,
+    dir: &Path,
+    stage: &str,
+    other: &str,
+    media: Media,
+    tcg: Tcg,
+    ready: impl FnOnce(&Client, &mut Vm) -> Result<Option<[u64; 4]>>,
+) -> Result<()> {
+    ensure!(tcg == Tcg::Default || stage == "arm-runtime");
+    let arm_installer = stage == "arm-installer";
+    let virt_install = media != Media::Standard;
+    ensure!(!virt_install || arm_installer);
+    let installer = stage == "installer" || arm_installer;
+    let (mut admin, client, start, identity) = start_manager(repo, out, dir, stage, other)?;
+    let image = dir.join(stage);
+    let port = client.port;
     let arm = stage == "arm-runtime";
-    let mut cmd = Command::new(if arm || pi {
+    let mut cmd = Command::new(if arm || arm_installer {
         "qemu-system-aarch64"
     } else {
         "qemu-system-x86_64"
@@ -344,10 +481,12 @@ fn run_stage(repo: &Path, out: &Path, dir: &Path, stage: &str, other: &str) -> R
         cmd.current_dir(dir).args([
             "-machine",
             "virt,virtualization=on,secure=off,highmem=off",
+            "-name",
+            "debug-threads=on",
             "-cpu",
             "cortex-a57",
             "-accel",
-            "tcg",
+            tcg.accel(),
             "-m",
             "2G",
             "-smp",
@@ -371,13 +510,17 @@ fn run_stage(repo: &Path, out: &Path, dir: &Path, stage: &str, other: &str) -> R
     } else {
         cmd.current_dir(dir).args([
             "-machine",
-            if pi {
+            if arm_installer {
                 "virt,accel=tcg"
             } else {
                 "q35,accel=tcg"
             },
             "-cpu",
-            if pi { "cortex-a57" } else { "EPYC-Milan-v2" },
+            if arm_installer {
+                "cortex-a57"
+            } else {
+                "EPYC-Milan-v2"
+            },
             "-m",
             "1024",
             "-display",
@@ -388,16 +531,16 @@ fn run_stage(repo: &Path, out: &Path, dir: &Path, stage: &str, other: &str) -> R
             "none",
             "-no-reboot",
             "-drive",
-            if pi {
+            if arm_installer {
                 "if=pflash,format=raw,readonly=on,file=AAVMF_CODE.fd"
             } else {
-                "if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd"
+                "if=pflash,format=raw,readonly=on,file=OVMF_CODE_4M.fd"
             },
             "-drive",
-            if pi {
+            if arm_installer {
                 "if=pflash,format=raw,snapshot=on,file=AAVMF_VARS.fd"
             } else {
-                "if=pflash,format=raw,snapshot=on,file=/usr/share/OVMF/OVMF_VARS_4M.fd"
+                "if=pflash,format=raw,snapshot=on,file=OVMF_VARS_4M.fd"
             },
             "-chardev",
             &format!("socket,id=tap,path={stage}/channel"),
@@ -413,7 +556,9 @@ fn run_stage(repo: &Path, out: &Path, dir: &Path, stage: &str, other: &str) -> R
                 "-device",
                 "usb-storage,bus=xhci.0,drive=boot,bootindex=1",
                 "-drive",
-                if pi {
+                if virt_install {
+                    "if=none,id=disk,format=raw,file=port.raw"
+                } else if arm_installer {
                     "if=none,id=disk,format=raw,file=pi.raw"
                 } else {
                     "if=none,id=disk,format=raw,file=installed.raw"
@@ -436,8 +581,8 @@ fn run_stage(repo: &Path, out: &Path, dir: &Path, stage: &str, other: &str) -> R
             ]);
         }
     }
-    let paused = pi && env::var_os("AOS_TEST_MGMT_PAUSE").is_some();
-    if pi {
+    let paused = arm_installer && env::var_os("AOS_TEST_MGMT_PAUSE").is_some();
+    if arm_installer {
         xtask::arm_efi::select_poll_backend(&mut cmd);
         cmd.args([
             "-qmp",
@@ -454,7 +599,11 @@ fn run_stage(repo: &Path, out: &Path, dir: &Path, stage: &str, other: &str) -> R
     let mut next_sample = Duration::from_secs(2);
     let marker = if arm {
         "AOS node management UART ready"
-    } else if pi {
+    } else if media == Media::ForeignTag {
+        "AOS no enrollment"
+    } else if virt_install {
+        "AOS arm-virt readback passed - persistence unverified"
+    } else if arm_installer {
         "AOS pi5b readback passed - persistence unverified"
     } else if installer {
         "AOS pc99 readback passed - persistence unverified"
@@ -471,7 +620,7 @@ fn run_stage(repo: &Path, out: &Path, dir: &Path, stage: &str, other: &str) -> R
         let serial = client.command("if test -f /run/target; then cat /run/target; fi")?;
         fs::write(&capture, &serial)?;
         let expired = start.elapsed() >= Duration::from_secs(430);
-        if pi && (expired || boot.elapsed() >= next_sample) {
+        if arm_installer && (expired || boot.elapsed() >= next_sample) {
             // A monitor request can wake QEMU's event loop. Successful
             // runs must reach readback without any such intervention.
             let timer_bytes = fs::metadata(dir.join("timer.trace")).ok().map(|m| m.len());
@@ -513,7 +662,11 @@ fn run_stage(repo: &Path, out: &Path, dir: &Path, stage: &str, other: &str) -> R
             ensure!(target.0.try_wait()?.is_none(), "offline observation");
             if arm {
                 ensure!(serial.contains("AOS payload matched"), "wrong ARM boot");
-                exercise_arm(&client, out)?;
+            }
+            let placed = ready(&client, &mut target)?;
+            ensure!(arm || placed.is_none());
+            if arm {
+                arm_lifecycle(&client, out, placed)?;
                 let after = client.command("cat /run/target")?;
                 fs::write(&capture, &after)?;
                 ensure!(
@@ -521,6 +674,13 @@ fn run_stage(repo: &Path, out: &Path, dir: &Path, stage: &str, other: &str) -> R
                         && after.contains("AOS node eviction complete")
                         && !after.contains("FAILED"),
                     "control did not reach node"
+                );
+            } else if media == Media::ForeignTag {
+                ensure!(
+                    !serial.contains("AOS scanning")
+                        && !serial.contains("AOS writing")
+                        && !serial.contains("readback passed"),
+                    "foreign tag selected"
                 );
             } else if installer {
                 ensure!(
@@ -539,6 +699,74 @@ fn run_stage(repo: &Path, out: &Path, dir: &Path, stage: &str, other: &str) -> R
             break;
         }
     }
+    let capture = capture_status(&client)?;
+    let snapshot = console_snapshot(&client, &capture)?;
+    ensure!(!snapshot.is_empty());
+    let boot = management_boot(&client)?;
+    let from = snapshot.len() / 2;
+    let suffix = resume_console(&client, &boot, from, &capture)?;
+    ensure!(
+        suffix.starts_with(&snapshot[from..]),
+        "missing {stage} suffix"
+    );
+    let archive = tempfile::tempdir()?;
+    let first = archive.path().join("first");
+    let initial = archive_read(&client, None, &first)?;
+    ensure!(initial.starts_with(&snapshot));
+    let next = archive_read(&client, Some(&first), &archive.path().join("second"))?;
+    ensure!(next.is_empty(), "console changed after {stage} completion");
+    let watch = archive.path().join("watch");
+    let child = watch_start(&client, None, &watch, &client.pin)?;
+    let rows = watch_finish(child, &watch, &[&initial, &[]])?;
+    let report = audit_watch(
+        &watch,
+        None,
+        2,
+        rows[1]["archive_sha256"].as_str().unwrap(),
+        true,
+    )?;
+    ensure!(
+        report["boot_id"] == boot
+            && report["captured"] == initial.len()
+            && report["next"] == initial.len()
+            && report["skipped"] == 0
+            && report["start"] == 0
+    );
+    println!(
+        "offline audit {stage} verified two frames and {} bytes",
+        initial.len()
+    );
+    ensure!(
+        rows[0]["boot_id"] == boot
+            && rows[1]["boot_id"] == boot
+            && rows[0]["next"] == initial.len()
+            && rows[1]["next"] == initial.len()
+    );
+    println!("watch {stage} initial {} subsequent 0", initial.len());
+    println!(
+        "resume {stage} offset {from} returned {} subsequent {}",
+        suffix.len(),
+        next.len()
+    );
+    ensure!(
+        snapshot.starts_with(&fs::read(out.join(format!("{stage}.console")))?),
+        "snapshot lost verified {stage} console prefix"
+    );
+    ensure!(
+        capture == json!({"rotations":0,"target_start":0,"discarded_bytes":0}),
+        "unexpected rotation in short {stage} session"
+    );
+    if !installer {
+        reboot::exercise(
+            &client,
+            &mut cmd,
+            &mut target,
+            &out.join(format!("{stage}-restart")),
+            arm,
+            archive.path(),
+            &initial,
+        )?;
+    }
     client.command("rm /root/.ssh/authorized_keys")?;
     client.deny(&client.key, "Permission denied")?;
     if installer {
@@ -549,6 +777,9 @@ fn run_stage(repo: &Path, out: &Path, dir: &Path, stage: &str, other: &str) -> R
         ensure!(target.0.wait()?.success(), "writer failed");
     }
     drop(target);
+    if arm {
+        history::kill_manager(&mut admin, out, stage)?;
+    }
     drop(admin);
     // Do not let a stale socket supply an unrelated denial.
     for socket in ["channel", "control"] {
@@ -570,7 +801,7 @@ fn run_stage(repo: &Path, out: &Path, dir: &Path, stage: &str, other: &str) -> R
     fs::write(
         out.join(format!("{stage}.json")),
         serde_json::to_vec_pretty(
-            &json!({"role":stage,"identity":identity,"port":port,"marker":marker,"wrong_key_denied":true,"reverse_forward_denied":true,"wrong_host_denied":true,"revoked":true,"replay_denied":true,"elapsed_ms":start.elapsed().as_millis()}),
+            &json!({"role":stage,"identity":identity,"port":port,"marker":marker,"capture":capture,"snapshot_bytes":snapshot.len(),"wrong_key_denied":true,"reverse_forward_denied":true,"wrong_host_denied":true,"revoked":true,"replay_denied":true,"elapsed_ms":start.elapsed().as_millis()}),
         )?,
     )?;
     Ok(())
@@ -578,7 +809,15 @@ fn run_stage(repo: &Path, out: &Path, dir: &Path, stage: &str, other: &str) -> R
 #[test]
 #[ignore = "boots isolated Linux management and PC99 VMs"]
 fn management() -> Result<()> {
-    let out = PathBuf::from(env::var("MGMT_RESULT")?);
+    report("MGMT_RESULT", qualify)
+}
+#[test]
+#[ignore = "cold boot the installed Arm virt disk"]
+fn arm_same_disk() -> Result<()> {
+    report("ARM_INSTALLED_RESULT", installed_arm::qualify)
+}
+fn report(variable: &str, qualify: fn(&Path) -> Result<()>) -> Result<()> {
+    let out = PathBuf::from(env::var(variable)?);
     use std::os::unix::fs::DirBuilderExt;
     fs::DirBuilder::new().mode(0o700).create(&out)?;
     let result = out.join("result.json");
@@ -592,49 +831,70 @@ fn management() -> Result<()> {
     }
     Ok(())
 }
-fn qualify(out: &Path) -> Result<()> {
-    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
-    let scratch = tempfile::Builder::new()
-        .prefix("aos-ssh-")
-        .tempdir_in("/var/tmp")?;
-    let dir = scratch.path();
-    let writer = PathBuf::from(env::var("MGMT_WRITER")?);
-    check(
-        &writer,
-        "4bb3ccc3b79688654cae4f96073cda44dab5b06ed37d5200b53d99d098494039",
-    )?;
-    ok(Command::new("zstd")
-        .arg("-d")
-        .arg(writer)
-        .arg("-o")
-        .arg(dir.join("writer.img"))
-        .output()?)?;
-    let pin = "3c62703491e451ea0ead1ef2dc7649593b985ff7595870ce07ea930571d00131";
-    let disk = dir.join("installed.raw");
-    {
-        let mut file = File::create_new(&disk)?;
-        file.set_len(8_000_000_000)?;
-        write!(file, "agentOS blank v1 pc99 {pin}")?;
-        file.sync_all()?;
+
+#[test]
+fn management_inputs() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let source = tmp.path().join("source");
+    let staged = tmp.path().join("snapshot");
+    let fifo = tmp.path().join("fifo");
+    ensure!(Command::new("mkfifo").arg(&fifo).status()?.success());
+    fs::write(&source, b"firmware")?;
+    assert!(copy_input(&fifo, &staged, 8).is_err());
+    assert!(copy_input(&source, &staged, 7).is_err());
+    assert!(!staged.exists());
+    copy_input(&source, &staged, 8)?;
+    fs::write(&source, b"replaced")?;
+    assert!(copy_input(&source, &staged, 8).is_err());
+    assert_eq!(fs::read(staged)?, b"firmware");
+    Ok(())
+}
+
+#[test]
+fn writer_admission() -> Result<()> {
+    let legacy = profile(None)?;
+    let release = profile(Some("release09".as_ref()))?;
+    let compact = profile(Some("compact".as_ref()))?;
+    assert!(compact.compressed.is_none());
+    for prior in [&legacy, &release] {
+        assert_ne!(compact.writer, prior.writer);
+        assert_ne!(compact.pc99, prior.pc99);
     }
-    let pi_pin = "492a97559791ea31be34d00caaf527cb798153193de69c83c4028788858b9516";
-    let pi = dir.join("pi.raw");
-    {
-        let mut file = File::create_new(&pi)?;
-        file.set_len(16_000_000_000)?;
-        write!(file, "agentOS blank v1 pi5b {pi_pin}")?;
-        file.sync_all()?;
+    assert!(legacy.compressed.is_some() && release.compressed.is_none());
+    assert_ne!(legacy.pc99, release.pc99);
+    for name in ["", "release", "admission"] {
+        assert!(profile(Some(name.as_ref())).is_err());
     }
+    let source = tempfile::tempdir()?;
+    let input = source.path().join("untrusted");
+    fs::write(&input, b"corrupt writer")?;
+    let link = source.path().join("symlink");
+    std::os::unix::fs::symlink(&input, &link)?;
+    for p in [&legacy, &release, &compact] {
+        let scratch = tempfile::tempdir()?;
+        let dir = scratch.path();
+        assert!(stage_writer(dir, &link, p).is_err());
+        assert!(stage_writer(dir, source.path(), p).is_err());
+        assert!(stage_writer(dir, &input, p)
+            .unwrap_err()
+            .to_string()
+            .contains("hash mismatch"));
+        assert!(!dir.join("writer.img").exists());
+    }
+    Ok(())
+}
+
+fn prepare_manager_inputs(dir: &Path) -> Result<()> {
     let deps = PathBuf::from(env::var("MGMT_DEPS")?);
     for line in include_str!("../../docs/qualification/dec21/installer/firmware.sha256").lines() {
         let (hash, name) = line.split_once("  ").unwrap();
-        if let Some(rel) = name.strip_prefix("dep/") {
-            let file = dir.join(Path::new(name).file_name().unwrap());
-            fs::copy(deps.join(rel), &file)?;
-            check(&file, hash)?;
-        } else {
-            check(Path::new(name), hash)?;
-        }
+        // Distribution firmware can be a symlink. QEMU uses only the pinned copy.
+        let source = name
+            .strip_prefix("dep/")
+            .map_or_else(|| PathBuf::from(name), |rel| deps.join(rel));
+        let file = dir.join(Path::new(name).file_name().unwrap());
+        copy_input(&source.canonicalize()?, &file, 64 * 1024 * 1024)?;
+        check(&file, hash)?;
     }
     for stage in ["installer", "runtime", "arm-installer", "arm-runtime"] {
         ok(Command::new("ssh-keygen")
@@ -650,24 +910,70 @@ fn qualify(out: &Path) -> Result<()> {
             ])
             .output()?)?;
     }
+    Ok(())
+}
+fn prepare_inputs(dir: &Path) -> Result<()> {
+    prepare_manager_inputs(dir)?;
     let arm = PathBuf::from(env::var("MGMT_ARM")?);
     for line in include_str!("../../boards/qemu-aarch64/admission.sha256").lines() {
         let (hash, name) = line.split_once("  admission/").unwrap();
-        fs::copy(arm.join(name), dir.join(name))?;
+        copy_input(&arm.join(name), &dir.join(name), 96 * 1024 * 1024)?;
         check(&dir.join(name), hash)?;
     }
-    run_stage(repo, out, dir, "arm-installer", "arm-runtime")?;
+    Ok(())
+}
+fn qualify(out: &Path) -> Result<()> {
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+    let scratch = tempfile::Builder::new()
+        .prefix("aos-ssh-")
+        .tempdir_in("/var/tmp")?;
+    let dir = scratch.path();
+    let writer = PathBuf::from(env::var("MGMT_WRITER")?);
+    let selected = profile(env::var_os("MGMT_PROFILE").as_deref())?;
+    stage_writer(dir, &writer, &selected)?;
+    let pin = selected.pc99;
+    let disk = dir.join("installed.raw");
+    {
+        let mut file = File::create_new(&disk)?;
+        file.set_len(8_000_000_000)?;
+        write!(file, "agentOS blank v1 pc99 {pin}")?;
+        file.sync_all()?;
+    }
+    let pi_pin = PI_PIN;
+    let pi = dir.join("pi.raw");
+    {
+        let mut file = File::create_new(&pi)?;
+        file.set_len(16_000_000_000)?;
+        write!(file, "agentOS blank v1 pi5b {pi_pin}")?;
+        file.sync_all()?;
+    }
+    prepare_inputs(dir)?;
+    run_stage(
+        repo,
+        out,
+        dir,
+        "arm-installer",
+        "arm-runtime",
+        Media::Standard,
+    )?;
     check(&pi, pi_pin)?;
-    run_stage(repo, out, dir, "arm-runtime", "arm-installer")?;
-    run_stage(repo, out, dir, "installer", "runtime")?;
+    run_stage(
+        repo,
+        out,
+        dir,
+        "arm-runtime",
+        "arm-installer",
+        Media::Standard,
+    )?;
+    run_stage(repo, out, dir, "installer", "runtime", Media::Standard)?;
     check(&disk, pin)?;
-    run_stage(repo, out, dir, "runtime", "installer")?;
+    run_stage(repo, out, dir, "runtime", "installer", Media::Standard)?;
     check(&disk, pin)?;
     scratch.close()?;
     fs::write(
         out.join("result.json"),
         serde_json::to_vec(
-            &json!({"passed":true,"pc99_sha256":pin,"pi5b_sha256":pi_pin,"scratch_removed":true}),
+            &json!({"passed":true,"profile":selected.name,"writer_sha256":selected.writer,"pc99_sha256":pin,"pi5b_sha256":pi_pin,"scratch_removed":true}),
         )?,
     )?;
     Ok(())
@@ -696,6 +1002,527 @@ fn substitute_at_exec(admin: &Vm, image: &Path, old: &Path) -> Result<()> {
         }
     }
     Ok(())
+}
+
+fn capture_status(client: &Client) -> Result<serde_json::Value> {
+    // During a rotation there is deliberately no valid offset file.
+    let text = client
+        .command("for i in 1 2 3; do cat /run/capture.json && exit 0; sleep 1; done; exit 1")?;
+    Ok(serde_json::from_str(&text)?)
+}
+
+fn console_snapshot(client: &Client, expected: &serde_json::Value) -> Result<Vec<u8>> {
+    let reply = client.noninteractive(&client.key, "aos-capture", &[])?;
+    ensure!(
+        reply.status.success(),
+        "snapshot failed: {}",
+        String::from_utf8_lossy(&reply.stderr)
+    );
+    let mut parts = reply.stdout.splitn(2, |b| *b == b'\n');
+    let header: serde_json::Value = serde_json::from_slice(parts.next().unwrap())?;
+    let body = parts
+        .next()
+        .ok_or_else(|| anyhow::anyhow!("missing payload"))?;
+    let id = client.command("cat /proc/sys/kernel/random/boot_id")?;
+    ensure!(
+        body.len() <= 2 << 20
+            && header
+                == json!({"schema":1,"boot_id":id.trim(),"length":body.len(),"capture":expected}),
+        "wrong snapshot metadata"
+    );
+    Ok(body.to_vec())
+}
+
+fn reader(client: &Client, previous: Option<&Path>, path: &Path) -> Command {
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_agentos-console"));
+    cmd.env("MGMT_IDENTITY", &client.key)
+        .env("MGMT_KNOWN_HOSTS", &client.pin)
+        .env("MGMT_PORT", client.port.to_string())
+        .env("MGMT_ARCHIVE", path)
+        .env_remove("MGMT_PREVIOUS_SHA256")
+        .env_remove("MGMT_PREVIOUS");
+    if let Some(p) = previous {
+        cmd.env("MGMT_PREVIOUS", p);
+    }
+    cmd
+}
+
+fn archive_read(client: &Client, previous: Option<&Path>, path: &Path) -> Result<Vec<u8>> {
+    use std::os::unix::fs::PermissionsExt;
+    let output = ok(reader(client, previous, path).output()?)?;
+    let info: serde_json::Value = serde_json::from_str(&output)?;
+    ensure!(fs::metadata(path)?.permissions().mode() & 0o777 == 0o600);
+    let data = fs::read(path)?;
+    let mut parts = data.splitn(2, |b| *b == b'\n');
+    let header: serde_json::Value = serde_json::from_slice(parts.next().unwrap())?;
+    let body = parts.next().unwrap();
+    ensure!(info["length"] == body.len() && info["boot_id"] == header["boot_id"]);
+    ensure!(info["next"] == info["offset"].as_u64().unwrap() + body.len() as u64);
+    println!(
+        "reader offset {} length {} skipped {}",
+        info["offset"],
+        body.len(),
+        info["skipped"]
+    );
+    Ok(body.to_vec())
+}
+
+fn management_boot(client: &Client) -> Result<String> {
+    let id = client.command("cat /proc/sys/kernel/random/boot_id")?;
+    let id = id.trim();
+    ensure!(id.len() == 36 && id.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-'));
+    Ok(id.to_owned())
+}
+
+fn resume_console(
+    client: &Client,
+    boot: &str,
+    from: usize,
+    expected: &serde_json::Value,
+) -> Result<Vec<u8>> {
+    let reply = client.noninteractive(&client.key, &format!("aos-capture {boot} {from}"), &[])?;
+    ensure!(
+        reply.status.success(),
+        "resume failed: {}",
+        String::from_utf8_lossy(&reply.stderr)
+    );
+    let mut parts = reply.stdout.splitn(2, |b| *b == b'\n');
+    let header: serde_json::Value = serde_json::from_slice(parts.next().unwrap())?;
+    let body = parts
+        .next()
+        .ok_or_else(|| anyhow::anyhow!("missing resume payload"))?;
+    let offset = (expected["discarded_bytes"].as_u64().unwrap() as usize).max(from);
+    ensure!(
+        body.len() <= 2 << 20
+            && header
+                == json!({
+                    "schema":2,"boot_id":boot,"length":body.len(),"capture":expected,
+                    "offset":offset,"skipped":offset-from
+                }),
+        "incorrect resume frame {header}"
+    );
+    Ok(body.to_vec())
+}
+
+// Wait for atomic publication before changing the console or the pin.
+fn watch_start(client: &Client, previous: Option<&Path>, dir: &Path, pin: &Path) -> Result<Vm> {
+    let mut child = Vm(reader(client, previous, dir)
+        .arg("--watch")
+        .env("MGMT_SAMPLES", "2")
+        .env("MGMT_INTERVAL_SECONDS", "2")
+        .env("MGMT_KNOWN_HOSTS", pin)
+        .stdout(Stdio::piped())
+        .spawn()?);
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while !dir.join("000").try_exists()? {
+        ensure!(
+            child.0.try_wait()?.is_none() && Instant::now() < deadline,
+            "watch did not publish"
+        );
+        sleep(Duration::from_millis(10));
+    }
+    Ok(child)
+}
+
+// Audit offline with no SSH environment. A failed audit must not emit
+// a usable resume cursor, even after earlier frames passed.
+fn audit_watch(
+    dir: &Path,
+    prior: Option<&Path>,
+    count: usize,
+    pin: &str,
+    success: bool,
+) -> Result<serde_json::Value> {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_agentos-console"));
+    command.env_clear();
+    if let Some(path) = prior {
+        command.env("MGMT_PREVIOUS", path);
+    }
+    let result = command
+        .arg("--audit")
+        .env("MGMT_ARCHIVE", dir)
+        .env("MGMT_SAMPLES", count.to_string())
+        .env("MGMT_ARCHIVE_SHA256", pin)
+        .output()?;
+    ensure!(
+        result.status.success() == success,
+        "unexpected archive audit status"
+    );
+    if !success {
+        ensure!(result.stdout.is_empty());
+        return Ok(serde_json::Value::Null);
+    }
+    let report: serde_json::Value = serde_json::from_slice(&result.stdout)?;
+    ensure!(
+        report["pin_verified"] == true
+            && report["archive_sha256"] == pin
+            && report["samples"] == count
+    );
+    Ok(report)
+}
+
+fn watch_finish(mut child: Vm, dir: &Path, expected: &[&[u8]]) -> Result<Vec<serde_json::Value>> {
+    use std::os::unix::fs::PermissionsExt;
+    ensure!(child.0.wait()?.success() == (expected.len() == 2));
+    let rows = std::io::read_to_string(child.0.stdout.take().unwrap())?
+        .lines()
+        .map(serde_json::from_str)
+        .collect::<serde_json::Result<Vec<serde_json::Value>>>()?;
+    ensure!(rows.len() == expected.len() && fs::read_dir(dir)?.count() == expected.len());
+    ensure!(dir.metadata()?.permissions().mode() & 0o777 == 0o700);
+    for (i, bytes) in expected.iter().enumerate() {
+        let file = dir.join(format!("{i:03}"));
+        ensure!(file.metadata()?.permissions().mode() & 0o777 == 0o600);
+        let frame = fs::read(file)?;
+        let mut parts = frame.splitn(2, |b| *b == b'\n');
+        let header: serde_json::Value = serde_json::from_slice(parts.next().unwrap())?;
+        ensure!(parts.next() == Some(*bytes) && rows[i]["length"] == bytes.len());
+        if header["schema"] == 1 {
+            ensure!(i == 0);
+            ensure!(
+                rows[i]["offset"] == header["capture"]["discarded_bytes"]
+                    && rows[i]["skipped"] == rows[i]["offset"]
+            );
+        } else {
+            ensure!(
+                header["schema"] == 2
+                    && rows[i]["offset"] == header["offset"]
+                    && rows[i]["skipped"] == header["skipped"]
+            );
+        }
+        for field in ["boot_id", "length"] {
+            ensure!(rows[i][field] == header[field]);
+        }
+    }
+    Ok(rows)
+}
+
+// Send opaque diagnostic bytes to the same virtio port used by the
+// installer. Read back without a PTY so CR, NUL and escapes survive.
+fn stopped_collector(client: &Client, image: &Path) -> Result<()> {
+    let boot = management_boot(client)?;
+    let status = capture_status(client)?;
+    ensure!(console_snapshot(client, &status)?.is_empty());
+    // Identify the writer by its open segment inside this private VM.
+    let pid = client
+        .command(
+            r#"
+        for p in $(cat /proc/1/task/1/children); do
+            for f in /proc/$p/fd/*; do
+                if [ "$(readlink "$f")" = /run/target ]; then
+                    kill -STOP "$p" || exit 1
+                    for i in 1 2 3; do
+                        grep -q '^State:.*T (stopped)' /proc/$p/status && echo "$p" && exit 0
+                        sleep 1
+                    done
+                fi
+            done
+        done
+        exit 1
+    "#,
+        )?
+        .trim()
+        .parse::<u32>()?;
+    ensure!(pid > 1);
+    let mut channel = std::os::unix::net::UnixStream::connect(image.join("channel"))?;
+    channel.set_write_timeout(Some(Duration::from_secs(5)))?;
+    let payload = b"collector pause\0\xff\n";
+    channel.write_all(payload)?;
+    let mut rejected = 0;
+    for command in ["aos-capture".to_string(), format!("aos-capture {boot} 0")] {
+        let start = Instant::now();
+        let result = client.noninteractive(&client.key, &command, &[])?;
+        println!(
+            "paused collector exit={:?} stdout={} elapsed_ms={}",
+            result.status.code(),
+            result.stdout.len(),
+            start.elapsed().as_millis()
+        );
+        if result.status.code() == Some(1)
+            && result.stdout.is_empty()
+            && String::from_utf8_lossy(&result.stderr).contains("collector unavailable")
+        {
+            rejected += 1;
+        }
+    }
+    client.command(&format!(
+        "grep -q '^State:.*T (stopped)' /proc/{pid}/status && kill -CONT {pid}"
+    ))?;
+    let until = Instant::now() + Duration::from_secs(6);
+    while console_snapshot(client, &status)? != payload {
+        ensure!(Instant::now() < until, "queued bytes missing");
+        sleep(Duration::from_millis(100));
+    }
+    ensure!(management_boot(client)? == boot);
+    println!(
+        "recovered {} queued bytes on same management boot",
+        payload.len()
+    );
+    drop(channel);
+    ensure!(rejected == 2, "paused collector refusals {rejected}/2");
+    Ok(())
+}
+
+fn exercise_capture(client: &Client, image: &Path, pid: u32) -> Result<()> {
+    use std::os::unix::net::UnixStream;
+    const SEGMENT: usize = 1 << 20;
+    let data: Vec<_> = (0..3 * SEGMENT + 173)
+        .map(|n| ((n * 37) ^ (n >> 13) ^ (n >> 20)) as u8)
+        .collect();
+    let connect = || -> Result<UnixStream> {
+        let socket = UnixStream::connect(image.join("channel"))?;
+        socket.set_write_timeout(Some(Duration::from_secs(10)))?;
+        Ok(socket)
+    };
+    let boot = management_boot(client)?;
+    let mut cursor = 0;
+    let archive = tempfile::tempdir()?;
+    let first = archive.path().join("initial");
+    ensure!(archive_read(client, None, &first)?.is_empty());
+    let mut prior = first.clone();
+    let mut verify = |end: usize| -> Result<()> {
+        let rotations = (end - 1) / SEGMENT;
+        let start = rotations * SEGMENT;
+        let lost = start.saturating_sub(SEGMENT);
+        let expected = json!({"rotations":rotations,"target_start":start,"discarded_bytes":lost});
+        let deadline = Instant::now() + Duration::from_secs(12);
+        loop {
+            let status = capture_status(client)?;
+            let bytes: usize = client.command("wc -c </run/target")?.trim().parse()?;
+            ensure!(bytes <= SEGMENT);
+            if status == expected && bytes == end - start {
+                break;
+            }
+            ensure!(
+                Instant::now() < deadline,
+                "capture stalled at {status}, {bytes} bytes"
+            );
+            sleep(Duration::from_millis(100));
+        }
+        let files = if rotations == 0 {
+            "test ! -e /run/previous && cat /run/target"
+        } else {
+            "cat /run/previous /run/target"
+        };
+        let raw = client.noninteractive(&client.key, files, &[])?;
+        ensure!(
+            raw.status.success() && raw.stdout == data[lost..end],
+            "incorrect retained console at byte {end}, received {}",
+            raw.stdout.len()
+        );
+        ensure!(console_snapshot(client, &expected)? == data[lost..end]);
+        ensure!(resume_console(client, &boot, cursor, &expected)? == data[cursor..end]);
+        ensure!(resume_console(client, &boot, end, &expected)?.is_empty());
+        let next = archive.path().join(format!("frame-{cursor}-{end}"));
+        ensure!(archive_read(client, Some(&prior), &next)? == data[cursor..end]);
+        prior = next;
+        if lost > 0 {
+            ensure!(resume_console(client, &boot, 17, &expected)? == data[lost..end]);
+            println!("late reader skipped {} bytes", lost - 17);
+        }
+        println!("cursor {cursor} resumed through byte {end}");
+        cursor = end;
+        println!("snapshot verified through byte {end} {expected}");
+        Ok(())
+    };
+    ensure!(console_snapshot(client, &capture_status(client)?)?.is_empty());
+    let mut socket = connect()?;
+    for (i, kind) in ["symlink", "directory"].iter().enumerate() {
+        let dest = archive.path().join(kind);
+        let saved = archive.path().join(format!("{kind}-saved"));
+        let replacement = archive.path().join(format!("{kind}-replacement"));
+        let mut child = watch_start(client, Some(&first), &dest, &client.pin)?;
+        fs::rename(&dest, &saved)?;
+        fs::create_dir(&replacement)?;
+        if i == 0 {
+            std::os::unix::fs::symlink(&replacement, &dest)?;
+        } else {
+            fs::rename(&replacement, &dest)?;
+        }
+        socket.write_all(&data[i..i + 1])?;
+        let status = child.0.wait()?;
+        ensure!(
+            fs::read_dir(&dest)?.next().is_none(),
+            "{kind} replacement received a private console frame, watcher status {status}"
+        );
+        let rows = watch_finish(child, &saved, &[&data[..i]])?;
+        ensure!(rows[0]["next"] == i);
+        let resumed = archive.path().join(format!("{kind}-resumed"));
+        ensure!(archive_read(client, Some(&saved.join("000")), &resumed)? == data[i..i + 1]);
+        println!("watch refused {kind} replacement and resumed the pending byte");
+    }
+    socket.write_all(&data[2..SEGMENT])?;
+    verify(SEGMENT)?;
+    let watch = archive.path().join("watch");
+    let child = watch_start(client, Some(&first), &watch, &client.pin)?;
+    socket.write_all(&data[SEGMENT..SEGMENT + 1])?;
+    let rows = watch_finish(
+        child,
+        &watch,
+        &[&data[..SEGMENT], &data[SEGMENT..SEGMENT + 1]],
+    )?;
+    ensure!(
+        rows[0]["next"] == SEGMENT && rows[1]["next"] == SEGMENT + 1 && rows[1]["skipped"] == 0
+    );
+    println!("watch followed rotation with a one-byte increment");
+    let digest = rows[1]["archive_sha256"].as_str().unwrap();
+    let audit = audit_watch(&watch, Some(&first), 2, digest, true)?;
+    ensure!(
+        audit["captured"] == SEGMENT + 1
+            && audit["skipped"] == 0
+            && audit["next"] == SEGMENT + 1
+            && audit["last"] == "001"
+    );
+    let path = watch.join("001");
+    let mut content = fs::read(&path)?;
+    *content.last_mut().unwrap() ^= 1;
+    fs::write(&path, &content)?;
+    audit_watch(&watch, Some(&first), 2, digest, false)?;
+    *content.last_mut().unwrap() ^= 1;
+    fs::write(&path, &content)?;
+    audit_watch(&watch, Some(&first), 2, digest, true)?;
+    println!("offline audit verified two SSH samples across rotation and rejected a one-bit substitution");
+    verify(SEGMENT + 1)?;
+    drop(socket);
+    let mut socket = connect()?;
+    // Keep the original immediate reconnect and force four more host
+    // closes while the same guest port remains present. Confirm delivery
+    // before each close so a partial page cannot hide behind a retry.
+    let mut pos = SEGMENT + 1;
+    for round in 1..=4 {
+        socket.write_all(&data[pos..pos + 4096])?;
+        pos += 4096;
+        let deadline = Instant::now() + Duration::from_secs(12);
+        loop {
+            let bytes: usize = client.command("wc -c </run/target")?.trim().parse()?;
+            if bytes == pos - SEGMENT {
+                break;
+            }
+            ensure!(
+                bytes < pos - SEGMENT && Instant::now() < deadline,
+                "reconnect {round} expected {} bytes, got {bytes}",
+                pos - SEGMENT
+            );
+            sleep(Duration::from_millis(100));
+        }
+        println!("reconnect {round} reached byte {pos}");
+        drop(socket);
+        socket = connect()?;
+    }
+    socket.write_all(&data[pos..2 * SEGMENT])?;
+    verify(2 * SEGMENT)?;
+    socket.write_all(&data[2 * SEGMENT..])?;
+    verify(data.len())?;
+    drop(socket);
+    let gap = archive.path().join("gap");
+    let interrupted = archive.path().join("interrupted");
+    let pin = archive.path().join("pin");
+    fs::copy(&client.pin, &pin)?;
+    let child = watch_start(client, Some(&first), &interrupted, &pin)?;
+    fs::write(&pin, b"")?;
+    let rows = watch_finish(child, &interrupted, &[&data[2 * SEGMENT..]])?;
+    ensure!(rows[0]["skipped"] == 2 * SEGMENT);
+    let digest = rows[0]["archive_sha256"].as_str().unwrap();
+    audit_watch(&interrupted, Some(&first), 2, digest, false)?;
+    let audit = audit_watch(&interrupted, Some(&first), 1, digest, true)?;
+    ensure!(
+        audit["skipped"] == 2 * SEGMENT
+            && audit["next"] == data.len()
+            && audit["captured"] == data.len() - 2 * SEGMENT
+            && audit["last"] == "000"
+    );
+    println!("offline audit rejected incomplete watch and verified the interrupted prefix with 2097152 skipped bytes");
+    let pinned = interrupted.join("000");
+    let recovered = archive.path().join("pinned-resume");
+    let denied = reader(client, Some(&pinned), &recovered)
+        .env("MGMT_PREVIOUS_SHA256", "0".repeat(64))
+        .output()?;
+    ensure!(
+        !denied.status.success()
+            && denied.stdout.is_empty()
+            && !recovered.try_exists()?
+            && String::from_utf8_lossy(&denied.stderr).contains("prior frame digest mismatch")
+    );
+    let resumed = ok(reader(client, Some(&pinned), &recovered)
+        .env(
+            "MGMT_PREVIOUS_SHA256",
+            audit["last_sha256"].as_str().unwrap(),
+        )
+        .output()?)?;
+    let row: serde_json::Value = serde_json::from_str(&resumed)?;
+    ensure!(row["next"] == data.len() && row["length"] == 0 && row["skipped"] == 0);
+    println!("resume rejected wrong frame pin and accepted the audited final frame");
+    ensure!(archive_read(
+        client,
+        Some(&interrupted.join("000")),
+        &archive.path().join("recovered")
+    )?
+    .is_empty());
+    println!(
+        "watch reported 2097152 lost bytes, stopped on missing pin and resumed from last frame"
+    );
+    ensure!(archive_read(client, Some(&first), &gap)? == data[2 * SEGMENT..]);
+    let original = fs::read(&gap)?;
+    ensure!(!reader(client, None, &gap).status()?.success() && fs::read(&gap)? == original);
+    let denied = archive.path().join("denied");
+    let bad = reader(client, None, &denied)
+        .env("MGMT_KNOWN_HOSTS", "/dev/null")
+        .output()?;
+    ensure!(!bad.status.success() && bad.stdout.is_empty() && !denied.exists());
+    for args in [
+        format!("{boot}"),
+        format!("{boot} +1"),
+        format!("{boot} 01"),
+        format!("{boot} 1x"),
+        format!("{boot} -1"),
+        format!("{boot} 18446744073709551616"),
+        format!("{boot} {}", data.len() + 1),
+        "00000000-0000-0000-0000-000000000000 0".to_owned(),
+    ] {
+        let denied = client.noninteractive(&client.key, &format!("aos-capture {args}"), &[])?;
+        ensure!(
+            denied.status.code() == Some(1) && denied.stdout.is_empty(),
+            "unexpected cursor acceptance"
+        );
+    }
+    println!("rejected eight invalid cursor requests without payload");
+    for (modify, restore) in [
+        ("mv /run/previous /run/saved", "mv /run/saved /run/previous"),
+        (
+            "mv /run/capture.json /run/saved",
+            "mv /run/saved /run/capture.json",
+        ),
+        (
+            "mv /run/target /run/saved && dd if=/dev/zero of=/run/target bs=4096 count=257",
+            "mv -f /run/saved /run/target",
+        ),
+        (
+            "mv /run/previous /run/saved && echo x >/run/previous",
+            "mv -f /run/saved /run/previous",
+        ),
+        (
+            "mv /run/capture.json /run/saved && echo '{}' >/run/capture.json",
+            "mv -f /run/saved /run/capture.json",
+        ),
+        (
+            "mv /run/target /run/saved && ln -s /run/previous /run/target",
+            "rm /run/target && mv /run/saved /run/target",
+        ),
+    ] {
+        client.command(modify)?;
+        let denied = client.noninteractive(&client.key, "aos-capture", &[])?;
+        ensure!(
+            denied.status.code() == Some(1)
+                && denied.stdout.is_empty()
+                && String::from_utf8_lossy(&denied.stderr)
+                    .contains("no consistent console snapshot"),
+            "invalid snapshot was not refused"
+        );
+        client.command(restore)?;
+    }
+    println!("six invalid snapshots refused without output");
+    verify(data.len())?;
+    uart::exercise(client, image, pid, &gap, data.len())
 }
 
 #[test]
@@ -783,12 +1610,38 @@ fn management_reenrollment() -> Result<()> {
                 sleep(Duration::from_millis(150));
             }
         };
-        let admin = login(boot("admin")?)?;
+        let mut admin = login(boot("admin")?)?;
         if instance == "new" {
             client.deny(&dir.join("old.key"), "Permission denied")?;
+            stopped_collector(&client, &image)?;
+            // Stop the next offsets publication in this disposable VM.
+            capture_status(&client)?;
+            client.command("mkdir /run/capture.next")?;
+        } else {
+            exercise_capture(&client, &image, admin.0.id())?;
         }
         client.command("rm /root/.ssh/authorized_keys")?;
         client.deny(&client.key, "Permission denied")?;
+        if instance == "new" {
+            let mut stream = std::os::unix::net::UnixStream::connect(image.join("channel"))?;
+            stream.set_write_timeout(Some(Duration::from_secs(10)))?;
+            stream.write_all(&vec![0x55; (1 << 20) + 1])?;
+            let deadline = Instant::now() + Duration::from_secs(15);
+            while admin.0.try_wait()?.is_none() {
+                ensure!(
+                    Instant::now() < deadline,
+                    "capture failure left management running"
+                );
+                sleep(Duration::from_millis(100));
+            }
+            ensure!(admin.0.wait()?.success());
+            let log = fs::read_to_string(image.join("admin"))?;
+            ensure!(
+                log.contains("capture report: File exists"),
+                "missing capture failure"
+            );
+            println!("capture publication failure powered down management");
+        }
         drop(admin);
         println!("{instance} privileged shell verified, revoked key denied");
         if image.join("channel").exists() {

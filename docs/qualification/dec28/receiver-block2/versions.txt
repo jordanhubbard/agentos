@@ -1,0 +1,23 @@
+parent 71f8a3ef7112386fbc0f377cea992da889ce790b
+ ec86afdcd662b5976d11d4994acf1b11a2979882 vendor/microkit (ec86afd)
+ e60776acc31097ca063806c257f07a3ec05eacf8 vendor/sel4 (e60776a)
+rustc 1.98.0 (88d9e12ae 2026-08-18)
+clang version 23.0.0git (https://github.com/llvm/llvm-project.git f6e4e71fcdbff98cb060f87695c75f00b43bf918)
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+etcd Version: 3.5.16
+nbdkit 1.46.2
+microkit-sdk-2.3.1-agentos-e60776ac-cr2-four-board
+0312798655f885e41e7f88984ae753c3f989096ee1adbf0462f0539de9425656  Cargo.lock
+be920a38dd4ab8d5b2f8d70d1769fcc44deaa5ccc89f82c56ac7e69e4500ddac  Makefile
+fddfa963a3eaab0c20e95df86fd692ddce343f1ec55038d42c22121390903731  kernel/agentos-root-task/Makefile
+698ef0ff0c7258fcdf06a3b37819b562801721a520ae1d22581d848b8c2701e7  kernel/agentos-root-task/include/contracts/guest_scheduling_caps.h
+653b60cdd25751cdd1f9e7dbc61a051391035e42eff0a2b8f3fe4a7a4b47c371  kernel/agentos-root-task/src/main.c
+4a1cbe189ef872b364758c7d99f9cae28d2a60f765364fc80ce6164544202812  kernel/agentos-root-task/vmm.mk
+995f1b94a2f3df7d875581fbeea93e361b61a0f04a848e7fd15554be0338ce7f  tests/platform/test_guest_scheduling.c
+1a0966715ff78e5b10b99d99f8a6e24e4b476643358694e80d61cc29c8982635  xtask/src/qualification/handoff/checkpoint.rs
+d5cdb71da0aabdbc74eddfe5385f10c3ad87a58af5643378d5a6b4f99499fabd  xtask/src/qualification/handoff/checkpoint/import.rs
+41a22e870a4058806260f635dec811377a22f5fed8b11b0c3e07bb3fb4630c87  xtask/src/qualification/handoff/checkpoint/rx.rs
+0a2ca527328d048439988d147989afe02c73e2f865652d9fb35b47c6ca140ffe  xtask/src/qualification/mod.rs
+27314c7556faf553af2a30201f51758b7a20a22e9b8adfa8b92947cc6554a126  xtask/src/qualification/receiver_series.rs
+c5a377c80d3c7430cf6b8bea88f7a807e7455b8977477e7a4612a7163792e772  xtask/src/qualification/receiver_series/fence.rs

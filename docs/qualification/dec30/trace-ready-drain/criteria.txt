@@ -1,0 +1,11 @@
+#492. Same diagnostic arms and order as ready-spans. A B / B A / A B
+then unpatched paired stock. Require exact launcher refusal for all six,
+100 complete generations per capture, original schedule and protocol
+checks, full STATUS reconciliation, queue snapshots, bounded ordered
+timestamps for one 75 or two 19+75 byte records. Partition elapsed time
+from notification through completion at the sampled collector edges
+and sender return. Report p99 generations and all tails >=25ms, include
+yield counts and rank changes. Recompute batch p99 after separately
+removing only the overlap of WRITE brackets or the time after the
+collector's last sample, keeping measured plain batches fixed. Do not
+promote diagnostics, change CPU allocations, or infer on-CPU time.

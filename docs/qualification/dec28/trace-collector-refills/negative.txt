@@ -1,0 +1,9 @@
+duplicate
+Error: duplicate guest timing series
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 737 filtered out; finished in 0.36s
+wrong
+Error: unexpected sink8-2 loader, capture mode or OS image
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 737 filtered out; finished in 0.10s
+missing
+Error: driver pilot requires all 100 IPC intervals
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 737 filtered out; finished in 0.22s

@@ -1,0 +1,241 @@
+[serial/loss]
+{"port":42639}
+joined 3 after map 0
+joined 4 after map 0
+joined 1 after map 0
+joined 0 after map 0
+joined 5 after map 0
+joined 2 after map 0
+{"map":1,"tiles":24,"retries":0,"completed":[4,4,4,4,4,4]}
+{"step":1,"points":2303,"sum":286957,"verified":true}
+{"map":2,"tiles":24,"retries":0,"completed":[4,4,4,4,4,4]}
+{"step":2,"points":2303,"sum":286257,"verified":true}
+{"map":3,"tiles":24,"retries":0,"completed":[3,5,3,4,4,5]}
+{"step":3,"points":2303,"sum":285692,"verified":true}
+{"map":4,"tiles":24,"retries":0,"completed":[4,4,4,4,4,4]}
+{"step":4,"points":2303,"sum":284996,"verified":true}
+discarded 0 partial bytes at 0 completed tiles
+lost 2 map 5 offset 192
+{"map":5,"tiles":24,"retries":1,"completed":[5,4,0,5,4,6]}
+{"step":5,"points":2303,"sum":284053,"verified":true}
+{"map":6,"tiles":24,"retries":0,"completed":[3,5,0,5,7,4]}
+{"step":6,"points":2303,"sum":283081,"verified":true}
+{"backend":"software","maps":6,"status":0}
+[serial/normal]
+{"port":56039}
+joined 4 after map 0
+joined 3 after map 0
+joined 1 after map 0
+joined 2 after map 0
+joined 5 after map 0
+joined 0 after map 0
+{"map":1,"tiles":24,"retries":0,"completed":[5,4,4,2,5,4]}
+{"step":1,"points":2303,"sum":286957,"verified":true}
+{"map":2,"tiles":24,"retries":0,"completed":[4,3,5,4,4,4]}
+{"step":2,"points":2303,"sum":286257,"verified":true}
+{"map":3,"tiles":24,"retries":0,"completed":[4,4,4,4,4,4]}
+{"step":3,"points":2303,"sum":285692,"verified":true}
+{"map":4,"tiles":24,"retries":0,"completed":[4,4,4,4,4,4]}
+{"step":4,"points":2303,"sum":284996,"verified":true}
+{"map":5,"tiles":24,"retries":0,"completed":[4,4,4,5,4,3]}
+{"step":5,"points":2303,"sum":284053,"verified":true}
+{"map":6,"tiles":24,"retries":0,"completed":[4,4,4,4,4,4]}
+{"step":6,"points":2303,"sum":283081,"verified":true}
+{"backend":"software","maps":6,"status":0}
+[signed/dispatch-denied]
+{"port":55481}
+joined 1 after map 0
+joined 3 after map 0
+joined 0 after map 0
+joined 2 after map 0
+joined 5 after map 0
+joined 4 after map 0
+{"map":1,"tiles":24,"retries":0,"completed":[4,4,4,4,5,3]}
+{"step":1,"points":2303,"sum":286957,"verified":true}
+{"map":2,"tiles":24,"retries":0,"completed":[4,4,4,4,4,4]}
+{"step":2,"points":2303,"sum":286257,"verified":true}
+{"map":3,"tiles":24,"retries":0,"completed":[4,4,4,4,4,4]}
+{"step":3,"points":2303,"sum":285692,"verified":true}
+{"map":4,"tiles":24,"retries":0,"completed":[4,4,4,4,4,4]}
+{"step":4,"points":2303,"sum":284996,"verified":true}
+discarded 0 partial bytes at 0 completed tiles
+lost 2 map 5 offset 192
+{"map":5,"tiles":24,"retries":1,"completed":[5,5,0,4,5,5]}
+{"step":5,"points":2303,"sum":284053,"verified":true}
+{"map":6,"tiles":24,"retries":0,"completed":[5,5,0,4,5,5]}
+{"step":6,"points":2303,"sum":283081,"verified":true}
+{"backend":"software","maps":6,"status":0}
+paused signed tile 2 5 192
+revocation policy denied before board dispatch
+[signed/dispatch-expired]
+{"port":55927}
+joined 0 after map 0
+joined 2 after map 0
+joined 1 after map 0
+joined 3 after map 0
+joined 5 after map 0
+joined 4 after map 0
+{"map":1,"tiles":24,"retries":0,"completed":[4,4,4,4,4,4]}
+{"step":1,"points":2303,"sum":286957,"verified":true}
+{"map":2,"tiles":24,"retries":0,"completed":[4,4,5,4,3,4]}
+{"step":2,"points":2303,"sum":286257,"verified":true}
+{"map":3,"tiles":24,"retries":0,"completed":[4,4,4,4,4,4]}
+{"step":3,"points":2303,"sum":285692,"verified":true}
+{"map":4,"tiles":24,"retries":0,"completed":[3,4,5,4,4,4]}
+{"step":4,"points":2303,"sum":284996,"verified":true}
+discarded 0 partial bytes at 23 completed tiles
+lost 2 map 5 offset 192
+{"map":5,"tiles":24,"retries":1,"completed":[6,5,0,4,4,5]}
+{"step":5,"points":2303,"sum":284053,"verified":true}
+{"map":6,"tiles":24,"retries":0,"completed":[4,5,0,5,5,5]}
+{"step":6,"points":2303,"sum":283081,"verified":true}
+{"backend":"software","maps":6,"status":0}
+paused signed tile 2 5 192
+slot 2 map 5 offset 192 expired before board dispatch
+[signed/normal]
+{"port":57763}
+joined 0 after map 0
+joined 5 after map 0
+joined 2 after map 0
+joined 1 after map 0
+joined 4 after map 0
+joined 3 after map 0
+{"map":1,"tiles":24,"retries":0,"completed":[4,4,4,4,4,4]}
+{"step":1,"points":2303,"sum":286957,"verified":true}
+{"map":2,"tiles":24,"retries":0,"completed":[4,4,4,4,4,4]}
+{"step":2,"points":2303,"sum":286257,"verified":true}
+{"map":3,"tiles":24,"retries":0,"completed":[4,4,4,5,4,3]}
+{"step":3,"points":2303,"sum":285692,"verified":true}
+{"map":4,"tiles":24,"retries":0,"completed":[4,4,4,4,4,4]}
+{"step":4,"points":2303,"sum":284996,"verified":true}
+{"map":5,"tiles":24,"retries":0,"completed":[4,4,4,4,4,4]}
+{"step":5,"points":2303,"sum":284053,"verified":true}
+{"map":6,"tiles":24,"retries":0,"completed":[4,4,4,4,4,4]}
+{"step":6,"points":2303,"sum":283081,"verified":true}
+{"backend":"software","maps":6,"status":0}
+[finish/confirm-current]
+{"port":39575}
+joined 4 after map 0
+joined 2 after map 0
+joined 1 after map 0
+joined 3 after map 0
+joined 5 after map 0
+joined 0 after map 0
+CM5_POLICY ready 1 1 6
+{"map":1,"tiles":24,"retries":0,"completed":[4,4,4,4,4,4]}
+{"step":1,"points":2303,"sum":286957,"verified":true}
+CM5_POLICY ready 2 1 6
+{"map":2,"tiles":24,"retries":0,"completed":[4,4,3,5,4,4]}
+{"step":2,"points":2303,"sum":286257,"verified":true}
+CM5_POLICY ready 3 1 6
+{"map":3,"tiles":24,"retries":0,"completed":[3,3,4,5,5,4]}
+{"step":3,"points":2303,"sum":285692,"verified":true}
+CM5_POLICY ready 4 1 6
+{"map":4,"tiles":24,"retries":0,"completed":[5,4,4,4,3,4]}
+{"step":4,"points":2303,"sum":284996,"verified":true}
+CM5_POLICY ready 5 1 6
+{"map":5,"tiles":24,"retries":0,"completed":[4,5,4,3,4,4]}
+{"step":5,"points":2303,"sum":284053,"verified":true}
+CM5_POLICY ready 6 1 6
+{"map":6,"tiles":24,"retries":0,"completed":[3,5,4,4,3,5]}
+{"step":6,"points":2303,"sum":283081,"verified":true}
+{"backend":"software","maps":6,"status":0,"finish_confirmed":63,"finish_unconfirmed":0}
+gateway paused before finish after map 6
+[finish/confirm-denied]
+{"port":46961}
+joined 3 after map 0
+joined 2 after map 0
+joined 5 after map 0
+joined 4 after map 0
+joined 0 after map 0
+joined 1 after map 0
+CM5_POLICY ready 1 1 6
+{"map":1,"tiles":24,"retries":0,"completed":[5,4,4,4,4,3]}
+{"step":1,"points":2303,"sum":286957,"verified":true}
+CM5_POLICY ready 2 1 6
+{"map":2,"tiles":24,"retries":0,"completed":[5,4,4,4,3,4]}
+{"step":2,"points":2303,"sum":286257,"verified":true}
+CM5_POLICY ready 3 1 6
+{"map":3,"tiles":24,"retries":0,"completed":[4,4,4,3,3,6]}
+{"step":3,"points":2303,"sum":285692,"verified":true}
+CM5_POLICY ready 4 1 6
+{"map":4,"tiles":24,"retries":0,"completed":[4,4,4,4,3,5]}
+{"step":4,"points":2303,"sum":284996,"verified":true}
+CM5_POLICY ready 5 1 6
+{"map":5,"tiles":24,"retries":0,"completed":[4,4,4,4,3,5]}
+{"step":5,"points":2303,"sum":284053,"verified":true}
+CM5_POLICY ready 6 1 6
+{"map":6,"tiles":24,"retries":0,"completed":[3,4,5,4,4,4]}
+{"step":6,"points":2303,"sum":283081,"verified":true}
+{"backend":"software","maps":6,"status":0,"finish_confirmed":62,"finish_unconfirmed":1}
+gateway paused before finish after map 6
+revocation policy denied before finish
+[quorum/cut]
+{"started_epoch":"11111111111111111111111111111111"}
+{"port":57377}
+joined 2 after map 0
+joined 0 after map 0
+joined 3 after map 0
+joined 1 after map 0
+joined 4 after map 0
+joined 5 after map 0
+{"checkpoint_job":"8fc20638453b146b0dd7a4bbec285eb56c59070cdcba04a22d6f000000000001"}
+CM5_POLICY ready 1 1 6
+{"resume":1,"restored":0,"pending":24}
+{"map":1,"tiles":24,"retries":0,"completed":[3,3,4,5,4,5]}
+{"step":1,"points":2303,"sum":286957,"verified":true}
+CM5_POLICY ready 2 1 6
+{"resume":2,"restored":0,"pending":24}
+{"map":2,"tiles":24,"retries":0,"completed":[4,4,4,4,4,4]}
+{"step":2,"points":2303,"sum":286257,"verified":true}
+CM5_POLICY ready 3 1 6
+{"resume":3,"restored":0,"pending":24}
+{"map":3,"tiles":24,"retries":0,"completed":[4,3,5,4,4,4]}
+{"step":3,"points":2303,"sum":285692,"verified":true}
+CM5_POLICY ready 4 1 6
+{"resume":4,"restored":0,"pending":24}
+{"map":4,"tiles":24,"retries":0,"completed":[3,4,4,4,4,5]}
+{"step":4,"points":2303,"sum":284996,"verified":true}
+CM5_POLICY ready 5 1 6
+{"resume":5,"restored":0,"pending":24}
+[quorum/downgrade]
+checkpoint rejected unconfirmed quorum start
+[quorum/early]
+checkpoint rejected unconfirmed quorum start
+[quorum/resume]
+{"started_epoch":"22222222222222222222222222222222"}
+{"port":55959}
+joined 5 after map 0
+joined 2 after map 0
+joined 0 after map 0
+joined 1 after map 0
+joined 3 after map 0
+joined 4 after map 0
+{"checkpoint_job":"8fc20638453b146b0dd7a4bbec285eb56c59070cdcba04a22d6f000000000001"}
+CM5_POLICY ready 1 1 6
+{"resume":1,"restored":24,"pending":0}
+{"map":1,"tiles":24,"retries":0,"completed":[0,0,0,0,0,0]}
+{"step":1,"points":2303,"sum":286957,"verified":true}
+CM5_POLICY ready 2 1 6
+{"resume":2,"restored":24,"pending":0}
+{"map":2,"tiles":24,"retries":0,"completed":[0,0,0,0,0,0]}
+{"step":2,"points":2303,"sum":286257,"verified":true}
+CM5_POLICY ready 3 1 6
+{"resume":3,"restored":24,"pending":0}
+{"map":3,"tiles":24,"retries":0,"completed":[0,0,0,0,0,0]}
+{"step":3,"points":2303,"sum":285692,"verified":true}
+CM5_POLICY ready 4 1 6
+{"resume":4,"restored":24,"pending":0}
+{"map":4,"tiles":24,"retries":0,"completed":[0,0,0,0,0,0]}
+{"step":4,"points":2303,"sum":284996,"verified":true}
+CM5_POLICY ready 5 1 6
+{"resume":5,"restored":12,"pending":12}
+{"map":5,"tiles":24,"retries":0,"completed":[2,2,2,2,2,2]}
+{"step":5,"points":2303,"sum":284053,"verified":true}
+CM5_POLICY ready 6 1 6
+{"resume":6,"restored":0,"pending":24}
+{"map":6,"tiles":24,"retries":0,"completed":[5,4,4,4,4,3]}
+{"step":6,"points":2303,"sum":283081,"verified":true}
+{"backend":"software","maps":6,"status":0,"finish_confirmed":63,"finish_unconfirmed":0}
+[quorum/reuse]
+checkpoint rejected unconfirmed quorum start

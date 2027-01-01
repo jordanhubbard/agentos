@@ -1,0 +1,21 @@
+Linux 7.0.0-56-generic x86_64
+rustc 1.98.0 (88d9e12ae 2026-08-18)
+gcc (Ubuntu 15.2.0-16ubuntu1) 15.2.0
+aarch64-linux-gnu-gcc-15 (Ubuntu 15.2.0-16ubuntu1) 15.2.0
+etcd Version: 3.5.16
+Git SHA: Not provided (use ./build instead of go build)
+Go Version: go1.25.0
+Go OS/Arch: linux/amd64
+etcdctl version: 3.5.16
+API version: 3.5
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+OpenSSL 3.5.5 27 Jan 2026 (Library: OpenSSL 3.5.5 27 Jan 2026)
+f913bd9c704ac8a5fc7f06603d8edc5f93714e9ebadade2a846c4cb0beb410a3  /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/release09/current-efi/dep/boot/vmlinuz-7.0.0-48-generic
+94e37ccd7694d894e0d21f3f7c2e964046c77ce1c9208e11aa62fc98eb621696  _build/guest-images/ubuntu-26.04-aarch64-Image
+3674bf7d21210ecf4832d172c4173d3c25d96a940a019ed1f3f39ee093ccaa61  /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/release09/fleet516/arm/usr/bin/etcdctl
+4f8bd76c3f0150c1d9f6f060796c7536e70ece8d6561be074d3a6e30e7006e1a  /var/tmp/cm5-atomic.G4eaPTlD/etcd-client_3.5.16-10_amd64.deb
+d78873854a6d31341853fe5b5dc75e128e53a7c00a1146c33180fdbdd14abbb2  /var/tmp/cm5-atomic.G4eaPTlD/etcd-server_3.5.16-10_amd64.deb
+e20970b72e5ad27b17476ec1900b858fc7a6f0dcefd39272d4a97d9f133f143f  /var/tmp/cm5-atomic.G4eaPTlD/local/usr/bin/etcdctl
+d12af0d05214d1942fdb86d7b8aa083841e579218a0318a2f4f23313f29a535e  /var/tmp/cm5-atomic.G4eaPTlD/local/usr/bin/etcd
+handoff log mtime 2027-01-01T02:32:39+00:00

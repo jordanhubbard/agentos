@@ -1,8 +1,13 @@
 // SPDX-License-Identifier: BSD-2-Clause
 //! Pin the two private Arm board inputs used by each trace-pressure boot.
-use super::sha256_file;
-use anyhow::{ensure, Result};
-use std::{fs, os::unix::fs::PermissionsExt, path::Path};
+use anyhow::{ensure, Context, Result};
+use sha2::{Digest, Sha256};
+use std::{
+    fs,
+    io::{self, Read},
+    os::unix::fs::{OpenOptionsExt, PermissionsExt},
+    path::Path,
+};
 
 const BUILD: &str = "_build/qemu_virt_aarch64";
 const LABEL: &str = "[xtask:test] trace-images-v1 ";
@@ -31,10 +36,8 @@ impl Identity {
 
     pub(super) fn unchanged(&self, root: &Path) -> Result<bool> {
         let build = root.join(BUILD);
-        Ok(
-            self.loader_sha256 == sha256_file(&build.join("loader.elf"))?
-                && self.image_sha256 == sha256_file(&build.join("agentos.img"))?,
-        )
+        Ok(self.loader_sha256 == digest(&build.join("loader.elf"))?
+            && self.image_sha256 == digest(&build.join("agentos.img"))?)
     }
 
     pub(super) fn marker(&self) -> String {
@@ -44,6 +47,36 @@ impl Identity {
         };
         format!("{prefix}{} {}", self.loader_sha256, self.image_sha256)
     }
+}
+
+// Use the same opened file for type, length and bytes. Neither an unconnected
+// FIFO nor a file growing during the read should hold up a board verdict.
+fn transfer(path: &Path, out: &mut impl io::Write) -> Result<()> {
+    let input = fs::File::options()
+        .read(true)
+        .custom_flags(libc::O_NONBLOCK | libc::O_NOFOLLOW | libc::O_NOCTTY)
+        .open(path)
+        .with_context(|| format!("open trace input {}", path.display()))?;
+    let meta = input.metadata()?;
+    let len = meta.len();
+    ensure!(
+        meta.is_file() && len > 0,
+        "invalid trace input {}",
+        path.display()
+    );
+    let limit = len.checked_add(1).context("trace input length overflow")?;
+    ensure!(
+        io::copy(&mut input.take(limit), out)? == len,
+        "trace input length changed at {}",
+        path.display()
+    );
+    Ok(())
+}
+
+fn digest(path: &Path) -> Result<String> {
+    let mut hash = Sha256::new();
+    transfer(path, &mut hash)?;
+    Ok(format!("{:x}", hash.finalize()))
 }
 
 pub(super) fn stage(root: &Path) -> Result<(tempfile::TempDir, Identity)> {
@@ -59,14 +92,15 @@ pub(super) fn stage(root: &Path) -> Result<(tempfile::TempDir, Identity)> {
     fs::create_dir_all(&build)?;
     let copy = |name: &str| -> Result<String> {
         let src = root.join(BUILD).join(name);
-        ensure!(
-            src.symlink_metadata()?.is_file(),
-            "invalid trace input {name}"
-        );
         let dst = build.join(name);
-        ensure!(fs::copy(src, &dst)? != 0, "empty trace input {name}");
-        fs::set_permissions(&dst, fs::Permissions::from_mode(0o400))?;
-        sha256_file(&dst)
+        let mut output = fs::File::options()
+            .write(true)
+            .create_new(true)
+            .mode(0o400)
+            .open(&dst)?;
+        transfer(&src, &mut output)?;
+        drop(output);
+        digest(&dst)
     };
     let identity = Identity {
         serial_limit: Some(super::trace_capture::LIMIT),
@@ -132,7 +166,63 @@ pub(super) fn homogeneous(images: &[Option<Identity>], expected: usize) -> bool 
 
 #[cfg(test)]
 mod tests {
+    use super::super::sha256_file;
     use super::*;
+    #[test]
+    fn reject_nonregular_trace_inputs_before_and_after_boot() -> Result<()> {
+        for name in ["agentos.img", "loader.elf"] {
+            let root = tempfile::tempdir()?;
+            let src = root.path().join(BUILD);
+            fs::create_dir_all(&src)?;
+            fs::write(src.join("loader.elf"), "loader")?;
+            fs::write(src.join("agentos.img"), "image")?;
+            let (dir, id) = stage(root.path())?;
+            let file = dir.path().join(BUILD).join(name);
+            fs::remove_file(&file)?;
+            // Same bytes via a symlink must not be accepted.
+            std::os::unix::fs::symlink(src.join(name), &file)?;
+            assert!(id.unchanged(dir.path()).is_err());
+            fs::remove_file(&file)?;
+            fs::remove_file(src.join(name))?;
+            assert!(std::process::Command::new("mkfifo")
+                .arg(&file)
+                .arg(src.join(name))
+                .status()?
+                .success());
+            assert!(id.unchanged(dir.path()).is_err());
+            assert!(stage(root.path()).is_err());
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn trace_input_change_stops_at_original_length_plus_one() -> Result<()> {
+        struct Resize(fs::File, u64, u64);
+        impl io::Write for Resize {
+            fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+                self.0.set_len(self.1)?;
+                self.2 += buf.len() as u64;
+                Ok(buf.len())
+            }
+            fn flush(&mut self) -> io::Result<()> {
+                Ok(())
+            }
+        }
+        let file = tempfile::NamedTempFile::new()?;
+        const LEN: u64 = 1 << 20;
+        for new_len in [0, 2 * LEN] {
+            file.as_file().set_len(LEN)?;
+            let mut out = Resize(file.reopen()?, new_len, 0);
+            let error = transfer(file.path(), &mut out).unwrap_err();
+            assert!(error.to_string().contains("length changed"));
+            if new_len == 0 {
+                assert!(out.2 < LEN);
+            } else {
+                assert_eq!(out.2, LEN + 1);
+            }
+        }
+        Ok(())
+    }
 
     #[test]
     fn pilot_requires_both_inputs_and_bounded_capture() {

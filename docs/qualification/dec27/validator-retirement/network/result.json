@@ -1,0 +1,21 @@
+{
+  "cleanup": {
+    "children_remaining": 0,
+    "owner_lost": false,
+    "reaped": [],
+    "scratch_removed": true,
+    "worker_status": "exit status: 0"
+  },
+  "elapsed_ms": 207546,
+  "error": null,
+  "evidence": {
+    "active": 0,
+    "fault": "volume",
+    "owner": 1,
+    "source_sha256": "7323dcad192414df7a1c6eeea65eed0a80d7db9490e2babca5605e92d9b996b0",
+    "unresolved": null
+  },
+  "passed": true,
+  "schema": 1,
+  "suite": "cluster-remote-fence"
+}

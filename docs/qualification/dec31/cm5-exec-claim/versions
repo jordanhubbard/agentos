@@ -1,0 +1,11 @@
+Linux 7.0.0-56-generic x86_64 GNU/Linux
+gcc (Ubuntu 15.2.0-16ubuntu1) 15.2.0
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+rustc 1.98.0 (88d9e12ae 2026-08-18)
+021d2bf39ff65dd9145b00841d113661295666d1c833c142b0f76fd0a1d81a20  tools/cm5-pool/launch.c
+7fd3ce887f41923b0124f30e3496678274be926966d1ceada4513a61c4e6032a  tools/cm5-pool/worker.h
+8dceeacd04526545a91cad3e47541adb55ef254cb4b579c00fb181a662f774f8  tools/cm5-pool/compute.c
+ba7bce3fd134a17cee3fa3dfd2349ab4780a1e207f052eb9f083d82ec123bbbe  tools/cm5-pool/test_affinity.c
+2ca88ddde18b4fe9eb1079e0819ec666b7b42e84fc4b72f2c0e6e0dd5209eefa  tools/cm5-pool/test_probe_binding.c
+b45d1798e1e27d1bf49bac25efb1d311e69336a5c31f6107ac249941a0d7970d  mk/qualification.mk

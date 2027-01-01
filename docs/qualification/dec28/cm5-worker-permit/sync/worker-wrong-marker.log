@@ -1,0 +1,2 @@
+CM5_STATE restored local 17 received 17
+checkpoint rejected !memcmp(row, id, 64) && row[64] == '\n'

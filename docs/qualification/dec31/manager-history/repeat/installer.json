@@ -1,0 +1,18 @@
+{
+  "capture": {
+    "discarded_bytes": 0,
+    "rotations": 0,
+    "target_start": 0
+  },
+  "elapsed_ms": 17913,
+  "identity": "^@ok\r\ninstaller\r\nuid=0(root) gid=0(root) groups=0(root)\r\n0c86857d-9942-430a-a80b-2f33a31e2833\r\nConnection to 127.0.0.1 closed.\r\r\n",
+  "marker": "AOS pc99 readback passed - persistence unverified",
+  "port": 46149,
+  "replay_denied": true,
+  "reverse_forward_denied": true,
+  "revoked": true,
+  "role": "installer",
+  "snapshot_bytes": 541,
+  "wrong_host_denied": true,
+  "wrong_key_denied": true
+}

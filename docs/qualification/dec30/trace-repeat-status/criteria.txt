@@ -1,0 +1,12 @@
+#492. Same full eight-word STATUS exchange, one active serial thread,
+ordinary guest pressure, fresh child and original schedule. Reuse the
+last successful local reply only across an uninterrupted sequence of
+identical authorized STATUS requests. Recheck slot ownership and header
+each time. Any different request, failed lookup or IRQ must end reuse.
+Order trial stock stock trial trial stock, then trial sustained RX,
+deliberate hit fault and final unpatched boot. Keep all attempts.
+Require complete ordinary replay and original protocol, RX pressure,
+authority, denial, recovery and one-second checks. Require each of 3
+trial boots below 5% median rate loss and 10% p99 growth on direct,
+batch and combined before considering 30 fresh boots. No promotion
+based on a screen. Change no transport, client, reservations or limits.

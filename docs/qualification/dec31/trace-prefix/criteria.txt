@@ -1,0 +1,8 @@
+#492. Four constant prefix lengths to reach aligned 16-byte direct stores.
+Keep the group collector exactly identical (ELF) and compare with group and stock.
+Order prefix group stock, group stock prefix, stock prefix group, RX, restored.
+Each trial requires 100 alternating generations, stock pressure, authority,
+schedule, decisions and loss recovery. Direct to drain within one second.
+Median rate loss <5%, p99 increase <10% each for direct, batch and combined
+in all three trials. Require RX, stock restore and ring reference comparison.
+No aggregate qualification. Retain failures.

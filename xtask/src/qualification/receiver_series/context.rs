@@ -8,6 +8,8 @@ pub(super) struct Trace {
     paced: Option<bool>,
     split: Option<bool>,
     drain: Option<bool>,
+    step: bool,
+    deferred: bool,
     polls: drain::Polls,
     storage: Option<String>,
     busy_count: u64,
@@ -68,6 +70,25 @@ impl Trace {
                     "conflicting retry policies"
                 );
                 self.started = true;
+                if let Some(first) = v.get("first_busy_wait_ms") {
+                    ensure!(
+                        first == 69
+                            && self.drain == Some(true)
+                            && self.storage.as_deref() == Some("transfer")
+                            && v.get("context_step_ms").is_none(),
+                        "invalid first busy wait"
+                    );
+                    self.deferred = true;
+                }
+                if let Some(step) = v.get("context_step_ms") {
+                    ensure!(
+                        step == 11
+                            && self.drain == Some(true)
+                            && self.storage.as_deref() == Some("transfer"),
+                        "invalid context step"
+                    );
+                    self.step = true;
+                }
             }
             "export-refusal" => {
                 let reason = v["reason"].as_str().context("missing refusal reason")?;
@@ -133,9 +154,14 @@ impl Trace {
                 };
                 self.busy_count += u64::from(busy);
                 self.context_count += u64::from(reason == "fp-context");
-                let polling = self.drain == Some(true) && busy;
+                let first_wait = self.deferred && busy && self.busy_count == 1;
+                let polling = self.drain == Some(true) && busy && !first_wait;
                 let wait = if polling {
                     0
+                } else if first_wait {
+                    69
+                } else if self.step && reason == "fp-context" {
+                    [11, 22, 33, 44, 55, 66, 77, 88, 137, 274, 411][self.context_count as usize - 1]
                 } else if self.split == Some(true) && busy {
                     [69, 138, 207, 276, 345, 411][self.busy_count.min(6) as usize - 1]
                 } else if (self.drain == Some(true) || self.split == Some(true))
@@ -161,7 +187,8 @@ impl Trace {
                     "invalid context delay"
                 );
                 self.earliest = if polling {
-                    self.polls.observe(&v["drain"], running, false)?
+                    self.polls
+                        .observe_next(&v["drain"], running, false, self.deferred)?
                 } else {
                     ensure!(v["drain"].is_null(), "unexpected drain observation");
                     running
@@ -216,15 +243,54 @@ impl Trace {
                     .is_some_and(|r| r >= self.earliest),
             "incomplete context retry history"
         );
-        Ok(
-            json!({"shortened":self.shortened,"wait_ms":self.waits,"attempts":self.attempts+1,
+        ensure!(
+            e.get("context_step_ms") == self.step.then(|| json!(11)).as_ref(),
+            "context step differs from receipt"
+        );
+        ensure!(
+            e.get("first_busy_wait_ms") == self.deferred.then(|| json!(69)).as_ref(),
+            "first busy wait differs from receipt"
+        );
+        let mut report = json!({"shortened":self.shortened,"wait_ms":self.waits,"attempts":self.attempts+1,
             "rejected_min_us":self.rejected_min_us,"rejected_max_us":self.rejected_max_us,
             "split":self.split.unwrap_or(false),"busy_count":self.busy_count,
             "drain":self.drain.unwrap_or(false),"polls":self.polls.report(),
             "context_count":self.context_count,"same_sequence_context_ms":self.original_ms,
-            "paced":self.paced.unwrap_or(false),"changed_waits":self.changed}),
-        )
+            "paced":self.paced.unwrap_or(false),"changed_waits":self.changed});
+        if self.step {
+            report["context_step_ms"] = json!(11);
+        }
+        if self.deferred {
+            report["first_busy_wait_ms"] = json!(69);
+        }
+        Ok(report)
     }
+}
+
+#[test]
+fn drain_step_replay_binds_policy_delay_and_elapsed_time() -> Result<()> {
+    let replay = |step: u64, wait: u64, stop: u64, receipt: u64| -> Result<Value> {
+        let mut trace = Trace::default();
+        trace.observe("source-storage", &json!({"mode":"transfer"}))?;
+        trace.observe(
+            "context-backoff",
+            &json!({"limit":12,"paced":false,"split":false,"drain":true,"context_step_ms":step}),
+        )?;
+        trace.observe(
+            "export-refusal",
+            &json!({"attempt":1,"reason":"fp-context"}),
+        )?;
+        trace.observe("fp-cut",&json!({"attempt":1,"mode":5,"pc":4,"occupied":0,"eligible":false,"timer_asserted":false,"state":11}))?;
+        trace.observe("fp-retry",&json!({"attempt":1,"busy":false,"busy_only":false,"short":false,"eligible":false,"withheld":false,"request_us":0,"suspended_us":1,"resume_us":2,"running_us":3,"delay_ms":wait}))?;
+        trace.observe("fp-cut",&json!({"attempt":2,"mode":0,"pc":4,"occupied":0,"eligible":true,"timer_asserted":false,"state":1}))?;
+        trace.finish(&json!({"context_attempts":2,"context_paced":false,"context_split":false,"context_drain":true,"context_step_ms":receipt,"final_stop":{"request_us":stop}}))
+    };
+    assert_eq!(replay(11, 11, 11003, 11)?["wait_ms"], 11);
+    assert!(replay(11, 11, 11002, 11).is_err());
+    assert!(replay(11, 23, 23003, 11).is_err());
+    assert!(replay(11, 11, 11003, 23).is_err());
+    assert!(replay(23, 11, 11003, 11).is_err());
+    Ok(())
 }
 
 #[test]
@@ -343,5 +409,63 @@ fn split_replay_requires_distinct_counts_and_matched_receipt() -> Result<()> {
     assert_eq!(r["same_sequence_context_ms"], 594);
     assert!(replay(46, true).is_err());
     assert!(replay(23, false).is_err());
+    Ok(())
+}
+
+#[test]
+fn deferred_drain_binds_first_wait_and_subsequent_generation() -> Result<()> {
+    let replay = |delay: u64,
+                  initial: u64,
+                  budget: u64,
+                  receipt: u64,
+                  stop: u64|
+     -> Result<Value> {
+        let mut trace = Trace::default();
+        trace.observe("source-storage", &json!({"mode":"transfer"}))?;
+        trace.observe(
+            "context-backoff",
+            &json!({"limit":12,"paced":false,"split":false,
+            "drain":true,"first_busy_wait_ms":69}),
+        )?;
+        for attempt in 1..=2 {
+            let (at, wait, drain) = if attempt == 1 {
+                (0, delay, Value::Null)
+            } else {
+                (
+                    69003,
+                    0,
+                    json!({"initial":initial,"seen":4,"begin_us":69006,"end_us":71006,
+                    "budget_ms":budget,"polls":2}),
+                )
+            };
+            trace.observe(
+                "export-refusal",
+                &json!({"attempt":attempt,"reason":"block-busy"}),
+            )?;
+            trace.observe("busy-source-resumed", &json!({"attempt":attempt}))?;
+            trace.observe("fp-retry",&json!({"attempt":attempt,"busy":true,
+                "busy_only":false,"short":false,"eligible":false,"withheld":false,"drain":drain,
+                "request_us":at,"suspended_us":at+1,"resume_us":at+2,"running_us":at+3,"delay_ms":wait}))?;
+        }
+        trace.observe(
+            "fp-cut",
+            &json!({"attempt":3,"mode":0,"pc":4,"occupied":0,
+            "eligible":true,"timer_asserted":false,"state":1}),
+        )?;
+        trace.finish(
+            &json!({"context_attempts":3,"context_split":false,"context_paced":false,
+            "context_drain":true,"first_busy_wait_ms":receipt,"final_stop":{"request_us":stop}}),
+        )
+    };
+    let ok = replay(69, 3, 200, 69, 71006)?;
+    assert_eq!(ok["polls"]["completed"], 1);
+    assert_eq!(ok["polls"]["waits"], 1);
+    assert_eq!(ok["busy_count"], 2);
+    assert_eq!(ok["shortened"], 2);
+    assert!(replay(68, 3, 200, 69, 71006).is_err());
+    assert!(replay(69, 1, 200, 69, 71006).is_err());
+    assert!(replay(69, 3, 1500, 69, 71006).is_err());
+    assert!(replay(69, 3, 200, 70, 71006).is_err());
+    assert!(replay(69, 3, 200, 69, 71005).is_err());
     Ok(())
 }

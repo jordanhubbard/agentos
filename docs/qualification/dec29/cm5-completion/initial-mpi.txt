@@ -1,0 +1,4 @@
+map 1 offset 81920 rank 5 exit 1 attempt 0
+pool rejected compute rejected task
+Abort(2) on node 0 (rank 0 in comm 0): application called MPI_Abort(MPI_COMM_WORLD, 2) - process 0
+reaped 12 descendants, none remain

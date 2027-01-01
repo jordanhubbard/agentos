@@ -1,0 +1,5 @@
+#468. Kill a real writer on a partial intent and partial completion write.
+Preserve unrelated validated history, leave no visible partial files and
+keep an interrupted completion unconfirmed. Preserve no-clobber, exact
+repeat, corruption refusal and existing journal encoding. Exercise both
+installed targets through SSH, manager loss, offline listing and host tests.

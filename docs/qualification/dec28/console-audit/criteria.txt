@@ -1,0 +1,1 @@
+Validate expected numbered samples, predecessor and independently saved prefix digest offline with no raw console output. Detect same-size edits, truncation, symlinks, extra files and wrong boots. Exercise rotation, loss, interruption and resume with real QEMU SSH. Repeat installer and runtime qualification.

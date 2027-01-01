@@ -2,6 +2,7 @@
 
 For Arm receiver loss between intent and first resume, use [the cancellation drill](dec24/intent-cancel/README.md). Keep storage fenced if control of the paused receiver was interrupted.
 See the [combined live migration and resource lab](dec24/live-fence/README.md) for the isolated QEMU topology, commands, interruption points and evidence restrictions.
+For the default Arm reservations with a short first busy wait and subsequent storage polling, see the [deferred drain measurements and interruption tests](dec29/live-deferred-drain/README.md).
 Use [paired resource and guest replay](dec24/live-sockets/README.md) to verify the two ownership barriers and enforce the live-series limits.
 See the [source block scheduling experiments](dec24/source-period/README.md) for the 100 ms and 250 ms profiles and their retry coverage limits.
 See [pending journal writes](dec24/held-write/README.md) to exercise busy export, verify the durable retry and replay deadline failures.
@@ -479,6 +480,37 @@ record with a backup. This procedure is a design requirement. It cannot
 be exercised by the local board harness.
 
 ### Disk and ownership fault matrix
+
+For the [live resource lab](dec27/validation-release/), inspect both
+validation/2 and release/2. A ready proposal plus a missing release
+requires continued isolation. If the arbiter dies before validator
+retirement, keep both workloads stopped. Verify the stale validator
+cannot write or delete, compare the original decision revision and
+confirm quarantine in release/2. Check owner, start/2, both grant
+records, the two service counters and local disk identities before
+considering a separately fenced replacement. Never erase a decision
+or synthesize a ready release after an uncertain transaction.
+The lab injects arbiter VM death with a surviving host. Loss of the
+host or quorum requires independent fencing before recovery.
+
+In the live replica lab, treat a transport timeout as an ambiguous
+write. The [stalled-provider tests](dec26/replica-stall/) cover a
+remote change after the local error. A free gate permits inspection.
+It cannot prove that the remote request stopped. The
+[lost reply test](dec27/replica-lost-ack/) kills the local writer after
+the remote file changed. Even a surviving provider with an open client
+must refuse reads, flushes and later writes while the marker exists.
+
+1. Keep both workloads paused and withhold storage and network grants.
+   Check the provider log for the affected offset and preserve
+   `replica.pending`, the owner record and both histories.
+2. Fence and stop both providers and the remote service before reading
+   either backing file for recovery. Verify process exit and independent
+   revocation receipts. Hold on disagreement or missing evidence.
+3. Use a fresh private root and an independently verified committed
+   snapshot under a new epoch. Never delete the marker to resume the
+   old export or retry a write based solely on its error response.
+   The disposable lab does not automate snapshot selection or regrant.
 
 After installing the handoff and cluster dependencies above, use a
 private checkout with no other board build active. Leave
@@ -1446,6 +1478,11 @@ parent-death test.
 
 ### Rehearse disk membership, gateway rotation and cold recovery
 
+For direct membership from the private compact diagnostic kit see
+[the compact rehearsal](dec28/compact-quorum/README.md). It uses the
+separate zpq2Mm ARM virt disk. The Pi 5B archive is checked but never
+booted by that target. The expanded disk workflow follows below.
+
 Use the Linux desktop rehearsal dependencies and local mTLS quorum tools
 above, with aarch64-linux-gnu-gcc, U-Boot build tools, mtools, sfdisk,
 sgdisk and fsck.fat on PATH. All suites use private copies of regular
@@ -1571,10 +1608,16 @@ and [ledger](results.md#december-21--uefi-installation) cover disposable
 QEMU drives. The new media are separate from the portable cluster lab.
 The two 64 MiB FAT images each contain BOOTX64.EFI and BOOTAA64.EFI.
 
-* **inventory.img** reports capacities and block sizes on the firmware
+* **inventory.img** reports the [firmware console inventory](dec31/efi-console/),
+  capacities and block sizes on the firmware
   console. The displayed sizes include the USB boot device. Photograph
   the entire screen within 20 seconds. A shutdown request follows.
-  No writer or disk records are linked into this program.
+  No writer or disk records are linked into this program. Record the
+  Serial I/O handle count, transport hints and text dimensions. Capture
+  the actual output independently. A USB adapter can be attached with
+  zero firmware serial handles. Have display capture available for the HP.
+  Confirm SSH to the separate manager independently at each stage.
+  An EFI handle alone cannot confirm a runtime UART or routing after reboot.
 * **install.img** is an automatic writer for the two pinned diagnostics.
   It has no confirmation prompt. Keep it off physical machines. It
   scans for an enrolled disk, writes, checks and requests shutdown.
@@ -1883,6 +1926,30 @@ the exact claim and durable disk. Never force-delete a reservation to
 recover capacity. This lab tears down the store on exit.
 
 ### Supervisor death during release
+
+The [compact publication gate](dec28/compact-publication/README.md)
+exercises intact and damaged guest records on both sides of release.
+Use the managed ARM virt archive and the compact diagnostic kit.
+It also replaces the private runner path during each trial.
+
+```sh
+unset PC99_INSTALLED PC99_INSTALLED_SHA256 PAIR_INPUT AOS_PORTABLE_LAB
+export TMPDIR=/var/tmp CARGO_NET_OFFLINE=true
+export BOOT_KIT="$PWD/_build/evidence/boot-kit-ClAkw9/boot-kit"
+export ARMVIRT_BOOT_DIR="$PWD/_build/evidence/armvirt-managed-NBWfvm"
+timeout -k 25 1430 make GUEST_OS=none qualification-compact-publication
+```
+
+Each test runs its damaged case before its intact control. Expect two
+inner disk record failures and a successful outer test result. For
+individual trials set AOS_CLUSTER_GUEST_LOSS to before-release,
+after-release, before-release-damage or after-release-damage and run
+`make GUEST_OS=none qualification-installed-compact-guest-io`. The
+individual target leaves the executable in place. Both damage cases
+must return nonzero with the specific record mismatch, successful
+post-error state comparison and no replacement boot. Preserve the
+original release and attached storage for investigation. A release
+record by itself cannot establish disk integrity.
 
 Use the installed PC99 and managed ARM virt inputs described above.
 The [standalone lab](../../boards/qemu-aarch64/LAB.md) can also run
@@ -2318,6 +2385,48 @@ deployment and cluster membership remain separate gates.
 
 ### HP and Pi admission media
 
+For the frozen compact diagnostic kit, run the [read-only input preflight](dec31/compact-media/) before QEMU rehearsal. Keep the automatic EFI writer off physical machines.
+
+For the [v0.9.0 diagnostic payloads](dec26/boot-media/), use the
+host tooling containing the Pi SDK selection and PC99 provisioning
+updates from issues #533 and #534. The original tag predates these
+builder fixes. Keep the kit private. The optical image for testing
+is `pair/diagnostics/agentos-pc99.iso`. Never package the negative
+control from the pc99 build directory. The independent SSH management
+environment remains separate. These disks cannot install an operational
+cluster.
+
+For [EFI and SSH qualification](dec26/efi-management/), set
+`MGMT_PROFILE=release09` only with the raw install.img from the exact
+reviewed v0.9.0 kit. The [combined diagnostic build](dec27/integration/)
+packages the Full HD survivor without root module debug sections and
+uses `MGMT_PROFILE=compact` with its own reviewed raw writer. A fresh
+kit can have a different GPT identity and receipt. Check its manifest
+against the specific enrollment before the EFI steps. Leave the profile
+unset for the legacy compressed writer. All automatic writers are for
+disposable QEMU files only.
+
+For an [Arm virt cold boot from the disk just written](dec31/arm-installed/),
+run `MGMT_RESULT="$(mktemp -d)/result" make GUEST_OS=none qualification-arm-installed`
+with the pinned Arm payload, EFI headers and management dependencies.
+The private writer has a separate tag. Keep the Pi disk readback and
+physical Pi boot as independent checks.
+
+With ARM_INPUTS set, run `make qualification-pi-sdk` to check the
+standalone board tools against a conflicting SDK path. SEL4_SDK
+selects the outer agentOS build. The Pi tools obtain their own
+Microkit SDK from the verified archive.
+
+For the exact enrolled compact diagnostic kit use the same prerequisites
+and run `make GUEST_OS=none qualification-compact-kit`. To repeat just
+the disk and archive stages from an existing compact admission build,
+use `PAIR_INPUT="$build/pair" make GUEST_OS=none qualification-rebuild-compact`.
+Both commands publish `boot-kit` under a new evidence directory only
+after pinned rehearsal. Check the new result.json for this run's timing.
+The transported provision.json retains the original enrollment timing.
+These replicas share disk identifiers. Keep them in separate disposable
+QEMU environments. See [checks and EFI commands](dec28/compact-rebuild/).
+
 Use the Linux x86-64 desktop build environment and pinned ARM_INPUTS
 from the earlier kits. Allow at least 60 GB free on local scratch.
 Build from the repository root. Keep the evidence directory printed
@@ -2393,6 +2502,214 @@ Follow the [management build and operator procedure](dec21/management/README.md)
 The SSH session lands in a private Linux VM with root privileges. Open
 the corresponding diagnostic link before target boot. Terminate the
 management VM and rotate credentials at the transition to runtime.
+
+For a PC with no firmware UART, the [display qualification](dec31/ssh-display/)
+uses a dedicated manager session for screen snapshots. Use installer
+or runtime only. Never attach a target UART, second producer or debugger
+to the same channel. The capture host keeps monitor authority. Supply
+a complete, trusted 1920×1080 binary PPM file on that host. An HDMI
+capture source for physical machines remains unqualified.
+
+Use a new private archive directory. Set MGMT_OUT to the running
+manager's private directory on the capture host. Set MGMT_IDENTITY,
+MGMT_KNOWN_HOSTS and MGMT_PORT as for management-read. Set MGMT_MANAGER
+to the expected manager boot UUID from the independently pinned SSH
+session. Transfer the sender receipt over a trusted path if the operator
+and capture host are separate. Both the raw file and archive expose
+all visible screen content. Restrict retention and access accordingly.
+
+```sh
+set -eu
+umask 077
+snap=$(mktemp -d /var/tmp/aos-display.XXXXXXXX)
+unset MGMT_PREVIOUS MGMT_PREVIOUS_SHA256
+MGMT_PPM="$source_ppm" make -s GUEST_OS=none management-send-display >"$snap/sent.json"
+export MGMT_DISPLAY_SHA256=$(jq -er .packet_sha256 "$snap/sent.json")
+export MGMT_ARCHIVE="$snap/first.frame"
+make -s GUEST_OS=none management-read
+MGMT_PPM="$snap/first.ppm" make -s GUEST_OS=none management-extract-display
+```
+
+Complete each read and extraction before sending again. For the next
+read set MGMT_PREVIOUS to the previous successful frame path, refresh
+the packet pin and use new output filenames. A sender receipt only
+confirms local submission. If SSH read a partial packet, preserve it
+and repeat the read to a fresh path with the same previous cursor and
+same pin, without sending again. Stop on loss, manager change or an
+uncertain send. Start a new isolated session before resuming. No image
+can establish current liveness or justify replaying a control command.
+
+For a [two-target installation rehearsal](dec31/installed-pair/), use
+`make GUEST_OS=none qualification-installed-pair` with private QEMU
+storage. This test deliberately stops the PC99 emulator while the Arm
+worker tests run. Use the paired replay target to verify the archived
+session and restart records. No physical disks may be supplied.
+
+For [placement of one diagnostic progress job](dec31/arm-placement/)
+use `make management-place` with the enrolled private manager inventory
+in MGMT_POOL. Require exclusive control of a fresh target and manager.
+A successful job retires worker 1 and consumes sequences 1 through 6.
+Never retry an uncertain dispatch or redirect it to another member.
+The progress claim is local to one manager boot. Never clear it to
+recover capacity. Fence the target, preserve receipts, reconcile state
+and enroll a new manager for a fresh target boot.
+
+Rebuild the arm-runtime management initrd for the [monotonic
+progress interval](dec31/arm-interval/). The manager waits at least
+500 ms between the first progress reply and the next STATUS. A clock
+error or insufficient progress requires fencing even when STOP was
+sent. Preserve stderr, the manager ID and request ID. Reconciliation
+does not repeat the timed operation.
+
+For a missing SSH receipt on the updated diagnostic managers, preserve
+the original MGMT_POOL and the MGMT_MANAGER and MGMT_REQUEST printed on
+stderr before submission. Fence against additional work. Set those exact
+values and run [`make management-reconcile-arm`](dec31/arm-reconcile/)
+or [`make management-reconcile-pc`](dec31/pc-reconcile/) for the original
+job. These operations inspect historical evidence without dispatch.
+An unavailable manager, uncertain channel, missing receipt or validation
+failure leaves the outcome unresolved. Success cannot establish current
+liveness or grant permission to reuse a worker. Keep the control lock
+and claim intact and never guess a new command sequence.
+
+A [PC SSH timeout](dec31/pc-timeout/) can occur before a grant or
+after the entire job has finished. A timeout alone cannot distinguish
+them. Keep the original manager alive and preserve its console. On
+the same pinned boot, repeat only the read-only inspection with the
+same request ID. Compare the returned challenge with the single grant
+and terminal survivor log. An empty claim can also result from a
+crash between sending and recording, so even an empty claim requires
+fencing. A later confirmation cannot erase a missed deadline.
+
+For [operator-side history](dec31/manager-history/), create a persistent
+private directory (0700) and export its absolute path as MGMT_JOURNAL
+**before** submission. Use a local Linux filesystem supporting O_TMPFILE
+and hard links through procfs. The [publication test](dec31/manager-publication/)
+uses ext4. Unsupported storage fails closed. Before first use, set
+TMPDIR to a private scratch directory on the same mount, outside the
+journal, and run `make GUEST_OS=none test-management-place`.
+Keep MGMT_JOURNAL set for live reconciliation. Save the
+boot ID and request ID separately. With those MGMT_MANAGER and MGMT_REQUEST
+values, run `make GUEST_OS=none management-history-arm` or
+`make GUEST_OS=none management-history-pc`. Neither needs MGMT_POOL.
+A historical receipt confirms a recorded result only. If only the intent
+survives, use live reconciliation with the original manager if available.
+Otherwise preserve the unresolved record and fence independently. Never
+delete entries to unlock work, retry under another ID or infer nonexecution
+from missing files. Monitor space and back up the directory privately.
+
+If the operator lost the IDs, stop concurrent submissions and reconciliation
+against this journal. From the trusted operator account run
+`make -s GUEST_OS=none management-journal-list` with just MGMT_JOURNAL
+set. Check success and parse the complete JSON array before using any row.
+The [offline inventory](dec31/manager-inventory/) lists the recorded job,
+manager boot ID and request ID. An `unconfirmed` row needs reconciliation
+or independent fencing even when another job on the same boot completed.
+Preserve unexpected files and inspect a private backup on errors. The
+inventory supports up to 4096 requests. Individual history lookups remain
+available for larger journals.
+
+Within a runtime role, follow the [target restart procedure](dec31/managed-reboot/).
+Stop control traffic and preserve the management cursor. Confirm the
+old instance is fenced before accepting a new boot. Never retransmit an
+unconfirmed command or infer target continuity from the SSH connection.
+
+If a [snapshot reports collector unavailable](dec31/collector-stop/),
+keep the last verified cursor. Treat the interval as unknown. Check
+the independent management shell, logger process state and private
+diagnostic link. Do not use an empty file as evidence of idle time.
+After recovery resume from the last verified frame on the same
+management boot and inspect skipped bytes. Preserve the old archive
+if the manager rebooted and start a fresh one. Never replay control
+commands to test whether the console is working.
+
+Use [management-watch](dec27/management-watch/) for bounded SSH
+monitoring. Use a new archive and cursor for each manager boot.
+Use a private directory on the Linux management host with procfs mounted.
+The reader refuses a symlink as the archive directory. If the directory
+changes during a watch, stop and verify the original directory before
+[resuming](dec28/console-archive-pin/) from its last complete frame.
+
+The [Arm control helper](dec31/arm-control/) checks receipts against the
+two-worker admission state machine. Exit 4 means START was granted but
+the worker was already retired at observation. Treat inconsistent
+replies as uncertain execution. Do not replay or guess the next sequence.
+The [interrupted exchange guard](dec31/control-loss/) blocks further
+helper commands on that manager. Preserve the console and operator
+logs. Never remove or truncate /run/node.lock to resume. Fence the
+target independently, reconcile possible side effects, discard the
+old channel and enroll a fresh manager for a confirmed fresh target
+boot. Apply this procedure for an ambiguous SSH disconnect even
+when the manager has no marker. Obtain approval before physical actions.
+
+In the [disposable Arm restart test](dec31/arm-late/), preserve
+`late-read.json` with `late.partial` or `late.received`. The first
+file separates the remote reader's exit status and declared size from
+the locally received byte count. A missing header leaves the remote
+outcome unknown. Only `late.bin` has passed the STATUS 14 comparison
+against STATUS 13. Even a valid late reply leaves the guard in force.
+
+For a separate serial source see [receive-only input](dec31/serial-input/).
+Use a dedicated management instance and private channel. The tested
+source is a Linux PTY. No firmware console path has been qualified.
+
+#### Two diagnostic jobs through one inventory
+
+See the [PC99 admission procedure](dec31/pc-admission/) for the
+private QEMU scenario. Use fresh manager boot IDs and pinned keys
+in the [ordered inventory](dec31/arm-placement/). Only a pc-runtime
+manager can accept `make management-place-pc`. Launch the manager
+before PC power-on and submit during that boot. Ordinary runtime
+remains read-only. The separate arm-runtime manager accepts
+`make management-place`. Neither command transfers executable code.
+A missing receipt leaves execution uncertain. Retain both captures,
+isolate and stop the disposable VMs, then provision new boot IDs and
+keys. Do not clear a claim, reissue after reconnect, or infer fencing
+from a closed SSH session. This lab provides no HP USB console path.
+
+#### Verify a recorded watch before resuming
+
+Keep the JSON lines from `management-watch` on separately protected
+storage outside the frame directory. Each successful line includes
+`archive_sha256` covering the watch through that frame. Treat the
+metadata and digests as private. Stop recording and keep the directory
+unchanged during the [offline audit](dec28/console-audit/). The command
+needs Linux procfs and the same user, with no manager or SSH credentials.
+Use the original sample count, the archive's absolute path, and the
+same MGMT_PREVIOUS frame used at watch startup, if any.
+
+For a ten-sample watch started without a previous frame, set the
+trusted digest from the tenth saved line. Use a private work directory.
+
+```sh
+umask 077
+unset MGMT_PREVIOUS MGMT_PREVIOUS_SHA256
+export MGMT_ARCHIVE="$work/watch-a" MGMT_SAMPLES=10
+export MGMT_ARCHIVE_SHA256="$(jq -er 'select(.archive_sha256) | .archive_sha256' "$work/trusted-final.json")"
+make -s GUEST_OS=none management-audit >"$work/audit.json" || exit 1
+jq -e '.pin_verified and .skipped == 0' "$work/audit.json" || exit 1
+export MGMT_PREVIOUS="$MGMT_ARCHIVE/$(jq -er .last "$work/audit.json")"
+export MGMT_PREVIOUS_SHA256="$(jq -er .last_sha256 "$work/audit.json")"
+unset MGMT_ARCHIVE_SHA256
+MGMT_ARCHIVE="$work/watch-b" make -s GUEST_OS=none management-watch
+```
+
+The last step uses the original SSH environment and interval. The
+resume pin checks the exact bytes read before opening the connection.
+It does not revalidate earlier frames. Each input frame must be regular,
+owned by the operator, inaccessible to group and others, with one link.
+The audit checks exactly the requested files 000 onward, including
+empty samples. Extra files, missing numbers, a changed boot or an
+incorrect digest cause a nonzero exit without a cursor.
+
+After interruption, preserve the directory first. If only a prefix was
+published, use its exact length and corresponding saved digest. Record
+the incomplete watch separately. A positive `skipped` count means
+console history was lost. On a fresh watch it includes bytes discarded
+before the initial read. On a resumed watch it starts at the previous
+cursor. Without MGMT_ARCHIVE_SHA256, the command reports structural
+consistency with `pin_verified=false`. Never use a digest recomputed
+from suspect files to establish their authenticity.
 
 ### Installed enrollment and voter restart
 

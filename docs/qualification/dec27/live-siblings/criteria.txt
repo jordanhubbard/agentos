@@ -1,0 +1,7 @@
+#556. Keep both vCPU pins on 8 and 10. Compare the normal 0-15
+lab mask with 0-8,10,12-15 after verifying both SMT pairs in sysfs.
+Run storage/network/storage on each configuration with the same
+runner, guest reservations, held write, independent grants and clock,
+TCP, disk and ownership checks. Require three replies below 5000000
+microseconds, final stop and total limits, exact offline replay and
+rejection of mixed placement or invalid topology. Retain all misses.

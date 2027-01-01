@@ -70,8 +70,30 @@ struct PcPin {
 
 const DESKTOP_FAT: &str = "4f846ff9caa413b0b295495409f84dd2a9dd00d538043c925b0696a819ebd16b";
 const REFRESHED_DESKTOP: &str = "69927172cb5c4b40f976e51276b713c3f0ff33bc8a5dfd45458f12454b3cb90b";
+// v0.9.0 optical, port and USB survivor checks. Keep this pair out of
+// cluster_pc's distinct membership inputs until that path is exercised.
+const RELEASE_DESKTOP: PcPin = PcPin {
+    profile: PcMedia::Survive,
+    disk: "705ef26debf01d7b0eca16207e42457124fa29362a5ecd976191a2dd03c39729",
+    fat: "67553deef2ff2c8ea1a89fde9fe80f8b4cdb79adb58784156dbad669a23f174f",
+};
+
+// Full HD survivor with the debug sections removed from the GRUB
+// module only. Like the release profile, this grants no cluster role.
+const COMPACT_DESKTOP: PcPin = PcPin {
+    profile: PcMedia::Survive,
+    disk: "f243496e97fb36e0fbe2f80ceaa6874e8139ecb2cbe7e297a622530789dfb151",
+    fat: "f4c25dda445182522d56bb428b625b9ba01d49c35166ec8012bddaed0e20f0f9",
+};
+
+fn provision_pins() -> impl Iterator<Item = &'static PcPin> {
+    PC_PINS.iter().chain([&RELEASE_DESKTOP, &COMPACT_DESKTOP])
+}
+
 fn desktop_fat(digest: &str) -> bool {
     matches!(digest, DESKTOP_FAT | REFRESHED_DESKTOP)
+        || digest == RELEASE_DESKTOP.fat
+        || digest == COMPACT_DESKTOP.fat
 }
 const PC_PINS: &[PcPin] = &[
     PcPin {
@@ -164,7 +186,9 @@ const PC_PINS: &[PcPin] = &[
 ];
 
 fn pc_profile(digest: &str) -> Option<PcMedia> {
-    PC_PINS.iter().find(|p| p.fat == digest).map(|p| p.profile)
+    provision_pins()
+        .find(|p| p.fat == digest)
+        .map(|p| p.profile)
 }
 
 fn accepted_partition(pc: bool, digest: &str) -> bool {
@@ -253,7 +277,7 @@ fn exercise_pc(run: &Run, disk: &Path, digest: &str) -> Result<()> {
     Ok(())
 }
 
-fn capacity(text: &str, minimum: u64) -> Result<u64> {
+pub(super) fn capacity(text: &str, minimum: u64) -> Result<u64> {
     let bytes: u64 = text.parse()?;
     ensure!(
         (minimum..=128 * 1024 * MIB).contains(&bytes) && bytes.is_multiple_of(512),
@@ -326,7 +350,13 @@ fn layout(table: &Value, pc: bool, bytes: u64) -> Result<()> {
     Ok(())
 }
 
-fn install(run: &Run, stage: &Path, input: &Path, pc: bool) -> Result<Value> {
+fn install(
+    run: &Run,
+    stage: &Path,
+    input: &Path,
+    pc: bool,
+    enrolled: Option<&Value>,
+) -> Result<Value> {
     let (name, key, original, fat) = if pc {
         ("pc99", "PC99_BYTES", 66 * MIB, 64 * MIB)
     } else {
@@ -343,10 +373,15 @@ fn install(run: &Run, stage: &Path, input: &Path, pc: bool) -> Result<Value> {
         &source,
         original,
     )?;
+    if let Some(record) = enrolled {
+        ensure!(
+            record["bytes"] == bytes && record["source_sha256"] == pin,
+            "wrong compact {name} source or capacity"
+        );
+    }
     let expected_fat = if pc {
         let profile = service_media()?;
-        PC_PINS
-            .iter()
+        provision_pins()
             .find(|p| p.profile == profile && p.disk == pin)
             .context("wrong PC99 diagnostic or disk digest")?
             .fat
@@ -364,13 +399,15 @@ fn install(run: &Run, stage: &Path, input: &Path, pc: bool) -> Result<Value> {
     if pc {
         // Build both headers in place. Copying the old GPT and padding
         // would leave a stale backup table at the former end of disk.
-        run.step(
-            "gpt",
-            Command::new("sgdisk")
-                .args(["-n", "1:2048:+64M", "-t", "1:ef00"])
-                .arg(&disk),
-            30,
-        )?;
+        let mut gpt = Command::new("sgdisk");
+        gpt.args(["-n", "1:2048:+64M", "-t", "1:ef00"]);
+        if let Some(record) = enrolled {
+            // Only the private compact replica uses the historical GPT IDs.
+            gpt.arg("-U")
+                .arg(record["disk_id"].as_str().context("compact GPT")?)
+                .args(["-u", "1:68044938-BD2A-4DE1-A5E6-42D52835A383"]);
+        }
+        run.step("gpt", gpt.arg(&disk), 30)?;
         out.seek(SeekFrom::Start(MIB))?;
         partition(&source, fat, &mut out)?;
     } else {
@@ -583,6 +620,7 @@ pub(super) fn test(run: &Run) -> Result<Value> {
     match std::env::var_os("AOS_EFI_PROVISION") {
         None => provision_pair(run, &input),
         Some(mode) if mode == "1" => efi::sized(run, &input),
+        Some(mode) if mode == "rebuild-compact" => kit::rebuild(run, &input),
         _ => bail!("invalid EFI provision mode"),
     }
 }
@@ -590,8 +628,8 @@ pub(super) fn test(run: &Run) -> Result<Value> {
 fn provision_pair(run: &Run, input: &Path) -> Result<Value> {
     let stage = run.dir.join("incomplete");
     fs::create_dir(&stage)?;
-    let pc = install(run, &stage, input, true)?;
-    let pi = install(run, &stage, input, false)?;
+    let pc = install(run, &stage, input, true, None)?;
+    let pi = install(run, &stage, input, false, None)?;
     let mut sums = File::create_new(stage.join("SHA256SUMS"))?;
     let mut archives = File::create_new(stage.join("SHA256SUMS.zst-files"))?;
     for d in [&pc, &pi] {
@@ -651,14 +689,25 @@ mod tests {
         ));
     }
     #[test]
+    fn release_desktop_is_provisioning_only() {
+        for pin in [&RELEASE_DESKTOP, &COMPACT_DESKTOP] {
+            assert!(desktop_fat(pin.fat));
+            assert!(!desktop_fat(pin.disk));
+            assert!(!PC_PINS
+                .iter()
+                .any(|p| p.disk == pin.disk || p.fat == pin.fat));
+            assert!(pc_profile(pin.fat) == Some(PcMedia::Survive));
+            assert!(!accepted_partition(false, pin.fat));
+        }
+    }
+    #[test]
     fn service_and_foundation_are_pc_only() {
-        for pin in PC_PINS {
+        for pin in provision_pins() {
             let hash = pin.fat;
             assert!(pc_profile(hash) == Some(pin.profile));
             assert!(!accepted_partition(true, pin.disk));
             assert_eq!(
-                PC_PINS
-                    .iter()
+                provision_pins()
                     .filter(|p| p.disk == pin.disk || p.fat == pin.fat)
                     .count(),
                 1

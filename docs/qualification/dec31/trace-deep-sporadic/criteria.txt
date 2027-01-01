@@ -1,0 +1,11 @@
+#492. Private Arm virt MCS QEMU. Change only requester refill
+policy from default to sporadic against deep 4000/100000 us.
+Keep serial and collector 2000/50000 each, active startup, IRQ
+behavior, 56 extra refills, priorities, all authorities, pressure,
+original paired baseline, 100 generations, and one second deadline.
+Rotate sporadic/deep/stock, deep/stock/sporadic, stock/sporadic/deep.
+Then sporadic RX and unmodified stock restoration. Preserve every
+attempt. Require correct identity and protocol for all, and three of
+three sporadic trials strictly below 5% median rate loss and 10% p99
+growth on direct, batch and combined before a fresh 30-boot campaign.
+No promotion on pilot data. Test altered flags and duplicate captures.

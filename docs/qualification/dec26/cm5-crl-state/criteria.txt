@@ -1,0 +1,7 @@
+Under the same job ID and certificates, copy all job files before a
+signed local withdrawal. After exiting, restart from the copy with older
+valid policy. Require denial before listening. Verify that omitted, empty,
+occupied, shared, symlinked, aliased, interrupted or foreign policy state
+cannot initialize or downgrade an external job. Restore all nine maps
+with the current list. Check the original job mode, SIGKILL recovery,
+network, host and mixed QEMU regressions. External state is trusted.

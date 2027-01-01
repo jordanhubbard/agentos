@@ -1,0 +1,22 @@
+{
+  "elapsed_ms": 7378,
+  "error": null,
+  "evidence": {
+    "board": "pc99",
+    "bytes": 8000000000,
+    "capture_origin_verified": false,
+    "desktop_full_hd": true,
+    "disk_id": "52694FBB-A076-49DA-B7E5-FA7FD2699705",
+    "fat_sha256": "f4c25dda445182522d56bb428b625b9ba01d49c35166ec8012bddaed0e20f0f9",
+    "pc99_service_ipc": true,
+    "physical_boot_tested": false,
+    "physical_write": false,
+    "sha256": "84431fc58049ba09fc6c677cbfe61d913d129620a6404eaae9ad91b3e309623c",
+    "slot_and_write_denial": true,
+    "survivor": true,
+    "zstd": true
+  },
+  "passed": true,
+  "schema": 1,
+  "suite": "readback"
+}

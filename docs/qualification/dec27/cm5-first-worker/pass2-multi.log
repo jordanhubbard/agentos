@@ -1,0 +1,1 @@
+pool stopped at transfer(s, &welcome, 4, false, until) && welcome == identity.version

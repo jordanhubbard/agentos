@@ -1,0 +1,1 @@
+failed line 12: file && fread(&original, sizeof(original), 1, file) == 1 && !fclose(file)

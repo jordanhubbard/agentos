@@ -1,0 +1,11 @@
+period rc=2
+Error: Condition failed: `live_trace_schedule(serial).is_err() && verify_trace_refills(serial).is_err()`
+error: test failed, to rerun pass `-p xtask --lib`
+
+refills rc=2
+Error: Condition failed: `serial.lines().filter(|line| line.contains("trace refills") ||
+line.contains("trace SC")).eq([refills.as_str(), bound.as_str()])`
+error: test failed, to rerun pass `-p xtask --lib`
+duplicate rc=2
+Error: duplicate guest timing series
+error: test failed, to rerun pass `-p xtask --lib`

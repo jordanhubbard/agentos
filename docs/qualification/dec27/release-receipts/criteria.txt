@@ -1,0 +1,6 @@
+#563. For retired validators bind each saved validation and release
+transaction to the observed quorum and revision. Reject missing,
+wrong-cluster, stale, unsuccessful, malformed or extra put responses,
+mixed release protocols and evidence stripped from one side. Replay
+the stock archived trials without changing timing verdicts or
+requiring release receipts from pre-release deployments.

@@ -250,10 +250,10 @@ Important runtime contracts for external users:
   FreeBSD 15.0 assets into `_build/guest-images`. ISOs are cached in
   `AGENTOS_ISO_DIR` (default `${XDG_CACHE_HOME:-~/.cache}/agentos/isos`); on
   cache miss they are downloaded from the vendor's official site
-  (`cdimage.ubuntu.com`, `download.freebsd.org`) and persisted there for
-  future runs. The VMM build and QEMU runtime use those build-local images
-  by default; set `AGENTOS_FREEBSD_IMAGE`/`FREEBSD_IMAGE` only when testing
-  a non-default FreeBSD image.
+  (`cdimage.ubuntu.com`, `archive.freebsd.org`) and persisted there for
+  future runs. To use a local copy of the pinned FreeBSD DVD, set
+  `AGENTOS_FREEBSD_IMAGE` or `FREEBSD_IMAGE`. The profile's SHA-256
+  still applies. See [guest media staging](guest-profiles.md).
 
 - **WASM agent execution**: `swap_slot` PDs load and execute WASM binaries
   via the embedded wasm3 interpreter. Binaries must be signed with

@@ -1,0 +1,8 @@
+#492. Three serial20 grouped diagnostic boots then clean stock. Same
+four STATUS boundaries as trace-status-edges. Separate host wall ns
+by observed requester and serial release queue overlap (neither,
+requester, serial, both), phase, arm and guest duration <15, [15,25),
+>=25 ms. Count waits carried in across boundaries. Check all 12800
+calls per boot against serial. Reject broken queue sequences, duplicates
+and event clock errors. Preserve configuration, caps, pool pressure,
+deadline and both arms. No timing promotion or 30 boot substitution.

@@ -1,0 +1,24 @@
+#468. Operator-host journal opt-in. Reserve the request ID exclusively
+before any submission command. Refuse reuse across manager or job changes,
+including incomplete dispatches. Publish a checked receipt before stdout.
+Live inspection can complete a matching intent. A missing receipt is
+unconfirmed. Offline queries must require original boot, ID and job,
+recheck content, never connect, and fail closed on corruption or mismatch.
+Exercise installed Arm and PC99 over pinned loopback SSH, suppress CLI
+output, recover only after manager QEMUs are killed and reaped, compare
+against terminal PC console and independent Arm sequence 7. Retain duplicate,
+revocation, reboot and image checks. Run regressions without the journal.
+No network fencing, media power-loss or exactly-once claim.
+
+Second run. Keep both installed jobs and all recovery checks. Force
+the new dispatcher's stdout to /dev/full. Require an explicit output
+error, duplicate refusal, and recovery after both manager deaths.
+An independently refused dispatch with a new ID must leave intent
+only, reject reuse and never yield success through history.
+
+After both full and ordinary refused invalid progress, retain the same
+half-second request, six commands, 4096 floor, integrity and retirement
+checks. Expose only the failure class and worker one's two sampled counts
+on the admin error channel. Verify every injected failure and rerun
+journal and ordinary installations with the diagnostic manager.
+Repeat ordinary on CPUs 8-15 with the same deadlines, helper, count floor and requested sampling interval. Keep short control as a failure.

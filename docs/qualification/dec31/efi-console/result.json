@@ -1,0 +1,20 @@
+{
+  "cleanup": {
+    "children_remaining": 0,
+    "owner_lost": false,
+    "reaped": [],
+    "scratch_removed": true,
+    "worker_status": "exit status: 0"
+  },
+  "elapsed_ms": 91881,
+  "error": null,
+  "evidence": {
+    "display_match": true,
+    "inventory_sha256": "d3242a9be60a9f571da83159c2b3cfc7d885ac7d575a8ea233b8e339563672fe",
+    "physical_boot_tested": false,
+    "physical_write": false
+  },
+  "passed": true,
+  "schema": 1,
+  "suite": "rehearse"
+}

@@ -1,0 +1,13 @@
+#556. QEMU lab with one active guest. Compare seven-net20-guest56-blk2
+against seven-net20-guest56. Use live-100-share45 on both sources.
+Transfer 3 percentage points of the unused secondary slot to three
+receiver block services, 1 point each. Keep periods, active guest,
+monitors, network, workload, storage, retries and all gates fixed.
+Require exact serial bindings, both object and ELF guest schedules,
+corrupt and mixed archive denial and unchanged previous replay.
+Run three fresh transfers per arm, storage/network/storage withdrawal.
+Require functional checks, shortened retry coverage and all callbacks
+strictly below five seconds online and offline in the same series.
+Preserve all failures. Compare staged read ticks, rejection interval,
+stop bounds, disk visibility and callbacks. No hardware or second
+tenant claim.

@@ -1,0 +1,32 @@
+agentos-pc99.raw.zst: OK
+agentos-pi5b.raw.zst: OK
+provision.json: OK
+virtboot.bin: OK
+6301f6a1e375d641e95f80e16370aaa90f5b7346261de055adb8179abe38ea16  SHA256SUMS
+f243496e97fb36e0fbe2f80ceaa6874e8139ecb2cbe7e297a622530789dfb151  pc99/agentos-pc99.raw
+629efff0a7d1231483757b57c66071b10b75740ec021b8a1937d6115cb73022e  pc99/agentos-pc99.iso
+853d5427f47177df1ee31171c6b3e033a87157703b2da87feb225d3b222c9795  pc99/agentos-pc99.efi
+e7c5f29e0f5cdb007ba4787d0611a824ba2072563aa3b08b0968811989d0b58f  arm/agentos-pi5b.raw
+9bd7009d0aa66278126cf2de4b3656804e7eb4356de0cc97ac1fb6f708168e3e  arm/virtboot.bin
+
+No problems found. 4029 free sectors (2.0 MiB) available in 2
+segments, the largest of which is 2015 (1007.5 KiB) in size.
+f4c25dda445182522d56bb428b625b9ba01d49c35166ec8012bddaed0e20f0f9  -
+ESP executable matches
+true
+agentos-pc99.raw.zst: OK
+agentos-pi5b.raw.zst: OK
+provision.json: OK
+virtboot.bin: OK
+ee6b80ececf38e5137507b81e5c87a6fd9fe34ee698fe58120272e7a55953707  SHA256SUMS
+f243496e97fb36e0fbe2f80ceaa6874e8139ecb2cbe7e297a622530789dfb151  pc99/agentos-pc99.raw
+629efff0a7d1231483757b57c66071b10b75740ec021b8a1937d6115cb73022e  pc99/agentos-pc99.iso
+853d5427f47177df1ee31171c6b3e033a87157703b2da87feb225d3b222c9795  pc99/agentos-pc99.efi
+e7c5f29e0f5cdb007ba4787d0611a824ba2072563aa3b08b0968811989d0b58f  arm/agentos-pi5b.raw
+9bd7009d0aa66278126cf2de4b3656804e7eb4356de0cc97ac1fb6f708168e3e  arm/virtboot.bin
+
+No problems found. 4029 free sectors (2.0 MiB) available in 2
+segments, the largest of which is 2015 (1007.5 KiB) in size.
+f4c25dda445182522d56bb428b625b9ba01d49c35166ec8012bddaed0e20f0f9  -
+ESP executable matches
+true

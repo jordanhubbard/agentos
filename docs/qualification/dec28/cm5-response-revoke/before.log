@@ -1,0 +1,6 @@
+nextUpdate=Dec 30 04:31:46 2026 GMT
+{"case":"normal","boards":6,"tiles":144,"native_executions":144,"retries":0,"start_to_coordinator_exit_ms":22813,"cut_to_coordinator_exit_ms":0,"passed":true}
+failed line 513: matches(serial, "CM5_FAILED_TILE_REVOKED") == (failed && !silent_replay)
+make[1]: *** [mk/qualification.mk:2716: test-cm5-native-pool] Error 1
+make[1]: Leaving directory '/var/tmp/tmp.EZG8qpvFVO/src'
+make: *** [mk/qualification.mk:2277: qualification-cm5-tile-early] Error 2

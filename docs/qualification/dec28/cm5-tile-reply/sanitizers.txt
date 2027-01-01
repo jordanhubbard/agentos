@@ -1,0 +1,8 @@
+clang tile_reply
+PASS native stencil reply lengths 1..480, active and unused words, atomic rejection
+clang link_ranges
+{"intervals":216528,"map_transitions":true,"capacity":24,"dirty_tiles":4560}
+gcc tile_reply
+PASS native stencil reply lengths 1..480, active and unused words, atomic rejection
+gcc link_ranges
+{"intervals":216528,"map_transitions":true,"capacity":24,"dirty_tiles":4560}

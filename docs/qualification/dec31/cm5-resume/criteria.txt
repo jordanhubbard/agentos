@@ -1,0 +1,9 @@
+#516. Two mixed Linux deployments, three Arm workers and three x86
+workers per x86 coordinator. SIGKILL after verified save 3 of map 5.
+Reap coordinator and require each former worker to exit in error.
+Fresh processes in same guests, fresh TLS on a second port, same job
+and enrolled members. Restore 4 x 24 and 3 tiles then compute 21 and
+24. Check all six verified step results and final sum 4031247. Reject
+a different job selector before listening. Keep initial binary and slot
+refusals. Regression normal mixed case. Process loss only, no reboot,
+power durability, remote fencing, hardware accelerator or seL4 claim.

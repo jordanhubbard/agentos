@@ -1,0 +1,9 @@
+#516. Split x86 mixed Linux fixture stdout from the kernel console.
+Preserve the raw files and validate slot and launch epoch, exact link
+and dial receipts and distinct boot IDs. Require clean poweroff and
+fail on kernel panic, RCU stall or missing, swapped, mixed or truncated
+files. Keep existing archive, target and single-thread checks. Keep
+watch coverage of both streams. Exercise ordinary and worker-loss CPU
+and Mesa Vulkan, including CPUs 16-31 where the two controls failed.
+Force concurrent kernel output and refuse an unpaired console.
+No physical, seL4 or intermittent stall resolution claim.

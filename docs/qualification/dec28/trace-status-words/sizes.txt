@@ -1,0 +1,21 @@
+stock-1
+   text	   data	    bss	    dec	    hex	filename
+   6522	     12	   5272	  11806	   2e1e	_build/qemu_virt_aarch64/serial_pd.o
+words-1
+   text	   data	    bss	    dec	    hex	filename
+   6778	     12	   5272	  12062	   2f1e	_build/qemu_virt_aarch64/serial_pd.o
+words-2
+   text	   data	    bss	    dec	    hex	filename
+   6778	     12	   5272	  12062	   2f1e	_build/qemu_virt_aarch64/serial_pd.o
+stock-2
+   text	   data	    bss	    dec	    hex	filename
+   6522	     12	   5272	  11806	   2e1e	_build/qemu_virt_aarch64/serial_pd.o
+stock-3
+   text	   data	    bss	    dec	    hex	filename
+   6522	     12	   5272	  11806	   2e1e	_build/qemu_virt_aarch64/serial_pd.o
+words-3
+   text	   data	    bss	    dec	    hex	filename
+   6778	     12	   5272	  12062	   2f1e	_build/qemu_virt_aarch64/serial_pd.o
+rx
+   text	   data	    bss	    dec	    hex	filename
+   6778	     12	   5272	  12062	   2f1e	_build/qemu_virt_aarch64/serial_pd.o

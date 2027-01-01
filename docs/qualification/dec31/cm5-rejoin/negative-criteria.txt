@@ -1,0 +1,5 @@
+Companion host TLS case. A fresh authenticated replacement for the lost
+map 5 worker sends the prior map number on its first successful map 6
+reply. Require rejection for mismatched reply from slot 1 at expected
+offset and attempt. Only maps 1-5 may complete or verify. Require the
+remaining request suite and a positive mixed rejoin repeat.

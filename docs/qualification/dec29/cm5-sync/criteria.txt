@@ -1,0 +1,1 @@
+Verify and fsync a fenced checkpoint under its lock through a separately authorized forced command. Require exact receipt after file, checkpoint directory and parent sync. Fail closed on identity, profile, input, lock and digest errors. Inject sync failures and check that no positive receipt escapes. Preserve import no-replace and existing key limits.

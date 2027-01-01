@@ -1,0 +1,43 @@
+{"previous_image_accepted_padding":true}
+{"signed_dirty_response_rejected":true}
+{"case":"normal","verified":true}
+{"case":"loss","verified":true}
+{"case":"unacked","verified":true}
+{"case":"requests","verified":true}
+{"case":"padding","verified":true}
+{"missing_tile_padding_refusal_rejected":true}
+{"missing_end_padding_refusal_rejected":true}
+{"altered_credit_rejected":true,"missing_execution_rejected":true}
+mkdir -p "/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/release09/signedvalue516/legacy"
+cc -std=c11 -O2 -Wall -Wextra -Werror -DCM5_FLEET_SCOPE tools/cm5-pool/stencil.c tools/cm5-pool/test_stencil_input.c -o "/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/release09/signedvalue516/legacy/test-fleet-input"
+cc -std=c11 -O2 -Wall -Wextra -Werror -DCM5_GATEWAY -idirafter kernel/agentos-root-task/include tools/cm5-pool/stencil.c tools/cm5-pool/test_stencil_input.c -o "/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/release09/signedvalue516/legacy/test-native-input"
+"/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/release09/signedvalue516/legacy/test-fleet-input"
+{"step":1,"points":32771,"sum":4086378,"verified":true}
+{"step":2,"points":32771,"sum":4076451,"verified":true}
+{"step":3,"points":32771,"sum":4068403,"verified":true}
+{"step":4,"points":32771,"sum":4058480,"verified":true}
+{"step":5,"points":32771,"sum":4045088,"verified":true}
+{"step":6,"points":32771,"sum":4031247,"verified":true}
+"/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/release09/signedvalue516/legacy/test-native-input"
+{"step":1,"points":2303,"sum":286957,"verified":true}
+{"step":2,"points":2303,"sum":286257,"verified":true}
+{"step":3,"points":2303,"sum":285692,"verified":true}
+{"step":4,"points":2303,"sum":284996,"verified":true}
+{"step":5,"points":2303,"sum":284053,"verified":true}
+{"step":6,"points":2303,"sum":283081,"verified":true}
+{"boards":6,"rejections":6,"native_executions":0,"passed":true}
+failed line 297: n > 0 && (size_t)n == strlen(expected) + 1 && line[n - 1] == '\n' && !memcmp(line, expected, n - 1)
+rejected epoch
+failed line 297: n > 0 && (size_t)n == strlen(expected) + 1 && line[n - 1] == '\n' && !memcmp(line, expected, n - 1)
+rejected policy
+failed line 297: n > 0 && (size_t)n == strlen(expected) + 1 && line[n - 1] == '\n' && !memcmp(line, expected, n - 1)
+rejected reason
+failed line 138: fgetc(f) == EOF && feof(f) && !ferror(f)
+rejected trailing
+failed line 305: matches("root.log", "CM5_LIMIT mutated word 95 value 15640157\n") == 1
+rejected sample
+{"boards":6,"rejections":6,"native_executions":0,"passed":true}
+failed line 462: !seen[map - 1][off / AOS_LINK_WORDS]++
+failed line 357: matches("root.log", record) == 1
+failed line 596: !memcmp(words, reference[map] + off, count * sizeof(*words))
+{"map":1,"saved":1,"fresh":143,"wrong_map_denied":true,"wrong_slot_denied":true,"damaged_tile_denied":true}

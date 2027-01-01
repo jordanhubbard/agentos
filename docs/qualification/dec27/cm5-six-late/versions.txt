@@ -1,0 +1,17 @@
+9e1eb354dd006c35d5b1d7c47303a50056c2286a
+ ec86afdcd662b5976d11d4994acf1b11a2979882 vendor/microkit (ec86afd)
+ e60776acc31097ca063806c257f07a3ec05eacf8 vendor/sel4 (e60776a)
+cc (Ubuntu 15.2.0-16ubuntu1) 15.2.0
+OpenSSL 3.5.5 27 Jan 2026 (Library: OpenSSL 3.5.5 27 Jan 2026)
+aarch64-linux-gnu-gcc-15 (Ubuntu 15.2.0-16ubuntu1) 15.2.0
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+SPIRV-Tools v2026.1 unknown hash, 2026-02-06T09:16:33+00:00
+rustc 1.98.0 (88d9e12ae 2026-08-18)
+microkit-sdk-2.3.1-agentos-e60776ac-cr2-four-board
+94e37ccd7694d894e0d21f3f7c2e964046c77ce1c9208e11aa62fc98eb621696  _build/guest-images/ubuntu-26.04-aarch64-Image
+3026f953ad6aa14bbaba11b1a357087fd8c0dfcf75983cea1d03cc6c1700dc73  /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/cm5lab/arm/sysroot/usr/lib/aarch64-linux-gnu/libvulkan_lvp.so
+6844c9ce40f6b54ae0a3338cd7f6fb66c25f3a47f907ca64e0952f40cfe6e269  tools/cm5-pool/launch.c
+1bc4a39d4a09557af91d5f454ef468418359d534ad29c14ea79f499505527a3c  tools/cm5-pool/network.c
+f46afccbbd5d8fa122554eb4e4ec6ffa126891fc61301f73cc9cdf0d5aa54ede  tools/cm5-pool/arm_init.c
+8e7f872bd4acb8c71ea7ea67eba655960a5a63108dcb9e2ac44245d6a26217cf  tools/cm5-pool/mandelbrot.c
+8227d0b20f9a8c5328a94d3b005fe5c65817f512fd305430d3746c6d69038326  tools/cm5-pool/test_dispatch.c

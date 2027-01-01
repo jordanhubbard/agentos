@@ -1,0 +1,9 @@
+#492. Compare the unchanged requester and collector with the active
+service packing STATUS directly in its IPC buffer through one common
+eight-word writer. Preserve bad slots, labels, baud, IRQ handling,
+the full frame, grants, schedule, one wake, pressure, ordering,
+recovery and 1 s deadline. Run stock-1 words-1 words-2 stock-2 stock-3
+words-3 then separate candidate RX. Require rate loss strictly below
+5% and p99 increase below 10% on direct, batch and combined in all
+three candidate launches before running 30 boots. Compare both
+encoders with poisoned buffers, high counters and denied slots.

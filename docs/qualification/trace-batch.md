@@ -1,5 +1,388 @@
 # Serial IPC under pool exhaustion
 
+[Four STATUS calls per iteration](dec31/trace-four/) retained the same
+64 synchronous requests per batch. All three candidates missed batch and
+combined p99. Two also missed direct p99 by IPC return. Keep stock. Run
+`make GUEST_OS=none qualification-trace-four-replay`.
+
+Removing measured [guest budget retry intervals](dec31/trace-retry-ranks/)
+from traced batches alone would put all nine diagnostic boots inside both
+longer-scope limits. Symmetric removal would leave all nine outside at least
+one limit. Reproduce with
+`make GUEST_OS=none qualification-trace-retry-ranks-replay`.
+
+[Inline peer copies](dec31/trace-inline/) removed the library calls in
+both exercised direct prefixes. One of three passed. Each failing boot
+had seven batches above its p99 ceiling. Keep stock. Run
+`make GUEST_OS=none qualification-trace-inline-replay`.
+
+[Direct writer prefixes](dec31/trace-prefix/) kept the grouped collector
+ELF identical. Neither modeled contiguous prefix used the inline paired
+stores. All three trials missed direct costs. Keep stock. Replay with
+`make GUEST_OS=none qualification-trace-prefix-replay`.
+
+[Paired Arm STATUS transfers](dec31/trace-pair-words/) reduced the
+requester tail clear from four stores to two. All three candidate
+boots missed direct p99. Keep stock. Reproduce with
+`make GUEST_OS=none qualification-trace-pair-words-replay`.
+
+[Halving the serial period](dec31/trace-serial10/) cut long traced
+ReplyRecv waits from 155 to 9. More frequent refusals doubled the total
+serial retry time. No candidate passed all costs. Reproduce with
+`make GUEST_OS=none qualification-trace-serial10-replay`.
+
+[Proportional refill capacity](dec31/trace-refill-pair/) preserved the
+three active reservations. Both control and candidate missed at least
+one cost limit in all three boots. Keep stock. Run
+`make GUEST_OS=none qualification-trace-refill-pair-replay`.
+
+[Kernel admission](dec31/trace-budget-edges/) localized sender queue
+time in 15–25 ms calls to budget retries on both arms. Most requester
+wait time followed a positive remainder below the execution minimum.
+Run `make GUEST_OS=none qualification-trace-budget-edges-replay`.
+
+[Release queue overlap](dec31/trace-queue-edges/) covered 99.05% of
+host wall time in traced 15–25 ms batch calls in three diagnostic boots.
+Most overlap occurred on the requester before handling and on serial
+after encoding. Run `make GUEST_OS=none qualification-trace-queue-edges-replay`.
+
+[Service timing](dec31/trace-status-edges/) put 2.45% of elapsed
+traced STATUS ticks for 15–25 ms batch calls inside the measured
+handler interval. [Sporadic serial replenishment](dec31/trace-unblock/)
+at the same 20 ms period missed batch p99 on all three ordinary trials.
+Keep the unchanged gate. Replay both checks with
+`make GUEST_OS=none qualification-trace-status-edges-replay qualification-trace-unblock-replay`.
+
+[20 ms serial scheduling](dec31/trace-serial20/) reduced the number of
+traced STATUS intervals reaching 25 ms in diagnostic runs. Their summed
+elapsed time stayed near 9.6 s. All three ordinary candidates missed
+direct rate and batch p99. Run `make GUEST_OS=none qualification-trace-serial20-replay`.
+
+[Measured batch phases](dec31/trace-deep-phases/) leave four of six
+diagnostic boots outside the cost limits even after crediting every
+tick after decision 64. Reproduce the fixed-sample bounds with
+`make GUEST_OS=none qualification-trace-deep-phases-replay`.
+
+[Requester period and paired writes](dec31/trace-deep-group/) compares
+all four combinations with the same requester binary. The first two
+combined boots met direct limits and missed batch p99. The
+[aligned requester with paired writes](dec31/trace-joined/) missed
+direct p99 on all three boots. In two, even zero cost after IPC return
+would have left a direct miss at fixed timings. Keep the current
+implementation. Reproduce the two comparisons with
+`make GUEST_OS=none qualification-trace-deep-group-replay qualification-trace-joined-replay`.
+
+[Short retained child budgets](dec29/trace-retained-burst/) shortened
+100 replacements to 11.45–11.94 guest seconds with cooperative Yield.
+One of three met every cost limit. Both direct tail misses already
+exceeded the threshold by IPC return. Reproduce with
+`make GUEST_OS=none qualification-trace-retained-burst-replay`.
+
+[Same-turn label reuse](dec29/trace-turn-tag/) cut formatting from two
+to one for paired records drained together in host tests. Only one boot
+per build met all timing limits. The stock collector remains in use.
+Run `make GUEST_OS=none qualification-trace-turn-tag-replay`.
+
+[Bounded suspension before probing](dec29/trace-frozen-child/) moved
+work into admission. Neither trial met costs and both had longer
+lifetimes than the controls. Run `make GUEST_OS=none qualification-trace-frozen-child-replay`.
+
+[IRQ binding and requester yield](dec29/trace-irq-turn/) missed costs in
+four of six diagnostics. The schedule checker rejected all six as expected.
+Run `make GUEST_OS=none qualification-trace-irq-turn-replay`.
+
+[Early child suspension](dec29/trace-park-poll/) reached 12 of 100 children
+with one poll and 33 with two. Both missed the cost target. The stock
+image was restored. Run `make GUEST_OS=none qualification-trace-park-poll-replay`.
+
+The [30-boot bounded wait campaign](dec29/trace-bounded/) passed all
+protocol checks. Seven boots met all cost limits. With measured IPC
+and batch times held fixed, removing direct post-return work would
+recover no additional complete boots. Run
+`make GUEST_OS=none qualification-trace-bounded-replay` to reproduce
+the cost failure and challenge the endowment count on a scratch copy.
+
+[Bounded waits with a fresh child context](dec29/serial-child/) cover
+the ordinary serial parent and a deliberately silent generation 50.
+The parent reaped the silent child in 2.003 guest seconds after the
+probes and finished all 50 replacements. The ordinary RX control missed
+batch and combined throughput limits. The diagnostic boot is excluded
+from the 30-boot cost gate. Run `make test-serial-rx-timeout` and
+`make GUEST_OS=none qualification-serial-child-replay`.
+
+The [cursor probe](dec29/trace-even-span/) observed odd addresses on
+all 100 direct records. The first trial's even-only stores never ran
+on that trajectory. A revised writer copied one leading byte before
+nine aligned pairs and used in-place decisions where space permitted.
+Two boots met both direct limits. All three failed batch and combined
+costs. Retain stock. Use `make GUEST_OS=none qualification-trace-cursor-replay`
+for functional checks and `qualification-trace-cursor-screen` for cost.
+
+[Packing 64 decisions into one register](dec28/trace-decision-mask/)
+preserved ordered outcomes and sustained RX with both private layouts.
+Alignment reduced 64 byte stores to four paired stores. Neither variant
+met all cost limits in any pilot. Keep the ordinary writer. Run
+`make GUEST_OS=none qualification-trace-mask-replay` to verify 13 boots
+and `qualification-trace-mask-screen` to reproduce the cost failure.
+
+[Joint STATUS timing checks](dec28/trace-span-fit/) rejected impossible
+peak placements. On one of three fresh diagnostic boots even shortening
+the longest allowed and denied calls in every traced batch to one tick
+each would leave combined p99 above the limit. The ordinary control
+missed direct p99 by IPC return. Keep the original limits and run
+`make GUEST_OS=none qualification-trace-span-fit-replay` for the captures.
+
+The [37 ms requester](dec28/trace-phase/) missed batch p99 in all
+three boots, as did both 40 ms and stock controls. Replaying elapsed
+differences showed more 40 ms than 37 ms matches in the 37 ms trial.
+Retain the stock schedule. Use `make GUEST_OS=none qualification-trace-phase-replay`
+to check all 11 captures and `qualification-trace-phase-screen` to
+reproduce the rejected performance verdict.
+
+[Varying collector refills independently](dec28/trace-collector-refills/)
+left all 12 paired pilots outside at least one cost limit. Both sustained
+RX boots passed and the original image was restored. Run
+`make GUEST_OS=none qualification-trace-collector-refills-replay`.
+Paired series now include `minimum-generations.json` with the fewest
+samples that would need to improve in each of three separate scenarios.
+The measured verdict remains unchanged.
+
+[Silent child recovery](dec28/trace-child-timeout/) exercises timeout,
+teardown and replacement under the retained CPU reservation. Run
+`make test-child-budget-timeout QEMU_TEST_TIMEOUT=300` and
+`make GUEST_OS=none qualification-child-timeout-replay`. Both the fault
+and its cooperating control stay outside the ordinary cost gate.
+
+[Reusing the last drained position](dec28/trace-drain-credit/) passed
+the protocol checks but missed direct rate limits on all three pilots
+by IPC return. Keep the existing writer. Run
+`make GUEST_OS=none qualification-trace-credit-replay` for host
+equivalence, all six paired boots, sustained RX and stock restoration.
+
+[Requester Yield before the first call](dec28/trace-admission/)
+missed direct limits on all three diagnostic boots. The same replay
+checks the prior writer's host comparisons, collector fault and client
+isolation runs. Run `make GUEST_OS=none qualification-trace-turn-replay`.
+Keep the existing scheduler and writer.
+
+[Aligned word stores](dec28/trace-words/) met all cost limits on one
+of three candidate boots. Keep the existing writer. Reproduce with
+`make GUEST_OS=none qualification-trace-words-replay`. Paired series
+now emit `direct-budget.json` with per-boot limits on a hypothetical
+constant post-IPC cost in ticks. A negative limit means the measured
+IPC intervals already preclude that target. The ordinary verdict uses
+the measured calls. Two historical 30-boot replays check the new
+report against the archived serial captures.
+
+[Retaining a single context](dec28/trace-context-reuse/) bounded
+the observed charge at all 300 teardown checkpoints across three
+Arm QEMU boots. Run `make test-child-budget-reuse QEMU_TEST_TIMEOUT=300`
+or `make GUEST_OS=none qualification-trace-context-reuse-replay`.
+This separate profile does not count toward ordinary latency acceptance.
+
+[Spawned child CPU accounting](dec28/trace-child-budget/) found 7.21%
+charged across 300 stock child lifetimes despite a nominal 1% reservation
+per fresh scheduling context. Shortening the burst reduced the observed
+share to 1.07% in a separate diagnostic series. None of the three
+ordinary candidates passed all timing limits. Keep stock and replay
+with `make GUEST_OS=none qualification-trace-child-budget-replay`.
+
+[A single pair capacity check with child Yield](dec28/trace-yield-space/)
+met batch and combined limits on all three unmarked pilots. None met
+both direct limits. Both p99 misses were already present by IPC return.
+Keep stock. Run `make GUEST_OS=none qualification-trace-yield-space-replay`
+to replay both pilot orders, the failed RX marker and corrected RX run.
+
+The [fixed STATUS receiver](dec28/trace-idle-call/) rejected an
+injected counter and reduced code size, but all three candidates
+missed direct cost limits. Keep stock. After Cargo dependency setup,
+run `make GUEST_OS=none test-trace-idle-call-host qualification-trace-idle-call-replay`
+to compare the decoders and replay the fault, paired and RX boots.
+
+The [20 ms requester trial](dec28/trace-request20/) eliminated observed
+retry windows of at least 25 ms but increased cumulative retry time
+from 518 to 857 ms over 600 calls per schedule. All three ordinary
+candidates missed cost limits. Keep stock. Use
+`make GUEST_OS=none qualification-trace-request20-replay` to see
+RETRY_TOTALS by arm and PILOT_RANKS by boot and scope.
+
+The [requester wake probe](dec28/trace-retry-clock/) found at least
+25 ms of refill eligibility delay in 17 of 20 long Call retry windows.
+The other three included extra wakes. Use
+`make GUEST_OS=none qualification-trace-retry-clock-replay` to inspect
+the failed checks and separate release timing from later delays.
+
+The [dual refill trial](dec28/trace-dual-eight/) halved observed Call
+retries across three diagnostic boots per profile. Deliveries taking
+at least 25 ms increased from 12 to 17. No ordinary boot met all six
+limits. Keep stock and replay with
+`make GUEST_OS=none qualification-trace-dual-eight-replay`.
+
+The [shared STATUS call and in-place decisions](dec28/trace-span-call-series/)
+passed all 30 functional checks. Only boots 14 and 18 met every cost
+limit. Keep the stock implementation. Reproduce both recorded failures
+with `make GUEST_OS=none qualification-trace-call-series-replay qualification-trace-span-call-series-replay`.
+For ordinary paired runs, costs.json lists the boot numbers missing
+measurements, exceeding each limit or satisfying all six. The full
+qualification verdict remains in result.json.
+
+The [RX deadline replay](dec28/trace-rx-space/) checks three failed
+gates and the adjacent producer trial. On new paired drain failures,
+look for `[xtask:test] trace drain failure` immediately after the
+serial footer. The JSON reports six guest tick intervals and the first
+observed expired boundary. Keep the failure verdict even if a breakdown
+is absent. Replay the captures with
+`make GUEST_OS=none qualification-trace-rx-space-replay`.
+
+[In-place decisions after a single reservation](dec28/trace-pair-span/)
+met batch and combined cost limits in three paired boots. Direct
+throughput missed once and direct p99 missed twice. Keep the stock
+producer. Run `make GUEST_OS=none qualification-trace-pair-span-replay`
+to replay the measurements and exercise collector visibility.
+
+[Matching kernel budget checks to serial requests](dec28/trace-kernel-clock/)
+found long requester Call retries in 12 of 14 slow deliveries under
+the stock schedule. Eight extra requester refills reduced the observed
+retry count from 90 to 34 per 600 calls. All three uninstrumented
+candidates missed both batch and combined cost limits. Keep stock.
+Run `make GUEST_OS=none qualification-trace-kernel-clock-replay`
+to check the six diagnostic and six ordinary boots.
+
+[Service and requester timestamps](dec28/trace-service-clock/) located
+long delays on both sides of the STATUS handler. In the final three
+diagnostic boots the receive timestamp preceded or matched the send
+timestamp for 596 of 600 requests. Five deliveries still took at least
+25 ms after both timestamps. Replay all nine diagnostic boots with
+`make GUEST_OS=none qualification-trace-service-clock-replay`.
+The qualification reader excludes these instrumented runs.
+
+The [joint producer and collector trial](dec28/trace-both-ends/)
+missed the direct rate limit on all three candidate boots. In two
+the cost already exceeded the limit at IPC return. Keep stock.
+`make GUEST_OS=none qualification-trace-endpoints-replay` checks the
+seven captures, stale generations and collector snapshots before,
+between and after two publications at all 4,080 offsets.
+
+[Checking space once for two records](dec28/trace-pair-space/)
+met the direct cost limits on three paired boots. Two missed batch
+limits and the separate sustained RX boot missed direct limits.
+Keep the original writer. The host suite now exercises concurrent
+publication through loss counter wrap and 50,000 record pairs.
+Run `make GUEST_OS=none qualification-trace-pair-space-replay`
+to compare the archived images and exercise the candidate writer.
+
+The [eight serial RX boots](dec28/trace-rx-adjacent/) met the drain
+deadline. Only one met every cost limit. Replay the eight captures and
+two earlier deadline misses with
+`make GUEST_OS=none qualification-trace-rx-adjacent-replay`.
+The live launcher also checks each IRQ against its expected batch.
+
+The [four-decision trials](dec28/trace-quad/) met the one-second
+deadline across 900 pairs. Neither four byte stores nor an aligned
+word store passed every cost limit. Keep the original requester.
+When an approval replaces a denial or vice versa, the host now
+reports the first differing decision within the batch. Both the
+batch and combined readers reject the capture.
+
+The [packed STATUS header](dec28/trace-tagfast/) failed the direct
+cost gate in all three repeat boots. One stock control passed all
+limits. Keep the original service. The test parent now identifies
+the exact malformed request on failure. Separate MR0 and MR1
+narrowing faults stopped at challenges 10 and 11 respectively.
+
+The [40 ms requester](dec28/trace-request40/) kept the same CPU share
+and passed all three p99 limits on each of three boots. Batch throughput
+loss ranged from 10.19% to 35.55%, above the 5% limit throughout. None
+of the three stock controls passed every limit either. Keep stock.
+Replay now separates elapsed times around both periods and reports
+positive and negative paired differences by generation.
+
+The [v3 batch diagnostic](dec28/trace-call-spans/) separates STATUS
+wrapper time by outcome from the rest of the decision loop. In boot 2
+removing the complete publication tail in replay still left combined
+p99 19.83% above baseline. One of the two slowest generations spent
+2,756,037 ticks outside the wrappers before append. The other included
+a 2,981,766-tick direct call and its publication. The ordinary paired
+boot missed direct p99. No qualification change.
+
+The [two-record collector](dec28/trace-twin/) and shared STATUS
+requester passed all three batch throughput checks but missed batch
+p99 on every boot. Keep the stock collector. The host bridge now
+checks BUSY receipts and exact recovery output at all 319 incomplete
+prefixes and across the boundary between two tagged records.
+
+[Child Yield with a shared STATUS call](dec28/trace-yield-call/)
+missed batch p99 on two of three candidates and direct rate on two.
+Keep stock. The replay checker now compares drain and contiguous window
+columns across boots. It rejects truncated, reordered or noncanonical
+peak and p99 phase rows while retaining peak-only historical reports.
+
+[Short direct records with in-place batch decisions](dec28/trace-short-span/)
+missed the batch cost gate. Keep the original producer and collector.
+The live checker and replay now require complete delegation counters
+and reject conflicting protection-domain rows.
+
+[Combining the shared STATUS call with short direct events](dec28/trace-short-call/)
+missed batch p99 on every candidate. Two direct throughput misses
+were visible before publication. Keep the stock implementation.
+Replay now rejects substituting a receive-pressure verdict for a
+paired boot verdict and vice versa.
+
+[A shared STATUS call with four register words](dec28/trace-mr-call/)
+missed batch throughput on all three candidate boots. Two direct
+rate misses were already present at IPC return. Replay now rejects
+conflicting launcher verdicts anywhere in a boot transcript, including
+before the serial dump and in guest output.
+
+[Compact STATUS returns](dec27/trace-compact/) passed functional checks
+but missed combined p99 on all three candidate boots. Stock remains.
+Replay checks for reuse of either IPC timing column even when all four
+total columns change.
+
+[Separating the requester probes](dec26/trace-outline/) met deadlines
+in all 600 generations. Only one of three candidates met every cost
+limit. Replay now rejects reused timing columns and reports variation
+across untraced stock controls separately from qualification.
+
+[Short records with a 49 ms serial period](dec26/trace-window/)
+met batch limits on all three combined trials. None met every limit.
+Replay now compares both arms with separate stock boots and identifies
+generations where individually acceptable segments miss in combination.
+
+[Moving CPU time from collector to requester](dec26/trace-budget/)
+preserved all 600 deadlines. Batch p99 missed on all six boots.
+The reader rejects conflicting schedule fragments and checks host
+overflow and recovery writes before accepting RX replay.
+
+[Short direct records](dec26/trace-short-direct/) reduced observed median
+time after STATUS return. Two candidates missed batch throughput.
+The reader now rejects malformed tags that hid extra producer output.
+
+[Additional requester refills with IRQ binding](dec26/trace-sporadic-irq/)
+missed direct throughput on three of three candidates. Two already
+missed at STATUS return. Paired series now report both direct limits
+at that boundary in before-publication.json when IPC timings exist.
+
+[Encoding STATUS before the next receive](dec26/trace-encoded/)
+passed the one-second bound for all 600 generations. No candidate
+met every cost. In 30 of 31 direct p99 misses across 105 earlier
+pilot records, enough calls crossed the threshold before publication
+to miss even with zero further work at those recorded timings.
+
+[A shorter collector period](dec26/trace-quick/) met the deadline in all
+600 generations. Neither schedule met all costs. A separate diagnostic
+boot exceeded the batch p99 limit before signaling the collector.
+The replay reader checks timing tokens and the distinct RX workload.
+
+[Intermediate serial reservation](dec26/trace-mid/) met the deadline in all
+600 generations. Direct median missed on every candidate. Traced IPC
+alone exceeded the direct p99 limit on two of three candidate boots.
+
+[Fixed tag delimiters](dec26/trace-fixed/) met the deadline in all 600
+generations. Only one of three candidate boots passed every cost limit.
+The configured test now checks both labels and loss at every name length
+and ring offset. Production formatting is unchanged.
+
 [Idle collector turns](dec26/trace-idle/) passed the one second deadline in
 600 generations. Batch p99 exceeded the limit in all three candidate
 boots. Configured-ring host tests now check loss without new payload.
@@ -600,3 +983,9 @@ The [framed requester campaign](dec24/trace-snapshot/README.md#ordinary-30-boot-
 passed protocol checks and scheduling validation in all 30 boots.
 Only nine passed all three cost comparisons. Offline replay matched
 every sample and retained the failing cost verdict.
+
+The [shared STATUS requester campaign](dec28/trace-call-series/)
+passed all 30 functional checks. Three boots met every cost limit.
+Only seven boots met both batch limits.
+Keep the stock requester. Run `make GUEST_OS=none qualification-trace-call-series-replay`
+to reproduce the cost failure and compare its supporting reports.

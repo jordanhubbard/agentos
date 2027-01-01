@@ -1,0 +1,11 @@
+#468. QEMU comparison only. No physical claims or changes to guest or
+manager images. Change only the two single-vCPU installed targets from
+default TCG to tcg,thread=single. Keep installation, management, CPU
+models, memory, workloads, PC and Arm discarded receipt checks, 8s
+SSH deadline, 500ms interval, 4096 floor, fault and disk checks.
+Two rounds, one job per four logical CPUs in each round. CPUs 16–19
+and 24–27 run single then default. CPUs 20–23 and 28–31 run default
+then single. Preserve failures. Require every single-mode run to pass
+for a positive screen. Compare PC launch through inspection, manager
+interval, Arm progress, vCPU accounting and full test verdicts.
+No general qualification, causal inference or default promotion.

@@ -1,0 +1,9 @@
+#492 diagnostic. Compare retained cooperative 1000 us per 100 ms with
+250 us per 25 ms at 1% on the same QEMU Arm SDK, control/trial/trial/
+control/control/trial, then trial with generation 50 silent and one
+production paired boot. Require every prefix within burst plus 1%,
+unchanged protocol, pool pressure, tracing authority and one-second
+deadlines. Require all three trial boots to improve or match respective
+whole-generation lifetimes and pass all six strict costs (<5% median
+throughput loss, <10% p99 increase in direct, batch and combined).
+Keep all failures. No replacement for the fresh-context 30-boot gate.

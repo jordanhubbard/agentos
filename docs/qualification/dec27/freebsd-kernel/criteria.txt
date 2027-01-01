@@ -1,0 +1,1 @@
+#528 Check the existing profile kernel SHA-256 and byte bound on cache reuse and fresh ELF extraction before staging succeeds. Reproduce corruption with valid DVD and untouched source stamp. Refuse mismatched fresh extraction without publishing. Preserve DVD pin, URL and all existing probe timeouts. Run the full local isolation set.

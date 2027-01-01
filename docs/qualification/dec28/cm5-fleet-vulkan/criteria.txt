@@ -1,0 +1,1 @@
+Six distinct one-use grants across three ARM and three x86 Linux guests. Check 196608 pixels twice with 44979 capped each time, positive credits per slot, 24 distinct dispatches aligned with credit, zero retries, 12 policy receipts and six probes. Deny missing Vulkan driver. Regress CPU fleet and duplicate starts.

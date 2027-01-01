@@ -1,0 +1,2 @@
+CM5 guest entry before coordinator, polls=224
+CM5 guest entry before coordinator, polls=290

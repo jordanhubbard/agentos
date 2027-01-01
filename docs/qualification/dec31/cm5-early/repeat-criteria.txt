@@ -1,0 +1,9 @@
+During the original mixed-loss launch, slot 1 reached four CPUs
+and the kernel W+X check but printed no init message for over 45 s.
+Do not replace this series. Repeat both CPU cases with the original
+masks, then all four cases with only the x86 workers moved from two
+sibling threads of one physical core each to four independent cores
+each. Keep SMP, TCG, 90 s rendezvous and 120 s QEMU limits.
+Retain every failure. Require all four deployments for a complete
+wider-mask observation. These placements differ in core type and
+competition. No claim of causality, reliable fix or throughput gain.

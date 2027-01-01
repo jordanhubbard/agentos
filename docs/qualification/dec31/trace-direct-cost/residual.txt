@@ -1,0 +1,5 @@
+After first extraction, kernel-clock/eight-1 still fails even with
+both handoffs and both retry spans fully removed from traced times.
+For every boot report all traced generations still violating the
+strict original plain p99 limit under that subtraction. Preserve
+the nine IPC components and post for each. One crossing is allowed.

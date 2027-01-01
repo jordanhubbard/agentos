@@ -1,0 +1,7 @@
+#516. After the silent x86 worker in cm5-collect, retain early Linux
+serial and report the last observed startup stage per slot for direct
+mixed Linux QEMU. Preserve timeouts, seven boots, authority, TLS,
+all application/output and shutdown checks. Run CPU and software Vulkan,
+with and without worker loss. Require a real pre-init x86 boot failure
+to remain failed with diagnostics. Exercise the archived silent case
+separately. No physical, seL4, availability or root cause inference.

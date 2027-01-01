@@ -1,0 +1,1 @@
+QEMU only. Preserve the combined guest and monitor half core, service shares, absolute readiness, tile and admission deadlines. Require confirmed primary scheduling configuration on every worker, complete incorrect field rejection and six-worker clean result with all 24 dispatches. Repeat across CPU sets. Keep failures. No production change.

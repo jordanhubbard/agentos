@@ -1,0 +1,9 @@
+#492 f48dda1f. Compare the 19-byte and five-byte direct event with
+the original 50 ms serial context and the earlier promising 49 ms
+serial period in a four-way crossover on current sources. Keep 4%
+each, 56 extra refills, authority, 100 generations, exact decisions,
+loss, pressure, recovery, guest counter and one-second deadline.
+Order stock short window both / both window short stock /
+window stock both short. Require <5% median rate loss and <10% p99
+increase for direct, batch and combined on every combined boot
+before qualification. Preserve misses. Run RX pressure on both.

@@ -1,0 +1,16 @@
+#563. A pinned SSH echo cannot prove that the resource can reach
+the voters. Require regular authenticated linearizable reads using
+the service identity. Pause only the private voter forwarding process
+after both grants and arbiter exit, keeping SSH echo, carrier and
+the peer healthy. Require local inhibition while the grant remains
+live, refused Beta I/O, no publication, no dispatch, no reopening
+after forwarding resumes, conditional retirement, refused replay
+and unchanged volume. Test each role plus carrier-up packet loss,
+management reset and a healthy migration control. Preserve misses.
+
+First ordinary control stopped after deliberate loss of all voters.
+Retain the established-owner availability gate. Require a trusted
+post-replay settlement with observed Beta data and a matching fresh
+grant read, refuse premature and repeated settlement, verify progress
+and stale client refusal with all voters dead and the supervisor
+stopped. Repeat both fault orders, regressions and ordinary control.

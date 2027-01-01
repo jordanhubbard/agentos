@@ -50,6 +50,22 @@ jobs:
           workspaces: ". -> _build/cargo"
       - name: Run tests
         run: cargo test --workspace --exclude health-monitor --exclude log-aggregator --exclude agentos-pd
+      - name: Replay serial receive checkpoints and paired trace deadlines
+        run: make GUEST_OS=none qualification-trace-rx-adjacent-replay qualification-trace-rx-space-replay
+      - name: Check ring handoff and replay paired space checks
+        run: make GUEST_OS=none test-log-ring-host qualification-trace-pair-space-replay qualification-trace-pair-span-replay
+      - name: Verify 30-boot STATUS campaigns, recorded cost failures and authority rejection
+        run: make GUEST_OS=none qualification-trace-call-series-replay qualification-trace-span-call-series-replay qualification-trace-bounded-replay
+      - name: Check early suspension and silent child recovery
+        run: make GUEST_OS=none qualification-trace-park-poll-replay qualification-trace-frozen-child-replay qualification-trace-turn-tag-replay
+      - name: Verify rejection of notification-bound serial schedules
+        run: make GUEST_OS=none qualification-trace-irq-turn-replay
+      - name: Check requester and serial refill evidence against paired calls
+        run: make GUEST_OS=none qualification-trace-kernel-clock-replay qualification-trace-dual-eight-replay qualification-trace-retry-clock-replay
+      - name: Check short requester budgets against release times and ordinary pressure boots
+        run: make GUEST_OS=none qualification-trace-request20-replay
+      - name: Check fixed STATUS decoding and corrupt reply rejection
+        run: make GUEST_OS=none test-trace-idle-call-host qualification-trace-idle-call-replay
 
   # ---------------------------------------------------------------------------
   # WASM agent example builds
@@ -167,7 +183,7 @@ jobs:
             qemu-system-arm \
             device-tree-compiler \
             libarchive-tools \
-            curl
+            curl openssl
 
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
@@ -181,6 +197,46 @@ jobs:
         timeout-minutes: 20
         run: make test-guest-blk QEMU_TEST_TIMEOUT=480
 
+      - name: Exercise verified guest staging over loopback TLS
+        timeout-minutes: 5
+        run: make GUEST_OS=none test-guest-media-stage
+
+      # Restore only the DVD. The recipe verifies even an exact cache hit.
+      - name: Restore pinned FreeBSD guest media
+        id: freebsd-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        timeout-minutes: 10
+        continue-on-error: true
+        with:
+          path: ~/.cache/agentos/isos/FreeBSD-15.0-RELEASE-arm64-aarch64-dvd1.iso
+          key: freebsd-dvd-v1-${{ hashFiles('guest-profiles/freebsd.toml') }}
+
+      - name: Stage and verify FreeBSD guest media
+        id: freebsd-stage
+        timeout-minutes: 60
+        env:
+          AGENTOS_MEDIA_STALL_SECONDS: "120"
+          AGENTOS_FREEBSD_CACHE_MIRROR: "1"
+        run: make fetch-guest GUEST_OS=freebsd
+
+      # Avoid a separate multi-GiB cache for every PR merge ref.
+      - name: Save verified DVD from the default branch
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.freebsd-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        timeout-minutes: 10
+        continue-on-error: true
+        with:
+          path: ~/.cache/agentos/isos/FreeBSD-15.0-RELEASE-arm64-aarch64-dvd1.iso
+          key: freebsd-dvd-v1-${{ hashFiles('guest-profiles/freebsd.toml') }}
+
+      # Preserve the staging failure and collect the independent probes.
+      - name: Exercise Buildroot isolation after FreeBSD staging failure
+        if: failure() && !cancelled() && steps.freebsd-stage.outcome == 'failure'
+        timeout-minutes: 30
+        run: >-
+          make -j1 test-block-isolation-buildroot test-network-isolation-buildroot
+          test-virtualizer-authority-buildroot QEMU_TEST_TIMEOUT=120
+
       - name: Prove VMM block mapping isolation with seL4 faults
         timeout-minutes: 30
         run: make test-block-isolation QEMU_TEST_TIMEOUT=120
@@ -192,6 +248,10 @@ jobs:
       - name: Reject spoofed virtualizer attachments through seL4 IPC
         timeout-minutes: 10
         run: make test-virtualizer-authority QEMU_TEST_TIMEOUT=120
+
+      - name: Reject altered FreeBSD kernel images on extraction and reuse
+        timeout-minutes: 6
+        run: make GUEST_OS=none test-freebsd-kernel-stage
 
       - name: Upload QEMU serial logs
         if: always()
@@ -590,6 +650,9 @@ jobs:
       - name: GATE — make test-child-spawn
         timeout-minutes: 10
         run: make test-child-spawn
+      - name: Replay retained child scheduling context measurements
+        timeout-minutes: 5
+        run: make GUEST_OS=none qualification-trace-context-reuse-replay
       # fault_handler liveness and a usable fault ring. This PD has no service
       # endpoint and no device, so nothing else in this job moves if it never
       # starts -- and it never started, on any architecture, for the whole life
@@ -959,6 +1022,35 @@ jobs:
             fi
           fi
 
+  cm5-membership:
+    name: CM5 TLS membership and reply framing
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install loopback and software Vulkan dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libssl-dev openssl libvulkan-dev mesa-vulkan-drivers spirv-tools
+      - name: Exercise real TLS workers with disposable credentials
+        run: |
+          drivers=(/usr/share/vulkan/icd.d/lvp_icd*.json)
+          test "${#drivers[@]}" -eq 1 && test -f "${drivers[0]}" || exit 1
+          export VK_DRIVER_FILES="${drivers[0]}"
+          export CM5_LAB="$RUNNER_TEMP/cm5-members"
+          timeout -k 10 120 make test-cm5-probe-binding GUEST_OS=none
+          timeout -k 10 240 make test-cm5-members GUEST_OS=none
+          timeout -k 10 240 make test-cm5-requests GUEST_OS=none
+      - name: Preserve coordinator and worker output on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cm5-membership-logs
+          path: ${{ runner.temp }}/cm5-members/*.log
+          retention-days: 7
+
   rust-workspace-tests:
     name: Rust workspace tests (all crates, std features)
     runs-on: ubuntu-latest
@@ -1000,6 +1092,17 @@ jobs:
             exit 1
           fi
           echo "All Rust tests PASSED"
+
+      - name: Replay six-VMM and mixed Linux CPU and software Vulkan receipts
+        timeout-minutes: 10
+        run: |
+          make qualification-cm5-six-replay qualification-cm5-probe-replay GUEST_OS=none
+          make qualification-cm5-six-replay GUEST_OS=none CM5_SIX_PROOF=docs/qualification/dec29/cm5-completion
+          make qualification-cm5-fleet-replay qualification-cm5-fleet-cut-replay qualification-cm5-fleet-confirm-replay GUEST_OS=none
+          make qualification-cm5-six-integrity-replay GUEST_OS=none
+          make qualification-cm5-six-schedule-replay GUEST_OS=none
+          make qualification-cm5-six-deny-replay GUEST_OS=none CM5_SIX_PROOF=docs/qualification/dec26/cm5-input
+          make qualification-cm5-six-crl-replay GUEST_OS=none
 
   tcp-smoke-check:
     name: TCP/IP smoke check (lwIP net_server boot message)
@@ -1123,6 +1226,53 @@ jobs:
             { echo "FAIL: OP_VM_CREATE not found in agentos.h"; exit 1; }
           echo "✓ agentos.h contains OP_VM_CREATE"
 
+  cm5-recovery:
+    name: CM5 checkpoint recovery and signed revocation
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ". -> _build/cargo"
+      - name: Install software Vulkan and TLS dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libssl-dev libvulkan-dev mesa-vulkan-drivers spirv-tools vulkan-tools
+      - name: Exercise six local TLS workers with software Vulkan
+        run: |
+          icds=(/usr/share/vulkan/icd.d/lvp*.json)
+          test "${#icds[@]}" -eq 1 && test -f "${icds[0]}" || exit 1
+          export VK_DRIVER_FILES="${icds[0]}"
+          vulkaninfo --summary
+          make test-cm5-jobs test-cm5-revoke GUEST_OS=none CM5_LAB="$RUNNER_TEMP/cm5-recovery"
+      - name: Inject checkpoint file and directory sync failures
+        run: |
+          sudo apt-get install -y strace
+          make GUEST_OS=none qualification-cm5-sync-faults
+      - name: Check both stencil profiles and replay signed gateway denials
+        run: make GUEST_OS=none qualification-cm5-exact-replay qualification-cm5-signed-value-replay qualification-cm5-confirm-replay qualification-cm5-dispatch-policy-replay CM5_LAB="$RUNNER_TEMP/cm5-input"
+      - name: Replay signed native CPU results across coordinator loss
+        run: make GUEST_OS=none qualification-cm5-native-bind-replay qualification-cm5-native-restart-replay qualification-cm5-native-later-replay qualification-cm5-native-sparse-replay
+      - name: Replay quorum recovery after a signed wrong result
+        run: make GUEST_OS=none qualification-cm5-native-barrier-replay qualification-cm5-quorum-confirm-replay qualification-cm5-retire-replay qualification-cm5-retire-policy-replay
+      - name: Check board admission of signed stencil requests
+        run: make GUEST_OS=none qualification-cm5-board-scope-replay
+      - name: Replay child teardown and signed tile retries
+        run: make GUEST_OS=none qualification-cm5-tile-retry-replay
+      - name: Replay UART tile rejection and reassignment
+        run: make GUEST_OS=none qualification-cm5-uart-replay
+      - name: Preserve recovery diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cm5-recovery
+          path: ${{ runner.temp }}/cm5-recovery/*.log
+          if-no-files-found: warn
+
   # ---------------------------------------------------------------------------
   # E8-S4: Host-side TAP test suite — compile and run tests/api/ suites
   # Uses xtask test which compiles each suite with -DAGENTOS_TEST_HOST and
@@ -1143,6 +1293,13 @@ jobs:
 
       - name: Run xtask test
         run: cargo run --manifest-path xtask/Cargo.toml -- test
+
+      - name: Exercise storage fencing with disposable Unix NBD services
+        timeout-minutes: 8
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends nbdkit nbdkit-plugin-dev libnbd-dev libssl-dev
+          make GUEST_OS=none test-epoch-replica test-epoch-identity test-epoch-owner test-epoch-lost-ack
 
   # ---------------------------------------------------------------------------
   # E8-S4: xtask build check — verify the task runner itself compiles cleanly

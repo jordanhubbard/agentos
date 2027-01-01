@@ -1,0 +1,2288 @@
+[
+  {
+    "boot": "edge1",
+    "profile": "serial20",
+    "ranks": {
+      "both": {
+        "all": {
+          "max_ticks": [
+            12457363,
+            9723134
+          ],
+          "minimum_caps": [
+            2204909,
+            2208493
+          ],
+          "optimistic": [
+            true,
+            true
+          ],
+          "symmetric": [
+            false,
+            false
+          ],
+          "ticks": [
+            250786730,
+            262531520
+          ]
+        },
+        "first": {
+          "max_ticks": [
+            8438172,
+            6463964
+          ],
+          "minimum_caps": [
+            2204909,
+            2208493
+          ],
+          "optimistic": [
+            true,
+            true
+          ],
+          "symmetric": [
+            false,
+            false
+          ],
+          "ticks": [
+            214599834,
+            234672040
+          ]
+        },
+        "later": {
+          "max_ticks": [
+            7201918,
+            6102448
+          ],
+          "minimum_caps": [
+            null,
+            null
+          ],
+          "optimistic": [
+            false,
+            false
+          ],
+          "symmetric": [
+            false,
+            false
+          ],
+          "ticks": [
+            36186896,
+            27859480
+          ]
+        },
+        "post": {
+          "all": null,
+          "append": null,
+          "append_signal": null,
+          "append_wait": null,
+          "observed": null,
+          "signal": null,
+          "signal_wait": null,
+          "wait": null
+        }
+      },
+      "call": {
+        "all": {
+          "max_ticks": [
+            4936196,
+            4568593
+          ],
+          "minimum_caps": [
+            null,
+            null
+          ],
+          "optimistic": [
+            false,
+            false
+          ],
+          "symmetric": [
+            false,
+            false
+          ],
+          "ticks": [
+            159740861,
+            154375407
+          ]
+        },
+        "first": {
+          "max_ticks": [
+            3708151,
+            4549050
+          ],
+          "minimum_caps": [
+            null,
+            null
+          ],
+          "optimistic": [
+            false,
+            false
+          ],
+          "symmetric": [
+            false,
+            false
+          ],
+          "ticks": [
+            151693806,
+            150128252
+          ]
+        },
+        "later": {
+          "max_ticks": [
+            1283845,
+            1306501
+          ],
+          "minimum_caps": [
+            null,
+            null
+          ],
+          "optimistic": [
+            false,
+            false
+          ],
+          "symmetric": [
+            false,
+            false
+          ],
+          "ticks": [
+            8047055,
+            4247155
+          ]
+        },
+        "post": {
+          "all": null,
+          "append": null,
+          "append_signal": null,
+          "append_wait": null,
+          "observed": null,
+          "signal": null,
+          "signal_wait": null,
+          "wait": null
+        }
+      },
+      "observed": [
+        false,
+        false
+      ],
+      "post": {
+        "all": 2430142,
+        "append": null,
+        "append_signal": null,
+        "append_wait": 3780206,
+        "observed": null,
+        "signal": null,
+        "signal_wait": 2431199,
+        "wait": null
+      },
+      "reply": {
+        "all": {
+          "max_ticks": [
+            9505329,
+            8635065
+          ],
+          "minimum_caps": [
+            7534971,
+            2208493
+          ],
+          "optimistic": [
+            true,
+            true
+          ],
+          "symmetric": [
+            false,
+            false
+          ],
+          "ticks": [
+            91045869,
+            108156113
+          ]
+        },
+        "first": {
+          "max_ticks": [
+            5497096,
+            6463964
+          ],
+          "minimum_caps": [
+            null,
+            2208493
+          ],
+          "optimistic": [
+            false,
+            true
+          ],
+          "symmetric": [
+            false,
+            false
+          ],
+          "ticks": [
+            62906028,
+            84543788
+          ]
+        },
+        "later": {
+          "max_ticks": [
+            7008654,
+            6102448
+          ],
+          "minimum_caps": [
+            null,
+            null
+          ],
+          "optimistic": [
+            false,
+            false
+          ],
+          "symmetric": [
+            false,
+            false
+          ],
+          "ticks": [
+            28139841,
+            23612325
+          ]
+        },
+        "post": {
+          "all": 2505760,
+          "append": null,
+          "append_signal": null,
+          "append_wait": 2515123,
+          "observed": null,
+          "signal": null,
+          "signal_wait": 3407339,
+          "wait": 3416702
+        }
+      }
+    }
+  },
+  {
+    "boot": "edge2",
+    "profile": "serial20",
+    "ranks": {
+      "both": {
+        "all": {
+          "max_ticks": [
+            11872573,
+            14650929
+          ],
+          "minimum_caps": [
+            2529140,
+            2528646
+          ],
+          "optimistic": [
+            true,
+            true
+          ],
+          "symmetric": [
+            false,
+            false
+          ],
+          "ticks": [
+            254114567,
+            220559329
+          ]
+        },
+        "first": {
+          "max_ticks": [
+            4805203,
+            5560837
+          ],
+          "minimum_caps": [
+            2529140,
+            2528646
+          ],
+          "optimistic": [
+            true,
+            true
+          ],
+          "symmetric": [
+            false,
+            false
+          ],
+          "ticks": [
+            212315303,
+            189691469
+          ]
+        },
+        "later": {
+          "max_ticks": [
+            7386093,
+            9577950
+          ],
+          "minimum_caps": [
+            2529140,
+            2528646
+          ],
+          "optimistic": [
+            true,
+            true
+          ],
+          "symmetric": [
+            false,
+            false
+          ],
+          "ticks": [
+            41799264,
+            30867860
+          ]
+        },
+        "post": {
+          "all": 3292391,
+          "append": null,
+          "append_signal": null,
+          "append_wait": null,
+          "observed": null,
+          "signal": null,
+          "signal_wait": 3292391,
+          "wait": null
+        }
+      },
+      "call": {
+        "all": {
+          "max_ticks": [
+            4869058,
+            4703781
+          ],
+          "minimum_caps": [
+            null,
+            null
+          ],
+          "optimistic": [
+            false,
+            false
+          ],
+          "symmetric": [
+            false,
+            false
+          ],
+          "ticks": [
+            162372591,
+            130328945
+          ]
+        },
+        "first": {
+          "max_ticks": [
+            4805203,
+            4665136
+          ],
+          "minimum_caps": [
+            null,
+            null
+          ],
+          "optimistic": [
+            false,
+            false
+          ],
+          "symmetric": [
+            false,
+            false
+          ],
+          "ticks": [
+            150691042,
+            126784682
+          ]
+        },
+        "later": {
+          "max_ticks": [
+            2426477,
+            1124921
+          ],
+          "minimum_caps": [
+            null,
+            null
+          ],
+          "optimistic": [
+            false,
+            false
+          ],
+          "symmetric": [
+            false,
+            false
+          ],
+          "ticks": [
+            11681549,
+            3544263
+          ]
+        },
+        "post": {
+          "all": null,
+          "append": null,
+          "append_signal": null,
+          "append_wait": null,
+          "observed": null,
+          "signal": null,
+          "signal_wait": null,
+          "wait": null
+        }
+      },
+      "observed": [
+        false,
+        false
+      ],
+      "post": {
+        "all": 2529140,
+        "append": null,
+        "append_signal": null,
+        "append_wait": 2529140,
+        "observed": null,
+        "signal": null,
+        "signal_wait": 2529140,
+        "wait": 2529140
+      },
+      "reply": {
+        "all": {
+          "max_ticks": [
+            11610146,
+            14650929
+          ],
+          "minimum_caps": [
+            2529140,
+            2528646
+          ],
+          "optimistic": [
+            true,
+            true
+          ],
+          "symmetric": [
+            false,
+            false
+          ],
+          "ticks": [
+            91741976,
+            90230384
+          ]
+        },
+        "first": {
+          "max_ticks": [
+            4241150,
+            5560837
+          ],
+          "minimum_caps": [
+            2529140,
+            2528646
+          ],
+          "optimistic": [
+            true,
+            true
+          ],
+          "symmetric": [
+            false,
+            false
+          ],
+          "ticks": [
+            61624261,
+            62906787
+          ]
+        },
+        "later": {
+          "max_ticks": [
+            7368996,
+            9577950
+          ],
+          "minimum_caps": [
+            2529140,
+            2528646
+          ],
+          "optimistic": [
+            true,
+            true
+          ],
+          "symmetric": [
+            false,
+            false
+          ],
+          "ticks": [
+            30117715,
+            27323597
+          ]
+        },
+        "post": {
+          "all": 3775227,
+          "append": null,
+          "append_signal": null,
+          "append_wait": 3775227,
+          "observed": null,
+          "signal": null,
+          "signal_wait": 3775227,
+          "wait": 3775227
+        }
+      }
+    }
+  },
+  {
+    "boot": "edge3",
+    "profile": "serial20",
+    "ranks": {
+      "both": {
+        "all": {
+          "max_ticks": [
+            9462535,
+            12062997
+          ],
+          "minimum_caps": [
+            4151830,
+            4145113
+          ],
+          "optimistic": [
+            true,
+            true
+          ],
+          "symmetric": [
+            false,
+            false
+          ],
+          "ticks": [
+            201595918,
+            208375027
+          ]
+        },
+        "first": {
+          "max_ticks": [
+            9303019,
+            9121095
+          ],
+          "minimum_caps": [
+            null,
+            null
+          ],
+          "optimistic": [
+            false,
+            false
+          ],
+          "symmetric": [
+            false,
+            false
+          ],
+          "ticks": [
+            189778633,
+            189036328
+          ]
+        },
+        "later": {
+          "max_ticks": [
+            1615783,
+            3446691
+          ],
+          "minimum_caps": [
+            null,
+            null
+          ],
+          "optimistic": [
+            false,
+            false
+          ],
+          "symmetric": [
+            false,
+            false
+          ],
+          "ticks": [
+            11817285,
+            19338699
+          ]
+        },
+        "post": {
+          "all": null,
+          "append": null,
+          "append_signal": null,
+          "append_wait": null,
+          "observed": null,
+          "signal": null,
+          "signal_wait": null,
+          "wait": null
+        }
+      },
+      "call": {
+        "all": {
+          "max_ticks": [
+            5964606,
+            4675874
+          ],
+          "minimum_caps": [
+            null,
+            null
+          ],
+          "optimistic": [
+            false,
+            false
+          ],
+          "symmetric": [
+            false,
+            false
+          ],
+          "ticks": [
+            161713054,
+            161305318
+          ]
+        },
+        "first": {
+          "max_ticks": [
+            5947153,
+            3656136
+          ],
+          "minimum_caps": [
+            null,
+            null
+          ],
+          "optimistic": [
+            false,
+            false
+          ],
+          "symmetric": [
+            false,
+            false
+          ],
+          "ticks": [
+            152923730,
+            151995537
+          ]
+        },
+        "later": {
+          "max_ticks": [
+            1615783,
+            1590422
+          ],
+          "minimum_caps": [
+            null,
+            null
+          ],
+          "optimistic": [
+            false,
+            false
+          ],
+          "symmetric": [
+            false,
+            false
+          ],
+          "ticks": [
+            8789324,
+            9309781
+          ]
+        },
+        "post": {
+          "all": null,
+          "append": null,
+          "append_signal": null,
+          "append_wait": null,
+          "observed": null,
+          "signal": null,
+          "signal_wait": null,
+          "wait": null
+        }
+      },
+      "observed": [
+        false,
+        false
+      ],
+      "post": {
+        "all": null,
+        "append": null,
+        "append_signal": null,
+        "append_wait": null,
+        "observed": null,
+        "signal": null,
+        "signal_wait": null,
+        "wait": null
+      },
+      "reply": {
+        "all": {
+          "max_ticks": [
+            4660600,
+            7387123
+          ],
+          "minimum_caps": [
+            null,
+            null
+          ],
+          "optimistic": [
+            false,
+            false
+          ],
+          "symmetric": [
+            false,
+            false
+          ],
+          "ticks": [
+            39882864,
+            47069709
+          ]
+        },
+        "first": {
+          "max_ticks": [
+            4516924,
+            6035643
+          ],
+          "minimum_caps": [
+            null,
+            null
+          ],
+          "optimistic": [
+            false,
+            false
+          ],
+          "symmetric": [
+            false,
+            false
+          ],
+          "ticks": [
+            36854903,
+            37040791
+          ]
+        },
+        "later": {
+          "max_ticks": [
+            1172250,
+            3325454
+          ],
+          "minimum_caps": [
+            null,
+            null
+          ],
+          "optimistic": [
+            false,
+            false
+          ],
+          "symmetric": [
+            false,
+            false
+          ],
+          "ticks": [
+            3027961,
+            10028918
+          ]
+        },
+        "post": {
+          "all": null,
+          "append": null,
+          "append_signal": null,
+          "append_wait": null,
+          "observed": null,
+          "signal": null,
+          "signal_wait": null,
+          "wait": null
+        }
+      }
+    }
+  },
+  {
+    "boot": "edge1",
+    "profile": "ratio",
+    "ranks": {
+      "both": {
+        "all": {
+          "max_ticks": [
+            7213018,
+            8519871
+          ],
+          "minimum_caps": [
+            464388,
+            655748
+          ],
+          "optimistic": [
+            true,
+            true
+          ],
+          "symmetric": [
+            false,
+            false
+          ],
+          "ticks": [
+            237029439,
+            236298720
+          ]
+        },
+        "first": {
+          "max_ticks": [
+            7196942,
+            8385045
+          ],
+          "minimum_caps": [
+            464388,
+            655748
+          ],
+          "optimistic": [
+            true,
+            true
+          ],
+          "symmetric": [
+            false,
+            false
+          ],
+          "ticks": [
+            224194921,
+            221862859
+          ]
+        },
+        "later": {
+          "max_ticks": [
+            2166888,
+            1234411
+          ],
+          "minimum_caps": [
+            null,
+            null
+          ],
+          "optimistic": [
+            false,
+            false
+          ],
+          "symmetric": [
+            false,
+            false
+          ],
+          "ticks": [
+            12834518,
+            14435861
+          ]
+        },
+        "post": {
+          "all": 2126441,
+          "append": null,
+          "append_signal": null,
+          "append_wait": null,
+          "observed": null,
+          "signal": null,
+          "signal_wait": 2126441,
+          "wait": null
+        }
+      },
+      "call": {
+        "all": {
+          "max_ticks": [
+            3740829,
+            4906144
+          ],
+          "minimum_caps": [
+            null,
+            null
+          ],
+          "optimistic": [
+            false,
+            false
+          ],
+          "symmetric": [
+            false,
+            false
+          ],
+          "ticks": [
+            131535266,
+            131401573
+          ]
+        },
+        "first": {
+          "max_ticks": [
+            3706743,
+            4823947
+          ],
+          "minimum_caps": [
+            null,
+            null
+          ],
+          "optimistic": [
+            false,
+            false
+          ],
+          "symmetric": [
+            false,
+            false
+          ],
+          "ticks": [
+            129469606,
+            124346428
+          ]
+        },
+        "later": {
+          "max_ticks": [
+            947725,
+            1234411
+          ],
+          "minimum_caps": [
+            null,
+            null
+          ],
+          "optimistic": [
+            false,
+            false
+          ],
+          "symmetric": [
+            false,
+            false
+          ],
+          "ticks": [
+            2065660,
+            7055145
+          ]
+        },
+        "post": {
+          "all": 1646030,
+          "append": null,
+          "append_signal": null,
+          "append_wait": 1646030,
+          "observed": null,
+          "signal": null,
+          "signal_wait": 1646030,
+          "wait": 1646030
+        }
+      },
+      "observed": [
+        false,
+        false
+      ],
+      "post": {
+        "all": null,
+        "append": null,
+        "append_signal": null,
+        "append_wait": null,
+        "observed": null,
+        "signal": null,
+        "signal_wait": null,
+        "wait": null
+      },
+      "reply": {
+        "all": {
+          "max_ticks": [
+            4900911,
+            5518286
+          ],
+          "minimum_caps": [
+            464388,
+            655748
+          ],
+          "optimistic": [
+            true,
+            true
+          ],
+          "symmetric": [
+            false,
+            false
+          ],
+          "ticks": [
+            105494173,
+            104897147
+          ]
+        },
+        "first": {
+          "max_ticks": [
+            4891860,
+            5094439
+          ],
+          "minimum_caps": [
+            464388,
+            655748
+          ],
+          "optimistic": [
+            true,
+            true
+          ],
+          "symmetric": [
+            false,
+            false
+          ],
+          "ticks": [
+            94725315,
+            97516431
+          ]
+        },
+        "later": {
+          "max_ticks": [
+            2166888,
+            1174537
+          ],
+          "minimum_caps": [
+            null,
+            null
+          ],
+          "optimistic": [
+            false,
+            false
+          ],
+          "symmetric": [
+            false,
+            false
+          ],
+          "ticks": [
+            10768858,
+            7380716
+          ]
+        },
+        "post": {
+          "all": null,
+          "append": null,
+          "append_signal": null,
+          "append_wait": null,
+          "observed": null,
+          "signal": null,
+          "signal_wait": null,
+          "wait": null
+        }
+      }
+    }
+  },
+  {
+    "boot": "edge2",
+    "profile": "ratio",
+    "ranks": {
+      "both": {
+        "all": {
+          "max_ticks": [
+            3926315,
+            3907110
+          ],
+          "minimum_caps": [
+            396,
+            0
+          ],
+          "optimistic": [
+            true,
+            true
+          ],
+          "symmetric": [
+            false,
+            false
+          ],
+          "ticks": [
+            193698699,
+            195313791
+          ]
+        },
+        "first": {
+          "max_ticks": [
+            3838723,
+            3734874
+          ],
+          "minimum_caps": [
+            396,
+            0
+          ],
+          "optimistic": [
+            true,
+            true
+          ],
+          "symmetric": [
+            false,
+            false
+          ],
+          "ticks": [
+            182561651,
+            178848350
+          ]
+        },
+        "later": {
+          "max_ticks": [
+            1246147,
+            2349484
+          ],
+          "minimum_caps": [
+            396,
+            0
+          ],
+          "optimistic": [
+            true,
+            true
+          ],
+          "symmetric": [
+            true,
+            true
+          ],
+          "ticks": [
+            11137048,
+            16465441
+          ]
+        },
+        "post": {
+          "all": null,
+          "append": null,
+          "append_signal": null,
+          "append_wait": null,
+          "observed": null,
+          "signal": null,
+          "signal_wait": null,
+          "wait": null
+        }
+      },
+      "call": {
+        "all": {
+          "max_ticks": [
+            3911472,
+            3907110
+          ],
+          "minimum_caps": [
+            396,
+            0
+          ],
+          "optimistic": [
+            true,
+            true
+          ],
+          "symmetric": [
+            false,
+            false
+          ],
+          "ticks": [
+            131417832,
+            142519392
+          ]
+        },
+        "first": {
+          "max_ticks": [
+            3799608,
+            3734874
+          ],
+          "minimum_caps": [
+            396,
+            0
+          ],
+          "optimistic": [
+            true,
+            true
+          ],
+          "symmetric": [
+            false,
+            false
+          ],
+          "ticks": [
+            128091721,
+            135147701
+          ]
+        },
+        "later": {
+          "max_ticks": [
+            1246147,
+            2349484
+          ],
+          "minimum_caps": [
+            792,
+            0
+          ],
+          "optimistic": [
+            true,
+            true
+          ],
+          "symmetric": [
+            true,
+            true
+          ],
+          "ticks": [
+            3326111,
+            7371691
+          ]
+        },
+        "post": {
+          "all": 641352,
+          "append": null,
+          "append_signal": null,
+          "append_wait": 641352,
+          "observed": null,
+          "signal": null,
+          "signal_wait": 641352,
+          "wait": 641352
+        }
+      },
+      "observed": [
+        false,
+        true
+      ],
+      "post": {
+        "all": 396,
+        "append": null,
+        "append_signal": 396,
+        "append_wait": 411,
+        "observed": null,
+        "signal": 396,
+        "signal_wait": 396,
+        "wait": 170444
+      },
+      "reply": {
+        "all": {
+          "max_ticks": [
+            2418458,
+            2413649
+          ],
+          "minimum_caps": [
+            396,
+            0
+          ],
+          "optimistic": [
+            true,
+            true
+          ],
+          "symmetric": [
+            false,
+            false
+          ],
+          "ticks": [
+            62280867,
+            52794399
+          ]
+        },
+        "first": {
+          "max_ticks": [
+            1790865,
+            2128104
+          ],
+          "minimum_caps": [
+            396,
+            0
+          ],
+          "optimistic": [
+            true,
+            true
+          ],
+          "symmetric": [
+            false,
+            false
+          ],
+          "ticks": [
+            54469930,
+            43700649
+          ]
+        },
+        "later": {
+          "max_ticks": [
+            1189208,
+            1118154
+          ],
+          "minimum_caps": [
+            396,
+            0
+          ],
+          "optimistic": [
+            true,
+            true
+          ],
+          "symmetric": [
+            false,
+            true
+          ],
+          "ticks": [
+            7810937,
+            9093750
+          ]
+        },
+        "post": {
+          "all": null,
+          "append": null,
+          "append_signal": null,
+          "append_wait": null,
+          "observed": null,
+          "signal": null,
+          "signal_wait": null,
+          "wait": null
+        }
+      }
+    }
+  },
+  {
+    "boot": "edge3",
+    "profile": "ratio",
+    "ranks": {
+      "both": {
+        "all": {
+          "max_ticks": [
+            5885260,
+            7202836
+          ],
+          "minimum_caps": [
+            3554473,
+            3557841
+          ],
+          "optimistic": [
+            true,
+            true
+          ],
+          "symmetric": [
+            false,
+            false
+          ],
+          "ticks": [
+            232397174,
+            212606516
+          ]
+        },
+        "first": {
+          "max_ticks": [
+            4812992,
+            6044651
+          ],
+          "minimum_caps": [
+            3554473,
+            3557841
+          ],
+          "optimistic": [
+            true,
+            true
+          ],
+          "symmetric": [
+            false,
+            false
+          ],
+          "ticks": [
+            222213962,
+            204203172
+          ]
+        },
+        "later": {
+          "max_ticks": [
+            1198725,
+            1344882
+          ],
+          "minimum_caps": [
+            null,
+            null
+          ],
+          "optimistic": [
+            false,
+            false
+          ],
+          "symmetric": [
+            false,
+            false
+          ],
+          "ticks": [
+            10183212,
+            8403344
+          ]
+        },
+        "post": {
+          "all": null,
+          "append": null,
+          "append_signal": null,
+          "append_wait": null,
+          "observed": null,
+          "signal": null,
+          "signal_wait": null,
+          "wait": null
+        }
+      },
+      "call": {
+        "all": {
+          "max_ticks": [
+            4707328,
+            4703875
+          ],
+          "minimum_caps": [
+            null,
+            null
+          ],
+          "optimistic": [
+            false,
+            false
+          ],
+          "symmetric": [
+            false,
+            false
+          ],
+          "ticks": [
+            159088893,
+            136953725
+          ]
+        },
+        "first": {
+          "max_ticks": [
+            4601152,
+            4531152
+          ],
+          "minimum_caps": [
+            null,
+            null
+          ],
+          "optimistic": [
+            false,
+            false
+          ],
+          "symmetric": [
+            false,
+            false
+          ],
+          "ticks": [
+            155053992,
+            132190667
+          ]
+        },
+        "later": {
+          "max_ticks": [
+            1145393,
+            1344882
+          ],
+          "minimum_caps": [
+            null,
+            null
+          ],
+          "optimistic": [
+            false,
+            false
+          ],
+          "symmetric": [
+            false,
+            false
+          ],
+          "ticks": [
+            4034901,
+            4763058
+          ]
+        },
+        "post": {
+          "all": null,
+          "append": null,
+          "append_signal": null,
+          "append_wait": null,
+          "observed": null,
+          "signal": null,
+          "signal_wait": null,
+          "wait": null
+        }
+      },
+      "observed": [
+        false,
+        false
+      ],
+      "post": {
+        "all": null,
+        "append": null,
+        "append_signal": null,
+        "append_wait": null,
+        "observed": null,
+        "signal": null,
+        "signal_wait": null,
+        "wait": null
+      },
+      "reply": {
+        "all": {
+          "max_ticks": [
+            4530216,
+            6002930
+          ],
+          "minimum_caps": [
+            3703448,
+            3706098
+          ],
+          "optimistic": [
+            true,
+            true
+          ],
+          "symmetric": [
+            false,
+            false
+          ],
+          "ticks": [
+            73308281,
+            75652791
+          ]
+        },
+        "first": {
+          "max_ticks": [
+            4530216,
+            6002930
+          ],
+          "minimum_caps": [
+            3703448,
+            3706098
+          ],
+          "optimistic": [
+            true,
+            true
+          ],
+          "symmetric": [
+            false,
+            false
+          ],
+          "ticks": [
+            67159970,
+            72012505
+          ]
+        },
+        "later": {
+          "max_ticks": [
+            1198725,
+            1164604
+          ],
+          "minimum_caps": [
+            null,
+            null
+          ],
+          "optimistic": [
+            false,
+            false
+          ],
+          "symmetric": [
+            false,
+            false
+          ],
+          "ticks": [
+            6148311,
+            3640286
+          ]
+        },
+        "post": {
+          "all": null,
+          "append": null,
+          "append_signal": null,
+          "append_wait": null,
+          "observed": null,
+          "signal": null,
+          "signal_wait": null,
+          "wait": null
+        }
+      }
+    }
+  },
+  {
+    "boot": "edge1",
+    "profile": "serial10",
+    "ranks": {
+      "both": {
+        "all": {
+          "max_ticks": [
+            13162857,
+            15534349
+          ],
+          "minimum_caps": [
+            1649602,
+            1811821
+          ],
+          "optimistic": [
+            true,
+            true
+          ],
+          "symmetric": [
+            false,
+            false
+          ],
+          "ticks": [
+            298189731,
+            343160866
+          ]
+        },
+        "first": {
+          "max_ticks": [
+            6710475,
+            11050234
+          ],
+          "minimum_caps": [
+            1649602,
+            1811821
+          ],
+          "optimistic": [
+            true,
+            true
+          ],
+          "symmetric": [
+            false,
+            false
+          ],
+          "ticks": [
+            241622989,
+            238477460
+          ]
+        },
+        "later": {
+          "max_ticks": [
+            8700372,
+            11356882
+          ],
+          "minimum_caps": [
+            null,
+            null
+          ],
+          "optimistic": [
+            false,
+            false
+          ],
+          "symmetric": [
+            false,
+            false
+          ],
+          "ticks": [
+            56566742,
+            104683406
+          ]
+        },
+        "post": {
+          "all": 3002803,
+          "append": null,
+          "append_signal": null,
+          "append_wait": null,
+          "observed": null,
+          "signal": null,
+          "signal_wait": 3002803,
+          "wait": null
+        }
+      },
+      "call": {
+        "all": {
+          "max_ticks": [
+            5142313,
+            4098621
+          ],
+          "minimum_caps": [
+            null,
+            null
+          ],
+          "optimistic": [
+            false,
+            false
+          ],
+          "symmetric": [
+            false,
+            false
+          ],
+          "ticks": [
+            136653767,
+            88211369
+          ]
+        },
+        "first": {
+          "max_ticks": [
+            5120352,
+            3622046
+          ],
+          "minimum_caps": [
+            null,
+            null
+          ],
+          "optimistic": [
+            false,
+            false
+          ],
+          "symmetric": [
+            false,
+            false
+          ],
+          "ticks": [
+            122905467,
+            79785626
+          ]
+        },
+        "later": {
+          "max_ticks": [
+            1878631,
+            1271099
+          ],
+          "minimum_caps": [
+            null,
+            null
+          ],
+          "optimistic": [
+            false,
+            false
+          ],
+          "symmetric": [
+            false,
+            false
+          ],
+          "ticks": [
+            13748300,
+            8425743
+          ]
+        },
+        "post": {
+          "all": null,
+          "append": null,
+          "append_signal": null,
+          "append_wait": null,
+          "observed": null,
+          "signal": null,
+          "signal_wait": null,
+          "wait": null
+        }
+      },
+      "observed": [
+        false,
+        false
+      ],
+      "post": {
+        "all": null,
+        "append": null,
+        "append_signal": null,
+        "append_wait": null,
+        "observed": null,
+        "signal": null,
+        "signal_wait": null,
+        "wait": null
+      },
+      "reply": {
+        "all": {
+          "max_ticks": [
+            13151319,
+            15534349
+          ],
+          "minimum_caps": [
+            1649602,
+            1811821
+          ],
+          "optimistic": [
+            true,
+            true
+          ],
+          "symmetric": [
+            false,
+            false
+          ],
+          "ticks": [
+            161535964,
+            254949497
+          ]
+        },
+        "first": {
+          "max_ticks": [
+            6710475,
+            7964187
+          ],
+          "minimum_caps": [
+            1649602,
+            1811821
+          ],
+          "optimistic": [
+            true,
+            true
+          ],
+          "symmetric": [
+            false,
+            false
+          ],
+          "ticks": [
+            118717522,
+            158691834
+          ]
+        },
+        "later": {
+          "max_ticks": [
+            8700372,
+            11356882
+          ],
+          "minimum_caps": [
+            null,
+            null
+          ],
+          "optimistic": [
+            false,
+            false
+          ],
+          "symmetric": [
+            false,
+            false
+          ],
+          "ticks": [
+            42818442,
+            96257663
+          ]
+        },
+        "post": {
+          "all": 1099652,
+          "append": null,
+          "append_signal": null,
+          "append_wait": 1176828,
+          "observed": null,
+          "signal": null,
+          "signal_wait": 1099652,
+          "wait": 1177133
+        }
+      }
+    }
+  },
+  {
+    "boot": "edge2",
+    "profile": "serial10",
+    "ranks": {
+      "both": {
+        "all": {
+          "max_ticks": [
+            5414637,
+            3606950
+          ],
+          "minimum_caps": [
+            793819,
+            817646
+          ],
+          "optimistic": [
+            true,
+            true
+          ],
+          "symmetric": [
+            false,
+            false
+          ],
+          "ticks": [
+            211377511,
+            202081771
+          ]
+        },
+        "first": {
+          "max_ticks": [
+            4142150,
+            3557021
+          ],
+          "minimum_caps": [
+            793819,
+            817646
+          ],
+          "optimistic": [
+            true,
+            true
+          ],
+          "symmetric": [
+            false,
+            false
+          ],
+          "ticks": [
+            199209558,
+            189555391
+          ]
+        },
+        "later": {
+          "max_ticks": [
+            2657269,
+            2932871
+          ],
+          "minimum_caps": [
+            null,
+            null
+          ],
+          "optimistic": [
+            false,
+            false
+          ],
+          "symmetric": [
+            false,
+            false
+          ],
+          "ticks": [
+            12167953,
+            12526380
+          ]
+        },
+        "post": {
+          "all": null,
+          "append": null,
+          "append_signal": null,
+          "append_wait": null,
+          "observed": null,
+          "signal": null,
+          "signal_wait": null,
+          "wait": null
+        }
+      },
+      "call": {
+        "all": {
+          "max_ticks": [
+            5123091,
+            3374003
+          ],
+          "minimum_caps": [
+            null,
+            null
+          ],
+          "optimistic": [
+            false,
+            false
+          ],
+          "symmetric": [
+            false,
+            false
+          ],
+          "ticks": [
+            118319844,
+            112490625
+          ]
+        },
+        "first": {
+          "max_ticks": [
+            4142150,
+            3016175
+          ],
+          "minimum_caps": [
+            null,
+            null
+          ],
+          "optimistic": [
+            false,
+            false
+          ],
+          "symmetric": [
+            false,
+            false
+          ],
+          "ticks": [
+            111452398,
+            108093605
+          ]
+        },
+        "later": {
+          "max_ticks": [
+            2657269,
+            640177
+          ],
+          "minimum_caps": [
+            null,
+            null
+          ],
+          "optimistic": [
+            false,
+            false
+          ],
+          "symmetric": [
+            false,
+            false
+          ],
+          "ticks": [
+            6867446,
+            4397020
+          ]
+        },
+        "post": {
+          "all": 968221,
+          "append": null,
+          "append_signal": null,
+          "append_wait": 968221,
+          "observed": null,
+          "signal": null,
+          "signal_wait": 968221,
+          "wait": 968221
+        }
+      },
+      "observed": [
+        false,
+        false
+      ],
+      "post": {
+        "all": 1016155,
+        "append": null,
+        "append_signal": null,
+        "append_wait": 1058828,
+        "observed": null,
+        "signal": null,
+        "signal_wait": 1016413,
+        "wait": 1059094
+      },
+      "reply": {
+        "all": {
+          "max_ticks": [
+            3784509,
+            3606950
+          ],
+          "minimum_caps": [
+            1644081,
+            1754979
+          ],
+          "optimistic": [
+            true,
+            true
+          ],
+          "symmetric": [
+            false,
+            false
+          ],
+          "ticks": [
+            93057667,
+            89591146
+          ]
+        },
+        "first": {
+          "max_ticks": [
+            2904812,
+            2937036
+          ],
+          "minimum_caps": [
+            1673103,
+            null
+          ],
+          "optimistic": [
+            true,
+            false
+          ],
+          "symmetric": [
+            false,
+            false
+          ],
+          "ticks": [
+            87757160,
+            81461786
+          ]
+        },
+        "later": {
+          "max_ticks": [
+            1229378,
+            2932871
+          ],
+          "minimum_caps": [
+            null,
+            null
+          ],
+          "optimistic": [
+            false,
+            false
+          ],
+          "symmetric": [
+            false,
+            false
+          ],
+          "ticks": [
+            5300507,
+            8129360
+          ]
+        },
+        "post": {
+          "all": null,
+          "append": null,
+          "append_signal": null,
+          "append_wait": null,
+          "observed": null,
+          "signal": null,
+          "signal_wait": null,
+          "wait": null
+        }
+      }
+    }
+  },
+  {
+    "boot": "edge3",
+    "profile": "serial10",
+    "ranks": {
+      "both": {
+        "all": {
+          "max_ticks": [
+            10520156,
+            17927744
+          ],
+          "minimum_caps": [
+            6909506,
+            6909524
+          ],
+          "optimistic": [
+            true,
+            true
+          ],
+          "symmetric": [
+            false,
+            false
+          ],
+          "ticks": [
+            257482685,
+            239414425
+          ]
+        },
+        "first": {
+          "max_ticks": [
+            6675671,
+            4645151
+          ],
+          "minimum_caps": [
+            null,
+            null
+          ],
+          "optimistic": [
+            false,
+            false
+          ],
+          "symmetric": [
+            false,
+            false
+          ],
+          "ticks": [
+            223336627,
+            186558284
+          ]
+        },
+        "later": {
+          "max_ticks": [
+            5675406,
+            15969793
+          ],
+          "minimum_caps": [
+            null,
+            11243701
+          ],
+          "optimistic": [
+            false,
+            true
+          ],
+          "symmetric": [
+            false,
+            false
+          ],
+          "ticks": [
+            34146058,
+            52856141
+          ]
+        },
+        "post": {
+          "all": null,
+          "append": null,
+          "append_signal": null,
+          "append_wait": null,
+          "observed": null,
+          "signal": null,
+          "signal_wait": null,
+          "wait": null
+        }
+      },
+      "call": {
+        "all": {
+          "max_ticks": [
+            3813577,
+            3685545
+          ],
+          "minimum_caps": [
+            null,
+            null
+          ],
+          "optimistic": [
+            false,
+            false
+          ],
+          "symmetric": [
+            false,
+            false
+          ],
+          "ticks": [
+            135266575,
+            86747505
+          ]
+        },
+        "first": {
+          "max_ticks": [
+            3808479,
+            3685545
+          ],
+          "minimum_caps": [
+            null,
+            null
+          ],
+          "optimistic": [
+            false,
+            false
+          ],
+          "symmetric": [
+            false,
+            false
+          ],
+          "ticks": [
+            129498856,
+            84846878
+          ]
+        },
+        "later": {
+          "max_ticks": [
+            3128316,
+            540878
+          ],
+          "minimum_caps": [
+            null,
+            null
+          ],
+          "optimistic": [
+            false,
+            false
+          ],
+          "symmetric": [
+            false,
+            false
+          ],
+          "ticks": [
+            5767719,
+            1900627
+          ]
+        },
+        "post": {
+          "all": null,
+          "append": null,
+          "append_signal": null,
+          "append_wait": null,
+          "observed": null,
+          "signal": null,
+          "signal_wait": null,
+          "wait": null
+        }
+      },
+      "observed": [
+        false,
+        false
+      ],
+      "post": {
+        "all": null,
+        "append": null,
+        "append_signal": null,
+        "append_wait": null,
+        "observed": null,
+        "signal": null,
+        "signal_wait": null,
+        "wait": null
+      },
+      "reply": {
+        "all": {
+          "max_ticks": [
+            9115025,
+            17927744
+          ],
+          "minimum_caps": [
+            6909506,
+            6909524
+          ],
+          "optimistic": [
+            true,
+            true
+          ],
+          "symmetric": [
+            false,
+            false
+          ],
+          "ticks": [
+            122216110,
+            152666920
+          ]
+        },
+        "first": {
+          "max_ticks": [
+            4083848,
+            4645151
+          ],
+          "minimum_caps": [
+            null,
+            null
+          ],
+          "optimistic": [
+            false,
+            false
+          ],
+          "symmetric": [
+            false,
+            false
+          ],
+          "ticks": [
+            93837771,
+            101711406
+          ]
+        },
+        "later": {
+          "max_ticks": [
+            5068658,
+            15969793
+          ],
+          "minimum_caps": [
+            null,
+            11243701
+          ],
+          "optimistic": [
+            false,
+            true
+          ],
+          "symmetric": [
+            false,
+            false
+          ],
+          "ticks": [
+            28378339,
+            50955514
+          ]
+        },
+        "post": {
+          "all": 2812434,
+          "append": null,
+          "append_signal": null,
+          "append_wait": 2812434,
+          "observed": null,
+          "signal": null,
+          "signal_wait": 2812434,
+          "wait": 2812434
+        }
+      }
+    }
+  }
+]

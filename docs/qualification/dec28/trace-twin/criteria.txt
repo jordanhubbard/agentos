@@ -1,0 +1,1 @@
+Compare three stock and three shared STATUS plus two-line collector candidates in ABBAAB order. Keep full STATUS reply checks, deadlines, ordered events, fault and overflow handling. Require paired direct, batch and combined median rate loss <5% and p99 increase <10% per boot, separate RX. No qualification without a 30-boot followup. Check partial receipts and tag boundaries.

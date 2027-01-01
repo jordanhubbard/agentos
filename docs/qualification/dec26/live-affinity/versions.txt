@@ -1,0 +1,21 @@
+39fd8d3ed88be8030f21a7b230dd8be1143ae609
+ xtask/src/qualification/handoff.rs                 | 15 ++++++
+ xtask/src/qualification/handoff/checkpoint.rs      |  2 +
+ .../src/qualification/handoff/checkpoint/import.rs |  3 ++
+ .../qualification/handoff/checkpoint/scheduling.rs | 54 ++++++++++++++++++++++
+ xtask/src/qualification/receiver_series.rs         | 50 ++++++++++++++++++++
+ 5 files changed, 124 insertions(+)
+7b797ceac200c1918800942fdd1098d6d1cc0611a201d94ec0bea55a2d521c68  xtask/src/qualification/handoff.rs
+bf3561d11b910b6c04a8365c58e8dd1cc139e8bee0a66bf30c7b7eccd7139d14  xtask/src/qualification/handoff/checkpoint.rs
+61be3d706c5b9a6d9446281be77066074b2e2366022172ce0aee68cdd51ced40  xtask/src/qualification/handoff/checkpoint/import.rs
+9e909c1875c1ddc6eb2a2b77e8ff0cba97ff46fc5a1e421ceaa799da39928d7e  xtask/src/qualification/handoff/checkpoint/scheduling.rs
+2ebfd3bb0bc6b695f4805ade6dc231947f92fd4e05372cbfa7f03cc63507653d  xtask/src/qualification/receiver_series.rs
+b4f38a9f41929be5af00269c8c287aedb168ccd998bd40fa066b7796222df1cb  _build/cargo/debug/xtask
+Linux 7.0.0-48-generic x86_64
+rustc 1.98.0 (88d9e12ae 2026-08-18)
+cc (Ubuntu 15.2.0-16ubuntu1) 15.2.0
+etcdctl version: 3.5.16
+API version: 3.5
+nbdkit 1.46.2
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+microkit-sdk-2.3.1-agentos-e60776ac-cr2-four-board

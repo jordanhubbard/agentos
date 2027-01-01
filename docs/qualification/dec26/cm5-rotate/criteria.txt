@@ -1,0 +1,9 @@
+Issue 516 at db6bf13a. Boot six agentOS VMMs and one coordinator per
+case on private links. Admit all slots at list 16. In the coordinator
+replace the signed list after verifying the first complete result of
+slot 2 on map 1 and before acceptance. With a new list revoking this
+worker, require refusal at acceptance, no published map or retry and
+all participants stopped. With list 17 retaining that worker require
+acceptance, every verified stencil sum, no retries and clean shutdown.
+Use identical lab executables and distinct boots. Replay saved console
+captures and reject altered decisions. No physical or GPU claim.

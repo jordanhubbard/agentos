@@ -1,0 +1,4 @@
+cc -fsanitize=address,undefined -fno-sanitize-recover=all -std=c11 -Wall -Wextra -Werror -O2 -UNDEBUG -idirafter kernel/agentos-root-task/include \
+	tools/cm5-pool/test_link_ranges.c -o "/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/release09/signedvalue516/sanitize/test-link-ranges"
+timeout -k 2 15 "/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/release09/signedvalue516/sanitize/test-link-ranges"
+{"intervals":216528,"map_transitions":true,"capacity":24,"dirty_tiles":4560}

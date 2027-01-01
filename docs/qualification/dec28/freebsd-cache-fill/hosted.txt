@@ -1,0 +1,26 @@
+2026-12-28T21:36:20.2335560Z PASS [board=qemu_virt_aarch64]: found marker "emulated virtio-blk: guest configured queue + DRIVER_OK + completed request; profile VirtIO ["block"] scope=emulated satisfied"
+2026-12-28T21:37:41.3763234Z Cache not found for input keys: freebsd-dvd-v1-c5314bab34b5bb86caa345d05e8f96333773a029dcc23aec24c867386b96a503
+2026-12-28T21:37:42.0594144Z [fetch-guest] Downloading https://archive.freebsd.org/old-releases/ISO-IMAGES/15.0/FreeBSD-15.0-RELEASE-arm64-aarch64-dvd1.iso
+2026-12-28T21:38:12.0671741Z curl: (28) Failed to connect to archive.freebsd.org port 443 after 30002 ms: Timeout was reached
+2026-12-28T21:38:12.0682077Z [fetch-guest] origin unreachable, using pinned cache mirror https://ftpmirror.your.org/pub/FreeBSD-Archive/old-releases/ISO-IMAGES/15.0/FreeBSD-15.0-RELEASE-arm64-aarch64-dvd1.iso
+2026-12-28T21:38:13.0684508Z [fetch-guest] attempt 2/3 from byte 0
+2026-12-28T21:38:42.5249298Z [fetch-guest] profile freebsd-15-aarch64 assets ready under /home/runner/work/agentos/agentos/_build/guest-images
+2026-12-28T21:39:23.5262735Z PASS [board=qemu_virt_aarch64]: found marker "[rt] block isolation: expected VMM data fault verified"
+2026-12-28T21:40:03.8606909Z PASS [board=qemu_virt_aarch64]: found marker "[rt] block isolation: expected VMM data fault verified"
+2026-12-28T21:40:44.5177922Z PASS [board=qemu_virt_aarch64]: found marker "[rt] block isolation: expected VMM data fault verified"
+2026-12-28T21:41:24.9153899Z PASS [board=qemu_virt_aarch64]: found marker "[rt] block isolation: expected VMM data fault verified"
+2026-12-28T21:42:09.6157820Z PASS [board=qemu_virt_aarch64]: found marker "[rt] block isolation: expected VMM data fault verified"
+2026-12-28T21:42:54.5567578Z PASS [board=qemu_virt_aarch64]: found marker "[rt] block isolation: expected VMM data fault verified"
+2026-12-28T21:43:39.3388557Z PASS [board=qemu_virt_aarch64]: found marker "[rt] block isolation: expected VMM data fault verified"
+2026-12-28T21:44:24.0736062Z PASS [board=qemu_virt_aarch64]: found marker "[rt] block isolation: expected VMM data fault verified"
+2026-12-28T21:45:05.4819381Z PASS [board=qemu_virt_aarch64]: found marker "[rt] network isolation: expected VMM data fault verified"
+2026-12-28T21:45:45.9640800Z PASS [board=qemu_virt_aarch64]: found marker "[rt] network isolation: expected VMM data fault verified"
+2026-12-28T21:46:26.4852346Z PASS [board=qemu_virt_aarch64]: found marker "[rt] network isolation: expected VMM data fault verified"
+2026-12-28T21:47:06.9725732Z PASS [board=qemu_virt_aarch64]: found marker "[rt] network isolation: expected VMM data fault verified"
+2026-12-28T21:47:52.0241687Z PASS [board=qemu_virt_aarch64]: found marker "[rt] network isolation: expected VMM data fault verified"
+2026-12-28T21:48:37.0005647Z PASS [board=qemu_virt_aarch64]: found marker "[rt] network isolation: expected VMM data fault verified"
+2026-12-28T21:49:21.8990974Z PASS [board=qemu_virt_aarch64]: found marker "[rt] network isolation: expected VMM data fault verified"
+2026-12-28T21:50:06.9456065Z PASS [board=qemu_virt_aarch64]: found marker "[rt] network isolation: expected VMM data fault verified"
+2026-12-28T21:50:48.0948529Z PASS [board=qemu_virt_aarch64]: found marker "[authority-test] spoofed attachments rejected; assigned net/block clients accepted"
+2026-12-28T21:51:33.3552347Z PASS [board=qemu_virt_aarch64]: found marker "[authority-test] spoofed attachments rejected; assigned net/block clients accepted"
+2026-12-28T21:52:00.6798742Z test pinned_freebsd_kernel ... ok

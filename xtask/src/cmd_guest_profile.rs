@@ -417,9 +417,29 @@ pub(crate) fn acquire_recipe(root: &Path, path: &Path) -> Result<(String, Vec<Re
     let (profile, _) = resolve(root, path, &mut Vec::new())?;
     validate(&profile, None)?;
     let id = profile.id.context("id is required")?;
-    let steps = profile.host.map(|host| host.acquire).unwrap_or_default();
+    let (mut steps, build) = profile
+        .host
+        .map(|h| (h.acquire, h.build))
+        .unwrap_or_default();
     validate_acquisition_status(profile.status, &steps)?;
-    for step in &steps {
+    for step in &mut steps {
+        // The ELF wrapper is the kernel consumed by the VMM. Bind its
+        // destination and limits to the resolved artifact even when the
+        // caller stages under a private --output-dir.
+        if step.action == "extract-arm64-elf-image" {
+            let kernel = profile.artifacts.get("kernel").context("missing kernel")?;
+            let dir = &build.as_ref().context("missing host.build")?.acquire_dir;
+            let output = step.args.get("output").context("missing ELF output")?;
+            ensure!(
+                Path::new(dir).join(output) == Path::new(required(&kernel.cache, "kernel.cache")?),
+                "ELF output differs from kernel cache"
+            );
+            let pin = required(&kernel.sha256, "kernel.sha256")?;
+            let limit = kernel.max_bytes.context("missing kernel limit")?;
+            // Profile validation rejects both keys as recipe arguments.
+            step.args.insert("sha256".into(), pin.clone());
+            step.args.insert("max_bytes".into(), limit.to_string());
+        }
         ensure!(
             matches!(
                 step.action.as_str(),
@@ -2140,6 +2160,14 @@ fn valid_identifier(value: &str) -> bool {
             .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-')
 }
 
+pub(crate) fn validate_cache_name(name: &str) -> Result<()> {
+    ensure!(
+        Path::new(name).file_name() == Some(name.as_ref()),
+        "guest media cache_name must be a single filename"
+    );
+    Ok(())
+}
+
 fn valid_env_name(value: &str) -> bool {
     !value.is_empty()
         && value.len() <= 63
@@ -2178,7 +2206,7 @@ fn validate_host_action(step: &RecipeStep) -> Result<()> {
     let (required_args, optional_args): (&[&str], &[&str]) = match step.action.as_str() {
         "stage-url" => (
             &["cache_name", "output", "url"],
-            &["override_env", "sha256", "sha512"],
+            &["override_env", "sha256", "sha512", "max_bytes"],
         ),
         "download-tar-member" => (&["url", "member", "output"], &[]),
         "build-static-linux-elf" => (&["source", "output", "architecture"], &[]),
@@ -2242,6 +2270,17 @@ fn validate_host_action(step: &RecipeStep) -> Result<()> {
                 && step.args["stdout"].len() <= 4096,
             "SSH assertion command and expected output must be bounded text"
         );
+    }
+    if step.action == "stage-url" {
+        validate_cache_name(&step.args["cache_name"])?;
+        if let Some(limit) = step.args.get("max_bytes") {
+            ensure!(
+                limit
+                    .parse::<i64>()
+                    .is_ok_and(|v| v > 0 && v.to_string() == *limit),
+                "media max_bytes must be a canonical positive integer"
+            );
+        }
     }
     if matches!(step.action.as_str(), "stage-url" | "download-tar-member") {
         ensure!(
@@ -3121,6 +3160,14 @@ mod tests {
         };
         assert!(validate_host_action(&valid).is_ok());
 
+        let mut bounded = valid.clone();
+        for value in ["0", "-1", "01", "+2", "9223372036854775808", "2G", ""] {
+            bounded.args.insert("max_bytes".into(), value.into());
+            assert!(validate_host_action(&bounded).is_err());
+        }
+        bounded.args.insert("max_bytes".into(), "4121202688".into());
+        assert!(validate_host_action(&bounded).is_ok());
+
         let mut sha256 = valid.clone();
         sha256.args.insert("sha256".to_string(), "a".repeat(64));
         assert!(validate_host_action(&sha256).is_ok());
@@ -3132,6 +3179,11 @@ mod tests {
             .insert("cache_nam".to_string(), "guest.iso".to_string());
         assert!(validate_host_action(&typo).is_err());
 
+        for name in ["guest/other", "/guest.iso", "../guest.iso", ".", ".."] {
+            let mut unsafe_cache = valid.clone();
+            unsafe_cache.args.insert("cache_name".into(), name.into());
+            assert!(validate_host_action(&unsafe_cache).is_err());
+        }
         let mut insecure = valid;
         insecure.args.insert(
             "url".to_string(),
@@ -3330,6 +3382,39 @@ mod tests {
             acquire_output_dir(&root, &path).unwrap(),
             PathBuf::from("_build/guest-images/omarchy-4.0.4")
         );
+    }
+
+    #[test]
+    fn elf_acquisition_uses_the_resolved_kernel_contract() -> Result<()> {
+        let source: toml::Value =
+            toml::from_str(include_str!("../../guest-profiles/freebsd.toml"))?;
+        let dir = crate::build_paths::tempdir()?;
+        let path = Path::new("freebsd.toml");
+        let acquire = |profile: &toml::Value| -> Result<_> {
+            fs::write(dir.path().join(path), toml::to_string(profile)?)?;
+            acquire_recipe(dir.path(), path)
+        };
+        let (_, steps) = acquire(&source)?;
+        let kernel = &source["artifacts"]["kernel"];
+        assert_eq!(steps[1].args["sha256"], kernel["sha256"].as_str().unwrap());
+        assert_eq!(
+            steps[1].args["max_bytes"],
+            kernel["max_bytes"].as_integer().unwrap().to_string()
+        );
+        for (arg, value, message) in [
+            ("output", "other-image", "ELF output differs"),
+            ("sha256", &"a".repeat(64), "unknown argument"),
+            ("max_bytes", "999999999", "unknown argument"),
+        ] {
+            let mut bad = source.clone();
+            bad["host"]["acquire"][1]["args"]
+                .as_table_mut()
+                .unwrap()
+                .insert(arg.into(), toml::Value::String(value.into()));
+            let err = acquire(&bad).unwrap_err();
+            assert!(err.to_string().contains(message), "{err}");
+        }
+        Ok(())
     }
 
     #[test]

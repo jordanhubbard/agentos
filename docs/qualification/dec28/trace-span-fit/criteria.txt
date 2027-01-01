@@ -1,0 +1,1 @@
+Reject impossible joint STATUS maxima, counts and sums without discarding a feasible integer assignment. Replay pinned v3 logs. Capture three fresh diagnostic boots and an ordinary paired control with original deadlines. Compare untouched costs with a lower bound replacing one traced wrapper per batch by a single tick. Preserve every failure. No promotion based on diagnostics.

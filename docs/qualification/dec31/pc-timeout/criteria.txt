@@ -1,0 +1,19 @@
+#468. Keep the eight-second discarded receipt scenario strict. On a
+timeout preserve console, claim state and inspection from the named
+manager, with observation times and no new submission. Do not count
+any late completion as passing the original test.
+Separately inject loss of the SSH session with a withheld reply.
+Require actual timeout status and no delivered receipt, then recover
+the terminal challenge through pinned read-only inspection. Reject
+wrong request, stale boot, duplicate dispatch and damaged claim.
+Keep the Arm workload and installed disk checks. Use only QEMU files.
+
+Independent pre-grant case. Boot a real pc-runtime manager without
+a PC attached. Require pinned SSH timeout, empty exclusive claim,
+helper PID gone after the alarm window, inspection refusal and
+continued admission refusal for old and new request IDs.
+
+After the first withheld-reply run, exercise the ordinary timeout
+diagnostics on a second withheld reply. Require both independent
+reads separated by five seconds to match the same terminal console
+and receipt. Keep the first inspection time separate from the delay.

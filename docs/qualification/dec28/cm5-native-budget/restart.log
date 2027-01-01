@@ -1,0 +1,16 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.10s
+     Running unittests src/lib.rs (_build/cargo/debug/deps/xtask-4fe18c41f489513a)
+
+running 1 test
+old-wire denied without worker start or board contact
+old-grant denied without worker start or board contact
+{"incomplete_launches_denied":24}
+v3 coordinator denied before v4 grant consumption
+{"gateway_starts":6,"phase":"cut","policy_acks":30}
+test cmd_test::qualification::quorum::cm5::native_confirm has been running for over 60 seconds
+{"gateway_starts":6,"phase":"resume","policy_acks":36}
+{"backend":"software","finish_confirmed":63,"finish_unconfirmed":0,"maps":6,"status":0}
+{"cut":{"boards_reaped":6,"coordinator_killed":true,"workers_reaped":6},"early_denied":true,"fresh_public_keys":24,"map":5,"result":{"boards":6,"case":"resume","cut_to_coordinator_exit_ms":0,"native_executions":36,"passed":true,"retries":0,"start_to_coordinator_exit_ms":17474,"tiles":144},"reuse_denied":true,"saved_count":108,"saved_mask":"x001ffb"}
+test cmd_test::qualification::quorum::cm5::native_confirm ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 733 filtered out; finished in 71.03s

@@ -1,0 +1,6 @@
+Before the initial map inject a byte in the TLS hello record past the
+declared length and separately after welcome. Reject each before any map,
+retain the credential pin, admit a legitimate replacement in the same
+window, verify nine maps without tile loss. Keep disconnect, request,
+expiry and signed withdrawal behavior. Linux loopback only.
+Reject trailing plaintext on a success or retry reply before publishing map 1.

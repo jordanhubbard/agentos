@@ -1,0 +1,13 @@
+{
+  "boot": "585cd11f-54d7-4af0-97d8-1dc2b5c0c459",
+  "claim_bytes": 0,
+  "helper_gone": true,
+  "helper_pid": 96,
+  "passed": true,
+  "refused": 3,
+  "request": "fccdffde9447719937e79fec8864b6af",
+  "scratch_removed": true,
+  "status": 124,
+  "target_attached": false,
+  "timeout_us": 8023390
+}

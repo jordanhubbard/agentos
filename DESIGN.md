@@ -22,6 +22,7 @@ The [live-source fencing trial](docs/qualification/dec24/resource-fence/README.m
 The [launcher death trial](docs/qualification/dec24/launcher-loss/README.md) isolates the lifetime of the five surviving management VMs, two voters and pending SSH clients from their direct launcher. A test subreaper observes and cleans up on the same host.
 The [guest fencing trial](docs/qualification/dec24/guest-fence/README.md) routes two seL4 boards through independent worker lanes. The replacement cold boots against the same remote volume while the live stale board loses block and HTTP access.
 The [live resource lab](docs/qualification/dec24/live-fence/README.md) uses separate worker credentials for Ethernet and write-through disk access. A local controller must observe both resource grants before admitting the restored writer. Interrupted grants can leave the guest unavailable.
+The [single-active-guest QEMU profile](docs/qualification/dec28/receiver-block2/README.md) met the five-second application deadline in three fenced Buildroot transfers. It reserves 2% of the receiver core for each of three block services by reducing the idle guest reservation. The narrowest margin was 12.352 ms. These opt-in reservations require an idle second slot and carry no physical timing guarantee.
 The [local crash experiment](docs/qualification/supervisor.md) separates emulator custody from the supervisor to verify process death before releasing capacity or admitting a cold restart.
 The [direct v7 recovery lab](docs/qualification/volume.md#controller-loss-after-direct-v7-pre-copy) seals the final guest state in supervisor scratch and gates a fresh execution on retirement of the old provider and absence of prior activation intent.
 The [split placement test](docs/qualification/volume.md#split-placement-for-direct-v7-pre-copy) adds a second controller loss. A surviving Linux observer checks the staged fences and private seal before promotion and refuses a further execution after recovery admission.
@@ -251,6 +252,10 @@ The portable kit bundles the two compressed disks, their receipt and a
 pinned U-Boot reader for ARM virt. It is published only after rehearsal
 from a private copy. The reader loads and checks bytes from the Pi FAT
 partition. The actual Pi firmware path is still a hardware gate.
+The [compact replica](docs/qualification/dec28/compact-rebuild/) uses
+the original GPT identifiers and enrollment receipt to reconstruct the
+exact kit accepted by the EFI verifier. Fresh measurements stay in the
+outer evidence directory. Ordinary provisioning retains independent GPT IDs.
 The [portable admission lab](docs/qualification/dec26/portable-cold/)
 can also restart local membership from its pinned PC99 disk and a separate
 empty Arm virt image. Its Linux operator retains the voter directories,
@@ -269,6 +274,32 @@ The [writer experiment](docs/qualification/writer.md) resumes a periodic guest d
 The deployed VMM cannot export an individual guest to another host.
 The [PL011 transmit path](docs/qualification/dec24/trace-uart/README.md) bounds blocked flag reads, reports partial FIFO acceptance and preserves configuration on a busy timeout. Serial enqueue does not guarantee delivery.
 The Arm serial service gets 5 ms per 500 ms. The [ordinary child test](docs/qualification/dec25/trace-ordinary/README.md) gives its requester 2.5 ms per 250 ms. Each retains 1% with a separate scheduling context. Explicit receiver and pressure profiles keep their own reservations.
+
+The [spawn helper](libs/pd-support/child_spawn.c) creates a fresh
+scheduling context for each child with 10 ms per second. The first
+budget becomes available again on replacement. Repeated creation can
+therefore spend more than 1% across a sequence of children. The
+[Arm pressure measurements](docs/qualification/dec28/trace-child-budget/)
+use the trusted test parent's existing context caps to quantify that
+effect. Aggregate tenant admission would need to account for launches
+and replenishments across generations. The parent holds scheduling
+control in this test. The child receives no such capability.
+
+The [serial cost report](docs/qualification/dec28/trace-words/) separates
+the time available after STATUS returns from measured publication cost.
+It preserves each boot’s original limits. Reordering stores cannot repair
+a latency target already missed by IPC return on the same schedule.
+The [requester handoff trial](docs/qualification/dec28/trace-admission/)
+includes the scheduling delay before STATUS and full generation time.
+Its instrumented images are excluded from ordinary qualification.
+
+In the [retained context test](docs/qualification/dec28/trace-context-reuse/),
+root configures one context outside the child pool and withholds
+scheduling control from the parent. The trusted parent suspends and
+unbinds each child before revocation. The next child inherits the
+remaining scheduling budget on that context. This profile covers
+sequential replacement only. Ordinary launch policy is unchanged.
+
 The [Arm UART input test](docs/qualification/dec24/trace-donate/README.md) checks two interrupt-driven bursts. The driver recognizes the dedicated notification by badge before interpreting message length.
 The [PL011 virtual port label](docs/qualification/dec26/serial-labels/)
 shows the full decimal port number on nonzero ports. Port zero remains
@@ -282,12 +313,32 @@ The [open limit](docs/qualification/dec24/serial-quota/README.md) counts
 all ports together per caller badge and reserves capacity for diagnostics.
 The child test checks peer
 responses while its own object pool is exhausted.
+The [child authority reader](docs/qualification/dec28/trace-short-span/)
+checks the complete formatted delegation report in serial order. It
+requires one child, a frame and notification, total two, zero dropped
+entries and no saturation. The independent root fault message can
+interleave with the report after handler installation. These checks
+establish consistency of the recorded claims. They cannot enumerate
+the capabilities held by a running child.
+
 The [serial timing probe](docs/qualification/dec24/serial/README.md)
 separates elapsed IPC, validation and publication, and notification time
 for each mode’s slowest sample. These intervals include time off CPU.
 The [paired image](docs/qualification/dec24/trace-rank/README.md) also reports the phases of the individual request that sets p99 in each mode. The host checks generation order and ties against all 100 samples. This diagnostic adds no authority or new clock reads.
 The [short-period stress image](docs/qualification/dec24/peer-pressure/README.md)
 uses 5 ms per 500 ms for both the test parent and serial service.
+The [collector scan trial](docs/qualification/dec28/trace-chunk/) keeps
+the original guest code in production. Paired replay now reports how
+many ticks would need to disappear from each traced batch if direct
+measurements stayed fixed. It recomputes combined ranks by generation.
+Only the unmodified observations determine the cost verdict.
+
+The [STATUS diagnostic](docs/qualification/dec28/trace-call-spans/)
+times allowed and denied calls separately within each batch. The
+requester records only local counter differences and publishes totals
+after generation 100. No service counters or new capabilities cross
+the boundary. Its extra clock reads exclude it from cost qualification.
+
 The label “short” refers to the original one-second scheduling period.
 The [paired trace experiment](docs/qualification/dec24/trace-paired/README.md)
 uses one notification for two records in a finite producer. The existing
@@ -295,6 +346,31 @@ collector and normal notification policy are unchanged. Both 30-boot
 profiles missed the tracing cost targets. In [three diagnostic boots](docs/qualification/dec24/trace-phases/README.md),
 most batch time elapsed before notification. The breakdown includes
 ordinary service work and does not isolate the extra cost of tracing.
+The [in-place paired writer](docs/qualification/dec28/trace-pair-span/)
+kept both releases and met batch and combined limits in three QEMU
+boots. Direct costs failed in each. The writer remains experimental.
+The [30-boot combination with a shared STATUS call](docs/qualification/dec28/trace-span-call-series/)
+met every cost limit in two boots. The qualification tool now reports
+which boots missed each limit, retaining failed launches separately.
+The [paired requester and serial refill trial](docs/qualification/dec28/trace-dual-eight/)
+reduced the number of retried calls in the observed sample, yet more
+deliveries exceeded 25 ms. The stock schedule remains in use. Replay
+requires exact scheduling records and rejects conflicting records with
+extra whitespace.
+The [retry observer](docs/qualification/dec28/trace-retry-clock/)
+uses the pinned kernel's release comparison to separate time until
+eligibility from first wake lag and subsequent delays. It runs only
+in private host diagnostics and grants no new authority to the PDs.
+The [20 ms requester trial](docs/qualification/dec28/trace-request20/)
+kept the same 4% CPU share. Shorter waits came with more retries and
+higher total delay. The stock requester retains 2 ms every 50 ms.
+Pilot replays now check all six limits with the same integer rank
+comparisons used by the full campaign.
+The [fixed STATUS receiver experiment](docs/qualification/dec28/trace-idle-call/)
+rejected a corrupt idle counter but missed direct cost targets in
+every trial. The normal receiver stays unchanged. Qualification now
+rejects conflicting PL011 records with damaged separators and parent
+failures alongside claimed STATUS success.
 The [scheduler probe](docs/qualification/dec24/trace-scheduler/README.md) counted release queue and idle events during both plain and traced requests. Its host access is confined to disposable diagnostic runs.
 The [role-specific probe](docs/qualification/dec24/trace-identity/README.md) correlates release enqueue events with three fixed scheduling binds inside a single private QEMU process. No protection domain gains register or scheduler access.
 The [release wait probe](docs/qualification/dec24/trace-wait/README.md) pairs queue entry with wakeup and dispatch around the direct call. In three private QEMU boots, both the requester and serial service exhibited release waits over 25 ms. Host times include QEMU descheduling.
@@ -523,6 +599,27 @@ a disposable slot credential. The guest kernel retains access to that key.
 TLS membership conveys no seL4 capability. Native compute admission and
 accelerator isolation remain outside this test.
 
+Hosted coordinators verify a full map in private storage before copying
+it to the caller. [MPI rank zero](docs/qualification/dec28/cm5-mpi-output/)
+trusts the MPI group and checks both local and remote tiles.
+The [TLS coordinator](docs/qualification/dec28/cm5-publication/) also
+rechecks contributor authority before publication. A rejected map leaves
+the caller's array untouched. The final copy requires exclusive access
+and can be interrupted by a crash.
+
+The [TLS workers](docs/qualification/dec28/cm5-request-frame/) check
+for surplus decrypted bytes in the final record of each command before
+acting on it. This includes policy changes and gateway retirement.
+Commands can span records. This check does not establish when a peer
+sent a subsequent record.
+
+An idle worker can wait 120 seconds for the first command byte.
+After reading it, the [worker deadline](docs/qualification/dec28/cm5-command-clock/)
+covers the rest of the header, the tile input and the response.
+Receiving the header no longer starts a new 30-second interval.
+Policy reception and finish admission use the same rule. The
+coordinator measures its own deadline independently.
+
 The [TLS coordinator](docs/qualification/dec26/cm5-members/) requires
 one DNS role per leaf and a different public key per role. It keeps each
 successful enrollment across socket loss. A checkpointed job publishes
@@ -534,7 +631,8 @@ the coordinator checks its own certificate before listening and each
 worker's credential before sending a welcome. Initial enrollment trusts
 the job CA. The roster cannot determine how many physical boards hold keys.
 The Linux TLS pool [checks certificate dates](docs/qualification/dec26/cm5-expiry/)
-again at work boundaries. A stopped worker can lose authority during an
+again at work boundaries and [after signed policy refresh](docs/qualification/dec28/cm5-policy-expiry/).
+A stopped worker can lose authority during an
 assignment. Only pure work can be retried after its connection closes.
 The [signed list profile](docs/qualification/dec26/cm5-revoke/) adds
 local revocation checks to both sides of TLS. A checkpointed coordinator
@@ -544,6 +642,105 @@ Policy refresh and application verification can block. The TLS runtime
 [checks elapsed time again](docs/qualification/dec26/cm5-deadlines/)
 before dispatch, execution and result acceptance. A retry can overlap
 with work that already started on a disconnected worker.
+
+The [persistent worker profile](docs/qualification/dec28/cm5-worker-claim/)
+claims its TLS leaf certificate before restoring policy. Linux prevents
+two participating supervisors in one network namespace from holding
+the same claim, even with separate state directories and coordinators.
+Other hosts and network namespaces need independent fencing.
+
+For [issuer-controlled starts](docs/qualification/dec28/cm5-worker-permit/),
+a persistent Linux worker checks its enrolled leaf and consumes one
+etcd epoch under that fingerprint before probing devices or connecting.
+The coordinator's grant remains independent. A stopped participant can
+retain authority after consumption. No expiry or automatic takeover
+follows a lost response. The operator must fence before regrant.
+
+The [v2 worker profile](docs/qualification/dec28/cm5-bind/) binds the
+start transaction to a specific coordinator leaf and checks that leaf
+during TLS verification. A supervisor cannot spend a different
+coordinator's grant with its current enrollment. A TLS mismatch after
+consumption leaves the epoch spent. The same coordinator can still
+request different jobs within its existing service authority.
+
+The [two-kernel race](docs/qualification/dec28/cm5-worker-race/)
+exercises that start transaction from two independent x86 Linux
+guests with the same certificate. Their local locks are independent.
+The losing guest must see an already consumed grant before any
+coordinator traffic. The winning guest supplies one slot in a six-worker
+CPU job. All machines and voters in this regression share a host.
+
+The [mixed worker run](docs/qualification/dec28/cm5-worker-fleet/)
+gives each of the six slots its own Linux kernel, worker certificate
+and scoped start grant. The host coordinator pins the AArch64 and
+x86-64 worker binaries by slot and checks one distributed stencil
+against a serial reference. Jobs exchange tiles over TLS. Each worker
+keeps its own address space and executes its native instruction set.
+
+The [v3 Linux fleet](docs/qualification/dec28/cm5-fleet-scope/)
+consumes one coordinator start before listening and one start per
+worker before device probes. The TLS hello binds the shader digest,
+job ID and launch epoch. The worker checks the returned job and epoch
+before accepting policy or tile traffic. This extends admission across
+both architectures without transferring local kernel capabilities.
+
+The [bound Linux workload](docs/qualification/dec28/cm5-fleet-limits/)
+declares a finite sequence of map profiles in the linked application.
+Each supervisor checks map, stage, partition and input format before
+launching a tile. A single worker accepts at most 144 stencil tiles
+or 48 Mandelbrot tiles per session, even with a faulty coordinator.
+The coordinator still owns assignment across workers and result credit.
+
+The [mixed compute run](docs/qualification/dec28/cm5-fleet-vulkan/)
+applies the same grant check to a CPU map followed by a Vulkan map.
+In the [v4 Linux fleet](docs/qualification/dec28/cm5-mixed-confirm/),
+map completion and worker finish acknowledgements are separate outcomes.
+If one worker dies mid-reply, a peer may finish its pure tile. The
+coordinator still exits 3 with the dead worker's bit unconfirmed.
+An acknowledgement only records protocol completion. Physical fencing
+requires independent evidence.
+The [Linux readiness barrier](docs/qualification/dec28/cm5-fleet-ready/)
+defers the driver and shader probe until the live coordinator,
+launch scope and first signed policy have passed validation.
+With one driver manifest absent, all six workers may join TLS but
+the failed worker cannot acknowledge readiness. No map can start.
+A failed probe still spends its
+grant, so replacing the driver alone cannot authorize another start.
+
+The [worker loss tests](docs/qualification/dec28/cm5-fleet-cut/) separate
+retry within an authorized map from admission to the next map. A surviving
+ARM worker can recompute a pure tile after an x86 worker dies mid-reply.
+When signed policy synchronization is enabled the coordinator checks for
+every connection before distributing the next revision. A known gap stops
+the map and triggers best-effort TLS shutdown on surviving connections.
+Connections can still fail during distribution.
+
+[Optional protocol v4](docs/qualification/dec28/cm5-confirm/) separates
+verified map output from worker finish confirmation. Six independently
+challenged TLS streams share one final deadline. A signed Ethernet
+gateway acknowledges only after the board returns a valid terminal reply.
+The coordinator trusts that gateway. A missing acknowledgement leaves
+the slot unconfirmed even when every tile is correct. Operators remain
+responsible for fencing before reuse.
+
+[Native v4 quorum recovery](docs/qualification/dec28/cm5-quorum-confirm/)
+binds the selected wire profile to the worker enrollment, grant values
+and saved roster. Start keys remain shared across versions to prevent
+epoch reuse. Recovery can verify every saved tile while returning
+unconfirmed slots. A parked board has no assigned work and rejects the
+end command. The [retirement exchange](docs/qualification/dec28/cm5-retire/)
+lets a parked parent close its signed session without a tile dispatch.
+The gateway [rechecks coordinator authority](docs/qualification/dec28/cm5-retire-policy/)
+after waiting for a denial and before sending retirement. Revocation cannot
+recall a command already sent or fence a disconnected board.
+The distinct reply grants no computation credit. Missing or invalid
+replies leave that slot unconfirmed. The local test launcher reaps each old process before
+moving checkpoint state to the next launch.
+
+On [loss of the voter majority](docs/qualification/dec28/cm5-fleet-store/),
+a worker cannot infer the outcome of its start transaction from a local
+copy of the key. It must stop on timeout. Only a confirmed comparison
+against the current grant and start record establishes prior consumption.
 
 The [mixed Vulkan experiment](docs/qualification/dec26/cm5-sel4-vulkan/)
 uses a one-vCPU Linux guest as one of six workers. Mesa executes the
@@ -603,13 +800,72 @@ adds per-boot Ed25519 identities to this final hop. The trusted launcher
 provisions each parent through a private UART and its gateway through an
 anonymous pipe. The parent authenticates the private copy of a request
 before dispatch. Each reply is bound to the same slot and transport
-number. The gateway requires a verified exchange before joining the TLS
-pool. Signatures leave synthetic inputs and results visible on the wire.
+number. The standalone diagnostic gateway requires a verified exchange
+before joining the TLS pool. Signatures leave synthetic inputs and
+results visible on the wire.
+
+For Ethernet work the [gateway checks authority and the tile deadline](docs/qualification/dec28/cm5-dispatch-policy/)
+again after frame preparation and before sending the execution request.
+The board still trusts its gateway. Policy changes after dispatch cannot
+cancel the child or prevent duplicate execution after a lost reply.
+
+In the [v3 native profile](docs/qualification/dec28/cm5-job-scope/)
+each Linux gateway consumes a separate one-use grant tied to its worker
+identity, coordinator certificate, job and launch epoch. The coordinator
+checks the scope digest in hello and the worker checks the coordinator's
+scope in welcome. Checkpoint identity stays stable across epochs. The
+quorum and restart targets [require grant configuration](docs/qualification/dec28/cm5-strict/)
+in the executable. Omitting launch inputs cannot select diagnostics.
+The separate diagnostic build permits unbound board access. The
+[gateway authenticates the live TLS peer](docs/qualification/dec28/cm5-native-peer/)
+and checks the first signed policy before opening its board socket.
+It probes board readiness before acknowledging that policy. All six
+acknowledge the signed revocation
+policy for each map. Recovery requires fresh grants even for gateways
+with no remaining tiles. These checks run outside the seL4 boards.
+
+The [bound native gateway](docs/qualification/dec28/cm5-native-limits/)
+enforces six CPU maps of 2,303 points. It independently partitions
+each map into 23 tiles of 96 words and one of 95. Only a complete
+tile matching the [periodic stencil](docs/qualification/dec28/cm5-exact/)
+can reach the board through its work request path. The Linux fleet
+uses the same check with its own map size. Both reconstruct the halo
+from the initial sequence even on retry or restart. On a v3 launch
+the trusted host also selects [fixed stencil admission](docs/qualification/dec28/cm5-board-scope/)
+through the board's private bootstrap. The seL4 parent reconstructs
+the complete tile before changing its range history or starting a child.
+Even a gateway with a valid signing key cannot substitute a shifted
+range or different packed samples in this mode. A compromised gateway
+can still withhold work or duplicate an allowed tile across boards.
+
+On Ethernet the gateway [checks every result byte](docs/qualification/dec28/cm5-signed-value/)
+against its private tile before forwarding. A wrong value closes that
+worker's stream. The coordinator can retry a pure tile once on a different
+worker. A missing member still blocks the next synchronized policy round.
+In the [six-board recovery test](docs/qualification/dec28/cm5-barrier/)
+all five completed maps survive this refusal. After local teardown a
+freshly authorized cohort restores them and runs only the sixth map.
+
 The [gateway loss test](docs/qualification/dec26/cm5-unacked/) cuts the
 trusted gateway after it verifies a native result and before it forwards
 that result to the coordinator. The scheduler may run the same pure tile
 on another board. Native executions and coordinator credits are counted
 separately. A retry cannot establish exclusive ownership of writable state.
+
+The [native restart exercise](docs/qualification/dec27/cm5-later/)
+combines signed Ethernet with one-use etcd admission. After a coordinator
+crash the local issuer requires all old processes to be reaped and checks
+the saved work before issuing a resume epoch. The replacement provisions
+each fresh board with new keys and the number of complete maps. That
+board accepts its first assignment only for the next map. The coordinator
+revalidates checkpoint contents and dispatches the missing tiles. The
+exercise covers a cut after the first saved tile of each of six maps
+on one host. The [partial-map tests](docs/qualification/dec27/cm5-sparse/)
+also check a noncontiguous checkpoint and a fully saved job. When
+there are fewer remaining tiles than boards, the launcher determines
+each board's starting map separately. A board with no work remaining
+rejects both tile requests and completion. Physical fencing and
+independent storage remain separate.
 
 The VNET routing fixtures are two Linux kernels booted into initramfs shells.
 Their routing proof is separate from Debian/FreeBSD multi-user acceptance and

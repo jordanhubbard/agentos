@@ -1,0 +1,5 @@
+#492. The quad-1 linked requester stores four bytes at 0x402474-0x402480.
+Compare one aligned 32-bit store after the same four exchanges. Keep the
+previous criteria, same controls and all misses. Run word-1 through word-3
+after quad RX. Verify the linked instructions and run separate word RX.
+Do not attribute scheduling differences to the store alone.

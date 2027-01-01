@@ -1,0 +1,6 @@
+#593. Match all 25 historical findings at the original commits to the
+instance recorded at remote-cut. Keep existing receipts readable.
+Require the exact ordered challenges for both epochs with the recorded
+port, identity, role and outcome. Reject extra starts and ambiguous
+identity fields. Run the real live workload and legacy offline replay.
+Keep deadline failures separate from transcript integrity.

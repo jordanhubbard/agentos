@@ -46,18 +46,33 @@ static void serve_tiles(void)
     static const char digits[] = "0123456789abcdef";
     if (!serial_log_open(&log_channel) || log_channel.slot >= SERIAL_MAX_CLIENTS)
         fail("[child-spawn-parent] FAIL link slot\n");
+    uint64_t hz;
+    __asm__ volatile("mrs %0, cntfrq_el0" : "=r"(hz));
+    if (hz != AOS_CHILD_PEER_HZ)
+        fail("[child-spawn-parent] FAIL link counter frequency\n");
     for (unsigned i = 1; i <= AOS_TILE_PROBES; ++i) run_generation(i);
     tile.input = link_input;
     tile.output = link_output;
     struct aos_link_history history = {0};
     unsigned sequence = 1, denied = 0;
     link_attach();
+#ifdef CM5_AUTH
+    history.map = keys.prior_maps;
+#endif
     serial_log_puts(&log_channel, AOS_LINK_READY "\n");
     for (;;) {
         struct aos_link_request req;
         read_request(&req);
         if (req.magic != AOS_LINK_MAGIC || req.sequence != sequence)
             goto reject;
+#ifdef CM5_AUTH
+        if (keys.mode == AOS_LINK_PARKED) {
+            if (!aos_link_retire_valid(keys.mode, &req)) goto reject;
+            serial_log_puts(&log_channel, "CM5_PARK_RETIRED\n");
+            link_reply(&req, AOS_LINK_RETIRED);
+            return;
+        }
+#endif
         if (!req.map && !req.offset && !req.count && history.map == AOS_LINK_MAPS) {
             if (!aos_link_input_valid(&req)) goto reject;
             begin_numeric_row(AOS_LINK_DONE);
@@ -66,14 +81,26 @@ static void serve_tiles(void)
             link_reply(&req, AOS_LINK_END);
             return;
         }
-        if (sequence > AOS_CHILD_GENERATIONS - AOS_TILE_PROBES ||
-            !aos_link_admit(&history, &req))
-            goto reject;
+        if (sequence > AOS_CHILD_GENERATIONS - AOS_TILE_PROBES) goto reject;
+#ifdef CM5_AUTH
+        if (keys.mode == AOS_LINK_STENCIL) {
+            if (!aos_link_stencil_admit(&history, &req)) goto reject;
+        } else
+#endif
+        if (!aos_link_admit(&history, &req)) goto reject;
         tile.offset = req.offset;
         tile.count = req.count;
         for (unsigned i = 0; i < req.count; ++i)
             link_input[req.offset + i] = req.input[i];
         run_generation(AOS_TILE_PROBES + sequence);
+        if (tile.failure) {
+            serial_log_puts(&log_channel, "CM5_FAILED_TILE_REVOKED\n");
+#ifdef AGENTOS_TILE_NET
+            link_reply(&req, AOS_LINK_FAILED);
+#endif
+            fail(tile.failure);
+            return;
+        }
         /* Only publish after the generation's allocation pool is revoked. */
         begin_numeric_row(AOS_LINK_RESULT);
         decimal(sequence++);

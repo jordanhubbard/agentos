@@ -1,0 +1,19 @@
+{"event":{"phase":"resource-inputs","point":"before","sha256":"fe6de1c6ebc1ac7757bbb1594d76f18d7f3267784d192175d2c087c6e7b76386"},"us":42987}
+{"event":{"phase":"live-barrier","reply":"prepared","role":"storage"},"us":77293846}
+{"event":{"phase":"live-barrier","reply":"prepared","role":"network"},"us":77439853}
+{"event":{"phase":"live-barrier","reply":"prepared","role":"arbiter"},"us":77572232}
+{"event":{"phase":"live-barrier","reply":"prepared","role":"beta"},"us":77698644}
+{"event":{"phase":"live-runner","sha256":"ab8aa4326ad3588ee64f30abe76e4798d2d50a3682c568abf45c5c577a8145fb"},"us":77801397}
+{"event":{"instance":"18f50067a99f42d1","phase":"remote-cut"},"us":199495083}
+{"event":{"phase":"live-barrier","reply":"sealed","role":"storage"},"us":199541824}
+{"event":{"phase":"live-barrier","reply":"partial refused","role":"arbiter"},"us":199557546}
+{"event":{"phase":"live-barrier","reply":"sealed","role":"network"},"us":199598030}
+{"event":{"applied":true,"decision":"ready","instance":"18f50067a99f42d1","phase":"validation","port":38385},"us":201416132}
+{"event":{"phase":"live-barrier","reply":"ownership committed","role":"arbiter"},"us":201435971}
+{"event":{"phase":"live-barrier","reply":"start permitted","role":"beta"},"us":201456374}
+{"event":{"phase":"live-barrier","reply":"granted","role":"storage"},"us":201477850}
+{"event":{"phase":"live-barrier","reply":"granted","role":"network"},"us":201485487}
+{"event":{"elapsed_us":2000825,"instance":"18f50067a99f42d1","phase":"remote-ready"},"us":201495889}
+{"event":{"application_us":5802963,"cut":"4182065d177a71295595ee699ae88350826555254123cfa062e43f5a79c5ceda","deadline":false,"evidence":{"Unix":[99,104,101,99,107,112,111,105,110,116,45,102,112,45,109,111,118,101,45,56,55,110,89,90,56]},"instance":"18f5007e1a0c0a45","phase":"remote-replay","stop_us":2692721,"transfer_us":30014380},"us":328798604}
+{"event":{"phase":"remote-volume","sha256":"964f0714e72963e02b79cbb4bab8ae6af89cb1a3ea7a70d357bc17e6a3d89269"},"us":332112126}
+{"event":{"phase":"resource-inputs","point":"after","sha256":"fe6de1c6ebc1ac7757bbb1594d76f18d7f3267784d192175d2c087c6e7b76386"},"us":332146970}

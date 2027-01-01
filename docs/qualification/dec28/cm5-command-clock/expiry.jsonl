@@ -1,0 +1,8 @@
+{"scenario":"crl-expiry","passed":true}
+{"scenario":"expiry","passed":true}
+{"scenario":"paused-expiry","passed":true}
+{"scenario":"acceptance-expiry","passed":true}
+{"scenario":"publication-expiry","passed":true}
+{"scenario":"shift24","passed":true}
+{"scenario":"restore-expiry","passed":true}
+{"scenario":"issuer-expiry","passed":true}

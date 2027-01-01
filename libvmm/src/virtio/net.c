@@ -35,6 +35,11 @@ static inline struct virtio_net_device *device_state(struct virtio_device *dev)
 static void virtio_net_reset(struct virtio_device *dev)
 {
     LOG_NET("operation: reset\n");
+    struct virtio_net_device *state = device_state(dev);
+    state->tx_pending = false;
+    if (state->tx_backpressure) {
+        net_cancel_signal_free(&state->tx);
+    }
     for (int i = 0; i < dev->num_vqs; i++) {
         virtio_queue_reset_guest_rings(&dev->vqs[i]);
     }
@@ -239,7 +244,13 @@ static bool virtio_net_queue_notify(struct virtio_device *dev)
     if (dev->regs.QueueNotify != VIRTIO_NET_TX_VIRTQ) {
         return true;
     }
-    if (!dev->vqs[VIRTIO_NET_TX_VIRTQ].ready) {
+    return virtio_net_handle_tx(state);
+}
+
+bool virtio_net_handle_tx(struct virtio_net_device *state)
+{
+    struct virtio_device *dev = &state->virtio_device;
+    if (!driver_ok(dev) || !dev->vqs[VIRTIO_NET_TX_VIRTQ].ready) {
         LOG_NET_ERR("TX virtq not ready\n");
         return false;
     }
@@ -253,7 +264,23 @@ static bool virtio_net_queue_notify(struct virtio_device *dev)
     bool notify_tx_server = false;
     bool respond_to_guest = false;
 
+    state->tx_pending = false;
+    if (state->tx_backpressure) {
+        net_cancel_signal_free(&state->tx);
+    }
     for (; idx != guest_idx; idx++) {
+        /* The guest still owns an outstanding request until we can
+         * actually copy it. Arm and recheck before yielding to net_virt. */
+        if (state->tx_backpressure &&
+            (net_queue_empty_free(&state->tx) || net_queue_full_active(&state->tx))) {
+            net_request_signal_free(&state->tx);
+            __atomic_thread_fence(__ATOMIC_SEQ_CST);
+            if (net_queue_empty_free(&state->tx) || net_queue_full_active(&state->tx)) {
+                state->tx_pending = true;
+                break;
+            }
+            net_cancel_signal_free(&state->tx);
+        }
         uint16_t desc_head = virtq->avail->ring[idx % virtq->num];
         handle_tx_msg(dev, virtq, desc_head, &notify_tx_server, &respond_to_guest);
     }
@@ -414,6 +441,8 @@ static struct virtio_device *virtio_net_init(struct virtio_net_device *net_dev, 
     struct virtio_device *dev = &net_dev->virtio_device;
 
     net_dev->quiesced = false;
+    net_dev->tx_backpressure = false;
+    net_dev->tx_pending = false;
     dev->regs.DeviceID = VIRTIO_DEVICE_ID_NET;
     dev->regs.VendorID = VIRTIO_MMIO_DEV_VENDOR_ID;
     dev->transport_type = type;

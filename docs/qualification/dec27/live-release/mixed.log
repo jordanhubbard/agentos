@@ -1,0 +1,4 @@
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.05s
+     Running `_build/cargo/debug/xtask check-live-fence -- /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/release09/opt556/release/proof/t1 /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/release09/opt556/release/proof/t1/guest /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/release09/opt556/dev/proof/t2 /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/release09/opt556/dev/proof/t2/guest /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/release09/opt556/release/proof/t3 /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/release09/opt556/release/proof/t3/guest`
+Error: mixed live runner builds
+make: *** [mk/qualification.mk:252: qualification-check-live-fence] Error 1

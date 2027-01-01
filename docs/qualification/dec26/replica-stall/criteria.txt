@@ -1,0 +1,7 @@
+#545 follow-up on 044a65b3. Use a single 3 s transport budget spanning
+negotiation and write. Freeze a real Unix NBD backend during negotiation
+and on an established lane. Require I/O error and gate release in <5 s
+each while stopped, no local commit, no retained or fresh access, and
+no restart after resuming the backend. Exercise late remote completion.
+Preserve ordinary 2 s delayed success, SIGKILL and denial tests. This
+deadline covers remote progress only. Never retry an ambiguous write.

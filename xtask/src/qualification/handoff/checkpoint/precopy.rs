@@ -146,13 +146,42 @@ pub(super) fn readback(mem: &File, frames: &[u64], expected: &str) -> Result<()>
 }
 
 fn image_hash(mem: &File, frames: &[u64]) -> Result<String> {
-    let mut buf = vec![0; FRAME];
+    // The standby stays paused until both the reader and hasher join.
+    // Only the reader sees the descriptor. Feed one SHA-256 in GPA order.
     let mut hash = Sha256::new();
-    for &offset in frames {
-        mem.read_exact_at(&mut buf, offset)?;
-        hash.update(&buf);
-    }
+    import::pipeline_frames(
+        frames,
+        FRAME,
+        |offset, buf| Ok(mem.read_exact_at(buf, offset)?),
+        |buf| hash.update(buf),
+    )?;
     Ok(format!("{:x}", hash.finalize()))
+}
+
+#[test]
+fn standby_digest_follows_guest_order_and_fails_on_short_last_frame() -> Result<()> {
+    let mem = tempfile::tempfile()?;
+    let mut expected = Sha256::new();
+    let frames = [2 * FRAME as u64, 0, FRAME as u64];
+    for (i, offset) in frames.into_iter().enumerate() {
+        let frame = vec![i as u8 + 1; FRAME];
+        mem.write_all_at(&frame, offset)?;
+        expected.update(&frame);
+    }
+    let pin = format!("{:x}", expected.finalize());
+    readback(&mem, &frames, &pin)?;
+    let mut swapped = frames;
+    swapped.swap(0, 2);
+    assert!(readback(&mem, &swapped, &pin)
+        .unwrap_err()
+        .is::<import::RamMismatch>());
+    mem.set_len(3 * FRAME as u64 - 1)?;
+    let error = readback(&mem, &swapped, &pin).unwrap_err();
+    assert_eq!(
+        error.downcast_ref::<std::io::Error>().unwrap().kind(),
+        std::io::ErrorKind::UnexpectedEof
+    );
+    Ok(())
 }
 
 impl Seed {

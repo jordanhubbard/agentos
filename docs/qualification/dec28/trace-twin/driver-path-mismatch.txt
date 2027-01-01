@@ -1,0 +1,4 @@
+fc0da20baa522fa74a598dbc5cb651e9a683098b1e5939aed42a6b99d60ff74b  base.bin
+fc0da20baa522fa74a598dbc5cb651e9a683098b1e5939aed42a6b99d60ff74b  host.bin
+f53af8423db9dcc95b19dea61d40727dbaea69e4e993c7351e047a902f06496d  live.bin
+/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/release09/twin492/base.bin /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/release09/twin492/live.bin differ: byte 49, line 2

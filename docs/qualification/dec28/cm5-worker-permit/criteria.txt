@@ -1,0 +1,1 @@
+Require independent one-use start grants for six persistent workers before probe or connect. Deny missing and substituted grants, cross-worker permissions, replay after supervisor exit and minority. Regrant only after reap. Verify nine fresh and restored maps and unchanged coordinator controls on three real mTLS etcd voters. No physical fencing claim.

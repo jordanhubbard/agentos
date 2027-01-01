@@ -9,6 +9,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/file.h>
 #include <sys/prctl.h>
 #include <sys/resource.h>
 #include <sys/stat.h>
@@ -21,6 +22,9 @@ static unsigned children;
 static const char *bin, *shader, *keys, *scenario;
 static char port[12];
 static char checkpoint[4096];
+static char worker_state[4096];
+static const char *expected_job, *checkpoint_scope;
+static const char *policy_state;
 #define ASSERT(x)                                                              \
   do {                                                                         \
     if (!(x)) {                                                                \
@@ -37,12 +41,15 @@ static void cleanup(void) {
     }
 }
 static int request_test(void) {
-  return !strcmp(scenario, "requests") || !strcmp(scenario, "bad-header");
+  return !strcmp(scenario, "requests") || !strcmp(scenario, "bad-header") ||
+         !strcmp(scenario, "request-clock") ||
+         !strcmp(scenario, "request-tail") || !strcmp(scenario, "welcome-tail");
 }
 static int acceptance_test(void) {
   return !strcmp(scenario, "acceptance-expiry") ||
          !strcmp(scenario, "issuer-expiry") ||
          !strcmp(scenario, "crl-accept") || !strcmp(scenario, "crl-refresh") ||
+         !strcmp(scenario, "crl-policy-write") ||
          !strcmp(scenario, "crl-rollback") ||
          !strcmp(scenario, "crl-conflict") || !strcmp(scenario, "crl-missing");
 }
@@ -62,13 +69,74 @@ static unsigned launch(const char *label, const char *id, const char *slot,
       _exit(99);
     unsetenv("CM5_SUPERVISOR_FAULT");
     unsetenv("CM5_CRL");
+    unsetenv("CM5_CRL_SYNC");
+    unsetenv("CM5_FINISH_ACK");
+    if (!strncmp(scenario, "crl-sync-confirm-", 17) &&
+        !(slot && !strcmp(scenario, "crl-sync-confirm-mixed")))
+      ASSERT(!setenv("CM5_FINISH_ACK", "1", 1));
+    if ((!strncmp(scenario, "crl-sync-confirm-", 17) &&
+         strcmp(scenario, "crl-sync-confirm-damage") &&
+         strcmp(scenario, "crl-sync-confirm-stall")) ||
+        !strcmp(scenario, "crl-sync-downgrade"))
+      bin = "./pool-net";
+    unsetenv("CM5_CRL_STATE");
+    unsetenv("CM5_STOP_STAGED");
+    unsetenv("CM5_STOP_PUBLISHED");
+    unsetenv("CM5_SHORT_POLICY");
+    unsetenv("CM5_BAD_LIST");
+    unsetenv("CM5_BAD_ACK");
+    unsetenv("CM5_TEST_DELIVERY");
+    unsetenv("CM5_LIST_TAIL");
+    if (!slot && !strcmp(scenario, "crl-sync-tail"))
+      ASSERT(!setenv("CM5_LIST_TAIL", "1", 1));
+    if (!strncmp(scenario, "crl-sync-", 9)) {
+      // Use the normal coordinator and workers together for the
+      // six-directory restart sequence. Only the crash tests need hooks.
+      if (!strncmp(scenario, "crl-sync-fleet-", 15)) {
+        bin = "./pool-net";
+        if (slot) {
+          char state[4096];
+          ASSERT(snprintf(state, sizeof(state), "%s/fleet-%s", keys, slot) <
+                 (int)sizeof(state));
+          ASSERT(!setenv("CM5_CRL_STATE", state, 1));
+        }
+      }
+      if (slot && !strcmp(slot, "0") && !strncmp(scenario, "crl-sync-state-", 15)) {
+        ASSERT(!setenv("CM5_CRL_STATE", worker_state, 1));
+        if (!strcmp(scenario, "crl-sync-state-short"))
+          ASSERT(!setenv("CM5_SHORT_POLICY", "1", 1));
+        if (!strcmp(scenario, "crl-sync-state-stage"))
+          ASSERT(!setenv("CM5_STOP_STAGED", "1", 1));
+        if (!strcmp(scenario, "crl-sync-state-commit"))
+          ASSERT(!setenv("CM5_STOP_PUBLISHED", "1", 1));
+      }
+      if (!slot || strcmp(scenario, "crl-sync-mixed"))
+        ASSERT(!setenv("CM5_CRL_SYNC", "1", 1));
+      if (!strcmp(scenario, "crl-sync-corrupt"))
+        ASSERT(!setenv("CM5_BAD_LIST", "1", 1));
+      if (!strncmp(scenario, "crl-sync-ack-", 13))
+        ASSERT(!setenv("CM5_BAD_ACK", scenario + 13, 1));
+      if (!slot && (!strncmp(scenario, "crl-sync-send-", 14) ||
+                    !strcmp(scenario, "crl-sync-state-withdraw"))) {
+        char from[4096];
+        const char *list = !strcmp(scenario, "crl-sync-state-withdraw")
+                               ? "revoked" : scenario + 14;
+        ASSERT(snprintf(from, sizeof(from), "%s/%s.der", keys, list) <
+               (int)sizeof(from));
+        ASSERT(!setenv("CM5_TEST_DELIVERY", from, 1));
+      }
+    }
     if (!strncmp(scenario, "crl-", 4) && strcmp(scenario, "crl-downgrade") &&
         !(slot && !strcmp(scenario, "crl-mixed"))) {
       char list[4096];
-      const char *source = slot || !strcmp(scenario, "crl-worker")
+      int rotate_worker = !strcmp(scenario, "crl-worker") ||
+                          !strncmp(scenario, "crl-sync-finish-", 16);
+      const char *source = slot || rotate_worker
                                ? "current.der" : "live.der";
-      if (slot && !strcmp(slot, "0") && !strcmp(scenario, "crl-worker"))
+      if (slot && !strcmp(slot, "0") && rotate_worker)
         source = "live.der";
+      if (slot && !strcmp(scenario, "crl-sync-state-local"))
+        source = "revoked.der";
       ASSERT(snprintf(list, sizeof(list), "%s/%s", keys, source) <
              (int)sizeof(list));
       ASSERT(!setenv("CM5_CRL", list, 1));
@@ -76,16 +144,39 @@ static unsigned launch(const char *label, const char *id, const char *slot,
     unsetenv("CM5_PAUSE_ACCEPTANCE");
     unsetenv("CM5_STOP_SEND");
     unsetenv("CM5_STOP_LAST");
+    unsetenv("CM5_STOP_MAP");
+    unsetenv("CM5_WATCH_REJOIN");
+    if (!slot && !strcmp(scenario, "stale-rejoin"))
+      ASSERT(!setenv("CM5_WATCH_REJOIN", "1", 1));
+    unsetenv("CM5_STOP_DISTRIBUTION");
+    unsetenv("CM5_STOP_BETWEEN_FINISH");
+    if (!slot && !strncmp(scenario, "crl-between-", 12))
+      ASSERT(!setenv("CM5_STOP_BETWEEN_FINISH", "1", 1));
+    if (!slot && !strcmp(scenario, "publication-expiry"))
+      ASSERT(!setenv("CM5_STOP_MAP", "1", 1));
+    if (!slot && !strncmp(scenario, "crl-publish-", 12))
+      ASSERT(!setenv("CM5_STOP_MAP",
+                     !strcmp(scenario, "crl-publish-cpu") ? "1" : "2", 1));
     if (!slot && !strcmp(scenario, "deadline-send"))
       ASSERT(!setenv("CM5_STOP_SEND", "1", 1));
-    if (!slot && !strcmp(scenario, "deadline-accept"))
+    if (!slot && (!strcmp(scenario, "deadline-accept") ||
+                  !strcmp(scenario, "job-seed")))
       ASSERT(!setenv("CM5_STOP_LAST", "1", 1));
     if (!slot && acceptance_test())
       ASSERT(!setenv("CM5_PAUSE_ACCEPTANCE", "1", 1));
     unsetenv("CM5_INVALID_REQUESTS");
-    if (!slot && request_test())
+    if (!slot && (request_test() || !strcmp(scenario, "execution-clock")))
       ASSERT(!setenv("CM5_INVALID_REQUESTS", scenario, 1));
     unsetenv("CM5_CHECKPOINT");
+    unsetenv("CM5_CHECKPOINT_JOB");
+    unsetenv("CM5_CHECKPOINT_SCOPE");
+    if (!slot && checkpoint_scope)
+      ASSERT(!setenv("CM5_CHECKPOINT_SCOPE", checkpoint_scope, 1));
+    unsetenv("CM5_PERMIT_DIR");
+    if (!slot && policy_state)
+      ASSERT(!setenv("CM5_CRL_STATE", policy_state, 1));
+    if (!slot && expected_job)
+      ASSERT(!setenv("CM5_CHECKPOINT_JOB", expected_job, 1));
     unsetenv("CM5_PAUSE_RESTORE");
     if (!slot && (!strcmp(scenario, "crl-restore") ||
                   !strcmp(scenario, "crl-local-live") ||
@@ -122,7 +213,7 @@ static unsigned launch(const char *label, const char *id, const char *slot,
     if (!slot && checkpoint[0]) {
       if (!strcmp(scenario, "storage")) {
         struct rlimit size = {4096, 4096};
-        ASSERT(signal(SIGXFSZ, SIG_IGN) != SIG_ERR &&
+        ASSERT(signal(SIGXFSZ, SIG_DFL) != SIG_ERR &&
                !setrlimit(RLIMIT_FSIZE, &size));
       }
       ASSERT(!setenv("CM5_CHECKPOINT", checkpoint, 1));
@@ -144,6 +235,9 @@ static unsigned launch(const char *label, const char *id, const char *slot,
       ASSERT(!setenv("OMP_THREAD_LIMIT", "1", 1));
     int hardware = !strcmp(label, "gpu") || !strcmp(scenario, "same-boot") ||
                    !strcmp(scenario, "exclusive");
+    if (!strcmp(scenario, "malformed") || !strcmp(scenario, "shader-input") ||
+        !strcmp(scenario, "credential-input"))
+      alarm(5);
     execl(bin, bin, slot ? "worker" : "coordinator", "127.0.0.1",
           slot ? port : "0", path, hardware ? "v3dv" : "software", program,
           slot, (char *)NULL);
@@ -157,6 +251,8 @@ static void expect(unsigned i, int code) {
   int status;
   ASSERT(pids[i] > 0 && waitpid(pids[i], &status, 0) == pids[i]);
   pids[i] = 0;
+  if (code != 137 && WIFSIGNALED(status))
+    fprintf(stderr, "%s child %u signal %d\n", scenario, i, WTERMSIG(status));
   if (code == 137)
     ASSERT(WIFSIGNALED(status) && WTERMSIG(status) == SIGKILL);
   else
@@ -239,6 +335,8 @@ static void expect_eof(int fd, int ms) {
 }
 
 static void flip_word(const char *name);
+#include "test_job_claim.h"
+static void read_job_id(char id[65]);
 #include "test_revocation.h"
 
 static void run(const char *name, int rejoin, int stale) {
@@ -288,10 +386,12 @@ static void run(const char *name, int rejoin, int stale) {
   fclose(f);
   unsigned workers[6];
   if (strstr(name, "expiry")) {
-    int stopped = !strcmp(name, "paused-expiry");
+    int during_policy = !strcmp(name, "crl-expiry");
+    int stopped = !strcmp(name, "paused-expiry") || during_policy;
     int acceptance = acceptance_test();
     int restore = !strcmp(name, "restore-expiry");
-    int pause = stopped || acceptance || restore;
+    int publish = !strcmp(name, "publication-expiry");
+    int pause = stopped || acceptance || restore || publish;
     ASSERT(getenv("CM5_TEST_END"));
     time_t end = atol(getenv("CM5_TEST_END"));
     workers[0] = launch("0", "worker-0", "0", name, shader);
@@ -319,10 +419,21 @@ static void run(const char *name, int rejoin, int stale) {
     ASSERT(matches("joined ") == 6);
     if (stopped) {
       expect(workers[0], 2);
+      if (during_policy) {
+        ASSERT(occurrences("0", "paused after local CRL check 17") == 1 &&
+               !occurrences("0", "executed expired tile"));
+        ASSERT(matches("\"map\":1,\"tiles\":6,\"retries\":1,\"completed\":[0,") == 1);
+      }
       ASSERT(occurrences("0", "credential expired before execution") == 1 &&
              matches("\"retries\":1,") == 1 && matches("\"verified\":true") == 9);
       for (int i = 1; i < 6; ++i)
         expect(workers[i], 0);
+    } else if (publish) {
+      ASSERT(matches("paused before map publication 1 tiles 6") == 1 &&
+             matches("credential expired before publication") == 1 &&
+             matches("pending map output untouched") == 1 &&
+             !matches("\"map\":") && !matches("\"verified\":"));
+      cleanup();
     } else if (restore) {
       ASSERT(matches("paused during restored tile verification") == 1 &&
              matches("credential expired before restore") == 1 &&
@@ -337,6 +448,13 @@ static void run(const char *name, int rejoin, int stale) {
     }
     goto passed;
   }
+  if (!strcmp(name, "empty-probe")) {
+    expect(launch("early", "worker-0", "0", name, shader), 2);
+    ASSERT(occurrences("early", "incomplete probe exited zero") == 1 &&
+           occurrences("early", "worker_ready") == 1 && !matches("joined "));
+    cleanup();
+    goto passed;
+  }
   if (!strcmp(name, "probe-tail")) {
     expect(launch("tail", "worker-0", "0", "probe-tail", shader), 2);
     ASSERT(occurrences("tail", "compute rejected !memcmp") == 1 &&
@@ -344,9 +462,13 @@ static void run(const char *name, int rejoin, int stale) {
     cleanup();
     goto passed;
   }
-  if (!strcmp(name, "shader-admission")) {
+  if (!strcmp(name, "shader-admission") || !strcmp(name, "bad-four") ||
+      !strcmp(name, "bad-five")) {
     expect(launch("mismatch", "worker-0", "0", NULL, shader), 2);
-    ASSERT(occurrences("mismatch", "compute rejected !memcmp") == 1 &&
+    const char *reason = !strcmp(name, "bad-five")
+                             ? "compute rejected shader probe width 5"
+                             : "compute rejected shader probe width 4";
+    ASSERT(occurrences("mismatch", reason) == 1 &&
            occurrences("mismatch", "worker_ready") == 1 &&
            !matches("joined ") && !matches("\"map\":"));
     cleanup();
@@ -396,10 +518,23 @@ static void run(const char *name, int rejoin, int stale) {
     ASSERT(matches("reject binary") == 1 && !matches("joined"));
   }
   if (members) {
-    unsigned multi = launch("multi", "many-worker", "0", NULL, shader);
-    wait_for("reject identity");
-    expect(multi, 2);
+    // The first worker runs the 15 s compute probe before TLS. The coordinator
+    // records its refusal before closing the connection. Check both ends.
+    expect(launch("multi", "many-worker", "0", NULL, shader), 2);
+    ASSERT(matches("reject identity") == 1 && !matches("joined "));
+  }
+  int unsolicited = !strcmp(name, "unsolicited");
+  if (unsolicited) {
+    unsigned extra = launch("extra", "alternate", "0", "extra-hello", shader);
+    wait_for("reject extra-hello");
+    expect(extra, 2);
     ASSERT(!matches("joined "));
+    unsigned idle = launch("idle", "worker-0", "0", "idle-input", shader);
+    wait_for("unexpected input 0 after map 0");
+    expect(idle, 2);
+    expect(launch("alternate", "alternate", "0", NULL, shader), 2);
+    ASSERT(matches("reject credential") == 1 && matches("joined ") == 1 &&
+           !matches("\"map\":"));
   }
   if (changed_worker) {
     expect(launch("alternate", "alternate", "0", NULL, shader), 2);
@@ -408,7 +543,8 @@ static void run(const char *name, int rejoin, int stale) {
     cleanup();
     goto passed;
   }
-  workers[0] = launch("0", "worker-0", "0", NULL, shader);
+  int overlong = !strcmp(name, "long-result") || !strcmp(name, "long-retry");
+  workers[0] = launch("0", "worker-0", "0", overlong ? name : NULL, shader);
   if (wrong || !strcmp(name, "many-server")) {
     expect(workers[0], 2);
     ASSERT(occurrences("0", "handshake(s, until)") == 1);
@@ -418,6 +554,12 @@ static void run(const char *name, int rejoin, int stale) {
     goto passed;
   }
   wait_for("joined 0 after map 0");
+  if (!strcmp(name, "welcome-tail")) {
+    expect(workers[0], 2);
+    ASSERT(occurrences("0", "rejected welcome trailing data") == 1);
+    cleanup();
+    goto passed;
+  }
   if (!strcmp(name, "exclusive")) {
     ASSERT(!unlink("exclusive-other.log") || errno == ENOENT);
     ASSERT(!unlink("exclusive-busy.log") || errno == ENOENT);
@@ -527,7 +669,8 @@ static void run(const char *name, int rejoin, int stale) {
         fault = late ? "late-tile" : "stop-tile";
       else if (stalled)
         fault = "split-hello";
-      else if (bad_map)
+      else if (bad_map || !strcmp(name, "empty-tile") ||
+               !strcmp(name, "receipt-attempt"))
         fault = name;
       else if (backpressure || resume_send)
         fault = "blocked-send";
@@ -538,7 +681,30 @@ static void run(const char *name, int rejoin, int stale) {
       else if (failed)
         fault = "partial";
     }
+    if (!strcmp(name, "execution-clock") && i <= 2)
+      fault = "stop-tile";
     workers[i] = launch(id + 7, id, id + 7, fault, shader);
+  }
+  if (!strcmp(name, "empty-tile") || !strcmp(name, "receipt-attempt")) {
+    expect(workers[1], 2);
+    expect(server, 2);
+    if (!strcmp(name, "receipt-attempt")) {
+      ASSERT(occurrences("1", "changed completed tile attempt at 4") == 1);
+      ASSERT(occurrences("1", "tile request changed before reap") == 1);
+    } else
+      ASSERT(occurrences("1", "incomplete tile exited zero") == 1);
+    ASSERT(occurrences("1", "worker 1 retired after rejection map 1 offset 4") == 1 &&
+           matches("terminal rejection slot 1 map 1 offset 4 attempt 0") == 1 &&
+           !matches("\"map\":") && !matches("\"verified\":"));
+    cleanup();
+    goto passed;
+  }
+  if (overlong) {
+    expect(server, 2);
+    ASSERT(matches("extra reply data slot 0 map 1") == 1 &&
+           !matches("\"verified\":") && !matches("\"map\":"));
+    cleanup();
+    goto passed;
   }
   if (!strncmp(name, "deadline-", 9)) {
     int execute = !strcmp(name, "deadline-execute");
@@ -586,6 +752,41 @@ static void run(const char *name, int rejoin, int stale) {
            elapsed / 1000000, name, dropped);
     goto passed;
   }
+  if (!strcmp(name, "execution-clock")) {
+    expect(server, 0);
+    ASSERT(matches("verified live slot") == 4 && matches("closed after") == 2);
+    for (unsigned i = 0; i < 6; ++i) {
+      char label[] = {(char)('0' + i), 0};
+      int stopped = i == 1 || i == 2;
+      expect(workers[i], stopped ? 2 : 0);
+      if (stopped)
+        ASSERT(occurrences(label, "tile stopped after dispatch") == 1 &&
+               occurrences(label, "reaped expired tile") == 1);
+    }
+    goto passed;
+  }
+  if (!strcmp(name, "request-clock")) {
+    expect(server, 0);
+    ASSERT(matches("answered=0") == 4 && matches("verified idle slot") == 2);
+    for (unsigned i = 0; i < 6; ++i) {
+      char label[] = {(char)('0' + i), 0};
+      expect(workers[i], i < 4 ? 2 : 0);
+      if (i < 4)
+        ASSERT(occurrences(label, i < 2 ? "lost request header" :
+                                          "lost request payload") == 1);
+    }
+    goto passed;
+  }
+  if (!strcmp(name, "request-tail")) {
+    expect(server, 0);
+    ASSERT(matches("verified split tile slot") == 6 && matches("answered=0") == 6);
+    for (unsigned i = 0; i < 6; ++i) {
+      char label[] = {(char)('0' + i), 0};
+      expect(workers[i], 2);
+      ASSERT(occurrences(label, "rejected request trailing data") == 1);
+    }
+    goto passed;
+  }
   if (request_test()) {
     const char *conflict[] = {"overlap", "overlap", "profile",
                               "profile", "finish",  "limit"};
@@ -631,6 +832,8 @@ static void run(const char *name, int rejoin, int stale) {
     ASSERT(matches("admission map=0 rejected=0 capacity=0 incomplete=3") == 1);
   }
   if (!strcmp(name, "job-seed") || !strcmp(name, "job-resume")) {
+    if (!strcmp(name, "job-seed"))
+      check_fresh_claim(server);
     expect(server, 0);
     ASSERT(matches("adjacent buffers verified") == 1);
     for (int i = 0; i < 6; ++i)
@@ -642,7 +845,7 @@ static void run(const char *name, int rejoin, int stale) {
     ASSERT(matches("joined ") == 6 && !matches("\"resume\":") &&
            !matches("adjacent buffers verified") &&
            matches("restore output untouched") == 1);
-    ASSERT(matches(!strcmp(name, "job-cross") ? "checkpoint rejected !memcmp"
+    ASSERT(matches(!strcmp(name, "job-cross") ? "checkpoint rejected digest map-"
                                                : "checkpoint rejected private_record") == 1);
     cleanup();
     goto passed;
@@ -666,7 +869,7 @@ static void run(const char *name, int rejoin, int stale) {
   }
   if (!strcmp(name, "wrong-restored")) {
     expect(server, 2);
-    ASSERT(matches("checkpoint rejected pool_verify(") == 1 &&
+    ASSERT(matches("checkpoint rejected computation map-") == 1 &&
            !matches("verified"));
     cleanup();
     goto passed;
@@ -700,21 +903,24 @@ static void run(const char *name, int rejoin, int stale) {
   if (!strcmp(name, "corrupt") || !strcmp(name, "changed") ||
       !strcmp(name, "repinned")) {
     expect(server, 2);
-    ASSERT(matches("checkpoint rejected !memcmp") == 1 && !matches("verified"));
+    ASSERT(matches("checkpoint rejected digest map-") == 1 && !matches("verified"));
     cleanup();
     goto passed;
   }
   if (!strcmp(name, "storage")) {
     expect(server, 2);
-    ASSERT(matches("checkpoint rejected") == 1 && matches("fwrite") == 1 &&
+    char expected[64];
+    snprintf(expected, sizeof(expected), "checkpoint write failed errno %d",
+             EFBIG);
+    ASSERT(matches("checkpoint rejected slot ") == 1 && matches(expected) == 1 &&
            matches("\"verified\":true") == 3);
     cleanup();
     goto passed;
   }
   if (stale) {
     expect(server, 2);
-    ASSERT(matches(!strcmp(name, "bad-status") ? "pool stopped at status == 0"
-                                               : "pool stopped at !memcmp") &&
+    ASSERT(matches(!strcmp(name, "bad-status") ? "invalid status slot 1 map 5"
+                                               : "mismatched reply slot 1 map 5") &&
            matches("\"verified\":true") == 4);
     cleanup();
   } else {
@@ -730,8 +936,23 @@ static void run(const char *name, int rejoin, int stale) {
     } else if (failed)
       expect(workers[1], 137);
     int blocked = !strcmp(name, "stalled-rejoin") ? silent_client() : -1;
-    if (rejoin)
-      workers[1] = launch("replacement", "worker-1", "1", NULL, shader);
+    if (rejoin) {
+      int replay = !strcmp(name, "stale-rejoin");
+      workers[1] = launch("replacement", "worker-1", "1", replay ? name : NULL,
+                          shader);
+      if (replay) {
+        expect(server, 2);
+        ASSERT(matches("lost 1 map 5 offset 8193") == 1 &&
+               matches("\"map\":5,\"tiles\":24,\"retries\":1,") == 1 &&
+               matches("joined 1 after map 5") == 1 &&
+               occurrences("replacement", "replacement replies as map 5") == 1 &&
+               matches("mismatched reply slot 1 map 6 offset 8193 attempt 0") == 1 &&
+               matches("pending map output untouched") == 1 &&
+               matches("\"verified\":true") == 5 && !matches("\"map\":6,"));
+        cleanup();
+        goto passed;
+      }
+    }
     if (blocked >= 0) {
       wait_for("joined 1 after map 5");
       expect_eof(blocked, 1000);
@@ -769,7 +990,7 @@ static void run(const char *name, int rejoin, int stale) {
       goto passed;
     }
     ASSERT(matches("joined 1 after map 5") == (unsigned)rejoin);
-    if (members || !strcmp(name, "early-loss"))
+    if (members || unsolicited || !strcmp(name, "early-loss"))
       ASSERT(matches("joined 0 after map 0") == 2 && !matches("lost "));
     ASSERT(matches("lost 1 map 5 offset 8193") == (unsigned)failed);
     ASSERT(matches("\"verified\":true") == 9 && !matches("\"verified\":false"));
@@ -812,13 +1033,63 @@ static void read_job_id(char id[65]) {
   ASSERT(length && strlen(id) == 64 && line[length] == '\n' && !fclose(f));
 }
 
+// Only mutate disposable fixtures in a fresh subdirectory. Use ordinary
+// files for the preceding credentials so each loader reaches its own guard.
+static void credential_inputs(void) {
+  const char *leaf[] = {"ca.pem", "cert.pem", "key.pem"};
+  const char *reason[] = {"S_ISREG", "fd >= 0", "S_ISREG"};
+  char dir[4096];
+  ASSERT(snprintf(dir, sizeof(dir), "%s/invalid-tls", keys) < (int)sizeof(dir));
+  ASSERT(!mkdir(dir, 0700));
+  scenario = "credential-input";
+  for (unsigned role = 0; role < 2; ++role) {
+    const char *id = role ? "worker-1" : "coordinator";
+    for (unsigned field = 0; field < 3; ++field) {
+      char path[4096], source[4096], target[80];
+      ASSERT(snprintf(path, sizeof(path), "%s/%s", dir, leaf[field]) <
+             (int)sizeof(path));
+      ASSERT(snprintf(source, sizeof(source), "%s/%s/%s", keys, id,
+                      leaf[field]) < (int)sizeof(source));
+      snprintf(target, sizeof(target), "../%s/%s", id, leaf[field]);
+      for (unsigned kind = 0; kind < 3; ++kind) {
+        if (!kind)
+          ASSERT(!mkfifo(path, 0600));
+        else if (kind == 1)
+          ASSERT(!symlink(target, path));
+        else
+          ASSERT(!mkdir(path, 0700));
+        char label[64];
+        snprintf(label, sizeof(label), "%s-%s-%u", id, leaf[field], kind);
+        expect(launch(label, "invalid-tls", role ? "1" : NULL, NULL, "-"), 2);
+        ASSERT(!occurrences(label, "\"port\":") &&
+               occurrences(label, reason[kind]) == 1);
+        ASSERT(!remove(path));
+        printf("{\"credential_rejected\":\"%s\",\"before_socket\":true}\n", label);
+      }
+      if (field < 2)
+        ASSERT(!link(source, path));
+    }
+    for (unsigned field = 0; field < 2; ++field) {
+      char path[4096];
+      ASSERT(snprintf(path, sizeof(path), "%s/%s", dir, leaf[field]) <
+             (int)sizeof(path));
+      ASSERT(!unlink(path));
+    }
+  }
+  ASSERT(!rmdir(dir));
+  children = 0;
+  puts("{\"scenario\":\"credential-input\",\"passed\":true}");
+}
+
 int main(int argc, char **argv) {
   ASSERT(argc == 4 ||
          (argc == 5 &&
           (!strcmp(argv[4], "expiry") || !strcmp(argv[4], "paused-expiry") ||
+           !strcmp(argv[4], "crl-expiry") ||
            !strcmp(argv[4], "acceptance-expiry") || !strcmp(argv[4], "issuer-expiry") ||
-           !strcmp(argv[4], "restore-expiry") ||
-           !strcmp(argv[4], "revoke") || !strcmp(argv[4], "members") ||
+           !strcmp(argv[4], "restore-expiry") || !strcmp(argv[4], "publication-expiry") ||
+           !strcmp(argv[4], "revoke") || !strcmp(argv[4], "confirm") ||
+           !strcmp(argv[4], "members") ||
            !strcmp(argv[4], "same-boot") || !strcmp(argv[4], "deadlines") ||
            !strcmp(argv[4], "buffers") || !strcmp(argv[4], "jobs") ||
            !strcmp(argv[4], "requests") ||
@@ -842,10 +1113,45 @@ int main(int argc, char **argv) {
     ASSERT(snprintf(checkpoint, sizeof(checkpoint), "%s/second", keys) <
            (int)sizeof(checkpoint));
     ASSERT(!mkdir(checkpoint, 0700));
+    expected_job = "new";
     run("job-seed", 0, 0);
     read_job_id(second_id);
     ASSERT(strcmp(first_id, second_id));
     ASSERT(matches("\"restored\":0,\"pending\":6") == 1);
+    expected_job = second_id;
+    checkpoint_scope = "job";
+    run("roster-boot-to-job", 0, 0);
+    checkpoint_scope = NULL;
+    expected_job = first_id;
+    run("roster-other-job", 0, 0);
+    expected_job = "new";
+    run("roster-already-enrolled", 0, 0);
+    expected_job = "";
+    run("roster-blank", 0, 0);
+    expected_job = second_id + 1;
+    run("roster-short", 0, 0);
+    char longer[66];
+    snprintf(longer, sizeof(longer), "%sx", second_id);
+    expected_job = longer;
+    run("roster-trailing", 0, 0);
+    expected_job = second_id;
+    checkpoint[0] = 0;
+    run("roster-no-path", 0, 0);
+    ASSERT(snprintf(checkpoint, sizeof(checkpoint), "%s/empty", keys) <
+           (int)sizeof(checkpoint));
+    ASSERT(!mkdir(checkpoint, 0700));
+    run("roster-empty", 0, 0);
+    checkpoint_scope = "job";
+    expected_job = NULL;
+    run("roster-scope-unpinned", 0, 0);
+    checkpoint_scope = "unknown";
+    expected_job = "new";
+    run("roster-scope-unknown", 0, 0);
+    expected_job = second_id;
+    checkpoint_scope = NULL;
+    ASSERT(!rmdir(checkpoint));
+    ASSERT(snprintf(checkpoint, sizeof(checkpoint), "%s/second", keys) <
+           (int)sizeof(checkpoint));
     snprintf(tile, sizeof(tile), "%s/map-1-offset-0.tile", checkpoint);
     // Offset zero is verified last, after five good tiles were staged.
     ASSERT(!renameat2(AT_FDCWD, first, AT_FDCWD, tile, RENAME_EXCHANGE));
@@ -871,6 +1177,7 @@ int main(int argc, char **argv) {
     ASSERT(!mkdir(other, 0700));
     run("roster-mixed", 0, 0);
     ASSERT(!rmdir(other));
+    check_recovered_claim(second_id);
     run("job-resume", 0, 0);
     read_job_id(resumed_id);
     ASSERT(!strcmp(second_id, resumed_id));
@@ -900,6 +1207,11 @@ int main(int argc, char **argv) {
     }
     return 0;
   }
+  if (argc == 5 && !strcmp(argv[4], "confirm")) {
+    bin = argv[1];
+    test_confirm();
+    return 0;
+  }
   if (argc == 5 && !strcmp(argv[4], "revoke")) {
     bin = argv[1];
     test_revocation();
@@ -916,11 +1228,22 @@ int main(int argc, char **argv) {
     run(argv[4], 0, 0);
     return 0;
   }
+  if (argc == 4 || !strcmp(argv[4], "members")) {
+    bin = "./pool-net";
+    shader = "./bad-four.spv";
+    run("bad-four", 0, 0);
+    shader = "./bad-five.spv";
+    run("bad-five", 0, 0);
+    shader = argv[2];
+  }
   if (argc == 5 && !strcmp(argv[4], "members")) {
     bin = "./pool-net";
     run("members", 0, 0);
     run("many-server", 0, 0);
     bin = argv[1];
+    run("unsolicited", 0, 0);
+    run("long-result", 0, 0);
+    run("long-retry", 0, 0);
     ASSERT(snprintf(checkpoint, sizeof(checkpoint), "%s/job", keys) <
            (int)sizeof(checkpoint));
     ASSERT(!mkdir(checkpoint, 0700));
@@ -943,12 +1266,21 @@ int main(int argc, char **argv) {
   }
   if (argc == 5 && !strcmp(argv[4], "requests")) {
     bin = argv[1];
+    run("empty-probe", 0, 0);
+    run("empty-tile", 0, 0);
+    run("receipt-attempt", 0, 0);
+    run("stale-rejoin", 1, 0);
     run("requests", 0, 0);
     run("bad-header", 0, 0);
+    run("request-tail", 0, 0);
+    run("welcome-tail", 0, 0);
+    run("request-clock", 0, 0);
+    run("execution-clock", 0, 0);
     return 0;
   }
   if (argc == 5 && !strcmp(argv[4], "timeouts")) {
     bin = argv[1];
+    run("empty-probe", 0, 0);
     run("late", 0, 0);
     run("timeouts", 0, 0);
     return 0;
@@ -969,14 +1301,41 @@ int main(int argc, char **argv) {
   run("field", 0, 0);
   shader = argv[2];
   bin = "./pool-net";
+  char fifo[4096], link[4096];
+  ASSERT(snprintf(fifo, sizeof(fifo), "%s/fifo", keys) < (int)sizeof(fifo));
+  ASSERT(snprintf(link, sizeof(link), "%s/link", keys) < (int)sizeof(link));
+  ASSERT(!mkfifo(fifo, 0600) && !symlink("ordinary", link));
+  scenario = "shader-input";
+  char *absolute = realpath(shader, NULL);
+  ASSERT(absolute && !symlink(absolute, "shader-link"));
+  free(absolute);
+  const char *input[] = {fifo, "shader-link", "."};
+  const char *reason[] = {"S_ISREG", "fd >= 0", "S_ISREG"};
+  for (unsigned role = 0; role < 2; ++role) {
+    for (unsigned i = 0; i < sizeof(input) / sizeof(*input); ++i) {
+      char label[32];
+      snprintf(label, sizeof(label), "shader-%u-%u", role, i);
+      expect(launch(label, role ? "worker-1" : "coordinator", role ? "1" : NULL,
+                    NULL, input[i]), 2);
+      ASSERT(!occurrences(label, "\"port\":") &&
+             occurrences(label, reason[i]) == 1);
+      printf("{\"shader_rejected\":\"%s\",\"before_socket\":true}\n", label);
+    }
+  }
+  ASSERT(!unlink("shader-link"));
+  children = 0;
+  puts("{\"scenario\":\"shader-input\",\"passed\":true}");
+  credential_inputs();
   scenario = "malformed";
-  const char *invalid[] = {"short", "long", "nonhex", "absent"};
+  const char *invalid[] = {"short", "long", "nonhex", "absent",
+                           "fifo", "link", "coordinator"};
   const char *errors[] = {"a > 0", "fgetc(file) == EOF", "hi && lo",
-                          "!path || file"};
-  for (unsigned i = 0; i < 4; i++) {
+                          "fd >= 0", "S_ISREG", "fd >= 0", "S_ISREG"};
+  for (unsigned i = 0; i < sizeof(invalid) / sizeof(*invalid); i++) {
     expect(launch(invalid[i], "coordinator", NULL, NULL, shader), 2);
     ASSERT(!occurrences(invalid[i], "\"port\":") &&
            occurrences(invalid[i], errors[i]) == 1);
+    printf("{\"pin_rejected\":\"%s\",\"before_listen\":true}\n", invalid[i]);
   }
   children = 0;
   puts("{\"scenario\":\"malformed\",\"passed\":true}");
@@ -986,6 +1345,8 @@ int main(int argc, char **argv) {
   run("probe-tail", 0, 0);
   run("requests", 0, 0);
   run("bad-header", 0, 0);
+  run("request-tail", 0, 0);
+  run("welcome-tail", 0, 0);
   const char *bad[] = {"wrong-compute", "wrong-cpu", "wrong-generated"};
   for (unsigned i = 0; i < 3; i++) {
     ASSERT(snprintf(checkpoint, sizeof(checkpoint), "%s/%s", keys, bad[i]) <

@@ -1,0 +1,26 @@
+{"event":{"verified_arm_archive":"NBWfvm"},"us":445150}
+{"event":{"armvirt":"a4857451f9a2f4a4fe61c6d95b5db5611b18eb924df77694da0c38346bdb642a","managed":true,"pc99":"96cf2c8abd6a48794d6fd4d7f0b8e431dead5a8825a3f7b14339cfc52f1daa9a","stage":"prepared","uboot":"9339af421424e45372277b0e5c62ab44dd814a13f0a0c1e63fd6185382150df2"},"us":5470011}
+{"event":{"boot":"gw-pc-1","identity":"6499abb6ba0481608fbeb5dc0fa1489cc1f81b9b3ac23ab4b51d6edcdb0d7ff9","instance":"6499abb6ba0481608fbeb5dc0fa1489cc1f81b9b3ac23ab4b51d6edcdb0d7ff9-1-22425ef78f7146f09c77ad2dd94b130f","node":"pc99","pid":340688},"us":22212585}
+{"event":{"boot":"gw-arm-1","identity":"9cfb610b9297db68a286f4d855eb85bfce0a795b1fb2859f134f6d1f0f0f3c85","instance":"9cfb610b9297db68a286f4d855eb85bfce0a795b1fb2859f134f6d1f0f0f3c85-1-368b3392a1e1e0ff344cdaa2b4f91129","node":"armvirt","pid":355172},"us":25764448}
+{"event":{"claim_revision":15,"issued_revision":14,"replay_denied":true,"supervised_create":"0424f1f52e6142093b2a9aab0dbad3ea"},"us":26463896}
+{"event":{"bytes":16384,"http_prefix":"0424f1f52e6142093b2a9aab0dbad3ea","sha256":"a4be49ddd76ec53177f7b39bc689f5e71c4bf79e30a25f65f946775eae8555c5"},"us":42282191}
+{"event":{"exit":"signal: 9 (SIGKILL)","reaped":[312862,312904,313082,340688,354603,355172,361789],"supervisor":310704},"us":55912136}
+{"event":{"confined_role":"job-retire","key_denials":16,"other_voter_denied":true,"rpc":"get","write_denied":true},"us":58484092}
+{"event":{"confined_role":"job-retire","key_denials":16,"other_voter_denied":true,"rpc":"put","write_denied":true},"us":58622753}
+{"event":{"confined_role":"job-retire","key_denials":16,"other_voter_denied":true,"rpc":"put","write_denied":true},"us":58655074}
+{"event":{"confined_role":"job-retire","key_denials":16,"other_voter_denied":true,"rpc":"get","write_denied":true},"us":58680623}
+{"event":{"confined_role":"job-retire","key_denials":16,"other_voter_denied":true,"rpc":"txn","write_denied":true},"us":58751695}
+{"event":{"confined_role":"job-retire","key_denials":16,"other_voter_denied":true,"rpc":"txn","write_denied":true},"us":58811885}
+{"event":{"confined_role":"job-retire","key_denials":16,"other_voter_denied":true,"rpc":"get","write_denied":true},"us":58892642}
+{"event":{"confined_role":"job-retire","key_denials":16,"other_voter_denied":true,"rpc":"put","write_denied":true},"us":58973272}
+{"event":{"armvirt":"a4857451f9a2f4a4fe61c6d95b5db5611b18eb924df77694da0c38346bdb642a","pc99":"96cf2c8abd6a48794d6fd4d7f0b8e431dead5a8825a3f7b14339cfc52f1daa9a","stage":"after-fence","uboot":"9339af421424e45372277b0e5c62ab44dd814a13f0a0c1e63fd6185382150df2"},"us":62692283}
+{"event":{"bytes":67108864,"records":1,"requests":1,"sha256":"2646bfceb02760de4da3081cec4d914a93f3848fa9261954691fc62355692749","verified_disk":"0424f1f52e6142093b2a9aab0dbad3ea"},"us":62841293}
+{"event":{"confined_role":"job-publish","key_denials":16,"other_voter_denied":true,"rpc":"get","write_denied":true},"us":63203918}
+{"event":{"confined_role":"job-publish","key_denials":16,"other_voter_denied":true,"rpc":"put","write_denied":true},"us":63263400}
+{"event":{"confined_role":"job-publish","key_denials":16,"other_voter_denied":true,"rpc":"put","write_denied":true},"us":63292008}
+{"event":{"confined_role":"job-publish","key_denials":16,"other_voter_denied":true,"rpc":"get","write_denied":true},"us":63321406}
+{"event":{"confined_role":"job-publish","key_denials":16,"other_voter_denied":true,"rpc":"txn","write_denied":true},"us":63380878}
+{"event":{"confined_role":"job-publish","key_denials":16,"other_voter_denied":true,"rpc":"txn","write_denied":true},"us":63429066}
+{"event":{"confined_role":"job-publish","key_denials":16,"other_voter_denied":true,"rpc":"get","write_denied":true},"us":63458477}
+{"event":{"confined_role":"job-publish","key_denials":16,"other_voter_denied":true,"rpc":"put","write_denied":true},"us":63486827}
+{"event":{"boot":"gw-pc-2","identity":"d8958e11dec286dccd6fe05d666a5a01c9333419ad5efcada6b4dc2d229cc023","instance":"d8958e11dec286dccd6fe05d666a5a01c9333419ad5efcada6b4dc2d229cc023-2-1e6258152569d6087c5543d7cb4cdff6","node":"pc99","pid":435583},"us":77241080}

@@ -1,0 +1,7 @@
+#516 Hosted Linux launcher. Offer two input bytes and an output pipe.
+Both a readiness probe and a CPU tile must see EOF, their writes must
+leave no output for the supervisor, and the supervisor must still read
+both original bytes. Preserve stderr diagnostics, completed work, board
+claim and page FD conventions. Repeat with closed stdin/stdout to test
+FD reuse. Run pool, TLS, mixed Linux guest and host regressions.
+No hostile-child isolation, seL4 or physical claim.

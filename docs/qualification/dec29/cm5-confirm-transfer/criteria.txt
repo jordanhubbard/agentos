@@ -1,0 +1,1 @@
+Require explicit v4 import and export. Reject mismatched profiles, relabelled data and downgrade. Kill after 12 saved Vulkan tiles. Transfer across filesystems, replace all six workers with fresh grants, verify all 48 tiles, no repeated dispatches and six final acknowledgements. Regress v3, v4 and interrupted completion.

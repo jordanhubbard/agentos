@@ -1,0 +1,8 @@
+#782. Compare split retry policy with the three paired-software context controls.
+Keep seven-net20, source defaults, planned parallel scan, live workload,
+resource protocol, and all thresholds unchanged. Run the existing series
+in storage/network/storage order. Accept only if the original checker and
+fresh archive replay both pass with all three callbacks and stop bounds
+below 5 s, transfers below 60 s, and shortened and changed waits observed.
+Report refusal types independently. Do not infer FP refusals from a busy
+wait. No production default change or cross-host inference.

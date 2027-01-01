@@ -8,7 +8,7 @@ LIB := /usr/lib/x86_64-linux-gnu
 image:
 	umask 077
 	test -n "$$MGMT_OUT" && test -n "$$MGMT_DEPS"
-	case "$$MGMT_STAGE" in installer|arm-installer|runtime|arm-runtime|fence-lab) ;; *) exit 1 ;; esac
+	case "$$MGMT_STAGE" in installer|arm-installer|runtime|arm-runtime|pc-runtime|fence-lab) ;; *) exit 1 ;; esac
 	mapfile -t keys < "$$MGMT_PUB"
 	test "$${#keys[@]}" = 1
 	grep -Eq '^ssh-ed25519 [A-Za-z0-9+/]{68}( .*)?$$' "$$MGMT_PUB"
@@ -21,9 +21,13 @@ image:
 	printf "%s\n" "$${keys[0]}" >"$$tree/root/.ssh/authorized_keys"
 	install -m 600 "$$dep/boot/vmlinuz-$(KVERSION)" "$$out/linux"
 	flags=()
+	if [[ "$$MGMT_STAGE" = pc-runtime ]]; then
+	  flags+=(-DAOS_PC_ADMIT -I../../kernel/agentos-root-task/include/contracts)
+	  $(CC) -static -Os -Wall -Wextra -Werror -I../../kernel/agentos-root-task/include/contracts pc.c -o "$$tree/bin/aos-pc"
+	fi
 	if [[ "$$MGMT_STAGE" = fence-lab ]]; then
 	  flags+=(-DAOS_FENCE_LAB)
-	  $(CC) -static -Os -Wall -Wextra -Werror owner.c -o "$$tree/bin/aos-owner"
+	  $(CC) -static -Os -Wall -Wextra -Werror $(if $(filter live,$(AOS_RESOURCE_FENCE)),-DAOS_LIVE_VALIDATION) owner.c -o "$$tree/bin/aos-owner"
 	  if [[ -f "$$MGMT_CREDS/data.key" ]]; then
 	    if [[ "$${AOS_RESOURCE_FENCE:-}" = guest ]] && [[ -n "$$MGMT_CREDS" ]]; then touch "$$tree/etc/guest-io"; fi
 	    if [[ "$${AOS_RESOURCE_FENCE:-}" = live ]]; then touch "$$tree/etc/guest-io" "$$tree/etc/live-io"; fi
@@ -35,6 +39,9 @@ image:
 	  for file in member.crt client.crt client.key; do install -m 600 "$$MGMT_CREDS/$$file" "$$tree/etc/"; done
 	fi
 	$(CC) -static -Os -Wall -Wextra -Werror "$${flags[@]}" init.c -o "$$tree/init"
+	if [[ "$$MGMT_STAGE" != fence-lab ]]; then
+	  $(CC) -static -Os -Wall -Wextra -Werror capture.c -o "$$tree/bin/aos-capture"
+	fi
 	if [[ "$$MGMT_STAGE" = arm-runtime ]]; then
 	  $(CC) -static -Os -Wall -Wextra -Werror -I../../kernel/agentos-root-task/include/contracts node.c -o "$$tree/bin/aos-node"
 	fi

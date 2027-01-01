@@ -1,0 +1,7 @@
+a before 1 after 1 identical
+f before 1 after 1 identical
+n before 1 after 1 identical
+o before 1 after 1 identical
+p before 1 after 1 identical
+r before 1 after 1 identical
+s before 1 after 1 identical

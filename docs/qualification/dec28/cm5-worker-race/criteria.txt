@@ -1,0 +1,1 @@
+Two x86 KVM Linux kernels with identical worker 0 credentials and independent policy copies. Before forwarding either etcd stream require both clients to have sent data. Require one confirmed epoch, one rejection before coordinator contact, six TLS workers, six verified CPU stencil steps, positive slot zero credit and no retries. No physical fencing or seL4 claim.

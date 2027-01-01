@@ -1,0 +1,14 @@
+#492. Direct p99 already fails at IPC return in joined 1 and 3.
+Try the earlier deeper requester with the grouped collector, leaving
+the common log header and requester writer stock. Change only the
+two previous factors. Compare all four cells with fresh controls.
+Check stock and group 2/50 ms requester, deep and deepgroup 4/100,
+other two active 2/50 ms, 56 refills and unchanged priorities and
+authority. Require identical requester within each collector comparison
+and collector within each requester comparison. Bind exact full images.
+Require 100 pressure generations per boot, both alternating arms,
+unchanged denials, ordering, loss checks, one wake, one second through
+drain. Require three of three deepgroup boots strictly below 5% rate
+loss and 10% p99 growth in direct, batch and combined. Require RX
+and stock restoration. No omitted misses or aggregate claim.
+deepgroup-1 deep-1 group-1 stock-1 deep-2 stock-2 deepgroup-2 group-2 stock-3 group-3 deep-3 deepgroup-3 rx restored

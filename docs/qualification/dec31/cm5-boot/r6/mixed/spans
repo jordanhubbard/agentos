@@ -1,0 +1,7 @@
+slot=1 samples=932 checked=true init=true inside=0
+slot=1 dial=1
+slot=3 samples=932 checked=true init=true inside=1
+slot=3 dial=0
+slot=5 samples=1197 checked=true init=true inside=595 lower_ns=59509305608 upper_ns=59509485438 main=1503951666/1169139399/223433 cpu0=1779148663/1530938091/86281 cpu1=222776774/329654760/70756 cpu2=1713227581/1591829300/87812 cpu3=1527741672/1570687225/88456
+slot=5 dial=0
+slot=6 samples=959 checked=true init=true inside=0

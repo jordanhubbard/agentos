@@ -1,0 +1,8 @@
+{
+  "elapsed_ms": 67502,
+  "error": "lost PC99 mismatch",
+  "evidence": null,
+  "passed": false,
+  "schema": 1,
+  "suite": "pc99-admit"
+}

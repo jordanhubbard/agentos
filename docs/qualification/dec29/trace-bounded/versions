@@ -1,0 +1,27 @@
+Tue Dec 29 10:48:07 UTC 2026
+Linux 7.0.0-48-generic x86_64
+16e3b6b7804e629200ca11f06a4932baf4221b85
+rustc 1.98.0 (88d9e12ae 2026-08-18)
+clang version 23.0.0git (https://github.com/llvm/llvm-project.git f6e4e71fcdbff98cb060f87695c75f00b43bf918)
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+0312798655f885e41e7f88984ae753c3f989096ee1adbf0462f0539de9425656  Cargo.lock
+3fa839c41ad70d118699033856fc48d722c683288e492c475e5459b0e8d7be0b  _build/qemu_virt_aarch64/loader.elf
+659b03f73528e8df39b0002f99343643f7e26682f4fa60819ac9300818a64b87  _build/qemu_virt_aarch64/agentos.img
+a9248cc642afa357d2ef8dfdd73d4fec31afec513581685ce219141824eeaaa1  /home/jkh/.cache/agentos/microkit-sdk-2.3.1-agentos-e60776ac-cr2-four-board/board/qemu_virt_aarch64/release/elf/sel4.elf
+CPU CORE SOCKET NODE
+  0    0      0    0
+  1    0      0    0
+  2    1      0    0
+  3    1      0    0
+  4    2      0    0
+  5    2      0    0
+  6    3      0    0
+  7    3      0    0
+  8    4      0    0
+  9    4      0    0
+ 10    5      0    0
+ 11    5      0    0
+ 12    6      0    0
+ 13    6      0    0
+ 14    7      0    0
+ 15    7      0    0

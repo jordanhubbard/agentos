@@ -1,0 +1,7 @@
+#556. Compare sequential and concurrent verification of the prepared
+image and the paused standby disk. Both complete before staging any
+disk byte. Fail on either error. Preserve paused and disconnected checks,
+frame map, digest checks, all workload, authority and deadline gates.
+Use one executable and the same CPUs. Record intervals and reject mixed
+modes or altered evidence. Run host tests and both withdrawal orders
+through the live series and offline replay. Retain misses.

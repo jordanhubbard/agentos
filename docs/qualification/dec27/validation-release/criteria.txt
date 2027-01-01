@@ -1,0 +1,9 @@
+#563 live management gates
+With a real ready decision still writable by the validator, challenge
+the arbiter before credential retirement. Require refusal with both
+seals present. Kill the arbiter VM at that boundary, revoke and verify
+the validator, and publish only a durable quarantine. Prove that no
+second release can supersede it, the prior owner remains recorded,
+no start or grants exist, neither resource serves data, and the guest
+never dispatches. Exercise both withdrawal orders. Keep successful
+transfer and application timing results separate. No physical claims.

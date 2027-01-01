@@ -1,0 +1,9 @@
+#516. Direct mixed Linux QEMU stock TCG only. Measure x86 guest launch
+progress before init from outside the guest. Preserve 120 s QEMU bound,
+90 s link alarm, stock guest arguments, all four vCPUs and clean exit
+checks. Collect task CPU, runnable wait and schedule count against
+serial byte offsets, including on failure. No guest memory, monitor
+socket or machine control. Validate clock and thread identity, complete
+coverage, stale files, stopped child, timeout and nonzero exits. Exercise
+all four real mixed cases and retain failures. Report separate controller,
+vcpu, guest and wall time evidence. No physical or cause claim.

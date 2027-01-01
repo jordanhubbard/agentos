@@ -242,7 +242,7 @@ static uint64_t ticks(void)
 
 /* serial_log_puts flushes even without a newline. A separate prefix
  * request lets another writer split the row. The longest row contains
- * at most five u64 fields, four spaces and the final newline. */
+ * at most five u64 fields or eight u32 fields including separators. */
 static void begin_numeric_row(const char *prefix)
 {
     enum { suffix_max = 5u * 20u + 5u };
@@ -328,6 +328,8 @@ static void stalled_drain(sel4_msg_t *req)
 _Static_assert(AOS_CHILD_BATCH_SIZE == 64, "four groups of sixteen");
 static uint64_t slices[AOS_CHILD_GENERATIONS][2][4];
 static uint32_t signal_slices[AOS_CHILD_GENERATIONS][2];
+struct status_spans { uint64_t total, maximum; unsigned slow; };
+static struct status_spans spans[AOS_CHILD_GENERATIONS][2][2];
 
 static void report_slices(unsigned generation, unsigned traced)
 {
@@ -415,7 +417,19 @@ static void batch_probe(unsigned generation, sel4_msg_t *req, unsigned first, un
             unsigned deny = (i + generation) % 16 == 0;
             serial_log_wr32(req->data, 0, deny ? 0u : log_channel.slot);
             sel4_msg_t rep = {0};
+#ifdef AGENTOS_TRACE_SLICES
+            uint64_t entry = ticks();
+#endif
             status_call(req, &rep);
+#ifdef AGENTOS_TRACE_SLICES
+            uint64_t duration = ticks() - entry;
+            struct status_spans *s = &spans[generation - 1][traced][deny];
+            if (!duration || duration >= AOS_CHILD_PEER_HZ)
+                fail("[child-spawn-parent] FAIL batch STATUS clock\n");
+            s->total += duration;
+            if (duration > s->maximum) s->maximum = duration;
+            s->slow += duration >= AOS_CHILD_PEER_HZ / 40u;
+#endif
             if (deny) {
                 if (rep.opcode != SEL4_ERR_BAD_ARG || rep.length != 4u ||
                     serial_log_rd32(rep.data, 0) != SERIAL_ERR_BAD_SLOT)
@@ -470,8 +484,20 @@ static void batch_probe(unsigned generation, sel4_msg_t *req, unsigned first, un
         uint64_t elapsed = finished - start;
 #ifdef AGENTOS_TRACE_ADJACENT
         uint64_t window = finished - pending_since;
-        if (!window || window >= AOS_CHILD_PEER_HZ)
+        if (!window || window >= AOS_CHILD_PEER_HZ) {
+            begin_numeric_row(AOS_CHILD_WINDOW_EXPIRED);
+            decimal(generation);
+            serial_log_putc(&log_channel, ' ');
+            decimal(traced);
+            serial_log_putc(&log_channel, ' ');
+            decimal(samples[generation - 1][traced]);
+            serial_log_putc(&log_channel, ' ');
+            decimal(elapsed);
+            serial_log_putc(&log_channel, ' ');
+            decimal(window);
+            serial_log_putc(&log_channel, '\n');
             fail("[child-spawn-parent] FAIL contiguous window deadline\n");
+        }
         windows[generation - 1][traced] = (uint32_t)window;
 #endif
 #ifdef AGENTOS_TRACE_PAIRED
@@ -561,8 +587,22 @@ static void malformed_status(unsigned words, uint64_t label, uint64_t op, uint64
     for (unsigned i = 0; i < 8; ++i) mr[i] = seL4_GetMR(i);
     if (!serial_status_rejected(seL4_MessageInfo_get_label(info),
             seL4_MessageInfo_get_length(info), seL4_MessageInfo_get_extraCaps(info),
-            seL4_MessageInfo_get_capsUnwrapped(info), mr))
+            seL4_MessageInfo_get_capsUnwrapped(info), mr)) {
+        /* Report only the synthetic challenge. Never copy a malformed
+         * reply or uninitialized IPC buffer bytes into the serial log. */
+        begin_numeric_row("STATUS challenge index words label op bytes ");
+        decimal(rejected_frames + 1u);
+        serial_log_putc(&log_channel, ' ');
+        decimal(words);
+        serial_log_putc(&log_channel, ' ');
+        decimal(label);
+        serial_log_putc(&log_channel, ' ');
+        decimal(op);
+        serial_log_putc(&log_channel, ' ');
+        decimal(bytes);
+        serial_log_putc(&log_channel, '\n');
         fail("[child-spawn-parent] FAIL malformed STATUS reply residue\n");
+    }
     ++rejected_frames;
 }
 #endif
@@ -765,8 +805,26 @@ static void peer_probe(uint64_t generation)
 #include "native_tile.h"
 #endif
 
+#ifdef AGENTOS_CHILD_REUSE_SC
+static uint64_t reuse_start;
+#ifdef AGENTOS_TILE_NET
+static uint64_t tile_cpu_us;
+#else
+static uint64_t reuse_elapsed[AOS_CHILD_GENERATIONS];
+static seL4_Time reuse_cpu[AOS_CHILD_GENERATIONS];
+#endif
+#ifdef AGENTOS_CHILD_STALL
+static uint64_t timeout_ticks;
+#endif
+#endif
+
 static void run_generation(uint64_t generation)
 {
+#ifdef AGENTOS_CHILD_REUSE_SC
+    if (generation == 1) reuse_start = ticks();
+    require_absent(AOS_CHILD_SPAWN_SELF_CNODE_SLOT, AOS_CHILD_SPAWN_SCHEDCONTROL_SLOT,
+                   AOS_CHILD_SPAWN_PARENT_CNODE_BITS);
+#endif
     aos_endow_ledger_init(&g_ledger);
 
     /* ── Step 1: retype the two objects this PD endows. Both are fresh,
@@ -936,7 +994,11 @@ static void run_generation(uint64_t generation)
             .self_tcb           = AOS_CHILD_SPAWN_SELF_TCB_SLOT,
             .asid_pool          = AOS_CHILD_SPAWN_ASID_POOL_SLOT,
 #ifdef CONFIG_KERNEL_MCS
+#ifdef AGENTOS_CHILD_REUSE_SC
+            .retained_sc        = AOS_CHILD_REUSE_SC_SLOT,
+#else
             .sched_control      = AOS_CHILD_SPAWN_SCHEDCONTROL_SLOT,
+#endif
 #endif
             .scratch_slot       = AOS_CHILD_SPAWN_SCRATCH_BASE,
             .scratch_count      = AOS_CHILD_SPAWN_SCRATCH_COUNT,
@@ -1063,7 +1125,11 @@ static void run_generation(uint64_t generation)
         .self_tcb           = AOS_CHILD_SPAWN_SELF_TCB_SLOT,
         .asid_pool          = AOS_CHILD_SPAWN_ASID_POOL_SLOT,
 #ifdef CONFIG_KERNEL_MCS
+#ifdef AGENTOS_CHILD_REUSE_SC
+        .retained_sc        = AOS_CHILD_REUSE_SC_SLOT,
+#else
         .sched_control      = AOS_CHILD_SPAWN_SCHEDCONTROL_SLOT,
+#endif
 #endif
         .scratch_slot       = AOS_CHILD_SPAWN_SCRATCH_BASE,
         .scratch_count      = AOS_CHILD_SPAWN_SCRATCH_COUNT,
@@ -1138,8 +1204,27 @@ static void run_generation(uint64_t generation)
         serial_log_puts(&log_channel, "[child-spawn-parent] spawned ok, waiting\n");
     }
     seL4_Word badge = 0u;
-    seL4_Wait(ntfn, &badge);
-    if (badge != AOS_CHILD_SPAWN_BADGE) {
+    /* Only the final fault oracle uses a blocking wait. All replaceable
+     * children can withhold their signal, even with a fresh context. */
+    uint64_t wait_start = ticks();
+    int expired = 0;
+    if (generation) {
+        for (;;) {
+            (void)seL4_Poll(ntfn, &badge);
+            expired = ticks() - wait_start >= 2u * AOS_CHILD_PEER_HZ;
+            if (badge || expired) break;
+            seL4_Yield();
+        }
+        if (expired && seL4_TCB_Suspend(result.tcb) != seL4_NoError)
+            fail("[child-spawn-parent] FAIL timeout suspend\n");
+    } else {
+        seL4_Wait(ntfn, &badge);
+    }
+#ifdef AGENTOS_CHILD_STALL
+    if (generation == 50u && !expired)
+        fail("[child-spawn-parent] FAIL missing child stall\n");
+#endif
+    if (!expired && badge != AOS_CHILD_SPAWN_BADGE) {
         fail("[child-spawn-parent] FAIL probe1-badge\n");
     }
     /* A signal is no memory ownership barrier against a hostile writer.
@@ -1175,34 +1260,78 @@ static void run_generation(uint64_t generation)
     }
     volatile const uint64_t *resp = (volatile const uint64_t *)
         (AOS_CHILD_SPAWN_PARENT_SCRATCH_VA + AOS_CHILD_SPAWN_RESP_OFF);
-    if (resp[0] != AOS_CHILD_SPAWN_RESP_MAGIC) {
-        fail("[child-spawn-parent] FAIL probe1-magic\n");
-    }
-    /* The decisive check: the physical address the CHILD's own endowed
-     * frame CAPABILITY reported is the physical address THIS PD's
-     * capability to the same object reports. The child did not merely
-     * write to some page it could see -- it invoked the capability it was
-     * endowed with, and that capability names this exact frame. */
-    if (resp[1] != (uint64_t)parent_pa.paddr) {
-        fail("[child-spawn-parent] FAIL probe1-paddr-mismatch\n");
-    }
-    if (resp[2] != ~(uint64_t)AOS_CHILD_SPAWN_PATTERN0 ||
-        resp[3] != ~(uint64_t)AOS_CHILD_SPAWN_PATTERN1) {
-        fail("[child-spawn-parent] FAIL probe1-pattern\n");
-    }
-    if (resp[4] != ~generation) fail("[child-spawn-parent] FAIL generation\n");
-#ifdef AGENTOS_NATIVE_TILE
-    if (generation) accept_tile(generation);
+    const char *response_error = 0;
+    if (expired) {
+#ifdef AGENTOS_TILE_LINK
+        tile.failure = "[child-spawn-parent] FAIL tile timeout\n";
 #endif
+#ifdef AGENTOS_CHILD_STALL
+        /* Inspect only the fault witness after withdrawing write access. */
+        if (generation == 50u && (badge || resp[0] != ~((uint64_t)AOS_CHILD_SPAWN_RESP_MAGIC)))
+            fail("[child-spawn-parent] FAIL missing poison\n");
+#endif
+        goto teardown;
+    }
+    /* Validate the envelope before accepting any tile. Compare the
+     * child's reported address with our own cap to the same frame.
+     * A bad response is child-controlled. Parking here would bypass
+     * pool revocation and strand the caller until gateway expiry. */
+    if (resp[0] != AOS_CHILD_SPAWN_RESP_MAGIC)
+        response_error = "[child-spawn-parent] FAIL probe1-magic\n";
+    else if (resp[1] != (uint64_t)parent_pa.paddr)
+        response_error = "[child-spawn-parent] FAIL probe1-paddr-mismatch\n";
+    else if (resp[2] != ~(uint64_t)AOS_CHILD_SPAWN_PATTERN0 ||
+             resp[3] != ~(uint64_t)AOS_CHILD_SPAWN_PATTERN1)
+        response_error = "[child-spawn-parent] FAIL probe1-pattern\n";
+    else if (resp[4] != ~generation)
+        response_error = "[child-spawn-parent] FAIL generation\n";
+#ifdef AGENTOS_NATIVE_TILE
+    if (generation) tile.failure = response_error ? response_error : accept_tile(generation);
+#endif
+teardown:
     if (generation) {
         require_absent(result.cnode, PD_CNODE_SLOT_NAMESERVER_EP, AOS_CHILD_SPAWN_CHILD_CNODE_BITS);
         require_absent(result.cnode, PD_CNODE_SLOT_SERIAL_EP, AOS_CHILD_SPAWN_CHILD_CNODE_BITS);
-        if (seL4_TCB_Suspend(result.tcb) != seL4_NoError ||
+        if ((!expired && seL4_TCB_Suspend(result.tcb) != seL4_NoError) ||
+#ifdef AGENTOS_CHILD_REUSE_SC
+            seL4_SchedContext_UnbindObject(AOS_CHILD_REUSE_SC_SLOT, result.tcb) != seL4_NoError ||
+            seL4_SchedContext_UnbindObject(AOS_CHILD_REUSE_SC_SLOT, result.tcb) != seL4_IllegalOperation ||
+#endif
             seL4_ARM_Page_Unmap(gift_frame) != seL4_NoError ||
             seL4_CNode_Revoke(AOS_CHILD_SPAWN_SELF_CNODE_SLOT,
                 AOS_CHILD_SPAWN_POOL_SLOT, AOS_CHILD_SPAWN_PARENT_CNODE_BITS) != seL4_NoError)
             fail("[child-spawn-parent] FAIL pool teardown\n");
         require_absent(AOS_CHILD_SPAWN_SELF_CNODE_SLOT, result.tcb, AOS_CHILD_SPAWN_PARENT_CNODE_BITS);
+#ifdef AGENTOS_CHILD_REUSE_SC
+        /* Read after revoke. Consumed clears accounting, not the refill queue. */
+        seL4_SchedContext_Consumed_t used = seL4_SchedContext_Consumed(AOS_CHILD_REUSE_SC_SLOT);
+        seL4_SchedContext_Consumed_t reset = seL4_SchedContext_Consumed(AOS_CHILD_REUSE_SC_SLOT);
+        if (used.error || reset.error || reset.consumed)
+            fail("[child-spawn-parent] FAIL retained context accounting\n");
+#ifdef AGENTOS_TILE_NET
+        /* All probe and tile children share one initial burst. Check
+         * accumulated CPU before returning even a successful tile. */
+        uint64_t elapsed = ticks() - reuse_start;
+        _Static_assert(AOS_CHILD_PEER_HZ == 62500000u &&
+                       AOS_CHILD_REUSE_PERIOD_US == 1000000u &&
+                       AOS_CHILD_REUSE_BUDGET_US == 10000u, "update tile accounting");
+        uint64_t limit = AOS_CHILD_REUSE_BUDGET_US + elapsed / 6250u;
+        if (tile_cpu_us > limit || used.consumed > limit - tile_cpu_us)
+            tile.failure = "[child-spawn-parent] FAIL tile CPU allowance\n";
+        else
+            tile_cpu_us += used.consumed;
+        begin_numeric_row("tile-sc ");
+        decimal(generation);
+        serial_log_putc(&log_channel, ' ');
+        decimal(used.consumed);
+        serial_log_putc(&log_channel, ' ');
+        decimal(elapsed);
+        serial_log_putc(&log_channel, '\n');
+#else
+        reuse_cpu[generation - 1] = used.consumed;
+        reuse_elapsed[generation - 1] = ticks() - reuse_start;
+#endif
+#endif
         require_absent(AOS_CHILD_SPAWN_SELF_CNODE_SLOT, gift_frame, AOS_CHILD_SPAWN_PARENT_CNODE_BITS);
         require_absent(AOS_CHILD_SPAWN_SELF_CNODE_SLOT, ntfn, AOS_CHILD_SPAWN_PARENT_CNODE_BITS);
         require_absent(AOS_CHILD_SPAWN_SELF_CNODE_SLOT, AOS_CHILD_PRESSURE_BASE,
@@ -1212,8 +1341,41 @@ static void run_generation(uint64_t generation)
                        AOS_CHILD_PRESSURE_BASE + AOS_CHILD_PAIRED_CHUNKS - 1u,
                        AOS_CHILD_SPAWN_PARENT_CNODE_BITS);
 #endif
+#ifdef AGENTOS_NATIVE_TILE
+        /* Only a linked request has a caller to notify after teardown. */
+#ifdef AGENTOS_TILE_LINK
+        if (expired) {
+            begin_numeric_row("CM5_TIMEOUT_REAPED ");
+            decimal(ticks() - wait_start);
+            serial_log_putc(&log_channel, '\n');
+        }
+        if (generation > AOS_TILE_PROBES) return;
+#endif
+        if (tile.failure) fail(tile.failure);
+#else
+        if (response_error) fail(response_error);
+#endif
+        if (expired) {
+#ifdef AGENTOS_CHILD_STALL
+            if (generation == 50u) {
+#ifdef AGENTOS_CHILD_REUSE_SC
+                timeout_ticks = ticks() - wait_start;
+                reuse_elapsed[generation - 1] = ticks() - reuse_start;
+#else
+                uint64_t reclaimed = ticks() - wait_start;
+                begin_numeric_row("serial-timeout 50 ");
+                decimal(reclaimed);
+                serial_log_putc(&log_channel, '\n');
+#endif
+                return;
+            }
+#endif
+            fail("[child-spawn-parent] FAIL child completion timeout\n");
+        }
         return;
     }
+    /* The final fault probe deliberately keeps its child alive. */
+    if (response_error) fail(response_error);
     serial_log_puts(&log_channel, AOS_CHILD_SPAWN_HANDOFF);
     serial_log_puts(&log_channel, AOS_CHILD_SPAWN_MARKER_OK);
 
@@ -1306,6 +1468,23 @@ void pd_main(seL4_CPtr endpoint, seL4_CPtr nameserver)
 #endif
 #endif
     report_peer("peer-phases ", 0, &slowest[0]);
+#if defined(AGENTOS_CHILD_REUSE_SC) && !defined(AGENTOS_TILE_NET)
+    serial_log_puts(&log_channel, "[child-spawn-parent] lab retained context v1\n");
+#ifdef AGENTOS_CHILD_STALL
+    begin_numeric_row("retained-timeout 50 ");
+    decimal(timeout_ticks);
+    serial_log_putc(&log_channel, '\n');
+#endif
+    for (unsigned i = 0; i < AOS_CHILD_GENERATIONS; ++i) {
+        begin_numeric_row("retained-sc ");
+        decimal(i + 1u);
+        serial_log_putc(&log_channel, ' ');
+        decimal(reuse_cpu[i]);
+        serial_log_putc(&log_channel, ' ');
+        decimal(reuse_elapsed[i]);
+        serial_log_putc(&log_channel, '\n');
+    }
+#endif
     report_peer("peer-phases ", 1, &slowest[1]);
 #ifdef AGENTOS_TRACE_PAIRED
     report_peer(AOS_CHILD_P99_PREFIX, 0, &second[0]);
@@ -1346,6 +1525,22 @@ void pd_main(seL4_CPtr endpoint, seL4_CPtr nameserver)
             decimal(signal_slices[i][k]);
         }
         serial_log_putc(&log_channel, '\n');
+        for (unsigned mode = 0; mode < 2; ++mode) {
+            begin_numeric_row(AOS_CHILD_CALL_SLICES);
+            decimal(i + 1u);
+            serial_log_putc(&log_channel, ' ');
+            decimal(mode);
+            for (unsigned deny = 0; deny < 2; ++deny) {
+                const struct status_spans *s = &spans[i][mode][deny];
+                serial_log_putc(&log_channel, ' ');
+                decimal(s->total);
+                serial_log_putc(&log_channel, ' ');
+                decimal(s->maximum);
+                serial_log_putc(&log_channel, ' ');
+                decimal(s->slow);
+            }
+            serial_log_putc(&log_channel, '\n');
+        }
 #endif
 #ifdef AGENTOS_TRACE_PAIRED
 #ifdef AGENTOS_TRACE_EARLY
