@@ -1055,6 +1055,11 @@ qualification-trace-deep-group-replay qualification-trace-deep-group-screen: tes
 qualification-trace-deep-phases-replay: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec31/trace-deep-phases
 qualification-trace-deep-phases-replay: BATCH_REPLAY := budget::residency::admission::release::deep_phases
 qualification-trace-deep-phases-replay: test-trace-group
+.PHONY: qualification-trace-serial20-replay qualification-trace-serial20-screen
+qualification-trace-serial20-screen: export SERIAL20_SCREEN := 1
+qualification-trace-serial20-replay qualification-trace-serial20-screen: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec31/trace-serial20
+qualification-trace-serial20-replay qualification-trace-serial20-screen: BATCH_REPLAY := budget::residency::admission::release::serial20::replay
+qualification-trace-serial20-replay qualification-trace-serial20-screen: test-trace-group
 
 .PHONY: qualification-trace-asymmetric-replay qualification-trace-asymmetric-screen
 qualification-trace-asymmetric-screen: export ASYMMETRIC_SCREEN := 1
@@ -1461,6 +1466,7 @@ qualification-trace-lanes-replay qualification-trace-lanes-screen \
 qualification-trace-group-replay qualification-trace-group-screen \
 qualification-trace-joined-replay qualification-trace-joined-screen \
 qualification-trace-deep-group-replay qualification-trace-deep-group-screen \
+qualification-trace-serial20-replay qualification-trace-serial20-screen \
 qualification-trace-deep-phases-replay \
 qualification-trace-asymmetric-replay qualification-trace-asymmetric-screen \
 qualification-trace-deep-irq-replay qualification-trace-deep-irq-screen \

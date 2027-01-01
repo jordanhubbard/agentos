@@ -7,7 +7,7 @@ use serde_json::{json, Value};
 const LEGACY: &str = "[child-spawn-parent] lab batch slices v1";
 const MARKER: &str = "[child-spawn-parent] lab batch slices v2";
 const SPANS: &str = "[child-spawn-parent] lab batch slices v3";
-const LONG: u64 = 1_562_500;
+pub(super) const LONG: u64 = 1_562_500;
 const PREFIX: [&str; 2] = ["plain-slices ", "traced-slices "];
 
 pub(super) fn enabled() -> bool {
