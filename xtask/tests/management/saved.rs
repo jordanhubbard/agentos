@@ -389,6 +389,38 @@ fn require_inactive(root: &Path) -> Result<()> {
 }
 
 #[test]
+fn invalid_observation_precedes_pair_access() -> Result<()> {
+    // Exercise the real entry points without mutating the test runner's environment.
+    let scratch = tempfile::tempdir()?;
+    for (target, settings, reason) in [
+        (
+            "saved::fence",
+            "AOS_PORT_AUDIT AOS_QUEUE_AUDIT AOS_LATE_TX AOS_LATE_FLAGS",
+            "incompatible with fence",
+        ),
+        ("saved::fence", "AOS_PORT_AUDIT", "fence requires"),
+        ("saved::boot", "AOS_QUEUE_AUDIT", "queue audit requires"),
+        ("saved::recover", "AOS_LATE_FLAGS", "late flags require"),
+        ("saved::interrupt", "AOS_PAUSE_TRIAL", "requires Arm flags"),
+    ] {
+        let mut cmd = Command::new(env::current_exe()?);
+        cmd.args(["--exact", target, "--ignored", "--nocapture"])
+            .env_clear()
+            .env("PAIR_STATE", scratch.path());
+        for name in settings.split_whitespace() {
+            cmd.env(name, "1");
+        }
+        let run = cmd.output()?;
+        ensure!(
+            !run.status.success() && String::from_utf8_lossy(&run.stderr).contains(reason),
+            "{target}: expected {reason}, got {run:?}"
+        );
+        ensure!(fs::read_dir(scratch.path())?.next().is_none());
+    }
+    Ok(())
+}
+
+#[test]
 fn refuse_stale_operator_files() -> Result<()> {
     let scratch = tempfile::tempdir()?;
     let root = scratch.path();
@@ -410,6 +442,15 @@ fn session(action: Action) -> Result<()> {
     let launch = action != Action::Check && !finish;
     let inject = action == Action::Fence;
     let recovery = action == Action::Recover;
+    let late = if inject {
+        reboot::LateStatus::Fence
+    } else {
+        reboot::LateStatus::SavedResume
+    };
+    if launch {
+        late.validate_observation()?;
+        debug_duration()?;
+    }
     ensure!(env::var_os("AOS_TEST_ADDRESS").is_none() && env::var_os("AOS_PC99_DISPLAY").is_none());
     let root = PathBuf::from(env::var("PAIR_STATE")?);
     private(&root)?;
@@ -423,9 +464,6 @@ fn session(action: Action) -> Result<()> {
     } else {
         inspect(&root)?
     };
-    if launch {
-        debug_duration()?;
-    }
     let scratch = tempfile::tempdir()?;
     let dir = scratch.path();
     let disks = media(&root, dir)?;
@@ -460,11 +498,7 @@ fn session(action: Action) -> Result<()> {
         "arm-installer",
         Media::Standard,
         Tcg::Default,
-        if inject {
-            reboot::LateStatus::Fence
-        } else {
-            reboot::LateStatus::SavedResume
-        },
+        late,
         |arm, vm| {
             Ok(Some(installed_pc::run_pc(
                 repo,

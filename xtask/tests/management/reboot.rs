@@ -97,6 +97,33 @@ pub(super) enum LateStatus {
     Fence,
 }
 
+impl LateStatus {
+    // Saved boots must reject conflicting probes before dispatch. Recheck here
+    // for callers that exercise a restart without going through saved::session.
+    pub(super) fn validate_observation(self) -> Result<bool> {
+        let flags = env::var_os("AOS_LATE_FLAGS").is_some();
+        let port = env::var_os("AOS_PORT_AUDIT").is_some();
+        let queue = env::var_os("AOS_QUEUE_AUDIT").is_some();
+        if self == Self::Fence {
+            ensure!(
+                !flags,
+                "AOS_LATE_FLAGS is incompatible with fence injection"
+            );
+            ensure!(
+                port && queue,
+                "fence requires AOS_PORT_AUDIT and AOS_QUEUE_AUDIT"
+            );
+        }
+        ensure!(!queue || port, "queue audit requires AOS_PORT_AUDIT");
+        ensure!(
+            !flags || (port && queue && env::var_os("AOS_LATE_TX").is_some()),
+            "late flags require AOS_LATE_TX, AOS_PORT_AUDIT and AOS_QUEUE_AUDIT"
+        );
+        pause::Trial::mode(flags)?;
+        Ok(flags)
+    }
+}
+
 pub(super) fn exercise(
     client: &Client,
     cmd: &mut Command,
@@ -107,6 +134,7 @@ pub(super) fn exercise(
     initial: &[u8],
     late: LateStatus,
 ) -> Result<()> {
+    let observe = arm && late.validate_observation()?;
     fs::create_dir(out)?;
     let mut events = File::create_new(out.join("events.jsonl"))?;
     let boot = management_boot(client)?;
@@ -145,14 +173,7 @@ pub(super) fn exercise(
         json!({"prior_pid":prior,"reaped_us":reaped,"absent_shell_us":absent,"ssh_pid":shell.process.0.id(),"remote_shell_pid":shell.remote_pid,"boot_id":boot,"prefix":initial.len()})
     )?;
     let launched = t.elapsed().as_micros();
-    let observe = arm && env::var_os("AOS_LATE_FLAGS").is_some();
     if observe {
-        ensure!(
-            late != LateStatus::Fence
-                && ["AOS_LATE_TX", "AOS_PORT_AUDIT", "AOS_QUEUE_AUDIT"]
-                    .iter()
-                    .all(|key| env::var_os(key).is_some())
-        );
         cmd.args(["-qmp", "unix:late.qmp,server=on,wait=off"]);
     }
     if arm && env::var_os("AOS_LATE_UART").is_some() {
