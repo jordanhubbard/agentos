@@ -118,7 +118,7 @@ pub(super) fn build(
     step(
         &out,
         "write",
-        command("test-installer-fitted-loopback", &proof).env("SSH_SETUP_SHA256", &pin),
+        command("test-installer-monitored", &proof).env("SSH_SETUP_SHA256", &pin),
     )?;
     let write = passed(&proof)?;
     let sums = fs::read_to_string(proof.join("SHA256SUMS"))?;
@@ -130,6 +130,7 @@ pub(super) fn build(
             && digest(&sums, "host.pub")? == host,
         "unexpected fitted write"
     );
+    let observer = proof.join("observer.json");
     let proof = out.join("debug");
     step(
         &out,
@@ -147,13 +148,13 @@ pub(super) fn build(
     );
     let record = json!({"schema":1,"passed":true,"physical":false,"diagnostic_only":true,"installer":raw,
         "setup_bytes":size,"sha256":pin,"host_pub_sha256":host,"provision":source,"base_sha256":base,
-        "pc99_sha256":pc,"pi5b_sha256":pi,"installed_ssh":false});
+        "pc99_sha256":pc,"pi5b_sha256":pi,"installed_ssh":false,"pc_observer":observer,"pi_executed":false});
     let pending = out.join("pending.json");
     let file = File::create_new(&pending)?;
     serde_json::to_writer_pretty(&file, &record)?;
     file.sync_all()?;
     fs::rename(pending, out.join("result.json"))?;
-    println!("Verified private installer  {:?}\nSHA-256  {pin}\nHost public key file SHA-256  {host}\nKeep current/operator separate from the setup disk. Root SSH is on setup only. QEMU only.",raw);
+    println!("Verified private installer  {:?}\nSHA-256  {pin}\nHost public key file SHA-256  {host}\nVerified PC display and Arm virt UART over setup SSH.\nKeep current/operator separate from the setup disk. Root SSH is on setup only. QEMU only.",raw);
     Ok(())
 }
 

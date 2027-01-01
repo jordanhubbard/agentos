@@ -5667,3 +5667,18 @@ test-installer-fitted-loopback:
 	/usr/bin/timeout -k 10 3000 cargo test --locked --offline -p xtask --test management -- --ignored --exact usb_boot::fitted_loopback --nocapture
 	@test -s "$$MGMT_RESULT/attached" && test -s "$$MGMT_RESULT/pi5b"
 	@grep -Fx -- "$$SSH_SETUP_SHA256  installer.raw" "$$MGMT_RESULT/SHA256SUMS"
+
+.PHONY: test-installer-monitored check-installer-monitored
+test-installer-monitored: export SSH_RECHECK_FIT := 1
+test-installer-monitored:
+	@test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
+	/usr/bin/timeout -k 10 3000 cargo test --locked --offline -p xtask --test management -- --ignored --exact usb_boot::monitored_loopback --nocapture
+	@$(MAKE) GUEST_OS=none check-installer-monitored
+
+check-installer-monitored:
+	@test -n "$$MGMT_RESULT"
+	@grep -Fx -- "$$SSH_SETUP_SHA256  installer.raw" "$$MGMT_RESULT/SHA256SUMS"
+	@grep -Fx -- "$$INSTALLER_HOST_SHA256  host.pub" "$$MGMT_RESULT/SHA256SUMS"
+	@set -eu; umask 077; log=$$(mktemp); trap 'rm -f "$$log"' EXIT; \
+	/usr/bin/timeout -k 5 90 cargo test --locked --offline -p xtask --test management -- --ignored --exact usb_boot::stay::monitored_archive >"$$log" 2>&1 || { cat "$$log"; exit 1; }; \
+	cat "$$log"; grep -qF 'test usb_boot::stay::monitored_archive ... ok' "$$log"

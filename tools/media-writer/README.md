@@ -29,6 +29,10 @@ For [private SSH setup](../../docs/qualification/jan01/ssh-menu/), choose
 separate fitted setup image under SSH_MENU_OUT. Anyone with the key
 has administrative access to that installer. Keep the entire directory
 private. The HP and Pi diagnostic disks do not contain an SSH service.
+The [monitored rehearsal](../../docs/qualification/jan01/ssh-monitor/)
+keeps the separate management station online through PC USB handoff and
+checks both display and Arm virt serial capture. This adds QEMU test
+time and requires the independent Arm virt inputs even for a PC boot.
 
 For keyboard operation from a dedicated x86-64 UEFI machine, see the
 [local USB build and QEMU rehearsal](../../docs/qualification/jan01/usb-local/).

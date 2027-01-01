@@ -1,0 +1,17 @@
+{
+  "base_sha256": "c62e96e64254ec8abf71566ef2b36039fb539edd7371279e2cb63a9e3878a3c0",
+  "diagnostic_only": true,
+  "host_pub_sha256": "3b4dee0605d67284c760ad567ea298a62b8b04c09b05929cb9dfaaa99cbc15ed",
+  "installed_ssh": false,
+  "installer": "/var/tmp/aos-runtime.bfQ7rcro/kit/ssh-setup.raw",
+  "passed": true,
+  "pc99_sha256": "1818d0cb9a362c5ca0390ad95086920436290cf2bc65c75a1554eb9fc469d4e6",
+  "pc_observer": "/var/tmp/aos-runtime.bfQ7rcro/kit/write/observer.json",
+  "physical": false,
+  "pi5b_sha256": "e7c5f29e0f5cdb007ba4787d0611a824ba2072563aa3b08b0968811989d0b58f",
+  "pi_executed": false,
+  "provision": "/var/tmp/release010.STNIHMGO/main/_build/evidence/provision-CytR34/result.json",
+  "schema": 1,
+  "setup_bytes": 134217728,
+  "sha256": "e86ce2f871620afda001ab6cfefd628660ec4dc45d17aeddece633d70a2638fb"
+}

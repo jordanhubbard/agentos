@@ -136,6 +136,7 @@ enum UsbMode {
     Gateway,
     Enrolled,
     FittedLoopback,
+    MonitoredLoopback,
     NoCom,
     Stay,
     Combined,
@@ -170,11 +171,15 @@ fn qualify_inner(
     }
     let replace = matches!(mode, UsbMode::Replace);
     let gateway = matches!(mode, UsbMode::Gateway);
-    let combined = matches!(mode, UsbMode::Combined);
+    let monitored = matches!(mode, UsbMode::MonitoredLoopback);
+    let combined = monitored || matches!(mode, UsbMode::Combined);
     let stay = combined || matches!(mode, UsbMode::Stay);
     let no_com = stay || matches!(mode, UsbMode::NoCom);
-    let direct = no_com || matches!(mode, UsbMode::Enrolled);
-    let enrolled = direct || matches!(mode, UsbMode::FittedLoopback);
+    let direct = matches!(
+        mode,
+        UsbMode::Enrolled | UsbMode::NoCom | UsbMode::Stay | UsbMode::Combined
+    );
+    let enrolled = direct || monitored || matches!(mode, UsbMode::FittedLoopback);
     let pair = scenario.is_some();
     let history = scenario == Some(installed_pc::Scenario::Journal);
     if persist {
@@ -359,7 +364,11 @@ fn qualify_inner(
         fs::write(out.join("menu"), &menu)?;
         let ready = start.elapsed().as_millis();
         let observer = if stay {
-            Some(management_boot(&c)?)
+            let id = management_boot(&c)?;
+            if monitored {
+                fs::write(out.join("manager.id"), &id)?;
+            }
+            Some(id)
         } else {
             None
         };
@@ -1587,6 +1596,21 @@ fn fitted_loopback() -> Result<()> {
         qualify_inner(
             out,
             UsbMode::FittedLoopback,
+            None,
+            false,
+            reboot::LateStatus::Resume,
+        )
+    })
+}
+
+#[test]
+#[ignore = "fitted SSH setup, COM-free PC display, Arm virt serial and restricted QEMU forwarding"]
+fn monitored_loopback() -> Result<()> {
+    ensure!(env::var("SSH_RECHECK_FIT")? == "1");
+    report("MGMT_RESULT", |out| {
+        qualify_inner(
+            out,
+            UsbMode::MonitoredLoopback,
             None,
             false,
             reboot::LateStatus::Resume,

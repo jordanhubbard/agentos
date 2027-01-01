@@ -1,0 +1,4 @@
+# Preserve exact console payloads, including literal CRLF and escape bytes.
+*/a[012] binary
+*/*.uart binary
+*/*.frame binary
