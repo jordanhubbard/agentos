@@ -5144,3 +5144,10 @@ test-installer-debug:
 	@test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
 	/usr/bin/timeout -k 10 3000 cargo test --locked --offline -p xtask --test management -- --ignored --exact usb_boot::gateway --nocapture
 	@test -s "$$MGMT_RESULT/result.json" && test -s "$$MGMT_RESULT/capture"
+
+.PHONY: test-installer-debug-export
+test-installer-debug-export:
+	@test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
+	@test -n "$$INSTALLER_OUT" && test -n "$$INSTALLER_SHA256" && test -n "$$INSTALLER_HOST_SHA256"
+	/usr/bin/timeout -k 10 900 cargo test --locked --offline -p xtask --test management -- --ignored --exact usb_boot::exported_gateway --nocapture
+	@test -s "$$MGMT_RESULT/result.json" && test -s "$$MGMT_RESULT/suffix"

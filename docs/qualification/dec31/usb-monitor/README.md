@@ -1,5 +1,7 @@
 # Keep the USB console across SSH disconnects
 
+For a previously enrolled export, see [offline requalification and USB pressure](../usb-pressure/).
+
 [Criteria](criteria.txt) · [Operator prerequisites](../usb-gateway/) ·
 [Trust](../../../TCB.md) · [Reader](../../../../tools/management/debug.c) ·
 [Tests](../../../../xtask/tests/management/usb_boot.rs) ·

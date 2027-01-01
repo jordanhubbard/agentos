@@ -1,0 +1,23 @@
+#468 USB pressure, predeclared
+Extend the real KVM USB manager integration after three Arm virt boots.
+Use the emulated FTDI backend for deterministic binary injection without
+replacing the Linux driver, collector, SSH, archive client or older checks.
+Stop the collector with a live listener. Demand refusal without data,
+then resume in the same epoch. Reach three rotations and verify every
+injected byte from successive real client frames. Verify an old cursor
+has the exact skipped count and exact surviving suffix. Inspect a host
+archive independently. Bound each operation. Preserve failures.
+The socket source does not model physical baud, electrical faults, or DMA.
+
+After first stepped run, before sustained runs
+Retain the first test and extend it with one 6 MiB send and a competing
+two-sample production watcher. Require a strictly intermediate nonempty
+sample and a final retained suffix. Verify bytes, absolute offsets, skipped
+counts, conservation, live archive pin and refusal of a changed payload.
+Do not claim recovery of overwritten data or infer real serial throughput.
+
+Before export validation
+Boot the prior USB monitor image with independent image and host key
+digests, no writable QEMU disks. Reject swapped pins before launch.
+Repeat the complete USB stream and lifecycle test. Require clean shutdown
+and unchanged media, keep the original private export in place.

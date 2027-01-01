@@ -115,30 +115,7 @@ fn qualify(out: &Path, gateway: bool, scenario: Option<installed_pc::Scenario>) 
             serde_json::from_slice(&fs::read(image.join("provision.json"))?)?;
         evidence = receipt["evidence"].clone();
     }
-    let port = TcpListener::bind("127.0.0.1:0")?.local_addr()?.port();
-    let c = Client {
-        port,
-        key: root.join("operator"),
-        pin: root.join("pin"),
-    };
-    fs::write(
-        &c.pin,
-        format!(
-            "[127.0.0.1]:{port} {}",
-            fs::read_to_string(image.join("host.pub"))?
-        ),
-    )?;
-    let mut q = Command::new("qemu-system-x86_64");
-    q.current_dir(&image).args("-machine q35,accel=kvm -cpu host -m 1536 -bios /usr/share/ovmf/OVMF.fd -display none -no-reboot -device qemu-xhci -device usb-kbd -drive if=none,id=boot,file=installer.raw,format=raw,readonly=on -device usb-storage,drive=boot,bootindex=1,serial=AOS-SETUP,removable=on".split_whitespace())
-        .args(["-serial","file:serial","-monitor","unix:monitor,server=on,wait=off","-nic",&format!("user,restrict=on,hostfwd=tcp:127.0.0.1:{port}-:22,model=e1000")]);
-    if gateway {
-        q.args([
-            "-chardev",
-            "socket,id=probe,path=probe,server=on,wait=off",
-            "-device",
-            "usb-serial,id=adapter,always-plugged=on,chardev=probe,serial=AOS-LAB",
-        ]);
-    }
+    let (c, mut q) = manager_vm(root, &image, gateway)?;
     let mut held = Vec::new();
     let boards = if pair {
         [
@@ -177,17 +154,7 @@ fn qualify(out: &Path, gateway: bool, scenario: Option<installed_pc::Scenario>) 
     }
     let mut machine = vm(&mut q, &out.join("qemu.log"))?;
     let start = Instant::now();
-    let screen = |marker: &str| -> Result<String> {
-        let start = Instant::now();
-        loop {
-            let s = c.command("cat /dev/vcs1 | tr -s ' '").unwrap_or_default();
-            if s.contains(marker) {
-                return Ok(s);
-            }
-            ensure!(start.elapsed().as_secs() < 60, "missing {marker}: {s}");
-            sleep(Duration::from_millis(400));
-        }
-    };
+    let screen = |marker: &str| wait_screen(&c, marker);
     let menu = screen("Select a board")?;
     fs::write(out.join("menu"), &menu)?;
     let ready = start.elapsed().as_millis();
@@ -253,15 +220,7 @@ fn qualify(out: &Path, gateway: bool, scenario: Option<installed_pc::Scenario>) 
         ensure!(ok(result)?.contains("Verified full disk SHA-256"));
     }
     fs::write(out.join("audit"), c.command("logread")?)?;
-    monitor.write_all(b"sendkey p\n")?;
-    sleep(Duration::from_millis(300));
-    monitor.write_all(b"sendkey ret\n")?;
-    let stop = Instant::now();
-    while machine.0.try_wait()?.is_none() {
-        ensure!(stop.elapsed().as_secs() < 15);
-        sleep(Duration::from_millis(200));
-    }
-    ensure!(machine.0.wait()?.success());
+    poweroff(&mut machine, &mut monitor)?;
     for (b, _, _, _) in boards {
         check(&image.join(b), evidence[b]["sha256"].as_str().unwrap())?;
     }
@@ -673,6 +632,7 @@ fn monitor_boots(c: &Client, target: &Path, out: &Path, monitor: &mut UnixStream
         combined.extend_from_slice(&uart);
         ensure!(resume_console(c, &session, 0, &status)? == combined);
     }
+    usb_pressure(c, &target.join("../probe"), out, &session, combined.len())?;
     // Disconnect the actual background reader, then reattach for the
     // independent foreground unplug test. No automatic reopen on hotplug.
     monitor.write_all(b"device_del adapter\n")?;
@@ -698,4 +658,264 @@ fn monitor_boots(c: &Client, target: &Path, out: &Path, monitor: &mut UnixStream
         )?,
     )?;
     Ok(())
+}
+
+// Feed opaque bytes to the same FTDI device after the independent target
+// exits. These are host-generated pressure bytes, not guest boot evidence.
+fn usb_pressure(c: &Client, probe: &Path, out: &Path, id: &str, base: usize) -> Result<()> {
+    use anyhow::Context;
+    const SEG: usize = 1 << 20;
+    ensure!((1..SEG - 512).contains(&base));
+    let mut socket = UnixStream::connect(probe)?;
+    socket.set_write_timeout(Some(Duration::from_secs(30)))?;
+    let mut data = Vec::new();
+    for block in 0u32..9 * 1024 + 1 {
+        data.extend(block.to_le_bytes());
+        data.extend((4..1024).map(|i| (i ^ block) as u8));
+    }
+    let dir = out.join("pressure");
+    fs::create_dir(&dir)?;
+    let origin = out.join("frame3");
+    let mut prior = origin.clone();
+    let mut cursor = base;
+    c.command("kill -STOP $(pidof agentos-debug)")?;
+    socket.write_all(&data[..512])?;
+    let paused = c.noninteractive(&c.key, "aos-capture", &[])?;
+    c.command("kill -CONT $(pidof agentos-debug)")?;
+    fs::write(out.join("paused"), &paused.stderr)?;
+    ensure!(
+        paused.status.code() == Some(1)
+            && paused.stdout.is_empty()
+            && String::from_utf8_lossy(&paused.stderr).contains("collector unavailable"),
+        "paused collector supplied a snapshot"
+    );
+    let mut rows = File::create_new(out.join("pressure.jsonl"))?;
+    for (i, end) in [base + 512, SEG, SEG + 1, 2 * SEG + 41, 3 * SEG + 173]
+        .into_iter()
+        .enumerate()
+    {
+        let start = Instant::now();
+        if i != 0 {
+            socket.write_all(&data[cursor - base..end - base])?;
+        }
+        let sent_us = start.elapsed().as_micros();
+        let expected = wait_usb_end(c, end)?;
+        let drained_us = start.elapsed().as_micros();
+        let path = dir.join(format!("{i:03}"));
+        let body = archive_read(c, Some(&prior), &path)?;
+        ensure!(
+            body == data[cursor - base..end - base],
+            "USB pressure mismatch at {cursor}..{end}"
+        );
+        let frame = fs::read(&path)?;
+        let header: serde_json::Value =
+            serde_json::from_slice(frame.split(|b| *b == b'\n').next().unwrap())?;
+        ensure!(
+            header
+                == json!({"schema":2,"boot_id":id,"length":end-cursor,"capture":expected,"offset":cursor,"skipped":0})
+        );
+        writeln!(
+            rows,
+            "{}",
+            json!({"from":cursor,"end":end,"sent_us":sent_us,"observed_us":drained_us,"bytes_checked":body.len(),"capture":expected})
+        )?;
+        prior = path;
+        cursor = end;
+    }
+    let late = out.join("late");
+    let body = archive_read(c, Some(&origin), &late)?;
+    ensure!(body == data[2 * SEG - base..cursor - base]);
+    let frame = fs::read(late)?;
+    let header: serde_json::Value =
+        serde_json::from_slice(frame.split(|b| *b == b'\n').next().unwrap())?;
+    ensure!(
+        header["offset"] == 2 * SEG
+            && header["skipped"] == 2 * SEG - base
+            && header["length"] == cursor - 2 * SEG
+    );
+    writeln!(rows, "{}", json!({"delayed_reader":header}))?;
+    // No per-segment synchronization in this phase. The watcher must
+    // sample inside the stream, not just before and after the write.
+    let watch = out.join("watch");
+    let mut child = watch_start(c, Some(&prior), &watch, &c.pin)?;
+    let end = cursor + 6 * SEG;
+    let start = Instant::now();
+    socket.write_all(&data[cursor - base..end - base])?;
+    let sent_us = start.elapsed().as_micros();
+    wait_usb_end(c, end)?;
+    let drained_us = start.elapsed().as_micros();
+    ensure!(child.0.wait()?.success());
+    let sample = watch.join("001");
+    let mut frame = fs::read(&sample)?;
+    let h: serde_json::Value =
+        serde_json::from_slice(frame.split(|b| *b == b'\n').next().unwrap())?;
+    let from = usize::try_from(h["offset"].as_u64().context("sample offset")?)?;
+    let len = usize::try_from(h["length"].as_u64().context("sample length")?)?;
+    ensure!(
+        from >= cursor && from < end && len > 0 && len < end - from,
+        "expected mid-stream capture: {h}"
+    );
+    let next = from + len;
+    let watched = watch_finish(child, &watch, &[&[], &data[from - base..next - base]])?;
+    let pin = watched[1]["archive_sha256"]
+        .as_str()
+        .context("watch digest")?;
+    let audit = audit_watch(&watch, Some(&prior), 2, pin, true)?;
+    ensure!(
+        audit["start"] == cursor
+            && audit["next"] == next
+            && audit["captured"] == len
+            && audit["skipped"] == from - cursor
+            && audit["boot_id"] == id
+    );
+    let altered = tempfile::tempdir()?;
+    use std::os::unix::fs::PermissionsExt;
+    fs::set_permissions(altered.path(), fs::Permissions::from_mode(0o700))?;
+    fs::copy(watch.join("000"), altered.path().join("000"))?;
+    fs::copy(&sample, altered.path().join("001"))?;
+    ensure!(audit_watch(altered.path(), Some(&prior), 2, pin, true)? == audit);
+    *frame.last_mut().unwrap() ^= 1;
+    fs::write(altered.path().join("001"), frame)?;
+    audit_watch(altered.path(), Some(&prior), 2, pin, false)?;
+    fs::copy(&sample, altered.path().join("001"))?;
+    ensure!(audit_watch(altered.path(), Some(&prior), 2, pin, true)? == audit);
+
+    let suffix = out.join("suffix");
+    let body = archive_read(c, Some(&sample), &suffix)?;
+    let retained = (end - 1) / SEG * SEG - SEG;
+    let offset = next.max(retained);
+    ensure!(body == data[offset - base..end - base]);
+    let frame = fs::read(suffix)?;
+    let tail: serde_json::Value =
+        serde_json::from_slice(frame.split(|b| *b == b'\n').next().unwrap())?;
+    ensure!(
+        tail["offset"] == offset
+            && tail["skipped"] == offset - next
+            && tail["length"] == end - offset
+            && tail["boot_id"] == id
+    );
+    writeln!(
+        rows,
+        "{}",
+        json!({"burst_bytes":end-cursor,"sent_us":sent_us,"observed_us":drained_us,"watch":audit,"suffix":tail,"altered_denied":true})
+    )?;
+    Ok(())
+}
+fn wait_usb_end(c: &Client, end: usize) -> Result<serde_json::Value> {
+    const SEG: usize = 1 << 20;
+    let start = Instant::now();
+    let rotations = (end - 1) / SEG;
+    let at = rotations * SEG;
+    let lost = at.saturating_sub(SEG);
+    let expected = json!({"rotations":rotations,"target_start":at,"discarded_bytes":lost});
+    loop {
+        let status = capture_status(c)?;
+        let bytes: usize = c.command("wc -c </run/target")?.trim().parse()?;
+        ensure!(bytes <= SEG);
+        if status == expected && bytes == end - at {
+            break;
+        }
+        ensure!(
+            start.elapsed().as_secs() < 60,
+            "end {end}: stalled at {status}, {bytes} active bytes"
+        );
+        sleep(Duration::from_millis(150));
+    }
+    Ok(expected)
+}
+fn manager_vm(root: &Path, image: &Path, gateway: bool) -> Result<(Client, Command)> {
+    let port = TcpListener::bind("127.0.0.1:0")?.local_addr()?.port();
+    let c = Client {
+        port,
+        key: root.join("operator"),
+        pin: root.join("pin"),
+    };
+    fs::write(
+        &c.pin,
+        format!(
+            "[127.0.0.1]:{port} {}",
+            fs::read_to_string(image.join("host.pub"))?
+        ),
+    )?;
+    let mut q = Command::new("qemu-system-x86_64");
+    q.current_dir(image).args("-machine q35,accel=kvm -cpu host -m 1536 -bios /usr/share/ovmf/OVMF.fd -display none -no-reboot -device qemu-xhci -device usb-kbd -drive if=none,id=boot,file=installer.raw,format=raw,readonly=on -device usb-storage,drive=boot,bootindex=1,serial=AOS-SETUP,removable=on".split_whitespace())
+        .args(["-serial","file:serial","-monitor","unix:monitor,server=on,wait=off","-nic",&format!("user,restrict=on,hostfwd=tcp:127.0.0.1:{port}-:22,model=e1000")]);
+    if gateway {
+        q.args([
+            "-chardev",
+            "socket,id=probe,path=probe,server=on,wait=off",
+            "-device",
+            "usb-serial,id=adapter,always-plugged=on,chardev=probe,serial=AOS-LAB",
+        ]);
+    }
+    Ok((c, q))
+}
+fn wait_screen(c: &Client, marker: &str) -> Result<String> {
+    let start = Instant::now();
+    loop {
+        let s = c.command("cat /dev/vcs1 | tr -s ' '").unwrap_or_default();
+        if s.contains(marker) {
+            return Ok(s);
+        }
+        ensure!(start.elapsed().as_secs() < 60, "missing {marker}: {s}");
+        sleep(Duration::from_millis(400));
+    }
+}
+fn poweroff(machine: &mut Vm, monitor: &mut UnixStream) -> Result<()> {
+    monitor.write_all(b"sendkey p\n")?;
+    sleep(Duration::from_millis(300));
+    monitor.write_all(b"sendkey ret\n")?;
+    let stop = Instant::now();
+    while machine.0.try_wait()?.is_none() {
+        ensure!(stop.elapsed().as_secs() < 15);
+        sleep(Duration::from_millis(200));
+    }
+    ensure!(machine.0.wait()?.success());
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires a private enrolled Linux USB export and two trusted digests"]
+fn exported_gateway() -> Result<()> {
+    report("MGMT_RESULT", |out| {
+        use std::os::unix::fs::PermissionsExt;
+        let source = PathBuf::from(env::var("INSTALLER_OUT")?);
+        let raw = env::var("INSTALLER_SHA256")?;
+        let host = env::var("INSTALLER_HOST_SHA256")?;
+        ensure!(source.is_absolute() && raw.len() == 64 && host.len() == 64);
+        // Never expose the export directory to QEMU or trust checksums
+        // supplied alongside it. Stage regular files under a private parent.
+        let dir = tempfile::tempdir()?;
+        let root = dir.path();
+        fs::set_permissions(root, fs::Permissions::from_mode(0o700))?;
+        let image = root.join("image");
+        fs::create_dir(&image)?;
+        for (file, limit, pin) in [
+            ("installer.raw", 128 << 20, &raw),
+            ("host.pub", 4096, &host),
+        ] {
+            copy_input(&source.join(file), &image.join(file), limit)?;
+            check(&image.join(file), pin)?;
+        }
+        let key = root.join("operator");
+        copy_input(&source.join("operator"), &key, 16384)?;
+        fs::set_permissions(&key, fs::Permissions::from_mode(0o600))?;
+        let (c, mut q) = manager_vm(root, &image, true)?;
+        let mut machine = vm(&mut q, &out.join("qemu.log"))?;
+        let menu = wait_screen(&c, "Select a board")?;
+        ensure!(menu.contains("Raspberry Pi 5B") && !menu.contains("QEMU ONLY"));
+        fs::write(out.join("menu"), menu)?;
+        let mut monitor = UnixStream::connect(image.join("monitor"))?;
+        debug_console(&c, &image, out, &mut monitor)?;
+        poweroff(&mut machine, &mut monitor)?;
+        check(&image.join("installer.raw"), &raw)?;
+        dir.close()?;
+        fs::write(
+            out.join("result.json"),
+            serde_json::to_vec(
+                &json!({"passed":true,"installer_sha256":raw,"host_pub_sha256":host,"scratch_removed":true,"physical":false,"writable_disks":0}),
+            )?,
+        )?;
+        Ok(())
+    })
 }
