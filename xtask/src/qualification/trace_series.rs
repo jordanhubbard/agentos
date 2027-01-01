@@ -83,6 +83,7 @@ const INVERT_IMAGE: &str = "d0f12754f7f095f35844d3f7ff174fe93d632936c4187f776c3f
 const INVERT_SUFFIX: &str = " lab reversed order v1";
 const FLIP_BATCH_IMAGE: &str = "7fdf021bb5c9cbd831056aefb47f292f1086b43976911fceef718560a50b7380";
 const FLIP_DIRECT_IMAGE: &str = "307585590b77640d63237051c8a4020bcaf7d48d2d602f9e5419da47f1a80dee";
+const FRAME_FLIP_IMAGE: &str = "1f87797c313a38663410d7159338484b15a3ba44881a1cd524b09868e46145d8";
 const FLIP_BATCH_SUFFIX: &str = " lab batch flip v1";
 const FLIP_DIRECT_SUFFIX: &str = " lab direct flip v1";
 
@@ -110,7 +111,8 @@ fn serial_with_host_placement(log: &str) -> Result<&str> {
             FLIP_BATCH_IMAGE,
             FLIP_BATCH_SUFFIX,
             FLIP_DIRECT_IMAGE,
-            FLIP_DIRECT_SUFFIX
+            FLIP_DIRECT_SUFFIX,
+            FRAME_FLIP_IMAGE,
         ]
         .iter()
         .any(|s| log.contains(s)),
