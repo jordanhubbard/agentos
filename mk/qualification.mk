@@ -5002,3 +5002,50 @@ qualification-management-late:
 .PHONY: install-media
 install-media:
 	cargo xtask install-media
+
+.PHONY: media-writer test-media-writer
+media-writer:
+	mkdir -p _build/tools
+	$(CC) -Wall -Wextra -Werror -O2 tools/media-writer/writer.c -o _build/tools/agentos-write -lcrypto
+
+# Only a new private file is attached as a writable drive.
+test-media-writer: media-writer
+	@set -eu; umask 077; \
+	lab=$$(mktemp -d /var/tmp/agentos-usb.XXXXXXXX); echo "Evidence: $$lab"; \
+	mkdir -p "$$lab/root/dev" "$$lab/root/sys"; \
+	cp _build/tools/agentos-write "$$lab/root/write"; \
+	$(CC) -static -Wall -Wextra -Werror -O2 tools/media-writer/test-init.c -o "$$lab/root/init"; \
+	ldd "$$lab/root/write" | awk '/=> \// {print $$3} $$1 ~ /^\// {print $$1}' | \
+	  xargs -r cp -L --parents -t "$$lab/root"; \
+	zstd -dc "$$USB_MODULE" >"$$lab/root/usb.ko"; \
+	kernel=$$(realpath "$$USB_KERNEL"); src=$$(realpath "$$BOOT_DISKS"); \
+	cd "$$lab"; \
+	for scenario in cancel fixed nonblank digest capacity io pc99 pi5b; do \
+	  disk="$$scenario.raw"; board=pc99; removable=on; answer='WRITE AOS-SCRATCH'; want=1; \
+	  case $$scenario in \
+	    cancel) answer='WRITE OTHER'; marker='cancelled';; \
+	    fixed) removable=off; marker='fixed disk refused';; \
+	    nonblank) marker='nonblank disk';; \
+	    digest) marker='SHA-256 mismatch';; \
+	    capacity) marker='wrong capacity or sector size';; \
+	    io) printf '[inject-error]\nevent = "write_aio"\nerrno = "5"\nonce = "off"\nimmediately = "on"\n' >fail.conf; disk="blkdebug:fail.conf:$$scenario.raw"; marker='body flush failed';; \
+	    pc99|pi5b) board=$$scenario; marker='Verified full disk SHA-256';want=0;; \
+	  esac; \
+	  image="$$src/agentos-$$board.raw"; test -f "$$image"; \
+	  bytes=$$(stat -c %s "$$image"); test "$$bytes" -le 120000000; \
+	  if test "$$scenario" = capacity; then bytes=$$((bytes+512)); fi; \
+	  truncate -s "$$bytes" "$$scenario.raw"; \
+	  if test "$$scenario" = nonblank; then printf X | dd of="$$scenario.raw" bs=1 seek=$$((bytes-1)) conv=notrunc status=none; fi; \
+	  sha256sum "$$scenario.raw" >before; \
+	  cp "$$image" root/raw; sha256sum root/raw >root/sha; \
+	  if test "$$scenario" = digest; then printf X | dd of=root/raw conv=notrunc status=none; fi; \
+	  (cd root && find . -print0 | cpio --null --quiet -o -H newc) >initrd; \
+	  (sleep 2; printf '%s\n' "$$answer") | /usr/bin/timeout -k 3 45 qemu-system-x86_64 \
+	    -enable-kvm -cpu host -m 1536 -no-reboot -display none -serial stdio -monitor none -nic none \
+	    -kernel "$$kernel" -initrd initrd -append 'console=ttyS0 rootfstype=ramfs quiet panic=1' \
+	    -device qemu-xhci -drive if=none,id=target,file="$$disk",format=raw,werror=report \
+	    -device usb-storage,drive=target,serial=AOS-SCRATCH,removable=$$removable >"$$scenario.log" 2>&1; \
+	  grep -F "$$marker" "$$scenario.log";grep -F "writer-exit=$$want" "$$scenario.log"; \
+	  if test $$want = 0; then cmp "$$image" "$$scenario.raw"; else sha256sum -c before; fi; \
+	  printf '{"scenario":"%s","passed":true}\n' "$$scenario" >>results.jsonl; \
+	done

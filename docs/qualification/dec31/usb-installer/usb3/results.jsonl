@@ -1,0 +1,5 @@
+{"scenario":"cancel","passed":true}
+{"scenario":"fixed","passed":true}
+{"scenario":"nonblank","passed":true}
+{"scenario":"digest","passed":true}
+{"scenario":"capacity","passed":true}
