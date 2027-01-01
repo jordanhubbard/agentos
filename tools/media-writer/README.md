@@ -24,6 +24,12 @@ counts first, then the setup drive size for choice 3. Review and type
 transfer always contains the base image, even when the verified setup
 image is larger. All three choices create regular files only.
 
+For [private SSH setup](../../docs/qualification/jan01/ssh-menu/), choose
+4 and confirm with `BUILD SSH`. This creates a new operator key and a
+separate fitted setup image under SSH_MENU_OUT. Anyone with the key
+has administrative access to that installer. Keep the entire directory
+private. The HP and Pi diagnostic disks do not contain an SSH service.
+
 For keyboard operation from a dedicated x86-64 UEFI machine, see the
 [local USB build and QEMU rehearsal](../../docs/qualification/jan01/usb-local/).
 It prepares either diagnostic disk and contains no SSH credentials. Keep

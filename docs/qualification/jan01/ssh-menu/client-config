@@ -1,0 +1,9 @@
+current/host.pub: OK
+user root
+hostname 10.0.2.15
+identitiesonly yes
+stricthostkeychecking true
+identityfile current/operator
+globalknownhostsfile /dev/null
+userknownhostsfile /var/tmp/aos-sshmenu.lmC1ScTF/pins
+forwardagent no

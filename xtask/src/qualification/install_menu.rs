@@ -2,15 +2,17 @@
 //! Text frontend only. The provision guardian owns staging and verification.
 use super::provision::capacity;
 use anyhow::{ensure, Result};
+use std::io::{self, BufRead, Read, Write};
 mod keyboard;
+mod ssh;
 const BASE: u64 = 128 << 20;
 #[derive(Debug, PartialEq)]
 struct Plan {
     pc: u64,
     pi: u64,
     setup: Option<u64>,
+    ssh: bool,
 }
-use std::io::{self, BufRead, Read, Write};
 
 fn ask(input: &mut impl BufRead, out: &mut impl Write, prompt: &str) -> Result<String> {
     write!(out, "{prompt} ")?;
@@ -22,12 +24,13 @@ fn ask(input: &mut impl BufRead, out: &mut impl Write, prompt: &str) -> Result<S
 }
 
 fn plan(input: &mut impl BufRead, out: &mut impl Write) -> Result<Option<Plan>> {
-    writeln!(out, "agentOS  |  Diagnostic boot media\n\n  1  Prepare HP UEFI and Raspberry Pi 5B images\n  2  Include a 128 MiB x86-64 UEFI keyboard installer\n  3  Include a keyboard installer sized for a separate USB drive\n  q  Quit\n\nCreates new files only. No physical write, SSH manager or cluster installation.")?;
+    writeln!(out, "agentOS  |  Diagnostic boot media\n\n  1  Prepare HP UEFI and Raspberry Pi 5B images\n  2  Include a 128 MiB x86-64 UEFI keyboard installer\n  3  Include a keyboard installer sized for a separate USB drive\n  4  Build a private x86-64 UEFI SSH installer for a separate USB drive\n  q  Quit\n\nCreates new files only. No physical write or cluster installation.")?;
     let choice = match ask(input, out, "Choice [q]:")?.as_str() {
         "" | "q" => return Ok(None),
         "1" => 1,
         "2" => 2,
         "3" => 3,
+        "4" => 4,
         _ => anyhow::bail!("unknown choice"),
     };
     writeln!(
@@ -45,6 +48,19 @@ fn plan(input: &mut impl BufRead, out: &mut impl Write) -> Result<Option<Plan>> 
         )?),
     };
     writeln!(out, "\nReview     HP GPT {pc} bytes   |   Pi MBR {pi} bytes\nOutput     New boot-disks directory under _build/evidence\nHardware   Physical boot remains unverified")?;
+    let ssh = choice == 4;
+    if ssh {
+        writeln!(out, "Setup      {} bytes, private root SSH shell on installer only\nOutput     SSH_MENU_OUT = {:?}\nWarning    Protect operator key and disk. Never publish either.", setup.unwrap(),std::env::var_os("SSH_MENU_OUT"))?;
+        if ask(
+            input,
+            out,
+            "Type BUILD SSH to create new credentials, anything else cancels:",
+        )? != "BUILD SSH"
+        {
+            return Ok(None);
+        }
+        return Ok(Some(Plan { pc, pi, setup, ssh }));
+    }
     if let Some(bytes) = setup {
         writeln!(out,"Setup      {bytes} bytes, local keyboard disk, no SSH keys\nChecks     Write and read back both virtual USB disks in QEMU, then verify the transfer")?;
     }
@@ -53,7 +69,7 @@ fn plan(input: &mut impl BufRead, out: &mut impl Write) -> Result<Option<Plan>> 
         out,
         "Type BUILD to prepare the selected images, anything else cancels:",
     )? == "BUILD")
-        .then_some(Plan { pc, pi, setup }))
+        .then_some(Plan { pc, pi, setup, ssh }))
 }
 
 pub fn run() -> Result<()> {
@@ -61,9 +77,12 @@ pub fn run() -> Result<()> {
         println!("Cancelled. No images created.");
         return Ok(());
     };
-    let Plan { pc, pi, setup } = plan;
+    let Plan { pc, pi, setup, ssh } = plan;
     if setup.is_some() {
         keyboard::preflight()?;
+        if ssh {
+            ssh::destination()?;
+        }
     }
     let staged;
     let path = |key| std::env::var_os(key).map(std::path::PathBuf::from);
@@ -133,7 +152,8 @@ mod tests {
             Some(Plan {
                 pc: 8000000000,
                 pi: 16000000000,
-                setup: Some(BASE)
+                setup: Some(BASE),
+                ssh: false
             })
         );
         for s in [
@@ -149,7 +169,8 @@ mod tests {
             Some(Plan {
                 pc: 8000000000,
                 pi: 16000000000,
-                setup: None
+                setup: None,
+                ssh: false
             })
         );
     }

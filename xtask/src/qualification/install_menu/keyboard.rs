@@ -26,12 +26,12 @@ pub(super) fn preflight() -> Result<()> {
     }
     ensure!(
         env::var_os("MGMT_PUB").is_none() && env::var_os("INSTALLER_PRIVATE_EXPORT").is_none(),
-        "local keyboard setup requires no SSH enrollment"
+        "unset MGMT_PUB and INSTALLER_PRIVATE_EXPORT before using this menu"
     );
     Ok(())
 }
 
-fn step(work: &Path, name: &str, command: &mut Command) -> Result<PathBuf> {
+pub(super) fn step(work: &Path, name: &str, command: &mut Command) -> Result<PathBuf> {
     let log = work.join(format!("{name}.log"));
     println!("Running {name}");
     let status = command
@@ -96,7 +96,11 @@ pub(super) fn build(mut provision: Command, plan: &Plan, size: u64) -> Result<()
         .prefix("keyboard-")
         .tempdir_in(&evidence)?
         .keep();
-    println!("Build logs and result  {}", work.display());
+    if plan.ssh {
+        println!("Provision logs  {}", work.display());
+    } else {
+        println!("Build logs and result  {}", work.display());
+    }
     let log = step(&work, "provision", &mut provision)?;
     let (source, report) = receipt(&log, "provision", "bundle", "boot-disks", &evidence)?;
     let cleanup = &report["cleanup"];
@@ -120,6 +124,9 @@ pub(super) fn build(mut provision: Command, plan: &Plan, size: u64) -> Result<()
             .args(["--no-print-directory", "GUEST_OS=none", target])
             .env_remove("MAKEFLAGS")
             .env_remove("MFLAGS")
+            .env_remove("GNUMAKEFLAGS")
+            .env_remove("AOS_EXPORT_TAP")
+            .env_remove("SSH_RECHECK_FIT")
             .env_remove("MAKEOVERRIDES")
             .env_remove("USB_ADMISSION_INPUT")
             .env_remove("INSTALLER_SHA256")
@@ -133,6 +140,9 @@ pub(super) fn build(mut provision: Command, plan: &Plan, size: u64) -> Result<()
             .env("PI5B_BYTES", pi_bytes.to_string());
         cmd
     };
+    if plan.ssh {
+        return super::ssh::build(make, &source, size, &pc, &pi);
+    }
     step(
         &work,
         "installer-usb-local",
