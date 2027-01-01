@@ -1,0 +1,5 @@
+#468. Keep ordinary control tests disposable. Require explicit private enrollment,
+distinct operators and pins, previous and replacement boots, cold restart,
+serial capture, no publication for profile mismatch, rejection of a changed
+fit pin and verified writes to two QEMU disks with the fitted manager.
+No physical or Pi execution claim.

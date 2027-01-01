@@ -31,6 +31,7 @@ impl Enrollment {
         dir: &Path,
         out: &Path,
         candidate: Option<(&Path, &str)>,
+        control: bool,
     ) -> Result<Value> {
         fs::create_dir(dir)?;
         fs::create_dir(out)?;
@@ -41,7 +42,10 @@ impl Enrollment {
         let (client, mut cmd) = manager_vm(&self.root, dir, candidate.is_some(), false)?;
         let mut machine = vm(&mut cmd, &out.join("qemu.log"))?;
         let menu = wait_screen(&client, "Select a board")?;
-        ensure!(menu.contains("Raspberry Pi 5B") && !menu.contains("QEMU ONLY"));
+        ensure!(
+            menu_matches(&menu, control, false),
+            "unexpected SSH installer profile"
+        );
         let id = management_boot(&client)?;
         // The controlling PTY may echo setup input amidst the output.
         // Require a successful PTY command, then check its private receipt
@@ -104,7 +108,7 @@ impl Enrollment {
     }
 }
 
-fn qualify_rotation(out: &Path) -> Result<()> {
+fn qualify_rotation(out: &Path, control: bool) -> Result<()> {
     let size = env::var("SETUP_BYTES")?.parse::<u64>()?;
     local::fit_setup::capacity(size)?;
     let output = PathBuf::from(env::var("SSH_SETUP_RAW")?);
@@ -131,13 +135,14 @@ fn qualify_rotation(out: &Path) -> Result<()> {
     let mut rows = Vec::new();
     for name in ["prior", "replacement", "cold"] {
         let record = if name == "prior" {
-            previous.boot(&current, &root.join(name), &out.join(name), None)?
+            previous.boot(&current, &root.join(name), &out.join(name), None, control)?
         } else {
             current.boot(
                 &previous,
                 &root.join(name),
                 &out.join(name),
                 Some((fitted.path(), &pin)),
+                control,
             )?
         };
         ensure!(rows.iter().all(|v: &Value| v["boot"] != record["boot"]));
@@ -150,7 +155,7 @@ fn qualify_rotation(out: &Path) -> Result<()> {
     scratch.close()?;
     fitted.persist_noclobber(&output)?;
     File::open(parent)?.sync_all()?;
-    let receipt = json!({"passed":true,"physical":false,"writable_disks":0,"installer_sha256":pin,"source_sha256":current.disk,"host_pub_sha256":current.host,"bytes":size,"persistent_revocation":false,"sessions":rows});
+    let receipt = json!({"passed":true,"pi_uart_control":control,"physical":false,"writable_disks":0,"installer_sha256":pin,"source_sha256":current.disk,"host_pub_sha256":current.host,"bytes":size,"persistent_revocation":false,"sessions":rows});
     fs::write(
         out.join("result.json"),
         serde_json::to_vec_pretty(&receipt)?,
@@ -162,5 +167,11 @@ fn qualify_rotation(out: &Path) -> Result<()> {
 #[test]
 #[ignore = "private enrolled setup credentials and an independent Arm virt target"]
 fn rotate() -> Result<()> {
-    report("MGMT_RESULT", qualify_rotation)
+    report("MGMT_RESULT", |out| qualify_rotation(out, false))
+}
+
+#[test]
+#[ignore = "private Pi control setup credentials and independent Arm virt target"]
+fn rotate_control() -> Result<()> {
+    report("MGMT_RESULT", |out| qualify_rotation(out, true))
 }
