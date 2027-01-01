@@ -45,7 +45,17 @@ impl Probe {
             let dup =
                 owned(unsafe { libc::syscall(libc::SYS_pidfd_getfd, handle.as_raw_fd(), fd, 0) })?;
             let socket = UnixStream::from(dup);
-            if socket.peer_addr()?.as_pathname() != Some(Path::new("control")) {
+            let peer = match socket.peer_addr() {
+                Err(error)
+                    if error.raw_os_error() == Some(libc::ENOTCONN)
+                        && env::var_os("AOS_LATE_FLAGS").is_some()
+                        && socket.local_addr()?.as_pathname() == Some(Path::new("late.qmp")) =>
+                {
+                    continue
+                }
+                other => other?,
+            };
+            if peer.as_pathname() != Some(Path::new("control")) {
                 continue;
             }
             ensure!(found.is_none(), "ambiguous control peer");
@@ -237,4 +247,35 @@ fn missing(dir: &Path) -> Result<String> {
     ensure!(counters::verify_dir(dir).is_err() && !dir.join("late.bin").try_exists()?);
     verify_read(dir, 143, &[])?;
     Ok(event["boot_id"].as_str().context("no boot id")?.to_owned())
+}
+
+#[test]
+fn post_verdict() -> Result<()> {
+    let base =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/jan01/arm-uart-flags");
+    let mut boots = std::collections::BTreeSet::new();
+    for (name, empty, idle) in [
+        ("check", false, 11),
+        ("set1", true, 12),
+        ("set2", true, 11),
+        ("set3", true, 11),
+        ("set4", true, 10),
+        ("pair", true, 10),
+    ] {
+        let dir = base.join(name);
+        let boot = if empty {
+            verify(&dir, false, true)?
+        } else {
+            missing(&dir)?
+        };
+        ensure!(boots.insert(boot));
+        let mut samples = read(&dir.join("flags.json"))?;
+        ensure!(flags::verify(&samples, empty)? == idle);
+        ensure!(flags::verify(&samples, !empty).is_err());
+        samples[11]["flags"] = json!(if empty { 128 } else { 144 });
+        ensure!(flags::verify(&samples, empty).is_err());
+        samples.as_array_mut().unwrap().pop();
+        ensure!(flags::verify(&samples, empty).is_err());
+    }
+    Ok(())
 }
