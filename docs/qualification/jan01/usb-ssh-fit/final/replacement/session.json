@@ -1,0 +1,11 @@
+{
+  "arm_uart_bytes": 3029,
+  "boot": "f14535f5-1a08-4250-af04-998bd07d0a13",
+  "host_pub_sha256": "7f2a88251d685a506eaa4724606e109449080c446ca269626e7e602dec3e2eab",
+  "installer": "7c6e8a5f6178cb5d84fdec9fe0e924eb49b60369f3a91d30c603b05a0d7829ab",
+  "other_host_denied": true,
+  "other_operator_denied": true,
+  "ram_removal_denied": true,
+  "reverse_denied": true,
+  "root_pty": true
+}

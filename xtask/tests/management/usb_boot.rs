@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 use super::*;
+#[path = "ssh_fit.rs"]
+mod ssh_fit;
 use std::os::unix::net::UnixStream;
 
 fn install(c: &Client, serial: &str, board: &str, target: &str, confirm: &str) -> Result<Output> {
@@ -779,6 +781,15 @@ fn gateway() -> Result<()> {
 }
 
 fn debug_console(c: &Client, image: &Path, out: &Path, monitor: &mut UnixStream) -> Result<()> {
+    debug_probe(c, image, out, monitor, true)
+}
+fn debug_probe(
+    c: &Client,
+    image: &Path,
+    out: &Path,
+    monitor: &mut UnixStream,
+    pressure: bool,
+) -> Result<()> {
     use std::io::{BufRead, BufReader};
     c.command("insmod /etc/usbserial.ko && insmod /etc/ftdi_sio.ko")?;
     sleep(Duration::from_millis(500));
@@ -799,6 +810,9 @@ fn debug_console(c: &Client, image: &Path, out: &Path, monitor: &mut UnixStream)
     fs::create_dir(&target)?;
     prepare_inputs(&target)?;
     for unplug in [false, true] {
+        if unplug && !pressure {
+            break;
+        }
         if unplug {
             monitor_boots(c, &target, out, monitor)?;
         }
@@ -1318,10 +1332,27 @@ fn exercise_link(c: &Client, out: &Path, monitor: &mut UnixStream) -> Result<()>
 }
 
 fn stage_enrolled(root: &Path, image: &Path) -> Result<(String, String)> {
+    let (source, host) = stage_pinned(root, image, "INSTALLER")?;
+    if env::var_os("SSH_RECHECK_FIT").is_none() {
+        return Ok((source, host));
+    }
+    let size = env::var("SETUP_BYTES")?.parse::<u64>()?;
+    local::fit_setup::capacity(size)?;
+    let pin = env::var("SSH_SETUP_SHA256")?;
+    ensure!(pin.len() == 64 && pin.bytes().all(|b| b.is_ascii_hexdigit()));
+    let disk = image.join("installer.raw");
+    let base = root.join("base.raw");
+    fs::rename(&disk, &base)?;
+    copy_input(Path::new(&env::var("SSH_SETUP_RAW")?), &disk, size)?;
+    check(&disk, &pin)?;
+    local::fit_setup::verify_fit(&base, &disk, size)?;
+    Ok((pin, host))
+}
+fn stage_pinned(root: &Path, image: &Path, prefix: &str) -> Result<(String, String)> {
     use std::os::unix::fs::PermissionsExt;
-    let source = PathBuf::from(env::var("INSTALLER_OUT")?);
-    let raw = env::var("INSTALLER_SHA256")?;
-    let host = env::var("INSTALLER_HOST_SHA256")?;
+    let source = PathBuf::from(env::var(format!("{prefix}_OUT"))?);
+    let raw = env::var(format!("{prefix}_SHA256"))?;
+    let host = env::var(format!("{prefix}_HOST_SHA256"))?;
     ensure!(source.is_absolute() && raw.len() == 64 && host.len() == 64);
     // Never expose the export directory to QEMU or trust checksums
     // supplied alongside it. Stage regular files under a private parent.

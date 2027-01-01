@@ -266,9 +266,9 @@ fn boot_transfer() -> Result<()> {
 }
 
 #[path = "fit_setup.rs"]
-mod fit_setup;
+pub(super) mod fit_setup;
 
-fn private_parent(output: &Path) -> Result<&Path> {
+pub(super) fn private_parent(output: &Path) -> Result<&Path> {
     use std::os::unix::fs::MetadataExt;
     let parent = output
         .parent()

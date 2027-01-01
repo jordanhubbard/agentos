@@ -27,6 +27,12 @@ image for a measured USB capacity and tests it with both virtual targets.
 The base setup disk is exactly 128 MiB. Padding a raw file leaves the
 backup GPT in the wrong location. Keep setup and target sizes distinct.
 
+For private SSH management use the [separate rotation and fitting procedure](../../docs/qualification/jan01/usb-ssh-fit/).
+It exercises the old and replacement enrollments, verifies the new console
+path and checks reboot behavior before publishing a private regular file.
+Protect the raw image as a server private key. Removing authorized_keys
+from RAM lasts only until reboot.
+
 On the setup menu, press **i** to [inspect removable USB disks](../../docs/qualification/jan01/usb-inventory/)
 and obtain exact byte counts even without a matching archive. Each board
 selection records the Linux disk sequence before prompting for a path.

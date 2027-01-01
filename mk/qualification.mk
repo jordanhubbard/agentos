@@ -5293,3 +5293,20 @@ verify-installer-transfer unpack-installer-transfer fit-installer-transfer test-
 	case "$@" in verify-*) scenario=verify_transfer ;; unpack-*) scenario=unpack_transfer ;; *) scenario=$(if $(filter fit-installer-transfer,$@),fit_setup::keyboard,boot_transfer); test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT" || exit 2 ;; esac; \
 	/usr/bin/timeout -k 10 4500 cargo test --locked --offline -p xtask --test management -- --ignored --exact local::$$scenario --nocapture >"$$log" 2>&1 || { cat "$$log"; exit 1; }; \
 	cat "$$log"; grep -qF "test local::$$scenario ... ok" "$$log"
+
+.PHONY: fit-installer-ssh
+fit-installer-ssh:
+	@test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT" && test -n "$$SSH_SETUP_RAW"
+	@set -eu; umask 077; log=$$(mktemp); trap 'rm -f "$$log"' EXIT; \
+	/usr/bin/timeout -k 10 900 cargo test --locked --offline -p xtask --test management -- --ignored --exact usb_boot::ssh_fit::rotate --nocapture >"$$log" 2>&1 || { cat "$$log"; exit 1; }; \
+	cat "$$log"; grep -qF 'test usb_boot::ssh_fit::rotate ... ok' "$$log"
+
+.PHONY: test-installer-fitted-write
+test-installer-fitted-write: export SSH_RECHECK_FIT := 1
+test-installer-fitted-write: test-installer-enrolled-write
+	@grep -Fx -- "$$SSH_SETUP_SHA256  installer.raw" "$$MGMT_RESULT/SHA256SUMS"
+
+.PHONY: test-installer-fitted-debug
+test-installer-fitted-debug: export SSH_RECHECK_FIT := 1
+test-installer-fitted-debug: test-installer-debug-export
+	@jq -e --arg pin "$$SSH_SETUP_SHA256" '.passed and .installer_sha256 == $$pin and .writable_disks == 0' "$$MGMT_RESULT/result.json"
