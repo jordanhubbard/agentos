@@ -218,11 +218,25 @@ fn inspect_mode(root: &Path, recovery: bool, finish: bool) -> Result<(usize, Pat
     for n in 1..=count {
         let dir = root.join(format!("boot-{n}"));
         private(&dir)?;
-        let state = if finish && n == count {
-            ensure!(
-                text(&dir.join("result.json"))? == INCOMPLETE,
-                "no interrupted publication"
-            );
+        // An unfinished launch is neither a verified publication nor a fence.
+        // Count even a dangling link as pending, never as permission to boot.
+        let prepared = match dir.join(READY).symlink_metadata() {
+            Ok(_) => true,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => false,
+            Err(e) => return Err(e).context("checking prepared boot result"),
+        };
+        let finishing = finish && n == count;
+        ensure!(
+            !prepared || finishing,
+            "pending boot publication at boot {n}"
+        );
+        let marker = text(&dir.join("result.json")).context("incomplete previous boot")?;
+        ensure!(
+            prepared || marker != INCOMPLETE,
+            "boot {n} is incomplete without {READY}. Inspect the boot evidence before proceeding"
+        );
+        let state = if finishing {
+            ensure!(marker == INCOMPLETE, "no interrupted publication");
             let result = verified(root, &dir, n, pending)?;
             ensure!(
                 text(&dir.join(READY))?.as_bytes() == serde_json::to_vec_pretty(&result)?,
@@ -230,11 +244,8 @@ fn inspect_mode(root: &Path, recovery: bool, finish: bool) -> Result<(usize, Pat
             );
             result
         } else {
-            ensure!(
-                matches!(dir.join(READY).symlink_metadata(), Err(e) if e.kind() == std::io::ErrorKind::NotFound),
-                "pending boot publication"
-            );
-            let result = data(&dir, "result.json").context("incomplete previous boot")?;
+            let result: Value =
+                serde_json::from_str(&marker).context("incomplete previous boot")?;
             if result.get("evidence_sha256").is_some() {
                 ensure!(
                     result == verified(root, &dir, n, pending)?,
@@ -389,6 +400,38 @@ fn require_inactive(root: &Path) -> Result<()> {
 }
 
 #[test]
+fn invalid_observation_precedes_pair_access() -> Result<()> {
+    // Exercise the real entry points without mutating the test runner's environment.
+    let scratch = tempfile::tempdir()?;
+    for (target, settings, reason) in [
+        (
+            "saved::fence",
+            "AOS_PORT_AUDIT AOS_QUEUE_AUDIT AOS_LATE_TX AOS_LATE_FLAGS",
+            "incompatible with fence",
+        ),
+        ("saved::fence", "AOS_PORT_AUDIT", "fence requires"),
+        ("saved::boot", "AOS_QUEUE_AUDIT", "queue audit requires"),
+        ("saved::recover", "AOS_LATE_FLAGS", "late flags require"),
+        ("saved::interrupt", "AOS_PAUSE_TRIAL", "requires Arm flags"),
+    ] {
+        let mut cmd = Command::new(env::current_exe()?);
+        cmd.args(["--exact", target, "--ignored", "--nocapture"])
+            .env_clear()
+            .env("PAIR_STATE", scratch.path());
+        for name in settings.split_whitespace() {
+            cmd.env(name, "1");
+        }
+        let run = cmd.output()?;
+        ensure!(
+            !run.status.success() && String::from_utf8_lossy(&run.stderr).contains(reason),
+            "{target}: expected {reason}, got {run:?}"
+        );
+        ensure!(fs::read_dir(scratch.path())?.next().is_none());
+    }
+    Ok(())
+}
+
+#[test]
 fn refuse_stale_operator_files() -> Result<()> {
     let scratch = tempfile::tempdir()?;
     let root = scratch.path();
@@ -410,6 +453,15 @@ fn session(action: Action) -> Result<()> {
     let launch = action != Action::Check && !finish;
     let inject = action == Action::Fence;
     let recovery = action == Action::Recover;
+    let late = if inject {
+        reboot::LateStatus::Fence
+    } else {
+        reboot::LateStatus::SavedResume
+    };
+    if launch {
+        late.validate_observation()?;
+        debug_duration()?;
+    }
     ensure!(env::var_os("AOS_TEST_ADDRESS").is_none() && env::var_os("AOS_PC99_DISPLAY").is_none());
     let root = PathBuf::from(env::var("PAIR_STATE")?);
     private(&root)?;
@@ -423,9 +475,6 @@ fn session(action: Action) -> Result<()> {
     } else {
         inspect(&root)?
     };
-    if launch {
-        debug_duration()?;
-    }
     let scratch = tempfile::tempdir()?;
     let dir = scratch.path();
     let disks = media(&root, dir)?;
@@ -460,11 +509,7 @@ fn session(action: Action) -> Result<()> {
         "arm-installer",
         Media::Standard,
         Tcg::Default,
-        if inject {
-            reboot::LateStatus::Fence
-        } else {
-            reboot::LateStatus::SavedResume
-        },
+        late,
         |arm, vm| {
             Ok(Some(installed_pc::run_pc(
                 repo,
@@ -606,14 +651,32 @@ fn replay_saved_history() -> Result<()> {
     let finish = || inspect_mode(root, false, true);
     ensure!(finish().is_err());
     fs::write(&result, INCOMPLETE)?;
-    ensure!(finish().is_err());
+    for attempt in [inspect(root), inspect_for(root, true), finish()] {
+        ensure!(attempt
+            .unwrap_err()
+            .to_string()
+            .contains("boot 2 is incomplete"));
+    }
+    ensure!(text(&result)? == INCOMPLETE && !prepared.exists());
+    symlink("absent", &prepared)?;
+    ensure!(inspect(root)
+        .unwrap_err()
+        .to_string()
+        .contains("pending boot publication"));
+    ensure!(finish().is_err() && prepared.is_symlink());
+    fs::remove_file(&prepared)?;
     let bytes = serde_json::to_vec_pretty(&verified(root, &last, 2, None)?)?;
     for bad in [b"{}".as_slice(), &bytes[..bytes.len() - 1]] {
         fs::write(&prepared, bad)?;
         ensure!(finish().is_err());
     }
     fs::write(&prepared, &bytes)?;
-    ensure!(inspect(root).is_err() && inspect_for(root, true).is_err());
+    for attempt in [inspect(root), inspect_for(root, true)] {
+        ensure!(attempt
+            .unwrap_err()
+            .to_string()
+            .contains("pending boot publication"));
+    }
     ensure!(finish()?.0 == 3);
     for path in [
         root.join("disk-identity.jsonl"),

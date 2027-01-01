@@ -15,7 +15,7 @@ pub(super) struct Trial {
 }
 
 impl Trial {
-    pub(super) fn new(cmd: &Command, observe: bool) -> Result<Option<Self>> {
+    pub(super) fn mode(observe: bool) -> Result<Option<bool>> {
         let Some(mode) = env::var_os("AOS_PAUSE_TRIAL") else {
             return Ok(None);
         };
@@ -23,12 +23,19 @@ impl Trial {
             observe && (mode == "abrupt" || mode == "coordinated"),
             "requires Arm flags and explicit suspension mode"
         );
+        Ok(Some(mode == "coordinated"))
+    }
+
+    pub(super) fn new(cmd: &Command, observe: bool) -> Result<Option<Self>> {
+        let Some(coordinated) = Self::mode(observe)? else {
+            return Ok(None);
+        };
         Ok(Some(Self {
             dir: cmd
                 .get_current_dir()
                 .context("no private VM directory")?
                 .to_owned(),
-            coordinated: mode == "coordinated",
+            coordinated,
             stopped: None,
             resume: None,
             states: Vec::new(),

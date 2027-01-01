@@ -1,0 +1,12 @@
+aos-node: invalid progress evidence, fence target (short before=186 after=3404) interval_ns=500183306
+Error: boot 1 is incomplete without verified.json. Inspect the boot evidence before proceeding
+Error: AOS_LATE_FLAGS is incompatible with fence injection
+Interrupted after verification before publication
+Error: pending boot publication at boot 1
+Error: pending boot publication at boot 1
+Published boot 1 without replay.
+Error: no interrupted publication
+Fence injection verified. Boot failed as intended. Explicit recovery required.
+Error: recovery requires exactly one terminal fenced boot; ordinary boot requires none
+Pair preflight passed. Next boot 4.
+Error: recovery requires exactly one terminal fenced boot; ordinary boot requires none
