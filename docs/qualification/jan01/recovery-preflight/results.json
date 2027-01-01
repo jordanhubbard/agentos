@@ -1,0 +1,31 @@
+[
+  {
+    "generation": 1,
+    "passed": true,
+    "physical": false,
+    "pi_executed": false,
+    "records": 6,
+    "same_inodes_checked": true,
+    "evidence_sha256": "cd7e84c3631dcbc18c9f91d15412d9282af4d965cb64001fde153e5f9efc3b0c"
+  },
+  {
+    "generation": 2,
+    "passed": false,
+    "physical": false,
+    "pi_executed": false,
+    "records": 8,
+    "injected": true,
+    "error": "unanswered STATUS",
+    "same_inodes_checked": true
+  },
+  {
+    "generation": 3,
+    "passed": true,
+    "physical": false,
+    "pi_executed": false,
+    "records": 10,
+    "recovery_of": 2,
+    "same_inodes_checked": true,
+    "evidence_sha256": "7100508a65d9dd5040b25daffd1a550dcf0c7b433c999ed2d1a022cc41fad6a9"
+  }
+]
