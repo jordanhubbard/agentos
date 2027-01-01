@@ -83,15 +83,48 @@ static void snapshot(void)
         errx(1, "PC admission failed");
 }
 
+enum { ID_LEN = 32, CLAIM_LEN = ID_LEN + 16 };
+static const char claim_path[] = "/run/pc.claim";
+
+static int hex_id(const char *id)
+{
+    return strlen(id) == ID_LEN && strspn(id, "0123456789abcdef") == ID_LEN;
+}
+
+static int read_claim(int fd, const char *id, uint64_t *tick)
+{
+    struct stat st;
+    char data[CLAIM_LEN + 1];
+    if (fd < 0 || fstat(fd, &st) || !S_ISREG(st.st_mode) || st.st_size != CLAIM_LEN ||
+        read(fd, data, sizeof data) != CLAIM_LEN || memcmp(data, id, ID_LEN)) return 0;
+    data[CLAIM_LEN] = 0;
+    return strspn(data + ID_LEN, "0123456789abcdef") == 16 &&
+           sscanf(data + ID_LEN, "%" SCNx64, tick) == 1 && *tick;
+}
+
+static int report(const char *id, uint64_t tick)
+{
+    if (!valid_console(&tick, 1)) errx(1, "invalid PC completion");
+    printf("{\"request\":\"%s\",\"challenge\":%" PRIu64 ",\"calls\":32,\"retired\":true}\n", id, tick);
+    return fflush(stdout) || ferror(stdout);
+}
+
 int main(int argc, char **argv)
 {
-    (void)argv;
-    if (argc != 1) errx(2, "expected aos-pc without arguments");
+    if (argc != 3 || !hex_id(argv[2])) errx(2, "expected aos-pc submit|inspect REQUEST");
+    const char *id = argv[2];
     alarm(13);
-    int claim = open("/run/pc.claim", O_WRONLY | O_CREAT | O_EXCL, 0600);
-    if (claim < 0) err(1, "PC admission unavailable");
-    close(claim);
     uint64_t tick = 0;
+    if (!strcmp(argv[1], "inspect")) {
+        int fd = open(claim_path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
+        if (!read_claim(fd, id, &tick)) errx(1, "PC claim unconfirmed");
+        close(fd);
+        snapshot();
+        return report(id, tick);
+    }
+    if (strcmp(argv[1], "submit")) errx(2, "unknown PC operation");
+    int claim = open(claim_path, O_WRONLY | O_CREAT | O_EXCL, 0600);
+    if (claim < 0) err(1, "PC admission unavailable");
     for (;;) {
         snapshot();
         char *s = strstr(logbuf, prompt);
@@ -107,12 +140,15 @@ int main(int argc, char **argv)
     if (fd < 0 || write(fd, frame, sizeof frame) != sizeof frame)
         err(1, "PC request uncertain");
     close(fd);
+    // Empty or partial claims block reuse but cannot confirm a submission.
+    char record[CLAIM_LEN + 1];
+    if (snprintf(record, sizeof record, "%s%016" PRIx64, id, tick) != CLAIM_LEN ||
+        write(claim, record, CLAIM_LEN) != CLAIM_LEN || close(claim))
+        errx(1, "PC request uncertain");
     for (;;) {
         usleep(20000);
         snapshot();
         if (strstr(logbuf, "[rt] parking on fault_ep\n")) break;
     }
-    if (!valid_console(&tick, 1)) errx(1, "invalid PC completion");
-    printf("{\"challenge\":%" PRIu64 ",\"calls\":32,\"retired\":true}\n", tick);
-    return fflush(stdout) || ferror(stdout);
+    return report(id, tick);
 }
