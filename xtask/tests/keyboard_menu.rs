@@ -162,7 +162,15 @@ fn ssh_installer() {
         Path::new(summary["pc_observer"].as_str().unwrap()),
         out.join("write/observer.json")
     );
+    assert_eq!(
+        Path::new(summary["operator_check"].as_str().unwrap()),
+        out.join("write/operator.json")
+    );
+    let access = read("write/operator.json");
     let observer = read("write/observer.json");
+    assert_eq!(access["boot"], observer["manager"]);
+    assert_eq!(access["revoked"], true);
+    assert_eq!(access["uart_frames"], 2);
     assert_eq!(
         observer["manager"],
         fs::read_to_string(out.join("write/manager.id")).unwrap()

@@ -77,8 +77,14 @@ pub(super) fn observe(
         arm.survive(c, out, monitor, &session)?;
     }
     ensure!(!owns(machine, held)?);
+    if c.address == "127.0.0.1" {
+        access::after(c, out, boot, false)?;
+    }
     c.command("rm /root/.ssh/authorized_keys")?;
     c.deny(&c.key, "Permission denied")?;
+    if c.address == "127.0.0.1" {
+        access::after(c, out, boot, true)?;
+    }
     fs::write(
         out.join("observer.json"),
         serde_json::to_vec_pretty(
@@ -265,6 +271,9 @@ impl Arm {
                 Some(&out.join(format!("a{}", index - 1))),
             )?;
             let raw = fs::read(&uart)?;
+            if c.address == "127.0.0.1" {
+                access::stream(c, out, index, &self.session, display)?;
+            }
             fs::write(out.join(format!("arm-{index}.uart")), &raw)?;
             ensure!(
                 vm.0.try_wait()?.is_none()

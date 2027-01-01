@@ -1,0 +1,7 @@
+A standalone operator command must use the independently pinned setup
+host public file and only the chosen private operator identity. Exercise
+status, interactive root shell, installer cancellation and IP/port scoping
+on the same live fitted manager under QEMU loopback. Check the boot ID,
+UID and PTY, reject wrong host and operator, malformed inputs, unsafe modes
+and new logins after RAM revocation. Zero writable targets. Never connect
+to the physical address in this suite. No published private credentials.

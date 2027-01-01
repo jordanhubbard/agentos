@@ -5795,3 +5795,22 @@ qualification-trace-batch-register-screen: export REGBATCH_SCREEN := 1
 qualification-trace-batch-register-replay qualification-trace-batch-register-screen: export SCHED_WORK ?= $(CURDIR)/docs/qualification/jan01/trace-batch-register
 qualification-trace-batch-register-replay qualification-trace-batch-register-screen: BATCH_REPLAY := budget::residency::admission::release::frame_group::trio::fifo16::batch_register::rotation
 qualification-trace-batch-register-replay qualification-trace-batch-register-screen: test-trace-batch-register test-trace-frame-group
+
+.PHONY: management-client test-management-client
+management-client:
+	cargo build --locked --offline -p xtask --bin agentos-ssh
+	mkdir -p _build/tools
+	install -s -m 755 _build/cargo/debug/agentos-ssh _build/tools/agentos-ssh
+
+test-management-client: management-client
+	@test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
+	SSH_RECHECK_FIT=1 /usr/bin/timeout -k 10 180 cargo test --locked --offline -p xtask --test management -- --ignored --exact usb_boot::access::operator --nocapture
+	@jq -e '.passed and .writable_disks == 0 and .revoked' "$$MGMT_RESULT/result.json"
+	sha256sum -c "$$MGMT_RESULT/client.sha256"
+
+.PHONY: test-management-client-handoff
+test-management-client test-management-client-handoff: export AOS_ACCESS_INSTALLED := 1
+test-management-client-handoff: management-client
+	$(MAKE) GUEST_OS=none test-installer-monitored
+	@jq -e '.revoked and .stale_denied and .display_frames == 1 and .uart_frames == 2' "$$MGMT_RESULT/operator.json"
+	sha256sum -c "$$MGMT_RESULT/client.sha256"

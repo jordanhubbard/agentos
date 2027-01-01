@@ -1,0 +1,8 @@
+{
+  "boot": "181b1c0d-e00c-4c2e-8dcf-079b26c47349",
+  "display_frames": 1,
+  "physical": false,
+  "revoked": true,
+  "stale_denied": true,
+  "uart_frames": 2
+}
