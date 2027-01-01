@@ -1,0 +1,10 @@
+ Volume in drive : has no label
+ Volume Serial Number is 4242-4242
+Directory for ::/EFI/BOOT
+
+.            <DIR>     2024-07-08   0:00
+..           <DIR>     2024-07-08   0:00
+BOOTX64  EFI      4608 2024-07-08   0:00
+BOOTAA64 EFI      4608 2024-07-08   0:00
+        4 files               9 216 bytes
+                         66 048 512 bytes free

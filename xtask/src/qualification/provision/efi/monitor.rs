@@ -4,7 +4,7 @@ use super::*;
 pub(super) fn no_uart(name: &str) -> bool {
     matches!(
         name,
-        "inventory-screen" | "deny-screen" | "write-screen" | "verify-screen"
+        "inventory-screen" | "inventory-usb" | "deny-screen" | "write-screen" | "verify-screen"
     )
 }
 
@@ -14,8 +14,9 @@ fn screen(run: &Run, qmp: &mut Monitor, name: &str) -> Result<()> {
         "deny-screen" => "3270956e60cc1cf4ed7ce9ce74284ef7b230be5f2acf3fd9536f6d7120800957",
         "verify-screen" => "7363e7c90cd4ba13c33143099d91b7acbd29b0f122a9b2da61834785b90241e9",
         "write-screen" => "e25cf2150d030457d5673dbe91f064915079d5b7fa94d9e1ee125bdfcf6f91ab",
-        "inventory-screen" | "inventory-pc" => {
-            "c395273ce57620d336cf4bb08e06d08e76bb2249587c56db2c9c9ed4ae3002bf"
+        "inventory-pc" => "8deac47ad26115609c2deca8473a2fb1391e3984a4b1cd404de8785a9a647ba8",
+        "inventory-screen" | "inventory-usb" => {
+            "7aca92f4e11ad74c43a3d1f7b8699af18fc46b7efdd3e6ac849dcd2e87f2ef68"
         }
         _ => bail!("unknown display scenario {name}"),
     };
@@ -93,6 +94,14 @@ pub(super) fn observe(
             "firmware failed to power down"
         );
         sleep(Duration::from_millis(100));
+    }
+    if name == "inventory-usb" {
+        let attached = qmp.call(
+            "qom-get",
+            json!({"path":"/machine/peripheral/adapter","property":"attached"}),
+        )?;
+        ensure!(attached == true, "USB serial adapter detached");
+        run.event(json!({"case":name,"usb_serial_attached":attached}))?;
     }
     let devices = qmp.call("query-block", json!({}))?;
     let counters = qmp.call("query-blockstats", json!({}))?;

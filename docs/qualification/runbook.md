@@ -1608,10 +1608,16 @@ and [ledger](results.md#december-21--uefi-installation) cover disposable
 QEMU drives. The new media are separate from the portable cluster lab.
 The two 64 MiB FAT images each contain BOOTX64.EFI and BOOTAA64.EFI.
 
-* **inventory.img** reports capacities and block sizes on the firmware
+* **inventory.img** reports the [firmware console inventory](dec31/efi-console/),
+  capacities and block sizes on the firmware
   console. The displayed sizes include the USB boot device. Photograph
   the entire screen within 20 seconds. A shutdown request follows.
-  No writer or disk records are linked into this program.
+  No writer or disk records are linked into this program. Record the
+  Serial I/O handle count, transport hints and text dimensions. Capture
+  the actual output independently. A USB adapter can be attached with
+  zero firmware serial handles. Have display capture available for the HP.
+  Confirm SSH to the separate manager independently at each stage.
+  An EFI handle alone cannot confirm a runtime UART or routing after reboot.
 * **install.img** is an automatic writer for the two pinned diagnostics.
   It has no confirmation prompt. Keep it off physical machines. It
   scans for an enrolled disk, writes, checks and requests shutdown.

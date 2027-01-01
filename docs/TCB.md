@@ -2901,7 +2901,11 @@ The [inventory](../boards/installer/inventory.c) and [writer](../boards/installe
 are independent pre-OS programs. Firmware executes one with boot services
 available before seL4 starts. Neither adds a runtime PD, IRQ grant or
 device mapping. The inventory uses protocol metadata and firmware text
-output. The writer can read entire exposed disks and modify an enrolled
+output. Its [console probe](qualification/dec31/efi-console/) trusts
+firmware to report Serial I/O protocol handles, device paths and the
+current text mode. It neither configures serial ports nor identifies
+which transports receive console output. An external capture is needed.
+The writer can read entire exposed disks and modify an enrolled
 disk. It trusts firmware, device paths, media ID consistency, readback,
 flush behavior, the signed-off build host, compiler, EFI headers and
 packaged bytes. A hostile device or modified executable can defeat
