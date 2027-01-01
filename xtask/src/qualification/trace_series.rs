@@ -1170,7 +1170,13 @@ const SHORT_CONTROL_IMAGE: &str =
     "8cd9bce7253537794ac830334c592abc17f1e8b58940ddb9876dc11fada0aff5";
 
 // Pin auxiliary builds too, even when a qualification transcript is relabelled.
+const REG_IMAGE: &str = "01ab9ec6ed5890b8d8074feec7a82f7fde5cc3dcd60fa78778ca120580d2346b";
+const REG_REFUSED: &str = "bee532b820c836714ed17c6eb463c8419f7503a646f47bcd6daf704f1ae46fd0";
+const REG_RX: &str = "4fe79dbfc66bcca092d321727da4d19bd6f1daca3eecd367b1642f177fe7a28a";
+const REG_INITIAL: &str = "9a71dffd53c6c54e4ececd45b137098446ad1faea868c514a0fadd8f8ed81d24";
+const REG_FAULT: &str = "e282f618ec14a3e5e1f1fe5599d6e3ff64850d063135ff208f3d939fdbf80497";
 const PRIVATE_AUXILIARY: &[(&str, &str, &str)] = &[
+    ("batch-register", "rx", REG_RX),
     ("frame-five", "rx", FIVE_RX),
     ("trio", "rx", TRIO_RX),
     ("fifo16", "rx", FIFO16_RX),
@@ -1208,6 +1214,7 @@ const PRIVATE_SCHEDULES: &[(&str, &str, &str)] = &[
     ("fifo16", "fifo16", FIFO16_IMAGE),
     ("serial-half", "half", HALF_IMAGE),
     ("requester-half", "rqhalf", REQUESTER_HALF_IMAGE),
+    ("batch-register", "regbatch", REG_IMAGE),
     ("frame-period", "deepgroup", FRAME_DEEP),
     ("frame-period", "serial20", FRAME_SERIAL20),
     ("group37", "group37", GROUP37_IMAGE),
@@ -1260,6 +1267,10 @@ fn read_capture(
     );
     ensure!(
         !log.contains(SEVEN_ABORTED)
+            && !log.contains(REG_REFUSED)
+            && !log.contains(REG_INITIAL)
+            && !log.contains(REG_FAULT)
+            && !log.contains("lab compact batch parity")
             && !PRIVATE_SCHEDULES
                 .iter()
                 .any(|&(_, _, digest)| log.contains(digest))
@@ -1759,7 +1770,13 @@ mod tests {
     fn period_archive(suite: &str) -> PathBuf {
         let day = if matches!(
             suite,
-            "frame-period" | "frame-five" | "trio" | "fifo16" | "serial-half" | "requester-half"
+            "frame-period"
+                | "frame-five"
+                | "trio"
+                | "fifo16"
+                | "serial-half"
+                | "requester-half"
+                | "batch-register"
         ) {
             "jan01"
         } else {

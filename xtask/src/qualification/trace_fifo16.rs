@@ -133,6 +133,8 @@ fn same_schedule_does_not_make_serial_images_interchangeable() -> Result<()> {
     Ok(())
 }
 
+#[path = "trace_batch_register.rs"]
+mod batch_register;
 #[path = "trace_serial_half.rs"]
 mod half;
 #[path = "trace_requester_half.rs"]
