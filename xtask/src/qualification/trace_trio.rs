@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-2-Clause
 //! Isolate the collector budget/period change at fixed 5 ms endpoints.
 use super::*;
+#[path = "trace_fifo16.rs"]
+mod fifo16;
 use crate::cmd_test::qualification::trace_series::{TRIO_CONTROL, TRIO_IMAGE, TRIO_RX};
 const LOADER: &str = "e36e23e0ee0433b1171ee0ce4c79cfce7f810772fa73def1b4586634a4afda4c";
 const STOCK: &str = "8ccdb7606a125b53a055045d1a4a3ccd185125ee25769f32e4855e938a91b477";
