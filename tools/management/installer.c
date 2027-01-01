@@ -96,6 +96,14 @@ static int menu(void) {
   puts("\nagentOS  |  QEMU ONLY - prepare an admission disk\n"
        "Use a separate, blank virtual USB drive. All target bytes will be replaced.\n"
        "  1   PC99 admission\n  2   " ARM_LABEL "\n"
+#elif defined(AOS_PI_CONTROL)
+  const char *arm = "pi5b", *pc_label = "PC x86-64 UEFI",
+             *arm_label = "Pi 5B UART control";
+  puts("\nagentOS  |  Lab boot media - trusted cable only\n"
+       "Use a blank USB drive. All target bytes will be replaced.\n"
+       "  1   PC x86-64 UEFI diagnostic\n"
+       "  2   Pi 5B UART control (rpi5b_2gb)\n"
+       "      Anyone on the debug UART can start and stop agents. No login.\n"
 #else
   const char *arm = "pi5b", *pc_label = "PC x86-64 UEFI",
              *arm_label = "Raspberry Pi 5B";
@@ -135,6 +143,10 @@ static int menu(void) {
   fclose(f);
   printf("\n%s requires %llu bytes. Removable disk candidates\n",
          answer[0] == '1' ? pc_label : arm_label, bytes);
+#ifdef AOS_PI_CONTROL
+  if (answer[0] == '2')
+    puts("Use an isolated debug cable. The UART grants control without login.");
+#endif
   unsigned candidates = scan(bytes, sequence);
   if (!candidates) {
     puts("No matching removable disk. Connect a blank USB drive of the exact "
