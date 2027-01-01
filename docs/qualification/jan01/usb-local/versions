@@ -1,0 +1,9 @@
+Fri Jan  1 08:20:55 UTC 2027
+Linux 7.0.0-56-generic x86_64 GNU/Linux
+cc (Ubuntu 15.2.0-16ubuntu1) 15.2.0
+cargo 1.98.0 (797e8a9bc 2026-08-05)
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+grub-mkstandalone (GRUB) 2.14-2ubuntu2.1
+f38fb01792e502f7d9a19e878eb1b388b549011bade19e76b1b1cc48537c945d  /usr/share/ovmf/OVMF.fd
+df12634c17fcdca839ae5dc47d7627b7558511f7645de7c99ccf097a0f28ed5b  /usr/bin/busybox
+e7d9a142b84e15aca303510355f852c5a60ba63f16d37048439e140ae11b7393  /lib/modules/7.0.0-48-generic/kernel/drivers/usb/storage/usb-storage.ko.zst
