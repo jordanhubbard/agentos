@@ -48,7 +48,7 @@ fn install(c: &Client, serial: &str, board: &str, target: &str, confirm: &str) -
     })
 }
 
-fn qualify(out: &Path, scenario: Option<installed_pc::Scenario>) -> Result<()> {
+fn qualify(out: &Path, gateway: bool, scenario: Option<installed_pc::Scenario>) -> Result<()> {
     let repo = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
     let dir = tempfile::tempdir()?;
     let root = dir.path();
@@ -131,6 +131,14 @@ fn qualify(out: &Path, scenario: Option<installed_pc::Scenario>) -> Result<()> {
     let mut q = Command::new("qemu-system-x86_64");
     q.current_dir(&image).args("-machine q35,accel=kvm -cpu host -m 1536 -bios /usr/share/ovmf/OVMF.fd -display none -no-reboot -device qemu-xhci -device usb-kbd -drive if=none,id=boot,file=installer.raw,format=raw,readonly=on -device usb-storage,drive=boot,bootindex=1,serial=AOS-SETUP,removable=on".split_whitespace())
         .args(["-serial","file:serial","-monitor","unix:monitor,server=on,wait=off","-nic",&format!("user,restrict=on,hostfwd=tcp:127.0.0.1:{port}-:22,model=e1000")]);
+    if gateway {
+        q.args([
+            "-chardev",
+            "socket,id=probe,path=probe,server=on,wait=off",
+            "-device",
+            "usb-serial,id=adapter,always-plugged=on,chardev=probe,serial=AOS-LAB",
+        ]);
+    }
     let mut held = Vec::new();
     let boards = if pair {
         [
@@ -216,6 +224,9 @@ fn qualify(out: &Path, scenario: Option<installed_pc::Scenario>) -> Result<()> {
             && menu.contains("Raspberry Pi") == !pair
     );
     let mut monitor = UnixStream::connect(image.join("monitor"))?;
+    if gateway {
+        debug_console(&c, &image, out, &mut monitor)?;
+    }
     monitor.write_all(b"sendkey 1\n")?;
     sleep(Duration::from_millis(300));
     monitor.write_all(b"sendkey ret\n")?;
@@ -352,14 +363,14 @@ fn qualify(out: &Path, scenario: Option<installed_pc::Scenario>) -> Result<()> {
 #[test]
 #[ignore = "private UEFI USB installer with two disposable USB disks"]
 fn boot() -> Result<()> {
-    report("MGMT_RESULT", |out| qualify(out, None))
+    report("MGMT_RESULT", |out| qualify(out, false, None))
 }
 
 #[test]
 #[ignore = "requires both pinned admission disks and two independent managers"]
 fn pair() -> Result<()> {
     report("MGMT_RESULT", |out| {
-        qualify(out, Some(installed_pc::Scenario::Both))
+        qualify(out, false, Some(installed_pc::Scenario::Both))
     })
 }
 
@@ -367,7 +378,7 @@ fn pair() -> Result<()> {
 #[ignore = "lose placement responses on both USB-installed targets"]
 fn discard() -> Result<()> {
     report("MGMT_RESULT", |out| {
-        qualify(out, Some(installed_pc::Scenario::Discard))
+        qualify(out, false, Some(installed_pc::Scenario::Discard))
     })
 }
 
@@ -375,7 +386,7 @@ fn discard() -> Result<()> {
 #[ignore = "lose operator output and both managers after USB installation"]
 fn journal() -> Result<()> {
     report("MGMT_RESULT", |out| {
-        qualify(out, Some(installed_pc::Scenario::Journal))
+        qualify(out, false, Some(installed_pc::Scenario::Journal))
     })
 }
 
@@ -501,5 +512,82 @@ fn reject_inputs() -> Result<()> {
         );
         println!("{}", json!({"mutation": field, "rejected":reason}));
     }
+    Ok(())
+}
+
+#[test]
+#[ignore = "USB management gateway to separate Arm target"]
+fn gateway() -> Result<()> {
+    report("MGMT_RESULT", |out| qualify(out, true, None))
+}
+
+fn debug_console(c: &Client, image: &Path, out: &Path, monitor: &mut UnixStream) -> Result<()> {
+    use std::io::{BufRead, BufReader};
+    c.command("insmod /etc/usbserial.ko && insmod /etc/ftdi_sio.ko")?;
+    sleep(Duration::from_millis(500));
+    let reject = |serial: &str, reason: &str| -> Result<()> {
+        let r = c.noninteractive(&c.key, &format!("agentos-debug {serial}"), &[])?;
+        let msg = String::from_utf8(r.stderr)?;
+        fs::write(out.join(format!("reject-{serial}")), &msg)?;
+        ensure!(
+            r.status.code() == Some(1) && r.stdout.is_empty() && msg.contains(reason),
+            "{msg}"
+        );
+        Ok(())
+    };
+    fs::write(out.join("driver"),c.command("ls -l /sys/class/tty/ttyUSB* /dev/ttyUSB*; ls -l /sys/bus/usb/devices; dmesg | tail -30")?)?;
+    reject("wrong", "unexpected USB identity")?;
+    reject("AOS-LAB", "no console data")?;
+    let target = image.join("target");
+    fs::create_dir(&target)?;
+    prepare_inputs(&target)?;
+    for unplug in [false, true] {
+        let label = if unplug { "detach" } else { "capture" };
+        let mut ssh = Command::new("/usr/bin/timeout");
+        ssh.args(["-k", "2", "18", "ssh"]);
+        c.pinned(&mut ssh, &c.key, &[]);
+        let mut child = Vm(ssh
+            .arg("agentos-debug AOS-LAB")
+            .stdin(Stdio::null())
+            .stdout(File::create(out.join(label))?)
+            .stderr(Stdio::piped())
+            .spawn()?);
+        let mut reader = BufReader::new(child.0.stderr.take().unwrap());
+        let mut line = String::new();
+        reader.read_line(&mut line)?;
+        ensure!(line == "READY\n", "{line}");
+        let mut arm = None;
+        if unplug {
+            monitor.write_all(b"device_del adapter\n")?;
+        } else {
+            let mut cmd = Command::new("qemu-system-aarch64");
+            cmd.current_dir(&target).args("-machine virt,virtualization=on,secure=off,highmem=off -cpu cortex-a57 -accel tcg -m 2G -smp 1 -nodefaults -display none -monitor none -chardev socket,id=uart,path=../probe,logfile=uart -serial chardev:uart -serial null -bios port-boot.bin -drive if=none,id=media,format=raw,readonly=on,file=port.raw -device virtio-blk-pci,drive=media".split_whitespace());
+            arm = Some(vm(&mut cmd, &out.join("arm.log"))?);
+        }
+        let status = child.0.wait()?;
+        reader.read_line(&mut line)?;
+        fs::write(out.join(format!("{label}.log")), &line)?;
+        let data = fs::read(out.join(label))?;
+        if unplug {
+            ensure!(
+                status.code() == Some(1) && line.contains("console disconnected"),
+                "{line}"
+            );
+        } else {
+            ensure!(
+                status.success() && arm.as_mut().unwrap().0.try_wait()?.is_none(),
+                "{line}"
+            );
+            let uart = fs::read(target.join("uart"))?;
+            fs::write(out.join("uart"), &uart)?;
+            ensure!(data == uart, "USB {} UART {}", data.len(), uart.len());
+            let text = String::from_utf8_lossy(&data);
+            ensure!(
+                text.contains("AOS node admission ready")
+                    && text.contains("AOS node management UART ready")
+            );
+        }
+    }
+    ensure!(c.command("id -u")?.trim() == "0");
     Ok(())
 }

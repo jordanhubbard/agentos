@@ -5138,3 +5138,9 @@ test-usb-placement test-usb-placement-discard test-usb-placement-journal:
 .PHONY: test-usb-placement-replay
 test-usb-placement-replay:
 	/usr/bin/timeout -k 5 90 cargo test --locked --offline -p xtask --test management -- --exact usb_boot::admission_history --nocapture
+
+.PHONY: test-installer-debug
+test-installer-debug:
+	@test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
+	/usr/bin/timeout -k 10 3000 cargo test --locked --offline -p xtask --test management -- --ignored --exact usb_boot::gateway --nocapture
+	@test -s "$$MGMT_RESULT/result.json" && test -s "$$MGMT_RESULT/capture"
