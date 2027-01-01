@@ -2498,6 +2498,10 @@ its own evidence directory. Preserve it and start a fresh disposable run.
 
 ### SSH during installation and after boot
 
+Exercise the [USB installer over SSH](dec31/usb-ssh/) with
+`make GUEST_OS=none test-management-usb` on a KVM host. This creates
+new virtual disks only and requires the small diagnostic image pair.
+
 Follow the [management build and operator procedure](dec21/management/README.md).
 The SSH session lands in a private Linux VM with root privileges. Open
 the corresponding diagnostic link before target boot. Terminate the

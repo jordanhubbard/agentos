@@ -5049,3 +5049,10 @@ test-media-writer: media-writer
 	  if test $$want = 0; then cmp "$$image" "$$scenario.raw"; else sha256sum -c before; fi; \
 	  printf '{"scenario":"%s","passed":true}\n' "$$scenario" >>results.jsonl; \
 	done
+
+.PHONY: test-management-usb
+test-management-usb:
+	@test -n "$$PAIR_INPUT" && test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
+	cargo test --locked --offline -p xtask --test management -- --exact enrollment_validation_and_failed_exec_race
+	/usr/bin/timeout -k 10 420 cargo test --locked --offline -p xtask --test management -- --ignored --exact usb::usb_install --nocapture
+	@test -s "$$MGMT_RESULT/result.json" && test -s "$$MGMT_RESULT/cold.stdout"
