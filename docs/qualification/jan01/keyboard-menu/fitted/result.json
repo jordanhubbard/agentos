@@ -1,0 +1,19 @@
+{
+  "diagnostic_only": true,
+  "fit": "/var/tmp/release010.STNIHMGO/main/_build/evidence/keyboard-rWBJdP/fit/result.json",
+  "installer": "/var/tmp/release010.STNIHMGO/main/_build/evidence/keyboard-rWBJdP/installer-fitted.raw",
+  "keyboard": "/var/tmp/release010.STNIHMGO/main/_build/evidence/keyboard-rWBJdP/keyboard/result.json",
+  "package": "/var/tmp/release010.STNIHMGO/main/_build/evidence/installer-local-kit-S35GR8/result.json",
+  "passed": true,
+  "pc99_bytes": 136315904,
+  "physical": false,
+  "pi5b_bytes": 251660288,
+  "provision": "/var/tmp/release010.STNIHMGO/main/_build/evidence/provision-TKW6ud/result.json",
+  "schema": 1,
+  "setup_bytes": 268435968,
+  "sha256": "18e972f79239ae93804284763406b3a96e52e84fd2f407780ac7265fd0bc21e7",
+  "transfer": {
+    "directory": "/var/tmp/release010.STNIHMGO/main/_build/evidence/installer-local-kit-S35GR8/transfer",
+    "manifest_sha256": "e5ef5d0d35b04c96793362a47680852566cd43aaadcf926400bd69d58cd8374e"
+  }
+}

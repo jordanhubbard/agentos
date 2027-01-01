@@ -15,6 +15,15 @@ result.json separately. Match board, size, digest and actual media
 inventory before committing to an operation. The digest detects copy
 errors. It cannot authenticate an untrusted receipt.
 
+Run `make GUEST_OS=none install-media` with the
+[keyboard menu prerequisites](../../docs/qualification/jan01/keyboard-menu/).
+Choose 1 for just the two images, 2 to include a 128 MiB installer, or
+3 to fit the installer to a separate setup drive. Enter the target byte
+counts first, then the setup drive size for choice 3. Review and type
+`BUILD`. Use the printed verified installer path and digest. The private
+transfer always contains the base image, even when the verified setup
+image is larger. All three choices create regular files only.
+
 For keyboard operation from a dedicated x86-64 UEFI machine, see the
 [local USB build and QEMU rehearsal](../../docs/qualification/jan01/usb-local/).
 It prepares either diagnostic disk and contains no SSH credentials. Keep

@@ -5651,3 +5651,7 @@ qualification-trace-fifo16-screen: export FIFO16_SCREEN := 1
 qualification-trace-fifo16-replay qualification-trace-fifo16-screen: export SCHED_WORK ?= $(CURDIR)/docs/qualification/jan01/trace-fifo16
 qualification-trace-fifo16-replay qualification-trace-fifo16-screen: BATCH_REPLAY := budget::residency::admission::release::frame_group::trio::fifo16::rotation
 qualification-trace-fifo16-replay qualification-trace-fifo16-screen: test-trace-fifo16
+
+.PHONY: test-keyboard-menu
+test-keyboard-menu:
+	/usr/bin/timeout -k 15 540 cargo test --locked --offline -p xtask --test keyboard_menu -- --include-ignored --nocapture
