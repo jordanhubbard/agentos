@@ -41,7 +41,8 @@ fn arm_cpu(pid: u32) -> Option<serde_json::Value> {
     let mut sample = None;
     for entry in fs::read_dir(format!("/proc/{pid}/task")).ok()? {
         let path = entry.ok()?.path();
-        if fs::read_to_string(path.join("comm")).ok()?.trim() == "CPU 0/TCG" {
+        let name = fs::read_to_string(path.join("comm")).ok()?;
+        if matches!(name.trim(), "CPU 0/TCG" | "ALL CPUs/TCG") {
             if sample.is_some() {
                 return None;
             }
@@ -51,7 +52,9 @@ fn arm_cpu(pid: u32) -> Option<serde_json::Value> {
             let cpu = counters.next()??;
             let wait = counters.next()??;
             let slices = counters.next()??;
-            sample = Some(json!({"tid":tid,"cpu_ns":cpu,"wait_ns":wait,"slices":slices}));
+            sample = Some(
+                json!({"thread":name.trim(),"tid":tid,"cpu_ns":cpu,"wait_ns":wait,"slices":slices}),
+            );
         }
     }
     sample

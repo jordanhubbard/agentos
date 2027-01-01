@@ -4986,3 +4986,11 @@ qualification-management-pc-timeout: test-management-pc test-management-node tes
 .PHONY: qualification-management-pc-absent
 qualification-management-pc-absent: test-management-pc test-management-place
 	PC_PAIR_RESULT="$${MGMT_RESULT:?set MGMT_RESULT}" timeout -k 10 100 cargo test --locked --offline -p xtask --test management -- --ignored --exact installed_pc::absent --nocapture
+
+.PHONY: qualification-management-pc-single
+qualification-management-pc-single: test-management-pc test-management-node test-management-place
+	PC_PAIR_RESULT="$${MGMT_RESULT:?set MGMT_RESULT}" timeout -k 10 650 cargo test --locked --offline -p xtask --test management -- --ignored --exact installed_pc::single_tcg --nocapture
+
+.PHONY: qualification-management-pc-single-screen
+qualification-management-pc-single-screen:
+	timeout -k 5 90 cargo test --locked --offline -p xtask --test management -- --ignored --exact installed_pc::single_screen --nocapture
