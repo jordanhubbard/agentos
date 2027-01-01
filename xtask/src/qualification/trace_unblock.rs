@@ -93,7 +93,7 @@ fn replay() -> Result<()> {
     let root = PathBuf::from(std::env::var("SCHED_WORK")?);
     check_order(&root, &ORDER)?;
     ensure!(check_group_links(&root, "unblock")?);
-    let mut seen = prior_controls(false)?;
+    let mut seen = prior_controls(&[])?;
     let [control, trial] = screen_captures(
         &root,
         [
@@ -120,7 +120,7 @@ fn replay() -> Result<()> {
     Ok(())
 }
 
-pub(super) fn prior_controls(include_unblock: bool) -> Result<BTreeSet<CaptureKey>> {
+pub(super) fn prior_controls(extra: &[&str]) -> Result<BTreeSet<CaptureKey>> {
     let mut seen = prior_writer_controls("deepgroup")?;
     let base = Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/dec31");
     for suite in [
@@ -132,8 +132,7 @@ pub(super) fn prior_controls(include_unblock: bool) -> Result<BTreeSet<CaptureKe
         let old = base.join(suite).join("paired");
         check_restored_capture(&old, "restored", SERIAL_LOADER, SERIAL_STOCK, &mut seen)?;
     }
-    for suite in std::iter::once("trace-serial20").chain(include_unblock.then_some("trace-unblock"))
-    {
+    for suite in std::iter::once("trace-serial20").chain(extra.iter().copied()) {
         let old = base.join(suite).join("paired");
         for n in 1..=3 {
             let raw = read_receipt(&old, &format!("serial20-{n}"), 0)?;
@@ -144,8 +143,8 @@ pub(super) fn prior_controls(include_unblock: bool) -> Result<BTreeSet<CaptureKe
             remember_capture(&mut seen, key, framed_serial(&raw)?)?;
         }
     }
-    if include_unblock {
-        for suite in ["trace-unblock", "trace-queue-edges"] {
+    if !extra.is_empty() {
+        for suite in std::iter::once("trace-queue-edges").chain(extra.iter().copied()) {
             check_restored_capture(
                 &base.join(suite).join("paired"),
                 "restored",

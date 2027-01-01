@@ -247,7 +247,7 @@ fn screen_captures<const N: usize>(
     let mut passes = [0; N];
     let compare_plain = drivers
         .iter()
-        .any(|(name, _)| matches!(*name, "unblock" | "ratio"));
+        .any(|(name, _)| matches!(*name, "unblock" | "ratio" | "serial10"));
     // Limit execution-order attribution to pinned images with this pairing loop.
     let alternating = drivers.iter().any(|(name, _)| {
         matches!(
@@ -262,6 +262,7 @@ fn screen_captures<const N: usize>(
                 | "serial20"
                 | "unblock"
                 | "ratio"
+                | "serial10"
                 | "short8"
                 | "deepirq"
                 | "serialonly"
@@ -2707,6 +2708,7 @@ fn check_pilot_schedule(serial: &str, profile: &str) -> Result<()> {
             | "serial20"
             | "unblock"
             | "ratio"
+            | "serial10"
             | "asym"
             | "longserial"
             | "offset"
@@ -2773,6 +2775,10 @@ fn normalize_pilot(serial: &str, profile: &str) -> Result<String> {
         "deepirq" => (
             TRACE_BOUND.replace("2000/50000", "4000/100000 2000/50000 2000/50000")
                 + " serial IRQ bound",
+            TRACE_REFILLS.to_owned(),
+        ),
+        "serial10" => (
+            TRACE_BOUND.replace("2000/50000", "4000/100000 400/10000 2000/50000"),
             TRACE_REFILLS.to_owned(),
         ),
         "ratio" => (
@@ -3586,6 +3592,8 @@ fn check_group_links(root: &Path, profile: &str) -> Result<bool> {
         names = unblock::ORDER.to_vec();
     } else if profile == "ratio" {
         names = RATIO_ORDER.to_vec();
+    } else if profile == "serial10" {
+        names = SERIAL10_ORDER.to_vec();
     }
     if profile == "phases" {
         names = vec!["restored"];
@@ -3620,7 +3628,8 @@ fn check_group_links(root: &Path, profile: &str) -> Result<bool> {
         };
         let drain = if combined {
             JOINED_DRAIN
-        } else if (matches!(profile, "serial20" | "unblock" | "ratio") && name != "restored")
+        } else if (matches!(profile, "serial20" | "unblock" | "ratio" | "serial10")
+            && name != "restored")
             || name == "rx"
             || name.starts_with("group-")
             || name.starts_with("deepgroup-")
@@ -3634,7 +3643,7 @@ fn check_group_links(root: &Path, profile: &str) -> Result<bool> {
             "{requester}  _build/qemu_virt_aarch64/child_spawn_parent.elf\n\
              {drain}  _build/qemu_virt_aarch64/log_drain.elf\n"
         );
-        if matches!(profile, "unblock" | "ratio") {
+        if matches!(profile, "unblock" | "ratio" | "serial10") {
             expected.push_str(&format!(
                 "{}  _build/qemu_virt_aarch64/serial_pd.elf\n",
                 if name.starts_with("edge") {
@@ -4082,6 +4091,19 @@ const RATIO_ORDER: [&str; 11] = [
     "serial20-2",
     "serial20-3",
     "ratio-3",
+    "rx",
+    "edge1",
+    "edge2",
+    "edge3",
+    "restored",
+];
+const SERIAL10_ORDER: [&str; 11] = [
+    "serial20-1",
+    "serial10-1",
+    "serial10-2",
+    "serial20-2",
+    "serial20-3",
+    "serial10-3",
     "rx",
     "edge1",
     "edge2",

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-2-Clause
-//! Compare proportional refill capacities with unchanged active budgets.
+//! Compare serial scheduling profiles under fixed active CPU shares.
 use super::*;
 use crate::cmd_test::qualification::trace_series::{
     RATIO_EDGES, RATIO_IMAGE, RATIO_RX, SERIAL20_IMAGE,
@@ -22,7 +22,7 @@ fn refill_roles_are_distinct() -> Result<()> {
 }
 
 fn compare(reports: &[Report]) -> Result<Value> {
-    ensure!(reports.len() == 3);
+    ensure!(matches!(reports.len(), 1 | 3));
     let mut rows = Vec::new();
     for arm in 0..2 {
         for index in 0..2 {
@@ -59,26 +59,54 @@ fn compare(reports: &[Report]) -> Result<Value> {
 #[test]
 #[ignore = "requires make qualification-trace-refill-pair-replay"]
 fn replay() -> Result<()> {
+    compare_profiles(
+        "ratio",
+        &RATIO_ORDER,
+        [RATIO_IMAGE, RATIO_RX, RATIO_EDGES],
+        &["trace-unblock"],
+        "RATIO_SCREEN",
+    )
+}
+
+#[test]
+#[ignore = "requires make qualification-trace-serial10-replay"]
+fn serial10() -> Result<()> {
+    use crate::cmd_test::qualification::trace_series::{
+        SERIAL10_EDGES, SERIAL10_IMAGE, SERIAL10_RX,
+    };
+    compare_profiles(
+        "serial10",
+        &SERIAL10_ORDER,
+        [SERIAL10_IMAGE, SERIAL10_RX, SERIAL10_EDGES],
+        &["trace-unblock", "trace-refill-pair"],
+        "SERIAL10_SCREEN",
+    )
+}
+
+fn compare_profiles(
+    candidate: &str,
+    order: &[&str],
+    [image, rx, edges]: [&str; 3],
+    prior: &[&str],
+    screen: &str,
+) -> Result<()> {
     let root = PathBuf::from(std::env::var("SCHED_WORK")?);
-    unblock::check_order(&root, &RATIO_ORDER)?;
-    ensure!(check_group_links(&root, "ratio")?);
-    let mut seen = unblock::prior_controls(true)?;
+    unblock::check_order(&root, order)?;
+    ensure!(check_group_links(&root, candidate)?);
+    let mut seen = unblock::prior_controls(prior)?;
     let [control, trial] = screen_captures(
         &root,
         [
             ("serial20", Some((SERIAL_LOADER, SERIAL20_IMAGE))),
-            ("ratio", Some((SERIAL_LOADER, RATIO_IMAGE))),
+            (candidate, Some((SERIAL_LOADER, image))),
         ],
         &mut seen,
         &mut BTreeSet::new(),
     )?;
-    replay_rx(&root, "ratio", SERIAL_LOADER, RATIO_RX)?;
+    replay_rx(&root, candidate, SERIAL_LOADER, rx)?;
     let old = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../docs/qualification/dec31/trace-budget-edges");
-    for (source, image, profile) in [
-        (&old, QUEUE_EDGES, "serial20"),
-        (&root, RATIO_EDGES, "ratio"),
-    ] {
+    for (source, image, profile) in [(&old, QUEUE_EDGES, "serial20"), (&root, edges, candidate)] {
         let mut reports = Vec::new();
         captures_at(
             source,
@@ -90,11 +118,22 @@ fn replay() -> Result<()> {
                 Ok(())
             },
         )?;
+        ensure!(reports.len() == 3);
+        for (index, report) in reports.iter().enumerate() {
+            println!(
+                "REFILL_BOOT {profile} {} {}",
+                index + 1,
+                compare(std::slice::from_ref(report))?
+            );
+        }
         println!("REFILL_COMPARISON {profile} {}", compare(&reports)?);
     }
-    println!("RATIO_SCREEN {}", json!({"serial20":control,"ratio":trial}));
-    if std::env::var_os("RATIO_SCREEN").is_some() {
-        ensure!(trial == 3, "ratio passed {trial} of 3 full cost checks");
+    println!("{screen} {}", json!({"serial20":control,(candidate):trial}));
+    if std::env::var_os(screen).is_some() {
+        ensure!(
+            trial == 3,
+            "{candidate} passed {trial} of 3 full cost checks"
+        );
     }
     Ok(())
 }
@@ -104,9 +143,17 @@ fn replay() -> Result<()> {
 fn intervals(total: &Side) -> Result<Value> {
     let mut waits = Vec::new();
     let mut first = 0;
+    const LONG_NS: u64 = 15_000_000;
+    let mut first_long_ns = 0;
+    let mut first_long = 0;
     let mut repeated = 0;
     for row in &total.waits {
-        first += row.first().context("no refusal")?;
+        let start = *row.first().context("no refusal")?;
+        first += start;
+        if start >= LONG_NS {
+            first_long_ns += start;
+            first_long += 1;
+        }
         repeated += usize::from(row.len() > 1);
         waits.extend_from_slice(row);
     }
@@ -117,14 +164,16 @@ fn intervals(total: &Side) -> Result<Value> {
             && ns == total.queued_ns[1]
     );
     waits.sort_unstable();
-    let tail = &waits[waits.partition_point(|n| *n < 15_000_000)..];
+    let tail = &waits[waits.partition_point(|n| *n < LONG_NS)..];
     let rank = |p: usize| {
         waits
             .get((waits.len() * p).div_ceil(100).checked_sub(1)?)
             .copied()
     };
-    Ok(json!({"repeat_calls":repeated,"later_ns":ns-first,
-        "p50_ns":rank(50),"p99_ns":rank(99),"ge15ms":tail.len(),"ge15ms_ns":tail.iter().sum::<u64>()}))
+    Ok(
+        json!({"first_ge15ms":first_long,"first_ge15ms_ns":first_long_ns,"first_ns":first,"repeat_calls":repeated,"later_ns":ns-first,
+        "p50_ns":rank(50),"p99_ns":rank(99),"ge15ms":tail.len(),"ge15ms_ns":tail.iter().sum::<u64>()}),
+    )
 }
 
 #[test]
@@ -138,7 +187,34 @@ fn repeated_and_long_can_overlap() -> Result<()> {
     side.queued_ns[1] = 29_999_999;
     assert_eq!(
         intervals(&side)?,
-        json!({"repeat_calls":1,"later_ns":15_000_000,"p50_ns":14_999_999,"p99_ns":15_000_000,"ge15ms":1,"ge15ms_ns":15_000_000})
+        json!({"first_ge15ms":0,"first_ge15ms_ns":0,"first_ns":14_999_999,"repeat_calls":1,"later_ns":15_000_000,"p50_ns":14_999_999,"p99_ns":15_000_000,"ge15ms":1,"ge15ms_ns":15_000_000})
     );
+    side.waits[0].reverse();
+    let swapped = intervals(&side)?;
+    assert_eq!(swapped["first_ge15ms"], 1);
+    assert_eq!(swapped["first_ge15ms_ns"], 15_000_000);
+    assert_eq!(swapped["later_ns"], 0);
+    Ok(())
+}
+
+#[test]
+fn serial10_checks_period_budget_and_role() -> Result<()> {
+    let old = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../docs/qualification/dec31/trace-serial20/paired");
+    let raw = read_receipt(&old, "serial20-1", 0)?;
+    let serial = framed_serial(&raw)?;
+    let trial = serial.replace("800/20000", "400/10000");
+    check_pilot_schedule(&trial, "serial10")?;
+    ensure!(check_pilot_schedule(&trial, "serial20").is_err());
+    for (from, to) in [
+        ("400/10000", "800/20000"),
+        ("400/10000", "800/10000"),
+        ("400/10000", "400/20000"),
+        ("4000/100000 400/10000", "400/10000 4000/100000"),
+        ("56/56/56", "18/2/56"),
+        ("flags 0/0/0", "flags 0/1/0"),
+    ] {
+        ensure!(check_pilot_schedule(&trial.replace(from, to), "serial10").is_err());
+    }
     Ok(())
 }
