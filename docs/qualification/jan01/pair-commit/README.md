@@ -19,6 +19,12 @@ bytes. The final rename consumes the prepared file. The command runs
 no VM and submits no job. Ordinary boot and fence recovery refuse a pending
 publication. Missing or conflicting evidence requires operator investigation.
 
+If a command reports an incomplete boot without `verified.json`, preserve the
+generation and journal. Check the manager logs and outstanding reservations
+before any further work. An incomplete boot can already have completed jobs.
+Only a verified staged result permits `finish-qemu-pair`. A recorded fence
+has its own recovery command. A pending file alone cannot prove success.
+
 This assumes trusted private local files and cooperating lock holders.
 The digest detects inconsistency. It gives no authentication against the
 owner or rollback of the whole history. Existing older results with no

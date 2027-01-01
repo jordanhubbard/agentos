@@ -8,6 +8,14 @@ Use a new disposable PAIR_STATE with the same prerequisites as the setup
 above. These are destructive **fault injections into that test pair**.
 No physical disk or network service participates. Use Bash.
 
+Run the fence command with the observation settings in the function below
+scoped to its callers. If exported by an earlier experiment, unset them
+first. The saved-pair harness rejects conflicting probes before creating a
+boot directory or submitting work. The fence target supplies its own port
+and queue observation settings.
+
+    unset AOS_PAUSE_TRIAL AOS_LATE_FLAGS AOS_LATE_TX AOS_PORT_AUDIT AOS_QUEUE_AUDIT
+
     export PAIR_STATE="$(mktemp -d)/state"
     coordinated() {
         AOS_PAUSE_TRIAL=coordinated AOS_LATE_TX=1 AOS_PORT_AUDIT=1 \

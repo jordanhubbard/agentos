@@ -218,11 +218,25 @@ fn inspect_mode(root: &Path, recovery: bool, finish: bool) -> Result<(usize, Pat
     for n in 1..=count {
         let dir = root.join(format!("boot-{n}"));
         private(&dir)?;
-        let state = if finish && n == count {
-            ensure!(
-                text(&dir.join("result.json"))? == INCOMPLETE,
-                "no interrupted publication"
-            );
+        // An unfinished launch is neither a verified publication nor a fence.
+        // Count even a dangling link as pending, never as permission to boot.
+        let prepared = match dir.join(READY).symlink_metadata() {
+            Ok(_) => true,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => false,
+            Err(e) => return Err(e).context("checking prepared boot result"),
+        };
+        let finishing = finish && n == count;
+        ensure!(
+            !prepared || finishing,
+            "pending boot publication at boot {n}"
+        );
+        let marker = text(&dir.join("result.json")).context("incomplete previous boot")?;
+        ensure!(
+            prepared || marker != INCOMPLETE,
+            "boot {n} is incomplete without {READY}. Inspect the boot evidence before proceeding"
+        );
+        let state = if finishing {
+            ensure!(marker == INCOMPLETE, "no interrupted publication");
             let result = verified(root, &dir, n, pending)?;
             ensure!(
                 text(&dir.join(READY))?.as_bytes() == serde_json::to_vec_pretty(&result)?,
@@ -230,11 +244,8 @@ fn inspect_mode(root: &Path, recovery: bool, finish: bool) -> Result<(usize, Pat
             );
             result
         } else {
-            ensure!(
-                matches!(dir.join(READY).symlink_metadata(), Err(e) if e.kind() == std::io::ErrorKind::NotFound),
-                "pending boot publication"
-            );
-            let result = data(&dir, "result.json").context("incomplete previous boot")?;
+            let result: Value =
+                serde_json::from_str(&marker).context("incomplete previous boot")?;
             if result.get("evidence_sha256").is_some() {
                 ensure!(
                     result == verified(root, &dir, n, pending)?,
@@ -640,14 +651,32 @@ fn replay_saved_history() -> Result<()> {
     let finish = || inspect_mode(root, false, true);
     ensure!(finish().is_err());
     fs::write(&result, INCOMPLETE)?;
-    ensure!(finish().is_err());
+    for attempt in [inspect(root), inspect_for(root, true), finish()] {
+        ensure!(attempt
+            .unwrap_err()
+            .to_string()
+            .contains("boot 2 is incomplete"));
+    }
+    ensure!(text(&result)? == INCOMPLETE && !prepared.exists());
+    symlink("absent", &prepared)?;
+    ensure!(inspect(root)
+        .unwrap_err()
+        .to_string()
+        .contains("pending boot publication"));
+    ensure!(finish().is_err() && prepared.is_symlink());
+    fs::remove_file(&prepared)?;
     let bytes = serde_json::to_vec_pretty(&verified(root, &last, 2, None)?)?;
     for bad in [b"{}".as_slice(), &bytes[..bytes.len() - 1]] {
         fs::write(&prepared, bad)?;
         ensure!(finish().is_err());
     }
     fs::write(&prepared, &bytes)?;
-    ensure!(inspect(root).is_err() && inspect_for(root, true).is_err());
+    for attempt in [inspect(root), inspect_for(root, true)] {
+        ensure!(attempt
+            .unwrap_err()
+            .to_string()
+            .contains("pending boot publication"));
+    }
     ensure!(finish()?.0 == 3);
     for path in [
         root.join("disk-identity.jsonl"),
