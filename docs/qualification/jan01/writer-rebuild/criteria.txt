@@ -1,0 +1,10 @@
+#468. Restore standalone source replay after #967. Rebuild the local
+keyboard installer, writer and operator-only readback from the exported
+archive with no agentOS checkout dependencies. Compare the installer
+and writer bytes inside the actual private QEMU-tested x86-64 setup disk,
+checked against a separately supplied trusted setup digest. Require the
+matching source export and fresh rebuild to pass, previous writer or
+changed source to fail, invalid setup hash and mismatched embedded writer
+to fail, and two independent exports to be byte-identical. Never run an
+embedded binary or write to a host device. Preserve the historical fitted
+kit pins and keep its version scope explicit.
