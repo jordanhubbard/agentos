@@ -130,45 +130,100 @@ fn receipt(text: &str) -> Result<Receipt> {
     Ok(r)
 }
 
-fn pc_receipt(text: &str) -> Result<serde_json::Value> {
+fn pc_receipt(text: &str, request: &str) -> Result<serde_json::Value> {
     #[derive(Deserialize, Serialize)]
     #[serde(deny_unknown_fields)]
     struct Pc {
+        request: String,
         challenge: u64,
         calls: u32,
         retired: bool,
     }
     let r: Pc = serde_json::from_str(text)?;
     ensure!(
-        r.challenge > 0 && r.calls == 32 && r.retired,
+        r.request == request && r.challenge > 0 && r.calls == 32 && r.retired,
         "invalid PC receipt"
     );
     Ok(serde_json::to_value(r)?)
 }
 
+fn request_id() -> Result<String> {
+    let id = match env::var("MGMT_REQUEST") {
+        Ok(s) => s,
+        Err(env::VarError::NotPresent) => {
+            let mut bytes = [0u8; 16];
+            std::fs::File::open("/dev/urandom")?.read_exact(&mut bytes)?;
+            format!("{:032x}", u128::from_be_bytes(bytes))
+        }
+        Err(e) => return Err(e.into()),
+    };
+    validate_request(&id)?;
+    Ok(id)
+}
+
+fn validate_request(id: &str) -> Result<()> {
+    ensure!(
+        id.len() == 32
+            && id
+                .bytes()
+                .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase()),
+        "expected 32 lowercase hexadecimal digits in MGMT_REQUEST"
+    );
+    Ok(())
+}
+
 fn main() -> Result<()> {
     let job = env::args()
         .nth(1)
-        .context("expected arm-progress or pc99-survivor")?;
+        .context("expected arm-progress, pc99-survivor or pc99-reconcile")?;
     ensure!(env::args().count() == 2, "expected a single job");
-    let (role, helper) = match job.as_str() {
-        "arm-progress" => ("arm-runtime", "aos-node progress"),
-        "pc99-survivor" => ("pc-runtime", "aos-pc"),
+    let inspect = job == "pc99-reconcile";
+    let role = match job.as_str() {
+        "arm-progress" => "arm-runtime",
+        "pc99-survivor" | "pc99-reconcile" => "pc-runtime",
         _ => anyhow::bail!("unsupported job"),
     };
-    let pc = job == "pc99-survivor";
+    let pc = role == "pc-runtime";
     let pool = inventory(&env::var("MGMT_POOL")?)?;
-    let mut selected = None;
-    for node in &pool {
-        if node.eligible(role)? && selected.is_none() {
-            selected = Some(node);
-        }
-    }
-    let node = selected.context(if pc {
-        "no eligible PC runtime"
+    let node = if inspect {
+        // A failed peer must neither block a read nor become a fallback.
+        let boot = env::var("MGMT_MANAGER")?;
+        let node = pool
+            .iter()
+            .find(|node| node.boot == boot)
+            .context("unknown manager")?;
+        ensure!(node.eligible(role)?, "wrong manager role");
+        node
     } else {
-        "no eligible Arm runtime"
-    })?;
+        let mut selected = None;
+        for node in &pool {
+            if node.eligible(role)? && selected.is_none() {
+                selected = Some(node);
+            }
+        }
+        selected.context(if pc {
+            "no eligible PC runtime"
+        } else {
+            "no eligible Arm runtime"
+        })?
+    };
+    let request = if inspect {
+        let id = env::var("MGMT_REQUEST")?;
+        validate_request(&id)?;
+        Some(id)
+    } else if pc {
+        Some(request_id()?)
+    } else {
+        None
+    };
+    let helper = match &request {
+        Some(id) if inspect => format!("aos-pc inspect {id}"),
+        Some(id) => {
+            eprintln!("PC submission MGMT_MANAGER={} MGMT_REQUEST={id}", node.boot);
+            format!("aos-pc submit {id}")
+        }
+        None => "aos-node progress".to_owned(),
+    };
     // boot has already passed the UUID syntax check. Recheck in the same
     // pinned session as dispatch. Never retry or redirect on any failure.
     let command = format!(
@@ -178,8 +233,8 @@ fn main() -> Result<()> {
     let result = node
         .ssh(&command)
         .and_then(|s| {
-            if pc {
-                pc_receipt(&s)
+            if let Some(id) = &request {
+                pc_receipt(&s, id)
             } else {
                 Ok(serde_json::to_value(receipt(&s)?)?)
             }
@@ -196,6 +251,20 @@ fn main() -> Result<()> {
 mod tests {
     use super::*;
     use serde_json::json;
+    #[test]
+    fn validate_request_argument() {
+        let valid = "0123456789abcdef0123456789abcdef";
+        assert!(validate_request(valid).is_ok());
+        for bad in [
+            valid.to_uppercase(),
+            valid[1..].into(),
+            format!("{valid}0"),
+            valid.replace("a", ";"),
+            valid.replace("a", " "),
+        ] {
+            assert!(validate_request(&bad).is_err());
+        }
+    }
     #[test]
     fn reject_ambiguous_inventory() {
         let member = json!({"boot":"12345678-abcd-1234-aaaa-123456789abc","port":5001,"identity":"/tmp/a","known_hosts":"/tmp/b"});
@@ -232,19 +301,20 @@ mod tests {
     }
     #[test]
     fn reject_incomplete_pc_receipts() {
-        let good = json!({"challenge":42,"calls":32,"retired":true});
-        assert_eq!(pc_receipt(&good.to_string()).unwrap(), good);
+        let good = json!({"request":"test","challenge":42,"calls":32,"retired":true});
+        assert_eq!(pc_receipt(&good.to_string(), "test").unwrap(), good);
         for (field, value) in [
             ("challenge", json!(0)),
+            ("request", json!("other")),
             ("calls", json!(31)),
             ("retired", json!(false)),
             ("unexpected", json!(true)),
         ] {
             let mut bad = good.clone();
             bad[field] = value;
-            assert!(pc_receipt(&bad.to_string()).is_err());
+            assert!(pc_receipt(&bad.to_string(), "test").is_err());
             bad.as_object_mut().unwrap().remove("challenge");
-            assert!(pc_receipt(&bad.to_string()).is_err());
+            assert!(pc_receipt(&bad.to_string(), "test").is_err());
         }
     }
 }

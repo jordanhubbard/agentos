@@ -2547,6 +2547,12 @@ no device capability to a client. The management root shell can bypass
 its local single-use helper and forge observations. Socket writers
 can grant, deny or replay a predictable tick. Never share the link.
 
+[PC reconciliation](qualification/dec31/pc-reconcile/) reads the same
+manager boot’s volatile request claim and terminal capture over pinned
+SSH. It never writes the console. Trust the operator to use a fresh ID
+and protect both files. Loss of the claim or manager leaves dispatch
+uncertain. The ID cannot authorize work or fence another machine.
+
 Root waits after five starts and before client setup. It checks the
 prefix again before survivor setup. Registration failure, bad input
 and timeout stop progress in this diagnostic. Foundation PDs may keep

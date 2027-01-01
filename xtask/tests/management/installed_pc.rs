@@ -8,10 +8,16 @@ const DISK: &str = "37d7313c184fbb7ac673c4223cc3b1c00ab8ac74bf63f19f3e854b1144ba
 #[test]
 #[ignore = "needs pinned PC admission disk, Arm installation tools and KVM"]
 fn both() -> Result<()> {
-    report("PC_PAIR_RESULT", qualify)
+    report("PC_PAIR_RESULT", |out| qualify(out, false))
 }
 
-fn qualify(out: &Path) -> Result<()> {
+#[test]
+#[ignore = "discard the PC reply and reconcile the installed targets over SSH"]
+fn discarded() -> Result<()> {
+    report("PC_PAIR_RESULT", |out| qualify(out, true))
+}
+
+fn qualify(out: &Path, discard: bool) -> Result<()> {
     let repo = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
     let scratch = tempfile::Builder::new()
         .prefix("aos-pc-")
@@ -42,7 +48,7 @@ fn qualify(out: &Path) -> Result<()> {
         "arm-runtime",
         "arm-installer",
         Media::Standard,
-        |client, target| Ok(Some(run_pc(repo, out, dir, client, target)?)),
+        |client, target| Ok(Some(run_pc(repo, out, dir, client, target, discard)?)),
     )?;
     installed_arm::verify(&held, &disk, DISK)?;
     installed_arm::verify(&arm, &dir.join("port.raw"), pin)?;
@@ -65,6 +71,7 @@ fn run_pc(
     dir: &Path,
     arm: &Client,
     arm_target: &mut Vm,
+    discard: bool,
 ) -> Result<[u64; 4]> {
     let image = dir.join("pc-runtime");
     ok(Command::new("make")
@@ -116,6 +123,7 @@ fn run_pc(
     let launch = |members: &serde_json::Value| -> Result<Output> {
         Ok(Command::new(env!("CARGO_BIN_EXE_agentos-place"))
             .arg("pc99-survivor")
+            .env_remove("MGMT_REQUEST")
             .env("MGMT_POOL", members.to_string())
             .output()?)
     };
@@ -131,6 +139,32 @@ fn run_pc(
         Ok(())
     };
     deny(&json!([ar]), "no eligible PC runtime")?;
+    let inspect = |members: &serde_json::Value, manager: &str, request: &str| -> Result<Output> {
+        Ok(Command::new(env!("CARGO_BIN_EXE_agentos-place"))
+            .arg("pc99-reconcile")
+            .env("MGMT_POOL", members.to_string())
+            .env("MGMT_MANAGER", manager)
+            .env("MGMT_REQUEST", request)
+            .output()?)
+    };
+    let refused = |reply: Output, reason: &str| -> Result<()> {
+        ensure!(
+            reply.status.code() == Some(1)
+                && reply.stdout.is_empty()
+                && String::from_utf8_lossy(&reply.stderr).contains(reason),
+            "expected {reason}: {reply:?}"
+        );
+        println!("PC reconciliation refused: {reason}");
+        Ok(())
+    };
+    let request = "fccdffde9447719937e79fec8864b6af";
+    refused(inspect(&pool, &boot, request)?, "PC claim unconfirmed")?;
+    refused(inspect(&pool, &other, request)?, "wrong manager role")?;
+    let stale = "00000000-0000-0000-0000-000000000000";
+    refused(
+        inspect(&json!([member(&pc, stale)]), stale, request)?,
+        "stale manager boot",
+    )?;
     let mut target = vm(
         Command::new("qemu-system-x86_64").current_dir(dir).args([
             "-machine",
@@ -158,13 +192,34 @@ fn run_pc(
         &out.join("pc.qemu"),
     )?;
     let start = Instant::now();
-    let reply = launch(&pool)?;
+    let reply = if discard {
+        // Execute the real helper but discard its entire submission receipt
+        // inside the SSH manager. Never give its challenge to the reader.
+        let command = format!(
+            r#"test "$(cat /proc/sys/kernel/random/boot_id)" = '{boot}' && test "$(cat /etc/stage)" = pc-runtime && exec /bin/aos-pc submit {request} >/dev/null"#
+        );
+        let lost = pc.ssh(&pc.key, &command)?;
+        ensure!(
+            lost.status.success() && lost.stdout.is_empty(),
+            "discard failed: {lost:?}"
+        );
+        inspect(&pool, &boot, request)?
+    } else {
+        launch(&pool)?
+    };
     let elapsed = start.elapsed().as_micros();
     let snapshot = console_snapshot(&pc, &status)?;
     fs::write(out.join("pc.serial"), &snapshot)?;
     let result: serde_json::Value = serde_json::from_str(&ok(reply)?)?;
     ensure!(
-        result["job"] == "pc99-survivor" && result["manager"] == boot && result["members"] == 2
+        result["job"]
+            == (if discard {
+                "pc99-reconcile"
+            } else {
+                "pc99-survivor"
+            })
+            && result["manager"] == boot
+            && result["members"] == 2
     );
     let tick = result["receipt"]["challenge"]
         .as_u64()
@@ -181,6 +236,31 @@ fn run_pc(
             && !text.contains("admission refused")
     );
     deny(&pool, "PC admission unavailable")?;
+    let id = result["receipt"]["request"]
+        .as_str()
+        .context("missing request")?;
+    ensure!(id.len() == 32 && (!discard || id == request));
+    let wrong = if id.starts_with('a') { "b" } else { "a" }.to_owned() + &id[1..];
+    refused(inspect(&pool, &boot, &wrong)?, "PC claim unconfirmed")?;
+    let mut unavailable = pool.clone();
+    unavailable[0]["boot"] = json!(stale);
+    let reconciled: serde_json::Value =
+        serde_json::from_str(&ok(inspect(&unavailable, &boot, id)?)?)?;
+    ensure!(
+        reconciled
+            == json!({"job":"pc99-reconcile","manager":boot,"members":2,"receipt":result["receipt"]})
+    );
+    let repeated: serde_json::Value = serde_json::from_str(&ok(inspect(&pool, &boot, id)?)?)?;
+    ensure!(repeated == reconciled && console_snapshot(&pc, &status)? == snapshot);
+    fs::write(
+        out.join("reconciled.json"),
+        serde_json::to_vec_pretty(&reconciled)?,
+    )?;
+    if discard {
+        pc.command(": > /run/pc.claim")?;
+        refused(inspect(&pool, &boot, id)?, "PC claim unconfirmed")?;
+        deny(&pool, "PC admission unavailable")?;
+    }
     ensure!(arm_target.0.try_wait()?.is_none() && target.0.try_wait()?.is_none());
     let counters = installed_pair::placement(out, &pc, arm, &boot, &other)?;
     ensure!(target.0.try_wait()?.is_none() && arm_target.0.try_wait()?.is_none());
@@ -191,7 +271,7 @@ fn run_pc(
         out.join("pc.json"),
         serde_json::to_vec_pretty(&json!({"placement":result,
         "arm_manager":other,"pc_pid":target.0.id(),"arm_pid":arm_target.0.id(),
-        "launch_to_reply_us":elapsed,"revoked":true,"duplicate_refused":true}))?,
+        "reply_discarded":discard,"launch_to_reply_us":elapsed,"revoked":true,"duplicate_refused":true}))?,
     )?;
     Ok(counters)
 }
@@ -219,7 +299,13 @@ fn paired_admission_replay() -> Result<()> {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/dec31/pc-admission");
     let mut identities = std::collections::BTreeSet::new();
     let mut challenges = std::collections::BTreeSet::new();
-    for run in ["efi", "installed", "combined"] {
+    for run in ["efi", "installed", "combined", "discard", "ordinary"] {
+        let fresh = matches!(run, "discard" | "ordinary");
+        let root = if fresh {
+            root.with_file_name("pc-reconcile")
+        } else {
+            root.clone()
+        };
         let dir = root.join(run);
         let read = |name: &str| -> Result<Value> {
             Ok(serde_json::from_slice(&fs::read(dir.join(name))?)?)
@@ -257,6 +343,7 @@ fn paired_admission_replay() -> Result<()> {
         reboot::replay_profiles(&dir, &["arm-runtime-restart"])?;
         let arm = read("placement.json")?;
         let pc = read("pc.json")?;
+        let recovered = fresh.then(|| read("reconciled.json")).transpose()?;
         let records = |name: &str| -> Result<Vec<Value>> {
             Ok(fs::read_to_string(dir.join(name))?
                 .lines()
@@ -288,12 +375,35 @@ fn paired_admission_replay() -> Result<()> {
             );
             let job = &p["placement"];
             let tick = job["receipt"]["challenge"].as_u64().context("challenge")?;
+            let mut expected = json!({"calls":32,"retired":true,"challenge":tick});
+            let mut action = "pc99-survivor";
+            if let Some(observed) = &recovered {
+                let discarded = run == "discard";
+                if discarded {
+                    action = "pc99-reconcile";
+                }
+                let request = job["receipt"]["request"].as_str().context("request")?;
+                ensure!(
+                    request.len() == 32
+                        && request
+                            .bytes()
+                            .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+                        && (!discarded || request == "fccdffde9447719937e79fec8864b6af")
+                        && p["reply_discarded"] == discarded
+                );
+                expected["request"] = json!(request);
+                ensure!(
+                    *observed
+                        == json!({"job":"pc99-reconcile","manager":job["manager"],
+                    "members":2,"receipt":expected})
+                );
+            }
             ensure!(
                 tick != 0
                     && job["manager"] != a["manager"]
                     && job["members"] == 2
-                    && job["job"] == "pc99-survivor"
-                    && job["receipt"] == json!({"calls":32,"retired":true,"challenge":tick})
+                    && job["job"] == action
+                    && job["receipt"] == expected
             );
             let (before, after) = t
                 .split_once(&format!("[rt] PC99 admission challenge=0x{tick:016x}\n"))
@@ -332,6 +442,15 @@ fn paired_admission_replay() -> Result<()> {
         };
         check(&pc, &arm, &text)?;
         ensure!(challenges.insert(pc["placement"]["receipt"]["challenge"].as_u64().unwrap()));
+        if fresh {
+            let mut unrelated = pc.clone();
+            unrelated["placement"]["receipt"]["request"] =
+                json!("ffffffffffffffffffffffffffffffff");
+            ensure!(check(&unrelated, &arm, &text).is_err());
+            let mut mislabeled = pc.clone();
+            mislabeled["reply_discarded"] = json!(run != "discard");
+            ensure!(check(&mislabeled, &arm, &text).is_err());
+        }
         let mut changed = pc.clone();
         changed["placement"]["manager"] = arm["manager"].clone();
         ensure!(check(&changed, &arm, &text).is_err());

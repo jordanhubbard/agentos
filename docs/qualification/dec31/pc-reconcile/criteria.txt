@@ -1,0 +1,8 @@
+#468. EFI-installed QEMU PC99 plus Arm virt under independent SSH managers.
+Retain ordinary job, placement refusals, terminal serial proof, key revocation,
+Arm job, restart, disk and cleanup checks. Add a second deployment discarding
+the PC submission reply over SSH. Require exact manager boot and request ID
+and complete, matching challenge and terminal log for read-only recovery.
+No claim before dispatch. Wrong boot, wrong id, wrong role and damaged claim
+must not qualify. Repeated reads produce the same result with no new grant.
+No failover, retry, cross-boot persistence or physical acceptance.
