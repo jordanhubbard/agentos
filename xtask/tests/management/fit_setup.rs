@@ -7,7 +7,7 @@ const BASE: u64 = 128 << 20;
 const START: u64 = 2048;
 const SECTORS: u64 = 258048;
 
-fn capacity(size: u64) -> Result<()> {
+pub(crate) fn capacity(size: u64) -> Result<()> {
     ensure!(
         (BASE..=128u64 << 30).contains(&size) && size.is_multiple_of(512),
         "setup capacity must be 128 MiB to 128 GiB in whole 512-byte sectors"
@@ -50,7 +50,7 @@ fn layout(path: &Path, size: u64) -> Result<()> {
     Ok(())
 }
 
-fn prepare(output: &Path, size: u64, source: &Path) -> Result<tempfile::NamedTempFile> {
+pub(crate) fn prepare(output: &Path, size: u64, source: &Path) -> Result<tempfile::NamedTempFile> {
     capacity(size)?;
     layout(source, BASE)?;
     let mut new = tempfile::NamedTempFile::new_in(private_parent(output)?)?;
@@ -65,13 +65,20 @@ fn prepare(output: &Path, size: u64, source: &Path) -> Result<tempfile::NamedTem
     new.seek(SeekFrom::Start(512 * START))?;
     ensure!(std::io::copy(&mut original.take(SECTORS * 512), &mut new)? == SECTORS * 512);
     new.as_file().sync_all()?;
-    layout(new.path(), size)?;
+    verify_fit(source, new.path(), size)?;
+    Ok(new)
+}
+
+pub(crate) fn verify_fit(source: &Path, candidate: &Path, size: u64) -> Result<()> {
+    capacity(size)?;
+    layout(candidate, size)?;
     ok(Command::new("cmp")
         .args(["-i", "1048576:1048576", "-n", "132120576"])
         .arg(source)
-        .arg(new.path())
-        .output()?)?;
-    Ok(new)
+        .arg(candidate)
+        .output()?)
+    .map_err(|e| anyhow::anyhow!("setup EFI partition comparison failed: {e}"))?;
+    Ok(())
 }
 
 fn qualify_fit(out: &Path) -> Result<()> {
