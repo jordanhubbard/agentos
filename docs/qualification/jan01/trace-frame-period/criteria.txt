@@ -1,0 +1,15 @@
+#492. Full STATUS register IPC and grouped collector on all three
+images. Keep 4% per active role, priorities 150/225/235, 56 extra
+refills and zero flags. Framegroup is the original 2/50 ms each.
+Deepgroup adds a 4/100 ms requester. Serial20 also uses 0.8/20 ms
+serial, keeping the 2/50 collector. Compare these jointly changed
+burst/period pairs, not independent effects of period alone.
+Run serial20-1 framegroup-1 deepgroup-1 framegroup-2 deepgroup-2
+serial20-2 deepgroup-3 serial20-3 framegroup-3 rx restored.
+No replacement runs. Keep all 100 alternating generations, 8-word
+STATUS, denial, pressure, loss, authority, recovery and 1 s deadline
+checks. Same three PD hashes in timed arms. Require distinct captures,
+fixed schedule and image pins, serial20 RX and restored stock.
+Only serial20 is a promotion candidate. Require each of its three
+boots to pass all strict median rate losses <5% and p99 increases
+<10% for direct, batch and combined. No 30-boot qualification here.

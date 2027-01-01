@@ -45,25 +45,38 @@ fn builds(dir: &Path) -> Result<()> {
             Some("dirty") => (FRAME_GROUP_DIRTY, None),
             _ => anyhow::bail!("unknown profile {name}"),
         };
-        ensure!(
-            fs::read_to_string(dir.join(format!("{name}.sha256")))?
-                == format!("{image}  _build/qemu_virt_aarch64/agentos.img\n"),
-            "wrong image {name}"
-        );
-        if let Some((requester, drain, service)) = parts {
-            let expected = format!(
-                "{requester}  _build/qemu_virt_aarch64/child_spawn_parent.elf\n\
-                                 {drain}  _build/qemu_virt_aarch64/log_drain.elf\n\
-                                 {service}  _build/qemu_virt_aarch64/serial_pd.elf\n"
-            );
-            ensure!(
-                fs::read_to_string(dir.join(format!("{name}.elf")))? == expected,
-                "wrong linked binaries {name}"
-            );
-        }
+        check_build(dir, name, image, parts)?;
     }
     Ok(())
 }
+
+fn check_build(
+    dir: &Path,
+    name: &str,
+    image: &str,
+    parts: Option<(&str, &str, &str)>,
+) -> Result<()> {
+    ensure!(
+        fs::read_to_string(dir.join(format!("{name}.sha256")))?
+            == format!("{image}  _build/qemu_virt_aarch64/agentos.img\n"),
+        "wrong image {name}"
+    );
+    if let Some((requester, drain, service)) = parts {
+        let expected = format!(
+            "{requester}  _build/qemu_virt_aarch64/child_spawn_parent.elf\n\
+                                 {drain}  _build/qemu_virt_aarch64/log_drain.elf\n\
+                                 {service}  _build/qemu_virt_aarch64/serial_pd.elf\n"
+        );
+        ensure!(
+            fs::read_to_string(dir.join(format!("{name}.elf")))? == expected,
+            "wrong linked binaries {name}"
+        );
+    }
+    Ok(())
+}
+
+#[path = "trace_frame_period.rs"]
+mod period;
 
 fn prior() -> Result<BTreeSet<CaptureKey>> {
     let mut seen = group37::prior()?;

@@ -1041,6 +1041,9 @@ const GROUP_RX: &str = "98f1bd6e90996757fabe57673c19ee67a3926444317a1bac3758bc7c
 const FRAME_CONTROL: &str = "09f89c4b843b36e01b79d3c00575b2267cefd32696186566f719d7b0abd98ab2";
 const JOINT_PHASES: &str = "c68d65feb35c4832da46e0d09c0ccb85951c4a6d8d66e336cdd1fe78068fd147";
 const FRAME_PHASES: &str = "36e3596abdebb26e33f2b26a7f4fe0e7c5c94750543353e07704f7bfef030522";
+const FRAME_DEEP: &str = "7c6f4869109f2b1c302c8d2be1c7440f308add06336901ec4827a015fd3c90ee";
+const FRAME_SERIAL20: &str = "a41038177c9921f48dadde809e3b30d64845e3b76ecfe9c024d4444e06ccc693";
+const FRAME_SERIAL20_RX: &str = "c2ee816f1236790bd5cedd12c6921b9982059e8cc7fe701f02d30898749a336e";
 const FRAME_GROUP: &str = "5dbb062d395a6df8842046f4b7dddab5ff905dd9c5a0b8b7f09a633557019341";
 const FRAME_GROUP_RX: &str = "319d71422b9d53170b83ece188d9821a10e13a69d49dd2ab4b7186876831ede4";
 const FRAME_GROUP_FAULT: &str = "b969536ca788fa18489ecf21d147cc370e42ff0f671e9c3b76c711f844812e11";
@@ -1144,6 +1147,7 @@ const SHORT_CONTROL_IMAGE: &str =
 
 // Pin auxiliary builds too, even when a qualification transcript is relabelled.
 const PRIVATE_AUXILIARY: &[(&str, &str, &str)] = &[
+    ("frame-period", "rx", FRAME_SERIAL20_RX),
     ("frame-phases", "joint-1", JOINT_PHASES),
     ("frame-phases", "frame-1", FRAME_PHASES),
     ("group37", "rx", GROUP37_RX),
@@ -1170,6 +1174,8 @@ const PRIVATE_AUXILIARY: &[(&str, &str, &str)] = &[
 // profile too. Each tuple points to a real capture exercised below.
 #[rustfmt::skip]
 const PRIVATE_SCHEDULES: &[(&str, &str, &str)] = &[
+    ("frame-period", "deepgroup", FRAME_DEEP),
+    ("frame-period", "serial20", FRAME_SERIAL20),
     ("group37", "group37", GROUP37_IMAGE),
     ("serial37", "serial37", SERIAL37_IMAGE),
     ("offset", "offset", OFFSET_IMAGE),
@@ -1713,17 +1719,26 @@ mod tests {
         Ok(())
     }
 
+    fn period_archive(suite: &str) -> PathBuf {
+        let day = if suite == "frame-period" {
+            "jan01"
+        } else {
+            "dec31"
+        };
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join(format!("../docs/qualification/{day}/trace-{suite}/paired"))
+    }
+
     #[test]
     fn exchanged_endpoint_periods_cannot_claim_stock() -> Result<()> {
         use crate::cmd_test::{
             live_trace_schedule, verify_trace_refills, TRACE_BOUND, TRACE_REFILLS,
         };
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/dec31");
         let tmp = private_dir().tempdir()?;
         fs::write(tmp.path().join("1.rc"), "0\n")?;
         let mut images = BTreeSet::new();
         for &(dir, profile, digest) in PRIVATE_SCHEDULES {
-            let archive = root.join(format!("trace-{dir}/paired"));
+            let archive = period_archive(dir);
             let raw = calls::read_boot_log(&archive, &format!("{profile}-1"), 0)?;
             ensure!(images.insert(digest));
             ensure!(
@@ -1781,7 +1796,7 @@ mod tests {
         ensure!(launch.priorities_verified && launch.refills_verified);
         let stock_image = launch.images.context("stock image")?;
         for &(suite, name, private) in PRIVATE_AUXILIARY {
-            let raw = calls::read_boot_log(&base.join(format!("trace-{suite}/paired")), name, 0)?;
+            let raw = calls::read_boot_log(&period_archive(suite), name, 0)?;
             ensure!(
                 trace_image::parse(&raw)
                     .context("auxiliary image")?
