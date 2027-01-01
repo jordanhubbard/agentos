@@ -275,5 +275,7 @@ int main(int argc, char **argv) {
   require(seq == disk_sequence(fd), "medium changed during verification");
   require(close(fd) == 0, "close failed");
   puts("Verified full disk SHA-256");
+  if (selected)
+    printf("You can now remove %s (USB serial %s).\n", target, serial);
   return 0;
 }

@@ -87,6 +87,7 @@ fn exercise(
         sleep(Duration::from_secs(3));
         let before = stats(send(json!({"execute":"query-blockstats"}))?, board)?;
         ensure!(before["wr_bytes"] == 0);
+        send(screen(&format!("cancelled-{board}")))?;
         type_keys(&mut send, &format!("{key}\n{path}\n"))?;
         // The writer authenticates the entire decompressed disk and
         // flushes pending terminal input before accepting confirmation.

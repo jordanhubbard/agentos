@@ -139,7 +139,10 @@ static int menu(void) {
     return 2;
   }
   puts("Enter whole target path or press Enter to cancel");
-  if (!line(answer, sizeof answer) || !*answer)
+  if (!line(answer, sizeof answer) || !*answer) {
+    puts("Selection cancelled. No write requested.");
+    return 2;
+  }
     return 2;
   if (strlen(answer) != 8 || strncmp(answer, "/dev/sd", 7) || answer[7] < 'a' ||
       answer[7] > 'z' || !(candidates & (1u << (answer[7] - 'a'))))
@@ -256,7 +259,7 @@ int main(void) {
       if (p < 0 && errno != EINTR)
         err(1, "wait");
     }
-    puts("Session ended. Remove verified target after write completion.");
+    puts("Session ended.");
     sleep(2);
   }
 }
