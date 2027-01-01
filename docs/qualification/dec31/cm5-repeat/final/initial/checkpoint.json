@@ -1,0 +1,27 @@
+{
+  "epoch": "11111111111111111111111111111111",
+  "files": {
+    "map-1-offset-0.tile": "ab081efd552b295d309c8756219375ae3c84871b6a0b61fed9318d0fdf927e29",
+    "map-1-offset-114688.tile": "1bb7a3d8ef022a02c8fec697c447c8dffb227570a972803b4059e08695c1159f",
+    "map-1-offset-16384.tile": "eb53da7af5127898390e491e368a00e894ddd61baa08f423db0649d54dc61faf",
+    "map-1-offset-24576.tile": "fae70c6134a09ebe9575661d53a15f5f44033b7f5bd52115773af8a867169b9a",
+    "map-1-offset-32768.tile": "2ee3dae407e05a979263458b69a0bbc4330708673f9ff8eb88624c0106852925",
+    "map-1-offset-40960.tile": "6d4d4007ee63cbae2add32f197957e74a4d355960e5c0ecdcfa53498cd262ffc",
+    "map-1-offset-49152.tile": "d63762f6f378de65b827b8422011d75a656ef2857b34e53d0918db37c1c417f1",
+    "map-1-offset-57344.tile": "abfa9cb8d5f6408f480e2b69a2f9dd3192ce301d183bf34a3dad887579d59929",
+    "map-1-offset-65536.tile": "4ad71ce22682ec567c63e773bfe00735550eb71d1f1ed8917b852861e476c95b",
+    "map-1-offset-73728.tile": "e7981dcafd7b771d5c28c453b72f6dce160fe612b88944222062b8b3e3cac2cf",
+    "map-1-offset-8192.tile": "8bd2389805355941a4d347ab2b28abf463131cab6a39d1f612f89e7c6d4f2328",
+    "map-1-offset-81920.tile": "83643e99b4629e4b59d4dda3116af60bb7cd6a8e2167ad294007c1b4addc417b",
+    "members.quorum.v4": "25589cf663b6770f0250edcd1d5d8bb6e8a6b293387ac5639bc824a5b0255298"
+  },
+  "start_revisions": [
+    29,
+    25,
+    28,
+    26,
+    27,
+    24,
+    23
+  ]
+}

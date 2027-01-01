@@ -217,3 +217,121 @@ fn inspection_checks_bind_the_exact_reply() {
         }
     }
 }
+
+#[test]
+fn repeated_handoff_binds_every_prior_step() {
+    use serde_json::{json, Value};
+    let first: Value = serde_json::from_slice(include_bytes!(
+        "../../docs/qualification/dec31/cm5-handoff/fixture/handoff.json"
+    ))
+    .unwrap();
+    let invoke = |op: &str, value: &Value| run(op, &serde_json::to_vec(value).unwrap());
+    let good = |op: &str, value: &Value| {
+        let result = invoke(op, value);
+        assert!(result.status.success(), "{result:?}");
+        String::from_utf8(result.stdout).unwrap()
+    };
+    let step = |value: &Value| {
+        json!({
+            "epoch":value["epoch"], "crl":value["crl"], "checkpoint":value["checkpoint"]
+        })
+    };
+    let mut job = first.clone();
+    job["previous"] = json!([]);
+    for depth in 1..=8 {
+        let old = good("handoff-id", &job);
+        let old_epoch = job["epoch"].clone();
+        let prior = step(&job);
+        job["previous"].as_array_mut().unwrap().push(prior);
+        job["epoch"] = format!("{:032x}", depth).into();
+        job["checkpoint"] = format!("{:064x}", depth).into();
+        if depth == 8 {
+            break;
+        }
+        let txn = good("resume", &job);
+        let check = good("inspect-resumed", &job);
+        let new = good("handoff-id", &job);
+        assert_ne!(old, new);
+        for text in [&txn, &check] {
+            assert!(text.contains(&format!(
+                "fence/{}\") = \"{}\"",
+                first["source"]["job"].as_str().unwrap(),
+                old.trim()
+            )));
+            assert_eq!(text.matches("/start/").count(), 7 * (depth + 2));
+            assert!(text.len() < 65536);
+        }
+        assert_eq!(txn.matches("put ").count(), 15);
+        assert!(txn.contains(&format!("resume-v4-{}-", old_epoch.as_str().unwrap())));
+        assert!(good("retire-resumed", &job).contains(&format!("retired-{}", new.trim())));
+        let mut changed = job.clone();
+        changed["previous"][0]["checkpoint"] = "f".repeat(64).into();
+        assert_ne!(new, good("handoff-id", &changed));
+    }
+    let rejects = |bad: &Value| {
+        for op in ["handoff-id", "resume", "retire-resumed", "inspect-resumed"] {
+            let result = invoke(op, bad);
+            assert!(!result.status.success() && result.stdout.is_empty(), "{op}");
+        }
+    };
+    rejects(&job);
+    job["previous"].as_array_mut().unwrap().pop();
+    for index in [0, 3, 6] {
+        for key in ["epoch", "checkpoint", "crl", "unexpected"] {
+            let mut bad = job.clone();
+            bad["previous"][index][key] = "\nput forged 1".into();
+            rejects(&bad);
+        }
+        for epoch in [
+            &job["source"]["epoch"],
+            &job["epoch"],
+            &job["previous"][1]["epoch"],
+        ] {
+            let mut bad = job.clone();
+            bad["previous"][index]["epoch"] = epoch.clone();
+            rejects(&bad);
+        }
+    }
+}
+
+#[test]
+fn second_transfer_matches_live_quorum_input() {
+    use serde_json::Value;
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../docs/qualification/dec31/cm5-repeat/final");
+    let first: Value =
+        serde_json::from_slice(&std::fs::read(dir.join("handoff.json")).unwrap()).unwrap();
+    let input = std::fs::read(dir.join("repeat.json")).unwrap();
+    let repeat: Value = serde_json::from_slice(&input).unwrap();
+    assert_eq!(repeat["source"], first["source"]);
+    assert_eq!(repeat["previous"].as_array().unwrap().len(), 1);
+    for key in ["epoch", "crl", "checkpoint"] {
+        assert_eq!(repeat["previous"][0][key], first[key]);
+    }
+    for (op, name) in [
+        ("resume", "second-transfer"),
+        ("inspect-resumed", "inspect-second"),
+        ("retire-resumed", "retire-resumed"),
+    ] {
+        let mut expected = Vec::new();
+        flate2::read::GzDecoder::new(
+            std::fs::File::open(dir.join(format!("{name}.txn.gz"))).unwrap(),
+        )
+        .read_to_end(&mut expected)
+        .unwrap();
+        let reply = run(op, &input);
+        assert!(reply.status.success());
+        assert_eq!(reply.stdout, expected);
+    }
+    let id = run("handoff-id", &input);
+    assert!(id.status.success());
+    let observed = std::fs::read_to_string(dir.join("inspect-second.log")).unwrap();
+    assert_eq!(
+        observed,
+        format!(
+            "SUCCESS\n\ncm5/pool/job/{}\nactive-{}",
+            first["source"]["job"].as_str().unwrap(),
+            String::from_utf8(id.stdout).unwrap()
+        )
+    );
+}

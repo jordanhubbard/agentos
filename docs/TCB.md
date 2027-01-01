@@ -3641,6 +3641,12 @@ the issuer to authenticate the imported checkpoint and maintain source
 exclusion. Its digest is bound into the new allocation ID. Participants
 verify existing v4 grants and do not read this ID or attest the import.
 The old fence cannot retire the replacements.
+The [repeated transfer](qualification/dec31/cm5-repeat/) requires the
+issuer to retain the ordered checkpoint history and the coordinator to
+retain its policy floor. Each new allocation binds the prior allocation
+ID. All previous processes and writable resources must remain excluded.
+The quorum cannot independently establish either the checkpoint contents
+or the continued effectiveness of a prior fence.
 
 The [membership tests](qualification/dec26/cm5-members/) rely on the
 job CA, OpenSSL, Linux credential isolation and the coordinator's private

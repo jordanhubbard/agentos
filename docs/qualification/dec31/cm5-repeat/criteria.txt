@@ -1,0 +1,9 @@
+#516. Retain six boards through two coordinator crashes with v4 finish.
+Crash at CPU checkpoint 12, then at software Vulkan checkpoint 12, before
+credit. Reap all six guests at each cut. Transfer to separate filesystems,
+retain prior tiles byte for byte and preserve policy state. Require a new
+fence per transfer and final release. Reject stale fences, altered history,
+reused epochs and stale release. Confirm 18 distinct mixed Linux guest boots,
+21 retained starts, exact remaining work, both verified maps, no retries,
+all six final acknowledgments and zero remaining holds. Regress the original
+single transfer and CLI fixtures. No physical or native qualification.

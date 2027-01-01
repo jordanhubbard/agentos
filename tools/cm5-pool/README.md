@@ -2013,7 +2013,7 @@ reply. See the [mixed fleet evidence](../../docs/qualification/dec31/cm5-inspect
 
 ### Fenced checkpoint handoff
 
-A fresh allocation can resume once on the same six boards and leaf
+A fresh allocation can resume on the same six boards and leaf
 identities. Keep the allocation active. Follow the exclusion procedure
 above for the source and preserve its fence. Verify the v4 signed exchanges,
 roster, tile payloads and exact export digest through import before
@@ -2026,7 +2026,7 @@ Workers retain the original local list and check the delivered list.
 Generate `handoff-id` and `resume` with the same CLI and private files.
 Submit the latter as a single issuer transaction as above. It compares
 the source fence, active record, holds, grants, inventory, quota, seven
-consumed starts and seven absent target starts. SUCCESS replaces the
+consumed starts per prior epoch and seven absent target starts. SUCCESS replaces the
 active ID, seven holds and seven grants in place. Verify the committed
 ID and all grants before launching replacements. On FAILURE or a lost
 reply inspect the quorum and preserve exclusion. Another retirement
@@ -2034,8 +2034,33 @@ or resume may have won. Never issue individual grants as a fallback.
 
 After stopping and independently fencing the replacements, have the
 fencing authority update the job fence with the handoff ID. Submit
-`retire-resumed` using the same handoff request. Retain both epochs'
+`retire-resumed` using the same handoff request. Retain all epochs'
 start records. See [the mixed restart trial](../../docs/qualification/dec31/cm5-handoff/).
+
+#### A second or later coordinator loss
+
+Keep `source` identical to the original reservation. Starting with the
+last committed handoff request, append its top-level `epoch`, `crl` and
+`checkpoint` as one object to the end of `previous` (an array in commit
+order, empty or omitted at the first handoff). Replace those three
+top-level fields with the new values. Use the same commands. See the
+[second request](../../docs/qualification/dec31/cm5-repeat/final/repeat.json)
+and [failure tests](../../docs/qualification/dec31/cm5-repeat/).
+
+Fence the immediately preceding allocation using its own handoff ID.
+Keep every earlier epoch excluded. Preserve the coordinator policy floor
+independently of the checkpoint. Validate the delivered list against it
+and the original local worker list separately. Require all seven starts
+for every predecessor plus seven absent target starts. A partially started
+epoch requires independent reconciliation and fencing. Never synthesize a
+missing start. A premature release or altered predecessor will fail the
+comparison. An old release can still win before the handoff commits, so
+verify the actual result.
+
+The issuer bounds the history at eight transfers per job to bound request
+and transaction size. The live test exercises two transfers. Deeper chains
+have only CLI tests. At the limit keep the reservation fenced until
+retirement. Never shorten history to reuse a job or epoch.
 
 ## One start per issuer epoch on Linux
 
