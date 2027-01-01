@@ -6,7 +6,7 @@ hosts Linux and FreeBSD as virtio guests. QEMU is the hardware emulator used
 for prototyping; the same driver PDs that own QEMU's virtio devices today are
 meant to own real devices on a board.
 
-Prepare [PC and Pi diagnostic images](docs/qualification/dec31/install-menu/) on Linux with `make GUEST_OS=none install-media`. Physical installation remains unqualified.
+Prepare [PC and Pi diagnostic images](docs/qualification/dec31/install-menu/) on Linux with `make GUEST_OS=none install-media`. Choose [option 3](docs/qualification/jan01/fitted-transfer/OPERATOR.md) to transfer a keyboard installer sized for a separate USB drive, or [option 4](docs/qualification/jan01/ssh-menu/) for a private SSH management environment. Physical installation remains unqualified.
 Build and test a [private x86 UEFI installer for exact USB capacities](docs/qualification/dec31/usb-capacity/). It prepares a second drive for PC or Pi diagnostics. Keep its SSH credentials private.
 
 The [v0.10.0 release notes](CHANGELOG.md#0100---2026-12-31) describe the

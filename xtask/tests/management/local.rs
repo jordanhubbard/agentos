@@ -182,15 +182,23 @@ fn keyboard() -> Result<()> {
 // Check the complete pinned transfer before starting a VM. Only the setup
 // image is materialized. The verifier hashes both targets while streaming.
 
-fn receive(out: Option<&Path>) -> Result<()> {
-    let scratch = tempfile::tempdir()?;
-    let root = PathBuf::from(env::var("TRANSFER_DIR")?);
-    let [pin, pc, pi] = transfer(
-        scratch.path(),
-        &root,
+fn selected_transfer(scratch: &Path) -> Result<[String; 3]> {
+    let size = match env::var("TRANSFER_SETUP_BYTES") {
+        Ok(value) => value.parse()?,
+        Err(env::VarError::NotPresent) => 128 << 20,
+        Err(e) => return Err(e.into()),
+    };
+    xtask::media_transfer::receive_sized(
+        &PathBuf::from(env::var("TRANSFER_DIR")?),
         &env::var("TRANSFER_SHA256")?,
         usb_boot::expected_usb_sizes()?,
-    )?;
+        size,
+        Some(("setup", &scratch.join("installer.raw"))),
+    )
+}
+fn receive(out: Option<&Path>) -> Result<()> {
+    let scratch = tempfile::tempdir()?;
+    let [pin, pc, pi] = selected_transfer(scratch.path())?;
     if let Some(out) = out {
         exercise(out, scratch, pin, pc, pi)
     } else {
@@ -230,13 +238,7 @@ fn publish_image(source: &Path, pin: &str, output: &Path) -> Result<()> {
 fn unpack_transfer() -> Result<()> {
     let output = PathBuf::from(env::var("TRANSFER_RAW")?);
     let scratch = tempfile::tempdir()?;
-    let root = PathBuf::from(env::var("TRANSFER_DIR")?);
-    let [pin, _, _] = transfer(
-        scratch.path(),
-        &root,
-        &env::var("TRANSFER_SHA256")?,
-        usb_boot::expected_usb_sizes()?,
-    )?;
+    let [pin, _, _] = selected_transfer(scratch.path())?;
     publish_image(&scratch.path().join("installer.raw"), &pin, &output)?;
     scratch.close()?;
     Ok(())

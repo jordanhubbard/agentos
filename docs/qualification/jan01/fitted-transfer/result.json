@@ -1,0 +1,23 @@
+{
+  "base_transfer": {
+    "directory": "/var/tmp/release010.STNIHMGO/main/_build/evidence/installer-local-kit-wjlmVN/transfer",
+    "manifest_sha256": "167a034d7ceba00db770fba674991477f98f8855eb34cfcdd62ccf06fbbeebab"
+  },
+  "diagnostic_only": true,
+  "fit": "/var/tmp/release010.STNIHMGO/main/_build/evidence/keyboard-tqZWId/fit/result.json",
+  "installer": "/var/tmp/release010.STNIHMGO/main/_build/evidence/keyboard-tqZWId/installer-fitted.raw",
+  "keyboard": "/var/tmp/release010.STNIHMGO/main/_build/evidence/keyboard-tqZWId/keyboard/result.json",
+  "package": "/var/tmp/release010.STNIHMGO/main/_build/evidence/installer-local-kit-wjlmVN/result.json",
+  "passed": true,
+  "pc99_bytes": 136315904,
+  "physical": false,
+  "pi5b_bytes": 251660288,
+  "provision": "/var/tmp/release010.STNIHMGO/main/_build/evidence/provision-NobJGS/result.json",
+  "schema": 1,
+  "setup_bytes": 268435968,
+  "sha256": "b5baa463bc61408a2fcaaac4bc96a85106aff163d9e5accf4b0427c0a055bcea",
+  "transfer": {
+    "directory": "/var/tmp/release010.STNIHMGO/main/_build/evidence/keyboard-tqZWId/fitted-transfer",
+    "manifest_sha256": "1e4e75f3ab17878d9fc49ef8ac645c3136499c886f1e8afcc34183a06456f340"
+  }
+}

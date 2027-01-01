@@ -88,6 +88,64 @@ fn receipt(
     Ok((saved, report))
 }
 
+// The base transfer already binds the embedded target archives. Replace only
+// its setup stream, then verify all three again before offering the directory.
+fn fitted_transfer(
+    work: &Path,
+    base: &Path,
+    manifest_pin: &str,
+    image: &Path,
+    pin: &str,
+    size: u64,
+    boards: (u64, u64),
+) -> Result<Value> {
+    use crate::media_transfer::{copy_input, receive_sized};
+    use std::{io::Read, os::unix::fs::OpenOptionsExt};
+    let tmp = private_dir().tempdir_in(work)?;
+    let source = tmp.path().join("base.json");
+    copy_input(&base.join("media.json"), &source, 16384)?;
+    ensure!(
+        sha256_file(&source)? == manifest_pin,
+        "base manifest changed"
+    );
+    let mut m: Value = serde_json::from_slice(&fs::read(source)?)?;
+    ensure!(m["schema"] == 1 && m["media"][0]["bytes"] == super::BASE);
+    let stage = tmp.path().join("transfer");
+    fs::create_dir(&stage)?;
+    for name in ["agentos-pc99.raw.zst", "agentos-pi5b.raw.zst"] {
+        copy_input(&base.join(name), &stage.join(name), 16 << 20)?;
+    }
+    let packed = stage.join("agentos-setup-x86_64.raw.zst");
+    let input = File::options()
+        .read(true)
+        .custom_flags(libc::O_NONBLOCK | libc::O_NOFOLLOW)
+        .open(image)?;
+    let meta = input.metadata()?;
+    ensure!(
+        meta.is_file() && meta.len() == size,
+        "invalid fitted setup file"
+    );
+    let mut encoder = zstd::Encoder::new(File::create_new(&packed)?, 3)?;
+    encoder.set_pledged_src_size(Some(size))?;
+    ensure!(
+        std::io::copy(&mut input.take(size + 1), &mut encoder)? == size,
+        "fitted setup length changed"
+    );
+    encoder.finish()?.sync_all()?;
+    m["schema"] = json!(2);
+    m["media"][0]["bytes"] = json!(size);
+    m["media"][0]["sha256"] = json!(pin);
+    m["media"][0]["packed_sha256"] = json!(sha256_file(&packed)?);
+    let path = stage.join("media.json");
+    serde_json::to_writer_pretty(File::create_new(&path)?, &m)?;
+    let digest = sha256_file(&path)?;
+    let pins = receive_sized(&stage, &digest, boards, size, None)?;
+    ensure!(pins[0] == pin, "different transfer setup");
+    let dest = work.join("fitted-transfer");
+    fs::rename(stage, &dest)?;
+    Ok(json!({"directory":dest,"manifest_sha256":digest}))
+}
+
 pub(super) fn build(mut provision: Command, plan: &Plan, size: u64) -> Result<()> {
     let root = repo_root()?;
     let evidence = root.join("_build/evidence");
@@ -130,6 +188,7 @@ pub(super) fn build(mut provision: Command, plan: &Plan, size: u64) -> Result<()
             .env_remove("MAKEOVERRIDES")
             .env_remove("USB_ADMISSION_INPUT")
             .env_remove("INSTALLER_SHA256")
+            .env_remove("TRANSFER_SETUP_BYTES")
             .env("BOOT_RECEIPT", &source)
             .env("BOOT_DISKS", source.with_file_name("boot-disks"))
             .env("INSTALLER_OUT", &setup)
@@ -205,16 +264,33 @@ pub(super) fn build(mut provision: Command, plan: &Plan, size: u64) -> Result<()
                 && fitted.metadata()?.len() == size,
             "different fitted installer"
         );
-        println!("The transfer contains the original 128 MiB image. Use the fitted file below for the reviewed setup capacity.");
+
         (fitted, fitted_pin, Some(record))
     };
+    let selected = if fit.is_some() {
+        fitted_transfer(
+            &work,
+            &transfer,
+            digest,
+            &image,
+            &pin,
+            size,
+            (pc_bytes, pi_bytes),
+        )?
+    } else {
+        manifest.clone()
+    };
+    let transfer = Path::new(selected["directory"].as_str().context("transfer path")?);
+    let digest = selected["manifest_sha256"]
+        .as_str()
+        .context("transfer digest")?;
     let summary = json!({"schema":1,"passed":true,"physical":false,"diagnostic_only":true,
         "installer":image,"sha256":pin,"setup_bytes":size,"fit":fit,"provision":source,"keyboard":keyboard.join("result.json"),
-        "package":package,"transfer":manifest,"pc99_bytes":pc_bytes,"pi5b_bytes":pi_bytes});
+        "package":package,"base_transfer":manifest,"transfer":selected,"pc99_bytes":pc_bytes,"pi5b_bytes":pi_bytes});
     let pending = work.join("pending.json");
     serde_json::to_writer_pretty(File::create_new(&pending)?, &summary)?;
     fs::rename(pending, work.join("result.json"))?;
-    println!("Verified local keyboard installer  {}\nSHA-256  {pin}\nPrivate transfer  {}\nManifest SHA-256  {digest}\nQEMU only. No physical device was written.",image.display(),transfer.display());
+    println!("Verified local keyboard installer  {}\nSHA-256  {pin}\nPrivate transfer  {}\nReceiver setup bytes  {size}\nManifest SHA-256  {digest}\nQEMU only. No physical device was written.",image.display(),transfer.display());
     Ok(())
 }
 
