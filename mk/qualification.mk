@@ -1108,12 +1108,13 @@ qualification-trace-dual-period-replay qualification-trace-dual-period-screen: e
 qualification-trace-dual-period-replay qualification-trace-dual-period-screen: BATCH_REPLAY := budget::residency::admission::release::dual_period
 
 # Private QEMU experiments only. Refuse any dirty lab or reused output.
-.PHONY: qualification-trace-four-live qualification-trace-inline-live qualification-trace-prefix-live qualification-trace-pair-words-live qualification-trace-status-frame-live qualification-trace-status-scalar-live
-qualification-trace-four-live qualification-trace-inline-live qualification-trace-prefix-live qualification-trace-pair-words-live qualification-trace-status-frame-live qualification-trace-status-scalar-live:
+.PHONY: qualification-trace-serial37-live qualification-trace-four-live qualification-trace-inline-live qualification-trace-prefix-live qualification-trace-pair-words-live qualification-trace-status-frame-live qualification-trace-status-scalar-live
+qualification-trace-serial37-live qualification-trace-four-live qualification-trace-inline-live qualification-trace-prefix-live qualification-trace-pair-words-live qualification-trace-status-frame-live qualification-trace-status-scalar-live:
 	@set -eu; umask 077; test -n "$(TRACE_FRAME_LAB)" && test -n "$(SCHED_WORK)" || exit 2; \
 	src="$(CURDIR)/docs/qualification/dec31/trace-status-frame"; \
 	base=$$(cat "$$src/base"); out=$$(realpath -m "$(SCHED_WORK)"); faults="fault dirty"; links=0; \
 	case "$@" in \
+	*-serial37-live) src="$(CURDIR)/docs/qualification/dec31/trace-serial37"; base=$$(cat "$$src/base"); runs="serial37-1 asym-1 stock-1 asym-2 stock-2 serial37-2 stock-3 serial37-3 asym-3"; faults=; links=1;; \
 	*-four-live) src="$(CURDIR)/docs/qualification/dec31/trace-four"; base=$$(cat "$$src/base"); runs="four-1 inline-1 stock-1 inline-2 stock-2 four-2 stock-3 four-3 inline-3"; faults=; links=1;; \
 	*-inline-live) src="$(CURDIR)/docs/qualification/dec31/trace-inline"; base=$$(cat "$$src/base"); runs="inline-1 prefix-1 stock-1 prefix-2 stock-2 inline-2 stock-3 inline-3 prefix-3"; faults=; links=1;; \
 	*-prefix-live) src="$(CURDIR)/docs/qualification/dec31/trace-prefix"; base=$$(cat "$$src/base"); runs="prefix-1 group-1 stock-1 group-2 stock-2 prefix-2 stock-3 prefix-3 group-3"; faults=; links=1;; \
@@ -1133,6 +1134,7 @@ qualification-trace-four-live qualification-trace-inline-live qualification-trac
 		fault|dirty) v=$$n; expected=2;; *) v=trial;; esac; \
 		if test -n "$$v"; then \
 			archive="$$src/$$v.patch.gz"; if test "$$v" = group; then archive="$$src/../trace-group/trial.patch.gz"; fi; \
+			if test "$@" = qualification-trace-serial37-live; then case "$$n" in asym-*) archive="$$src/../trace-asymmetric/asym.patch.gz";; esac; fi; \
 			if test "$@" = qualification-trace-four-live; then case "$$n" in inline-*) archive="$$src/../trace-inline/trial.patch.gz";; esac; fi; \
 			if test "$@" = qualification-trace-inline-live; then case "$$n" in prefix-*) archive="$$src/../trace-prefix/trial.patch.gz";; esac; fi; \
 			gzip -dc "$$archive" >"$$out/$$v.patch"; \
@@ -1476,6 +1478,7 @@ qualification-trace-joined-replay qualification-trace-joined-screen \
 qualification-trace-prefix-replay qualification-trace-prefix-screen \
 qualification-trace-inline-replay qualification-trace-inline-screen \
 qualification-trace-four-replay qualification-trace-four-screen \
+qualification-trace-serial37-replay qualification-trace-serial37-screen \
 qualification-trace-deep-group-replay qualification-trace-deep-group-screen \
 qualification-trace-serial20-replay qualification-trace-serial20-screen \
 qualification-trace-unblock-replay qualification-trace-unblock-screen \
@@ -4942,3 +4945,20 @@ test-trace-four: test-trace-inline
 	test "$$(grep -Fc 'for (unsigned i = 0; i < AOS_CHILD_BATCH_SIZE; ++i) {' "$$dir/inline/$$parent")" = 1; \
 	sed '/for (unsigned i = 0; i < AOS_CHILD_BATCH_SIZE; ++i) {/i\#pragma clang loop unroll_count(4)' "$$dir/inline/$$parent" >"$$dir/expected"; \
 	cmp "$$dir/expected" "$$dir/four/$$parent"
+
+.PHONY: qualification-trace-serial37-replay qualification-trace-serial37-screen
+qualification-trace-serial37-screen: export SERIAL37_SCREEN := 1
+qualification-trace-serial37-replay qualification-trace-serial37-screen: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec31/trace-serial37
+qualification-trace-serial37-replay qualification-trace-serial37-screen: BATCH_REPLAY := budget::residency::admission::release::serial37::rotation
+
+.PHONY: test-trace-serial37
+test-trace-serial37:
+	@set -eu; dir=docs/qualification/dec31; work=$$(mktemp -d); trap 'rm -rf "$$work"' EXIT; \
+	gzip -dc "$$dir/trace-asymmetric/asym.patch.gz" >"$$work/control"; \
+	gzip -dc "$$dir/trace-serial37/trial.patch.gz" >"$$work/candidate"; \
+	sed '/^+/s|1000/25000|1480/37000|g; /^+/s/ ? 1000u :/ ? 1480u :/g; /^+/s/ ? 25000u :/ ? 37000u :/g' "$$work/control" >"$$work/expected"; \
+	cmp "$$work/expected" "$$work/candidate"; \
+	test "$$(grep -c '^+.*1480' "$$work/candidate")" = 4; \
+	test "$$(grep -c '^+.*37000' "$$work/candidate")" = 4; \
+	echo "PASS: serial budget, period, binding checks and marker only"
+qualification-trace-serial37-replay qualification-trace-serial37-screen: test-trace-serial37
