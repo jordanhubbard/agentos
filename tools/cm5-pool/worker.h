@@ -38,6 +38,9 @@ struct work_page {
   uint32_t header[HEADER_WORDS];
   uint32_t stage, mode, shader_bytes, probe;
   struct pool_device device;
+  // Linux SO_COOKIE identifies the inherited socket across exec.
+  // The supervisor retains a private copy. Software launches use zero.
+  uint64_t board_cookie;
   // Fresh zero-filled memfd per launch. Only compute_tile publishes this
   // after all callbacks, dispatches and probe checks return successfully.
   uint32_t completed;

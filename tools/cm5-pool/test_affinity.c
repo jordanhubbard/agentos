@@ -28,7 +28,21 @@
     }                                                                          \
   } while (0)
 
+// Only the fixture can displace the inherited descriptor. Keep the
+// supervisor's original claim and the descriptor number unchanged.
+static void displace_child_claim(const char *phase) {
+  const char *fault = getenv("CM5_TEST_CHILD_CLAIM");
+  if (!fault || strcmp(fault, phase))
+    return;
+  int other = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+  CHECK(other >= 0 && other != CLAIM_FD);
+  CHECK(dup3(other, CLAIM_FD, O_CLOEXEC) == CLAIM_FD);
+  close(other);
+}
+
 uint32_t pool_transform(uint32_t value, uint32_t index) {
+  if (!index)
+    displace_child_claim("callback");
   if (getenv("CM5_TEST_HARDWARE"))
     CHECK(fcntl(CLAIM_FD, F_GETFD) == FD_CLOEXEC);
   cpu_set_t mask;
@@ -87,11 +101,20 @@ static void claim_at_probe(void) {
         !WEXITSTATUS(status));
 }
 
+// Observe the stop in the supervisor. No standard stream crosses exec.
+static void stopped_tile(struct child tile) {
+  siginfo_t stop = {0};
+  CHECK(!waitid(P_PID, tile.pid, &stop, WSTOPPED | WEXITED));
+  CHECK(stop.si_pid == tile.pid && stop.si_code == CLD_STOPPED &&
+        stop.si_status == SIGSTOP);
+  CHECK(collect_tile(tile, WNOHANG) == -1);
+}
+
 // Leave an exited tile available for the real collector. Its work must
 // have succeeded before any change of admission or board ownership.
 static void claim_at_collect(void) {
   const char *cases[] = {"current", "replaced socket", "failed probe",
-                         "software probe", "identical probe"};
+                         "software probe", "identical probe", "changed cookie"};
   unsigned failures = 0;
   for (unsigned i = 0; i < sizeof(cases) / sizeof(*cases); ++i) {
     pid_t owner = fork();
@@ -99,17 +122,11 @@ static void claim_at_collect(void) {
     if (!owner) {
       CHECK(worker_ready(POOL_V3DV, NULL, 0));
       uint32_t h[HEADER_WORDS] = {[LENGTH] = POOL_CORES};
-      int gate[2];
-      CHECK(!pipe2(gate, O_CLOEXEC));
-      CHECK(dup2(gate[0], STDIN_FILENO) == STDIN_FILENO);
-      CHECK(!fcntl(STDIN_FILENO, F_SETFD, 0));
-      if (gate[0] != STDIN_FILENO)
-        close(gate[0]);
       CHECK(!setenv("CM5_TEST_HOLD_TILE", "1", 1));
       struct child c = start_tile(h, CPU_ONLY, NULL, POOL_V3DV, NULL, 0);
-      CHECK(collect_tile(c, WNOHANG) == -1);
+      stopped_tile(c);
       CHECK(!unsetenv("CM5_TEST_HOLD_TILE"));
-      close(gate[1]);
+      CHECK(!pidfd_send_signal(c.pidfd, SIGCONT, NULL, 0));
       siginfo_t info = {0};
       CHECK(!waitid(P_PID, c.pid, &info, WEXITED | WNOWAIT));
       CHECK(info.si_code == CLD_EXITED && !info.si_status &&
@@ -124,6 +141,8 @@ static void claim_at_collect(void) {
         CHECK(worker_ready(POOL_SOFTWARE, NULL, 0));
       if (i == 4)
         CHECK(worker_ready(POOL_V3DV, NULL, 0));
+      if (i == 5)
+        c.page->board_cookie ^= 1;
       int status = collect_tile(c, WNOHANG);
       CHECK(!munmap(c.page, sizeof(*c.page)));
       fprintf(stderr, "collect %s status=%d expected=%d\n", cases[i], status,
@@ -217,24 +236,27 @@ static void claim_identity(void) {
   CHECK(!failures);
 }
 
-// Hold the real exec'd tile before compute_tile or any callback.
-// Closing the test's pipe releases it even if the fixture exits early.
+// Stop the real exec'd tile before compute_tile. The supervisor alone
+// reports its child's PID after observing the stop. A failed test closes
+// the gate, making the supervisor exit and release any surviving child.
 static void supervisor_loss(void) {
   int gate[2], ready[2], status;
   CHECK(!prctl(PR_SET_CHILD_SUBREAPER, 1));
-  CHECK(!pipe(gate) && !pipe(ready));
+  CHECK(!pipe2(gate, O_CLOEXEC) && !pipe2(ready, O_CLOEXEC));
   pid_t owner = fork();
   CHECK(owner >= 0);
   if (!owner) {
     close(gate[1]);
     close(ready[0]);
-    CHECK(dup2(gate[0], STDIN_FILENO) == STDIN_FILENO);
-    CHECK(dup2(ready[1], STDOUT_FILENO) == STDOUT_FILENO);
     CHECK(worker_ready(POOL_V3DV, NULL, 0));
-    CHECK(!setenv("CM5_TEST_HOLD_EXEC", "1", 1));
+    CHECK(!setenv("CM5_TEST_HOLD_TILE", "1", 1));
     uint32_t header[HEADER_WORDS] = {[LENGTH] = POOL_CORES};
     struct child tile = start_tile(header, CPU_ONLY, NULL, POOL_V3DV, NULL, 0);
-    _exit(collect_tile(tile, 0));
+    stopped_tile(tile);
+    CHECK(write(ready[1], &tile.pid, sizeof(tile.pid)) == sizeof(tile.pid));
+    char byte;
+    CHECK(read(gate[0], &byte, 1) == 0);
+    _exit(3);
   }
   close(gate[0]);
   close(ready[1]);
@@ -345,18 +367,42 @@ static void scenario(const char *name, enum pool_mode mode, unsigned count,
   CHECK(!munmap(c.page, sizeof(*c.page)));
 }
 
+// A failed child-side substitution must not cost the supervisor its
+// own admission. No callback before the entry check. A late change
+// allows the transform to run but must withhold the completion flag.
+static void child_claim(void) {
+  const char *cases[] = {"entry", "callback", "current"};
+  unsigned failures = 0;
+  const uint32_t h[HEADER_WORDS] = {[LENGTH] = POOL_CORES};
+  CHECK(!setenv("CM5_TEST_CHILD_CLAIM", "entry", 1));
+  int ready = worker_ready(POOL_V3DV, NULL, 0);
+  fprintf(stderr, "child claim probe ready=%d expected=0\n", ready);
+  failures += ready != 0;
+  CHECK(!unsetenv("CM5_TEST_CHILD_CLAIM"));
+  CHECK(worker_ready(POOL_V3DV, NULL, 0));
+  for (unsigned i = 0; i < 3; i++) {
+    CHECK(!setenv("CM5_TEST_CHILD_CLAIM", cases[i], 1));
+    struct child c = start_tile(h, CPU_ONLY, NULL, POOL_V3DV, NULL, 0);
+    int status = collect_tile(c, 0);
+    unsigned done = __atomic_load_n(&c.page->completed, __ATOMIC_ACQUIRE);
+    unsigned words = 0;
+    for (unsigned j = 0; j < POOL_CORES; ++j)
+      words += (c.page->data[j] & 255) == j + 1;
+    fprintf(stderr, "child claim %s status=%d done=%u words=%u\n",
+            cases[i], status, done, words);
+    failures += status != (i != 2) || done != (i == 2) ||
+                words != (i ? POOL_CORES : 0);
+    CHECK(!munmap(c.page, sizeof(*c.page)));
+  }
+  CHECK(!unsetenv("CM5_TEST_CHILD_CLAIM"));
+  CHECK(!failures);
+}
+
 int main(int argc, char **argv) {
   if (argc == 2 && !strcmp(argv[1], "--compute")) {
-    if (getenv("CM5_TEST_HOLD_TILE")) {
-      char byte;
-      CHECK(read(STDIN_FILENO, &byte, 1) == 0);
-    }
-    if (getenv("CM5_TEST_HOLD_EXEC")) {
-      pid_t pid = getpid();
-      CHECK(write(STDOUT_FILENO, &pid, sizeof(pid)) == sizeof(pid));
-      char byte;
-      CHECK(read(STDIN_FILENO, &byte, 1) == 0);
-    }
+    displace_child_claim("entry");
+    if (getenv("CM5_TEST_HOLD_TILE"))
+      CHECK(!raise(SIGSTOP));
     cpu_set_t before, after;
     CHECK(!sched_getaffinity(0, sizeof(before), &before));
     int status = compute_tile();
@@ -375,15 +421,17 @@ int main(int argc, char **argv) {
   CHECK(!unsetenv("GOMP_CPU_AFFINITY"));
   CHECK(!setenv("OMP_THREAD_LIMIT", "4", 1));
   CHECK(!setenv("OMP_DYNAMIC", "FALSE", 1));
-  CHECK(!unsetenv("CM5_TEST_HOLD_EXEC"));
   CHECK(!unsetenv("CM5_TEST_HOLD_TILE"));
   CHECK(!setenv("OMP_PROC_BIND", "false", 1));
   CHECK(!unsetenv("OMP_PLACES"));
+  CHECK(!unsetenv("CM5_TEST_CHILD_CLAIM"));
+  CHECK(!unsetenv("CM5_TEST_HARDWARE"));
   reject_ranges();
   claim_identity();
   claim_at_collect();
   claim_at_probe();
   supervisor_loss();
+  child_claim();
   execution_budget();
   scenario("four", POOL_V3DV, 4, NULL, 1);
   scenario("reduced", POOL_V3DV, 3, NULL, 0);

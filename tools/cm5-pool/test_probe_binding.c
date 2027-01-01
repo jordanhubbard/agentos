@@ -58,6 +58,8 @@ static int damaged_probe(const char *fault) {
     p->stage = CPU_ONLY;
   else if (!strcmp(fault, "probe"))
     p->probe = 0;
+  else if (!strcmp(fault, "cookie"))
+    p->board_cookie ^= 1;
   else if (!strcmp(fault, "supervisor"))
     p->supervisor = 0;
   else {
@@ -143,7 +145,7 @@ int main(int argc, char **argv) {
   shader[changed] = 7;
   tile("restored shader", DISPATCHED);
   const char *faults[] = {"shader", "length", "mode", "stage",
-                          "probe", "supervisor", "header"};
+                          "probe", "supervisor", "header", "cookie"};
   for (unsigned i = 0; i < sizeof(faults) / sizeof(faults[0]); ++i) {
     assert(worker_ready(POOL_SOFTWARE, shader, bytes));
     assert(!setenv("CM5_DAMAGED_PROBE", faults[i], 1));

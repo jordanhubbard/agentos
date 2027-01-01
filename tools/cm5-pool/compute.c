@@ -11,6 +11,7 @@
 #include <string.h>
 #include <sys/mman.h>
 #include <sys/prctl.h>
+#include <sys/socket.h>
 #include <sys/stat.h>
 #include <unistd.h>
 #include <vulkan/vulkan.h>
@@ -306,6 +307,16 @@ static int assign_cpus(const cpu_set_t masks[POOL_CORES], int assignment[],
   return 0;
 }
 
+// An open descriptor is insufficient. Check the same socket the
+// supervisor selected, including after callbacks and driver activity.
+static int inherited_claim(uint64_t expected) {
+  uint64_t cookie;
+  socklen_t size = sizeof(cookie);
+  return !getsockopt(CLAIM_FD, SOL_SOCKET, SO_COOKIE, &cookie, &size) &&
+         size == sizeof(cookie) && cookie == expected &&
+         fcntl(CLAIM_FD, F_GETFD) == FD_CLOEXEC;
+}
+
 int compute_tile(void) {
   // A process-local timeout bounds the trusted callback and GPU wait.
   alarm(20);
@@ -331,8 +342,14 @@ int compute_tile(void) {
             page->shader_bytes % 4 == 0);
   // The spawn action deliberately passed this descriptor through one
   // exec. Do not let another executable retain it after the tile exits.
-  if (page->mode == POOL_V3DV)
+  const uint64_t expected_cookie = page->board_cookie;
+  const int hardware = page->mode == POOL_V3DV;
+  if (hardware) {
     REQUIRE(fcntl(CLAIM_FD, F_SETFD, FD_CLOEXEC) == 0);
+    REQUIRE(inherited_claim(expected_cookie));
+  } else {
+    REQUIRE(!expected_cookie);
+  }
 #ifdef CM5_POOL_TEST
   const char *early = getenv("CM5_SUPERVISOR_FAULT");
   if (page->probe && early && !strcmp(early, "empty-probe"))
@@ -382,6 +399,8 @@ int compute_tile(void) {
         expected[i] = pool_shader_probe(i, &page->data[i]);
     }
     probe_step(page->probe, "reference");
+    if (hardware)
+      REQUIRE(inherited_claim(expected_cookie));
     dispatch(page->mode, page->data, n, page->shader, page->shader_bytes,
              expected, &page->device);
     if (expected) {
@@ -429,6 +448,8 @@ int compute_tile(void) {
   if (!page->probe && early && !strcmp(early, "empty-tile"))
     _exit(0);
 #endif
+  if (hardware)
+    REQUIRE(inherited_claim(expected_cookie));
   __atomic_store_n(&page->completed, 1, __ATOMIC_RELEASE);
 #ifdef CM5_POOL_TEST
   // Damage only the completed request. Keep every computed word intact.

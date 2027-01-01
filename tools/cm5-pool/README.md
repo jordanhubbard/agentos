@@ -685,6 +685,16 @@ invalidates hardware dispatch even for CPU-only tiles. If the socket
 is lost, stop the affected supervisor and its descendants before
 starting a new worker. A fresh successful hardware probe is required.
 
+The [exec check](../../docs/qualification/dec31/cm5-exec-claim/) carries
+the supervisor socket cookie in the private work page. Hardware workers
+verify descriptor 4 on entry, before Vulkan dispatch and before reporting
+completion. The supervisor also checks the page cookie after exit.
+This detects persistent descriptor substitution in cooperating workers.
+The page is writable and the cookie is an identifier. A hostile callback
+can forge state or restore a socket between checks. The private layout
+changed, so rebuild workers and refresh pins before deployment.
+The same-boot target now includes test-cm5-affinity.
+
 A [completion check](../../docs/qualification/dec31/cm5-collect/)
 also verifies the hardware socket at reap, including for readiness.
 Drain or discard all hardware and compute tiles before probing again.
