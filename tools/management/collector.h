@@ -21,16 +21,16 @@
 static int start_segment(uint64_t start)
 {
     if (start) {
-        if (unlink("/run/capture.json")) err(1, "withdraw offsets");
-        if (rename("/run/target", "/run/previous")) err(1, "rotate");
+        if (unlink(CAPTURE_PATH("capture.json"))) err(1, "withdraw offsets");
+        if (rename(CAPTURE_PATH("target"), CAPTURE_PATH("previous"))) err(1, "rotate");
     }
-    int output = open("/run/target", O_WRONLY | O_CREAT | O_EXCL, 0600);
+    int output = open(CAPTURE_PATH("target"), O_WRONLY | O_CREAT | O_EXCL, 0600);
     if (output < 0) err(1, "capture");
-    int status = open("/run/capture.next", O_WRONLY | O_CREAT | O_EXCL, 0600);
+    int status = open(CAPTURE_PATH("capture.next"), O_WRONLY | O_CREAT | O_EXCL, 0600);
     if (status < 0) err(1, "capture report");
     if (dprintf(status, CAPTURE_FORMAT "\n",
                 start / SEGMENT, start, start ? start - SEGMENT : 0) < 0 ||
-        close(status) || rename("/run/capture.next", "/run/capture.json"))
+        close(status) || rename(CAPTURE_PATH("capture.next"), CAPTURE_PATH("capture.json")))
         err(1, "publish offsets");
     return output;
 }

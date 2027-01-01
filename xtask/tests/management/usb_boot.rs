@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 use super::*;
+#[path = "dual_console.rs"]
+mod dual_console;
 #[path = "ssh_fit.rs"]
 mod ssh_fit;
 use std::os::unix::net::UnixStream;

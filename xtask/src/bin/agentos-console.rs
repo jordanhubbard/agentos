@@ -345,6 +345,29 @@ fn main() -> Result<()> {
     Ok(())
 }
 
+fn capture_request(selector: Option<&str>, previous: Option<&Frame>) -> Result<String> {
+    let mut command = String::from("aos-capture");
+    if let Some(selector) = selector {
+        let (slot, serial) = selector
+            .split_once(':')
+            .context("expected MGMT_USB=slot:serial")?;
+        // OpenSSH passes this string to the manager's root shell.
+        ensure!(
+            matches!(slot, "0" | "1")
+                && (1..=64).contains(&serial.len())
+                && serial
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_')),
+            "invalid MGMT_USB selector"
+        );
+        command.push_str(&format!(" --usb {slot} {serial}"));
+    }
+    if let Some(p) = previous {
+        command.push_str(&format!(" {} {}", p.boot_id, p.end()));
+    }
+    Ok(command)
+}
+
 fn fetch(
     archive: &Archive,
     name: &OsStr,
@@ -352,10 +375,13 @@ fn fetch(
     hash: Option<&mut Sha256>,
 ) -> Result<Frame> {
     archive.check()?;
-    let request = match previous {
-        Some(p) => format!("aos-capture {} {}", p.boot_id, p.end()),
-        None => "aos-capture".into(),
-    };
+    let usb = env::var_os("MGMT_USB");
+    let request = capture_request(
+        usb.as_deref()
+            .map(|v| v.to_str().context("invalid MGMT_USB encoding"))
+            .transpose()?,
+        previous,
+    )?;
     let address = match env::var("MGMT_ADDRESS") {
         Ok(ip) => address::validate(ip.parse()?)?,
         Err(env::VarError::NotPresent) => std::net::Ipv4Addr::LOCALHOST,
@@ -419,6 +445,32 @@ mod tests {
     use super::*;
 
     const ID: &str = "12345678-abcd-4321-8123-456789abcdef";
+    #[test]
+    fn usb_selector() {
+        assert_eq!(capture_request(None, None).unwrap(), "aos-capture");
+        assert_eq!(
+            capture_request(Some("1:PC-a_9"), None).unwrap(),
+            "aos-capture --usb 1 PC-a_9"
+        );
+        for bad in [
+            "",
+            "2:x",
+            "01:x",
+            "1:",
+            ":foo",
+            "0:x;id",
+            "0:$(id)",
+            "1:x\n",
+            "1:x:y",
+            "1:/",
+            "0:a b",
+            "1:é",
+            &format!("1:{}", "a".repeat(65)),
+        ] {
+            assert!(capture_request(Some(bad), None).is_err(), "{bad:?}");
+        }
+    }
+
     #[test]
     fn renamed_after_final_check() -> Result<()> {
         let root = tempfile::tempdir()?;

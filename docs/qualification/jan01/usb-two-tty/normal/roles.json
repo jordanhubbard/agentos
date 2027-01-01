@@ -1,0 +1,74 @@
+[
+  {
+    "capture": {
+      "discarded_bytes": 0,
+      "rotations": 0,
+      "target_start": 0
+    },
+    "elapsed_ms": 57487,
+    "identity": "^@ok\r\narm-installer\r\nuid=0(root) gid=0(root) groups=0(root)\r\n4fa2589c-7daf-4d46-bfef-9781d7937123\r\nConnection to 127.0.0.1 closed.\r\r\n",
+    "marker": "AOS pi5b readback passed - persistence unverified",
+    "port": 37461,
+    "replay_denied": true,
+    "reverse_forward_denied": true,
+    "revoked": true,
+    "role": "arm-installer",
+    "snapshot_bytes": 578,
+    "wrong_host_denied": true,
+    "wrong_key_denied": true
+  },
+  {
+    "capture": {
+      "discarded_bytes": 0,
+      "rotations": 0,
+      "target_start": 0
+    },
+    "elapsed_ms": 26122,
+    "identity": "^@ok\r\narm-runtime\r\nuid=0(root) gid=0(root) groups=0(root)\r\nfd39cecc-7049-401e-8353-4607391475d2\r\nConnection to 127.0.0.1 closed.\r\r\n",
+    "marker": "AOS node management UART ready",
+    "port": 38825,
+    "replay_denied": true,
+    "reverse_forward_denied": true,
+    "revoked": true,
+    "role": "arm-runtime",
+    "snapshot_bytes": 3135,
+    "wrong_host_denied": true,
+    "wrong_key_denied": true
+  },
+  {
+    "capture": {
+      "discarded_bytes": 0,
+      "rotations": 0,
+      "target_start": 0
+    },
+    "elapsed_ms": 33154,
+    "identity": "^@ok\r\ninstaller\r\nuid=0(root) gid=0(root) groups=0(root)\r\nbb6642d3-212f-4aad-bda6-45639ecc716a\r\nConnection to 127.0.0.1 closed.\r\r\n",
+    "marker": "AOS pc99 readback passed - persistence unverified",
+    "port": 38377,
+    "replay_denied": true,
+    "reverse_forward_denied": true,
+    "revoked": true,
+    "role": "installer",
+    "snapshot_bytes": 541,
+    "wrong_host_denied": true,
+    "wrong_key_denied": true
+  },
+  {
+    "capture": {
+      "discarded_bytes": 0,
+      "rotations": 0,
+      "target_start": 0
+    },
+    "elapsed_ms": 23524,
+    "identity": "^@ok\r\nruntime\r\nuid=0(root) gid=0(root) groups=0(root)\r\nd0e04797-e787-4679-aca3-224eaaf893b9\r\nConnection to 127.0.0.1 closed.\r\r\n",
+    "marker": "[rt] parking on fault_ep",
+    "port": 33781,
+    "replay_denied": true,
+    "reverse_forward_denied": true,
+    "revoked": true,
+    "role": "runtime",
+    "snapshot_bytes": 10253,
+    "wrong_host_denied": true,
+    "wrong_key_denied": true
+  }
+]
