@@ -37,7 +37,7 @@ static void invoke(int expected, const char *output)
     if (!child) {
         assert(freopen(output, "w", stdout));
         char *args[] = {"aos-node", "1", "status", NULL};
-        exit(run_node(3, args, "lock", "wire", "claim"));
+        exit(run_node(3, args, "lock", "wire", "claim", "short"));
     }
     int status;
     assert(waitpid(child, &status, 0) == child);
@@ -105,7 +105,7 @@ static void inspect_case(char *id, int expected, const char *receipt)
         assert(dup2(output[1], STDOUT_FILENO) == STDOUT_FILENO);
         close(output[1]);
         char *args[] = {"aos-node", "inspect", id, NULL};
-        exit(run_node(3, args, "guard", "absent-port", "claim"));
+        exit(run_node(3, args, "guard", "absent-port", "claim", "short"));
     }
     close(output[1]);
     int status;
@@ -154,6 +154,53 @@ static void inspect_cases(int fd, const char *receipt)
     puts("PASS: read-only Arm recovery, lock, lengths, ID and six altered replies");
 }
 
+static void short_cases(void)
+{
+    progress_claim_t job;
+    uint64_t ns;
+    assert(read_short("short", JOB_ID, &job, &ns));
+    assert(ns >= 500000000 && count(&job.replies[3], 0) == 3840);
+    assert(!read_short("short", "00000000000000000000000000000000", &job, &ns));
+    int fd = open("short", O_RDWR);
+    struct stat st;
+    short_record_t original;
+    assert(fd >= 0 && !fstat(fd, &st) && !(st.st_mode & 077));
+    assert(read(fd, &original, sizeof original) == sizeof original);
+    save_short("short", &job, 8000000000ULL);
+    uint64_t repeated;
+    assert(read_short("short", JOB_ID, &job, &repeated) && repeated == ns);
+    for (unsigned i = 0; i < 6; ++i) {
+        short_record_t bad = original;
+        bad.job.replies[i].seq ^= 1;
+        bad.job.replies[i].check ^= 1;
+        assert(pwrite(fd, &bad, sizeof bad, 0) == sizeof bad);
+        assert(!read_short("short", JOB_ID, &job, &ns));
+    }
+    for (unsigned i = 0; i < 2; ++i) {
+        short_record_t bad = original;
+        uint64_t duration = i ? 10000000000ULL : 499999999;
+        memcpy(bad.duration, &duration, sizeof duration);
+        assert(pwrite(fd, &bad, sizeof bad, 0) == sizeof bad);
+        assert(!read_short("short", JOB_ID, &job, &ns));
+    }
+    // A well-formed successful transcript cannot serve as a short refusal.
+    short_record_t success = original;
+    success.job.replies[3].counters[0][1] = 16;
+    success.job.replies[3].check ^= 15 ^ 16;
+    assert(!progress_error(success.job.replies));
+    assert(pwrite(fd, &success, sizeof success, 0) == sizeof success);
+    assert(!read_short("short", JOB_ID, &job, &ns));
+    assert(pwrite(fd, &original, sizeof original, 0) == sizeof original);
+    assert(!ftruncate(fd, sizeof original + 1) && !read_short("short", JOB_ID, &job, &ns));
+    assert(!ftruncate(fd, sizeof original - 1) && !read_short("short", JOB_ID, &job, &ns));
+    assert(!close(fd) && !unlink("short") && !mkfifo("short", 0600));
+    assert(!read_short("short", JOB_ID, &job, &ns));
+    assert(!unlink("short") && !symlink("claim", "short"));
+    assert(!read_short("short", JOB_ID, &job, &ns));
+    assert(!unlink("short"));
+    puts("PASS: short evidence bound to request, six frames, interval and file shape");
+}
+
 static void job_exchange(enum scenario mode)
 {
     int claim = open("claim", O_CREAT | O_EXCL | O_RDWR, 0600);
@@ -180,7 +227,7 @@ static void job_exchange(enum scenario mode)
         reject_clock = mode == CLOCK_ERROR;
         premature = mode == EARLY;
         alarm(5);
-        progress(wire[1], claim, JOB_ID);
+        progress(wire[1], claim, JOB_ID, "short");
         if (mode == INTERRUPT) assert(caught == SIGUSR1 && interrupted == 1);
         exit(0);
     }
@@ -241,6 +288,8 @@ static void job_exchange(enum scenario mode)
                                 "\"seq\":6,\"epoch\":2,\"retired\":1}\n"));
         inspect_cases(claim, receipt);
     } else assert(n == 0 && lseek(claim, 0, SEEK_END) == 0);
+    if (mode == SHORT) short_cases();
+    else assert(access("short", F_OK) == -1 && errno == ENOENT);
     close(claim);
     assert(!unlink("claim"));
     close(wire[0]);

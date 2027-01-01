@@ -19,6 +19,8 @@ mod installed_pc;
 mod reboot;
 #[path = "management/restart.rs"]
 mod restart;
+#[path = "management/short.rs"]
+mod short;
 #[path = "management/tcg.rs"]
 mod tcg;
 #[path = "management/uart.rs"]

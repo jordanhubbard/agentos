@@ -126,6 +126,41 @@ static const char *progress_error(const arm_reply_t *r)
     return NULL;
 }
 
+// Boot-local refusal evidence only. Never put this in the claim slot.
+// A missing, partial or invalid record leaves the guard authoritative.
+typedef struct {
+    progress_claim_t job;
+    uint8_t duration[sizeof(uint64_t)];
+} short_record_t;
+_Static_assert(sizeof(short_record_t) == sizeof(progress_claim_t) + 8, "short layout");
+
+static void save_short(const char *path, const progress_claim_t *saved, uint64_t ns)
+{
+    short_record_t record = {.job = *saved};
+    memcpy(record.duration, &ns, sizeof ns);
+    int fd = open(path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_NONBLOCK, 0600);
+    if (fd < 0) return;
+    ssize_t n = write(fd, &record, sizeof record);
+    if (close(fd) || n != sizeof record) warnx("short diagnostic incomplete");
+}
+
+static int read_short(const char *path, const char *id, progress_claim_t *job, uint64_t *ns)
+{
+    short_record_t record;
+    struct stat st;
+    int fd = open(path, O_RDONLY | O_NONBLOCK | O_NOFOLLOW);
+    if (fd < 0) return 0;
+    int valid = !fstat(fd, &st) && S_ISREG(st.st_mode) && st.st_size == sizeof record &&
+                read(fd, &record, sizeof record) == sizeof record;
+    if (close(fd) || !valid || memcmp(record.job.id, id, REQUEST_LEN)) return 0;
+    const char *reason = progress_error(record.job.replies);
+    if (!reason || strcmp(reason, "short")) return 0;
+    memcpy(ns, record.duration, sizeof *ns);
+    if (*ns < 500000000 || *ns >= UINT64_C(10000000000)) return 0;
+    *job = record.job;
+    return 1;
+}
+
 static void report_progress(const char *id, const arm_reply_t *r)
 {
     printf("{\"request\":\"%s\",\"before\":%" PRIu64 ",\"after\":%" PRIu64
@@ -175,7 +210,7 @@ static int progress_interval(uint64_t *ns)
 }
 
 // Never wait on the SSH reader while the worker is running.
-static void progress(int fd, int claim, const char *id)
+static void progress(int fd, int claim, const char *id, const char *short_path)
 {
     progress_claim_t saved;
     uint64_t interval_ns = 0;
@@ -191,6 +226,7 @@ static void progress(int fd, int claim, const char *id)
     }
     if (clock_error) errx(1, "progress clock failed, fence target (%d)", clock_error);
     const char *reason = progress_error(saved.replies);
+    if (reason && !strcmp(reason, "short")) save_short(short_path, &saved, interval_ns);
     if (reason) errx(1, "invalid progress evidence, fence target (%s before=%" PRIu64
                      " after=%" PRIu64 ") interval_ns=%" PRIu64, reason, count(&saved.replies[2], 0),
                      count(&saved.replies[3], 0), interval_ns);
@@ -202,7 +238,8 @@ static void progress(int fd, int claim, const char *id)
     report_progress(id, saved.replies);
 }
 
-static int run_node(int argc, char **argv, const char *guard, const char *port, const char *claim_path)
+static int run_node(int argc, char **argv, const char *guard, const char *port,
+                    const char *claim_path, const char *short_path)
 {
     arm_request_t req = {.version = PORT_VERSION};
     int job = argc == 3 && !strcmp(argv[1], "progress");
@@ -226,6 +263,14 @@ static int run_node(int argc, char **argv, const char *guard, const char *port, 
     if (lock < 0 || flock(lock, (inspect ? LOCK_SH : LOCK_EX) | LOCK_NB)) err(1, "operator busy");
     struct stat st;
     if (fstat(lock, &st) || !S_ISREG(st.st_mode)) errx(1, "invalid control lock");
+    if (inspect && st.st_size == 1) {
+        progress_claim_t failed;
+        uint64_t ns;
+        if (read_short(short_path, argv[2], &failed, &ns))
+            errx(1, "previous exchange uncertain, fence target before recovery "
+                 "(short before=%" PRIu64 " after=%" PRIu64 ") interval_ns=%" PRIu64,
+                 count(&failed.replies[2], 0), count(&failed.replies[3], 0), ns);
+    }
     if (st.st_size) errx(1, "previous exchange uncertain, fence target before recovery");
     if (inspect) return inspect_progress(claim_path, argv[2]);
     int claim = -1;
@@ -239,7 +284,7 @@ static int run_node(int argc, char **argv, const char *guard, const char *port, 
     // Alarm, kill, short I/O and failed validation leave the marker set.
     if (ftruncate(lock, 1)) err(1, "arm control lock");
     if (job) {
-        progress(fd, claim, argv[2]);
+        progress(fd, claim, argv[2], short_path);
         if (fflush(stdout) || ferror(stdout)) err(1, "progress output uncertain");
         if (ftruncate(lock, 0)) err(1, "clear control lock");
         return 0;
@@ -258,5 +303,6 @@ static int run_node(int argc, char **argv, const char *guard, const char *port, 
 
 int main(int argc, char **argv)
 {
-    return run_node(argc, argv, "/run/node.lock", "/dev/aos-control", "/run/progress.claim");
+    return run_node(argc, argv, "/run/node.lock", "/dev/aos-control", "/run/progress.claim",
+                    "/run/progress.short");
 }

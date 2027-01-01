@@ -173,7 +173,39 @@ pub(super) fn placement(
         if let Some(root) = prior {
             ok(restart::place(root, &pool, "arm-progress").output()?)?
         } else {
-            ok(run(pool.clone())?)?
+            let start = Instant::now();
+            let before = arm_cpu(arm_pid);
+            let job = run(pool.clone())?;
+            let after = arm_cpu(arm_pid);
+            fs::write(
+                out.join("arm-submission.json"),
+                serde_json::to_vec_pretty(&json!({
+                    "boot":arm_boot,"arm_pid":arm_pid,"before":before,"after":after,
+                    "elapsed_ns":start.elapsed().as_nanos(),"status":job.status.code(),
+                    "stdout_bytes":job.stdout.len(),"diagnostic":String::from_utf8_lossy(&job.stderr)
+                }))?,
+            )?;
+            if !job.status.success() {
+                // The only follow-up is a read. Preserve the original refusal.
+                let text = String::from_utf8_lossy(&job.stderr);
+                let prefix = format!("Arm submission MGMT_MANAGER={arm_boot} MGMT_REQUEST=");
+                if let Some(id) = text.lines().next().and_then(|l| l.strip_prefix(&prefix)) {
+                    if id.len() == 32
+                        && id.bytes().all(|c| c.is_ascii_hexdigit())
+                        && text.contains("(short before=")
+                    {
+                        let probe = inspect(&pool, arm_boot, id)?;
+                        fs::write(
+                            out.join("arm-refusal.json"),
+                            serde_json::to_vec_pretty(&json!({
+                                "boot":arm_boot,"request":id,"status":probe.status.code(),
+                                "stdout_bytes":probe.stdout.len(),"diagnostic":String::from_utf8_lossy(&probe.stderr)
+                            }))?,
+                        )?;
+                    }
+                }
+            }
+            ok(job)?
         }
     };
     let v: serde_json::Value = serde_json::from_str(&raw)?;
