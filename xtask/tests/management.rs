@@ -21,6 +21,8 @@ mod local;
 mod reboot;
 #[path = "management/restart.rs"]
 mod restart;
+#[path = "management/saved.rs"]
+mod saved;
 #[path = "management/short.rs"]
 mod short;
 #[path = "management/tcg.rs"]

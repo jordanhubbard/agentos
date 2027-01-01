@@ -6,11 +6,16 @@ use serde_json::Value;
 
 pub(super) struct Prior<'a> {
     pub root: &'a Path,
-    pub keys: &'a Path,
+    pub source: Previous<'a>,
+}
+
+pub(super) enum Previous<'a> {
+    InProcess { keys: &'a Path },
+    Saved { last: &'a Path, output: &'a Path },
 }
 
 fn read_json(path: &Path) -> Result<Value> {
-    Ok(serde_json::from_slice(&fs::read(path)?)?)
+    Ok(serde_json::from_str(&saved::text(path)?)?)
 }
 
 pub(super) fn place(root: &Path, pool: &Value, job: &str) -> Command {
@@ -25,7 +30,11 @@ pub(super) fn place(root: &Path, pool: &Value, job: &str) -> Command {
 
 impl Prior<'_> {
     pub fn challenge(&self, pool: &Value, pc: &Client, arm: &Client) -> Result<()> {
-        let mut events = File::create_new(self.root.join("challenges.jsonl"))?;
+        let (last, output) = match self.source {
+            Previous::InProcess { .. } => (self.root, self.root),
+            Previous::Saved { last, output } => (last, output),
+        };
+        let mut events = File::create_new(output.join("challenges.jsonl"))?;
         for (index, node, key, witness, job, pending) in [
             (
                 0,
@@ -44,8 +53,10 @@ impl Prior<'_> {
                 "b",
             ),
         ] {
-            node.deny(&self.keys.join(key), "Permission denied")?;
-            let prior = read_json(&self.root.join(witness))?;
+            if let Previous::InProcess { keys } = self.source {
+                node.deny(&keys.join(key), "Permission denied")?;
+            }
+            let prior = read_json(&last.join(witness))?;
             let retired = prior["manager"].as_str().context("missing prior manager")?;
             let id = prior["receipt"]["request"]
                 .as_str()
@@ -118,13 +129,16 @@ pub(super) fn finish(root: &Path) -> Result<()> {
 }
 
 fn check_challenges(root: &Path, events: &[Value]) -> Result<()> {
+    verify_challenges(root, &root.join("restart"), events)
+}
+pub(super) fn verify_challenges(root: &Path, next: &Path, events: &[Value]) -> Result<()> {
     ensure!(events.len() == 6);
     for (group, job, witness, pending) in [
         (0, "arm-progress", "arm-reconciled.json", "a"),
         (1, "pc99-survivor", "reconciled.json", "b"),
     ] {
         let old = read_json(&root.join(witness))?;
-        let new = read_json(&root.join("restart").join(witness))?;
+        let new = read_json(&next.join(witness))?;
         let id = old["receipt"]["request"]
             .as_str()
             .context("missing request")?;

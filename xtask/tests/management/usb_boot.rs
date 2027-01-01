@@ -79,6 +79,7 @@ pub(super) fn expected_usb_sizes() -> Result<(u64, u64)> {
 }
 
 enum UsbMode {
+    Persist,
     Replace,
     Build,
     Gateway,
@@ -104,11 +105,15 @@ fn qualify_inner(
     let repo = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
     let dir = tempfile::tempdir()?;
     let root = dir.path();
+    let persist = matches!(mode, UsbMode::Persist);
     let replace = matches!(mode, UsbMode::Replace);
     let gateway = matches!(mode, UsbMode::Gateway);
     let direct = matches!(mode, UsbMode::Enrolled);
     let pair = scenario.is_some();
     let history = scenario == Some(installed_pc::Scenario::Journal);
+    if persist {
+        ensure!(history && !cold && env::var_os("AOS_PC99_DISPLAY").is_none());
+    }
     if history {
         use std::os::unix::fs::DirBuilderExt;
         fs::DirBuilder::new()
@@ -388,6 +393,23 @@ fn qualify_inner(
             },
         )?;
         verify(&inputs, "after")?;
+        if persist {
+            // Move exactly the USB outputs and the target firmware. Never
+            // preserve manager initrds, enrollment files or SSH key trees.
+            let pending = out.join("pending-media");
+            fs::create_dir(&pending)?;
+            for name in ["installed.raw", "port.raw", "port-boot.bin"] {
+                fs::rename(inputs.join(name), pending.join(name))?;
+                File::open(pending.join(name))?.sync_all()?;
+            }
+            verify(&pending, "saved")?;
+            let firmware = include_str!("../../../boards/qemu-aarch64/admission.sha256")
+                .lines()
+                .find_map(|l| l.strip_suffix("  admission/port-boot.bin"))
+                .unwrap();
+            check(&pending.join("port-boot.bin"), firmware)?;
+            fs::rename(&pending, out.join("media"))?;
+        }
         if cold {
             history::offline(out)?;
             let next = root.join("new");
@@ -406,7 +428,7 @@ fn qualify_inner(
             verify(&next, "restart-before")?;
             let prior = restart::Prior {
                 root: out,
-                keys: &inputs,
+                source: restart::Previous::InProcess { keys: &inputs },
             };
             run_with_ready(
                 repo,
@@ -430,6 +452,7 @@ fn qualify_inner(
             )?;
             verify(&next, "restart-after")?;
         }
+        identities.sync_all()?;
     }
     drop(held);
     // Explicit private export only after the firmware boot, disk checks
@@ -469,7 +492,7 @@ fn qualify_inner(
     fs::write(
         out.join("result.json"),
         serde_json::to_vec_pretty(
-            &json!({"passed":true,"replacement_checked":replace,"direct":direct,"cold_restart":cold,"fenced_pending_status":fence,"ready_ms":ready,"elapsed_ms":start.elapsed().as_millis(),"disks":evidence,"placement":pair,"same_inodes_checked":pair,"offline_history":history,"discarded_replies":scenario==Some(installed_pc::Scenario::Discard),"physical":false,"pi_executed":false}),
+            &json!({"passed":true,"persistent_pair":persist,"replacement_checked":replace,"direct":direct,"cold_restart":cold,"fenced_pending_status":fence,"ready_ms":ready,"elapsed_ms":start.elapsed().as_millis(),"disks":evidence,"placement":pair,"same_inodes_checked":pair,"offline_history":history,"discarded_replies":scenario==Some(installed_pc::Scenario::Discard),"physical":false,"pi_executed":false}),
         )?,
     )?;
     Ok(())
@@ -559,6 +582,20 @@ fn replacement(
             && !prompt.contains("Checking for blank media")
     );
     Ok(())
+}
+
+#[test]
+#[ignore = "retain installed QEMU targets for a separate boot"]
+fn persist() -> Result<()> {
+    report("MGMT_RESULT", |out| {
+        qualify_inner(
+            out,
+            UsbMode::Persist,
+            Some(installed_pc::Scenario::Journal),
+            false,
+            reboot::LateStatus::Resume,
+        )
+    })
 }
 
 #[test]
