@@ -35,12 +35,35 @@ fn stopped(pid: u32) -> Result<bool> {
     Ok(status.lines().any(|s| s == "State:\tT (stopped)"))
 }
 
+// This brackets an SSH command, including client and helper setup.
+// Missing Linux scheduler accounting does not imply zero wait.
+fn arm_cpu(pid: u32) -> Option<serde_json::Value> {
+    let mut sample = None;
+    for entry in fs::read_dir(format!("/proc/{pid}/task")).ok()? {
+        let path = entry.ok()?.path();
+        if fs::read_to_string(path.join("comm")).ok()?.trim() == "CPU 0/TCG" {
+            if sample.is_some() {
+                return None;
+            }
+            let tid = path.file_name()?.to_str()?.parse::<u32>().ok()?;
+            let raw = fs::read_to_string(path.join("schedstat")).ok()?;
+            let mut counters = raw.split_whitespace().map(|v| v.parse::<u64>().ok());
+            let cpu = counters.next()??;
+            let wait = counters.next()??;
+            let slices = counters.next()??;
+            sample = Some(json!({"tid":tid,"cpu_ns":cpu,"wait_ns":wait,"slices":slices}));
+        }
+    }
+    sample
+}
+
 pub(super) fn placement(
     out: &Path,
     pc: &Client,
     arm: &Client,
     boot: &str,
     arm_boot: &str,
+    arm_pid: u32,
     discard: bool,
     journal: bool,
 ) -> Result<[u64; 4]> {
@@ -108,13 +131,33 @@ pub(super) fn placement(
         ok(inspect(&pool, arm_boot, id)?)?
     } else if discard {
         let command = format!(
-            r#"test "$(cat /proc/sys/kernel/random/boot_id)" = '{arm_boot}' && test "$(cat /etc/stage)" = arm-runtime && exec /bin/aos-node progress {id} >/dev/null"#
+            r#"test "$(cat /proc/sys/kernel/random/boot_id)" = '{arm_boot}' && test "$(cat /etc/stage)" = arm-runtime && export AOS_PROGRESS_TIMING=1 && exec /bin/aos-node progress {id} >/dev/null"#
         );
+        let start = Instant::now();
+        let before = arm_cpu(arm_pid);
         let lost = arm.ssh(&arm.key, &command)?;
+        let after = arm_cpu(arm_pid);
+        let elapsed = start.elapsed().as_nanos();
+        let diagnostic = String::from_utf8_lossy(&lost.stderr);
+        fs::write(
+            out.join("arm-interval.json"),
+            serde_json::to_vec_pretty(&json!({
+                "before":before,"after":after,"elapsed_ns":elapsed,"arm_pid":arm_pid,
+                "boot":arm_boot,"request":id,"status":lost.status.code(),"stdout_bytes":lost.stdout.len(),
+                "diagnostic":diagnostic
+            }))?,
+        )?;
         ensure!(
             lost.status.success() && lost.stdout.is_empty(),
-            "discard failed: {lost:?}"
+            "Arm discard failed: {lost:?}"
         );
+        let ns = diagnostic
+            .strip_prefix("interval_ns=")
+            .and_then(|s| s.strip_suffix('\n'))
+            .context("missing manager interval")?
+            .parse::<u64>()?;
+        ensure!(ns >= 500_000_000, "short manager sleep");
+        println!("Arm manager interval {ns} ns, host SSH bracket {elapsed} ns");
         ok(inspect(&pool, arm_boot, id)?)?
     } else {
         ok(run(pool.clone())?)?
@@ -214,7 +257,14 @@ fn peers(repo: &Path, out: &Path, dir: &Path, pc: &Client, target: &mut Vm) -> R
                 json!({"phase":"pc_stopped","console_bytes":first.len(),"elapsed_us":start.elapsed().as_micros()})
             )?;
             Ok(Some(placement(
-                out, pc, arm, &boot, &arm_boot, false, false,
+                out,
+                pc,
+                arm,
+                &boot,
+                &arm_boot,
+                other.0.id(),
+                false,
+                false,
             )?))
         },
     )?;

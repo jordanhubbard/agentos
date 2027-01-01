@@ -364,7 +364,16 @@ fn run_pc(
         deny(&pool, "PC admission unavailable")?;
     }
     ensure!(arm_target.0.try_wait()?.is_none() && target.0.try_wait()?.is_none());
-    let counters = installed_pair::placement(out, &pc, arm, &boot, &other, discard, journal)?;
+    let counters = installed_pair::placement(
+        out,
+        &pc,
+        arm,
+        &boot,
+        &other,
+        arm_target.0.id(),
+        discard,
+        journal,
+    )?;
     ensure!(target.0.try_wait()?.is_none() && arm_target.0.try_wait()?.is_none());
     ensure!(management_boot(&pc)? == boot && management_boot(arm)? == other);
     pc.command("rm /root/.ssh/authorized_keys")?;
@@ -412,6 +421,37 @@ fn paired_admission_replay() -> Result<()> {
                 .contains("unix_wait_status(31744)")
     );
     replay_recovery(&missed)?;
+    let delayed = root.join("arm-interval/slow");
+    let outcome: Value = serde_json::from_slice(&fs::read(delayed.join("result.json"))?)?;
+    ensure!(
+        outcome["passed"] == false
+            && outcome["error"]
+                .as_str()
+                .context("PC timeout")?
+                .contains("unix_wait_status(31744)")
+    );
+    replay_snapshots(&delayed, true)?;
+    ensure!(replay_recovery(&delayed).is_err());
+    // A full interval still failed the independent target event floor.
+    let short = root.join("arm-interval/named16");
+    let failed: Value = serde_json::from_slice(&fs::read(short.join("result.json"))?)?;
+    let measurement: Value = serde_json::from_slice(&fs::read(short.join("arm-interval.json"))?)?;
+    let reason = "short before=134 after=3970) interval_ns=500067293";
+    ensure!(
+        failed["passed"] == false
+            && failed["error"]
+                .as_str()
+                .context("progress")?
+                .contains(reason)
+            && measurement["status"] == 1
+            && measurement["stdout_bytes"] == 0
+            && measurement["diagnostic"]
+                .as_str()
+                .context("interval")?
+                .contains(reason)
+            && measurement["before"]["tid"].as_u64().is_some()
+            && measurement["before"]["tid"] == measurement["after"]["tid"]
+    );
     // The PC completed but the Arm helper fenced a short run. An
     // individual receipt cannot turn the combined test into a pass.
     let partial = root.join("pc-timeout/control");
@@ -452,14 +492,22 @@ fn paired_admission_replay() -> Result<()> {
         ("pc-timeout", "cut"),
         ("pc-timeout", "double"),
         ("pc-timeout", "observe"),
+        ("arm-interval", "installed"),
+        ("arm-interval", "ordinary"),
+        ("arm-interval", "named"),
+        ("arm-interval", "named0"),
     ] {
         let fresh = suite != "pc-admission";
         let dir = root.join(suite).join(run);
         let inventory = matches!(suite, "manager-inventory" | "manager-publication");
         let history = inventory || suite == "manager-history";
-        let arm_inspection = history || matches!(suite, "arm-reconcile" | "pc-timeout");
+        let arm_inspection =
+            history || matches!(suite, "arm-reconcile" | "pc-timeout" | "arm-interval");
         let journaled = history && matches!(run, "repeat" | "recovery");
-        let discarded = run.ends_with("discard") || (suite == "pc-timeout") || journaled;
+        let discarded = run.ends_with("discard")
+            || suite == "pc-timeout"
+            || (suite == "arm-interval" && run != "ordinary")
+            || journaled;
         if journaled {
             history::replay(&dir, inventory)?;
         }
@@ -622,6 +670,61 @@ fn paired_admission_replay() -> Result<()> {
             Ok(())
         };
         check(&pc, &arm, &text)?;
+        if suite == "arm-interval" && discarded {
+            let sample = read("arm-interval.json")?;
+            let validate = |s: &Value| -> Result<()> {
+                let interval = s["diagnostic"]
+                    .as_str()
+                    .and_then(|raw| raw.strip_prefix("interval_ns="))
+                    .and_then(|raw| raw.strip_suffix('\n'))
+                    .context("manager timing")?
+                    .parse::<u64>()?;
+                ensure!(
+                    interval >= 500_000_000
+                        && s["status"] == 0
+                        && s["stdout_bytes"] == 0
+                        && s["boot"] == arm["manager"]
+                        && s["arm_pid"] == pc["arm_pid"]
+                        && s["request"] == arm["receipt"]["request"]
+                        && s["elapsed_ns"].as_u64().context("host elapsed")? > 0
+                );
+                if run == "installed" {
+                    ensure!(s["before"].is_null() && s["after"].is_null());
+                    return Ok(());
+                }
+                let before = &s["before"];
+                let after = &s["after"];
+                ensure!(
+                    before["tid"].as_u64().context("task")? > 1 && before["tid"] == after["tid"]
+                );
+                for name in ["cpu_ns", "wait_ns", "slices"] {
+                    ensure!(
+                        before[name].as_u64().context("before")?
+                            <= after[name].as_u64().context("after")?
+                    );
+                }
+                Ok(())
+            };
+            validate(&sample)?;
+            for (key, invalid) in [
+                ("diagnostic", json!("interval_ns=499999999\n")),
+                ("diagnostic", json!("interval_ns=500000000\nextra\n")),
+                ("status", json!(124)),
+                ("stdout_bytes", json!(1)),
+                ("boot", pc["placement"]["manager"].clone()),
+                ("request", pc["placement"]["receipt"]["request"].clone()),
+                ("arm_pid", pc["pc_pid"].clone()),
+            ] {
+                let mut changed = sample.clone();
+                changed[key] = invalid;
+                ensure!(validate(&changed).is_err());
+            }
+            if run != "installed" {
+                let mut stale = sample.clone();
+                stale["after"]["tid"] = json!(0);
+                ensure!(validate(&stale).is_err());
+            }
+        }
         if suite == "pc-timeout" && matches!(run, "cut" | "double") {
             let event = read("disconnect.json")?;
             let validate = |event: &Value| -> Result<()> {
@@ -786,6 +889,12 @@ struct Recovery {
 
 // Two independent reads of the original manager and the same job.
 fn replay_recovery(dir: &Path) -> Result<Recovery> {
+    replay_snapshots(dir, false)
+}
+
+// The console is sampled before inspection on another SSH session.
+// Only the retained failed run has a nonterminal first snapshot.
+fn replay_snapshots(dir: &Path, growing: bool) -> Result<Recovery> {
     use std::io::Read;
     let read = |n| -> Result<(Recovery, u64)> {
         let data = fs::read(dir.join(format!("timeout-{n}.json")))?;
@@ -827,11 +936,19 @@ fn replay_recovery(dir: &Path) -> Result<Recovery> {
             tick != 0
                 && text.matches("PC99 admission challenge=").count() == 1
                 && text.matches("PC99 admission granted").count() == 1
-                && after.contains(
-                    "PC99 survivor calls=32 page intact suspended slots removed unmapped"
-                )
-                && after.ends_with("[rt] parking on fault_ep\n")
         );
+        if growing && n == 0 {
+            ensure!(
+                after.contains("PC99 deleted slot retry reported InvalidCapability")
+                    && !after.contains("PC99 survivor calls=")
+            );
+        } else {
+            ensure!(
+                after.contains(
+                    "PC99 survivor calls=32 page intact suspended slots removed unmapped"
+                ) && after.ends_with("[rt] parking on fault_ep\n")
+            );
+        }
         Ok((
             Recovery {
                 placement,
@@ -845,7 +962,8 @@ fn replay_recovery(dir: &Path) -> Result<Recovery> {
     let (first, _) = read(0)?;
     let (last, start) = read(1)?;
     ensure!(
-        first.serial == last.serial
+        last.serial.starts_with(&first.serial)
+            && (growing == (first.serial.len() < last.serial.len()))
             && first.placement == last.placement
             && first.timeout == last.timeout
             && start
