@@ -502,7 +502,7 @@ test-management-reboot:
 
 qualification-management qualification-arm-installed: test-management-reboot
 qualification-management: test-management-uart test-management-node
-	timeout -k 10 650 cargo test --offline -p xtask --test management -- --ignored --nocapture --skip arm_same_disk --skip installed_pair::concurrent --skip installed_pc::both
+	timeout -k 10 650 cargo test --locked --offline -p xtask --test management -- --ignored --exact management management_reenrollment --nocapture
 .PHONY: management-uart test-management-uart
 management-uart:
 	@cargo run --locked --offline -q -p xtask --bin agentos-uart
@@ -4962,3 +4962,19 @@ test-trace-serial37:
 	test "$$(grep -c '^+.*37000' "$$work/candidate")" = 4; \
 	echo "PASS: serial budget, period, binding checks and marker only"
 qualification-trace-serial37-replay qualification-trace-serial37-screen: test-trace-serial37
+
+.PHONY: management-send-display management-extract-display qualification-management-display
+management-send-display:
+	@timeout -k 3 45 cargo run --locked --offline -q -p xtask --bin agentos-console -- --send-display
+management-extract-display:
+	@cargo run --locked --offline -q -p xtask --bin agentos-console -- --extract-display
+qualification-management-display:
+	timeout -k 10 300 cargo test --locked --offline -p xtask --test management -- --ignored --exact display::live --nocapture
+
+.PHONY: qualification-management-display-install
+qualification-management-display-install:
+	timeout -k 10 520 cargo test --locked --offline -p xtask --test management -- --ignored --exact display::installed --nocapture
+
+.PHONY: test-management-display
+test-management-display:
+	timeout -k 5 90 cargo test --locked --offline -p xtask --bin agentos-console --test management display

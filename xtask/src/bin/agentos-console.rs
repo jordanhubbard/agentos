@@ -16,6 +16,9 @@ use std::{
     process::{Command, Stdio},
 };
 
+#[path = "console_io/display.rs"]
+mod display;
+
 const SEG: u64 = 1 << 20;
 const LIMIT: u64 = SEG * 2 + 512;
 
@@ -254,6 +257,13 @@ fn audit(
 }
 
 fn main() -> Result<()> {
+    if env::args_os().count() == 2 {
+        match env::args_os().nth(1).as_deref() {
+            Some(arg) if arg == "--send-display" => return display::send(),
+            Some(arg) if arg == "--extract-display" => return display::extract(),
+            _ => {}
+        }
+    }
     let mut args = env::args_os().skip(1);
     let dest = PathBuf::from(env::var("MGMT_ARCHIVE")?);
     let prior = env::var_os("MGMT_PREVIOUS")
@@ -288,7 +298,9 @@ fn main() -> Result<()> {
             &env::var("MGMT_SAMPLES")?,
             &env::var("MGMT_INTERVAL_SECONDS")?,
         )?),
-        _ => anyhow::bail!("usage: agentos-console [--watch|--audit]"),
+        _ => anyhow::bail!(
+            "usage: agentos-console [--watch|--audit|--send-display|--extract-display]"
+        ),
     };
     ensure!(
         dest.is_absolute() && !dest.try_exists()?,
