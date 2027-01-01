@@ -1,0 +1,42 @@
+{
+  "cleanup": {
+    "children_remaining": 0,
+    "owner_lost": false,
+    "reaped": [],
+    "scratch_removed": true,
+    "worker_status": "exit status: 0"
+  },
+  "elapsed_ms": 20983,
+  "error": null,
+  "evidence": {
+    "bundle": "/home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/release09/paired-software/_build/evidence/provision-9i4gN1/boot-disks",
+    "cluster_installer": false,
+    "pc99": {
+      "archive": "agentos-pc99.raw.zst",
+      "archive_bytes": 1456732,
+      "archive_sha256": "aeccaaf16bcfe28bbc8504a031cb27c77675d3a7e579b375f911458ee13fdd76",
+      "bytes": 69206016,
+      "disk_id": "188D2D21-8288-4080-9DB2-2C458DE73380",
+      "fat_sha256": "f4c25dda445182522d56bb428b625b9ba01d49c35166ec8012bddaed0e20f0f9",
+      "file": "agentos-pc99.raw",
+      "sha256": "329f2fbb5c13b2717dec4610432f4657c5ef6aa2d10ccfa38a7e34fe6631c40e",
+      "source_sha256": "f243496e97fb36e0fbe2f80ceaa6874e8139ecb2cbe7e297a622530789dfb151"
+    },
+    "physical_boot_tested": false,
+    "physical_write": false,
+    "pi5b": {
+      "archive": "agentos-pi5b.raw.zst",
+      "archive_bytes": 1924421,
+      "archive_sha256": "23bc132cfb2bff8cff0795a7151e4d024995a968bc8047b3f1d1c29e921dd2ac",
+      "bytes": 100663296,
+      "disk_id": "0x414f5335",
+      "fat_sha256": "0e8273fa7220bd9df040dbd71be41eb56601ad424132cbf09d1ce69941e016a9",
+      "file": "agentos-pi5b.raw",
+      "sha256": "e7c5f29e0f5cdb007ba4787d0611a824ba2072563aa3b08b0968811989d0b58f",
+      "source_sha256": "e7c5f29e0f5cdb007ba4787d0611a824ba2072563aa3b08b0968811989d0b58f"
+    }
+  },
+  "passed": true,
+  "schema": 1,
+  "suite": "provision"
+}

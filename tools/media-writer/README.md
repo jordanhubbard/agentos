@@ -1,0 +1,46 @@
+# Write diagnostic media from Linux
+
+This experimental **post-0.10** tool runs on a separate, trusted Linux
+management machine. It can write a blank, removable USB drive for the
+HP or a blank card in a USB reader for the Pi 5B. Only the
+[QEMU path](../../docs/qualification/dec31/usb-installer/) has been tested.
+The resulting disks run board diagnostics. They do not install a resident
+management OS, provide SSH by themselves or join a cluster.
+
+Build as an ordinary user with Linux headers and OpenSSL development files
+using `make GUEST_OS=none media-writer`. Use the
+[image menu](../../docs/qualification/dec31/install-menu/) to generate a
+pair sized to the exact target byte counts. Retain the trusted original
+result.json separately. Match board, size, digest and actual media
+inventory before committing to an operation. The digest detects copy
+errors. It cannot authenticate an untrusted receipt.
+
+## Physical operation boundary
+
+**No physical operation is approved here.** Before any write, record the
+exact device path, USB serial, reader and card identity, capacity, board,
+receipt digest, expected data loss and recovery method. Confirm no mounts,
+holders or other writers and obtain authorization for the specific command.
+Only after approval, the command template in a trusted administrative
+terminal is
+
+    _build/tools/agentos-write IMAGE.raw TRUSTED_RAW_SHA256 /dev/sdX
+
+Use a Linux host with trusted sysfs and BLKGETDISKSEQ. Use a whole,
+all-zero disk on 512-byte logical sectors and a stable USB connection.
+Fixed disks, partitions, larger or smaller targets, unrecognized serial
+strings and nonblank disks are refused. A reader serial may identify only
+the adapter. Do not hot-swap cards or depend on serials as authentication.
+A remote administrator with root already has unrestricted write access.
+Use a dedicated, authenticated management connection with a PTY.
+
+Press Enter to cancel or explicitly confirm the displayed USB serial.
+After confirmation the writer checks the entire disk for zeros, copies
+nonzero chunks, flushes and reads the body back with a prospective header,
+then writes the first 4096 bytes, flushes and checks the full SHA-256.
+This consumes the whole disk. The backup GPT can be visible before the
+primary header. Neither this order nor cache invalidation guarantees
+power-loss atomicity or persistence. Preserve an independent backup and a
+known-good boot device. On failure keep the target offline, save logs,
+boot from the known-good device and perform any restoration or erasure
+under a separate authorization. The tool cannot resume a partial write.

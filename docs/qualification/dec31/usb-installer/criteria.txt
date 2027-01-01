@@ -1,0 +1,1 @@
+Run the real writer on Linux in QEMU. Only write new blank removable USB targets matching disk bytes with a SHA-256 pinned raw image and exact serial confirmation. Reject cancellation, nonblank, mismatched digest and fixed disk. Require full readback and host byte comparison on both success paths.

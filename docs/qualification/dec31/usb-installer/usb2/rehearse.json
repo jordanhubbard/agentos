@@ -1,0 +1,41 @@
+{
+  "cleanup": {
+    "children_remaining": 0,
+    "owner_lost": false,
+    "reaped": [],
+    "scratch_removed": true,
+    "worker_status": "exit status: 0"
+  },
+  "elapsed_ms": 17010,
+  "error": null,
+  "evidence": {
+    "amd_usb_marker": true,
+    "cluster_installer": false,
+    "desktop_full_hd": true,
+    "pc99": {
+      "bytes": 69206016,
+      "disk_id": "188D2D21-8288-4080-9DB2-2C458DE73380",
+      "fat_sha256": "f4c25dda445182522d56bb428b625b9ba01d49c35166ec8012bddaed0e20f0f9",
+      "sha256": "329f2fbb5c13b2717dec4610432f4657c5ef6aa2d10ccfa38a7e34fe6631c40e",
+      "verified_disk": "pc99"
+    },
+    "pc99_serial": false,
+    "pc99_service_ipc": true,
+    "physical_boot_tested": false,
+    "physical_write": false,
+    "pi5b": {
+      "bytes": 100663296,
+      "disk_id": "0x414f5335",
+      "fat_sha256": "0e8273fa7220bd9df040dbd71be41eb56601ad424132cbf09d1ce69941e016a9",
+      "sha256": "e7c5f29e0f5cdb007ba4787d0611a824ba2072563aa3b08b0968811989d0b58f",
+      "verified_disk": "pi5b"
+    },
+    "pi_payload_executed": false,
+    "pi_payload_sha256": "1cfe15c839bd0d8676557b88561f7eff410e7e6ad4b99bdf58c8205e07b4f0d5",
+    "slot_and_write_denial": true,
+    "survivor": true
+  },
+  "passed": true,
+  "schema": 1,
+  "suite": "rehearse"
+}
