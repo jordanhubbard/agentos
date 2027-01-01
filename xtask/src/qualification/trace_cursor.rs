@@ -15,11 +15,13 @@ fn cursor_profile(serial: &str) -> Result<Vec<usize>> {
     ensure!(ready == "pressure collector ready");
     let mut cursor = ready.len() + 1;
     let mut wraps = Vec::new();
+    let mut heads = Vec::with_capacity(100);
     for generation in 1..=100 {
         let peer = records.next().context("missing direct event")?;
         let batch = records.next().context("missing decision line")?;
         ensure!(format!("{TAG}{peer}") == crate::cmd_test::peer_record(generation));
         ensure!(format!("{TAG}{batch}") == crate::cmd_test::batch_record(generation));
+        heads.push(cursor);
         let bytes = peer.len() + batch.len() + 2;
         ensure!(cursor % 2 == 1 && bytes == 94);
         if cursor + bytes > 4080 {
@@ -28,7 +30,7 @@ fn cursor_profile(serial: &str) -> Result<Vec<usize>> {
         cursor = (cursor + bytes) % 4080;
     }
     ensure!(wraps == [44, 87] && cursor == 1265);
-    Ok(wraps)
+    Ok(heads)
 }
 
 fn check_probe(serial: &str) -> Result<()> {
@@ -356,5 +358,83 @@ fn replay_yield_peel() -> Result<()> {
 fn screen_yield_peel() -> Result<()> {
     let passed = evaluate_yield_peel()?;
     ensure!(passed == 3, "aligned Yield cost passes {passed}/3");
+    Ok(())
+}
+
+// Zero the post-return interval only for contiguous direct writes.
+// The one wrapped direct record stays on the fallback path. Batch times
+// and the two plain arms never change. Keep each generation together.
+pub(super) fn writer_bound(serial: &str, key: &TimingKey, ipc: &[u32]) -> Result<Value> {
+    let heads = cursor_profile(serial)?;
+    let [(plain, direct), (base, batch)] = key;
+    ensure!(
+        [
+            plain.len(),
+            direct.len(),
+            base.len(),
+            batch.len(),
+            ipc.len()
+        ] == [100; 5]
+    );
+    let mut one = Vec::new();
+    let mut three = Vec::new();
+    let mut wraps = Vec::new();
+    let mut best = ipc.to_vec();
+    for (i, head) in heads.into_iter().enumerate() {
+        ensure!(ipc[i] > 0 && ipc[i] <= direct[i]);
+        let post = direct[i] - ipc[i];
+        if head + 19 > 4080 {
+            wraps.push(i + 1);
+            best[i] = direct[i];
+        } else {
+            match head.wrapping_neg() & 3 {
+                1 => one.push(post),
+                3 => three.push(post),
+                _ => anyhow::bail!("unexpected even peer head"),
+            }
+        }
+    }
+    ensure!(one.len() == 49 && three.len() == 50 && wraps == [44]);
+    one.sort_unstable();
+    three.sort_unstable();
+    let sum = |a: &[u32], b: &[u32]| {
+        a.iter()
+            .zip(b)
+            .map(|(x, y)| x.checked_add(*y).context("paired overflow"))
+            .collect::<Result<Vec<_>>>()
+    };
+    let combined = crate::cmd_test::summarize_ticks(sum(plain, base)?, sum(&best, batch)?, 65);
+    let publication = crate::cmd_test::summarize_ticks(plain.clone(), best, 1);
+    Ok(
+        json!({"one_median":one[24],"three_median":(f64::from(three[24])+f64::from(three[25]))/2.0,"wrap":wraps[0],"direct":publication,"combined":combined}),
+    )
+}
+
+#[test]
+fn writer_bound_keeps_wrap_and_reranks() -> Result<()> {
+    let mut serial = format!("{TAG}pressure collector ready\n");
+    for generation in 1..=100 {
+        serial.push_str(&format!(
+            "{}\n{}\n",
+            crate::cmd_test::peer_record(generation),
+            crate::cmd_test::batch_record(generation)
+        ));
+    }
+    let mut key = [
+        (vec![100; 100], vec![140; 100]),
+        (vec![200; 100], vec![200; 100]),
+    ];
+    key[0].1[43] = 300;
+    key[1].1[43] = 220;
+    let mut ipc = vec![100; 100];
+    ipc[1] = 110;
+    ipc[0] = 105;
+    let v = writer_bound(&serial, &key, &ipc)?;
+    ensure!(v["one_median"] == 40 && v["three_median"] == 40.0 && v["wrap"] == 44);
+    ensure!(v["direct"]["traced_p99"] == 110 && v["direct"]["within_cost_target"] == false);
+    ensure!(v["combined"]["traced_max"] == 520 && v["combined"]["traced_p99"] == 310);
+    ensure!(writer_bound(&serial, &key, &ipc[..99]).is_err());
+    ipc[43] = 301;
+    ensure!(writer_bound(&serial, &key, &ipc).is_err());
     Ok(())
 }

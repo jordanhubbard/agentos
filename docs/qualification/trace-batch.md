@@ -1,5 +1,10 @@
 # Serial IPC under pool exhaustion
 
+[Inline peer copies](dec31/trace-inline/) removed the library calls in
+both exercised direct prefixes. One of three passed. Each failing boot
+had seven batches above its p99 ceiling. Keep stock. Run
+`make GUEST_OS=none qualification-trace-inline-replay`.
+
 [Direct writer prefixes](dec31/trace-prefix/) kept the grouped collector
 ELF identical. Neither modeled contiguous prefix used the inline paired
 stores. All three trials missed direct costs. Keep stock. Replay with
