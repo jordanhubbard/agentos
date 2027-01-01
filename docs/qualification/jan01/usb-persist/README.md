@@ -66,10 +66,10 @@ the run. The client checks the host key, manager boot ID and role before
 starting the shell. Loopback and fresh keys do not protect against the
 trusted host owner. Never publish the private session file or scratch.
 
-The interval is 1–300 seconds, default 120. It controls discovery via the
-private manifest. Expiry unlinks it. Existing shells and cached connection
-parameters can remain useful until key removal or VM teardown. Do not
-treat this interval as a hard session lifetime. Outside debug mode keep
+The interval is 1–300 seconds, default 120. [Separate per-role keys](../pair-access/)
+are granted before discovery. Expiry unlinks the private manifest, then
+removes both operator grants and tests new login denial. Existing shells
+may remain connected until teardown. Outside debug mode keep
 PAIR_DEBUG_SECONDS unset. An abrupt kill can leave state and private
 scratch behind. Fence all surviving processes and isolate credentials
 before investigating.

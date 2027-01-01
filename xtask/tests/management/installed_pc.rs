@@ -462,7 +462,7 @@ pub(super) fn run_pc(
         source: restart::Previous::Saved { .. },
     }) = prior
     {
-        saved::window(root, &pool, &mut target, arm_target)?;
+        saved::window(root, out, arm, &pc, &mut target, arm_target)?;
         ensure!(management_boot(&pc)? == boot && management_boot(arm)? == other);
     }
     if let Some(pair) = addressed.as_mut() {
