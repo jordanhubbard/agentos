@@ -1,0 +1,36 @@
+/var/tmp/aos-five.J9mav3lX/lab
+1b80f1eec48176992d86195b8b70023c80e56825605ee527ad6176a302525816  /var/tmp/aos-five.J9mav3lX/lab/_build/qemu_virt_aarch64/agentos.img
+367
+              DW_AT_comp_dir	("/var/tmp/aos-five.J9mav3lX/lab/kernel/loader")
+              DW_AT_producer	("Ubuntu clang version 21.1.8 (6ubuntu1)")
+6ebb2c9856f460dab402fa36b4e1eade45adf9436cc6be125bcd7795a5646f42  /var/tmp/aos-five.J9mav3lX/aos-five.J9mav3lX.loader
+              DW_AT_producer	("Ubuntu clang version 21.1.8 (6ubuntu1)")
+              DW_AT_comp_dir	("/var/tmp/aos-five.J9mav3lX/lab/kernel/agentos-root-task")
+9a0ee7d91d8955f1d4054975003fd092f0b3ecb0e37db8c79965488db25a8895  /var/tmp/aos-five.J9mav3lX/aos-five.J9mav3lX.serial_pd
+              DW_AT_producer	("Ubuntu clang version 21.1.8 (6ubuntu1)")
+              DW_AT_comp_dir	("/var/tmp/aos-five.J9mav3lX/lab/kernel/agentos-root-task")
+250b30bf614a34609fd5c2b2208d8ae03f1fcbfed904a7e951d843219f8d9de0  /var/tmp/aos-five.J9mav3lX/aos-five.J9mav3lX.child_spawn_parent
+              DW_AT_producer	("Ubuntu clang version 21.1.8 (6ubuntu1)")
+              DW_AT_comp_dir	("/var/tmp/aos-five.J9mav3lX/lab/kernel/agentos-root-task")
+7d41bf5c880b028f4bba1bffc6dd3ed6cf50e95001708aca7ce78f86736c44bf  /var/tmp/aos-five.J9mav3lX/aos-five.J9mav3lX.log_drain
+              DW_AT_producer	("Ubuntu clang version 21.1.8 (6ubuntu1)")
+              DW_AT_comp_dir	("/var/tmp/aos-five.J9mav3lX/lab/kernel/agentos-root-task")
+ca274277676ec25244b37735cc9262269f320aee6131cbf813f002a4d080e02f  /var/tmp/aos-five.J9mav3lX/aos-five.J9mav3lX.root_task
+/var/tmp/aos-asym.3SWudP50/lab
+91f126040337117c82eae287cfbb7ce94688067da884f1ddd70292213139cb1e  /var/tmp/aos-asym.3SWudP50/lab/_build/qemu_virt_aarch64/agentos.img
+367
+              DW_AT_comp_dir	("/var/tmp/aos-asym.3SWudP50/lab/kernel/loader")
+              DW_AT_producer	("Ubuntu clang version 21.1.8 (6ubuntu1)")
+6ebb2c9856f460dab402fa36b4e1eade45adf9436cc6be125bcd7795a5646f42  /var/tmp/aos-five.J9mav3lX/aos-asym.3SWudP50.loader
+              DW_AT_producer	("Ubuntu clang version 21.1.8 (6ubuntu1)")
+              DW_AT_comp_dir	("/var/tmp/aos-asym.3SWudP50/lab/kernel/agentos-root-task")
+9a0ee7d91d8955f1d4054975003fd092f0b3ecb0e37db8c79965488db25a8895  /var/tmp/aos-five.J9mav3lX/aos-asym.3SWudP50.serial_pd
+              DW_AT_producer	("Ubuntu clang version 21.1.8 (6ubuntu1)")
+              DW_AT_comp_dir	("/var/tmp/aos-asym.3SWudP50/lab/kernel/agentos-root-task")
+250b30bf614a34609fd5c2b2208d8ae03f1fcbfed904a7e951d843219f8d9de0  /var/tmp/aos-five.J9mav3lX/aos-asym.3SWudP50.child_spawn_parent
+              DW_AT_producer	("Ubuntu clang version 21.1.8 (6ubuntu1)")
+              DW_AT_comp_dir	("/var/tmp/aos-asym.3SWudP50/lab/kernel/agentos-root-task")
+7d41bf5c880b028f4bba1bffc6dd3ed6cf50e95001708aca7ce78f86736c44bf  /var/tmp/aos-five.J9mav3lX/aos-asym.3SWudP50.log_drain
+              DW_AT_producer	("Ubuntu clang version 21.1.8 (6ubuntu1)")
+              DW_AT_comp_dir	("/var/tmp/aos-asym.3SWudP50/lab/kernel/agentos-root-task")
+4f210921d2075a08bdf6427e2fd959b6faf8ebf33611e3f6003d84f323cd3727  /var/tmp/aos-five.J9mav3lX/aos-asym.3SWudP50.root_task

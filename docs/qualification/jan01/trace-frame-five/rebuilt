@@ -1,0 +1,4 @@
+_build/qemu_virt_aarch64/child_spawn_parent.elf: OK
+_build/qemu_virt_aarch64/log_drain.elf: OK
+_build/qemu_virt_aarch64/serial_pd.elf: OK
+_build/qemu_virt_aarch64/agentos.img: OK

@@ -5,6 +5,8 @@ use crate::cmd_test::qualification::trace_series::{
     FRAME_CONTROL, FRAME_GROUP, FRAME_GROUP_DIRTY, FRAME_GROUP_FAULT, FRAME_GROUP_RX, GROUP_IMAGE,
 };
 
+#[path = "trace_frame_five.rs"]
+mod five;
 #[path = "trace_frame_flip.rs"]
 mod flip;
 #[path = "trace_fold.rs"]
