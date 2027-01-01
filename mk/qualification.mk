@@ -1018,6 +1018,28 @@ qualification-trace-lanes-screen: export LANES_SCREEN := 1
 qualification-trace-lanes-replay qualification-trace-lanes-screen: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec31/trace-lanes
 qualification-trace-lanes-replay qualification-trace-lanes-screen: BATCH_REPLAY := budget::residency::admission::release::lanes
 qualification-trace-lanes-replay qualification-trace-lanes-screen: test-trace-lanes
+.PHONY: test-trace-group
+test-trace-group:
+	@set -eu; dir=$$(mktemp -d); trap 'rm -rf "$$dir"' EXIT; \
+	mkdir -p "$$dir/tests/platform" "$$dir/services/log-drain"; \
+	gzip -dc docs/qualification/dec31/trace-group/trial.patch.gz >"$$dir/change"; \
+	patch --batch --fuzz=0 -o "$$dir/services/log-drain/log_drain.c" services/log-drain/log_drain.c <"$$dir/change"; \
+	gzip -dc docs/qualification/dec28/trace-twin/paired-counts.patch.gz >"$$dir/counts"; \
+	patch --batch --fuzz=0 -o "$$dir/tests/platform/test_log_serial.c" tests/platform/test_log_serial.c <"$$dir/counts"; \
+	for variant in '' -DTEST_CONFIGURED_RINGS; do \
+		$(CC) -std=c11 -O2 -Wall -Wextra -Werror -Wno-unused-function -Wno-unused-parameter -UNDEBUG -fno-strict-aliasing \
+			-DAGENTOS_TEST_HOST $$variant -DTEST_COLLECTOR_PAIR \
+			-iquote kernel/agentos-root-task/include -iquote tests/platform -iquote services/log-drain \
+			-I platform/include -pthread "$$dir/tests/platform/test_log_serial.c" \
+			tests/platform/log_serial_driver.c -o "$$dir/test"; \
+		timeout -k 2 60 "$$dir/test"; \
+	done
+
+.PHONY: qualification-trace-group-replay qualification-trace-group-screen
+qualification-trace-group-screen: export GROUP_SCREEN := 1
+qualification-trace-group-replay qualification-trace-group-screen: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec31/trace-group
+qualification-trace-group-replay qualification-trace-group-screen: BATCH_REPLAY := budget::residency::admission::release::group
+qualification-trace-group-replay qualification-trace-group-screen: test-trace-group
 
 .PHONY: qualification-trace-asymmetric-replay qualification-trace-asymmetric-screen
 qualification-trace-asymmetric-screen: export ASYMMETRIC_SCREEN := 1
@@ -1421,6 +1443,7 @@ qualification-trace-oneway-replay qualification-trace-oneway-screen \
 qualification-trace-long-serial-replay qualification-trace-long-serial-screen \
 qualification-trace-offset-replay qualification-trace-offset-screen \
 qualification-trace-lanes-replay qualification-trace-lanes-screen \
+qualification-trace-group-replay qualification-trace-group-screen \
 qualification-trace-asymmetric-replay qualification-trace-asymmetric-screen \
 qualification-trace-deep-irq-replay qualification-trace-deep-irq-screen \
 qualification-trace-short-pair-replay qualification-trace-short-pair-screen \

@@ -247,6 +247,7 @@ fn screen_captures<const N: usize>(
                 | "longserial"
                 | "offset"
                 | "lanes"
+                | "group"
                 | "short8"
                 | "deepirq"
                 | "serialonly"
@@ -3393,34 +3394,83 @@ fn historical_serial_controls_are_not_fresh_samples() -> Result<()> {
 #[ignore = "requires make qualification-trace-lanes-replay"]
 fn lanes() -> Result<()> {
     use crate::cmd_test::qualification::trace_series::{LANES_IMAGE, LANES_RX};
+    writer_screen("lanes", LANES_IMAGE, LANES_RX, "LANES_SCREEN")
+}
+
+#[test]
+#[ignore = "requires make qualification-trace-group-replay"]
+fn group() -> Result<()> {
+    use crate::cmd_test::qualification::trace_series::{GROUP_IMAGE, GROUP_RX};
+    writer_screen("group", GROUP_IMAGE, GROUP_RX, "GROUP_SCREEN")
+}
+
+// Both modes must use the same linked requester. RX adds its own
+// workload, but still uses the experimental collector.
+fn check_group_links(root: &Path) -> Result<()> {
+    const REQUESTER: &str = "44bdda264864140ddca5be7ab6d2de91a40219c642231991222bb5252b44932a";
+    const STOCK_DRAIN: &str = "07110da8e1942b63149208f7cce2e36c08ee35bdee6240f175e42617efbb15d8";
+    const GROUP_DRAIN: &str = "5ca77fc6b3c852c9d13eba48a03181708a084136f0a37e9c1431a68ec98c4b1d";
+    for name in [
+        "stock-1", "stock-2", "stock-3", "group-1", "group-2", "group-3", "restored", "rx",
+    ] {
+        let requester = if name == "rx" {
+            "79f33b20589d40df49d51b5f0f935d8695f2c16b3fa749bf8924251992283431"
+        } else {
+            REQUESTER
+        };
+        let drain = if name == "rx" || name.starts_with("group-") {
+            GROUP_DRAIN
+        } else {
+            STOCK_DRAIN
+        };
+        let record = fs::read_to_string(root.join("paired").join(format!("{name}.elf")))?;
+        let expected = format!(
+            "{requester}  _build/qemu_virt_aarch64/child_spawn_parent.elf\n\
+             {drain}  _build/qemu_virt_aarch64/log_drain.elf\n"
+        );
+        ensure!(record == expected, "linked image mismatch for {name}");
+    }
+    Ok(())
+}
+
+fn writer_screen(profile: &str, image: &str, rx: &str, screen: &str) -> Result<()> {
     let root = PathBuf::from(std::env::var("SCHED_WORK")?);
     let mut seen = BTreeSet::new();
     prior_serial_controls(&mut seen, SERIAL_LOADER, SERIAL_STOCK, true)?;
     // Offset also reused this stock binary, including its restoration.
-    let old = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../docs/qualification/dec31/trace-offset/paired");
-    for name in ["stock-1", "stock-2", "stock-3", "restored"] {
-        let raw = read_receipt(&old, name, 0)?;
-        ensure!(trace_image::parse(&raw)
-            .context("previous stock")?
-            .matches_pilot(SERIAL_LOADER, SERIAL_STOCK));
-        let (_, key) = driver_measurements(&raw)?;
-        remember_capture(&mut seen, key, framed_serial(&raw)?)?;
+    let mut archives = vec!["trace-offset"];
+    if profile == "group" {
+        check_group_links(&root)?;
+        archives.push("trace-lanes");
+    }
+    for archive in archives {
+        let old = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../docs/qualification/dec31")
+            .join(archive)
+            .join("paired");
+        for name in ["stock-1", "stock-2", "stock-3", "restored"] {
+            let raw = read_receipt(&old, name, 0)?;
+            ensure!(trace_image::parse(&raw)
+                .context("previous stock")?
+                .matches_pilot(SERIAL_LOADER, SERIAL_STOCK));
+            let (_, key) = driver_measurements(&raw)?;
+            remember_capture(&mut seen, key, framed_serial(&raw)?)?;
+        }
     }
     let [control, trial] = screen_captures(
         &root,
         [
             ("stock", Some((SERIAL_LOADER, SERIAL_STOCK))),
-            ("lanes", Some((SERIAL_LOADER, LANES_IMAGE))),
+            (profile, Some((SERIAL_LOADER, image))),
         ],
         &mut seen,
         &mut BTreeSet::new(),
     )?;
-    replay_rx(&root, "stock", SERIAL_LOADER, LANES_RX)?;
+    replay_rx(&root, "stock", SERIAL_LOADER, rx)?;
     check_restored_boot(&root, "restored", SERIAL_LOADER, SERIAL_STOCK, &mut seen)?;
-    println!("LANES_SCREEN {}", json!({"stock":control,"lanes":trial}));
-    if std::env::var_os("LANES_SCREEN").is_some() {
-        ensure!(trial == 3, "lanes passed {trial} of 3 full cost checks");
+    println!("{screen} {}", json!({"stock":control,(profile):trial}));
+    if std::env::var_os(screen).is_some() {
+        ensure!(trial == 3, "{profile} passed {trial} of 3 full cost checks");
     }
     Ok(())
 }

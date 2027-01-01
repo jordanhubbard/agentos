@@ -27,6 +27,9 @@ static size_t output_len;
 static unsigned write_calls;
 static bool truncate_ack;
 static unsigned drop_ack_at;
+#if defined(TEST_COLLECTOR_PAIR) && !defined(TEST_CONFIGURED_RINGS)
+static unsigned bad_pair_ack;
+#endif
 static size_t stall_after;
 static bool stall_active;
 
@@ -57,6 +60,24 @@ void log_serial_call(seL4_CPtr ep, const sel4_msg_t *req, sel4_msg_t *rep)
         log_serial_driver_check_busy(rep->opcode, rep->length, rep->data, output_len - before);
     if (req->opcode == MSG_SERIAL_WRITE &&
         (truncate_ack || (drop_ack_at && write_calls == drop_ack_at))) rep->length = 4;
+#if defined(TEST_COLLECTOR_PAIR) && !defined(TEST_CONFIGURED_RINGS)
+    /* The host UART sink already accepted the WRITE. Challenge only the reply. */
+    if (bad_pair_ack && req->opcode == MSG_SERIAL_WRITE) {
+        uint32_t n = data_rd32(req->data, 4);
+        assert(rep->opcode == SEL4_ERR_OK && rep->length == 8 &&
+               data_rd32(rep->data, 4) == n && n > 1);
+        enum { BUSY = 6, UNAVAILABLE = 6 }; /* Standalone host codec. */
+        switch (bad_pair_ack) {
+        case 1: rep->length = 4; break;
+        case 2: data_wr32(rep->data, 4, n - 1); break;
+        case 3: rep->opcode = BUSY; data_wr32(rep->data, 4, n - 1); break;
+        case 4: rep->opcode = BUSY; data_wr32(rep->data, 0, UNAVAILABLE); break;
+        case 5: rep->opcode = BUSY; data_wr32(rep->data, 0, UNAVAILABLE);
+                data_wr32(rep->data, 4, n + 1); break;
+        default: assert(0);
+        }
+    }
+#endif
 }
 
 static void setup(void)
@@ -389,6 +410,27 @@ static void check_pair_backpressure(void)
 #define BATCH "batch 001 " DECISIONS DECISIONS DECISIONS DECISIONS "\n"
     const char pair[] = PAIR_TAG DIRECT PAIR_TAG BATCH;
     const size_t split = sizeof(PAIR_TAG DIRECT) - 1;
+#ifdef TEST_COLLECTOR_PAIR
+    for (unsigned fault = 1; fault <= 5; ++fault) {
+        setup();
+        try_serial_init();
+        append_ring(0, DIRECT BATCH);
+        bad_pair_ack = fault;
+        assert(flush_ring(0, 13) == SEL4_ERR_OK);
+        bad_pair_ack = 0;
+        assert(write_calls == 1 && unconfirmed == 2);
+        assert(output_len == sizeof(pair)-1 && !memcmp(output, pair, output_len));
+        append_ring(0, "next\n");
+        assert(flush_ring(0, 13) == SEL4_ERR_OK);
+        static const char suffix[] =
+            "\n[log_drain] unconfirmed serial messages=0x00000002\n" PAIR_TAG "next\n";
+        assert(write_calls == 3 && !unconfirmed);
+        assert(output_len == sizeof(pair) + sizeof(suffix) - 2);
+        assert(!memcmp(output, pair, sizeof(pair)-1));
+        assert(!memcmp(output + sizeof(pair)-1, suffix, sizeof(suffix)-1));
+    }
+    puts("PASS: five malformed paired WRITE replies, both records uncertain, no replay");
+#endif
     for (size_t cut = 0; cut < sizeof(pair) - 1; ++cut) {
         setup();
         try_serial_init();
