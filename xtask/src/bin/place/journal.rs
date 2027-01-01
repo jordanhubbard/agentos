@@ -127,12 +127,34 @@ impl Journal {
     // reservation or completion. Sync the directory before returning.
     fn publish(&self, ext: &str, value: &Value, repeat: bool) -> Result<()> {
         let path = self.path.with_extension(ext);
-        let mut staged = tempfile::NamedTempFile::new_in(path.parent().unwrap())?;
+        // A named temporary file left by a killed writer would invalidate
+        // every subsequent offline inventory. Give the inode its first
+        // directory entry only after all bytes have reached the filesystem.
+        let mut staged = OpenOptions::new()
+            .write(true)
+            .custom_flags(libc::O_TMPFILE)
+            .mode(0o600)
+            .open(path.parent().unwrap())
+            .context("journal requires Linux O_TMPFILE support")?;
         staged.write_all(&encode(value)?)?;
-        staged.as_file().sync_all()?;
-        if let Err(e) = staged.persist_noclobber(&path) {
-            if !repeat || e.error.kind() != std::io::ErrorKind::AlreadyExists {
-                return Err(e.error.into());
+        staged.sync_all()?;
+        let source = std::ffi::CString::new(format!("/proc/self/fd/{}", staged.as_raw_fd()))?;
+        let name = std::ffi::CString::new(path.file_name().unwrap().as_encoded_bytes())?;
+        // Follow only our own procfs descriptor. linkat never replaces the
+        // destination, including when another publisher wins the race.
+        let linked = unsafe {
+            libc::linkat(
+                libc::AT_FDCWD,
+                source.as_ptr(),
+                self.dir.as_raw_fd(),
+                name.as_ptr(),
+                libc::AT_SYMLINK_FOLLOW,
+            )
+        };
+        if linked != 0 {
+            let error = std::io::Error::last_os_error();
+            if !repeat || error.kind() != std::io::ErrorKind::AlreadyExists {
+                return Err(error.into());
             }
             ensure!(read(&path)? == *value, "conflicting completion");
         }
@@ -238,6 +260,60 @@ mod tests {
     }
 
     const ID: &str = "00112233445566778899aabbccddeeff";
+
+    #[test]
+    fn interrupted_publication_preserves_inventory() -> Result<()> {
+        use std::os::unix::process::ExitStatusExt;
+        const BOOT: &str = "12345678-1234-1234-1234-123456789abc";
+        const CHILD: &str = "AOS_TEST_JOURNAL_LIMIT";
+        if let Some(root) = std::env::var_os(CHILD) {
+            let job = Journal::open(Path::new(&root), BOOT, ID, true)?;
+            let limit = libc::rlimit {
+                rlim_cur: 17,
+                rlim_max: 17,
+            };
+            unsafe {
+                ensure!(libc::signal(libc::SIGXFSZ, libc::SIG_DFL) != libc::SIG_ERR);
+                ensure!(libc::setrlimit(libc::RLIMIT_FSIZE, &limit) == 0);
+            }
+            return if std::env::var_os("AOS_TEST_DONE").is_some() {
+                job.complete(&record())
+            } else {
+                job.reserve()
+            };
+        }
+        let temp = private()?;
+        let root = temp.path();
+        let old = "112233445566778899aabbccddeeff00";
+        let prior = Journal::open(root, BOOT, old, true)?;
+        prior.reserve()?;
+        let mut receipt = record();
+        receipt["request"] = json!(old);
+        prior.complete(&receipt)?;
+        let job = Journal::open(root, BOOT, ID, true)?;
+        for done in [false, true] {
+            let mut child = std::process::Command::new(std::env::current_exe()?);
+            child
+                .args([
+                    "--exact",
+                    "journal::tests::interrupted_publication_preserves_inventory",
+                ])
+                .env(CHILD, root)
+                .env_remove("AOS_TEST_DONE");
+            if done {
+                job.reserve()?;
+                child.env("AOS_TEST_DONE", "1");
+            }
+            let before = list(root)?;
+            let result = child.output()?;
+            ensure!(result.status.signal() == Some(libc::SIGXFSZ), "{result:?}");
+            ensure!(list(root)? == before && prior.history()?["receipt"] == receipt);
+        }
+        ensure!(job.reserve().is_err() && job.history().is_err());
+        job.complete(&record())?;
+        ensure!(job.history()?["receipt"] == record());
+        Ok(())
+    }
     fn record() -> Value {
         json!({"request":ID,"challenge":7,"calls":32,"retired":true})
     }

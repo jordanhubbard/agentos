@@ -347,14 +347,17 @@ fn paired_admission_replay() -> Result<()> {
         ("manager-history", "recovery"),
         ("manager-history", "baseline"),
         ("manager-inventory", "recovery"),
+        ("manager-publication", "recovery"),
     ] {
         let fresh = suite != "pc-admission";
         let dir = root.join(suite).join(run);
-        let journaled = matches!(suite, "manager-history" | "manager-inventory")
-            && matches!(run, "repeat" | "recovery");
+        let inventory = matches!(suite, "manager-inventory" | "manager-publication");
+        let history = inventory || suite == "manager-history";
+        let arm_inspection = history || suite == "arm-reconcile";
+        let journaled = history && matches!(run, "repeat" | "recovery");
         let discarded = run.ends_with("discard") || journaled;
         if journaled {
-            history::replay(&dir, suite == "manager-inventory")?;
+            history::replay(&dir, inventory)?;
         }
         let read = |name: &str| -> Result<Value> {
             Ok(serde_json::from_slice(&fs::read(dir.join(name))?)?)
@@ -390,21 +393,15 @@ fn paired_admission_replay() -> Result<()> {
             );
         }
         reboot::replay_profiles(&dir, &["arm-runtime-restart"])?;
-        if matches!(
-            suite,
-            "arm-reconcile" | "manager-history" | "manager-inventory"
-        ) {
+        if arm_inspection {
             reboot::replay_late(&dir.join("arm-runtime-restart"))?;
         }
         let arm = read("placement.json")?;
         let pc = read("pc.json")?;
         let recovered = fresh.then(|| read("reconciled.json")).transpose()?;
-        let arm_recovered = (matches!(
-            suite,
-            "arm-reconcile" | "manager-history" | "manager-inventory"
-        ))
-        .then(|| read("arm-reconciled.json"))
-        .transpose()?;
+        let arm_recovered = arm_inspection
+            .then(|| read("arm-reconciled.json"))
+            .transpose()?;
         let records = |name: &str| -> Result<Vec<Value>> {
             Ok(fs::read_to_string(dir.join(name))?
                 .lines()

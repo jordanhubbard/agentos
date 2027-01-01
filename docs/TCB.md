@@ -2566,6 +2566,9 @@ has since restarted.
 The optional [history journal](qualification/dec31/manager-history/)
 additionally trusts the Linux operator, procfs and private local filesystem
 including ancestor paths, exclusive publication and sync semantics.
+[Publication](qualification/dec31/manager-publication/) requires Linux
+unnamed temporary files and linkat through the operator process’s own
+procfs descriptors. No named staging file is created in the journal.
 The dispatcher holds the directory open, rejects nonprivate entries and
 checks canonical records and SHA-256 for accidental damage. An operator
 can forge, remove or roll back records. Other directories and clients
