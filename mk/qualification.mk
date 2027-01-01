@@ -5654,4 +5654,16 @@ qualification-trace-fifo16-replay qualification-trace-fifo16-screen: test-trace-
 
 .PHONY: test-keyboard-menu
 test-keyboard-menu:
-	/usr/bin/timeout -k 15 540 cargo test --locked --offline -p xtask --test keyboard_menu -- --include-ignored --nocapture
+	/usr/bin/timeout -k 15 540 cargo test --locked --offline -p xtask --test keyboard_menu -- --include-ignored --skip ssh_installer --nocapture
+
+.PHONY: test-ssh-menu
+test-ssh-menu:
+	/usr/bin/timeout -k 15 1200 cargo test --locked --offline -p xtask --test keyboard_menu -- --ignored --exact ssh_installer --nocapture
+
+.PHONY: test-installer-fitted-loopback
+test-installer-fitted-loopback: export SSH_RECHECK_FIT := 1
+test-installer-fitted-loopback:
+	@test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
+	/usr/bin/timeout -k 10 3000 cargo test --locked --offline -p xtask --test management -- --ignored --exact usb_boot::fitted_loopback --nocapture
+	@test -s "$$MGMT_RESULT/attached" && test -s "$$MGMT_RESULT/pi5b"
+	@grep -Fx -- "$$SSH_SETUP_SHA256  installer.raw" "$$MGMT_RESULT/SHA256SUMS"

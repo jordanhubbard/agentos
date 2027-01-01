@@ -135,6 +135,7 @@ enum UsbMode {
     Build,
     Gateway,
     Enrolled,
+    FittedLoopback,
     NoCom,
     Stay,
     Combined,
@@ -173,6 +174,7 @@ fn qualify_inner(
     let stay = combined || matches!(mode, UsbMode::Stay);
     let no_com = stay || matches!(mode, UsbMode::NoCom);
     let direct = no_com || matches!(mode, UsbMode::Enrolled);
+    let enrolled = direct || matches!(mode, UsbMode::FittedLoopback);
     let pair = scenario.is_some();
     let history = scenario == Some(installed_pc::Scenario::Journal);
     if persist {
@@ -211,7 +213,7 @@ fn qualify_inner(
         });
     }
     for name in ["operator", "wrong"] {
-        if keyboard || (direct && name == "operator") {
+        if keyboard || (enrolled && name == "operator") {
             continue;
         }
         ok(Command::new("ssh-keygen")
@@ -220,7 +222,7 @@ fn qualify_inner(
             .output()?)?;
     }
     let image = root.join("image");
-    if direct {
+    if enrolled {
         ensure!(!pair && env::var_os("INSTALLER_PRIVATE_EXPORT").is_none());
         let (raw, host) = stage_enrolled(root, &image)?;
         fs::write(
@@ -408,7 +410,7 @@ fn qualify_inner(
                 && menu.contains("Raspberry Pi") == !pair
         );
         let mut monitor = UnixStream::connect(image.join("monitor"))?;
-        if direct {
+        if enrolled {
             // Compare BOTH image declarations and attached disk sizes with
             // independent expectations before sending any installer input.
             let manifest = c.command(concat!(
@@ -417,6 +419,8 @@ fn qualify_inner(
             ))?;
             fs::write(out.join("attached"), &manifest)?;
             check_attached(&manifest, &evidence)?;
+        }
+        if direct {
             exercise_link(&c, out, &mut monitor)?;
         }
         if gateway {
@@ -1568,6 +1572,21 @@ fn enrolled_write() -> Result<()> {
         qualify_inner(
             out,
             UsbMode::Enrolled,
+            None,
+            false,
+            reboot::LateStatus::Resume,
+        )
+    })
+}
+
+#[test]
+#[ignore = "pinned fitted SSH setup with QEMU loopback and two virtual USB disks"]
+fn fitted_loopback() -> Result<()> {
+    ensure!(env::var("SSH_RECHECK_FIT")? == "1");
+    report("MGMT_RESULT", |out| {
+        qualify_inner(
+            out,
+            UsbMode::FittedLoopback,
             None,
             false,
             reboot::LateStatus::Resume,

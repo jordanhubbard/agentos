@@ -1,0 +1,195 @@
+// SPDX-License-Identifier: BSD-2-Clause
+//! Private installer credentials stay outside the checkout and transfer kits.
+use super::{
+    super::{private_dir, repo_root, sha256_file},
+    keyboard::step,
+};
+use anyhow::{ensure, Context, Result};
+use serde_json::{json, Value};
+use std::{
+    env,
+    fs::{self, File},
+    os::unix::fs::{DirBuilderExt, MetadataExt},
+    path::{Path, PathBuf},
+    process::Command,
+};
+
+fn validate(dest: &Path, repo: &Path) -> Result<()> {
+    let parent = dest.parent().context("missing SSH output parent")?;
+    let meta = fs::symlink_metadata(parent)?;
+    ensure!(
+        dest.is_absolute() && parent.canonicalize()? == parent && meta.is_dir()
+        && meta.mode() & 0o077 == 0 && meta.uid() == unsafe { libc::geteuid() }
+        && !parent.starts_with(repo) && !dest.try_exists()? && !dest.is_symlink(),
+        "SSH_MENU_OUT must be a new absolute path under a private owned directory outside the checkout");
+    Ok(())
+}
+
+pub(super) fn destination() -> Result<PathBuf> {
+    let path = PathBuf::from(env::var_os("SSH_MENU_OUT").context("set SSH_MENU_OUT")?);
+    validate(&path, &repo_root()?.canonicalize()?)?;
+    Ok(path)
+}
+
+fn passed(path: &Path) -> Result<Value> {
+    let result: Value = serde_json::from_slice(&fs::read(path.join("result.json"))?)?;
+    ensure!(
+        result["passed"] == true && result["physical"] == false,
+        "invalid SSH stage result"
+    );
+    Ok(result)
+}
+
+fn digest(sums: &str, file: &str) -> Result<String> {
+    let suffix = format!("  {file}");
+    let mut entries = sums.lines().filter_map(|l| l.strip_suffix(&suffix));
+    let hash = entries.next().context("missing installer pin")?;
+    ensure!(
+        entries.next().is_none() && hash.len() == 64 && hash.bytes().all(|b| b.is_ascii_hexdigit()),
+        "invalid installer pin"
+    );
+    Ok(hash.into())
+}
+
+pub(super) fn build(
+    make: impl Fn(&str) -> Command,
+    source: &Path,
+    size: u64,
+    pc: &str,
+    pi: &str,
+) -> Result<()> {
+    let out = destination()?;
+    fs::DirBuilder::new().mode(0o700).create(&out)?;
+    println!("Private build logs and result  {:?}", out);
+    let temporary = private_dir().tempdir_in(&out)?;
+    let current = out.join("current");
+    let previous = temporary.path().join("previous");
+    let enroll = |label: &str, dir: &Path| -> Result<(String, String)> {
+        let proof = out.join(label);
+        step(
+            &out,
+            label,
+            make("test-installer-usb")
+                .env("MGMT_RESULT", &proof)
+                .env("INSTALLER_PRIVATE_EXPORT", dir),
+        )?;
+        let report = passed(&proof)?;
+        ensure!(
+            report["disks"]["pc99"]["sha256"] == pc && report["disks"]["pi5b"]["sha256"] == pi,
+            "wrong SSH payloads"
+        );
+        let sums = fs::read_to_string(proof.join("SHA256SUMS"))?;
+        Ok((digest(&sums, "installer.raw")?, digest(&sums, "host.pub")?))
+    };
+    let (old, old_host) = enroll("previous-check", &previous)?;
+    let (base, host) = enroll("current-check", &current)?;
+    let raw = out.join("ssh-setup.raw");
+    let command = |target: &str, proof: &Path| {
+        let mut cmd = make(target);
+        cmd.env("INSTALLER_OUT", &current)
+            .env("INSTALLER_SHA256", &base)
+            .env("INSTALLER_HOST_SHA256", &host)
+            .env("SSH_SETUP_RAW", &raw)
+            .env("SETUP_BYTES", size.to_string())
+            .env("MGMT_RESULT", proof);
+        cmd
+    };
+    let proof = out.join("rotation");
+    step(
+        &out,
+        "rotation",
+        command("fit-installer-ssh", &proof)
+            .env("PREVIOUS_OUT", &previous)
+            .env("PREVIOUS_SHA256", old)
+            .env("PREVIOUS_HOST_SHA256", old_host),
+    )?;
+    temporary.close()?;
+    let rotation = passed(&proof)?;
+    let pin = sha256_file(&raw)?;
+    ensure!(
+        rotation["installer_sha256"] == pin
+            && rotation["source_sha256"] == base
+            && rotation["host_pub_sha256"] == host
+            && rotation["bytes"] == size
+            && raw.metadata()?.len() == size,
+        "unexpected SSH setup"
+    );
+    let proof = out.join("write");
+    step(
+        &out,
+        "write",
+        command("test-installer-fitted-loopback", &proof).env("SSH_SETUP_SHA256", &pin),
+    )?;
+    let write = passed(&proof)?;
+    let sums = fs::read_to_string(proof.join("SHA256SUMS"))?;
+    ensure!(
+        write["direct"] == false
+            && write["disks"]["pc99"]["sha256"] == pc
+            && write["disks"]["pi5b"]["sha256"] == pi
+            && digest(&sums, "installer.raw")? == pin
+            && digest(&sums, "host.pub")? == host,
+        "unexpected fitted write"
+    );
+    let proof = out.join("debug");
+    step(
+        &out,
+        "debug",
+        command("test-installer-fitted-debug", &proof).env("SSH_SETUP_SHA256", &pin),
+    )?;
+    let debug = passed(&proof)?;
+    ensure!(
+        debug["installer_sha256"] == pin
+            && debug["host_pub_sha256"] == host
+            && debug["direct"] == false
+            && debug["writable_disks"] == 0
+            && sha256_file(&raw)? == pin,
+        "wrong debug session"
+    );
+    let record = json!({"schema":1,"passed":true,"physical":false,"diagnostic_only":true,"installer":raw,
+        "setup_bytes":size,"sha256":pin,"host_pub_sha256":host,"provision":source,"base_sha256":base,
+        "pc99_sha256":pc,"pi5b_sha256":pi,"installed_ssh":false});
+    let pending = out.join("pending.json");
+    let file = File::create_new(&pending)?;
+    serde_json::to_writer_pretty(&file, &record)?;
+    file.sync_all()?;
+    fs::rename(pending, out.join("result.json"))?;
+    println!("Verified private installer  {:?}\nSHA-256  {pin}\nHost public key file SHA-256  {host}\nKeep current/operator separate from the setup disk. Root SSH is on setup only. QEMU only.",raw);
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::os::unix::fs::{symlink, PermissionsExt};
+
+    #[test]
+    fn private_destination_only() -> Result<()> {
+        let tmp = private_dir().tempdir()?;
+        let root = tmp.path().canonicalize()?;
+        let dest = root.join("private");
+        let checkout = root.join("checkout");
+        validate(&dest, &checkout)?;
+        assert!(validate(&dest, &root).is_err());
+        assert!(validate(Path::new("private"), &checkout).is_err());
+        fs::create_dir(&checkout)?;
+        symlink(root.join("missing"), &dest)?;
+        assert!(validate(&dest, &checkout).is_err());
+        assert!(validate(&checkout, &checkout).is_err());
+        let alias = root.join("alias");
+        symlink(&root, &alias)?;
+        assert!(validate(&alias.join("new"), &checkout).is_err());
+        fs::set_permissions(&root, fs::Permissions::from_mode(0o750))?;
+        assert!(validate(&root.join("other"), &checkout).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn unique_stage_pins() {
+        let hash = "1".repeat(64);
+        let line = format!("{hash}  installer.raw\n");
+        assert_eq!(digest(&line, "installer.raw").unwrap(), hash);
+        assert!(digest(&line.repeat(2), "installer.raw").is_err());
+        assert!(digest(&line, "host.pub").is_err());
+        assert!(digest("bad  installer.raw", "installer.raw").is_err());
+    }
+}

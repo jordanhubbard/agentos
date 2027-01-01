@@ -98,3 +98,74 @@ fn build_and_verify() {
     assert!(output.contains("Verified local keyboard installer"));
     assert!(dir.join("verify-installer-transfer.log").is_file());
 }
+
+#[test]
+fn root_enrollment_requires_its_own_confirmation() {
+    let unused = tempfile::tempdir().unwrap();
+    let out = unused.path().join("private");
+    let request = b"4\n136315904\n251660288\n201327104\nBUILD\n";
+    let o = menu(request, |cmd| {
+        cmd.env("SSH_MENU_OUT", &out);
+    });
+    let text = String::from_utf8(o.stdout).unwrap();
+    assert!(o.status.success() && text.contains("Cancelled.") && text.contains("root SSH"));
+    assert!(!out.exists() && !text.contains("Running provision"));
+}
+
+#[test]
+#[ignore = "KVM, disposable credentials, management and Arm virt inputs"]
+fn ssh_installer() {
+    use std::os::unix::fs::MetadataExt;
+    let private = tempfile::Builder::new()
+        .permissions(std::os::unix::fs::PermissionsExt::from_mode(0o700))
+        .tempdir()
+        .unwrap();
+    let out = private.path().join("kit");
+    let request = b"4\n136315904\n251660288\n201327104\nBUILD SSH\n";
+    let launch = || {
+        menu(request, |cmd| {
+            cmd.env("SSH_MENU_OUT", &out)
+                .env("AOS_EXPORT_TAP", "invalid")
+                .env("SSH_RECHECK_FIT", "stale")
+                .env("INSTALLER_SHA256", "stale");
+        })
+    };
+    let o = launch();
+    assert!(o.status.success(), "{o:?}");
+    let read =
+        |name: &str| serde_json::from_slice::<Value>(&fs::read(out.join(name)).unwrap()).unwrap();
+    let summary = read("result.json");
+    assert_eq!(summary["passed"], true);
+    assert_eq!(summary["installed_ssh"], false);
+    assert_eq!(summary["setup_bytes"], 201327104);
+    assert_eq!(out.metadata().unwrap().mode() & 0o077, 0);
+    assert_eq!(
+        out.join("current/operator").metadata().unwrap().mode() & 0o077,
+        0
+    );
+    let rotation = read("rotation/result.json");
+    let sessions = rotation["sessions"].as_array().unwrap();
+    assert_eq!(sessions.len(), 3);
+    for row in sessions {
+        for key in [
+            "root_pty",
+            "other_operator_denied",
+            "other_host_denied",
+            "reverse_denied",
+            "ram_removal_denied",
+        ] {
+            assert_eq!(row[key], true);
+        }
+    }
+    let debug = read("debug/result.json");
+    assert_eq!(debug["direct"], false);
+    assert_eq!(debug["installer_sha256"], summary["sha256"]);
+    assert_eq!(debug["host_pub_sha256"], summary["host_pub_sha256"]);
+    let duplicate = launch();
+    assert!(
+        !duplicate.status.success()
+            && String::from_utf8_lossy(&duplicate.stderr).contains("SSH_MENU_OUT")
+    );
+    assert_eq!(summary, read("result.json"));
+    private.close().unwrap();
+}
