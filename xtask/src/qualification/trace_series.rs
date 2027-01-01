@@ -10,6 +10,10 @@ mod campaign;
 
 const BOOTS: usize = 30;
 const CURSOR_IMAGE: &str = "705099fc02dd576b5b16532356bb91b696621f009bf952448386c2d1fd2c3b07";
+const ASYM_DRAIN_IMAGES: [&str; 2] = [
+    "6f0e64ce35644165c0fae602bb9db2c435eb9de76c21689d878a4bb3ce9b4a3b",
+    "a42aa5d3ea8af39b0fb5b8edd4d67c299ecac959a207d7f4031300069d08515e",
+];
 const READY_DRAIN_IMAGES: [&str; 2] = [
     "4e30258f4f871044b6d919273b2d05ca2def07c3968ad1f024ce79e1b56dbd6e",
     "b044a4f5897a8b1244f0075ee06f7faf0946574a8188e9423e6110a6cd080a25",
@@ -176,6 +180,7 @@ fn checked_serial_body(log: &str) -> Result<&str> {
         !FROZEN_IMAGES.iter().any(|image| log.contains(image))
             && !WORD_TURN_IMAGES.iter().any(|image| log.contains(image))
             && !READY_DRAIN_IMAGES.iter().any(|image| log.contains(image))
+            && !ASYM_DRAIN_IMAGES.iter().any(|image| log.contains(image))
             && !log.contains("drain-brackets")
             && !READY_SPAN_IMAGES.iter().any(|image| log.contains(image))
             && !log.contains("turn-calls ")
