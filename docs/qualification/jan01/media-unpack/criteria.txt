@@ -1,0 +1,8 @@
+From outside the repository with only the standalone tool, trusted
+manifest digest, independent capacities and transfer, verify the entire
+keyboard kit. Publish setup, PC99 and Pi 5B regular files separately,
+only after every image validates. Check all raw sizes and hashes,
+reject wrong sizes, pins, symlinks, trailing data, corrupt unselected
+input, existing destinations and unsafe parents. Exercise the copied
+setup disk with both targets through QEMU keyboard input. Keep enrolled
+media out. No device operations or redistribution.

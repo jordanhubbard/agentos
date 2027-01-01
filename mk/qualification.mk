@@ -5708,3 +5708,12 @@ qualification-trace-serial-half-screen: export HALF_SCREEN := 1
 qualification-trace-serial-half-replay qualification-trace-serial-half-screen: export SCHED_WORK ?= $(CURDIR)/docs/qualification/jan01/trace-serial-half
 qualification-trace-serial-half-replay qualification-trace-serial-half-screen: BATCH_REPLAY := budget::residency::admission::release::frame_group::trio::fifo16::half::rotation
 qualification-trace-serial-half-replay qualification-trace-serial-half-screen: test-trace-serial-periods
+
+.PHONY: media-unpack test-media-unpack
+media-unpack:
+	cargo build --locked --offline -p xtask --bin agentos-media
+	mkdir -p _build/tools
+	install -s -m 755 _build/cargo/debug/agentos-media _build/tools/agentos-media
+
+test-media-unpack:
+	cargo test --locked --offline -p xtask --test media_unpack

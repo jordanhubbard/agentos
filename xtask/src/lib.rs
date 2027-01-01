@@ -30,6 +30,8 @@ pub mod cmd_test;
 pub mod cmd_test_api;
 pub mod guest_scenario;
 pub mod guest_session;
+#[cfg(target_os = "linux")]
+pub mod media_transfer;
 mod persistent_media;
 pub mod rfb;
 
