@@ -4410,3 +4410,16 @@ and before/after hashes detect replacement or persistent change at those
 checks. They cannot exclude a malicious host or transient substitution.
 A journal receipt describes a previous operation. It does not grant
 permission to launch it again or demonstrate crash recovery of its state.
+
+### Experimental Arm primary UART handoff
+
+In the separate release-kernel lab only, serial_pd receives the uncached
+primary PL011 page at 0x09000000 on virt or UART10 at 0x107d001000 on
+Pi 5B. This replaces the second UART mapping. There is no IRQ or DMA
+grant. The loader and firmware are trusted to relinquish the device
+before PD startup. The kernel must have printing disabled. Runtime
+queues, controller and admission rights follow the QEMU Arm admission
+port above. The entire serial peer, cable, boot chain and launcher are
+trusted. Any sender can issue management commands. The readiness marker
+is framing only. Never expose this lab port to an untrusted link.
+No hardware deployment or exclusive physical ownership is established.

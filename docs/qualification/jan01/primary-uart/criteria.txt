@@ -1,0 +1,12 @@
+#468. Experimental single-UART lab. Do not replace diagnostic media.
+Check release MCS without kernel printing, identical reviewed CNodes,
+sole serial_pd frame, board-specific addresses and clock. Rebuild both
+profiles. QEMU virt must exchange actual frames on UART0 after handoff,
+reject corrupt and duplicate commands, show active progress, stop and
+retire first, deny stale epoch and demonstrate independent successor.
+No Pi execution, physical baud or firmware exclusivity claim.
+FAT extension before boot. Verify Pi UART10, address translation, register
+extent and clock against the pinned DTB. Preserve base Pi bytes. Use distinct
+U-Boot binaries with -2 delay, verify installed files. Require release virt
+boot from FAT through hash gate and marker, same protocol and QMP shutdown.
+Corrupt payload must be refused without handoff. No physical release claim.
