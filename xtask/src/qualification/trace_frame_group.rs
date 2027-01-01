@@ -5,6 +5,9 @@ use crate::cmd_test::qualification::trace_series::{
     FRAME_CONTROL, FRAME_GROUP, FRAME_GROUP_DIRTY, FRAME_GROUP_FAULT, FRAME_GROUP_RX, GROUP_IMAGE,
 };
 
+#[path = "trace_frame_phases.rs"]
+mod phases;
+
 const ORDER: [&str; 13] = [
     "framegroup-1",
     "frame-1",

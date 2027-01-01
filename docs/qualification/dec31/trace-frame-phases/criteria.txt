@@ -1,0 +1,15 @@
+#492. Diagnostic only. Keep the exact prior grouped and ungrouped
+register STATUS patches and add only the existing trace slices build.
+joint-1 frame-1 frame-2 joint-2 joint-3 frame-3 restored
+Require the same requester and serial service binaries, distinct group
+and ordinary collectors, matching image and loader digests, fixed
+2/50 ms reservations, original authority, pressure, 100 alternating
+generations, 64 calls per arm with four denials, recovery and 1 s
+through drain. Validate all guest summaries. Refuse reuse or
+ordinary qualification. Restore stock and verify the image.
+Rank full batch times. With plain frozen, rerank after removing
+Signal to finish, then all traced time outside the STATUS intervals.
+Report how many rate or tail misses remain at strict 5/10 percent.
+Also identify time in STATUS vs publication and drain at the actual
+traced p99 and both median positions. Do not credit counterfactuals
+or diagnostic captures toward the 30-boot requirement. Preserve failures.

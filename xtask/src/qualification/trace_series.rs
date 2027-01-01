@@ -1039,6 +1039,8 @@ const GROUP_RX: &str = "98f1bd6e90996757fabe57673c19ee67a3926444317a1bac3758bc7c
 // Joint STATUS register loop and grouped collector, plus the new
 // STATUS-only control linked on the same lab base.
 const FRAME_CONTROL: &str = "09f89c4b843b36e01b79d3c00575b2267cefd32696186566f719d7b0abd98ab2";
+const JOINT_PHASES: &str = "c68d65feb35c4832da46e0d09c0ccb85951c4a6d8d66e336cdd1fe78068fd147";
+const FRAME_PHASES: &str = "36e3596abdebb26e33f2b26a7f4fe0e7c5c94750543353e07704f7bfef030522";
 const FRAME_GROUP: &str = "5dbb062d395a6df8842046f4b7dddab5ff905dd9c5a0b8b7f09a633557019341";
 const FRAME_GROUP_RX: &str = "319d71422b9d53170b83ece188d9821a10e13a69d49dd2ab4b7186876831ede4";
 const FRAME_GROUP_FAULT: &str = "b969536ca788fa18489ecf21d147cc370e42ff0f671e9c3b76c711f844812e11";
@@ -1142,6 +1144,8 @@ const SHORT_CONTROL_IMAGE: &str =
 
 // Pin auxiliary builds too, even when a qualification transcript is relabelled.
 const PRIVATE_AUXILIARY: &[(&str, &str, &str)] = &[
+    ("frame-phases", "joint-1", JOINT_PHASES),
+    ("frame-phases", "frame-1", FRAME_PHASES),
     ("group37", "rx", GROUP37_RX),
     ("serial37", "rx", SERIAL37_RX),
     ("asymmetric", "rx", ASYMMETRIC_RX),
