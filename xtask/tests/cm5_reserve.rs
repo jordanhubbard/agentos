@@ -9,8 +9,12 @@ const REQUEST: &[u8] =
     include_bytes!("../../docs/qualification/dec31/cm5-atomic/fixture/reservation.json");
 
 fn run(action: &str, request: &[u8]) -> Output {
+    invoke(&[action], request)
+}
+
+fn invoke(args: &[&str], request: &[u8]) -> Output {
     let mut child = Command::new(env!("CARGO_BIN_EXE_agentos-cm5-reserve"))
-        .arg(action)
+        .args(args)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -457,4 +461,72 @@ fn interrupted_recovery_matches_exact_workers_and_pins_the_input() {
     assert!(txn.contains(&format!("fence/{job}\") = \"{}\"", parent.trim())));
     h["previous"][1]["checkpoint"] = "9".repeat(64).into();
     reject(&h);
+}
+
+#[test]
+fn all_unstarted_transfers_match_live_quorum() {
+    use serde_json::Value;
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../docs/qualification/jan01/cm5-eight/final");
+    let mut request = std::fs::read(dir.join("handoff.json")).unwrap();
+    let first: Value = serde_json::from_slice(&request).unwrap();
+    let reject = |args: &[&str], req: &[u8]| {
+        let out = invoke(args, req);
+        assert!(!out.status.success() && out.stdout.is_empty());
+    };
+    reject(&["retry-unstarted"], &request);
+    reject(&["retry-unstarted", "wrong"], &request);
+    reject(&["retry-unstarted", &"a".repeat(32), "extra"], &request);
+    for n in 2..=8 {
+        let suffix = if n == 2 {
+            String::new()
+        } else {
+            format!("-{n}")
+        };
+        let saved: Value = serde_json::from_slice(
+            &std::fs::read(dir.join(format!("unstarted.json{suffix}"))).unwrap(),
+        )
+        .unwrap();
+        let epoch = saved["epoch"].as_str().unwrap();
+        let reply = invoke(&["retry-unstarted", epoch], &request);
+        assert!(reply.status.success(), "{reply:?}");
+        request = reply.stdout;
+        assert_eq!(serde_json::from_slice::<Value>(&request).unwrap(), saved);
+        assert_eq!(saved["previous"].as_array().unwrap().len(), n - 1);
+        for key in ["source", "checkpoint", "crl"] {
+            assert_eq!(saved[key], first[key]);
+        }
+        for step in saved["previous"].as_array().unwrap() {
+            assert_eq!(step["started_workers"], 0);
+            assert_eq!(step["started_coordinator"], false);
+            reject(
+                &["retry-unstarted", step["epoch"].as_str().unwrap()],
+                &request,
+            );
+        }
+        for (op, label) in [
+            ("resume", "replace-unstarted"),
+            ("inspect-resumed", "inspect-replacement"),
+            ("retire-resumed", "retire-resumed"),
+        ] {
+            if op == "retire-resumed" && n != 8 {
+                continue;
+            }
+            let suffix = if op == "retire-resumed" { "" } else { &suffix };
+            let mut expected = Vec::new();
+            flate2::read::GzDecoder::new(
+                std::fs::File::open(dir.join(format!("{label}{suffix}.txn.gz"))).unwrap(),
+            )
+            .read_to_end(&mut expected)
+            .unwrap();
+            let actual = run(op, &request);
+            assert!(actual.status.success());
+            assert_eq!(actual.stdout, expected);
+        }
+    }
+    let ninth = invoke(&["retry-unstarted", &"a".repeat(32)], &request);
+    assert!(!ninth.status.success() && ninth.stdout.is_empty());
+    assert!(String::from_utf8(ninth.stderr)
+        .unwrap()
+        .contains("handoff limit reached"));
 }

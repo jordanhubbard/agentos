@@ -51,6 +51,15 @@ fn main() -> Result<()> {
         Some("cancel") => request()?.transaction(Action::Cancel)?,
         Some("retire") => request()?.transaction(Action::Retire)?,
         Some("handoff-id") => format!("{}\n", handoff()?.id()?),
+        Some("retry-unstarted") => {
+            let epoch = args
+                .next()
+                .ok_or_else(|| anyhow::anyhow!("missing successor epoch"))?;
+            let next = handoff()?.retry_unstarted(epoch)?;
+            let encoded = serde_json::to_string(&next)?;
+            ensure!(encoded.len() < 8192, "successor too large");
+            format!("{encoded}\n")
+        }
         Some("resume") => handoff()?.resume()?,
         Some("retire-resumed") => handoff()?.retire()?,
         _ => bail!("unknown or missing reservation operation"),

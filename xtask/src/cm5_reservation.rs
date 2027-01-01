@@ -285,6 +285,23 @@ pub struct Handoff {
 }
 
 impl Handoff {
+    /// Prepare a new request only. A fresh fence and comparison of all
+    /// starts in resume() remain mandatory even when nothing was launched.
+    pub fn retry_unstarted(&self, epoch: String) -> Result<Self> {
+        self.id()?;
+        let mut next = self.clone();
+        next.previous.push(Step {
+            started_coordinator: false,
+            started_workers: 0,
+            epoch: self.epoch.clone(),
+            checkpoint: self.checkpoint.clone(),
+            crl: self.crl.clone(),
+        });
+        next.epoch = epoch;
+        next.id()?;
+        Ok(next)
+    }
+
     fn at(&self, epoch: &str, crl: &str) -> Reservation {
         Reservation {
             epoch: epoch.into(),

@@ -2080,9 +2080,29 @@ distinguishes this case from a started coordinator with zero workers.
 Keep both fields on subsequent transfers. Key absence alone cannot
 prove shutdown or protect against deletion or rollback of quorum state.
 
+For this one case the issuer can generate the next request. After
+confirming the committed predecessor, excluding delayed launches and
+writable resources, and verifying the same checkpoint and still-current
+revocation list, select a fresh 32-character lowercase hex epoch.
+Use a new private output directory. Keep the original request.
+
+    umask 077
+    attempt=$(mktemp -d)
+    "$tool" retry-unstarted "$epoch" < committed.json > "$attempt/next.json" &&
+        "$tool" resume < "$attempt/next.json" > "$attempt/transfer.txn"
+
+The command is offline. It cannot fence a predecessor or determine
+whether any participant started. Submit only after the independent
+fence is recorded. Require a successful transfer and fresh inspection
+as above. Never treat a generated request as committed. If the list
+has changed, use the reviewed handoff procedure with current policy.
+Never infer a missing start from an unavailable quorum.
+
 The issuer bounds the history at eight transfers per job to bound request
-and transaction size. The live test exercises two transfers. Deeper chains
-have only CLI tests. At the limit keep the reservation fenced until
+and transaction size. The [eight-transfer run](../../docs/qualification/jan01/cm5-eight/)
+exercises seven unstarted replacements. Chains with active or partially
+started replacements have live coverage through two transfers. At the
+limit keep the reservation fenced until
 retirement. Never shorten history to reuse a job or epoch.
 
 ## One start per issuer epoch on Linux
