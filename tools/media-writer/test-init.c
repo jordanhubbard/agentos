@@ -41,6 +41,29 @@ int main(void) {
   }
   pid_t pid = fork();
   if (pid == 0) {
+    if (getenv("CHECK_BYTES")) {
+      char seq[32] = {0};
+      int fd = open("/sys/block/sda/diskseq", O_RDONLY);
+      if (fd < 0 || read(fd, seq, sizeof seq - 1) <= 0)
+        _exit(125);
+      close(fd);
+      seq[strcspn(seq, "\n")] = 0;
+      if (getenv("INSPECT_FIRST")) {
+        int rc;
+        pid_t child = fork();
+        if (!child) {
+          execl("/check", "check", "--inspect", "/dev/sda", seq,
+                getenv("CHECK_BYTES"), NULL);
+          _exit(127);
+        }
+        if (child < 0 || waitpid(child, &rc, 0) != child ||
+            !WIFEXITED(rc) || WEXITSTATUS(rc) != 2)
+          _exit(124);
+      }
+      execl("/check", "check", "/dev/sda", "AOS-SCRATCH",
+            getenv("STALE") ? "0" : seq, getenv("CHECK_BYTES"), sha, NULL);
+      _exit(127);
+    }
     if (capture >= 0 && dup2(capture, STDOUT_FILENO) < 0)
       _exit(126);
     execl("/write", "write", "/raw", sha, "/dev/sda", NULL);

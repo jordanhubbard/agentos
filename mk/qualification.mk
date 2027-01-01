@@ -5028,16 +5028,22 @@ install-media:
 	cargo xtask install-media
 
 .PHONY: media-writer test-media-writer
+.PHONY: media-readback
+media-readback:
+	mkdir -p _build/tools
+	$(CC) -Wall -Wextra -Werror -O2 -DAOS_READBACK tools/media-writer/writer.c -o _build/tools/agentos-readback -lcrypto
+
 media-writer:
 	mkdir -p _build/tools
 	$(CC) -Wall -Wextra -Werror -O2 tools/media-writer/writer.c -o _build/tools/agentos-write -lcrypto -lzstd
 
 # Only a new private file is attached as a writable drive.
-test-media-writer: media-writer
+test-media-writer: media-writer media-readback
 	@set -eu; umask 077; \
 	lab=$$(mktemp -d /var/tmp/agentos-usb.XXXXXXXX); echo "Evidence: $$lab"; \
 	mkdir -p "$$lab/root/dev" "$$lab/root/sys"; \
 	cp _build/tools/agentos-write "$$lab/root/write"; \
+	cp _build/tools/agentos-readback "$$lab/root/check"; \
 	$(CC) -static -Wall -Wextra -Werror -O2 tools/media-writer/test-init.c -o "$$lab/root/init"; \
 	ldd "$$lab/root/write" | awk '/=> \// {print $$3} $$1 ~ /^\// {print $$1}' | \
 	  xargs -r cp -L --parents -t "$$lab/root"; \
@@ -5080,6 +5086,35 @@ test-media-writer: media-writer
 	  grep -F "$$marker" "$$scenario.log";grep -F "writer-exit=$$want" "$$scenario.log"; \
 	  if test $$want = 0; then cmp "$$image" "$$scenario.raw"; else sha256sum -c before; fi; \
 	  printf '{"scenario":"%s","passed":true}\n' "$$scenario" >>results.jsonl; \
+	done; \
+	for scenario in pc99 pi5b serial stale wrong-size fixed damaged; do \
+	  board=pc99; serial=AOS-SCRATCH; removable=on; extra=; want=1; \
+	  test "$$scenario" != pi5b || board=pi5b; \
+	  disk="$$board.raw"; bytes=$$(stat -c %s "$$disk"); \
+	  sha=$$(sha256sum "$$src/agentos-$$board.raw" | cut -d' ' -f1); \
+	  case $$scenario in \
+	    pc99|pi5b) want=0; marker='Verified read-only /dev/sda USB AOS-SCRATCH seq ';; \
+	    serial) serial=OTHER; marker='wrong USB serial';; \
+	    stale) extra=STALE=1; marker='disk changed since listing';; \
+	    wrong-size) bytes=$$((bytes+512)); marker='wrong capacity';; \
+	    fixed) removable=off; marker='fixed disk refused';; \
+	    damaged) cp --reflink=auto "$$disk" damaged.raw; disk=damaged.raw; \
+	      printf X | dd of="$$disk" bs=1 seek=$$((bytes-1)) conv=notrunc status=none; \
+	      test "$$(sha256sum "$$disk" | cut -d' ' -f1)" != "$$sha"; marker='SHA-256 mismatch';; \
+	  esac; \
+	  sha256sum "$$disk" >before; printf '%s\n' "$$sha" >root/sha; \
+	  (cd root && find . -print0 | cpio --null --quiet -o -H newc) >initrd; \
+	  log="readback-$$scenario.log"; \
+	  /usr/bin/timeout -k 3 45 qemu-system-x86_64 \
+	    -enable-kvm -cpu host -m 1536 -no-reboot -display none -serial stdio -monitor none -nic none \
+	    -kernel "$$kernel" -initrd initrd -append "console=ttyS0 rootfstype=ramfs quiet panic=1 CHECK_BYTES=$$bytes $$extra" \
+	    -device qemu-xhci -drive if=none,id=target,file="$$disk",format=raw,readonly=on \
+	    -device usb-storage,drive=target,serial=$$serial,removable=$$removable >"$$log" 2>&1; \
+	  grep -F "$$marker" "$$log"; grep -F "writer-exit=$$want" "$$log"; \
+	  if test $$want = 0; then grep -F " bytes $$bytes SHA-256 $$sha" "$$log"; \
+	  else ! grep -qF 'Verified read-only' "$$log" || exit 1; fi; \
+	  sha256sum -c before; \
+	  printf '{"scenario":"readback-%s","passed":true}\n' "$$scenario" >>results.jsonl; \
 	done
 
 .PHONY: test-management-usb
@@ -5832,3 +5867,65 @@ test-trace-frame-mid:
 	sed 's/200\/5000 200\/5000/1000\/25000 1000\/25000/g;s/ 200u / 1000u /g;s/ 5000u / 25000u /g' "$$work/base" >"$$work/expected"; \
 	gzip -dc "$$dir/trace-frame-mid/trial.patch.gz" >"$$work/trial"; \
 	test "$$(grep -Ec '1000u|25000u|1000/25000' "$$work/trial")" = 6; cmp "$$work/expected" "$$work/trial"
+
+# Replay the private fitted transfer. Supply no host disk or unverified path
+# to QEMU. Each input is freshly unpacked under a private temporary directory.
+.PHONY: test-fitted-readback
+test-fitted-readback: media-unpack media-readback
+	@set -eu; umask 077; \
+	lab=$$(mktemp -d /var/tmp/agentos-cold.XXXXXXXX); echo "Evidence: $$lab"; \
+	mkdir -p "$$lab/root/dev" "$$lab/root/sys"; \
+	cp _build/tools/agentos-readback "$$lab/root/check"; \
+	$(CC) -static -Wall -Wextra -Werror -O2 tools/media-writer/test-init.c -o "$$lab/root/init"; \
+	ldd "$$lab/root/check" | awk '/=> \// {print $$3} $$1 ~ /^\// {print $$1}' | \
+	  xargs -r cp -L --parents -t "$$lab/root"; \
+	zstd -dc "$$USB_MODULE" >"$$lab/root/usb.ko"; \
+	kernel=$$(realpath "$$USB_KERNEL"); receiver=$$(realpath _build/tools/agentos-media); \
+	pins=docs/qualification/jan01/fitted-transfer/full; \
+	manifest=$$(awk '$$2=="transfer/media.json"{print $$1}' "$$pins/kit.sha256"); \
+	cp "$$pins/fitted-boot.json" "$$lab/pins"; cd "$$lab"; \
+	for board in setup pc99 pi5b swapped; do \
+	  disk=$$board; role=$$board; bytes=8000000000; \
+	  if test "$$board" = swapped; then disk=setup; role=pc99; \
+	  else "$$receiver" --setup-bytes 8000000000 unpack "$$TRANSFER_DIR" "$$manifest" 8000000000 16000000000 "$$board" "$$lab/$$board.raw" >"$$board.json"; fi; \
+	  if test "$$board" = pi5b; then bytes=16000000000; fi; \
+	  if test "$$role" = setup; then sha=$$(jq -er .installer pins); \
+	  else sha=$$(jq -er --arg id "$$role" '.targets[]|select(.board==$$id)|.sha256' pins); fi; \
+	  printf '%s\n' "$$sha" >root/sha; (cd root && find . -print0 | cpio --null --quiet -o -H newc) >initrd; \
+	  log="$$board.log"; \
+	  /usr/bin/timeout -k 5 600 qemu-system-x86_64 \
+	    -enable-kvm -cpu host -m 1536 -no-reboot -display none -serial stdio -monitor none -nic none \
+	    -kernel "$$kernel" -initrd initrd -append "console=ttyS0 rootfstype=ramfs quiet panic=1 CHECK_BYTES=$$bytes INSPECT_FIRST=1" \
+	    -device qemu-xhci -drive if=none,id=target,file="$$disk.raw",format=raw,readonly=on \
+	    -device usb-storage,drive=target,serial=AOS-SCRATCH,removable=on >"$$log" 2>&1; \
+	  grep -F "/dev/sda  $$bytes bytes  USB AOS-SCRATCH" "$$log" | grep -F 'read-only'; \
+	  if test "$$board" = swapped; then grep -F 'Stopped: SHA-256 mismatch' "$$log"; \
+	    grep -F 'writer-exit=1' "$$log"; ! grep -qF 'Verified read-only' "$$log" || exit 1; \
+	  else grep -F 'Verified read-only /dev/sda USB AOS-SCRATCH seq ' "$$log" | grep -F " bytes $$bytes SHA-256 $$sha"; \
+	    grep -F 'writer-exit=0' "$$log"; fi; \
+	  printf '{"scenario":"%s","passed":true}\n' "$$board" >>results.jsonl; \
+	done
+
+# Private, exact fitted diagnostic replay only. Do not include arbitrary
+# contents of the operator directory or any SSH enrollment files.
+.PHONY: export-fitted-readback
+export-fitted-readback: media-writer media-readback media-unpack
+	@set -eu; umask 077; test -n "$$TRANSFER_DIR"; test -n "$$PRIVATE_OUT"; \
+	mkdir -m700 -- "$$PRIVATE_OUT"; out=$$(realpath "$$PRIVATE_OUT"); \
+	e="$(CURDIR)/docs/qualification/jan01/media-readback"; \
+	$(MAKE) GUEST_OS=none LOCAL_SOURCE_OUT="$$out/src" export-local-installer-programs; \
+	root="$$out/files"; mkdir -m700 "$$root" "$$root/transfer"; \
+	for name in media.json agentos-setup-x86_64.raw.zst agentos-pc99.raw.zst agentos-pi5b.raw.zst; do \
+	  f="$$TRANSFER_DIR/$$name"; test -f "$$f" && test ! -L "$$f" || exit 1; \
+	  test "$$(stat -c %s -- "$$f")" -le 33554432; \
+	  install -m600 -- "$$f" "$$root/transfer/$$name"; \
+	done; \
+	install -m700 _build/tools/agentos-write _build/tools/agentos-readback _build/tools/agentos-media "$$root/"; \
+	install -m600 LICENSE "$$e/START.md" "$$e/capacities.json" "$$e/SHA256SUMS" "$$out/src/setup-programs.tar" "$$root/"; \
+	install -m600 "$$e/OPERATOR.md" "$$root/READBACK.md"; \
+	install -m600 "$$e/../fitted-transfer/OPERATOR.md" "$$root/UNPACK.md"; \
+	install -m600 "$$e/../fitted-transfer/full/fitted-boot.json" "$$root/tested.json"; \
+	install -m600 tools/media-writer/README.md "$$root/WRITER.md"; \
+	cd "$$root"; sha256sum --strict -c SHA256SUMS; \
+	tar --mtime=@0 --owner=0 --group=0 --numeric-owner --sort=name -cf ../private.tar .; \
+	cd ..; sha256sum --strict -c "$$e/kit.sha256"

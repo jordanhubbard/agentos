@@ -1,0 +1,11 @@
+#468. Reopen diagnostic USB media in a fresh QEMU Linux VM with a
+read-only backing drive after normal writer shutdown. Require exact
+serial, current disk sequence, capacity, full SHA-256 and unchanged
+backing bytes. Reject different serial, stale sequence, wrong size,
+fixed media and last-sector damage. Preserve both existing writer
+binary hash and admission tests. Do not open host devices.
+
+Full-size extension before full launches. Require the three pinned private
+compressed streams, read-only inspection and exact hashes in new KVM guests.
+The setup disk has the PC capacity. Require verification with the PC digest
+to reject it. Never attach anything other than fresh decompressions.
