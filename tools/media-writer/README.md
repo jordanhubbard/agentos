@@ -20,6 +20,13 @@ For keyboard operation from a dedicated x86-64 UEFI machine, see the
 It prepares either diagnostic disk and contains no SSH credentials. Keep
 [SSH installer media](../../docs/qualification/dec31/usb-fresh/) private.
 
+For a [private portable transfer](../../docs/qualification/jan01/usb-transfer/),
+use `make GUEST_OS=none installer-transfer` after testing the local build.
+The separate `fit-installer-transfer` command makes a new regular setup
+image for a measured USB capacity and tests it with both virtual targets.
+The base setup disk is exactly 128 MiB. Padding a raw file leaves the
+backup GPT in the wrong location. Keep setup and target sizes distinct.
+
 On the setup menu, press **i** to [inspect removable USB disks](../../docs/qualification/jan01/usb-inventory/)
 and obtain exact byte counts even without a matching archive. Each board
 selection records the Linux disk sequence before prompting for a path.

@@ -1,0 +1,18 @@
+{
+  "elapsed_ms": 561,
+  "error": null,
+  "evidence": {
+    "diagnostic_only": true,
+    "installer_arch": "x86_64",
+    "kit": "/var/tmp/release010.STNIHMGO/main/_build/evidence/installer-local-kit-tJAQAM/local-kit",
+    "manifest_sha256": "d1f938689fcdecb095a23f56a1c4ca781faf23b05619dac107f21bc77680cce3",
+    "physical": false,
+    "transfer": {
+      "directory": "/var/tmp/release010.STNIHMGO/main/_build/evidence/installer-local-kit-tJAQAM/transfer",
+      "manifest_sha256": "86c07a127519d55d47521f0d696360f92694e785f985af088ca1b8cb4d69a1b9"
+    }
+  },
+  "passed": true,
+  "schema": 1,
+  "suite": "installer-local-kit"
+}
