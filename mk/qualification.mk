@@ -5209,3 +5209,14 @@ test-arm-stall: export AOS_PAUSE_TRIAL := abrupt
 test-arm-suspend: export AOS_PAUSE_TRIAL := coordinated
 test-arm-stall test-arm-suspend: test-arm-uart-flags
 	@test -s "$$MGMT_RESULT/arm-runtime-restart/pause.json"
+
+.PHONY: test-arm-short
+test-arm-short:
+	@test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
+	/usr/bin/timeout -k 5 150 cargo test --locked --offline -p xtask --test management -- --ignored --exact short::refusal --nocapture
+	@test -s "$$MGMT_RESULT/result.json" && test -s "$$MGMT_RESULT/again"
+
+.PHONY: test-arm-short-discard
+test-arm-short-discard: export AOS_DROP_SHORT := 1
+test-arm-short-discard: test-arm-short
+	@test -s "$$MGMT_RESULT/inventory.json" && test ! -s "$$MGMT_RESULT/submit"

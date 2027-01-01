@@ -1,0 +1,6 @@
+Arm submission MGMT_MANAGER=b3b7f2f4-e345-41ee-bc21-ddd24715f50d MGMT_REQUEST=0123456789abcdef0123456789abcdef
+aos-node: invalid progress evidence, fence target (short before=119 after=1648) interval_ns=500067203
+Error: placement unconfirmed, fence and reconcile before reuse
+
+Caused by:
+    management SSH failed

@@ -1,0 +1,5 @@
+aos-node: previous exchange uncertain, fence target before recovery (short before=71 after=753) interval_ns=500192295
+Error: placement unconfirmed, fence and reconcile before reuse
+
+Caused by:
+    management SSH failed

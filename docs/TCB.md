@@ -3251,6 +3251,14 @@ firmware redirection is established. Root can change management logs and
 re-enable credentials. Keep an independent host record and terminate the
 VM on loss of trust. These instruments provide no new formal assurance.
 
+The Arm virt Linux manager can retain one [short progress diagnostic](qualification/jan01/arm-short/)
+in /run/progress.short. It is visible to the trusted root operator. A
+matching inspection under the armed guard returns only a failure with
+counter and timing details. The diagnostic cannot confirm a job or
+authorize a new exchange. It contains unencrypted manager-local data
+and can be replaced by root. Preserve external observations before
+destroying the manager. Never clear the guard to recover a job.
+
 The [USB installation lab](qualification/dec31/usb-ssh/) extends only
 the explicit pc-usb-lab and pi-usb-lab management roles and their
 [full-size variants](qualification/dec31/usb-full/), pc-usb-full and

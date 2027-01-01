@@ -1,0 +1,16 @@
+{
+  "boot": "42f7a224-65e9-4bef-8983-f74571084025",
+  "counts": [
+    0,
+    0,
+    37,
+    292,
+    582,
+    582
+  ],
+  "guard_claim": "319 1\n320 0\n",
+  "interval_ns": 500137577,
+  "passed": true,
+  "paused_us": 440623,
+  "physical": false
+}
