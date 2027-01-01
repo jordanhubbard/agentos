@@ -1,5 +1,10 @@
 # Serial IPC under pool exhaustion
 
+[Measured batch phases](dec31/trace-deep-phases/) leave four of six
+diagnostic boots outside the cost limits even after crediting every
+tick after decision 64. Reproduce the fixed-sample bounds with
+`make GUEST_OS=none qualification-trace-deep-phases-replay`.
+
 [Requester period and paired writes](dec31/trace-deep-group/) compares
 all four combinations with the same requester binary. The first two
 combined boots met direct limits and missed batch p99. The
