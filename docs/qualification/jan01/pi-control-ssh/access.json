@@ -1,0 +1,11 @@
+{
+  "boot": "8161db64-67ca-4693-b6f5-9dd2fa2632e7",
+  "host_pub_sha256": "ae764cc0b31ed175fbed7ec3054f43c51c3446d23c5b4606619f83f3067af814",
+  "menu_cancel": true,
+  "physical": false,
+  "pi_uart_control": true,
+  "revoked": true,
+  "root_pty": true,
+  "wrong_host_denied": true,
+  "wrong_operator_denied": true
+}

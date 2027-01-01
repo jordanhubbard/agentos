@@ -5147,8 +5147,8 @@ test-writer-archive:
 test-management-usb-full: test-writer-archive
 
 # Local or private x86 UEFI installer. Never write a physical device or publish keys.
-.PHONY: installer-usb installer-usb-admission installer-usb-local installer-usb-admission-local installer-usb-primary-local installer-usb-pi-control-local
-installer-usb installer-usb-admission installer-usb-local installer-usb-admission-local installer-usb-primary-local installer-usb-pi-control-local:
+.PHONY: installer-usb installer-usb-admission installer-usb-local installer-usb-admission-local installer-usb-primary-local installer-usb-pi-control-local installer-usb-pi-control
+installer-usb installer-usb-admission installer-usb-local installer-usb-admission-local installer-usb-primary-local installer-usb-pi-control-local installer-usb-pi-control:
 	@test -n "$$INSTALLER_OUT" && test ! -e "$$INSTALLER_OUT"
 	@if test -n "$(filter %-local,$@)"; then test -z "$${MGMT_PUB:-}"; else test -n "$$MGMT_PUB"; fi
 	MGMT_STAGE=$(if $(filter installer-usb,$@),usb-menu,$(patsubst installer-%,%,$@)) MGMT_OUT="$$INSTALLER_OUT" $(MAKE) -C tools/management image
@@ -6074,3 +6074,10 @@ installer-pi-control-kit: check-installer-local
 	AOS_PI_CONTROL=1 cargo xtask qualify installer-local-kit
 qualification-rehearse-pi-control:
 	AOS_PI_CONTROL=1 cargo xtask qualify rehearse
+
+.PHONY: test-installer-pi-control-ssh
+test-installer-pi-control-ssh:
+	@test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
+	/usr/bin/timeout -k 10 3000 cargo test --locked --offline -p xtask --test management -- --ignored --exact usb_boot::pi_control --nocapture
+	@jq -e '.passed and .physical == false and .pi_executed == false and (.disks.pi5b.source_sha256 == "7fd07cf4b6de33e593473a3c8e9700135f4fe9512bae2d46d7708c1a7b496aef")' "$$MGMT_RESULT/result.json"
+	@jq -e '.root_pty and .menu_cancel and .wrong_host_denied and .wrong_operator_denied and .revoked and .pi_uart_control' "$$MGMT_RESULT/access.json"

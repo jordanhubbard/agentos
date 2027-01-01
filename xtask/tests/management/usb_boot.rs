@@ -10,7 +10,14 @@ mod ssh_fit;
 mod stay;
 use std::os::unix::net::UnixStream;
 
-fn install(c: &Client, serial: &str, board: &str, target: &str, confirm: &str) -> Result<Output> {
+fn install(
+    c: &Client,
+    serial: &str,
+    board: &str,
+    target: &str,
+    confirm: &str,
+    control: bool,
+) -> Result<Output> {
     use std::io::{BufRead, BufReader, Read};
     let mut ssh = Command::new("/usr/bin/timeout");
     ssh.args(["-k", "2", "900", "ssh"]);
@@ -43,6 +50,18 @@ fn install(c: &Client, serial: &str, board: &str, target: &str, confirm: &str) -
             {
                 break;
             }
+        }
+        if control && prompt == "Select a board" {
+            ensure!(
+                menu_matches(&String::from_utf8_lossy(&log), true, false),
+                "missing remote control warning"
+            );
+        }
+        if control && board == "2" && prompt == "path or press Enter to cancel" {
+            ensure!(
+                String::from_utf8_lossy(&log).contains("The UART grants control without login."),
+                "missing UART warning before disk selection"
+            );
         }
         writeln!(input, "{reply}")?;
     }
@@ -135,6 +154,7 @@ enum UsbMode {
     Replace,
     Build,
     Gateway,
+    PiControl,
     Enrolled,
     FittedLoopback,
     MonitoredLoopback,
@@ -205,7 +225,14 @@ fn qualify_inner(
     let monitored = matches!(mode, UsbMode::MonitoredLoopback);
     let combined = monitored || matches!(mode, UsbMode::Combined);
     let stay = combined || matches!(mode, UsbMode::Stay);
-    let no_com = stay || matches!(mode, UsbMode::NoCom);
+    let control = matches!(mode, UsbMode::PiControl);
+    if control {
+        ensure!(
+            scenario.is_none() && env::var_os("INSTALLER_PRIVATE_EXPORT").is_none(),
+            "Pi control SSH test uses disposable enrollment only"
+        );
+    }
+    let no_com = control || stay || matches!(mode, UsbMode::NoCom);
     let direct = matches!(
         mode,
         UsbMode::Enrolled | UsbMode::NoCom | UsbMode::Stay | UsbMode::Combined
@@ -288,6 +315,8 @@ fn qualify_inner(
                     "installer-usb-admission-local"
                 } else if pair {
                     "installer-usb-admission"
+                } else if control {
+                    "installer-usb-pi-control"
                 } else {
                     "installer-usb"
                 },
@@ -446,16 +475,9 @@ fn qualify_inner(
             fs::write(out.join("serial"), &serial)?;
             ensure!(serial.contains("AOS-SETUP"));
         }
-        ensure!(
-            menu.contains(if pair {
-                "Arm virt admission"
-            } else {
-                "Raspberry Pi 5B"
-            }) && menu.contains("QEMU ONLY") == pair
-                && menu.contains("Raspberry Pi") == !pair
-        );
+        ensure!(menu_matches(&menu, control, pair), "unexpected setup menu");
         let mut monitor = UnixStream::connect(image.join("monitor"))?;
-        if enrolled {
+        if enrolled || control {
             // Compare BOTH image declarations and attached disk sizes with
             // independent expectations before sending any installer input.
             let manifest = c.command(concat!(
@@ -486,7 +508,7 @@ fn qualify_inner(
         c.deny(&root.join("wrong"), "Permission denied")?;
         ensure!(c.command("id")?.contains("uid=0(root)"));
         // A pasted path must not also authorize the pending disk write.
-        let queued = install(&c, "pc99", "1", "/dev/sdb\nWRITE AOS-pc99", "")?;
+        let queued = install(&c, "pc99", "1", "/dev/sdb\nWRITE AOS-pc99", "", control)?;
         fs::write(out.join("queued"), &queued.stdout)?;
         let transcript = String::from_utf8_lossy(&queued.stdout);
         ensure!(
@@ -501,7 +523,7 @@ fn qualify_inner(
                 && !transcript.contains("Checking for blank media"),
             "queued confirmation accepted or cancellation missing"
         );
-        let cancel = install(&c, "pc99", "1", "/dev/sdb", "")?;
+        let cancel = install(&c, "pc99", "1", "/dev/sdb", "", control)?;
         fs::write(out.join("cancel"), &cancel.stdout)?;
         ensure!(
             cancel.status.code() == Some(1)
@@ -512,9 +534,10 @@ fn qualify_inner(
             .arg(image.join("pc99"))
             .output()?)?;
         for (b, _, choice, path) in boards {
-            let result = install(&c, b, choice, path, &format!("WRITE AOS-{b}"))?;
+            let result = install(&c, b, choice, path, &format!("WRITE AOS-{b}"), control)?;
             fs::write(out.join(b), &result.stdout)?;
-            ensure!(ok(result)?.contains("Verified full disk SHA-256"));
+            let text = ok(result)?;
+            ensure!(text.contains("Verified full disk SHA-256"));
         }
         fs::write(out.join("audit"), c.command("logread")?)?;
         if let Some(boot) = observer {
@@ -528,6 +551,19 @@ fn qualify_inner(
                 &mut monitor,
                 &boot,
                 evidence["pc99"]["sha256"].as_str().unwrap(),
+            )?;
+        }
+        if control {
+            use sha2::{Digest, Sha256};
+            let pin = format!("{:x}", Sha256::digest(fs::read(image.join("host.pub"))?));
+            let boot = access::check_and_revoke(&c, root, &image, &pin, true)?;
+            fs::write(
+                out.join("access.json"),
+                serde_json::to_vec_pretty(&json!({
+                    "boot":boot,"host_pub_sha256":pin,"root_pty":true,"menu_cancel":true,
+                    "wrong_host_denied":true,"wrong_operator_denied":true,"revoked":true,
+                    "pi_uart_control":true,"physical":false
+                }))?,
             )?;
         }
         poweroff(&mut machine, &mut monitor)?;
@@ -792,7 +828,7 @@ fn replacement(
             "unexpected inspection response {refused:?}"
         );
     }
-    let fresh = install(c, "reused", "1", "/dev/sdd", "")?;
+    let fresh = install(c, "reused", "1", "/dev/sdd", "", false)?;
     fs::write(out.join("fresh-cancel"), &fresh.stdout)?;
     let prompt = String::from_utf8_lossy(&fresh.stdout);
     ensure!(
@@ -1746,5 +1782,47 @@ fn com_control() -> Result<()> {
             }))?,
         )?;
         Ok(())
+    })
+}
+
+fn menu_matches(menu: &str, control: bool, pair: bool) -> bool {
+    if control {
+        return !pair
+            && menu.contains("Pi 5B UART control (rpi5b_2gb)")
+            && menu.contains("Anyone on the debug UART can start and stop agents. No login.")
+            && !menu.contains("QEMU ONLY")
+            && !menu.contains("Raspberry Pi 5B");
+    }
+    menu.contains(if pair {
+        "Arm virt admission"
+    } else {
+        "Raspberry Pi 5B"
+    }) && menu.contains("QEMU ONLY") == pair
+        && menu.contains("Raspberry Pi") == !pair
+        && !menu.contains("Pi 5B UART control")
+}
+
+#[test]
+fn pi_control_menu_cannot_lose_its_warning() {
+    let label = "Pi 5B UART control (rpi5b_2gb)";
+    let menu = format!("{label}\nAnyone on the debug UART can start and stop agents. No login.");
+    assert!(menu_matches(&menu, true, false));
+    assert!(!menu_matches(label, true, false));
+    assert!(!menu_matches(&menu, false, false));
+    assert!(!menu_matches(&menu, true, true));
+    assert!(!menu_matches("Raspberry Pi 5B", true, false));
+}
+
+#[test]
+#[ignore = "private Pi control SSH setup and two disposable USB drives"]
+fn pi_control() -> Result<()> {
+    report("MGMT_RESULT", |out| {
+        qualify_inner(
+            out,
+            UsbMode::PiControl,
+            None,
+            false,
+            reboot::LateStatus::Resume,
+        )
     })
 }

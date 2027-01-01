@@ -1,0 +1,46 @@
+{
+  "cold_restart": false,
+  "direct": false,
+  "discarded_replies": false,
+  "disks": {
+    "bundle": "/var/tmp/release010.STNIHMGO/main/_build/evidence/provision-gBz0a9/boot-disks",
+    "cluster_installer": false,
+    "pc99": {
+      "archive": "agentos-pc99.raw.zst",
+      "archive_bytes": 1458789,
+      "archive_sha256": "19f361b23eef5a1e394c33724a107b2a23fa32076b8aa5d983f7d8b8d7457a9f",
+      "bytes": 136315392,
+      "disk_id": "698D6FB1-2BE2-4B30-A435-1937D8FCC804",
+      "fat_sha256": "f4c25dda445182522d56bb428b625b9ba01d49c35166ec8012bddaed0e20f0f9",
+      "file": "agentos-pc99.raw",
+      "sha256": "a32a39ebe3d387876b653a33dd670266a57f0d63b9e1d07dce116dc0c846f92d",
+      "source_sha256": "f243496e97fb36e0fbe2f80ceaa6874e8139ecb2cbe7e297a622530789dfb151"
+    },
+    "physical_boot_tested": false,
+    "physical_write": false,
+    "pi5b": {
+      "archive": "agentos-pi5b.raw.zst",
+      "archive_bytes": 2385622,
+      "archive_sha256": "d4a329b46c8dfbb365575375d733b62d18d98b6dee9442c240d146bcb815b643",
+      "bytes": 251659776,
+      "disk_id": "0x414f5335",
+      "fat_sha256": "24cb4d4232d8967d91469caa14d2f975932ff6b6a419f1d167d5f8f53ab6b6e1",
+      "file": "agentos-pi5b.raw",
+      "sha256": "d33284e9a42d2cbdca2f94b915da2ffb4fffabd388911eced4db3b513c8c6787",
+      "source_sha256": "7fd07cf4b6de33e593473a3c8e9700135f4fe9512bae2d46d7708c1a7b496aef"
+    }
+  },
+  "elapsed_ms": 18612,
+  "fenced_pending_status": false,
+  "keyboard": false,
+  "offline_history": false,
+  "passed": true,
+  "persistent_pair": false,
+  "physical": false,
+  "pi_executed": false,
+  "placement": false,
+  "ready_ms": 7045,
+  "received_media": false,
+  "replacement_checked": false,
+  "same_inodes_checked": false
+}

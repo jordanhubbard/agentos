@@ -1,0 +1,10 @@
+#468. Add explicit SSH enrollment for the Pi 5B single-UART and PC99
+desktop installer. Never infer enrollment from a local menu or vice versa.
+Use a disposable SSH key and private loopback networking under QEMU KVM
+with no COM port. Require the control warning on local display and SSH
+menu before confirming. Verify root PTY, independent host and operator
+refusals, menu cancellation, pasted confirmation refusal, mismatched
+media rejection, both whole target hashes, loss of fresh login after
+revocation, shutdown and PC no-UART boot. Neither target contains the
+manager or its enrollment. Retain the normal local/SSH menu regression.
+No physical tests, permanent credentials, or trust of an attached UART.

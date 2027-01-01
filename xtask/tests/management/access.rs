@@ -80,56 +80,7 @@ fn operator() -> Result<()> {
             UnixStream::connect(image.join("monitor"))
         })?;
         wait_screen(&client, "Select a board")?;
-        let boot = management_boot(&client)?;
-        let port = client.port;
-        let user = root.join("access");
-        fs::create_dir(&user)?;
-        fs::set_permissions(&user, fs::Permissions::from_mode(0o700))?;
-        let host = user.join("host.pub");
-        let key = user.join("operator");
-        fs::copy(image.join("host.pub"), &host)?;
-        fs::set_permissions(&host, fs::Permissions::from_mode(0o600))?;
-        fs::copy(&client.key, &key)?;
-        let current = || -> Result<()> {
-            ensure!(ok(status(&user, &pin, port)?)? == format!("{boot}\n"));
-            Ok(())
-        };
-        current()?;
-        denial(status(&user, &"0".repeat(64), port)?, 1, "digest mismatch")?;
-        fs::write(&key, b"mode check only")?;
-        fs::set_permissions(&key, fs::Permissions::from_mode(0o644))?;
-        denial(status(&user, &pin, port)?, 1, "private regular input")?;
-        fs::set_permissions(&key, fs::Permissions::from_mode(0o600))?;
-        fs::copy(&client.key, &key)?;
-        let other = root.join("other");
-        ok(Command::new("ssh-keygen")
-            .args(["-q", "-t", "ed25519", "-N", "", "-f"])
-            .arg(&other)
-            .output()?)?;
-        let bytes = fs::read(other.with_extension("pub"))?;
-        fs::write(&host, &bytes)?;
-        let alternate = format!("{:x}", Sha256::digest(&bytes));
-        denial(
-            status(&user, &alternate, port)?,
-            255,
-            "Host key verification failed",
-        )?;
-        fs::write(&host, fs::read(image.join("host.pub"))?)?;
-        fs::copy(other, &key)?;
-        denial(status(&user, &pin, port)?, 255, "Permission denied")?;
-        fs::copy(&client.key, &key)?;
-        current()?;
-        let (rc, menu) = terminal(&user, &pin, port, "install", "\n")?;
-        ensure!(
-            rc == 2 && menu.contains("Select a board") && menu.contains("Raspberry Pi 5B"),
-            "installer {rc}: {menu}"
-        );
-        let (rc,shell)=terminal(&user,&pin,port,"shell","test -t 0 && test -t 1 && test \"$(id -u)\" = 0 && cat /proc/sys/kernel/random/boot_id >/root/access-proof\nexit\n")?;
-        ensure!(rc == 0, "shell {rc}: {shell}");
-        ensure!(client.command("cat /root/access-proof")?.trim() == boot);
-        current()?;
-        client.command("rm /root/.ssh/authorized_keys")?;
-        denial(status(&user, &pin, port)?, 255, "Permission denied")?;
+        let boot = check_and_revoke(&client, root, &image, &pin, false)?;
         poweroff(&mut machine, &mut monitor)?;
         check(&image.join("installer.raw"), &raw)?;
         tmp.close()?;
@@ -334,4 +285,64 @@ fn reject_before_connect() -> Result<()> {
     reject(&["status"], "private regular input")?;
     ensure!(matches!(listener.accept(),Err(e) if e.kind()==std::io::ErrorKind::WouldBlock));
     Ok(())
+}
+
+pub(super) fn check_and_revoke(
+    client: &Client,
+    root: &Path,
+    image: &Path,
+    pin: &str,
+    control: bool,
+) -> Result<String> {
+    let boot = management_boot(client)?;
+    let port = client.port;
+    let user = root.join("access");
+    fs::create_dir(&user)?;
+    fs::set_permissions(&user, fs::Permissions::from_mode(0o700))?;
+    let host = user.join("host.pub");
+    let key = user.join("operator");
+    fs::copy(image.join("host.pub"), &host)?;
+    fs::set_permissions(&host, fs::Permissions::from_mode(0o600))?;
+    fs::copy(&client.key, &key)?;
+    let current = || -> Result<()> {
+        ensure!(ok(status(&user, &pin, port)?)? == format!("{boot}\n"));
+        Ok(())
+    };
+    current()?;
+    denial(status(&user, &"0".repeat(64), port)?, 1, "digest mismatch")?;
+    fs::write(&key, b"mode check only")?;
+    fs::set_permissions(&key, fs::Permissions::from_mode(0o644))?;
+    denial(status(&user, &pin, port)?, 1, "private regular input")?;
+    fs::set_permissions(&key, fs::Permissions::from_mode(0o600))?;
+    fs::copy(&client.key, &key)?;
+    let other = root.join("other");
+    ok(Command::new("ssh-keygen")
+        .args(["-q", "-t", "ed25519", "-N", "", "-f"])
+        .arg(&other)
+        .output()?)?;
+    let bytes = fs::read(other.with_extension("pub"))?;
+    fs::write(&host, &bytes)?;
+    let alternate = format!("{:x}", Sha256::digest(&bytes));
+    denial(
+        status(&user, &alternate, port)?,
+        255,
+        "Host key verification failed",
+    )?;
+    fs::write(&host, fs::read(image.join("host.pub"))?)?;
+    fs::copy(other, &key)?;
+    denial(status(&user, &pin, port)?, 255, "Permission denied")?;
+    fs::copy(&client.key, &key)?;
+    current()?;
+    let (rc, menu) = terminal(&user, &pin, port, "install", "\n")?;
+    ensure!(
+        rc == 2 && menu.contains("Select a board") && menu_matches(&menu, control, false),
+        "installer {rc}: {menu}"
+    );
+    let (rc,shell)=terminal(&user,&pin,port,"shell","test -t 0 && test -t 1 && test \"$(id -u)\" = 0 && cat /proc/sys/kernel/random/boot_id >/root/access-proof\nexit\n")?;
+    ensure!(rc == 0, "shell {rc}: {shell}");
+    ensure!(client.command("cat /root/access-proof")?.trim() == boot);
+    current()?;
+    client.command("rm /root/.ssh/authorized_keys")?;
+    denial(status(&user, &pin, port)?, 255, "Permission denied")?;
+    Ok(boot)
 }

@@ -12,6 +12,7 @@ image:
 	admission=0
 	pi_control=0
 	case "$$MGMT_STAGE" in
+	  usb-pi-control) pi_control=1; MGMT_STAGE=usb-menu ;;
 	  usb-pi-control-local) pi_control=1; MGMT_STAGE=usb-local ;;
 	  usb-primary-local) admission=2; MGMT_STAGE=usb-local ;;
 	  usb-admission-local) admission=1; MGMT_STAGE=usb-local ;;
