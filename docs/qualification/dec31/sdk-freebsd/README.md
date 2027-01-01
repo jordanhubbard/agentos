@@ -86,3 +86,33 @@ to the absolute [PTY probe](../install-menu/terminal.c) path. Use Bash.
     done
     cc -Wall -Werror "$probe" -lutil -o probe
     /usr/bin/timeout 10 ./probe
+
+## Terminal resize needs a host callback
+
+A Linux PTY [probe](resize.c) started the sample at 32×12 and observed
+the small-screen warning. It then enlarged the PTY to 80×24 using
+TIOCSWINSZ. The [unmodified sample](resize-stock.log) produced zero
+additional bytes before the probe stopped it after 400 polling cycles.
+The default RunOptions has no size callback. The scene loop checks this
+callback each frame when provided.
+
+With just that callback supplied by the sample host, the [same probe](resize-adapted.log)
+observed the full-screen controls, shrank the PTY to 32×12 and observed the
+warning again. It sent q, reaped a zero exit and verified restored termios.
+The SDK objects were identical in both runs. This exercises a real PTY on
+Linux x86-64, without a controlling terminal, explicit SIGWINCH injection
+or a physical display. It checks output markers, not pixel accuracy.
+A hosted installer should poll its own output descriptor for geometry
+and preserve a separate trusted confirmation path.
+
+Use the sanitized object build above with the same src and flags.
+Set probe_src to the absolute path to resize.c. Use a fresh scratch directory.
+
+    mkdir stock adapted
+    cc -Wall -Werror "$probe_src" -lutil -o probe
+    sed '/davisual::RunOptions options;/a\  options.size = [] { return davisual::terminal_size(1); };' \
+        "$src/sdk/visual/examples/sample_host.cpp" >host.cpp
+    clang++ "${flags[@]}" *.o "$src/sdk/visual/examples/sample_host.cpp" -o stock/sample_host
+    clang++ "${flags[@]}" *.o host.cpp -o adapted/sample_host
+    (cd stock && /usr/bin/timeout 12 ../probe)   # expected exit 1
+    (cd adapted && /usr/bin/timeout 12 ../probe) # expected exit 0
