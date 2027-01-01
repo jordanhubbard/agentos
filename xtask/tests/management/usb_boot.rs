@@ -86,6 +86,7 @@ pub(super) fn expected_usb_sizes() -> Result<(u64, u64)> {
 
 enum UsbMode {
     Persist,
+    PersistLocal,
     Replace,
     Build,
     Gateway,
@@ -114,7 +115,14 @@ fn qualify_inner(
     let repo = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
     let dir = tempfile::tempdir()?;
     let root = dir.path();
-    let persist = matches!(mode, UsbMode::Persist);
+    let keyboard = matches!(mode, UsbMode::PersistLocal);
+    let persist = keyboard || matches!(mode, UsbMode::Persist);
+    if keyboard {
+        ensure!(
+            env::var_os("MGMT_PUB").is_none(),
+            "local setup forbids enrollment"
+        );
+    }
     let replace = matches!(mode, UsbMode::Replace);
     let gateway = matches!(mode, UsbMode::Gateway);
     let combined = matches!(mode, UsbMode::Combined);
@@ -159,7 +167,7 @@ fn qualify_inner(
         });
     }
     for name in ["operator", "wrong"] {
-        if direct && name == "operator" {
+        if keyboard || (direct && name == "operator") {
             continue;
         }
         ok(Command::new("ssh-keygen")
@@ -184,17 +192,22 @@ fn qualify_inner(
             evidence[name] = json!({"bytes":bytes,"sha256":hash});
         }
     } else {
-        let build = Command::new("make")
+        let mut make = Command::new("make");
+        if !keyboard {
+            make.env("MGMT_PUB", root.join("operator.pub"));
+        }
+        let build = make
             .current_dir(repo)
             .args([
                 "GUEST_OS=none",
-                if pair {
+                if keyboard {
+                    "installer-usb-admission-local"
+                } else if pair {
                     "installer-usb-admission"
                 } else {
                     "installer-usb"
                 },
             ])
-            .env("MGMT_PUB", root.join("operator.pub"))
             .env("INSTALLER_OUT", &image)
             .env("USB_ADMISSION_INPUT", &inputs)
             .output()?;
@@ -207,19 +220,6 @@ fn qualify_inner(
             evidence = receipt["evidence"].clone();
         }
     }
-    let (c, mut q) = manager_with_console(root, &image, gateway, direct, no_com)?;
-    if stay {
-        q.args([
-            "-chardev",
-            "socket,id=display,path=channel,server=on,wait=off",
-            "-device",
-            "usb-serial,id=screenbridge,always-plugged=on,chardev=display,serial=AOS-DISPLAY",
-        ]);
-    }
-    if combined {
-        q.args(["-chardev", "socket,id=probe,path=probe,server=on,wait=off"]);
-    }
-    let mut held = Vec::new();
     let boards = if pair {
         [
             ("pc99", installed_arm::PC_BYTES, "1", "/dev/sdb"),
@@ -229,173 +229,219 @@ fn qualify_inner(
         let (pc, pi) = expected_usb_sizes()?;
         [("pc99", pc, "1", "/dev/sdb"), ("pi5b", pi, "2", "/dev/sdc")]
     };
-    for (b, size, _, _) in boards {
-        ensure!(
-            evidence[b]["bytes"] == size,
-            "{b} capacity differs from test disk"
-        );
-        let handle = File::create_new(image.join(b))?;
-        handle.set_len(size)?;
-        held.push(handle);
-        q.args([
-            "-drive",
-            &format!("if=none,id={b},file={b},format=raw"),
-            "-device",
-            &format!(
-                "usb-storage,drive={b},serial=AOS-{b},removable=on{}",
-                if stay && b == "pc99" {
-                    ",id=pcstick"
-                } else {
-                    ""
-                }
-            ),
-        ]);
-    }
-    if replace {
-        ensure!(!pair && env::var_os("INSTALLER_PRIVATE_EXPORT").is_none());
-        for name in ["old", "new"] {
-            File::create_new(image.join(name))?.set_len(boards[0].1)?;
+    let (held, start, ready, setup_key) = if keyboard {
+        for file in [
+            "host.pub",
+            "rootfs/bin/dropbear",
+            "rootfs/etc/hostkey",
+            "rootfs/root/.ssh",
+        ] {
+            ensure!(
+                !image.join(file).try_exists()?,
+                "unexpected installer SSH material"
+            );
+        }
+        let sums = fs::read_to_string(image.join("SHA256SUMS"))?;
+        let pin = sums
+            .strip_suffix("  installer.raw\n")
+            .ok_or_else(|| anyhow::anyhow!("unexpected setup manifest"))?;
+        check(&image.join("installer.raw"), pin)?;
+        let screens = out.join("keyboard");
+        fs::create_dir(&screens)?;
+        let start = Instant::now();
+        let held = local::write_by_keyboard(
+            &screens,
+            &image,
+            pin,
+            boards.map(|(b, size, k, path)| {
+                (b, size, k, path, evidence[b]["sha256"].as_str().unwrap())
+            }),
+        )?;
+        (held, start, None, None)
+    } else {
+        let (c, mut q) = manager_with_console(root, &image, gateway, direct, no_com)?;
+        if stay {
             q.args([
-                "-drive",
-                &format!("if=none,id={name},file={name},format=raw"),
+                "-chardev",
+                "socket,id=display,path=channel,server=on,wait=off",
+                "-device",
+                "usb-serial,id=screenbridge,always-plugged=on,chardev=display,serial=AOS-DISPLAY",
             ]);
         }
-        q.args([
-            "-device",
-            "usb-storage,id=changing,drive=old,serial=AOS-reused,removable=on",
-        ]);
-    }
-    let mut machine = vm(&mut q, &out.join("qemu.log"))?;
-    let start = Instant::now();
-    let screen = |marker: &str| wait_screen(&c, marker);
-    let menu = screen("Select a board")?;
-    fs::write(out.join("menu"), &menu)?;
-    let ready = start.elapsed().as_millis();
-    let observer = if stay {
-        Some(management_boot(&c)?)
-    } else {
-        None
-    };
-    let modules = c.command("cat /proc/modules")?;
-    fs::write(out.join("modules"), &modules)?;
-    for name in ["e1000", "phylink", "realtek", "r8169"] {
-        ensure!(
-            modules.lines().any(|row| {
-                let mut fields = row.split_whitespace();
-                fields.next() == Some(name) && fields.nth(3) == Some("Live")
-            }),
-            "missing live module {name}"
-        );
-    }
-    let firmware = c.command("cd /lib/firmware && LC_ALL=C sha256sum rtl_nic/*.fw")?;
-    let notice = c.command("cat /lib/firmware/LICENCE.r8169")?;
-    fs::write(out.join("notice"), &notice)?;
-    ensure!(notice.trim() == include_str!("../../../tools/management/LICENCE.r8169").trim());
-    fs::write(out.join("firmware"), &firmware)?;
-    ensure!(
-        firmware.trim() == include_str!("../../../tools/management/menu-firmware.sha256").trim(),
-        "incorrect firmware"
-    );
-    if no_com {
-        let ports = c.command("cat /proc/tty/driver/serial")?;
-        fs::write(out.join("ports"), &ports)?;
-        require_no_com(&ports)?;
-        ensure!(!image.join("serial").try_exists()?);
-        let inventory =
-            c.command("cat /sys/block/sda/ro && cat /sys/block/sda/device/../../../../serial")?;
-        fs::write(out.join("usb"), &inventory)?;
-        ensure!(
-            inventory == "1\nAOS-SETUP\n",
-            "wrong boot drive: {inventory:?}"
-        );
-    } else {
-        let serial = fs::read_to_string(image.join("serial"))?;
-        fs::write(out.join("serial"), &serial)?;
-        ensure!(serial.contains("AOS-SETUP"));
-    }
-    ensure!(
-        menu.contains(if pair {
-            "Arm virt admission"
-        } else {
-            "Raspberry Pi 5B"
-        }) && menu.contains("QEMU ONLY") == pair
-            && menu.contains("Raspberry Pi") == !pair
-    );
-    let mut monitor = UnixStream::connect(image.join("monitor"))?;
-    if direct {
-        exercise_link(&c, out, &mut monitor)?;
-    }
-    if gateway {
-        debug_console(&c, &image, out, &mut monitor)?;
-    }
-    monitor.write_all(b"sendkey 1\n")?;
-    sleep(Duration::from_millis(300));
-    monitor.write_all(b"sendkey ret\n")?;
-    let selection = screen("Enter whole target path")?;
-    fs::write(out.join("selection"), &selection)?;
-    ensure!(selection.contains("/dev/sdb") && selection.contains(&boards[0].1.to_string()));
-    if replace {
-        replacement(&c, &mut monitor, &selection, boards[0].1, out)?;
-    } else {
-        monitor.write_all(b"sendkey ret\n")?;
-        screen("Session ended")?;
-    }
-    c.deny(&root.join("wrong"), "Permission denied")?;
-    ensure!(c.command("id")?.contains("uid=0(root)"));
-    // A pasted path must not also authorize the pending disk write.
-    let queued = install(&c, "pc99", "1", "/dev/sdb\nWRITE AOS-pc99", "")?;
-    fs::write(out.join("queued"), &queued.stdout)?;
-    let transcript = String::from_utf8_lossy(&queued.stdout);
-    ensure!(
-        transcript
-            .split_once("agentOS diagnostic installation")
-            .is_some_and(|(prior, _)| prior.lines().any(|line| line == "WRITE AOS-pc99")),
-        "missing pre-prompt confirmation echo"
-    );
-    ensure!(
-        queued.status.code() == Some(1)
-            && transcript.contains("Stopped: cancelled")
-            && !transcript.contains("Checking for blank media"),
-        "queued confirmation accepted or cancellation missing"
-    );
-    let cancel = install(&c, "pc99", "1", "/dev/sdb", "")?;
-    fs::write(out.join("cancel"), &cancel.stdout)?;
-    ensure!(
-        cancel.status.code() == Some(1)
-            && String::from_utf8_lossy(&cancel.stdout).contains("Stopped: cancelled")
-    );
-    ok(Command::new("cmp")
-        .args(["-n", &boards[0].1.to_string(), "/dev/zero"])
-        .arg(image.join("pc99"))
-        .output()?)?;
-    for (b, _, choice, path) in boards {
-        let result = install(&c, b, choice, path, &format!("WRITE AOS-{b}"))?;
-        fs::write(out.join(b), &result.stdout)?;
-        ensure!(ok(result)?.contains("Verified full disk SHA-256"));
-    }
-    fs::write(out.join("audit"), c.command("logread")?)?;
-    if let Some(boot) = observer {
-        stay::observe(
-            combined,
-            out,
-            &image,
-            &held[0],
-            &c,
-            &mut machine,
-            &mut monitor,
-            &boot,
-            evidence["pc99"]["sha256"].as_str().unwrap(),
-        )?;
-    }
-    poweroff(&mut machine, &mut monitor)?;
-    if replace {
-        for name in ["old", "new"] {
-            ok(Command::new("cmp")
-                .args(["-n", &boards[0].1.to_string(), "/dev/zero"])
-                .arg(image.join(name))
-                .output()?)?;
+        if combined {
+            q.args(["-chardev", "socket,id=probe,path=probe,server=on,wait=off"]);
         }
-    }
+        let mut held = Vec::new();
+        for (b, size, _, _) in boards {
+            ensure!(
+                evidence[b]["bytes"] == size,
+                "{b} capacity differs from test disk"
+            );
+            let handle = File::create_new(image.join(b))?;
+            handle.set_len(size)?;
+            held.push(handle);
+            q.args([
+                "-drive",
+                &format!("if=none,id={b},file={b},format=raw"),
+                "-device",
+                &format!(
+                    "usb-storage,drive={b},serial=AOS-{b},removable=on{}",
+                    if stay && b == "pc99" {
+                        ",id=pcstick"
+                    } else {
+                        ""
+                    }
+                ),
+            ]);
+        }
+        if replace {
+            ensure!(!pair && env::var_os("INSTALLER_PRIVATE_EXPORT").is_none());
+            for name in ["old", "new"] {
+                File::create_new(image.join(name))?.set_len(boards[0].1)?;
+                q.args([
+                    "-drive",
+                    &format!("if=none,id={name},file={name},format=raw"),
+                ]);
+            }
+            q.args([
+                "-device",
+                "usb-storage,id=changing,drive=old,serial=AOS-reused,removable=on",
+            ]);
+        }
+        let mut machine = vm(&mut q, &out.join("qemu.log"))?;
+        let start = Instant::now();
+        let screen = |marker: &str| wait_screen(&c, marker);
+        let menu = screen("Select a board")?;
+        fs::write(out.join("menu"), &menu)?;
+        let ready = start.elapsed().as_millis();
+        let observer = if stay {
+            Some(management_boot(&c)?)
+        } else {
+            None
+        };
+        let modules = c.command("cat /proc/modules")?;
+        fs::write(out.join("modules"), &modules)?;
+        for name in ["e1000", "phylink", "realtek", "r8169"] {
+            ensure!(
+                modules.lines().any(|row| {
+                    let mut fields = row.split_whitespace();
+                    fields.next() == Some(name) && fields.nth(3) == Some("Live")
+                }),
+                "missing live module {name}"
+            );
+        }
+        let firmware = c.command("cd /lib/firmware && LC_ALL=C sha256sum rtl_nic/*.fw")?;
+        let notice = c.command("cat /lib/firmware/LICENCE.r8169")?;
+        fs::write(out.join("notice"), &notice)?;
+        ensure!(notice.trim() == include_str!("../../../tools/management/LICENCE.r8169").trim());
+        fs::write(out.join("firmware"), &firmware)?;
+        ensure!(
+            firmware.trim()
+                == include_str!("../../../tools/management/menu-firmware.sha256").trim(),
+            "incorrect firmware"
+        );
+        if no_com {
+            let ports = c.command("cat /proc/tty/driver/serial")?;
+            fs::write(out.join("ports"), &ports)?;
+            require_no_com(&ports)?;
+            ensure!(!image.join("serial").try_exists()?);
+            let inventory =
+                c.command("cat /sys/block/sda/ro && cat /sys/block/sda/device/../../../../serial")?;
+            fs::write(out.join("usb"), &inventory)?;
+            ensure!(
+                inventory == "1\nAOS-SETUP\n",
+                "wrong boot drive: {inventory:?}"
+            );
+        } else {
+            let serial = fs::read_to_string(image.join("serial"))?;
+            fs::write(out.join("serial"), &serial)?;
+            ensure!(serial.contains("AOS-SETUP"));
+        }
+        ensure!(
+            menu.contains(if pair {
+                "Arm virt admission"
+            } else {
+                "Raspberry Pi 5B"
+            }) && menu.contains("QEMU ONLY") == pair
+                && menu.contains("Raspberry Pi") == !pair
+        );
+        let mut monitor = UnixStream::connect(image.join("monitor"))?;
+        if direct {
+            exercise_link(&c, out, &mut monitor)?;
+        }
+        if gateway {
+            debug_console(&c, &image, out, &mut monitor)?;
+        }
+        monitor.write_all(b"sendkey 1\n")?;
+        sleep(Duration::from_millis(300));
+        monitor.write_all(b"sendkey ret\n")?;
+        let selection = screen("Enter whole target path")?;
+        fs::write(out.join("selection"), &selection)?;
+        ensure!(selection.contains("/dev/sdb") && selection.contains(&boards[0].1.to_string()));
+        if replace {
+            replacement(&c, &mut monitor, &selection, boards[0].1, out)?;
+        } else {
+            monitor.write_all(b"sendkey ret\n")?;
+            screen("Session ended")?;
+        }
+        c.deny(&root.join("wrong"), "Permission denied")?;
+        ensure!(c.command("id")?.contains("uid=0(root)"));
+        // A pasted path must not also authorize the pending disk write.
+        let queued = install(&c, "pc99", "1", "/dev/sdb\nWRITE AOS-pc99", "")?;
+        fs::write(out.join("queued"), &queued.stdout)?;
+        let transcript = String::from_utf8_lossy(&queued.stdout);
+        ensure!(
+            transcript
+                .split_once("agentOS diagnostic installation")
+                .is_some_and(|(prior, _)| prior.lines().any(|line| line == "WRITE AOS-pc99")),
+            "missing pre-prompt confirmation echo"
+        );
+        ensure!(
+            queued.status.code() == Some(1)
+                && transcript.contains("Stopped: cancelled")
+                && !transcript.contains("Checking for blank media"),
+            "queued confirmation accepted or cancellation missing"
+        );
+        let cancel = install(&c, "pc99", "1", "/dev/sdb", "")?;
+        fs::write(out.join("cancel"), &cancel.stdout)?;
+        ensure!(
+            cancel.status.code() == Some(1)
+                && String::from_utf8_lossy(&cancel.stdout).contains("Stopped: cancelled")
+        );
+        ok(Command::new("cmp")
+            .args(["-n", &boards[0].1.to_string(), "/dev/zero"])
+            .arg(image.join("pc99"))
+            .output()?)?;
+        for (b, _, choice, path) in boards {
+            let result = install(&c, b, choice, path, &format!("WRITE AOS-{b}"))?;
+            fs::write(out.join(b), &result.stdout)?;
+            ensure!(ok(result)?.contains("Verified full disk SHA-256"));
+        }
+        fs::write(out.join("audit"), c.command("logread")?)?;
+        if let Some(boot) = observer {
+            stay::observe(
+                combined,
+                out,
+                &image,
+                &held[0],
+                &c,
+                &mut machine,
+                &mut monitor,
+                &boot,
+                evidence["pc99"]["sha256"].as_str().unwrap(),
+            )?;
+        }
+        poweroff(&mut machine, &mut monitor)?;
+        if replace {
+            for name in ["old", "new"] {
+                ok(Command::new("cmp")
+                    .args(["-n", &boards[0].1.to_string(), "/dev/zero"])
+                    .arg(image.join(name))
+                    .output()?)?;
+            }
+        }
+        (held, start, Some(ready), Some(c.key))
+    };
     for (b, _, _, _) in boards {
         check(&image.join(b), evidence[b]["sha256"].as_str().unwrap())?;
     }
@@ -457,7 +503,7 @@ fn qualify_inner(
                     arm,
                     vm,
                     mode,
-                    Some(&c.key),
+                    setup_key.as_deref(),
                     None,
                 )?))
             },
@@ -515,7 +561,7 @@ fn qualify_inner(
                         arm,
                         vm,
                         installed_pc::Scenario::Both,
-                        Some(&c.key),
+                        setup_key.as_deref(),
                         Some(&prior),
                     )?))
                 },
@@ -562,7 +608,7 @@ fn qualify_inner(
     fs::write(
         out.join("result.json"),
         serde_json::to_vec_pretty(
-            &json!({"passed":true,"persistent_pair":persist,"replacement_checked":replace,"direct":direct,"cold_restart":cold,"fenced_pending_status":fence,"ready_ms":ready,"elapsed_ms":start.elapsed().as_millis(),"disks":evidence,"placement":pair,"same_inodes_checked":pair,"offline_history":history,"discarded_replies":scenario==Some(installed_pc::Scenario::Discard),"physical":false,"pi_executed":false}),
+            &json!({"passed":true,"persistent_pair":persist,"keyboard":keyboard,"replacement_checked":replace,"direct":direct,"cold_restart":cold,"fenced_pending_status":fence,"ready_ms":ready,"elapsed_ms":start.elapsed().as_millis(),"disks":evidence,"placement":pair,"same_inodes_checked":pair,"offline_history":history,"discarded_replies":scenario==Some(installed_pc::Scenario::Discard),"physical":false,"pi_executed":false}),
         )?,
     )?;
     Ok(())
@@ -652,6 +698,20 @@ fn replacement(
             && !prompt.contains("Checking for blank media")
     );
     Ok(())
+}
+
+#[test]
+#[ignore = "install the saved QEMU pair by USB keyboard without setup SSH"]
+fn persist_local() -> Result<()> {
+    report("MGMT_RESULT", |out| {
+        qualify_inner(
+            out,
+            UsbMode::PersistLocal,
+            Some(installed_pc::Scenario::Journal),
+            false,
+            reboot::LateStatus::Resume,
+        )
+    })
 }
 
 #[test]

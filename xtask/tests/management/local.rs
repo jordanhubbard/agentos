@@ -30,23 +30,37 @@ fn exercise(
     pc: String,
     pi: String,
 ) -> Result<()> {
-    let dir = scratch.path();
+    let (pc_bytes, pi_bytes) = usb_boot::expected_usb_sizes()?;
+    let boards = [
+        ("pc99", pc_bytes, "1", "/dev/sdb", pc.as_str()),
+        ("pi5b", pi_bytes, "2", "/dev/sdc", pi.as_str()),
+    ];
+    write_by_keyboard(out, scratch.path(), &pin, boards)?;
+    scratch.close()?;
+    Ok(())
+}
+
+pub(super) fn write_by_keyboard(
+    out: &Path,
+    dir: &Path,
+    pin: &str,
+    boards: [(&str, u64, &str, &str, &str); 2],
+) -> Result<Vec<File>> {
     let image = dir.join("installer.raw");
+    let [(_, pc_bytes, _, _, pc), (_, pi_bytes, _, _, pi)] = boards;
     for digest in [&pc, &pi] {
         ensure!(
             digest.len() == 64 && digest.bytes().all(|b| b.is_ascii_hexdigit()),
             "invalid expected disk digest"
         );
     }
-    let (pc_bytes, pi_bytes) = usb_boot::expected_usb_sizes()?;
-    let boards = [
-        ("pc99", pc_bytes, "1", "/dev/sdb", pc.as_str()),
-        ("pi5b", pi_bytes, "2", "/dev/sdc", pi.as_str()),
-    ];
+    let mut held = Vec::new();
     let mut q = Command::new("qemu-system-x86_64");
     q.current_dir(dir).args("-machine q35,accel=kvm -cpu host -m 1536 -bios /usr/share/ovmf/OVMF.fd -display none -no-reboot -device qemu-xhci -device usb-kbd -drive if=none,id=boot,file=installer.raw,format=raw,readonly=on -device usb-storage,drive=boot,bootindex=1,serial=AOS-SETUP,removable=on -monitor none -qmp unix:installer.qmp,server=on,wait=off -nic none -serial null".split_whitespace());
     for (board, size, ..) in boards {
-        File::create_new(dir.join(board))?.set_len(size)?;
+        let target = File::create_new(dir.join(board))?;
+        target.set_len(size)?;
+        held.push(target);
         q.args([
             "-drive",
             &format!("if=none,id={board},file={board},format=raw"),
@@ -129,15 +143,14 @@ fn exercise(
     for (board, _, _, _, hash) in boards {
         check(&dir.join(board), hash)?;
     }
-    check(&image, &pin)?;
-    scratch.close()?;
+    check(&image, pin)?;
     fs::write(
         out.join("result.json"),
         serde_json::to_vec_pretty(
             &json!({"passed":true,"installer":pin,"targets":rows,"physical":false}),
         )?,
     )?;
-    Ok(())
+    Ok(held)
 }
 
 fn type_keys(send: &mut impl FnMut(Value) -> Result<Value>, text: &str) -> Result<()> {
