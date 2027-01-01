@@ -52,9 +52,19 @@ static int menu(void) {
   if (!isatty(0) || !isatty(1))
     errx(1, "Installer requires a terminal");
   char answer[32];
+#ifdef AOS_USB_ADMISSION
+  const char *arm = "arm-virt", *pc_label = "PC99 admission",
+             *arm_label = "Arm virt admission";
+  puts("\nagentOS  |  QEMU ONLY - prepare an admission disk\n"
+       "Use a separate, blank virtual USB drive. All target bytes will be replaced.\n"
+       "  1   PC99 admission\n  2   Arm virt admission\n"
+#else
+  const char *arm = "pi5b", *pc_label = "PC x86-64 UEFI",
+             *arm_label = "Raspberry Pi 5B";
   puts("\nagentOS  |  Prepare a diagnostic boot disk\n"
        "Use a separate, blank USB drive. All target bytes will be replaced.\n"
        "  1   PC x86-64 UEFI\n  2   Raspberry Pi 5B\n"
+#endif
        "  p   Power off installer (local console only)\n"
        "Enter cancels. Select a board");
   if (!line(answer, sizeof answer))
@@ -67,7 +77,7 @@ static int menu(void) {
   }
   if (strcmp(answer, "1") && strcmp(answer, "2"))
     return 2;
-  const char *board = answer[0] == '1' ? "pc99" : "pi5b";
+  const char *board = answer[0] == '1' ? "pc99" : arm;
   char image[64], digest[65];
   unsigned long long bytes;
   snprintf(image, sizeof image, "/etc/%s.info", board);
@@ -77,7 +87,7 @@ static int menu(void) {
     errx(1, "Missing disk identity");
   fclose(f);
   printf("\n%s requires %llu bytes. Removable disk candidates\n",
-         answer[0] == '1' ? "PC x86-64 UEFI" : "Raspberry Pi 5B", bytes);
+         answer[0] == '1' ? pc_label : arm_label, bytes);
   unsigned int candidates = 0;
   for (char c = 'a'; c <= 'z'; c++) {
     char path[80];
