@@ -246,6 +246,7 @@ fn screen_captures<const N: usize>(
             "asym"
                 | "longserial"
                 | "offset"
+                | "lanes"
                 | "short8"
                 | "deepirq"
                 | "serialonly"
@@ -3385,6 +3386,42 @@ fn historical_serial_controls_are_not_fresh_samples() -> Result<()> {
     let (_, key) = driver_measurements(&raw)?;
     remember_capture(&mut seen, key, framed_serial(&raw)?)?;
     ensure!(seen.len() == 14);
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires make qualification-trace-lanes-replay"]
+fn lanes() -> Result<()> {
+    use crate::cmd_test::qualification::trace_series::{LANES_IMAGE, LANES_RX};
+    let root = PathBuf::from(std::env::var("SCHED_WORK")?);
+    let mut seen = BTreeSet::new();
+    prior_serial_controls(&mut seen, SERIAL_LOADER, SERIAL_STOCK, true)?;
+    // Offset also reused this stock binary, including its restoration.
+    let old = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../docs/qualification/dec31/trace-offset/paired");
+    for name in ["stock-1", "stock-2", "stock-3", "restored"] {
+        let raw = read_receipt(&old, name, 0)?;
+        ensure!(trace_image::parse(&raw)
+            .context("previous stock")?
+            .matches_pilot(SERIAL_LOADER, SERIAL_STOCK));
+        let (_, key) = driver_measurements(&raw)?;
+        remember_capture(&mut seen, key, framed_serial(&raw)?)?;
+    }
+    let [control, trial] = screen_captures(
+        &root,
+        [
+            ("stock", Some((SERIAL_LOADER, SERIAL_STOCK))),
+            ("lanes", Some((SERIAL_LOADER, LANES_IMAGE))),
+        ],
+        &mut seen,
+        &mut BTreeSet::new(),
+    )?;
+    replay_rx(&root, "stock", SERIAL_LOADER, LANES_RX)?;
+    check_restored_boot(&root, "restored", SERIAL_LOADER, SERIAL_STOCK, &mut seen)?;
+    println!("LANES_SCREEN {}", json!({"stock":control,"lanes":trial}));
+    if std::env::var_os("LANES_SCREEN").is_some() {
+        ensure!(trial == 3, "lanes passed {trial} of 3 full cost checks");
+    }
     Ok(())
 }
 

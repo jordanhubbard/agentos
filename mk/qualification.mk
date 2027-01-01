@@ -954,12 +954,14 @@ qualification-trace-quad-replay:
 	printf '%s\n' "$$report"; printf '%s\n' "$$report" | grep -Fqx "test $$name ... ok"
 
 .PHONY: test-trace-yield-words qualification-trace-yield-words-replay
+.PHONY: test-trace-lanes
+test-trace-lanes: private WRITER_TRIAL := dec31/trace-lanes
 .PHONY: test-trace-carry test-trace-scalar
 test-trace-yield-words: private WRITER_TRIAL := dec29/trace-yield-words
 test-trace-carry: private WRITER_TRIAL := dec30/trace-carry
 test-trace-scalar: private WRITER_TRIAL := dec30/trace-carry/scalar
 test-trace-scalar test-trace-carry: private COUNT_CARRY := -DCOUNT_CARRY
-test-trace-yield-words test-trace-carry test-trace-scalar:
+test-trace-lanes test-trace-yield-words test-trace-carry test-trace-scalar:
 	@set -eu; dir=$$(mktemp -d); trap 'rm -rf "$$dir"' EXIT; \
 	mkdir "$$dir/platform"; \
 	gzip -dc docs/qualification/$(WRITER_TRIAL)/trial.patch.gz >"$$dir/all.patch"; \
@@ -1011,6 +1013,11 @@ qualification-trace-long-serial-replay qualification-trace-long-serial-screen: B
 qualification-trace-offset-screen: export OFFSET_SCREEN := 1
 qualification-trace-offset-replay qualification-trace-offset-screen: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec31/trace-offset
 qualification-trace-offset-replay qualification-trace-offset-screen: BATCH_REPLAY := budget::residency::admission::release::offset_serial
+.PHONY: qualification-trace-lanes-replay qualification-trace-lanes-screen
+qualification-trace-lanes-screen: export LANES_SCREEN := 1
+qualification-trace-lanes-replay qualification-trace-lanes-screen: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec31/trace-lanes
+qualification-trace-lanes-replay qualification-trace-lanes-screen: BATCH_REPLAY := budget::residency::admission::release::lanes
+qualification-trace-lanes-replay qualification-trace-lanes-screen: test-trace-lanes
 
 .PHONY: qualification-trace-asymmetric-replay qualification-trace-asymmetric-screen
 qualification-trace-asymmetric-screen: export ASYMMETRIC_SCREEN := 1
@@ -1413,6 +1420,7 @@ qualification-trace-invert-replay \
 qualification-trace-oneway-replay qualification-trace-oneway-screen \
 qualification-trace-long-serial-replay qualification-trace-long-serial-screen \
 qualification-trace-offset-replay qualification-trace-offset-screen \
+qualification-trace-lanes-replay qualification-trace-lanes-screen \
 qualification-trace-asymmetric-replay qualification-trace-asymmetric-screen \
 qualification-trace-deep-irq-replay qualification-trace-deep-irq-screen \
 qualification-trace-short-pair-replay qualification-trace-short-pair-screen \
