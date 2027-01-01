@@ -168,6 +168,34 @@ fn inspect(root: &Path) -> Result<(usize, PathBuf)> {
 }
 
 fn inspect_for(root: &Path, recovery: bool) -> Result<(usize, PathBuf)> {
+    inspect_mode(root, recovery, false)
+}
+
+const INCOMPLETE: &str = r#"{"passed":false,"error":"incomplete"}"#;
+const READY: &str = "verified.json";
+
+fn verified(root: &Path, dir: &Path, n: usize, previous: Option<usize>) -> Result<Value> {
+    use sha2::{Digest, Sha256};
+    let mut hash = Sha256::new();
+    for path in [
+        root.join("disk-identity.jsonl"),
+        dir.join("challenges.jsonl"),
+        dir.join("inventory.json"),
+    ] {
+        let bytes = text(&path)?;
+        hash.update((bytes.len() as u64).to_be_bytes());
+        hash.update(bytes.as_bytes());
+    }
+    let mut value = json!({"passed":true,"generation":n,"same_inodes_checked":true,
+        "physical":false,"pi_executed":false,"records":4+2*n,
+        "evidence_sha256":format!("{:x}",hash.finalize())});
+    if let Some(parent) = previous {
+        value["recovery_of"] = json!(parent);
+    }
+    Ok(value)
+}
+
+fn inspect_mode(root: &Path, recovery: bool, finish: bool) -> Result<(usize, PathBuf)> {
     private(root)?;
     private(&root.join("journal"))?;
     let result = data(root, "result.json")?;
@@ -184,12 +212,37 @@ fn inspect_for(root: &Path, recovery: bool) -> Result<(usize, PathBuf)> {
             count += 1;
         }
     }
+    ensure!(!finish || count > 0, "no boot to finish");
     let mut last = root.to_path_buf();
     let mut pending = None;
     for n in 1..=count {
         let dir = root.join(format!("boot-{n}"));
         private(&dir)?;
-        let state = data(&dir, "result.json").context("incomplete previous boot")?;
+        let state = if finish && n == count {
+            ensure!(
+                text(&dir.join("result.json"))? == INCOMPLETE,
+                "no interrupted publication"
+            );
+            let result = verified(root, &dir, n, pending)?;
+            ensure!(
+                text(&dir.join(READY))?.as_bytes() == serde_json::to_vec_pretty(&result)?,
+                "wrong prepared result"
+            );
+            result
+        } else {
+            ensure!(
+                matches!(dir.join(READY).symlink_metadata(), Err(e) if e.kind() == std::io::ErrorKind::NotFound),
+                "pending boot publication"
+            );
+            let result = data(&dir, "result.json").context("incomplete previous boot")?;
+            if result.get("evidence_sha256").is_some() {
+                ensure!(
+                    result == verified(root, &dir, n, pending)?,
+                    "boot evidence changed"
+                );
+            }
+            result
+        };
         ensure!(
             state["recovery_of"] == json!(pending),
             "invalid recovery link"
@@ -299,8 +352,22 @@ fn recover() -> Result<()> {
     session(Action::Recover)
 }
 
+#[test]
+#[ignore = "finish publication after verified boot only"]
+fn finish() -> Result<()> {
+    session(Action::Finish)
+}
+
+#[test]
+#[ignore = "terminate the disposable harness after staging a verified boot"]
+fn interrupt() -> Result<()> {
+    session(Action::Interrupt)
+}
+
 #[derive(PartialEq)]
 enum Action {
+    Finish,
+    Interrupt,
     Check,
     Boot,
     Fence,
@@ -339,7 +406,8 @@ fn refuse_stale_operator_files() -> Result<()> {
 }
 
 fn session(action: Action) -> Result<()> {
-    let launch = action != Action::Check;
+    let finish = action == Action::Finish;
+    let launch = action != Action::Check && !finish;
     let inject = action == Action::Fence;
     let recovery = action == Action::Recover;
     ensure!(env::var_os("AOS_TEST_ADDRESS").is_none() && env::var_os("AOS_PC99_DISPLAY").is_none());
@@ -348,7 +416,9 @@ fn session(action: Action) -> Result<()> {
     let lock = File::open(&root)?;
     lock.try_lock().context("pair already active")?;
     require_inactive(&root)?;
-    let (generation, last) = if recovery {
+    let (generation, last) = if finish {
+        inspect_mode(&root, false, true)?
+    } else if recovery {
         inspect_for(&root, true)?
     } else {
         inspect(&root)?
@@ -362,16 +432,18 @@ fn session(action: Action) -> Result<()> {
     if !launch {
         drop(disks);
         scratch.close()?;
+        if finish {
+            publish_result(&last)?;
+            println!("Published boot {} without replay.", generation - 1);
+            return Ok(());
+        }
         println!("Pair preflight passed. Next boot {generation}.");
         return Ok(());
     }
     prepare_manager_inputs(dir)?;
     let out = root.join(format!("boot-{generation}"));
     fs::DirBuilder::new().mode(0o700).create(&out)?;
-    fs::write(
-        out.join("result.json"),
-        br#"{"passed":false,"error":"incomplete"}"#,
-    )?;
+    fs::write(out.join("result.json"), INCOMPLETE)?;
     let repo = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
     let prior = restart::Prior {
         root: &root,
@@ -439,7 +511,22 @@ fn session(action: Action) -> Result<()> {
         result["error"] = json!("unanswered STATUS");
         result["injected"] = json!(inject);
     }
-    fs::write(out.join("result.json"), serde_json::to_vec_pretty(&result)?)?;
+    if !fenced {
+        result = verified(&root, &out, generation, recovery.then_some(generation - 1))?;
+    }
+    let mut stage = tempfile::NamedTempFile::new_in(&out)?;
+    serde_json::to_writer_pretty(&mut stage, &result)?;
+    stage.as_file().sync_all()?;
+    if fenced {
+        stage.persist(out.join("result.json"))?;
+    } else {
+        stage.persist_noclobber(out.join(READY))?;
+        if action == Action::Interrupt {
+            eprintln!("Interrupted after verification before publication");
+            std::process::exit(86);
+        }
+        publish_result(&out)?;
+    }
     if let Some(err) = failure {
         return Err(err);
     }
@@ -448,6 +535,11 @@ fn session(action: Action) -> Result<()> {
         return Ok(());
     }
     println!("Pair boot {out:?} {result}");
+    Ok(())
+}
+
+fn publish_result(out: &Path) -> Result<()> {
+    fs::rename(out.join(READY), out.join("result.json"))?;
     Ok(())
 }
 
@@ -504,6 +596,46 @@ fn replay_saved_history() -> Result<()> {
     fs::remove_file(&result)?;
     fs::copy(fixture.join("boot-2/result.json"), result)?;
     ensure!(inspect(root)?.0 == 3);
+
+    // The history fixture omits disks. Exercise the publication checks
+    // separately from the descriptor and digest checks in session().
+    fs::write(root.join("disk-identity.jsonl"), "fixture")?;
+    let last = root.join("boot-2");
+    let prepared = last.join(READY);
+    let result = last.join("result.json");
+    let finish = || inspect_mode(root, false, true);
+    ensure!(finish().is_err());
+    fs::write(&result, INCOMPLETE)?;
+    ensure!(finish().is_err());
+    let bytes = serde_json::to_vec_pretty(&verified(root, &last, 2, None)?)?;
+    for bad in [b"{}".as_slice(), &bytes[..bytes.len() - 1]] {
+        fs::write(&prepared, bad)?;
+        ensure!(finish().is_err());
+    }
+    fs::write(&prepared, &bytes)?;
+    ensure!(inspect(root).is_err() && inspect_for(root, true).is_err());
+    ensure!(finish()?.0 == 3);
+    for path in [
+        root.join("disk-identity.jsonl"),
+        last.join("inventory.json"),
+        last.join("challenges.jsonl"),
+    ] {
+        let old = fs::read(&path)?;
+        let mut altered = old.clone();
+        altered.push(b' ');
+        fs::write(&path, altered)?;
+        ensure!(finish().is_err());
+        fs::write(&path, old)?;
+    }
+    fs::write(&result, "{}")?;
+    ensure!(finish().is_err());
+    fs::write(&result, INCOMPLETE)?;
+    ensure!(finish()?.1 == last);
+    publish_result(&last)?;
+    ensure!(fs::read(result)? == bytes && !prepared.exists());
+    ensure!(inspect(root)?.0 == 3 && finish().is_err());
+    fs::write(root.join("disk-identity.jsonl"), "other")?;
+    ensure!(inspect(root).is_err());
     Ok(())
 }
 

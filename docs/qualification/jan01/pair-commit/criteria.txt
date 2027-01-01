@@ -1,0 +1,6 @@
+#468. Fresh keyboard install. Interrupt a real subsequent QEMU boot after
+verification and before final result publication. Refuse normal boot.
+Require explicit locked completion with unchanged journal, installed
+disks, challenge history and exact prepared result. No workload replay.
+Reject missing or altered records, repeated completion and stale sessions.
+Boot next generation normally. No physical operation or power loss claim.

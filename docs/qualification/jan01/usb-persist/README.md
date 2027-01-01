@@ -20,6 +20,9 @@ media for a PC and Pi 5B. No Pi execution, physical access, persistent
 guest RAM, writable root filesystem, unattended failover, migration,
 general cluster membership or new seL4 isolation claim follows here.
 
+For an interruption after the last verification and before result publication,
+see [finish a verified pair boot](../pair-commit/).
+
 ## Commands
 
 For a local keyboard installation without setup SSH use the
