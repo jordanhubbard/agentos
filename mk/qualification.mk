@@ -498,7 +498,7 @@ test-management-node:
 
 .PHONY: test-management-reboot
 test-management-reboot:
-	/usr/bin/timeout -k 5 90 cargo test --locked --offline -p xtask --test management reboot::restart_boundary -- --exact reboot::late_framing reboot::fragment_archive
+	/usr/bin/timeout -k 5 90 cargo test --locked --offline -p xtask --test management reboot::restart_boundary -- --exact reboot::late_framing reboot::fragment_archive reboot::counters::replay
 
 qualification-management qualification-arm-installed: test-management-reboot
 qualification-management: test-management-uart test-management-node
@@ -5160,3 +5160,9 @@ test-installer-debug-export:
 	@test -n "$$INSTALLER_OUT" && test -n "$$INSTALLER_SHA256" && test -n "$$INSTALLER_HOST_SHA256"
 	/usr/bin/timeout -k 10 900 cargo test --locked --offline -p xtask --test management -- --ignored --exact usb_boot::exported_gateway --nocapture
 	@test -s "$$MGMT_RESULT/result.json" && test -s "$$MGMT_RESULT/suffix"
+
+.PHONY: test-arm-port-audit
+test-arm-port-audit:
+	@test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
+	AOS_PORT_AUDIT=1 /usr/bin/timeout -k 5 180 cargo test --locked --offline -p xtask --test management -- --ignored --exact reboot::port_audit --nocapture
+	@test -s "$$MGMT_RESULT/arm-runtime-restart/port-after.stats"

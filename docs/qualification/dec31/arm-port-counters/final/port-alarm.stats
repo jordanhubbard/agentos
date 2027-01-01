@@ -1,0 +1,11 @@
+87b5c27d-5644-4c2f-bc19-896d46f6dfb4
+319 1
+name: control
+guest_connected: 0
+host_connected: 1
+outvq_full: 0
+bytes_sent: 240
+bytes_received: 1131
+bytes_discarded: 0
+is_console: no
+console_vtermno: 0
