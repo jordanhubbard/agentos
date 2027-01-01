@@ -186,13 +186,16 @@ fn boot(
         .unwrap()
         .strip_prefix("pty:")
         .unwrap();
+    // Hold the same private slave across manager loss. Never reopen a
+    // recycled PTY name after the bridge dies.
+    let port = raw(pty)?;
     let spawn = |pid: u32, log: &Path| {
         vm_input(
             Command::new(env!("CARGO_BIN_EXE_agentos-primary"))
                 .env("MGMT_PID", pid.to_string())
                 .env("MGMT_OUT", dir.join("arm-runtime")),
             log,
-            raw(pty)?.into(),
+            port.try_clone()?.into(),
         )
     };
     if bad {
@@ -205,6 +208,7 @@ fn boot(
     }
     let log = out.join("bridge.log");
     let mut bridge = Some(spawn(admin.0.id(), &log)?);
+    let witness = matches!(loss, Loss::Cut(_)).then_some(port);
     qmp(Some(json!({"execute":"cont"})))?;
     drop(qmp);
     let read = || -> Result<Vec<u8>> {
@@ -244,6 +248,7 @@ fn boot(
             &mut target,
             bridge.take().unwrap(),
             &console,
+            witness.unwrap(),
         )?;
     } else {
         if let Loss::Replace(keys) = loss {
@@ -289,8 +294,7 @@ fn boot(
     fs::write(out.join("wire.tx"), &wire)?;
     ensure!(wire.starts_with(&console));
     if matches!(loss, Loss::Cut(_)) {
-        loss::validate_cut(&wire, &console)?;
-        ensure!(fs::read(out.join("observed.tx"))? == wire);
+        loss::verify_survival(out, &wire, &console)?;
         fs::write(
             out.join("fence.json"),
             serde_json::to_vec(&json!({"pid":target.0.id(),"qmp_quit":true,"exit":0}))?,

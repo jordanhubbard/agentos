@@ -1,0 +1,7 @@
+#468. Retain the exact three-frame cut, failed submission, pending journal
+and explicit QMP fence. After manager and bridge exit, use the private
+QEMU PTY for two fresh STATUS frames. Require active FIRST, epoch one,
+no retirements, progress and denial growth across these two samples,
+idle SECOND and exact wire correspondence through exit. No START or STOP
+from the observer. Recheck fresh placement on both installed disks and
+offline inventory. Reject repaired-checksum mutations. No physical claim.
