@@ -37,6 +37,8 @@ mod efi_fence;
 #[cfg(target_os = "linux")]
 mod fp_cancel;
 pub(super) mod grub;
+#[cfg(target_os = "linux")]
+pub mod install_menu;
 mod installed_session;
 mod media;
 pub(super) mod media_disk;

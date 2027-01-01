@@ -1,0 +1,1 @@
+Hosted paired image installer. Refuse incomplete or unconfirmed requests, malformed sectors and altered sources. Require PC and Pi provision and readback checks on new files. No access to output devices. Check physical and cluster limits explicitly.

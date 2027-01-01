@@ -21,6 +21,9 @@ struct Cli {
 enum Cmd {
     /// Run an evidence-producing qualification scenario.
     Qualify(cmd_test::qualification::Args),
+    /// Prepare paired diagnostic boot media interactively on a Linux host.
+    #[cfg(target_os = "linux")]
+    InstallMedia,
     /// Replay a capped, nonconvergent and admitted RAM pressure trial.
     #[cfg(target_os = "linux")]
     CheckRamPressure {
@@ -191,6 +194,8 @@ fn main() -> anyhow::Result<()> {
     let cli = Cli::parse();
     match cli.command {
         Cmd::Qualify(a) => cmd_test::qualification::run(a),
+        #[cfg(target_os = "linux")]
+        Cmd::InstallMedia => cmd_test::qualification::install_menu::run(),
         #[cfg(target_os = "linux")]
         Cmd::CheckRamPressure { runs } => cmd_test::qualification::check_ram_pressure(&runs),
         #[cfg(target_os = "linux")]

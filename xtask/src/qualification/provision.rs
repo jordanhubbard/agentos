@@ -277,7 +277,7 @@ fn exercise_pc(run: &Run, disk: &Path, digest: &str) -> Result<()> {
     Ok(())
 }
 
-fn capacity(text: &str, minimum: u64) -> Result<u64> {
+pub(super) fn capacity(text: &str, minimum: u64) -> Result<u64> {
     let bytes: u64 = text.parse()?;
     ensure!(
         (minimum..=128 * 1024 * MIB).contains(&bytes) && bytes.is_multiple_of(512),
