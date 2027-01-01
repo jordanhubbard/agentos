@@ -41,3 +41,42 @@ exposes either behavior depends on its input validation and transport.
 The installer should own privileged operations and verify the selected
 device again immediately before writing. Never pass writable device
 handles, SSH credentials or launch authority to a renderer.
+
+## Can a separate application consume the SDK?
+
+Yes, for a compatible hosted C++17 toolchain. On Linux x86-64 the
+[standalone check](Makefile) builds the eleven core translation units
+with GCC, archives them, and gives a separate Clang build only
+`libdavisual.a`, `system/visual/{davisual,gfx}.hpp` and its own application
+sources. The client uses the unchanged upstream sample and test sources.
+The sample header belongs to the client. The build requires neither the
+Daemonarchy installer nor Bazel, plugins or Lua. This stages an experimental
+prefix locally. It does not test an upstream installation package.
+
+The [run](link.log) passed both suites, matched plain output byte for
+byte and restored the terminal after q. With the same compiler and
+archive, compiling the sample with the old libstdc++ string ABI succeeded
+but linking failed at Audio::cue. The public interface passes C++ library
+types across the boundary. Pin the source and rebuild with each host's
+runtime, or isolate the renderer in a process with a versioned data
+protocol. API version 2.1 alone cannot guarantee binary compatibility.
+Even the base translation unit includes Unix headers and reads terminal
+size and environment. A freestanding port would need to separate those
+operations before reusing the drawing code.
+
+To repeat with trusted local files, set DAVISUAL to the absolute upstream
+checkout at the revision above. Run from the agentOS root on Linux with
+GCC, GNU ar, Clang using libstdc++, Git and libutil available.
+
+    export DAVISUAL
+    export LAB="$(mktemp -d)/check"
+    timeout 120 make -C docs/qualification/jan01/sdk-display check
+    cat "$LAB/result.json"
+    make GUEST_OS=none -j4 test-host BUILD_TMP_DIR="$(mktemp -d)"
+
+The check expects the legacy ABI link failure as a negative control.
+Appending x and a newline to a disposable copy of system/visual/io.cpp
+and repeating with a fresh LAB [failed before compilation](negative.log)
+with Make status 2 and passed=false. The [host regression](link-host.gz)
+passed with 744 focused tests and 211 ignored. No runtime or media
+change is made by this check.
