@@ -261,7 +261,8 @@ fn audit(
 fn main() -> Result<()> {
     if env::args_os().count() == 2 {
         match env::args_os().nth(1).as_deref() {
-            Some(arg) if arg == "--send-display" => return display::send(),
+            Some(arg) if arg == "--send-display" => return display::send(false),
+            Some(arg) if arg == "--pack-display" => return display::send(true),
             Some(arg) if arg == "--extract-display" => return display::extract(),
             _ => {}
         }
@@ -301,7 +302,7 @@ fn main() -> Result<()> {
             &env::var("MGMT_INTERVAL_SECONDS")?,
         )?),
         _ => anyhow::bail!(
-            "usage: agentos-console [--watch|--audit|--send-display|--extract-display]"
+            "usage: agentos-console [--watch|--audit|--send-display|--pack-display|--extract-display]"
         ),
     };
     ensure!(

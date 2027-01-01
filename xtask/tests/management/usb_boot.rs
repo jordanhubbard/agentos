@@ -4,6 +4,8 @@ use super::*;
 mod dual_console;
 #[path = "ssh_fit.rs"]
 mod ssh_fit;
+#[path = "stay.rs"]
+mod stay;
 use std::os::unix::net::UnixStream;
 
 fn install(c: &Client, serial: &str, board: &str, target: &str, confirm: &str) -> Result<Output> {
@@ -89,6 +91,7 @@ enum UsbMode {
     Gateway,
     Enrolled,
     NoCom,
+    Stay,
 }
 fn qualify_inner(
     out: &Path,
@@ -113,7 +116,8 @@ fn qualify_inner(
     let persist = matches!(mode, UsbMode::Persist);
     let replace = matches!(mode, UsbMode::Replace);
     let gateway = matches!(mode, UsbMode::Gateway);
-    let no_com = matches!(mode, UsbMode::NoCom);
+    let stay = matches!(mode, UsbMode::Stay);
+    let no_com = stay || matches!(mode, UsbMode::NoCom);
     let direct = no_com || matches!(mode, UsbMode::Enrolled);
     let pair = scenario.is_some();
     let history = scenario == Some(installed_pc::Scenario::Journal);
@@ -202,6 +206,14 @@ fn qualify_inner(
         }
     }
     let (c, mut q) = manager_with_console(root, &image, gateway, direct, no_com)?;
+    if stay {
+        q.args([
+            "-chardev",
+            "socket,id=display,path=channel,server=on,wait=off",
+            "-device",
+            "usb-serial,always-plugged=on,chardev=display,serial=AOS-DISPLAY",
+        ]);
+    }
     let mut held = Vec::new();
     let boards = if pair {
         [
@@ -224,7 +236,14 @@ fn qualify_inner(
             "-drive",
             &format!("if=none,id={b},file={b},format=raw"),
             "-device",
-            &format!("usb-storage,drive={b},serial=AOS-{b},removable=on"),
+            &format!(
+                "usb-storage,drive={b},serial=AOS-{b},removable=on{}",
+                if stay && b == "pc99" {
+                    ",id=pcstick"
+                } else {
+                    ""
+                }
+            ),
         ]);
     }
     if replace {
@@ -247,6 +266,11 @@ fn qualify_inner(
     let menu = screen("Select a board")?;
     fs::write(out.join("menu"), &menu)?;
     let ready = start.elapsed().as_millis();
+    let observer = if stay {
+        Some(management_boot(&c)?)
+    } else {
+        None
+    };
     let modules = c.command("cat /proc/modules")?;
     fs::write(out.join("modules"), &modules)?;
     for name in ["e1000", "phylink", "realtek", "r8169"] {
@@ -345,6 +369,18 @@ fn qualify_inner(
         ensure!(ok(result)?.contains("Verified full disk SHA-256"));
     }
     fs::write(out.join("audit"), c.command("logread")?)?;
+    if let Some(boot) = observer {
+        stay::observe(
+            out,
+            &image,
+            &held[0],
+            &c,
+            &mut machine,
+            &mut monitor,
+            &boot,
+            evidence["pc99"]["sha256"].as_str().unwrap(),
+        )?;
+    }
     poweroff(&mut machine, &mut monitor)?;
     if replace {
         for name in ["old", "new"] {
@@ -362,12 +398,13 @@ fn qualify_inner(
         .args(["-c", "SHA256SUMS"])
         .output()?)?;
     fs::copy(image.join("SHA256SUMS"), out.join("SHA256SUMS"))?;
-    if no_com {
+    if no_com && !stay {
         display::boot_usb(
             out,
             &image.join("pc99"),
             &held[0],
             evidence["pc99"]["sha256"].as_str().unwrap(),
+            None,
         )?;
     }
     if let Some(mode) = scenario {
@@ -1138,7 +1175,7 @@ fn usb_pressure(c: &Client, probe: &Path, out: &Path, id: &str, base: usize) -> 
     )?;
     Ok(())
 }
-fn wait_usb_end(c: &Client, end: usize) -> Result<serde_json::Value> {
+pub(super) fn wait_usb_end(c: &Client, end: usize) -> Result<serde_json::Value> {
     const SEG: usize = 1 << 20;
     let start = Instant::now();
     let rotations = (end - 1) / SEG;
