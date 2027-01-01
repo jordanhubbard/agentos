@@ -1108,12 +1108,13 @@ qualification-trace-dual-period-replay qualification-trace-dual-period-screen: e
 qualification-trace-dual-period-replay qualification-trace-dual-period-screen: BATCH_REPLAY := budget::residency::admission::release::dual_period
 
 # Private QEMU experiments only. Refuse any dirty lab or reused output.
-.PHONY: qualification-trace-group37-live qualification-trace-serial37-live qualification-trace-four-live qualification-trace-inline-live qualification-trace-prefix-live qualification-trace-pair-words-live qualification-trace-status-frame-live qualification-trace-status-scalar-live
-qualification-trace-group37-live qualification-trace-serial37-live qualification-trace-four-live qualification-trace-inline-live qualification-trace-prefix-live qualification-trace-pair-words-live qualification-trace-status-frame-live qualification-trace-status-scalar-live:
+.PHONY: qualification-trace-frame-group-live qualification-trace-group37-live qualification-trace-serial37-live qualification-trace-four-live qualification-trace-inline-live qualification-trace-prefix-live qualification-trace-pair-words-live qualification-trace-status-frame-live qualification-trace-status-scalar-live
+qualification-trace-frame-group-live qualification-trace-group37-live qualification-trace-serial37-live qualification-trace-four-live qualification-trace-inline-live qualification-trace-prefix-live qualification-trace-pair-words-live qualification-trace-status-frame-live qualification-trace-status-scalar-live:
 	@set -eu; umask 077; test -n "$(TRACE_FRAME_LAB)" && test -n "$(SCHED_WORK)" || exit 2; \
 	src="$(CURDIR)/docs/qualification/dec31/trace-status-frame"; \
 	base=$$(cat "$$src/base"); out=$$(realpath -m "$(SCHED_WORK)"); faults="fault dirty"; links=0; \
 	case "$@" in \
+	*-frame-group-live) src="$(CURDIR)/docs/qualification/dec31/trace-frame-group"; base=$$(cat "$$src/base"); runs="framegroup-1 frame-1 group-1 frame-2 group-2 framegroup-2 group-3 framegroup-3 frame-3"; links=1;; \
 	*-group37-live) src="$(CURDIR)/docs/qualification/dec31/trace-group37"; base=$$(cat "$$src/base"); runs="group37-1 serial37-1 group-1 serial37-2 group-2 group37-2 group-3 group37-3 serial37-3"; faults=; links=1;; \
 	*-serial37-live) src="$(CURDIR)/docs/qualification/dec31/trace-serial37"; base=$$(cat "$$src/base"); runs="serial37-1 asym-1 stock-1 asym-2 stock-2 serial37-2 stock-3 serial37-3 asym-3"; faults=; links=1;; \
 	*-four-live) src="$(CURDIR)/docs/qualification/dec31/trace-four"; base=$$(cat "$$src/base"); runs="four-1 inline-1 stock-1 inline-2 stock-2 four-2 stock-3 four-3 inline-3"; faults=; links=1;; \
@@ -1135,6 +1136,7 @@ qualification-trace-group37-live qualification-trace-serial37-live qualification
 		fault|dirty) v=$$n; expected=2;; *) v=trial;; esac; \
 		if test -n "$$v"; then \
 			archive="$$src/$$v.patch.gz"; if test "$$v" = group; then archive="$$src/../trace-group/trial.patch.gz"; fi; \
+			if test "$@" = qualification-trace-frame-group-live; then case "$$n" in frame-*) archive="$$src/../trace-status-frame/trial.patch.gz";; esac; fi; \
 			if test "$@" = qualification-trace-group37-live; then case "$$n" in serial37-*) archive="$$src/../trace-serial37/trial.patch.gz";; esac; fi; \
 			if test "$@" = qualification-trace-serial37-live; then case "$$n" in asym-*) archive="$$src/../trace-asymmetric/asym.patch.gz";; esac; fi; \
 			if test "$@" = qualification-trace-four-live; then case "$$n" in inline-*) archive="$$src/../trace-inline/trial.patch.gz";; esac; fi; \
@@ -1152,6 +1154,7 @@ qualification-trace-group37-live qualification-trace-serial37-live qualification
 		fi; \
 		sha256sum _build/qemu_virt_aarch64/agentos.img >"$$f.sha256"; \
 		if test "$$links" = 1; then sha256sum _build/qemu_virt_aarch64/child_spawn_parent.elf _build/qemu_virt_aarch64/log_drain.elf >"$$f.elf"; fi; \
+		if test "$@" = qualification-trace-frame-group-live; then sha256sum _build/qemu_virt_aarch64/serial_pd.elf >>"$$f.elf"; fi; \
 		if test "$$n" = "$${runs%% *}"; then \
 			llvm-objdump -d --disassemble-symbols=serial_pd_main _build/qemu_virt_aarch64/serial_pd.elf >"$$out/service.asm"; \
 			llvm-objdump -d --disassemble-symbols=run_generation _build/qemu_virt_aarch64/child_spawn_parent.elf >"$$out/requester.asm"; \
@@ -1480,6 +1483,7 @@ qualification-trace-joined-replay qualification-trace-joined-screen \
 qualification-trace-prefix-replay qualification-trace-prefix-screen \
 qualification-trace-inline-replay qualification-trace-inline-screen \
 qualification-trace-four-replay qualification-trace-four-screen \
+qualification-trace-frame-group-replay qualification-trace-frame-group-screen \
 qualification-trace-group37-replay qualification-trace-group37-screen \
 qualification-trace-serial37-replay qualification-trace-serial37-screen \
 qualification-trace-deep-group-replay qualification-trace-deep-group-screen \
@@ -5064,3 +5068,17 @@ test-trace-group37: test-trace-serial37 test-trace-group
 	gzip -dc "$$dir/trace-serial37/trial.patch.gz" "$$dir/trace-group/trial.patch.gz" >"$$work/expected"; \
 	gzip -dc "$$dir/trace-group37/trial.patch.gz" >"$$work/joint"; \
 	cmp "$$work/expected" "$$work/joint"; echo "PASS: exact scheduling and collector patches"
+
+.PHONY: qualification-trace-frame-group-replay qualification-trace-frame-group-screen test-trace-frame-group
+qualification-trace-frame-group-screen: export FRAME_GROUP_SCREEN := 1
+qualification-trace-frame-group-replay qualification-trace-frame-group-screen: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec31/trace-frame-group
+qualification-trace-frame-group-replay qualification-trace-frame-group-screen: BATCH_REPLAY := budget::residency::admission::release::frame_group::rotation
+qualification-trace-frame-group-replay qualification-trace-frame-group-screen: test-trace-frame-group
+
+test-trace-frame-group: test-trace-group
+	@set -eu; dir=docs/qualification/dec31; work=$$(mktemp -d); trap 'rm -rf "$$work"' EXIT; \
+	for variant in trial fault dirty; do \
+		gzip -dc "$$dir/trace-status-frame/$$variant.patch.gz" "$$dir/trace-group/trial.patch.gz" >"$$work/expected"; \
+		gzip -dc "$$dir/trace-frame-group/$$variant.patch.gz" >"$$work/joint"; \
+		cmp "$$work/expected" "$$work/joint"; \
+	done; echo "PASS: exact STATUS frame and grouped collector patches"

@@ -49,7 +49,7 @@ fn builds(root: &Path) -> Result<()> {
     Ok(())
 }
 
-fn prior() -> Result<BTreeSet<CaptureKey>> {
+pub(super) fn prior() -> Result<BTreeSet<CaptureKey>> {
     let base = Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/dec31");
     let mut seen = serial37::controls()?;
     let dir = base.join("trace-serial37/paired");

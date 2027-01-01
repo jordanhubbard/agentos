@@ -1036,6 +1036,13 @@ fn read_boot(
 // and fault binaries in the dedicated pilot readers only.
 const GROUP_IMAGE: &str = "4fcf313d8a8169a5a0e5f58667276177d4ff85fe9de69de483fc8c2df09c13ae";
 const GROUP_RX: &str = "98f1bd6e90996757fabe57673c19ee67a3926444317a1bac3758bc7cc6bbcc4d";
+// Joint STATUS register loop and grouped collector, plus the new
+// STATUS-only control linked on the same lab base.
+const FRAME_CONTROL: &str = "09f89c4b843b36e01b79d3c00575b2267cefd32696186566f719d7b0abd98ab2";
+const FRAME_GROUP: &str = "5dbb062d395a6df8842046f4b7dddab5ff905dd9c5a0b8b7f09a633557019341";
+const FRAME_GROUP_RX: &str = "319d71422b9d53170b83ece188d9821a10e13a69d49dd2ab4b7186876831ede4";
+const FRAME_GROUP_FAULT: &str = "b969536ca788fa18489ecf21d147cc370e42ff0f671e9c3b76c711f844812e11";
+const FRAME_GROUP_DIRTY: &str = "f7a2d172e5d5d6aa95ad19bc241cbcb3cb2e4a67d1ea66a27c2a4b4259a28204";
 const JOINED_IMAGE: &str = "df5f1ddd0b80cbeac84fe17e11b51c7f7294cdb09580cd27728849432dd8b762";
 const JOINED_RX: &str = "721f5d1fae412d700bb3f28e1cd2e7d9722700f3eea985c74b567d00e76a4997";
 const PREFIX_IMAGE: &str = "cafdd6f1c4d4329a06020e5cc392833686c5dc00f8f1dc1ff14fe9baf9a912ab";
@@ -1052,6 +1059,11 @@ const PAIR_RX: &str = "268aecca22200bd4890e2a5155387b34c031276a80d408fe50441f38e
 const PAIR_FAULT: &str = "1395992d62f63427d7d5166db738b6722041b802e4d441c248d6f02a9f077242";
 const PAIR_DIRTY: &str = "14617f18e9f2ea7d7219e5355a721dd36cbf7ee0e43e7a8327dfef7f08bfcb76";
 const PRIVATE_CODE_IMAGES: &[&str] = &[
+    FRAME_CONTROL,
+    FRAME_GROUP,
+    FRAME_GROUP_RX,
+    FRAME_GROUP_FAULT,
+    FRAME_GROUP_DIRTY,
     PAIR_TRIAL,
     PAIR_SCALAR,
     PAIR_RX,
@@ -1659,6 +1671,10 @@ mod tests {
             ("dec28/trace-twin", &["twin-1", "rx"]),
             ("dec28/trace-both-ends", &["ends-1", "rx"]),
             ("dec31/trace-group", &["group-1", "rx"]),
+            (
+                "dec31/trace-frame-group",
+                &["frame-1", "framegroup-1", "rx", "fault", "dirty"],
+            ),
             ("dec31/trace-joined", &["joined-1", "rx"]),
             ("dec31/trace-prefix", &["prefix-1", "rx"]),
             ("dec31/trace-inline", &["inline-1", "rx"]),
