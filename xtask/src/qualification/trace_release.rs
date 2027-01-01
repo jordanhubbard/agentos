@@ -256,7 +256,8 @@ fn screen_captures<const N: usize>(
     let names = drivers.iter().map(|(name, _)| *name);
     let five_control = names.clone().eq(["five", "trio"]) || names.clone().eq(["five", "half"]);
     let trio_control = names.clone().eq(["trio", "fifo16"]);
-    let mid_control = names.clone().eq(["frame25", "all25"]);
+    let mid_control =
+        names.clone().eq(["frame25", "all25"]) || names.clone().eq(["frame25", "serial17"]);
     let frame_control = names.clone().eq(["framegroup", "deepgroup", "serial20"])
         || names.clone().eq(["framegroup", "frame25"])
         || names.clone().eq(["framegroup", "five"])
@@ -266,7 +267,15 @@ fn screen_captures<const N: usize>(
     let compare_plain = drivers.iter().any(|(name, _)| {
         matches!(
             *name,
-            "unblock" | "ratio" | "serial10" | "five" | "frame25" | "all25" | "fold" | "fifo16"
+            "unblock"
+                | "ratio"
+                | "serial10"
+                | "five"
+                | "frame25"
+                | "all25"
+                | "serial17"
+                | "fold"
+                | "fifo16"
         )
     });
     // Limit execution-order attribution to pinned images with this pairing loop.
@@ -287,6 +296,7 @@ fn screen_captures<const N: usize>(
                 | "five"
                 | "frame25"
                 | "all25"
+                | "serial17"
                 | "fifo16"
                 | "unblock"
                 | "ratio"
@@ -2764,6 +2774,7 @@ fn check_pilot_schedule(serial: &str, profile: &str) -> Result<()> {
             | "five"
             | "frame25"
             | "all25"
+            | "serial17"
             | "trio"
             | "half"
             | "rqhalf"
@@ -2867,6 +2878,10 @@ fn normalize_pilot(serial: &str, profile: &str) -> Result<String> {
         ),
         "half" => (
             TRACE_BOUND.replace("2000/50000", "200/5000 100/2500 2000/50000"),
+            TRACE_REFILLS.to_owned(),
+        ),
+        "serial17" => (
+            TRACE_BOUND.replace("2000/50000", "1000/25000 680/17000 2000/50000"),
             TRACE_REFILLS.to_owned(),
         ),
         "all25" => (
