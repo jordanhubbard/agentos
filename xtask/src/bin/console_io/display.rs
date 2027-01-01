@@ -34,7 +34,7 @@ fn packet(data: &[u8]) -> Result<Vec<u8>> {
     Ok(bytes)
 }
 
-pub(super) fn send() -> Result<()> {
+pub(super) fn send(pack: bool) -> Result<()> {
     let file = File::options()
         .read(true)
         .custom_flags(libc::O_NONBLOCK | libc::O_NOFOLLOW)
@@ -47,11 +47,18 @@ pub(super) fn send() -> Result<()> {
     let mut data = Vec::new();
     file.take(SIZE as u64 + 1).read_to_end(&mut data)?;
     let bytes = packet(&data)?;
-    let socket = PathBuf::from(env::var("MGMT_OUT")?).join("channel");
-    ensure!(socket.is_absolute());
-    let mut stream = UnixStream::connect(socket)?;
-    stream.set_write_timeout(Some(std::time::Duration::from_secs(5)))?;
-    stream.write_all(&bytes)?;
+    if pack {
+        let path = PathBuf::from(env::var("MGMT_PACKET")?);
+        ensure!(path.is_absolute(), "absolute packet path required");
+        Archive::open(path.parent().context("packet directory")?, true)?
+            .publish(path.file_name().context("packet filename")?, &bytes)?;
+    } else {
+        let socket = PathBuf::from(env::var("MGMT_OUT")?).join("channel");
+        ensure!(socket.is_absolute());
+        let mut stream = UnixStream::connect(socket)?;
+        stream.set_write_timeout(Some(std::time::Duration::from_secs(5)))?;
+        stream.write_all(&bytes)?;
+    }
     writeln!(
         std::io::stdout().lock(),
         "{}",
