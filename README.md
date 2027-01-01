@@ -6,7 +6,9 @@ hosts Linux and FreeBSD as virtio guests. QEMU is the hardware emulator used
 for prototyping; the same driver PDs that own QEMU's virtio devices today are
 meant to own real devices on a board.
 
-The [v0.9.0 release notes](CHANGELOG.md#090---2026-12-26) describe the
+Prepare [PC and Pi diagnostic images](docs/qualification/dec31/install-menu/) on Linux with `make GUEST_OS=none install-media`. Physical installation remains unqualified.
+
+The [v0.10.0 release notes](CHANGELOG.md#0100---2026-12-31) describe the
 current scope. Use the [qualification runbook](docs/qualification/runbook.md)
 for experiments and the [v0.8 review](docs/v0.8-review.md) for historical results.
 

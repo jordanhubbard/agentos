@@ -1,12 +1,35 @@
 # agentOS — Current System Design
 
-**Design baseline:** v0.9.0
+**Design baseline:** v0.10.0
 
-**Reviewed:** 2026-12-26
+**Reviewed:** 2026-12-31
 
 **Status:** Authoritative architecture and implementation design
 
-For v0.9.0, read the default device composition and VNET sections
+### Release review for 0.10.0
+
+The [hosted installer](docs/qualification/dec31/install-menu/) takes line
+input and delegates to the existing provision guardian. It creates files
+in a private staging area. It cannot select a device. The PC99 survivor
+and Pi admission payloads have separate firmware and message contracts.
+Neither contains the external management VM. That VM grants the pinned
+operator administrative authority, including access to diagnostic data.
+
+The [migration controller](docs/qualification/dec29/live-deferred-drain/)
+can wait for block progress after a first busy retry. A generation hint
+only schedules another cut. The VMM still checks export state and the
+controller still requires storage and network withdrawal before dispatch.
+The trial assumes compatible Arm machines and trusted external fencing.
+
+The [mixed worker profile](docs/qualification/dec31/cm5-field-recovery/)
+moves verified tiles across Linux VMs. The coordinator trusts checkpoint
+storage. Each worker keeps its own address space and device. Host process
+controls do not establish native seL4 isolation. The diagnostic changes
+grant no new default device frames, IRQs or shared queue mappings.
+
+### Composition boundaries
+
+Read the default device composition and VNET sections
 separately from the experimental management and migration paths below.
 The release review retains the existing device owners. Hosted workers,
 SSH administrators and QEMU controllers sit outside the seL4 capability

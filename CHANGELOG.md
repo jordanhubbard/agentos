@@ -5,6 +5,41 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-31
+
+### Prepare a pair of diagnostic disks
+
+Run `make GUEST_OS=none install-media` on Linux with a checked PAIR_INPUT.
+The [installer menu](docs/qualification/dec31/install-menu/) reviews both
+capacities before building a new PC99 GPT and Pi 5B MBR. Separate archive
+readbacks passed. QEMU executed the PC diagnostic and verified the Pi
+payload through an Arm reader. Both outputs are diagnostic files. Physical
+boot, writes and a resident cluster remain unqualified. Keep the source pair
+and receipts. Roll back by discarding only the new output directory.
+
+### Evaluate migration and recovery
+
+- The [opt-in storage retry experiment](docs/qualification/dec29/live-deferred-drain/)
+  used a short initial delay followed by bounded polling and a fresh cut.
+  Three fenced Arm QEMU transfers returned an application response in
+  4.197 to 4.638 seconds. Disk gaps reached 6.111 seconds. Earlier timing
+  failures stand. No cross-ISA transfer or crash continuity is promised.
+- [Six-worker checkpoint recovery](docs/qualification/dec31/cm5-field-recovery/)
+  verified tiles across mixed Arm and x86 Linux VMs using software Vulkan.
+  Keep trusted job state and retry only pure work. Physical VideoCore,
+  native device isolation and DMA protection remain open.
+- [SSH diagnostics](docs/qualification/dec31/arm-late/) preserve partial
+  Arm replies after timeout. Use isolated management VMs and pinned keys.
+  The administrative shell remains privileged. Deadline misses and
+  [tracing costs](docs/qualification/dec31/trace-serial37/) remain open.
+
+### Release scope
+
+The release gates cover host checks, the OS gate and the dual-guest demo.
+Dated experiments retain their original revisions and configurations.
+Keep v0.9.0 and its matching SDK and data for rollback. No in-place
+disk or checkpoint conversion is performed.
+
 ## [0.9.0] - 2026-12-26
 
 ### Added
