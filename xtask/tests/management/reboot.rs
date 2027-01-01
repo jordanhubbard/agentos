@@ -6,6 +6,8 @@ use std::os::fd::OwnedFd;
 use std::os::unix::net::UnixStream;
 use std::os::unix::process::ExitStatusExt;
 
+#[path = "reboot/counters.rs"]
+mod counters;
 #[path = "reboot/tx.rs"]
 mod tx;
 #[path = "reboot/uart.rs"]
@@ -345,6 +347,7 @@ fn interrupted_status(
         ensure!(libc::waitpid(pid, &mut status, libc::WUNTRACED) == pid);
         ensure!(libc::WIFSTOPPED(status) && libc::WSTOPSIG(status) == libc::SIGSTOP);
     }
+    counters::snapshot(client, out, 0)?;
     let lost = client.noninteractive(
         &client.key,
         "aos-node 14 status; rc=$?; echo exit=$rc; exit $rc",
@@ -358,6 +361,7 @@ fn interrupted_status(
         lost.status.code() == Some(142) && lost.stdout == b"exit=142\n",
         "{lost:?}"
     );
+    counters::snapshot(client, out, 1)?;
     // The timed-out helper closed its port. Arm the independent reader
     // before the target can send a late frame into an unopened channel.
     // Do not consume bytes until the guard has refused the second helper.
@@ -379,6 +383,7 @@ fn interrupted_status(
     );
     // Independent root inspection of the abandoned frame, never clear the lock.
     let raw = capture_late(shell, out);
+    counters::snapshot(client, out, 2)?;
     if let Some(path) = tx {
         use std::io::Read;
         // First boot reused this command. QEMU must truncate its old log.
@@ -392,6 +397,9 @@ fn interrupted_status(
     }
     let raw = raw?;
     check_late(out, &raw)?;
+    if env::var_os("AOS_PORT_AUDIT").is_some() {
+        counters::verify_dir(out)?;
+    }
     fs::write(out.join("late.bin"), raw)?;
     println!("late STATUS 14 matched terminal counters after guarded refusal");
     Ok(())
@@ -713,4 +721,26 @@ fn fragment_archive() -> Result<()> {
         ensure!(!dir.join("late.bin").try_exists()?);
     }
     Ok(())
+}
+
+#[test]
+#[ignore = "private Arm virt management audit with debugfs counters"]
+fn port_audit() -> Result<()> {
+    ensure!(env::var_os("AOS_PORT_AUDIT").is_some());
+    report("MGMT_RESULT", |out| {
+        let tmp = tempfile::tempdir()?;
+        prepare_inputs(tmp.path())?;
+        let repo = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+        run_stage(
+            repo,
+            out,
+            tmp.path(),
+            "arm-runtime",
+            "arm-installer",
+            Media::Standard,
+        )?;
+        tmp.close()?;
+        fs::write(out.join("result.json"), b"{\"passed\":true}")?;
+        Ok(())
+    })
 }

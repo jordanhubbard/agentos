@@ -1,0 +1,11 @@
+817bafaa-20f0-43c1-8d73-6a2df554563d
+319 0
+name: control
+guest_connected: 0
+host_connected: 1
+outvq_full: 0
+bytes_sent: 232
+bytes_received: 1131
+bytes_discarded: 0
+is_console: no
+console_vtermno: 0

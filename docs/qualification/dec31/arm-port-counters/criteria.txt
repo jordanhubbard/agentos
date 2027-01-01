@@ -1,0 +1,24 @@
+#468 Arm management control. Preserve 4 s helper alarm, retry refusal,
+3 s late reader, 39-byte exact frame and previous lifecycle checks.
+Test the pinned Arm virt port disk with fresh isolated managers in QEMU.
+Read only the matching Linux virtio port stats, inside disposable manager
+VMs, after late capture. Compare full request and reply byte counts to
+the protocol. Preserve failures. Discard, transmit and receive counts do
+not identify contents. No physical or guest OS claim.
+
+After pilot: four independent default scheduler repeats in parallel.
+Expected 30 requests x 8 and 30 replies x 39 across both target boots.
+Keep zero-byte failures and per-manager stats. No automatic retries.
+
+Before bracketed trials: sample the named control port and same boot ID
+immediately before the timeout, while stopped after alarm, and after
+refusal and independent read. Require sent 232/240/240, received
+1131/1131/1170 and zero discarded throughout. Guard sizes 0/1/1.
+Run standalone, then USB-installed cold restart (the initial placed
+target still uses 14 requests) with this evidence enabled. Never promote
+a counter match without the independent live protocol checks.
+
+post2 failed with no new manager RX. Add the existing Arm QEMU transmit
+log to four separate fresh boots. Require all 624 transmit bytes, original
+guard and 39 byte independent reception on each. Compare transmit and
+manager counts on failure without reclassifying any prior launch.
