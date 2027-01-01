@@ -1871,14 +1871,14 @@ CM5_FLEET_RESTART += qualification-cm5-fleet-restart-damage
 CM5_FLEET_RESTART += qualification-cm5-fleet-restart-transfer
 CM5_FLEET_RESTART += qualification-cm5-fleet-restart-policy
 CM5_FLEET_RESTART += qualification-cm5-fleet-restart-lists
-CM5_FLEET_RESTART += qualification-cm5-fleet-restart-confirm qualification-cm5-fleet-restart-repeat
+CM5_FLEET_RESTART += qualification-cm5-fleet-restart-confirm qualification-cm5-fleet-restart-repeat qualification-cm5-fleet-restart-partial
 CM5_FLEET_RESTART += qualification-cm5-fleet-restart-complete
 CM5_FLEET_RESTART += qualification-cm5-fleet-restart-unconfirmed
-$(addprefix qualification-cm5-fleet-restart-,confirm repeat complete unconfirmed): private CM5_ARM_FLAGS += -DCM5_FLEET_CONFIRM
+$(addprefix qualification-cm5-fleet-restart-,confirm repeat partial complete unconfirmed): private CM5_ARM_FLAGS += -DCM5_FLEET_CONFIRM
 .PHONY: build-cm5-checkpoint
 build-cm5-checkpoint:
 	cargo build $(if $(wildcard Cargo.lock),--locked) -p xtask --bin agentos-checkpoint
-CM5_TRANSFER_TESTS := $(addprefix qualification-cm5-fleet-restart-,transfer policy lists confirm repeat complete unconfirmed)
+CM5_TRANSFER_TESTS := $(addprefix qualification-cm5-fleet-restart-,transfer policy lists confirm repeat partial complete unconfirmed)
 $(CM5_TRANSFER_TESTS): build-cm5-checkpoint
 $(CM5_TRANSFER_TESTS): export CM5_CHECKPOINT_TOOL := $(abspath _build/cargo/debug/agentos-checkpoint)
 CM5_FLEET_VK += $(CM5_FLEET_RESTART)
@@ -2032,6 +2032,7 @@ $(CM5_NET_TESTS): build-cm5-network
 				qualification-cm5-fleet-restart-lists) probe=worker_race::fleet_restart::restart_lists;; \
 				qualification-cm5-fleet-restart-confirm) probe=worker_race::fleet_restart::restart_confirm;; \
 				qualification-cm5-fleet-restart-repeat) probe=worker_race::fleet_restart::restart_repeat;; \
+				qualification-cm5-fleet-restart-partial) probe=worker_race::fleet_restart::restart_partial;; \
 				qualification-cm5-fleet-restart-complete) probe=worker_race::fleet_restart::restart_complete;; \
 				qualification-cm5-fleet-restart-unconfirmed) probe=worker_race::fleet_restart::restart_unconfirmed;; \
 				qualification-cm5-fleet-confirm) probe=worker_race::confirmed_vulkan;; \

@@ -422,7 +422,11 @@ pub(super) fn handoff(
 
 pub(super) fn finish_handoff(run: &Run, store: &Cluster, h: &Handoff) -> Result<()> {
     let txn = h.retire()?;
-    let starts = 7 * (2 + h.previous.len());
+    let starts = 14
+        + h.previous
+            .iter()
+            .map(|s| 1 + s.started_workers.count_ones() as usize)
+            .sum::<usize>();
     inspect(run, store, &h.inspect()?, "inspect-resumed-started", None)?;
     submit(run, store, &txn, "stale-fence", false)?;
     fence_as_operator(store, &format!("cm5/pool/fence/{JOB}"), &h.id()?)?;
@@ -445,10 +449,12 @@ pub(super) fn repeat_handoff(
     store: &Cluster,
     prior: &Handoff,
     checkpoint: String,
+    partial: bool,
 ) -> Result<Handoff> {
     use crate::cm5_reservation::Step;
     let mut next = prior.clone();
     next.previous.push(Step {
+        started_workers: if partial { 7 } else { 63 },
         epoch: prior.epoch.clone(),
         crl: prior.crl.clone(),
         checkpoint: prior.checkpoint.clone(),
@@ -463,8 +469,22 @@ pub(super) fn repeat_handoff(
     submit(run, store, &txn, "stale-source-fence", false)?;
     let fence = format!("cm5/pool/fence/{JOB}");
     fence_as_operator(store, &fence, &prior.id()?)?;
+    if partial {
+        for (mask, label) in [
+            (63, "all-started"),
+            (3, "missing-start"),
+            (11, "wrong-slots"),
+        ] {
+            let mut wrong = next.clone();
+            wrong.previous[0].started_workers = mask;
+            submit(run, store, &wrong.resume()?, label, false)?;
+        }
+    }
     let mut forged = next.clone();
     forged.previous[0].checkpoint = "0".repeat(64);
+    if partial {
+        forged.checkpoint = forged.previous[0].checkpoint.clone();
+    }
     submit(run, store, &forged.resume()?, "wrong-parent", false)?;
     submit(run, store, &txn, "second-transfer", true)?;
     submit(run, store, &txn, "second-replay", false)?;
@@ -478,7 +498,7 @@ pub(super) fn repeat_handoff(
     )?;
     let held = state(store)?;
     ensure!(
-        held.matches("/start/").count() == 14
+        held.matches("/start/").count() == if partial { 11 } else { 14 }
             && held.matches("/grant\n").count() == 7
             && held.matches(&next.id()?).count() == 8
     );

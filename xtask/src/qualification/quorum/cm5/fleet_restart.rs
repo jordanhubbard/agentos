@@ -66,6 +66,12 @@ fn restart_repeat() -> Result<()> {
     restart(2, Recovery::Repeat)
 }
 
+#[test]
+#[ignore = "requires a partial mixed Linux fleet and two confirmed handoffs"]
+fn restart_partial() -> Result<()> {
+    restart(2, Recovery::Partial)
+}
+
 #[derive(PartialEq)]
 enum Recovery {
     Local,
@@ -75,6 +81,7 @@ enum Recovery {
     Lists,
     Confirm,
     Repeat,
+    Partial,
     Complete,
     Unconfirmed,
 }
@@ -157,8 +164,22 @@ fn denial_boot(text: &str, label: &str, slot: usize, spent: bool) -> Result<Stri
     Ok(boot.to_owned())
 }
 
-fn starts(store: &Cluster, ids: &[String], epoch: &str) -> Result<Vec<Value>> {
-    let mut rows = epoch_records(store, ids, epoch)?;
+fn starts(store: &Cluster, ids: &[String], epoch: &str, workers: usize) -> Result<Vec<Value>> {
+    let mut rows = epoch_records(store, &ids[..workers], epoch)?;
+    for id in &ids[workers..] {
+        let reply: Value = serde_json::from_str(&output(store.ctl("root").args([
+            "get",
+            &format!("cm5/worker/{id}/start/{epoch}"),
+            "-w",
+            "json",
+        ]))?)?;
+        ensure!(
+            reply["header"]["revision"].as_u64().is_some_and(|n| n > 0)
+                && reply["kvs"].is_null()
+                && (reply["count"].is_null() || reply["count"] == 0)
+        );
+        rows.push(Value::Null);
+    }
     let owner: Value = serde_json::from_str(&output(store.ctl("root").args([
         "get",
         &started(epoch),
@@ -177,7 +198,7 @@ fn starts(store: &Cluster, ids: &[String], epoch: &str) -> Result<Vec<Value>> {
             .filter_map(|r| r["value"].as_str())
             .collect::<BTreeSet<_>>()
             .len()
-            == 7
+            == workers + 1
     );
     Ok(rows)
 }
@@ -222,7 +243,8 @@ fn restart(map: usize, recovery: Recovery) -> Result<()> {
     use std::os::unix::fs::DirBuilderExt;
     let damage = recovery == Recovery::Damage;
     let loss = recovery == Recovery::Unconfirmed;
-    let repeat = recovery == Recovery::Repeat;
+    let partial = recovery == Recovery::Partial;
+    let repeat = partial || recovery == Recovery::Repeat;
     let atomic = repeat || recovery == Recovery::Confirm;
     let confirm = repeat || loss || matches!(recovery, Recovery::Confirm | Recovery::Complete);
     let cut = if loss || recovery == Recovery::Complete {
@@ -284,11 +306,17 @@ fn restart(map: usize, recovery: Recovery) -> Result<()> {
     let mut dispatched = [0usize; 6];
     let mut fenced: Option<Instant> = None;
     let mut damaged = String::new();
+    let width = |epoch: &str| if partial && epoch == NEXT { 3 } else { 6 };
     for turn in 0..if repeat { 3 } else { 2 } {
         let resume = turn != 0;
         let second = turn == 2;
         let crash = !resume || (repeat && !second);
-        let map = if repeat && !resume { 1 } else { map };
+        let interrupted = partial && turn == 1;
+        let map = if !partial && repeat && !resume {
+            1
+        } else {
+            map
+        };
         let (name, epoch, mode, role, mut scenario) = if second {
             ("second-resume", LOST, "resume", "beta", Scenario::Resume)
         } else if resume {
@@ -537,7 +565,7 @@ fn restart(map: usize, recovery: Recovery) -> Result<()> {
             }
         }
         let mut cmd = launch();
-        if crash {
+        if crash && !interrupted {
             cmd.env("CM5_KILL_AFTER_SAVE", format!("{map}/{cut}"));
         } else if loss {
             cmd.env("CM5_STOP_BEFORE_FINISH", "1");
@@ -545,7 +573,7 @@ fn restart(map: usize, recovery: Recovery) -> Result<()> {
         let mut owner = phase.launch(&mut cmd, "coordinator")?;
         let addr = port(&phase)?;
         let mut nodes = Vec::new();
-        for (slot, label) in LABELS.iter().enumerate() {
+        for (slot, label) in LABELS.iter().take(width(epoch)).enumerate() {
             nodes.push(launch_vm(
                 &phase,
                 &kernel,
@@ -573,6 +601,19 @@ fn restart(map: usize, recovery: Recovery) -> Result<()> {
             ensure!(contact
                 .join()
                 .map_err(|_| anyhow::anyhow!("relay panic"))??);
+        }
+        if interrupted {
+            // Stop only after real TLS joins, before the coordinator can
+            // observe the missing half of the cohort or begin either map.
+            for _ in 0..500 {
+                let text = log(&phase, "coordinator")?;
+                if (0..3).all(|slot| text.contains(&format!("joined {slot} after map 0"))) {
+                    owner.0.kill()?;
+                    break;
+                }
+                ensure!(owner.0.try_wait()?.is_none(), "early coordinator exit");
+                sleep(Duration::from_millis(10));
+            }
         }
         if resume && loss {
             let pid = wait_stopped(&mut owner)?;
@@ -627,9 +668,15 @@ fn restart(map: usize, recovery: Recovery) -> Result<()> {
         let text = log(&phase, "coordinator")?;
         ensure!(
             text.starts_with(&format!("{{\"started_epoch\":\"{epoch}\"}}\n"))
-                && text.contains(&format!("\"checkpoint_job\":\"{JOB}\""))
+                && if interrupted {
+                    text.matches("joined ").count() == 3
+                        && !text.contains("checkpoint_job")
+                        && !text.contains("CM5_POLICY ready")
+                } else {
+                    text.contains(&format!("\"checkpoint_job\":\"{JOB}\""))
+                }
         );
-        for (slot, label) in LABELS.iter().enumerate() {
+        for (slot, label) in LABELS.iter().take(width(epoch)).enumerate() {
             let guest = log(&phase, label)?;
             let boot = guest
                 .lines()
@@ -641,7 +688,11 @@ fn restart(map: usize, recovery: Recovery) -> Result<()> {
             }
             ensure!(
                 guest.contains(&format!("\"started_epoch\":\"{epoch}\""))
-                    && guest.contains(&format!("CM5_POLICY applied 1 {revision} {slot}"))
+                    && if interrupted {
+                        !guest.contains("CM5_DISPATCH") && !guest.contains("CM5_POLICY applied")
+                    } else {
+                        guest.contains(&format!("CM5_POLICY applied 1 {revision} {slot}"))
+                    }
             );
             if !crash {
                 if loss && slot == 2 {
@@ -683,7 +734,7 @@ fn restart(map: usize, recovery: Recovery) -> Result<()> {
             )?;
         }
         let after = snapshot(&checkpoint, &roster)?;
-        let records = starts(&store, &ids, epoch)?;
+        let records = starts(&store, &ids, epoch, width(epoch))?;
         if lists && resume {
             ensure!(challenges.insert(denied_worker(
                 &phase,
@@ -698,7 +749,7 @@ fn restart(map: usize, recovery: Recovery) -> Result<()> {
             ensure!(
                 challenges.len() == 6
                     && challenges.is_disjoint(&boots)
-                    && starts(&store, &ids, epoch)? == records
+                    && starts(&store, &ids, epoch, width(epoch))? == records
             );
         }
         let hashes = after
@@ -722,7 +773,7 @@ fn restart(map: usize, recovery: Recovery) -> Result<()> {
         )?;
         for (past, expected) in &prior_starts {
             ensure!(
-                starts(&store, &ids, past)? == *expected,
+                starts(&store, &ids, past, width(past))? == *expected,
                 "previous starts changed"
             );
             ensure!(
@@ -734,7 +785,13 @@ fn restart(map: usize, recovery: Recovery) -> Result<()> {
             );
         }
         prior_starts.push((epoch, records.clone()));
-        if crash {
+        if interrupted {
+            ensure!(saved == after);
+            println!(
+                "{}",
+                json!({"partial_start":3,"saved":saved.len()-1,"reaped":3})
+            );
+        } else if crash {
             if resume {
                 ensure!(saved.iter().all(|(k, v)| after.get(k) == Some(v)));
                 verify_partial_resume(&text)?;
@@ -774,7 +831,7 @@ fn restart(map: usize, recovery: Recovery) -> Result<()> {
         let mut replay = launch();
         replay.env("CM5_CHECKPOINT_JOB", JOB);
         rejected(&phase, "spent", phase.launch(&mut replay, "spent")?)?;
-        ensure!(starts(&store, &ids, epoch)? == records);
+        ensure!(starts(&store, &ids, epoch, width(epoch))? == records);
         if let Some(remote) = &remote {
             if crash {
                 let dst = if resume {
@@ -793,6 +850,7 @@ fn restart(map: usize, recovery: Recovery) -> Result<()> {
                             &store,
                             resumed.as_ref().context("missing prior handoff")?,
                             digest,
+                            partial,
                         )?
                     } else {
                         atomic::handoff(
@@ -803,6 +861,23 @@ fn restart(map: usize, recovery: Recovery) -> Result<()> {
                             format!("{:x}", Sha256::digest(fs::read(keys.join("fresh.der"))?)),
                         )?
                     });
+                }
+                if interrupted {
+                    let late = denied_worker(
+                        &phase,
+                        &store,
+                        &kernel,
+                        private.path(),
+                        4,
+                        "late-unspent",
+                        scenario,
+                        false,
+                    )?;
+                    ensure!(
+                        !boots.contains(&late)
+                            && !challenges.contains(&late)
+                            && starts(&store, &ids, epoch, 3)? == records
+                    );
                 }
                 preserved.push((checkpoint, saved.clone()));
                 checkpoint = dst;
@@ -825,7 +900,16 @@ fn restart(map: usize, recovery: Recovery) -> Result<()> {
             println!("{}", json!({"corrupted":damaged}));
         }
     }
-    ensure!(boots.len() == if repeat { 18 } else { 12 });
+    ensure!(
+        boots.len()
+            == if partial {
+                15
+            } else if repeat {
+                18
+            } else {
+                12
+            }
+    );
     if let Some(h) = resumed {
         atomic::finish_handoff(&run, &store, &h)?;
     }
@@ -1007,7 +1091,7 @@ fn archived_fleet_restart() -> Result<()> {
                     .filter(|line| line.starts_with("CM5_POLICY ready"))
                     .eq([1, 2].map(|stage| format!("CM5_POLICY ready {stage} {policy} 6"))));
             }
-            let hashes = archived_manifest(&path, epoch, &mut starts)?;
+            let hashes = archived_manifest(&path, epoch, 6, &mut starts)?;
             ensure!(
                 hashes.contains_key("members.quorum.v3") == !confirm
                     && hashes.contains_key("members.quorum.v4") == confirm
@@ -1089,6 +1173,7 @@ fn archived_fleet_restart() -> Result<()> {
 fn archived_manifest(
     path: &Path,
     epoch: &str,
+    workers: usize,
     starts: &mut BTreeSet<u64>,
 ) -> Result<BTreeMap<String, [u8; 32]>> {
     let manifest: Value = serde_json::from_slice(&fs::read(path.join("checkpoint.json"))?)?;
@@ -1100,7 +1185,12 @@ fn archived_manifest(
         revisions.len() == 7
             && revisions
                 .iter()
-                .all(|v| v.as_u64().is_some_and(|n| n > 0 && starts.insert(n)))
+                .enumerate()
+                .all(|(i, v)| if i >= workers && i < 6 {
+                    v.is_null()
+                } else {
+                    v.as_u64().is_some_and(|n| n > 0 && starts.insert(n))
+                })
     );
     let mut hashes = BTreeMap::new();
     for (file, hash) in manifest["files"].as_object().context("checkpoint files")? {
@@ -1119,19 +1209,32 @@ fn archived_manifest(
 // quorum. The manifests cannot prove authentication, process death or fencing.
 #[test]
 fn archived_repeated_handoff() -> Result<()> {
+    replay_restart(false)
+}
+
+#[test]
+fn archived_partial_start() -> Result<()> {
+    replay_restart(true)
+}
+
+fn replay_restart(partial: bool) -> Result<()> {
     use std::io::Read;
-    let root =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/dec31/cm5-repeat/final");
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../docs/qualification/dec31")
+        .join(if partial { "cm5-partial" } else { "cm5-repeat" })
+        .join("final");
     let mut starts = BTreeSet::new();
     let mut boots = BTreeSet::new();
     let mut saved = BTreeMap::new();
     for (phase, epoch, tiles) in [
-        ("initial", FIRST, 12),
+        ("initial", FIRST, if partial { 36 } else { 12 }),
         ("resume", NEXT, 36),
         ("second-resume", LOST, 48),
     ] {
         let path = root.join(phase);
-        let hashes = archived_manifest(&path, epoch, &mut starts)?;
+        let interrupted = partial && epoch == NEXT;
+        let workers = if interrupted { 3 } else { 6 };
+        let hashes = archived_manifest(&path, epoch, workers, &mut starts)?;
         ensure!(
             hashes.len() == tiles + 1
                 && hashes.contains_key("members.quorum.v4")
@@ -1162,12 +1265,12 @@ fn archived_repeated_handoff() -> Result<()> {
         };
         let owner = read("coordinator")?;
         let marker = format!("\"started_epoch\":\"{epoch}\"");
-        ensure!(owner.contains(&marker) && owner.contains(JOB));
+        ensure!(owner.contains(&marker) && (interrupted || owner.contains(JOB)));
         ensure!(read("spent")?.trim() == "checkpoint rejected unconfirmed quorum start");
         let mut gpu = BTreeSet::new();
         let mut counts = [0; 6];
         let revision = if epoch == FIRST { 17 } else { 18 };
-        for (slot, label) in LABELS.iter().enumerate() {
+        for (slot, label) in LABELS.iter().take(workers).enumerate() {
             let guest = read(label)?;
             let boot = guest
                 .lines()
@@ -1177,7 +1280,11 @@ fn archived_repeated_handoff() -> Result<()> {
                 boot.len() == 36
                     && boots.insert(boot.to_owned())
                     && guest.contains(&marker)
-                    && guest.contains(&format!("CM5_POLICY applied 1 {revision} {slot}"))
+                    && if interrupted {
+                        !guest.contains("CM5_POLICY applied") && !guest.contains("CM5_DISPATCH")
+                    } else {
+                        guest.contains(&format!("CM5_POLICY applied 1 {revision} {slot}"))
+                    }
             );
             if epoch == LOST {
                 ensure!(guest
@@ -1195,7 +1302,20 @@ fn archived_repeated_handoff() -> Result<()> {
                 }
             }
         }
-        if epoch == FIRST {
+        if epoch == FIRST && partial {
+            ensure!(
+                owner.matches("\"verified\":true").count() == 1 && !owner.contains("\"maps\":")
+            );
+        } else if interrupted {
+            ensure!(
+                hashes == saved
+                    && !owner.contains("checkpoint_job")
+                    && !owner.contains("CM5_POLICY ready")
+                    && owner.matches("joined ").count() == 3
+                    && (0..3).all(|n| owner.contains(&format!("joined {n} after map 0")))
+            );
+            denial_boot(&read("late-unspent")?, "late-unspent", 4, false)?;
+        } else if epoch == FIRST {
             ensure!(!owner.contains("\"verified\":") && !owner.contains("\"maps\":"));
         } else if epoch == NEXT {
             verify_partial_resume(&owner)?;
@@ -1215,6 +1335,6 @@ fn archived_repeated_handoff() -> Result<()> {
         }
         saved = hashes;
     }
-    ensure!(starts.len() == 21 && boots.len() == 18);
+    ensure!((starts.len(), boots.len()) == if partial { (18, 15) } else { (21, 18) });
     Ok(())
 }
