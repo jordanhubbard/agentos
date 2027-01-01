@@ -5367,3 +5367,26 @@ fetch-installer-sources verify-installer-sources unpack-installer-sources:
 	@test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
 	@/usr/bin/timeout -k 10 3600 cargo test --locked --offline -p xtask --test management -- --ignored --exact local::sources::$(firstword $(subst -, ,$@)) --nocapture
 	@jq -e '.passed == true and (.packages|length)==9 and (.files|length)==35' "$$MGMT_RESULT/result.json"
+
+# Private offline Pi build inputs. Keep the SDK, firmware and sources
+# outside release assets. Publish only into a fresh output directory.
+.PHONY: export-pi-sources
+export-pi-sources:
+	@set -eu; umask 077; : "$${ARM_INPUTS:?set ARM_INPUTS}" "$${PI_SOURCE_OUT:?set PI_SOURCE_OUT}"; \
+	mkdir -- "$$PI_SOURCE_OUT"; dest=$$(realpath "$$PI_SOURCE_OUT"); \
+	stage=$$(mktemp -d); trap 'rm -rf "$$stage"' EXIT; \
+	mkdir -p "$$stage/inputs/fw"; \
+	cp --parents LICENSE boards/rpi5/admission.c boards/rpi5/admission.caps \
+		boards/rpi5/admission.mk boards/rpi5/admission.system boards/rpi5/config.txt \
+		boards/rpi5/inputs.sha256 boards/rpi5/media.mk boards/rpi5/rebuild.sha256 \
+		kernel/agentos-root-task/include/contracts/arm_admission.h "$$stage"; \
+	cp boards/rpi5/rebuild.mk "$$stage/Makefile"; \
+	for name in sdk.tar.gz boot.tar.gz fw/LICENCE.broadcom fw/bcm2712-rpi-5-b.dtb fw/fixup4.dat fw/start4.elf; do \
+		src="$$ARM_INPUTS/$$name"; test -f "$$src" && test ! -L "$$src"; \
+		/usr/bin/timeout 60 cp -- "$$src" "$$stage/inputs/$$name"; \
+	done; \
+	cd "$$stage"; export LC_ALL=C; \
+	sha256sum LICENSE Makefile boards/rpi5/* kernel/agentos-root-task/include/contracts/arm_admission.h >sources.sha256; \
+	sha256sum --strict -c sources.sha256; (cd inputs && sha256sum --strict -c ../boards/rpi5/inputs.sha256); \
+	tar --format=gnu --sort=name --owner=0 --group=0 --numeric-owner --mode=u=rwX,go= --mtime=@1720396800 -cf "$$dest/kit.partial" .; \
+	cd "$$dest"; mv kit.partial pi-sources.tar; sha256sum pi-sources.tar >SHA256SUMS; cat SHA256SUMS
