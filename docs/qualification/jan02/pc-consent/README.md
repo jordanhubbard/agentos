@@ -157,3 +157,18 @@ disk checks. [Host](fit-host.gz) passed 767 xtask tests with 219 ignored.
 
 The [separate SSH display test](OBSERVER.md) observes both the armed
 screen and the marker through a dedicated management VM.
+
+## Regression gate
+
+The [first run](gate-failed.gz) ended with [Make exit 2](first-gate.rc).
+I committed the observer work during the two-guest proof and its final
+source identity check refused the change. Keep the checkout fixed for
+the entire gate, including documentation commits.
+
+On clean source 75be0e21772c3a7b858a2f35f91b2d6b7f81e62e the
+[repeat](gate-frozen.gz) ran `timeout -k 30 5400 taskset -c 0-7 make gate`
+with [exit 0](frozen.rc), 767 xtask host tests passed, 219 ignored and
+47 board PASS records. The [two-guest receipt](gate-vnet.json) binds
+routing, isolation and restart reconciliation to that clean commit.
+The gate covers baseline regressions. The separate tests above exercise
+the opt-in firmware path. Neither establishes physical HP or Pi operation.
