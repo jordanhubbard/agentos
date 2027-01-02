@@ -11,6 +11,7 @@ fn pin(profile: &str) -> Result<&'static str> {
         | "util-0" | "util-1024" => {
             "981323a19b10e8f4d637299729651d3fcf945cfb6711970c2212b44705122436"
         }
+        "release-uart" => "0ac7cfad488895f20e453b119532813268cb2f2e8f7e4c34d1852a31b0dc8309",
         "release" => "f6f9ab141bd618ed5fb34db2bb49cfc8e454f026dfde936b4aff93b630a4ab0a",
         "uart" => "be52cc6e0a2c65dc4f896ff8ae8445d52f7febb7c1608422b360079c3bce59c4",
         "half" => "f05f4c05c13b272250312fe086ec6643208cfaf9323cb5d61f3dd370b3bc285e",
@@ -150,8 +151,8 @@ fn trial(out: &Path, profile: &str, topology: Option<topology::Trial>) -> Result
     }
     let mut target = vm(&mut cmd, &out.join("target.qemu"))?;
     let pid = target.0.id();
-    if matches!(profile, "debug" | "release") {
-        // Release has no debug output. Give both the same delay.
+    if matches!(profile, "debug" | "release" | "release-uart") {
+        // Release has no debug output. Give all arms the same delay.
         // Only the six validated frames can establish progress.
         sleep(Duration::from_secs(1));
         ensure!(target.0.try_wait()?.is_none());
@@ -331,23 +332,29 @@ fn rejected(dir: &Path, profile: &str, id: &str, rc: &str, result: &Value) -> Re
 }
 
 fn evaluate(root: &Path, candidate: &str) -> Result<Value> {
-    let profiles = match candidate {
-        "burst" => ["stock", "burst"],
-        "uart" => ["stock", "uart"],
-        "half" => ["stock", "half"],
-        "set-b" => ["set-a", "set-b"],
-        "tcg-single" => ["tcg-multi", "tcg-single"],
-        "util-1024" => ["util-0", "util-1024"],
-        "stores" => ["stock", "stores"],
-        "release" => ["debug", "release"],
+    let profiles: &[&str] = match candidate {
+        "burst" => &["stock", "burst"],
+        "uart" => &["stock", "uart"],
+        "half" => &["stock", "half"],
+        "set-b" => &["set-a", "set-b"],
+        "tcg-single" => &["tcg-multi", "tcg-single"],
+        "util-1024" => &["util-0", "util-1024"],
+        "stores" => &["stock", "stores"],
+        "release" => &["debug", "release"],
+        "release-uart" => &["debug", "release", "release-uart"],
         _ => anyhow::bail!("unknown candidate"),
     };
     let mut seen = std::collections::BTreeSet::new();
     let mut rows = vec![];
-    let mut min = [u64::MAX; 2];
-    let mut max = [0; 2];
-    let mut passes = [0; 2];
-    for (index, arm) in [0, 1, 1, 0, 1, 0, 0, 1].into_iter().enumerate() {
+    let mut min = vec![u64::MAX; profiles.len()];
+    let mut max = vec![0; profiles.len()];
+    let mut passes = vec![0; profiles.len()];
+    let order: &[usize] = if candidate == "release-uart" {
+        &[0, 1, 2, 2, 1, 0, 1, 2, 0, 0, 2, 1]
+    } else {
+        &[0, 1, 1, 0, 1, 0, 0, 1]
+    };
+    for (index, &arm) in order.iter().enumerate() {
         let profile = profiles[arm];
         let name = format!("{}-{profile}", index + 1);
         let dir = root.join(&name);
@@ -368,7 +375,7 @@ fn evaluate(root: &Path, candidate: &str) -> Result<Value> {
         // Legacy burst/release captures predate the launch record.
         if matches!(
             candidate,
-            "uart" | "half" | "stores" | "set-b" | "tcg-single" | "util-1024"
+            "release-uart" | "uart" | "half" | "stores" | "set-b" | "tcg-single" | "util-1024"
         ) || dir.join("launch.json").try_exists()?
         {
             let submission = read("arm-submission.json")?;
@@ -392,7 +399,7 @@ fn evaluate(root: &Path, candidate: &str) -> Result<Value> {
         max[arm] = max[arm].max(row["elapsed_ns"].as_u64().context("elapsed")?);
         if profile == "stores" {
             row["stores"] = stores::report(&dir)?;
-        } else if candidate == "stores" || fixed::mask(profile).is_some() {
+        } else if matches!(candidate, "release-uart" | "stores") || fixed::mask(profile).is_some() {
             ensure!(
                 !dir.join("stores.txt").try_exists()? && !dir.join("stores.txt.gz").try_exists()?
             );
@@ -401,14 +408,22 @@ fn evaluate(root: &Path, candidate: &str) -> Result<Value> {
     }
     let mut summary =
         json!({"rows":rows,"order":profiles,"passes":passes,"min_after":min,"max_elapsed_ns":max});
-    if candidate != "stores" {
+    if candidate == "release-uart" {
+        summary["passed"] = json!(
+            passes[2] == 4
+                && min[2] > min[0]
+                && min[2] >= min[1]
+                && max[2] <= max[0]
+                && max[2] <= max[1]
+        );
+    } else if candidate != "stores" {
         summary["passed"] = json!(passes[1] == 4 && min[1] > min[0] && max[1] <= max[0]);
     }
     Ok(summary)
 }
 
 #[test]
-#[ignore = "requires eight fresh period runs"]
+#[ignore = "requires fresh period runs"]
 fn screen() -> Result<()> {
     let root = PathBuf::from(env::var("MGMT_RESULT")?);
     let result = evaluate(&root, &env::var("ARM_PERIOD_CANDIDATE")?)?;
@@ -471,19 +486,7 @@ fn replay_half_period_launches() -> Result<()> {
     // from a completion receipt. Challenge the launch evidence itself.
     let scratch = tempfile::tempdir()?;
     let root = scratch.path();
-    for entry in fs::read_dir(&base)? {
-        let entry = entry?;
-        let dest = root.join(entry.file_name());
-        if entry.file_type()?.is_dir() {
-            fs::create_dir(&dest)?;
-            for record in fs::read_dir(entry.path())? {
-                let record = record?;
-                fs::copy(record.path(), dest.join(record.file_name()))?;
-            }
-        } else {
-            fs::copy(entry.path(), dest)?;
-        }
-    }
+    copy_period_archive(&base, root)?;
     ensure!(evaluate(root, "half")? == report && report["rows"][1]["passed"] == false);
     let path = root.join("2-half/launch.json");
     let launch: Value = serde_json::from_slice(&fs::read(&path)?)?;
@@ -562,5 +565,54 @@ fn replay_tcg_threads() -> Result<()> {
             ensure!(verify_threads(tmp.path(), profile, &job).is_err());
         }
     }
+    Ok(())
+}
+fn copy_period_archive(base: &Path, root: &Path) -> Result<()> {
+    for entry in fs::read_dir(&base)? {
+        let entry = entry?;
+        let dest = root.join(entry.file_name());
+        if entry.file_type()?.is_dir() {
+            fs::create_dir(&dest)?;
+            for record in fs::read_dir(entry.path())? {
+                let record = record?;
+                fs::copy(record.path(), dest.join(record.file_name()))?;
+            }
+        } else {
+            fs::copy(entry.path(), dest)?;
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn replay_release_uart() -> Result<()> {
+    let archive = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../docs/qualification/jan02/arm-release-uart/live");
+    let report = evaluate(&archive, "release-uart")?;
+    ensure!(report == serde_json::from_slice::<Value>(&fs::read(archive.join("screen.json"))?)?);
+    let expected = if report["passed"] == true {
+        "0\n"
+    } else {
+        "2\n"
+    };
+    ensure!(fs::read_to_string(archive.join("series.rc"))? == expected);
+    let scratch = tempfile::tempdir()?;
+    let root = scratch.path();
+    copy_period_archive(&archive, root)?;
+    ensure!(evaluate(root, "release-uart")? == report);
+    for (index, other) in [(1, "release"), (2, "release-uart"), (3, "debug")] {
+        let row = &report["rows"][index - 1];
+        let profile = row["profile"].as_str().context("profile")?;
+        let path = root.join(format!("{index}-{profile}/launch.json"));
+        let original = fs::read(&path)?;
+        let mut launch: Value = serde_json::from_slice(&original)?;
+        launch["digest"] = json!(pin(other)?);
+        fs::write(&path, serde_json::to_vec(&launch)?)?;
+        ensure!(evaluate(root, "release-uart").is_err());
+        fs::remove_file(&path)?;
+        ensure!(evaluate(root, "release-uart").is_err());
+        fs::write(&path, original)?;
+    }
+    ensure!(evaluate(root, "release-uart")? == report);
     Ok(())
 }

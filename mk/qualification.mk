@@ -6428,13 +6428,15 @@ arm-progress-release-image:
 	echo 'f6f9ab141bd618ed5fb34db2bb49cfc8e454f026dfde936b4aff93b630a4ab0a  port.img' | sha256sum --strict -c -
 
 .PHONY: collect-arm-progress-stores test-arm-fixed-manager
-.PHONY: test-arm-tcg-threads test-arm-tcg-util
-test-arm-progress-period test-arm-progress-release test-arm-progress-half collect-arm-progress-stores test-arm-fixed-manager test-arm-progress-uart test-arm-tcg-threads test-arm-tcg-util:
+.PHONY: test-arm-tcg-threads test-arm-tcg-util test-arm-release-uart
+test-arm-progress-period test-arm-progress-release test-arm-progress-half collect-arm-progress-stores test-arm-fixed-manager test-arm-progress-uart test-arm-tcg-threads test-arm-tcg-util test-arm-release-uart:
 	@set -eu; umask 077; : "$${ARM_PERIOD_OUT:?}" "$${MGMT_RESULT:?}"; \
 	mkdir -m700 "$$MGMT_RESULT"; root=$$(realpath "$$MGMT_RESULT"); \
-	case "$@" in *tcg-util) a=util-0; b=util-1024 ;; *tcg-threads) a=tcg-multi; b=tcg-single ;; *uart) a=stock; b=uart ;; *fixed-manager) a=set-a; b=set-b ;; *stores) a=stock; b=stores ;; *release) a=debug; b=release ;; *half) a=stock; b=half ;; *) a=stock; b=burst ;; esac; \
+	case "$@" in *release-uart) a=debug; b=release-uart ;; *tcg-util) a=util-0; b=util-1024 ;; *tcg-threads) a=tcg-multi; b=tcg-single ;; *uart) a=stock; b=uart ;; *fixed-manager) a=set-a; b=set-b ;; *stores) a=stock; b=stores ;; *release) a=debug; b=release ;; *half) a=stock; b=half ;; *) a=stock; b=burst ;; esac; \
 	export ARM_PERIOD_CANDIDATE=$$b; \
-	i=0; for profile in $$a $$b $$b $$a $$b $$a $$a $$b; do \
+	set -- $$a $$b $$b $$a $$b $$a $$a $$b; \
+	if test "$$b" = release-uart; then set -- debug release $$b $$b release debug release $$b debug debug $$b release; fi; \
+	i=0; for profile in "$$@"; do \
 	  i=$$((i+1)); name=$$i-$$profile; rc=0; \
 	  ARM_PERIOD_PROFILE=$$profile MGMT_RESULT="$$root/$$name" timeout -k 5 150 \
 	    cargo test --locked --offline -p xtask --test management -- --ignored --exact period::placement --nocapture >"$$root/$$name.log" 2>&1 || rc=$$?; \
@@ -6625,3 +6627,15 @@ export-menu-transfer: media-unpack
 export-ssh-menu-transfer:
 	cargo build --locked --offline -p xtask --bin agentos-menu-kit
 	@umask 077; _build/cargo/debug/agentos-menu-kit --ssh
+
+.PHONY: arm-release-uart-image
+arm-release-uart-image:
+	@set -eu; umask 077; : "$${ARM_PERIOD_OUT:?}"; root=$$(realpath "$$ARM_PERIOD_OUT"); \
+	out="$$root/release-uart"; mkdir "$$out"; \
+	cmp "$$root/stock/port.system" docs/qualification/jan01/arm-uart-period/stock.system; \
+	cp docs/qualification/jan01/arm-uart-period/uart.system "$$out/port.system"; \
+	$(MAKE) -j1 -f "$$root/release/release.mk" all port here="$(CURDIR)/boards/rpi5/" SDK="$$root/microkit-sdk-2.3.1" OUT="$$out" TARGET=qemu_virt_aarch64; \
+	sed -n '/^# CNode Details$$/,/^# Architecture Specific Details$$/{s/[[:space:]]*$$//;p;}' "$$out/port-report.txt" >"$$out/caps"; \
+	cd "$$root"; cmp release/caps release-uart/caps; \
+	for file in release/*.elf; do cmp "$$file" "release-uart/$${file#release/}"; done; \
+	echo "0ac7cfad488895f20e453b119532813268cb2f2e8f7e4c34d1852a31b0dc8309  release-uart/port.img" | sha256sum --strict -c -
