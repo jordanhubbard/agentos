@@ -64,7 +64,7 @@ fn inspect(
     name: &str,
     expected: Option<&str>,
 ) -> Result<()> {
-    observe(run, store, txn, name, "active", expected)
+    observe(run, store, txn, name, JOB, "active", expected)
 }
 
 fn observe(
@@ -72,6 +72,7 @@ fn observe(
     store: &Cluster,
     txn: &str,
     name: &str,
+    job: &str,
     prefix: &str,
     expected: Option<&str>,
 ) -> Result<()> {
@@ -80,7 +81,7 @@ fn observe(
     let reply = log(run, name)?;
     if let Some(id) = expected {
         ensure!(
-            reply == format!("SUCCESS\n\ncm5/pool/job/{JOB}\n{prefix}-{id}\n"),
+            reply == format!("SUCCESS\n\ncm5/pool/job/{job}\n{prefix}-{id}\n"),
             "unexpected {name}: {reply}"
         );
     } else {
@@ -95,7 +96,7 @@ fn observe(
         if prefix == "active" {
             json!({"inspection":name,"unstarted":expected.is_some()})
         } else {
-            json!({"inspection":name,"retired":expected.is_some()})
+            json!({"inspection":name,(prefix):expected.is_some()})
         }
     );
     Ok(())
@@ -217,7 +218,30 @@ pub(super) fn issue(
     check(run, store, &disjoint, Action::Reserve, "board-held", false)?;
     ensure!(state(store)? == rotated);
     put(store, &inventory, &r.slots[5].leaf)?;
-    check(run, store, winner, Action::Cancel, "cancel", true)?;
+    let cancelled_id = winner.id()?;
+    let query = winner.inspect_cancelled()?;
+    fs::write(run.dir.join("cancelled.json"), serde_json::to_vec(winner)?)?;
+    let cancelled = |name: &str, expected| {
+        observe(run, store, &query, name, &winner.job, "cancelled", expected)
+    };
+    cancelled("cancel-active", None)?;
+    launch(run, store, winner, Action::Cancel, "cancel")?.finish(12)?;
+    cancelled("inspect-cancelled", Some(&cancelled_id))?;
+    // Challenge one predicate at a time in the disposable fixture.
+    for (kind, key) in [
+        (
+            "start",
+            format!("cm5/worker/{}/start/{}", winner.slots[5].leaf, winner.epoch),
+        ),
+        ("fence", format!("cm5/pool/fence/{}", winner.job)),
+        ("tenant", format!("cm5/pool/tenant/{}", winner.tenant)),
+        ("grant", format!("cm5/{}/grant", winner.job)),
+    ] {
+        put(store, &key, "conflict")?;
+        cancelled(&format!("cancel-{kind}"), None)?;
+        ensure!(output(store.ctl("root").args(["del", &key]))? == "1");
+    }
+    cancelled("cancel-restored", Some(&cancelled_id))?;
     check(run, store, winner, Action::Reserve, "cancel-replay", false)?;
     let released = state(store)?;
     ensure!(
@@ -229,6 +253,7 @@ pub(super) fn issue(
     inspect(run, store, &query, "before-reserve", None)?;
     launch(run, store, &r, Action::Reserve, "reserve")?.finish(12)?;
     inspect(run, store, &query, "inspect", Some(&r.id()?))?;
+    cancelled("cancel-reused", None)?;
     let starts = r.transaction(Action::InspectStarts)?;
     let observed = snapshot(run, store, &starts, "snapshot-empty", |bytes| {
         r.check_starts(bytes)
@@ -306,6 +331,7 @@ pub(super) fn retire(
         store,
         &r.transaction(Action::InspectRetired)?,
         "inspect-retired",
+        JOB,
         "retired",
         Some(&r.id()?),
     )?;
@@ -601,7 +627,8 @@ pub(super) fn finish_handoff(run: &Run, store: &Cluster, h: &Handoff) -> Result<
     fence_as_operator(store, &format!("cm5/pool/fence/{JOB}"), &h.id()?)?;
     let query = h.inspect_retired()?;
     let id = h.id()?;
-    let terminal = |name: &str, expected| observe(run, store, &query, name, "retired", expected);
+    let terminal =
+        |name: &str, expected| observe(run, store, &query, name, JOB, "retired", expected);
     terminal("inspect-before-retirement", None)?;
     // Retain stdout for audit only. Reconcile via a fresh issuer transaction.
     launch_txn(run, store, &txn, "retire-resumed")?.finish(12)?;

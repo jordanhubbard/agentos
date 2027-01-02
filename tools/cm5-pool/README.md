@@ -2037,6 +2037,22 @@ make a retry succeed. A saved reply cannot establish freshness or its
 own origin. This assumes trusted storage administrators and no deletion
 and recreation of start keys. See [mixed fleet results](../../docs/qualification/jan01/cm5-starts/).
 
+### Lost cancellation reply
+
+For an original reservation only, keep dispatch stopped. Repeat the
+authenticated read procedure above with `inspect-cancelled` and
+`check-inspect-cancelled` on the original request in a fresh private
+directory. Only `observed-cancelled ID` confirms the cancelled job,
+absent fence, seven absent starts, and all fourteen holds and grants
+absent together. A matching cancelled ID on FAILURE is inconclusive,
+including after board reuse. Preserve exclusion and investigate. Do
+not replay the cancellation or clear another job's keys.
+
+This snapshot cannot detect deleted starts or a rolled-back store.
+It grants no permission to launch or reuse a job ID. A resumed job
+requires fencing and retirement. See the
+[cancellation trial](../../docs/qualification/jan01/cm5-cancel/).
+
 ### Lost retirement reply
 
 For a lost `retire` reply, repeat the read-only procedure above with

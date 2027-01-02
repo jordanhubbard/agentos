@@ -8,6 +8,15 @@ use std::{
 const REQUEST: &[u8] =
     include_bytes!("../../docs/qualification/dec31/cm5-atomic/fixture/reservation.json");
 
+fn archived_transaction(path: std::path::PathBuf) -> Vec<u8> {
+    let file = std::fs::File::open(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+    let mut bytes = Vec::new();
+    flate2::read::GzDecoder::new(file)
+        .read_to_end(&mut bytes)
+        .unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+    bytes
+}
+
 fn run(action: &str, request: &[u8]) -> Output {
     invoke(&[action], request)
 }
@@ -35,11 +44,7 @@ fn matches_live_requests() {
     ] {
         let result = run(action, REQUEST);
         assert!(result.status.success());
-        let mut expected = Vec::new();
-        let file = std::fs::File::open(path.join(format!("{name}.txn.gz"))).unwrap();
-        flate2::read::GzDecoder::new(file)
-            .read_to_end(&mut expected)
-            .unwrap();
+        let expected = archived_transaction(path.join(format!("{name}.txn.gz")));
         assert_eq!(result.stdout, expected);
     }
     let id = run("id", REQUEST);
@@ -79,12 +84,7 @@ fn matches_confirmed_handoff() {
     ] {
         let result = run(action, &input);
         assert!(result.status.success());
-        let mut expected = Vec::new();
-        flate2::read::GzDecoder::new(
-            std::fs::File::open(dir.join(format!("{file}.txn.gz"))).unwrap(),
-        )
-        .read_to_end(&mut expected)
-        .unwrap();
+        let expected = archived_transaction(dir.join(format!("{file}.txn.gz")));
         assert_eq!(result.stdout, expected);
     }
     let id = run("handoff-id", &input);
@@ -127,12 +127,7 @@ fn inspections_match_read_only_quorum_requests() {
         let input = std::fs::read(dir.join(format!("{file}.json"))).unwrap();
         let result = run(op, &input);
         assert!(result.status.success());
-        let mut expected = Vec::new();
-        flate2::read::GzDecoder::new(
-            std::fs::File::open(dir.join(format!("{op}.txn.gz"))).unwrap(),
-        )
-        .read_to_end(&mut expected)
-        .unwrap();
+        let expected = archived_transaction(dir.join(format!("{op}.txn.gz")));
         assert_eq!(result.stdout, expected);
         let body = std::str::from_utf8(&expected).unwrap();
         let sections: Vec<_> = body.split("\n\n").collect();
@@ -328,12 +323,7 @@ fn compare_transfer(suite: &str) {
         ("inspect-resumed", "inspect-second"),
         ("retire-resumed", "retire-resumed"),
     ] {
-        let mut expected = Vec::new();
-        flate2::read::GzDecoder::new(
-            std::fs::File::open(dir.join(format!("{name}.txn.gz"))).unwrap(),
-        )
-        .read_to_end(&mut expected)
-        .unwrap();
+        let expected = archived_transaction(dir.join(format!("{name}.txn.gz")));
         let reply = run(op, &input);
         assert!(reply.status.success());
         assert_eq!(reply.stdout, expected);
@@ -513,12 +503,7 @@ fn all_unstarted_transfers_match_live_quorum() {
                 continue;
             }
             let suffix = if op == "retire-resumed" { "" } else { &suffix };
-            let mut expected = Vec::new();
-            flate2::read::GzDecoder::new(
-                std::fs::File::open(dir.join(format!("{label}{suffix}.txn.gz"))).unwrap(),
-            )
-            .read_to_end(&mut expected)
-            .unwrap();
+            let expected = archived_transaction(dir.join(format!("{label}{suffix}.txn.gz")));
             let actual = run(op, &request);
             assert!(actual.status.success());
             assert_eq!(actual.stdout, expected);
@@ -552,12 +537,7 @@ fn reconcile_retirement_only_from_the_exact_success_branch() {
         assert!(id.status.success());
         let result = run(op, &request);
         assert!(result.status.success());
-        let mut expected = Vec::new();
-        flate2::read::GzDecoder::new(
-            std::fs::File::open(dir.join("inspect-retired.txn.gz")).unwrap(),
-        )
-        .read_to_end(&mut expected)
-        .unwrap();
+        let expected = archived_transaction(dir.join("inspect-retired.txn.gz"));
         assert_eq!(result.stdout, expected);
         let txn = String::from_utf8(expected).unwrap();
         assert_eq!(txn.matches("version(").count(), 14);
@@ -623,11 +603,10 @@ fn participant_snapshot() {
         let check = format!("check-{query}");
         let actual = run(query, &input);
         assert!(actual.status.success());
-        let mut txn = String::new();
-        let saved = std::fs::File::open(dir.join(format!("snapshot-{name}.txn.gz"))).unwrap();
-        flate2::read::GzDecoder::new(saved)
-            .read_to_string(&mut txn)
-            .unwrap();
+        let txn = String::from_utf8(archived_transaction(
+            dir.join(format!("snapshot-{name}.txn.gz")),
+        ))
+        .unwrap();
         assert_eq!(actual.stdout, txn.as_bytes());
         let reply = std::fs::read_to_string(dir.join(format!("snapshot-{name}.log"))).unwrap();
         std::fs::write(&file, &reply).unwrap();
@@ -702,4 +681,53 @@ fn participant_snapshot() {
         deny();
         std::fs::remove_file(&file).unwrap();
     }
+}
+
+#[test]
+fn cancellation_requires_the_exact_unstarted_release() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../docs/qualification/jan01/cm5-cancel");
+    let request = std::fs::read(dir.join("cancelled.json")).unwrap();
+    let query = run("inspect-cancelled", &request);
+    assert!(query.status.success());
+    let txn =
+        String::from_utf8(archived_transaction(dir.join("inspect-cancelled.txn.gz"))).unwrap();
+    assert_eq!(query.stdout, txn.as_bytes());
+    assert_eq!(txn.matches("/start/").count(), 7);
+    assert_eq!(txn.matches("/grant\"").count(), 7);
+    assert_eq!(txn.matches("version(").count(), 22);
+    assert_eq!(txn.matches("get ").count(), 2);
+    assert!(!txn.contains("put ") && !txn.contains("del "));
+
+    let tmp = tempfile::tempdir().unwrap();
+    let path = tmp.path().join("reply");
+    let check = |bytes: &[u8], input: &[u8]| {
+        std::fs::write(&path, bytes).unwrap();
+        invoke(&["check-inspect-cancelled", path.to_str().unwrap()], input)
+    };
+    let good = std::fs::read_to_string(dir.join("inspect-cancelled.log")).unwrap();
+    let observed = check(good.as_bytes(), &request);
+    assert!(observed.status.success());
+    let id = String::from_utf8(run("id", &request).stdout).unwrap();
+    assert_eq!(
+        observed.stdout,
+        format!("observed-cancelled {id}").as_bytes()
+    );
+    let mut changed: serde_json::Value = serde_json::from_slice(&request).unwrap();
+    changed["epoch"] = "f".repeat(32).into();
+    let wrong = serde_json::to_vec(&changed).unwrap();
+    assert!(run("id", &wrong).status.success());
+    let rejected = check(good.as_bytes(), &wrong);
+    assert!(!rejected.status.success() && rejected.stdout.is_empty());
+    for bad in [
+        good.replace("cancelled-", "retired-"),
+        good.trim_end().to_string(),
+        good.repeat(2),
+        std::fs::read_to_string(dir.join("cancel-active.log")).unwrap(),
+        std::fs::read_to_string(dir.join("cancel-reused.log")).unwrap(),
+    ] {
+        let rejected = check(bad.as_bytes(), &request);
+        assert!(!rejected.status.success() && rejected.stdout.is_empty());
+    }
+    assert!(!run("inspect-cancelled-resumed", &request).status.success());
 }
