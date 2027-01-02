@@ -1,0 +1,6 @@
+Use a new private SSH menu setup larger than newc individual file limit.
+Exercise writer under KVM on a disposable USB image. Require whole-image
+comparison, separate source-free readback, damaged copy rejection, monitored
+installation on matching PC/Pi disks and independent SSH debug. Reject
+wrong capacity and altered omitted padding. Retain original small control
+profile regression. No physical access or credential publication.
