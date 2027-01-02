@@ -1051,6 +1051,8 @@ const SHARED_CARRY_IMAGE: &str = "8d9b067fa873b29a633c6d64a360dcf60874b8a57a3d26
 const SHARED_CARRY_RX: &str = "079290413e361d598cb8ab3b9207a52690bb8793d4a9d4fb68bbe90dbc4aec4d";
 const MIDFIFO_IMAGE: &str = "8a4274e91c913654187661ad64fe9619b4ee7a5474999ef24721cd0bc0f86369";
 const MIDFIFO_RX: &str = "aa96057b6c66b730c05127ca2c9a4c3ab025fda5070f8e784b98d41255f410ec";
+const RQ20_IMAGE: &str = "6b49abf4fdb4c4f59718e74e62f4d351de0187483f276bb731bc551d7cbe35f8";
+const RQ20_RX: &str = "8aae44be18af6a91a07c75992c97d6f250870462a43402bd81b92baf9e9fb0b8";
 const SERIAL32_IMAGE: &str = "e90012883fd2a127f9c4954e9d94ce88b8246ddc061a029eacb4136ba010e15d";
 const SERIAL32_RX: &str = "7a9a12a081a9432d4f1d582f8b397f8f51a9437cafbd243c5adfac0626cb5589";
 const SERIAL17_IMAGE: &str = "6b77bbe932051a0e10d9ac09daea56431140b9d7877231ae6349be7a75e87e38";
@@ -1194,6 +1196,7 @@ const PRIVATE_AUXILIARY: &[(&str, &str, &str)] = &[
     ("midfifo", "rx", MIDFIFO_RX),
     ("midcarry", "rx", MIDCARRY_RX),
     ("midcarry/shared", "rx", SHARED_CARRY_RX),
+    ("rq20", "rx", RQ20_RX),
     ("serial32", "rx", SERIAL32_RX),
     ("serial17", "rx", SERIAL17_RX),
     ("all25", "rx", ALL25_RX),
@@ -1232,6 +1235,7 @@ const PRIVATE_SCHEDULES: &[(&str, &str, &str)] = &[
     ("midfifo", "midfifo", MIDFIFO_IMAGE),
     ("midcarry", "midcarry", MIDCARRY_IMAGE),
     ("midcarry/shared", "midcarry", SHARED_CARRY_IMAGE),
+    ("rq20", "rq20", RQ20_IMAGE),
     ("serial32", "serial32", SERIAL32_IMAGE),
     ("serial17", "serial17", SERIAL17_IMAGE),
     ("all25", "all25", ALL25_IMAGE),
@@ -1730,6 +1734,33 @@ mod early;
 mod register_fields;
 
 #[cfg(test)]
+pub(super) fn period_dir(suite: &str) -> PathBuf {
+    let day = if suite == "rq20" {
+        "jan02"
+    } else if matches!(
+        suite,
+        "frame-period"
+            | "frame-mid"
+            | "all25"
+            | "serial17"
+            | "serial32"
+            | "midfifo"
+            | "midcarry"
+            | "midcarry/shared"
+            | "frame-five"
+            | "trio"
+            | "fifo16"
+            | "serial-half"
+            | "requester-half"
+            | "batch-register"
+    ) {
+        "jan01"
+    } else {
+        "dec31"
+    };
+    Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../docs/qualification/{day}/trace-{suite}"))
+}
+#[cfg(test)]
 mod tests {
     #[test]
     fn stock_schedule_does_not_authorize_private_code() -> Result<()> {
@@ -1795,32 +1826,6 @@ mod tests {
         Ok(())
     }
 
-    fn period_archive(suite: &str) -> PathBuf {
-        let day = if matches!(
-            suite,
-            "frame-period"
-                | "frame-mid"
-                | "all25"
-                | "serial17"
-                | "serial32"
-                | "midfifo"
-                | "midcarry"
-                | "midcarry/shared"
-                | "frame-five"
-                | "trio"
-                | "fifo16"
-                | "serial-half"
-                | "requester-half"
-                | "batch-register"
-        ) {
-            "jan01"
-        } else {
-            "dec31"
-        };
-        Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join(format!("../docs/qualification/{day}/trace-{suite}/paired"))
-    }
-
     #[test]
     fn exchanged_endpoint_periods_cannot_claim_stock() -> Result<()> {
         use crate::cmd_test::{
@@ -1830,7 +1835,7 @@ mod tests {
         fs::write(tmp.path().join("1.rc"), "0\n")?;
         let mut images = BTreeSet::new();
         for &(dir, profile, digest) in PRIVATE_SCHEDULES {
-            let archive = period_archive(dir);
+            let archive = period_dir(dir).join("paired");
             let raw = calls::read_boot_log(&archive, &format!("{profile}-1"), 0)?;
             ensure!(images.insert(digest));
             ensure!(
@@ -1888,7 +1893,7 @@ mod tests {
         ensure!(launch.priorities_verified && launch.refills_verified);
         let stock_image = launch.images.context("stock image")?;
         for &(suite, name, private) in PRIVATE_AUXILIARY {
-            let raw = calls::read_boot_log(&period_archive(suite), name, 0)?;
+            let raw = calls::read_boot_log(&period_dir(suite).join("paired"), name, 0)?;
             ensure!(
                 trace_image::parse(&raw)
                     .context("auxiliary image")?
