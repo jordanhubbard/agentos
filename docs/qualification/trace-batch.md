@@ -1,5 +1,10 @@
 # Serial IPC under pool exhaustion
 
+[Limiting serial refill capacity alone](jan02/trace-fifo3/) preserved
+direct costs within limits across three FIFO25 trials. Traced batch
+medians rose to 48–49 ms against 25–26 ms plain. Keep stock.
+Run `make GUEST_OS=none qualification-trace-fifo3-replay`.
+
 [Grouped FIFO output with 25 ms collector refills](jan02/trace-fifo25/)
 met batch and combined median limits in three boots. Two missed both
 longer-scope p99 limits and the third missed direct costs. Keep stock.

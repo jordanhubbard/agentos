@@ -1497,6 +1497,7 @@ qualification-trace-inline-replay qualification-trace-inline-screen \
 qualification-trace-four-replay qualification-trace-four-screen \
 qualification-trace-frame-flip-replay \
 qualification-trace-fifo32-replay qualification-trace-fifo32-screen \
+qualification-trace-fifo3-replay qualification-trace-fifo3-screen \
 qualification-trace-fifohalf-replay qualification-trace-fifohalf-screen \
 qualification-trace-fifo25-replay qualification-trace-fifo25-screen \
 qualification-trace-rq20-replay qualification-trace-rq20-screen \
@@ -5727,9 +5728,9 @@ qualification-trace-frame-phases-replay: test-trace-frame-group
 override FRAME_TRIAL_DATE := jan01
 .PHONY: qualification-trace-fifo32-tail
 qualification-trace-fifo32-tail: test-trace-fifo32
-qualification-trace-fifohalf-live qualification-trace-fifo32-tail qualification-trace-fifo32-live qualification-trace-fifo25-live qualification-trace-rq20-live: private override FRAME_TRIAL_DATE := jan02
-.PHONY: qualification-trace-fifo32-live qualification-trace-fifohalf-live qualification-trace-fifo25-live qualification-trace-rq20-live qualification-trace-serial32-live qualification-trace-midcarry-live qualification-trace-midfifo-live qualification-trace-serial17-live qualification-trace-frame-period-live qualification-trace-frame-flip-live qualification-trace-frame-five-live qualification-trace-trio-live qualification-trace-fifo16-live qualification-trace-serial-seven-live qualification-trace-serial-half-live qualification-trace-requester-half-live qualification-trace-batch-register-live qualification-trace-batch-register-rx-live qualification-trace-frame-mid-live qualification-trace-all25-live
-qualification-trace-fifohalf-live qualification-trace-fifo32-tail qualification-trace-fifo32-live qualification-trace-fifo25-live qualification-trace-rq20-live qualification-trace-serial32-live qualification-trace-midcarry-live qualification-trace-midfifo-live qualification-trace-serial17-live qualification-trace-all25-live qualification-trace-frame-mid-live qualification-trace-batch-register-rx-live qualification-trace-batch-register-live qualification-trace-requester-half-live qualification-trace-serial-half-live qualification-trace-serial-seven-live qualification-trace-fifo16-live qualification-trace-trio-live qualification-trace-frame-five-live qualification-trace-frame-flip-live qualification-trace-frame-period-live: test-trace-frame-group
+qualification-trace-fifo3-live qualification-trace-fifohalf-live qualification-trace-fifo32-tail qualification-trace-fifo32-live qualification-trace-fifo25-live qualification-trace-rq20-live: private override FRAME_TRIAL_DATE := jan02
+.PHONY: qualification-trace-fifo32-live qualification-trace-fifo3-live qualification-trace-fifohalf-live qualification-trace-fifo25-live qualification-trace-rq20-live qualification-trace-serial32-live qualification-trace-midcarry-live qualification-trace-midfifo-live qualification-trace-serial17-live qualification-trace-frame-period-live qualification-trace-frame-flip-live qualification-trace-frame-five-live qualification-trace-trio-live qualification-trace-fifo16-live qualification-trace-serial-seven-live qualification-trace-serial-half-live qualification-trace-requester-half-live qualification-trace-batch-register-live qualification-trace-batch-register-rx-live qualification-trace-frame-mid-live qualification-trace-all25-live
+qualification-trace-fifo3-live qualification-trace-fifohalf-live qualification-trace-fifo32-tail qualification-trace-fifo32-live qualification-trace-fifo25-live qualification-trace-rq20-live qualification-trace-serial32-live qualification-trace-midcarry-live qualification-trace-midfifo-live qualification-trace-serial17-live qualification-trace-all25-live qualification-trace-frame-mid-live qualification-trace-batch-register-rx-live qualification-trace-batch-register-live qualification-trace-requester-half-live qualification-trace-serial-half-live qualification-trace-serial-seven-live qualification-trace-fifo16-live qualification-trace-trio-live qualification-trace-frame-five-live qualification-trace-frame-flip-live qualification-trace-frame-period-live: test-trace-frame-group
 	@set -eu; umask 077; test -n "$(TRACE_FRAME_LAB)" && test -n "$(SCHED_WORK)" || exit 2; \
 	src="$(CURDIR)/docs/qualification/dec31"; out=$$(realpath -m "$(SCHED_WORK)"); \
 	cd "$(TRACE_FRAME_LAB)"; exec 9<.; flock -n 9; \
@@ -5745,7 +5746,7 @@ qualification-trace-fifohalf-live qualification-trace-fifo32-tail qualification-
 	if test "$@" = qualification-trace-frame-mid-live; then runs="mid-1 framegroup-1 framegroup-2 mid-2 mid-3 framegroup-3 rx restored"; fi; \
 	series="$(patsubst qualification-trace-%-live,%,$@)"; mid_trial=; \
 	if test "$@" = qualification-trace-fifo32-tail; then series=fifo32; fi; \
-	if test "$$series" = fifohalf; then mid_trial=fifohalf; runs="fifohalf-1 fifo25-1 fifo25-2 fifohalf-2 fifohalf-3 fifo25-3 rx restored"; fi; \
+	case "$$series" in fifohalf|fifo3) mid_trial=$$series; runs="$$series-1 fifo25-1 fifo25-2 $$series-2 $$series-3 fifo25-3 rx restored";; esac; \
 	case "$$series" in serial17|serial32|fifo25|fifo32|rq20|midcarry|midfifo|all25) \
 		mid_trial=$$series; runs="$$series-1 mid-1 mid-2 $$series-2 $$series-3 mid-3 rx restored";; esac; \
 	if test "$@" = qualification-trace-fifo32-tail; then runs="mid-3 rx restored"; fi; \
@@ -5883,13 +5884,17 @@ qualification-trace-trio-replay qualification-trace-trio-screen: test-trace-fram
 
 .PHONY: test-trace-fifo16 qualification-trace-fifo16-replay qualification-trace-fifo16-screen
 .PHONY: test-trace-midfifo qualification-trace-midfifo-replay qualification-trace-midfifo-screen
+trace_fifo_sources := kernel/agentos-root-task/include/contracts/child_spawn_contract.h \
+  kernel/agentos-root-task/src/main.c services/log-drain/log_drain.c \
+  services/serial-mux/serial_pd.c tests/child-spawn/parent_pd.c \
+  tests/platform/test_serial_stall.c xtask/src/cmd_test.rs
 test-trace-fifo16: private FIFO_PAIR := trio fifo16
 test-trace-midfifo: private FIFO_PAIR := frame-mid midfifo
 test-trace-fifo25: private FIFO_PAIR := all25 fifo25
 test-trace-fifo32: private FIFO_PAIR := serial32 fifo32
 test-trace-fifo16 test-trace-midfifo test-trace-fifo25 test-trace-fifo32: test-trace-frame-group
 	@set -eu; umask 077; dir=docs/qualification/jan01; work=$$(mktemp -d); trap 'rm -rf "$$work"' EXIT; \
-	files='kernel/agentos-root-task/include/contracts/child_spawn_contract.h kernel/agentos-root-task/src/main.c services/log-drain/log_drain.c services/serial-mux/serial_pd.c tests/child-spawn/parent_pd.c tests/platform/test_serial_stall.c xtask/src/cmd_test.rs'; \
+	files='$(trace_fifo_sources)'; \
 	set -- $(FIFO_PAIR); for profile in "$$@"; do \
 		dst="$$work/$$profile"; mkdir "$$dst"; cp --parents $$files "$$dst"; \
 		day="$$dir"; if test "$$profile" = fifo25 || test "$$profile" = fifo32; then day="$$dir/../jan02"; fi; \
@@ -7124,3 +7129,19 @@ qualification-cm5-native-slots-replay:
 	reject restored.serial 's/944590/944591/'; \
 	reject scan.sha256 '2s/^./0/'; reject extra.rc 's/2/0/'; \
 	echo 'Seven CNode evidence mutations rejected'
+qualification-trace-fifo3-live: test-trace-fifo3
+.PHONY: test-trace-fifo3 qualification-trace-fifo3-replay qualification-trace-fifo3-screen
+test-trace-fifo3: test-trace-fifo25
+	@set -eu; dir=docs/qualification/jan02; work=$$(mktemp -d); trap 'rm -rf -- "$$work"' EXIT; \
+	files='$(trace_fifo_sources)'; \
+	for v in fifo25 fifo3; do \
+		mkdir "$$work/$$v"; cp --parents $$files "$$work/$$v"; \
+		gzip -dc "$$dir/trace-$$v/trial.patch.gz" | patch -s -p1 -F0 -d "$$work/$$v"; \
+	done; \
+	gzip -dc "$$dir/trace-fifo3/delta.patch.gz" | patch -s -p1 -F0 -d "$$work/fifo25"; \
+	diff -r "$$work/fifo25" "$$work/fifo3"; echo "PASS: serial refill delta over FIFO25"
+
+qualification-trace-fifo3-screen: export FIFO3_SCREEN := 1
+qualification-trace-fifo3-replay qualification-trace-fifo3-screen: export SCHED_WORK ?= $(CURDIR)/docs/qualification/jan02/trace-fifo3
+qualification-trace-fifo3-replay qualification-trace-fifo3-screen: BATCH_REPLAY := budget::residency::admission::release::frame_group::five::fifo3_rotation
+qualification-trace-fifo3-replay qualification-trace-fifo3-screen: test-trace-fifo3
