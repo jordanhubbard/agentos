@@ -38,6 +38,7 @@ pub(super) enum Scenario {
     HostHeld,
     HostDiscard,
     Journal,
+    InspectFirstBoot,
     Timeout,
 }
 
@@ -65,7 +66,7 @@ impl Scenario {
 }
 
 fn qualify(out: &Path, scenario: Scenario) -> Result<()> {
-    let journal = scenario == Scenario::Journal;
+    let journal = matches!(scenario, Scenario::Journal | Scenario::InspectFirstBoot);
     if journal {
         use std::os::unix::fs::DirBuilderExt;
         fs::DirBuilder::new()
@@ -143,7 +144,7 @@ pub(super) fn run_pc(
         Scenario::Both | Scenario::HostBoth | Scenario::HostHeld
     );
     let (accel, model) = scenario.pc();
-    let journal = scenario == Scenario::Journal;
+    let journal = matches!(scenario, Scenario::Journal | Scenario::InspectFirstBoot);
     let image = dir.join("pc-runtime");
     ok(Command::new("make")
         .current_dir(repo)
@@ -265,6 +266,28 @@ pub(super) fn run_pc(
         inspect(&json!([member(&pc, stale)]), stale, request)?,
         "stale manager boot",
     )?;
+    // A failed submission can fence both VMs before the normal window.
+    // Keep PC target power off until inspection ends. Its admission clock
+    // starts at boot. Watch the PC manager and the already running Arm target.
+    let saved_root = if let Some(restart::Prior {
+        root,
+        source: restart::Previous::Saved { .. },
+    }) = prior
+    {
+        Some(*root)
+    } else {
+        None
+    };
+    let early = env::var_os("PAIR_DEBUG_PHASE").is_some();
+    let before = if scenario == Scenario::InspectFirstBoot {
+        Some(out)
+    } else {
+        saved_root.filter(|_| early)
+    };
+    if let Some(root) = before {
+        saved::window(root, out, arm, &pc, &mut manager, arm_target)?;
+        ensure!(management_boot(&pc)? == boot && management_boot(arm)? == other);
+    }
     let mut target = vm(
         Command::new("qemu-system-x86_64")
             .current_dir(dir)
@@ -518,11 +541,7 @@ pub(super) fn run_pc(
     };
     ensure!(target.0.try_wait()?.is_none() && arm_target.0.try_wait()?.is_none());
     ensure!(management_boot(&pc)? == boot && management_boot(arm)? == other);
-    if let Some(restart::Prior {
-        root,
-        source: restart::Previous::Saved { .. },
-    }) = prior
-    {
+    if let Some(root) = saved_root.filter(|_| !early) {
         saved::window(root, out, arm, &pc, &mut target, arm_target)?;
         ensure!(management_boot(&pc)? == boot && management_boot(arm)? == other);
     }

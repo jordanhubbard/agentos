@@ -255,6 +255,11 @@ fn qualify_inner(
     let keyboard = received || matches!(mode, UsbMode::PersistLocal);
     let image = root.join("image");
     let persist = keyboard || matches!(mode, UsbMode::Persist);
+    let inspect_first = persist && env::var_os("PAIR_DEBUG_PHASE").is_some();
+    if inspect_first {
+        ensure!(scenario == Some(installed_pc::Scenario::Journal));
+        ensure!(saved::debug_duration()?.is_some());
+    }
     if keyboard {
         ensure!(
             env::var_os("MGMT_PUB").is_none(),
@@ -716,7 +721,11 @@ fn qualify_inner(
                     &inputs,
                     arm,
                     vm,
-                    mode,
+                    if inspect_first {
+                        installed_pc::Scenario::InspectFirstBoot
+                    } else {
+                        mode
+                    },
                     setup_key.as_deref(),
                     None,
                 )?))

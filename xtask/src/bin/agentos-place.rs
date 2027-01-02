@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: BSD-2-Clause
 //! Private IPv4 SSH managers. Fixed diagnostic jobs, no failover.
-#[path = "place/address.rs"]
-mod address;
+#[path = "place/inventory.rs"]
+mod inventory;
+#[cfg(test)]
+use inventory::loopback;
+use inventory::{inventory, valid_boot, Member};
 #[path = "place/journal.rs"]
 mod journal;
 use anyhow::{ensure, Context, Result};
@@ -11,61 +14,6 @@ use std::{
     io::{Read, Write},
     process::{Command, Stdio},
 };
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Member {
-    #[serde(default = "loopback")]
-    address: std::net::Ipv4Addr,
-    boot: String,
-    port: u16,
-    identity: String,
-    known_hosts: String,
-}
-
-fn loopback() -> std::net::Ipv4Addr {
-    std::net::Ipv4Addr::LOCALHOST
-}
-
-fn valid_boot(boot: &str) -> bool {
-    boot.len() == 36
-        && boot.bytes().enumerate().all(|(j, b)| {
-            if matches!(j, 8 | 13 | 18 | 23) {
-                b == b'-'
-            } else {
-                b.is_ascii_hexdigit()
-            }
-        })
-}
-
-fn inventory(raw: &str) -> Result<Vec<Member>> {
-    let nodes: Vec<Member> = serde_json::from_str(raw)?;
-    ensure!((1..=16).contains(&nodes.len()), "expected 1..16 managers");
-    for (i, node) in nodes.iter().enumerate() {
-        address::validate(node.address)?;
-        ensure!(
-            node.port != 0 && valid_boot(&node.boot),
-            "invalid manager identity"
-        );
-        ensure!(
-            nodes[..i]
-                .iter()
-                .all(|p| (p.address, p.port) != (node.address, node.port)
-                    && !p.boot.eq_ignore_ascii_case(&node.boot)),
-            "duplicate manager"
-        );
-        for path in [&node.identity, &node.known_hosts] {
-            ensure!(
-                path.starts_with('/')
-                    && path
-                        .bytes()
-                        .all(|b| b.is_ascii_alphanumeric() || b"/._-".contains(&b)),
-                "unsafe credential path"
-            );
-        }
-    }
-    Ok(nodes)
-}
 
 impl Member {
     fn ssh(&self, command: &str) -> Result<String> {

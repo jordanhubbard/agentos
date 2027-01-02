@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: BSD-2-Clause
 //! Operator access to the separate enrolled Linux management station.
+#[path = "place/inventory.rs"]
+mod inventory;
+#[path = "console_io/pair.rs"]
+mod pair;
 use anyhow::{bail, ensure, Result};
 use sha2::{Digest, Sha256};
 use std::{
@@ -131,6 +135,11 @@ fn capture(args: &[String]) -> Result<String> {
 
 fn main() -> Result<ExitCode> {
     let args: Vec<_> = std::env::args().skip(1).collect();
+    if let [flag, state, role, operation] = args.as_slice() {
+        if flag == "--pair" {
+            return pair::run(Path::new(state), role, operation);
+        }
+    }
     let (address, port, args) = match &args[..] {
         [flag, p, rest @ ..] if flag == "--loopback" => ("127.0.0.1", p.parse::<u16>()?, rest),
         rest => ("10.0.2.15", 22, rest),
@@ -174,69 +183,13 @@ fn main() -> Result<ExitCode> {
         bytes.len() <= 4096 && format!("{:x}", Sha256::digest(&bytes)) == *pin,
         "host.pub digest mismatch"
     );
-    let text = std::str::from_utf8(&bytes)?;
-    let mut fields = text.split_ascii_whitespace();
-    ensure!(
-        text.lines().count() == 1 && fields.next() == Some("ssh-ed25519"),
-        "expected one Ed25519 host key"
-    );
-    let data = fields.next().unwrap_or_default();
-    ensure!(
-        data.len() == 68
-            && data
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b"+/".contains(&b)),
-        "malformed host key"
-    );
-    // The directory and its owner are trusted through the OpenSSH reopen.
-    input(&key, 16384)?;
-    let mut hosts = tempfile::NamedTempFile::new_in("/tmp")?;
-    writeln!(hosts, "agentos-manager ssh-ed25519 {data}")?;
-    hosts.flush()?;
-    let mut ssh = Command::new("/usr/bin/ssh");
-    ssh.env_clear()
-        .env("LC_ALL", "C")
-        .env("TERM", "xterm")
-        .args([
-            "-F",
-            "/dev/null",
-            "-o",
-            "BatchMode=yes",
-            "-o",
-            "ConnectTimeout=5",
-            "-o",
-            "ServerAliveInterval=10",
-            "-o",
-            "ServerAliveCountMax=3",
-            "-o",
-            "IdentitiesOnly=yes",
-            "-o",
-            "IdentityAgent=none",
-            "-o",
-            "ForwardAgent=no",
-            "-o",
-            "ClearAllForwardings=yes",
-            "-o",
-            "StrictHostKeyChecking=yes",
-            "-o",
-            "HostKeyAlias=agentos-manager",
-            "-o",
-            "HostKeyAlgorithms=ssh-ed25519",
-            "-o",
-            "GlobalKnownHostsFile=/dev/null",
-            "-o",
-            "UpdateHostKeys=no",
-            "-o",
-            "PreferredAuthentications=publickey",
-            "-o",
-        ])
-        .arg(format!("UserKnownHostsFile={}", hosts.path().display()))
-        .arg("-i")
-        .arg(key)
-        .arg("-p")
-        .arg(port.to_string())
-        .arg(if interactive { "-t" } else { "-T" })
-        .arg(format!("root@{address}"));
+    let (mut ssh, _hosts) = client(
+        address,
+        port,
+        &key,
+        std::str::from_utf8(&bytes)?,
+        if interactive { "-t" } else { "-T" },
+    )?;
     match mode.as_str() {
         "capture" | "text" => {
             ensure!(
@@ -335,4 +288,75 @@ fn terminal_bytes_and_loss() -> Result<()> {
     ensure!(text.lines().all(|line| line.len() <= 19 + 4 * 64));
     ensure!(text.contains(r"\x1b") && text.contains(r"[\\]") && text.contains(r"\xff"));
     Ok(())
+}
+fn client(
+    address: &str,
+    port: u16,
+    key: &Path,
+    text: &str,
+    tty: &str,
+) -> Result<(Command, tempfile::NamedTempFile)> {
+    let mut fields = text.split_ascii_whitespace();
+    ensure!(
+        text.lines().count() == 1 && fields.next() == Some("ssh-ed25519"),
+        "expected one Ed25519 host key"
+    );
+    let data = fields.next().unwrap_or_default();
+    ensure!(
+        data.len() == 68
+            && data
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"+/".contains(&b)),
+        "malformed host key"
+    );
+    // The directory and its owner are trusted through the OpenSSH reopen.
+    input(key, 16384)?;
+    let mut hosts = tempfile::NamedTempFile::new_in("/tmp")?;
+    writeln!(hosts, "agentos-manager ssh-ed25519 {data}")?;
+    hosts.flush()?;
+    let mut ssh = Command::new("/usr/bin/ssh");
+    ssh.env_clear()
+        .env("LC_ALL", "C")
+        .env("TERM", "xterm")
+        .args([
+            "-F",
+            "/dev/null",
+            "-o",
+            "BatchMode=yes",
+            "-o",
+            "ConnectTimeout=5",
+            "-o",
+            "ServerAliveInterval=10",
+            "-o",
+            "ServerAliveCountMax=3",
+            "-o",
+            "IdentitiesOnly=yes",
+            "-o",
+            "IdentityAgent=none",
+            "-o",
+            "ForwardAgent=no",
+            "-o",
+            "ClearAllForwardings=yes",
+            "-o",
+            "StrictHostKeyChecking=yes",
+            "-o",
+            "HostKeyAlias=agentos-manager",
+            "-o",
+            "HostKeyAlgorithms=ssh-ed25519",
+            "-o",
+            "GlobalKnownHostsFile=/dev/null",
+            "-o",
+            "UpdateHostKeys=no",
+            "-o",
+            "PreferredAuthentications=publickey",
+            "-o",
+        ])
+        .arg(format!("UserKnownHostsFile={}", hosts.path().display()))
+        .arg("-i")
+        .arg(key)
+        .arg("-p")
+        .arg(port.to_string())
+        .arg(tty)
+        .arg(format!("root@{address}"));
+    Ok((ssh, hosts))
 }
