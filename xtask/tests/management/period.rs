@@ -7,7 +7,9 @@ const ID: &str = "0123456789abcdef0123456789abcdef";
 
 fn pin(profile: &str) -> Result<&'static str> {
     Ok(match profile {
-        "stock" | "debug" => "981323a19b10e8f4d637299729651d3fcf945cfb6711970c2212b44705122436",
+        "stock" | "debug" | "stores" => {
+            "981323a19b10e8f4d637299729651d3fcf945cfb6711970c2212b44705122436"
+        }
         "release" => "f6f9ab141bd618ed5fb34db2bb49cfc8e454f026dfde936b4aff93b630a4ab0a",
         "half" => "f05f4c05c13b272250312fe086ec6643208cfaf9323cb5d61f3dd370b3bc285e",
         "burst" => "34d9a6aabfd0218e89c2fa67b9d62858e48ba32704ea51320b802ddaa05aeecd",
@@ -24,6 +26,9 @@ fn placement() -> Result<()> {
     })
 }
 
+#[path = "period/stores.rs"]
+mod stores;
+
 #[path = "period/topology.rs"]
 mod topology;
 
@@ -32,7 +37,11 @@ fn trial(out: &Path, profile: &str, topology: Option<topology::Trial>) -> Result
     let paired = topology.is_some_and(|t| t.paired);
     let digest = pin(profile)?;
     let source = PathBuf::from(env::var("ARM_PERIOD_OUT")?)
-        .join(if profile == "debug" { "stock" } else { profile })
+        .join(if matches!(profile, "debug" | "stores") {
+            "stock"
+        } else {
+            profile
+        })
         .join("port.img");
     let tmp = tempfile::tempdir()?;
     let dir = tmp.path();
@@ -70,6 +79,12 @@ fn trial(out: &Path, profile: &str, topology: Option<topology::Trial>) -> Result
         None => Command::new("qemu-system-aarch64"),
     };
     cmd.current_dir(dir).args("-machine virt,virtualization=on,secure=off,highmem=off -name debug-threads=on -cpu cortex-a57 -accel tcg -m 2G -smp 1 -nodefaults -display none -monitor none -serial unix:arm-runtime/channel -chardev socket,id=ctrl,path=arm-runtime/control,logfile=control.tx -serial chardev:ctrl".split_whitespace());
+    if profile == "stores" {
+        ensure!(topology.is_none());
+        let probe = PathBuf::from(env::var("ARM_PROBE_WORK")?).join("stores.so");
+        copy_input(&probe, &dir.join("stores.so"), 1 << 20)?;
+        cmd.args(["-plugin", "./stores.so"]);
+    }
     if disk {
         cmd.args([
             "-bios",
@@ -163,6 +178,9 @@ fn trial(out: &Path, profile: &str, topology: Option<topology::Trial>) -> Result
     };
     let wire = fs::read(dir.join("control.tx"))?;
     fs::write(out.join("control.tx"), &wire)?;
+    if profile == "stores" {
+        copy_input(&dir.join("stores.txt"), &out.join("stores.txt"), 16 << 20)?;
+    }
     result?;
     ensure!(admin.0.try_wait()?.is_none() && target.0.try_wait()?.is_none());
     ensure!(fs::read(dir.join("control.tx"))? == wire);
@@ -258,6 +276,7 @@ fn evaluate(root: &Path, candidate: &str) -> Result<Value> {
     let profiles = match candidate {
         "burst" => ["stock", "burst"],
         "half" => ["stock", "half"],
+        "stores" => ["stock", "stores"],
         "release" => ["debug", "release"],
         _ => anyhow::bail!("unknown candidate"),
     };
@@ -275,7 +294,7 @@ fn evaluate(root: &Path, candidate: &str) -> Result<Value> {
             Ok(serde_json::from_slice(&fs::read(dir.join(name))?)?)
         };
         let result = read("result.json")?;
-        let row = if rc == "0\n" {
+        let mut row = if rc == "0\n" {
             let m = measurement(&dir, profile)?;
             ensure!(m == result);
             passes[arm] += 1;
@@ -285,7 +304,7 @@ fn evaluate(root: &Path, candidate: &str) -> Result<Value> {
         };
         let manager = row["manager"].as_str().context("manager")?;
         // Legacy burst/release captures predate the launch record.
-        if candidate == "half" || dir.join("launch.json").try_exists()? {
+        if matches!(candidate, "half" | "stores") || dir.join("launch.json").try_exists()? {
             let submission = read("arm-submission.json")?;
             let pid = submission["arm_pid"].as_u64().context("Arm PID")?;
             ensure!(
@@ -299,12 +318,21 @@ fn evaluate(root: &Path, candidate: &str) -> Result<Value> {
         ensure!(row["elapsed_ns"].as_u64().context("elapsed")? > 0);
         min[arm] = min[arm].min(row["after"].as_u64().context("after")?);
         max[arm] = max[arm].max(row["elapsed_ns"].as_u64().context("elapsed")?);
+        if profile == "stores" {
+            row["stores"] = stores::report(&dir)?;
+        } else if candidate == "stores" {
+            ensure!(
+                !dir.join("stores.txt").try_exists()? && !dir.join("stores.txt.gz").try_exists()?
+            );
+        }
         rows.push(row);
     }
-    Ok(
-        json!({"rows":rows,"order":profiles,"passes":passes,"min_after":min,"max_elapsed_ns":max,
-        "passed":passes[1]==4 && min[1]>min[0] && max[1]<=max[0]}),
-    )
+    let mut summary =
+        json!({"rows":rows,"order":profiles,"passes":passes,"min_after":min,"max_elapsed_ns":max});
+    if candidate != "stores" {
+        summary["passed"] = json!(passes[1] == 4 && min[1] > min[0] && max[1] <= max[0]);
+    }
+    Ok(summary)
 }
 
 #[test]

@@ -1,0 +1,312 @@
+{
+  "max_elapsed_ns": [
+    1637586228,
+    1206174502
+  ],
+  "min_after": [
+    4255,
+    5422
+  ],
+  "order": [
+    "stock",
+    "stores"
+  ],
+  "passes": [
+    4,
+    4
+  ],
+  "rows": [
+    {
+      "after": 6361,
+      "before": 408,
+      "digest": "981323a19b10e8f4d637299729651d3fcf945cfb6711970c2212b44705122436",
+      "elapsed_ns": 1033479552,
+      "manager": "df237348-d18b-4869-8805-ddbdfc3155ae",
+      "passed": true,
+      "physical": false,
+      "profile": "stock"
+    },
+    {
+      "after": 5422,
+      "before": 94,
+      "digest": "981323a19b10e8f4d637299729651d3fcf945cfb6711970c2212b44705122436",
+      "elapsed_ns": 1206174502,
+      "manager": "9e9f6f48-21ba-4cff-8a14-383c084eacce",
+      "passed": true,
+      "physical": false,
+      "profile": "stores",
+      "stores": {
+        "denial_to_worker": {
+          "cpu_ns": 92372201,
+          "idle_ns": 192257474,
+          "long": 27,
+          "long_cpu_ns": 46692850,
+          "long_idle_ns": 192257474,
+          "long_ns": 241722286,
+          "max_ns": 16522487,
+          "n": 5328,
+          "short_median_twice_ns": 9002,
+          "wall_ns": 287799241
+        },
+        "denied": 5877,
+        "edges": {
+          "cpu_ns": 1469670,
+          "idle_ns": 8370670,
+          "long": 2,
+          "long_cpu_ns": 1469670,
+          "long_idle_ns": 8370670,
+          "long_ns": 9967748,
+          "max_ns": 8145127,
+          "n": 2,
+          "short_median_twice_ns": null,
+          "wall_ns": 9967748
+        },
+        "events": 11756,
+        "window": {
+          "cpu_ns": 175924361,
+          "idle_ns": 387505673,
+          "long": 52,
+          "long_cpu_ns": 87750751,
+          "long_idle_ns": 387505673,
+          "long_ns": 480278080,
+          "max_ns": 16536461,
+          "n": 10658,
+          "short_median_twice_ns": 8879,
+          "wall_ns": 569173188
+        },
+        "worker": 5873,
+        "worker_to_denial": {
+          "cpu_ns": 82082490,
+          "idle_ns": 186877529,
+          "long": 23,
+          "long_cpu_ns": 39588231,
+          "long_idle_ns": 186877529,
+          "long_ns": 228588046,
+          "max_ns": 16536461,
+          "n": 5328,
+          "short_median_twice_ns": 8392,
+          "wall_ns": 271406199
+        }
+      }
+    },
+    {
+      "after": 9427,
+      "before": 366,
+      "digest": "981323a19b10e8f4d637299729651d3fcf945cfb6711970c2212b44705122436",
+      "elapsed_ns": 974042883,
+      "manager": "586cbccb-2bf2-48f9-ab05-73b71825a70b",
+      "passed": true,
+      "physical": false,
+      "profile": "stores",
+      "stores": {
+        "denial_to_worker": {
+          "cpu_ns": 75415927,
+          "idle_ns": 183476427,
+          "long": 24,
+          "long_cpu_ns": 32770166,
+          "long_idle_ns": 183476427,
+          "long_ns": 217299594,
+          "max_ns": 16024997,
+          "n": 9061,
+          "short_median_twice_ns": 8880,
+          "wall_ns": 260118116
+        },
+        "denied": 10337,
+        "edges": {
+          "cpu_ns": 1624468,
+          "idle_ns": 4160713,
+          "long": 1,
+          "long_cpu_ns": 1456826,
+          "long_idle_ns": 4160713,
+          "long_ns": 5640032,
+          "max_ns": 5640032,
+          "n": 2,
+          "short_median_twice_ns": 360314,
+          "wall_ns": 5820189
+        },
+        "events": 20676,
+        "window": {
+          "cpu_ns": 154865420,
+          "idle_ns": 366450385,
+          "long": 48,
+          "long_cpu_ns": 72726251,
+          "long_idle_ns": 366450385,
+          "long_ns": 440931793,
+          "max_ns": 16151367,
+          "n": 18124,
+          "short_median_twice_ns": 8602,
+          "wall_ns": 523330427
+        },
+        "worker": 10333,
+        "worker_to_denial": {
+          "cpu_ns": 77825025,
+          "idle_ns": 178813245,
+          "long": 23,
+          "long_cpu_ns": 38499259,
+          "long_idle_ns": 178813245,
+          "long_ns": 217992167,
+          "max_ns": 16151367,
+          "n": 9061,
+          "short_median_twice_ns": 8212,
+          "wall_ns": 257392122
+        }
+      }
+    },
+    {
+      "after": 4255,
+      "before": 752,
+      "digest": "981323a19b10e8f4d637299729651d3fcf945cfb6711970c2212b44705122436",
+      "elapsed_ns": 1637586228,
+      "manager": "854fc61b-a01b-4575-b1cf-14261793c77c",
+      "passed": true,
+      "physical": false,
+      "profile": "stock"
+    },
+    {
+      "after": 8875,
+      "before": 361,
+      "digest": "981323a19b10e8f4d637299729651d3fcf945cfb6711970c2212b44705122436",
+      "elapsed_ns": 976521182,
+      "manager": "95f6ca60-c730-49a8-8457-d7661718a5c2",
+      "passed": true,
+      "physical": false,
+      "profile": "stores",
+      "stores": {
+        "denial_to_worker": {
+          "cpu_ns": 73262347,
+          "idle_ns": 167182115,
+          "long": 21,
+          "long_cpu_ns": 30380848,
+          "long_idle_ns": 167182115,
+          "long_ns": 201771851,
+          "max_ns": 23167284,
+          "n": 8514,
+          "short_median_twice_ns": 9114,
+          "wall_ns": 244852533
+        },
+        "denied": 9545,
+        "edges": {
+          "cpu_ns": 923356,
+          "idle_ns": 5911268,
+          "long": 1,
+          "long_cpu_ns": 879415,
+          "long_idle_ns": 5911268,
+          "long_ns": 6822970,
+          "max_ns": 6822970,
+          "n": 2,
+          "short_median_twice_ns": 98776,
+          "wall_ns": 6872358
+        },
+        "events": 19092,
+        "window": {
+          "cpu_ns": 150850346,
+          "idle_ns": 364441440,
+          "long": 48,
+          "long_cpu_ns": 68351522,
+          "long_idle_ns": 364441440,
+          "long_ns": 437529616,
+          "max_ns": 23167284,
+          "n": 17030,
+          "short_median_twice_ns": 8838,
+          "wall_ns": 520333894
+        },
+        "worker": 9541,
+        "worker_to_denial": {
+          "cpu_ns": 76664643,
+          "idle_ns": 191348057,
+          "long": 26,
+          "long_cpu_ns": 37091259,
+          "long_idle_ns": 191348057,
+          "long_ns": 228934795,
+          "max_ns": 16144172,
+          "n": 8514,
+          "short_median_twice_ns": 8436,
+          "wall_ns": 268609003
+        }
+      }
+    },
+    {
+      "after": 10284,
+      "before": 382,
+      "digest": "981323a19b10e8f4d637299729651d3fcf945cfb6711970c2212b44705122436",
+      "elapsed_ns": 928363215,
+      "manager": "6280486e-9040-4e68-a55b-9d8e15903e65",
+      "passed": true,
+      "physical": false,
+      "profile": "stock"
+    },
+    {
+      "after": 6491,
+      "before": 849,
+      "digest": "981323a19b10e8f4d637299729651d3fcf945cfb6711970c2212b44705122436",
+      "elapsed_ns": 1310485830,
+      "manager": "761c40b8-b4c1-4f8b-b6b7-e8a13ec1d811",
+      "passed": true,
+      "physical": false,
+      "profile": "stock"
+    },
+    {
+      "after": 7163,
+      "before": 423,
+      "digest": "981323a19b10e8f4d637299729651d3fcf945cfb6711970c2212b44705122436",
+      "elapsed_ns": 1146999356,
+      "manager": "8e443d4e-e723-4c08-8edf-67e52f118e18",
+      "passed": true,
+      "physical": false,
+      "profile": "stores",
+      "stores": {
+        "denial_to_worker": {
+          "cpu_ns": 89272955,
+          "idle_ns": 221429006,
+          "long": 26,
+          "long_cpu_ns": 45060553,
+          "long_idle_ns": 221429006,
+          "long_ns": 267523145,
+          "max_ns": 18499799,
+          "n": 6739,
+          "short_median_twice_ns": 13994,
+          "wall_ns": 311937595
+        },
+        "denied": 7798,
+        "edges": {
+          "cpu_ns": 1377293,
+          "idle_ns": 6164088,
+          "long": 1,
+          "long_cpu_ns": 1296579,
+          "long_idle_ns": 6164088,
+          "long_ns": 7461014,
+          "max_ns": 7461014,
+          "n": 2,
+          "short_median_twice_ns": 196088,
+          "wall_ns": 7559058
+        },
+        "events": 15598,
+        "window": {
+          "cpu_ns": 165638834,
+          "idle_ns": 379365966,
+          "long": 46,
+          "long_cpu_ns": 80668286,
+          "long_idle_ns": 379365966,
+          "long_ns": 462726692,
+          "max_ns": 18499799,
+          "n": 13480,
+          "short_median_twice_ns": 13228,
+          "wall_ns": 548105252
+        },
+        "worker": 7794,
+        "worker_to_denial": {
+          "cpu_ns": 74988586,
+          "idle_ns": 151772872,
+          "long": 19,
+          "long_cpu_ns": 34311154,
+          "long_idle_ns": 151772872,
+          "long_ns": 187742533,
+          "max_ns": 16531548,
+          "n": 6739,
+          "short_median_twice_ns": 12737,
+          "wall_ns": 228608599
+        }
+      }
+    }
+  ]
+}

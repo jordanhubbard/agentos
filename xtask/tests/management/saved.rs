@@ -18,7 +18,7 @@ fn private(path: &Path) -> Result<()> {
     );
     Ok(())
 }
-fn regular(path: &Path) -> Result<File> {
+pub(super) fn regular(path: &Path) -> Result<File> {
     ensure!(
         path.symlink_metadata()?.is_file(),
         "expected regular file {path:?}"
