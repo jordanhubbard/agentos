@@ -6428,10 +6428,11 @@ arm-progress-release-image:
 	echo 'f6f9ab141bd618ed5fb34db2bb49cfc8e454f026dfde936b4aff93b630a4ab0a  port.img' | sha256sum --strict -c -
 
 .PHONY: collect-arm-progress-stores test-arm-fixed-manager
-test-arm-progress-period test-arm-progress-release test-arm-progress-half collect-arm-progress-stores test-arm-fixed-manager test-arm-progress-uart:
+.PHONY: test-arm-tcg-threads
+test-arm-progress-period test-arm-progress-release test-arm-progress-half collect-arm-progress-stores test-arm-fixed-manager test-arm-progress-uart test-arm-tcg-threads:
 	@set -eu; umask 077; : "$${ARM_PERIOD_OUT:?}" "$${MGMT_RESULT:?}"; \
 	mkdir -m700 "$$MGMT_RESULT"; root=$$(realpath "$$MGMT_RESULT"); \
-	case "$@" in *uart) a=stock; b=uart ;; *fixed-manager) a=set-a; b=set-b ;; *stores) a=stock; b=stores ;; *release) a=debug; b=release ;; *half) a=stock; b=half ;; *) a=stock; b=burst ;; esac; \
+	case "$@" in *tcg-threads) a=tcg-multi; b=tcg-single ;; *uart) a=stock; b=uart ;; *fixed-manager) a=set-a; b=set-b ;; *stores) a=stock; b=stores ;; *release) a=debug; b=release ;; *half) a=stock; b=half ;; *) a=stock; b=burst ;; esac; \
 	export ARM_PERIOD_CANDIDATE=$$b; \
 	i=0; for profile in $$a $$b $$b $$a $$b $$a $$a $$b; do \
 	  i=$$((i+1)); name=$$i-$$profile; rc=0; \
