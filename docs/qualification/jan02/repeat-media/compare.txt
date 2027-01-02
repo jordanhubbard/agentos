@@ -1,0 +1,12 @@
+pair1 identical to repeat-setup
+Partition unique GUID: E49430F7-7F62-84B0-8FCF-9387015AE56F
+ Volume Serial Number is E494-30F7
+pair2 identical to repeat-setup
+Partition unique GUID: E49430F7-7F62-84B0-8FCF-9387015AE56F
+ Volume Serial Number is E494-30F7
+diag1 identical to repeat-setup
+Partition unique GUID: 39F28D00-3615-88BE-8E76-E09D92AFE9DD
+ Volume Serial Number is 39F2-8D00
+diag2 identical to repeat-setup
+Partition unique GUID: 39F28D00-3615-88BE-8E76-E09D92AFE9DD
+ Volume Serial Number is 39F2-8D00
