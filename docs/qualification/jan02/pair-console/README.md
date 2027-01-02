@@ -133,3 +133,5 @@ and [SSH](ssh-final.gz) regressions passed. Repeat with
 and `make GUEST_OS=none test-management-ssh`. Host focused xtask tests
 had 766 passes and 219 ignored. Management had 86 passes and 107 ignored.
 The live commands above explicitly ran selected ignored scenarios.
+
+For incremental reads after a snapshot see [pair-console-next](../pair-resume/).
