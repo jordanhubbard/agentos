@@ -4935,6 +4935,33 @@ test-cm5-reserve: build-cm5-reserve
 	cargo test --locked --offline -p xtask --lib cm5_reservation::
 	cargo test --locked --offline -p xtask --test cm5_reserve
 
+# Private mixed fleet only. A successful fence mutation loses its client
+# reply on both the original and the eighth successor. Verify the public
+# CLI against the exact transactions and separately obtained observations.
+.PHONY: qualification-cm5-fleet-fence-cut
+qualification-cm5-fleet-fence-cut: build-cm5-reserve
+	@set -eu; umask 077; mkdir -p "$(CM5_LAB)"; \
+	lab=$$(mktemp -d "$(abspath $(CM5_LAB))/cut.XXXXXXXX"); echo "Fence lab: $$lab"; \
+	$(MAKE) GUEST_OS=none qualification-cm5-fleet-restart-eight CM5_LAB="$$lab" CM5_FENCE_CUT=1; \
+	tool=_build/cargo/debug/agentos-cm5-reserve; dir="$$lab/restart"; \
+	for role in original resumed; do \
+	    case $$role in original) suffix=; input=reservation.json; idcmd=id;; \
+	      resumed) suffix=-resumed; input=unstarted.json-8; idcmd=handoff-id;; esac; \
+	    id=$$("$$tool" "$$idcmd" <"$$dir/$$input"); \
+	    for op in record inspect; do \
+	        case $$op in record) stem=fence-$$role;; inspect) stem=read-$$role-fence;; esac; \
+	        "$$tool" "$$op-fence$$suffix" <"$$dir/$$input" >"$$lab/$$stem.cli"; \
+	        cmp "$$lab/$$stem.cli" "$$dir/$$stem.txn"; \
+	    done; \
+	    check=check-inspect-fence$$suffix; \
+	    if "$$tool" "$$check" "$$dir/fence-$$role.log" <"$$dir/$$input" >"$$lab/$$role.empty" 2>"$$lab/$$role.err"; then exit 1; fi; \
+	    test ! -s "$$lab/$$role.empty"; grep -Fx 'Error: unconfirmed fence record' "$$lab/$$role.err"; \
+	    "$$tool" "$$check" "$$dir/read-$$role-fence.log" <"$$dir/$$input" >"$$lab/$$role.observed"; \
+	    printf 'observed-fence-record %s\n' "$$id" | cmp - "$$lab/$$role.observed"; \
+	    jq -Rse --arg id "$$id" --arg role "fence-$$role" \
+	        '[split("\n")[] | fromjson? | objects | select(.fence_cut==$$role)] | length==1 and (.[0] | .exit==1 and .observed==$$id and .stdout_bytes==0 and .withheld_bytes>0)' "$$lab/quorum.log"; \
+	done; echo "PASS: both CM5 fence replies lost after commit and reconciled"
+
 .PHONY: test-trace-prefix qualification-trace-prefix-replay qualification-trace-prefix-screen
 test-trace-prefix: private PEER_VARIANT := prefix
 test-trace-inline: private PEER_VARIANT := inline

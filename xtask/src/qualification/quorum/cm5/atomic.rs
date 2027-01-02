@@ -17,11 +17,15 @@ fn launch_txn(run: &Run, store: &Cluster, txn: &str, name: &str) -> Result<Proce
     launch_as(run, store, txn, name, "issuer")
 }
 fn launch_as(run: &Run, store: &Cluster, txn: &str, name: &str, role: &str) -> Result<Process> {
+    launch_client(run, txn, name, &mut store.ctl(role))
+}
+
+fn launch_client(run: &Run, txn: &str, name: &str, cmd: &mut Command) -> Result<Process> {
     let mut input = tempfile::tempfile()?;
     fs::write(run.dir.join(format!("{name}.txn")), &txn)?;
     input.write_all(txn.as_bytes())?;
     input.rewind()?;
-    run.launch_input(store.ctl(role).arg("txn"), name, input.into(), true)
+    run.launch_input(cmd.arg("txn"), name, input.into(), true)
 }
 
 fn verdict(run: &Run, name: &str, mut process: Process) -> Result<bool> {
@@ -512,7 +516,7 @@ fn initial_fence(run: &Run, store: &Cluster, r: &Reservation) -> Result<()> {
     )?;
     inspect_fence(run, store, &query, "read-absent-fence", None)?;
     // Archive stdout but discard the verdict. Recover from a fresh query.
-    launch_as(run, store, &txn, "fence-original", "fencer")?.finish(12)?;
+    publish_fence(run, store, &txn, "fence-original", &r.id()?)?;
     inspect_fence(run, store, &query, "read-original-fence", Some(&r.id()?))?;
     record_fence(run, store, &txn, "fence-repeat", false)
 }
@@ -728,7 +732,7 @@ pub(super) fn finish_handoff(run: &Run, store: &Cluster, h: &Handoff) -> Result<
         "read-inactive-original",
         None,
     )?;
-    launch_as(run, store, &h.record_fence()?, "fence-resumed", "fencer")?.finish(12)?;
+    publish_fence(run, store, &h.record_fence()?, "fence-resumed", &h.id()?)?;
     inspect_fence(
         run,
         store,
@@ -859,4 +863,17 @@ pub(super) fn repeat_handoff(
         json!({"second_handoff":next.id()?,"checkpoint":next.checkpoint,"boards":6})
     );
     Ok(next)
+}
+
+#[path = "fence_cut.rs"]
+mod fence_cut;
+
+fn publish_fence(run: &Run, store: &Cluster, txn: &str, name: &str, id: &str) -> Result<()> {
+    match std::env::var("CM5_FENCE_CUT") {
+        Err(std::env::VarError::NotPresent) => {
+            launch_as(run, store, txn, name, "fencer")?.finish(12)
+        }
+        Ok(value) if value == "1" => fence_cut::submit(run, store, txn, name, id),
+        _ => bail!("invalid CM5_FENCE_CUT"),
+    }
 }

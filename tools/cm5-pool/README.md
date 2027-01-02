@@ -2037,6 +2037,13 @@ existing conditional handoff or retirement transaction for any transition.
 On any error keep the holds and fence intact and investigate. The check
 uses the [existing fencer permissions](../../docs/qualification/jan02/cm5-inspect-fence/).
 
+To rehearse [a lost write reply](../../docs/qualification/jan02/cm5-fence-cut/)
+in a disposable mixed QEMU fleet, use
+`make GUEST_OS=none qualification-cm5-fleet-fence-cut CM5_LAB="$(mktemp -d)"`
+with the mixed-fleet prerequisites. The test interrupts only its private
+client connection. It checks both the initial assertion and the eighth
+successor against independent reads. Keep the test lab private.
+
 ### Check an uncertain reservation before any start
 
 After a lost reply, keep dispatch stopped. Use the original immutable
