@@ -155,6 +155,7 @@ enum PairImage {
     Original,
     Console,
     Rebuilt,
+    Source,
 }
 
 impl PairImage {
@@ -168,6 +169,9 @@ impl PairImage {
             }
             Self::Rebuilt => {
                 include_str!("../../../docs/qualification/jan02/repeat-media/build.sha256")
+            }
+            Self::Source => {
+                include_str!("../../../docs/qualification/jan02/source-keyboard/build.sha256")
             }
         }
     }
@@ -2152,6 +2156,12 @@ fn persist_rebuilt() -> Result<()> {
 }
 
 #[test]
+#[ignore = "requires the source-built PC99 and Arm virt keyboard kit"]
+fn persist_source() -> Result<()> {
+    persist_received(PairImage::Source)
+}
+
+#[test]
 #[ignore = "requires the original and console pair media, no VM launch"]
 fn pair_media_profiles() -> Result<()> {
     let original = PathBuf::from(env::var("QEMU_PAIR_ORIGINAL")?);
@@ -2167,8 +2177,13 @@ fn pair_media_profiles() -> Result<()> {
         (PairImage::Original, original),
         (PairImage::Console, console.clone()),
     ];
-    if let Some(path) = env::var_os("QEMU_PAIR_REBUILT") {
-        kits.push((PairImage::Rebuilt, PathBuf::from(path)));
+    for (name, profile) in [
+        ("QEMU_PAIR_REBUILT", PairImage::Rebuilt),
+        ("QEMU_PAIR_SOURCE", PairImage::Source),
+    ] {
+        if let Some(path) = env::var_os(name) {
+            kits.push((profile, PathBuf::from(path)));
+        }
     }
     for (i, (profile, expected)) in kits.iter().enumerate() {
         stage(*profile, expected)?;

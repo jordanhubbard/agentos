@@ -1,0 +1,7 @@
+Build both keyboard profiles twice from management sources and payloads
+without prebuilt installer disks. Retain the verified diagnostic digest.
+For the pair require identical repeated images, current writer, previous
+payloads and firmware, and reject swaps across all four profiles. Exercise
+hidden and split review, damage and successful writes in KVM. Install the
+newly packed pair under CPUs 0-15, preflight, cold boot and preflight again.
+Keep timing refusals, guest limits and previous pins. Disposable VMs only.

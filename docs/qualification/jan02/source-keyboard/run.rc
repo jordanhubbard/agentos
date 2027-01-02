@@ -1,0 +1,4 @@
+install-qemu-pair-source 0
+check-qemu-pair 0
+boot-qemu-pair 0
+check-qemu-pair 0
