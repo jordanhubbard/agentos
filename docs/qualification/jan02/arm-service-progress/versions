@@ -1,0 +1,8 @@
+Linux 7.0.0-56-generic x86_64
+cc (Ubuntu 15.2.0-16ubuntu1) 15.2.0
+rustc 1.98.0 (88d9e12ae 2026-08-18)
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+Copyright (c) 2003-2025 Fabrice Bellard and the QEMU Project developers
+2af0a9521ea5e4a9cffd5ce3851cd16afc0b96ce989f31b933c89c6126f1f368  /var/tmp/aos-port.Vk5ufgDf/four/admission/port-boot.bin
+0dfd270ec15293ca1a2e65cc8a67cad64c17e9f449438d54f4b9b03cd0b55fc7  /var/tmp/aos-port.Vk5ufgDf/four/admission/port.raw
+37d7313c184fbb7ac673c4223cc3b1c00ab8ac74bf63f19f3e854b1144ba0a27  /var/tmp/arm-cells.rsOt9Eyk/pc.raw

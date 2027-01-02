@@ -3,6 +3,7 @@
 
 #[cfg(target_os = "linux")]
 pub mod arm_efi;
+pub mod arm_progress;
 pub mod boot_manifest;
 mod build_paths;
 pub mod cm5_reservation;

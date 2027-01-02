@@ -313,7 +313,7 @@ mod tests {
                 && job.manager_request()
                     != Journal::usb(root, boot, ID, "other")?.manager_request()
         );
-        let receipt = json!({"request":job.manager_request(),"before":15,"after":4096,"stopped":[4100,0,4101,0],"seq":6,"epoch":2,"retired":1});
+        let receipt = json!({"request":job.manager_request(),"before":15,"after":4096,"stopped":[4100,0,4103,0],"seq":6,"epoch":2,"retired":1});
         job.complete(&receipt)?;
         ensure!(job.history()?["receipt"] == receipt && list(root)?.as_array().unwrap().len() == 2);
         ensure!(job.reserve().is_err() && arm.history().is_err());

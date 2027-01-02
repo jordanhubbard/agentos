@@ -91,11 +91,7 @@ fn receipt(text: &str, request: &str) -> Result<Receipt> {
             && r.seq == 6
             && r.epoch == 2
             && r.retired == 1
-            && r.before < r.after
-            && r.after >= 4096
-            && r.after <= r.stopped[0]
-            && r.stopped[1] == 0
-            && r.stopped[3] == 0,
+            && xtask::arm_progress::completed(r.before, r.after, r.stopped),
         "invalid progress receipt"
     );
     Ok(r)
@@ -388,7 +384,7 @@ mod tests {
     }
     #[test]
     fn require_progress_and_retirement() {
-        let good = json!({"request":"test","seq":6,"epoch":2,"retired":1,"before":4095,"after":4096,"stopped":[4900,0,4900,0]});
+        let good = json!({"request":"test","seq":6,"epoch":2,"retired":1,"before":4095,"after":4096,"stopped":[4900,0,4903,0]});
         assert!(receipt(&good.to_string(), "test").is_ok());
         for (field, value) in [
             ("before", json!(4096)),
@@ -397,8 +393,10 @@ mod tests {
             ("seq", json!(5)),
             ("retired", json!(0)),
             ("epoch", json!(1)),
-            ("stopped", json!([4095, 0, 4900, 0])),
-            ("stopped", json!([4900, 1, 4900, 0])),
+            ("stopped", json!([4095, 0, 4098, 0])),
+            ("stopped", json!([4900, 1, 4903, 0])),
+            ("stopped", json!([4900, 0, 4900, 0])),
+            ("stopped", json!([4900, 0, 4905, 0])),
         ] {
             let mut bad = good.clone();
             bad[field] = value;

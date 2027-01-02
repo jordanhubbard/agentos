@@ -503,7 +503,10 @@ qualification-compact-preflight:
 test-management-node:
 	@set -eu; dir=$$(mktemp -d); trap 'rm -f "$$dir/test-node"; rmdir "$$dir"' EXIT; \
 	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -Ikernel/agentos-root-task/include/contracts tools/management/test_node.c -o "$$dir/test-node"; \
-	(cd "$$dir" && ./test-node)
+	(cd "$$dir" && ./test-node); \
+	pins=docs/qualification/jan02/arm-service-progress/frames.sha256; \
+	sha256sum --strict --quiet -c "$$pins"; \
+	while read -r sha frame; do cat "$$frame"; done <"$$pins" | "$$dir/test-node" --frames
 
 .PHONY: test-management-reboot
 test-management-reboot:
