@@ -1,0 +1,9 @@
+#468. Preserve unconfirmed KVM submission and original error. Allow only
+two read-only observations tied to the submitted PC manager and request.
+No retry, redirected work, changed timeout or success promotion.
+Fault: fresh keyboard installation from pressure kit on CPUs 0,2,4,6.
+Hold PC with -S and no monitor. Require KVM, empty serial, 13s or longer
+to failure, empty exclusive claim and two unconfirmed reconciliations,
+no Arm placement or second round. Preserve a failed negative scenario
+as a failing placement, never as a real boot. Repeat ordinary installation
+and verify both placements, including withheld second replies.

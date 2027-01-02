@@ -35,6 +35,7 @@ pub(super) enum Scenario {
     Both,
     Discard,
     HostBoth,
+    HostHeld,
     HostDiscard,
     Journal,
     Timeout,
@@ -49,7 +50,7 @@ fn single_tcg() -> Result<()> {
 impl Scenario {
     fn pc(self) -> (&'static str, &'static str) {
         match self {
-            Self::HostBoth | Self::HostDiscard => ("kvm", "host"),
+            Self::HostBoth | Self::HostDiscard | Self::HostHeld => ("kvm", "host"),
             _ => (self.tcg().accel(), "EPYC-Milan-v2"),
         }
     }
@@ -137,7 +138,10 @@ pub(super) fn run_pc(
     usb_operator: Option<&Path>,
     prior: Option<&restart::Prior<'_>>,
 ) -> Result<[u64; 4]> {
-    let discard = !matches!(scenario, Scenario::Both | Scenario::HostBoth);
+    let discard = !matches!(
+        scenario,
+        Scenario::Both | Scenario::HostBoth | Scenario::HostHeld
+    );
     let (accel, model) = scenario.pc();
     let journal = scenario == Scenario::Journal;
     let image = dir.join("pc-runtime");
@@ -262,41 +266,43 @@ pub(super) fn run_pc(
         "stale manager boot",
     )?;
     let mut target = vm(
-        Command::new("qemu-system-x86_64").current_dir(dir).args([
-            "-machine",
-            "q35",
-            "-accel",
-            accel,
-            "-cpu",
-            model,
-            "-m",
-            "1024",
-            "-display",
-            "none",
-            "-nic",
-            "none",
-            "-monitor",
-            "none",
-            "-no-reboot",
-            "-serial",
-            "unix:pc-runtime/channel",
-            "-drive",
-            "if=pflash,format=raw,readonly=on,file=OVMF_CODE_4M.fd",
-            "-drive",
-            "if=pflash,format=raw,snapshot=on,file=OVMF_VARS_4M.fd",
-            "-drive",
-            "if=ide,format=raw,snapshot=on,file=installed.raw",
-        ]),
+        Command::new("qemu-system-x86_64")
+            .current_dir(dir)
+            .args([
+                "-machine",
+                "q35",
+                "-accel",
+                accel,
+                "-cpu",
+                model,
+                "-m",
+                "1024",
+                "-display",
+                "none",
+                "-nic",
+                "none",
+                "-monitor",
+                "none",
+                "-no-reboot",
+                "-serial",
+                "unix:pc-runtime/channel",
+                "-drive",
+                "if=pflash,format=raw,readonly=on,file=OVMF_CODE_4M.fd",
+                "-drive",
+                "if=pflash,format=raw,snapshot=on,file=OVMF_VARS_4M.fd",
+                "-drive",
+                "if=ide,format=raw,snapshot=on,file=installed.raw",
+            ])
+            .args((scenario == Scenario::HostHeld).then_some("-S")),
         &out.join("pc.qemu"),
     )?;
     let start = Instant::now();
     // Inspect a named claim without touching the submit FIFO. Each
     // observation covers separate SSH sessions, not an atomic snapshot.
-    let observe = |index: usize, timeout_us: u128| -> Result<(Output, Vec<u8>)> {
+    let observe = |index: usize, timeout_us: u128, request: &str| -> Result<(Output, Vec<u8>)> {
         let begin = start.elapsed().as_micros();
-        let state = pc.command(concat!(
-            "if test -s /run/pc.claim; then echo nonempty; ",
-            "elif test -f /run/pc.claim; then echo empty; else echo absent; fi"
+        let state = pc.command(&format!(
+            r#"test "$(cat /proc/sys/kernel/random/boot_id)" = '{boot}' && test "$(cat /etc/stage)" = pc-runtime && if test -s /run/pc.claim; then echo nonempty; elif test -f /run/pc.claim; then echo empty; else echo absent; fi"#
         ))?;
         let bytes = console_snapshot(&pc, &status)?;
         fs::write(out.join(format!("timeout-{index}.serial")), &bytes)?;
@@ -341,9 +347,9 @@ pub(super) fn run_pc(
                 && lost.stderr == b"held\n",
             "expected timeout after withholding a completed reply: {lost:?}"
         );
-        let (first, bytes) = observe(0, timeout_us)?;
+        let (first, bytes) = observe(0, timeout_us, request)?;
         sleep(Duration::from_secs(5));
-        let (second, later) = observe(1, timeout_us)?;
+        let (second, later) = observe(1, timeout_us, request)?;
         ensure!(
             first.status.success()
                 && second.status.success()
@@ -376,9 +382,9 @@ pub(super) fn run_pc(
         )?;
         if lost.status.code() == Some(124) {
             let timeout_us = lost_us;
-            observe(0, timeout_us)?;
+            observe(0, timeout_us, request)?;
             sleep(Duration::from_secs(5));
-            observe(1, timeout_us)?;
+            observe(1, timeout_us, request)?;
         }
         ensure!(
             lost.status.success() && lost.stdout.is_empty(),
@@ -393,12 +399,40 @@ pub(super) fn run_pc(
         }
     };
     let elapsed = start.elapsed().as_micros();
-    let snapshot = console_snapshot(&pc, &status)?;
-    fs::write(out.join("pc.serial"), &snapshot)?;
+    let snapshot = console_snapshot(&pc, &status).and_then(|bytes| {
+        fs::write(out.join("pc.serial"), &bytes)?;
+        Ok(bytes)
+    });
     if accel == "kvm" {
-        host_launch(out, &mut target, arm_target, elapsed)?;
+        let launch = host_launch(out, &mut target, arm_target, elapsed);
+        if !discard && !reply.status.success() {
+            // An unavailable diagnostic must not mask the submission ID or
+            // the original refusal. A successful placement still needs both.
+            if let Err(error) = &snapshot {
+                eprintln!("PC serial unavailable: {error}");
+            }
+            if let Err(error) = &launch {
+                eprintln!("PC launch record unavailable: {error}");
+            }
+            // The CLI generates a fresh ID, distinct from our negative probes.
+            // Never submit again or turn a later observation into a pass.
+            if let Some(id) = failed_submission(&boot, &reply.stderr) {
+                for i in 0..2 {
+                    if i > 0 {
+                        sleep(Duration::from_secs(1));
+                    }
+                    if let Err(error) = observe(i, elapsed, id) {
+                        eprintln!("PC observation {i} unavailable: {error}");
+                        break;
+                    }
+                }
+            }
+        } else {
+            launch?;
+        }
     }
     let result: serde_json::Value = serde_json::from_str(&ok(reply)?)?;
+    let snapshot = snapshot?;
     ensure!(
         result["job"]
             == (if discard {
@@ -527,7 +561,6 @@ fn single_screen() -> Result<()> {
 
 fn replay_pairs(screen: bool) -> Result<()> {
     use serde_json::Value;
-    use std::io::Read;
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/dec31");
     history::replay_unconfirmed(&root.join("manager-history/full"))?;
     let missed = root.join("pc-timeout/repeat");
@@ -717,11 +750,7 @@ fn replay_pairs(screen: bool) -> Result<()> {
         let restart = records("arm-runtime-restart/events.jsonl")?;
         let rows = records("node.jsonl")?;
         ensure!(rows.len() >= 6);
-        let raw = fs::read(dir.join("pc.serial.gz"))?;
-        let mut serial = Vec::new();
-        let mut stream = flate2::bufread::GzDecoder::new(&raw[..]);
-        (&mut stream).take(65537).read_to_end(&mut serial)?;
-        ensure!(stream.get_ref().is_empty() && serial.len() <= 65536);
+        let serial = read_gzip_64k(&dir, "pc.serial.gz")?;
         let text = String::from_utf8_lossy(&serial).replace('\r', "");
         for manager in [&pc["placement"]["manager"], &arm["manager"]] {
             let id = manager.as_str().context("manager id")?;
@@ -1053,7 +1082,6 @@ fn replay_recovery(dir: &Path) -> Result<Recovery> {
 
 // The console is sampled before inspection on another SSH session.
 fn read_snapshot(dir: &Path, n: usize, growing: bool) -> Result<(Recovery, u64)> {
-    use std::io::Read;
     let data = fs::read(dir.join(format!("timeout-{n}.json")))?;
     let probe: serde_json::Value = serde_json::from_slice(&data)?;
     let placement: serde_json::Value =
@@ -1080,11 +1108,7 @@ fn read_snapshot(dir: &Path, n: usize, growing: bool) -> Result<(Recovery, u64)>
     let tick = placement["receipt"]["challenge"]
         .as_u64()
         .context("challenge")?;
-    let raw = fs::read(dir.join(format!("timeout-{n}.serial.gz")))?;
-    let mut reader = flate2::bufread::GzDecoder::new(raw.as_slice());
-    let mut serial = Vec::new();
-    (&mut reader).take(65537).read_to_end(&mut serial)?;
-    ensure!(reader.get_ref().is_empty() && serial.len() <= 65536);
+    let serial = read_gzip_64k(dir, &format!("timeout-{n}.serial.gz"))?;
     let text = String::from_utf8_lossy(&serial).replace('\r', "");
     let marker =
         format!("[rt] PC99 admission challenge=0x{tick:016x}\n[rt] PC99 admission granted\n");
@@ -1134,7 +1158,6 @@ fn replay_snapshots(dir: &Path, growing: bool) -> Result<Recovery> {
 // This retained failure has one refused inspection followed by a
 // positive one. Do not use the terminal receipt for the earlier read.
 fn replay_pending(dir: &Path) -> Result<Recovery> {
-    use std::io::Read;
     let (last, start) = read_snapshot(dir, 1, false)?;
     let probe: serde_json::Value = serde_json::from_slice(&fs::read(dir.join("timeout-0.json"))?)?;
     let begin = probe["start_us"].as_u64().context("first start")?;
@@ -1153,14 +1176,10 @@ fn replay_pending(dir: &Path) -> Result<Recovery> {
                 .as_str()
                 .is_some_and(|s| s.starts_with("aos-pc: invalid PC completion\n"))
     );
-    let raw = fs::read(dir.join("timeout-0.serial.gz"))?;
-    let mut reader = flate2::bufread::GzDecoder::new(raw.as_slice());
-    let mut prefix = Vec::new();
-    (&mut reader).take(65537).read_to_end(&mut prefix)?;
+    let prefix = read_gzip_64k(dir, "timeout-0.serial.gz")?;
     let text = String::from_utf8_lossy(&prefix);
     ensure!(
-        reader.get_ref().is_empty()
-            && prefix.len() < last.serial.len()
+        prefix.len() < last.serial.len()
             && last.serial.starts_with(&prefix)
             && text.contains("PC99 deleted slot retry reported InvalidCapability")
             && !text.contains("PC99 survivor calls=")
@@ -1252,4 +1271,73 @@ fn pc_cpu_contract() {
     for scenario in [HostBoth, HostDiscard] {
         assert_eq!(scenario.pc(), ("kvm", "host"));
     }
+}
+
+// Only the first complete CLI record may supply the ID. A later SSH
+// diagnostic must never choose which claim to inspect.
+pub(super) fn failed_submission<'a>(boot: &str, stderr: &'a [u8]) -> Option<&'a str> {
+    let (line, rest) = std::str::from_utf8(stderr).ok()?.split_once('\n')?;
+    let id = line.strip_prefix(&format!("PC submission MGMT_MANAGER={boot} MGMT_REQUEST="))?;
+    (id.len() == 32
+        && id
+            .bytes()
+            .all(|c| c.is_ascii_digit() || matches!(c, b'a'..=b'f'))
+        && !rest.lines().any(|s| s.starts_with("PC submission ")))
+    .then_some(id)
+}
+
+#[test]
+fn failed_submission_identity() {
+    let boot = "90b3fb77-f081-4b85-9f61-0c2d4a161a8f";
+    let id = "cb3c62592e4c685a55b14fa6d9f718de";
+    let old: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../docs/qualification/jan01/pc-pressure/retained/result.json"
+    ))
+    .unwrap();
+    let msg = old["error"]
+        .as_str()
+        .unwrap()
+        .strip_prefix("exit status: 1 ")
+        .unwrap();
+    assert_eq!(failed_submission(boot, msg.as_bytes()), Some(id));
+    assert_eq!(failed_submission("stale", msg.as_bytes()), None);
+    for bad in [
+        msg.repeat(2),
+        format!("warning\n{msg}"),
+        msg.replace("PC submission", "Arm submission"),
+        msg.replace(id, "a"),
+        msg.replace(id, &"g".repeat(32)),
+        msg.replace(id, &id.to_uppercase()),
+        msg.lines().next().unwrap().to_string(),
+    ] {
+        assert_eq!(failed_submission(boot, bad.as_bytes()), None);
+    }
+}
+
+#[test]
+fn completed_inspection() -> Result<()> {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../docs/qualification/jan01/pc-failed-inspection");
+    let dir = root.join("timeout");
+    let read = |name: &str| -> Result<serde_json::Value> {
+        Ok(serde_json::from_slice(&fs::read(dir.join(name))?)?)
+    };
+    let lost = read("disconnect.json")?;
+    let recovered = replay_recovery(&dir)?;
+    let result = read("result.json")?;
+    ensure!(
+        fs::read_to_string(root.join("timeout.rc"))? == "0\n"
+            && result["passed"] == true
+            && result["physical_boot_tested"] == false
+            && result["same_inodes"] == true
+            && result["pc99_sha256"] == DISK
+            && lost["timeout_us"] == recovered.timeout
+            && lost["status"] == 124
+            && lost["stdout_bytes"] == 0
+            && lost["stderr"] == "held\n"
+            && lost["boot"] == recovered.placement["manager"]
+            && lost["request"] == recovered.placement["receipt"]["request"]
+            && recovered.serial == read_gzip_64k(&dir, "pc.serial.gz")?
+    );
+    Ok(())
 }
