@@ -1,0 +1,4 @@
+{"scenario":"keyboard","passed":true}
+{"scenario":"readback-keyboard","passed":true}
+{"scenario":"readback-damaged","passed":true}
+{"scenario":"keyboard-install","passed":true}
