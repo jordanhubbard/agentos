@@ -38,7 +38,8 @@ logs and may leave partial files. Discard those outputs. The menu checks
 the current child report against its saved receipt and reviewed sizes.
 This assumes trusted tools, directories and account. SSH enrollment
 is separate. A hosted [Daemonarchy renderer](../sdk-display/) would
-still need an independent confirmation and transport boundary.
+still need an independent confirmation and transport boundary. See the
+[full dashboard compatibility test](../../jan02/daemonarchy-installer/).
 
 ## Reproduction and observations
 

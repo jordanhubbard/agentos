@@ -1,0 +1,1 @@
+elapsed 0:00:00   stage 10 of 10: Done   100%   packages 0 of ? installed   downloaded 0.00 of ? GiB | DAEMONARCHY / BARS | Daemonarchy is installed. | No measured total for this stage
