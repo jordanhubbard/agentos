@@ -256,11 +256,8 @@ fn screen_captures<const N: usize>(
     let names = drivers.iter().map(|(name, _)| *name);
     let five_control = names.clone().eq(["five", "trio"]) || names.clone().eq(["five", "half"]);
     let trio_control = names.clone().eq(["trio", "fifo16"]);
-    let mid_control = names.clone().eq(["frame25", "all25"])
-        || names.clone().eq(["frame25", "serial17"])
-        || names.clone().eq(["frame25", "serial32"])
-        || names.clone().eq(["frame25", "midcarry"])
-        || names.clone().eq(["frame25", "midfifo"]);
+    let mid_control =
+        matches!(drivers.as_slice(), [("frame25", _), (variant, _)] if mid_variant(variant));
     let frame_control = names.clone().eq(["framegroup", "deepgroup", "serial20"])
         || names.clone().eq(["framegroup", "frame25"])
         || names.clone().eq(["framegroup", "five"])
@@ -270,24 +267,17 @@ fn screen_captures<const N: usize>(
         .iter()
         .any(|(name, _)| matches!(*name, "inline" | "midcarry"));
     let compare_plain = drivers.iter().any(|(name, _)| {
-        matches!(
-            *name,
-            "unblock"
-                | "ratio"
-                | "serial10"
-                | "five"
-                | "frame25"
-                | "all25"
-                | "serial17"
-                | "serial32"
-                | "midfifo"
-                | "midcarry"
-                | "fold"
-                | "fifo16"
-        )
+        mid_variant(name)
+            || matches!(
+                *name,
+                "unblock" | "ratio" | "serial10" | "five" | "frame25" | "fold" | "fifo16"
+            )
     });
     // Limit execution-order attribution to pinned images with this pairing loop.
     let alternating = drivers.iter().any(|(name, _)| {
+        if mid_variant(name) {
+            return true;
+        }
         matches!(
             *name,
             "asym"
@@ -303,11 +293,6 @@ fn screen_captures<const N: usize>(
                 | "serial20"
                 | "five"
                 | "frame25"
-                | "all25"
-                | "serial17"
-                | "serial32"
-                | "midfifo"
-                | "midcarry"
                 | "fifo16"
                 | "unblock"
                 | "ratio"
@@ -2765,13 +2750,21 @@ fn check_refill_pilot(serial: &str, marker: &str) -> Result<()> {
     crate::cmd_test::verify_refill_record(serial, marker)
 }
 
+// Every frame25 variant uses the same arm order and plain-control analysis.
+fn mid_variant(name: &str) -> bool {
+    matches!(
+        name,
+        "all25" | "serial17" | "serial32" | "midfifo" | "midcarry" | "rq20"
+    )
+}
+
 fn check_pilot_schedule(serial: &str, profile: &str) -> Result<()> {
     if let Some(marker) = refill_pilot(profile) {
         crate::cmd_test::check_child_authority(serial, false)?;
         crate::cmd_test::check_fixed_pressure(serial, true)?;
         return check_refill_pilot(serial, marker);
     }
-    if !matches!(
+    let other_pilot = matches!(
         profile,
         "pilot"
             | "quick"
@@ -2789,11 +2782,6 @@ fn check_pilot_schedule(serial: &str, profile: &str) -> Result<()> {
             | "serial20"
             | "five"
             | "frame25"
-            | "all25"
-            | "serial17"
-            | "serial32"
-            | "midfifo"
-            | "midcarry"
             | "trio"
             | "half"
             | "rqhalf"
@@ -2817,7 +2805,8 @@ fn check_pilot_schedule(serial: &str, profile: &str) -> Result<()> {
             | "cross"
             | "phase"
             | "req20"
-    ) {
+    );
+    if !mid_variant(profile) && !other_pilot {
         return checked_schedule(serial, "normal");
     }
     checked_schedule(&normalize_pilot(serial, profile)?, "normal")
@@ -2897,6 +2886,10 @@ fn normalize_pilot(serial: &str, profile: &str) -> Result<String> {
         ),
         "half" => (
             TRACE_BOUND.replace("2000/50000", "200/5000 100/2500 2000/50000"),
+            TRACE_REFILLS.to_owned(),
+        ),
+        "rq20" => (
+            TRACE_BOUND.replace("2000/50000", "800/20000 1000/25000 2000/50000"),
             TRACE_REFILLS.to_owned(),
         ),
         "serial32" => (

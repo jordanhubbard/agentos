@@ -1,0 +1,12 @@
+#492. Change only the pressure requester from 1000/25000 to 800/20000 us.
+Keep serial 1000/25000 and collector 2000/50000, all at 4%, 56 refills,
+zero flags and priorities 150/225/235. Test whether shorter requester
+replenishment helps when the serial service still has budget. Check the
+full patch and retain identical timed requester, collector and serial
+ELF hashes. Alternate rq20-1 mid-1 mid-2 rq20-2 rq20-3 mid-3 rx restored.
+Require full STATUS frame, grouped collector, 100 alternating pressure
+pairs per timed boot, original baseline, authority, ordered decisions,
+loss, recovery, one second deadline and RX checks. All three candidates
+must pass all six strict costs (median rate loss below 5% and p99 increase
+below 10% for direct, batch and combined) before a separate 30-boot test.
+Keep all misses. If a launch fails, stop and restore stock.
