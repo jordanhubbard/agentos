@@ -126,8 +126,19 @@ const MID_RUNS: [&str; 8] = [
 ];
 
 use crate::cmd_test::qualification::trace_series::{
-    ALL25_IMAGE, ALL25_RX, SERIAL17_IMAGE, SERIAL17_RX,
+    ALL25_IMAGE, ALL25_RX, MIDFIFO_IMAGE, MIDFIFO_RX, SERIAL17_IMAGE, SERIAL17_RX,
 };
+const FIFO_SERVICE: &str = "a724e2b898e3a693507882e52936251edaacd9ae7ab18a38186fc5757949fc07";
+const MIDFIFO_RUNS: [&str; 8] = [
+    "midfifo-1",
+    "mid-1",
+    "mid-2",
+    "midfifo-2",
+    "midfifo-3",
+    "mid-3",
+    "rx",
+    "restored",
+];
 const SERIAL17_RUNS: [&str; 8] = [
     "serial17-1",
     "mid-1",
@@ -155,7 +166,9 @@ fn check_rotation(root: &Path, order: [&str; 8], rx_image: &str) -> Result<()> {
     );
     for name in order {
         let (image, parts) = match name {
+            "rx" if order == MIDFIFO_RUNS => (rx_image, (rx.0, rx.1, FIFO_SERVICE)),
             "rx" => (rx_image, rx),
+            _ if name.starts_with("midfifo-") => (MIDFIFO_IMAGE, (TIMED.0, TIMED.1, FIFO_SERVICE)),
             _ if name.starts_with("serial17-") => (SERIAL17_IMAGE, TIMED),
             _ if name.starts_with("all25-") => (ALL25_IMAGE, TIMED),
             "restored" => (STOCK, UNTREATED),
@@ -297,6 +310,18 @@ fn serial17_rotation() -> Result<()> {
     )
 }
 
+#[test]
+#[ignore = "requires midfifo rotation"]
+fn midfifo_rotation() -> Result<()> {
+    compare_mid(
+        "midfifo",
+        MIDFIFO_RUNS,
+        MIDFIFO_IMAGE,
+        MIDFIFO_RX,
+        "MIDFIFO_SCREEN",
+    )
+}
+
 fn compare_mid(profile: &str, order: [&str; 8], image: &str, rx: &str, gate: &str) -> Result<()> {
     let root = PathBuf::from(std::env::var("SCHED_WORK")?);
     check_rotation(&root, order, rx)?;
@@ -305,10 +330,15 @@ fn compare_mid(profile: &str, order: [&str; 8], image: &str, rx: &str, gate: &st
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/jan01/trace-frame-mid");
     mid_builds(&prior)?;
     remember_rotation(&prior, &MID_RUNS, &mut seen)?;
-    if profile == "serial17" {
+    if matches!(profile, "serial17" | "midfifo") {
         let earlier = prior.with_file_name("trace-all25");
         check_rotation(&earlier, ALL25_RUNS, ALL25_RX)?;
         remember_rotation(&earlier, &ALL25_RUNS, &mut seen)?;
+    }
+    if profile == "midfifo" {
+        let earlier = prior.with_file_name("trace-serial17");
+        check_rotation(&earlier, SERIAL17_RUNS, SERIAL17_RX)?;
+        remember_rotation(&earlier, &SERIAL17_RUNS, &mut seen)?;
     }
     let [control, candidate] = screen_captures(
         &root,
@@ -405,19 +435,46 @@ fn serial17_requires_exact_reservations() -> Result<()> {
 // A local *.elf file can satisfy check_rotation while missing from Git.
 // These are text digest reports, not the linked binaries they describe.
 #[test]
-fn serial17_reports_survive_checkout() -> Result<()> {
-    let paired = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../docs/qualification/jan01/trace-serial17/paired");
-    let reports = SERIAL17_RUNS.map(|name| format!("{name}.elf"));
-    let indexed = std::process::Command::new("git")
-        .current_dir(&paired)
-        .args(["ls-files", "--error-unmatch", "--"])
-        .args(&reports)
-        .output()?;
-    ensure!(
-        indexed.status.success(),
-        "serial17 reports missing from Git index: {}",
-        String::from_utf8_lossy(&indexed.stderr)
-    );
+fn rotation_reports_survive_checkout() -> Result<()> {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/jan01");
+    for (profile, runs) in [("serial17", SERIAL17_RUNS), ("midfifo", MIDFIFO_RUNS)] {
+        let reports = runs.map(|name| format!("{name}.elf"));
+        let indexed = std::process::Command::new("git")
+            .current_dir(root.join(format!("trace-{profile}/paired")))
+            .args(["ls-files", "--error-unmatch", "--"])
+            .args(&reports)
+            .output()?;
+        ensure!(
+            indexed.status.success(),
+            "{profile} reports missing from Git index: {}",
+            String::from_utf8_lossy(&indexed.stderr)
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn fifo_schedule_does_not_identify_the_service() -> Result<()> {
+    let root =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/jan01/trace-midfifo");
+    check_rotation(&root, MIDFIFO_RUNS, MIDFIFO_RX)?;
+    let paired = root.join("paired");
+    for (name, other) in [("midfifo-1", FRAME_MID_IMAGE), ("mid-1", MIDFIFO_IMAGE)] {
+        let raw = read_receipt(&paired, name, 0)?;
+        let serial = framed_serial(&raw)?;
+        check_pilot_schedule(serial, "midfifo")?;
+        check_pilot_schedule(serial, "frame25")?;
+        ensure!(!trace_image::parse(&raw)
+            .context("launch")?
+            .matches_pilot(LOADER, other));
+    }
+    ensure!(check_build(&paired, "midfifo-1", MIDFIFO_IMAGE, Some(TIMED)).is_err());
+    ensure!(check_build(
+        &paired,
+        "mid-1",
+        FRAME_MID_IMAGE,
+        Some((TIMED.0, TIMED.1, FIFO_SERVICE))
+    )
+    .is_err());
     Ok(())
 }

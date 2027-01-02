@@ -256,8 +256,9 @@ fn screen_captures<const N: usize>(
     let names = drivers.iter().map(|(name, _)| *name);
     let five_control = names.clone().eq(["five", "trio"]) || names.clone().eq(["five", "half"]);
     let trio_control = names.clone().eq(["trio", "fifo16"]);
-    let mid_control =
-        names.clone().eq(["frame25", "all25"]) || names.clone().eq(["frame25", "serial17"]);
+    let mid_control = names.clone().eq(["frame25", "all25"])
+        || names.clone().eq(["frame25", "serial17"])
+        || names.clone().eq(["frame25", "midfifo"]);
     let frame_control = names.clone().eq(["framegroup", "deepgroup", "serial20"])
         || names.clone().eq(["framegroup", "frame25"])
         || names.clone().eq(["framegroup", "five"])
@@ -274,6 +275,7 @@ fn screen_captures<const N: usize>(
                 | "frame25"
                 | "all25"
                 | "serial17"
+                | "midfifo"
                 | "fold"
                 | "fifo16"
         )
@@ -297,6 +299,7 @@ fn screen_captures<const N: usize>(
                 | "frame25"
                 | "all25"
                 | "serial17"
+                | "midfifo"
                 | "fifo16"
                 | "unblock"
                 | "ratio"
@@ -2775,6 +2778,7 @@ fn check_pilot_schedule(serial: &str, profile: &str) -> Result<()> {
             | "frame25"
             | "all25"
             | "serial17"
+            | "midfifo"
             | "trio"
             | "half"
             | "rqhalf"
@@ -2888,7 +2892,7 @@ fn normalize_pilot(serial: &str, profile: &str) -> Result<String> {
             TRACE_BOUND.replace("2000/50000", "1000/25000 1000/25000 1000/25000"),
             TRACE_REFILLS.to_owned(),
         ),
-        "frame25" => (
+        "frame25" | "midfifo" => (
             TRACE_BOUND.replace("2000/50000", "1000/25000 1000/25000 2000/50000"),
             TRACE_REFILLS.to_owned(),
         ),
