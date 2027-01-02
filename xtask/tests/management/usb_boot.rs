@@ -154,6 +154,7 @@ fn attached_pair() -> Result<()> {
 enum PairImage {
     Original,
     Console,
+    Rebuilt,
 }
 
 impl PairImage {
@@ -164,6 +165,9 @@ impl PairImage {
             }
             Self::Console => {
                 include_str!("../../../docs/qualification/jan02/pair-display/build.sha256")
+            }
+            Self::Rebuilt => {
+                include_str!("../../../docs/qualification/jan02/repeat-media/build.sha256")
             }
         }
     }
@@ -963,10 +967,14 @@ fn replacement(
 #[test]
 #[ignore = "install from pinned offline pair media without either source disk"]
 fn persist_media() -> Result<()> {
+    persist_received(PairImage::Original)
+}
+
+fn persist_received(profile: PairImage) -> Result<()> {
     report("MGMT_RESULT", |out| {
         qualify_inner(
             out,
-            UsbMode::PersistMedia(PairImage::Original),
+            UsbMode::PersistMedia(profile),
             Some(installed_pc::Scenario::Journal),
             false,
             reboot::LateStatus::Resume,
@@ -2134,15 +2142,13 @@ fn short_install() -> Result<()> {
 #[test]
 #[ignore = "requires the separately pinned PC99 and Arm virt console kit"]
 fn persist_console() -> Result<()> {
-    report("MGMT_RESULT", |out| {
-        qualify_inner(
-            out,
-            UsbMode::PersistMedia(PairImage::Console),
-            Some(installed_pc::Scenario::Journal),
-            false,
-            reboot::LateStatus::Resume,
-        )
-    })
+    persist_received(PairImage::Console)
+}
+
+#[test]
+#[ignore = "requires the reproducible PC99 and Arm virt console kit"]
+fn persist_rebuilt() -> Result<()> {
+    persist_received(PairImage::Rebuilt)
 }
 
 #[test]
@@ -2157,13 +2163,21 @@ fn pair_media_profiles() -> Result<()> {
         ensure!(fs::read_to_string(image.join("SHA256SUMS"))? == profile.manifest());
         Ok(())
     };
-    for (profile, expected, other) in [
-        (PairImage::Original, &original, &console),
-        (PairImage::Console, &console, &original),
-    ] {
-        stage(profile, expected)?;
-        let err = stage(profile, other).unwrap_err().to_string();
-        ensure!(err.contains("hash mismatch") && err.contains("installer.raw"));
+    let mut kits = vec![
+        (PairImage::Original, original),
+        (PairImage::Console, console.clone()),
+    ];
+    if let Some(path) = env::var_os("QEMU_PAIR_REBUILT") {
+        kits.push((PairImage::Rebuilt, PathBuf::from(path)));
+    }
+    for (i, (profile, expected)) in kits.iter().enumerate() {
+        stage(*profile, expected)?;
+        for (j, (_, other)) in kits.iter().enumerate() {
+            if i != j {
+                let err = stage(*profile, other).unwrap_err().to_string();
+                ensure!(err.contains("hash mismatch") && err.contains("installer.raw"));
+            }
+        }
     }
     // Modify only fresh copies. Never change the supplied kits.
     let scratch = tempfile::tempdir()?;
