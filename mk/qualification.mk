@@ -5476,6 +5476,13 @@ test-arm-short-discard: test-arm-short
 installer-transfer: export INSTALLER_TRANSFER := 1
 installer-transfer: installer-local-kit
 
+ifeq ($(shell uname -s),Linux)
+.PHONY: test-installer-qmp
+test-host: test-installer-qmp
+test-installer-qmp:
+	cargo test --locked --offline -p xtask --test management -- --exact long_qmp_directory
+endif
+
 .PHONY: test-installer-written-targets test-installer-menu-targets test-installer-usb-targets
 verify-installer-transfer unpack-installer-transfer fit-installer-transfer test-installer-transfer test-installer-written-targets test-installer-menu-targets test-installer-usb-targets:
 	@set -eu; umask 077; log=$$(mktemp); trap 'rm -f "$$log"' EXIT; \
