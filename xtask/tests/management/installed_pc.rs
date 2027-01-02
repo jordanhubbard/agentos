@@ -466,20 +466,7 @@ pub(super) fn run_pc(
             && result["manager"] == boot
             && result["members"] == 2
     );
-    let tick = result["receipt"]["challenge"]
-        .as_u64()
-        .context("missing PC challenge")?;
-    let text = String::from_utf8_lossy(&snapshot).replace('\r', "");
-    let prompt = format!("[rt] PC99 admission challenge=0x{tick:016x}\n");
-    let (prefix, tail) = text.split_once(&prompt).context("PC challenge mismatch")?;
-    ensure!(
-        prefix.matches("[rt] pd started ok").count() == 5
-            && tail.matches("[rt] pd started ok").count() == 2
-            && tail.starts_with("[rt] PC99 admission granted\n")
-            && tail.contains("PC99 survivor calls=32 page intact suspended slots removed unmapped")
-            && tail.contains("[rt] parking on fault_ep")
-            && !text.contains("admission refused")
-    );
+    check_admission_console(&snapshot, &result)?;
     deny(&pool, "PC admission unavailable")?;
     let id = result["receipt"]["request"]
         .as_str()
@@ -1377,6 +1364,23 @@ fn completed_inspection() -> Result<()> {
             && lost["boot"] == recovered.placement["manager"]
             && lost["request"] == recovered.placement["receipt"]["request"]
             && recovered.serial == read_gzip_64k(&dir, "pc.serial.gz")?
+    );
+    Ok(())
+}
+pub(super) fn check_admission_console(snapshot: &[u8], result: &serde_json::Value) -> Result<()> {
+    let tick = result["receipt"]["challenge"]
+        .as_u64()
+        .context("missing PC challenge")?;
+    let text = String::from_utf8_lossy(snapshot).replace('\r', "");
+    let prompt = format!("[rt] PC99 admission challenge=0x{tick:016x}\n");
+    let (prefix, tail) = text.split_once(&prompt).context("PC challenge mismatch")?;
+    ensure!(
+        prefix.matches("[rt] pd started ok").count() == 5
+            && tail.matches("[rt] pd started ok").count() == 2
+            && tail.starts_with("[rt] PC99 admission granted\n")
+            && tail.contains("PC99 survivor calls=32 page intact suspended slots removed unmapped")
+            && tail.contains("[rt] parking on fault_ep")
+            && !text.contains("admission refused")
     );
     Ok(())
 }

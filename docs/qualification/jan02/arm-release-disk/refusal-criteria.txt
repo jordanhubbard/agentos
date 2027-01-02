@@ -1,0 +1,4 @@
+Before firmware fault boots, require undamaged candidate input pins.
+Mutate private files only. In QEMU require same-size corruption to stop at
+hash refusal, extension and stock debug substitution at length refusal.
+Require the U-Boot prompt and no success marker, handoff or later retry.

@@ -6639,3 +6639,39 @@ arm-release-uart-image:
 	cd "$$root"; cmp release/caps release-uart/caps; \
 	for file in release/*.elf; do cmp "$$file" "release-uart/$${file#release/}"; done; \
 	echo "0ac7cfad488895f20e453b119532813268cb2f2e8f7e4c34d1852a31b0dc8309  release-uart/port.img" | sha256sum --strict -c -
+
+.PHONY: arm-release-uart-disk
+arm-release-uart-disk:
+	@set -eu; umask 077; : "$${ARM_DISK_INPUT:?}" "$${ARM_DISK_OUT:?}" "$${ARM_PERIOD_OUT:?}"; \
+	mkdir -m700 "$$ARM_DISK_OUT"; root=$$(realpath "$$ARM_DISK_OUT"); \
+	mkdir "$$root/port" "$$root/virtboot"; cp "$$ARM_DISK_INPUT/boot.tar.gz" "$$ARM_DISK_INPUT/pi.raw" "$$root/"; \
+	cp "$$ARM_PERIOD_OUT/release-uart/port.img" "$$root/port/agentos.img"; \
+	grep '  boot.tar.gz$$' boards/rpi5/inputs.sha256 >"$$root/pins"; \
+	grep '  pi.raw$$' boards/rpi5/rebuild.sha256 >>"$$root/pins"; \
+	cd "$$root"; echo '0ac7cfad488895f20e453b119532813268cb2f2e8f7e4c34d1852a31b0dc8309  port/agentos.img' >>pins; \
+	sha256sum --strict -c pins; tar xf boot.tar.gz -C virtboot --strip-components=1; \
+	$(MAKE) -C virtboot CROSS_COMPILE=aarch64-linux-gnu- qemu_arm64_defconfig; \
+	$(MAKE) -f "$(CURDIR)/boards/rpi5/media.mk" port-boot; \
+	cp virtboot/u-boot.bin port-boot.bin; mv pi.raw port.raw; \
+	mdel -i port.raw@@1048576 ::agentos.img; \
+	TZ=UTC SOURCE_DATE_EPOCH=1720396800 mcopy -i port.raw@@1048576 port/agentos.img ::agentos.img; \
+	sha256sum --strict -c "$(CURDIR)/docs/qualification/jan02/arm-release-disk/candidate.sha256"
+
+.PHONY: test-arm-release-disk
+test-arm-release-disk:
+	@set -eu; umask 077; : "$${MGMT_RESULT:?}" "$${ARM_DISK_OUT:?}" "$${MGMT_ARM:?}" "$${ARM_PERIOD_OUT:?}" "$${PC99_ADMIT_DISK:?}"; \
+	mkdir -m700 "$$MGMT_RESULT"; root=$$(realpath "$$MGMT_RESULT"); i=0; \
+	for p in debug release-uart release-uart debug release-uart debug debug release-uart; do \
+	  i=$$((i+1)); name=$$i-$$p; rc=0; \
+	  ARM_DISK_PROFILE=$$p MGMT_RESULT="$$root/$$name" timeout -k 10 300 \
+	    cargo test --locked --offline -p xtask --test management -- --ignored --exact period::disk::placement --nocapture >"$$root/$$name.log" 2>&1 || rc=$$?; \
+	  echo "$$rc" >"$$root/$$name.rc"; echo "$$name $$rc"; \
+	done; \
+	timeout -k 5 120 cargo test --locked --offline -p xtask --test management -- --ignored --exact period::disk::screen --nocapture; \
+	jq -e '.passed == true' "$$root/screen.json"
+
+.PHONY: test-arm-release-disk-refusal
+test-arm-release-disk-refusal:
+	@test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
+	timeout -k 5 120 cargo test --locked --offline -p xtask --test management -- --ignored --exact period::disk::refusals --nocapture
+	@jq -e '.passed == true and .physical == false' "$$MGMT_RESULT/result.json"

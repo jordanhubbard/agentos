@@ -1,0 +1,19 @@
+Linux 7.0.0-56-generic
+c06c91b093cc56e40be26180e34fd6193aaea20a
+rustc 1.98.0 (88d9e12ae 2026-08-18)
+cargo 1.98.0 (797e8a9bc 2026-08-05)
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+aarch64-linux-gnu-gcc (Ubuntu 15.2.0-16ubuntu1) 15.2.0
+df3c66f15d5736094da21d45506c81027091c5a28f7b8f358bbef616a261a530  /var/tmp/aos-ard.9dAP9aBB/bison_2%3a3.8.2+dfsg-1ubuntu0.26.04.1_amd64.deb
+622d3959e0424ca276a01946a44a30c327d4bd6963f96b070b94e9b80b541bb8  /var/tmp/aos-ard.9dAP9aBB/flex_2.6.4-8.2build2_amd64.deb
+1890e37e38fd64bc10630e508f4a013a76bddbe05be2ed89e68df28463712b55  /var/tmp/aos-ard.9dAP9aBB/m4_1.4.21-1_amd64.deb
+e7c5f29e0f5cdb007ba4787d0611a824ba2072563aa3b08b0968811989d0b58f  /var/tmp/aos-port.Vk5ufgDf/four/admission/../build/pi.raw
+b7f6137acc89e4a939075600de3a04cc3a8602fa936194c27bd9a14005bc61fd  /var/tmp/aos-port.Vk5ufgDf/four/admission/../build/boot.tar.gz
+37d7313c184fbb7ac673c4223cc3b1c00ab8ac74bf63f19f3e854b1144ba0a27  /var/tmp/arm-cells.rsOt9Eyk/pc.raw
+2af0a9521ea5e4a9cffd5ce3851cd16afc0b96ce989f31b933c89c6126f1f368  /var/tmp/aos-port.Vk5ufgDf/four/admission/port-boot.bin
+0dfd270ec15293ca1a2e65cc8a67cad64c17e9f449438d54f4b9b03cd0b55fc7  /var/tmp/aos-port.Vk5ufgDf/four/admission/port.raw
+4913227ce538e3220ce52f0e827ebab8260137ac244a6b9d25d0f80103c7e455  /var/tmp/aos-ard.9dAP9aBB/disk/port.raw
+ff9dc3e1b0d8b0bdd5911cb2d5974468f845aa82f9c803a21dc4810ab9b61bb0  /var/tmp/aos-ard.9dAP9aBB/disk/port-boot.bin
+/var/tmp/aos-ard.9dAP9aBB/disk/port.raw: DOS/MBR boot sector; partition 1 : ID=0xc, active, start-CHS (0x0,32,33), end-CHS (0xc,60,48), startsector 2048, 194560 sectors
+/var/tmp/arm-cells.rsOt9Eyk/pc.raw:      DOS/MBR boot sector; partition 1 : ID=0xee, start-CHS (0x0,0,2), end-CHS (0x8,105,33), startsector 1, 135167 sectors, extended partition table (last)

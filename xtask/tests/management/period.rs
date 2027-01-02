@@ -32,6 +32,9 @@ fn placement() -> Result<()> {
 #[path = "period/fixed.rs"]
 mod fixed;
 
+#[path = "period/disk.rs"]
+mod disk;
+
 #[path = "period/stores.rs"]
 mod stores;
 
@@ -96,7 +99,11 @@ fn trial(out: &Path, profile: &str, topology: Option<topology::Trial>) -> Result
     copy_input(&source, &image, 3 << 20)?;
     check(&image, digest)?;
     if disk {
-        prepare_inputs(dir)?;
+        if profile == "release-uart" {
+            disk::prepare(dir)?;
+        } else {
+            prepare_inputs(dir)?;
+        }
         ok(Command::new("mcopy")
             .current_dir(dir)
             .args(["-i", "port.raw@@1048576", "::agentos.img", "extracted"])
@@ -138,20 +145,13 @@ fn trial(out: &Path, profile: &str, topology: Option<topology::Trial>) -> Result
         cmd.args(["-plugin", "./stores.so"]);
     }
     if disk {
-        cmd.args([
-            "-bios",
-            "port-boot.bin",
-            "-drive",
-            "if=none,id=media,format=raw,readonly=on,file=port.raw",
-            "-device",
-            "virtio-blk-pci,drive=media",
-        ]);
+        cmd.args(disk::DISK_ARGS);
     } else {
         cmd.args(["-device", LOADER]);
     }
     let mut target = vm(&mut cmd, &out.join("target.qemu"))?;
     let pid = target.0.id();
-    if matches!(profile, "debug" | "release" | "release-uart") {
+    if !disk && matches!(profile, "debug" | "release" | "release-uart") {
         // Release has no debug output. Give all arms the same delay.
         // Only the six validated frames can establish progress.
         sleep(Duration::from_secs(1));
@@ -160,7 +160,12 @@ fn trial(out: &Path, profile: &str, topology: Option<topology::Trial>) -> Result
         let start = Instant::now();
         loop {
             let text = c.command("if test -f /run/target; then cat /run/target; fi")?;
-            if text.contains("AOS node management UART ready") {
+            let marker = if profile == "release-uart" {
+                "## Starting application at 0x70000000 ..."
+            } else {
+                "AOS node management UART ready"
+            };
+            if text.contains(marker) {
                 ensure!(text.matches("AOS payload matched").count() == usize::from(disk));
                 fs::write(out.join("console"), text)?;
                 break;
@@ -220,7 +225,9 @@ fn trial(out: &Path, profile: &str, topology: Option<topology::Trial>) -> Result
             single()
         }
     };
-    if topology.is_none() {
+    if disk && matches!(profile, "debug" | "release-uart") {
+        disk::record(out, profile, pid, &boot)?;
+    } else if topology.is_none() {
         fs::write(
             out.join("launch.json"),
             serde_json::to_vec(&json!({
