@@ -7,7 +7,8 @@ const ID: &str = "0123456789abcdef0123456789abcdef";
 
 fn pin(profile: &str) -> Result<&'static str> {
     Ok(match profile {
-        "stock" | "debug" | "stores" | "set-a" | "set-b" | "tcg-single" | "tcg-multi" => {
+        "stock" | "debug" | "stores" | "set-a" | "set-b" | "tcg-single" | "tcg-multi"
+        | "util-0" | "util-1024" => {
             "981323a19b10e8f4d637299729651d3fcf945cfb6711970c2212b44705122436"
         }
         "release" => "f6f9ab141bd618ed5fb34db2bb49cfc8e454f026dfde936b4aff93b630a4ab0a",
@@ -40,7 +41,7 @@ const LOADER: &str = "loader,file=port.img,addr=0x70000000,cpu-num=0,force-raw=o
 
 fn target_args(profile: &str) -> Vec<&'static str> {
     let accel = match profile {
-        "tcg-multi" => "tcg,thread=multi",
+        "tcg-multi" | "util-0" | "util-1024" => "tcg,thread=multi",
         "tcg-single" => Tcg::Single.accel(),
         _ => Tcg::Default.accel(),
     };
@@ -119,7 +120,11 @@ fn trial(out: &Path, profile: &str, topology: Option<topology::Trial>) -> Result
     let mut cmd = match mask.or(restricted.as_deref()) {
         Some(cpu) => {
             let mut restricted = Command::new("taskset");
-            restricted.args(["--cpu-list", cpu, "qemu-system-aarch64"]);
+            restricted.args(["--cpu-list", cpu]);
+            if let Some(min) = fixed::minimum(profile) {
+                restricted.args(["uclampset", "-m", &min.to_string(), "-M", "1024"]);
+            }
+            restricted.arg("qemu-system-aarch64");
             restricted
         }
         None => Command::new("qemu-system-aarch64"),
@@ -163,7 +168,7 @@ fn trial(out: &Path, profile: &str, topology: Option<topology::Trial>) -> Result
             sleep(Duration::from_millis(100));
         }
     }
-    if matches!(profile, "tcg-single" | "tcg-multi") {
+    if matches!(profile, "tcg-single" | "tcg-multi") || fixed::minimum(profile).is_some() {
         fs::write(
             out.join("threads.json"),
             serde_json::to_vec(&json!({
@@ -223,7 +228,7 @@ fn trial(out: &Path, profile: &str, topology: Option<topology::Trial>) -> Result
         )?;
     }
     let result = if mask.is_some() {
-        fixed::capture(out, admin.0.id(), pid, &boot, launch)
+        fixed::capture(out, admin.0.id(), pid, &boot, profile, launch)
     } else if let Some(t) = topology {
         topology::observe(out, dir, pid, t.cpu, launch)
     } else {
@@ -332,6 +337,7 @@ fn evaluate(root: &Path, candidate: &str) -> Result<Value> {
         "half" => ["stock", "half"],
         "set-b" => ["set-a", "set-b"],
         "tcg-single" => ["tcg-multi", "tcg-single"],
+        "util-1024" => ["util-0", "util-1024"],
         "stores" => ["stock", "stores"],
         "release" => ["debug", "release"],
         _ => anyhow::bail!("unknown candidate"),
@@ -362,14 +368,14 @@ fn evaluate(root: &Path, candidate: &str) -> Result<Value> {
         // Legacy burst/release captures predate the launch record.
         if matches!(
             candidate,
-            "uart" | "half" | "stores" | "set-b" | "tcg-single"
+            "uart" | "half" | "stores" | "set-b" | "tcg-single" | "util-1024"
         ) || dir.join("launch.json").try_exists()?
         {
             let submission = read("arm-submission.json")?;
-            if matches!(candidate, "set-b" | "tcg-single") {
+            if fixed::mask(profile).is_some() {
                 fixed::verify(&dir, profile, &submission)?;
             }
-            if candidate == "tcg-single" {
+            if matches!(candidate, "tcg-single" | "util-1024") {
                 verify_threads(&dir, profile, &submission)?;
             }
             let pid = submission["arm_pid"].as_u64().context("Arm PID")?;
@@ -386,7 +392,7 @@ fn evaluate(root: &Path, candidate: &str) -> Result<Value> {
         max[arm] = max[arm].max(row["elapsed_ns"].as_u64().context("elapsed")?);
         if profile == "stores" {
             row["stores"] = stores::report(&dir)?;
-        } else if matches!(candidate, "stores" | "set-b" | "tcg-single") {
+        } else if candidate == "stores" || fixed::mask(profile).is_some() {
             ensure!(
                 !dir.join("stores.txt").try_exists()? && !dir.join("stores.txt.gz").try_exists()?
             );
