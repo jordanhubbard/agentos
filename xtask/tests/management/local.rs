@@ -6,6 +6,8 @@ use xtask::cmd_test::qualification::{WrittenPair, WrittenProfile};
 use xtask::media_transfer::{private_parent, transfer};
 #[path = "inventory.rs"]
 mod inventory;
+#[path = "pi_notices.rs"]
+mod pi_notices;
 #[path = "sources.rs"]
 mod sources;
 
