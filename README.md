@@ -6,6 +6,11 @@ hosts Linux and FreeBSD as virtio guests. QEMU is the hardware emulator used
 for prototyping; the same driver PDs that own QEMU's virtio devices today are
 meant to own real devices on a board.
 
+With the [offline diagnostic receiver](docs/qualification/jan02/offline-targets/),
+run `make GUEST_OS=none test-installer-offline-targets` to verify all three
+received images, rehearse keyboard installation on disposable USB files,
+boot the PC copy twice and read the Pi payload without executing it.
+
 Prepare [PC and Pi diagnostic images](docs/qualification/dec31/install-menu/) on Linux with `make GUEST_OS=none install-media`. Choose [option 3](docs/qualification/jan01/fitted-transfer/OPERATOR.md) to transfer a keyboard installer sized for a separate USB drive, or [option 4](docs/qualification/jan01/ssh-menu/) for a private SSH management environment. For a Pi 5B with a physically isolated debug cable, [option 5](docs/qualification/jan01/control-menu/) adds UART control without login. Use the [pinned SSH client](docs/qualification/jan01/ssh-access/OPERATOR.md) for the root shell, installer or console captures. Physical installation remains unqualified.
 
 For a PC without COM1, [option 6](docs/qualification/jan02/keyboard-consent/) prepares a local keyboard installer with a separate Pi diagnostic. The PC requires F10 then F6 within 12 seconds on every boot. This option has no SSH service. [Option 7](docs/qualification/jan02/ssh-local-keys/) combines the same local PC key sequence with SSH on the separate management station.
