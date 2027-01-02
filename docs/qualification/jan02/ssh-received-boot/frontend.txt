@@ -1,0 +1,5 @@
+PASS private PTY board, capacity, digest, no-color, narrow, malformed and nonterminal paths
+PASS cancellation, confirmation, pin and choice
+PASS PTY verification
+PASS no overwrite
+PASS symlink, corrupt sibling, decoder pin and FIFO refusal
