@@ -1,0 +1,1 @@
+{"error":"exit status: 1 PC submission MGMT_MANAGER=90b3fb77-f081-4b85-9f61-0c2d4a161a8f MGMT_REQUEST=cb3c62592e4c685a55b14fa6d9f718de\nError: placement unconfirmed, fence and reconcile before reuse\n\nCaused by:\n    management SSH failed\n","passed":false}

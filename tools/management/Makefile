@@ -10,11 +10,13 @@ image:
 	test -n "$$MGMT_OUT" && test -n "$$MGMT_DEPS"
 	# Reuse the local image's no-SSH policy for QEMU admission payloads.
 	admission=0
+	pressure=0
 	pi_control=0
 	case "$$MGMT_STAGE" in
 	  usb-pi-control) pi_control=1; MGMT_STAGE=usb-menu ;;
 	  usb-pi-control-local) pi_control=1; MGMT_STAGE=usb-local ;;
 	  usb-primary-local) admission=2; MGMT_STAGE=usb-local ;;
+	  usb-pressure-local) admission=2; pressure=1; MGMT_STAGE=usb-local ;;
 	  usb-admission-local) admission=1; MGMT_STAGE=usb-local ;;
 	  usb-admission) admission=1 ;;
 	esac
@@ -103,6 +105,7 @@ image:
 	      test -f "$$file" && test ! -L "$$file"
 	      # The two fixed admission images have no interchangeable physical board profile.
 	      pin=37d7313c184fbb7ac673c4223cc3b1c00ab8ac74bf63f19f3e854b1144ba0a27
+	      if [[ "$$board" = pc99 && "$$pressure" = 1 ]]; then pin=$$(cut -c1-64 ../../boards/installer/pc-pressure.sha256); fi
 	      if [[ "$$board" = arm-virt ]]; then pin=$$(grep "  admission/port.raw$$" ../../boards/qemu-aarch64/admission.sha256 | cut -c1-64); fi
 	      if [[ "$$board" = arm-virt && "$$admission" = 2 ]]; then pin=$$(grep "  qemu_virt_aarch64[.]raw$$" ../../boards/rpi5/primary.sha256 | cut -c1-64); fi
 	      test "$$(sha256sum "$$file" | cut -c1-64)" = "$$pin" || { echo "Invalid $$board admission disk" >&2; exit 1; }
