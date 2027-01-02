@@ -1,0 +1,4 @@
+{"scenario":"control","passed":true}
+{"scenario":"readback-control","passed":true}
+{"scenario":"readback-damaged","passed":true}
+{"scenario":"control-debug","passed":true}

@@ -1548,7 +1548,27 @@ impl WrittenPair {
     }
 
     pub fn menu_receipt(path: &Path, profile: WrittenProfile) -> Result<Self> {
-        Self::menu(&serde_json::from_slice(&receipt_bytes(path)?)?, profile)
+        Ok(Self::menu_input(path, profile)?.0)
+    }
+
+    // Keep the same bounded receipt through the post-install checks.
+    pub fn menu_input(path: &Path, profile: WrittenProfile) -> Result<(Self, Value)> {
+        let receipt = serde_json::from_slice(&receipt_bytes(path)?)?;
+        Ok((Self::menu(&receipt, profile)?, receipt))
+    }
+
+    pub fn check_menu_disks(receipt: &Value, disks: &Value) -> Result<()> {
+        for name in ["pc99", "pi5b"] {
+            let expected = &receipt["evidence"][name];
+            ensure!(
+                expected["sha256"].is_string()
+                    && expected["bytes"].is_u64()
+                    && disks[name]["sha256"] == expected["sha256"]
+                    && disks[name]["bytes"] == expected["bytes"],
+                "wrong SSH {name} target"
+            );
+        }
+        Ok(())
     }
 
     pub(super) fn menu(receipt: &Value, profile: WrittenProfile) -> Result<Self> {
@@ -1578,7 +1598,7 @@ impl WrittenPair {
         self.pi.disk == PI_CONTROL.disk
     }
 
-    pub(super) fn check_installed(
+    pub fn check_installed(
         receipt: &Value,
         profile: WrittenProfile,
         targets: &Value,

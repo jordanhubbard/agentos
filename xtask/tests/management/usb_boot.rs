@@ -163,7 +163,7 @@ enum UsbMode {
     Enrolled,
     FittedLoopback,
     FittedTargets(WrittenProfile),
-    MenuTargets(WrittenPair),
+    MenuTargets(WrittenPair, WrittenProfile, serde_json::Value),
     MonitoredLoopback,
     MonitoredControl,
     NoCom,
@@ -173,7 +173,7 @@ enum UsbMode {
 
 impl UsbMode {
     fn control(&self) -> bool {
-        if let Self::MenuTargets(pair) = self {
+        if let Self::MenuTargets(pair, ..) = self {
             return pair.pi_control();
         }
         matches!(
@@ -188,12 +188,12 @@ impl UsbMode {
     fn monitored(&self) -> bool {
         matches!(
             self,
-            Self::MonitoredLoopback | Self::MonitoredControl | Self::MenuTargets(_)
+            Self::MonitoredLoopback | Self::MonitoredControl | Self::MenuTargets(..)
         )
     }
     fn targets(&self) -> Option<WrittenPair> {
         match self {
-            Self::MenuTargets(pair) => Some(*pair),
+            Self::MenuTargets(pair, ..) => Some(*pair),
             Self::FittedTargets(profile) => Some((*profile).into()),
             _ => None,
         }
@@ -355,6 +355,9 @@ fn qualify_inner(
             let hash = env::var(key)?;
             ensure!(hash.len() == 64 && hash.bytes().all(|x| x.is_ascii_hexdigit()));
             evidence[name] = json!({"bytes":bytes,"sha256":hash});
+        }
+        if let UsbMode::MenuTargets(_, _, receipt) = &mode {
+            WrittenPair::check_menu_disks(receipt, &evidence)?;
         }
     } else if !received {
         let mut make = Command::new("make");
@@ -649,6 +652,9 @@ fn qualify_inner(
             evidence["pi5b"]["sha256"].as_str().context("Pi pin")?,
         )?;
         disks.close()?;
+        if let UsbMode::MenuTargets(_, selected, receipt) = &mode {
+            WrittenPair::check_installed(receipt, *selected, &targets)?;
+        }
         fs::write(
             out.join("targets.json"),
             serde_json::to_vec_pretty(&targets)?,
@@ -1797,9 +1803,8 @@ fn menu_written(profile: WrittenProfile) -> Result<()> {
     let receipt = PathBuf::from(
         env::var_os("BOOT_RECEIPT").ok_or_else(|| anyhow::anyhow!("missing provision receipt"))?,
     );
-    fitted_check(UsbMode::MenuTargets(WrittenPair::menu_receipt(
-        &receipt, profile,
-    )?))
+    let (pair, report) = WrittenPair::menu_input(&receipt, profile)?;
+    fitted_check(UsbMode::MenuTargets(pair, profile, report))
 }
 
 fn fitted_check(mode: UsbMode) -> Result<()> {

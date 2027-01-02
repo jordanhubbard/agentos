@@ -5054,15 +5054,21 @@ media-writer:
 	$(CC) -Wall -Wextra -Werror -O2 tools/media-writer/writer.c -o _build/tools/agentos-write -lcrypto -lzstd
 
 # Only a new private file is attached as a writable drive.
-.PHONY: test-control-usb-readback
-test-media-writer test-control-usb-readback: media-writer media-readback
+.PHONY: test-control-usb-readback test-control-usb-install test-ssh-usb-install
+test-media-writer test-control-usb-readback test-control-usb-install test-ssh-usb-install: media-writer media-readback
 	@set -eu; umask 077; \
 	lab=$$(mktemp -d /var/tmp/agentos-usb.XXXXXXXX); echo "Evidence: $$lab"; \
 	writes='changed hidden split cancel fixed nonblank digest capacity io pc99 pi5b'; \
 	reads='pc99 pi5b serial stale wrong-size fixed damaged'; \
-	if test "$@" = test-control-usb-readback; then \
-	  trap 'rm -f "$$lab/root/raw" "$$lab/initrd" "$$lab/control.raw" "$$lab/damaged.raw"' EXIT; \
-	  writes=control; reads='control damaged'; \
+	setup=; install=; writer_ram=1536; \
+	case "$@" in \
+	  test-control-usb-readback) setup=control;; \
+	  test-control-usb-install) setup=control; install=test-pi-control-menu-targets;; \
+	  test-ssh-usb-install) setup=diagnostic; install=test-installer-ssh-menu-targets;; \
+	esac; \
+	if test -n "$$setup"; then \
+	  trap 'rm -f "$$lab/root/raw" "$$lab/initrd" "$$lab/$$setup.raw" "$$lab/damaged.raw"' EXIT; \
+	  writes=$$setup; reads="$$setup damaged"; writer_ram=2048; \
 	  test -f "$$SSH_SETUP_RAW" && test ! -L "$$SSH_SETUP_RAW" && \
 	    test "$$(stat -c %s -- "$$SSH_SETUP_RAW")" = 201327104 || exit 1; \
 	  src=$$(realpath -- "$$SSH_SETUP_RAW"); \
@@ -5089,9 +5095,9 @@ test-media-writer test-control-usb-readback: media-writer media-readback
 	    capacity) marker='wrong capacity or sector size';; \
 	    io) printf '[inject-error]\nevent = "write_aio"\nerrno = "5"\nonce = "off"\nimmediately = "on"\n' >fail.conf; disk="blkdebug:fail.conf:$$scenario.raw"; marker='body flush failed';; \
 	    pc99|pi5b) board=$$scenario; marker='Verified full disk SHA-256';want=0;; \
-	    control) marker='Verified full disk SHA-256'; want=0;; \
+	    control|diagnostic) marker='Verified full disk SHA-256'; want=0;; \
 	  esac; \
-	  if test "$$scenario" = control; then image=$$src; bytes=201327104; \
+	  if test -n "$$setup"; then image=$$src; bytes=201327104; \
 	  else image="$$src/agentos-$$board.raw"; test -f "$$image"; \
 	    bytes=$$(stat -c %s "$$image"); test "$$bytes" -le 120000000; fi; \
 	  if test "$$scenario" = capacity; then bytes=$$((bytes+512)); fi; \
@@ -5099,11 +5105,12 @@ test-media-writer test-control-usb-readback: media-writer media-readback
 	  if test "$$scenario" = nonblank; then printf X | dd of="$$scenario.raw" bs=1 seek=$$((bytes-1)) conv=notrunc status=none; fi; \
 	  sha256sum "$$scenario.raw" >before; \
 	  cp "$$image" root/raw; sha256sum root/raw >root/sha; \
-	  if test "$$scenario" = control; then test "$$(cut -c1-64 root/sha)" = "$$SSH_SETUP_SHA256"; fi; \
+	  if test -n "$$setup"; then test "$$(cut -c1-64 root/sha)" = "$$SSH_SETUP_SHA256"; fi; \
 	  if test "$$scenario" = digest; then printf X | dd of=root/raw conv=notrunc status=none; fi; \
 	  (cd root && find . -print0 | cpio --null --quiet -o -H newc) >initrd; \
 	  : >"$$scenario.log"; \
 	  (for tick in $$(seq 1 450); do \
+	    if grep -qF 'Kernel panic - not syncing:' "$$scenario.log"; then break; fi; \
 	    if grep -qF "Enter cancels. Type WRITE AOS-SCRATCH" "$$scenario.log"; then \
 	      if test "$$scenario" = changed && ! grep -qF "after target open" "$$scenario.log"; then sleep 0.1; continue; fi; \
 	      printf "%s\n" "$$answer"; break; \
@@ -5111,7 +5118,7 @@ test-media-writer test-control-usb-readback: media-writer media-readback
 	    if grep -qF "writer-exit=" "$$scenario.log"; then break; fi; \
 	    sleep 0.1; \
 	  done) | /usr/bin/timeout -k 3 45 qemu-system-x86_64 \
-	    -enable-kvm -cpu host -m 1536 -no-reboot -display none -serial stdio -monitor none -nic none \
+	    -enable-kvm -cpu host -m "$$writer_ram" -no-reboot -display none -serial stdio -monitor none -nic none \
 	    -kernel "$$kernel" -initrd initrd -append "console=ttyS0 rootfstype=ramfs quiet panic=1 $$review" \
 	    -device qemu-xhci -drive if=none,id=target,file="$$disk",format=raw,werror=report \
 	    -device usb-storage,drive=target,serial=AOS-SCRATCH,removable=$$removable >"$$scenario.log" 2>&1; \
@@ -5119,15 +5126,15 @@ test-media-writer test-control-usb-readback: media-writer media-readback
 	  if test $$want = 0; then cmp "$$image" "$$scenario.raw"; else sha256sum -c before; fi; \
 	  printf '{"scenario":"%s","passed":true}\n' "$$scenario" >>results.jsonl; \
 	done; \
-	if test "$$writes" = control; then rm -f root/raw; fi; \
+	if test -n "$$setup"; then rm -f root/raw; fi; \
 	for scenario in $$reads; do \
 	  board=pc99; serial=AOS-SCRATCH; removable=on; extra=; want=1; \
 	  test "$$scenario" != pi5b || board=pi5b; \
-	  if test "$$writes" = control; then board=control; extra=INSPECT_FIRST=1; sha=$$SSH_SETUP_SHA256; \
+	  if test -n "$$setup"; then board=$$setup; extra=INSPECT_FIRST=1; sha=$$SSH_SETUP_SHA256; \
 	  else sha=$$(sha256sum "$$src/agentos-$$board.raw" | cut -d' ' -f1); fi; \
 	  disk="$$board.raw"; bytes=$$(stat -c %s "$$disk"); \
 	  case $$scenario in \
-	    pc99|pi5b|control) want=0; marker='Verified read-only /dev/sda USB AOS-SCRATCH seq ';; \
+	    pc99|pi5b|control|diagnostic) want=0; marker='Verified read-only /dev/sda USB AOS-SCRATCH seq ';; \
 	    serial) serial=OTHER; marker='wrong USB serial';; \
 	    stale) extra=STALE=1; marker='disk changed since listing';; \
 	    wrong-size) bytes=$$((bytes+512)); marker='wrong capacity';; \
@@ -5145,18 +5152,25 @@ test-media-writer test-control-usb-readback: media-writer media-readback
 	    -device qemu-xhci -drive if=none,id=target,file="$$disk",format=raw,readonly=on \
 	    -device usb-storage,drive=target,serial=$$serial,removable=$$removable >"$$log" 2>&1; \
 	  grep -F "$$marker" "$$log"; grep -F "writer-exit=$$want" "$$log"; \
-	  if test "$$writes" = control; then grep -F "/dev/sda  $$bytes bytes  USB AOS-SCRATCH" "$$log" | grep -F 'read-only'; fi; \
+	  if test -n "$$setup"; then grep -F "/dev/sda  $$bytes bytes  USB AOS-SCRATCH" "$$log" | grep -F 'read-only'; fi; \
 	  if test $$want = 0; then grep -F " bytes $$bytes SHA-256 $$sha" "$$log"; \
 	  else ! grep -qF 'Verified read-only' "$$log" || exit 1; fi; \
 	  sha256sum -c before; \
 	  printf '{"scenario":"readback-%s","passed":true}\n' "$$scenario" >>results.jsonl; \
 	done; \
-	if test "$$writes" = control; then \
-	  make -C "$(CURDIR)" GUEST_OS=none SSH_SETUP_RAW="$$lab/control.raw" SETUP_BYTES=201327104 \
-	    MGMT_RESULT="$$lab/debug" test-pi-control-debug; \
-	  jq -e --arg host "$$INSTALLER_HOST_SHA256" --arg pin "$$SSH_SETUP_SHA256" \
-	    '.passed == true and .physical == false and .pi_uart_control == true and .writable_disks == 0 and .host_pub_sha256 == $$host and .installer_sha256 == $$pin' debug/result.json; \
-	  printf '{"scenario":"control-debug","passed":true}\n' >>results.jsonl; \
+	if test -n "$$setup"; then \
+	  debug=test-pi-control-debug; control=true; \
+	  if test "$$setup" = diagnostic; then debug=test-installer-fitted-debug; control=false; fi; \
+	  if test -n "$$install"; then \
+	    make -C "$(CURDIR)" GUEST_OS=none SSH_SETUP_RAW="$$lab/$$setup.raw" SETUP_BYTES=201327104 \
+	      MGMT_RESULT="$$lab/write" "$$install"; \
+	    printf '{"scenario":"%s-install","passed":true}\n' "$$setup" >>results.jsonl; \
+	  fi; \
+	  make -C "$(CURDIR)" GUEST_OS=none SSH_SETUP_RAW="$$lab/$$setup.raw" SETUP_BYTES=201327104 \
+	    MGMT_RESULT="$$lab/debug" "$$debug"; \
+	  jq -e --arg host "$$INSTALLER_HOST_SHA256" --arg pin "$$SSH_SETUP_SHA256" --argjson control "$$control" \
+	    '.passed == true and .physical == false and .pi_uart_control == $$control and .writable_disks == 0 and .host_pub_sha256 == $$host and .installer_sha256 == $$pin' debug/result.json; \
+	  printf '{"scenario":"%s-debug","passed":true}\n' "$$setup" >>results.jsonl; \
 	fi
 
 .PHONY: test-management-usb

@@ -13,6 +13,10 @@ Options 2 and 3 now [test the selected transfer](docs/qualification/jan02/menu-t
 before reporting success, including any setup image resized for a USB drive.
 Options 4 and 5 [verify both disks written during the monitored SSH session](docs/qualification/jan02/ssh-menu-verify/)
 before reporting success. The PC boots twice in QEMU and Arm U-Boot reads the Pi payload without running it.
+To [rehearse from a USB copy](docs/qualification/jan02/ssh-usb-chain/), use
+`make GUEST_OS=none test-ssh-usb-install` for option 4 or
+`make GUEST_OS=none test-control-usb-install` for option 5. Both use
+disposable QEMU disks and check a separate SSH debug boot after installation.
 With a [verified private keyboard kit](docs/qualification/jan01/keyboard-readback/OPERATOR.md),
 run `make GUEST_OS=none test-installer-written-targets` to exercise the installer,
 boot its PC disk twice in QEMU and verify the Pi payload through Arm U-Boot.
