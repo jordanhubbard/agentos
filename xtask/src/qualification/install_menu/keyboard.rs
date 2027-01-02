@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 //! Compose the existing qualification and Make interfaces in private storage.
 use super::super::{private_dir, provision::reviewed_record, repo_root, sha256_file};
-use super::Plan;
+use super::{Plan, WrittenProfile};
 use crate::media_transfer::{bounded_input, copy_input, receive_sized};
 use anyhow::{ensure, Context, Result};
 use serde_json::{json, Value};
@@ -149,9 +149,13 @@ pub(super) fn setup_digest(image: &Path, size: u64) -> Result<String> {
     Ok(format!("{:x}", hash.finalize()))
 }
 
-fn check_written(report: &Value, setup: &str, written: &Value) -> Result<()> {
-    use super::super::provision::{WrittenPair, WrittenProfile};
-    WrittenPair::check_installed(report, WrittenProfile::Diagnostic, &written["targets"])?;
+fn check_written(
+    profile: WrittenProfile,
+    report: &Value,
+    setup: &str,
+    written: &Value,
+) -> Result<()> {
+    super::super::provision::WrittenPair::check_installed(report, profile, &written["targets"])?;
     ensure!(
         written["passed"] == true
             && written["physical"] == false
@@ -191,7 +195,13 @@ pub(super) fn build(mut provision: Command, plan: &Plan, size: u64, reader: &Pat
             && cleanup["owner_lost"] == false,
         "incomplete guardian cleanup"
     );
-    let mode = Some(std::ffi::OsStr::new(if plan.control { "1" } else { "0" }));
+    let mode = Some(std::ffi::OsStr::new(
+        if plan.profile == WrittenProfile::PiControl {
+            "1"
+        } else {
+            "0"
+        },
+    ));
     let (pc_bytes, pc) = reviewed_record(&report, "pc99", mode)?;
     let (pi_bytes, pi) = reviewed_record(&report, "pi5b", mode)?;
     ensure!(
@@ -225,7 +235,14 @@ pub(super) fn build(mut provision: Command, plan: &Plan, size: u64, reader: &Pat
         cmd
     };
     if plan.ssh {
-        return super::ssh::build(make, &source, size, &report, reader, plan.control);
+        return super::ssh::build(
+            make,
+            &source,
+            size,
+            &report,
+            reader,
+            plan.profile == WrittenProfile::PiControl,
+        );
     }
     step(
         &work,
@@ -316,6 +333,14 @@ pub(super) fn build(mut provision: Command, plan: &Plan, size: u64, reader: &Pat
         &work,
         "test-installer-menu-targets",
         make("test-installer-menu-targets")
+            .env(
+                "AOS_MENU_KEYS",
+                if plan.profile == WrittenProfile::LocalKeys {
+                    "1"
+                } else {
+                    "0"
+                },
+            )
             .env_remove("KEYBOARD_ARCHIVE")
             .env_remove("AOS_PC99_DISPLAY")
             .env("TRANSFER_DIR", transfer)
@@ -325,6 +350,7 @@ pub(super) fn build(mut provision: Command, plan: &Plan, size: u64, reader: &Pat
             .env("MGMT_RESULT", &written),
     )?;
     check_written(
+        plan.profile,
         &report,
         &pin,
         &serde_json::from_slice(&fs::read(written.join("result.json"))?)?,
@@ -335,9 +361,13 @@ pub(super) fn build(mut provision: Command, plan: &Plan, size: u64, reader: &Pat
                 == [pin.as_str(), pc.as_str(), pi.as_str()],
         "setup or transfer changed during rehearsal"
     );
-    let summary = json!({"schema":1,"passed":true,"physical":false,"diagnostic_only":true,
+    let mut summary = json!({"schema":1,"passed":true,"physical":false,"diagnostic_only":true,
         "installer":image,"sha256":pin,"setup_bytes":size,"fit":fit,"provision":source,"keyboard":keyboard.join("result.json"),
         "package":package,"base_transfer":manifest,"transfer":selected,"pc99_bytes":pc_bytes,"pi5b_bytes":pi_bytes});
+    if plan.profile == WrittenProfile::LocalKeys {
+        summary["pc_local_keys"] = json!(true);
+        println!("HP diagnostic requires F10 then F6 within 12 seconds on every boot.");
+    }
     let pending = work.join("pending.json");
     serde_json::to_writer_pretty(File::create_new(&pending)?, &summary)?;
     fs::rename(pending, work.join("result.json"))?;
@@ -359,7 +389,7 @@ mod tests {
         let mut report = read("base-run/provision.json")?;
         let written = read("base-run/written.json")?;
         let setup = written["setup"].as_str().unwrap();
-        check_written(&report, setup, &written)?;
+        check_written(WrittenProfile::Diagnostic, &report, setup, &written)?;
         for field in [
             "/passed",
             "/physical",
@@ -379,16 +409,53 @@ mod tests {
         ] {
             let mut changed = written.clone();
             *changed.pointer_mut(field).unwrap() = Value::Null;
-            assert!(check_written(&report, setup, &changed).is_err(), "{field}");
+            assert!(
+                check_written(WrittenProfile::Diagnostic, &report, setup, &changed).is_err(),
+                "{field}"
+            );
         }
         let control = read("control-pi.json")?;
         report["evidence"]["pi5b"]["fat_sha256"] = control["fat_sha256"].clone();
-        assert!(check_written(&report, setup, &written).is_err());
+        assert!(check_written(WrittenProfile::Diagnostic, &report, setup, &written).is_err());
         report["evidence"]["pi5b"] = control;
-        assert!(check_written(&report, setup, &written)
-            .unwrap_err()
-            .to_string()
-            .contains("Pi control profile mismatch"));
+        assert!(
+            check_written(WrittenProfile::Diagnostic, &report, setup, &written)
+                .unwrap_err()
+                .to_string()
+                .contains("Pi control profile mismatch")
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn local_keys_require_both_boot_verdicts_and_the_reviewed_pc() -> Result<()> {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../docs/qualification/jan02/keyboard-consent/pilot");
+        let report: Value = serde_json::from_slice(&fs::read(dir.join("provision.json"))?)?;
+        let written: Value = serde_json::from_slice(&fs::read(dir.join("written.json"))?)?;
+        let setup = written["setup"].as_str().unwrap();
+        let verify = |r: &Value, w: &Value| check_written(WrittenProfile::LocalKeys, r, setup, w);
+        verify(&report, &written)?;
+        for other in [WrittenProfile::Diagnostic, WrittenProfile::PiControl] {
+            assert!(check_written(other, &report, setup, &written).is_err());
+        }
+        for boots in [
+            json!(["desktop-port", "desktop-usb"]),
+            json!(["desktop-grant-usb"]),
+            json!(["desktop-grant-usb", "desktop-refuse-usb"]),
+        ] {
+            let mut changed = written.clone();
+            changed["targets"]["pc99"]["boots"] = boots;
+            assert!(verify(&report, &changed).is_err());
+        }
+        let stock: Value = serde_json::from_slice(&fs::read(
+            dir.join("../../menu-transfer-boot/base-run/provision.json"),
+        )?)?;
+        for field in ["source_sha256", "fat_sha256"] {
+            let mut changed = report.clone();
+            changed["evidence"]["pc99"][field] = stock["evidence"]["pc99"][field].clone();
+            assert!(verify(&changed, &written).is_err());
+        }
         Ok(())
     }
 

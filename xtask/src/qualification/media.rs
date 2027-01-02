@@ -358,6 +358,9 @@ fn marker(ppm: &[u8], width: usize, full_hd: bool) -> Result<bool> {
     }))
 }
 
+const KEY_PROMPT: &str = "8a12efc26dc65bad092a4ab3d84e73757fc67207fffe74d692d6a1564e2a72ea";
+const KEY_REFUSAL: &str = "cef529c5f814eb693cb25c4636914195791e25ec72509798288812d04961d1c0";
+
 struct Trial {
     profile: PcMedia,
     tap: bool,
@@ -367,8 +370,10 @@ struct Trial {
 
 fn trial(mode: &str) -> Result<Trial> {
     let profile = match mode {
-        "desktop-port" | "desktop-usb" | "desktop-optical" | "survive-port" | "survive-usb"
-        | "survive-optical" => PcMedia::Survive,
+        "desktop-refuse-usb" | "desktop-grant-usb" | "desktop-port" | "desktop-usb"
+        | "desktop-optical" | "survive-port" | "survive-usb" | "survive-optical" => {
+            PcMedia::Survive
+        }
         "recycle-port" | "recycle-usb" | "recycle-optical" => PcMedia::Recycle,
         "revoke-port" | "revoke-usb" | "revoke-optical" => PcMedia::Revoke,
         "ipc-port" | "ipc-usb" | "ipc-optical" => PcMedia::Service,
@@ -396,6 +401,12 @@ fn trial(mode: &str) -> Result<Trial> {
 pub(super) fn boot(run: &Run, iso: &Path, mode: &str, denied: Option<&str>) -> Result<()> {
     let start = Instant::now();
     let (mut child, mut qmp, sockets) = launch(run, iso, mode, denied)?;
+    if mode == "desktop-refuse-usb" {
+        child.finish(8)?;
+        return run.event(
+            json!({"boot":mode,"shutdown":"firmware","elapsed_ms":start.elapsed().as_millis()}),
+        );
+    }
     if mode == "desktop-usb" {
         desktop::verify(run, &mut qmp, &mut child, sockets.path())?;
     } else {
@@ -423,6 +434,7 @@ pub(super) fn launch(
     let sockets = private_dir().tempdir()?;
     let path = sockets.path().join("qmp");
     let serial = run.dir.join(format!("{mode}.serial"));
+    let keys = matches!(mode, "desktop-refuse-usb" | "desktop-grant-usb");
     let full_hd = mode.starts_with("desktop-");
     let Trial {
         profile,
@@ -441,7 +453,11 @@ pub(super) fn launch(
     let mut cmd = Command::new("qemu-system-x86_64");
     cmd.args([
         "-machine",
-        "q35,accel=tcg",
+        if keys {
+            "q35,accel=tcg,i8042=off"
+        } else {
+            "q35,accel=tcg"
+        },
         "-cpu",
         cpu,
         "-m",
@@ -512,11 +528,15 @@ pub(super) fn launch(
     } else {
         cmd.arg("-cdrom").arg(iso);
     }
+    if keys {
+        cmd.args(["-device", "usb-kbd"]);
+    }
     let start = Instant::now();
     let mut child = run.launch(&mut cmd, mode)?;
     let mut qmp = Monitor::open(&path, &mut child)?;
     if display_only {
         let probe = sockets.path().join("probe.ppm");
+        let mut armed = false;
         loop {
             ensure!(
                 start.elapsed() < Duration::from_secs(120),
@@ -524,8 +544,39 @@ pub(super) fn launch(
             );
             sleep(Duration::from_millis(250));
             qmp.call("screendump", json!({"filename":probe}))?;
+            if keys {
+                let hash = sha256_file(&probe)?;
+                if hash == KEY_REFUSAL {
+                    ensure!(
+                        armed && mode == "desktop-refuse-usb",
+                        "unexpected firmware refusal"
+                    );
+                    run.event(json!({"mode":mode,"refused":hash}))?;
+                    return Ok((child, qmp, sockets));
+                }
+                if !armed && hash == KEY_PROMPT {
+                    armed = true;
+                    run.event(json!({"mode":mode,"armed":hash}))?;
+                    let keys: &[&str] = if mode == "desktop-refuse-usb" {
+                        &["f6"]
+                    } else {
+                        &["f10", "f6"]
+                    };
+                    for key in keys {
+                        qmp.call(
+                            "send-key",
+                            json!({"keys":[{"type":"qcode","data":key}],"hold-time":80}),
+                        )?;
+                        sleep(Duration::from_millis(280));
+                    }
+                }
+            }
             // Firmware changes resolution several times during startup.
             if marker(&fs::read(&probe)?, width, full_hd).unwrap_or(false) {
+                ensure!(
+                    !keys || (armed && mode == "desktop-grant-usb"),
+                    "unexpected diagnostic startup"
+                );
                 run.event(json!({"first_marker_ms":start.elapsed().as_millis(),"mode":mode}))?;
                 break;
             }

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-2-Clause
 //! Text frontend only. The provision guardian owns staging and verification.
-use super::provision::capacity;
+use super::provision::{capacity, WrittenProfile};
 use crate::media_capacity::{PC99_MIN, PI5B_MIN, SETUP_MIN as BASE};
 use crate::media_inventory::Inventory;
 use anyhow::{ensure, Result};
@@ -14,7 +14,7 @@ struct Plan {
     pi: u64,
     setup: Option<u64>,
     ssh: bool,
-    control: bool,
+    profile: WrittenProfile,
 }
 
 fn ask(input: &mut impl BufRead, out: &mut impl Write, prompt: &str) -> Result<String> {
@@ -52,9 +52,9 @@ fn plan(
     out: &mut impl Write,
     inventory: Option<&std::path::Path>,
 ) -> Result<Option<Plan>> {
-    writeln!(out, "agentOS  |  Diagnostic boot media\n\n  1  Prepare HP UEFI and Raspberry Pi 5B images\n  2  Include a 128 MiB x86-64 UEFI keyboard installer\n  3  Include a keyboard installer sized for a separate USB drive\n  4  Build a private x86-64 UEFI SSH installer for a separate USB drive\n  5  Private SSH installer with Pi 5B UART control (trusted cable only)\n  q  Quit\n\nCreates new files only. No physical write or cluster installation.")?;
+    writeln!(out, "agentOS  |  Diagnostic boot media\n\n  1  Prepare HP UEFI and Raspberry Pi 5B images\n  2  Include a 128 MiB x86-64 UEFI keyboard installer\n  3  Include a keyboard installer sized for a separate USB drive\n  4  Build a private x86-64 UEFI SSH installer for a separate USB drive\n  5  Private SSH installer with Pi 5B UART control (trusted cable only)\n  6  Keyboard installer with HP local F10 then F6 startup and Pi diagnostic\n  q  Quit\n\nCreates new files only. No physical write or cluster installation.")?;
     if inventory.is_some() {
-        writeln!(out, "MEDIA_INVENTORY set. Use i3, i4 or i5 for the corresponding option with imported sizes, or q to cancel.")?;
+        writeln!(out, "MEDIA_INVENTORY set. Use i3, i4, i5 or i6 for the corresponding option with imported sizes, or q to cancel.")?;
     }
     let answer = ask(input, out, "Choice [q]:")?;
     let choice = match answer.as_str() {
@@ -62,12 +62,14 @@ fn plan(
         "i3" if inventory.is_some() => 3,
         "i4" if inventory.is_some() => 4,
         "i5" if inventory.is_some() => 5,
+        "i6" if inventory.is_some() => 6,
         _ if inventory.is_some() => anyhow::bail!("unset MEDIA_INVENTORY for manual entry"),
         "1" => 1,
         "2" => 2,
         "3" => 3,
         "4" => 4,
         "5" => 5,
+        "6" => 6,
         _ => anyhow::bail!("unknown choice"),
     };
     let (pc, pi, setup) = if let Some(path) = inventory {
@@ -99,7 +101,12 @@ fn plan(
         (pc, pi, setup)
     };
     writeln!(out, "\nReview     HP GPT {pc} bytes   |   Pi MBR {pi} bytes\nOutput     New boot-disks directory under _build/evidence\nHardware   Physical boot remains unverified")?;
-    let control = choice == 5;
+    let profile = match choice {
+        5 => WrittenProfile::PiControl,
+        6 => WrittenProfile::LocalKeys,
+        _ => WrittenProfile::Diagnostic,
+    };
+    let control = profile == WrittenProfile::PiControl;
     let ssh = choice == 4 || control;
     if ssh {
         writeln!(out, "Setup      {} bytes, private root SSH shell on installer only\nOutput     SSH_MENU_OUT = {:?}\nWarning    Protect operator key and disk. Never publish either.", setup.unwrap(),std::env::var_os("SSH_MENU_OUT"))?;
@@ -122,23 +129,29 @@ fn plan(
             pi,
             setup,
             ssh,
-            control,
+            profile,
         }));
     }
     if let Some(bytes) = setup {
         writeln!(out,"Setup      {bytes} bytes, local keyboard disk, no SSH keys\nChecks     Write and read back both virtual USB disks in QEMU, then verify the transfer")?;
     }
+    let confirm = if profile == WrittenProfile::LocalKeys {
+        writeln!(out, "HP startup requires F10 then F6 within 12 seconds on each boot. Local intent only. Anyone controlling the firmware keyboard can start the diagnostic.")?;
+        "BUILD LOCAL KEYS"
+    } else {
+        "BUILD"
+    };
     Ok((ask(
         input,
         out,
-        "Type BUILD to prepare the selected images, anything else cancels:",
-    )? == "BUILD")
+        &format!("Type {confirm} to prepare the selected images, anything else cancels:"),
+    )? == confirm)
         .then_some(Plan {
             pc,
             pi,
             setup,
             ssh,
-            control,
+            profile,
         }))
 }
 
@@ -158,8 +171,10 @@ pub fn run() -> Result<()> {
         pi,
         setup,
         ssh,
-        control,
+        profile,
     } = plan;
+    let keys = profile == WrittenProfile::LocalKeys;
+    let control = profile == WrittenProfile::PiControl;
     if setup.is_some() {
         keyboard::preflight()?;
         if ssh {
@@ -169,13 +184,16 @@ pub fn run() -> Result<()> {
     let staged;
     let path = |key| std::env::var_os(key).map(std::path::PathBuf::from);
     let pair = match (path("PAIR_INPUT"), path("PC_REBUILT"), path("PI_REBUILT")) {
-        (Some(pair), None, None) => pair,
+        (Some(pair), None, None) if !keys => pair,
+        (Some(_), None, None) => {
+            anyhow::bail!("local keys require PC_REBUILT=consent.raw and PI_REBUILT")
+        }
         (None, Some(pc), Some(pi)) => {
             ensure!(
                 pc.is_absolute() && pi.is_absolute(),
                 "expected absolute rebuild paths"
             );
-            staged = super::provision::rebuilt_pair(&pc, &pi, control)?;
+            staged = super::provision::rebuilt_pair(&pc, &pi, profile)?;
             staged.path().to_owned()
         }
         _ => anyhow::bail!("set either PAIR_INPUT alone or both PC_REBUILT and PI_REBUILT"),
@@ -194,6 +212,9 @@ pub fn run() -> Result<()> {
         .env("AOS_PC99_DISPLAY", "1080p")
         .env("PC99_BYTES", pc.to_string())
         .env("PI5B_BYTES", pi.to_string());
+    if keys {
+        command.env("AOS_EFI_PROVISION", "local-keys");
+    }
     if let Some(size) = setup {
         return keyboard::build(command, &plan, size, &pair.join("arm/virtboot.bin"));
     }
@@ -211,8 +232,19 @@ mod tests {
     fn imported_review_preserves_mode_and_confirmation() -> Result<()> {
         let file = tempfile::NamedTempFile::new()?;
         std::fs::write(file.path(), CAPTURE)?;
-        for (choice, confirm) in [(3, "BUILD"), (4, "BUILD SSH"), (5, "BUILD SSH CONTROL")] {
-            for answer in ["", "BUILD", "BUILD SSH", "BUILD SSH CONTROL"] {
+        for (choice, confirm) in [
+            (3, "BUILD"),
+            (4, "BUILD SSH"),
+            (5, "BUILD SSH CONTROL"),
+            (6, "BUILD LOCAL KEYS"),
+        ] {
+            for answer in [
+                "",
+                "BUILD",
+                "BUILD SSH",
+                "BUILD SSH CONTROL",
+                "BUILD LOCAL KEYS",
+            ] {
                 let text = format!("i{choice}\n{answer}\n");
                 let mut output = Vec::new();
                 let imported = plan(&mut text.as_bytes(), &mut output, Some(file.path()))?;
@@ -290,7 +322,7 @@ mod tests {
             assert_eq!(
                 result.map(|p| {
                     assert!(p.ssh);
-                    p.control
+                    p.profile == WrittenProfile::PiControl
                 }),
                 expected
             );
@@ -361,7 +393,7 @@ mod tests {
                 pi: 16000000000,
                 setup: Some(BASE),
                 ssh: false,
-                control: false
+                profile: WrittenProfile::Diagnostic
             })
         );
         for s in [
@@ -379,7 +411,7 @@ mod tests {
                 pi: 16000000000,
                 setup: None,
                 ssh: false,
-                control: false
+                profile: WrittenProfile::Diagnostic
             })
         );
     }
