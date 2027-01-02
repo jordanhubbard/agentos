@@ -69,7 +69,8 @@ The [Ubuntu source collection](../../docs/qualification/jan01/usb-sources/)
 records the exact snapshot versions and separate offline verification steps.
 Use [the offline notice export](../../docs/qualification/jan02/installer-notices/)
 to review those nine packages alongside their referenced common texts.
-For the Pi payload, [export and rebuild the private source kit](../../docs/qualification/jan01/usb-rebuild/).
+For the Pi payload, [export and rebuild the private source kit](../../docs/qualification/jan01/usb-rebuild/)
+and [review the pinned notices and SDK source candidates](../../docs/qualification/jan02/pi-notices/).
 For PC99, [rebuild and boot the private diagnostic payload](../../docs/qualification/jan01/usb-pcbuild/).
 Use [both standalone rebuilds with the media menu](../../docs/qualification/jan01/rebuilt-menu/)
 by setting PC_REBUILT and PI_REBUILT instead of PAIR_INPUT. Keep

@@ -1,0 +1,7 @@
+Require the exact private Pi standard source kit, both SDK candidate
+source archives and release manifest. Authenticate all staged inputs before
+tar. Check six SDK members, six original input pins and all seven Pi FAT
+hashes against the keyboard inventory. Export only notice trees and
+metadata for review. Reproduce all bytes twice. Refuse a changed kit,
+linked archive, missing manifest and substituted source. Preserve failure
+receipts. No board build, distribution clearance or hardware claim.

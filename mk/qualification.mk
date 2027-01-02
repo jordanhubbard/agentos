@@ -5541,6 +5541,13 @@ fetch-installer-sources verify-installer-sources unpack-installer-sources export
 	@jq -e '.passed == true and (.packages|length)==9 and (.files|length)==35' "$$MGMT_RESULT/result.json"
 	@if test "$@" = export-installer-notices; then cd "$$MGMT_RESULT/notices" && sha256sum --strict -c SHA256SUMS; fi
 
+.PHONY: export-pi-notices
+export-pi-notices:
+	@test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
+	timeout -k 10 180 cargo test --locked --offline -p xtask --test management -- --ignored --exact local::pi_notices::standard --nocapture
+	@jq -e '.passed and .notice_files==39 and (.sdk_inputs|length)==6 and (.distribution_review_complete==false)' "$$MGMT_RESULT/result.json"
+	@cd "$$MGMT_RESULT/notices" && sha256sum --strict -c SHA256SUMS
+
 # Private offline Pi build inputs. Keep the SDK, firmware and sources
 # outside release assets. Publish only into a fresh output directory.
 .PHONY: export-pi-sources
@@ -6857,3 +6864,22 @@ qualification-trace-fifohalf-screen: export FIFOHALF_SCREEN := 1
 qualification-trace-fifohalf-replay qualification-trace-fifohalf-screen: export SCHED_WORK ?= $(CURDIR)/docs/qualification/jan02/trace-fifohalf
 qualification-trace-fifohalf-replay qualification-trace-fifohalf-screen: BATCH_REPLAY := budget::residency::admission::release::frame_group::five::fifohalf_rotation
 qualification-trace-fifohalf-replay qualification-trace-fifohalf-screen: test-trace-fifohalf
+
+# Retrieve historical SDK source candidates without changing submodule refs.
+.PHONY: fetch-pi-sdk-sources
+fetch-pi-sdk-sources:
+	@set -eu; umask 077; mkdir -- "$${PI_SDK_SOURCES:?set PI_SDK_SOURCES}"; \
+	pins="$(CURDIR)/docs/qualification/jan01/usb-rebuild/sdk-sources.sha256"; \
+	cd "$$PI_SDK_SOURCES"; work=$$(mktemp -d .fetch.XXXXXXXX); trap 'rm -rf -- "$$work"' EXIT; \
+	curl -q -fsSL --max-time 60 --max-filesize 65536 --proto '=https' \
+	  https://raw.githubusercontent.com/seL4/microkit-manifest/62206754f47f485aa5ad1604808463bb26fd53d9/default.xml -o "$$work/default.xml"; \
+	for project in microkit sel4; do \
+	  case "$$project" in \
+	    microkit) repo=microkit; rev=ec86afdcd662b5976d11d4994acf1b11a2979882;; \
+	    sel4) repo=seL4; rev=6e7c3b733d296cfd88d5fbf635c96e447a882374;; \
+	  esac; \
+	  git init --bare -q "$$work/$$project.git"; \
+	  GIT_TERMINAL_PROMPT=0 timeout -k 5 180 git -C "$$work/$$project.git" fetch --no-tags --depth=1 "https://github.com/seL4/$$repo.git" "$$rev"; \
+	  git -C "$$work/$$project.git" archive --format=tar --prefix="$$project/" "$$rev" >"$$work/$$project.tar"; \
+	done; (cd "$$work" && sha256sum --strict -c "$$pins"); \
+	mv "$$work/microkit.tar" "$$work/sel4.tar" "$$work/default.xml" .
