@@ -479,6 +479,12 @@ fn pair() -> Result<()> {
 }
 
 #[test]
+#[ignore = "installed PC99 with host CPU and KVM, Arm virt under TCG"]
+fn host_pair() -> Result<()> {
+    report("MGMT_RESULT", |out| install(out, Install::HostPair))
+}
+
+#[test]
 #[ignore = "keyboard installed pair and a separate fitted SSH setup disk"]
 fn usb_pair() -> Result<()> {
     report("MGMT_RESULT", |out| install(out, Install::UsbPair))
@@ -511,6 +517,7 @@ fn bridge_loss() -> Result<()> {
 enum Install {
     Arm,
     Pair,
+    HostPair,
     UsbPair,
     Loss(Policy),
 }
@@ -571,7 +578,11 @@ fn install(out: &Path, plan: Install) -> Result<()> {
             dir,
             false,
             Some(&held[1]),
-            paired.then_some(installed_pc::Scenario::Both),
+            paired.then_some(if matches!(plan, Install::HostPair) {
+                installed_pc::Scenario::HostBoth
+            } else {
+                installed_pc::Scenario::Both
+            }),
             Loss::None,
         )?
     };
@@ -606,7 +617,11 @@ fn install(out: &Path, plan: Install) -> Result<()> {
             cold.path(),
             false,
             Some(&held[1]),
-            Some(installed_pc::Scenario::Discard),
+            Some(if matches!(plan, Install::HostPair) {
+                installed_pc::Scenario::HostDiscard
+            } else {
+                installed_pc::Scenario::Discard
+            }),
             Loss::None,
         )?;
         for run in [&runtime, &cold_out] {
@@ -681,19 +696,11 @@ fn replay_pair(root: &Path) -> Result<std::collections::BTreeSet<String>> {
         let pc = read("pc.json")?;
         let arm = read("placement.json")?;
         let p = &pc["placement"];
-        let unpack = |name: &str| -> Result<Vec<u8>> {
-            use std::io::Read;
-            let mut data = Vec::new();
-            flate2::read::GzDecoder::new(File::open(run.join(name))?)
-                .take(65537)
-                .read_to_end(&mut data)?;
-            ensure!(data.len() <= 65536);
-            Ok(data)
-        };
         if lost {
-            let targets: serde_json::Value = serde_json::from_slice(&unpack("targets.json.gz")?)?;
+            let targets: serde_json::Value =
+                serde_json::from_slice(&unpack(&run, "targets.json.gz")?)?;
             let interval: serde_json::Value =
-                serde_json::from_slice(&unpack("arm-interval.json.gz")?)?;
+                serde_json::from_slice(&unpack(&run, "arm-interval.json.gz")?)?;
             for submission in [&targets, &interval] {
                 ensure!(
                     submission["status"] == 0
@@ -740,26 +747,10 @@ fn replay_pair(root: &Path) -> Result<std::collections::BTreeSet<String>> {
             }
             ensure!(*job == expected);
         }
-        let pc_tx = unpack("pc.serial.gz")?;
-        let text = String::from_utf8_lossy(&pc_tx).replace('\r', "");
-        let tick = p["receipt"]["challenge"]
-            .as_u64()
-            .ok_or_else(|| anyhow::anyhow!("challenge"))?;
-        let prompt = format!("[rt] PC99 admission challenge=0x{tick:016x}\n");
-        let (_, tail) = text
-            .split_once(&prompt)
-            .ok_or_else(|| anyhow::anyhow!("wrong challenge"))?;
-        ensure!(
-            tail.starts_with("[rt] PC99 admission granted\n")
-                && tail
-                    .matches("PC99 survivor calls=32 page intact suspended slots removed unmapped")
-                    .count()
-                    == 1
-                && p["receipt"]["calls"] == 32
-                && p["receipt"]["retired"] == true
-        );
+        let pc_tx = unpack(&run, "pc.serial.gz")?;
+        pc_receipt(p, &pc_tx)?;
         let tx = fs::read(run.join("wire.tx"))?;
-        let console = unpack("console.gz")?;
+        let console = unpack(&run, "console.gz")?;
         ensure!(console.ends_with(READY) && tx.starts_with(&console));
         let bytes = &tx[console.len()..];
         verify_wire(&run, bytes, true)?;
@@ -850,4 +841,38 @@ fn installed_usb_replay() -> Result<()> {
         fifth.len() == 36 && boots.insert(fifth.to_owned()) && summary["managers"] == json!(boots)
     );
     Ok(())
+}
+
+fn pc_receipt(p: &serde_json::Value, pc_tx: &[u8]) -> Result<()> {
+    let text = String::from_utf8_lossy(pc_tx).replace('\r', "");
+    let tick = p["receipt"]["challenge"]
+        .as_u64()
+        .ok_or_else(|| anyhow::anyhow!("challenge"))?;
+    let prompt = format!("[rt] PC99 admission challenge=0x{tick:016x}\n");
+    let (_, tail) = text
+        .split_once(&prompt)
+        .ok_or_else(|| anyhow::anyhow!("wrong challenge"))?;
+    ensure!(
+        tail.starts_with("[rt] PC99 admission granted\n")
+            && tail
+                .matches("PC99 survivor calls=32 page intact suspended slots removed unmapped")
+                .count()
+                == 1
+            && p["receipt"]["calls"] == 32
+            && p["receipt"]["retired"] == true
+    );
+    Ok(())
+}
+
+#[path = "primary/host.rs"]
+mod host;
+
+fn unpack(dir: &Path, name: &str) -> Result<Vec<u8>> {
+    use std::io::Read;
+    let raw = fs::read(dir.join(name))?;
+    let mut reader = flate2::bufread::GzDecoder::new(raw.as_slice());
+    let mut data = Vec::new();
+    (&mut reader).take(65537).read_to_end(&mut data)?;
+    ensure!(reader.get_ref().is_empty() && data.len() <= 65536);
+    Ok(data)
 }

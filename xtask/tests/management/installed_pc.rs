@@ -34,6 +34,8 @@ pub(super) enum Scenario {
     Single,
     Both,
     Discard,
+    HostBoth,
+    HostDiscard,
     Journal,
     Timeout,
 }
@@ -45,6 +47,13 @@ fn single_tcg() -> Result<()> {
 }
 
 impl Scenario {
+    fn pc(self) -> (&'static str, &'static str) {
+        match self {
+            Self::HostBoth | Self::HostDiscard => ("kvm", "host"),
+            _ => (self.tcg().accel(), "EPYC-Milan-v2"),
+        }
+    }
+
     fn tcg(self) -> Tcg {
         if self == Self::Single {
             Tcg::Single
@@ -128,7 +137,8 @@ pub(super) fn run_pc(
     usb_operator: Option<&Path>,
     prior: Option<&restart::Prior<'_>>,
 ) -> Result<[u64; 4]> {
-    let discard = scenario != Scenario::Both;
+    let discard = !matches!(scenario, Scenario::Both | Scenario::HostBoth);
+    let (accel, model) = scenario.pc();
     let journal = scenario == Scenario::Journal;
     let image = dir.join("pc-runtime");
     ok(Command::new("make")
@@ -256,9 +266,9 @@ pub(super) fn run_pc(
             "-machine",
             "q35",
             "-accel",
-            scenario.tcg().accel(),
+            accel,
             "-cpu",
-            "EPYC-Milan-v2",
+            model,
             "-m",
             "1024",
             "-display",
@@ -350,12 +360,6 @@ pub(super) fn run_pc(
         );
         let lost = pc.ssh(&pc.key, &command)?;
         let lost_us = start.elapsed().as_micros();
-        let cmdline = |pid| -> Result<Vec<String>> {
-            Ok(fs::read_to_string(format!("/proc/{pid}/cmdline"))?
-                .split_terminator('\0')
-                .map(str::to_owned)
-                .collect())
-        };
         let status = fs::read_to_string("/proc/self/status")?;
         let allowed = status
             .lines()
@@ -365,7 +369,7 @@ pub(super) fn run_pc(
         fs::write(
             out.join("targets.json"),
             serde_json::to_vec_pretty(&json!({
-                "accel":scenario.tcg().accel(),"affinity":allowed,"pc":cmdline(target.0.id())?,
+                "accel":accel,"affinity":allowed,"pc":cmdline(target.0.id())?,
                 "arm":cmdline(arm_target.0.id())?, "pc_pid":target.0.id(),"arm_pid":arm_target.0.id(),
                 "submit_us":lost_us,"status":lost.status.code(),"stdout_bytes":lost.stdout.len()
             }))?,
@@ -391,6 +395,9 @@ pub(super) fn run_pc(
     let elapsed = start.elapsed().as_micros();
     let snapshot = console_snapshot(&pc, &status)?;
     fs::write(out.join("pc.serial"), &snapshot)?;
+    if accel == "kvm" {
+        host_launch(out, &mut target, arm_target, elapsed)?;
+    }
     let result: serde_json::Value = serde_json::from_str(&ok(reply)?)?;
     ensure!(
         result["job"]
@@ -1193,4 +1200,56 @@ fn installed_pair_refusals() -> Result<()> {
                 .ends_with(diagnostic)
     );
     Ok(())
+}
+
+fn cmdline(pid: u32) -> Result<Vec<String>> {
+    Ok(fs::read_to_string(format!("/proc/{pid}/cmdline"))?
+        .split_terminator('\0')
+        .map(str::to_owned)
+        .collect())
+}
+
+// Observe the owned PC process after timing the operation. The manager
+// also uses KVM, so a host-wide KVM check would not identify this VM.
+fn host_launch(out: &Path, pc: &mut Vm, arm: &mut Vm, elapsed: u128) -> Result<()> {
+    ensure!(pc.0.try_wait()?.is_none() && arm.0.try_wait()?.is_none());
+    let pid = pc.0.id();
+    let mut kvm = Vec::new();
+    for entry in fs::read_dir(format!("/proc/{pid}/fd"))? {
+        let link = match fs::read_link(entry?.path()) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+            other => other?,
+        };
+        let s = link.to_string_lossy();
+        if s == "anon_inode:kvm-vm" || s.starts_with("anon_inode:kvm-vcpu:") {
+            kvm.push(s.into_owned());
+        }
+    }
+    kvm.sort();
+    let status = fs::read_to_string(format!("/proc/{pid}/status"))?;
+    let affinity = status
+        .lines()
+        .find_map(|s| s.strip_prefix("Cpus_allowed_list:"))
+        .context("PC affinity")?
+        .trim();
+    let row = json!({"pc_pid":pid,"arm_pid":arm.0.id(),"affinity":affinity,
+        "pc":cmdline(pid)?,"arm":cmdline(arm.0.id())?,"kvm":kvm,"launch_to_reply_us":elapsed});
+    fs::write(out.join("host.json"), serde_json::to_vec_pretty(&row)?)?;
+    ensure!(pc.0.try_wait()?.is_none() && arm.0.try_wait()?.is_none());
+    ensure!(
+        kvm == ["anon_inode:kvm-vcpu:0", "anon_inode:kvm-vm"],
+        "missing single KVM vCPU"
+    );
+    Ok(())
+}
+#[test]
+fn pc_cpu_contract() {
+    use Scenario::*;
+    for scenario in [Both, Discard, Journal, Timeout] {
+        assert_eq!(scenario.pc(), ("tcg", "EPYC-Milan-v2"));
+    }
+    assert_eq!(Single.pc(), ("tcg,thread=single", "EPYC-Milan-v2"));
+    for scenario in [HostBoth, HostDiscard] {
+        assert_eq!(scenario.pc(), ("kvm", "host"));
+    }
 }
