@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-2-Clause
-//! Emit a single compressed disk, never a recursive copy of an enrollment.
+//! Export and receive one fitted disk without copying the enrollment directory.
 use super::{bounded_input, private_parent, valid_capacity};
 use crate::media_capacity::SETUP_MIN;
 use anyhow::{ensure, Result};
@@ -74,4 +74,41 @@ pub fn export(menu: &Path, pin: &str, control: bool, dest: &Path) -> Result<Stri
     io::copy(file, &mut packed)?;
     tmp.persist_noclobber(dest)?;
     Ok(format!("{:x}", packed.finalize()))
+}
+
+/// Check the private packed snapshot before allowing decompression. Neither
+/// digest nor capacity is learned from the untrusted transport.
+pub fn receive(input: &Path, packed: &str, raw: &str, size: u64, output: &Path) -> Result<()> {
+    use std::{fs::File, io::BufRead};
+    ensure!(valid_capacity(size, SETUP_MIN), "invalid setup capacity");
+    for pin in [packed, raw] {
+        ensure!(
+            pin.len() == 64
+                && pin
+                    .bytes()
+                    .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)),
+            "invalid SHA-256"
+        );
+    }
+    let scratch = tempfile::tempdir_in(private_parent(output)?)?;
+    super::publish(output, scratch, |candidate, dir| {
+        let snapshot = dir.join("setup.zst");
+        let max = zstd::zstd_safe::compress_bound(usize::try_from(size)?);
+        super::copy_input(input, &snapshot, max as u64)?;
+        super::check(&snapshot, packed)?;
+        let mut frame = io::BufReader::new(File::open(snapshot)?);
+        let len = frame.get_ref().metadata()?.len();
+        ensure!(
+            matches!(zstd::zstd_safe::get_frame_content_size(frame.fill_buf()?),Ok(Some(n)) if n==size),
+            "unexpected SSH setup frame size"
+        );
+        let mut decoder = zstd::Decoder::with_buffer(frame)?.single_frame();
+        decoder.window_log_max(23)?;
+        let count = io::copy(&mut decoder.by_ref().take(size + 1), candidate)?;
+        ensure!(
+            count == size && decoder.finish().stream_position()? == len,
+            "incomplete or trailing SSH setup data"
+        );
+        Ok((raw.to_owned(), ()))
+    })
 }

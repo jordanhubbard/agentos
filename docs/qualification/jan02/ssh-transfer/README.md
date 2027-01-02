@@ -34,26 +34,16 @@ line and the original receipt's sha256 and setup_bytes independently.
 A trusted builder and private parent paths are required. This does
 not verify a dishonest receipt, current enrollment or power-loss durability.
 
-On a trusted Linux preparation host transfer only ssh-setup.raw.zst
-over a confidential channel into a fresh private directory. Set PACKED,
-RAW and BYTES from those authenticated values. Allow BYTES free space.
-
-```sh
-set -eu
-umask 077
-printf '%s  ssh-setup.raw.zst\n' "$PACKED" | sha256sum --strict -c -
-zstd -d ssh-setup.raw.zst
-test "$(stat -c %s ssh-setup.raw)" = "$BYTES"
-printf '%s  ssh-setup.raw\n' "$RAW" | sha256sum --strict -c -
-```
-
+On a trusted Linux preparation host use the [checked receiver](../ssh-receive/)
+with the two authenticated digests and capacity. It verifies a private
+snapshot before decoding and publishes only after checking the raw file.
 Discard a failed transfer. Never use these commands with device paths.
 Rotating credentials requires replacing prior media and retiring every
 old copy. The installed targets do not acquire SSH from the manager.
 
 ## Rehearsal
 
-For a byte comparison on the builder, run the preparation commands in
+For a byte comparison on the builder, run the receiver in
 the export directory and compare the two regular files with cmp.
 Use the [original environment](../ssh-menu-verify/OPERATOR.md) with
 the current enrollment, both target sizes and hashes from its provision
