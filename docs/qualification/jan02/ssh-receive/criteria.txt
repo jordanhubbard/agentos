@@ -1,0 +1,7 @@
+Require explicit setup size, independent archive and raw SHA-256 pins,
+a regular input, one declared-size Zstandard frame and a fresh output in
+a private directory. Reject malformed, concatenated and truncated inputs,
+wrong pins, size changes, unsafe directories and existing destinations.
+Confirm both exported profiles, including >4 GiB, compare to the original
+disk and run the USB rehearsal on the recovered files. Never open a device
+for writing. Preserve keyboard CLI behavior. No physical or cluster claim.

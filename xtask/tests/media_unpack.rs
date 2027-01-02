@@ -180,3 +180,75 @@ fn transfer_capacity_boundaries() {
         assert_eq!(err.to_string(), "invalid setup capacity");
     }
 }
+
+#[test]
+fn ssh_setup_requires_one_pinned_frame() -> anyhow::Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let dir = tmp.path();
+    let private = dir.join("private");
+    fs::create_dir(&private)?;
+    let output = private.join("setup.raw");
+    let archive = dir.join("source");
+    let size = 128 << 20;
+    let mut image = vec![0; size];
+    image[size - 1] = 77;
+    let raw = sha(&image);
+    let frame = zstd::bulk::compress(&image, 3)?;
+    let packed = sha(&frame);
+    let run = |size: usize, digest: &str, expected: &str| {
+        Command::new(env!("CARGO_BIN_EXE_agentos-media"))
+            .env_clear()
+            .args(["--setup-bytes", &size.to_string(), "unpack-ssh"])
+            .arg(&archive)
+            .args([digest, expected])
+            .arg(&output)
+            .output()
+            .unwrap()
+    };
+    let deny = |size, digest: &str, expected: &str| {
+        let result = run(size, digest, expected);
+        assert!(
+            !result.status.success() && result.stdout.is_empty(),
+            "{result:?}"
+        );
+        assert_eq!(fs::read_dir(&private).unwrap().count(), 0);
+    };
+    fs::write(&archive, &frame)?;
+    fs::set_permissions(&private, fs::Permissions::from_mode(0o755))?;
+    deny(size, &packed, &raw);
+    fs::set_permissions(&private, fs::Permissions::from_mode(0o700))?;
+    deny(size, &raw, &raw);
+    deny(size, &packed, &packed);
+    deny(size + 512, &packed, &raw);
+    deny(size + 1, &packed, &raw);
+    let tail = zstd::bulk::compress(b"", 1)?;
+    for data in [
+        frame[..frame.len() - 1].to_vec(),
+        [frame.as_slice(), tail.as_slice()].concat(),
+        [frame.as_slice(), b"junk"].concat(),
+    ] {
+        fs::write(&archive, &data)?;
+        // Even if the new transport digest matches, reject a second empty frame.
+        deny(size, &sha(&data), &raw);
+    }
+    let source = dir.join("regular");
+    fs::write(&source, &frame)?;
+    fs::remove_file(&archive)?;
+    symlink(&source, &archive)?;
+    deny(size, &packed, &raw);
+    fs::remove_file(&archive)?;
+    fs::rename(&source, &archive)?;
+    let result = run(size, &packed, &raw);
+    assert!(result.status.success(), "{result:?}");
+    let report: serde_json::Value = serde_json::from_slice(&result.stdout)?;
+    assert_eq!(
+        report,
+        json!({"published":"ssh-setup","setup_bytes":size,"setup":raw,"packed":packed,"physical":false})
+    );
+    assert_eq!(fs::metadata(&output)?.permissions().mode() & 0o077, 0);
+    assert_eq!(fs::read(&output)?, image);
+    fs::write(&output, b"keep")?;
+    assert!(!run(size, &packed, &raw).status.success());
+    assert_eq!(fs::read(&output)?, b"keep");
+    Ok(())
+}

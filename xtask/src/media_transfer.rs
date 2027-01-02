@@ -244,24 +244,29 @@ pub fn receive_sized(
         "pi5b" => 2,
         _ => anyhow::bail!("unknown target"),
     };
+    publish(output, scratch, |candidate, scratch| {
+        let pins = decode(scratch, root, pin, sizes, setup, Some((which, candidate)))?;
+        Ok((pins[which].clone(), pins))
+    })
+}
+
+// Re-read the completed candidate before publishing either kind of setup.
+fn publish<T>(
+    output: &Path,
+    scratch: tempfile::TempDir,
+    write: impl FnOnce(&mut File, &Path) -> Result<(String, T)>,
+) -> Result<T> {
     let parent = private_parent(output)?;
     ensure!(
         matches!(output.symlink_metadata(),Err(e) if e.kind()==std::io::ErrorKind::NotFound),
         "destination must be absent"
     );
     let mut candidate = tempfile::NamedTempFile::new_in(parent)?;
-    let pins = decode(
-        scratch.path(),
-        root,
-        pin,
-        sizes,
-        setup,
-        Some((which, candidate.as_file_mut())),
-    )?;
+    let (digest, result) = write(candidate.as_file_mut(), scratch.path())?;
     candidate.as_file().sync_all()?;
-    check(candidate.path(), &pins[which])?;
+    check(candidate.path(), &digest)?;
     scratch.close()?;
     candidate.persist_noclobber(output)?;
     File::open(parent)?.sync_all()?;
-    Ok(pins)
+    Ok(result)
 }

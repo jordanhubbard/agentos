@@ -6604,7 +6604,7 @@ test-media-plan-usb: test-media-plan media-plan
 	done
 
 .PHONY: export-menu-transfer test-menu-transfer
-test-host: test-menu-transfer
+test-host: test-menu-transfer test-media-unpack
 test-menu-transfer:
 	cargo test --locked --offline -p xtask --bin agentos-menu-kit
 

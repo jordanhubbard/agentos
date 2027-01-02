@@ -21,7 +21,7 @@ before reporting success, including any setup image resized for a USB drive.
 Options 4 and 5 [verify both disks written during the monitored SSH session](docs/qualification/jan02/ssh-menu-verify/)
 before reporting success. The PC boots twice in QEMU and Arm U-Boot reads the Pi payload without running it.
 To move only the fitted manager disk to a trusted host, use the
-[private SSH transfer](docs/qualification/jan02/ssh-transfer/). Keep the operator key separate.
+[private SSH transfer](docs/qualification/jan02/ssh-transfer/) and [checked receiver](docs/qualification/jan02/ssh-receive/). Keep the operator key separate.
 To [rehearse from a USB copy](docs/qualification/jan02/ssh-usb-chain/), use
 `make GUEST_OS=none test-ssh-usb-install` for option 4 or
 `make GUEST_OS=none test-control-usb-install` for option 5. Both use
