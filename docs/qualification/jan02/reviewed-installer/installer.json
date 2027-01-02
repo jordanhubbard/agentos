@@ -1,0 +1,10 @@
+{
+  "menu_cancel": true,
+  "passed": true,
+  "physical": false,
+  "revoked": true,
+  "root_pty": true,
+  "writable_disks": 0,
+  "wrong_host_denied": true,
+  "wrong_operator_denied": true
+}

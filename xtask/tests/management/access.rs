@@ -39,13 +39,20 @@ fn denial(output: Output, code: i32, reason: &str) -> Result<()> {
     );
     Ok(())
 }
-fn terminal(dir: &Path, pin: &str, port: u16, mode: &str, keys: &str) -> Result<(i32, String)> {
+fn terminal(
+    dir: &Path,
+    pin: &str,
+    port: u16,
+    mode: &str,
+    boot: Option<&str>,
+    keys: &str,
+) -> Result<(i32, String)> {
     let mut child = Command::new("/usr/bin/timeout")
         .args([
             "15",
             "/usr/bin/script",
             "-qefc",
-            r#"exec "$CLIENT" --loopback "$PORT" "$DIR" "$PIN" "$MODE""#,
+            r#"set -- "$MODE"; if test -n "$BOOT"; then set -- "$MODE" "$BOOT"; fi; exec "$CLIENT" --loopback "$PORT" "$DIR" "$PIN" "$@""#,
             "/dev/null",
         ])
         .env("CLIENT", tool())
@@ -53,6 +60,7 @@ fn terminal(dir: &Path, pin: &str, port: u16, mode: &str, keys: &str) -> Result<
         .env("DIR", dir)
         .env("PIN", pin)
         .env("MODE", mode)
+        .env("BOOT", boot.unwrap_or_default())
         .env("SHELL", "/bin/sh")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -272,6 +280,21 @@ fn reject_before_connect() -> Result<()> {
             "too large",
         ),
         (vec!["shell", "id"], "unexpected arguments"),
+        (vec!["shell-reviewed"], "expected one reviewed boot ID"),
+        (
+            vec!["install-reviewed", session, "0"],
+            "expected one reviewed boot ID",
+        ),
+        (
+            vec!["install-reviewed", "00000000-0000-0000-0000-00000000000A"],
+            "invalid reviewed boot ID",
+        ),
+        (
+            vec!["shell-reviewed", "00000000-0000-0000-0000-0000000000;0"],
+            "invalid reviewed boot ID",
+        ),
+        (vec!["shell-reviewed", session], "local terminal"),
+        (vec!["install-reviewed", session], "local terminal"),
         (vec!["install"], "local terminal"),
         (vec!["shell"], "local terminal"),
     ] {
@@ -336,14 +359,40 @@ pub(super) fn check_and_revoke(
     denial(status(&user, &pin, port)?, 255, "Permission denied")?;
     fs::copy(&client.key, &key)?;
     current()?;
-    let (rc, menu) = terminal(&user, &pin, port, "install", "\n")?;
+    let (rc, menu) = terminal(&user, &pin, port, "install", None, "\n")?;
     ensure!(
         rc == 2 && menu.contains("Select a board") && menu_matches(&menu, control, false),
         "installer {rc}: {menu}"
     );
-    let (rc,shell)=terminal(&user,&pin,port,"shell","test -t 0 && test -t 1 && test \"$(id -u)\" = 0 && cat /proc/sys/kernel/random/boot_id >/root/access-proof\nexit\n")?;
+    let (rc,shell)=terminal(&user,&pin,port,"shell",None,"test -t 0 && test -t 1 && test \"$(id -u)\" = 0 && cat /proc/sys/kernel/random/boot_id >/root/access-proof\nexit\n")?;
     ensure!(rc == 0, "shell {rc}: {shell}");
     ensure!(client.command("cat /root/access-proof")?.trim() == boot);
+    // Same enrollment, different reviewed boot. No command may run.
+    let stale = "00000000-0000-0000-0000-000000000000";
+    ensure!(boot != stale);
+    for mode in ["shell-reviewed", "install-reviewed"] {
+        let (rc, reply) = terminal(
+            &user,
+            pin,
+            port,
+            mode,
+            Some(stale),
+            "touch /root/stale-access\nexit\n",
+        )?;
+        ensure!(
+            rc == 73
+                && reply.contains("different management boot")
+                && !reply.contains("Select a board"),
+            "stale {mode} returned {rc}"
+        );
+    }
+    client.command("test ! -e /root/stale-access")?;
+    let (rc, menu) = terminal(&user, pin, port, "install-reviewed", Some(&boot), "\n")?;
+    ensure!(rc == 2 && menu.contains("Select a board") && menu_matches(&menu, control, false));
+    let (rc, _) = terminal(&user, pin, port, "shell-reviewed", Some(&boot),
+        "test -t 0 && test -t 1 && test \"$(id -u)\" = 0 && cat /proc/sys/kernel/random/boot_id >/root/reviewed-proof\nexit\n")?;
+    ensure!(rc == 0 && client.command("cat /root/reviewed-proof")?.trim() == boot);
+    println!("PASS reviewed installer and root PTY, both stale boot refusals");
     current()?;
     client.command("rm /root/.ssh/authorized_keys")?;
     denial(status(&user, &pin, port)?, 255, "Permission denied")?;

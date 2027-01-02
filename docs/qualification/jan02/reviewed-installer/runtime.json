@@ -1,0 +1,8 @@
+{
+  "checks": 0,
+  "elapsed_ms": 1801,
+  "end": "operator",
+  "physical": false,
+  "role": "arm-runtime",
+  "seconds": 120
+}

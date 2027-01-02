@@ -94,18 +94,7 @@ fn capture(args: &[String]) -> Result<String> {
     match cursor {
         [] => {}
         [uuid, offset] => {
-            ensure!(
-                uuid.len() == 36
-                    && uuid
-                        .bytes()
-                        .enumerate()
-                        .all(|(i, b)| if matches!(i, 8 | 13 | 18 | 23) {
-                            b == b'-'
-                        } else {
-                            b.is_ascii_digit() || (b'a'..=b'f').contains(&b)
-                        }),
-                "invalid session"
-            );
+            ensure!(wire::valid_boot(uuid), "invalid session");
             ensure!(
                 offset.parse::<u64>()?.to_string() == *offset,
                 "invalid offset"
@@ -130,18 +119,26 @@ fn main() -> Result<ExitCode> {
     };
     let [dir, pin, mode, extra @ ..] = args else {
         bail!(
-            "usage: agentos-ssh [--loopback PORT] PRIVATE_DIR HOST_PUB_SHA256 status|install|shell|capture|text [--usb SLOT SERIAL] [SESSION OFFSET]"
+            "usage: agentos-ssh [--loopback PORT] PRIVATE_DIR HOST_PUB_SHA256 status|install|shell|install-reviewed BOOT|shell-reviewed BOOT|capture|text [--usb SLOT SERIAL] [SESSION OFFSET]"
         )
     };
     let (address, port) = enrollment::endpoint(local)?;
-    ensure!(
-        matches!(mode.as_str(), "capture" | "text") || extra.is_empty(),
-        "unexpected arguments"
-    );
     let interactive = match mode.as_str() {
-        "status" | "capture" | "text" => false,
-        "install" | "shell" => true,
-        _ => bail!("expected status, install, shell, capture or text"),
+        "capture" | "text" => false,
+        "shell-reviewed" | "install-reviewed" => {
+            let [boot] = extra else {
+                bail!("expected one reviewed boot ID")
+            };
+            ensure!(wire::valid_boot(boot), "invalid reviewed boot ID");
+            true
+        }
+        "status" | "install" | "shell" => {
+            ensure!(extra.is_empty(), "unexpected arguments");
+            mode != "status"
+        }
+        _ => bail!(
+            "expected status, install, shell, install-reviewed, shell-reviewed, capture or text"
+        ),
     };
     if interactive {
         ensure!(
@@ -172,7 +169,18 @@ fn main() -> Result<ExitCode> {
         "install" => {
             ssh.arg("/bin/agentos-install");
         }
-        _ => {}
+        "shell-reviewed" | "install-reviewed" => {
+            let action = if mode == "shell-reviewed" {
+                "/bin/sh -i"
+            } else {
+                "/bin/agentos-install"
+            };
+            // Match the validated UUID inside the session that runs the action.
+            // A separate status connection could reach a different boot.
+            ssh.arg(format!(r#"test "$(id -u)" = 0 && test "$(cat /proc/sys/kernel/random/boot_id)" = '{}' || {{ echo 'different management boot' >&2; exit 73; }}; exec {action}"#, extra[0]));
+        }
+        "shell" => {}
+        _ => unreachable!("validated operation"),
     }
     if matches!(mode.as_str(), "capture" | "text") {
         return capture_reply(ssh, extra, mode == "text");
