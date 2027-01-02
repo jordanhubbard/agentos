@@ -14,6 +14,15 @@ and the independent manifest pin in the procedure. The older fitted
 readback archive is version-specific to ad50ff93c. Do not combine
 its setup disk with newer source pins.
 
+For the reviewed 8 GB setup, 8 GB PC and 16 GB Pi diagnostic transfer,
+follow the [fitted inventory](../../docs/qualification/jan01/fitted-inventory/)
+and use `make GUEST_OS=none export-fitted-rehearsal`. Both private
+exporters accept an optional `REHEARSAL_SHA256` from an independent,
+trusted build. This checks the entire rebuilt private.tar before it
+leaves scratch. Keep `TRANSFER_SHA256` set to the approved input
+manifest digest. The two hashes serve different purposes.
+See [cross-checkout results](../../docs/qualification/jan01/verified-media/).
+
 Build as an ordinary user with Linux headers, OpenSSL and libzstd development files
 using `make GUEST_OS=none media-writer`. Use the
 [image menu](../../docs/qualification/dec31/install-menu/) to generate a

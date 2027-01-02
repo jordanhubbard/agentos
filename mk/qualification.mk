@@ -6100,7 +6100,14 @@ qualification-trace-all25-replay qualification-trace-all25-screen: test-trace-fr
 # Exact keyboard diagnostic profiles. Keep the transfer and its
 # matching source replay together. Publish only after all checks succeed.
 .PHONY: export-writer-rehearsal export-fitted-rehearsal
-export-writer-rehearsal export-fitted-rehearsal: media-unpack
+export-writer-rehearsal export-fitted-rehearsal:
+	@if test "$${REHEARSAL_SHA256+x}" = x; then \
+	  case "$$REHEARSAL_SHA256" in *[!0123456789abcdef]*) valid=no ;; *) valid=yes ;; esac; \
+	  test "$$valid" = yes && test "$${#REHEARSAL_SHA256}" = 64 || \
+	    { echo "Expected a lowercase SHA-256 for private.tar" >&2; exit 1; }; fi
+	# Debug paths can affect the build ID even when stripped after linking.
+	# Keep private exports separate from the historical readback build.
+	CARGO_PROFILE_DEV_DEBUG=0 CARGO_INCREMENTAL=0 cargo build --locked --offline -p xtask --bin agentos-media --target-dir _build/receiver-cargo
 	@set -eu; umask 077; test -n "$$PRIVATE_OUT"; mkdir -m700 -- "$$PRIVATE_OUT"; \
 	out=$$(realpath "$$PRIVATE_OUT"); work=$$(mktemp -d "$$out/.work.XXXXXXXX"); \
 	trap 'rm -rf -- "$$work"' EXIT; \
@@ -6111,7 +6118,7 @@ export-writer-rehearsal export-fitted-rehearsal: media-unpack
 	$(MAKE) GUEST_OS=none MGMT_RESULT="$$work/check" inventory-$$profile-transfer; \
 	$(MAKE) GUEST_OS=none LOCAL_SOURCE_OUT="$$work/src" export-local-installer-programs; \
 	root="$$work/files"; mkdir "$$root"; mv "$$work/check/transfer" "$$root/"; \
-	install -m700 _build/tools/agentos-media "$$root/"; \
+	install -s -m700 _build/receiver-cargo/debug/agentos-media "$$root/"; \
 	guide=docs/qualification/jan01/$$guide; \
 	install -m600 LICENSE "$$work/src/setup-programs.tar" "$$guide/START.md" "$$root/"; \
 	test -s "$$root/START.md"; \
@@ -6123,6 +6130,9 @@ export-writer-rehearsal export-fitted-rehearsal: media-unpack
 	if test "$$profile" = fitted; then set -- "$$@" tested.json; fi; \
 	sha256sum "$$@" transfer/* >SHA256SUMS; \
 	tar --mtime=@0 --owner=0 --group=0 --numeric-owner --sort=name -cf "$$work/private.tar" .; \
+	if test "$${REHEARSAL_SHA256+x}" = x; then \
+	  digest=$$(sha256sum <"$$work/private.tar"); \
+	  test "$${digest%% *}" = "$$REHEARSAL_SHA256" || { echo "Rebuilt private.tar digest mismatch" >&2; exit 1; }; fi; \
 	mv "$$work/private.tar" "$$out/"; cd "$$out"; sha256sum private.tar
 
 .PHONY: installer-pi-control-kit qualification-rehearse-pi-control
