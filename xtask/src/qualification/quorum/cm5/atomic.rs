@@ -435,6 +435,38 @@ fn configure_roles(store: &Cluster, ids: &[String]) -> Result<()> {
     Ok(())
 }
 
+fn inspect_fence(
+    run: &Run,
+    store: &Cluster,
+    txn: &str,
+    name: &str,
+    expected: Option<&str>,
+) -> Result<()> {
+    let before = state(store)?;
+    launch_as(run, store, txn, name, "fencer")?.finish(12)?;
+    let reply = log(run, name)?;
+    if let Some(id) = expected {
+        ensure!(
+            reply == format!("SUCCESS\n\ncm5/pool/fence/{JOB}\n{id}\n"),
+            "unexpected {name}: {reply}"
+        );
+    } else {
+        ensure!(
+            reply.starts_with("FAILURE\n\n"),
+            "unexpected {name}: {reply}"
+        );
+    }
+    ensure!(
+        state(store)? == before,
+        "fence inspection changed state: {name}"
+    );
+    println!(
+        "{}",
+        json!({"fence_inspection":name,"observed":expected.is_some()})
+    );
+    Ok(())
+}
+
 fn record_fence(run: &Run, store: &Cluster, txn: &str, name: &str, accepted: bool) -> Result<()> {
     let before = state(store)?;
     launch_as(run, store, txn, name, "fencer")?.finish(12)?;
@@ -460,6 +492,8 @@ fn record_fence(run: &Run, store: &Cluster, txn: &str, name: &str, accepted: boo
 fn initial_fence(run: &Run, store: &Cluster, r: &Reservation) -> Result<()> {
     let txn = r.record_fence()?;
     record_fence(run, store, &txn, "fence-conflict", false)?;
+    let query = r.inspect_fence()?;
+    inspect_fence(run, store, &query, "read-conflicting-fence", None)?;
     let key = format!("cm5/pool/fence/{JOB}");
     ensure!(output(store.ctl("root").args(["del", &key]))? == "1");
     let mut stale = r.clone();
@@ -476,7 +510,10 @@ fn initial_fence(run: &Run, store: &Cluster, r: &Reservation) -> Result<()> {
         "fence-other-allocation",
         false,
     )?;
-    record_fence(run, store, &txn, "fence-original", true)?;
+    inspect_fence(run, store, &query, "read-absent-fence", None)?;
+    // Archive stdout but discard the verdict. Recover from a fresh query.
+    launch_as(run, store, &txn, "fence-original", "fencer")?.finish(12)?;
+    inspect_fence(run, store, &query, "read-original-fence", Some(&r.id()?))?;
     record_fence(run, store, &txn, "fence-repeat", false)
 }
 
@@ -682,7 +719,23 @@ pub(super) fn finish_handoff(run: &Run, store: &Cluster, h: &Handoff) -> Result<
             .sum::<usize>();
     inspect(run, store, &h.inspect()?, "inspect-resumed-started", None)?;
     submit(run, store, &txn, "stale-fence", false)?;
-    record_fence(run, store, &h.record_fence()?, "fence-resumed", true)?;
+    let fence_query = h.inspect_fence()?;
+    inspect_fence(run, store, &fence_query, "read-predecessor-fence", None)?;
+    inspect_fence(
+        run,
+        store,
+        &h.source.inspect_fence()?,
+        "read-inactive-original",
+        None,
+    )?;
+    launch_as(run, store, &h.record_fence()?, "fence-resumed", "fencer")?.finish(12)?;
+    inspect_fence(
+        run,
+        store,
+        &fence_query,
+        "read-resumed-fence",
+        Some(&h.id()?),
+    )?;
     record_fence(
         run,
         store,
@@ -706,6 +759,7 @@ pub(super) fn finish_handoff(run: &Run, store: &Cluster, h: &Handoff) -> Result<
     launch_txn(run, store, &txn, "retire-resumed")?.finish(12)?;
     terminal("inspect-retired", Some(&id))?;
     record_fence(run, store, &h.record_fence()?, "fence-after-retire", false)?;
+    inspect_fence(run, store, &fence_query, "read-retired-fence", None)?;
     submit(run, store, &txn, "retire-replay", false)?;
     let after = state(store)?;
     ensure!(
