@@ -6066,13 +6066,14 @@ qualification-trace-batch-register-replay qualification-trace-batch-register-scr
 .PHONY: test-management-ssh
 test-host: test-management-ssh
 test-management-ssh:
-	/usr/bin/timeout -k 5 120 cargo test --locked --offline -p xtask --bin agentos-ssh
+	/usr/bin/timeout -k 5 120 cargo test --locked --offline -p xtask --bin agentos-ssh --bin agentos-console --test pair_console
 
 management-client:
-	cargo build --locked --offline -p xtask --bin agentos-ssh --bin agentos-place
+	cargo build --locked --offline -p xtask --bin agentos-ssh --bin agentos-place --bin agentos-console
 	mkdir -p _build/tools
 	install -s -m 755 _build/cargo/debug/agentos-ssh _build/tools/agentos-ssh
 	install -s -m 755 _build/cargo/debug/agentos-place _build/tools/agentos-place
+	install -s -m 755 _build/cargo/debug/agentos-console _build/tools/agentos-console
 
 test-management-client: management-client
 	@test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
@@ -6788,7 +6789,7 @@ test-arm-release-disk-refusal:
 .PHONY: export-media-preparation export-management-operator
 export-media-preparation: media-readback
 export-media-preparation: private override KIT_BINS := agentos-media agentos-media-plan
-export-management-operator: private override KIT_BINS := agentos-place agentos-ssh
+export-management-operator: private override KIT_BINS := agentos-place agentos-ssh agentos-console
 export-media-preparation: private override KIT_ARCHIVE := preparation.tar
 export-management-operator: private override KIT_ARCHIVE := operator.tar
 export-media-preparation export-management-operator:
@@ -7145,3 +7146,10 @@ qualification-trace-fifo3-screen: export FIFO3_SCREEN := 1
 qualification-trace-fifo3-replay qualification-trace-fifo3-screen: export SCHED_WORK ?= $(CURDIR)/docs/qualification/jan02/trace-fifo3
 qualification-trace-fifo3-replay qualification-trace-fifo3-screen: BATCH_REPLAY := budget::residency::admission::release::frame_group::five::fifo3_rotation
 qualification-trace-fifo3-replay qualification-trace-fifo3-screen: test-trace-fifo3
+
+.PHONY: pair-console-watch test-pair-console-watch
+pair-console-watch:
+	@cargo build -q --locked --offline -p xtask --bin agentos-console --bin agentos-ssh
+	@exec _build/cargo/debug/agentos-console --pair-watch
+test-pair-console-watch:
+	/usr/bin/timeout -k 10 180 cargo test --locked --offline -p xtask --test pair_console -- --ignored --exact watch --nocapture

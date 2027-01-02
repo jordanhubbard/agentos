@@ -212,6 +212,7 @@ fn main() -> Result<()> {
             "prior frame digest mismatch"
         );
     }
+    let mut pair = None;
     let watch = match args.next() {
         None => None,
         Some(arg) if arg == "--audit" && args.next().is_none() => {
@@ -230,12 +231,14 @@ fn main() -> Result<()> {
             writeln!(std::io::stdout().lock(), "{summary}")?;
             return Ok(());
         }
-        Some(arg) if arg == "--watch" && args.next().is_none() => Some(watch_limits(
-            &env::var("MGMT_SAMPLES")?,
-            &env::var("MGMT_INTERVAL_SECONDS")?,
-        )?),
+        Some(arg) if (arg == "--watch" || arg == "--pair-watch") && args.next().is_none() => {
+            if arg == "--pair-watch" {
+                pair = Some(PairWatch::load(prior.as_deref())?);
+            }
+            Some(watch_limits(&env::var("MGMT_SAMPLES")?, &env::var("MGMT_INTERVAL_SECONDS")?)?)
+        }
         _ => anyhow::bail!(
-            "usage: agentos-console [--watch|--audit|--send-display|--pack-display|--extract-display]"
+            "usage: agentos-console [--watch|--pair-watch|--audit|--send-display|--pack-display|--extract-display]"
         ),
     };
     ensure!(
@@ -263,6 +266,7 @@ fn main() -> Result<()> {
                     OsStr::new(&format!("{index:03}")),
                     previous.as_ref(),
                     Some(&mut hash),
+                    pair.as_ref(),
                 )
                 .with_context(|| format!("capture {index:03} failed"))?,
             );
@@ -273,6 +277,7 @@ fn main() -> Result<()> {
             &archive,
             dest.file_name().context("archive name")?,
             previous.as_ref(),
+            None,
             None,
         )?;
     }
@@ -302,13 +307,58 @@ fn capture_request(selector: Option<&str>, previous: Option<&Frame>) -> Result<S
     Ok(command)
 }
 
-fn fetch(
-    archive: &Archive,
-    name: &OsStr,
-    previous: Option<&Frame>,
-    hash: Option<&mut Sha256>,
-) -> Result<Frame> {
-    archive.check()?;
+// Keep a fixed selection throughout the watch. The sibling client
+// reopens the current private manifest for each fresh SSH connection.
+struct PairWatch {
+    state: PathBuf,
+    role: String,
+    boot: String,
+}
+
+impl PairWatch {
+    fn load(prior: Option<&[u8]>) -> Result<Self> {
+        let state = PathBuf::from(env::var("PAIR_STATE")?);
+        let role = env::var("PAIR_ROLE")?;
+        let boot = env::var("PAIR_BOOT")?;
+        ensure!(
+            state.is_absolute()
+                && matches!(role.as_str(), "arm-runtime" | "pc-runtime")
+                && wire::valid_boot(&boot),
+            "invalid pair selection"
+        );
+        ensure!(
+            env::var_os("PAIR_OFFSET").is_none() && env::var_os("MGMT_USB").is_none(),
+            "pair watch takes its cursor from MGMT_PREVIOUS only"
+        );
+        if let Some(bytes) = prior {
+            ensure!(
+                env::var_os("MGMT_PREVIOUS_SHA256").is_some(),
+                "pin the previous pair frame"
+            );
+            ensure!(parse(bytes)?.boot_id == boot, "different prior boot");
+        }
+        Ok(Self { state, role, boot })
+    }
+
+    fn command(&self, previous: Option<&Frame>) -> Result<Command> {
+        let mut command = Command::new("/usr/bin/timeout");
+        command
+            .env_clear()
+            .env("PAIR_BOOT", &self.boot)
+            .args(["-k", "2", "15"])
+            .arg(env::current_exe()?.with_file_name("agentos-ssh"))
+            .arg("--pair")
+            .arg(&self.state)
+            .arg(&self.role)
+            .arg("capture-reviewed");
+        if let Some(frame) = previous {
+            command.env("PAIR_OFFSET", frame.end().to_string());
+        }
+        Ok(command)
+    }
+}
+
+fn management_command(previous: Option<&Frame>) -> Result<Command> {
     let usb = env::var_os("MGMT_USB");
     let request = capture_request(
         usb.as_deref()
@@ -331,7 +381,8 @@ fn fetch(
                 .all(|b| b.is_ascii_alphanumeric() || b"/_.-".contains(&b)),
         "use an absolute known_hosts path with simple components"
     );
-    let mut child = Command::new("timeout")
+    let mut command = Command::new("timeout");
+    command
         .args([
             "-k",
             "2",
@@ -354,7 +405,23 @@ fn fetch(
         .arg("-p")
         .arg(port.to_string())
         .arg(format!("root@{address}"))
-        .arg(&request)
+        .arg(&request);
+    Ok(command)
+}
+
+fn fetch(
+    archive: &Archive,
+    name: &OsStr,
+    previous: Option<&Frame>,
+    hash: Option<&mut Sha256>,
+    pair: Option<&PairWatch>,
+) -> Result<Frame> {
+    archive.check()?;
+    let mut command = match pair {
+        Some(session) => session.command(previous)?,
+        None => management_command(previous)?,
+    };
+    let mut child = command
         .stdin(Stdio::null())
         .stderr(Stdio::null())
         .stdout(Stdio::piped())
@@ -363,6 +430,9 @@ fn fetch(
     ensure!(child.wait()?.success(), "management SSH failed");
     let data = bytes?;
     let f = validate(&data, previous)?;
+    if let Some(session) = pair {
+        ensure!(f.boot_id == session.boot, "different pair boot");
+    }
     archive.publish(name, &data)?;
     let mut row = serde_json::json!({"boot_id":f.boot_id,"offset":f.first(),"length":f.length,
         "skipped":f.skipped.unwrap_or(f.first()),"next":f.end()});

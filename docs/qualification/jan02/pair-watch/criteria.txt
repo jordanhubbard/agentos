@@ -1,0 +1,8 @@
+Use the installed PC99 and Arm virt pair on one QEMU host. Preserve
+snapshots and shell behavior. Require the reviewed boot on every
+connection and frame. Use the existing private watch format, limits,
+continuity checks and offline audit. Stop the watcher between snapshots,
+audit the completed prefix, reconnect using the pinned last frame,
+and reject wrong boot, changed prior digest, output reuse and wrong
+archive digest. Test both roles with packaged clients. Check supervisor
+shutdown, revocation and next preflight. No physical operations.

@@ -6,7 +6,7 @@ use super::{
 };
 use anyhow::{bail, ensure, Context, Result};
 use std::{
-    io::Read,
+    io::{IsTerminal, Read},
     path::Path,
     process::{ExitCode, Stdio},
 };
@@ -66,16 +66,30 @@ pub(super) fn run(state: &Path, role: &str, operation: &str) -> Result<ExitCode>
     let host = pin
         .strip_prefix(&format!("[127.0.0.1]:{} ", manager.port))
         .context("wrong manager host pin")?;
-    let console = matches!(operation, "console" | "console-next");
-    let cursor = if operation == "console-next" {
-        reviewed_boot(&manager.boot)?;
-        [
-            manager.boot.clone(),
-            std::env::var("PAIR_OFFSET").context("set PAIR_OFFSET to the previous next byte")?,
-        ]
-    } else {
-        [manager.boot.clone(), "0".to_owned()]
-    };
+    let raw = operation == "capture-reviewed";
+    let console = raw || matches!(operation, "console" | "console-next");
+    let mut cursor = Vec::new();
+    if console {
+        if raw {
+            ensure!(
+                !std::io::stdout().is_terminal(),
+                "redirect raw console frames to a private file"
+            );
+        }
+        if operation != "console" {
+            reviewed_boot(&manager.boot)?;
+        }
+        // First archive frame uses schema 1. Every continuation and
+        // both escaped snapshot commands require the schema 2 cursor.
+        if !raw || std::env::var_os("PAIR_OFFSET").is_some() {
+            let offset = if operation == "console" {
+                "0".to_owned()
+            } else {
+                std::env::var("PAIR_OFFSET").context("set PAIR_OFFSET to the previous next byte")?
+            };
+            cursor = vec![manager.boot.clone(), offset];
+        }
+    }
     if operation == "shell-reviewed" {
         reviewed_boot(&manager.boot)?;
     }
@@ -88,7 +102,7 @@ pub(super) fn run(state: &Path, role: &str, operation: &str) -> Result<ExitCode>
             "echo ready".to_owned()
         }
         "status" => "echo ready".to_owned(),
-        _ => bail!("expected shell, shell-reviewed, console, console-next, status or stop"),
+        _ => bail!("expected shell, shell-reviewed, console, console-next, capture-reviewed, status or stop"),
     };
     let (mut ssh, _hosts) = client(
         "127.0.0.1",
@@ -105,7 +119,7 @@ pub(super) fn run(state: &Path, role: &str, operation: &str) -> Result<ExitCode>
     }
     if console {
         ssh.stdin(Stdio::null());
-        return super::capture_reply(ssh, &cursor, true);
+        return super::capture_reply(ssh, &cursor, !raw, Some(&manager.boot));
     }
     let mut child = ssh.stdin(Stdio::null()).stdout(Stdio::piped()).spawn()?;
     let mut reply = Vec::new();
