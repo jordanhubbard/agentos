@@ -44,6 +44,14 @@ fn select(raw: &str, role: &str) -> Result<Member> {
     Ok(pool.swap_remove(index))
 }
 
+fn reviewed_boot(boot: &str) -> Result<()> {
+    ensure!(
+        std::env::var("PAIR_BOOT").as_deref() == Ok(boot),
+        "PAIR_BOOT must match the current role boot"
+    );
+    Ok(())
+}
+
 pub(super) fn run(state: &Path, role: &str, operation: &str) -> Result<ExitCode> {
     let session = state.join("session.json");
     private_parent(&session)?;
@@ -58,20 +66,25 @@ pub(super) fn run(state: &Path, role: &str, operation: &str) -> Result<ExitCode>
     let host = pin
         .strip_prefix(&format!("[127.0.0.1]:{} ", manager.port))
         .context("wrong manager host pin")?;
-    // Request from zero so the collector reports any loss since this boot.
-    let cursor = [manager.boot.clone(), "0".to_owned()];
+    let console = matches!(operation, "console" | "console-next");
+    let cursor = if operation == "console-next" {
+        reviewed_boot(&manager.boot)?;
+        [
+            manager.boot.clone(),
+            std::env::var("PAIR_OFFSET").context("set PAIR_OFFSET to the previous next byte")?,
+        ]
+    } else {
+        [manager.boot.clone(), "0".to_owned()]
+    };
     let action = match operation {
-        "console" => super::capture(&cursor)?,
+        _ if console => super::capture(&cursor)?,
         "shell" => "exec /bin/sh -i".to_owned(),
         "stop" => {
-            ensure!(
-                std::env::var("PAIR_BOOT").as_deref() == Ok(manager.boot.as_str()),
-                "PAIR_BOOT must match the current role boot"
-            );
+            reviewed_boot(&manager.boot)?;
             "echo ready".to_owned()
         }
         "status" => "echo ready".to_owned(),
-        _ => bail!("expected shell, console, status or stop"),
+        _ => bail!("expected shell, console, console-next, status or stop"),
     };
     let shell = operation == "shell";
     let (mut ssh, _hosts) = client(
@@ -87,7 +100,7 @@ pub(super) fn run(state: &Path, role: &str, operation: &str) -> Result<ExitCode>
     if shell {
         return Ok(ExitCode::from(ssh.status()?.code().unwrap_or(255) as u8));
     }
-    if operation == "console" {
+    if console {
         ssh.stdin(Stdio::null());
         return super::capture_reply(ssh, &cursor, true);
     }
