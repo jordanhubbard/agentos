@@ -1,0 +1,18 @@
+{
+  "pc99": {
+    "boots": [
+      "desktop-port",
+      "desktop-usb"
+    ],
+    "disk_id": "A740B20B-5687-41D6-A2F7-A47EBFF6AECC",
+    "fat_sha256": "f4c25dda445182522d56bb428b625b9ba01d49c35166ec8012bddaed0e20f0f9"
+  },
+  "physical": false,
+  "pi5b": {
+    "disk_id": "0x414f5335",
+    "fat_sha256": "24cb4d4232d8967d91469caa14d2f975932ff6b6a419f1d167d5f8f53ab6b6e1",
+    "payload_executed": false,
+    "payload_sha256": "0c201e1dab3322e34754cfec1e405ce9b661f4ffa16cf24dd59ccd8d5c40408e",
+    "reader_sha256": "1a3084344bdba3c26b0e862ea0baf5b4f5b6042e9321e81665aac480706e6e69"
+  }
+}

@@ -78,9 +78,10 @@ pub(super) fn observe(
         arm.survive(c, out, monitor, &session)?;
     }
     ensure!(!owns(machine, held)?);
-    if matches!(mode, UsbMode::FittedTargets) {
+    if matches!(mode, UsbMode::FittedTargets(_)) {
         ensure!(
-            c.address == "127.0.0.1" && access::verify_installer(c, out, image, false)? == boot
+            c.address == "127.0.0.1"
+                && access::verify_installer(c, out, image, mode.control())? == boot
         );
     } else {
         if c.address == "127.0.0.1" {
@@ -428,4 +429,123 @@ fn monitored_archive() -> Result<()> {
     );
     replay()?;
     arm_archive()
+}
+
+fn target_archive(dir: &Path, profile: WrittenProfile) -> Result<()> {
+    use serde_json::Value;
+    let read =
+        |file: &str| -> Result<Value> { Ok(serde_json::from_slice(&fs::read(dir.join(file))?)?) };
+    let result = read("result.json")?;
+    let access = read("access.json")?;
+    let display = read("display.json")?;
+    let observer = read("observer.json")?;
+    let control = profile == WrittenProfile::PiControl;
+    ensure!(
+        result["pi_uart_control"] == control && access["pi_uart_control"] == control,
+        "unexpected UART authority in installer archive"
+    );
+    ensure!(
+        result["passed"] == true
+            && result["same_inodes_checked"] == true
+            && result["physical"] == false
+            && result["pi_executed"] == false
+    );
+    ensure!([
+        "root_pty",
+        "menu_cancel",
+        "revoked",
+        "wrong_host_denied",
+        "wrong_operator_denied"
+    ]
+    .iter()
+    .all(|&k| access[k] == true));
+    ensure!(
+        observer["released"] == true
+            && observer["root_before_after"] == true
+            && observer["revoked_new_login"] == true
+            && observer["manager"].is_string()
+            && observer["manager"] == access["boot"]
+    );
+    ensure!(
+        display["pc_sha256"].is_string()
+            && display["pc_sha256"] == result["disks"]["pc99"]["sha256"]
+            && display["serial"] == false
+            && display["bars"] == 64
+    );
+    profile.check_report(&read("targets.json")?)
+}
+
+#[test]
+#[ignore = "requires diagnostic SSH writes and observer archive"]
+fn diagnostic_targets_archive() -> Result<()> {
+    target_archive(
+        Path::new(&env::var("MGMT_RESULT")?),
+        WrittenProfile::Diagnostic,
+    )?;
+    replay()
+}
+
+#[test]
+#[ignore = "requires Pi control SSH writes and observer archive"]
+fn control_targets_archive() -> Result<()> {
+    target_archive(
+        Path::new(&env::var("MGMT_RESULT")?),
+        WrittenProfile::PiControl,
+    )?;
+    replay()
+}
+
+#[test]
+fn written_targets_bind_uart_authority_to_partition_reader_and_payload() -> Result<()> {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/jan01");
+    let diagnostic = root.join("ssh-target-readback/final");
+    let control = root.join("ssh-control-readback/live");
+    for (dir, other, profile, wrong) in [
+        (
+            &diagnostic,
+            &control,
+            WrittenProfile::Diagnostic,
+            WrittenProfile::PiControl,
+        ),
+        (
+            &control,
+            &diagnostic,
+            WrittenProfile::PiControl,
+            WrittenProfile::Diagnostic,
+        ),
+    ] {
+        target_archive(dir, profile)?;
+        ensure!(target_archive(dir, wrong).is_err());
+        let read = |dir: &Path, name: &str| -> Result<serde_json::Value> {
+            Ok(serde_json::from_slice(&fs::read(dir.join(name))?)?)
+        };
+        let targets = read(dir, "targets.json")?;
+        let crossed = read(other, "targets.json")?;
+        ensure!(profile.check_report(&crossed).is_err());
+        for field in ["fat_sha256", "reader_sha256", "payload_sha256"] {
+            let mut changed = targets.clone();
+            changed["pi5b"][field] = crossed["pi5b"][field].clone();
+            ensure!(profile.check_report(&changed).is_err());
+        }
+        // Even consistent forged labels must not turn one image into the other.
+        let tmp = tempfile::tempdir()?;
+        for file in [
+            "result.json",
+            "access.json",
+            "display.json",
+            "observer.json",
+            "targets.json",
+        ] {
+            let mut report = read(dir, file)?;
+            if matches!(file, "result.json" | "access.json") {
+                report["pi_uart_control"] = (wrong == WrittenProfile::PiControl).into();
+            }
+            fs::write(tmp.path().join(file), serde_json::to_vec(&report)?)?;
+        }
+        ensure!(target_archive(tmp.path(), wrong)
+            .unwrap_err()
+            .to_string()
+            .contains("written targets disagree"));
+    }
+    Ok(())
 }
