@@ -9,7 +9,7 @@ This guide describes implementation procedures for that design.
 For paired diagnostic images see the [Linux installer menu](qualification/dec31/install-menu/).
 The menu delegates to the guarded file provisioner and accepts no device path.
 
-For the v0.10.0 hosted worker profile, use [the pool guide](../tools/cm5-pool/README.md)
+For the v0.11.0 hosted worker profile, use [the pool guide](../tools/cm5-pool/README.md)
 and `make test-cm5-jobs` to check checkpoint identity. This host profile
 does not change the native PD or queue contracts.
 

@@ -5,9 +5,14 @@ acceptance. GitHub Issues and Projects record task state, ownership and
 dependencies. Releases are integration boundaries, not date
 promises, and close only when their runtime evidence matches their claims.
 
-The current release line is `v0.10.x`. New work lands on the default branch
+The current release line is `v0.11.x`. New work lands on the default branch
 first. Patch releases may carry bounded correctness and security fixes without
 changing the dependency order below.
+
+The v0.11.0 line adds the [offline keyboard rehearsal](qualification/jan02/offline-targets/),
+[reviewed SSH sessions](qualification/jan02/reviewed-installer/) and
+[uncertain fence recovery](qualification/jan02/cm5-fence-cut/). Physical
+acceptance, serial tracing costs and native GPU isolation remain open.
 
 The v0.10.0 line adds paired image preparation, mixed-worker recovery and
 opt-in Arm transfer measurements. Physical deployment, native GPU isolation

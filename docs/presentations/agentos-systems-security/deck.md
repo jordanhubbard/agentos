@@ -459,7 +459,45 @@ checks Linux poweroff after the application reports completion.
 
 ---
 
-## 21. Releases bind claims to one revision
+## 21. What a successful USB write proves
+
+**Private QEMU keyboard trial**
+
+Cancellation left both blank disks untouched. After confirmation, the
+host compared each complete disk with its expected digest.
+
+The PC copy booted twice. Arm firmware read 2,825,196 bytes from the
+Pi copy and checked the payload hash. The Pi code never ran.
+
+Changing one byte of the reader left both writes successful and caused
+the final test to fail.
+
+> Speaker notes: The x86-64 setup VM used KVM. The host retained the disk
+> handles through the PC and Arm checks. Synthetic capacities and virtual
+> devices leave physical installation and power loss unqualified.
+
+---
+
+## 22. What the SSH operator controls
+
+**Root on a separate Linux manager**
+
+The client pins the host and checks the reviewed boot before opening a
+shell or installer. The manager can see sensitive console output.
+
+In two interrupted SSH transfers the client saved no partial frame.
+A retry recovered the same frame on each quiet console.
+
+Removing a key denied new logins. Existing shells need separate cleanup.
+Rebooting enrolled media restores its keys.
+
+> Speaker notes: An attached UART device does not inherit the manager's
+> authenticated identity. Keep credentials and console archives private.
+> The trial ran on a single QEMU host.
+
+---
+
+## 23. Releases bind claims to one revision
 
 **Current release mechanism**
 
@@ -480,7 +518,7 @@ selection, or artifacts invalidates the checked receipt.
 
 ---
 
-## 22. What expert review can change
+## 24. What expert review can change
 
 Near-term review questions:
 

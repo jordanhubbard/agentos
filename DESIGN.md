@@ -1,12 +1,39 @@
 # agentOS — Current System Design
 
-**Design baseline:** v0.10.0
+**Design baseline:** v0.11.0
 
-**Reviewed:** 2026-12-31
+**Reviewed:** 2027-01-02
 
 **Status:** Authoritative architecture and implementation design
 
-### Post-release installer monitoring
+### Release review for 0.11.0
+
+The [offline receiver test](docs/qualification/jan02/offline-targets/)
+distinguishes three decisions. The host authenticates the received
+setup and target images. The Linux installer takes local confirmation
+before writing each USB file. After shutdown the host checks the held
+files again, boots the PC copy twice and reads the Pi payload through
+Arm virt. A positive keyboard receipt alone cannot establish target
+startup. All disk identities in this test belong to disposable files.
+The external Daemonarchy renderer handles presentation. Device access
+and confirmation remain with the installer.
+
+The [SSH client](tools/management/OPERATOR.md) checks the host identity,
+root UID and reviewed boot in the session that starts an administrative
+action. The management VM, its host and the authorized operator can
+inspect sensitive data. A boot UUID identifies the manager session.
+It cannot authenticate an attached UART device. Revocation affects
+new logins. Rebooting the enrolled image restores the embedded key.
+
+The default root descriptors, IPC contracts, queue layouts and kernel
+sources are unchanged from v0.10.0. The opt-in PC99 pressure build
+changes the admission client's loop count. The [native slot probe](docs/qualification/jan02/cm5-slot-audit/)
+temporarily copies and deletes child capabilities in a diagnostic build.
+It grants no additional production authority. The [fence recovery lab](docs/qualification/jan02/cm5-fence-cut/)
+distinguishes a recorded assertion from physical exclusion. The earlier
+migration timing results remain specific to the tested Arm profile.
+
+### Installer monitoring
 
 [Private SSH setup](docs/qualification/jan01/ssh-monitor/) now rehearses
 USB handoff in QEMU. A separate Linux manager relinquishes the PC disk,

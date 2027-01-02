@@ -54,7 +54,7 @@ For the separate [saved QEMU pair](docs/qualification/jan01/usb-persist/),
 use [pair-console](docs/qualification/jan02/pair-console/) during a runtime
 SSH debug window to inspect each target's UART through its Linux manager.
 
-The [v0.10.0 release notes](CHANGELOG.md#0100---2026-12-31) describe the
+The [v0.11.0 release notes](CHANGELOG.md#0110---2027-01-02) describe the
 current scope. Use the [qualification runbook](docs/qualification/runbook.md)
 for experiments and the [v0.8 review](docs/v0.8-review.md) for historical results.
 
