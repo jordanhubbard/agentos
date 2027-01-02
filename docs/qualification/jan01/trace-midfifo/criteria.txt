@@ -1,0 +1,11 @@
+#492. Hold mid schedule at requester and serial 1000/25000 us and
+collector 2000/50000 us, 56 extra refills, flags 0, priorities 150/225/235.
+Change only serial payload flag polling using the QEMU FIFO16 delta.
+Keep exact requester and collector ELFs. Require FIFO16 service ELF.
+Order midfifo-1 mid-1 mid-2 midfifo-2 midfifo-3 mid-3 rx restored.
+Require bounded stalls, all protocol and recovery checks, RX and restored
+stock, same alternating paired order over 100 pressure generations, full
+direct and 64-call batches, one second publication deadline. For all
+three candidate boots require direct, batch and combined median rate
+loss <5% and p99 growth <10%. Retain failures. No promotion or physical
+FIFO inference. Separate 30 boots required for qualification.
