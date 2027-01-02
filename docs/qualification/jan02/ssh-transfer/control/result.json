@@ -1,0 +1,29 @@
+{
+  "cold_restart": false,
+  "direct": false,
+  "discarded_replies": false,
+  "disks": {
+    "pc99": {
+      "bytes": 136315392,
+      "sha256": "95bc04e69c4b1cd50dfcd3068c064e43d4a6579423b2238ee79daa196384d625"
+    },
+    "pi5b": {
+      "bytes": 251659776,
+      "sha256": "d33284e9a42d2cbdca2f94b915da2ffb4fffabd388911eced4db3b513c8c6787"
+    }
+  },
+  "elapsed_ms": 44371,
+  "fenced_pending_status": false,
+  "keyboard": false,
+  "offline_history": false,
+  "passed": true,
+  "persistent_pair": false,
+  "physical": false,
+  "pi_executed": false,
+  "pi_uart_control": true,
+  "placement": false,
+  "ready_ms": 7039,
+  "received_media": false,
+  "replacement_checked": false,
+  "same_inodes_checked": true
+}

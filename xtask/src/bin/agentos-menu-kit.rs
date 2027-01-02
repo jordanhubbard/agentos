@@ -90,6 +90,21 @@ fn stage(menu: &Path, expected: &str, out: &Path) -> Result<()> {
 
 fn main() -> Result<()> {
     let var = |name| std::env::var(name).with_context(|| format!("missing {name}"));
+    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--ssh")) {
+        let control = match var("SSH_MENU_PROFILE")?.as_str() {
+            "diagnostic" => false,
+            "uart-control" => true,
+            _ => anyhow::bail!("expected diagnostic or uart-control"),
+        };
+        let hash = xtask::media_transfer::ssh::export(
+            Path::new(&var("MENU_DIR")?),
+            &var("MENU_SHA256")?,
+            control,
+            Path::new(&var("SSH_TRANSFER_OUT")?),
+        )?;
+        println!("{hash}  ssh-setup.raw.zst");
+        return Ok(());
+    }
     stage(
         Path::new(&var("MENU_DIR")?),
         &var("MENU_SHA256")?,
@@ -158,6 +173,90 @@ mod tests {
                 },
             )?;
         }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod ssh_tests {
+    use super::*;
+    use serde_json::json;
+    use std::os::unix::fs::{symlink, PermissionsExt};
+    use xtask::{media_capacity::SETUP_MIN, media_transfer::ssh::export};
+
+    #[test]
+    fn reject_unreviewed_ssh_setup() -> Result<()> {
+        let tmp = tempfile::tempdir()?;
+        let dir = tmp.path();
+        fs::set_permissions(dir, fs::Permissions::from_mode(0o700))?;
+        let disk = dir.join("ssh-setup.raw");
+        let out = dir.join("published");
+        let receipt = dir.join("result.json");
+        let menu = json!({"schema":1,"diagnostic_only":true,"physical":false,
+            "passed":true,"installed_ssh":false,"pi_executed":false,"pi_uart_control":true,
+            "installer":disk,"setup_bytes":SETUP_MIN,"sha256":"0".repeat(64)});
+        let save = |m: &serde_json::Value| -> Result<String> {
+            let data = serde_json::to_vec(m)?;
+            fs::write(&receipt, &data)?;
+            Ok(format!("{:x}", Sha256::digest(data)))
+        };
+        for (name, bad) in [
+            ("schema", json!(2)),
+            ("passed", json!(false)),
+            ("physical", json!(true)),
+            ("installed_ssh", json!(true)),
+            ("diagnostic_only", json!(false)),
+            ("pi_executed", json!(true)),
+            ("pi_uart_control", json!(false)),
+            ("installer", json!(dir.join("current/operator"))),
+            ("setup_bytes", json!(SETUP_MIN + 1)),
+        ] {
+            let mut changed = menu.clone();
+            changed[name] = bad;
+            let err = export(dir, &save(&changed)?, true, &out).unwrap_err();
+            ensure!(err.to_string().contains(if name == "setup_bytes" {
+                "invalid setup size"
+            } else {
+                "unexpected SSH menu"
+            }));
+        }
+        let pin = save(&menu)?;
+        ensure!(export(dir, "wrong", true, &out)
+            .unwrap_err()
+            .to_string()
+            .contains("different SSH menu"));
+        fs::write(&disk, b"short")?;
+        ensure!(export(dir, &pin, true, &out)
+            .unwrap_err()
+            .to_string()
+            .contains("wrong setup length"));
+        fs::remove_file(&disk)?;
+        symlink(&receipt, &disk)?;
+        ensure!(
+            export(dir, &pin, true, &out)
+                .unwrap_err()
+                .downcast_ref::<std::io::Error>()
+                .unwrap()
+                .raw_os_error()
+                == Some(libc::ELOOP)
+        );
+        fs::remove_file(&disk)?;
+        fs::File::create_new(&disk)?.set_len(SETUP_MIN)?;
+        ensure!(export(dir, &pin, true, &out)
+            .unwrap_err()
+            .to_string()
+            .contains("setup digest mismatch"));
+        ensure!(!out.try_exists()? && fs::read_dir(dir)?.count() == 2);
+        // SHA-256 of 128 MiB of zeros, independently computed with sha256sum.
+        let mut good = menu;
+        good["sha256"] = json!("254bcc3fc4f27172636df4bf32de9f107f620d559b20d760197e452b97453917");
+        let pin = save(&good)?;
+        fs::write(&out, b"preserve")?;
+        ensure!(export(dir, &pin, true, &out).is_err() && fs::read(&out)? == b"preserve");
+        fs::remove_file(&out)?;
+        let packed = export(dir, &pin, true, &out)?;
+        ensure!(packed == format!("{:x}", Sha256::digest(fs::read(&out)?)));
+        ensure!(out.metadata()?.permissions().mode() & 0o077 == 0);
         Ok(())
     }
 }
