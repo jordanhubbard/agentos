@@ -2570,6 +2570,8 @@ principal, protected boot chain, revocable lease or durable consumption
 record. The display is an observation on trusted equipment. The PC99
 COM1 root admission build below remains a distinct protocol.
 
+[Keyboard installer option 6](qualification/jan02/keyboard-consent/) binds the selected source and EFI partition to the two USB boot outcomes. The host test controls QMP and can synthesize the keyboard and screen. Trust the private builder and retain the transport digest independently. No SSH credentials or Pi UART control are added.
+
 ### PC99 opt-in boot admission
 
 The [diagnostic admission build](qualification/dec31/pc-admission/)

@@ -287,9 +287,14 @@ fn menu_targets() -> Result<()> {
         env::var_os("KEYBOARD_ARCHIVE").is_none(),
         "menu requires its own transfer"
     );
-    rehearse_written(WrittenPair::keyboard_receipt(Path::new(&env::var(
-        "BOOT_RECEIPT",
-    )?))?)
+    let path = PathBuf::from(env::var("BOOT_RECEIPT")?);
+    let pair = match env::var_os("AOS_MENU_KEYS") {
+        None => WrittenPair::keyboard_receipt(&path)?,
+        Some(m) if m == "0" => WrittenPair::keyboard_receipt(&path)?,
+        Some(m) if m == "1" => WrittenPair::menu_receipt(&path, WrittenProfile::LocalKeys)?,
+        _ => anyhow::bail!("invalid keyboard startup selection"),
+    };
+    rehearse_written(pair)
 }
 
 fn rehearse_written(profile: WrittenPair) -> Result<()> {

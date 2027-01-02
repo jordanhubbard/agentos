@@ -13,6 +13,8 @@ use xtask::media_transfer::{copy_input, private_parent, verified_snapshot};
 struct Menu {
     schema: u32,
     diagnostic_only: bool,
+    #[serde(default)]
+    pc_local_keys: bool,
     passed: bool,
     physical: bool,
     setup_bytes: u64,
@@ -36,6 +38,8 @@ struct Written {
     setup: String,
     pc99: String,
     pi5b: String,
+    #[serde(default)]
+    targets: serde_json::Value,
 }
 
 fn stage(menu: &Path, expected: &str, out: &Path) -> Result<()> {
@@ -60,6 +64,9 @@ fn stage(menu: &Path, expected: &str, out: &Path) -> Result<()> {
         w.passed && !w.physical && w.scratch_removed && w.setup == m.sha256,
         "incomplete or different rehearsal"
     );
+    if m.pc_local_keys {
+        xtask::cmd_test::qualification::WrittenProfile::LocalKeys.check_report(&w.targets)?;
+    }
     let (setup, pc, pi) = (m.setup_bytes, m.pc99_bytes, m.pi5b_bytes);
     let pin = m.transfer.manifest_sha256;
     let source = m.transfer.directory;
@@ -73,6 +80,9 @@ fn stage(menu: &Path, expected: &str, out: &Path) -> Result<()> {
     let mut guide = String::from(include_str!(
         "../../../docs/qualification/jan02/menu-kit/START.md"
     ));
+    if m.pc_local_keys {
+        guide.push_str("\n**HP diagnostic startup** — On every boot press F10 then F6 within 12 seconds of the firmware prompt. Wrong or missing keys shut down the diagnostic. This checks local intent only. Anyone controlling the firmware keyboard can start it.\n");
+    }
     let mut sums = String::new();
     // Only verified digests, numeric capacities and fixed role names enter commands.
     guide.push_str(&format!("\n```sh\nsha256sum -c SHA256SUMS\n./agentos-media --setup-bytes {setup} verify transfer {pin} {pc} {pi}\n```\n\nOptional extraction into this private directory requires {} free bytes.\n\n```sh\n", setup+pc+pi));
@@ -159,6 +169,9 @@ mod tests {
         fs::write(&written, w.to_string())?;
         reject(&m, "different rehearsal")?;
         fs::write(written, receipt)?;
+        m["pc_local_keys"] = json!(true);
+        reject(&m, "written targets disagree")?;
+        m.as_object_mut().unwrap().remove("pc_local_keys");
         for ssh in [true, false] {
             manifest["ssh_enrollment"] = json!(ssh);
             let data = serde_json::to_vec(&manifest)?;

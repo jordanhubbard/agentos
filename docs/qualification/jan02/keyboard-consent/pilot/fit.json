@@ -1,0 +1,26 @@
+{
+  "bytes": 201327104,
+  "diagnostic_only": true,
+  "installer": "b9800202e7a92728b39cbf9ac2f454a0717e86cf65d08cd5e8cc33151d9086d2",
+  "passed": true,
+  "physical": false,
+  "source": "f6ad109602a1339c65fff1d1fb2f3fcc6bd88d7c1562540e5d5179281c57e96c",
+  "targets": [
+    {
+      "board": "pc99",
+      "bytes": 136315392,
+      "cancel_wr_bytes": 0,
+      "read": 408959488,
+      "sha256": "cb05a3fe93f3a9433525bdc811837a1e6add1de213219ca3e570313e2709e2ca",
+      "written": 7344640
+    },
+    {
+      "board": "pi5b",
+      "bytes": 251659776,
+      "cancel_wr_bytes": 0,
+      "read": 754992640,
+      "sha256": "8a492489c14806156e14aa7cf7300dd5d6c93a95c741b0b0efa1d401849debe6",
+      "written": 6295552
+    }
+  ]
+}

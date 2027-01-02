@@ -1,0 +1,26 @@
+{
+  "passed": true,
+  "pc99": "9a7d72fa8ea0d92b87bd9fc3f99357ccb6f81ac9097514e4d4cc1335a77d9393",
+  "physical": false,
+  "pi5b": "8a492489c14806156e14aa7cf7300dd5d6c93a95c741b0b0efa1d401849debe6",
+  "scratch_removed": true,
+  "setup": "878bbe0e9fb7e77f756eec859d5472479e0cd58d5ab3e725f7af351a5c0f65de",
+  "targets": {
+    "pc99": {
+      "boots": [
+        "desktop-refuse-usb",
+        "desktop-grant-usb"
+      ],
+      "disk_id": "14FC3114-2AB0-488B-8B67-6F1081093A8D",
+      "fat_sha256": "fd4ec0f9528c9bce0939736f5974788c8ae390b59ded5e4f2369ae13d7b644be"
+    },
+    "physical": false,
+    "pi5b": {
+      "disk_id": "0x414f5335",
+      "fat_sha256": "0e8273fa7220bd9df040dbd71be41eb56601ad424132cbf09d1ce69941e016a9",
+      "payload_executed": false,
+      "payload_sha256": "1cfe15c839bd0d8676557b88561f7eff410e7e6ad4b99bdf58c8205e07b4f0d5",
+      "reader_sha256": "9bd7009d0aa66278126cf2de4b3656804e7eb4356de0cc97ac1fb6f708168e3e"
+    }
+  }
+}

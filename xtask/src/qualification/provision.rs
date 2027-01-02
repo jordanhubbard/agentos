@@ -113,14 +113,23 @@ const COMPACT_DESKTOP: PcPin = PcPin {
     fat: "f4c25dda445182522d56bb428b625b9ba01d49c35166ec8012bddaed0e20f0f9",
 };
 
+const LOCAL_KEYS: PcPin = PcPin {
+    profile: PcMedia::Survive,
+    disk: "bfc28b5468e6bd1f799b31b42d277ce6b1ea287c689ce2bfb8bcbce11ff7c0dc",
+    fat: "fd4ec0f9528c9bce0939736f5974788c8ae390b59ded5e4f2369ae13d7b644be",
+};
+
 fn provision_pins() -> impl Iterator<Item = &'static PcPin> {
-    PC_PINS.iter().chain([&RELEASE_DESKTOP, &COMPACT_DESKTOP])
+    PC_PINS
+        .iter()
+        .chain([&RELEASE_DESKTOP, &COMPACT_DESKTOP, &LOCAL_KEYS])
 }
 
 fn desktop_fat(digest: &str) -> bool {
     matches!(digest, DESKTOP_FAT | REFRESHED_DESKTOP)
         || digest == RELEASE_DESKTOP.fat
         || digest == COMPACT_DESKTOP.fat
+        || digest == LOCAL_KEYS.fat
 }
 const PC_PINS: &[PcPin] = &[
     PcPin {
@@ -289,9 +298,17 @@ fn arm_companion(profile: PcMedia, len: u64, digest: &str) -> bool {
     }
 }
 
+fn desktop_boots(digest: &str) -> [&'static str; 2] {
+    if digest == LOCAL_KEYS.fat {
+        ["desktop-refuse-usb", "desktop-grant-usb"]
+    } else {
+        ["desktop-port", "desktop-usb"]
+    }
+}
+
 fn exercise_pc(run: &Run, disk: &Path, digest: &str) -> Result<[&'static str; 2]> {
     let modes = match pc_profile(digest).context("unknown PC99 partition")? {
-        PcMedia::Survive if desktop_fat(digest) => ["desktop-port", "desktop-usb"],
+        PcMedia::Survive if desktop_fat(digest) => desktop_boots(digest),
         PcMedia::Survive => ["survive-port", "survive-usb"],
         PcMedia::Recycle => bail!("recycle is a standalone QEMU lab"),
         PcMedia::Revoke => ["revoke-port", "revoke-usb"],
@@ -325,13 +342,26 @@ pub(super) fn snapshot(src: &Path, dest: &Path, len: u64, pin: &str) -> Result<(
 
 // Bridge the two standalone builds to the existing provision layout. Pin
 // both private copies before starting either potentially large disk build.
-pub(super) fn rebuilt_pair(pc: &Path, pi: &Path, control: bool) -> Result<tempfile::TempDir> {
-    let profile = if control { PI_CONTROL } else { ADMISSION };
+pub(super) fn rebuilt_pair(
+    pc: &Path,
+    pi: &Path,
+    selected: WrittenProfile,
+) -> Result<tempfile::TempDir> {
+    let profile = WrittenPair::from(selected).pi;
     let pair = private_dir().tempdir()?;
     let dir = pair.path().join("diagnostics");
     fs::create_dir(&dir)?;
     for (name, source, mib, expected) in [
-        ("pc99", pc, 66, COMPACT_DESKTOP.disk),
+        (
+            "pc99",
+            pc,
+            66,
+            if selected == WrittenProfile::LocalKeys {
+                LOCAL_KEYS.disk
+            } else {
+                COMPACT_DESKTOP.disk
+            },
+        ),
         ("pi5b", pi, 96, profile.disk),
     ] {
         let dest = dir.join(format!("agentos-{name}.raw"));
@@ -443,6 +473,11 @@ fn install(
     }
     let expected_fat = if pc {
         let profile = service_media()?;
+        let keys = std::env::var_os("AOS_EFI_PROVISION").is_some_and(|m| m == "local-keys");
+        ensure!(
+            keys == (pin == LOCAL_KEYS.disk),
+            "unexpected PC startup profile"
+        );
         provision_pins()
             .find(|p| p.profile == profile && p.disk == pin)
             .context("wrong PC99 diagnostic or disk digest")?
@@ -705,6 +740,7 @@ pub(super) fn test(run: &Run) -> Result<Value> {
     );
     match std::env::var_os("AOS_EFI_PROVISION") {
         None => provision_pair(run, &input),
+        Some(mode) if mode == "local-keys" => provision_pair(run, &input),
         Some(mode) if mode == "1" => efi::sized(run, &input),
         Some(mode) if mode == "rebuild-compact" => kit::rebuild(run, &input),
         _ => bail!("invalid EFI provision mode"),
@@ -776,7 +812,7 @@ mod tests {
     }
     #[test]
     fn release_desktop_is_provisioning_only() {
-        for pin in [&RELEASE_DESKTOP, &COMPACT_DESKTOP] {
+        for pin in [&RELEASE_DESKTOP, &COMPACT_DESKTOP, &LOCAL_KEYS] {
             assert!(desktop_fat(pin.fat));
             assert!(!desktop_fat(pin.disk));
             assert!(!PC_PINS
@@ -1158,6 +1194,14 @@ pub(super) fn reviewed_record(
         min,
     )?;
     let pin = record["sha256"].as_str().context("missing disk hash")?;
+    if board == "pc99"
+        && (record["source_sha256"] == LOCAL_KEYS.disk || record["fat_sha256"] == LOCAL_KEYS.fat)
+    {
+        ensure!(
+            record["source_sha256"] == LOCAL_KEYS.disk && record["fat_sha256"] == LOCAL_KEYS.fat,
+            "local keys source and partition disagree"
+        );
+    }
     if board == "pi5b" {
         check_pi_control(
             record["source_sha256"]
@@ -1503,6 +1547,7 @@ pub fn keyboard_targets(
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WrittenProfile {
     Diagnostic,
+    LocalKeys,
     PiControl,
 }
 
@@ -1533,9 +1578,13 @@ pub struct WrittenPair {
 impl From<WrittenProfile> for WrittenPair {
     fn from(profile: WrittenProfile) -> Self {
         Self {
-            pc_fat: COMPACT_DESKTOP.fat,
+            pc_fat: if profile == WrittenProfile::LocalKeys {
+                LOCAL_KEYS.fat
+            } else {
+                COMPACT_DESKTOP.fat
+            },
             pi: match profile {
-                WrittenProfile::Diagnostic => &ADMISSION,
+                WrittenProfile::Diagnostic | WrittenProfile::LocalKeys => &ADMISSION,
                 WrittenProfile::PiControl => &PI_CONTROL,
             },
         }
@@ -1587,6 +1636,10 @@ impl WrittenPair {
         let pc = provision_pins()
             .find(|p| desktop_fat(p.fat) && matches("pc99", p.disk, p.fat))
             .context("unreviewed menu PC source")?;
+        ensure!(
+            (pc.disk == LOCAL_KEYS.disk) == (profile == WrittenProfile::LocalKeys),
+            "wrong PC startup profile"
+        );
         let pi = PI_PINS
             .iter()
             .find(|p| matches("pi5b", p.disk, p.fat))
@@ -1622,7 +1675,7 @@ impl WrittenPair {
         ensure!(
             report["physical"] == false
                 && report["pc99"]["fat_sha256"] == self.pc_fat
-                && report["pc99"]["boots"] == json!(["desktop-port", "desktop-usb"])
+                && report["pc99"]["boots"] == json!(desktop_boots(self.pc_fat))
                 && pi["fat_sha256"] == pin.fat
                 && pi["reader_sha256"] == pin.reader
                 && pi["payload_sha256"] == pin.payload
