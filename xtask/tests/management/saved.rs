@@ -174,6 +174,29 @@ fn inspect_for(root: &Path, recovery: bool) -> Result<(usize, PathBuf)> {
 const INCOMPLETE: &str = r#"{"passed":false,"error":"incomplete"}"#;
 const READY: &str = "verified.json";
 
+// Absence checks must include dangling links without following them.
+fn entry_present(path: &Path) -> Result<bool> {
+    match path.symlink_metadata() {
+        Ok(_) => Ok(true),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(e) => Err(e).with_context(|| format!("checking {path:?}")),
+    }
+}
+
+fn require_no_target_exit(dir: &Path) -> Result<()> {
+    let restart = dir.join("arm-runtime-restart");
+    // Historical snapshots can omit the restart directory. Never
+    // follow a replacement directory to decide that a marker is absent.
+    if entry_present(&restart)? {
+        private(&restart)?;
+        ensure!(
+            !entry_present(&restart.join("target.exit"))?,
+            "target.exit conflicts with successful boot at {dir:?}"
+        );
+    }
+    Ok(())
+}
+
 fn verified(root: &Path, dir: &Path, n: usize, previous: Option<usize>) -> Result<Value> {
     use sha2::{Digest, Sha256};
     let mut hash = Sha256::new();
@@ -220,11 +243,7 @@ fn inspect_mode(root: &Path, recovery: bool, finish: bool) -> Result<(usize, Pat
         private(&dir)?;
         // An unfinished launch is neither a verified publication nor a fence.
         // Count even a dangling link as pending, never as permission to boot.
-        let prepared = match dir.join(READY).symlink_metadata() {
-            Ok(_) => true,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => false,
-            Err(e) => return Err(e).context("checking prepared boot result"),
-        };
+        let prepared = entry_present(&dir.join(READY))?;
         let finishing = finish && n == count;
         ensure!(
             !prepared || finishing,
@@ -275,8 +294,8 @@ fn inspect_mode(root: &Path, recovery: bool, finish: bool) -> Result<(usize, Pat
                 state["passed"] == true
                     && state.get("fence").is_none()
                     && state.get("error").is_none()
-                    && !dir.join("arm-runtime-restart/target.exit").try_exists()?
             );
+            require_no_target_exit(&dir)?;
         }
         ensure!(
             state["generation"] == n
@@ -390,11 +409,10 @@ enum Action {
 // or replace it as a side effect of preflight.
 fn require_inactive(root: &Path) -> Result<()> {
     for name in ["session.json", ".session.pending"] {
-        match root.join(name).symlink_metadata() {
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-            Err(e) => return Err(e.into()),
-            Ok(_) => anyhow::bail!("stale SSH session requires inspection: {name}"),
-        }
+        ensure!(
+            !entry_present(&root.join(name))?,
+            "stale SSH session requires inspection: {name}"
+        );
     }
     Ok(())
 }
@@ -557,6 +575,7 @@ fn session(action: Action) -> Result<()> {
         result["injected"] = json!(inject);
     }
     if !fenced {
+        require_no_target_exit(&out)?;
         result = verified(&root, &out, generation, recovery.then_some(generation - 1))?;
     }
     let mut stage = tempfile::NamedTempFile::new_in(&out)?;
@@ -678,6 +697,26 @@ fn replay_saved_history() -> Result<()> {
             .contains("pending boot publication"));
     }
     ensure!(finish()?.0 == 3);
+    // The legacy fixture has no restart directory. When present, a
+    // redirected directory or even a dangling exit marker conflicts
+    // with a successful result. Do not consume the pending receipt.
+    let restart = last.join("arm-runtime-restart");
+    let exit = restart.join("target.exit");
+    fs::DirBuilder::new().mode(0o700).create(&restart)?;
+    symlink("absent", &exit)?;
+    ensure!(finish().is_err(), "accepted dangling target.exit");
+    ensure!(exit.is_symlink() && fs::read(&prepared)? == bytes && text(&result)? == INCOMPLETE);
+    fs::remove_file(&exit)?;
+    fs::write(&exit, "{}")?;
+    ensure!(finish().is_err(), "accepted target.exit");
+    fs::remove_file(&exit)?;
+    fs::remove_dir(&restart)?;
+    symlink(root, &restart)?;
+    ensure!(finish().is_err(), "accepted redirected restart directory");
+    fs::remove_file(&restart)?;
+    symlink("absent", &restart)?;
+    ensure!(finish().is_err(), "accepted dangling restart directory");
+    fs::remove_file(&restart)?;
     for path in [
         root.join("disk-identity.jsonl"),
         last.join("inventory.json"),
@@ -697,6 +736,14 @@ fn replay_saved_history() -> Result<()> {
     publish_result(&last)?;
     ensure!(fs::read(result)? == bytes && !prepared.exists());
     ensure!(inspect(root)?.0 == 3 && finish().is_err());
+    fs::DirBuilder::new().mode(0o700).create(&restart)?;
+    symlink("absent", &exit)?;
+    ensure!(
+        inspect(root).is_err(),
+        "accepted contradictory boot history"
+    );
+    fs::remove_file(&exit)?;
+    ensure!(inspect(root)?.0 == 3);
     fs::write(root.join("disk-identity.jsonl"), "other")?;
     ensure!(inspect(root).is_err());
     Ok(())
