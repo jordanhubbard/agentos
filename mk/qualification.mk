@@ -1495,6 +1495,7 @@ qualification-trace-four-replay qualification-trace-four-screen \
 qualification-trace-frame-flip-replay \
 qualification-trace-serial32-replay qualification-trace-serial32-screen \
 qualification-trace-serial17-replay qualification-trace-serial17-screen \
+qualification-trace-midcarry-replay qualification-trace-midcarry-screen \
 qualification-trace-midfifo-replay qualification-trace-midfifo-screen \
 qualification-trace-all25-replay qualification-trace-all25-screen \
 qualification-trace-frame-mid-replay qualification-trace-frame-mid-screen \
@@ -5595,8 +5596,8 @@ qualification-trace-frame-phases-replay: export SCHED_WORK ?= $(CURDIR)/docs/qua
 qualification-trace-frame-phases-replay: BATCH_REPLAY := budget::residency::admission::release::frame_group::phases::rotation
 qualification-trace-frame-phases-replay: test-trace-frame-group
 
-.PHONY: qualification-trace-serial32-live qualification-trace-midfifo-live qualification-trace-serial17-live qualification-trace-frame-period-live qualification-trace-frame-flip-live qualification-trace-frame-five-live qualification-trace-trio-live qualification-trace-fifo16-live qualification-trace-serial-seven-live qualification-trace-serial-half-live qualification-trace-requester-half-live qualification-trace-batch-register-live qualification-trace-batch-register-rx-live qualification-trace-frame-mid-live qualification-trace-all25-live
-qualification-trace-serial32-live qualification-trace-midfifo-live qualification-trace-serial17-live qualification-trace-all25-live qualification-trace-frame-mid-live qualification-trace-batch-register-rx-live qualification-trace-batch-register-live qualification-trace-requester-half-live qualification-trace-serial-half-live qualification-trace-serial-seven-live qualification-trace-fifo16-live qualification-trace-trio-live qualification-trace-frame-five-live qualification-trace-frame-flip-live qualification-trace-frame-period-live: test-trace-frame-group
+.PHONY: qualification-trace-serial32-live qualification-trace-midcarry-live qualification-trace-midfifo-live qualification-trace-serial17-live qualification-trace-frame-period-live qualification-trace-frame-flip-live qualification-trace-frame-five-live qualification-trace-trio-live qualification-trace-fifo16-live qualification-trace-serial-seven-live qualification-trace-serial-half-live qualification-trace-requester-half-live qualification-trace-batch-register-live qualification-trace-batch-register-rx-live qualification-trace-frame-mid-live qualification-trace-all25-live
+qualification-trace-serial32-live qualification-trace-midcarry-live qualification-trace-midfifo-live qualification-trace-serial17-live qualification-trace-all25-live qualification-trace-frame-mid-live qualification-trace-batch-register-rx-live qualification-trace-batch-register-live qualification-trace-requester-half-live qualification-trace-serial-half-live qualification-trace-serial-seven-live qualification-trace-fifo16-live qualification-trace-trio-live qualification-trace-frame-five-live qualification-trace-frame-flip-live qualification-trace-frame-period-live: test-trace-frame-group
 	@set -eu; umask 077; test -n "$(TRACE_FRAME_LAB)" && test -n "$(SCHED_WORK)" || exit 2; \
 	src="$(CURDIR)/docs/qualification/dec31"; out=$$(realpath -m "$(SCHED_WORK)"); \
 	cd "$(TRACE_FRAME_LAB)"; exec 9<.; flock -n 9; \
@@ -5610,10 +5611,9 @@ qualification-trace-serial32-live qualification-trace-midfifo-live qualification
 	if test "$@" = qualification-trace-frame-flip-live; then runs="normal-1 flip-1 flip-2 normal-2 normal-3 flip-3 restored"; fi; \
 	if test "$@" = qualification-trace-frame-five-live; then runs="five-1 framegroup-1 framegroup-2 five-2 five-3 framegroup-3 rx restored"; fi; \
 	if test "$@" = qualification-trace-frame-mid-live; then runs="mid-1 framegroup-1 framegroup-2 mid-2 mid-3 framegroup-3 rx restored"; fi; \
-	if test "$@" = qualification-trace-serial17-live; then runs="serial17-1 mid-1 mid-2 serial17-2 serial17-3 mid-3 rx restored"; fi; \
-	if test "$@" = qualification-trace-serial32-live; then runs="serial32-1 mid-1 mid-2 serial32-2 serial32-3 mid-3 rx restored"; fi; \
-	if test "$@" = qualification-trace-midfifo-live; then runs="midfifo-1 mid-1 mid-2 midfifo-2 midfifo-3 mid-3 rx restored"; fi; \
-	if test "$@" = qualification-trace-all25-live; then runs="all25-1 mid-1 mid-2 all25-2 all25-3 mid-3 rx restored"; fi; \
+	series="$(patsubst qualification-trace-%-live,%,$@)"; mid_trial=; \
+	case "$$series" in serial17|serial32|midcarry|midfifo|all25) \
+		mid_trial=$$series; runs="$$series-1 mid-1 mid-2 $$series-2 $$series-3 mid-3 rx restored";; esac; \
 	if test "$@" = qualification-trace-trio-live; then runs="trio-1 five-1 five-2 trio-2 trio-3 five-3 rx restored"; fi; \
 	if test "$@" = qualification-trace-serial-seven-live; then runs="seven-1 five-1 five-2 seven-2 seven-3 five-3 rx restored"; fi; \
 	if test "$@" = qualification-trace-serial-half-live; then runs="half-1 five-1 five-2 half-2 half-3 five-3 rx restored"; fi; \
@@ -5623,13 +5623,10 @@ qualification-trace-serial32-live qualification-trace-midfifo-live qualification
 	if test "$@" = qualification-trace-fifo16-live; then runs="fifo16-1 trio-1 trio-2 fifo16-2 fifo16-3 trio-3 rx restored"; fi; \
 	for n in $$runs; do \
 		test -z "$$(git status --porcelain)"; target=test-trace-paired; \
-		case "$$n" in midfifo-*) v=midfifo;; serial32-*) v=serial32;; serial17-*) v=serial17;; all25-*) v=all25;; mid-*) v=mid;; regbatch-*) v=regbatch;; rqhalf-*) v=rqhalf;; half-*) v=half;; seven-*) v=seven;; fifo16-*) v=fifo16;; trio-*) v=trio;; five-*) v=five;; flip-*) v=flip;; normal-*) v=serial20;; framegroup-*) v=frame-group;; deepgroup-*) v=deep-group;; serial20-*) v=serial20;; rx) v=serial20; target=test-serial-rx-pressure;; restored) v=;; esac; \
+		case "$$n" in "$$mid_trial"-*) v=$$mid_trial;; mid-*) v=mid;; regbatch-*) v=regbatch;; rqhalf-*) v=rqhalf;; half-*) v=half;; seven-*) v=seven;; fifo16-*) v=fifo16;; trio-*) v=trio;; five-*) v=five;; flip-*) v=flip;; normal-*) v=serial20;; framegroup-*) v=frame-group;; deepgroup-*) v=deep-group;; serial20-*) v=serial20;; rx) v=serial20; target=test-serial-rx-pressure;; restored) v=;; esac; \
 		if test "$@" = qualification-trace-frame-five-live && test "$$n" = rx; then v=five; fi; \
 		if test "$@" = qualification-trace-frame-mid-live && test "$$n" = rx; then v=mid; fi; \
-		if test "$@" = qualification-trace-serial17-live && test "$$n" = rx; then v=serial17; fi; \
-		if test "$@" = qualification-trace-serial32-live && test "$$n" = rx; then v=serial32; fi; \
-		if test "$@" = qualification-trace-midfifo-live && test "$$n" = rx; then v=midfifo; fi; \
-		if test "$@" = qualification-trace-all25-live && test "$$n" = rx; then v=all25; fi; \
+		if test -n "$$mid_trial" && test "$$n" = rx; then v=$$mid_trial; fi; \
 		if test "$@" = qualification-trace-trio-live && test "$$n" = rx; then v=trio; fi; \
 		if test "$@" = qualification-trace-requester-half-live && test "$$n" = rx; then v=rqhalf; fi; \
 		if test "$@" = qualification-trace-batch-register-live && test "$$n" = rx; then v=regbatch; fi; \
@@ -5641,10 +5638,7 @@ qualification-trace-serial32-live qualification-trace-midfifo-live qualification
 			archive="$$src/trace-$$v/trial.patch.gz"; if test "$$v" = flip; then archive="$$src/../jan01/trace-frame-flip/flip.patch.gz"; fi; \
 			if test "$$v" = five; then archive="$$src/../jan01/trace-frame-five/trial.patch.gz"; fi; \
 			if test "$$v" = mid; then archive="$$src/../jan01/trace-frame-mid/trial.patch.gz"; fi; \
-		if test "$$v" = serial17; then archive="$$src/../jan01/trace-serial17/trial.patch.gz"; fi; \
-		if test "$$v" = serial32; then archive="$$src/../jan01/trace-serial32/trial.patch.gz"; fi; \
-		if test "$$v" = midfifo; then archive="$$src/../jan01/trace-midfifo/trial.patch.gz"; fi; \
-		if test "$$v" = all25; then archive="$$src/../jan01/trace-all25/trial.patch.gz"; fi; \
+			if test "$$v" = "$$mid_trial"; then archive="$$src/../jan01/trace-$$v/trial.patch.gz"; fi; \
 			if test "$$v" = trio; then archive="$$src/../jan01/trace-trio/trial.patch.gz"; fi; \
 			if test "$$v" = rqhalf; then archive="$$src/../jan01/trace-requester-half/trial.patch.gz"; fi; \
 			if test "$$v" = regbatch; then archive="$$src/../jan01/trace-batch-register/trial.patch.gz"; fi; \
@@ -5652,7 +5646,7 @@ qualification-trace-serial32-live qualification-trace-midfifo-live qualification
 		if test "$$v" = half; then archive="$$src/../jan01/trace-serial-half/trial.patch.gz"; fi; \
 			if test "$$v" = fifo16; then archive="$$src/../jan01/trace-fifo16/trial.patch.gz"; fi; \
 			gzip -dc "$$archive" >"$$out/$$v.patch"; \
-			if test "$$v" != midfifo && test "$$v" != serial32 && test "$$v" != serial17 && test "$$v" != all25 && test "$$v" != mid && test "$$v" != frame-group && test "$$v" != flip && test "$$v" != five && test "$$v" != trio && test "$$v" != fifo16 && test "$$v" != seven && test "$$v" != half && test "$$v" != rqhalf && test "$$v" != regbatch; then gzip -dc "$$src/trace-status-frame/trial.patch.gz" >>"$$out/$$v.patch"; fi; \
+			case "$$v" in deep-group|serial20) gzip -dc "$$src/trace-status-frame/trial.patch.gz" >>"$$out/$$v.patch";; esac; \
 			if test "$$v" = regbatch && test "$$n" = rx; then sed -i "s/lab compact batch parity/probe compact batch parity/g" "$$out/$$v.patch"; fi; \
 			git apply "$$out/$$v.patch"; applied="$$out/$$v.patch"; \
 		fi; \
@@ -6429,3 +6423,32 @@ report-arm-progress-stores:
 	@set -eu; log=$$(mktemp); trap 'rm -f "$$log"' EXIT; \
 	timeout -k 5 120 cargo test --locked --offline -p xtask --test management -- --ignored --exact period::stores::summarize --nocapture >"$$log" 2>&1 || { cat "$$log"; exit 1; }; \
 	cat "$$log"; grep -qF 'test period::stores::summarize ... ok' "$$log"
+
+.PHONY: test-trace-midcarry qualification-trace-midcarry-replay qualification-trace-midcarry-screen
+qualification-trace-midcarry-live: test-trace-midcarry
+test-trace-midcarry: test-trace-frame-mid test-trace-scalar
+	@set -eu; dir="$(CURDIR)/docs/qualification"; work=$$(mktemp -d); trap 'rm -rf "$$work"' EXIT; \
+	gzip -dc "$$dir/dec30/trace-carry/scalar/trial.patch.gz" >"$$work/scalar"; \
+	gzip -dc "$$dir/jan01/trace-frame-mid/trial.patch.gz" >"$$work/expected"; \
+	sed '/^@@ -818,/,$$d' "$$work/scalar" >>"$$work/expected"; \
+	gzip -dc "$$dir/jan01/trace-midcarry/shared/trial.patch.gz" >"$$work/shared"; \
+	cmp "$$work/expected" "$$work/shared"; git apply --check "$$work/shared"; \
+	sed '/^@@ -818,/,$$d' "$$work/scalar" >"$$work/writer"; \
+	mkdir -p "$$work/tests/child-spawn" "$$work/platform/include/platform"; \
+	parent=tests/child-spawn/parent_pd.c; header=tests/child-spawn/trace_ring.h; \
+	cp "$$parent" "$$work/$$parent"; cp platform/include/platform/log_ring.h "$$work/platform/include/platform/"; \
+	(cd "$$work" && git apply writer); \
+	mv "$$work/platform/include/platform/log_ring.h" "$$work/$$header"; \
+	sed -i 's|<platform/log_ring.h>|"trace_ring.h"|' "$$work/$$parent"; \
+	gzip -dc "$$dir/jan01/trace-frame-mid/trial.patch.gz" >"$$work/expected"; \
+	diff -u --label "a/$$parent" --label "b/$$parent" "$$parent" "$$work/$$parent" >>"$$work/expected" || test $$? = 1; \
+	diff -u --label /dev/null --label "b/$$header" /dev/null "$$work/$$header" >>"$$work/expected" || test $$? = 1; \
+	gzip -dc "$$dir/jan01/trace-midcarry/trial.patch.gz" >"$$work/trial"; \
+	test "$$(grep -c '^+    _Alignas(4)' "$$work/trial")" = 2; \
+	! grep -q TURN_YIELD "$$work/trial" || exit 2; \
+	cmp "$$work/expected" "$$work/trial"; git apply --check "$$work/trial"
+
+qualification-trace-midcarry-screen: export MIDCARRY_SCREEN := 1
+qualification-trace-midcarry-replay qualification-trace-midcarry-screen: export SCHED_WORK ?= $(CURDIR)/docs/qualification/jan01/trace-midcarry
+qualification-trace-midcarry-replay qualification-trace-midcarry-screen: BATCH_REPLAY := budget::residency::admission::release::frame_group::five::midcarry_rotation
+qualification-trace-midcarry-replay qualification-trace-midcarry-screen: test-trace-midcarry

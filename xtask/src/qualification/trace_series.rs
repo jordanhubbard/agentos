@@ -1045,6 +1045,10 @@ const JOINT_PHASES: &str = "c68d65feb35c4832da46e0d09c0ccb85951c4a6d8d66e336cdd1
 const FRAME_PHASES: &str = "36e3596abdebb26e33f2b26a7f4fe0e7c5c94750543353e07704f7bfef030522";
 const FRAME_DEEP: &str = "7c6f4869109f2b1c302c8d2be1c7440f308add06336901ec4827a015fd3c90ee";
 const FIVE_CONTROL: &str = "965914d2a8a509603daac9456fab5d3faf194762dee7123dbc2033bec00367fb";
+const MIDCARRY_IMAGE: &str = "7bea2fb1b4d7887dd7d1d05e6cdbd7a33ef1dd9813b4b4da0eefcb9886642e58";
+const MIDCARRY_RX: &str = "7febf3a759b3382dd767049e71bc96afeea12044dc8659f01b5561f1a7f92582";
+const SHARED_CARRY_IMAGE: &str = "8d9b067fa873b29a633c6d64a360dcf60874b8a57a3d268019d81c512c08caac";
+const SHARED_CARRY_RX: &str = "079290413e361d598cb8ab3b9207a52690bb8793d4a9d4fb68bbe90dbc4aec4d";
 const MIDFIFO_IMAGE: &str = "8a4274e91c913654187661ad64fe9619b4ee7a5474999ef24721cd0bc0f86369";
 const MIDFIFO_RX: &str = "aa96057b6c66b730c05127ca2c9a4c3ab025fda5070f8e784b98d41255f410ec";
 const SERIAL32_IMAGE: &str = "e90012883fd2a127f9c4954e9d94ce88b8246ddc061a029eacb4136ba010e15d";
@@ -1188,6 +1192,8 @@ const REG_FAULT: &str = "e282f618ec14a3e5e1f1fe5599d6e3ff64850d063135ff208f3d939
 const PRIVATE_AUXILIARY: &[(&str, &str, &str)] = &[
     ("batch-register", "rx", REG_RX),
     ("midfifo", "rx", MIDFIFO_RX),
+    ("midcarry", "rx", MIDCARRY_RX),
+    ("midcarry/shared", "rx", SHARED_CARRY_RX),
     ("serial32", "rx", SERIAL32_RX),
     ("serial17", "rx", SERIAL17_RX),
     ("all25", "rx", ALL25_RX),
@@ -1224,6 +1230,8 @@ const PRIVATE_AUXILIARY: &[(&str, &str, &str)] = &[
 #[rustfmt::skip]
 const PRIVATE_SCHEDULES: &[(&str, &str, &str)] = &[
     ("midfifo", "midfifo", MIDFIFO_IMAGE),
+    ("midcarry", "midcarry", MIDCARRY_IMAGE),
+    ("midcarry/shared", "midcarry", SHARED_CARRY_IMAGE),
     ("serial32", "serial32", SERIAL32_IMAGE),
     ("serial17", "serial17", SERIAL17_IMAGE),
     ("all25", "all25", ALL25_IMAGE),
@@ -1796,6 +1804,8 @@ mod tests {
                 | "serial17"
                 | "serial32"
                 | "midfifo"
+                | "midcarry"
+                | "midcarry/shared"
                 | "frame-five"
                 | "trio"
                 | "fifo16"

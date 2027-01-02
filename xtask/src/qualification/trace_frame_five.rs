@@ -126,9 +126,21 @@ const MID_RUNS: [&str; 8] = [
 ];
 
 use crate::cmd_test::qualification::trace_series::{
-    ALL25_IMAGE, ALL25_RX, MIDFIFO_IMAGE, MIDFIFO_RX, SERIAL17_IMAGE, SERIAL17_RX, SERIAL32_IMAGE,
-    SERIAL32_RX,
+    ALL25_IMAGE, ALL25_RX, MIDCARRY_IMAGE, MIDCARRY_RX, MIDFIFO_IMAGE, MIDFIFO_RX, SERIAL17_IMAGE,
+    SERIAL17_RX, SERIAL32_IMAGE, SERIAL32_RX, SHARED_CARRY_IMAGE, SHARED_CARRY_RX,
 };
+const CARRY_REQUESTER: &str = "ecb9cb364429ca5a592a14d8f719d9d1f9f342422b215bdf38ff07c158a9c053";
+const CARRY_RX_REQUESTER: &str = "586557ae09c36f2a6cd9d48a9bf9661d4b88e3f2c3d4516093ea7dda711eb407";
+const MIDCARRY_RUNS: [&str; 8] = [
+    "midcarry-1",
+    "mid-1",
+    "mid-2",
+    "midcarry-2",
+    "midcarry-3",
+    "mid-3",
+    "rx",
+    "restored",
+];
 const FIFO_SERVICE: &str = "a724e2b898e3a693507882e52936251edaacd9ae7ab18a38186fc5757949fc07";
 const MIDFIFO_RUNS: [&str; 8] = [
     "midfifo-1",
@@ -177,6 +189,10 @@ fn check_rotation(root: &Path, order: [&str; 8], rx_image: &str) -> Result<()> {
     );
     for name in order {
         let (image, parts) = match name {
+            "rx" if order == MIDCARRY_RUNS => (rx_image, (CARRY_RX_REQUESTER, rx.1, rx.2)),
+            _ if name.starts_with("midcarry-") => {
+                (MIDCARRY_IMAGE, (CARRY_REQUESTER, TIMED.1, TIMED.2))
+            }
             "rx" if order == MIDFIFO_RUNS => (rx_image, (rx.0, rx.1, FIFO_SERVICE)),
             "rx" => (rx_image, rx),
             _ if name.starts_with("midfifo-") => (MIDFIFO_IMAGE, (TIMED.0, TIMED.1, FIFO_SERVICE)),
@@ -354,12 +370,20 @@ fn compare_mid(profile: &str, order: [&str; 8], image: &str, rx: &str, gate: &st
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/jan01/trace-frame-mid");
     mid_builds(&prior)?;
     remember_rotation(&prior, &MID_RUNS, &mut seen)?;
+    if order == MIDCARRY_RUNS {
+        remember_rotation(
+            &prior.with_file_name("trace-midcarry").join("shared"),
+            &MIDCARRY_RUNS,
+            &mut seen,
+        )?;
+    }
     // Reject reuse of timings from every earlier mid-control rotation.
     for (name, runs, rx_image) in [
         ("all25", ALL25_RUNS, ALL25_RX),
         ("serial17", SERIAL17_RUNS, SERIAL17_RX),
         ("midfifo", MIDFIFO_RUNS, MIDFIFO_RX),
         ("serial32", SERIAL32_RUNS, SERIAL32_RX),
+        ("midcarry", MIDCARRY_RUNS, MIDCARRY_RX),
     ] {
         if profile == name {
             break;
@@ -550,6 +574,8 @@ fn rotation_reports_survive_checkout() -> Result<()> {
         ("serial17", SERIAL17_RUNS),
         ("midfifo", MIDFIFO_RUNS),
         ("serial32", SERIAL32_RUNS),
+        ("midcarry", MIDCARRY_RUNS),
+        ("midcarry/shared", MIDCARRY_RUNS),
     ] {
         let reports = runs.map(|name| format!("{name}.elf"));
         let indexed = std::process::Command::new("git")
@@ -589,5 +615,57 @@ fn fifo_schedule_does_not_identify_the_service() -> Result<()> {
         Some((TIMED.0, TIMED.1, FIFO_SERVICE))
     )
     .is_err());
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires requester-only writer rotation"]
+fn midcarry_rotation() -> Result<()> {
+    compare_mid(
+        "midcarry",
+        MIDCARRY_RUNS,
+        MIDCARRY_IMAGE,
+        MIDCARRY_RX,
+        "MIDCARRY_SCREEN",
+    )
+}
+
+#[test]
+fn carry_keeps_the_service_and_collector_identical() -> Result<()> {
+    let root =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/jan01/trace-midcarry");
+    check_rotation(&root, MIDCARRY_RUNS, MIDCARRY_RX)?;
+    let shared = root.join("shared/paired");
+    let paired = root.join("paired");
+    for name in MIDCARRY_RUNS {
+        if !name.starts_with("midcarry-") && name != "rx" {
+            continue;
+        }
+        let (image, requester, rejected) = if name == "rx" {
+            (MIDCARRY_RX, CARRY_RX_REQUESTER, SHARED_CARRY_RX)
+        } else {
+            (MIDCARRY_IMAGE, CARRY_REQUESTER, SHARED_CARRY_IMAGE)
+        };
+        let raw = read_receipt(&shared, name, 0)?;
+        ensure!(trace_image::parse(&raw)
+            .context("shared image")?
+            .matches_pilot(LOADER, rejected));
+        ensure!(image != rejected);
+        // Even with its own correct image and requester digest, the
+        // shared include fails independently on the other two ELFs.
+        let parent = if name == "rx" {
+            "ebd1144e9a13c8cfe61fea6cb6dc1d7d1c78517c280797fe5de1c0880e63179e"
+        } else {
+            "0d2db4d19d51fe6d354b3a6aae7698f84605165da491cd9850905fc5581aa914"
+        };
+        let drain = "06efbb8a0f3574fa050072962be74204d901cb9ce82a13ccadac8100cdbcaba7";
+        let service = "96c2bbe7a2cc02ed308747932758727d0f2a3673a85d136d9f3bb5d4a79c61a9";
+        check_build(&shared, name, rejected, Some((parent, drain, service)))?;
+        for replacement in [(parent, TIMED.1, service), (parent, drain, TIMED.2)] {
+            ensure!(check_build(&shared, name, rejected, Some(replacement)).is_err());
+        }
+        ensure!(check_build(&paired, name, image, Some((TIMED.0, TIMED.1, TIMED.2))).is_err());
+        ensure!(requester != TIMED.0);
+    }
     Ok(())
 }
