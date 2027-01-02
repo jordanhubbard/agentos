@@ -1,0 +1,9 @@
+Use the packaged pair watcher on both installed QEMU managers.
+Measure a complete response through a test-only loopback TCP relay.
+On a fresh connection forward the first portion only, then close while
+the manager still has response bytes. Require nonzero watcher exit,
+no receipt and no archived frame. On an independent retry require
+identical bytes, pin, offset and boot on a quiet console. Keep the
+reviewed boot, host keys and original operator manifest unchanged.
+Check regular resume, shutdown, fresh login denial and next preflight.
+No host firewall or guest image changes. No physical claims.
