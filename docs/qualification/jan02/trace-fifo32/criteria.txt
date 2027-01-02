@@ -1,0 +1,10 @@
+#492. Joint change vs mid. Hold requester 1000/25000 and collector
+2000/50000. Serial 1280/32000 plus empty-FIFO credit confined to each
+WRITE. All 4%, 56 extra refills, zero flags, priorities 150/225/235.
+Verify full serial32 source plus FIFO16 delta, three application ELF
+hashes, schedule, authority, decisions, pressure, loss and recovery.
+Order fifo32-1 mid-1 mid-2 fifo32-2 fifo32-3 mid-3 rx restored.
+Require each of three 100-generation alternating candidate boots below
+5% median rate loss and 10% p99 increase in direct, batch and combined,
+one second deadline unchanged. No aggregate credit before 30 boots.
+Preserve failures and restore stock.
