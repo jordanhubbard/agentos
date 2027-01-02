@@ -22,11 +22,49 @@ fn enrolled() -> Result<()> {
     exercise_mode(Mode::Enrolled)
 }
 
+#[test]
+#[ignore = "external client kit and private setup without COM1"]
+fn portable() -> Result<()> {
+    exercise_mode(Mode::Portable)
+}
+
+#[test]
+#[ignore = "external client kit and interrupted journal without COM1"]
+fn recovery() -> Result<()> {
+    exercise_mode(Mode::Recovery)
+}
+
+fn station(dir: &Path, c: &Client, out: &Path) -> Result<String> {
+    ensure!(dir.is_absolute() && dir.canonicalize()? == dir);
+    let manifest = ok(Command::new("/usr/bin/sha256sum")
+        .current_dir(dir)
+        .args(["--strict", "-c", "SHA256SUMS"])
+        .output()?)?;
+    ensure!(manifest == "LICENSE: OK\nSTART.md: OK\nagentos-place: OK\nagentos-ssh: OK\n");
+    fs::copy(dir.join("SHA256SUMS"), out.join("clients.sha256"))?;
+    let status = ok(Command::new("/usr/bin/timeout")
+        .current_dir(dir)
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .args(["12", "./agentos-ssh", "--loopback", &c.port.to_string()])
+        .arg(env::var("INSTALLER_OUT")?)
+        .arg(env::var("INSTALLER_HOST_SHA256")?)
+        .arg("status")
+        .output()?)?;
+    ensure!(
+        status == format!("{}\n", management_boot(c)?),
+        "operator boot mismatch"
+    );
+    fs::write(out.join("status"), &status)?;
+    Ok(status.trim_end().to_owned())
+}
+
 pub(super) struct Session<'a> {
     out: &'a Path,
     boot: String,
     pool: Value,
     enrolled: bool,
+    tools: Option<PathBuf>,
 }
 
 fn refused(cmd: &mut Command, reason: &str) -> Result<()> {
@@ -42,11 +80,20 @@ fn refused(cmd: &mut Command, reason: &str) -> Result<()> {
 }
 
 impl<'a> Session<'a> {
-    pub(super) fn new(out: &'a Path, c: &Client, enrolled: bool) -> Result<Self> {
+    pub(super) fn new(out: &'a Path, c: &Client, mode: Mode) -> Result<Self> {
         fs::DirBuilder::new()
             .mode(0o700)
             .create(out.join("journal"))?;
-        let boot = management_boot(c)?;
+        let tools = if matches!(mode, Mode::Portable | Mode::Recovery) {
+            Some(PathBuf::from(env::var("OPERATOR_DIR")?))
+        } else {
+            None
+        };
+        let enrolled = tools.is_some() || mode == Mode::Enrolled;
+        let boot = match &tools {
+            Some(dir) => station(dir, c, out)?,
+            None => management_boot(c)?,
+        };
         let member = addressed::member(None, c, &boot);
         let mut offline = member.clone();
         offline["boot"] = json!("00000000-0000-0000-0000-000000000000");
@@ -57,11 +104,21 @@ impl<'a> Session<'a> {
             boot,
             pool: json!([offline, member]),
             enrolled,
+            tools,
         })
     }
 
     fn pool_command(&self, job: &str) -> Command {
-        let mut cmd = restart::place(self.out, &self.pool, job);
+        let mut cmd = match &self.tools {
+            None => restart::place(self.out, &self.pool, job),
+            Some(dir) => {
+                let mut cmd = Command::new(dir.join("agentos-place"));
+                cmd.current_dir(dir)
+                    .env_clear()
+                    .env("PATH", "/usr/bin:/bin");
+                restart::place_command(cmd, self.out, &self.pool, job)
+            }
+        };
         cmd.env("MGMT_MANAGER", &self.boot)
             .env("MGMT_REQUEST", ID)
             .env("MGMT_USB_SERIAL", "AOS-LAB");
@@ -304,6 +361,7 @@ fn replay() -> Result<()> {
             boot: row["intent"]["manager"].as_str().unwrap().into(),
             pool: Value::Null,
             enrolled: false,
+            tools: None,
         };
         ensure!(lookups.insert(session.lookup()) && row["receipt"]["request"] == session.lookup());
         ensure!(read("reserved.json")? == json!([{"intent":session.intent(),"unconfirmed":true}]));
