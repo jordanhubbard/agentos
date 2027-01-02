@@ -90,7 +90,29 @@ fn controls(dir: &Path, sdk: &Path, payload: &Path, digest: &str) -> Result<Valu
     Ok(json!(sums))
 }
 
-fn rebuild(out: &Path) -> Result<()> {
+fn mapped_build(build: &mut Command, dir: &Path, layout: &str) -> Result<()> {
+    const ROOT: &str = "/Users/ertos/microkit-actions-runner/_work/microkit/microkit";
+    let wrapper = dir.join("pi-rustc");
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/management/pi_rustc.rs");
+    ok(Command::new("rustc")
+        .arg("--edition=2021")
+        .arg(source)
+        .arg("-o")
+        .arg(&wrapper)
+        .output()?)?;
+    let path = dir.to_str().context("non-UTF8 build path")?;
+    ensure!(!path.contains(['=', ' ']), "unsupported compiler path");
+    build.env("CFLAGS", format!(
+        "-ffile-prefix-map={path}/sel4={ROOT}/seL4 -ffile-prefix-map={path}/microkit={ROOT}/microkit"
+    ))
+    .env("PI_REFERENCE_ROOT", ROOT)
+    .env("PI_LAYOUT", layout)
+    .env("RUSTC_WRAPPER", wrapper)
+    .env_remove("CARGO_TARGET_AARCH64_UNKNOWN_NONE_RUSTFLAGS");
+    Ok(())
+}
+
+fn rebuild(out: &Path, layout: &str) -> Result<()> {
     let out = out.canonicalize()?;
     let dir = out.join("work");
     fs::create_dir(&dir)?;
@@ -115,7 +137,11 @@ fn rebuild(out: &Path) -> Result<()> {
             .output()?)?;
     }
     let log = File::create_new(out.join("build.log"))?;
-    let status = Command::new("python3")
+    let mut build = Command::new("python3");
+    if layout != "standard" {
+        mapped_build(&mut build, &dir, layout)?;
+    }
+    let status = build
         .current_dir(dir.join("microkit"))
         .env("CARGO_HOME", env::var("PI_CARGO_HOME")?)
         .env("RUSTUP_HOME", env::var("PI_RUSTUP_HOME")?)
@@ -148,6 +174,9 @@ fn rebuild(out: &Path) -> Result<()> {
     let sdk = dir.join("microkit/release/microkit-sdk-2.3.1");
     let candidate = dir.join("microkit/release").join(BOARD);
     let mut result = compare(&dir.join(BOARD), &candidate, &dir)?;
+    if layout != "standard" {
+        result["layout"] = json!(layout);
+    }
     let payload = dir.join("admission");
     let log = File::create_new(out.join("payload.log"))?;
     let status = Command::new("make")
@@ -186,7 +215,19 @@ fn rebuild(out: &Path) -> Result<()> {
 #[test]
 #[ignore = "requires historical Pi sources and a prepopulated build environment"]
 fn standard() -> Result<()> {
-    report("MGMT_RESULT", rebuild)
+    report("MGMT_RESULT", |out| rebuild(out, "standard"))
+}
+
+#[test]
+#[ignore = "requires the historical Pi SDK environment"]
+fn paths() -> Result<()> {
+    report("MGMT_RESULT", |out| rebuild(out, "paths"))
+}
+
+#[test]
+#[ignore = "requires the historical Pi SDK environment"]
+fn board_layout() -> Result<()> {
+    report("MGMT_RESULT", |out| rebuild(out, "board"))
 }
 
 #[test]

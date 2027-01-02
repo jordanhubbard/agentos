@@ -6885,14 +6885,19 @@ fetch-pi-sdk-sources:
 	mv "$$work/microkit.tar" "$$work/sel4.tar" "$$work/default.xml" .
 
 # Run the authenticated upstream SDK build in a fresh private directory.
-# The comparison target preserves mismatches. Only verify requires identity.
-.PHONY: compare-pi-sdk-rebuild verify-pi-sdk-rebuild
-compare-pi-sdk-rebuild verify-pi-sdk-rebuild:
+# Keep payload identity and strict SDK verification separate.
+pi_sdk_checks := compare-pi-sdk-rebuild verify-pi-sdk-rebuild compare-pi-sdk-paths verify-pi-sdk-layout verify-pi-admission-image
+.PHONY: $(pi_sdk_checks)
+compare-pi-sdk-rebuild verify-pi-sdk-rebuild: private pi_sdk_case := standard
+compare-pi-sdk-paths: private pi_sdk_case := paths
+verify-pi-sdk-layout verify-pi-admission-image: private pi_sdk_case := board_layout
+$(pi_sdk_checks):
 	@test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
-	timeout -k 10 600 cargo test --locked --offline -p xtask --test management -- --ignored --exact local::pi_notices::sdk::standard --nocapture
+	timeout -k 10 600 cargo test --locked --offline -p xtask --test management -- --ignored --exact local::pi_notices::sdk::$(pi_sdk_case) --nocapture
 	@jq -e '.build_completed == true' "$$MGMT_RESULT/result.json"
 	@jq -e '.files | length == 6' "$$MGMT_RESULT/comparison.json"
-	@if test "$@" = verify-pi-sdk-rebuild; then jq -e '.exact == true' "$$MGMT_RESULT/comparison.json"; fi
+	@if test "$(pi_sdk_case)" = board_layout; then jq -e '.layout == "board" and .payload.identical == true and .payload.reference == .reference_substitutions.none' "$$MGMT_RESULT/comparison.json"; fi
+	@if test "$@" = verify-pi-sdk-rebuild || test "$@" = verify-pi-sdk-layout; then jq -e '.exact == true' "$$MGMT_RESULT/comparison.json"; fi
 
 .PHONY: test-pi-sdk-comparison
 test-pi-sdk-comparison:
