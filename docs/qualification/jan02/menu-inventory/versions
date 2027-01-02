@@ -1,0 +1,6 @@
+Linux 7.0.0-56-generic x86_64
+rustc 1.98.0 (88d9e12ae 2026-08-18)
+cc (Ubuntu 15.2.0-16ubuntu1) 15.2.0
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+f913bd9c704ac8a5fc7f06603d8edc5f93714e9ebadade2a846c4cb0beb410a3  /var/tmp/aos-rebuilt-menu.Ch9oZN0W/setup/linux
+e7d9a142b84e15aca303510355f852c5a60ba63f16d37048439e140ae11b7393  /var/tmp/aos-rebuilt-menu.Ch9oZN0W/setup/usb.ko.zst

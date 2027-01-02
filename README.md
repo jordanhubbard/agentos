@@ -12,6 +12,9 @@ Build and test a [private x86 UEFI installer for exact USB capacities](docs/qual
 Before building fitted media, [inventory the three authorized USB disks](docs/qualification/jan02/usb-plan/OPERATOR.md)
 on a trusted Linux host. Run `make GUEST_OS=none export-media-plan PRIVATE_OUT=/absolute/new-directory`
 to prepare the read-only tools. The planner reports exact capacities in menu order.
+To [import those sizes](docs/qualification/jan02/menu-inventory/), run
+`make GUEST_OS=none install-media MEDIA_INVENTORY=/absolute/inventory.json`
+and select i3, i4 or i5. Check the three role assignments before confirming.
 
 Options 2 and 3 now [test the selected transfer](docs/qualification/jan02/menu-transfer-boot/)
 before reporting success, including any setup image resized for a USB drive.

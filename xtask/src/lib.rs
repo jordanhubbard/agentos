@@ -33,6 +33,7 @@ pub mod guest_session;
 #[cfg(target_os = "linux")]
 pub mod manager_fence;
 pub mod media_capacity;
+pub mod media_inventory;
 #[cfg(target_os = "linux")]
 pub mod media_transfer;
 mod persistent_media;
