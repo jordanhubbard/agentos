@@ -34,6 +34,11 @@ pub enum Action {
     InspectStarts,
 }
 
+enum Release {
+    Cancelled,
+    Retired,
+}
+
 impl Reservation {
     // Use fixed-width fields in slot order. Never interpolate user-provided
     // paths or unvalidated values into the etcdctl transaction language.
@@ -73,11 +78,53 @@ impl Reservation {
         self.build(action, None)
     }
 
+    /// Cancellation is confined to an unstarted original reservation.
+    pub fn inspect_cancelled(&self) -> Result<String> {
+        self.inspect_release(&self.id()?, Release::Cancelled)
+    }
+
+    fn inspect_release(&self, id: &str, release: Release) -> Result<String> {
+        let record = format!("cm5/pool/job/{}", self.job);
+        let fence = format!("cm5/pool/fence/{}", self.job);
+        // Only key names matter once the holds and grants have been removed.
+        let (holds, grants) = self.bindings(id, "new", &self.crl);
+        let mut conditions = Vec::new();
+        match release {
+            Release::Cancelled => {
+                for (scope, _) in &grants {
+                    conditions.push(format!("version(\"{scope}/start/{}\") = \"0\"", self.epoch));
+                }
+                conditions.push(format!("value(\"{record}\") = \"cancelled-{id}\""));
+                conditions.push(format!("version(\"{fence}\") = \"0\""));
+            }
+            Release::Retired => {
+                conditions.push(format!("value(\"{record}\") = \"retired-{id}\""));
+                conditions.push(format!("value(\"{fence}\") = \"{id}\""));
+            }
+        }
+        // Reuse makes this snapshot inconclusive, even with a matching tombstone.
+        let keys = holds.into_iter().map(|(key, _)| key).chain(
+            grants
+                .into_iter()
+                .map(|(scope, _)| format!("{scope}/grant")),
+        );
+        for key in keys {
+            conditions.push(format!("version(\"{key}\") = \"0\""));
+        }
+        Ok(format!(
+            "{}\n\nget {record}\n\nget {record}\n\n",
+            conditions.join("\n")
+        ))
+    }
+
     fn build(&self, action: Action, handoff: Option<&Handoff>) -> Result<String> {
         let id = match handoff {
             Some(h) => h.id()?,
             None => self.id()?,
         };
+        if action == Action::InspectRetired {
+            return self.inspect_release(&id, Release::Retired);
+        }
         let (mode, local) = match handoff {
             Some(h) => ("resume", &h.source.crl),
             None => ("new", &self.crl),
@@ -107,22 +154,10 @@ impl Reservation {
             if action == Action::InspectStarts {
                 conditions.push(format!("version(\"{scope}/start/{epoch}\") < \"2\""));
                 reads.push(format!("get {scope}/start/{epoch} --keys-only"));
-            } else if !matches!(action, Action::Retire | Action::InspectRetired) {
+            } else if action != Action::Retire {
                 conditions.push(format!("version(\"{scope}/start/{epoch}\") = \"0\""));
             }
             held.push((format!("{scope}/grant"), value));
-        }
-        // Reuse makes this snapshot inconclusive, even with a matching tombstone.
-        if action == Action::InspectRetired {
-            conditions.push(format!("value(\"{record}\") = \"retired-{id}\""));
-            conditions.push(format!("value(\"{fence}\") = \"{id}\""));
-            for (key, _) in held {
-                conditions.push(format!("version(\"{key}\") = \"0\""));
-            }
-            return Ok(format!(
-                "{}\n\nget {record}\n\nget {record}\n\n",
-                conditions.join("\n")
-            ));
         }
         // Read both branches. Only SUCCESS identifies this exact pre-start
         // allocation. A matching job value by itself is insufficient.

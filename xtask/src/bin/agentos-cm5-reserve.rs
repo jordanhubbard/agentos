@@ -21,11 +21,11 @@ fn read_reply(path: &str, limit: usize) -> Result<Vec<u8>> {
 
 // Require the exact 3.5.16 text reply, including blank line and final
 // newline. This checks a trusted, freshly captured response, not freshness.
-fn check_reply(path: &str, job: &str, id: String, retired: bool) -> Result<String> {
-    let (prefix, observation) = if retired {
-        ("retired", "retired")
+fn check_reply(path: &str, job: &str, id: String, prefix: &str) -> Result<String> {
+    let observation = if prefix == "active" {
+        "unstarted"
     } else {
-        ("active", "unstarted")
+        prefix
     };
     let expected = format!("SUCCESS\n\ncm5/pool/job/{job}\n{prefix}-{id}\n");
     let bytes = read_reply(path, expected.len())?;
@@ -45,27 +45,22 @@ fn main() -> Result<()> {
     ensure!(input.len() <= 8192, "reservation too large");
     let request = || serde_json::from_slice::<Reservation>(&input);
     let handoff = || serde_json::from_slice::<Handoff>(&input);
+    let original = |path: String, prefix: &str| {
+        let r = request()?;
+        check_reply(&path, &r.job, r.id()?, prefix)
+    };
+    let resumed = |path: String, prefix: &str| {
+        let h = handoff()?;
+        check_reply(&path, &h.source.job, h.id()?, prefix)
+    };
     let out = match op.as_deref() {
         Some("id") => format!("{}\n", request()?.id()?),
         Some("reserve") => request()?.transaction(Action::Reserve)?,
-        Some("check-inspect" | "check-inspect-retired") => {
-            let r = request()?;
-            check_reply(
-                &reply()?,
-                &r.job,
-                r.id()?,
-                op.as_deref() == Some("check-inspect-retired"),
-            )?
-        }
-        Some("check-inspect-resumed" | "check-inspect-retired-resumed") => {
-            let h = handoff()?;
-            check_reply(
-                &reply()?,
-                &h.source.job,
-                h.id()?,
-                op.as_deref() == Some("check-inspect-retired-resumed"),
-            )?
-        }
+        Some("check-inspect") => original(reply()?, "active")?,
+        Some("check-inspect-retired") => original(reply()?, "retired")?,
+        Some("check-inspect-cancelled") => original(reply()?, "cancelled")?,
+        Some("check-inspect-resumed") => resumed(reply()?, "active")?,
+        Some("check-inspect-retired-resumed") => resumed(reply()?, "retired")?,
         Some("check-inspect-starts" | "check-inspect-starts-resumed") => {
             let bytes = read_reply(&reply()?, 2048)?;
             let snapshot = if op.as_deref() == Some("check-inspect-starts") {
@@ -77,6 +72,7 @@ fn main() -> Result<()> {
         }
         Some("inspect-starts") => request()?.transaction(Action::InspectStarts)?,
         Some("inspect-starts-resumed") => handoff()?.inspect_starts()?,
+        Some("inspect-cancelled") => request()?.inspect_cancelled()?,
         Some("inspect-retired") => request()?.transaction(Action::InspectRetired)?,
         Some("inspect-retired-resumed") => handoff()?.inspect_retired()?,
         Some("inspect") => request()?.transaction(Action::Inspect)?,
