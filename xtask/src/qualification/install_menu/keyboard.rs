@@ -2,6 +2,7 @@
 //! Compose the existing qualification and Make interfaces in private storage.
 use super::super::{private_dir, provision::reviewed_record, repo_root, sha256_file};
 use super::Plan;
+use crate::media_transfer::{bounded_input, copy_input, receive_sized};
 use anyhow::{ensure, Context, Result};
 use serde_json::{json, Value};
 use std::{
@@ -99,8 +100,6 @@ fn fitted_transfer(
     size: u64,
     boards: (u64, u64),
 ) -> Result<Value> {
-    use crate::media_transfer::{copy_input, receive_sized};
-    use std::{io::Read, os::unix::fs::OpenOptionsExt};
     let tmp = private_dir().tempdir_in(work)?;
     let source = tmp.path().join("base.json");
     copy_input(&base.join("media.json"), &source, 16384)?;
@@ -116,19 +115,12 @@ fn fitted_transfer(
         copy_input(&base.join(name), &stage.join(name), 16 << 20)?;
     }
     let packed = stage.join("agentos-setup-x86_64.raw.zst");
-    let input = File::options()
-        .read(true)
-        .custom_flags(libc::O_NONBLOCK | libc::O_NOFOLLOW)
-        .open(image)?;
-    let meta = input.metadata()?;
-    ensure!(
-        meta.is_file() && meta.len() == size,
-        "invalid fitted setup file"
-    );
+    let (mut input, len) = bounded_input(image, size)?;
+    ensure!(len == size, "invalid fitted setup file");
     let mut encoder = zstd::Encoder::new(File::create_new(&packed)?, 3)?;
     encoder.set_pledged_src_size(Some(size))?;
     ensure!(
-        std::io::copy(&mut input.take(size + 1), &mut encoder)? == size,
+        std::io::copy(&mut input, &mut encoder)? == size,
         "fitted setup length changed"
     );
     encoder.finish()?.sync_all()?;
@@ -146,7 +138,38 @@ fn fitted_transfer(
     Ok(json!({"directory":dest,"manifest_sha256":digest}))
 }
 
-pub(super) fn build(mut provision: Command, plan: &Plan, size: u64) -> Result<()> {
+fn setup_digest(image: &Path, size: u64) -> Result<String> {
+    use sha2::{Digest, Sha256};
+    let (mut input, len) = bounded_input(image, size)?;
+    let mut hash = Sha256::new();
+    ensure!(
+        len == size && std::io::copy(&mut input, &mut hash)? == size,
+        "unexpected setup length"
+    );
+    Ok(format!("{:x}", hash.finalize()))
+}
+
+fn check_written(report: &Value, setup: &str, written: &Value) -> Result<()> {
+    let pair = super::super::provision::WrittenPair::keyboard(report)?;
+    ensure!(
+        written["passed"] == true
+            && written["physical"] == false
+            && written["scratch_removed"] == true
+            && written["setup"] == setup,
+        "incomplete or different keyboard transfer rehearsal"
+    );
+    for name in ["pc99", "pi5b"] {
+        let expected = &report["evidence"][name];
+        ensure!(
+            written[name] == expected["sha256"]
+                && written["targets"][name]["disk_id"] == expected["disk_id"],
+            "different installed {name} disk"
+        );
+    }
+    pair.check_report(&written["targets"])
+}
+
+pub(super) fn build(mut provision: Command, plan: &Plan, size: u64, reader: &Path) -> Result<()> {
     let root = repo_root()?;
     let evidence = root.join("_build/evidence");
     fs::create_dir_all(&evidence)?;
@@ -210,7 +233,7 @@ pub(super) fn build(mut provision: Command, plan: &Plan, size: u64) -> Result<()
         &mut make("installer-usb-local"),
     )?;
     let image = setup.join("installer.raw");
-    let pin = sha256_file(&image)?;
+    let pin = setup_digest(&image, super::BASE)?;
     step(
         &work,
         "test-installer-local",
@@ -238,7 +261,7 @@ pub(super) fn build(mut provision: Command, plan: &Plan, size: u64) -> Result<()
             .env("TRANSFER_DIR", &transfer)
             .env("TRANSFER_SHA256", digest),
     )?;
-    ensure!(sha256_file(&image)? == pin, "setup changed");
+    ensure!(setup_digest(&image, super::BASE)? == pin, "setup changed");
     let (image, pin, fit) = if size == super::BASE {
         (image, pin, None)
     } else {
@@ -256,7 +279,7 @@ pub(super) fn build(mut provision: Command, plan: &Plan, size: u64) -> Result<()
         )?;
         let record = proof.join("result.json");
         let result: Value = serde_json::from_slice(&fs::read(&record)?)?;
-        let fitted_pin = sha256_file(&fitted)?;
+        let fitted_pin = setup_digest(&fitted, size)?;
         ensure!(
             result["passed"] == true
                 && result["physical"] == false
@@ -286,6 +309,32 @@ pub(super) fn build(mut provision: Command, plan: &Plan, size: u64) -> Result<()
     let digest = selected["manifest_sha256"]
         .as_str()
         .context("transfer digest")?;
+    // Rehearse the selected package as a receiver. An earlier keyboard
+    // boot checks the source image, before fit and recompression.
+    let written = work.join("written");
+    step(
+        &work,
+        "test-installer-menu-targets",
+        make("test-installer-menu-targets")
+            .env_remove("KEYBOARD_ARCHIVE")
+            .env_remove("AOS_PC99_DISPLAY")
+            .env("TRANSFER_DIR", transfer)
+            .env("TRANSFER_SHA256", digest)
+            .env("TRANSFER_SETUP_BYTES", size.to_string())
+            .env("PI_READER", reader)
+            .env("MGMT_RESULT", &written),
+    )?;
+    check_written(
+        &report,
+        &pin,
+        &serde_json::from_slice(&fs::read(written.join("result.json"))?)?,
+    )?;
+    ensure!(
+        setup_digest(&image, size)? == pin
+            && receive_sized(transfer, digest, (pc_bytes, pi_bytes), size, None)?
+                == [pin.as_str(), pc.as_str(), pi.as_str()],
+        "setup or transfer changed during rehearsal"
+    );
     let summary = json!({"schema":1,"passed":true,"physical":false,"diagnostic_only":true,
         "installer":image,"sha256":pin,"setup_bytes":size,"fit":fit,"provision":source,"keyboard":keyboard.join("result.json"),
         "package":package,"base_transfer":manifest,"transfer":selected,"pc99_bytes":pc_bytes,"pi5b_bytes":pi_bytes});
@@ -299,6 +348,67 @@ pub(super) fn build(mut provision: Command, plan: &Plan, size: u64) -> Result<()
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn final_keyboard_receipt_binds_selected_transfer() -> Result<()> {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../docs/qualification/jan02/menu-transfer-boot");
+        let read = |name: &str| -> Result<Value> {
+            Ok(serde_json::from_slice(&fs::read(dir.join(name))?)?)
+        };
+        let mut report = read("base-run/provision.json")?;
+        let written = read("base-run/written.json")?;
+        let setup = written["setup"].as_str().unwrap();
+        check_written(&report, setup, &written)?;
+        for field in [
+            "/passed",
+            "/physical",
+            "/scratch_removed",
+            "/setup",
+            "/pc99",
+            "/pi5b",
+            "/targets/physical",
+            "/targets/pc99/disk_id",
+            "/targets/pc99/boots",
+            "/targets/pc99/fat_sha256",
+            "/targets/pi5b/disk_id",
+            "/targets/pi5b/fat_sha256",
+            "/targets/pi5b/reader_sha256",
+            "/targets/pi5b/payload_sha256",
+            "/targets/pi5b/payload_executed",
+        ] {
+            let mut changed = written.clone();
+            *changed.pointer_mut(field).unwrap() = Value::Null;
+            assert!(check_written(&report, setup, &changed).is_err(), "{field}");
+        }
+        let control = read("control-pi.json")?;
+        report["evidence"]["pi5b"]["fat_sha256"] = control["fat_sha256"].clone();
+        assert!(check_written(&report, setup, &written).is_err());
+        report["evidence"]["pi5b"] = control;
+        assert!(check_written(&report, setup, &written)
+            .unwrap_err()
+            .to_string()
+            .contains("Pi control profile mismatch"));
+        Ok(())
+    }
+
+    #[test]
+    fn setup_hash_requires_exact_regular_input() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("setup");
+        fs::write(&path, b"abc")?;
+        assert_eq!(setup_digest(&path, 3)?, sha256_file(&path)?);
+        for len in [2, 4] {
+            assert!(setup_digest(&path, len).is_err());
+        }
+        let link = dir.path().join("link");
+        std::os::unix::fs::symlink(&path, &link)?;
+        assert!(setup_digest(&link, 3).is_err());
+        let pipe = dir.path().join("pipe");
+        assert!(Command::new("mkfifo").arg(&pipe).status()?.success());
+        assert!(setup_digest(&pipe, 0).is_err());
+        Ok(())
+    }
 
     #[test]
     fn accept_only_matching_stage_results() -> Result<()> {

@@ -53,6 +53,8 @@ fn build_and_verify() {
             "INSTALLER_OUT",
             "MGMT_RESULT",
             "TRANSFER_DIR",
+            "KEYBOARD_ARCHIVE",
+            "PI_READER",
         ] {
             cmd.env(key, unused.path().join(key));
         }
@@ -63,6 +65,7 @@ fn build_and_verify() {
             "PI5B_SHA256",
             "INSTALLER_SHA256",
             "TRANSFER_SHA256",
+            "TRANSFER_SETUP_BYTES",
         ] {
             cmd.env(key, "stale");
         }
@@ -94,6 +97,20 @@ fn build_and_verify() {
         assert_eq!(row["bytes"], bytes);
         assert_eq!(row["cancel_wr_bytes"], 0);
         assert!(row["written"].as_u64().unwrap() > 0);
+    }
+    let written = read(&dir.join("written/result.json"));
+    let provision = read(Path::new(result["provision"].as_str().unwrap()));
+    assert_eq!(written["setup"], result["sha256"]);
+    assert_eq!(written["scratch_removed"], true);
+    assert_eq!(written["targets"]["pi5b"]["payload_executed"], false);
+    assert_eq!(
+        written["targets"]["pc99"]["boots"],
+        serde_json::json!(["desktop-port", "desktop-usb"])
+    );
+    for board in ["pc99", "pi5b"] {
+        let row = &provision["evidence"][board];
+        assert_eq!(written[board], row["sha256"]);
+        assert_eq!(written["targets"][board]["disk_id"], row["disk_id"]);
     }
     assert!(output.contains("Verified local keyboard installer"));
     assert!(dir.join("verify-installer-transfer.log").is_file());

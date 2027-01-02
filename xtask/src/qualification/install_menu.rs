@@ -132,7 +132,7 @@ pub fn run() -> Result<()> {
     let mut command = std::process::Command::new(std::env::current_exe()?);
     command
         .args(["qualify", "provision"])
-        .env("PAIR_INPUT", pair)
+        .env("PAIR_INPUT", &pair)
         .env_remove("AOS_EFI_PROVISION")
         .env("AOS_PI_CONTROL", if control { "1" } else { "0" })
         .env("AOS_PC99_IPC", "survive")
@@ -140,7 +140,7 @@ pub fn run() -> Result<()> {
         .env("PC99_BYTES", pc.to_string())
         .env("PI5B_BYTES", pi.to_string());
     if let Some(size) = setup {
-        return keyboard::build(command, &plan, size);
+        return keyboard::build(command, &plan, size, &pair.join("arm/virtboot.bin"));
     }
     let result = command.status()?;
     ensure!(result.success(), "media preparation failed ({result})");

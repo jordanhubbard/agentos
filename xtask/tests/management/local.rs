@@ -2,7 +2,7 @@
 //! Local keyboard only. No SSH, guest agent, or forwarded ports.
 use super::*;
 use serde_json::Value;
-use xtask::cmd_test::qualification::WrittenProfile;
+use xtask::cmd_test::qualification::{WrittenPair, WrittenProfile};
 use xtask::media_transfer::{private_parent, transfer};
 #[path = "inventory.rs"]
 mod inventory;
@@ -277,6 +277,22 @@ fn transfer_publication_is_exclusive() -> Result<()> {
 #[test]
 #[ignore = "private keyboard setup, installed PC boots and Pi firmware read"]
 fn written_targets() -> Result<()> {
+    rehearse_written(WrittenProfile::Diagnostic.into())
+}
+
+#[test]
+#[ignore = "fresh keyboard menu transfer and reviewed provision receipt"]
+fn menu_targets() -> Result<()> {
+    ensure!(
+        env::var_os("KEYBOARD_ARCHIVE").is_none(),
+        "menu requires its own transfer"
+    );
+    rehearse_written(WrittenPair::keyboard_receipt(Path::new(&env::var(
+        "BOOT_RECEIPT",
+    )?))?)
+}
+
+fn rehearse_written(profile: WrittenPair) -> Result<()> {
     report("MGMT_RESULT", |out| {
         let scratch = tempfile::tempdir()?;
         let ([setup, pc, pi], sizes) = if let Some(path) = env::var_os("KEYBOARD_ARCHIVE") {
@@ -300,15 +316,7 @@ fn written_targets() -> Result<()> {
         fs::create_dir(&keyboard)?;
         let boards = diagnostic_targets(sizes, &pc, &pi);
         let held = write_by_keyboard(&keyboard, scratch.path(), &setup, boards)?;
-        let targets = verify_written(
-            WrittenProfile::Diagnostic,
-            out,
-            &scratch,
-            &held,
-            sizes,
-            &pc,
-            &pi,
-        )?;
+        let targets = verify_written(profile, out, &scratch, &held, sizes, &pc, &pi)?;
         drop(held);
         scratch.close()?;
         fs::write(
@@ -323,7 +331,7 @@ fn written_targets() -> Result<()> {
 }
 
 pub(super) fn verify_written(
-    profile: WrittenProfile,
+    profile: WrittenPair,
     out: &Path,
     scratch: &tempfile::TempDir,
     held: &[File],

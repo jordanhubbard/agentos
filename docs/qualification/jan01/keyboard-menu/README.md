@@ -23,7 +23,8 @@ make GUEST_OS=none install-media
 3. Size setup for a separate USB drive. Above 128 MiB the menu rebuilds
    the GPT and repeats the virtual installation with this fitted image.
    Use the verified installer path and hash in result.json. The transfer
-   retains the **base** image and has a separate manifest hash.
+   now contains the [selected, rehearsed setup](../../jan02/menu-transfer-boot/).
+   Only base_transfer retains the original 128 MiB setup.
 
 Enter exact decimal byte counts aligned to 512 bytes for HP (minimum
 66 MiB), Pi 5B (96 MiB), then setup if prompted (128 MiB). Each limit

@@ -1,0 +1,8 @@
+Sat Jan  2 07:03:32 UTC 2027
+Type BUILD to prepare the selected images, anything else cancels: Build logs and result  /var/tmp/aos-keyboard-audit.NdUx8XMX/full/review/_build/evidence/keyboard-xVg75p
+Running provision
+Running installer-usb-local
+Running test-installer-local
+9bd7009d0aa66278126cf2de4b3656804e7eb4356de0cc97ac1fb6f708168e3e  /var/tmp/aos-menu-boot.qnY2eUuD/fault-pair/arm/virtboot.bin
+1a3084344bdba3c26b0e862ea0baf5b4f5b6042e9321e81665aac480706e6e69  /var/tmp/aos-menu-boot.qnY2eUuD/fault-pair/arm/virtboot.bin
+9bd7009d0aa66278126cf2de4b3656804e7eb4356de0cc97ac1fb6f708168e3e  /var/tmp/aos-rebuilt-menu.Ch9oZN0W/pair/arm/virtboot.bin

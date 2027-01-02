@@ -1507,19 +1507,70 @@ pub enum WrittenProfile {
 }
 
 impl WrittenProfile {
-    fn pi(self) -> &'static PiPin {
-        match self {
-            Self::Diagnostic => &ADMISSION,
-            Self::PiControl => &PI_CONTROL,
+    pub fn check_report(self, report: &Value) -> Result<()> {
+        WrittenPair::from(self).check_report(report)
+    }
+
+    pub fn exercise(
+        self,
+        out: &Path,
+        scratch: &tempfile::TempDir,
+        reader: &Path,
+        sizes: (u64, u64),
+    ) -> Result<Value> {
+        WrittenPair::from(self).exercise(out, scratch, reader, sizes)
+    }
+}
+
+/// Only reviewed desktop and Pi inputs can construct a pair. The public
+/// archive and SSH profiles retain their stricter fixed image bindings.
+#[derive(Clone, Copy)]
+pub struct WrittenPair {
+    pc_fat: &'static str,
+    pi: &'static PiPin,
+}
+
+impl From<WrittenProfile> for WrittenPair {
+    fn from(profile: WrittenProfile) -> Self {
+        Self {
+            pc_fat: COMPACT_DESKTOP.fat,
+            pi: match profile {
+                WrittenProfile::Diagnostic => &ADMISSION,
+                WrittenProfile::PiControl => &PI_CONTROL,
+            },
         }
+    }
+}
+
+impl WrittenPair {
+    pub fn keyboard_receipt(path: &Path) -> Result<Self> {
+        Self::keyboard(&serde_json::from_slice(&receipt_bytes(path)?)?)
+    }
+
+    pub(super) fn keyboard(receipt: &Value) -> Result<Self> {
+        let evidence = &receipt["evidence"];
+        for name in ["pc99", "pi5b"] {
+            reviewed_record(receipt, name, Some(std::ffi::OsStr::new("0")))?;
+        }
+        let matches = |name: &str, disk: &str, fat: &str| {
+            evidence[name]["source_sha256"] == disk && evidence[name]["fat_sha256"] == fat
+        };
+        let pc = provision_pins()
+            .find(|p| desktop_fat(p.fat) && matches("pc99", p.disk, p.fat))
+            .context("unreviewed keyboard PC source")?;
+        let pi = PI_PINS
+            .iter()
+            .find(|p| p.disk != PI_CONTROL.disk && matches("pi5b", p.disk, p.fat))
+            .context("unreviewed keyboard Pi source")?;
+        Ok(Self { pc_fat: pc.fat, pi })
     }
 
     pub fn check_report(self, report: &Value) -> Result<()> {
         let pi = &report["pi5b"];
-        let pin = self.pi();
+        let pin = self.pi;
         ensure!(
             report["physical"] == false
-                && report["pc99"]["fat_sha256"] == COMPACT_DESKTOP.fat
+                && report["pc99"]["fat_sha256"] == self.pc_fat
                 && report["pc99"]["boots"] == json!(["desktop-port", "desktop-usb"])
                 && pi["fat_sha256"] == pin.fat
                 && pi["reader_sha256"] == pin.reader
@@ -1562,7 +1613,7 @@ impl WrittenProfile {
         let (pc_id, pc_fat) = inspect_disk(&run, &pc, true, sizes.0)?;
         let (pi_id, pi_fat) = inspect_disk(&run, &pi, false, sizes.1)?;
         ensure!(
-            pc_fat == COMPACT_DESKTOP.fat && pi_fat == self.pi().fat,
+            pc_fat == self.pc_fat && pi_fat == self.pi.fat,
             "written FAT differs from selected profile"
         );
         let reader_hash = sha256_file(&bios)?;
