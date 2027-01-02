@@ -126,9 +126,9 @@ const MID_RUNS: [&str; 8] = [
 ];
 
 use crate::cmd_test::qualification::trace_series::{
-    period_dir, ALL25_IMAGE, ALL25_RX, FIFO25_IMAGE, FIFO25_RX, MIDCARRY_IMAGE, MIDCARRY_RX,
-    MIDFIFO_IMAGE, MIDFIFO_RX, RQ20_IMAGE, RQ20_RX, SERIAL17_IMAGE, SERIAL17_RX, SERIAL32_IMAGE,
-    SERIAL32_RX, SHARED_CARRY_IMAGE, SHARED_CARRY_RX,
+    period_dir, ALL25_IMAGE, ALL25_RX, FIFO25_IMAGE, FIFO25_RX, FIFO32_IMAGE, FIFO32_RX,
+    MIDCARRY_IMAGE, MIDCARRY_RX, MIDFIFO_IMAGE, MIDFIFO_RX, RQ20_IMAGE, RQ20_RX, SERIAL17_IMAGE,
+    SERIAL17_RX, SERIAL32_IMAGE, SERIAL32_RX, SHARED_CARRY_IMAGE, SHARED_CARRY_RX,
 };
 const CARRY_REQUESTER: &str = "ecb9cb364429ca5a592a14d8f719d9d1f9f342422b215bdf38ff07c158a9c053";
 const CARRY_RX_REQUESTER: &str = "586557ae09c36f2a6cd9d48a9bf9661d4b88e3f2c3d4516093ea7dda711eb407";
@@ -143,6 +143,9 @@ const MIDCARRY_RUNS: [&str; 8] = [
     "restored",
 ];
 const FIFO_SERVICE: &str = "a724e2b898e3a693507882e52936251edaacd9ae7ab18a38186fc5757949fc07";
+const FIFO32_RUNS: [&str; 8] = [
+    "fifo32-1", "mid-1", "mid-2", "fifo32-2", "fifo32-3", "mid-3", "rx", "restored",
+];
 const FIFO25_RUNS: [&str; 8] = [
     "fifo25-1", "mid-1", "mid-2", "fifo25-2", "fifo25-3", "mid-3", "rx", "restored",
 ];
@@ -198,12 +201,13 @@ fn check_rotation(root: &Path, order: [&str; 8], rx_image: &str) -> Result<()> {
             _ if name.starts_with("midcarry-") => {
                 (MIDCARRY_IMAGE, (CARRY_REQUESTER, TIMED.1, TIMED.2))
             }
-            "rx" if order == MIDFIFO_RUNS || order == FIFO25_RUNS => {
+            "rx" if order == MIDFIFO_RUNS || order == FIFO25_RUNS || order == FIFO32_RUNS => {
                 (rx_image, (rx.0, rx.1, FIFO_SERVICE))
             }
             "rx" => (rx_image, rx),
             _ if name.starts_with("midfifo-") => (MIDFIFO_IMAGE, (TIMED.0, TIMED.1, FIFO_SERVICE)),
             _ if name.starts_with("fifo25-") => (FIFO25_IMAGE, (TIMED.0, TIMED.1, FIFO_SERVICE)),
+            _ if name.starts_with("fifo32-") => (FIFO32_IMAGE, (TIMED.0, TIMED.1, FIFO_SERVICE)),
             _ if name.starts_with("rq20-") => (RQ20_IMAGE, TIMED),
             _ if name.starts_with("serial32-") => (SERIAL32_IMAGE, TIMED),
             _ if name.starts_with("serial17-") => (SERIAL17_IMAGE, TIMED),
@@ -342,18 +346,139 @@ fn fifo25_rotation() -> Result<()> {
 }
 
 #[test]
-fn fifo25_requires_both_collector_schedule_and_service() -> Result<()> {
-    let root = period_dir("fifo25");
-    check_rotation(&root, FIFO25_RUNS, FIFO25_RX)?;
+#[ignore = "requires fifo32 rotation"]
+fn fifo32_rotation() -> Result<()> {
+    let root = PathBuf::from(std::env::var("SCHED_WORK")?);
+    if fs::read_to_string(root.join("paired/fifo32-3.rc"))? == "2\n" {
+        return fifo32_stopped(&root);
+    }
+    compare_mid(
+        "fifo32",
+        FIFO32_RUNS,
+        FIFO32_IMAGE,
+        FIFO32_RX,
+        "FIFO32_SCREEN",
+    )
+}
+
+// A diagnostic replay can verify a recorded failure. Never count it as
+// timing data or let the separate tail launches satisfy the cost gate.
+fn fifo32_stopped(root: &Path) -> Result<()> {
+    use crate::cmd_test::qualification::trace_series::{
+        drain_diagnostic, drain_failure, failure_serial, DRAIN_FAILURE,
+    };
+    check_rotation(root, FIFO32_RUNS, FIFO32_RX)?;
     let paired = root.join("paired");
-    for (name, image, other) in [
-        ("fifo25-1", FIFO25_IMAGE, ALL25_IMAGE),
-        ("rx", FIFO25_RX, ALL25_RX),
+    let mut seen = mid_history("fifo32", FIFO32_RUNS)?;
+    for name in &FIFO32_RUNS[..6] {
+        let candidate = name.starts_with("fifo32-");
+        let image = if candidate {
+            FIFO32_IMAGE
+        } else {
+            FRAME_MID_IMAGE
+        };
+        let failed = *name == "fifo32-3";
+        let raw = read_receipt(&paired, name, if failed { 2 } else { 0 })?;
+        ensure!(trace_image::parse(&raw)
+            .context("pilot image")?
+            .matches_pilot(LOADER, image));
+        if failed {
+            let (count, _, Some(cutoff)) =
+                drain_failure(&raw).context("invalid deadline receipt")?
+            else {
+                anyhow::bail!("missing cutoff counters");
+            };
+            let serial = failure_serial(&raw, DRAIN_FAILURE).context("failure framing")?;
+            let report = drain_diagnostic(serial, DRAIN_FAILURE).context("deadline breakdown")?;
+            ensure!(
+                count == 16
+                    && cutoff["generation"] == 16
+                    && cutoff["finished"] == 88_643_176
+                    && cutoff["signal_start"] == 88_479_459
+                    && report["ticks"]["control"] == 48_822_549
+                    && report["ticks"]["batch_before_signal"] == 38_944_252
+                    && raw.contains("[xtask:test] trace drain failure ")
+                    && report["first_expired_boundary"] == "before_signal"
+                    && report["overrun"] == 26_143_176
+                    && report["control_kind"] == "plain_batch"
+            );
+            ensure!(framed_serial(&raw).is_err());
+            println!("STOPPED {name} {report}");
+            continue;
+        }
+        let serial = framed_serial(&raw)?;
+        check_pilot_schedule(serial, if candidate { "fifo32" } else { "frame25" })?;
+        verify_idle_slot(serial, true)?;
+        verify_status_receipt(serial)?;
+        ensure!(!serial.contains("release-edge"));
+        let (row, key) = driver_measurements(&raw)?;
+        remember_capture(&mut seen, key, serial)?;
+        println!("PILOT {name} {row}");
+    }
+    replay_rx(root, "fifo32", LOADER, FIFO32_RX)?;
+    check_restored_boot(root, "restored", LOADER, STOCK, &mut seen)?;
+    ensure!(
+        std::env::var_os("FIFO32_SCREEN").is_none(),
+        "fifo32-3 exceeded the drain deadline, incomplete series"
+    );
+    Ok(())
+}
+
+#[test]
+fn fifo32_timeout_cannot_supply_a_complete_sample() -> Result<()> {
+    use crate::cmd_test::qualification::trace_series::drain_failure;
+    let raw = read_receipt(&period_dir("fifo32").join("paired"), "fifo32-3", 2)?;
+    ensure!(drain_failure(&raw).is_some() && driver_measurements(&raw).is_err());
+    for (from, to) in [
+        ("peer-cutoff 16 38944252", "peer-cutoff 16 38944251"),
+        ("peer-expired 16", "peer-expired 15"),
+        (
+            "FAIL [board=qemu_virt_aarch64]",
+            "PASS [board=qemu_virt_aarch64]",
+        ),
     ] {
+        let changed = raw.replacen(from, to, 1);
+        ensure!(changed != raw && drain_failure(&changed).is_none());
+    }
+    Ok(())
+}
+
+#[test]
+fn fifo25_requires_both_collector_schedule_and_service() -> Result<()> {
+    check_fifo_identity(
+        "fifo25",
+        FIFO25_RUNS,
+        (FIFO25_IMAGE, FIFO25_RX),
+        ("all25", ALL25_IMAGE, ALL25_RX),
+    )
+}
+
+#[test]
+fn fifo32_requires_both_serial_schedule_and_service() -> Result<()> {
+    check_fifo_identity(
+        "fifo32",
+        FIFO32_RUNS,
+        (FIFO32_IMAGE, FIFO32_RX),
+        ("serial32", SERIAL32_IMAGE, SERIAL32_RX),
+    )
+}
+
+// For both modes the non-FIFO build has an identical schedule, and
+// midfifo has the identical service. Neither establishes both identities.
+fn check_fifo_identity(
+    profile: &str,
+    order: [&str; 8],
+    (timed, rx): (&str, &str),
+    (schedule, plain, plain_rx): (&str, &str, &str),
+) -> Result<()> {
+    let root = period_dir(profile);
+    check_rotation(&root, order, rx)?;
+    let paired = root.join("paired");
+    for (name, image, other) in [(order[0], timed, plain), ("rx", rx, plain_rx)] {
         let raw = read_receipt(&paired, name, 0)?;
         let (serial, verify) = schedule_sample(&raw, name)?;
-        verify(serial, "fifo25")?;
-        verify(serial, "all25")?;
+        verify(serial, profile)?;
+        verify(serial, schedule)?;
         ensure!(verify(serial, "midfifo").is_err());
         ensure!(!trace_image::parse(&raw)
             .context("launch")?
@@ -412,14 +537,13 @@ fn midfifo_rotation() -> Result<()> {
     )
 }
 
-fn compare_mid(profile: &str, order: [&str; 8], image: &str, rx: &str, gate: &str) -> Result<()> {
-    let root = PathBuf::from(std::env::var("SCHED_WORK")?);
-    check_rotation(&root, order, rx)?;
+fn mid_history(profile: &str, order: [&str; 8]) -> Result<BTreeSet<CaptureKey>> {
     let mut seen = after_five()?;
     let prior = period_dir("frame-mid");
     mid_builds(&prior)?;
     remember_rotation(&prior, &MID_RUNS, &mut seen)?;
-    if order == MIDCARRY_RUNS || order == RQ20_RUNS || order == FIFO25_RUNS {
+    if order == MIDCARRY_RUNS || order == RQ20_RUNS || order == FIFO25_RUNS || order == FIFO32_RUNS
+    {
         remember_rotation(&period_dir("midcarry/shared"), &MIDCARRY_RUNS, &mut seen)?;
     }
     // Reject reuse of timings from every earlier mid-control rotation.
@@ -430,6 +554,7 @@ fn compare_mid(profile: &str, order: [&str; 8], image: &str, rx: &str, gate: &st
         ("serial32", SERIAL32_RUNS, SERIAL32_RX),
         ("midcarry", MIDCARRY_RUNS, MIDCARRY_RX),
         ("rq20", RQ20_RUNS, RQ20_RX),
+        ("fifo25", FIFO25_RUNS, FIFO25_RX),
     ] {
         if profile == name {
             break;
@@ -438,6 +563,13 @@ fn compare_mid(profile: &str, order: [&str; 8], image: &str, rx: &str, gate: &st
         check_rotation(&earlier, runs, rx_image)?;
         remember_rotation(&earlier, &runs, &mut seen)?;
     }
+    Ok(seen)
+}
+
+fn compare_mid(profile: &str, order: [&str; 8], image: &str, rx: &str, gate: &str) -> Result<()> {
+    let root = PathBuf::from(std::env::var("SCHED_WORK")?);
+    check_rotation(&root, order, rx)?;
+    let mut seen = mid_history(profile, order)?;
     let [control, candidate] = screen_captures(
         &root,
         [
@@ -465,7 +597,7 @@ fn compare_mid(profile: &str, order: [&str; 8], image: &str, rx: &str, gate: &st
         let periods = match profile {
             "fifo25" => Some((25, [25, 50, 75, 100])),
             "rq20" => Some((20, [20, 25, 40, 50])),
-            "serial32" => Some((32, [25, 32, 50, 64])),
+            "serial32" | "fifo32" => Some((32, [25, 32, 50, 64])),
             _ => None,
         };
         if let Some((ms, bands)) = periods {
@@ -638,6 +770,7 @@ fn rotation_reports_survive_checkout() -> Result<()> {
         ("midcarry/shared", MIDCARRY_RUNS),
         ("rq20", RQ20_RUNS),
         ("fifo25", FIFO25_RUNS),
+        ("fifo32", FIFO32_RUNS),
     ] {
         let reports = runs.map(|name| format!("{name}.elf"));
         let indexed = std::process::Command::new("git")

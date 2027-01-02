@@ -2754,7 +2754,7 @@ fn check_refill_pilot(serial: &str, marker: &str) -> Result<()> {
 fn mid_variant(name: &str) -> bool {
     matches!(
         name,
-        "fifo25" | "all25" | "serial17" | "serial32" | "midfifo" | "midcarry" | "rq20"
+        "fifo32" | "fifo25" | "all25" | "serial17" | "serial32" | "midfifo" | "midcarry" | "rq20"
     )
 }
 
@@ -2892,7 +2892,7 @@ fn normalize_pilot(serial: &str, profile: &str) -> Result<String> {
             TRACE_BOUND.replace("2000/50000", "800/20000 1000/25000 2000/50000"),
             TRACE_REFILLS.to_owned(),
         ),
-        "serial32" => (
+        "serial32" | "fifo32" => (
             TRACE_BOUND.replace("2000/50000", "1000/25000 1280/32000 2000/50000"),
             TRACE_REFILLS.to_owned(),
         ),
