@@ -38,7 +38,7 @@ fn stopped(pid: u32) -> Result<bool> {
 
 // This brackets an SSH command, including client and helper setup.
 // Missing Linux scheduler accounting does not imply zero wait.
-fn arm_cpu(pid: u32) -> Option<serde_json::Value> {
+pub(super) fn arm_cpu(pid: u32) -> Option<serde_json::Value> {
     let mut sample = None;
     for entry in fs::read_dir(format!("/proc/{pid}/task")).ok()? {
         let path = entry.ok()?.path();

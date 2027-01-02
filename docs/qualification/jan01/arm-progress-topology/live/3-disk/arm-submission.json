@@ -1,0 +1,22 @@
+{
+  "after": {
+    "cpu_ns": 504077178,
+    "slices": 2936,
+    "thread": "CPU 0/TCG",
+    "tid": 1084554,
+    "wait_ns": 19881698
+  },
+  "arm_pid": 1084544,
+  "before": {
+    "cpu_ns": 224545563,
+    "slices": 408,
+    "thread": "CPU 0/TCG",
+    "tid": 1084554,
+    "wait_ns": 1889969
+  },
+  "boot": "ff58d232-4584-43bf-a5d3-ffb48acfdbbd",
+  "diagnostic": "Arm submission MGMT_MANAGER=ff58d232-4584-43bf-a5d3-ffb48acfdbbd MGMT_REQUEST=0123456789abcdef0123456789abcdef\naos-node: invalid progress evidence, fence target (short before=343 after=1851) interval_ns=500091499\nError: placement unconfirmed, fence and reconcile before reuse\n\nCaused by:\n    management SSH failed\n",
+  "elapsed_ns": 1198493750,
+  "status": 1,
+  "stdout_bytes": 0
+}

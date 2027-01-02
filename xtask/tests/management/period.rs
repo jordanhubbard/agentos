@@ -19,42 +19,92 @@ fn pin(profile: &str) -> Result<&'static str> {
 fn placement() -> Result<()> {
     report("MGMT_RESULT", |out| {
         let profile = env::var("ARM_PERIOD_PROFILE")?;
-        let digest = pin(&profile)?;
-        let source = PathBuf::from(env::var("ARM_PERIOD_OUT")?)
-            .join(if profile == "debug" {
-                "stock"
-            } else {
-                &profile
-            })
-            .join("port.img");
-        let tmp = tempfile::tempdir()?;
-        let dir = tmp.path();
-        let image = dir.join("port.img");
-        copy_input(&source, &image, 3 << 20)?;
-        check(&image, digest)?;
+        trial(out, &profile, None)
+    })
+}
+
+#[path = "period/topology.rs"]
+mod topology;
+
+fn trial(out: &Path, profile: &str, topology: Option<topology::Trial>) -> Result<()> {
+    let disk = topology.is_some_and(|t| t.disk);
+    let paired = topology.is_some_and(|t| t.paired);
+    let digest = pin(profile)?;
+    let source = PathBuf::from(env::var("ARM_PERIOD_OUT")?)
+        .join(if profile == "debug" { "stock" } else { profile })
+        .join("port.img");
+    let tmp = tempfile::tempdir()?;
+    let dir = tmp.path();
+    let image = dir.join("port.img");
+    copy_input(&source, &image, 3 << 20)?;
+    check(&image, digest)?;
+    if disk {
+        prepare_inputs(dir)?;
+        ok(Command::new("mcopy")
+            .current_dir(dir)
+            .args(["-i", "port.raw@@1048576", "::agentos.img", "extracted"])
+            .output()?)?;
+        check(&dir.join("extracted"), digest)?;
+    } else {
         prepare_manager_inputs(dir)?;
-        let repo = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
-        let (mut admin, c, _, _) = start_manager(repo, out, dir, "arm-runtime", "arm-installer")?;
-        let boot = management_boot(&c)?;
-        let mut target = vm(Command::new("qemu-system-aarch64").current_dir(dir).args(
-            "-machine virt,virtualization=on,secure=off,highmem=off -name debug-threads=on -cpu cortex-a57 -accel tcg -m 2G -smp 1 -nodefaults -display none -monitor none -serial unix:arm-runtime/channel -chardev socket,id=ctrl,path=arm-runtime/control,logfile=control.tx -serial chardev:ctrl -device loader,file=port.img,addr=0x70000000,cpu-num=0,force-raw=on".split_whitespace()),&out.join("target.qemu"))?;
-        if matches!(profile.as_str(), "debug" | "release") {
-            // Release has no debug output. Give both the same delay.
-            // Only the six validated frames can establish progress.
-            sleep(Duration::from_secs(1));
-            ensure!(target.0.try_wait()?.is_none());
-        } else {
-            let start = Instant::now();
-            loop {
-                let text = c.command("if test -f /run/target; then cat /run/target; fi")?;
-                if text.contains("AOS node management UART ready") {
-                    fs::write(out.join("console"), text)?;
-                    break;
-                }
-                ensure!(target.0.try_wait()?.is_none() && start.elapsed().as_secs() < 30);
-                sleep(Duration::from_millis(100));
-            }
+    }
+    if paired {
+        let pc = dir.join("installed.raw");
+        copy_input(
+            Path::new(&env::var("PC99_ADMIT_DISK")?),
+            &pc,
+            installed_arm::PC_BYTES,
+        )?;
+        check(&pc, installed_pc::DISK)?;
+    }
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+    let (mut admin, c, _, _) = start_manager(repo, out, dir, "arm-runtime", "arm-installer")?;
+    let boot = management_boot(&c)?;
+    let mut cmd = match topology.and_then(|t| t.cpu) {
+        Some(cpu) => {
+            let mut restricted = Command::new("taskset");
+            restricted.args(["--cpu-list", &cpu.to_string(), "qemu-system-aarch64"]);
+            restricted
         }
+        None => Command::new("qemu-system-aarch64"),
+    };
+    cmd.current_dir(dir).args("-machine virt,virtualization=on,secure=off,highmem=off -name debug-threads=on -cpu cortex-a57 -accel tcg -m 2G -smp 1 -nodefaults -display none -monitor none -serial unix:arm-runtime/channel -chardev socket,id=ctrl,path=arm-runtime/control,logfile=control.tx -serial chardev:ctrl".split_whitespace());
+    if disk {
+        cmd.args([
+            "-bios",
+            "port-boot.bin",
+            "-drive",
+            "if=none,id=media,format=raw,readonly=on,file=port.raw",
+            "-device",
+            "virtio-blk-pci,drive=media",
+        ]);
+    } else {
+        cmd.args([
+            "-device",
+            "loader,file=port.img,addr=0x70000000,cpu-num=0,force-raw=on",
+        ]);
+    }
+    let mut target = vm(&mut cmd, &out.join("target.qemu"))?;
+    let pid = target.0.id();
+    if matches!(profile, "debug" | "release") {
+        // Release has no debug output. Give both the same delay.
+        // Only the six validated frames can establish progress.
+        sleep(Duration::from_secs(1));
+        ensure!(target.0.try_wait()?.is_none());
+    } else {
+        let start = Instant::now();
+        loop {
+            let text = c.command("if test -f /run/target; then cat /run/target; fi")?;
+            if text.contains("AOS node management UART ready") {
+                ensure!(text.matches("AOS payload matched").count() == usize::from(disk));
+                fs::write(out.join("console"), text)?;
+                break;
+            }
+            ensure!(target.0.try_wait()?.is_none() && start.elapsed().as_secs() < 30);
+            sleep(Duration::from_millis(100));
+        }
+    }
+    let single = || -> Result<()> {
         let call = |op: &str, id: &str| -> Result<Output> {
             Ok(Command::new(env!("CARGO_BIN_EXE_agentos-place"))
                 .env_remove("MGMT_JOURNAL")
@@ -70,24 +120,53 @@ fn placement() -> Result<()> {
         let job = installed_pair::submit_arm(
             out,
             &boot,
-            target.0.id(),
+            pid,
             || call("arm-progress", ID),
             |id| call("arm-reconcile", id),
         )?;
-        let wire = fs::read(dir.join("control.tx"))?;
-        fs::write(out.join("control.tx"), &wire)?;
         fs::write(out.join("placement.json"), ok(job)?)?;
         let inspection = ok(call("arm-reconcile", ID)?)?;
         fs::write(out.join("inspection.json"), inspection)?;
-        ensure!(admin.0.try_wait()?.is_none() && target.0.try_wait()?.is_none());
-        ensure!(fs::read(dir.join("control.tx"))? == wire);
-        drop(target);
-        drop(admin);
-        tmp.close()?;
-        let row = measurement(out, &profile)?;
-        fs::write(out.join("result.json"), serde_json::to_vec_pretty(&row)?)?;
+
         Ok(())
-    })
+    };
+    let mut launch = || -> Result<()> {
+        if paired {
+            installed_pc::run_pc(
+                repo,
+                out,
+                dir,
+                &c,
+                &mut target,
+                installed_pc::Scenario::Both,
+                None,
+                None,
+            )?;
+            Ok(())
+        } else {
+            single()
+        }
+    };
+    let result = if let Some(t) = topology {
+        topology::observe(out, dir, pid, t.cpu, launch)
+    } else {
+        launch()
+    };
+    let wire = fs::read(dir.join("control.tx"))?;
+    fs::write(out.join("control.tx"), &wire)?;
+    result?;
+    ensure!(admin.0.try_wait()?.is_none() && target.0.try_wait()?.is_none());
+    ensure!(fs::read(dir.join("control.tx"))? == wire);
+    drop(target);
+    drop(admin);
+    tmp.close()?;
+    let row = if paired {
+        topology::paired_result(out)?
+    } else {
+        measurement(out, profile)?
+    };
+    fs::write(out.join("result.json"), serde_json::to_vec_pretty(&row)?)?;
+    Ok(())
 }
 
 fn measurement(dir: &Path, profile: &str) -> Result<Value> {
@@ -119,6 +198,53 @@ fn measurement(dir: &Path, profile: &str) -> Result<Value> {
     )
 }
 
+fn rejected(dir: &Path, profile: &str, id: &str, rc: &str, result: &Value) -> Result<Value> {
+    let read =
+        |name: &str| -> Result<Value> { Ok(serde_json::from_slice(&fs::read(dir.join(name))?)?) };
+    let counts = short::counts(&fs::read(dir.join("control.tx"))?)?;
+    let job = read("arm-submission.json")?;
+    let refusal = read("arm-refusal.json")?;
+    let boot = job["boot"].as_str().context("manager")?;
+    let text = job["diagnostic"].as_str().context("short submission")?;
+    let reason = format!(
+        "(short before={} after={}) interval_ns=",
+        counts[2], counts[3]
+    );
+    ensure!(
+        rc == "101\n"
+            && result["passed"] == false
+            && refusal["request"] == id
+            && job["boot"] == refusal["boot"]
+    );
+    let interval = text
+        .split_once(&reason)
+        .context("counter mismatch")?
+        .1
+        .lines()
+        .next()
+        .context("interval")?
+        .parse::<u64>()?;
+    ensure!((500_000_000..10_000_000_000).contains(&interval));
+    ensure!(result["error"] == format!("exit status: 1 {text}"));
+    ensure!(text.starts_with(&format!(
+        "Arm submission MGMT_MANAGER={boot} MGMT_REQUEST={id}\n"
+    )));
+    let detail = format!("{reason}{interval}\n");
+    for r in [&job, &refusal] {
+        ensure!(
+            r["status"] == 1
+                && r["stdout_bytes"] == 0
+                && r["diagnostic"]
+                    .as_str()
+                    .context("diagnostic")?
+                    .contains(&detail)
+        );
+    }
+    Ok(
+        json!({"profile":profile,"manager":job["boot"],"passed":false,"before":counts[2],"after":counts[3],"elapsed_ns":job["elapsed_ns"]}),
+    )
+}
+
 fn evaluate(root: &Path, candidate: &str) -> Result<Value> {
     let profiles = match candidate {
         "burst" => ["stock", "burst"],
@@ -145,46 +271,7 @@ fn evaluate(root: &Path, candidate: &str) -> Result<Value> {
             passes[arm] += 1;
             m
         } else {
-            let counts = short::counts(&fs::read(dir.join("control.tx"))?)?;
-            let job = read("arm-submission.json")?;
-            let refusal = read("arm-refusal.json")?;
-            let boot = job["boot"].as_str().context("manager")?;
-            let text = job["diagnostic"].as_str().context("short submission")?;
-            let reason = format!(
-                "(short before={} after={}) interval_ns=",
-                counts[2], counts[3]
-            );
-            ensure!(
-                rc == "101\n"
-                    && result["passed"] == false
-                    && refusal["request"] == ID
-                    && job["boot"] == refusal["boot"]
-            );
-            let interval = text
-                .split_once(&reason)
-                .context("counter mismatch")?
-                .1
-                .lines()
-                .next()
-                .context("interval")?
-                .parse::<u64>()?;
-            ensure!((500_000_000..10_000_000_000).contains(&interval));
-            ensure!(result["error"] == format!("exit status: 1 {text}"));
-            ensure!(text.starts_with(&format!(
-                "Arm submission MGMT_MANAGER={boot} MGMT_REQUEST={ID}\n"
-            )));
-            let detail = format!("{reason}{interval}\n");
-            for r in [&job, &refusal] {
-                ensure!(
-                    r["status"] == 1
-                        && r["stdout_bytes"] == 0
-                        && r["diagnostic"]
-                            .as_str()
-                            .context("diagnostic")?
-                            .contains(&detail)
-                );
-            }
-            json!({"profile":profile,"manager":job["boot"],"passed":false,"before":counts[2],"after":counts[3],"elapsed_ns":job["elapsed_ns"]})
+            rejected(&dir, profile, ID, &rc, &result)?
         };
         let manager = row["manager"].as_str().context("manager")?;
         ensure!(manager.len() == 36 && seen.insert(manager.to_owned()));

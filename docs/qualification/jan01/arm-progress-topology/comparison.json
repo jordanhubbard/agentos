@@ -1,0 +1,53 @@
+{
+  "modes": [
+    {
+      "improved": false,
+      "maximum_elapsed_ns": [
+        1107611380,
+        1975598493
+      ],
+      "minimum_after": [
+        1982,
+        4059
+      ],
+      "mode": "direct"
+    },
+    {
+      "improved": false,
+      "maximum_elapsed_ns": [
+        1530795344,
+        2197288858
+      ],
+      "minimum_after": [
+        4926,
+        3059
+      ],
+      "mode": "disk-pc"
+    },
+    {
+      "improved": false,
+      "maximum_elapsed_ns": [
+        1298504159,
+        1984053262
+      ],
+      "minimum_after": [
+        1851,
+        7990
+      ],
+      "mode": "disk"
+    },
+    {
+      "improved": false,
+      "maximum_elapsed_ns": [
+        1350631310,
+        2049813920
+      ],
+      "minimum_after": [
+        2191,
+        5060
+      ],
+      "mode": "direct-pc"
+    }
+  ],
+  "passed": false
+}
