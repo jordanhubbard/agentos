@@ -278,11 +278,15 @@ pub(super) fn run_pc(
     } else {
         None
     };
-    let early = env::var_os("PAIR_DEBUG_PHASE").is_some();
+    let phase = if saved_root.is_some() {
+        saved::debug_phase()?
+    } else {
+        saved::Phase::AfterJobs
+    };
     let before = if scenario == Scenario::InspectFirstBoot {
         Some(out)
     } else {
-        saved_root.filter(|_| early)
+        saved_root.filter(|_| phase == saved::Phase::Before)
     };
     if let Some(root) = before {
         saved::window(root, out, arm, &pc, &mut manager, arm_target)?;
@@ -494,6 +498,12 @@ pub(super) fn run_pc(
         deny(&pool, "PC admission unavailable")?;
     }
     ensure!(arm_target.0.try_wait()?.is_none() && target.0.try_wait()?.is_none());
+    // Keep operator traffic outside both timed submissions. A short Arm
+    // receipt below still fences the pair without waiting for inspection.
+    if let Some(root) = saved_root.filter(|_| phase == saved::Phase::AfterPc) {
+        saved::window(root, out, arm, &pc, &mut target, arm_target)?;
+        ensure!(management_boot(&pc)? == boot && management_boot(arm)? == other);
+    }
     let placement = installed_pair::placement(
         out,
         &pc,
@@ -528,7 +538,7 @@ pub(super) fn run_pc(
     };
     ensure!(target.0.try_wait()?.is_none() && arm_target.0.try_wait()?.is_none());
     ensure!(management_boot(&pc)? == boot && management_boot(arm)? == other);
-    if let Some(root) = saved_root.filter(|_| !early) {
+    if let Some(root) = saved_root.filter(|_| phase == saved::Phase::AfterJobs) {
         saved::window(root, out, arm, &pc, &mut target, arm_target)?;
         ensure!(management_boot(&pc)? == boot && management_boot(arm)? == other);
     }

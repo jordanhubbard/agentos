@@ -780,13 +780,30 @@ fn replay_saved_history() -> Result<()> {
     Ok(())
 }
 
-pub(super) fn debug_duration() -> Result<Option<Duration>> {
-    if let Some(phase) = env::var_os("PAIR_DEBUG_PHASE") {
-        ensure!(
-            phase == "before" && env::var_os("PAIR_DEBUG_SECONDS").is_some(),
-            "early inspection requires PAIR_DEBUG_PHASE=before and a debug interval"
-        );
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Phase {
+    Before,
+    AfterPc,
+    AfterJobs,
+}
+
+pub(super) fn debug_phase() -> Result<Phase> {
+    let Some(value) = env::var_os("PAIR_DEBUG_PHASE") else {
+        return Ok(Phase::AfterJobs);
+    };
+    ensure!(
+        env::var_os("PAIR_DEBUG_SECONDS").is_some(),
+        "inspection requires a debug interval"
+    );
+    match value.to_str() {
+        Some("before") => Ok(Phase::Before),
+        Some("after-pc") => Ok(Phase::AfterPc),
+        _ => anyhow::bail!("expected PAIR_DEBUG_PHASE=before or after-pc"),
     }
+}
+
+pub(super) fn debug_duration() -> Result<Option<Duration>> {
+    debug_phase()?;
     match env::var("PAIR_DEBUG_SECONDS") {
         Ok(s) => {
             let seconds = s.parse::<u64>()?;
@@ -942,10 +959,10 @@ pub(super) fn window(
     secrets.close()?;
     result?;
     fs::write(
-        out.join(if env::var_os("PAIR_DEBUG_PHASE").is_some() {
-            "operator-before.json"
-        } else {
-            "operator.json"
+        out.join(match debug_phase()? {
+            Phase::Before => "operator-before.json",
+            Phase::AfterPc => "operator-after-pc.json",
+            Phase::AfterJobs => "operator.json",
         }),
         serde_json::to_vec_pretty(&json!({
             "seconds":duration.as_secs(),"removal_ms":removed_ms,"checked_ms":end.elapsed().as_millis(),
