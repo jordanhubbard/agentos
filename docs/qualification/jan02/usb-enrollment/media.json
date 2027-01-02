@@ -1,0 +1,19 @@
+{
+  "base_sha256": "fa42d106e29896b971887856b0cb2c72b3fda3f0ff1ebaf9ecfb464a2ddd7caa",
+  "diagnostic_only": true,
+  "host_pub_sha256": "344eafabf71f064c35ead7510b7350fc62edcd70797131b6bc4d6b5c1fa0cd13",
+  "installed_ssh": false,
+  "installer": "/var/tmp/aos-enroll.4J7z1PKN/menu/ssh-setup.raw",
+  "operator_check": "/var/tmp/aos-enroll.4J7z1PKN/menu/write/operator.json",
+  "passed": true,
+  "pc99_sha256": "7d64f9813584c6c92e2f3c9a9c40e6dce6cc396041a0c637d323787bc471f246",
+  "pc_observer": "/var/tmp/aos-enroll.4J7z1PKN/menu/write/observer.json",
+  "physical": false,
+  "pi5b_sha256": "d33284e9a42d2cbdca2f94b915da2ffb4fffabd388911eced4db3b513c8c6787",
+  "pi_executed": false,
+  "pi_uart_control": true,
+  "provision": "/var/tmp/aos-keyboard-audit.NdUx8XMX/full/review/_build/evidence/provision-KryveM/result.json",
+  "schema": 1,
+  "setup_bytes": 201327104,
+  "sha256": "f66d61c8b4b084c3bc7963278bc6af70cd025bbb5bbc05b487f4cc263dbb64fb"
+}

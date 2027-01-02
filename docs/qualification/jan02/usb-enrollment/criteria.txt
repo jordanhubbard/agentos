@@ -1,0 +1,1 @@
+Build option 5 from pinned disks. Use private enrollment with explicit host file hash and manager boot identity. Reject mixed inventory, incomplete pins and mismatches before reservation. Prove USB submission and reconciliation in QEMU, preserve inventory path and interrupted job safety. Run host regressions. No physical claims.

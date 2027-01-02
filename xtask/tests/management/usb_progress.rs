@@ -47,6 +47,7 @@ fn exercise() -> Result<()> {
 enum Mode {
     Direct,
     Submit,
+    Enrolled,
     Interrupt,
     ManagerLoss,
 }
@@ -146,7 +147,7 @@ fn run(out: &Path, mode: Mode, installed: Option<(&Path, &File)>) -> Result<()> 
         println!("no command after {reason}");
     }
     let placement = (mode != Mode::Direct)
-        .then(|| placement::Session::new(out, &c))
+        .then(|| placement::Session::new(out, &c, mode == Mode::Enrolled))
         .transpose()?;
     let mut child = match &placement {
         Some(session) => session.submit()?,

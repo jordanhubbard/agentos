@@ -17,6 +17,11 @@ root authority over the manager. Neither the manager nor this simulated
 capture path is a trusted measurement of physical hardware. The Pi disk
 is verified as data and has no resident SSH service.
 
+The [USB placement client](docs/qualification/jan02/usb-enrollment/) accepts
+the private option 5 enrollment and an independent host file digest for
+one explicit management boot. This authenticates the Linux manager.
+The UART endpoint remains unauthenticated.
+
 ### Release review for 0.10.0
 
 The [hosted installer](docs/qualification/dec31/install-menu/) takes line
