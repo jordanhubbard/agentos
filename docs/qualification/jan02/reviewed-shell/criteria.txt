@@ -1,0 +1,7 @@
+On the retained source-keyboard QEMU pair, verify whether the legacy
+shell ignores a stale PAIR_BOOT. Use only identity reads. Preserve the
+legacy interface. Provide explicit reviewed-boot access to both shells.
+Reject absent, cross-role and previous boot IDs before PTY entry.
+Check root, terminal, stage and actual boot on both managers. Repeat
+console suffix and loss checks, inspect teardown and run preflight.
+Retain failures and do not retry incomplete grants or copy saved state.

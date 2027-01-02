@@ -5344,17 +5344,21 @@ test-installer-console test-installer-multiple-nics:
 	printf '%s\n' '{"passed":true,"screen_review_required":true}' >result.json
 
 serve-qemu-pair: export PAIR_RUNTIME_SECONDS := $(or $(PAIR_SECONDS),3600)
+.PHONY: test-pair-reviewed-shell
+test-pair-reviewed-shell:
+	/usr/bin/timeout -k 10 150 cargo test --locked --offline -p xtask --test pair_console -- --ignored --exact reviewed_shell --nocapture
+
 .PHONY: test-pair-console-resume
 test-pair-console-resume:
 	/usr/bin/timeout -k 10 400 cargo test --locked --offline -p xtask --test pair_console -- --ignored --exact resume --nocapture
 
-.PHONY: debug-qemu-pair pair-shell pair-status pair-console pair-console-next pair-stop
+.PHONY: debug-qemu-pair pair-shell pair-shell-reviewed pair-status pair-console pair-console-next pair-stop
 debug-qemu-pair: export PAIR_DEBUG_SECONDS := $(or $(PAIR_SECONDS),120)
 debug-qemu-pair: boot-qemu-pair
 # The manifest refers to short-lived credentials in private manager scratch.
-pair-shell: private override PAIR_TIMEOUT :=
+pair-shell pair-shell-reviewed: private override PAIR_TIMEOUT :=
 pair-status pair-console pair-console-next pair-stop: private override PAIR_TIMEOUT := /usr/bin/timeout -k 2 15
-pair-shell pair-status pair-console pair-console-next pair-stop:
+pair-shell pair-shell-reviewed pair-status pair-console pair-console-next pair-stop:
 	@cargo build -q --locked --offline -p xtask --bin agentos-ssh
 	@exec $(PAIR_TIMEOUT) _build/cargo/debug/agentos-ssh --pair "$${PAIR_STATE:?}" "$${PAIR_ROLE:?}" $(patsubst pair-%,%,$@)
 

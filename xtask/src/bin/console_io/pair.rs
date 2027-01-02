@@ -76,17 +76,20 @@ pub(super) fn run(state: &Path, role: &str, operation: &str) -> Result<ExitCode>
     } else {
         [manager.boot.clone(), "0".to_owned()]
     };
+    if operation == "shell-reviewed" {
+        reviewed_boot(&manager.boot)?;
+    }
+    let shell = matches!(operation, "shell" | "shell-reviewed");
     let action = match operation {
         _ if console => super::capture(&cursor)?,
-        "shell" => "exec /bin/sh -i".to_owned(),
+        _ if shell => "exec /bin/sh -i".to_owned(),
         "stop" => {
             reviewed_boot(&manager.boot)?;
             "echo ready".to_owned()
         }
         "status" => "echo ready".to_owned(),
-        _ => bail!("expected shell, console, console-next, status or stop"),
+        _ => bail!("expected shell, shell-reviewed, console, console-next, status or stop"),
     };
-    let shell = operation == "shell";
     let (mut ssh, _hosts) = client(
         "127.0.0.1",
         manager.port,
