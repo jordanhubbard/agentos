@@ -1,0 +1,10 @@
+#492. Combine all25 with only the FIFO16 serial service delta. Control mid.
+Compare joint change against mid, no attribution to either factor alone.
+Each role retains 4%, 56 extra refills, 0 flags and priorities 150/225/235.
+Require timed requester and collector ELF identities unchanged, FIFO service
+identity on candidate and RX, exact schedule, grouped drain and original
+authority, decisions, pressure, loss, recovery and one second deadline.
+Run fifo25-1 mid-1 mid-2 fifo25-2 fifo25-3 mid-3 rx restored.
+Each timed boot uses 100 alternating pairs. Require all three candidate
+boots below 5% median rate loss and 10% p99 increase in direct, batch and
+paired combined, strict, before considering a 30-boot campaign. Keep failures.

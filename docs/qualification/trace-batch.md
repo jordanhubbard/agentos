@@ -1,5 +1,10 @@
 # Serial IPC under pool exhaustion
 
+[Grouped FIFO output with 25 ms collector refills](jan02/trace-fifo25/)
+met batch and combined median limits in three boots. Two missed both
+longer-scope p99 limits and the third missed direct costs. Keep stock.
+Run `make GUEST_OS=none qualification-trace-fifo25-replay`.
+
 [32 ms serial service](jan01/trace-serial32/) passed direct and batch
 separately in trial three but missed combined median in all three boots.
 Keep stock. Run `make GUEST_OS=none qualification-trace-serial32-replay`.

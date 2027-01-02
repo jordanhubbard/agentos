@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-2-Clause
-//! Hold the requester, service and collector ELFs fixed across both periods.
+//! Check exact schedule and application identities for paired pressure trials.
 use super::*;
 use crate::cmd_test::qualification::trace_series::{FIVE_CONTROL, FIVE_IMAGE, FIVE_RX};
 
@@ -126,9 +126,9 @@ const MID_RUNS: [&str; 8] = [
 ];
 
 use crate::cmd_test::qualification::trace_series::{
-    period_dir, ALL25_IMAGE, ALL25_RX, MIDCARRY_IMAGE, MIDCARRY_RX, MIDFIFO_IMAGE, MIDFIFO_RX,
-    RQ20_IMAGE, RQ20_RX, SERIAL17_IMAGE, SERIAL17_RX, SERIAL32_IMAGE, SERIAL32_RX,
-    SHARED_CARRY_IMAGE, SHARED_CARRY_RX,
+    period_dir, ALL25_IMAGE, ALL25_RX, FIFO25_IMAGE, FIFO25_RX, MIDCARRY_IMAGE, MIDCARRY_RX,
+    MIDFIFO_IMAGE, MIDFIFO_RX, RQ20_IMAGE, RQ20_RX, SERIAL17_IMAGE, SERIAL17_RX, SERIAL32_IMAGE,
+    SERIAL32_RX, SHARED_CARRY_IMAGE, SHARED_CARRY_RX,
 };
 const CARRY_REQUESTER: &str = "ecb9cb364429ca5a592a14d8f719d9d1f9f342422b215bdf38ff07c158a9c053";
 const CARRY_RX_REQUESTER: &str = "586557ae09c36f2a6cd9d48a9bf9661d4b88e3f2c3d4516093ea7dda711eb407";
@@ -143,6 +143,9 @@ const MIDCARRY_RUNS: [&str; 8] = [
     "restored",
 ];
 const FIFO_SERVICE: &str = "a724e2b898e3a693507882e52936251edaacd9ae7ab18a38186fc5757949fc07";
+const FIFO25_RUNS: [&str; 8] = [
+    "fifo25-1", "mid-1", "mid-2", "fifo25-2", "fifo25-3", "mid-3", "rx", "restored",
+];
 const MIDFIFO_RUNS: [&str; 8] = [
     "midfifo-1",
     "mid-1",
@@ -184,22 +187,23 @@ fn mid_builds(root: &Path) -> Result<()> {
     check_rotation(root, MID_RUNS, FRAME_MID_RX)
 }
 
+const RX_REQUESTER: &str = "7ce57c63435ba41b6cd3d40931dbcb13114781dfbd8189c4b840782ca45035e4";
+
 fn check_rotation(root: &Path, order: [&str; 8], rx_image: &str) -> Result<()> {
     unblock::check_launches(&fs::read_to_string(root.join("order"))?, &order)?;
-    let rx = (
-        "7ce57c63435ba41b6cd3d40931dbcb13114781dfbd8189c4b840782ca45035e4",
-        TIMED.1,
-        TIMED.2,
-    );
+    let rx = (RX_REQUESTER, TIMED.1, TIMED.2);
     for name in order {
         let (image, parts) = match name {
             "rx" if order == MIDCARRY_RUNS => (rx_image, (CARRY_RX_REQUESTER, rx.1, rx.2)),
             _ if name.starts_with("midcarry-") => {
                 (MIDCARRY_IMAGE, (CARRY_REQUESTER, TIMED.1, TIMED.2))
             }
-            "rx" if order == MIDFIFO_RUNS => (rx_image, (rx.0, rx.1, FIFO_SERVICE)),
+            "rx" if order == MIDFIFO_RUNS || order == FIFO25_RUNS => {
+                (rx_image, (rx.0, rx.1, FIFO_SERVICE))
+            }
             "rx" => (rx_image, rx),
             _ if name.starts_with("midfifo-") => (MIDFIFO_IMAGE, (TIMED.0, TIMED.1, FIFO_SERVICE)),
+            _ if name.starts_with("fifo25-") => (FIFO25_IMAGE, (TIMED.0, TIMED.1, FIFO_SERVICE)),
             _ if name.starts_with("rq20-") => (RQ20_IMAGE, TIMED),
             _ if name.starts_with("serial32-") => (SERIAL32_IMAGE, TIMED),
             _ if name.starts_with("serial17-") => (SERIAL17_IMAGE, TIMED),
@@ -326,6 +330,41 @@ fn pending_windows(ticks: &[u32]) -> Result<Value> {
 }
 
 #[test]
+#[ignore = "requires fifo25 rotation"]
+fn fifo25_rotation() -> Result<()> {
+    compare_mid(
+        "fifo25",
+        FIFO25_RUNS,
+        FIFO25_IMAGE,
+        FIFO25_RX,
+        "FIFO25_SCREEN",
+    )
+}
+
+#[test]
+fn fifo25_requires_both_collector_schedule_and_service() -> Result<()> {
+    let root = period_dir("fifo25");
+    check_rotation(&root, FIFO25_RUNS, FIFO25_RX)?;
+    let paired = root.join("paired");
+    for (name, image, other) in [
+        ("fifo25-1", FIFO25_IMAGE, ALL25_IMAGE),
+        ("rx", FIFO25_RX, ALL25_RX),
+    ] {
+        let raw = read_receipt(&paired, name, 0)?;
+        let (serial, verify) = schedule_sample(&raw, name)?;
+        verify(serial, "fifo25")?;
+        verify(serial, "all25")?;
+        ensure!(verify(serial, "midfifo").is_err());
+        ensure!(!trace_image::parse(&raw)
+            .context("launch")?
+            .matches_pilot(LOADER, other));
+        let requester = if name == "rx" { RX_REQUESTER } else { TIMED.0 };
+        ensure!(check_build(&paired, name, image, Some((requester, TIMED.1, TIMED.2))).is_err());
+    }
+    Ok(())
+}
+
+#[test]
 #[ignore = "requires all25 rotation"]
 fn all25_rotation() -> Result<()> {
     compare_mid("all25", ALL25_RUNS, ALL25_IMAGE, ALL25_RX, "ALL25_SCREEN")
@@ -380,7 +419,7 @@ fn compare_mid(profile: &str, order: [&str; 8], image: &str, rx: &str, gate: &st
     let prior = period_dir("frame-mid");
     mid_builds(&prior)?;
     remember_rotation(&prior, &MID_RUNS, &mut seen)?;
-    if order == MIDCARRY_RUNS || order == RQ20_RUNS {
+    if order == MIDCARRY_RUNS || order == RQ20_RUNS || order == FIFO25_RUNS {
         remember_rotation(&period_dir("midcarry/shared"), &MIDCARRY_RUNS, &mut seen)?;
     }
     // Reject reuse of timings from every earlier mid-control rotation.
@@ -424,6 +463,7 @@ fn compare_mid(profile: &str, order: [&str; 8], image: &str, rx: &str, gate: &st
             })
         );
         let periods = match profile {
+            "fifo25" => Some((25, [25, 50, 75, 100])),
             "rq20" => Some((20, [20, 25, 40, 50])),
             "serial32" => Some((32, [25, 32, 50, 64])),
             _ => None,
@@ -468,7 +508,7 @@ fn period_bands(values: &[u32], bands: [u32; 4]) -> Result<Value> {
 
 #[test]
 fn period_band_edges() -> Result<()> {
-    for bands in [[25u32, 32, 50, 64], [20, 25, 40, 50]] {
+    for bands in [[25u32, 32, 50, 64], [20, 25, 40, 50], [25, 50, 75, 100]] {
         let mut ticks = [1; 100];
         for (i, ms) in bands.into_iter().enumerate() {
             let center = ms * 62_500;
@@ -523,6 +563,16 @@ fn collector_period_and_order() -> Result<()> {
     Ok(())
 }
 
+type ScheduleCheck = fn(&str, &str) -> Result<()>;
+
+fn schedule_sample<'a>(raw: &'a str, run: &str) -> Result<(&'a str, ScheduleCheck)> {
+    if run == "rx" {
+        Ok((rx_serial(raw)?, check_rx_schedule))
+    } else {
+        Ok((framed_serial(raw)?, check_pilot_schedule))
+    }
+}
+
 #[test]
 fn endpoint_trials_require_exact_reservations() -> Result<()> {
     for (name, runs, rx, budget, period, other) in [
@@ -557,18 +607,7 @@ fn endpoint_trials_require_exact_reservations() -> Result<()> {
         let expected = schedule(budget, period, requester);
         for run in [runs[0], "rx"] {
             let raw = read_receipt(&dir.join("paired"), run, 0)?;
-            let serial = if run == "rx" {
-                rx_serial(&raw)?
-            } else {
-                framed_serial(&raw)?
-            };
-            let verify = |text: &str, profile: &str| {
-                if run == "rx" {
-                    check_rx_schedule(text, profile)
-                } else {
-                    check_pilot_schedule(text, profile)
-                }
-            };
+            let (serial, verify) = schedule_sample(&raw, run)?;
             verify(serial, name)?;
             for invalid in ["frame25", other, "stock"] {
                 ensure!(verify(serial, invalid).is_err());
@@ -598,6 +637,7 @@ fn rotation_reports_survive_checkout() -> Result<()> {
         ("midcarry", MIDCARRY_RUNS),
         ("midcarry/shared", MIDCARRY_RUNS),
         ("rq20", RQ20_RUNS),
+        ("fifo25", FIFO25_RUNS),
     ] {
         let reports = runs.map(|name| format!("{name}.elf"));
         let indexed = std::process::Command::new("git")
