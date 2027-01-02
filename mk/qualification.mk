@@ -5313,23 +5313,15 @@ test-installer-console test-installer-multiple-nics:
 	test -s menu.png && test -s selection.png; sha256sum -c SHA256SUMS; \
 	printf '%s\n' '{"passed":true,"screen_review_required":true}' >result.json
 
-.PHONY: debug-qemu-pair pair-shell
+.PHONY: debug-qemu-pair pair-shell pair-status
 debug-qemu-pair: export PAIR_DEBUG_SECONDS := $(or $(PAIR_SECONDS),120)
 debug-qemu-pair: boot-qemu-pair
 # The manifest refers to short-lived credentials in private manager scratch.
-pair-shell:
-	@set -eu; file="$${PAIR_STATE:?}/session.json"; \
-	case "$${PAIR_ROLE:-}" in arm-runtime) i=0 ;; pc-runtime) i=1 ;; *) echo 'Set PAIR_ROLE to arm-runtime or pc-runtime' >&2; exit 2 ;; esac; \
-	row=$$(jq -ce ".[$$i]" "$$file"); \
-	field() { printf '%s\n' "$$row" | jq -er "$$1"; }; \
-	boot=$$(field '.boot | select(test("^[0-9a-f-]{36}\\z"))'); \
-	port=$$(field '.port | select(type=="number" and .>=1 and .<=65535)'); \
-	key=$$(field '.identity'); pin=$$(field '.known_hosts'); \
-	exec ssh -tt -F /dev/null -o BatchMode=yes -o ConnectTimeout=3 -o IdentitiesOnly=yes -o IdentityAgent=none \
-	  -o ClearAllForwardings=yes -o ForwardAgent=no -o GlobalKnownHostsFile=/dev/null \
-	  -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$$pin" -i "$$key" -p "$$port" root@127.0.0.1 \
-	  "test \"\$$(cat /proc/sys/kernel/random/boot_id)\" = '$$boot' && test \"\$$(cat /etc/stage)\" = '$$PAIR_ROLE' && exec /bin/sh -i"
-
+pair-shell: private override PAIR_TIMEOUT :=
+pair-status: private override PAIR_TIMEOUT := /usr/bin/timeout -k 2 15
+pair-shell pair-status:
+	@cargo build -q --locked --offline -p xtask --bin agentos-ssh
+	@exec $(PAIR_TIMEOUT) _build/cargo/debug/agentos-ssh --pair "$${PAIR_STATE:?}" "$${PAIR_ROLE:?}" $(patsubst pair-%,%,$@)
 
 fence-qemu-pair: export AOS_PORT_AUDIT := 1
 fence-qemu-pair: export AOS_QUEUE_AUDIT := 1
@@ -5978,6 +5970,11 @@ qualification-trace-batch-register-replay qualification-trace-batch-register-scr
 qualification-trace-batch-register-replay qualification-trace-batch-register-screen: test-trace-batch-register test-trace-frame-group
 
 .PHONY: management-client test-management-client
+.PHONY: test-management-ssh
+test-host: test-management-ssh
+test-management-ssh:
+	/usr/bin/timeout -k 5 120 cargo test --locked --offline -p xtask --bin agentos-ssh
+
 management-client:
 	cargo build --locked --offline -p xtask --bin agentos-ssh
 	mkdir -p _build/tools

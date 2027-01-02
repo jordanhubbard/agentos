@@ -780,7 +780,13 @@ fn replay_saved_history() -> Result<()> {
     Ok(())
 }
 
-fn debug_duration() -> Result<Option<Duration>> {
+pub(super) fn debug_duration() -> Result<Option<Duration>> {
+    if let Some(phase) = env::var_os("PAIR_DEBUG_PHASE") {
+        ensure!(
+            phase == "before" && env::var_os("PAIR_DEBUG_SECONDS").is_some(),
+            "early inspection requires PAIR_DEBUG_PHASE=before and a debug interval"
+        );
+    }
     match env::var("PAIR_DEBUG_SECONDS") {
         Ok(s) => {
             let seconds = s.parse::<u64>()?;
@@ -936,7 +942,11 @@ pub(super) fn window(
     secrets.close()?;
     result?;
     fs::write(
-        out.join("operator.json"),
+        out.join(if env::var_os("PAIR_DEBUG_PHASE").is_some() {
+            "operator-before.json"
+        } else {
+            "operator.json"
+        }),
         serde_json::to_vec_pretty(&json!({
             "seconds":duration.as_secs(),"removal_ms":removed_ms,"checked_ms":end.elapsed().as_millis(),
             "arm":a.boot,"pc":b.boot,"cross_role_denied":true,"new_login_denied":true,

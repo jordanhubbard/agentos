@@ -1,0 +1,11 @@
+{
+  "arm": "42858fc7-7f9b-48c1-aba9-553020fecf7c",
+  "checked_ms": 1218,
+  "cross_role_denied": true,
+  "existing_shells_terminated": false,
+  "new_login_denied": true,
+  "pc": "255a940b-aab5-495b-8166-586f2b9ff4bf",
+  "removal_ms": 448,
+  "retained_management": true,
+  "seconds": 30
+}

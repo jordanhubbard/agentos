@@ -119,3 +119,6 @@ immediately after testing. No key or session manifest is archived.
     MGMT_JOURNAL="$PAIR_STATE/journal" make -s GUEST_OS=none management-journal-list | jq length
     cargo test --locked --offline -p xtask --test management
     make GUEST_OS=none -j4 test-host BUILD_TMP_DIR="$(mktemp -d)"
+
+For typed pair-status checks and optional inspection before PC power-on
+during installation or a subsequent boot see [the operator client](../../jan02/pair-ssh/).

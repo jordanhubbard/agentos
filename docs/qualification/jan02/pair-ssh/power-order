@@ -1,0 +1,5 @@
+Published session while both managers and Arm target launched, PC target log absent
+600 315 /var/tmp/aos-psh.SmY8o3v6/first/session.json
+600 4977 /var/tmp/aos-psh.SmY8o3v6/first/arm-runtime.admin
+600 0 /var/tmp/aos-psh.SmY8o3v6/first/arm-runtime.qemu
+600 4372 /var/tmp/aos-psh.SmY8o3v6/first/pc.admin
