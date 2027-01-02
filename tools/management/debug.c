@@ -14,19 +14,7 @@
 #include <time.h>
 #include <unistd.h>
 
-static int device;
-
-static void expect(const char *path, const char *value) {
-  char buf[256];
-  int fd = openat(device, path, O_RDONLY | O_NOFOLLOW);
-  if (fd < 0)
-    err(1, "%s", path);
-  ssize_t n = read(fd, buf, sizeof buf);
-  close(fd);
-  if (n != (ssize_t)strlen(value) + 1 || buf[n - 1] != '\n' ||
-      memcmp(buf, value, n - 1))
-    errx(1, "unexpected USB identity: %s", path);
-}
+#include "usb_adapter.h"
 static long millis(void) {
   struct timespec ts;
   if (clock_gettime(CLOCK_MONOTONIC, &ts))
@@ -96,35 +84,7 @@ int main(int argc, char **argv) {
     err(1, "create console directory");
   if (chdir(directory))
     err(1, "enter console directory");
-  char tty[32], sys[128];
-  snprintf(tty, sizeof tty, "/dev/ttyUSB%c", *slot);
-  snprintf(sys, sizeof sys, "/sys/class/tty/ttyUSB%c/device/../..", *slot);
-  device = open(sys, O_DIRECTORY | O_RDONLY);
-  if (device < 0)
-    err(1, "USB device");
-  expect("idVendor", "0403");
-  expect("idProduct", "6001");
-  expect("serial", argv[1]);
-  int fd = open(tty, O_RDONLY | O_NOCTTY | O_NOFOLLOW | O_NONBLOCK);
-  if (fd < 0 || ioctl(fd, TIOCEXCL))
-    err(1, "%s", tty);
-  struct stat before, after;
-  if (fstat(device, &before) || stat(sys, &after) ||
-      before.st_dev != after.st_dev || before.st_ino != after.st_ino)
-    errx(1, "changed USB adapter");
-  expect("idVendor", "0403");
-  expect("idProduct", "6001");
-  expect("serial", argv[1]);
-  close(device);
-  struct termios t;
-  if (tcgetattr(fd, &t))
-    err(1, "getattr");
-  cfmakeraw(&t);
-  t.c_cflag &= ~(CSTOPB | CRTSCTS);
-  t.c_cflag |= CLOCAL | CREAD;
-  if (cfsetspeed(&t, B115200) || tcsetattr(fd, TCSANOW, &t) ||
-      tcflush(fd, TCIFLUSH))
-    err(1, "raw mode");
+  int fd = open_adapter(slot, argv[1], O_RDONLY);
   if (monitor)
     monitor_console(fd, argc == 4 ? argv[1] : NULL);
   long end = millis() + 5000, remaining;

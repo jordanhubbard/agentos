@@ -8,6 +8,8 @@ mod dual_console;
 mod ssh_fit;
 #[path = "stay.rs"]
 mod stay;
+#[path = "usb_progress.rs"]
+mod usb_progress;
 use std::os::unix::net::UnixStream;
 
 fn install(
@@ -446,6 +448,9 @@ fn qualify_inner(
         let menu = screen("Select a board")?;
         fs::write(out.join("menu"), &menu)?;
         let ready = start.elapsed().as_millis();
+        if !control {
+            c.command("test ! -e /bin/aos-usb-progress")?;
+        }
         let observer = if stay {
             let id = management_boot(&c)?;
             if monitored {
@@ -1085,6 +1090,12 @@ fn gateway() -> Result<()> {
 fn debug_console(c: &Client, image: &Path, out: &Path, monitor: &mut UnixStream) -> Result<()> {
     debug_probe(c, image, out, monitor, true)
 }
+fn load_adapter(c: &Client) -> Result<()> {
+    c.command("insmod /etc/usbserial.ko && insmod /etc/ftdi_sio.ko")?;
+    sleep(Duration::from_millis(500));
+    c.command("test -c /dev/ttyUSB0")?;
+    Ok(())
+}
 fn debug_probe(
     c: &Client,
     image: &Path,
@@ -1093,8 +1104,7 @@ fn debug_probe(
     pressure: bool,
 ) -> Result<()> {
     use std::io::{BufRead, BufReader};
-    c.command("insmod /etc/usbserial.ko && insmod /etc/ftdi_sio.ko")?;
-    sleep(Duration::from_millis(500));
+    load_adapter(c)?;
     let reject = |serial: &str, reason: &str| -> Result<()> {
         let r = c.noninteractive(&c.key, &format!("agentos-debug {serial}"), &[])?;
         let msg = String::from_utf8(r.stderr)?;
