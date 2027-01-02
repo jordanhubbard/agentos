@@ -1,0 +1,7 @@
+#468. Provide pre-build capacity discovery on trusted Linux with three named
+USB devices and no write command. Reuse readback --inspect, sector and
+capacity limits. Require distinct paths, serials and sequences, valid role
+sizes and two matching observations. No partial plan on failure. Test real
+QEMU USB disks in non-capacity order, same size, fixed, read-only, duplicate
+serial and too small. Assert JSON identities and byte-for-byte unchanged
+disks. No real device access, write authorization or hardware acceptance.

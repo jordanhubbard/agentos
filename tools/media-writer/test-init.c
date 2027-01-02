@@ -48,6 +48,27 @@ int main(void) {
     reboot(RB_POWER_OFF);
     return 1;
   }
+  if (getenv("MEDIA_PLAN")) {
+    if (mount("proc", "/proc", "proc", 0, NULL)) {
+      perror("proc");
+      reboot(RB_POWER_OFF);
+      return 1;
+    }
+    for (int i = 0; i < 100 && access("/dev/sdc", F_OK); ++i)
+      usleep(100000);
+    pid_t child = fork();
+    if (!child) {
+      execl("/agentos-media-plan", "agentos-media-plan", "/dev/sdc",
+            "/dev/sda", "/dev/sdb", NULL);
+      _exit(127);
+    }
+    int result;
+    if (child > 0 && waitpid(child, &result, 0) == child && WIFEXITED(result))
+      printf("plan-exit=%d\n", WEXITSTATUS(result));
+    fflush(NULL);
+    reboot(RB_POWER_OFF);
+    return 1;
+  }
   for (int i = 0; i < 100 && access("/dev/sda", F_OK); ++i)
     usleep(100000);
   char sha[65] = {0};

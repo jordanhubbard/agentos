@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: BSD-2-Clause
 //! Text frontend only. The provision guardian owns staging and verification.
 use super::provision::capacity;
+use crate::media_capacity::{PC99_MIN, PI5B_MIN, SETUP_MIN as BASE};
 use anyhow::{ensure, Result};
 use std::io::{self, BufRead, Read, Write};
 mod keyboard;
 mod ssh;
-const BASE: u64 = 128 << 20;
+
 #[derive(Debug, PartialEq)]
 struct Plan {
     pc: u64,
@@ -39,8 +40,8 @@ fn plan(input: &mut impl BufRead, out: &mut impl Write) -> Result<Option<Plan>> 
         out,
         "Use exact capacities in bytes for disks with 512-byte logical sectors."
     )?;
-    let pc = capacity(&ask(input, out, "HP UEFI (PC99):")?, 66 << 20)?;
-    let pi = capacity(&ask(input, out, "Pi 5B:")?, 96 << 20)?;
+    let pc = capacity(&ask(input, out, "HP UEFI (PC99):")?, PC99_MIN)?;
+    let pi = capacity(&ask(input, out, "Pi 5B:")?, PI5B_MIN)?;
     let setup = match choice {
         1 => None,
         2 => Some(BASE),

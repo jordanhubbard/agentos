@@ -6501,3 +6501,61 @@ qualification-trace-fifo25-screen: export FIFO25_SCREEN := 1
 qualification-trace-fifo25-replay qualification-trace-fifo25-screen: export SCHED_WORK ?= $(CURDIR)/docs/qualification/jan02/trace-fifo25
 qualification-trace-fifo25-replay qualification-trace-fifo25-screen: BATCH_REPLAY := budget::residency::admission::release::frame_group::five::fifo25_rotation
 qualification-trace-fifo25-replay qualification-trace-fifo25-screen: test-trace-fifo25
+
+.PHONY: media-plan test-media-plan export-media-plan
+media-plan: media-readback
+	cargo build --locked --offline -p xtask --bin agentos-media-plan
+	install -s -m755 _build/cargo/debug/agentos-media-plan _build/tools/agentos-media-plan
+
+export-media-plan: media-plan
+	@set -eu; umask 077; test -n "$$PRIVATE_OUT"; mkdir -m700 -- "$$PRIVATE_OUT"; \
+	install -m700 _build/tools/agentos-media-plan _build/tools/agentos-readback "$$PRIVATE_OUT/"; \
+	install -m600 LICENSE docs/qualification/jan02/usb-plan/OPERATOR.md "$$PRIVATE_OUT/"; \
+	cd "$$PRIVATE_OUT"; sha256sum agentos-media-plan agentos-readback LICENSE OPERATOR.md >SHA256SUMS; \
+	sha256sum --strict -c SHA256SUMS; sha256sum SHA256SUMS
+
+test-host: test-media-plan
+test-media-plan:
+	cargo test --locked --offline -p xtask --bin agentos-media-plan
+
+# No host devices or writer in this initrd. Check roles by path and the
+# size by serial separately, since Linux can enumerate USB drives in any order.
+.PHONY: test-media-plan-usb
+test-media-plan-usb: private override PLAN_CHECK := length==1 and (.[0] | .schema==1 and .inventory_only==true and \
+    ([.pc99,.pi5b,.setup] | map(.path)==["/dev/sdc","/dev/sda","/dev/sdb"] and \
+    (map(.sequence)|unique|length)==3 and all(.sequence>0) and \
+    (map({key:.serial,value:.bytes})|from_entries)=={"ONE":136315904,"TWO":251660288,"THREE":$$size}))
+test-media-plan-usb: test-media-plan media-plan
+	@set -eu; umask 077; \
+	lab=$$(mktemp -d /var/tmp/agentos-plan.XXXXXXXX); echo "Evidence: $$lab"; \
+	mkdir -p "$$lab/root/dev" "$$lab/root/sys" "$$lab/root/proc"; \
+	cp _build/tools/agentos-media-plan _build/tools/agentos-readback "$$lab/root/"; \
+	$(CC) -static -Wall -Wextra -Werror -O2 tools/media-writer/test-init.c -o "$$lab/root/init"; \
+	ldd "$$lab/root/agentos-media-plan" "$$lab/root/agentos-readback" | \
+	  awk '/=> \// {print $$3} $$1 ~ /^\// && $$1 !~ /:$$/ {print $$1}' | sort -u | xargs -r cp -L --parents -t "$$lab/root"; \
+	zstd -dc "$$USB_MODULE" >"$$lab/root/usb.ko"; kernel=$$(realpath "$$USB_KERNEL"); \
+	cd "$$lab"; (cd root && find . -print0 | cpio --null --quiet -o -H newc) >initrd; \
+	for scenario in distinct equal duplicate fixed readonly small; do \
+	  want=1; size=201327104; serial=THREE; removable=on; ro=off; \
+	  case $$scenario in \
+	    distinct) want=0;; equal) want=0; size=136315904;; \
+	    duplicate) serial=ONE; marker='ambiguous USB identity';; \
+	    fixed) removable=off; marker='USB inspection refused';; \
+	    readonly) ro=on; marker='is read-only';; \
+	    small) size=33554432; marker='invalid sequence or capacity';; \
+	  esac; \
+	  for disk in a b c; do printf 'preserve %s %s\n' "$$scenario" "$$disk" >"$$disk.raw"; done; \
+	  truncate -s 136315904 a.raw; truncate -s 251660288 b.raw; truncate -s "$$size" c.raw; \
+	  sha256sum a.raw b.raw c.raw >"$$scenario.sha256"; log="$$scenario.log"; \
+	  /usr/bin/timeout -k 3 35 qemu-system-x86_64 -enable-kvm -cpu host -m 1536 \
+	    -no-reboot -display none -serial stdio -monitor none -nic none \
+	    -kernel "$$kernel" -initrd initrd -append 'console=ttyS0 rootfstype=ramfs quiet panic=1 MEDIA_PLAN=1' \
+	    -device qemu-xhci -drive if=none,id=a,file=a.raw,format=raw -device usb-storage,drive=a,serial=ONE,removable=on \
+	    -drive if=none,id=b,file=b.raw,format=raw -device usb-storage,drive=b,serial=TWO,removable=on \
+	    -drive if=none,id=c,file=c.raw,format=raw,readonly=$$ro -device usb-storage,drive=c,serial=$$serial,removable=$$removable >"$$log" 2>&1; \
+	  sha256sum -c "$$scenario.sha256"; grep -F "plan-exit=$$want" "$$log"; \
+	  if test $$want = 0; then \
+	    grep '^{' "$$log" | jq -es --argjson size "$$size" '$(PLAN_CHECK)'; \
+	  else grep -F "$$marker" "$$log"; ! grep -q '^{' "$$log" || exit 1; fi; \
+	  printf '{"scenario":"%s","passed":true}\n' "$$scenario" >> results.jsonl; \
+	done

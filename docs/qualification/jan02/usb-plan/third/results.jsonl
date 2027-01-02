@@ -1,0 +1,6 @@
+{"scenario":"distinct","passed":true}
+{"scenario":"equal","passed":true}
+{"scenario":"duplicate","passed":true}
+{"scenario":"fixed","passed":true}
+{"scenario":"readonly","passed":true}
+{"scenario":"small","passed":true}

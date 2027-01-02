@@ -32,7 +32,7 @@ pub mod guest_scenario;
 pub mod guest_session;
 #[cfg(target_os = "linux")]
 pub mod manager_fence;
-mod media_capacity;
+pub mod media_capacity;
 #[cfg(target_os = "linux")]
 pub mod media_transfer;
 mod persistent_media;
