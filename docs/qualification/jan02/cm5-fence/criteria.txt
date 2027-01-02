@@ -1,0 +1,7 @@
+#516. After independent exclusion, replace blind operator fence writes
+with an exact active job and predecessor comparison. Original requires
+absence. Recovery requires its exact predecessor. Deny stale, wrong,
+repeat and terminal writes with all keys unchanged. Exact job read and
+fence read/write only. Preserve issuer, existing grant and handoff formats.
+Check against three TLS voters and six mixed QEMU workers for original
+and chained retirement, plus CLI and host checks. No physical fencing.

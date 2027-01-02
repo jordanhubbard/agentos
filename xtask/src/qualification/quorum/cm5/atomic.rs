@@ -14,11 +14,14 @@ fn launch(
     launch_txn(run, store, &r.transaction(action)?, name)
 }
 fn launch_txn(run: &Run, store: &Cluster, txn: &str, name: &str) -> Result<Process> {
+    launch_as(run, store, txn, name, "issuer")
+}
+fn launch_as(run: &Run, store: &Cluster, txn: &str, name: &str, role: &str) -> Result<Process> {
     let mut input = tempfile::tempfile()?;
     fs::write(run.dir.join(format!("{name}.txn")), &txn)?;
     input.write_all(txn.as_bytes())?;
     input.rewind()?;
-    run.launch_input(store.ctl("issuer").arg("txn"), name, input.into(), true)
+    run.launch_input(store.ctl(role).arg("txn"), name, input.into(), true)
 }
 
 fn verdict(run: &Run, name: &str, mut process: Process) -> Result<bool> {
@@ -322,9 +325,9 @@ pub(super) fn retire(
     check(run, store, r, Action::Retire, "unfenced", false)?;
     ensure!(state(store)? == before);
     let fence = format!("cm5/pool/fence/{JOB}");
-    fence_as_operator(store, &fence, &"0".repeat(64))?;
+    put(store, &fence, &"0".repeat(64))?;
     check(run, store, r, Action::Retire, "wrong-fence", false)?;
-    fence_as_operator(store, &fence, &r.id()?)?;
+    initial_fence(run, store, r)?;
     check(run, store, r, Action::Retire, "retire", true)?;
     observe(
         run,
@@ -360,7 +363,14 @@ fn configure_roles(store: &Cluster, ids: &[String]) -> Result<()> {
         admin(&["user", "grant-role", role, role])?;
     }
     let fence = format!("cm5/pool/fence/{JOB}");
-    admin(&["role", "grant-permission", "fencer", "write", &fence])?;
+    admin(&["role", "grant-permission", "fencer", "readwrite", &fence])?;
+    admin(&[
+        "role",
+        "grant-permission",
+        "fencer",
+        "read",
+        &format!("cm5/pool/job/{JOB}"),
+    ])?;
     admin(&[
         "role",
         "grant-permission",
@@ -405,6 +415,8 @@ fn configure_roles(store: &Cluster, ids: &[String]) -> Result<()> {
         ("issuer", fence),
         ("issuer", started(FIRST)),
         ("fencer", grant()),
+        ("fencer", format!("cm5/pool/job/{JOB}")),
+        ("fencer", format!("cm5/pool/fence/{}", "1".repeat(64))),
         ("alpha", grant()),
         ("worker-0", format!("cm5/pool/board/{:064x}", 1)),
     ] {
@@ -423,9 +435,49 @@ fn configure_roles(store: &Cluster, ids: &[String]) -> Result<()> {
     Ok(())
 }
 
-fn fence_as_operator(store: &Cluster, key: &str, id: &str) -> Result<()> {
-    ensure!(output(store.ctl("fencer").args(["put", key, id]))? == "OK");
+fn record_fence(run: &Run, store: &Cluster, txn: &str, name: &str, accepted: bool) -> Result<()> {
+    let before = state(store)?;
+    launch_as(run, store, txn, name, "fencer")?.finish(12)?;
+    let reply = log(run, name)?;
+    if accepted {
+        ensure!(reply == "SUCCESS\n\nOK\n", "unexpected {name}: {reply}");
+    } else {
+        ensure!(
+            reply.starts_with("FAILURE\n\n"),
+            "unexpected {name}: {reply}"
+        );
+        ensure!(
+            state(store)? == before,
+            "rejected fence changed state: {name}"
+        );
+    }
+    println!("{}", json!({"fence_transaction":name,"accepted":accepted}));
     Ok(())
+}
+
+// Inject a conflicting assertion only in this disposable quorum. The
+// operator transaction must not repair or overwrite an unexpected fence.
+fn initial_fence(run: &Run, store: &Cluster, r: &Reservation) -> Result<()> {
+    let txn = r.record_fence()?;
+    record_fence(run, store, &txn, "fence-conflict", false)?;
+    let key = format!("cm5/pool/fence/{JOB}");
+    ensure!(output(store.ctl("root").args(["del", &key]))? == "1");
+    let mut stale = r.clone();
+    stale.crl = if stale.crl == "0".repeat(64) {
+        "1"
+    } else {
+        "0"
+    }
+    .repeat(64);
+    record_fence(
+        run,
+        store,
+        &stale.record_fence()?,
+        "fence-other-allocation",
+        false,
+    )?;
+    record_fence(run, store, &txn, "fence-original", true)?;
+    record_fence(run, store, &txn, "fence-repeat", false)
 }
 
 fn submit(run: &Run, store: &Cluster, txn: &str, name: &str, expected: bool) -> Result<()> {
@@ -460,9 +512,9 @@ pub(super) fn handoff(
     let txn = h.resume()?;
     let fence = format!("cm5/pool/fence/{JOB}");
     submit(run, store, &txn, "missing-fence", false)?;
-    fence_as_operator(store, &fence, &"0".repeat(64))?;
+    put(store, &fence, &"0".repeat(64))?;
     submit(run, store, &txn, "wrong-fence", false)?;
-    fence_as_operator(store, &fence, &source.id()?)?;
+    initial_fence(run, store, source)?;
     let quota = format!("cm5/pool/quota/{}", source.tenant);
     put(store, &quota, "paused")?;
     submit(run, store, &txn, "paused", false)?;
@@ -552,7 +604,13 @@ fn replace_unstarted(
     ensure!(!observed.started_coordinator && observed.started_workers == 0);
     let txn = next.resume()?;
     submit(run, store, &txn, &label("stale-unstarted-fence"), false)?;
-    fence_as_operator(store, &format!("cm5/pool/fence/{JOB}"), &prior.id()?)?;
+    record_fence(
+        run,
+        store,
+        &prior.record_fence()?,
+        &label("fence-unstarted"),
+        true,
+    )?;
     let mut wrong = next.clone();
     wrong.previous[index].started_coordinator = true;
     ensure!(wrong.id()? != next.id()?);
@@ -624,7 +682,21 @@ pub(super) fn finish_handoff(run: &Run, store: &Cluster, h: &Handoff) -> Result<
             .sum::<usize>();
     inspect(run, store, &h.inspect()?, "inspect-resumed-started", None)?;
     submit(run, store, &txn, "stale-fence", false)?;
-    fence_as_operator(store, &format!("cm5/pool/fence/{JOB}"), &h.id()?)?;
+    record_fence(run, store, &h.record_fence()?, "fence-resumed", true)?;
+    record_fence(
+        run,
+        store,
+        &h.source.record_fence()?,
+        "fence-stale-original",
+        false,
+    )?;
+    record_fence(
+        run,
+        store,
+        &h.record_fence()?,
+        "fence-repeat-resumed",
+        false,
+    )?;
     let query = h.inspect_retired()?;
     let id = h.id()?;
     let terminal =
@@ -633,6 +705,7 @@ pub(super) fn finish_handoff(run: &Run, store: &Cluster, h: &Handoff) -> Result<
     // Retain stdout for audit only. Reconcile via a fresh issuer transaction.
     launch_txn(run, store, &txn, "retire-resumed")?.finish(12)?;
     terminal("inspect-retired", Some(&id))?;
+    record_fence(run, store, &h.record_fence()?, "fence-after-retire", false)?;
     submit(run, store, &txn, "retire-replay", false)?;
     let after = state(store)?;
     ensure!(
@@ -689,8 +762,7 @@ pub(super) fn repeat_handoff(
     )?;
     let txn = next.resume()?;
     submit(run, store, &txn, "stale-source-fence", false)?;
-    let fence = format!("cm5/pool/fence/{JOB}");
-    fence_as_operator(store, &fence, &prior.id()?)?;
+    record_fence(run, store, &prior.record_fence()?, "fence-prior", true)?;
     if partial {
         let mut hidden = next.clone();
         hidden.previous[0].started_coordinator = false;
