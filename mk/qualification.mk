@@ -5093,32 +5093,46 @@ media-writer:
 	$(CC) -Wall -Wextra -Werror -O2 tools/media-writer/writer.c -o _build/tools/agentos-write -lcrypto -lzstd
 
 # Only a new private file is attached as a writable drive.
-.PHONY: test-control-usb-readback test-control-usb-install test-ssh-usb-install
-test-media-writer test-control-usb-readback test-control-usb-install test-ssh-usb-install: media-writer media-readback
+.PHONY: test-keyboard-usb-install test-control-usb-readback test-control-usb-install test-ssh-usb-install
+test-media-writer test-control-usb-readback test-control-usb-install test-ssh-usb-install test-keyboard-usb-install: media-writer media-readback
 	@set -eu; umask 077; \
 	lab=$$(mktemp -d /var/tmp/agentos-usb.XXXXXXXX); echo "Evidence: $$lab"; \
 	writes='changed hidden split cancel fixed nonblank digest capacity io pc99 pi5b'; \
 	reads='pc99 pi5b serial stale wrong-size fixed damaged'; \
-	setup=; install=; writer_ram=1536; deadline=45; \
+	setup=; install=; writer=_build/tools/agentos-write; checker=_build/tools/agentos-readback; writer_ram=1536; deadline=45; \
 	case "$@" in \
+	  test-keyboard-usb-install) setup=keyboard; \
+	    : "$${BOOT_RECEIPT:?}" "$${PI_READER:?}" "$${SETUP_BYTES:?}"; \
+	    make GUEST_OS=none PRIVATE_OUT="$$lab/tools" export-media-preparation; \
+	    make GUEST_OS=none PRIVATE_OUT="$$lab/writer" export-setup-writer; \
+	    mkdir "$$lab/kit"; tar -xf "$$lab/tools/preparation.tar" -C "$$lab/kit"; \
+	    tar -xf "$$lab/writer/writer.tar" -C "$$lab/writer"; \
+	    (cd "$$lab/kit" && sha256sum --strict -c SHA256SUMS); \
+	    (cd "$$lab/writer" && sha256sum --strict -c SHA256SUMS); \
+	    writer="$$lab/writer/agentos-write"; checker="$$lab/kit/agentos-readback"; \
+	    input="$$lab/setup.raw"; \
+	    "$$lab/kit/agentos-media" --setup-bytes "$$SETUP_BYTES" unpack "$$TRANSFER_DIR" "$$TRANSFER_SHA256" \
+	      "$$PC99_BYTES" "$$PI5B_BYTES" setup "$$input" >"$$lab/setup.json"; \
+	    pin=$$(jq -er 'select(.diagnostic_only and .published=="setup") | .setup' "$$lab/setup.json");; \
 	  test-control-usb-readback) setup=control;; \
 	  test-control-usb-install) setup=control; install=test-pi-control-menu-targets;; \
 	  test-ssh-usb-install) setup=diagnostic; install=test-installer-ssh-menu-targets;; \
 	esac; \
 	if test -n "$$setup"; then \
 	  trap 'rm -f "$$lab/root/raw" "$$lab/initrd" "$$lab/$$setup.raw" "$$lab/damaged.raw"' EXIT; \
+	  if test "$$setup" != keyboard; then input=$$SSH_SETUP_RAW; pin=$$SSH_SETUP_SHA256; fi; \
 	  writes=$$setup; reads="$$setup damaged"; writer_ram=2048; \
 	  size=$${SETUP_BYTES-201327104}; \
-	  test -f "$$SSH_SETUP_RAW" && test ! -L "$$SSH_SETUP_RAW" && \
-	    test "$$(stat -c %s -- "$$SSH_SETUP_RAW")" = "$$size" && \
+	  test -f "$$input" && test ! -L "$$input" && \
+	    test "$$(stat -c %s -- "$$input")" = "$$size" && \
 	    test "$$size" -ge 134217728 && test "$$size" -le 137438953472 && test "$$((size%512))" = 0 || exit 1; \
 	  if test "$$size" -gt 201327104; then deadline=$$((45+45*((size+1073741823)/1073741824))); fi; \
-	  src=$$(realpath -- "$$SSH_SETUP_RAW"); \
-	  test "$$(sha256sum "$$src" | cut -c1-64)" = "$$SSH_SETUP_SHA256" || { echo 'Wrong setup pin'; exit 1; }; \
+	  src=$$(realpath -- "$$input"); \
+	  test "$$(sha256sum "$$src" | cut -c1-64)" = "$$pin" || { echo 'Wrong setup pin'; exit 1; }; \
 	else src=$$(realpath "$$BOOT_DISKS"); fi; \
 	mkdir -p "$$lab/root/dev" "$$lab/root/sys" "$$lab/root/proc"; \
-	cp _build/tools/agentos-write "$$lab/root/write"; \
-	cp _build/tools/agentos-readback "$$lab/root/check"; \
+	cp "$$writer" "$$lab/root/write"; \
+	cp "$$checker" "$$lab/root/check"; \
 	$(CC) -static -Wall -Wextra -Werror -O2 tools/media-writer/test-init.c -o "$$lab/root/init"; \
 	ldd "$$lab/root/write" | awk '/=> \// {print $$3} $$1 ~ /^\// {print $$1}' | \
 	  xargs -r cp -L --parents -t "$$lab/root"; \
@@ -5137,7 +5151,7 @@ test-media-writer test-control-usb-readback test-control-usb-install test-ssh-us
 	    capacity) marker='wrong capacity or sector size';; \
 	    io) printf '[inject-error]\nevent = "write_aio"\nerrno = "5"\nonce = "off"\nimmediately = "on"\n' >fail.conf; disk="blkdebug:fail.conf:$$scenario.raw"; marker='body flush failed';; \
 	    pc99|pi5b) board=$$scenario; marker='Verified full disk SHA-256';want=0;; \
-	    control|diagnostic) marker='Verified full disk SHA-256'; want=0;; \
+	    control|diagnostic|keyboard) marker='Verified full disk SHA-256'; want=0;; \
 	  esac; \
 	  if test -n "$$setup"; then image=$$src; bytes=$$size; \
 	  else image="$$src/agentos-$$board.raw"; test -f "$$image"; \
@@ -5148,9 +5162,9 @@ test-media-writer test-control-usb-readback test-control-usb-install test-ssh-us
 	  sha256sum "$$scenario.raw" >before; \
 	  if test -n "$$setup" && test "$$bytes" -gt 201327104; then \
 	    mkdir root/stage; head -c 133169152 "$$image" >root/raw; tail -c 16896 "$$image" >>root/raw; \
-	    review="FITTED_BYTES=$$bytes"; printf "%s\n" "$$SSH_SETUP_SHA256" >root/sha; \
+	    review="FITTED_BYTES=$$bytes"; printf "%s\n" "$$pin" >root/sha; \
 	  else cp "$$image" root/raw; sha256sum root/raw >root/sha; fi; \
-	  if test -n "$$setup"; then test "$$(cut -c1-64 root/sha)" = "$$SSH_SETUP_SHA256"; fi; \
+	  if test -n "$$setup"; then test "$$(cut -c1-64 root/sha)" = "$$pin"; fi; \
 	  if test "$$scenario" = digest; then printf X | dd of=root/raw conv=notrunc status=none; fi; \
 	  (cd root && find . -print0 | cpio --null --quiet -o -H newc) >initrd; \
 	  : >"$$scenario.log"; \
@@ -5175,11 +5189,11 @@ test-media-writer test-control-usb-readback test-control-usb-install test-ssh-us
 	for scenario in $$reads; do \
 	  board=pc99; serial=AOS-SCRATCH; removable=on; extra=; want=1; \
 	  test "$$scenario" != pi5b || board=pi5b; \
-	  if test -n "$$setup"; then board=$$setup; extra=INSPECT_FIRST=1; sha=$$SSH_SETUP_SHA256; \
+	  if test -n "$$setup"; then board=$$setup; extra=INSPECT_FIRST=1; sha=$$pin; \
 	  else sha=$$(sha256sum "$$src/agentos-$$board.raw" | cut -d' ' -f1); fi; \
 	  disk="$$board.raw"; bytes=$$(stat -c %s "$$disk"); \
 	  case $$scenario in \
-	    pc99|pi5b|control|diagnostic) want=0; marker='Verified read-only /dev/sda USB AOS-SCRATCH seq ';; \
+	    pc99|pi5b|control|diagnostic|keyboard) want=0; marker='Verified read-only /dev/sda USB AOS-SCRATCH seq ';; \
 	    serial) serial=OTHER; marker='wrong USB serial';; \
 	    stale) extra=STALE=1; marker='disk changed since listing';; \
 	    wrong-size) bytes=$$((bytes+512)); marker='wrong capacity';; \
@@ -5203,7 +5217,12 @@ test-media-writer test-control-usb-readback test-control-usb-install test-ssh-us
 	  sha256sum -c before; \
 	  printf '{"scenario":"readback-%s","passed":true}\n' "$$scenario" >>results.jsonl; \
 	done; \
-	if test -n "$$setup"; then \
+	if test "$$setup" = keyboard; then \
+	  make -C "$(CURDIR)" GUEST_OS=none TRANSFER_SETUP_BYTES="$$size" KEYBOARD_USB_RAW="$$lab/keyboard.raw" \
+	    MGMT_RESULT="$$lab/write" test-installer-usb-targets; \
+	  jq -e --slurpfile image setup.json '.passed and .scratch_removed and .physical==false and .setup==$$image[0].setup and .pc99==$$image[0].pc99 and .pi5b==$$image[0].pi5b' write/result.json; \
+	  printf '%s\n' '{"scenario":"keyboard-install","passed":true}' >>results.jsonl; \
+	elif test -n "$$setup"; then \
 	  debug=test-pi-control-debug; control=true; \
 	  if test "$$setup" = diagnostic; then debug=test-installer-fitted-debug; control=false; fi; \
 	  if test -n "$$install"; then \
@@ -5213,7 +5232,7 @@ test-media-writer test-control-usb-readback test-control-usb-install test-ssh-us
 	  fi; \
 	  make -C "$(CURDIR)" GUEST_OS=none SSH_SETUP_RAW="$$lab/$$setup.raw" SETUP_BYTES="$$size" \
 	    MGMT_RESULT="$$lab/debug" "$$debug"; \
-	  jq -e --arg host "$$INSTALLER_HOST_SHA256" --arg pin "$$SSH_SETUP_SHA256" --argjson control "$$control" \
+	  jq -e --arg host "$$INSTALLER_HOST_SHA256" --arg pin "$$pin" --argjson control "$$control" \
 	    '.passed == true and .physical == false and .pi_uart_control == $$control and .writable_disks == 0 and .host_pub_sha256 == $$host and .installer_sha256 == $$pin' debug/result.json; \
 	  printf '{"scenario":"%s-debug","passed":true}\n' "$$setup" >>results.jsonl; \
 	fi
@@ -5457,14 +5476,15 @@ test-arm-short-discard: test-arm-short
 installer-transfer: export INSTALLER_TRANSFER := 1
 installer-transfer: installer-local-kit
 
-.PHONY: test-installer-written-targets test-installer-menu-targets
-verify-installer-transfer unpack-installer-transfer fit-installer-transfer test-installer-transfer test-installer-written-targets test-installer-menu-targets:
+.PHONY: test-installer-written-targets test-installer-menu-targets test-installer-usb-targets
+verify-installer-transfer unpack-installer-transfer fit-installer-transfer test-installer-transfer test-installer-written-targets test-installer-menu-targets test-installer-usb-targets:
 	@set -eu; umask 077; log=$$(mktemp); trap 'rm -f "$$log"' EXIT; \
 	case "$@" in \
 	  verify-*) scenario=verify_transfer ;; unpack-*) scenario=unpack_transfer ;; \
 	  fit-*) scenario=fit_setup::keyboard ;; \
 	  test-installer-written-targets) : "$${PI_READER:?}"; scenario=written_targets ;; \
 	  test-installer-menu-targets) : "$${PI_READER:?}" "$${BOOT_RECEIPT:?}"; scenario=menu_targets ;; \
+	  test-installer-usb-targets) : "$${PI_READER:?}" "$${BOOT_RECEIPT:?}" "$${KEYBOARD_USB_RAW:?}"; scenario=usb_targets ;; \
 	  test-installer-transfer) scenario=boot_transfer ;; \
 	esac; \
 	case "$@" in fit-*|test-*) test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT" || exit 2 ;; esac; \
@@ -6947,3 +6967,15 @@ fetch-pc-grub rebuild-pc-efi:
 	@/usr/bin/timeout -k 10 1800 cargo test --locked --offline -p xtask --test management -- --ignored --exact local::sources::grub::$(if $(filter fetch-pc-grub,$@),fetch,build) --nocapture
 	@jq -e '.passed == true and (.packages|length)==2 and (.files|length)==14' "$$MGMT_RESULT/result.json"
 	@if test "$@" = rebuild-pc-efi; then set -e; grep "  agentos-pc99.efi$$" boards/installer/pc-rebuild.sha256 | (cd "$$MGMT_RESULT" && sha256sum --strict -c -); cd "$$MGMT_RESULT/notices"; sha256sum --strict -c SHA256SUMS; fi
+
+# Opt in separately. No host device is opened when building this archive.
+.PHONY: export-setup-writer
+export-setup-writer: media-writer
+	@set -eu; umask 077; mkdir -m700 -- "$${PRIVATE_OUT:?set PRIVATE_OUT}"; \
+	out=$$(realpath "$$PRIVATE_OUT"); work=$$(mktemp -d "$$out/.writer.XXXXXXXX"); \
+	trap 'rm -rf -- "$$work"' EXIT; mkdir "$$work/files"; \
+	install -s -m700 _build/tools/agentos-write "$$work/files/"; \
+	install -m600 LICENSE tools/media-writer/writer.c tools/media-writer/WRITER.md "$$work/files/"; \
+	cd "$$work/files"; sha256sum LICENSE WRITER.md writer.c agentos-write >SHA256SUMS; \
+	tar --mtime=@0 --owner=0 --group=0 --numeric-owner --sort=name -cf "$$work/writer.tar" .; \
+	ln "$$work/writer.tar" "$$out/writer.tar"; cd "$$out"; sha256sum writer.tar

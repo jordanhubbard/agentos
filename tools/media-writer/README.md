@@ -107,6 +107,11 @@ selection records the Linux disk sequence before prompting for a path.
 After unplugging a drive or changing a card, cancel and start over.
 An adapter serial or sequence cannot reliably identify the inserted card.
 
+For an optional [standalone Linux writer](WRITER.md), use
+`make GUEST_OS=none export-setup-writer PRIVATE_OUT="$private/kit"`
+with an existing private parent. Follow the [keyboard USB rehearsal](../../docs/qualification/jan02/keyboard-usb-chain/)
+for prerequisites, archive checks and QEMU validation.
+
 ## Physical operation boundary
 
 **No physical operation is approved here.** Before any write, record the

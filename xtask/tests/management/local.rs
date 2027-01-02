@@ -190,23 +190,34 @@ fn keyboard() -> Result<()> {
 // Check the complete pinned transfer before starting a VM. Only the setup
 // image is materialized. The verifier hashes both targets while streaming.
 
-fn selected_transfer(scratch: &Path) -> Result<[String; 3]> {
+fn selected_transfer(scratch: &Path, written: Option<&Path>) -> Result<[String; 3]> {
     let size = match env::var("TRANSFER_SETUP_BYTES") {
         Ok(value) => value.parse()?,
         Err(env::VarError::NotPresent) => 128 << 20,
         Err(e) => return Err(e.into()),
     };
-    xtask::media_transfer::receive_sized(
+    let image = scratch.join("installer.raw");
+    let pins = xtask::media_transfer::receive_sized(
         &PathBuf::from(env::var("TRANSFER_DIR")?),
         &env::var("TRANSFER_SHA256")?,
         usb_boot::expected_usb_sizes()?,
         size,
-        Some(("setup", &scratch.join("installer.raw"))),
-    )
+        if written.is_some() {
+            None
+        } else {
+            Some(("setup", &image))
+        },
+    )?;
+    if let Some(path) = written {
+        // Boot only a verified snapshot of the disk that survived cold readback.
+        copy_input(path, &image, size)?;
+        check(&image, &pins[0])?;
+    }
+    Ok(pins)
 }
 fn receive(out: Option<&Path>) -> Result<()> {
     let scratch = tempfile::tempdir()?;
-    let [pin, pc, pi] = selected_transfer(scratch.path())?;
+    let [pin, pc, pi] = selected_transfer(scratch.path(), None)?;
     if let Some(out) = out {
         exercise(out, scratch, pin, pc, pi)
     } else {
@@ -246,7 +257,7 @@ fn publish_image(source: &Path, pin: &str, output: &Path) -> Result<()> {
 fn unpack_transfer() -> Result<()> {
     let output = PathBuf::from(env::var("TRANSFER_RAW")?);
     let scratch = tempfile::tempdir()?;
-    let [pin, _, _] = selected_transfer(scratch.path())?;
+    let [pin, _, _] = selected_transfer(scratch.path(), None)?;
     publish_image(&scratch.path().join("installer.raw"), &pin, &output)?;
     scratch.close()?;
     Ok(())
@@ -279,12 +290,22 @@ fn transfer_publication_is_exclusive() -> Result<()> {
 #[test]
 #[ignore = "private keyboard setup, installed PC boots and Pi firmware read"]
 fn written_targets() -> Result<()> {
-    rehearse_written(WrittenProfile::Diagnostic.into())
+    rehearse_written(WrittenProfile::Diagnostic.into(), None)
 }
 
 #[test]
 #[ignore = "fresh keyboard menu transfer and reviewed provision receipt"]
 fn menu_targets() -> Result<()> {
+    menu_rehearsal(None)
+}
+
+#[test]
+#[ignore = "requires an independently written QEMU USB setup disk"]
+fn usb_targets() -> Result<()> {
+    menu_rehearsal(Some(Path::new(&env::var("KEYBOARD_USB_RAW")?)))
+}
+
+fn menu_rehearsal(written: Option<&Path>) -> Result<()> {
     ensure!(
         env::var_os("KEYBOARD_ARCHIVE").is_none(),
         "menu requires its own transfer"
@@ -296,10 +317,10 @@ fn menu_targets() -> Result<()> {
         Some(m) if m == "1" => WrittenPair::menu_receipt(&path, WrittenProfile::LocalKeys)?,
         _ => anyhow::bail!("invalid keyboard startup selection"),
     };
-    rehearse_written(pair)
+    rehearse_written(pair, written)
 }
 
-fn rehearse_written(profile: WrittenPair) -> Result<()> {
+fn rehearse_written(profile: WrittenPair, written: Option<&Path>) -> Result<()> {
     report("MGMT_RESULT", |out| {
         let scratch = tempfile::tempdir()?;
         let ([setup, pc, pi], sizes) = if let Some(path) = env::var_os("KEYBOARD_ARCHIVE") {
@@ -315,7 +336,7 @@ fn rehearse_written(profile: WrittenPair) -> Result<()> {
             inventory::archive_transfer(Path::new(&path), scratch.path())?
         } else {
             (
-                selected_transfer(scratch.path())?,
+                selected_transfer(scratch.path(), written)?,
                 usb_boot::expected_usb_sizes()?,
             )
         };
