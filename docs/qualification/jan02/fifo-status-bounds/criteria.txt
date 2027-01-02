@@ -1,0 +1,8 @@
+Use every instrumented FIFO slices and grouped-drain capture, keeping the
+two suites separate. Reuse the existing frame phase reader to rerank
+100 traced batches against each boot's complete plain control. Count
+strict median and p99 failures even when only STATUS time remains.
+Compare removal of each batch's longest individual STATUS interval and
+all denial intervals separately. Cross-check all six drain summaries
+against their previous observed and Signal-through-finish subtraction.
+Do not use these counterfactuals as qualification.

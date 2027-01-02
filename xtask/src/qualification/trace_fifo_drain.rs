@@ -158,8 +158,11 @@ fn rotation() -> Result<()> {
             .context("drain image")?
             .matches_pilot(LOADER, image));
         crate::cmd_test::qualification::trace_series::check_trace_environment(&raw)?;
-        let slices = fifo_slices(&raw, profile, &mut seen)?;
+        let (slices, bounds) = fifo_slices(&raw, profile, &mut seen)?;
         let report = grouped(framed_serial(&raw)?)?;
+        ensure!(bounds["observed"] == report["batch"]);
+        ensure!(bounds["without_signal_through_finish"] == report["without_tail"]);
+        println!("FIFO_STATUS {name} {bounds}");
         println!("FIFO_DRAIN {name} {report}");
         println!("FIFO_WINDOWS {name} {}", slices["windows"]);
     }
@@ -173,7 +176,8 @@ fn grouped_capture_checks() -> Result<()> {
     let raw = read_receipt(&dir, "fifohalf-1", 0)?;
     let serial = framed_serial(&raw)?;
     let mut seen = BTreeSet::new();
-    fifo_slices(&raw, "fifohalf", &mut seen)?;
+    let (_, bounds) = fifo_slices(&raw, "fifohalf", &mut seen)?;
+    ensure!(bounds["allowed_except_peak"]["traced_p99"] == 7_826_685);
     ensure!(fifo_slices(&raw, "fifo25", &mut BTreeSet::new()).is_err());
     let summary = grouped(serial)?;
     ensure!(summary["ranks"][0] == json!([2338843, 82, [1984, 9128, 1058]]));

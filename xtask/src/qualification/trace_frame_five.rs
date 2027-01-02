@@ -1009,7 +1009,11 @@ fn carry_keeps_the_service_and_collector_identical() -> Result<()> {
 const FIFO32_SLICES: &str = "5b7813bf05d1015a933755b308b894fe9753561bd5e47c5e080a84208558bf78";
 const FIFO25_SLICES: &str = "a8739ac200437372f29c9db18aa9093db32f3dcab2e739d017e4bc15e914ea9e";
 
-fn fifo_slices(raw: &str, profile: &str, seen: &mut BTreeSet<CaptureKey>) -> Result<Value> {
+fn fifo_slices(
+    raw: &str,
+    profile: &str,
+    seen: &mut BTreeSet<CaptureKey>,
+) -> Result<(Value, Value)> {
     let serial = framed_serial(raw)?;
     check_pilot_schedule(serial, profile)?;
     verify_idle_slot(serial, true)?;
@@ -1034,11 +1038,13 @@ fn fifo_slices(raw: &str, profile: &str, seen: &mut BTreeSet<CaptureKey>) -> Res
         ensure!(g as usize == generation && arm as usize == mode);
         *sum = a.checked_add(d).context("STATUS sum")?;
     }
+    let bounds = super::phases::report(serial, &key, &phases)?;
     remember_capture(seen, key, serial)?;
-    Ok(
+    Ok((
         json!({"windows": windows,"even_peak_status":status,"even_peak_append_signal_wait":phases[generation-1],
         "plain":split[0]["spans"],"traced":split[1]["spans"]}),
-    )
+        bounds,
+    ))
 }
 
 #[test]
@@ -1068,7 +1074,8 @@ fn fifo_slices_rotation() -> Result<()> {
         ensure!(trace_image::parse(&raw)
             .context("slice image")?
             .matches_pilot(LOADER, image));
-        let report = fifo_slices(&raw, profile, &mut seen)?;
+        let (report, bounds) = fifo_slices(&raw, profile, &mut seen)?;
+        println!("FIFO_STATUS {name} {bounds}");
         println!("FIFO_SLICES {name} {report}");
     }
     Ok(())
@@ -1080,7 +1087,10 @@ fn fifo_slices_bind_order_schedule_and_capture() -> Result<()> {
         .join("../docs/qualification/jan02/trace-fifo-slices/paired");
     let raw = read_receipt(&dir, "fifo32-1", 0)?;
     let mut seen = BTreeSet::new();
-    let row = fifo_slices(&raw, "fifo32", &mut seen)?;
+    let (row, bounds) = fifo_slices(&raw, "fifo32", &mut seen)?;
+    ensure!(bounds["status_only"]["traced_p99"] == 12_861_647);
+    ensure!(bounds["allowed_except_peak"]["traced_p99"] == 8_407_721);
+    ensure!(bounds["without_peak"]["traced_p99"] == 10_499_280);
     ensure!(row["windows"]["even"]["peak"]["generation"] == 14);
     ensure!(row["even_peak_status"] == json!([16_578_775, 3_449_530]));
     ensure!(fifo_slices(&raw, "fifo32", &mut seen).is_err());
