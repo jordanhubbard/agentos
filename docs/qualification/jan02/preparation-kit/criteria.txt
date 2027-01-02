@@ -1,0 +1,7 @@
+Export read-only host tools, license and instructions without operator keys,
+host keys, disk writer or images. Authenticate and extract in fresh scratch.
+Use exported unpacker and independently pinned fitted keyboard transfer.
+In a separate networkless Linux QEMU guest, read back all three virtual USB
+disks with the exported tools and check exact role digests. Refuse swapped
+roles and a damaged last sector with no aggregate success. Check raw file
+hashes before and after each scenario. Regress inventory and host tests.

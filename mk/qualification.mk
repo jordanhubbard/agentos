@@ -6687,3 +6687,87 @@ test-arm-release-disk-refusal:
 	@test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
 	timeout -k 5 120 cargo test --locked --offline -p xtask --test management -- --ignored --exact period::disk::refusals --nocapture
 	@jq -e '.passed == true and .physical == false' "$$MGMT_RESULT/result.json"
+
+# Keep images, enrollment credentials and the disk writer out of this kit.
+.PHONY: export-media-preparation
+export-media-preparation: media-readback
+	@set -eu; : "$${PRIVATE_OUT:?set PRIVATE_OUT}"; \
+	RUSTFLAGS="$${RUSTFLAGS:-} --remap-path-prefix=$${CARGO_HOME:-$$HOME/.cargo}=/cargo --remap-path-prefix=$$PWD=/agentos" \
+	  cargo build --locked --offline --target-dir _build/preparation -p xtask --bin agentos-media --bin agentos-media-plan
+	@set -eu; umask 077; mkdir -m700 -- "$${PRIVATE_OUT:?set PRIVATE_OUT}"; \
+	out=$$(realpath "$$PRIVATE_OUT"); work=$$(mktemp -d "$$out/.kit.XXXXXXXX"); \
+	trap 'rm -rf -- "$$work"' EXIT; mkdir "$$work/files"; \
+	install -s -m700 _build/preparation/debug/agentos-media _build/preparation/debug/agentos-media-plan _build/tools/agentos-readback "$$work/files/"; \
+	for tool in "$$work/files"/agentos-*; do \
+	  if LC_ALL=C grep -aFq -e "$$PWD/" -e "$$HOME/" "$$tool"; then echo "Embedded builder path in $$tool" >&2; exit 1; fi; \
+	done; \
+	install -m600 LICENSE "$$work/files/"; \
+	install -m600 tools/media-writer/PREPARATION.md "$$work/files/START.md"; \
+	install -m600 docs/qualification/jan02/usb-plan/OPERATOR.md "$$work/files/INVENTORY.md"; \
+	cd "$$work/files"; sha256sum LICENSE START.md INVENTORY.md agentos-* >SHA256SUMS; \
+	tar --mtime=@0 --owner=0 --group=0 --numeric-owner --sort=name -cf "$$work/preparation.tar" .; \
+	ln "$$work/preparation.tar" "$$out/preparation.tar"; cd "$$out"; sha256sum preparation.tar
+
+# Explicitly opt into the private, image-bearing version. Resolve and check
+# menu paths on the builder. The receiving side has no build dependencies.
+.PHONY: export-keyboard-preparation
+export-keyboard-preparation:
+	cargo build --locked --offline -p xtask --bin agentos-menu-kit
+	@set -eu; umask 077; : "$${MENU_DIR:?}" "$${MENU_SHA256:?}"; \
+	mkdir -m700 -- "$${PRIVATE_OUT:?set PRIVATE_OUT}"; out=$$(realpath "$$PRIVATE_OUT"); \
+	work=$$(mktemp -d "$$out/.kit.XXXXXXXX"); trap 'rm -rf -- "$$work"' EXIT; \
+	KIT_STAGE="$$work/files" _build/cargo/debug/agentos-menu-kit; \
+	mv "$$work/files/START.md" "$$work/files/KEYBOARD.md"; \
+	$(MAKE) GUEST_OS=none PRIVATE_OUT="$$work/tools" export-media-preparation; \
+	$(MAKE) GUEST_OS=none LOCAL_SOURCE_OUT="$$work/src" export-local-installer-programs; \
+	cd "$$work/files"; tar -xf "$$work/tools/preparation.tar"; sha256sum --strict -c SHA256SUMS; \
+	cp "$$work/src/setup-programs.tar" .; \
+	sha256sum KEYBOARD.md disks.sha256 setup-programs.tar transfer/* >>SHA256SUMS; \
+	tar --mtime=@0 --owner=0 --group=0 --numeric-owner --sort=name -cf "$$work/keyboard.tar" .; \
+	ln "$$work/keyboard.tar" "$$out/keyboard.tar"; cd "$$out"; sha256sum keyboard.tar
+
+# Rehearse the exported kit in scratch and a networkless Linux guest.
+# Inputs are a trusted fitted keyboard transfer with three distinct sizes.
+.PHONY: test-media-preparation
+test-media-preparation:
+	@set -eu; umask 077; lab=$$(mktemp -d /var/tmp/agentos-prep.XXXXXXXX); echo "Evidence: $$lab"; \
+	$(MAKE) GUEST_OS=none PRIVATE_OUT="$$lab/export" export-media-preparation; \
+	mkdir "$$lab/kit" "$$lab/root"; \
+	tar -xf "$$lab/export/preparation.tar" -C "$$lab/kit"; \
+	(cd "$$lab/kit" && sha256sum --strict -c SHA256SUMS); \
+	cp "$$lab/kit/agentos-media-plan" "$$lab/kit/agentos-readback" "$$lab/root/"; \
+	$(CC) -static -Wall -Wextra -Werror -O2 tools/media-writer/test-init.c -o "$$lab/root/init"; \
+	ldd "$$lab/root/agentos-media-plan" "$$lab/root/agentos-readback" | \
+	  awk '/=> \// {print $$3} $$1 ~ /^\// && $$1 !~ /:$$/ {print $$1}' | sort -u | xargs -r cp -L --parents -t "$$lab/root"; \
+	zstd -dc "$$USB_MODULE" >"$$lab/root/usb.ko"; kernel=$$(realpath "$$USB_KERNEL"); \
+	transfer=$$(realpath "$$TRANSFER_DIR"); cd "$$lab"; \
+	mkdir root/dev root/proc root/sys; (cd root && find . -print0 | cpio --null --quiet -o -H newc) >initrd; \
+	for role in pc99 pi5b setup; do \
+	  ./kit/agentos-media --setup-bytes "$$SETUP_BYTES" unpack "$$transfer" "$$TRANSFER_SHA256" \
+	    "$$PC99_BYTES" "$$PI5B_BYTES" "$$role" "$$lab/$$role.raw" >"$$role.json"; \
+	  jq -e --arg r "$$role" '.published==$$r and .diagnostic_only' "$$role.json"; \
+	done; \
+	pc=$$(jq -er .pc99 pc99.json); pi=$$(jq -er .pi5b pi5b.json); setup=$$(jq -er .setup setup.json); \
+	printf '%s  pc99.raw\n%s  pi5b.raw\n%s  setup.raw\n' "$$pc" "$$pi" "$$setup" >original.sha256; sha256sum -c original.sha256; \
+	for scenario in valid swapped damaged; do \
+	  p=$$pc; a=$$pi; log="$$scenario.log"; \
+	  if test "$$scenario" = swapped; then p=$$pi; a=$$pc; fi; \
+	  if test "$$scenario" = damaged; then \
+	    printf 'bad sector' | dd of=setup.raw conv=notrunc bs=1 seek=$$((SETUP_BYTES-512)) status=none; \
+	    test "$$(sha256sum setup.raw|cut -c1-64)" != "$$setup"; \
+	  fi; \
+	  sha256sum *.raw >"$$scenario.sha256"; \
+	  /usr/bin/timeout -k 3 50 qemu-system-x86_64 -enable-kvm -cpu host -m 1536 \
+	    -no-reboot -display none -serial stdio -monitor none -nic none \
+	    -kernel "$$kernel" -initrd initrd -append "console=ttyS0 rootfstype=ramfs quiet panic=1 MEDIA_PLAN=1 MEDIA_VERIFY=1 PC_SIZE=$$PC99_BYTES PI_SIZE=$$PI5B_BYTES SETUP_SIZE=$$SETUP_BYTES PC_PIN=$$p PI_PIN=$$a SETUP_PIN=$$setup" \
+	    -device qemu-xhci -drive if=none,id=a,file=pc99.raw,format=raw,readonly=on -device usb-storage,drive=a,serial=PC,removable=on \
+	    -drive if=none,id=b,file=pi5b.raw,format=raw -device usb-storage,drive=b,serial=PI,removable=on \
+	    -drive if=none,id=c,file=setup.raw,format=raw -device usb-storage,drive=c,serial=SETUP,removable=on >"$$log" 2>&1; \
+	  sha256sum -c "$$scenario.sha256"; \
+	  if test "$$scenario" = valid; then \
+	    grep -F 'plan-exit=0' "$$log"; \
+	    grep '^{' "$$log" | jq -es --arg pc "$$pc" --arg pi "$$pi" --arg setup "$$setup" \
+	      'length==1 and (.[0] | .verified==true and .sha256=={pc99:$$pc,pi5b:$$pi,setup:$$setup} and ([.inventory.pc99,.inventory.pi5b,.inventory.setup]|map(.serial))==["PC","PI","SETUP"])'; \
+	  else grep -F 'plan-exit=1' "$$log"; grep -F 'full readback refused' "$$log"; ! grep -q '^{' "$$log" || exit 1; fi; \
+	  printf '{"scenario":"%s","passed":true}\n' "$$scenario" >>results.jsonl; \
+	done

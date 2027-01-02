@@ -59,6 +59,32 @@ static int fitted_source(const char *value) {
   return 0;
 }
 
+// This isolated QEMU fixture uses three different capacities so host USB
+// enumeration order is immaterial. Operators must explicitly assign roles.
+static void verify_preparation(void) {
+  const char *paths[] = {"/dev/sda", "/dev/sdb", "/dev/sdc"};
+  const char *sizes[] = {getenv("PC_SIZE"), getenv("PI_SIZE"), getenv("SETUP_SIZE")};
+  const char *roles[3] = {0};
+  for (int i = 0; i < 3; ++i) {
+    char attr[64], bytes[32];
+    snprintf(attr, sizeof attr, "/sys/block/%s/size", paths[i] + 5);
+    FILE *f = fopen(attr, "r");
+    unsigned long long sectors;
+    if (!f || fscanf(f, "%llu", &sectors) != 1 || fclose(f))
+      _exit(125);
+    snprintf(bytes, sizeof bytes, "%llu", sectors * 512);
+    for (int j = 0; j < 3; ++j)
+      if (sizes[j] && !strcmp(sizes[j], bytes))
+        roles[j] = paths[i];
+  }
+  if (!roles[0] || !roles[1] || !roles[2])
+    _exit(126);
+  execl("/agentos-media-plan", "agentos-media-plan", "--verify",
+        roles[0], roles[1], roles[2], getenv("PC_PIN"), getenv("PI_PIN"),
+        getenv("SETUP_PIN"), NULL);
+  _exit(127);
+}
+
 int main(void) {
   if (getpid() != 1)
     return 1;
@@ -79,6 +105,8 @@ int main(void) {
       usleep(100000);
     pid_t child = fork();
     if (!child) {
+      if (getenv("MEDIA_VERIFY"))
+        verify_preparation();
       execl("/agentos-media-plan", "agentos-media-plan", "/dev/sdc",
             "/dev/sda", "/dev/sdb", NULL);
       _exit(127);
