@@ -1223,6 +1223,8 @@ Run `make -j4 GUEST_OS=none qualification-cm5-native-staging QEMU_TEST_TIMEOUT=3
 to check terminal child read and write faults against the parent ELF.
 Run `make -j4 GUEST_OS=none qualification-cm5-native-services QEMU_TEST_TIMEOUT=300`
 for service invocation denials and a damaged child receipt.
+Run `make -j6 GUEST_OS=none qualification-cm5-native-slots QEMU_TEST_TIMEOUT=300`
+for the [pre-resume CNode checks and two injected launch failures](../../docs/qualification/jan02/cm5-slot-audit/).
 
 ## Six native seL4 boards
 

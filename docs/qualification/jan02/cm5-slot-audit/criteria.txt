@@ -1,0 +1,9 @@
+ARM virt seL4 MCS single board, native CPU map. Keep the child's program unchanged.
+After both successful mints and before the first resume inspect all 64 child
+CNode positions. Require derivable caps at 10 and 11 and FailedLookup at
+the other 62 for every one of the 100 nonterminal generations. Delete
+temporary copies. Require the existing 4 denials, six verified maps, 96
+tiles and terminal fault. In private images change only the fifth populated
+CNode, either by copying the notification to slot 63 or deleting slot 11.
+Require exact offending slot, no fifth peer, no map publication, no stray
+notification, no ledger delta and unwound staging. Restore stock.

@@ -7051,3 +7051,76 @@ test-trace-fifo-drain: test-trace-fifohalf
 	  (cd "$$work/$$v/base" && git apply "$$work/probe"); \
 	  diff -r "$$work/$$v/base" "$$work/$$v/combined"; \
 	done; echo "PASS: same grouped WRITE probe on both FIFO profiles"
+
+.PHONY: qualification-cm5-native-slots
+qualification-cm5-native-slots:
+	@$(cm5_private_tree); \
+	gzip -dc docs/qualification/jan02/cm5-slot-audit/probe.patch.gz >"$$work/probe"; \
+	for mode in extra missing scan restored; do \
+		case "$$mode" in extra) inject=1;; missing) inject=2;; scan) inject=0;; esac; \
+		if test "$$mode" != restored; then \
+			sed "s/inject_slot_fault = 0/inject_slot_fault = $$inject/" "$$work/probe" >"$$work/current"; \
+			git apply "$$work/current"; \
+		fi; \
+		log="$$out/$$mode.log"; rc=0; \
+		/usr/bin/timeout -k 15 600 $(MAKE) GUEST_OS=none qualification-cm5-native >"$$log" 2>&1 || rc=$$?; \
+		echo "$$rc" >"$$out/$$mode.rc"; \
+		cp "$$(sed -n 's/^.*QEMU stderr: \(.*\)\.qemu\.stderr$$/\1.log/p' "$$log")" "$$out/$$mode.serial"; \
+		sha256sum _build/qemu_virt_aarch64/agentos.img _build/qemu_virt_aarch64/child_spawn_child.elf >"$$out/$$mode.sha256"; \
+		if test "$$mode" != restored; then git apply -R "$$work/current"; fi; \
+		echo "$$mode make_rc=$$rc"; \
+	done; \
+	$(MAKE) GUEST_OS=none check-cm5-native-slots SLOT_RESULTS="$$out"
+
+cm5_slot_archive := docs/qualification/jan02/cm5-slot-audit
+.PHONY: check-cm5-native-slots qualification-cm5-native-slots-replay
+check-cm5-native-slots:
+	@set -eu; tmp=$$(mktemp -d); trap 'rm -rf -- "$$tmp"' EXIT; \
+	cp $(cm5_slot_archive)/steps "$$tmp/expected"; cd "$${SLOT_RESULTS:?}"; \
+	for mode in extra missing scan restored; do \
+		serial="$$mode.serial"; rc=$$(cat "$$mode.rc"); \
+		case "$$mode" in \
+			extra) denial='extra slot 63';; missing) denial='missing slot 11';; \
+			scan|restored) denial=;; \
+		esac; \
+		if test -n "$$denial"; then \
+			test "$$rc" = 2; peers=4; \
+			test "$$(grep -Fc '[child-spawn-parent] FAIL' "$$serial")" = 1; \
+			grep -Fxq "[child-spawn-parent] FAIL $$denial unwound" "$$serial"; \
+			! grep -Eq 'native-stencil |complete CNode scans|tiles verified|peer 005 |expected withheld-page fault verified' "$$serial" || exit 1; \
+		else \
+			test "$$rc" = 0; peers=100; \
+			grep -Fxq '[child-spawn-parent] native 4 denied 96 tiles verified' "$$serial"; \
+			grep -Fxq '[rt] child-spawn: expected withheld-page fault verified' "$$serial"; \
+			grep '^native-stencil ' "$$serial" >"$$tmp/steps"; cmp "$$tmp/expected" "$$tmp/steps"; \
+			! grep -Fq '[child-spawn-parent] FAIL' "$$serial" || exit 1; \
+			if test "$$mode" = scan; then \
+				test "$$(grep -Fxc '[child-spawn-parent] 100 complete CNode scans' "$$serial")" = 1; \
+			else ! grep -Fq 'complete CNode scans' "$$serial" || exit 1; fi; \
+		fi; \
+		seq -f '%03g' 1 "$$peers" >"$$tmp/order"; \
+		sed -n 's/^.*peer \([0-9]*\) status ok$$/\1/p' "$$serial" >"$$tmp/seen"; cmp "$$tmp/order" "$$tmp/seen"; \
+		test "$$(wc -l <"$$mode.sha256")" = 2; \
+		grep -E '^[0-9a-f]{64}  _build/qemu_virt_aarch64/agentos[.]img$$' "$$mode.sha256" >>"$$tmp/images"; \
+		grep -E '^[0-9a-f]{64}  _build/qemu_virt_aarch64/child_spawn_child[.]elf$$' "$$mode.sha256" >>"$$tmp/children"; \
+		echo "$$mode make_rc=$$rc checked"; \
+	done; \
+	test "$$(sort -u "$$tmp/images" | wc -l)" = 4; test "$$(sort -u "$$tmp/children" | wc -l)" = 1
+
+qualification-cm5-native-slots-replay:
+	@set -eu; tmp=$$(mktemp -d); trap 'rm -rf -- "$$tmp"' EXIT; \
+	for mode in extra missing scan restored; do \
+		gzip -dc "$(cm5_slot_archive)/$$mode.serial.gz" >"$$tmp/$$mode.serial"; \
+		cp "$(cm5_slot_archive)/$$mode.rc" "$(cm5_slot_archive)/$$mode.sha256" "$$tmp/"; \
+	done; \
+	check() { $(MAKE) GUEST_OS=none check-cm5-native-slots SLOT_RESULTS="$$tmp"; }; \
+	reject() { file="$$tmp/$$1"; mv "$$file" "$$tmp/original"; sed "$$2" "$$tmp/original" >"$$file"; \
+		if check >/dev/null 2>&1; then echo "accepted mutation $$1 $$2"; exit 1; fi; mv "$$tmp/original" "$$file"; }; \
+	check; \
+	reject extra.serial 's/extra slot 63/extra slot 62/'; \
+	reject missing.serial 's/missing slot 11/missing slot 10/'; \
+	reject scan.serial 's/100 complete/99 complete/'; \
+	reject restored.serial 's/peer 010/peer 009/'; \
+	reject restored.serial 's/944590/944591/'; \
+	reject scan.sha256 '2s/^./0/'; reject extra.rc 's/2/0/'; \
+	echo 'Seven CNode evidence mutations rejected'
