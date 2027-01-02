@@ -1,18 +1,19 @@
 // SPDX-License-Identifier: BSD-2-Clause
 use super::*;
+use anyhow::Context;
 use serde_json::Value;
 use std::os::unix::fs::DirBuilderExt;
 
 #[test]
 #[ignore = "one Arm job via private SSH setup and operator journal"]
 fn submit() -> Result<()> {
-    exercise_mode(Some(false))
+    exercise_mode(Mode::Submit)
 }
 
 #[test]
 #[ignore = "interrupt journal publication after the real Arm submission"]
 fn interrupted() -> Result<()> {
-    exercise_mode(Some(true))
+    exercise_mode(Mode::Interrupt)
 }
 
 pub(super) struct Session<'a> {
@@ -277,5 +278,112 @@ fn replay() -> Result<()> {
             "invalid progress receipt",
         )?;
     }
+    Ok(())
+}
+
+#[test]
+#[ignore = "kill only the private USB manager during active work"]
+fn manager_loss() -> Result<()> {
+    exercise_mode(Mode::ManagerLoss)
+}
+
+fn admission(wire: &[u8]) -> Result<()> {
+    let end = wire.len().checked_sub(3 * 39).context("short admission")?;
+    let console = &wire[..end];
+    ensure!(console.windows(19).any(|w| w == b"AOS payload matched"));
+    primary::loss::validate_cut(wire, console)
+}
+
+impl Session<'_> {
+    pub(super) fn cut(
+        &self,
+        machine: &mut Vm,
+        arm: &mut Vm,
+        child: &mut Vm,
+        wire: &Path,
+    ) -> Result<Value> {
+        use std::os::unix::process::ExitStatusExt;
+        let guard = xtask::manager_fence::arm(&mut machine.0, &mut arm.0)?;
+        arm.0.stdin.as_mut().unwrap().write_all(b"cont\n")?;
+        let start = Instant::now();
+        let before = loop {
+            ensure!(
+                start.elapsed() < Duration::from_secs(30),
+                "missed admission"
+            );
+            ensure!(child.0.try_wait()?.is_none(), "submission ended before cut");
+            if wire.exists() {
+                let bytes = fs::read(wire)?;
+                if admission(&bytes).is_ok() {
+                    break bytes;
+                }
+            }
+            sleep(Duration::from_millis(5));
+        };
+        ensure!(arm.0.try_wait()?.is_none());
+        let injected = Instant::now();
+        history::kill_manager(machine, self.out, "usb-menu")?;
+        while !guard.is_finished() {
+            ensure!(injected.elapsed() < Duration::from_secs(2), "fence timeout");
+            sleep(Duration::from_millis(1));
+        }
+        let exit = guard
+            .join()
+            .map_err(|_| anyhow::anyhow!("guard panicked"))??
+            .context("target exited independently")?;
+        ensure!(exit >= injected && arm.0.wait()?.signal() == Some(libc::SIGKILL));
+        let elapsed = injected.elapsed();
+        ensure!(elapsed < Duration::from_secs(2));
+        let after = fs::read(wire)?;
+        fs::write(self.out.join("observed.tx"), &before)?;
+        fs::write(self.out.join("wire.tx"), &after)?;
+        ensure!(before == after, "traffic after admission");
+        let status = child.0.wait()?;
+        let mut err = String::new();
+        child.0.stderr.take().unwrap().read_to_string(&mut err)?;
+        fs::write(self.out.join("interruption.txt"), &err)?;
+        ensure!(
+            status.code() == Some(1)
+                && child.0.stdout.take().unwrap().read(&mut [0])? == 0
+                && err.contains("placement unconfirmed, fence and reconcile before reuse")
+                && err.contains("management SSH failed"),
+            "{status} {err}"
+        );
+        self.pending()?;
+        refused(&mut self.command("usb-history"), "completion unconfirmed")?;
+        // The dead manager fails eligibility before journal reservation.
+        for job in ["usb-progress", "usb-reconcile"] {
+            refused(&mut self.command(job), "management SSH failed")?;
+        }
+        self.pending()?;
+        fs::write(
+            self.out.join("after.json"),
+            serde_json::to_vec_pretty(&self.inventory()?)?,
+        )?;
+        Ok(
+            json!({"passed":true,"physical":false,"pi_executed":false,"automatic_fence":true,
+            "manager":self.boot,"manager_pid":machine.0.id(),"target_pid":arm.0.id(),
+            "target_signal":libc::SIGKILL,"reap_us":elapsed.as_micros(),"replies":3,"unconfirmed":true}),
+        )
+    }
+}
+
+#[test]
+fn active_usb_window() -> Result<()> {
+    let full = fs::read(
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../docs/qualification/jan01/usb-placement/normal/wire.tx"),
+    )?;
+    let end = full.len() - 3 * 39;
+    admission(&full[..end])?;
+    for delta in [1, 39] {
+        ensure!(admission(&full[..end - delta]).is_err());
+        ensure!(admission(&full[..end + delta]).is_err());
+    }
+    // Forge a non-running third reply while preserving its checksum.
+    let mut bad = full[..end].to_vec();
+    bad[end - 39 + 3] ^= 1;
+    bad[end - 1] ^= 1;
+    ensure!(admission(&bad).is_err());
     Ok(())
 }

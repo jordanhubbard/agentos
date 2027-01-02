@@ -1,0 +1,7 @@
+#468. In private QEMU, before releasing Arm, arm the existing Linux
+pidfd fence on the USB manager VM. Kill only the owned manager after
+three valid active replies. Require a signalled and reaped target in
+under 2 seconds, exact three-frame cut before and after reaping, no SSH
+success, only the original pending intent, duplicate submission denied,
+unchanged media and no physical action. Repeat ordinary and interrupted
+placement. This is local supervisor coverage only.

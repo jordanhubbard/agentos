@@ -6213,3 +6213,12 @@ qualification-trace-midfifo-screen: export MIDFIFO_SCREEN := 1
 qualification-trace-midfifo-replay qualification-trace-midfifo-screen: export SCHED_WORK ?= $(CURDIR)/docs/qualification/jan01/trace-midfifo
 qualification-trace-midfifo-replay qualification-trace-midfifo-screen: BATCH_REPLAY := budget::residency::admission::release::frame_group::five::midfifo_rotation
 qualification-trace-midfifo-replay qualification-trace-midfifo-screen: test-trace-midfifo
+
+.PHONY: test-control-usb-manager-loss
+test-control-usb-manager-loss: export SSH_RECHECK_FIT := 1
+test-control-usb-manager-loss:
+	@test -n "$$PRIMARY_OUT" && test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
+	/usr/bin/timeout -k 10 180 cargo test --locked --offline -p xtask --test management -- --ignored --exact usb_boot::usb_progress::placement::manager_loss --nocapture
+	@jq -e '.passed and .automatic_fence and .unconfirmed and .replies == 3 and .reap_us < 2000000 and .physical == false' "$$MGMT_RESULT/result.json"
+	@cmp "$$MGMT_RESULT/reserved.json" "$$MGMT_RESULT/after.json"
+	@cmp "$$MGMT_RESULT/observed.tx" "$$MGMT_RESULT/wire.tx"

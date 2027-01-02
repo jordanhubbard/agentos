@@ -1,0 +1,13 @@
+[
+  {
+    "intent": {
+      "job": "usb-progress",
+      "manager": "a2c6fb9c-eb3d-44f9-baaa-b139344b9d26",
+      "manager_request": "b3ddf3ea691a037457a964688349c4c9",
+      "request": "bbca5132000000000000000000000001",
+      "serial": "AOS-LAB",
+      "version": 2
+    },
+    "unconfirmed": true
+  }
+]
