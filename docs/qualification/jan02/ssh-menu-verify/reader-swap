@@ -1,0 +1,7 @@
+Sat Jan  2 07:25:14 UTC 2027
+Running provision
+Private build logs and result  "/var/tmp/aos-sshverify.zwid1qvW/bad"
+Running previous-check
+9bd7009d0aa66278126cf2de4b3656804e7eb4356de0cc97ac1fb6f708168e3e  /var/tmp/aos-sshverify.zwid1qvW/fault-pair/arm/virtboot.bin
+1a3084344bdba3c26b0e862ea0baf5b4f5b6042e9321e81665aac480706e6e69  /var/tmp/aos-sshverify.zwid1qvW/fault-pair/arm/virtboot.bin
+9bd7009d0aa66278126cf2de4b3656804e7eb4356de0cc97ac1fb6f708168e3e  /var/tmp/aos-rebuilt-menu.Ch9oZN0W/pair/arm/virtboot.bin

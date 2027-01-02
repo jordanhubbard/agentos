@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: BSD-2-Clause
 //! Private installer credentials stay outside the checkout and transfer kits.
 use super::{
-    super::{private_dir, repo_root, sha256_file},
-    keyboard::step,
+    super::{
+        private_dir,
+        provision::{WrittenPair, WrittenProfile},
+        repo_root,
+    },
+    keyboard::{setup_digest, step},
 };
 use anyhow::{ensure, Context, Result};
 use serde_json::{json, Value};
@@ -70,14 +74,43 @@ fn check_operator(dir: &Path) -> Result<PathBuf> {
     Ok(path)
 }
 
+fn check_targets(report: &Value, control: bool, write: &Value, targets: &Value) -> Result<()> {
+    let profile = if control {
+        WrittenProfile::PiControl
+    } else {
+        WrittenProfile::Diagnostic
+    };
+    ensure!(
+        write["same_inodes_checked"] == true
+            && write["pi_executed"] == false
+            && write["pi_uart_control"] == control,
+        "wrong SSH target rehearsal"
+    );
+    for name in ["pc99", "pi5b"] {
+        let expected = &report["evidence"][name];
+        ensure!(
+            write["disks"][name]["sha256"] == expected["sha256"]
+                && write["disks"][name]["bytes"] == expected["bytes"],
+            "wrong SSH {name} target"
+        );
+    }
+    WrittenPair::check_installed(report, profile, targets)
+}
+
 pub(super) fn build(
     make: impl Fn(&str) -> Command,
     source: &Path,
     size: u64,
-    pc: &str,
-    pi: &str,
+    report: &Value,
+    reader: &Path,
     control: bool,
 ) -> Result<()> {
+    let pc = report["evidence"]["pc99"]["sha256"]
+        .as_str()
+        .context("missing PC pin")?;
+    let pi = report["evidence"]["pi5b"]["sha256"]
+        .as_str()
+        .context("missing Pi pin")?;
     let out = destination()?;
     fs::DirBuilder::new().mode(0o700).create(&out)?;
     println!("Private build logs and result  {:?}", out);
@@ -136,7 +169,7 @@ pub(super) fn build(
     )?;
     temporary.close()?;
     let rotation = passed(&proof)?;
-    let pin = sha256_file(&raw)?;
+    let pin = setup_digest(&raw, size)?;
     ensure!(
         rotation["installer_sha256"] == pin
             && rotation["source_sha256"] == base
@@ -152,21 +185,26 @@ pub(super) fn build(
         "write",
         command(
             if control {
-                "test-pi-control-monitored"
+                "test-pi-control-menu-targets"
             } else {
-                "test-installer-monitored"
+                "test-installer-ssh-menu-targets"
             },
             &proof,
         )
+        .env("PI_READER", reader)
+        .env_remove("AOS_PC99_DISPLAY")
         .env("SSH_SETUP_SHA256", &pin),
     )?;
     let write = passed(&proof)?;
+    check_targets(
+        report,
+        control,
+        &write,
+        &serde_json::from_slice(&fs::read(proof.join("targets.json"))?)?,
+    )?;
     let sums = fs::read_to_string(proof.join("SHA256SUMS"))?;
     ensure!(
         write["direct"] == false
-            && write["pi_uart_control"] == control
-            && write["disks"]["pc99"]["sha256"] == pc
-            && write["disks"]["pi5b"]["sha256"] == pi
             && digest(&sums, "installer.raw")? == pin
             && digest(&sums, "host.pub")? == host,
         "unexpected fitted write"
@@ -194,7 +232,7 @@ pub(super) fn build(
             && debug["direct"] == false
             && debug["pi_uart_control"] == control
             && debug["writable_disks"] == 0
-            && sha256_file(&raw)? == pin,
+            && setup_digest(&raw, size)? == pin,
         "wrong debug session"
     );
     let record = json!({"schema":1,"passed":true,"physical":false,"diagnostic_only":true,"installer":raw,
@@ -270,6 +308,60 @@ mod tests {
         }
         fs::write(&target, serde_json::to_vec(&receipt)?)?;
         assert_eq!(check_operator(tmp.path())?, target);
+        Ok(())
+    }
+
+    #[test]
+    fn installed_receipts_bind_the_selected_ssh_build() -> Result<()> {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../docs/qualification/jan02/ssh-menu-verify");
+        let read = |dir: &str, name: &str| -> Result<Value> {
+            Ok(serde_json::from_slice(&fs::read(
+                root.join(dir).join(name),
+            )?)?)
+        };
+        for (name, control, other) in [("diag", false, "control"), ("control", true, "diag")] {
+            let provision = read(name, "provision.json")?;
+            let write = read(name, "write.json")?;
+            let targets = read(name, "targets.json")?;
+            check_targets(&provision, control, &write, &targets)?;
+            let mut wrong_mode = write.clone();
+            wrong_mode["pi_uart_control"] = json!(!control);
+            assert!(check_targets(&provision, !control, &wrong_mode, &targets).is_err());
+            assert!(
+                check_targets(&provision, control, &write, &read(other, "targets.json")?).is_err()
+            );
+            for key in [
+                "/same_inodes_checked",
+                "/pi_executed",
+                "/pi_uart_control",
+                "/disks/pc99/sha256",
+                "/disks/pi5b/sha256",
+                "/disks/pc99/bytes",
+                "/disks/pi5b/bytes",
+            ] {
+                let mut changed = write.clone();
+                *changed.pointer_mut(key).unwrap() = Value::Null;
+                assert!(
+                    check_targets(&provision, control, &changed, &targets).is_err(),
+                    "{key}"
+                );
+            }
+            for key in [
+                "/pc99/disk_id",
+                "/pi5b/disk_id",
+                "/pi5b/reader_sha256",
+                "/pi5b/payload_sha256",
+                "/pi5b/payload_executed",
+            ] {
+                let mut changed = targets.clone();
+                *changed.pointer_mut(key).unwrap() = Value::Null;
+                assert!(
+                    check_targets(&provision, control, &write, &changed).is_err(),
+                    "{key}"
+                );
+            }
+        }
         Ok(())
     }
 

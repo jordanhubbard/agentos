@@ -142,6 +142,8 @@ fn ssh_installer() {
     let launch = || {
         menu(request, |cmd| {
             cmd.env("SSH_MENU_OUT", &out)
+                .env("PI_READER", "stale")
+                .env("BOOT_RECEIPT", "stale")
                 .env("AOS_EXPORT_TAP", "invalid")
                 .env("SSH_RECHECK_FIT", "stale")
                 .env("INSTALLER_SHA256", "stale");
@@ -155,6 +157,23 @@ fn ssh_installer() {
     assert_eq!(summary["passed"], true);
     assert_eq!(summary["installed_ssh"], false);
     assert_eq!(summary["setup_bytes"], 201327104);
+    let write = read("write/result.json");
+    let installed = read("write/targets.json");
+    let provision = read("current/provision.json");
+    assert_eq!(write["same_inodes_checked"], true);
+    assert_eq!(write["pi_uart_control"], false);
+    assert_eq!(installed["pi5b"]["payload_executed"], false);
+    assert_eq!(
+        installed["pc99"]["boots"],
+        serde_json::json!(["desktop-port", "desktop-usb"])
+    );
+    for board in ["pc99", "pi5b"] {
+        let expected = &provision["evidence"][board];
+        assert_eq!(write["disks"][board]["sha256"], expected["sha256"]);
+        for key in ["disk_id", "fat_sha256"] {
+            assert_eq!(installed[board][key], expected[key]);
+        }
+    }
     assert_eq!(out.metadata().unwrap().mode() & 0o077, 0);
     assert_eq!(
         out.join("current/operator").metadata().unwrap().mode() & 0o077,

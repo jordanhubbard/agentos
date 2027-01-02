@@ -1544,25 +1544,56 @@ impl From<WrittenProfile> for WrittenPair {
 
 impl WrittenPair {
     pub fn keyboard_receipt(path: &Path) -> Result<Self> {
-        Self::keyboard(&serde_json::from_slice(&receipt_bytes(path)?)?)
+        Self::menu_receipt(path, WrittenProfile::Diagnostic)
     }
 
-    pub(super) fn keyboard(receipt: &Value) -> Result<Self> {
+    pub fn menu_receipt(path: &Path, profile: WrittenProfile) -> Result<Self> {
+        Self::menu(&serde_json::from_slice(&receipt_bytes(path)?)?, profile)
+    }
+
+    pub(super) fn menu(receipt: &Value, profile: WrittenProfile) -> Result<Self> {
         let evidence = &receipt["evidence"];
+        let control = profile == WrittenProfile::PiControl;
         for name in ["pc99", "pi5b"] {
-            reviewed_record(receipt, name, Some(std::ffi::OsStr::new("0")))?;
+            reviewed_record(
+                receipt,
+                name,
+                Some(std::ffi::OsStr::new(if control { "1" } else { "0" })),
+            )?;
         }
         let matches = |name: &str, disk: &str, fat: &str| {
             evidence[name]["source_sha256"] == disk && evidence[name]["fat_sha256"] == fat
         };
         let pc = provision_pins()
             .find(|p| desktop_fat(p.fat) && matches("pc99", p.disk, p.fat))
-            .context("unreviewed keyboard PC source")?;
+            .context("unreviewed menu PC source")?;
         let pi = PI_PINS
             .iter()
-            .find(|p| p.disk != PI_CONTROL.disk && matches("pi5b", p.disk, p.fat))
-            .context("unreviewed keyboard Pi source")?;
+            .find(|p| matches("pi5b", p.disk, p.fat))
+            .context("unreviewed menu Pi source")?;
         Ok(Self { pc_fat: pc.fat, pi })
+    }
+
+    pub fn pi_control(self) -> bool {
+        self.pi.disk == PI_CONTROL.disk
+    }
+
+    pub(super) fn check_installed(
+        receipt: &Value,
+        profile: WrittenProfile,
+        targets: &Value,
+    ) -> Result<()> {
+        let pair = Self::menu(receipt, profile)?;
+        for name in ["pc99", "pi5b"] {
+            let id = receipt["evidence"][name]["disk_id"]
+                .as_str()
+                .context("missing provision disk ID")?;
+            ensure!(
+                !id.is_empty() && targets[name]["disk_id"] == id,
+                "different installed {name} disk"
+            );
+        }
+        pair.check_report(targets)
     }
 
     pub fn check_report(self, report: &Value) -> Result<()> {

@@ -1,0 +1,19 @@
+{
+  "base_sha256": "d30ce0e6c339b9e0c5b686d3da77fd7e9e705fa62941e0a4ad2e7043381f3f69",
+  "diagnostic_only": true,
+  "host_pub_sha256": "5d758faad41d8c2915b6d779969f37949fc8878fa3a2abf54791a413d386c367",
+  "installed_ssh": false,
+  "installer": "/var/tmp/aos-sshverify.zwid1qvW/diag/ssh-setup.raw",
+  "operator_check": "/var/tmp/aos-sshverify.zwid1qvW/diag/write/operator.json",
+  "passed": true,
+  "pc99_sha256": "e80d4e0f5b8571f73928027e8d4c6841593600385ffbfbde7523287b20db38d8",
+  "pc_observer": "/var/tmp/aos-sshverify.zwid1qvW/diag/write/observer.json",
+  "physical": false,
+  "pi5b_sha256": "de28968ffd5ac0126750acdcb785d4404adb507ce32971b3c3d31665dde18c2f",
+  "pi_executed": false,
+  "pi_uart_control": false,
+  "provision": "/var/tmp/aos-keyboard-audit.NdUx8XMX/full/review/_build/evidence/provision-TAtsFj/result.json",
+  "schema": 1,
+  "setup_bytes": 201327104,
+  "sha256": "1382fae78e77e3a884ba2486a768cd9484b1755aba0180f30da65dc517a6c59c"
+}
