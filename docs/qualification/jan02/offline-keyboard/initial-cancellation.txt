@@ -1,0 +1,13 @@
++----------------------------------------------------------------+
+|  agentOS   /   Prepare diagnostic media                        |
+|                                                                |
+|  Image                              Bytes                      |
+|  1   UEFI keyboard setup        134217728                      |
+|  2   HP desktop   /   PC99      136315904                      |
+|  3   Raspberry Pi 5B            251660288                      |
+|                                                                |
+|  V   Verify all images                 Q   Quit                |
+|  Extraction creates one new .raw file. No device writes.       |
++----------------------------------------------------------------+
+Manifest f6ce045c4314b2239b22e0f60ab61ea59cc1f0e3d573ff0af04fb3623dd76a45
+Verify or extract [Q] Cancelled.

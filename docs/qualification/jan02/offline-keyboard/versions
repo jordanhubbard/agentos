@@ -1,0 +1,6 @@
+Linux 7.0.0-56-generic x86_64
+rustc 1.98.0 (88d9e12ae 2026-08-18)
+cargo 1.98.0 (797e8a9bc 2026-08-05)
+g++ (Ubuntu 15.2.0-16ubuntu1) 15.2.0
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+f38fb01792e502f7d9a19e878eb1b388b549011bade19e76b1b1cc48537c945d  /usr/share/ovmf/OVMF.fd
