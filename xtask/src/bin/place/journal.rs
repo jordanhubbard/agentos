@@ -63,11 +63,18 @@ pub(super) fn list(root: &Path) -> Result<Value> {
         let manager = intent["manager"].as_str().context("missing manager")?;
         ensure!(valid_boot(manager), "invalid manager identity");
         let job = intent["job"].as_str().context("missing job")?;
-        ensure!(
-            matches!(job, "arm-progress" | "pc99-survivor")
-                && intent == json!({"version":1,"request":id,"manager":manager,"job":job}),
-            "invalid journal intent"
-        );
+        let expected = match job {
+            "arm-progress" | "pc99-survivor" => {
+                json!({"version":1,"request":id,"manager":manager,"job":job})
+            }
+            "usb-progress" => usb_intent(
+                manager,
+                &id,
+                intent["serial"].as_str().context("missing USB serial")?,
+            )?,
+            _ => anyhow::bail!("invalid journal intent"),
+        };
+        ensure!(intent == expected, "invalid journal intent");
         let journal = Journal {
             dir: dir.try_clone()?,
             path,
@@ -121,12 +128,47 @@ fn read(path: &Path) -> Result<Value> {
     Ok(value.clone())
 }
 
+fn usb_intent(manager: &str, request: &str, serial: &str) -> Result<Value> {
+    ensure!(valid_boot(manager), "invalid manager identity");
+    // Same single-token alphabet as the Linux FTDI helper. No shell syntax.
+    ensure!(
+        (1..=64).contains(&serial.len())
+            && serial
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-')),
+        "invalid USB serial"
+    );
+    // The existing manager stores only a 32-digit ID with the six replies.
+    // Bind that lookup to the full USB intent across independent journals.
+    // No field may contain a newline. This is correlation, not authentication.
+    validate_request(request)?;
+    let digest = Sha256::digest(format!("usb-progress-v2\n{manager}\n{serial}\n{request}\n"));
+    let manager_request = &format!("{digest:x}")[..32];
+    Ok(
+        json!({"version":2,"manager":manager,"job":"usb-progress","request":request,
+        "serial":serial,"manager_request":manager_request}),
+    )
+}
+
 impl Journal {
+    pub(super) fn manager_request(&self) -> &str {
+        self.intent["manager_request"]
+            .as_str()
+            .unwrap_or_else(|| self.intent["request"].as_str().unwrap())
+    }
     pub(super) fn open(root: &Path, manager: &str, request: &str, pc: bool) -> Result<Self> {
-        validate_request(request)?;
-        let dir = open_dir(root)?;
         let job = if pc { "pc99-survivor" } else { "arm-progress" };
         let intent = json!({"version":1, "manager":manager,"job":job,"request":request});
+        Self::bound(root, request, intent)
+    }
+
+    pub(super) fn usb(root: &Path, manager: &str, request: &str, serial: &str) -> Result<Self> {
+        Self::bound(root, request, usb_intent(manager, request, serial)?)
+    }
+
+    fn bound(root: &Path, request: &str, intent: Value) -> Result<Self> {
+        validate_request(request)?;
+        let dir = open_dir(root)?;
         // Keep publication, validation and directory sync on the same Linux
         // directory even if its original path is renamed mid-command.
         let path = PathBuf::from(format!("/proc/self/fd/{}/{}", dir.as_raw_fd(), request));
@@ -207,7 +249,7 @@ impl Journal {
             .context("request reservation unavailable")
     }
 
-    fn check_intent(&self) -> Result<()> {
+    pub(super) fn check_intent(&self) -> Result<()> {
         ensure!(
             read(&self.path.with_extension("intent"))? == self.intent,
             "manager, request or job mismatch"
@@ -230,7 +272,7 @@ impl Journal {
         let done = read(&self.path.with_extension("done")).context("completion unconfirmed")?;
         let receipt = parse_receipt(
             &done["receipt"].to_string(),
-            self.intent["request"].as_str().unwrap(),
+            self.manager_request(),
             self.intent["job"] == "pc99-survivor",
         )?;
         ensure!(
@@ -248,6 +290,47 @@ mod tests {
         fs,
         os::unix::fs::{symlink, PermissionsExt},
     };
+
+    #[test]
+    fn usb_identity_is_separate_from_runtime_records() -> Result<()> {
+        let tmp = private()?;
+        let root = tmp.path();
+        let boot = "12345678-1234-1234-1234-123456789abc";
+        for serial in ["", "X Y", "a;exit", "$(id)", "x\n", "a/b", &"x".repeat(65)] {
+            ensure!(Journal::usb(root, boot, ID, serial).is_err());
+        }
+        let job = Journal::usb(root, boot, ID, "AOS-LAB")?;
+        job.reserve()?;
+        let arm = Journal::open(root, boot, ID, false)?;
+        ensure!(arm.check_intent().is_err() && arm.reserve().is_err());
+        ensure!(Journal::usb(root, boot, ID, "other")?
+            .check_intent()
+            .is_err());
+        let legacy = Journal::open(root, boot, "dddddddddddddddddddddddddddddddd", false)?;
+        legacy.reserve()?;
+        ensure!(
+            job.manager_request() != ID
+                && job.manager_request()
+                    != Journal::usb(root, boot, ID, "other")?.manager_request()
+        );
+        let receipt = json!({"request":job.manager_request(),"before":15,"after":4096,"stopped":[4100,0,4101,0],"seq":6,"epoch":2,"retired":1});
+        job.complete(&receipt)?;
+        ensure!(job.history()?["receipt"] == receipt && list(root)?.as_array().unwrap().len() == 2);
+        ensure!(job.reserve().is_err() && arm.history().is_err());
+        let path = root.join(format!("{ID}.intent"));
+        for (key, bad) in [
+            ("serial", json!("x y")),
+            ("version", json!(1)),
+            ("job", json!("arm-progress")),
+            ("extra", json!(true)),
+        ] {
+            let mut altered = job.intent.clone();
+            altered[key] = bad;
+            fs::write(&path, encode(&altered)?)?;
+            ensure!(list(root).is_err());
+        }
+        Ok(())
+    }
 
     #[test]
     fn inventory_requires_bound_intents_and_private_storage() -> Result<()> {

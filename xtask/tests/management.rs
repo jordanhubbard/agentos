@@ -898,7 +898,7 @@ fn management() -> Result<()> {
 fn arm_same_disk() -> Result<()> {
     report("ARM_INSTALLED_RESULT", installed_arm::qualify)
 }
-fn report(variable: &str, qualify: fn(&Path) -> Result<()>) -> Result<()> {
+fn report(variable: &str, qualify: impl FnOnce(&Path) -> Result<()>) -> Result<()> {
     let out = PathBuf::from(env::var(variable)?);
     use std::os::unix::fs::DirBuilderExt;
     fs::DirBuilder::new().mode(0o700).create(&out)?;

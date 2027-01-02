@@ -6182,3 +6182,19 @@ test-control-usb-uncertain:
 	@test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
 	/usr/bin/timeout -k 10 180 cargo test --locked --offline -p xtask --test management -- --ignored --exact usb_boot::usb_progress::uncertain --nocapture
 	@jq -e '.passed and .injected and .replay_denied and .inspection_denied and .physical == false' "$$MGMT_RESULT/result.json"
+
+.PHONY: management-place-usb management-reconcile-usb management-history-usb
+management-place-usb:
+	cargo run --locked --offline -q -p xtask --bin agentos-place -- usb-progress
+management-reconcile-usb:
+	cargo run --locked --offline -q -p xtask --bin agentos-place -- usb-reconcile
+management-history-usb:
+	cargo run --locked --offline -q -p xtask --bin agentos-place -- usb-history
+
+.PHONY: test-control-usb-submit test-control-usb-interrupted
+test-control-usb-submit test-control-usb-interrupted: export SSH_RECHECK_FIT := 1
+test-control-usb-submit test-control-usb-interrupted:
+	@test -n "$$PRIMARY_OUT" && test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
+	/usr/bin/timeout -k 10 180 cargo test --locked --offline -p xtask --test management -- --ignored --exact usb_boot::usb_progress::placement::$(patsubst test-control-usb-%,%,$@) --nocapture
+	@jq -e '.passed and .replies == 6 and .physical == false and .pi_executed == false' "$$MGMT_RESULT/result.json"
+	@jq -e '.historical and .intent.job=="usb-progress" and .intent.serial=="AOS-LAB" and .intent.manager_request==.receipt.request' "$$MGMT_RESULT/history.json"

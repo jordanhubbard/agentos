@@ -1,0 +1,9 @@
+Use the private control installer and real Arm virt release target through
+the Linux USB driver. Explicitly bind the selected manager boot, job ID
+and validated adapter serial to a durable intent before SSH dispatch.
+Do not route ordinary Arm jobs to the installer. Deny stale boot, invalid
+serial, duplicate submission, mismatched history and unknown request.
+Exercise read-only reconciliation after a withheld response, confirm
+all six wire frames, and verify offline history with no new UART traffic.
+Keep version 1 journals readable and preserve the normal runtime tests.
+No physical, partition, cable authenticity or exactly-once claim.

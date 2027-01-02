@@ -2,6 +2,8 @@
 //! The actual manager FTDI driver carries all commands and replies.
 use super::*;
 use std::io::{BufRead, BufReader, Read};
+#[path = "usb_placement.rs"]
+mod placement;
 
 const ID: &str = "bbca5132000000000000000000000001";
 
@@ -9,12 +11,16 @@ fn start(c: &Client) -> Result<Vm> {
     let mut ssh = Command::new("/usr/bin/timeout");
     ssh.args(["-k", "2", "50", "ssh"]);
     c.pinned(&mut ssh, &c.key, &[]);
-    let mut child = Vm(ssh
+    let child = Vm(ssh
         .arg(format!("aos-usb-progress --start {ID} AOS-LAB"))
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()?);
+    ready(child)
+}
+
+fn ready(mut child: Vm) -> Result<Vm> {
     let mut line = String::new();
     BufReader::new(child.0.stderr.as_mut().unwrap()).read_line(&mut line)?;
     ensure!(line == "WAITING FOR PRIMARY\n", "{line}");
@@ -34,6 +40,10 @@ fn verify(out: &Path, wire: &[u8]) -> Result<()> {
 #[test]
 #[ignore = "private fitted control installer and primary Arm release"]
 fn exercise() -> Result<()> {
+    exercise_mode(None)
+}
+
+fn exercise_mode(block_completion: Option<bool>) -> Result<()> {
     report("MGMT_RESULT", |out| {
         ensure!(env::var("SSH_RECHECK_FIT")? == "1");
         let tmp = tempfile::tempdir_in("/var/tmp")?;
@@ -101,7 +111,20 @@ fn exercise() -> Result<()> {
             );
             println!("no command after {reason}");
         }
-        let mut child = start(&c)?;
+        let placement = block_completion
+            .map(|_| placement::Session::new(out, &c))
+            .transpose()?;
+        let mut child = match &placement {
+            Some(session) => session.submit()?,
+            None => start(&c)?,
+        };
+        let held = if block_completion == Some(true) {
+            let dir = File::open(out.join("journal"))?;
+            dir.try_lock()?;
+            Some(dir)
+        } else {
+            None
+        };
         reject("agentos-debug AOS-LAB", "console busy")?;
         reject(&request, "operator busy")?;
         let mut arm=vm(Command::new("qemu-system-aarch64").current_dir(&target).args(
@@ -110,12 +133,33 @@ fn exercise() -> Result<()> {
         let mut stderr = String::new();
         child.0.stderr.take().unwrap().read_to_string(&mut stderr)?;
         fs::copy(target.join("wire.tx"), out.join("wire.tx"))?;
-        ensure!(status.success(), "{status} {stderr}");
         let mut data = Vec::new();
         child.0.stdout.take().unwrap().read_to_end(&mut data)?;
+        if let Some(session) = &placement {
+            if held.is_some() {
+                ensure!(
+                    status.code() == Some(1)
+                        && data.is_empty()
+                        && stderr.contains("journal completion unconfirmed")
+                        && stderr.contains("journal writer unavailable"),
+                    "{status} {stderr}"
+                );
+                fs::write(out.join("interruption.txt"), &stderr)?;
+            } else {
+                ensure!(status.success(), "{status} {stderr}");
+            }
+            drop(held);
+            data = session.reconcile(&data)?;
+        } else {
+            ensure!(status.success(), "{status} {stderr}");
+        }
         let receipt: serde_json::Value = serde_json::from_slice(&data)?;
+        let lookup = placement
+            .as_ref()
+            .map(|s| s.lookup())
+            .unwrap_or_else(|| ID.into());
         ensure!(
-            receipt["request"] == ID
+            receipt["request"] == lookup
                 && receipt["retired"] == 1
                 && receipt["epoch"] == 2
                 && receipt["seq"] == 6
@@ -126,11 +170,12 @@ fn exercise() -> Result<()> {
         )?;
         let wire = fs::read(out.join("wire.tx"))?;
         verify(out, &wire)?;
-        ensure!(
-            c.command(&format!("aos-usb-progress --inspect {ID}"))?
-                .as_bytes()
-                == data
-        );
+        let inspected = c.command(&format!("aos-usb-progress --inspect {lookup}"))?;
+        if placement.is_some() {
+            ensure!(serde_json::from_str::<serde_json::Value>(&inspected)? == receipt);
+        } else {
+            ensure!(inspected.as_bytes() == data);
+        }
         reject(
             "aos-usb-progress --inspect aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
             "Arm claim unconfirmed",
@@ -140,6 +185,9 @@ fn exercise() -> Result<()> {
         arm.0.kill()?;
         arm.0.wait()?;
         poweroff(&mut machine, &mut monitor)?;
+        if let Some(session) = placement {
+            session.offline(&receipt)?;
+        }
         check(&image.join("installer.raw"), &setup)?;
         tmp.close()?;
         fs::write(
