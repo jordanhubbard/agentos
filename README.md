@@ -9,6 +9,8 @@ meant to own real devices on a board.
 Prepare [PC and Pi diagnostic images](docs/qualification/dec31/install-menu/) on Linux with `make GUEST_OS=none install-media`. Choose [option 3](docs/qualification/jan01/fitted-transfer/OPERATOR.md) to transfer a keyboard installer sized for a separate USB drive, or [option 4](docs/qualification/jan01/ssh-menu/) for a private SSH management environment. For a Pi 5B with a physically isolated debug cable, [option 5](docs/qualification/jan01/control-menu/) adds UART control without login. Use the [pinned SSH client](docs/qualification/jan01/ssh-access/OPERATOR.md) for the root shell, installer or console captures. Physical installation remains unqualified.
 Build and test a [private x86 UEFI installer for exact USB capacities](docs/qualification/dec31/usb-capacity/). It prepares a second drive for PC or Pi diagnostics. Keep its SSH credentials private.
 
+If the builder lacks the pinned Linux driver tree, [stage the installer drivers](docs/qualification/jan02/installer-drivers/) on a prepared host and set `MGMT_DRIVER_ROOT` to the private copy.
+
 Before building fitted media, [inventory the three authorized USB disks](docs/qualification/jan02/usb-plan/OPERATOR.md)
 on a trusted Linux host. Run `make GUEST_OS=none export-media-plan PRIVATE_OUT=/absolute/new-directory`
 to prepare the read-only tools. The planner reports exact capacities in menu order.

@@ -1,0 +1,3 @@
+_build/evidence/keyboard-yx1QBq/setup/../installer-usb-local.stderr:     Running `_build/cargo/debug/agentos-menu-drivers /var/tmp/aos-drivers.4NUckS3M/lib /var/tmp/aos-keyboard-audit.NdUx8XMX/full/review/_build/evidence/keyboard-yx1QBq/setup/drivers 7.0.0-48-generic usb-local`
+/var/tmp/aos-drivers.4NUckS3M/ssh-output/previous-check/build.stderr:     Running `_build/cargo/debug/agentos-menu-drivers /var/tmp/aos-drivers.4NUckS3M/lib /var/tmp/.tmpHyYCQj/image/drivers 7.0.0-48-generic usb-menu`
+/var/tmp/aos-drivers.4NUckS3M/ssh-output/current-check/build.stderr:     Running `_build/cargo/debug/agentos-menu-drivers /var/tmp/aos-drivers.4NUckS3M/lib /var/tmp/.tmp2bRpzw/image/drivers 7.0.0-48-generic usb-menu`

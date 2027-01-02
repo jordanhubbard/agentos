@@ -1,0 +1,23 @@
+{
+  "base_transfer": {
+    "directory": "/var/tmp/aos-keyboard-audit.NdUx8XMX/full/review/_build/evidence/installer-local-kit-WPEtse/transfer",
+    "manifest_sha256": "f901fb2b0963a335572f5dc4b37c1d052c774e5148872ba0e09ed52946ba064e"
+  },
+  "diagnostic_only": true,
+  "fit": "/var/tmp/aos-keyboard-audit.NdUx8XMX/full/review/_build/evidence/keyboard-Z76JlE/fit/result.json",
+  "installer": "/var/tmp/aos-keyboard-audit.NdUx8XMX/full/review/_build/evidence/keyboard-Z76JlE/installer-fitted.raw",
+  "keyboard": "/var/tmp/aos-keyboard-audit.NdUx8XMX/full/review/_build/evidence/keyboard-Z76JlE/keyboard/result.json",
+  "package": "/var/tmp/aos-keyboard-audit.NdUx8XMX/full/review/_build/evidence/installer-local-kit-WPEtse/result.json",
+  "passed": true,
+  "pc99_bytes": 136315904,
+  "physical": false,
+  "pi5b_bytes": 251660288,
+  "provision": "/var/tmp/aos-keyboard-audit.NdUx8XMX/full/review/_build/evidence/provision-wo49Ek/result.json",
+  "schema": 1,
+  "setup_bytes": 268435968,
+  "sha256": "66d78b9849ee0cf3551807dd9532db177d8558729ef53a053768670639810b77",
+  "transfer": {
+    "directory": "/var/tmp/aos-keyboard-audit.NdUx8XMX/full/review/_build/evidence/keyboard-Z76JlE/fitted-transfer",
+    "manifest_sha256": "3bc3b0d790edb7933c80286eef4362d9427f9b4f538b6f4d788d6224e392594a"
+  }
+}

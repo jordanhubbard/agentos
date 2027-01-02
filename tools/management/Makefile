@@ -4,6 +4,55 @@ SHELL := /bin/bash
 .ONESHELL:
 KVERSION := 7.0.0-48-generic
 LIB := /usr/lib/x86_64-linux-gnu
+stage_drivers = (cd ../.. && cargo run --locked --offline -p xtask --bin agentos-menu-drivers -- "$${MGMT_DRIVER_ROOT-/lib}" "$(1)" "$(KVERSION)" "$(2)")
+
+.PHONY: installer-drivers
+installer-drivers:
+	umask 077
+	$(call stage_drivers,$${DRIVER_OUT:?set DRIVER_OUT},export)
+	install -m600 LICENCE.r8169 "$$DRIVER_OUT/firmware/"
+
+.PHONY: test-installer-drivers
+test-installer-drivers:
+	umask 077
+	work=$$(mktemp -d)
+	trap 'rm -rf -- "$$work"' EXIT
+	work=$$(realpath "$$work")
+	$(call stage_drivers,$$work/lib,export)
+	$(call stage_drivers,$$work/reference,usb-menu)
+	export MGMT_DRIVER_ROOT="$$work/lib"
+	$(call stage_drivers,$$work/check,usb-admission)
+	diff -r "$$work/reference" "$$work/check"
+	reject() {
+	  local rc=0
+	  /usr/bin/timeout 5 "$$tool" "$$MGMT_DRIVER_ROOT" "$$work/bad" "$(KVERSION)" usb-menu || rc=$$?
+	  test "$$rc" = 1 && test ! -e "$$work/bad" || exit 1
+	  echo "refused $$1"
+	}
+	tool=$$(realpath ../../_build/cargo/debug/agentos-menu-drivers)
+	fw="$$work/lib/firmware/rtl_nic/rtl8105e-1.fw.zst"
+	cp "$$fw" "$$work/saved"
+	echo wrong | zstd -q >"$$fw"
+	reject firmware
+	mv "$$work/saved" "$$fw"
+	hid="$$work/lib/modules/$(KVERSION)/kernel/drivers/hid/hid.ko.zst"
+	mv "$$hid" "$$work/hid"
+	reject missing
+	ln -s "$$work/hid" "$$hid"
+	reject symlink
+	rm "$$hid"
+	mkfifo "$$hid"
+	reject fifo
+	rm "$$hid"
+	echo damaged >"$$hid"
+	reject module
+	mv "$$work/hid" "$$hid"
+	rm -r "$$work/lib/firmware" "$$work/lib/modules/$(KVERSION)/kernel/drivers/"{net,usb}
+	$(call stage_drivers,$$work/local,usb-local)
+	test ! -e "$$work/local/firmware"
+	test "$$(ls -1 "$$work/local/modules" | wc -l)" = 3
+	for name in hid hid-generic usbhid; do cmp "$$work/"{reference,local}"/modules/$$name.ko"; done
+
 .PHONY: image
 image:
 	umask 077
@@ -81,23 +130,18 @@ image:
 	    $(CC) -static -Os -Wall -Wextra -Werror -DAOS_USB_CONSOLE capture.c -o "$$tree/bin/aos-capture"
 	  fi
 	  ln "$$tree/init" "$$tree/bin/agentos-install"
-	  drivers=/lib/modules/$(KVERSION)/kernel/drivers
+	  $(call stage_drivers,$$out/drivers,$$MGMT_STAGE)
+	  install -m600 "$$out/drivers/modules/"*.ko "$$tree/etc/"
+	  # Retain the compressed input receipt alongside the image.
 	  if [[ "$$MGMT_STAGE" = usb-local ]]; then
 	    grep '  hid/' menu-modules.sha256 >"$$out/modules.sha256"
 	  else
 	    cp menu-modules.sha256 "$$out/modules.sha256"
 	  fi
-	  (cd "$$drivers" && sha256sum -c -) <"$$out/modules.sha256"
-	  while read -r sha path; do
-	    zstd -dc "$$drivers/$$path" >"$$tree/etc/$$(basename "$$path" .zst)"
-	  done <"$$out/modules.sha256"
 	  if [[ "$$MGMT_STAGE" != usb-local ]]; then
 	    mkdir -p "$$tree/lib/firmware/rtl_nic"
 	    install -m644 LICENCE.r8169 "$$tree/lib/firmware/"
-	    while read -r sha path; do
-	      zstd -dc "/lib/firmware/$$path.zst" >"$$tree/lib/firmware/$$path"
-	    done <menu-firmware.sha256
-	    (cd "$$tree/lib/firmware" && sha256sum -c -) <menu-firmware.sha256
+	    install -m600 "$$out/drivers/firmware/rtl_nic/"*.fw "$$tree/lib/firmware/rtl_nic/"
 	  fi
 	  if (( admission )); then
 	    for board in pc99 arm-virt; do
