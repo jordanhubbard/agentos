@@ -10,6 +10,10 @@ mod campaign;
 
 const BOOTS: usize = 30;
 const CURSOR_IMAGE: &str = "705099fc02dd576b5b16532356bb91b696621f009bf952448386c2d1fd2c3b07";
+const FIFO_DRAIN_IMAGES: [&str; 2] = [
+    "14dd85765921f84d3eeb3ecb0e86d44179bb1d91d577cf7a5a27a861533652bc",
+    "0bb615962528b77d3615d3086e3db1ec6093f6915b186a1ca75fab6d21f4cdcb",
+];
 const ASYM_DRAIN_IMAGES: [&str; 2] = [
     "6f0e64ce35644165c0fae602bb9db2c435eb9de76c21689d878a4bb3ce9b4a3b",
     "a42aa5d3ea8af39b0fb5b8edd4d67c299ecac959a207d7f4031300069d08515e",
@@ -182,6 +186,8 @@ fn checked_serial_body(log: &str) -> Result<&str> {
         !FROZEN_IMAGES.iter().any(|image| log.contains(image))
             && !WORD_TURN_IMAGES.iter().any(|image| log.contains(image))
             && !READY_DRAIN_IMAGES.iter().any(|image| log.contains(image))
+            && !FIFO_DRAIN_IMAGES.iter().any(|image| log.contains(image))
+            && !log.contains("group-brackets")
             && !ASYM_DRAIN_IMAGES.iter().any(|image| log.contains(image))
             && !log.contains("drain-brackets")
             && !READY_SPAN_IMAGES.iter().any(|image| log.contains(image))
