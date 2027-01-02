@@ -6722,19 +6722,31 @@ arm-release-uart-disk:
 	TZ=UTC SOURCE_DATE_EPOCH=1720396800 mcopy -i port.raw@@1048576 port/agentos.img ::agentos.img; \
 	sha256sum --strict -c "$(CURDIR)/docs/qualification/jan02/arm-release-disk/candidate.sha256"
 
-.PHONY: test-arm-release-disk test-arm-disk-clock
-test-arm-release-disk test-arm-disk-clock:
-	@set -eu; umask 077; : "$${MGMT_RESULT:?}" "$${ARM_DISK_OUT:?}" "$${MGMT_ARM:?}" "$${ARM_PERIOD_OUT:?}" "$${PC99_ADMIT_DISK:?}"; \
+.PHONY: test-arm-release-disk test-arm-disk-clock test-arm-pair-affinity test-arm-pair-cores
+test-arm-release-disk test-arm-disk-clock test-arm-pair-affinity test-arm-pair-cores:
+	@set -eu; umask 077; : "$${MGMT_RESULT:?}" "$${MGMT_ARM:?}" "$${ARM_PERIOD_OUT:?}" "$${PC99_ADMIT_DISK:?}"; \
+	if test "$@" != test-arm-pair-affinity && test "$@" != test-arm-pair-cores; then : "$${ARM_DISK_OUT:?}"; fi; \
 	mkdir -m700 "$$MGMT_RESULT"; root=$$(realpath "$$MGMT_RESULT"); i=0; \
-	reader=disk; a=debug; b=release-uart; \
-	if test "$@" = test-arm-disk-clock; then reader=clock; a=shared; b=split; fi; \
+	reader=clock; export ARM_CLOCK_SERIES=release; \
+	case "$@" in \
+	  test-arm-pair-affinity) a=narrow; b=full; ARM_CLOCK_SERIES=paired-affinity ;; \
+	  test-arm-pair-cores) a=full; b=two-cores; ARM_CLOCK_SERIES=two-cores ;; \
+	  test-arm-disk-clock) a=shared; b=split ;; \
+	  test-arm-release-disk) reader=disk; a=debug; b=release-uart ;; \
+	esac; \
 	for p in $$a $$b $$b $$a $$b $$a $$a $$b; do \
-	  i=$$((i+1)); name=$$i-$$p; if test "$$reader" = clock; then name=$$i-release-uart; fi; rc=0; \
-	  ARM_DISK_PROFILE=$$p MGMT_RESULT="$$root/$$name" timeout -k 10 300 \
+	  i=$$((i+1)); image=$$p; rc=0; set --; \
+	  case "$$p" in \
+	    shared|split) image=release-uart ;; \
+	    narrow) image=debug; set -- taskset -c 0,2,4,6,8,10,12,14 ;; \
+	    full|two-cores) image=debug; set -- taskset -c 0-31 ;; \
+	  esac; \
+	  name=$$i-$$image; \
+	  ARM_DISK_PROFILE=$$p MGMT_RESULT="$$root/$$name" /usr/bin/timeout -k 10 300 "$$@" \
 	    cargo test --locked --offline -p xtask --test management -- --ignored --exact period::$${reader}::placement --nocapture >"$$root/$$name.log" 2>&1 || rc=$$?; \
 	  echo "$$rc" >"$$root/$$name.rc"; echo "$$name $$rc"; \
 	done; \
-	timeout -k 5 120 cargo test --locked --offline -p xtask --test management -- --ignored --exact period::$${reader}::screen --nocapture; \
+	/usr/bin/timeout -k 5 120 cargo test --locked --offline -p xtask --test management -- --ignored --exact period::$${reader}::screen --nocapture; \
 	jq -e '.passed == true' "$$root/screen.json"
 
 .PHONY: test-arm-release-disk-refusal

@@ -1,0 +1,28 @@
+[
+  {
+    "bytes": 117,
+    "cpu": {
+      "cpu_ns": 1948329997,
+      "slices": 23441,
+      "thread": "CPU 0/TCG",
+      "tid": 924761,
+      "wait_ns": 85747073
+    },
+    "end_ns": 13178206641,
+    "previous_ns": 13176056086,
+    "sample_ns": 13178113820
+  },
+  {
+    "bytes": 156,
+    "cpu": {
+      "cpu_ns": 2102119618,
+      "slices": 24629,
+      "thread": "CPU 0/TCG",
+      "tid": 924761,
+      "wait_ns": 87706920
+    },
+    "end_ns": 13689164600,
+    "previous_ns": 13687017053,
+    "sample_ns": 13689061614
+  }
+]

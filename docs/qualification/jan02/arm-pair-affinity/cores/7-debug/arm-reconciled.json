@@ -1,0 +1,19 @@
+{
+  "job": "arm-reconcile",
+  "manager": "a56bfa27-9054-4d94-bb9a-179bac9c3ecd",
+  "members": 2,
+  "receipt": {
+    "after": 11745,
+    "before": 892,
+    "epoch": 2,
+    "request": "2db8a1ca36debcc2536c20dd00126d8c",
+    "retired": 1,
+    "seq": 6,
+    "stopped": [
+      11996,
+      0,
+      12000,
+      0
+    ]
+  }
+}
