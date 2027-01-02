@@ -1513,7 +1513,7 @@ qualification-trace-batch-register-replay qualification-trace-batch-register-scr
 qualification-trace-requester-half-replay qualification-trace-requester-half-screen \
 qualification-trace-trio-replay qualification-trace-trio-screen \
 qualification-trace-frame-period-replay qualification-trace-frame-period-screen \
-qualification-trace-frame-phases-replay qualification-trace-fifo-slices-replay \
+qualification-trace-frame-phases-replay qualification-trace-fifo-slices-replay qualification-trace-fifo-drain-replay \
 qualification-trace-frame-group-replay qualification-trace-frame-group-screen \
 qualification-trace-group37-replay qualification-trace-group37-screen \
 qualification-trace-serial37-replay qualification-trace-serial37-screen \
@@ -5650,10 +5650,11 @@ test-trace-frame-group: test-trace-group
 
 .PHONY: qualification-trace-frame-phases-live qualification-trace-fifo-slices-live
 qualification-trace-fifo-slices-live: test-trace-fifo25 test-trace-fifo32
-qualification-trace-frame-phases-live qualification-trace-fifo-slices-live: test-trace-frame-group
+qualification-trace-frame-phases-live qualification-trace-fifo-slices-live qualification-trace-fifo-drain-live: test-trace-frame-group
 	@set -eu; umask 077; test -n "$(TRACE_FRAME_LAB)" && test -n "$(SCHED_WORK)" || exit 2; \
 	src="$(CURDIR)/docs/qualification/dec31"; profile=frame-phases; runs="joint-1 frame-1 frame-2 joint-2 joint-3 frame-3 restored"; \
 	if test "$@" = qualification-trace-fifo-slices-live; then src="$(CURDIR)/docs/qualification/jan02"; profile=fifo32; runs="fifo32-1 fifo25-1 fifo25-2 fifo32-2 fifo32-3 fifo25-3 restored"; fi; \
+	if test "$@" = qualification-trace-fifo-drain-live; then src="$(CURDIR)/docs/qualification/jan02"; profile=fifo-drain; runs="fifohalf-1 fifo25-1 fifo25-2 fifohalf-2 fifohalf-3 fifo25-3 restored"; fi; \
 	out=$$(realpath -m "$(SCHED_WORK)"); \
 	cd "$(TRACE_FRAME_LAB)"; exec 9<.; flock -n 9; \
 	test "$$(pwd -P)" = "$$(git rev-parse --show-toplevel)"; \
@@ -5666,7 +5667,8 @@ qualification-trace-frame-phases-live qualification-trace-fifo-slices-live: test
 		test -z "$$(git status --porcelain)"; target=test-trace-slices; \
 		case "$$n" in fifo*) v=$${n%-*};; joint-*) v=frame-group;; frame-*) v=status-frame;; restored) v=; target=test-trace-paired;; esac; \
 		if test -n "$$v"; then \
-			gzip -dc "$$src/trace-$$v/trial.patch.gz" >"$$out/$$v.patch"; \
+			patch="$$src/trace-$$v/trial.patch.gz"; if test "$$profile" = fifo-drain; then patch="$$src/trace-fifo-drain/$$v.patch.gz"; fi; \
+			gzip -dc "$$patch" >"$$out/$$v.patch"; \
 			git apply "$$out/$$v.patch"; applied="$$out/$$v.patch"; \
 		fi; \
 		echo "$$n $$(date -u +%FT%TZ)" | tee -a "$$out/order"; f="$$out/paired/$$n"; rc=0; \
@@ -6979,3 +6981,26 @@ export-setup-writer: media-writer
 	cd "$$work/files"; sha256sum LICENSE WRITER.md writer.c agentos-write >SHA256SUMS; \
 	tar --mtime=@0 --owner=0 --group=0 --numeric-owner --sort=name -cf "$$work/writer.tar" .; \
 	ln "$$work/writer.tar" "$$out/writer.tar"; cd "$$out"; sha256sum writer.tar
+
+.PHONY: qualification-trace-fifo-drain-live
+qualification-trace-fifo-drain-live qualification-trace-fifo-drain-replay: test-trace-fifo-drain
+.PHONY: test-trace-fifo-drain qualification-trace-fifo-drain-replay
+qualification-trace-fifo-drain-replay: export SCHED_WORK ?= $(CURDIR)/docs/qualification/jan02/trace-fifo-drain
+qualification-trace-fifo-drain-replay: BATCH_REPLAY := budget::residency::admission::release::frame_group::five::fifo_drain::rotation
+test-trace-fifo-drain: test-trace-fifohalf
+	@set -eu; work=$$(mktemp -d); trap 'rm -rf "$$work"' EXIT; \
+	dir="$(CURDIR)/docs/qualification/jan02"; probe="$$dir/trace-fifo-drain"; \
+	gzip -dc "$$probe/probe.patch.gz" >"$$work/probe"; \
+	for v in fifo25 fifohalf; do \
+	  gzip -dc "$$dir/trace-$$v/trial.patch.gz" >"$$work/base"; \
+	  gzip -dc "$$probe/$$v.patch.gz" >"$$work/combined"; \
+	  for which in base combined; do \
+	    tree="$$work/$$v/$$which"; mkdir -p "$$tree"; \
+	    cp --parents kernel/agentos-root-task/include/contracts/child_spawn_contract.h \
+	      kernel/agentos-root-task/src/main.c services/log-drain/log_drain.c services/serial-mux/serial_pd.c \
+	      tests/child-spawn/parent_pd.c tests/platform/test_serial_stall.c xtask/src/cmd_test.rs "$$tree"; \
+	    (cd "$$tree" && git apply "$$work/$$which"); \
+	  done; \
+	  (cd "$$work/$$v/base" && git apply "$$work/probe"); \
+	  diff -r "$$work/$$v/base" "$$work/$$v/combined"; \
+	done; echo "PASS: same grouped WRITE probe on both FIFO profiles"

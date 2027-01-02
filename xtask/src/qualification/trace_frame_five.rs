@@ -1089,3 +1089,6 @@ fn fifo_slices_bind_order_schedule_and_capture() -> Result<()> {
     ensure!(raw != changed && fifo_slices(&changed, "fifo32", &mut BTreeSet::new()).is_err());
     Ok(())
 }
+
+#[path = "trace_fifo_drain.rs"]
+mod fifo_drain;

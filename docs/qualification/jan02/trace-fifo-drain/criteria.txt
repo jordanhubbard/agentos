@@ -1,0 +1,8 @@
+Three fresh instrumented boots each, fifohalf-1 fifo25-1 fifo25-2
+fifohalf-2 fifohalf-3 fifo25-3 restored. One grouped WRITE per 75 or
+94 byte snapshot. Bound serial CallWithMRs inside uart_receipt and
+inside the scan. Keep both arms, pressure, deadlines and frame validation.
+Partition Signal to finish into time before call, call and after call.
+Compare costs reranking 100 traced batches after removing just each
+intersection, plain fixed. Report ranks 50/51/99 and 12.5 ms exposures.
+No adjusted or instrumented figures qualify. Preserve stops and stock.
