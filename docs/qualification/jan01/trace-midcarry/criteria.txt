@@ -1,0 +1,10 @@
+#492. Apply scalar carry header and two caller alignments from dec30 to
+frame-mid. No turn probes or yield. Check exact patch composition and
+writer tests before launching. Keep unchanged service and collector ELFs,
+4% per role, 25/25/50 ms periods, 56 refills, flags 0, priorities 150/225/235.
+Run midcarry-1 mid-1 mid-2 midcarry-2 midcarry-3 mid-3 rx restored.
+Check 100 alternating pressure generations each, full STATUS messages,
+four denials per batch of 64, ordered publication, drain, 1 s deadline,
+recovery and stock restoration. All three candidate boots need all six
+strict costs (direct/batch/combined median rate loss <5% and p99 growth
+<10%) before a separate 30-boot campaign. Preserve all misses.

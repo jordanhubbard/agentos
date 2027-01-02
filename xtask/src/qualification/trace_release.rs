@@ -259,13 +259,16 @@ fn screen_captures<const N: usize>(
     let mid_control = names.clone().eq(["frame25", "all25"])
         || names.clone().eq(["frame25", "serial17"])
         || names.clone().eq(["frame25", "serial32"])
+        || names.clone().eq(["frame25", "midcarry"])
         || names.clone().eq(["frame25", "midfifo"]);
     let frame_control = names.clone().eq(["framegroup", "deepgroup", "serial20"])
         || names.clone().eq(["framegroup", "frame25"])
         || names.clone().eq(["framegroup", "five"])
         || names.eq(["framegroup", "fold"]);
     let compare_serial37 = drivers.iter().any(|(name, _)| *name == "serial37");
-    let inline_trial = drivers.iter().any(|(name, _)| *name == "inline");
+    let writer_trial = drivers
+        .iter()
+        .any(|(name, _)| matches!(*name, "inline" | "midcarry"));
     let compare_plain = drivers.iter().any(|(name, _)| {
         matches!(
             *name,
@@ -278,6 +281,7 @@ fn screen_captures<const N: usize>(
                 | "serial17"
                 | "serial32"
                 | "midfifo"
+                | "midcarry"
                 | "fold"
                 | "fifo16"
         )
@@ -303,6 +307,7 @@ fn screen_captures<const N: usize>(
                 | "serial17"
                 | "serial32"
                 | "midfifo"
+                | "midcarry"
                 | "fifo16"
                 | "unblock"
                 | "ratio"
@@ -351,7 +356,7 @@ fn screen_captures<const N: usize>(
                 let delays = serial37::paired_delays(&key[1].0, &key[1].1)?;
                 println!("PAIRED_DELAYS {id} {}", json!(delays));
             }
-            if inline_trial {
+            if writer_trial {
                 println!(
                     "WRITER_BOUND {id} {}",
                     cursor::writer_bound(serial, &key, &ipc.1)?
@@ -2788,6 +2793,7 @@ fn check_pilot_schedule(serial: &str, profile: &str) -> Result<()> {
             | "serial17"
             | "serial32"
             | "midfifo"
+            | "midcarry"
             | "trio"
             | "half"
             | "rqhalf"
@@ -2905,7 +2911,7 @@ fn normalize_pilot(serial: &str, profile: &str) -> Result<String> {
             TRACE_BOUND.replace("2000/50000", "1000/25000 1000/25000 1000/25000"),
             TRACE_REFILLS.to_owned(),
         ),
-        "frame25" | "midfifo" => (
+        "frame25" | "midfifo" | "midcarry" => (
             TRACE_BOUND.replace("2000/50000", "1000/25000 1000/25000 2000/50000"),
             TRACE_REFILLS.to_owned(),
         ),
