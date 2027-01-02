@@ -1,0 +1,4 @@
+pilot 16,18,20,22 test-primary-host-pair 2027-01-02T04:32:58Z
+control 0,2,4,6 test-primary-placement 2027-01-02T04:33:21Z
+fast 0,2,4,6 test-primary-host-pair 2027-01-02T04:34:30Z
+repeat 16,18,20,22 test-primary-host-pair 2027-01-02T04:34:30Z

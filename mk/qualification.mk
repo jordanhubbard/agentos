@@ -6062,10 +6062,10 @@ test-primary-install: check-installer-admission-local
 	/usr/bin/timeout -k 5 480 cargo test --locked --offline -p xtask --test management -- --ignored --exact primary::keyboard --nocapture
 	@jq -e '.passed and .same_disks and .arm_replies == 14 and .physical == false' "$$MGMT_RESULT/result.json"
 
-.PHONY: test-primary-placement
-test-primary-placement: check-installer-admission-local
+.PHONY: test-primary-placement test-primary-host-pair
+test-primary-placement test-primary-host-pair: check-installer-admission-local
 	@test -n "$$PRIMARY_OUT" && test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
-	/usr/bin/timeout -k 5 600 cargo test --locked --offline -p xtask --test management -- --ignored --exact primary::pair --nocapture
+	/usr/bin/timeout -k 5 600 cargo test --locked --offline -p xtask --test management -- --ignored --exact primary::$(if $(filter test-primary-host-pair,$@),host_pair,pair) --nocapture
 	@jq -e '.passed and .same_disks and .arm_replies == 14 and .pc_boot and .withheld_reconciled and (.managers|length)==4 and .physical == false' "$$MGMT_RESULT/result.json"
 
 .PHONY: test-primary-manager-loss
@@ -6231,3 +6231,8 @@ test-installed-usb-pair: check-installer-admission-local
 	@jq -e '.passed and .same_disks and .pc_boot and .withheld_reconciled and (.managers|length)==5 and .physical == false' "$$MGMT_RESULT/result.json"
 	@jq -e '.passed and .replies == 6 and .physical == false and .pi_executed == false' "$$MGMT_RESULT/usb/result.json"
 	@jq -e '.historical and .intent.job=="usb-progress" and .intent.manager_request==.receipt.request' "$$MGMT_RESULT/usb/history.json"
+
+.PHONY: test-primary-host-replay test-primary-host-screen
+test-primary-host-screen: export PRIMARY_HOST_SCREEN := 1
+test-primary-host-replay test-primary-host-screen:
+	/usr/bin/timeout -k 5 120 cargo test --locked --offline -p xtask --test management -- --exact primary::host::replay --nocapture
