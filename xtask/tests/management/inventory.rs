@@ -88,6 +88,7 @@ fn inventory(out: &Path, manifest: &[u8], components: &str) -> Result<()> {
         manifest,
         components,
         (8_000_000_000, 16_000_000_000),
+        128 << 20,
         None,
     )
 }
@@ -97,6 +98,7 @@ fn inventory_sized(
     manifest: &[u8],
     components: &str,
     sizes: (u64, u64),
+    setup_bytes: u64,
     programs: Option<&str>,
 ) -> Result<()> {
     let pin = env::var("TRANSFER_SHA256")?;
@@ -106,7 +108,16 @@ fn inventory_sized(
     );
     let tmp = tempfile::tempdir()?;
     let root = tmp.path();
-    let pins = transfer(root, &PathBuf::from(env::var("TRANSFER_DIR")?), &pin, sizes)?;
+    let source = PathBuf::from(env::var("TRANSFER_DIR")?);
+    if setup_bytes != 128 << 20 {
+        // The decoder opens all four required names from this directory.
+        // Reject additional members in the fitted input before decoding.
+        ensure!(
+            fs::read_dir(&source)?.take(5).count() == 4,
+            "expected only four fitted transfer files"
+        );
+    }
+    let pins = xtask::media_transfer::transfer_sized(root, &source, &pin, sizes, setup_bytes)?;
     let mut rows = BTreeMap::new();
     let mut record = |stage: &str, files: &Files| {
         for (name, bytes) in files {
@@ -313,10 +324,101 @@ fn writer() -> Result<()> {
             include_bytes!("../../../docs/qualification/jan01/writer-source/media.json"),
             include_str!("../../../docs/qualification/jan01/writer-rebuild/embedded.sha256"),
             (136_315_392, 251_659_776),
+            128 << 20,
             Some(include_str!(
                 "../../../boards/installer/local-rebuild.sha256"
             )),
         )
+    })
+}
+
+const FITTED: &[u8] =
+    include_bytes!("../../../docs/qualification/jan01/fitted-inventory/media.json");
+const TESTED: &[u8] =
+    include_bytes!("../../../docs/qualification/jan01/fitted-inventory/tested.json");
+const DISKS: &str = include_str!("../../../docs/qualification/jan01/fitted-inventory/disks.sha256");
+const SETUP: u64 = 8_000_000_000;
+const TARGETS: (u64, u64) = (8_000_000_000, 16_000_000_000);
+
+// Bind the independent keyboard run and operator checksums to the three
+// decoded roles. In particular, setup and PC have identical capacities.
+fn fitted_evidence(manifest: &Value, tested: &Value, disks: &str) -> Result<()> {
+    ensure!(
+        manifest["ssh_enrollment"] == false
+            && manifest["physical"] == false
+            && tested["passed"] == true
+            && tested["physical"] == false
+            && tested["targets"].as_array().is_some_and(|t| t.len() == 2)
+    );
+    let mut lines = disks.lines();
+    for (i, (role, size)) in [("setup", SETUP), ("pc99", TARGETS.0), ("pi5b", TARGETS.1)]
+        .into_iter()
+        .enumerate()
+    {
+        let media = &manifest["media"][i];
+        let hash = media["sha256"].as_str().context("disk hash")?;
+        let expected = format!("{hash}  raw/{role}.raw");
+        ensure!(media["bytes"] == size && lines.next() == Some(expected.as_str()));
+        if i == 0 {
+            ensure!(tested["installer"] == hash);
+        } else {
+            let t = &tested["targets"][i - 1];
+            ensure!(
+                t["board"] == role
+                    && t["bytes"] == size
+                    && t["sha256"] == hash
+                    && t["cancel_wr_bytes"] == 0
+                    && t["written"].as_u64().is_some_and(|n| n > 0)
+                    && t["read"].as_u64().is_some_and(|n| n >= size)
+            );
+        }
+    }
+    ensure!(lines.next().is_none());
+    Ok(())
+}
+
+#[test]
+fn fitted_roles() -> Result<()> {
+    let m: Value = serde_json::from_slice(FITTED)?;
+    let t: Value = serde_json::from_slice(TESTED)?;
+    fitted_evidence(&m, &t, DISKS)?;
+    for key in ["installer", "passed", "physical", "targets"] {
+        let mut bad = t.clone();
+        bad[key] = Value::Null;
+        ensure!(fitted_evidence(&m, &bad, DISKS).is_err());
+    }
+    let mut bad = t.clone();
+    bad["targets"][0]["sha256"] = t["installer"].clone();
+    ensure!(fitted_evidence(&m, &bad, DISKS).is_err());
+    let mut bad = m.clone();
+    bad["ssh_enrollment"] = json!(true);
+    ensure!(fitted_evidence(&bad, &t, DISKS).is_err());
+    ensure!(fitted_evidence(&m, &t, &DISKS.replace("setup.raw", "pc99.raw")).is_err());
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires the reviewed fitted keyboard transfer and mtools, GNU tar"]
+fn fitted() -> Result<()> {
+    report("MGMT_RESULT", |out| {
+        fitted_evidence(
+            &serde_json::from_slice(FITTED)?,
+            &serde_json::from_slice(TESTED)?,
+            DISKS,
+        )?;
+        inventory_sized(
+            out,
+            FITTED,
+            include_str!("../../../docs/qualification/jan01/fitted-inventory/embedded.sha256"),
+            TARGETS,
+            SETUP,
+            Some(include_str!(
+                "../../../boards/installer/local-rebuild.sha256"
+            )),
+        )?;
+        fs::write(out.join("tested.json"), TESTED)?;
+        fs::write(out.join("disks.sha256"), DISKS)?;
+        Ok(())
     })
 }
 
