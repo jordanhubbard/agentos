@@ -1,0 +1,13 @@
+No problems found. 4029 free sectors (2.0 MiB) available in 2
+segments, the largest of which is 2015 (1007.5 KiB) in size.
+Disk _build/evidence/keyboard-Pi3iuS/setup/installer.raw: 128 MiB, 134217728 bytes, 262144 sectors
+Units: sectors of 1 * 512 = 512 bytes
+Sector size (logical/physical): 512 bytes / 512 bytes
+I/O size (minimum/optimal): 512 bytes / 512 bytes
+Disklabel type: gpt
+Disk identifier: 593A7DD1-4156-4567-A77C-F26B3285B0D1
+
+Device                                               Start    End Sectors  Size Type
+_build/evidence/keyboard-Pi3iuS/setup/installer.raw1  2048 260095  258048  126M EFI System
+fsck.fat 4.2 (2021-01-31)
+/var/tmp/aos-sourcedisk.LQHoo8A7/esp.bin: 4 files, 77467/254046 clusters

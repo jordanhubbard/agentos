@@ -6902,3 +6902,9 @@ $(pi_sdk_checks):
 .PHONY: test-pi-sdk-comparison
 test-pi-sdk-comparison:
 	timeout -k 5 120 cargo test --locked --offline -p xtask --test management -- --ignored --exact local::pi_notices::sdk::detect_changes --nocapture
+
+.PHONY: rebuild-pi-source-disk
+rebuild-pi-source-disk:
+	@test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
+	timeout -k 10 900 cargo test --locked --offline -p xtask --test management -- --ignored --exact local::pi_notices::sdk::disk::source_disk --nocapture
+	@jq -e '.passed == true and .prebuilt_sdk == false and (.verified | length == 10)' "$$MGMT_RESULT/result.json"
