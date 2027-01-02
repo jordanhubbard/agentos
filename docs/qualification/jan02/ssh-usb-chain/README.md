@@ -122,3 +122,6 @@ from the writer inputs for test-media-writer.
     make GUEST_OS=none test-media-writer
     cargo test --locked --offline -p xtask --test management
     make GUEST_OS=none -j4 test-host BUILD_TMP_DIR="$(mktemp -d)"
+
+For the SETUP_BYTES override and a verified diagnostic setup larger than
+4 GiB see the [large setup rehearsal](../ssh-usb-size/).

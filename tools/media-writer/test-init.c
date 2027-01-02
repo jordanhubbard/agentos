@@ -7,6 +7,7 @@
 #include <string.h>
 #include <sys/mount.h>
 #include <sys/reboot.h>
+#include <sys/sendfile.h>
 #include <sys/syscall.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -36,6 +37,26 @@ static int change_raw(pid_t pid) {
     usleep(5000);
   }
   return -1;
+}
+
+// The setup ESP ends at 127 MiB. A newc entry cannot hold a 4 GiB
+// image. Restore the zero gap before the 33-sector backup GPT on tmpfs
+// so reads of holes do not consume the entire guest RAM. The real writer
+// checks every byte against the independent full-image digest before open.
+static int fitted_source(const char *value) {
+  char *end;
+  long long bytes = strtoll(value, &end, 10);
+  const int prefix = 127 << 20, tail = 33 * 512;
+  if (*end || bytes < (128LL << 20) || bytes > (128LL << 30) ||
+      bytes % 512 || mount("tmpfs", "/stage", "tmpfs", 0, "size=160M"))
+    return -1;
+  int in = open("/raw", O_RDONLY);
+  int out = open("/stage/image", O_WRONLY | O_CREAT | O_EXCL, 0600);
+  if (in < 0 || out < 0 || sendfile(out, in, NULL, prefix) != prefix ||
+      lseek(out, bytes - tail, SEEK_SET) != bytes - tail ||
+      sendfile(out, in, NULL, tail) != tail || close(in) || close(out))
+    return -1;
+  return 0;
 }
 
 int main(void) {
@@ -114,7 +135,10 @@ int main(void) {
     }
     if (capture >= 0 && dup2(capture, STDOUT_FILENO) < 0)
       _exit(126);
-    execl("/write", "write", "/raw", sha, "/dev/sda", NULL);
+    const char *size = getenv("FITTED_BYTES");
+    if (size && fitted_source(size))
+      _exit(123);
+    execl("/write", "write", size ? "/stage/image" : "/raw", sha, "/dev/sda", NULL);
     _exit(127);
   }
   if (pid > 0 && getenv("CHANGE_RAW") && change_raw(pid)) {
