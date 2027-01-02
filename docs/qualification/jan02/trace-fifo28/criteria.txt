@@ -1,0 +1,9 @@
+Test serial 1120/28000 against fresh FIFO25 serial 1000/25000.
+Leave collector and requester 1000/25000, 56 extra refills, 4%,
+priorities, flags, all three PD binaries, messages and workload fixed.
+Order fifo28-1 fifo25-1 fifo25-2 fifo28-2 fifo28-3 fifo25-3 rx restored.
+Three timed boots per profile with 100 alternating generations each.
+Require unchanged protocol, pressure, ordered output and one-second
+deadline. All three trial boots must pass direct, batch and combined
+median rate loss <5% and p99 increase <10% against their own plain
+arms. Preserve failures. Do not start strict 30 unless all three pass.
