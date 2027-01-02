@@ -90,10 +90,11 @@ pub(super) fn cut(
     client: &Client,
     admin: &mut Vm,
     target: &mut Vm,
-    bridge: Vm,
+    mut bridge: Vm,
     console: &[u8],
     mut port: File,
     watchdog: Option<std::thread::JoinHandle<Result<Option<Instant>>>>,
+    bridge_loss: bool,
 ) -> Result<()> {
     let boot = management_boot(client)?;
     let pool = json!([addressed::member(None, client, &boot)]);
@@ -114,7 +115,11 @@ pub(super) fn cut(
         validate_cut(&bytes, console)?;
         fs::write(out.join("observed.tx"), &bytes)?;
         let injected = Instant::now();
-        history::kill_manager(admin, out, "arm-runtime")?;
+        if bridge_loss {
+            history::kill_manager(&mut bridge, out, "bridge")?;
+        } else {
+            history::kill_manager(admin, out, "arm-runtime")?;
+        }
         let reply = job
             .join()
             .map_err(|_| anyhow::anyhow!("submission panicked"))??;
@@ -147,7 +152,15 @@ pub(super) fn cut(
             .ok_or_else(|| anyhow::anyhow!("early target exit"))?;
         ensure!(limit < Duration::from_secs(2));
         ensure!(target.0.wait()?.signal() == Some(libc::SIGKILL));
-        refused(bridge, &out.join("bridge.log"), "disconnected")?;
+        if bridge_loss {
+            ensure!(admin.0.try_wait()?.is_none());
+            let live = management_boot(client)?;
+            ensure!(live == boot);
+            fs::write(out.join("manager-after-reap"), live)?;
+            history::kill_manager(admin, out, "arm-runtime")?;
+        } else {
+            refused(bridge, &out.join("bridge.log"), "disconnected")?;
+        }
         let bytes = fs::read(&wire)?;
         fs::write(out.join("wire.tx"), &bytes)?;
         validate_cut(&bytes, console)?;
@@ -342,6 +355,23 @@ fn replay_auto_fence() -> Result<()> {
     replay_archive("primary-fence", Some(Policy::Fence))
 }
 
+#[test]
+fn replay_bridge_loss() -> Result<()> {
+    replay_archive("primary-bridge", Some(Policy::Bridge))
+}
+
+fn bridge_exit(cut: &Value, manager: &Value, bridge: &Value, after: &str) -> Result<()> {
+    let pid = bridge["pid"].as_u64().unwrap_or(0);
+    ensure!(
+        pid > 0
+            && bridge == &json!({"pid":pid,"signal":libc::SIGKILL})
+            && manager["pid"] != pid
+            && cut["target_pid"] != pid
+            && cut["manager"] == after
+    );
+    Ok(())
+}
+
 fn automatic_exit(cut: &Value, exit: &Value, fence: &Value) -> Result<()> {
     let micros = fence["exit_observed_us"]
         .as_u64()
@@ -422,9 +452,27 @@ fn replay_archive(case: &str, policy: Option<Policy>) -> Result<()> {
             && cut["target_pid"] == fence["pid"]
             && exit["pid"] != fence["pid"]
     );
-    if policy == Some(Policy::Fence) {
+    if matches!(policy, Some(Policy::Fence | Policy::Bridge)) {
         automatic_exit(&cut, &exit, &fence)?;
-        ensure!(read("result.json")?["automatic_fence"] == true);
+        let result = read("result.json")?;
+        ensure!(
+            result["automatic_fence"] == true
+                && result["manager_loss"] == (policy == Some(Policy::Fence))
+        );
+        if policy == Some(Policy::Bridge) {
+            let bridge = read("cut/bridge.exit")?;
+            let after = fs::read_to_string(root.join("cut/manager-after-reap"))?;
+            bridge_exit(&cut, &exit, &bridge, &after)?;
+            ensure!(bridge_exit(&cut, &exit, &bridge, "different boot").is_err());
+            for bad in [exit["pid"].clone(), cut["target_pid"].clone(), json!(0)] {
+                let mut altered = bridge.clone();
+                altered["pid"] = bad;
+                ensure!(bridge_exit(&cut, &exit, &altered, &after).is_err());
+            }
+            let mut altered = bridge.clone();
+            altered["signal"] = json!(15);
+            ensure!(bridge_exit(&cut, &exit, &altered, &after).is_err());
+        }
         for (key, bad) in [
             ("exit_observed_us", json!(2_000_000)),
             ("pidfd", json!(false)),

@@ -6161,3 +6161,10 @@ qualification-trace-serial17-screen: export SERIAL17_SCREEN := 1
 qualification-trace-serial17-replay qualification-trace-serial17-screen: export SCHED_WORK ?= $(CURDIR)/docs/qualification/jan01/trace-serial17
 qualification-trace-serial17-replay qualification-trace-serial17-screen: BATCH_REPLAY := budget::residency::admission::release::frame_group::five::serial17_rotation
 qualification-trace-serial17-replay qualification-trace-serial17-screen: test-trace-frame-group test-trace-serial17
+
+.PHONY: test-primary-bridge-loss
+test-primary-bridge-loss: check-installer-admission-local
+	@test -n "$$PRIMARY_OUT" && test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
+	/usr/bin/timeout -k 5 600 cargo test --locked --offline -p xtask --test management -- --ignored --exact primary::bridge_loss --nocapture
+	@jq -e '.passed and .same_disks and .manager_loss == false and .automatic_fence and (.managers|length)==3 and .pc_boot and .physical == false' "$$MGMT_RESULT/result.json"
+	@jq -e 'length == 5 and ([.[]|select(.unconfirmed)]|length)==3 and ([.[]|select(.historical)]|length)==2' "$$MGMT_RESULT/runtime/inventory.json"

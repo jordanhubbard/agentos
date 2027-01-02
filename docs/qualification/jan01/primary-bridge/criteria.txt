@@ -1,0 +1,10 @@
+Use private KVM managers and installed TCG targets only. Kill the Arm
+bridge after the third validated active admission reply. Keep the manager
+alive and prove the same SSH boot after target reap. Require the target
+exit event within two seconds of injection, SIGKILL wait status, no QMP
+quit, unchanged wire and no successful submission or receipt. Preserve
+the interrupted request as unconfirmed. Recheck the same installed disks
+before distinct replacement managers execute fresh PC and Arm jobs.
+Compare against manager-only monitoring, retain the original manager
+loss regression, and exercise the target-first and sibling process cases.
+No host outage, physical fence, network partition or lease claim.
