@@ -1,0 +1,7 @@
+Build two identical private keyboard archives from the locked frontend.
+Verify the client executable matches across two fresh offline builds.
+Extract and verify all three regular files from both archives.
+Reject changed input bytes, altered dependencies and changed setup disk.
+Use only setup.raw from the receiving end for the automated keyboard boot.
+Require both cancellations without writes and both confirmed QEMU USB writes
+with independent raw image hashes. No physical attachment or network.
