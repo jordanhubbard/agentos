@@ -1,0 +1,10 @@
+fullscreen.cc:2:10: fatal error: system/common/posix.hpp: No such file or directory
+    2 | #include "system/common/posix.hpp"
+      |          ^~~~~~~~~~~~~~~~~~~~~~~~~
+compilation terminated.
+In file included from ../../system/installer-ui/fullscreen.h:14,
+                 from fullscreen_test.cc:11:
+../../system/installer-ui/charm.h:11:10: fatal error: system/visual/davisual.hpp: No such file or directory
+   11 | #include "system/visual/davisual.hpp"
+      |          ^~~~~~~~~~~~~~~~~~~~~~~~~~~~
+compilation terminated.
