@@ -1,0 +1,48 @@
+[
+  {
+    "arm": {
+      "after": 10477,
+      "before": 670,
+      "epoch": 2,
+      "request": "139451ae37076e6225743166e90128b5",
+      "retired": 1,
+      "seq": 6,
+      "stopped": [
+        10724,
+        0,
+        10728,
+        0
+      ]
+    },
+    "pc": {
+      "calls": 32,
+      "challenge": 4544843406,
+      "request": "fccdffde9447719937e79fec8864b6af",
+      "retired": true
+    },
+    "duplicate_refused": true
+  },
+  {
+    "arm": {
+      "after": 10410,
+      "before": 426,
+      "epoch": 2,
+      "request": "c8aadc71f5734fef791287cc301643c5",
+      "retired": 1,
+      "seq": 6,
+      "stopped": [
+        10552,
+        0,
+        10556,
+        0
+      ]
+    },
+    "pc": {
+      "calls": 32,
+      "challenge": 5018012767,
+      "request": "ec6b9e915c531bb3c327e1504096dd87",
+      "retired": true
+    },
+    "duplicate_refused": true
+  }
+]
