@@ -307,7 +307,7 @@ fn exercise_pc(run: &Run, disk: &Path, digest: &str) -> Result<()> {
 pub(super) fn capacity(text: &str, minimum: u64) -> Result<u64> {
     let bytes: u64 = text.parse()?;
     ensure!(
-        (minimum..=128 * 1024 * MIB).contains(&bytes) && bytes.is_multiple_of(512),
+        crate::media_capacity::valid_capacity(bytes, minimum),
         "expected 512-byte aligned disk size from {minimum} bytes to 128 GiB"
     );
     Ok(bytes)
