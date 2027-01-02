@@ -40,6 +40,16 @@ struct Disk<'a> {
     held: &'a File,
     pin: &'a str,
 }
+fn send_keys(call: &mut impl FnMut(Value) -> Result<()>, keys: &[&str]) -> Result<()> {
+    for key in keys {
+        call(
+            json!({"execute":"send-key","arguments":{"keys":[{"type":"qcode","data":key}],"hold-time":80}}),
+        )?;
+        sleep(Duration::from_millis(280));
+    }
+    Ok(())
+}
+
 fn trial(
     out: &Path,
     installed: &Disk,
@@ -82,12 +92,7 @@ fn trial(
             armed = Some(Instant::now());
             fs::write(log.join("armed.ppm"), bytes)?;
             sleep(Duration::from_millis(delay_ms));
-            for key in keys {
-                call(
-                    json!({"execute":"send-key","arguments":{"keys":[{"type":"qcode","data":key}],"hold-time":80}}),
-                )?;
-                sleep(Duration::from_millis(280));
-            }
+            send_keys(&mut call, keys)?;
         }
     };
     let elapsed = armed.unwrap().elapsed().as_millis();
@@ -206,4 +211,97 @@ fn fitted() -> Result<()> {
         )?;
         Ok(())
     })
+}
+
+pub(crate) fn observed(out: &Path, channel: &Path, c: &Client, collector: &str) -> Result<Value> {
+    let tmp = tempfile::tempdir_in("/var/tmp")?;
+    let dir = tmp.path();
+    let (held, writer) = install(out, dir)?;
+    let disk = dir.join("pc.raw");
+    let mut vm = launch(out, dir, "consent", false)?;
+    let mut call = monitor(dir, &mut vm, "consent")?;
+    let mut armed = None;
+    let mut observed_ms = None;
+    let rows = relay(
+        out,
+        dir,
+        channel,
+        "consent",
+        &mut vm,
+        c,
+        collector,
+        |vm, n| {
+            // relay asks for sample 1 only after decoding sample 0 over SSH,
+            // rejecting the wrong collector and pin and checking every pixel.
+            if n == 1 {
+                let start: Instant = armed.context("no prior screen")?;
+                observed_ms = Some(start.elapsed().as_millis());
+                ensure!(
+                    start.elapsed() < Duration::from_secs(10),
+                    "insufficient time for the lab gesture"
+                );
+                send_keys(&mut call, &["f10", "f6"])?;
+            }
+            let frame = dir.join(format!("sample-{n}.ppm"));
+            let start = Instant::now();
+            loop {
+                ensure!(
+                    start.elapsed().as_secs() < 40 && vm.0.try_wait()?.is_none(),
+                    "missing live screen {n}"
+                );
+                sleep(Duration::from_millis(180));
+                call(json!({"execute":"screendump","arguments":{"filename":frame}}))?;
+                let bytes = fs::read(&frame)?;
+                if n == 0 {
+                    ensure!(!marker(&bytes), "unexpected early marker");
+                    if format!("{:x}", Sha256::digest(&bytes)) == ARMED {
+                        armed = Some(Instant::now());
+                        return Ok(frame);
+                    }
+                } else if marker(&bytes) {
+                    return Ok(frame);
+                }
+            }
+        },
+    )?;
+    ensure!(
+        rows[0]["received"]["ppm_sha256"] == ARMED
+            && rows[0]["received"]["ppm_sha256"] != rows[1]["received"]["ppm_sha256"]
+    );
+    drop(vm);
+    installed_arm::verify(&held, &disk, DISK)?;
+    drop(held);
+    tmp.close()?;
+    Ok(json!({"writer":writer,"disk":DISK,"frames":rows,"observed_ms":observed_ms}))
+}
+
+#[test]
+fn replay_observer() -> Result<()> {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../docs/qualification/jan02/pc-consent/observer");
+    let row: Value = serde_json::from_slice(&fs::read(dir.join("result.json"))?)?;
+    let capture = &row["capture"];
+    let collector = row["collector"].as_str().context("collector")?;
+    ensure!(
+        row["passed"] == true
+            && row["physical"] == false
+            && row["revoked"] == true
+            && collector.len() == 36
+            && collector != row["manager"]
+            && capture["disk"] == DISK
+            && capture["observed_ms"].as_u64().is_some_and(|ms| ms < 10000)
+    );
+    let frames = capture["frames"].as_array().context("samples")?;
+    ensure!(frames.len() == 2);
+    for (n, expected) in [
+        ARMED,
+        "e2afb66a68c9369b15bc9d987c782fd4cabec0be445ef778c9226fa1f3a86ab7",
+    ]
+    .iter()
+    .enumerate()
+    {
+        ensure!(frames[n]["received"]["boot_id"] == collector);
+        ensure!(replay_frame(&dir, "consent", frames, n)? == *expected);
+    }
+    Ok(())
 }

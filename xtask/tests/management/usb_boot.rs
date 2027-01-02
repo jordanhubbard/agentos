@@ -2019,3 +2019,51 @@ fn check_no_com(out: &Path, image: &Path, c: &Client) -> Result<()> {
     );
     Ok(())
 }
+
+#[test]
+#[ignore = "private control manager and installed PC UEFI fixture"]
+fn consent_display() -> Result<()> {
+    report("MGMT_RESULT", |out| {
+        ensure!(env::var("SSH_RECHECK_FIT")? == "1");
+        let root = tempfile::tempdir_in("/var/tmp")?;
+        let image = root.path().join("image");
+        let (setup, pin) = stage_enrolled(root.path(), &image)?;
+        let (c, mut q) = manager_with_console(root.path(), &image, true, false, true)?;
+        let mut machine = vm(&mut q, &out.join("manager.log"))?;
+        ensure!(menu_matches(
+            &wait_screen(&c, "Select a board")?,
+            true,
+            false
+        ));
+        check_no_com(out, &image, &c)?;
+        let mut monitor = UnixStream::connect(image.join("monitor"))?;
+        load_adapter(&c)?;
+        let boot = management_boot(&c)?;
+        c.command("agentos-debug AOS-LAB --collect")?;
+        let collector = c.command("cat /run/console.id")?.trim().to_owned();
+        ensure!(collector.len() == 36 && collector != boot);
+        ensure!(resume_console(
+            &c,
+            &collector,
+            0,
+            &json!({"rotations":0,"target_start":0,"discarded_bytes":0})
+        )?
+        .is_empty());
+        let capture = display::observed_consent(out, &image, &c, &collector)?;
+        ensure!(
+            management_boot(&c)? == boot && c.command("cat /run/console.id")?.trim() == collector
+        );
+        c.command("rm /root/.ssh/authorized_keys")?;
+        c.deny(&c.key, "Permission denied")?;
+        poweroff(&mut machine, &mut monitor)?;
+        check(&image.join("installer.raw"), &setup)?;
+        root.close()?;
+        fs::write(
+            out.join("result.json"),
+            serde_json::to_vec_pretty(
+                &json!({"passed":true,"physical":false,"manager":boot,"collector":collector,"setup":setup,"pin":pin,"revoked":true,"capture":capture}),
+            )?,
+        )?;
+        Ok(())
+    })
+}

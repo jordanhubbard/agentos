@@ -6819,3 +6819,9 @@ fit-pc-consent:
 	@test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
 	/usr/bin/timeout -k 15 5400 cargo test --locked --offline -p xtask --test management -- --ignored --exact display::consent::fitted --nocapture
 	@jq -e '.passed and .physical == false and .refused.marker == false and .granted.marker == true' "$$MGMT_RESULT/result.json"
+
+.PHONY: test-pc-consent-display
+test-pc-consent-display:
+	@test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
+	SSH_RECHECK_FIT=1 /usr/bin/timeout -k 10 240 cargo test --locked --offline -p xtask --test management -- --ignored --exact usb_boot::consent_display --nocapture
+	@jq -e '.passed and .physical == false and .revoked and (.capture.frames | length) == 2' "$$MGMT_RESULT/result.json"

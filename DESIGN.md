@@ -28,6 +28,9 @@ An [optional PC boot fixture](docs/qualification/jan02/pc-consent/)
 checks two UEFI console keys within one timer window before loading the
 fixed PC diagnostic. Its operator controls local startup only. The
 remote PC admission build still depends on COM1.
+A [QEMU display relay](docs/qualification/jan02/pc-consent/OBSERVER.md)
+lets the SSH manager observe the armed screen and final marker. Only
+the separate test harness has keyboard control.
 
 ### Release review for 0.10.0
 

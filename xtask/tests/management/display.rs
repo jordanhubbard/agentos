@@ -266,16 +266,67 @@ fn screen(dir: &Path, target: &mut Vm, stage: &str, n: usize, install: bool) -> 
     }
 }
 
-// Replay private, single-link copies. Git cannot retain private file modes.
-#[test]
-fn archived_display() -> Result<()> {
+fn replay_frame(dir: &Path, stage: &str, frames: &[Value], i: usize) -> Result<String> {
     use std::os::unix::fs::PermissionsExt;
-    let base =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/dec31/ssh-display");
     let tmp = tempfile::tempdir()?;
     fs::set_permissions(tmp.path(), fs::Permissions::from_mode(0o700))?;
     let path = tmp.path().join("packet");
     let output = tmp.path().join("decoded.ppm");
+    let n = i % 2;
+    let item = &frames[i];
+    ensure!(item["stage"] == stage && item["index"] == n);
+    let actual = item["received"]["boot_id"].as_str().context("manager id")?;
+    let pin = item["sent"]["packet_sha256"]
+        .as_str()
+        .context("packet pin")?;
+    let data = fs::read(dir.join(format!("{stage}-{n}.frame")))?;
+    let mut parts = data.splitn(2, |b| *b == b'\n');
+    let header: Value = serde_json::from_slice(parts.next().unwrap())?;
+    let body = parts.next().context("no payload")?;
+    ensure!(
+        header["length"] == body.len()
+            && item["sent"]["bytes"] == body.len()
+            && header["schema"] == n + 1
+            && header["capture"]["rotations"] == 0
+    );
+    if n == 1 {
+        ensure!(header["offset"] == frames[i - 1]["sent"]["bytes"] && header["skipped"] == 0);
+    }
+    let run = || {
+        Command::new(env!("CARGO_BIN_EXE_agentos-console"))
+            .arg("--extract-display")
+            .env("MGMT_ARCHIVE", &path)
+            .env("MGMT_PPM", &output)
+            .env("MGMT_MANAGER", actual)
+            .env("MGMT_DISPLAY_SHA256", pin)
+            .output()
+    };
+    fs::write(&path, &data)?;
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o600))?;
+    let observed: Value = serde_json::from_str(&ok(run()?)?)?;
+    let hash = format!("{:x}", Sha256::digest(fs::read(&output)?));
+    ensure!(
+        observed == item["received"]
+            && observed["ppm_sha256"] == hash
+            && item["sent"]["ppm_sha256"] == hash
+    );
+    fs::remove_file(&output)?;
+    let mut bad = data.clone();
+    *bad.last_mut().context("empty frame")? ^= 1;
+    for bytes in [&bad[..], &data[..data.len() - 1]] {
+        fs::write(&path, bytes)?;
+        let failed = run()?;
+        ensure!(
+            failed.status.code() == Some(1) && failed.stdout.is_empty() && !output.try_exists()?
+        );
+    }
+    Ok(hash)
+}
+// Replay private, single-link copies. Git cannot retain private file modes.
+#[test]
+fn archived_display() -> Result<()> {
+    let base =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/dec31/ssh-display");
     let mut pins = std::collections::HashSet::new();
     let mut boots = std::collections::HashSet::new();
     for name in ["installed", "view"] {
@@ -293,7 +344,6 @@ fn archived_display() -> Result<()> {
         for (i, item) in frames.iter().enumerate() {
             let stage = if i < 2 { "installer" } else { "runtime" };
             let n = i % 2;
-            ensure!(item["stage"] == stage && item["index"] == n);
             let actual = item["received"]["boot_id"].as_str().context("manager id")?;
             let pin = item["sent"]["packet_sha256"]
                 .as_str()
@@ -304,39 +354,7 @@ fn archived_display() -> Result<()> {
             } else {
                 ensure!(frames[i - 1]["received"]["boot_id"] == actual);
             }
-            let data = fs::read(dir.join(format!("{stage}-{n}.frame")))?;
-            let mut parts = data.splitn(2, |b| *b == b'\n');
-            let header: Value = serde_json::from_slice(parts.next().unwrap())?;
-            let body = parts.next().context("no payload")?;
-            ensure!(
-                header["length"] == body.len()
-                    && item["sent"]["bytes"] == body.len()
-                    && header["schema"] == n + 1
-                    && header["capture"]["rotations"] == 0
-            );
-            if n == 1 {
-                ensure!(
-                    header["offset"] == frames[i - 1]["sent"]["bytes"] && header["skipped"] == 0
-                );
-            }
-            let run = || {
-                Command::new(env!("CARGO_BIN_EXE_agentos-console"))
-                    .arg("--extract-display")
-                    .env("MGMT_ARCHIVE", &path)
-                    .env("MGMT_PPM", &output)
-                    .env("MGMT_MANAGER", actual)
-                    .env("MGMT_DISPLAY_SHA256", pin)
-                    .output()
-            };
-            fs::write(&path, &data)?;
-            fs::set_permissions(&path, fs::Permissions::from_mode(0o600))?;
-            let observed: Value = serde_json::from_str(&ok(run()?)?)?;
-            let hash = format!("{:x}", Sha256::digest(fs::read(&output)?));
-            ensure!(
-                observed == item["received"]
-                    && observed["ppm_sha256"] == hash
-                    && item["sent"]["ppm_sha256"] == hash
-            );
+            let hash = replay_frame(&dir, stage, frames, i)?;
             ensure!(
                 hash == match (name, stage) {
                     (_, "runtime") =>
@@ -345,18 +363,6 @@ fn archived_display() -> Result<()> {
                     _ => "e25cf2150d030457d5673dbe91f064915079d5b7fa94d9e1ee125bdfcf6f91ab",
                 }
             );
-            fs::remove_file(&output)?;
-            let mut bad = data.clone();
-            *bad.last_mut().context("empty frame")? ^= 1;
-            for bytes in [&bad[..], &data[..data.len() - 1]] {
-                fs::write(&path, bytes)?;
-                let failed = run()?;
-                ensure!(
-                    failed.status.code() == Some(1)
-                        && failed.stdout.is_empty()
-                        && !output.try_exists()?
-                );
-            }
         }
     }
     Ok(())
@@ -372,10 +378,29 @@ fn frames(
     client: &Client,
     boot: &str,
 ) -> Result<Vec<Value>> {
+    relay(out, dir, channel, stage, target, client, boot, |vm, n| {
+        screen(dir, vm, stage, n, install)
+    })
+}
+
+fn relay(
+    out: &Path,
+    dir: &Path,
+    channel: &Path,
+    stage: &str,
+    target: &mut Vm,
+    client: &Client,
+    boot: &str,
+    mut sample: impl FnMut(&mut Vm, usize) -> Result<PathBuf>,
+) -> Result<Vec<Value>> {
     let mut results = Vec::new();
     let mut previous = None;
-    let mut stream = if stage == "usb-runtime" {
-        let socket = UnixStream::connect(channel.join("channel"))?;
+    let mut stream = if matches!(stage, "usb-runtime" | "consent") {
+        let socket = UnixStream::connect(channel.join(if stage == "consent" {
+            "probe"
+        } else {
+            "channel"
+        }))?;
         socket.set_write_timeout(Some(Duration::from_secs(5)))?;
         Some(socket)
     } else {
@@ -384,7 +409,7 @@ fn frames(
     let mut end = 0;
     let mut last = None;
     for n in 0..2 {
-        let frame = screen(dir, target, stage, n, install)?;
+        let frame = sample(target, n)?;
         let mut sender = Command::new(env!("CARGO_BIN_EXE_agentos-console"));
         let packet = dir.join(format!("packet-{n}"));
         if stream.is_some() {
@@ -602,3 +627,4 @@ fn rebuilt_usb() -> Result<()> {
 }
 #[path = "consent.rs"]
 mod consent;
+pub(super) use consent::observed as observed_consent;

@@ -154,3 +154,6 @@ With [the enrolled station inputs](../no-com-enrollment/) restored, the
 A [fresh six-boot installation](final-pc.json) passed with the shared
 disk checks. [Host](fit-host.gz) passed 767 xtask tests with 219 ignored.
 [Management](fit-management.gz) passed 87 with 113 ignored.
+
+The [separate SSH display test](OBSERVER.md) observes both the armed
+screen and the marker through a dedicated management VM.
