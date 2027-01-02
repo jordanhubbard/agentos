@@ -1,0 +1,5 @@
+Use SHA-256 pinned source archives and upstream SDK build scripts without
+patches. Build only rpi5b_2gb/debug. Compare all six pinned SDK inputs,
+keep every mismatch and distinguish executable bytes from full files.
+Repeat cleanly, reject source and output changes. No physical or proof
+claim. No replacement of installer or published SDK.

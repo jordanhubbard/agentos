@@ -6883,3 +6883,17 @@ fetch-pi-sdk-sources:
 	  git -C "$$work/$$project.git" archive --format=tar --prefix="$$project/" "$$rev" >"$$work/$$project.tar"; \
 	done; (cd "$$work" && sha256sum --strict -c "$$pins"); \
 	mv "$$work/microkit.tar" "$$work/sel4.tar" "$$work/default.xml" .
+
+# Run the authenticated upstream SDK build in a fresh private directory.
+# The comparison target preserves mismatches. Only verify requires identity.
+.PHONY: compare-pi-sdk-rebuild verify-pi-sdk-rebuild
+compare-pi-sdk-rebuild verify-pi-sdk-rebuild:
+	@test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
+	timeout -k 10 600 cargo test --locked --offline -p xtask --test management -- --ignored --exact local::pi_notices::sdk::standard --nocapture
+	@jq -e '.build_completed == true' "$$MGMT_RESULT/result.json"
+	@jq -e '.files | length == 6' "$$MGMT_RESULT/comparison.json"
+	@if test "$@" = verify-pi-sdk-rebuild; then jq -e '.exact == true' "$$MGMT_RESULT/comparison.json"; fi
+
+.PHONY: test-pi-sdk-comparison
+test-pi-sdk-comparison:
+	timeout -k 5 120 cargo test --locked --offline -p xtask --test management -- --ignored --exact local::pi_notices::sdk::detect_changes --nocapture
