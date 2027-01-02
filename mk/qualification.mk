@@ -7153,3 +7153,7 @@ pair-console-watch:
 	@exec _build/cargo/debug/agentos-console --pair-watch
 test-pair-console-watch:
 	/usr/bin/timeout -k 10 180 cargo test --locked --offline -p xtask --test pair_console -- --ignored --exact watch --nocapture
+
+.PHONY: test-pair-console-cut
+test-pair-console-cut:
+	/usr/bin/timeout -k 10 150 cargo test --locked --offline -p xtask --test pair_console -- --ignored --exact transport::cut --nocapture

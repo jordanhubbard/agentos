@@ -325,3 +325,6 @@ fn pair_watch_refuses_ambiguous_inputs_before_creating_an_archive() -> Result<()
     ensure!(!dest.exists());
     Ok(())
 }
+
+#[path = "pair_console/transport.rs"]
+mod transport;
