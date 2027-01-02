@@ -63,9 +63,7 @@ fn extract(archive: &Path, dest: &Path, names: impl IntoIterator<Item = String>)
     Ok(())
 }
 
-fn export(out: &Path) -> Result<()> {
-    let scratch = tempfile::tempdir_in(out)?;
-    let dir = scratch.path();
+fn prepare(dir: &Path) -> Result<(Value, Value)> {
     let kit = dir.join("pi-sources.tar");
     copy_input(Path::new(&env::var("PI_SOURCE_KIT")?), &kit, 128 << 20)?;
     check(&kit, pins(KIT).next().context("kit")?.0)?;
@@ -105,6 +103,18 @@ fn export(out: &Path) -> Result<()> {
     for (pin, name) in pins(OBJECTS) {
         check(&dir.join(BOARD).join(name), pin)?;
     }
+    Ok((inventory, files))
+}
+
+#[path = "pi_sdk.rs"]
+mod sdk;
+
+fn export(out: &Path) -> Result<()> {
+    let scratch = tempfile::tempdir_in(out)?;
+    let dir = scratch.path();
+    let (inventory, files) = prepare(dir)?;
+    let inputs = dir.join("inputs");
+    let sdk = inputs.join("sdk.tar.gz");
     let stage = dir.join("review");
     fs::create_dir(&stage)?;
     for (archive, prefix) in [

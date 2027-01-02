@@ -1,0 +1,14 @@
+51392d7e172aafed4bd2a3ec73401d1ca2bb5008
+Linux 7.0.0-56-generic x86_64
+aarch64-none-elf-gcc (Arm GNU Toolchain 15.2.Rel1 (Build arm-15.86)) 15.2.1 20251203
+GNU ld (Arm GNU Toolchain 15.2.Rel1 (Build arm-15.86)) 2.45.1.20251203
+Python 3.14.4
+clang version 23.0.0git (https://github.com/llvm/llvm-project.git f6e4e71fcdbff98cb060f87695c75f00b43bf918)
+LLD 23.0.0 (https://github.com/llvm/llvm-project.git f6e4e71fcdbff98cb060f87695c75f00b43bf918) (compatible with GNU linkers)
+llvm-objcopy, compatible with GNU objcopy
+LLVM (http://llvm.org/):
+cmake version 4.2.3
+1.13.2
+Version: DTC 1.7.2
+rustc 1.98.0 (88d9e12ae 2026-08-18)
+rustc 1.94.0 (4a4ef493e 2026-03-02)
