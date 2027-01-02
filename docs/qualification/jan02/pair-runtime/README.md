@@ -20,6 +20,8 @@ export PAIR_ROLE=pc-runtime
 make -s GUEST_OS=none pair-status
 make -s GUEST_OS=none pair-console
 make -s GUEST_OS=none pair-shell
+# To require the specific boot reviewed above, use the following instead.
+# PAIR_BOOT="reviewed-uuid" make -s GUEST_OS=none pair-shell-reviewed
 ```
 
 Exit the shell and use the boot UUID reviewed in that role's status

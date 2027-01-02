@@ -5,7 +5,7 @@ use anyhow::{ensure, Context, Result};
 use serde_json::Value;
 use std::process::{Command, Output};
 
-fn read(role: &str, operation: &str, boot: &str, offset: &str) -> Result<Output> {
+fn operator(role: &str, operation: &str, boot: &str, offset: &str) -> Result<Command> {
     let mut command = Command::new("/usr/bin/timeout");
     command
         .args(["-k", "2", "15", env!("CARGO_BIN_EXE_agentos-ssh"), "--pair"])
@@ -19,7 +19,11 @@ fn read(role: &str, operation: &str, boot: &str, offset: &str) -> Result<Output>
     if !offset.is_empty() {
         command.env("PAIR_OFFSET", offset);
     }
-    Ok(command.output()?)
+    Ok(command)
+}
+
+fn read(role: &str, operation: &str, boot: &str, offset: &str) -> Result<Output> {
+    Ok(operator(role, operation, boot, offset)?.output()?)
 }
 
 fn text(output: Output) -> Result<String> {
@@ -31,18 +35,24 @@ fn text(output: Output) -> Result<String> {
     Ok(String::from_utf8(output.stdout)?)
 }
 
-#[test]
-#[ignore = "requires serve-qemu-pair with stable console data on both roles"]
-fn resume() -> Result<()> {
-    let roles = ["arm-runtime", "pc-runtime"];
+const ROLES: [&str; 2] = ["arm-runtime", "pc-runtime"];
+
+fn current_boots() -> Result<Vec<String>> {
     let mut boots = Vec::new();
-    for role in roles {
+    for role in ROLES {
         let status: Value = serde_json::from_str(&text(read(role, "status", "", "")?)?)?;
         ensure!(status["role"] == role && status["root"] == true);
         boots.push(status["boot"].as_str().context("missing boot")?.to_owned());
     }
     ensure!(boots[0] != boots[1]);
-    for (i, role) in roles.into_iter().enumerate() {
+    Ok(boots)
+}
+
+#[test]
+#[ignore = "requires serve-qemu-pair with stable console data on both roles"]
+fn resume() -> Result<()> {
+    let boots = current_boots()?;
+    for (i, role) in ROLES.into_iter().enumerate() {
         let boot = &boots[i];
         let full = text(read(role, "console", "ignored", "invalid")?)?;
         let (header, body) = full.split_once('\n').context("missing frame")?;
@@ -81,6 +91,43 @@ fn resume() -> Result<()> {
             );
         }
         println!("{role} first={first} end={end} exact suffix, empty end and seven refusals");
+    }
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires serve-qemu-pair with both SSH managers"]
+fn reviewed_shell() -> Result<()> {
+    use std::{io::Write, process::Stdio};
+    let boots = current_boots()?;
+    for (i, role) in ROLES.into_iter().enumerate() {
+        for id in ["", &boots[1 - i], "00000000-0000-0000-0000-000000000000"] {
+            let denied = read(role, "shell-reviewed", id, "")?;
+            ensure!(
+                denied.status.code() == Some(1)
+                    && denied.stdout.is_empty()
+                    && String::from_utf8_lossy(&denied.stderr).contains("PAIR_BOOT"),
+                "missing reviewed boot refusal for {role}"
+            );
+        }
+        let boot = &boots[i];
+        let mut child = operator(role, "shell-reviewed", boot, "")?
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()?;
+        let sent = child.stdin.take().unwrap().write_all(
+            b"test -t 0 && test -t 1 && printf 'verified %s %s %s\\n' \"$(id -u)\" \"$(cat /etc/stage)\" \"$(cat /proc/sys/kernel/random/boot_id)\"\nexit\n"
+        );
+        let reply = child.wait_with_output()?;
+        sent?;
+        let body = text(reply)?;
+        let expected = format!("verified 0 {role} {boot}");
+        ensure!(
+            body.lines().filter(|line| *line == expected).count() == 1,
+            "missing or ambiguous root PTY proof for {role}"
+        );
+        println!("{role} reviewed root PTY and three boot refusals");
     }
     Ok(())
 }
