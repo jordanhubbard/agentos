@@ -1,0 +1,10 @@
+Compare FIFO25 against FIFO3 on Arm virt MCS. Only serial changes
+from 56 extra refill slots to 3, for five total entries per 1000 us.
+Keep 25 ms periods, 4% each, active scheduling contexts, priorities,
+IRQ handling, application ELFs and authority unchanged. Require 100
+paired generations per boot under pressure, 64 STATUS per batch with
+four denials, ordered output, unchanged loss and 1 s deadline checks.
+Run fifo3-1 fifo25-1 fifo25-2 fifo3-2 fifo3-3 fifo25-3 rx restored.
+Require all three candidates below 5% median rate loss and 10% p99
+increase separately in direct, batch and combined, plus receive and
+stock controls before considering 30. Preserve failures. No promotion.

@@ -1,0 +1,30 @@
+fifo25-1.log.gz
+median 25.2283
+p99 99.46
+median 25.5798
+p99 126.528
+fifo25-2.log.gz
+median 25.1641
+p99 151.13
+median 25.6583
+p99 299.015
+fifo25-3.log.gz
+median 25.2437
+p99 125.933
+median 25.5935
+p99 200.535
+fifo3-1.log.gz
+median 25.6612
+p99 178.639
+median 48.4612
+p99 154.603
+fifo3-2.log.gz
+median 25.3092
+p99 130.274
+median 49.1615
+p99 200.29
+fifo3-3.log.gz
+median 25.3102
+p99 176.753
+median 49.0607
+p99 175.812
