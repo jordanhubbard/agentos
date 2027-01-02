@@ -258,7 +258,7 @@ fn screen_captures<const N: usize>(
     let trio_control = names.clone().eq(["trio", "fifo16"]);
     let fifo_control = matches!(
         drivers.as_slice(),
-        [("fifo25", _), ("fifohalf" | "fifo3", _)]
+        [("fifo25", _), ("fifohalf" | "fifo28" | "fifo3", _)]
     );
     let mid_control =
         matches!(drivers.as_slice(), [("frame25", _), (variant, _)] if mid_variant(variant));
@@ -2763,6 +2763,7 @@ fn mid_variant(name: &str) -> bool {
         name,
         "fifohalf"
             | "fifo3"
+            | "fifo28"
             | "fifo32"
             | "fifo25"
             | "all25"
@@ -2919,6 +2920,10 @@ fn normalize_pilot(serial: &str, profile: &str) -> Result<String> {
         "fifo3" => (
             TRACE_BOUND.replace("2000/50000", "1000/25000 1000/25000 1000/25000"),
             TRACE_REFILLS.replace("56/56/56", "56/3/56"),
+        ),
+        "fifo28" => (
+            TRACE_BOUND.replace("2000/50000", "1000/25000 1120/28000 1000/25000"),
+            TRACE_REFILLS.to_owned(),
         ),
         "fifohalf" => (
             TRACE_BOUND.replace("2000/50000", "1000/25000 500/12500 1000/25000"),
