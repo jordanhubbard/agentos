@@ -529,17 +529,7 @@ fn qualify_inner(
             "incorrect firmware"
         );
         if no_com {
-            let ports = c.command("cat /proc/tty/driver/serial")?;
-            fs::write(out.join("ports"), &ports)?;
-            require_no_com(&ports)?;
-            ensure!(!image.join("serial").try_exists()?);
-            let inventory =
-                c.command("cat /sys/block/sda/ro && cat /sys/block/sda/device/../../../../serial")?;
-            fs::write(out.join("usb"), &inventory)?;
-            ensure!(
-                inventory == "1\nAOS-SETUP\n",
-                "wrong boot drive: {inventory:?}"
-            );
+            check_no_com(out, &image, &c)?;
         } else {
             let serial = fs::read_to_string(image.join("serial"))?;
             fs::write(out.join("serial"), &serial)?;
@@ -2014,4 +2004,18 @@ fn monitored_control() -> Result<()> {
             reboot::LateStatus::Resume,
         )
     })
+}
+fn check_no_com(out: &Path, image: &Path, c: &Client) -> Result<()> {
+    let ports = c.command("cat /proc/tty/driver/serial")?;
+    fs::write(out.join("ports"), &ports)?;
+    require_no_com(&ports)?;
+    ensure!(!image.join("serial").try_exists()?);
+    let inventory =
+        c.command("cat /sys/block/sda/ro && cat /sys/block/sda/device/../../../../serial")?;
+    fs::write(out.join("usb"), &inventory)?;
+    ensure!(
+        inventory == "1\nAOS-SETUP\n",
+        "wrong boot drive: {inventory:?}"
+    );
+    Ok(())
 }

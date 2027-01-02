@@ -48,6 +48,8 @@ enum Mode {
     Direct,
     Submit,
     Enrolled,
+    Portable,
+    Recovery,
     Interrupt,
     ManagerLoss,
 }
@@ -96,7 +98,8 @@ fn run(out: &Path, mode: Mode, installed: Option<(&Path, &File)>) -> Result<()> 
         copy_input(&inputs.join(name), &disk, 96 << 20)?;
         check(&disk, primary::pin(name))?;
     }
-    let (c, mut cmd) = manager_vm(tmp.path(), &image, true, false)?;
+    let portable = matches!(mode, Mode::Portable | Mode::Recovery);
+    let (c, mut cmd) = manager_with_console(tmp.path(), &image, true, false, portable)?;
     let mut machine = vm(&mut cmd, &out.join("qemu.log"))?;
     ensure!(menu_matches(
         &wait_screen(&c, "Select a board")?,
@@ -104,6 +107,9 @@ fn run(out: &Path, mode: Mode, installed: Option<(&Path, &File)>) -> Result<()> 
         false
     ));
     let mut monitor = UnixStream::connect(image.join("monitor"))?;
+    if portable {
+        check_no_com(out, &image, &c)?;
+    }
     load_adapter(&c)?;
     let reject = |command: &str, reason: &str| -> Result<()> {
         let reply = c.noninteractive(&c.key, command, &[])?;
@@ -147,13 +153,13 @@ fn run(out: &Path, mode: Mode, installed: Option<(&Path, &File)>) -> Result<()> 
         println!("no command after {reason}");
     }
     let placement = (mode != Mode::Direct)
-        .then(|| placement::Session::new(out, &c, mode == Mode::Enrolled))
+        .then(|| placement::Session::new(out, &c, mode))
         .transpose()?;
     let mut child = match &placement {
         Some(session) => session.submit()?,
         None => start(&c)?,
     };
-    let held = if mode == Mode::Interrupt {
+    let held = if matches!(mode, Mode::Interrupt | Mode::Recovery) {
         let dir = File::open(out.join("journal"))?;
         dir.try_lock()?;
         Some(dir)

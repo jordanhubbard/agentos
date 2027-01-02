@@ -6336,9 +6336,9 @@ management-reconcile-usb:
 management-history-usb:
 	cargo run --locked --offline -q -p xtask --bin agentos-place -- usb-history
 
-.PHONY: test-control-usb-enrolled test-control-usb-submit test-control-usb-interrupted
-test-control-usb-enrolled test-control-usb-submit test-control-usb-interrupted: export SSH_RECHECK_FIT := 1
-test-control-usb-enrolled test-control-usb-submit test-control-usb-interrupted:
+.PHONY: test-control-usb-portable test-control-usb-recovery test-control-usb-enrolled test-control-usb-submit test-control-usb-interrupted
+test-control-usb-portable test-control-usb-recovery test-control-usb-enrolled test-control-usb-submit test-control-usb-interrupted: export SSH_RECHECK_FIT := 1
+test-control-usb-portable test-control-usb-recovery test-control-usb-enrolled test-control-usb-submit test-control-usb-interrupted:
 	@test -n "$$PRIMARY_OUT" && test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
 	/usr/bin/timeout -k 10 180 cargo test --locked --offline -p xtask --test management -- --ignored --exact usb_boot::usb_progress::placement::$(patsubst test-control-usb-%,%,$@) --nocapture
 	@jq -e '.passed and .replies == 6 and .physical == false and .pi_executed == false' "$$MGMT_RESULT/result.json"
@@ -6690,24 +6690,32 @@ test-arm-release-disk-refusal:
 	@jq -e '.passed == true and .physical == false' "$$MGMT_RESULT/result.json"
 
 # Keep images, enrollment credentials and the disk writer out of this kit.
-.PHONY: export-media-preparation
+.PHONY: export-media-preparation export-management-operator
 export-media-preparation: media-readback
+export-media-preparation: private override KIT_BINS := agentos-media agentos-media-plan
+export-management-operator: private override KIT_BINS := agentos-place agentos-ssh
+export-media-preparation: private override KIT_ARCHIVE := preparation.tar
+export-management-operator: private override KIT_ARCHIVE := operator.tar
+export-media-preparation export-management-operator:
 	@set -eu; : "$${PRIVATE_OUT:?set PRIVATE_OUT}"; \
 	RUSTFLAGS="$${RUSTFLAGS:-} --remap-path-prefix=$${CARGO_HOME:-$$HOME/.cargo}=/cargo --remap-path-prefix=$$PWD=/agentos" \
-	  cargo build --locked --offline --target-dir _build/preparation -p xtask --bin agentos-media --bin agentos-media-plan
+	  cargo build --locked --offline --target-dir _build/preparation -p xtask $(addprefix --bin ,$(KIT_BINS))
 	@set -eu; umask 077; mkdir -m700 -- "$${PRIVATE_OUT:?set PRIVATE_OUT}"; \
 	out=$$(realpath "$$PRIVATE_OUT"); work=$$(mktemp -d "$$out/.kit.XXXXXXXX"); \
 	trap 'rm -rf -- "$$work"' EXIT; mkdir "$$work/files"; \
-	install -s -m700 _build/preparation/debug/agentos-media _build/preparation/debug/agentos-media-plan _build/tools/agentos-readback "$$work/files/"; \
+	install -s -m700 $(addprefix _build/preparation/debug/,$(KIT_BINS)) $(if $(filter export-media-preparation,$@),_build/tools/agentos-readback) "$$work/files/"; \
 	for tool in "$$work/files"/agentos-*; do \
 	  if LC_ALL=C grep -aFq -e "$$PWD/" -e "$$HOME/" "$$tool"; then echo "Embedded builder path in $$tool" >&2; exit 1; fi; \
 	done; \
 	install -m600 LICENSE "$$work/files/"; \
-	install -m600 tools/media-writer/PREPARATION.md "$$work/files/START.md"; \
-	install -m600 docs/qualification/jan02/usb-plan/OPERATOR.md "$$work/files/INVENTORY.md"; \
-	cd "$$work/files"; sha256sum LICENSE START.md INVENTORY.md agentos-* >SHA256SUMS; \
-	tar --mtime=@0 --owner=0 --group=0 --numeric-owner --sort=name -cf "$$work/preparation.tar" .; \
-	ln "$$work/preparation.tar" "$$out/preparation.tar"; cd "$$out"; sha256sum preparation.tar
+	if test "$@" = export-management-operator; then \
+	  install -m600 tools/management/OPERATOR.md "$$work/files/START.md"; \
+	else \
+	  install -m600 tools/media-writer/PREPARATION.md "$$work/files/START.md"; \
+	  install -m600 docs/qualification/jan02/usb-plan/OPERATOR.md "$$work/files/INVENTORY.md"; \
+	fi; cd "$$work/files"; sha256sum LICENSE START.md $(if $(filter export-media-preparation,$@),INVENTORY.md) agentos-* >SHA256SUMS; \
+	tar --mtime=@0 --owner=0 --group=0 --numeric-owner --sort=name -cf "$$work/$(KIT_ARCHIVE)" .; \
+	ln "$$work/$(KIT_ARCHIVE)" "$$out/$(KIT_ARCHIVE)"; cd "$$out"; sha256sum "$(KIT_ARCHIVE)"
 
 # Explicitly opt into the private, image-bearing version. Resolve and check
 # menu paths on the builder. The receiving side has no build dependencies.

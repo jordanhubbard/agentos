@@ -21,6 +21,8 @@ The [USB placement client](docs/qualification/jan02/usb-enrollment/) accepts
 the private option 5 enrollment and an independent host file digest for
 one explicit management boot. This authenticates the Linux manager.
 The UART endpoint remains unauthenticated.
+The [private operator archive](docs/qualification/jan02/no-com-enrollment/)
+packages the SSH and placement clients separately from keys and media.
 
 ### Release review for 0.10.0
 

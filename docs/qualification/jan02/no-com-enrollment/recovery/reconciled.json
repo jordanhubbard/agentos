@@ -1,0 +1,21 @@
+{
+  "job": "usb-reconcile",
+  "manager": "6067fd55-689b-4908-93e6-42b89e2544b8",
+  "members": 1,
+  "receipt": {
+    "after": 15522,
+    "before": 560,
+    "epoch": 2,
+    "request": "1d78d838d3197f1cf979b04b1edb7705",
+    "retired": 1,
+    "seq": 6,
+    "stopped": [
+      16181,
+      0,
+      16184,
+      0
+    ]
+  },
+  "request": "bbca5132000000000000000000000001",
+  "serial": "AOS-LAB"
+}

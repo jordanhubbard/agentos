@@ -19,7 +19,15 @@ fn read_json(path: &Path) -> Result<Value> {
 }
 
 pub(super) fn place(root: &Path, pool: &Value, job: &str) -> Command {
-    let mut cmd = Command::new(env!("CARGO_BIN_EXE_agentos-place"));
+    place_command(
+        Command::new(env!("CARGO_BIN_EXE_agentos-place")),
+        root,
+        pool,
+        job,
+    )
+}
+
+pub(super) fn place_command(mut cmd: Command, root: &Path, pool: &Value, job: &str) -> Command {
     cmd.arg(job)
         .env_remove("MGMT_ENROLLMENT")
         .env_remove("MGMT_HOST_SHA256")
