@@ -6598,3 +6598,21 @@ test-media-plan-usb: test-media-plan media-plan
 	  else grep -F "$$marker" "$$log"; ! grep -q '^{' "$$log" || exit 1; fi; \
 	  printf '{"scenario":"%s","passed":true}\n' "$$scenario" >> results.jsonl; \
 	done
+
+.PHONY: export-menu-transfer test-menu-transfer
+test-host: test-menu-transfer
+test-menu-transfer:
+	cargo test --locked --offline -p xtask --bin agentos-menu-kit
+
+export-menu-transfer: media-unpack
+	cargo build --locked --offline -p xtask --bin agentos-menu-kit
+	@set -eu; umask 077; test -n "$$MENU_DIR"; test -n "$$MENU_SHA256"; test -n "$$PRIVATE_OUT"; \
+	mkdir -m700 -- "$$PRIVATE_OUT"; out=$$(realpath "$$PRIVATE_OUT"); \
+	work=$$(mktemp -d "$$out/.work.XXXXXXXX"); trap 'rm -rf -- "$$work"' EXIT; \
+	root="$$work/files"; KIT_STAGE="$$root" _build/cargo/debug/agentos-menu-kit; \
+	$(MAKE) GUEST_OS=none LOCAL_SOURCE_OUT="$$work/src" export-local-installer-programs; \
+	install -m700 _build/tools/agentos-media "$$root/"; \
+	install -m600 LICENSE "$$work/src/setup-programs.tar" "$$root/"; \
+	cd "$$root"; sha256sum LICENSE START.md disks.sha256 agentos-media setup-programs.tar transfer/* >SHA256SUMS; \
+	tar --mtime=@0 --owner=0 --group=0 --numeric-owner --sort=name -cf "$$work/private.tar" .; \
+	ln "$$work/private.tar" "$$out/private.tar"; cd "$$out"; sha256sum private.tar

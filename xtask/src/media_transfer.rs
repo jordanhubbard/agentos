@@ -196,6 +196,22 @@ fn decode(
     Ok(pins)
 }
 
+/// Retain exactly the four files checked by the decoder for private export.
+/// Dropping the snapshot removes them, including on any validation failure.
+pub fn verified_snapshot(
+    parent: &Path,
+    root: &Path,
+    pin: &str,
+    sizes: (u64, u64),
+    setup: u64,
+) -> Result<(tempfile::TempDir, [String; 3])> {
+    ensure!(valid_capacity(setup, BASE), "invalid setup capacity");
+    let sizes = capacities(sizes.0, sizes.1)?;
+    let scratch = tempfile::tempdir_in(parent)?;
+    let hashes = decode(scratch.path(), root, pin, sizes, setup, None)?;
+    Ok((scratch, hashes))
+}
+
 /// Publish one selected regular file after validating all three images.
 /// Keep the candidate on the output filesystem for exclusive publication.
 pub fn receive(

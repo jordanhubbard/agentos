@@ -119,3 +119,6 @@ reported zero cancellation writes on both targets. QEMU booted the PC
 through desktop-port and desktop-usb. Arm U-Boot read the Pi payload
 without executing it. No physical installation or hardware compatibility
 claim follows. The transfer remains private.
+
+For a completed keyboard run, [export a private handoff](../menu-kit/)
+with its selected images, receiver and capacity-specific instructions.
