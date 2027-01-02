@@ -183,13 +183,18 @@ fn main() -> Result<ExitCode> {
         _ => unreachable!("validated operation"),
     }
     if matches!(mode.as_str(), "capture" | "text") {
-        return capture_reply(ssh, extra, mode == "text");
+        return capture_reply(ssh, extra, mode == "text", None);
     }
     let status = ssh.status()?;
     Ok(ExitCode::from(status.code().unwrap_or(255) as u8))
 }
 
-fn capture_reply(mut ssh: Command, extra: &[String], text: bool) -> Result<ExitCode> {
+fn capture_reply(
+    mut ssh: Command,
+    extra: &[String],
+    text: bool,
+    boot: Option<&str>,
+) -> Result<ExitCode> {
     let mut child = ssh.stdout(Stdio::piped()).spawn()?;
     let result = wire::bounded(child.stdout.take().expect("piped SSH stdout"));
     if result.is_err() {
@@ -201,6 +206,9 @@ fn capture_reply(mut ssh: Command, extra: &[String], text: bool) -> Result<ExitC
         return Ok(ExitCode::from(status.code().unwrap_or(255) as u8));
     }
     let frame = check_reply(&data, extra)?;
+    if let Some(expected) = boot {
+        ensure!(frame.boot_id == expected, "different collector boot");
+    }
     if text {
         console_text(
             &frame,

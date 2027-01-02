@@ -3,7 +3,7 @@
 For a trusted Linux x86-64 workstation with glibc, GNU timeout and
 OpenSSH. Authenticate operator.tar against a separately retained digest
 before extraction. Extract under a fresh private parent. Run
-`sha256sum --strict -c SHA256SUMS` before use. Keep the two clients
+`sha256sum --strict -c SHA256SUMS` before use. Keep all three clients
 together. Neither needs the checkout. Never install setuid.
 
 The installer runs on a separate Linux manager. Its SSH login grants
@@ -68,6 +68,48 @@ the following requests shutdown of both managers. Check supervisor exit
 and the next preflight before trying to use the saved pair again.
 
     ./agentos-ssh --pair "$PAIR_STATE" "$PAIR_ROLE" stop
+
+### Retain console output across disconnects
+
+Keep the verified clients together in a private directory. The console
+watcher starts its sibling agentos-ssh for each sample. With the same
+PAIR_STATE, PAIR_ROLE and reviewed PAIR_BOOT as above, select a new
+absolute directory under a private parent. Run separately for each role.
+
+    unset MGMT_PREVIOUS MGMT_PREVIOUS_SHA256 MGMT_USB PAIR_OFFSET MGMT_ARCHIVE_SHA256
+    export MGMT_ARCHIVE="/absolute/private/path/first"
+    export MGMT_SAMPLES=3 MGMT_INTERVAL_SECONDS=2
+    ./agentos-console --pair-watch
+
+Choose 1–256 samples spaced 1–60 seconds apart. Each connection has
+a 15 second timeout with a two second kill grace period. The process
+stops on error. Each success prints one JSON line after saving a raw
+frame. Keep the last archive_sha256 separately along with the role and
+reviewed boot. Raw frames may include secrets and terminal controls.
+Do not print them. Check skipped for discarded bytes.
+
+After completion or interruption, set MGMT_SAMPLES to the number of
+complete frames with receipts. Keep the archive path and any predecessor
+settings unchanged. Audit offline using the digest from the last receipt.
+
+    export MGMT_ARCHIVE_SHA256='replace-with-last-archive_sha256'
+    ./agentos-console --audit
+
+Require pin_verified, the expected boot_id and acceptable skipped count.
+If a receipt is missing or the audit fails, preserve the files and
+investigate before continuing. For a successful audit, use its last
+filename and last_sha256 to start a new segment on the same boot.
+
+    export MGMT_PREVIOUS="$MGMT_ARCHIVE/000"  # substitute the audited last filename
+    export MGMT_PREVIOUS_SHA256='replace-with-audited-last_sha256'
+    unset MGMT_ARCHIVE_SHA256
+    export MGMT_ARCHIVE="/absolute/private/path/second" MGMT_SAMPLES=3
+    ./agentos-console --pair-watch
+
+Retain all earlier segments and receipts. Each digest covers the direct
+predecessor frame and current segment. A reboot requires a fresh review
+and a new initial capture. An archive proves consistency with the saved
+digest under a trusted account. It cannot authenticate the attached board.
 
 ## Submit one option 5 Arm diagnostic
 
