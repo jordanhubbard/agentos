@@ -112,26 +112,11 @@ fn mapped_build(build: &mut Command, dir: &Path, layout: &str) -> Result<()> {
     Ok(())
 }
 
-fn rebuild(out: &Path, layout: &str) -> Result<()> {
-    let out = out.canonicalize()?;
-    let dir = out.join("work");
-    fs::create_dir(&dir)?;
-    let (_, files) = prepare(&dir)?;
-    extract(
-        &dir.join("pi-sources.tar"),
-        &dir,
-        [
-            "./boards/rpi5/admission.mk",
-            "./boards/rpi5/admission.c",
-            "./boards/rpi5/admission.system",
-            "./kernel/agentos-root-task/include/contracts/arm_admission.h",
-        ]
-        .map(String::from),
-    )?;
+fn build_sdk(out: &Path, dir: &Path, layout: &str, boards: &str) -> Result<PathBuf> {
     for project in ["microkit", "sel4"] {
         ok(Command::new("tar")
             .env_remove("TAR_OPTIONS")
-            .current_dir(&dir)
+            .current_dir(dir)
             .args(["--no-same-owner", "--no-same-permissions", "-xf"])
             .arg(format!("{project}.tar"))
             .output()?)?;
@@ -139,7 +124,7 @@ fn rebuild(out: &Path, layout: &str) -> Result<()> {
     let log = File::create_new(out.join("build.log"))?;
     let mut build = Command::new("python3");
     if layout != "standard" {
-        mapped_build(&mut build, &dir, layout)?;
+        mapped_build(&mut build, dir, layout)?;
     }
     let status = build
         .current_dir(dir.join("microkit"))
@@ -159,7 +144,7 @@ fn rebuild(out: &Path, layout: &str) -> Result<()> {
         .arg(dir.join("sel4"))
         .args([
             "--boards",
-            "rpi5b_2gb",
+            boards,
             "--configs",
             "debug",
             "--tool-target-triple",
@@ -172,25 +157,59 @@ fn rebuild(out: &Path, layout: &str) -> Result<()> {
         .status()?;
     ensure!(status.success(), "SDK build failed, see build.log");
     let sdk = dir.join("microkit/release/microkit-sdk-2.3.1");
-    let candidate = dir.join("microkit/release").join(BOARD);
-    let mut result = compare(&dir.join(BOARD), &candidate, &dir)?;
-    if layout != "standard" {
-        result["layout"] = json!(layout);
-    }
-    let payload = dir.join("admission");
-    let log = File::create_new(out.join("payload.log"))?;
+    Ok(sdk)
+}
+
+fn build_payload(out: &Path, dir: &Path, sdk: &Path, target: &str) -> Result<PathBuf> {
+    let (folder, logfile) = match target {
+        "rpi5b_2gb" => ("admission", "payload.log"),
+        "qemu_virt_aarch64" => ("virt", "virt.log"),
+        _ => anyhow::bail!("unsupported SDK board"),
+    };
+    let payload = dir.join(folder);
+    let log = File::create_new(out.join(logfile))?;
     let status = Command::new("make")
-        .current_dir(&dir)
+        .current_dir(dir)
         .env_remove("MAKEFLAGS")
         .env_remove("MFLAGS")
         .env_remove("MAKEOVERRIDES")
-        .args(["-f", "boards/rpi5/admission.mk", "all", "TARGET=rpi5b_2gb"])
+        .args(["-f", "boards/rpi5/admission.mk", "all"])
+        .arg(format!("TARGET={target}"))
         .arg(format!("SDK={}", sdk.display()))
         .arg(format!("OUT={}", payload.display()))
         .stdout(log.try_clone()?)
         .stderr(log)
         .status()?;
     ensure!(status.success(), "admission build failed, see payload.log");
+    Ok(payload)
+}
+
+#[path = "pi_disk.rs"]
+mod disk;
+
+fn rebuild(out: &Path, layout: &str) -> Result<()> {
+    let out = out.canonicalize()?;
+    let dir = out.join("work");
+    fs::create_dir(&dir)?;
+    let (_, files) = prepare(&dir)?;
+    extract(
+        &dir.join("pi-sources.tar"),
+        &dir,
+        [
+            "./boards/rpi5/admission.mk",
+            "./boards/rpi5/admission.c",
+            "./boards/rpi5/admission.system",
+            "./kernel/agentos-root-task/include/contracts/arm_admission.h",
+        ]
+        .map(String::from),
+    )?;
+    let sdk = build_sdk(&out, &dir, layout, "rpi5b_2gb")?;
+    let candidate = dir.join("microkit/release").join(BOARD);
+    let mut result = compare(&dir.join(BOARD), &candidate, &dir)?;
+    if layout != "standard" {
+        result["layout"] = json!(layout);
+    }
+    let payload = build_payload(&out, &dir, &sdk, "rpi5b_2gb")?;
     let image = payload.join("agentos.img");
     let digest = hash(&image)?;
     let same = files["agentos.img"]["sha256"] == digest;

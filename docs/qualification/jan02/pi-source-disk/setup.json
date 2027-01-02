@@ -1,0 +1,23 @@
+{
+  "base_transfer": {
+    "directory": "/var/tmp/aos-keyboard-audit.NdUx8XMX/full/review/_build/evidence/installer-local-kit-y5Amyt/transfer",
+    "manifest_sha256": "000930c6e711c27c3e204404042a2159f074a614944af34e455a1ead822f4a93"
+  },
+  "diagnostic_only": true,
+  "fit": null,
+  "installer": "/var/tmp/aos-keyboard-audit.NdUx8XMX/full/review/_build/evidence/keyboard-Pi3iuS/setup/installer.raw",
+  "keyboard": "/var/tmp/aos-keyboard-audit.NdUx8XMX/full/review/_build/evidence/keyboard-Pi3iuS/keyboard/result.json",
+  "package": "/var/tmp/aos-keyboard-audit.NdUx8XMX/full/review/_build/evidence/installer-local-kit-y5Amyt/result.json",
+  "passed": true,
+  "pc99_bytes": 8000000000,
+  "physical": false,
+  "pi5b_bytes": 16000000000,
+  "provision": "/var/tmp/aos-keyboard-audit.NdUx8XMX/full/review/_build/evidence/provision-O5rUxg/result.json",
+  "schema": 1,
+  "setup_bytes": 134217728,
+  "sha256": "e43f2d20f06ba670ce118a2e94848ed23df0c5badeeb65976f1781676143397e",
+  "transfer": {
+    "directory": "/var/tmp/aos-keyboard-audit.NdUx8XMX/full/review/_build/evidence/installer-local-kit-y5Amyt/transfer",
+    "manifest_sha256": "000930c6e711c27c3e204404042a2159f074a614944af34e455a1ead822f4a93"
+  }
+}

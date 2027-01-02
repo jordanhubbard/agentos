@@ -1,0 +1,47 @@
+7c50bcb38642a8200354393cc5889954e280e43d0376d9a28b2dc09a3121ef86  first/work/fat.bin
+ea2a0f9a673a05203eca3a76f5e7817cbfd62772e8ffca357a97a99d6910c572  first/work/pi.raw
+ Volume in drive : is AGENTOS
+ Volume Serial Number is 414F-5335
+Directory for ::/
+
+LICENC~1 BRO      1594 2024-07-08   0:00  LICENCE.broadcom
+agentos  img   2825196 2024-07-08   0:00
+BCM271~1 DTB     79532 2024-07-08   0:00  bcm2712-rpi-5-b.dtb
+config   txt        82 2024-07-08   0:00
+fixup4   dat      5366 2024-07-08   0:00
+start4   elf   2235008 2024-07-08   0:00
+u-boot   bin    635368 2024-07-08   0:00
+        7 files           5 782 146 bytes
+                         93 039 616 bytes free
+
+0e8273fa7220bd9df040dbd71be41eb56601ad424132cbf09d1ce69941e016a9  final/work/fat.bin
+e7c5f29e0f5cdb007ba4787d0611a824ba2072563aa3b08b0968811989d0b58f  final/work/pi.raw
+ Volume in drive : is AGENTOS
+ Volume Serial Number is 414F-5335
+Directory for ::/
+
+LICENC~1 BRO      1594 2024-07-07  17:00  LICENCE.broadcom
+agentos  img   2825196 2024-07-07  17:00
+BCM271~1 DTB     79532 2024-07-07  17:00  bcm2712-rpi-5-b.dtb
+config   txt        82 2024-07-07  17:00
+fixup4   dat      5366 2024-07-07  17:00
+start4   elf   2235008 2024-07-07  17:00
+u-boot   bin    635368 2024-07-07  17:00
+        7 files           5 782 146 bytes
+                         93 039 616 bytes free
+
+0e8273fa7220bd9df040dbd71be41eb56601ad424132cbf09d1ce69941e016a9  second-root/work/fat.bin
+e7c5f29e0f5cdb007ba4787d0611a824ba2072563aa3b08b0968811989d0b58f  second-root/work/pi.raw
+ Volume in drive : is AGENTOS
+ Volume Serial Number is 414F-5335
+Directory for ::/
+
+LICENC~1 BRO      1594 2024-07-07  17:00  LICENCE.broadcom
+agentos  img   2825196 2024-07-07  17:00
+BCM271~1 DTB     79532 2024-07-07  17:00  bcm2712-rpi-5-b.dtb
+config   txt        82 2024-07-07  17:00
+fixup4   dat      5366 2024-07-07  17:00
+start4   elf   2235008 2024-07-07  17:00
+u-boot   bin    635368 2024-07-07  17:00
+        7 files           5 782 146 bytes
+                         93 039 616 bytes free

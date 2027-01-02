@@ -63,10 +63,7 @@ fn extract(archive: &Path, dest: &Path, names: impl IntoIterator<Item = String>)
     Ok(())
 }
 
-fn prepare(dir: &Path) -> Result<(Value, Value)> {
-    let kit = dir.join("pi-sources.tar");
-    copy_input(Path::new(&env::var("PI_SOURCE_KIT")?), &kit, 128 << 20)?;
-    check(&kit, pins(KIT).next().context("kit")?.0)?;
+fn stage_sdk_sources(dir: &Path) -> Result<()> {
     let src = PathBuf::from(env::var("PI_SDK_SOURCES")?);
     ensure!(src.symlink_metadata()?.is_dir());
     for (pin, name) in pins(SOURCES) {
@@ -74,6 +71,14 @@ fn prepare(dir: &Path) -> Result<(Value, Value)> {
         copy_input(&src.join(name), &path, 16 << 20)?;
         check(&path, pin)?;
     }
+    Ok(())
+}
+
+fn prepare(dir: &Path) -> Result<(Value, Value)> {
+    let kit = dir.join("pi-sources.tar");
+    copy_input(Path::new(&env::var("PI_SOURCE_KIT")?), &kit, 128 << 20)?;
+    check(&kit, pins(KIT).next().context("kit")?.0)?;
+    stage_sdk_sources(dir)?;
     let inventory: Value = serde_json::from_str(INVENTORY)?;
     let files = board_files(&inventory)?;
     extract(

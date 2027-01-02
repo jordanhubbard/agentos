@@ -1,0 +1,12 @@
+Build the pinned Pi 5B diagnostic disk from tracked admission code,
+Microkit, seL4 and U-Boot sources, locked toolchains and Pi firmware.
+Use an input directory without sdk.tar.gz and unset PI_SOURCE_KIT.
+Require original CNode layout, exact seven files, FAT and disk pins,
+partition verification, file readback and read-only filesystem check.
+Reject missing or changed inputs before building and refuse output reuse.
+Retest the preceding SDK comparison. No boot, physical write or release.
+
+Integration adds the QEMU reader required beside PI_REBUILT. Build
+qemu_virt_aarch64 too and require both CNode comparisons and all ten
+rebuild pins. Exercise the existing menu with the fresh Pi source disk
+and pinned PC rebuild. Keep physical deployment outside this test.
