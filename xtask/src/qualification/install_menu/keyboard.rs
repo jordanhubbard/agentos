@@ -138,7 +138,7 @@ fn fitted_transfer(
     Ok(json!({"directory":dest,"manifest_sha256":digest}))
 }
 
-fn setup_digest(image: &Path, size: u64) -> Result<String> {
+pub(super) fn setup_digest(image: &Path, size: u64) -> Result<String> {
     use sha2::{Digest, Sha256};
     let (mut input, len) = bounded_input(image, size)?;
     let mut hash = Sha256::new();
@@ -150,7 +150,8 @@ fn setup_digest(image: &Path, size: u64) -> Result<String> {
 }
 
 fn check_written(report: &Value, setup: &str, written: &Value) -> Result<()> {
-    let pair = super::super::provision::WrittenPair::keyboard(report)?;
+    use super::super::provision::{WrittenPair, WrittenProfile};
+    WrittenPair::check_installed(report, WrittenProfile::Diagnostic, &written["targets"])?;
     ensure!(
         written["passed"] == true
             && written["physical"] == false
@@ -161,12 +162,11 @@ fn check_written(report: &Value, setup: &str, written: &Value) -> Result<()> {
     for name in ["pc99", "pi5b"] {
         let expected = &report["evidence"][name];
         ensure!(
-            written[name] == expected["sha256"]
-                && written["targets"][name]["disk_id"] == expected["disk_id"],
+            written[name] == expected["sha256"],
             "different installed {name} disk"
         );
     }
-    pair.check_report(&written["targets"])
+    Ok(())
 }
 
 pub(super) fn build(mut provision: Command, plan: &Plan, size: u64, reader: &Path) -> Result<()> {
@@ -225,7 +225,7 @@ pub(super) fn build(mut provision: Command, plan: &Plan, size: u64, reader: &Pat
         cmd
     };
     if plan.ssh {
-        return super::ssh::build(make, &source, size, &pc, &pi, plan.control);
+        return super::ssh::build(make, &source, size, &report, reader, plan.control);
     }
     step(
         &work,

@@ -1,0 +1,19 @@
+{
+  "base_sha256": "137ee5048566659f91a3728468653a41403c792015f509695f8877eac66edc21",
+  "diagnostic_only": true,
+  "host_pub_sha256": "b8730316ecef3bfed11d347f094e9d9db5c104043c68ed711c683ccfcc469926",
+  "installed_ssh": false,
+  "installer": "/var/tmp/aos-sshverify.zwid1qvW/control/ssh-setup.raw",
+  "operator_check": "/var/tmp/aos-sshverify.zwid1qvW/control/write/operator.json",
+  "passed": true,
+  "pc99_sha256": "95bc04e69c4b1cd50dfcd3068c064e43d4a6579423b2238ee79daa196384d625",
+  "pc_observer": "/var/tmp/aos-sshverify.zwid1qvW/control/write/observer.json",
+  "physical": false,
+  "pi5b_sha256": "d33284e9a42d2cbdca2f94b915da2ffb4fffabd388911eced4db3b513c8c6787",
+  "pi_executed": false,
+  "pi_uart_control": true,
+  "provision": "/var/tmp/aos-keyboard-audit.NdUx8XMX/full/review/_build/evidence/provision-d2YWYB/result.json",
+  "schema": 1,
+  "setup_bytes": 201327104,
+  "sha256": "fc94956b93f68cca5a4450fb6c911890ef6c880782d31710f0077f9383f7cf99"
+}

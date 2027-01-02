@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-2-Clause
 use super::*;
-use xtask::cmd_test::qualification::WrittenProfile;
+use xtask::cmd_test::qualification::{WrittenPair, WrittenProfile};
 #[path = "access.rs"]
 mod access;
 #[path = "dual_console.rs"]
@@ -163,6 +163,7 @@ enum UsbMode {
     Enrolled,
     FittedLoopback,
     FittedTargets(WrittenProfile),
+    MenuTargets(WrittenPair),
     MonitoredLoopback,
     MonitoredControl,
     NoCom,
@@ -172,6 +173,9 @@ enum UsbMode {
 
 impl UsbMode {
     fn control(&self) -> bool {
+        if let Self::MenuTargets(pair) = self {
+            return pair.pi_control();
+        }
         matches!(
             self,
             Self::PiControl
@@ -182,7 +186,17 @@ impl UsbMode {
         )
     }
     fn monitored(&self) -> bool {
-        matches!(self, Self::MonitoredLoopback | Self::MonitoredControl)
+        matches!(
+            self,
+            Self::MonitoredLoopback | Self::MonitoredControl | Self::MenuTargets(_)
+        )
+    }
+    fn targets(&self) -> Option<WrittenPair> {
+        match self {
+            Self::MenuTargets(pair) => Some(*pair),
+            Self::FittedTargets(profile) => Some((*profile).into()),
+            _ => None,
+        }
     }
     fn combined(&self) -> bool {
         self.monitored() || matches!(self, Self::Combined)
@@ -251,7 +265,7 @@ fn qualify_inner(
     let gateway = matches!(mode, UsbMode::Gateway);
     let monitored = mode.monitored();
     let combined = mode.combined();
-    let postflight = matches!(mode, UsbMode::FittedTargets(_));
+    let postflight = mode.targets().is_some();
     let stay = postflight || combined || matches!(mode, UsbMode::Stay);
     let control = mode.control();
     if control {
@@ -617,7 +631,7 @@ fn qualify_inner(
         .args(["-c", "SHA256SUMS"])
         .output()?)?;
     fs::copy(image.join("SHA256SUMS"), out.join("SHA256SUMS"))?;
-    if let UsbMode::FittedTargets(profile) = mode {
+    if let Some(profile) = mode.targets() {
         use anyhow::Context;
         // Keep the original write descriptors open. Only expose the two
         // disk names to the shared target checks, never operator material.
@@ -626,7 +640,7 @@ fn qualify_inner(
             fs::hard_link(image.join(name), disks.path().join(name))?;
         }
         let targets = local::verify_written(
-            profile.into(),
+            profile,
             out,
             &disks,
             &held,
@@ -1764,15 +1778,34 @@ fn fitted_control_targets() -> Result<()> {
 }
 
 fn fitted_written(profile: WrittenProfile) -> Result<()> {
+    fitted_check(UsbMode::FittedTargets(profile))
+}
+
+#[test]
+#[ignore = "fresh monitored diagnostic SSH installation from the menu"]
+fn menu_diagnostic() -> Result<()> {
+    menu_written(WrittenProfile::Diagnostic)
+}
+
+#[test]
+#[ignore = "fresh monitored Pi control SSH installation from the menu"]
+fn menu_control() -> Result<()> {
+    menu_written(WrittenProfile::PiControl)
+}
+
+fn menu_written(profile: WrittenProfile) -> Result<()> {
+    let receipt = PathBuf::from(
+        env::var_os("BOOT_RECEIPT").ok_or_else(|| anyhow::anyhow!("missing provision receipt"))?,
+    );
+    fitted_check(UsbMode::MenuTargets(WrittenPair::menu_receipt(
+        &receipt, profile,
+    )?))
+}
+
+fn fitted_check(mode: UsbMode) -> Result<()> {
     ensure!(env::var("SSH_RECHECK_FIT")? == "1");
     report("MGMT_RESULT", |out| {
-        qualify_inner(
-            out,
-            UsbMode::FittedTargets(profile),
-            None,
-            false,
-            reboot::LateStatus::Resume,
-        )
+        qualify_inner(out, mode, None, false, reboot::LateStatus::Resume)
     })
 }
 

@@ -5806,11 +5806,16 @@ check-installer-ssh-targets check-installer-ssh-control-targets:
 	/usr/bin/timeout -k 5 90 cargo test --locked --offline -p xtask --test management -- --ignored --exact usb_boot::stay::$(SSH_TARGET_REPLAY) >"$$log" || { cat "$$log"; exit 1; }; \
 	cat "$$log"; grep -Fx 'test usb_boot::stay::$(SSH_TARGET_REPLAY) ... ok' "$$log"
 
-.PHONY: test-installer-monitored check-installer-monitored
-test-installer-monitored: export SSH_RECHECK_FIT := 1
-test-installer-monitored:
+.PHONY: test-installer-monitored check-installer-monitored test-installer-ssh-menu-targets test-pi-control-menu-targets
+test-installer-monitored: private override MONITOR_TEST := monitored_loopback
+test-installer-ssh-menu-targets: private override MONITOR_TEST := menu_diagnostic
+test-pi-control-menu-targets: private override MONITOR_TEST := menu_control
+test-installer-monitored test-installer-ssh-menu-targets test-pi-control-menu-targets: export SSH_RECHECK_FIT := 1
+test-installer-monitored test-installer-ssh-menu-targets test-pi-control-menu-targets:
 	@test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
-	/usr/bin/timeout -k 10 3000 cargo test --locked --offline -p xtask --test management -- --ignored --exact usb_boot::monitored_loopback --nocapture
+	@if test "$@" != test-installer-monitored; then test -n "$$PI_READER" && test -n "$$BOOT_RECEIPT"; fi
+	/usr/bin/timeout -k 10 3000 cargo test --locked --offline -p xtask --test management -- --ignored --exact usb_boot::$(MONITOR_TEST) --nocapture
+	@if test "$@" != test-installer-monitored; then test -s "$$MGMT_RESULT/targets.json"; fi
 	@$(MAKE) GUEST_OS=none check-installer-monitored
 
 check-installer-monitored:
