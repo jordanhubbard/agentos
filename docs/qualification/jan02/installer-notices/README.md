@@ -3,6 +3,9 @@
 [Criteria](criteria.txt) · [Binary and source mapping](packages.json) ·
 [Output hashes](SHA256SUMS) · [Common text pins](../../../../boards/installer/common-licenses.sha256)
 
+See the [keyboard link inventory](../keyboard-link/) for static GCC inputs
+and the private frontend notice export.
+
 Use the [standard keyboard setup source bundle](../../jan01/usb-sources/)
 on a trusted Ubuntu builder with the same offline prerequisites and
 /usr/share/common-licenses from base-files 14ubuntu6.3. Allow several
