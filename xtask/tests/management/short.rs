@@ -48,6 +48,20 @@ pub(super) fn counts(wire: &[u8]) -> Result<[u64; 6]> {
     Ok(values)
 }
 
+// Both placement probes stop at the same frame boundary and preserve the manager clock.
+pub(super) fn pause_after_third(dir: &Path, tx: &Path) -> Result<u128> {
+    let mut qmp = qmp_reader(dir, true)?;
+    qmp(Some(json!({"execute":"stop"})))?;
+    ensure!(qmp(Some(json!({"execute":"query-status"})))?["status"] == "paused");
+    let paused = Instant::now();
+    ensure!(fs::metadata(tx)?.len() == 117);
+    sleep(Duration::from_millis(480));
+    qmp(Some(json!({"execute":"cont"})))?;
+    let elapsed = paused.elapsed().as_micros();
+    ensure!(qmp(Some(json!({"execute":"query-status"})))?["status"] == "running");
+    Ok(elapsed)
+}
+
 fn failed(out: &Path, label: &str, reply: Output) -> Result<String> {
     fs::write(out.join(label), &reply.stderr)?;
     ensure!(
@@ -121,15 +135,7 @@ fn refusal() -> Result<()> {
                 ensure!(!client.is_finished() && start.elapsed().as_secs() < 8);
                 sleep(Duration::from_millis(2));
             }
-            let mut qmp = qmp_reader(dir, true)?;
-            qmp(Some(json!({"execute":"stop"})))?;
-            ensure!(qmp(Some(json!({"execute":"query-status"})))?["status"] == "paused");
-            let paused = Instant::now();
-            ensure!(fs::metadata(&tx)?.len() == 117);
-            sleep(Duration::from_millis(480));
-            qmp(Some(json!({"execute":"cont"})))?;
-            let elapsed = paused.elapsed().as_micros();
-            ensure!(qmp(Some(json!({"execute":"query-status"})))?["status"] == "running");
+            let elapsed = pause_after_third(dir, &tx)?;
             Ok((client.join().unwrap()?, elapsed))
         })?;
         let wire = fs::read(&tx)?;

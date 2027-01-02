@@ -5281,11 +5281,12 @@ pair-shell:
 
 fence-qemu-pair: export AOS_PORT_AUDIT := 1
 fence-qemu-pair: export AOS_QUEUE_AUDIT := 1
-.PHONY: boot-qemu-pair check-qemu-pair fence-qemu-pair recover-qemu-pair finish-qemu-pair interrupt-qemu-pair
-boot-qemu-pair check-qemu-pair fence-qemu-pair recover-qemu-pair finish-qemu-pair interrupt-qemu-pair:
+short-qemu-pair: export AOS_LATE_TX := 1
+.PHONY: boot-qemu-pair check-qemu-pair fence-qemu-pair recover-qemu-pair finish-qemu-pair interrupt-qemu-pair short-qemu-pair
+boot-qemu-pair check-qemu-pair fence-qemu-pair recover-qemu-pair finish-qemu-pair interrupt-qemu-pair short-qemu-pair:
 	@test -n "$$PAIR_STATE"
 	@set -eu; umask 077; log=$$(mktemp); trap 'rm -f "$$log"' EXIT; \
-	case "$@" in finish-qemu-pair) scenario=finish ;; interrupt-qemu-pair) scenario=interrupt ;; boot-qemu-pair) scenario=boot ;; fence-qemu-pair) scenario=fence ;; recover-qemu-pair) scenario=recover ;; *) scenario=preflight ;; esac; \
+	case "$@" in short-qemu-pair) scenario=short_progress ;; finish-qemu-pair) scenario=finish ;; interrupt-qemu-pair) scenario=interrupt ;; boot-qemu-pair) scenario=boot ;; fence-qemu-pair) scenario=fence ;; recover-qemu-pair) scenario=recover ;; *) scenario=preflight ;; esac; \
 	env -u MGMT_ARM -u PC99_ADMIT_DISK -u USB_MODULE -u BOOT_RECEIPT -u BOOT_DISKS \
 	  /usr/bin/timeout -k 10 600 cargo test --locked --offline -p xtask --test management -- --ignored --exact saved::$$scenario --nocapture >"$$log" 2>&1 || { cat "$$log"; exit 1; }; \
 	cat "$$log"; grep -qF "test saved::$$scenario ... ok" "$$log"

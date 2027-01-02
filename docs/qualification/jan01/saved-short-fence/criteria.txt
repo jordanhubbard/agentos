@@ -1,0 +1,10 @@
+#468 disposable QEMU only. New installation, interrupt Arm progress
+by pausing QEMU after its third reply. No relaxed success criterion.
+Require six real replies showing short count then unchanged stop, matching
+failed submit and inspect, prior PC completion and unconfirmed Arm
+reservation. Both managers and both targets must be killed and reaped.
+Original boot must fail. Ordinary boot and damaged evidence must be
+refused. Explicit recovery on the same disks must reject old manager,
+completed and pending IDs including the short request, run new jobs
+and retain previous outcome and journal entries. No converting existing
+incomplete boots. Regress older evidence and preflight.

@@ -28,6 +28,62 @@ pub(super) fn place(root: &Path, pool: &Value, job: &str) -> Command {
     cmd
 }
 
+// A fenced short job has a reservation, never a completion receipt.
+pub(super) struct Witness {
+    pub manager: String,
+    pub request: String,
+    pub receipt: Option<Value>,
+}
+
+pub(super) fn witness(dir: &Path, name: &str) -> Result<Witness> {
+    let (manager, request, receipt) =
+        if name == "arm-reconciled.json" && saved::progress::present(dir)? {
+            let fence = saved::progress::receipt(dir)?;
+            let refusal = &fence["refusal"];
+            (refusal["boot"].clone(), refusal["request"].clone(), None)
+        } else {
+            let entry = read_json(&dir.join(name))?;
+            (
+                entry["manager"].clone(),
+                entry["receipt"]["request"].clone(),
+                Some(entry["receipt"].clone()),
+            )
+        };
+    Ok(Witness {
+        manager: manager.as_str().context("manager")?.into(),
+        request: request.as_str().context("request")?.into(),
+        receipt,
+    })
+}
+
+impl Witness {
+    fn challenges(&self, dir: &Path, pending: &str) -> Result<Vec<(String, &'static str)>> {
+        let completed = if self.receipt.is_some() {
+            self.request.clone()
+        } else {
+            // Keep testing a real completed ID even after consecutive failures.
+            let initial = read_json(
+                &dir.parent()
+                    .context("pair root")?
+                    .join("arm-reconciled.json"),
+            )?;
+            initial["receipt"]["request"]
+                .as_str()
+                .context("installation request")?
+                .to_owned()
+        };
+        let mut cases = vec![
+            (self.request.clone(), "stale manager boot"),
+            (completed, "request already completed"),
+            (pending.repeat(32), "request reservation unavailable"),
+        ];
+        if self.receipt.is_none() {
+            cases.push((self.request.clone(), "request reservation unavailable"));
+        }
+        Ok(cases)
+    }
+}
+
 impl Prior<'_> {
     pub fn challenge(&self, pool: &Value, pc: &Client, arm: &Client) -> Result<()> {
         let (last, output) = match self.source {
@@ -35,7 +91,7 @@ impl Prior<'_> {
             Previous::Saved { last, output } => (last, output),
         };
         let mut events = File::create_new(output.join("challenges.jsonl"))?;
-        for (index, node, key, witness, job, pending) in [
+        for (index, node, key, name, job, pending) in [
             (
                 0,
                 arm,
@@ -56,19 +112,13 @@ impl Prior<'_> {
             if let Previous::InProcess { keys } = self.source {
                 node.deny(&keys.join(key), "Permission denied")?;
             }
-            let prior = read_json(&last.join(witness))?;
-            let retired = prior["manager"].as_str().context("missing prior manager")?;
-            let id = prior["receipt"]["request"]
-                .as_str()
-                .context("missing prior request")?;
-            ensure!(pool[0]["boot"] != retired && pool[1]["boot"] != retired);
+            let prior = witness(last, name)?;
+            let retired = &prior.manager;
+            ensure!(pool[0]["boot"] != *retired && pool[1]["boot"] != *retired);
             let mut stale = pool.clone();
             stale[index]["boot"] = json!(retired);
-            for (members, request, reason) in [
-                (&stale, id.to_string(), "stale manager boot"),
-                (pool, id.to_string(), "request already completed"),
-                (pool, pending.repeat(32), "request reservation unavailable"),
-            ] {
+            for (i, (request, reason)) in prior.challenges(last, pending)?.into_iter().enumerate() {
+                let members = if i == 0 { &stale } else { pool };
                 let reply = place(self.root, members, job)
                     .env("MGMT_REQUEST", &request)
                     .output()?;
@@ -132,49 +182,35 @@ fn check_challenges(root: &Path, events: &[Value]) -> Result<()> {
     verify_challenges(root, &root.join("restart"), events)
 }
 pub(super) fn verify_challenges(root: &Path, next: &Path, events: &[Value]) -> Result<()> {
-    ensure!(events.len() == 6);
-    for (group, job, witness, pending) in [
-        (0, "arm-progress", "arm-reconciled.json", "a"),
-        (1, "pc99-survivor", "reconciled.json", "b"),
+    let mut events = events.iter();
+    for (job, name, pending) in [
+        ("arm-progress", "arm-reconciled.json", "a"),
+        ("pc99-survivor", "reconciled.json", "b"),
     ] {
-        let old = read_json(&root.join(witness))?;
-        let new = read_json(&next.join(witness))?;
-        let id = old["receipt"]["request"]
-            .as_str()
-            .context("missing request")?;
-        for (i, why) in [
-            "stale manager boot",
-            "request already completed",
-            "request reservation unavailable",
-        ]
-        .iter()
-        .enumerate()
-        {
-            let event = &events[group * 3 + i];
+        let old = witness(root, name)?;
+        let new = witness(next, name)?;
+        for (i, (id, why)) in old.challenges(root, pending)?.into_iter().enumerate() {
+            let event = events.next().context("missing challenge")?;
             ensure!(
                 event["job"] == job
-                    && event["reason"] == *why
+                    && event["reason"] == why
                     && event["stderr"]
                         .as_str()
                         .is_some_and(|msg| msg.contains(why))
-                    && event["retired"] == old["manager"]
-                    && event["current"] == new["manager"]
-                    && &event["presented"]
+                    && event["retired"] == old.manager
+                    && event["current"] == new.manager
+                    && event["presented"]
                         == if i == 0 {
-                            &old["manager"]
+                            old.manager.as_str()
                         } else {
-                            &new["manager"]
+                            new.manager.as_str()
                         }
-                    && event["request"]
-                        == if i == 2 {
-                            pending.repeat(32)
-                        } else {
-                            id.to_owned()
-                        },
+                    && event["request"] == id,
                 "bad {job} restart challenge {i}"
             );
         }
     }
+    ensure!(events.next().is_none());
     Ok(())
 }
 

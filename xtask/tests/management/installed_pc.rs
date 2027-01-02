@@ -484,7 +484,7 @@ pub(super) fn run_pc(
         deny(&pool, "PC admission unavailable")?;
     }
     ensure!(arm_target.0.try_wait()?.is_none() && target.0.try_wait()?.is_none());
-    let counters = installed_pair::placement(
+    let placement = installed_pair::placement(
         out,
         &pc,
         arm,
@@ -495,7 +495,27 @@ pub(super) fn run_pc(
         journal,
         prior.map(|p| p.root),
         addressed.as_ref(),
-    )?;
+    );
+    let counters = match placement {
+        Err(err)
+            if matches!(
+                prior,
+                Some(restart::Prior {
+                    source: restart::Previous::Saved { .. },
+                    ..
+                })
+            ) && saved::progress::present(out)? =>
+        {
+            ensure!(management_boot(&pc)? == boot && management_boot(arm)? == other);
+            saved::progress::capture(dir, out, &boot, &other, arm_target.0.id(), target.0.id())?;
+            pc.command("rm /root/.ssh/authorized_keys")?;
+            pc.deny(&pc.key, "Permission denied")?;
+            history::kill_manager(&mut target, out, "pc-target")?;
+            history::kill_manager(&mut manager, out, "pc-runtime")?;
+            return Err(err.context(saved::progress::Short));
+        }
+        other => other?,
+    };
     ensure!(target.0.try_wait()?.is_none() && arm_target.0.try_wait()?.is_none());
     ensure!(management_boot(&pc)? == boot && management_boot(arm)? == other);
     if let Some(restart::Prior {
