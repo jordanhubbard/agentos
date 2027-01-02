@@ -5,6 +5,45 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.11.0] - 2027-01-02
+
+### Rehearse a keyboard installation
+
+On a Linux KVM host with the [private trial inputs](docs/qualification/jan02/offline-targets/),
+run `make GUEST_OS=none test-installer-offline-targets`. The installer
+checks the received images and writes two disposable USB files. The PC
+diagnostic booted twice under QEMU. An Arm virt reader checked the Pi
+payload without executing it. A substituted reader failed the final
+check after both writes succeeded. Keep the original inputs for rollback
+and discard only the disposable trial directory.
+
+The public release includes source, SDK and evidence. The private
+installer, third-party images and credentials are excluded. These tests
+do not qualify a physical install or a persistent HP and Pi cluster.
+
+### Administer a specific management boot
+
+Use [the SSH operator guide](tools/management/OPERATOR.md) to bind a root
+shell or installer to a reviewed Linux manager boot. The previous commands
+remain available. The [disconnect test](docs/qualification/jan02/pair-transport-cut/)
+interrupted two SSH transfers. Neither published a partial console frame.
+Keep captured frames private. Removing the login key denies new logins
+for that boot. Close existing sessions separately and retire enrolled
+media before reuse.
+
+### Check recovery and authority
+
+- [Lost fence replies](docs/qualification/jan02/cm5-fence-cut/) required
+  independent reads of committed records. Operators must still fence the
+  real writer before recording exclusion.
+- A [native Arm diagnostic](docs/qualification/jan02/cm5-slot-audit/)
+  checked 64 child slots before launch. It detected one added and one
+  missing capability in separate runs. Physical GPU and DMA isolation
+  remain open.
+- The [28 ms](docs/qualification/jan02/trace-fifo28/) and
+  [reduced refill](docs/qualification/jan02/trace-fifo3/) serial trials
+  both missed batch cost limits. Production scheduling remains unchanged.
+
 ## [0.10.0] - 2026-12-31
 
 ### Prepare a pair of diagnostic disks

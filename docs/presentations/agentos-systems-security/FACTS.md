@@ -3,7 +3,7 @@
 Refresh this ledger from the named authority before rendering a release
 edition. “Planned” and “under qualification” are not synonyms for shipped.
 
-Release narrative refresh: 2026-12-31 for the v0.10.0 edition. The historical
+Release narrative refresh: 2027-01-02 for the v0.11.0 edition. The historical
 receipts below qualify only their named revisions. The new edition requires
 its own clean-commit release check and published receipt.
 
@@ -98,3 +98,22 @@ the manager or enumerate dynamic queue mappings.
 - [Diagnostic media](../../qualification/dec31/install-menu/) passed two
   archive readbacks. Arm firmware read the Pi payload without executing it.
   Nothing here establishes physical installation or tracing performance.
+
+## v0.11.0 evidence review
+
+- The [offline keyboard trial](../../qualification/jan02/offline-targets/)
+  checked cancellation counters, whole-disk hashes and two PC boots.
+  Arm virt read the 2,825,196-byte payload without executing it. A
+  changed reader failed after both keyboard writes succeeded.
+- [Reviewed SSH commands](../../qualification/jan02/reviewed-installer/)
+  check the manager boot inside the session. [Two interrupted transfers](../../qualification/jan02/pair-transport-cut/)
+  published no partial frames. [Saved pair revocation](../../qualification/jan02/offline-boot/operator.json)
+  denied new logins and left existing shell termination outside the check.
+- [Quorum inspection](../../qualification/jan02/cm5-fence-cut/) recovered
+  evidence of a recorded assertion. Physical fencing remains independent.
+  The [native scan](../../qualification/jan02/cm5-slot-audit/) measured
+  CNode copy outcomes before launch on one virtual Arm machine.
+- The [FIFO28](../../qualification/jan02/trace-fifo28/) and
+  [FIFO3](../../qualification/jan02/trace-fifo3/) experiments missed
+  batch costs. The earlier migration and guest results remain scoped
+  to their stated images and machines.
