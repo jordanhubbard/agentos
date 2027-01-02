@@ -1,5 +1,10 @@
 # Serial IPC under pool exhaustion
 
+[Seventeen serial entries](jan02/trace-fifo15/) passed two of three
+initial boots and one of three on repeat. Both initially passing boots had slower plain batch medians than
+all three FIFO25 controls. Keep the production schedule unchanged.
+Run `make GUEST_OS=none qualification-trace-fifo15-replay`.
+
 [Limiting serial refill capacity alone](jan02/trace-fifo3/) preserved
 direct costs within limits across three FIFO25 trials. Traced batch
 medians rose to 48–49 ms against 25–26 ms plain. Keep stock.

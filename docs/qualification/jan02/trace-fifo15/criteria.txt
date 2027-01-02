@@ -1,0 +1,16 @@
+Compare FIFO25 to FIFO15, named for 15 extra serial refill slots.
+17 total entries approximate the geometric midpoint of the previous
+5 and 58. Test whether an intermediate queue preserves the observed
+direct-cost improvement without moving batch medians to two periods.
+Use a single Arm virt TCG vCPU and seL4 MCS. Pin the test to 16,18,20,22
+apart from the dual-guest rehearsal. Run fifo15-1 fifo25-1 fifo25-2
+fifo15-2 fifo15-3 fifo25-3 rx restored. Change only the serial extra
+count, marker and corresponding checks. Require identical application
+ELFs, 4% each at 1000/25000, priorities 150/225/235, unchanged authority,
+loss checks, ordered output and pressure. Keep the 1 s deadline and
+100 alternating paired generations with direct STATUS, 64 batch calls
+including four denials per arm and shared wake and drain. Require all
+three candidates below 5% median rate loss and 10% p99 increase for
+direct, batch and combined separately against their own plain arms.
+Preserve all misses. Require receive and restored stock controls. No
+promotion or credit toward 30 from this screen.
