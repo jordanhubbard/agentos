@@ -10,8 +10,14 @@ pub(super) struct Prior<'a> {
 }
 
 pub(super) enum Previous<'a> {
-    InProcess { keys: &'a Path },
-    Saved { last: &'a Path, output: &'a Path },
+    InProcess {
+        keys: &'a Path,
+    },
+    Saved {
+        last: &'a Path,
+        output: &'a Path,
+        runtime: Option<Duration>,
+    },
 }
 
 fn read_json(path: &Path) -> Result<Value> {
@@ -99,7 +105,7 @@ impl Prior<'_> {
     pub fn challenge(&self, pool: &Value, pc: &Client, arm: &Client) -> Result<()> {
         let (last, output) = match self.source {
             Previous::InProcess { .. } => (self.root, self.root),
-            Previous::Saved { last, output } => (last, output),
+            Previous::Saved { last, output, .. } => (last, output),
         };
         let mut events = File::create_new(output.join("challenges.jsonl"))?;
         for (index, node, key, name, job, pending) in [
