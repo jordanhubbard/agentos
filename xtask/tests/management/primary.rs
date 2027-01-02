@@ -12,6 +12,7 @@ enum Loss<'a> {
 enum Policy {
     Observe,
     Fence,
+    Bridge,
 }
 use std::os::unix::{fs::OpenOptionsExt, io::AsRawFd};
 const READY: &[u8] = b"\r\nAOS-PORT-1\r\n";
@@ -214,8 +215,12 @@ fn boot(
     let log = out.join("bridge.log");
     let mut bridge = Some(spawn(admin.0.id(), &log)?);
     let witness = matches!(loss, Loss::Cut(..)).then_some(port);
-    let watchdog = if matches!(loss, Loss::Cut(_, Policy::Fence)) {
-        Some(xtask::manager_fence::arm(&mut admin.0, &mut target.0)?)
+    let watchdog = if matches!(loss, Loss::Cut(_, Policy::Fence | Policy::Bridge)) {
+        Some(xtask::manager_fence::arm_with_bridge(
+            &mut admin.0,
+            &mut target.0,
+            &mut bridge.as_mut().unwrap().0,
+        )?)
     } else {
         None
     };
@@ -260,8 +265,9 @@ fn boot(
             &console,
             witness.unwrap(),
             watchdog,
+            policy == Policy::Bridge,
         )?;
-        if policy == Policy::Fence {
+        if policy != Policy::Observe {
             // Already reaped by the supervisor. No QMP quit fallback.
             return Ok(console.len());
         }
@@ -486,6 +492,14 @@ fn auto_fence() -> Result<()> {
     report("MGMT_RESULT", |out| install(out, true, Some(Policy::Fence)))
 }
 
+#[test]
+#[ignore = "kill only the owned bridge during active Arm placement"]
+fn bridge_loss() -> Result<()> {
+    report("MGMT_RESULT", |out| {
+        install(out, true, Some(Policy::Bridge))
+    })
+}
+
 fn install(out: &Path, paired: bool, policy: Option<Policy>) -> Result<()> {
     let crash = policy.is_some();
     let tmp = tempfile::tempdir_in("/var/tmp")?;
@@ -595,7 +609,7 @@ fn install(out: &Path, paired: bool, policy: Option<Policy>) -> Result<()> {
     fs::write(
         out.join("result.json"),
         serde_json::to_vec_pretty(
-            &json!({"passed":true,"installer":installer,"arm":arm,"pc":installed_pc::DISK,"same_disks":true,"arm_replies":14,"console_bytes":bytes,"physical":false,"pc_boot":paired,"withheld_reconciled":paired && !crash,"automatic_fence":policy==Some(Policy::Fence),"manager_loss":crash,"managers":managers}),
+            &json!({"passed":true,"installer":installer,"arm":arm,"pc":installed_pc::DISK,"same_disks":true,"arm_replies":14,"console_bytes":bytes,"physical":false,"pc_boot":paired,"withheld_reconciled":paired && !crash,"automatic_fence":matches!(policy,Some(Policy::Fence | Policy::Bridge)),"manager_loss":crash && policy!=Some(Policy::Bridge),"managers":managers}),
         )?,
     )?;
     Ok(())

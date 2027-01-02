@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-2-Clause
-//! Local Linux fail-stop policy for two single-process children owned by
-//! the same supervisor. The caller retains both Child handles and must
+//! Local Linux fail-stop policy for single-process children owned by
+//! the same supervisor. The caller retains all Child handles and must
 //! reap the target before reuse. Not a lease or a physical power fence.
 use anyhow::{ensure, Context, Result};
 use std::{
@@ -53,6 +53,26 @@ fn exited(fds: &[&OwnedFd]) -> Result<usize> {
 /// None means it exited independently. Neither authorizes a new placement.
 /// Dropping the handle does not cancel enforcement.
 pub fn arm(manager: &mut Child, target: &mut Child) -> Result<JoinHandle<Result<Option<Instant>>>> {
+    watch(manager, target, None)
+}
+
+/// Fence on exit of either the manager or its dedicated console bridge.
+/// Pin all three before the caller starts the target. A single thread
+/// owns the decision even if both control processes exit together.
+pub fn arm_with_bridge(
+    manager: &mut Child,
+    target: &mut Child,
+    bridge: &mut Child,
+) -> Result<JoinHandle<Result<Option<Instant>>>> {
+    ensure!(bridge.id() != manager.id() && bridge.id() != target.id());
+    watch(manager, target, Some(pin(bridge)?))
+}
+
+fn watch(
+    manager: &mut Child,
+    target: &mut Child,
+    bridge: Option<OwnedFd>,
+) -> Result<JoinHandle<Result<Option<Instant>>>> {
     ensure!(manager.id() != target.id());
     let manager = pin(manager)?;
     let target = pin(target)?;
@@ -60,7 +80,10 @@ pub fn arm(manager: &mut Child, target: &mut Child) -> Result<JoinHandle<Result<
         .name("manager-fence".into())
         .spawn(move || {
             // Target first, including simultaneous exits. No numeric PID fallback.
-            let event = exited(&[&target, &manager]);
+            let event = match &bridge {
+                Some(fd) => exited(&[&target, &manager, fd]),
+                None => exited(&[&target, &manager]),
+            };
             if matches!(event, Ok(0)) {
                 return Ok(None);
             }
@@ -155,6 +178,35 @@ mod tests {
         ensure!(finish(guard)?.is_some());
         ensure!(target.0.wait()?.signal() == Some(libc::SIGKILL));
         ensure!(sibling.0.try_wait()?.is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn bridge_or_manager_exit_fences_only_the_target() -> Result<()> {
+        for first in 0..3 {
+            let mut manager = sleeper()?;
+            let mut bridge = sleeper()?;
+            let mut target = sleeper()?;
+            let guard = arm_with_bridge(&mut manager.0, &mut target.0, &mut bridge.0)?;
+            let victim = match first {
+                0 => &mut manager.0,
+                1 => &mut bridge.0,
+                _ => &mut target.0,
+            };
+            victim.kill()?;
+            victim.wait()?;
+            ensure!(finish(guard)?.is_some() == (first != 2));
+            ensure!(target.0.wait()?.signal() == Some(libc::SIGKILL));
+            ensure!(manager.0.try_wait()?.is_some() == (first == 0));
+            ensure!(bridge.0.try_wait()?.is_some() == (first == 1));
+        }
+        let mut manager = sleeper()?;
+        let mut bridge = sleeper()?;
+        let mut target = sleeper()?;
+        bridge.0.kill()?;
+        bridge.0.wait()?;
+        ensure!(arm_with_bridge(&mut manager.0, &mut target.0, &mut bridge.0).is_err());
+        ensure!(target.0.try_wait()?.is_none());
         Ok(())
     }
 
