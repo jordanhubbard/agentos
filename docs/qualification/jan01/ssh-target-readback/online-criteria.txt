@@ -1,0 +1,7 @@
+Retain all initial conditions. Before setup shutdown, detach the PC disk,
+require that the installer releases its descriptor and boot the installed
+USB with no COM. Recover both display frames via the same manager, require
+a stable manager boot ID and root access before and after, and deny new
+logins after revocation. This is a separate observer rather than an SSH
+server inside the installed PC. Require the existing two independent PC
+boots and Pi firmware read after poweroff as well.

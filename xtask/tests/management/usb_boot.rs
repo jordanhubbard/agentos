@@ -161,12 +161,23 @@ enum UsbMode {
     FittedControl,
     Enrolled,
     FittedLoopback,
+    FittedTargets,
     MonitoredLoopback,
     MonitoredControl,
     NoCom,
     Stay,
     Combined,
 }
+
+impl UsbMode {
+    fn monitored(&self) -> bool {
+        matches!(self, Self::MonitoredLoopback | Self::MonitoredControl)
+    }
+    fn combined(&self) -> bool {
+        self.monitored() || matches!(self, Self::Combined)
+    }
+}
+
 // This specific offline build was checked against the admission initrd
 // allowlist. Never accept the caller's own manifest as an authority.
 fn stage_pair_media(media: &Path, image: &Path, inputs: &Path) -> Result<()> {
@@ -227,9 +238,10 @@ fn qualify_inner(
     }
     let replace = matches!(mode, UsbMode::Replace);
     let gateway = matches!(mode, UsbMode::Gateway);
-    let monitored = matches!(mode, UsbMode::MonitoredLoopback | UsbMode::MonitoredControl);
-    let combined = monitored || matches!(mode, UsbMode::Combined);
-    let stay = combined || matches!(mode, UsbMode::Stay);
+    let monitored = mode.monitored();
+    let combined = mode.combined();
+    let postflight = matches!(mode, UsbMode::FittedTargets);
+    let stay = postflight || combined || matches!(mode, UsbMode::Stay);
     let control = matches!(
         mode,
         UsbMode::PiControl
@@ -257,8 +269,10 @@ fn qualify_inner(
         mode,
         UsbMode::Enrolled | UsbMode::NoCom | UsbMode::Stay | UsbMode::Combined
     );
-    let enrolled =
-        direct || monitored || matches!(mode, UsbMode::FittedLoopback | UsbMode::FittedControl);
+    let enrolled = postflight
+        || direct
+        || monitored
+        || matches!(mode, UsbMode::FittedLoopback | UsbMode::FittedControl);
     let pair = scenario.is_some();
     let history = scenario == Some(installed_pc::Scenario::Journal);
     if persist {
@@ -566,7 +580,7 @@ fn qualify_inner(
         fs::write(out.join("audit"), c.command("logread")?)?;
         if let Some(boot) = observer {
             stay::observe(
-                combined,
+                &mode,
                 out,
                 &image,
                 &held[0],
@@ -576,20 +590,8 @@ fn qualify_inner(
                 &boot,
                 evidence["pc99"]["sha256"].as_str().unwrap(),
             )?;
-        }
-        // The monitored path already revokes the operator after its last capture.
-        if control && !monitored {
-            use sha2::{Digest, Sha256};
-            let pin = format!("{:x}", Sha256::digest(fs::read(image.join("host.pub"))?));
-            let boot = access::check_and_revoke(&c, root, &image, &pin, true)?;
-            fs::write(
-                out.join("access.json"),
-                serde_json::to_vec_pretty(&json!({
-                    "boot":boot,"host_pub_sha256":pin,"root_pty":true,"menu_cancel":true,
-                    "wrong_host_denied":true,"wrong_operator_denied":true,"revoked":true,
-                    "pi_uart_control":true,"physical":false
-                }))?,
-            )?;
+        } else if control {
+            access::verify_installer(&c, out, &image, true)?;
         }
         poweroff(&mut machine, &mut monitor)?;
         if replace {
@@ -610,7 +612,28 @@ fn qualify_inner(
         .args(["-c", "SHA256SUMS"])
         .output()?)?;
     fs::copy(image.join("SHA256SUMS"), out.join("SHA256SUMS"))?;
-    if no_com && !stay {
+    if postflight {
+        use anyhow::Context;
+        // Keep the original write descriptors open. Only expose the two
+        // disk names to the shared target checks, never operator material.
+        let disks = tempfile::tempdir_in(root)?;
+        for name in ["pc99", "pi5b"] {
+            fs::hard_link(image.join(name), disks.path().join(name))?;
+        }
+        let targets = local::verify_written(
+            out,
+            &disks,
+            &held,
+            (boards[0].1, boards[1].1),
+            evidence["pc99"]["sha256"].as_str().context("PC pin")?,
+            evidence["pi5b"]["sha256"].as_str().context("Pi pin")?,
+        )?;
+        disks.close()?;
+        fs::write(
+            out.join("targets.json"),
+            serde_json::to_vec_pretty(&targets)?,
+        )?;
+    } else if no_com && !stay {
         display::boot_usb(
             out,
             &image.join("pc99"),
@@ -773,7 +796,7 @@ fn qualify_inner(
     fs::write(
         out.join("result.json"),
         serde_json::to_vec_pretty(
-            &json!({"passed":true,"pi_uart_control":control,"persistent_pair":persist,"keyboard":keyboard,"received_media":received,"replacement_checked":replace,"direct":direct,"cold_restart":cold,"fenced_pending_status":fence,"ready_ms":ready,"elapsed_ms":start.elapsed().as_millis(),"disks":evidence,"placement":pair,"same_inodes_checked":pair,"offline_history":history,"discarded_replies":scenario==Some(installed_pc::Scenario::Discard),"physical":false,"pi_executed":false}),
+            &json!({"passed":true,"pi_uart_control":control,"persistent_pair":persist,"keyboard":keyboard,"received_media":received,"replacement_checked":replace,"direct":direct,"cold_restart":cold,"fenced_pending_status":fence,"ready_ms":ready,"elapsed_ms":start.elapsed().as_millis(),"disks":evidence,"placement":pair,"same_inodes_checked":pair || postflight,"offline_history":history,"discarded_replies":scenario==Some(installed_pc::Scenario::Discard),"physical":false,"pi_executed":false}),
         )?,
     )?;
     Ok(())
@@ -1715,6 +1738,21 @@ fn enrolled_write() -> Result<()> {
         qualify_inner(
             out,
             UsbMode::Enrolled,
+            None,
+            false,
+            reboot::LateStatus::Resume,
+        )
+    })
+}
+
+#[test]
+#[ignore = "pinned fitted SSH setup and both written targets without a COM port"]
+fn fitted_targets() -> Result<()> {
+    ensure!(env::var("SSH_RECHECK_FIT")? == "1");
+    report("MGMT_RESULT", |out| {
+        qualify_inner(
+            out,
+            UsbMode::FittedTargets,
             None,
             false,
             reboot::LateStatus::Resume,
