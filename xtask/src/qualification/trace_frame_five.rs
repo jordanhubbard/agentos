@@ -938,3 +938,87 @@ fn carry_keeps_the_service_and_collector_identical() -> Result<()> {
     }
     Ok(())
 }
+
+const FIFO32_SLICES: &str = "5b7813bf05d1015a933755b308b894fe9753561bd5e47c5e080a84208558bf78";
+const FIFO25_SLICES: &str = "a8739ac200437372f29c9db18aa9093db32f3dcab2e739d017e4bc15e914ea9e";
+
+fn fifo_slices(raw: &str, profile: &str, seen: &mut BTreeSet<CaptureKey>) -> Result<Value> {
+    let serial = framed_serial(raw)?;
+    check_pilot_schedule(serial, profile)?;
+    verify_idle_slot(serial, true)?;
+    verify_status_receipt(serial)?;
+    let (split, phases) = trace_slices::call_phases(serial)?;
+    check_slice_report(raw, &split)?;
+    let (_, key) = tests::replay_diagnostic(raw, serial)?;
+    let ticks = crate::cmd_test::drain_ticks(serial, true)?;
+    let windows = pressure(&ticks, &key[0], &key[1])?;
+    // Only even generations contain both batches inside the pending window.
+    let generation = windows["even"]["peak"]["generation"]
+        .as_u64()
+        .context("peak")? as usize;
+    let mut calls = serial
+        .lines()
+        .filter_map(|l| l.strip_prefix("call-slices "))
+        .skip(2 * (generation - 1));
+    let mut status = [0; 2];
+    for (mode, sum) in status.iter_mut().enumerate() {
+        let [g, arm, a, _, _, d, _, _] =
+            trace_slices::slice_fields(calls.next().context("peak STATUS")?)?;
+        ensure!(g as usize == generation && arm as usize == mode);
+        *sum = a.checked_add(d).context("STATUS sum")?;
+    }
+    remember_capture(seen, key, serial)?;
+    Ok(
+        json!({"windows": windows,"even_peak_status":status,"even_peak_append_signal_wait":phases[generation-1],
+        "plain":split[0]["spans"],"traced":split[1]["spans"]}),
+    )
+}
+
+#[test]
+#[ignore = "requires make qualification-trace-fifo-slices-replay"]
+fn fifo_slices_rotation() -> Result<()> {
+    let launches = [
+        "fifo32-1", "fifo25-1", "fifo25-2", "fifo32-2", "fifo32-3", "fifo25-3", "restored",
+    ];
+    let root = PathBuf::from(std::env::var("SCHED_WORK")?);
+    unblock::check_launches(&fs::read_to_string(root.join("order"))?, &launches)?;
+    let dir = root.join("paired");
+    let mut seen = BTreeSet::new();
+    for name in launches {
+        if name == "restored" {
+            check_build(&dir, name, STOCK, Some(UNTREATED))?;
+            check_restored_boot(&root, name, LOADER, STOCK, &mut seen)?;
+            continue;
+        }
+        let (profile, image) = if name.starts_with("fifo32-") {
+            ("fifo32", FIFO32_SLICES)
+        } else {
+            ("fifo25", FIFO25_SLICES)
+        };
+        let parent = "0f6a649261aec3a3cd3197791d68eb522d417b57cf9da2d7ea9e05e6f2140c82";
+        check_build(&dir, name, image, Some((parent, TIMED.1, FIFO_SERVICE)))?;
+        let raw = read_receipt(&dir, name, 0)?;
+        ensure!(trace_image::parse(&raw)
+            .context("slice image")?
+            .matches_pilot(LOADER, image));
+        let report = fifo_slices(&raw, profile, &mut seen)?;
+        println!("FIFO_SLICES {name} {report}");
+    }
+    Ok(())
+}
+
+#[test]
+fn fifo_slices_bind_order_schedule_and_capture() -> Result<()> {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../docs/qualification/jan02/trace-fifo-slices/paired");
+    let raw = read_receipt(&dir, "fifo32-1", 0)?;
+    let mut seen = BTreeSet::new();
+    let row = fifo_slices(&raw, "fifo32", &mut seen)?;
+    ensure!(row["windows"]["even"]["peak"]["generation"] == 14);
+    ensure!(row["even_peak_status"] == json!([16_578_775, 3_449_530]));
+    ensure!(fifo_slices(&raw, "fifo32", &mut seen).is_err());
+    ensure!(fifo_slices(&raw, "fifo25", &mut BTreeSet::new()).is_err());
+    let changed = raw.replacen("call-slices 1 1 ", "call-slices 1 0 ", 1);
+    ensure!(raw != changed && fifo_slices(&changed, "fifo32", &mut BTreeSet::new()).is_err());
+    Ok(())
+}

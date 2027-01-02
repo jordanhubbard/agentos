@@ -1,0 +1,7 @@
+Use the existing FIFO32 and FIFO25 trial patches on the pinned clean lab.
+Alternate FIFO32 FIFO25 FIFO25 FIFO32 FIFO32 FIFO25 then restored stock.
+Measure v3 slices including both plain and traced STATUS under identical
+protocol, one second deadline and no exclusions. Stop and retain failures.
+Check both classes and four groups on every complete boot. Report how
+much of the longest even pending window is inside each batch's STATUS
+calls, and compare long-call counts at 25 ms. No performance promotion.

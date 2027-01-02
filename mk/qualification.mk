@@ -1512,7 +1512,7 @@ qualification-trace-batch-register-replay qualification-trace-batch-register-scr
 qualification-trace-requester-half-replay qualification-trace-requester-half-screen \
 qualification-trace-trio-replay qualification-trace-trio-screen \
 qualification-trace-frame-period-replay qualification-trace-frame-period-screen \
-qualification-trace-frame-phases-replay \
+qualification-trace-frame-phases-replay qualification-trace-fifo-slices-replay \
 qualification-trace-frame-group-replay qualification-trace-frame-group-screen \
 qualification-trace-group37-replay qualification-trace-group37-screen \
 qualification-trace-serial37-replay qualification-trace-serial37-screen \
@@ -5618,20 +5618,23 @@ test-trace-frame-group: test-trace-group
 		cmp "$$work/expected" "$$work/joint"; \
 	done; echo "PASS: exact STATUS frame and grouped collector patches"
 
-.PHONY: qualification-trace-frame-phases-live
-qualification-trace-frame-phases-live: test-trace-frame-group
+.PHONY: qualification-trace-frame-phases-live qualification-trace-fifo-slices-live
+qualification-trace-fifo-slices-live: test-trace-fifo25 test-trace-fifo32
+qualification-trace-frame-phases-live qualification-trace-fifo-slices-live: test-trace-frame-group
 	@set -eu; umask 077; test -n "$(TRACE_FRAME_LAB)" && test -n "$(SCHED_WORK)" || exit 2; \
-	src="$(CURDIR)/docs/qualification/dec31"; out=$$(realpath -m "$(SCHED_WORK)"); \
+	src="$(CURDIR)/docs/qualification/dec31"; profile=frame-phases; runs="joint-1 frame-1 frame-2 joint-2 joint-3 frame-3 restored"; \
+	if test "$@" = qualification-trace-fifo-slices-live; then src="$(CURDIR)/docs/qualification/jan02"; profile=fifo32; runs="fifo32-1 fifo25-1 fifo25-2 fifo32-2 fifo32-3 fifo25-3 restored"; fi; \
+	out=$$(realpath -m "$(SCHED_WORK)"); \
 	cd "$(TRACE_FRAME_LAB)"; exec 9<.; flock -n 9; \
 	test "$$(pwd -P)" = "$$(git rev-parse --show-toplevel)"; \
-	test "$$(git rev-parse HEAD)" = "$$(cat "$$src/trace-frame-phases/base")"; \
+	test "$$(git rev-parse HEAD)" = "$$(cat "$$src/trace-$$profile/base")"; \
 	mkdir "$$out"; mkdir "$$out/paired"; applied=; \
 	restore() { if test -n "$$applied"; then git apply -R "$$applied" || exit 2; applied=; fi; }; \
 	trap restore EXIT; trap 'exit 130' INT TERM HUP; \
 	unset SCHED_WORK MAKEFLAGS MAKELEVEL MFLAGS MAKEOVERRIDES; \
-	for n in joint-1 frame-1 frame-2 joint-2 joint-3 frame-3 restored; do \
+	for n in $$runs; do \
 		test -z "$$(git status --porcelain)"; target=test-trace-slices; \
-		case "$$n" in joint-*) v=frame-group;; frame-*) v=status-frame;; restored) v=; target=test-trace-paired;; esac; \
+		case "$$n" in fifo*) v=$${n%-*};; joint-*) v=frame-group;; frame-*) v=status-frame;; restored) v=; target=test-trace-paired;; esac; \
 		if test -n "$$v"; then \
 			gzip -dc "$$src/trace-$$v/trial.patch.gz" >"$$out/$$v.patch"; \
 			git apply "$$out/$$v.patch"; applied="$$out/$$v.patch"; \
@@ -5643,6 +5646,11 @@ qualification-trace-frame-phases-live: test-trace-frame-group
 		sha256sum _build/qemu_virt_aarch64/agentos.img >"$$f.sha256"; \
 		sha256sum _build/qemu_virt_aarch64/child_spawn_parent.elf _build/qemu_virt_aarch64/log_drain.elf _build/qemu_virt_aarch64/serial_pd.elf >"$$f.elf"; \
 	done
+
+.PHONY: qualification-trace-fifo-slices-replay
+qualification-trace-fifo-slices-replay: export SCHED_WORK ?= $(CURDIR)/docs/qualification/jan02/trace-fifo-slices
+qualification-trace-fifo-slices-replay: BATCH_REPLAY := budget::residency::admission::release::frame_group::five::fifo_slices_rotation
+qualification-trace-fifo-slices-replay: test-trace-fifo25 test-trace-fifo32
 
 .PHONY: qualification-trace-frame-phases-replay
 qualification-trace-frame-phases-replay: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec31/trace-frame-phases
