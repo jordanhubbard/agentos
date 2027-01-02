@@ -301,14 +301,42 @@ fn qmp_reader(
 ) -> Result<impl FnMut(Option<serde_json::Value>) -> Result<serde_json::Value>> {
     qmp_session(dir, port, Duration::from_secs(2))
 }
+
+// QEMU binds a relative name in its private working directory. The absolute
+// path of that directory can exceed sockaddr_un.sun_path on the build host.
+fn qmp_socket(dir: &Path, port: bool) -> std::io::Result<std::os::unix::net::UnixStream> {
+    use std::os::{fd::AsRawFd, unix::net::UnixStream};
+    let name = if port { "late.qmp" } else { "installer.qmp" };
+    let directory = File::open(dir)?;
+    UnixStream::connect(format!("/proc/self/fd/{}/{name}", directory.as_raw_fd()))
+}
+
+#[test]
+fn long_qmp_directory() -> Result<()> {
+    use std::os::unix::net::UnixListener;
+    let outer = tempfile::tempdir_in("/tmp")?;
+    let dir = outer.path().join("deep".repeat(32));
+    fs::create_dir(&dir)?;
+    for (port, name) in [(false, "installer.qmp"), (true, "late.qmp")] {
+        let short = outer.path().join(name);
+        let listener = UnixListener::bind(&short)?;
+        listener.set_nonblocking(true)?;
+        fs::rename(short, dir.join(name))?;
+        ensure!(qmp_socket(&dir, !port).is_err());
+        let _client = qmp_socket(&dir, port)?;
+        let _peer = listener.accept()?;
+        fs::remove_file(dir.join(name))?;
+    }
+    Ok(())
+}
+
 fn qmp_session(
     dir: &Path,
     port: bool,
     timeout: Duration,
 ) -> Result<impl FnMut(Option<serde_json::Value>) -> Result<serde_json::Value>> {
     use std::io::{BufRead, BufReader, Read};
-    use std::os::unix::net::UnixStream;
-    let socket = UnixStream::connect(dir.join(if port { "late.qmp" } else { "installer.qmp" }))?;
+    let socket = qmp_socket(dir, port)?;
     socket.set_write_timeout(Some(Duration::from_secs(1)))?;
     let mut reader = BufReader::new(socket);
     let deadline = Instant::now() + timeout;
