@@ -340,22 +340,34 @@ fn rehearse_written(profile: WrittenPair, written: Option<&Path>) -> Result<()> 
                 usb_boot::expected_usb_sizes()?,
             )
         };
-        let keyboard = out.join("keyboard");
-        fs::create_dir(&keyboard)?;
-        let boards = diagnostic_targets(sizes, &pc, &pi);
-        let held = write_by_keyboard(&keyboard, scratch.path(), &setup, boards)?;
-        let targets = verify_written(profile, out, &scratch, &held, sizes, &pc, &pi)?;
-        drop(held);
-        scratch.close()?;
-        fs::write(
-            out.join("result.json"),
-            serde_json::to_vec_pretty(&json!({
-                "passed":true,"physical":false,"setup":setup,"pc99":pc,"pi5b":pi,
-                "targets":targets,"scratch_removed":true
-            }))?,
-        )?;
-        Ok(())
+        exercise_written(profile, out, scratch, [setup, pc, pi], sizes)
     })
+}
+
+// Keep verification on the files written by the keyboard session. Its
+// successful result is a substep, never the top-level boot verdict.
+fn exercise_written(
+    profile: WrittenPair,
+    out: &Path,
+    scratch: tempfile::TempDir,
+    [setup, pc, pi]: [String; 3],
+    sizes: (u64, u64),
+) -> Result<()> {
+    let keyboard = out.join("keyboard");
+    fs::create_dir(&keyboard)?;
+    let boards = diagnostic_targets(sizes, &pc, &pi);
+    let held = write_by_keyboard(&keyboard, scratch.path(), &setup, boards)?;
+    let targets = verify_written(profile, out, &scratch, &held, sizes, &pc, &pi)?;
+    drop(held);
+    scratch.close()?;
+    fs::write(
+        out.join("result.json"),
+        serde_json::to_vec_pretty(&json!({
+            "passed":true,"physical":false,"setup":setup,"pc99":pc,"pi5b":pi,
+            "targets":targets,"scratch_removed":true
+        }))?,
+    )?;
+    Ok(())
 }
 
 pub(super) fn verify_written(

@@ -638,39 +638,58 @@ fn reject_unknown_keyboard_archive_before_extraction() -> Result<()> {
 #[test]
 #[ignore = "boots the extracted offline keyboard installer on disposable USB files"]
 fn offline_keyboard() -> Result<()> {
-    const REVIEWED: &[u8] =
-        include_bytes!("../../../docs/qualification/jan02/offline-keyboard/source-media.json");
     report("MGMT_RESULT", |out| {
-        let received = PathBuf::from(env::var("RECEIVED")?);
-        let scratch = tempfile::tempdir()?;
-        let root = scratch.path();
-        let sizes = (136315904, 251660288);
-        let packed = root.join("transfer");
-        fs::create_dir(&packed)?;
-        let [pin, pc, pi] = xtask::media_transfer::transfer_sized(
-            &packed,
-            &received.join("client/transfer"),
-            &digest(REVIEWED),
-            sizes,
-            128 << 20,
+        let (scratch, [pin, pc, pi], sizes) = offline_input()?;
+        write_by_keyboard(
+            out,
+            scratch.path(),
+            &pin,
+            diagnostic_targets(sizes, &pc, &pi),
         )?;
-        for (role, dest, size, expected) in [
-            ("setup", "installer.raw", 128 << 20, &pin),
-            ("pc99", "pc99.raw", sizes.0, &pc),
-            ("pi5b", "pi5b.raw", sizes.1, &pi),
-        ] {
-            let path = root.join(dest);
-            copy_input(&received.join(format!("extracted/{role}.raw")), &path, size)?;
-            check(&path, expected).with_context(|| format!("offline {role} digest"))?;
-        }
-        let ram = setup_ram(root)?;
-        for (board, size, raw) in [("pc99", sizes.0, &pc), ("pi5b", sizes.1, &pi)] {
-            let payload = fs::read(packed.join(format!("agentos-{board}.raw.zst")))?;
-            match_board(&ram, board, &payload, raw, size)?;
-        }
-        write_by_keyboard(out, root, &pin, diagnostic_targets(sizes, &pc, &pi))?;
         Ok(())
     })
+}
+
+#[test]
+#[ignore = "requires the private offline receiver and Arm reader"]
+fn offline_targets() -> Result<()> {
+    report("MGMT_RESULT", |out| {
+        let (scratch, pins, sizes) = offline_input()?;
+        exercise_written(WrittenProfile::Diagnostic.into(), out, scratch, pins, sizes)
+    })
+}
+
+fn offline_input() -> Result<(tempfile::TempDir, [String; 3], (u64, u64))> {
+    const REVIEWED: &[u8] =
+        include_bytes!("../../../docs/qualification/jan02/offline-keyboard/source-media.json");
+    let received = PathBuf::from(env::var("RECEIVED")?);
+    let scratch = tempfile::tempdir()?;
+    let root = scratch.path();
+    let sizes = (136315904, 251660288);
+    let packed = root.join("transfer");
+    fs::create_dir(&packed)?;
+    let [pin, pc, pi] = xtask::media_transfer::transfer_sized(
+        &packed,
+        &received.join("client/transfer"),
+        &digest(REVIEWED),
+        sizes,
+        128 << 20,
+    )?;
+    for (role, dest, size, expected) in [
+        ("setup", "installer.raw", 128 << 20, &pin),
+        ("pc99", "pc99.raw", sizes.0, &pc),
+        ("pi5b", "pi5b.raw", sizes.1, &pi),
+    ] {
+        let path = root.join(dest);
+        copy_input(&received.join(format!("extracted/{role}.raw")), &path, size)?;
+        check(&path, expected).with_context(|| format!("offline {role} digest"))?;
+    }
+    let ram = setup_ram(root)?;
+    for (board, size, raw) in [("pc99", sizes.0, &pc), ("pi5b", sizes.1, &pi)] {
+        let payload = fs::read(packed.join(format!("agentos-{board}.raw.zst")))?;
+        match_board(&ram, board, &payload, raw, size)?;
+    }
+    Ok((scratch, [pin, pc, pi], sizes))
 }
 
 fn setup_grub(root: &Path) -> Result<(Files, Files)> {

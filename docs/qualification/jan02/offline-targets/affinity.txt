@@ -1,0 +1,3 @@
+taskset: failed to set pid 597516's affinity: Invalid argument
+taskset: failed to set pid 597519's affinity: Invalid argument
+taskset: failed to set pid 597513's affinity: Invalid argument

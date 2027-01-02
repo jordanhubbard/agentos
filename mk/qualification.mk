@@ -7177,3 +7177,9 @@ test-installer-offline:
 	@test -n "$$RECEIVED" && test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
 	/usr/bin/timeout -k 10 600 cargo test --locked --offline -p xtask --test management -- --ignored --exact local::inventory::offline_keyboard --nocapture
 	@test -s "$$MGMT_RESULT/verified-pi5b.png" && jq -e '.passed and (.targets | length == 2)' "$$MGMT_RESULT/result.json"
+
+.PHONY: test-installer-offline-targets
+test-installer-offline-targets:
+	@test -n "$$RECEIVED" && test -n "$$PI_READER" && test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
+	/usr/bin/timeout -k 10 900 cargo test --locked --offline -p xtask --test management -- --ignored --exact local::inventory::offline_targets --nocapture
+	@test -s "$$MGMT_RESULT/keyboard/verified-pi5b.png" && jq -e '.passed and .scratch_removed and .physical == false and .targets.pi5b.payload_executed == false' "$$MGMT_RESULT/result.json"
