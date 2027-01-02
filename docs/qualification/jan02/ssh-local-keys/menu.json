@@ -1,0 +1,20 @@
+{
+  "base_sha256": "b66e796c06d7d9dbd851ec3200dfca7b996f94fd6d3c3f69415f45d31d89b618",
+  "diagnostic_only": true,
+  "host_pub_sha256": "245d13f23c00c03bcd0bcc782ea09151df127d6dd7048ccacec71c98f108b775",
+  "installed_ssh": false,
+  "installer": "/var/tmp/aos-sshkeys.kO5IIzZT/b/ssh-setup.raw",
+  "operator_check": "/var/tmp/aos-sshkeys.kO5IIzZT/b/write/operator.json",
+  "passed": true,
+  "pc99_sha256": "ac8475cd98874831a9448e5918a85fbeb9678240e330597fdad541ce93ad4f60",
+  "pc_local_keys": true,
+  "pc_observer": "/var/tmp/aos-sshkeys.kO5IIzZT/b/write/observer.json",
+  "physical": false,
+  "pi5b_sha256": "8a492489c14806156e14aa7cf7300dd5d6c93a95c741b0b0efa1d401849debe6",
+  "pi_executed": false,
+  "pi_uart_control": false,
+  "provision": "/var/tmp/aos-keyboard-audit.NdUx8XMX/full/review/_build/evidence/provision-kKkhTl/result.json",
+  "schema": 1,
+  "setup_bytes": 201327104,
+  "sha256": "ca5b86c5437acfb0481b07788adbd7c5869a2e4eaf158b897bcebd8c1e9a440a"
+}

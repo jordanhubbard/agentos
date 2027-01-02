@@ -66,13 +66,17 @@ pub(super) fn observe(
         .combined()
         .then(|| Arm::attach(c, image, out, monitor, &session))
         .transpose()?;
-    display::boot_usb(
-        out,
-        &image.join("pc99"),
-        held,
-        pin,
-        Some((c, &session, image)),
-    )?;
+    if matches!(mode, UsbMode::MenuTargets(_, WrittenProfile::LocalKeys, _)) {
+        display::boot_keys(out, &image.join("pc99"), held, pin, c, &session, image)?;
+    } else {
+        display::boot_usb(
+            out,
+            &image.join("pc99"),
+            held,
+            pin,
+            Some((c, &session, image)),
+        )?;
+    }
     root()?;
     if let Some(arm) = arm {
         arm.survive(c, out, monitor, &session)?;
@@ -125,27 +129,44 @@ fn replay() -> Result<()> {
     let observer = read("observer.json")?;
     let frames = read("frames.json")?;
     let display = read("display.json")?;
+    let keyed = env::var_os("AOS_EXPECT_PROMPT").as_deref() == Some(std::ffi::OsStr::new("1"));
+    ensure!(
+        display.get("pc_local_keys") == keyed.then_some(&Value::Bool(true)),
+        "wrong expected startup"
+    );
+    let frames = frames.as_array().context("frames")?;
+    let first = usize::from(keyed);
+    ensure!(frames.len() == 2 + first);
+    if keyed {
+        ensure!(display["observed_ms"].as_u64().is_some_and(|ms| ms < 10000));
+        for direction in ["sent", "received"] {
+            ensure!(frames[0][direction]["ppm_sha256"] == display::ARMED);
+        }
+    }
     display::same_raster(
         display["frame_sha256"].as_str().context("initial raster")?,
-        frames.as_array().context("frames")?,
+        &frames[first..],
     )?;
     let collector = observer["collector"].as_str().context("collector")?;
     let manager = observer["manager"].as_str().context("manager")?;
-    let pins = [
-        frames[0]["sent"]["packet_sha256"]
-            .as_str()
-            .context("first pin")?,
-        frames[1]["sent"]["packet_sha256"]
-            .as_str()
-            .context("second pin")?,
-    ];
-    ensure!(manager != collector && pins[0] != pins[1]);
+    let pins = frames
+        .iter()
+        .map(|frame| {
+            frame["sent"]["packet_sha256"]
+                .as_str()
+                .context("packet pin")
+        })
+        .collect::<Result<Vec<_>>>()?;
+    ensure!(
+        manager != collector
+            && pins.iter().collect::<std::collections::HashSet<_>>().len() == pins.len()
+    );
     let temp = tempfile::tempdir()?;
     fs::set_permissions(temp.path(), fs::Permissions::from_mode(0o700))?;
     let archive = temp.path().join("capture");
     let ppm = temp.path().join("screen.ppm");
     let mut offset = 0;
-    for i in 0..2usize {
+    for i in 0..frames.len() {
         let frame = &frames[i];
         ensure!(frame["index"] == i && frame["stage"] == "usb-runtime");
         let data = fs::read(out.join(format!("usb-runtime-{i}.frame")))?;
@@ -173,13 +194,20 @@ fn replay() -> Result<()> {
                 .env("MGMT_PPM", &ppm)
                 .output()
         };
-        for failed in [decode(collector, 1 - i)?, decode(manager, i)?] {
+        for failed in [
+            decode(collector, (i + 1) % pins.len())?,
+            decode(manager, i)?,
+        ] {
             ensure!(failed.status.code() == Some(1) && !ppm.try_exists()?);
         }
         let decoded: Value = serde_json::from_str(&ok(decode(collector, i)?)?)?;
         ensure!(decoded == frame["received"]);
         let bytes = fs::read(&ppm)?;
         ensure!(format!("{:x}", Sha256::digest(&bytes)) == frame["sent"]["ppm_sha256"]);
+        if i < first {
+            fs::remove_file(&ppm)?;
+            continue;
+        }
         let pixels = bytes
             .strip_prefix(b"P6\n1920 1080\n255\n")
             .ok_or_else(|| anyhow::anyhow!("invalid PPM"))?;

@@ -19,12 +19,34 @@ struct Receipt {
     installed_ssh: bool,
     pi_executed: bool,
     pi_uart_control: bool,
+    #[serde(default)]
+    pc_local_keys: bool,
     installer: PathBuf,
     setup_bytes: u64,
     sha256: String,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Profile {
+    Diagnostic,
+    UartControl,
+    LocalKeys,
+}
+
 pub fn export(menu: &Path, pin: &str, control: bool, dest: &Path) -> Result<String> {
+    export_profile(
+        menu,
+        pin,
+        if control {
+            Profile::UartControl
+        } else {
+            Profile::Diagnostic
+        },
+        dest,
+    )
+}
+
+pub fn export_profile(menu: &Path, pin: &str, profile: Profile, dest: &Path) -> Result<String> {
     let parent = private_parent(dest)?;
     let (mut input, len) = bounded_input(&menu.join("result.json"), 16384)?;
     let mut bytes = Vec::new();
@@ -42,7 +64,8 @@ pub fn export(menu: &Path, pin: &str, control: bool, dest: &Path) -> Result<Stri
             && !r.physical
             && !r.installed_ssh
             && !r.pi_executed
-            && r.pi_uart_control == control
+            && r.pi_uart_control == (profile == Profile::UartControl)
+            && r.pc_local_keys == (profile == Profile::LocalKeys)
             && disk.is_absolute()
             && r.installer == disk,
         "unexpected SSH menu profile or path"

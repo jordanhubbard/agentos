@@ -1,6 +1,6 @@
 # Transfer the fitted SSH setup disk privately
 
-Use this after a successful [diagnostic](../../jan01/ssh-menu/) or
+Use this after a successful [local HP keys](../ssh-local-keys/), [diagnostic](../../jan01/ssh-menu/) or
 [Pi UART control](../../jan01/control-menu/) menu build on trusted
 Linux. The resulting file contains the x86 UEFI manager's private
 host credential and the two embedded disk payloads. **Keep it private.**
@@ -14,6 +14,8 @@ selected profile on the builder. Retain its SHA-256 at review time.
 For option 4 or i4 use diagnostic. For option 5 or i5 explicitly use
 uart-control. That profile exposes unauthenticated Pi control on the
 debug cable and requires an isolated connector.
+For option 7 or i7 use local-keys. The PC requires F10 then F6 locally.
+An SSH login cannot enter these keys through the display relay.
 
 ```sh
 set -eu
@@ -56,6 +58,8 @@ MGMT_RESULT for each rehearsal.
 make GUEST_OS=none test-installer-ssh-menu-targets
 # uart-control with its separate enrollment and reader
 make GUEST_OS=none test-pi-control-menu-targets
+# local-keys with the ordinary Pi reader
+make GUEST_OS=none test-ssh-local-keys-targets
 ```
 
 ## Results

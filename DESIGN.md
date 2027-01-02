@@ -32,6 +32,7 @@ A [QEMU display relay](docs/qualification/jan02/pc-consent/OBSERVER.md)
 lets the SSH manager observe the armed screen and final marker. Only
 the separate test harness has keyboard control.
 [Menu option 6](docs/qualification/jan02/keyboard-consent/) packages this firmware path with the ordinary Pi diagnostic for the keyboard installer. It verifies refusal and startup from the received USB copy. Options 4 and 5 retain automatic PC startup and separate SSH management.
+[Option 7](docs/qualification/jan02/ssh-local-keys/) adds the local PC startup check to the separate SSH station. The harness relays the prompt before key input and verifies two subsequent display samples. The SSH station has no QMP endpoint.
 
 ### Release review for 0.10.0
 

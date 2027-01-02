@@ -101,15 +101,17 @@ fn stage(menu: &Path, expected: &str, out: &Path) -> Result<()> {
 fn main() -> Result<()> {
     let var = |name| std::env::var(name).with_context(|| format!("missing {name}"));
     if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--ssh")) {
-        let control = match var("SSH_MENU_PROFILE")?.as_str() {
-            "diagnostic" => false,
-            "uart-control" => true,
-            _ => anyhow::bail!("expected diagnostic or uart-control"),
+        use xtask::media_transfer::ssh::{export_profile, Profile};
+        let profile = match var("SSH_MENU_PROFILE")?.as_str() {
+            "diagnostic" => Profile::Diagnostic,
+            "uart-control" => Profile::UartControl,
+            "local-keys" => Profile::LocalKeys,
+            _ => anyhow::bail!("expected diagnostic, uart-control or local-keys"),
         };
-        let hash = xtask::media_transfer::ssh::export(
+        let hash = export_profile(
             Path::new(&var("MENU_DIR")?),
             &var("MENU_SHA256")?,
-            control,
+            profile,
             Path::new(&var("SSH_TRANSFER_OUT")?),
         )?;
         println!("{hash}  ssh-setup.raw.zst");
@@ -221,6 +223,7 @@ mod ssh_tests {
             ("diagnostic_only", json!(false)),
             ("pi_executed", json!(true)),
             ("pi_uart_control", json!(false)),
+            ("pc_local_keys", json!(true)),
             ("installer", json!(dir.join("current/operator"))),
             ("setup_bytes", json!(SETUP_MIN + 1)),
         ] {

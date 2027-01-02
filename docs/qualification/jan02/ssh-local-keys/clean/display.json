@@ -1,0 +1,11 @@
+{
+  "bars": 64,
+  "elapsed_ms": 7923,
+  "frame_sha256": "e2afb66a68c9369b15bc9d987c782fd4cabec0be445ef778c9226fa1f3a86ab7",
+  "network": false,
+  "observed_ms": 591,
+  "pc_local_keys": true,
+  "pc_sha256": "ac8475cd98874831a9448e5918a85fbeb9678240e330597fdad541ce93ad4f60",
+  "physical": false,
+  "serial": false
+}

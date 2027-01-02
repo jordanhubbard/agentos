@@ -1802,6 +1802,12 @@ fn menu_control() -> Result<()> {
     menu_written(WrittenProfile::PiControl)
 }
 
+#[test]
+#[ignore = "fresh private SSH setup with local HP keys"]
+fn menu_keys() -> Result<()> {
+    menu_written(WrittenProfile::LocalKeys)
+}
+
 fn menu_written(profile: WrittenProfile) -> Result<()> {
     let receipt = PathBuf::from(
         env::var_os("BOOT_RECEIPT").ok_or_else(|| anyhow::anyhow!("missing provision receipt"))?,

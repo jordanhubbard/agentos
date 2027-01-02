@@ -2,7 +2,7 @@
 //! QMP only drives the private lab keyboard and samples the display.
 use super::*;
 
-const ARMED: &str = "8a12efc26dc65bad092a4ab3d84e73757fc67207fffe74d692d6a1564e2a72ea";
+pub(crate) const ARMED: &str = "8a12efc26dc65bad092a4ab3d84e73757fc67207fffe74d692d6a1564e2a72ea";
 const REFUSED: &str = "cef529c5f814eb693cb25c4636914195791e25ec72509798288812d04961d1c0";
 const DISK: &str = "bfc28b5468e6bd1f799b31b42d277ce6b1ea287c689ce2bfb8bcbce11ff7c0dc";
 
@@ -218,6 +218,21 @@ pub(crate) fn observed(out: &Path, channel: &Path, c: &Client, collector: &str) 
     let dir = tmp.path();
     let (held, writer) = install(out, dir)?;
     let disk = dir.join("pc.raw");
+    let (rows, observed_ms) = observe_disk(out, dir, channel, c, collector, false)?;
+    installed_arm::verify(&held, &disk, DISK)?;
+    drop(held);
+    tmp.close()?;
+    Ok(json!({"writer":writer,"disk":DISK,"frames":rows,"observed_ms":observed_ms}))
+}
+
+pub(super) fn observe_disk(
+    out: &Path,
+    dir: &Path,
+    channel: &Path,
+    c: &Client,
+    collector: &str,
+    installed: bool,
+) -> Result<(Vec<Value>, u128)> {
     let mut vm = launch(out, dir, "consent", false)?;
     let mut call = monitor(dir, &mut vm, "consent")?;
     let mut armed = None;
@@ -226,10 +241,11 @@ pub(crate) fn observed(out: &Path, channel: &Path, c: &Client, collector: &str) 
         out,
         dir,
         channel,
-        "consent",
+        if installed { "usb-runtime" } else { "consent" },
         &mut vm,
         c,
         collector,
+        if installed { 3 } else { 2 },
         |vm, n| {
             // relay asks for sample 1 only after decoding sample 0 over SSH,
             // rejecting the wrong collector and pin and checking every pixel.
@@ -259,6 +275,10 @@ pub(crate) fn observed(out: &Path, channel: &Path, c: &Client, collector: &str) 
                         return Ok(frame);
                     }
                 } else if marker(&bytes) {
+                    if installed && n == 1 && !out.join("pc.ppm").try_exists()? {
+                        fs::write(out.join("pc.ppm"), &bytes)?;
+                        continue;
+                    }
                     return Ok(frame);
                 }
             }
@@ -268,11 +288,7 @@ pub(crate) fn observed(out: &Path, channel: &Path, c: &Client, collector: &str) 
         rows[0]["received"]["ppm_sha256"] == ARMED
             && rows[0]["received"]["ppm_sha256"] != rows[1]["received"]["ppm_sha256"]
     );
-    drop(vm);
-    installed_arm::verify(&held, &disk, DISK)?;
-    drop(held);
-    tmp.close()?;
-    Ok(json!({"writer":writer,"disk":DISK,"frames":rows,"observed_ms":observed_ms}))
+    Ok((rows, observed_ms.context("missing key timing")?))
 }
 
 #[test]
