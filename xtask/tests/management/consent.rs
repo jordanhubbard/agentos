@@ -35,10 +35,14 @@ fn install(out: &Path, dir: &Path) -> Result<(File, String)> {
     Ok((held, writer))
 }
 
+struct Disk<'a> {
+    path: &'a Path,
+    held: &'a File,
+    pin: &'a str,
+}
 fn trial(
     out: &Path,
-    installed: &Path,
-    held: &File,
+    installed: &Disk,
     name: &str,
     keys: &[&str],
     delay_ms: u64,
@@ -50,8 +54,8 @@ fn trial(
     let dir = tmp.path();
     prepare_firmware(dir)?;
     let disk = dir.join("pc.raw");
-    fs::hard_link(installed, &disk)?;
-    installed_arm::verify(held, &disk, DISK)?;
+    fs::hard_link(installed.path, &disk)?;
+    installed_arm::verify(installed.held, &disk, installed.pin)?;
     let mut vm = launch(&log, dir, "consent", false)?;
     let mut call = monitor(dir, &mut vm, "consent")?;
     let frame = dir.join("frame.ppm");
@@ -111,7 +115,7 @@ fn trial(
         }
     }
     drop(vm);
-    installed_arm::verify(held, &disk, DISK)?;
+    installed_arm::verify(installed.held, &disk, installed.pin)?;
     tmp.close()?;
     println!("{name}: {hash} {elapsed}ms");
     Ok(
@@ -135,7 +139,18 @@ fn boot() -> Result<()> {
             ("silent", &[], 0, false),
             ("last", &["f10", "f6"], 0, true),
         ] {
-            rows.push(trial(out, &disk, &held, name, keys, delay_ms, grant)?);
+            rows.push(trial(
+                out,
+                &Disk {
+                    path: &disk,
+                    held: &held,
+                    pin: DISK,
+                },
+                name,
+                keys,
+                delay_ms,
+                grant,
+            )?);
         }
         installed_arm::verify(&held, &disk, DISK)?;
         drop(held);
@@ -145,6 +160,49 @@ fn boot() -> Result<()> {
             serde_json::to_vec_pretty(
                 &json!({"passed":true,"physical":false,"writer":writer,"same_inode":true,"disk":DISK,"armed":ARMED,"trials":rows}),
             )?,
+        )?;
+        Ok(())
+    })
+}
+
+#[test]
+#[ignore = "private fitted PC image on the same filesystem as /var/tmp"]
+fn fitted() -> Result<()> {
+    report("MGMT_RESULT", |out| {
+        let bytes = env::var("PC99_BYTES")?.parse::<u64>()?;
+        let dest = PathBuf::from(env::var("TRANSFER_RAW")?);
+        let parent = xtask::media_transfer::private_parent(&dest)?;
+        ensure!(
+            !dest.try_exists()? && !dest.is_symlink(),
+            "PC destination exists"
+        );
+        let tmp = tempfile::tempdir_in(parent)?;
+        let src = tmp.path().join("source.raw");
+        copy_input(
+            &PathBuf::from(env::var("CONSENT_OUT")?).join("consent.raw"),
+            &src,
+            installed_arm::PC_BYTES,
+        )?;
+        check(&src, DISK)?;
+        let image = local::fit_setup::prepare_pc(&dest, bytes, &src)?;
+        let pin = installed_arm::digest(image.path())?;
+        let disk = Disk {
+            path: image.path(),
+            held: image.as_file(),
+            pin: &pin,
+        };
+        let refused = trial(out, &disk, "wrong", &["f6"], 0, false)?;
+        let granted = trial(out, &disk, "grant", &["f10", "f6"], 0, true)?;
+        tmp.close()?;
+        let file = image.persist_noclobber(&dest)?;
+        File::open(parent)?.sync_all()?;
+        installed_arm::verify(&file, &dest, &pin)?;
+        fs::write(
+            out.join("result.json"),
+            serde_json::to_vec_pretty(&json!({
+                "passed":true,"physical":false,"bytes":bytes,"source":DISK,
+                "sha256":pin,"refused":refused,"granted":granted
+            }))?,
         )?;
         Ok(())
     })

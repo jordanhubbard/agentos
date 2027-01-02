@@ -6810,3 +6810,12 @@ test-pc-consent: pc-consent-image
 	@test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
 	/usr/bin/timeout -k 10 360 cargo test --locked --offline -p xtask --test management -- --ignored --exact display::consent::boot --nocapture
 	@jq -e '.passed and .same_inode and .physical == false and (.trials|map(.marker)) == [true,false,false,false,false,true]' "$$MGMT_RESULT/result.json"
+
+.PHONY: test-fitted-partitions fit-pc-consent
+test-fitted-partitions:
+	/usr/bin/timeout -k 5 90 cargo test --locked --offline -p xtask --test management -- --ignored --exact local::fit_setup::corrupt_backup local::fit_setup::distinct_layouts
+
+fit-pc-consent:
+	@test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
+	/usr/bin/timeout -k 15 5400 cargo test --locked --offline -p xtask --test management -- --ignored --exact display::consent::fitted --nocapture
+	@jq -e '.passed and .physical == false and .refused.marker == false and .granted.marker == true' "$$MGMT_RESULT/result.json"

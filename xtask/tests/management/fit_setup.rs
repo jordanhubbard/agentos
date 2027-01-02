@@ -14,7 +14,7 @@ pub(crate) fn capacity(size: u64) -> Result<()> {
     );
     Ok(())
 }
-fn layout(path: &Path, size: u64) -> Result<()> {
+fn layout(path: &Path, size: u64, sectors: u64) -> Result<()> {
     ensure!(fs::metadata(path)?.len() == size);
     let report = Command::new("sgdisk")
         .arg("-v")
@@ -43,7 +43,7 @@ fn layout(path: &Path, size: u64) -> Result<()> {
             && g["lastlba"] == size / 512 - 34
             && g["partitions"].as_array().is_some_and(|p| p.len() == 1)
             && esp["start"] == START
-            && esp["size"] == SECTORS
+            && esp["size"] == sectors
             && esp["type"] == "C12A7328-F81F-11D2-BA4B-00A0C93EC93B",
         "unexpected setup partition layout"
     );
@@ -52,28 +52,60 @@ fn layout(path: &Path, size: u64) -> Result<()> {
 
 pub(crate) fn prepare(output: &Path, size: u64, source: &Path) -> Result<tempfile::NamedTempFile> {
     capacity(size)?;
-    layout(source, BASE)?;
+    fit_partition(output, size, source, BASE, SECTORS)
+}
+
+pub(crate) fn prepare_pc(
+    output: &Path,
+    size: u64,
+    source: &Path,
+) -> Result<tempfile::NamedTempFile> {
+    let base = xtask::media_capacity::PC99_MIN;
+    ensure!(
+        xtask::media_capacity::valid_capacity(size, base),
+        "invalid PC capacity"
+    );
+    fit_partition(output, size, source, base, 131072)
+}
+
+fn fit_partition(
+    output: &Path,
+    size: u64,
+    source: &Path,
+    base: u64,
+    sectors: u64,
+) -> Result<tempfile::NamedTempFile> {
+    layout(source, base, sectors)?;
     let mut new = tempfile::NamedTempFile::new_in(private_parent(output)?)?;
     new.as_file().set_len(size)?;
     // Recreate both tables on zeroed space. Never copy the old backup GPT.
     ok(Command::new("sgdisk")
-        .args(["-n", "1:2048:260095", "-t", "1:ef00"])
+        .args([
+            "-n",
+            &format!("1:{START}:{}", START + sectors - 1),
+            "-t",
+            "1:ef00",
+        ])
         .arg(new.path())
         .output()?)?;
     let mut original = File::open(source)?;
     original.seek(SeekFrom::Start(512 * START))?;
     new.seek(SeekFrom::Start(512 * START))?;
-    ensure!(std::io::copy(&mut original.take(SECTORS * 512), &mut new)? == SECTORS * 512);
+    ensure!(std::io::copy(&mut original.take(sectors * 512), &mut new)? == sectors * 512);
     new.as_file().sync_all()?;
-    verify_fit(source, new.path(), size)?;
+    compare_partition(source, new.path(), size, sectors)?;
     Ok(new)
 }
 
 pub(crate) fn verify_fit(source: &Path, candidate: &Path, size: u64) -> Result<()> {
     capacity(size)?;
-    layout(candidate, size)?;
+    compare_partition(source, candidate, size, SECTORS)
+}
+
+fn compare_partition(source: &Path, candidate: &Path, size: u64, sectors: u64) -> Result<()> {
+    layout(candidate, size, sectors)?;
     ok(Command::new("cmp")
-        .args(["-i", "1048576:1048576", "-n", "132120576"])
+        .args(["-i", "1048576:1048576", "-n", &(sectors * 512).to_string()])
         .arg(source)
         .arg(candidate)
         .output()?)
@@ -149,11 +181,60 @@ fn corrupt_backup() -> Result<()> {
         .args(["-n", "1:2048:260095", "-t", "1:ef00"])
         .arg(&path)
         .output()?)?;
-    layout(&path, BASE)?;
+    layout(&path, BASE, SECTORS)?;
     disk.write_all_at(b"X", BASE - 512)?;
     ensure!(
-        layout(&path, BASE).is_err(),
+        layout(&path, BASE, SECTORS).is_err(),
         "corrupt backup header accepted"
     );
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires sgdisk, sfdisk and cmp on Linux"]
+fn distinct_layouts() -> Result<()> {
+    use std::os::unix::fs::{FileExt, PermissionsExt};
+    let dir = tempfile::tempdir()?;
+    fs::set_permissions(dir.path(), fs::Permissions::from_mode(0o700))?;
+    let out = dir.path().join("unused.raw");
+    for (base, sectors) in [(BASE, SECTORS), (xtask::media_capacity::PC99_MIN, 131072)] {
+        let source = dir.path().join(format!("base-{base}"));
+        let disk = File::create_new(&source)?;
+        disk.set_len(base)?;
+        ok(Command::new("sgdisk")
+            .args([
+                "-n",
+                &format!("1:2048:{}", 2048 + sectors - 1),
+                "-t",
+                "1:ef00",
+            ])
+            .arg(&source)
+            .output()?)?;
+        let end = (START + sectors) * 512 - 1;
+        disk.write_all_at(b"Z", end)?;
+        let size = base + (4 << 20);
+        let new = if base == BASE {
+            ensure!(prepare_pc(&out, size, &source).is_err());
+            prepare(&out, size, &source)?
+        } else {
+            ensure!(prepare(&out, BASE, &source).is_err());
+            prepare_pc(&out, size, &source)?
+        };
+        let mut previous = [0u8; 512];
+        new.as_file().read_exact_at(&mut previous, base - 512)?;
+        ensure!(previous == [0; 512], "stale GPT header");
+        new.as_file().write_all_at(b"Y", end)?;
+        ensure!(
+            compare_partition(&source, new.path(), size, sectors).is_err(),
+            "last byte mismatch accepted"
+        );
+        new.as_file().write_all_at(b"Z", end)?;
+        compare_partition(&source, new.path(), size, sectors)?;
+        new.as_file().write_all_at(b"X", size - 512)?;
+        ensure!(
+            compare_partition(&source, new.path(), size, sectors).is_err(),
+            "invalid backup accepted"
+        );
+    }
     Ok(())
 }

@@ -103,3 +103,54 @@ within their groups. The compressed PPMs retain one sample per digest.
 Earlier host and management receipts cover the direct and first
 installed runs. An initial fixture-only header type error and the
 negative builds remain in this directory.
+
+## Fit one regular file to a reviewed PC capacity
+
+[Additional criteria](fit-criteria.txt) · [Shared GPT and ESP checks](../../../../xtask/tests/management/fit_setup.rs)
+
+Set CONSENT_OUT to the directory of the pinned 66 MiB disk from above.
+Choose a private absolute parent on the filesystem containing /var/tmp
+for TRANSFER_RAW. The lab hard-links the candidate into each fresh VM
+directory. The output may not exist. Never supply a device. Example
+for a simulated 8,000,000,000-byte target with 512-byte sectors:
+
+    export PC99_BYTES=8000000000
+    export TRANSFER_RAW="$work/desktop.raw"
+    export MGMT_RESULT="$work/fitted"
+    make GUEST_OS=none test-fitted-partitions
+    taskset -c 8,10,12,14 make GUEST_OS=none fit-pc-consent
+    sha256sum "$TRANSFER_RAW"
+    jq -er .sha256 "$MGMT_RESULT/result.json"
+
+The fitter creates new GPTs with fresh identifiers and copies just the
+64 MiB EFI partition at offset 1 MiB. It verifies the layout, compares
+all partition bytes and boots the same read-only candidate twice before
+no-clobber publication. Use the new receipt for each invocation. The
+file hash changes with the GPT IDs. A published file alone is insufficient
+after an error. Require a successful result and full digest match.
+
+| Bytes | Wrong key to refusal | F10 F6 to marker | Layout |
+|---|---:|---:|---|
+| [136315392](fit136315392.json) | 472 ms | 4448 ms | [GPT](136315392.layout.json) |
+| [8000000000](fit8000000000.json) | 471 ms | 3388 ms | [GPT](8000000000.layout.json) |
+
+Times start at the armed screen. After both runs, sgdisk -v and sfdisk
+--json checked the published files. cmp -i 1048576:1048576 -n 67108864
+matched each against the base. The full file digests matched each
+receipt. The [private 8 GB copy](private.sha256) used zstd -3
+--single-thread --check and the decompressed stream hashed to
+285474394906fa6e067a0d8144a74b330107c170d733085b6b7042189a509489.
+No image or signing key is published here.
+
+[Partition tests](parts.log.gz) challenged both the original 126 MiB
+setup partition and the PC partition. Each rejected the other layout,
+the final byte mutation and a damaged backup GPT. The old backup
+header location was zero. An [unaligned size](invalid-fit.log.gz)
+and [occupied destination](existing-fit.log.gz) returned Make 2.
+The first [station regression](station.log.gz) used the wrong scratch
+directory and failed before launch with missing enrollment pins.
+With [the enrolled station inputs](../no-com-enrollment/) restored, the
+[portable USB job](station2.log.gz) passed on the fitted SSH setup disk.
+A [fresh six-boot installation](final-pc.json) passed with the shared
+disk checks. [Host](fit-host.gz) passed 767 xtask tests with 219 ignored.
+[Management](fit-management.gz) passed 87 with 113 ignored.

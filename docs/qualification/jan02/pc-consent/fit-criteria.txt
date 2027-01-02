@@ -1,0 +1,1 @@
+Fit the pinned consent ESP to 8000000000 and 136315392 bytes on new zeroed storage. Require exact GPT and ESP validation, BIOS-free UEFI USB boots to both refusal and grant, same inode and digest, no-clobber publication. Refuse wrong capacity, corrupt backup and existing output. Retain setup layout tests.
