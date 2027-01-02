@@ -2,26 +2,9 @@
 //! Inventory only. The sibling agentos-readback must come from the same
 //! trusted installation. Neither program accepts a write operation.
 use anyhow::{ensure, Context, Result};
-use serde::Serialize;
 use std::{env, fs, path::Path, process::Command};
 use xtask::media_capacity::{valid_capacity, PC99_MIN, PI5B_MIN, SETUP_MIN};
-
-#[derive(Debug, PartialEq, Serialize)]
-struct Disk {
-    path: String,
-    bytes: u64,
-    sequence: u64,
-    serial: String,
-}
-
-fn device(path: &str) -> Result<&str> {
-    let name = path.strip_prefix("/dev/").context("expected /dev/sdX")?;
-    ensure!(
-        matches!(name.as_bytes(), [b's', b'd', b'a'..=b'z']),
-        "expected whole /dev/sdX"
-    );
-    Ok(name)
-}
+use xtask::media_inventory::{check_serial, device, Disk, Inventory};
 
 fn checked_serial(line: &str, path: &str, bytes: u64, sequence: u64) -> Result<String> {
     let prefix = format!("  {path}  {bytes} bytes  USB ");
@@ -30,13 +13,7 @@ fn checked_serial(line: &str, path: &str, bytes: u64, sequence: u64) -> Result<S
         .strip_prefix(&prefix)
         .and_then(|s| s.strip_suffix(&suffix))
         .context("unexpected readback response")?;
-    ensure!(
-        (1..128).contains(&serial.len())
-            && serial
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b)),
-        "unexpected USB serial"
-    );
+    check_serial(serial)?;
     Ok(serial.to_owned())
 }
 
@@ -67,7 +44,7 @@ fn inspect(tool: &Path, path: &str, minimum: u64) -> Result<Disk> {
     })
 }
 
-fn plan(paths: &[String], mut read: impl FnMut(&str, u64) -> Result<Disk>) -> Result<[Disk; 3]> {
+fn plan(paths: &[String], mut read: impl FnMut(&str, u64) -> Result<Disk>) -> Result<Inventory> {
     ensure!(
         paths.len() == 3,
         "usage: agentos-media-plan PC_DEVICE PI_DEVICE SETUP_DEVICE"
@@ -82,29 +59,24 @@ fn plan(paths: &[String], mut read: impl FnMut(&str, u64) -> Result<Disk>) -> Re
         read(&paths[1], minima[1])?,
         read(&paths[2], minima[2])?,
     ];
-    for (i, disk) in disks.iter().enumerate() {
-        ensure!(
-            disks[..i]
-                .iter()
-                .all(|d| d.sequence != disk.sequence && d.serial != disk.serial),
-            "ambiguous USB identity"
-        );
+    let inventory = Inventory::new(disks)?;
+    for (i, disk) in [&inventory.pc99, &inventory.pi5b, &inventory.setup]
+        .into_iter()
+        .enumerate()
+    {
         ensure!(
             read(&paths[i], minima[i])? == *disk,
             "USB inventory changed"
         );
     }
-    Ok(disks)
+    Ok(inventory)
 }
 
 fn main() -> Result<()> {
     let tool = env::current_exe()?.with_file_name("agentos-readback");
     let paths: Vec<_> = env::args().skip(1).collect();
-    let [pc99, pi5b, setup] = plan(&paths, |path, min| inspect(&tool, path, min))?;
-    println!(
-        "{}",
-        serde_json::json!({"schema":1,"inventory_only":true,"pc99":pc99,"pi5b":pi5b,"setup":setup})
-    );
+    let inventory = plan(&paths, |path, min| inspect(&tool, path, min))?;
+    println!("{}", serde_json::to_value(inventory)?);
     Ok(())
 }
 

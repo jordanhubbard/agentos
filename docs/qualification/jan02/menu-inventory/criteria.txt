@@ -1,0 +1,8 @@
+Before implementation
+Use a real three-disk QEMU planner capture for a fitted keyboard build.
+Require role and identity review before each existing confirmation.
+No paths from JSON may be opened. Refuse unreviewed builds, duplicate
+identity, malformed or extra fields, invalid capacities, links and FIFOs.
+Preserve manual entry and separate SSH and UART approvals. Require unchanged
+disk hashes for matched manual inputs, zero cancellation writes and passing
+host and virtual USB tests. No physical access or public kit.

@@ -1,0 +1,23 @@
+{
+  "base_transfer": {
+    "directory": "/var/tmp/aos-keyboard-audit.NdUx8XMX/full/review/_build/evidence/installer-local-kit-RHe2iV/transfer",
+    "manifest_sha256": "9a132dfa76f54a93dc73ee9facef7f7f3dc4729273312cc004b503ba23dc27d7"
+  },
+  "diagnostic_only": true,
+  "fit": "/var/tmp/aos-keyboard-audit.NdUx8XMX/full/review/_build/evidence/keyboard-Vcr4HV/fit/result.json",
+  "installer": "/var/tmp/aos-keyboard-audit.NdUx8XMX/full/review/_build/evidence/keyboard-Vcr4HV/installer-fitted.raw",
+  "keyboard": "/var/tmp/aos-keyboard-audit.NdUx8XMX/full/review/_build/evidence/keyboard-Vcr4HV/keyboard/result.json",
+  "package": "/var/tmp/aos-keyboard-audit.NdUx8XMX/full/review/_build/evidence/installer-local-kit-RHe2iV/result.json",
+  "passed": true,
+  "pc99_bytes": 201327104,
+  "physical": false,
+  "pi5b_bytes": 136315904,
+  "provision": "/var/tmp/aos-keyboard-audit.NdUx8XMX/full/review/_build/evidence/provision-o0CQsg/result.json",
+  "schema": 1,
+  "setup_bytes": 251660288,
+  "sha256": "baa0c7d7457d4fa9f5cc3f07ada100ac5fa2ec0c830ce8e9d1bc23e3adf1a993",
+  "transfer": {
+    "directory": "/var/tmp/aos-keyboard-audit.NdUx8XMX/full/review/_build/evidence/keyboard-Vcr4HV/fitted-transfer",
+    "manifest_sha256": "467d9865b1c9392709c20f6d82a1820bc251fbfcbd4b7f2c2841eaca35991d53"
+  }
+}
