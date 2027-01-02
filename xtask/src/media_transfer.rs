@@ -73,8 +73,28 @@ pub fn capacities(pc: u64, pi: u64) -> Result<(u64, u64)> {
 
 /// Keep the verified setup disk in the qualification harness's fresh private scratch.
 pub fn transfer(scratch: &Path, root: &Path, pin: &str, sizes: (u64, u64)) -> Result<[String; 3]> {
+    transfer_sized(scratch, root, pin, sizes, BASE)
+}
+
+/// Inventory must select its setup size independently of the received manifest.
+pub fn transfer_sized(
+    scratch: &Path,
+    root: &Path,
+    pin: &str,
+    sizes: (u64, u64),
+    setup_bytes: u64,
+) -> Result<[String; 3]> {
+    ensure!(valid_capacity(setup_bytes, BASE), "invalid setup capacity");
+    let sizes = capacities(sizes.0, sizes.1)?;
     let mut setup = File::create_new(scratch.join("installer.raw"))?;
-    let pins = decode(scratch, root, pin, sizes, BASE, Some((0, &mut setup)))?;
+    let pins = decode(
+        scratch,
+        root,
+        pin,
+        sizes,
+        setup_bytes,
+        Some((0, &mut setup)),
+    )?;
     check(&scratch.join("installer.raw"), &pins[0])?;
     Ok(pins)
 }
