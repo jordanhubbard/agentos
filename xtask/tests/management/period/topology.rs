@@ -9,7 +9,7 @@ pub(super) struct Trial {
     pub paired: bool,
     pub cpu: Option<u32>,
 }
-fn affinity(path: &str) -> Result<String> {
+pub(super) fn affinity(path: &str) -> Result<String> {
     fs::read_to_string(path)?
         .lines()
         .find_map(|l| l.strip_prefix("Cpus_allowed_list:"))

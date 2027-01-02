@@ -1,0 +1,95 @@
+{
+  "max_elapsed_ns": [
+    1131566137,
+    1139484179
+  ],
+  "min_after": [
+    3808,
+    6116
+  ],
+  "order": [
+    "set-a",
+    "set-b"
+  ],
+  "passed": false,
+  "passes": [
+    1,
+    4
+  ],
+  "rows": [
+    {
+      "after": 4026,
+      "before": 130,
+      "elapsed_ns": 1131566137,
+      "manager": "31ae2141-64fd-43c2-b1e8-143ac48366c9",
+      "passed": false,
+      "profile": "set-a"
+    },
+    {
+      "after": 9091,
+      "before": 718,
+      "digest": "981323a19b10e8f4d637299729651d3fcf945cfb6711970c2212b44705122436",
+      "elapsed_ns": 1069909779,
+      "manager": "d9232a74-82e4-4975-94ff-280ea11a53c0",
+      "passed": true,
+      "physical": false,
+      "profile": "set-b"
+    },
+    {
+      "after": 6116,
+      "before": 967,
+      "digest": "981323a19b10e8f4d637299729651d3fcf945cfb6711970c2212b44705122436",
+      "elapsed_ns": 1099184723,
+      "manager": "5e9477bf-e0e7-4c9b-a0ec-8c437fdcf814",
+      "passed": true,
+      "physical": false,
+      "profile": "set-b"
+    },
+    {
+      "after": 5248,
+      "before": 170,
+      "digest": "981323a19b10e8f4d637299729651d3fcf945cfb6711970c2212b44705122436",
+      "elapsed_ns": 987578883,
+      "manager": "2d0435e1-1a69-41ca-a92d-cd00d36c5ac6",
+      "passed": true,
+      "physical": false,
+      "profile": "set-a"
+    },
+    {
+      "after": 6570,
+      "before": 372,
+      "digest": "981323a19b10e8f4d637299729651d3fcf945cfb6711970c2212b44705122436",
+      "elapsed_ns": 1139484179,
+      "manager": "d103c691-4194-4789-aa7e-e9c66b3a7e9f",
+      "passed": true,
+      "physical": false,
+      "profile": "set-b"
+    },
+    {
+      "after": 3948,
+      "before": 153,
+      "elapsed_ns": 936220486,
+      "manager": "96b58621-837b-45cb-bf22-7a3b02e12e3c",
+      "passed": false,
+      "profile": "set-a"
+    },
+    {
+      "after": 3808,
+      "before": 165,
+      "elapsed_ns": 1024512501,
+      "manager": "cde05a83-50c7-4909-acc7-327f53e7d4ec",
+      "passed": false,
+      "profile": "set-a"
+    },
+    {
+      "after": 10061,
+      "before": 869,
+      "digest": "981323a19b10e8f4d637299729651d3fcf945cfb6711970c2212b44705122436",
+      "elapsed_ns": 974426021,
+      "manager": "718727d7-130c-405f-b1d2-0f2edaf2d7bc",
+      "passed": true,
+      "physical": false,
+      "profile": "set-b"
+    }
+  ]
+}
