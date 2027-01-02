@@ -32,6 +32,10 @@ Each returned Make exit 2 before publishing the archive or extracting images.
 
 ## Boot the exact received disk
 
+For the original offline diagnostic receiver, use the [single-command
+test](../offline-boot/) to verify the transfer, all three raw disks and
+both writes. The following manual procedure records the earlier run.
+
 Use [these image pins](source-media.json) independently of the client.
 Set RECEIVED to the absolute receiver directory. The offsets below apply
 only to this exact pinned setup build. Extract the EFI executable and

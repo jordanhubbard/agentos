@@ -127,13 +127,8 @@ fn inventory_sized(
             );
         }
     };
-    let setup = fat(&root.join("installer.raw@@1048576"))?;
-    ensure!(setup.len() == 1);
+    let (setup, grub) = setup_grub(root)?;
     record("setup", &setup);
-    let setup_efi = root.join("setup.efi");
-    fs::write(&setup_efi, file(&setup, "EFI/BOOT/BOOTX64.EFI")?)?;
-    let grub = tar_members(&setup_efi, 621168)?;
-    ensure!(grub.len() == 305);
     record("setup/grub", &grub);
     let ram = initrd_files(file(&grub, "initrd")?)?;
     ensure!(ram.len() == 23);
@@ -448,7 +443,17 @@ fn embedded_metadata_and_content_must_agree() -> Result<()> {
 // The pinned newc archive stores the install command as a zero-size
 // hardlink followed by its data in init. Confirm device and inode before
 // counting the installed content under both names.
-fn initrd_files(mut data: &[u8]) -> Result<Files> {
+fn initrd_files(data: &[u8]) -> Result<Files> {
+    parse_newc(data, InitLayout::Hardlink)
+}
+
+#[derive(PartialEq)]
+enum InitLayout {
+    Hardlink,
+    Separate,
+}
+
+fn parse_newc(mut data: &[u8], layout: InitLayout) -> Result<Files> {
     let mut files = Files::new();
     let mut link = None;
     let mut resolved = false;
@@ -470,7 +475,16 @@ fn initrd_files(mut data: &[u8]) -> Result<Files> {
             .get(limit.next_multiple_of(4)..)
             .context("short padding")?;
         if name == "TRAILER!!!" {
-            ensure!(data.iter().all(|b| *b == 0) && resolved && run);
+            ensure!(data.iter().all(|b| *b == 0) && run);
+            match layout {
+                InitLayout::Hardlink => ensure!(resolved),
+                InitLayout::Separate => {
+                    ensure!(link.is_none());
+                    let init = file(&files, "init")?;
+                    let installer = file(&files, "bin/agentos-install")?;
+                    ensure!(!init.is_empty() && !installer.is_empty() && init != installer);
+                }
+            }
             return Ok(files);
         }
         match field(1)? & 0o170000 {
@@ -504,7 +518,7 @@ fn initrd_files(mut data: &[u8]) -> Result<Files> {
 
 #[test]
 fn newc_links_bind_device_inode_and_payload() -> Result<()> {
-    fn fixture(dev: u32, ino: u32) -> Vec<u8> {
+    fn fixture(dev: u32, ino: u32, separate: Option<&[u8]>) -> Vec<u8> {
         let mut buf = Vec::new();
         let mut add = |name: &str, mode: u32, links: u32, device: u32, inode: u32, data: &[u8]| {
             buf.extend_from_slice(b"070701");
@@ -532,18 +546,39 @@ fn newc_links_bind_device_inode_and_payload() -> Result<()> {
             buf.resize(buf.len().next_multiple_of(4), 0);
         };
         add("var/run", 0o120777, 1, 1, 1, b"/run");
-        add("bin/agentos-install", 0o100700, 2, 1, 2, b"");
-        add("init", 0o100700, 2, dev, ino, b"test");
+        let links = if separate.is_some() { 1 } else { 2 };
+        add(
+            "bin/agentos-install",
+            0o100700,
+            links,
+            1,
+            2,
+            separate.unwrap_or_default(),
+        );
+        add("init", 0o100700, links, dev, ino, b"test");
         add("TRAILER!!!", 0, 1, 0, 0, b"");
         buf
     }
-    let good = fixture(1, 2);
+    let split = fixture(1, 3, Some(b"installer"));
+    let separate = parse_newc(&split, InitLayout::Separate)?;
+    ensure!(
+        file(&separate, "bin/agentos-install")? == b"installer"
+            && file(&separate, "init")? == b"test"
+    );
+    ensure!(initrd_files(&split).is_err());
+    for invalid in [b"".as_slice(), b"test"] {
+        ensure!(parse_newc(&fixture(1, 3, Some(invalid)), InitLayout::Separate).is_err());
+    }
+    let good = fixture(1, 2, None);
     let files = initrd_files(&good)?;
+    ensure!(parse_newc(&good, InitLayout::Separate).is_err());
     ensure!(file(&files, "bin/agentos-install")? == b"test" && file(&files, "init")? == b"test");
     for n in 0..good.len() {
         ensure!(initrd_files(&good[..n]).is_err());
     }
-    ensure!(initrd_files(&fixture(1, 3)).is_err() && initrd_files(&fixture(2, 2)).is_err());
+    ensure!(
+        initrd_files(&fixture(1, 3, None)).is_err() && initrd_files(&fixture(2, 2, None)).is_err()
+    );
     Ok(())
 }
 
@@ -596,4 +631,75 @@ fn reject_unknown_keyboard_archive_before_extraction() -> Result<()> {
     ensure!(err.to_string() == "unreviewed keyboard archive");
     ensure!(!dir.path().join("transfer").try_exists()?);
     Ok(())
+}
+
+// This GRUB layout belongs to the reviewed keyboard kits only. Authenticate
+// both the transfer and the receiver's actual output before parsing FAT.
+#[test]
+#[ignore = "boots the extracted offline keyboard installer on disposable USB files"]
+fn offline_keyboard() -> Result<()> {
+    const REVIEWED: &[u8] =
+        include_bytes!("../../../docs/qualification/jan02/offline-keyboard/source-media.json");
+    report("MGMT_RESULT", |out| {
+        let received = PathBuf::from(env::var("RECEIVED")?);
+        let scratch = tempfile::tempdir()?;
+        let root = scratch.path();
+        let sizes = (136315904, 251660288);
+        let packed = root.join("transfer");
+        fs::create_dir(&packed)?;
+        let [pin, pc, pi] = xtask::media_transfer::transfer_sized(
+            &packed,
+            &received.join("client/transfer"),
+            &digest(REVIEWED),
+            sizes,
+            128 << 20,
+        )?;
+        for (role, dest, size, expected) in [
+            ("setup", "installer.raw", 128 << 20, &pin),
+            ("pc99", "pc99.raw", sizes.0, &pc),
+            ("pi5b", "pi5b.raw", sizes.1, &pi),
+        ] {
+            let path = root.join(dest);
+            copy_input(&received.join(format!("extracted/{role}.raw")), &path, size)?;
+            check(&path, expected).with_context(|| format!("offline {role} digest"))?;
+        }
+        let ram = setup_ram(root)?;
+        for (board, size, raw) in [("pc99", sizes.0, &pc), ("pi5b", sizes.1, &pi)] {
+            let payload = fs::read(packed.join(format!("agentos-{board}.raw.zst")))?;
+            match_board(&ram, board, &payload, raw, size)?;
+        }
+        write_by_keyboard(out, root, &pin, diagnostic_targets(sizes, &pc, &pi))?;
+        Ok(())
+    })
+}
+
+fn setup_grub(root: &Path) -> Result<(Files, Files)> {
+    let setup = fat(&root.join("installer.raw@@1048576"))?;
+    ensure!(setup.len() == 1);
+    let efi = root.join("setup.efi");
+    fs::write(&efi, file(&setup, "EFI/BOOT/BOOTX64.EFI")?)?;
+    let grub = tar_members(&efi, 621168)?;
+    ensure!(grub.len() == 305);
+    Ok((setup, grub))
+}
+
+fn setup_ram(root: &Path) -> Result<Files> {
+    let (_, grub) = setup_grub(root)?;
+    let initrd = file(&grub, "initrd")?;
+    let path = root.join("initrd");
+    fs::write(&path, initrd)?;
+    let listing = String::from_utf8(output(
+        Command::new("cpio")
+            .args(["-it", "--quiet"])
+            .stdin(File::open(path)?),
+    )?)?;
+    let mut names: Vec<_> = listing.lines().collect();
+    names.sort_unstable();
+    ensure!(
+        names
+            .into_iter()
+            .eq(include_str!("../../../tools/management/local.files").lines()),
+        "offline initrd inventory"
+    );
+    parse_newc(initrd, InitLayout::Separate)
 }

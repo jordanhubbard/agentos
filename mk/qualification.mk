@@ -7171,3 +7171,9 @@ qualification-trace-fifo28-screen: export FIFO28_SCREEN := 1
 qualification-trace-fifo28-replay qualification-trace-fifo28-screen: export SCHED_WORK ?= $(CURDIR)/docs/qualification/jan02/trace-fifo28
 qualification-trace-fifo28-replay qualification-trace-fifo28-screen: BATCH_REPLAY := budget::residency::admission::release::frame_group::five::fifo28_rotation
 qualification-trace-fifo28-replay qualification-trace-fifo28-screen: test-trace-fifo28
+
+.PHONY: test-installer-offline
+test-installer-offline:
+	@test -n "$$RECEIVED" && test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
+	/usr/bin/timeout -k 10 600 cargo test --locked --offline -p xtask --test management -- --ignored --exact local::inventory::offline_keyboard --nocapture
+	@test -s "$$MGMT_RESULT/verified-pi5b.png" && jq -e '.passed and (.targets | length == 2)' "$$MGMT_RESULT/result.json"
