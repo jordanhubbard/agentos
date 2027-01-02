@@ -59,3 +59,27 @@ transfer run [before](original-targets.gz) and [after](transfer-repeat.gz)
 the helper extraction passed. Their top-level results and the new offline
 result compared byte for byte, including both disk IDs, boot modes, Pi
 hash and scratch cleanup. These comparisons exclude timing and logs.
+
+## Private delivery rehearsal
+
+At f52c464efed04d424e92ec0c13fd6e576fed5fa3 the [trial instructions](START.md)
+ran from a new private extraction of the [listed inputs](trial.sha256).
+The operator must authenticate that list independently. Its SHA-256 was
+`504323268753d433107f9cc12fc8fb0fcd49f8ef06894928fceea078d7f6f136`.
+The [receiver check](private-check.gz) and [85.95 second run](private-boot.gz)
+passed. The result matched full-offline.json byte for byte. These files
+document the trial. The private archive and reader are separate inputs.
+
+## Integration gate
+
+The [gate](gate.gz) ran on a separate frozen checkout of
+dfbd9de65c4b3bff250693259ea410e8f5a4c8f1 with pinned vendor submodules,
+the Microkit 2.3.1 agentOS e60776ac CR2 four-board SDK, offline Cargo
+and a staged [guest cache](guest-inputs.sha256). Cached inputs include
+unused guest files. No FreeBSD session claim follows. Run
+`timeout -k 30 5400 taskset -c 0-7 make gate` on that configured Linux
+builder. Make [returned 0](gate.rc) with 47 board PASS records and
+774 focused host tests passed, 224 ignored. The final [VNET receipt](vnet.json)
+binds all 13 networking checks to that clean commit. The later installer
+test code and its Make targets were tested separately above. This is
+not an exact-revision release receipt.
