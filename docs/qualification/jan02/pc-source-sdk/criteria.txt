@@ -1,0 +1,11 @@
+Use the pinned vendored commits and CR2 patch. Test the repository SDK
+build against the original four-board hashes with an isolated toolchain.
+For PC source disk acceptance, exclude binary SDK members of the private
+PC kit, require the staged source-built SDK pins and original six output
+hashes including the 66 MiB GPT. Preserve failures and tool versions.
+No change to any existing pin, system package or physical device.
+
+The fresh package matched all 279 pins. Use export-pc-sources with that
+staging tree instead of extracting any downloaded PC kit. Require exact
+archive identity before extraction, plus test-rebuilt-pc-usb for the
+result. Challenge a modified SDK and refusal of output reuse.

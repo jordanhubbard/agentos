@@ -1,0 +1,17 @@
+binutils=2.42-4ubuntu2.10
+binutils-common=2.42-4ubuntu2.10
+binutils-x86-64-linux-gnu=2.42-4ubuntu2.10
+binutils-aarch64-linux-gnu=2.42-4ubuntu2.10
+libbinutils=2.42-4ubuntu2.10
+libctf0=2.42-4ubuntu2.10
+libctf-nobfd0=2.42-4ubuntu2.10
+libgprofng0=2.42-4ubuntu2.10
+libsframe1=2.42-4ubuntu2.10
+gcc-13-x86-64-linux-gnu=13.3.0-6ubuntu2~24.04.1
+cpp-13-x86-64-linux-gnu=13.3.0-6ubuntu2~24.04.1
+gcc-13-aarch64-linux-gnu=13.3.0-6ubuntu2~24.04.1cross1
+cpp-13-aarch64-linux-gnu=13.3.0-6ubuntu2~24.04.1cross1
+gcc-riscv64-unknown-elf=13.2.0-11ubuntu1+12
+binutils-riscv64-unknown-elf=2.42-1ubuntu1+6
+libgcc-13-dev=13.3.0-6ubuntu2~24.04.1
+libgcc-13-dev-arm64-cross=13.3.0-6ubuntu2~24.04.1cross1
