@@ -1,0 +1,1 @@
+{"batch_start":58780722,"control_kind":"plain_batch","expired_poll":0,"finished":68218470,"first_expired_boundary":"before_signal","generation":26,"hz":62500000,"overrun":5718470,"signal_return":68218390,"signal_start":68176580,"ticks":{"after_signal":80,"batch_before_signal":9395858,"control":56918925,"direct":1860798,"signal":41810,"transition":999},"yields":0}

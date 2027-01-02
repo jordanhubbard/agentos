@@ -1,0 +1,23 @@
+{
+  "installer": "8749ab97a23b359b9d44a5a81e34f7af1b2f2d349f97560ff1f5c6ef10fc1a21",
+  "passed": true,
+  "physical": false,
+  "targets": [
+    {
+      "board": "pc99",
+      "bytes": 69206016,
+      "cancel_wr_bytes": 0,
+      "read": 207631360,
+      "sha256": "2dca1c3a8bd74e9661d6e0900fb6f4585e5e3aebbdf7ed8a2ad633e2a663dbf4",
+      "written": 8392704
+    },
+    {
+      "board": "arm-virt",
+      "bytes": 100663296,
+      "cancel_wr_bytes": 0,
+      "read": 302003200,
+      "sha256": "98b131a691e921126ad6a2e5ff9414c4b251bffd69c4cd15a34e9c088453113e",
+      "written": 7344128
+    }
+  ]
+}

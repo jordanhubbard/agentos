@@ -1,0 +1,11 @@
+#468. Original KVM fast run reported 880 + 20 us against a strict
+>1000 us requirement. Change the bounded pressure workload only.
+Keep the original no-syscall, no-yield section through the denied
+write, 32 rounds, two positive samples, all IPC and teardown checks,
+1 ms / 100 ms reservation, manager deadlines and Arm event minimum.
+Require original pinned disk on default rebuild after profile switch.
+Require fresh keyboard installation, both placement rounds, lost
+responses recovered and four unique managers for each full pass.
+Run the candidate three times on CPUs 0,2,4,6 first, then 8,10,12,14
+and 16,18,20,22. Keep default TCG regression and failures. Require
+3/3 before recommending this KVM profile. No physical claims.

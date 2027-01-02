@@ -368,6 +368,11 @@ qualification-cluster-guest-recover:
 qualification-pc99-revoke:
 	cargo xtask qualify pc99-revoke
 
+.PHONY: qualification-pc99-pressure
+qualification-pc99-pressure: export PC99_PRESSURE := 1
+qualification-pc99-pressure:
+	cargo xtask qualify pc99-admit
+
 .PHONY: qualification-pc99-survive
 qualification-pc99-survive:
 	cargo xtask qualify pc99-survive
@@ -5173,8 +5178,8 @@ test-writer-archive:
 test-management-usb-full: test-writer-archive
 
 # Local or private x86 UEFI installer. Never write a physical device or publish keys.
-.PHONY: installer-usb installer-usb-admission installer-usb-local installer-usb-admission-local installer-usb-primary-local installer-usb-pi-control-local installer-usb-pi-control
-installer-usb installer-usb-admission installer-usb-local installer-usb-admission-local installer-usb-primary-local installer-usb-pi-control-local installer-usb-pi-control:
+.PHONY: installer-usb installer-usb-admission installer-usb-local installer-usb-admission-local installer-usb-primary-local installer-usb-pressure-local installer-usb-pi-control-local installer-usb-pi-control
+installer-usb installer-usb-admission installer-usb-local installer-usb-admission-local installer-usb-primary-local installer-usb-pressure-local installer-usb-pi-control-local installer-usb-pi-control:
 	@test -n "$$INSTALLER_OUT" && test ! -e "$$INSTALLER_OUT"
 	@if test -n "$(filter %-local,$@)"; then test -z "$${MGMT_PUB:-}"; else test -n "$$MGMT_PUB"; fi
 	MGMT_STAGE=$(if $(filter installer-usb,$@),usb-menu,$(patsubst installer-%,%,$@)) MGMT_OUT="$$INSTALLER_OUT" $(MAKE) -C tools/management image
@@ -5188,7 +5193,7 @@ installer-usb installer-usb-admission installer-usb-local installer-usb-admissio
 	mcopy -i installer.partial@@1048576 BOOTX64.EFI ::EFI/BOOT/; \
 	sgdisk -v installer.partial; mv installer.partial installer.raw; \
 	sha256sum installer.raw $(if $(filter %-local,$@),,host.pub) >SHA256SUMS
-	@if test -n "$(filter installer-usb-admission-local installer-usb-primary-local,$@)"; then \
+	@if test -n "$(filter installer-usb-admission-local installer-usb-primary-local installer-usb-pressure-local,$@)"; then \
 	  INSTALLER_SHA256=$$(cut -d" " -f1 "$$INSTALLER_OUT/SHA256SUMS") $(MAKE) GUEST_OS=none check-installer-admission-local; \
 	fi
 
@@ -6062,10 +6067,13 @@ test-primary-install: check-installer-admission-local
 	/usr/bin/timeout -k 5 480 cargo test --locked --offline -p xtask --test management -- --ignored --exact primary::keyboard --nocapture
 	@jq -e '.passed and .same_disks and .arm_replies == 14 and .physical == false' "$$MGMT_RESULT/result.json"
 
-.PHONY: test-primary-placement test-primary-host-pair
-test-primary-placement test-primary-host-pair: check-installer-admission-local
+.PHONY: test-primary-placement test-primary-host-pair test-primary-pressure
+test-primary-placement: private PRIMARY_CASE := pair
+test-primary-host-pair: private PRIMARY_CASE := host_pair
+test-primary-pressure: private PRIMARY_CASE := pressure_pair
+test-primary-placement test-primary-host-pair test-primary-pressure: check-installer-admission-local
 	@test -n "$$PRIMARY_OUT" && test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
-	/usr/bin/timeout -k 5 600 cargo test --locked --offline -p xtask --test management -- --ignored --exact primary::$(if $(filter test-primary-host-pair,$@),host_pair,pair) --nocapture
+	/usr/bin/timeout -k 5 600 cargo test --locked --offline -p xtask --test management -- --ignored --exact primary::$(PRIMARY_CASE) --nocapture
 	@jq -e '.passed and .same_disks and .arm_replies == 14 and .pc_boot and .withheld_reconciled and (.managers|length)==4 and .physical == false' "$$MGMT_RESULT/result.json"
 
 .PHONY: test-primary-manager-loss
@@ -6236,3 +6244,7 @@ test-installed-usb-pair: check-installer-admission-local
 test-primary-host-screen: export PRIMARY_HOST_SCREEN := 1
 test-primary-host-replay test-primary-host-screen:
 	/usr/bin/timeout -k 5 120 cargo test --locked --offline -p xtask --test management -- --exact primary::host::replay --nocapture
+
+.PHONY: test-primary-pressure-replay
+test-primary-pressure-replay:
+	/usr/bin/timeout -k 5 120 cargo test --locked --offline -p xtask --test management -- primary::host::pressure_ --nocapture

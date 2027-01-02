@@ -1,0 +1,18 @@
+--- original
++++ pressure
+@@ -266,13 +266,13 @@
+   40040f:	48 89 dc             	mov    %rbx,%rsp
+   400412:	c7 45 d4 00 00 00 00 	movl   $0x0,-0x2c(%rbp)
+   400419:	8b 45 d4             	mov    -0x2c(%rbp),%eax
+-  40041c:	3d 3f 4b 4c 00       	cmp    $0x4c4b3f,%eax
++  40041c:	3d bf e1 e4 00       	cmp    $0xe4e1bf,%eax
+   400421:	77 1a                	ja     40043d <pd_main+0x40d>
+   400423:	66 66 66 66 2e 0f 1f 	data16 data16 data16 cs nopw 0x0(%rax,%rax,1)
+   40042a:	84 00 00 00 00 00
+   400430:	ff 45 d4             	incl   -0x2c(%rbp)
+   400433:	8b 45 d4             	mov    -0x2c(%rbp),%eax
+-  400436:	3d 40 4b 4c 00       	cmp    $0x4c4b40,%eax
++  400436:	3d c0 e1 e4 00       	cmp    $0xe4e1c0,%eax
+   40043b:	72 f3                	jb     400430 <pd_main+0x400>
+   40043d:	48 b8 00 00 00 00 40 	movabs $0x4000000000,%rax
+   400444:	00 00 00

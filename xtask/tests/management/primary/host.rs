@@ -57,7 +57,7 @@ fn check_boot(dir: &Path, affinity: &str) -> Result<Value> {
     Ok(launch)
 }
 
-fn passed(dir: &Path, affinity: Option<&str>) -> Result<()> {
+fn passed(dir: &Path, affinity: Option<&str>, disk: &str) -> Result<()> {
     let boots = replay_pair(dir)?;
     let result = read(dir, "result.json")?;
     ensure!(
@@ -66,7 +66,7 @@ fn passed(dir: &Path, affinity: Option<&str>) -> Result<()> {
             && result["same_disks"] == true
             && result["withheld_reconciled"] == true
             && result["managers"] == json!(boots)
-            && result["pc"] == installed_pc::DISK
+            && result["pc"] == disk
             && result["arm"] == pin("qemu_virt_aarch64.raw")
     );
     let targets: Value = serde_json::from_slice(&unpack(&dir.join("second"), "targets.json.gz")?)?;
@@ -116,7 +116,7 @@ fn replay() -> Result<()> {
                 && keyboard["targets"][1]["sha256"] == pin("qemu_virt_aarch64.raw")
         );
         if matches!(name, "repeat" | "control") {
-            passed(&dir, mask)?;
+            passed(&dir, mask, installed_pc::DISK)?;
             ensure!(rc == "0\n");
             accepted += usize::from(mask.is_some());
             continue;
@@ -160,5 +160,168 @@ fn replay() -> Result<()> {
     if env::var_os("PRIMARY_HOST_SCREEN").is_some() {
         ensure!(accepted == 3, "incomplete host PC acceptance");
     }
+    Ok(())
+}
+
+// The diagnostic samples the client SC twice. A successful report needs
+// both samples positive and their sum strictly above one budget.
+fn pressure_samples(bytes: &[u8]) -> Result<(u64, u64)> {
+    use anyhow::Context;
+    let text = String::from_utf8_lossy(bytes);
+    let mut rows = text
+        .lines()
+        .filter_map(|line| line.strip_prefix("[rt] PC99 pressure "));
+    let mut next = |prefix: &str| -> Result<u64> {
+        let digits = rows
+            .next()
+            .and_then(|s| s.strip_prefix(prefix))
+            .context("pressure field")?;
+        ensure!(digits.len() == 16 && digits.bytes().all(|b| b.is_ascii_hexdigit()));
+        Ok(u64::from_str_radix(digits, 16)?)
+    };
+    let first = next("first_us=0x")?;
+    let remaining = next("remaining_us=0x")?;
+    ensure!(
+        rows.next().is_none()
+            && first > 0
+            && remaining > 0
+            && first.checked_add(remaining).is_some_and(|sum| sum > 1000)
+    );
+    Ok((first, remaining))
+}
+
+#[test]
+fn pressure_boundaries() -> Result<()> {
+    let rows = |a: u64, b: u64| {
+        format!("[rt] PC99 pressure first_us=0x{a:016x}\r\n[rt] PC99 pressure remaining_us=0x{b:016x}\r\n")
+    };
+    for (a, b) in [(880, 20), (880, 120), (0, 1200), (1200, 0), (u64::MAX, 1)] {
+        ensure!(pressure_samples(rows(a, b).as_bytes()).is_err());
+    }
+    let valid = rows(880, 121);
+    ensure!(pressure_samples(valid.as_bytes())? == (880, 121));
+    ensure!(pressure_samples(valid.repeat(2).as_bytes()).is_err());
+    ensure!(pressure_samples(valid.replace("first_us", "remaining_us").as_bytes()).is_err());
+    Ok(())
+}
+
+#[test]
+fn pressure_replay() -> Result<()> {
+    let root =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/jan01/pc-pressure");
+    let installer = include_str!("../../../../docs/qualification/jan01/pc-pressure/SHA256SUMS")
+        .lines()
+        .next()
+        .unwrap()
+        .strip_suffix("  installer.raw")
+        .unwrap();
+    let disk = pressure_pin();
+    ensure!(disk != installed_pc::DISK);
+    let control = root.join("control");
+    passed(&control, None, installed_pc::DISK)?;
+    let original = read(&control, "keyboard.json")?;
+    ensure!(
+        fs::read_to_string(root.join("control.rc"))? == "0\n"
+            && original["passed"] == true
+            && original["physical"] == false
+            && original["installer"] != installer
+            && original["installer"] == read(&control, "result.json")?["installer"]
+            && original["targets"][0]["sha256"] == installed_pc::DISK
+            && original["targets"][1]["sha256"] == pin("qemu_virt_aarch64.raw")
+    );
+    for profile in ["primary", "pressure"] {
+        let log = String::from_utf8(unpack(&root, &format!("bad-{profile}.gz"))?)?;
+        ensure!(
+            fs::read_to_string(root.join(format!("bad-{profile}.rc")))? == "2\n"
+                && log
+                    .lines()
+                    .any(|line| line == "Invalid pc99 admission disk")
+                && log.contains(&format!("installer-usb-{profile}-local] Error 2"))
+        );
+    }
+    for (name, pin) in [
+        ("baseline", installed_pc::DISK),
+        ("candidate", disk),
+        ("restored", installed_pc::DISK),
+        ("clean", disk),
+    ] {
+        let report = read(&root.join(name), "result.json")?;
+        ensure!(
+            fs::read_to_string(root.join(format!("{name}.rc")))? == "0\n"
+                && report["suite"] == "pc99-admit"
+                && report["passed"] == true
+                && report["evidence"]["disk_sha256"] == pin
+                && report["evidence"]["physical_boot"] == false
+                && report["evidence"]["trials"] == 5
+        );
+    }
+    ensure!(pressure_samples(&unpack(
+        &root.join("../primary-host-cpu/fast/runtime"),
+        "pc.serial.gz"
+    )?)
+    .is_err());
+    let mut managers = std::collections::BTreeSet::new();
+    for (name, mask) in [
+        ("first", "0,2,4,6"),
+        ("second", "8,10,12,14"),
+        ("third", "16,18,20,22"),
+        ("retained", "0,2,4,6"),
+        ("repeat", "0,2,4,6"),
+    ] {
+        let dir = root.join(name);
+        let keyboard = read(&dir, "keyboard.json")?;
+        let result = read(&dir, "result.json")?;
+        let rc = fs::read_to_string(root.join(format!("{name}.rc")))?;
+        ensure!(
+            keyboard["passed"] == true
+                && keyboard["physical"] == false
+                && keyboard["installer"] == installer
+        );
+        for (i, board, hash) in [
+            (0, "pc99", disk),
+            (1, "arm-virt", pin("qemu_virt_aarch64.raw")),
+        ] {
+            let t = &keyboard["targets"][i];
+            ensure!(t["board"] == board && t["cancel_wr_bytes"] == 0 && t["sha256"] == hash);
+        }
+        if name == "retained" {
+            use sha2::{Digest, Sha256};
+            let run = dir.join("runtime");
+            let launch = read(&run, "host.json")?;
+            host_profile(&launch, mask)?;
+            let serial = unpack(&run, "pc.serial.gz")?;
+            ensure!(
+                rc == "2\n"
+                    && result["passed"] == false
+                    && result["error"]
+                        .as_str()
+                        .is_some_and(|s| s.contains("PC submission")
+                            && s.contains("placement unconfirmed")
+                            && s.ends_with("management SSH failed\n"))
+                    && launch["launch_to_reply_us"] == 13427526
+                    && format!("{:x}", Sha256::digest(&serial))
+                        == "1acd66a644d663303629807538ff9693276b651c3d63dc85b0ae6eba33ee768c"
+                    && !String::from_utf8_lossy(&serial).contains("PC99 admission")
+                    && !run.join("reconciled.json").try_exists()?
+                    && !dir.join("second").try_exists()?
+            );
+            continue;
+        }
+        ensure!(
+            rc == "0\n"
+                && result["installer"] == installer
+                && result["pc_boot"] == true
+                && result["arm_replies"] == 14
+        );
+        passed(&dir, Some(mask), disk)?;
+        for manager in result["managers"].as_array().unwrap() {
+            ensure!(managers.insert(manager.as_str().unwrap().to_owned()));
+        }
+        for stage in ["runtime", "second"] {
+            let (a, b) = pressure_samples(&unpack(&dir.join(stage), "pc.serial.gz")?)?;
+            println!("{name}/{stage}: {a} + {b} = {} us", a + b);
+        }
+    }
+    ensure!(managers.len() == 16);
     Ok(())
 }

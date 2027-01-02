@@ -484,6 +484,19 @@ fn host_pair() -> Result<()> {
     report("MGMT_RESULT", |out| install(out, Install::HostPair))
 }
 
+fn pressure_pin() -> &'static str {
+    include_str!("../../../boards/installer/pc-pressure.sha256")
+        .trim_end()
+        .strip_suffix("  agentos-pc99.raw")
+        .unwrap()
+}
+
+#[test]
+#[ignore = "keyboard install with the separately pinned KVM pressure client"]
+fn pressure_pair() -> Result<()> {
+    report("MGMT_RESULT", |out| install(out, Install::PressurePair))
+}
+
 #[test]
 #[ignore = "keyboard installed pair and a separate fitted SSH setup disk"]
 fn usb_pair() -> Result<()> {
@@ -518,11 +531,18 @@ enum Install {
     Arm,
     Pair,
     HostPair,
+    PressurePair,
     UsbPair,
     Loss(Policy),
 }
 
 fn install(out: &Path, plan: Install) -> Result<()> {
+    let host = matches!(plan, Install::HostPair | Install::PressurePair);
+    let pc_pin = if matches!(plan, Install::PressurePair) {
+        pressure_pin()
+    } else {
+        installed_pc::DISK
+    };
     let paired = !matches!(plan, Install::Arm);
     let policy = match plan {
         Install::Loss(p) => Some(p),
@@ -541,20 +561,14 @@ fn install(out: &Path, plan: Install) -> Result<()> {
     check(&image, &installer)?;
     let arm = pin("qemu_virt_aarch64.raw");
     let boards = [
-        (
-            "pc99",
-            installed_arm::PC_BYTES,
-            "1",
-            "/dev/sdb",
-            installed_pc::DISK,
-        ),
+        ("pc99", installed_arm::PC_BYTES, "1", "/dev/sdb", pc_pin),
         ("arm-virt", installed_arm::SIZE, "2", "/dev/sdc", arm),
     ];
     let screens = out.join("keyboard");
     fs::create_dir(&screens)?;
     let held = local::write_by_keyboard(&screens, dir, &installer, boards)?;
     let disk = dir.join("disk.raw");
-    installed_arm::verify(&held[0], &dir.join("pc99"), installed_pc::DISK)?;
+    installed_arm::verify(&held[0], &dir.join("pc99"), pc_pin)?;
     installed_arm::verify(&held[1], &dir.join("arm-virt"), arm)?;
     if matches!(plan, Install::UsbPair) {
         record_identity(&screens, dir, "pc99", "arm-virt")?;
@@ -565,7 +579,7 @@ fn install(out: &Path, plan: Install) -> Result<()> {
     let pc = if paired {
         let path = dir.join("installed.raw");
         fs::rename(dir.join("pc99"), &path)?;
-        installed_arm::verify(&held[0], &path, installed_pc::DISK)?;
+        installed_arm::verify(&held[0], &path, pc_pin)?;
         path
     } else {
         dir.join("pc99")
@@ -578,7 +592,7 @@ fn install(out: &Path, plan: Install) -> Result<()> {
             dir,
             false,
             Some(&held[1]),
-            paired.then_some(if matches!(plan, Install::HostPair) {
+            paired.then_some(if host {
                 installed_pc::Scenario::HostBoth
             } else {
                 installed_pc::Scenario::Both
@@ -587,7 +601,7 @@ fn install(out: &Path, plan: Install) -> Result<()> {
         )?
     };
     installed_arm::verify(&held[1], &disk, arm)?;
-    installed_arm::verify(&held[0], &pc, installed_pc::DISK)?;
+    installed_arm::verify(&held[0], &pc, pc_pin)?;
     let mut managers = std::collections::BTreeSet::new();
     if crash {
         for file in ["cut/cut.json", "arm-reconciled.json", "reconciled.json"] {
@@ -601,12 +615,9 @@ fn install(out: &Path, plan: Install) -> Result<()> {
         let cold = tempfile::tempdir_in(dir)?;
         let cold_out = out.join("second");
         fs::create_dir(&cold_out)?;
-        for (i, (name, path, digest)) in [
-            ("installed.raw", &pc, installed_pc::DISK),
-            ("disk.raw", &disk, arm),
-        ]
-        .into_iter()
-        .enumerate()
+        for (i, (name, path, digest)) in [("installed.raw", &pc, pc_pin), ("disk.raw", &disk, arm)]
+            .into_iter()
+            .enumerate()
         {
             let dest = cold.path().join(name);
             fs::rename(path, &dest)?;
@@ -617,7 +628,7 @@ fn install(out: &Path, plan: Install) -> Result<()> {
             cold.path(),
             false,
             Some(&held[1]),
-            Some(if matches!(plan, Install::HostPair) {
+            Some(if host {
                 installed_pc::Scenario::HostDiscard
             } else {
                 installed_pc::Scenario::Discard
@@ -633,21 +644,13 @@ fn install(out: &Path, plan: Install) -> Result<()> {
                 );
             }
         }
-        installed_arm::verify(
-            &held[0],
-            &cold.path().join("installed.raw"),
-            installed_pc::DISK,
-        )?;
+        installed_arm::verify(&held[0], &cold.path().join("installed.raw"), pc_pin)?;
         installed_arm::verify(&held[1], &cold.path().join("disk.raw"), arm)?;
         if matches!(plan, Install::UsbPair) {
             let disk = cold.path().join("disk.raw");
             let usb = usb_boot::usb_progress::installed(&out.join("usb"), &disk, &held[1])?;
             ensure!(managers.insert(usb), "reused USB manager");
-            installed_arm::verify(
-                &held[0],
-                &cold.path().join("installed.raw"),
-                installed_pc::DISK,
-            )?;
+            installed_arm::verify(&held[0], &cold.path().join("installed.raw"), pc_pin)?;
             installed_arm::verify(&held[1], &disk, arm)?;
             record_identity(&cold_out, cold.path(), "installed.raw", "disk.raw")?;
         }
@@ -659,7 +662,7 @@ fn install(out: &Path, plan: Install) -> Result<()> {
     fs::write(
         out.join("result.json"),
         serde_json::to_vec_pretty(
-            &json!({"passed":true,"installer":installer,"arm":arm,"pc":installed_pc::DISK,"same_disks":true,"arm_replies":14,"console_bytes":bytes,"physical":false,"pc_boot":paired,"withheld_reconciled":paired && !crash,"automatic_fence":matches!(policy,Some(Policy::Fence | Policy::Bridge)),"manager_loss":crash && policy!=Some(Policy::Bridge),"managers":managers}),
+            &json!({"passed":true,"installer":installer,"arm":arm,"pc":pc_pin,"same_disks":true,"arm_replies":14,"console_bytes":bytes,"physical":false,"pc_boot":paired,"withheld_reconciled":paired && !crash,"automatic_fence":matches!(policy,Some(Policy::Fence | Policy::Bridge)),"manager_loss":crash && policy!=Some(Policy::Bridge),"managers":managers}),
         )?,
     )?;
     Ok(())
