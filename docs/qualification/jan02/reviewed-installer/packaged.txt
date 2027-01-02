@@ -1,0 +1,2 @@
+PASS pc-runtime status, wrong boot refusal, root PTY and console
+PASS arm-runtime status, wrong boot refusal, root PTY and console

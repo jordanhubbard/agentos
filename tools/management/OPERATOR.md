@@ -36,6 +36,39 @@ For emergency administration replace status with shell in the SSH
 invocation at a local terminal. Never derive approval from a boot UUID.
 A key rotation requires new trusted credentials. A reboot changes the UUID.
 
+To open a root terminal or installer only on the reviewed boot, pass the
+UUID you just checked. Run one command at a time from a local terminal.
+
+    ./agentos-ssh --loopback "$MGMT_LOOPBACK_PORT" "$MGMT_ENROLLMENT" "$MGMT_HOST_SHA256" shell-reviewed "$MGMT_MANAGER"
+    ./agentos-ssh --loopback "$MGMT_LOOPBACK_PORT" "$MGMT_ENROLLMENT" "$MGMT_HOST_SHA256" install-reviewed "$MGMT_MANAGER"
+
+Both modes check UID 0 and the boot UUID inside the SSH session before
+executing the action. A mismatch reports "different management boot"
+and exits 73. Recheck the intended machine and enrollment before doing
+another status review. Keep the expected UUID fixed through a retry.
+The existing shell and install modes accept the current boot.
+
+## Installed QEMU pair
+
+Run the unpacked client on the supervisor host while serve-qemu-pair
+is active. Use the same absolute private PAIR_STATE. No checkout is
+needed in the client directory. Do not copy session.json or private
+credentials to another host. Choose pc-runtime or arm-runtime.
+
+    export PAIR_ROLE=pc-runtime
+    ./agentos-ssh --pair "$PAIR_STATE" "$PAIR_ROLE" status
+    export PAIR_BOOT='replace-with-reviewed-boot-id'
+    ./agentos-ssh --pair "$PAIR_STATE" "$PAIR_ROLE" shell-reviewed
+    PAIR_OFFSET=0 ./agentos-ssh --pair "$PAIR_STATE" "$PAIR_ROLE" console-next
+
+Use the next byte offset in the header to resume. Check skipped bytes.
+These root sessions belong to separate ephemeral Linux managers. The
+credentials expire with the supervised session. With all shells closed,
+the following requests shutdown of both managers. Check supervisor exit
+and the next preflight before trying to use the saved pair again.
+
+    ./agentos-ssh --pair "$PAIR_STATE" "$PAIR_ROLE" stop
+
 ## Submit one option 5 Arm diagnostic
 
 Use a private absolute MGMT_JOURNAL directory on trusted local Linux

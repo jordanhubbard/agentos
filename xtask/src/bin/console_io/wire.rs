@@ -42,14 +42,7 @@ pub(super) fn parse(data: &[u8]) -> Result<Frame> {
     ensure!(split < 512);
     let f: Frame =
         serde_json::from_slice(&data[..split]).map_err(|_| anyhow::anyhow!("bad header"))?;
-    // The ID becomes a remote shell argument. Only canonical UUIDs can pass.
-    ensure!(
-        f.boot_id.len() == 36
-            && f.boot_id.bytes().enumerate().all(|(i, b)| match i {
-                8 | 13 | 18 | 23 => b == b'-',
-                _ => matches!(b,b'0'..=b'9'|b'a'..=b'f'),
-            })
-    );
+    ensure!(valid_boot(&f.boot_id));
     let c = &f.capture;
     ensure!(c.rotations.checked_mul(SEG) == Some(c.target_start));
     ensure!(c.discarded_bytes == c.target_start.saturating_sub(SEG));
@@ -70,4 +63,13 @@ pub(super) fn bounded(reader: impl Read) -> Result<Vec<u8>> {
     reader.take(LIMIT + 1).read_to_end(&mut bytes)?;
     ensure!(bytes.len() <= LIMIT as usize, "oversized frame");
     Ok(bytes)
+}
+
+// These IDs also become remote shell arguments. Accept only lowercase UUIDs.
+pub(super) fn valid_boot(id: &str) -> bool {
+    id.len() == 36
+        && id.bytes().enumerate().all(|(i, b)| match i {
+            8 | 13 | 18 | 23 => b == b'-',
+            _ => matches!(b, b'0'..=b'9' | b'a'..=b'f'),
+        })
 }

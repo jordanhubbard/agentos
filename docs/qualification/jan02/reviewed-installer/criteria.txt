@@ -1,0 +1,8 @@
+Keep ordinary shell, install and status behavior. Add opt-in shell-reviewed
+and install-reviewed using a supplied boot ID and the existing credentials.
+On the enrolled QEMU setup VM require UID 0 and the expected boot on the
+same SSH session as the action. A different valid ID must deny both, with
+no menu or shell side effect. Verify both current actions using a PTY.
+Test missing, malformed and extra arguments without connecting. Keep key
+refusal and revocation tests. Exercise the packaged client on both saved
+runtime managers from outside the checkout.
