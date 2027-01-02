@@ -107,7 +107,11 @@ fn launch(out: &Path, dir: &Path, stage: &str, install: bool) -> Result<Vm> {
     let mut q = Command::new("qemu-system-x86_64");
     q.current_dir(dir).args([
         "-machine",
-        "q35,accel=tcg",
+        if stage == "consent" {
+            "q35,accel=tcg,i8042=off"
+        } else {
+            "q35,accel=tcg"
+        },
         "-cpu",
         "EPYC-Milan-v2",
         "-m",
@@ -160,7 +164,7 @@ fn launch(out: &Path, dir: &Path, stage: &str, install: bool) -> Result<Vm> {
             "-device",
             "usb-storage,bus=xhci.0,drive=t0,bootindex=2",
         ]);
-    } else if stage == "usb-runtime" {
+    } else if matches!(stage, "usb-runtime" | "consent") {
         q.args([
             "-device",
             "qemu-xhci,id=xhci",
@@ -172,12 +176,15 @@ fn launch(out: &Path, dir: &Path, stage: &str, install: bool) -> Result<Vm> {
     } else {
         q.args(["-drive", "if=ide,format=raw,snapshot=on,file=pc.raw"]);
     }
+    if stage == "consent" {
+        q.args(["-device", "usb-kbd,bus=xhci.0"]);
+    }
     q.args(["-vga", "none", "-device", "VGA,xres=1920,yres=1080"]);
     fs::write(out.join(format!("{stage}.launch")), format!("{q:?}\n"))?;
     vm(&mut q, &out.join(format!("{stage}.qemu")))
 }
 
-fn screen(dir: &Path, target: &mut Vm, stage: &str, n: usize, install: bool) -> Result<PathBuf> {
+fn monitor(dir: &Path, target: &mut Vm, stage: &str) -> Result<impl FnMut(Value) -> Result<()>> {
     let start = Instant::now();
     let socket = loop {
         ensure!(start.elapsed().as_secs() < 10 && target.0.try_wait()?.is_none());
@@ -194,7 +201,7 @@ fn screen(dir: &Path, target: &mut Vm, stage: &str, n: usize, install: bool) -> 
     ensure!(serde_json::from_str::<Value>(&greeting)?
         .get("QMP")
         .is_some());
-    let mut call = |message: Value| -> Result<()> {
+    let mut call = move |message: Value| -> Result<()> {
         writeln!(q.get_mut(), "{message}")?;
         for _ in 0..32 {
             let mut line = String::new();
@@ -209,6 +216,26 @@ fn screen(dir: &Path, target: &mut Vm, stage: &str, n: usize, install: bool) -> 
         anyhow::bail!("monitor event flood")
     };
     call(json!({"execute":"qmp_capabilities"}))?;
+    Ok(call)
+}
+fn marker(data: &[u8]) -> bool {
+    let Some(pixels) = data.strip_prefix(b"P6\n1920 1080\n255\n") else {
+        return false;
+    };
+    pixels.len() == 1920 * 1080 * 3
+        && pixels.chunks_exact(1920 * 3).take(16).all(|row| {
+            row.chunks_exact(3).take(512).enumerate().all(|(x, p)| {
+                p == if x / 8 % 2 == 0 {
+                    [0, 255, 0]
+                } else {
+                    [255, 255, 255]
+                }
+            })
+        })
+}
+fn screen(dir: &Path, target: &mut Vm, stage: &str, n: usize, install: bool) -> Result<PathBuf> {
+    let start = Instant::now();
+    let mut call = monitor(dir, target, stage)?;
     let path = dir.join(format!("{stage}-source-{n}.ppm"));
     loop {
         ensure!(
@@ -233,20 +260,8 @@ fn screen(dir: &Path, target: &mut Vm, stage: &str, n: usize, install: bool) -> 
             if format!("{:x}", Sha256::digest(&data)) == expected {
                 return Ok(path);
             }
-        } else if let Some(pixels) = data.strip_prefix(b"P6\n1920 1080\n255\n") {
-            if pixels.len() == 1920 * 1080 * 3
-                && pixels.chunks_exact(1920 * 3).take(16).all(|row| {
-                    row.chunks_exact(3).take(512).enumerate().all(|(x, p)| {
-                        p == if x / 8 % 2 == 0 {
-                            [0, 255, 0]
-                        } else {
-                            [255, 255, 255]
-                        }
-                    })
-                })
-            {
-                return Ok(path);
-            }
+        } else if marker(&data) {
+            return Ok(path);
         }
     }
 }
@@ -585,3 +600,5 @@ fn rebuilt_usb() -> Result<()> {
         Ok(())
     })
 }
+#[path = "consent.rs"]
+mod consent;

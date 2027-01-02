@@ -1,0 +1,15 @@
+clang version 23.0.0git (https://github.com/llvm/llvm-project.git f6e4e71fcdbff98cb060f87695c75f00b43bf918)
+Target: x86_64-unknown-linux-gnu
+Thread model: posix
+InstalledDir: /usr/local/bin
+LLD 23.0.0 (https://github.com/llvm/llvm-project.git f6e4e71fcdbff98cb060f87695c75f00b43bf918)
+mformat (GNU mtools) 4.0.49
+configured with the following options: enable-xdf disable-vold disable-new-vold disable-debug enable-raw-term
+GPT fdisk (sgdisk) version 1.0.10
+
+rustc 1.98.0 (88d9e12ae 2026-08-18)
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+Copyright (c) 2003-2025 Fabrice Bellard and the QEMU Project developers
+b03f559d7c9f21d2bf5fb1bc6e84da1e98345abe49f062a80d81255e73f280f8  /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/usb-target/handoff/deps/gnu-efi_4.0.0.orig.tar.gz
+f243496e97fb36e0fbe2f80ceaa6874e8139ecb2cbe7e297a622530789dfb151  /var/tmp/aos-rebuilt-menu.Ch9oZN0W/pair/diagnostics/agentos-pc99.raw
+bfc28b5468e6bd1f799b31b42d277ce6b1ea287c689ce2bfb8bcbce11ff7c0dc  /var/tmp/aos-consent.9ostm7FX/checked/consent.raw

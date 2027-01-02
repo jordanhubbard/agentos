@@ -6780,3 +6780,33 @@ test-media-preparation:
 	  else grep -F 'plan-exit=1' "$$log"; grep -F 'full readback refused' "$$log"; ! grep -q '^{' "$$log" || exit 1; fi; \
 	  printf '{"scenario":"%s","passed":true}\n' "$$scenario" >>results.jsonl; \
 	done
+
+# Standalone pre-boot experiment. Never repack the ordinary diagnostic in place.
+.PHONY: pc-consent-image test-pc-consent
+pc-consent-image:
+	@set -eu; umask 077; mkdir -m700 -- "$${CONSENT_OUT:?}"; \
+	out=$$(realpath "$$CONSENT_OUT"); work=$$(mktemp -d "$$out/.build.XXXXXXXX"); \
+	trap 'rm -rf -- "$$work"' EXIT; \
+	test -f "$${PC_REBUILT:?}" && test -f "$${GNU_EFI_SOURCE:?}"; \
+	cp "$$GNU_EFI_SOURCE" "$$work/headers.tar.gz"; cp "$$PC_REBUILT" "$$work/agentos-pc99.raw"; \
+	cp boards/installer/consent.c boards/installer/consent.sha256 boards/installer/pc-rebuild.sha256 "$$work/"; cd "$$work"; \
+	echo 'b03f559d7c9f21d2bf5fb1bc6e84da1e98345abe49f062a80d81255e73f280f8  headers.tar.gz' | sha256sum --strict -c -; \
+	tar xzf headers.tar.gz --strip-components=1; \
+	grep '  agentos-pc99.raw$$' pc-rebuild.sha256 | sha256sum --strict -c -; \
+	export TZ=UTC SOURCE_DATE_EPOCH=1720396800; esp=agentos-pc99.raw@@1048576; \
+	mcopy -i "$$esp" ::/EFI/BOOT/BOOTX64.EFI agentos-pc99.efi; \
+	grep '  agentos-pc99.efi$$' pc-rebuild.sha256 | sha256sum --strict -c -; \
+	printf '%s\n' '.section .rdata,"dr"' '.balign 8' '.global payload, payload_end' 'payload:' '.incbin "agentos-pc99.efi"' 'payload_end:' >payload.s; \
+	clang --target=x86_64-windows-gnu -ffreestanding -fshort-wchar -Wall -Werror -O2 -Iinc -Iinc/x86_64 -c consent.c -o consent.obj; \
+	clang --target=x86_64-windows-gnu -c payload.s -o payload.obj; \
+	lld-link /subsystem:efi_application /entry:efi_main /nodefaultlib /timestamp:0 /out:BOOTX64.EFI consent.obj payload.obj; \
+	mformat -i "$$esp" -N 0x414f5335 -T 131072 -F ::; mmd -i "$$esp" ::/EFI ::/EFI/BOOT; \
+	mcopy -i "$$esp" BOOTX64.EFI ::/EFI/BOOT/BOOTX64.EFI; \
+	mcopy -i "$$esp" ::/EFI/BOOT/BOOTX64.EFI check.efi; cmp BOOTX64.EFI check.efi; \
+	sgdisk -v agentos-pc99.raw; mv agentos-pc99.raw consent.raw; sha256sum --strict -c consent.sha256; \
+	ln consent.raw "$$out/consent.raw"; cd "$$out"; sha256sum consent.raw
+
+test-pc-consent: pc-consent-image
+	@test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
+	/usr/bin/timeout -k 10 360 cargo test --locked --offline -p xtask --test management -- --ignored --exact display::consent::boot --nocapture
+	@jq -e '.passed and .same_inode and .physical == false and (.trials|map(.marker)) == [true,false,false,false,false,true]' "$$MGMT_RESULT/result.json"

@@ -1,0 +1,151 @@
+// SPDX-License-Identifier: BSD-2-Clause
+//! QMP only drives the private lab keyboard and samples the display.
+use super::*;
+
+const ARMED: &str = "8a12efc26dc65bad092a4ab3d84e73757fc67207fffe74d692d6a1564e2a72ea";
+const REFUSED: &str = "cef529c5f814eb693cb25c4636914195791e25ec72509798288812d04961d1c0";
+const DISK: &str = "bfc28b5468e6bd1f799b31b42d277ce6b1ea287c689ce2bfb8bcbce11ff7c0dc";
+
+fn install(out: &Path, dir: &Path) -> Result<(File, String)> {
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+    prepare_firmware(dir)?;
+    let disk = dir.join("pc.raw");
+    copy_input(
+        &PathBuf::from(env::var("CONSENT_OUT")?).join("consent.raw"),
+        &disk,
+        installed_arm::PC_BYTES,
+    )?;
+    // The writer embeds the pinned input and removes this staged copy.
+    let writer = installed_arm::writer(repo, dir, &disk, DISK, true)?;
+    let mut held = File::create_new(&disk)?;
+    held.set_len(installed_arm::PC_BYTES)?;
+    write!(held, "agentOS blank v1 pc99 {DISK}")?;
+    held.sync_all()?;
+    let mut installer = launch(out, dir, "installer", true)?;
+    let start = Instant::now();
+    while installer.0.try_wait()?.is_none() {
+        ensure!(start.elapsed().as_secs() < 65, "writer timeout");
+        sleep(Duration::from_millis(150));
+    }
+    ensure!(installer.0.wait()?.success());
+    drop(installer);
+    installed_arm::verify(&held, &disk, DISK)?;
+    check(&dir.join("writer.img"), &writer)?;
+    fs::remove_file(dir.join("writer.img"))?;
+    Ok((held, writer))
+}
+
+fn trial(
+    out: &Path,
+    installed: &Path,
+    held: &File,
+    name: &str,
+    keys: &[&str],
+    delay_ms: u64,
+    grant: bool,
+) -> Result<Value> {
+    let log = out.join(name);
+    fs::create_dir(&log)?;
+    let tmp = tempfile::tempdir_in("/var/tmp")?;
+    let dir = tmp.path();
+    prepare_firmware(dir)?;
+    let disk = dir.join("pc.raw");
+    fs::hard_link(installed, &disk)?;
+    installed_arm::verify(held, &disk, DISK)?;
+    let mut vm = launch(&log, dir, "consent", false)?;
+    let mut call = monitor(dir, &mut vm, "consent")?;
+    let frame = dir.join("frame.ppm");
+    let start = Instant::now();
+    let mut armed = None;
+    let hash = loop {
+        ensure!(
+            start.elapsed().as_secs() < 45 && vm.0.try_wait()?.is_none(),
+            "missing verdict in {name}"
+        );
+        sleep(Duration::from_millis(180));
+        call(json!({"execute":"screendump","arguments":{"filename":frame}}))?;
+        let bytes = fs::read(&frame)?;
+        let hash = format!("{:x}", Sha256::digest(&bytes));
+        if marker(&bytes) || hash == REFUSED {
+            ensure!(
+                armed.is_some() && grant == marker(&bytes),
+                "wrong verdict in {name}"
+            );
+            fs::write(log.join("verdict.ppm"), bytes)?;
+            break hash;
+        }
+        if armed.is_none() && hash == ARMED {
+            armed = Some(Instant::now());
+            fs::write(log.join("armed.ppm"), bytes)?;
+            sleep(Duration::from_millis(delay_ms));
+            for key in keys {
+                call(
+                    json!({"execute":"send-key","arguments":{"keys":[{"type":"qcode","data":key}],"hold-time":80}}),
+                )?;
+                sleep(Duration::from_millis(280));
+            }
+        }
+    };
+    let elapsed = armed.unwrap().elapsed().as_millis();
+    if !grant {
+        if keys.is_empty() || delay_ms > 0 {
+            ensure!(
+                (10_000..=16_000).contains(&elapsed),
+                "timer observation {elapsed} ms"
+            );
+        } else {
+            ensure!(elapsed < 5000, "wrong input waited {elapsed} ms");
+        }
+    }
+    if grant {
+        ensure!(vm.0.try_wait()?.is_none());
+    } else {
+        let exit = Instant::now();
+        loop {
+            if let Some(status) = vm.0.try_wait()? {
+                ensure!(status.success());
+                break;
+            }
+            ensure!(exit.elapsed().as_secs() < 8, "refusal failed to shut down");
+            sleep(Duration::from_millis(50));
+        }
+    }
+    drop(vm);
+    installed_arm::verify(held, &disk, DISK)?;
+    tmp.close()?;
+    println!("{name}: {hash} {elapsed}ms");
+    Ok(
+        json!({"name":name,"keys":keys,"delay_ms":delay_ms,"marker":grant,"elapsed_ms":elapsed,"verdict":hash}),
+    )
+}
+
+#[test]
+#[ignore = "isolated UEFI boot with emulated USB keyboard"]
+fn boot() -> Result<()> {
+    report("MGMT_RESULT", |out| {
+        let work = tempfile::tempdir_in("/var/tmp")?;
+        let (held, writer) = install(out, work.path())?;
+        let disk = work.path().join("pc.raw");
+        let mut rows = vec![];
+        for (name, keys, delay_ms, grant) in [
+            ("first", &["f10", "f6"][..], 0, true),
+            ("wrong", &["f6"], 0, false),
+            ("repeat", &["f10", "f10"], 0, false),
+            ("partial", &["f10"], 6000, false),
+            ("silent", &[], 0, false),
+            ("last", &["f10", "f6"], 0, true),
+        ] {
+            rows.push(trial(out, &disk, &held, name, keys, delay_ms, grant)?);
+        }
+        installed_arm::verify(&held, &disk, DISK)?;
+        drop(held);
+        work.close()?;
+        fs::write(
+            out.join("result.json"),
+            serde_json::to_vec_pretty(
+                &json!({"passed":true,"physical":false,"writer":writer,"same_inode":true,"disk":DISK,"armed":ARMED,"trials":rows}),
+            )?,
+        )?;
+        Ok(())
+    })
+}
