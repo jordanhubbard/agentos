@@ -18,7 +18,7 @@ fn owns(machine: &mut Vm, held: &File) -> Result<bool> {
 }
 
 pub(super) fn observe(
-    combined: bool,
+    mode: &UsbMode,
     out: &Path,
     image: &Path,
     held: &File,
@@ -62,7 +62,8 @@ pub(super) fn observe(
         Ok(())
     };
     root()?;
-    let arm = combined
+    let arm = mode
+        .combined()
         .then(|| Arm::attach(c, image, out, monitor, &session))
         .transpose()?;
     display::boot_usb(
@@ -77,13 +78,19 @@ pub(super) fn observe(
         arm.survive(c, out, monitor, &session)?;
     }
     ensure!(!owns(machine, held)?);
-    if c.address == "127.0.0.1" {
-        access::after(c, out, boot, false)?;
-    }
-    c.command("rm /root/.ssh/authorized_keys")?;
-    c.deny(&c.key, "Permission denied")?;
-    if c.address == "127.0.0.1" {
-        access::after(c, out, boot, true)?;
+    if matches!(mode, UsbMode::FittedTargets) {
+        ensure!(
+            c.address == "127.0.0.1" && access::verify_installer(c, out, image, false)? == boot
+        );
+    } else {
+        if c.address == "127.0.0.1" {
+            access::after(c, out, boot, false)?;
+        }
+        c.command("rm /root/.ssh/authorized_keys")?;
+        c.deny(&c.key, "Permission denied")?;
+        if c.address == "127.0.0.1" {
+            access::after(c, out, boot, true)?;
+        }
     }
     fs::write(
         out.join("observer.json"),

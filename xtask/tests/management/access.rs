@@ -346,3 +346,26 @@ pub(super) fn check_and_revoke(
     denial(status(&user, &pin, port)?, 255, "Permission denied")?;
     Ok(boot)
 }
+
+pub(super) fn verify_installer(
+    client: &Client,
+    out: &Path,
+    image: &Path,
+    control: bool,
+) -> Result<String> {
+    let root = client
+        .key
+        .parent()
+        .context("missing private operator directory")?;
+    let pin = format!("{:x}", Sha256::digest(fs::read(image.join("host.pub"))?));
+    let boot = check_and_revoke(client, root, image, &pin, control)?;
+    fs::write(
+        out.join("access.json"),
+        serde_json::to_vec_pretty(&json!({
+            "boot":boot,"host_pub_sha256":pin,"root_pty":true,"menu_cancel":true,
+            "wrong_host_denied":true,"wrong_operator_denied":true,"revoked":true,
+            "pi_uart_control":control,"physical":false
+        }))?,
+    )?;
+    Ok(boot)
+}

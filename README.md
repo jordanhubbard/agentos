@@ -13,6 +13,9 @@ With a [verified private keyboard kit](docs/qualification/jan01/keyboard-readbac
 run `make GUEST_OS=none test-installer-written-targets` to exercise the installer,
 boot its PC disk twice in QEMU and verify the Pi payload through Arm U-Boot.
 The Pi payload stays unexecuted on the emulated board.
+For [private SSH setup](docs/qualification/jan01/ssh-target-readback/), run
+`make GUEST_OS=none test-installer-ssh-targets` to monitor the first PC boot
+from the separate management VM and repeat both target checks.
 
 The [v0.10.0 release notes](CHANGELOG.md#0100---2026-12-31) describe the
 current scope. Use the [qualification runbook](docs/qualification/runbook.md)

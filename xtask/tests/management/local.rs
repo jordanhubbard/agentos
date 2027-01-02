@@ -299,22 +299,7 @@ fn written_targets() -> Result<()> {
         fs::create_dir(&keyboard)?;
         let boards = diagnostic_targets(sizes, &pc, &pi);
         let held = write_by_keyboard(&keyboard, scratch.path(), &setup, boards)?;
-        let verify = || -> Result<()> {
-            ensure!(held.len() == boards.len());
-            for (file, (name, size, _, _, pin)) in held.iter().zip(boards) {
-                ensure!(file.metadata()?.len() == size);
-                installed_arm::verify(file, &scratch.path().join(name), pin)?;
-            }
-            Ok(())
-        };
-        verify()?;
-        let targets = xtask::cmd_test::qualification::keyboard_targets(
-            out,
-            &scratch,
-            Path::new(&env::var("PI_READER")?),
-            sizes,
-        )?;
-        verify()?;
+        let targets = verify_written(out, &scratch, &held, sizes, &pc, &pi)?;
         drop(held);
         scratch.close()?;
         fs::write(
@@ -326,4 +311,32 @@ fn written_targets() -> Result<()> {
         )?;
         Ok(())
     })
+}
+
+pub(super) fn verify_written(
+    out: &Path,
+    scratch: &tempfile::TempDir,
+    held: &[File],
+    sizes: (u64, u64),
+    pc: &str,
+    pi: &str,
+) -> Result<Value> {
+    let verify = || -> Result<()> {
+        let boards = diagnostic_targets(sizes, pc, pi);
+        ensure!(held.len() == boards.len());
+        for (file, (name, size, _, _, pin)) in held.iter().zip(boards) {
+            ensure!(file.metadata()?.len() == size);
+            installed_arm::verify(file, &scratch.path().join(name), pin)?;
+        }
+        Ok(())
+    };
+    verify()?;
+    let targets = xtask::cmd_test::qualification::keyboard_targets(
+        out,
+        scratch,
+        Path::new(&env::var("PI_READER")?),
+        sizes,
+    )?;
+    verify()?;
+    Ok(targets)
 }
