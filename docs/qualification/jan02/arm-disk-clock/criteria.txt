@@ -1,0 +1,9 @@
+#468 A shared CPUs 16-23, B only the Arm process on 8,10,12,14.
+ABBA BAAB, eight fresh pairs. Hold release-uart media, UART timing, PC
+and both manager launch policies, stock work, 500 ms wait, 4096 floor
+and all paired disk checks fixed. B must pass 4/4 with higher minimum
+fourth counter and no higher maximum submission time than A. Require
+before/after Arm leader and vCPU masks, same vCPU as wire observations,
+at least ten stable last-CPU samples per trial between R3 and R4. Record
+cpuinfo_avg_freq and any cross-CPU samples. No system policy changes.
+This is a placement experiment, not a controlled frequency intervention.

@@ -35,6 +35,9 @@ mod fixed;
 #[path = "period/disk.rs"]
 mod disk;
 
+#[path = "period/clock.rs"]
+mod clock;
+
 #[path = "period/stores.rs"]
 mod stores;
 
@@ -125,7 +128,10 @@ fn trial(out: &Path, profile: &str, topology: Option<topology::Trial>) -> Result
     let (mut admin, c, _, _) = start_manager(repo, out, dir, "arm-runtime", "arm-installer")?;
     let boot = management_boot(&c)?;
     let restricted = topology.and_then(|t| t.cpu).map(|cpu| cpu.to_string());
-    let mut cmd = match mask.or(restricted.as_deref()) {
+    let mut cmd = match mask
+        .or(restricted.as_deref())
+        .or_else(|| topology.and_then(|t| t.clocks).map(clock::Set::mask))
+    {
         Some(cpu) => {
             let mut restricted = Command::new("taskset");
             restricted.args(["--cpu-list", cpu]);
@@ -238,7 +244,7 @@ fn trial(out: &Path, profile: &str, topology: Option<topology::Trial>) -> Result
     let result = if mask.is_some() {
         fixed::capture(out, admin.0.id(), pid, &boot, profile, launch)
     } else if let Some(t) = topology {
-        topology::observe(out, dir, pid, t.cpu, launch)
+        topology::observe(out, dir, pid, t, launch)
     } else {
         launch()
     };

@@ -8,6 +8,7 @@ pub(super) struct Trial {
     pub disk: bool,
     pub paired: bool,
     pub cpu: Option<u32>,
+    pub clocks: Option<clock::Set>,
 }
 pub(super) fn affinity(path: &str) -> Result<String> {
     fs::read_to_string(path)?
@@ -43,7 +44,16 @@ fn placement() -> Result<()> {
             "inherit" => None,
             _ => anyhow::bail!("unknown CPU mode"),
         };
-        trial(out, "stock", Some(Trial { disk, paired, cpu }))
+        trial(
+            out,
+            "stock",
+            Some(Trial {
+                disk,
+                paired,
+                cpu,
+                clocks: None,
+            }),
+        )
     })
 }
 
@@ -51,10 +61,10 @@ pub(super) fn observe(
     out: &Path,
     dir: &Path,
     pid: u32,
-    cpu: Option<u32>,
+    trial: Trial,
     submit: impl FnOnce() -> Result<()>,
 ) -> Result<()> {
-    if let Some(core) = cpu {
+    if let Some(core) = trial.cpu {
         let sample = installed_pair::arm_cpu(pid).context("TCG affinity unavailable")?;
         let tid = sample["tid"].as_u64().context("TCG tid")?;
         let inherited = affinity("/proc/thread-self/status")?;
@@ -67,6 +77,7 @@ pub(super) fn observe(
             )?,
         )?;
     }
+    let mut clocks = trial.clocks.map(|_| clock::Probe::start(pid)).transpose()?;
     let tx = File::open(dir.join("control.tx"))?;
     ensure!(tx.metadata()?.len() == 0);
     let done = AtomicBool::new(false);
@@ -90,6 +101,11 @@ pub(super) fn observe(
                     if done.load(Ordering::Acquire) || start.elapsed().as_secs() >= 90 {
                         return Ok(rows);
                     }
+                    if let Some(probe) =
+                        clocks.as_mut().filter(|_| bytes == 117 && threshold == 156)
+                    {
+                        probe.sample(start)?;
+                    }
                     last = time;
                     sleep(Duration::from_millis(2));
                 }
@@ -101,6 +117,9 @@ pub(super) fn observe(
         (result, observer.join().unwrap())
     });
     let rows = samples?;
+    if let Some(probe) = clocks {
+        probe.finish(out)?;
+    }
     fs::write(out.join("samples.json"), serde_json::to_vec_pretty(&rows)?)?;
     result?;
     ensure!(rows.len() == 2, "missing wire observations");

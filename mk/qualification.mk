@@ -6657,17 +6657,19 @@ arm-release-uart-disk:
 	TZ=UTC SOURCE_DATE_EPOCH=1720396800 mcopy -i port.raw@@1048576 port/agentos.img ::agentos.img; \
 	sha256sum --strict -c "$(CURDIR)/docs/qualification/jan02/arm-release-disk/candidate.sha256"
 
-.PHONY: test-arm-release-disk
-test-arm-release-disk:
+.PHONY: test-arm-release-disk test-arm-disk-clock
+test-arm-release-disk test-arm-disk-clock:
 	@set -eu; umask 077; : "$${MGMT_RESULT:?}" "$${ARM_DISK_OUT:?}" "$${MGMT_ARM:?}" "$${ARM_PERIOD_OUT:?}" "$${PC99_ADMIT_DISK:?}"; \
 	mkdir -m700 "$$MGMT_RESULT"; root=$$(realpath "$$MGMT_RESULT"); i=0; \
-	for p in debug release-uart release-uart debug release-uart debug debug release-uart; do \
-	  i=$$((i+1)); name=$$i-$$p; rc=0; \
+	reader=disk; a=debug; b=release-uart; \
+	if test "$@" = test-arm-disk-clock; then reader=clock; a=shared; b=split; fi; \
+	for p in $$a $$b $$b $$a $$b $$a $$a $$b; do \
+	  i=$$((i+1)); name=$$i-$$p; if test "$$reader" = clock; then name=$$i-release-uart; fi; rc=0; \
 	  ARM_DISK_PROFILE=$$p MGMT_RESULT="$$root/$$name" timeout -k 10 300 \
-	    cargo test --locked --offline -p xtask --test management -- --ignored --exact period::disk::placement --nocapture >"$$root/$$name.log" 2>&1 || rc=$$?; \
+	    cargo test --locked --offline -p xtask --test management -- --ignored --exact period::$${reader}::placement --nocapture >"$$root/$$name.log" 2>&1 || rc=$$?; \
 	  echo "$$rc" >"$$root/$$name.rc"; echo "$$name $$rc"; \
 	done; \
-	timeout -k 5 120 cargo test --locked --offline -p xtask --test management -- --ignored --exact period::disk::screen --nocapture; \
+	timeout -k 5 120 cargo test --locked --offline -p xtask --test management -- --ignored --exact period::$${reader}::screen --nocapture; \
 	jq -e '.passed == true' "$$root/screen.json"
 
 .PHONY: test-arm-release-disk-refusal
