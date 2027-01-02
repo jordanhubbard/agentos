@@ -1,6 +1,6 @@
 # Which Daemonarchy installer components transfer?
 
-Use the visual library for an optional external management client. Keep
+The [external client](#external-integration-verified-january-2) uses the visual library. Keep
 the agentOS installer responsible for device selection, approval and the
 result. **The complete upstream dashboard reports a false installation
 when handed a successful agentOS media build.** See the [observed output](menu.txt)
@@ -55,7 +55,7 @@ writing, readback, booting and joining a cluster.
   terminal confirmation, identity rechecks, blankness checks and readback.
   Keep the recovery console accessible without a graphical client.
 
-No Daemonarchy source or binary is shipped. No native seL4, boot firmware,
+This dashboard experiment ships no Daemonarchy source or binary. No native seL4, boot firmware,
 Arm dashboard, audio device, privileged integration or redistribution
 claim follows. The dashboard is an external candidate only.
 
@@ -73,3 +73,36 @@ export LAB="$(mktemp -d)/run"
 /usr/bin/timeout 420 make -C docs/qualification/jan02/daemonarchy-installer check
 cat "$LAB/result.json"
 ```
+
+## External integration verified January 2
+
+The private [agentos-prep source bundle](../ssh-received-boot/#repeat-privately)
+at d1e13a9a3ed221a7a553312b4f4db48b1fa004d9 already uses
+[Daemonarchy visual](https://github.com/jordanhubbard/daemonarchy/tree/5a6a52c6faf86079e272172a1d8aa7952406989f/system/visual).
+All three [pins](visual.tsv) matched that upstream tree on recheck.
+The build checks Git object IDs before compiling base.cpp and canvas.cpp
+with the public header. The earlier dashboard experiment above remains
+specific to its own revision. The current dashboard was not retested.
+
+* In that external tree, src/main.rs passes decimal image sizes to
+  src/display.cpp for the preparation menu. Rust reads the selection
+  and invokes the checked decoder. Extraction creates regular files.
+* boot/menu.cpp draws the keyboard menu and target review with the
+  same library. The review takes a board flag, capacity and lowercase
+  hex digest. The renderer never receives an open disk or reads approval.
+  The installer still controls confirmation and writing. These are
+  hosted Linux paths. No C++ library was added to the seL4 system.
+
+For the [fresh test](visual-test.txt), clone the authenticated private
+bundle into a new directory, then run the following from that clone
+with the original diagnostic keyboard.tar (SHA-256
+37078dd389321ac5af55001a0123b2ccc1a3f313f99f6d331d2aa382edb224c0).
+
+    make build
+    make test KIT_ARCHIVE=/absolute/path/to/keyboard.tar
+
+The PTY tests include board and digest rendering, narrow displays and
+no-color output. The three extracted images passed digest checks.
+Overwrite, symlink, corrupt sibling, altered decoder and FIFO attempts
+were refused. No hardware was involved. The source bundle and kit
+remain private and are required to repeat these checks.
