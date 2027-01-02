@@ -1,0 +1,47 @@
+{
+  "cold_restart": false,
+  "direct": false,
+  "discarded_replies": false,
+  "disks": {
+    "bundle": "/var/tmp/aos-keyboard-audit.NdUx8XMX/full/review/_build/evidence/provision-kKkhTl/boot-disks",
+    "cluster_installer": false,
+    "pc99": {
+      "archive": "agentos-pc99.raw.zst",
+      "archive_bytes": 1457500,
+      "archive_sha256": "4d2544529349e1e38b0fc6e027f5dbad345da46fb51593a8ca678ed78b3e1187",
+      "bytes": 136315392,
+      "disk_id": "4D1AE288-BFAE-45B0-BCC2-501381D39B57",
+      "fat_sha256": "fd4ec0f9528c9bce0939736f5974788c8ae390b59ded5e4f2369ae13d7b644be",
+      "file": "agentos-pc99.raw",
+      "sha256": "ac8475cd98874831a9448e5918a85fbeb9678240e330597fdad541ce93ad4f60",
+      "source_sha256": "bfc28b5468e6bd1f799b31b42d277ce6b1ea287c689ce2bfb8bcbce11ff7c0dc"
+    },
+    "physical_boot_tested": false,
+    "physical_write": false,
+    "pi5b": {
+      "archive": "agentos-pi5b.raw.zst",
+      "archive_bytes": 1929033,
+      "archive_sha256": "53e7572921d898866a59565cfa45cda2e54244454d77eba236c17f0140383276",
+      "bytes": 251659776,
+      "disk_id": "0x414f5335",
+      "fat_sha256": "0e8273fa7220bd9df040dbd71be41eb56601ad424132cbf09d1ce69941e016a9",
+      "file": "agentos-pi5b.raw",
+      "sha256": "8a492489c14806156e14aa7cf7300dd5d6c93a95c741b0b0efa1d401849debe6",
+      "source_sha256": "e7c5f29e0f5cdb007ba4787d0611a824ba2072563aa3b08b0968811989d0b58f"
+    }
+  },
+  "elapsed_ms": 12135,
+  "fenced_pending_status": false,
+  "keyboard": false,
+  "offline_history": false,
+  "passed": true,
+  "persistent_pair": false,
+  "physical": false,
+  "pi_executed": false,
+  "pi_uart_control": false,
+  "placement": false,
+  "ready_ms": 7019,
+  "received_media": false,
+  "replacement_checked": false,
+  "same_inodes_checked": false
+}

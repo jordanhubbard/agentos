@@ -1,0 +1,11 @@
+{
+  "arm": "db1f7429-979d-4284-a3f7-abafe6c734b5",
+  "arm_bytes": [
+    3031,
+    3029
+  ],
+  "cross_session_denied": true,
+  "display": "57cde86a-e9b7-43d9-90b6-8a98722a5a3a",
+  "display_disconnected": true,
+  "pi_executed": false
+}

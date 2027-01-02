@@ -125,7 +125,10 @@ pub(super) fn stream(c: &Client, out: &Path, index: usize, arm: &str, display: &
     };
     let run = |args: &[&str]| request("capture", args);
     if index == 1 {
-        let frame = fs::read(out.join("usb-runtime-1.frame"))?;
+        let frames: Vec<serde_json::Value> =
+            serde_json::from_slice(&fs::read(out.join("frames.json"))?)?;
+        ensure!(matches!(frames.len(), 2 | 3));
+        let frame = fs::read(out.join(format!("usb-runtime-{}.frame", frames.len() - 1)))?;
         let header: serde_json::Value =
             serde_json::from_slice(frame.split(|b| *b == b'\n').next().unwrap())?;
         let offset = header["offset"].as_u64().unwrap().to_string();

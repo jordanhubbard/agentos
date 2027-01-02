@@ -74,12 +74,13 @@ fn check_operator(dir: &Path) -> Result<PathBuf> {
     Ok(path)
 }
 
-fn check_targets(report: &Value, control: bool, write: &Value, targets: &Value) -> Result<()> {
-    let profile = if control {
-        WrittenProfile::PiControl
-    } else {
-        WrittenProfile::Diagnostic
-    };
+fn check_targets(
+    report: &Value,
+    profile: WrittenProfile,
+    write: &Value,
+    targets: &Value,
+) -> Result<()> {
+    let control = profile == WrittenProfile::PiControl;
     ensure!(
         write["same_inodes_checked"] == true
             && write["pi_executed"] == false
@@ -96,8 +97,10 @@ pub(super) fn build(
     size: u64,
     report: &Value,
     reader: &Path,
-    control: bool,
+    profile: WrittenProfile,
 ) -> Result<()> {
+    let control = profile == WrittenProfile::PiControl;
+    let keys = profile == WrittenProfile::LocalKeys;
     let pc = report["evidence"]["pc99"]["sha256"]
         .as_str()
         .context("missing PC pin")?;
@@ -177,7 +180,9 @@ pub(super) fn build(
         &out,
         "write",
         command(
-            if control {
+            if keys {
+                "test-ssh-local-keys-targets"
+            } else if control {
                 "test-pi-control-menu-targets"
             } else {
                 "test-installer-ssh-menu-targets"
@@ -191,7 +196,7 @@ pub(super) fn build(
     let write = passed(&proof)?;
     check_targets(
         report,
-        control,
+        profile,
         &write,
         &serde_json::from_slice(&fs::read(proof.join("targets.json"))?)?,
     )?;
@@ -228,9 +233,13 @@ pub(super) fn build(
             && setup_digest(&raw, size)? == pin,
         "wrong debug session"
     );
-    let record = json!({"schema":1,"passed":true,"physical":false,"diagnostic_only":true,"installer":raw,
+    let mut record = json!({"schema":1,"passed":true,"physical":false,"diagnostic_only":true,"installer":raw,
         "setup_bytes":size,"sha256":pin,"host_pub_sha256":host,"provision":source,"base_sha256":base,
         "pc99_sha256":pc,"pi5b_sha256":pi,"pi_uart_control":control,"installed_ssh":false,"pc_observer":observer,"operator_check":operator,"pi_executed":false});
+    if keys {
+        record["pc_local_keys"] = json!(true);
+        println!("HP requires F10 then F6 locally within 12 seconds on each boot.");
+    }
     let pending = out.join("pending.json");
     let file = File::create_new(&pending)?;
     serde_json::to_writer_pretty(&file, &record)?;
@@ -313,17 +322,28 @@ mod tests {
                 root.join(dir).join(name),
             )?)?)
         };
+        let profile = |c| {
+            if c {
+                WrittenProfile::PiControl
+            } else {
+                WrittenProfile::Diagnostic
+            }
+        };
         for (name, control, other) in [("diag", false, "control"), ("control", true, "diag")] {
             let provision = read(name, "provision.json")?;
             let write = read(name, "write.json")?;
             let targets = read(name, "targets.json")?;
-            check_targets(&provision, control, &write, &targets)?;
+            check_targets(&provision, profile(control), &write, &targets)?;
             let mut wrong_mode = write.clone();
             wrong_mode["pi_uart_control"] = json!(!control);
-            assert!(check_targets(&provision, !control, &wrong_mode, &targets).is_err());
-            assert!(
-                check_targets(&provision, control, &write, &read(other, "targets.json")?).is_err()
-            );
+            assert!(check_targets(&provision, profile(!control), &wrong_mode, &targets).is_err());
+            assert!(check_targets(
+                &provision,
+                profile(control),
+                &write,
+                &read(other, "targets.json")?
+            )
+            .is_err());
             for key in [
                 "/same_inodes_checked",
                 "/pi_executed",
@@ -336,7 +356,7 @@ mod tests {
                 let mut changed = write.clone();
                 *changed.pointer_mut(key).unwrap() = Value::Null;
                 assert!(
-                    check_targets(&provision, control, &changed, &targets).is_err(),
+                    check_targets(&provision, profile(control), &changed, &targets).is_err(),
                     "{key}"
                 );
             }
@@ -350,7 +370,7 @@ mod tests {
                 let mut changed = targets.clone();
                 *changed.pointer_mut(key).unwrap() = Value::Null;
                 assert!(
-                    check_targets(&provision, control, &write, &changed).is_err(),
+                    check_targets(&provision, profile(control), &write, &changed).is_err(),
                     "{key}"
                 );
             }

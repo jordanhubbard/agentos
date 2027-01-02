@@ -378,9 +378,17 @@ fn frames(
     client: &Client,
     boot: &str,
 ) -> Result<Vec<Value>> {
-    relay(out, dir, channel, stage, target, client, boot, |vm, n| {
-        screen(dir, vm, stage, n, install)
-    })
+    relay(
+        out,
+        dir,
+        channel,
+        stage,
+        target,
+        client,
+        boot,
+        2,
+        |vm, n| screen(dir, vm, stage, n, install),
+    )
 }
 
 fn relay(
@@ -391,6 +399,7 @@ fn relay(
     target: &mut Vm,
     client: &Client,
     boot: &str,
+    count: usize,
     mut sample: impl FnMut(&mut Vm, usize) -> Result<PathBuf>,
 ) -> Result<Vec<Value>> {
     let mut results = Vec::new();
@@ -408,7 +417,7 @@ fn relay(
     };
     let mut end = 0;
     let mut last = None;
-    for n in 0..2 {
+    for n in 0..count {
         let frame = sample(target, n)?;
         let mut sender = Command::new(env!("CARGO_BIN_EXE_agentos-console"));
         let packet = dir.join(format!("packet-{n}"));
@@ -463,6 +472,43 @@ fn relay(
     }
 
     Ok(results)
+}
+
+pub(crate) use consent::ARMED;
+
+pub(crate) fn boot_keys(
+    out: &Path,
+    disk: &Path,
+    held: &File,
+    pin: &str,
+    client: &Client,
+    session: &str,
+    channel: &Path,
+) -> Result<()> {
+    let dir = tempfile::tempdir_in(channel)?;
+    prepare_firmware(dir.path())?;
+    let raw = dir.path().join("pc.raw");
+    fs::hard_link(disk, &raw)?;
+    installed_arm::verify(held, &raw, pin)?;
+    let start = Instant::now();
+    let (captures, ms) = consent::observe_disk(out, dir.path(), channel, client, session, true)?;
+    let initial = format!("{:x}", Sha256::digest(fs::read(out.join("pc.ppm"))?));
+    same_raster(&initial, &captures[1..])?;
+    installed_arm::verify(held, &raw, pin)?;
+    installed_arm::verify(held, disk, pin)?;
+    fs::write(
+        out.join("frames.json"),
+        serde_json::to_vec_pretty(&captures)?,
+    )?;
+    fs::write(
+        out.join("display.json"),
+        serde_json::to_vec_pretty(&json!({
+            "pc_sha256":pin,"frame_sha256":initial,"elapsed_ms":start.elapsed().as_millis(),
+            "observed_ms":ms,"pc_local_keys":true,"physical":false,"bars":64,"serial":false,"network":false
+        }))?,
+    )?;
+    dir.close()?;
+    Ok(())
 }
 
 // Only the test harness has QMP access. The manager either powered off

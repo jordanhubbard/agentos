@@ -2571,6 +2571,7 @@ record. The display is an observation on trusted equipment. The PC99
 COM1 root admission build below remains a distinct protocol.
 
 [Keyboard installer option 6](qualification/jan02/keyboard-consent/) binds the selected source and EFI partition to the two USB boot outcomes. The host test controls QMP and can synthesize the keyboard and screen. Trust the private builder and retain the transport digest independently. No SSH credentials or Pi UART control are added.
+[Option 7](qualification/jan02/ssh-local-keys/) retains that PC predicate with a separate root SSH environment. Root can rewrite attached media and misrepresent telemetry. The display relay cannot authenticate firmware or grant startup authority. The host alone drives the emulated keyboard.
 
 ### PC99 opt-in boot admission
 

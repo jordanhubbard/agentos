@@ -52,9 +52,9 @@ fn plan(
     out: &mut impl Write,
     inventory: Option<&std::path::Path>,
 ) -> Result<Option<Plan>> {
-    writeln!(out, "agentOS  |  Diagnostic boot media\n\n  1  Prepare HP UEFI and Raspberry Pi 5B images\n  2  Include a 128 MiB x86-64 UEFI keyboard installer\n  3  Include a keyboard installer sized for a separate USB drive\n  4  Build a private x86-64 UEFI SSH installer for a separate USB drive\n  5  Private SSH installer with Pi 5B UART control (trusted cable only)\n  6  Keyboard installer with HP local F10 then F6 startup and Pi diagnostic\n  q  Quit\n\nCreates new files only. No physical write or cluster installation.")?;
+    writeln!(out, "agentOS  |  Diagnostic boot media\n\n  1  Prepare HP UEFI and Raspberry Pi 5B images\n  2  Include a 128 MiB x86-64 UEFI keyboard installer\n  3  Include a keyboard installer sized for a separate USB drive\n  4  Build a private x86-64 UEFI SSH installer for a separate USB drive\n  5  Private SSH installer with Pi 5B UART control (trusted cable only)\n  6  Keyboard installer with HP local F10 then F6 startup and Pi diagnostic\n  7  Private SSH installer with HP local F10 then F6 startup and Pi diagnostic\n  q  Quit\n\nCreates new files only. No physical write or cluster installation.")?;
     if inventory.is_some() {
-        writeln!(out, "MEDIA_INVENTORY set. Use i3, i4, i5 or i6 for the corresponding option with imported sizes, or q to cancel.")?;
+        writeln!(out, "MEDIA_INVENTORY set. Use i3, i4, i5, i6 or i7 for the corresponding option with imported sizes, or q to cancel.")?;
     }
     let answer = ask(input, out, "Choice [q]:")?;
     let choice = match answer.as_str() {
@@ -62,6 +62,7 @@ fn plan(
         "i3" if inventory.is_some() => 3,
         "i4" if inventory.is_some() => 4,
         "i5" if inventory.is_some() => 5,
+        "i7" if inventory.is_some() => 7,
         "i6" if inventory.is_some() => 6,
         _ if inventory.is_some() => anyhow::bail!("unset MEDIA_INVENTORY for manual entry"),
         "1" => 1,
@@ -70,6 +71,7 @@ fn plan(
         "4" => 4,
         "5" => 5,
         "6" => 6,
+        "7" => 7,
         _ => anyhow::bail!("unknown choice"),
     };
     let (pc, pi, setup) = if let Some(path) = inventory {
@@ -103,16 +105,25 @@ fn plan(
     writeln!(out, "\nReview     HP GPT {pc} bytes   |   Pi MBR {pi} bytes\nOutput     New boot-disks directory under _build/evidence\nHardware   Physical boot remains unverified")?;
     let profile = match choice {
         5 => WrittenProfile::PiControl,
-        6 => WrittenProfile::LocalKeys,
+        6 | 7 => WrittenProfile::LocalKeys,
         _ => WrittenProfile::Diagnostic,
     };
     let control = profile == WrittenProfile::PiControl;
-    let ssh = choice == 4 || control;
+    let ssh = matches!(choice, 4 | 5 | 7);
+    if profile == WrittenProfile::LocalKeys {
+        writeln!(out,"HP startup requires F10 then F6 within 12 seconds on each boot. Local intent only. Anyone controlling the firmware keyboard can start the diagnostic.")?;
+    }
     if ssh {
         writeln!(out, "Setup      {} bytes, private root SSH shell on installer only\nOutput     SSH_MENU_OUT = {:?}\nWarning    Protect operator key and disk. Never publish either.", setup.unwrap(),std::env::var_os("SSH_MENU_OUT"))?;
         let confirm = if control {
             writeln!(out,"Pi 5B     rpi5b_2gb control. Anyone on the debug UART can start and stop agents without login.\n           Isolate the cable. SSH does not protect this port or the bootloader.")?;
             "BUILD SSH CONTROL"
+        } else if profile == WrittenProfile::LocalKeys {
+            writeln!(
+                out,
+                "SSH observes the PC display through a separate bridge. Press the keys locally."
+            )?;
+            "BUILD SSH LOCAL KEYS"
         } else {
             "BUILD SSH"
         };
@@ -136,7 +147,6 @@ fn plan(
         writeln!(out,"Setup      {bytes} bytes, local keyboard disk, no SSH keys\nChecks     Write and read back both virtual USB disks in QEMU, then verify the transfer")?;
     }
     let confirm = if profile == WrittenProfile::LocalKeys {
-        writeln!(out, "HP startup requires F10 then F6 within 12 seconds on each boot. Local intent only. Anyone controlling the firmware keyboard can start the diagnostic.")?;
         "BUILD LOCAL KEYS"
     } else {
         "BUILD"
@@ -237,6 +247,7 @@ mod tests {
             (4, "BUILD SSH"),
             (5, "BUILD SSH CONTROL"),
             (6, "BUILD LOCAL KEYS"),
+            (7, "BUILD SSH LOCAL KEYS"),
         ] {
             for answer in [
                 "",
@@ -244,6 +255,7 @@ mod tests {
                 "BUILD SSH",
                 "BUILD SSH CONTROL",
                 "BUILD LOCAL KEYS",
+                "BUILD SSH LOCAL KEYS",
             ] {
                 let text = format!("i{choice}\n{answer}\n");
                 let mut output = Vec::new();

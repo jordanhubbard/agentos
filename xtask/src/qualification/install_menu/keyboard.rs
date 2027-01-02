@@ -235,14 +235,7 @@ pub(super) fn build(mut provision: Command, plan: &Plan, size: u64, reader: &Pat
         cmd
     };
     if plan.ssh {
-        return super::ssh::build(
-            make,
-            &source,
-            size,
-            &report,
-            reader,
-            plan.profile == WrittenProfile::PiControl,
-        );
+        return super::ssh::build(make, &source, size, &report, reader, plan.profile);
     }
     step(
         &work,
