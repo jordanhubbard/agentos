@@ -6620,3 +6620,8 @@ export-menu-transfer: media-unpack
 	cd "$$root"; sha256sum LICENSE START.md disks.sha256 agentos-media setup-programs.tar transfer/* >SHA256SUMS; \
 	tar --mtime=@0 --owner=0 --group=0 --numeric-owner --sort=name -cf "$$work/private.tar" .; \
 	ln "$$work/private.tar" "$$out/private.tar"; cd "$$out"; sha256sum private.tar
+
+.PHONY: export-ssh-menu-transfer
+export-ssh-menu-transfer:
+	cargo build --locked --offline -p xtask --bin agentos-menu-kit
+	@umask 077; _build/cargo/debug/agentos-menu-kit --ssh

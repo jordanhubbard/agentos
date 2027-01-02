@@ -1,0 +1,7 @@
+Export only the fitted manager disk from a reviewed SSH menu. Require
+explicit matching UART policy and a pinned successful diagnostic receipt.
+Verify decompressed bytes before creating the destination. Reject existing
+output, bad pin, wrong profile, substituted data, invalid sizes and links.
+On the preparation side independently decompress and compare both menu
+profiles including >4 GiB diagnostic. Rehearse the decoded setup in QEMU
+with monitoring and target checks. No real disks, key export or deployment.

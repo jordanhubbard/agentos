@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-2-Clause
-//! Verify a private keyboard-only transfer before exposing any raw file.
+//! Private media transfers for keyboard and SSH setup disks.
+pub mod ssh;
 pub use crate::media_capacity::valid_capacity;
 use anyhow::{ensure, Result};
 use serde_json::Value;
