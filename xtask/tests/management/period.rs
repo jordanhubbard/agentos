@@ -1,0 +1,253 @@
+// SPDX-License-Identifier: BSD-2-Clause
+//! Host-only screen. The direct loader never supplies an installed disk.
+use super::*;
+use anyhow::Context;
+use serde_json::Value;
+const ID: &str = "0123456789abcdef0123456789abcdef";
+
+fn pin(profile: &str) -> Result<&'static str> {
+    Ok(match profile {
+        "stock" | "debug" => "981323a19b10e8f4d637299729651d3fcf945cfb6711970c2212b44705122436",
+        "release" => "f6f9ab141bd618ed5fb34db2bb49cfc8e454f026dfde936b4aff93b630a4ab0a",
+        "burst" => "34d9a6aabfd0218e89c2fa67b9d62858e48ba32704ea51320b802ddaa05aeecd",
+        _ => anyhow::bail!("unknown Arm period"),
+    })
+}
+
+#[test]
+#[ignore = "requires private KVM management VM and direct-loader Arm image"]
+fn placement() -> Result<()> {
+    report("MGMT_RESULT", |out| {
+        let profile = env::var("ARM_PERIOD_PROFILE")?;
+        let digest = pin(&profile)?;
+        let source = PathBuf::from(env::var("ARM_PERIOD_OUT")?)
+            .join(if profile == "debug" {
+                "stock"
+            } else {
+                &profile
+            })
+            .join("port.img");
+        let tmp = tempfile::tempdir()?;
+        let dir = tmp.path();
+        let image = dir.join("port.img");
+        copy_input(&source, &image, 3 << 20)?;
+        check(&image, digest)?;
+        prepare_manager_inputs(dir)?;
+        let repo = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+        let (mut admin, c, _, _) = start_manager(repo, out, dir, "arm-runtime", "arm-installer")?;
+        let boot = management_boot(&c)?;
+        let mut target = vm(Command::new("qemu-system-aarch64").current_dir(dir).args(
+            "-machine virt,virtualization=on,secure=off,highmem=off -name debug-threads=on -cpu cortex-a57 -accel tcg -m 2G -smp 1 -nodefaults -display none -monitor none -serial unix:arm-runtime/channel -chardev socket,id=ctrl,path=arm-runtime/control,logfile=control.tx -serial chardev:ctrl -device loader,file=port.img,addr=0x70000000,cpu-num=0,force-raw=on".split_whitespace()),&out.join("target.qemu"))?;
+        if matches!(profile.as_str(), "debug" | "release") {
+            // Release has no debug output. Give both the same delay.
+            // Only the six validated frames can establish progress.
+            sleep(Duration::from_secs(1));
+            ensure!(target.0.try_wait()?.is_none());
+        } else {
+            let start = Instant::now();
+            loop {
+                let text = c.command("if test -f /run/target; then cat /run/target; fi")?;
+                if text.contains("AOS node management UART ready") {
+                    fs::write(out.join("console"), text)?;
+                    break;
+                }
+                ensure!(target.0.try_wait()?.is_none() && start.elapsed().as_secs() < 30);
+                sleep(Duration::from_millis(100));
+            }
+        }
+        let call = |op: &str, id: &str| -> Result<Output> {
+            Ok(Command::new(env!("CARGO_BIN_EXE_agentos-place"))
+                .env_remove("MGMT_JOURNAL")
+                .arg(op)
+                .env("MGMT_MANAGER", &boot)
+                .env("MGMT_REQUEST", id)
+                .env(
+                    "MGMT_POOL",
+                    json!([addressed::member(None, &c, &boot)]).to_string(),
+                )
+                .output()?)
+        };
+        let job = installed_pair::submit_arm(
+            out,
+            &boot,
+            target.0.id(),
+            || call("arm-progress", ID),
+            |id| call("arm-reconcile", id),
+        )?;
+        let wire = fs::read(dir.join("control.tx"))?;
+        fs::write(out.join("control.tx"), &wire)?;
+        fs::write(out.join("placement.json"), ok(job)?)?;
+        let inspection = ok(call("arm-reconcile", ID)?)?;
+        fs::write(out.join("inspection.json"), inspection)?;
+        ensure!(admin.0.try_wait()?.is_none() && target.0.try_wait()?.is_none());
+        ensure!(fs::read(dir.join("control.tx"))? == wire);
+        drop(target);
+        drop(admin);
+        tmp.close()?;
+        let row = measurement(out, &profile)?;
+        fs::write(out.join("result.json"), serde_json::to_vec_pretty(&row)?)?;
+        Ok(())
+    })
+}
+
+fn measurement(dir: &Path, profile: &str) -> Result<Value> {
+    let read =
+        |name: &str| -> Result<Value> { Ok(serde_json::from_slice(&fs::read(dir.join(name))?)?) };
+    let submission = read("arm-submission.json")?;
+    let job = read("placement.json")?;
+    let receipt = &job["receipt"];
+    let boot = job["manager"].as_str().context("manager")?;
+    ensure!(job["job"] == "arm-progress" && job["members"] == 1 && receipt["request"] == ID);
+    ensure!(receipt["epoch"] == 2 && receipt["retired"] == 1 && receipt["seq"] == 6);
+    ensure!(
+        submission["boot"] == boot
+            && submission["status"] == 0
+            && submission["stdout_bytes"] == fs::metadata(dir.join("placement.json"))?.len()
+            && submission["diagnostic"]
+                == format!("Arm submission MGMT_MANAGER={boot} MGMT_REQUEST={ID}\n")
+    );
+    ensure!(
+        read("inspection.json")?
+            == json!({"manager":boot,"job":"arm-reconcile","members":1,"receipt":receipt})
+    );
+    let wire = fs::read(dir.join("control.tx"))?;
+    ensure!(wire.len() == 6 * 39);
+    primary::verify_progress(dir, &wire)?;
+    Ok(
+        json!({"passed":true,"manager":boot,"profile":profile,"digest":pin(profile)?,
+        "before":receipt["before"],"after":receipt["after"],"elapsed_ns":submission["elapsed_ns"],"physical":false}),
+    )
+}
+
+fn evaluate(root: &Path, candidate: &str) -> Result<Value> {
+    let profiles = match candidate {
+        "burst" => ["stock", "burst"],
+        "release" => ["debug", "release"],
+        _ => anyhow::bail!("unknown candidate"),
+    };
+    let mut seen = std::collections::BTreeSet::new();
+    let mut rows = vec![];
+    let mut min = [u64::MAX; 2];
+    let mut max = [0; 2];
+    let mut passes = [0; 2];
+    for (index, arm) in [0, 1, 1, 0, 1, 0, 0, 1].into_iter().enumerate() {
+        let profile = profiles[arm];
+        let name = format!("{}-{profile}", index + 1);
+        let dir = root.join(&name);
+        let rc = fs::read_to_string(root.join(format!("{name}.rc")))?;
+        let read = |name: &str| -> Result<Value> {
+            Ok(serde_json::from_slice(&fs::read(dir.join(name))?)?)
+        };
+        let result = read("result.json")?;
+        let row = if rc == "0\n" {
+            let m = measurement(&dir, profile)?;
+            ensure!(m == result);
+            passes[arm] += 1;
+            m
+        } else {
+            let counts = short::counts(&fs::read(dir.join("control.tx"))?)?;
+            let job = read("arm-submission.json")?;
+            let refusal = read("arm-refusal.json")?;
+            let boot = job["boot"].as_str().context("manager")?;
+            let text = job["diagnostic"].as_str().context("short submission")?;
+            let reason = format!(
+                "(short before={} after={}) interval_ns=",
+                counts[2], counts[3]
+            );
+            ensure!(
+                rc == "101\n"
+                    && result["passed"] == false
+                    && refusal["request"] == ID
+                    && job["boot"] == refusal["boot"]
+            );
+            let interval = text
+                .split_once(&reason)
+                .context("counter mismatch")?
+                .1
+                .lines()
+                .next()
+                .context("interval")?
+                .parse::<u64>()?;
+            ensure!((500_000_000..10_000_000_000).contains(&interval));
+            ensure!(result["error"] == format!("exit status: 1 {text}"));
+            ensure!(text.starts_with(&format!(
+                "Arm submission MGMT_MANAGER={boot} MGMT_REQUEST={ID}\n"
+            )));
+            let detail = format!("{reason}{interval}\n");
+            for r in [&job, &refusal] {
+                ensure!(
+                    r["status"] == 1
+                        && r["stdout_bytes"] == 0
+                        && r["diagnostic"]
+                            .as_str()
+                            .context("diagnostic")?
+                            .contains(&detail)
+                );
+            }
+            json!({"profile":profile,"manager":job["boot"],"passed":false,"before":counts[2],"after":counts[3],"elapsed_ns":job["elapsed_ns"]})
+        };
+        let manager = row["manager"].as_str().context("manager")?;
+        ensure!(manager.len() == 36 && seen.insert(manager.to_owned()));
+        ensure!(row["elapsed_ns"].as_u64().context("elapsed")? > 0);
+        min[arm] = min[arm].min(row["after"].as_u64().context("after")?);
+        max[arm] = max[arm].max(row["elapsed_ns"].as_u64().context("elapsed")?);
+        rows.push(row);
+    }
+    Ok(
+        json!({"rows":rows,"order":profiles,"passes":passes,"min_after":min,"max_elapsed_ns":max,
+        "passed":passes[1]==4 && min[1]>min[0] && max[1]<=max[0]}),
+    )
+}
+
+#[test]
+#[ignore = "requires eight fresh period runs"]
+fn screen() -> Result<()> {
+    let root = PathBuf::from(env::var("MGMT_RESULT")?);
+    let result = evaluate(&root, &env::var("ARM_PERIOD_CANDIDATE")?)?;
+    fs::write(
+        root.join("screen.json"),
+        serde_json::to_vec_pretty(&result)?,
+    )?;
+    ensure!(result["passed"] == true, "period screen missed");
+    Ok(())
+}
+
+#[test]
+fn replay_progress_series() -> Result<()> {
+    let base = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../docs/qualification/jan01/arm-progress-period");
+    for candidate in ["burst", "release"] {
+        let dir = base.join(candidate);
+        let report = evaluate(&dir, candidate)?;
+        ensure!(report == serde_json::from_slice::<Value>(&fs::read(dir.join("screen.json"))?)?);
+        ensure!(report["passed"] == false && fs::read_to_string(dir.join("series.rc"))? == "2\n");
+        ensure!(evaluate(
+            &dir,
+            if candidate == "burst" {
+                "release"
+            } else {
+                "burst"
+            }
+        )
+        .is_err());
+    }
+    // Corrupt a frame and repair its XOR. The receipt must still disagree.
+    let scratch = tempfile::tempdir()?;
+    let dir = scratch.path();
+    let stock = base.join("burst/1-stock");
+    for name in [
+        "placement.json",
+        "inspection.json",
+        "arm-submission.json",
+        "control.tx",
+    ] {
+        fs::copy(stock.join(name), dir.join(name))?;
+    }
+    measurement(dir, "stock")?;
+    let mut wire = fs::read(dir.join("control.tx"))?;
+    wire[3 * 39 + 6] ^= 1;
+    wire[3 * 39 + 38] ^= 1;
+    fs::write(dir.join("control.tx"), wire)?;
+    ensure!(measurement(dir, "stock").is_err());
+    Ok(())
+}

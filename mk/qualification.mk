@@ -6279,3 +6279,52 @@ test-primary-pressure-held: check-installer-admission-local
 .PHONY: test-primary-inspection-replay
 test-primary-inspection-replay:
 	/usr/bin/timeout -k 5 120 cargo test --locked --offline -p xtask --test management -- --exact primary::host::inspection_replay installed_pc::failed_submission_identity installed_pc::completed_inspection archive_member_bounds
+
+# Isolated direct-loader screen. Never replace a reviewed disk or its pins.
+.PHONY: arm-progress-images test-arm-progress-period
+arm-progress-images:
+	@set -eu; umask 077; : "$${ARM_INPUTS:?}" "$${ARM_PERIOD_OUT:?}"; \
+	mkdir -m700 "$$ARM_PERIOD_OUT"; root=$$(realpath "$$ARM_PERIOD_OUT"); \
+	cp "$$ARM_INPUTS/sdk.tar.gz" "$$root/"; \
+	head -1 boards/rpi5/inputs.sha256 >"$$root/sdk.sha256"; \
+	(cd "$$root"; sha256sum --strict -c sdk.sha256; tar xzf sdk.tar.gz); \
+	for variant in stock burst; do \
+	  out="$$root/$$variant"; \
+	  $(MAKE) -f boards/rpi5/admission.mk all SDK="$$root/microkit-sdk-2.3.1" OUT="$$out" TARGET=qemu_virt_aarch64; \
+	  sed -e '/^<system>$$/r boards/rpi5/port.xml' \
+	    -e 's|<protection_domain name="controller" priority="100">|<protection_domain name="controller" priority="97" budget="1000" period="10000">\n        <map mr="front" vaddr="0x5002000" perms="rw"/>|' \
+	    boards/rpi5/admission.system >"$$out/port.system"; \
+	  if test "$$variant" = burst; then \
+	    sed -i '/name="first" priority=/s/budget="2000" period="10000"/budget="5000" period="25000"/' "$$out/port.system"; \
+	    grep -F 'name="first" priority="103" id="1" budget="5000" period="25000"' "$$out/port.system"; fi; \
+	  $(MAKE) -f boards/rpi5/admission.mk port SDK="$$root/microkit-sdk-2.3.1" OUT="$$out" TARGET=qemu_virt_aarch64; \
+	  sed -n '/^# CNode Details$$/,/^# Architecture Specific Details$$/{s/[[:space:]]*$$//;p;}' "$$out/port-report.txt" >"$$out/caps"; \
+	  grep -Fx '# CNode Details' "$$out/caps"; \
+	done; cd "$$root"; cmp stock/caps burst/caps; \
+	for file in stock/*.elf; do cmp "$$file" "burst/$${file#stock/}"; done; \
+	sha256sum stock/port.img burst/port.img
+	printf '%s\n' '981323a19b10e8f4d637299729651d3fcf945cfb6711970c2212b44705122436  stock/port.img' '34d9a6aabfd0218e89c2fa67b9d62858e48ba32704ea51320b802ddaa05aeecd  burst/port.img' | (cd "$$ARM_PERIOD_OUT" && sha256sum --strict -c -)
+
+.PHONY: arm-progress-release-image test-arm-progress-release
+arm-progress-release-image:
+	@set -eu; umask 077; : "$${ARM_PERIOD_OUT:?}"; root=$$(realpath "$$ARM_PERIOD_OUT"); \
+	out="$$root/release"; mkdir "$$out"; cp "$$root/stock/port.system" "$$out/"; \
+	sed -e 's|/debug$$|/release|' -e 's/--config debug/--config release/g' boards/rpi5/admission.mk >"$$out/release.mk"; \
+	$(MAKE) -j1 -f "$$out/release.mk" all port here="$(CURDIR)/boards/rpi5/" SDK="$$root/microkit-sdk-2.3.1" OUT="$$out" TARGET=qemu_virt_aarch64; \
+	sed -n '/^# CNode Details$$/,/^# Architecture Specific Details$$/{s/[[:space:]]*$$//;p;}' "$$out/port-report.txt" >"$$out/caps"; \
+	cmp "$$root/stock/caps" "$$out/caps"; cd "$$out"; \
+	echo 'f6f9ab141bd618ed5fb34db2bb49cfc8e454f026dfde936b4aff93b630a4ab0a  port.img' | sha256sum --strict -c -
+
+test-arm-progress-period test-arm-progress-release:
+	@set -eu; umask 077; : "$${ARM_PERIOD_OUT:?}" "$${MGMT_RESULT:?}"; \
+	mkdir -m700 "$$MGMT_RESULT"; root=$$(realpath "$$MGMT_RESULT"); \
+	case "$@" in *release) a=debug; b=release ;; *) a=stock; b=burst ;; esac; \
+	export ARM_PERIOD_CANDIDATE=$$b; \
+	i=0; for profile in $$a $$b $$b $$a $$b $$a $$a $$b; do \
+	  i=$$((i+1)); name=$$i-$$profile; rc=0; \
+	  ARM_PERIOD_PROFILE=$$profile MGMT_RESULT="$$root/$$name" timeout -k 5 150 \
+	    cargo test --locked --offline -p xtask --test management -- --ignored --exact period::placement --nocapture >"$$root/$$name.log" 2>&1 || rc=$$?; \
+	  echo "$$rc" >"$$root/$$name.rc"; echo "$$name $$rc"; \
+	done; \
+	timeout -k 5 120 cargo test --locked --offline -p xtask --test management -- --ignored --exact period::screen --nocapture; \
+	jq -e '.passed == true' "$$root/screen.json"

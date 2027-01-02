@@ -1,0 +1,12 @@
+#468. Direct-loader QEMU screen, separate from GPT and installed boots.
+Same Microkit 2.3.1 debug and port code, PC absent. Change first worker
+only from 2000/10000 to 5000/25000 us at 20%. Stock hash required and
+CNode reports identical. Use real SSH manager, Arm QEMU, six frames,
+500ms absolute wait, minimum final count 4096, successful stop, stable
+counters and identical inspection. Keep all misses and bounded errors.
+Fresh VMs in each run, host CPUs 16-23, order A B B A B A A B, A stock.
+Record elapsed submission (includes SSH and scheduling), thread samples
+and wire counters. Candidate needs four successes, higher minimum final
+count than control and no higher maximum submission time to advance to
+paired disk work. No change to production, no physical, isolation, or
+release claim. This short screen cannot establish reliable startup.

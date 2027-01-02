@@ -5,7 +5,7 @@ use anyhow::Context;
 const ID: &str = "0123456789abcdef0123456789abcdef";
 const OTHER: &str = "0123456789abcdef0123456789abcdee";
 
-fn counts(wire: &[u8]) -> Result<[u64; 6]> {
+pub(super) fn counts(wire: &[u8]) -> Result<[u64; 6]> {
     ensure!(wire.len() == 6 * 39);
     let mut values = [0; 6];
     let mut denied = 0;

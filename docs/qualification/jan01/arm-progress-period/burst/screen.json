@@ -1,0 +1,95 @@
+{
+  "max_elapsed_ns": [
+    1152031144,
+    1311022970
+  ],
+  "min_after": [
+    4703,
+    1738
+  ],
+  "order": [
+    "stock",
+    "burst"
+  ],
+  "passed": false,
+  "passes": [
+    4,
+    1
+  ],
+  "rows": [
+    {
+      "after": 5304,
+      "before": 405,
+      "digest": "981323a19b10e8f4d637299729651d3fcf945cfb6711970c2212b44705122436",
+      "elapsed_ns": 1059772701,
+      "manager": "0c27df9d-70e7-4bf5-ac35-8f066f557af7",
+      "passed": true,
+      "physical": false,
+      "profile": "stock"
+    },
+    {
+      "after": 3251,
+      "before": 102,
+      "elapsed_ns": 1301992043,
+      "manager": "e745003a-7a7a-4ac1-bf04-600f3626a11c",
+      "passed": false,
+      "profile": "burst"
+    },
+    {
+      "after": 4143,
+      "before": 238,
+      "digest": "34d9a6aabfd0218e89c2fa67b9d62858e48ba32704ea51320b802ddaa05aeecd",
+      "elapsed_ns": 1059906735,
+      "manager": "72aff0c2-92a8-4a8f-82f8-a91d4acbfcc0",
+      "passed": true,
+      "physical": false,
+      "profile": "burst"
+    },
+    {
+      "after": 5787,
+      "before": 290,
+      "digest": "981323a19b10e8f4d637299729651d3fcf945cfb6711970c2212b44705122436",
+      "elapsed_ns": 1138619679,
+      "manager": "13bdcf18-fe75-45f1-a1c7-16524d72fc4e",
+      "passed": true,
+      "physical": false,
+      "profile": "stock"
+    },
+    {
+      "after": 2662,
+      "before": 4,
+      "elapsed_ns": 1250044793,
+      "manager": "013a9f3c-9704-4e80-9bc4-8b07daa63ef3",
+      "passed": false,
+      "profile": "burst"
+    },
+    {
+      "after": 4703,
+      "before": 404,
+      "digest": "981323a19b10e8f4d637299729651d3fcf945cfb6711970c2212b44705122436",
+      "elapsed_ns": 1103918670,
+      "manager": "29c854eb-7413-4ea0-bc8d-7cab09b0d650",
+      "passed": true,
+      "physical": false,
+      "profile": "stock"
+    },
+    {
+      "after": 5720,
+      "before": 363,
+      "digest": "981323a19b10e8f4d637299729651d3fcf945cfb6711970c2212b44705122436",
+      "elapsed_ns": 1152031144,
+      "manager": "a41e04a0-302b-4dee-8f4a-01546fa1a4ed",
+      "passed": true,
+      "physical": false,
+      "profile": "stock"
+    },
+    {
+      "after": 1738,
+      "before": 148,
+      "elapsed_ns": 1311022970,
+      "manager": "f1444750-3d3b-46bb-9c04-64f7aed97bc5",
+      "passed": false,
+      "profile": "burst"
+    }
+  ]
+}
