@@ -37,7 +37,7 @@ fn check_build(dir: &Path, name: &str) -> Result<&'static str> {
 
 // The aggregate rows are already checked against all four 16-call groups
 // by call_phases. Keep the actual generations when attributing ranks.
-fn report(serial: &str, key: &TimingKey, phases: &[[u32; 3]; 100]) -> Result<Value> {
+pub(super) fn report(serial: &str, key: &TimingKey, phases: &[[u32; 3]; 100]) -> Result<Value> {
     let (control, traced) = &key[1];
     ensure!(control.len() == 100 && traced.len() == 100);
     let mut calls = serial
@@ -45,6 +45,7 @@ fn report(serial: &str, key: &TimingKey, phases: &[[u32; 3]; 100]) -> Result<Val
         .filter_map(|l| l.strip_prefix("call-slices "));
     let mut parts = Vec::new();
     let mut only = Vec::new();
+    let mut allowed_rest = Vec::new();
     let mut without_peak = Vec::new();
     let mut without_denials = Vec::new();
     for (i, (&total, &[append, signal, wait])) in traced.iter().zip(phases).enumerate() {
@@ -62,6 +63,7 @@ fn report(serial: &str, key: &TimingKey, phases: &[[u32; 3]; 100]) -> Result<Val
             .try_fold(total, u32::checked_sub)
             .context("phase overlap")?;
         only.push(status);
+        allowed_rest.push(allowed.checked_sub(ap).context("invalid permitted peak")?);
         without_peak.push(total - ap.max(dp));
         without_denials.push(total - denied);
         parts.push(json!({
@@ -82,6 +84,7 @@ fn report(serial: &str, key: &TimingKey, phases: &[[u32; 3]; 100]) -> Result<Val
         "without_signal_through_finish":bounds["signal_wait"]["batch"],
         "through_decisions":bounds["all"]["batch"],
         "status_only":summarize_ticks(control.clone(),only,64),
+        "allowed_except_peak":summarize_ticks(control.clone(),allowed_rest,64),
         "without_denials":summarize_ticks(control.clone(),without_denials,64),
         "without_peak":summarize_ticks(control.clone(),without_peak,64)
     }))
