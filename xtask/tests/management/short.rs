@@ -104,7 +104,18 @@ fn refusal() -> Result<()> {
         let tx = dir.join("control.tx");
         ensure!(fs::metadata(&tx)?.len() == 0);
         let (reply, elapsed) = std::thread::scope(|s| -> Result<_> {
-            let client = s.spawn(|| call("arm-progress", ID));
+            let client = s.spawn(|| {
+                installed_pair::submit_arm(
+                    out,
+                    &boot,
+                    target.0.id(),
+                    || Ok(call("arm-progress", ID)?),
+                    |id| {
+                        ensure!(id == ID);
+                        Ok(call("arm-reconcile", id)?)
+                    },
+                )
+            });
             let start = Instant::now();
             while fs::metadata(&tx)?.len() < 117 {
                 ensure!(!client.is_finished() && start.elapsed().as_secs() < 8);
@@ -127,6 +138,28 @@ fn refusal() -> Result<()> {
         let v = counts(&wire)?;
         let reason = format!("(short before={} after={}) interval_ns=", v[2], v[3]);
         let recovery = failed(out, "recovery", call("arm-reconcile", ID)?)?;
+        let record = |name: &str| -> Result<serde_json::Value> {
+            Ok(serde_json::from_slice(&fs::read(out.join(name))?)?)
+        };
+        let submission = record("arm-submission.json")?;
+        ensure!(
+            submission["boot"] == boot
+                && submission["arm_pid"] == target.0.id()
+                && submission["status"] == 1
+                && submission["stdout_bytes"] == 0
+                && submission["diagnostic"] == error
+        );
+        if discard {
+            ensure!(!out.join("arm-refusal.json").try_exists()?);
+        } else {
+            ensure!(
+                record("arm-refusal.json")?
+                    == json!({
+                        "boot":boot, "request":ID, "status":1,
+                        "stdout_bytes":0, "diagnostic":recovery
+                    })
+            );
+        }
         ensure!(recovery.contains("previous exchange uncertain") && (!discard || error.is_empty()));
         let interval = (if discard { &recovery } else { &error })
             .split_once(&reason)

@@ -61,6 +61,135 @@ fn arm_cpu(pid: u32) -> Option<serde_json::Value> {
     sample
 }
 
+// Preserve the original outcome. A short run permits one read-only
+// lookup by its own manager and request, never another submission.
+pub(super) fn submit_arm(
+    out: &Path,
+    arm_boot: &str,
+    arm_pid: u32,
+    submit: impl FnOnce() -> Result<Output>,
+    inspect: impl FnOnce(&str) -> Result<Output>,
+) -> Result<Output> {
+    let start = Instant::now();
+    let before = arm_cpu(arm_pid);
+    let job = submit()?;
+    let after = arm_cpu(arm_pid);
+    fs::write(
+        out.join("arm-submission.json"),
+        serde_json::to_vec_pretty(&json!({
+            "boot":arm_boot,"arm_pid":arm_pid,"before":before,"after":after,
+            "elapsed_ns":start.elapsed().as_nanos(),"status":job.status.code(),
+            "stdout_bytes":job.stdout.len(),"diagnostic":String::from_utf8_lossy(&job.stderr)
+        }))?,
+    )?;
+    if !job.status.success() {
+        // The only follow-up is a read. Preserve the original refusal.
+        let text = String::from_utf8_lossy(&job.stderr);
+        let prefix = format!("Arm submission MGMT_MANAGER={arm_boot} MGMT_REQUEST=");
+        if let Some(id) = text.lines().next().and_then(|l| l.strip_prefix(&prefix)) {
+            if id.len() == 32
+                && id.bytes().all(|c| c.is_ascii_hexdigit())
+                && text.contains("(short before=")
+            {
+                let probe = inspect(id)?;
+                fs::write(
+                    out.join("arm-refusal.json"),
+                    serde_json::to_vec_pretty(&json!({
+                        "boot":arm_boot,"request":id,"status":probe.status.code(),
+                        "stdout_bytes":probe.stdout.len(),"diagnostic":String::from_utf8_lossy(&probe.stderr)
+                    }))?,
+                )?;
+            }
+        }
+    }
+    Ok(job)
+}
+
+#[test]
+fn unrelated_submission_never_triggers_inspection() -> Result<()> {
+    use std::os::unix::process::ExitStatusExt;
+    let id = "0123456789abcdef0123456789abcdef";
+    for (status, manager, request, reason) in [
+        (0, "current", id, "(short before=10 after=12)"),
+        (1, "previous", id, "(short before=10 after=12)"),
+        (1, "current", &id[1..], "(short before=10 after=12)"),
+        (
+            1,
+            "current",
+            "0123456789abcdef0123456789abcdeg",
+            "(short before=10 after=12)",
+        ),
+        (1, "current", id, "admission unavailable"),
+    ] {
+        let tmp = tempfile::tempdir()?;
+        let original = Output {
+            status: std::process::ExitStatus::from_raw(status << 8),
+            stdout: vec![],
+            stderr: format!(
+                "Arm submission MGMT_MANAGER={manager} MGMT_REQUEST={request}\n{reason}\n"
+            )
+            .into_bytes(),
+        };
+        let result = submit_arm(
+            tmp.path(),
+            "current",
+            std::process::id(),
+            || Ok(original.clone()),
+            |_| anyhow::bail!("unexpected inspection"),
+        )?;
+        ensure!(result == original && tmp.path().join("arm-submission.json").is_file());
+        ensure!(!tmp.path().join("arm-refusal.json").try_exists()?);
+    }
+    Ok(())
+}
+
+#[test]
+fn saved_arm_refusal_stays_unconfirmed() -> Result<()> {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../docs/qualification/jan01/saved-arm-submission/boot-5");
+    let read = |name: &str| -> Result<serde_json::Value> {
+        Ok(serde_json::from_slice(&fs::read(dir.join(name))?)?)
+    };
+    let submission = read("arm-submission.json")?;
+    let lookup = read("arm-refusal.json")?;
+    let pc = read("reconciled.json")?;
+    let inventory = read("inventory.json")?;
+    let id = "1168a6f60d95a06353a07eac0ee57ad8";
+    let manager = lookup["boot"].as_str().context("missing boot")?;
+    let reason = "(short before=459 after=3168) interval_ns=500168347";
+    for record in [&submission, &lookup] {
+        ensure!(record["boot"] == manager && record["status"] == 1 && record["stdout_bytes"] == 0);
+        ensure!(record["diagnostic"]
+            .as_str()
+            .context("missing refusal")?
+            .contains(reason));
+    }
+    ensure!(
+        lookup["request"] == id
+            && submission["diagnostic"]
+                .as_str()
+                .unwrap()
+                .starts_with(&format!(
+                    "Arm submission MGMT_MANAGER={manager} MGMT_REQUEST={id}\n"
+                ))
+    );
+    let rows = inventory.as_array().context("missing journal")?;
+    let intent = json!({"version":1, "job":"arm-progress","manager":manager,"request":id});
+    ensure!(rows.len() == 14 && rows.contains(&json!({"intent":intent,"unconfirmed":true})));
+    ensure!(
+        rows.iter()
+            .filter(|row| row["intent"]["request"] == id)
+            .count()
+            == 1
+    );
+    ensure!(rows.iter().any(|row| row["historical"] == true
+        && row["intent"]["job"] == "pc99-survivor"
+        && row["intent"]["manager"] == pc["manager"]
+        && row["receipt"] == pc["receipt"]));
+    ensure!(read("result.json")? == json!({"passed":false,"error":"incomplete"}));
+    Ok(())
+}
+
 pub(super) fn placement(
     out: &Path,
     pc: &Client,
@@ -170,43 +299,17 @@ pub(super) fn placement(
         println!("Arm manager interval {ns} ns, host SSH bracket {elapsed} ns");
         ok(inspect(&pool, arm_boot, id)?)?
     } else {
-        if let Some(root) = prior {
-            ok(restart::place(root, &pool, "arm-progress").output()?)?
-        } else {
-            let start = Instant::now();
-            let before = arm_cpu(arm_pid);
-            let job = run(pool.clone())?;
-            let after = arm_cpu(arm_pid);
-            fs::write(
-                out.join("arm-submission.json"),
-                serde_json::to_vec_pretty(&json!({
-                    "boot":arm_boot,"arm_pid":arm_pid,"before":before,"after":after,
-                    "elapsed_ns":start.elapsed().as_nanos(),"status":job.status.code(),
-                    "stdout_bytes":job.stdout.len(),"diagnostic":String::from_utf8_lossy(&job.stderr)
-                }))?,
-            )?;
-            if !job.status.success() {
-                // The only follow-up is a read. Preserve the original refusal.
-                let text = String::from_utf8_lossy(&job.stderr);
-                let prefix = format!("Arm submission MGMT_MANAGER={arm_boot} MGMT_REQUEST=");
-                if let Some(id) = text.lines().next().and_then(|l| l.strip_prefix(&prefix)) {
-                    if id.len() == 32
-                        && id.bytes().all(|c| c.is_ascii_hexdigit())
-                        && text.contains("(short before=")
-                    {
-                        let probe = inspect(&pool, arm_boot, id)?;
-                        fs::write(
-                            out.join("arm-refusal.json"),
-                            serde_json::to_vec_pretty(&json!({
-                                "boot":arm_boot,"request":id,"status":probe.status.code(),
-                                "stdout_bytes":probe.stdout.len(),"diagnostic":String::from_utf8_lossy(&probe.stderr)
-                            }))?,
-                        )?;
-                    }
-                }
-            }
-            ok(job)?
-        }
+        let job = submit_arm(
+            out,
+            arm_boot,
+            arm_pid,
+            || match prior {
+                Some(root) => Ok(restart::place(root, &pool, "arm-progress").output()?),
+                None => run(pool.clone()),
+            },
+            |id| inspect(&pool, arm_boot, id),
+        )?;
+        ok(job)?
     };
     let v: serde_json::Value = serde_json::from_str(&raw)?;
     ensure!(
