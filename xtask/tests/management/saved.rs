@@ -6,6 +6,9 @@ use serde_json::Value;
 use std::io::Read;
 use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt};
 
+#[path = "saved/progress.rs"]
+pub(super) mod progress;
+
 fn private(path: &Path) -> Result<()> {
     let m = path.symlink_metadata()?;
     // SAFETY: geteuid takes no arguments.
@@ -59,17 +62,17 @@ fn history(root: &Path, generation: usize) -> Result<Value> {
             ("arm-progress", "arm-reconciled.json", "a"),
             ("pc99-survivor", "reconciled.json", "b"),
         ] {
-            let entry = data(&dir, name)?;
-            let boot = entry["manager"].as_str().context("missing manager")?;
-            ensure!(boots.insert(boot.to_owned()), "reused manager boot");
-            let id = entry["receipt"]["request"]
-                .as_str()
-                .context("missing request")?;
-            expected.push(json!({
-                "historical":true,
-                "intent":{"version":1,"job":job,"manager":boot,"request":id},
-                "receipt":entry["receipt"]
-            }));
+            let entry = restart::witness(&dir, name)?;
+            let boot = entry.manager;
+            ensure!(boots.insert(boot.clone()), "reused manager boot");
+            let intent = json!({"version":1,"job":job,"manager":boot,"request":entry.request});
+            expected.push(match entry.receipt {
+                Some(receipt) => json!({"historical":true,"intent":intent,"receipt":receipt}),
+                None => {
+                    ensure!(n > 0);
+                    json!({"unconfirmed":true,"intent":intent})
+                }
+            });
             if n == 0 {
                 expected.push(json!({
                     "unconfirmed":true,
@@ -103,6 +106,7 @@ impl std::fmt::Display for NoReply {
 }
 
 fn fence_receipt(dir: &Path, injected: bool) -> Result<Value> {
+    ensure!(!progress::present(dir)?);
     let restart = dir.join("arm-runtime-restart");
     private(&restart)?;
     let control = data(&restart, "control-loss.json")?;
@@ -184,6 +188,7 @@ fn entry_present(path: &Path) -> Result<bool> {
 }
 
 fn require_no_target_exit(dir: &Path) -> Result<()> {
+    ensure!(!progress::present(dir)?);
     let restart = dir.join("arm-runtime-restart");
     // Historical snapshots can omit the restart directory. Never
     // follow a replacement directory to decide that a marker is absent.
@@ -279,15 +284,17 @@ fn inspect_mode(root: &Path, recovery: bool, finish: bool) -> Result<(usize, Pat
         );
         pending = None;
         if state["passed"] == false {
-            ensure!(
-                state["fence"]
-                    == fence_receipt(
-                        &dir,
-                        state["injected"].as_bool().context("missing fence mode")?
-                    )?
-                    && state["error"] == "unanswered STATUS",
-                "invalid fence"
-            );
+            let injected = state["injected"].as_bool().context("missing fence mode")?;
+            let fence = match state["error"].as_str() {
+                Some("unanswered STATUS") => fence_receipt(&dir, injected)?,
+                Some("short Arm progress") => {
+                    let proof = progress::receipt(&dir)?;
+                    ensure!(injected == proof["pause_us"].is_u64());
+                    proof
+                }
+                _ => anyhow::bail!("invalid fence"),
+            };
+            ensure!(state["fence"] == fence, "invalid fence");
             pending = Some(n);
         } else {
             ensure!(
@@ -377,7 +384,13 @@ fn fence() -> Result<()> {
     session(Action::Fence)
 }
 #[test]
-#[ignore = "cold recovery after verified STATUS failure"]
+#[ignore = "pause the disposable Arm worker during placement"]
+fn short_progress() -> Result<()> {
+    session(Action::Short)
+}
+
+#[test]
+#[ignore = "cold recovery after verified failure"]
 fn recover() -> Result<()> {
     session(Action::Recover)
 }
@@ -401,6 +414,7 @@ enum Action {
     Check,
     Boot,
     Fence,
+    Short,
     Recover,
 }
 
@@ -471,7 +485,10 @@ fn session(action: Action) -> Result<()> {
     let launch = action != Action::Check && !finish;
     let inject = action == Action::Fence;
     let recovery = action == Action::Recover;
-    let late = if inject {
+    let late = if action == Action::Short {
+        ensure!(env::var_os("AOS_LATE_TX").is_some());
+        reboot::LateStatus::Short
+    } else if inject {
         reboot::LateStatus::Fence
     } else {
         reboot::LateStatus::SavedResume
@@ -529,20 +546,27 @@ fn session(action: Action) -> Result<()> {
         Tcg::Default,
         late,
         |arm, vm| {
-            Ok(Some(installed_pc::run_pc(
-                repo,
-                &out,
-                dir,
-                arm,
-                vm,
-                installed_pc::Scenario::Both,
-                None,
-                Some(&prior),
-            )?))
+            let mut run = || {
+                installed_pc::run_pc(
+                    repo,
+                    &out,
+                    dir,
+                    arm,
+                    vm,
+                    installed_pc::Scenario::Both,
+                    None,
+                    Some(&prior),
+                )
+            };
+            if action == Action::Short {
+                progress::pause(dir, &out, run)?;
+                anyhow::bail!("short injection did not fail");
+            }
+            Ok(Some(run()?))
         },
     );
     let failure = match outcome {
-        Err(err) if err.is::<NoReply>() => Some(err),
+        Err(err) if err.is::<NoReply>() || err.is::<progress::Short>() => Some(err),
         other => {
             other?;
             None
@@ -569,7 +593,14 @@ fn session(action: Action) -> Result<()> {
     if recovery {
         result["recovery_of"] = json!(generation - 1);
     }
-    if fenced {
+    if failure
+        .as_ref()
+        .is_some_and(|err| err.is::<progress::Short>())
+    {
+        result["fence"] = progress::receipt(&out)?;
+        result["error"] = json!("short Arm progress");
+        result["injected"] = json!(action == Action::Short);
+    } else if fenced {
         result["fence"] = fence_receipt(&out, inject)?;
         result["error"] = json!("unanswered STATUS");
         result["injected"] = json!(inject);
@@ -947,28 +978,46 @@ fn publish(root: &Path, pool: &Value, duration: Duration, pc: &mut Vm, arm: &mut
     Ok(())
 }
 
+fn copy_recovery(fixture: &Path, root: &Path) -> Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    fs::set_permissions(root, fs::Permissions::from_mode(0o700))?;
+    for name in [
+        ".",
+        "journal",
+        "boot-1",
+        "boot-1/arm-runtime-restart",
+        "boot-2",
+    ] {
+        let source = fixture.join(name);
+        if !source.try_exists()? {
+            continue;
+        }
+        let dest = root.join(name);
+        if name != "." {
+            fs::DirBuilder::new().mode(0o700).create(&dest)?;
+        }
+        if name == "journal" {
+            history::copy_records(fixture, &dest)?;
+            continue;
+        }
+        for entry in fs::read_dir(source)? {
+            let entry = entry?;
+            if entry.file_type()?.is_file() {
+                fs::copy(entry.path(), dest.join(entry.file_name()))?;
+            }
+        }
+    }
+    ensure!(inspect(root)?.0 == 3 && inspect_for(root, true).is_err());
+    Ok(())
+}
+
 #[test]
 fn replay_recovery() -> Result<()> {
-    use std::os::unix::fs::PermissionsExt;
     let fixture =
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/jan01/usb-recover/pair");
     let scratch = tempfile::tempdir()?;
     let root = scratch.path();
-    fs::set_permissions(root, fs::Permissions::from_mode(0o700))?;
-    for name in ["journal", "boot-1", "boot-1/arm-runtime-restart", "boot-2"] {
-        let dest = root.join(name);
-        fs::DirBuilder::new().mode(0o700).create(&dest)?;
-    }
-    for name in [".", "boot-1", "boot-1/arm-runtime-restart", "boot-2"] {
-        for entry in fs::read_dir(fixture.join(name))? {
-            let entry = entry?;
-            if entry.file_type()?.is_file() {
-                fs::copy(entry.path(), root.join(name).join(entry.file_name()))?;
-            }
-        }
-    }
-    history::copy_records(&fixture, &root.join("journal"))?;
-    ensure!(inspect(root)?.0 == 3 && inspect_for(root, true).is_err());
+    copy_recovery(&fixture, root)?;
     for (name, bytes) in [
         ("boot-1/arm-runtime-restart/control-loss.json", "{}"),
         ("boot-1/arm-runtime-restart/queue-fenced.json", "{}"),

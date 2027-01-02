@@ -94,6 +94,7 @@ fn restart_boundary() -> Result<()> {
 pub(super) enum LateStatus {
     Resume,
     SavedResume,
+    Short,
     Fence,
 }
 

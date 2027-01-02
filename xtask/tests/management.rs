@@ -563,6 +563,9 @@ fn run_with_tcg(
             "-serial",
             "unix:arm-runtime/channel",
         ]);
+        if late == reboot::LateStatus::Short {
+            cmd.args(["-qmp", "unix:late.qmp,server=on,wait=off"]);
+        }
         if env::var_os("AOS_LATE_TX").is_some() {
             ensure!(env::var_os("AOS_LATE_UART").is_none() && tcg == Tcg::Default);
             cmd.args([
@@ -738,7 +741,17 @@ fn run_with_tcg(
             if arm {
                 ensure!(serial.contains("AOS payload matched"), "wrong ARM boot");
             }
-            let placed = ready(&client, &mut target)?;
+            let result = ready(&client, &mut target);
+            if result
+                .as_ref()
+                .is_err_and(|e| e.is::<saved::progress::Short>())
+            {
+                ensure!(arm && stage == "arm-runtime");
+                history::kill_manager(&mut target, out, "arm-target")?;
+                history::kill_manager(&mut admin, out, "arm-runtime")?;
+                saved::progress::stopped(dir, out)?;
+            }
+            let placed = result?;
             ensure!(arm || placed.is_none());
             if arm {
                 arm_lifecycle(&client, out, placed)?;
