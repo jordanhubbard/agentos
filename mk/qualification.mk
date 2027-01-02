@@ -1497,6 +1497,7 @@ qualification-trace-inline-replay qualification-trace-inline-screen \
 qualification-trace-four-replay qualification-trace-four-screen \
 qualification-trace-frame-flip-replay \
 qualification-trace-fifo32-replay qualification-trace-fifo32-screen \
+qualification-trace-fifo15-replay qualification-trace-fifo15-screen \
 qualification-trace-fifo3-replay qualification-trace-fifo3-screen \
 qualification-trace-fifo28-replay qualification-trace-fifo28-screen \
 qualification-trace-fifohalf-replay qualification-trace-fifohalf-screen \
@@ -5729,9 +5730,9 @@ qualification-trace-frame-phases-replay: test-trace-frame-group
 override FRAME_TRIAL_DATE := jan01
 .PHONY: qualification-trace-fifo32-tail
 qualification-trace-fifo32-tail: test-trace-fifo32
-qualification-trace-fifo28-live qualification-trace-fifo3-live qualification-trace-fifohalf-live qualification-trace-fifo32-tail qualification-trace-fifo32-live qualification-trace-fifo25-live qualification-trace-rq20-live: private override FRAME_TRIAL_DATE := jan02
-.PHONY: qualification-trace-fifo32-live qualification-trace-fifo28-live qualification-trace-fifo3-live qualification-trace-fifohalf-live qualification-trace-fifo25-live qualification-trace-rq20-live qualification-trace-serial32-live qualification-trace-midcarry-live qualification-trace-midfifo-live qualification-trace-serial17-live qualification-trace-frame-period-live qualification-trace-frame-flip-live qualification-trace-frame-five-live qualification-trace-trio-live qualification-trace-fifo16-live qualification-trace-serial-seven-live qualification-trace-serial-half-live qualification-trace-requester-half-live qualification-trace-batch-register-live qualification-trace-batch-register-rx-live qualification-trace-frame-mid-live qualification-trace-all25-live
-qualification-trace-fifo28-live qualification-trace-fifo3-live qualification-trace-fifohalf-live qualification-trace-fifo32-tail qualification-trace-fifo32-live qualification-trace-fifo25-live qualification-trace-rq20-live qualification-trace-serial32-live qualification-trace-midcarry-live qualification-trace-midfifo-live qualification-trace-serial17-live qualification-trace-all25-live qualification-trace-frame-mid-live qualification-trace-batch-register-rx-live qualification-trace-batch-register-live qualification-trace-requester-half-live qualification-trace-serial-half-live qualification-trace-serial-seven-live qualification-trace-fifo16-live qualification-trace-trio-live qualification-trace-frame-five-live qualification-trace-frame-flip-live qualification-trace-frame-period-live: test-trace-frame-group
+qualification-trace-fifo28-live qualification-trace-fifo15-live qualification-trace-fifo3-live qualification-trace-fifohalf-live qualification-trace-fifo32-tail qualification-trace-fifo32-live qualification-trace-fifo25-live qualification-trace-rq20-live: private override FRAME_TRIAL_DATE := jan02
+.PHONY: qualification-trace-fifo32-live qualification-trace-fifo28-live qualification-trace-fifo15-live qualification-trace-fifo3-live qualification-trace-fifohalf-live qualification-trace-fifo25-live qualification-trace-rq20-live qualification-trace-serial32-live qualification-trace-midcarry-live qualification-trace-midfifo-live qualification-trace-serial17-live qualification-trace-frame-period-live qualification-trace-frame-flip-live qualification-trace-frame-five-live qualification-trace-trio-live qualification-trace-fifo16-live qualification-trace-serial-seven-live qualification-trace-serial-half-live qualification-trace-requester-half-live qualification-trace-batch-register-live qualification-trace-batch-register-rx-live qualification-trace-frame-mid-live qualification-trace-all25-live
+qualification-trace-fifo28-live qualification-trace-fifo15-live qualification-trace-fifo3-live qualification-trace-fifohalf-live qualification-trace-fifo32-tail qualification-trace-fifo32-live qualification-trace-fifo25-live qualification-trace-rq20-live qualification-trace-serial32-live qualification-trace-midcarry-live qualification-trace-midfifo-live qualification-trace-serial17-live qualification-trace-all25-live qualification-trace-frame-mid-live qualification-trace-batch-register-rx-live qualification-trace-batch-register-live qualification-trace-requester-half-live qualification-trace-serial-half-live qualification-trace-serial-seven-live qualification-trace-fifo16-live qualification-trace-trio-live qualification-trace-frame-five-live qualification-trace-frame-flip-live qualification-trace-frame-period-live: test-trace-frame-group
 	@set -eu; umask 077; test -n "$(TRACE_FRAME_LAB)" && test -n "$(SCHED_WORK)" || exit 2; \
 	src="$(CURDIR)/docs/qualification/dec31"; out=$$(realpath -m "$(SCHED_WORK)"); \
 	cd "$(TRACE_FRAME_LAB)"; exec 9<.; flock -n 9; \
@@ -5747,7 +5748,7 @@ qualification-trace-fifo28-live qualification-trace-fifo3-live qualification-tra
 	if test "$@" = qualification-trace-frame-mid-live; then runs="mid-1 framegroup-1 framegroup-2 mid-2 mid-3 framegroup-3 rx restored"; fi; \
 	series="$(patsubst qualification-trace-%-live,%,$@)"; mid_trial=; \
 	if test "$@" = qualification-trace-fifo32-tail; then series=fifo32; fi; \
-	case "$$series" in fifohalf|fifo28|fifo3) mid_trial=$$series; runs="$$series-1 fifo25-1 fifo25-2 $$series-2 $$series-3 fifo25-3 rx restored";; esac; \
+	case "$$series" in fifohalf|fifo28|fifo15|fifo3) mid_trial=$$series; runs="$$series-1 fifo25-1 fifo25-2 $$series-2 $$series-3 fifo25-3 rx restored";; esac; \
 	case "$$series" in serial17|serial32|fifo25|fifo32|rq20|midcarry|midfifo|all25) \
 		mid_trial=$$series; runs="$$series-1 mid-1 mid-2 $$series-2 $$series-3 mid-3 rx restored";; esac; \
 	if test "$@" = qualification-trace-fifo32-tail; then runs="mid-3 rx restored"; fi; \
@@ -7133,15 +7134,15 @@ qualification-cm5-native-slots-replay:
 	echo 'Seven CNode evidence mutations rejected'
 qualification-trace-fifo3-live: test-trace-fifo3
 .PHONY: test-trace-fifo3 qualification-trace-fifo3-replay qualification-trace-fifo3-screen
-test-trace-fifo3: test-trace-fifo25
+test-trace-fifo3 test-trace-fifo15: test-trace-fifo25
 	@set -eu; dir=docs/qualification/jan02; work=$$(mktemp -d); trap 'rm -rf -- "$$work"' EXIT; \
 	files='$(trace_fifo_sources)'; \
-	for v in fifo25 fifo3; do \
+	variant=$(patsubst test-trace-%,%,$@); for v in fifo25 $$variant; do \
 		mkdir "$$work/$$v"; cp --parents $$files "$$work/$$v"; \
 		gzip -dc "$$dir/trace-$$v/trial.patch.gz" | patch -s -p1 -F0 -d "$$work/$$v"; \
 	done; \
-	gzip -dc "$$dir/trace-fifo3/delta.patch.gz" | patch -s -p1 -F0 -d "$$work/fifo25"; \
-	diff -r "$$work/fifo25" "$$work/fifo3"; echo "PASS: serial refill delta over FIFO25"
+	gzip -dc "$$dir/trace-$$variant/delta.patch.gz" | patch -s -p1 -F0 -d "$$work/fifo25"; \
+	diff -r "$$work/fifo25" "$$work/$$variant"; echo "PASS: serial refill delta over FIFO25"
 
 qualification-trace-fifo3-screen: export FIFO3_SCREEN := 1
 qualification-trace-fifo3-replay qualification-trace-fifo3-screen: export SCHED_WORK ?= $(CURDIR)/docs/qualification/jan02/trace-fifo3
@@ -7183,3 +7184,10 @@ test-installer-offline-targets:
 	@test -n "$$RECEIVED" && test -n "$$PI_READER" && test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
 	/usr/bin/timeout -k 10 900 cargo test --locked --offline -p xtask --test management -- --ignored --exact local::inventory::offline_targets --nocapture
 	@test -s "$$MGMT_RESULT/keyboard/verified-pi5b.png" && jq -e '.passed and .scratch_removed and .physical == false and .targets.pi5b.payload_executed == false' "$$MGMT_RESULT/result.json"
+
+.PHONY: test-trace-fifo15
+qualification-trace-fifo15-live: test-trace-fifo15
+qualification-trace-fifo15-screen: export FIFO15_SCREEN := 1
+qualification-trace-fifo15-replay qualification-trace-fifo15-screen: export SCHED_WORK ?= $(CURDIR)/docs/qualification/jan02/trace-fifo15
+qualification-trace-fifo15-replay qualification-trace-fifo15-screen: BATCH_REPLAY := budget::residency::admission::release::frame_group::five::fifo15_rotation
+qualification-trace-fifo15-replay qualification-trace-fifo15-screen: test-trace-fifo15

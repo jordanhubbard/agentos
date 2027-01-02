@@ -1,0 +1,10 @@
+The initial rotation on 16,18,20,22 had plain batch medians above
+50 ms in both arms of the schedule comparison in its first five boots.
+The earlier FIFO3 experiment ran on 8,10,12,14. Repeat all eight boots
+on that earlier CPU set after the concurrent demo exits. Keep both
+rotations separate and report every miss. Use the same criteria.txt,
+order, builds and comparison limits. Require independent captures.
+This tests whether the same candidate clears the screen in the earlier
+environment. Host affinity and concurrent activity both differ, so
+neither can be isolated as the cause of a difference. Neither run
+counts toward the required 30.
