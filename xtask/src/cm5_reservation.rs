@@ -53,6 +53,16 @@ fn fence_transaction(job: &str, id: &str, previous: Option<&str>) -> String {
     )
 }
 
+// A matching fence alone can outlive the active allocation. Compare both
+// keys in the same snapshot and return the fence only on exact agreement.
+fn inspect_fence(job: &str, id: &str) -> String {
+    let record = format!("cm5/pool/job/{job}");
+    let fence = format!("cm5/pool/fence/{job}");
+    format!(
+        "value(\"{record}\") = \"active-{id}\"\nvalue(\"{fence}\") = \"{id}\"\n\nget {fence}\n\nget {record}\n\n"
+    )
+}
+
 impl Reservation {
     // Use fixed-width fields in slot order. Never interpolate user-provided
     // paths or unvalidated values into the etcdctl transaction language.
@@ -97,6 +107,10 @@ impl Reservation {
     }
 
     /// Cancellation is confined to an unstarted original reservation.
+    pub fn inspect_fence(&self) -> Result<String> {
+        Ok(inspect_fence(&self.job, &self.id()?))
+    }
+
     pub fn inspect_cancelled(&self) -> Result<String> {
         self.inspect_release(&self.id()?, Release::Cancelled)
     }
@@ -508,6 +522,9 @@ impl Handoff {
             &self.id()?,
             Some(&self.predecessor()?.0),
         ))
+    }
+    pub fn inspect_fence(&self) -> Result<String> {
+        Ok(inspect_fence(&self.source.job, &self.id()?))
     }
     pub fn inspect(&self) -> Result<String> {
         self.next().build(Action::Inspect, Some(self))

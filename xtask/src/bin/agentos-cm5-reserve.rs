@@ -33,6 +33,17 @@ fn check_reply(path: &str, job: &str, id: String, prefix: &str) -> Result<String
     Ok(format!("observed-{observation} {id}\n"))
 }
 
+fn check_fence(path: &str, job: &str, id: String) -> Result<String> {
+    let expected = format!("SUCCESS\n\ncm5/pool/fence/{job}\n{id}\n");
+    // A normal failed comparison returns a longer job record. Report it
+    // as unconfirmed while bounding input even for a corrupt transcript.
+    ensure!(
+        read_reply(path, 256)? == expected.as_bytes(),
+        "unconfirmed fence record"
+    );
+    Ok(format!("observed-fence-record {id}\n"))
+}
+
 fn main() -> Result<()> {
     let mut args = std::env::args().skip(1);
     let op = args.next();
@@ -58,6 +69,16 @@ fn main() -> Result<()> {
         Some("reserve") => request()?.transaction(Action::Reserve)?,
         Some("record-fence") => request()?.record_fence()?,
         Some("record-fence-resumed") => handoff()?.record_fence()?,
+        Some("inspect-fence") => request()?.inspect_fence()?,
+        Some("inspect-fence-resumed") => handoff()?.inspect_fence()?,
+        Some("check-inspect-fence") => {
+            let r = request()?;
+            check_fence(&reply()?, &r.job, r.id()?)?
+        }
+        Some("check-inspect-fence-resumed") => {
+            let h = handoff()?;
+            check_fence(&reply()?, &h.source.job, h.id()?)?
+        }
         Some("check-inspect") => original(reply()?, "active")?,
         Some("check-inspect-retired") => original(reply()?, "retired")?,
         Some("check-inspect-cancelled") => original(reply()?, "cancelled")?,

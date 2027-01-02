@@ -790,3 +790,113 @@ fn fence_assertion_names_only_the_active_job_and_expected_predecessor() {
         assert!(!result.status.success() && result.stdout.is_empty());
     }
 }
+
+#[test]
+fn fence_inspection_requires_the_exact_live_record() {
+    let tmp = tempfile::tempdir().unwrap();
+    let path = tmp.path().join("observation");
+    let handoff = include_bytes!("../../docs/qualification/dec31/cm5-handoff/fixture/handoff.json");
+    let repeat = include_bytes!("../../docs/qualification/dec31/cm5-partial/final/repeat.json");
+    for (input, suffix, id_op) in [
+        (REQUEST, "", "id"),
+        (&handoff[..], "-resumed", "handoff-id"),
+        (&repeat[..], "-resumed", "handoff-id"),
+    ] {
+        let op = format!("inspect-fence{suffix}");
+        let request: serde_json::Value = serde_json::from_slice(input).unwrap();
+        let source = request.get("source").unwrap_or(&request);
+        let job = source["job"].as_str().unwrap();
+        let id = run(id_op, input);
+        assert!(id.status.success());
+        let id = std::str::from_utf8(&id.stdout).unwrap().trim();
+        let record = format!("cm5/pool/job/{job}");
+        let fence = format!("cm5/pool/fence/{job}");
+        let txn = run(&op, input);
+        assert!(txn.status.success());
+        assert_eq!(txn.stdout, format!("value(\"{record}\") = \"active-{id}\"\nvalue(\"{fence}\") = \"{id}\"\n\nget {fence}\n\nget {record}\n\n").as_bytes());
+        let check = |bytes: &[u8]| {
+            std::fs::write(&path, bytes).unwrap();
+            invoke(&[&format!("check-{op}"), path.to_str().unwrap()], input)
+        };
+        let reply = format!("SUCCESS\n\n{fence}\n{id}\n");
+        let good = check(reply.as_bytes());
+        assert!(good.status.success());
+        assert_eq!(
+            good.stdout,
+            format!("observed-fence-record {id}\n").as_bytes()
+        );
+        for bad in [
+            reply.replace("SUCCESS", "FAILURE"),
+            reply.replace("fence", "job"),
+            reply.replace(job, &"g".repeat(64)),
+            reply.replace(id, &"0".repeat(64)),
+            reply.trim_end().to_string(),
+            format!("{reply}\n"),
+            format!("{reply}{reply}"),
+            "SUCCESS\n\nOK\n".to_owned(),
+        ] {
+            let result = check(bad.as_bytes());
+            assert!(!result.status.success() && result.stdout.is_empty());
+        }
+        let mut invalid = request.clone();
+        let source = if suffix.is_empty() {
+            &mut invalid
+        } else {
+            &mut invalid["source"]
+        };
+        source["job"] = "bad\nput other value".into();
+        let result = run(&op, &serde_json::to_vec(&invalid).unwrap());
+        assert!(!result.status.success() && result.stdout.is_empty());
+    }
+}
+
+#[test]
+fn uncertain_fence_replies_match_mixed_quorum() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../docs/qualification/jan02/cm5-inspect-fence");
+    for scenario in ["original", "eight"] {
+        let dir = root.join(scenario);
+        let check = |suffix: &str, file: &str, name: &str, accepted: bool| {
+            let input = std::fs::read(dir.join(file)).unwrap();
+            let op = if name.starts_with("read-") {
+                "inspect-fence"
+            } else {
+                "record-fence"
+            };
+            let action = format!("{op}{suffix}");
+            let txn = run(&action, &input);
+            assert!(txn.status.success());
+            assert_eq!(
+                txn.stdout,
+                archived_transaction(dir.join(format!("{name}.txn.gz")))
+            );
+            let reply = dir.join(format!("{name}.reply"));
+            if op == "record-fence" {
+                // Audit the original response separately, after the live recovery.
+                assert_eq!(std::fs::read(reply).unwrap(), b"SUCCESS\n\nOK\n");
+            } else {
+                let verdict = invoke(
+                    &[&format!("check-{action}"), reply.to_str().unwrap()],
+                    &input,
+                );
+                assert_eq!(verdict.status.success(), accepted, "{scenario}/{name}");
+                if !accepted {
+                    assert!(verdict.stdout.is_empty());
+                    assert!(String::from_utf8_lossy(&verdict.stderr)
+                        .contains("unconfirmed fence record"));
+                }
+            }
+        };
+        check("", "reservation.json", "fence-original", true);
+        check("", "reservation.json", "read-absent-fence", false);
+        check("", "reservation.json", "read-conflicting-fence", false);
+        check("", "reservation.json", "read-original-fence", true);
+        if scenario == "eight" {
+            check("", "reservation.json", "read-inactive-original", false);
+            check("-resumed", "handoff.json", "fence-resumed", true);
+            check("-resumed", "handoff.json", "read-predecessor-fence", false);
+            check("-resumed", "handoff.json", "read-resumed-fence", true);
+            check("-resumed", "handoff.json", "read-retired-fence", false);
+        }
+    }
+}

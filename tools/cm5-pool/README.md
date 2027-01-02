@@ -2008,6 +2008,35 @@ newer assertion. The trusted fencing identity still has direct write
 access to that one key. Neither etcd nor this command enforces physical
 exclusion. See the [mixed fleet checks](../../docs/qualification/jan02/cm5-fence/).
 
+### Reconcile an uncertain fence submission
+
+Keep dispatch stopped and independent exclusion in force. From the same
+trusted operator environment, use a fresh directory, the same authenticated
+quorum and the exact request submitted above. For a replacement, set
+`suffix=-resumed` and `input=handoff.json` for the committed transition.
+
+```sh
+set -eu
+umask 077
+attempt=$(mktemp -d)
+suffix=
+input=request.json
+"$tool" "inspect-fence$suffix" <"$input" >"$attempt/read.txn"
+/usr/bin/timeout -k 2 12 env -i ETCDCTL_API=3 "$(command -v etcdctl)" \
+    --endpoints="$endpoint" --command-timeout=6s --insecure-transport=false \
+    --cacert=member.crt --cert=fencer.crt --key=fencer.key \
+    txn <"$attempt/read.txn" >"$attempt/reply"
+"$tool" "check-inspect-fence$suffix" "$attempt/reply" <"$input"
+```
+
+`observed-fence-record ID` means that one read-only snapshot matched both
+the active job and the recorded assertion. Verify the ID against the
+independent exclusion record. A saved reply alone cannot prove freshness,
+who submitted the assertion or whether writers have stopped. Use the
+existing conditional handoff or retirement transaction for any transition.
+On any error keep the holds and fence intact and investigate. The check
+uses the [existing fencer permissions](../../docs/qualification/jan02/cm5-inspect-fence/).
+
 ### Check an uncertain reservation before any start
 
 After a lost reply, keep dispatch stopped. Use the original immutable
