@@ -1,0 +1,15 @@
+PASS local display, four SSH PTY menus, two cancellations and both writes
+PASS local display, four SSH PTY menus, two cancellations and both writes
+PASS local display, four SSH PTY menus, two cancellations and both writes
+PASS private SSH rotation, observation, target checks and diskless debug
+PASS local display, four SSH PTY menus, two cancellations and both writes
+PASS rejected incorrect preview with unchanged writer hash
+PASS rejected HP desktop   /   x86-64 UEFI:Raspberry Pi 5B
+PASS rejected Choose a drive:Wrong title
+PASS rejected Required size:Wrong size
+PASS rejected Check the USB serial:Wrong notice
+PASS rejected SSH terminal:Local keyboard
+PASS rejected Select a board:Power off Select a board
+PASS rejected 136315904:136315905
+PASS rejected Select a board:Choose
+PASS rejected Verified full disk SHA-256:incomplete
