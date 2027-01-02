@@ -1,0 +1,11 @@
+agentOS diagnostic installation
+Disk  /dev/sda   USB serial  AOS-SCRATCH
+Bytes  201327104
+Image SHA-256  7aa9cd0c731689587d548d194651ee8e9641c1c0e131f89603fa6a1556667ae7
+Entire blank disk will be written. Enter cancels. Type WRITE AOS-SCRATCH
+WRITE AOS-SCRATCH
+Checking for blank media
+Writing body. Do not disconnect.
+Verified full disk SHA-256
+writer-exit=0
+[    2.320037] reboot: Power down
